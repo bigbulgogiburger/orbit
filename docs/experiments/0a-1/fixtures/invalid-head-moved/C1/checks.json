@@ -1,0 +1,35 @@
+{
+  "total_count": 2,
+  "check_runs": [
+    {
+      "id": 6101,
+      "name": "typecheck",
+      "head_sha": "7c6dfab88e8cffe18ddb6b17bf6b7820be6ae3d5",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-10-01T00:00:00Z",
+      "completed_at": "2026-10-01T00:01:00Z",
+      "html_url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/1/job/101",
+      "app": {
+        "id": 15368,
+        "slug": "github-actions",
+        "name": "GitHub Actions"
+      }
+    },
+    {
+      "id": 6102,
+      "name": "test",
+      "head_sha": "7c6dfab88e8cffe18ddb6b17bf6b7820be6ae3d5",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-10-01T00:00:00Z",
+      "completed_at": "2026-10-01T00:01:00Z",
+      "html_url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/1/job/102",
+      "app": {
+        "id": 15368,
+        "slug": "github-actions",
+        "name": "GitHub Actions"
+      }
+    }
+  ]
+}
