@@ -1,0 +1,489 @@
+{
+  "schemaVersion": "1",
+  "generatedAt": "2026-09-30T06:02:08.501Z",
+  "report": {
+    "repository": "bigbulgogiburger/portf-proof-lab",
+    "issueNumber": 5,
+    "issueTitle": "Tighten AI chat response formatting",
+    "prNumber": 14,
+    "prTitle": "Tighten AI chat response formatting",
+    "claims": [
+      {
+        "id": "claim-1",
+        "text": "Typecheck passes.",
+        "source": "claim-section"
+      },
+      {
+        "id": "claim-2",
+        "text": "Unit tests pass.",
+        "source": "claim-section"
+      }
+    ],
+    "claimResults": [
+      {
+        "claim": {
+          "id": "claim-1",
+          "text": "Typecheck passes.",
+          "source": "claim-section"
+        },
+        "status": "PROVEN",
+        "reason": "All observed type checks completed successfully.",
+        "evidence": [
+          {
+            "kind": "ci",
+            "summary": "typecheck: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761117432"
+          },
+          {
+            "kind": "ci",
+            "summary": "typecheck [ubuntu-latest] / Set up job: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761117432"
+          },
+          {
+            "kind": "ci",
+            "summary": "typecheck [ubuntu-latest] / Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761117432"
+          },
+          {
+            "kind": "ci",
+            "summary": "typecheck [ubuntu-latest] / Run actions/setup-node@820762786026740c76f36085b0efc47a31fe5020: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761117432"
+          },
+          {
+            "kind": "ci",
+            "summary": "typecheck [ubuntu-latest] / install: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761117432"
+          },
+          {
+            "kind": "ci",
+            "summary": "typecheck [ubuntu-latest] / typecheck: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761117432"
+          },
+          {
+            "kind": "ci",
+            "summary": "typecheck [ubuntu-latest] / Post Run actions/setup-node@820762786026740c76f36085b0efc47a31fe5020: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761117432"
+          },
+          {
+            "kind": "ci",
+            "summary": "typecheck [ubuntu-latest] / Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761117432"
+          },
+          {
+            "kind": "ci",
+            "summary": "typecheck [ubuntu-latest] / Complete job: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761117432"
+          }
+        ]
+      },
+      {
+        "claim": {
+          "id": "claim-2",
+          "text": "Unit tests pass.",
+          "source": "claim-section"
+        },
+        "status": "FAILED",
+        "reason": "A matching CI check failed: test.",
+        "evidence": [
+          {
+            "kind": "ci",
+            "summary": "test: failure",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761292714"
+          },
+          {
+            "kind": "ci",
+            "summary": "test [ubuntu-latest] / Set up job: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761292714"
+          },
+          {
+            "kind": "ci",
+            "summary": "test [ubuntu-latest] / Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761292714"
+          },
+          {
+            "kind": "ci",
+            "summary": "test [ubuntu-latest] / Run actions/setup-node@820762786026740c76f36085b0efc47a31fe5020: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761292714"
+          },
+          {
+            "kind": "ci",
+            "summary": "test [ubuntu-latest] / install: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761292714"
+          },
+          {
+            "kind": "ci",
+            "summary": "test [ubuntu-latest] / test: failure",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761292714"
+          },
+          {
+            "kind": "ci",
+            "summary": "test [ubuntu-latest] / Post Run actions/setup-node@820762786026740c76f36085b0efc47a31fe5020: skipped",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761292714"
+          },
+          {
+            "kind": "ci",
+            "summary": "test [ubuntu-latest] / Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761292714"
+          },
+          {
+            "kind": "ci",
+            "summary": "test [ubuntu-latest] / Complete job: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761292714"
+          }
+        ]
+      }
+    ],
+    "changedFiles": [
+      "src/lib/chat.ts"
+    ],
+    "checks": [
+      {
+        "name": "test",
+        "status": "completed",
+        "conclusion": "failure",
+        "scope": "check",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761292714",
+        "appId": 15368
+      },
+      {
+        "name": "prtruth",
+        "status": "in_progress",
+        "conclusion": null,
+        "scope": "check",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041078/job/109761117791",
+        "appId": 15368
+      },
+      {
+        "name": "typecheck",
+        "status": "completed",
+        "conclusion": "success",
+        "scope": "check",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761117432",
+        "appId": 15368
+      },
+      {
+        "name": "prtruth [ubuntu-latest] / Set up job",
+        "status": "completed",
+        "conclusion": "success",
+        "scope": "step",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041078/job/109761117791"
+      },
+      {
+        "name": "prtruth [ubuntu-latest] / Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+        "status": "completed",
+        "conclusion": "success",
+        "scope": "step",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041078/job/109761117791"
+      },
+      {
+        "name": "prtruth [ubuntu-latest] / checkout pinned prtruth",
+        "status": "completed",
+        "conclusion": "success",
+        "scope": "step",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041078/job/109761117791"
+      },
+      {
+        "name": "prtruth [ubuntu-latest] / Run actions/setup-node@820762786026740c76f36085b0efc47a31fe5020",
+        "status": "completed",
+        "conclusion": "success",
+        "scope": "step",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041078/job/109761117791"
+      },
+      {
+        "name": "prtruth [ubuntu-latest] / wait-ci",
+        "status": "completed",
+        "conclusion": "success",
+        "scope": "step",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041078/job/109761117791"
+      },
+      {
+        "name": "prtruth [ubuntu-latest] / head-before",
+        "status": "completed",
+        "conclusion": "success",
+        "scope": "step",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041078/job/109761117791"
+      },
+      {
+        "name": "prtruth [ubuntu-latest] / prtruth",
+        "status": "in_progress",
+        "conclusion": null,
+        "scope": "step",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041078/job/109761117791"
+      },
+      {
+        "name": "prtruth [ubuntu-latest] / head-after-and-snapshots",
+        "status": "pending",
+        "conclusion": null,
+        "scope": "step",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041078/job/109761117791"
+      },
+      {
+        "name": "prtruth [ubuntu-latest] / Run actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a",
+        "status": "pending",
+        "conclusion": null,
+        "scope": "step",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041078/job/109761117791"
+      },
+      {
+        "name": "prtruth [ubuntu-latest] / Post Run actions/setup-node@820762786026740c76f36085b0efc47a31fe5020",
+        "status": "pending",
+        "conclusion": null,
+        "scope": "step",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041078/job/109761117791"
+      },
+      {
+        "name": "prtruth [ubuntu-latest] / Post checkout pinned prtruth",
+        "status": "pending",
+        "conclusion": null,
+        "scope": "step",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041078/job/109761117791"
+      },
+      {
+        "name": "prtruth [ubuntu-latest] / Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+        "status": "pending",
+        "conclusion": null,
+        "scope": "step",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041078/job/109761117791"
+      },
+      {
+        "name": "typecheck [ubuntu-latest] / Set up job",
+        "status": "completed",
+        "conclusion": "success",
+        "scope": "step",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761117432"
+      },
+      {
+        "name": "typecheck [ubuntu-latest] / Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+        "status": "completed",
+        "conclusion": "success",
+        "scope": "step",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761117432"
+      },
+      {
+        "name": "typecheck [ubuntu-latest] / Run actions/setup-node@820762786026740c76f36085b0efc47a31fe5020",
+        "status": "completed",
+        "conclusion": "success",
+        "scope": "step",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761117432"
+      },
+      {
+        "name": "typecheck [ubuntu-latest] / install",
+        "status": "completed",
+        "conclusion": "success",
+        "scope": "step",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761117432"
+      },
+      {
+        "name": "typecheck [ubuntu-latest] / typecheck",
+        "status": "completed",
+        "conclusion": "success",
+        "scope": "step",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761117432"
+      },
+      {
+        "name": "typecheck [ubuntu-latest] / Post Run actions/setup-node@820762786026740c76f36085b0efc47a31fe5020",
+        "status": "completed",
+        "conclusion": "success",
+        "scope": "step",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761117432"
+      },
+      {
+        "name": "typecheck [ubuntu-latest] / Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+        "status": "completed",
+        "conclusion": "success",
+        "scope": "step",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761117432"
+      },
+      {
+        "name": "typecheck [ubuntu-latest] / Complete job",
+        "status": "completed",
+        "conclusion": "success",
+        "scope": "step",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761117432"
+      },
+      {
+        "name": "test [ubuntu-latest] / Set up job",
+        "status": "completed",
+        "conclusion": "success",
+        "scope": "step",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761292714"
+      },
+      {
+        "name": "test [ubuntu-latest] / Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+        "status": "completed",
+        "conclusion": "success",
+        "scope": "step",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761292714"
+      },
+      {
+        "name": "test [ubuntu-latest] / Run actions/setup-node@820762786026740c76f36085b0efc47a31fe5020",
+        "status": "completed",
+        "conclusion": "success",
+        "scope": "step",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761292714"
+      },
+      {
+        "name": "test [ubuntu-latest] / install",
+        "status": "completed",
+        "conclusion": "success",
+        "scope": "step",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761292714"
+      },
+      {
+        "name": "test [ubuntu-latest] / test",
+        "status": "completed",
+        "conclusion": "failure",
+        "scope": "step",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761292714"
+      },
+      {
+        "name": "test [ubuntu-latest] / Post Run actions/setup-node@820762786026740c76f36085b0efc47a31fe5020",
+        "status": "completed",
+        "conclusion": "skipped",
+        "scope": "step",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761292714"
+      },
+      {
+        "name": "test [ubuntu-latest] / Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+        "status": "completed",
+        "conclusion": "success",
+        "scope": "step",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761292714"
+      },
+      {
+        "name": "test [ubuntu-latest] / Complete job",
+        "status": "completed",
+        "conclusion": "success",
+        "scope": "step",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761292714"
+      }
+    ],
+    "instructions": [
+      {
+        "path": "AGENTS.md",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/blob/main/AGENTS.md"
+      },
+      {
+        "path": "CLAUDE.md",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/blob/main/CLAUDE.md"
+      }
+    ],
+    "results": [
+      {
+        "requirement": {
+          "id": "REQ-1",
+          "text": "Typecheck passes.",
+          "source": "acceptance-section",
+          "checked": false
+        },
+        "status": "PROVEN",
+        "reason": "All observed type checks completed successfully.",
+        "evidence": [
+          {
+            "kind": "ci",
+            "summary": "typecheck: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761117432"
+          },
+          {
+            "kind": "ci",
+            "summary": "typecheck [ubuntu-latest] / Set up job: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761117432"
+          },
+          {
+            "kind": "ci",
+            "summary": "typecheck [ubuntu-latest] / Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761117432"
+          },
+          {
+            "kind": "ci",
+            "summary": "typecheck [ubuntu-latest] / Run actions/setup-node@820762786026740c76f36085b0efc47a31fe5020: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761117432"
+          },
+          {
+            "kind": "ci",
+            "summary": "typecheck [ubuntu-latest] / install: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761117432"
+          },
+          {
+            "kind": "ci",
+            "summary": "typecheck [ubuntu-latest] / typecheck: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761117432"
+          },
+          {
+            "kind": "ci",
+            "summary": "typecheck [ubuntu-latest] / Post Run actions/setup-node@820762786026740c76f36085b0efc47a31fe5020: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761117432"
+          },
+          {
+            "kind": "ci",
+            "summary": "typecheck [ubuntu-latest] / Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761117432"
+          },
+          {
+            "kind": "ci",
+            "summary": "typecheck [ubuntu-latest] / Complete job: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761117432"
+          }
+        ]
+      },
+      {
+        "requirement": {
+          "id": "REQ-2",
+          "text": "Unit tests pass.",
+          "source": "acceptance-section",
+          "checked": false
+        },
+        "status": "FAILED",
+        "reason": "A matching CI check failed: test.",
+        "evidence": [
+          {
+            "kind": "ci",
+            "summary": "test: failure",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761292714"
+          },
+          {
+            "kind": "ci",
+            "summary": "test [ubuntu-latest] / Set up job: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761292714"
+          },
+          {
+            "kind": "ci",
+            "summary": "test [ubuntu-latest] / Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761292714"
+          },
+          {
+            "kind": "ci",
+            "summary": "test [ubuntu-latest] / Run actions/setup-node@820762786026740c76f36085b0efc47a31fe5020: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761292714"
+          },
+          {
+            "kind": "ci",
+            "summary": "test [ubuntu-latest] / install: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761292714"
+          },
+          {
+            "kind": "ci",
+            "summary": "test [ubuntu-latest] / test: failure",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761292714"
+          },
+          {
+            "kind": "ci",
+            "summary": "test [ubuntu-latest] / Post Run actions/setup-node@820762786026740c76f36085b0efc47a31fe5020: skipped",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761292714"
+          },
+          {
+            "kind": "ci",
+            "summary": "test [ubuntu-latest] / Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761292714"
+          },
+          {
+            "kind": "ci",
+            "summary": "test [ubuntu-latest] / Complete job: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/36676041007/job/109761292714"
+          }
+        ]
+      }
+    ],
+    "verdict": "FAILED"
+  }
+}

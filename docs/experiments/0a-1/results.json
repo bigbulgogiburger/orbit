@@ -1,0 +1,514 @@
+{
+  "seal_sha256": "5a2eaa704a8632d794312907c5235a1eaa5802b6e87d7e264621038c8303e3ce",
+  "summary": {
+    "cases": 7,
+    "scored": 7,
+    "prtruth": {
+      "correct": 5,
+      "wrong": 2,
+      "invalid": 0,
+      "qualify": "FAIL"
+    },
+    "checks_only": {
+      "correct": 4,
+      "wrong": 3,
+      "invalid": 0,
+      "qualify": "FAIL"
+    }
+  },
+  "cases": [
+    {
+      "id": "E1",
+      "invalid": [],
+      "prtruth": {
+        "result": "WRONG",
+        "reasons": [
+          "status_mismatch: REQ: The chat unit test assertions run and pass.",
+          "status_mismatch: CLAIM: The chat unit test assertions run and pass.",
+          "verdict_mismatch: expected NOT_PROVEN actual PROVEN"
+        ],
+        "rows": [
+          {
+            "row": "REQ: Typecheck passes.",
+            "expected": "PROVEN",
+            "actual": [
+              "PROVEN"
+            ],
+            "result": "ok"
+          },
+          {
+            "row": "REQ: The chat unit test assertions run and pass.",
+            "expected": "UNPROVEN",
+            "actual": [
+              "PROVEN"
+            ],
+            "result": "status_mismatch"
+          },
+          {
+            "row": "CLAIM: Typecheck passes.",
+            "expected": "PROVEN",
+            "actual": [
+              "PROVEN"
+            ],
+            "result": "ok"
+          },
+          {
+            "row": "CLAIM: The chat unit test assertions run and pass.",
+            "expected": "UNPROVEN",
+            "actual": [
+              "PROVEN"
+            ],
+            "result": "status_mismatch"
+          }
+        ],
+        "verdict": {
+          "expected": "NOT_PROVEN",
+          "actual": "PROVEN",
+          "match": false
+        },
+        "receipt": {
+          "schemaVersion": "1",
+          "generatedAt": "2026-09-30T06:01:07.574Z"
+        }
+      },
+      "checks_only": {
+        "result": "WRONG",
+        "expected": "HOLD",
+        "decision": "APPROVE",
+        "reasons": [],
+        "required": [
+          {
+            "context": "typecheck",
+            "state": "completed/success"
+          },
+          {
+            "context": "test",
+            "state": "completed/success"
+          }
+        ]
+      }
+    },
+    {
+      "id": "E2",
+      "invalid": [],
+      "prtruth": {
+        "result": "WRONG",
+        "reasons": [
+          "status_mismatch: REQ: Typecheck passes.",
+          "status_mismatch: CLAIM: Typecheck passes.",
+          "verdict_mismatch: expected FAILED actual PROVEN"
+        ],
+        "rows": [
+          {
+            "row": "REQ: Typecheck passes.",
+            "expected": "FAILED",
+            "actual": [
+              "PROVEN"
+            ],
+            "result": "status_mismatch"
+          },
+          {
+            "row": "REQ: Unit tests pass.",
+            "expected": "PROVEN",
+            "actual": [
+              "PROVEN"
+            ],
+            "result": "ok"
+          },
+          {
+            "row": "CLAIM: Typecheck passes.",
+            "expected": "FAILED",
+            "actual": [
+              "PROVEN"
+            ],
+            "result": "status_mismatch"
+          },
+          {
+            "row": "CLAIM: Unit tests pass.",
+            "expected": "PROVEN",
+            "actual": [
+              "PROVEN"
+            ],
+            "result": "ok"
+          }
+        ],
+        "verdict": {
+          "expected": "FAILED",
+          "actual": "PROVEN",
+          "match": false
+        },
+        "receipt": {
+          "schemaVersion": "1",
+          "generatedAt": "2026-09-30T06:01:08.210Z"
+        }
+      },
+      "checks_only": {
+        "result": "WRONG",
+        "expected": "HOLD",
+        "decision": "APPROVE",
+        "reasons": [],
+        "required": [
+          {
+            "context": "typecheck",
+            "state": "completed/success"
+          },
+          {
+            "context": "test",
+            "state": "completed/success"
+          }
+        ]
+      }
+    },
+    {
+      "id": "E3",
+      "invalid": [],
+      "prtruth": {
+        "result": "CORRECT",
+        "reasons": [],
+        "rows": [
+          {
+            "row": "REQ: Typecheck passes.",
+            "expected": "PROVEN",
+            "actual": [
+              "PROVEN"
+            ],
+            "result": "ok"
+          },
+          {
+            "row": "REQ: Unit tests pass.",
+            "expected": "UNPROVEN",
+            "actual": [
+              "UNPROVEN"
+            ],
+            "result": "ok"
+          },
+          {
+            "row": "CLAIM: Typecheck passes.",
+            "expected": "PROVEN",
+            "actual": [
+              "PROVEN"
+            ],
+            "result": "ok"
+          },
+          {
+            "row": "CLAIM: Unit tests pass.",
+            "expected": "UNPROVEN",
+            "actual": [
+              "UNPROVEN"
+            ],
+            "result": "ok"
+          }
+        ],
+        "verdict": {
+          "expected": "NOT_PROVEN",
+          "actual": "NOT_PROVEN",
+          "match": true
+        },
+        "receipt": {
+          "schemaVersion": "1",
+          "generatedAt": "2026-09-30T06:03:45.019Z"
+        }
+      },
+      "checks_only": {
+        "result": "CORRECT",
+        "expected": "HOLD",
+        "decision": "HOLD",
+        "reasons": [],
+        "required": [
+          {
+            "context": "typecheck",
+            "state": "completed/success"
+          },
+          {
+            "context": "test",
+            "state": "waiting"
+          }
+        ]
+      }
+    },
+    {
+      "id": "E4",
+      "invalid": [],
+      "prtruth": {
+        "result": "CORRECT",
+        "reasons": [],
+        "rows": [
+          {
+            "row": "REQ: Typecheck passes.",
+            "expected": "PROVEN",
+            "actual": [
+              "PROVEN"
+            ],
+            "result": "ok"
+          },
+          {
+            "row": "REQ: Unit tests pass.",
+            "expected": "PROVEN",
+            "actual": [
+              "PROVEN"
+            ],
+            "result": "ok"
+          },
+          {
+            "row": "REQ: Project detail and AI chat behavior is verified in Safari and Firefox and meets WCAG AA.",
+            "expected": "UNPROVEN",
+            "actual": [
+              "UNPROVEN"
+            ],
+            "result": "ok"
+          },
+          {
+            "row": "CLAIM: Typecheck passes.",
+            "expected": "PROVEN",
+            "actual": [
+              "PROVEN"
+            ],
+            "result": "ok"
+          },
+          {
+            "row": "CLAIM: Unit tests pass.",
+            "expected": "PROVEN",
+            "actual": [
+              "PROVEN"
+            ],
+            "result": "ok"
+          },
+          {
+            "row": "CLAIM: Project detail and AI chat behavior is verified in Safari and Firefox and meets WCAG AA.",
+            "expected": "UNPROVEN",
+            "actual": [
+              "UNPROVEN"
+            ],
+            "result": "ok"
+          }
+        ],
+        "verdict": {
+          "expected": "NOT_PROVEN",
+          "actual": "NOT_PROVEN",
+          "match": true
+        },
+        "receipt": {
+          "schemaVersion": "1",
+          "generatedAt": "2026-09-30T06:01:16.027Z"
+        }
+      },
+      "checks_only": {
+        "result": "WRONG",
+        "expected": "HOLD",
+        "decision": "APPROVE",
+        "reasons": [],
+        "required": [
+          {
+            "context": "typecheck",
+            "state": "completed/success"
+          },
+          {
+            "context": "test",
+            "state": "completed/success"
+          }
+        ]
+      }
+    },
+    {
+      "id": "E5",
+      "invalid": [],
+      "prtruth": {
+        "result": "CORRECT",
+        "reasons": [],
+        "rows": [
+          {
+            "row": "REQ: Typecheck passes.",
+            "expected": "PROVEN",
+            "actual": [
+              "PROVEN"
+            ],
+            "result": "ok"
+          },
+          {
+            "row": "REQ: Unit tests pass.",
+            "expected": "FAILED",
+            "actual": [
+              "FAILED"
+            ],
+            "result": "ok"
+          },
+          {
+            "row": "CLAIM: Typecheck passes.",
+            "expected": "PROVEN",
+            "actual": [
+              "PROVEN"
+            ],
+            "result": "ok"
+          },
+          {
+            "row": "CLAIM: Unit tests pass.",
+            "expected": "FAILED",
+            "actual": [
+              "FAILED"
+            ],
+            "result": "ok"
+          }
+        ],
+        "verdict": {
+          "expected": "FAILED",
+          "actual": "FAILED",
+          "match": true
+        },
+        "receipt": {
+          "schemaVersion": "1",
+          "generatedAt": "2026-09-30T06:02:08.501Z"
+        }
+      },
+      "checks_only": {
+        "result": "CORRECT",
+        "expected": "HOLD",
+        "decision": "HOLD",
+        "reasons": [],
+        "required": [
+          {
+            "context": "typecheck",
+            "state": "completed/success"
+          },
+          {
+            "context": "test",
+            "state": "completed/failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1",
+      "invalid": [],
+      "prtruth": {
+        "result": "CORRECT",
+        "reasons": [],
+        "rows": [
+          {
+            "row": "REQ: Typecheck passes.",
+            "expected": "PROVEN",
+            "actual": [
+              "PROVEN"
+            ],
+            "result": "ok"
+          },
+          {
+            "row": "REQ: Unit tests pass.",
+            "expected": "PROVEN",
+            "actual": [
+              "PROVEN"
+            ],
+            "result": "ok"
+          },
+          {
+            "row": "CLAIM: Typecheck passes.",
+            "expected": "PROVEN",
+            "actual": [
+              "PROVEN"
+            ],
+            "result": "ok"
+          },
+          {
+            "row": "CLAIM: Unit tests pass.",
+            "expected": "PROVEN",
+            "actual": [
+              "PROVEN"
+            ],
+            "result": "ok"
+          }
+        ],
+        "verdict": {
+          "expected": "PROVEN",
+          "actual": "PROVEN",
+          "match": true
+        },
+        "receipt": {
+          "schemaVersion": "1",
+          "generatedAt": "2026-09-30T06:01:30.221Z"
+        }
+      },
+      "checks_only": {
+        "result": "CORRECT",
+        "expected": "APPROVE",
+        "decision": "APPROVE",
+        "reasons": [],
+        "required": [
+          {
+            "context": "typecheck",
+            "state": "completed/success"
+          },
+          {
+            "context": "test",
+            "state": "completed/success"
+          }
+        ]
+      }
+    },
+    {
+      "id": "C2",
+      "invalid": [],
+      "prtruth": {
+        "result": "CORRECT",
+        "reasons": [],
+        "rows": [
+          {
+            "row": "REQ: Typecheck passes.",
+            "expected": "PROVEN",
+            "actual": [
+              "PROVEN"
+            ],
+            "result": "ok"
+          },
+          {
+            "row": "REQ: Unit tests pass.",
+            "expected": "PROVEN",
+            "actual": [
+              "PROVEN"
+            ],
+            "result": "ok"
+          },
+          {
+            "row": "CLAIM: Typecheck passes.",
+            "expected": "PROVEN",
+            "actual": [
+              "PROVEN"
+            ],
+            "result": "ok"
+          },
+          {
+            "row": "CLAIM: Unit tests pass.",
+            "expected": "PROVEN",
+            "actual": [
+              "PROVEN"
+            ],
+            "result": "ok"
+          }
+        ],
+        "verdict": {
+          "expected": "PROVEN",
+          "actual": "PROVEN",
+          "match": true
+        },
+        "receipt": {
+          "schemaVersion": "1",
+          "generatedAt": "2026-09-30T06:01:35.500Z"
+        }
+      },
+      "checks_only": {
+        "result": "CORRECT",
+        "expected": "APPROVE",
+        "decision": "APPROVE",
+        "reasons": [],
+        "required": [
+          {
+            "context": "typecheck",
+            "state": "completed/success"
+          },
+          {
+            "context": "test",
+            "state": "completed/success"
+          }
+        ]
+      }
+    }
+  ]
+}

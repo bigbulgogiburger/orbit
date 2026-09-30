@@ -1,0 +1,16 @@
+{
+  "repo": "bigbulgogiburger/portf-proof-lab",
+  "pr": 15,
+  "event_head_sha": "3ad19f39403ddbf58eb9568c929b7ed2776d91de",
+  "head_sha_before": "3ad19f39403ddbf58eb9568c929b7ed2776d91de",
+  "head_sha_after": "3ad19f39403ddbf58eb9568c929b7ed2776d91de",
+  "prtruth_workflow_sha256": "03a8739848383d8ae1157852f1525a26ad8fc7f3458ecbf286518d91f3211941",
+  "ci_workflow_sha256": "706e733d9cd3e5538ec9721a6c5394018e56ef419a43d2bef44fb2ca447f308d",
+  "prtruth_version": "0.1.26",
+  "prtruth_source_sha": "fc8155f732f015f981bb1f0c48df89405929a96d",
+  "prtruth_exit": 0,
+  "permissions_declared": "permissions:\n  contents: read\n  pull-requests: read\n  issues: read\n  checks: read\n  actions: read\n  statuses: read",
+  "run_id": "36676051127",
+  "run_attempt": "1",
+  "captured_at": "2026-09-30T06:01:32Z"
+}
