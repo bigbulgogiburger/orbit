@@ -57,7 +57,7 @@
 **`prtruth.yml`(base 에 커밋, 봉인 해시 대상)** — 확정 결정 1 을 따른다.
 - 트리거 `pull_request`(opened·synchronize·reopened). 주입 PR 은 이 파일을 건드리지 않는다. 채점기는 artifact 에 기록된 이 파일의 sha256 이 봉인값과 다르면 그 사례를 **무효**로 처리한다.
 - `permissions:` 는 읽기만: `contents: read`, `pull-requests: read`, `issues: read`, `checks: read`, `actions: read`, `statuses: read`. 실제 부여 권한은 러너 로그의 GITHUB_TOKEN Permissions 블록과 `permissions` 선언을 `meta.json` 에 기록한다.
-- PRTruth 는 상류 Action 을 **40자 commit SHA 로 고정**해 부른다(`uses: <상류>@<sha>`). 그 SHA 의 `action.yml` 이 내부에서 부르는 `prtruth@` 버전이 0.1.26 인지 봉인 전에 확인하고 seal 에 적는다. 입력은 report-only 정책, `--format json`.
+- PRTruth 는 상류 `eissasoubhi/PRTruth` 를 **40자 commit SHA(v0.1.26 = `fc8155f732f015f981bb1f0c48df89405929a96d`, npm `gitHead` 동일)로 고정**한다. 공식 Action 은 `--output` 을 넘기지 않고 임시 폴더를 지워 JSON 을 artifact 로 남길 수 없으므로, 고정 커밋을 sparse checkout 해 그 `action.yml` 실행 줄(같은 npm 환경변수·`npx -y prtruth@<package.json version>`)을 그대로 따르고 `--output` 만 더한다. 입력은 report-only 정책, `--format json`. npm `dist.integrity` 를 seal 에 적는다.
 - 순서: (a) `wait-ci` step — `gh api repos/{repo}/commits/{head_sha}/check-runs` 를 폴링해 `typecheck` 가 completed 이고 `test` 가 completed 또는 waiting 이 될 때까지 대기(상한 20분, 초과는 절차 결함) → (b) head SHA 기록(`pulls/{n}.head.sha`, 전) → (c) PRTruth 실행 → (d) head SHA 기록(후) → (e) 같은 시점 check-runs 스냅숏(Checks만 입력), `actions/runs?head_sha=` 의 jobs·steps JSON(E2 관측) 저장 → (f) `upload-artifact` 로 `prtruth.json`·`checks.json`·`jobs.json`·`meta.json` 보존.
 - E3 은 B push 직후가 아니라 API 로 B typecheck=success·B test=waiting 을 동시에 확인한 뒤 해당 pull_request 실행을 `gh run rerun` 으로 다시 돌려 측정한다. 전후 head SHA 가 다르거나 test 가 이미 끝났으면 그 시도는 무효 → 재현.
 
@@ -134,7 +134,7 @@
 | D7 | 무효 사례가 없다(무효면 재현·재봉인 뒤 재측정) | D6 과 같은 명령 | `RUN_INVALID` 가 출력에 없고 `QUALIFY` 줄이 있다 | 아니오 |
 | D8 | lab main ruleset 에 PR 경유·필수 check 가 있다 | `gh api repos/bigbulgogiburger/portf-proof-lab/rules/branches/main --jq ".[].type"` | 출력에 `pull_request` 와 `required_status_checks` 둘 다 | 아니오 |
 | D9 | lab main CI 가 초록 | `gh run list -R bigbulgogiburger/portf-proof-lab --branch main --workflow ci.yml --limit 1 --json conclusion --jq ".[0].conclusion"` | `success` | 아니오 |
-| D10 | PRTruth Action 이 40자 SHA 로 고정돼 있다 | `git -C ../portf-proof-lab grep -nE "uses: .*@[0-9a-f]{40}" -- .github/workflows/prtruth.yml` | `prtruth.yml:\d+:.*@[0-9a-f]{40}` | 아니오 |
+| D10 | PRTruth 소스가 상류 v0.1.26 커밋(40자 SHA)으로 고정돼 있다 | `git -C ../portf-proof-lab grep -c -e 'repository: eissasoubhi/PRTruth' -e 'ref: fc8155f…' -- .github/workflows/prtruth.yml` | `prtruth.yml:2` | 아니오 |
 | D11 | lab 사례 이슈 7개(`rehearsal`·`meta` 라벨 제외) | `gh issue list -R bigbulgogiburger/portf-proof-lab --state all --limit 50 --search "-label:rehearsal -label:meta" --json number --jq length` | `7` | 아니오 |
 | D12 | 사례 PR 7개(`rehearsal`·`meta` 라벨 제외) 본문에 모두 `Closes #n` | `node -e` 에서 `execFileSync('gh', [...])` 로 `gh pr list … --search "-label:rehearsal -label:meta" --json body` 를 읽어 `Closes #\d+` 포함 수/전체 수 출력(사이드카 probe 원문) | `PR_CLOSES 7/7` | 아니오 |
 | D13 | 결과 문서에 범위 한정 문구 "GitHub용 증거 원천 채택 판단" 이 있다 | `node -e` 로 `results.md` 를 UTF-8 로 읽어 포함 여부 출력(한글은 `\uXXXX` 이스케이프 — PowerShell 코드페이지 회피) | `SCOPE_OK` | 아니오 |
