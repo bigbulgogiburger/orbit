@@ -8,3 +8,6 @@ bash.exe.stackdump
 .env
 .env.*
 !.env.example
+.claude/harness.env.local
+.claude/runtime/
+.loop/session.local.json

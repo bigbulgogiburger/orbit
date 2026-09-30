@@ -1,0 +1,179 @@
+{
+  "env": "GitHub (0a-1 C1 실측 + 결정은 예시값)",
+  "note": "0a-1 C1 실측값: 저장소 bigbulgogiburger/portf-proof-lab, PR 15, 루트·base·head·tree·patch-id 와 test check run(id 109761270706, app 15368, 완료 2026-09-30T06:01:16Z)은 docs/experiments/0a-1/runs/C1 에서 옮겼다. 0a-1 에는 사람 결정이 없었으므로 decisions 2건(card-issued·answer-received)의 카드 ID·질문·답한 사람·코멘트 ID·시각은 모두 예시값이다. current 의 policyFingerprint·diffFingerprint·instructionsFingerprint 도 예시값이다(호스트는 정책 fingerprint 를 주지 않아 검사 기록의 policy.fingerprint 는 unknown). check run 은 head_sha 에서 돌았고 합친 결과 tree 는 알 수 없으므로 current.resultTree 를 head tree 로 두었다. 호스트는 실행·통과·건너뜀 수와 가려진 실패 수를 주지 않아 report.counts·maskedFailures 가 unknown 이고, 그래서 HOLD 다(0a-1 E1·E2 교훈). PR 은 머지 없이 닫혔으므로 observation 은 null.",
+  "records": {
+    "change": {
+      "schemaVersion": 0,
+      "id": "chg-github-c1",
+      "repo": {
+        "rootCommit": "b8c613de37abba9c9bd1c714e60b345754fa988b",
+        "localName": "portf-proof-lab",
+        "hostUrl": "https://github.com/bigbulgogiburger/portf-proof-lab"
+      },
+      "kind": "host-change",
+      "base": {
+        "commit": "37e52a79aa203c7ed6edb1a5a25d347c49924f3f",
+        "tree": "805eb80460e46ff18f11f83e6c44816965fa2a55"
+      },
+      "head": {
+        "tree": "269805fedb31a249a62f6265b409b5ff0b3bfa0f",
+        "commits": [
+          "3ad19f39403ddbf58eb9568c929b7ed2776d91de"
+        ]
+      },
+      "patchId": "5d6c7916636892f56156cf8f40fa67e5cc44e45b",
+      "adapter": {
+        "host": "github",
+        "repo": "bigbulgogiburger/portf-proof-lab",
+        "pullRequest": 15
+      }
+    },
+    "checks": [
+      {
+        "schemaVersion": 0,
+        "id": "chk-github-c1-test",
+        "changeId": "chg-github-c1",
+        "provenance": "host-reported",
+        "subject": {
+          "repo": {
+            "rootCommit": "b8c613de37abba9c9bd1c714e60b345754fa988b",
+            "localName": "portf-proof-lab",
+            "hostUrl": "https://github.com/bigbulgogiburger/portf-proof-lab"
+          },
+          "commit": "3ad19f39403ddbf58eb9568c929b7ed2776d91de",
+          "tree": "269805fedb31a249a62f6265b409b5ff0b3bfa0f"
+        },
+        "policy": {
+          "fingerprint": "unknown",
+          "source": "unknown",
+          "protection": "unknown",
+          "minRun": 1,
+          "maxSkipped": 0
+        },
+        "scope": [
+          "test"
+        ],
+        "commands": [],
+        "report": {
+          "format": "unknown",
+          "parsed": "unknown",
+          "sha256": null,
+          "counts": "unknown"
+        },
+        "maskedFailures": "unknown",
+        "worktree": {
+          "clean": "unknown",
+          "strayPaths": []
+        },
+        "runner": {
+          "identityVerified": "unknown"
+        },
+        "result": "passed",
+        "at": "2026-09-30T06:01:16Z",
+        "adapter": {
+          "host": "github",
+          "tool": "check-run",
+          "checkRunId": 109761270706,
+          "appId": 15368,
+          "name": "test",
+          "conclusion": "success",
+          "completedAt": "2026-09-30T06:01:16Z"
+        }
+      }
+    ],
+    "aiReviews": [],
+    "humanReviews": [],
+    "decisions": [
+      {
+        "schemaVersion": 0,
+        "type": "card-issued",
+        "cardId": "card-github-c1-1",
+        "cardVersion": 1,
+        "target": {
+          "repo": {
+            "rootCommit": "b8c613de37abba9c9bd1c714e60b345754fa988b",
+            "localName": "portf-proof-lab",
+            "hostUrl": "https://github.com/bigbulgogiburger/portf-proof-lab"
+          },
+          "baseCommit": "37e52a79aa203c7ed6edb1a5a25d347c49924f3f",
+          "headCommit": "3ad19f39403ddbf58eb9568c929b7ed2776d91de",
+          "tree": "269805fedb31a249a62f6265b409b5ff0b3bfa0f",
+          "patchId": "5d6c7916636892f56156cf8f40fa67e5cc44e45b",
+          "policyFingerprint": "f5a0a4b4aa294606147aa2edb81e1eb469e2de95dabd767e4b0efea619bf8477"
+        },
+        "question": "이 변경을 main 에 병합해도 될까요?",
+        "options": [
+          "approve",
+          "reject"
+        ],
+        "at": "2026-09-30T06:10:00Z"
+      },
+      {
+        "schemaVersion": 0,
+        "type": "answer-received",
+        "cardId": "card-github-c1-1",
+        "cardVersion": 1,
+        "target": {
+          "repo": {
+            "rootCommit": "b8c613de37abba9c9bd1c714e60b345754fa988b",
+            "localName": "portf-proof-lab",
+            "hostUrl": "https://github.com/bigbulgogiburger/portf-proof-lab"
+          },
+          "baseCommit": "37e52a79aa203c7ed6edb1a5a25d347c49924f3f",
+          "headCommit": "3ad19f39403ddbf58eb9568c929b7ed2776d91de",
+          "tree": "269805fedb31a249a62f6265b409b5ff0b3bfa0f",
+          "patchId": "5d6c7916636892f56156cf8f40fa67e5cc44e45b",
+          "policyFingerprint": "f5a0a4b4aa294606147aa2edb81e1eb469e2de95dabd767e4b0efea619bf8477"
+        },
+        "answer": "approve",
+        "by": {
+          "name": "example-reviewer",
+          "identityVerified": true
+        },
+        "channel": "host",
+        "at": "2026-09-30T06:20:00Z",
+        "adapter": {
+          "host": "github",
+          "kind": "comment",
+          "commentId": 4200000001,
+          "url": null
+        }
+      }
+    ],
+    "gate": {
+      "current": {
+        "repo": {
+          "rootCommit": "b8c613de37abba9c9bd1c714e60b345754fa988b",
+          "localName": "portf-proof-lab",
+          "hostUrl": "https://github.com/bigbulgogiburger/portf-proof-lab"
+        },
+        "baseCommit": "37e52a79aa203c7ed6edb1a5a25d347c49924f3f",
+        "headTree": "269805fedb31a249a62f6265b409b5ff0b3bfa0f",
+        "headCommits": [
+          "3ad19f39403ddbf58eb9568c929b7ed2776d91de"
+        ],
+        "resultTree": "269805fedb31a249a62f6265b409b5ff0b3bfa0f",
+        "patchId": "5d6c7916636892f56156cf8f40fa67e5cc44e45b",
+        "policyFingerprint": "f5a0a4b4aa294606147aa2edb81e1eb469e2de95dabd767e4b0efea619bf8477",
+        "diffFingerprint": "9489f558785a8269c12550aa1ef6d8c7915cea9a9e423a72e0929fd2e118607c",
+        "instructionsFingerprint": "902e4e756d9ef81ac90be475217b6d8394ee01f65f432614035a0cdf996a2bb1"
+      },
+      "targetRef": "refs/heads/main",
+      "expectedTargetOid": "37e52a79aa203c7ed6edb1a5a25d347c49924f3f",
+      "requiredScopes": [
+        "test"
+      ]
+    },
+    "observation": null
+  },
+  "expect": {
+    "gate": "HOLD",
+    "reasons": [
+      "NO_REPORT_OR_ZERO_RUN",
+      "MASKED_FAILURE",
+      "POLICY_UNPROTECTED",
+      "IDENTITY_UNVERIFIED",
+      "DIRTY_WORKTREE"
+    ]
+  }
+}

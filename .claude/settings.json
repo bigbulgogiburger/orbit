@@ -2,5 +2,13 @@
   "enabledPlugins": {
     "caseworker@caseworker": true,
     "jira-harness@bigbulgogiburger": false
+  },
+  "extraKnownMarketplaces": {
+    "caseworker": {
+      "source": {
+        "source": "github",
+        "repo": "bigbulgogiburger/caseworker"
+      }
+    }
   }
 }

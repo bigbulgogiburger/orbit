@@ -1,0 +1,210 @@
+{
+  "env": "git-only / air-gapped (git만 · 폐쇄망 — 호스트 없음, 같은 데이터 모양)",
+  "note": "모든 OID·patch-id·fingerprint·해시는 실측이 아닌 예시값이다(고정 문자열의 sha1/sha256). 검토자·에이전트·도구 이름도 예시다. 호스트가 없어 hostUrl 과 모든 adapter 칸이 null 이다. git만과 폐쇄망은 데이터 모양이 같아 이 한 장으로 둘 다 보인다. 병합은 로컬 병합 커밋이라 결과 tree(resultTree)가 head tree 와 다르다. 검사 기록은 그 병합 결과(병합 커밋 = observation.newOid, tree = resultTree)에서 돌린 것이고, AI 리뷰·결정 대상은 검토한 head tree 기준이다. 로컬 AI 리뷰는 성공·지적 0건이지만 그것만으로는 승인이 아니므로 사람 답(answer-received)이 PASS 조건이다.",
+  "records": {
+    "change": {
+      "schemaVersion": 0,
+      "id": "chg-git-only-airgap",
+      "repo": {
+        "rootCommit": "ee24155aa0155a59242a1c8b6387c62cd60e3030",
+        "localName": "local-app",
+        "hostUrl": null
+      },
+      "kind": "local-review-request",
+      "base": {
+        "commit": "ab49d54a5bc4c8daef2e2ed28ca3834fafab2f39",
+        "tree": "b9b5fa925c6ba8fcb03b52f489730f1b37fa1489"
+      },
+      "head": {
+        "tree": "d8948fbfe3461e63e0e779f955a9ccfaeb645b9f",
+        "commits": [
+          "5ff37c1281545de1ac3d15ba26f6af33affd8805"
+        ]
+      },
+      "patchId": "acb180f0b1c57bf59e7867956a48e40f00fd4998",
+      "adapter": null
+    },
+    "checks": [
+      {
+        "schemaVersion": 0,
+        "id": "chk-git-only-airgap-test",
+        "changeId": "chg-git-only-airgap",
+        "provenance": "self-reported",
+        "subject": {
+          "repo": {
+            "rootCommit": "ee24155aa0155a59242a1c8b6387c62cd60e3030",
+            "localName": "local-app",
+            "hostUrl": null
+          },
+          "commit": "6f8bc009f412892a010867ee8539117ffadab395",
+          "tree": "ea3ff71a5305e4a3e965fc03419e24bddee50720"
+        },
+        "policy": {
+          "fingerprint": "cb40283160dcefa25ffe7b84f7a5ae7726923ff4e7ef1341310b9032261455f2",
+          "source": "protected-base",
+          "protection": "tool-path",
+          "minRun": 1,
+          "maxSkipped": 0
+        },
+        "scope": [
+          "test"
+        ],
+        "commands": [
+          {
+            "cmd": "npm test",
+            "toolVersion": "node v22.x 예시",
+            "exitCode": 0
+          }
+        ],
+        "report": {
+          "format": "tap",
+          "parsed": true,
+          "sha256": "ff1e6286885b97743c4e51de20ec2d3d8734537d37efa4fb0bf943be8642ca27",
+          "counts": {
+            "run": 12,
+            "passed": 12,
+            "failed": 0,
+            "skipped": 0
+          }
+        },
+        "maskedFailures": 0,
+        "worktree": {
+          "clean": true,
+          "strayPaths": []
+        },
+        "runner": {
+          "identityVerified": true
+        },
+        "result": "passed",
+        "at": "2026-09-30T11:00:00Z",
+        "adapter": null
+      }
+    ],
+    "aiReviews": [
+      {
+        "schemaVersion": 0,
+        "id": "air-git-only-airgap",
+        "changeId": "chg-git-only-airgap",
+        "provenance": "ai-suggested",
+        "subject": {
+          "repo": {
+            "rootCommit": "ee24155aa0155a59242a1c8b6387c62cd60e3030",
+            "localName": "local-app",
+            "hostUrl": null
+          },
+          "baseCommit": "ab49d54a5bc4c8daef2e2ed28ca3834fafab2f39",
+          "headCommit": "5ff37c1281545de1ac3d15ba26f6af33affd8805",
+          "tree": "d8948fbfe3461e63e0e779f955a9ccfaeb645b9f",
+          "diffFingerprint": "3f447d74bd1009915e0ce61aca22deed14907904ca824217c8280f0b9fbebd46",
+          "instructionsFingerprint": "deb6616b8ece79c6127ed477a1e6697e572ad3b009eab9d73b0c60020fb22fa9"
+        },
+        "agent": {
+          "cli": "예시 로컬 CLI",
+          "model": "unknown"
+        },
+        "status": "succeeded",
+        "notRunReason": null,
+        "findings": [],
+        "at": "2026-09-30T11:05:00Z"
+      }
+    ],
+    "humanReviews": [],
+    "decisions": [
+      {
+        "schemaVersion": 0,
+        "type": "card-issued",
+        "cardId": "card-git-only-airgap-1",
+        "cardVersion": 1,
+        "target": {
+          "repo": {
+            "rootCommit": "ee24155aa0155a59242a1c8b6387c62cd60e3030",
+            "localName": "local-app",
+            "hostUrl": null
+          },
+          "baseCommit": "ab49d54a5bc4c8daef2e2ed28ca3834fafab2f39",
+          "headCommit": "5ff37c1281545de1ac3d15ba26f6af33affd8805",
+          "tree": "d8948fbfe3461e63e0e779f955a9ccfaeb645b9f",
+          "patchId": "acb180f0b1c57bf59e7867956a48e40f00fd4998",
+          "policyFingerprint": "cb40283160dcefa25ffe7b84f7a5ae7726923ff4e7ef1341310b9032261455f2"
+        },
+        "question": "이 변경을 main 에 병합해도 될까요?",
+        "options": [
+          "approve",
+          "reject"
+        ],
+        "at": "2026-09-30T11:10:00Z"
+      },
+      {
+        "schemaVersion": 0,
+        "type": "answer-received",
+        "cardId": "card-git-only-airgap-1",
+        "cardVersion": 1,
+        "target": {
+          "repo": {
+            "rootCommit": "ee24155aa0155a59242a1c8b6387c62cd60e3030",
+            "localName": "local-app",
+            "hostUrl": null
+          },
+          "baseCommit": "ab49d54a5bc4c8daef2e2ed28ca3834fafab2f39",
+          "headCommit": "5ff37c1281545de1ac3d15ba26f6af33affd8805",
+          "tree": "d8948fbfe3461e63e0e779f955a9ccfaeb645b9f",
+          "patchId": "acb180f0b1c57bf59e7867956a48e40f00fd4998",
+          "policyFingerprint": "cb40283160dcefa25ffe7b84f7a5ae7726923ff4e7ef1341310b9032261455f2"
+        },
+        "answer": "approve",
+        "by": {
+          "name": "example-reviewer",
+          "identityVerified": true
+        },
+        "channel": "cli",
+        "at": "2026-09-30T11:15:00Z",
+        "adapter": null
+      }
+    ],
+    "gate": {
+      "current": {
+        "repo": {
+          "rootCommit": "ee24155aa0155a59242a1c8b6387c62cd60e3030",
+          "localName": "local-app",
+          "hostUrl": null
+        },
+        "baseCommit": "ab49d54a5bc4c8daef2e2ed28ca3834fafab2f39",
+        "headTree": "d8948fbfe3461e63e0e779f955a9ccfaeb645b9f",
+        "headCommits": [
+          "5ff37c1281545de1ac3d15ba26f6af33affd8805"
+        ],
+        "resultTree": "ea3ff71a5305e4a3e965fc03419e24bddee50720",
+        "patchId": "acb180f0b1c57bf59e7867956a48e40f00fd4998",
+        "policyFingerprint": "cb40283160dcefa25ffe7b84f7a5ae7726923ff4e7ef1341310b9032261455f2",
+        "diffFingerprint": "3f447d74bd1009915e0ce61aca22deed14907904ca824217c8280f0b9fbebd46",
+        "instructionsFingerprint": "deb6616b8ece79c6127ed477a1e6697e572ad3b009eab9d73b0c60020fb22fa9"
+      },
+      "targetRef": "refs/heads/main",
+      "expectedTargetOid": "ab49d54a5bc4c8daef2e2ed28ca3834fafab2f39",
+      "requiredScopes": [
+        "test"
+      ]
+    },
+    "observation": {
+      "schemaVersion": 0,
+      "changeId": "chg-git-only-airgap",
+      "repo": {
+        "rootCommit": "ee24155aa0155a59242a1c8b6387c62cd60e3030",
+        "localName": "local-app",
+        "hostUrl": null
+      },
+      "targetRef": "refs/heads/main",
+      "oldOid": "ab49d54a5bc4c8daef2e2ed28ca3834fafab2f39",
+      "newOid": "6f8bc009f412892a010867ee8539117ffadab395",
+      "mergedTree": "ea3ff71a5305e4a3e965fc03419e24bddee50720",
+      "via": "orbit-merge",
+      "provenance": "self-reported",
+      "at": "2026-09-30T11:20:00Z",
+      "adapter": null
+    }
+  },
+  "expect": {
+    "gate": "PASS",
+    "reasons": []
+  }
+}

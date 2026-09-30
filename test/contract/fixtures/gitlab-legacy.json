@@ -1,0 +1,243 @@
+{
+  "env": "구버전 GitLab (8.11 미만 — pipeline API 없음, git 범위만)",
+  "note": "모든 OID·patch-id·fingerprint·해시는 실측이 아닌 예시값이다(고정 문자열의 sha1/sha256). 호스트 주소·검토자 이름·도구 버전도 예시다. GitLab 8.11 미만이라 호스트 CI 결과(pipeline)를 받을 수 없으므로 adapter 의 apiVersion·project·mergeRequestIid 는 unknown 이고 호스트 검사 기록은 없다. 검사는 로컬 러너가 직접 돌린 self-reported 기록 1건이다. AI 에이전트가 없어 AI 리뷰는 not-run, 대신 사람 검토(approve)가 있다. 목표 브랜치는 fast-forward 라 resultTree 는 head tree 와 같다.",
+  "records": {
+    "change": {
+      "schemaVersion": 0,
+      "id": "chg-gitlab-legacy",
+      "repo": {
+        "rootCommit": "a65f15c8c4831cc1fdac9152ee0d8c037f5d4557",
+        "localName": "team-app",
+        "hostUrl": "https://gitlab.example.internal/team/app"
+      },
+      "kind": "local-review-request",
+      "base": {
+        "commit": "d07f4a367f06b83a094fafd22b58998f122163e9",
+        "tree": "6661f55e3d83ac259fd3c39d7643dee76bf1861b"
+      },
+      "head": {
+        "tree": "2184e1ca0c7336c2219ff032bd05217f7427d80c",
+        "commits": [
+          "1dbc2882d7a16469f430369f84bc705140f340df"
+        ]
+      },
+      "patchId": "6b2cb09a5cc26b56c9df45f079d48587161b880a",
+      "adapter": {
+        "host": "gitlab",
+        "apiVersion": "unknown",
+        "project": "unknown",
+        "mergeRequestIid": "unknown"
+      }
+    },
+    "checks": [
+      {
+        "schemaVersion": 0,
+        "id": "chk-gitlab-legacy-test",
+        "changeId": "chg-gitlab-legacy",
+        "provenance": "self-reported",
+        "subject": {
+          "repo": {
+            "rootCommit": "a65f15c8c4831cc1fdac9152ee0d8c037f5d4557",
+            "localName": "team-app",
+            "hostUrl": "https://gitlab.example.internal/team/app"
+          },
+          "commit": "1dbc2882d7a16469f430369f84bc705140f340df",
+          "tree": "2184e1ca0c7336c2219ff032bd05217f7427d80c"
+        },
+        "policy": {
+          "fingerprint": "9ed9186536d66129f3316634d8d58efacd2a88d4d0213cad21c23782571676be",
+          "source": "protected-base",
+          "protection": "tool-path",
+          "minRun": 1,
+          "maxSkipped": 0
+        },
+        "scope": [
+          "test"
+        ],
+        "commands": [
+          {
+            "cmd": "npm test",
+            "toolVersion": "node v22.x 예시",
+            "exitCode": 0
+          }
+        ],
+        "report": {
+          "format": "tap",
+          "parsed": true,
+          "sha256": "d7681643d45c03f5b6297212afbfdb904e80722182b49514d6a3f2ccbb590b62",
+          "counts": {
+            "run": 12,
+            "passed": 12,
+            "failed": 0,
+            "skipped": 0
+          }
+        },
+        "maskedFailures": 0,
+        "worktree": {
+          "clean": true,
+          "strayPaths": []
+        },
+        "runner": {
+          "identityVerified": true
+        },
+        "result": "passed",
+        "at": "2026-09-30T11:00:00Z",
+        "adapter": null
+      }
+    ],
+    "aiReviews": [
+      {
+        "schemaVersion": 0,
+        "id": "air-gitlab-legacy",
+        "changeId": "chg-gitlab-legacy",
+        "provenance": "ai-suggested",
+        "subject": {
+          "repo": {
+            "rootCommit": "a65f15c8c4831cc1fdac9152ee0d8c037f5d4557",
+            "localName": "team-app",
+            "hostUrl": "https://gitlab.example.internal/team/app"
+          },
+          "baseCommit": "d07f4a367f06b83a094fafd22b58998f122163e9",
+          "headCommit": "1dbc2882d7a16469f430369f84bc705140f340df",
+          "tree": "2184e1ca0c7336c2219ff032bd05217f7427d80c",
+          "diffFingerprint": "5a8925ea78d449fbba06a47507f23ea6b762a5304db5e2daa8c14f08be073228",
+          "instructionsFingerprint": "bc334255831b8a2a48c5fe6962e428136490d43f331cb62e88367970c93c12ce"
+        },
+        "agent": null,
+        "status": "not-run",
+        "notRunReason": "no local AI agent configured",
+        "findings": [],
+        "at": "2026-09-30T11:05:00Z"
+      }
+    ],
+    "humanReviews": [
+      {
+        "schemaVersion": 0,
+        "id": "hrv-gitlab-legacy",
+        "changeId": "chg-gitlab-legacy",
+        "provenance": "human-decision",
+        "reviewer": {
+          "name": "example-reviewer",
+          "selfReview": true,
+          "identityVerified": true
+        },
+        "subject": {
+          "repo": {
+            "rootCommit": "a65f15c8c4831cc1fdac9152ee0d8c037f5d4557",
+            "localName": "team-app",
+            "hostUrl": "https://gitlab.example.internal/team/app"
+          },
+          "baseCommit": "d07f4a367f06b83a094fafd22b58998f122163e9",
+          "headCommit": "1dbc2882d7a16469f430369f84bc705140f340df",
+          "tree": "2184e1ca0c7336c2219ff032bd05217f7427d80c",
+          "patchId": "6b2cb09a5cc26b56c9df45f079d48587161b880a",
+          "policyFingerprint": "9ed9186536d66129f3316634d8d58efacd2a88d4d0213cad21c23782571676be"
+        },
+        "checkedScope": "변경 diff 전체와 npm test 결과(12건 실행·12건 통과)",
+        "checkReceiptIds": [
+          "chk-gitlab-legacy-test"
+        ],
+        "findings": [],
+        "verdict": "approve",
+        "at": "2026-09-30T11:10:00Z"
+      }
+    ],
+    "decisions": [
+      {
+        "schemaVersion": 0,
+        "type": "card-issued",
+        "cardId": "card-gitlab-legacy-1",
+        "cardVersion": 1,
+        "target": {
+          "repo": {
+            "rootCommit": "a65f15c8c4831cc1fdac9152ee0d8c037f5d4557",
+            "localName": "team-app",
+            "hostUrl": "https://gitlab.example.internal/team/app"
+          },
+          "baseCommit": "d07f4a367f06b83a094fafd22b58998f122163e9",
+          "headCommit": "1dbc2882d7a16469f430369f84bc705140f340df",
+          "tree": "2184e1ca0c7336c2219ff032bd05217f7427d80c",
+          "patchId": "6b2cb09a5cc26b56c9df45f079d48587161b880a",
+          "policyFingerprint": "9ed9186536d66129f3316634d8d58efacd2a88d4d0213cad21c23782571676be"
+        },
+        "question": "이 변경을 main 에 병합해도 될까요?",
+        "options": [
+          "approve",
+          "reject"
+        ],
+        "at": "2026-09-30T11:12:00Z"
+      },
+      {
+        "schemaVersion": 0,
+        "type": "answer-received",
+        "cardId": "card-gitlab-legacy-1",
+        "cardVersion": 1,
+        "target": {
+          "repo": {
+            "rootCommit": "a65f15c8c4831cc1fdac9152ee0d8c037f5d4557",
+            "localName": "team-app",
+            "hostUrl": "https://gitlab.example.internal/team/app"
+          },
+          "baseCommit": "d07f4a367f06b83a094fafd22b58998f122163e9",
+          "headCommit": "1dbc2882d7a16469f430369f84bc705140f340df",
+          "tree": "2184e1ca0c7336c2219ff032bd05217f7427d80c",
+          "patchId": "6b2cb09a5cc26b56c9df45f079d48587161b880a",
+          "policyFingerprint": "9ed9186536d66129f3316634d8d58efacd2a88d4d0213cad21c23782571676be"
+        },
+        "answer": "approve",
+        "by": {
+          "name": "example-reviewer",
+          "identityVerified": true
+        },
+        "channel": "cli",
+        "at": "2026-09-30T11:15:00Z",
+        "adapter": null
+      }
+    ],
+    "gate": {
+      "current": {
+        "repo": {
+          "rootCommit": "a65f15c8c4831cc1fdac9152ee0d8c037f5d4557",
+          "localName": "team-app",
+          "hostUrl": "https://gitlab.example.internal/team/app"
+        },
+        "baseCommit": "d07f4a367f06b83a094fafd22b58998f122163e9",
+        "headTree": "2184e1ca0c7336c2219ff032bd05217f7427d80c",
+        "headCommits": [
+          "1dbc2882d7a16469f430369f84bc705140f340df"
+        ],
+        "resultTree": "2184e1ca0c7336c2219ff032bd05217f7427d80c",
+        "patchId": "6b2cb09a5cc26b56c9df45f079d48587161b880a",
+        "policyFingerprint": "9ed9186536d66129f3316634d8d58efacd2a88d4d0213cad21c23782571676be",
+        "diffFingerprint": "5a8925ea78d449fbba06a47507f23ea6b762a5304db5e2daa8c14f08be073228",
+        "instructionsFingerprint": "bc334255831b8a2a48c5fe6962e428136490d43f331cb62e88367970c93c12ce"
+      },
+      "targetRef": "refs/heads/main",
+      "expectedTargetOid": "d07f4a367f06b83a094fafd22b58998f122163e9",
+      "requiredScopes": [
+        "test"
+      ]
+    },
+    "observation": {
+      "schemaVersion": 0,
+      "changeId": "chg-gitlab-legacy",
+      "repo": {
+        "rootCommit": "a65f15c8c4831cc1fdac9152ee0d8c037f5d4557",
+        "localName": "team-app",
+        "hostUrl": "https://gitlab.example.internal/team/app"
+      },
+      "targetRef": "refs/heads/main",
+      "oldOid": "d07f4a367f06b83a094fafd22b58998f122163e9",
+      "newOid": "1dbc2882d7a16469f430369f84bc705140f340df",
+      "mergedTree": "2184e1ca0c7336c2219ff032bd05217f7427d80c",
+      "via": "orbit-merge",
+      "provenance": "self-reported",
+      "at": "2026-09-30T11:20:00Z",
+      "adapter": null
+    }
+  },
+  "expect": {
+    "gate": "PASS",
+    "reasons": []
+  }
+}
