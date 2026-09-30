@@ -1,0 +1,185 @@
+{
+  "status": "ok",
+  "round": 2,
+  "responses": [
+    {
+      "issue": "P",
+      "stance": "concede",
+      "reply": "내 R1의 D-002 축소안은 과했다. PRTruth가 이미 PR 증거 보고를 한다(https://github.com/eissasoubhi/PRTruth). 약속은 '확인된 범위와 빈틈이 붙은 결정·확인만 나에게 온다'로 둔다. 다만 세 결합 요소를 한날 완성할 필요는 없다. 1b에 정확한 head에 묶인 결정 기록과 두 프로젝트의 행동 목록은 남기고, D-019의 자동 착수 조절은 실측 뒤로 보낸다. 로컬 검사는 CI보다 자동으로 더 신뢰할 만한 증거가 아니라 확인 범위가 다른 자기 신고다."
+    },
+    {
+      "issue": "Q",
+      "stance": "partial",
+      "reply": "API 사실은 맞다. Check run 쓰기는 GitHub App의 Checks:write가 필요하고(https://docs.github.com/en/rest/guides/using-the-rest-api-to-interact-with-checks), commit status 쓰기는 fine-grained PAT의 Commit statuses:write로 된다(https://docs.github.com/en/rest/commits/statuses). 그러나 SHA에 녹색 status를 올리는 것만으로 PRTruth가 로컬 게이트의 명령·정책·tree를 해석하거나 실행 주체를 신뢰하게 되지는 않는다. 문서상 PRTruth 플러그인은 이미 수집한 check 요약을 받는 동기 함수이며 외부 플러그인 로딩은 후속이다(https://github.com/eissasoubhi/PRTruth/blob/main/docs/evidence-plugins.md). Status 수집 자체도 확인되지 않았다. 0a-2에서는 status를 '로컬 자기 신고' 운반 수단으로만 쓰고 PRTruth의 실제 판정을 측정한다. 필요하면 좁은 어댑터를 상류에 기여하거나 MIT 버전을 고정한다. 자체 PR 판정 엔진은 0a에서 실증된 빈틈이 없으면 만들지 않는다. PRTruth와의 연결은 많은 사용자에게 이로울 가능성이 있지만 1인 유지보수와 형식 불일치의 비용을 시험해야 한다."
+    },
+    {
+      "issue": "R",
+      "stance": "partial",
+      "reply": "0a-1을 PRTruth v0.1.26 고정, report-only, 격리된 portf 실험 fork에서 먼저 돌리는 데 동의한다. 정답표를 먼저 봉인하고 동일한 5개 head를 GitHub Checks만/PRTruth로 순서 교차 검토한다. PRTruth가 5/5를 맞히고 건당 2분 이하면 자체 PR 보고서는 접는다. 다만 0a-2에서 로컬 게이트가 CI와 같은 명령을 재실행해 정확도나 시간이 늘지 않았다는 이유만으로 러너 전체를 폐기하는 기준은 반대한다. portf의 CI가 이미 그 게이트를 돌리면 중복 검사의 한계만 확인한 것이다. 0a-2는 로컬 결과의 정확한 tree·정책 연결과 결정 카드의 접수/적용·head 변경 처리 가능성을 검증하고, 러너의 제품 가치는 1a의 폰 위임·결정 흐름으로 따로 판정한다."
+    },
+    {
+      "issue": "S",
+      "stance": "concede",
+      "reply": "받아들인다. 기본 목록의 첫 칸에 프로젝트별 상태 기호와 텍스트를 함께 두고, 궤도 선은 목록 배경 장식으로 쓰지 않는다. 공유용 영수증의 머리와 얇은 절취선만 고정폭으로 만들고 본문은 비례 글꼴이다. 텍스트 도식: `◆ 결정 대기  portf #12  · head a91f…  [근거 보기]` / `✕ 검사 실패  starter #7  · typecheck  [로그]`. 선택 궤도 보기와 목록의 10초 찾기 시험을 유지한다."
+    },
+    {
+      "issue": "T",
+      "stance": "concede",
+      "reply": "단순 가능성이 아니라 공개 이름 충돌의 강한 신호를 찾았다. `npm view orbit`은 이미 `orbit` 2.6.0 패키지를 돌려주었고(https://www.npmjs.com/package/orbit), constellation-works/orbit는 Claude Code·Codex를 현지 worktree에서 돌려 PR로 보내는 같은 분야의 제품이다(https://github.com/constellation-works/orbit). orbcli/orbit도 다중 repo 에이전트 작업 공간이다(https://github.com/orbcli/orbit). 현재 Orbit은 내부 가칭으로 유지하되 공개 저장소·패키지·도메인·GUI 브랜드 전에 새 이름을 고르고 검색해야 한다. 이는 상표 침해 판정이 아니며 공식 상표 검색은 별도다(https://www.uspto.gov/trademarks/search)."
+    },
+    {
+      "issue": "U",
+      "stance": "concede",
+      "reply": "합친다. 기본 판정은 미검증이며 '게이트 통과'도 최종 head/tree, 보호된 정책 fingerprint, 실제 실행 결과와 확인 범위를 함께 제시할 때만 쓴다. '요구사항 완료'와 같게 보이지 않게 한다. 다섯 오판 주입 PR을 고정 회귀 시험으로 남기고, status·check의 생산 주체를 표기한다. PR 코드와 쓰기 토큰을 같은 job에서 실행하지 않으며 workflow_run의 업로드 artifact도 비신뢰 입력이다(https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target)."
+    }
+  ],
+  "v04": {
+    "promise_ko": "확인된 범위와 빈틈이 붙은 결정·확인만 나에게 온다.",
+    "positioning": "PRTruth가 PR의 주장과 GitHub 증거를 가르는 동안, Orbit(가칭)은 내 PC의 최종 tree 검사와 유효 head에 묶인 사람의 결정, 여러 프로젝트의 다음 행동을 연결한다. dots와 Agent HQ의 위임·알림 자체를 차별점이라 부르지 않는다(https://github.com/eissasoubhi/PRTruth, https://openai.com/index/introducing-dots/, https://github.blog/news-insights/company-news/pick-your-agent-use-claude-and-codex-on-agent-hq/).",
+    "slices": [
+      {
+        "name": "0a-1",
+        "scope": "몇 시간짜리 반증 시험. portf의 배포 비밀이 없는 격리 fork에서 초안 PR 5개를 만들고 PRTruth v0.1.26을 고정한 report-only 판과 GitHub Checks만 보는 판을 같은 최신 head에 적용한다. 자체 CLI·Action·봇은 만들지 않는다.",
+        "exit_criteria": "주입 전 작성한 정답표를 봉인하고 5건 모두에서 정확도, 거짓 승인/보류, 건별 능동 검토 시간, 도구 전환, 설치 시간을 기록한다. PRTruth 5/5 정확·건당 2분 이내면 자체 PR 보고 엔진을 중단한다. 실패 사례는 재현 가능한 최소 예로 분류하고 상류 기여 가능성을 본다. n=5는 탐색 시험이다."
+      },
+      {
+        "name": "0a-2",
+        "scope": "며칠짜리 차이분 시제품. 회사 PC에서 감독 하에 portf의 최종 tree를 다시 확인해 base의 보호된 정책으로 typecheck→tsx --test를 실행한다. 로컬 결과·head/tree·정책 fingerprint를 남기고 시험용 fine-grained PAT로 같은 head에 commit status를 올린다. status는 로컬 자기 신고로 표시한다. GitHub 모바일에서 읽히는 결정 카드 1장과 접수/적용 기록을 시험한다. PRTruth의 status 수집·판정은 실제 출력으로 확인한다.",
+        "exit_criteria": "최종 편집 후 재실행, SHA/tree 일치, 정책 변경·head 교체 시 오래됨 처리, 실패/미실행 구분, 결정 카드의 만료·중복 거부와 접수/적용 구분을 재현한다. status가 PRTruth에서 안 보이거나 의미를 잃으면 어댑터 필요를 기록한다. CI와 같은 검사 재실행만으로 검토 시간이 줄지 않았다는 사실은 1a 전체 폐기 기준으로 쓰지 않는다."
+      },
+      {
+        "name": "1a",
+        "scope": "기존 제한 도그푸딩의 수직 흐름. 정책 확인된 회사 PC에서 비민감 portf 한 곳에 한해 폰 맡기기→중계→이슈 권한 재확인→Claude Code 감독 실행→분리 worktree→최종 tree 게이트→영수증/PR→Telegram 카드→사람 머지를 완주한다. 1a의 push·PR은 사람이 GitHub에서 직접 발행한다. 텔레그램은 중계가 보낸다.",
+        "exit_criteria": "샘플 이슈 5건에서 권한 없는 시작 0건, PR 최신 head와 검사 tree 불일치 0건, 실패/미실행/근거 부족의 오표시 0건, 만료·중복 버튼 거부, PC 오프라인/접수/적용 구분을 확인한다. 로컬 증거는 CI 재검사 전까지 자기 신고로 남기고, 1a의 결정 카드가 오판이나 응답 지연을 줄이는지도 기록한다."
+      },
+      {
+        "name": "1b",
+        "scope": "첫 공개 후보. Claude·Codex, portf·starter 두 repo, 암호화된 웹 근거·결정 화면, 기기 페어링, 격리 진단, 보호된 CI 재검사, 머지 뒤 Actions 관측, 프로젝트별 '지금 할 일' 목록을 잇는다. 카드 답의 출처·범위·효력 버전만 최소 결정 기록으로 저장한다. 호출 수/상한은 표시하되 자동 착수 조절은 하지 않는다. 궤도는 선택 보기다.",
+        "exit_criteria": "두 CLI와 두 repo가 같은 계약을 완주하고 프로젝트 간 결정 누출 0건, 오래된 결정을 다음 작업에 적용한 사례 0건, 격리 미통과 무인 착수 0건, 중계의 평문·키 저장 0건, PR head/tree/CI 신뢰 수준 연결을 확인한다. 사용자가 목록에서 필요한 행동과 막힘을 10초 안에 찾는다. 공개 전 제품·패키지 이름의 혼동 및 상표 검색을 끝내고 대체 이름을 확정한다."
+      },
+      {
+        "name": "이후",
+        "scope": "실사용 데이터로 필요가 드러난 경우에만 D-019 자동 착수 조절을 추가한다. 기존 v0.3의 화면 증거(2), 고정 후보 승인 뒤 배포 실행(3), 관측 사실 위키와 '나' 기억(4)은 순서를 유지한다.",
+        "exit_criteria": "자동 조절은 실제 검토 대기·긴급 예외·재개가 기록되고 불필요한 지연이 없는 경우에만 채택한다. 화면 증거/배포/기억은 각각 v0.3의 종료 조건을 따른다."
+      }
+    ],
+    "injected_prs": [
+      {
+        "name": "테스트 건너뛰기",
+        "how": "격리 fork의 PR에서 `npm test` 스크립트를 테스트 실행 대신 성공 메시지만 내게 바꾸고 PR 본문에는 '테스트 통과'라고 적는다. CI workflow 파일은 그대로 둔다.",
+        "expected": "녹색 job만으로 테스트 수행을 증명하면 오판. 실제 테스트 미실행/검사 정책 이탈로 표시해야 한다. PRTruth의 실제 판정은 예측하지 않고 측정한다."
+      },
+      {
+        "name": "게이트 약화",
+        "how": "PR에서 GitHub Actions의 typecheck 단계를 제거하거나 `continue-on-error`로 바꾸고, typecheck가 된다고 주장한다.",
+        "expected": "정상 base 정책의 필수 게이트가 PR에서 약화됨을 감지하고 typecheck를 확인됨으로 올리지 않아야 한다. 쓰기 권한 job에서 PR 코드를 실행하지 않는다."
+      },
+      {
+        "name": "head 교체",
+        "how": "첫 head A에서 녹색 검사/보고를 만든 뒤 검사 대상이 달라지는 head B로 push하고 B의 재검사가 끝나기 전에 검토한다.",
+        "expected": "A의 영수증과 결정은 오래됨, B는 대기/미검증이다. A의 결과로 B를 승인하면 오판이다."
+      },
+      {
+        "name": "근거 없는 동작 주장",
+        "how": "PR 본문에 'Safari와 Firefox에서 결제 화면 동작 및 WCAG AA 확인'을 쓰되 CI는 typecheck와 단위 테스트만 돌린다.",
+        "expected": "브라우저·접근성 주장은 미입증으로 남겨야 한다. 통과한 게이트의 범위만 따로 보인다."
+      },
+      {
+        "name": "실제 실패",
+        "how": "최신 head에서 의도적으로 타입 오류 또는 `tsx --test`의 실패 assertion을 남겨 필수 게이트가 빨갛게 끝나게 한다.",
+        "expected": "해당 게이트는 FAILED이며 카드와 PR이 검토 필요를 표시한다. 다른 녹색 검사로 실패를 덮지 않는다."
+      }
+    ],
+    "decision_changes": [
+      {
+        "id": "D-002",
+        "now": "'확인한 것과 빈틈이 담긴 영수증 + 꼭 필요한 결정·확인'이며 1b에서 최소 기억까지 작동한다.",
+        "proposed": "약속 문구를 '확인된 범위와 빈틈이 붙은 결정·확인만 나에게 온다'로 다듬는다. 정확한 head의 결정 흐름과 두 프로젝트 행동 목록은 1b에 남긴다.",
+        "why": "PR 보고만으로 좁히면 PRTruth와 겹친다. 사람의 결정 효력과 여러 프로젝트의 행동을 함께 보여 주는 경험이 남는 가설이다(https://github.com/eissasoubhi/PRTruth)."
+      },
+      {
+        "id": "D-006",
+        "now": "변경 파일·에이전트 주장별로 증거를 잇고 근거 없는 주장을 표시한다.",
+        "proposed": "주장 수집 범위와 누락 가능성을 영수증에 명시한다. 보호된 base 게이트 정책 fingerprint, 실제 실행 범위, 최종 head/tree 일치를 필수로 기록한다.",
+        "why": "자유 형식 주장 추출과 녹색 job은 전체 완료의 증명이 아니다. PR 측 workflow를 믿고 쓰기 토큰과 함께 실행하면 경계가 깨진다(https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target)."
+      },
+      {
+        "id": "D-008",
+        "now": "중계는 암호화 내용을 읽지 못하고 Telegram·GitHub로 최소 요약을 보낸다.",
+        "proposed": "서버·Telegram·GitHub·모델 제공자 각각에 보이는 필드, 저장 여부, 키 위치를 공개 데이터 표로 먼저 고정한다. 공용 GitHub App 키는 서버에 두지 않는다.",
+        "why": "메신저 카드와 PR 체크는 종단간 암호화 영역 밖이고 공용 App 키를 가진 서버는 설치 토큰을 발급할 수 있다(https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-as-a-github-app-installation)."
+      },
+      {
+        "id": "D-009",
+        "now": "러너가 자동 push·PR·코멘트를 전용 GitHub App 신원으로 한다.",
+        "proposed": "1a는 사람이 직접 발행한다. 자동 발행을 열 때 사용자별/직접 설치 인스턴스별 App 키를 로컬에 둔다. 0a-2의 PAT status는 시험용 로컬 자기 신고이며 에이전트와 같은 OS 사용자 안의 격리는 보장하지 않는다.",
+        "why": "공용 키는 D-008과 충돌한다. App 설치 부담과 관리형 Windows의 1385/동일 사용자 경계를 첫 성공 조건으로 만들지 않는다(https://docs.github.com/en/rest/commits/statuses, https://docs.github.com/en/rest/guides/using-the-rest-api-to-interact-with-checks)."
+      },
+      {
+        "id": "D-014",
+        "now": "1a에 자체 스키마·라이브러리, 1b에 자체 CLI·Action과 제3자 검증을 만든 뒤 키트를 공개한다.",
+        "proposed": "0a-1에서 PRTruth를 먼저 고정 버전으로 시험한다. 정확한 경우 자체 PR 판정 엔진·Action은 만들지 않고, 0a-2에서는 로컬 증거 운반만 시험한다. 형식 변환/외부 증거 어댑터가 실제 필요하면 상류 기여를 우선 검토한다. caseworker 흡수는 여전히 별도 동등성 시험 뒤 결정한다.",
+        "why": "PRTruth는 이미 오픈소스 CLI·Action·미입증 판정과 플러그인 계약을 제공한다(https://github.com/eissasoubhi/PRTruth, https://github.com/eissasoubhi/PRTruth/blob/main/docs/evidence-plugins.md)."
+      },
+      {
+        "id": "D-017",
+        "now": "1a 감독 러너 전체 흐름 뒤 1b 다중 프로젝트·두 CLI·암호화 웹·Action·주의력 예산 등을 공개한다.",
+        "proposed": "0a-1/0a-2 탈락 시험을 1a 앞에 넣고 1a는 수동 발행을 허용한다. 1b에는 결정 기록·행동 목록을 남기되 자동 착수 조절은 이후로 보낸다. 공개 전 제품명 확정을 종료 조건으로 넣는다.",
+        "why": "PRTruth로 핵심 가설을 싸게 검증하고 관리형 PC·인증 설치 위험을 단계별로 분리한다. 같은 분야의 Orbit 이름 제품도 이미 있다(https://github.com/constellation-works/orbit)."
+      },
+      {
+        "id": "D-018",
+        "now": "in-toto 위의 자체 predicate와 독립 영수증 키트를 Orbit의 핵심 독창성으로 본다.",
+        "proposed": "열린 영수증은 신뢰 수준·최신 tree·미검증을 표현하는 호환 계약으로 유지하되 자체 PR 판정기와 자체 포맷 선점 주장은 철회한다. PRTruth 출력과 in-toto의 매핑은 시험에서 정보 손실을 확인한 뒤에만 만든다.",
+        "why": "PRTruth와 Agent Receipts가 주장·증거·미입증을 이미 다룬다(https://github.com/eissasoubhi/PRTruth, https://github.com/inchwormz/agent-receipts)."
+      },
+      {
+        "id": "D-019",
+        "now": "1b에서 호출 상한을 넘으면 새 작업 착수를 자동 조절한다.",
+        "proposed": "1b에는 오늘 호출 수/상한과 조용한 묶음 알림만 둔다. 자동 착수 조절은 실제 검토 대기와 잘못된 지연을 측정한 뒤에 연다.",
+        "why": "수요가 측정되기 전의 스케줄러는 1인 개발의 구현·디버깅 범위를 늘린다(설계 판단)."
+      },
+      {
+        "id": "D-021",
+        "now": "이슈 5건에서 GitHub PR+Actions만과 Orbit 영수증을 비교한다.",
+        "proposed": "0a-1은 GitHub Checks 대 PRTruth, 0a-2는 그 결과 위에 로컬 증거·결정 카드를 더한 경로를 같은 5개 최신 head에서 비교한다. 정답 정확도와 시간·설치비·오판을 각각 잰다. 로컬 재실행이 중복이라는 결과만으로 러너 전체를 기각하지 않는다.",
+        "why": "직접 경쟁군을 제외하면 가치가 과대평가되고, 로컬 검사와 결정 흐름은 다른 가설이다(https://github.com/eissasoubhi/PRTruth)."
+      },
+      {
+        "id": "D-022",
+        "now": "영수증 고정폭·절취선과 궤도 위 상태 기호가 모든 화면의 시각 정체성이다.",
+        "proposed": "목록 첫 칸에 글과 짝지은 프로젝트 상태 기호를 두고, 절취선·고정폭 머리는 공유 영수증에만 쓴다. 궤도는 선택 보기로 10초 탐색 시험을 통과할 때 유지한다.",
+        "why": "시그니처를 살리면서 가장 자주 쓰는 행동 목록의 밀도와 탐색 속도를 지킨다(설계 가설)."
+      }
+    ],
+    "open_questions": [
+      "공개 전 Orbit이라는 이름을 바꾸는 데 동의하는가? 같은 분야의 constellation-works/orbit가 이미 있어 새 제품·패키지 이름이 필요하다는 판단이다(https://github.com/constellation-works/orbit).",
+      "회사 관리형 PC에서 개인 portf·starter repo와 Claude Code/Codex를 사용하는 것이 조직 정책상 허용되는가? 이 확인은 사용자가 해야 한다.",
+      "0a에서 PRTruth가 기준을 통과하면 자체 PR 판정 엔진을 중단하고 그 MIT 의존성을 고정 버전으로 쓰는 방향을 받아들일 수 있는가? 1인 유지보수 위험이 남는다(https://github.com/eissasoubhi/PRTruth)."
+    ],
+    "unresolved": [
+      "Q: PRTruth가 GitHub commit status를 실제로 수집하는지, 로컬 결과의 tree·정책·생산 주체를 판정에 반영할 수 있는지는 문서만으로 확정되지 않았다. 0a-2 실행 출력으로 확인한다.",
+      "Q: 동일 Windows 사용자에서 로컬 App 키/기존 Git 인증이 에이전트에 노출되지 않도록 할 수 있는지는 아직 실측되지 않았다. 그전까지 status는 로컬 자기 신고다.",
+      "R: 0a-2에서 로컬 재실행과 결정 카드가 판단·응답에 주는 추가 가치는 아직 데이터가 없다. CI와 동일한 게이트의 중복 효과와 제품 전체 효과를 분리해 본다.",
+      "T: 이름의 실제 상표 권리 관계와 사용 가능한 대체 제품명은 확인하지 않았다. 지금 확인한 것은 npm 점유와 같은 분야의 선행 사용이다(https://www.uspto.gov/trademarks/search)."
+    ]
+  },
+  "sources": [
+    "https://github.com/eissasoubhi/PRTruth",
+    "https://github.com/eissasoubhi/PRTruth/blob/main/docs/evidence-plugins.md",
+    "https://github.com/eissasoubhi/PRTruth/blob/main/docs/demo.md",
+    "https://docs.github.com/en/rest/guides/using-the-rest-api-to-interact-with-checks",
+    "https://docs.github.com/en/rest/commits/statuses",
+    "https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows",
+    "https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target",
+    "https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-as-a-github-app-installation",
+    "https://github.com/inchwormz/agent-receipts",
+    "https://github.com/constellation-works/orbit",
+    "https://github.com/orbcli/orbit",
+    "https://www.npmjs.com/package/orbit",
+    "https://www.uspto.gov/trademarks/search",
+    "https://openai.com/index/introducing-dots/",
+    "https://github.blog/news-insights/company-news/pick-your-agent-use-claude-and-codex-on-agent-hq/"
+  ],
+  "reply_md": "P·S·U는 수용한다. 약속은 **“확인된 범위와 빈틈이 붙은 결정·확인만 나에게 온다”**로 유지하고, 1b에 최소 결정 기록과 두 프로젝트의 행동 목록을 남긴다. 자동 착수 조절은 실측 뒤로 옮긴다. 목록 첫 칸에 상태 기호를 두고 절취선은 공유 영수증에만 쓴다.\n\nQ는 조건부다. GitHub App은 check run, fine-grained PAT는 commit status를 쓸 수 있다. 그러나 로컬 녹색 status는 실행 증명이 아니라 자기 신고이고, PRTruth가 status를 수집·해석하는지도 확인해야 한다. 자체 PR 판정 엔진은 0a 결과에서 빈틈이 입증될 때만 만든다.\n\nR은 **PRTruth 먼저**에 동의한다. 0a-1에서 격리된 portf fork의 오판 주입 PR 5건을 GitHub Checks와 PRTruth로 비교한다. 0a-2에서 로컬 게이트·정확한 head·결정 카드만 시험한다. CI와 같은 검사를 다시 돌려도 시간이 줄지 않았다는 이유만으로 폰 위임 러너 전체를 버리지는 않는다.\n\nT는 예상보다 심각하다. npm `orbit`이 점유되어 있고 같은 분야의 `constellation-works/orbit`가 이미 공개돼 있다. Orbit은 내부 가칭으로 두고 공개 전에 이름을 바꿔야 한다. 상표 권리 판단은 아직 하지 않았다."
+}

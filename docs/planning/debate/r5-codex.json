@@ -1,0 +1,64 @@
+{
+  "status": "ok",
+  "round": 5,
+  "faithful": false,
+  "issues": [
+    {
+      "section": "1장 한 문장 · 10장 D-002",
+      "quote": "Orbit은 확인한 것과 빈틈을 영수증으로 보여 주고 당신의 결정만 부른다. / 약속을 \"확인한 것과 빈틈이 담긴 영수증 + 꼭 필요한 결정만\"으로 바꾼다.",
+      "problem": "R4의 D-002 패치는 첫 공개 버전의 창구가 '결정·확인'을 모두 가져와야 한다고 명시했다. 합의안의 최종 약속과 변경표는 확인 요청을 빠뜨려 사용자에게 승인받을 변경 내용을 좁혀 적었다.",
+      "fix": "에이전트가 \"다 했어요\"라고 말할 때, Orbit은 확인한 것과 빈틈을 영수증으로 보여 주고 꼭 필요한 결정과 확인만 당신에게 가져온다. D-002 변경표에도 '꼭 필요한 결정·확인만'이라고 적는다."
+    },
+    {
+      "section": "2장 토론으로 바뀐 큰 그림",
+      "quote": "사용자가 D-017에서 고른 네 가지는 모두 남기고 순서만 정했다: Codex(1b) → 화면 증거(2) → 배포 실행(3) → \"나\" 기억(4).",
+      "problem": "원래 D-017은 네 가지 모두를 첫 버전 범위에 넣었다. 새 안은 Codex만 첫 공개 버전(1b)에 남기고 나머지 셋을 그 뒤 단계로 옮긴다. 기능을 삭제하지 않았지만 첫 버전 범위와 사용자가 받는 시점은 바뀐다.",
+      "fix": "D-017에서 고른 네 가지는 삭제하지 않았다. Codex만 첫 공개 버전(1b)에 넣고, 화면 증거·배포 실행·'나' 기억은 각각 2·3·4단계로 옮기는 첫 버전 범위 변경이므로 사용자 승인이 필요하다."
+    },
+    {
+      "section": "7장 약관의 경계",
+      "quote": "약관의 경계(https://code.claude.com/docs/en/legal-and-compliance) ... 제품 이름과 로고에 Claude Code·Anthropic·OpenAI의 이름을 쓰지 않는다.",
+      "problem": "인용한 Claude Code 문서는 Claude Code·Anthropic 상표의 사용 범위를 설명하지만 OpenAI 상표 규칙의 근거는 아니다. OpenAI도 별도 브랜드 지침을 공개한다(https://openai.com/brand/). 정책 자체는 보수적인 제품 선택으로 타당하나, 한 회사의 문서를 다른 회사의 약관 근거처럼 놓으면 출처가 틀린다.",
+      "fix": "Orbit의 제품·기능 이름과 로고에는 공급사 이름과 로고를 넣지 않는다. Claude Code·Anthropic 표기는 Anthropic 지침(https://code.claude.com/docs/en/legal-and-compliance), OpenAI 표기는 OpenAI 브랜드 지침(https://openai.com/brand/)을 각각 따른다. 호환 CLI 이름은 정확한 평문으로 설명한다."
+    },
+    {
+      "section": "8장 영수증 예시",
+      "quote": "\"statementDigest\": {\"sha256\": \"aaaa…\"}",
+      "problem": "R3의 예시는 SHA-256을 64자리 16진 문자열로 적었다. 합의안의 'aaaa…'는 유효한 SHA-256 다이제스트가 아니므로 '실제 JSON 예시'를 그대로 검증하거나 재사용할 수 없다. in-toto의 DigestSet 형식과도 맞지 않는다(https://github.com/in-toto/attestation/blob/main/spec/v1/digest_set.md).",
+      "fix": "\"statementDigest\": {\"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}"
+    },
+    {
+      "section": "12장 누가 무엇을 양보했나",
+      "quote": "처음부터 같았던 것 ... 계약이 먼저다. ... 기억에 출처와 유효기간을 둔다.",
+      "problem": "R1의 독립 입장에서 Codex는 D-006의 기계 판독 계약과 D-011의 출처·범위·만료를 제안했다. Claude의 사전 입장은 D-006·D-011을 유지로 분류했고, R2에서 그 제안을 '합의된 것'으로 받아들였다. 두 항목을 '처음부터 같았다'고 쓰면 제안과 수용의 순서가 틀린다.",
+      "fix": "'처음부터 같았던 것'에는 영수증 핵심 쐐기, 에이전트 방 제외, 사람 머지만 남긴다. '러너의 계약 우선'과 '기억의 출처·범위·재검토 조건'은 Codex가 R1에서 제안하고 Claude가 R2에서 받아들인 항목으로 옮긴다."
+    }
+  ],
+  "additions_verdict": [
+    {
+      "item": "1",
+      "verdict": "agree",
+      "reason": "R3에서 러너→중계 outbound와 중계→Telegram을 1a 기본 경로로 제안했다. D-016의 공용/사용자별 봇 선택이 원래 미정이었으므로 이 변경을 승인표에 명시한 것도 정확하다. 이 PC의 차단 측정은 현재 환경에 한정된다."
+    },
+    {
+      "item": "2",
+      "verdict": "partial",
+      "reason": "1b에 OS/CLI 격리 진단을 넣고 WSL2를 우선 시험하는 데 동의했다. 그러나 진단을 앞당기는 것과 WSL2·컨테이너 러너 실행 어댑터를 1b에 구현하는 것은 다르다. 후자의 범위·종료 조건은 합의되지 않았다. D-009 행은 '1b에는 진단, 실행 지원은 별도 결정'으로 읽혀야 한다."
+    },
+    {
+      "item": "3",
+      "verdict": "partial",
+      "reason": "공급사 이름·로고를 Orbit 자체 브랜드에 쓰지 않고 CLI 호환성을 평문으로 설명하는 정책에는 동의한다. 다만 Anthropic 문서만으로 OpenAI 상표 규칙을 뒷받침할 수 없어 출처를 각각 붙여야 한다(https://code.claude.com/docs/en/legal-and-compliance, https://openai.com/brand/)."
+    },
+    {
+      "item": "4",
+      "verdict": "agree",
+      "reason": "영수증 형식·주의력 예산·효력 버전·반증 시험을 승인 후 D-018 이후의 결정으로 기록한다는 뜻으로 정확하다. 어느 PC에서 1a/1b를 돌릴지 묻는 것도 원결정의 'Windows 내 PC'만으로는 회사 관리 PC와 개인 PC를 구별할 수 없고, 격리·도달성·정책이 달라져 필요한 질문이다."
+    },
+    {
+      "item": "5",
+      "verdict": "partial",
+      "reason": "양보 목록의 대다수는 맞다. 다만 계약 우선과 기억의 출처·유효기간은 처음부터 공동 입장이 아니었다. Codex R1 제안을 Claude가 R2에서 수용한 순서로 고쳐야 공정하다."
+    }
+  ]
+}

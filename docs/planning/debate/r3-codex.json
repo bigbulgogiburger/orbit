@@ -1,0 +1,307 @@
+{
+  "status": "ok",
+  "round": 3,
+  "responses": [
+    {
+      "issue": "G",
+      "stance": "partial",
+      "reply": "'다 했어요'라는 순간을 주어로 삼는 데 동의한다. 그러나 테스트 통과는 작업 완료의 증명이 아니다. 약속은 확인한 범위와 빈틈을 보여 준다는 표현으로 낮춘다. 표어는 의문문 'Done? Show the receipts.'로 확정한다."
+    },
+    {
+      "issue": "H",
+      "stance": "partial",
+      "reply": "검토 초점은 핵심 편의지만 '실행된 줄=검증됨'은 틀리다. 커버리지는 실행 여부만 말하며 Codecov도 변경 줄 커버리지를 제공한다(https://docs.codecov.com/docs/coverage-percentages). 1a는 변경 파일·에이전트 주장·게이트 증거의 연결과 실패/미실행/근거 없음 우선 정렬까지만 한다. 의미 연결이 불확실하면 자동 단정하지 않는다. 줄별 실행 표시는 언어별 커버리지 입력이 있을 때 후속 기능으로 두고 '실행됨/미실행'이라 부른다."
+    },
+    {
+      "issue": "I",
+      "stance": "partial",
+      "reply": "독립 형식과 공개 키트는 채택한다. 다만 혼자 만드는 1a에 명세·CLI 전체·Action·PR 렌더러를 병행하면 제품 가설 검증이 늦어진다. 1a는 Orbit도 쓰는 공통 스키마·검증 라이브러리와 PR 출력, 1b에 독립 CLI와 외부 repo 시험, 그 뒤 Action 공개를 권한다. 표준 test-result의 결과값은 PASSED/WARNED/FAILED이고 NOT_RUN은 없다. 미실행은 얇은 집계 predicate에 둔다(https://github.com/in-toto/attestation/blob/main/spec/predicates/test-result.md). CI는 로컬 영수증 속 명령을 맹신해 실행하지 않고 저장소의 신뢰된 게이트 설정으로 같은 tree를 재검사한다. 뒤늦은 사람 결정은 서명된 영수증을 수정하지 않고 별도 불변 기록으로 참조한다."
+    },
+    {
+      "issue": "J",
+      "stance": "partial",
+      "reply": "폰 맡기기를 1a에 넣는다. 연결된 발신자만 받되 신원 확인과 프로젝트 선택·이슈 미리보기 후 GitHub에 작성하고 러너가 온라인일 때 시작한다. PC 오프라인에서는 '실행 대기'와 '접수 실패'를 정확히 구분한다. 이슈 본문과 repo 내용은 여전히 비신뢰 데이터다. 텔레그램은 일반 봇 대화가 Secret Chat이 아니므로 개인의 비민감 도그푸딩에 제한한다(https://core.telegram.org/techfaq)."
+    },
+    {
+      "issue": "K",
+      "stance": "partial",
+      "reply": "1a/1b 분할에 동의한다. 1a에서도 권한자 트리거 재확인, 감독 모드 고지, 최종 tree에 묶인 게이트, 실패·미실행 정직 표시, 만료·1회 버튼, 중계/네트워크 진단은 필수다. E2EE 웹이 없는 1a는 비민감 개인 repo 도그푸딩으로만 한정하고 회사 자료를 받지 않는다. 1b의 QR+URL fragment는 키 전달의 한 후보일 뿐이며 fragment가 서버로 전송되지 않는 사실만으로 안전성이 성립하지 않는다(https://developer.mozilla.org/en-US/docs/Web/URI/Reference/Fragment)."
+    },
+    {
+      "issue": "L",
+      "stance": "partial",
+      "reply": "WSL2 ext4를 Windows의 우선 시험 경로로 권하지만 '네이티브 Windows는 언제나 감독만'은 반박한다. Codex의 Windows elevated 격리는 지원되므로 실제 경계 시험을 통과하면 무인 자격을 줄 수 있다. 현재 PC의 1385는 그 경로의 실측 장애다(https://learn.chatgpt.com/docs/windows/windows-sandbox). WSL2도 /mnt 드라이브·Windows 실행파일 상호운용·자격 증명 노출을 점검해야 하고, CLI별 로그인·GUI 시험 브리지·조직 정책도 확인해야 한다(https://learn.microsoft.com/en-us/windows/dev-environment/wsl-interop). Claude 네이티브 Windows 샌드박스는 지원되지 않는다(https://code.claude.com/docs/en/sandboxing)."
+    },
+    {
+      "issue": "M",
+      "stance": "partial",
+      "reply": "절취선 영수증 카드를 시그니처로 채택한다. 다만 실패 하나가 있는 카드에 초록 '완료' 도장을 찍지 않는다. '미검증 변경 2곳'은 연결을 실제 계산했을 때만 쓴다. verify는 스키마·대상·참조 해시 확인(서명 봉투가 있을 때만 서명 확인), rerun은 신뢰된 게이트 재실행으로 분리한다. 폰은 '왜 지금/효력/근거', 데스크톱은 프로젝트별 대기와 막힘을 같은 시간축에 놓고 목록 보기로도 접근 가능하게 한다."
+    },
+    {
+      "issue": "N",
+      "stance": "rebut",
+      "reply": "비교 초안의 '한 공급사·클라우드만'은 사실과 다르다. GitHub Agent HQ는 Claude와 Codex를 함께 제공하고(https://github.blog/news-insights/company-news/pick-your-agent-use-claude-and-codex-on-agent-hq/), Claude Routines는 조직 self-hosted 실행도 지원하며(https://code.claude.com/docs/en/routines), Codex 예약 작업은 로컬 실행도 가능하다(https://learn.chatgpt.com/docs/automations). 무료·오픈소스도 독점 차별점이 아니다. 차이는 로컬 결과를 독립 게이트와 빠진 증거까지 같은 코드 상태에 묶고 필요한 판단을 선별한다는 가설이다. 동일 이슈 5건 반증 시험을 유지한다."
+    }
+  ],
+  "final": {
+    "promise_ko": "에이전트가 '다 했어요'라고 말할 때, Orbit은 확인한 것과 빈틈을 영수증으로 보여 주고 당신의 결정만 부른다.",
+    "tagline_en": "Done? Show the receipts.",
+    "vs_competitors": "기존 도구도 여러 에이전트를 돌리고 예약한다. Orbit은 사용자의 로컬 작업을 에이전트와 독립된 게이트로 확인해 빠진 검증까지 열린 영수증에 남기고, 필요한 판단을 검토 가능한 속도로 보낸다.",
+    "wedges": [
+      {
+        "name": "완료 주장 대비 열린 영수증",
+        "what": "최종 gitTree와 PR head, 설정된 게이트의 통과/실패/미실행, 에이전트의 주장별 연결 증거와 공백을 한 장에 놓는다. 로컬 자기 신고와 CI 재검사를 별도 신뢰 수준으로 표시한다.",
+        "why_original": "in-toto test-result·SLSA VSA·Codecov 변경 커버리지는 이미 있다. 차별화 가설은 에이전트의 말, 실제 검사, 빠진 근거, 리뷰할 대상을 하나의 이동식 계약에 묶어 검토를 줄이는 데 있다(https://github.com/in-toto/attestation/blob/main/spec/predicates/test-result.md, https://slsa.dev/spec/v1.2/verification_summary, https://docs.codecov.com/docs/coverage-percentages)."
+      },
+      {
+        "name": "폰 맡기기와 결정 지도",
+        "what": "폰에서 본인 확인 후 GitHub 이슈를 만들고 PC 러너에 맡긴다. 질문 카드에는 왜 지금, 답으로 재개할 작업, 추천과 근거, 효력 버전을 표시한다. 호출 수는 비긴급 예산으로 제한한다.",
+        "why_original": "메신저 위임이나 버튼 자체보다 위임에서 검토까지 한 바퀴를 돌면서 판단의 효력과 사람의 처리 용량을 실행 속도에 연결하는 결합을 시험한다."
+      },
+      {
+        "name": "승인에서 결과까지 동일성",
+        "what": "검사한 tree→PR head→승인 대상→Actions run→실제 배포 revision을 연결한다. 읽을 수 없는 고리는 미확인으로 남긴다.",
+        "why_original": "워크플로 실행은 GitHub 기존 기능이다. 영수증으로 본 후보와 실제 배포 결과가 같은지 같은 검토 흐름에서 답하게 한다(https://docs.github.com/en/actions/how-tos/manage-workflow-runs)."
+      }
+    ],
+    "slices": [
+      {
+        "name": "1a",
+        "scope": "비민감 개인 GitHub repo 한 곳, 폰 맡기기 또는 권한자 라벨→GitHub 이슈→온라인 Windows PC의 Claude Code 감독 실행→분리 worktree→사용자가 정한 게이트→tree 영수증/PR 체크·코멘트→텔레그램 카드→GitHub에서 사람 머지. PC 러너는 Orbit 중계로 outbound 연결하고 중계가 Telegram과 통신한다. 1a에는 회사 자료·무인 실행·E2EE 웹을 넣지 않는다.",
+        "exit_criteria": "같은 샘플 이슈 5건에서 전체 흐름을 재현하고 권한 없는 시작 0건; 최종 편집 뒤 게이트 재실행, receipt subject=PR head의 tree, 실패·미실행·근거 없는 주장 표시; 중복/만료 버튼 거부; PC 오프라인·접수·적용 상태 구별; doctor가 PC→중계, 중계→Telegram, PC→GitHub와 감독 모드를 진단한다. 결과로 검토 시간과 오판을 기록한다.",
+        "why_now": "하나의 실제 위임과 리뷰를 빨리 완주해 영수증·결정 카드 가치부터 반증한다."
+      },
+      {
+        "name": "1b",
+        "scope": "Codex를 동일 계약에 연결; 암호화된 웹 결정·증거 렌즈, 페어링·키 폐기, 주의력 예산, 머지 후 Actions 관측, 독립 receipt CLI와 외부 repo 사용 시험을 추가한다. 격리 doctor는 OS/CLI별 경계를 시험해 무인 자격을 별도로 판정한다.",
+        "exit_criteria": "Claude와 Codex 각각 같은 계약으로 이슈 1건 완주; Web 중계가 평문 본문·키를 저장하지 않음과 키 분실/폐기 경로 검증; 격리 미통과 무인 시작 0건; 오프라인 답은 접수/적용 분리; Actions 결과의 실제 run ID 표시. receipt verify는 스키마·대상·참조 해시와 서명 봉투가 있을 때의 서명, rerun은 신뢰된 게이트 실행을 구분한다. 키트 공개 전 제3자 repo 재현과 개인정보 필드 검토 완료.",
+        "why_now": "첫 한 바퀴의 가치가 보인 다음에 엔진 독립성과 데이터 경계를 입증한다."
+      },
+      {
+        "name": "2",
+        "scope": "사용자가 지정한 웹 흐름의 최종 tree 전/후 스크린샷과 환경 기록. UI 선택이 실질적으로 갈릴 때만 시간 상한이 있는 두 시안.",
+        "exit_criteria": "화면이 코드·환경·시각과 연결되고 촬영 실패/가려진 영역은 미검증; 민감 정보는 공개 PR에 노출 0건.",
+        "why_now": "코드 검사만으로 답할 수 없는 GUI 품질을 증거 렌즈에 더한다."
+      },
+      {
+        "name": "3",
+        "scope": "고정 후보 승인 뒤 한 GitHub Actions workflow_dispatch 방식으로 배포; 요청 ID·run ID·실제 revision·스모크 결과를 연결한다.",
+        "exit_criteria": "승인 없는 배포 0건, 후보가 바뀌면 재승인, 응답 유실 때 무작정 재호출 0건, revision을 못 읽으면 동일성 미확인.",
+        "why_now": "관측된 배포 결과를 먼저 이해한 뒤 실행 권한을 추가한다."
+      },
+      {
+        "name": "4",
+        "scope": "프로젝트별 결정·관측과 분리된 개인 선호를 출처·범위·유효기간과 함께 축적해 두 CLI에 전달한다.",
+        "exit_criteria": "반복 질문·재설명 시간 감소를 측정하고, 상충 프로젝트 규칙의 자동 합병 0건, 사용자가 각 기억의 적용/철회를 추적한다.",
+        "why_now": "실제 결정이 쌓인 뒤 재사용 효과를 측정한다."
+      }
+    ],
+    "safety_model": "1a는 본인이 PC 앞에서 시작·감독하고 중단할 수 있는 비민감 도그푸딩이다. 폰 버튼은 편의 장치이며 OS 격리나 권한 분리를 대신하지 않는다. 공개 베타에서 무인 실행은 OS/CLI/설정별 외부 쓰기·비밀 경로·네트워크·자격 증명 경계 시험과 정책 재판정을 통과한 경우만 허용한다. 현재 Windows 1385 경로는 감독만; WSL2 ext4를 우선 시험하되 /mnt·Windows interop·호스트 비밀 접근을 막는 능력도 시험한다. 네이티브 Codex elevated도 같은 시험을 통과하면 자격을 줄 수 있다. 에이전트, repo, 이슈, 댓글, 로그, 테스트 명령을 모두 비신뢰 입력으로 보고 작업·검사 프로세스에 push/배포 자격 증명을 주지 않는다. relay는 봇 토큰과 최소 라우팅만 보유하고 본문을 저장하지 않는다. Telegram 봇 대화·GitHub PR·모델 제공자에 들어간 자료는 Orbit 웹 E2EE 보호 대상이 아니다. 1b 암호화 설계는 별도 위협 모델과 키 폐기·기기 분실 시험을 통과해야 한다. 로컬 서명은 자기 신고의 무결성이지 테스트 성공의 독립 증거가 아니다. 근거: https://learn.chatgpt.com/docs/windows/windows-sandbox, https://code.claude.com/docs/en/sandboxing, https://learn.microsoft.com/en-us/windows/dev-environment/wsl-interop, https://core.telegram.org/techfaq, https://openai.com/index/designing-agents-to-resist-prompt-injection/.",
+    "gui": {
+      "screens": [
+        {
+          "name": "폰 · 맡기기",
+          "what": "프로젝트 선택, 이슈 제목·본문 미리보기, PC 연결 상태와 접수/실행 대기를 표시한다."
+        },
+        {
+          "name": "폰 · 결정 렌즈",
+          "what": "왜 지금, 추천·대안, 근거, 답의 영향과 유효 tree, 접수/적용 상태를 한 화면에 놓는다."
+        },
+        {
+          "name": "폰 · 증거 렌즈",
+          "what": "영수증의 실패→미실행→근거 없는 주장→통과 순서로 보고, 원본 검사·diff·화면을 펼친다."
+        },
+        {
+          "name": "데스크톱 · 프로젝트 궤도",
+          "what": "여러 repo의 작업·막힘·사람 판단을 시간축에 놓고 주의력 예산을 보인다. 동등한 표 형식도 제공한다."
+        },
+        {
+          "name": "연결·신뢰",
+          "what": "CLI, runner, relay/GitHub/Telegram 도달성, 게이트, 격리 자격, 메신저 노출 예시를 검사 결과로 보여 준다."
+        }
+      ],
+      "signature": "고정폭 글꼴·가는 절취선의 세로 영수증. 상단에 대상 tree와 작성 주체, 중간에 ✓ 통과/✗ 실패/— 미실행, 하단에 근거 없는 주장과 신뢰 수준. 모든 화면과 PR에서 같은 정보 순서를 쓴다. 실패 또는 미실행이 있으면 전체 완료 도장을 찍지 않는다.",
+      "identity": "얇은 궤도 곡선은 관계를 안내할 때만 사용한다. 상태는 글·기호·배치로 구분해 색에만 의존하지 않는다. 10초 안에 '왜 지금/무엇을 확인/답하면 무엇이 바뀌나'가 보여야 한다."
+    },
+    "wireframes": {
+      "phone_decision_lens": "┌ shop-web · #42 금액 포맷 ┐\n왜 지금: 답하면 대기 작업 2건 재개\n정수 반올림 ₩12,300  [추천]\n소수 유지 ₩12,300.50   [대안]\n근거: 현행 화면 3곳 · 원본 보기\n효력: tree 0123456… / 결정 v2\n[추천 선택] [대안 선택] [근거 보기]\n선택 후: 답 접수 → PC 적용 대기/적용됨",
+      "phone_evidence_lens": "┌ ORBIT RECEIPT · 검토 필요 ┐\nshop-web #42 · tree 0123456… · 로컬 자기 신고\n✗ e2e/pay 1 실패       [로그]\n— screenshot 미설정    [이유]\n⚑ 캐시 무효화 주장       근거 연결 없음\n✓ unit 128 통과        [환경·로그]\n변경 파일: checkout.ts · Price.vue [diff]\n[CI 재검사 보기] [PR에서 머지 검토]\nverify=형식·대상 확인(서명은 있을 때만) / rerun=검사 재실행",
+      "desktop_orbit": "┌ ORBIT · 오늘 2/4 비긴급 호출 ┐\n시간 → 오전            지금              다음\nshop-web    ○ 실행 ─── ◆ 결정 대기 ───── ○ 재개\napi-core    ○ 검사 ─── ✗ 실패 ───────── ▢ 리뷰\nsite        ○ 오프라인 ──────────────── ▢ 보류\n[결정 1건] [실패 1건] [미검증 2건]\n선택: 대상 tree·영수증·기다리는 작업 표시\n[궤도 보기] [목록 보기]   ※ 위치·기호·문구로 상태 구분"
+    },
+    "sample_receipt": {
+      "_type": "https://in-toto.io/Statement/v1",
+      "subject": [
+        {
+          "name": "https://github.com/example/shop-web",
+          "digest": {
+            "gitTree": "0123456789abcdef0123456789abcdef01234567"
+          }
+        }
+      ],
+      "predicateType": "https://example.org/orbit/receipt/v0.1",
+      "predicate": {
+        "exampleOnly": true,
+        "issue": "https://github.com/example/shop-web/issues/42",
+        "prHeadCommit": "89abcdef0123456789abcdef0123456789abcdef",
+        "producer": {
+          "kind": "local-self-report",
+          "agent": "claude-code"
+        },
+        "gatePolicy": "repo-config@0123456789abcdef0123456789abcdef01234567",
+        "testResults": [
+          {
+            "gate": "unit",
+            "result": "PASSED",
+            "statementDigest": {
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          }
+        ],
+        "notRun": [
+          {
+            "gate": "screenshot",
+            "reason": "게이트 미설정"
+          }
+        ],
+        "unsupportedClaims": [
+          {
+            "claim": "캐시 무효화 완료",
+            "reason": "연결된 검사·증거 없음"
+          }
+        ]
+      }
+    },
+    "sample_pr_comment": "### Orbit receipt · 예시(실행 결과 아님)\n대상: PR head 89abcdef… → tree 01234567… · 로컬 자기 신고\n\n| 상태 | 항목 | 근거 |\n|---|---|---|\n| ✓ | unit: PASSED | test-result attestation 참조 |\n| — | screenshot: 미실행 | 게이트 미설정 |\n| ⚑ | ‘캐시 무효화 완료’ | 연결된 근거 없음 |\n\n**검토 필요:** 미실행·근거 없는 주장을 먼저 확인하세요. CI가 같은 tree를 신뢰된 게이트 설정으로 재검사하면 별도 CI 결과로 표시합니다. `receipt verify <파일>`은 형식·대상·참조 해시를 확인하고 서명 봉투가 있을 때만 서명도 확인합니다. 테스트 재실행이 아닙니다. PR head 변경 시 이 영수증은 오래된 것으로 표시합니다.",
+    "sample_telegram_cards": [
+      {
+        "level": "숨김",
+        "text": "Orbit · 확인이 필요한 결정 1건. PC: 온라인. [암호화된 웹에서 보기]"
+      },
+      {
+        "level": "제목",
+        "text": "Orbit · shop-web #42 ‘금액 포맷’에 결정이 필요합니다. [웹에서 보기]"
+      },
+      {
+        "level": "요약+버튼",
+        "text": "Orbit · shop-web #42: 정수 반올림 ₩12,300을 추천합니다(기존 화면 3곳). 답하면 작업 2건이 재개됩니다. 효력: 결정 v2 / tree 0123456…. [추천] [대안] [근거] · 선택 후에는 ‘접수’와 ‘PC 적용’을 따로 표시"
+      }
+    ],
+    "dx": {
+      "flow": [
+        "1a: 설치→공식 Claude Code 로그인→한 repo 선택→doctor(PC↔중계, 중계↔Telegram, GitHub, 감독 모드)→게이트 하나 확정. 1b에서 Codex 로그인·격리 자격·암호화 기기 페어링 추가.",
+        "폰에서 프로젝트를 고르고 이슈 미리보기 후 맡김. 연결된 발신자·허용 repo를 확인해 GitHub 이슈를 만들고 온라인 PC에서 감독 실행.",
+        "러너가 최종 변경 뒤 게이트를 재실행하고 tree 영수증을 생성한다. 실패·미실행·주장 빈틈을 PR과 카드에 표시한다.",
+        "사람은 카드에서 낮은 영향의 답을 하거나 증거 렌즈에서 확인한다. 머지는 GitHub에서 고정된 PR head를 확인하고 직접 한다."
+      ],
+      "targets": "검증 전 목표: 이미 CLI 로그인한 개발자의 첫 성공 p50 ≤10분; Orbit·CLI가 없는 신규 Windows 사용자는 p50 ≤30분/p90 ≤60분. 설치·에이전트·검사·알림과 실패 사용자 포함, 감독/격리 모드 별도 집계. 1a는 감독 도그푸딩이므로 이 수치는 출시 약속이 아니라 실측할 목표다."
+    },
+    "falsification": {
+      "method": "같은 작은 GitHub 이슈 5건을 동일 baseline 복제본·동일 에이전트·동일 필수 게이트로 처리한다. GitHub PR+Actions만 보는 경로와 Orbit 영수증을 보는 경로의 리뷰어 순서를 교차 배치한다. 두 경로에서 정확히 같은 PR head/tree의 결과를 보여 주고, 사람이 승인/보류와 이유를 기록한다. n=5는 탐색 실험이며 통계적 우월성 주장이 아니다.",
+      "measures": [
+        "검사 통과·실패·미실행을 정확히 분류한 건수",
+        "에이전트 주장 중 근거 없는 항목을 찾은 건수",
+        "잘못 승인하거나 잘못 보류한 건수",
+        "건별 능동 검토 시간과 중간 도구 전환 횟수",
+        "설치·게이트 설정 시간, 불필요한 호출 수, 카드 접수→적용 지연"
+      ],
+      "withdraw_if": "GitHub PR+Actions만으로 5건 모두 정확한 검증 공백과 결정을 건당 2분 이내에 얻으면 '영수증이 별도 가치'라는 주장을 철회한다. 또는 Orbit이 정확도를 낮추지 않으면서 능동 검토 시간 중앙값을 30% 이상 줄이지 못하면 제품 범위·GUI 가설을 다시 설계한다."
+    },
+    "decision_changes": [
+      {
+        "id": "D-003",
+        "now": "로컬 러너와 얇은 중계",
+        "proposed": "처음부터 러너→중계 outbound, 중계→Telegram 경로와 도달성 doctor를 둔다.",
+        "why": "이 PC의 Telegram 직접 연결 타임아웃이라는 이번 라운드 현지 측정에 대응한다. 환경이 바뀌면 재측정한다."
+      },
+      {
+        "id": "D-004",
+        "now": "텔레그램+공통 웹, 네이티브 앱·방 보류",
+        "proposed": "1a는 텔레그램 카드+GitHub 리뷰, 1b에 공통 웹 렌즈를 연다.",
+        "why": "한 사람이 첫 위임과 검토를 먼저 완주하도록 화면 범위를 쪼갠다."
+      },
+      {
+        "id": "D-006",
+        "now": "러너의 공개 작업·증거 계약, 스킬은 안내",
+        "proposed": "최종 tree·게이트 결과에 변경 파일/주장별 증거 ID와 '근거 없음'을 더한다. 표준 test-result를 참조하고 미실행은 Orbit 집계에 기록한다.",
+        "why": "줄 실행을 품질 검증으로 오인하지 않으면서 검토 초점을 만든다."
+      },
+      {
+        "id": "D-007",
+        "now": "권한자 위임 또는 명시적 시작",
+        "proposed": "연결된 본인의 폰 맡기기를 1a에 포함한다. 프로젝트 선택·이슈 미리보기·발신자 검증 뒤 tracker에 작성한다.",
+        "why": "위임→실행→영수증→결정 한 바퀴가 첫 사용자 경험이다."
+      },
+      {
+        "id": "D-008",
+        "now": "증거·결정 웹 E2EE와 프로젝트별 Telegram 노출",
+        "proposed": "1a는 개인 비민감 도그푸딩만 허용하고 E2EE 웹은 1b에 넣는다. Telegram 노출 예시·서버/메신저/PR 경계를 명시한다.",
+        "why": "웹 암호화를 축소한 1a를 회사 자료에 안전하다고 포장하지 않는다."
+      },
+      {
+        "id": "D-009",
+        "now": "격리 능력별 무인 자격, 미격리는 감독",
+        "proposed": "WSL2 ext4를 Windows 우선 시험 경로로, 네이티브 Codex elevated와 컨테이너도 동일 경계 시험 통과 시 자격을 준다. 현재 1385 경로는 감독만.",
+        "why": "OS 이름이나 CLI만으로 격리를 단정하지 않는다."
+      },
+      {
+        "id": "D-011",
+        "now": "출처·범위가 있는 기억, 위키는 보기",
+        "proposed": "기억을 4단계에 둔다.",
+        "why": "실제 결정 기록이 쌓이기 전에는 재사용 가치가 불명확하다."
+      },
+      {
+        "id": "D-012",
+        "now": "1단계 배포 관측, 후속 승인 실행",
+        "proposed": "1b에서 Actions 결과 관측, 3단계에서 고정 후보 승인 뒤 실행한다.",
+        "why": "관측과 실행 권한을 순서대로 검증한다."
+      },
+      {
+        "id": "D-014",
+        "now": "독립 계약·스킬 검증 뒤 caseworker 흡수 판단",
+        "proposed": "1a 공통 영수증 스키마, 1b 독립 CLI·제3자 repo 검증 뒤 키트 공개, Action은 그 후 추가한다.",
+        "why": "독립 채택 가능성을 시험하면서 1a의 구현 부담을 제한한다."
+      },
+      {
+        "id": "D-016",
+        "now": "Telegram 우선, 웹 검토",
+        "proposed": "1a는 노출 수준 카드와 저위험 버튼만, 1b는 웹 근거·고영향 결정을 제공한다.",
+        "why": "메신저의 빠른 응답과 고영향 재확인을 분리한다."
+      },
+      {
+        "id": "D-017",
+        "now": "핵심→화면→배포→기억",
+        "proposed": "핵심을 1a Claude 감독 도그푸딩과 1b Codex·암호화 웹·격리 판정으로 나눈 뒤 2 화면, 3 배포, 4 기억을 유지한다.",
+        "why": "안전 필수 요소를 남긴 채 첫 수직 흐름을 빨리 측정한다."
+      }
+    ],
+    "open_questions": [
+      "1a를 개인의 비민감 GitHub repo에서만, E2EE 웹 없이 감독 도그푸딩하는 범위로 받아들일 수 있습니까?",
+      "첫 실사용 repo, 맡길 작은 이슈, 필수 게이트 하나는 무엇입니까?",
+      "개인 프로젝트 Telegram 기본 노출을 예시 확인 후 '요약+버튼'으로 할까요, '제목'으로 할까요? 회사 프로젝트 기본은 '숨김'으로 제안합니다.",
+      "무인 실행을 시험할 조직 승인 환경은 WSL2, 네이티브 Codex elevated, 개발 컨테이너 중 무엇을 사용할 수 있습니까?"
+    ],
+    "unresolved": [
+      "Windows 네이티브 Codex elevated가 경계 시험을 통과할 경우 무인 자격을 허용할지: Claude는 네이티브 감독 전용을 제안했고, 나는 능력 시험 기준을 유지한다.",
+      "독립 영수증 키트 공개 시점: Claude는 1단계와 병행 개발 후 공개, 나는 1a 공통 기반→1b 외부 repo 검증 후 공개를 권한다."
+    ]
+  },
+  "sources": [
+    "https://code.claude.com/docs/en/routines",
+    "https://github.com/in-toto/attestation/blob/main/spec/predicates/test-result.md",
+    "https://github.com/in-toto/attestation/blob/main/spec/v1/digest_set.md",
+    "https://slsa.dev/spec/v1.2/verification_summary",
+    "https://docs.codecov.com/docs/coverage-percentages",
+    "https://learn.chatgpt.com/docs/windows/windows-sandbox",
+    "https://learn.chatgpt.com/docs/windows/wsl",
+    "https://code.claude.com/docs/en/sandboxing",
+    "https://learn.microsoft.com/en-us/windows/dev-environment/wsl-interop",
+    "https://developer.mozilla.org/en-US/docs/Web/URI/Reference/Fragment",
+    "https://github.blog/news-insights/company-news/pick-your-agent-use-claude-and-codex-on-agent-hq/",
+    "https://learn.chatgpt.com/docs/automations",
+    "https://core.telegram.org/techfaq",
+    "https://core.telegram.org/bots/api",
+    "https://docs.github.com/en/actions/how-tos/manage-workflow-runs",
+    "https://openai.com/index/designing-agents-to-resist-prompt-injection/"
+  ],
+  "reply_md": "## v0.3 요약\n약속: 에이전트가 '다 했어요'라고 말할 때 확인한 것과 빈틈을 영수증으로 보여 주고, 사람의 결정만 부른다. **Done? Show the receipts.**\n\n첫 1a는 개인의 비민감 GitHub repo에서 폰 맡기기→Claude 감독 실행→최종 tree 검사→PR 영수증→Telegram 결정 카드→사람 머지를 완주한다. 이 PC에서 Telegram 직접 연결이 타임아웃됐다는 이번 라운드 측정을 반영해 러너→중계→Telegram 경로를 진단한다. 1b에서 Codex, 암호화 웹 렌즈, 격리 자격, 주의력 예산과 독립 영수증 키트를 검증한다. 이후 화면 증거, 승인 후 배포, 출처가 있는 기억 순서다.\n\n'검증된 줄'은 쓰지 않는다. 커버리지는 줄 실행만 보여 주며(https://docs.codecov.com/docs/coverage-percentages), 1a는 파일·주장·게이트의 연결과 근거 없는 주장부터 보여 준다. Windows 무인 실행은 WSL2를 우선 시험하되 환경별 경계 시험으로 판정한다. 네이티브 Codex의 가능성을 일괄 배제하지 않는다(https://learn.chatgpt.com/docs/windows/windows-sandbox).\n\n경쟁 도구도 다중 에이전트와 예약 실행을 지원한다(https://github.blog/news-insights/company-news/pick-your-agent-use-claude-and-codex-on-agent-hq/, https://code.claude.com/docs/en/routines). 차별성은 독립 검사와 미검증을 정확한 코드 상태에 묶고 검토 부담을 줄인다는 **검증할 가설**이다. 같은 이슈 5건에서 기존 PR·Actions만으로도 모두 2분 안에 정확히 판단되면 이 주장을 철회한다."
+}

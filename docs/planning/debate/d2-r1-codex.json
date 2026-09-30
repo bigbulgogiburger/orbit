@@ -1,0 +1,325 @@
+{
+  "status": "ok",
+  "round": 1,
+  "premortem": [
+    {
+      "cause": "영수증의 차별성이 출시 전에 사라졌다. PRTruth가 이미 오픈소스 CLI·Action으로 이슈 요구, PR 주장, CI 증거를 PROVEN/FAILED/UNPROVEN으로 나눈다(https://github.com/eissasoubhi/PRTruth). Orbit은 비슷한 표 하나를 더 만들어 채택 이유를 못 보였다.",
+      "likelihood": "high",
+      "early_signal": "기존 PRTruth·GitHub Checks 화면과 교차 시험에서 Orbit 영수증이 판단 정확도나 검토 시간을 거의 개선하지 못한다.",
+      "change_now": "D-021 비교군에 PRTruth를 넣고 5건의 오류 주입 PR을 먼저 비교한다. 우위가 없으면 영수증 엔진을 새로 만들지 말고 기존 도구를 재사용한다."
+    },
+    {
+      "cause": "1인이 러너, Windows 격리, GitHub App, 중계, 텔레그램, 종단간 암호화 웹, 두 CLI, GUI를 동시에 유지하다 첫 공개판을 끝내지 못했다.",
+      "likelihood": "high",
+      "early_signal": "2주가 지나도 외부 에이전트가 만든 PR 하나에 최신 head 기준의 정확한 영수증을 붙이지 못하거나, 첫 설치가 30분을 넘긴다.",
+      "change_now": "CI 영수증 → 감독 러너 한 경로 → 웹 결정 화면 순으로 계약 하나를 재사용한다. 1b의 다중 프로젝트·기억·주의력 예산은 실제 사용 신호를 보고 다시 자른다."
+    },
+    {
+      "cause": "관리형 Windows에서 에이전트와 러너가 같은 사용자 권한을 공유해 자격 증명 분리와 무인 실행 약속이 깨졌다. 1385, WSL 배포판 부재, 회사 정책 확인 대기가 누적됐다.",
+      "likelihood": "high",
+      "early_signal": "doctor에서 OS 격리 불가가 계속 나오고, 에이전트 프로세스가 GitHub 자격 증명이나 회사 파일에 접근 가능한 것이 재현된다.",
+      "change_now": "1a는 PC 앞 감독·중단·수동 발행 경로를 명시한다. 무인/자동 발행은 격리 시험과 회사 정책 확인 뒤에만 연다. 같은 Windows 사용자 안의 환경 변수 삭제를 보안 경계라고 부르지 않는다."
+    },
+    {
+      "cause": "영수증이 초록색 CI를 과대해석했다. PR이 게이트 설정을 바꾸거나 주장 자체를 빼면 '근거 없음' 탐지가 불완전하고, 검사 대상이 최신 PR head와 어긋났다.",
+      "likelihood": "high",
+      "early_signal": "게이트 삭제·테스트 건너뛰기·head 교체를 주입해도 카드가 통과로 보이거나, 원래 PR 주장 일부가 목록에서 빠진다.",
+      "change_now": "신뢰할 게이트 정책은 base의 보호된 설정에서 읽고, PR 코드 실행과 게시 권한을 분리한다. head/tree/정책 해시를 기록하며 주장이 추출되지 않으면 '주장 수집 불완전'으로 표시한다(https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target)."
+    },
+    {
+      "cause": "회사 PC와 무료 호스팅의 데이터·운영 경계가 충돌했다. 공용 GitHub App 키나 텔레그램 문구가 서버에 모이고, 개인 repo의 데이터가 회사 장비에서 처리되는 정책 문제가 뒤늦게 드러났다.",
+      "likelihood": "mid",
+      "early_signal": "서버가 private repo를 읽을 수 있거나 webhook 본문을 저장하며, 사용자가 회사 장비 사용 정책을 확인하지 못한 채 도그푸딩을 시작한다.",
+      "change_now": "1a는 비민감 portf만, 서버에는 라우팅 정보만, GitHub 읽기는 PC에서 polling으로 한다. 회사 정책을 사전 확인하고 서버가 읽을 수 있는 필드를 명세로 고정한다."
+    }
+  ],
+  "sequencing": {
+    "verdict": "other",
+    "plan": "짧은 0a 증거 실험 뒤 1a 수직 흐름. 먼저 portf의 기존/외부 에이전트 PR에 단일 CLI를 read-only GitHub Action으로 붙여 typecheck→tsx --test의 실제 실행, 미실행, 최신 head/tree, 정책 출처, 주장 수집의 한계를 표현한다. 같은 PR을 GitHub Checks만/PRTruth/Orbit으로 교차 검토해 D-021을 조기에 판정한다. 통과하면 바로 그 CLI·스키마를 Windows 감독 러너에서 호출하여 폰 맡기기→이슈→Claude→영수증→카드→사람 머지의 1a를 완주한다. 0a는 며칠짜리 탈락 시험이며 별도 제품이나 병렬 팀을 만들지 않는다.",
+    "reasons": [
+      "현재 러너 우선은 자기 제품으로 만든 PR에만 적용되므로 시장에서 가장 붐비는 러너·메신저 면부터 만든다. 증거의 별도 가치가 검증되지 않은 상태에서는 역순이 낫다.",
+      "영수증 키트·Action만 먼저 영구적으로 만드는 안도 부족하다. 로컬 게이트와 감독 러너, 결정 전달의 실제 결합이 Orbit의 남은 후보 가치다. 0a 종료 후 즉시 1a를 잇는다.",
+      "둘을 동시에 만들면 단일 개발자가 서로 다른 인증·배포·디버깅 경로를 동시에 떠안는다. 같은 CLI를 CI와 로컬에 쓰는 순차 구현이 가장 작다.",
+      "PRTruth가 이미 CLI·Action·UNPROVEN을 제공한다(https://github.com/eissasoubhi/PRTruth). 이 실험은 '독창적 형식'을 전제하지 않고, 실제 검토 시간을 줄이는지 묻는다."
+    ],
+    "risks": [
+      "GitHub Actions는 회사 PC의 로컬 환경이나 사내망을 재현하지 못한다. 로컬 검사와 CI 재검사는 별도 신뢰 수준으로 유지한다.",
+      "Action에서 PR의 빌드 스크립트는 비신뢰 코드다. 읽기 전용 검사 job과 쓰기 권한을 가진 게시 job을 분리하고 pull_request_target에서 PR 코드를 실행하지 않는다(https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target).",
+      "0a가 장기 제품화로 늘어지지 않게 5건과 설치·검토 시간 기준으로 종료한다."
+    ]
+  },
+  "originality": {
+    "prior_art": [
+      {
+        "product": "PRTruth",
+        "what": "오픈소스 CLI·GitHub Action이 이슈 요구와 PR 주장을 CI·변경 증거에 연결하고 PROVEN/FAILED/UNPROVEN 및 JSON·PR 코멘트를 낸다.",
+        "overlap": "high",
+        "source": "https://github.com/eissasoubhi/PRTruth"
+      },
+      {
+        "product": "Agent Receipts",
+        "what": "에이전트 주장을 실행 증거와 분리하고 근거 없는 주장을 미검증으로 남기는 오픈소스 영수증·게이트를 제공한다.",
+        "overlap": "high",
+        "source": "https://github.com/inchwormz/agent-receipts"
+      },
+      {
+        "product": "Factory Droid Control",
+        "what": "PR의 특정 동작 주장을 실행으로 확인하고 CONFIRMED/REFUTED/INCONCLUSIVE 및 화면·텍스트 증거를 보고한다. 제품 설명상 검증은 Droid가 수행하므로 독립 실행 주체인지 별도 확인이 필요하다.",
+        "overlap": "mid",
+        "source": "https://docs.factory.ai/software-factory/droid-control"
+      },
+      {
+        "product": "GitHub Copilot Code Review + Code Quality",
+        "what": "PR 피드백, 규칙 기반 분석, 커버리지 비교, 선택적 머지 게이트를 제공한다. 테스트 범위 밖 주장을 tree 영수증으로 모두 분류하는 기능은 확인하지 못했다.",
+        "overlap": "mid",
+        "source": "https://docs.github.com/en/copilot/concepts/agents/code-review"
+      },
+      {
+        "product": "Qodo Merge",
+        "what": "PR에서 실패한 CI 단계·테스트명·로그를 정리하고 별도 규정/티켓 준수 검토를 한다.",
+        "overlap": "mid",
+        "source": "https://docs.qodo.ai/qodo-documentation/qodo-merge/tools/tools-list/checks-ci-feedback"
+      },
+      {
+        "product": "CodeRabbit",
+        "what": "PR 요약과 코드 리뷰를 제공한다. 공개 설명에서 전체 주장과 검사 공백을 독립된 열린 계약으로 내보내는 기능은 확인하지 못했다.",
+        "overlap": "mid",
+        "source": "https://www.coderabbit.ai/"
+      },
+      {
+        "product": "Graphite Agent",
+        "what": "모든 PR을 자동 검토해 버그·보안·성능 문제와 수정 제안을 남긴다. CI와 나란히 동작한다.",
+        "overlap": "mid",
+        "source": "https://graphite.com/docs/ai-reviews"
+      },
+      {
+        "product": "Cursor BugBot",
+        "what": "PR 갱신마다 버그·보안·품질을 리뷰하고 줄별 수정 제안을 한다.",
+        "overlap": "mid",
+        "source": "https://docs.cursor.com/bugbot"
+      },
+      {
+        "product": "Devin",
+        "what": "PR 전에 로컬 브라우저·테스트 확인을 수행하고 PR 요약에 검증을 적으며 Devin Review를 제공한다. 작성 에이전트와 독립된 게이트인지는 별도 확인이 필요하다.",
+        "overlap": "mid",
+        "source": "https://docs.devin.ai/use-cases/gallery/implement-feature-from-spec"
+      },
+      {
+        "product": "in-toto test-result·GitHub Artifact Attestations",
+        "what": "검사 결과와 아티팩트 출처를 서명·검증하는 기초 규격/기능이다. Orbit의 형식 자체를 독점할 수 없다.",
+        "overlap": "mid",
+        "source": "https://github.com/in-toto/attestation/blob/main/spec/predicates/test-result.md"
+      }
+    ],
+    "defensible_core": "D-018의 넓은 주장(열린 영수증·미검증·근거 없는 주장)은 PRTruth와 Agent Receipts 때문에 방어할 수 없다. 남는 제품 가설은 보호된 게이트 정책으로 최종 tree를 CI와 로컬에서 재검사하고, 확인 범위·정책 버전·증거 생산 주체·모르는 것을 한 눈에 보여 주며, 그 정확한 head에 대한 사람의 결정을 여러 프로젝트에서 적은 호출로 받게 하는 경험이다. 이는 기능 결합과 낮은 설치 비용을 실험으로 입증해야 할 가설이지 고유 발명 주장이 아니다.",
+    "verdict": "유사 기능이 이미 있다. 특히 PRTruth는 D-018의 직접 선행 사례다. '어느 에이전트의 PR에도 붙는다'와 '오픈소스 Action'만으로는 차별화되지 않는다. D-021에 직접 경쟁군을 더하고, 패배하면 기존 검증기를 재사용하며 GUI·로컬 신뢰 경계에 집중한다."
+  },
+  "identity": {
+    "verdict": "공용 호스팅 App의 장기 private key를 Orbit 서버에 두는 안은 D-008의 '서버가 내용을 읽지 못한다'와 충돌한다. 서버가 설치 토큰을 발급해 private repo를 읽을 수 있기 때문이다(추론; https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-as-a-github-app-installation). 자동 push가 필요할 때는 사용자/직접 설치 인스턴스별 GitHub App을 해당 PC 또는 자체 호스트에 만들고 키를 로컬 비밀 저장소에 둔다. 선택 repo에만 설치하고 매 작업 짧은 수명의 repo·권한 제한 토큰을 발급한다. 1a에서는 수동 발행 경로를 허용해 첫 성공을 App 설치로 막지 않는다. 같은 Windows 사용자로 실행하는 에이전트에 대한 강한 격리라고 주장하지 않는다.",
+    "options": [
+      {
+        "name": "Orbit 서버의 공용 GitHub App",
+        "pros": "한 번 설치로 연결이 쉽고 서버 webhook·오프라인 처리가 쉽다.",
+        "cons": "서버가 App private key로 모든 설치의 접근 토큰을 발급할 수 있다. private repo의 내용 경계와 다중 사용자 사고 범위가 커지며 D-008 약속을 바꿔야 한다. 직접 설치판과 신뢰 모델도 갈라진다."
+      },
+      {
+        "name": "사용자별 또는 직접 설치 인스턴스별 App, 키는 로컬",
+        "pros": "봇 감사 흔적과 GitHub installation 토큰의 단기·repo·권한 범위를 얻고, 호스팅 서버에는 repo 읽기 권한을 주지 않는다(https://docs.github.com/en/rest/apps/apps).",
+        "cons": "App 등록·설치·키 회전이 추가된다. 관리형 PC에서는 비밀 저장·정책 허용이 필요하다. 같은 OS 사용자 안의 Claude가 키 저장소나 기존 gh/Git Credential Manager 인증에 닿을 수 있어 격리는 별도 시험이 필요하다."
+      },
+      {
+        "name": "repo 한정 fine-grained PAT, 로컬 보관",
+        "pros": "1인 도그푸딩 초기 설정이 상대적으로 쉽고 repo·권한 범위를 줄일 수 있다.",
+        "cons": "GitHub 기록은 사용자 신원이며 토큰이 사용자 생명주기에 묶인다. Checks API 등 제한이 있고 봇 전용 신원 약속을 충족하지 못한다(https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens)."
+      },
+      {
+        "name": "1a 수동 push·PR, Action은 GITHUB_TOKEN",
+        "pros": "앱 키 없이 영수증 가치와 감독 흐름을 시험한다. Action의 내장 토큰은 job별 최소 권한으로 설정 가능하다(https://docs.github.com/en/actions/tutorials/authenticate-with-github_token).",
+        "cons": "완전 자동 PR 경험은 늦어진다. 사용자가 PC 앞에서 한 번 더 행동해야 한다."
+      }
+    ]
+  },
+  "first_run_on_this_pc": {
+    "steps": [
+      "0. 회사 관리형 장비에서 개인 repo와 Claude Code 실행이 허용되는지 사용자에게 확인한다. 불명확하면 portf PR 영수증의 GitHub Action 실험만 진행한다.",
+      "1. PC에서 portf를 새 worktree로 준비하고 Node 의존성/락파일을 확인한다. `npm run typecheck` 다음 `npm test`(tsx --test)를 게이트 정책으로 고정하고 기준 브랜치에서 먼저 실행한다.",
+      "2. doctor가 PC→Orbit 중계와 PC→GitHub, 중계→Telegram을 따로 검사한다. PC→api.telegram.org 시간 초과는 예상 결과로 기록하고 러너는 중계에만 바깥 방향으로 접속한다. 중계→Telegram이 실패하면 1a 알림은 불가로 명시한다.",
+      "3. Claude Code 2.1.285 로그인·비대화형 실행·중단을 시험하고 감독 모드로 표시한다. Codex 0.159.0의 1385는 1a의 우회 대상이 아니라 무인 자격 실패 기록이다. WSL 배포판·Docker 설치를 첫 성공의 선행 조건으로 삼지 않는다.",
+      "4. 사용자가 Telegram 요약+버튼 노출 예시를 보고 portf에 동의한다. 연결된 채팅 ID를 검증하고 폰 맡기기를 접수한다. 중계는 불투명 작업 ID만 보관하고 PC 온라인/적용 대기를 구분한다.",
+      "5. 러너가 GitHub에서 현재 repo·이슈·요청자 권한을 다시 읽어 실행을 승인한다. 이슈·댓글·repo 파일을 명령으로 믿지 않는다. Claude를 분리 worktree에서 PC 앞 감독 실행하고 사람이 중단할 수 있게 한다.",
+      "6. 최종 편집 뒤 러너가 두 게이트를 다시 실행한다. 종료 코드·로그 링크·정책 버전·head/tree를 기록하고 실패/미실행/수집 못한 주장을 분리한다. 실패가 있으면 '완료'로 쓰지 않는다.",
+      "7. 1a의 빠른 경로는 사람이 검토 후 GitHub 인증으로 push·PR을 발행한다. 자동 경로를 택한 경우에만 사용자별 로컬 App 설치·키 보관·짧은 토큰 발급을 통과시킨다. PR head의 tree와 영수증 대상이 같음을 다시 조회한다.",
+      "8. 중계가 Telegram 카드(비밀 없는 요약·근거 링크)를 보내고 저위험 버튼은 접수/PC 적용을 따로 표시한다. 머지는 현재 PR head를 GitHub에서 사람이 확인해 수행한다."
+    ],
+    "frictions": [
+      {
+        "friction": "회사 PC의 개인 개발·외부 AI 도구 허용 여부는 기술 진단으로 알 수 없다.",
+        "fix": "첫 실행 전 사용자가 정책을 확인한다. 승인 전 회사 자료·starter 비공개 repo는 연결하지 않는다."
+      },
+      {
+        "friction": "직접 Telegram 접속은 시간 초과다.",
+        "fix": "서버측 봇 전송을 doctor로 실측하고, PC는 중계로만 연결한다. 서버측도 실패하면 알림 성공을 주장하지 않는다."
+      },
+      {
+        "friction": "Codex 기본 샌드박스 1385, WSL 배포판 없음, Docker 없음.",
+        "fix": "1a는 Claude 감독 모드로 시작한다. Codex/무인은 격리 진단 이후로 둔다."
+      },
+      {
+        "friction": "GitHub App 온보딩과 같은 사용자 권한의 자격 증명 노출.",
+        "fix": "1a에 수동 발행을 둔다. 자동화할 때만 로컬 App을 등록하고 환경·Git helper·저장소 접근을 시험한다."
+      },
+      {
+        "friction": "초기 게이트가 녹색이어도 요구사항 전체를 증명하지 못한다.",
+        "fix": "typecheck·tsx 테스트가 확인한 범위만 적고 UI·배포·DB는 미검증으로 표시한다."
+      }
+    ]
+  },
+  "gui": {
+    "most_seen_surface": "1b의 기본 진입은 '지금 내가 해야 할 일' 목록이다. 첫 10초에 기다리는 결정 수, 실패/미검증 수, PC 연결 상태가 보이고 각 행의 첫 문장은 행동과 이유다. 궤도 도식은 선택 가능한 보조 보기로 둔다.",
+    "screens": [
+      {
+        "name": "오늘의 검토(데스크톱/폰 반응형)",
+        "layout": "상단 1줄에 온라인 상태·오늘의 호출 예산, 본문은 우선순위가 있는 단일 열 목록, 오른쪽 넓은 화면에 선택 항목의 영수증 미리보기. 폭이 좁으면 미리보기를 다음 화면으로 연다.",
+        "info_order": "내 행동 필요 → 실패·오래된 영수증 → 미검증 → 정상 진행/완료. 각 행은 프로젝트·이슈, 해야 할 동사, 막힌 이유, 유효 head, 대기 시간 순.",
+        "notes": "목록이 기본이다. 궤도는 시간 관계를 이해할 때만 전환한다. 필터는 프로젝트/상태 2개부터 시작한다."
+      },
+      {
+        "name": "영수증/PR 근거",
+        "layout": "머리에 '검토 필요/확인 범위'와 고정된 head/tree·생산 주체, 가운데 게이트 행, 아래에 주장↔근거 표와 원본 링크. 화면 우측 또는 접힘 패널에 diff·로그.",
+        "info_order": "대상 최신성 → 실패 → 미실행/주장 수집 불완전 → 근거 없는 주장 → 통과 → 원본 검사 환경·로그.",
+        "notes": "로컬 자기 신고와 CI 재검사를 별도 뱃지로, 검사 실패와 미실행을 다른 문구로 표시한다. '검증 완료' 대신 확인된 범위만 쓴다."
+      },
+      {
+        "name": "결정 렌즈(폰)",
+        "layout": "한 화면의 세로 카드. 맨 위 '왜 지금', 가운데 추천/대안과 출처, 하단 고정 행동 버튼. 접수 뒤에는 동일 위치에 적용 대기/적용됨 상태.",
+        "info_order": "답하면 재개되는 작업 → 추천과 차이 → 근거 → 적용 범위·tree·만료 → 행동.",
+        "notes": "고위험 머지·배포는 이 화면에서 원터치하지 않는다. 새 head면 버튼을 비활성화하고 재확인 요청을 만든다."
+      },
+      {
+        "name": "연결·첫 실행",
+        "layout": "프로젝트별 단계형 점검표. PC/중계/GitHub/Telegram 네트워크 행, CLI와 게이트 행, 마지막에 노출 예시와 시험 카드. 각 실패 옆에 바로 조치 링크.",
+        "info_order": "실행 가능 여부 → 막힌 지점 → 현재 모드(감독/무인 불가) → 게이트 확인 범위 → 노출 동의 → 시험 이슈.",
+        "notes": "회사 PC에서 Telegram 직접 차단은 의도된 중계 구성으로 설명하되 중계 발송이 실제 성공했는지 분리한다."
+      }
+    ],
+    "typography": "본문은 가독성 높은 비례 글꼴(기본 15~16px, 긴 설명 줄간격 1.45 이상), 숫자·hash·명령·로그만 고정폭 글꼴이다. 상태 제목 20~24px, 행 제목 16~18px, 보조 메타데이터 12~14px. 전체 영수증을 고정폭으로 만들면 폰에서 읽기 어렵다.",
+    "color_tokens": "중립=표면/진행, 파랑=정보·선택, 녹색=해당 게이트 통과, 주황=미실행·오래됨·적용 대기, 빨강=실패·차단. 각 상태에 '통과/미실행/실패/오래됨' 글자와 ✓/—/✕/↻ 기호를 함께 쓴다. 색만으로 순위나 신뢰도를 나타내지 않는다.",
+    "dark_mode": "밝은/어두운 테마에 같은 의미 토큰을 유지하되 면 배경과 경계 대비를 별도로 조정한다. 초록·빨강 텍스트를 큰 면 채움 대신 뱃지·좌측 표식으로 제한하고 OS 설정을 따른다.",
+    "motion": "새 영수증과 상태 변경에 150~250ms의 절제된 강조만 쓴다. 궤도 이동은 기본 애니메이션이 아니라 선택적 전환이다. reduced-motion에서는 정지 상태와 텍스트 갱신으로 대체한다.",
+    "d022_critique": "캐릭터를 두지 않는 판단은 신뢰 도구에 맞다. 그러나 절취선·전면 고정폭·위성 궤도를 시그니처로 강제하면 정보 밀도가 낮고 실패의 긴급도가 흐려질 수 있다. D-022는 '영수증의 정보 구조+상태 기호'만 고정하고 시각 은유는 10초 탐색 시험에서 목록보다 나을 때만 채택하도록 보강한다."
+  },
+  "decision_changes": [
+    {
+      "id": "D-002",
+      "now": "영수증 + 필요한 결정·확인 + 최소 기억이 첫 공개 버전의 묶음 약속.",
+      "proposed": "공개 약속을 '현재 PR에서 확인된 것/모르는 것과 다음 행동'으로 좁히고, 기억·선별 호출은 사용성 가설로 둔다.",
+      "why": "PRTruth가 영수증 핵심을 이미 구현한다. 묶음 전부를 약속하면 1인 개발의 출시 기준이 과도하다(https://github.com/eissasoubhi/PRTruth)."
+    },
+    {
+      "id": "D-006",
+      "now": "변경 파일과 에이전트 주장별 증거를 잇고 근거 없는 주장을 표시.",
+      "proposed": "전체 주장 추출을 보장하지 않는다고 명시한다. 수집 범위/누락 가능성을 표시하고, 보호된 게이트 정책과 head 재확인을 필수 계약으로 둔다.",
+      "why": "자유 형식 주장은 누락될 수 있고 PR의 수정 가능한 CI 설정은 독립 게이트가 아니다(https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target)."
+    },
+    {
+      "id": "D-008",
+      "now": "서버는 내용을 읽지 못하지만 1a의 GitHub/메신저 중계와 노출 수준을 허용.",
+      "proposed": "서버의 App 키·GitHub webhook 본문·Telegram 평문 카드가 각각 무엇을 볼 수 있는지 데이터 표를 먼저 고정한다. GitHub 자동화 키는 로컬에 둔다.",
+      "why": "공용 App 서버는 설치 토큰을 발급할 수 있어 private repo를 읽을 수 있다. Telegram 카드 자체는 종단간 암호화 대상이 아니다(https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-as-a-github-app-installation)."
+    },
+    {
+      "id": "D-009",
+      "now": "러너 전용 GitHub App 신원으로 push·PR·코멘트를 한다.",
+      "proposed": "자동 발행 경로에는 사용자별/인스턴스별 로컬 키 App을 권장하되 1a 감독 도그푸딩에는 수동 발행을 허용한다. 동일 OS 사용자 안에서는 App 키·사용자 인증의 격리를 보장하지 않는다.",
+      "why": "공용 키는 D-008과 충돌하고 사용자별 App은 설치 마찰이 크다. 이 PC는 강한 격리가 실측되지 않았다(https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps)."
+    },
+    {
+      "id": "D-014",
+      "now": "1a 스키마·라이브러리·PR 출력 후 1b에 독립 CLI·Action·제3자 검증.",
+      "proposed": "0a에서 하나의 CLI를 Action과 로컬 양쪽의 실행 엔진으로 먼저 만들고 PRTruth와 직접 비교한다. 가치가 없으면 자체 영수증 엔진을 중단하고 재사용한다.",
+      "why": "독립 CLI·Action·미검증 상태가 이미 선행 제품에 있다(https://github.com/eissasoubhi/PRTruth)."
+    },
+    {
+      "id": "D-017",
+      "now": "1a는 감독 러너 전체 흐름, 1b는 두 CLI·두 repo·E2EE 웹·궤도·기억·예산·Action.",
+      "proposed": "1a 앞에 기간 제한 0a 증거 실험을 넣는다. 1b는 두 CLI·두 repo·근거 화면까지를 출시 후보로 두고, 기억·예산·궤도는 1a/초기 사용자 데이터가 필요성을 보일 때 추가한다.",
+      "why": "한 개발자의 병렬 통합 위험을 줄이고 직접 경쟁군 대비 핵심 가치부터 판정한다."
+    },
+    {
+      "id": "D-018",
+      "now": "열린 영수증 자체와 근거 없는 주장 표시가 핵심 독창성.",
+      "proposed": "기존 도구와 표준의 선행성을 인정한다. 차별 주장은 보호된 정책·정확한 tree·신뢰 수준·검토 행동을 연결해 오판/시간을 줄였다는 실측 결과로만 한다.",
+      "why": "PRTruth와 Agent Receipts가 큰 부분을 이미 제공한다(https://github.com/eissasoubhi/PRTruth, https://github.com/inchwormz/agent-receipts)."
+    },
+    {
+      "id": "D-021",
+      "now": "GitHub PR+Actions만과 Orbit 영수증을 이슈 5건으로 비교.",
+      "proposed": "PRTruth를 필수 비교군, 가능하면 Agent Receipts를 참고군으로 추가한다. 실패·미실행·게이트 삭제·head 교체·근거 없는 주장 사례를 섞고 설치 시간도 센다.",
+      "why": "기존 도구를 뺀 비교는 독창성과 편익을 과대평가한다(https://github.com/eissasoubhi/PRTruth)."
+    },
+    {
+      "id": "D-022",
+      "now": "캐릭터 없이 영수증 카드·궤도 위 상태 기호를 시각 정체성으로 고정.",
+      "proposed": "캐릭터 없음과 상태 글+기호는 유지. 기본 탐색 화면은 행동 목록으로 만들고 궤도·절취선은 10초 탐색/접근성 시험을 통과한 곳에만 쓴다.",
+      "why": "가장 자주 보는 화면에서는 현재 행동과 실패를 빠르게 찾는 것이 장식적 은유보다 중요하다(설계 가설)."
+    }
+  ],
+  "new_ideas": [
+    {
+      "idea": "경쟁 도구와의 공개 '오판 시험 꾸러미' 5개 PR",
+      "why": "영수증의 가치와 과장 위험을 재현 가능하게 보인다. PRTruth/Actions/Orbit을 같은 head로 비교한다."
+    },
+    {
+      "idea": "영수증에 '증거의 빈칸'과 '주장 수집 범위'를 별도 행으로 둔다",
+      "why": "추출되지 않은 주장과 실제 미실행을 혼동하지 않게 한다."
+    },
+    {
+      "idea": "게이트 정책 fingerprint와 PR 변경 여부 경고",
+      "why": "초록 CI를 만든 검사 명령이 PR에서 약화됐는지 드러낸다."
+    },
+    {
+      "idea": "연결 전 60초 읽기 전용 모드",
+      "why": "App·Telegram·러너 설치 전에 기존 PR 하나의 근거 화면을 보게 해 채택 마찰을 측정한다."
+    }
+  ],
+  "drop": [
+    "영수증 형식 자체의 선점 또는 '독립 검증 제품이 없다'는 경쟁 문구.",
+    "1b 기본 화면을 궤도 애니메이션으로 고정하는 요구.",
+    "1a 첫 성공의 필수 조건으로 사용자별 GitHub App 설치와 자동 PR 발행을 묶는 요구.",
+    "1b에서 기억·주의력 예산·프로젝트 궤도를 실측 없이 동시에 공개하는 일정."
+  ],
+  "least_confident": [
+    {
+      "item": "PRTruth 대비 Orbit 영수증이 검토 시간을 유의미하게 줄일 수 있는가",
+      "cheapest_test": "portf의 동일한 오류 주입 PR 5건을 같은 head로 GitHub Checks/PRTruth/Orbit 순서 교차 검토한다. 정확도·능동 시간·설치 시간을 기록하고 D-021 철회 기준을 적용한다."
+    },
+    {
+      "item": "회사 PC에서 로컬 사용자별 GitHub App 키를 에이전트로부터 실제 분리할 수 있는가",
+      "cheapest_test": "비밀 없는 실험 App으로 감독 worktree의 Claude 프로세스가 Git Credential Manager·App 키·설치 토큰에 접근 가능한지 확인한다. 접근되면 자동 발행의 격리 주장을 철회한다."
+    },
+    {
+      "item": "궤도 화면이 목록보다 빠른가",
+      "cheapest_test": "실제 상태 6개를 담은 정적 시안 둘을 5명에게 보여 주고 10초 안에 '지금 내 행동'과 실패 원인을 찾는 정확도·시간을 비교한다."
+    }
+  ],
+  "sources": [
+    "https://github.com/eissasoubhi/PRTruth",
+    "https://github.com/inchwormz/agent-receipts",
+    "https://docs.factory.ai/software-factory/droid-control",
+    "https://docs.github.com/en/copilot/concepts/agents/code-review",
+    "https://docs.github.com/en/code-security/concepts/code-quality/code-quality",
+    "https://docs.qodo.ai/qodo-documentation/qodo-merge/tools/tools-list/checks-ci-feedback",
+    "https://www.coderabbit.ai/",
+    "https://graphite.com/docs/ai-reviews",
+    "https://docs.cursor.com/bugbot",
+    "https://docs.devin.ai/use-cases/gallery/implement-feature-from-spec",
+    "https://github.com/in-toto/attestation/blob/main/spec/predicates/test-result.md",
+    "https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target",
+    "https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-as-a-github-app-installation",
+    "https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps",
+    "https://docs.github.com/en/rest/apps/apps",
+    "https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens",
+    "https://docs.github.com/en/actions/tutorials/authenticate-with-github_token"
+  ],
+  "reply_md": "독립 검토의 결론은 **영수증의 독창성을 재검증해야 한다**는 것이다. PRTruth는 이미 오픈소스 CLI·GitHub Action으로 이슈 요구와 PR 주장을 CI 증거에 대조해 미입증을 표시한다. Agent Receipts도 주장과 실행 증거를 분리한다. Orbit의 남은 가설은 보호된 게이트로 최신 tree를 다시 확인하고, 확인 범위와 빈틈을 보여 준 뒤 필요한 사람의 결정을 적은 호출로 받는 경험이다.\n\n순서는 **짧은 증거 실험 → 감독 러너**를 권한다. portf의 외부 PR 5건에 단일 CLI/Action을 붙여 GitHub Checks·PRTruth와 검토 정확도, 시간, 설치 비용을 비교한다. 가치가 확인되면 같은 코드를 회사 PC의 Claude 감독 러너에서 호출해 폰 맡기기부터 사람 머지까지 연결한다. 둘을 동시에 개발하지 않는다.\n\n공용 GitHub App 키를 Orbit 서버에 두면 서버가 private repo 접근 토큰을 만들 수 있어 D-008과 충돌한다. 자동 발행은 사용자별 로컬 App이 낫지만 첫 성공에는 수동 발행 경로를 둔다. 현재 PC의 1385·WSL 부재와 동일 사용자 자격 증명 문제 때문에 무인 실행의 안전을 주장할 수 없다.\n\nGUI의 기본 화면은 궤도보다 **지금 할 일 목록**으로 두고, 실패·미검증·오래된 영수증을 맨 앞에 놓는다. 캐릭터 없는 방향은 유지하되 절취선과 궤도는 탐색 시험을 통과한 곳에만 사용한다."
+}

@@ -1,0 +1,132 @@
+{
+  "status": "ok",
+  "round": 3,
+  "responses": [
+    {
+      "issue": "V",
+      "stance": "partial",
+      "reply": "중심을 에이전트 중립의 결정 흐름에 두는 데 동의한다. constellation-works/orbit는 로컬 대기열·worktree·게이트·PR을 이미 제공하므로 범용 러너를 새 차별점으로 만들 이유가 약하다(https://github.com/constellation-works/orbit). 다만 '아무도 결정 층을 소유하지 않는다'는 단정은 틀리다. GitHub의 stale approval/최신 push 승인 규칙과 dots의 행동 승인 카드가 이미 결정의 일부를 다룬다(https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches, https://help.openai.com/en/articles/20001495-managing-app-permissions-in-chatgpt). 검증할 차이는 여러 repo·여러 PR 생산 주체의 증거 공백과 만료를 한곳에서 보여 주고, PR 머지와 별개인 실제 질문에 답하게 하는 경험이다. 1a는 '아무 에이전트의 PR URL → 근거·결정 카드'를 먼저 작동시키되, 같은 1a가 끝나기 전에 사용자가 고른 Windows Claude 감독 러너의 폰 맡기기 경로까지 완주한다. 카드에서 별도의 머지 승인을 발명하지 않고 GitHub에서 사람이 머지한다. mac·Linux용 constellation orbit 어댑터는 수요 뒤에 판단한다."
+    },
+    {
+      "issue": "W",
+      "stance": "concede",
+      "reply": "후보 5개를 제안하고 npm view와 GitHub 저장소 이름 검색으로 빠르게 점검했다. 다섯 npm 이름은 현재 등록 패키지가 검색되지 않았지만 확보를 뜻하지 않는다. GitHub 검색도 동일 분야 제품 부재의 증명이 아니며 상표·도메인 판정은 하지 않았다. 최종 이름은 사용자가 고른 뒤 공개 직전에 다시 확인해야 한다."
+    }
+  ],
+  "patch": {
+    "positioning": "Orbit(가칭)은 PRTruth·CI 등 기존 증거를 가져와 어느 에이전트의 PR이든 최신 head의 확인 범위와 빈틈을 붙이고, 여러 프로젝트의 사람 질문을 효력·만료가 있는 결정으로 처리한다. Windows 감독 러너는 그 흐름에 PR을 공급하는 한 경로다. GitHub의 PR 승인/머지 기능은 그대로 쓴다(https://github.com/eissasoubhi/PRTruth, https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches).",
+    "slices": [
+      {
+        "name": "0a-2",
+        "scope": "R2의 로컬 최종 tree 게이트와 결정 카드 시제품에 '승인된 repo의 임의 PR URL' 입력을 추가한다. 결과 생산 주체(기존 CI/PRTruth/로컬 자기 신고)를 구별하고 카드가 가리키는 head SHA와 만료 조건을 기록한다. 자동 webhook 수집은 하지 않는다.",
+        "exit_criteria": "러너가 만들지 않은 PR에서도 같은 정보 순서로 카드가 나오고, head가 바뀌면 이전 카드의 답이 적용되지 않는다. GitHub status만으로 로컬 검사 신뢰를 올리지 않는다. R2의 0a-2 게이트·정책·접수/적용 종료 조건을 유지한다."
+      },
+      {
+        "name": "1a",
+        "scope": "내부 순서는 (가) 연결한 사용자가 지정한 기존 PR → PRTruth/CI 근거 → Telegram 결정·검토 카드 → GitHub에서 사람이 머지, (나) 같은 흐름에 폰 맡기기→이슈→Windows Claude 감독 러너→PR을 공급하는 경로다. (가)는 에이전트가 만든 PR이든 사람 PR이든 같은 계약을 쓴다. PR 리뷰 수집은 수동 PR URL 또는 권한자가 지정한 PR만 허용한다. 카드 답은 질문/근거 보강/보류 같은 결정에 한정하고 머지 승인을 복제하지 않는다.",
+        "exit_criteria": "기존 PR 1건과 감독 러너 PR 1건이 동일한 카드·head 만료·영수증 신뢰 표기를 거쳐 사람이 GitHub에서 머지한다. 그 뒤 R2의 1a 샘플 이슈 5건, 권한 없는 시작 0건, 최종 tree 일치, 오프라인/접수/적용, 중복·만료 버튼 거부 조건을 완료한다. 두 경로를 한 번에 병렬 개발하지 않는다."
+      },
+      {
+        "name": "1b",
+        "scope": "R2의 두 CLI·두 repo·암호화 웹·최소 결정 기록·행동 목록 범위를 유지한다. 목록과 결정 화면은 PR 생산 주체에 독립적이며, 생성 원천을 신뢰 수준으로 표시한다. mac·Linux의 constellation orbit 어댑터와 자동 PR 수집은 포함하지 않는다.",
+        "exit_criteria": "R2의 1b 종료 조건에 더해 두 repo 각각에서 러너 밖 PR의 카드·결정 효력·오래됨 처리가 같은 계약으로 통과한다. GitHub PR 승인과 Orbit 결정이 서로 다른 행동으로 표시되어 중복 승인으로 오인된 사례가 0건이다."
+      }
+    ],
+    "decision_changes": [
+      {
+        "id": "D-005",
+        "now": "기존 Claude Code·Codex를 부리는 러너가 제품의 실행 중심이다.",
+        "proposed": "에이전트는 직접 만들지 않는 원칙을 유지하되 러너를 결정 흐름의 한 PR 생산자로 둔다. 회사 Windows PC에는 최소 Claude 감독 러너를 직접 만든다. mac·Linux 범용 러너 확장은 수요 뒤 결정한다.",
+        "why": "constellation-works/orbit가 로컬 CLI 실행·worktree·게이트·PR 파이프라인을 이미 공개했다. 같은 범용 런타임을 복제하면 1인 개발의 유지 범위가 커진다(https://github.com/constellation-works/orbit)."
+      },
+      {
+        "id": "D-007",
+        "now": "권한자 라벨/배정 또는 연결된 본인의 폰 맡기기가 작업을 시작한다.",
+        "proposed": "작업 시작 규칙은 유지한다. 별도의 '검토 유입'은 연결된 사용자가 지정한 PR URL 또는 권한자가 검토 대상으로 지정한 PR만 받는다. 외부 PR·댓글은 자동 작업 명령이 아니며 비신뢰 자료다.",
+        "why": "에이전트 밖 PR도 결정 흐름에 넣되 공개 repo의 임의 PR이 Telegram 호출이나 실행을 일으키지 않게 한다(설계 판단)."
+      },
+      {
+        "id": "D-017",
+        "now": "0a-2 뒤 1a는 폰 맡기기와 Claude 감독 러너가 만든 PR의 수직 흐름이다.",
+        "proposed": "1a 안에서 먼저 기존 PR 한 건을 증거·결정 카드로 보내고, 같은 카드 경로에 폰 맡기기·Windows 감독 러너 PR을 붙인다. 1a 종료에는 둘 다 필요하다. 1b의 두 repo/두 CLI 범위는 유지한다.",
+        "why": "결정 경험을 러너와 분리해 먼저 시험하면서도 사용자가 선택한 내 PC 러너 경험을 1a에서 완수한다."
+      },
+      {
+        "id": "D-020",
+        "now": "러너 업무의 질문 카드 답에 tree·결정 버전·효력·접수/적용을 붙인다.",
+        "proposed": "같은 효력 계약을 외부 PR의 질문/보류/근거 보강에도 적용한다. PR head가 바뀌면 이전 답은 재적용하지 않는다. GitHub 머지 승인을 Orbit 카드의 독립 버튼으로 복제하지 않는다.",
+        "why": "GitHub 자체가 diff 변경 때 stale approval을 무효화할 수 있다. Orbit이 더해야 할 것은 여러 원천의 질문과 근거 범위를 연결하는 것인지 시험할 필요가 있다(https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)."
+      },
+      {
+        "id": "D-021",
+        "now": "0a에서 GitHub Checks·PRTruth·로컬 게이트를 비교하고 1a의 감독 러너 경로를 본다.",
+        "proposed": "같은 head의 PR에 대해 'GitHub 모바일 PR+Checks/PRTruth'와 '근거가 붙은 결정 카드'의 오판, 능동 검토 시간, 알림 수, 답의 오래됨 처리를 비교한다. 외부 PR과 러너 PR을 각각 넣는다.",
+        "why": "GitHub가 이미 PR 승인과 최신 head 보호를 제공하므로 결정 카드의 독립 편익은 검증할 가설이다(https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)."
+      }
+    ],
+    "open_questions": [
+      "최종 제품명으로 다섯 후보 중 어느 것을 고를 것인가? 원하는 후보가 없으면 새 이름을 정한다. 공개 직전에 npm·GitHub·도메인·상표를 다시 확인한다."
+    ],
+    "unresolved": [
+      "에이전트 중립 결정 카드가 GitHub 모바일 PR+Checks/PRTruth의 기존 검토보다 오판이나 능동 시간을 실제로 줄이는지는 0a-2/1a 비교 전까지 미확인이다.",
+      "constellation-works/orbit의 mac·Linux 어댑터 수요와 실제 연동 계약은 확인되지 않았다. 첫 공개 버전에는 넣지 않는다.",
+      "다섯 이름의 npm E404와 GitHub 검색은 등록·상표·도메인 사용 가능성을 보증하지 않는다."
+    ]
+  },
+  "names": [
+    {
+      "name": "Tracido",
+      "meaning": "trace + decide. 검사 근거를 따라가 정확한 코드 상태에 답한다. 한국어 표기: 트라시도.",
+      "npm": "free",
+      "github_conflict": "GitHub 저장소 이름 검색 0건(2026-09-30); 같은 분야 제품은 발견하지 못함. https://api.github.com/search/repositories?q=tracido%20in%3Aname",
+      "note": "npm view tracido는 E404였다(https://registry.npmjs.org/tracido). 등록 가능 보증이나 상표 판정은 아니다."
+    },
+    {
+      "name": "Pruflo",
+      "meaning": "proof + flow. 영수증에서 사람의 결정까지 흐르는 경로. 한국어 표기: 프루플로.",
+      "npm": "free",
+      "github_conflict": "GitHub 저장소 이름 검색 0건(2026-09-30); 같은 분야 제품은 발견하지 못함. https://api.github.com/search/repositories?q=pruflo%20in%3Aname",
+      "note": "npm view pruflo는 E404였다(https://registry.npmjs.org/pruflo). 'proof'와 소리가 가까우나 철자가 낯설 수 있다."
+    },
+    {
+      "name": "Decetra",
+      "meaning": "decision + trace. 결정이 어떤 근거와 head에 닿는지 추적한다. 한국어 표기: 데세트라.",
+      "npm": "free",
+      "github_conflict": "GitHub 이름 검색은 유사 철자를 포함해 42건을 돌려줬다. 상위 결과에서 같은 분야 제품은 보지 못했으나 전체 확인은 미완료. https://api.github.com/search/repositories?q=decetra%20in%3Aname",
+      "note": "npm view decetra는 E404였다(https://registry.npmjs.org/decetra). GitHub 유사어가 있어 추가 검색이 필요하다."
+    },
+    {
+      "name": "Verumo",
+      "meaning": "verify + move. 확인된 범위를 보고 다음 결정을 진행한다. 한국어 표기: 베루모.",
+      "npm": "free",
+      "github_conflict": "GitHub 이름 검색 12건은 주로 Verumomnis 등 유사어였다. 상위 결과에서 같은 분야 제품은 보지 못했다. https://api.github.com/search/repositories?q=verumo%20in%3Aname",
+      "note": "npm view verumo는 E404였다(https://registry.npmjs.org/verumo). 검색 결과의 유사 이름과 혼동 가능성은 별도 확인한다."
+    },
+    {
+      "name": "Decrio",
+      "meaning": "decide + receipt. 결정에 영수증을 붙인다는 뜻. 한국어 표기: 데크리오.",
+      "npm": "free",
+      "github_conflict": "GitHub 저장소 이름 검색 0건(2026-09-30); 같은 분야 제품은 발견하지 못함. https://api.github.com/search/repositories?q=decrio%20in%3Aname",
+      "note": "npm view decrio는 E404였다(https://registry.npmjs.org/decrio). 과거 다른 분야의 동명 제품 사용례가 있어 공개 전 브랜드 검색이 필요하다(https://www.watch.impress.co.jp/mobile/news/1999/11/09/decrio.htm)."
+    }
+  ],
+  "sources": [
+    "https://github.com/constellation-works/orbit",
+    "https://github.com/constellation-works/orbit/releases/tag/v0.25.0",
+    "https://github.com/eissasoubhi/PRTruth",
+    "https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches",
+    "https://help.openai.com/en/articles/20001495-managing-app-permissions-in-chatgpt",
+    "https://registry.npmjs.org/tracido",
+    "https://registry.npmjs.org/pruflo",
+    "https://registry.npmjs.org/decetra",
+    "https://registry.npmjs.org/verumo",
+    "https://registry.npmjs.org/decrio",
+    "https://api.github.com/search/repositories?q=tracido%20in%3Aname",
+    "https://api.github.com/search/repositories?q=pruflo%20in%3Aname",
+    "https://api.github.com/search/repositories?q=decetra%20in%3Aname",
+    "https://api.github.com/search/repositories?q=verumo%20in%3Aname",
+    "https://api.github.com/search/repositories?q=decrio%20in%3Aname",
+    "https://www.watch.impress.co.jp/mobile/news/1999/11/09/decrio.htm"
+  ],
+  "reply_md": "결정 흐름을 제품 중심에 두는 데 동의한다. 기존 Orbit 러너와 PRTruth가 각각 실행·PR 검증을 이미 제공한다. 다만 GitHub도 최신 push 승인 무효화와 머지 결정을 처리하므로, **결정 층이 비어 있다**는 표현은 피해야 한다. 검증할 가치는 여러 원천의 PR·질문을 정확한 head와 증거 공백에 묶어 사람에게 보내는 경험이다.\n\n1a는 기존 에이전트 PR의 근거·결정 카드부터 작동시키고, **같은 1a가 끝나기 전** 회사 Windows PC의 Claude 감독 러너와 폰 맡기기를 그 경로에 붙인다. 머지는 계속 GitHub에서 사람이 한다. D-019의 자동 착수 조절은 R2처럼 실측 뒤로 둔다.\n\n이름 후보는 Tracido, Pruflo, Decetra, Verumo, Decrio다. 다섯 npm 이름은 조회 시 E404였고 GitHub 동일 분야 충돌은 확인되지 않았거나 미확인이다. 이는 상표·도메인 사용 가능성 판정이 아니다."
+}

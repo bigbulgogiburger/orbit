@@ -1,0 +1,6 @@
+{
+  "enabledPlugins": {
+    "caseworker@caseworker": true,
+    "jira-harness@bigbulgogiburger": false
+  }
+}
