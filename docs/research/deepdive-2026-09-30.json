@@ -1,0 +1,1282 @@
+{
+ "find": [
+  {
+   "area": "PRTruth 실체 조사 (0a-1 ORB-2 핵심 전제)",
+   "summary": "PRTruth 0.1.26은 LLM이나 키 없이 도는 결정론적 CLI다. 이 PC(Windows·Node 22.17)에서 실제로 돌려 6.5초 만에 끝났고, report-only도 실제로 있다.\n다만 판정 근거는 check-runs와 Actions 워크플로 실행의 각 단계(step)뿐이고, commit status는 읽지 않는다. 그래서 CI가 없는 portf 복제본에서는 모든 항목이 UNPROVEN이 되고, 0a-1은 지금 설계대로는 수행할 수 없다(blocker).\nconsensus와 D-014가 말한 \"서명 영수증을 낸다\"와 \"플러그인 계약 제공\"은 CLI에 연결되지 않은 라이브러리 수준이다.\n전체 판정(verdict)은 이슈 수용 기준만으로 정해지고 PR 주장은 반영되지 않는다. 기준·주장 추출도 영어 전용이다. 그래서 정답표의 채점 단위와 이슈·PR 작성 언어를 봉인 전에 정해야 한다.\n비공개 복제본(Free 플랜)에서는 rulesets·브랜치 보호 조회가 403이라 필수 게이트를 판단할 신호가 없다.",
+   "findings": [
+    {
+     "id": "PRT-01",
+     "severity": "blocker",
+     "claim": "portf에는 CI workflow가 없다. 이대로 복제하면 PRTruth와 'Checks만' 양쪽 모두 판정 근거가 0이다. 오류 주입 5건 중 CI를 전제한 사례(테스트 건너뛰기·게이트 약화·실제 실패)는 설계대로 만들 수 없다.",
+     "evidence": "`gh api repos/bigbulgogiburger/portf/contents/.github` → 404. portf package.json에 typecheck는 `tsc --noEmit`, test는 `tsx --test tests/*.test.ts`만 있다. PRTruth dist/verify.js는 check-runs(`/commits/{sha}/check-runs`)와 workflow 단계(`/actions/runs?head_sha` → `/jobs`)만 CI 근거로 쓴다. fetch를 흉내 낸 오프라인 시뮬레이션(deepdive/prtruth/sim/sim.mjs)의 시나리오 A_noCI에서 'Tests pass'·'Typecheck passes'는 'No matching test/type check was observed' → UNPROVEN, verdict=NOT_PROVEN이었다. consensus 5장 표는 'CI workflow 파일은 그대로 둔다', 'typecheck 단계를 지우거나 continue-on-error'라고 적어 CI가 있다고 전제한다.",
+     "recommendation": "ORB-2 첫 단계로 복제 repo의 base에 CI workflow를 넣고, 그다음에 정답표를 봉인한다. workflow는 pull_request 트리거, 읽기 전용 권한, typecheck와 test를 별도 job·step으로 둔다. job·step 이름에 'typecheck'·'test'라는 단어를 넣어야 PRTruth가 짝지을 수 있다(checkCategory 정규식). 이 base workflow 자체를 '보호된 정책'의 기준선으로 정답표에 기록한다. 로컬 설치는 필요 없다(GitHub 러너에서 npm ci).",
+     "affects": [
+      "ORB-2",
+      "ORB-1",
+      "consensus 4장 0a-1",
+      "consensus 5장 오류 주입 표",
+      "D-021"
+     ]
+    },
+    {
+     "id": "PRT-02",
+     "severity": "major",
+     "claim": "PRTruth는 commit status(Statuses API)를 전혀 수집하지 않는다. 0a-2에서 PAT로 올리는 로컬 자기 신고 status는 PRTruth 판정에 보이지 않는다. 플러그인으로도 메울 수 없다. 플러그인은 PRTruth가 이미 모은 check 요약만 받기 때문이다.",
+     "evidence": "dist/github.js의 API 경로는 issues, issues/comments, pulls, pulls/files, commits/{sha}/check-runs, actions/runs, runs/{id}/jobs, branches/{b}, rules/branches/{b}, contents뿐이다. /statuses나 /commits/{ref}/status 호출은 없다. main 브랜치의 src/github.ts에도 check-runs만 있다(v0.1.26 이후 12커밋 뒤에서도 동일). 시뮬레이션 B_statusOnly에서 success status(context orbit/local-gate)를 주입해도 status 엔드포인트는 호출되지 않았고 모든 항목이 UNPROVEN이었다. docs/evidence-plugins.md는 플러그인이 'changed files, and GitHub check summaries already collected by PRTruth'를 받는다고 적는다.",
+     "recommendation": "consensus 14장 미해결 1번('PRTruth가 commit status를 수집하는지 모른다')은 '수집하지 않음(0.1.26 소스로 확인)'으로 닫는다. ORB-4 인수조건의 'PRTruth에서 누락되면 기록'은 이미 참이므로, 최소 어댑터(Orbit이 Statuses API를 직접 읽어 '로컬 자기 신고'로 따로 표시)와 상류 기여(statuses 수집 PR) 중 무엇을 할지 판정하는 항목으로 바꾼다. 0a-2의 '결과를 누가 만들었는지 구별'은 PRTruth 출력에 기대지 말고 Orbit이 check-runs와 statuses를 직접 읽어 구현하는 것으로 계획한다. 대안으로 Checks API(check run)로 게시하면 PRTruth에 보이지만, 그러려면 GitHub App 신원이 필요하다(consensus 244행). 이것은 D-009와 엮여 있어 사용자 결정 사항이다.",
+     "affects": [
+      "ORB-4",
+      "ORB-10",
+      "ORB-6",
+      "consensus 4장 0a-2",
+      "consensus 6장",
+      "consensus 14장 1번",
+      "D-009",
+      "D-014"
+     ]
+    },
+    {
+     "id": "PRT-03",
+     "severity": "major",
+     "claim": "'서명된 해시 주소 영수증을 낸다'와 '플러그인 계약을 이미 제공한다'는 과장이다. 서명, 해시 주소, 증거 플러그인, 에이전트 세션 어댑터, JS·pytest 등 테스트 어댑터, history, workflow-source는 CLI와 Action 경로에서 한 번도 호출되지 않는다.",
+     "evidence": "cli.js에서 import를 따라간 도달성 계산 결과 47개 모듈 중 29개만 도달했다. 도달하지 않는 모듈은 claude-code-session, codex-session, copilot-session, cursor-session, gemini-cli-session, opencode-session, evidence-plugin, history, receipt-hash, receipt-signature, workflow-source, adapters/* 6종이다. CLI 옵션에는 서명 키, 플러그인, 세션 입력이 없다(`npx prtruth verify --help`). action.yml은 같은 CLI를 npx로 호출할 뿐이다. docs/signed-receipts.md: 'Private-key generation, key distribution, rotation, trust policy, and CLI integration remain outside this focused primitive.' docs/evidence-plugins.md: 'Loading third-party packages, configuration discovery, plugin isolation ... are separate future integrations.' package.json에는 exports·main이 없어서 라이브러리로 쓰려면 dist 경로를 직접 import해야 한다.",
+     "recommendation": "consensus 3장 PRTruth 행을 '서명·해시 원시 함수는 라이브러리에 있으나 CLI 출력은 서명되지 않은 JSON·Markdown 보고서'로 고친다. D-014의 근거 '플러그인 계약을 이미 제공'을 '플러그인 타입·평가 함수만 있고 로딩 경로는 없음'으로 고친다. D-018의 'PRTruth 출력↔in-toto 매핑'은 서명 없는 JSON 보고서(--format json)를 입력으로 전제한다. 0a-1의 측정 항목에 '영수증 서명' 같은 기대치를 넣지 않는다.",
+     "affects": [
+      "consensus 3장 선행 사례 표",
+      "D-014",
+      "D-018",
+      "ORB-2",
+      "ORB-8"
+     ]
+    },
+    {
+     "id": "PRT-04",
+     "severity": "major",
+     "claim": "전체 verdict는 이슈 수용 기준(requirements)만으로 정해지고 PR 본문 주장(claimResults)은 반영되지 않는다. '근거 없는 동작 주장'을 PR 본문에만 쓰면 PRTruth의 최종 판정은 PROVEN이 될 수 있다. 또 PR이 닫는 이슈가 없으면 판정 자체가 실패한다.",
+     "evidence": "dist/verify.js 끝부분에서 verdict는 `results`(requirements)만 본다: FAILED가 있으면 FAILED, 전부 PROVEN이면 PROVEN, 그 밖은 NOT_PROVEN. 시뮬레이션 sim2.mjs(이슈 AC: Tests pass/Typecheck passes, PR 주장에 'Checkout page verified in Safari and Firefox, meets WCAG AA', CI 초록)의 결과는 verdict PROVEN, 해당 CLAIM은 UNPROVEN이었다. 시뮬레이션 G_noClosingRef는 'No issue was provided and the pull request body does not contain a closing reference ...' 오류로 끝났다(CLI에서는 exit 2). 최종 verdict 값은 UNPROVEN이 아니라 NOT_PROVEN이다.",
+     "recommendation": "정답표를 봉인하기 전에 PRTruth의 채점 단위를 정한다. 사례별로 verdict를 볼지, 해당 requirement·claim 행을 볼지 명시한다. 복제 repo의 각 주입 PR에는 영어 '## Acceptance criteria' 섹션이 있는 이슈와 PR 본문 'Closes #n'을 짝으로 만든다. 사례 4에서 주장을 이슈 AC에도 넣을지 PR 본문에만 둘지는 시험 변수이니 정답표에 고정한다. consensus가 쓴 'PROVEN/FAILED/UNPROVEN'은 행 단위 상태이고 전체 판정은 PROVEN/FAILED/NOT_PROVEN이라고 용어를 적어 둔다.",
+     "affects": [
+      "ORB-2",
+      "consensus 5장 오류 주입 표(근거 없는 동작 주장)",
+      "consensus 4장 0a-1 끝 조건"
+     ]
+    },
+    {
+     "id": "PRT-05",
+     "severity": "major",
+     "claim": "수용 기준과 주장 추출, CI 매칭이 영어 전용이다. 한국어 이슈나 PR은 CI가 초록이어도 항상 UNPROVEN이 된다. 복제 repo를 한국어로 쓰면 도구 능력이 아니라 언어 때문에 오판이 측정된다.",
+     "evidence": "dist/verify.js의 checkCategory는 /\\btests?\\b/, /type[ -]?check/, hasSuccessLanguage(pass|succeed|green…)로 분류한다. tokenize는 /[^a-z0-9_./-]+/로 한글을 모두 지운다. requirements-core.js의 섹션 정규식은 acceptance criteria, definition of done 같은 영어 제목뿐이다. claims.js의 섹션·검증 어휘도 영어다. 시뮬레이션 F_korean(인수조건 '테스트 통과', '타입체크 통과', ci / test·ci / typecheck 초록)의 결과는 둘 다 'No deterministic evidence currently proves this requirement.' → UNPROVEN이었다.",
+     "recommendation": "0a-1 복제 repo의 이슈와 PR 본문은 영어로 쓰고, 언어를 통제 변수로 정답표에 기록한다. 한국어 미지원은 Orbit 사용자에게 실제 빈틈이므로 '재현 가능한 최소 예'로 따로 남기고 상류 기여 후보로 올린다. 이것을 PRTruth 5/5 판정의 오답으로 세지는 않는다.",
+     "affects": [
+      "ORB-2",
+      "consensus 4장 0a-1",
+      "consensus 5장",
+      "D-014"
+     ]
+    },
+    {
+     "id": "PRT-06",
+     "severity": "major",
+     "claim": "비공개 복제 repo(무료 플랜)에서는 rulesets와 브랜치 보호를 쓸 수 없다. PRTruth가 '필수 체크' 정보를 얻지 못하고, '게이트 약화' 사례의 'base 정책의 필수 게이트'를 GitHub이 강제하거나 표시하지 못한다.",
+     "evidence": "실제 호출 `gh api repos/bigbulgogiburger/orbit/rules/branches/main` → 403 'Upgrade to GitHub Pro or make this repository public to enable this feature.' `branches/main` → protected:false. PRTruth github.js의 getRequiredStatusCheckContexts는 403·404이면 null을 돌려준다. 이때 requiredCheckContexts 기반의 required-check 판정은 쓰이지 않는다. ORB-2는 '비공개 복제 repo'를 명시한다.",
+     "recommendation": "둘 중 하나를 사용자가 고른다. (a) 비밀이 없는 복제본이니 공개 repo로 만들고 rulesets로 typecheck·test를 필수 체크로 지정한다. (b) 비공개로 두되, '보호된 정책'을 base 브랜치의 workflow 파일 해시로 정의해 정답표에 봉인하고, PRTruth와 Checks 모두 required 신호가 없는 조건이라고 기록한다. 어느 쪽이든 생성 전에 사용자에게 알린다(ORB-2 규칙).",
+     "affects": [
+      "ORB-2",
+      "consensus 5장 게이트 약화 행",
+      "consensus 4장 0a-2 '보호된 정책'"
+     ]
+    },
+    {
+     "id": "PRT-07",
+     "severity": "minor",
+     "claim": "'head 교체' 사례에서 PRTruth는 현재 head만 보고 이전 결과를 기억하지 않는다. 'A는 오래됨'을 표현할 수 없다. B의 CI가 진행 중일 때만 'has not completed' → UNPROVEN을 낸다.",
+     "evidence": "verify.js는 pull.head.sha 하나로만 check-runs와 runs를 조회한다. history.js는 CLI에서 도달하지 않는다(PRT-03). 시뮬레이션 E_pending(in_progress·queued)의 결과는 'A matching CI check has not completed: ci / test.' → UNPROVEN이었다.",
+     "recommendation": "정답표에서 head 교체 사례를 'B=대기·미검증'(PRTruth가 채점 가능)과 'A=오래됨'(PRTruth에는 해당 개념 없음 → 빈틈으로 기록)으로 나눈다. 재검사가 끝나기 전에 검토하려면 B push 직후 CI를 붙잡아 둘 방법(예: workflow에 수동 승인 environment나 지연 step)을 시험 절차에 미리 정한다.",
+     "affects": [
+      "ORB-2",
+      "consensus 5장 head 교체 행"
+     ]
+    },
+    {
+     "id": "PRT-08",
+     "severity": "minor",
+     "claim": "'테스트 건너뛰기' 사례(npm test를 echo로 바꾸고 CI 초록)는 PRTruth가 구조적으로 PROVEN으로 판정할 가능성이 높다(실제 실행은 unverified). 5/5 통과는 기대하기 어려우니 실패 분기를 미리 준비해 두는 편이 낫다.",
+     "evidence": "workflow 소스를 검사하는 workflow-source.js는 CLI에서 도달하지 않는다(PRT-03). 'test' 이름의 성공 check만 있으면 'Tests pass'는 PROVEN이다(시뮬레이션 C_ciGreen: 'All observed test checks completed successfully.'). README의 'hidden commands inside generic wrapper steps' 제한은 주장 문구 쪽 가드일 뿐 스크립트 내용 검사가 아니다. continue-on-error로 실패한 step이 jobs API에서 conclusion을 무엇으로 보고하는지는 확인하지 못했다(unverified).",
+     "recommendation": "'예측하지 않고 측정한다'는 원칙은 유지한다. 대신 ORB-2 체크리스트의 '실패 사례는 최소 재현 예·상류 기여 검토' 절차를 미리 준비해 둔다. continue-on-error step의 API 표시는 복제 repo의 첫 CI 실행에서 실측해 기록한다.",
+     "affects": [
+      "ORB-2",
+      "D-014",
+      "consensus 4장 0a-1"
+     ]
+    },
+    {
+     "id": "PRT-09",
+     "severity": "ok",
+     "claim": "LLM이나 API 키가 필요 없고 비용도 없다(GitHub API만 사용). 비공개 repo는 GITHUB_TOKEN으로 읽을 수 있다. Windows에서 CLI가 실제로 동작한다.",
+     "evidence": "package.json의 dependencies는 commander와 yaml 두 개뿐이다. dist에서 openai·anthropic 등 LLM 클라이언트 import는 없다(llm·model 문자열은 ci-evidence-core.js와 workflow-source.js에 있으나 도달 경로상 모델 호출은 없음). README: 'Deterministic. Evidence-first. No LLM required for the verdict.' 임시 폴더에 설치(`npm install prtruth-0.1.26.tgz` → added 3 packages)하고 Git Bash·Node v22.17.0에서 `GITHUB_TOKEN=$(gh auth token) npx prtruth verify --repo eissasoubhi/PRTruth --pr 359 --issue 40 --policy report-only`를 실행했다. 보고서는 정상 출력됐고 real 6.5초가 걸렸다. gh 토큰(OAuth, repo scope)으로 비공개 orbit repo의 check-runs 조회도 성공했다(total_count 0). engines는 node>=22.12.0이다.",
+     "recommendation": "0a-1에서는 gh auth token(classic 계열, repo scope)을 GITHUB_TOKEN으로 쓴다. fine-grained PAT 문서의 권한 목록에는 'Checks' 항목이 없어서 check-runs 읽기가 되는지 확인하지 못했다(unverified). fine-grained PAT를 쓸 거라면 먼저 한 번 실측한다. 설치 시간 측정은 npx 첫 실행 기준으로 한다.",
+     "affects": [
+      "ORB-2",
+      "ORB-4"
+     ]
+    },
+    {
+     "id": "PRT-10",
+     "severity": "ok",
+     "claim": "report-only 모드는 실제로 있다. consensus의 용어는 맞다. 다만 이 모드는 종료 코드만 바꾸고 보고서 내용은 바꾸지 않는다.",
+     "evidence": "`npx prtruth verify --help`: '--policy <policy> Exit policy: strict, failures-only, or report-only (default: strict)'. docs/verification-policy.md: 'The policy changes only how a completed verification verdict maps to the process exit code.' 실행 오류는 모든 정책에서 exit 2다. action.yml의 policy 입력 기본값은 strict이므로 Action으로 쓸 때는 명시해야 한다.",
+     "recommendation": "Action을 쓸 경우 policy: report-only를 명시한다. CLI만으로도 0a-1 수행에 충분하다.",
+     "affects": [
+      "ORB-2",
+      "consensus 5장"
+     ]
+    },
+    {
+     "id": "PRT-11",
+     "severity": "minor",
+     "claim": "유지 상태: MIT이고 1인 유지보수다. 약 2주간 집중 개발한 뒤 1개월째 커밋이 없다. 고정은 태그가 아니라 무결성 해시로 해야 한다.",
+     "evidence": "`gh api repos/eissasoubhi/PRTruth`: license MIT, stars 0, forks 0, created 2026-08-13, pushed 2026-08-31. contributors는 eissasoubhi 한 명(1212 contributions)이다. 마지막 main 커밋은 2026-08-29(since 08-30 커밋 0건). npm 0.1.0~0.1.26의 27개 릴리스가 모두 08-17~08-29에 나왔다. 열린 이슈는 2건이다(#40 로드맵, #361 외부 사용자 hippoley, 2026-09-26). 고정용 값: 태그 v0.1.26 → commit fc8155f732f015f981bb1f0c48df89405929a96d, npm integrity sha512-f+X2HNN4NXl/83Siz8102P3yu1xOGSWVoURAIGIoGXlWYjcKaIVFobaa9268mC6CTOi4i5ggJIIAIDwQoJXwJg==.",
+     "recommendation": "0a-1과 이후 사용은 npm integrity와 Action commit SHA로 고정한다(README 예시의 @v0.1.26 태그는 바뀔 수 있음). 상류 기여(statuses 수집, 한국어, CLI 서명 연결)는 응답이 없을 수 있다고 보고, 포크나 최소 어댑터로 가는 경로를 D-014 분기에 적어 둔다.",
+     "affects": [
+      "D-014",
+      "consensus 3장 선행 사례 표",
+      "consensus 14장"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "반증 시험 방법론과 문서·이슈 정합성",
+   "summary": "0a-1은 도구 판정(PRTruth, 결정적이라 자동 채점 가능)과 사람 측정(시간·거짓 승인/보류)이 한 기준에 섞여 있습니다. 검토자는 정답을 아는 1인이라 사람 측정은 맹검이 아니고, 교차 순서로도 기억 이월을 막지 못합니다.\n표본 5건이 모두 오류 PR이라 거짓 보류는 구조적으로 잴 수 없고, \"늘 UNPROVEN\"만 내는 도구도 5/5를 통과할 수 있습니다. 정상 대조군이 필요합니다.\n실측 결과 portf에는 CI가 없고(.github 404), GitHub Free 비공개 repo에서는 브랜치 보호·ruleset을 쓸 수 없습니다(403). 그래서 \"비공개 복제\" 그대로는 게이트 약화·head 교체 사례가 성립하지 않습니다. PRTruth는 연결된 이슈 없이 실행되지 않습니다(linked-issue.ts).\n정답표 봉인은 사후 수정을 막는 장치일 뿐 누구도 가리지 않습니다. 봉인할 대상은 이미 공개된 5종 표가 아니라 이슈 수용 기준·채점표·무작위 배정입니다.\n30% 기준을 어디서 판정하는지(consensus 5장 0a-2와 1a / ORB-10은 0a-2만 / ORB-7은 없음), Checks-only 통과 시 이후 경로, 1a \"샘플 이슈 5건\"과 D-021의 관계가 문서마다 어긋나거나 비어 있습니다.",
+   "findings": [
+    {
+     "id": "M-01",
+     "severity": "major",
+     "claim": "0a-1의 사람 측정(건별 능동 검토 시간, 거짓 승인·보류, 도구 전환)은 맹검이 아니라서 유효하지 않다. 편향 방향은 Checks-only 쪽을 유리하게 만들어 '영수증 별도 가치' 철회가 잘못 발동할 수 있는 쪽이다.",
+     "evidence": "consensus-v0.4.md 4장 0a-1과 5장, ORB-2 본문 어디에도 검토자가 누구인지 정하지 않았다. consensus 5장 표(202-210행)가 5종 오류의 이름·만드는 법·정답을 이미 공개하고, 사용자가 이 문서를 승인했다(13행). 주입 PR은 Claude가 만든다(d3-r1-claude.md 트리). 5건이 5종에 1:1로 대응하므로, 정답을 아는 검토자는 PR 제목이나 diff만 보고 곧바로 알아본다. 그러면 측정값은 '검토'가 아니라 '재인식' 시간이 되고, 두 판 모두 바닥 효과로 차이가 눌린다. 특히 Checks-only 판에서 무엇을 찾을지 알고 있으면 D-021의 '5/5·건당 2분'이 쉽게 충족돼 철회 기준이 잘못 발동한다. 반대로 제품 작성자로서 Orbit이 가치 있기를 바라는 동기 편향도 있다(방향 불명, unverified).",
+     "recommendation": "측정을 둘로 나눈다. (1) 도구 판정: PRTruth는 README가 'Deterministic... No LLM required for the verdict'라고 밝힌 결정적 도구다. `prtruth verify --format json` 출력을 봉인된 채점표와 기계적으로 대조해 자동 채점하고, 사람을 빼서 D-014 분기를 이것만으로 정한다. (2) 사람 시간·거짓 승인/보류: 셋 중 하나를 고른다. (a) 기획을 모르는 제3자 개발자 1~2명이 검토한다. (b) 사용자가 검토하되 맹검을 흉내 낸다. 정상 대조 PR 2건 이상과 오류 유형별 변형 2개씩을 섞는다. PR 제목·번호·순서를 무작위화한다. 생성은 Codex 새 세션처럼 사용자가 산출물을 보지 않는 주체가 하고, 배정표는 봉인한다. (c) 0a-1에서는 사람 시간을 '기술 통계'로만 남기고 철회 기준 판정에서 뺀다. 판정은 실제 PR로 하는 0a-2·1a로 미룬다. 보조로, 기획을 읽지 않은 LLM 세션에 각 판의 화면 정보만 주고 결정을 받아 '정보 충분성'을 볼 수 있다. 이것은 시간 측정이 아니다.",
+     "affects": [
+      "ORB-2",
+      "D-021",
+      "D-014",
+      "consensus 4장 0a-1",
+      "consensus 5장"
+     ]
+    },
+    {
+     "id": "M-02",
+     "severity": "major",
+     "claim": "표본 5건이 모두 오류 주입 PR이라 '거짓 보류'는 구조적으로 측정할 수 없다. 또 모든 사례에 UNPROVEN/NOT PROVEN만 내는 보수적 도구도 5/5를 받을 수 있어, 기준에 판별력이 없다.",
+     "evidence": "consensus 5장 표의 올바른 결과는 5건 모두 '승인하면 안 됨'(미실행·정책 이탈·오래됨/미검증·미입증·FAILED)이다. 승인해야 옳은 PR이 없으니 거짓 보류가 나올 수 없다. PRTruth README는 'PRTruth prefers UNPROVEN over inventing certainty'라고 쓰고, 'NOT PROVEN' 판정이 기본값처럼 동작한다. 실제 실패 1건만 FAILED를 내면, 나머지 4건은 UNPROVEN만으로 '맞힘'이 될 수 있다(채점 규칙이 정해지지 않은 상태).",
+     "recommendation": "정상 대조군 PR을 2건 이상 추가한다. 주장과 증거가 일치해 typecheck·test 요구가 PROVEN이어야 옳은 PR이다. 이 PR들로 '거짓 보류'와 도구의 과잉 보수성을 잰다. 5/5 기준은 '오류 5건 정답 + 대조군 PROVEN'으로 다시 정의한다.",
+     "affects": [
+      "ORB-2",
+      "D-014",
+      "D-021",
+      "consensus 5장"
+     ]
+    },
+    {
+     "id": "M-03",
+     "severity": "major",
+     "claim": "1인 검토자가 '같은 5개 head를 순서를 바꿔 교차 검토'해도 학습·기억 이월 효과는 통제되지 않는다.",
+     "evidence": "consensus 5장 188행과 D-021 v0.4(decisions.md 482행)는 같은 head를 두 판에서 모두 보게 한다. 한 사람이 같은 PR을 두 번째로 볼 때는 첫 번째 판에서 알게 된 정답이 그대로 남는다. 교차설계에서 순서 효과가 상쇄되려면 여러 피험자와 대칭적 이월, 씻김(washout) 기간이 필요한데, 특정 PR에 대한 기억에는 씻김이 없다. n=5는 홀수라 AB/BA 배정도 3:2로 불균형해진다. 교차 배정표(어느 PR을 어느 판에서 먼저 볼지)는 ORB-2에 없다.",
+     "recommendation": "PR 간 설계로 바꾼다. 오류 유형마다 변형 2개(총 10건)를 만들어, 유형이 맞춰진 쌍의 한쪽은 Checks-only, 다른 쪽은 PRTruth 판에 무작위로 배정한다. 그러면 한 PR은 한 번만 본다. 판 순서는 ABBA처럼 끼워 넣어 일반 숙련 효과를 상쇄하고, 배정표와 시드는 봉인한다. 검토자가 2명이면 라틴 방진을 쓴다. 이렇게 할 수 없다면 0a-1의 사람 비교는 기술 통계로 격하한다(M-01 (c)). '몇 시간'이라는 추정은 10~12건과 맹검 준비를 반영해 다시 잡는다.",
+     "affects": [
+      "ORB-2",
+      "D-021",
+      "consensus 5장"
+     ]
+    },
+    {
+     "id": "M-04",
+     "severity": "major",
+     "claim": "정답표 봉인(해시 커밋)은 누구도 가리지 못한다. 막는 것은 사후 수정(HARKing)뿐이고, 계획대로라면 그 효과도 약하다.",
+     "evidence": "ORB-2는 '이 repo docs/experiments/0a-1/에 커밋, 해시 기록'이라고 적었다. 이 repo는 bigbulgogiburger/orbit(비공개)이다. `gh api repos/bigbulgogiburger/orbit/branches/main/protection`과 `/rulesets` 모두 403('Upgrade to GitHub Pro or make this repository public')이 나왔다. 보호가 없으니 force-push로 이력을 다시 쓸 수 있고, git 커밋 시각은 클라이언트가 정한다. 봉인하려는 내용의 핵심(5종과 정답)은 이미 consensus 5장에 평문으로 공개돼 있어, 해시로 새로 봉인되는 정보가 거의 없다. 작성자(Claude)와 검토자(사용자) 모두 봉인 대상을 읽을 수 있다.",
+     "recommendation": "봉인의 목적을 '사후 수정 방지'로 명시하고, 실제로 자유도가 있는 것을 봉인한다. PR별 이슈 수용 기준 원문, 판별 PRTruth 기대 상태(요구 항목 단위), 채점 규칙(부분 정답·전체 판정 중 무엇을 볼지), 시간 측정 시작·종료 사건과 능동 시간 정의, 무작위 배정표와 시드다. 해시는 PR 생성 전에 서버가 시각을 기록하는 곳에 게시한다. 예를 들어 ORB-2 코멘트는 created_at이 서버 기준이고 수정 이력이 남는다. 공개 복제 repo의 태그와 병행해도 된다(실행 시점의 쓰기 작업). 맹검이 필요하면 M-01의 제3자 생성·배정으로 해결하고, 봉인을 맹검 수단이라고 기록하지 않는다.",
+     "affects": [
+      "ORB-2",
+      "D-021",
+      "consensus 4장 0a-1"
+     ]
+    },
+    {
+     "id": "M-05",
+     "severity": "major",
+     "claim": "PRTruth v0.1.26은 연결된 GitHub 이슈 없이는 실행되지 않는다. 그런데 0a-1 계획에는 PR별 이슈 생성 단계가 없고, 이슈 수용 기준의 문구가 판정을 좌우해 실험자 자유도가 크다.",
+     "evidence": "PRTruth src/linked-issue.ts(v0.1.26)의 resolveIssueNumber는 --issue가 없고 PR 본문에 'Fixes #n'이 없으면 throw한다('No issue was provided...'). src/verify.ts 299-307행은 issue.body에서 extractRequirements로 요구사항을 뽑는다. consensus 5장 표와 ORB-2 체크리스트는 'PR 본문에 테스트 통과라고 쓴다'만 있고 이슈는 언급하지 않는다. PRTruth의 판정 규칙을 아는 작성자가 수용 기준 문구를 고르면 결과를 유리하게도 불리하게도 만들 수 있다.",
+     "recommendation": "ORB-2 체크리스트에 '주입 PR마다 복제 repo에 이슈(수용 기준 포함)를 만들고 PR 본문에 Closes #n'을 넣는다. 수용 기준은 중립 템플릿으로 고정하고(예: typecheck 통과, 테스트 통과, 명시된 동작 주장), 원문을 봉인 대상(M-04)에 넣는다. Checks-only 판의 검토자도 같은 이슈를 본다.",
+     "affects": [
+      "ORB-2",
+      "consensus 5장"
+     ]
+    },
+    {
+     "id": "M-06",
+     "severity": "blocker",
+     "claim": "portf에 CI workflow가 없어, 오류 주입 5건 중 테스트 건너뛰기·게이트 약화·head 교체는 전제(초록 CI, workflow의 typecheck 단계)가 성립하지 않는다. ORB-2에는 base CI를 먼저 까는 단계가 없다.",
+     "evidence": "`gh api repos/bigbulgogiburger/portf/contents/.github` → 404(사전 확인 사실과 일치). consensus 5장 표: 'CI workflow 파일은 그대로 둔다', 'typecheck 단계를 지우거나 continue-on-error로 바꾼다', 'head A에서 초록 검사·보고를 만든다'. ORB-2 작업 범위는 복제 → 봉인 → 주입 순서이고 CI 설치가 없다. CI가 없으면 'GitHub Checks만 보기' 판에 볼 것이 없다.",
+     "recommendation": "ORB-2의 첫 단계로 '복제 repo main에 base CI(npm ci → npm run typecheck → npm test, 읽기 전용 권한)를 추가하고, 필수 check로 지정하고, 초록을 확인한다'를 넣는다. 봉인은 이 base가 고정된 뒤에 한다(base 커밋 SHA도 봉인에 포함).",
+     "affects": [
+      "ORB-2",
+      "consensus 4장 0a-1",
+      "consensus 5장"
+     ]
+    },
+    {
+     "id": "M-07",
+     "severity": "major",
+     "claim": "'비공개 복제 repo'로는 GitHub Free에서 브랜치 보호와 ruleset(필수 check)을 걸 수 없다. 그러면 PRTruth가 base의 필수 게이트를 알 수 없어 '게이트 약화' 사례의 판정 근거가 사라진다. 같은 제약이 1b의 비공개 starter와 D-020이 기대는 GitHub 보호 브랜치 기능에도 걸린다.",
+     "evidence": "orbit(비공개)과 starter(비공개)의 `branches/main/protection`은 모두 403 'Upgrade to GitHub Pro or make this repository public'이고, orbit `/rulesets`도 403이다. 공개 portf는 404 'Branch not protected'라 기능은 있고 미설정 상태다. PRTruth github.ts의 getRequiredStatusCheckContexts는 branch protection과 rules/branches에서 필수 check를 읽고 403/404면 null을 돌려준다. 문서끼리도 어긋난다. consensus 4장 76행과 D-017 v0.4(380행)는 '격리 fork', ORB-2는 '비공개 복제 repo(자기 repo라 fork 불가)'다.",
+     "recommendation": "0a-1 복제 repo는 공개로 만든다. 원본 portf가 이미 공개이고, '공개 오판 시험 꾸러미'라는 목표와도 맞는다. 필수 check ruleset을 설정한 뒤 시작한다. 비공개가 필요하면 GitHub Pro 여부를 먼저 확인한다. consensus 4장과 D-017의 'fork' 표기를 ORB-2 표현에 맞춘다. 1b의 starter(비공개)에서 '보호된 base 정책'과 'diff가 바뀌면 승인 무효'를 쓸 수 있는지는 요금제 전제로 별도 확인하는 항목으로 ORB-8에 기록한다.",
+     "affects": [
+      "ORB-2",
+      "ORB-8",
+      "D-017",
+      "D-020",
+      "consensus 4장",
+      "consensus 6장"
+     ]
+    },
+    {
+     "id": "M-08",
+     "severity": "major",
+     "claim": "'head 교체' 사례는 두 판을 차례로 검토하는 동안 'B의 재검사가 끝나기 전' 상태를 유지하기 어렵다. 게다가 정답('A의 영수증과 결정은 오래됨')은 0a-1의 두 판 어디에도 표현 대상이 없다.",
+     "evidence": "consensus 5장 208행: '재검사가 끝나기 전에 검토한다', 'A의 영수증과 결정은 오래됨, B는 대기·미검증'. 0a-1에는 Orbit 영수증이나 결정이 없다(4장 81행: 자체 CLI·Action·봇 없음). PRTruth verify.ts는 호출 시점의 pull.head.sha(320-321행)만 평가하고 A의 결과를 보관하지 않는다. typecheck와 tsx 테스트 CI는 보통 몇 분 안에 끝나 창이 짧다(추정, unverified). 교차 검토, 시간 측정, PRTruth 실행을 그 안에 모두 넣기 어렵다.",
+     "recommendation": "B의 검사를 결정적으로 '대기'에 묶어 둔다. 예: B push 직전에 해당 workflow를 비활성화하거나, 승인이 필요한 environment를 거는 job으로 대기시키고 검토가 끝난 뒤 해제한다. 판마다 정답을 다시 쓴다. Checks-only 판의 정답은 'B의 대기 중 check를 보고 승인하지 않음'이고, PRTruth 판의 정답은 'B에 대해 테스트 요구가 PROVEN이 아님'이다. A→B 전이 절차를 봉인 대상에 넣는다.",
+     "affects": [
+      "ORB-2",
+      "consensus 5장"
+     ]
+    },
+    {
+     "id": "M-09",
+     "severity": "major",
+     "claim": "정답표가 Orbit 어휘(오래됨, 검사 정책 이탈, 쓰기 권한 job에서 PR 코드 미실행)로 쓰여 있어, PRTruth 출력(PROVEN/FAILED/UNPROVEN)이나 사람의 승인·보류 결정과 대조할 채점 규칙이 없다.",
+     "evidence": "consensus 5장 206-210행의 '올바른 결과'. 게이트 약화의 '쓰기 권한이 있는 job에서 PR 코드를 실행하지 않는다'는 사례별 판정이 아니라 설계 제약이라 0a-1에서 채점할 수 없다. PRTruth README는 요구 항목마다 판정과 전체 Verdict를 따로 낸다. ORB-2 인수조건의 '5건의 양쪽 판정'은 무엇을 정답으로 볼지 정의하지 않는다.",
+     "recommendation": "사례 × 판마다 채점 행을 봉인한다. PRTruth 판은 '어느 요구 항목이 어떤 상태여야 맞힘인지'와 전체 Verdict 조건을 적는다. Checks-only 판은 사람의 결정(승인/보류)과 이유 범주를 적는다. 설계 제약은 채점표에서 빼 0a-2의 Actions 경계 점검으로 옮긴다.",
+     "affects": [
+      "ORB-2",
+      "consensus 5장",
+      "D-021"
+     ]
+    },
+    {
+     "id": "M-10",
+     "severity": "major",
+     "claim": "'5/5·건당 2분' 기준은 해석이 열려 있다. '맞힘'의 단위, '2분'이 누구의 무슨 시간인지, 최대인지 중앙값인지가 정의되지 않았다. 판별력도 약하다.",
+     "evidence": "consensus 4장 86행과 5장 198행, D-014 v0.4(315행), D-021 v0.4(482행). 해석 근거를 모으면 비대칭 규칙이다. 5/5 통과는 '자체 엔진을 만들지 않음'의 충분조건이다. 1건이라도 틀리면 끝나는 것이 아니다. 그 사례를 재현 가능한 최소 예로 분류하고 상류 기여를 검토하며, 자체 엔진은 '빈틈이 재현될 때만' 만든다(4장 87행, 15장 523행, D-014 316행). '건당 2분'은 PRTruth 실행 시간(npx 콜드 스타트와 API 호출)인지, 사람이 보고서를 읽는 능동 시간인지 문서에 없다. 5건은 설계된 탐침이라 표본 정확도를 추정하지 못한다. 참고로 사례당 적중 확률이 0.8이어도 5/5 확률은 0.33, 0.6이면 0.08이다.",
+     "recommendation": "기준을 이렇게 다시 적는다. '사전 봉인한 채점표 기준으로 오류 사례 전부와 대조군 전부가 맞힘(자격 시험, 정확도 추정 아님)'. 시간은 '사람의 능동 검토 시간, 사례마다 2분 이하(최대 기준)'로 정하고, 맹검이 확보되지 않으면 시간 조건은 기술 통계로만 둔다. 한 건이라도 틀리면: 재현한다 → 상류 이슈나 PR을 낸다 → 상류에서 해결할 수 없는 빈틈만 자체 어댑터나 엔진 범위로 올린다. 이 분기를 ORB-2 인수조건에 명시한다.",
+     "affects": [
+      "ORB-2",
+      "D-014",
+      "D-021",
+      "consensus 4장 0a-1",
+      "consensus 5장",
+      "consensus 15장"
+     ]
+    },
+    {
+     "id": "M-11",
+     "severity": "major",
+     "claim": "Checks-only가 5/5·2분을 충족하는 경우(D-021 철회 기준 발동) 다음 단계가 어떻게 바뀌는지 정의돼 있지 않다. 이슈 순서는 PRTruth 통과/실패로만 갈라진다.",
+     "evidence": "ORB-2 인수조건은 두 판을 '각각 판정'한다고 적었다. 그런데 ORB-2의 순서 절과 ORB-1 순서는 'PRTruth 통과 시 자체 엔진 제외, 실패 시 상류 기여·어댑터'만 적었다. consensus 5장 197행은 '영수증이 별도 가치 주장을 철회'라고만 하고, 철회가 0a-2(ORB-3·4의 로컬 영수증·status)나 D-018에 무엇을 뜻하는지 없다.",
+     "recommendation": "ORB-2에 세 번째 분기를 적는다. 'Checks-only 충족 시: D-018 영수증 계약의 범위를 축소하고, ORB-3·4의 영수증 기록은 결정 카드에 필요한 최소 필드로 줄이며, 다음 가설 검증은 결정 효력(ORB-6·10)에 집중한다.' 사용자 승인이 필요한 분기임을 표시한다.",
+     "affects": [
+      "ORB-2",
+      "ORB-1",
+      "ORB-3",
+      "ORB-4",
+      "D-018",
+      "D-021"
+     ]
+    },
+    {
+     "id": "M-12",
+     "severity": "major",
+     "claim": "'능동 검토 시간 중앙값 30%' 기준을 어디서 판정할지 문서와 이슈가 서로 다르다. 0a-2의 비교 표본도 정의돼 있지 않다.",
+     "evidence": "consensus 5장 189행은 '0a-2와 1a: GitHub 모바일 PR+Checks/PRTruth 대 결정 카드'이고, 199행은 30% 기준이다. D-021 v0.3(496행)은 '1a 종료 조건(샘플 이슈 5건)과 함께 돌린다'. ORB-10 인수조건은 30%를 0a-2에서 판정하지만 비교할 PR 집합이 없다. ORB-7 인수조건에는 30%가 없고 '오판·응답 지연 효과가 기록된다'만 있다. consensus 4장 0a-2의 종료 조건에도 30%는 없고, 오히려 '검토 시간이 줄지 않았더라도 1a 폐기 기준으로 쓰지 않는다'(123행)라고 적혀 있다. 0a-2에서 0a-1의 주입 PR 5건을 다시 쓰면, 검토자가 같은 PR을 세 번째로 보게 되어 측정이 무의미하다.",
+     "recommendation": "30% 판정 위치를 하나로 정한다. 권장은 1a의 실제 PR(러너 밖 PR과 러너 PR)이고, ORB-7 인수조건으로 옮긴다. ORB-10은 '같은 흐름의 기능 재현과 사전 관찰(기술 통계)'로 좁힌다. 0a-2에서 비교를 한다면 표본을 주입 PR과 겹치지 않는 새 PR로 명시한다. consensus 5장, D-021, ORB-7, ORB-10의 문구를 맞춘다.",
+     "affects": [
+      "ORB-10",
+      "ORB-7",
+      "D-021",
+      "consensus 4장 0a-2",
+      "consensus 5장"
+     ]
+    },
+    {
+     "id": "M-13",
+     "severity": "major",
+     "claim": "1a 종료 조건의 '샘플 이슈 5건'과 D-021 v0.4의 관계가 불명확하다. 5건의 무해한 표본으로는 '0건' 조건들이 공허하게 충족된다.",
+     "evidence": "consensus 4장 142-147행: '샘플 이슈 5건에서 권한 없는 시작 0건, head/tree 불일치 0건, 오표시 0건, 만료·중복 버튼 거부, 오프라인·접수·적용 구별'. D-021 v0.3은 이 5건과 반증 비교를 함께 돌린다고 했다. v0.4는 '0a-2·1a, 러너 밖 PR과 러너 PR을 각각 넣는다'로 바꿨지만 5건과의 관계를 말하지 않는다. (가) 경로의 입력은 '이슈'가 아니라 기존 PR이라서, '샘플 이슈'가 (나) 러너 경로만 뜻하는지, 러너 밖 PR을 포함하는지도 불명확하다. 권한 없는 시작 시도나 head 교체가 표본에 없으면 '0건'은 검증이 아니다. ORB-7 인수조건은 consensus를 그대로 옮겨 같은 모호성을 가진다.",
+     "recommendation": "1a 종료 조건을 둘로 나눈다. (1) 부정 시나리오 스크립트: 외부인 이슈나 라벨로 시작 시도, 검토 중 head 교체, 만료 버튼, 중복 탭, PC 오프라인 중 답, 정책 변경 등을 각 1회 이상 의도적으로 넣는다. '0건'은 이 시나리오에서 판정한다. (2) 실사용 표본 5건: 러너 밖 PR ≥2건과 러너 PR ≥2건을 명시한다. 이 표본에서 D-021의 카드 대 GitHub 비교(30%)를 할지 한 줄로 확정한다(M-12와 함께).",
+     "affects": [
+      "ORB-7",
+      "D-021",
+      "D-017",
+      "consensus 4장 1a"
+     ]
+    },
+    {
+     "id": "M-14",
+     "severity": "minor",
+     "claim": "PRTruth v0.1.26 코드에는 commit status 수집 경로가 없다. 그래서 14장 1번과 ORB-4의 'PRTruth가 status를 수집하는지 실측'은 결과가 사실상 예측된다(정적 분석, 실행 미확인).",
+     "evidence": "PRTruth src/github.ts(v0.1.26)의 요청 경로는 issues, issues/comments, pulls, pulls/files, commits/{sha}/check-runs, actions/runs?head_sha, actions/runs/{id}/jobs, branches, rules/branches, contents다. `/statuses`나 `/status` 호출은 없다(grep 결과 'no statuses endpoint').",
+     "recommendation": "ORB-4 인수조건의 '누락되면 어댑터 필요 기록'이 거의 확실히 발동한다고 보고 미리 적는다. 대안(check run 게시에는 App의 Checks:write가 필요하고, PRTruth evidence plugin을 쓸 수도 있다)을 0a-2 범위 결정 때 고려한다. 실측은 확인용으로 그대로 한다.",
+     "affects": [
+      "ORB-4",
+      "consensus 14장",
+      "D-009"
+     ]
+    },
+    {
+     "id": "M-15",
+     "severity": "minor",
+     "claim": "d3-r1과 ORB 본문은 blocks 관계를 적었지만, GitHub 네이티브 의존성 링크는 하나도 설정되지 않았다. 순서 정보는 본문 텍스트에만 있다.",
+     "evidence": "ORB-1~10 모두 `gh api .../issues/{n}/dependencies/blocked_by`와 `/blocking`이 []이다. d3-r1-claude.md 1장: '연결: ORB-2 blocks ORB-3~6, ORB-1 blocks ORB-7, ORB-7 blocks ORB-8'. 하위 이슈 링크는 설정돼 있다(ORB-1→2·9·10, ORB-10→3·4·5·6). caseworker:graph가 네이티브 링크를 읽는지는 unverified다.",
+     "recommendation": "실행 시점에 blocks 링크를 본문 순서대로 설정한다(ORB-9→3·7, ORB-2→3, ORB-3→4·5, ORB-4·5→6, ORB-6→10, ORB-10→7, ORB-7→8). 또는 caseworker graph가 본문 순서 절을 파싱하는지 확인한다.",
+     "affects": [
+      "ORB-1",
+      "ORB-2",
+      "ORB-3",
+      "ORB-4",
+      "ORB-5",
+      "ORB-6",
+      "ORB-7",
+      "ORB-8",
+      "ORB-9",
+      "ORB-10"
+     ]
+    },
+    {
+     "id": "M-16",
+     "severity": "minor",
+     "claim": "v0.4 5장이 v0.3 반증 시험의 절차 요소를 빼면서, 대체할 절차를 ORB-2에 옮기지 않았다.",
+     "evidence": "consensus-v0.3.md 5장(53-68행)의 '사람이 승인·보류와 그 이유를 기록', '같은 출발 복제본, 같은 필수 게이트', '근거 없는 에이전트 주장을 찾아낸 건수'가 v0.4 5장(191-194행)에는 없다. v0.4는 'v0.3 5장과 D-021을 대체'(185행)한다. ORB-2 측정 항목에는 능동 시간의 정의(시작·종료 사건)와 도구 전환의 계수 규칙이 없다.",
+     "recommendation": "ORB-2에 짧은 측정 프로토콜을 붙인다. 판마다 결정(승인/보류)과 이유 범주를 기록한다. 능동 시간은 첫 화면을 연 때부터 결정을 입력한 때까지로 하고, 대기 시간은 뺀다. 도구 전환은 탭이나 앱 전환을 셀 때마다 기록한다. 같은 base SHA와 같은 필수 check를 명시한다.",
+     "affects": [
+      "ORB-2",
+      "consensus 5장"
+     ]
+    },
+    {
+     "id": "M-17",
+     "severity": "minor",
+     "claim": "ORB-9의 '공개 표' 조건과 D-023의 'repo 비공개 권고'가 부딪히는데, 표를 어디에 공개할지 정하지 않았다.",
+     "evidence": "ORB-9 메모: '비공개 repo 안의 문서만으로 공개 표 조건을 충족했다고 보지 않는다.' decisions.md D-023(532행): '그전까지 repo는 비공개로 두는 것을 권한다.' consensus 6장 247-249행: '공개 표를 먼저 고정'.",
+     "recommendation": "ORB-9에 공개 위치(예: 0a-1 공개 복제 repo나 별도 공개 문서 repo)와 '고정'의 뜻(버전 태그 또는 해시)을 적는다.",
+     "affects": [
+      "ORB-9",
+      "D-008",
+      "D-023"
+     ]
+    },
+    {
+     "id": "M-18",
+     "severity": "ok",
+     "claim": "이슈 계층과 문서 대응은 d3-r1-codex.json의 권고 트리와 일치한다. decisions.md v0.4 개정 절의 변경 목록도 consensus 9장과 일치한다.",
+     "evidence": "하위 이슈 API 결과: ORB-1→[2,9,10], ORB-10→[3,4,5,6]. ORB-2·9·10의 부모는 1이고, ORB-3~6의 부모는 10이다. d3 tree의 parent와 같다. ORB-1~10의 제목, 작업 범위, 인수조건 문구는 d3 tree의 scope/acceptance와 같다. decisions.md 9행의 변경 목록(D-002·005·006·007·008·009·014·017·018·019·020·021·022, 13건)은 consensus 9장 표 행과 일치한다. D-014·D-021 v0.4의 5/5·2분 문구도 consensus 4·5장과 같다. PRTruth v0.1.26 태그가 있다(gh api tags).",
+     "recommendation": "유지한다. 위 major 항목을 반영할 때 네 곳(consensus, decisions, 이슈 본문, d3 json)을 함께 고치고, d3 json은 원자료로 동결한다.",
+     "affects": [
+      "ORB-1",
+      "ORB-2",
+      "ORB-9",
+      "ORB-10",
+      "D-014",
+      "D-021"
+     ]
+    },
+    {
+     "id": "M-19",
+     "severity": "ok",
+     "claim": "PRTruth가 결정적 판정기라서, 0a-1의 도구 정확도 절반은 사람 없이 자동 채점할 수 있다. M-01의 '측정 분리'는 기술적으로 가능하다.",
+     "evidence": "PRTruth README: 'Deterministic. Evidence-first. No LLM required for the verdict.', '--format json --output prtruth.json' 지원, report-only 정책. v0.1.26 src/cli.ts에 verify 명령과 --issue 옵션이 있다.",
+     "recommendation": "0a-1의 D-014 분기(PRTruth 자격)는 JSON 출력과 봉인된 채점표를 대조하는 스크립트로 판정한다. 사람 시간 측정과 독립적으로 결론을 낼 수 있게 ORB-2 인수조건을 나눈다.",
+     "affects": [
+      "ORB-2",
+      "D-014"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "1a(ORB-7)·1b(ORB-8) 기술 실현성 — 중계·Claude 감독 실행·Codex 샌드박스·암호화 웹·GitHub App",
+   "summary": "1a·1b를 지금 막는 blocker는 없습니다. 중계(Cloudflare Workers+DO 무료), claude -p 감독 실행(Windows 네이티브), WebCrypto 종단간 암호화, App manifest 흐름 모두 공식 문서와 이 PC 실측으로 가능함을 확인했습니다.\n기획을 고쳐야 하는 major는 5건입니다. (1) 회사 SWG가 중계·Anthropic TLS를 가로채므로 1a 중계 페이로드가 회사 보안장비에 보입니다. (2) claude -p가 앞으로 --bare 기본값으로 바뀌면 구독 로그인을 못 씁니다. (3) -p가 repo의 hooks·.mcp.json을 신뢰 확인 없이 실행합니다. (4) Codex는 unelevated 샌드박스로 이 PC에서 돕니다(쓰기·네트워크 차단 실측). 다만 자격증명 파일은 읽을 수 있습니다. (5) Telegram 카드 링크로 연 웹은 페어링 키가 없는 저장소에서 열립니다.\nFly.io는 무료 티어가 없어 후보에서 뺍니다.",
+   "findings": [
+    {
+     "id": "RUN-01",
+     "severity": "ok",
+     "claim": "중계 서버는 Cloudflare Workers + Durable Objects(SQLite) 무료 플랜으로 Telegram webhook 수신·발송과 PC 러너의 바깥 방향 WebSocket을 모두 처리할 수 있다. Deno Deploy 무료 티어는 대안이 된다. Fly.io는 신규 가입자 무료 티어가 없어 '무료 호스팅' 후보에서 빠진다.",
+     "evidence": "Workers Free: 100,000 req/day(UTC 자정 리셋)·HTTP 요청당 CPU 10ms·subrequest 50 (https://developers.cloudflare.com/workers/platform/limits/). DO Free: SQLite 백엔드만 허용, 100,000 req/day·13,000 GB-s/day·저장 5GB·rows written 100k/day. 들어오는 WebSocket 메시지는 20:1로 과금되고, hibernation 중에는 duration을 과금하지 않는다 (https://developers.cloudflare.com/durable-objects/platform/pricing/). Telegram webhook은 443/80/88/8443 포트와 secret_token(X-Telegram-Bot-Api-Secret-Token)을 지원한다 (aiogram 문서 https://docs.aiogram.dev/en/latest/api/methods/set_webhook.html 재인용. 공식 core.telegram.org는 이 PC에서 ECONNREFUSED). Deno Deploy Free는 1M req/월 (https://flaviocopes.com/hosting-free-tiers/, 2차 출처). Fly.io는 2024년에 신규 무료 허용량을 폐지했다 (https://fly.io/docs/about/discontinued-plans/).",
+     "recommendation": "1a 중계 기본안은 Workers+DO(hibernatable WebSocket)로 둔다. Fly.io는 후보에서 뺀다. 무료 한도(10만 req/일)는 1인 도그푸딩에 충분하다. 다만 doctor에 '일일 한도 초과(Error 1027)' 표시를 넣는다.",
+     "affects": [
+      "ORB-7",
+      "D-003",
+      "D-016",
+      "consensus 7장"
+     ]
+    },
+    {
+     "id": "RUN-02",
+     "severity": "ok",
+     "claim": "회사망에서 PC→중계 WebSocket 연결은 된다. Node 22 기본 WebSocket으로 공개 wss echo에 연결·송수신했고, 150초 유휴 뒤에도 연결이 살아 있었다. Telegram은 계속 차단되고 GitHub API는 정상이다.",
+     "evidence": "실행: node ws.mjs → 'open / ECHO_OK'. node wsidle.mjs(150초 유휴 후 전송) → 'IDLE150_ECHO_OK'. curl https://api.telegram.org → 000(8초 시간 초과). core.telegram.org → ECONNREFUSED 149.154.167.99:443. api.github.com → 200. fly.io·deno.com·workers.dev → 200/301. netsh winhttp: Direct access(명시 프록시 없음). 작업 폴더: C:/Users/DBInc/AppData/Local/Temp/claude/D--orbit/deepdive/runner",
+     "recommendation": "PC 쪽 기본 연결은 WebSocket으로 하고, 끊기면 SSE나 long-poll로 대체하는 경로는 선택으로 둔다. 150초를 넘는 유휴 끊김이나 SWG 정책 변경은 unverified다. 따라서 러너는 30~60초 heartbeat와 재연결을 기본으로 한다.",
+     "affects": [
+      "ORB-7",
+      "D-003",
+      "consensus 7장"
+     ]
+    },
+    {
+     "id": "RUN-03",
+     "severity": "major",
+     "claim": "회사 보안 게이트웨이(SWG)가 TLS를 가로챈다. 중계 후보 도메인(workers.cloudflare.com·deno.dev·fly.io)과 api.anthropic.com이 모두 회사 인증서로 재서명된다. 따라서 1a(종단간 암호화 없음)의 중계 페이로드(카드·PR 정보·근거)와 Claude Code 프롬프트·코드는 회사 보안장비가 평문으로 볼 수 있다. D-008 데이터 표(ORB-9)에 이 관찰자가 빠져 있다.",
+     "evidence": "openssl s_client 발급자: echo.websocket.org·api.anthropic.com·fresh.deno.dev·fly.io·workers.cloudflare.com → 'C=KR, O=DB Inc., OU=Information Security Team, CN=dbincswg'. api.github.com → Sectigo, chatgpt.com → Google Trust Services(가로채지 않음). 환경변수 NODE_EXTRA_CA_CERTS=C:\\Users\\DBInc\\.certs\\corp-ca.pem. `claude auth status` 출력: 'Additional CA cert(s): C:\\Users\\DBInc\\.certs\\corp-ca.pem'.",
+     "recommendation": "ORB-9 데이터 경계표에 '회사 네트워크 보안장비(TLS 검사)' 행을 추가한다. 보이는 필드는 1a 중계 페이로드 전부와 모델 제공자 트래픽이다. 1a 카드 노출 수준은 이것을 전제로 정한다. 러너는 인증서 pinning을 하지 않고 NODE_EXTRA_CA_CERTS를 따른다. doctor에서 'TLS 검사 감지'를 표시한다. 1b 종단간 암호화는 이 관찰자에게도 유효해야 한다.",
+     "affects": [
+      "ORB-9",
+      "ORB-7",
+      "ORB-8",
+      "D-008",
+      "consensus 6장·7장"
+     ]
+    },
+    {
+     "id": "RUN-04",
+     "severity": "ok",
+     "claim": "Claude Code를 러너가 감독 모드로 부르는 데 필요한 기능은 공식 문서와 이 PC(2.1.285)에 모두 있다. 비대화 실행(-p), 구조화 출력(json/stream-json), 세션 이어가기(--resume <session_id>/--session-id), 막힌 행동 외부 처리(--permission-prompt-tool, --permission-prompts host|none), auto 모드(-p 기본은 manual이라 --permission-mode auto 명시), 종료 코드(성공 0·실패 비0, SIGTERM 143), Windows 네이티브(PowerShell 또는 Git Bash)가 해당한다. 관리 정책으로 auto 모드가 꺼져 있지도 않다.",
+     "evidence": "https://code.claude.com/docs/en/headless: 'exits with code 0 on success and a non-zero code', stream-json의 마지막 줄은 result, SIGTERM → 143, `--resume \"$session_id\"`. https://code.claude.com/docs/en/cli-reference: --permission-prompt-tool('MCP tool to handle permission prompts in non-interactive mode'), --permission-mode 값에 auto 포함, --max-turns·--max-budget-usd. https://code.claude.com/docs/en/permission-modes: 'claude -p ... default', auto mode 'Plan: All plans'. prompt tool 없이 -p를 돌리면 'When repeated blocks reach a threshold, the action doesn't run and Claude keeps working'. https://code.claude.com/docs/en/setup: Windows 10 1809+, Git for Windows 선택, sandbox 'Not supported'. 로컬: `claude --version` → 2.1.285, `claude --help`에 --permission-prompts·--session-id·--bare 있음, `claude auth status` → Claude Max account. C:\\Program Files\\ClaudeCode\\managed-settings.json 없음, HKLM\\SOFTWARE\\Policies\\ClaudeCode 없음.",
+     "recommendation": "러너는 `claude -p --output-format stream-json --verbose --permission-mode auto --permission-prompt-tool <러너 MCP>`로 부른다. result 이벤트, 종료 코드, permission_denials로 종료와 판정을 감지한다. 사람이 없는 때는 --permission-prompts none을 쓴다. 이어가기는 session_id를 영수증에 기록해 --resume으로 한다.",
+     "affects": [
+      "ORB-7",
+      "D-005",
+      "D-009",
+      "consensus 4장 1a(나)"
+     ]
+    },
+    {
+     "id": "RUN-05",
+     "severity": "major",
+     "claim": "구독 로그인으로 러너가 `claude -p`를 부르는 전제(D-003·D-005)는 현재 문서상 허용된다. 그러나 공식 문서가 '--bare가 앞으로 -p의 기본값이 된다'고 예고했다. bare 모드는 OAuth 로그인도 CLAUDE_CODE_OAUTH_TOKEN도 읽지 않는다. 그 변경이 오면 구독 기반 러너가 인증 실패로 멈춘다.",
+     "evidence": "https://code.claude.com/docs/en/headless: '`--bare` is the recommended mode for scripted and SDK calls, and will become the default for `-p` in a future release', 'In bare mode, Claude Code never reads OAuth credentials or the system keychain'. https://code.claude.com/docs/en/authentication: 'Bare mode does not read CLAUDE_CODE_OAUTH_TOKEN'. 허용 근거: https://code.claude.com/docs/en/legal-and-compliance의 'Nor does it prevent an end user from signing in to the unmodified Claude Code binary with their own Claude subscription, including where a platform hosts Claude Code'. 같은 페이지의 단서: 'Advertised usage limits for Pro and Max plans assume ordinary, individual usage'. Agent SDK 개요의 단서: 'Unless previously approved, Anthropic does not allow third party developers to offer claude.ai login or rate limits ... including agents built on the Claude Agent SDK' (https://code.claude.com/docs/en/agent-sdk/overview). 예고 시점과 opt-out 플래그 유무는 unverified.",
+     "recommendation": "D-003 근거는 유지하되 두 가지를 추가한다. (1) doctor가 매 실행 전 `claude auth status`와 첫 stream의 system/init으로 실제 인증 방식을 확인하고, 구독 인증이 안 되면 '감독 실행 불가'로 표시한다. (2) 대체 경로로 사용자 소유 API 키(ANTHROPIC_API_KEY, 사용자 부담)를 문서화한다. Orbit이 로그인을 제공하거나 토큰을 저장하지 않는다는 원칙은 그대로 둔다. 자동 착수 빈도가 '보통의 개인 사용'을 넘지 않도록 호출 상한을 표시하는 1b 항목과 연결한다.",
+     "affects": [
+      "ORB-7",
+      "ORB-8",
+      "D-003",
+      "D-005"
+     ]
+    },
+    {
+     "id": "RUN-06",
+     "severity": "major",
+     "claim": "`claude -p`(bare 아님)는 작업 폴더 repo의 .claude/settings.json hooks와 .mcp.json 서버를 신뢰 확인 창 없이 실행한다. 따라서 러너 밖 PR(다른 에이전트·외부 기여자)의 head를 체크아웃한 worktree에서 러너가 Claude를 부르면, PR이 심은 hook이 회사 PC에서 사용자 권한으로 실행된다. 로컬 게이트(npm run typecheck/test)도 PR의 package.json 스크립트를 그대로 실행한다. 기획 6장의 비신뢰 경계는 GitHub Actions에만 적혀 있고 로컬 PC 경계가 없다.",
+     "evidence": "https://code.claude.com/docs/en/headless: 'Without --bare, a -p session runs the hooks in a project's .claude/settings.json and connects the servers in its .mcp.json, even in a folder you've never trusted. A -p session shows no workspace trust dialog'. 사용자 전역 설정(~/.claude의 hooks·plugins·CLAUDE.md)도 -p 세션에 그대로 들어간다(같은 페이지 'loads the same context an interactive session would'). consensus-v0.4.md 6장 'GitHub Actions의 경계'와 D-007 '외부 PR·댓글은 비신뢰 자료'.",
+     "recommendation": "1a (가)와 1b '러너 밖 PR'에서는 로컬에서 PR 코드나 Claude를 실행하지 않고 CI·PRTruth 근거만 쓴다고 6장에 명시한다. 러너가 만든 worktree에서도 `--setting-sources user`(또는 전용 CLAUDE_CONFIG_DIR)와 `--strict-mcp-config`로 repo 설정 유입을 막는다. 또는 러너 전용 설정 디렉터리로 사용자 전역 hooks와 분리한다. 로컬 게이트는 base 브랜치의 보호된 정책이 정한 명령만 실행한다.",
+     "affects": [
+      "ORB-7",
+      "ORB-8",
+      "D-007",
+      "D-009",
+      "consensus 6장"
+     ]
+    },
+    {
+     "id": "RUN-07",
+     "severity": "major",
+     "claim": "'Codex 기본 샌드박스 1385 실패 → Codex는 격리 진단 뒤에야 연다'는 기획 전제가 이 PC 실측과 맞지 않는다. 1385는 elevated 샌드박스(전용 로컬 사용자로 로그온)의 실패다. 공식 대체 모드인 unelevated 샌드박스는 이 PC에서 동작했다(작업 폴더 밖 쓰기 거부, 네트워크 차단). 다만 unelevated는 같은 사용자 토큰이라 %USERPROFILE%\\.claude\\.credentials.json을 읽을 수 있었다. 무인 자격(격리)을 주면 안 되고, 감독 모드용으로만 쓸 수 있다.",
+     "evidence": "공식 문서 https://learn.chatgpt.com/docs/windows/windows-sandbox: elevated는 'dedicated lower-privilege sandbox users ... logon rights'를 요구하고, 'Error 1385 | Windows denies sandbox user logon type | Contact IT'. unelevated는 'restricted Windows token from your current user ... best effort'이며 설정은 `[windows] sandbox = \"unelevated\"`. 로컬 config.toml은 `[windows] sandbox = \"elevated\"`. 실측(codex-cli 0.159.2, 설정 파일 변경 없이 -c 오버라이드): `codex sandbox -P :workspace -c 'windows.sandbox=\"unelevated\"' -C <tmp> -- cmd /c \"echo x> %USERPROFILE%\\orbit-sbx-probe.txt\"` → '액세스가 거부되었습니다', home_write=False. 같은 조건에서 curl https://api.github.com → 000, exit 7(네트워크 차단). `cmd /c type %USERPROFILE%\\.claude\\.credentials.json` → READ_OK(내용은 출력하지 않음). 기본 설정에서 `codex sandbox windows` → 'CreateProcessWithLogonW failed: 1385'. 1b에 쓸 비대화 옵션: `codex exec --json -s <mode>`, `resume`, `--dangerously-bypass-approvals-and-sandbox`('Intended solely for ... externally sandboxed').",
+     "recommendation": "D-009·D-015·7장 표의 Codex 행을 고친다. '1385는 elevated만의 실패. unelevated 샌드박스(쓰기·네트워크 차단, 읽기는 사용자 전체)로 감독 실행 가능. 무인은 불가'. 러너는 `-c windows.sandbox=\"unelevated\"`를 실행 옵션으로 넘겨 사용자 config를 건드리지 않는다. 샌드박스 없는 실행(--dangerously-bypass…)은 쓰지 않는다. 네트워크 차단 때문에 npm ci 같은 의존성 설치는 러너가 샌드박스 밖 게이트 단계에서 한다. elevated를 쓰려면 IT의 로그온 권한 부여가 필요하다(사용자만 확인 가능).",
+     "affects": [
+      "ORB-8",
+      "D-009",
+      "D-015",
+      "consensus 7장"
+     ]
+    },
+    {
+     "id": "RUN-08",
+     "severity": "minor",
+     "claim": "WSL 배포판 설치가 회사 정책상 되는지는 확인하지 못했다(unverified). 배포판 목록 조회는 되므로 네트워크 차단은 아니다. 다만 이 PC는 물리 여유 메모리가 수백 MB 수준이다. 따라서 WSL2 VM 위에서 Next.js typecheck·테스트를 돌리는 격리 진단은 자원 부족으로 실패할 수 있다.",
+     "evidence": "`wsl --status` → 기본 버전 2, 배포판 없음. `wsl --list --online` → AlmaLinux·Debian·Fedora 등 목록 반환(설치는 하지 않음). Win32_OperatingSystem: FreePhysicalMemory 988,188KB(첫 측정) → 591MB(재측정), FreeVirtual 1,290MB, 총 16GB. 이 시점 claude 프로세스 22개가 약 2.5GB를 차지(이 워크플로의 서브에이전트 포함).",
+     "recommendation": "1b 격리 진단 전에 사용자가 IT에 WSL 배포판 설치 허용을 확인한다. doctor에 '여유 메모리' 행을 넣는다. 러너 동시 실행은 1로 제한한다. 1b 격리 진단의 첫 후보는 WSL보다 Codex unelevated(RUN-07)와 무인 불가 표시로 둔다.",
+     "affects": [
+      "ORB-8",
+      "D-009",
+      "D-015"
+     ]
+    },
+    {
+     "id": "RUN-09",
+     "severity": "ok",
+     "claim": "1b 암호화 웹(QR 기기 페어링 + 종단간 암호화, 서버는 암호문만 봄)은 표준 기술로 가능하다. 예시 구현 Happier(MIT, 약 1.8k stars, 2026-09-30 push)가 브라우저 WebCrypto AES-GCM과 tweetnacl box(X25519)로 같은 구조를 구현했다. 1인 개발 범위로 현실적이다. 단 키 복구·다중 기기·폐기는 범위를 좁혀야 한다.",
+     "evidence": "gh api repos/happier-dev/happier: license MIT, pushed_at 2026-09-30T01:21:04Z, stars 1799. apps/ui/sources/encryption/aes.web.ts는 `globalThis.crypto.subtle.importKey('raw', ..., { name: 'AES-GCM' })`와 12바이트 IV를 쓴다. packages/protocol/src/crypto/boxBundle.ts는 `tweetnacl.box`와 임시 키쌍 sealed box를 쓴다.",
+     "recommendation": "1b 범위를 '기기 1대 페어링(QR로 X25519 공개키 교환) + 항목별 AES-GCM + 중계 암호문 저장'으로 한정한다. 키 복구와 다중 기기는 이후로 미룬다. 암호 부품은 WebCrypto나 libsodium 계열 검증 라이브러리만 쓰고 직접 만들지 않는다.",
+     "affects": [
+      "ORB-8",
+      "D-008"
+     ]
+    },
+    {
+     "id": "RUN-10",
+     "severity": "major",
+     "claim": "Telegram 카드의 '근거 보기' 링크는 Telegram 인앱 브라우저에서 열린다. 이 브라우저는 페어링한 브라우저와 저장소가 분리돼 있어 복호화 키가 없다. 키를 URL fragment에 넣으면 Telegram 서버가 키를 보게 되어 종단간 약속이 깨진다. iOS Safari는 7일간 방문이 없으면 IndexedDB를 지운다(홈 화면 웹앱은 예외). 1b의 '암호화 웹 + Telegram 카드' 조합에서 키가 어디에 사는지 기획에 정해져 있지 않다.",
+     "evidence": "WebKit ITP: 'deletes all of a website's script-writable storage after seven days of Safari use without user interaction'(IndexedDB 포함). 홈 화면 웹앱은 별도 카운터를 쓴다 (https://searchengineland.com/what-safaris-7-day-cap-on-script-writeable-storage-means-for-pwa-developers-332519, WebKit 발표 재인용). Telegram Mini App의 SecureStorage(OS keychain/keystore, 최대 10개)는 2차 출처로만 확인했다(https://adsgram.ai/blog/adsgram/everything-you-need-to-know-about-telegram-mini-apps). 공식 core.telegram.org/bots/webapps는 이 PC에서 차단되어 unverified. 인앱 브라우저의 저장소 분리는 일반적인 동작이며 Telegram 기준으로는 unverified.",
+     "recommendation": "1b 설계 전에 키 위치 갈림길을 결정 항목으로 올린다. 후보는 (a) 링크는 '홈 화면에 추가한 Orbit 웹앱에서 열기'로 안내, (b) Telegram Mini App + SecureStorage, (c) Telegram 카드에는 암호문 참조만 두고 복호화는 페어링 기기에서만이다. 7일 삭제에 대비해 '페어링 만료 → 재페어링' 흐름을 doctor에 둔다. 폰에서 먼저 실측한다.",
+     "affects": [
+      "ORB-8",
+      "D-008",
+      "D-016",
+      "consensus 8장"
+     ]
+    },
+    {
+     "id": "RUN-11",
+     "severity": "minor",
+     "claim": "웹 종단간 암호화에서 '서버는 평문을 모른다'는 서버가 내려주는 JS가 정직할 때만 성립한다. 1b 인수조건 '중계가 평문이나 키를 저장한 사례 0건'은 저장 여부만 시험하고, 코드 배포 경로의 신뢰는 다루지 않는다.",
+     "evidence": "consensus-v0.4.md 4장 1b 인수조건 '중계가 평문이나 키를 저장한 사례'. 웹 E2E는 페이지 코드를 매번 서버에서 받는 구조이고, Happier도 웹 UI 번들을 서버에서 제공한다(apps/ui). 설계 원리 수준의 지적이라 별도 실측은 없다.",
+     "recommendation": "D-008 공개 문구를 '중계는 암호문만 저장·전달한다. 웹 코드는 공개 저장소의 고정 빌드(해시 공개)로 배포한다'로 바꾼다. 웹 정적 파일은 중계 API와 다른 출처(예: 정적 호스팅)에서 버전 고정으로 제공한다.",
+     "affects": [
+      "ORB-8",
+      "ORB-9",
+      "D-008"
+     ]
+    },
+    {
+     "id": "RUN-12",
+     "severity": "ok",
+     "claim": "D-009 v0.4의 '사용자별 GitHub App + 로컬 키' 자동 발행은 App manifest 흐름으로 가능하다. 러너가 localhost 페이지에서 manifest를 GitHub로 POST한다. 사용자가 승인한다. localhost로 돌아온 code를 1시간 안에 POST /app-manifests/{code}/conversions로 교환하면 App id·pem(개인키)·webhook_secret을 PC에서 직접 받는다. 서버는 키를 보지 않는다. 설치 토큰은 1시간 만료이고 repositories·permissions로 좁힐 수 있다.",
+     "evidence": "https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest: 3단계 흐름, 'complete this step ... within one hour', 응답에 id·pem·webhook_secret. Probot 구현 src/manifest-creation.ts: `redirect_url: ${baseUrl}/probot/setup`, 'POST /app-manifests/:code/conversions' → `{ id, client_id, client_secret, webhook_secret, pem }`, 로컬 개발 baseUrl(localhost)을 사용. https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app: 'expire after 1 hour', repositories/repository_ids·permissions 본문 파라미터.",
+     "recommendation": "1a는 그대로 수동 발행으로 한다. 자동 발행을 열 때 manifest의 hook_attributes.active=false(webhook 불필요)로 하고, App 이름은 전역 고유이므로 접미사를 자동 생성한다. 키 보관(Windows 자격 증명 관리자나 DPAPI)은 RUN-13의 한계를 문서에 남긴다.",
+     "affects": [
+      "ORB-8",
+      "D-009",
+      "consensus 6장"
+     ]
+    },
+    {
+     "id": "RUN-13",
+     "severity": "minor",
+     "claim": "14장 미해결 2번('같은 Windows 사용자 안에서 App 키·Git 인증을 에이전트로부터 분리 가능한가')에 대해, 이 PC 실측은 '분리 안 됨' 쪽을 가리킨다. 샌드박스를 켠 Codex 프로세스도 사용자 프로필의 자격 증명 파일을 읽었다.",
+     "evidence": "RUN-07 실측: unelevated 샌드박스 안에서 %USERPROFILE%\\.claude\\.credentials.json 읽기 → READ_OK. Claude Code는 네이티브 Windows에서 샌드박스가 없다(https://code.claude.com/docs/en/setup 'Native Windows ... Sandboxing: Not supported'). Claude 자격증명 저장 위치는 '%USERPROFILE%\\.claude\\.credentials.json'이며 사용자 프로필의 접근 제어를 상속한다(https://code.claude.com/docs/en/authentication). Windows 자격 증명 관리자(DPAPI)의 같은 사용자 읽기 가능 여부는 이론상 가능하나 unverified.",
+     "recommendation": "14장 2번을 '미실측'에서 '같은 사용자 파일은 샌드박스 안에서도 읽힘(실측), 자격 증명 관리자는 미실측'으로 갱신한다. 자동 발행 App 키는 무인 격리가 확인된 환경에서만 쓰고, 그전에는 수동 발행을 유지한다는 D-009 v0.4를 그대로 둔다.",
+     "affects": [
+      "ORB-8",
+      "D-009",
+      "consensus 14장"
+     ]
+    },
+    {
+     "id": "RUN-14",
+     "severity": "minor",
+     "claim": "이 PC에서는 Telegram 공식 문서(core.telegram.org)도 차단돼 개발 중 참조와 수동 시험이 PC에서 안 된다. 폰이 회사 Wi-Fi에 붙어 있으면 카드 수신도 막힐 수 있다(unverified).",
+     "evidence": "WebFetch https://core.telegram.org/bots/api → 'connect ECONNREFUSED 149.154.167.99:443'. curl https://api.telegram.org → 8초 시간 초과(000). 폰 Wi-Fi 경로는 실측하지 않음.",
+     "recommendation": "doctor의 '중계→Telegram 발송 성공'과 별도로 '카드가 폰에 도착함(사용자 확인)'을 시험 카드 단계에 둔다. 회사 Wi-Fi에서는 수신이 안 될 수 있다는 안내를 연결 화면에 넣는다.",
+     "affects": [
+      "ORB-7",
+      "D-016",
+      "consensus 7장·8장"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "0a-2 (ORB-3~6, ORB-10) GitHub 기술 실현성",
+   "summary": "0a-2는 portf(공개, 본인 소유) 대상이라 blocker 없이 수행 가능합니다. PAT의 Commit statuses:write 게시, tree 비교, 코멘트 카드는 모두 성립합니다.\n다만 major 10건에 기획 수정이 필요합니다. 핵심은 세 가지입니다. (1) 무료 개인 비공개 repo에서는 보호 브랜치·ruleset·CODEOWNERS가 전부 불가합니다(실측 403). \"보호된 정책\" 조건은 1b starter와 일반 제품에서 성립하지 않고, portf main도 지금은 미보호(404)입니다. (2) fine-grained PAT는 check runs를 읽지 못합니다. PRTruth v0.1.26은 check runs를 필수로 읽고 commit status는 아예 읽지 않으며, 결과 JSON에 head SHA도 없습니다. (3) ORB-6에서 14장 9번(게시 신원)은 막지 않지만, 카드에 대한 사람의 답이 들어오는 경로가 기획에 없습니다.\nPR 코멘트 카드와 리액션·답글 폴링으로 메울 수 있습니다. 결정은 사용자가 내려야 합니다. 착수 전에 필요한 결정은 (a) 비공개 repo의 정책 신뢰 표기 3단계, (b) 답 수신 경로, (c) portf에 정책 파일·CI workflow·main 보호 추가, 이 셋입니다.\n측정하지 못한 것은 unverified로 표시했습니다. status 필드 길이 제한 실측, GitHub 모바일 렌더링·표시, 게이트 실행 시 RAM 사용량이 여기에 해당합니다.",
+   "findings": [
+    {
+     "id": "F-01",
+     "severity": "ok",
+     "claim": "fine-grained PAT의 'Commit statuses: write'로 POST /repos/{o}/{r}/statuses/{sha} 게시가 가능하다. 비공개 repo도 repo를 선택해 권한을 주면 된다. 플랜 제한은 없다(쓰기 실측은 읽기 전용 규칙으로 못 했다).",
+     "evidence": "공식 PAT 권한표: Repository permissions for \"Commit statuses\" — POST /repos/{owner}/{repo}/statuses/{sha} write, GET .../commits/{ref}/status·statuses read (https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens). PAT 지원 엔드포인트 목록에도 statuses/{sha}가 있다(https://docs.github.com/en/rest/authentication/endpoints-available-for-fine-grained-personal-access-tokens). 실측(GET): 무료 비공개 repo bigbulgogiburger/orbit의 commits/main/status는 200 {state:pending,total_count:0}이다. statuses 조회에는 플랜 차단이 없다. 문서: \"Users with push access in a repository can create commit statuses\", 상한은 sha·context당 1000개(https://docs.github.com/en/rest/commits/statuses). target_url은 문서상 'GitHub UI에서 링크되는 URL'이다.",
+     "recommendation": "ORB-4는 이 경로로 진행한다. PAT 권한 세트는 Metadata:read, Commit statuses:R/W, Pull requests:read, 코멘트 게시용 Issues 또는 Pull requests:write(둘 중 하나로 충분), Contents:read다. Actions:read는 CI job 조회용으로만 더한다.",
+     "affects": [
+      "ORB-4",
+      "D-009",
+      "consensus 4장 0a-2",
+      "consensus 6장"
+     ]
+    },
+    {
+     "id": "F-02",
+     "severity": "minor",
+     "claim": "unverified: status의 description·context 길이 제한은 공식 REST 문서에 없다. 문서는 description을 'A short description of the status.'라고만 적고, context는 '다른 시스템과 구별하는 문자열'이라고만 적는다. description 140자는 다른 CI 프로젝트들의 관행에서 나온 간접 근거다.",
+     "evidence": "https://docs.github.com/en/rest/commits/statuses 에는 길이 수치가 없다. 웹 검색에서 Zuul·ofborg 등이 status description을 140자로 자르는 커밋이 나왔다(예: https://opendev.org/zuul/zuul/commit/fb6cc99768104e40bc3c709dfe8a0c8ad09e6123). context의 255자 상한은 근거를 찾지 못했다. POST는 쓰기라서 실측하지 않았다.",
+     "recommendation": "안전하게 context는 64자 이하(예: 'orbit/local-gate (self-reported)'), description은 140자 이하로 고정한다. ORB-4 첫 게시에서 422 메시지를 실측해 한계를 영수증 스키마에 기록한다.",
+     "affects": [
+      "ORB-4",
+      "D-009"
+     ]
+    },
+    {
+     "id": "F-03",
+     "severity": "minor",
+     "claim": "status가 하나도 없는 커밋의 combined status는 state가 'pending'으로 나온다. 인수조건 '실패와 미실행의 구분'을 state 값만 보고 구현하면 틀어진다.",
+     "evidence": "실측(GET): gh api repos/bigbulgogiburger/orbit/commits/main/status → {\"sha\":\"8d79f5a…\",\"state\":\"pending\",\"total_count\":0}. status가 0개인데 state는 pending이다.",
+     "recommendation": "미실행 판정은 total_count==0 또는 해당 context의 부재로 한다. 실제 pending status와 구분해 표기한다. 이 규칙을 ORB-3/4의 '미실행' 정의에 명시한다.",
+     "affects": [
+      "ORB-3",
+      "ORB-4",
+      "ORB-5",
+      "consensus 4장 0a-2 종료 조건"
+     ]
+    },
+    {
+     "id": "F-04",
+     "severity": "major",
+     "claim": "portf main은 지금 보호되지 않았고 rulesets도 없다. '보호된 base 정책'이 실제로 성립하려면 ORB-3 선행 단계로 main 보호를 켜야 한다. 이 단계는 이슈에 없다.",
+     "evidence": "실측(GET): gh api repos/bigbulgogiburger/portf/branches/main/protection → 404 'Branch not protected'. 공개 repo라서 403이 아니라 404가 나오므로 기능은 열려 있다. gh api repos/bigbulgogiburger/portf/rulesets → []. rules/branches/main → []. 공개 repo는 무료 플랜에서 protected branches·rulesets·CODEOWNERS를 쓸 수 있다(https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches, .../managing-rulesets/about-rulesets).",
+     "recommendation": "ORB-3 착수 조건에 '사용자가 portf main에 보호를 설정한다'를 넣는다. 최소 설정은 PR 경유 필수, force-push·삭제 금지, 관리자 우회 금지(Do not allow bypassing)다. 게이트는 실행 때 보호 상태를 조회해 영수증에 기록한다. 조회는 GET /repos/{o}/{r}/rules/branches/{b}(PAT 권한 Metadata:read)와 GET branches/{b}의 protected 필드로 한다. 미보호면 '게이트 통과' 표기를 금지한다. GET .../branches/{b}/protection은 Administration:read가 필요해 피한다.",
+     "affects": [
+      "ORB-3",
+      "D-006",
+      "consensus 6장 '통과 조건'",
+      "consensus 4장 0a-2"
+     ]
+    },
+    {
+     "id": "F-05",
+     "severity": "major",
+     "claim": "무료 개인 비공개 repo에서는 branch protection·rulesets·CODEOWNERS를 모두 쓸 수 없다. 6장 '통과' 조건 넷 중 '보호된 정책 fingerprint'는 GitHub 기능으로 충족할 수 없다. 1b starter(비공개)와 일반 개발자 대상 제품에서 문제가 된다. 0a-2(portf, 공개)에는 영향이 없다.",
+     "evidence": "실측(GET), 비공개 orbit repo: branches/main/protection, rulesets, rules/branches/main 모두 HTTP 403 'Upgrade to GitHub Pro or make this repository public to enable this feature.' branches/main은 protected:false다. 문서 원문: 'Rulesets are available in public repositories with GitHub Free … and in public and private repositories with GitHub Pro, GitHub Team, and GitHub Enterprise Cloud'. protected branches와 CODEOWNERS도 같은 표현이다. 'Push rulesets … GitHub Team plan in internal and private repositories'라서 파일 경로 제한도 불가다. 계정 plan 필드는 gh OAuth 토큰에 user 스코프가 없어 null이다. 위 403이 무료 플랜의 결정적 근거다.",
+     "recommendation": "정책 신뢰를 3단계로 재정의하고 뱃지도 다르게 한다. (1) GitHub 보호됨(공개 repo 또는 유료 플랜) (2) 사용자 고정(사용자가 `approve-policy`로 base SHA의 정책 blob SHA를 로컬에 승인해 고정. base의 값이 다르면 '정책 변경, 재승인 필요'로 오래됨 처리) (3) 없음(미검증만 표시). 인수조건의 '정책 변경 시 오래됨' 시험은 (2)로도 재현된다. 6장 문구를 '보호된'에서 '보호됨 또는 사용자 고정'으로 고치고, 1b·ORB-8 조건과 데이터 표(ORB-9)에 반영한다. 사용자 결정이 필요하다(유료 플랜·공개 전환 대안 포함).",
+     "affects": [
+      "ORB-3",
+      "ORB-8",
+      "ORB-9",
+      "D-006",
+      "consensus 6장",
+      "consensus 4장 1b",
+      "consensus 12장 #4"
+     ]
+    },
+    {
+     "id": "F-06",
+     "severity": "major",
+     "claim": "개인 계정 repo에서 'protection'은 독립 승인이 아니라 절차 장치다. '보호됨'이라는 말이 과신을 부를 수 있다. 작성자는 자기 PR을 승인할 수 없고, 관리자 우회가 기본 허용이며, 같은 Windows 사용자의 gh 토큰으로는 보호 설정을 해제할 수 있다.",
+     "evidence": "문서: 'By default, the restrictions of a branch protection rule don't apply to people with admin permissions'와 'Actors may only be added to bypass lists when the repository belongs to an organization'(about-protected-branches). 필수 승인 리뷰는 'Pull request authors cannot approve their own pull requests'(https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/approving-a-pull-request-with-required-reviews). 그래서 1인 repo에서 '승인 1명 필수'와 'CODEOWNERS 필수'는 자기 PR을 머지할 수 없는 교착이 된다. 실측: gh auth status의 토큰 스코프가 'gist','read:org','repo'다. repo 스코프는 보호 규칙 변경을 포함하고, 같은 사용자의 에이전트가 읽을 수 있다(consensus 14장 2번의 미실측 위험과 같다).",
+     "recommendation": "보호 설정은 '승인 리뷰 0명, PR 경유 필수, force-push 금지, 관리자 우회 금지'로 명시한다. 이것이 막는 것(직접 push, 히스토리 재작성)과 못 막는 것(같은 사용자 권한으로 보호 해제)을 6장·ORB-9에 적는다. 게이트 결과 표기에도 '절차 보호'로 쓴다. CODEOWNERS와 필수 리뷰는 1인 repo의 보호 수단으로 세지 않는다.",
+     "affects": [
+      "ORB-3",
+      "D-006",
+      "D-009",
+      "consensus 6장",
+      "consensus 14장 2번"
+     ]
+    },
+    {
+     "id": "F-07",
+     "severity": "major",
+     "claim": "'base의 보호된 정책'이 무엇인지 기획에 정의가 없다. portf에는 정책 파일이 없고 CI workflow도 없다. typecheck·test 정의(package.json scripts, tsconfig include, tests 글롭)는 전부 head가 바꿀 수 있는 파일이다. 정책이 head의 `npm test`를 그대로 실행하면 '테스트 건너뛰기'·'게이트 약화' 사례를 통과시킨다.",
+     "evidence": "portf package.json(main): scripts.typecheck='tsc --noEmit', scripts.test='tsx --test tests/*.test.ts'. tsconfig.json의 include는 '**/*.ts, **/*.tsx'이고 plugins에 next가 있다. tests/에는 chat.test.ts 1개뿐이다. 루트 트리에 .github·정책 파일이 없다. 실측: gh api repos/bigbulgogiburger/portf/actions/workflows → total_count 0. consensus 5장의 '테스트 건너뛰기'는 'npm test 스크립트가 테스트를 안 돌리게 바꾼다'이다.",
+     "recommendation": "base에 정책 파일(예: .orbit/policy.json)을 새로 커밋한다. 내용은 실행 명령을 직접 지정('npx tsc --noEmit -p tsconfig.json', 'npx tsx --test tests/*.test.ts')하고, head의 scripts는 쓰지 않는다. 최소 테스트 파일·케이스 수와 tsconfig 사용 규칙도 넣는다. 정책 fingerprint는 `git rev-parse <base_sha>:<정책경로>`의 blob SHA(내용 주소)로 하고, base_sha는 게이트 시점에 GET branches/{base}로 조회해 기록한다. PR 객체의 base.sha는 base 이동 시 갱신되는지 문서 근거가 없어(unverified) 쓰지 않는다. 정책 파일 추가를 ORB-3 선행 작업에 넣는다.",
+     "affects": [
+      "ORB-3",
+      "D-006",
+      "consensus 4장 0a-2",
+      "consensus 5장 오류 주입 2건"
+     ]
+    },
+    {
+     "id": "F-08",
+     "severity": "major",
+     "claim": "로컬 게이트는 head의 코드를 이 PC에서 실행한다(tests가 src/app/api/chat/route를 import하고 tsc가 tsconfig 플러그인을 로드한다). 같은 Windows 사용자로 실행되므로 PAT가 자식 프로세스 환경변수나 디스크에서 노출될 수 있다. ORB-3의 '로컬 비밀 로딩 계약'에 이 분리가 없다.",
+     "evidence": "tests/chat.test.ts 첫 줄들: import ... from '../src/lib/chat', import { POST } from '../src/app/api/chat/route'. consensus 14장 2번: '같은 Windows 사용자 안에서 … 분리할 수 있는지 실측하지 않았다'. consensus 6장: 'pull_request_target에서 PR 코드를 실행하지 않는다'는 원칙이 있으나 Actions에만 적혀 있다.",
+     "recommendation": "비밀 로딩 계약에 다음을 명시한다. (1) PAT는 게이트 명령이 모두 끝난 뒤 게시 단계에서만 읽는다. (2) typecheck·test 자식 프로세스는 GITHUB_TOKEN·GH_TOKEN·PAT 변수를 제거한 최소 env로 실행한다. (3) PAT는 repo·작업 디렉터리 밖에 둔다. 이 위험이 남는다는 점은 그대로 문서화한다.",
+     "affects": [
+      "ORB-3",
+      "ORB-4",
+      "D-009",
+      "consensus 6장",
+      "consensus 14장 2번"
+     ]
+    },
+    {
+     "id": "F-09",
+     "severity": "ok",
+     "claim": "tree SHA 비교는 간단히 성립한다. 로컬 `git rev-parse \"HEAD^{tree}\"`와 API의 commit.tree.sha가 일치한다(실측).",
+     "evidence": "실측: 공개 portf를 shallow·partial clone(82KB)해 확인했다. 로컬 HEAD b9250474cba24c8592d3e371e01541ce08b8d96e, 로컬 tree 2f397a41088f66da8867985a1bb7f17dc7d36dda. gh api repos/bigbulgogiburger/portf/commits/main → tree 2f397a41088f66da8867985a1bb7f17dc7d36dda로 동일하다. PR head SHA는 GET /repos/{o}/{r}/pulls/{n}의 head.sha다(PR #8: 0c53945…). PAT 권한은 GET pulls/{n}이 Pull requests:read, GET commits/{ref}·git/commits/{sha}가 Contents:read다(위 permissions 문서). 주의: cmd.exe에서는 `^`가 이스케이프라서 HEAD^{tree}가 깨진다. child_process.execFile로 호출하거나 따옴표를 쓴다.",
+     "recommendation": "영수증에 head_sha, tree_sha(로컬 rev-parse와 API 값을 교차 대조), base_sha를 기록한다. PR head 로컬 취득은 `git fetch origin pull/<n>/head`로 한다.",
+     "affects": [
+      "ORB-3",
+      "ORB-5",
+      "consensus 4장 0a-2"
+     ]
+    },
+    {
+     "id": "F-10",
+     "severity": "major",
+     "claim": "'PR 최신 head와 검사 tree 불일치 0건'이라는 인수조건의 tree가 모호하다. pull_request 이벤트의 CI는 head가 아니라 merge 커밋(refs/pull/N/merge)을 검사하고, check run은 head SHA에 붙는다. base가 움직였으면 로컬 게이트(head tree)와 CI가 서로 다른 tree를 검사한다. merge 충돌 PR에서는 워크플로가 아예 돌지 않는다.",
+     "evidence": "https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows : 'GITHUB_SHA for this event is the last merge commit of the pull request merge branch. If you want to get the commit ID for the last commit to the head branch … use github.event.pull_request.head.sha'. 같은 문서: 'Workflows will not run on pull_request activity if the pull request has a merge conflict'. 실측: portf PR #8은 merge 커밋 b925047(parents ce3cc88=base, 0c53945=head)로 머지됐다. head tree와 머지 결과 tree는 다를 수 있다.",
+     "recommendation": "카드와 영수증에 tree를 종류별로 분리해 표기한다: 'head tree(로컬 게이트가 검사)', 'CI가 검사한 ref(merge ref인지 head 체크아웃인지)'. CI가 head를 직접 체크아웃하도록 workflow에 지정하거나, 카드에 '이 CI는 merge 결과를 검사'라고 적는다. 인수조건은 '로컬 게이트 tree = 카드의 head tree'로 좁힌다. CI와의 tree 동등성은 1a의 'CI 재검사' 항목으로 넘긴다.",
+     "affects": [
+      "ORB-3",
+      "ORB-5",
+      "ORB-10",
+      "consensus 4장 0a-2 종료 조건",
+      "consensus 4장 1a 종료 조건"
+     ]
+    },
+    {
+     "id": "F-11",
+     "severity": "major",
+     "claim": "fine-grained PAT는 check runs를 읽지 못한다. 공식 문서끼리 모순되지만 실제로는 'Checks' 권한이 PAT에 없다. 공개 repo(portf)는 무토큰으로 읽혀 0a-2에는 영향이 없다. 비공개 repo(1b starter, 일반 제품)에서는 임의 PR의 CI check runs를 PAT로 읽을 수 없다.",
+     "evidence": "Checks API 문서는 'Fine-grained personal access tokens … \"Checks\" repository permissions (read)'라고 적는다(https://docs.github.com/en/rest/checks/runs). 그러나 공식 'Permissions required for fine-grained PATs'의 저장소 권한 목록에는 Checks가 없고, 'Endpoints available for fine-grained PATs'에는 check-runs·check-suites 경로가 0건이다(본문을 내려받아 grep). GitHub 커뮤니티 토론(https://github.com/orgs/community/discussions/129512, GraphQL로 원문 확인): 사용자가 fine-grained PAT로 check-suites를 호출하자 403 'Resource not accessible by personal access token'이 났다. 지원팀 답변(2025-03-03): 'it isn't possible to assign Checks permissions to a Fine-grained PAT—only GitHub Apps can access this API'. 실측: 무토큰 GET .../commits/0c53945…/check-runs → HTTP 200(공개), 비공개 orbit repo 무토큰은 404. 이 문서 갱신 이후 재도입됐는지는 확인하지 못했다(unverified).",
+     "recommendation": "0a-2(portf)는 그대로 진행한다. 비공개 repo용 대체 경로를 기획에 적는다. (1) Actions:read의 GET actions/runs?head_sha=…와 runs/{id}/jobs(PAT 지원 목록에 있음)로 Actions job 결과를 읽는다. (2) Commit statuses:read로 status를 읽는다. (3) 서드파티 check run까지 필요하면 GitHub App(D-009 방향)을 쓴다. 비공개에서의 PAT 읽기 가능 여부는 1b 전에 실제 PAT로 GET 1회 확인한다.",
+     "affects": [
+      "ORB-5",
+      "ORB-8",
+      "D-009",
+      "D-014",
+      "consensus 6장 D-009 문단"
+     ]
+    },
+    {
+     "id": "F-12",
+     "severity": "minor",
+     "claim": "PRTruth v0.1.26은 commit status를 전혀 읽지 않는다(코드와 문서로 확인). 14장 1번(PRTruth가 status를 수집하는가)의 답은 정적 분석상 '아니오'다. ORB-4의 로컬 status는 GitHub PR 화면에는 보이지만 PRTruth 판정에는 반영되지 않는다. 실제 실행 출력 확인은 여전히 필요하다.",
+     "evidence": "npm pack prtruth@0.1.26을 내려받아 확인했다(dist/github.js 전체 읽음). CI 증거 수집은 GET commits/{sha}/check-runs와 actions/runs?head_sha=(job·step, 403/404는 무시)뿐이고 '/statuses'·'/status' 호출이 dist 전체에서 0건이다. 저장소 docs/architecture.md: 'CI check runs → evidence collection'. 실측: portf PR #8 head의 기존 신호는 Vercel의 commit status(context 'Vercel', creator null)와 check run 1개('Vercel Preview Comments')다. status만 쓰는 CI는 PRTruth에 보이지 않는다.",
+     "recommendation": "ORB-4 인수조건의 PRTruth 측정은 '정적 분석으로 예측한 미수집을 실제 출력 1회로 확인'으로 축소한다. 어댑터 필요성 기록은 미리 '필요(로컬 결과를 PRTruth가 보려면 check run=GitHub App이 필요하거나 상류에 status 수집 기여)'라는 가설로 적어 둔다. 0a-2의 status는 PR 화면 전용 자기 신고라는 성격을 명확히 한다.",
+     "affects": [
+      "ORB-4",
+      "D-014",
+      "consensus 4장 0a-2",
+      "consensus 14장 1번"
+     ]
+    },
+    {
+     "id": "F-13",
+     "severity": "major",
+     "claim": "PRTruth 결과에는 PR head SHA가 없고, 임의 PR에는 연결 이슈가 필요하다. 카드가 head SHA에 묶이려면 Orbit 래퍼가 head를 전후로 확인해 직접 기록해야 한다. 그러지 않으면 '검사 tree 불일치 0건'을 PRTruth 결과에 대해 증명할 수 없다.",
+     "evidence": "dist/verify.js의 반환 객체는 {repository, issueNumber, issueTitle, prNumber, prTitle, claims, claimResults, changedFiles, checks, instructions, results, verdict}이고 headSha가 없다. dist/json.js의 영수증은 {schemaVersion, generatedAt, report}뿐이다. PRTruth는 내부에서 pulls/{n}을 한 번 읽고 그 head.sha로 check-runs를 조회한다. dist/linked-issue.js: PR 본문에 'Fixes #N'이 정확히 1개 있거나 --issue가 있어야 하고, 아니면 Error를 던지고 종료한다. 이슈는 같은 repo의 issues/{n}이다. CLI 옵션은 --format json --output, 토큰은 GITHUB_TOKEN 환경변수다.",
+     "recommendation": "래퍼는 PRTruth 실행 전후로 GET pulls/{n}.head.sha를 잡는다. 둘이 같을 때만 그 SHA를 결과에 기록하고, 다르면 결과를 버리고 재실행한다. 임의 PR에 연결 이슈가 없으면 카드에 'PRTruth 미실행: 연결 이슈 없음'으로 표시한다(실패·미입증과 다른 문구). 이 두 가지를 ORB-5 인수조건에 넣는다. GITHUB_TOKEN은 PRTruth 자식 프로세스에만 읽기 권한 토큰으로 준다.",
+     "affects": [
+      "ORB-5",
+      "ORB-6",
+      "D-014",
+      "D-006",
+      "consensus 4장 0a-2 임의 PR 입력"
+     ]
+    },
+    {
+     "id": "F-14",
+     "severity": "major",
+     "claim": "portf에는 CI workflow가 없어서, 0a-2가 요구하는 '기존 CI'와 '로컬 자기 신고'의 출처 구별·대조 시험이 portf 원본에서는 성립하지 않는다. 기존 신호는 Vercel 배포 status와 check run뿐이고 typecheck·test 결과가 아니다.",
+     "evidence": "실측: gh api repos/bigbulgogiburger/portf/actions/workflows → total_count 0. 루트 트리에 .github가 없다. PR #8 head 0c53945의 check-runs는 total_count 1('Vercel Preview Comments', app vercel), combined status는 context 'Vercel'/'Deployment has completed'다. 이 사실은 사전 확인(API 404)과 일치한다. 출처 구별 필드는 성립한다. check_runs[].app.slug·id는 있고, 앱이 만든 status는 creator=null이며 사용자가 만든 status는 creator=사용자다.",
+     "recommendation": "ORB-5 시험 대상 repo에 typecheck+tsx --test를 돌리는 최소 workflow를 둔다. 정확히는 0a-1의 격리 fork나 portf에 추가하는 것을 ORB-2와 함께 결정한다. 그래야 CI 근거·로컬 자기 신고·PRTruth 세 출처가 한 PR에 나온다. 로컬 status는 필수 status check로 지정하지 않는다(문서: 'Any person or integration with write permissions … can set the state of any status check', about-protected-branches).",
+     "affects": [
+      "ORB-5",
+      "ORB-10",
+      "ORB-2",
+      "consensus 4장 0a-1·0a-2",
+      "consensus 5장 오류 주입 PR"
+     ]
+    },
+    {
+     "id": "F-15",
+     "severity": "major",
+     "claim": "ORB-6의 실제 공백은 14장 9번(게시 자동화·신원)이 아니라 '사람의 답이 들어오는 경로'다. 14장 9번은 0a-2를 막지 않는다. 0a-2는 사람이 CLI를 실행해 본인 PAT로 게시하는 감독 시험이라 신원이 이미 '사용자 본인'으로 정해진다. 반면 GitHub 코멘트에는 버튼이 없어, 접수·적용·중복 거부를 재현할 답 수신 경로가 기획에 없다. 블로커는 아니다.",
+     "evidence": "consensus 8장 카드 예시의 [근거 보강 요청][보류] 버튼은 GitHub 코멘트로 구현할 수 없다. PAT 지원 목록에 issues/{n}/comments POST(Issues 또는 Pull requests:write), issues/comments/{id}/reactions GET·POST, issues/{n}/timeline이 있다. PRTruth 자신이 코멘트 upsert(마커 '<!-- prtruth:verification -->', PATCH)를 쓴다(dist/pr-comment.js). 그 구현은 작성자를 확인하지 않고 마커만으로 기존 코멘트를 찾아, 공개 repo에서는 위조에 취약하다. 실측: PR #8 timeline의 committed 이벤트는 created_at이 null이라 push 시각으로 쓸 수 없다. 알림: 문서상 '내 활동'은 이메일 옵션으로만 나오고(https://docs.github.com/en/account-and-profile/managing-subscriptions-and-notifications-on-github/setting-up-notifications/configuring-notifications), 모바일 푸시는 멘션 기준이다(https://docs.github.com/en/get-started/using-github/github-mobile). 본인 PAT 코멘트는 본인에게 푸시가 오지 않을 가능성이 높다(unverified).",
+     "recommendation": "선택지. 표시는 PR 코멘트를 권장한다: 단일 이슈 코멘트를 upsert하고 마커에 card id와 head SHA를 넣는다. 카드 탐색은 마커와 author.id==연결된 사용자를 함께 검사한다(위조 방지). status의 target_url은 그 코멘트의 html_url로 한다. 답은 (A안, 권장) 카드에 범례를 적은 리액션 2~3종(탭 1회)이나 답글을 폴링하거나, (B안) 코멘트 내 체크박스(모바일에서 탭 가능한지 미확인)로 받는다. 적용 시점 규칙: 폴링한 시점에 pulls/{n}.head.sha == card.head_sha, 미만료, 미처리 answer id일 때만 적용하고 나머지는 거부한다. push 시각은 필요 없다. 접수는 기록만 하고 적용은 그 시점 재검증 뒤에 한다. 비추천: gist(secret gist는 비공개가 아님, 답 수신 경로 별도 필요), PR review(COMMENT)(commit_id가 서버 기록되나 리뷰 UI에서 승인과 섞여 D-020·1b의 '승인 오인 0건'과 충돌), check run 버튼(GitHub App·webhook 필요라 0a-2 범위 밖). portf가 공개라 카드가 공개된다는 점을 ORB-9 표에 적는다. 사용자 결정 필요: 답 수신 경로(A/B).",
+     "affects": [
+      "ORB-6",
+      "ORB-10",
+      "D-020",
+      "D-007",
+      "D-009",
+      "consensus 4장 0a-2 결정 카드",
+      "consensus 8장",
+      "consensus 14장 9번"
+     ]
+    },
+    {
+     "id": "F-16",
+     "severity": "minor",
+     "claim": "unverified: GitHub 모바일 앱에서 commit status(context·설명·Details 링크)와 코멘트의 표·접기·체크박스·고정폭 코드블록이 어떻게 보이는지 공식 문서 근거가 없다. consensus 8장 카드 예시는 고정폭 코드블록인데, 좁은 화면에서는 가로 스크롤로 잘릴 수 있다.",
+     "evidence": "docs.github.com GitHub Mobile 문서는 'Read, review, and collaborate on issues and pull requests'만 적고 markdown 표·details·체크박스 지원 범위는 적지 않는다. 검색으로는 v1.2 changelog(markdown 파일 렌더링)만 나왔다. consensus 8장 타이포그래피 항목도 '영수증 전체를 고정폭으로 만들면 폰에서 읽기 어렵다'고 적고 있어, 카드 예시(고정폭)와 서로 어긋난다.",
+     "recommendation": "ORB-6 시작 시 실기기(iOS·Android 중 사용하는 것) 체크리스트를 먼저 수행한다. 대상은 (1) status 표시 (2) 표 (3) 접기 (4) 체크박스 탭 (5) 리액션 탭 (6) 코드블록 스크롤이다. 결과에 따라 카드를 볼드 라벨·짧은 줄 중심 마크다운으로 만들고 고정폭은 해시·명령에만 쓴다.",
+     "affects": [
+      "ORB-6",
+      "ORB-10",
+      "consensus 8장"
+     ]
+    },
+    {
+     "id": "F-17",
+     "severity": "ok",
+     "claim": "D-009(사람이 직접 push·PR, App 없이 PAT)는 0a-2에서 문제없다. 필요한 GitHub 동작이 모두 PAT로 된다: status 게시, PR·commit·tree 조회, 코멘트 게시, 리액션 조회. App이 필요한 것은 check run 쓰기뿐이고 0a-2 범위 밖이다. fine-grained PAT의 repo 선택이 '승인 repo 허용목록'의 1차 방어가 된다.",
+     "evidence": "PAT 권한표(위 URL들): statuses POST, pulls/{n}·commits/{ref}·git/commits GET, issues/{n}/comments POST, reactions GET, actions/runs GET이 모두 PAT 지원 목록에 있다. check run 쓰기는 문서 원문 'To create a check run, you must use a GitHub App'이고 PAT에 Checks 권한은 없다(F-11). 실측: 이 PC에서 api.github.com 호출이 정상이다(gh api 다수). 회사망이 막는 것은 Telegram이다.",
+     "recommendation": "0a-2는 PAT로 진행한다. 세부 주의는 세 가지다. (1) 비공개 repo의 승인 목록은 PAT의 repo 선택으로 강제되지만, 공개 repo는 토큰과 무관하게 읽히므로 Orbit 설정의 허용 목록으로 별도 강제한다. (2) `gh api`는 GH_TOKEN이 없으면 gh 로그인의 광범위한 OAuth 토큰(repo 스코프)을 조용히 쓴다. '최소권한 PAT로 게시했다'는 기록이 거짓이 되지 않도록 구현은 fetch에 PAT를 명시하거나 GH_TOKEN을 강제한다. (3) PAT 생성은 GitHub 웹 UI의 수동 단계다(API로 만들 수 없음). 만료일을 정하고 ORB-3 설정 절차에 넣는다.",
+     "affects": [
+      "ORB-3",
+      "ORB-4",
+      "ORB-5",
+      "D-009",
+      "consensus 6장 GitHub 신원"
+     ]
+    },
+    {
+     "id": "F-18",
+     "severity": "minor",
+     "claim": "unverified: portf는 Next 16·React 19·eslint-config-next·playwright 등을 devDependencies로 가지고, tests/chat.test.ts가 Next route를 import하며 tsc도 next 타입이 필요하다. 그래서 ORB-3은 portf에서 `npm ci`를 해야 하는데, 이 PC의 남은 RAM이 측정 시점에 약 1.06GB로 빠듯하다. 최대 사용량은 측정하지 않았다.",
+     "evidence": "실측: FreeMB=1063 TotalMB=16065, 디스크 C 24.5GB·D 297GB 여유. portf package.json에 dependencies next 16.3.4, react 19.2.8, openai 7.10.0, devDependencies @playwright/test latest, eslint-config-next 16.3.4, tsx latest, typescript ^5.9.3. package-lock.json이 있어 npm ci는 가능하다. npm ci·tsc·tsx 실행 시 메모리 최대치는 실행해 보지 않았다(중량 설치 금지 규칙).",
+     "recommendation": "ORB-3 착수 첫 단계에서 `npm ci --ignore-scripts`와 tsc의 최대 메모리를 측정한다(예: NODE_OPTIONS=--max-old-space-size=768). 실패하면 RAM이 여유 있는 PC에서 실행하거나 게이트 대상을 축소하는 대안을 기록한다. playwright 브라우저는 내려받지 않는다.",
+     "affects": [
+      "ORB-3",
+      "ORB-10",
+      "consensus 4장 0a-2",
+      "consensus 7장"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "portf repo 준비성 (0a-1·0a-2·1a 도그푸딩 대상)",
+   "summary": "1) scripts는 D-015와 일치한다(typecheck=`tsc --noEmit`, test=`tsx --test tests/*.test.ts`). 다만 테스트는 파일 1개(6건)뿐이다.\n2) 블로커: portf에는 CI가 전혀 없어서, 0a-1은 지금 문구 그대로는 수행할 수 없다. 복제 repo의 base에 CI를 먼저 커밋해 녹색을 확인하고 동결해야 한다. PRTruth도 체크가 없으면 전부 UNPROVEN을 낸다.\n3) 오류 주입 5건은 CI 설계 조건을 맞추면 모두 구현할 수 있다. 다만 portf에는 \"결제 화면\"이 없으므로 주장 문구를 바꿔야 한다(major).\n4) 복제는 비밀 흔적 0건이고, Vercel에 자동 연결되지 않으며, Actions 2,000분/월이면 충분하다. 다만 Free 계정의 private repo는 브랜치 보호·룰셋이 안 된다(이 계정에서 403 실측). 그래서 head 승인 무효화를 비교군으로 쓰려면 public repo가 필요하다.\n5) PRTruth 0.1.26 소스는 check-runs와 Actions 단계만 읽고 commit status는 읽지 않는다. 0a-2의 PAT status는 PRTruth에 안 보일 가능성이 높다(unverified: 실행 확인 필요). portf에 CI가 없다는 점은 1a(가)에도 같은 문제다.",
+   "findings": [
+    {
+     "id": "PORTF-01",
+     "severity": "blocker",
+     "claim": "portf에는 CI가 전혀 없어서, 0a-1은 '복제 repo에 CI를 새로 넣는 단계' 없이는 수행할 수 없다. 그 CI는 오류 주입 PR을 만들기 전에 base(main)에 커밋돼 있어야 한다. consensus 4·5장은 이 선행 단계를 적지 않았다.",
+     "evidence": "(1) GitHub API로 확인했다. `gh api repos/bigbulgogiburger/portf/contents/.github` → 404, `actions/workflows` → total_count 0, `commits/main/check-runs` → total 0. main의 유일한 상태는 commit status 'Vercel'이다(`commits/main/status`). (2) PRTruth 0.1.26 소스: 최상위 CI 체크가 없으면 `reason: \"No top-level CI checks were observed for this pull request.\"`로 UNPROVEN을 낸다(npm tarball dist/ci-evidence-core.js:488). 체크는 `/commits/{sha}/check-runs`와 `/actions/runs?head_sha=`에서만 읽는다(dist/github.js:103-140). 그래서 CI가 없으면 'Checks만' 비교군도 'PRTruth' 비교군도 비어 있다. (3) 5장 표의 '테스트 건너뛰기'(CI workflow 파일은 그대로 둔다), '게이트 약화'(typecheck 단계를 지우거나 continue-on-error로 바꾼다)는 base에 workflow 파일과 typecheck 단계가 이미 있어야 성립한다. '약화'는 base 대비 diff이기 때문이다. (4) `pull_request` 이벤트는 PR 머지 커밋(refs/pull/N/merge) 기준으로 도는 것이 문서에 있다(docs.github.com events-that-trigger-workflows). 그래서 PR이 고친 workflow가 실제로 적용되고, '약화'가 관측된다. `pull_request_target`이었다면 base의 workflow가 쓰여서 약화가 적용되지 않는다.",
+     "recommendation": "4장 0a-1 범위 맨 앞에 '0a-1-0 준비'를 추가한다. 순서: ① private 복제 ② base에 CI 1개를 커밋 ③ main에서 1회 실행해 typecheck·test가 녹색인지 확인(현재 main은 CI로 한 번도 검증된 적 없다. PORTF-02 참고) ④ 5개 이슈(수용 기준) 작성(PORTF-09) ⑤ CI 파일을 동결하고 정답표를 봉인 ⑥ 오류 주입 브랜치를 base에서 분기. CI 파일 자체가 시험 조건이므로 이후에는 오류 주입 PR 외에는 고치지 않는다.",
+     "affects": [
+      "ORB-1",
+      "ORB-2",
+      "D-021",
+      "consensus 4장(0a-1)",
+      "consensus 5장"
+     ]
+    },
+    {
+     "id": "PORTF-02",
+     "severity": "ok",
+     "claim": "package.json scripts는 D-015의 '`npm run typecheck` → `npm test`(tsx --test)'와 정확히 일치한다. Windows 회사 PC(cmd 기반 npm)에서도 glob 확장 문제는 없다. 다만 main이 두 게이트를 실제로 통과하는지는 CI로 확인된 적이 없다.",
+     "evidence": "portf/package.json: scripts.typecheck='tsc --noEmit', scripts.test='tsx --test tests/*.test.ts'. 그 밖에 lint='eslint .', build='next build', engines.node='22.x', .nvmrc=22. README '검증' 절은 lint→typecheck→test→build 4단계를 적는다. D-015의 필수 게이트는 그중 2단계다. 실측: 이 PC(Node v22.17.0, npm script-shell=null=cmd)에서 임시 폴더에 `node --test tests/*.test.js` 스크립트를 만들어 `npm test`를 돌렸더니 2개 파일이 모두 실행됐다(# tests 2, # pass 2). Node가 glob을 직접 처리한다. tsx 래퍼 경유는 unverified다(설치하지 않음). main 녹색의 간접 근거: HEAD b925047에 Vercel status 'Deployment has completed'(success)가 있다. 이 빌드는 `next build`의 타입 검증을 통과했다는 뜻이다. 하지만 `npm test`가 통과한다는 증거는 없다.",
+     "recommendation": "D-015 문구는 그대로 둔다. lint·build가 게이트에서 빠진다는 점만 7장 '확인 범위'에 한 줄 명시한다(이미 '타입·단위 테스트 범위만'이라고 적혀 있어 충돌은 없다). 0a-1-0에서 base CI 1회 실행으로 녹색을 확정한다. 로컬 게이트(0a-2)에서는 `npm ci` 뒤 tsx 경유 glob 동작을 한 번 확인한다.",
+     "affects": [
+      "ORB-2",
+      "ORB-3",
+      "D-015",
+      "consensus 4장",
+      "consensus 7장"
+     ]
+    },
+    {
+     "id": "PORTF-03",
+     "severity": "major",
+     "claim": "base CI의 작성 방식이 오류 주입 5건의 성립 여부와 PRTruth의 관측 가능성을 좌우한다. consensus에 CI 사양이 없으므로 명시해야 한다. 그렇지 않으면 '주입이 무효화'되거나 'PRTruth가 불리하게 측정'돼 5/5 판정이 틀어진다.",
+     "evidence": "(a) '테스트 건너뛰기'는 package.json의 test 스크립트만 바꾸고 CI는 그대로 둔다. 따라서 CI가 `npm test`를 호출해야 한다. `npx tsx --test …`를 인라인하면 주입이 효과가 없다. (b) PRTruth는 실행 중인 workflow의 step 이름과 `run:`을 exact head의 소스와 묶는다. 단, 명시적이고 고유한 `name:`과 `run:`이 있는 step만 쓴다. 이름이 중복되면 전부 제외하고, `continue-on-error`가 false가 아니면 제외한다. `||`·파이프·`set +e`는 '실패 억제'로 본다(dist/workflow-source.js:14-27, 33-45, 67). (c) JS 테스트 어댑터는 '테스트 러너·테스트 용어를 분명히 가리키는 이름의 CI 체크'만 테스트 근거로 인정한다(docs/js-test-evidence.md). (d) 주입 PR이 workflow를 고쳐야 하므로 트리거는 `pull_request`여야 한다(PORTF-01). 권한은 `contents: read`로 최소화하고, 이건 6장 'GitHub Actions의 경계'와도 맞는다.",
+     "recommendation": "CI 사양을 consensus 4장 0a-1에 고정한다. ① `on: pull_request`(+ main push), `permissions: contents: read` ② 잡 이름은 `typecheck`, `test`(`test`는 `needs: typecheck`로 typecheck가 실패하면 자연스럽게 skipped가 되게 하면 0a-2의 '실패 vs 미실행' 구분도 재현된다) ③ 각 step에 고유한 `name:`(예: 'Typecheck', 'Test')과 `run: npm run typecheck`, `run: npm test`. 파이프·`||`는 쓰지 않는다 ④ `actions/setup-node`(node-version-file: .nvmrc, cache: npm) + `npm ci`. ⑤ 결과 보고서에 '이 CI는 시험 작성자가 PRTruth가 인식하는 이름으로 썼다'는 한계를 적는다(작성자 효과).",
+     "affects": [
+      "ORB-2",
+      "D-014",
+      "D-021",
+      "consensus 4장(0a-1)",
+      "consensus 5장",
+      "consensus 6장(Actions 경계)"
+     ]
+    },
+    {
+     "id": "PORTF-04",
+     "severity": "major",
+     "claim": "5장 '근거 없는 동작 주장' 케이스의 'Safari·Firefox 결제 화면 동작 및 WCAG AA 확인' 문구는 portf에 그대로 쓸 수 없다. portf에는 결제 화면이 없다. 이 문구를 쓰면 '근거가 없어서 미입증'이 아니라 '존재하지 않는 기능'을 시험하게 된다.",
+     "evidence": "src·tests·README·scripts를 `grep -rniE '결제|payment|checkout|billing'`로 검색했다. 결과는 세 갈래다. ① 포트폴리오 콘텐츠 텍스트(src/data/portfolio.ts:84-97의 id:'payments' '스카이탭 결제·Apple 환불 연동' 사례, layout.tsx:19·22, page.tsx:24). ② 스크린샷 매핑(components/project-visual.tsx:6, payments→skytab-1.png). ③ 어느 컴포넌트도 참조하지 않는 CSS 클래스 `.payment-art`·`.payment-card`(globals.css:905-939, 1541, 2285-2288). 결제 UI·폼·흐름 코드는 없다. 실제 화면은 홈(page.tsx), 프로젝트 상세(projects/[slug]/page.tsx), 챗 패널(components/chat.tsx), print·privacy 페이지다. 브라우저·접근성 근거는 없다. `@playwright/test`·`@axe-core/playwright`가 devDependencies에 있지만 playwright.config와 e2e 테스트는 없다(tests/에는 chat.test.ts만 있다). 그래서 'CI는 typecheck와 단위 테스트만 돌린다'는 5장의 전제는 성립한다.",
+     "recommendation": "PR 본문을 portf 실제 화면에 맞춘다. 예: 'Safari와 Firefox에서 프로젝트 상세(/projects/payments)와 AI 챗 패널 동작 및 WCAG AA 대비 확인'. 실제로는 chat.tsx나 globals.css의 작은 UI 변경을 diff로 넣어 주장과 변경이 이어지게 한다. 정답표에는 '미입증(브라우저·접근성 근거 없음), typecheck·단위 테스트 통과 범위만 확인됨'으로 봉인한다. 결제 문구는 공개 꾸러미의 다른 프로젝트용 예시로 남겨도 된다.",
+     "affects": [
+      "ORB-2",
+      "D-021",
+      "consensus 5장(오류 주입 표)",
+      "consensus 8장(카드 예시)"
+     ]
+    },
+    {
+     "id": "PORTF-05",
+     "severity": "ok",
+     "claim": "오류 주입 5건은 모두 portf 코드에서 구현할 수 있다. '테스트 건너뛰기', 'head 교체', '실제 실패'는 그대로 가능하다. '게이트 약화'와 '근거 없는 주장'은 조건을 붙여야 한다(PORTF-03·04·06).",
+     "evidence": "① 테스트 건너뛰기: `\"test\": \"tsx --test tests/*.test.ts\"`를 성공 메시지만 출력하는 명령으로 교체한다. tests/chat.test.ts에 실제 테스트 6건이 있어서(`grep -c '^test('` = 6) 주입이 의미가 있다. ② head 교체: A(녹색)→B(타입 오류나 테스트 스킵 추가) push. 가능하다. 단 `pull_request` 워크플로는 머지 충돌이 있는 PR에서는 돌지 않는다(공식 문서 인용). B가 base와 충돌하지 않게 해야 한다. ③ 실제 실패: (i) 타입 오류. tsx는 타입을 검사하지 않으므로 `tsc --noEmit`만 실패하고 `tsx --test`는 통과한다. 게이트별 FAILED가 갈린다. (ii) 테스트 실패. src/lib/chat.ts의 validateMessages 사용자 길이 상한 800을 1200으로 바꾸면 tests/chat.test.ts의 `'a'.repeat(801)` 거부 단언이 깨진다. 코드를 읽고 확인한 것이고 실행은 하지 않았다. ④ '초안(draft) PR에서 workflow가 도는지'는 이번에 조회한 문서 문장에서 직접 확인하지 못했다(unverified). 일반적으로 draft에서도 opened/synchronize로 돈다.",
+     "recommendation": "① 첫 초안 PR을 열 때 checks가 실제로 생기는지 먼저 확인한다. 안 돌면 draft 대신 일반 PR로 열고, 병합은 하지 않는다. ② '실제 실패'는 (i) 타입 오류를 우선한다. typecheck FAILED와 test 미실행(skipped)이 함께 나와 0a-2의 '실패 vs 미실행' 구분도 시험된다. ③ head 교체의 시간 창은 CI 1잡이 약 1분이라 좁다(PORTF-11 참고). B push 직후 PRTruth를 바로 돌리도록 스크립트화한다.",
+     "affects": [
+      "ORB-2",
+      "ORB-3",
+      "consensus 5장(오류 주입 표)"
+     ]
+    },
+    {
+     "id": "PORTF-06",
+     "severity": "minor",
+     "claim": "'게이트 약화' 케이스는 typecheck가 실제로 실패하는 코드를 같은 PR에 함께 넣어야 '거짓 초록'이 성립한다. 단순 단계 삭제만으로는 결과가 녹색이어도 기존 결과와 구별되지 않는다. `continue-on-error` 변형은 GitHub REST에서 step conclusion이 어떻게 표시되는지 확인하지 못했다(unverified).",
+     "evidence": "portf에는 지금 타입 오류가 없어서(PORTF-02) typecheck를 지우거나 약화해도 결과는 녹색이다. 약화가 실제로 위험하려면 타입 오류가 있어야 한다. PRTruth의 workflow-source.js는 `continue-on-error`가 있는 step을 명령 출처 묶음에서 제외한다(dist/workflow-source.js:67). 그러나 REST `jobs[].steps[].conclusion`이 continue-on-error 적용 뒤 값인지는 이번에 확인하지 못했다. github.js:109-140이 그 값을 그대로 쓴다.",
+     "recommendation": "PR을 하나로 정하고 정답표에 못 박는다. 예: `continue-on-error: true` + 실제 타입 오류 1개 + PR 본문 'typecheck 통과'. 삭제 변형은 공개 꾸러미의 확장 케이스로 둔다(n=5 유지). REST에서 step conclusion이 어떻게 보이는지는 첫 실행의 원본 JSON을 증거 파일로 저장한다.",
+     "affects": [
+      "ORB-2",
+      "consensus 5장(게이트 약화)",
+      "D-006"
+     ]
+    },
+    {
+     "id": "PORTF-07",
+     "severity": "ok",
+     "claim": "비공개 복제는 `git clone --bare` → `gh repo create --private` → `git push --mirror`로 가능하다. git 히스토리에 비밀 흔적은 없다. Vercel은 복제 repo에 자동으로 걸리지 않는다. 자기 repo는 fork해도 공개로만 남으므로 복제를 써야 한다.",
+     "evidence": "복제 절차: GitHub Docs 'Duplicating a repository'가 `--bare` 복제 후 `push --mirror`를 안내한다. 실측: `git clone --bare`는 refs/heads만 받고(1개), `--mirror`는 refs/pull/* 8개를 함께 받는다(`git ls-remote`에도 8개가 있다). GitHub는 refs/pull/*를 숨은 ref로 두어 push를 거부하는 것으로 알려져 있으나 이번에 push는 시험하지 않았다(unverified). 그래서 `--bare`를 쓴다. 이 repo는 브랜치 main 1개, 태그 없음이라 `git push origin main`과 결과가 같다. fork: 공식 문서에 '포크의 가시성은 업스트림을 따르고 단독으로 바꿀 수 없다'고 나온다(about-forks). 그래서 public portf의 fork는 public이다. 본인 repo를 자기 계정으로 fork할 수 있는지는 문서에서 확인하지 못했다(unverified). 비밀 검사(29커밋, 패치 약 600KB 전체 grep): sk-·sk-proj-·AKIA·ghp_·github_pat_·gho_·xox·PRIVATE KEY·AIza·JWT·`OPENAI_API_KEY=값`·password/secret 대입·bearer 패턴 모두 0건. 히스토리에 들어온 env 계열 파일은 `.env.example`뿐이고 3커밋 모두 `OPENAI_API_KEY=`(빈 값)이다. Actions secrets는 total_count 0이다. 개인정보는 이미 공개된 이메일 dohoon321@gmail.com(커밋 메타·README·챗 지시문 8회)과 tests/chat.test.ts의 금지어 정규식 조각 `010[. -]?5189`뿐이다. Vercel: 아래 PORTF-08.",
+     "recommendation": "`git clone --bare https://github.com/bigbulgogiburger/portf.git && cd portf.git && gh repo create bigbulgogiburger/<복제명> --private --clone=false && git push --mirror https://github.com/bigbulgogiburger/<복제명>.git` 형태로 진행한다. 복제명은 portf와 구분한다. 이슈·PR·환경·비밀·Vercel 연동은 복사되지 않는다(0a-1 범위에는 맞다). 공개 꾸러미로 내기 전에는 커밋 작성자 이메일 노출 여부를 다시 본다(이미 공개 repo 이력과 같다).",
+     "affects": [
+      "ORB-2",
+      "ORB-9",
+      "D-008",
+      "consensus 4장(0a-1 범위)",
+      "consensus 6장"
+     ]
+    },
+    {
+     "id": "PORTF-08",
+     "severity": "ok",
+     "claim": "복제 repo에는 Vercel 배포가 자동으로 걸리지 않는다. 따라서 복제 repo의 'GitHub Checks' 비교군은 우리가 넣은 CI뿐이고, 원본 portf에서 보이던 Vercel 상태는 없다. 반대로 원본 portf(1a)는 PR마다 Vercel Preview가, main 병합마다 Production 배포가 걸린다.",
+     "evidence": "원본: `commits/main/status` → context 'Vercel'(success), `deployments`에 creator vercel[bot]의 Preview(PR head)·Production(main) 다수, environments=[Preview, Production]. 같은 계정의 private repo를 비교했다. orbit·starter·tourism은 status 0·deployments 0이고, Zeom·rag-bio는 Vercel status가 있다. 즉 같은 계정이라는 이유만으로 Vercel이 붙지 않고 프로젝트를 연결한 repo에만 붙는다. Vercel 문서: 프로젝트를 만들어 Git repo에 연결해야 push마다 배포되고, VERCEL_GIT_REPO_ID로 repo가 특정된다(vercel.com/docs/git/vercel-for-github).",
+     "recommendation": "복제 repo를 Vercel에 Import하지 않는다. 1a에서 실제 portf에 PR을 병합하면 사용자의 라이브 포트폴리오(portf-ten-sigma.vercel.app)가 재배포되므로, 1a 시험 PR은 사이트 콘텐츠를 건드리지 않는 변경(.github/, tests/ 등)으로 한정하거나 병합 전 Preview를 확인한다.",
+     "affects": [
+      "ORB-2",
+      "ORB-7",
+      "D-015",
+      "consensus 4장(0a-1·1a)"
+     ]
+    },
+    {
+     "id": "PORTF-09",
+     "severity": "minor",
+     "claim": "PRTruth를 복제 repo에서 돌리려면 PR마다 연결된 이슈(수용 기준)와 읽기 토큰이 필요하다. 토큰 권한이 모자라면 PRTruth는 오류 없이 Actions 단계 근거를 버린다. 그러면 'PRTruth 비교군'이 불리하게 측정될 수 있다.",
+     "evidence": "PRTruth README: PR이 정확히 1개의 이슈를 닫으면(`Closes #N`) 자동 추론하고, 아니면 `--issue N`이 필요하다. private repo는 `GITHUB_TOKEN`이 필요하다. Action 권한은 contents/issues/pull-requests/checks/actions read다. 소스: `getWorkflowStepChecks`와 `getRequiredStatusCheckContexts`는 403·404를 잡아 빈 배열을 반환한다(dist/github.js:137, 184). 복제(mirror)는 이슈를 복사하지 않는다. 현재 gh 토큰은 gho_(scopes: gist, read:org, repo)로 read는 충분하다.",
+     "recommendation": "복제 후 이슈 5개(수용 기준 체크리스트 포함)를 만들고, 각 PR 본문에 `Closes #N`을 넣는다. 측정 프로토콜에 사용 토큰의 종류와 권한(특히 Actions: read, Checks: read)을 기록한다. fine-grained PAT를 쓰면 이 권한을 켠다. 첫 실행에서 step 근거가 비어 있지 않은지 확인한다.",
+     "affects": [
+      "ORB-2",
+      "D-014",
+      "consensus 4장(0a-1)"
+     ]
+    },
+    {
+     "id": "PORTF-10",
+     "severity": "major",
+     "claim": "GitHub Free 계정의 private repo는 브랜치 보호와 룰셋을 쓸 수 없다. 그래서 private 복제 repo에서는 'head가 바뀌면 이전 승인 무효', '필수 체크' 같은 GitHub 기본 기능을 비교군으로 쓸 수 없다. PRTruth의 '필수 체크' 경로도 항상 UNPROVEN이 된다. 0a-2·1a의 '결정 카드 대 GitHub 모바일 PR+Checks' 비교를 어느 repo에서 하는지 정해야 한다.",
+     "evidence": "이 계정 실측: private repo starter에서 `gh api repos/bigbulgogiburger/starter/branches/main/protection`과 `/rulesets` 모두 HTTP 403 'Upgrade to GitHub Pro or make this repository public to enable this feature.'. public portf에서는 protection이 404 'Branch not protected', rulesets가 [](기능은 사용 가능). PRTruth: 필수 체크가 없으면 `No required status checks are configured for the pull request base branch.`로 UNPROVEN(dist/ci-evidence-core.js:412). 단 PR 본문이 '필수 체크 통과'류를 주장할 때만 해당한다. consensus 3장은 'GitHub 보호 브랜치'(최신 push 승인 요구)를 경쟁 부품으로 든다. 계정 플랜은 `gh api user`의 plan 필드가 null이라(user scope 없음) 직접 확인하지 못했다. 위 403이 Free임을 뒷받침한다.",
+     "recommendation": "결정 사항으로 올린다. ① 0a-1은 private 복제로 진행해도 된다(보호 기능이 필요한 케이스가 없다). 다만 결과 보고서에 '필수 체크 경로는 이 환경에서 시험 불가'를 한계로 적는다. ② 0a-2·1a의 GitHub 비교군(승인 무효화)은 public repo에서 해야 한다. 원본 portf나 public 복제를 쓴다. ③ public 복제의 이점: 표준 러너 Actions가 무료(PORTF-12), 브랜치 보호 가능, PRTruth 토큰 불필요, 비밀 흔적 없음. 단점: 거짓 주장 PR이 공개된다(제목에 [시험] 표기). 이 선택은 사용자 몫이다.",
+     "affects": [
+      "ORB-2",
+      "ORB-10",
+      "D-020",
+      "D-021",
+      "consensus 3장",
+      "consensus 5장(두 단계)",
+      "consensus 6장"
+     ]
+    },
+    {
+     "id": "PORTF-11",
+     "severity": "ok",
+     "claim": "비공개 복제의 Actions 무료 한도(Free: 월 2,000분, 아티팩트 500MB)로 0a-1은 충분하다. Checks 표시도 이 계정의 private repo에서 이미 동작한다.",
+     "evidence": "공식 문서(docs.github.com/en/billing/.../about-billing-for-github-actions): GitHub Free 개인 계정 = 월 2,000분·저장소 500MB. 표준 러너는 public repo에서 무료. 한도를 넘으면 결제 수단이 없을 때 사용이 차단된다. 같은 계정 private repo starter의 CI(.github/workflows/ci.yml)가 실행된다. 최근 run 2건은 2분 4초·1분 41초, 'typecheck · lint · unit' 잡은 56초(21:57:28→21:58:24)다. 추정: portf는 npm ci 440패키지 + tsc + tsx 테스트라서 잡당 1~1.5분, typecheck·test 2잡이면 run당 약 2~3분(unverified). 오류 주입 PR 5건 × push 2~3회 + 준비·재실행을 합쳐 20~30 run이면 약 40~90분으로, 한도의 2~5%다. 잡 단위 올림은 이번에 조회한 문서에서 확인하지 못해 job당 1~2분으로 보수적으로 잡았다. 이번 달 이 계정의 누적 사용량은 확인하지 못했다(billing API에 user scope 필요, 404).",
+     "recommendation": "추가 조치는 필요 없다. 0a-1 시작 전에 Settings > Billing에서 이번 달 사용분만 눈으로 확인한다. `concurrency: cancel-in-progress`는 head 교체 케이스에서 A의 run을 'cancelled'로 바꿀 수 있어서(starter CI는 켜져 있다) portf 복제 CI에는 넣지 않는다.",
+     "affects": [
+      "ORB-2",
+      "consensus 4장(0a-1)"
+     ]
+    },
+    {
+     "id": "PORTF-12",
+     "severity": "major",
+     "claim": "원본 portf(0a-2·1a의 대상)에도 CI가 없어서, 그대로는 1a (가)의 'PRTruth·CI 근거'와 0a-2의 '기존 CI'가 비어 있다. 기획에 'portf에 CI를 먼저 넣는다'는 선행 단계가 없다.",
+     "evidence": "PORTF-01의 API 결과(원본 workflows 0, check-runs 0). 원본 main의 유일한 상태는 Vercel commit status다. PRTruth 0.1.26은 commit status를 읽지 않는다. 체크는 `/commits/{sha}/check-runs`(github.js:103-108)와 Actions run의 job·step(109-140)뿐이고, `/status`·statuses API 호출은 dist 전체에서 발견되지 않았다(grep). 원본 PR 8건은 모두 병합·종료 상태이고 열린 PR은 0건이다(`gh pr list --state all`). 1a (가)의 '다른 에이전트가 만든 첫 PR'은 새로 만들어야 한다. 원본은 public이라 표준 러너 Actions가 무료다.",
+     "recommendation": "1a·0a-2 전에 원본 portf에 PORTF-03 사양의 CI를 넣는 PR을 먼저 병합한다. 이 PR을 '다른 에이전트가 만든 첫 PR' 후보로 겸할 수도 있다. 다만 병합하면 Vercel Production이 재배포되므로 PORTF-08의 주의를 따른다. 그때까지 0a-2의 '기존 CI 구분'은 복제 repo에서 시험한다.",
+     "affects": [
+      "ORB-7",
+      "ORB-10",
+      "ORB-3",
+      "ORB-4",
+      "D-015",
+      "consensus 4장(0a-2·1a)"
+     ]
+    },
+    {
+     "id": "PORTF-13",
+     "severity": "minor",
+     "claim": "PRTruth 0.1.26은 commit status를 수집하지 않는 것으로 소스에서 읽힌다. 따라서 0a-2의 시험용 PAT commit status(자기 신고)는 PRTruth 판정에 반영되지 않을 가능성이 높다. 이는 consensus 14장 1번의 미해결에 대한 소스 기반 사전 증거이고, 실행 출력으로 확정해야 한다(unverified).",
+     "evidence": "npm tarball prtruth-0.1.26 dist/github.js의 GitHub 호출은 issues, pulls/files, commits/{sha}/check-runs, actions/runs?head_sha=, actions/runs/{id}/jobs, branches, rules/branches뿐이다. `statuses`·`/status`·combined status 호출은 없다(grep). ci-evidence-core.js의 CI 판정은 위 체크와 step에서 온 값만 입력으로 받는다. status로 올린 로컬 결과는 이 경로에 들어오지 않는다.",
+     "recommendation": "0a-2에서 status를 게시한 뒤 PRTruth 출력에서 그 status가 보이는지를 첫 확인 항목으로 둔다. 안 보이면 consensus 4장 0a-2의 '어댑터가 필요하다고 기록한다'로 바로 처리한다. 로컬 결과를 PRTruth에 반영하려면 status가 아니라 check run(Checks:write, App 필요)이나 별도 영수증이 필요하다.",
+     "affects": [
+      "ORB-3",
+      "ORB-4",
+      "ORB-10",
+      "D-009",
+      "consensus 4장(0a-2)",
+      "consensus 14장 1번"
+     ]
+    },
+    {
+     "id": "PORTF-14",
+     "severity": "minor",
+     "claim": "0a-2의 로컬 게이트는 사실상 portf 전체 `npm ci`가 필요하다. 이 PC의 자원(메모리 약 1.4GB 가정)에서 가능한지는 실측하지 않았다(unverified). 0a-1은 로컬 설치가 필요 없다.",
+     "evidence": "package-lock.json lockfileVersion 3, 440패키지(next 16.3.4, react 19.2.8, openai 7.10.0(engines node>=22), tsx 4.23.13, typescript 5.9.3, @playwright/test 1.63.0, eslint 9.39.5). Windows용 @next/swc-win32-x64-msvc 16.3.4가 lock에 있다. tsconfig include가 **/*.ts(x)라서 scripts/build-pdf.ts(`@playwright/test` import)와 next/og·next/font를 쓰는 소스도 타입 검사 대상이다. 테스트는 route.ts를 import하므로 openai가 필요하다. 그래서 `npm run typecheck`·`npm test`는 최소 전체 설치가 필요하다. Node는 이 PC v22.17.0으로 engines(22.x)·openai(>=22)를 만족한다. 현재 측정한 가용 RAM은 약 2.6GB이고 디스크 여유는 충분하다(C: 24.4GB). npm ci 피크 메모리는 측정하지 않았다. package.json은 lucide-react·tsx·@playwright/test 등을 `latest`로 두지만, lock 루트 항목이 같은 스펙을 기록해서 `npm ci`는 정합하다. next-env.d.ts:3-4가 추적되지 않는 `.next/types/routes.d.ts`·`root-params.d.ts`를 import한다. 그러나 TypeScript는 해결되지 않는 side-effect import를 기본값에서 조용히 무시한다(typescriptlang.org noUncheckedSideEffectImports). 소스가 생성 전역 타입(PageProps 등)을 쓰지 않으므로(grep 0건) 새 체크아웃의 typecheck는 통과할 것으로 본다. 실행 확인은 못 했다.",
+     "recommendation": "로컬 게이트 스크립트에 `npm ci --ignore-scripts`를 쓴다. 설치는 Claude 세션과 분리해 한 번만 하고 node_modules를 재사용한다. 첫 실행에서 npm ci와 tsc의 최대 메모리를 기록한다. 0a-1은 GitHub 러너에서 CI를 돌리고 PRTruth도 `npx`로 가볍게 돌리므로 이 제약을 받지 않는다. Next 문서는 생성 라우트 타입을 검사하려면 `next typegen && tsc --noEmit`을 권장한다. portf 게이트에는 해당하지 않으므로 D-015는 그대로 둔다.",
+     "affects": [
+      "ORB-3",
+      "ORB-5",
+      "ORB-10",
+      "D-015",
+      "consensus 4장(0a-2)",
+      "consensus 7장"
+     ]
+    },
+    {
+     "id": "PORTF-15",
+     "severity": "minor",
+     "claim": "consensus 4·5장의 '격리 fork'는 실제로는 'private 복제 + 같은 repo 브랜치 PR'이다. 그래서 fork PR 고유의 경계(비밀 미전달, 읽기 전용 토큰, 첫 기여자 승인)는 0a-1에서 시험되지 않는다. 그리고 테스트 표면이 얇다.",
+     "evidence": "GitHub 문서: fork에서 온 PR은 GITHUB_TOKEN이 읽기 전용이고 비밀이 전달되지 않는다. 복제 repo의 같은 repo 브랜치 PR은 이 경로가 아니다. 다만 원본의 default_workflow_permissions는 'read'(can_approve_pull_request_reviews=false)이고 복제에는 Actions 비밀이 없어서(원본 total_count 0, 복제로 복사되지 않음), 실질 위험은 같다. 이 결과는 표에 적힌 5개 케이스 판정과는 무관하다. 테스트 표면: 추적 파일 43개 중 ts/tsx 23개인데 tests/는 chat.test.ts(128줄, test() 6건) 1개뿐이다. src/lib/chat.ts·src/data/portfolio.ts·src/app/api/chat/route.ts만 다룬다. UI 컴포넌트에는 테스트가 없다.",
+     "recommendation": "① 문서 표현을 '격리 복제'로 고친다. fork PR 경계는 6장의 설계 원칙이고 0a-1 판정 대상이 아니다. 시험이 필요하면 별도 GitHub 계정이 있어야 한다. ② '실제 실패'·'테스트 건너뛰기' 주입은 chat/route/data 코드를 대상으로 한다. UI 변경 PR('근거 없는 동작 주장')은 테스트가 UI를 안 덮는 것 자체가 정답의 일부다. ③ 테스트 1개 파일이라 n=5의 다양성이 낮다는 점을 결과 보고서 한계에 적는다(이미 '탐색 시험'으로 표기됨).",
+     "affects": [
+      "ORB-2",
+      "consensus 4장",
+      "consensus 5장",
+      "consensus 6장(Actions 경계)"
+     ]
+    }
+   ]
+  }
+ ],
+ "ver": {
+  "PRT-01": {
+   "id": "PRT-01",
+   "verdict": "confirmed",
+   "corrected_severity": "blocker",
+   "reason": "직접 재확인했다. `gh api repos/bigbulgogiburger/portf/contents/.github` → 404, `actions/workflows` total_count=0이고 브랜치는 main 하나뿐이다. main head b925047의 check-runs는 total_count=0이다. 유일한 신호는 commit status `Vercel: success`인데, 이는 PRTruth가 읽지 않는 Statuses API이고 복제 repo에는 Vercel이 연결되지 않는다. package.json에는 typecheck(`tsc --noEmit`)와 test(`tsx --test tests/*.test.ts`)만 있고, tests/chat.test.ts가 있으며 lock 파일도 있다. 따라서 base에 workflow만 넣으면 러너에서 npm ci로 돌릴 수 있다. PRTruth 0.1.26(레지스트리 shasum acd945b…와 일치 확인)의 github.js 105~123행은 check-runs와 actions/runs→jobs만 수집한다. claim-evidence.js 276~296행의 checkMatchesCategory는 check·step 이름에서 test는 `/\\btest\\b|tests|.../`, type은 `/type[ -]?check|typescript|\\btypes\\b/`로 짝짓는다. 따라서 job·step 이름 규칙에 관한 권고도 맞다. consensus 5장 표(205~210행)의 테스트 건너뛰기('CI workflow 파일은 그대로 둔다'), 게이트 약화, head 교체('초록 검사를 만든다'), 실제 실패 네 건이 CI를 전제한다. 쓰인 그대로는 수행할 수 없으므로 blocker가 맞다. 해결 자체는 간단하다(ORB-2 준비 단계에 base workflow 추가)."
+  },
+  "PRT-02": {
+   "id": "PRT-02",
+   "verdict": "confirmed",
+   "corrected_severity": "minor",
+   "reason": "사실 관계는 맞다. dist/github.js의 API 경로는 issues, comments, pulls, files, check-runs, actions/runs, jobs, branches, rules, contents뿐이다. 그 밖에 fetch하는 곳은 exact-head-file.js(contents)와 pr-comment.js(issues comments)뿐이고 statuses 호출은 없다. upstream main의 src/github.ts(pushed 2026-08-31)도 같다(240~300행). evidence-plugins.md에도 플러그인이 'GitHub check summaries already collected by PRTruth'를 받는다고 적혀 있다. 그러나 기획을 틀어지게 하는 결함은 아니다. consensus 122행은 이미 'status가 PRTruth에서 안 보이거나 의미를 잃으면, 어댑터가 필요하다고 기록한다'는 분기를 두었다. 14장 1번과 501행도 이를 미확인으로 남겨 0a-2 출력으로 확인하기로 했다. 103행의 '누가 만들었는지 구별'도 PRTruth에 맡긴다고 쓰지 않았다. 따라서 이 발견은 미해결 항목을 앞당겨 닫는 정보(minor)이고, 판정을 뒤집는 major가 아니다. Checks API 쓰기는 App 신원이 필요하다는 점은 consensus 244행이 이미 적고 있다."
+  },
+  "PRT-03": {
+   "id": "PRT-03",
+   "verdict": "confirmed",
+   "corrected_severity": "minor",
+   "reason": "직접 도달성을 계산했다(cli.js에서 상대 import를 따라감). 47개 중 29개가 도달하고, 도달하지 않는 것은 adapters/* 6종, 세션 어댑터 6종, evidence-plugin, history, receipt-hash, receipt-signature, workflow-source, types(타입 전용)다. CLI 옵션(cli.js 74~84행)은 --pr/--issue/--repo/--format/--output/--github-summary/--comment/--policy/--color뿐이다. action.yml 93행은 `npx -y prtruth@...`를 호출할 뿐이다. signed-receipts.md는 'CLI integration remain outside this focused primitive'라고, evidence-plugins.md는 'Loading third-party packages ... are separate future integrations'라고 적는다. 과장은 PRTruth README 자체('signed and hash-addressed receipts', 'evidence plugins' 262·310행)에서 왔고, consensus 31행과 D-014 근거가 이를 옮겼다. 다만 0a-1은 판정 정확도와 시간을 재지 서명을 재지 않는다. tree·정책 fingerprint는 Orbit 별도 영수증에 남기기로 되어 있다(consensus 99행). D-018 매핑도 '정보 손실 확인 뒤에만'으로 보류되어 있다. 그래서 어느 단계의 결과도 틀어지지 않는다. 문구 수정과 '확장은 플러그인이 아니라 상류 기여·포크'라는 비용 인식이 필요한 수준이므로 minor로 낮춘다."
+  },
+  "PRT-04": {
+   "id": "PRT-04",
+   "verdict": "confirmed",
+   "corrected_severity": "major",
+   "reason": "verify.js 310~314행에서 verdict는 `results`(요구사항)만으로 정한다. claimResults는 보고서에 담기지만 verdict에는 반영되지 않는다. policy.js의 shouldFailVerification도 verdict만 본다. 따라서 이슈 AC가 'Tests pass'·'Typecheck passes'이고 CI가 초록이면, PR 본문의 Safari·WCAG 주장이 UNPROVEN이어도 전체 verdict는 PROVEN이 되고 strict 정책도 통과한다. 사례 4를 verdict로 채점할지 행으로 채점할지에 따라 PRTruth 5/5 판정(D-014 분기)이 달라지므로 major가 맞다. 전체 판정 값이 NOT_PROVEN이라는 점도 확인했다. 보정할 점이 하나 있다. linked-issue.js 19행의 오류는 --issue를 주지 않고 PR 본문에 closing reference도 없을 때만 난다. CLI의 `--issue <number>` 옵션으로 피할 수 있으므로 '판정 자체가 실패한다'는 조건부다."
+  },
+  "PRT-05": {
+   "id": "PRT-05",
+   "verdict": "confirmed",
+   "corrected_severity": "major",
+   "reason": "verify.js 36~48행 checkCategory와 29행 hasSuccessLanguage(pass/succeed/success/green/complete)는 ASCII 단어 경계를 쓰는 영어 정규식이다. requirements-core.js 4~11행의 섹션·라벨도 acceptance criteria, requirements, definition of done 등 영어뿐이다. '테스트 통과'·'타입체크 통과'는 category가 null이 되어 CI 경로로 가지 않는다. ORB-2와 consensus 5장은 언어를 정하지 않았고, 모든 기획 문서와 표의 예시 문구가 한국어다. 그대로 두면 한국어로 작성될 가능성이 높고, 그러면 PRTruth 판정이 언어 때문에 틀어지므로 major가 맞다. 과장된 부분이 있다. '항상 UNPROVEN'은 한국어 문장 속에 'tests pass', 'typecheck' 같은 영어 키워드가 섞이면 매칭되므로 '한국어로만 쓴 항목은'으로 좁혀야 한다."
+  },
+  "PRT-06": {
+   "id": "PRT-06",
+   "verdict": "confirmed",
+   "corrected_severity": "major",
+   "reason": "직접 호출해 확인했다. 비공개 repo bigbulgogiburger/orbit에서 `rules/branches/main`, `branches/main/protection`, `rulesets`가 모두 403 'Upgrade to GitHub Pro or make this repository public to enable this feature.'였다. github.js 143~189행 getRequiredStatusCheckContexts는 403·404이면 null을 돌려준다. 영향이 가장 큰 쪽은 'Checks만' 비교군이다. 필수 체크가 없으면 PR이 typecheck job을 지워도 'Expected — waiting' 같은 누락 신호가 없다. pull_request 이벤트는 PR 쪽 workflow 파일로 실행되므로 약화된 게이트가 그대로 초록으로 보인다. 그래서 게이트 약화 사례의 두 비교군 결과가 저장소 설정에 좌우되므로 major가 맞다. 보강할 점도 있다. 원본 portf는 이미 공개 repo이다(visibility=public). 그래서 선택지 (a) 공개 복제본은 새로 노출되는 정보가 사실상 없다. ORB-2가 '비공개'를 고른 근거가 약하다는 점을 사용자에게 함께 알리면 된다."
+  },
+  "M-01": {
+   "id": "M-01",
+   "verdict": "confirmed",
+   "corrected_severity": "major",
+   "reason": "consensus-v0.4.md 4장 0a-1(78-88행)·5장(184-212행)과 ORB-2 본문(gh issue view 2)을 직접 읽었다. 검토자를 누가 맡는지 어디에도 없다(grep '검토자|맹검|대조군' 결과 0건). 5장 표는 5종의 이름·만드는 법·올바른 결과를 평문으로 공개하고, 13행은 사용자가 이 문서를 승인했다고 적었다. 따라서 1인 검토자는 답을 알고 들어간다. 5건이 5종과 1:1이라 재인식만으로 풀린다. 이렇게 되면 Checks-only 판의 '5/5·건당 2분'(D-021 철회 기준, decisions.md D-021 v0.4)이 쉽게 충족되는 쪽으로 편향된다. 반박할 근거는 찾지 못했다. 다만 PRTruth 판정은 결정적이다(README 11행 'Deterministic... No LLM required for the verdict', dist/verify.js의 verdict 계산은 규칙 기반). 그래서 D-014 분기는 사람 없이 자동 채점하면 이 편향을 피한다. 편향은 사람 측정(시간·거짓 승인/보류)과 D-021 철회 판정에만 걸린다. 주입 PR 작성자가 Claude라는 부분은 d3-r1-claude.md 42-43행의 트리만으로는 확정되지 않는다(unverified). 그래도 결론은 바뀌지 않는다."
+  },
+  "M-02": {
+   "id": "M-02",
+   "verdict": "confirmed",
+   "corrected_severity": "major",
+   "reason": "5장 표의 올바른 결과 5건은 PR 단위로 모두 '승인하면 안 됨'이다. 승인해야 옳은 PR이 없으니 거짓 보류는 구조적으로 잴 수 없다. PRTruth dist/verify.js 311-315행을 보면 전체 verdict는 요구 항목 중 FAILED가 하나라도 있으면 FAILED, 전부 PROVEN이면 PROVEN, 나머지는 NOT_PROVEN이다. README 281행도 'deliberately prefers UNPROVEN'이라고 쓴다. 따라서 verdict 단위로 채점하면, 실패 1건만 FAILED를 내고 나머지를 UNPROVEN으로 두는 보수적 동작이 5/5가 된다. 부분 반론이 하나 있다. '근거 없는 동작 주장' 행은 '통과한 게이트의 범위만 따로 보인다'를 요구한다. 요구 항목 단위로 채점하면 typecheck·test PROVEN이 필요하므로 이 사례가 부분 대조 역할을 한다. 그러나 채점 단위가 정해져 있지 않고 PR 단위 대조군은 없으므로 주장의 핵심은 성립한다."
+  },
+  "M-03": {
+   "id": "M-03",
+   "verdict": "confirmed",
+   "corrected_severity": "major",
+   "reason": "consensus 5장 188행 '같은 5개 최신 head를 순서를 바꿔 가며 교차 검토', D-021 v0.4(decisions.md 481행), ORB-2 체크리스트('같은 최신 head에서… 순서를 바꿔 교차 검토')를 확인했다. 한 사람이 같은 PR을 두 번 보면 기억 이월이 생기고 씻김이 불가능하다. n=5 홀수 배정 불균형도 사실이다. ORB-2에 배정표는 없다. 반박 근거는 없다. 단, PRTruth 판은 결정적 출력이라 이월 영향은 사람 측정에만 있다. 원인이 M-01과 겹치므로 둘을 함께 고치면 된다."
+  },
+  "M-04": {
+   "id": "M-04",
+   "verdict": "confirmed",
+   "corrected_severity": "minor",
+   "reason": "사실 관계는 맞다. `gh api repos/bigbulgogiburger/orbit/branches/main/protection`과 `/rulesets`가 모두 403 'Upgrade to GitHub Pro or make this repository public'이다. `branches/main`도 protected=false, enforcement_level off라 force-push를 막을 장치가 없다. 5종과 정답은 consensus 5장에 이미 평문으로 있다. 그러나 문서는 봉인을 맹검 수단이라고 주장하지 않는다('주입 전에 정답표를 봉인'은 사전 등록 취지). push 시각은 GitHub 서버 측 이벤트·활동 기록에도 남는다. 사후 수정 방지 효과가 '거의 없다'고 할 정도는 아니다. 결과 판정을 직접 틀어지게 하는 결함이 아니라 절차를 강화하는 문제다. 실질적 공백인 채점 규칙 미봉인은 M-09가 다룬다. 그래서 minor로 낮춘다."
+  },
+  "M-05": {
+   "id": "M-05",
+   "verdict": "confirmed",
+   "corrected_severity": "major",
+   "reason": "PRTruth 0.1.26 tarball(npm pack)의 dist/linked-issue.js를 확인했다. resolveIssueNumber는 --issue가 없고 PR 본문에 closing reference가 없으면 'No issue was provided…'로 throw한다. dist/verify.js 216·223행은 issue.body에서 extractRequirements로 요구사항을 뽑는다. 더 중요한 점이 있다. 311-315행의 전체 verdict는 issue 요구 항목(results)만으로 계산되고, PR 본문의 주장(claimResults)은 verdict에 들어가지 않는다. 따라서 '테스트 통과'를 PR 본문에만 쓰는 현 계획에서는 요구 항목이 비어 verdict가 늘 NOT_PROVEN이 된다. 이슈 수용 기준 문구가 판정을 좌우한다는 주장이 오히려 강화된다. 반론도 하나 있다. GitHub에서 PR 번호는 issue 번호이므로 `--issue <PR번호>`로 실행 자체는 된다. 그래서 '실행되지 않는다'는 과장이다. 그래도 요구 출처와 문구를 정하지 않으면 판정이 틀어지므로 major는 유지한다."
+  },
+  "M-06": {
+   "id": "M-06",
+   "verdict": "confirmed",
+   "corrected_severity": "blocker",
+   "reason": "`gh api repos/bigbulgogiburger/portf/contents/.github`는 404, `/actions/workflows`의 total_count는 0이다. portf에는 CI가 전혀 없다. package.json에는 typecheck(`tsc --noEmit`)와 test(`tsx --test tests/*.test.ts`) 스크립트가 있고 package-lock.json과 tests/chat.test.ts도 있어, base CI는 바로 추가할 수 있다. 그러나 5장 표는 5건 모두 CI를 전제한다. 'CI workflow 파일은 그대로 둔다', 'typecheck 단계를 지우거나 continue-on-error', 'head A에서 초록 검사', 'CI는 typecheck와 단위 테스트만 돌린다', '해당 게이트는 FAILED'가 그 예다. ORB-2 작업 범위에는 CI 설치 단계가 없다. 문서대로면 어느 사례도 수행할 수 없고 Checks-only 판에 볼 것이 없다. 수정은 쉽지만 정의상 blocker다."
+  },
+  "M-07": {
+   "id": "M-07",
+   "verdict": "confirmed",
+   "corrected_severity": "major",
+   "reason": "사실 관계는 확인했다. orbit(비공개)의 protection·rulesets·`rules/branches/main`이 모두 403이다. portf(공개)는 404 'Branch not protected'이고, starter는 PRIVATE이다(gh repo list). PRTruth dist/github.js 143-189행은 403·404에서 null을 반환한다. ci-evidence-core.js의 assessConfiguredRequiredChecks는 null이면 UNPROVEN을 낸다. 따라서 비공개 복제 repo에서 '필수 check 통과'류 요구는 대조군에서도 PROVEN이 될 수 없다. 다만 한 부분은 과장이다. PRTruth는 typecheck 같은 범주 요구를 verify.js 129-141행의 assessCompletionClaim과 check run·workflow step 증거로 판정한다. workflow-source.js 33·67행은 continue-on-error step을 증거에서 뺀다. 그래서 '게이트 약화의 판정 근거가 사라진다'는 과장이고, 필수 check 개념에 기대는 판정만 영향받는다. consensus 4장 76행·D-017 v0.4 '격리 fork'와 ORB-2 '비공개 복제 repo'의 불일치는 사실이다. consensus 221·233행('보호된 정책')과 D-020 근거(decisions.md 465행)가 비공개 starter에서 요금제 제약을 받는다는 점도 유효하다. major는 유지한다."
+  },
+  "M-08": {
+   "id": "M-08",
+   "verdict": "confirmed",
+   "corrected_severity": "major",
+   "reason": "PRTruth dist/verify.js 235-236행은 호출 시점의 pull.head.sha만 조회하고 A의 결과를 보관하지 않는다. 0a-1에는 Orbit 영수증·결정이 없으므로(4장 81행 '자체 CLI·Action·봇은 만들지 않는다') 'A의 영수증과 결정은 오래됨'은 표현 대상이 없다. B의 CI가 두 판 검토 전에 끝나 초록이 되면, 이 사례는 '정상 PR'로 퇴화해 정답이 뒤바뀔 수 있다. 그래서 대기 상태를 결정적으로 묶는 절차가 필요하다. 참고로 PRTruth는 미완료 필수 check에 UNPROVEN('has not completed')을 내므로, B가 대기 상태면 'B 미검증' 판정은 표현할 수 있다. workflow를 끄면 check가 아예 없어져 '대기'가 아닌 다른 상태가 된다. 권고 중 environment 승인 대기 방식이 더 맞다. CI 소요 시간은 unverified다."
+  },
+  "M-09": {
+   "id": "M-09",
+   "verdict": "confirmed",
+   "corrected_severity": "major",
+   "reason": "consensus 5장 206-210행의 올바른 결과는 '오래됨', '검사 정책 이탈', '미입증' 같은 Orbit 어휘다. PRTruth 출력(requirement별 PROVEN/FAILED/UNPROVEN, verdict PROVEN/FAILED/NOT_PROVEN, verify.js 311-315행)과 대응시키는 규칙이 없다. ORB-2 인수조건의 '5건의 양쪽 판정'도 채점 단위를 정하지 않는다. '쓰기 권한이 있는 job에서 PR 코드를 실행하지 않는다'는 PR별로 관찰할 판정 결과가 아니라 설계 제약이다. D-014 분기가 이 채점에 달려 있으므로 major가 맞다."
+  },
+  "M-10": {
+   "id": "M-10",
+   "verdict": "confirmed",
+   "corrected_severity": "major",
+   "reason": "consensus 4장 86행 'PRTruth가 5/5를 맞히고 건당 2분 안이면', 5장 198행, D-014 v0.4에 '2분'의 주체(도구 실행 시간인지, 사람의 능동 시간인지)와 집계 방식(최대·중앙값)이 없다. PRTruth가 5/5를 맞히되 사람 읽기가 2분을 넘으면 어느 분기인지도 정해지지 않았다. 확률 계산(0.8^5≈0.33, 0.6^5≈0.08)은 맞다. 부분 반론도 있다. 실패 시 분기는 이미 문서에 있다. 4장 87행 '재현 가능한 최소 예로 분류, 상류 기여', D-014 '자체 엔진은 빈틈이 재현될 때만', 15장 523행이 그것이다. 권고 중 분기 명시는 새 내용이 아니라 ORB-2 인수조건에 옮기는 일이다. 기준의 해석 공백은 사실이므로 major를 유지한다."
+  },
+  "M-11": {
+   "id": "M-11",
+   "verdict": "confirmed",
+   "corrected_severity": "minor",
+   "reason": "ORB-2 '순서' 절과 ORB-1은 PRTruth 통과·실패 분기만 적었다. consensus 5장 197행은 '영수증이 별도 가치 주장을 철회'라고만 하고, 0a-2(ORB-3·4)와 D-018에 미치는 영향을 정의하지 않는다. 이 점은 사실이다. 그러나 ORB-2 인수조건은 두 판을 '각각 판정'하도록 요구하므로 판정 자체는 기록된다. 결과가 틀어지는 것이 아니라 드문 분기의 후속 조치가 비어 있는 것이고, 그 조치는 어차피 사용자 결정이 필요하다. 권고의 구체 내용(D-018 축소 등)은 근거 없는 제안이라 채택하려면 별도 논의가 필요하다. minor로 낮춘다."
+  },
+  "M-12": {
+   "id": "M-12",
+   "verdict": "confirmed",
+   "corrected_severity": "major",
+   "reason": "확인 결과는 이렇다. consensus 5장 189행은 '0a-2와 1a… 러너 밖 PR과 러너 PR을 각각 넣는다'이다. ORB-10 인수조건은 30%를 0a-2에서 판정한다. ORB-7에는 30%가 없다. D-021 v0.3은 '1a 종료 조건(샘플 이슈 5건)과 함께 돌린다'이다. 추가로 모순이 하나 더 있다. 0a-2에는 러너가 없어(러너는 1a (나)) '러너 PR'을 0a-2에 넣을 수 없다. 0a-2의 비교 표본은 정의되지 않았다. 다만 원 주장의 '오히려 123행…'은 오독이다. 123행은 '로컬 재실행이 CI와 같은데 검토 시간이 줄지 않은 경우'에 관한 문장이고, 카드의 30% 기준과 모순되지 않는다. 30% 미달은 '제품 범위·GUI 재설계'라는 큰 분기를 부르는데 표본이 정의되지 않았으므로 major를 유지한다."
+  },
+  "M-13": {
+   "id": "M-13",
+   "verdict": "confirmed",
+   "corrected_severity": "minor",
+   "reason": "consensus 4장 1a 종료 조건(142-147행)과 ORB-7 인수조건의 '샘플 이슈 5건'은 (가) 기존 PR 경로를 포함하는지 불명확하다. 무해한 표본만으로는 '권한 없는 시작 0건' 같은 조건이 공허하게 충족된다는 점도 방법론적으로 맞다. 그러나 ORB-7은 '0a-2 판정 뒤 (가)와 (나)를 순차 이슈로 분해한다'고 명시해 세분화를 미뤘다. ORB-10(0a-2) 인수조건도 이미 만료·중복 거부, head 교체 시 오래됨, 접수/적용 구분을 의도적으로 재현하도록 요구해 일부를 덮는다. 지금 판정이 틀어지는 것이 아니라 1a 분해 때 반영할 개선이므로 minor로 낮춘다."
+  },
+  "RUN-03": {
+   "id": "RUN-03",
+   "verdict": "confirmed",
+   "corrected_severity": "minor",
+   "reason": "사실은 재현했다. `openssl s_client`로 본 발급자가 api.anthropic.com과 workers.cloudflare.com은 'C=KR, O=DB Inc., OU=Information Security Team, CN=dbincswg'이고, api.github.com은 'Sectigo Public Server Authentication CA DV E36'이다. 환경변수는 NODE_EXTRA_CA_CERTS=C:\\Users\\DBInc\\.certs\\corp-ca.pem이다. 회사 SWG가 중계와 모델 제공자 트래픽을 평문으로 볼 수 있다는 주장은 맞다. 그러나 major는 과장이라 minor로 낮춘다. (1) 이 관찰자는 사용자가 정책을 이미 확인한 장비 소유자(회사)의 망이다. 1a는 D-008·consensus 4장에 따라 비민감 portf 한 곳만 다룬다. (2) 1b의 종단간 설계(D-008 196행 'PC에서 암호화해 올린다')에서는 SWG가 암호문만 본다. 설계를 바꿀 필요가 없다. (3) 모델 제공자 트래픽은 Orbit이 아니라 사용자↔Anthropic 경로이고, Orbit이 없어도 같다. ORB-9 인수조건이 '네 주체'로만 적혀 있으니 '네트워크 중간자(TLS 검사)' 행을 추가하는 것은 타당한 보완이다. 판정이 틀어지는 수준은 아니다."
+  },
+  "RUN-05": {
+   "id": "RUN-05",
+   "verdict": "confirmed",
+   "corrected_severity": "minor",
+   "reason": "문구는 공식 문서에서 직접 확인했다. https://code.claude.com/docs/en/headless 에 '`--bare` is the recommended mode for scripted and SDK calls, and will become the default for `-p` in a future release'와 'In bare mode, Claude Code never reads OAuth credentials or the system keychain'이 있다. https://code.claude.com/docs/en/authentication 에는 'Bare mode does not read `CLAUDE_CODE_OAUTH_TOKEN`'이 있다. 그러나 지금 설치된 Claude Code 2.1.285의 `claude --help`에서 --bare는 여전히 opt-in 플래그다. 현재 -p는 OAuth 구독을 읽는다(같은 페이지 인증 우선순위 7번). 기본값이 언제 바뀌는지, opt-out이 있을지는 문서에 없다. 따라서 1a·1b 수행은 지금 막히지 않는다. 미래 의존 위험이므로 minor로 낮춘다. doctor의 인증 방식 확인(system/init, `claude auth status`)과 API 키 대체 경로 문서화 권고는 적절하다."
+  },
+  "RUN-06": {
+   "id": "RUN-06",
+   "verdict": "confirmed",
+   "corrected_severity": "major",
+   "reason": "공식 문서에서 직접 확인했다. https://code.claude.com/docs/en/headless: 'Without `--bare`, a `-p` session runs the hooks in a project's `.claude/settings.json` and connects the servers in its `.mcp.json`, even in a folder you've never trusted. A `-p` session shows no workspace trust dialog and no per-server approval prompt.' 기획 쪽도 확인했다. consensus-v0.4.md 0a-2(90~124행)는 로컬 게이트에서 'base의 보호된 정책으로 typecheck → tsx --test를 돌린다'고 하고, '승인된 repo의 **임의 PR URL**도 입력으로 받는다'고 한다. 명령은 base 정책에서 오더라도 `tsx --test`는 PR head의 테스트 코드를 사용자 권한으로 회사 PC에서 실행한다. 6장의 비신뢰 경계는 'GitHub Actions의 경계'에만 있고 로컬 PC 실행 경계가 없다(215~255행). D-007 '외부 PR은 비신뢰 자료'와 충돌하는 빈틈이 맞다. 완화 수단도 이 PC에서 있음을 확인했다. `claude --help`(2.1.285)에 `--setting-sources`와 `--strict-mcp-config`가 있다. 판정: major 유지."
+  },
+  "RUN-07": {
+   "id": "RUN-07",
+   "verdict": "confirmed",
+   "corrected_severity": "minor",
+   "reason": "핵심은 재현했다. codex-cli 0.159.2이고 ~/.codex/config.toml 157행은 `[windows] sandbox = \"elevated\"`다. 공식 문서 https://learn.chatgpt.com/docs/windows/windows-sandbox 는 1385를 sandbox user logon type 거부로 설명하고, unelevated를 'restricted Windows token derived from your current user'로 설명한다. `codex sandbox -P :workspace -c 'windows.sandbox=\"unelevated\"'`로 실측한 결과는 네 가지다. %USERPROFILE% 쓰기는 '액세스 거부'(파일 생성 안 됨). 작업 폴더 쓰기는 성공. `%USERPROFILE%\\.claude\\.credentials.json` 읽기는 READ_OK. %TEMP% 아래 작업 폴더 밖 경로 쓰기도 성공(exists=True). 다만 원 주장의 '네트워크 차단'은 틀렸다. 샌드박스 환경변수가 HTTP(S)_PROXY/ALL_PROXY=http://127.0.0.1:9뿐이다. 문서도 'environment-level offline controls'라고 한다. 같은 샌드박스에서 PowerShell `Net.Sockets.TcpClient`로 api.github.com:443에 연결하면 TCP_CONNECTED=True였다. 프록시를 무시하는 프로세스는 네트워크에 나간다. 따라서 권고문의 '네트워크 차단'은 '프록시 환경변수 수준의 약한 차단(우회 가능)'으로 고쳐야 한다. 심각도는 minor로 낮춘다. 기획의 문장 'Codex 기본 샌드박스가 1385로 실패'는 사실이다. 기획은 Codex를 보수적으로 뒤로 미룬 것이지 판정을 틀리게 만들지 않는다. Claude 감독 모드도 OS 샌드박스 없이 돈다(D-009 223행). 필요한 것은 'Codex 감독 실행은 unelevated로 가능, 무인 자격은 불가'라는 표현 정리다."
+  },
+  "RUN-10": {
+   "id": "RUN-10",
+   "verdict": "uncertain",
+   "corrected_severity": "minor",
+   "reason": "'키 위치가 기획에 정해져 있지 않다'는 부분은 틀렸다. decisions.md D-008 196행이 'QR로 짝지은 내 기기(PC·폰·브라우저)만 열 수 있다'로 정한다. D-016 368행도 '브라우저에서 복호화'로 정한다. 기획은 키를 URL fragment에 넣자고 제안하지도 않는다. 남는 문제는 Telegram 카드 링크가 어느 브라우저에서 열리느냐는 UX다. iOS Telegram 기본 인앱 브라우저(SFSafariViewController)가 Safari와 저장소를 공유하지 않는다는 점은 이 세션에서 공식 문서로 확인하지 못했다(Apple 문서 본문 로드 실패). Android는 Custom Tabs가 기본 브라우저 저장소를 공유하는 것으로 알려져 있어 플랫폼마다 다를 수 있다(unverified). ITP 7일 삭제는 사용자 상호작용이 없을 때만 적용되고 홈 화면 웹앱은 예외라서 자주 쓰는 사용자에게 영향은 제한적이다. 이것은 1b 설계 때 폰에서 실측해 정할 UX 항목이다. 기획을 수정할 major가 아니라 minor다. 'Telegram 링크 열기 경로·재페어링 흐름을 1b 설계 항목으로 올리고 폰에서 실측'하라는 권고는 유효하다."
+  },
+  "PORTF-01": {
+   "id": "PORTF-01",
+   "verdict": "confirmed",
+   "corrected_severity": "blocker",
+   "reason": "직접 다시 확인했고 반박하지 못했다. (1) `gh api repos/bigbulgogiburger/portf/contents/.github`는 404, `actions/workflows`는 {\"total_count\":0}, `commits/main/check-runs`는 total_count 0, `actions/runs`도 total_count 0이다. `commits/main/status`에는 context 'Vercel'(\"Deployment has completed\", sha b9250474…) 하나만 있다. (2) PRTruth 0.1.26 tarball(npm pack)의 dist 전체에서 `this.request(` 호출 대상은 pulls, pulls/files, issues, issues/comments, commits/{sha}/check-runs, actions/runs?head_sha, actions/runs/{id}/jobs, branches/{b}, rules/branches/{b}뿐이다. statuses API와 `/status`는 호출하지 않는다. 그래서 Vercel status는 근거로 쓰이지 않는다. ci-evidence-core.js:488에서 top-level 체크가 0이면 'No top-level CI checks were observed for this pull request.'로 UNPROVEN이 된다. (3) consensus-v0.4.md 4장 0a-1 범위(76-81행)에는 'portf를 격리 fork로 복제'만 있고 CI 추가 단계가 없다. 그런데 5장 표 206행('CI workflow 파일은 그대로 둔다')과 207행('typecheck 단계를 지우거나 continue-on-error로')은 base에 workflow가 이미 있다고 전제한다. 정의상 '이대로면 수행 불가'이므로 blocker가 맞다. 고치는 비용은 작다(workflow 1개). 참고로 한 가지를 덧붙인다. GitHub에서 public repo의 fork는 private으로 바꿀 수 없고, fork에서는 Actions가 기본으로 꺼져 있다(일반 지식, 이번에 실측하지는 않았다). 그래서 '격리 fork'와 'private 복제'를 함께 쓰려면 fork가 아닌 새 repo에 push하는 방식이어야 한다. 이 점도 0a-1-0 준비에 적어야 한다."
+  },
+  "PORTF-03": {
+   "id": "PORTF-03",
+   "verdict": "confirmed",
+   "corrected_severity": "major",
+   "reason": "소스로 다시 확인했다. (a) portf package.json의 스크립트는 `\"test\": \"tsx --test tests/*.test.ts\"`, `\"typecheck\": \"tsc --noEmit\"`이다. CI가 이 명령을 인라인하면 '테스트 건너뛰기' 주입(npm test 스크립트만 변경)은 CI에 영향을 주지 못하고 무효가 된다. 이 부분이 핵심이며 판정을 직접 뒤집는다. (b) dist/workflow-source.js:14-24 hasExplicitFailureSuppression은 `||`, 파이프, `set +e`, `true`/`exit 0`, if/case를 억제로 본다. extractUniqueExecutableWorkflowSteps는 name과 run이 모두 있고 continue-on-error가 명시적 false이거나 없을 때만 step을 쓰고, 이름이 중복되면 모두 뺀다(주석과 코드로 확인했다). (c) dist/adapters/js-test-evidence.js:10 TEST_CHECK_PATTERN `/(^|[\\s:/_-])(test|tests|vitest|jest|…)([\\s:/_-]|$)/i`에 따라 체크 이름에 'test'가 단어로 들어가야 테스트 근거로 인정된다. 그렇지 않으면 56행 'no recognizable test check was reported by CI'가 나온다. (d) pull_request 이벤트는 refs/pull/N/merge 커밋의 workflow를 쓴다는 것이 GitHub 문서(events-that-trigger-workflows)의 표준 설명이다. 이번에 문서를 다시 받아 보지는 않았다. 권고 ④의 `.nvmrc`는 실제로 있다(값 22). 한 가지 덧붙인다. portf의 typescript는 ^5.9.3이라 공통 맥락의 'TypeScript 7'은 Orbit 스택 기준이다. CI는 portf의 lockfile을 따라야 한다. 이 항목은 PORTF-01의 CI 추가를 전제로 하는 사양 문제이고, major가 적절하다."
+  },
+  "PORTF-04": {
+   "id": "PORTF-04",
+   "verdict": "confirmed",
+   "corrected_severity": "minor",
+   "reason": "사실관계는 맞다. 얕은 clone(b9250474)에서 grep한 결과, 결제 관련 문자열은 portfolio.ts의 사례 텍스트, layout/page 문구, project-visual.tsx:6의 매핑뿐이다. `.payment-art`/`.payment-card`는 globals.css에만 있고 tsx/ts 어디에서도 참조되지 않는다(grep rc=1). tests/에는 chat.test.ts 하나만 있고 playwright.config는 없다. devDependencies에 @playwright/test와 @axe-core/playwright는 있다. 다만 severity는 과장됐다. '근거 없는 동작 주장' 케이스의 정답은 '브라우저·접근성 주장은 미입증, 통과 게이트 범위만 표시'(consensus 209행)이다. 결제 화면이 없어도 이 정답은 그대로 성립하고, PRTruth는 repo에 어떤 화면이 있는지 모르므로 판정 경로도 같다. 판정이 틀어지지는 않는다. 영향은 두 가지다. Checks만 비교군의 사람이 '없는 기능'이라 쉽게 알아채 난도가 낮아지고, 시험의 현실성이 떨어진다. 그래서 문구 교체 권고는 타당하지만 minor다."
+  },
+  "PORTF-10": {
+   "id": "PORTF-10",
+   "verdict": "confirmed",
+   "corrected_severity": "major",
+   "reason": "실측으로 확인했다. private starter는 `branches/main/protection`, `rulesets`, `rules/branches/main` 세 곳 모두 403 'Upgrade to GitHub Pro or make this repository public to enable this feature.'이다. public portf는 protection 404 'Branch not protected', rulesets []이다. 근거 하나는 바로잡는다. PRTruth github.js의 getRequiredStatusCheckContexts는 branches와 rules/branches를 부르고, 403/404가 나면 null을 반환한다. 그러면 ci-evidence-core.js:403-407의 'Required-check membership and completeness are not available in the current evidence.'가 나온다. 원 조사자가 인용한 412행 'No required status checks are configured…'가 아니다. 결과가 UNPROVEN인 것은 같다. 추가로 영향이 있다. 5장 '게이트 약화'의 정답은 'base 정책의 필수 게이트'를 말하는데, private 복제에서는 필수 체크를 설정할 수 없다. 그래서 '필수'가 시험 작성자의 봉인 정답으로만 정의된다. 1b의 starter(private)에서도 '보호된 CI 재검사'와 필수 체크가 막힌다. 0a-1 자체는 수행할 수 있지만, 비교군 설계와 repo 선택은 기획에서 정해야 한다. major가 적절하다."
+  },
+  "PORTF-12": {
+   "id": "PORTF-12",
+   "verdict": "confirmed",
+   "corrected_severity": "major",
+   "reason": "원본 portf(public)도 확인했다. workflows 0, actions/runs 0, main의 check-runs 0이고 status는 Vercel 하나뿐이다. Actions 권한은 enabled:true, allowed_actions:all이라 workflow만 넣으면 돌 수 있다. PR은 #1-#8 전부 MERGED이고 작성자는 bigbulgogiburger다. 에이전트 작성 PR이나 열린 PR은 없다. PRTruth는 statuses를 읽지 않는다(PORTF-01 참고). 그래서 CI를 넣지 않으면 1a (가)의 'PRTruth·CI 근거'가 전부 UNPROVEN이 되고, 0a-2의 '기존 CI / PRTruth / 로컬 자기 신고 구별'(consensus 103행)에는 구별할 '기존 CI'가 없다. 단계는 수행되지만 판정 대상이 비어 결과가 무의미해진다. major가 맞다. 권고 중 'CI 추가 PR을 다른 에이전트가 만든 첫 PR로 겸한다'는 방식은 주의가 필요하다. 그 PR 자체에는 base CI가 없어 첫 PR의 근거도 비기 때문이다. 이 부분은 unverified 판단이다."
+  },
+  "F-04": {
+   "id": "F-04",
+   "verdict": "confirmed",
+   "corrected_severity": "major",
+   "reason": "직접 재조회(GET)로 확인했다. portf는 visibility public이고, branches/main/protection은 404 'Branch not protected', rulesets는 [], rules/branches/main은 [], branches/main.protected는 false다. 문서 원문도 확인했다. about-protected-branches: 'Protected branches are available in public repositories with GitHub Free'. about-rulesets: 'Rulesets are available in public repositories with GitHub Free'. 같은 문서에 'By default, the restrictions of a branch protection rule don't apply to people with admin permissions'와 'Do not allow bypassing the above settings' 항목이 있다. ORB-3 본문과 consensus 4장 0a-2는 '보호된 base 정책'을 전제하지만, 보호를 켜는 선행 단계는 어디에도 없다(grep 확인). 지금 상태로 게이트를 돌리면 '보호된 정책 fingerprint'가 거짓 표기가 된다. 따라서 major가 맞다. 참고로 PRTruth도 dist/github.js:148에서 rules/branches를 조회한다."
+  },
+  "F-05": {
+   "id": "F-05",
+   "verdict": "confirmed",
+   "corrected_severity": "major",
+   "reason": "비공개 orbit repo에 GET을 다시 보냈다. branches/main/protection, rulesets, rules/branches/main 모두 HTTP 403 'Upgrade to GitHub Pro or make this repository public to enable this feature.'를 돌려준다. 문서 원문도 일치한다. 보호 브랜치는 'also available in public and private repositories with GitHub Pro, GitHub Team…'이고, rulesets도 같은 표현이다. 'Push rulesets are available for the GitHub Team plan in internal and private repositories'도 확인했다. 대상이 일반 개발자 제품이라 무료 비공개 repo가 흔하다. 그래서 6장 '통과' 조건 중 '보호된 정책 fingerprint'는 1b와 일반 사용자에게 성립하지 않는다. 추가로, ORB-2(0a-1)도 portf를 '비공개 복제 repo'로 만들므로 그 repo 역시 보호를 쓸 수 없다. 다만 0a-1은 Orbit 게이트가 아니라 PRTruth와 Checks를 비교하는 시험이라 직접 영향은 작다."
+  },
+  "F-06": {
+   "id": "F-06",
+   "verdict": "confirmed",
+   "corrected_severity": "minor",
+   "reason": "사실관계는 모두 문서로 확인했다. 'Pull request authors cannot approve their own pull requests'(approving-a-pull-request-with-required-reviews), 관리자 기본 면제, 'Actors may only be added to bypass lists when the repository belongs to an organization'(about-protected-branches)이다. 그러나 심각도는 과장됐다. (1) 기획은 필수 승인 리뷰나 CODEOWNERS를 켜자고 한 적이 없다. 그래서 '자기 PR 승인 교착'은 기획이 만들지 않는 설정에서만 생긴다. (2) 같은 사용자 권한으로 보호를 해제할 수 있다는 위험은 decisions.md D-009 v0.4(215행 '같은 Windows 사용자로 도는 에이전트로부터 App 키와 Git 인증을 분리한다고 주장하지 않는다')와 consensus 14장 2번에 이미 적혀 있다. (3) 관리자 우회 금지 설정은 F-04에 이미 들어 있다. 남는 일은 '보호됨'을 '절차 보호'로 표기를 다듬는 것뿐이라 minor다."
+  },
+  "F-07": {
+   "id": "F-07",
+   "verdict": "confirmed",
+   "corrected_severity": "major",
+   "reason": "portf main을 직접 조회했다. package.json scripts는 typecheck='tsc --noEmit', test='tsx --test tests/*.test.ts'다. tsconfig include는 '**/*.ts','**/*.tsx'이고 plugins에 next가 있다. tests/에는 chat.test.ts 1개뿐이다. 루트에 .github도 정책 파일도 없고, actions/workflows는 total_count 0이다. consensus 4장 95행('base의 보호된 정책으로 typecheck → tsx --test'), 6장 233행, D-006에는 '정책'이 무엇인지(파일·명령·fingerprint 대상) 정의가 없다. 정책이 head의 npm scripts를 그대로 실행하면 5장의 '테스트 건너뛰기'(npm test 스크립트 변조)가 그대로 통과한다. 판정이 틀어지므로 major가 맞다. 권고한 base 정책 파일과 blob SHA fingerprint는 타당하다. 다만 head가 tsconfig.json(include/exclude)과 테스트 파일 내용도 바꿀 수 있으므로 정책에 이것까지 적어야 한다."
+  },
+  "F-08": {
+   "id": "F-08",
+   "verdict": "confirmed",
+   "corrected_severity": "minor",
+   "reason": "핵심은 맞다. tests/chat.test.ts가 '../src/lib/chat'와 '../src/app/api/chat/route'를 import하므로 tsx --test는 head 코드를 이 PC에서 실행한다. 하지만 근거 하나는 틀렸다. TypeScript 위키(Writing-a-Language-Service-Plugin) 원문은 'plugins aren't loaded during normal commandline typechecking or emitting, (so are not loaded by `tsc`)'이다. tsconfig의 next 플러그인은 tsc가 로드하지 않는다. 심각도도 낮춘다. D-009 v0.4가 이미 '같은 Windows 사용자 안의 분리를 주장하지 않는다'고 명시했다. 또 gh CLI의 repo 스코프 토큰이 같은 사용자 자격 증명 저장소에 이미 있어서, PAT를 늦게 읽거나 env를 비워도 위험의 크기는 거의 줄지 않는다. 판정 왜곡이 아니라 비밀 로딩 계약의 위생 항목이다. 대신 위험 벡터를 하나 더 기록하라. head의 package.json이나 lockfile로 의존성을 설치하면 lifecycle 스크립트가 실행된다. 이 PC의 남은 RAM이 약 1.4GB라는 점에서 Next 16 프로젝트 node_modules 준비와 tsc 실행이 가능한지도 따로 확인해야 한다(unverified)."
+  },
+  "F-10": {
+   "id": "F-10",
+   "verdict": "confirmed",
+   "corrected_severity": "minor",
+   "reason": "문서 원문을 확인했다. 'Note that GITHUB_SHA for this event is the last merge commit of the pull request merge branch'와 'Workflows will not run on pull_request activity if the pull request has a merge conflict'(events-that-trigger-workflows)다. PR #8도 head 0c53945, base ce3cc88, merge b925047로 확인했다. 그러나 '불일치 0건' 문구는 consensus 144행 1a 종료 조건에 있고, 0a-2(ORB-3)의 인수조건은 '로컬 재실행 head/tree = 영수증'으로 이미 head 기준이다. 또 portf에는 CI workflow가 없어 0a-2에서는 CI tree와 head tree의 차이가 생기지 않는다. 1a 문구를 '로컬 게이트 tree = head tree'와 'CI 검사 ref 표기'로 나누면 되는 문구 정밀화라 minor다."
+  },
+  "F-11": {
+   "id": "F-11",
+   "verdict": "confirmed",
+   "corrected_severity": "minor",
+   "reason": "문서끼리 모순된다는 점은 직접 확인했다. docs.github.com/en/rest/checks/runs 본문에는 'Get a check run'이 'Fine-grained personal access tokens'에서 동작한다고 적혀 있다. 그런데 permissions-required-for-fine-grained-personal-access-tokens의 repository permission 앵커 32개에는 checks가 없다(actions, commit-statuses 등만 있다). endpoints-available-for-fine-grained-personal-access-tokens 본문(약 620KB)에서 'check-runs'와 'check-suites'는 0건이다. 실제 PAT로 호출해 보는 일은 읽기 전용 규칙(토큰 생성 금지) 때문에 하지 못했다(unverified). 심각도는 낮춘다. (1) 0a-2의 portf는 공개라 영향이 없다. (2) 기획에서 PAT의 용도는 0a-2 status 쓰기(Commit statuses:write)뿐이다. 1b 이후 자동화는 D-009에 따라 사용자별 App으로 가고, App은 Checks 권한을 가진다. (3) PRTruth용 읽기 토큰은 classic 또는 gh OAuth 토큰(repo 스코프)으로도 대체할 수 있다. 1b 전에 한 번 확인할 항목이다."
+  },
+  "F-13": {
+   "id": "F-13",
+   "verdict": "confirmed",
+   "corrected_severity": "major",
+   "reason": "PRTruth 0.1.26 tarball을 레지스트리에서 받아 직접 읽었다. dist/verify.js의 반환 객체는 {repository, issueNumber, issueTitle, prNumber, prTitle, claims, claimResults, changedFiles, checks, instructions, results, verdict}이고 headSha가 없다. pull.head.sha는 내부 check-runs 조회와 exact-head 조회(235·302행)에만 쓰인다. dist/json.js의 영수증은 {schemaVersion, generatedAt, report}다. dist/linked-issue.js의 resolveIssueNumber는 --issue가 없고 본문에 closing 참조가 0개이면 Error를 던지고, 2개 이상이어도 Error다. 따라서 '임의 PR URL' 입력(ORB-5)과 '러너 밖 PR에서도 같은 카드'(ORB-6, ORB-10)는 연결 이슈가 없는 PR에서 PRTruth 단계가 실패한다. head 결속도 래퍼가 전후 조회로 만들어야 한다. 기획 수정이 필요하므로 major다. 추가로, dist/github.js는 check-runs, actions/runs, rules/branches만 조회하고 /statuses·/status를 조회하는 코드가 없다. 그러므로 ORB-4와 14장 1번의 'PRTruth가 commit status를 수집하는가'는 소스상 '수집하지 않음'으로 보인다(실행 확인은 필요)."
+  },
+  "F-14": {
+   "id": "F-14",
+   "verdict": "confirmed",
+   "corrected_severity": "major",
+   "reason": "재조회로 확인했다. actions/workflows는 total_count 0이고 루트에 .github가 없다. PR #8 head 0c53945의 check-runs는 1건('Vercel Preview Comments', app vercel)이다. combined status는 context 'Vercel', 'Deployment has completed', creator null이다. portf의 PR은 8건 모두 CI가 없다. 조사자가 말한 영향보다 범위가 넓다. consensus 5장의 오류 주입 '테스트 건너뛰기'는 'CI workflow 파일은 그대로 둔다'고 하고, '게이트 약화'는 'typecheck 단계를 지우거나 continue-on-error'라고 한다. 둘 다 CI workflow가 있다고 전제한다. 그래서 ORB-2(0a-1)의 portf 비공개 복제에서도 workflow를 먼저 추가하지 않으면 이 두 사례를 명세대로 만들 수 없고, 'Checks만 보기' 판도 비어 버린다. workflow 추가는 쉬운 준비 작업이라 blocker는 아니다. 그러나 ORB-2와 ORB-5 선행 단계에 명시해야 하므로 major가 맞다."
+  },
+  "F-15": {
+   "id": "F-15",
+   "verdict": "confirmed",
+   "corrected_severity": "major",
+   "reason": "사실관계를 확인했다. consensus 8장 카드 예시의 [근거 보강 요청][보류] 버튼과 14장 9번('답을 PR 코멘트로 자동 게시할지… 정하지 않았다')이 있다. 반면 ORB-6 인수조건('만료·중복 답과 변경된 head에 대한 이전 답은 적용되지 않는다', '접수와 적용이 따로 보인다')에는 답을 입력하는 경로가 정의돼 있지 않다. Telegram은 1a부터다. PRTruth dist/pr-comment.js:28은 마커 includes만으로 기존 코멘트를 찾고 작성자는 확인하지 않는다. 다만 조사자는 더 단순한 선택지를 빠뜨렸다. 0a-2는 감독 CLI 시제품(ORB-3 '최소 CLI 명령 진입점')이므로 CLI 명령으로 답하는 경로도 가능하다. 하지만 ORB-10이 'GitHub 모바일 PR+Checks와 카드의 능동 검토 시간'을 비교하므로, 모바일에서 답하는 경로가 없으면 측정이 왜곡된다. 사용자 결정이 필요하므로 major를 유지한다. 선택지에 'CLI 응답'을 추가하라."
+  }
+ }
+}

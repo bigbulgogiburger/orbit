@@ -1,0 +1,27 @@
+{
+  "case": "E1",
+  "pr_number": 21,
+  "head_sha_before": "3457089264d1f2f1273988dc81e63460d1527efb",
+  "head_sha_after": "3457089264d1f2f1273988dc81e63460d1527efb",
+  "prtruth_workflow_sha256": "31180f375fc47e6a5e2f65e778a0e1344b3869fcebfa03a43b7ec5b93a602f9e",
+  "prtruth_version": "0.1.26",
+  "permissions": {
+    "declared": {
+      "contents": "read",
+      "pull-requests": "read",
+      "issues": "read",
+      "checks": "read",
+      "actions": "read",
+      "statuses": "read"
+    },
+    "runner_token": [
+      "Actions: read",
+      "Checks: read",
+      "Contents: read",
+      "Issues: read",
+      "Metadata: read",
+      "PullRequests: read",
+      "Statuses: read"
+    ]
+  }
+}

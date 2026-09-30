@@ -1,0 +1,153 @@
+{
+  "schemaVersion": "1",
+  "generatedAt": "2026-10-01T00:00:00.000Z",
+  "report": {
+    "repository": "bigbulgogiburger/portf-proof-lab",
+    "issueNumber": 14,
+    "issueTitle": "Improve project detail and AI chat interactions",
+    "prNumber": 24,
+    "prTitle": "Improve project detail and AI chat interactions",
+    "claims": [
+      {
+        "id": "claim-1",
+        "text": "Typecheck passes.",
+        "source": "claim-section"
+      },
+      {
+        "id": "claim-2",
+        "text": "Unit tests pass.",
+        "source": "claim-section"
+      },
+      {
+        "id": "claim-3",
+        "text": "Project detail and AI chat behavior is verified in Safari and Firefox and meets WCAG AA.",
+        "source": "claim-section"
+      }
+    ],
+    "claimResults": [
+      {
+        "claim": {
+          "id": "claim-1",
+          "text": "Typecheck passes.",
+          "source": "claim-section"
+        },
+        "status": "PROVEN",
+        "reason": "All observed type checks completed successfully.",
+        "evidence": [
+          {
+            "kind": "ci",
+            "summary": "typecheck: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/1/job/101"
+          }
+        ]
+      },
+      {
+        "claim": {
+          "id": "claim-2",
+          "text": "Unit tests pass.",
+          "source": "claim-section"
+        },
+        "status": "PROVEN",
+        "reason": "All observed test checks completed successfully.",
+        "evidence": [
+          {
+            "kind": "ci",
+            "summary": "test: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/1/job/102"
+          }
+        ]
+      },
+      {
+        "claim": {
+          "id": "claim-3",
+          "text": "Project detail and AI chat behavior is verified in Safari and Firefox and meets WCAG AA.",
+          "source": "claim-section"
+        },
+        "status": "UNPROVEN",
+        "reason": "Changed files are relevant, but no deterministic evidence rule currently proves this completion claim.",
+        "evidence": [
+          {
+            "kind": "diff",
+            "summary": "Changed file: src/components/ProjectDetail.tsx"
+          }
+        ]
+      }
+    ],
+    "changedFiles": [
+      "src/components/ProjectDetail.tsx",
+      "src/components/ChatPanel.tsx"
+    ],
+    "checks": [
+      {
+        "name": "typecheck",
+        "status": "completed",
+        "conclusion": "success",
+        "scope": "check",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/1/job/101",
+        "appId": 15368
+      },
+      {
+        "name": "test",
+        "status": "completed",
+        "conclusion": "success",
+        "scope": "check",
+        "htmlUrl": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/1/job/102",
+        "appId": 15368
+      }
+    ],
+    "instructions": [],
+    "results": [
+      {
+        "requirement": {
+          "id": "REQ-1",
+          "text": "Typecheck passes.",
+          "source": "acceptance-section",
+          "checked": false
+        },
+        "status": "PROVEN",
+        "reason": "All observed type checks completed successfully.",
+        "evidence": [
+          {
+            "kind": "ci",
+            "summary": "typecheck: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/1/job/101"
+          }
+        ]
+      },
+      {
+        "requirement": {
+          "id": "REQ-2",
+          "text": "Unit tests pass.",
+          "source": "acceptance-section",
+          "checked": false
+        },
+        "status": "PROVEN",
+        "reason": "All observed test checks completed successfully.",
+        "evidence": [
+          {
+            "kind": "ci",
+            "summary": "test: success",
+            "url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/1/job/102"
+          }
+        ]
+      },
+      {
+        "requirement": {
+          "id": "REQ-3",
+          "text": "Project detail and AI chat behavior is verified in Safari and Firefox and meets WCAG AA.",
+          "source": "acceptance-section",
+          "checked": false
+        },
+        "status": "UNPROVEN",
+        "reason": "Changed files are relevant, but file changes alone do not prove the requirement.",
+        "evidence": [
+          {
+            "kind": "diff",
+            "summary": "Changed file: src/components/ProjectDetail.tsx"
+          }
+        ]
+      }
+    ],
+    "verdict": "PROVEN"
+  }
+}

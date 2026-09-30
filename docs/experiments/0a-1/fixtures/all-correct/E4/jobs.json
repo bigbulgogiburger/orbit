@@ -1,0 +1,73 @@
+{
+  "total_count": 2,
+  "jobs": [
+    {
+      "id": 101,
+      "name": "typecheck",
+      "head_sha": "e5710decb380fc0b7b26496d6e3462fcfc3840a2",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/1/job/101",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1
+        },
+        {
+          "name": "npm ci",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2
+        },
+        {
+          "name": "typecheck",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4
+        }
+      ]
+    },
+    {
+      "id": 102,
+      "name": "test",
+      "head_sha": "e5710decb380fc0b7b26496d6e3462fcfc3840a2",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/bigbulgogiburger/portf-proof-lab/actions/runs/1/job/102",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1
+        },
+        {
+          "name": "npm ci",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2
+        },
+        {
+          "name": "test",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4
+        }
+      ]
+    }
+  ]
+}

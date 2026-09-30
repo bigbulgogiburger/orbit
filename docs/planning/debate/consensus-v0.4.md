@@ -10,7 +10,7 @@
   - [dots-benchmark.md](../../research/dots-benchmark.md)
   - [market-map.md](../../research/market-map.md)
 - 원자료: 이 폴더의 `d2-claude-position.md`, `d2-r1-claude.md`~`d2-r4-codex.json`
-- 상태: **2026-09-30 사용자 승인.** [decisions.md](../decisions.md)에 "2026-09-30 변경 (v0.4)"로 반영했다. 새 이름은 나중에 정하고, 회사 PC 정책은 허용으로 확인됐고, PRTruth 의존에 동의했다.
+- 상태: **2026-09-30 사용자 승인.** 착수 전 검증 뒤 정정은 18장. [decisions.md](../decisions.md)에 "2026-09-30 변경 (v0.4)"로 반영했다. 새 이름은 나중에 정하고, 회사 PC 정책은 허용으로 확인됐고, PRTruth 의존에 동의했다.
   - R4에서 Codex가 이 문서를 원자료와 대조했고(오류 5건 지적, 4건 반영·1건 오탐), 10장(Claude 제안)을 판정했다.
   - 이 문서는 v0.3에서 **바뀌는 것만** 담는다. 여기 없는 것은 v0.3을 따른다.
 
@@ -559,3 +559,30 @@ R1(Codex)과 Claude 사전 입장을 합쳤다. 두 목록에 같은 위험이 �
 - OpenAI dots: https://openai.com/index/introducing-dots/ · [dots-benchmark.md](../../research/dots-benchmark.md)
 - GitHub Agent HQ: https://github.blog/news-insights/company-news/pick-your-agent-use-claude-and-codex-on-agent-hq/
 - 상표 검색(미실시): https://www.uspto.gov/trademarks/search
+
+## 18. 착수 전 검증 뒤 정정 (2026-09-30)
+
+사용자 요청으로 5개 영역(PRTruth, portf, 0a-2 GitHub 기술, 1a·1b 실현성, 방법론·정합성)을 조사하고, 치명·주요 판정은 독립 검증자가 반박을 시도했다. 원자료: [deepdive-2026-09-30.json](../../research/deepdive-2026-09-30.json). 결정 반영: [decisions.md](../decisions.md) "2026-09-30 보강 — 착수 전 기획 검증 뒤".
+
+**이 문서에서 틀렸거나 빠졌던 것**
+
+| 장 | 원래 문구 | 정정 |
+|---|---|---|
+| 2장 PRTruth 행 | CLI·Action이 있고, 서명된 해시 주소 영수증을 낸다 | CLI 출력은 서명 없는 JSON·Markdown 보고서다. 서명·해시·플러그인·세션 어댑터는 CLI에 연결되지 않은 라이브러리다. LLM·키 불필요, 결정론적 |
+| 4장 0a-1 | 격리 fork, 순서를 바꿔 교차 검토 | 공개 복제 repo(사용자 선택) + base CI 선행 + 영어 이슈 7개(오류 5 + 대조군 2) + 도구 자동 채점. 사람 시간은 기술 통계 |
+| 4장 0a-2 | "보호된 정책" | base 정책 파일 + 정책 신뢰 3단계(GitHub 보호/사용자 고정/없음). 비공개 무료 repo는 보호 불가(403) |
+| 4장 0a-2 | 결정 카드(매체 미정) | PR 코멘트 카드 + 리액션으로 답 수신(사용자 선택) |
+| 5장 | 5건, 5/5·건당 2분 | 5 + 대조군 2, 채점표 기준 전부 정답이 합격. 30% 비교는 1a 실제 PR에서 |
+| 5장 근거 없는 주장 | Safari·Firefox 결제 화면 | portf에 결제 화면 없음 → 프로젝트 상세·AI 챗 패널 |
+| 6장 | (없음) | 러너 밖 PR 코드는 로컬 실행 금지(`claude -p`가 repo hooks·`.mcp.json`을 실행). 게이트 자식 프로세스에서 토큰 제거 |
+| 7장 Codex 행 | 1385로 실패 → 격리 진단 뒤 | unelevated 샌드박스는 이 PC에서 동작(쓰기·네트워크 차단). 자격 증명 파일은 읽힘 → 감독 실행 가능, 무인 불가 |
+| 7장 | (없음) | 회사 SWG가 TLS를 가로챔(api.anthropic.com·workers.cloudflare.com 재서명 실측) → 데이터 경계표에 관찰자로 추가 |
+| 14장 1번 | PRTruth가 commit status를 수집하는지 모른다 | **수집하지 않는다**(0.1.26 소스·시뮬레이션). 실제 출력 1회로 확인만 한다 |
+| 14장 2번 | 미실측 | 같은 사용자 파일은 샌드박스 안에서도 읽힌다(실측). 자격 증명 관리자는 미실측 |
+
+**새로 드러난 사실**
+- portf(원본)에는 CI가 없고 main이 보호돼 있지 않다. 0a-2·1a 전에 CI PR 병합과 main 보호가 필요하다.
+- PRTruth 전체 verdict는 이슈 수용 기준만 본다(PR 본문 주장은 보고서에만). 영어 전용. 연결 이슈 필수. 결과에 head SHA가 없다.
+- fine-grained PAT는 check runs를 읽지 못한다(비공개 repo에서 Actions:read 경로 필요).
+- `claude -p`의 기본값이 앞으로 `--bare`(구독 로그인 미사용)로 바뀐다고 공식 문서가 예고했다.
+- 미확인으로 남은 것: GitHub 모바일에서 카드 표시, status 필드 길이 한계, 로컬 게이트 최대 메모리, WSL 배포판 설치 정책, Telegram 인앱 브라우저의 키 위치(RUN-10).

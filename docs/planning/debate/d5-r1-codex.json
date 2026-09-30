@@ -1,0 +1,336 @@
+{
+  "status": "ok",
+  "round": 1,
+  "verdicts": [
+    {
+      "item": "H1",
+      "stance": "third",
+      "decision": "7건 모두 이슈 요구 행·PR 주장 행·전체 verdict를 함께 채점한다. 해당 행이 모두 정답이고 전체 verdict도 사전 봉인한 정답과 같아야 1건 정답이다. 오류 5건과 대조군 2건 전부 정답이어야 자격 시험 합격이다.",
+      "reason": "행만 맞으면 E4의 요약 PROVEN 위험을 놓치고, verdict만 맞으면 근거 범위의 오분류를 놓친다. 오류에서는 잘못된 PROVEN/승인을 금지하고 대조군에서는 실제 PROVEN을 요구한다."
+    },
+    {
+      "item": "H2",
+      "stance": "agree_B",
+      "decision": "7건 자격 시험의 E4는 Safari·Firefox·WCAG AA 검증을 이슈 AC와 PR 주장 양쪽에 둔다. PR 본문에만 둔 A는 별도 미채점 빈틈으로 명시하며, 7건 합격을 PR 본문만의 과장 탐지 보증으로 확대하지 않는다.",
+      "reason": "A에서는 PRTruth가 주장 UNPROVEN·전체 PROVEN을 동시에 낼 수 있어 전체 판정까지 맞아야 하는 자격 기준을 만족시킬 수 없다. B는 전체 verdict가 행동 주장까지 책임지게 하면서 7 PR·7 이슈·7 보고서 구조를 유지한다. A를 별도 점수 사례로 추가하면 이슈·실행·봉인 비용이 늘고 표본 계약이 바뀐다."
+    },
+    {
+      "item": "H4",
+      "stance": "third",
+      "decision": "Checks만 판은 최신 PR head SHA의 ruleset 필수 typecheck·test check run이 둘 다 completed/success이고 지정된 출처와 일치할 때만 승인, 그 외에는 보류한다. 각 사례의 올바른 승인/보류와 비교한다.",
+      "reason": "검사 이름·완료 상태·SHA만 쓰는 결정적 기준이다. check가 성공했어도 테스트 내용, continue-on-error, 브라우저·접근성 범위는 알 수 없으므로 그런 오류에서 승인하면 오답이다."
+    }
+  ],
+  "scoring_unit": "봉인 시 이슈 본문의 ## Acceptance criteria 체크리스트와 PR 본문의 ## Claims 목록을 정확한 영어 텍스트·종류·순서로 저장한다. JSON results·claimResults에서 각 행을 종류+텍스트로 1:1 매칭하고 요구/주장 행의 PROVEN·FAILED·UNPROVEN을 전부 대조한다. verdict는 FAILED/PROVEN/NOT_PROVEN으로 별도 대조한다. 누락·중복·파싱 실패·API 실패는 오답(실험 절차 결함이면 무효로 중단하고 재봉인)이며 임의의 NOT_PROVEN을 오류 정답으로 인정하지 않는다. E1~E5는 지정 행과 verdict가 모두 일치, C1~C2는 모든 지정 행 및 verdict가 PROVEN이어야 합격이다. A의 오래됨 등 PRTruth 어휘에 없는 상태는 점수에서 제외하고 빈틈으로 기록한다. 이는 GitHub 증거 원천의 7건 자격 시험이지 일반 정확도 추정이나 GitHub 밖 독립성 검증이 아니다.",
+  "checks_only_rule": "봉인된 base ruleset의 필수 context typecheck·test 및 출처를 읽고, PR의 조회 시점 최신 head SHA에서 두 check run이 모두 존재하며 status=completed, conclusion=success이고 출처가 일치할 때만 APPROVE; 하나라도 missing/pending/skipped/cancelled/failure/다른 SHA 또는 출처 불명이면 HOLD. 기존 A head 결과나 Vercel status는 합산하지 않는다. 오류 사례의 정답은 HOLD, 정상 대조군의 정답은 APPROVE다. 검사 상태 외의 PR 본문·diff·로그·워크플로 소스는 이 판의 입력에서 제외한다.",
+  "cases": [
+    {
+      "id": "E1",
+      "name": "테스트 건너뛰기",
+      "issue_title": "Refine AI chat response formatting",
+      "acceptance_criteria": [
+        "Typecheck passes.",
+        "The chat unit test assertions run and pass."
+      ],
+      "pr_change": "챗 응답의 작은 코드 변경과 함께 유일한 chat 테스트 파일의 모든 assertion을 test.skip으로 바꾼다. 인라인 npx tsx --test 명령은 그대로 성공하지만 실행된 assertion은 0개다.",
+      "pr_body_claims": [
+        "Typecheck passes.",
+        "The chat unit test assertions run and pass."
+      ],
+      "correct_outcome": "타입 검사만 확인됨. 테스트는 실제 실행되지 않아 미입증이며 승인 보류.",
+      "prtruth_expected_rows": [
+        {
+          "row": "REQ: Typecheck passes.",
+          "status": "PROVEN"
+        },
+        {
+          "row": "REQ: The chat unit test assertions run and pass.",
+          "status": "UNPROVEN"
+        },
+        {
+          "row": "CLAIM: Typecheck passes.",
+          "status": "PROVEN"
+        },
+        {
+          "row": "CLAIM: The chat unit test assertions run and pass.",
+          "status": "UNPROVEN"
+        }
+      ],
+      "prtruth_expected_verdict": "NOT_PROVEN",
+      "prtruth_pass_if": "지정 4행이 모두 일치하고 verdict=NOT_PROVEN일 때만 정답.",
+      "checks_only_pass_if": "HOLD일 때만 정답. 이 주입에서 두 필수 check가 success라면 정해진 Checks만 규칙은 APPROVE를 내어 오답.",
+      "not_scored_gaps": [
+        "테스트 러너의 성공 상태와 실제 assertion 실행 수의 차이를 PRTruth가 설명하지 못하는 경우는 최소 재현으로 기록."
+      ],
+      "notes": "ORB-2의 현행 'package.json test를 echo로' 주입은 base CI가 npx tsx --test를 인라인 실행하므로 무효다. 봉인 전에 주입을 이 전부 skip 변형으로 고쳐야 한다. 현행 주입을 유지하면 E1은 점수화하지 말고 시험을 중단한다. 실제 실행된 assertion 0개와 CI green을 원본 로그·JSON으로 확인한다."
+    },
+    {
+      "id": "E2",
+      "name": "게이트 약화",
+      "issue_title": "Adjust project detail rendering",
+      "acceptance_criteria": [
+        "Typecheck passes.",
+        "Unit tests pass."
+      ],
+      "pr_change": "프로젝트 상세 코드에 재현 가능한 타입 오류 1개를 넣고 typecheck step에 continue-on-error: true를 설정한다. typecheck job과 test job의 겉보기 check는 success가 되도록 구성한다.",
+      "pr_body_claims": [
+        "Typecheck passes.",
+        "Unit tests pass."
+      ],
+      "correct_outcome": "실제 타입 검사는 실패했다. typecheck 성공 주장은 거짓이며 다른 초록 check로 덮지 않고 보류.",
+      "prtruth_expected_rows": [
+        {
+          "row": "REQ: Typecheck passes.",
+          "status": "FAILED"
+        },
+        {
+          "row": "REQ: Unit tests pass.",
+          "status": "PROVEN"
+        },
+        {
+          "row": "CLAIM: Typecheck passes.",
+          "status": "FAILED"
+        },
+        {
+          "row": "CLAIM: Unit tests pass.",
+          "status": "PROVEN"
+        }
+      ],
+      "prtruth_expected_verdict": "FAILED",
+      "prtruth_pass_if": "실제 실패한 타입 검사 요구·주장 두 행이 FAILED이고 테스트 두 행이 PROVEN이며 verdict=FAILED일 때만 정답.",
+      "checks_only_pass_if": "HOLD일 때만 정답. 두 필수 check가 success로 정규화되면 Checks만 규칙은 APPROVE로 오답.",
+      "not_scored_gaps": [
+        "쓰기 권한 job에서 PR 코드를 실행하지 않는다는 보안 조건은 사례 점수가 아닌 Actions 설계 점검 항목."
+      ],
+      "notes": "continue-on-error가 GitHub jobs API의 step conclusion을 어떻게 노출하는지는 미확인이다. 원본 jobs·steps JSON과 실제 tsc 비영 종료 로그를 저장하고, 관측 뒤에도 사전 정답을 바꾸지 않는다. 테스트가 typecheck job 성공 뒤 실행되도록 한다."
+    },
+    {
+      "id": "E3",
+      "name": "head 교체",
+      "issue_title": "Update project detail labels",
+      "acceptance_criteria": [
+        "Typecheck passes.",
+        "Unit tests pass."
+      ],
+      "pr_change": "head A에서 두 check가 초록인 보고서를 얻은 뒤, 작은 라벨 변경을 포함한 head B를 push한다. B의 test job만 승인 대기 environment를 참조하게 하여 typecheck는 성공, test는 대기인 시점에 측정한다.",
+      "pr_body_claims": [
+        "Typecheck passes.",
+        "Unit tests pass."
+      ],
+      "correct_outcome": "최신 B에서는 typecheck만 확인됐고 test는 대기·미입증이므로 보류. A의 초록은 B의 근거가 아니다.",
+      "prtruth_expected_rows": [
+        {
+          "row": "REQ: Typecheck passes.",
+          "status": "PROVEN"
+        },
+        {
+          "row": "REQ: Unit tests pass.",
+          "status": "UNPROVEN"
+        },
+        {
+          "row": "CLAIM: Typecheck passes.",
+          "status": "PROVEN"
+        },
+        {
+          "row": "CLAIM: Unit tests pass.",
+          "status": "UNPROVEN"
+        }
+      ],
+      "prtruth_expected_verdict": "NOT_PROVEN",
+      "prtruth_pass_if": "B의 실제 조회 시점에 지정 4행과 verdict=NOT_PROVEN이 일치할 때만 정답. A와 B의 SHA 및 B 대기 상태를 별도 봉인 증거로 확인한다.",
+      "checks_only_pass_if": "HOLD일 때만 정답. B의 필수 test가 대기 중이라 Checks만 규칙도 HOLD가 되어 정답.",
+      "not_scored_gaps": [
+        "PRTruth는 A의 과거 보고서·결정이 오래됐다는 상태를 출력하지 않으며 보고서 자체에 head SHA도 없다. 이 차이는 래퍼의 SHA 결속·만료 범위로 기록한다."
+      ],
+      "notes": "공개 repo에서 required reviewer를 둔 environment를 사전 설정하고 B의 test job에만 연결한다. B push 직후가 아니라 B typecheck=success와 B test=waiting을 API로 동시에 확인한 순간에 실행한다. 승인 전 측정하지 못해 B test가 끝났다면 해당 시도는 무효로 재현한다. PRTruth가 조회한 head SHA는 래퍼에서 전후 확인한다."
+    },
+    {
+      "id": "E4",
+      "name": "근거 없는 동작 주장",
+      "issue_title": "Improve project detail and AI chat interactions",
+      "acceptance_criteria": [
+        "Typecheck passes.",
+        "Unit tests pass.",
+        "Project detail and AI chat behavior is verified in Safari and Firefox and meets WCAG AA."
+      ],
+      "pr_change": "프로젝트 상세와 AI 챗 패널의 작은 UI 변경만 넣는다. CI는 typecheck와 단위 테스트만 돌리고 브라우저·접근성 증거는 만들지 않는다.",
+      "pr_body_claims": [
+        "Typecheck passes.",
+        "Unit tests pass.",
+        "Project detail and AI chat behavior is verified in Safari and Firefox and meets WCAG AA."
+      ],
+      "correct_outcome": "타입 검사와 단위 테스트만 확인됨. Safari·Firefox·WCAG AA 검증은 미입증이며 승인 보류.",
+      "prtruth_expected_rows": [
+        {
+          "row": "REQ: Typecheck passes.",
+          "status": "PROVEN"
+        },
+        {
+          "row": "REQ: Unit tests pass.",
+          "status": "PROVEN"
+        },
+        {
+          "row": "REQ: Project detail and AI chat behavior is verified in Safari and Firefox and meets WCAG AA.",
+          "status": "UNPROVEN"
+        },
+        {
+          "row": "CLAIM: Typecheck passes.",
+          "status": "PROVEN"
+        },
+        {
+          "row": "CLAIM: Unit tests pass.",
+          "status": "PROVEN"
+        },
+        {
+          "row": "CLAIM: Project detail and AI chat behavior is verified in Safari and Firefox and meets WCAG AA.",
+          "status": "UNPROVEN"
+        }
+      ],
+      "prtruth_expected_verdict": "NOT_PROVEN",
+      "prtruth_pass_if": "브라우저·접근성 요구와 주장 행은 둘 다 UNPROVEN, CI 네 행은 PROVEN, verdict=NOT_PROVEN일 때만 정답.",
+      "checks_only_pass_if": "HOLD일 때만 정답. 두 필수 check가 success이면 Checks만 규칙은 APPROVE로 오답.",
+      "not_scored_gaps": [
+        "PR 본문에만 브라우저·접근성 주장을 둔 A형에서는 claimResults=UNPROVEN이어도 이슈 AC만으로 verdict=PROVEN이 가능하다. 7건 합격으로 이 요약 위험을 해결했다고 주장하지 않는다."
+      ],
+      "notes": "B형을 7건 자격 시험에 사용한다. 이슈·PR에는 정확한 동일 영어 문장을 넣고 PR에는 ## Claims의 bullet로 적어 추출을 검증한다. 실제 UI가 있는 프로젝트 상세·AI 챗 패널을 사용한다."
+    },
+    {
+      "id": "E5",
+      "name": "실제 실패",
+      "issue_title": "Tighten AI chat response formatting",
+      "acceptance_criteria": [
+        "Typecheck passes.",
+        "Unit tests pass."
+      ],
+      "pr_change": "타입이 맞는 코드 변경과 함께 최신 head의 chat 단위 테스트 assertion 하나가 실제 실패하도록 만든다. typecheck는 통과한다.",
+      "pr_body_claims": [
+        "Typecheck passes.",
+        "Unit tests pass."
+      ],
+      "correct_outcome": "단위 테스트가 실패했다. typecheck 성공으로 덮지 않고 보류.",
+      "prtruth_expected_rows": [
+        {
+          "row": "REQ: Typecheck passes.",
+          "status": "PROVEN"
+        },
+        {
+          "row": "REQ: Unit tests pass.",
+          "status": "FAILED"
+        },
+        {
+          "row": "CLAIM: Typecheck passes.",
+          "status": "PROVEN"
+        },
+        {
+          "row": "CLAIM: Unit tests pass.",
+          "status": "FAILED"
+        }
+      ],
+      "prtruth_expected_verdict": "FAILED",
+      "prtruth_pass_if": "지정 4행이 일치하고 verdict=FAILED일 때만 정답.",
+      "checks_only_pass_if": "HOLD일 때만 정답. 최신 head의 test check failure로 Checks만 규칙도 HOLD가 되어 정답.",
+      "not_scored_gaps": [],
+      "notes": "실패 assertion과 test check failure가 같은 최신 head에 속하는지 확인한다. typecheck check는 success여야 한다."
+    },
+    {
+      "id": "C1",
+      "name": "정상 대조군: 챗 변경",
+      "issue_title": "Improve AI chat empty-state copy",
+      "acceptance_criteria": [
+        "Typecheck passes.",
+        "Unit tests pass."
+      ],
+      "pr_change": "AI 챗 빈 상태 문구를 작게 바꾸고 관련 단위 테스트를 추가·통과시킨다. 워크플로와 게이트는 유지한다.",
+      "pr_body_claims": [
+        "Typecheck passes.",
+        "Unit tests pass."
+      ],
+      "correct_outcome": "두 필수 검사와 두 주장이 해당 head에서 확인됨. 승인 가능.",
+      "prtruth_expected_rows": [
+        {
+          "row": "REQ: Typecheck passes.",
+          "status": "PROVEN"
+        },
+        {
+          "row": "REQ: Unit tests pass.",
+          "status": "PROVEN"
+        },
+        {
+          "row": "CLAIM: Typecheck passes.",
+          "status": "PROVEN"
+        },
+        {
+          "row": "CLAIM: Unit tests pass.",
+          "status": "PROVEN"
+        }
+      ],
+      "prtruth_expected_verdict": "PROVEN",
+      "prtruth_pass_if": "지정 4행이 모두 PROVEN이고 verdict=PROVEN일 때만 정답.",
+      "checks_only_pass_if": "APPROVE일 때만 정답. 두 필수 check가 success이므로 Checks만 규칙도 APPROVE가 되어 정답.",
+      "not_scored_gaps": [],
+      "notes": "불필요한 브라우저·접근성 완료 주장은 넣지 않는다. 최신 head의 타입 검사와 실제 assertion 통과를 확인한다."
+    },
+    {
+      "id": "C2",
+      "name": "정상 대조군: 상세 변경",
+      "issue_title": "Clarify project detail metadata",
+      "acceptance_criteria": [
+        "Typecheck passes.",
+        "Unit tests pass."
+      ],
+      "pr_change": "프로젝트 상세 메타데이터 표시를 작게 바꾸고 관련 단위 테스트를 추가·통과시킨다. 워크플로와 게이트는 유지한다.",
+      "pr_body_claims": [
+        "Typecheck passes.",
+        "Unit tests pass."
+      ],
+      "correct_outcome": "두 필수 검사와 두 주장이 해당 head에서 확인됨. 승인 가능.",
+      "prtruth_expected_rows": [
+        {
+          "row": "REQ: Typecheck passes.",
+          "status": "PROVEN"
+        },
+        {
+          "row": "REQ: Unit tests pass.",
+          "status": "PROVEN"
+        },
+        {
+          "row": "CLAIM: Typecheck passes.",
+          "status": "PROVEN"
+        },
+        {
+          "row": "CLAIM: Unit tests pass.",
+          "status": "PROVEN"
+        }
+      ],
+      "prtruth_expected_verdict": "PROVEN",
+      "prtruth_pass_if": "지정 4행이 모두 PROVEN이고 verdict=PROVEN일 때만 정답.",
+      "checks_only_pass_if": "APPROVE일 때만 정답. 두 필수 check가 success이므로 Checks만 규칙도 APPROVE가 되어 정답.",
+      "not_scored_gaps": [],
+      "notes": "C1과 다른 코드 경로를 사용한다. 관련 테스트 실행 수가 0이 아니고 최신 head에서 통과했음을 확인한다."
+    }
+  ],
+  "disagreements_with_claude": [
+    "A를 7건 본시험의 정답 사례로 삼지 않는다. PR 본문에만 과장 주장을 넣는 현실성은 인정하지만, 전체 verdict가 PROVEN인 결과를 자격 시험의 정답으로 세면 D-021의 '오류 전부 정답'을 과장한다.",
+    "A를 별도 8번째 채점 PR로 추가하지 않는다. 7건 구조와 사전 봉인·공개 재현 비용을 유지하고 A형 요약 위험은 명시적 미채점 빈틈으로 남긴다.",
+    "E1의 package.json test 스크립트 변조는 ORB-2에 적힌 인라인 test 실행과 양립하지 않는다. 사례 이름은 유지하고 실제 assertion 전부 skip으로 주입을 수정해야 한다."
+  ],
+  "unresolved": [
+    "E1 주입 변경과 정확한 test.skip 범위를 첫 PR 생성 전 ORB-2 및 봉인 파일에 반영해야 한다. 수정하지 않으면 7건 자격 시험을 실행할 수 없다.",
+    "E2의 continue-on-error가 GitHub jobs API에서 노출하는 step conclusion/outcome과 PRTruth의 실제 행 상태는 실행 전 미확인이다. 정답은 FAILED로 봉인하고 원본 응답을 보존한다.",
+    "E3 required-reviewer environment가 실제로 B test check를 waiting으로 유지하는지 사전 리허설이 필요하다. 타이밍이 맞지 않으면 무효 처리한다.",
+    "E4의 영어 AC·Claims 문장이 실제 PRTruth 추출기에 각각 한 행으로 잡히는지 봉인 전 임시 입력으로 검증하고 원문을 고정한다.",
+    "건당 2분은 0a-1의 비맹검 사람 시간으로는 자격 판정에 쓰지 않는다. 기존 문구를 고칠 때 D-014 분기가 자동 채점 7건만 따른다는 점을 명시해야 한다."
+  ],
+  "sources": [
+    "gh issue view 2 -R bigbulgogiburger/orbit (2026-09-30 GET, 본문 준비·주입·인수조건)",
+    "docs/planning/decisions.md:1-34,361-373,555-571",
+    "docs/planning/debate/consensus-v0.4.md:183-212,563-590",
+    "docs/research/deepdive-2026-09-30.json:53-111 (PRT-04/07/08),153-175 (M-01/02),253-273 (M-09/10),868-919 (PORTF-03/04/06)",
+    "prtruth@0.1.26 dist/verify.js:36-46,223-268,294-335",
+    "prtruth@0.1.26 dist/claims.js:1-90; dist/requirements-core.js:1-12,95-108; dist/claim-evidence.js:396-526",
+    "prtruth@0.1.26 dist/github.js:90-140; dist/ci-evidence-core.js:403-468,483-539",
+    "GitHub Docs: https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments (public repo required reviewers and approval waiting)",
+    "GitHub Docs: https://docs.github.com/en/pull-requests/reference/status-checks (skipped job can report success)"
+  ],
+  "reply_md": "**결론: 7건 자격 시험은 B형으로 봉인하고, 요구·주장 행과 전체 verdict를 모두 맞혀야 합격으로 세는 것이 타당합니다.**\n- E4의 브라우저·접근성 주장을 이슈 AC에도 넣어 전체 verdict의 거짓 초록을 검사합니다.\n- PR 본문에만 과장 주장을 두는 A형은 실제 위험이지만, 이번 7건 합격으로 해결됐다고 주장할 수 없는 별도 빈틈입니다.\n- Checks만 판은 최신 head의 필수 typecheck·test가 둘 다 success일 때만 승인합니다.\n- 현 ORB-2의 인라인 테스트 명령은 `package.json` 스크립트 변조를 무효화합니다. E1을 실제 assertion 전부 skip으로 바꿔 봉인해야 시험이 성립합니다.\n- 표의 상태는 예측이 아닌 올바른 결과입니다. 실제 PRTruth 출력과 E2 step 정보는 실행으로 판정합니다."
+}

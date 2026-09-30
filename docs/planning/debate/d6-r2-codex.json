@@ -1,0 +1,168 @@
+{
+  "status": "ok",
+  "round": 2,
+  "ai_review": {
+    "evidence_class": "'로컬 AI 리뷰 제안'이라는 비결정론적·미확인 근거다. 러너의 명령/종료 코드/테스트 보고는 '로컬에서 직접 관측한 실행 기록'으로 따로 둔다. 실행 기록도 자기 신고이며 테스트 결과의 재현성까지 보장하지 않는다. AI 리뷰에는 CLI·모델 식별자, 입력 diff/지침 해시, 실행 시각·오류/중단 상태를 남긴다.",
+    "display_rule": "로컬 웹·CLI의 동일 카드에서 검사 행(실행/통과/실패/건너뜀, 원본 보고 링크, 검사 tree, 정책·신뢰)과 AI 리뷰 행(지적·심각도·파일/줄·근거·확인 방법)을 분리한다. AI 지적은 '제안/사람 확인 필요', 근거 없는 단정은 '미확인', 리뷰 미실행은 '미실행'으로 쓴다. AI가 지적하지 않았다는 사실은 통과 배지가 아니다. 사람이 지적을 확인하거나 재현 검사로 검증한 기록만 별도 연결한다.",
+    "expiry_binding": "리뷰 입력을 repository identity + base/head commit + head tree + diff 범위 + 리뷰 지침/프롬프트 fingerprint에 묶는다. tree 또는 base/diff/지침이 바뀌면 기존 지적과 '지적 없음' 모두 오래됨으로 표시하고 새 리뷰를 요구한다. 사람 결정은 D-020대로 tree·정책·결정 버전에 따로 묶여 재검증 후에만 적용한다.",
+    "cannot_do": [
+      "AI 리뷰가 검사 PASS·완료·머지 승인·배포 승인 또는 사람의 결정을 선언하거나 대체하지 못한다.",
+      "AI 출력의 명령·코멘트·패치를 러너가 자동 실행/게시/적용하지 못한다. 검토 대상 코드·이슈·MR 본문은 지시가 아닌 비신뢰 입력이다.",
+      "리뷰의 '문제 없음'이나 실행 실패·모델 부재를 검증 완료로 승격하지 못한다.",
+      "다른 tree의 지적을 현재 tree의 근거로 재사용하지 못한다."
+    ]
+  },
+  "agent_delegation": {
+    "mvp_contract": [
+      "사용자가 로컬 웹 또는 CLI에서 승인한 저장소·작업 설명·base commit·허용 파일/행동·에이전트 CLI를 작업 입력으로 고정한다. GitHub Issue·PR URL은 선택 참조다.",
+      "러너가 CLI 실행 파일/버전·인증 및 네트워크 요구를 doctor로 확인하고, 사용자 권한의 감독 세션으로 시작한다. 실행 명령과 환경은 어댑터가 고정하며 웹 요청이나 이슈 텍스트를 셸 명령으로 조립하지 않는다.",
+      "별도 임시 worktree에서 에이전트에게 편집만 맡기고 기본 작업 폴더는 보존한다. 러너가 stdout/stderr·종료 코드·시간 제한·중단 이유를 기록하고 중단 시 자식 프로세스까지 종료한다.",
+      "에이전트 종료 뒤 사용자가 변경 범위를 확인한다. 러너가 선택한 파일을 로컬 후보 commit/tree로 고정해 깨끗한 checkout에서 검사한다. 미추적·미커밋 내용이 검사에 섞이면 해당 tree의 영수증을 발행하지 않는다.",
+      "에이전트와 리뷰 CLI는 서로 다른 모드다. 리뷰는 고정 diff에 대한 읽기 전용 작업이며 파일 수정·push·MR/PR 댓글·결정 적용 권한이 없다.",
+      "push·PR/MR 발행·머지·배포는 MVP의 자동 행동이 아니다. 에이전트 요청이나 출력만으로 이 행동을 열지 않는다."
+    ],
+    "isolation": "git worktree는 체크아웃과 index를 분리하지만 OS 보안 경계가 아니다. 자격 증명·네트워크·다른 파일 접근은 별도 샌드박스 또는 감독 권한 정책으로 제한하고, 격리가 확인되지 않으면 무인 실행을 금지한다. 외부 MR/PR 코드는 안전한 실행 격리와 명시적 신뢰가 없으면 로컬에서 돌리지 않고 미검증으로 남긴다.",
+    "no_agent_fallback": "에이전트가 없거나 실행할 수 없으면 사람이 만든 로컬 base/head commit 또는 범위를 입력한다. 같은 검사 영수증·로컬 웹/CLI 결정·만료 흐름이 끝까지 동작한다. AI 리뷰는 '미실행: 사용 가능한 에이전트 없음'으로 표시하고 사람이 코드를 검토한다.",
+    "airgapped": "에이전트 CLI와 모델/허용된 내부 프록시·의존성이 실제 폐쇄망에서 준비된 경우에만 위임·AI 리뷰를 사용한다. 외부 서비스가 필요한 CLI를 필수로 하지 않는다. doctor는 오프라인 사용 가능 여부와 코드가 전송되는 대상·권한을 표시하며, 불가하면 사람 변경 경로로 전환한다. 모델 확보·운영 자체는 Orbit 범위 밖이다."
+  },
+  "local_web": {
+    "scope": [
+      "러너가 번들된 정적 자산으로 localhost 웹을 띄운다. 화면은 프로젝트별 행동 목록, 검사/AI 리뷰를 분리한 근거, diff와 원본 보고, 결정 답변과 접수·적용·만료 상태를 제공한다.",
+      "CLI도 동일 목록·근거·답변을 제공한다. 브라우저를 열지 못해도 핵심 작업을 끝낼 수 있다.",
+      "반응형 정보 순서는 '해야 할 행동 → 대상 tree/최신성 → 실패·미실행 → AI 지적 → 확인 범위 → 결정 효력'으로 고정한다. 인터넷 없는 새 설치에서 외부 CDN·글꼴·분석 스크립트 요청이 없어야 한다.",
+      "웹은 로컬 작업 시작·중단, 확인된 후보의 검사/리뷰 요청, 결정 입력만 수행한다. 임의 셸 명령·임의 파일 경로를 받는 범용 실행 API는 만들지 않는다."
+    ],
+    "security": [
+      "127.0.0.1/::1 루프백에만 바인딩하고 실제 수신 주소를 검사한다. Host를 허용한 루프백 이름/IP와 포트로 제한해 DNS rebinding 경로를 차단한다. LAN 수신은 MVP 밖이다.",
+      "웹 접속은 매 실행의 고엔트로피 일회성 페어링 비밀을 CLI 또는 OS 보호 채널로 전달해 세션으로 교환한다. 장기 API 토큰을 URL·로그·정적 파일에 넣지 않는다. 세션 쿠키는 HttpOnly·SameSite=Strict, 만료/로그아웃을 둔다.",
+      "모든 상태 변경은 POST 등 비안전 메서드로만 받으며 Origin/Host와 CSRF 토큰을 검증한다. CORS는 열지 않고 WebSocket을 쓰면 Origin을 검증한다. SameSite나 CORS만으로 CSRF 방어가 끝났다고 보지 않는다.",
+      "정적 자산에 원격 참조가 없도록 검사하고 CSP로 실행 출처를 제한한다. 로그·AI 출력·diff는 HTML로 해석하지 않고 이스케이프/안전한 렌더링을 쓴다.",
+      "localhost·세션 인증은 다른 웹사이트의 브라우저 요청을 막는 경계다. 같은 OS 사용자 권한의 악성 프로세스가 파일·토큰을 읽는 상황까지 격리한다고 주장하지 않는다. 그런 보장은 별도 OS 계정/서비스 경계가 필요하다."
+    ],
+    "shared_contract": "웹과 CLI는 하나의 로컬 서비스/도메인 상태기계에 같은 change/receipt/review/decision ID·버전·권한 검증 명령을 보낸다. 답 접수는 대상 OID·정책 fingerprint·결정 버전의 원자적 비교 후 단일 이벤트로 기록하고, 적용은 최신성 재조회 뒤 별도 이벤트다. 양쪽에서 동시에 답하면 한 건만 접수하고 다른 쪽에는 이미 처리됨/오래됨을 보인다."
+  },
+  "mvp": {
+    "in": [
+      "R1의 git 객체 중심 계약, 직접 검사·TAP/JUnit 테스트 수/가려진 실패 탐지, 정책 고정, 결정 접수·적용·만료와 오프라인 배포물",
+      "같은 로컬 결정 계약을 쓰는 CLI와 번들된 localhost 웹 GUI, 행동 목록·검사/AI 리뷰 근거·diff·결정 화면",
+      "사용자가 시작·중단하는 에이전트 CLI 위임: 별도 worktree 편집 → 사용자 변경 확인 → 로컬 후보 tree 고정 → 러너 검사·결정",
+      "사용 가능한 로컬 에이전트 CLI의 읽기 전용 AI 코드 리뷰, 지적의 출처·근거·tree 결속·오래됨 표시",
+      "에이전트/모델이 없는 환경의 사람 변경·수동 리뷰 대체 경로",
+      "GitHub·구버전 GitLab의 변경/CI 읽기 어댑터와 가능한 경우 선택적 코멘트/status 투영; 호스트 AI·Action은 필수 아님",
+      "루프백·인증·CSRF·Host 검사, 오프라인 자산, 자격 증명/외부 모델 데이터 경계 doctor와 네 환경 합격 시연"
+    ],
+    "out": [
+      "GitHub Action·GitHub App·PRTruth·호스트 AI 기능에 의존하는 필수 판정 경로",
+      "AI 리뷰의 무지적 결과를 PASS/사람 승인으로 취급하거나 AI 출력을 자동 실행/게시",
+      "격리 검증 없는 무인 에이전트 실행과 외부 MR/PR 코드 자동 로컬 실행",
+      "호스트 없이 불가능한 PR/MR 코멘트, 자동 push·머지·배포를 공통 종료 조건으로 요구"
+    ],
+    "later": [
+      "Cloudflare 중계·텔레그램·폰 답변·원격 접근·LAN 팀 서비스·기기 간 암호화 동기화",
+      "GitHub App 자동 발행, 범용 GitHub Action, PRTruth 선택 연결·상류 기여",
+      "무인 에이전트 모드, 자동 이슈 수집, 배포·롤백, 화면 증거, 위키·개인 기억, 자동 착수 조절"
+    ],
+    "slices": [
+      {
+        "name": "0a-1 결과 봉인",
+        "goal": "R1 그대로: GitHub 한정의 PRTruth 5/7·Checks 4/7과 E1·E2·E4 재현을 기록",
+        "exit": "0a-1 Action은 역사적 시험 도구라고 표시하고 프로토타입 필수 경로로 복제하지 않는다."
+      },
+      {
+        "name": "0a-2 로컬 세로 흐름",
+        "goal": "호스트 없이 웹+CLI, 감독 에이전트 위임, 로컬 AI 리뷰, 직접 검사와 결정 만료를 연결",
+        "exit": "인터넷 차단 git repo에서 사람 변경과 사용 가능한 에이전트 변경 각각 한 건을 고정 tree로 검사한다. E1·E2·정상 대조군, AI 지적/무지적/미실행, tree 교체·중복 답, 웹 CSRF/Host/비인증 거부를 재현한다. 에이전트 없는 경로도 완료한다."
+      },
+      {
+        "name": "1a 호스트 어댑터",
+        "goal": "같은 로컬 흐름에 GitHub PR과 실제 버전 확인된 자체 설치 GitLab MR의 읽기/선택적 투영을 붙임",
+        "exit": "두 호스트에서 실제 검사 ref·권한·API 버전과 결손을 기록하고, Action/호스트 AI 없이 입력→로컬 검사·AI 리뷰(가능할 때)→웹/CLI 결정→tree 만료를 보인다. 실제 구버전 GitLab 접근이 없으면 unverified."
+      },
+      {
+        "name": "1b 첫 공개 후보",
+        "goal": "네 환경의 오프라인 설치와 웹+CLI·에이전트 유무·검토 효용을 실증",
+        "exit": "GitHub·구버전 GitLab·git만·폐쇄망을 각각 실제 실행하고 외부 CDN/npm/github.com 요청이 없는 설치를 기록한다. 에이전트가 없는 폐쇄망은 사람 경로로, 준비된 로컬 에이전트가 있으면 리뷰·위임 경로도 시험한다. 기존 도구 대비 오판·검토 시간을 비교하고 미검증 지원을 발표하지 않는다."
+      }
+    ]
+  },
+  "decision_changes": [
+    {"id": "D-001", "change": "R1", "draft": "R1 그대로: 독립 개발자·소규모 팀을 대상으로 하되 첫 검증은 단일 설치다."},
+    {"id": "D-002", "change": "modify", "draft": "확인 범위와 빈틈이 붙은 결정은 로컬 웹·CLI의 한 행동 목록에 나온다. AI 리뷰는 선택 근거이며 사람의 결정을 대신하지 않는다."},
+    {"id": "D-003", "change": "replace", "draft": "MVP는 사용자 PC 러너가 localhost에 띄우는 번들 웹 GUI와 CLI다. 두 화면 모두 인터넷 없이 동작한다. LAN·클라우드 중계는 후속이다."},
+    {"id": "D-004", "change": "modify", "draft": "첫 결정 창구는 로컬 웹 GUI와 CLI 두 가지다. 메신저·폰·푸시는 MVP 검증 뒤로 미룬다."},
+    {"id": "D-005", "change": "modify", "draft": "MVP 러너는 사용자가 선택한 기존 에이전트 CLI에 로컬 작업을 맡기고 결과를 확정 git tree로 받아 검사·결정 흐름에 넣는다. 에이전트가 없으면 사람 변경으로 같은 흐름을 완주한다."},
+    {"id": "D-006", "change": "R1", "draft": "R1 그대로: head가 바꾸지 못하는 정책으로 확정 tree를 검사하고 테스트 수·가려진 실패를 기록한다."},
+    {"id": "D-007", "change": "R1", "draft": "R1 그대로: GitHub 이슈가 필수 입력이 아니며 로컬 작업 설명·git 범위로 시작한다."},
+    {"id": "D-008", "change": "modify", "draft": "MVP 웹·CLI·결정 기록은 로컬에 둔다. 에이전트 CLI가 코드/프롬프트를 외부 모델 또는 사내 프록시에 보낼 수 있음을 실행 전에 밝히고 전송 대상·허용 여부를 진단한다. 원격 중계 암호화는 후속이다."},
+    {"id": "D-009", "change": "modify", "draft": "위임은 별도 worktree와 감독 실행으로 시작한다. worktree는 보안 샌드박스가 아니므로 자격 증명·네트워크 접근을 별도 통제하고 무인 권한은 격리 검증 뒤에 연다. 리뷰 에이전트는 읽기 전용이며 push/게시/승인은 못 한다."},
+    {"id": "D-010", "change": "R1", "draft": "R1 그대로: 애매한 방향 질문은 로컬 결정 계약으로 제시한다."},
+    {"id": "D-011", "change": "R1", "draft": "R1 그대로: MVP 기억은 로컬 결정 이벤트와 유효 결정 조회다."},
+    {"id": "D-012", "change": "R1", "draft": "R1 그대로: 자동 머지·배포 실행은 MVP 밖이다."},
+    {"id": "D-013", "change": "R1", "draft": "R1 그대로: 오픈소스·무료 원칙과 오프라인 설치 가능 배포물이다."},
+    {"id": "D-014", "change": "modify", "draft": "PRTruth의 0a-1 Action 시험은 채택 근거가 아니다. MVP 리뷰는 러너가 현지 에이전트 CLI로 수행하는 선택적 제안이며, 검사 성공이나 승인으로 승격하지 않는다. PRTruth는 GitHub 선택 어댑터 후보로만 남긴다."},
+    {"id": "D-015", "change": "R1", "draft": "R1 그대로: 네 환경의 실제 흐름이 공개 합격 기준이고 미확인 GitLab은 unverified다."},
+    {"id": "D-016", "change": "replace", "draft": "MVP의 첫 창구는 로컬 웹 GUI와 CLI다. 웹 정적 자산은 배포물에 포함하고 루프백에서만 서비스한다. 텔레그램은 후속이다."},
+    {"id": "D-017", "change": "replace", "draft": "0a-2에서 로컬 웹+CLI·감독 위임·읽기 전용 AI 리뷰·직접 검사·결정을 완주하고, 1a에서 GitHub/구버전 GitLab을 어댑터로, 1b에서 네 환경·에이전트 유무·오프라인 설치를 실증한다. GitHub Action은 필수 경로가 아니다."},
+    {"id": "D-018", "change": "modify", "draft": "영수증은 직접 관측한 로컬 검사와 비결정론적 AI 리뷰를 서로 다른 출처·신뢰로 기록한다. 리뷰 입력·지적은 base/head/tree·diff·지침 fingerprint에 묶고 변경 시 오래됨 처리한다. '지적 없음'은 PASS가 아니다."},
+    {"id": "D-019", "change": "R1", "draft": "R1 그대로: 로컬 행동 목록의 대기·호출 수만 먼저 보인다."},
+    {"id": "D-020", "change": "R1", "draft": "R1 그대로: 결정은 git 객체·정책·버전에 묶고 접수와 적용을 분리한다."},
+    {"id": "D-021", "change": "modify", "draft": "0a-2는 Action 없이 E1·E2·정상 대조군과 AI 리뷰의 지적/무지적/미실행을 로컬에서 반증한다. 1a는 기존 도구 대비 사람의 오판·검토 시간을 재고 AI 리뷰가 결정을 대체하지 않는지 확인한다."},
+    {"id": "D-022", "change": "R1", "draft": "R1 그대로: 상태를 색뿐 아니라 글자·기호로 표시한다. 로컬 웹과 CLI에 동일 의미를 적용한다."},
+    {"id": "D-023", "change": "R1", "draft": "R1 그대로: 첫 공개 전 이름을 재검토한다."}
+  ],
+  "issue_changes": [
+    {"key": "ORB-3", "action": "modify", "title": "[0a-2] 에이전트·사람 변경의 고정 tree 로컬 검사와 E1/E2 영수증"},
+    {"key": "ORB-4", "action": "R1", "title": "R1 그대로: GitHub commit status 게시 이슈는 MVP 필수 경로에서 제외"},
+    {"key": "ORB-5", "action": "modify", "title": "[1a] git 범위·GitHub PR·구버전 GitLab MR 입력과 로컬 리뷰/검사 출처 구별"},
+    {"key": "ORB-6", "action": "modify", "title": "[0a-2] 로컬 웹+CLI 결정 카드·중복 거부·tree 만료·접수/적용"},
+    {"key": "ORB-7", "action": "modify", "title": "[1a] GitHub와 구버전 GitLab에서 Action 없이 로컬 AI 리뷰·검사·결정 검증"},
+    {"key": "ORB-8", "action": "modify", "title": "[1b] 네 환경 로컬 웹+CLI·에이전트 유무·오프라인 설치/효용 판정"},
+    {"key": "ORB-9", "action": "modify", "title": "[0a] 로컬 웹·에이전트 모델/프록시·호스트 투영 데이터 경계표"},
+    {"key": "ORB-10", "action": "modify", "title": "[0a-2] git만·인터넷 차단 웹+CLI·위임/대체·AI 리뷰·E1/E2 통합 판정"},
+    {"key": "ORB-11", "action": "modify", "title": "[0a-2] git 객체 중심 계약에 실행 기록·AI 리뷰·결정 출처/만료 분리"},
+    {"key": "new", "action": "new", "title": "[0a-2] 감독 에이전트 위임·worktree 후보 고정·중단/권한 계약"},
+    {"key": "new", "action": "new", "title": "[0a-2] 읽기 전용 로컬 AI 리뷰 지적·무지적·미실행/오래됨 계약"},
+    {"key": "new", "action": "new", "title": "[0a-2] 번들 localhost 웹과 세션 인증·CSRF/Host 거부 시험"},
+    {"key": "new", "action": "R1", "title": "R1 그대로: GitLab v3/v4 MR/status/pipelines/notes capability probe"},
+    {"key": "new", "action": "R1", "title": "R1 그대로: 외부 인터넷 없는 설치·doctor·무텔레메트리 검증"},
+    {"key": "new", "action": "R1", "title": "R1 그대로: 실제 구버전 GitLab 접근 확보와 네 환경 기록"}
+  ],
+  "github_assumptions": [
+    {"item": "0a-1 PRTruth를 GitHub Action에서 실행한 방식", "where": "docs/experiments/0a-1/results.md 및 ORB-2", "action": "keep", "reason": "7건 시험의 역사적 재현 자료로만 보존한다. 이 구조를 프로토타입의 실행·리뷰 계약으로 복제하지 않는다."},
+    {"item": "PRTruth의 GitHub Issues·PR·check-runs 의존", "where": "decisions.md D-014·D-018, ORB-5·ORB-10", "action": "adapter", "reason": "GitHub에서만 선택적으로 쓰는 주장 탐지 근거다. 로컬 AI 리뷰·검사·결정에는 필요하지 않다."},
+    {"item": "로컬 영수증의 GitHub commit status 게시", "where": "consensus-v0.4.md 4장 0a-2, ORB-4", "action": "remove", "reason": "git만·폐쇄망에는 status가 없고 status 자체는 자기 신고다. 기본 결과는 로컬 웹·CLI·JSON이고 status 투영은 후속 어댑터다."},
+    {"item": "PR URL만 받는 검토 입력", "where": "consensus-v0.4.md 3·4장, ORB-5", "action": "remove", "reason": "기본 입력은 repository + base/head git commit이다. PR/MR URL은 호스트 어댑터의 선택 입력이다."},
+    {"item": "GitHub PR 코멘트·리액션을 결정 원본으로 사용", "where": "decisions.md D-020, ORB-6", "action": "adapter", "reason": "로컬 결정 이벤트가 원본이다. GitHub 댓글·리액션은 권한을 검증한 입력/투영 후보이며 MVP의 웹·CLI 답변을 대신하지 않는다."},
+    {"item": "영수증 GitHub Action 재검사", "where": "decisions.md D-014·D-017, ORB-8", "action": "remove", "reason": "로컬 검사·보고 파싱과 로컬 리뷰가 필수 경로다. Action은 GitHub 선택 배포 방식으로만 나중에 검토한다."},
+    {"item": "러너 전용 GitHub App 신원·자동 PR 게시", "where": "decisions.md D-009, ORB-7·ORB-8", "action": "remove", "reason": "MVP는 로컬 감독 편집·검사·결정이며 자동 게시를 요구하지 않는다. 호스트별 신원은 후속 어댑터다."},
+    {"item": "GitHub Issue 라벨/배정으로만 작업 시작", "where": "decisions.md D-007·D-017, ORB-7", "action": "remove", "reason": "사용자가 로컬 웹·CLI에서 작업 설명과 git 범위를 명시해 위임한다. 외부 이슈는 비신뢰 참고 자료다."},
+    {"item": "GitHub 모바일 PR 카드와 Telegram을 첫 결정 화면으로 사용", "where": "consensus-v0.4.md 4·8장, decisions.md D-004·D-016, ORB-6·ORB-7", "action": "remove", "reason": "MVP의 결정 화면은 번들된 localhost 웹+CLI다. 호스트 댓글·메신저는 선택 투영/후속이다."},
+    {"item": "portf·starter의 GitHub 전용 1a/1b 도그푸딩", "where": "decisions.md D-015·D-017, ORB-7·ORB-8", "action": "adapter", "reason": "개발 표본으로 유지할 수 있으나 네 환경 합격을 대체하지 않는다. GitLab·git만·폐쇄망 실측이 별도로 필요하다."},
+    {"item": "GitHub Actions 머지 후 관측/배포 트리거", "where": "decisions.md D-012, ORB-8", "action": "adapter", "reason": "GitHub 프로젝트의 선택적 관측이며 공통 결정/검사 흐름이나 MVP 배포 실행의 전제가 아니다."},
+    {"item": "ORB-11의 change locator에 host/repo/PR ID 필수", "where": "decisions.md 상단 GitHub 의존도 판정, ORB-11", "action": "remove", "reason": "기본 키는 repository identity와 base/head/tree다. host/PR/MR ID는 nullable 어댑터 참조로 둔다."}
+  ],
+  "disagreements_with_claude": [
+    "'러너 실행 기록(결정론적)'이라는 표현은 실행 사실의 구조화에는 맞지만 테스트 실행 자체의 재현성을 보장하지 않는다. 검사 결과도 로컬 자기 신고이며 flaky 테스트·도구 환경 차이를 따로 보인다.",
+    "localhost 바인딩과 웹 세션 인증으로 같은 OS 사용자 권한의 악성 프로세스를 차단할 수 있다고 주장해서는 안 된다. MVP가 막을 수 있는 것은 주로 원격 접속과 다른 웹사이트의 교차 출처 요청이다.",
+    "로컬 AI 리뷰도 사용하는 모델이 외부 API를 호출한다면 GitHub 독립일 뿐 폐쇄망 독립은 아니다. 에이전트/모델 미확보 경로와 전송 대상 공개가 필수다."
+  ],
+  "unresolved": [
+    "Claude Code·Codex 등 실제 CLI별 비대화형 실행·읽기 전용 리뷰·중단·로그·격리 옵션의 동등성은 unverified. 어댑터별 실측과 지원 범위가 필요하다.",
+    "폐쇄망에서 쓸 수 있는 에이전트 CLI·모델·사내 프록시와 프로젝트 의존성 반입 가능 여부는 unverified. 없는 경우 위임/AI 리뷰는 미실행으로 표시한다.",
+    "같은 OS 사용자 권한의 악성 프로세스나 브라우저 확장이 로컬 세션/파일을 읽는 상황은 localhost 인증만으로 막지 못한다. 해당 공격자까지 보호해야 하는지와 OS 계정 분리는 미결정이다.",
+    "GitLab 실제 버전·API 권한·사내 CI/모델 접근은 unverified. R1의 8.11 미만 git 범위 기본 경로를 유지한다.",
+    "AI 리뷰의 모델·프롬프트 고정과 반복 시 일치율, 지적의 사람 확인 기준 및 민감 코드의 외부 전송 정책은 실사용 검증 전 unverified.",
+    "사용자 확인 뒤 후보 commit을 만드는 정확한 파일 선택·비밀 제외·에이전트 중단 후 임시 worktree 정리 절차는 구현 시험에서 고정해야 한다."
+  ],
+  "sources": [
+    "LOCAL: D:/orbit/docs/planning/debate/d6-r2-claude.md (사용자 답과 R2 질문)",
+    "LOCAL: D:/orbit/docs/planning/debate/d6-r1-codex.json (R1 원칙·슬라이스·결정·이슈 조정)",
+    "R1 references: D:/orbit/docs/planning/decisions.md, consensus-v0.4.md, docs/experiments/0a-1/results.md, ORB-1~11; R2에서 다시 읽지 않음",
+    "Git worktree separates working trees and index: https://git-scm.com/docs/git-worktree",
+    "OWASP CSRF prevention (token, Origin, SameSite limitations): https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html",
+    "Django Host validation / DNS rebinding rationale: https://docs.djangoproject.com/en/1.10/ref/settings/#allowed-hosts",
+    "MDN local/loopback address space and local access risks: https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Local_network_access",
+    "OWASP LLM prompt injection (repository and issue text untrusted): https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html"
+  ],
+  "reply_md": "R2 판정: 로컬 웹 GUI+CLI와 감독 에이전트 위임을 MVP에 넣는다. GitHub Action·App·호스트 AI는 필수 경로에서 뺀다.\nAI 리뷰는 tree에 묶인 '사람 확인이 필요한 제안'으로 표시한다. 러너 검사 기록과 분리하며 지적 없음은 PASS가 아니다.\n러너는 별도 worktree에서 에이전트 편집을 받아 사용자가 변경을 확인한 뒤 후보 tree를 고정한다. worktree는 보안 샌드박스가 아니므로 무인 실행은 격리 검증 뒤에 연다.\n에이전트/모델이 없는 폐쇄망에서도 사람의 git 변경→검사→로컬 웹·CLI 결정·만료는 완주해야 한다.\n웹은 번들 자산을 루프백에서 제공하고 세션·CSRF·Origin/Host를 검증한다. 같은 사용자 권한의 악성 프로세스까지 막는다는 주장은 하지 않는다.\n0a-2는 이 로컬 흐름, 1a는 GitHub·구버전 GitLab 어댑터, 1b는 네 환경 실제 설치·효용 검증으로 나눈다."
+}
