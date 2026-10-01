@@ -1,0 +1,62 @@
+// 영수증들 + 현재 값 → 지금 이 변경의 검사 상태. 통과 표시는 judgeEvidence 가 PASS 일 때만이다.
+import { freshnessOf, sameRepo } from "../contract/freshness.ts";
+import { judgeEvidence } from "../contract/judge.ts";
+import type { CheckReceipt, Current, HoldReason, StaleReason } from "../contract/types.ts";
+
+export type StatusState = "PASS" | "HOLD" | "FAILED" | "UNVERIFIED" | "NOT_RUN" | "STALE";
+
+export type Status = {
+  state: StatusState;
+  /** 글자 + 괄호(색에 기대지 않는다). */
+  label: string;
+  reasons: HoldReason[];
+  staleReason: StaleReason | null;
+  receiptId: string | null;
+};
+
+export const STATUS_LABEL: Readonly<Record<StatusState, string>> = {
+  PASS: "[통과]",
+  HOLD: "[보류]",
+  FAILED: "[실패]",
+  UNVERIFIED: "[미검증]",
+  NOT_RUN: "[미실행]",
+  STALE: "[오래됨]",
+};
+
+const make = (state: StatusState, extra: Partial<Omit<Status, "state" | "label">> = {}): Status => ({
+  state,
+  label: STATUS_LABEL[state],
+  reasons: [],
+  staleReason: null,
+  receiptId: null,
+  ...extra,
+});
+
+const newestFirst = (a: CheckReceipt, b: CheckReceipt): number => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0);
+
+export function statusOf(receipts: readonly CheckReceipt[], current: Current): Status {
+  const mine = receipts.filter((r) => sameRepo(r.subject.repo, current.repo)).sort(newestFirst);
+  const fresh = mine.filter((r) => freshnessOf(r, current).fresh);
+  const latest = fresh[0];
+  if (latest !== undefined) {
+    const verdict = judgeEvidence(latest, current);
+    switch (latest.result) {
+      case "passed":
+        return verdict.verdict === "PASS"
+          ? make("PASS", { receiptId: latest.id })
+          : make("HOLD", { receiptId: latest.id, reasons: verdict.reasons });
+      case "failed":
+        return make("FAILED", { receiptId: latest.id, reasons: verdict.reasons });
+      case "unknown":
+        return make("UNVERIFIED", { receiptId: latest.id, reasons: verdict.reasons });
+      case "not-run":
+        return make("NOT_RUN", { receiptId: latest.id, reasons: verdict.reasons });
+    }
+  }
+  const old = mine[0];
+  if (old !== undefined) {
+    const f = freshnessOf(old, current);
+    return make("STALE", { receiptId: old.id, staleReason: f.fresh ? null : f.reason });
+  }
+  return make("NOT_RUN");
+}

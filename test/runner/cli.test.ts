@@ -1,0 +1,169 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import test, { after } from "node:test";
+import { EXIT, main } from "../../src/cli/main.ts";
+import { cleanupAll, commit, initRepo, policyText, projectFiles, tapScript, tmp } from "./helpers.ts";
+
+after(cleanupAll);
+
+type Run = { code: number; out: string; err: string };
+
+async function orbit(args: string[], cwd: string, home: string): Promise<Run> {
+  const out: string[] = [];
+  const err: string[] = [];
+  const code = await main(args, { out: (s) => out.push(s), err: (s) => err.push(s), cwd, env: { ...process.env, ORBIT_HOME: home } });
+  return { code, out: out.join(""), err: err.join("") };
+}
+
+function project(tap = tapScript({ pass: 3 })): { dir: string; home: string } {
+  return { dir: initRepo(projectFiles(tap)).dir, home: tmp("orbit-home-") };
+}
+
+test("도움말은 종료 코드 0 이고 명령 목록을 보인다", async () => {
+  const r = await orbit(["help"], tmp(), tmp());
+  assert.equal(r.code, EXIT.ok);
+  assert.match(r.out, /orbit repo add/);
+  assert.match(r.out, /orbit check run/);
+});
+
+test("reject: 모르는 명령·옵션은 64 이고 사용법을 보인다", async () => {
+  const a = await orbit(["frobnicate"], tmp(), tmp());
+  assert.equal(a.code, EXIT.usage);
+  assert.match(a.err, /orbit repo add/);
+  const b = await orbit(["check", "run", "--turbo"], tmp(), tmp());
+  assert.equal(b.code, EXIT.usage);
+  const c = await orbit(["check", "run", "extra-arg"], tmp(), tmp());
+  assert.equal(c.code, EXIT.usage);
+  const d = await orbit(["repo", "add", "--name"], tmp(), tmp());
+  assert.equal(d.code, EXIT.usage);
+});
+
+test("reject: 값이 필요한 옵션 뒤에 다른 옵션이 오면 값을 먹지 않고 사용법 오류다", async () => {
+  const a = await orbit(["repo", "add", "--name", "--json"], tmp(), tmp());
+  assert.equal(a.code, EXIT.usage);
+  assert.match(a.err, /--name/);
+  const b = await orbit(["check", "status", "--head", "--json"], tmp(), tmp());
+  assert.equal(b.code, EXIT.usage);
+  const c = await orbit(["repo", "add", "--name=--json", "--json"], tmp(), tmp());
+  assert.notEqual(c.code, EXIT.usage, "--name=값 꼴은 값이 -- 로 시작해도 된다");
+});
+
+test("reject: 같은 옵션을 두 번 주면 거절한다(정책 기준 base 를 슬쩍 바꾸는 길 차단)", async () => {
+  const a = await orbit(["check", "run", "--base", "main", "--base=HEAD"], tmp(), tmp());
+  assert.equal(a.code, EXIT.usage);
+  assert.match(a.err, /두 번/);
+  const b = await orbit(["repo", "list", "--json", "--json"], tmp(), tmp());
+  assert.equal(b.code, EXIT.usage);
+});
+
+test("repo add → repo list: 승인한 저장소가 보인다(JSON 포함)", async () => {
+  const { dir, home } = project();
+  const add = await orbit(["repo", "add", "--name", "demo", "--json"], dir, home);
+  assert.equal(add.code, EXIT.ok);
+  const approved = (JSON.parse(add.out) as { approved: { rootCommit: string; localName: string; hostUrl: string | null } }).approved;
+  assert.equal(approved.localName, "demo");
+  assert.match(approved.rootCommit, /^[0-9a-f]{40}$/);
+  const list = await orbit(["repo", "list", "--json"], dir, home);
+  assert.equal(list.code, EXIT.ok);
+  assert.equal((JSON.parse(list.out) as { repos: unknown[] }).repos.length, 1);
+  assert.match((await orbit(["repo", "list"], dir, home)).out, /demo/);
+});
+
+test("reject: 승인하지 않은 저장소의 check run 은 2 로 거절한다", async () => {
+  const { dir, home } = project();
+  const r = await orbit(["check", "run"], dir, home);
+  assert.equal(r.code, EXIT.refused);
+  assert.match(r.err, /NOT_APPROVED/);
+});
+
+test("check run → check status → check list: 통과 흐름과 종료 코드 0", async () => {
+  const { dir, home } = project();
+  await orbit(["repo", "add"], dir, home);
+  const run = await orbit(["check", "run", "--json"], dir, home);
+  assert.equal(run.code, EXIT.ok, run.err);
+  const j = JSON.parse(run.out) as { outcome: string; state: string; result: string; receiptId: string };
+  assert.equal(j.outcome, "receipt");
+  assert.equal(j.state, "PASS");
+  assert.equal(j.result, "passed");
+  const st = await orbit(["check", "status"], dir, home);
+  assert.equal(st.code, EXIT.ok);
+  assert.match(st.out, /\[통과\]/);
+  const list = await orbit(["check", "list", "--json"], dir, home);
+  const rows = (JSON.parse(list.out) as { receipts: { id: string; fresh: boolean }[] }).receipts;
+  assert.equal(rows[0]?.id, j.receiptId);
+  assert.equal(rows[0]?.fresh, true);
+});
+
+test("가려진 실패(E2)는 check run 이 1 로 끝나고 [실패] 를 보인다", async () => {
+  const { dir, home } = project(tapScript({ pass: 1, fail: 2 }, 0));
+  await orbit(["repo", "add"], dir, home);
+  const run = await orbit(["check", "run"], dir, home);
+  assert.equal(run.code, EXIT.notPass);
+  assert.match(run.out, /\[실패\]/);
+  assert.match(run.out, /MASKED_FAILURE/);
+});
+
+test("영수증이 없으면 check status 는 [미실행] 이고 1 이다", async () => {
+  const { dir, home } = project();
+  await orbit(["repo", "add"], dir, home);
+  const st = await orbit(["check", "status"], dir, home);
+  assert.equal(st.code, EXIT.notPass);
+  assert.match(st.out, /\[미실행\]/);
+});
+
+test("새 커밋 뒤 check status 는 [오래됨] 이고 이유를 보인다", async () => {
+  const { dir, home } = project();
+  await orbit(["repo", "add"], dir, home);
+  await orbit(["check", "run"], dir, home);
+  commit(dir, { "new.txt": "변경" }, "more");
+  const st = await orbit(["check", "status", "--json"], dir, home);
+  assert.equal(st.code, EXIT.notPass);
+  const j = JSON.parse(st.out) as { state: string; staleReason: string };
+  assert.equal(j.state, "STALE");
+  assert.equal(j.staleReason, "STALE_TREE");
+});
+
+test("policy pin → policy show: 고정한 정책이 쓰인다", async () => {
+  const { dir, home } = project();
+  await orbit(["repo", "add"], dir, home);
+  const file = join(tmp(), "mine.json");
+  writeFileSync(file, policyText({ minRun: 2 }));
+  const pin = await orbit(["policy", "pin", file], dir, home);
+  assert.equal(pin.code, EXIT.ok, pin.err);
+  assert.match(pin.out, /sha256:/);
+  const show = await orbit(["policy", "show", "--json"], dir, home);
+  const j = JSON.parse(show.out) as { source: string; policy: { minRun: number } };
+  assert.equal(j.source, "user-pinned");
+  assert.equal(j.policy.minRun, 2);
+});
+
+test("reject: 틀린 정책 파일은 고정되지 않는다(2)", async () => {
+  const { dir, home } = project();
+  await orbit(["repo", "add"], dir, home);
+  const file = join(tmp(), "bad.json");
+  writeFileSync(file, "{ 틀림");
+  const pin = await orbit(["policy", "pin", file], dir, home);
+  assert.equal(pin.code, EXIT.refused);
+  assert.match((await orbit(["policy", "show", "--json"], dir, home)).out, /protected-base/);
+});
+
+test("reject: 상대 경로 ORBIT_HOME 은 거절한다", async () => {
+  const out: string[] = [];
+  const err: string[] = [];
+  const code = await main(["repo", "list"], { out: (s) => out.push(s), err: (s) => err.push(s), cwd: tmp(), env: { ...process.env, ORBIT_HOME: "relative/path" } });
+  assert.equal(code, EXIT.refused);
+  assert.match(err.join(""), /ORBIT_HOME/);
+});
+
+test("실행 파일(bin/orbit.mjs)이 tsx 없이 실제로 돈다", () => {
+  const bin = fileURLToPath(new URL("../../bin/orbit.mjs", import.meta.url));
+  const help = spawnSync(process.execPath, [bin, "help"], { encoding: "utf8" });
+  assert.equal(help.status, EXIT.ok);
+  assert.match(help.stdout, /orbit check run/);
+  const bad = spawnSync(process.execPath, [bin, "nope"], { encoding: "utf8" });
+  assert.equal(bad.status, EXIT.usage);
+  assert.equal(bad.stderr.includes("ExperimentalWarning"), false);
+});
