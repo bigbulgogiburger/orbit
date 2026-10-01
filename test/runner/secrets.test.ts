@@ -103,3 +103,24 @@ test("HTTP_AUTHORIZATION 은 비밀 이름이고, 값(Bearer …)은 가리며, 
   assert.equal(maskSecrets("Authorization: Bearer r2custom9876", values).includes("r2custom9876"), false);
   assert.equal("HTTP_AUTHORIZATION" in childEnv(env), false);
 });
+
+test("아주 긴 비밀(7만 자, 따옴표 많음)도 JSON 이스케이프 0~2겹을 가린다 — 변형 길이 상한이 짧은 겹을 버리지 않는다", () => {
+  const LONG = 'k"'.repeat(35000);
+  let form = LONG;
+  for (let depth = 0; depth <= 2; depth++) {
+    assert.equal(maskSecrets(`x ${form} y`, [LONG]), "x *** y", `${depth}겹에서 긴 비밀이 남았다`);
+    form = JSON.stringify(form).slice(1, -1);
+  }
+});
+
+test("JSON 이스케이프로 0~8겹 감싼 값도 가린다(따옴표·역슬래시·줄바꿈이 든 값) — 9겹부터는 한계", () => {
+  const SECRET = 'p"w\\x\nend-123456';
+  let form = SECRET;
+  for (let depth = 0; depth <= 8; depth++) {
+    const masked = maskSecrets(`before ${form} after`, [SECRET]);
+    assert.equal(masked, "before *** after", `${depth}겹에서 비밀이 남았다`);
+    form = JSON.stringify(form).slice(1, -1);
+  }
+  // 대조: 값과 상관없는 글은 건드리지 않는다.
+  assert.equal(maskSecrets('plain "quoted" text', [SECRET]), 'plain "quoted" text');
+});

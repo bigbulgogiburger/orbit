@@ -84,13 +84,19 @@ export function blobText(cwd: string, oid: string): string {
   return git(cwd, ["cat-file", "blob", oid]);
 }
 
-/** base..head diff 의 patch-id. 공백 차이를 지우지 않는다(`--verbatim`). 비어 있으면 "unknown". */
+/** base..head diff 의 patch-id. 공백 차이를 지우지 않는다(`--verbatim`). 비어 있으면 "unknown". 외부 diff·textconv 프로그램은 쓰지 않는다. */
 export function patchIdOf(cwd: string, base: string, head: string): string {
-  const diff = tryGit(cwd, ["diff", "--binary", "--full-index", base, head]);
+  const diff = tryGit(cwd, ["diff", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", base, head]);
   if (diff.status !== 0 || diff.stdout === "") return "unknown";
   const r = tryGit(cwd, ["patch-id", "--verbatim"], { input: diff.stdout });
   const id = r.status === 0 ? r.stdout.trim().split(/\s+/)[0] : undefined;
   return id !== undefined && id !== "" ? id : "unknown";
+}
+
+/** 고정 diff: base→head 의 내용 차이(이진 포함). 외부 diff·textconv 프로그램은 쓰지 않는다. 못 만들면 null. */
+export function diffOf(cwd: string, base: string, head: string): string | null {
+  const r = tryGit(cwd, ["diff", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", base, head]);
+  return r.status === 0 ? r.stdout : null;
 }
 
 /** 원격 주소에서 자격 정보(`user:token@`)를 지운다. 없으면 null. */

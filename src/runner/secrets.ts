@@ -76,9 +76,28 @@ const TOKEN_SHAPES: readonly RegExp[] = [
   /Bearer\s+[A-Za-z0-9._~+/=-]{20,}/g,
 ];
 
+// 값은 원문뿐 아니라 JSON 문자열 안에 든 모양(`"` → `\"`)으로도 로그에 남는다 — 에이전트 답이 JSON 이고 그 안에 또 JSON 이 들어간다.
+// 8겹까지 가린다(더 깊은 중첩은 일부러 짜야 나오는 우회라 한계). 겹마다 백슬래시가 불어나므로 깊은 겹의 폭주만 길이 상한으로 막는다 —
+// 상한은 max(1MiB, 값 길이×4) 라서 0~2겹(최대 4배)은 값이 아무리 길어도 버려지지 않는다.
+const MAX_ESCAPE_DEPTH = 8;
+const MIN_VARIANT_LIMIT = 1024 * 1024;
+
+function variantsOf(v: string): string[] {
+  const out = [v];
+  let cur = v;
+  const limit = Math.max(MIN_VARIANT_LIMIT, v.length * 4);
+  for (let i = 0; i < MAX_ESCAPE_DEPTH; i++) {
+    cur = JSON.stringify(cur).slice(1, -1);
+    if (cur.length > limit) break;
+    out.push(cur);
+  }
+  return [...new Set(out)];
+}
+
 export function maskSecrets(text: string, values: readonly string[]): string {
   let out = text;
-  for (const v of [...values].sort((a, b) => b.length - a.length)) out = out.split(v).join("***");
+  const all = [...new Set(values.flatMap(variantsOf))];
+  for (const v of all.sort((a, b) => b.length - a.length)) out = out.split(v).join("***");
   for (const re of TOKEN_SHAPES) out = out.replace(re, "***");
   return out;
 }
