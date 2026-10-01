@@ -4,8 +4,8 @@
 > 갱신 트리거: 테스트 러너·파일 배치가 바뀔 때, 새 fixture 환경이 추가될 때, 게이트가 건수를 읽는 방식이 바뀔 때
 
 ## 개요
-- 스캔 경로: `test/**/*.test.ts`, `test/contract/helpers.ts`, `test/runner/helpers.ts`, `test/contract/fixtures/*.json`, `docs/data-boundary/boundary-table.md`, `package.json`
-- 러너: Node 내장 `node:test` + `node:assert/strict`, 실행은 `tsx --test`(빌드 없음). 2026-10-01 기준 223건(계약 64 + 경계표 43 + 러너 116)
+- 스캔 경로: `test/**/*.test.ts`, `test/contract/helpers.ts`, `test/runner/helpers.ts`, `test/runner/fake-agent.mjs`, `test/contract/fixtures/*.json`, `docs/data-boundary/boundary-table.md`, `package.json`
+- 러너: Node 내장 `node:test` + `node:assert/strict`, 실행은 `tsx --test`(빌드 없음). 2026-10-01 기준 291건(계약 64 + 경계표 43 + 러너 184)
 
 | 파일 | 담는 것 | 하한(DoD) |
 |------|--------|-----------|
@@ -20,9 +20,17 @@
 | `test/runner/tap.test.ts` | TAP 요약: skip·todo 계산, 머리·요약 없음·합 불일치·중복 | 11 (D3) |
 | `test/runner/check.test.ts` | **임시 git 저장소에서 실제 검사**: 통과·E1·E2·실패·낯선 파일·정책 head 변경 무시·고정본 우선·정책 없음/승인 안 됨 거절·시간 초과·비밀·node_modules 연결 | 38 (D4) |
 | `test/runner/status.test.ts` | 통과·보류·실패·미검증·미실행·오래됨(트리·정책) + 실제 저장소에서 새 커밋·정책 고정 뒤 | 13 (D5) |
-| `test/runner/secrets.test.ts` | 환경변수 허용 목록·비밀 이름 제거·값 가리기·`readSecret` | 13 (D6) |
+| `test/runner/secrets.test.ts` | 환경변수 허용 목록·비밀 이름 제거·값 가리기(JSON 이스케이프 0~8겹·7만 자 긴 값 포함)·`readSecret` | 15 (D6 하한 13) |
 | `test/runner/cli.test.ts` | 명령별 종료 코드·JSON·사용법 오류 64·`bin/orbit.mjs` 실행 | 14 (D7) |
 | `test/runner/git.test.ts` | git 호출 환경(부모 비밀 미전달·fsmonitor 끔)·위험한 리비전 거절·원격 주소 자격 정보 제거 | 4 (D11) |
+| `test/runner/agents.test.ts` | 에이전트 프로파일 엄격 검사(`reject:` 거부·셸 메타문자·상대 경로 cli)·내장 프로파일·명령줄·`loadAgents` | 7 (ORB-13 D2) |
+| `test/runner/review-parse.test.ts` | 답 해석(정상·지적 없음·코드 펜스·읽지 못한 답 21종·중복 키·상한)·프롬프트·지침 지문 | 8 (D3) |
+| `test/runner/review.test.ts` | **실제 git + 가짜 에이전트**: 지적 없음·있음·해석 실패·비정상 종료·출력 상한·시간 초과(10초)·CLI 없음·빈/큰 diff·읽기 전용 구조·환경·출력 비실행·junction·거절·오래됨·서랍 | 19 (D4) |
+| `test/runner/review-status.test.ts` | 지적·지적 없음(승인 아님)·미실행·실패·오래됨 사유 3종·unknown·다른 저장소·성공 우선 | 10 (D5) |
+| `test/runner/review-judge.test.ts` | 실제 검사·리뷰 산출물을 `judgeMergeGate` 에: 지적 없음만으로 PASS 불가·열린 필수 지적·실패·오래됨 + 대조군 PASS | 5 (D6) |
+| `test/runner/review-hardening.test.ts` | Codex 1라운드 재현: 설정의 textconv·external diff 미실행(대조 포함)·큰따옴표 든 비밀의 JSON 이스케이프 가림(2겹·5겹 종단)·저장된 기록 둘에서 성공 우선·변경 ID 독립 계산·CLI 경로가 디렉터리면 미실행 | 7 (D11) |
+| `test/runner/proc.test.ts` | 제한 시간 뒤 파이프를 쥔 자식이 남아도 유예 안에 반환(실제 8초 자식)·평범한 명령 대조 | 2 (D11) |
+| `test/runner/cli-review.test.ts` | `orbit review run·status·list` 종료 코드·출력·JSON·제어 문자 정리·사용법 64 | 8 (D8) |
 | `test/version.test.ts` | 골격 | — |
 
 ## 핵심 패턴

@@ -1,15 +1,17 @@
 // 검사 러너 — 확정한 head 커밋을 깨끗한 임시 책상(git worktree)에 꺼내 정책대로 직접 돌리고 영수증 한 장을 남긴다.
 // 성공을 종료 코드 0 으로 선언하지 않는다: TAP 요약·최소 실행 수·건너뜀·가려진 실패·낯선 파일·검사 중 HEAD 이동을 함께 본다.
-import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { judgeEvidence } from "../contract/judge.ts";
-import type { Change, CheckReceipt, ReportCounts, Verdict } from "../contract/types.ts";
+import type { CheckReceipt, ReportCounts, Verdict } from "../contract/types.ts";
+import { changeOf } from "./change.ts";
 import { type ContextCode, buildCurrent, readContext, resolvePolicyFor } from "./context.ts";
 import { git, sha256, treeOf, tryGit } from "./git.ts";
 import { diffSnapshots, removeLinks, snapshotDir } from "./links.ts";
+import { type CommandResult, DEFAULT_MAX_OUTPUT, runCommand } from "./proc.ts";
 import { type PolicyCommand, headChangesPolicy } from "./policy.ts";
 import { childEnv, maskSecrets, secretValues } from "./secrets.ts";
 import { type Status, statusOf } from "./status.ts";
@@ -32,73 +34,6 @@ export type RefusalCode = ContextCode | "NO_POLICY" | "BAD_POLICY" | "NO_BASE" |
 export type RunOutcome =
   | { kind: "refused"; code: RefusalCode; message: string }
   | { kind: "receipt"; receipt: CheckReceipt; verdict: Verdict; status: Status; receiptPath: string; logPath: string; notes: string[] };
-
-type CommandResult = { started: boolean; exitCode: number | "unknown"; stdout: string; stderr: string; timedOut: boolean; truncated: boolean };
-
-const DEFAULT_MAX_OUTPUT = 16 * 1024 * 1024;
-
-function killTree(child: ChildProcess): void {
-  const pid = child.pid;
-  if (pid === undefined) return;
-  if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true });
-  else {
-    try {
-      process.kill(-pid, "SIGKILL");
-    } catch {
-      child.kill("SIGKILL");
-    }
-  }
-}
-
-/**
- * 정책의 명령을 셸로 실행한다(npm 이 Windows 에서 .cmd 라서). 명령은 head 가 아니라 base·고정본 정책에서만 온다.
- * 제한 시간이 지나면 프로세스 트리를 끊는다. 정상 종료한 명령이 남긴 자식 프로세스는 정리하지 않는다 —
- * 끝난 뒤 PID 로 죽이면 재사용된 엉뚱한 프로세스를 죽일 수 있다(한계: 정리 실패는 notes 로 알린다).
- */
-function runCommand(cmd: string, cwd: string, env: Record<string, string>, timeoutSec: number, maxBytes: number): Promise<CommandResult> {
-  return new Promise((resolve) => {
-    let stdout = "";
-    let stderr = "";
-    let timedOut = false;
-    let truncated = false;
-    let settled = false;
-    const finish = (r: Omit<CommandResult, "truncated">): void => {
-      if (settled) return;
-      settled = true;
-      resolve({ ...r, truncated });
-    };
-    const child = spawn(cmd, { cwd, env, shell: true, windowsHide: true, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"] });
-    const timer = setTimeout(() => {
-      timedOut = true;
-      killTree(child);
-    }, timeoutSec * 1000);
-    const collect = (cur: string, d: string): string => {
-      if (cur.length >= maxBytes) {
-        truncated = true;
-        return cur;
-      }
-      if (cur.length + d.length > maxBytes) {
-        truncated = true;
-        return cur + d.slice(0, maxBytes - cur.length);
-      }
-      return cur + d;
-    };
-    child.stdout?.setEncoding("utf8").on("data", (d: string) => {
-      stdout = collect(stdout, d);
-    });
-    child.stderr?.setEncoding("utf8").on("data", (d: string) => {
-      stderr = collect(stderr, d);
-    });
-    child.on("error", (e) => {
-      clearTimeout(timer);
-      finish({ started: false, exitCode: "unknown", stdout, stderr: `${stderr}${String(e)}`, timedOut: false });
-    });
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      finish({ started: true, exitCode: timedOut || code === null ? "unknown" : code, stdout, stderr, timedOut });
-    });
-  });
-}
 
 const versionCache = new Map<string, string>();
 
@@ -157,18 +92,8 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
   }
 
   // 영수증이 가리킬 변경 기록(정식 관리는 뒤 이슈 — 여기서는 최소 기록).
-  const changeId = `chg-${sha256(`${ctx.repo.rootCommit}\n${ctx.baseCommit}\n${ctx.headTree}`).slice(0, 16)}`;
-  const baseTree = treeOf(ctx.top, ctx.baseCommit);
-  const change: Change = {
-    schemaVersion: 0,
-    id: changeId,
-    repo: ctx.repo,
-    kind: "local-review-request",
-    base: { commit: ctx.baseCommit, tree: baseTree },
-    head: { tree: ctx.headTree, commits: [ctx.headCommit] },
-    patchId: ctx.patchId,
-    adapter: null,
-  };
+  const change = changeOf(ctx);
+  const changeId = change.id;
 
   const work = mkdtempSync(join(tmpdir(), "orbit-check-"));
   const wt = join(work, "w");

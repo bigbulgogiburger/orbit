@@ -28,8 +28,8 @@ graph LR
 | `src/contract/validate.ts` | 입력 `unknown` → 타입 붙은 값, 실패 시 `ContractError(path)` | `parseChange` 외 6개, `isOid`·`isIso` |
 | `src/contract/freshness.ts` | 기록이 아직 유효한가, head 관측 | `observeHead`, `freshnessOf`, `sameRepo` |
 | `src/contract/judge.ts` | 도장 판정(기본 HOLD) | `judgeEvidence`, `judgeMergeGate` |
-| `src/runner/*.ts` | 승인 repo·정책·임시 worktree 검사·TAP 해석·영수증 저장·상태 판정·비밀 가리기. 계약을 **가져다 쓰기만** 하고 고치지 않는다 | `runCheck`, `statusOf`, `parsePolicy` 외 |
-| `src/cli/main.ts` | `orbit repo·policy·check` 명령과 종료 코드(0·1·2·64). `bin/orbit.mjs` 가 `run.ts` 를 타입 지우기로 실행 | `main(argv, io)` |
+| `src/runner/*.ts` | 승인 repo·정책·임시 worktree 검사·TAP 해석·영수증 저장·상태 판정·비밀 가리기, 로컬 AI 리뷰(에이전트 프로파일·답 해석·기록·상태). 계약을 **가져다 쓰기만** 하고 고치지 않는다 | `runCheck`, `statusOf`, `parsePolicy`, `runReview`, `reviewStatusOf` 외 |
+| `src/cli/main.ts` | `orbit repo·policy·check·review` 명령과 종료 코드(0·1·2·64). `bin/orbit.mjs` 가 `run.ts` 를 타입 지우기로 실행 | `main(argv, io)` |
 
 ## 핵심 패턴
 호스트 이름을 모르는 검사기 — `validate.ts` 는 표만 읽는다:
@@ -52,7 +52,7 @@ export const CHANGE_REF_VARIANTS: readonly Variant[] = [
 - 뒤 이슈가 얹히는 자리:
   - ORB-3(완료): git 을 실행해 tree OID·`git patch-id --verbatim`·루트 커밋을 구해 `Change`·`Current` 를 채우고, `CheckReceipt` 를 `.git/orbit/receipts/` 에 저장한다
   - ORB-6: 결정 기록을 같은 서랍(`.git/orbit`)에 저장, `Change` 정식 관리·중복 거부
-  - ORB-13: `AiReview` 를 만든다 / ORB-12: 위임한 에이전트 결과를 `CheckReceipt` 로
+  - ORB-13(완료): 고정 diff 를 에이전트 CLI 에 읽기만 시켜 `AiReview` 를 `.git/orbit/reviews/` 에 저장하고 `reviewStatusOf` 로 상태를 낸다 / ORB-12: 위임한 에이전트 결과를 `CheckReceipt` 로
   - ORB-14: `PROVENANCE_LABEL` 로 이름표 표시 / ORB-15: `judgeMergeGate` 로 머지 명령 fail-closed 강제, `MergeObservation` 기록
 
 ## 변경 시 주의사항

@@ -2,6 +2,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { git } from "../../src/runner/git.ts";
 
 const made: string[] = [];
@@ -95,4 +96,18 @@ export function policyText(o: PolicyOpts = {}): string {
 /** 정책 + `node tap.mjs` 를 가진 저장소 파일 묶음. */
 export function projectFiles(tap: string, policy: string = policyText(), extra: Record<string, string> = {}): Record<string, string> {
   return { ".orbit/policy.json": policy, "tap.mjs": tap, ...extra };
+}
+
+// ── AI 리뷰 시험용: 가짜 에이전트(fake-agent.mjs)를 agents.json 으로 연결한다 ──
+
+export const FAKE_AGENT = fileURLToPath(new URL("./fake-agent.mjs", import.meta.url));
+
+export type AgentSetup = { arg?: string; env?: string[]; timeoutSec?: number; name?: string; cli?: string; extraArgv?: string[] };
+
+/** 설정 폴더의 agents.json 에 가짜 에이전트 하나를 적고 기본으로 삼는다. */
+export function writeAgents(home: string, mode: string, o: AgentSetup = {}): void {
+  const name = o.name ?? "fake";
+  const argv = [...(o.extraArgv ?? []), FAKE_AGENT, mode, ...(o.arg === undefined ? [] : [o.arg])];
+  const entry = { cli: o.cli ?? "node", argv, env: o.env ?? [], timeoutSec: o.timeoutSec ?? 60 };
+  writeFileSync(join(home, "agents.json"), JSON.stringify({ schemaVersion: 0, agents: { [name]: entry }, default: name }, null, 2));
 }
