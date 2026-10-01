@@ -4,8 +4,8 @@
 > 갱신 트리거: 테스트 러너·파일 배치가 바뀔 때, 새 fixture 환경이 추가될 때, 게이트가 건수를 읽는 방식이 바뀔 때
 
 ## 개요
-- 스캔 경로: `test/**/*.test.ts`, `test/contract/helpers.ts`, `test/contract/fixtures/*.json`, `package.json`
-- 러너: Node 내장 `node:test` + `node:assert/strict`, 실행은 `tsx --test`(빌드 없음). 2026-10-01 기준 64건
+- 스캔 경로: `test/**/*.test.ts`, `test/contract/helpers.ts`, `test/contract/fixtures/*.json`, `docs/data-boundary/boundary-table.md`, `package.json`
+- 러너: Node 내장 `node:test` + `node:assert/strict`, 실행은 `tsx --test`(빌드 없음). 2026-10-01 기준 107건
 
 | 파일 | 담는 것 | 하한(DoD) |
 |------|--------|-----------|
@@ -15,6 +15,7 @@
 | `test/contract/host-neutral.test.ts` | 핵심 4파일 호스트 단어 0건, adapter.ts 에는 있음 | 2 (D6) |
 | `test/contract/examples.test.ts` | fixture 3건 parse + 판정 = expect | 6 (D5) |
 | `test/contract/counterexamples.test.ts` | Codex 검토가 찾은 PASS 반례(전부 HOLD 여야) | — |
+| `test/docs/boundary-table.test.ts` | 공개 데이터 경계표(`docs/data-boundary/boundary-table.md`)의 표식·6열 머리·세 칸 채움·칸 단위 근거·대상 버전·주체 행·약속 문장·카드 노출·보호 표·갱신 규칙·금지어·LF·숨김 없음 통과 16 + 실제 표를 메모리에서 한 곳만 망가뜨린 `reject:` 27 | 43 (D2), reject 27 (D3) |
 | `test/version.test.ts` | 골격 | — |
 
 ## 핵심 패턴
@@ -46,6 +47,7 @@ node -e "const r=require('child_process').spawnSync('npx',['tsx','--test','--tes
 ```
 - 정규식에 `\d` 대신 `[0-9]` — Git Bash·`node -e` 를 거치며 백슬래시가 사라진다
 - 위반 주입 프로브(D7)는 `src/contract/judge.ts` 를 `.bak` 로 복사 → `"HOLD"`→`"PASS"` → invariants 실패 확인 → 복구. 건수 없는 sentinel 이라 `min_tests` 를 두지 않는다
+- 경계표 위반 주입(ORB-9 D4·D5)도 같은 꼴: 표 파일을 사본으로 두고 `GitHub App`→`GitHub Bot` 또는 끝에 `Surien` → `boundary-table.test.ts` 실패 확인 → 복구. 표 파일을 바꾸므로 D1~D7 은 순차로만 돌린다
 
 ## 변경 시 주의사항
 - NEVER 테스트 기대값을 약하게 바꿔 초록 만들기 — 규칙이 바뀐 거면 이유를 커밋·리뷰 기록에 남긴다

@@ -35,6 +35,8 @@ graph TD
 |------|------|------|
 | 계약 코드 | `src/contract/` | 양식·검사기·유효기간·도장 판정 |
 | 테스트 | `test/contract/` | 불변식·유효기간·검사기·호스트 중립·예제·반례 |
+| 공개 경계표 | `docs/data-boundary/` | 누가 보고·어디에 남고·열쇠는 누가 갖는지(ORB-9). 공개 repo 로 나가는 파일 — 고치면 새 태그·sha256 로 다시 고정 |
+| 경계표 테스트 | `test/docs/` | 표 모양·칸별 근거·금지어 린트(통과 + 망가뜨린 사본 `reject:`) |
 | 결정 | `docs/planning/decisions.md` | D-001~D-023 (원본, 사용자 승인으로만 변경) |
 | 합의안 | `docs/planning/debate/consensus-v0.5.md` | 현행 기획(호스트·네트워크 독립 MVP) |
 | 이슈 가이드 | `docs/ORB-<n>-dev-guide.md` | caseworker plan 산출물 |
@@ -51,6 +53,7 @@ npx tsx --test --test-reporter=tap test/contract/invariants.test.ts   # 파일 �
 - NEVER 판정 기본값 `"HOLD"` 를 바꾸거나 `"unknown"` 을 PASS 로 가는 길을 만들지 않는다 — fail-closed. D7 위반 주입 프로브가 `judge.ts` 의 `"HOLD"` 글자를 찾는다
 - NEVER 런타임 의존성·클래스·enum 을 계약에 넣지 않는다 — 타입은 별칭·리터럴 유니온·평범한 객체만(나중 JSON Schema 전환). 예외는 `ContractError`
 - NEVER `docs/planning/decisions.md` 를 사용자 승인 없이 고치지 않는다 — 바뀌면 항목 머리에 "YYYY-MM-DD 변경" 으로 덧붙이고 원문은 남긴다
+- NEVER `docs/data-boundary/boundary-table.md` 에 회사·고객·장비명·내 PC 실측값을 쓰지 않는다 — 공개 repo 로 나가는 파일이고, `test/docs/boundary-table.test.ts` 가 막은 뒤에도 공개 전에 사람이 전문을 읽는다
 - NEVER 테스트를 약하게 고쳐 초록을 만들지 않는다 · main 에 직접 코드 커밋하지 않는다(caseworker 훅이 막음)
 
 ## Git Conventions
