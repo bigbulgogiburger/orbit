@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 0,
+  "commands": [
+    { "name": "typecheck", "run": "npm run typecheck", "report": "none" },
+    { "name": "test", "run": "npx tsx --test --test-reporter=tap \"test/**/*.test.ts\"", "report": "tap" }
+  ],
+  "minRun": 1,
+  "maxSkipped": 0,
+  "timeoutSec": 900,
+  "borrow": ["node_modules"]
+}

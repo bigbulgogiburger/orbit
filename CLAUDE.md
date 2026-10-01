@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 ## Project Overview
-Node.js 22 + TypeScript 7 (ESM, 런타임 의존성 0) — **Orbit**(가칭): 확인된 범위와 빈틈이 붙은 결정·확인만 사람에게 오게 하는 개발자·팀용 제품. 지금은 0a-2 단계로, git 객체(commit·tree) 중심 **계약 v0**(`src/contract/`)만 있다. 호스트(GitHub·구버전 GitLab·git만·폐쇄망)에 의존하지 않는 것이 핵심 제약(합의안 v0.5).
+Node.js 22 + TypeScript 7 (ESM, 런타임 의존성 0) — **Orbit**(가칭): 확인된 범위와 빈틈이 붙은 결정·확인만 사람에게 오게 하는 개발자·팀용 제품. 지금은 0a-2 단계로, git 객체(commit·tree) 중심 **계약 v0**(`src/contract/`)와, 그 위에서 확정한 tree 를 직접 검사해 영수증을 남기는 **검사 러너·CLI**(`src/runner/`·`src/cli/`, ORB-3)가 있다. 호스트(GitHub·구버전 GitLab·git만·폐쇄망)에 의존하지 않는 것이 핵심 제약(합의안 v0.5).
 - **응답은 한국어로, 쉬운 말(ELI5)로** — 용어는 괄호로 한 번만
 - 비공개 repo `bigbulgogiburger/orbit`, 트래커 GitHub Issues(접두사 `ORB`)
 
@@ -20,8 +20,15 @@ graph TD
   T --> V
   AV --> V
   T --> F --> J
+  subgraph Runner["src/runner·src/cli — 검사 러너 (ORB-3)"]
+    RC[check.ts<br/>임시 worktree 검사·영수증]
+    RP[policy.ts · tap.ts · secrets.ts]
+    RS[store.ts · status.ts]
+  end
+  RC --> RP
+  RS --> J
   subgraph Later["뒤 이슈 (아직 없음)"]
-    L1[ORB-3·6 기록 저장·git 실행]
+    L1[ORB-6 결정 기록 저장]
     L2[ORB-12 에이전트 위임]
     L3[ORB-13 로컬 AI 리뷰]
     L4[ORB-14 localhost 웹]
@@ -37,6 +44,10 @@ graph TD
 | 테스트 | `test/contract/` | 불변식·유효기간·검사기·호스트 중립·예제·반례 |
 | 공개 경계표 | `docs/data-boundary/` | 누가 보고·어디에 남고·열쇠는 누가 갖는지(ORB-9). 공개 repo 로 나가는 파일 — 고치면 새 태그·sha256 로 다시 고정 |
 | 경계표 테스트 | `test/docs/` | 표 모양·칸별 근거·금지어 린트(통과 + 망가뜨린 사본 `reject:`) |
+| 검사 러너 | `src/runner/` | 승인 repo·정책(고정본 > base)·임시 worktree 검사·TAP 해석·영수증 저장·상태 판정·비밀 가리기(ORB-3) |
+| CLI | `src/cli/`, `bin/orbit.mjs` | `orbit repo·policy·check` 명령, 종료 코드 0·1·2·64 |
+| 정책 | `.orbit/policy.json` | Orbit 자신의 검사 규칙표(typecheck → test, TAP) |
+| 러너 테스트 | `test/runner/` | 임시 git 저장소에서 E1·E2·낯선 파일·정책 변경·시간 초과·비밀 시험 |
 | 결정 | `docs/planning/decisions.md` | D-001~D-023 (원본, 사용자 승인으로만 변경) |
 | 합의안 | `docs/planning/debate/consensus-v0.5.md` | 현행 기획(호스트·네트워크 독립 MVP) |
 | 이슈 가이드 | `docs/ORB-<n>-dev-guide.md` | caseworker plan 산출물 |
@@ -46,6 +57,7 @@ graph TD
 npm run typecheck                                   # tsc (noEmit)
 npm test                                            # tsx --test "test/**/*.test.ts"
 npx tsx --test --test-reporter=tap test/contract/invariants.test.ts   # 파일 하나
+npm run orbit -- check run                          # 승인한 repo 의 확정 tree 를 직접 검사(ORB-3), 먼저 orbit repo add
 ```
 
 ## Key Rules
@@ -54,6 +66,7 @@ npx tsx --test --test-reporter=tap test/contract/invariants.test.ts   # 파일 �
 - NEVER 런타임 의존성·클래스·enum 을 계약에 넣지 않는다 — 타입은 별칭·리터럴 유니온·평범한 객체만(나중 JSON Schema 전환). 예외는 `ContractError`
 - NEVER `docs/planning/decisions.md` 를 사용자 승인 없이 고치지 않는다 — 바뀌면 항목 머리에 "YYYY-MM-DD 변경" 으로 덧붙이고 원문은 남긴다
 - NEVER `docs/data-boundary/boundary-table.md` 에 회사·고객·장비명·내 PC 실측값을 쓰지 않는다 — 공개 repo 로 나가는 파일이고, `test/docs/boundary-table.test.ts` 가 막은 뒤에도 공개 전에 사람이 전문을 읽는다
+- NEVER 검사 정책을 head 에서 읽지 않는다(base 커밋·사용자 고정본만) · 검사 자식 프로세스에 토큰류 환경변수를 넘기지 않는다 · 종료 코드 0 만으로 통과로 치지 않는다 — `.claude/docs/reference/runner.md`
 - NEVER 테스트를 약하게 고쳐 초록을 만들지 않는다 · main 에 직접 코드 커밋하지 않는다(caseworker 훅이 막음)
 
 ## Git Conventions
@@ -79,6 +92,7 @@ npx tsx --test --test-reporter=tap test/contract/invariants.test.ts   # 파일 �
 |------|----------|------|
 | 아키텍처 | 파일 추가·모듈 경계·뒤 이슈 연결 | `.claude/docs/reference/architecture.md` |
 | 계약 규칙 | 유효기간·판정·검사기 규칙을 고치거나 쓸 때 | `.claude/docs/reference/domain-contract.md` |
+| 검사 러너 | 정책·영수증·상태·비밀 규칙, `src/runner/` 를 고칠 때 | `.claude/docs/reference/runner.md` |
 | 테스트 | 테스트·fixture·DoD 프로브 작성 | `.claude/docs/reference/testing.md` |
 | 빌드 설정 | tsconfig·npm·Windows 함정 | `.claude/docs/reference/build-config.md` |
 | 작업 흐름 | caseworker 단계·Codex 검토·결정 문서·PR | `.claude/docs/reference/workflow.md` |

@@ -8,7 +8,11 @@
   "engines": {
     "node": ">=22"
   },
+  "bin": {
+    "orbit": "bin/orbit.mjs"
+  },
   "scripts": {
+    "orbit": "node bin/orbit.mjs",
     "typecheck": "tsc",
     "test": "tsx --test \"test/**/*.test.ts\""
   },

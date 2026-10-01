@@ -13,10 +13,12 @@
 // tsconfig.json
 "target": "ES2023", "module": "NodeNext", "moduleResolution": "NodeNext",
 "strict": true, "noUncheckedIndexedAccess": true,
-"allowImportingTsExtensions": true, "noEmit": true, "types": ["node"]
+"allowImportingTsExtensions": true, "noEmit": true, "erasableSyntaxOnly": true, "types": ["node"]
 ```
 - `noUncheckedIndexedAccess`: 배열 인덱스는 `undefined` 가능 → 테스트에서 `i.checks[0]!` 처럼 단언
 - `allowImportingTsExtensions`: import 는 `./types.ts` 처럼 확장자 포함
+- `erasableSyntaxOnly`: enum·namespace·파라미터 프로퍼티 금지 — `bin/orbit.mjs` 가 `node --experimental-strip-types`(타입 지우기만, tsx 없이)로 `src/cli/run.ts` 를 실행하기 때문. Node 22.17 에서 확인
+- `package.json`: `bin.orbit` = `bin/orbit.mjs`, `npm run orbit -- <명령>`
 
 ## 게이트 명령 (`.claude/harness.json` `stacks.npm`)
 | 단계 | 명령 |

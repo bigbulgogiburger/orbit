@@ -4,8 +4,8 @@
 > 갱신 트리거: 테스트 러너·파일 배치가 바뀔 때, 새 fixture 환경이 추가될 때, 게이트가 건수를 읽는 방식이 바뀔 때
 
 ## 개요
-- 스캔 경로: `test/**/*.test.ts`, `test/contract/helpers.ts`, `test/contract/fixtures/*.json`, `docs/data-boundary/boundary-table.md`, `package.json`
-- 러너: Node 내장 `node:test` + `node:assert/strict`, 실행은 `tsx --test`(빌드 없음). 2026-10-01 기준 107건
+- 스캔 경로: `test/**/*.test.ts`, `test/contract/helpers.ts`, `test/runner/helpers.ts`, `test/contract/fixtures/*.json`, `docs/data-boundary/boundary-table.md`, `package.json`
+- 러너: Node 내장 `node:test` + `node:assert/strict`, 실행은 `tsx --test`(빌드 없음). 2026-10-01 기준 223건(계약 64 + 경계표 43 + 러너 116)
 
 | 파일 | 담는 것 | 하한(DoD) |
 |------|--------|-----------|
@@ -16,6 +16,13 @@
 | `test/contract/examples.test.ts` | fixture 3건 parse + 판정 = expect | 6 (D5) |
 | `test/contract/counterexamples.test.ts` | Codex 검토가 찾은 PASS 반례(전부 HOLD 여야) | — |
 | `test/docs/boundary-table.test.ts` | 공개 데이터 경계표(`docs/data-boundary/boundary-table.md`)의 표식·6열 머리·세 칸 채움·칸 단위 근거·대상 버전·주체 행·약속 문장·카드 노출·보호 표·갱신 규칙·금지어·LF·숨김 없음 통과 16 + 실제 표를 메모리에서 한 곳만 망가뜨린 `reject:` 27 | 43 (D2), reject 27 (D3) |
+| `test/runner/policy.test.ts` | 정책 파일 엄격 검사(`reject:` 14) + 고정본 우선·base 읽기·head 변경 무시·둘 다 없음·틀린 정책 | 23 (ORB-3 D2) |
+| `test/runner/tap.test.ts` | TAP 요약: skip·todo 계산, 머리·요약 없음·합 불일치·중복 | 11 (D3) |
+| `test/runner/check.test.ts` | **임시 git 저장소에서 실제 검사**: 통과·E1·E2·실패·낯선 파일·정책 head 변경 무시·고정본 우선·정책 없음/승인 안 됨 거절·시간 초과·비밀·node_modules 연결 | 38 (D4) |
+| `test/runner/status.test.ts` | 통과·보류·실패·미검증·미실행·오래됨(트리·정책) + 실제 저장소에서 새 커밋·정책 고정 뒤 | 13 (D5) |
+| `test/runner/secrets.test.ts` | 환경변수 허용 목록·비밀 이름 제거·값 가리기·`readSecret` | 13 (D6) |
+| `test/runner/cli.test.ts` | 명령별 종료 코드·JSON·사용법 오류 64·`bin/orbit.mjs` 실행 | 14 (D7) |
+| `test/runner/git.test.ts` | git 호출 환경(부모 비밀 미전달·fsmonitor 끔)·위험한 리비전 거절·원격 주소 자격 정보 제거 | 4 (D11) |
 | `test/version.test.ts` | 골격 | — |
 
 ## 핵심 패턴
@@ -48,6 +55,11 @@ node -e "const r=require('child_process').spawnSync('npx',['tsx','--test','--tes
 - 정규식에 `\d` 대신 `[0-9]` — Git Bash·`node -e` 를 거치며 백슬래시가 사라진다
 - 위반 주입 프로브(D7)는 `src/contract/judge.ts` 를 `.bak` 로 복사 → `"HOLD"`→`"PASS"` → invariants 실패 확인 → 복구. 건수 없는 sentinel 이라 `min_tests` 를 두지 않는다
 - 경계표 위반 주입(ORB-9 D4·D5)도 같은 꼴: 표 파일을 사본으로 두고 `GitHub App`→`GitHub Bot` 또는 끝에 `Surien` → `boundary-table.test.ts` 실패 확인 → 복구. 표 파일을 바꾸므로 D1~D7 은 순차로만 돌린다
+
+- 러너 약화 사본 대조(ORB-3 1라운드): 고친 줄 14개를 하나씩 되돌려(연결 정리·서브모듈 무시·HEAD 재확인·출력 절단·NO_BASE·낯선 파일 가림·연결 폴더 지문·영수증 확정 순서·건너뜀 상한·git 환경·옵션 중복·TAP 안내 줄·not ok 모순·비밀 이름) 대응 테스트가 실패하는지 봤다 — 새 방어를 넣을 때 같은 방식으로 확인한다
+- 러너 위반 주입(ORB-3 D8): `src/runner/check.ts` 의 `let result: CheckReceipt["result"] = "failed";` 를 `"passed"` 로 바꾸면 E2 테스트가 실패해야 한다. 토큰에 큰따옴표가 있어 프로브는 `String.fromCharCode(34)` 로 조립한다
+- 러너 테스트는 `test/runner/helpers.ts` 의 `initRepo`·`commit`·`tapScript`·`policyText`·`projectFiles` 로 임시 git 저장소를 만든다(저장소 하나에 약 1~5초 — 파일 하나가 1분 안팎)
+- 러너 테스트 환경: 임시 설정 폴더(`tmp("orbit-home-")`)를 `ORBIT_HOME`/`home` 인자로 넘긴다 — 내 PC 설정 폴더를 건드리지 않는다
 
 ## 변경 시 주의사항
 - NEVER 테스트 기대값을 약하게 바꿔 초록 만들기 — 규칙이 바뀐 거면 이유를 커밋·리뷰 기록에 남긴다
