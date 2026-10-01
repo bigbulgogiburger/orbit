@@ -1,4 +1,4 @@
-// 증거 서랍: <git 공통 폴더>/orbit/{receipts,reviews,changes,logs}. 작업 폴더를 더럽히지 않고 worktree 들이 함께 쓴다.
+// 증거 서랍: <git 공통 폴더>/orbit/{receipts,reviews,changes,logs,decisions}. 작업 폴더를 더럽히지 않고 worktree 들이 함께 쓴다.
 // 쓰기 전에 계약 검사기로 한 번 더 확인한다(틀린 기록이 서랍에 들어가지 않게).
 import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -6,11 +6,11 @@ import type { AiReview, Change, CheckReceipt } from "../contract/types.ts";
 import { parseAiReview, parseChange, parseCheckReceipt } from "../contract/validate.ts";
 import { atomicWrite, isSafeName } from "./fsx.ts";
 
-export type Store = { dir: string; receipts: string; reviews: string; changes: string; logs: string };
+export type Store = { dir: string; receipts: string; reviews: string; changes: string; logs: string; decisions: string };
 
 export function storeFor(commonDir: string): Store {
   const dir = join(commonDir, "orbit");
-  return { dir, receipts: join(dir, "receipts"), reviews: join(dir, "reviews"), changes: join(dir, "changes"), logs: join(dir, "logs") };
+  return { dir, receipts: join(dir, "receipts"), reviews: join(dir, "reviews"), changes: join(dir, "changes"), logs: join(dir, "logs"), decisions: join(dir, "decisions") };
 }
 
 const jsonText = (v: unknown): string => `${JSON.stringify(v, null, 2)}\n`;

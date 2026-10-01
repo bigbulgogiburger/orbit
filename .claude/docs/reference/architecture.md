@@ -4,7 +4,7 @@
 > 갱신 트리거: `src/` 에 새 디렉토리·모듈이 생길 때, 계약 파일 사이 import 방향이 바뀔 때
 
 ## 개요
-- 스캔 경로: `src/contract/*.ts`, `src/runner/*.ts`, `src/cli/*.ts`, `src/version.ts`, `package.json`, `tsconfig.json`, `docs/planning/debate/consensus-v0.5.md`
+- 스캔 경로: `src/contract/*.ts`, `src/runner/*.ts`, `src/cli/*.ts`(결정 카드 포함), `src/version.ts`, `package.json`, `tsconfig.json`, `docs/planning/debate/consensus-v0.5.md`
 - 코드는 두 층이다. **계약 v0**(`src/contract/`)는 기록을 디스크에 쓰지 않고, git 을 실행하지 않고, 네트워크를 쓰지 않는 순수 함수 묶음이다. 그 바깥에 **검사 러너·CLI**(`src/runner/`·`src/cli/`, ORB-3)가 git·프로세스·파일을 만지며 계약 양식을 채운다 — 자세한 규칙은 [runner.md](runner.md).
 - 변경(change)의 주소는 **저장소 identity(루트 커밋 + 로컬 이름) + base/head commit + head tree** 다. 호스트 번호(PR·MR)는 선택 칸 `adapter` 에만 있다.
 - 증거 세 종류를 섞지 않는다: 로컬 검사 기록(자기 신고) / 로컬 AI 리뷰(제안, "지적 없음" ≠ 승인) / 사람 결정. 호스트 CI 는 선택 원천(`host-reported`).
@@ -29,7 +29,8 @@ graph LR
 | `src/contract/freshness.ts` | 기록이 아직 유효한가, head 관측 | `observeHead`, `freshnessOf`, `sameRepo` |
 | `src/contract/judge.ts` | 도장 판정(기본 HOLD) | `judgeEvidence`, `judgeMergeGate` |
 | `src/runner/*.ts` | 승인 repo·정책·임시 worktree 검사·TAP 해석·영수증 저장·상태 판정·비밀 가리기, 로컬 AI 리뷰(에이전트 프로파일·답 해석·기록·상태). 계약을 **가져다 쓰기만** 하고 고치지 않는다 | `runCheck`, `statusOf`, `parsePolicy`, `runReview`, `reviewStatusOf` 외 |
-| `src/cli/main.ts` | `orbit repo·policy·check·review` 명령과 종료 코드(0·1·2·64). `bin/orbit.mjs` 가 `run.ts` 를 타입 지우기로 실행 | `main(argv, io)` |
+| `src/runner/decisions.ts`·`card.ts` | 결정 카드(ORB-6): 증거에서 카드 화면을 만들고 답을 접수·적용하는 상태기계, 서랍 `.git/orbit/decisions/`. 계약 `DecisionEvent`·`freshnessOf` 를 그대로 쓴다 | `issueCard`, `receiveAnswer`, `applyAnswer`, `loadEffectiveDecisionEvents`, `assessCard` |
+| `src/cli/main.ts`·`card.ts`·`common.ts` | `orbit repo·policy·check·review·card` 명령과 종료 코드(0·1·2·64). `bin/orbit.mjs` 가 `run.ts` 를 타입 지우기로 실행 | `main(argv, io)` |
 
 ## 핵심 패턴
 호스트 이름을 모르는 검사기 — `validate.ts` 는 표만 읽는다:
@@ -51,9 +52,9 @@ export const CHANGE_REF_VARIANTS: readonly Variant[] = [
 - import 는 확장자 포함(`./types.ts`), `allowImportingTsExtensions` + `noEmit` — 빌드 산출물 없이 `tsx` 로 실행
 - 뒤 이슈가 얹히는 자리:
   - ORB-3(완료): git 을 실행해 tree OID·`git patch-id --verbatim`·루트 커밋을 구해 `Change`·`Current` 를 채우고, `CheckReceipt` 를 `.git/orbit/receipts/` 에 저장한다
-  - ORB-6: 결정 기록을 같은 서랍(`.git/orbit`)에 저장, `Change` 정식 관리·중복 거부
+  - ORB-6(완료): 결정 카드·접수/적용 상태기계를 같은 서랍(`.git/orbit/decisions/`)에 저장, 중복 거부·tree 만료. 게이트 입력은 `loadEffectiveDecisionEvents`(적용된 답만)
   - ORB-13(완료): 고정 diff 를 에이전트 CLI 에 읽기만 시켜 `AiReview` 를 `.git/orbit/reviews/` 에 저장하고 `reviewStatusOf` 로 상태를 낸다 / ORB-12: 위임한 에이전트 결과를 `CheckReceipt` 로
-  - ORB-14: `PROVENANCE_LABEL` 로 이름표 표시 / ORB-15: `judgeMergeGate` 로 머지 명령 fail-closed 강제, `MergeObservation` 기록
+  - ORB-14: `PROVENANCE_LABEL` 로 이름표 표시, 결정 카드 상태기계를 웹 답에 재사용 / ORB-15: `judgeMergeGate` 로 머지 명령 fail-closed 강제, `MergeObservation` 기록, AI 지적 `resolution` 절차
 
 ## 변경 시 주의사항
 - NEVER 핵심 4파일(`types`·`validate`·`freshness`·`judge`)에 호스트 단어 — `test/contract/host-neutral.test.ts` 정규식 `/pull.?request|check.?run|reaction|merge.?request|\bPR\b|\bMR\b/i`

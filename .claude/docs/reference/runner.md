@@ -1,13 +1,14 @@
 # 검사 러너
 
-> 참조 시점: `src/runner/`·`src/cli/`·`.orbit/policy.json` 을 고치거나, 영수증·정책·비밀·AI 리뷰 규칙을 쓰는 이슈(ORB-6·12·14·15)를 만들 때
-> 갱신 트리거: 정책 파일 모양·영수증 채우는 법·상태 판정·환경변수 허용 목록·에이전트 프로파일(`agents.json`)·AI 리뷰 답 약속이 바뀔 때
+> 참조 시점: `src/runner/`·`src/cli/`·`.orbit/policy.json` 을 고치거나, 영수증·정책·비밀·AI 리뷰·결정 카드 규칙을 쓰는 이슈(ORB-12·14·15)를 만들 때
+> 갱신 트리거: 정책 파일 모양·영수증 채우는 법·상태 판정·환경변수 허용 목록·에이전트 프로파일(`agents.json`)·AI 리뷰 답 약속·결정 카드 상태기계·접수 규칙이 바뀔 때
 
 ## 개요
-- 스캔 경로: `src/runner/*.ts`, `src/cli/*.ts`, `bin/orbit.mjs`, `.orbit/policy.json`, `docs/ORB-3-dev-guide.md`, `docs/ORB-13-dev-guide.md`
+- 스캔 경로: `src/runner/*.ts`, `src/cli/*.ts`, `bin/orbit.mjs`, `.orbit/policy.json`, `docs/ORB-3-dev-guide.md`, `docs/ORB-13-dev-guide.md`, `docs/ORB-6-dev-guide.md`
 - 하는 일: 승인한 repo 의 확정한 **head 커밋**을 임시 worktree 에 꺼내 정책대로 `typecheck → test` 를 직접 돌리고, 계약 `CheckReceipt` 한 장을 `<git 공통 폴더>/orbit/receipts/` 에 남긴다. 영수증 판정·유효기간은 계약(`judgeEvidence`·`freshnessOf`)이 한다 — 러너는 계약 파일을 고치지 않는다.
 - AI 리뷰(ORB-13): 고정 diff(base→head)를 내 PC 의 에이전트 CLI 에게 **읽기만** 시키고 계약 `AiReview` 한 장을 `<git 공통 폴더>/orbit/reviews/` 에 남긴다. 에이전트에게 저장소를 주지 않는다(아래 "AI 리뷰")
-- 실행: `npm run orbit -- check run` · `npm run orbit -- review run --agent <이름>` (= `node bin/orbit.mjs`, 타입 지우기만으로 `src/cli/run.ts` 실행, tsx 불필요)
+- 결정 카드(ORB-6): 변경 하나당 카드 하나를 증거(검사 영수증·AI 리뷰·신선도)에서 만들어 사람이 approve·reject·hold 로 답하게 하고, 답을 **접수**(받아 적음)와 **적용**(최신성 다시 확인)으로 나눠 `<git 공통 폴더>/orbit/decisions/` 에 계약 `DecisionEvent` 로 남긴다(아래 "결정 카드")
+- 실행: `npm run orbit -- check run` · `npm run orbit -- review run --agent <이름>` · `npm run orbit -- card issue|show|answer|apply` (= `node bin/orbit.mjs`, 타입 지우기만으로 `src/cli/run.ts` 실행, tsx 불필요)
 
 ## 아키텍처
 ```mermaid
@@ -51,6 +52,11 @@ graph LR
 | `review-parse.ts` | 고정 지침·`prompt.md` 만들기·지침 지문·에이전트 답 해석(JSON 하나만) |
 | `review.ts` | `runReview`: 컨텍스트 → diff → 빈 임시 폴더 → 에이전트 → 해석 → `AiReview` 기록 |
 | `review-status.ts` | `reviewStatusOf`: 지적/지적 없음(승인 아님)/미실행/실패·중단/오래됨 |
+| `fsx.ts` | `exclusiveWrite`: 임시 파일 → 하드 링크로 **이미 있으면 거절**하는 배타 생성(링크가 안 되는 파일시스템이면 표식 파일 `<대상>.claim` 을 `wx` 로 만들고 완성본을 rename — 대상 이름에는 완성본만 나타난다) |
+| `decisions.ts` | 결정 카드 서랍·상태기계: `issueCard`·`receiveAnswer`·`applyAnswer`·`expireIfStale`·`cardStateOf`·`loadDecisionEvents`·`loadEffectiveDecisionEvents`(게이트 입력, 적용된 답만) |
+| `card.ts` | `assessCard`(검사·AI 리뷰·신선도로 `CardView`·추천·빈틈)·`viewHash`·`renderCard`(고정 순서 글) |
+| `cli/common.ts` | CLI 공용 `EXIT`·`Io`(`interactive`)·`parseArgs`·`UsageError` |
+| `cli/card.ts` | `orbit card issue·show·list·answer·apply` |
 
 ## 핵심 패턴
 영수증 결과는 기본 `"failed"` 이고, 증거가 명시적으로 갖춰질 때만 `"passed"` 가 된다(D8 이 이 줄을 바꿔 테스트가 잡는지 본다):
@@ -85,15 +91,38 @@ const parsed = parseReviewOutput(r.stdout);   // {"findings":[{"required":bool,"
 - 답 해석은 같은 객체에 같은 키가 두 번 나오면(`{"findings":[필수…],"findings":[]}`) 읽지 못한 답이다 — `JSON.parse` 는 뒤 값만 남겨 앞의 필수 지적이 조용히 사라진다
 - 종료 코드: `review run` 0 = 끝나 기록됨(지적 유무 무관) · 1 = 안 끝남, `review status` 0 = 최신 리뷰가 지적 없음일 때만, 2 = 시작 못 함, 64 = 사용법. AI 가 쓴 글은 터미널에 낼 때 제어 문자를 지운다
 
+## 결정 카드 (ORB-6)
+카드는 **저장하지 않고 증거에서 그때그때 만든다**. 발급 때 본 화면(view)과 그 sha256 만 서랍에 남겨, 답이 "무엇을 보고 한 것인지"를 묶는다:
+```ts
+// src/cli/card.ts — 답은 터미널에서 사람이 직접 칠 때만 신원 확인됨(D6 가 이 토큰을 true 로 바꿔 비대화형 거절 테스트가 잡는지 본다)
+const verified = io.interactive === true;
+// src/runner/decisions.ts — 접수: 최신 버전·만료 아님·대상 최신·본 화면·선택지·아직 답 없음, 마지막은 배타 생성
+if (!exclusiveWrite(fileOf(store, rec.cardId, v.version, "answer"), jsonText(event))) return refuse("ALREADY_ANSWERED", …);
+```
+- 저장: `decisions/<card-…>/v<N>.{view,issued,answer,applied,expired}.json`, 이벤트 파일은 읽을 때 `parseDecisionEvent` 로 검사. **손상은 숨기지 않는다** — 못 읽은 파일·발급 이벤트 없는 답·적용·만료·폴더 아닌 카드 항목은 그 카드 `invalid` 로 올라가고, 그 카드는 움직이지 않으며(`CORRUPT`, 종료 2) 게이트 입력에서 **통째로 빠진다**. 한 번 쓴 파일은 덮어쓰지 않는다(`.tmp-*`·`.claim` 은 손상이 아님)
+- 발급 순서: view 를 배타 생성한 쪽이 버전 번호를 차지하고 issued 를 마지막에 쓴다. view 만 있는 버전(`rec.incomplete`)은 같은 화면이면 이어서 끝내고 다른 화면이면 건너뛴다. 충돌하면 8번까지 다시 읽어 판단(`CONFLICT`)
+- 카드 id = `card-` + sha256(변경 id)[:12]. 상태: `[열림]`·`[접수됨·적용 전]`·`[적용됨]`·`[만료]`·`[대체됨]`. 화면 해시는 `head` 커밋을 뺀다(같은 tree 의 amend 는 같은 카드 버전)
+- 접수 거절 코드: `NO_CARD` `CORRUPT` `NO_VERSION` `NOT_LATEST`(더 새 버전 있음 — 쓴 직후 새 버전이 나왔을 때도, 쓰기에서 졌을 때도). 적용 쓰기에서 졌는데 적용 이벤트가 안 읽히면 `IN_PROGRESS`(표식만 남음) `EXPIRED` `STALE`(대상이 바뀜 → `expired` 기록) `VIEW_CHANGED` `BAD_ANSWER` `ALREADY_ANSWERED`. 접수는 효력이 아니라 기록이다 — `applyAnswer` 가 최신성을 **다시** 조회해 별도 `answer-applied` 를 남기고, 아니면 `expired`. 이미 적용한 답도 지금 대상이 그대로일 때만 `already`, 바뀌었으면 `STALE`(만료를 새로 쓰지 않음). CLI 는 접수·적용 **직전에 변경·정책을 다시 읽는다**(`reread`) — 못 읽으면 거절
+- **머지 게이트 입력은 `loadEffectiveDecisionEvents`** — 적용된 답만 넣는다(계약 판정은 `answer-applied` 를 읽지 않아서 접수만 된 답이 승인으로 쓰이는 걸 이 걸러내기가 막는다). 입력을 만드는 쪽(ORB-15)은 `loadDecisionEvents` 를 직접 쓰지 않는다
+- 신원: 비대화형(파이프·에이전트가 돌린 명령)은 `--unverified` 없이는 접수 거절(`NOT_INTERACTIVE`, 종료 2). `--unverified` 접수는 `identityVerified: false` 라 계약 판정이 `IDENTITY_UNVERIFIED` 로 보류. 고의 가짜 TTY 는 위협 모델 밖(MINOR)
+- 종료 코드: 0 끝남 · 1 규칙상 못 함(`STALE`·`ALREADY_ANSWERED`·`VIEW_CHANGED`·`NOT_LATEST`·`EXPIRED`·`NO_ANSWER`) · 2 시작 못 함(`NO_CARD`·`NO_VERSION`·`CORRUPT`·정책 없음·승인 안 된 저장소·`NOT_INTERACTIVE`) · 64 사용법. `show`·`answer`·`apply` 는 먼저 `expireIfStale` 로 게으르게 만료를 기록한다
+- 카드의 AI 필수 지적 수는 머지 게이트처럼 **지금 값과 맞는 리뷰 전부**에서 센다(최신 리뷰 하나만 보면 앞선 열린 필수 지적이 깨끗한 새 리뷰에 가려진다)
+- AI 지적의 `resolution`(fixed·accepted) 다는 절차는 아직 없다 — 열린 필수 지적이 있으면 카드가 reject 를 추천하고 게이트가 `REQUIRED_FINDING_OPEN` 으로 보류할 뿐(절차는 ORB-15)
+
 ## 의존성 & 관계
 - 종료 코드: 0 통과 · 1 통과 아님 · 2 실행·발행 못 함(거절) · 64 사용법
 - 정책 명령은 셸로 실행한다(Windows 의 `npm.cmd`). 샌드박스가 아니다 — 같은 OS 사용자 권한. 그래서 ① 승인한 repo 만 ② 정책은 head 가 아닌 base·고정본 ③ 외부 PR 코드는 돌리지 않는다(격리는 ORB-12)
 - 임시 책상: `git worktree add --detach`(훅 끔) + 정책 `borrow` 폴더(`node_modules`)를 junction 으로 연결. 끝나면 worktree **전체를 훑어 모든 연결(검사 대상이 이름을 바꾼 것 포함)을 먼저 끊고** 지운다. **연결을 하나라도 못 끊었으면 아무것도 재귀 삭제하지 않고** 남기며 notes 로 알린다(원본 폴더 보호). 정리 실패는 예외가 아니라 notes(`정리 못 함: …`)다
 - 연결한 폴더는 막을 수 없어서 **전후 파일 지문(경로·크기·시각, 최상위 도구 캐시 폴더 `TOOL_CACHE_DIRS` = `.cache`·`.vite`·`.vite-temp`·`.tmp`·`.turbo`·`.parcel-cache` 제외)을 비교**하고, 바뀌었으면 낯선 파일로 적고 `failed` 로 만든다(복구는 못 한다). 서브모듈 변경은 `git status --ignore-submodules=none` 으로 head 의 `ignore = all` 을 무시하고 잡는다
 - 영수증은 **마지막에** 확정한다: 변경 기록 → 로그 → 영수증 순서라 로그 저장이 실패하면 통과 영수증이 남지 않는다
-- 뒤 이슈: ORB-6 이 `changes/`·결정 기록을 같은 서랍(`.git/orbit`)에 쓴다 / ORB-15 가 영수증 목록을 `judgeMergeGate` 에 넣는다
+- 뒤 이슈: ORB-14 가 같은 상태기계(`decisions.ts`)를 웹 답으로 쓴다(세션 인증으로 `identityVerified`) / ORB-15 가 영수증·AI 리뷰·`loadEffectiveDecisionEvents` 를 `judgeMergeGate` 에 넣고 AI 지적 `resolution` 절차를 맡는다
 
 ## 변경 시 주의사항
+- NEVER 접수만 된 답(`answer-received` 만 있고 `answer-applied` 없음)을 머지 게이트 입력에 넣지 않는다 — `loadEffectiveDecisionEvents`. 접수와 적용을 합치지 않는다(합치면 접수~적용 사이 push 가 막히지 않는다)
+- NEVER 손상된 카드(`invalid`)의 이벤트를 게이트 입력에 일부라도 남기지 않는다 — 읽지 못한 새 버전이 옛 승인을 무효로 한 것일 수 있다. 손상을 미발급·`NO_CARD` 로 둘러대지 않는다. 카드·상태기계 코드에 호스트 단어를 주석에도 쓰지 않는다(시험이 파일 전문을 본다)
+- NEVER 결정 답 파일을 덮어쓰지 않는다 — `exclusiveWrite` 로만 만들고 `rename` 으로 바꾸지 않는다(동시 답은 한 건). 접수 거절은 아무것도 쓰지 않는다(만료 기록 제외)
+- NEVER 비대화형 CLI 가 `identityVerified: true` 로 답을 접수하게 하지 않는다 — `io.interactive` 는 `process.stdin·stdout isTTY` 에서만 온다. 시험 도구는 `--unverified`
+- NEVER 카드 화면 해시에 시각·head 커밋처럼 매번 바뀌는 값을 넣지 않는다(옛 카드·답이 곧바로 `VIEW_CHANGED` 가 된다). AI 가 쓴 지적 글은 카드에 싣기 전 제어 문자를 지운다
 - NEVER AI 리뷰 에이전트에게 저장소(작업 폴더·`.git`)·부모의 토큰 환경변수를 주지 않는다 — 빈 임시 폴더 + `prompt.md` 한 장 + 허용 목록 환경
 - NEVER 러너가 부르는 `git diff` 에서 `--no-ext-diff --no-textconv` 를 빼지 않는다 — `patchIdOf`(readContext 가 부름)·`diffOf` 모두. 저장소 설정의 `diff.external`·`diff.<드라이버>.textconv` 프로그램이 리뷰·검사 준비 중에 실행된다(`review-hardening.test.ts` 가 대조까지 막는다)
 - NEVER 값 가리기를 원문 문자열 치환만으로 하지 않는다 — 에이전트 답이 JSON 이라 값의 JSON 이스케이프 모양(`"` → `\"`, 중첩될수록 백슬래시가 불어난다)이 로그·중첩 지적에 남는다. `maskSecrets` 가 8겹까지 변형을 가린다(깊은 겹의 폭주만 `max(1MiB, 값 길이×4)` 상한으로 막고, 0~2겹은 값이 길어도 버리지 않는다) — 9겹 이상 중첩은 일부러 짜야 나오는 우회라 한계다

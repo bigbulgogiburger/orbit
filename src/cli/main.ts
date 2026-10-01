@@ -14,12 +14,11 @@ import { reviewCurrent, runReview } from "../runner/review.ts";
 import { reviewStatusOf } from "../runner/review-status.ts";
 import { loadReceipts, loadReviews } from "../runner/store.ts";
 import { freshnessOf, sameRepo } from "../contract/freshness.ts";
+import { EXIT, type Io, UsageError, type Spec, oneLine, parseArgs, short, str } from "./common.ts";
+import { cardMain } from "./card.ts";
 
-export const EXIT = { ok: 0, notPass: 1, refused: 2, usage: 64 } as const;
-
-export type Io = { out: (s: string) => void; err: (s: string) => void; cwd: string; env: NodeJS.ProcessEnv; now?: () => Date };
-
-class UsageError extends Error {}
+export { EXIT };
+export type { Io };
 
 const USAGE = `orbit — 확정한 변경을 내 PC 에서 직접 검사하고 영수증을 남깁니다.
 
@@ -34,46 +33,19 @@ const USAGE = `orbit — 확정한 변경을 내 PC 에서 직접 검사하고 �
                                                  고정한 diff 를 내 PC 의 AI 에게 읽기만 시킵니다(저장소는 주지 않습니다)
   orbit review status [--agent 이름] [--repo 경로] [--base 리비전] [--head 리비전] [--json]
   orbit review list [--agent 이름] [--repo 경로] [--base 리비전] [--head 리비전] [--json]
+  orbit card issue [--renew] [--repo 경로] [--base 리비전] [--head 리비전] [--agent 이름] [--json]
+                                                 결정 카드를 발급합니다(증거가 달라졌거나 --renew 면 새 버전)
+  orbit card show [--card 아이디] [--version N] [같은 옵션]    카드를 같은 순서의 화면으로 봅니다
+  orbit card list [--repo 경로] [--json]
+  orbit card answer <approve|reject|hold> [--card 아이디] [--version N] [--by 이름] [--unverified]
+                                                 답을 접수합니다(터미널에서 직접. 파이프·에이전트는 --unverified 로만, 신원 미확인으로 기록)
+  orbit card apply [--card 아이디] [--version N]  접수한 답을 최신성을 다시 확인한 뒤 적용합니다
 
 종료 코드: 0 통과 · 1 통과 아님 · 2 실행·발행 못 함 · 64 사용법 오류
   review run: 0 = 리뷰가 끝나 기록됨(지적이 있든 없든) · 1 = 안 끝남(실패·중단·미실행)
   review status: 0 = 최신 리뷰가 "지적 없음"일 때만(승인이 아닙니다) · 1 = 그 밖의 모든 상태
+  card: 0 = 끝남(발급·접수·적용) · 1 = 규칙상 못 함(오래됨·이미 처리됨·화면 바뀜) · 2 = 시작 못 함(승인 안 된 저장소·정책 없음·카드 없음)
 `;
-
-type Parsed = { pos: string[]; flags: Record<string, string | true> };
-type Spec = { values: readonly string[]; bools: readonly string[]; maxPos: number };
-
-function parseArgs(args: readonly string[], spec: Spec): Parsed {
-  const out: Parsed = { pos: [], flags: {} };
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i] as string;
-    if (!a.startsWith("--")) {
-      out.pos.push(a);
-      continue;
-    }
-    const eq = a.indexOf("=");
-    const name = eq === -1 ? a.slice(2) : a.slice(2, eq);
-    // 같은 옵션을 두 번 주면 어느 쪽이 맞는지 알 수 없다 — 조용히 덮어쓰지 않고 거절한다(예: --base 두 번으로 정책 기준을 바꾸는 길 차단).
-    if ((spec.bools.includes(name) || spec.values.includes(name)) && Object.hasOwn(out.flags, name)) throw new UsageError(`--${name} 를 두 번 줬다`);
-    if (spec.bools.includes(name)) {
-      if (eq !== -1) throw new UsageError(`--${name} 에는 값이 없다`);
-      out.flags[name] = true;
-    } else if (spec.values.includes(name)) {
-      const v = eq !== -1 ? a.slice(eq + 1) : args[++i];
-      if (v === undefined || v === "") throw new UsageError(`--${name} 값이 없다`);
-      // 다음 옵션을 값으로 먹지 않는다. 값이 -- 로 시작해야 하면 --${name}=값 꼴로 쓴다.
-      if (eq === -1 && v.startsWith("--")) throw new UsageError(`--${name} 값이 없다(다음 옵션 ${v} 이 따라온다)`);
-      out.flags[name] = v;
-    } else throw new UsageError(`모르는 옵션: ${a}`);
-  }
-  if (out.pos.length > spec.maxPos) throw new UsageError(`필요 없는 인자: ${out.pos.slice(spec.maxPos).join(" ")}`);
-  return out;
-}
-
-const str = (v: string | true | undefined): string | undefined => (typeof v === "string" ? v : undefined);
-const short = (s: string): string => s.slice(0, 12);
-// AI 가 쓴 글에 든 제어 문자·이스케이프 시퀀스가 터미널을 흔들지 못하게 한 줄로 만든다.
-const oneLine = (s: string, max = 300): string => s.replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ").trim().slice(0, max);
 
 export async function main(argv: readonly string[], io: Io): Promise<number> {
   const [group, sub, ...rest] = argv;
@@ -265,6 +237,7 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
       );
       return EXIT.ok;
     }
+    if (group === "card") return await cardMain(sub, rest, io, home, now);
     throw new UsageError(`모르는 명령: ${argv.join(" ")}`);
   } catch (e) {
     if (e instanceof UsageError) {

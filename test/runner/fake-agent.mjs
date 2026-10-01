@@ -11,6 +11,9 @@ switch (mode) {
   case "clean":
     out([]);
     break;
+  case "file": // 지적 목록을 인자 경로의 JSON 파일에서 읽는다(인자가 같아 지침 지문이 같은데 답만 바꿀 때)
+    out(JSON.parse(readFileSync(arg, "utf8")));
+    break;
   case "findings":
     out([
       { required: true, text: "null 검사가 빠졌다" },
@@ -70,6 +73,9 @@ switch (mode) {
     break;
   case "ansi":
     out([{ required: false, text: "hi\u001b[2Jevil\u0007bell" }]);
+    break;
+  case "ansi-c1": // C1 제어 문자(0x80–0x9f, 8비트 CSI 등)
+    out([{ required: false, text: "hi\u009b31mevil\u0085next" }]);
     break;
   case "link": // cwd 안에 내 폴더로 가는 연결을 만든다
     symlinkSync(arg, "lnk", "junction");
