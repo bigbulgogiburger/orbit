@@ -1,0 +1,85 @@
+# CLAUDE.md
+
+## Project Overview
+Node.js 22 + TypeScript 7 (ESM, 런타임 의존성 0) — **Orbit**(가칭): 확인된 범위와 빈틈이 붙은 결정·확인만 사람에게 오게 하는 개발자·팀용 제품. 지금은 0a-2 단계로, git 객체(commit·tree) 중심 **계약 v0**(`src/contract/`)만 있다. 호스트(GitHub·구버전 GitLab·git만·폐쇄망)에 의존하지 않는 것이 핵심 제약(합의안 v0.5).
+- **응답은 한국어로, 쉬운 말(ELI5)로** — 용어는 괄호로 한 번만
+- 비공개 repo `bigbulgogiburger/orbit`, 트래커 GitHub Issues(접두사 `ORB`)
+
+## Architecture
+```mermaid
+graph TD
+  subgraph Contract["src/contract — 계약 v0 (순수 함수)"]
+    T[types.ts<br/>양식·이름표 5종·HoldReason]
+    A[adapter.ts<br/>호스트 전용 칸]
+    AV[adapter-validate.ts<br/>호스트 칸 규칙 표]
+    V[validate.ts<br/>parse* · ContractError]
+    F[freshness.ts<br/>observeHead · freshnessOf · sameRepo]
+    J[judge.ts<br/>judgeEvidence · judgeMergeGate]
+  end
+  A --> T
+  T --> V
+  AV --> V
+  T --> F --> J
+  subgraph Later["뒤 이슈 (아직 없음)"]
+    L1[ORB-3·6 기록 저장·git 실행]
+    L2[ORB-12 에이전트 위임]
+    L3[ORB-13 로컬 AI 리뷰]
+    L4[ORB-14 localhost 웹]
+    L5[ORB-15 로컬 머지 게이트]
+  end
+  V -.입력 검사.-> Later
+  J -.판정.-> L5
+```
+
+| 영역 | 경로 | 용도 |
+|------|------|------|
+| 계약 코드 | `src/contract/` | 양식·검사기·유효기간·도장 판정 |
+| 테스트 | `test/contract/` | 불변식·유효기간·검사기·호스트 중립·예제·반례 |
+| 결정 | `docs/planning/decisions.md` | D-001~D-023 (원본, 사용자 승인으로만 변경) |
+| 합의안 | `docs/planning/debate/consensus-v0.5.md` | 현행 기획(호스트·네트워크 독립 MVP) |
+| 이슈 가이드 | `docs/ORB-<n>-dev-guide.md` | caseworker plan 산출물 |
+
+## Commands
+```bash
+npm run typecheck                                   # tsc (noEmit)
+npm test                                            # tsx --test "test/**/*.test.ts"
+npx tsx --test --test-reporter=tap test/contract/invariants.test.ts   # 파일 하나
+```
+
+## Key Rules
+- NEVER 핵심 계약 파일(`types.ts`·`validate.ts`·`freshness.ts`·`judge.ts`)에 호스트 단어(PR·check run·reaction·MR 등)를 쓰지 않는다 — `adapter.ts`·`adapter-validate.ts` 에만. `host-neutral.test.ts` 가 막는다
+- NEVER 판정 기본값 `"HOLD"` 를 바꾸거나 `"unknown"` 을 PASS 로 가는 길을 만들지 않는다 — fail-closed. D7 위반 주입 프로브가 `judge.ts` 의 `"HOLD"` 글자를 찾는다
+- NEVER 런타임 의존성·클래스·enum 을 계약에 넣지 않는다 — 타입은 별칭·리터럴 유니온·평범한 객체만(나중 JSON Schema 전환). 예외는 `ContractError`
+- NEVER `docs/planning/decisions.md` 를 사용자 승인 없이 고치지 않는다 — 바뀌면 항목 머리에 "YYYY-MM-DD 변경" 으로 덧붙이고 원문은 남긴다
+- NEVER 테스트를 약하게 고쳐 초록을 만들지 않는다 · main 에 직접 코드 커밋하지 않는다(caseworker 훅이 막음)
+
+## Git Conventions
+- 커밋: `<type>: <설명>` (feat·fix·docs·refactor·test·chore), 본문에 `Refs ORB-<n>`, 끝에 Co-Authored-By·Claude-Session 줄
+- 브랜치: `feat/ORB-<n>` (caseworker `branch_pattern`), 문서만이면 다른 이름도 통과
+- PR: 본문 끝 `🤖 Generated with [Claude Code]` + 세션 URL, 머지 후 로컬 `main` 체크아웃·pull
+
+## Environment
+- Windows 11 + Git Bash. git autocrlf — 작업 사본 CRLF, 스크립트는 읽을 때 CRLF 정규화
+- Herdr 워크스페이스 `w8`(driver pane `w8:p1`). 끝난 pane 은 바로 닫는다
+- 토큰·자격증명은 Claude 가 만들거나 입력하지 않는다(`gh auth refresh` 등은 사용자가 바깥 PowerShell 에서)
+
+## Skills
+| Skill | 언제 |
+|-------|------|
+| `/caseworker:issue ORB-<n>` | 이슈 착수 → grill → plan(승인) → implement → verify(Codex) → gate → commit → complete |
+| `/caseworker:new` | 문서·한 줄에서 이슈 등록 |
+| `/caseworker:grilling` | 갈림길을 한 번에 하나씩 묻기 |
+| `/organize-claude-md` | 이 파일·reference 재구성 |
+
+## Reference Docs
+| 문서 | 참조 시점 | 경로 |
+|------|----------|------|
+| 아키텍처 | 파일 추가·모듈 경계·뒤 이슈 연결 | `.claude/docs/reference/architecture.md` |
+| 계약 규칙 | 유효기간·판정·검사기 규칙을 고치거나 쓸 때 | `.claude/docs/reference/domain-contract.md` |
+| 테스트 | 테스트·fixture·DoD 프로브 작성 | `.claude/docs/reference/testing.md` |
+| 빌드 설정 | tsconfig·npm·Windows 함정 | `.claude/docs/reference/build-config.md` |
+| 작업 흐름 | caseworker 단계·Codex 검토·결정 문서·PR | `.claude/docs/reference/workflow.md` |
+| 계약 해설(사람용) | 양식 개념 설명 | `docs/contract-v0.md` |
+
+---
+Last Updated: 2026-10-01
