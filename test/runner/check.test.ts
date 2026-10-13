@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after } from "node:test";
@@ -460,14 +460,16 @@ test("정리 실패는 예외가 아니라 알림이다 — 정상 종료 뒤 �
     "c.unref();",
   ].join("\n");
   const s = scenario(projectFiles(tapScript({ pass: 1 }, 0, extra)));
-  const started = Date.now();
   const o = receiptOf(await run(s));
   assert.equal(o.receipt.result, "passed");
   assert.ok(o.notes.some((n) => n.includes("정리 못 함")), JSON.stringify(o.notes));
   assert.equal(existsSync(o.receiptPath), true);
-  // 남은 자식이 끝날 때까지 기다리며(최대 20초) 이 테스트가 만든 임시 폴더를 치운다. 못 치워도 테스트 결과는 바뀌지 않는다.
+  // 남은 자식이 끝날 때까지 기다리며(최대 20초) 이 테스트가 만든 임시 폴더만 치운다 — 알림에 적힌 폴더 이름으로 고른다.
+  // (시각으로 고르면 전량 실행 때 동시에 도는 다른 테스트 파일의 검사 폴더까지 지워 그 테스트가 git ENOENT 로 깨진다.)
+  const mine = [...new Set(o.notes.flatMap((n) => n.match(/orbit-check-[A-Za-z0-9]+/g) ?? []))];
+  assert.ok(mine.length > 0, `알림에 임시 폴더 이름이 없다: ${JSON.stringify(o.notes)}`);
   for (let i = 0; i < 20; i++) {
-    const left = readdirSync(tmpdir()).filter((n) => n.startsWith("orbit-check-") && statSync(join(tmpdir(), n)).mtimeMs >= started - 1000);
+    const left = mine.filter((n) => existsSync(join(tmpdir(), n)));
     if (left.length === 0) break;
     for (const n of left) {
       try {

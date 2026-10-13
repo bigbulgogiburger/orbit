@@ -6,4 +6,5 @@ process.exitCode = await main(process.argv.slice(2), {
   err: (s) => process.stderr.write(s),
   cwd: process.cwd(),
   env: process.env,
+  interactive: process.stdin.isTTY === true && process.stdout.isTTY === true,
 });

@@ -3,7 +3,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { runCheck } from "../../src/runner/check.ts";
 import { git } from "../../src/runner/git.ts";
+import { approveRepo } from "../../src/runner/repos.ts";
+import { runReview } from "../../src/runner/review.ts";
 
 const made: string[] = [];
 
@@ -110,4 +113,33 @@ export function writeAgents(home: string, mode: string, o: AgentSetup = {}): voi
   const argv = [...(o.extraArgv ?? []), FAKE_AGENT, mode, ...(o.arg === undefined ? [] : [o.arg])];
   const entry = { cli: o.cli ?? "node", argv, env: o.env ?? [], timeoutSec: o.timeoutSec ?? 60 };
   writeFileSync(join(home, "agents.json"), JSON.stringify({ schemaVersion: 0, agents: { [name]: entry }, default: name }, null, 2));
+}
+
+// ── 결정 카드 시험용: 정책·검사·AI 리뷰가 갖춰진(또는 일부러 빠진) 실제 저장소 ──
+
+export type CardScenarioOpts = {
+  /** 검사 영수증: pass(기본)·fail·none(영수증 없음). */
+  check?: "pass" | "fail" | "none";
+  /** AI 리뷰: none(기본, 에이전트 설정만 있음)·가짜 에이전트 모드(clean·findings·required-only·ansi). */
+  review?: "none" | "clean" | "findings" | "required-only" | "ansi" | "ansi-c1";
+  /** false 면 정책 파일 없이 만든다. */
+  policy?: boolean;
+};
+
+/** main 에 정책이 든 base, feat 브랜치에 head 한 커밋. 저장소는 승인돼 있다. */
+export async function cardScenario(o: CardScenarioOpts = {}): Promise<{ dir: string; home: string; base: string; head: string }> {
+  const withPolicy = o.policy !== false;
+  const check = o.check ?? "pass";
+  const files = withPolicy ? projectFiles(check === "fail" ? tapScript({ pass: 2, fail: 1 }, 1) : tapScript({ pass: 3 })) : { "README.md": "readme\n" };
+  const { dir, head: base } = initRepo(files);
+  git(dir, ["checkout", "-q", "-b", "feat"]);
+  const head = commit(dir, { "feature.txt": "feature\n" }, "feature");
+  const home = tmp("orbit-home-");
+  approveRepo({ home, repoDir: dir, now: new Date() });
+  const env = { ...process.env };
+  if (withPolicy && check !== "none") await runCheck({ repoDir: dir, home, env, base, head });
+  const review = o.review ?? "none";
+  writeAgents(home, review === "none" ? "clean" : review);
+  if (review !== "none") await runReview({ repoDir: dir, home, env, base, head });
+  return { dir, home, base, head };
 }

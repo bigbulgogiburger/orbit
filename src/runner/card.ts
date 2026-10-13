@@ -1,0 +1,205 @@
+// 결정 카드 — 검사 영수증·AI 리뷰·신선도로 그때그때 만드는 한 장짜리 화면. 같은 정보가 늘 같은 순서로 나온다:
+// 해야 할 행동 → 대상·최신성 → 실패·미실행 → AI 지적 → 확인 범위·빈틈 → 결정 효력. 어느 호스트 서비스도 모른다.
+import { createHash } from "node:crypto";
+import type { Current, DecisionTarget, StaleReason } from "../contract/types.ts";
+import { loadAgents, pickAgent } from "./agents.ts";
+import { changeOf } from "./change.ts";
+import { type RepoContext, buildCurrent, resolvePolicyFor } from "./context.ts";
+import { reviewCurrent } from "./review.ts";
+import { freshnessOf, sameRepo } from "../contract/freshness.ts";
+import { REVIEW_LABEL, type ReviewState, reviewStatusOf } from "./review-status.ts";
+import { type StatusState, statusOf } from "./status.ts";
+import { loadReceipts, loadReviews } from "./store.ts";
+import { type AnswerEvent, type AppliedEvent, type CardState, CARD_STATE_LABEL, cardIdOf, targetOf } from "./decisions.ts";
+
+export type CardOption = { answer: string; label: string; effect: string };
+
+export type CardView = {
+  schemaVersion: 0;
+  cardId: string;
+  changeId: string;
+  question: string;
+  repo: string;
+  base: string;
+  /** 해시에는 넣지 않는다(amend 로 커밋만 바뀌어도 같은 카드). */
+  head: string;
+  tree: string;
+  patchId: string;
+  policy: { source: string; fingerprint: string };
+  checks: { state: StatusState; label: string; receiptId: string | null; reasons: string[]; staleReason: string | null; counts: string | null };
+  ai: { state: ReviewState | "UNKNOWN"; label: string; reviewId: string | null; total: number; requiredOpen: number; staleReason: string | null; reason: string | null; findings: { id: string; required: boolean; text: string }[] };
+  checkedScope: string[];
+  gaps: string[];
+  options: CardOption[];
+  recommend: { answer: string; reason: string };
+};
+
+const OPTIONS: readonly CardOption[] = [
+  { answer: "approve", label: "승인", effect: "승인으로 접수하고, 적용할 때 변경이 그대로인지 다시 확인합니다. 이것은 이 tree·정책에 대한 사람의 승인 기록이며 머지를 허용하는 것이 아닙니다(머지해도 되는지는 머지 게이트가 따로 판정합니다)." },
+  { answer: "reject", label: "거절", effect: "거절로 접수합니다. 이 tree 는 머지 게이트가 거절로 막습니다. 뒤집으려면 같은 사람이 새 카드 버전에서 승인해야 합니다." },
+  { answer: "hold", label: "보류", effect: "보류로만 기록합니다. 승인도 거절도 아니라 효력이 없습니다. 이 카드 버전에는 더 답할 수 없고, 다시 정하려면 새 버전을 받으세요." },
+];
+
+// AI 가 쓴 글에 든 제어 문자가 터미널·화면을 흔들지 못하게 한 줄로 만든다.
+const clean = (s: string, max = 240): string => s.replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ").trim().slice(0, max);
+const short = (s: string): string => s.slice(0, 12);
+
+/** 화면 해시 — 사람이 본 화면의 지문. head 커밋은 빼서(amend) 같은 내용이면 같은 해시다. */
+export function viewHash(view: CardView): string {
+  return `sha256:${createHash("sha256").update(JSON.stringify({ ...view, head: "" })).digest("hex")}`;
+}
+
+export type Assessment =
+  | { ok: true; view: CardView; hash: string; current: Current; target: DecisionTarget; cardId: string; changeId: string; invalid: string[] }
+  | { ok: false; code: string; message: string };
+
+/** 이 변경의 지금 증거로 카드 화면을 만든다. 정책을 못 읽으면 만들지 않는다(검사와 같은 fail-closed). */
+export function assessCard(ctx: RepoContext, home: string, agentName?: string): Assessment {
+  const policy = resolvePolicyFor(ctx, home);
+  if (!policy.ok) return { ok: false, code: policy.code, message: policy.message };
+  const { contract } = policy.value;
+  const current = buildCurrent(ctx, contract.fingerprint);
+  const changeId = changeOf(ctx).id;
+  const cardId = cardIdOf(changeId);
+
+  const receipts = loadReceipts(ctx.store);
+  const checks = statusOf(receipts.receipts, current);
+  const receipt = checks.receiptId === null ? undefined : receipts.receipts.find((r) => r.id === checks.receiptId);
+  const counts = receipt === undefined || receipt.report.counts === "unknown" ? null : `테스트 ${receipt.report.counts.run}개 중 통과 ${receipt.report.counts.passed} · 실패 ${receipt.report.counts.failed} · 건너뜀 ${receipt.report.counts.skipped}`;
+  const checkedScope = checks.state === "PASS" && receipt !== undefined ? [...receipt.scope] : [];
+
+  const reviews = loadReviews(ctx.store);
+  let aiView: CardView["ai"] = { state: "UNKNOWN", label: "[알 수 없음]", reviewId: null, total: 0, requiredOpen: 0, staleReason: null, reason: "에이전트 설정을 읽지 못해 AI 리뷰 상태를 알 수 없다", findings: [] };
+  try {
+    const profile = pickAgent(loadAgents(home), agentName);
+    if (profile !== undefined) {
+      const cur = reviewCurrent(ctx, profile);
+      const s = reviewStatusOf(reviews.reviews, cur);
+      aiView = { state: s.state, label: s.label, reviewId: s.reviewId, total: s.findings.total, requiredOpen: s.findings.requiredOpen, staleReason: s.staleReason, reason: s.reason === null ? null : clean(s.reason), findings: [] };
+      if (s.state === "FINDINGS" || s.state === "NO_FINDINGS") {
+        // 머지 게이트는 지금 값과 맞는 AI 리뷰 전부의 열린 필수 지적을 센다 — 카드도 같은 기준이어야 앞선 필수 지적을 깨끗한 새 리뷰가 가리지 못한다.
+        const live = reviews.reviews
+          .filter((r) => sameRepo(r.subject.repo, cur.repo) && freshnessOf(r, cur).fresh)
+          .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.id < b.id ? 1 : -1));
+        const all = live.flatMap((r) => r.findings);
+        aiView.total = all.length;
+        aiView.requiredOpen = all.filter((f) => f.required && f.resolution === null).length;
+        aiView.state = all.length > 0 ? "FINDINGS" : "NO_FINDINGS";
+        aiView.label = REVIEW_LABEL[aiView.state];
+        aiView.findings = all.slice(0, 10).map((f) => ({ id: f.id, required: f.required, text: clean(f.text) }));
+      }
+    }
+  } catch {
+    // 위 기본값(알 수 없음)을 그대로 쓴다 — 빈틈으로 보인다.
+  }
+
+  const invalidFiles = [...receipts.invalid, ...reviews.invalid];
+  const gaps: string[] = [];
+  switch (checks.state) {
+    case "PASS":
+      break;
+    case "FAILED":
+      break; // 실패는 3번 칸에 나오고 추천이 거절이 된다.
+    case "HOLD":
+      gaps.push(`검사는 통과했지만 보류 이유가 있다: ${checks.reasons.join(", ")}`);
+      break;
+    case "UNVERIFIED":
+      gaps.push(`검사 결과를 믿을 수 없다(미검증): ${checks.reasons.join(", ")}`);
+      break;
+    case "NOT_RUN":
+      gaps.push(checks.receiptId === null ? "검사 영수증이 없다 — 'orbit check run' 이 필요하다" : `검사가 실행되지 못했다: ${checks.reasons.join(", ")}`);
+      break;
+    case "STALE":
+      gaps.push(`검사 영수증이 오래됐다(${checks.staleReason ?? "?"}) — 'orbit check run' 을 다시 해야 한다`);
+      break;
+  }
+  switch (aiView.state) {
+    case "NOT_RUN":
+      gaps.push("AI 리뷰가 없다 — 머지 게이트는 AI 리뷰나 사람 검토 기록을 요구한다");
+      break;
+    case "FAILED":
+      gaps.push(`AI 리뷰가 실패·중단됐다${aiView.reason === null ? "" : `: ${aiView.reason}`}`);
+      break;
+    case "STALE":
+      gaps.push(`AI 리뷰가 오래됐다(${aiView.staleReason ?? "?"})`);
+      break;
+    case "UNKNOWN":
+      gaps.push(aiView.reason ?? "AI 리뷰 상태를 알 수 없다");
+      break;
+    default:
+      break;
+  }
+  if (invalidFiles.length > 0) gaps.push(`읽지 못한 기록 ${invalidFiles.length}건: ${invalidFiles.slice(0, 5).join(", ")}`);
+
+  const recommend: CardView["recommend"] =
+    checks.state === "FAILED" || aiView.requiredOpen > 0
+      ? { answer: "reject", reason: checks.state === "FAILED" ? "검사가 실패했다" : `열린 필수 지적이 ${aiView.requiredOpen}건 있다` }
+      : gaps.length > 0
+        ? { answer: "hold", reason: `빈틈이 ${gaps.length}개 있다 — 먼저 메우세요` }
+        : { answer: "approve", reason: "검사 통과·빈틈 없음. 단 AI 지적 없음은 승인 근거가 아니니 내용을 직접 보고 정하세요" };
+
+  const view: CardView = {
+    schemaVersion: 0,
+    cardId,
+    changeId,
+    question: "이 변경을 머지해도 되는지 정해 주세요",
+    repo: ctx.repo.localName,
+    base: ctx.baseCommit,
+    head: ctx.headCommit,
+    tree: ctx.headTree,
+    patchId: ctx.patchId,
+    policy: { source: contract.source, fingerprint: contract.fingerprint },
+    checks: { state: checks.state, label: checks.label, receiptId: checks.receiptId, reasons: [...checks.reasons], staleReason: checks.staleReason, counts },
+    ai: aiView,
+    checkedScope,
+    gaps,
+    options: OPTIONS.map((o) => ({ ...o })),
+    recommend,
+  };
+  return { ok: true, view, hash: viewHash(view), current, target: targetOf(current), cardId, changeId, invalid: invalidFiles };
+}
+
+export type CardProgress = {
+  version: number;
+  state: CardState;
+  /** 지금 이 카드 대상이 최신인가. */
+  fresh: { fresh: true } | { fresh: false; reason: StaleReason };
+  answer: AnswerEvent | null;
+  applied: AppliedEvent | null;
+  expiredReason: StaleReason | null;
+};
+
+/** 고정 순서의 카드 글. 색에 기대지 않고 글자로 상태를 말한다. */
+export function renderCard(view: CardView, p: CardProgress): string {
+  const L: string[] = [];
+  const freshLabel = p.fresh.fresh ? "[최신]" : `[오래됨: ${p.fresh.reason}]`;
+  L.push(`━━ 결정 카드 ${view.cardId} · 버전 ${p.version} · ${CARD_STATE_LABEL[p.state]} ━━`);
+  L.push("1) 해야 할 행동");
+  L.push(`   ${view.question}`);
+  L.push(`   선택: ${view.options.map((o) => `${o.answer}(${o.label})`).join(" · ")}`);
+  L.push(`   추천(규칙 기반): ${view.recommend.answer} — ${view.recommend.reason}`);
+  L.push("2) 대상·최신성");
+  L.push(`   저장소 ${view.repo} · base ${short(view.base)} → head ${short(view.head)} · tree ${short(view.tree)} · ${freshLabel}`);
+  L.push(`   정책 ${view.policy.source === "user-pinned" ? "내가 고정한 정책" : "base 커밋의 정책"} (${view.policy.fingerprint.slice(0, 19)})`);
+  L.push("3) 실패·미실행");
+  L.push(`   검사 ${view.checks.label}${view.checks.reasons.length > 0 ? ` — ${view.checks.reasons.join(", ")}` : ""}${view.checks.staleReason !== null ? ` — 오래된 이유 ${view.checks.staleReason}` : ""}`);
+  if (view.checks.counts !== null) L.push(`   ${view.checks.counts}`);
+  L.push("4) AI 지적");
+  L.push(`   ${view.ai.label}${view.ai.state === "NO_FINDINGS" ? " — 지적 없음은 승인이나 통과가 아닙니다" : ""}${view.ai.reason !== null ? ` — ${view.ai.reason}` : ""}${view.ai.staleReason !== null ? ` — 오래된 이유 ${view.ai.staleReason}` : ""}`);
+  if (view.ai.total > 0) L.push(`   지적 ${view.ai.total}개 (필수 ${view.ai.requiredOpen}개 열림)`);
+  for (const f of view.ai.findings) L.push(`   - ${f.id} ${f.required ? "[필수]" : "[제안]"} ${f.text}`);
+  L.push("5) 확인 범위·빈틈");
+  L.push(`   확인한 것: ${view.checkedScope.length > 0 ? view.checkedScope.join(", ") : "없음"}`);
+  if (view.gaps.length === 0) L.push("   빈틈: 없음(그래도 이 카드는 사람이 코드를 읽었는지·의도에 맞는지는 확인하지 않았습니다)");
+  else {
+    L.push("   빈틈:");
+    for (const g of view.gaps) L.push(`   - ${g}`);
+  }
+  L.push("6) 결정 효력");
+  for (const o of view.options) L.push(`   ${o.answer} — ${o.effect}`);
+  L.push("진행 상황 (접수와 적용은 따로 기록됩니다)");
+  L.push(`   접수: ${p.answer === null ? "아직 없음" : `${p.answer.answer} · ${p.answer.by.name}(신원 ${p.answer.by.identityVerified === true ? "확인됨" : "확인 안 됨"}) · ${p.answer.channel} · ${p.answer.at}`}`);
+  L.push(`   적용: ${p.applied === null ? "아직 안 됨" : `적용됨 · ${p.applied.at}`}`);
+  if (p.expiredReason !== null) L.push(`   만료: ${p.expiredReason} — 새 버전을 발급받아 다시 정하세요`);
+  return L.join("\n");
+}

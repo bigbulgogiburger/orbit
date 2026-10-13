@@ -5,7 +5,7 @@
 
 ## 개요
 - 스캔 경로: `test/**/*.test.ts`, `test/contract/helpers.ts`, `test/runner/helpers.ts`, `test/runner/fake-agent.mjs`, `test/contract/fixtures/*.json`, `docs/data-boundary/boundary-table.md`, `package.json`
-- 러너: Node 내장 `node:test` + `node:assert/strict`, 실행은 `tsx --test`(빌드 없음). 2026-10-01 기준 291건(계약 64 + 경계표 43 + 러너 184)
+- 러너: Node 내장 `node:test` + `node:assert/strict`, 실행은 `tsx --test`(빌드 없음). 2026-10-01 기준 350건(계약 64 + 경계표 43 + 러너 243)
 
 | 파일 | 담는 것 | 하한(DoD) |
 |------|--------|-----------|
@@ -31,6 +31,10 @@
 | `test/runner/review-hardening.test.ts` | Codex 1라운드 재현: 설정의 textconv·external diff 미실행(대조 포함)·큰따옴표 든 비밀의 JSON 이스케이프 가림(2겹·5겹 종단)·저장된 기록 둘에서 성공 우선·변경 ID 독립 계산·CLI 경로가 디렉터리면 미실행 | 7 (D11) |
 | `test/runner/proc.test.ts` | 제한 시간 뒤 파이프를 쥔 자식이 남아도 유예 안에 반환(실제 8초 자식)·평범한 명령 대조 | 2 (D11) |
 | `test/runner/cli-review.test.ts` | `orbit review run·status·list` 종료 코드·출력·JSON·제어 문자 정리·사용법 64 | 8 (D8) |
+| `test/runner/decisions.test.ts` | 결정 카드 상태기계(실제 임시 git 저장소): 카드 id·발급 멱등·버전·amend 동일, 접수·거절 각 갈래(`NOT_LATEST`·`VIEW_CHANGED`·`BAD_ANSWER`)·만료(변경 tree·정책)·base 이동 무관·중복 한 건·적용 재조회·지연 만료·서랍 검사·배타 생성·이벤트 목록 + **리뷰 1라운드 반례**: 손상 카드 게이트 제외·고아 이벤트·폴더 아닌 항목·이미 적용 STALE·접수/적용 중 새 버전(`beforeWrite` 훅)·옛 버전 적용·발급 중단 이어서 끝내기·폴백 쓰기(표식)·적용 충돌 분기(새 버전)·표식만 남은 적용/접수(`link` 주입) | 25 (ORB-6 D2) |
+| `test/runner/card.test.ts` | 카드 화면: 정상 카드·고정 순서·글자 상태·추천(reject·hold)·정책 없음 거절·화면 해시(amend 동일)·AI 글 제어 문자(C0·C1)·앞선 필수 지적이 깨끗한 새 리뷰에 안 가려짐·호스트 단어 없음(주석 포함 전문 검사) | 10 (D3) |
+| `test/runner/cli-card.test.ts` | `orbit card` 종료 코드·비대화형 거절·`--unverified`·중복·바뀐 화면·옛 버전·변경된 head·적용·지연 만료·JSON·사용법 64·**다른 프로세스 6개 동시 답**(연기 시험) + 접수 직전 재읽기(출력 도중 새 커밋)·이미 적용 뒤 STALE·손상 카드 종료 2·폴더 아닌 항목·이름 검사·`--json` 본 화면 해시 | 16 (D4) |
+| `test/runner/decisions-judge.test.ts` | 실제 검사·AI 리뷰·카드 답을 `judgeMergeGate` 에: 답 없음·적용된 approve PASS·**접수만 된 답은 보류**·`IDENTITY_UNVERIFIED`·hold·reject·새 head·새 카드 버전·**손상된 카드의 옛 승인 불사용** | 8 (D5) |
 | `test/version.test.ts` | 골격 | — |
 
 ## 핵심 패턴
@@ -65,8 +69,10 @@ node -e "const r=require('child_process').spawnSync('npx',['tsx','--test','--tes
 - 경계표 위반 주입(ORB-9 D4·D5)도 같은 꼴: 표 파일을 사본으로 두고 `GitHub App`→`GitHub Bot` 또는 끝에 `Surien` → `boundary-table.test.ts` 실패 확인 → 복구. 표 파일을 바꾸므로 D1~D7 은 순차로만 돌린다
 
 - 러너 약화 사본 대조(ORB-3 1라운드): 고친 줄 14개를 하나씩 되돌려(연결 정리·서브모듈 무시·HEAD 재확인·출력 절단·NO_BASE·낯선 파일 가림·연결 폴더 지문·영수증 확정 순서·건너뜀 상한·git 환경·옵션 중복·TAP 안내 줄·not ok 모순·비밀 이름) 대응 테스트가 실패하는지 봤다 — 새 방어를 넣을 때 같은 방식으로 확인한다
+- 결정 카드 약화 사본 대조(ORB-6): 1차 방어 20곳 + 리뷰 1라운드 수정분 18곳 + 2라운드 수정분 3곳(적용 충돌 분기·`IN_PROGRESS`·`link` 전달) — 1라운드분은 (손상 카드 제외·이미 적용 최신성·쓴 뒤 재확인·발급 이어서 끝내기·고아 이벤트·폴더 아닌 항목·표시 최신성·폴백 표식·필수 지적 전부·C1 문자·접수 직전 재읽기·이름 검사·CLI 손상 거절·목록 종료 코드)을 대조했다. 1차 방어 20곳(배타 생성·접수 거절 각 갈래·발급 멱등·서랍 검사·적용 재조회·접수 전 적용·게이트 입력 걸러내기·추천 둘·해시·제어 문자·정책 없음·CLI 신원·지연 만료·본 화면 해시)을 한 줄씩 약하게 바꿔 대응 테스트가 실패하는지 봤다. **동등 변이**(같은 거절 코드를 돌려주는 이중 방어 — 접수 사전 `ALREADY_ANSWERED` 검사)와 **타이밍 의존 변이**(프로세스 동시 답을 덮어쓰기로 바꾸기 — 결정적 보증은 배타 생성 단위 시험)는 대조 대상에서 뺐다
 - 러너 위반 주입(ORB-3 D8): `src/runner/check.ts` 의 `let result: CheckReceipt["result"] = "failed";` 를 `"passed"` 로 바꾸면 E2 테스트가 실패해야 한다. 토큰에 큰따옴표가 있어 프로브는 `String.fromCharCode(34)` 로 조립한다
 - 러너 테스트는 `test/runner/helpers.ts` 의 `initRepo`·`commit`·`tapScript`·`policyText`·`projectFiles` 로 임시 git 저장소를 만든다(저장소 하나에 약 1~5초 — 파일 하나가 1분 안팎)
+- 결정 카드 시험은 `helpers.ts` 의 `cardScenario({check, review, policy})` 로 정책·검사 영수증·AI 리뷰(가짜 에이전트 모드 `clean`·`findings`·`required-only`·`ansi`)가 갖춰진(또는 일부러 빠진) 저장소를 만든다. CLI 시험은 `main(args, {…, interactive})` 의 `interactive` 로 사람이 친 것/비대화형을 가른다
 - 러너 테스트 환경: 임시 설정 폴더(`tmp("orbit-home-")`)를 `ORBIT_HOME`/`home` 인자로 넘긴다 — 내 PC 설정 폴더를 건드리지 않는다
 
 ## 변경 시 주의사항
