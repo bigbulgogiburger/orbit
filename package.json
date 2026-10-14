@@ -23,7 +23,7 @@
     "build:ui": "npm --prefix ui run build",
     "prepack": "npm run build",
     "typecheck": "tsc",
-    "test": "tsx --test \"test/**/*.test.ts\""
+    "test": "tsx --test --test-concurrency=4 \"test/**/*.test.ts\""
   },
   "devDependencies": {
     "@types/node": "^26.6.3",

@@ -98,9 +98,9 @@ switch (mode) {
     writeFileSync(arg, "ran");
     out([{ required: true, text: "첫 실행의 지적" }]);
     break;
-  case "orphan": // stdout·stderr 파이프를 쥔 자식을 남기고 먼저 끝난다(8초 뒤 자식도 끝난다)
+  case "orphan": // stdout·stderr 파이프를 쥔 자식을 남기고 먼저 끝난다(20초 뒤 자식도 끝난다)
     out([]);
-    spawn(process.execPath, ["-e", "setTimeout(() => {}, 8000)"], { detached: true, stdio: "inherit" }).unref();
+    spawn(process.execPath, ["-e", "setTimeout(() => {}, 20000)"], { detached: true, stdio: "inherit" }).unref();
     break;
   default:
     process.exit(9);

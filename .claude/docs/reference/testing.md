@@ -5,7 +5,7 @@
 
 ## 개요
 - 스캔 경로: `test/**/*.test.ts`, `test/contract/helpers.ts`, `test/runner/helpers.ts`, `test/runner/fake-agent.mjs`, `test/contract/fixtures/*.json`, `docs/data-boundary/boundary-table.md`, `package.json`
-- 러너: Node 내장 `node:test` + `node:assert/strict`, 실행은 `tsx --test`(빌드 없음). 2026-10-01 기준 350건(계약 64 + 경계표 43 + 러너 243)
+- 러너: Node 내장 `node:test` + `node:assert/strict`, 실행은 `tsx --test`(빌드 없음). 전체 실행은 파일 4개씩(`--test-concurrency=4`) — 기본값(코어 수−1, 12코어면 11)으로 돌리면 프로세스 트리를 띄우고 끊는 두뇌·러너 시험이 서로 CPU·메모리를 뺏어 시간 한도(예: 10초 안 timeout)를 넘긴다(2026-10-14 전량 게이트 실측: 단독은 통과, 11개 동시엔 3건 실패). 단언을 늘리지 말고 동시 실행 수로 다룬다. 2026-10-01 기준 350건(계약 64 + 경계표 43 + 러너 243)
 
 | 파일 | 담는 것 | 하한(DoD) |
 |------|--------|-----------|

@@ -58,7 +58,7 @@ graph TD
 ## Commands
 ```bash
 npm run typecheck                                   # tsc (noEmit)
-npm test                                            # tsx --test "test/**/*.test.ts"
+npm test                                            # tsx --test --test-concurrency=4 "test/**/*.test.ts"
 npx tsx --test --test-reporter=tap test/contract/invariants.test.ts   # 파일 하나
 npm run orbit -- check run                          # 승인한 repo 의 확정 tree 를 직접 검사(ORB-3), 먼저 orbit repo add
 npm run orbit -- review run --agent codex           # 고정 diff 를 AI 에게 읽기만 시킴(ORB-13). 지적 없음은 승인이 아니다
