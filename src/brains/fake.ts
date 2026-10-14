@@ -1,6 +1,7 @@
 // 시험용 두뇌 — 실제 모델 없이 정해진 시나리오대로 움직인다(시험·데모·UAT 용). 화면에는 늘 "시험용"으로 보인다.
 // options.scenario: ok(답만) · edit(파일 고침) · fail(실패) · hang(무활동) · truncate(최종 결과 없음) · slow(지연 뒤 완료)
 // options.edits: [{path, content}] — 작업공간 안 상대 경로만. options.usdPerRun: 비용(예산 시험용, 기본 0.01).
+// options.reply: 완료 때 낼 최종 글(정해진 답이 필요한 시험 — 스킬 요약 등, 24KB 까지). 없으면 기본 문장.
 import { existsSync, lstatSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import type { BrainAdapter } from "./registry.ts";
@@ -92,7 +93,8 @@ export const fakeAdapter: BrainAdapter = {
         task.onEvent?.({ kind: "tool", text: `write ${e.path}`, at: now() });
       }
     }
-    const finalText = changed.length > 0 ? `시험용 두뇌가 파일 ${changed.length}개를 고쳤다: ${changed.join(", ")}` : "시험용 두뇌: 할 일을 읽었다(고친 파일 없음)";
+    const reply = typeof p.options.reply === "string" ? p.options.reply.slice(0, 24 * 1024) : null;
+    const finalText = reply ?? (changed.length > 0 ? `시험용 두뇌가 파일 ${changed.length}개를 고쳤다: ${changed.join(", ")}` : "시험용 두뇌: 할 일을 읽었다(고친 파일 없음)");
     task.onEvent?.({ kind: "text", text: finalText, at: now() });
     return {
       outcome: "completed",

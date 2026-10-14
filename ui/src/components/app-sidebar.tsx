@@ -1,7 +1,7 @@
 // 왼쪽 사이드바 — 묶음(오늘·일·조직·설정)과 개수 뱃지, 담당 에이전트 미니 목록, 내 정보.
 // 좁은 화면(768px 아래)에서는 shadcn Sidebar 가 시트(Sheet)로 바뀐다.
 import type { ComponentType, ReactNode } from "react";
-import { Activity, Bot, BrainCircuit, FolderGit2, House, ListTodo, Lock, Stamp, Target, Users } from "lucide-react";
+import { Activity, Bot, BrainCircuit, FolderGit2, Headset, HeartPulse, House, ListTodo, Lock, NotebookPen, Sparkles, Stamp, Target, Users, Wallet } from "lucide-react";
 import { cn } from "cn";
 import {
   Sidebar,
@@ -41,6 +41,7 @@ export const NAV: Group[] = [
       { key: "projects", label: "프로젝트", href: "#/projects", icon: FolderGit2, routes: ["projects", "project", "repo"] },
       { key: "work", label: "일감", href: "#/work", icon: ListTodo, routes: ["work", "workItem"] },
       { key: "goals", label: "목표", href: "#/goals", icon: Target, routes: ["goals"] },
+      { key: "sism", label: "SI/SM", href: "#/sism", icon: Headset, routes: ["sism"] },
     ],
   },
   {
@@ -48,12 +49,18 @@ export const NAV: Group[] = [
     items: [
       { key: "org", label: "에이전트·조직도", href: "#/org", icon: Bot, routes: ["org", "agent"] },
       { key: "runs", label: "실행 기록", href: "#/runs", icon: Activity, routes: ["runs"] },
+      { key: "heartbeat", label: "하트비트", href: "#/heartbeat", icon: HeartPulse, routes: ["heartbeat"] },
       { key: "brains", label: "두뇌", href: "#/brains", icon: BrainCircuit, routes: ["brains"] },
+      { key: "memory", label: "기억", href: "#/memory", icon: NotebookPen, routes: ["memory"] },
+      { key: "skills", label: "스킬", href: "#/skills", icon: Sparkles, routes: ["skills"] },
     ],
   },
   {
     label: "설정",
-    items: [{ key: "settings", label: "사람·기록", href: "#/settings", icon: Users, routes: ["settings"] }],
+    items: [
+      { key: "settings", label: "사람·기록", href: "#/settings", icon: Users, routes: ["settings"] },
+      { key: "budget", label: "예산", href: "#/budget", icon: Wallet, routes: ["budget"] },
+    ],
   },
 ];
 

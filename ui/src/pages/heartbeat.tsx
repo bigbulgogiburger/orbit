@@ -1,0 +1,456 @@
+// 하트비트 — 모두 멈춤(ESTOP), 프로젝트마다 "누가 제어 중"(담당 에이전트·지금 도는 실행·마지막 깨움), 최근 깨움(wake) 표, 정기 점검.
+// 사람 없이 코드를 돌리는 일(자동 검사·위임·정책 명령)은 격리 실행 장소나 적용된 허용 카드가 있을 때만 — 건너뛴 이유를 그대로 보인다.
+import { useState } from "react";
+import { CalendarClock, HeartPulse, OctagonPause, Play, Plus, Power, RefreshCw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { ActionButton, Actor, AgentChip, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
+import { useApi } from "@/hooks/use-api";
+import { useDir } from "@/hooks/use-directory";
+import { api, enc, post } from "@/lib/api";
+import { RUN_KIND, type StateMeta, type ToneName } from "@/lib/labels";
+import { bumpChange, sessionStore, useStore } from "@/lib/store";
+import type { Run } from "@/lib/types";
+
+type Estop = { on: boolean; broken: boolean; by: string | null; at: string | null; reason: string | null; problem: string | null };
+type Unattended = { ok: boolean; isolated: boolean; allowLocal: boolean; reason: string };
+type Control = {
+  id: string;
+  name: string;
+  repos: number;
+  watchBranches: string[];
+  lead: { id: string; name: string; status: string; holds: string[]; autoPickup: boolean; autoStart: boolean; reviewBrain: string | null } | null;
+  unattended: Unattended;
+  currentRun: Run | null;
+  lastWakeAt: string | null;
+  strikes: number;
+  cooldownUntil: string | null;
+};
+type Wake = {
+  id: string;
+  agentId: string | null;
+  projectId: string | null;
+  source: string;
+  work: string;
+  reason: string;
+  status: string;
+  coalesced: number;
+  runId: string | null;
+  skipReason: string | null;
+  outcome: string | null;
+  error: string | null;
+  attempt: number;
+  trigger: "auto" | "human";
+  at: string;
+};
+type TickInfo = { intervalSec: number | null; nextAt: string | null; running: boolean; skipped: number; last: { at?: string; queued?: number; claimed?: number; errors?: string[] } | null };
+type Overview = { estop: Estop; tick: TickInfo; projects: Control[]; wakes: Wake[] };
+type RoutineResult = { outcome: string; summary: string; problems: string[]; at: string };
+type Routine = { id: string; projectId: string; kind: string; schedule: string; coalesce: boolean; command: string | null; enabled: boolean; lastAt: string | null; nextAt: string | null; lastResult: RoutineResult | null };
+
+const WAKE_STATE: Record<string, StateMeta> = {
+  queued: { sym: "◌", text: "대기", tone: "info" },
+  claimed: { sym: "●", text: "도는 중", tone: "brand" },
+  coalesced: { sym: "≡", text: "합쳐짐", tone: "muted" },
+  skipped: { sym: "↷", text: "건너뜀", tone: "warn" },
+  done: { sym: "✓", text: "끝", tone: "ok" },
+  failed: { sym: "✕", text: "실패", tone: "bad" },
+};
+const SOURCE: Record<string, string> = { change: "새 변경", timer: "할 일 집기", tracker: "트래커", manual: "사람이 깨움", routine: "정기 점검", retry: "다시 시도" };
+const SKIP: Record<string, string> = {
+  no_isolated_executor: "격리 실행 장소도 무인 허용 카드도 없어요 — 검사는 사람이 누르세요",
+  no_project: "프로젝트가 없어졌어요",
+  ESTOP: "모두 멈춤 중이라 건너뛰었어요",
+  superseded: "더 새 변경이 와서 건너뛰었어요",
+  stale: "그 사이 일감이 바뀌었어요",
+  "no-worker": "맡길 일꾼(위임)이 아직 없어요",
+  agent_unavailable: "담당 에이전트가 쉬는 중이에요",
+  auto_pickup_off: "일감 집기가 꺼졌어요",
+  routine_off: "정기 점검이 꺼졌어요",
+  repo_gone: "저장소가 프로젝트에서 빠졌어요",
+  overlap: "앞 실행과 겹쳐 건너뛰었어요",
+  coalesced: "앞 실행에 합쳤어요",
+  ADMISSION_MISSING: "필수 입장 검사가 아직 붙지 않았어요",
+  ADMISSION_ERROR: "입장 검사가 실패했어요",
+};
+const KIND: Record<string, string> = { deps: "의존성", secrets: "비밀 스캔", docs: "문서", custom: "정책 명령" };
+const WORK: Record<string, string> = { watch: "변경 검사", pickup: "일감 집기", routine: "정기 점검" };
+
+function unattendedTone(u: Unattended): { tone: ToneName; sym: string; text: string } {
+  if (u.isolated) return { tone: "ok", sym: "◆", text: "격리 장소에서 무인 실행" };
+  if (u.allowLocal) return { tone: "warn", sym: "!", text: "무인 로컬 실행 허용(격리 아님)" };
+  return { tone: "muted", sym: "—", text: "무인 실행 꺼짐 · 변경은 알림만" };
+}
+
+function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () => void }) {
+  const [reason, setReason] = useState("");
+  // 풀기는 이 PC 전체의 자동 실행을 다시 켜는 일이라 owner 만(서버도 403) — 다른 사람에게는 버튼 대신 안내만.
+  const session = useStore(sessionStore);
+  const canRelease = session !== null && session.person.role === "owner";
+  if (estop.on)
+    return (
+      <section className="surface flex flex-col gap-4 bg-bad-soft/60 p-5 ring-2 ring-bad/40 sm:flex-row sm:items-center" aria-live="polite">
+        <OctagonPause className="size-10 shrink-0 text-bad" aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <h2 className="text-lg font-bold text-bad">모두 멈춤(ESTOP) 중</h2>
+          <p className="mt-1 text-sm text-pretty">새 자동 실행(검사·위임·정기 점검)을 시작하지 않아요. 사람이 직접 누르는 검사·위임은 그대로 돼요.</p>
+          {estop.broken && <p className="mt-1 text-sm text-bad">{estop.problem ?? "ESTOP 파일을 읽지 못해 멈춘 것으로 봐요."}</p>}
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            {estop.reason && <span className="min-w-0 break-words">이유: {estop.reason}</span>}
+            {estop.by && <Actor actor={estop.by} size={18} />}
+            <When iso={estop.at} />
+          </div>
+        </div>
+        {canRelease ? (
+        <ActionButton
+          onAct={(at: string | null) => post("/api/heartbeat/estop", { on: false, seenAt: at })}
+          freeze={() => estop.at}
+          changed={(at) => at !== estop.at}
+          confirmTitle="다시 돌릴까요?"
+          confirm="ESTOP 파일을 지우면 다음 틱부터 자동 실행(검사·위임·정기 점검)이 다시 시작돼요."
+          confirmLabel="다시 돌리기"
+          ok="다시 돌기 시작했어요"
+          after={onChanged}
+          className="rounded-full"
+        >
+          <Play /> 다시 돌리기
+        </ActionButton>
+        ) : (
+          <p className="text-xs text-muted-foreground sm:max-w-48">다시 돌리기는 owner 만 할 수 있어요.</p>
+        )}
+      </section>
+    );
+  return (
+    <section className="surface flex flex-col gap-4 p-5 sm:flex-row sm:items-end">
+      <div className="min-w-0 flex-1">
+        <h2 className="flex items-center gap-2 text-[15px] font-semibold">
+          <Power className="size-4 text-muted-foreground" aria-hidden="true" /> 비상 정지
+        </h2>
+        <p className="mt-1 text-sm text-pretty text-muted-foreground">누르면 설정 폴더에 ESTOP 파일이 생기고 새 자동 실행이 바로 멈춰요. 지우면 다시 돌아요.</p>
+        <Label htmlFor="estop-reason" className="mt-3 mb-1.5 block text-xs text-muted-foreground">
+          멈추는 이유(선택)
+        </Label>
+        <Input id="estop-reason" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder="예: 배포 중이라 잠깐" className="max-w-md" />
+      </div>
+      <ActionButton
+        onAct={(r: string) => post("/api/heartbeat/estop", { on: true, reason: r === "" ? undefined : r })}
+        freeze={() => reason.trim()}
+        changed={() => estop.on}
+        confirmTitle="모두 멈출까요?"
+        confirm="새 자동 실행(검사·위임·정기 점검)을 시작하지 않아요. 이미 도는 실행은 끝까지 가요."
+        confirmLabel="모두 멈춤"
+        danger
+        variant="destructive"
+        size="lg"
+        ok="모두 멈췄어요"
+        after={() => {
+          setReason("");
+          onChanged();
+        }}
+        className="h-12 rounded-full px-6 text-base font-bold"
+      >
+        <OctagonPause /> 모두 멈춤
+      </ActionButton>
+    </section>
+  );
+}
+
+function ControlRow({ c, onChanged }: { c: Control; onChanged: () => void }) {
+  const u = unattendedTone(c.unattended);
+  const lead = c.lead;
+  const cooling = c.cooldownUntil !== null && Date.parse(c.cooldownUntil) > Date.now();
+  return (
+    <li className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl px-3 py-3 transition-colors hover:bg-muted/50">
+      <div className="min-w-0 basis-full sm:basis-48">
+        <a href={`#/projects/${enc(c.id)}`} className="block truncate text-sm font-semibold hover:underline">
+          {c.name}
+        </a>
+        <span className="block truncate text-xs text-muted-foreground">
+          저장소 {c.repos}개 · {c.watchBranches.length > 0 ? `${c.watchBranches.join(", ")} 지켜봄` : "지켜보는 브랜치 없음"}
+        </span>
+      </div>
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+        {lead ? <AgentChip id={lead.id} size={26} showMood className="text-sm" /> : <span className="text-xs text-muted-foreground">담당 에이전트가 없어요 — 지켜보지 않아요</span>}
+        <Tone tone={u.tone} title={c.unattended.reason}>
+          <span aria-hidden="true">{u.sym}</span>
+          {u.text}
+        </Tone>
+        {c.currentRun && <StateBadge k={c.currentRun.status} text={`${RUN_KIND[c.currentRun.kind] ?? c.currentRun.kind} 도는 중`} />}
+        {c.strikes > 0 && (
+          <Tone tone="bad" title={c.cooldownUntil ?? undefined}>
+            <span aria-hidden="true">✕</span>연속 실패 {c.strikes}
+            {cooling ? " · 쉬는 중" : ""}
+          </Tone>
+        )}
+        {c.lastWakeAt && <When iso={c.lastWakeAt} prefix="깨움 " className="text-xs" />}
+      </div>
+      {lead && c.repos > 0 && (
+        <ActionButton
+          onAct={() => post(`/api/agents/${enc(lead.id)}/wake`, { reason: "사람이 깨움" })}
+          confirmTitle={`${lead.name} 을(를) 깨울까요?`}
+          confirm="지금 이 프로젝트의 최신 변경을 검사해요. 검사 명령은 저장소 코드를 이 PC 에서 내 권한으로 돌려요(보안 샌드박스 아님). 다음 틱에 돌아요."
+          confirmLabel="깨우기"
+          ok="깨웠어요 — 다음 틱에 돌아요"
+          after={onChanged}
+          size="sm"
+          variant="outline"
+          className="rounded-full"
+        >
+          <HeartPulse /> 깨우기
+        </ActionButton>
+      )}
+    </li>
+  );
+}
+
+function WakeRow({ w }: { w: Wake }) {
+  const dir = useDir();
+  const skip = w.skipReason ? (SKIP[w.skipReason] ?? w.skipReason) : null;
+  const detail = w.status === "failed" ? w.error : null;
+  return (
+    <li className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/50">
+      <StateBadge k={w.status} table={WAKE_STATE} />
+      <Tone tone={w.trigger === "human" ? "brand" : "muted"}>{SOURCE[w.source] ?? w.source}</Tone>
+      <div className="min-w-0 flex-1 basis-56">
+        <div className="truncate text-sm" title={w.reason}>
+          <span className="font-medium">{WORK[w.work] ?? w.work}</span> · {w.reason}
+          {w.coalesced > 0 && <span className="text-muted-foreground"> · {w.coalesced}번 합침</span>}
+        </div>
+        {skip && (
+          <div className="text-xs text-warn" title={w.error ?? undefined}>
+            {skip}
+          </div>
+        )}
+        {detail && <div className="truncate text-xs text-muted-foreground" title={detail}>{detail}</div>}
+        {w.outcome && w.status === "done" && <div className="text-xs text-muted-foreground">결과: {w.outcome}</div>}
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        {w.projectId && <span className="max-w-36 truncate">{dir.projectOf(w.projectId)?.name ?? ""}</span>}
+        {w.agentId && <AgentChip id={w.agentId} size={18} className="text-xs" />}
+        {w.runId && <IdChip id={w.runId} max="6rem" className="h-5" />}
+        <When iso={w.at} />
+      </div>
+    </li>
+  );
+}
+
+function RoutineRow({ r, onChanged }: { r: Routine; onChanged: () => void }) {
+  const dir = useDir();
+  const res = r.lastResult;
+  return (
+    <li className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/50">
+      <StateBadge k={r.enabled ? "active" : "paused"} text={r.enabled ? "켜짐" : "꺼짐"} />
+      <div className="min-w-0 flex-1 basis-56">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+          <span className="font-semibold">{KIND[r.kind] ?? r.kind}</span>
+          {r.command && <code className="rounded bg-muted px-1.5 font-mono text-xs">{r.command}</code>}
+          <code className="font-mono text-xs text-muted-foreground">{r.schedule}</code>
+          <span className="truncate text-xs text-muted-foreground">{dir.projectOf(r.projectId)?.name ?? ""}</span>
+        </div>
+        {res && (
+          <div className={res.problems.length > 0 ? "truncate text-xs text-warn" : "truncate text-xs text-muted-foreground"} title={res.problems.join("\n")}>
+            지난 결과: {res.summary}
+          </div>
+        )}
+      </div>
+      <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+        {r.nextAt && <When iso={r.nextAt} prefix="다음 " />}
+        <ActionButton
+          onAct={() => api("PATCH", `/api/routines/${enc(r.id)}`, { enabled: !r.enabled })}
+          confirm={!r.enabled && r.kind === "custom" ? "정책 명령은 저장소 코드를 내 권한으로 돌려요. 무인 실행 조건(격리 장소·허용 카드)이 있을 때만 돌아요." : undefined}
+          confirmLabel="켜기"
+          ok={r.enabled ? "껐어요" : "켰어요"}
+          after={onChanged}
+          size="xs"
+          variant="ghost"
+          className="rounded-full"
+        >
+          {r.enabled ? "끄기" : "켜기"}
+        </ActionButton>
+      </div>
+    </li>
+  );
+}
+
+function AddRoutine({ onChanged }: { onChanged: () => void }) {
+  const dir = useDir();
+  const [projectId, setProjectId] = useState("");
+  const [kind, setKind] = useState("deps");
+  const [schedule, setSchedule] = useState("0 9 * * 1");
+  const [command, setCommand] = useState("");
+  const cmds = useApi<{ commands: string[] }>(projectId && kind === "custom" ? `/api/routines?projectId=${enc(projectId)}` : null);
+  const commands = cmds.data?.commands ?? [];
+  const ready = projectId !== "" && schedule.trim() !== "" && (kind !== "custom" || command !== "");
+  return (
+    <form className="mt-3 grid gap-3 rounded-2xl bg-muted/40 p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_10rem_10rem_minmax(0,1fr)_auto] lg:items-end" onSubmit={(e) => e.preventDefault()}>
+      <div className="min-w-0">
+        <Label htmlFor="rt-project" className="mb-1.5 block text-xs text-muted-foreground">
+          프로젝트
+        </Label>
+        <NativeSelect id="rt-project" value={projectId} onChange={(e) => setProjectId(e.target.value)} className="w-full" size="sm">
+          <NativeSelectOption value="">고르세요</NativeSelectOption>
+          {dir.projects.map((p) => (
+            <NativeSelectOption key={p.id} value={p.id}>
+              {p.name}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      </div>
+      <div>
+        <Label htmlFor="rt-kind" className="mb-1.5 block text-xs text-muted-foreground">
+          종류
+        </Label>
+        <NativeSelect id="rt-kind" value={kind} onChange={(e) => setKind(e.target.value)} className="w-full" size="sm">
+          {Object.entries(KIND).map(([k, label]) => (
+            <NativeSelectOption key={k} value={k}>
+              {label}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      </div>
+      <div>
+        <Label htmlFor="rt-schedule" className="mb-1.5 block text-xs text-muted-foreground">
+          일정(분 시 일 월 요일, UTC)
+        </Label>
+        <Input id="rt-schedule" value={schedule} maxLength={100} onChange={(e) => setSchedule(e.target.value)} className="h-8 font-mono text-xs" />
+      </div>
+      <div className="min-w-0">
+        <Label htmlFor="rt-command" className="mb-1.5 block text-xs text-muted-foreground">
+          고정 정책의 명령(정책 명령만)
+        </Label>
+        <NativeSelect id="rt-command" value={command} onChange={(e) => setCommand(e.target.value)} className="w-full" size="sm" disabled={kind !== "custom"}>
+          <NativeSelectOption value="">{kind !== "custom" ? "필요 없어요" : commands.length === 0 ? "고정한 정책이 없어요" : "고르세요"}</NativeSelectOption>
+          {commands.map((c) => (
+            <NativeSelectOption key={c} value={c}>
+              {c}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      </div>
+      <ActionButton
+        onAct={() => post("/api/routines", { projectId, kind, schedule: schedule.trim(), ...(kind === "custom" ? { command } : {}) })}
+        confirm={kind === "custom" ? "정책 명령은 저장소 코드를 내 권한으로 돌려요(보안 샌드박스 아님). 무인 실행 조건(격리 장소·허용 카드)이 있을 때만 돌아요." : undefined}
+        confirmLabel="더하기"
+        ok="정기 점검을 더했어요"
+        after={onChanged}
+        disabled={!ready}
+        size="sm"
+        className="rounded-full"
+      >
+        <Plus /> 더하기
+      </ActionButton>
+    </form>
+  );
+}
+
+export function HeartbeatPage() {
+  const q = useApi<Overview>("/api/heartbeat");
+  const rq = useApi<{ routines: Routine[] }>("/api/routines");
+  const [adding, setAdding] = useState(false);
+  const refresh = () => {
+    q.reload();
+    rq.reload();
+    bumpChange();
+  };
+  const err = q.error ?? rq.error;
+  if (err)
+    return (
+      <ErrorState
+        error={err}
+        onRetry={() => {
+          q.reload();
+          rq.reload();
+        }}
+      />
+    );
+  if (!q.data || !rq.data) return <PageSkeleton />;
+  const o = q.data;
+  const last = o.tick.last;
+  const routines = rq.data.routines;
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="하트비트"
+        description="담당 에이전트가 정해진 간격으로 깨어나 새 변경·할 일·정기 점검을 살펴요. 사람 없이 코드를 돌리는 일은 격리 실행 장소나 적용된 허용 카드가 있을 때만 해요."
+        icon={
+          <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary">
+            <HeartPulse className="size-6" aria-hidden="true" />
+          </span>
+        }
+        meta={
+          <>
+            {o.tick.running ? <Tone tone="info">● 도는 중</Tone> : <Tone tone="muted">○ 쉬는 중</Tone>}
+            {last?.at ? <When iso={last.at} prefix="마지막 틱 " /> : <span>아직 돈 적 없어요</span>}
+            {o.tick.nextAt ? <When iso={o.tick.nextAt} prefix="다음 틱 " /> : <span>이 화면의 데몬은 틱을 돌리지 않아요</span>}
+            {o.tick.intervalSec !== null && <span className="tnum">간격 {o.tick.intervalSec}초</span>}
+          </>
+        }
+        actions={
+          <ActionButton onAct={() => post("/api/heartbeat/tick", {})} ok="한 바퀴 돌렸어요" after={refresh} size="sm" variant="outline" className="rounded-full" disabled={o.tick.running}>
+            <RefreshCw /> 지금 한 바퀴
+          </ActionButton>
+        }
+      />
+      <EstopPanel estop={o.estop} onChanged={refresh} />
+      {last?.errors && last.errors.length > 0 && (
+        <Notice tone="warn" icon={<span aria-hidden="true">!</span>}>
+          지난 틱에서 오류가 있었어요: {last.errors.join(" / ")}
+        </Notice>
+      )}
+      <Section title="누가 제어 중" description="프로젝트마다 담당 에이전트 하나가 지켜봐요. 담당이 없거나 쉬는 중이면 지켜보지 않아요." bodyClassName="px-2 pb-2">
+        {o.projects.length === 0 ? (
+          <EmptyState compact title="아직 지켜볼 프로젝트가 없어요" hint="저장소를 붙이고 담당 에이전트를 두면 여기서 돌기 시작해요." />
+        ) : (
+          <ul className="divide-y divide-border/50">
+            {o.projects.map((c) => (
+              <ControlRow key={c.id} c={c} onChanged={refresh} />
+            ))}
+          </ul>
+        )}
+      </Section>
+      <Section title={`최근 깨움 ${o.wakes.length}건`} description="깨운 까닭(출처)·한 일·건너뛴 이유를 그대로 남겨요." bodyClassName="px-2 pb-2">
+        {o.wakes.length === 0 ? (
+          <EmptyState compact title="아직 깨운 적이 없어요 — 조용한 하루예요" hint="새 커밋·할 일·정기 점검이 오면 여기에 남아요." />
+        ) : (
+          <ul className="divide-y divide-border/50">
+            {o.wakes.map((w) => (
+              <WakeRow key={w.id} w={w} />
+            ))}
+          </ul>
+        )}
+      </Section>
+      <Section
+        title="정기 점검"
+        description="의존성·비밀·문서는 읽기만 하고, 정책 명령은 무인 실행 조건을 따라요. 놓친 실행은 몰아서 돌리지 않아요."
+        action={
+          <Button size="sm" variant="ghost" className="rounded-full" onClick={() => setAdding((v) => !v)} aria-expanded={adding}>
+            <CalendarClock /> {adding ? "닫기" : "점검 더하기"}
+          </Button>
+        }
+        bodyClassName="px-2 pb-3"
+      >
+        {routines.length === 0 && !adding ? (
+          <EmptyState compact title="정기 점검이 없어요" hint="매주 의존성·비밀·문서를 살펴보게 해 보세요." />
+        ) : (
+          <ul className="divide-y divide-border/50">
+            {routines.map((r) => (
+              <RoutineRow key={r.id} r={r} onChanged={refresh} />
+            ))}
+          </ul>
+        )}
+        {adding && (
+          <div className="px-2">
+            <AddRoutine
+              onChanged={() => {
+                setAdding(false);
+                refresh();
+              }}
+            />
+          </div>
+        )}
+      </Section>
+    </div>
+  );
+}

@@ -239,21 +239,31 @@ function streamEvents(app: App, req: IncomingMessage, res: ServerResponse): void
   res.write("retry: 3000\n\n");
   const last = Number(req.headers["last-event-id"] ?? NaN);
   let seq = Number.isInteger(last) && last >= 0 ? last : app.bus.lastSeq();
-  const flush = (): void => {
-    for (const e of app.bus.since(seq, 200)) {
-      seq = e.seq;
-      res.write(`id: ${e.seq}\nevent: change\ndata: ${JSON.stringify({ topic: e.topic, id: e.id ?? null, projectId: e.projectId ?? null })}\n\n`);
-    }
-  };
-  flush();
-  const off = app.bus.on(() => setImmediate(flush));
-  const poll = setInterval(flush, 1000);
-  const ping = setInterval(() => res.write(": ping\n\n"), 20_000);
-  req.on("close", () => {
+  let off = (): void => {};
+  let poll: NodeJS.Timeout | undefined;
+  let ping: NodeJS.Timeout | undefined;
+  const stop = (): void => {
     off();
     clearInterval(poll);
     clearInterval(ping);
-  });
+  };
+  // DB 가 닫힌 뒤(데몬 종료 중)에 도는 폴링이 프로세스를 죽이지 않게 — 읽지 못하면 이 흐름만 끝낸다(브라우저는 retry 로 다시 붙는다).
+  const flush = (): void => {
+    try {
+      for (const e of app.bus.since(seq, 200)) {
+        seq = e.seq;
+        res.write(`id: ${e.seq}\nevent: change\ndata: ${JSON.stringify({ topic: e.topic, id: e.id ?? null, projectId: e.projectId ?? null })}\n\n`);
+      }
+    } catch {
+      stop();
+      res.end();
+    }
+  };
+  flush();
+  off = app.bus.on(() => setImmediate(flush));
+  poll = setInterval(flush, 1000);
+  ping = setInterval(() => res.write(": ping\n\n"), 20_000);
+  req.on("close", stop);
 }
 
 export type { Method, Session };

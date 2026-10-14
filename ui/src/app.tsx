@@ -20,8 +20,13 @@ import { WorkItemPage, WorkPage } from "@/pages/work";
 import { GoalsPage } from "@/pages/goals";
 import { AgentPage, OrgPage } from "@/pages/org";
 import { RunsPage } from "@/pages/runs";
+import { HeartbeatPage } from "@/pages/heartbeat";
 import { BrainsPage } from "@/pages/brains";
 import { SettingsPage } from "@/pages/settings";
+import { BudgetPage } from "@/pages/budget";
+import { MemoryPage } from "@/pages/memory";
+import { SkillsPage } from "@/pages/skills";
+import { SismPage } from "@/pages/sism";
 
 const TITLES: Record<string, string> = {
   home: "홈",
@@ -80,10 +85,20 @@ function pageOf(r: RouteMatch): ReactNode {
       return <AgentPage id={p.id!} />;
     case "runs":
       return <RunsPage />;
+    case "heartbeat":
+      return <HeartbeatPage />;
     case "brains":
       return <BrainsPage />;
     case "settings":
       return <SettingsPage />;
+    case "budget":
+      return <BudgetPage />;
+    case "memory":
+      return <MemoryPage presetProject={r.query.get("project") ?? ""} />;
+    case "skills":
+      return <SkillsPage />;
+    case "sism":
+      return <SismPage tab={r.query.get("tab") ?? ""} />;
     default:
       return <NotFound />;
   }

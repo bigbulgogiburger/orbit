@@ -1,0 +1,543 @@
+// 프로젝트 기억(ORB-30, D-011) — 원본은 파일, 검색 색인은 언제든 파일에서 다시 만드는 사본이다.
+//  · 원본: ORBIT_HOME/memory/<projectId>/memories.jsonl — 덧붙이기만. 한 줄 = {id, kind, title, body, ref, workItemId, at}. 쓰기는 파일 먼저, 그다음 색인.
+//  · 색인: memories(일반 표) + memories_fts(FTS5 trigram). 파일과 줄 수·크기가 다르거나 색인이 깨지면 fts_stale 로 표시하고 파일에서 다시 만든다.
+//  · 검색은 늘 한 프로젝트 범위(질의 함수 한 곳에서 project_id 를 건다). trigram 은 3글자 미만 낱말을 못 찾으므로 그런 낱말은 LIKE 로 찾는다.
+//  · 작업량 상한(동기 SQLite 라 데몬이 멈추지 않게): 결과 최대 50, LIKE 는 프로젝트의 최근 5000줄만 훑는다. 상한에 닿으면 truncated.
+//  · 저장 전에 비밀을 가린다. 기억은 두뇌에게 주는 자료일 뿐 결정 입력이 아니다(결정의 효력은 승인 카드가 정한다).
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { type Approval, approvedFor, ensureApprovals, getApproval, kindLabel } from "../approvals/approvals.ts";
+import { type App, newId } from "../core/app.ts";
+import { audit } from "../core/audit.ts";
+import { afterCommit, all, migrate, one, run, tx } from "../core/db.ts";
+import { OrbitError, isId, oneOfValue, text } from "../core/errors.ts";
+import { type ContextPart, onRunEnded, registerContext, registerTickTask } from "../core/hooks.ts";
+import { getProject } from "../org/projects.ts";
+import { type Run, getRun } from "../org/runs.ts";
+import { getWork } from "../org/work.ts";
+import { maskSecrets, secretValues } from "../runner/secrets.ts";
+
+export const MEMORY_KINDS = ["fact", "decision", "failure", "handoff", "note", "run"] as const;
+export type MemoryKind = (typeof MEMORY_KINDS)[number];
+export const KIND_LABEL: Readonly<Record<MemoryKind, string>> = { fact: "사실", decision: "결정", failure: "실패", handoff: "인계", note: "메모", run: "실행" };
+
+export type Memory = { id: string; projectId: string; kind: MemoryKind; title: string; body: string; ref: string | null; workItemId: string | null; at: string };
+
+/** 결과 최대 개수 · LIKE 폴백이 훑는 최근 줄 수 · 기억 한 건 본문 상한 · 인계 문서 상한(바이트). */
+export const MAX_RESULTS = 50;
+export const LIKE_WINDOW = 5000;
+export const MAX_BODY = 16 * 1024;
+export const HANDOFF_MAX_BYTES = 24 * 1024;
+const MAX_TOKENS = 8;
+
+export function ensureMemory(app: App): void {
+  migrate(app.db, "memory", [
+    `CREATE TABLE memories (
+       seq INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, project_id TEXT NOT NULL, kind TEXT NOT NULL,
+       title TEXT NOT NULL, body TEXT NOT NULL, ref TEXT, work_item_id TEXT, at TEXT NOT NULL);
+     CREATE INDEX memories_project ON memories(project_id, seq);
+     CREATE INDEX memories_ref ON memories(project_id, ref, seq);
+     CREATE TABLE memory_files (project_id TEXT PRIMARY KEY, bytes INTEGER NOT NULL, lines INTEGER NOT NULL, stale INTEGER NOT NULL DEFAULT 0, stale_reason TEXT, rebuilt_at TEXT);
+     CREATE TABLE memory_seen (approval_id TEXT PRIMARY KEY, at TEXT NOT NULL);`,
+  ]);
+  // FTS 표는 다시 만들 수 있는 색인이라 단계 기록 밖에서 둔다 — 지워졌으면 다시 만든다(그 뒤 다시 채우는 일은 건강 검사가 한다).
+  app.db.exec("CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts5(title, body, tokenize='trigram')");
+}
+
+// ── 파일(원본) ──
+
+const projectDir = (app: App, projectId: string): string => {
+  if (!isId(projectId)) throw new OrbitError("BAD_INPUT", "프로젝트 id 모양이 아니다");
+  return join(app.home, "memory", projectId);
+};
+export const memoryFile = (app: App, projectId: string): string => join(projectDir(app, projectId), "memories.jsonl");
+
+const fileSize = (f: string): number => {
+  try {
+    return statSync(f).size;
+  } catch {
+    return 0;
+  }
+};
+
+const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f­​‎‏‪-‮⁠-⁤⁦-⁯﻿]/g;
+/** 시스템이 만든 글(run 요약·오류)은 거절하지 않고 다듬는다 — 제어·방향 문자를 빼고 길이를 자른다. 사람이 쓴 글은 text() 로 거절한다. */
+const clean = (s: string, max: number): string => s.replace(/\r\n/g, "\n").replace(CONTROL, " ").slice(0, max);
+const oneLineClean = (s: string, max: number): string => clean(s, max * 2).replace(/\s+/g, " ").trim().slice(0, max);
+
+function maskFor(app: App): (s: string) => string {
+  const values = secretValues(app.env);
+  return (s) => maskSecrets(s, values);
+}
+
+// ── 색인 ──
+
+type Row = { seq: number; id: string; project_id: string; kind: string; title: string; body: string; ref: string | null; work_item_id: string | null; at: string };
+const toMemory = (r: Row): Memory => ({
+  id: String(r.id),
+  projectId: String(r.project_id),
+  kind: String(r.kind) as MemoryKind,
+  title: String(r.title),
+  body: String(r.body),
+  ref: r.ref === null ? null : String(r.ref),
+  workItemId: r.work_item_id === null ? null : String(r.work_item_id),
+  at: String(r.at),
+});
+
+function indexOne(app: App, projectId: string, m: Omit<Memory, "projectId">): void {
+  const seq = Number(
+    app.db.prepare("INSERT INTO memories (id, project_id, kind, title, body, ref, work_item_id, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(m.id, projectId, m.kind, m.title, m.body, m.ref, m.workItemId, m.at).lastInsertRowid,
+  );
+  run(app.db, "INSERT INTO memories_fts (rowid, title, body) VALUES (?, ?, ?)", seq, m.title, m.body);
+}
+
+function markStale(app: App, projectId: string, reason: string): void {
+  try {
+    ensureMemory(app);
+    run(app.db, "INSERT INTO memory_files (project_id, bytes, lines, stale, stale_reason) VALUES (?, 0, 0, 1, ?) ON CONFLICT(project_id) DO UPDATE SET stale = 1, stale_reason = excluded.stale_reason", projectId, reason.slice(0, 200));
+  } catch {
+    /* 표시도 못 하면 다음 건강 검사가 크기로 알아챈다 */
+  }
+}
+
+/** 한 줄을 읽어 기억으로(모양이 틀리면 null — 그 줄만 건너뛴다). */
+function parseLine(line: string): Omit<Memory, "projectId"> | null {
+  try {
+    const v = JSON.parse(line) as Record<string, unknown>;
+    if (typeof v.id !== "string" || typeof v.title !== "string" || typeof v.body !== "string" || typeof v.at !== "string") return null;
+    if (!(MEMORY_KINDS as readonly string[]).includes(String(v.kind))) return null;
+    return {
+      id: v.id,
+      kind: v.kind as MemoryKind,
+      title: v.title,
+      body: v.body,
+      ref: typeof v.ref === "string" ? v.ref : null,
+      workItemId: typeof v.workItemId === "string" ? v.workItemId : null,
+      at: v.at,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export type RebuildResult = { projectId: string; lines: number; skipped: number; bytes: number };
+
+/** 한 프로젝트의 색인을 파일에서 다시 만든다(그 프로젝트 줄만 지우고 다시 넣는다). */
+export function rebuildMemoryIndex(app: App, projectId: string): RebuildResult {
+  ensureMemory(app);
+  const file = memoryFile(app, projectId);
+  return tx(app.db, () => {
+    for (const r of all<{ seq: number }>(app.db, "SELECT seq FROM memories WHERE project_id = ?", projectId)) run(app.db, "DELETE FROM memories_fts WHERE rowid = ?", r.seq);
+    run(app.db, "DELETE FROM memories WHERE project_id = ?", projectId);
+    let lines = 0;
+    let skipped = 0;
+    const raw = existsSync(file) ? readFileSync(file) : Buffer.alloc(0);
+    const seen = new Set<string>();
+    for (const line of raw.toString("utf8").split("\n")) {
+      if (line.trim() === "") continue;
+      const m = parseLine(line);
+      // 이 프로젝트 줄은 위에서 지웠다 — 그래도 같은 id 가 있으면 다른 프로젝트 파일의 줄이다(파일을 베껴 옴). 건너뛴다(넣으면 UNIQUE 로 재색인이 늘 실패한다).
+      if (m === null || seen.has(m.id) || one(app.db, "SELECT 1 FROM memories WHERE id = ?", m.id) !== undefined) {
+        skipped++;
+        continue;
+      }
+      seen.add(m.id);
+      indexOne(app, projectId, m);
+      lines++;
+    }
+    run(
+      app.db,
+      `INSERT INTO memory_files (project_id, bytes, lines, stale, stale_reason, rebuilt_at) VALUES (?, ?, ?, 0, NULL, ?)
+       ON CONFLICT(project_id) DO UPDATE SET bytes = excluded.bytes, lines = excluded.lines, stale = 0, stale_reason = NULL, rebuilt_at = excluded.rebuilt_at`,
+      projectId, raw.length, lines, app.now().toISOString(),
+    );
+    return { projectId, lines, skipped, bytes: raw.length };
+  });
+}
+
+/** FTS 표 자체가 깨졌을 때 — 표를 새로 만들고 파일이 있는 모든 프로젝트를 다시 채운다. */
+function rebuildAll(app: App): void {
+  app.db.exec("DROP TABLE IF EXISTS memories_fts");
+  app.db.exec("CREATE VIRTUAL TABLE memories_fts USING fts5(title, body, tokenize='trigram')");
+  const ids = new Set(all<{ project_id: string }>(app.db, "SELECT DISTINCT project_id FROM memories").map((r) => r.project_id));
+  const root = join(app.home, "memory");
+  if (existsSync(root)) for (const d of readdirSync(root)) if (isId(d)) ids.add(d);
+  for (const id of ids) rebuildMemoryIndex(app, id);
+}
+
+export type IndexState = { index: "ok" | "rebuilt" | "stale"; staleReason: string | null };
+
+/** 색인이 파일과 맞는지 본다 — 안 맞으면 fts_stale 로 표시하고 다시 만든다. 다시 만들지 못하면 stale 로 돌려준다(검색은 그동안 약해진다). */
+export function ensureFresh(app: App, projectId: string): IndexState {
+  ensureMemory(app);
+  let reason: string | null = null;
+  let whole = false;
+  try {
+    const c = one<{ m: number; f: number }>(app.db, "SELECT (SELECT count(*) FROM memories) AS m, (SELECT count(*) FROM memories_fts) AS f");
+    if (c === undefined || Number(c.m) !== Number(c.f)) {
+      reason = "FTS 색인의 줄 수가 기억 표와 다르다";
+      whole = true;
+    }
+  } catch (e) {
+    reason = `FTS 색인을 읽지 못했다: ${(e as Error).message}`;
+    whole = true;
+  }
+  if (reason === null) {
+    const f = one<{ bytes: number; lines: number; stale: number; stale_reason: string | null }>(app.db, "SELECT * FROM memory_files WHERE project_id = ?", projectId);
+    const size = fileSize(memoryFile(app, projectId));
+    const count = Number(one<{ n: number }>(app.db, "SELECT count(*) AS n FROM memories WHERE project_id = ?", projectId)?.n ?? 0);
+    if (f === undefined) reason = size > 0 ? "색인에 없는 기억 파일이 있다" : null;
+    else if (Number(f.stale) === 1) reason = f.stale_reason ?? "색인이 낡았다고 표시됐다";
+    else if (Number(f.bytes) !== size) reason = "기억 파일 크기가 색인과 다르다";
+    else if (Number(f.lines) !== count) reason = "기억 파일 줄 수가 색인과 다르다";
+  }
+  if (reason === null) return { index: "ok", staleReason: null };
+  markStale(app, projectId, reason);
+  try {
+    if (whole) rebuildAll(app);
+    else rebuildMemoryIndex(app, projectId);
+    audit(app, "system", "memory.reindex", projectId, { reason: "fts_stale", why: reason });
+    return { index: "rebuilt", staleReason: reason };
+  } catch (e) {
+    return { index: "stale", staleReason: `${reason} — 다시 만들지 못했다: ${(e as Error).message}` };
+  }
+}
+
+// ── 쓰기 ──
+
+export type MemoryInput = { projectId: string; kind: MemoryKind; title: string; body: string; ref?: string | null; workItemId?: string | null };
+
+/** 기억 한 건을 남긴다 — 파일에 먼저 덧붙이고 색인에 넣는다. 색인에 못 넣으면 낡음 표시만(원본은 이미 파일에 있다). 글은 비밀을 가린 뒤 저장한다. */
+export function addMemory(app: App, i: MemoryInput, actor: string): Memory {
+  ensureMemory(app);
+  const p = getProject(app, i.projectId);
+  const kind = oneOfValue(i.kind, MEMORY_KINDS, "기억 종류");
+  const mask = maskFor(app);
+  // 가리기를 자르기보다 먼저 한다 — 먼저 자르면 상한에 걸친 비밀의 앞 조각이 모양·값과 맞지 않아 그대로 남는다.
+  const m: Omit<Memory, "projectId"> = {
+    id: newId("mem", app.now()),
+    kind,
+    title: oneLineClean(mask(i.title), 200) || "(제목 없음)",
+    body: clean(mask(i.body), kind === "handoff" ? HANDOFF_MAX_BYTES : MAX_BODY),
+    ref: i.ref === undefined || i.ref === null || i.ref === "" ? null : oneLineClean(mask(i.ref), 200),
+    workItemId: i.workItemId ?? null,
+    at: app.now().toISOString(),
+  };
+  const file = memoryFile(app, p.id);
+  mkdirSync(projectDir(app, p.id), { recursive: true, mode: 0o700 });
+  const line = `${JSON.stringify(m)}\n`;
+  const before = fileSize(file);
+  appendFileSync(file, line, { encoding: "utf8", mode: 0o600 });
+  try {
+    tx(app.db, () => {
+      const f = one<{ bytes: number }>(app.db, "SELECT bytes FROM memory_files WHERE project_id = ?", p.id);
+      // 덧붙이기 전 파일 크기가 색인이 아는 크기와 다르면(다른 곳에서 고침·지난 쓰기 실패) 다음 검색 때 다시 만든다.
+      if ((f === undefined && before > 0) || (f !== undefined && Number(f.bytes) !== before)) markStale(app, p.id, "기억 파일 크기가 색인과 다르다");
+      indexOne(app, p.id, m);
+      run(
+        app.db,
+        `INSERT INTO memory_files (project_id, bytes, lines) VALUES (?, ?, 1)
+         ON CONFLICT(project_id) DO UPDATE SET bytes = bytes + ?, lines = lines + 1`,
+        p.id, Buffer.byteLength(line), Buffer.byteLength(line),
+      );
+    });
+  } catch (e) {
+    markStale(app, p.id, `색인에 넣지 못했다: ${(e as Error).message}`);
+  }
+  audit(app, actor, "memory.add", m.id, { projectId: p.id, kind });
+  app.bus.emit("memory", { id: m.id, projectId: p.id });
+  return { ...m, projectId: p.id };
+}
+
+/** 사람이 남기는 메모·사실(웹·CLI). 글 칸은 사람 입력 규칙으로 검사한다(제어·방향 문자는 거절). */
+export function addNote(app: App, i: { projectId: unknown; title: unknown; body?: unknown; kind?: unknown }, actor: string): Memory {
+  if (!isId(i.projectId)) throw new OrbitError("BAD_INPUT", "프로젝트 id 모양이 아니다");
+  const kind = i.kind === undefined || i.kind === null || i.kind === "" ? "note" : oneOfValue(i.kind, ["note", "fact"] as const, "기억 종류");
+  const title = text(i.title, "제목", { max: 200 });
+  const body = i.body === undefined || i.body === null || i.body === "" ? "" : text(i.body, "본문", { max: MAX_BODY, multiline: true });
+  return addMemory(app, { projectId: i.projectId, kind, title, body }, actor);
+}
+
+// ── 검색 ──
+
+export type SearchHit = Memory & { seq: number };
+export type SearchResult = { results: SearchHit[]; truncated: boolean; mode: "fts" | "like" | "recent"; index: IndexState["index"]; staleReason: string | null; terms: string[] };
+
+/** 질의를 낱말로 — 공백으로 나누고, 큰따옴표로 묶은 구절은 한 낱말로 본다. 최대 8개, 낱말마다 100자. */
+export function queryTerms(q: string): string[] {
+  const out: string[] = [];
+  const re = /"([^"]*)"|(\S+)/g;
+  for (const m of q.replace(CONTROL, " ").matchAll(re)) {
+    const t = (m[1] ?? m[2] ?? "").trim().slice(0, 100);
+    if (t !== "") out.push(t);
+    if (out.length >= MAX_TOKENS) break;
+  }
+  return out;
+}
+
+const charLen = (s: string): number => [...s].length;
+const ftsTerm = (t: string): string => `"${t.replace(/"/g, '""')}"`;
+const likeTerm = (t: string): string => `%${t.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+/** 짧은 낱말 하나 — 제목이나 본문에 들어 있으면 맞다(%·_·\ 는 글자 그대로). */
+const LIKE_ONE = "(m.title LIKE ? ESCAPE '\\' OR m.body LIKE ? ESCAPE '\\')";
+
+/**
+ * 한 프로젝트의 기억을 찾는다(다른 프로젝트 기억은 질의 자체가 보지 않는다).
+ *  · 3글자 이상 낱말은 FTS(trigram), 3글자 미만 낱말은 LIKE(ESCAPE). 기본은 모든 낱말(AND), any 면 하나라도(OR — 두뇌 맥락용).
+ *  · 3글자 이상 낱말이 하나도 없으면 LIKE 만으로 — 프로젝트의 최근 5000줄만 훑는다.
+ *  · 결과 최대 50. 상한에 닿으면(오래된 줄을 훑지 않은 경우 포함) truncated.
+ */
+export function searchMemory(app: App, o: { projectId: string; q: string; kinds?: readonly MemoryKind[]; limit?: number; any?: boolean; excludeKinds?: readonly MemoryKind[] }): SearchResult {
+  ensureMemory(app);
+  getProject(app, o.projectId);
+  const st = ensureFresh(app, o.projectId);
+  const limit = Math.min(Math.max(Math.trunc(o.limit ?? MAX_RESULTS), 1), MAX_RESULTS);
+  const terms = queryTerms(o.q ?? "");
+  const kindWhere: string[] = [];
+  const kindArgs: string[] = [];
+  if (o.kinds !== undefined && o.kinds.length > 0) (kindWhere.push(`m.kind IN (${o.kinds.map(() => "?").join(",")})`), kindArgs.push(...o.kinds));
+  if (o.excludeKinds !== undefined && o.excludeKinds.length > 0) (kindWhere.push(`m.kind NOT IN (${o.excludeKinds.map(() => "?").join(",")})`), kindArgs.push(...o.excludeKinds));
+  const kindSql = kindWhere.map((w) => ` AND ${w}`).join("");
+  const done = (rows: Row[], mode: SearchResult["mode"], cut: boolean): SearchResult => ({
+    results: rows.slice(0, limit).map((r) => ({ ...toMemory(r), seq: Number(r.seq) })),
+    truncated: cut || rows.length > limit,
+    mode,
+    index: st.index,
+    staleReason: st.staleReason,
+    terms,
+  });
+  const olderBeyondWindow = (): boolean => one(app.db, "SELECT 1 FROM memories WHERE project_id = ? ORDER BY seq DESC LIMIT 1 OFFSET ?", o.projectId, LIKE_WINDOW) !== undefined;
+  if (terms.length === 0) {
+    const rows = all<Row>(app.db, `SELECT m.* FROM memories m WHERE m.project_id = ?${kindSql} ORDER BY m.seq DESC LIMIT ?`, o.projectId, ...kindArgs, limit + 1);
+    return done(rows, "recent", false);
+  }
+  const long = terms.filter((t) => charLen(t) >= 3);
+  const short = terms.filter((t) => charLen(t) < 3);
+  const join = o.any === true ? " OR " : " AND ";
+  const likeOf = (): string => LIKE_ONE;
+  if (long.length > 0) {
+    // any 면 짧은 낱말은 버린다(긴 낱말 하나라도 맞으면 된다). 아니면 짧은 낱말도 모두 맞아야 한다.
+    const shortSql = o.any === true || short.length === 0 ? "" : ` AND ${short.map(likeOf).join(" AND ")}`;
+    const shortArgs = o.any === true ? [] : short.flatMap((t) => [likeTerm(t), likeTerm(t)]);
+    try {
+      const rows = all<Row>(
+        app.db,
+        `SELECT m.* FROM memories_fts f JOIN memories m ON m.seq = f.rowid
+         WHERE memories_fts MATCH ? AND m.project_id = ?${shortSql}${kindSql} ORDER BY f.rank LIMIT ?`,
+        long.map(ftsTerm).join(join), o.projectId, ...shortArgs, ...kindArgs, limit + 1,
+      );
+      return done(rows, "fts", false);
+    } catch (e) {
+      markStale(app, o.projectId, `FTS 검색 실패: ${(e as Error).message}`);
+      return { ...done([], "fts", false), index: "stale", staleReason: `FTS 검색 실패: ${(e as Error).message}` };
+    }
+  }
+  // 3글자 미만 낱말뿐 — LIKE 로 최근 5000줄만 훑는다.
+  const rows = all<Row>(
+    app.db,
+    `SELECT m.* FROM (SELECT * FROM memories WHERE project_id = ? ORDER BY seq DESC LIMIT ?) m
+     WHERE (${short.map(likeOf).join(join)})${kindSql} ORDER BY m.seq DESC LIMIT ?`,
+    o.projectId, LIKE_WINDOW, ...short.flatMap((t) => [likeTerm(t), likeTerm(t)]), ...kindArgs, limit + 1,
+  );
+  return done(rows, "like", olderBeyondWindow());
+}
+
+export function getMemory(app: App, id: string): Memory {
+  ensureMemory(app);
+  const r = one<Row>(app.db, "SELECT * FROM memories WHERE id = ?", id);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", `기억이 없다: ${id}`);
+  return toMemory(r);
+}
+
+// ── 인계 문서(handoff) — 프로젝트·일감별 "다음 할 일" 하나. 덮어쓰지 않고 새 판을 덧붙이며, 가장 최근 판만 맥락에 들어간다. ──
+
+export type HandoffScope = "project" | "work";
+export type Handoff = { scope: HandoffScope; targetId: string; projectId: string; latest: Memory | null; versions: number; maxBytes: number };
+
+function handoffTarget(app: App, scope: unknown, id: unknown): { scope: HandoffScope; targetId: string; projectId: string; label: string; workItemId: string | null } {
+  const s = oneOfValue(scope, ["project", "work"] as const, "인계 문서 범위");
+  if (!isId(id)) throw new OrbitError("BAD_INPUT", "대상 id 모양이 아니다");
+  if (s === "project") {
+    const p = getProject(app, id);
+    return { scope: s, targetId: p.id, projectId: p.id, label: p.name, workItemId: null };
+  }
+  const w = getWork(app, id);
+  return { scope: s, targetId: w.id, projectId: w.projectId, label: w.title, workItemId: w.id };
+}
+
+const handoffRef = (scope: HandoffScope, id: string): string => `handoff:${scope}:${id}`;
+
+export function getHandoff(app: App, scope: unknown, id: unknown): Handoff {
+  ensureMemory(app);
+  const t = handoffTarget(app, scope, id);
+  ensureFresh(app, t.projectId);
+  const ref = handoffRef(t.scope, t.targetId);
+  const r = one<Row>(app.db, "SELECT * FROM memories WHERE project_id = ? AND kind = 'handoff' AND ref = ? ORDER BY seq DESC LIMIT 1", t.projectId, ref);
+  const n = Number(one<{ n: number }>(app.db, "SELECT count(*) AS n FROM memories WHERE project_id = ? AND kind = 'handoff' AND ref = ?", t.projectId, ref)?.n ?? 0);
+  return { scope: t.scope, targetId: t.targetId, projectId: t.projectId, latest: r === undefined ? null : toMemory(r), versions: n, maxBytes: HANDOFF_MAX_BYTES };
+}
+
+/** 인계 문서 새 판. baseId(본 판의 id)를 주면 그 사이 다른 판이 생겼을 때 거절한다(조용히 덮지 않게). */
+export function putHandoff(app: App, scope: unknown, id: unknown, i: { body: unknown; baseId?: unknown }, actor: string): Handoff {
+  const t = handoffTarget(app, scope, id);
+  const body = text(i.body, "인계 문서", { min: 1, max: HANDOFF_MAX_BYTES, multiline: true });
+  if (Buffer.byteLength(body, "utf8") > HANDOFF_MAX_BYTES) throw new OrbitError("BAD_INPUT", `인계 문서는 ${HANDOFF_MAX_BYTES / 1024}KB 이하여야 한다`);
+  const cur = getHandoff(app, t.scope, t.targetId);
+  if (i.baseId !== undefined && i.baseId !== null && i.baseId !== (cur.latest?.id ?? "")) throw new OrbitError("CONFLICT", "그 사이 인계 문서의 새 판이 생겼다 — 새로 읽고 고치세요");
+  addMemory(app, { projectId: t.projectId, kind: "handoff", title: `인계 문서 — ${t.label}`, body, ref: handoffRef(t.scope, t.targetId), workItemId: t.workItemId }, actor);
+  return getHandoff(app, t.scope, t.targetId);
+}
+
+// ── 결정 기억 — 적용된 승인 카드를 모은다. 넣기 직전에 원본 카드를 다시 본다. ──
+
+/** 이 결정이 지금도 효력이 있는가 — 적용된 승인 · 그 카드의 가장 최근 적용된 승인 · 더 새 판(열림·접수·적용)이 없음. */
+export function decisionStillEffective(app: App, approvalId: string | null): boolean {
+  if (approvalId === null) return false;
+  let a: Approval;
+  try {
+    a = getApproval(app, approvalId);
+  } catch {
+    return false;
+  }
+  if (a.status !== "applied" || a.answer !== "approve") return false;
+  if (approvedFor(app, a.kind, a.subjectKey)?.id !== a.id) return false;
+  return one(app.db, "SELECT 1 FROM approvals WHERE card_id = ? AND version > ? AND status IN ('open', 'answered', 'applied')", a.cardId, a.version) === undefined;
+}
+
+const ANSWER: Readonly<Record<string, string>> = { approve: "승인", reject: "거절", hold: "보류" };
+
+/** 새로 적용된 승인 카드를 결정 기억으로 남긴다(한 번만). 프로젝트 없는 카드는 넘긴다(기억은 프로젝트 범위). */
+export function collectDecisions(app: App, limit = 100): number {
+  ensureMemory(app);
+  ensureApprovals(app);
+  const rows = all<{ id: string }>(
+    app.db,
+    "SELECT a.id FROM approvals a LEFT JOIN memory_seen s ON s.approval_id = a.id WHERE a.status = 'applied' AND s.approval_id IS NULL ORDER BY a.applied_at LIMIT ?",
+    limit,
+  );
+  let n = 0;
+  for (const r of rows) {
+    // 먼저 "봤다"를 집는다 — 다른 실행(데몬·CLI)이 같은 카드를 동시에 집어도 한쪽만 기억을 남긴다(못 남겨도 다시 시도하지 않는 것은 전과 같다).
+    if (run(app.db, "INSERT OR IGNORE INTO memory_seen (approval_id, at) VALUES (?, ?)", r.id, app.now().toISOString()) !== 1) continue;
+    const a = getApproval(app, r.id);
+    if (a.projectId !== null) {
+      try {
+        const answer = ANSWER[a.answer ?? ""] ?? a.answer ?? "?";
+        addMemory(
+          app,
+          {
+            projectId: a.projectId,
+            kind: "decision",
+            title: `${kindLabel(a.kind)} — ${answer}: ${a.title}`,
+            body: [`카드: ${a.title} (v${a.version})`, `답: ${answer} · ${a.answeredByName ?? "?"}`, `적용: ${a.appliedAt ?? "?"}${a.applyResult ? ` — ${a.applyResult}` : ""}`, "", a.body].join("\n"),
+            ref: a.id,
+          },
+          "system",
+        );
+        n++;
+      } catch {
+        /* 프로젝트가 사라졌으면 남길 곳이 없다 — 다시 시도하지 않는다 */
+      }
+    }
+  }
+  return n;
+}
+
+// ── run 끝 — 요약(run)과 실패 원인(failure) ──
+
+const RUN_KIND_LABEL: Readonly<Record<string, string>> = { watch: "지켜보기", delegate: "위임", routine: "정기 점검", alert: "알림", manual: "직접", "skill-summary": "스킬 요약" };
+const RUN_STATUS_LABEL: Readonly<Record<string, string>> = { succeeded: "성공", failed: "실패", cancelled: "취소", held: "보류", running: "실행 중" };
+
+export function recordRun(app: App, r: Run): void {
+  if (r.projectId === null || r.status === "running") return;
+  const head = r.summary.split("\n")[0]?.trim() || r.outcome || "";
+  const refs = r.refs;
+  const refLines = [
+    Array.isArray(refs.receiptIds) && refs.receiptIds.length > 0 ? `영수증: ${refs.receiptIds.join(", ")}` : null,
+    Array.isArray(refs.reviewIds) && refs.reviewIds.length > 0 ? `리뷰: ${refs.reviewIds.join(", ")}` : null,
+    Array.isArray(refs.cardIds) && refs.cardIds.length > 0 ? `카드: ${refs.cardIds.join(", ")}` : null,
+    typeof refs.commit === "string" ? `커밋: ${refs.commit}` : null,
+    typeof refs.tree === "string" ? `tree: ${refs.tree}` : null,
+  ].filter((x): x is string => x !== null);
+  const kindName = RUN_KIND_LABEL[r.kind] ?? r.kind;
+  const statusName = RUN_STATUS_LABEL[r.status] ?? r.status;
+  addMemory(
+    app,
+    {
+      projectId: r.projectId,
+      kind: "run",
+      title: `${kindName} ${statusName}${head ? `: ${head}` : ""}`,
+      body: [`종류: ${kindName} · 상태: ${statusName}${r.outcome ? ` · 결과: ${r.outcome}` : ""}${r.brain ? ` · 두뇌: ${r.brain}` : ""}`, r.summary, r.error ? `오류: ${r.error}` : "", ...refLines]
+        .filter((x) => x !== "")
+        .join("\n"),
+      ref: r.id,
+      workItemId: r.workItemId,
+    },
+    "system",
+  );
+  if (r.status === "failed" || r.status === "held") {
+    addMemory(
+      app,
+      {
+        projectId: r.projectId,
+        kind: "failure",
+        title: `${kindName} ${statusName} 원인: ${r.error ?? r.outcome ?? "알 수 없음"}`,
+        body: [`결과: ${r.outcome ?? "?"}`, r.error ? `오류: ${r.error}` : "", r.summary].filter((x) => x !== "").join("\n"),
+        ref: r.id,
+        workItemId: r.workItemId,
+      },
+      "system",
+    );
+  }
+}
+
+onRunEnded("memory", (app, e) => {
+  // run 을 끝낸 덩어리가 커밋된 뒤에 남긴다(되돌려진 끝은 기억하지 않는다). 듣는 쪽 오류는 run 결과를 바꾸지 않는다.
+  afterCommit(app.db, () => {
+    try {
+      recordRun(app, getRun(app, e.runId));
+    } catch {
+      /* 기억을 못 남겨도 run 은 그대로 */
+    }
+  });
+});
+
+registerTickTask("memory", (app) => {
+  collectDecisions(app);
+});
+
+// ── 두뇌 맥락 — 인계 문서(최신 판) + 질의와 관련된 기억 top-5. 결정 기억은 넣기 직전 원본 카드를 다시 본다. ──
+
+const sourceTitle = (m: Memory): string => `${KIND_LABEL[m.kind]} · ${m.at.slice(0, 10)} · ${m.ref ?? "출처 없음"} — ${m.title}`;
+
+export function memoryContext(app: App, r: { projectId: string | null; workItemId?: string | null; query: string }, topK = 5): ContextPart[] {
+  if (r.projectId === null || !isId(r.projectId)) return [];
+  try {
+    collectDecisions(app); // 하트비트가 아직 모으지 않은 적용 카드도 넣기 전에 모은다
+  } catch {
+    /* 모으지 못해도 이미 있는 기억으로 */
+  }
+  const parts: ContextPart[] = [];
+  const handoffs: Handoff[] = [getHandoff(app, "project", r.projectId)];
+  if (typeof r.workItemId === "string" && isId(r.workItemId)) {
+    try {
+      const h = getHandoff(app, "work", r.workItemId);
+      if (h.projectId === r.projectId) handoffs.push(h);
+    } catch {
+      /* 일감이 없으면 일감 인계 문서도 없다 */
+    }
+  }
+  for (const h of handoffs) if (h.latest !== null) parts.push({ title: sourceTitle(h.latest), body: h.latest.body });
+  const found = searchMemory(app, { projectId: r.projectId, q: r.query, any: true, limit: MAX_RESULTS, excludeKinds: ["handoff"] });
+  if (found.mode === "recent") return parts; // 질의가 비면 관련 기억이 없다 — 아무거나 넣지 않는다
+  let n = 0;
+  for (const m of found.results) {
+    if (n >= topK) break;
+    if (m.kind === "decision" && !decisionStillEffective(app, m.ref)) continue; // 만료·대체·철회된 결정은 다음 작업에 쓰지 않는다(D-020)
+    parts.push({ title: sourceTitle(m), body: `${m.title}\n${m.body}` });
+    n++;
+  }
+  return parts;
+}
+
+registerContext("memory", 20, (app, r) => memoryContext(app, r));

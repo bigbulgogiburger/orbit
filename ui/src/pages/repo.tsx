@@ -5,6 +5,7 @@ import { ArrowRight, Bot, ChevronDown, CircleCheck, FlaskConical, GitCommitHoriz
 import { cn } from "cn";
 import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone } from "@/components/common";
 import { Mascot } from "@/components/mascot";
+import { MergeGatePanel } from "@/components/merge-gate";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { enc, post } from "@/lib/api";
@@ -327,6 +328,8 @@ export function RepoPage({ id, root }: { id: string; root: string }) {
           )}
         </div>
       </section>
+
+      <MergeGatePanel base={base} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Section title="카드 버전" bodyClassName="px-2 pb-2">

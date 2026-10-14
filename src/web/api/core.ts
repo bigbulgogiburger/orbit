@@ -10,7 +10,7 @@ import { type Person, addPerson, addRepo, canApprove, canManageProject, createPr
 import { listRuns } from "../../org/runs.ts";
 import { WORK_STATUSES } from "../../org/schema.ts";
 import { type WorkStatus, createWork, getWork, listWork, transitionWork, updateWork } from "../../org/work.ts";
-import { answerGitCard, applyGitCard, cardState, checkNow, issueGitCard, repoOf, reviewNow, safeRev } from "../gitcards.ts";
+import { answerGitCard, applyGitCard, cardState, checkNow, issueGitCard, repoOf, reviewAsRun, safeRev } from "../gitcards.ts";
 import { listNotifications, markRead } from "../../notify/notify.ts";
 import { type Handler, route } from "../router.ts";
 import { attention } from "../attention.ts";
@@ -30,6 +30,22 @@ function limitOf(query: URLSearchParams, def: number): number {
 function mustApprove(app: Parameters<typeof getPerson>[0], person: Person, projectId: string | null): void {
   if (!canApprove(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 은 이 프로젝트의 결정 권한이 없다`);
 }
+
+/**
+ * 프로젝트 설정·저장소 승인·에이전트(일을 시작하는 쪽)는 전체 owner 이거나 그 프로젝트의 owner 만.
+ * 프로젝트에 묶이지 않은 것(projectId 없음)은 전체 owner 만 — 다른 프로젝트 승인자가 넘어오지 못하게.
+ */
+function mustManage(app: Parameters<typeof getPerson>[0], person: Person, projectId: string | null): void {
+  const ok = projectId === null ? person.role === "owner" : canManageProject(app, person.id, projectId);
+  if (!ok) throw new OrbitError("FORBIDDEN", `${person.name} 은 이 프로젝트를 관리할 권한이 없다`);
+}
+
+/** 이 PC 전체에 걸리는 설정(두뇌 = 실행할 CLI 정의)은 전체 owner 만. */
+function mustOwner(person: Person, what: string): void {
+  if (person.role !== "owner") throw new OrbitError("FORBIDDEN", `${what}은 owner 만 바꾼다`);
+}
+
+const optProject = (v: unknown): string | null => (v === undefined || v === null || v === "" ? null : idOf(v, "프로젝트"));
 
 /** 결정 권한이 있는 사람만 부를 수 있는 저장소 길(:id = 프로젝트). */
 const asApprover = (h: Handler): Handler => (c) => {
@@ -54,13 +70,23 @@ route("GET", "/api/audit", ({ app, query }) => ({ entries: listAudit(app, { subj
 // ── 프로젝트·사람 ──
 route("GET", "/api/projects", ({ app }) => ({ projects: syncProjects(app) }));
 route("POST", "/api/projects", ({ app, body, actor }) => createProject(app, { name: body.name, mode: body.mode, customerId: body.customerId }, actor));
-route("POST", "/api/repos", ({ app, body, actor }) => addRepo(app, { repoDir: text(body.path, "저장소 경로", { max: 400 }), name: body.name, projectId: body.projectId, actor }));
+// 저장소 승인 = 이 PC 에서 그 저장소의 검사 명령을 돌려도 된다는 뜻 — 붙일 프로젝트의 관리자만, 프로젝트를 정하지 않으면 전체 owner 만.
+route("POST", "/api/repos", ({ app, body, actor, person }) => {
+  mustManage(app, person, optProject(body.projectId));
+  return addRepo(app, { repoDir: text(body.path, "저장소 경로", { max: 400 }), name: body.name, projectId: body.projectId, actor });
+});
 route("GET", "/api/projects/:id", ({ app, params }) => {
   const p = getProject(app, params.id as string);
   return { project: p, agents: listAgents(app, { projectId: p.id }), runs: listRuns(app, { projectId: p.id, limit: 30 }), work: listWork(app, { projectId: p.id, limit: 200 }), approvals: listApprovals(app, { projectId: p.id, status: ["open", "answered"] }) };
 });
-route("PATCH", "/api/projects/:id", ({ app, params, body, actor }) => updateProject(app, params.id as string, body, actor));
-route("POST", "/api/projects/:id/unattended", ({ app, params, body, actor }) => requestUnattendedLocal(app, params.id as string, body.allow !== false, actor));
+route("PATCH", "/api/projects/:id", ({ app, params, body, actor, person }) => {
+  mustManage(app, person, params.id as string);
+  return updateProject(app, params.id as string, body, actor);
+});
+route("POST", "/api/projects/:id/unattended", ({ app, params, body, actor, person }) => {
+  mustManage(app, person, params.id as string);
+  return requestUnattendedLocal(app, params.id as string, body.allow !== false, actor);
+});
 route("PUT", "/api/projects/:id/members/:personId", ({ app, params, body, actor, person }) => {
   if (!canManageProject(app, person.id, params.id as string)) throw new OrbitError("FORBIDDEN", "구성원은 owner 만 바꾼다");
   setMember(app, params.id as string, params.personId as string, body.role, actor);
@@ -81,46 +107,77 @@ route("POST", "/api/projects/:id/repos/:root/card/answer", ({ app, params, body,
 );
 route("POST", "/api/projects/:id/repos/:root/card/apply", asApprover(({ app, params, body, actor }) => applyGitCard(app, params.id as string, repoPath(app, params), actor, { cardId: body.cardId, version: body.version, head: safeRev(body.head as string), base: safeRev(body.base as string) })));
 route("POST", "/api/projects/:id/repos/:root/check", asApprover(({ app, params, body, actor }) => checkNow(app, repoPath(app, params), actor, { head: safeRev(body.head as string), base: safeRev(body.base as string) })));
+// 사람이 누른 리뷰도 리뷰 에이전트를 부르는 일이다 — 예산 입장 검사를 거치고 run(kind review)으로 원장에 남는다.
 route("POST", "/api/projects/:id/repos/:root/review", asApprover(({ app, params, body, actor }) =>
-  reviewNow(app, repoPath(app, params), actor, { agent: typeof body.agent === "string" && /^[a-z][a-z0-9_-]{0,31}$/.test(body.agent) ? body.agent : undefined, head: safeRev(body.head as string), base: safeRev(body.base as string) }),
+  reviewAsRun(app, repoPath(app, params), actor, { agent: typeof body.agent === "string" && /^[a-z][a-z0-9_-]{0,31}$/.test(body.agent) ? body.agent : undefined, head: safeRev(body.head as string), base: safeRev(body.base as string), trigger: "human", projectId: params.id as string }),
 ));
 
 // ── 에이전트·조직도 ──
 route("GET", "/api/agents", ({ app, query }) => ({ agents: listAgents(app, { projectId: query.get("projectId") ?? undefined, includeRetired: query.get("all") === "1" }) }));
 route("GET", "/api/org", ({ app }) => ({ roots: orgChart(app) }));
-route("POST", "/api/agents", ({ app, body, actor }) => createAgent(app, body as { name: unknown }, actor));
+route("POST", "/api/agents", ({ app, body, actor, person }) => {
+  mustManage(app, person, optProject(body.projectId));
+  return createAgent(app, body as { name: unknown }, actor);
+});
+/** 에이전트를 고치는 길은 그 에이전트가 속한 프로젝트의 관리자만(프로젝트 없는 에이전트는 전체 owner). */
+const asAgentManager = (h: Handler): Handler => (c) => {
+  mustManage(c.app, c.person, getAgent(c.app, c.params.id as string).projectId);
+  return h(c);
+};
 route("GET", "/api/agents/:id", ({ app, params }) => ({ agent: getAgent(app, params.id as string), runs: listRuns(app, { agentId: params.id as string, limit: 30 }) }));
-route("PATCH", "/api/agents/:id", ({ app, params, body, actor }) => updateAgent(app, params.id as string, intIn(body.version, "version", 1, Number.MAX_SAFE_INTEGER), body, actor));
-route("POST", "/api/agents/:id/status", ({ app, params, body, actor }) => setAgentStatus(app, params.id as string, body.status, actor));
-route("POST", "/api/agents/:id/release", ({ app, params, body, actor }) => releaseAgent(app, params.id as string, text(body.reason, "멈춤 사유", { max: 80 }), actor));
+route("PATCH", "/api/agents/:id", asAgentManager(({ app, params, body, actor }) => updateAgent(app, params.id as string, intIn(body.version, "version", 1, Number.MAX_SAFE_INTEGER), body, actor)));
+route("POST", "/api/agents/:id/status", asAgentManager(({ app, params, body, actor }) => setAgentStatus(app, params.id as string, body.status, actor)));
+route("POST", "/api/agents/:id/release", asAgentManager(({ app, params, body, actor }) => releaseAgent(app, params.id as string, text(body.reason, "멈춤 사유", { max: 80 }), actor)));
 
 // ── 목표·일감 ──
 route("GET", "/api/goals", ({ app }) => ({ roots: goalTree(app) }));
-route("POST", "/api/goals", ({ app, body, actor }) => createGoal(app, body as { title: unknown }, actor));
-route("POST", "/api/goals/:id/status", ({ app, params, body, actor }) => setGoalStatus(app, params.id as string, body.status, actor));
+// 목표는 프로젝트에 묶이지 않는다 — 전체 owner·approver 만(프로젝트 구성원 역할만 있는 사람은 못 고친다).
+route("POST", "/api/goals", ({ app, body, actor, person }) => {
+  mustApprove(app, person, null);
+  return createGoal(app, body as { title: unknown }, actor);
+});
+route("POST", "/api/goals/:id/status", ({ app, params, body, actor, person }) => {
+  mustApprove(app, person, null);
+  return setGoalStatus(app, params.id as string, body.status, actor);
+});
 route("GET", "/api/work", ({ app, query }) => {
   const st = query.getAll("status").filter((s): s is WorkStatus => (WORK_STATUSES as readonly string[]).includes(s));
   return { items: listWork(app, { projectId: query.get("projectId") ?? undefined, goalId: query.get("goalId") ?? undefined, status: st.length > 0 ? st : undefined }) };
 });
-route("POST", "/api/work", ({ app, body, actor }) => createWork(app, body as { projectId: unknown; title: unknown }, actor));
+// 일감은 그 프로젝트의 결정 권한(전체 owner·프로젝트 owner·approver)이 있는 사람만 만들고 고친다.
+route("POST", "/api/work", ({ app, body, actor, person }) => {
+  mustApprove(app, person, idOf(body.projectId, "프로젝트"));
+  return createWork(app, body as { projectId: unknown; title: unknown }, actor);
+});
+const asWorkApprover = (h: Handler): Handler => (c) => {
+  mustApprove(c.app, c.person, getWork(c.app, idOf(c.params.id, "일감")).projectId);
+  return h(c);
+};
 route("GET", "/api/work/:id", ({ app, params }) => {
   const w = getWork(app, idOf(params.id, "일감"));
   return { ...w, projectName: getProject(app, w.projectId).name, createdByName: nameOfActor(app, w.createdBy) };
 });
-route("PATCH", "/api/work/:id", ({ app, params, body, actor }) => updateWork(app, params.id as string, intIn(body.version, "version", 1, Number.MAX_SAFE_INTEGER), body, actor));
-route("POST", "/api/work/:id/transition", ({ app, params, body, actor }) => transitionWork(app, params.id as string, body.status, actor));
+route("PATCH", "/api/work/:id", asWorkApprover(({ app, params, body, actor }) => updateWork(app, params.id as string, intIn(body.version, "version", 1, Number.MAX_SAFE_INTEGER), body, actor)));
+route("POST", "/api/work/:id/transition", asWorkApprover(({ app, params, body, actor }) => transitionWork(app, params.id as string, body.status, actor)));
 
 // ── run ──
 route("GET", "/api/runs", ({ app, query }) => ({ runs: listRuns(app, { projectId: query.get("projectId") ?? undefined, agentId: query.get("agentId") ?? undefined, limit: limitOf(query, 50) }) }));
 
 // ── 두뇌 ──
 route("GET", "/api/brains", ({ app }) => ({ brains: listBrains(app) }));
-route("POST", "/api/brains", ({ app, body, actor }) => saveBrain(app, body, actor));
-route("DELETE", "/api/brains/:name", ({ app, params, actor }) => {
+route("POST", "/api/brains", ({ app, body, actor, person }) => {
+  mustOwner(person, "두뇌 설정");
+  return saveBrain(app, body, actor);
+});
+route("DELETE", "/api/brains/:name", ({ app, params, actor, person }) => {
+  mustOwner(person, "두뇌 설정");
   deleteBrain(app, params.name as string, actor);
   return { ok: true };
 });
-route("POST", "/api/brains/:name/probe", async ({ app, params }) => probeBrain(app, getBrain(app, params.name as string), true));
+route("POST", "/api/brains/:name/probe", async ({ app, params, person }) => {
+  mustApprove(app, person, null);
+  return probeBrain(app, getBrain(app, params.name as string), true);
+});
 
 // ── 알림 ──
 route("GET", "/api/notifications", ({ app, query }) => ({ notifications: listNotifications(app, { projectId: query.get("projectId") ?? undefined, unread: query.get("unread") === "1", limit: limitOf(query, 50) }) }));

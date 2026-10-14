@@ -18,7 +18,7 @@ import {
   receiveAnswer,
 } from "../runner/decisions.ts";
 import { tryGit } from "../runner/git.ts";
-import { EXIT, type Io, UsageError, oneLine, parseArgs, short, str } from "./common.ts";
+import { EXIT, type Io, UsageError, humanAtTerminal, oneLine, parseArgs, short, str } from "./common.ts";
 
 const SUBS = ["issue", "show", "list", "answer", "apply"] as const;
 
@@ -50,7 +50,7 @@ export async function cardMain(sub: string | undefined, rest: readonly string[],
   if (versionFlag !== undefined && !/^[1-9][0-9]{0,8}$/.test(versionFlag)) throw new UsageError(`--version 은 1 이상의 정수여야 한다: ${versionFlag}`);
 
   // 답은 터미널에서 사람이 직접 칠 때만 신원 확인됨으로 접수한다. 파이프·에이전트가 돌린 명령은 접수하지 않는다(--unverified 로만 신원 미확인 접수).
-  const verified = io.interactive === true;
+  const verified = humanAtTerminal(io);
   if (sub === "answer" && !verified && p.flags.unverified !== true) {
     return refuse("거절됨(NOT_INTERACTIVE): 답은 사람이 터미널에서 직접 해야 합니다(파이프·에이전트가 돌린 명령은 받지 않습니다). 도구·시험용이면 --unverified 를 주세요(신원 미확인 답은 머지 게이트가 보류합니다)");
   }

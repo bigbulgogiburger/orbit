@@ -4,6 +4,14 @@ export const EXIT = { ok: 0, notPass: 1, refused: 2, usage: 64 } as const;
 /** interactive: 사람이 터미널(stdin·stdout 모두 TTY)에서 직접 치고 있는가. 파이프·에이전트가 돌린 명령이면 false. */
 export type Io = { out: (s: string) => void; err: (s: string) => void; cwd: string; env: NodeJS.ProcessEnv; now?: () => Date; interactive?: boolean };
 
+/**
+ * 사람이 터미널에서 직접 친 명령인가 — TTY 이고, Orbit 이 띄운 두뇌·검사의 자식(ORBIT_BRAIN·ORBIT_CHECK 표식)이 아닐 때만.
+ * 자식은 가상 터미널(PTY)로 돌면 TTY 처럼 보여도 사람이 아니다. 신원 확인됨 접수·병합·ESTOP 풀기·사람 트리거는 이것으로만 정한다.
+ */
+export function humanAtTerminal(io: Io): boolean {
+  return io.interactive === true && io.env.ORBIT_BRAIN === undefined && io.env.ORBIT_CHECK === undefined;
+}
+
 export class UsageError extends Error {}
 
 export type Parsed = { pos: string[]; flags: Record<string, string | true> };

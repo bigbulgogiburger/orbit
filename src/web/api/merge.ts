@@ -1,0 +1,50 @@
+// 머지 게이트 API(ORB-15) — 판정 보기는 누구나(읽기만), 병합·사람 검토 기록·지적 처리는 이 프로젝트의 결정 권한이 있는 세션의 사람만.
+// 병합 요청은 화면에 보인 판정 해시(seenGateHash)를 다시 보내야 한다 — 그 사이 판정이 바뀌었으면 409.
+import { OrbitError } from "../../core/errors.ts";
+import { mergeGate } from "../../merge/gate.ts";
+import { mergeNow, recordHumanReview, resolveFinding } from "../../merge/merge.ts";
+import { repoOf, safeRev } from "../gitcards.ts";
+import { route } from "../router.ts";
+
+const AGENT = /^[a-z][a-z0-9_-]{0,31}$/;
+const pathOf = (app: Parameters<typeof repoOf>[0], params: Record<string, string>): string => repoOf(app, params.id as string, params.root as string).path;
+// 대상 가지는 없으면 기본(main·master), 있으면 targetRefOf 가 모양을 검사한다 — 글자가 아닌 값을 기본 가지로 바꿔 넣지 않는다.
+const targetOf = (v: unknown): string | undefined => {
+  if (v === undefined || v === null || v === "") return undefined;
+  if (typeof v !== "string") throw new OrbitError("BAD_INPUT", "대상 가지 이름은 글자여야 한다");
+  return v;
+};
+const agentOf = (v: unknown): string | undefined => (typeof v === "string" && AGENT.test(v) ? v : undefined);
+
+/** 요청에서 판정 범위(head·base·대상 가지)를 읽는다. 리비전은 안전한 모양만. */
+const rangeOf = (src: { head?: unknown; base?: unknown; target?: unknown; agent?: unknown }) => ({
+  head: safeRev(src.head),
+  base: safeRev(src.base),
+  targetRef: targetOf(src.target),
+  agent: agentOf(src.agent),
+});
+
+route("GET", "/api/projects/:id/repos/:root/merge-gate", ({ app, params, query }) =>
+  mergeGate(app, { projectId: params.id as string, path: pathOf(app, params), ...rangeOf({ head: query.get("head"), base: query.get("base"), target: query.get("target"), agent: query.get("agent") }) }),
+);
+
+route("POST", "/api/projects/:id/repos/:root/merge", ({ app, params, body, person }) =>
+  mergeNow(app, { projectId: params.id as string, path: pathOf(app, params), ...rangeOf(body), person, seenGateHash: body.seenGateHash, via: { channel: "web" } }),
+);
+
+route("POST", "/api/projects/:id/repos/:root/human-review", ({ app, params, body, person }) =>
+  recordHumanReview(app, {
+    projectId: params.id as string,
+    path: pathOf(app, params),
+    ...rangeOf(body),
+    person,
+    seenGateHash: body.seenGateHash,
+    verdict: body.verdict,
+    checkedScope: body.checkedScope,
+    via: { channel: "web" },
+  }),
+);
+
+route("POST", "/api/projects/:id/repos/:root/findings/resolve", ({ app, params, body, person }) =>
+  resolveFinding(app, { projectId: params.id as string, path: pathOf(app, params), person, reviewId: body.reviewId, findingId: body.findingId, kind: body.kind, reason: body.reason, via: { channel: "web" } }),
+);

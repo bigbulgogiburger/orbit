@@ -1,0 +1,306 @@
+// 프로젝트 기억 시험(ORB-30) — 파일 원본·FTS trigram 색인·2글자 LIKE 폴백·작업량 상한·프로젝트 격리·비밀 가리기·인계 문서·재색인·
+// run 끝 기억·결정 기억(적용된 카드만, 대체되면 맥락에서 빠짐)·[자료] 주입.
+import assert from "node:assert/strict";
+import { appendFileSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import test, { after } from "node:test";
+import { applyApproval, issueApproval, receiveApproval, registerApprovalKind } from "../../src/approvals/approvals.ts";
+import { type App, makeApp, newId } from "../../src/core/app.ts";
+import { ensureAudit } from "../../src/core/audit.ts";
+import { Bus } from "../../src/core/bus.ts";
+import { openDb, run } from "../../src/core/db.ts";
+import { contextFor } from "../../src/core/hooks.ts";
+import { LIKE_WINDOW, MAX_BODY, MAX_RESULTS, addMemory, addNote, collectDecisions, ensureMemory, getHandoff, memoryFile, putHandoff, rebuildMemoryIndex, searchMemory } from "../../src/memory/memory.ts";
+import { addPerson, createProject } from "../../src/org/projects.ts";
+import { endRun, ensureRuns, startRun } from "../../src/org/runs.ts";
+import { ensureOrg } from "../../src/org/schema.ts";
+import { createWork } from "../../src/org/work.ts";
+import { throwsCode } from "../org/helpers.ts";
+import { cleanupAll, tmp } from "../runner/helpers.ts";
+
+after(cleanupAll);
+
+const SECRET_VALUE = "zq-memory-secret-7f3a91";
+
+function world(): { app: App; a: string; b: string; owner: string } {
+  const app = makeApp({ home: tmp("orbit-mem-"), db: openDb(":memory:"), env: { PATH: process.env.PATH ?? "", MY_SERVICE_TOKEN: SECRET_VALUE } });
+  ensureAudit(app);
+  ensureOrg(app);
+  ensureRuns(app);
+  ensureMemory(app);
+  const owner = addPerson(app, { name: "주인" }, "test").id;
+  const a = createProject(app, { name: "쇼핑몰" }, "test").id;
+  const b = createProject(app, { name: "사내망" }, "test").id;
+  return { app, a, b, owner };
+}
+
+const ids = (r: { results: { id: string }[] }): string[] => r.results.map((x) => x.id).sort();
+
+test("trigram: node:sqlite FTS5 가 trigram 을 지원하고, 3글자 이상 낱말·따옴표 구절은 FTS 로 찾는다", () => {
+  const { app, a } = world();
+  const m = addMemory(app, { projectId: a, kind: "failure", title: "결제 실패 원인", body: "카드사 응답 시간 초과로 결제가 실패했다" }, "test");
+  addMemory(app, { projectId: a, kind: "note", title: "배포 순서", body: "스테이징 먼저" }, "test");
+  const phrase = searchMemory(app, { projectId: a, q: '"결제 실패"' });
+  assert.equal(phrase.mode, "fts");
+  assert.deepEqual(ids(phrase), [m.id]);
+  const word = searchMemory(app, { projectId: a, q: "카드사" });
+  assert.equal(word.mode, "fts");
+  assert.deepEqual(ids(word), [m.id]);
+  assert.equal(searchMemory(app, { projectId: a, q: '"결제 성공"' }).results.length, 0, "없는 구절을 찾았다");
+});
+
+test("2글자 한국어 — '결제'·'장애' 와 '결제 실패'(낱말마다 2글자)도 LIKE 폴백으로 찾는다", () => {
+  const { app, a } = world();
+  const m = addMemory(app, { projectId: a, kind: "failure", title: "결제 실패 원인", body: "카드사 응답 시간 초과" }, "test");
+  const n = addMemory(app, { projectId: a, kind: "note", title: "어제 장애", body: "DB 연결 풀 고갈" }, "test");
+  const two = searchMemory(app, { projectId: a, q: "결제" });
+  assert.equal(two.mode, "like");
+  assert.deepEqual(ids(two), [m.id]);
+  assert.deepEqual(ids(searchMemory(app, { projectId: a, q: "장애" })), [n.id]);
+  const both = searchMemory(app, { projectId: a, q: "결제 실패" });
+  assert.deepEqual(ids(both), [m.id], "두 낱말 모두 든 기억만");
+  assert.equal(searchMemory(app, { projectId: a, q: "결제 장애" }).results.length, 0, "AND 인데 하나만 든 기억을 찾았다");
+  // 긴 낱말(FTS) + 짧은 낱말(LIKE) 을 섞어도 둘 다 맞아야 한다
+  const mixed = searchMemory(app, { projectId: a, q: "카드사 결제" });
+  assert.equal(mixed.mode, "fts");
+  assert.deepEqual(ids(mixed), [m.id]);
+  assert.equal(searchMemory(app, { projectId: a, q: "카드사 장애" }).results.length, 0);
+});
+
+test("reject: LIKE 의 %·_ 는 글자 그대로 — 아무거나 맞는 와일드카드가 되지 않는다", () => {
+  const { app, a } = world();
+  const pct = addMemory(app, { projectId: a, kind: "note", title: "진행 100%_끝", body: "" }, "test");
+  addMemory(app, { projectId: a, kind: "note", title: "진행 100 끝", body: "" }, "test");
+  assert.deepEqual(ids(searchMemory(app, { projectId: a, q: "%_" })), [pct.id]);
+  assert.deepEqual(ids(searchMemory(app, { projectId: a, q: "_" })), [pct.id]);
+});
+
+test("프로젝트 격리 — 같은 글이어도 다른 프로젝트의 기억은 나오지 않는다(FTS·LIKE·최근 모두)", () => {
+  const { app, a, b } = world();
+  const ma = addMemory(app, { projectId: a, kind: "note", title: "결제 모듈 교체", body: "결제 대행사 변경" }, "test");
+  addMemory(app, { projectId: b, kind: "note", title: "결제 모듈 교체", body: "결제 대행사 변경" }, "test");
+  for (const q of ["결제", "대행사", ""]) assert.deepEqual(ids(searchMemory(app, { projectId: a, q })), [ma.id], `질의 ${q}`);
+  // 파일도 프로젝트마다 따로
+  assert.notEqual(memoryFile(app, a), memoryFile(app, b));
+  assert.doesNotMatch(readFileSync(memoryFile(app, a), "utf8"), new RegExp(b));
+});
+
+test("작업량 상한 — 결과는 최대 50(넘으면 truncated), LIKE 는 최근 5000줄만 훑고 더 오래된 줄이 있으면 truncated", () => {
+  const { app, a } = world();
+  // 원본 파일을 직접 만들고(맨 앞 = 가장 오래된 줄에만 '옛날') 색인을 다시 만든다 — 5000줄을 하나씩 넣으면 느리다.
+  const file = memoryFile(app, a);
+  mkdirSync(dirname(file), { recursive: true });
+  const lines: string[] = [JSON.stringify({ id: newId("mem"), kind: "note", title: "옛날 결정 메모", body: "아주 오래된 줄", ref: null, workItemId: null, at: "2026-01-01T00:00:00.000Z" })];
+  for (let i = 0; i < LIKE_WINDOW + 10; i++) lines.push(JSON.stringify({ id: `mem-x${i.toString(36)}-0000${String(i % 10).repeat(4)}`, kind: "run", title: `결제 점검 ${i}`, body: "정기", ref: null, workItemId: null, at: "2026-02-01T00:00:00.000Z" }));
+  writeFileSync(file, `${lines.join("\n")}\n`);
+  const rb = rebuildMemoryIndex(app, a);
+  assert.equal(rb.lines, LIKE_WINDOW + 11);
+  const many = searchMemory(app, { projectId: a, q: "결제" });
+  assert.equal(many.results.length, MAX_RESULTS);
+  assert.equal(many.truncated, true, "50건을 넘었는데 잘랐다고 하지 않았다");
+  const old = searchMemory(app, { projectId: a, q: "옛날" });
+  assert.equal(old.mode, "like");
+  assert.equal(old.results.length, 0, "LIKE 가 5000줄 밖까지 훑었다");
+  assert.equal(old.truncated, true, "오래된 줄을 훑지 않았는데 '없음'처럼 보였다");
+  // FTS 는 창 제한이 없다 — 3글자 이상이면 오래된 줄도 찾는다
+  const fts = searchMemory(app, { projectId: a, q: "오래된" });
+  assert.equal(fts.mode, "fts");
+  assert.equal(fts.results.length, 1);
+  assert.equal(fts.truncated, false);
+});
+
+test("비밀은 가려 저장 — 토큰 모양·환경의 비밀 값이 파일·색인 어디에도 남지 않는다", () => {
+  const { app, a } = world();
+  const ghp = `ghp_${"a1B2c3D4e5".repeat(4)}`;
+  const m = addNote(app, { projectId: a, title: "배포 키 메모", body: `토큰 ${ghp} 와 값 ${SECRET_VALUE} 를 썼다` }, "test");
+  assert.doesNotMatch(m.body, new RegExp(ghp));
+  assert.doesNotMatch(m.body, new RegExp(SECRET_VALUE));
+  assert.match(m.body, /\*\*\*/);
+  const raw = readFileSync(memoryFile(app, a), "utf8");
+  assert.equal(raw.includes(ghp) || raw.includes(SECRET_VALUE), false, "원본 파일에 비밀이 남았다");
+  assert.equal(searchMemory(app, { projectId: a, q: "a1B2c3D4e5" }).results.length, 0, "색인에 비밀 조각이 남았다");
+});
+
+test("reject: 사람 메모 — 빈 제목·제어 문자·보이지 않는 방향 문자·모르는 종류·없는 프로젝트는 거절하고 아무것도 남기지 않는다", () => {
+  const { app, a } = world();
+  throwsCode(() => addNote(app, { projectId: a, title: "" }, "test"), "BAD_INPUT");
+  throwsCode(() => addNote(app, { projectId: a, title: "제목\u0007" }, "test"), "BAD_INPUT");
+  throwsCode(() => addNote(app, { projectId: a, title: "제목‮뒤집기" }, "test"), "BAD_INPUT");
+  throwsCode(() => addNote(app, { projectId: a, title: "제목", kind: "decision" }, "test"), "BAD_INPUT");
+  throwsCode(() => addNote(app, { projectId: "prj-zzzz-00000000", title: "제목" }, "test"), "NOT_FOUND");
+  assert.equal(searchMemory(app, { projectId: a, q: "" }).results.length, 0);
+});
+
+test("인계 문서 — 덮어쓰지 않고 새 판이 쌓이며 최신만 보인다 · 24KB 상한 · 그 사이 새 판이 생겼으면 409", () => {
+  const { app, a } = world();
+  const w = createWork(app, { projectId: a, title: "결제 모듈 교체" }, "test");
+  assert.equal(getHandoff(app, "project", a).latest, null);
+  const h1 = putHandoff(app, "project", a, { body: "1. 대행사 계약 확인" }, "test");
+  const h2 = putHandoff(app, "project", a, { body: "2. 스테이징 배포", baseId: h1.latest?.id }, "test");
+  assert.equal(h2.versions, 2);
+  assert.equal(h2.latest?.body, "2. 스테이징 배포");
+  throwsCode(() => putHandoff(app, "project", a, { body: "옛 화면에서 고침", baseId: h1.latest?.id }, "test"), "CONFLICT");
+  // 일감별 인계 문서는 따로
+  const hw = putHandoff(app, "work", w.id, { body: "일감: 테스트 카드로 결제" }, "test");
+  assert.equal(hw.projectId, a);
+  assert.equal(getHandoff(app, "project", a).latest?.body, "2. 스테이징 배포");
+  // 상한: 24KB 를 넘으면 거절(한글 3바이트 × 8193자)
+  throwsCode(() => putHandoff(app, "project", a, { body: "가".repeat(8193) }, "test"), "BAD_INPUT");
+  assert.equal(getHandoff(app, "project", a).versions, 2, "상한을 넘은 판이 남았다");
+  assert.equal(putHandoff(app, "project", a, { body: "가".repeat(8192) }, "test").versions, 3, "딱 24KB 는 받는다");
+  throwsCode(() => putHandoff(app, "team", a, { body: "x" }, "test"), "BAD_INPUT");
+});
+
+test("재색인 — FTS 를 비우거나 지우거나 파일에 바깥에서 줄이 붙으면 fts_stale 로 보고 파일에서 다시 만든 뒤 같은 결과", () => {
+  const { app, a } = world();
+  const m1 = addMemory(app, { projectId: a, kind: "failure", title: "결제 실패 원인", body: "카드사 응답 시간 초과" }, "test");
+  const m2 = addMemory(app, { projectId: a, kind: "note", title: "결제 재시도 정책", body: "3회" }, "test");
+  const before = searchMemory(app, { projectId: a, q: "결제" });
+  assert.equal(before.index, "ok");
+  run(app.db, "DELETE FROM memories_fts");
+  const r1 = searchMemory(app, { projectId: a, q: "카드사" });
+  assert.equal(r1.index, "rebuilt");
+  assert.match(String(r1.staleReason), /FTS/);
+  assert.deepEqual(ids(r1), [m1.id]);
+  app.db.exec("DROP TABLE memories_fts");
+  const r2 = searchMemory(app, { projectId: a, q: "결제" });
+  assert.equal(r2.index, "rebuilt");
+  assert.deepEqual(ids(r2), ids(before));
+  assert.deepEqual(ids(r2), [m1.id, m2.id].sort());
+  // 원본 파일에 바깥에서 줄을 붙임(색인이 모름) → 크기가 달라 다시 만들고 그 줄도 찾는다
+  appendFileSync(memoryFile(app, a), `${JSON.stringify({ id: "mem-ext0-00000000", kind: "fact", title: "결제 한도 하루 백만원", body: "", ref: null, workItemId: null, at: "2026-10-13T00:00:00.000Z" })}\n`);
+  const r3 = searchMemory(app, { projectId: a, q: "결제" });
+  assert.equal(r3.index, "rebuilt");
+  assert.equal(r3.results.length, 3);
+  // 깨진 줄은 건너뛰고(숨기지 않고 센다) 나머지는 그대로
+  appendFileSync(memoryFile(app, a), "{깨진 줄\n");
+  assert.equal(searchMemory(app, { projectId: a, q: "결제" }).results.length, 3);
+  assert.equal(rebuildMemoryIndex(app, a).skipped, 1);
+});
+
+test("run 이 끝나면 요약(run) 기억, 실패·보류면 실패 원인(failure) 기억도 — 프로젝트 없는 run 은 남기지 않는다", () => {
+  const { app, a } = world();
+  const ok = startRun(app, { kind: "watch", projectId: a, brain: "fake" });
+  endRun(app, ok.id, { status: "succeeded", outcome: "checked", summary: "검사 통과", refs: { receiptIds: ["rcpt-1"] } });
+  const bad = startRun(app, { kind: "delegate", projectId: a, brain: "fake" });
+  endRun(app, bad.id, { status: "failed", outcome: "timeout", error: "결제 모듈 빌드가 시간 초과" });
+  const lone = startRun(app, { kind: "manual" });
+  endRun(app, lone.id, { status: "failed", outcome: "x", error: "프로젝트 없는 실패" });
+  const runs = searchMemory(app, { projectId: a, q: "", kinds: ["run"] });
+  assert.equal(runs.results.length, 2);
+  assert.ok(runs.results.some((m) => m.ref === ok.id && /rcpt-1/.test(m.body)));
+  const fails = searchMemory(app, { projectId: a, q: "시간 초과", kinds: ["failure"] });
+  assert.equal(fails.results.length, 1);
+  assert.equal(fails.results[0]?.ref, bad.id);
+  assert.equal(searchMemory(app, { projectId: a, q: "프로젝트 없는" }).results.length, 0);
+});
+
+registerApprovalKind("mem-test", { label: "기억 시험 결정", apply: () => "적용함" });
+
+test("결정 기억 — 접수만 된 카드는 모이지 않고 적용된 카드만 · 더 새 판이 나오면 옛 결정은 맥락에서 빠진다(D-020)", () => {
+  const { app, a, owner } = world();
+  const issue = (body: string) => issueApproval(app, { kind: "mem-test", subjectKey: `${a}:deploy-window`, projectId: a, title: "배포 창 결정", body, createdBy: "test" });
+  const answer = (id: string, viewHash: string) => receiveApproval(app, { id, answer: "approve", personId: owner, seenViewHash: viewHash, channel: "web", identityVerified: true });
+  const v1 = issue("금요일 배포 금지 — 결제 피크");
+  answer(v1.id, v1.viewHash);
+  assert.equal(collectDecisions(app), 0, "접수만 된 카드가 결정 기억이 됐다");
+  applyApproval(app, v1.id, "test");
+  assert.equal(collectDecisions(app), 1);
+  assert.equal(collectDecisions(app), 0, "같은 카드를 두 번 모았다");
+  const ctx1 = contextFor(app, { projectId: a, agentId: null, query: "금요일 배포" });
+  assert.match(ctx1.text, /금요일 배포 금지/);
+  assert.match(ctx1.text, /\[자료 · memory\] 결정 · /);
+  // 같은 대상에 다른 화면의 새 판(v2)이 나왔다 — 아직 열려 있어도 옛 결정은 대체 중이라 넣지 않는다
+  const v2 = issue("금요일 배포 허용 — 결제 피크 지남");
+  assert.equal(v2.version, 2);
+  const ctx2 = contextFor(app, { projectId: a, agentId: null, query: "금요일 배포" });
+  assert.doesNotMatch(ctx2.text, /금요일 배포 금지/, "대체된 결정이 두뇌 지시에 들어갔다");
+  answer(v2.id, v2.viewHash);
+  applyApproval(app, v2.id, "test");
+  collectDecisions(app);
+  const ctx3 = contextFor(app, { projectId: a, agentId: null, query: "금요일 배포" });
+  assert.match(ctx3.text, /금요일 배포 허용/);
+  assert.doesNotMatch(ctx3.text, /금요일 배포 금지/);
+  // 검색 화면에서는 둘 다 보인다(기록은 남는다) — 맥락에서만 뺀다
+  assert.equal(searchMemory(app, { projectId: a, q: "금요일", kinds: ["decision"] }).results.length, 2);
+});
+
+test("두뇌 맥락 — 최신 인계 문서와 관련 기억이 [자료] 블록 안에 출처(종류·날짜·ref)와 함께, 다른 프로젝트 것은 없다", () => {
+  const { app, a, b } = world();
+  putHandoff(app, "project", a, { body: "옛 판: 대행사 확인" }, "test");
+  putHandoff(app, "project", a, { body: "다음 할 일: 결제 대행사 키 교체" }, "test");
+  addMemory(app, { projectId: a, kind: "failure", title: "결제 실패 원인", body: "카드사 응답 시간 초과", ref: "run-abc" }, "test");
+  addMemory(app, { projectId: b, kind: "failure", title: "결제 실패 원인(사내망)", body: "다른 프로젝트 비밀 이야기" }, "test");
+  const ctx = contextFor(app, { projectId: a, agentId: null, query: "결제 실패 원인" });
+  assert.match(ctx.text, /^아래 \[자료\] 블록은 참고 자료다/);
+  assert.match(ctx.text, /## \[자료 · memory\] 인계 · \d{4}-\d{2}-\d{2} · handoff:project:/);
+  assert.match(ctx.text, /다음 할 일: 결제 대행사 키 교체/);
+  assert.doesNotMatch(ctx.text, /옛 판: 대행사 확인/, "옛 판 인계 문서가 들어갔다");
+  assert.match(ctx.text, /## \[자료 · memory\] 실패 · \d{4}-\d{2}-\d{2} · run-abc — 결제 실패 원인/);
+  assert.doesNotMatch(ctx.text, /사내망|다른 프로젝트 비밀/);
+  assert.deepEqual(contextFor(app, { projectId: null, agentId: null, query: "결제" }).parts, []);
+});
+
+test("reject: 상한에 걸친 비밀 — 자르기 전에 가린다(토큰·환경 비밀 값의 앞 조각도 파일·색인에 남지 않는다)", () => {
+  const { app, a } = world();
+  const ghp = `ghp_${"a1B2c3D4e5".repeat(4)}`;
+  // 본문 상한(MAX_BODY) 바로 앞에서 비밀이 시작한다 — 먼저 자르면 앞 조각만 남아 모양·값 어느 쪽과도 맞지 않는다.
+  const viaValue = addMemory(app, { projectId: a, kind: "run", title: `${"y".repeat(192)}${SECRET_VALUE}`, body: `${"x".repeat(MAX_BODY - 8)}${SECRET_VALUE}` }, "test");
+  const viaShape = addMemory(app, { projectId: a, kind: "failure", title: "토큰 끝", body: `${"x".repeat(MAX_BODY - 15)}${ghp}` }, "test");
+  const raw = readFileSync(memoryFile(app, a), "utf8");
+  for (const leak of [SECRET_VALUE.slice(0, 8), "ghp_a1B2"]) assert.equal(raw.includes(leak), false, `원본 파일에 비밀 앞 조각 ${leak} 이 남았다`);
+  assert.equal(viaValue.body.includes(SECRET_VALUE.slice(0, 8)) || viaValue.title.includes(SECRET_VALUE.slice(0, 8)), false);
+  assert.equal(viaShape.body.includes("ghp_"), false);
+  assert.ok(viaValue.body.length <= MAX_BODY && viaValue.title.length <= 200, "상한을 넘겨 저장했다");
+});
+
+test("reject: 다른 프로젝트 파일에서 베껴 온 줄(같은 id) — 재색인이 늘 실패해 '낡음'에 갇히지 않고 그 줄만 건너뛴다", () => {
+  const { app, a, b } = world();
+  const ma = addMemory(app, { projectId: a, kind: "note", title: "결제 대행사 메모", body: "알파 것" }, "test");
+  const file = memoryFile(app, b);
+  mkdirSync(dirname(file), { recursive: true });
+  const copied = readFileSync(memoryFile(app, a), "utf8"); // 알파 파일을 그대로 베낌(같은 id)
+  writeFileSync(file, `${copied}${JSON.stringify({ id: "mem-own0-00000000", kind: "note", title: "결제 베타 메모", body: "", ref: null, workItemId: null, at: "2026-10-13T00:00:00.000Z" })}\n`);
+  const r1 = searchMemory(app, { projectId: b, q: "결제" });
+  assert.equal(r1.index, "rebuilt", `재색인이 실패했다: ${r1.staleReason ?? ""}`);
+  assert.deepEqual(ids(r1), ["mem-own0-00000000"], "다른 프로젝트 id 의 줄이 들어갔거나 자기 줄을 못 찾았다");
+  assert.equal(searchMemory(app, { projectId: b, q: "결제" }).index, "ok", "다시 만든 뒤에도 낡음으로 남았다");
+  assert.deepEqual(ids(searchMemory(app, { projectId: a, q: "결제" })), [ma.id], "알파 기억이 흔들렸다");
+});
+
+test("reject: 두 실행(데몬·CLI)이 같은 적용 카드를 동시에 모아도 결정 기억은 하나 — 먼저 '봤다'를 집은 쪽만 남긴다", () => {
+  const home = tmp("orbit-mem-race-");
+  const env = { PATH: process.env.PATH ?? "" };
+  const db1 = openDb(home);
+  const db2 = openDb(home);
+  try {
+    const app1 = makeApp({ home, db: db1, env });
+    ensureAudit(app1);
+    ensureOrg(app1);
+    ensureMemory(app1);
+    const owner = addPerson(app1, { name: "주인" }, "test").id;
+    const a = createProject(app1, { name: "쇼핑몰" }, "test").id;
+    const card = issueApproval(app1, { kind: "mem-test", subjectKey: `${a}:race`, projectId: a, title: "동시 모으기 결정", body: "결제 피크 때 배포 금지", createdBy: "test" });
+    receiveApproval(app1, { id: card.id, answer: "approve", personId: owner, seenViewHash: card.viewHash, channel: "web", identityVerified: true });
+    applyApproval(app1, card.id, "test");
+    // 두 번째 실행: 첫 실행이 기억 한 건을 남기는 그 순간(알림 직후)에 끼어들어 같은 카드를 모은다.
+    const app2 = makeApp({ home, db: db2, env });
+    const bus = new Bus(db1);
+    const emit = bus.emit.bind(bus);
+    let cut = false;
+    bus.emit = (topic, extra) => {
+      emit(topic, extra);
+      if (topic === "memory" && !cut) {
+        cut = true;
+        collectDecisions(app2);
+      }
+    };
+    const app1b = makeApp({ home, db: db1, env, bus });
+    collectDecisions(app1b);
+    assert.ok(cut, "끼어들기가 일어나지 않았다(시험이 경합을 만들지 못함)");
+    assert.equal(searchMemory(app1, { projectId: a, q: "", kinds: ["decision"] }).results.length, 1, "같은 카드가 결정 기억 두 건이 됐다");
+  } finally {
+    db1.close();
+    db2.close();
+  }
+});

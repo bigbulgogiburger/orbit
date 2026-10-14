@@ -107,7 +107,8 @@ if (!exclusiveWrite(fileOf(store, rec.cardId, v.version, "answer"), jsonText(eve
 - 신원: 비대화형(파이프·에이전트가 돌린 명령)은 `--unverified` 없이는 접수 거절(`NOT_INTERACTIVE`, 종료 2). `--unverified` 접수는 `identityVerified: false` 라 계약 판정이 `IDENTITY_UNVERIFIED` 로 보류. 고의 가짜 TTY 는 위협 모델 밖(MINOR)
 - 종료 코드: 0 끝남 · 1 규칙상 못 함(`STALE`·`ALREADY_ANSWERED`·`VIEW_CHANGED`·`NOT_LATEST`·`EXPIRED`·`NO_ANSWER`) · 2 시작 못 함(`NO_CARD`·`NO_VERSION`·`CORRUPT`·정책 없음·승인 안 된 저장소·`NOT_INTERACTIVE`) · 64 사용법. `show`·`answer`·`apply` 는 먼저 `expireIfStale` 로 게으르게 만료를 기록한다
 - 카드의 AI 필수 지적 수는 머지 게이트처럼 **지금 값과 맞는 리뷰 전부**에서 센다(최신 리뷰 하나만 보면 앞선 열린 필수 지적이 깨끗한 새 리뷰에 가려진다)
-- AI 지적의 `resolution`(fixed·accepted) 다는 절차는 아직 없다 — 열린 필수 지적이 있으면 카드가 reject 를 추천하고 게이트가 `REQUIRED_FINDING_OPEN` 으로 보류할 뿐(절차는 ORB-15)
+- AI 지적의 `resolution`(fixed·accepted)은 로컬 머지 게이트(ORB-15, `src/merge/records.ts`)가 **따로 배타 생성 기록**으로 남기고 판정 직전에 리뷰에 겹친다 — 리뷰 원본 파일은 고치지 않는다. 남기는 사람은 세션의 사람이거나 대화형 CLI 일 때만(신원 확인됨), 신원 미확인 처리 기록은 게이트가 쓰지 않는다. 열린 필수 지적이 있으면 카드가 reject 를 추천하고 게이트가 `REQUIRED_FINDING_OPEN` 으로 보류한다
+- **사람 검토 기록(human-review)은 리뷰(②)를 대신할 뿐 승인(④)이 아니다** — 머지 게이트 PASS 는 계약 PASS + 적용된 결정 카드 승인의 효력 + 계약 밖 막힘 0개일 때만. 카드 답만 넣어 계약을 한 번 더 판정해 승인 칸을 따로 본다(남는 이유가 있으면 `NO_APPLIED_APPROVAL`)
 
 ## 의존성 & 관계
 - 종료 코드: 0 통과 · 1 통과 아님 · 2 실행·발행 못 함(거절) · 64 사용법
@@ -115,9 +116,10 @@ if (!exclusiveWrite(fileOf(store, rec.cardId, v.version, "answer"), jsonText(eve
 - 임시 책상: `git worktree add --detach`(훅 끔) + 정책 `borrow` 폴더(`node_modules`)를 junction 으로 연결. 끝나면 worktree **전체를 훑어 모든 연결(검사 대상이 이름을 바꾼 것 포함)을 먼저 끊고** 지운다. **연결을 하나라도 못 끊었으면 아무것도 재귀 삭제하지 않고** 남기며 notes 로 알린다(원본 폴더 보호). 정리 실패는 예외가 아니라 notes(`정리 못 함: …`)다
 - 연결한 폴더는 막을 수 없어서 **전후 파일 지문(경로·크기·시각, 최상위 도구 캐시 폴더 `TOOL_CACHE_DIRS` = `.cache`·`.vite`·`.vite-temp`·`.tmp`·`.turbo`·`.parcel-cache` 제외)을 비교**하고, 바뀌었으면 낯선 파일로 적고 `failed` 로 만든다(복구는 못 한다). 서브모듈 변경은 `git status --ignore-submodules=none` 으로 head 의 `ignore = all` 을 무시하고 잡는다
 - 영수증은 **마지막에** 확정한다: 변경 기록 → 로그 → 영수증 순서라 로그 저장이 실패하면 통과 영수증이 남지 않는다
-- 뒤 이슈: ORB-14 가 같은 상태기계(`decisions.ts`)를 웹 답으로 쓴다(세션 인증으로 `identityVerified`) / ORB-15 가 영수증·AI 리뷰·`loadEffectiveDecisionEvents` 를 `judgeMergeGate` 에 넣고 AI 지적 `resolution` 절차를 맡는다
+- 연결: 웹(ORB-14·27)이 같은 상태기계(`decisions.ts`)를 웹 답으로 쓴다(세션 인증으로 `identityVerified`) / 로컬 머지 게이트(ORB-15, `src/merge/`)가 영수증·AI 리뷰(+ 처리 기록)·사람 검토·`loadEffectiveDecisionEvents` 를 `judgeMergeGate` 에 넣고, 판정 해시(`gateHash`)를 본 사람만 병합한다 — 병합은 임시 worktree 의 `merge --no-ff`(훅 끔) 뒤 결과 tree·부모를 확인하고 `update-ref <ref> <new> <old>`(CAS)로만 대상 가지를 옮긴다. 자동 머지는 없다
 
 ## 변경 시 주의사항
+- NEVER 사람 검토 기록·AI "지적 없음"을 병합 승인으로 치지 않는다 — 승인은 적용된 결정 카드 답만(`src/merge/gate.ts` 의 카드 단독 재판정, `NO_APPLIED_APPROVAL`). 판정 해시를 본 뒤 저장소를 다시 읽어 다른 커밋에 기록·병합하지 않는다(`judgeGate` 가 판정에 쓴 범위를 돌려준다)
 - NEVER 접수만 된 답(`answer-received` 만 있고 `answer-applied` 없음)을 머지 게이트 입력에 넣지 않는다 — `loadEffectiveDecisionEvents`. 접수와 적용을 합치지 않는다(합치면 접수~적용 사이 push 가 막히지 않는다)
 - NEVER 손상된 카드(`invalid`)의 이벤트를 게이트 입력에 일부라도 남기지 않는다 — 읽지 못한 새 버전이 옛 승인을 무효로 한 것일 수 있다. 손상을 미발급·`NO_CARD` 로 둘러대지 않는다. 카드·상태기계 코드에 호스트 단어를 주석에도 쓰지 않는다(시험이 파일 전문을 본다)
 - NEVER 결정 답 파일을 덮어쓰지 않는다 — `exclusiveWrite` 로만 만들고 `rename` 으로 바꾸지 않는다(동시 답은 한 건). 접수 거절은 아무것도 쓰지 않는다(만료 기록 제외)

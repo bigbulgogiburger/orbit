@@ -3,6 +3,7 @@
 // 새 커밋 뒤 옛 답의 효력(이 변경 카드에 없음), 안전하지 않은 리비전(-x·a..b·셸 메타 → 400), 다른 프로젝트의 저장소(404).
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
+import { createBudget } from "../../src/budget/budget.ts";
 import { type Person, type Project, addPerson, addRepo, createProject } from "../../src/org/projects.ts";
 import type { CardState } from "../../src/web/gitcards.ts";
 import { cardScenario, commit } from "../runner/helpers.ts";
@@ -14,6 +15,8 @@ async function world(opts: Parameters<typeof cardScenario>[0] = { check: "pass",
   const s = await cardScenario(opts);
   const app = memApp({ home: s.home });
   const owner = addPerson(app, { name: "주인" }, "test");
+  // 리뷰 버튼은 리뷰 에이전트를 부르는 일이라 예산 입장 검사를 거친다(미설정은 통과가 아니다) — "무제한" 을 명시한 전체 예산 위에서 시작한다.
+  createBudget(app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
   const project = addRepo(app, { repoDir: s.dir, actor: "test" });
   const root = (project.repos[0] as Project["repos"][number]).rootCommit;
   const ws = await serve(app);

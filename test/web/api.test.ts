@@ -184,9 +184,9 @@ test("권한: viewer·구성원이 아닌 approver 는 자기를 프로젝트 ap
     assert.equal(ans.status, 403, `${role} 가 스스로 구성원 역할을 올리고(PUT ${up.status}) 승인 카드에 답했다`);
     assert.equal(up.status, 403, `${role} 가 자기 프로젝트 구성원 역할을 바꿨다(owner 만 해야 한다)`);
   }
-  // owner 가 정한 구성원 approver 는 답할 수 있다(위 거절이 길 자체를 막은 것이 아님을 확인).
+  // owner 가 정한 구성원은 답할 수 있다(위 거절이 길 자체를 막은 것이 아님을 확인). 무인 실행 카드는 설정 카드라 그 프로젝트 owner 구성원이어야 한다.
   const member = (await o.post("/api/people", { name: "구성원", role: "approver" })).json as Person;
-  assert.equal((await o.put(`/api/projects/${p.id}/members/${member.id}`, { role: "approver" })).status, 200);
+  assert.equal((await o.put(`/api/projects/${p.id}/members/${member.id}`, { role: "owner" })).status, 200);
   const mc = client(ws, await login(app, ws, member.id));
   assert.equal((await mc.post(`/api/approvals/${card.id}/answer`, { answer: "hold", seenViewHash: card.viewHash })).status, 200);
 });

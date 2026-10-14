@@ -7,12 +7,14 @@ export type CommandResult = { started: boolean; exitCode: number | "unknown"; st
 export const DEFAULT_MAX_OUTPUT = 16 * 1024 * 1024;
 /** 제한 시간이 지나 프로세스 트리를 끊은 뒤, close 를 기다려 주는 시간. */
 export const KILL_GRACE_MS = 2000;
+/** taskkill 자체가 멈춰도 기다리는 상한 — 유예 타이머는 그 전에 이미 걸려 있다. */
+const TASKKILL_TIMEOUT_MS = 5000;
 
 function killTree(child: ChildProcess): void {
   const pid = child.pid;
   if (pid === undefined) return;
   // 종료 보조 프로세스도 부모 환경(토큰·키)을 물려받지 않게 거른 환경으로 띄운다.
-  if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true, env: childEnv(process.env) });
+  if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true, env: childEnv(process.env), timeout: TASKKILL_TIMEOUT_MS });
   else {
     try {
       process.kill(-pid, "SIGKILL");
@@ -43,13 +45,14 @@ export function runCommand(cmd: string, cwd: string, env: Record<string, string>
     let grace: NodeJS.Timeout | undefined;
     const timer = setTimeout(() => {
       timedOut = true;
-      killTree(child);
       // 부모는 이미 끝났는데 남은 자식이 파이프를 쥐고 있으면 close 가 오지 않는다 — 짧은 유예 뒤 파이프를 끊고 돌려준다.
+      // 유예를 먼저 건다: 동기 taskkill 이 오래 걸려도(부하·멈춤) 유예가 늦게 시작되지 않게(Codex ORB-27 r14).
       grace = setTimeout(() => {
         child.stdout?.destroy();
         child.stderr?.destroy();
         finish({ started: true, exitCode: "unknown", stdout, stderr, timedOut: true });
       }, KILL_GRACE_MS);
+      killTree(child);
     }, timeoutSec * 1000);
     const collect = (cur: string, d: string): string => {
       if (cur.length >= maxBytes) {
