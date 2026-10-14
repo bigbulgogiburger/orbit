@@ -332,7 +332,7 @@ export function issueRaiseCard(app: App, incidentId: string, actor: string, newL
       body: t.body,
       options: [
         { answer: "approve", label: `한도 올리고 재개(새 한도: ${fmtMetric(b.metric, n)})`, effect: "적용 직전에 조건을 다시 보고, 맞으면 이 예산의 한도만 바꾸고 이 사건만 풉니다." },
-        { answer: "reject", label: "계속 멈춤", effect: "기록만 합니다. 창이 넘어가면 저절로 풀려요." },
+        { answer: "reject", label: "계속 멈춤", effect: b.limit > 0 ? "기록만 합니다. 창이 넘어가면 저절로 풀려요." : "기록만 합니다. 한도가 0 이라 창이 넘어가도 저절로 풀리지 않아요." },
         { answer: "hold", label: "보류", effect: "보류로만 기록합니다." },
       ],
       recommend: null,
@@ -362,16 +362,47 @@ function ensureRaiseCard(app: App, inc: Incident): void {
   issueRaiseCard(app, inc.id, "system");
 }
 
-function hardReached(app: App, b: Budget, used: number, now: Date): Incident {
+/** 이 창에 모르는 값(토큰 예산의 사용량·금액 예산의 가격)이 있으면 그 이름 — 한도 올리기 카드도 적용 때 낡음으로 막혀(raiseStaleReason) 창이 끝나야 풀린다. */
+function unknownInWindow(b: Budget, u: ReturnType<typeof usageOfBudget>): "사용량" | "가격" | null {
+  return b.metric === "tokens" && u.unknownUsage > 0 ? "사용량" : b.metric === "usd" && u.unpriced > 0 ? "가격" : null;
+}
+
+const windowEndText = (u: ReturnType<typeof usageOfBudget>): string => `${u.end.slice(0, 10)} 0시(UTC)`;
+
+/** 모르는 값 때문에 카드로도 못 풀 때 언제·어떻게 풀리는지. 한도 0 은 새 창에서도 0 ≥ 0 이라 저절로 풀리지 않는다 — 그때는 카드로 올린다. */
+function stuckTail(b: Budget, u: ReturnType<typeof usageOfBudget>, polite: boolean): string {
+  const end = windowEndText(u);
+  if (b.limit > 0) return polite ? `창이 끝나는 ${end}에 풀려요` : `창이 끝나는 ${end}에 풀린다`;
+  return polite ? `창이 끝나는 ${end} 뒤에 승인 카드로 한도를 올릴 수 있어요` : `창이 끝나는 ${end} 뒤에 승인 카드로 한도를 올릴 수 있다`;
+}
+
+/**
+ * 사용량 모름으로 막는(멈춤) 토큰 예산을 창마다 한 번 알린다. 원장이 바뀔 때와 실제로 막을 때(정책을 나중에 만들거나 멈춤으로 바꾼 경우) 둘 다 부른다.
+ * hard 사건 중에는 부르지 않는다 — 그때 '알림만으로 바꾸기'는 막혀 있고, 안내는 hard 알림이 한다.
+ */
+function notifyUnknownUsage(app: App, b: Budget, u: ReturnType<typeof usageOfBudget>): void {
+  notify(app, {
+    projectId: scopeProjectId(app, b),
+    kind: "budget",
+    severity: "warn",
+    title: `${scopeName(app, b)}: 사용량을 모르는 run 이 있어 토큰 예산이 새 위임을 막아요`,
+    body: `사용량을 모르는 run 은 0 토큰으로 치지 않아요 — 기다려도 이 창이 끝나는 ${windowEndText(u)} 전에는 풀리지 않아요. 지금 돌리려면 이 예산을 '알림만'으로 바꾸거나 토큰 대신 실행 횟수·걸린 시간 예산을 쓰세요.`,
+    ref: "#/budget",
+    dedupeKey: `budget:${b.id}:${u.windowKey}:unknown-usage`,
+  });
+}
+
+function hardReached(app: App, b: Budget, u: ReturnType<typeof usageOfBudget>, now: Date): Incident {
   const wk = windowKey(b.window, now);
   const { incident, created } = openIncident(app, b, wk, "hard");
   if (created) {
+    const what = unknownInWindow(b, u);
     notify(app, {
       projectId: scopeProjectId(app, b),
       kind: "budget",
       severity: "urgent",
       title: `${scopeName(app, b)}: 예산 한도에 닿아 새 위임을 멈췄어요`,
-      body: `${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]} — 사용 ${fmtMetric(b.metric, used)} / 한도 ${fmtMetric(b.metric, b.limit)}. 승인 카드에서 한도를 올리고 재개할 수 있어요.`,
+      body: `${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]} — 사용 ${fmtMetric(b.metric, u.used)} / 한도 ${fmtMetric(b.metric, b.limit)}. ${what === null ? "승인 카드에서 한도를 올리고 재개할 수 있어요." : `${what}을 모르는 run 이 이 창에 있어 지금은 한도를 올리는 카드도 적용되지 않아요 — ${stuckTail(b, u, true)}.`}`,
       ref: "#/budget",
       dedupeKey: `budget:${b.id}:${wk}:hard:${incident.id}`,
     });
@@ -398,7 +429,7 @@ export function evaluateBudget(app: App, b: Budget, now: Date): void {
     });
   }
   if (u.used >= b.limit) {
-    if (b.hardStop) hardReached(app, b, u.used, now);
+    if (b.hardStop) hardReached(app, b, u, now);
     else
       notify(app, {
         projectId: pid,
@@ -411,6 +442,7 @@ export function evaluateBudget(app: App, b: Budget, now: Date): void {
       });
     return;
   }
+  if (b.metric === "tokens" && u.unknownUsage > 0 && b.hardStop && openHardNow(app, b, now) === null) notifyUnknownUsage(app, b, u);
   if (b.limit > 0 && u.used >= (b.limit * b.softPct) / 100) {
     openIncident(app, b, wk, "soft");
     notify(app, {
@@ -451,12 +483,13 @@ export function rollWindows(app: App, now: Date): number {
     n++;
     audit(app, "system", "budget.resolve", inc.budgetId, { incidentId: inc.id, why: b === null ? "deleted" : "window" });
     if (b !== null && inc.level === "hard") {
+      // 한도 0 은 새 창에서도 0 ≥ 0 이라 다시 멈춘다 — "풀렸어요"라고 하지 않는다.
       notify(app, {
         projectId: scopeProjectId(app, b),
         kind: "budget",
         severity: "info",
-        title: `${scopeName(app, b)}: 예산 창이 넘어가 멈춤이 풀렸어요`,
-        body: `${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]} — ${inc.windowKey} 창이 끝났어요.`,
+        title: b.limit > 0 ? `${scopeName(app, b)}: 예산 창이 넘어가 멈춤이 풀렸어요` : `${scopeName(app, b)}: 예산 창이 넘어갔지만 한도가 0 이라 계속 멈춰요`,
+        body: `${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]} — ${inc.windowKey} 창이 끝났어요.${b.limit > 0 ? "" : " 새 위임을 하려면 승인 카드로 한도를 올리세요."}`,
         ref: "#/budget",
         dedupeKey: `budget:${b.id}:${inc.windowKey}:rolled:${inc.id}`,
       });
@@ -471,7 +504,7 @@ export function rollWindows(app: App, now: Date): number {
 const no = (code: string, reason: string): Admission => ({ ok: false, code, reason });
 
 /**
- * 예산 입장 검사(두뇌를 부르는 일 — 위임·리뷰). 순서: ① 미설정 ② hard(닿음·열린 사건) ③ 가격 모름(usd) ④ 동시 입장(runs 예약·미정산).
+ * 예산 입장 검사(두뇌를 부르는 일 — 위임·리뷰). 순서: ① 미설정 ② hard(닿음·열린 사건) ③ 가격 모름(usd) ④ 사용량 모름(tokens) ⑤ 동시 입장(runs 예약·미정산).
  * 무제한 정책은 스스로 막지 않지만, 같은 범위의 다른 한도 정책은 그대로 본다. hardStop 이 꺼진 정책은 알림만 한다.
  */
 export function budgetAdmission(app: App, r: AdmissionRequest): Admission {
@@ -486,17 +519,31 @@ export function budgetAdmission(app: App, r: AdmissionRequest): Admission {
   for (const b of gating) {
     const u = usage.get(b.id) as ReturnType<typeof usageOfBudget>;
     const open = openHardNow(app, b, now);
+    // 모르는 값이 창에 있으면 카드로도 못 푼다 — 될 수 없는 길을 안내하지 않는다.
+    const what = unknownInWindow(b, u);
+    const stuck = what === null ? null : `${what}을 모르는 run 이 이 창에 있어 지금은 한도를 올리는 카드도 적용되지 않는다 — ${stuckTail(b, u, false)}`;
     if (open !== null) {
       ensureRaiseCard(app, open);
-      return no("BUDGET_HARD", `예산 한도에 닿아 멈춰 있다(${label(b)}) — 승인 카드로 한도를 올리고 재개하세요`);
+      return no("BUDGET_HARD", `예산 한도에 닿아 멈춰 있다(${label(b)}) — ${stuck ?? "승인 카드로 한도를 올리고 재개하세요"}`);
     }
     if (u.used >= b.limit) {
-      hardReached(app, b, u.used, now);
-      return no("BUDGET_HARD", `예산 한도에 닿았다(${label(b)}: ${fmtMetric(b.metric, u.used)} / ${fmtMetric(b.metric, b.limit)})`);
+      hardReached(app, b, u, now);
+      return no("BUDGET_HARD", `예산 한도에 닿았다(${label(b)}: ${fmtMetric(b.metric, u.used)} / ${fmtMetric(b.metric, b.limit)})${stuck === null ? "" : ` — ${stuck}`}`);
     }
   }
   for (const b of gating) {
     if (b.metric === "usd" && (usage.get(b.id)?.unpriced ?? 0) > 0) return no("BUDGET_UNPRICED", `가격 모르는 사용량이 있어 금액 예산을 셀 수 없다(${label(b)}) — 0원으로 치지 않는다`);
+  }
+  // 사용량 모름은 기다려도 풀리지 않는다 — 원장에 이미 들어간 모르는 값이라, 창이 끝나야 지나간다.
+  for (const b of gating) {
+    const u = usage.get(b.id) as ReturnType<typeof usageOfBudget>;
+    if (b.metric === "tokens" && u.unknownUsage > 0) {
+      notifyUnknownUsage(app, b, u);
+      return no(
+        "BUDGET_UNKNOWN_USAGE",
+        `사용량을 모르는 run ${u.unknownUsage}건이 이 창에 있어 토큰 사용량을 셀 수 없다(${label(b)}) — 0 으로 치지 않으니 기다려도 창이 끝나는 ${windowEndText(u)} 전에는 풀리지 않는다. 지금 돌리려면 이 예산을 '알림만'으로 바꾸거나 토큰 대신 실행 횟수·걸린 시간 예산을 쓰세요`,
+      );
+    }
   }
   const exclude = { runId: r.runId ?? null, workItemId: r.kind === "delegate" ? (r.workItemId ?? null) : null };
   for (const b of gating) {
@@ -504,7 +551,7 @@ export function budgetAdmission(app: App, r: AdmissionRequest): Admission {
     const pending = unsettledRuns(app, refOf(b), exclude).length;
     if (b.metric === "runs") {
       if (u.used + pending + 1 > b.limit) return no("BUDGET_RESERVED", `도는 run 까지 세면 실행 횟수 한도가 찬다(${label(b)}: 사용 ${u.used} + 도는 ${pending} + 이번 1 > ${b.limit})`);
-    } else if (pending > 0 || (b.metric === "tokens" && u.unknownUsage > 0)) {
+    } else if (pending > 0) {
       return no("BUDGET_UNSETTLED", `정산 안 된 run 이 있어 ${METRIC_LABEL[b.metric]} 사용량을 모른다(${label(b)}) — 끝나 원장에 들어간 뒤 다시 시도하세요`);
     }
   }
@@ -568,7 +615,7 @@ registerApprovalKind("budget-raise", {
 
 // ── 화면 묶음 ──
 
-export type BudgetState = "unlimited" | "ok" | "soft" | "hard" | "unpriced" | "unsettled" | "over";
+export type BudgetState = "unlimited" | "ok" | "soft" | "hard" | "unpriced" | "unknown-usage" | "unsettled" | "over";
 
 export type BudgetView = Budget & {
   scopeName: string;
@@ -605,11 +652,13 @@ export function budgetView(app: App, b: Budget, now: Date): BudgetView {
         ? "over"
         : b.metric === "usd" && u.unpriced > 0
           ? "unpriced"
-          : b.metric !== "runs" && (pending > 0 || (b.metric === "tokens" && u.unknownUsage > 0))
-            ? "unsettled"
-            : b.limit > 0 && u.used >= (b.limit * b.softPct) / 100
-              ? "soft"
-              : "ok";
+          : b.metric === "tokens" && u.unknownUsage > 0
+            ? "unknown-usage"
+            : b.metric !== "runs" && pending > 0
+              ? "unsettled"
+              : b.limit > 0 && u.used >= (b.limit * b.softPct) / 100
+                ? "soft"
+                : "ok";
   return {
     ...b,
     scopeName: scopeName(app, b),

@@ -5,6 +5,9 @@ import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { createBudget } from "../../src/budget/budget.ts";
 import { type Person, type Project, addPerson, addRepo, createProject } from "../../src/org/projects.ts";
+import { readContext } from "../../src/runner/context.ts";
+import { saveResolution } from "../../src/runner/resolutions.ts";
+import { loadReviews } from "../../src/runner/store.ts";
 import type { CardState } from "../../src/web/gitcards.ts";
 import { cardScenario, commit } from "../runner/helpers.ts";
 import { cleanup, client, login, memApp, serve } from "./helpers.ts";
@@ -121,6 +124,30 @@ test("git 카드: 새 커밋 뒤에는 새 변경의 카드라 옛 답은 이 �
   const back = (await o.get(`${base}/card?head=${s.head}&base=${s.base}`)).json as CardState;
   assert.equal(back.cardId, c0.cardId);
   assert.deepEqual(back.versions?.map((v) => [v.state, v.applied, v.fresh]), [["APPLIED", true, true]]);
+});
+
+test("reject: 카드를 낸 뒤 근거가 바뀌면(사람이 필수 지적을 처리) 옛 화면 해시로 웹에서 답할 수 없다 — CLI 처럼 지금 화면과 비교한다(VIEW_CHANGED, 기록 없음)", async () => {
+  const { s, o, base } = await world({ check: "pass", review: "required-only" });
+  const c0 = (await o.get(`${base}/card`)).json as CardState;
+  assert.equal(c0.view?.recommend.answer, "reject");
+  await o.post(`${base}/card/issue`);
+  const read = readContext({ repoDir: s.dir, home: s.home, base: s.base, head: s.head });
+  assert.ok(read.ok);
+  if (!read.ok) throw new Error("unreachable");
+  const rv = loadReviews(read.ctx.store).reviews[0];
+  assert.ok(rv !== undefined);
+  saveResolution(read.ctx.store, { schemaVersion: 0, reviewId: rv.id, findingId: "f1", resolution: { kind: "accepted", reason: "의도한 동작" }, by: { name: "주인", identityVerified: true }, at: new Date().toISOString() });
+  const c1 = (await o.get(`${base}/card`)).json as CardState;
+  assert.notEqual(c1.viewHash, c0.viewHash, "처리 전후 카드 화면이 같다");
+  assert.notEqual(c1.view?.recommend.answer, "reject", "처리했는데 거절을 추천한다");
+  const old = await o.post(`${base}/card/answer`, { answer: "approve", seenViewHash: c0.viewHash, cardId: c0.cardId });
+  assert.equal(old.status, 409, `옛 화면을 보고 누른 답이 접수됐다: ${old.text}`);
+  assert.match(old.text, /VIEW_CHANGED/);
+  assert.deepEqual(((await o.get(`${base}/card`)).json as CardState).versions?.map((v) => [v.state, v.answer]), [["OPEN", null]], "409 인데 답이 남았다");
+  // 새 화면으로 새 카드 버전을 받으면 답할 수 있다
+  const iss = (await o.post(`${base}/card/issue`)).json as { version: number };
+  assert.equal(iss.version, 2);
+  assert.equal((await o.post(`${base}/card/answer`, { answer: "approve", seenViewHash: c1.viewHash, cardId: c1.cardId })).status, 200);
 });
 
 // 아래 거절 시험들은 아무것도 만들지 않으므로 저장소 하나를 같이 쓴다(만들었다면 마지막 시험이 잡는다).

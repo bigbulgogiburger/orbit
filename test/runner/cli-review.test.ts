@@ -1,9 +1,12 @@
 // orbit review (ORB-13) CLI 시험 — 종료 코드·출력·JSON. 가짜 에이전트(fake-agent.mjs)를 agents.json 으로 연결한다.
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { after } from "node:test";
 import { EXIT, main } from "../../src/cli/main.ts";
+import { readContext } from "../../src/runner/context.ts";
+import { saveResolution } from "../../src/runner/resolutions.ts";
+import { loadReviews } from "../../src/runner/store.ts";
 import { type AgentSetup, cleanupAll, commit, initRepo, projectFiles, tapScript, tmp, writeAgents } from "./helpers.ts";
 
 after(cleanupAll);
@@ -117,6 +120,59 @@ test("review status: 기록 없으면 [미실행] 1 → 지적 없음이면 0(�
   const j = JSON.parse(old.out) as { state: string; staleReason: string };
   assert.equal(j.state, "STALE");
   assert.equal(j.staleReason, "STALE_TREE");
+});
+
+test("review status: 사람이 처리한 필수 지적은 열림으로 세지 않는다(머지 게이트·결정 카드와 같은 기준) — 신원 확인 안 된 처리는 세지 않는다", async () => {
+  const p = await approved("findings");
+  await orbit(["review", "run", "--base", p.base, "--head", p.head], p.dir, p.home);
+  const before = await orbit(["review", "status", "--base", p.base, "--head", p.head], p.dir, p.home);
+  assert.match(before.out, /지적 2개 \(필수 1개 열림\)/);
+  const read = readContext({ repoDir: p.dir, home: p.home, base: p.base, head: p.head });
+  assert.ok(read.ok);
+  if (!read.ok) throw new Error("unreachable");
+  const rv = loadReviews(read.ctx.store).reviews[0];
+  assert.ok(rv !== undefined);
+  saveResolution(read.ctx.store, { schemaVersion: 0, reviewId: rv.id, findingId: "f1", resolution: { kind: "fixed", reason: "고쳤다" }, by: { name: "사람", identityVerified: true }, at: new Date().toISOString() });
+  const after = await orbit(["review", "status", "--base", p.base, "--head", p.head], p.dir, p.home);
+  assert.match(after.out, /지적 2개 \(필수 0개 열림\)/, "처리한 필수 지적을 열림으로 셌다");
+  writeFileSync(join(read.ctx.store.dir, "resolutions", "x.y.json"), "{ 망가짐");
+  const broken = await orbit(["review", "status", "--base", p.base, "--head", p.head, "--json"], p.dir, p.home);
+  assert.deepEqual((JSON.parse(broken.out) as { invalidResolutions: string[] }).invalidResolutions, ["x.y.json"], "읽지 못한 처리 기록을 숨겼다");
+
+  const q = await approved("findings");
+  await orbit(["review", "run", "--base", q.base, "--head", q.head], q.dir, q.home);
+  const qr = readContext({ repoDir: q.dir, home: q.home, base: q.base, head: q.head });
+  assert.ok(qr.ok);
+  if (!qr.ok) throw new Error("unreachable");
+  const qv = loadReviews(qr.ctx.store).reviews[0];
+  assert.ok(qv !== undefined);
+  saveResolution(qr.ctx.store, { schemaVersion: 0, reviewId: qv.id, findingId: "f1", resolution: { kind: "accepted", reason: "몰래" }, by: { name: "누군가", identityVerified: false }, at: new Date().toISOString() });
+  assert.match((await orbit(["review", "status", "--base", q.base, "--head", q.head], q.dir, q.home)).out, /필수 1개 열림/, "신원 확인 안 된 처리를 처리로 쳤다");
+});
+
+test("reject: review status 는 카드·머지 게이트처럼 맞는 리뷰 전부를 센다 — 앞선 열린 필수 지적을 나중의 깨끗한 리뷰가 가리지 못하고, 읽지 못한 처리 기록이 있으면 0(통과)으로 끝내지 않는다", async () => {
+  const answers = join(tmp("orbit-ans-"), "answers.json");
+  writeFileSync(answers, JSON.stringify([{ required: true, text: "막아야 하는 문제" }]));
+  const p = await approved("file", { arg: answers });
+  await orbit(["review", "run", "--base", p.base, "--head", p.head], p.dir, p.home);
+  writeFileSync(answers, JSON.stringify([]));
+  await orbit(["review", "run", "--base", p.base, "--head", p.head], p.dir, p.home);
+  const st = await orbit(["review", "status", "--base", p.base, "--head", p.head], p.dir, p.home);
+  assert.equal(st.code, EXIT.notPass, "앞선 열린 필수 지적을 깨끗한 새 리뷰가 가렸다");
+  assert.match(st.out, /\[지적\]/);
+  assert.match(st.out, /필수 1개 열림/);
+
+  const c = await approved("clean");
+  await orbit(["review", "run", "--base", c.base, "--head", c.head], c.dir, c.home);
+  assert.equal((await orbit(["review", "status", "--base", c.base, "--head", c.head], c.dir, c.home)).code, EXIT.ok);
+  const cr = readContext({ repoDir: c.dir, home: c.home, base: c.base, head: c.head });
+  assert.ok(cr.ok);
+  if (!cr.ok) throw new Error("unreachable");
+  mkdirSync(join(cr.ctx.store.dir, "resolutions"), { recursive: true });
+  writeFileSync(join(cr.ctx.store.dir, "resolutions", "x.y.json"), "{ 망가짐");
+  const broken = await orbit(["review", "status", "--base", c.base, "--head", c.head], c.dir, c.home);
+  assert.equal(broken.code, EXIT.notPass, "읽지 못한 처리 기록이 있는데 0 으로 끝났다");
+  assert.match(broken.out, /읽지 못한 처리 기록: x\.y\.json/);
 });
 
 test("review list: 기록과 최신/오래됨 여부를 보인다", async () => {

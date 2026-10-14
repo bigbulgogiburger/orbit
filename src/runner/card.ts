@@ -6,8 +6,8 @@ import { loadAgents, pickAgent } from "./agents.ts";
 import { changeOf } from "./change.ts";
 import { type RepoContext, buildCurrent, resolvePolicyFor } from "./context.ts";
 import { reviewCurrent } from "./review.ts";
-import { freshnessOf, sameRepo } from "../contract/freshness.ts";
-import { REVIEW_LABEL, type ReviewState, reviewStatusOf } from "./review-status.ts";
+import { loadResolutions, withResolutions } from "./resolutions.ts";
+import { type ReviewState, liveReviewStatusOf } from "./review-status.ts";
 import { type StatusState, statusOf } from "./status.ts";
 import { loadReceipts, loadReviews } from "./store.ts";
 import { type AnswerEvent, type AppliedEvent, type CardState, CARD_STATE_LABEL, cardIdOf, targetOf } from "./decisions.ts";
@@ -69,31 +69,33 @@ export function assessCard(ctx: RepoContext, home: string, agentName?: string): 
   const checkedScope = checks.state === "PASS" && receipt !== undefined ? [...receipt.scope] : [];
 
   const reviews = loadReviews(ctx.store);
+  // 사람이 "고쳤음·수용" 으로 처리한 지적은 머지 게이트처럼 겹쳐 본다 — 게이트는 처리됐다는데 카드는 열려 있다고 하지 않게.
+  const resolutions = loadResolutions(ctx.store);
   let aiView: CardView["ai"] = { state: "UNKNOWN", label: "[알 수 없음]", reviewId: null, total: 0, requiredOpen: 0, staleReason: null, reason: "에이전트 설정을 읽지 못해 AI 리뷰 상태를 알 수 없다", findings: [] };
   try {
     const profile = pickAgent(loadAgents(home), agentName);
     if (profile !== undefined) {
       const cur = reviewCurrent(ctx, profile);
-      const s = reviewStatusOf(reviews.reviews, cur);
-      aiView = { state: s.state, label: s.label, reviewId: s.reviewId, total: s.findings.total, requiredOpen: s.findings.requiredOpen, staleReason: s.staleReason, reason: s.reason === null ? null : clean(s.reason), findings: [] };
-      if (s.state === "FINDINGS" || s.state === "NO_FINDINGS") {
-        // 머지 게이트는 지금 값과 맞는 AI 리뷰 전부의 열린 필수 지적을 센다 — 카드도 같은 기준이어야 앞선 필수 지적을 깨끗한 새 리뷰가 가리지 못한다.
-        const live = reviews.reviews
-          .filter((r) => sameRepo(r.subject.repo, cur.repo) && freshnessOf(r, cur).fresh)
-          .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.id < b.id ? 1 : -1));
-        const all = live.flatMap((r) => r.findings);
-        aiView.total = all.length;
-        aiView.requiredOpen = all.filter((f) => f.required && f.resolution === null).length;
-        aiView.state = all.length > 0 ? "FINDINGS" : "NO_FINDINGS";
-        aiView.label = REVIEW_LABEL[aiView.state];
-        aiView.findings = all.slice(0, 10).map((f) => ({ id: f.id, required: f.required, text: clean(f.text) }));
-      }
+      // 머지 게이트·CLI 와 같은 기준 — 맞는 리뷰 전부에 사람의 처리(고쳤음·수용)를 겹쳐 센다. 앞선 필수 지적을 깨끗한 새 리뷰가 가리지 못하고, 처리한 지적을 열림으로 세지 않는다.
+      const s = liveReviewStatusOf(withResolutions(reviews.reviews, resolutions.items), cur);
+      aiView = {
+        state: s.state,
+        label: s.label,
+        reviewId: s.reviewId,
+        total: s.findings.total,
+        requiredOpen: s.findings.requiredOpen,
+        staleReason: s.staleReason,
+        reason: s.reason === null ? null : clean(s.reason),
+        findings: s.live
+          .slice(0, 10)
+          .map((f) => ({ id: f.id, required: f.required, text: `${clean(f.text)}${f.resolution === null ? "" : ` (사람이 '${f.resolution.kind === "fixed" ? "고쳤음" : "수용"}'으로 처리)`}` })),
+      };
     }
   } catch {
     // 위 기본값(알 수 없음)을 그대로 쓴다 — 빈틈으로 보인다.
   }
 
-  const invalidFiles = [...receipts.invalid, ...reviews.invalid];
+  const invalidFiles = [...receipts.invalid, ...reviews.invalid, ...resolutions.invalid.map((n) => `resolutions/${n}`)];
   const gaps: string[] = [];
   switch (checks.state) {
     case "PASS":

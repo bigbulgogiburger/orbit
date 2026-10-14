@@ -21,6 +21,7 @@ const STATE_TEXT: Readonly<Record<BudgetView["state"], string>> = {
   hard: "한도 — 멈춤",
   over: "한도 넘음(알림만)",
   unpriced: "가격 모름 — 막힘",
+  "unknown-usage": "사용량 모름 — 창 끝까지 못 셈",
   unsettled: "미정산 run — 막힘",
 };
 

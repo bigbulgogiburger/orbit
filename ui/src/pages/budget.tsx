@@ -67,6 +67,7 @@ const POLICY_STATE: Record<string, StateMeta> = {
   hard: { sym: "■", text: "한도 — 위임 멈춤", tone: "bad" },
   over: { sym: "▲", text: "한도 넘음(알림만)", tone: "warn" },
   unpriced: { sym: "?", text: "가격 모름 — 막힘", tone: "bad" },
+  "unknown-usage": { sym: "?", text: "사용량 모름 — 창 끝까지 못 셈", tone: "bad" },
   unsettled: { sym: "◇", text: "미정산 run — 막힘", tone: "warn" },
 };
 const COST_TONE: Record<string, ToneName> = { reported: "ok", estimated: "info", unpriced: "warn", subscription: "brand", none: "muted" };
@@ -107,7 +108,7 @@ function LimitBar({ p }: { p: Policy }) {
         aria-label={`사용 ${fmt(p.metric, p.used)} / 한도 ${fmt(p.metric, p.limit)}`}
         className={cn(
           "h-2.5",
-          (p.state === "hard" || p.state === "unpriced") && "[&_[data-slot=progress-indicator]]:bg-bad",
+          (p.state === "hard" || p.state === "unpriced" || p.state === "unknown-usage") && "[&_[data-slot=progress-indicator]]:bg-bad",
           (p.state === "soft" || p.state === "over" || p.state === "unsettled") && "[&_[data-slot=progress-indicator]]:bg-warn",
         )}
       />

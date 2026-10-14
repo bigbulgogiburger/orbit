@@ -6,7 +6,9 @@ import test, { after } from "node:test";
 import { type Assessment, type CardView, assessCard, renderCard, viewHash } from "../../src/runner/card.ts";
 import { readContext } from "../../src/runner/context.ts";
 import { git } from "../../src/runner/git.ts";
+import { saveResolution } from "../../src/runner/resolutions.ts";
 import { runReview } from "../../src/runner/review.ts";
+import { loadReviews } from "../../src/runner/store.ts";
 import { cleanupAll, cardScenario, commit, tmp, writeAgents } from "./helpers.ts";
 
 after(cleanupAll);
@@ -182,6 +184,42 @@ test("앞선 열린 필수 지적을 나중의 깨끗한 리뷰가 가리지 못
   assert.equal(a.view.recommend.answer, "reject");
   assert.match(a.view.recommend.reason, /열린 필수 지적이 1건/);
   assert.match(renderCard(a.view, progress()), /\[필수\] 막아야 하는 문제/);
+});
+
+test("reject: 사람이 처리한 필수 지적(고쳤음·수용)을 머지 게이트처럼 겹쳐 본다 — 처리했는데 카드가 '열린 필수 지적 · 거절 추천'으로 남지 않는다. 신원 확인 안 된 처리·읽지 못한 처리 기록은 처리로 치지 않는다", async () => {
+  const resolve = (s: Scn, identityVerified: boolean) => {
+    const read = readContext({ repoDir: s.dir, home: s.home, base: s.base, head: s.head });
+    assert.ok(read.ok);
+    if (!read.ok) throw new Error("unreachable");
+    const rv = loadReviews(read.ctx.store).reviews[0];
+    const f = rv?.findings.find((x) => x.required);
+    assert.ok(rv !== undefined && f !== undefined);
+    assert.equal(saveResolution(read.ctx.store, { schemaVersion: 0, reviewId: rv.id, findingId: f.id, resolution: { kind: "accepted", reason: "의도한 동작" }, by: { name: "사람", identityVerified }, at: new Date().toISOString() }), true);
+    return read.ctx.store;
+  };
+  const s = await cardScenario({ check: "pass", review: "required-only" });
+  const before = assess(s);
+  assert.equal(before.view.ai.requiredOpen, 1);
+  resolve(s, true);
+  const after = assess(s);
+  assert.equal(after.view.ai.requiredOpen, 0, "처리한 필수 지적을 열림으로 셌다");
+  assert.notEqual(after.view.recommend.answer, "reject", "처리했는데 거절을 추천했다");
+  assert.doesNotMatch(after.view.recommend.reason, /열린 필수 지적/);
+  assert.match(renderCard(after.view, progress()), /- f1 \[필수\] 막아야 하는 문제 \(사람이 '수용'으로 처리\)/);
+  assert.notEqual(viewHash(after.view), viewHash(before.view), "처리 전후 카드 화면이 같다 — 옛 카드에 답이 들어간다");
+
+  const u = await cardScenario({ check: "pass", review: "required-only" });
+  resolve(u, false);
+  const unverified = assess(u);
+  assert.equal(unverified.view.ai.requiredOpen, 1, "신원 확인 안 된 처리를 처리로 쳤다");
+  assert.equal(unverified.view.recommend.answer, "reject");
+
+  const bad = await cardScenario({ check: "pass", review: "required-only" });
+  const store = resolve(bad, true);
+  writeFileSync(join(store.dir, "resolutions", "x.y.json"), "{ 망가짐");
+  const broken = assess(bad);
+  assert.match(broken.view.gaps.join("\n"), /읽지 못한 기록 1건: resolutions\/x\.y\.json/);
+  assert.notEqual(broken.view.recommend.answer, "approve", "읽지 못한 처리 기록이 있는데 승인을 추천했다");
 });
 
 export type { CardView };
