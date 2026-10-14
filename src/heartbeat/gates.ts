@@ -1,0 +1,120 @@
+// 하트비트가 끼우는 문 — 입장 검사 두 개(ESTOP·무인 실행 조건)와 승인 카드 종류 하나(heartbeat-stuck).
+// 모듈을 읽는 순간 등록한다(데몬·웹·CLI 어디서 읽어도 같은 한 번).
+import { type Approval, issueApproval, registerApprovalKind } from "../approvals/approvals.ts";
+import type { App } from "../core/app.ts";
+import { all, one } from "../core/db.ts";
+import { registerAdmission } from "../core/hooks.ts";
+import { getAgent, holdAgent, releaseAgent } from "../org/agents.ts";
+import { getProject } from "../org/projects.ts";
+import { estopState } from "./estop.ts";
+import { clearStrikes, resetHeldPickups } from "./store.ts";
+
+/** 담당 에이전트가 같은 일에서 막혀 사람에게 넘길 때 거는 멈춤 사유. */
+export const STUCK_HOLD = "heartbeat-stuck";
+export const NO_ISOLATED = "no_isolated_executor";
+
+export type Unattended = { ok: boolean; isolated: boolean; allowLocal: boolean; reason: string };
+
+const tableExists = (app: App, name: string): boolean => one(app.db, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", name) !== undefined;
+
+/**
+ * 그 프로젝트의 실행 장소가 격리 장소인가. exec_locations 표(ORB-33)가 없으면 격리 없음으로 본다.
+ * 표 모양을 모르는 채로 읽으므로 isolated 칸이 없거나 읽다 오류가 나면 격리 없음이다(fail-closed). local 은 늘 격리 아님.
+ * 이름이 id·name 여러 줄에 걸리면(모호함) 걸린 줄이 모두 격리일 때만 격리로 본다 — 아무 줄 하나를 골라 열지 않는다.
+ */
+function isolatedLocation(app: App, location: string): boolean {
+  if (location === "local" || !tableExists(app, "exec_locations")) return false;
+  try {
+    const cols = all<{ name: string }>(app.db, "PRAGMA table_info(exec_locations)").map((c) => c.name);
+    if (!cols.includes("isolated")) return false;
+    const keys = ["id", "name"].filter((c) => cols.includes(c));
+    if (keys.length === 0) return false;
+    const rows = all<Record<string, unknown>>(app.db, `SELECT * FROM exec_locations WHERE ${keys.map((k) => `${k} = ?`).join(" OR ")} LIMIT 20`, ...keys.map(() => location));
+    if (rows.length === 0) return false;
+    return rows.every((r) => !(cols.includes("kind") && r.kind === "local") && Number(r.isolated) === 1);
+  } catch {
+    return false;
+  }
+}
+
+/** 사람 없이 이 프로젝트에서 코드를 돌려도 되는가(G4) — 격리 실행 장소가 있거나, "무인 로컬 실행 허용" 카드가 적용됐을 때만. */
+export function unattendedOf(app: App, projectId: string | null): Unattended {
+  if (projectId === null) return { ok: false, isolated: false, allowLocal: false, reason: "프로젝트가 없는 무인 실행은 하지 않는다" };
+  let p;
+  try {
+    p = getProject(app, projectId);
+  } catch {
+    return { ok: false, isolated: false, allowLocal: false, reason: "프로젝트를 찾지 못했다" };
+  }
+  // 보관한 프로젝트는 무인으로 돌리지 않는다 — 보관 전에 접수된 wake·재시도가 남아 있어도.
+  if (p.archived) return { ok: false, isolated: false, allowLocal: false, reason: "보관한 프로젝트라 무인 실행을 하지 않는다" };
+  const isolated = isolatedLocation(app, p.execLocation);
+  const allowLocal = p.allowUnattendedLocal;
+  if (isolated) return { ok: true, isolated, allowLocal, reason: "격리 실행 장소에서 돈다" };
+  if (allowLocal) return { ok: true, isolated, allowLocal, reason: "무인 로컬 실행 허용 카드가 적용됐다(격리 아님)" };
+  return { ok: false, isolated, allowLocal, reason: "격리 실행 장소도, 적용된 무인 로컬 실행 허용 카드도 없다 — 검사는 사람이 누르세요" };
+}
+
+// ESTOP — 자동(auto) 일만 막는다. 사람이 직접 누른 검사·위임은 막지 않는다.
+registerAdmission("estop", (app, r) => {
+  if (r.trigger !== "auto") return { ok: true };
+  const s = estopState(app.home);
+  if (!s.on) return { ok: true };
+  return { ok: false, code: "ESTOP", reason: s.broken ? (s.problem ?? "ESTOP 파일을 읽지 못해 멈춘 것으로 본다") : "모두 멈춤(ESTOP) 중 — 새 자동 실행을 시작하지 않는다" };
+});
+
+// 무인 실행 조건 — 자동(auto)으로 시작하는 감시(검사)·위임·루틴(custom)에만 건다. 리뷰(저장소를 주지 않음)는 대상이 아니다.
+registerAdmission("unattended", (app, r) => {
+  if (r.trigger !== "auto" || !(r.kind === "watch" || r.kind === "delegate" || r.kind === "routine")) return { ok: true };
+  const u = unattendedOf(app, r.projectId);
+  return u.ok ? { ok: true } : { ok: false, code: NO_ISOLATED, reason: u.reason };
+});
+
+// 막힘 카드 — 연속으로 끝나지 못하면 담당 에이전트를 멈춰 두고 사람에게 묻는다. "다시 시도" 만 효과가 있고, "멈춤" 은 그대로 둔다(기록만).
+// 담당을 자동으로 바꾸지 않는다.
+registerApprovalKind("heartbeat-stuck", {
+  label: "막힌 담당 에이전트",
+  // 멈춘 담당 에이전트를 다시 돌리는 설정 변경이다 — 프로젝트 owner 만 답·적용(Codex r2).
+  answerBy: "manage",
+  staleReason: (app, a) => {
+    try {
+      const agent = getAgent(app, String(a.payload.agentId));
+      if (agent.status === "retired") return "에이전트가 은퇴했다";
+      return agent.holds.includes(STUCK_HOLD) ? null : "이미 멈춤이 풀렸다";
+    } catch {
+      return "에이전트가 없다";
+    }
+  },
+  apply: (app, a, actor) => {
+    releaseAgent(app, String(a.payload.agentId), STUCK_HOLD, actor);
+    clearStrikes(app, String(a.payload.projectId));
+    // 같은 일감의 막힌 집기 이력도 여기서 새로 센다 — 안 그러면 다음 막힘 한 번에 다시 멈추고, 늘어난 대기도 그대로 남는다(Codex r3).
+    resetHeldPickups(app, String(a.payload.projectId));
+    return "멈춤을 풀고 실패 횟수를 0 으로 돌렸다";
+  },
+});
+
+/** 담당 에이전트를 막힘으로 멈추고 카드를 낸다(같은 대상의 열린 카드가 있으면 그대로). */
+export function raiseStuck(app: App, projectId: string, agentId: string, strikes: number, lastReason: string): Approval {
+  const p = getProject(app, projectId);
+  const agent = getAgent(app, agentId);
+  holdAgent(app, agentId, STUCK_HOLD, "heartbeat");
+  return issueApproval(app, {
+    kind: "heartbeat-stuck",
+    subjectKey: `${projectId}:${agentId}`,
+    projectId,
+    title: `${p.name}: ${agent.name} 이(가) 계속 막혔어요 — 다시 시도할까요?`,
+    body: [
+      `같은 일이 연속 ${strikes}번 끝나지 못했어요. 마지막 이유: ${lastReason.slice(0, 300)}`,
+      `${agent.name} 은(는) 지금 멈춰 있어요(${STUCK_HOLD}). 담당을 자동으로 바꾸지 않아요.`,
+      "다시 시도를 고르면 멈춤을 풀고 실패 횟수를 0 으로 돌려요. 멈춤을 고르면 그대로 멈춰 둬요.",
+    ].join("\n"),
+    options: [
+      { answer: "approve", label: "다시 시도", effect: "멈춤을 풀고 실패 횟수를 0 으로 돌립니다. 다음 틱부터 다시 돕니다." },
+      { answer: "reject", label: "멈춤", effect: "그대로 멈춰 둡니다(기록만). 풀려면 새 카드를 받거나 에이전트 화면에서 풉니다." },
+    ],
+    recommend: null,
+    payload: { projectId, agentId },
+    createdBy: "heartbeat",
+  });
+}

@@ -1,0 +1,140 @@
+// 변경 감시 — 임시 git 저장소에서 새 커밋 → 무인 조건이 없으면 skipped + 알림, 적용된 허용 카드가 있으면 영수증·결정 카드,
+// 같은 tree 는 다시 안 함, ESTOP 이면 집지 않음(깨진 ESTOP 도), 사람이 깨우면 무인 조건과 무관, 프로젝트당 동시 1 run.
+import assert from "node:assert/strict";
+import { mkdirSync, rmSync } from "node:fs";
+import test, { after } from "node:test";
+import { REQUIRED_ADMISSIONS, hasAdmission, registerAdmission } from "../../src/core/hooks.ts";
+import { estopPath, listWakes, manualWake, reconcile, setEstop } from "../../src/heartbeat/index.ts";
+import { listNotifications } from "../../src/notify/notify.ts";
+import { endRun, listRuns, startRun } from "../../src/org/runs.ts";
+import { git } from "../../src/runner/git.ts";
+import { enqueueWake } from "../../src/heartbeat/store.ts";
+import { cleanup } from "../web/helpers.ts";
+import { unattendedCard, world } from "./helpers.ts";
+
+for (const n of new Set(Object.values(REQUIRED_ADMISSIONS).flat())) if (!hasAdmission(n)) registerAdmission(n, () => ({ ok: true }));
+
+after(cleanup);
+
+test("변경 감시: 처음 틱은 기준만 잡고, 새 커밋이 오면 무인 조건이 없어 검사하지 않고 skipped(no_isolated_executor) + 알림 — 같은 tree 는 다시 안 함", async () => {
+  const w = world();
+  const r0 = await reconcile(w.app);
+  assert.deepEqual([r0.queued, r0.claimed], [0, 0], "처음 보는 브랜치에서 wake 가 났다");
+  const head = w.commit();
+  const r1 = await reconcile(w.app);
+  assert.deepEqual([r1.queued, r1.claimed], [1, 1]);
+  const [wk] = listWakes(w.app, { projectId: w.project.id });
+  assert.deepEqual([wk?.source, wk?.work, wk?.status, wk?.skipReason, wk?.trigger], ["change", "watch", "skipped", "no_isolated_executor", "auto"]);
+  assert.equal(wk?.target.head, head);
+  assert.match(wk?.error ?? "", /사람이 누르세요/, "건너뛴 이유가 화면에 보일 글로 남지 않았다");
+  assert.deepEqual(listRuns(w.app, { projectId: w.project.id }), [], "무인 조건 없이 검사 run 이 생겼다");
+  const n = listNotifications(w.app, { projectId: w.project.id }).find((x) => x.kind === "heartbeat.watch");
+  assert.equal(n?.severity, "warn");
+  assert.match(n?.title ?? "", /변경 감지 — 검사는 사람이 누르세요/);
+  const r2 = await reconcile(w.app);
+  assert.deepEqual([r2.queued, r2.claimed], [0, 0], "같은 tree 를 다시 했다");
+  assert.equal(listWakes(w.app, { projectId: w.project.id }).length, 1);
+});
+
+test("reject: 접수만 된(적용 안 된) 무인 허용 카드로는 자동 검사를 하지 않는다", async () => {
+  const w = world();
+  unattendedCard(w, false);
+  await reconcile(w.app);
+  w.commit();
+  await reconcile(w.app);
+  const [wk] = listWakes(w.app, { projectId: w.project.id });
+  assert.deepEqual([wk?.status, wk?.skipReason], ["skipped", "no_isolated_executor"]);
+  assert.deepEqual(listRuns(w.app, { projectId: w.project.id }), []);
+});
+
+test("변경 감시: 허용 카드가 적용됐으면 새 커밋 → 검사 영수증·결정 카드가 run refs 에 남고, 같은 tree(빈 커밋)는 다시 하지 않는다", async () => {
+  const w = world();
+  unattendedCard(w);
+  await reconcile(w.app);
+  const head = w.commit();
+  const r = await reconcile(w.app);
+  assert.deepEqual(r.results.map((x) => [x.work, x.status, x.reason]), [["watch", "done", "PASS"]], JSON.stringify(r));
+  const [run] = listRuns(w.app, { projectId: w.project.id });
+  assert.deepEqual([run?.kind, run?.status, run?.outcome, run?.agentId], ["watch", "succeeded", "PASS", w.lead.id]);
+  assert.equal(run?.refs.receiptIds?.length, 1, "영수증이 없다");
+  assert.equal(run?.refs.cardIds?.length, 1, "결정 카드가 없다");
+  assert.equal(run?.refs.commit, head);
+  const [wk] = listWakes(w.app, { projectId: w.project.id });
+  assert.deepEqual([wk?.status, wk?.outcome, wk?.runId], ["done", "PASS", run?.id]);
+  assert.equal(listNotifications(w.app, { projectId: w.project.id }).find((x) => x.kind === "heartbeat.watch")?.severity, "info");
+  git(w.dir, ["commit", "-q", "--allow-empty", "-m", "same tree"], { configs: ["user.name=T", "user.email=t@example.invalid", "commit.gpgsign=false"] });
+  const again = await reconcile(w.app);
+  assert.deepEqual([again.queued, again.claimed], [0, 0], "같은 tree 를 다시 검사했다");
+  assert.equal(listRuns(w.app, { projectId: w.project.id }).length, 1);
+});
+
+test("ESTOP: 파일이 있으면 wake 는 접수돼도 집지 않는다(깨진 ESTOP 도) — 지우면 다시 돌고, 대기 중 브랜치가 또 움직였으면 옛 wake 는 superseded", async () => {
+  const w = world();
+  unattendedCard(w);
+  await reconcile(w.app);
+  setEstop(w.app, { on: true, by: "test" });
+  w.commit();
+  const r1 = await reconcile(w.app);
+  assert.deepEqual([r1.estop, r1.queued, r1.claimed], [true, 1, 0], "ESTOP 중에 집었다");
+  w.commit();
+  setEstop(w.app, { on: false, by: "test" });
+  mkdirSync(estopPath(w.home)); // 깨진 ESTOP(폴더)
+  const r2 = await reconcile(w.app);
+  assert.deepEqual([r2.estop, r2.queued, r2.claimed], [true, 1, 0], "깨진 ESTOP 인데 집었다");
+  assert.deepEqual(listRuns(w.app, { projectId: w.project.id }), []);
+  rmSync(estopPath(w.home), { recursive: true });
+  const r3 = await reconcile(w.app);
+  assert.deepEqual(r3.results.map((x) => [x.status, x.reason]), [["skipped", "superseded"]], "옛 tree 를 검사했다");
+  const r4 = await reconcile(w.app);
+  assert.deepEqual(r4.results.map((x) => [x.status, x.reason]), [["done", "PASS"]]);
+  assert.deepEqual(listWakes(w.app, { projectId: w.project.id }).map((x) => x.status), ["done", "skipped"]);
+});
+
+test("사람이 깨우면(trigger human) 무인 조건과 무관하게 검사하고, ESTOP 중에도 사람 wake 는 집는다", async () => {
+  const w = world();
+  const wk = manualWake(w.app, w.lead.id, `person:${w.owner.id}`, "직접 확인");
+  assert.deepEqual([wk.source, wk.trigger, wk.status], ["manual", "human", "queued"]);
+  setEstop(w.app, { on: true, by: "test" });
+  const r = await reconcile(w.app);
+  assert.deepEqual(r.results.map((x) => [x.wakeId, x.status, x.reason]), [[wk.id, "done", "PASS"]], JSON.stringify(r));
+  const [run] = listRuns(w.app, { projectId: w.project.id });
+  assert.equal(run?.refs.receiptIds?.length, 1);
+});
+
+test("프로젝트 잠금: 그 프로젝트에 도는 run 이 있으면 wake 를 집지 않고, 끝나면 집는다", async () => {
+  const w = world();
+  unattendedCard(w);
+  await reconcile(w.app);
+  const busy = startRun(w.app, { kind: "manual", projectId: w.project.id });
+  w.commit();
+  const r1 = await reconcile(w.app);
+  assert.deepEqual([r1.queued, r1.claimed], [1, 0], "프로젝트에 run 이 도는데 또 집었다");
+  endRun(w.app, busy.id, { status: "succeeded", outcome: "ok" });
+  const r2 = await reconcile(w.app);
+  assert.deepEqual(r2.results.map((x) => x.status), ["done"]);
+});
+
+test("reject: 모두 멈춤 중에는 사람 일의 재시도(retry)도 집지 않는다 — 지금 사람이 깨운 일(manual)만 집고, 풀면 재시도가 돈다", async () => {
+  const w = world();
+  const head = git(w.dir, ["rev-parse", "refs/heads/main"]).trim();
+  const tree = git(w.dir, ["rev-parse", `${head}^{tree}`]).trim();
+  const { wake: retry } = enqueueWake(w.app, {
+    agentId: w.lead.id,
+    projectId: w.project.id,
+    source: "retry",
+    work: "watch",
+    reason: "다시 시도 1/2",
+    key: ["retry", w.project.id, "wake-root", "1"],
+    target: { root: w.root, branch: "main", head, tree, by: `person:${w.owner.id}` },
+    trigger: "human",
+    attempt: 1,
+    parentId: "wake-root",
+  });
+  setEstop(w.app, { on: true, by: "test" });
+  const r1 = await reconcile(w.app);
+  assert.deepEqual([r1.estop, r1.claimed], [true, 0], "모두 멈춤 중에 재시도를 집었다");
+  assert.deepEqual(listRuns(w.app, { projectId: w.project.id }), []);
+  setEstop(w.app, { on: false, by: "test" });
+  const r2 = await reconcile(w.app);
+  assert.deepEqual(r2.results.map((x) => [x.wakeId, x.status, x.reason]), [[retry.id, "done", "PASS"]], JSON.stringify(r2));
+});

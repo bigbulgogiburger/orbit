@@ -6,7 +6,9 @@ import { all, jsonCol, migrate, one, run } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
 import { emitRunEnded } from "../core/hooks.ts";
 
-export const RUN_KINDS = ["watch", "delegate", "routine", "alert", "manual"] as const;
+// skill-summary(ORB-30): 위임이 끝난 뒤 스킬 요약을 위해 두뇌를 다시 부르는 별도 run — 자기 입장 검사·예산·비용 줄을 갖는다.
+// review: AI 리뷰 한 번(하트비트 자동 리뷰·웹 리뷰 버튼) — 리뷰 에이전트를 부르는 일이라 예산 원장에 한 run 으로 잡힌다.
+export const RUN_KINDS = ["watch", "delegate", "routine", "alert", "manual", "skill-summary", "review"] as const;
 export const RUN_STATUSES = ["running", "succeeded", "failed", "cancelled", "held"] as const;
 export type RunKind = (typeof RUN_KINDS)[number];
 export type RunStatus = (typeof RUN_STATUSES)[number];
@@ -49,6 +51,36 @@ export function ensureRuns(app: App): void {
        lease_until TEXT, boot_id TEXT, pid INTEGER,
        usage TEXT, cost_usd REAL, cost_status TEXT NOT NULL DEFAULT 'none', session_key TEXT,
        refs TEXT NOT NULL DEFAULT '{}', log_path TEXT, started_at TEXT NOT NULL, ended_at TEXT);
+     CREATE INDEX runs_project ON runs(project_id, started_at);
+     CREATE INDEX runs_status ON runs(status);`,
+    // 2단계(ORB-30·3단): 종류 CHECK 에 skill-summary·review 를 더한다(RUN_KINDS 를 그대로 쓴다). SQLite 는 CHECK 를 고칠 수 없어 표를 새로 만들어 옮긴다(1단계만 있는 DB 에도 맞다).
+    `CREATE TABLE runs_v2 (
+       id TEXT PRIMARY KEY, agent_id TEXT, project_id TEXT, work_item_id TEXT,
+       kind TEXT NOT NULL CHECK (kind IN (${RUN_KINDS.map((k) => `'${k}'`).join(",")})), brain TEXT,
+       status TEXT NOT NULL CHECK (status IN (${RUN_STATUSES.map((k) => `'${k}'`).join(",")})),
+       outcome TEXT, summary TEXT NOT NULL DEFAULT '', error TEXT,
+       lease_until TEXT, boot_id TEXT, pid INTEGER,
+       usage TEXT, cost_usd REAL, cost_status TEXT NOT NULL DEFAULT 'none', session_key TEXT,
+       refs TEXT NOT NULL DEFAULT '{}', log_path TEXT, started_at TEXT NOT NULL, ended_at TEXT);
+     INSERT INTO runs_v2 (id, agent_id, project_id, work_item_id, kind, brain, status, outcome, summary, error, lease_until, boot_id, pid, usage, cost_usd, cost_status, session_key, refs, log_path, started_at, ended_at)
+       SELECT id, agent_id, project_id, work_item_id, kind, brain, status, outcome, summary, error, lease_until, boot_id, pid, usage, cost_usd, cost_status, session_key, refs, log_path, started_at, ended_at FROM runs;
+     DROP TABLE runs;
+     ALTER TABLE runs_v2 RENAME TO runs;
+     CREATE INDEX runs_project ON runs(project_id, started_at);
+     CREATE INDEX runs_status ON runs(status);`,
+    // 3단계(3단 통합): 2단계를 review 없이 이미 마친 DB(레인 빌드)에도 review 를 더한다 — 같은 방식으로 다시 만든다(Codex r2). 종류를 또 늘리면 단계를 하나 더 둔다.
+    `CREATE TABLE runs_v3 (
+       id TEXT PRIMARY KEY, agent_id TEXT, project_id TEXT, work_item_id TEXT,
+       kind TEXT NOT NULL CHECK (kind IN (${RUN_KINDS.map((k) => `'${k}'`).join(",")})), brain TEXT,
+       status TEXT NOT NULL CHECK (status IN (${RUN_STATUSES.map((k) => `'${k}'`).join(",")})),
+       outcome TEXT, summary TEXT NOT NULL DEFAULT '', error TEXT,
+       lease_until TEXT, boot_id TEXT, pid INTEGER,
+       usage TEXT, cost_usd REAL, cost_status TEXT NOT NULL DEFAULT 'none', session_key TEXT,
+       refs TEXT NOT NULL DEFAULT '{}', log_path TEXT, started_at TEXT NOT NULL, ended_at TEXT);
+     INSERT INTO runs_v3 (id, agent_id, project_id, work_item_id, kind, brain, status, outcome, summary, error, lease_until, boot_id, pid, usage, cost_usd, cost_status, session_key, refs, log_path, started_at, ended_at)
+       SELECT id, agent_id, project_id, work_item_id, kind, brain, status, outcome, summary, error, lease_until, boot_id, pid, usage, cost_usd, cost_status, session_key, refs, log_path, started_at, ended_at FROM runs;
+     DROP TABLE runs;
+     ALTER TABLE runs_v3 RENAME TO runs;
      CREATE INDEX runs_project ON runs(project_id, started_at);
      CREATE INDEX runs_status ON runs(status);`,
   ]);

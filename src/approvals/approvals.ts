@@ -7,7 +7,7 @@ import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { all, jsonCol, migrate, one, run, tx } from "../core/db.ts";
 import { OrbitError, text } from "../core/errors.ts";
-import { canApprove, getPerson } from "../org/projects.ts";
+import { canApprove, canManageProject, getPerson } from "../org/projects.ts";
 
 export const APPROVAL_STATUSES = ["open", "answered", "applied", "expired", "superseded"] as const;
 export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number];
@@ -45,6 +45,12 @@ export type Approval = {
 /** 종류마다 적용(효과)과 낡음 판정을 등록한다. 적용은 답을 보고 효과를 내거나(승인) 기록만 한다(거절·보류). */
 export type ApprovalKind = {
   label: string;
+  /**
+   * 답할 수 있는 사람. "approve"(기본) = 그 프로젝트의 owner·approver. "manage" = 그 프로젝트 owner(프로젝트가 없으면 전체 owner) —
+   * 설정을 바꾸거나 자동 실행을 켜는 카드(무인 로컬 실행·예산 한도)는 카드로 설정 API 의 권한을 우회하지 못하게 manage 로 둔다.
+   * 접수할 때와 적용할 때 둘 다 본다(그 사이 역할이 바뀌면 낡음).
+   */
+  answerBy?: "approve" | "manage";
   /** 적용 직전에 부른다. 문자열을 돌려주면 그 이유로 만료시키고 적용하지 않는다. */
   staleReason?: (app: App, a: Approval) => string | null;
   /** 답에 따른 효과. 효과가 없으면 null 을 돌려준다. 던지면 적용하지 않고 답은 접수 상태로 남는다. */
@@ -227,6 +233,7 @@ export function receiveApproval(app: App, i: ReceiveInput): Approval {
     if (!a.options.some((o) => o.answer === i.answer)) throw new OrbitError("BAD_INPUT", `선택지에 없는 답: ${i.answer}`);
     const person = getPerson(app, i.personId);
     if (!canApprove(app, person.id, a.projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 은 이 결정을 할 수 있는 사람이 아니다`);
+    if (!mayManage(app, KINDS.get(a.kind), person.id, a.projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 은 이 카드에 답할 수 없다 — 설정을 바꾸는 카드라 프로젝트 owner(프로젝트가 없으면 전체 owner)만`);
     const n = run(
       app.db,
       "UPDATE approvals SET status = 'answered', answer = ?, answered_by = ?, answered_by_name = ?, identity_verified = ?, channel = ?, answered_at = ? WHERE id = ? AND status = 'open'",
@@ -281,10 +288,17 @@ export function applyApproval(app: App, id: string, actor: string): Approval {
 function answererRevoked(app: App, a: Approval): string | null {
   if (a.answeredBy === null) return "답한 사람이 기록되지 않았다";
   try {
-    return canApprove(app, a.answeredBy, a.projectId) ? null : "답한 사람의 결정 권한이 없어졌다";
+    if (!canApprove(app, a.answeredBy, a.projectId)) return "답한 사람의 결정 권한이 없어졌다";
+    return mayManage(app, KINDS.get(a.kind), a.answeredBy, a.projectId) ? null : "답한 사람이 이 설정을 바꿀 권한(프로젝트 owner)이 없다";
   } catch {
     return "답한 사람을 찾을 수 없다";
   }
+}
+
+/** 이 종류가 관리자 답을 요구하면 그 사람이 관리자인가(요구하지 않으면 참). 모르는 종류는 적용 단계에서 막힌다. */
+function mayManage(app: App, kind: ApprovalKind | undefined, personId: string, projectId: string | null): boolean {
+  if (kind?.answerBy !== "manage") return true;
+  return projectId === null ? getPerson(app, personId).role === "owner" : canManageProject(app, personId, projectId);
 }
 
 /** 같은 대상의 가장 최근 "적용된 승인"이 있는가(효력은 적용된 답만). */

@@ -124,7 +124,7 @@ export function client(ws: WebServer, s: Login) {
 }
 
 export type SseEvent = { id: number; event: string; data: Record<string, unknown> };
-export type SseStream = { status: number; events: SseEvent[]; raw: () => string; waitFor: (pred: (es: SseEvent[]) => boolean, ms?: number) => Promise<void>; close: () => void };
+export type SseStream = { status: number; events: SseEvent[]; raw: () => string; ended: () => boolean; waitFor: (pred: (es: SseEvent[]) => boolean, ms?: number) => Promise<void>; close: () => void };
 
 /** /api/events 를 열어 들어오는 이벤트를 모은다. */
 export function sse(port: number, headers: Record<string, string>): Promise<SseStream> {
@@ -132,6 +132,7 @@ export function sse(port: number, headers: Record<string, string>): Promise<SseS
     const events: SseEvent[] = [];
     let buf = "";
     let all = "";
+    let ended = false;
     const r = http.request({ host: "127.0.0.1", port, path: "/api/events", method: "GET", headers: { accept: "text/event-stream", ...headers }, agent: false }, (res) => {
       res.setEncoding("utf8");
       res.on("data", (c: string) => {
@@ -153,10 +154,14 @@ export function sse(port: number, headers: Record<string, string>): Promise<SseS
         }
       });
       res.on("error", () => {});
+      res.on("end", () => {
+        ended = true;
+      });
       const stream: SseStream = {
         status: res.statusCode ?? 0,
         events,
         raw: () => all,
+        ended: () => ended,
         waitFor: async (pred, ms = 5000) => {
           const until = Date.now() + ms;
           while (!pred(events)) {

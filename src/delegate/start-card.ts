@@ -1,0 +1,322 @@
+// 위임 착수 카드(delegate-start)·대기열·하트비트 일꾼 — 집기(autoPickup)와 착수를 나눈다(spec §5.3, D-024).
+//  · 일꾼(registerWorker "delegate"): 하트비트가 집은 일감을 받는다. 에이전트 autoStart 가 켜졌고 일감 출처가 허용되면(사람이 Orbit 에서 만든
+//    local 일감, 만든 사람이 approver·owner) 바로 시작(trigger auto — 무인 실행 조건·예산·ESTOP 입장 검사 그대로). 아니면 착수 카드만 낸다.
+//  · 착수 카드: 대상 스냅샷 {agentId, workItemId, workVersion, baseCommit, brain, brainFingerprint, repoRoot} 에 묶인다. 그 사이 하나라도 바뀌면 낡음.
+//    적용(apply)은 실행하지 않고 대기열에 한 줄만 넣는다. 틱 작업이 적용된 줄을 집어 trigger human 으로 시작한다 — 한 줄은 한 번만.
+//  · 접수만 된 카드로는 시작하지 않는다(효력은 적용된 답만).
+import { statSync } from "node:fs";
+import { join } from "node:path";
+import { type Approval, type ApprovalOption, approvalViewHash, cardIdFor, ensureApprovals, getApproval, issueApproval, registerApprovalKind } from "../approvals/approvals.ts";
+import { getBrain } from "../brains/index.ts";
+import type { App } from "../core/app.ts";
+import { audit } from "../core/audit.ts";
+import { all, one, run, tx } from "../core/db.ts";
+import { OrbitError } from "../core/errors.ts";
+import { registerTickTask, registerWorker } from "../core/hooks.ts";
+import { notify } from "../notify/notify.ts";
+import { type Agent, canWork, getAgent } from "../org/agents.ts";
+import { canApprove, getPerson, getProject } from "../org/projects.ts";
+import { ensureRuns } from "../org/runs.ts";
+import { type WorkItem, getWork } from "../org/work.ts";
+import { type RepoChoice, SANDBOX_NOTE, agentFor, baseOf, beginDelegate, brainFingerprint, clean, ensureDelegate, repoFor } from "./delegate.ts";
+
+export const DELEGATE_START = "delegate-start";
+
+export type StartSnapshot = { agentId: string; workItemId: string; workVersion: number; baseCommit: string; brain: string; brainFingerprint: string; repoRoot: string };
+
+export const START_OPTIONS: readonly ApprovalOption[] = [
+  { answer: "approve", label: "시작", effect: "적용하면 착수 대기열에 들어가고, 다음 하트비트 틱에 이 스냅샷 그대로 위임을 시작합니다." },
+  { answer: "reject", label: "거절", effect: "거절로 기록합니다. 시작하지 않습니다." },
+  { answer: "hold", label: "보류", effect: "보류로만 기록합니다. 시작하지 않습니다." },
+];
+
+/** 지금 상태의 착수 스냅샷. 일감이 할 일이 아니거나 담당·저장소·두뇌를 정할 수 없으면 던진다. */
+export function snapshotFor(app: App, workItemId: string, agentId?: string | null): { snap: StartSnapshot; work: WorkItem; agent: Agent; repo: RepoChoice } {
+  const work = getWork(app, workItemId);
+  if (work.status !== "todo" || work.checkoutRunId !== null) throw new OrbitError("CONFLICT", `할 일(todo)이 아니다(${work.status})`);
+  const agent = agentFor(app, work, agentId);
+  const repo = repoFor(app, work.projectId);
+  const profile = getBrain(app, agent.brain);
+  const snap: StartSnapshot = { agentId: agent.id, workItemId: work.id, workVersion: work.version, baseCommit: baseOf(repo), brain: agent.brain, brainFingerprint: brainFingerprint(profile), repoRoot: repo.root };
+  return { snap, work, agent, repo };
+}
+
+const isSnap = (p: Record<string, unknown>): boolean =>
+  typeof p.agentId === "string" && typeof p.workItemId === "string" && typeof p.workVersion === "number" && typeof p.baseCommit === "string" && typeof p.brain === "string" && typeof p.brainFingerprint === "string" && typeof p.repoRoot === "string";
+
+/**
+ * 카드 스냅샷이 지금과 같은가. 다르면 이유(낡음). checkBase 면 기본 브랜치 커밋도 본다(적용 직전).
+ * 틱에서 시작할 때는 base 를 보지 않는다 — 스냅샷의 baseCommit 그대로 시작한다.
+ */
+export function startStaleReason(app: App, payload: Record<string, unknown>, o: { checkBase: boolean }): string | null {
+  if (!isSnap(payload)) return "카드에 착수 스냅샷이 없다";
+  const p = payload as unknown as StartSnapshot;
+  let work: WorkItem;
+  try {
+    work = getWork(app, p.workItemId);
+  } catch {
+    return "일감이 없다";
+  }
+  if (work.status !== "todo" || work.checkoutRunId !== null) return `일감이 더는 할 일(todo)이 아니다(${work.status})`;
+  if (work.assigneeAgentId !== null && work.assigneeAgentId !== p.agentId) return "카드를 낸 뒤 담당이 바뀌었다";
+  if (work.version !== p.workVersion) return "카드를 낸 뒤 일감이 바뀌었다";
+  let agent: Agent;
+  try {
+    agent = agentFor(app, work, p.agentId);
+  } catch (e) {
+    return `담당 에이전트를 쓸 수 없다: ${(e as Error).message}`;
+  }
+  if (agent.brain !== p.brain) return "카드를 낸 뒤 에이전트의 두뇌가 바뀌었다";
+  try {
+    if (brainFingerprint(getBrain(app, agent.brain)) !== p.brainFingerprint) return "카드를 낸 뒤 두뇌 프로필이 바뀌었다";
+  } catch {
+    return "두뇌를 찾지 못했다";
+  }
+  let repo: RepoChoice;
+  try {
+    repo = repoFor(app, work.projectId, p.repoRoot);
+  } catch (e) {
+    return `저장소를 정할 수 없다: ${(e as Error).message}`;
+  }
+  if (o.checkBase) {
+    try {
+      if (baseOf(repo) !== p.baseCommit) return "카드를 낸 뒤 프로젝트 기본 브랜치가 움직였다";
+    } catch (e) {
+      return (e as Error).message;
+    }
+  }
+  return null;
+}
+
+registerApprovalKind(DELEGATE_START, {
+  label: "위임 착수",
+  staleReason: (app, a) => startStaleReason(app, a.payload, { checkBase: true }),
+  // 적용은 실행하지 않는다 — 대기열에 한 줄만(동기·덩어리 안). 시작은 틱 작업이 한다.
+  apply: (app, a) => {
+    ensureDelegate(app);
+    const p = a.payload as unknown as StartSnapshot;
+    run(app.db, "INSERT INTO delegate_queue (approval_id, work_item_id, agent_id, at) VALUES (?, ?, ?, ?) ON CONFLICT(approval_id) DO NOTHING", a.id, p.workItemId, p.agentId, app.now().toISOString());
+    app.bus.emit("work", { id: p.workItemId, projectId: a.projectId ?? undefined });
+    return "착수 대기열에 넣었다 — 다음 하트비트 틱에 시작한다";
+  },
+});
+
+const pendingFor = (app: App, workItemId: string): boolean => {
+  ensureDelegate(app);
+  return one(app.db, "SELECT 1 FROM delegate_queue WHERE work_item_id = ? AND claimed_at IS NULL", workItemId) !== undefined;
+};
+
+export type ProposeResult = { outcome: "proposed" | "queued" | "declined"; approval: Approval | null };
+
+/** 카드에 보일 "만든 이" — 사람·에이전트는 이름으로(원본 id 를 보이지 않는다). 모르면 표기 그대로. */
+function creatorName(app: App, by: string): string {
+  try {
+    if (by.startsWith("person:")) return getPerson(app, by.slice("person:".length)).name;
+    if (by.startsWith("agent:")) return `에이전트 ${getAgent(app, by.slice("agent:".length)).name}`;
+  } catch {
+    /* 지워진 사람·에이전트 */
+  }
+  return by;
+}
+
+/**
+ * 착수 카드를 낸다(같은 화면이면 같은 카드 — issueApproval 이 멱등). 이미 적용돼 대기 중이면 새로 내지 않는다(queued).
+ * 사람이 같은 스냅샷을 거절·보류했으면 다시 조르지 않는다(declined) — 일감·두뇌·base 가 바뀌면 새 카드.
+ */
+export function proposeDelegateStart(app: App, o: { workItemId: string; agentId?: string | null; actor: string; reason?: string | null; note?: string | null }): ProposeResult {
+  ensureDelegate(app);
+  ensureApprovals(app);
+  if (pendingFor(app, o.workItemId)) return { outcome: "queued", approval: null };
+  const { snap, work, agent, repo } = snapshotFor(app, o.workItemId, o.agentId);
+  const project = getProject(app, work.projectId);
+  const title = clean(`${project.name}: '${clean(work.title, 120)}' 을(를) ${agent.name} 에게 맡길까요?`, 200);
+  const body = [
+    `일감: ${clean(work.title, 200)} (${work.priority} · ${work.kind} · v${work.version})`,
+    `담당 에이전트: ${agent.name} · 두뇌: ${snap.brain}`,
+    `저장소: ${repo.name} · 기본 브랜치 ${repo.branch} 의 커밋 ${snap.baseCommit.slice(0, 12)} 에서 시작`,
+    `출처: ${work.source}${work.source === "local" ? "" : " (트래커에서 가져온 일감)"} · 만든 이: ${clean(creatorName(app, work.createdBy), 80)}`,
+    ...(o.note ? [clean(o.note, 300)] : []),
+    "",
+    "시작하면 두뇌가 후보 작업공간(worktree)에서 파일을 고치고, Orbit 이 후보를 커밋해 검사·리뷰·결정 카드를 만듭니다. 머지는 하지 않습니다.",
+    `${SANDBOX_NOTE}.`,
+    "카드를 낸 뒤 일감·담당·두뇌 프로필·기본 브랜치가 바뀌면 이 카드는 낡아 적용되지 않습니다.",
+  ].join("\n");
+  const payload = { ...snap } as Record<string, unknown>;
+  const recommend = "approve";
+  const subjectKey = work.id;
+  const hash = approvalViewHash({ kind: DELEGATE_START, subjectKey, projectId: work.projectId, title, body, options: [...START_OPTIONS], recommend, payload });
+  const last = one<{ status: string; answer: string | null; view_hash: string }>(app.db, "SELECT status, answer, view_hash FROM approvals WHERE card_id = ? ORDER BY version DESC LIMIT 1", cardIdFor(DELEGATE_START, subjectKey));
+  if (last !== undefined && last.status === "applied" && last.answer !== "approve" && last.view_hash === hash) return { outcome: "declined", approval: null };
+  const a = issueApproval(app, { kind: DELEGATE_START, subjectKey, projectId: work.projectId, title, body, options: START_OPTIONS, recommend, payload, createdBy: o.actor });
+  return { outcome: "proposed", approval: a };
+}
+
+/** autoStart 로 카드 없이 착수해도 되는 일감인가 — Orbit 안에서 approver·owner 역할의 사람이 만든 local 일감만(D-007). */
+export function autoStartSource(app: App, w: WorkItem): { ok: true } | { ok: false; why: string } {
+  if (w.source !== "local") return { ok: false, why: "트래커에서 가져온 일감이다" };
+  if (!w.createdBy.startsWith("person:")) return { ok: false, why: "Orbit 에서 사람이 만든 일감이 아니다" };
+  try {
+    if (!canApprove(app, w.createdBy.slice("person:".length), w.projectId)) return { ok: false, why: "만든 사람이 이 프로젝트의 approver·owner 가 아니다" };
+  } catch {
+    return { ok: false, why: "만든 사람을 찾지 못했다" };
+  }
+  return { ok: true };
+}
+
+// 하트비트 일꾼 — 집은 일감을 받는다. 착수 여부는 여기서 정하고, 결과(outcome)를 돌려준다. 시작한 위임은 기다리지 않는다(틱을 막지 않게).
+registerWorker("delegate", async (app, r) => {
+  try {
+    const agent = getAgent(app, r.agentId);
+    if (!canWork(agent)) return { runId: null, outcome: "skipped", hold: "에이전트가 지금 일할 수 없다" };
+    const w = getWork(app, r.workItemId);
+    const src = autoStartSource(app, w);
+    if (agent.autoStart && src.ok) {
+      const s = beginDelegate(app, { workItemId: w.id, agentId: agent.id, actor: `agent:${agent.id}`, reason: r.reason, trigger: "auto" });
+      return { runId: s.runId, outcome: s.status === "running" ? "started" : "held", ...(s.hold === null ? {} : { hold: s.hold }) };
+    }
+    // 카드를 낸 것은 막힘(hold)이 아니라 사람의 결정을 기다리는 정상 경로다 — 하트비트가 "진척 없음"으로 세지 않게 hold 를 붙이지 않는다.
+    // autoStart 인데 출처 때문에 카드를 거치는 이유는 카드 본문에 적는다.
+    const note = agent.autoStart && !src.ok ? `에이전트의 자동 착수(autoStart)가 켜져 있지만 이 일감은 카드를 거칩니다 — ${src.why}` : null;
+    const p = proposeDelegateStart(app, { workItemId: w.id, agentId: agent.id, actor: `agent:${agent.id}`, reason: r.reason, note });
+    return { runId: null, outcome: p.outcome };
+  } catch (e) {
+    return { runId: null, outcome: "skipped", hold: e instanceof OrbitError ? `${e.code}: ${e.message}` : String((e as Error).message ?? e) };
+  }
+});
+
+/** 비상 정지(spec §5.3 — `ORBIT_HOME/ESTOP` 파일). 있거나, 확인하다 오류가 나면(깨짐·권한) 멈춘 것으로 본다. 하트비트 모듈은 읽지 않고 파일만 본다. */
+export function estopOn(home: string): boolean {
+  try {
+    statSync(join(home, "ESTOP"));
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code !== "ENOENT";
+  }
+}
+
+function stillApprover(app: App, personId: string, projectId: string | null): boolean {
+  try {
+    return canApprove(app, personId, projectId);
+  } catch {
+    return false;
+  }
+}
+
+export type QueueRow ={ approvalId: string; workItemId: string; agentId: string; at: string; claimedAt: string | null; startedRunId: string | null; result: string | null };
+
+export function listQueue(app: App, o: { workItemId?: string; limit?: number } = {}): QueueRow[] {
+  ensureDelegate(app);
+  const limit = Math.min(Math.max(o.limit ?? 50, 1), 500);
+  const rows =
+    o.workItemId === undefined
+      ? all<Record<string, unknown>>(app.db, "SELECT * FROM delegate_queue ORDER BY at DESC LIMIT ?", limit)
+      : all<Record<string, unknown>>(app.db, "SELECT * FROM delegate_queue WHERE work_item_id = ? ORDER BY at DESC LIMIT ?", o.workItemId, limit);
+  const s = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
+  return rows.map((r) => ({ approvalId: String(r.approval_id), workItemId: String(r.work_item_id), agentId: String(r.agent_id), at: String(r.at), claimedAt: s(r.claimed_at), startedRunId: s(r.started_run_id), result: s(r.result) }));
+}
+
+/** 집은 뒤 이만큼 지나도 시작 기록(run·결과)이 없으면 집은 프로세스가 죽은 것으로 본다. 시작 자체는 몇 초 — 넉넉히 둔다. */
+export const QUEUE_CLAIM_STALE_MS = 10 * 60_000;
+
+/**
+ * 오래된 집음 회수 — 집음을 찍은 뒤 시작 기록 전에 프로세스가 죽은 줄. 이 카드로 이미 시작된 위임 run 이 있으면 그 run 을 기록하고(두 번 시작하지 않는다),
+ * 없으면 집음을 지워 다음 틱이 다시 낡음·권한을 보고 시작하게 한다. 둘 다 "집음 시각이 그대로일 때만" 바꾼다(다른 프로세스가 먼저 회수했으면 손대지 않는다).
+ */
+export function recoverStaleClaims(app: App): { restarted: string[]; recorded: string[] } {
+  ensureDelegate(app);
+  ensureRuns(app);
+  const out = { restarted: [] as string[], recorded: [] as string[] };
+  const cutoff = new Date(app.now().getTime() - QUEUE_CLAIM_STALE_MS).toISOString();
+  const rows = all<{ approval_id: string; claimed_at: string }>(app.db, "SELECT approval_id, claimed_at FROM delegate_queue WHERE claimed_at IS NOT NULL AND claimed_at <= ? AND started_run_id IS NULL AND result IS NULL LIMIT 50", cutoff);
+  for (const r of rows) {
+    const prior = one<{ id: string }>(app.db, "SELECT id FROM runs WHERE kind = 'delegate' AND json_extract(refs, '$.approvalId') = ? ORDER BY started_at LIMIT 1", r.approval_id);
+    if (prior !== undefined) {
+      if (run(app.db, "UPDATE delegate_queue SET started_run_id = ?, result = ? WHERE approval_id = ? AND claimed_at = ? AND started_run_id IS NULL AND result IS NULL", prior.id, "시작함(집은 뒤 기록 전에 멈춰 회수로 적음)", r.approval_id, r.claimed_at) === 1) {
+        out.recorded.push(r.approval_id);
+        audit(app, "system", "delegate.queue.recover", r.approval_id, { runId: prior.id });
+      }
+    } else if (run(app.db, "UPDATE delegate_queue SET claimed_at = NULL WHERE approval_id = ? AND claimed_at = ? AND started_run_id IS NULL AND result IS NULL", r.approval_id, r.claimed_at) === 1) {
+      out.restarted.push(r.approval_id);
+      audit(app, "system", "delegate.queue.reclaim", r.approval_id, { claimedAt: r.claimed_at });
+    }
+  }
+  return out;
+}
+
+/**
+ * 적용된 착수 카드의 줄을 집어 시작한다(틱 작업). 줄마다 먼저 "집음"을 찍고(한 번만), 그다음 시작한다 — 다른 틱·프로세스가 같은 줄을 다시 시작하지 않는다.
+ * 사람이 이 일감·이 에이전트를 승인했으므로 trigger human 이다. base 는 카드 스냅샷 그대로.
+ */
+export function startQueued(app: App): { started: string[]; skipped: { approvalId: string; reason: string }[]; waiting: string[] } {
+  ensureDelegate(app);
+  ensureApprovals(app);
+  ensureRuns(app);
+  const out: { started: string[]; skipped: { approvalId: string; reason: string }[]; waiting: string[] } = { started: [], skipped: [], waiting: [] };
+  recoverStaleClaims(app);
+  const rows = all<{ approval_id: string }>(app.db, "SELECT approval_id FROM delegate_queue WHERE claimed_at IS NULL ORDER BY at LIMIT 20");
+  // 비상 정지(ESTOP) 중에는 적용된 착수도 시작하지 않는다 — 줄은 집지 않고 남겨 둔다(풀면 다음 틱에 낡음을 다시 보고 시작).
+  if (estopOn(app.home)) {
+    out.waiting.push(...rows.map((r) => r.approval_id));
+    return out;
+  }
+  for (const { approval_id: id } of rows) {
+    // 프로젝트당 동시 1 run(하트비트 잠금과 같은 규칙) — 그 프로젝트에 도는 run 이 있으면 이번 틱에는 집지 않고 기다린다.
+    const pid = one<{ project_id: string | null }>(app.db, "SELECT project_id FROM approvals WHERE id = ?", id)?.project_id ?? null;
+    if (pid !== null && one(app.db, "SELECT 1 FROM runs WHERE project_id = ? AND status = 'running' LIMIT 1", pid) !== undefined) {
+      out.waiting.push(id);
+      continue;
+    }
+    const claimed = tx(app.db, () => run(app.db, "UPDATE delegate_queue SET claimed_at = ? WHERE approval_id = ? AND claimed_at IS NULL", app.now().toISOString(), id) === 1);
+    if (!claimed) continue;
+    const record = (result: string, runId: string | null): void => {
+      run(app.db, "UPDATE delegate_queue SET started_run_id = ?, result = ? WHERE approval_id = ?", runId, clean(result, 300), id);
+    };
+    let a: Approval;
+    try {
+      a = getApproval(app, id);
+    } catch {
+      record("카드를 찾지 못했다", null);
+      out.skipped.push({ approvalId: id, reason: "카드 없음" });
+      continue;
+    }
+    const p = a.payload as unknown as StartSnapshot;
+    const skip = (reason: string): void => {
+      record(reason, null);
+      out.skipped.push({ approvalId: id, reason });
+      audit(app, "system", "delegate.queue.skip", id, { reason: clean(reason, 200) });
+      try {
+        notify(app, { projectId: a.projectId, kind: "delegate.held", severity: "warn", title: "위임 착수를 하지 않았다", body: clean(`적용된 착수 카드를 시작하지 않았다 — ${reason}`, 1000), ref: typeof p.workItemId === "string" ? `#/work/${p.workItemId}` : null, dedupeKey: `delegate-queue:${id}` });
+      } catch {
+        /* 알림 실패는 결과를 바꾸지 않는다 */
+      }
+    };
+    // 효력은 적용된 승인만 — 대기열 줄이 있어도 카드가 적용된 승인이 아니면 시작하지 않는다.
+    if (a.kind !== DELEGATE_START || a.status !== "applied" || a.answer !== "approve") {
+      skip("카드가 적용된 승인이 아니다");
+      continue;
+    }
+    // 시작은 적용보다 늦다 — 그 사이 답한 사람의 결정 권한이 없어졌으면(구성원에서 빠짐·역할 바뀜·사람 삭제) 그 답으로 시작하지 않는다.
+    if (a.answeredBy === null || !stillApprover(app, a.answeredBy, a.projectId)) {
+      skip("답한 사람의 결정 권한이 없어졌다");
+      continue;
+    }
+    const stale = startStaleReason(app, a.payload, { checkBase: false });
+    if (stale !== null) {
+      skip(`낡음: ${stale}`);
+      continue;
+    }
+    try {
+      // seenVersion: 카드가 묶은 일감 version 과 다르면 run 자리 잡기 덩어리 안에서도 거절된다.
+      const s = beginDelegate(app, { workItemId: p.workItemId, agentId: p.agentId, actor: `person:${a.answeredBy}`, reason: `착수 카드 ${a.id} 적용`, trigger: "human", baseCommit: p.baseCommit, repoRoot: p.repoRoot, approvalId: a.id, seenVersion: p.workVersion });
+      record(s.status === "running" ? "시작함" : `보류: ${s.hold ?? ""}`, s.runId);
+      out.started.push(s.runId);
+    } catch (e) {
+      skip((e as Error).message ?? String(e));
+    }
+  }
+  return out;
+}
+
+registerTickTask(DELEGATE_START, (app) => {
+  startQueued(app);
+});

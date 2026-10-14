@@ -32,6 +32,26 @@ graph LR
 | `src/runner/decisions.ts`·`card.ts` | 결정 카드(ORB-6): 증거에서 카드 화면을 만들고 답을 접수·적용하는 상태기계, 서랍 `.git/orbit/decisions/`. 계약 `DecisionEvent`·`freshnessOf` 를 그대로 쓴다 | `issueCard`, `receiveAnswer`, `applyAnswer`, `loadEffectiveDecisionEvents`, `assessCard` |
 | `src/cli/main.ts`·`card.ts`·`common.ts` | `orbit repo·policy·check·review·card` 명령과 종료 코드(0·1·2·64). `bin/orbit.mjs` 가 `run.ts` 를 타입 지우기로 실행 | `main(argv, io)` |
 
+### v0.6 제어면(ORB-27 뼈대 + 3단)
+데몬(`orbit up`)이 sqlite(`node:sqlite`) 하나와 127.0.0.1 웹을 띄운다. 모듈은 **서로 import 하지 않고** `src/core/hooks.ts` 의 끼우는 지점에 import 시점에 등록한다 — 입장 검사 `registerAdmission`(필수 목록 `REQUIRED_ADMISSIONS`, 하나라도 없으면 `ADMISSION_MISSING` 으로 막힘), 맥락 `registerContext`(`contextFor` 가 `[자료]` 울타리로 감쌈), run 끝 `onRunEnded`, 일꾼 `registerWorker`, 틱 작업 `registerTickTask`. 등록 목록은 `src/web/routes.ts`(API)·`src/cli/commands.ts`(CLI)·`src/daemon/index.ts`(서비스) 에 import 한 줄씩.
+
+| 모듈 | 책임 |
+|------|------|
+| `src/core/` | DB·마이그레이션·감사(덧붙이기만)·이벤트 버스(SSE 원천)·오류·끼우는 지점 |
+| `src/org/` | 프로젝트·사람(전체 역할 + 프로젝트 구성원 역할)·담당 에이전트·목표·일감(체크아웃 원자성·version CAS)·run(회수) |
+| `src/brains/` | 두뇌 칸(claude-code·codex·fake): 명령줄 안전·env 허용 목록·결과 없는 실행은 HOLD |
+| `src/approvals/` | git 밖 승인 카드: 발급·접수·**적용**(효력은 적용된 카드만)·만료·낡음. 종류는 `registerApprovalKind` |
+| `src/notify/` | 알림(커밋된 뒤에만 배송, dedupeKey) |
+| `src/web/` | 로컬 HTTP(로그인 토큰·세션·CSRF·Host·CSP·SSE)·API(`api/*.ts`). 권한: 프로젝트에 묶인 일은 `canApprove`, 프로젝트 설정·자동 실행 켜기는 `canManageProject`(`mustManage`), 이 PC 전체 설정은 전체 owner(`mustOwner`) — `test/web/authz.test.ts` |
+| `src/daemon/` | `orbit up/down/status`, 서비스 목록 |
+| `src/heartbeat/` (#28) | 한 틱 `reconcile`: 회수 → 재시도 → 변화 감지·일감 집기·루틴 → 틱 작업 → 프로젝트 잠금·실행. ESTOP·무인 실행 조건(`unattended`: 격리 실행 장소 또는 적용된 무인 로컬 허용 카드) 입장 검사 |
+| `src/budget/` (#29) | 비용 원장·예산 입장 검사(미설정은 통과 아님 D-025, 가격 모름·정산 안 됨은 막힘)·한도 올리기 카드 |
+| `src/delegate/` (#12) | 위임: 후보 worktree 에서 두뇌 실행 → 후보 커밋 → 검사·리뷰·결정 카드. 착수 카드(`delegate-start`)·대기열·하트비트 일꾼 |
+| `src/memory/`·`src/skills/` (#30) | 기억(FTS·결정 기억·인계 문서, 비밀 가리기 먼저)·스킬(제안·`skill-activate` 카드 적용으로만 켜짐·요약 run) |
+| `src/merge/` (#15) | 로컬 머지 게이트(위 runner.md "연결") |
+| `src/sism/` (#31) | SI/SM: 고객사·SLA(틱 알림)·요청·공수(확정 카드 `time-confirm`)·월간 보고서 |
+| `ui/` → `web/` | React + shadcn 화면 소스 → 빌드 결과(`web/.build-stamp` 가 소스·결과 해시를 묶음, `npm --prefix ui run verify`) |
+
 ## 핵심 패턴
 호스트 이름을 모르는 검사기 — `validate.ts` 는 표만 읽는다:
 ```ts
@@ -54,7 +74,7 @@ export const CHANGE_REF_VARIANTS: readonly Variant[] = [
   - ORB-3(완료): git 을 실행해 tree OID·`git patch-id --verbatim`·루트 커밋을 구해 `Change`·`Current` 를 채우고, `CheckReceipt` 를 `.git/orbit/receipts/` 에 저장한다
   - ORB-6(완료): 결정 카드·접수/적용 상태기계를 같은 서랍(`.git/orbit/decisions/`)에 저장, 중복 거부·tree 만료. 게이트 입력은 `loadEffectiveDecisionEvents`(적용된 답만)
   - ORB-13(완료): 고정 diff 를 에이전트 CLI 에 읽기만 시켜 `AiReview` 를 `.git/orbit/reviews/` 에 저장하고 `reviewStatusOf` 로 상태를 낸다 / ORB-12: 위임한 에이전트 결과를 `CheckReceipt` 로
-  - ORB-14: `PROVENANCE_LABEL` 로 이름표 표시, 결정 카드 상태기계를 웹 답에 재사용 / ORB-15: `judgeMergeGate` 로 머지 명령 fail-closed 강제, `MergeObservation` 기록, AI 지적 `resolution` 절차
+  - ORB-14·27(완료): `PROVENANCE_LABEL` 로 이름표 표시, 결정 카드 상태기계를 웹 답에 재사용 / ORB-15(3단): `judgeMergeGate` 로 머지 명령 fail-closed 강제, `MergeObservation` 기록(`.git/orbit/merges/`), AI 지적 `resolution` 기록
 
 ## 변경 시 주의사항
 - NEVER 핵심 4파일(`types`·`validate`·`freshness`·`judge`)에 호스트 단어 — `test/contract/host-neutral.test.ts` 정규식 `/pull.?request|check.?run|reaction|merge.?request|\bPR\b|\bMR\b/i`

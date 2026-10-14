@@ -3,12 +3,16 @@
 import type { Current } from "../contract/types.ts";
 import type { App } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
+import { tx } from "../core/db.ts";
+import { admit } from "../core/hooks.ts";
 import { OrbitError } from "../core/errors.ts";
 import { type Person, canApprove, getProject } from "../org/projects.ts";
+import { endRun, startRun } from "../org/runs.ts";
 import { type CardView, assessCard } from "../runner/card.ts";
 import { runCheck } from "../runner/check.ts";
 import { type RepoContext, buildCurrent, readContext, resolvePolicyFor } from "../runner/context.ts";
 import { ANSWERS, type CardRecord, applyAnswer, cardStateOf, expireIfStale, freshnessOfVersion, issueCard, listCardIds, loadCard, receiveAnswer } from "../runner/decisions.ts";
+import { loadAgents, pickAgent } from "../runner/agents.ts";
 import { runReview } from "../runner/review.ts";
 
 const REV = /^[A-Za-z0-9._/-]{1,100}$/;
@@ -162,10 +166,54 @@ export async function checkNow(app: App, path: string, actor: string, o: { head?
   return { outcome: "receipt", status: r.status.state, receiptId: r.receipt.id };
 }
 
-export async function reviewNow(app: App, path: string, actor: string, o: { agent?: string; head?: string; base?: string } = {}): Promise<{ outcome: string; state?: string; reviewId?: string; message?: string }> {
+/**
+ * AI 리뷰를 run(kind review)으로 남기며 돌린다 — 리뷰 에이전트를 부르는 일이라 입장 검사(ESTOP·예산)를 먼저 통과해야 하고,
+ * 끝나면 예산 원장에 한 run 으로 잡힌다(사용량을 모르면 토큰·금액 예산은 "모름" — 0 으로 치지 않는다). 막히면 리뷰하지 않고 held 를 돌려준다.
+ * 에이전트를 부르지 않고 끝난 리뷰(거절·not-run)는 run 을 held 로 닫는다 — 예산 원장이 "두뇌를 안 부름"으로 보고 횟수를 세지 않는다.
+ */
+export async function reviewAsRun(
+  app: App,
+  path: string,
+  actor: string,
+  o: { agent?: string; head?: string; base?: string; trigger: "human" | "auto"; projectId: string; agentId?: string | null; refs?: Record<string, unknown> },
+): Promise<{ outcome: string; state?: string; reviewId?: string; message?: string; code?: string; runId?: string }> {
+  // 임대는 리뷰 에이전트의 제한 시간 + 여유 — 짧으면 도는 중에 회수돼 예산 자리를 놓친다. 설정을 못 읽으면 최대(3600초)로 둔다.
+  let timeoutSec = 3600;
+  try {
+    timeoutSec = pickAgent(loadAgents(app.home), o.agent)?.timeoutSec ?? 3600;
+  } catch {
+    /* 설정 오류는 리뷰가 거절로 알려 준다 */
+  }
+  // 입장 검사와 run 만들기는 한 덩어리(BEGIN IMMEDIATE)다 — 다른 실행(데몬·CLI)이 그 사이에 들어와 같은 예산 자리를 함께 차지하지 않게(Codex r2).
+  const started = tx(app.db, () => {
+    const adm = admit(app, { kind: "review", trigger: o.trigger, agentId: o.agentId ?? null, projectId: o.projectId });
+    return adm.ok ? { adm, run: startRun(app, { kind: "review", agentId: o.agentId ?? null, projectId: o.projectId, leaseSec: timeoutSec + 300, refs: o.refs ?? {} }) } : { adm, run: null };
+  });
+  const adm = started.adm;
+  if (!adm.ok || started.run === null) return { outcome: "held", code: adm.ok ? "ADMISSION_ERROR" : adm.code, message: adm.ok ? "run 을 만들지 못했다" : `${adm.code}: ${adm.reason}` };
+  const r0 = started.run;
+  try {
+    const r = await reviewNow(app, path, actor, { agent: o.agent, head: o.head, base: o.base });
+    endRun(
+      app,
+      r0.id,
+      r.reviewId === undefined
+        ? { status: "held", outcome: "review-refused", summary: "AI 리뷰를 하지 못했다(에이전트를 부르지 않음)", error: (r.message ?? "").slice(0, 300) }
+        : r.reviewStatus === "not-run"
+          ? { status: "held", outcome: "review-not-run", summary: "AI 리뷰를 돌리지 않았다(에이전트를 부르지 않음)", refs: { ...(o.refs ?? {}), reviewIds: [r.reviewId] } }
+          : { status: "succeeded", outcome: r.state ?? "review", summary: "AI 리뷰", refs: { ...(o.refs ?? {}), reviewIds: [r.reviewId] } },
+    );
+    return { ...r, runId: r0.id };
+  } catch (e) {
+    endRun(app, r0.id, { status: "failed", outcome: "review-error", summary: "AI 리뷰 중 오류", error: String((e as Error).message ?? e).slice(0, 300) });
+    throw e;
+  }
+}
+
+export async function reviewNow(app: App, path: string, actor: string, o: { agent?: string; head?: string; base?: string } = {}): Promise<{ outcome: string; state?: string; reviewId?: string; reviewStatus?: string; message?: string }> {
   const r = await runReview({ repoDir: path, home: app.home, env: app.env, agent: o.agent, head: o.head, base: o.base, now: app.now });
   audit(app, actor, "review.run", path, { outcome: r.kind });
   app.bus.emit("review", {});
   if (r.kind === "refused") return { outcome: "refused", message: `${r.code}: ${r.message}` };
-  return { outcome: "review", state: r.status.state, reviewId: r.review.id };
+  return { outcome: "review", state: r.status.state, reviewId: r.review.id, reviewStatus: r.review.status };
 }

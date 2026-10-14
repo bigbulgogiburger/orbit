@@ -7,6 +7,8 @@ import { type Approval, issueApproval, registerApprovalKind } from "./approvals.
 // 격리 실행 장소가 없을 때 이 카드가 적용돼야만 무인 실행이 열린다(G4: 자동 검사는 사실상 원격 코드 실행).
 registerApprovalKind("unattended-local", {
   label: "무인 로컬 실행 허용",
+  // 사람 없이 이 PC 에서 코드를 돌리게 하는 프로젝트 설정 — 그 프로젝트 owner 만 답한다(approver 가 카드로 켜지 못하게).
+  answerBy: "manage",
   staleReason: (app, a) => {
     try {
       const p = getProject(app, String(a.payload.projectId));

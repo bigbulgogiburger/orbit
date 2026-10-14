@@ -14,11 +14,16 @@ const ROUTES: [string, string][] = [
   ["work", "/work"],
   ["workItem", "/work/:id"],
   ["goals", "/goals"],
+  ["sism", "/sism"],
   ["org", "/org"],
   ["agent", "/agents/:id"],
   ["runs", "/runs"],
+  ["heartbeat", "/heartbeat"],
   ["brains", "/brains"],
   ["settings", "/settings"],
+  ["budget", "/budget"],
+  ["memory", "/memory"],
+  ["skills", "/skills"],
 ];
 
 /** decodeURIComponent 가 못 읽으면(URIError) null. */

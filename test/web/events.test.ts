@@ -94,3 +94,23 @@ test("SSE: Last-Event-ID 0 이면 남아 있는 이벤트 전부를 순서대로
   assert.equal(new Set(ids).size, ids.length, "같은 이벤트가 두 번 왔다");
   assert.equal(st.events.filter((e) => String(e.data.id).startsWith("bulk-")).length, 250);
 });
+
+test("reject: 스트림이 열린 채 DB 가 닫혀도(데몬 종료 중) 1초 폴링이 프로세스를 죽이지 않고 그 흐름만 끝낸다", async () => {
+  const { app, ws, s } = await world();
+  const st = await sse(ws.port, { cookie: s.cookie });
+  assert.equal(st.status, 200);
+  const crashes: unknown[] = [];
+  const onCrash = (e: unknown): void => {
+    crashes.push(e);
+  };
+  process.on("uncaughtException", onCrash);
+  try {
+    app.db.close();
+    const until = Date.now() + 5000;
+    while (!st.ended() && Date.now() < until) await new Promise((d) => setTimeout(d, 50));
+    assert.equal(st.ended(), true, "DB 가 닫혔는데 흐름이 끝나지 않았다");
+    assert.deepEqual(crashes.map(String), [], "닫힌 DB 를 읽다 처리되지 않은 오류가 났다");
+  } finally {
+    process.off("uncaughtException", onCrash);
+  }
+});

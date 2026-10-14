@@ -1,0 +1,280 @@
+// 머지 게이트 칸(ORB-15) — 저장소 화면 아래. 판정(통과/보류 + 이유) → 빈틈 메우기(지적 처리·사람 검토 기록) → 병합 → 결과.
+// 자동 병합은 없다. 병합·기록은 확인창을 여는 순간 본 판정 해시를 얼려 보내고, 서버가 병합 직전에 다시 판정해 다르면 막는다.
+import { useState } from "react";
+import { CircleCheck, GitBranch, GitMerge, ShieldAlert, UserCheck } from "lucide-react";
+import { ActionButton, EmptyState, IdChip, Notice, Section, StateBadge, Tone, When } from "@/components/common";
+import { Mascot } from "@/components/mascot";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { useApi } from "@/hooks/use-api";
+import { enc, post } from "@/lib/api";
+import { changedSince } from "@/lib/decision";
+import { short } from "@/lib/format";
+import { type MergeGate, type MergeResult, branchName, canMerge, decisionBadge, humanReviewBody, mergeBody, needsHuman, seenGateOf } from "@/lib/merge-gate";
+import { bumpChange } from "@/lib/store";
+
+const stale = () => Promise.reject(new Error("판정을 읽지 못했어요 — 새로 고쳐 주세요"));
+
+export function MergeGatePanel({ base }: { base: string }) {
+  const [target, setTarget] = useState("");
+  const [scope, setScope] = useState("변경 전체(diff)를 직접 읽었어요");
+  const [reason, setReason] = useState("");
+  const [last, setLast] = useState<MergeResult | null>(null);
+  const gate = useApi<MergeGate>(target === "" ? `${base}/merge-gate` : `${base}/merge-gate?target=${enc(target)}`);
+  const g = gate.data;
+  const refresh = () => {
+    gate.reload();
+    bumpChange();
+  };
+  const seenNow = () => seenGateOf(g);
+  const changed = (f: ReturnType<typeof seenNow>) => changedSince(f, seenNow());
+
+  if (gate.error) {
+    return (
+      <Section title="머지 게이트">
+        <Notice tone="warn" icon={<ShieldAlert className="size-4" />}>
+          판정을 읽지 못했어요 — {gate.error.message}
+        </Notice>
+      </Section>
+    );
+  }
+  if (!g) {
+    return (
+      <Section title="머지 게이트">
+        <div className="shimmer h-24 rounded-xl" aria-hidden="true" />
+      </Section>
+    );
+  }
+
+  const pass = g.verdict === "PASS";
+  const branch = branchName(g.targetRef);
+  const ev = g.evidence;
+
+  return (
+    <section className="surface relative overflow-hidden" aria-label="머지 게이트">
+      <div aria-hidden="true" className={pass ? "absolute inset-x-0 top-0 h-1 bg-ok" : "absolute inset-x-0 top-0 h-1 bg-warn"} />
+      <div className="space-y-5 p-5 sm:p-7">
+        <div className="flex flex-wrap items-start gap-3">
+          <Mascot seed="merge-gate" system mood={pass ? "idle" : "waiting"} size={44} />
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold tracking-wide text-muted-foreground">머지 게이트 · 병합 직전에 다시 판정해요</p>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              <h2 className="text-lg leading-snug font-bold sm:text-xl">{pass ? "합쳐도 돼요" : "아직 합치면 안 돼요"}</h2>
+              <StateBadge k={pass ? "PASS" : "HOLD"} text={pass ? "통과" : "보류"} />
+            </div>
+            <p className="mt-1 text-xs text-pretty text-muted-foreground">자동 병합은 없어요. 사람이 눌러야만 합쳐지고, 그 사이 무엇이든 바뀌면 병합하지 않아요.</p>
+          </div>
+          <label className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+            <GitBranch className="size-4 shrink-0" aria-hidden="true" />
+            <span className="shrink-0">대상 가지</span>
+            <NativeSelect size="sm" className="min-w-0" value={g.targetRef} onChange={(e) => setTarget(e.target.value)} aria-label="대상 가지">
+              {(g.branches.includes(g.targetRef) ? g.branches : [g.targetRef, ...g.branches]).map((b) => (
+                <NativeSelectOption key={b} value={b}>
+                  {branchName(b)}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </label>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-2 text-xs text-muted-foreground">
+          <span>{branch} 끝</span>
+          <IdChip id={g.targetOid} max="7rem" />
+          <span className="ml-1">← head</span>
+          <IdChip id={g.head} max="7rem" />
+          <span className="ml-1">base</span>
+          <IdChip id={g.base} max="7rem" />
+          <span className="ml-1">합친 tree</span>
+          {g.resultTree ? <IdChip id={g.resultTree} max="7rem" /> : <Tone tone="warn">모름</Tone>}
+        </div>
+
+        {ev && (
+          <div className="flex flex-wrap gap-2 text-xs">
+            <Tone tone={ev.check.state === "PASS" ? "ok" : "warn"}>검사 {ev.check.label}</Tone>
+            <Tone tone={ev.ai.state === "NO_FINDINGS" ? "info" : "warn"}>AI 리뷰 {ev.ai.label}</Tone>
+            <Tone tone={ev.humanReviews.some((h) => h.fresh) ? "ok" : "muted"}>사람 검토 {ev.humanReviews.length}건</Tone>
+            <Tone tone={decisionBadge(ev.decision).tone}>{decisionBadge(ev.decision).text}</Tone>
+          </div>
+        )}
+
+        {g.explain.length === 0 ? (
+          <Notice tone="ok" icon={<CircleCheck className="size-4" />}>
+            <b>막는 이유가 없어요</b> — 필수 검사 통과 · 리뷰 · 지적 처리 · 적용된 승인이 모두 이 tree·정책에서 최신이에요.
+          </Notice>
+        ) : (
+          <ul className="space-y-1.5" aria-label="보류 이유">
+            {g.explain.map((x) => (
+              <li key={`${x.code}-${x.text}`} className="flex gap-2 rounded-xl bg-warn-soft px-3 py-2 text-sm text-pretty">
+                <span aria-hidden="true" className="text-warn">
+                  ◇
+                </span>
+                <span className="min-w-0 flex-1 break-words">{x.text}</span>
+                <span className="hidden shrink-0 font-mono text-[11px] text-muted-foreground sm:inline">{x.code}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {g.notes.map((n) => (
+          <p key={n} className="text-xs text-pretty text-muted-foreground">
+            · {n}
+          </p>
+        ))}
+
+        {ev && ev.openFindings.length > 0 && (
+          <div className="space-y-2 rounded-2xl p-4 ring-1 ring-border">
+            <h3 className="flex items-center gap-2 text-sm font-semibold">
+              <ShieldAlert className="size-4 text-warn" aria-hidden="true" /> 열린 필수 지적
+            </h3>
+            <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="처리 이유(예: 다음 일감에서 고침 · 의도한 동작)" maxLength={300} aria-label="처리 이유" />
+            <ul className="space-y-2">
+              {ev.openFindings.map((f) => (
+                <li key={`${f.reviewId}-${f.findingId}`} className="flex flex-wrap items-center gap-2 text-sm">
+                  <Tone tone="bad">필수</Tone>
+                  <span className="min-w-0 flex-1 break-words">{f.text}</span>
+                  {(["fixed", "accepted"] as const).map((kind) => (
+                    <ActionButton
+                      key={kind}
+                      size="sm"
+                      variant="outline"
+                      className="rounded-full"
+                      disabled={reason.trim() === ""}
+                      onAct={() => post(`${base}/findings/resolve`, { reviewId: f.reviewId, findingId: f.findingId, kind, reason: reason.trim() })}
+                      confirmTitle={kind === "fixed" ? "'고쳤음'으로 처리할까요?" : "'수용'으로 처리할까요?"}
+                      confirm="이 지적을 사람이 처리한 것으로 남겨요. 한 번 남기면 바꿀 수 없어요(AI 리뷰 기록은 그대로 둬요)."
+                      confirmLabel="처리"
+                      ok="처리했어요"
+                      after={() => {
+                        setReason("");
+                        refresh();
+                      }}
+                    >
+                      {kind === "fixed" ? "고쳤음" : "수용"}
+                    </ActionButton>
+                  ))}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {needsHuman(g) && (
+          <div className="space-y-2 rounded-2xl p-4 ring-1 ring-border">
+            <h3 className="flex items-center gap-2 text-sm font-semibold">
+              <UserCheck className="size-4 text-primary" aria-hidden="true" /> 사람 검토 기록
+            </h3>
+            <p className="text-xs text-pretty text-muted-foreground">AI 리뷰가 없거나 실패했으면, 직접 읽고 남긴 검토 기록이 리뷰를 대신해요. 승인은 따로 — 결정 카드에 답하고 적용해야 해요.</p>
+            <Input value={scope} onChange={(e) => setScope(e.target.value)} maxLength={200} aria-label="확인한 범위" />
+            <div className="flex flex-wrap justify-end gap-2">
+              {(["approve", "reject"] as const).map((v) => (
+                <ActionButton
+                  key={v}
+                  size="sm"
+                  variant={v === "approve" ? "default" : "destructive"}
+                  className="rounded-full"
+                  disabled={scope.trim() === ""}
+                  freeze={seenNow}
+                  changed={changed}
+                  onAct={(f) => (f === null ? stale() : post(`${base}/human-review`, humanReviewBody(f, v, scope.trim())))}
+                  confirmTitle={v === "approve" ? "검토함(승인)으로 남길까요?" : "거절 검토로 남길까요?"}
+                  confirm={v === "approve" ? "이 tree·정책을 직접 읽었다는 사람의 검토 기록이에요(리뷰를 대신해요 — 병합 승인은 결정 카드로). 새 커밋이 오면 효력이 없어져요." : "거절 기록은 이 tree 의 병합을 막아요. 뒤집으려면 같은 사람이 더 늦게 승인해야 해요."}
+                  confirmLabel="기록"
+                  danger={v === "reject"}
+                  ok="검토 기록을 남겼어요"
+                  after={refresh}
+                >
+                  {v === "approve" ? "검토함으로 기록" : "거절로 기록"}
+                </ActionButton>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {ev && ev.humanReviews.length > 0 && (
+          <div>
+            <h3 className="mb-2 text-sm font-semibold">남긴 사람 검토</h3>
+            <ul className="divide-y divide-border/50">
+              {ev.humanReviews.map((h) => (
+                <li key={h.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                  <Tone tone={h.verdict === "reject" ? "bad" : h.fresh ? "ok" : "muted"}>
+                    <span aria-hidden="true">{h.verdict === "reject" ? "✕" : "✓"}</span>
+                    {h.verdict === "reject" ? "거절" : "검토함"}
+                  </Tone>
+                  <span className="min-w-0 truncate text-sm">{h.reviewer}</span>
+                  {h.selfReview && <Tone tone="info">자기 변경 검토</Tone>}
+                  {!h.fresh && <Tone tone="muted">오래됨</Tone>}
+                  <When iso={h.at} className="ml-auto text-xs" />
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {g.checkedOut && (
+          <Notice tone={g.checkedOut.clean ? "info" : "warn"} icon={<span aria-hidden="true">{g.checkedOut.clean ? "↻" : "▲"}</span>}>
+            {g.checkedOut.clean ? (
+              <>
+                <b>{branch}</b> 가 다른 작업 폴더에 체크아웃돼 있어요 — 병합하면 그 폴더도 빨리 감기로 맞춰요.
+              </>
+            ) : (
+              <>
+                <b>{branch}</b> 를 체크아웃한 작업 폴더에 커밋 안 한 변경이 있어요 — 정리하기 전에는 병합하지 않아요(작업 트리는 건드리지 않아요).
+              </>
+            )}
+            <span className="mt-1 block truncate font-mono text-xs" title={g.checkedOut.path}>
+              {g.checkedOut.path}
+            </span>
+          </Notice>
+        )}
+
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border/60 pt-4">
+          <span className="mr-auto text-xs text-muted-foreground">
+            판정 <span className="font-mono">{short(g.gateHash.replace("sha256:", ""), 12)}</span>
+          </span>
+          <ActionButton
+            className="rounded-full px-6"
+            disabled={!canMerge(g)}
+            freeze={seenNow}
+            changed={changed}
+            onAct={(f) => (f === null ? stale() : post<MergeResult>(`${base}/merge`, mergeBody(f)))}
+            confirmTitle={`${branch} 에 합칠까요?`}
+            confirm={`head ${short(g.head, 10)} 를 ${branch} 에 합쳐요(병합 커밋을 새로 만들어요). 누르면 서버가 판정을 다시 하고, 그 사이 바뀌었으면 합치지 않아요.`}
+            confirmLabel="병합"
+            ok={(r) => `병합했어요 — ${branchName(r.targetRef)} ← ${short(r.newOid, 10)}`}
+            after={(r) => {
+              setLast(r);
+              refresh();
+            }}
+            title={canMerge(g) ? "판정 통과 — 사람이 눌러야 합쳐져요" : "판정이 통과일 때만 누를 수 있어요"}
+          >
+            <GitMerge /> 병합
+          </ActionButton>
+        </div>
+
+        {last && (
+          <Notice tone="ok" icon={<CircleCheck className="size-4" />}>
+            <b>병합했어요</b> — {branchName(last.targetRef)} 가 <span className="font-mono">{short(last.oldOid, 10)}</span> → <span className="font-mono">{short(last.newOid, 10)}</span> 로 바뀌었어요.
+            {last.syncedWorktree && <span className="block text-xs">작업 폴더도 맞췄어요: {last.syncedWorktree}</span>}
+          </Notice>
+        )}
+
+        <div>
+          <h3 className="mb-2 text-sm font-semibold">최근 병합</h3>
+          {g.recentMerges.length === 0 ? (
+            <EmptyState compact title="아직 Orbit 으로 합친 적 없어요" />
+          ) : (
+            <ul className="divide-y divide-border/50">
+              {g.recentMerges.map((m) => (
+                <li key={m.newOid} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                  <StateBadge k="succeeded" text="합침" />
+                  <span className="text-sm">{branchName(m.targetRef)}</span>
+                  <IdChip id={m.newOid} max="7rem" />
+                  <When iso={m.at} className="ml-auto text-xs" />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

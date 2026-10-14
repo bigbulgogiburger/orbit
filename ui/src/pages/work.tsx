@@ -1,10 +1,10 @@
 // 일감 — Linear 같은 촘촘한 목록(상태별 묶음)과 보드, 일감 상세(전이). 진행 중으로 들어가는 길은 담당 에이전트의 집기(checkout)뿐이다.
 import { useState } from "react";
-import { ChevronDown, Columns3, Plus, Rows3 } from "lucide-react";
+import { Bot, ChevronDown, CircleStop, Columns3, GitCommitHorizontal, Plus, Receipt, Rows3, ScanSearch, ShieldAlert, Stamp } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { ActionButton, Actor, AgentChip, EmptyState, ErrorState, IdChip, KV, PageHeader, PageSkeleton, Prose, Section, StateBadge, Tone, When } from "@/components/common";
+import { ActionButton, Actor, AgentChip, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Prose, Section, StateBadge, Tone, When } from "@/components/common";
 import { WorkIcon } from "@/components/status-icon";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -13,7 +13,7 @@ import { enc, post } from "@/lib/api";
 import { absTime } from "@/lib/format";
 import { PRIORITY, WORK, WORK_BOARD, WORK_KIND, WORK_NEXT } from "@/lib/labels";
 import { bumpChange, openCreate } from "@/lib/store";
-import type { WorkDetail, WorkItem } from "@/lib/types";
+import type { Run, WorkDetail, WorkItem } from "@/lib/types";
 
 type View = "list" | "board";
 function loadView(): View {
@@ -197,8 +197,196 @@ export function WorkPage({ projectId }: { projectId: string }) {
   );
 }
 
+// ── 위임(ORB-12): 담당에게 맡기기 + 위임 기록. 판정은 영수증·리뷰·카드 id 로만 보인다. ──
+
+type DelegateRun = Run & { refs: Record<string, unknown>; live?: boolean };
+type DelegateView = {
+  runs: DelegateRun[];
+  startCards: { id: string; status: string; title: string; version: number }[];
+  queue: { approvalId: string; claimedAt: string | null; startedRunId: string | null; result: string | null }[];
+};
+
+const OUTCOME: Record<string, string> = {
+  candidate: "후보 준비됨 · 결정 카드에서 정해요",
+  "no-change": "바뀐 파일이 없어요",
+  cancelled: "사람이 멈췄어요",
+  "brain-missing": "두뇌를 찾지 못했어요",
+  "brain-unavailable": "두뇌 건강검진을 통과하지 못했어요",
+  "worktree-failed": "후보 작업공간을 못 만들었어요",
+  "commit-failed": "후보를 커밋하지 못했어요",
+  "check-refused": "후보를 검사하지 못했어요",
+  "card-failed": "결정 카드를 못 만들었어요",
+  "brain-git": "두뇌가 스스로 커밋했어요 — 커밋은 Orbit 만 해요",
+  error: "예상하지 못한 오류",
+};
+
+function outcomeText(o: string | null): string {
+  if (!o) return "진행 중";
+  if (o.startsWith("admission:")) return `입장 검사에서 막혔어요 (${o.slice("admission:".length)})`;
+  if (o.startsWith("brain:")) return `두뇌가 일을 마치지 못했어요 (${o.slice("brain:".length)})`;
+  return OUTCOME[o] ?? o;
+}
+
+const idsOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+const strOf = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
+
+function DelegateBox({ w, onDone }: { w: WorkDetail; onDone: () => void }) {
+  const dir = useDir();
+  const project = dir.projectOf(w.projectId);
+  const agent = dir.agentOf(w.assigneeAgentId ?? dir.leadOf(w.projectId)?.id ?? null);
+  const repos = project?.repos.length ?? 0;
+  const why =
+    w.status !== "todo"
+      ? "할 일(todo) 상태일 때만 맡길 수 있어요."
+      : !agent
+        ? "맡을 담당 에이전트가 없어요 — 프로젝트 담당을 먼저 정하세요."
+        : dir.ready && repos === 0
+          ? "저장소가 없는 프로젝트예요 — 위임할 코드가 없어요."
+          : repos > 1
+            ? "저장소가 여럿이에요 — 지금은 CLI(orbit work delegate --repo)로 골라 맡겨 주세요."
+            : null;
+  return (
+    <Section title="담당에게 맡기기" description="두뇌가 후보를 만들고, 판정은 검사·리뷰·결정 카드로 해요.">
+      <div className="space-y-3">
+        {agent && (
+          <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+            <AgentChip id={agent.id} size={22} />
+            <span className="text-xs text-muted-foreground">· 두뇌 {agent.brain}</span>
+          </div>
+        )}
+        <Notice tone="warn" icon={<ShieldAlert className="size-4" aria-hidden="true" />}>
+          후보 작업공간(worktree)은 <b>보안 샌드박스가 아니에요</b> — 두뇌는 내 계정 권한으로 돌아요.
+        </Notice>
+        <ActionButton
+          className="w-full rounded-full"
+          disabled={why !== null}
+          title={why ?? undefined}
+          freeze={() => ({ version: w.version })}
+          changed={(f) => f.version !== w.version}
+          confirmTitle="담당에게 맡길까요?"
+          confirm={`${agent?.name ?? "담당"} 에게 '${w.title}' 을(를) 맡겨요. 두뇌(${agent?.brain ?? "?"})가 기본 브랜치에서 만든 후보 작업공간에서 파일을 고치고, Orbit 이 후보를 커밋해 검사·리뷰·결정 카드를 만들어요. 머지는 하지 않아요. worktree 는 보안 샌드박스가 아니에요 — 두뇌는 내 권한으로 돌아요.`}
+          confirmLabel="맡기기"
+          onAct={(f) => post<{ runId: string; status: string; hold: string | null }>(`/api/work/${enc(w.id)}/delegate`, { version: f.version })}
+          ok={(r) => (r.status === "running" ? "맡겼어요 — 두뇌가 일하는 중이에요" : `보류됐어요: ${r.hold ?? ""}`)}
+          after={() => {
+            onDone();
+            bumpChange();
+          }}
+        >
+          <Bot /> 담당에게 맡기기
+        </ActionButton>
+        {why && <p className="text-xs text-pretty text-muted-foreground">{why}</p>}
+      </div>
+    </Section>
+  );
+}
+
+function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reload: () => void }) {
+  const commit = strOf(r.refs.commit);
+  const tree = strOf(r.refs.tree);
+  const root = strOf(r.refs.repoRoot);
+  const cards = idsOf(r.refs.cardIds);
+  const chips: [string, string, typeof Receipt][] = [
+    ...idsOf(r.refs.receiptIds).map((x): [string, string, typeof Receipt] => ["영수증", x, Receipt]),
+    ...idsOf(r.refs.reviewIds).map((x): [string, string, typeof Receipt] => ["리뷰", x, ScanSearch]),
+    ...cards.map((x): [string, string, typeof Receipt] => ["결정 카드", x, Stamp]),
+  ];
+  return (
+    <li className="space-y-1.5 rounded-xl px-3 py-2.5">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <StateBadge k={r.status} />
+        <span className="min-w-0 flex-1 truncate text-sm font-medium" title={outcomeText(r.outcome)}>
+          {outcomeText(r.outcome)}
+        </span>
+        <When iso={r.startedAt} className="text-xs" />
+      </div>
+      {(r.error || r.summary) && <p className="text-xs break-words text-pretty text-muted-foreground">{r.error ?? r.summary}</p>}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
+        {r.agentId && <AgentChip id={r.agentId} size={18} className="text-xs" />}
+        {r.brain && <span>두뇌 {r.brain}</span>}
+        <span>{r.refs.trigger === "auto" ? "하트비트가 시작" : "사람이 시작"}</span>
+        {commit && (
+          <span className="inline-flex items-center gap-1">
+            <GitCommitHorizontal className="size-3" aria-hidden="true" /> 후보 <IdChip id={commit} max="6rem" className="h-5" />
+          </span>
+        )}
+        {tree && (
+          <span className="inline-flex items-center gap-1">
+            tree <IdChip id={tree} max="6rem" className="h-5" />
+          </span>
+        )}
+        {chips.map(([label, x, Icon]) => (
+          <span key={`${label}-${x}`} className="inline-flex items-center gap-1">
+            <Icon className="size-3" aria-hidden="true" /> {label} <IdChip id={x} max="6rem" className="h-5" />
+          </span>
+        ))}
+        {cards.length > 0 && root && (
+          <a href={`#/projects/${enc(w.projectId)}/repos/${enc(root)}`} className="font-medium text-foreground hover:underline">
+            저장소에서 카드 보기
+          </a>
+        )}
+        <IdChip id={r.id} max="6rem" className="h-5" />
+      </div>
+      {r.status === "running" && r.live !== true && <p className="text-xs text-pretty text-muted-foreground">이 데몬이 돌리는 위임이 아니에요(터미널에서 시작했거나 데몬이 다시 떴어요) — 여기서는 멈출 수 없어요.</p>}
+      {r.status === "running" && r.live === true && (
+        <ActionButton
+          size="sm"
+          variant="outline"
+          danger
+          className="rounded-full"
+          freeze={() => ({ id: r.id })}
+          changed={() => r.status !== "running" || r.live !== true}
+          confirmTitle="위임을 멈출까요?"
+          confirm="두뇌에게 멈춤 신호를 보내고 자식 프로세스까지 끝났는지 확인해요. 확인하지 못하면 보류로 남아요. 멈추면 일감은 할 일로 돌아가요."
+          confirmLabel="멈추기"
+          onAct={(f) => post(`/api/runs/${enc(f.id)}/cancel`, {})}
+          ok="멈췄어요"
+          after={() => {
+            reload();
+            bumpChange();
+          }}
+        >
+          <CircleStop /> 멈추기
+        </ActionButton>
+      )}
+    </li>
+  );
+}
+
+function DelegateRuns({ w, v, reload, className }: { w: WorkDetail; v: DelegateView; reload: () => void; className?: string }) {
+  const cards = v.startCards.filter((c) => c.status === "open" || c.status === "answered");
+  const waiting = v.queue.filter((x) => x.claimedAt === null);
+  if (v.runs.length === 0 && cards.length === 0 && waiting.length === 0) return null;
+  return (
+    <Section className={className} title="위임 기록" description="결과는 영수증·리뷰·카드 id 로만 주장해요. 두뇌의 '다 했다'는 진척이 아니에요." bodyClassName="space-y-2 px-2 pb-2">
+      {cards.map((c) => (
+        <Notice key={c.id} tone="info" icon={<Stamp className="size-4" aria-hidden="true" />}>
+          착수 카드가 결정을 기다려요 —{" "}
+          <a href={`#/approvals/${enc(c.id)}`} className="font-semibold hover:underline">
+            {c.title}
+          </a>{" "}
+          (적용해야 시작해요)
+        </Notice>
+      ))}
+      {waiting.length > 0 && (
+        <Notice tone="info" icon={<Bot className="size-4" aria-hidden="true" />}>
+          착수 카드가 적용됐어요 — 다음 하트비트 틱에 시작해요.
+        </Notice>
+      )}
+      {v.runs.length > 0 && (
+        <ul className="divide-y divide-border/50">
+          {v.runs.map((r) => (
+            <DelegateRunRow key={r.id} r={r} w={w} reload={reload} />
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
 export function WorkItemPage({ id }: { id: string }) {
   const q = useApi<WorkDetail>(`/api/work/${enc(id)}`);
+  const d = useApi<DelegateView>(`/api/work/${enc(id)}/runs`);
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
   const w = q.data;
@@ -278,6 +466,18 @@ export function WorkItemPage({ id }: { id: string }) {
             </div>
           )}
         </Section>
+      </div>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0 lg:col-start-2 lg:row-start-1">
+          <DelegateBox
+            w={w}
+            onDone={() => {
+              q.reload();
+              d.reload();
+            }}
+          />
+        </div>
+        {d.data && <DelegateRuns w={w} v={d.data} reload={d.reload} className="lg:col-start-1 lg:row-start-1" />}
       </div>
     </div>
   );

@@ -1,0 +1,358 @@
+// 기억 — 프로젝트마다 쌓이는 기억 서랍(원본은 파일, 검색 색인은 언제든 다시 만드는 사본). 검색·메모·인계 문서.
+// 검색은 늘 한 프로젝트 범위. 3글자 미만 낱말도 찾고(LIKE), 상한(50건·최근 5000줄)에 닿으면 "일부만 찾음"을 보인다.
+import { useEffect, useState, type FormEvent } from "react";
+import { FileClock, NotebookPen, RefreshCw, Search } from "lucide-react";
+import { cn } from "cn";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Textarea } from "@/components/ui/textarea";
+import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, Section, Shimmer, Tone, When } from "@/components/common";
+import { useApi } from "@/hooks/use-api";
+import { useDir } from "@/hooks/use-directory";
+import { api, enc, post } from "@/lib/api";
+import type { ToneName } from "@/lib/labels";
+import { bumpChange, sessionStore, useStore } from "@/lib/store";
+
+type MemoryKind = "fact" | "decision" | "failure" | "handoff" | "note" | "run";
+type Memory = { id: string; projectId: string; kind: MemoryKind; title: string; body: string; ref: string | null; workItemId: string | null; at: string };
+type SearchResult = { results: Memory[]; truncated: boolean; mode: "fts" | "like" | "recent"; index: "ok" | "rebuilt" | "stale"; staleReason: string | null; terms: string[] };
+type Handoff = { scope: "project" | "work"; targetId: string; projectId: string; latest: Memory | null; versions: number; maxBytes: number };
+
+const KIND: Record<MemoryKind, { label: string; sym: string; tone: ToneName }> = {
+  run: { label: "실행", sym: "●", tone: "info" },
+  failure: { label: "실패", sym: "✕", tone: "bad" },
+  decision: { label: "결정", sym: "✓", tone: "ok" },
+  handoff: { label: "인계", sym: "→", tone: "warn" },
+  note: { label: "메모", sym: "✎", tone: "muted" },
+  fact: { label: "사실", sym: "◆", tone: "brand" },
+};
+const KIND_ORDER: MemoryKind[] = ["failure", "decision", "run", "note", "fact", "handoff"];
+const MODE_TEXT: Record<SearchResult["mode"], string> = {
+  fts: "전문 검색(3글자 조각)",
+  like: "짧은 낱말 검색 · 최근 5000줄",
+  recent: "최근 기억",
+};
+
+const bytesOf = (s: string): number => new TextEncoder().encode(s).length;
+
+function KindBadge({ k }: { k: MemoryKind }) {
+  const m = KIND[k];
+  return (
+    <Tone tone={m.tone} className="h-5 px-2 text-[11px]">
+      <span aria-hidden="true">{m.sym}</span>
+      {m.label}
+    </Tone>
+  );
+}
+
+function ResultRow({ m }: { m: Memory }) {
+  const [open, setOpen] = useState(false);
+  const long = m.body.length > 220 || m.body.split("\n").length > 3;
+  return (
+    <li className="rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/50">
+      <div className="flex min-w-0 items-center gap-2">
+        <KindBadge k={m.kind} />
+        <span className="min-w-0 flex-1 truncate text-sm font-medium" title={m.title}>
+          {m.title}
+        </span>
+        <When iso={m.at} className="shrink-0 text-xs" />
+      </div>
+      {m.body !== "" && (
+        <div className={cn("mt-1 text-[13px] leading-relaxed whitespace-pre-wrap break-words text-muted-foreground", !open && "line-clamp-3")}>{m.body}</div>
+      )}
+      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        {m.ref && <IdChip id={m.ref} max="12rem" className="h-5" />}
+        {m.workItemId && (
+          <a href={`#/work/${enc(m.workItemId)}`} className="hover:text-foreground hover:underline">
+            일감 보기
+          </a>
+        )}
+        {long && (
+          <button type="button" className="font-medium text-primary hover:underline" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+            {open ? "접기" : "더 보기"}
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function SearchPanel({ projectId }: { projectId: string }) {
+  const [draft, setDraft] = useState("");
+  const [q, setQ] = useState("");
+  const [kind, setKind] = useState<MemoryKind | "">("");
+  const res = useApi<SearchResult>(`/api/memory?projectId=${enc(projectId)}&q=${enc(q)}${kind === "" ? "" : `&kind=${enc(kind)}`}`);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setQ(draft.trim());
+  };
+  const r = res.data;
+  return (
+    <Section
+      title="기억 찾기"
+      description="낱말마다 찾아요 — 2글자(예: 결제·장애)도 돼요. 큰따옴표로 묶으면 붙은 구절로 찾아요."
+      bodyClassName="space-y-3 px-3 pb-3 sm:px-5 sm:pb-5"
+    >
+      <form onSubmit={submit} className="flex min-w-0 gap-2" role="search">
+        <Input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="예: 결제 실패" aria-label="찾을 낱말" className="min-w-0 flex-1" maxLength={400} />
+        <Button type="submit" className="shrink-0 rounded-full">
+          <Search /> 찾기
+        </Button>
+      </form>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="종류로 거르기">
+        <button type="button" onClick={() => setKind("")} aria-pressed={kind === ""} className={cn("rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-border transition-colors", kind === "" ? "bg-primary text-primary-foreground ring-primary" : "hover:bg-muted")}>
+          전부
+        </button>
+        {KIND_ORDER.map((k) => (
+          <button
+            key={k}
+            type="button"
+            onClick={() => setKind(k)}
+            aria-pressed={kind === k}
+            className={cn("rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-border transition-colors", kind === k ? "bg-primary text-primary-foreground ring-primary" : "hover:bg-muted")}
+          >
+            <span aria-hidden="true">{KIND[k].sym} </span>
+            {KIND[k].label}
+          </button>
+        ))}
+      </div>
+      {res.error ? (
+        <ErrorState error={res.error} onRetry={res.reload} />
+      ) : !r ? (
+        <div className="space-y-2" aria-busy="true" aria-label="찾는 중">
+          <Shimmer className="h-14" />
+          <Shimmer className="h-14" />
+        </div>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <Tone tone="muted" className="h-5 text-[11px]">
+              {MODE_TEXT[r.mode]}
+            </Tone>
+            <span className="tnum">{r.results.length}건</span>
+          </div>
+          {r.index === "rebuilt" && (
+            <Notice tone="info" icon={<RefreshCw className="size-4" />}>
+              <b>색인을 다시 만들었어요</b>(fts_stale) — 원본 파일과 달라서 파일에서 새로 읽었어요. {r.staleReason ?? ""}
+            </Notice>
+          )}
+          {r.index === "stale" && (
+            <Notice tone="bad" icon={<span aria-hidden="true">!</span>}>
+              <b>색인이 낡았어요</b> — 검색이 일부만 될 수 있어요. {r.staleReason ?? ""}
+            </Notice>
+          )}
+          {r.truncated && (
+            <Notice tone="warn" icon={<span aria-hidden="true">✂</span>}>
+              <b>일부만 찾았어요</b> — 상한(50건 · 짧은 낱말은 최근 5000줄)에 닿았어요. 없는 게 아니라 다 못 본 거예요. 낱말을 더 넣어 좁혀 보세요.
+            </Notice>
+          )}
+          {r.results.length === 0 ? (
+            <EmptyState
+              compact
+              title={q === "" ? "아직 기억이 없어요 — 일이 끝나면 여기에 쌓여요 📚" : "못 찾았어요 — 다른 낱말로 찾아볼까요? 🔍"}
+              hint={q === "" ? "run 요약·실패 원인·적용된 결정·사람 메모가 프로젝트마다 쌓여요." : undefined}
+            />
+          ) : (
+            <ul className="divide-y divide-border/50">
+              {r.results.map((m) => (
+                <ResultRow key={m.id} m={m} />
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </Section>
+  );
+}
+
+function HandoffPanel({ projectId, readOnly }: { projectId: string; readOnly: boolean }) {
+  const dir = useDir();
+  const [workId, setWorkId] = useState("");
+  const items = dir.work.filter((w) => w.projectId === projectId && w.status !== "done" && w.status !== "cancelled").slice(0, 60);
+  const path = workId === "" ? `/api/handoff/project/${enc(projectId)}` : `/api/handoff/work/${enc(workId)}`;
+  const h = useApi<Handoff>(path);
+  const [text, setText] = useState("");
+  // base: 글 칸에 불러온 판의 id. 보낼 때 이 id 를 baseId 로 보낸다 — 그 사이 다른 사람이 새 판을 쓰면 서버가 409 로 막는다.
+  const [base, setBase] = useState<{ path: string; id: string; body: string } | null>(null);
+  const loaded = h.data !== undefined && h.data !== null;
+  const latestId = h.data?.latest?.id ?? "";
+  const latestBody = h.data?.latest?.body ?? "";
+  const dirty = base !== null && text !== base.body;
+  const take = (p: string, id: string, body: string) => {
+    setBase({ path: p, id, body });
+    setText(body);
+  };
+  // 대상이 바뀌면 그 대상의 최신 판으로 맞춘다(쓰던 글을 다른 대상에 남기지 않게). 같은 대상에서 새 판이 오면 고치던 글이 없을 때만 맞춘다.
+  useEffect(() => {
+    if (!loaded) return;
+    if (base !== null && base.path === path && (dirty || base.id === latestId)) return;
+    take(path, latestId, latestBody);
+  }, [path, loaded, latestId, latestBody, base, dirty]);
+  const behind = base !== null && base.path === path && base.id !== latestId;
+  const max = h.data?.maxBytes ?? 24 * 1024;
+  const size = bytesOf(text);
+  const over = size > max;
+  return (
+    <Section title="인계 문서" description="다음 사람·두뇌가 이어받을 '다음 할 일' 한 장. 고치면 새 판이 쌓이고 최신 판만 두뇌 지시에 붙어요.">
+      <div className="space-y-3">
+        <NativeSelect value={workId} onChange={(e) => setWorkId(e.target.value)} aria-label="인계 문서 대상" className="w-full">
+          <NativeSelectOption value="">프로젝트 전체</NativeSelectOption>
+          {items.map((w) => (
+            <NativeSelectOption key={w.id} value={w.id}>
+              일감 · {w.title}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+        {h.error ? (
+          <ErrorState error={h.error} onRetry={h.reload} />
+        ) : !h.data ? (
+          <Shimmer className="h-32" />
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <FileClock className="size-3.5" aria-hidden="true" />
+              {h.data.latest === null ? <span>아직 없어요 — 첫 판을 써 보세요</span> : <span className="tnum">판 {h.data.versions}개 · 최신</span>}
+              {h.data.latest && <When iso={h.data.latest.at} />}
+            </div>
+            {behind && (
+              <Notice tone="warn" icon={<FileClock className="size-4" />}>
+                <b>그 사이 새 판이 생겼어요</b> — 고치던 글은 그대로 두었어요. 그냥 남기면 막혀요(겹쳐 쓰지 않게).{" "}
+                <button type="button" className="font-medium text-primary hover:underline" onClick={() => take(path, latestId, latestBody)}>
+                  새 판 불러오기
+                </button>
+              </Notice>
+            )}
+            <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={8} placeholder={"1. 지금 어디까지 했는지\n2. 다음에 할 일\n3. 조심할 것"} aria-label="인계 문서" className="max-h-96 min-h-40 font-mono text-[13px]" readOnly={readOnly} />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className={cn("tnum text-xs", over ? "font-semibold text-bad" : "text-muted-foreground")}>
+                {(size / 1024).toFixed(1)} / {(max / 1024).toFixed(0)}KB
+              </span>
+              <ActionButton
+                size="sm"
+                className="rounded-full"
+                disabled={readOnly || over || text.trim() === "" || text === latestBody}
+                freeze={() => ({ path, body: text, baseId: base?.path === path ? base.id : latestId })}
+                onAct={(f) => api<Handoff>("PUT", f.path, { body: f.body, baseId: f.baseId }).then((r) => ({ r, path: f.path }))}
+                ok="새 판으로 남겼어요"
+                after={({ r, path: p }) => {
+                  // 내가 남긴 판을 기준으로 삼는다(아니면 내 판을 "그 사이 생긴 새 판"으로 잘못 본다).
+                  if (r.latest !== null) take(p, r.latest.id, r.latest.body);
+                  h.reload();
+                  bumpChange();
+                }}
+              >
+                새 판으로 남기기
+              </ActionButton>
+            </div>
+          </>
+        )}
+      </div>
+    </Section>
+  );
+}
+
+function NotePanel({ projectId, readOnly, onSaved }: { projectId: string; readOnly: boolean; onSaved: () => void }) {
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [kind, setKind] = useState<"note" | "fact">("note");
+  return (
+    <Section title="메모 남기기" description="사람이 아는 사실·함정을 남겨요. 비밀(토큰 모양)은 저장 전에 가려요.">
+      <div className="space-y-2.5">
+        <div className="flex min-w-0 gap-2">
+          <NativeSelect value={kind} onChange={(e) => setKind(e.target.value === "fact" ? "fact" : "note")} aria-label="종류" className="shrink-0">
+            <NativeSelectOption value="note">메모</NativeSelectOption>
+            <NativeSelectOption value="fact">사실</NativeSelectOption>
+          </NativeSelect>
+          <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="제목" aria-label="메모 제목" maxLength={200} className="min-w-0 flex-1" readOnly={readOnly} />
+        </div>
+        <Textarea value={body} onChange={(e) => setBody(e.target.value)} rows={3} placeholder="내용(선택)" aria-label="메모 내용" className="max-h-64" readOnly={readOnly} />
+        <div className="flex justify-end">
+          <ActionButton
+            size="sm"
+            className="rounded-full"
+            disabled={readOnly || title.trim() === ""}
+            freeze={() => ({ projectId, title: title.trim(), body, kind })}
+            onAct={(f) => post("/api/memory", f)}
+            ok="남겼어요"
+            after={() => {
+              setTitle("");
+              setBody("");
+              onSaved();
+            }}
+          >
+            <NotebookPen /> 남기기
+          </ActionButton>
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+export function MemoryPage({ presetProject }: { presetProject: string }) {
+  const dir = useDir();
+  const session = useStore(sessionStore);
+  const readOnly = session?.person.role === "viewer";
+  const [picked, setPicked] = useState(presetProject);
+  const projects = dir.projects;
+  const projectId = picked !== "" && projects.some((p) => p.id === picked) ? picked : (projects[0]?.id ?? "");
+  const [nonce, setNonce] = useState(0);
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="기억"
+        description="프로젝트마다 run 요약·실패 원인·적용된 결정·메모·인계 문서가 쌓여요. 원본은 내 PC 의 파일이고, 검색 색인은 언제든 다시 만들 수 있어요."
+        actions={
+          projects.length > 0 && (
+            <NativeSelect value={projectId} onChange={(e) => setPicked(e.target.value)} aria-label="프로젝트" className="max-w-[16rem]">
+              {projects.map((p) => (
+                <NativeSelectOption key={p.id} value={p.id}>
+                  {p.name}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          )
+        }
+      />
+      {!dir.ready ? (
+        <Shimmer className="h-64" />
+      ) : projectId === "" ? (
+        <div className="surface">
+          <EmptyState
+            title="기억을 쌓을 프로젝트가 없어요 🗂️"
+            hint="프로젝트를 만들면 그 프로젝트의 기억 서랍이 생겨요."
+            action={
+              <Button asChild className="rounded-full">
+                <a href="#/projects">프로젝트 보기</a>
+              </Button>
+            }
+          />
+        </div>
+      ) : (
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+          <div key={`${projectId}:${nonce}`} className="min-w-0">
+            <SearchPanel projectId={projectId} />
+          </div>
+          <div className="min-w-0 space-y-6">
+            <HandoffPanel key={projectId} projectId={projectId} readOnly={readOnly} />
+            <NotePanel projectId={projectId} readOnly={readOnly} onSaved={() => setNonce((n) => n + 1)} />
+            <div className="flex justify-end">
+              <ActionButton
+                size="sm"
+                variant="ghost"
+                className="rounded-full text-muted-foreground"
+                disabled={readOnly}
+                freeze={() => projectId}
+                onAct={(pid) => post("/api/memory/reindex", { projectId: pid })}
+                ok="파일에서 색인을 다시 만들었어요"
+                after={() => setNonce((n) => n + 1)}
+              >
+                <RefreshCw /> 색인 다시 만들기
+              </ActionButton>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

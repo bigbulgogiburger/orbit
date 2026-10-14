@@ -1,0 +1,394 @@
+// 로컬 머지 게이트 — 병합 직전에 목표 ref·base/head/tree·정책·기록을 다시 읽고, 계약의 judgeMergeGate 로만 판정한다.
+// 입력: 검사 영수증 · AI 리뷰(사람의 지적 처리를 겹친 것) · 사람 검토 기록 · **적용된** 결정(loadEffectiveDecisionEvents — 접수만 된 답은 빠진다).
+// 계약 판정이 PASS 이고 게이트 밖 막힘(충돌·읽지 못한 기록·대상 없음…)이 하나도 없을 때만 PASS. 모르면 HOLD(fail-closed).
+// 판정 해시(gateHash)는 사람이 본 판정의 지문이다 — 병합 요청은 이 해시를 다시 보내야 하고, 그 사이 바뀌었으면 거절한다.
+import { freshnessOf, sameRepo } from "../contract/freshness.ts";
+import { judgeMergeGate } from "../contract/judge.ts";
+import type { Current, DecisionEvent, HoldReason, MergeGateInput } from "../contract/types.ts";
+import type { App } from "../core/app.ts";
+import { OrbitError } from "../core/errors.ts";
+import { getProject } from "../org/projects.ts";
+import { loadAgents, pickAgent } from "../runner/agents.ts";
+import { changeOf } from "../runner/change.ts";
+import { type RepoContext, readContext, resolvePolicyFor } from "../runner/context.ts";
+import { cardIdOf, loadEffectiveDecisionEvents } from "../runner/decisions.ts";
+import { resolveCommit, sha256, toplevel, tryGit } from "../runner/git.ts";
+import { reviewCurrent } from "../runner/review.ts";
+import { reviewStatusOf } from "../runner/review-status.ts";
+import { statusOf } from "../runner/status.ts";
+import { loadReceipts, loadReviews } from "../runner/store.ts";
+import { loadHumanReviews, loadMergeObservations, loadResolutions, withResolutions } from "./records.ts";
+
+export type GateRequest = { projectId: string; path: string; head?: string; base?: string; targetRef?: string; agent?: string };
+export type GateBlocker = { code: string; message: string };
+
+export type GateResult = {
+  verdict: "PASS" | "HOLD";
+  /** 계약 판정의 보류 이유. */
+  reasons: HoldReason[];
+  /** 계약 밖에서 막은 것(충돌·대상 없음·읽지 못한 기록 등). */
+  blockers: GateBlocker[];
+  /** 사람이 읽는 이유 목록(보류 이유 + 막힘). */
+  explain: { code: string; text: string }[];
+  notes: string[];
+  gateHash: string;
+  projectId: string;
+  targetRef: string;
+  targetOid: string | null;
+  head: string | null;
+  base: string | null;
+  headTree: string | null;
+  /** 합친 결과 tree. 충돌·계산 실패면 null. */
+  resultTree: string | null;
+  changeId: string | null;
+  policy: { source: string; fingerprint: string } | null;
+  requiredScopes: string[];
+  evidence: GateEvidence | null;
+  /** 대상 가지를 체크아웃한 작업 폴더(있으면) — 병합하면 깨끗할 때만 빨리 감기로 맞춘다. */
+  checkedOut: { path: string; clean: boolean } | null;
+  branches: string[];
+  recentMerges: { targetRef: string; oldOid: string; newOid: string; mergedTree: string; at: string }[];
+};
+
+export type GateEvidence = {
+  check: { state: string; label: string; receiptId: string | null };
+  ai: { state: string; label: string; reviewId: string | null; reason: string | null };
+  openFindings: { reviewId: string; findingId: string; text: string }[];
+  humanReviews: { id: string; verdict: string; reviewer: string; selfReview: boolean; identityVerified: boolean; fresh: boolean; at: string }[];
+  /** answer: 이 변경 카드의 가장 늦은 **적용된** 답(오래됐을 수 있다). effective: 지금 판정에서 승인으로 쓰이는 적용된 카드 승인이 있는가. */
+  decision: { cardId: string; answer: string | null; effective: boolean };
+};
+
+/** 계약 보류 이유 → 쉬운 말. */
+export const REASON_TEXT: Readonly<Record<HoldReason, string>> = {
+  NO_EVIDENCE: "필수 검사를 통과한 영수증이 없어요 — 검사를 실행하세요",
+  OTHER_TREE: "검사한 tree 가 합친 결과 tree 와 달라요 — 대상 가지를 먼저 이 변경에 합치고 다시 검사하세요",
+  POLICY_UNPROTECTED: "검사 정책이 보호된 곳(base 커밋·내가 고정한 정책)에서 오지 않았어요",
+  IDENTITY_UNVERIFIED: "신원이 확인되지 않은 기록이에요(검사 중 HEAD 가 바뀌었거나 신원 미확인 답)",
+  NO_REPORT_OR_ZERO_RUN: "테스트 보고를 읽지 못했거나 실제로 돈 테스트가 모자라요",
+  MASKED_FAILURE: "가려진 실패가 있어요(종료 코드 0 인데 실패 흔적)",
+  AI_NOT_APPROVAL: "AI 리뷰의 '지적 없음'은 승인이 아니에요 — 결정 카드에 사람이 승인하고 적용해야 해요",
+  DIRTY_WORKTREE: "검사 중 낯선 파일이 생겼어요",
+  STALE: "기록이 오래됐어요(새 커밋·정책 변경) — 다시 검사·리뷰·결정하세요",
+  AI_REVIEW_FAILED: "AI 리뷰가 실패·중단됐어요 — 다시 돌리거나 사람 검토 기록을 남기세요",
+  REQUIRED_FINDING_OPEN: "열린 필수 지적이 있어요 — '고쳤음' 또는 '수용'으로 처리하세요",
+  REJECTED: "거절된 결정이 있어요",
+  RECHECK_REQUIRED: "승인은 살아 있지만 합친 결과가 달라져 다시 검사해야 해요",
+  TARGET_MOVED: "대상 가지가 이 변경의 base 에서 움직였어요 — 대상 가지를 먼저 이 변경에 합치고 다시 검사하세요",
+  NO_REVIEW: "AI 리뷰도 사람 검토 기록도 없어요",
+  NO_APPROVAL: "사람의 승인이 없어요 — 결정 카드에 승인하고 적용하세요",
+};
+
+const BRANCH_REF = /^refs\/heads\/[A-Za-z0-9._/-]{1,180}$/;
+
+/** 대상 가지 이름 → `refs/heads/…`. 안 주면 main → master 순서로 있는 것. 모양이 틀리면 BAD_INPUT. */
+export function targetRefOf(top: string, v: unknown): string {
+  if (v === undefined || v === null || v === "") {
+    for (const r of ["refs/heads/main", "refs/heads/master"]) if (resolveCommit(top, r) !== null) return r;
+    return "refs/heads/main";
+  }
+  if (typeof v !== "string") throw new OrbitError("BAD_INPUT", "대상 가지 이름은 글자여야 한다");
+  const ref = v.startsWith("refs/heads/") ? v : `refs/heads/${v}`;
+  const parts = ref.slice("refs/heads/".length).split("/");
+  if (!BRANCH_REF.test(ref) || ref.includes("..") || ref.endsWith(".lock") || parts.some((p) => p === "" || p.startsWith(".") || p.startsWith("-"))) {
+    throw new OrbitError("BAD_INPUT", "대상 가지 이름이 안전하지 않다(refs/heads/ 아래 가지만)");
+  }
+  if (tryGit(top, ["check-ref-format", ref]).status !== 0) throw new OrbitError("BAD_INPUT", "git 이 받지 않는 가지 이름이다");
+  return ref;
+}
+
+/** a 가 b 의 조상(같음 포함)인가. 모르면 null. */
+export function isAncestor(top: string, a: string, b: string): boolean | null {
+  const r = tryGit(top, ["merge-base", "--is-ancestor", a, b]);
+  return r.status === 0 ? true : r.status === 1 ? false : null;
+}
+
+/** 대상 끝(tip)에 head 를 합친 결과 tree. 대상이 head 의 조상이면 head tree 그대로(합쳐도 같다). */
+function resultTreeOf(top: string, tip: string, head: string, headTree: string): { tree: string } | { conflict: true } | { unknown: string } {
+  const anc = isAncestor(top, tip, head);
+  if (anc === true) return { tree: headTree };
+  if (anc === null) return { unknown: "대상과 head 의 관계를 읽지 못했다" };
+  const r = tryGit(top, ["merge-tree", "--write-tree", "--no-messages", tip, head]);
+  const first = r.stdout.split("\n")[0]?.trim() ?? "";
+  if (r.status === 0 && /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(first)) return { tree: first };
+  if (r.status === 1) return { conflict: true };
+  return { unknown: `합친 결과를 미리 계산하지 못했다(git merge-tree --write-tree 가 필요하다): ${r.stderr.trim().slice(0, 200)}` };
+}
+
+/** 이 가지를 체크아웃한 작업 폴더. 없으면 null. */
+export function checkedOutAt(top: string, ref: string): string | null {
+  const r = tryGit(top, ["worktree", "list", "--porcelain"]);
+  if (r.status !== 0) return null;
+  for (const block of r.stdout.replace(/\r\n/g, "\n").split("\n\n")) {
+    const lines = block.split("\n");
+    const wt = lines.find((l) => l.startsWith("worktree "))?.slice("worktree ".length);
+    if (wt !== undefined && lines.includes(`branch ${ref}`) && !lines.some((l) => l.startsWith("prunable"))) return wt;
+  }
+  return null;
+}
+
+/** 추적하는 파일에 커밋하지 않은 변경이 없는가. 못 읽으면 false(더러운 것으로 본다). */
+export function isClean(dir: string): boolean {
+  const r = tryGit(dir, ["status", "--porcelain", "--untracked-files=no", "--ignore-submodules=none"]);
+  return r.status === 0 && r.stdout.trim() === "";
+}
+
+function branchesOf(top: string): string[] {
+  const r = tryGit(top, ["for-each-ref", "--format=%(refname)", "--count=50", "refs/heads"]);
+  return r.status === 0 ? r.stdout.split("\n").map((s) => s.trim()).filter((s) => BRANCH_REF.test(s)) : [];
+}
+
+// AI 가 쓴 글의 제어 문자가 화면·터미널을 흔들지 못하게 한 줄로.
+const clean = (s: string, max = 240): string => s.replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ").trim().slice(0, max);
+
+export type Range = { top: string; ctx: RepoContext; targetRef: string; targetTip: string };
+
+/**
+ * 판정할 범위를 다시 읽는다: 대상 가지의 지금 끝 · head · base(안 주면 대상 끝과 head 의 공통 조상) · 저장소 문맥.
+ * 이 프로젝트의 저장소가 아니면 거절한다. 읽지 못한 것은 막힘으로 돌려준다.
+ */
+export function readRange(app: App, req: GateRequest): { range: Range | null; top: string | null; targetRef: string; blockers: GateBlocker[]; head: string | null; base: string | null } {
+  const project = getProject(app, req.projectId);
+  let top: string;
+  try {
+    top = toplevel(req.path);
+  } catch {
+    return { range: null, top: null, targetRef: "refs/heads/main", blockers: [{ code: "NOT_A_REPO", message: `git 저장소가 아니다: ${req.path}` }], head: null, base: null };
+  }
+  const targetRef = targetRefOf(top, req.targetRef);
+  const blockers: GateBlocker[] = [];
+  const targetTip = resolveCommit(top, targetRef);
+  if (targetTip === null) blockers.push({ code: "NO_TARGET", message: `대상 가지를 찾지 못했다: ${targetRef}` });
+  const head = resolveCommit(top, req.head ?? "HEAD");
+  if (head === null) blockers.push({ code: "BAD_REV", message: `head 를 찾지 못했다: ${req.head ?? "HEAD"}` });
+  let base: string | null = null;
+  if (req.base !== undefined) {
+    base = resolveCommit(top, req.base);
+    if (base === null) blockers.push({ code: "BAD_REV", message: `base 를 찾지 못했다: ${req.base}` });
+  } else if (targetTip !== null && head !== null) {
+    const mb = tryGit(top, ["merge-base", targetTip, head]);
+    base = mb.status === 0 && mb.stdout.trim() !== "" ? mb.stdout.trim() : null;
+    if (base === null) blockers.push({ code: "NO_BASE", message: "대상 가지와 head 의 공통 조상이 없다 — base 를 알려 주세요" });
+  }
+  if (blockers.length > 0 || targetTip === null || head === null || base === null) return { range: null, top, targetRef, blockers, head, base };
+  const read = readContext({ repoDir: top, home: app.home, head, base });
+  if (!read.ok) return { range: null, top, targetRef, blockers: [{ code: read.code, message: read.message }], head, base };
+  if (!project.repos.some((r) => r.rootCommit === read.ctx.repo.rootCommit)) throw new OrbitError("NOT_FOUND", "이 프로젝트에 붙은 저장소가 아니다");
+  return { range: { top, ctx: read.ctx, targetRef, targetTip }, top, targetRef, blockers: [], head, base };
+}
+
+const hashOf = (v: unknown): string => `sha256:${sha256(JSON.stringify(v))}`;
+
+function explainOf(reasons: readonly HoldReason[], blockers: readonly GateBlocker[]): { code: string; text: string }[] {
+  return [...blockers.map((b) => ({ code: b.code, text: b.message })), ...reasons.map((r) => ({ code: r, text: REASON_TEXT[r] }))];
+}
+
+/** 판정 하나. 어떤 경우에도 던지지 않고(입력 모양·권한 오류 제외) HOLD 와 이유로 돌려준다. */
+export function mergeGate(app: App, req: GateRequest): GateResult {
+  return judgeGate(app, req).gate;
+}
+
+/**
+ * 판정과, 그 판정에 쓴 범위(저장소 문맥)를 함께 돌려준다. 병합·사람 검토 기록은 이 범위를 그대로 써야 한다 —
+ * 판정 뒤 저장소를 다시 읽으면(예: head 를 "HEAD" 로 줬는데 그 사이 커밋이 옴) 사람이 보지 않은 커밋에 기록이 붙을 수 있다.
+ */
+export function judgeGate(app: App, req: GateRequest): { gate: GateResult; range: Range | null } {
+  const rr = readRange(app, req);
+  const empty = (blockers: GateBlocker[]): GateResult => {
+    const key = { projectId: req.projectId, targetRef: rr.targetRef, head: rr.head, base: rr.base, blockers: blockers.map((b) => b.code) };
+    return {
+      verdict: "HOLD",
+      reasons: [],
+      blockers,
+      explain: explainOf([], blockers),
+      notes: [],
+      gateHash: hashOf({ v: 0, ...key }),
+      projectId: req.projectId,
+      targetRef: rr.targetRef,
+      targetOid: null,
+      head: rr.head,
+      base: rr.base,
+      headTree: null,
+      resultTree: null,
+      changeId: null,
+      policy: null,
+      requiredScopes: [],
+      evidence: null,
+      checkedOut: null,
+      branches: rr.top === null ? [] : branchesOf(rr.top),
+      recentMerges: [],
+    };
+  };
+  if (rr.range === null) return { gate: empty(rr.blockers), range: null };
+  const { ctx, targetRef, targetTip } = rr.range;
+  const blockers: GateBlocker[] = [];
+  const notes: string[] = [];
+
+  // 합칠 것이 있는가 · 합친 결과 tree
+  if (isAncestor(ctx.top, ctx.headCommit, targetTip) === true) blockers.push({ code: "ALREADY_MERGED", message: "head 가 이미 대상 가지에 들어 있다 — 합칠 것이 없다" });
+  const rt = resultTreeOf(ctx.top, targetTip, ctx.headCommit, ctx.headTree);
+  if ("conflict" in rt) blockers.push({ code: "CONFLICT", message: "합치면 충돌이 난다 — 대상 가지를 먼저 이 변경에 합쳐 충돌을 풀고 다시 검사하세요" });
+  if ("unknown" in rt) blockers.push({ code: "RESULT_UNKNOWN", message: rt.unknown });
+  const resultTree = "tree" in rt ? rt.tree : null;
+
+  // 정책(고정본 > base) — 필수 검사 이름은 정책의 명령 이름
+  const pol = resolvePolicyFor(ctx, app.home);
+  if (!pol.ok) blockers.push({ code: pol.code, message: pol.message });
+  const policyFp = pol.ok ? pol.value.contract.fingerprint : "unknown";
+  const requiredScopes = pol.ok ? pol.value.file.commands.map((c) => c.name) : [];
+
+  // AI 리뷰 지문(diff·지침) — 에이전트 설정을 못 읽으면 "unknown"(AI 리뷰는 최신이라 말할 수 없다, 사람 검토 기록으로는 갈 수 있다)
+  let diffFingerprint = "unknown";
+  let instructionsFingerprint = "unknown";
+  try {
+    const profile = pickAgent(loadAgents(app.home), req.agent);
+    if (profile === undefined) {
+      if (req.agent !== undefined) throw new OrbitError("BAD_INPUT", `모르는 에이전트: ${req.agent}`);
+      notes.push("기본 리뷰 에이전트를 찾지 못해 AI 리뷰를 최신이라 볼 수 없다");
+    } else {
+      const rc = reviewCurrent(ctx, profile);
+      diffFingerprint = rc.diffFingerprint;
+      instructionsFingerprint = rc.instructionsFingerprint;
+    }
+  } catch (e) {
+    if (e instanceof OrbitError) throw e;
+    notes.push(`에이전트 설정을 읽지 못해 AI 리뷰를 최신이라 볼 수 없다: ${(e as Error).message}`);
+  }
+
+  const current: Current = {
+    repo: ctx.repo,
+    baseCommit: targetTip,
+    headTree: ctx.headTree,
+    headCommits: [ctx.headCommit],
+    // 계산하지 못했으면 "unknown" — 계약은 이것을 늘 걸린 것으로 친다(검사 tree 와 같을 수 없다).
+    resultTree: resultTree ?? "unknown",
+    patchId: ctx.patchId,
+    policyFingerprint: policyFp,
+    diffFingerprint,
+    instructionsFingerprint,
+  };
+  const change = changeOf(ctx);
+
+  // 기록 다시 읽기 — 읽지 못한 기록이 하나라도 있으면 보류(그 안에 실패·거절·필수 지적이 있을 수 있다)
+  const receipts = loadReceipts(ctx.store);
+  const reviews = loadReviews(ctx.store);
+  const resolutions = loadResolutions(ctx.store);
+  const humans = loadHumanReviews(ctx.store);
+  const decisions = loadEffectiveDecisionEvents(ctx.store);
+  const invalid = [
+    ...receipts.invalid.map((n) => `receipts/${n}`),
+    ...reviews.invalid.map((n) => `reviews/${n}`),
+    ...resolutions.invalid.map((n) => `resolutions/${n}`),
+    ...humans.invalid.map((n) => `human-reviews/${n}`),
+    ...decisions.invalid.map((n) => `decisions/${n}`),
+  ];
+  if (invalid.length > 0) blockers.push({ code: "CORRUPT", message: `읽지 못한 기록 ${invalid.length}건이 있어 판정을 믿을 수 없다: ${invalid.slice(0, 5).join(", ")}` });
+  const aiReviews = withResolutions(reviews.reviews, resolutions.items);
+
+  const input: MergeGateInput = {
+    schemaVersion: 0,
+    change,
+    current,
+    targetRef,
+    expectedTargetOid: ctx.baseCommit,
+    requiredScopes,
+    checks: receipts.receipts,
+    aiReviews,
+    humanReviews: humans.reviews,
+    decisions: decisions.events,
+  };
+  const judged = judgeMergeGate(input);
+
+  // 승인은 **적용된 결정 카드 답**만 센다(명세 §5.10 · v0.5 §4 ④). 사람 검토 기록은 AI 리뷰를 대신할 뿐(②) 승인이 아니다 —
+  // 계약은 사람 검토 승인도 승인으로 읽으므로, 계약에 카드 답만 넣어 승인 칸만 한 번 더 판정한다.
+  // 리뷰·검사·대상 칸은 일부러 비웠으니(늘 NO_REVIEW·NO_EVIDENCE) 그 둘을 빼고 남은 이유가 곧 "카드 승인으로는 안 되는" 이유다.
+  const cardOnly = judgeMergeGate({ ...input, expectedTargetOid: current.baseCommit, requiredScopes: [], checks: [], aiReviews: [], humanReviews: [] });
+  const cardGap = cardOnly.reasons.filter((r) => r !== "NO_REVIEW" && r !== "NO_EVIDENCE");
+  const cardApproved = cardGap.length === 0;
+  // 같은 뜻의 이유를 계약이 이미 보였으면 겹쳐 적지 않는다(판정은 어차피 보류다).
+  const covered = (r: HoldReason) => judged.reasons.includes(r) || (r === "NO_APPROVAL" && judged.reasons.includes("AI_NOT_APPROVAL"));
+  if (!cardApproved && !cardGap.every(covered)) {
+    blockers.push({
+      code: "NO_APPLIED_APPROVAL",
+      message: `효력 있는 결정 카드 승인이 없어요(${cardGap.join(", ")}) — 사람 검토 기록은 리뷰를 대신할 뿐 승인이 아니에요. 결정 카드에 승인하고 적용하세요`,
+    });
+  }
+  const verdict: GateResult["verdict"] = judged.verdict === "PASS" && cardApproved && blockers.length === 0 ? "PASS" : "HOLD";
+
+  // 화면용 요약(판정에는 쓰지 않는다)
+  const mine = <T extends { changeId: string }>(xs: readonly T[]): T[] => xs.filter((x) => x.changeId === change.id);
+  const chk = statusOf(mine(receipts.receipts), current);
+  const ai = reviewStatusOf(mine(aiReviews), current);
+  const liveAi = mine(aiReviews).filter((r) => sameRepo(r.subject.repo, ctx.repo) && freshnessOf(r, current).fresh);
+  const openFindings = liveAi.flatMap((r) => r.findings.filter((f) => f.required && f.resolution === null).map((f) => ({ reviewId: r.id, findingId: f.id, text: clean(f.text) }))).slice(0, 20);
+  const humanList = mine(humans.reviews)
+    .sort((a, b) => (a.at < b.at ? 1 : -1))
+    .slice(0, 10)
+    .map((h) => ({ id: h.id, verdict: h.verdict, reviewer: h.reviewer.name, selfReview: h.reviewer.selfReview === true, identityVerified: h.reviewer.identityVerified === true, fresh: freshnessOf(h, current).fresh, at: h.at }));
+  const cardId = cardIdOf(change.id);
+  const lastApplied = decisions.events.filter((e): e is Extract<DecisionEvent, { type: "answer-received" }> => e.type === "answer-received" && e.cardId === cardId).sort((a, b) => (a.at < b.at ? 1 : -1))[0];
+  const evidence: GateEvidence = {
+    check: { state: chk.state, label: chk.label, receiptId: chk.receiptId },
+    ai: { state: ai.state, label: ai.label, reviewId: ai.reviewId, reason: ai.reason === null ? null : clean(ai.reason) },
+    openFindings,
+    humanReviews: humanList,
+    decision: { cardId, answer: lastApplied?.answer ?? null, effective: cardApproved },
+  };
+
+  const wt = checkedOutAt(ctx.top, targetRef);
+  const recentMerges = loadMergeObservations(ctx.store)
+    .items.filter((m) => sameRepo(m.repo, ctx.repo))
+    .sort((a, b) => (a.at < b.at ? 1 : -1))
+    .slice(0, 5)
+    .map((m) => ({ targetRef: m.targetRef, oldOid: m.oldOid, newOid: m.newOid, mergedTree: m.mergedTree, at: m.at }));
+
+  // 판정 해시 — 이 변경에 걸린 것만 담는다(다른 가지의 기록이 늘어도 바뀌지 않게). 결정은 patch-id 로 이어지는 것까지.
+  const relevantCards = new Set(
+    decisions.events.filter((e) => e.type !== "expired" && (e.target.patchId === ctx.patchId || e.target.tree === ctx.headTree)).map((e) => e.cardId),
+  );
+  const gateHash = hashOf({
+    v: 0,
+    projectId: req.projectId,
+    targetRef,
+    targetOid: targetTip,
+    head: ctx.headCommit,
+    base: ctx.baseCommit,
+    headTree: ctx.headTree,
+    resultTree: current.resultTree,
+    patchId: ctx.patchId,
+    policy: policyFp,
+    requiredScopes,
+    ai: [diffFingerprint, instructionsFingerprint],
+    verdict,
+    reasons: judged.reasons,
+    blockers: blockers.map((b) => b.code),
+    checks: mine(receipts.receipts).map((r) => r.id).sort(),
+    reviews: mine(aiReviews).map((r) => [r.id, r.findings.map((f) => [f.id, f.resolution?.kind ?? null])]),
+    humans: mine(humans.reviews).map((h) => h.id).sort(),
+    decisions: decisions.events.filter((e) => relevantCards.has(e.cardId)).map((e) => `${e.type}:${e.cardId}:${e.cardVersion}`).sort(),
+  });
+
+  const gate: GateResult = {
+    verdict,
+    reasons: judged.reasons,
+    blockers,
+    explain: explainOf(judged.reasons, blockers),
+    notes,
+    gateHash,
+    projectId: req.projectId,
+    targetRef,
+    targetOid: targetTip,
+    head: ctx.headCommit,
+    base: ctx.baseCommit,
+    headTree: ctx.headTree,
+    resultTree,
+    changeId: change.id,
+    policy: pol.ok ? { source: pol.value.contract.source, fingerprint: policyFp } : null,
+    requiredScopes,
+    evidence,
+    checkedOut: wt === null ? null : { path: wt, clean: isClean(wt) },
+    branches: branchesOf(ctx.top),
+    recentMerges,
+  };
+  return { gate, range: rr.range };
+}

@@ -10,6 +10,7 @@ import { addPerson, createProject, getProject, listPeople, syncProjects } from "
 import { WORK_STATUSES } from "../org/schema.ts";
 import { type WorkStatus, createWork, listWork, transitionWork } from "../org/work.ts";
 import { EXIT, type Io, UsageError, parseArgs, str } from "./common.ts";
+import { commandOf } from "./registry.ts";
 
 export const ORG_GROUPS = ["project", "person", "agent", "goal", "work", "brain"] as const;
 
@@ -44,6 +45,9 @@ function goalLines(gs: readonly GoalProgress[], depth = 0): string[] {
 }
 
 export async function orgMain(group: (typeof ORG_GROUPS)[number], sub: string | undefined, rest: readonly string[], io: Io, home: string): Promise<number> {
+  // 기능 모듈이 이 묶음에 하위 명령을 더할 수 있다 — 등록부의 "<묶음>-<하위>" 이름(예: work-delegate, ORB-12).
+  const ext = sub === undefined || SUBS[group].includes(sub) ? undefined : commandOf(`${group}-${sub}`);
+  if (ext !== undefined) return await ext.run(undefined, rest, io, home);
   if (sub === undefined || !SUBS[group].includes(sub)) throw new UsageError(`모르는 명령: ${group} ${sub ?? ""}`.trim());
   const p = parseArgs(rest, { values: ["mode", "role", "project", "brain", "title", "parent", "status", "goal", "priority", "kind"], bools: ["json"], maxPos: 2 });
   const json = p.flags.json === true;

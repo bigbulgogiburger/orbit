@@ -1,0 +1,954 @@
+// SI/SM — 고객사 운영 묶음. 하위 탭(주소 #/sism?tab=…): 요청(SLA 기한·임박·위반) · 고객사(계약·SLA·프로젝트 잇기) · SLA 정책 · 공수(확정 카드) · 보고서(미리보기·내려받기).
+// 규칙: 서버 글은 React 텍스트로만 · 지우기는 확인창 · 공수 합계는 확정 기록만(미확정은 추정으로 따로) · 시각은 UTC 기준이라고 적는다.
+import { useState, type ComponentType, type ReactNode } from "react";
+import { CalendarClock, Download, FileText, Handshake, Headset, Link2, Plus, Receipt, ShieldCheck, Siren, Timer, Trash2, Wrench } from "lucide-react";
+import { cn } from "cn";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
+import { Mascot } from "@/components/mascot";
+import { SpecForm, type FormValues } from "@/components/spec-form";
+import { useApi } from "@/hooks/use-api";
+import { useDir } from "@/hooks/use-directory";
+import { go } from "@/hooks/use-route";
+import { api, enc, get, post } from "@/lib/api";
+import { PRIORITY, WORK, WORK_KIND, type ToneName } from "@/lib/labels";
+import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
+
+// ── 서버가 돌려주는 모양(src/sism 에서 화면에 필요한 만큼) ──
+type Target = { respondMin: number; resolveMin: number };
+type Policy = { id: string; name: string; targets: Record<string, Target>; businessHours: boolean; bizStartHour: number; bizEndHour: number; utcOffsetMin: number; version: number };
+type Customer = { id: string; name: string; contractStart: string | null; contractEnd: string | null; contact: string; slaPolicyId: string | null; slaPolicyName: string | null; note: string; projects: { id: string; name: string }[]; version: number };
+type SlaState = "none" | "ok" | "warn" | "breach" | "met" | "missed" | "closed";
+type SmRequest = {
+  workItemId: string;
+  projectId: string;
+  projectName: string;
+  customerName: string | null;
+  title: string;
+  kind: string;
+  priority: string;
+  status: string;
+  reporter: string;
+  receivedAt: string;
+  respondBy: string | null;
+  resolveBy: string | null;
+  respondedAt: string | null;
+  resolvedAt: string | null;
+  respond: SlaState;
+  resolve: SlaState;
+  contractNote: string | null;
+};
+type ReportItem = Pick<SmRequest, "workItemId" | "title" | "kind" | "priority" | "status" | "receivedAt" | "respondBy" | "respondedAt" | "respond" | "resolveBy" | "resolvedAt" | "resolve" | "contractNote">;
+type TimeEntry = {
+  id: string;
+  projectId: string;
+  projectName: string;
+  personId: string;
+  personName: string;
+  minutes: number;
+  date: string;
+  note: string;
+  status: "claimed" | "confirmed";
+  confirmedByName: string | null;
+  confirmedAt: string | null;
+  corrects: string | null;
+  correctedBy: string | null;
+  version: number;
+};
+type PersonTime = { personId: string; name: string; confirmedMinutes: number; claimedMinutes: number; mm: number };
+type TimeSummary = { month: string; mmHours: number; confirmedMinutes: number; confirmedCount: number; mm: number; claimedMinutes: number; claimedCount: number; pendingCorrections: number; byPerson: PersonTime[] };
+type Rate = { met: number; missed: number; pending: number; noDeadline: number; closed: number; rate: number | null };
+type Report = {
+  customer: { id: string; name: string; contractStart: string | null; contractEnd: string | null };
+  month: string;
+  generatedAt: string;
+  projects: { id: string; name: string }[];
+  requests: { total: number; counted: number; countsTruncated: boolean; byKind: Record<string, number>; byPriority: Record<string, number>; open: number; cancelled: number; outOfContract: number; items: ReportItem[]; itemsTruncated: boolean };
+  sla: { respond: Rate; resolve: Rate };
+  avg: { respondMinutes: number | null; respondedCount: number; resolveMinutes: number | null; resolvedCount: number };
+  changes: { resolvedChangeRequests: number; runs: { runId: string; commit: string | null; receiptIds: string[]; cardIds: string[] }[]; approvals: { id: string; kind: string; title: string }[]; note: string };
+  time: TimeSummary;
+  cost: { available: boolean; note: string; knownUsd: number; reported: { count: number; usd: number }; estimated: { count: number; usd: number }; unpriced: { count: number }; subscription: { count: number } };
+};
+type ReportFile = { filename: string; contentType: string; body: string };
+
+// ── 작은 도우미 ──
+const PRIOS = ["P1", "P2", "P3", "P4"] as const;
+const SM_KIND: [string, string][] = [
+  ["incident", "장애"],
+  ["change", "변경"],
+  ["inquiry", "문의"],
+];
+const SLA: Record<SlaState, { sym: string; text: string; tone: ToneName }> = {
+  none: { sym: "—", text: "기한 없음", tone: "muted" },
+  ok: { sym: "◯", text: "여유", tone: "info" },
+  warn: { sym: "▲", text: "임박(75%)", tone: "warn" },
+  breach: { sym: "■", text: "넘김", tone: "bad" },
+  met: { sym: "✓", text: "지킴", tone: "ok" },
+  missed: { sym: "✕", text: "늦음", tone: "bad" },
+  closed: { sym: "—", text: "취소", tone: "muted" },
+};
+
+export function fmtMin(n: number | null | undefined): string {
+  if (n === null || n === undefined || !Number.isFinite(n)) return "없음";
+  const m = Math.round(n);
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  if (h === 0) return `${r}분`;
+  return r === 0 ? `${h}시간` : `${h}시간 ${r}분`;
+}
+const pct = (r: Rate) => (r.rate === null ? "해당 없음" : `${(r.rate * 100).toFixed(1)}%`);
+const thisMonth = () => new Date().toISOString().slice(0, 7);
+const today = () => new Date().toISOString().slice(0, 10);
+const offsetText = (m: number) => {
+  const sign = m < 0 ? "-" : "+";
+  const a = Math.abs(m);
+  return `UTC${sign}${Math.floor(a / 60)}${a % 60 === 0 ? "" : `:${String(a % 60).padStart(2, "0")}`}`;
+};
+const refresh = () => bumpChange();
+
+function SlaBadge({ state, deadline, at }: { state: SlaState; deadline: string | null; at?: string | null }) {
+  const s = SLA[state];
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1.5">
+      <Tone tone={s.tone} className="h-5 px-2 text-[11px]" title={s.text}>
+        <span aria-hidden="true">{s.sym}</span>
+        {s.text}
+      </Tone>
+      {state === "met" || state === "missed" ? <When iso={at ?? null} className="text-[11px]" /> : deadline !== null && state !== "closed" ? <When iso={deadline} className="text-[11px]" /> : null}
+    </span>
+  );
+}
+
+function PriorityChip({ p }: { p: string }) {
+  return (
+    <Tone tone={PRIORITY[p]?.tone ?? "muted"} className="h-5 px-1.5 font-mono text-[11px]" title={`${p} ${PRIORITY[p]?.text ?? ""}`}>
+      {p}
+    </Tone>
+  );
+}
+
+function Kpi({ label, value, hint, tone = "muted", icon }: { label: string; value: ReactNode; hint?: ReactNode; tone?: ToneName; icon?: ReactNode }) {
+  return (
+    <div className="surface flex min-w-0 flex-col gap-1 p-4">
+      <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        {icon}
+        {label}
+      </span>
+      <span className={cn("tnum text-2xl font-bold tracking-tight", tone === "bad" && "text-bad", tone === "warn" && "text-warn", tone === "ok" && "text-ok")}>{value}</span>
+      {hint && <span className="text-xs text-pretty text-muted-foreground">{hint}</span>}
+    </div>
+  );
+}
+
+/** 서버가 만든 문서 본문을 파일로 저장한다(HTML 로 화면에 넣지 않는다). */
+function saveFile(f: ReportFile) {
+  const url = URL.createObjectURL(new Blob([f.body], { type: f.contentType }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = f.filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+type TabKey = "requests" | "customers" | "sla" | "time" | "report";
+const TABS: { key: TabKey; label: string; icon: ComponentType<{ className?: string }> }[] = [
+  { key: "requests", label: "요청", icon: Siren },
+  { key: "customers", label: "고객사", icon: Handshake },
+  { key: "sla", label: "SLA", icon: ShieldCheck },
+  { key: "time", label: "공수", icon: Timer },
+  { key: "report", label: "보고서", icon: FileText },
+];
+
+export function SismPage({ tab }: { tab: string }) {
+  const t: TabKey = TABS.some((x) => x.key === tab) ? (tab as TabKey) : "requests";
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="SI/SM"
+        icon={
+          <span className="hidden size-12 shrink-0 items-center justify-center rounded-2xl bg-secondary text-primary sm:flex">
+            <Headset className="size-6" aria-hidden="true" />
+          </span>
+        }
+        description="고객사 시스템 운영 — 요청을 받으면 SLA 기한을 계산하고, 75% 가 지나면 임박·넘기면 위반을 알려요. 공수는 '공수 확정' 카드를 적용해야 합계에 들어가요."
+      />
+      <Tabs value={t} onValueChange={(v) => go(`#/sism?tab=${enc(v)}`)}>
+        <TabsList className="h-auto max-w-full flex-wrap justify-start">
+          {TABS.map((x) => {
+            const I = x.icon;
+            return (
+              <TabsTrigger key={x.key} value={x.key}>
+                <I className="size-3.5" /> {x.label}
+              </TabsTrigger>
+            );
+          })}
+        </TabsList>
+      </Tabs>
+      {t === "requests" && <RequestsTab />}
+      {t === "customers" && <CustomersTab />}
+      {t === "sla" && <SlaTab />}
+      {t === "time" && <TimeTab />}
+      {t === "report" && <ReportTab />}
+    </div>
+  );
+}
+
+// ── 요청 ──
+
+function RequestsTab() {
+  const dir = useDir();
+  const [all, setAll] = useState(false);
+  const q = useApi<{ requests: SmRequest[] }>(all ? "/api/sism/requests" : "/api/sism/requests?open=1");
+  const projectOpts: [string, string][] = dir.projects.map((p) => [p.id, p.name]);
+  const form =
+    projectOpts.length === 0 ? (
+      <EmptyState compact title="먼저 프로젝트가 필요해요" hint="운영(SM) 프로젝트를 만들고 고객사에 이어 주세요." />
+    ) : (
+      <SpecForm
+        columns={2}
+        submitLabel="요청 받기"
+        fields={[
+          { name: "title", label: "제목", required: true, wide: true, placeholder: "예: 주문 화면이 열리지 않아요" },
+          { name: "projectId", label: "프로젝트", type: "select", options: projectOpts, value: projectOpts[0]?.[0] ?? "" },
+          { name: "kind", label: "종류", type: "select", options: SM_KIND, value: "incident" },
+          { name: "priority", label: "우선순위", type: "select", options: PRIOS.map((p): [string, string] => [p, `${p} ${PRIORITY[p]?.text ?? ""}`]), value: "P3" },
+          { name: "reporter", label: "요청한 사람(선택)", placeholder: "고객사 담당자 이름" },
+          { name: "body", label: "내용", type: "textarea" },
+        ]}
+        onSubmit={async (v: FormValues) => {
+          const r = await post<{ item: { id: string }; warnings: string[] }>("/api/sism/requests", v);
+          toast("요청을 받았어요 — SLA 기한을 계산했어요", "ok");
+          for (const w of r.warnings) toast(w, "warn");
+          refresh();
+        }}
+      />
+    );
+  return (
+    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <Section
+        title={all ? "모든 요청" : "열린 요청"}
+        description="응답·해결 기한의 상태예요. ▲ 임박은 기한의 75% 가 지난 것, ■ 넘김은 기한을 넘긴 거예요. 시각에 마우스를 올리면 정확한 때가 보여요."
+        action={
+          <Button size="sm" variant="ghost" className="rounded-full" aria-pressed={all} onClick={() => setAll((x) => !x)}>
+            {all ? "열린 것만" : "끝난 것도"}
+          </Button>
+        }
+        bodyClassName="px-2 pb-2"
+      >
+        {q.error ? (
+          <ErrorState error={q.error} onRetry={q.reload} />
+        ) : !q.data ? (
+          <div className="shimmer m-3 h-24 rounded-xl" aria-hidden="true" />
+        ) : q.data.requests.length === 0 ? (
+          <EmptyState compact title="열린 요청이 없어요 — 고객사가 평온해요 ✨" hint="장애·변경·문의를 받으면 여기서 기한을 지켜봐요." />
+        ) : (
+          <ul className="divide-y divide-border/60">
+            {q.data.requests.map((r) => (
+              <RequestRow key={r.workItemId} r={r} full />
+            ))}
+          </ul>
+        )}
+      </Section>
+      <Section title="요청 받기" description="고객사에 이은 프로젝트면 그 고객사 SLA 정책으로 기한을 계산해요.">
+        {form}
+      </Section>
+    </div>
+  );
+}
+
+/** 요청 한 줄. full 이면 고객사·프로젝트·요청자와 "응답함" 단추까지(보고서 미리보기에서는 읽기만). */
+function RequestRow({ r, full }: { r: ReportItem & Partial<Pick<SmRequest, "customerName" | "projectName" | "reporter">>; full?: boolean }) {
+  const closed = r.status === "done" || r.status === "cancelled";
+  return (
+    <li className="flex min-w-0 flex-col gap-2 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/50">
+      <div className="flex min-w-0 items-center gap-2">
+        <PriorityChip p={r.priority} />
+        <span className="shrink-0 text-xs text-muted-foreground">{WORK_KIND[r.kind] ?? r.kind}</span>
+        <a href={`#/work/${enc(r.workItemId)}`} className="min-w-0 flex-1 truncate text-sm font-medium hover:underline">
+          {r.title}
+        </a>
+        <StateBadge k={r.status} table={WORK} className="hidden sm:inline-flex" />
+      </div>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="text-muted-foreground">응답</span>
+          <SlaBadge state={r.respond} deadline={r.respondBy} at={r.respondedAt} />
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="text-muted-foreground">해결</span>
+          <SlaBadge state={r.resolve} deadline={r.resolveBy} at={r.resolvedAt} />
+        </span>
+        {full && (
+          <span className="truncate text-muted-foreground">
+            {r.customerName ?? "고객사 없음"} · {r.projectName}
+            {r.reporter ? ` · ${r.reporter}` : ""}
+          </span>
+        )}
+        {r.contractNote && (
+          <Tone tone="warn" className="h-5 px-2 text-[11px]" title={r.contractNote}>
+            <span aria-hidden="true">!</span> 계약 기간 밖
+          </Tone>
+        )}
+        {full && r.respondedAt === null && !closed && (
+          <ActionButton
+            size="xs"
+            variant="outline"
+            className="ml-auto rounded-full"
+            confirmTitle="첫 응답을 기록할까요?"
+            confirm={`'${r.title}' 에 지금 시각을 첫 응답으로 남겨요. 한 번 남긴 첫 응답은 되돌리지 않아요(SLA 응답 판정에 쓰여요).`}
+            confirmLabel="응답함"
+            onAct={() => post<{ already: boolean }>(`/api/work/${enc(r.workItemId)}/respond`, {})}
+            ok={(x) => (x.already ? "이미 응답한 요청이에요" : "첫 응답을 기록했어요")}
+            after={refresh}
+          >
+            응답함
+          </ActionButton>
+        )}
+      </div>
+    </li>
+  );
+}
+
+// ── 고객사 ──
+
+function CustomersTab() {
+  const dir = useDir();
+  const session = useStore(sessionStore);
+  const owner = session?.person.role === "owner";
+  const cs = useApi<{ customers: Customer[] }>("/api/customers");
+  const ps = useApi<{ policies: Policy[] }>("/api/sla-policies");
+  const err = cs.error ?? ps.error;
+  if (err) return <ErrorState error={err} onRetry={() => (cs.reload(), ps.reload())} />;
+  if (!cs.data || !ps.data) return <PageSkeleton />;
+  const customers = cs.data.customers;
+  const policyOpts: [string, string][] = [["", "없음 — 기한을 계산하지 않아요"], ...ps.data.policies.map((p): [string, string] => [p.id, p.name])];
+  return (
+    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <Section title="고객사" description="계약 기간 밖에 받은 요청은 받되 경고해요(날짜는 UTC 기준)." bodyClassName="px-2 pb-2">
+        {customers.length === 0 ? (
+          <EmptyState compact title="고객사가 아직 없어요" hint={owner ? "오른쪽에서 고객사를 더하고 SLA 정책을 이어 주세요." : "고객사는 이 PC 의 owner 가 더해요."} />
+        ) : (
+          <ul className="divide-y divide-border/60">
+            {customers.map((c) => (
+              <li key={c.id} className="flex min-w-0 flex-col gap-2 rounded-xl px-3 py-3">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <Mascot seed={c.id} size={28} system />
+                  <b className="min-w-0 truncate text-[15px]">{c.name}</b>
+                  <Tone tone={c.slaPolicyName ? "brand" : "warn"} className="h-5 px-2 text-[11px]">
+                    <ShieldCheck className="size-3" aria-hidden="true" /> {c.slaPolicyName ?? "SLA 없음"}
+                  </Tone>
+                  <span className="ml-auto flex items-center gap-1.5">
+                    <IdChip id={c.id} max="7rem" />
+                    {owner && (
+                      <ActionButton
+                        size="icon-sm"
+                        variant="ghost"
+                        title="지우기"
+                        danger
+                        confirmTitle={`${c.name} 을(를) 지울까요?`}
+                        confirm="이어진 프로젝트나 받은 요청이 있으면 지우지 않아요(보고서가 이 고객사를 가리켜요)."
+                        confirmLabel="지우기"
+                        onAct={() => api("DELETE", `/api/customers/${enc(c.id)}`, {})}
+                        ok="지웠어요"
+                        after={refresh}
+                      >
+                        <Trash2 />
+                        <span className="sr-only">지우기</span>
+                      </ActionButton>
+                    )}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                  <span className="inline-flex items-center gap-1">
+                    <CalendarClock className="size-3.5" aria-hidden="true" />
+                    {c.contractStart === null && c.contractEnd === null ? "계약 기간 미등록" : `${c.contractStart ?? "?"} ~ ${c.contractEnd ?? "?"}`}
+                  </span>
+                  {c.contact && <span>담당 {c.contact}</span>}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {c.projects.length === 0 ? (
+                    <span className="text-xs text-muted-foreground">이어진 프로젝트 없음</span>
+                  ) : (
+                    c.projects.map((p) => (
+                      <a key={p.id} href={`#/projects/${enc(p.id)}`} className="rounded-full bg-muted px-2.5 py-0.5 text-xs hover:bg-muted/70">
+                        {p.name}
+                      </a>
+                    ))
+                  )}
+                </div>
+                {c.note && <p className="text-xs whitespace-pre-wrap text-muted-foreground">{c.note}</p>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+      <div className="space-y-6">
+        <LinkProject customers={customers} projects={dir.projects.map((p) => ({ id: p.id, name: p.name, customerId: p.customerId }))} />
+        {owner ? (
+          <Section title="고객사 더하기" description="이 PC 전체 설정이라 owner 만 바꿔요.">
+            <SpecForm
+              submitLabel="더하기"
+              fields={[
+                { name: "name", label: "이름", required: true },
+                { name: "contractStart", label: "계약 시작일(선택)", placeholder: "2026-01-01", mono: true },
+                { name: "contractEnd", label: "계약 끝난 날(선택)", placeholder: "2026-12-31", mono: true },
+                { name: "contact", label: "담당자(선택)" },
+                { name: "slaPolicyId", label: "SLA 정책", type: "select", options: policyOpts, value: ps.data.policies[0]?.id ?? "" },
+                { name: "note", label: "메모(선택)", type: "textarea" },
+              ]}
+              onSubmit={async (v) => {
+                await post("/api/customers", v);
+                toast("고객사를 더했어요", "ok");
+                refresh();
+              }}
+            />
+          </Section>
+        ) : (
+          <Notice tone="muted">고객사·SLA 정책은 이 PC 의 owner 만 더하고 고쳐요.</Notice>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function LinkProject({ customers, projects }: { customers: Customer[]; projects: { id: string; name: string; customerId: string | null }[] }) {
+  const [pid, setPid] = useState("");
+  const [cid, setCid] = useState("");
+  const project = projects.find((p) => p.id === pid) ?? projects[0];
+  const current = customers.find((c) => c.id === project?.customerId);
+  return (
+    <Section title="프로젝트 잇기" description="프로젝트를 고객사에 이으면 그 프로젝트의 요청에 고객사 SLA 가 붙어요. 프로젝트 owner 만 바꿔요.">
+      {projects.length === 0 ? (
+        <p className="text-sm text-muted-foreground">프로젝트가 없어요.</p>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <NativeSelect aria-label="프로젝트" value={project?.id ?? ""} onChange={(e) => setPid(e.target.value)} className="w-full">
+            {projects.map((p) => (
+              <NativeSelectOption key={p.id} value={p.id}>
+                {p.name}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+          <p className="text-xs text-muted-foreground">지금: {current?.name ?? "고객사 없음"}</p>
+          <NativeSelect aria-label="고객사" value={cid} onChange={(e) => setCid(e.target.value)} className="w-full">
+            <NativeSelectOption value="">고객사 없음 — 끊기</NativeSelectOption>
+            {customers.map((c) => (
+              <NativeSelectOption key={c.id} value={c.id}>
+                {c.name}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+          <ActionButton
+            className="rounded-full"
+            disabled={project === undefined}
+            freeze={() => ({ projectId: project?.id ?? "", customerId: cid })}
+            confirmTitle={cid === "" ? `${project?.name ?? ""} 을(를) 고객사에서 끊을까요?` : `${project?.name ?? ""} 을(를) ${customers.find((c) => c.id === cid)?.name ?? ""} 에 이을까요?`}
+            confirm="앞으로 받는 요청의 SLA 기한이 바뀌어요. 이미 받은 요청의 기한은 그대로예요."
+            confirmLabel={cid === "" ? "끊기" : "잇기"}
+            onAct={(f) => api("PUT", `/api/sism/projects/${enc(f.projectId)}/customer`, { customerId: f.customerId === "" ? null : f.customerId })}
+            ok={cid === "" ? "고객사를 끊었어요" : "고객사에 이었어요"}
+            after={refresh}
+          >
+            <Link2 /> {cid === "" ? "끊기" : "잇기"}
+          </ActionButton>
+        </div>
+      )}
+    </Section>
+  );
+}
+
+// ── SLA 정책 ──
+
+const DEFAULT_TARGETS: Record<string, [number, number]> = { P1: [30, 240], P2: [60, 480], P3: [240, 1440], P4: [480, 4320] };
+/** 우선순위마다 폼 칸 이름(응답·해결). */
+const TARGET_FIELDS = PRIOS.map((p) => ({ p, respond: `${p}r`, resolve: `${p}s` }));
+
+function SlaTab() {
+  const session = useStore(sessionStore);
+  const owner = session?.person.role === "owner";
+  const ps = useApi<{ policies: Policy[] }>("/api/sla-policies");
+  if (ps.error) return <ErrorState error={ps.error} onRetry={ps.reload} />;
+  if (!ps.data) return <PageSkeleton />;
+  const policies = ps.data.policies;
+  const fields = TARGET_FIELDS.flatMap((f) => {
+    const d = DEFAULT_TARGETS[f.p] ?? [60, 480];
+    const respond = { name: f.respond, label: `${f.p} 응답(분)`, type: "number" as const, value: String(d[0]), required: true };
+    const resolve = { name: f.resolve, label: `${f.p} 해결(분)`, type: "number" as const, value: String(d[1]), required: true };
+    return [respond, resolve];
+  });
+  return (
+    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <Section title="SLA 정책" description="우선순위마다 응답·해결 시한이에요. 정책을 바꿔도 이미 받은 요청의 기한은 그대로예요." bodyClassName="px-2 pb-2">
+        {policies.length === 0 ? (
+          <EmptyState compact title="SLA 정책이 없어요" hint="정책이 없으면 요청에 기한이 붙지 않아요." />
+        ) : (
+          <ul className="divide-y divide-border/60">
+            {policies.map((p) => (
+              <li key={p.id} className="flex min-w-0 flex-col gap-2 px-3 py-3">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <b className="min-w-0 truncate">{p.name}</b>
+                  <Tone tone={p.businessHours ? "info" : "muted"} className="h-5 px-2 text-[11px]">
+                    {p.businessHours ? `업무 시간 월~금 ${p.bizStartHour}~${p.bizEndHour}시 (${offsetText(p.utcOffsetMin)})` : "24시간 계산"}
+                  </Tone>
+                  <span className="ml-auto flex items-center gap-1.5">
+                    <IdChip id={p.id} max="7rem" />
+                    {owner && (
+                      <ActionButton
+                        size="icon-sm"
+                        variant="ghost"
+                        title="지우기"
+                        danger
+                        confirmTitle={`'${p.name}' 정책을 지울까요?`}
+                        confirm="이 정책을 쓰는 고객사가 있으면 지우지 않아요."
+                        confirmLabel="지우기"
+                        onAct={() => api("DELETE", `/api/sla-policies/${enc(p.id)}`, {})}
+                        ok="지웠어요"
+                        after={refresh}
+                      >
+                        <Trash2 />
+                        <span className="sr-only">지우기</span>
+                      </ActionButton>
+                    )}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                  {PRIOS.map((k) => (
+                    <div key={k} className="rounded-xl bg-muted/50 px-2.5 py-2 text-xs">
+                      <PriorityChip p={k} />
+                      <div className="mt-1 tnum">응답 {fmtMin(p.targets[k]?.respondMin)}</div>
+                      <div className="tnum text-muted-foreground">해결 {fmtMin(p.targets[k]?.resolveMin)}</div>
+                    </div>
+                  ))}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+      {owner ? (
+        <Section title="정책 더하기" description="업무 시간으로 세면 주말과 업무 시간 밖은 세지 않아요(공휴일은 몰라요).">
+          <SpecForm
+            columns={2}
+            submitLabel="더하기"
+            fields={[
+              { name: "name", label: "이름", required: true, wide: true },
+              ...fields,
+              { name: "businessHours", label: "업무 시간으로만 세기(월~금)", type: "checkbox", value: false },
+              { name: "bizStartHour", label: "업무 시작(시)", type: "number", value: "9" },
+              { name: "bizEndHour", label: "업무 끝(시)", type: "number", value: "18" },
+              {
+                name: "utcOffsetMin",
+                label: "시간대",
+                type: "select",
+                wide: true,
+                value: "540",
+                options: [
+                  ["540", "UTC+9 (한국·일본)"],
+                  ["480", "UTC+8"],
+                  ["420", "UTC+7"],
+                  ["0", "UTC"],
+                  ["60", "UTC+1"],
+                  ["-300", "UTC-5"],
+                  ["-480", "UTC-8"],
+                ],
+              },
+            ]}
+            onSubmit={async (v) => {
+              const targets: Record<string, Target> = {};
+              for (const f of TARGET_FIELDS) targets[f.p] = { respondMin: Number(v[f.respond]), resolveMin: Number(v[f.resolve]) };
+              await post("/api/sla-policies", { name: v.name, targets, businessHours: v.businessHours === true, bizStartHour: v.bizStartHour, bizEndHour: v.bizEndHour, utcOffsetMin: Number(v.utcOffsetMin) });
+              toast("SLA 정책을 더했어요", "ok");
+              refresh();
+            }}
+          />
+        </Section>
+      ) : (
+        <Notice tone="muted">SLA 정책은 이 PC 의 owner 만 더하고 고쳐요.</Notice>
+      )}
+    </div>
+  );
+}
+
+// ── 공수 ──
+
+function TimeTab() {
+  const dir = useDir();
+  const [projectId, setProjectId] = useState("");
+  const [month, setMonth] = useState(thisMonth);
+  const [fixing, setFixing] = useState<TimeEntry | null>(null);
+  const validMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
+  const path = validMonth ? `/api/time-entries?month=${enc(month)}${projectId ? `&projectId=${enc(projectId)}` : ""}` : null;
+  const q = useApi<{ month: string; entries: TimeEntry[]; summary: TimeSummary }>(path);
+  const projectOpts: [string, string][] = dir.projects.map((p) => [p.id, p.name]);
+  const s = q.data?.summary;
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-2">
+        <NativeSelect aria-label="프로젝트" value={projectId} onChange={(e) => setProjectId(e.target.value)} className="w-52 max-w-full" size="sm">
+          <NativeSelectOption value="">모든 프로젝트</NativeSelectOption>
+          {projectOpts.map(([id, name]) => (
+            <NativeSelectOption key={id} value={id}>
+              {name}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+        <Input type="month" aria-label="달" value={month} onChange={(e) => setMonth(e.target.value)} className="h-8 w-40 font-mono text-[13px]" />
+        <ActionButton
+          size="sm"
+          className="ml-auto rounded-full"
+          disabled={projectId === "" || !validMonth || (s?.claimedCount ?? 0) === 0}
+          title={projectId === "" ? "프로젝트를 고르면 그 프로젝트의 미확정 공수로 카드를 받아요" : undefined}
+          confirmTitle="공수 확정 카드를 받을까요?"
+          confirm="이 프로젝트·달의 미확정 공수를 한 장의 카드로 묶어요. 카드에 보인 기록만 확정되고, 카드를 받은 뒤 기록을 고치면 카드는 낡아서 만료돼요. 확정은 승인 카드에서 답하고 적용해야 돼요."
+          confirmLabel="카드 받기"
+          onAct={() => post<{ id: string }>("/api/sism/time-confirm", { projectId, month })}
+          ok="카드를 받았어요 — 승인 카드에서 답하고 적용해 주세요"
+          after={(a) => go(`#/approvals/${enc(a.id)}`)}
+        >
+          <Receipt /> 확정 카드 받기
+        </ActionButton>
+      </div>
+      {!validMonth ? (
+        <Notice tone="warn">달은 YYYY-MM 으로 골라 주세요.</Notice>
+      ) : q.error ? (
+        <ErrorState error={q.error} onRetry={q.reload} />
+      ) : !q.data || !s ? (
+        <PageSkeleton />
+      ) : (
+        <>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Kpi label="확정 공수" icon={<ShieldCheck className="size-3.5" />} tone="ok" value={fmtMin(s.confirmedMinutes)} hint={`${s.mm} M/M · 1 M/M = ${s.mmHours}시간 · ${s.confirmedCount}건`} />
+            <Kpi label="미확정(추정)" icon={<Timer className="size-3.5" />} tone={s.claimedCount > 0 ? "warn" : "muted"} value={fmtMin(s.claimedMinutes)} hint={`${s.claimedCount}건 — 합계·M/M 에 넣지 않아요`} />
+            <Kpi label="정정 대기" icon={<Wrench className="size-3.5" />} value={`${s.pendingCorrections}건`} hint="확정되면 원래 기록 대신 정정 값을 세요" />
+          </div>
+          <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+            <Section title={`${q.data.month} 기록`} description="확정한 기록은 고칠 수 없어요 — 바로잡을 땐 정정 기록을 새로 써요." bodyClassName="px-2 pb-2">
+              {q.data.entries.length === 0 ? (
+                <EmptyState compact title="이 달에 적은 공수가 없어요" />
+              ) : (
+                <ul className="divide-y divide-border/60">
+                  {q.data.entries.map((e) => (
+                    <li key={e.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl px-3 py-2.5">
+                      <span className="tnum w-24 shrink-0 font-mono text-xs text-muted-foreground">{e.date}</span>
+                      <b className="tnum shrink-0 text-sm">{fmtMin(e.minutes)}</b>
+                      <span className="min-w-0 truncate text-sm">{e.personName}</span>
+                      <span className="hidden min-w-0 truncate text-xs text-muted-foreground md:inline">{e.projectName}</span>
+                      {e.note && <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{e.note}</span>}
+                      <span className="ml-auto flex shrink-0 items-center gap-1.5">
+                        {e.corrects && (
+                          <Tone tone="info" className="h-5 px-2 text-[11px]" title={`원래 기록 ${e.corrects}`}>
+                            ↺ 정정
+                          </Tone>
+                        )}
+                        {e.status === "confirmed" ? (
+                          <Tone tone="ok" className="h-5 px-2 text-[11px]" title={e.confirmedByName ? `${e.confirmedByName} 님이 확정` : "확정"}>
+                            ✓ 확정{e.confirmedByName ? ` · ${e.confirmedByName}` : ""}
+                          </Tone>
+                        ) : (
+                          <Tone tone="warn" className="h-5 px-2 text-[11px]">
+                            ◇ 미확정
+                          </Tone>
+                        )}
+                        {e.correctedBy && (
+                          <Tone tone="muted" className="h-5 px-2 text-[11px]">
+                            정정됨
+                          </Tone>
+                        )}
+                        {e.status === "confirmed" && !e.correctedBy && (
+                          <Button size="xs" variant="outline" className="rounded-full" onClick={() => setFixing(e)}>
+                            정정
+                          </Button>
+                        )}
+                        {e.status === "claimed" && (
+                          <ActionButton
+                            size="icon-sm"
+                            variant="ghost"
+                            title="지우기"
+                            danger
+                            confirmTitle="이 미확정 공수를 지울까요?"
+                            confirm={`${e.date} · ${e.personName} · ${fmtMin(e.minutes)} — 이 기록을 묶은 확정 카드가 있으면 그 카드는 낡아서 만료돼요.`}
+                            confirmLabel="지우기"
+                            onAct={() => api("DELETE", `/api/time-entries/${enc(e.id)}`, {})}
+                            ok="지웠어요"
+                            after={refresh}
+                          >
+                            <Trash2 />
+                            <span className="sr-only">지우기</span>
+                          </ActionButton>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Section>
+            <div className="space-y-6">
+              <Section title="공수 적기" description="미확정으로 들어가요. 확정은 카드로.">
+                {projectOpts.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">프로젝트가 없어요.</p>
+                ) : (
+                  <SpecForm
+                    submitLabel="적기"
+                    fields={[
+                      { name: "projectId", label: "프로젝트", type: "select", options: projectOpts, value: projectId || (projectOpts[0]?.[0] ?? "") },
+                      { name: "minutes", label: "공수(분)", type: "number", required: true, hint: "예: 1시간 30분 = 90 · 하루 최대 1440" },
+                      { name: "date", label: "날짜", value: today(), mono: true, placeholder: "YYYY-MM-DD" },
+                      { name: "note", label: "메모(선택)" },
+                    ]}
+                    onSubmit={async (v) => {
+                      await post("/api/time-entries", v);
+                      toast("적었어요 — 아직 미확정이에요", "ok");
+                      refresh();
+                    }}
+                  />
+                )}
+              </Section>
+              {s.byPerson.length > 0 && (
+                <Section title="사람별" bodyClassName="px-2 pb-2">
+                  <ul className="divide-y divide-border/60">
+                    {s.byPerson.map((p) => (
+                      <li key={p.personId} className="flex items-center gap-3 px-3 py-2 text-sm">
+                        <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                        <span className="tnum">{fmtMin(p.confirmedMinutes)}</span>
+                        <span className="tnum w-16 text-right text-xs text-muted-foreground">{p.mm} M/M</span>
+                        {p.claimedMinutes > 0 && <span className="tnum text-xs text-warn">+{fmtMin(p.claimedMinutes)} 추정</span>}
+                      </li>
+                    ))}
+                  </ul>
+                </Section>
+              )}
+            </div>
+          </div>
+        </>
+      )}
+      <Dialog open={fixing !== null} onOpenChange={(o) => !o && setFixing(null)}>
+        <DialogContent>
+          {fixing && (
+            <>
+              <DialogHeader>
+                <DialogTitle>정정 기록 쓰기</DialogTitle>
+                <DialogDescription className="text-pretty">
+                  {fixing.date} · {fixing.personName} · {fmtMin(fixing.minutes)} 을(를) 바로잡아요. 원래 기록은 그대로 남고, 정정 기록이 확정되면 원래 값 대신 세요. 0 이면 원래 기록이 없던 것으로 쳐요.
+                </DialogDescription>
+              </DialogHeader>
+              <SpecForm
+                submitLabel="정정 기록 쓰기"
+                fields={[
+                  { name: "minutes", label: "바른 공수(분)", type: "number", required: true, value: String(fixing.minutes) },
+                  { name: "note", label: "왜 고치나요(선택)" },
+                ]}
+                onSubmit={async (v) => {
+                  await post(`/api/time-entries/${enc(fixing.id)}/correct`, v);
+                  toast("정정 기록을 썼어요 — 확정 카드로 확정해 주세요", "ok");
+                  setFixing(null);
+                  refresh();
+                }}
+              />
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+// ── 보고서 ──
+
+function RateCard({ label, r }: { label: string; r: Rate }) {
+  const tone: ToneName = r.rate === null ? "muted" : r.rate >= 0.95 ? "ok" : r.rate >= 0.8 ? "warn" : "bad";
+  return <Kpi label={label} tone={tone} value={pct(r)} hint={`지킴 ${r.met} · 놓침 ${r.missed} · 진행 중 ${r.pending} · 기한 없음 ${r.noDeadline} (분모 밖)`} />;
+}
+
+function ReportTab() {
+  const cs = useApi<{ customers: Customer[] }>("/api/customers");
+  const [customerId, setCustomerId] = useState("");
+  const [month, setMonth] = useState(thisMonth);
+  const customers = cs.data?.customers ?? [];
+  const cid = customerId || (customers[0]?.id ?? "");
+  const validMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
+  const base = cid && validMonth ? `/api/sism/report?customerId=${enc(cid)}&month=${enc(month)}` : null;
+  const q = useApi<{ report: Report }>(base);
+  const download = (format: "html" | "md") => async () => {
+    if (base === null) throw new Error("고객사와 달을 골라 주세요");
+    const r = await get<{ file: ReportFile }>(`${base}&format=${format}`);
+    saveFile(r.file);
+    return r.file;
+  };
+  if (cs.error) return <ErrorState error={cs.error} onRetry={cs.reload} />;
+  if (!cs.data) return <PageSkeleton />;
+  if (customers.length === 0)
+    return (
+      <div className="surface">
+        <EmptyState title="보고서를 만들 고객사가 없어요" hint="고객사 탭에서 고객사를 더하고 프로젝트를 이어 주세요." action={<Button className="rounded-full" onClick={() => go("#/sism?tab=customers")}><Plus /> 고객사로</Button>} />
+      </div>
+    );
+  const r = q.data?.report;
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-2">
+        <NativeSelect aria-label="고객사" value={cid} onChange={(e) => setCustomerId(e.target.value)} className="w-56 max-w-full" size="sm">
+          {customers.map((c) => (
+            <NativeSelectOption key={c.id} value={c.id}>
+              {c.name}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+        <Input type="month" aria-label="달" value={month} onChange={(e) => setMonth(e.target.value)} className="h-8 w-40 font-mono text-[13px]" />
+        <span className="ml-auto flex flex-wrap gap-2">
+          <ActionButton size="sm" variant="outline" className="rounded-full" disabled={base === null} onAct={download("html")} ok={(f) => `내려받았어요: ${f.filename}`}>
+            <Download /> HTML(인쇄용)
+          </ActionButton>
+          <ActionButton size="sm" variant="outline" className="rounded-full" disabled={base === null} onAct={download("md")} ok={(f) => `내려받았어요: ${f.filename}`}>
+            <Download /> Markdown
+          </ActionButton>
+        </span>
+      </div>
+      {!validMonth ? (
+        <Notice tone="warn">달은 YYYY-MM 으로 골라 주세요.</Notice>
+      ) : q.error ? (
+        <ErrorState error={q.error} onRetry={q.reload} />
+      ) : !r ? (
+        <PageSkeleton />
+      ) : (
+        <ReportView r={r} />
+      )}
+    </div>
+  );
+}
+
+function ReportView({ r }: { r: Report }) {
+  const t = r.time;
+  return (
+    <div className="space-y-6">
+      <Notice tone="info" icon={<CalendarClock className="size-4" />}>
+        <b>{r.customer.name}</b> · {r.month} 월간 운영 보고서 미리보기예요. 모든 날짜·시각과 달의 경계는 <b>UTC</b> 기준이에요.
+      </Notice>
+      {r.requests.countsTruncated && (
+        <Notice tone="warn">
+          요청이 많아 앞의 {r.requests.counted}건만 셌어요 — 종류·우선순위·준수율·평균은 이 {r.requests.counted}건의 숫자예요(전체 {r.requests.total}건).
+        </Notice>
+      )}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Kpi label="받은 요청" value={`${r.requests.total}건`} hint={`열림 ${r.requests.open} · 취소 ${r.requests.cancelled}${r.requests.outOfContract > 0 ? ` · 계약 밖 ${r.requests.outOfContract}` : ""}`} />
+        <RateCard label="응답 준수율" r={r.sla.respond} />
+        <RateCard label="해결 준수율" r={r.sla.resolve} />
+        <Kpi label="확정 공수" tone="ok" value={`${t.mm} M/M`} hint={`${fmtMin(t.confirmedMinutes)} 확정 · 미확정(추정) ${fmtMin(t.claimedMinutes)} 따로`} />
+      </div>
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <Section title="요청 건수">
+          <div className="grid grid-cols-3 gap-2">
+            {SM_KIND.map(([k, label]) => (
+              <div key={k} className="rounded-xl bg-muted/50 px-3 py-2">
+                <div className="text-xs text-muted-foreground">{label}</div>
+                <div className="tnum text-lg font-bold">{r.requests.byKind[k] ?? 0}</div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {PRIOS.map((p) => (
+              <span key={p} className="inline-flex items-center gap-1.5 text-sm">
+                <PriorityChip p={p} />
+                <span className="tnum">{r.requests.byPriority[p] ?? 0}</span>
+              </span>
+            ))}
+          </div>
+        </Section>
+        <Section title="평균 시간">
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-xl bg-muted/50 px-3 py-2">
+              <div className="text-xs text-muted-foreground">평균 응답 ({r.avg.respondedCount}건)</div>
+              <div className="tnum text-lg font-bold">{fmtMin(r.avg.respondMinutes)}</div>
+            </div>
+            <div className="rounded-xl bg-muted/50 px-3 py-2">
+              <div className="text-xs text-muted-foreground">평균 해결 ({r.avg.resolvedCount}건)</div>
+              <div className="tnum text-lg font-bold">{fmtMin(r.avg.resolveMinutes)}</div>
+            </div>
+          </div>
+        </Section>
+        <Section title="공수" description={`1 M/M = ${t.mmHours}시간 · 합계는 확정 기록만`}>
+          {t.byPerson.length === 0 ? (
+            <p className="text-sm text-muted-foreground">이 달 공수가 없어요.</p>
+          ) : (
+            <ul className="divide-y divide-border/60 text-sm">
+              {t.byPerson.map((p) => (
+                <li key={p.personId} className="flex items-center gap-3 py-1.5">
+                  <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                  <span className="tnum">{fmtMin(p.confirmedMinutes)}</span>
+                  <span className="tnum w-16 text-right text-xs text-muted-foreground">{p.mm} M/M</span>
+                  {p.claimedMinutes > 0 && <span className="tnum text-xs text-warn">+{fmtMin(p.claimedMinutes)} 추정</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+          {t.pendingCorrections > 0 && <p className="mt-2 text-xs text-warn">아직 확정되지 않은 정정 기록 {t.pendingCorrections}건</p>}
+        </Section>
+        <Section title="비용">
+          {r.cost.available ? (
+            <ul className="space-y-1 text-sm">
+              <li className="flex justify-between">
+                <span>금액을 아는 합계</span>
+                <b className="tnum">${r.cost.knownUsd.toFixed(2)}</b>
+              </li>
+              <li className="flex justify-between text-muted-foreground">
+                <span>보고됨 {r.cost.reported.count} · 추정 {r.cost.estimated.count}</span>
+              </li>
+              <li className="flex justify-between text-muted-foreground">
+                <span>가격 모름 {r.cost.unpriced.count}건 · 구독 {r.cost.subscription.count}건(금액 따로)</span>
+              </li>
+            </ul>
+          ) : null}
+          <p className="mt-1 text-xs text-muted-foreground">{r.cost.note}</p>
+        </Section>
+      </div>
+      <Section title="처리한 변경" description={r.changes.note}>
+        <p className="text-sm">이 달에 끝낸 변경 요청 {r.changes.resolvedChangeRequests}건</p>
+        {r.changes.runs.length > 0 && (
+          <ul className="mt-2 space-y-1.5">
+            {r.changes.runs.map((x) => (
+              <li key={x.runId} className="flex flex-wrap items-center gap-1.5 text-xs">
+                <IdChip id={x.runId} />
+                {x.commit && <IdChip id={x.commit} max="6rem" />}
+                {x.receiptIds.map((id) => (
+                  <IdChip key={id} id={id} />
+                ))}
+                {x.cardIds.map((id) => (
+                  <IdChip key={id} id={id} />
+                ))}
+              </li>
+            ))}
+          </ul>
+        )}
+        {r.changes.approvals.length > 0 && (
+          <ul className="mt-2 space-y-1">
+            {r.changes.approvals.map((a) => (
+              <li key={a.id}>
+                <a href={`#/approvals/${enc(a.id)}`} className="text-sm hover:underline">
+                  {a.title}
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+      <Section title="요청 목록" bodyClassName="px-2 pb-2">
+        {r.requests.items.length === 0 ? (
+          <EmptyState compact title="이 달에 받은 요청이 없어요" />
+        ) : (
+          <ul className="divide-y divide-border/60">
+            {r.requests.items.map((x) => (
+              <RequestRow key={x.workItemId} r={x} />
+            ))}
+          </ul>
+        )}
+        {r.requests.itemsTruncated && <p className="px-3 pt-2 text-xs text-muted-foreground">앞의 {r.requests.items.length}건만 보여요{r.requests.countsTruncated ? "" : "(합계는 전부)"}.</p>}
+      </Section>
+    </div>
+  );
+}

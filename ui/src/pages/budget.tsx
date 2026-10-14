@@ -1,0 +1,520 @@
+// 예산 — 한도별 사용(막대·soft 선·상태 기호), 미설정 경고와 "무제한으로 두기", 사건과 카드로 가는 길, 비용 원장(보고·추정·가격 모름·구독 구분).
+// 창(하루·한 달)은 UTC 로 자른다. 정책 없는 범위의 위임은 막힌다(예산 미설정 ≠ 통과). 한도 0 은 0 이다.
+import { useState } from "react";
+import { ArrowRight, Coins, Gauge, Infinity as InfinityIcon, Plus, Trash2, Wallet } from "lucide-react";
+import { cn } from "cn";
+import { ActionButton, AgentChip, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Shimmer, StateBadge, Tone, When } from "@/components/common";
+import { Mascot } from "@/components/mascot";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Progress } from "@/components/ui/progress";
+import { useApi } from "@/hooks/use-api";
+import { useDir } from "@/hooks/use-directory";
+import { api, del, enc, post } from "@/lib/api";
+import { num, usd } from "@/lib/format";
+import { COST_STATUS, type StateMeta, type ToneName } from "@/lib/labels";
+import { bumpChange, sessionStore, useStore } from "@/lib/store";
+
+type Metric = "runs" | "tokens" | "wall_ms" | "usd";
+type Win = "day" | "month";
+type Scope = "global" | "project" | "agent";
+type Sum = { runs: number; tokens: number; wallMs: number; usd: number; unpriced: number; unknownUsage: number; subscription: number; subscriptionUsd: number; events: number };
+type Policy = {
+  id: string;
+  scope: Scope;
+  scopeId: string | null;
+  scopeName: string;
+  metric: Metric;
+  window: Win;
+  limit: number;
+  unlimited: boolean;
+  softPct: number;
+  hardStop: boolean;
+  version: number;
+  used: number;
+  remaining: number | null;
+  state: string;
+  unpriced: number;
+  unknownUsage: number;
+  unsettledRuns: number;
+  subscription: number;
+  windowKey: string;
+  windowEnd: string;
+  openIncident: { id: string; approvalId: string | null; approvalStatus: string | null; openedAt: string } | null;
+};
+type Incident = { id: string; budgetId: string; windowKey: string; level: "soft" | "hard"; openedAt: string; resolvedAt: string | null; resolution: string | null; approvalId: string | null; approvalStatus: string | null; scopeName: string; metric: Metric | null; window: Win | null };
+type Overview = {
+  now: string;
+  month: { key: string };
+  policies: Policy[];
+  incidents: Incident[];
+  unset: { global: boolean; projects: { id: string; name: string }[] };
+  unsettledRuns: number;
+  totals: { month: Sum; byBrain: (Sum & { key: string | null })[]; byProject: (Sum & { key: string | null; name: string | null })[] };
+};
+type CostEvent = { id: number; runId: string; agentId: string | null; brain: string | null; model: string | null; inTok: number | null; outTok: number | null; cacheRead: number | null; cacheWrite: number | null; wallMs: number; usd: number | null; status: string; usageKnown: boolean; at: string };
+
+const METRIC: Record<Metric, string> = { runs: "실행 횟수", tokens: "토큰", wall_ms: "걸린 시간", usd: "금액(USD)" };
+const WINDOW: Record<Win, string> = { day: "하루", month: "한 달" };
+const SCOPE: Record<Scope, string> = { global: "전체", project: "프로젝트", agent: "에이전트" };
+const RESOLUTION: Record<string, string> = { raised: "카드로 한도 올림", window: "창이 넘어가 풀림", deleted: "정책을 지움" };
+
+const POLICY_STATE: Record<string, StateMeta> = {
+  unlimited: { sym: "∞", text: "무제한", tone: "muted" },
+  ok: { sym: "●", text: "여유", tone: "ok" },
+  soft: { sym: "▲", text: "soft 도달", tone: "warn" },
+  hard: { sym: "■", text: "한도 — 위임 멈춤", tone: "bad" },
+  over: { sym: "▲", text: "한도 넘음(알림만)", tone: "warn" },
+  unpriced: { sym: "?", text: "가격 모름 — 막힘", tone: "bad" },
+  unsettled: { sym: "◇", text: "미정산 run — 막힘", tone: "warn" },
+};
+const COST_TONE: Record<string, ToneName> = { reported: "ok", estimated: "info", unpriced: "warn", subscription: "brand", none: "muted" };
+const INCIDENT_STATE: Record<string, StateMeta> = {
+  hard: { sym: "■", text: "hard", tone: "bad" },
+  soft: { sym: "▲", text: "soft", tone: "warn" },
+};
+
+/** 지표 값을 사람이 읽는 글로(걸린 시간은 분). */
+function fmt(metric: Metric, n: number): string {
+  if (metric === "runs") return `${num(n)}회`;
+  if (metric === "tokens") return `${num(n)} 토큰`;
+  if (metric === "wall_ms") return `${(n / 60000).toLocaleString("ko-KR", { maximumFractionDigits: 1 })}분`;
+  return usd(n);
+}
+
+const tokensOf = (e: CostEvent): number => (e.inTok ?? 0) + (e.outTok ?? 0) + (e.cacheRead ?? 0) + (e.cacheWrite ?? 0);
+
+function ScopeLabel({ p }: { p: Pick<Policy, "scope" | "scopeId" | "scopeName"> }) {
+  if (p.scope === "agent" && p.scopeId) return <AgentChip id={p.scopeId} size={20} className="text-sm font-semibold" />;
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1.5 text-sm font-semibold">
+      <Tone tone="muted" className="h-5 px-2 text-[11px]">
+        {SCOPE[p.scope]}
+      </Tone>
+      <span className="truncate">{p.scope === "global" ? "모든 프로젝트" : p.scopeName}</span>
+    </span>
+  );
+}
+
+/** 한도 막대 — 사용/한도, soft 선, 상태별 색(늘 기호·글자와 같이). */
+function LimitBar({ p }: { p: Policy }) {
+  const pct = p.limit <= 0 ? 100 : Math.min(100, (p.used / p.limit) * 100);
+  return (
+    <div className="relative pt-1">
+      <Progress
+        value={pct}
+        aria-label={`사용 ${fmt(p.metric, p.used)} / 한도 ${fmt(p.metric, p.limit)}`}
+        className={cn(
+          "h-2.5",
+          (p.state === "hard" || p.state === "unpriced") && "[&_[data-slot=progress-indicator]]:bg-bad",
+          (p.state === "soft" || p.state === "over" || p.state === "unsettled") && "[&_[data-slot=progress-indicator]]:bg-warn",
+        )}
+      />
+      {p.softPct < 100 && (
+        <span className="pointer-events-none absolute top-0 bottom-0 w-px bg-foreground/40" style={{ left: `${p.softPct}%` }} aria-hidden="true" title={`soft ${p.softPct}%`} />
+      )}
+    </div>
+  );
+}
+
+function PolicyCard({ p, canEdit, reload }: { p: Policy; canEdit: boolean; reload: () => void }) {
+  const [limit, setLimit] = useState(String(p.limit));
+  // 확인창을 여는 순간의 정책 판(version)과 새 한도를 얼린다 — 그 사이 정책이 바뀌면 막고, 보낼 때는 얼린 값만 쓴다.
+  const frozen = () => ({ id: p.id, version: p.version, limit: limit.trim() });
+  const changed = (f: { id: string; version: number }) => f.version !== p.version;
+  const hard = p.openIncident !== null;
+  return (
+    <article className="surface flex min-w-0 flex-col gap-3 p-5">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <ScopeLabel p={p} />
+          <p className="mt-1 text-xs text-muted-foreground">
+            {METRIC[p.metric]} · {WINDOW[p.window]}(UTC {p.windowKey}){p.hardStop ? "" : " · 알림만"}
+          </p>
+        </div>
+        <StateBadge k={p.state} table={POLICY_STATE} />
+      </div>
+      {p.unlimited ? (
+        <div className="flex items-center gap-2 rounded-xl bg-muted/60 px-3 py-3 text-sm">
+          <InfinityIcon className="size-4 text-muted-foreground" aria-hidden="true" />
+          <span>
+            무제한 — 이번 창 사용 <b className="tnum">{fmt(p.metric, p.used)}</b>
+          </span>
+        </div>
+      ) : (
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <span className="tnum text-xl font-bold tracking-tight">
+              {fmt(p.metric, p.used)}
+              <span className="text-sm font-medium text-muted-foreground"> / {fmt(p.metric, p.limit)}</span>
+            </span>
+            <span className="tnum text-xs text-muted-foreground">남음 {fmt(p.metric, p.remaining ?? 0)}</span>
+          </div>
+          <LimitBar p={p} />
+          <p className="text-[11px] text-muted-foreground">
+            세로선 = soft {p.softPct}% 알림 · 창 끝 <When iso={p.windowEnd} />
+          </p>
+        </div>
+      )}
+      {(p.unpriced > 0 || p.unsettledRuns > 0 || p.unknownUsage > 0 || p.subscription > 0) && (
+        <div className="flex flex-wrap gap-1.5 text-xs">
+          {p.unpriced > 0 && <Tone tone="warn">? 가격 모름 {p.unpriced}건</Tone>}
+          {p.unknownUsage > 0 && <Tone tone="warn">? 사용량 모름 {p.unknownUsage}건</Tone>}
+          {p.unsettledRuns > 0 && <Tone tone="info">◇ 정산 전 run {p.unsettledRuns}</Tone>}
+          {p.subscription > 0 && <Tone tone="brand">구독 {p.subscription}건</Tone>}
+        </div>
+      )}
+      {hard && (
+        <Notice tone="bad" icon={<span aria-hidden="true">■</span>}>
+          한도에 닿아 새 위임이 멈췄어요. 카드에서 한도를 올리고 재개할 수 있어요(접수만으로는 안 풀려요 — 적용해야 해요).
+          {p.openIncident?.approvalId && (
+            <a href={`#/approvals/${enc(p.openIncident.approvalId)}`} className="mt-1.5 flex items-center gap-1 font-semibold underline-offset-2 hover:underline">
+              카드로 가기 {p.openIncident.approvalStatus && <StateBadge k={p.openIncident.approvalStatus} className="h-5" />} <ArrowRight className="size-3.5" aria-hidden="true" />
+            </a>
+          )}
+        </Notice>
+      )}
+      {canEdit && (
+        <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
+          {!p.unlimited && !hard && (
+            <>
+              <Input type="number" min={0} step={p.metric === "usd" ? "0.01" : "1"} value={limit} onChange={(e) => setLimit(e.target.value)} aria-label="새 한도" className="h-8 w-28" />
+              <ActionButton
+                size="sm"
+                variant="outline"
+                className="rounded-full"
+                freeze={frozen}
+                changed={changed}
+                confirmTitle="한도를 바꿀까요?"
+                disabled={limit.trim() === ""}
+                confirm={`${p.scopeName} ${METRIC[p.metric]} 한도: ${fmt(p.metric, p.limit)} → ${limit.trim()}. 0 은 무제한이 아니라 0 이에요.`}
+                onAct={(f) => api("PATCH", `/api/budgets/${enc(f.id)}`, { version: f.version, limit: f.limit })}
+                ok="한도를 바꿨어요"
+                after={() => {
+                  reload();
+                  bumpChange();
+                }}
+              >
+                바꾸기
+              </ActionButton>
+            </>
+          )}
+          <ActionButton
+            size="sm"
+            variant="ghost"
+            danger
+            className="ml-auto rounded-full text-muted-foreground"
+            disabled={hard}
+            title={hard ? "한도에 닿은 동안은 지우지 못해요" : undefined}
+            freeze={frozen}
+            changed={changed}
+            confirmTitle="이 예산 정책을 지울까요?"
+            confirm="지우면 이 범위에 다른 정책이 없을 때 위임이 '예산 미설정'으로 막혀요."
+            confirmLabel="지우기"
+            onAct={(f) => del(`/api/budgets/${enc(f.id)}`)}
+            ok="지웠어요"
+            after={() => {
+              reload();
+              bumpChange();
+            }}
+          >
+            <Trash2 /> 지우기
+          </ActionButton>
+        </div>
+      )}
+    </article>
+  );
+}
+
+type Draft = { scope: Scope; scopeId: string; metric: Metric; window: Win; limit: string; unlimited: boolean; softPct: string; hardStop: boolean };
+const EMPTY: Draft = { scope: "global", scopeId: "", metric: "runs", window: "day", limit: "", unlimited: false, softPct: "80", hardStop: true };
+
+function NewPolicy({ reload }: { reload: () => void }) {
+  const dir = useDir();
+  const [d, setD] = useState<Draft>(EMPTY);
+  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
+  const targets = d.scope === "project" ? dir.projects.map((p) => ({ id: p.id, name: p.name })) : d.scope === "agent" ? dir.agents.filter((a) => a.status !== "retired").map((a) => ({ id: a.id, name: a.name })) : [];
+  const ready = (d.scope === "global" || d.scopeId !== "") && (d.unlimited || d.limit.trim() !== "");
+  const targetName = targets.find((t) => t.id === d.scopeId)?.name ?? "모든 프로젝트";
+  return (
+    <Section title="새 예산 정책" description="범위(전체·프로젝트·에이전트) × 지표 × 창(UTC). 한도 0 은 0 이에요 — 막지 않으려면 '무제한'을 고르세요.">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="flex min-w-0 flex-col gap-1.5 text-[13px] font-medium">
+          범위
+          <NativeSelect value={d.scope} onChange={(e) => setD({ ...d, scope: e.target.value as Scope, scopeId: "" })} className="w-full">
+            {(Object.keys(SCOPE) as Scope[]).map((s) => (
+              <NativeSelectOption key={s} value={s}>
+                {SCOPE[s]}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </label>
+        {d.scope !== "global" && (
+          <label className="flex min-w-0 flex-col gap-1.5 text-[13px] font-medium">
+            대상
+            <NativeSelect value={d.scopeId} onChange={(e) => set("scopeId", e.target.value)} className="w-full">
+              <NativeSelectOption value="">고르세요</NativeSelectOption>
+              {targets.map((t) => (
+                <NativeSelectOption key={t.id} value={t.id}>
+                  {t.name}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </label>
+        )}
+        <label className="flex min-w-0 flex-col gap-1.5 text-[13px] font-medium">
+          지표
+          <NativeSelect value={d.metric} onChange={(e) => set("metric", e.target.value as Metric)} className="w-full">
+            {(Object.keys(METRIC) as Metric[]).map((m) => (
+              <NativeSelectOption key={m} value={m}>
+                {METRIC[m]}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </label>
+        <label className="flex min-w-0 flex-col gap-1.5 text-[13px] font-medium">
+          창(UTC)
+          <NativeSelect value={d.window} onChange={(e) => set("window", e.target.value as Win)} className="w-full">
+            <NativeSelectOption value="day">하루</NativeSelectOption>
+            <NativeSelectOption value="month">한 달</NativeSelectOption>
+          </NativeSelect>
+        </label>
+        <label className="flex min-w-0 flex-col gap-1.5 text-[13px] font-medium">
+          한도{d.metric === "wall_ms" ? "(밀리초)" : d.metric === "usd" ? "(USD)" : ""}
+          <Input type="number" min={0} step={d.metric === "usd" ? "0.01" : "1"} value={d.limit} disabled={d.unlimited} onChange={(e) => set("limit", e.target.value)} placeholder={d.unlimited ? "무제한" : "예: 20"} />
+        </label>
+        <label className="flex min-w-0 flex-col gap-1.5 text-[13px] font-medium">
+          soft 알림(%)
+          <Input type="number" min={1} max={100} value={d.softPct} disabled={d.unlimited} onChange={(e) => set("softPct", e.target.value)} />
+        </label>
+        <label className="flex cursor-pointer items-start gap-2.5 rounded-xl bg-muted/50 px-3 py-2.5 text-sm">
+          <Checkbox checked={d.unlimited} onCheckedChange={(c) => set("unlimited", c === true)} className="mt-0.5" />
+          <span className="text-pretty">무제한(명시적으로 막지 않음)</span>
+        </label>
+        <label className="flex cursor-pointer items-start gap-2.5 rounded-xl bg-muted/50 px-3 py-2.5 text-sm">
+          <Checkbox checked={d.hardStop} disabled={d.unlimited} onCheckedChange={(c) => set("hardStop", c === true)} className="mt-0.5" />
+          <span className="text-pretty">한도에 닿으면 새 위임을 멈춤(끄면 알림만)</span>
+        </label>
+      </div>
+      <div className="mt-4 flex justify-end">
+        <ActionButton
+          className="rounded-full px-5"
+          disabled={!ready}
+          freeze={() => d}
+          changed={(f) => f !== d}
+          confirmTitle="이 예산을 만들까요?"
+          confirm={`${SCOPE[d.scope]} ${targetName} · ${METRIC[d.metric]} · ${WINDOW[d.window]}: ${d.unlimited ? "무제한(막지 않음)" : `한도 ${d.limit}${d.hardStop ? " — 닿으면 새 위임을 멈춰요" : " — 알림만"}`}`}
+          onAct={(f) =>
+            post("/api/budgets", {
+              scope: f.scope,
+              ...(f.scope === "global" ? {} : { scopeId: f.scopeId }),
+              metric: f.metric,
+              window: f.window,
+              unlimited: f.unlimited,
+              ...(f.unlimited ? {} : { limit: f.limit.trim(), softPct: f.softPct.trim(), hardStop: f.hardStop }),
+            })
+          }
+          ok="예산을 만들었어요"
+          after={() => {
+            setD(EMPTY);
+            reload();
+            bumpChange();
+          }}
+        >
+          <Plus /> 만들기
+        </ActionButton>
+      </div>
+    </Section>
+  );
+}
+
+function UnsetBanner({ o, canEdit, reload }: { o: Overview; canEdit: boolean; reload: () => void }) {
+  return (
+    <section className="surface flex flex-col items-start gap-4 border-2 border-warn/50 p-6 sm:flex-row sm:items-center" aria-labelledby="unset-h">
+      <Mascot seed="budget-unset" mood="waiting" size={64} />
+      <div className="min-w-0 flex-1">
+        <h2 id="unset-h" className="flex items-center gap-2 text-lg font-bold">
+          <span aria-hidden="true">▲</span> 예산 미설정(위임 막힘)
+        </h2>
+        <p className="mt-1 text-sm text-pretty text-muted-foreground">
+          전체 예산 정책이 없어요. 정책이 없는 범위의 위임·리뷰는 통과가 아니라 막혀요 — 한도를 정하거나 무제한을 명시해 주세요.
+        </p>
+        {o.unset.projects.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {o.unset.projects.map((p) => (
+              <Tone key={p.id} tone="warn" className="h-5 text-[11px]">
+                {p.name}
+              </Tone>
+            ))}
+          </div>
+        )}
+      </div>
+      {canEdit && (
+        <ActionButton
+          className="rounded-full"
+          confirmTitle="전체를 무제한으로 둘까요?"
+          confirm="모든 프로젝트의 위임이 예산으로는 막히지 않아요(실행 횟수·한 달·무제한). 다른 한도 정책을 만들면 그 정책은 그대로 지켜요."
+          onAct={() => post("/api/budgets", { scope: "global", metric: "runs", window: "month", unlimited: true })}
+          ok="전체를 무제한으로 뒀어요"
+          after={() => {
+            reload();
+            bumpChange();
+          }}
+        >
+          <InfinityIcon /> 무제한으로 두기
+        </ActionButton>
+      )}
+    </section>
+  );
+}
+
+function SumLine({ s }: { s: Sum }) {
+  return (
+    <span className="tnum flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+      <span>실행 {num(s.runs)}회</span>
+      <span>토큰 {num(s.tokens)}</span>
+      <span>{usd(s.usd)}</span>
+      {s.unpriced > 0 && <span className="text-warn">가격 모름 {s.unpriced}건</span>}
+      {s.subscription > 0 && <span>구독 {s.subscription}건(추정 {usd(s.subscriptionUsd)}, 따로)</span>}
+    </span>
+  );
+}
+
+function Ledger() {
+  const q = useApi<{ events: CostEvent[]; totals: Sum }>("/api/costs?limit=100");
+  if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
+  if (!q.data) return <Shimmer className="h-40" />;
+  const { events, totals } = q.data;
+  return (
+    <Section title="비용 원장" description="이번 달(UTC) — 두뇌가 낸 구조 이벤트만 적어요. 가격 모름은 0원이 아니고, 구독은 금액 합계와 따로예요." action={<SumLine s={totals} />} bodyClassName="px-2 pb-2">
+      {events.length === 0 ? (
+        <EmptyState compact title="아직 쓴 게 없어요 🪙" hint="두뇌를 부른 run 이 끝나면 여기에 한 줄씩 남아요." />
+      ) : (
+        <ul className="divide-y divide-border/50">
+          {events.map((e) => (
+            <li key={e.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/50">
+              <Tone tone={COST_TONE[e.status] ?? "muted"} className="h-5 text-[11px]">
+                {COST_STATUS[e.status] ?? e.status}
+              </Tone>
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
+                {e.agentId && <AgentChip id={e.agentId} size={18} className="text-xs font-medium text-foreground" />}
+                {e.brain && <span>두뇌 {e.brain}</span>}
+                <span className="tnum">{e.usageKnown ? `토큰 ${num(tokensOf(e))}` : "토큰 모름"}</span>
+                <span className="tnum">{fmt("wall_ms", e.wallMs)}</span>
+                <span className="tnum inline-flex items-center gap-1">
+                  <Coins className="size-3" aria-hidden="true" />
+                  {e.usd === null ? "—" : usd(e.usd)}
+                </span>
+                <IdChip id={e.runId} max="6rem" className="h-5" />
+              </div>
+              <When iso={e.at} className="text-xs" />
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+export function BudgetPage() {
+  const session = useStore(sessionStore);
+  const q = useApi<Overview>("/api/budget");
+  if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
+  if (!q.data) return <PageSkeleton />;
+  const o = q.data;
+  const canEdit = session !== null && session.person.role !== "viewer";
+  const stopped = o.policies.filter((p) => p.state === "hard").length;
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="예산"
+        icon={
+          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-secondary text-secondary-foreground">
+            <Wallet className="size-5" aria-hidden="true" />
+          </span>
+        }
+        description="두뇌를 부르는 일(위임·리뷰)은 예산 안에서만 시작해요. 한도에 닿으면 멈추고, 카드를 '적용'해야 다시 돌아요."
+        meta={
+          <>
+            {stopped > 0 && <Tone tone="bad">■ 멈춘 예산 {stopped}</Tone>}
+            {o.unsettledRuns > 0 && <Tone tone="info">◇ 정산 전 run {o.unsettledRuns}</Tone>}
+            <Tone tone="muted">
+              <Gauge className="size-3" aria-hidden="true" /> {o.month.key} (UTC)
+            </Tone>
+          </>
+        }
+      />
+      {o.unset.global && <UnsetBanner o={o} canEdit={canEdit} reload={q.reload} />}
+      {o.policies.length === 0 ? (
+        <div className="surface">
+          <EmptyState title="아직 예산이 없어요 💸" hint="정책이 없으면 위임이 막혀요. 아래에서 한도를 정하거나 무제한을 명시하세요." />
+        </div>
+      ) : (
+        <div className="stagger grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {o.policies.map((p) => (
+            <PolicyCard key={`${p.id}:${p.version}`} p={p} canEdit={canEdit} reload={q.reload} />
+          ))}
+        </div>
+      )}
+      {canEdit && <NewPolicy reload={q.reload} />}
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <Section title="사건" description="soft 는 알림, hard 는 새 위임을 멈춰요. hard 는 카드 적용이나 창 넘김으로만 풀려요." bodyClassName="px-2 pb-2">
+          {o.incidents.length === 0 ? (
+            <EmptyState compact title="조용해요 ✨" hint="한도에 가까워지면 여기에 남아요." />
+          ) : (
+            <ul className="divide-y divide-border/50">
+              {o.incidents.map((i) => (
+                <li key={i.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5">
+                  <StateBadge k={i.level} table={INCIDENT_STATE} />
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                    {i.scopeName}
+                    {i.metric && <span className="text-muted-foreground"> · {METRIC[i.metric]}</span>}
+                  </span>
+                  <span className="text-xs text-muted-foreground">{i.resolvedAt ? (RESOLUTION[i.resolution ?? ""] ?? "풀림") : "열림"}</span>
+                  {i.approvalId && (
+                    <a href={`#/approvals/${enc(i.approvalId)}`} className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
+                      카드 {i.approvalStatus && <StateBadge k={i.approvalStatus} className="h-5" />}
+                    </a>
+                  )}
+                  <When iso={i.openedAt} className="text-xs" />
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+        <Section title="이번 달 합계" description="두뇌별 · 프로젝트별(UTC 월)" action={<SumLine s={o.totals.month} />}>
+          {o.totals.byBrain.length === 0 ? (
+            <EmptyState compact title="아직 없어요" />
+          ) : (
+            <div className="space-y-4">
+              <ul className="space-y-2">
+                {o.totals.byBrain.map((b) => (
+                  <li key={b.key ?? "-"} className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                    <span className="text-sm font-medium">두뇌 {b.key ?? "없음"}</span>
+                    <SumLine s={b} />
+                  </li>
+                ))}
+              </ul>
+              <ul className="space-y-2 border-t border-border/60 pt-3">
+                {o.totals.byProject.map((b) => (
+                  <li key={b.key ?? "-"} className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                    {b.key ? (
+                      <a href={`#/projects/${enc(b.key)}`} className="text-sm font-medium hover:underline">
+                        {b.name ?? b.key}
+                      </a>
+                    ) : (
+                      <span className="text-sm font-medium">프로젝트 없음</span>
+                    )}
+                    <SumLine s={b} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </Section>
+      </div>
+      <Ledger />
+    </div>
+  );
+}
