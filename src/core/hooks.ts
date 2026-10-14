@@ -165,6 +165,34 @@ export function registerTickTask(name: string, fn: TickTask): void {
   tickTasks.set(name, fn);
 }
 
+// ── 실행 장소(ORB-33) — 검사 명령을 이 PC 밖(컨테이너)에서 돌리는 감싸개, 프로젝트에 고르는 실행 장소 이름 검사. exec 모듈이 등록한다. ──
+// 등록이 없으면(기능이 안 붙음) 감싸개도 없다 — 검사는 이 PC 에서 돈다(그때 격리 판정도 없음이라 무인 실행이 열리지 않는다).
+/**
+ * 정책 명령 하나 → 이 PC 셸 없이 띄울 실행 파일 + 인자(runCheck 의 wrap). after 는 그 명령이 끝난 뒤 부른다(장소 정리·책상 확인) —
+ * 문제를 돌려주면 검사 러너는 그 책상을 이 PC 의 git 으로 읽지 않고 실패로 남긴다.
+ */
+export type CheckWrap = (c: { run: string; cwd: string }) => { cli: string; args: string[]; after?: () => Promise<string | null> };
+type CheckWrapper = (app: App, projectId: string) => CheckWrap | undefined;
+type LocationCheck = (app: App, location: string) => string | null;
+let checkWrapper: CheckWrapper | null = null;
+let locationCheck: LocationCheck | null = null;
+
+export function registerCheckWrapper(fn: CheckWrapper): void {
+  if (checkWrapper !== null) throw new Error("같은 이름의 검사 감싸개가 있다");
+  checkWrapper = fn;
+}
+
+/** 그 프로젝트의 검사를 감쌀 함수(없으면 이 PC). 감싸개가 던지면 그대로 던진다 — 장소를 모른 채 이 PC 로 넘어가지 않게. */
+export const checkWrapperFor = (app: App, projectId: string): CheckWrap | undefined => (checkWrapper === null ? undefined : checkWrapper(app, projectId));
+
+export function registerLocationCheck(fn: LocationCheck): void {
+  if (locationCheck !== null) throw new Error("같은 이름의 실행 장소 검사가 있다");
+  locationCheck = fn;
+}
+
+/** 프로젝트에 고를 실행 장소 이름의 문제(없으면 null). local 은 늘 있다. 검사가 등록되지 않았으면 이름을 막지 않는다(그 이름은 격리로 읽히지 않는다). */
+export const locationProblem = (app: App, location: string): string | null => (location === "local" || locationCheck === null ? null : locationCheck(app, location));
+
 /** 틱 작업을 차례로 돈다. 하나가 던져도 나머지는 돈다 — 실패 이름을 돌려준다. */
 export async function runTickTasks(app: App, now: Date): Promise<{ name: string; error: string }[]> {
   const failed: { name: string; error: string }[] = [];

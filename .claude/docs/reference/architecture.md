@@ -32,14 +32,14 @@ graph LR
 | `src/runner/decisions.ts`·`card.ts` | 결정 카드(ORB-6): 증거에서 카드 화면을 만들고 답을 접수·적용하는 상태기계, 서랍 `.git/orbit/decisions/`. 계약 `DecisionEvent`·`freshnessOf` 를 그대로 쓴다 | `issueCard`, `receiveAnswer`, `applyAnswer`, `loadEffectiveDecisionEvents`, `assessCard` |
 | `src/cli/main.ts`·`card.ts`·`common.ts` | `orbit repo·policy·check·review·card` 명령과 종료 코드(0·1·2·64). `bin/orbit.mjs` 가 `run.ts` 를 타입 지우기로 실행 | `main(argv, io)` |
 
-### v0.6 제어면(ORB-27 뼈대 + 3단)
+### v0.6 제어면(ORB-27 뼈대 + 3단 + 4단)
 데몬(`orbit up`)이 sqlite(`node:sqlite`) 하나와 127.0.0.1 웹을 띄운다. 모듈은 **서로 import 하지 않고** `src/core/hooks.ts` 의 끼우는 지점에 import 시점에 등록한다 — 입장 검사 `registerAdmission`(필수 목록 `REQUIRED_ADMISSIONS`, 하나라도 없으면 `ADMISSION_MISSING` 으로 막힘), 맥락 `registerContext`(`contextFor` 가 `[자료]` 울타리로 감쌈), run 끝 `onRunEnded`, 일꾼 `registerWorker`, 틱 작업 `registerTickTask`. 등록 목록은 `src/web/routes.ts`(API)·`src/cli/commands.ts`(CLI)·`src/daemon/index.ts`(서비스) 에 import 한 줄씩.
 
 | 모듈 | 책임 |
 |------|------|
 | `src/core/` | DB·마이그레이션·감사(덧붙이기만)·이벤트 버스(SSE 원천)·오류·끼우는 지점 |
 | `src/org/` | 프로젝트·사람(전체 역할 + 프로젝트 구성원 역할)·담당 에이전트·목표·일감(체크아웃 원자성·version CAS)·run(회수) |
-| `src/brains/` | 두뇌 칸(claude-code·codex·fake): 명령줄 안전·env 허용 목록·결과 없는 실행은 HOLD |
+| `src/brains/` | 두뇌 칸(claude-code·codex·hermes·orbit·fake): 명령줄 안전·env 허용 목록·결과 없는 실행은 HOLD. `orbit` 은 Messages/OpenAI 호환 API 를 부르는 작은 도구 루프(작업공간 안 도구만, 응답 16MB 상한), `hermes` 는 승인 우회 플래그 금지·비용 늘 unpriced. 읽기 전용 확인 시험(`readonly-probe.ts`: 증명됨·실패·증명 못 함, 프로필 지문에 묶임) |
 | `src/approvals/` | git 밖 승인 카드: 발급·접수·**적용**(효력은 적용된 카드만)·만료·낡음. 종류는 `registerApprovalKind` |
 | `src/notify/` | 알림(커밋된 뒤에만 배송, dedupeKey) |
 | `src/web/` | 로컬 HTTP(로그인 토큰·세션·CSRF·Host·CSP·SSE)·API(`api/*.ts`). 권한: 프로젝트에 묶인 일은 `canApprove`, 프로젝트 설정·자동 실행 켜기는 `canManageProject`(`mustManage`), 이 PC 전체 설정은 전체 owner(`mustOwner`) — `test/web/authz.test.ts` |
@@ -49,7 +49,10 @@ graph LR
 | `src/delegate/` (#12) | 위임: 후보 worktree 에서 두뇌 실행 → 후보 커밋 → 검사·리뷰·결정 카드. 착수 카드(`delegate-start`)·대기열·하트비트 일꾼 |
 | `src/memory/`·`src/skills/` (#30) | 기억(FTS·결정 기억·인계 문서, 비밀 가리기 먼저)·스킬(제안·`skill-activate` 카드 적용으로만 켜짐·요약 run) |
 | `src/merge/` (#15) | 로컬 머지 게이트(위 runner.md "연결") |
-| `src/sism/` (#31) | SI/SM: 고객사·SLA(틱 알림)·요청·공수(확정 카드 `time-confirm`)·월간 보고서 |
+| `src/sism/` (#31) | SI/SM: 고객사·SLA(틱 알림)·요청·공수(확정 카드 `time-confirm`, 자기 공수는 자기가 확정하지 않음)·월간 보고서 |
+| `src/exec/` (#33) | 실행 장소 local·ssh·docker: 감싸개(`registerCheckWrapper`·`registerLocationWrapper`)·장소 이름 검사·검진(doctor). docker 는 `.git` 울타리(seal: 넘기기 전 gitdir 한 줄 파일만, 끝난 뒤 그대로인지)·이름 붙인 컨테이너를 끝나면 지움. 격리로 치는 것은 docker 뿐 |
+| `src/gateway/` (#32) | 알림 창구 telegram·slack·webhook: 배송기 "gateway"(데몬만 보냄, CLI 알림은 틱이 30분 안의 것만 이어 보냄)·비긴급 하루 상한 묶음("attention" 틱)·telegram 버튼 답(보류만). 비밀은 환경변수 이름만, 전체 owner 가 아니면 webhook 주소는 호스트만 |
+| `src/tracker/` (#32) | 외부 트래커 GitHub Issues(gh 자체 인증)·GitLab(토큰 환경변수 이름 — 정하기·바꾸기는 전체 owner 만) → 일감. 제목·본문·외부 상태는 트래커가 원본(읽기만), Orbit 은 실행 칸만. 댓글은 사람이 누를 때만, 사람이 만드는 일감의 출처는 늘 local |
 | `ui/` → `web/` | React + shadcn 화면 소스 → 빌드 결과(`web/.build-stamp` 가 소스·결과 해시를 묶음, `npm --prefix ui run verify`) |
 
 ## 핵심 패턴

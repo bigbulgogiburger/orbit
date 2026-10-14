@@ -11,7 +11,7 @@ import type { App } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { all, migrate, tx } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
-import { admit, contextFor } from "../core/hooks.ts";
+import { admit, checkWrapperFor, contextFor } from "../core/hooks.ts";
 import { notify } from "../notify/notify.ts";
 import { type Agent, canWork, getAgent, leadOf } from "../org/agents.ts";
 import { getProject } from "../org/projects.ts";
@@ -214,7 +214,7 @@ export function beginDelegate(app: App, i: DelegateInput): Started {
   const ctrl = new AbortController();
   const runId = started.run.id;
   // 끝(done)은 거절되지 않는다 — 기록하다 실패해도(DB 가 닫힘 등) 데몬에 처리 안 된 거절이 남지 않게 마지막 모습만 돌려준다.
-  const done = flow(app, { runId, workId: w0.id, agent, repo, base, branch, actor: i.actor, signal: ctrl.signal })
+  const done = flow(app, { runId, workId: w0.id, agent, repo, base, branch, actor: i.actor, trigger: i.trigger, signal: ctrl.signal })
     .catch((e: unknown): DelegateOutcome => {
       try {
         return outcomeOf(app, runId);
@@ -253,7 +253,7 @@ export async function cancelDelegate(app: App, runId: string, actor: string, wai
 
 // ── 실행(비동기) ──
 
-type FlowCtx = { runId: string; workId: string; agent: Agent; repo: RepoChoice; base: string; branch: string; actor: string; signal: AbortSignal };
+type FlowCtx = { runId: string; workId: string; agent: Agent; repo: RepoChoice; base: string; branch: string; actor: string; trigger: "human" | "auto"; signal: AbortSignal };
 
 /** 두뇌 결과가 HOLD 일 때 일감을 어디로 — 다시 해 볼 만한 일시 실패는 할 일, 그 밖은 막힘(사람이 봐야 함). */
 const TEMPORARY = new Set(["timeout", "inactivity", "crash", "unavailable"]);
@@ -359,8 +359,25 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     touchRun(app, c.runId, { refs: { commit, tree, branch: c.branch, stage: "check" }, leaseSec: 4 * 3600 });
     if (c.signal.aborted) return cancelled("커밋 뒤");
 
-    // 검사 — 후보 커밋을 base 정책으로. 영수증이 판정의 증거다.
-    const chk = await runCheck({ repoDir: c.repo.path, home: app.home, env: app.env, head: commit, base: c.base, now: app.now });
+    // 검사 — 후보 커밋을 base 정책으로. 영수증이 판정의 증거다. 프로젝트 실행 장소가 docker 면 컨테이너 안에서 돈다(ORB-33) —
+    // 무인 위임은 이 격리를 믿고 입장했으므로(heartbeat gates "unattended") 감싸개를 못 읽으면 이 PC 에서 검사하지 않고 멈춘다.
+    // 무인 위임은 입장 조건을 검사 직전에 다시 본다 — 도는 사이 프로젝트 장소가 local 로 바뀌었으면 허용 카드 없이 이 PC 에서 검사하게 된다(4단 리뷰 r2).
+    // 다시 본 조건과 감싸개는 한 덩어리(BEGIN IMMEDIATE)에서 읽는다 — 그 사이 다른 연결(CLI 등)이 장소를 바꿔 넣지 못한다(4단 리뷰 r3).
+    // 감싸개는 고른 순간의 장소 설정으로 만들어지므로, 덩어리가 끝난 뒤 장소가 바뀌어도 이 검사는 입장한 그 장소에서 돈다.
+    let pick: { ok: true; wrap: ReturnType<typeof checkWrapperFor> } | { ok: false; code: string; reason: string };
+    try {
+      pick = tx(app.db, () => {
+        if (c.trigger === "auto") {
+          const adm = admit(app, { kind: "delegate", trigger: "auto", agentId: c.agent.id, projectId: w.projectId, workItemId: w.id, brain: c.agent.brain, runId: c.runId });
+          if (!adm.ok) return { ok: false, code: adm.code, reason: adm.reason };
+        }
+        return { ok: true, wrap: checkWrapperFor(app, w.projectId) };
+      });
+    } catch (e) {
+      return finish("held", "check-refused", "blocked", { summary: "실행 장소를 확인하지 못해 후보를 검사하지 않았다", error: clean((e as Error).message ?? String(e), 300) });
+    }
+    if (!pick.ok) return finish("held", `admission:${pick.code}`, "blocked", { summary: "검사 직전 무인 실행 조건이 바뀌어 후보를 검사하지 않았다", error: `${pick.code}: ${pick.reason}` });
+    const chk = await runCheck({ repoDir: c.repo.path, home: app.home, env: app.env, head: commit, base: c.base, now: app.now, wrap: pick.wrap });
     audit(app, c.actor, "delegate.check", c.runId, { outcome: chk.kind });
     app.bus.emit("receipt", { projectId: w.projectId });
     if (chk.kind === "refused") return finish("held", "check-refused", "blocked", { summary: "후보를 검사하지 못했다", error: `${chk.code}: ${chk.message}` });

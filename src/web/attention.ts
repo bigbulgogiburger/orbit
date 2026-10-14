@@ -68,6 +68,8 @@ export function attention(app: App, person: Person): { items: AttentionItem[]; c
   }
 
   for (const n of listNotifications(app, { unread: true, minSeverity: "warn", limit: 50 })) {
+    // 새 카드 알림은 위의 카드 줄과 같은 것이다 — 겹쳐 보이거나, 답할 수 없는 사람에게 "결정"처럼 보이지 않게 뺀다(카드는 권한대로 위에서 보인다).
+    if (n.kind === "approval.new") continue;
     push(n.severity === "urgent" ? "blocked" : "alert", { title: n.title, why: n.body.split("\n")[0] || n.kind, projectId: n.projectId, href: n.ref !== null && n.ref.startsWith("#/") ? n.ref : "#/now", at: n.at });
   }
 

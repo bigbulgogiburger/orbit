@@ -1,0 +1,308 @@
+// 트래커 — GitHub Issues·GitLab 이슈를 일감으로 가져온다. 제목·본문·열림/닫힘은 트래커가 원본이라 Orbit 에서는 읽기만 하고,
+// Orbit 에서 바꾼 상태는 트래커로 자동으로 보내지 않는다. 바깥 이슈 글은 자료라서 화면에는 글자로만 그린다.
+import { useState } from "react";
+import { CloudDownload, ExternalLink, MessageSquarePlus, Ticket, Trash2 } from "lucide-react";
+import { cn } from "cn";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { SpecForm, type FormValues } from "@/components/spec-form";
+import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Tone, When } from "@/components/common";
+import { useApi } from "@/hooks/use-api";
+import { useDir } from "@/hooks/use-directory";
+import { del, enc, post } from "@/lib/api";
+import type { ToneName } from "@/lib/labels";
+import { bumpChange, toast } from "@/lib/store";
+
+type SyncResult = {
+  trackerId: string;
+  status: "ok" | "unavailable" | "failed";
+  at: string;
+  created: number;
+  updated: number;
+  closed: number;
+  reopened: number;
+  unchanged: number;
+  skipped: number;
+  truncated: boolean;
+  message: string;
+};
+
+type Tracker = {
+  id: string;
+  projectId: string;
+  kind: "github" | "gitlab";
+  display: string;
+  tokenEnv: string | null;
+  tokenPresent: boolean;
+  intervalMin: number;
+  lastSyncAt: string | null;
+  lastAttemptAt: string | null;
+  lastResult: SyncResult | null;
+  counts: { open: number; closed: number };
+  createdAt: string;
+};
+
+export type WorkTrackerInfo = {
+  source: string;
+  externalRef: string | null;
+  tracker: { id: string; kind: "github" | "gitlab"; display: string } | null;
+  externalState: "open" | "closed" | null;
+  url: string | null;
+  syncedAt: string | null;
+  closedAt: string | null;
+  commentable: boolean;
+};
+
+const KIND_TEXT: Record<string, string> = { github: "GitHub", gitlab: "GitLab" };
+const RESULT: Record<string, { sym: string; text: string; tone: ToneName }> = {
+  ok: { sym: "✓", text: "가져옴", tone: "ok" },
+  failed: { sym: "✕", text: "실패", tone: "bad" },
+  unavailable: { sym: "⊘", text: "사용 불가", tone: "warn" },
+};
+
+function ResultBadge({ r }: { r: SyncResult | null }) {
+  if (r === null)
+    return (
+      <Tone tone="muted">
+        <span aria-hidden="true">·</span> 아직 안 가져옴
+      </Tone>
+    );
+  const m = RESULT[r.status] ?? { sym: "?", text: r.status, tone: "muted" as const };
+  return (
+    <Tone tone={m.tone} title={m.text}>
+      <span aria-hidden="true">{m.sym}</span> {m.text}
+    </Tone>
+  );
+}
+
+function KindBadge({ kind }: { kind: string }) {
+  return (
+    <span className={cn("inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-semibold", kind === "github" ? "bg-foreground text-background" : "bg-warn-soft text-warn")}>
+      <Ticket className="size-3.5" aria-hidden="true" />
+      {KIND_TEXT[kind] ?? kind}
+    </span>
+  );
+}
+
+function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: string; onChange: () => void }) {
+  return (
+    <li className="flex flex-col gap-2 rounded-xl px-3 py-3 transition-colors hover:bg-muted/50">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <KindBadge kind={t.kind} />
+        <span className="min-w-0 max-w-full truncate font-mono text-sm font-semibold">{t.display}</span>
+        <a href={`#/work?project=${enc(t.projectId)}`} className="max-w-40 truncate rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground hover:underline">
+          {projectName || "프로젝트"}
+        </a>
+        <span className="tnum text-xs text-muted-foreground">
+          열림 {t.counts.open} · 닫힘 {t.counts.closed}
+        </span>
+        <span className="ml-auto flex flex-wrap items-center gap-2">
+          <ResultBadge r={t.lastResult} />
+          <When iso={t.lastAttemptAt} className="text-xs" />
+        </span>
+      </div>
+      {t.lastResult && t.lastResult.message !== "" && <p className={cn("text-xs break-words text-pretty", t.lastResult.status === "ok" ? "text-muted-foreground" : "text-bad")}>{t.lastResult.message}</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        {t.kind === "gitlab" && (
+          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+            토큰 이름 <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[11px]">{t.tokenEnv ?? "없음(공개 프로젝트)"}</code>
+            {t.tokenEnv !== null && <Tone tone={t.tokenPresent ? "ok" : "warn"}>{t.tokenPresent ? "환경변수 있음" : "환경변수 비어 있음"}</Tone>}
+          </span>
+        )}
+        <span className="text-xs text-muted-foreground">{t.intervalMin}분마다(하트비트가 돌 때)</span>
+        <IdChip id={t.id} />
+        <span className="ml-auto flex flex-wrap gap-2">
+          <ActionButton
+            size="sm"
+            variant="secondary"
+            className="rounded-full"
+            onAct={() => post<SyncResult>(`/api/trackers/${enc(t.id)}/sync`, {})}
+            ok={(r) => (r.status === "ok" ? `가져왔어요 — ${r.message}` : `${RESULT[r.status]?.text ?? r.status}: ${r.message}`)}
+            after={onChange}
+          >
+            <CloudDownload /> 지금 가져오기
+          </ActionButton>
+          <ActionButton
+            size="sm"
+            variant="ghost"
+            className="rounded-full text-bad hover:text-bad"
+            onAct={() => del(`/api/trackers/${enc(t.id)}`)}
+            confirmTitle="트래커를 뗄까요?"
+            confirm={`${t.display} 를 이 프로젝트에서 뗍니다. 이미 가져온 일감은 지우지 않고 그대로 남아요(더는 맞추지 않아요).`}
+            confirmLabel="떼기"
+            danger
+            ok="뗐어요"
+            after={onChange}
+          >
+            <Trash2 /> 떼기
+          </ActionButton>
+        </span>
+      </div>
+    </li>
+  );
+}
+
+function AddTracker({ onAdded }: { onAdded: () => void }) {
+  const dir = useDir();
+  const projectOpts: [string, string][] = dir.projects.map((p) => [p.id, p.name]);
+  const submit = (kind: "github" | "gitlab") => async (v: FormValues) => {
+    await post("/api/trackers", { ...v, kind });
+    toast("트래커를 붙였어요 — '지금 가져오기'로 이슈를 가져와요", "ok");
+    onAdded();
+  };
+  if (dir.ready && dir.projects.length === 0)
+    return (
+      <EmptyState
+        compact
+        title="트래커를 붙이려면 먼저 프로젝트가 필요해요"
+        action={
+          <Button asChild size="sm" className="rounded-full">
+            <a href="#/projects">프로젝트로</a>
+          </Button>
+        }
+      />
+    );
+  return (
+    <Tabs defaultValue="github">
+      <TabsList>
+        <TabsTrigger value="github">GitHub</TabsTrigger>
+        <TabsTrigger value="gitlab">GitLab</TabsTrigger>
+      </TabsList>
+      <TabsContent value="github" className="pt-2">
+        <SpecForm
+          submitLabel="붙이기"
+          onSubmit={submit("github")}
+          fields={[
+            { name: "projectId", label: "프로젝트", type: "select", options: projectOpts },
+            { name: "repo", label: "저장소(owner/name)", required: true, placeholder: "owner/name", mono: true, hint: "이 PC 의 gh(GitHub CLI) 로그인을 그대로 써요 — Orbit 은 토큰을 받지 않아요. 먼저 터미널에서 'gh auth login'." },
+          ]}
+        />
+      </TabsContent>
+      <TabsContent value="gitlab" className="pt-2">
+        <SpecForm
+          submitLabel="붙이기"
+          onSubmit={submit("gitlab")}
+          fields={[
+            { name: "projectId", label: "프로젝트", type: "select", options: projectOpts },
+            { name: "baseUrl", label: "GitLab 주소", required: true, placeholder: "https://gitlab.example.com", mono: true },
+            { name: "projectPath", label: "프로젝트 경로(또는 숫자 id)", required: true, placeholder: "group/project", mono: true },
+            {
+              name: "tokenEnv",
+              label: "토큰 환경변수 이름(선택)",
+              placeholder: "ORBIT_GITLAB_TOKEN",
+              mono: true,
+              hint: "토큰 값이 아니라 이름만 적어요(ORBIT_ 로 시작). 값은 'orbit up' 을 띄운 셸 환경에 넣어 두세요 — Orbit 은 값을 저장하지 않아요. 데몬 환경의 비밀이라 토큰 이름은 전체 owner 만 정할 수 있어요.",
+            },
+          ]}
+        />
+      </TabsContent>
+    </Tabs>
+  );
+}
+
+export function TrackersPage() {
+  const dir = useDir();
+  const q = useApi<{ trackers: Tracker[] }>("/api/trackers");
+  const refresh = () => {
+    q.reload();
+    bumpChange();
+  };
+  if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
+  if (!q.data) return <PageSkeleton />;
+  const ts = q.data.trackers;
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="트래커"
+        description="GitHub Issues·GitLab 이슈를 일감으로 가져와요. 제목·본문·열림/닫힘은 트래커가 원본이라 Orbit 에서는 읽기만 하고, Orbit 에서 바꾼 상태는 트래커로 자동으로 보내지 않아요."
+      />
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <Section title="붙은 트래커" description={ts.length > 0 ? `${ts.length}개` : undefined} bodyClassName="px-2 pb-2">
+          {ts.length === 0 ? (
+            <EmptyState title="아직 붙은 트래커가 없어요 ✨" hint="GitHub·GitLab 이슈를 가져오면 담당 에이전트가 집을 수 있어요. 착수는 늘 사람이 카드로 정해요." />
+          ) : (
+            <ul className="divide-y divide-border/50">
+              {ts.map((t) => (
+                <TrackerRow key={t.id} t={t} projectName={dir.projectOf(t.projectId)?.name ?? ""} onChange={refresh} />
+              ))}
+            </ul>
+          )}
+        </Section>
+        <Section title="트래커 붙이기" description="프로젝트 owner 만 붙이고 뗄 수 있어요. 지금 가져오기는 그 프로젝트의 결정 권한이 있으면 돼요.">
+          <AddTracker onAdded={refresh} />
+        </Section>
+      </div>
+    </div>
+  );
+}
+
+const isWebUrl = (u: string | null): u is string => typeof u === "string" && /^https?:\/\//i.test(u);
+
+/** 일감 상세에 붙는 트래커 칸 — "트래커에서 고치세요"·"트래커에서 닫힘" 표시, 검토 중·완료면 외부 이슈 댓글(사람이 누를 때만). */
+export function TrackerNote({ workId }: { workId: string }) {
+  const q = useApi<WorkTrackerInfo>(`/api/work/${enc(workId)}/tracker`);
+  const [text, setText] = useState("");
+  if (!q.data) return null;
+  const i = q.data;
+  return (
+    <section className="surface space-y-3 px-5 py-4" aria-label="트래커 사본">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        {i.externalState === "closed" ? (
+          <Tone tone="warn">
+            <span aria-hidden="true">⊘</span> 트래커에서 닫힘
+          </Tone>
+        ) : i.externalState === "open" ? (
+          <Tone tone="ok">
+            <span aria-hidden="true">●</span> 트래커에서 열림
+          </Tone>
+        ) : (
+          <Tone tone="muted">
+            <span aria-hidden="true">·</span> 트래커 연결 없음
+          </Tone>
+        )}
+        {i.tracker && <KindBadge kind={i.tracker.kind} />}
+        {i.externalRef && <code className="max-w-full truncate rounded bg-secondary px-1.5 py-0.5 font-mono text-[12px]">{i.externalRef}</code>}
+        {isWebUrl(i.url) && (
+          <a href={i.url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+            <ExternalLink className="size-3.5" aria-hidden="true" /> 트래커에서 보기
+          </a>
+        )}
+        {i.syncedAt && <When iso={i.syncedAt} prefix="맞춘 때 " className="ml-auto text-xs" />}
+      </div>
+      <Notice tone="info">
+        <b>트래커에서 고치세요</b> — 제목·본문은 트래커가 원본이라 여기서는 읽기만 해요. Orbit 에서 바꾼 상태는 트래커로 자동으로 보내지 않아요.
+      </Notice>
+      {i.externalState === "closed" && (
+        <p className="text-sm text-pretty text-muted-foreground">
+          트래커에서 닫혔어요{i.closedAt ? " " : ""}
+          {i.closedAt && <When iso={i.closedAt} />}. Orbit 상태는 그대로예요 — 필요하면 직접 바꾸세요.
+        </p>
+      )}
+      {i.commentable && (
+        <div className="space-y-2 border-t border-border/60 pt-3">
+          <label htmlFor={`tracker-comment-${workId}`} className="text-[13px] font-medium">
+            외부 이슈에 댓글 남기기
+          </label>
+          <Textarea id={`tracker-comment-${workId}`} rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="예: Orbit 에서 검토를 마쳤어요 — 영수증·결정 카드는 Orbit 에서 확인하세요." />
+          <div className="flex justify-end">
+            <ActionButton
+              size="sm"
+              className="rounded-full"
+              disabled={text.trim() === ""}
+              freeze={() => text}
+              onAct={(body: string) => post(`/api/work/${enc(workId)}/tracker/comment`, { body })}
+              confirmTitle="외부 이슈에 댓글을 남길까요?"
+              confirm="이 글이 트래커 이슈에 댓글로 남아요. 트래커를 보는 사람 모두에게 보이고, Orbit 에서 지울 수 없어요."
+              confirmLabel="남기기"
+              ok="댓글을 남겼어요"
+              after={() => setText("")}
+            >
+              <MessageSquarePlus /> 댓글 남기기
+            </ActionButton>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

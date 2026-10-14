@@ -1,6 +1,7 @@
 // 하트비트가 끼우는 문 — 입장 검사 두 개(ESTOP·무인 실행 조건)와 승인 카드 종류 하나(heartbeat-stuck).
 // 모듈을 읽는 순간 등록한다(데몬·웹·CLI 어디서 읽어도 같은 한 번).
 import { type Approval, issueApproval, registerApprovalKind } from "../approvals/approvals.ts";
+import { getBrain } from "../brains/registry.ts";
 import type { App } from "../core/app.ts";
 import { all, one } from "../core/db.ts";
 import { registerAdmission } from "../core/hooks.ts";
@@ -67,8 +68,26 @@ registerAdmission("estop", (app, r) => {
 registerAdmission("unattended", (app, r) => {
   if (r.trigger !== "auto" || !(r.kind === "watch" || r.kind === "delegate" || r.kind === "routine")) return { ok: true };
   const u = unattendedOf(app, r.projectId);
-  return u.ok ? { ok: true } : { ok: false, code: NO_ISOLATED, reason: u.reason };
+  if (!u.ok) return { ok: false, code: NO_ISOLATED, reason: u.reason };
+  if (u.allowLocal) return { ok: true };
+  // 여기부터는 격리 장소 덕에 열린 경우 — 격리 장소(docker)가 감싸는 것은 검사(watch)뿐이다.
+  // 위임은 두뇌가 작업 사본을 고치므로 두뇌 자신도 격리 장소에서 돌아야 하고(검사는 프로젝트 장소가 감싼다), 정책 명령 루틴은 늘 이 PC 에서 돈다.
+  if (r.kind === "delegate" && !isolatedLocation(app, brainLocationOf(app, r.brain))) {
+    return { ok: false, code: NO_ISOLATED, reason: "두뇌가 이 PC 에서 돈다 — 무인 위임은 두뇌의 실행 장소도 격리 장소이거나 무인 로컬 실행 허용 카드가 있어야 한다" };
+  }
+  if (r.kind === "routine") return { ok: false, code: NO_ISOLATED, reason: "정책 명령 루틴은 이 PC 에서 돈다 — 격리 장소만으로는 열지 않고 무인 로컬 실행 허용 카드가 있어야 한다" };
+  return { ok: true };
 });
+
+/** 두뇌 프로필의 실행 장소(모르면 local — 격리로 보지 않는다). */
+function brainLocationOf(app: App, brain: string | null | undefined): string {
+  if (typeof brain !== "string" || brain === "") return "local";
+  try {
+    return getBrain(app, brain).location;
+  } catch {
+    return "local";
+  }
+}
 
 // 막힘 카드 — 연속으로 끝나지 못하면 담당 에이전트를 멈춰 두고 사람에게 묻는다. "다시 시도" 만 효과가 있고, "멈춤" 은 그대로 둔다(기록만).
 // 담당을 자동으로 바꾸지 않는다.
@@ -116,5 +135,7 @@ export function raiseStuck(app: App, projectId: string, agentId: string, strikes
     recommend: null,
     payload: { projectId, agentId },
     createdBy: "heartbeat",
+    // 막힘은 하트비트가 긴급(urgent) 알림으로 이 카드를 따로 가리킨다 — 새 카드 알림을 겹쳐 내지 않는다.
+    quiet: true,
   });
 }

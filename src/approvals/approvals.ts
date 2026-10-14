@@ -7,6 +7,7 @@ import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { all, jsonCol, migrate, one, run, tx } from "../core/db.ts";
 import { OrbitError, text } from "../core/errors.ts";
+import { notify } from "../notify/notify.ts";
 import { canApprove, canManageProject, getPerson } from "../org/projects.ts";
 
 export const APPROVAL_STATUSES = ["open", "answered", "applied", "expired", "superseded"] as const;
@@ -51,6 +52,8 @@ export type ApprovalKind = {
    * 접수할 때와 적용할 때 둘 다 본다(그 사이 역할이 바뀌면 낡음).
    */
   answerBy?: "approve" | "manage";
+  /** 이 사람이 이 답을 할 수 없는 이유(없으면 null) — 예: 자기 공수뿐인 카드의 승인. 접수할 때와 적용할 때 둘 다 본다. */
+  answerBlock?: (app: App, a: Approval, personId: string, answer: string) => string | null;
   /** 적용 직전에 부른다. 문자열을 돌려주면 그 이유로 만료시키고 적용하지 않는다. */
   staleReason?: (app: App, a: Approval) => string | null;
   /** 답에 따른 효과. 효과가 없으면 null 을 돌려준다. 던지면 적용하지 않고 답은 접수 상태로 남는다. */
@@ -134,6 +137,8 @@ export type IssueInput = {
   /** 카드 기한(초). 생략하면 7일, 최대 90일 — 기한 없는 카드는 없다. */
   ttlSec?: number;
   createdBy: string;
+  /** 새 카드 알림(approval.new)을 내지 않는다 — 부르는 쪽이 같은 카드를 가리키는 알림을 따로 낼 때만. */
+  quiet?: boolean;
 };
 
 export const DEFAULT_TTL_SEC = 7 * 24 * 3600;
@@ -176,6 +181,19 @@ export function issueApproval(app: App, i: IssueInput): Approval {
     );
     audit(app, i.createdBy, "approval.issue", id, { kind: i.kind, cardId, version });
     app.bus.emit("approval", { id, projectId: i.projectId ?? undefined });
+    // 새 카드(새 버전 포함)는 알림 하나로 사람에게 간다 — 알림 창구가 메신저로 보내고 보류 버튼을 붙인다. 카드 줄과 같은 덩어리라 되돌려지면 알림도 없다.
+    // 본문은 웹에서만 보인다(카드 본문에는 저장소 자료가 섞일 수 있어 메신저로 내보내지 않는다).
+    if (i.quiet !== true) {
+      notify(app, {
+        projectId: i.projectId,
+        kind: "approval.new",
+        severity: "warn",
+        title: `결정 카드: ${title}`.slice(0, 200),
+        body: "Orbit 웹의 승인 카드에서 보고 답하세요. 답은 적용해야 확정됩니다.",
+        ref: `#/approvals/${id}`,
+        dedupeKey: `approval:${id}`,
+      });
+    }
     return getApproval(app, id);
   });
 }
@@ -234,6 +252,8 @@ export function receiveApproval(app: App, i: ReceiveInput): Approval {
     const person = getPerson(app, i.personId);
     if (!canApprove(app, person.id, a.projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 은 이 결정을 할 수 있는 사람이 아니다`);
     if (!mayManage(app, KINDS.get(a.kind), person.id, a.projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 은 이 카드에 답할 수 없다 — 설정을 바꾸는 카드라 프로젝트 owner(프로젝트가 없으면 전체 owner)만`);
+    const blocked = KINDS.get(a.kind)?.answerBlock?.(app, a, person.id, i.answer) ?? null;
+    if (blocked !== null) throw new OrbitError("FORBIDDEN", `${person.name}: ${blocked}`);
     const n = run(
       app.db,
       "UPDATE approvals SET status = 'answered', answer = ?, answered_by = ?, answered_by_name = ?, identity_verified = ?, channel = ?, answered_at = ? WHERE id = ? AND status = 'open'",
@@ -289,7 +309,8 @@ function answererRevoked(app: App, a: Approval): string | null {
   if (a.answeredBy === null) return "답한 사람이 기록되지 않았다";
   try {
     if (!canApprove(app, a.answeredBy, a.projectId)) return "답한 사람의 결정 권한이 없어졌다";
-    return mayManage(app, KINDS.get(a.kind), a.answeredBy, a.projectId) ? null : "답한 사람이 이 설정을 바꿀 권한(프로젝트 owner)이 없다";
+    if (!mayManage(app, KINDS.get(a.kind), a.answeredBy, a.projectId)) return "답한 사람이 이 설정을 바꿀 권한(프로젝트 owner)이 없다";
+    return KINDS.get(a.kind)?.answerBlock?.(app, a, a.answeredBy, a.answer ?? "") ?? null;
   } catch {
     return "답한 사람을 찾을 수 없다";
   }

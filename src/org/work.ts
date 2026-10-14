@@ -200,6 +200,8 @@ export function updateWork(app: App, id: string, version: number, patch: Record<
   return tx(app.db, () => {
     const cur = getWork(app, id);
     if (cur.version !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤다 — 새로 읽고 다시 하세요", { version: cur.version });
+    // 트래커에서 가져온 일감(source≠local)의 제목·본문은 트래커가 원본이다(D-007·명세 §5.4) — Orbit 에서는 고치지 않는다.
+    if (cur.source !== "local" && ((patch.title !== undefined && patch.title !== cur.title) || (patch.body !== undefined && patch.body !== cur.body))) throw new OrbitError("FORBIDDEN", "트래커에서 가져온 일감의 제목·본문은 트래커에서 고치세요");
     const title = patch.title === undefined ? cur.title : text(patch.title, "일감 제목", { max: 200 });
     const body = patch.body === undefined ? cur.body : (optText(patch.body, "본문", { max: 20_000, multiline: true }) ?? "");
     const priority = patch.priority === undefined ? cur.priority : oneOfValue(patch.priority, PRIORITIES, "우선순위");

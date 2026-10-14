@@ -1,0 +1,187 @@
+// 실행 장소(ORB-33) — 두뇌·검사를 어디서 돌릴지. local(이 PC, 늘 있음·격리 아님) · docker(컨테이너, --network none — 격리) · ssh(원격 — 두뇌만 원격, 검사는 이 PC 라 격리 아님).
+// 격리(isolated)는 사람이 고르는 칸이 아니라 종류로 정한다 — 하트비트가 이 칸을 읽어 사람 없는 자동 실행을 연다(거짓 1 은 fail-open).
+// 그래서 DB 도 CHECK 로 "docker ⇔ isolated = 1" 을 한 번 더 막는다. 표에는 local 줄이 없다(가상).
+import { type App, newId } from "../core/app.ts";
+import { audit } from "../core/audit.ts";
+import { all, jsonCol, migrate, one, run, tx } from "../core/db.ts";
+import { OrbitError, intIn, isId, oneOfValue, text } from "../core/errors.ts";
+import { type Project, getProject, listProjects, updateProject } from "../org/projects.ts";
+
+export const EXEC_KINDS = ["local", "ssh", "docker"] as const;
+export type ExecKind = (typeof EXEC_KINDS)[number];
+
+export type DockerConfig = { image: string; network: "none" };
+export type SshConfig = { host: string; user: string | null; port: number | null; remoteRoot: string };
+
+export type ExecLocation =
+  | { id: "local"; kind: "local"; name: "local"; config: Record<string, never>; isolated: false; createdAt: null; builtin: true }
+  | { id: string; kind: "docker"; name: string; config: DockerConfig; isolated: true; createdAt: string; builtin: false }
+  | { id: string; kind: "ssh"; name: string; config: SshConfig; isolated: false; createdAt: string; builtin: false };
+
+export const LOCAL: ExecLocation = { id: "local", kind: "local", name: "local", config: {}, isolated: false, createdAt: null, builtin: true };
+
+export function ensureExec(app: App): void {
+  migrate(app.db, "exec", [
+    `CREATE TABLE exec_locations (
+       id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('local','ssh','docker')),
+       name TEXT NOT NULL UNIQUE, config TEXT NOT NULL,
+       isolated INTEGER NOT NULL CHECK (isolated IN (0,1)),
+       created_at TEXT NOT NULL,
+       CHECK ((kind = 'docker') = (isolated = 1)));
+     CREATE TABLE exec_doctor (tool TEXT PRIMARY KEY, ok INTEGER NOT NULL, version TEXT, reason TEXT, at TEXT NOT NULL);`,
+  ]);
+}
+
+// ── 입력 검사 — 모두 나중에 명령줄 인자가 되므로 셸 메타문자·앞머리 `-`(옵션 끼워 넣기)를 막는다 ──
+const NAME = /^[a-z][a-z0-9-]{1,39}$/;
+const IMAGE = /^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,199}$/;
+const HOST = /^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$/;
+const USER = /^[A-Za-z_][A-Za-z0-9_.-]{0,31}$/;
+const REMOTE_ROOT = /^\/[A-Za-z0-9_./-]{1,250}$/;
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+function onlyKeys(v: Record<string, unknown>, keys: readonly string[], what: string): void {
+  for (const k of Object.keys(v)) if (!keys.includes(k)) throw new OrbitError("BAD_INPUT", `${what} 의 모르는 칸: ${k}`);
+}
+
+export function parseName(v: unknown): string {
+  const name = text(v, "실행 장소 이름", { max: 40 });
+  if (!NAME.test(name)) throw new OrbitError("BAD_INPUT", "실행 장소 이름은 영어 소문자로 시작하는 2~40자(소문자·숫자·-)");
+  if (name === "local") throw new OrbitError("BAD_INPUT", "local 은 늘 있는 이름이다");
+  if (isId(name)) throw new OrbitError("BAD_INPUT", "실행 장소 이름이 id 모양이면 헷갈린다 — 다른 이름을 쓰세요");
+  return name;
+}
+
+export function parseDockerConfig(v: unknown): DockerConfig {
+  if (!isObj(v)) throw new OrbitError("BAD_INPUT", "docker 설정은 객체여야 한다");
+  onlyKeys(v, ["image", "network"], "docker 설정");
+  const image = text(v.image, "이미지", { max: 200 });
+  if (!IMAGE.test(image) || image.includes("..")) throw new OrbitError("BAD_INPUT", "이미지 이름이 안전하지 않다(예: node:22-bookworm)");
+  if (v.network !== undefined && v.network !== "none") throw new OrbitError("BAD_INPUT", "docker 네트워크는 none 고정이다(컨테이너 안 검사·두뇌가 밖으로 나가지 않게)");
+  return { image, network: "none" };
+}
+
+export function parseSshConfig(v: unknown): SshConfig {
+  if (!isObj(v)) throw new OrbitError("BAD_INPUT", "ssh 설정은 객체여야 한다");
+  onlyKeys(v, ["host", "user", "port", "remoteRoot"], "ssh 설정");
+  const host = text(v.host, "호스트", { max: 253 });
+  if (!HOST.test(host) || host.includes("..")) throw new OrbitError("BAD_INPUT", "호스트 이름이 안전하지 않다(영문·숫자·점·- 만, - 로 시작 못 함)");
+  const user = v.user === undefined || v.user === null || v.user === "" ? null : text(v.user, "사용자", { max: 32 });
+  if (user !== null && !USER.test(user)) throw new OrbitError("BAD_INPUT", "사용자 이름이 안전하지 않다");
+  const port = v.port === undefined || v.port === null || v.port === "" ? null : intIn(v.port, "포트", 1, 65535);
+  const rootIn = text(v.remoteRoot, "원격 저장소 경로", { max: 251 }).replace(/\/+$/, "");
+  if (!REMOTE_ROOT.test(rootIn) || rootIn.split("/").some((s) => s === ".." || s === ".")) throw new OrbitError("BAD_INPUT", "원격 저장소 경로는 / 로 시작하는 절대 경로(영문·숫자·_ . / - 만, .. 금지)");
+  return { host, user, port, remoteRoot: rootIn };
+}
+
+const toLocation = (r: Record<string, unknown>): ExecLocation | null => {
+  const kind = String(r.kind);
+  const base = { id: String(r.id), name: String(r.name), createdAt: String(r.created_at), builtin: false as const };
+  // 줄의 격리 칸과 종류가 어긋나면(손으로 고친 DB) 쓰지 않는다 — 격리로 읽지도, 실행하지도 않는다.
+  try {
+    if (kind === "docker" && Number(r.isolated) === 1) return { ...base, kind, isolated: true, config: parseDockerConfig(jsonCol(r.config, null)) };
+    if (kind === "ssh" && Number(r.isolated) === 0) return { ...base, kind, isolated: false, config: parseSshConfig(jsonCol(r.config, null)) };
+  } catch {
+    return null;
+  }
+  return null;
+};
+
+export function listLocations(app: App): ExecLocation[] {
+  ensureExec(app);
+  const rows = all<Record<string, unknown>>(app.db, "SELECT * FROM exec_locations ORDER BY name");
+  return [LOCAL, ...rows.map(toLocation).filter((x): x is ExecLocation => x !== null)];
+}
+
+/** id 또는 이름으로 찾는다(local 은 가상). 못 찾거나 여러 줄에 걸리거나 줄이 깨졌으면 null — 모르는 장소다. */
+export function findLocation(app: App, key: string): ExecLocation | null {
+  if (key === "local") return LOCAL;
+  ensureExec(app);
+  const rows = all<Record<string, unknown>>(app.db, "SELECT * FROM exec_locations WHERE id = ? OR name = ? LIMIT 2", key, key);
+  if (rows.length !== 1) return null;
+  return toLocation(rows[0] as Record<string, unknown>);
+}
+
+export function getLocation(app: App, key: string): ExecLocation {
+  const loc = findLocation(app, key);
+  if (loc === null) throw new OrbitError("NOT_FOUND", `실행 장소가 없다: ${key}`);
+  return loc;
+}
+
+/** 그 장소(id·이름 둘 다)를 고른 프로젝트 — 보관한 프로젝트 포함. */
+export function projectsUsing(app: App, loc: ExecLocation): Project[] {
+  return listProjects(app, { includeArchived: true }).filter((p) => p.execLocation === loc.name || p.execLocation === loc.id);
+}
+
+export function createLocation(app: App, input: unknown, actor: string): ExecLocation {
+  ensureExec(app);
+  if (!isObj(input)) throw new OrbitError("BAD_INPUT", "실행 장소는 객체여야 한다");
+  onlyKeys(input, ["kind", "name", "config"], "실행 장소");
+  const kind = oneOfValue(input.kind, ["ssh", "docker"] as const, "실행 장소 종류");
+  const name = parseName(input.name);
+  const config = kind === "docker" ? parseDockerConfig(input.config) : parseSshConfig(input.config);
+  // 격리는 종류로 정한다: docker = 두뇌·검사 둘 다 컨테이너 안(1), ssh = 검사는 이 PC(0).
+  const isolated = kind === "docker" ? 1 : 0;
+  const id = newId("exl", app.now());
+  return tx(app.db, () => {
+    if (one(app.db, "SELECT 1 FROM exec_locations WHERE name = ?", name) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 실행 장소가 있다: ${name}`);
+    run(app.db, "INSERT INTO exec_locations (id, kind, name, config, isolated, created_at) VALUES (?, ?, ?, ?, ?, ?)", id, kind, name, JSON.stringify(config), isolated, app.now().toISOString());
+    audit(app, actor, "exec.create", id, { kind, name, isolated: isolated === 1 });
+    app.bus.emit("exec", { id });
+    return getLocation(app, id);
+  });
+}
+
+/** 지운다. local 은 못 지우고, 프로젝트가 쓰는 장소도 못 지운다(그 사이 프로젝트의 장소가 다른 것으로 바뀌지 않게). */
+export function deleteLocation(app: App, key: string, actor: string): void {
+  ensureExec(app);
+  tx(app.db, () => {
+    const loc = getLocation(app, key);
+    if (loc.kind === "local") throw new OrbitError("BAD_INPUT", "local 은 지울 수 없다");
+    const users = projectsUsing(app, loc);
+    if (users.length > 0) throw new OrbitError("CONFLICT", `프로젝트가 쓰는 중이다(${users.map((p) => p.name).join(", ")}) — 먼저 그 프로젝트의 실행 장소를 바꾸세요`);
+    run(app.db, "DELETE FROM exec_locations WHERE id = ?", loc.id);
+    audit(app, actor, "exec.delete", loc.id, { kind: loc.kind, name: loc.name });
+    app.bus.emit("exec", { id: loc.id });
+  });
+}
+
+/** 프로젝트의 실행 장소(못 찾으면 null — 모르는 장소). */
+export function locationOfProject(app: App, projectId: string): ExecLocation | null {
+  return findLocation(app, getProject(app, projectId).execLocation);
+}
+
+/**
+ * 그 프로젝트에 격리 실행 장소가 있는가 — 하트비트(ORB-28)와 같은 규칙: exec_location 값과 같은 id 또는 name 의 줄이 있고,
+ * 그 줄들이 모두 kind ≠ local · isolated = 1 일 때만. local·모르는 이름·깨진 줄은 격리 아님(fail-closed).
+ */
+export function isolatedLocationOf(app: App, projectId: string): boolean {
+  return isolatedRows(app, projectId, true);
+}
+
+/**
+ * 표의 줄만 보고(설정을 읽지 않고) 격리라고 말하는가 — 하트비트의 판정과 글자 그대로 같은 규칙. strict 면 줄의 설정까지 읽혀야 한다.
+ * 검사 감싸개가 "표는 격리라는데 감쌀 수 없는" 경우를 찾아 이 PC 로 넘어가지 않게 쓴다.
+ */
+export function isolatedRows(app: App, projectId: string, strict = false): boolean {
+  ensureExec(app);
+  let location: string;
+  try {
+    location = getProject(app, projectId).execLocation;
+  } catch {
+    return false;
+  }
+  if (location === "local") return false;
+  const rows = all<Record<string, unknown>>(app.db, "SELECT * FROM exec_locations WHERE id = ? OR name = ? LIMIT 20", location, location);
+  return rows.length > 0 && rows.every((r) => r.kind !== "local" && Number(r.isolated) === 1 && (!strict || toLocation(r) !== null));
+}
+
+/** 프로젝트에 실행 장소를 고른다(이름으로 적는다). 권한(canManageProject)은 부르는 쪽이 본다. */
+export function setProjectLocation(app: App, projectId: string, key: unknown, actor: string): { project: Project; location: ExecLocation } {
+  const name = text(key, "실행 장소", { max: 40 });
+  const loc = findLocation(app, name);
+  if (loc === null) throw new OrbitError("BAD_INPUT", `없는 실행 장소다: ${name}`);
+  const project = updateProject(app, projectId, { execLocation: loc.name }, actor);
+  audit(app, actor, "exec.use", projectId, { location: loc.name, kind: loc.kind, isolated: loc.isolated });
+  return { project, location: loc };
+}

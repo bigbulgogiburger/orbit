@@ -23,9 +23,11 @@ const code = (c: string) => (e: unknown) => e instanceof OrbitError && e.code ==
 
 function setup() {
   const w = world("2026-10-20T03:00:00.000Z");
-  const add = (minutes: number, date = "2026-10-05", personId = w.approver.id) => addTimeEntry(w.app, { projectId: w.project.id, personId, minutes, date }, "test");
+  // 기본 작성자는 확정하는 승인자와 다른 사람이다(자기 공수는 자기가 확정하지 않는다).
+  const worker = addPerson(w.app, { name: "작업자" }, "test");
+  const add = (minutes: number, date = "2026-10-05", personId = worker.id) => addTimeEntry(w.app, { projectId: w.project.id, personId, minutes, date }, "test");
   const sum = (month = "2026-10") => timeSummary(w.app, { month, projectIds: [w.project.id] });
-  return { ...w, add, sum };
+  return { ...w, worker, add, sum };
 }
 
 test("reject: 공수는 1~1440분 정수만 — 0·음수·24시간 넘음·소수·NaN·글자는 거절하고 아무것도 남기지 않는다", () => {
@@ -50,7 +52,7 @@ test("미확정 공수는 합계·M/M 에 넣지 않고 추정으로 따로 센�
   assert.equal(s.mm, 0);
   assert.equal(s.claimedMinutes, 150);
   assert.equal(s.claimedCount, 2);
-  assert.deepEqual(s.byPerson.map((p) => [p.name, p.confirmedMinutes, p.claimedMinutes]), [["승인자", 0, 150]]);
+  assert.deepEqual(s.byPerson.map((p) => [p.name, p.confirmedMinutes, p.claimedMinutes]), [["작업자", 0, 150]]);
 });
 
 test("공수 확정 카드: 미확정 기록의 스냅샷(id·분·날짜·작성자…)과 해시를 묶고, 본문에 한 줄씩 보인다", () => {
@@ -64,10 +66,10 @@ test("공수 확정 카드: 미확정 기록의 스냅샷(id·분·날짜·작�
   assert.equal(card.projectId, w.project.id);
   const entries = card.payload.entries as TimeSnap[];
   assert.deepEqual(entries.map((e) => e.id), [a.id, b.id]);
-  assert.deepEqual(entries[0], { id: a.id, projectId: w.project.id, workItemId: null, personId: w.approver.id, minutes: 120, date: "2026-10-01", note: "", corrects: null });
+  assert.deepEqual(entries[0], { id: a.id, projectId: w.project.id, workItemId: null, personId: w.worker.id, minutes: 120, date: "2026-10-01", note: "", corrects: null });
   assert.equal(card.payload.hash, snapshotHash(entries));
   assert.equal(card.payload.totalMinutes, 165);
-  assert.match(card.body, /2026-10-01 · 승인자 · 2시간/);
+  assert.match(card.body, /2026-10-01 · 작업자 · 2시간/);
   assert.match(card.body, new RegExp(b.id));
   assert.equal(card.recommend, null, "Orbit 이 확정을 권하지 않는다");
   // 같은 스냅샷이면 같은 카드, 기록이 늘면 새 버전(옛 화면은 대체)
@@ -168,7 +170,7 @@ test("정정 기록: 확정 기록을 가리키는 새 미확정 기록 — 확�
   assert.equal(fix.status, "claimed");
   assert.equal(fix.corrects, a.id);
   assert.equal(fix.date, "2026-10-05", "날짜를 안 주면 원래 날짜");
-  assert.equal(fix.personId, w.approver.id);
+  assert.equal(fix.personId, w.worker.id, "정정 기록의 작성자는 원래 기록의 작성자");
   assert.equal(getTimeEntry(w.app, a.id).correctedBy, fix.id);
   let s = w.sum();
   assert.equal(s.confirmedMinutes, 120, "정정이 확정되기 전엔 원래 값");
@@ -230,4 +232,22 @@ test("달 경계: 10-31 은 10월, 11-01 은 11월(날짜 그대로, UTC 달)", 
   assert.equal(w.sum("2026-11").claimedMinutes, 30);
   assert.deepEqual(listTimeEntries(w.app, { month: "2026-10" }).map((e) => e.date), ["2026-10-31"]);
   throwsCode(() => w.sum("2026-1"), "BAD_INPUT");
+});
+
+test("reject: 자기 공수는 자기가 확정하지 않는다 — 섞인 카드는 승인해도 답한 사람의 기록만 남기고, 모두 자기 것이면 승인을 받지 않는다(적용 때도 다시 본다)", () => {
+  const w = setup();
+  const theirs = w.add(60, "2026-10-01");
+  const mine = w.add(30, "2026-10-02", w.approver.id);
+  const card = requestTimeConfirm(w.app, { projectId: w.project.id, month: "2026-10" }, "test");
+  approveAndApply(w.app, card, w.approver);
+  assert.equal(getTimeEntry(w.app, theirs.id).status, "confirmed");
+  assert.equal(getTimeEntry(w.app, mine.id).status, "claimed", "승인한 사람이 자기 공수를 확정했다");
+  assert.match(getApproval(w.app, card.id).applyResult ?? "", /자신의 공수 1건은 남겼다/);
+  // 남은 카드는 자기 것뿐 — 승인을 받지 않고, 다른 사람(owner)은 확정한다. 거절·보류는 받는다.
+  const own = requestTimeConfirm(w.app, { projectId: w.project.id, month: "2026-10" }, "test");
+  throwsCode(() => receiveApproval(w.app, { id: own.id, answer: "approve", personId: w.approver.id, seenViewHash: own.viewHash, channel: "web", identityVerified: true }), "FORBIDDEN", "자기 공수뿐인 카드를 승인했다");
+  assert.equal(getApproval(w.app, own.id).status, "open");
+  approveAndApply(w.app, own, w.owner);
+  assert.equal(getTimeEntry(w.app, mine.id).status, "confirmed");
+  assert.equal(getTimeEntry(w.app, mine.id).confirmedBy, w.owner.id);
 });

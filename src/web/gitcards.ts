@@ -3,11 +3,12 @@
 import type { Current } from "../contract/types.ts";
 import type { App } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
-import { tx } from "../core/db.ts";
-import { admit } from "../core/hooks.ts";
+import { one, tx } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
+import { admit, checkWrapperFor } from "../core/hooks.ts";
 import { type Person, canApprove, getProject } from "../org/projects.ts";
 import { endRun, startRun } from "../org/runs.ts";
+import { ensureOrg } from "../org/schema.ts";
 import { type CardView, assessCard } from "../runner/card.ts";
 import { runCheck } from "../runner/check.ts";
 import { type RepoContext, buildCurrent, readContext, resolvePolicyFor } from "../runner/context.ts";
@@ -157,9 +158,12 @@ export function applyGitCard(app: App, projectId: string, path: string, actor: s
   return { cardId: a.cardId, version, already: r.already };
 }
 
-/** 사람이 누른 검사 — 저장소 코드를 내 권한으로 실행한다(사람이 직접 고른 행동). */
+/** 사람이 누른 검사 — 저장소 코드를 내 권한으로 실행한다(사람이 직접 고른 행동). 그 저장소 프로젝트의 실행 장소가 docker 면 컨테이너 안에서 돈다(ORB-33). */
 export async function checkNow(app: App, path: string, actor: string, o: { head?: string; base?: string } = {}): Promise<{ outcome: string; status?: string; receiptId?: string; message?: string }> {
-  const r = await runCheck({ repoDir: path, home: app.home, env: app.env, head: o.head, base: o.base, now: app.now });
+  ensureOrg(app);
+  const owner = one<{ project_id: string }>(app.db, "SELECT project_id FROM project_repos WHERE path = ?", path);
+  const wrap = owner === undefined ? undefined : checkWrapperFor(app, owner.project_id);
+  const r = await runCheck({ repoDir: path, home: app.home, env: app.env, head: o.head, base: o.base, now: app.now, wrap });
   audit(app, actor, "check.run", path, { outcome: r.kind });
   app.bus.emit("receipt", {});
   if (r.kind === "refused") return { outcome: "refused", message: `${r.code}: ${r.message}` };

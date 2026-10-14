@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 ## Project Overview
-Node.js 22 + TypeScript 7 (ESM, 런타임 의존성 0) — **Orbit**(가칭): 확인된 범위와 빈틈이 붙은 결정·확인만 사람에게 오게 하는 개발자·팀용 제품. 지금은 0a-2 단계로, git 객체(commit·tree) 중심 **계약 v0**(`src/contract/`)와, 그 위에서 확정한 tree 를 직접 검사해 영수증을 남기는 **검사 러너·CLI**(`src/runner/`·`src/cli/`, ORB-3)와 **읽기 전용 로컬 AI 리뷰**(ORB-13)와 **결정 카드·접수/적용 상태기계**(ORB-6)가 있다. 그 위에 v0.6 **제어면**(ORB-27 뼈대: 데몬·sqlite·127.0.0.1 웹·조직·두뇌 칸·승인 카드)과 3단(하트비트·예산·위임·기억/스킬·로컬 머지 게이트·SI/SM)이 얹힌다 — `.claude/docs/reference/architecture.md`. 호스트(GitHub·구버전 GitLab·git만·폐쇄망)에 의존하지 않는 것이 핵심 제약(합의안 v0.5).
+Node.js 22 + TypeScript 7 (ESM, 런타임 의존성 0) — **Orbit**(가칭): 확인된 범위와 빈틈이 붙은 결정·확인만 사람에게 오게 하는 개발자·팀용 제품. 지금은 0a-2 단계로, git 객체(commit·tree) 중심 **계약 v0**(`src/contract/`)와, 그 위에서 확정한 tree 를 직접 검사해 영수증을 남기는 **검사 러너·CLI**(`src/runner/`·`src/cli/`, ORB-3)와 **읽기 전용 로컬 AI 리뷰**(ORB-13)와 **결정 카드·접수/적용 상태기계**(ORB-6)가 있다. 그 위에 v0.6 **제어면**(ORB-27 뼈대: 데몬·sqlite·127.0.0.1 웹·조직·두뇌 칸·승인 카드)과 3단(하트비트·예산·위임·기억/스킬·로컬 머지 게이트·SI/SM), 4단(실행 장소·알림 창구·외부 트래커·두뇌 hermes·orbit)이 얹힌다 — `.claude/docs/reference/architecture.md`. 호스트(GitHub·구버전 GitLab·git만·폐쇄망)에 의존하지 않는 것이 핵심 제약(합의안 v0.5).
 - **응답은 한국어로, 쉬운 말(ELI5)로** — 용어는 괄호로 한 번만
 - 비공개 repo `bigbulgogiburger/orbit`, 트래커 GitHub Issues(접두사 `ORB`)
 
@@ -36,9 +36,11 @@ graph TD
     P1[core·org·brains·approvals·notify·web·daemon<br/>ORB-27 뼈대]
     P2[heartbeat·budget·delegate<br/>memory·skills·sism]
     P5[merge<br/>로컬 머지 게이트 ORB-15]
+    P3[exec·gateway·tracker<br/>실행 장소·알림 창구·트래커 ORB-32·33]
   end
   P2 --> P1
   P5 --> P1
+  P3 --> P1
   RD -.적용된 답만.-> P5
   J -.판정.-> P5
 ```
@@ -50,8 +52,8 @@ graph TD
 | 공개 경계표 | `docs/data-boundary/` | 누가 보고·어디에 남고·열쇠는 누가 갖는지(ORB-9). 공개 repo 로 나가는 파일 — 고치면 새 태그·sha256 로 다시 고정 |
 | 경계표 테스트 | `test/docs/` | 표 모양·칸별 근거·금지어 린트(통과 + 망가뜨린 사본 `reject:`) |
 | 검사 러너 | `src/runner/` | 승인 repo·정책(고정본 > base)·임시 worktree 검사·TAP 해석·영수증 저장·상태 판정·비밀 가리기(ORB-3), 에이전트 프로파일·AI 리뷰 실행·기록·상태(ORB-13), 결정 카드 발급·답 접수·적용·만료(ORB-6) |
-| CLI | `src/cli/`, `bin/orbit.mjs` | `orbit repo·policy·check·review·card` 명령, 종료 코드 0·1·2·64 · v0.6 `orbit up·down·status·heartbeat·budget·delegate·memory·skill·merge·sm` |
-| v0.6 제어면 | `src/core·org·brains·approvals·notify·web·daemon` + `src/heartbeat·budget·delegate·memory·skills·merge·sism` | 데몬·로컬 웹 API·조직도·두뇌 칸·승인 카드(적용만 효력)·하트비트·예산·위임·기억·스킬·머지 게이트·SI/SM — 모듈은 서로 import 하지 않고 hooks 에 등록 |
+| CLI | `src/cli/`, `bin/orbit.mjs` | `orbit repo·policy·check·review·card` 명령, 종료 코드 0·1·2·64 · v0.6 `orbit up·down·status·heartbeat·budget·delegate·memory·skill·merge·sm·exec·channel·tracker` |
+| v0.6 제어면 | `src/core·org·brains·approvals·notify·web·daemon` + `src/heartbeat·budget·delegate·memory·skills·merge·sism` + `src/exec·gateway·tracker` | 데몬·로컬 웹 API·조직도·두뇌 칸·승인 카드(적용만 효력)·하트비트·예산·위임·기억·스킬·머지 게이트·SI/SM·실행 장소(local·ssh·docker)·알림 창구(telegram·slack·webhook)·외부 트래커(GitHub Issues·GitLab) — 모듈은 서로 import 하지 않고 hooks 에 등록 |
 | 화면 | `ui/`(React + shadcn 소스) → `web/`(빌드 결과·`.build-stamp`) | 콘솔 + 에이전트 피드. 화면을 고치면 `npm --prefix ui run build` |
 | 정책 | `.orbit/policy.json` | Orbit 자신의 검사 규칙표(typecheck → test, TAP) |
 | 러너 테스트 | `test/runner/` | 임시 git 저장소에서 E1·E2·낯선 파일·정책 변경·시간 초과·비밀 시험 |
@@ -82,6 +84,8 @@ npm --prefix ui run build                           # 화면 소스(ui/) → web
 - NEVER 결정 카드 답을 접수만으로 승인으로 치지 않는다(머지 게이트 입력은 적용된 답만 — `loadEffectiveDecisionEvents`), 비대화형 CLI 가 신원 확인됨으로 접수하게 하지 않는다, 답 파일을 덮어쓰지 않는다 — `.claude/docs/reference/runner.md`
 - NEVER 변경 API 를 "viewer 아님" 만으로 통과시키지 않는다 — 프로젝트에 묶인 일은 `canApprove`, 프로젝트 설정·자동 실행 켜기는 `canManageProject`, 이 PC 전체 설정은 전체 owner(`test/web/authz.test.ts`). 승인 카드·머지 게이트의 효력은 **적용된** 카드 답만이고, 사람 검토 기록·AI "지적 없음"은 승인이 아니다
 - NEVER 예산 미설정·가격 모름·무인 실행 조건 없음·ESTOP 을 통과로 보지 않는다 — 입장 검사(`src/core/hooks.ts` `REQUIRED_ADMISSIONS`)가 하나라도 없거나 모르면 막힌다
+- NEVER 확인 못 한 실행 장소를 격리로 치지 않는다 — docker 는 넘기기 전·끝난 뒤 `.git` 울타리(`src/exec/seal.ts`)가 깨지면 결과를 믿지 않고, ssh·local 은 무인 실행을 열지 않는다. 두뇌 인자에 승인 우회 플래그(hermes `--yolo` 등)를 붙이지 않는다
+- NEVER 알림 창구·트래커의 비밀 값을 DB·감사·오류·화면에 남기지 않는다 — 환경변수 **이름**만 저장. 바깥 배송은 데몬만(CLI 는 남기기만), 카드 본문은 창구로 내보내지 않는다. 트래커 본문은 자료(실행·지시 아님)이고 Orbit 상태를 트래커로 자동 역동기화하지 않는다
 - NEVER 테스트를 약하게 고쳐 초록을 만들지 않는다 · main 에 직접 코드 커밋하지 않는다(caseworker 훅이 막음)
 
 ## Git Conventions

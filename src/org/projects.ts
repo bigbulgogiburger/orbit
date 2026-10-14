@@ -4,6 +4,7 @@ import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { all, jsonCol, one, run, tx } from "../core/db.ts";
 import { OrbitError, idOf, oneOfValue, optText, text } from "../core/errors.ts";
+import { locationProblem } from "../core/hooks.ts";
 import { type ApprovedRepo, approveRepo, readConfig } from "../runner/repos.ts";
 import { PERSON_ROLES, PROJECT_MODES, ensureOrg } from "./schema.ts";
 
@@ -170,6 +171,8 @@ export function updateProject(app: App, id: string, patch: Record<string, unknow
     const customerId = patch.customerId === undefined ? cur.customerId : optText(patch.customerId, "고객사", { max: 40 });
     const archived = patch.archived === undefined ? cur.archived : patch.archived === true;
     const loc = patch.execLocation === undefined ? cur.execLocation : text(patch.execLocation, "실행 장소", { max: 40 });
+    const badLoc = loc === cur.execLocation ? null : locationProblem(app, loc); // 없는 실행 장소 이름은 400(ORB-33 이 검사를 끼운다)
+    if (badLoc !== null) throw new OrbitError("BAD_INPUT", badLoc);
     if (patch.allowUnattendedLocal !== undefined) throw new OrbitError("FORBIDDEN", "무인 로컬 실행 허용은 결정 카드로만 켠다");
     run(
       app.db,

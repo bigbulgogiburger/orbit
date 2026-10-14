@@ -6,8 +6,9 @@ import { readFileSync } from "node:fs";
 
 const TABLE = readFileSync(new URL("../../docs/data-boundary/boundary-table.md", import.meta.url), "utf8");
 
-const SECTIONS = ["scope", "local", "agent", "host", "tls", "not-yet", "protection", "update"] as const;
-const SUBJECT_SECTIONS = ["local", "agent", "host", "tls"] as const;
+const SECTIONS = ["scope", "local", "agent", "host", "tls", "outbound", "not-yet", "protection", "update"] as const;
+const SUBJECT_SECTIONS = ["local", "agent", "host", "tls", "outbound"] as const;
+const OUTBOUND_SUBJECTS = ["Telegram", "Slack", "일반 webhook", "ssh 실행 장소", "docker 실행 장소"];
 const HEADER = "| 무엇 | 누가 보나 | 보이는 필드 | 저장 여부·기간 | 키 위치 | 근거 |";
 const NOT_YET = "아직 없음 — 만들기 전 이 표를 먼저 갱신";
 
@@ -54,7 +55,7 @@ function rows(sec: string): string[][] {
 
 const joinRow = (cells: string[]) => `| ${cells.join(" | ")} |`;
 
-/** 표식 8개가 각각 정확히 한 번, 선언한 순서대로 있고 알 수 없는 표식이 없어야 한다(중복 표식은 절을 둘로 쪼개 뒤쪽 행을 검사에서 뺀다). */
+/** 표식 9개가 각각 정확히 한 번, 선언한 순서대로 있고 알 수 없는 표식이 없어야 한다(중복 표식은 절을 둘로 쪼개 뒤쪽 행을 검사에서 뺀다). */
 function missingSections(text: string): string[] {
   const problems: string[] = [];
   let last = -1;
@@ -161,11 +162,11 @@ function protectionProblems(text: string): string[] {
 const PROMISE_LINE = "약속: Orbit 서버는 공용 GitHub App 키를 갖지 않는다.";
 
 // '아직 없는 주체' 절은 줄 단위로 고정한다. 새 주체를 만들 때는 표를 먼저 고치고 이 목록도 같이 고친다(갱신 규칙 5).
+// Telegram 은 v2 에서 표(⑤절)로 옮겼다 — 이 절에 다시 나타나면 실패한다.
 const NOT_YET_LINES = [
   "## 아직 없는 주체",
   `- 중계 서버 — ${NOT_YET}`,
-  `- Telegram — ${NOT_YET}`,
-  "메신저에 무엇이 보일지(노출 수준)는 Telegram 을 만들 때 위 줄을 표로 바꾸며 정한다.",
+  "메신저(Telegram·Slack·일반 webhook)에 무엇이 보이는지는 ⑤절 표에 적었다.",
   PROMISE_LINE,
 ];
 
@@ -281,15 +282,15 @@ function editCell(text: string, sec: string, n: number, col: number, value: stri
 
 // ── 통과 케이스 16건 (실제 표) ──────────────────────────────────
 
-test("필수 절 표식 8개가 모두 있다", () => {
+test("필수 절 표식 9개가 모두 있다", () => {
   assert.deepEqual(missingSections(TABLE), []);
 });
 
-test("표 5개(4주체 + 보호)마다 머리 행 바로 아래에 열 수가 맞는 구분 행이 있다", () => {
+test("표 6개(5주체 + 보호)마다 머리 행 바로 아래에 열 수가 맞는 구분 행이 있다", () => {
   assert.deepEqual(tableProblems(TABLE), []);
 });
 
-test("4주체 절의 모든 행이 6열이고 보이는 필드·저장·키 위치 세 칸이 채워져 있다", () => {
+test("5주체 절의 모든 행이 6열이고 보이는 필드·저장·키 위치 세 칸이 채워져 있다", () => {
   for (const s of SUBJECT_SECTIONS) {
     assert.ok(rows(section(TABLE, s)).length >= 1, `sec:${s} 데이터 행 없음`);
     assert.deepEqual(badColumnRows(TABLE, s, 6), [], `sec:${s}`);
@@ -297,7 +298,7 @@ test("4주체 절의 모든 행이 6열이고 보이는 필드·저장·키 위�
   }
 });
 
-test("4주체 절의 모든 행 근거가 칸 단위 근거 규칙을 지킨다", () => {
+test("5주체 절의 모든 행 근거가 칸 단위 근거 규칙을 지킨다", () => {
   for (const s of SUBJECT_SECTIONS) {
     assert.deepEqual(badEvidenceRows(TABLE, s), [], `sec:${s}`);
   }
@@ -316,12 +317,15 @@ test("sec:host 에 GitHub 행과 GitLab 행이 있다", () => {
   assert.deepEqual(missingSubjects(TABLE, "host", ["GitHub", "GitLab"]), []);
 });
 
-test("아직 없는 주체 두 줄과 공용 App 키 약속이 sec:not-yet 에 있다", () => {
+test("아직 없는 주체(중계 서버) 줄과 공용 App 키 약속이 sec:not-yet 에 있고, 만든 Telegram 은 '아직 없음' 이 아니다", () => {
   const lines = section(TABLE, "not-yet").split("\n");
-  for (const who of ["중계 서버", "Telegram"]) {
-    assert.ok(lines.some((l) => l.includes(who) && l.includes(NOT_YET)), who);
-  }
+  assert.ok(lines.some((l) => l.includes("중계 서버") && l.includes(NOT_YET)), "중계 서버");
+  assert.ok(!lines.some((l) => l.includes("Telegram") && l.includes(NOT_YET)), "만든 Telegram 이 아직 없는 주체로 남았다");
   assert.deepEqual(promiseProblems(TABLE), []);
+});
+
+test("sec:outbound 에 Telegram·Slack·일반 webhook·ssh·docker 행이 있다", () => {
+  assert.deepEqual(missingSubjects(TABLE, "outbound", OUTBOUND_SUBJECTS), []);
 });
 
 test("결정 카드 행: 기본 = 없음, 숨김/제목/요약, 저장 = 호스트가 보관", () => {
@@ -367,7 +371,7 @@ test("루프백 표기는 금지어가 아니다", () => {
   assert.deepEqual(forbiddenHits("127.0.0.1 · ::1 · localhost"), []);
 });
 
-// ── 거부 케이스 27건 (망가뜨린 사본) ────────────────────────────
+// ── 거부 케이스 28건 (망가뜨린 사본) ────────────────────────────
 
 test("reject: 회사 이름", () => {
   assert.ok(forbiddenHits(`${TABLE}\nSurien\n`).length >= 1);
@@ -555,7 +559,7 @@ test("reject: 구분 행이 없거나 표 전체를 HTML 블록으로 감싼 껍
     .filter((l) => !(l.trim().startsWith("|") && isSeparator(l.trim())))
     .join("\n");
   assert.notEqual(noSeparators, TABLE);
-  assert.equal(tableProblems(noSeparators).length, 5); // 표 5개 모두
+  assert.equal(tableProblems(noSeparators).length, 6); // 표 6개 모두
   const agent = section(TABLE, "agent"); // 같은 구분 행이 절마다 있으므로 agent 절 안에서만 바꾼다
   const agentSep = agent.split("\n").map((l) => l.trim()).find((l) => l.includes("|") && isSeparator(l)) ?? "";
   assert.deepEqual(tableProblems(replaceOnce(TABLE, agent, agent.replace(agentSep, "|---|---|---|"))), ["sec:agent"]); // 열 수가 맞지 않는 구분 행
@@ -629,4 +633,11 @@ test("reject: 표 행이 인용문·목록·제목으로 바뀌어 표에서 밀
     const broken = replaceOnce(TABLE, sec, sec.replace(row, row.replace(/^\|\s*/, lead)));
     assert.deepEqual(tableProblems(broken), ["sec:agent"], lead);
   }
+});
+
+test("reject: 만든 창구(Telegram) 행이 빠지거나 '아직 없는 주체' 로 되돌아감", () => {
+  const noRow = dropRows(TABLE, "outbound", (c) => (c[0] ?? "").startsWith("Telegram"));
+  assert.deepEqual(missingSubjects(noRow, "outbound", OUTBOUND_SUBJECTS), ["Telegram"]);
+  const back = replaceOnce(TABLE, `- 중계 서버 — ${NOT_YET}`, `- 중계 서버 — ${NOT_YET}\n- Telegram — ${NOT_YET}`);
+  assert.ok(promiseProblems(back).length >= 1, "Telegram 을 다시 '아직 없음' 으로 적었는데 통과했다");
 });

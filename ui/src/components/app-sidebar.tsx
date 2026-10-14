@@ -1,7 +1,8 @@
 // 왼쪽 사이드바 — 묶음(오늘·일·조직·설정)과 개수 뱃지, 담당 에이전트 미니 목록, 내 정보.
 // 좁은 화면(768px 아래)에서는 shadcn Sidebar 가 시트(Sheet)로 바뀐다.
 import type { ComponentType, ReactNode } from "react";
-import { Activity, Bot, BrainCircuit, FolderGit2, Headset, HeartPulse, House, ListTodo, Lock, NotebookPen, Sparkles, Stamp, Target, Users, Wallet } from "lucide-react";
+import { Activity, Bot, BrainCircuit, FolderGit2, Headset, HeartPulse, House, ListTodo, Lock, NotebookPen, Send, Server, Sparkles, Stamp, Target, Users, Wallet } from "lucide-react";
+import { Ticket } from "lucide-react";
 import { cn } from "cn";
 import {
   Sidebar,
@@ -42,6 +43,7 @@ export const NAV: Group[] = [
       { key: "work", label: "일감", href: "#/work", icon: ListTodo, routes: ["work", "workItem"] },
       { key: "goals", label: "목표", href: "#/goals", icon: Target, routes: ["goals"] },
       { key: "sism", label: "SI/SM", href: "#/sism", icon: Headset, routes: ["sism"] },
+      { key: "trackers", label: "트래커", href: "#/trackers", icon: Ticket, routes: ["trackers"] },
     ],
   },
   {
@@ -60,6 +62,8 @@ export const NAV: Group[] = [
     items: [
       { key: "settings", label: "사람·기록", href: "#/settings", icon: Users, routes: ["settings"] },
       { key: "budget", label: "예산", href: "#/budget", icon: Wallet, routes: ["budget"] },
+      { key: "exec", label: "실행 장소", href: "#/exec", icon: Server, routes: ["exec"] },
+      { key: "channels", label: "창구", href: "#/channels", icon: Send, routes: ["channels"] },
     ],
   },
 ];

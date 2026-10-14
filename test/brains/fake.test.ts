@@ -132,6 +132,20 @@ test("insideWorkspace: 안쪽 상대 경로만 절대 경로로 돌려준다", (
   }
 });
 
+test("reject: insideWorkspace 는 Windows 에서 .git 을 가리키는 다른 이름(대소문자·끝 점/공백·8.3 짧은 이름)과 대체 스트림도 거절한다", async () => {
+  const cwd = resolve(tmpDir());
+  mkdirSync(join(cwd, ".git"));
+  for (const bad of [".GIT/x", ".Git/hooks/pre-commit", ".git./x", ".git /x", "GIT~1/x", "a/GIT~1/x", "a.txt:stream", "a.txt::$DATA"]) {
+    assert.equal(insideWorkspace(cwd, bad), null, JSON.stringify(bad));
+  }
+  for (const path of [".GIT/hooks/pre-commit", "GIT~1/hooks/pre-commit", ".git./planted"]) {
+    const r = await fakeAdapter.run(fake({ scenario: "edit", edits: [{ path, content: "x" }] }), { prompt: "x", cwd }, {});
+    assert.equal(r.outcome, "failed", path);
+  }
+  // Windows 에서는 GIT~1 이 실제 .git 을 가리킨다(8.3 짧은 이름) — .git 안이 비어 있어야 한다.
+  assert.deepEqual(readdirSync(join(cwd, ".git")), [], ".git 안에 무언가 쓰였다");
+});
+
 test("fail: failed · 멈춤 확인 · HOLD", async () => {
   const r = await fakeAdapter.run(fake({ scenario: "fail" }), { prompt: "x", cwd: tmpDir() }, {});
   assert.equal(r.outcome, "failed");

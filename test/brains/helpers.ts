@@ -9,6 +9,7 @@ import { openDb } from "../../src/core/db.ts";
 import type { BrainProfile } from "../../src/brains/types.ts";
 
 export const FAKE_CLI = fileURLToPath(new URL("./fake-brain-cli.mjs", import.meta.url));
+export const FAKE_HERMES = fileURLToPath(new URL("./fake-hermes-cli.mjs", import.meta.url));
 
 const made: string[] = [];
 
@@ -31,6 +32,19 @@ export function fakeCli(dir: string, flavor: "claude" | "codex"): string {
   }
   const p = join(dir, `fake-${flavor}`);
   writeFileSync(p, `#!/bin/sh\nexec "${process.execPath}" "${FAKE_CLI}" ${flavor} "$@"\n`);
+  chmodSync(p, 0o755);
+  return p;
+}
+
+/** 가짜 hermes(fake-hermes-cli.mjs)를 부르는 실행 파일을 dir 에 만들고 절대 경로를 돌려준다(Windows 는 .cmd, 그 밖은 sh). */
+export function fakeHermes(dir: string): string {
+  if (process.platform === "win32") {
+    const p = join(dir, "fake-hermes.cmd");
+    writeFileSync(p, `@"${process.execPath}" "${FAKE_HERMES}" %*\r\n`);
+    return p;
+  }
+  const p = join(dir, "fake-hermes");
+  writeFileSync(p, `#!/bin/sh\nexec "${process.execPath}" "${FAKE_HERMES}" "$@"\n`);
   chmodSync(p, 0o755);
   return p;
 }
