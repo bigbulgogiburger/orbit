@@ -1,0 +1,96 @@
+// SSE /api/events 시험 — 놓친 이벤트를 Last-Event-ID 로 다시 받는지, 다른 프로세스(다른 DB 연결·다른 Bus)가 쓴 이벤트도
+// 1초 폴링으로 오는지, 이벤트에 내용(이름·본문)이 실리지 않는지, 세션 없이는 열리지 않는지.
+import assert from "node:assert/strict";
+import test, { after } from "node:test";
+import { makeApp } from "../../src/core/app.ts";
+import { Bus } from "../../src/core/bus.ts";
+import { openDb } from "../../src/core/db.ts";
+import { createProject, addPerson } from "../../src/org/projects.ts";
+import { tmp } from "../runner/helpers.ts";
+import { call, cleanup, diskApp, login, serve, sse, trackDb } from "./helpers.ts";
+
+after(cleanup);
+
+async function world() {
+  const home = tmp("orbit-sse-");
+  const app = diskApp(home);
+  const owner = addPerson(app, { name: "owner" }, "test");
+  const ws = await serve(app);
+  const s = await login(app, ws, owner.id);
+  return { home, app, ws, s };
+}
+
+test("SSE: 세션 없이는 401 이고 스트림을 열지 않는다", async () => {
+  const { ws } = await world();
+  const r = await call(ws.port, "/api/events");
+  assert.equal(r.status, 401);
+  assert.doesNotMatch(String(r.headers["content-type"]), /event-stream/);
+});
+
+test("SSE: Last-Event-ID 를 주면 그 다음 이벤트부터 다시 받고, 그 앞(포함)의 이벤트는 다시 오지 않는다", async () => {
+  const { app, ws, s } = await world();
+  app.bus.emit("work", { id: "w-1" });
+  const first = app.bus.lastSeq();
+  app.bus.emit("work", { id: "w-2" });
+  const second = app.bus.lastSeq();
+  app.bus.emit("goal", { id: "g-3" });
+  const third = app.bus.lastSeq();
+  const st = await sse(ws.port, { cookie: s.cookie, "last-event-id": String(first) });
+  assert.equal(st.status, 200);
+  await st.waitFor((es) => es.some((e) => e.id === third), 3000);
+  const ids = st.events.map((e) => e.id);
+  assert.ok(ids.every((id) => id > first), `Last-Event-ID ${first} 이하가 다시 왔다: ${ids.join(",")}`);
+  assert.deepEqual(
+    st.events.filter((e) => e.id === second || e.id === third).map((e) => [e.id, e.event, e.data.topic, e.data.id]),
+    [
+      [second, "change", "work", "w-2"],
+      [third, "change", "goal", "g-3"],
+    ],
+  );
+  assert.match(st.raw(), /^retry: 3000\n\n/);
+});
+
+test("SSE: 다른 연결의 다른 Bus 가 같은 DB 에 쓴 이벤트도(이 서버의 듣는 쪽이 모름) 1초 폴링으로 온다", async () => {
+  const { home, ws, s } = await world();
+  const st = await sse(ws.port, { cookie: s.cookie });
+  // CLI 같은 다른 프로세스 흉내: 같은 DB 파일을 따로 열고 따로 Bus 를 만든다.
+  const db2 = trackDb(openDb(home));
+  const other = makeApp({ home, db: db2, bus: new Bus(db2) });
+  const p = createProject(other, { name: "비밀-프로젝트-이름" }, "cli:test");
+  const seq = other.bus.lastSeq();
+  // 이 서버의 Bus 는 이 이벤트를 모른다 — 폴링(1초)이 없으면 영영 오지 않는다.
+  await st.waitFor((es) => es.some((e) => e.id === seq), 5000);
+  const e = st.events.find((x) => x.id === seq);
+  assert.deepEqual(e?.data, { topic: "project", id: p.id, projectId: p.id });
+  // 이벤트에는 내용이 실리지 않는다(화면이 API 로 다시 읽는다).
+  assert.doesNotMatch(st.raw(), /비밀-프로젝트-이름/);
+});
+
+test("SSE: Last-Event-ID 없이(또는 숫자가 아니거나 음수면) 지난 이벤트를 다시 보내지 않고 새 이벤트만 바로 보낸다", async () => {
+  const { app, ws, s } = await world();
+  app.bus.emit("work", { id: "old-1" });
+  app.bus.emit("work", { id: "old-2" });
+  const before = app.bus.lastSeq();
+  const variants: Record<string, string>[] = [{}, { "last-event-id": "abc" }, { "last-event-id": "-1" }, { "last-event-id": "1.5" }];
+  for (const h of variants) {
+    const st = await sse(ws.port, { cookie: s.cookie, ...h });
+    app.bus.emit("agent", { id: `new-${JSON.stringify(h)}` });
+    const seq = app.bus.lastSeq();
+    await st.waitFor((es) => es.some((e) => e.id === seq), 3000);
+    const old = st.events.filter((e) => e.id <= before);
+    assert.deepEqual(old, [], `머리 ${JSON.stringify(h)} 로 지난 이벤트가 다시 왔다`);
+    st.close();
+  }
+});
+
+test("SSE: Last-Event-ID 0 이면 남아 있는 이벤트 전부를 순서대로(200개 넘게도) 받는다", async () => {
+  const { app, ws, s } = await world();
+  for (let i = 0; i < 250; i++) app.bus.emit("work", { id: `bulk-${i}` });
+  const last = app.bus.lastSeq();
+  const st = await sse(ws.port, { cookie: s.cookie, "last-event-id": "0" });
+  await st.waitFor((es) => es.some((e) => e.id === last), 4000);
+  const ids = st.events.map((e) => e.id);
+  assert.deepEqual(ids, [...ids].sort((a, b) => a - b), "순서가 뒤섞였다");
+  assert.equal(new Set(ids).size, ids.length, "같은 이벤트가 두 번 왔다");
+  assert.equal(st.events.filter((e) => String(e.data.id).startsWith("bulk-")).length, 250);
+});

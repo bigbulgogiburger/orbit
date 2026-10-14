@@ -1,0 +1,170 @@
+// ⌘K(Ctrl+K) 명령 팔레트 — 화면 이동, 프로젝트·저장소·에이전트·일감·승인 카드 찾기, 자주 하는 동작.
+import { useEffect } from "react";
+import { Bell, Bot, FolderGit2, FolderPlus, GitBranch, ListTodo, Monitor, Moon, Plus, Stamp, Sun, Target, UserPlus, BrainCircuit } from "lucide-react";
+import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator, CommandShortcut } from "@/components/ui/command";
+import { NAV } from "@/components/app-sidebar";
+import { Mascot } from "@/components/mascot";
+import { useDir } from "@/hooks/use-directory";
+import { go } from "@/hooks/use-route";
+import { post } from "@/lib/api";
+import { STATE } from "@/lib/labels";
+import { WorkIcon } from "@/components/status-icon";
+import { bumpChange, openCreate, paletteStore, sessionStore, setTheme, toast, useStore } from "@/lib/store";
+
+export function CommandPalette() {
+  const open = useStore(paletteStore);
+  const session = useStore(sessionStore);
+  const dir = useDir();
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.key === "k" || e.key === "K") && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        paletteStore.set((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const close = () => paletteStore.set(false);
+  const run = (f: () => void) => () => {
+    close();
+    f();
+  };
+  const owner = session?.person.role === "owner";
+
+  return (
+    <CommandDialog open={open} onOpenChange={(v) => paletteStore.set(v)} title="찾기와 명령" description="화면 이동, 프로젝트·에이전트·일감 찾기, 자주 하는 동작" className="sm:max-w-xl">
+      <Command loop className="rounded-none bg-transparent">
+        <CommandInput placeholder="무엇을 찾을까요? 화면·프로젝트·에이전트·일감…" />
+        <CommandList className="thin-scroll max-h-[min(60vh,460px)] p-1">
+          <CommandEmpty>
+            <div className="flex flex-col items-center gap-2 py-4">
+              <Mascot seed="search" mood="waiting" size={44} />
+              <span>찾는 것이 없어요</span>
+            </div>
+          </CommandEmpty>
+          <CommandGroup heading="이동">
+            {NAV.flatMap((g) => g.items).map((it) => {
+              const I = it.icon;
+              return (
+                <CommandItem key={it.key} value={`이동 ${it.label} ${it.key}`} onSelect={run(() => go(it.href))}>
+                  <I /> {it.label}
+                </CommandItem>
+              );
+            })}
+          </CommandGroup>
+          <CommandSeparator />
+          <CommandGroup heading="동작">
+            <CommandItem value="동작 새 일감 만들기 work" onSelect={run(() => openCreate("work"))}>
+              <ListTodo /> 새 일감 만들기
+              <CommandShortcut>
+                <Plus className="size-3" />
+              </CommandShortcut>
+            </CommandItem>
+            <CommandItem value="동작 저장소 붙이기 repo" onSelect={run(() => openCreate("repo"))}>
+              <FolderGit2 /> 저장소 붙이기
+            </CommandItem>
+            <CommandItem value="동작 새 프로젝트 만들기 project" onSelect={run(() => openCreate("project"))}>
+              <FolderPlus /> 새 프로젝트 만들기
+            </CommandItem>
+            <CommandItem value="동작 에이전트 만들기 agent" onSelect={run(() => openCreate("agent"))}>
+              <Bot /> 에이전트 만들기
+            </CommandItem>
+            <CommandItem value="동작 목표 만들기 goal" onSelect={run(() => openCreate("goal"))}>
+              <Target /> 목표 만들기
+            </CommandItem>
+            <CommandItem value="동작 두뇌 더하기 brain" onSelect={run(() => openCreate("brain"))}>
+              <BrainCircuit /> 두뇌 더하기
+            </CommandItem>
+            {owner && (
+              <CommandItem value="동작 사람 더하기 person" onSelect={run(() => openCreate("person"))}>
+                <UserPlus /> 사람 더하기
+              </CommandItem>
+            )}
+            <CommandItem
+              value="동작 알림 모두 읽음"
+              onSelect={run(() => {
+                post("/api/notifications/all/read", {}).then(
+                  () => {
+                    toast("알림을 모두 읽음으로 표시했어요", "ok");
+                    bumpChange();
+                  },
+                  (e: Error) => toast(e.message, "bad"),
+                );
+              })}
+            >
+              <Bell /> 알림 모두 읽음
+            </CommandItem>
+            <CommandItem value="동작 테마 밝게 light" onSelect={run(() => setTheme("light"))}>
+              <Sun /> 밝은 테마
+            </CommandItem>
+            <CommandItem value="동작 테마 어둡게 dark" onSelect={run(() => setTheme("dark"))}>
+              <Moon /> 어두운 테마
+            </CommandItem>
+            <CommandItem value="동작 테마 시스템 system" onSelect={run(() => setTheme("system"))}>
+              <Monitor /> 시스템 테마 따라가기
+            </CommandItem>
+          </CommandGroup>
+          {dir.approvals.length > 0 && (
+            <CommandGroup heading="열린 승인 카드">
+              {dir.approvals.map((a) => (
+                <CommandItem key={a.id} value={`승인 ${a.title} ${a.kind} ${a.id}`} onSelect={run(() => go(`#/approvals/${encodeURIComponent(a.id)}`))}>
+                  <Stamp />
+                  <span className="truncate">{a.title}</span>
+                  <CommandShortcut>{STATE[a.status]?.text}</CommandShortcut>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          )}
+          {dir.projects.length > 0 && (
+            <CommandGroup heading="프로젝트 · 저장소">
+              {dir.projects.flatMap((p) => [
+                <CommandItem key={p.id} value={`프로젝트 ${p.name} ${p.id}`} onSelect={run(() => go(`#/projects/${encodeURIComponent(p.id)}`))}>
+                  <FolderGit2 />
+                  <span className="truncate">{p.name}</span>
+                  <CommandShortcut>프로젝트</CommandShortcut>
+                </CommandItem>,
+                ...p.repos.map((r) => (
+                  <CommandItem
+                    key={`${p.id}-${r.rootCommit}`}
+                    value={`저장소 ${p.name} ${r.name} ${r.path} ${r.rootCommit}`}
+                    onSelect={run(() => go(`#/projects/${encodeURIComponent(p.id)}/repos/${encodeURIComponent(r.rootCommit)}`))}
+                  >
+                    <GitBranch />
+                    <span className="truncate">
+                      {p.name} / {r.name}
+                    </span>
+                    <CommandShortcut>변경 보기</CommandShortcut>
+                  </CommandItem>
+                )),
+              ])}
+            </CommandGroup>
+          )}
+          {dir.agents.length > 0 && (
+            <CommandGroup heading="에이전트">
+              {dir.agents.map((a) => (
+                <CommandItem key={a.id} value={`에이전트 ${a.name} ${a.title} ${a.id}`} onSelect={run(() => go(`#/agents/${encodeURIComponent(a.id)}`))}>
+                  <Mascot seed={a.id} mood={dir.moodOf(a)} size={20} />
+                  <span className="truncate">{a.name}</span>
+                  {a.title && <span className="truncate text-xs text-muted-foreground">{a.title}</span>}
+                  <CommandShortcut>{STATE[a.status]?.text}</CommandShortcut>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          )}
+          {dir.work.length > 0 && (
+            <CommandGroup heading="일감">
+              {dir.work.slice(0, 200).map((w) => (
+                <CommandItem key={w.id} value={`일감 ${w.title} ${w.priority} ${w.id}`} onSelect={run(() => go(`#/work/${encodeURIComponent(w.id)}`))}>
+                  <WorkIcon status={w.status} />
+                  <span className="truncate">{w.title}</span>
+                  <CommandShortcut>{w.priority}</CommandShortcut>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          )}
+        </CommandList>
+      </Command>
+    </CommandDialog>
+  );
+}

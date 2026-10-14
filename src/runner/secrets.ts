@@ -37,6 +37,25 @@ const SECRET_NAME =
   /TOKEN|SECRET|PASSW|PASSPHRASE|CREDENTIAL|API[_-]?KEY|PRIVATE[_-]?KEY|ACCESS[_-]?KEY|AUTH(?!OR(?!IZ))|CONNECTION[_-]?STRING|(?:^|_)(?:URL|URI|DSN)$|_PW$/i;
 export const isSecretName = (name: string): boolean => SECRET_NAME.test(name);
 
+// 자식에게 이름으로 넘겨도 되는가. 호스트·Orbit·클라우드·메신저 인증은 어떤 자식에도 넘기지 않는다.
+// 비밀 모양 이름은 모델 제공자 키(ANTHROPIC_API_KEY 등)만 허락한다 — 모르는 비밀 이름은 막는다(fail-closed).
+const HOST_OR_ORBIT =
+  /^(?:ORBIT|GH|GITHUB|GITLAB|GL|CI|BITBUCKET|AZURE_DEVOPS|SYSTEM_ACCESSTOKEN|NPM|NODE_AUTH|YARN|GIT|SSH|AWS|GCP|GOOGLE_APPLICATION|AZURE_CLIENT|AZURE_TENANT|DOCKER|KUBE|VAULT|JIRA|ATLASSIAN|SLACK|TELEGRAM|DISCORD|MATTERMOST)(?:_|$)/;
+/** 비밀 모양이어도 넘길 수 있는 모델 제공자 키 — 이름을 하나하나 적는다(접두사만 맞는 모르는 이름은 막는다). */
+export const MODEL_KEY_NAMES: ReadonlySet<string> = new Set([
+  "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_OAUTH_TOKEN",
+  "OPENAI_API_KEY", "OPENAI_BASE_URL", "AZURE_OPENAI_API_KEY",
+  "GEMINI_API_KEY", "GOOGLE_API_KEY", "MISTRAL_API_KEY", "DEEPSEEK_API_KEY", "OPENROUTER_API_KEY", "XAI_API_KEY",
+  "GROQ_API_KEY", "TOGETHER_API_KEY", "FIREWORKS_API_KEY", "COHERE_API_KEY", "NOUS_API_KEY", "HF_TOKEN",
+  "PERPLEXITY_API_KEY", "MOONSHOT_API_KEY", "DASHSCOPE_API_KEY",
+]);
+export function forwardBlockReason(name: string): string | null {
+  const n = name.toUpperCase();
+  if (HOST_OR_ORBIT.test(n)) return `${name}: 호스트·Orbit·클라우드·메신저 인증 변수는 어떤 자식에도 넘기지 않는다`;
+  if (isSecretName(n) && !MODEL_KEY_NAMES.has(n)) return `${name}: 비밀 모양 이름은 모델 제공자 키(예: ANTHROPIC_API_KEY)만 넘길 수 있다`;
+  return null;
+}
+
 // 비밀 이름 변수의 값은 숫자여도 비밀이다(`TOKEN=12345678`). 4자 미만과 켜기·끄기 낱말(true·none 등)만 가리지 않는다.
 const MIN_SECRET_LENGTH = 4;
 const UNINTERESTING = /^(?:true|false|null|none|yes|no)$/i;
@@ -53,6 +72,8 @@ export function childEnv(parent: NodeJS.ProcessEnv): Record<string, string> {
   out.NoDefaultCurrentDirectoryInExePath = "1";
   out.NO_COLOR = "1";
   out.ORBIT_CHECK = "1";
+  // 자식(검사 명령·두뇌·보조 프로세스) 안의 git 도 replace refs 를 따르지 않는다 — Orbit 이 판정한 커밋과 자식이 git 으로 읽는 내용이 같아야 한다.
+  out.GIT_NO_REPLACE_OBJECTS = "1";
   return out;
 }
 

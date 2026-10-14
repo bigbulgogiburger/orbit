@@ -1,0 +1,124 @@
+// 시험용 두뇌 — 실제 모델 없이 정해진 시나리오대로 움직인다(시험·데모·UAT 용). 화면에는 늘 "시험용"으로 보인다.
+// options.scenario: ok(답만) · edit(파일 고침) · fail(실패) · hang(무활동) · truncate(최종 결과 없음) · slow(지연 뒤 완료)
+// options.edits: [{path, content}] — 작업공간 안 상대 경로만. options.usdPerRun: 비용(예산 시험용, 기본 0.01).
+import { existsSync, lstatSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
+import type { BrainAdapter } from "./registry.ts";
+import { type BrainRun, emptyRun } from "./types.ts";
+
+const sleep = (ms: number, signal?: AbortSignal): Promise<boolean> =>
+  new Promise((res) => {
+    if (signal?.aborted === true) return res(false);
+    const t = setTimeout(() => res(true), ms);
+    signal?.addEventListener("abort", () => (clearTimeout(t), res(false)), { once: true });
+  });
+
+/** 작업공간 밖을 가리키는 경로는 거절한다. 글자뿐 아니라 실제 경로(링크·junction 을 따라간 곳)로도 본다. */
+export function insideWorkspace(cwd: string, rel: string): string | null {
+  if (typeof rel !== "string" || rel === "" || isAbsolute(rel) || rel.includes("\0")) return null;
+  const abs = resolve(cwd, rel);
+  const r = relative(cwd, abs);
+  if (r === "" || r.startsWith("..") || isAbsolute(r) || r.split(/[\\/]/).includes(".git")) return null;
+  let real: string;
+  try {
+    real = realpathSync(cwd);
+  } catch {
+    return null;
+  }
+  // 이미 있는 가장 가까운 조상 폴더의 실제 경로가 작업공간 안이어야 한다(링크를 따라 밖으로 새지 않게).
+  let dir = dirname(abs);
+  while (!existsSync(dir)) {
+    const up = dirname(dir);
+    if (up === dir) return null;
+    dir = up;
+  }
+  const rr = relative(real, realpathSync(dir));
+  if (rr.startsWith("..") || isAbsolute(rr)) return null;
+  // 작업공간 아래 경로의 칸마다 실제 항목을 본다(lstat 은 링크를 따라가지 않는다):
+  // 링크·junction(끊어진 것 포함)이 끼어 있으면 거절, 마지막 칸이 다른 곳과 내용을 나눠 쓰는 하드 링크 파일이면 거절.
+  const parts = r.split(/[\\/]/);
+  let p = cwd;
+  for (let i = 0; i < parts.length; i++) {
+    p = resolve(p, parts[i] as string);
+    let st: ReturnType<typeof lstatSync>;
+    try {
+      st = lstatSync(p);
+    } catch {
+      break; // 여기부터 없다 — 새로 만든다
+    }
+    const last = i === parts.length - 1;
+    if (st.isSymbolicLink()) return null;
+    if (!last && !st.isDirectory()) return null;
+    if (last && (!st.isFile() || st.nlink > 1)) return null;
+  }
+  return abs;
+}
+
+const SCENARIOS: readonly string[] = ["ok", "edit", "fail", "hang", "truncate", "slow"];
+
+export const fakeAdapter: BrainAdapter = {
+  kind: "fake",
+  async run(p, task): Promise<BrainRun> {
+    const readOnly = p.permission === "read-only";
+    const scenario = typeof p.options.scenario === "string" ? p.options.scenario : readOnly ? "ok" : "edit";
+    // 모르는 시나리오(오타 등)는 완료로 치지 않는다(fail-closed).
+    if (!SCENARIOS.includes(scenario)) return { ...emptyRun("failed", `모르는 시험 시나리오: ${scenario}`), providerStopped: true };
+    const usd = typeof p.options.usdPerRun === "number" ? p.options.usdPerRun : 0.01;
+    const now = (): string => new Date().toISOString();
+    task.onEvent?.({ kind: "init", text: `fake:${scenario}`, at: now() });
+    if (scenario === "hang") {
+      const ok = await sleep(Math.min(p.inactivitySec, p.timeoutSec) * 1000, task.signal);
+      return { ...emptyRun(ok ? "inactivity" : "cancelled", ok ? "시험용 두뇌가 멈췄다(hang)" : "중단됨"), providerStopped: true };
+    }
+    if (scenario === "slow") {
+      const ms = typeof p.options.delayMs === "number" ? p.options.delayMs : 1500;
+      if (!(await sleep(ms, task.signal))) return { ...emptyRun("cancelled", "중단됨"), providerStopped: true };
+    }
+    if (scenario === "truncate") return { ...emptyRun("unparseable", "최종 결과 이벤트가 없다"), events: 3 };
+    if (scenario === "fail") {
+      return { ...emptyRun("failed", "시험용 두뇌가 실패를 보고했다"), providerStopped: true, usage: { in: 50, out: 5, cacheRead: 0, cacheWrite: 0 }, usageComplete: true, cost: { usd, status: "estimated" } };
+    }
+    const changed: string[] = [];
+    // 읽기 전용 프로필은 쓰지 않는다 — 쓰라는 시나리오면 완료로 치지 않는다(fail-closed).
+    if (scenario === "edit" && readOnly) return { ...emptyRun("failed", "읽기 전용 두뇌에게 파일 쓰기 시나리오를 줬다"), providerStopped: true };
+    if (scenario === "edit") {
+      const edits = Array.isArray(p.options.edits) ? (p.options.edits as { path: string; content: string }[]) : [{ path: "ORBIT_FAKE.md", content: `# 시험용 두뇌가 쓴 파일\n\n${task.prompt.slice(0, 200)}\n` }];
+      for (const e of edits.slice(0, 20)) {
+        const abs = insideWorkspace(task.cwd, e.path);
+        if (abs === null || typeof e.content !== "string") return { ...emptyRun("failed", `작업공간 밖 경로를 거절했다: ${String(e.path)}`), providerStopped: true };
+        mkdirSync(dirname(abs), { recursive: true });
+        writeFileSync(abs, e.content);
+        changed.push(e.path);
+        task.onEvent?.({ kind: "tool", text: `write ${e.path}`, at: now() });
+      }
+    }
+    const finalText = changed.length > 0 ? `시험용 두뇌가 파일 ${changed.length}개를 고쳤다: ${changed.join(", ")}` : "시험용 두뇌: 할 일을 읽었다(고친 파일 없음)";
+    task.onEvent?.({ kind: "text", text: finalText, at: now() });
+    return {
+      outcome: "completed",
+      exitCode: 0,
+      signal: null,
+      finalText,
+      events: 3 + changed.length,
+      usage: { in: 120, out: 30, cacheRead: 0, cacheWrite: 0 },
+      usageComplete: true,
+      cost: { usd, status: "estimated" },
+      providerStopped: true,
+      sessionKey: null,
+      model: "fake",
+      error: null,
+      log: `fake scenario=${scenario}\n${finalText}\n`,
+    };
+  },
+  probe(p) {
+    return {
+      status: "pass",
+      checks: [
+        { code: "FAKE", level: "warn", message: "시험용 두뇌다 — 실제 모델이 아니다. 데모·시험에만 쓴다" },
+        { code: "SCENARIO", level: "info", message: `시나리오: ${String(p.options.scenario ?? (p.permission === "read-only" ? "ok" : "edit"))}` },
+      ],
+      version: "fake-1",
+      at: new Date().toISOString(),
+    };
+  },
+};

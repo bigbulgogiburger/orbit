@@ -1,0 +1,215 @@
+// 만들기 대화상자 — 어디서든(버튼·⌘K·새로 만들기 메뉴) 연다. 보내는 값과 성공 뒤 행동은 옛 화면과 같다.
+import { Bot, BrainCircuit, FolderGit2, FolderPlus, ListTodo, Target, UserPlus } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { SpecForm, type FieldSpec, type FormValues } from "@/components/spec-form";
+import { useApi } from "@/hooks/use-api";
+import { useDir } from "@/hooks/use-directory";
+import { go } from "@/hooks/use-route";
+import { post } from "@/lib/api";
+import { MODE, ROLE, WORK_KIND, BRAIN_KIND } from "@/lib/labels";
+import { bumpChange, closeCreate, createStore_, toast, useStore, type CreateKind } from "@/lib/store";
+import type { Agent, Brain, Goal, Project } from "@/lib/types";
+
+export function flatGoals(roots: Goal[], indent = "· "): [string, string][] {
+  const out: [string, string][] = [];
+  const walk = (gs: Goal[], d: number) =>
+    gs.forEach((g) => {
+      out.push([g.id, `${indent.repeat(d)}${g.title}`]);
+      walk(g.children, d + 1);
+    });
+  walk(roots, 0);
+  return out;
+}
+
+const PRIORITIES: [string, string][] = [
+  ["P1", "P1 긴급"],
+  ["P2", "P2 높음"],
+  ["P3", "P3 보통"],
+  ["P4", "P4 낮음"],
+];
+
+type Spec = { fields: FieldSpec[]; submit: string; columns?: 1 | 2; onSubmit: (v: FormValues) => Promise<void> };
+
+function specOf(kind: CreateKind, preset: Record<string, string>, d: { projects: Project[]; agents: Agent[]; brains: Brain[]; goals: Goal[] }): Spec {
+  const projectOpts: [string, string][] = d.projects.map((p) => [p.id, p.name]);
+  switch (kind) {
+    case "repo":
+      return {
+        submit: "승인하고 붙이기",
+        fields: [
+          { name: "path", label: "저장소 경로", placeholder: "D:\\work\\my-repo", required: true, mono: true },
+          { name: "name", label: "이름(선택)" },
+          { name: "projectId", label: "붙일 프로젝트", type: "select", options: [["", "새 프로젝트로 만들기"], ...projectOpts], value: preset.projectId ?? "" },
+        ],
+        onSubmit: async (v) => {
+          const p = await post<Project>("/api/repos", v);
+          toast(`붙였어요: ${p.name}`, "ok");
+          go(`#/projects/${encodeURIComponent(p.id)}`);
+        },
+      };
+    case "project":
+      return {
+        submit: "만들기",
+        fields: [
+          { name: "name", label: "이름", required: true },
+          { name: "mode", label: "종류", type: "select", options: Object.entries(MODE), value: "general" },
+        ],
+        onSubmit: async (v) => {
+          const p = await post<Project>("/api/projects", v);
+          toast(`만들었어요: ${p.name}`, "ok");
+          go(`#/projects/${encodeURIComponent(p.id)}`);
+        },
+      };
+    case "work":
+      return {
+        submit: "만들기",
+        columns: 2,
+        fields: [
+          { name: "title", label: "제목", required: true, wide: true },
+          { name: "projectId", label: "프로젝트", type: "select", options: projectOpts, value: preset.projectId || (d.projects[0]?.id ?? "") },
+          { name: "kind", label: "종류", type: "select", options: Object.entries(WORK_KIND), value: "task" },
+          { name: "priority", label: "우선순위", type: "select", options: PRIORITIES, value: "P3" },
+          { name: "goalId", label: "목표(선택)", type: "select", options: [["", "없음"], ...flatGoals(d.goals, "  ")] },
+          { name: "status", label: "처음 상태", type: "select", options: [["todo", "할 일 — 담당이 집을 수 있음"], ["backlog", "백로그"]], value: "todo", wide: true },
+          { name: "body", label: "설명", type: "textarea" },
+        ],
+        onSubmit: async (v) => {
+          await post("/api/work", v);
+          toast("일감을 만들었어요", "ok");
+        },
+      };
+    case "agent":
+      return {
+        submit: "만들기",
+        columns: 2,
+        fields: [
+          { name: "name", label: "이름(영어 소문자·숫자·-)", required: true, placeholder: "shop-lead", mono: true },
+          { name: "role", label: "역할", type: "select", options: Object.entries(ROLE), value: "lead" },
+          { name: "projectId", label: "프로젝트", type: "select", options: [["", "없음(전사)"], ...projectOpts], value: preset.projectId ?? (d.projects[0]?.id ?? "") },
+          { name: "brain", label: "두뇌", type: "select", options: d.brains.map((b) => [b.name, `${b.name} — ${b.label}`]), value: "fake" },
+          { name: "reportsTo", label: "보고 대상", type: "select", options: [["", "없음"], ...d.agents.filter((a) => a.status !== "retired").map((a): [string, string] => [a.id, a.name])] },
+          { name: "title", label: "직함(선택)" },
+          { name: "heartbeatSec", label: "깨우는 간격(초)", type: "number", value: "300" },
+          { name: "autoPickup", label: "할 일을 스스로 집기(착수는 카드로 묻기)", type: "checkbox", value: false },
+          { name: "autoStart", label: "집은 일을 카드 없이 바로 시작(무인 실행 조건·예산은 그대로)", type: "checkbox", value: false },
+          { name: "instructions", label: "지침(선택)", type: "textarea" },
+        ],
+        onSubmit: async (v) => {
+          const a = await post<Agent>("/api/agents", v);
+          toast(`${a.name} 이(가) 합류했어요`, "ok");
+          go(`#/agents/${encodeURIComponent(a.id)}`);
+        },
+      };
+    case "goal":
+      return {
+        submit: "만들기",
+        fields: [
+          { name: "title", label: "제목", required: true },
+          { name: "parentId", label: "상위 목표", type: "select", options: [["", "없음"], ...flatGoals(d.goals)], value: preset.parentId ?? "" },
+          { name: "body", label: "설명", type: "textarea" },
+        ],
+        onSubmit: async (v) => {
+          await post("/api/goals", v);
+          toast("목표를 만들었어요", "ok");
+        },
+      };
+    case "brain":
+      return {
+        submit: "더하기",
+        columns: 2,
+        fields: [
+          { name: "name", label: "이름", required: true, placeholder: "claude-opus", mono: true },
+          { name: "kind", label: "종류", type: "select", options: Object.entries(BRAIN_KIND), value: "claude-code" },
+          { name: "label", label: "설명", required: true, wide: true },
+          { name: "model", label: "모델(선택)" },
+          { name: "permission", label: "권한", type: "select", options: [["read-only", "읽기만"], ["workspace-write", "작업공간 안에서 고침"]], value: "read-only" },
+          { name: "timeoutSec", label: "제한 시간(초)", type: "number", value: "900" },
+        ],
+        onSubmit: async (v) => {
+          await post("/api/brains", v);
+          toast(`더했어요: ${String(v.name)}`, "ok");
+        },
+      };
+    case "person":
+      return {
+        submit: "더하기",
+        fields: [
+          { name: "name", label: "이름", required: true },
+          { name: "role", label: "역할", type: "select", options: [["approver", "approver(결정 가능)"], ["viewer", "viewer(보기만)"]], value: "approver" },
+        ],
+        onSubmit: async (v) => {
+          await post("/api/people", v);
+          toast(`더했어요: ${String(v.name)}`, "ok");
+        },
+      };
+  }
+}
+
+function CreateBody({ kind, preset }: { kind: CreateKind; preset: Record<string, string> }) {
+  const dir = useDir();
+  const needBrains = kind === "agent";
+  const needGoals = kind === "work" || kind === "goal";
+  const brains = useApi<{ brains: Brain[] }>(needBrains ? "/api/brains" : null);
+  const goals = useApi<{ roots: Goal[] }>(needGoals ? "/api/goals" : null);
+  const ready = dir.ready && (!needBrains || brains.data !== undefined) && (!needGoals || goals.data !== undefined);
+  if (!ready)
+    return (
+      <div className="space-y-3 py-2" aria-busy="true">
+        <div className="shimmer h-9 rounded-full" />
+        <div className="shimmer h-9 rounded-full" />
+        <div className="shimmer h-9 w-1/2 rounded-full" />
+      </div>
+    );
+  if (kind === "work" && dir.projects.length === 0)
+    return <p className="text-sm text-muted-foreground">일감을 만들려면 먼저 프로젝트가 필요해요. 저장소를 붙이거나 프로젝트를 만들어 주세요.</p>;
+  const spec = specOf(kind, preset, { projects: dir.projects, agents: dir.agents, brains: brains.data?.brains ?? [], goals: goals.data?.roots ?? [] });
+  return (
+    <SpecForm
+      fields={spec.fields}
+      submitLabel={spec.submit}
+      columns={spec.columns}
+      onSubmit={async (v) => {
+        await spec.onSubmit(v);
+        bumpChange();
+        closeCreate();
+      }}
+    />
+  );
+}
+
+const HEAD: Record<CreateKind, { icon: typeof Bot; title: string; description: string }> = {
+  repo: { icon: FolderGit2, title: "저장소 붙이기", description: "이 PC 의 git 저장소 경로예요. 승인한 저장소에서만 검사·리뷰를 돌려요." },
+  project: { icon: FolderPlus, title: "프로젝트 만들기", description: "프로젝트는 저장소 0~N개와 담당 에이전트를 가져요. 저장소 없는 운영(SM) 프로젝트도 돼요." },
+  work: { icon: ListTodo, title: "일감 만들기", description: "'할 일'로 두면 담당 에이전트가 집어 위임할 수 있어요. 사람은 만들고·막고·끝내요." },
+  agent: { icon: Bot, title: "에이전트 만들기", description: "프로젝트마다 담당(lead) 하나가 새 변경·일감·기한을 지켜보고, 아래 에이전트에게 맡겨요." },
+  goal: { icon: Target, title: "목표 만들기", description: "목표 → 일감으로 이어져요. 진척은 아래 일감에서 세요." },
+  brain: { icon: BrainCircuit, title: "두뇌 더하기", description: "예: 같은 claude-code 를 다른 모델로, codex 를 읽기 전용으로. 실행 파일·환경변수는 허용 목록만 가요." },
+  person: { icon: UserPlus, title: "사람 더하기", description: "그 사람은 이 PC 터미널에서 'npx orbit open --as 이름' 으로 로그인 링크를 받아요." },
+};
+
+export function CreateDialogs() {
+  const intent = useStore(createStore_);
+  const head = intent ? HEAD[intent.kind] : null;
+  const I = head?.icon ?? Bot;
+  const wide = intent?.kind === "agent" || intent?.kind === "work" || intent?.kind === "brain";
+  return (
+    <Dialog open={intent !== null} onOpenChange={(o) => !o && closeCreate()}>
+      <DialogContent className={wide ? "max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl" : "max-h-[calc(100dvh-2rem)] overflow-y-auto"}>
+        {intent && head && (
+          <>
+            <DialogHeader className="flex-row items-start gap-3 text-left">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-secondary text-primary">
+                <I className="size-5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0 space-y-1">
+                <DialogTitle className="text-lg">{head.title}</DialogTitle>
+                <DialogDescription className="text-pretty">{head.description}</DialogDescription>
+              </div>
+            </DialogHeader>
+            <CreateBody key={JSON.stringify(intent)} kind={intent.kind} preset={intent.preset ?? {}} />
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

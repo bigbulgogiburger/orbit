@@ -1,0 +1,191 @@
+// git 결정 카드 API 시험(HTTP) — 정책·검사·가짜 AI 리뷰가 갖춰진 실제 임시 저장소를 프로젝트에 붙이고
+// GET card → issue → answer(본 화면 해시) → apply 한 바퀴. 막혀야 하는 것: 틀린 화면 해시(409), 권한 없는 답(403),
+// 새 커밋 뒤 옛 답의 효력(이 변경 카드에 없음), 안전하지 않은 리비전(-x·a..b·셸 메타 → 400), 다른 프로젝트의 저장소(404).
+import assert from "node:assert/strict";
+import test, { after } from "node:test";
+import { type Person, type Project, addPerson, addRepo, createProject } from "../../src/org/projects.ts";
+import type { CardState } from "../../src/web/gitcards.ts";
+import { cardScenario, commit } from "../runner/helpers.ts";
+import { cleanup, client, login, memApp, serve } from "./helpers.ts";
+
+after(cleanup);
+
+async function world(opts: Parameters<typeof cardScenario>[0] = { check: "pass", review: "clean" }) {
+  const s = await cardScenario(opts);
+  const app = memApp({ home: s.home });
+  const owner = addPerson(app, { name: "주인" }, "test");
+  const project = addRepo(app, { repoDir: s.dir, actor: "test" });
+  const root = (project.repos[0] as Project["repos"][number]).rootCommit;
+  const ws = await serve(app);
+  const o = client(ws, await login(app, ws, owner.id));
+  const base = `/api/projects/${project.id}/repos/${root}`;
+  return { s, app, owner, project, root, ws, o, base };
+}
+
+test("git 카드: GET → issue → 틀린 해시 409 → 답(접수, 적용 전) → apply(적용됨) 한 바퀴, 두 번째 답은 409", async () => {
+  const { o, base } = await world();
+  const g0 = await o.get(`${base}/card`);
+  assert.equal(g0.status, 200, g0.text);
+  const c0 = g0.json as CardState;
+  assert.equal(c0.available, true, c0.reason ?? "");
+  assert.deepEqual([c0.latest, c0.versions], [0, []]);
+  assert.match(c0.viewHash ?? "", /^sha256:[0-9a-f]{64}$/);
+  assert.equal(c0.view?.recommend.answer, "approve");
+  assert.deepEqual(c0.view?.gaps, []);
+
+  assert.equal((await o.post(`${base}/card/answer`, { answer: "approve", seenViewHash: c0.viewHash, cardId: c0.cardId })).status, 404, "발급 전 카드에 답이 접수됐다");
+
+  const iss = await o.post(`${base}/card/issue`);
+  assert.equal(iss.status, 200, iss.text);
+  const issued = iss.json as { kind: string; version: number; cardId: string };
+  assert.deepEqual([issued.kind, issued.version, issued.cardId], ["issued", 1, c0.cardId]);
+  assert.equal(((await o.post(`${base}/card/issue`)).json as { kind: string }).kind, "same", "같은 화면인데 새 버전이 나왔다");
+
+  const bad = await o.post(`${base}/card/answer`, { answer: "approve", seenViewHash: `sha256:${"0".repeat(64)}`, cardId: c0.cardId });
+  assert.equal(bad.status, 409, bad.text);
+  assert.match((bad.json as { error: { message: string } }).error.message, /VIEW_CHANGED/);
+  assert.equal((await o.post(`${base}/card/answer`, { answer: "merge-it", seenViewHash: c0.viewHash, cardId: c0.cardId })).status, 400);
+  assert.equal((await o.post(`${base}/card/answer`, { answer: "approve", cardId: c0.cardId })).status, 400, "화면 해시 없는 답이 접수됐다");
+  // Codex r9: 화면에서 본 카드 id 가 없거나 다르면 답·적용 모두 거절(다른 변경의 카드를 보고 누른 것이 지금 카드에 붙지 않게).
+  assert.equal((await o.post(`${base}/card/answer`, { answer: "approve", seenViewHash: c0.viewHash })).status, 400, "카드 id 없는 답이 접수됐다");
+  const otherCard = await o.post(`${base}/card/answer`, { answer: "approve", seenViewHash: c0.viewHash, cardId: "card-not-this-one" });
+  assert.equal(otherCard.status, 409, otherCard.text);
+  assert.match((otherCard.json as { error: { message: string } }).error.message, /STALE_CARD/);
+  assert.equal((await o.post(`${base}/card/apply`)).status, 400, "카드 id·버전 없는 적용이 지금 최신으로 넘겨짚었다");
+  assert.equal((await o.post(`${base}/card/apply`, { cardId: c0.cardId })).status, 400, "버전 없는 적용이 넘어갔다");
+  assert.equal((await o.post(`${base}/card/apply`, { version: 1 })).status, 400, "카드 id 없는 적용이 넘어갔다");
+  assert.equal((await o.post(`${base}/card/apply`, { cardId: c0.cardId, version: 1 })).status, 409, "답 없이 적용됐다");
+
+  const ans = await o.post(`${base}/card/answer`, { answer: "approve", seenViewHash: c0.viewHash, cardId: c0.cardId });
+  assert.equal(ans.status, 200, ans.text);
+  assert.deepEqual(ans.json, { cardId: c0.cardId, version: 1, answer: "approve" });
+  const c1 = (await o.get(`${base}/card`)).json as CardState;
+  assert.deepEqual(c1.versions?.map((v) => [v.version, v.state, v.answer, v.answeredBy, v.applied]), [[1, "ANSWERED", "approve", "주인", false]]);
+  assert.equal((await o.post(`${base}/card/answer`, { answer: "reject", seenViewHash: c0.viewHash, cardId: c0.cardId })).status, 409, "두 번째 답이 접수됐다");
+
+  assert.equal((await o.post(`${base}/card/apply`, { cardId: "card-not-this-one", version: 1 })).status, 409, "다른 카드 id 로 적용됐다");
+  const ap = await o.post(`${base}/card/apply`, { cardId: c0.cardId, version: 1 });
+  assert.equal(ap.status, 200, ap.text);
+  assert.deepEqual(ap.json, { cardId: c0.cardId, version: 1, already: false });
+  const c2 = (await o.get(`${base}/card`)).json as CardState;
+  assert.deepEqual(c2.versions?.map((v) => [v.state, v.applied, v.fresh]), [["APPLIED", true, true]]);
+  assert.equal(((await o.post(`${base}/card/apply`, { cardId: c0.cardId, version: 1 })).json as { already: boolean }).already, true);
+});
+
+test("git 카드: 권한 없는 사람(viewer·구성원 아닌 approver)의 답은 403 이고 기록이 남지 않는다", async () => {
+  const { app, ws, o, base } = await world();
+  const c0 = (await o.get(`${base}/card`)).json as CardState;
+  await o.post(`${base}/card/issue`);
+  for (const role of ["viewer", "approver"] as const) {
+    const p = (await o.post("/api/people", { name: `남-${role}`, role })).json as Person;
+    const c = client(ws, await login(app, ws, p.id));
+    const r = await c.post(`${base}/card/answer`, { answer: "approve", seenViewHash: c0.viewHash, cardId: c0.cardId });
+    assert.equal(r.status, 403, `${role} 의 답이 접수됐다`);
+  }
+  const after1 = (await o.get(`${base}/card`)).json as CardState;
+  assert.deepEqual(after1.versions?.map((v) => v.state), ["OPEN"]);
+});
+
+test("git 카드: 새 커밋 뒤에는 새 변경의 카드라 옛 답은 이 카드에 없고(다른 변경 목록에만), 옛 화면 해시로는 새 카드에 답할 수 없다", async () => {
+  const { s, o, base } = await world();
+  const c0 = (await o.get(`${base}/card`)).json as CardState;
+  await o.post(`${base}/card/issue`);
+  assert.equal((await o.post(`${base}/card/answer`, { answer: "approve", seenViewHash: c0.viewHash, cardId: c0.cardId })).status, 200);
+  assert.equal((await o.post(`${base}/card/apply`, { cardId: c0.cardId, version: 1 })).status, 200);
+
+  commit(s.dir, { "more.txt": "새 변경\n" }, "more");
+  const c1 = (await o.get(`${base}/card`)).json as CardState;
+  assert.equal(c1.available, true, c1.reason ?? "");
+  assert.notEqual(c1.cardId, c0.cardId, "새 커밋인데 같은 카드다");
+  assert.deepEqual([c1.latest, c1.versions], [0, []], "옛 답이 새 변경의 카드에 붙었다");
+  assert.notEqual(c1.viewHash, c0.viewHash);
+  assert.ok((c1.view?.gaps.length ?? 0) > 0, "새 tree 의 검사 영수증이 없는데 빈틈이 없다");
+  assert.notEqual(c1.view?.recommend.answer, "approve");
+  const old = c1.others?.find((x) => x.cardId === c0.cardId);
+  assert.deepEqual([old?.state, old?.answer], ["APPLIED", "approve"], "옛 카드가 다른 변경 목록에 없다");
+
+  // 옛 카드를 보고 누른 답은 카드 id 가 달라 거절(STALE_CARD), 새 카드를 보고 눌러도 아직 발급 전이면 404.
+  assert.equal((await o.post(`${base}/card/answer`, { answer: "approve", seenViewHash: c0.viewHash, cardId: c0.cardId })).status, 409, "옛 카드를 보고 누른 답이 새 변경에 붙었다");
+  assert.equal((await o.post(`${base}/card/answer`, { answer: "approve", seenViewHash: c1.viewHash, cardId: c1.cardId })).status, 404, "발급 안 된 새 카드에 답이 들어갔다");
+  const iss = (await o.post(`${base}/card/issue`)).json as { cardId: string; version: number };
+  assert.deepEqual([iss.cardId, iss.version], [c1.cardId, 1]);
+  const stale = await o.post(`${base}/card/answer`, { answer: "approve", seenViewHash: c0.viewHash, cardId: c1.cardId });
+  assert.equal(stale.status, 409, "옛 화면 해시로 새 카드에 답했다");
+  const c2 = (await o.get(`${base}/card`)).json as CardState;
+  assert.deepEqual(c2.versions?.map((v) => [v.state, v.answer]), [["OPEN", null]]);
+
+  // 옛 head·base 를 짚으면 옛 카드는 그대로 적용됨이다(다른 가지의 카드를 이 화면이 만료시키지 않는다).
+  const back = (await o.get(`${base}/card?head=${s.head}&base=${s.base}`)).json as CardState;
+  assert.equal(back.cardId, c0.cardId);
+  assert.deepEqual(back.versions?.map((v) => [v.state, v.applied, v.fresh]), [["APPLIED", true, true]]);
+});
+
+// 아래 거절 시험들은 아무것도 만들지 않으므로 저장소 하나를 같이 쓴다(만들었다면 마지막 시험이 잡는다).
+let shared: ReturnType<typeof world> | undefined;
+const sharedWorld = (): ReturnType<typeof world> => (shared ??= world());
+
+test("safeRev: -x·a..b·셸 메타·공백·너무 긴 리비전은 400 이고 git 까지 가지 않는다(GET·POST 모두)", async () => {
+  const { s, o, base } = await sharedWorld();
+  const bad = ["-x", "--output=/tmp/pwn", "main..feat", "a...b", "main;rm -rf /", "$(id)", "`id`", "feat|cat", "a b", "x&y", "HEAD~1>out", "a".repeat(101), "main\nfeat", "@{-1}"];
+  for (const rev of bad) {
+    for (const which of ["head", "base"]) {
+      const g = await o.get(`${base}/card?${which}=${encodeURIComponent(rev)}`);
+      assert.equal(g.status, 400, `GET ${which}=${JSON.stringify(rev)} → ${g.status}`);
+    }
+    for (const path of ["card/issue", "card/answer", "card/apply", "check", "review"]) {
+      const r = await o.post(`${base}/${path}`, { head: rev, answer: "approve", seenViewHash: "x" });
+      assert.equal(r.status, 400, `POST ${path} head=${JSON.stringify(rev)} → ${r.status}`);
+    }
+  }
+  const good = await o.get(`${base}/card?head=${s.head}&base=main`);
+  assert.equal(good.status, 200, good.text);
+  assert.equal((good.json as CardState).available, true);
+  assert.equal((await o.get(`${base}/card?head=feat&base=main`)).status, 200);
+});
+
+test("safeRev: 본문의 리비전이 글이 아니면(숫자·배열·참) 500 이 아니라 400 으로 거절한다", async () => {
+  const { o, base } = await sharedWorld();
+  for (const head of [5, ["-x"], true]) {
+    const r = await o.post(`${base}/card/issue`, { head });
+    assert.equal(r.status, 400, `head=${JSON.stringify(head)} → ${r.status}`);
+  }
+});
+
+test("저장소 범위: 다른 프로젝트의 rootCommit·없는 프로젝트·없는 루트는 404 이고 카드를 만들지 않는다", async () => {
+  const { app, o, base, root, project } = await sharedWorld();
+  const other = createProject(app, { name: "남의 프로젝트" }, "test");
+  for (const path of [`/api/projects/${other.id}/repos/${root}/card`, `/api/projects/prj-zzzzzz-00000000/repos/${root}/card`, `/api/projects/${project.id}/repos/${"0".repeat(40)}/card`]) {
+    assert.equal((await o.get(path)).status, 404, path);
+  }
+  for (const action of ["card/issue", "card/answer", "card/apply", "check", "review"]) {
+    const r = await o.post(`/api/projects/${other.id}/repos/${root}/${action}`, { answer: "approve", seenViewHash: "x" });
+    assert.equal(r.status, 404, `다른 프로젝트로 ${action} 가 통했다: ${r.status}`);
+  }
+  const c = (await o.get(`${base}/card`)).json as CardState;
+  assert.deepEqual(c.versions, [], "거절된 요청(400·404)이 카드를 만들었다");
+});
+
+test("검사·리뷰 버튼: 사람이 누른 검사는 영수증(PASS), 리뷰는 기록을 남기고 감사 기록에 남는다", async () => {
+  const { o, base } = await world({ check: "none", review: "none" });
+  const before = (await o.get(`${base}/card`)).json as CardState;
+  assert.notEqual(before.view?.checks.state, "PASS");
+  const chk = await o.post(`${base}/check`);
+  assert.equal(chk.status, 200, chk.text);
+  assert.deepEqual([(chk.json as { outcome: string }).outcome, (chk.json as { status: string }).status], ["receipt", "PASS"]);
+  const rv = await o.post(`${base}/review`, { agent: "fake" });
+  assert.equal(rv.status, 200, rv.text);
+  assert.equal((rv.json as { outcome: string }).outcome, "review");
+  const after1 = (await o.get(`${base}/card`)).json as CardState;
+  assert.equal(after1.view?.checks.state, "PASS");
+  const audit = (await o.get("/api/audit")).json as { entries: { action: string; actor: string }[] };
+  assert.ok(audit.entries.some((e) => e.action === "check.run" && e.actor.startsWith("person:")));
+  assert.ok(audit.entries.some((e) => e.action === "review.run"));
+});
+
+test("승인 안 된 저장소·정책 없는 저장소의 카드는 available=false 로 이유를 알린다", async () => {
+  const { o, base } = await world({ policy: false });
+  const c = (await o.get(`${base}/card`)).json as CardState;
+  assert.equal(c.available, false);
+  assert.equal(c.code, "NO_POLICY");
+  assert.equal((await o.post(`${base}/card/issue`)).status, 409, "정책 없는 저장소에 카드가 발급됐다");
+});

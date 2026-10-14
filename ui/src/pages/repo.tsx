@@ -1,0 +1,372 @@
+// 저장소 변경 화면 — 결정 카드(계약 v0)를 결정 렌즈 순서로: 왜 지금 → 추천 → 확인된 범위 → 빈틈 → 효력 → 행동.
+// 답은 "접수"일 뿐이고 "적용"해야 효력이 생긴다. 화면을 그린 뒤 변경이 바뀌면 서버가 본 화면 해시로 거절한다.
+import { useState } from "react";
+import { ArrowRight, Bot, ChevronDown, CircleCheck, FlaskConical, GitCommitHorizontal, Lightbulb, ScanEye, ShieldAlert, Sparkles } from "lucide-react";
+import { cn } from "cn";
+import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone } from "@/components/common";
+import { Mascot } from "@/components/mascot";
+import { useApi } from "@/hooks/use-api";
+import { useDir } from "@/hooks/use-directory";
+import { enc, post } from "@/lib/api";
+import { changedSince, cardStatusOf, cardStatusText, gitAnswerBody, gitApplyBody, gitApplyTargetOf, gitApplyText, needIssue, optionsVisible, otherBadgeKey, seenOf, versionBadgeKey, versionLine } from "@/lib/decision";
+import { short } from "@/lib/format";
+import { ANSWER, STATE } from "@/lib/labels";
+import { bumpChange } from "@/lib/store";
+import type { CardOption, CardState, ProjectDetail } from "@/lib/types";
+
+const CONFIRM: Record<string, string> = {
+  approve: "승인으로 접수합니다. 적용할 때 변경이 그대로인지 다시 확인합니다. 머지 허용은 머지 게이트가 따로 판정합니다.",
+  reject: "거절로 접수합니다. 접수만으로는 효력이 없고, 적용해야 머지 게이트가 이 tree 를 거절로 막습니다.",
+  hold: "보류로 접수합니다. 승인도 거절도 아니라 효력이 없고, 이 카드 버전에는 더 답할 수 없습니다.",
+};
+
+function Findings({ findings }: { findings: { id: string; required: boolean; text: string }[] }) {
+  const [open, setOpen] = useState(false);
+  if (findings.length === 0) return null;
+  return (
+    <div className="mt-3 rounded-2xl bg-muted/50">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm font-medium">
+        <ScanEye className="size-4 text-muted-foreground" aria-hidden="true" />
+        AI 지적 {findings.length}개 보기
+        <ChevronDown className={cn("ml-auto size-4 transition-transform", open && "rotate-180")} aria-hidden="true" />
+      </button>
+      {open && (
+        <ul className="space-y-2 px-4 pb-4">
+          {findings.map((f) => (
+            <li key={f.id} className="flex gap-2 text-sm">
+              {f.required ? <Tone tone="bad">필수</Tone> : <Tone tone="muted">제안</Tone>}
+              <span className="min-w-0 pt-0.5 text-pretty break-words">{f.text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export function RepoPage({ id, root }: { id: string; root: string }) {
+  const dir = useDir();
+  const base = `/api/projects/${enc(id)}/repos/${enc(root)}`;
+  const proj = useApi<ProjectDetail>(`/api/projects/${enc(id)}`);
+  const card = useApi<CardState>(`${base}/card`);
+  const err = proj.error ?? card.error;
+  const refresh = () => {
+    card.reload();
+    proj.reload();
+    bumpChange();
+  };
+  if (err)
+    return (
+      <ErrorState
+        error={err}
+        onRetry={() => {
+          proj.reload();
+          card.reload();
+        }}
+      />
+    );
+  if (!proj.data || !card.data) return <PageSkeleton />;
+  const c = card.data;
+  const project = proj.data.project;
+  const repo = project.repos.find((r) => r.rootCommit === root);
+  const lead = dir.leadOf(project.id);
+
+  const header = (
+    <PageHeader
+      crumbs={[
+        { label: "프로젝트", href: "#/projects" },
+        { label: project.name, href: `#/projects/${enc(project.id)}` },
+      ]}
+      title={repo?.name ?? "저장소"}
+      meta={
+        <span className="max-w-full truncate font-mono text-xs" title={repo?.path}>
+          {repo?.path ?? ""}
+        </span>
+      }
+      actions={
+        <>
+          <ActionButton
+            variant="outline"
+            className="rounded-full"
+            onAct={() => post<{ outcome: string; status?: string; receiptId?: string; message?: string }>(`${base}/check`, {})}
+            ok={(r) => (r.outcome === "receipt" ? `검사 끝 — ${STATE[r.status ?? ""]?.text ?? r.status} (영수증 ${r.receiptId})` : `검사 못 함: ${r.message}`)}
+            after={refresh}
+            title="확정한 tree 를 임시 worktree 에서 내 PC 권한으로 검사합니다"
+            confirmTitle="검사를 실행할까요?"
+            confirm="이 저장소의 검사 명령(정책)을 내 PC 권한으로 실행합니다. 계속할까요?"
+            confirmLabel="검사 실행"
+          >
+            <FlaskConical /> 검사 실행
+          </ActionButton>
+          <ActionButton
+            variant="outline"
+            className="rounded-full"
+            onAct={() => post<{ outcome: string; state?: string; message?: string }>(`${base}/review`, {})}
+            ok={(r) => (r.outcome === "review" ? `AI 리뷰 끝 — ${STATE[r.state ?? ""]?.text ?? r.state}` : `리뷰 못 함: ${r.message}`)}
+            after={refresh}
+            title="고정한 diff 만 AI 에게 읽힙니다(저장소·토큰은 주지 않습니다). 지적 없음은 승인이 아닙니다"
+          >
+            <Sparkles /> AI 리뷰
+          </ActionButton>
+        </>
+      }
+    />
+  );
+
+  if (!c.available || !c.view) {
+    return (
+      <div className="space-y-6">
+        {header}
+        <section className="surface flex flex-col items-center gap-3 px-6 py-12 text-center">
+          <Mascot seed="repo-err" mood="error" size={68} />
+          <h2 className="text-base font-semibold">변경을 읽지 못했어요</h2>
+          <p className="max-w-lg text-sm text-pretty text-muted-foreground">{c.reason ?? ""}</p>
+          {c.code && <Tone tone="muted">사유 코드: {c.code}</Tone>}
+        </section>
+      </div>
+    );
+  }
+
+  const v = c.view;
+  const versions = c.versions ?? [];
+  const latest = versions.find((x) => x.version === c.latest);
+  const st = cardStatusOf(latest, c.viewHash);
+  const stText = cardStatusText(st);
+  const canAnswer = st.kind === "open";
+  const recKey = v.recommend.answer === "approve" ? "PASS" : v.recommend.answer === "reject" ? "FAILED" : "HOLD";
+  const status = (
+    <Notice
+      tone={stText.tone}
+      icon={st.kind === "none" ? undefined : st.kind === "effective" ? <CircleCheck className="size-4" /> : <span aria-hidden="true">{st.kind === "answered" ? "▲" : st.kind === "open" ? "◆" : st.kind === "recorded" ? "✓" : "↻"}</span>}
+    >
+      <b>{stText.title}</b> — {stText.detail}
+    </Notice>
+  );
+
+  const applyTarget = gitApplyTargetOf(c.cardId, latest);
+  // 확인창을 여는 순간의 카드(화면 해시·버전)를 얼려 그것으로만 보낸다. 열린 사이 바뀌면 막는다.
+  const seenNow = () => (canAnswer ? seenOf(c.cardId, c.viewHash, c.latest) : null);
+
+  const answerButton = (o: CardOption) => (
+    <ActionButton
+      variant={o.answer === "approve" ? "default" : o.answer === "reject" ? "destructive" : "outline"}
+      className="w-full rounded-full"
+      disabled={!canAnswer}
+      freeze={seenNow}
+      changed={(f) => changedSince(f, seenNow())}
+      onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : post(`${base}/card/answer`, gitAnswerBody(o.answer, f)))}
+      confirmTitle={`'${o.label}'(으)로 접수할까요?`}
+      confirm={CONFIRM[o.answer] ?? `'${o.label}'(으)로 접수합니다. 적용해야 효력이 생깁니다.`}
+      confirmLabel={`${o.label}(으)로 접수`}
+      danger={o.answer === "reject"}
+      ok="접수했어요 — 적용해야 효력이 생겨요"
+      after={refresh}
+    >
+      {o.label}
+    </ActionButton>
+  );
+
+  return (
+    <div className="space-y-6">
+      {header}
+      <section className="surface relative overflow-hidden" aria-label="결정 카드">
+        <div aria-hidden="true" className="bg-brand absolute inset-x-0 top-0 h-1" />
+        <div className="space-y-5 p-5 sm:p-7">
+          <div className="flex items-start gap-3">
+            {lead ? <Mascot seed={lead.id} mood={dir.moodOf(lead)} size={44} /> : <Mascot seed="orbit" system size={44} />}
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-semibold tracking-wide text-muted-foreground">왜 지금 · {lead ? `${lead.name} 이(가) 물어요` : "Orbit 이 물어요"}</p>
+              <p className="mt-1 text-lg leading-snug font-bold text-pretty sm:text-xl">{v.question}</p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-2 text-xs text-muted-foreground">
+            <GitCommitHorizontal className="size-4" aria-hidden="true" />
+            <span>base</span>
+            <IdChip id={v.base} max="7rem" />
+            <ArrowRight className="size-3.5" aria-hidden="true" />
+            <span>head</span>
+            <IdChip id={v.head} max="7rem" />
+            <span className="ml-1">tree</span>
+            <IdChip id={v.tree} max="7rem" />
+            <span className="mx-1 hidden h-3 w-px bg-border sm:inline-block" aria-hidden="true" />
+            <span>{v.policy.source === "user-pinned" ? "내가 고정한 정책" : "base 커밋의 정책"}</span>
+            <IdChip id={v.policy.fingerprint} max="7rem" />
+          </div>
+
+          {status}
+
+          <div className="flex items-start gap-3 rounded-2xl bg-secondary/70 p-4">
+            <Lightbulb className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
+            <div className="min-w-0 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <b>추천</b>
+                <StateBadge k={recKey} text={ANSWER[v.recommend.answer] ?? v.recommend.answer} />
+              </div>
+              <p className="mt-1 text-pretty text-secondary-foreground">{v.recommend.reason}</p>
+            </div>
+          </div>
+
+          <div>
+            <h3 className="mb-2 text-sm font-semibold">확인된 범위</h3>
+            <div className="grid gap-3 md:grid-cols-3">
+              <div className="rounded-2xl p-4 ring-1 ring-border">
+                <div className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
+                  <FlaskConical className="size-3.5" aria-hidden="true" /> 검사
+                </div>
+                <StateBadge k={v.checks.state} />
+                {v.checks.counts && <p className="tnum mt-2 text-sm">{v.checks.counts}</p>}
+                {v.checks.reasons.length > 0 && <p className="mt-1 text-xs text-pretty text-muted-foreground">{v.checks.reasons.join(", ")}</p>}
+              </div>
+              <div className="rounded-2xl p-4 ring-1 ring-border">
+                <div className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
+                  <Bot className="size-3.5" aria-hidden="true" /> AI 리뷰
+                </div>
+                <StateBadge k={v.ai.state} />
+                {v.ai.total > 0 && (
+                  <p className="tnum mt-2 text-sm">
+                    지적 {v.ai.total}개 (필수 {v.ai.requiredOpen}개 열림)
+                  </p>
+                )}
+                {v.ai.reason && <p className="mt-1 text-xs text-pretty text-muted-foreground">{v.ai.reason}</p>}
+              </div>
+              <div className="rounded-2xl p-4 ring-1 ring-border">
+                <div className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
+                  <ScanEye className="size-3.5" aria-hidden="true" /> 범위
+                </div>
+                {v.checkedScope.length === 0 ? (
+                  <span className="text-sm text-muted-foreground">없음</span>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {v.checkedScope.map((s) => (
+                      <Tone key={s} tone="ok">
+                        ✓ {s}
+                      </Tone>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+            <Findings findings={v.ai.findings} />
+          </div>
+
+          <div>
+            <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold">
+              <ShieldAlert className="size-4 text-warn" aria-hidden="true" /> 빈틈
+            </h3>
+            {v.gaps.length === 0 ? (
+              <p className="text-sm text-muted-foreground">알려진 빈틈 없음</p>
+            ) : (
+              <ul className="space-y-1.5">
+                {v.gaps.map((g) => (
+                  <li key={g} className="flex gap-2 rounded-xl bg-warn-soft px-3 py-2 text-sm text-pretty">
+                    <span aria-hidden="true" className="text-warn">
+                      ◇
+                    </span>
+                    <span className="min-w-0 break-words">{g}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div>
+            <h3 className="mb-1 text-sm font-semibold">효력</h3>
+            <p className="text-sm text-pretty text-muted-foreground">
+              tree <span className="font-mono">{short(v.tree, 12)}</span> · 이 정책까지만. 새 커밋이 오거나 정책이 바뀌면 이 카드의 답은 적용되지 않아요.
+            </p>
+            <p className="mt-1 text-xs text-pretty text-muted-foreground">
+              판정은 저장소의 실제 git 객체 기준이에요(replace 바꿔치기는 따르지 않아요). Orbit 밖에서 직접 병합한 결과까지는 보장하지 않아요.
+            </p>
+          </div>
+
+          {optionsVisible(latest) && (
+            <div className="grid gap-3 sm:grid-cols-3">
+              {v.options.map((o) => (
+                <div key={o.answer} className={cn("flex flex-col gap-3 rounded-2xl p-4 ring-1 ring-border", v.recommend.answer === o.answer && "ring-2 ring-primary/50")}>
+                  <div className="flex items-center gap-2">
+                    <b className="text-[15px]">{o.label}</b>
+                    {v.recommend.answer === o.answer && <Tone tone="brand">추천</Tone>}
+                  </div>
+                  <p className="flex-1 text-xs text-pretty text-muted-foreground">{o.effect}</p>
+                  {answerButton(o)}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {(needIssue(st) || applyTarget !== null) && (
+            <div className="flex flex-wrap justify-end gap-2 border-t border-border/60 pt-4">
+              {needIssue(st) && (
+                <ActionButton
+                  className="rounded-full px-5"
+                  onAct={() => post<{ kind: string; version: number }>(`${base}/card/issue`, { renew: latest !== undefined })}
+                  ok={(r) => `카드 v${r.version} ${r.kind === "same" ? "(같은 근거 — 그대로)" : "발급"}`}
+                  after={refresh}
+                >
+                  {latest === undefined ? "결정 카드 받기" : "새 카드 받기"}
+                </ActionButton>
+              )}
+              {applyTarget !== null && (
+                <ActionButton
+                  className="rounded-full px-6"
+                  freeze={() => gitApplyTargetOf(c.cardId, latest)}
+                  changed={(f) => changedSince(f, gitApplyTargetOf(c.cardId, latest))}
+                  onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : post<{ already: boolean }>(`${base}/card/apply`, gitApplyBody(f)))}
+                  confirmTitle="이 답을 적용할까요?"
+                  confirm={gitApplyText(applyTarget)}
+                  confirmLabel="적용"
+                  danger={applyTarget.answer === "reject"}
+                  ok={(r) => (r.already ? "이미 적용돼 있었어요" : "적용했어요 — 이제 효력이 있어요")}
+                  after={refresh}
+                >
+                  적용
+                </ActionButton>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Section title="카드 버전" bodyClassName="px-2 pb-2">
+          {versions.length === 0 ? (
+            <EmptyState compact title="없어요" />
+          ) : (
+            <ul className="divide-y divide-border/50">
+              {versions
+                .slice()
+                .reverse()
+                .map((x) => (
+                  <li key={x.version} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5">
+                    <StateBadge k={versionBadgeKey(x)} />
+                    <span className="tnum text-sm font-semibold">v{x.version}</span>
+                    <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground" title={versionLine(x)}>
+                      {versionLine(x)}
+                    </span>
+                  </li>
+                ))}
+            </ul>
+          )}
+          {(c.invalid ?? []).length > 0 && <p className="px-3 pt-2 text-xs text-warn">읽지 못한 카드 파일: {(c.invalid ?? []).join(", ")}</p>}
+        </Section>
+        {(c.others ?? []).length > 0 && (
+          <Section title="이 저장소의 다른 변경 카드" description="다른 tree(이전 커밋·다른 가지)의 카드예요. 지금 변경에는 효력이 없어요 — 새 커밋이 오면 옛 답은 따라오지 않아요." bodyClassName="px-2 pb-2">
+            <ul className="divide-y divide-border/50">
+              {(c.others ?? []).map((o) => (
+                <li key={`${o.cardId}-${o.version}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5">
+                  <StateBadge k={otherBadgeKey(o.state)} />
+                  <span className="text-sm">
+                    tree <span className="font-mono">{short(o.tree, 12)}</span> · v{o.version}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{o.answer ? `답: ${ANSWER[o.answer] ?? o.answer} — 이 변경에는 효력 없음` : "답 없음"}</span>
+                  <IdChip id={o.head} max="6rem" />
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+      </div>
+    </div>
+  );
+}

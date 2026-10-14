@@ -1,0 +1,80 @@
+// runBrain — 어댑터가 없으면 unavailable, 어댑터가 던지면 crash(둘 다 HOLD). 환경은 app.env 를 넘긴다.
+// 이 파일은 hermes·orbit 종류에 시험 어댑터를 등록한다(프로세스마다 따로라 다른 테스트 파일에 번지지 않는다). 순서가 중요하다.
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { getBrain, mustHold, probeBrain, registerAdapter, runBrain } from "../../src/brains/index.ts";
+import { cleanupDirs, memApp, tmpDir } from "./helpers.ts";
+
+after(cleanupDirs);
+
+test("어댑터가 없는 종류(hermes·orbit)는 unavailable 이고 HOLD 다", async () => {
+  const app = memApp();
+  for (const name of ["hermes", "orbit"]) {
+    const r = await runBrain(app, getBrain(app, name), { prompt: "할 일", cwd: tmpDir() });
+    assert.equal(r.outcome, "unavailable", name);
+    assert.equal(mustHold(r), true, name);
+    assert.match(r.error ?? "", new RegExp(getBrain(app, name).kind));
+    assert.equal(r.usage, null);
+    assert.equal(r.cost.usd, null);
+  }
+});
+
+test("내장 fake 두뇌는 등록돼 있어 실제로 돈다(작업공간에 파일을 쓴다)", async () => {
+  const app = memApp();
+  const cwd = tmpDir();
+  const r = await runBrain(app, getBrain(app, "fake"), { prompt: "README 고치기", cwd });
+  assert.equal(r.outcome, "completed");
+  assert.equal(mustHold(r), false);
+  assert.equal(existsSync(join(cwd, "ORBIT_FAKE.md")), true);
+});
+
+test("어댑터가 던지면 crash 로 바꾸고 멈췄는지 모른다(HOLD)", async () => {
+  const app = memApp();
+  registerAdapter({
+    kind: "hermes",
+    run: async () => {
+      throw new Error("어댑터 폭발");
+    },
+    probe: () => ({ status: "pass", checks: [], version: null, at: "" }),
+  });
+  const r = await runBrain(app, getBrain(app, "hermes"), { prompt: "x", cwd: tmpDir() });
+  assert.equal(r.outcome, "crash");
+  assert.equal(r.providerStopped, "unknown");
+  assert.equal(mustHold(r), true);
+  assert.match(r.error ?? "", /어댑터 폭발/);
+});
+
+test("runBrain 은 process.env 가 아니라 app.env 를 어댑터에 준다", async () => {
+  const seen: NodeJS.ProcessEnv[] = [];
+  registerAdapter({
+    kind: "orbit",
+    run: async (_p, _t, env) => {
+      seen.push(env);
+      return { ...(await import("../../src/brains/types.ts")).emptyRun("failed", "시험"), providerStopped: true };
+    },
+    probe: () => ({ status: "pass", checks: [], version: null, at: "" }),
+  });
+  const env = { PATH: "/only/this", ORBIT_MARK: "app-env" };
+  const app = memApp(env);
+  const r = await runBrain(app, getBrain(app, "orbit"), { prompt: "x", cwd: tmpDir() });
+  assert.equal(r.outcome, "failed");
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0], env);
+});
+
+test("reject: 건강검진이 통과하지 않은 두뇌(실행 파일 없음)는 돌리지 않고 unavailable — 검진 결과는 10분만 믿는다", async () => {
+  let t = Date.parse("2026-10-13T00:00:00.000Z");
+  const app = memApp(process.env, () => new Date(t));
+  const missing = { ...getBrain(app, "claude-code"), name: "gone", cli: join(tmpDir(), "no-such-claude.exe") };
+  const r = await runBrain(app, missing, { prompt: "x", cwd: tmpDir() });
+  assert.equal(r.outcome, "unavailable");
+  assert.match(r.error ?? "", /건강검진/);
+  assert.equal(mustHold(r), true);
+  const first = await probeBrain(app, missing);
+  t += 5 * 60 * 1000;
+  assert.equal(await probeBrain(app, missing), first, "10분 안에는 같은 결과를 쓴다");
+  t += 6 * 60 * 1000;
+  assert.notEqual(await probeBrain(app, missing), first, "10분이 지나면 다시 검진한다");
+});

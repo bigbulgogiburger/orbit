@@ -1,0 +1,183 @@
+// 서버가 돌려주는 모양(src/org·src/approvals·src/web 의 타입을 화면에 필요한 만큼만 옮겼다).
+export type Person = { id: string; name: string; role: "owner" | "approver" | "viewer"; createdAt: string };
+export type Session = { person: Person; csrf: string; version: string; bootId: string; now: string };
+
+export type Repo = { rootCommit: string; path: string; name: string; addedAt: string };
+export type Project = {
+  id: string;
+  name: string;
+  mode: string;
+  customerId: string | null;
+  watchBranches: string[];
+  archived: boolean;
+  allowUnattendedLocal: boolean;
+  execLocation: string;
+  repos: Repo[];
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type Agent = {
+  id: string;
+  name: string;
+  title: string;
+  role: string;
+  projectId: string | null;
+  reportsTo: string | null;
+  brain: string;
+  reviewBrain: string | null;
+  heartbeatSec: number;
+  autoPickup: boolean;
+  autoStart: boolean;
+  instructions: string;
+  status: "active" | "paused" | "retired";
+  holds: string[];
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+};
+export type OrgNode = Agent & { reports: OrgNode[] };
+
+export type Run = {
+  id: string;
+  agentId: string | null;
+  projectId: string | null;
+  workItemId: string | null;
+  kind: string;
+  brain: string | null;
+  status: "running" | "succeeded" | "failed" | "cancelled" | "held";
+  outcome: string | null;
+  summary: string;
+  error: string | null;
+  usage: { in: number; out: number; cacheRead: number; cacheWrite: number } | null;
+  costUsd: number | null;
+  costStatus: string;
+  startedAt: string;
+  endedAt: string | null;
+};
+
+export type WorkItem = {
+  id: string;
+  projectId: string;
+  goalId: string | null;
+  title: string;
+  body: string;
+  kind: string;
+  priority: string;
+  status: string;
+  assigneeAgentId: string | null;
+  checkoutRunId: string | null;
+  source: string;
+  externalRef: string | null;
+  slaResolveBy: string | null;
+  labels: string[];
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+};
+export type WorkDetail = WorkItem & { projectName: string; createdByName: string };
+
+export type Goal = {
+  id: string;
+  title: string;
+  body: string;
+  parentId: string | null;
+  status: "active" | "done" | "dropped";
+  createdAt: string;
+  updatedAt: string;
+  total: number;
+  done: number;
+  blocked: number;
+  children: Goal[];
+};
+
+export type ApprovalOption = { answer: string; label: string; effect: string };
+export type Approval = {
+  id: string;
+  cardId: string;
+  version: number;
+  kind: string;
+  subjectKey: string;
+  projectId: string | null;
+  title: string;
+  body: string;
+  options: ApprovalOption[];
+  recommend: string | null;
+  viewHash: string;
+  payload?: Record<string, unknown>;
+  status: "open" | "answered" | "applied" | "expired" | "superseded";
+  answer: string | null;
+  answeredByName: string | null;
+  identityVerified: boolean | null;
+  channel: string | null;
+  answeredAt: string | null;
+  appliedAt: string | null;
+  applyResult: string | null;
+  expiresAt: string | null;
+  expiredReason: string | null;
+  createdBy: string;
+  createdAt: string;
+};
+
+export type Notification = {
+  id: string;
+  projectId: string | null;
+  kind: string;
+  severity: "info" | "warn" | "urgent";
+  title: string;
+  body: string;
+  ref: string | null;
+  at: string;
+  readAt: string | null;
+};
+
+export type AttentionKind = "decide" | "apply" | "gap" | "blocked" | "alert";
+export type AttentionItem = { kind: AttentionKind; mark: string; title: string; why: string; projectId: string | null; href: string; at: string | null };
+export type Attention = { items: AttentionItem[]; counts: Record<AttentionKind, number>; summary: { projects: number; running: number; agents: number } };
+
+export type Brain = { name: string; kind: string; label: string; model: string | null; permission: "read-only" | "workspace-write"; timeoutSec: number; builtin: boolean };
+export type BrainProbe = { status: "pass" | "warn" | "fail"; checks: { code: string; level: "info" | "warn" | "error"; message: string }[]; version: string | null; at: string };
+
+export type AuditEntry = { id: number; at: string; actor: string; action: string; subject: string; detail: unknown };
+
+export type CardOption = { answer: string; label: string; effect: string };
+export type CardView = {
+  question: string;
+  base: string;
+  head: string;
+  tree: string;
+  policy: { source: string; fingerprint: string };
+  checks: { state: string; label: string; receiptId: string | null; reasons: string[]; counts: string | null };
+  ai: { state: string; label: string; total: number; requiredOpen: number; reason: string | null; findings: { id: string; required: boolean; text: string }[] };
+  checkedScope: string[];
+  gaps: string[];
+  options: CardOption[];
+  recommend: { answer: string; reason: string };
+};
+export type CardVersion = {
+  version: number;
+  state: string;
+  answer: string | null;
+  answeredBy: string | null;
+  applied: boolean;
+  expiredReason: string | null;
+  fresh: boolean;
+  staleReason: string | null;
+  issuedViewHash: string | null;
+};
+export type CardState = {
+  available: boolean;
+  reason?: string;
+  code?: string;
+  cardId?: string;
+  view?: CardView;
+  viewHash?: string;
+  head?: string;
+  versions?: CardVersion[];
+  latest?: number;
+  invalid?: string[];
+  others?: { cardId: string; version: number; state: string; answer: string | null; tree: string; head: string; at: string }[];
+};
+
+export type ProjectDetail = { project: Project; agents: Agent[]; runs: Run[]; work: WorkItem[]; approvals: Approval[] };

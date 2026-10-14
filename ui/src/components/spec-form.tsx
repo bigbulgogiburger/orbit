@@ -1,0 +1,133 @@
+// 간단한 폼 — fields 표로 그리고, 보낼 값은 옛 화면과 같은 규칙으로 만든다:
+// 글자는 앞뒤 공백을 지우고 비면 보내지 않는다 · 숫자 칸은 Number · 체크는 true/false.
+import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { Loader2 } from "lucide-react";
+import { cn } from "cn";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Textarea } from "@/components/ui/textarea";
+import { toast } from "@/lib/store";
+
+export type FieldSpec = {
+  name: string;
+  label: string;
+  type?: "text" | "number" | "select" | "textarea" | "checkbox";
+  options?: [string, string][];
+  required?: boolean;
+  placeholder?: string;
+  value?: string | boolean;
+  hint?: string;
+  mono?: boolean;
+  /** 두 칸 너비로 그린다(넓은 화면). */
+  wide?: boolean;
+};
+
+export type FormValues = Record<string, string | number | boolean | undefined>;
+
+export function SpecForm({
+  fields,
+  submitLabel,
+  onSubmit,
+  footer,
+  className,
+  columns = 1,
+}: {
+  fields: FieldSpec[];
+  submitLabel: string;
+  onSubmit: (v: FormValues) => Promise<void>;
+  footer?: ReactNode;
+  className?: string;
+  columns?: 1 | 2;
+}) {
+  const uid = useId();
+  const init = () => Object.fromEntries(fields.map((f) => [f.name, f.value ?? (f.type === "checkbox" ? false : "")])) as Record<string, string | boolean>;
+  const [vals, setVals] = useState<Record<string, string | boolean>>(init);
+  const [busy, setBusy] = useState(false);
+  const set = (k: string, v: string | boolean) => setVals((s) => ({ ...s, [k]: v }));
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const out: FormValues = {};
+    for (const f of fields) {
+      let v = vals[f.name];
+      // 고른 값이 목록에 없으면(목록이 나중에 채워짐) 화면에 보이는 첫 항목을 보낸다.
+      if (f.type === "select" && !(f.options ?? []).some(([o]) => o === v)) v = f.options?.[0]?.[0] ?? "";
+      if (f.type === "checkbox") out[f.name] = v === true;
+      else if (f.type === "number") out[f.name] = v === "" || v === undefined ? undefined : Number(v);
+      else {
+        const t = String(v ?? "").trim();
+        out[f.name] = t === "" ? undefined : t;
+      }
+    }
+    setBusy(true);
+    try {
+      await onSubmit(out);
+      setVals(init());
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "bad");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} autoComplete="off" className={cn("flex flex-col gap-4", className)}>
+      <div className={cn("grid gap-4", columns === 2 && "sm:grid-cols-2")}>
+        {fields.map((f) => {
+          const id = `${uid}-${f.name}`;
+          if (f.type === "checkbox")
+            return (
+              <label key={f.name} htmlFor={id} className={cn("flex cursor-pointer items-start gap-2.5 rounded-xl bg-muted/50 px-3 py-2.5 text-sm", columns === 2 && "sm:col-span-2")}>
+                <Checkbox id={id} checked={vals[f.name] === true} onCheckedChange={(c) => set(f.name, c === true)} className="mt-0.5" />
+                <span className="text-pretty">{f.label}</span>
+              </label>
+            );
+          return (
+            <div key={f.name} className={cn("flex min-w-0 flex-col gap-1.5", (f.wide || f.type === "textarea") && columns === 2 && "sm:col-span-2")}>
+              <label htmlFor={id} className="text-[13px] font-medium">
+                {f.label}
+                {f.required && (
+                  <span className="text-bad" aria-hidden="true">
+                    {" "}
+                    *
+                  </span>
+                )}
+              </label>
+              {f.type === "select" ? (
+                <NativeSelect id={id} value={String(vals[f.name] ?? "")} onChange={(e) => set(f.name, e.target.value)} className="w-full">
+                  {(f.options ?? []).map(([v, t]) => (
+                    <NativeSelectOption key={v} value={v}>
+                      {t}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              ) : f.type === "textarea" ? (
+                <Textarea id={id} rows={3} placeholder={f.placeholder} required={f.required} value={String(vals[f.name] ?? "")} onChange={(e) => set(f.name, e.target.value)} />
+              ) : (
+                <Input
+                  id={id}
+                  type={f.type === "number" ? "number" : "text"}
+                  placeholder={f.placeholder}
+                  required={f.required}
+                  value={String(vals[f.name] ?? "")}
+                  onChange={(e) => set(f.name, e.target.value)}
+                  className={cn(f.mono && "font-mono text-[13px]")}
+                />
+              )}
+              {f.hint && <p className="text-xs text-muted-foreground">{f.hint}</p>}
+            </div>
+          );
+        })}
+      </div>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {footer}
+        <Button type="submit" disabled={busy} className="rounded-full px-5">
+          {busy && <Loader2 className="animate-spin" />}
+          {submitLabel}
+        </Button>
+      </div>
+    </form>
+  );
+}

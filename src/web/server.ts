@@ -1,0 +1,259 @@
+// 로컬 웹 서버 — 127.0.0.1 에만 뜬다. 막는 것:
+//  · 루프백이 아닌 상대(실제 소켓 주소) · 허용하지 않은 Host(DNS rebinding) · 세션 없는 API(401)
+//  · 변경 요청의 CSRF 토큰 불일치·다른 Origin·교차 사이트 요청(403) · JSON 이 아닌 변경 요청 본문(415)
+//  · 외부 자원(CSP default-src 'self') · 화면 끼워 넣기(frame-ancestors 'none')
+//  · 문자열을 HTML·스크립트로 넣는 화면 코드(Trusted Types 'none' — innerHTML·document.write 대입이 브라우저에서 막힌다. eval·Function 은 'unsafe-eval' 없음으로 막힌다)
+// 정적 화면(web/)은 데이터가 없어 세션 없이 내주고, 데이터는 전부 /api 로 세션을 거쳐 읽는다.
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { type IncomingMessage, type Server, type ServerResponse, createServer } from "node:http";
+import { extname, join, normalize, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { App } from "../core/app.ts";
+import { HTTP_OF, OrbitError } from "../core/errors.ts";
+import { getPerson } from "../org/projects.ts";
+import { type Session, Sessions, consumeLoginToken, sameSecret } from "./auth.ts";
+import { type Method, match } from "./router.ts";
+
+export const WEB_DIR = resolve(fileURLToPath(new URL("../../web/", import.meta.url)));
+
+const MIME: Readonly<Record<string, string>> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".ico": "image/x-icon",
+  ".json": "application/json; charset=utf-8",
+  ".woff2": "font/woff2",
+};
+
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'; require-trusted-types-for 'script'; trusted-types 'none'";
+const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
+const MAX_BODY = 1024 * 1024;
+
+export type WebServer = { server: Server; port: number; url: string; sessions: Sessions; close: () => Promise<void> };
+
+function secHeaders(res: ServerResponse): void {
+  res.setHeader("Content-Security-Policy", CSP);
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+  res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+}
+
+function sendJson(res: ServerResponse, status: number, value: unknown): void {
+  const body = JSON.stringify(value);
+  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Content-Length": Buffer.byteLength(body) });
+  res.end(body);
+}
+
+function cookieOf(req: IncomingMessage, name: string): string | undefined {
+  for (const part of (req.headers.cookie ?? "").split(";")) {
+    const i = part.indexOf("=");
+    if (i === -1) continue;
+    if (part.slice(0, i).trim() === name) return part.slice(i + 1).trim();
+  }
+  return undefined;
+}
+
+function readBody(req: IncomingMessage): Promise<string> {
+  return new Promise((ok, fail) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => {
+      size += c.length;
+      if (size > MAX_BODY) {
+        // 응답(400)이 나갈 수 있게 소켓은 끊지 않고, 나머지는 모으지 않고 흘려 읽는다.
+        chunks.length = 0;
+        fail(new OrbitError("BAD_INPUT", "요청 본문이 너무 크다(1MB)"));
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on("end", () => ok(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", fail);
+  });
+}
+
+let WEB_REAL: string | null = null;
+const webReal = (): string => (WEB_REAL ??= realpathSync(WEB_DIR));
+
+function serveStatic(res: ServerResponse, path: string): void {
+  const rel = path === "/" ? "index.html" : path.slice(1);
+  const file = normalize(join(WEB_DIR, rel));
+  // SPA 길(/projects/…)은 index.html 로. 정적 폴더 밖·숨김 파일은 거절.
+  if (!file.startsWith(WEB_DIR + sep) || rel.split("/").some((s) => s.startsWith("."))) {
+    res.writeHead(404).end();
+    return;
+  }
+  const target = existsSync(file) && statSync(file).isFile() ? file : extname(rel) === "" ? join(WEB_DIR, "index.html") : null;
+  if (target === null) {
+    res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }).end("없음");
+    return;
+  }
+  // 링크·junction 을 따라 web/ 밖으로 나가는 파일은 내주지 않는다(실제 경로로 다시 본다).
+  let real: string;
+  try {
+    real = realpathSync(target);
+  } catch {
+    res.writeHead(404).end();
+    return;
+  }
+  if (!real.startsWith(webReal() + sep)) {
+    res.writeHead(404).end();
+    return;
+  }
+  const body = readFileSync(real);
+  res.writeHead(200, { "Content-Type": MIME[extname(target)] ?? "application/octet-stream", "Cache-Control": extname(target) === ".html" ? "no-store" : "no-cache", "Content-Length": body.length });
+  res.end(body);
+}
+
+export function startWeb(app: App, o: { port?: number; host?: string } = {}): Promise<WebServer> {
+  const host = o.host ?? "127.0.0.1";
+  if (!LOOPBACK.has(host)) return Promise.reject(new Error("웹은 루프백 주소에만 띄운다"));
+  const sessions = new Sessions();
+  let port = 0;
+  const cookieName = (): string => `orbit_sid_${port}`;
+  const allowedHosts = (): Set<string> => new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
+
+  const handler = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    secHeaders(res);
+    const remote = req.socket.remoteAddress ?? "";
+    if (!LOOPBACK.has(remote)) {
+      res.writeHead(403).end();
+      return;
+    }
+    const hostHeader = (req.headers.host ?? "").toLowerCase();
+    if (!allowedHosts().has(hostHeader)) {
+      res.writeHead(421, { "Content-Type": "text/plain; charset=utf-8" }).end("허용하지 않은 Host");
+      return;
+    }
+    const url = new URL(req.url ?? "/", `http://${hostHeader}`);
+    const method = (req.method ?? "GET").toUpperCase();
+
+    if (url.pathname === "/login" && method === "GET") {
+      const personId = consumeLoginToken(app, url.searchParams.get("t") ?? "");
+      if (personId === null) {
+        res.writeHead(401, { "Content-Type": "text/html; charset=utf-8" }).end(
+          "<!doctype html><meta charset=utf-8><title>Orbit</title><p>로그인 링크가 맞지 않거나 이미 썼습니다. 터미널에서 <code>orbit open</code> 으로 새 링크를 받으세요.</p>",
+        );
+        return;
+      }
+      const s = sessions.create(personId);
+      res.writeHead(303, { "Set-Cookie": `${cookieName()}=${s.sid}; HttpOnly; SameSite=Strict; Path=/`, Location: "/" }).end();
+      return;
+    }
+
+    // 데몬 살아 있음 확인(orbit open·down 이 쓴다). 데이터는 없다.
+    if (url.pathname === "/healthz" && method === "GET") return sendJson(res, 200, { ok: true, bootId: app.bootId });
+
+    if (!url.pathname.startsWith("/api/")) {
+      if (method !== "GET" && method !== "HEAD") {
+        res.writeHead(405).end();
+        return;
+      }
+      serveStatic(res, url.pathname);
+      return;
+    }
+
+    const session = sessions.get(cookieOf(req, cookieName()));
+    if (session === null) {
+      sendJson(res, 401, { error: { code: "UNAUTHENTICATED", message: "로그인이 필요합니다 — 터미널에서 orbit open" } });
+      return;
+    }
+
+    if (url.pathname === "/api/events" && method === "GET") {
+      streamEvents(app, req, res);
+      return;
+    }
+
+    const mutating = method !== "GET" && method !== "HEAD";
+    if (mutating) {
+      const origin = req.headers.origin;
+      if (origin !== undefined && !allowedHosts().has(origin.replace(/^http:\/\//, "").toLowerCase())) return sendJson(res, 403, { error: { code: "FORBIDDEN", message: "다른 출처의 요청" } });
+      const site = req.headers["sec-fetch-site"];
+      if (site !== undefined && site !== "same-origin" && site !== "none") return sendJson(res, 403, { error: { code: "FORBIDDEN", message: "교차 사이트 요청" } });
+      const csrf = req.headers["x-orbit-csrf"];
+      if (typeof csrf !== "string" || !sameSecret(csrf, session.csrf)) return sendJson(res, 403, { error: { code: "FORBIDDEN", message: "CSRF 토큰이 맞지 않는다" } });
+      if (!(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) return sendJson(res, 415, { error: { code: "BAD_INPUT", message: "본문은 JSON 이어야 한다" } });
+    }
+
+    const m = match(method, url.pathname);
+    if (m === null) return sendJson(res, 404, { error: { code: "NOT_FOUND", message: "없는 API" } });
+    if (m === "method") return sendJson(res, 405, { error: { code: "BAD_INPUT", message: "허용하지 않은 메서드" } });
+    try {
+      let body: Record<string, unknown> = {};
+      if (mutating) {
+        const raw = await readBody(req);
+        if (raw.trim() !== "") {
+          const parsed: unknown = JSON.parse(raw);
+          if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new OrbitError("BAD_INPUT", "본문은 JSON 객체여야 한다");
+          body = parsed as Record<string, unknown>;
+        }
+      }
+      const person = getPerson(app, session.personId);
+      // 보기만 하는 사람(viewer)은 아무것도 바꾸지 못한다 — 저장소 승인·에이전트·일감·답 모두.
+      if (mutating && person.role === "viewer") throw new OrbitError("FORBIDDEN", `${person.name} 은 보기만 할 수 있다(viewer)`);
+      const out = await m.handler({ app, params: m.params, query: url.searchParams, body, person, session, actor: `person:${person.id}` });
+      sendJson(res, 200, out ?? { ok: true });
+    } catch (e) {
+      if (e instanceof OrbitError) return sendJson(res, HTTP_OF[e.code], { error: { code: e.code, message: e.message, detail: e.detail } });
+      if (e instanceof SyntaxError) return sendJson(res, 400, { error: { code: "BAD_INPUT", message: "JSON 을 읽지 못했다" } });
+      sendJson(res, 500, { error: { code: "INTERNAL", message: "처리 중 오류가 났다 — 데몬 로그를 보세요" } });
+      process.stderr.write(`[orbit web] ${method} ${url.pathname}: ${(e as Error).stack ?? String(e)}\n`);
+    }
+  };
+
+  return new Promise((ok, fail) => {
+    const server = createServer((req, res) => {
+      handler(req, res).catch((e) => {
+        process.stderr.write(`[orbit web] ${(e as Error).stack ?? String(e)}\n`);
+        if (!res.headersSent) res.writeHead(500).end();
+      });
+    });
+    server.on("error", fail);
+    server.listen(o.port ?? 0, host, () => {
+      const addr = server.address();
+      port = typeof addr === "object" && addr !== null ? addr.port : 0;
+      const url = `http://127.0.0.1:${port}`;
+      ok({
+        server,
+        port,
+        url,
+        sessions,
+        close: () =>
+          new Promise((done) => {
+            server.closeAllConnections();
+            server.close(() => done());
+          }),
+      });
+    });
+  });
+}
+
+/** SSE — events 표를 seq 순서로 흘린다. Last-Event-ID 가 있으면 그 다음부터(놓친 것 다시). 1초마다 다른 프로세스의 기록도 읽는다. */
+function streamEvents(app: App, req: IncomingMessage, res: ServerResponse): void {
+  res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", Connection: "keep-alive" });
+  res.write("retry: 3000\n\n");
+  const last = Number(req.headers["last-event-id"] ?? NaN);
+  let seq = Number.isInteger(last) && last >= 0 ? last : app.bus.lastSeq();
+  const flush = (): void => {
+    for (const e of app.bus.since(seq, 200)) {
+      seq = e.seq;
+      res.write(`id: ${e.seq}\nevent: change\ndata: ${JSON.stringify({ topic: e.topic, id: e.id ?? null, projectId: e.projectId ?? null })}\n\n`);
+    }
+  };
+  flush();
+  const off = app.bus.on(() => setImmediate(flush));
+  const poll = setInterval(flush, 1000);
+  const ping = setInterval(() => res.write(": ping\n\n"), 20_000);
+  req.on("close", () => {
+    off();
+    clearInterval(poll);
+    clearInterval(ping);
+  });
+}
+
+export type { Method, Session };

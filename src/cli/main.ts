@@ -16,11 +16,18 @@ import { loadReceipts, loadReviews } from "../runner/store.ts";
 import { freshnessOf, sameRepo } from "../contract/freshness.ts";
 import { EXIT, type Io, UsageError, type Spec, oneLine, parseArgs, short, str } from "./common.ts";
 import { cardMain } from "./card.ts";
+import { DAEMON_USAGE, daemonMain } from "./daemon.ts";
+import { ORG_GROUPS, ORG_USAGE, orgMain } from "./org.ts";
+import "./commands.ts";
+import { commandOf, extraUsage } from "./registry.ts";
 
 export { EXIT };
 export type { Io };
 
 const USAGE = `orbit — 확정한 변경을 내 PC 에서 직접 검사하고 영수증을 남깁니다.
+
+${DAEMON_USAGE}
+${ORG_USAGE}
 
   orbit repo add [경로] [--name 이름]            저장소를 승인합니다(승인한 저장소에서만 검사 명령을 돌립니다)
   orbit repo list [--json]                       승인한 저장소 목록
@@ -47,10 +54,16 @@ const USAGE = `orbit — 확정한 변경을 내 PC 에서 직접 검사하고 �
   card: 0 = 끝남(발급·접수·적용) · 1 = 규칙상 못 함(오래됨·이미 처리됨·화면 바뀜) · 2 = 시작 못 함(승인 안 된 저장소·정책 없음·카드 없음)
 `;
 
+/** 기본 사용법 + 기능 모듈이 등록한 명령 묶음. */
+const usage = (): string => {
+  const extra = extraUsage();
+  return extra === "" ? USAGE : USAGE.replace(`${ORG_USAGE}\n`, `${ORG_USAGE}\n${extra}\n`);
+};
+
 export async function main(argv: readonly string[], io: Io): Promise<number> {
   const [group, sub, ...rest] = argv;
   if (group === undefined || group === "help" || group === "--help" || group === "-h") {
-    io.out(USAGE);
+    io.out(usage());
     return EXIT.ok;
   }
   try {
@@ -238,10 +251,14 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
       return EXIT.ok;
     }
     if (group === "card") return await cardMain(sub, rest, io, home, now);
+    if (group === "up" || group === "open" || group === "down" || group === "status") return await daemonMain(group, sub === undefined ? [] : [sub, ...rest], io, home);
+    if ((ORG_GROUPS as readonly string[]).includes(group)) return await orgMain(group as (typeof ORG_GROUPS)[number], sub, rest, io, home);
+    const extra = commandOf(group);
+    if (extra !== undefined) return await extra.run(sub, rest, io, home);
     throw new UsageError(`모르는 명령: ${argv.join(" ")}`);
   } catch (e) {
     if (e instanceof UsageError) {
-      io.err(`${e.message}\n\n${USAGE}`);
+      io.err(`${e.message}\n\n${usage()}`);
       return EXIT.usage;
     }
     if (e instanceof GitError || e instanceof ConfigError || e instanceof PolicyError || e instanceof Error) {

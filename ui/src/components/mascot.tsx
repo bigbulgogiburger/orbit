@@ -1,0 +1,160 @@
+// 에이전트 마스코트 — 작은 젤리 행성 몸통 + 점 눈 + 볼터치. 색·장식은 에이전트 id 해시로 고른다.
+// 표정(mood): 쉬는 중 둥실 · 일하는 중 눈동자가 좌우로 + 궤도 점 · 기다림 통통 + 호박색 빛 · 오류 빨간 볼 + 땀방울 · 멈춤 zZ.
+// 움직임은 index.css 의 .mascot[data-mood] 규칙이 맡고, prefers-reduced-motion 이면 멈춘다.
+import { useId } from "react";
+import { cn } from "cn";
+import type { Mood } from "@/hooks/use-directory";
+import { hash, initials } from "@/lib/format";
+
+const PALETTE = [
+  { base: "#bba8ff", deep: "#7f5cff", accent: "#ffd36e" },
+  { base: "#ffc3a3", deep: "#ff8a66", accent: "#8f72ff" },
+  { base: "#a2e9cc", deep: "#2fbf92", accent: "#ff8fb1" },
+  { base: "#a9d7ff", deep: "#4fa6f2", accent: "#ffb38a" },
+  { base: "#ffb9d5", deep: "#ff6fa9", accent: "#7fe0c2" },
+  { base: "#ffe38f", deep: "#f2ad24", accent: "#8f72ff" },
+  { base: "#dabaff", deep: "#a774ff", accent: "#7dd6ff" },
+  { base: "#ffadad", deep: "#ff6b7b", accent: "#ffe08a" },
+] as const;
+
+const INK = "#2a2242";
+
+export function paletteOf(seed: string) {
+  return PALETTE[hash(seed) % PALETTE.length]!;
+}
+
+export function Mascot({
+  seed,
+  mood = "idle",
+  size = 40,
+  label,
+  className,
+  system = false,
+}: {
+  seed: string;
+  mood?: Mood;
+  size?: number;
+  /** 있으면 그림에 이름을 붙인다(없으면 옆 글자가 설명하는 장식으로 본다). */
+  label?: string;
+  className?: string;
+  /** Orbit 자신(시스템 소식의 글쓴이). */
+  system?: boolean;
+}) {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const h = hash(seed);
+  const pal = system ? { base: "#c9b8ff", deep: "#7c5cff", accent: "#ff8fb1" } : PALETTE[h % PALETTE.length]!;
+  const accessory = system ? 1 : (h >>> 5) % 5;
+  const sleeping = mood === "sleeping" || mood === "retired";
+  const cheek = mood === "error" ? "#ff4d6d" : "#ff8fb1";
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      width={size}
+      height={size}
+      className={cn("mascot shrink-0", mood === "retired" && "opacity-60 grayscale", className)}
+      data-mood={mood}
+      role={label ? "img" : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+      focusable="false"
+    >
+      <defs>
+        <radialGradient id={`g${uid}`} cx="36%" cy="30%" r="78%">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.95" />
+          <stop offset="34%" stopColor={pal.base} />
+          <stop offset="100%" stopColor={pal.deep} />
+        </radialGradient>
+        <filter id={`b${uid}`} x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur stdDeviation="4" />
+        </filter>
+      </defs>
+      {mood === "waiting" && <circle className="m-glow" cx="32" cy="35" r="24" fill="#ffb547" opacity="0.6" filter={`url(#b${uid})`} />}
+      {mood === "working" && (
+        <g className="m-orbit">
+          <circle cx="32" cy="34" r="29" fill="none" stroke={pal.deep} strokeOpacity="0.35" strokeWidth="1.4" strokeDasharray="2 5" />
+          <circle cx="61" cy="34" r="3" fill={pal.accent} stroke="#fff" strokeWidth="1" />
+        </g>
+      )}
+      <g className="m-body">
+        {accessory === 1 && (
+          <ellipse cx="32" cy="37" rx="29" ry="8" fill="none" stroke={pal.accent} strokeWidth="3" strokeLinecap="round" transform="rotate(-14 32 37)" opacity="0.9" />
+        )}
+        {accessory === 2 && (
+          <g>
+            <path d="M32 12 Q31 7 34 3.5" fill="none" stroke={pal.deep} strokeWidth="2" strokeLinecap="round" />
+            <circle cx="34.5" cy="3.6" r="2.8" fill={pal.accent} />
+          </g>
+        )}
+        {accessory === 3 && (
+          <g>
+            <path d="M32 12 V7" stroke="#3fb67f" strokeWidth="2" strokeLinecap="round" />
+            <path d="M32 8 C27 8 25 4.5 25.5 3 C29 3 32 5 32 8 Z" fill="#5fd39a" />
+            <path d="M32 8 C37 7.5 39 4 38.5 2.5 C35 2.5 32 4.5 32 8 Z" fill="#7fe3ad" />
+          </g>
+        )}
+        {accessory === 4 && <path d="M49 7 L50.6 11.4 L55 13 L50.6 14.6 L49 19 L47.4 14.6 L43 13 L47.4 11.4 Z" fill={pal.accent} />}
+        <path d="M32 11C45.5 11 54 21 54 34c0 12-8 20-22 20S10 46 10 34C10 21 18.5 11 32 11z" fill={`url(#g${uid})`} />
+        {accessory === 1 && (
+          <path d="M3.4 37 A29 8 0 0 0 60.6 37" fill="none" stroke={pal.accent} strokeWidth="3" strokeLinecap="round" transform="rotate(-14 32 37)" />
+        )}
+        <ellipse cx="23" cy="20.5" rx="5.2" ry="2.8" fill="#ffffff" opacity="0.55" transform="rotate(-28 23 20.5)" />
+        {sleeping ? (
+          <g stroke={INK} strokeWidth="1.9" strokeLinecap="round" fill="none">
+            <path d="M21.5 33.5 q3.5 2.6 7 0" />
+            <path d="M35.5 33.5 q3.5 2.6 7 0" />
+          </g>
+        ) : (
+          <g className="m-eyes">
+            <ellipse cx="25" cy="33" rx="3" ry="3.7" fill={INK} />
+            <ellipse cx="39" cy="33" rx="3" ry="3.7" fill={INK} />
+            <circle cx="26.1" cy="31.6" r="1.15" fill="#fff" />
+            <circle cx="40.1" cy="31.6" r="1.15" fill="#fff" />
+          </g>
+        )}
+        <ellipse cx="18.6" cy="39.6" rx="3.7" ry="2.3" fill={cheek} opacity={mood === "error" ? 0.8 : 0.5} />
+        <ellipse cx="45.4" cy="39.6" rx="3.7" ry="2.3" fill={cheek} opacity={mood === "error" ? 0.8 : 0.5} />
+        {mood === "waiting" ? (
+          <ellipse cx="32" cy="41.6" rx="2" ry="2.4" fill={INK} />
+        ) : mood === "error" ? (
+          <path d="M28.2 42.4 q1.9-1.9 3.8 0 q1.9 1.9 3.8 0" fill="none" stroke={INK} strokeWidth="1.8" strokeLinecap="round" />
+        ) : sleeping ? (
+          <path d="M30 41.4 h4" stroke={INK} strokeWidth="1.8" strokeLinecap="round" />
+        ) : (
+          <path d="M28.8 40.2 q3.2 3.3 6.4 0" fill="none" stroke={INK} strokeWidth="1.9" strokeLinecap="round" />
+        )}
+      </g>
+      {mood === "error" && <path className="m-sweat" d="M50 15.5 q3.6 5 0 7.4 q-3.6-2.4 0-7.4z" fill="#7cc8ff" stroke="#fff" strokeWidth="0.8" />}
+      {mood === "sleeping" && (
+        <text className="m-zz" x="47" y="14" fontSize="10" fontWeight="700" fill={pal.deep} fontFamily="inherit">
+          z
+        </text>
+      )}
+    </svg>
+  );
+}
+
+const PERSON_GRAD = [
+  "from-[#7c5cff] to-[#ff6fb5]",
+  "from-[#ff8a66] to-[#ffc46b]",
+  "from-[#2fbf92] to-[#4fa6f2]",
+  "from-[#4fa6f2] to-[#a774ff]",
+  "from-[#ff6fa9] to-[#ffb38a]",
+  "from-[#a774ff] to-[#5fd3c4]",
+] as const;
+
+/** 사람은 이니셜 원형 아바타. */
+export function PersonAvatar({ name, size = 32, className, label }: { name: string; size?: number; className?: string; label?: string }) {
+  const g = PERSON_GRAD[hash(name) % PERSON_GRAD.length]!;
+  const text = initials(name);
+  return (
+    <span
+      className={cn("inline-flex shrink-0 items-center justify-center rounded-full bg-linear-135 font-semibold text-white shadow-sm ring-2 ring-card select-none", g, className)}
+      style={{ width: size, height: size, fontSize: Math.max(10, Math.round(size * (text.length > 1 ? 0.36 : 0.44))) }}
+      role={label ? "img" : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+    >
+      {text}
+    </span>
+  );
+}

@@ -1,0 +1,429 @@
+// 화면 공통 부품 — id 칩·상대 시각·상태 뱃지·머리말·카드 칸·빈 화면·오류·skeleton·행동 버튼(확인 대화상자).
+// 규칙: 서버에서 온 글은 React 텍스트로만 넣는다(HTML 로 해석하지 않는다).
+import { useState, type ReactNode } from "react";
+import { cn } from "cn";
+import { Check, Copy, Loader2, RotateCw } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Mascot, PersonAvatar } from "@/components/mascot";
+import { useNow } from "@/hooks/use-api";
+import { MOOD_TEXT, useDir } from "@/hooks/use-directory";
+import { absTime, ago } from "@/lib/format";
+import { STATE, TONE_CLASS, WORK, type StateMeta, type ToneName } from "@/lib/labels";
+import { WorkIcon } from "@/components/status-icon";
+import { toast } from "@/lib/store";
+
+/** 긴 id — 고정폭 칩, 말줄임, 마우스를 올리면 전체, 누르면 복사. */
+export function IdChip({ id, className, max = "9rem" }: { id: string | null | undefined; className?: string; max?: string }) {
+  const [copied, setCopied] = useState(false);
+  if (!id) return null;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(id);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1400);
+    } catch {
+      toast("복사하지 못했어요", "bad");
+    }
+  };
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            void copy();
+          }}
+          className={cn(
+            "group/id inline-flex h-6 min-w-0 items-center gap-1 rounded-md border border-border/80 bg-muted/60 px-1.5 font-mono text-[11px] leading-none text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground",
+            className,
+          )}
+          aria-label={`${id} 복사`}
+        >
+          <span className="truncate" style={{ maxWidth: max }}>
+            {id}
+          </span>
+          {copied ? <Check className="size-3 text-ok" /> : <Copy className="size-3 opacity-30 transition-opacity group-hover/id:opacity-80" />}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent className="font-mono">{copied ? "복사했어요" : id}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** 상대 시각("3분 전") — 마우스를 올리면 절대 시각. */
+export function When({ iso, className, prefix }: { iso: string | null | undefined; className?: string; prefix?: string }) {
+  const now = useNow();
+  if (!iso) return null;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <time dateTime={iso} className={cn("tnum whitespace-nowrap text-muted-foreground", className)} tabIndex={0}>
+          {prefix}
+          {ago(iso, Math.max(now, Date.now()))}
+        </time>
+      </TooltipTrigger>
+      <TooltipContent>{absTime(iso)}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+export function Tone({ tone, children, className, title }: { tone: ToneName; children: ReactNode; className?: string; title?: string }) {
+  return (
+    <span title={title} className={cn("inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap", TONE_CLASS[tone], className)}>
+      {children}
+    </span>
+  );
+}
+
+/** 상태 뱃지 — 늘 기호 + 글자. */
+export function StateBadge({ k, table = STATE, text, className }: { k: string; table?: Record<string, StateMeta>; text?: string; className?: string }) {
+  const s = table[k] ?? { sym: "?", text: k, tone: "muted" as const };
+  return (
+    <Tone tone={s.tone} className={className} title={s.text}>
+      {table === WORK ? <WorkIcon status={k} className="size-3.5 text-current" /> : <span aria-hidden="true">{s.sym}</span>}
+      {text ?? s.text}
+    </Tone>
+  );
+}
+
+export function PageHeader({
+  crumbs,
+  title,
+  description,
+  actions,
+  icon,
+  meta,
+}: {
+  crumbs?: { label: string; href?: string }[];
+  title: ReactNode;
+  description?: ReactNode;
+  actions?: ReactNode;
+  icon?: ReactNode;
+  meta?: ReactNode;
+}) {
+  return (
+    <header className="relative flex flex-col gap-4 pb-6 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex min-w-0 items-start gap-4">
+        {icon}
+        <div className="min-w-0">
+          {crumbs && crumbs.length > 0 && (
+            <nav aria-label="위치" className="mb-1.5 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+              {crumbs.map((c, i) => (
+                <span key={`${c.label}-${i}`} className="inline-flex items-center gap-1">
+                  {c.href ? (
+                    <a href={c.href} className="rounded hover:text-foreground hover:underline">
+                      {c.label}
+                    </a>
+                  ) : (
+                    <span>{c.label}</span>
+                  )}
+                  <span aria-hidden="true" className="opacity-50">
+                    /
+                  </span>
+                </span>
+              ))}
+            </nav>
+          )}
+          <h1 className="text-2xl font-bold tracking-tight text-balance sm:text-[28px]">{title}</h1>
+          {meta && <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">{meta}</div>}
+          {description && <p className="mt-1.5 max-w-2xl text-sm text-pretty text-muted-foreground">{description}</p>}
+        </div>
+      </div>
+      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+    </header>
+  );
+}
+
+export function Section({
+  title,
+  description,
+  action,
+  children,
+  className,
+  bodyClassName,
+  id,
+}: {
+  title?: ReactNode;
+  description?: ReactNode;
+  action?: ReactNode;
+  children: ReactNode;
+  className?: string;
+  bodyClassName?: string;
+  id?: string;
+}) {
+  return (
+    <section className={cn("surface min-w-0", className)} aria-labelledby={id}>
+      {(title || action) && (
+        <div className="flex items-start justify-between gap-3 px-5 pt-4 pb-3">
+          <div className="min-w-0">
+            {title && (
+              <h2 id={id} className="text-[15px] font-semibold">
+                {title}
+              </h2>
+            )}
+            {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
+          </div>
+          {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
+        </div>
+      )}
+      <div className={cn("px-5 pb-5", !(title || action) && "pt-5", bodyClassName)}>{children}</div>
+    </section>
+  );
+}
+
+/** 빈 화면 — 자는 마스코트 + 귀여운 한 줄. */
+export function EmptyState({ title = "지금은 할 일이 없어요 ✨", hint, action, compact }: { title?: ReactNode; hint?: ReactNode; action?: ReactNode; compact?: boolean }) {
+  return (
+    <div className={cn("flex flex-col items-center justify-center text-center", compact ? "gap-2 py-6" : "gap-3 py-12")}>
+      <div className="relative">
+        <div className="absolute inset-x-2 bottom-0 h-2 rounded-full bg-foreground/10 blur-[3px]" />
+        <Mascot seed="empty-sleeper" mood="sleeping" size={compact ? 52 : 76} />
+      </div>
+      <div className="text-sm font-semibold">{title}</div>
+      {hint && <p className="max-w-sm text-xs text-pretty text-muted-foreground">{hint}</p>}
+      {action && <div className="mt-1 flex flex-wrap justify-center gap-2">{action}</div>}
+    </div>
+  );
+}
+
+export function ErrorState({ error, onRetry }: { error: Error; onRetry?: () => void }) {
+  return (
+    <div className="surface flex flex-col items-center gap-3 px-6 py-12 text-center">
+      <Mascot seed="oops" mood="error" size={72} />
+      <h2 className="text-base font-semibold">읽지 못했어요</h2>
+      <p className="max-w-md text-sm text-muted-foreground">{error.message}</p>
+      {onRetry && (
+        <Button variant="outline" onClick={onRetry}>
+          <RotateCw /> 다시 읽기
+        </Button>
+      )}
+    </div>
+  );
+}
+
+export function Shimmer({ className }: { className?: string }) {
+  return <div className={cn("shimmer rounded-xl", className)} aria-hidden="true" />;
+}
+
+export function PageSkeleton() {
+  return (
+    <div className="space-y-6" aria-busy="true" aria-label="읽는 중">
+      <div className="space-y-3">
+        <Shimmer className="h-4 w-28" />
+        <Shimmer className="h-8 w-64" />
+        <Shimmer className="h-4 w-96 max-w-full" />
+      </div>
+      <div className="grid gap-4 md:grid-cols-3">
+        <Shimmer className="h-28" />
+        <Shimmer className="h-28" />
+        <Shimmer className="h-28" />
+      </div>
+      <Shimmer className="h-64" />
+    </div>
+  );
+}
+
+/**
+ * 누르는 동안 막고, 오류는 토스트로. confirm 이 있으면 먼저 확인 대화상자. 성공하면 after(결과).
+ * freeze 가 있으면 확인창을 여는 순간의 값을 얼려 onAct 에 그 값만 넘긴다(열린 사이 화면이 갱신돼도).
+ * changed(얼린 값)가 true 면 창 안에 "바뀌었어요"를 보이고 확인을 막는다.
+ */
+export function ActionButton<T, F = undefined>({
+  onAct,
+  freeze,
+  changed,
+  children,
+  confirm,
+  confirmTitle,
+  confirmLabel = "계속",
+  ok,
+  after,
+  variant,
+  size,
+  disabled,
+  title,
+  className,
+  danger,
+}: {
+  onAct: (frozen: F) => Promise<T>;
+  freeze?: () => F;
+  changed?: (frozen: F) => boolean;
+  children: ReactNode;
+  confirm?: ReactNode;
+  confirmTitle?: ReactNode;
+  confirmLabel?: string;
+  ok?: string | ((r: T) => string);
+  after?: (r: T) => void;
+  variant?: "default" | "outline" | "secondary" | "ghost" | "destructive" | "link";
+  size?: "default" | "xs" | "sm" | "lg" | "icon" | "icon-sm";
+  disabled?: boolean;
+  title?: string;
+  className?: string;
+  danger?: boolean;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [frozen, setFrozen] = useState<{ v: F } | null>(null);
+  const take = (): F => (freeze ? freeze() : (undefined as F));
+  const stale = frozen !== null && changed !== undefined && changed(frozen.v);
+  const run = async (v: F) => {
+    setBusy(true);
+    try {
+      const r = await onAct(v);
+      if (ok) toast(typeof ok === "function" ? ok(r) : ok, "ok");
+      after?.(r);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), "bad");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <Button
+        type="button"
+        variant={variant}
+        size={size}
+        disabled={disabled || busy}
+        title={title}
+        className={className}
+        aria-busy={busy || undefined}
+        onClick={() => {
+          if (!confirm) return void run(take());
+          setFrozen({ v: take() });
+          setAsking(true);
+        }}
+      >
+        {busy && <Loader2 className="animate-spin" />}
+        {children}
+      </Button>
+      {confirm && (
+        <AlertDialog
+          open={asking}
+          onOpenChange={(o) => {
+            setAsking(o);
+            if (!o) setFrozen(null);
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{confirmTitle ?? "확인해 주세요"}</AlertDialogTitle>
+              <AlertDialogDescription className="text-pretty">{confirm}</AlertDialogDescription>
+            </AlertDialogHeader>
+            {stale && (
+              <Notice tone="warn" icon={<span aria-hidden="true">↻</span>}>
+                <b>카드가 바뀌었어요</b> — 닫고 새 내용을 확인하세요.
+              </Notice>
+            )}
+            <AlertDialogFooter>
+              <AlertDialogCancel>{stale ? "닫기" : "취소"}</AlertDialogCancel>
+              <AlertDialogAction
+                variant={danger ? "destructive" : "default"}
+                disabled={stale || frozen === null}
+                onClick={(e) => {
+                  if (stale || frozen === null) {
+                    e.preventDefault();
+                    return;
+                  }
+                  const v = frozen.v;
+                  setAsking(false);
+                  setFrozen(null);
+                  void run(v);
+                }}
+              >
+                {confirmLabel}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
+    </>
+  );
+}
+
+/** "person:…"·"agent:…" 같은 행위자를 아바타 + 이름으로. */
+export function Actor({ actor, size = 22, className, link = true }: { actor: string | null | undefined; size?: number; className?: string; link?: boolean }) {
+  const dir = useDir();
+  const a = dir.actor(actor);
+  const agent = a.kind === "agent" ? dir.agentOf(a.id) : undefined;
+  const body = (
+    <>
+      {a.kind === "person" ? (
+        <PersonAvatar name={a.name} size={size} />
+      ) : a.kind === "agent" ? (
+        <Mascot seed={a.id ?? a.name} mood={agent ? dir.moodOf(agent) : "idle"} size={size + 4} />
+      ) : (
+        <Mascot seed="orbit" system size={size + 4} />
+      )}
+      <span className="truncate">{a.name}</span>
+    </>
+  );
+  const cls = cn("inline-flex min-w-0 items-center gap-1.5 align-middle", className);
+  if (link && a.kind === "agent" && a.id)
+    return (
+      <a href={`#/agents/${encodeURIComponent(a.id)}`} className={cn(cls, "hover:underline")}>
+        {body}
+      </a>
+    );
+  return <span className={cls}>{body}</span>;
+}
+
+/** 에이전트 칩 — 마스코트 + 이름(링크). */
+export function AgentChip({ id, size = 24, className, showMood }: { id: string | null | undefined; size?: number; className?: string; showMood?: boolean }) {
+  const dir = useDir();
+  const a = dir.agentOf(id);
+  if (!id) return <span className="text-muted-foreground">없음</span>;
+  if (a === undefined) return <IdChip id={id} />;
+  const mood = dir.moodOf(a);
+  return (
+    <a href={`#/agents/${encodeURIComponent(a.id)}`} className={cn("inline-flex min-w-0 items-center gap-1.5 font-medium hover:underline", className)}>
+      <Mascot seed={a.id} mood={mood} size={size} />
+      <span className="truncate">{a.name}</span>
+      {showMood && <span className="text-xs font-normal text-muted-foreground">· {MOOD_TEXT[mood]}</span>}
+    </a>
+  );
+}
+
+/** 이름-값 표(dl). */
+export function KV({ rows, className }: { rows: ([ReactNode, ReactNode] | null | false)[]; className?: string }) {
+  return (
+    <dl className={cn("grid grid-cols-[minmax(5.5rem,auto)_1fr] gap-x-4 gap-y-2.5 text-sm", className)}>
+      {rows.filter(Boolean).map((r, i) => {
+        const [k, v] = r as [ReactNode, ReactNode];
+        return (
+          <div key={i} className="contents">
+            <dt className="text-muted-foreground">{k}</dt>
+            <dd className="min-w-0 break-words">{v}</dd>
+          </div>
+        );
+      })}
+    </dl>
+  );
+}
+
+/** 사람이 쓴 긴 글(줄바꿈 유지, HTML 아님). */
+export function Prose({ text, className }: { text: string; className?: string }) {
+  return <div className={cn("text-sm leading-relaxed whitespace-pre-wrap break-words", className)}>{text}</div>;
+}
+
+export function Notice({ tone = "info", children, icon }: { tone?: ToneName; children: ReactNode; icon?: ReactNode }) {
+  return (
+    <div role="status" className={cn("flex items-start gap-2.5 rounded-xl px-3.5 py-3 text-sm", TONE_CLASS[tone])}>
+      {icon && <span className="mt-0.5 shrink-0">{icon}</span>}
+      <div className="min-w-0 text-pretty">{children}</div>
+    </div>
+  );
+}

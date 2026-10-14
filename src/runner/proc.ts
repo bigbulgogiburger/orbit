@@ -1,5 +1,6 @@
 // 셸 명령 실행 — 제한 시간·출력 상한·프로세스 트리 종료. 검사 러너(check.ts)와 AI 리뷰(review.ts)가 같이 쓴다.
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { childEnv } from "./secrets.ts";
 
 export type CommandResult = { started: boolean; exitCode: number | "unknown"; stdout: string; stderr: string; timedOut: boolean; truncated: boolean };
 
@@ -10,7 +11,8 @@ export const KILL_GRACE_MS = 2000;
 function killTree(child: ChildProcess): void {
   const pid = child.pid;
   if (pid === undefined) return;
-  if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true });
+  // 종료 보조 프로세스도 부모 환경(토큰·키)을 물려받지 않게 거른 환경으로 띄운다.
+  if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true, env: childEnv(process.env) });
   else {
     try {
       process.kill(-pid, "SIGKILL");

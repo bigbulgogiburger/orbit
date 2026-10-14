@@ -1,0 +1,135 @@
+// 화면 뼈대 — 사이드바 + 위쪽 막대 + 본문(해시 길 → 페이지). 실시간: /api/events(SSE)가 "무엇이 바뀌었다"를 알리면 데이터 훅이 다시 읽는다.
+import { useEffect, type ReactNode } from "react";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { AppSidebar, navLabelOf } from "@/components/app-sidebar";
+import { CommandPalette } from "@/components/command-palette";
+import { CreateDialogs } from "@/components/create-dialogs";
+import { EmptyState } from "@/components/common";
+import { ErrorBoundary } from "@/components/error-boundary";
+import { Toaster } from "@/components/toaster";
+import { Topbar } from "@/components/topbar";
+import { Button } from "@/components/ui/button";
+import { DirectoryProvider } from "@/hooks/use-directory";
+import { useRoute, type RouteMatch } from "@/hooks/use-route";
+import { HomePage } from "@/pages/home";
+import { ApprovalPage, ApprovalsPage } from "@/pages/approvals";
+import { ProjectPage, ProjectsPage } from "@/pages/projects";
+import { RepoPage } from "@/pages/repo";
+import { WorkItemPage, WorkPage } from "@/pages/work";
+import { GoalsPage } from "@/pages/goals";
+import { AgentPage, OrgPage } from "@/pages/org";
+import { RunsPage } from "@/pages/runs";
+import { BrainsPage } from "@/pages/brains";
+import { SettingsPage } from "@/pages/settings";
+
+const TITLES: Record<string, string> = {
+  home: "홈",
+  approval: "승인 카드",
+  project: "프로젝트",
+  repo: "변경 · 결정 카드",
+  workItem: "일감",
+  agent: "에이전트",
+  notFound: "없는 화면",
+};
+
+function titleOf(r: RouteMatch): string {
+  return TITLES[r.name] ?? navLabelOf(r.name) ?? "";
+}
+
+function NotFound() {
+  return (
+    <div className="surface mx-auto max-w-lg">
+      <EmptyState
+        title="길을 잃었어요 — 없는 화면이에요"
+        hint="주소가 바뀌었거나 지워진 대상일 수 있어요."
+        action={
+          <Button asChild className="rounded-full">
+            <a href="#/">홈으로</a>
+          </Button>
+        }
+      />
+    </div>
+  );
+}
+
+function pageOf(r: RouteMatch): ReactNode {
+  const p = r.params;
+  switch (r.name) {
+    case "home":
+      return <HomePage />;
+    case "approvals":
+      return <ApprovalsPage />;
+    case "approval":
+      return <ApprovalPage id={p.id!} />;
+    case "projects":
+      return <ProjectsPage />;
+    case "project":
+      return <ProjectPage id={p.id!} />;
+    case "repo":
+      return <RepoPage id={p.id!} root={p.root!} />;
+    case "work":
+      return <WorkPage projectId={r.query.get("project") ?? ""} />;
+    case "workItem":
+      return <WorkItemPage id={p.id!} />;
+    case "goals":
+      return <GoalsPage />;
+    case "org":
+      return <OrgPage presetProject={r.query.get("project") ?? ""} />;
+    case "agent":
+      return <AgentPage id={p.id!} />;
+    case "runs":
+      return <RunsPage />;
+    case "brains":
+      return <BrainsPage />;
+    case "settings":
+      return <SettingsPage />;
+    default:
+      return <NotFound />;
+  }
+}
+
+export function App() {
+  const route = useRoute();
+  const title = titleOf(route);
+  useEffect(() => {
+    document.title = title ? `${title} · Orbit` : "Orbit";
+  }, [title]);
+  // 화면이 바뀌면 본문 맨 위로, 포커스도 본문으로(키보드·화면 읽기 프로그램).
+  useEffect(() => {
+    const main = document.getElementById("view");
+    main?.focus({ preventScroll: true });
+    window.scrollTo({ top: 0 });
+  }, [route.path]);
+  return (
+    <TooltipProvider delayDuration={250}>
+      <DirectoryProvider>
+        <a
+          href="#view"
+          onClick={(e) => {
+            e.preventDefault();
+            document.getElementById("view")?.focus();
+          }}
+          className="sr-only z-[200] rounded-full bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+        >
+          본문으로
+        </a>
+        <SidebarProvider>
+          <AppSidebar />
+          <SidebarInset className="min-w-0 overflow-x-clip">
+            <div className="aurora" aria-hidden="true" />
+            <Topbar title={title} />
+            <main id="view" tabIndex={-1} className="relative z-[1] mx-auto w-full max-w-[1280px] flex-1 px-4 pt-6 pb-16 outline-none sm:px-6 lg:px-8">
+              <div key={route.path + "?" + route.query.toString()} className="page-in">
+                <ErrorBoundary>{pageOf(route)}</ErrorBoundary>
+              </div>
+            </main>
+          </SidebarInset>
+        </SidebarProvider>
+        <CommandPalette />
+        <CreateDialogs />
+        <Toaster />
+      </DirectoryProvider>
+    </TooltipProvider>
+  );
+}
