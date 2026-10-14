@@ -2,6 +2,7 @@
 // 명령줄은 안전 문자 화이트리스트로만 만든다(Windows 의 .cmd 설치 때문에 셸을 쓰지만 메타문자가 끼어들 수 없다).
 // 끝: 정상 종료 · 시간 초과 · 무활동 · 중단 — 끝낼 때는 프로세스 트리까지 끊고, close 를 받았는지로 "멈춤 확인"을 가린다.
 // Windows 는 두뇌를 작업 개체(winjob.ts) 상자에 넣고 띄운다 — 출발대를 먼저 상자에 넣은 뒤에야 진짜 명령을 시작한다.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
@@ -105,8 +106,21 @@ export function killTree(child: ChildProcess, job?: WinJob | null): void {
   }
 }
 
+/**
+ * 실행 장소 감싸개(ORB-33) — runBrain 이 두뇌의 location(docker·ssh)에 맞춰 이 범위 안에서 띄우는 명령을 바꿔 끼운다(두뇌 어댑터는 모른다).
+ * 바꾼 명령도 안전 문자 검사를 다시 거친다.
+ */
+export type CommandWrap = (c: { cli: string; args: string[]; cwd: string }) => { cli: string; args: string[]; cwd: string };
+export const commandWrapScope = new AsyncLocalStorage<CommandWrap>();
+
 export function runStream(o: StreamOptions): Promise<StreamResult> {
   assertSafeArgs(o.cli, o.args);
+  const wrap = commandWrapScope.getStore();
+  if (wrap !== undefined) {
+    const w = wrap({ cli: o.cli, args: [...o.args], cwd: o.cwd });
+    assertSafeArgs(w.cli, w.args);
+    o = { ...o, cli: w.cli, args: w.args, cwd: w.cwd };
+  }
   const win = process.platform === "win32";
   const line = [o.cli, ...o.args].map((a) => quote(a, win)).join(" ");
   if (!win) return runChild(o, line, null, "");

@@ -6,3 +6,6 @@ import "../delegate/cli.ts";
 import "./memory.ts";
 import "./merge.ts";
 import "./sm.ts";
+import "./exec.ts";
+import "./channel.ts";
+import "./tracker.ts";

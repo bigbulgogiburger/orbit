@@ -24,6 +24,9 @@ const ROUTES: [string, string][] = [
   ["budget", "/budget"],
   ["memory", "/memory"],
   ["skills", "/skills"],
+  ["exec", "/exec"],
+  ["channels", "/channels"],
+  ["trackers", "/trackers"],
 ];
 
 /** decodeURIComponent 가 못 읽으면(URIError) null. */

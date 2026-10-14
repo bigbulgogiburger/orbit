@@ -147,7 +147,8 @@ route("GET", "/api/work", ({ app, query }) => {
 // 일감은 그 프로젝트의 결정 권한(전체 owner·프로젝트 owner·approver)이 있는 사람만 만들고 고친다.
 route("POST", "/api/work", ({ app, body, actor, person }) => {
   mustApprove(app, person, idOf(body.projectId, "프로젝트"));
-  return createWork(app, body as { projectId: unknown; title: unknown }, actor);
+  // 사람이 만드는 일감의 출처는 늘 local — 트래커 출처(github·gitlab)는 트래커 가져오기만 정한다(4단 통합, 트래커 리뷰).
+  return createWork(app, { ...(body as { projectId: unknown; title: unknown }), source: "local" }, actor);
 });
 const asWorkApprover = (h: Handler): Handler => (c) => {
   mustApprove(c.app, c.person, getWork(c.app, idOf(c.params.id, "일감")).projectId);

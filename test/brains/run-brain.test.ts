@@ -4,20 +4,32 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { getBrain, mustHold, probeBrain, registerAdapter, runBrain } from "../../src/brains/index.ts";
+import { type BrainKind, getBrain, mustHold, probeBrain, registerAdapter, runBrain } from "../../src/brains/index.ts";
 import { cleanupDirs, memApp, tmpDir } from "./helpers.ts";
 
 after(cleanupDirs);
 
-test("어댑터가 없는 종류(hermes·orbit)는 unavailable 이고 HOLD 다", async () => {
+test("어댑터가 없는 종류는 unavailable 이고 HOLD 다", async () => {
   const app = memApp();
-  for (const name of ["hermes", "orbit"]) {
-    const r = await runBrain(app, getBrain(app, name), { prompt: "할 일", cwd: tmpDir() });
-    assert.equal(r.outcome, "unavailable", name);
-    assert.equal(mustHold(r), true, name);
-    assert.match(r.error ?? "", new RegExp(getBrain(app, name).kind));
-    assert.equal(r.usage, null);
-    assert.equal(r.cost.usd, null);
+  // 다섯 종류 모두 어댑터가 생겼다(hermes·orbit 은 ORB-33) — 어댑터 없는 길은 등록되지 않은 종류로 본다.
+  const ghost = { ...getBrain(app, "fake"), name: "ghost", kind: "ghost" as unknown as BrainKind };
+  const r = await runBrain(app, ghost, { prompt: "할 일", cwd: tmpDir() });
+  assert.equal(r.outcome, "unavailable");
+  assert.equal(mustHold(r), true);
+  assert.match(r.error ?? "", /ghost/);
+  assert.equal(r.usage, null);
+  assert.equal(r.cost.usd, null);
+});
+
+test("건강검진을 못 넘는 hermes(실행 파일 없음)·내장 orbit(모델 이름 없음)은 돌지 않고 unavailable(HOLD)", async () => {
+  const app = memApp();
+  // 검진 결과는 프로필별로 10분 기억되므로, 뒤 시험이 쓰는 내장 hermes·orbit 이름은 여기서 검진하지 않는다(이름을 바꿔 쓴다).
+  for (const p of [{ ...getBrain(app, "hermes"), name: "h-missing", cli: "orbit-no-such-hermes-zz9" }, { ...getBrain(app, "orbit"), name: "o-nomodel" }]) {
+    const r = await runBrain(app, p, { prompt: "할 일", cwd: tmpDir() });
+    assert.equal(r.outcome, "unavailable", p.name);
+    assert.equal(mustHold(r), true, p.name);
+    assert.match(r.error ?? "", /건강검진/, p.name);
+    assert.equal(r.usage, null, p.name);
   }
 });
 

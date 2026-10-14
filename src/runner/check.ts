@@ -11,7 +11,7 @@ import { changeOf } from "./change.ts";
 import { type ContextCode, buildCurrent, readContext, resolvePolicyFor } from "./context.ts";
 import { git, sha256, treeOf, tryGit } from "./git.ts";
 import { diffSnapshots, removeLinks, snapshotDir } from "./links.ts";
-import { type CommandResult, DEFAULT_MAX_OUTPUT, runCommand } from "./proc.ts";
+import { type CommandResult, DEFAULT_MAX_OUTPUT, runArgv, runCommand } from "./proc.ts";
 import { type PolicyCommand, headChangesPolicy } from "./policy.ts";
 import { childEnv, maskSecrets, secretValues } from "./secrets.ts";
 import { type Status, statusOf } from "./status.ts";
@@ -27,6 +27,13 @@ export type RunOptions = {
   now?: () => Date;
   /** 명령 하나의 stdout·stderr 각각을 이 크기까지만 모은다(기본 16MB). 넘으면 잘린 것으로 기록한다. */
   maxOutputBytes?: number;
+  /**
+   * 실행 장소(ORB-33): 있으면 정책 명령을 이 PC 셸 없이 이 함수가 만든 argv 로 띄운다(예: docker 컨테이너 안 `sh -c <명령>`).
+   * 정책은 그대로 base·고정본에서 읽고, TAP 해석·영수증·종료 코드 규칙도 그대로다.
+   * after 가 문제를 돌려주면(장소가 책상의 .git 을 바꿨거나 컨테이너를 지웠는지 모름) 남은 명령을 돌리지 않고, 그 책상을 이 PC 의 git 으로 읽지 않는다(실패).
+   * 감싼 실행에서는 연결 폴더(borrow)를 붙이지 않는다 — 장소 안에서 이 PC 폴더에 닿는 길을 만들지 않게.
+   */
+  wrap?: (c: { run: string; cwd: string }) => { cli: string; args: string[]; after?: () => Promise<string | null> };
 };
 
 export type RefusalCode = ContextCode | "NO_POLICY" | "BAD_POLICY" | "NO_BASE" | "SETUP_FAILED";
@@ -110,7 +117,8 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
 
     // 연결해 온 폴더는 검사 도중 수정될 수 있다(막을 수 없다) — 전후 지문을 비교해 바뀌면 낯선 파일로 기록한다.
     const before = new Map<string, Map<string, string>>();
-    for (const name of policy.borrow) {
+    if (opts.wrap !== undefined && policy.borrow.length > 0) notes.push(`실행 장소 안에서는 연결 폴더를 붙이지 않았다(${policy.borrow.join(", ")}) — 장소가 이 PC 폴더에 닿지 않게`);
+    for (const name of opts.wrap === undefined ? policy.borrow : []) {
       const src = join(ctx.top, name);
       const dest = join(wt, name);
       if (existsSync(src) && !existsSync(dest)) {
@@ -124,25 +132,46 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
     const secrets = secretValues(opts.env);
     const mask = (s: string): string => maskSecrets(s, secrets);
     const results: { cmd: PolicyCommand; r: CommandResult; version: string }[] = [];
+    let placeProblem: string | null = null;
     for (const cmd of policy.commands) {
-      const r = await runCommand(cmd.run, wt, env, policy.timeoutSec, maxBytes);
-      results.push({ cmd, r, version: toolVersion(cmd.run, env) });
+      if (opts.wrap === undefined) {
+        const r = await runCommand(cmd.run, wt, env, policy.timeoutSec, maxBytes);
+        results.push({ cmd, r, version: toolVersion(cmd.run, env) });
+        continue;
+      }
+      // 실행 장소 안에서 돈다 — 이 PC 의 도구 버전은 그 안의 도구가 아니므로 적지 않는다(unknown).
+      const w = opts.wrap({ run: cmd.run, cwd: wt });
+      const r = await runArgv(w.cli, w.args, { cwd: tmpdir(), env, timeoutSec: policy.timeoutSec, maxBytes });
+      if (r.started && r.exitCode === 125) notes.push(`실행 장소 고장일 수 있다(${w.cli} 종료 코드 125 — 명령이 돌기 전에 장소가 실패): ${cmd.name}`);
+      results.push({ cmd, r, version: "unknown" });
+      placeProblem = w.after === undefined ? null : await w.after();
+      if (placeProblem !== null) {
+        notes.push(`실행 장소 문제 — 남은 명령을 돌리지 않고 책상을 이 PC 의 git 으로 읽지 않았다: ${placeProblem}`);
+        break;
+      }
     }
+    if (opts.wrap !== undefined) notes.push("실행 장소 안에서 검사했다(이 PC 셸 없이)");
 
     // 검사가 끝난 뒤 책상 상태: HEAD 가 그대로인가(검사 중 reset·커밋 차단), 낯선 파일, 연결한 폴더의 변경.
     const stray: string[] = [];
     let identityVerified = identityBefore;
-    try {
-      const headNow = git(wt, ["rev-parse", "HEAD"]).trim();
-      const treeNow = git(wt, ["rev-parse", "HEAD^{tree}"]).trim();
-      if (headNow !== ctx.headCommit || treeNow !== ctx.headTree) {
-        identityVerified = false;
-        stray.push(`(검사 중 HEAD 가 바뀜: ${headNow.slice(0, 12)})`);
-      }
-      stray.push(...strayPaths(wt, linked));
-    } catch (e) {
+    if (placeProblem !== null) {
+      // 장소가 책상의 .git 을 바꿨을 수 있다 — 이 PC 의 git 으로 읽으면 장소가 심은 설정을 이 PC 에서 실행하게 된다.
       identityVerified = false;
-      stray.push(`(검사 뒤 상태를 읽지 못함: ${(e as Error).message.slice(0, 80)})`);
+      stray.push(`(실행 장소 문제로 책상을 읽지 않음: ${placeProblem})`);
+    } else {
+      try {
+        const headNow = git(wt, ["rev-parse", "HEAD"]).trim();
+        const treeNow = git(wt, ["rev-parse", "HEAD^{tree}"]).trim();
+        if (headNow !== ctx.headCommit || treeNow !== ctx.headTree) {
+          identityVerified = false;
+          stray.push(`(검사 중 HEAD 가 바뀜: ${headNow.slice(0, 12)})`);
+        }
+        stray.push(...strayPaths(wt, linked));
+      } catch (e) {
+        identityVerified = false;
+        stray.push(`(검사 뒤 상태를 읽지 못함: ${(e as Error).message.slice(0, 80)})`);
+      }
     }
     for (const [name, snap] of before) {
       try {
@@ -214,6 +243,7 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
       `저장소 ${ctx.repo.localName} 루트 ${ctx.repo.rootCommit}`,
       `head ${ctx.headCommit} tree ${ctx.headTree}`,
       `정책 ${contract.source} ${contract.fingerprint}`,
+      ...(opts.wrap === undefined ? [] : ["실행 장소: 감싼 실행(이 PC 셸 없이) — 도구 버전은 그 안의 것이라 적지 않음"]),
       ...(tap.parsed ? [] : [`TAP 해석 실패: ${mask(tap.reason)}`]),
       ...(strayMasked.length > 0 ? [`낯선 파일: ${strayMasked.join(", ")}`] : []),
       "",

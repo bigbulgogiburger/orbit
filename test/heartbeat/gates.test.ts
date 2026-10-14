@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test, { after } from "node:test";
 import { type AdmissionRequest, REQUIRED_ADMISSIONS, admit, hasAdmission, registerAdmission } from "../../src/core/hooks.ts";
 import { applyApproval } from "../../src/approvals/approvals.ts";
+import { saveBrain } from "../../src/brains/registry.ts";
 import { listAudit } from "../../src/core/audit.ts";
 import { estopPath, estopState, setEstop, unattendedOf } from "../../src/heartbeat/index.ts";
 import { updateProject } from "../../src/org/projects.ts";
@@ -127,4 +128,26 @@ test("reject: 가리키는 곳이 없는(깨진) ESTOP 링크도 멈춤으로 �
   const s = estopState(w.home);
   assert.deepEqual([s.on, s.broken], [true, true], "깨진 링크를 ESTOP 없음으로 봤다");
   assert.equal(admit(w.app, req(w.project.id, "auto")).ok, false);
+});
+
+test("reject: 격리 실행 장소(docker)는 검사만 감싼다 — 무인 위임은 두뇌도 격리 장소에서 돌 때만, 정책 명령 루틴은 늘 무인 로컬 실행 허용 카드가 있어야 한다(4단 통합)", () => {
+  const w = world();
+  w.app.db.exec("CREATE TABLE exec_locations (id TEXT PRIMARY KEY, kind TEXT, name TEXT, config TEXT, isolated INTEGER)");
+  w.app.db.prepare("INSERT INTO exec_locations VALUES ('loc-1', 'docker', 'box', '{}', 1)").run();
+  w.app.db.prepare("UPDATE projects SET exec_location = 'box' WHERE id = ?").run(w.project.id);
+  const as = (kind: "watch" | "delegate" | "routine", brain: string | null) => admit(w.app, { ...req(w.project.id, "auto", kind), brain });
+  assert.deepEqual(as("watch", null), { ok: true }, "격리 장소에서 자동 검사가 막혔다");
+  saveBrain(w.app, { name: "boxed", kind: "fake", location: "box" }, "test");
+  saveBrain(w.app, { name: "here", kind: "fake" }, "test");
+  for (const brain of ["here", null, "no-such-brain"]) {
+    const a = as("delegate", brain);
+    assert.equal(a.ok === false && a.code, "no_isolated_executor", `두뇌(${brain})가 이 PC 에서 도는데 무인 위임이 열렸다`);
+  }
+  assert.deepEqual(as("delegate", "boxed"), { ok: true }, "두뇌도 격리 장소인데 무인 위임이 막혔다");
+  const rt = as("routine", null);
+  assert.equal(rt.ok === false && rt.code, "no_isolated_executor", "격리 장소만으로 정책 명령 루틴이 이 PC 에서 열렸다");
+  assert.deepEqual(admit(w.app, { ...req(w.project.id, "human", "delegate"), brain: "here" }), { ok: true }, "사람이 누른 위임까지 막았다");
+  unattendedCard(w);
+  assert.deepEqual(as("delegate", "here"), { ok: true }, "허용 카드를 적용했는데 위임이 막혔다");
+  assert.deepEqual(as("routine", null), { ok: true }, "허용 카드를 적용했는데 루틴이 막혔다");
 });

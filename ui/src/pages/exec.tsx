@@ -1,0 +1,289 @@
+// 실행 장소 — 두뇌·검사를 어디서 돌릴지 정해요. local(이 PC) · docker(컨테이너, 네트워크 없음 = 격리) · ssh(두뇌만 원격, 검사는 이 PC = 격리 아님).
+// 격리는 사람이 고르는 칸이 아니라 종류로 정해요. docker 장소를 고른 프로젝트만 사람 없는 자동 실행(하트비트)이 열려요.
+// 만들기·지우기·검진은 이 PC 전체 설정이라 owner 만, 프로젝트에 장소 고르기는 그 프로젝트의 관리자만(서버가 다시 막는다).
+import { useState } from "react";
+import { Container, Laptop, Server, ShieldAlert, ShieldCheck, Stethoscope, Trash2 } from "lucide-react";
+import { cn } from "cn";
+import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
+import { SpecForm } from "@/components/spec-form";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useApi } from "@/hooks/use-api";
+import { del, enc, post } from "@/lib/api";
+import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
+
+type Kind = "local" | "docker" | "ssh";
+type Location = {
+  id: string;
+  kind: Kind;
+  name: string;
+  config: { image?: string; network?: string; host?: string; user?: string | null; port?: number | null; remoteRoot?: string };
+  isolated: boolean;
+  createdAt: string | null;
+  builtin: boolean;
+  usedBy: { id: string; name: string }[];
+};
+type ToolDoctor = { tool: "docker" | "ssh"; ok: boolean; version: string | null; reason: string | null; at: string };
+type ProjectRow = { id: string; name: string; execLocation: string; kind: Kind | null; isolated: boolean; known: boolean };
+type Overview = { locations: Location[]; doctor: { docker: ToolDoctor | null; ssh: ToolDoctor | null }; projects: ProjectRow[] };
+type LocationDoctor = { location: string; kind: Kind; ok: boolean; reason: string | null };
+
+const KIND_TEXT: Record<Kind, string> = { local: "이 PC", docker: "컨테이너(docker)", ssh: "원격(ssh)" };
+const KIND_ICON: Record<Kind, typeof Laptop> = { local: Laptop, docker: Container, ssh: Server };
+const KIND_GRAD: Record<Kind, string> = {
+  local: "from-[#c9c4d8] to-[#9a94b0]",
+  docker: "from-[#4fa6f2] to-[#2fbf92]",
+  ssh: "from-[#ff9a6b] to-[#7c5cff]",
+};
+
+function summary(l: Location): string {
+  if (l.kind === "docker") return `${l.config.image ?? "?"} · 네트워크 없음`;
+  if (l.kind === "ssh") {
+    const who = l.config.user ? `${l.config.user}@` : "";
+    const port = l.config.port ? `:${l.config.port}` : "";
+    return `${who}${l.config.host ?? "?"}${port} · ${l.config.remoteRoot ?? "?"}`;
+  }
+  return "Orbit 이 도는 이 PC";
+}
+
+/** 격리 표시 — 색 + 글자 + 기호. */
+function Isolation({ kind, isolated }: { kind: Kind | null; isolated: boolean }) {
+  if (isolated)
+    return (
+      <Tone tone="ok">
+        <ShieldCheck className="size-3.5" aria-hidden="true" /> 격리
+      </Tone>
+    );
+  return (
+    <Tone tone={kind === "ssh" ? "warn" : "muted"}>
+      <ShieldAlert className="size-3.5" aria-hidden="true" /> {kind === "ssh" ? "격리 아님 · 검사는 이 PC" : "격리 아님"}
+    </Tone>
+  );
+}
+
+function ToolCard({ tool, d }: { tool: "docker" | "ssh"; d: ToolDoctor | null }) {
+  return (
+    <li className="flex flex-col gap-1.5 rounded-2xl bg-muted/50 px-3.5 py-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <b className="font-mono text-sm">{tool}</b>
+        {d === null ? <Tone tone="muted">— 아직 검진 안 함</Tone> : <StateBadge k={d.ok ? "pass" : "fail"} />}
+        {d && <When iso={d.at} className="ml-auto text-xs" />}
+      </div>
+      {d?.version && <p className="truncate font-mono text-xs text-muted-foreground">{d.version}</p>}
+      {d && !d.ok && d.reason && <p className="text-xs break-words text-bad">{d.reason}</p>}
+    </li>
+  );
+}
+
+function LocationRow({ l, owner, onChange }: { l: Location; owner: boolean; onChange: () => void }) {
+  const [doc, setDoc] = useState<LocationDoctor | null>(null);
+  const I = KIND_ICON[l.kind];
+  return (
+    <li className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:gap-3">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-2xl bg-linear-135 text-white shadow-sm", KIND_GRAD[l.kind])}>
+          <I className="size-5" aria-hidden="true" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <b className="truncate font-mono text-sm">{l.name}</b>
+            <span className="text-xs text-muted-foreground">{KIND_TEXT[l.kind]}</span>
+            {l.builtin && <Tone tone="muted">늘 있음</Tone>}
+          </div>
+          <p className="truncate font-mono text-xs text-muted-foreground" title={summary(l)}>
+            {summary(l)}
+          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+            <Isolation kind={l.kind} isolated={l.isolated} />
+            {l.usedBy.length > 0 ? (
+              <Tone tone="info">쓰는 프로젝트 {l.usedBy.length}</Tone>
+            ) : (
+              !l.builtin && <span className="text-muted-foreground">아직 고른 프로젝트 없음</span>
+            )}
+            {!l.builtin && <IdChip id={l.id} max="7rem" />}
+            {doc && <StateBadge k={doc.ok ? "pass" : "fail"} />}
+            {doc && !doc.ok && doc.reason && <span className="break-words text-bad">{doc.reason}</span>}
+          </div>
+        </div>
+      </div>
+      {owner && !l.builtin && (
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:justify-end">
+          <ActionButton size="sm" variant="secondary" className="rounded-full" onAct={() => post<LocationDoctor>(`/api/exec-locations/${enc(l.id)}/doctor`, {})} after={setDoc}>
+            <Stethoscope /> 검진
+          </ActionButton>
+          <ActionButton
+            size="sm"
+            variant="ghost"
+            className="rounded-full text-bad hover:text-bad"
+            onAct={() => del(`/api/exec-locations/${enc(l.id)}`)}
+            confirmTitle="실행 장소를 지울까요?"
+            confirm={l.usedBy.length > 0 ? `${l.name} 을 쓰는 프로젝트가 있어 지울 수 없어요 — 먼저 그 프로젝트의 장소를 바꾸세요.` : `실행 장소 ${l.name} 을 지웁니다.`}
+            confirmLabel="지우기"
+            danger
+            ok="지웠어요"
+            after={onChange}
+          >
+            <Trash2 /> 지우기
+          </ActionButton>
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** 프로젝트 한 줄 — 장소를 고르고 확인창으로 바꾼다. 확인창을 연 사이 그 프로젝트의 장소가 바뀌면 막는다. */
+function ProjectLocation({ p, locations, onChange }: { p: ProjectRow; locations: Location[]; onChange: () => void }) {
+  const [pick, setPick] = useState(p.execLocation);
+  const target = locations.find((l) => l.name === pick || l.id === pick);
+  const effect =
+    target === undefined ? "" : target.isolated ? "검사가 컨테이너(네트워크 없음) 안에서 돌고, 사람 없는 자동 실행(하트비트)이 열려요." : target.kind === "ssh" ? "두뇌는 원격에서, 검사는 이 PC 에서 돌아요 — 격리가 아니라 자동 실행은 열리지 않아요." : "이 PC 에서 돌아요 — 격리가 아니라 자동 실행은 열리지 않아요(무인 로컬 실행 카드가 없으면).";
+  return (
+    <li className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:gap-3">
+      <div className="min-w-0 flex-1">
+        <a href={`#/projects/${encodeURIComponent(p.id)}`} className="truncate text-sm font-semibold hover:underline">
+          {p.name}
+        </a>
+        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="font-mono text-muted-foreground">{p.execLocation}</span>
+          {p.known ? <Isolation kind={p.kind} isolated={p.isolated} /> : <Tone tone="bad">모르는 장소 · 격리 아님</Tone>}
+        </div>
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+        <NativeSelect size="sm" value={pick} onChange={(e) => setPick(e.target.value)} aria-label={`${p.name} 의 실행 장소`} className="min-w-[8rem]">
+          {!p.known && <NativeSelectOption value={p.execLocation}>{p.execLocation} (모름)</NativeSelectOption>}
+          {locations.map((l) => (
+            <NativeSelectOption key={l.id} value={l.name}>
+              {l.name} · {KIND_TEXT[l.kind]}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+        <ActionButton
+          size="sm"
+          className="rounded-full"
+          disabled={pick === p.execLocation || target === undefined}
+          freeze={() => ({ from: p.execLocation, to: pick })}
+          changed={(f) => f.from !== p.execLocation}
+          onAct={(f) => post(`/api/projects/${enc(p.id)}/exec-location`, { location: f.to })}
+          confirmTitle="실행 장소를 바꿀까요?"
+          confirm={
+            <>
+              <b>{p.name}</b> 의 실행 장소를 <b>{p.execLocation}</b> → <b>{pick}</b> 로 바꿔요. {effect}
+            </>
+          }
+          confirmLabel="바꾸기"
+          ok="바꿨어요"
+          after={onChange}
+        >
+          바꾸기
+        </ActionButton>
+      </div>
+    </li>
+  );
+}
+
+function AddLocation({ onDone }: { onDone: () => void }) {
+  const create = async (body: unknown, name: string) => {
+    await post("/api/exec-locations", body);
+    toast(`만들었어요: ${name}`, "ok");
+    onDone();
+  };
+  return (
+    <Tabs defaultValue="docker" className="gap-4">
+      <TabsList className="h-auto max-w-full flex-wrap justify-start">
+        <TabsTrigger value="docker">docker · 격리</TabsTrigger>
+        <TabsTrigger value="ssh">ssh · 원격 두뇌</TabsTrigger>
+      </TabsList>
+      <TabsContent value="docker" className="space-y-3">
+        <p className="text-xs text-pretty text-muted-foreground">두뇌와 검사가 둘 다 컨테이너 안에서, 네트워크 없이 돌아요(--network none). 이 PC 에 docker 가 있어야 해요.</p>
+        <SpecForm
+          submitLabel="docker 장소 만들기"
+          fields={[
+            { name: "name", label: "이름", placeholder: "box", required: true, mono: true, hint: "영어 소문자로 시작하는 2~40자" },
+            { name: "image", label: "이미지", placeholder: "node:22-bookworm", required: true, mono: true },
+          ]}
+          onSubmit={async (v) => create({ kind: "docker", name: v.name, config: { image: v.image } }, String(v.name))}
+        />
+      </TabsContent>
+      <TabsContent value="ssh" className="space-y-3">
+        <p className="text-xs text-pretty text-muted-foreground">
+          두뇌만 원격에서 돌고 검사는 이 PC 에서 돌아요 — 격리가 아니에요. 원격 저장소에 같은 커밋이 있어야 하고, 암호 질문 없이(BatchMode) 접속돼야 해요.
+        </p>
+        <SpecForm
+          columns={2}
+          submitLabel="ssh 장소 만들기"
+          fields={[
+            { name: "name", label: "이름", placeholder: "build-box", required: true, mono: true },
+            { name: "host", label: "호스트", placeholder: "build.example.com", required: true, mono: true },
+            { name: "user", label: "사용자", placeholder: "dev", mono: true },
+            { name: "port", label: "포트", type: "number", placeholder: "22" },
+            { name: "remoteRoot", label: "원격 저장소 경로", placeholder: "/srv/repo", required: true, mono: true, wide: true },
+          ]}
+          onSubmit={async (v) => create({ kind: "ssh", name: v.name, config: { host: v.host, user: v.user, port: v.port, remoteRoot: v.remoteRoot } }, String(v.name))}
+        />
+      </TabsContent>
+    </Tabs>
+  );
+}
+
+export function ExecPage() {
+  const session = useStore(sessionStore);
+  const q = useApi<Overview>("/api/exec-locations");
+  if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
+  if (!q.data || !session) return <PageSkeleton />;
+  const owner = session.person.role === "owner";
+  const refresh = () => {
+    q.reload();
+    bumpChange();
+  };
+  const { locations, doctor, projects } = q.data;
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="실행 장소"
+        description="두뇌와 검사를 어디서 돌릴지 정해요. docker 에 둔 프로젝트만 사람 없는 자동 실행이 열려요 — 격리는 종류로 정하고, 사람이 고르는 칸이 아니에요."
+      />
+      <Notice tone="info" icon={<ShieldCheck className="size-4" aria-hidden="true" />}>
+        <b>docker</b> = 두뇌·검사 둘 다 컨테이너 안(네트워크 없음) → 격리. <b>ssh</b> = 두뇌만 원격, 검사는 이 PC → 격리 아님. <b>local</b> = 이 PC → 격리 아님.
+      </Notice>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0 space-y-6">
+          <Section title="장소" description={`${locations.length}곳 · local 은 늘 있어요`} bodyClassName="px-2 pb-2">
+            <ul className="divide-y divide-border/50">
+              {locations.map((l) => (
+                <LocationRow key={l.id} l={l} owner={owner} onChange={refresh} />
+              ))}
+            </ul>
+          </Section>
+          <Section title="프로젝트별 실행 장소" description="바꾸면 그 프로젝트의 검사·자동 실행 자리가 바뀌어요(프로젝트 관리자만)" bodyClassName="px-2 pb-2">
+            {projects.length === 0 ? (
+              <EmptyState compact title="프로젝트가 아직 없어요" hint="저장소를 붙이면 여기서 실행 장소를 고를 수 있어요." />
+            ) : (
+              <ul className="divide-y divide-border/50">
+                {projects.map((p) => (
+                  <ProjectLocation key={`${p.id}:${p.execLocation}`} p={p} locations={locations} onChange={refresh} />
+                ))}
+              </ul>
+            )}
+          </Section>
+        </div>
+        <div className="min-w-0 space-y-6">
+          <Section title="도구 검진" description="docker·ssh 가 이 PC 에 있고 답하는지 — 장소의 '검진' 으로 다시 재요">
+            <ul className="space-y-2">
+              <ToolCard tool="docker" d={doctor.docker} />
+              <ToolCard tool="ssh" d={doctor.ssh} />
+            </ul>
+          </Section>
+          {owner ? (
+            <Section title="새 장소">
+              <AddLocation onDone={refresh} />
+            </Section>
+          ) : (
+            <Section title="새 장소">
+              <p className="text-sm text-pretty text-muted-foreground">실행 장소는 이 PC 전체 설정이라 owner 만 만들고 지워요.</p>
+            </Section>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

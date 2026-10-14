@@ -61,6 +61,8 @@ export type BrainRun = {
   sessionKey: string | null;
   model: string | null;
   error: string | null;
+  /** 실패의 갈래(있을 때만) — auth(키·권한) · bad_request(요청이 틀림) · transient(일시 오류 — 다시 해 볼 만함). 재시도 판단용. */
+  errorFamily?: "auth" | "bad_request" | "transient" | null;
   /** 가린(비밀 제거) 원문 로그 — 영수증 옆에 남긴다. */
   log: string;
 };

@@ -1,0 +1,81 @@
+// 실행 장소 도구 건강검진 — docker·ssh 가 이 PC 에 있고 답하는지. 없는 도구를 "가능"으로 보이지 않는다(실패·시간 초과·이상한 답은 모두 사용 불가).
+// 실행과 같은 방법(셸 없이, PATH 에서만 찾은 실행 파일)으로 묻는다 — 검진은 되는데 실행은 못 하는 엇갈림이 없게. 결과는 표에 남겨 화면에 보인다.
+import { tmpdir } from "node:os";
+import type { App } from "../core/app.ts";
+import { audit } from "../core/audit.ts";
+import { all, run } from "../core/db.ts";
+import { runArgv } from "../runner/proc.ts";
+import { childEnv } from "../runner/secrets.ts";
+import { type ExecLocation, ensureExec, getLocation } from "./store.ts";
+
+export const EXEC_TOOLS = ["docker", "ssh"] as const;
+export type ExecTool = (typeof EXEC_TOOLS)[number];
+export type ToolDoctor = { tool: ExecTool; ok: boolean; version: string | null; reason: string | null; at: string };
+export type LocationDoctor = { location: string; kind: ExecLocation["kind"]; ok: boolean; reason: string | null; tool: ToolDoctor | null };
+
+export const DOCTOR_TIMEOUT_SEC = 20;
+
+const firstLine = (s: string): string =>
+  (s.split(/\r?\n/).find((l) => l.trim() !== "") ?? "")
+    .replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ")
+    .trim()
+    .slice(0, 200);
+
+/** 도구 하나를 묻는다(20초 제한). docker 는 서버(데몬) 버전까지 받아야 사용 가능이다. */
+export async function checkTool(app: App, tool: ExecTool): Promise<ToolDoctor> {
+  const at = (): string => app.now().toISOString();
+  const env = childEnv(app.env);
+  const args = tool === "docker" ? ["version", "--format", "{{.Server.Version}}"] : ["-V"];
+  const r = await runArgv(tool, args, { cwd: tmpdir(), env, timeoutSec: DOCTOR_TIMEOUT_SEC, maxBytes: 64 * 1024 });
+  const no = (reason: string): ToolDoctor => ({ tool, ok: false, version: null, reason, at: at() });
+  if (!r.started) return no(`설치 안 됨 — ${tool} 를 PATH 에서 찾지 못했다`);
+  if (r.timedOut) return no(`${DOCTOR_TIMEOUT_SEC}초 안에 답이 없다`);
+  if (tool === "docker") {
+    const v = firstLine(r.stdout);
+    if (r.exitCode !== 0) {
+      const err = firstLine(r.stderr);
+      return no(/daemon|connect|pipe|socket|server/i.test(err) ? `데몬 꺼짐 — ${err || "서버에 닿지 못했다"}` : `실패(종료 코드 ${String(r.exitCode)}) — ${err || "출력 없음"}`);
+    }
+    if (!/^\d+\.\d+/.test(v)) return no(`알 수 없는 답 — 서버 버전을 읽지 못했다${v === "" ? "" : `: ${v}`}`);
+    return { tool, ok: true, version: v, reason: null, at: at() };
+  }
+  // ssh -V 는 버전을 stderr 에 쓴다.
+  const v = firstLine(`${r.stderr}\n${r.stdout}`);
+  if (r.exitCode !== 0) return no(`실패(종료 코드 ${String(r.exitCode)}) — ${v || "출력 없음"}`);
+  if (v === "") return no("알 수 없는 답 — 버전을 읽지 못했다");
+  return { tool, ok: true, version: v, reason: null, at: at() };
+}
+
+/** 검진하고 결과를 남긴다. */
+export async function doctorTool(app: App, tool: ExecTool, actor: string): Promise<ToolDoctor> {
+  ensureExec(app);
+  const d = await checkTool(app, tool);
+  run(
+    app.db,
+    "INSERT INTO exec_doctor (tool, ok, version, reason, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(tool) DO UPDATE SET ok = excluded.ok, version = excluded.version, reason = excluded.reason, at = excluded.at",
+    d.tool, d.ok ? 1 : 0, d.version, d.reason, d.at,
+  );
+  audit(app, actor, "exec.doctor", tool, { ok: d.ok });
+  app.bus.emit("exec", {});
+  return d;
+}
+
+/** 실행 장소 하나의 검진 — local 은 늘 쓸 수 있다(이 PC). */
+export async function doctorLocation(app: App, key: string, actor: string): Promise<LocationDoctor> {
+  const loc = getLocation(app, key);
+  if (loc.kind === "local") return { location: loc.name, kind: loc.kind, ok: true, reason: null, tool: null };
+  const tool = await doctorTool(app, loc.kind, actor);
+  return { location: loc.name, kind: loc.kind, ok: tool.ok, reason: tool.reason, tool };
+}
+
+/** 마지막 검진 결과(검진하지 않은 도구는 null — 화면에 "아직 검진 안 함", 가능으로 보이지 않는다). */
+export function lastDoctor(app: App): Record<ExecTool, ToolDoctor | null> {
+  ensureExec(app);
+  const out: Record<ExecTool, ToolDoctor | null> = { docker: null, ssh: null };
+  for (const r of all<Record<string, unknown>>(app.db, "SELECT * FROM exec_doctor")) {
+    const tool = String(r.tool);
+    if (tool !== "docker" && tool !== "ssh") continue;
+    out[tool] = { tool, ok: Number(r.ok) === 1, version: r.version === null ? null : String(r.version), reason: r.reason === null ? null : String(r.reason), at: String(r.at) };
+  }
+  return out;
+}

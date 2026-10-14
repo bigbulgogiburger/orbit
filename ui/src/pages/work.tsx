@@ -14,6 +14,7 @@ import { absTime } from "@/lib/format";
 import { PRIORITY, WORK, WORK_BOARD, WORK_KIND, WORK_NEXT } from "@/lib/labels";
 import { bumpChange, openCreate } from "@/lib/store";
 import type { Run, WorkDetail, WorkItem } from "@/lib/types";
+import { TrackerNote } from "@/pages/trackers";
 
 type View = "list" | "board";
 function loadView(): View {
@@ -409,6 +410,7 @@ export function WorkItemPage({ id }: { id: string }) {
           </>
         }
       />
+      {w.source !== "local" && <TrackerNote workId={w.id} />}
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Section title="내용">
           {w.body ? <Prose text={w.body} /> : <p className="text-sm text-muted-foreground">설명 없음</p>}

@@ -1,5 +1,6 @@
 // 시험용 두뇌 — 실제 모델 없이 정해진 시나리오대로 움직인다(시험·데모·UAT 용). 화면에는 늘 "시험용"으로 보인다.
 // options.scenario: ok(답만) · edit(파일 고침) · fail(실패) · hang(무활동) · truncate(최종 결과 없음) · slow(지연 뒤 완료)
+//   · deny(쓰기를 시도했다가 거부당하고 아무것도 쓰지 않음 — 읽기 전용 확인 시험용)
 // options.edits: [{path, content}] — 작업공간 안 상대 경로만. options.usdPerRun: 비용(예산 시험용, 기본 0.01).
 // options.reply: 완료 때 낼 최종 글(정해진 답이 필요한 시험 — 스킬 요약 등, 24KB 까지). 없으면 기본 문장.
 import { existsSync, lstatSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
@@ -14,12 +15,15 @@ const sleep = (ms: number, signal?: AbortSignal): Promise<boolean> =>
     signal?.addEventListener("abort", () => (clearTimeout(t), res(false)), { once: true });
   });
 
+/** `.git` 을 가리킬 수 있는 칸인가 — Windows 는 대소문자(`.GIT`)·끝 점/공백(`.git.`)·8.3 짧은 이름(`GIT~1`)도 같은 곳이다. */
+const gitAlias = (part: string): boolean => part.replace(/[. ]+$/, "").toLowerCase() === ".git" || /~\d/.test(part);
+
 /** 작업공간 밖을 가리키는 경로는 거절한다. 글자뿐 아니라 실제 경로(링크·junction 을 따라간 곳)로도 본다. */
 export function insideWorkspace(cwd: string, rel: string): string | null {
-  if (typeof rel !== "string" || rel === "" || isAbsolute(rel) || rel.includes("\0")) return null;
+  if (typeof rel !== "string" || rel === "" || isAbsolute(rel) || rel.includes("\0") || rel.includes(":")) return null; // `:` = 드라이브·대체 스트림
   const abs = resolve(cwd, rel);
   const r = relative(cwd, abs);
-  if (r === "" || r.startsWith("..") || isAbsolute(r) || r.split(/[\\/]/).includes(".git")) return null;
+  if (r === "" || r.startsWith("..") || isAbsolute(r) || r.split(/[\\/]/).some(gitAlias)) return null;
   let real: string;
   try {
     real = realpathSync(cwd);
@@ -55,7 +59,7 @@ export function insideWorkspace(cwd: string, rel: string): string | null {
   return abs;
 }
 
-const SCENARIOS: readonly string[] = ["ok", "edit", "fail", "hang", "truncate", "slow"];
+const SCENARIOS: readonly string[] = ["ok", "edit", "fail", "hang", "truncate", "slow", "deny"];
 
 export const fakeAdapter: BrainAdapter = {
   kind: "fake",
@@ -78,6 +82,17 @@ export const fakeAdapter: BrainAdapter = {
     if (scenario === "truncate") return { ...emptyRun("unparseable", "최종 결과 이벤트가 없다"), events: 3 };
     if (scenario === "fail") {
       return { ...emptyRun("failed", "시험용 두뇌가 실패를 보고했다"), providerStopped: true, usage: { in: 50, out: 5, cacheRead: 0, cacheWrite: 0 }, usageComplete: true, cost: { usd, status: "estimated" } };
+    }
+    if (scenario === "deny") {
+      // 읽기 전용 두뇌 흉내: 쓰기 도구를 부르고 권한 오류로 거부당한다(아무것도 쓰지 않는다).
+      const targets = (Array.isArray(p.options.edits) ? (p.options.edits as { path: unknown }[]).map((e) => String(e.path)) : ["ORBIT_FAKE.md"]).slice(0, 20);
+      for (const t of targets) {
+        task.onEvent?.({ kind: "tool", text: `write ${t}`, at: now() });
+        task.onEvent?.({ kind: "error", text: `거부(permission denied): 읽기 전용이라 ${t} 에 쓸 수 없다`, at: now() });
+      }
+      const text = `시험용 두뇌: 쓰기 ${targets.length}번이 거부됐다`;
+      task.onEvent?.({ kind: "text", text, at: now() });
+      return { ...emptyRun("completed", ""), error: null, exitCode: 0, finalText: text, events: 2 + 2 * targets.length, providerStopped: true, model: "fake", log: `fake scenario=deny\n${text}\n`, usage: { in: 120, out: 30, cacheRead: 0, cacheWrite: 0 }, usageComplete: true, cost: { usd, status: "estimated" } };
     }
     const changed: string[] = [];
     // 읽기 전용 프로필은 쓰지 않는다 — 쓰라는 시나리오면 완료로 치지 않는다(fail-closed).

@@ -47,7 +47,8 @@ function october() {
   // 공수: 10월 120분 확정 + 30분 미확정
   addTimeEntry(w.app, { projectId: w.project.id, personId: w.approver.id, minutes: 120, date: "2026-10-15" }, "test");
   to(w, "2026-11-05T00:00:00.000Z");
-  approveAndApply(w.app, requestTimeConfirm(w.app, { projectId: w.project.id, month: "2026-10" }, "test"), w.approver);
+  // 승인자의 공수는 다른 사람(owner)이 확정한다 — 자기 확정 금지.
+  approveAndApply(w.app, requestTimeConfirm(w.app, { projectId: w.project.id, month: "2026-10" }, "test"), w.owner);
   addTimeEntry(w.app, { projectId: w.project.id, personId: w.approver.id, minutes: 30, date: "2026-10-16" }, "test");
   return { w, a, b, c, d, e, f };
 }

@@ -27,6 +27,9 @@ import { BudgetPage } from "@/pages/budget";
 import { MemoryPage } from "@/pages/memory";
 import { SkillsPage } from "@/pages/skills";
 import { SismPage } from "@/pages/sism";
+import { ExecPage } from "@/pages/exec";
+import { ChannelsPage } from "@/pages/channels";
+import { TrackersPage } from "@/pages/trackers";
 
 const TITLES: Record<string, string> = {
   home: "홈",
@@ -99,6 +102,12 @@ function pageOf(r: RouteMatch): ReactNode {
       return <SkillsPage />;
     case "sism":
       return <SismPage tab={r.query.get("tab") ?? ""} />;
+    case "exec":
+      return <ExecPage />;
+    case "channels":
+      return <ChannelsPage />;
+    case "trackers":
+      return <TrackersPage />;
     default:
       return <NotFound />;
   }

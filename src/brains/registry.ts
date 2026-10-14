@@ -5,8 +5,8 @@ import { audit } from "../core/audit.ts";
 import { all, jsonCol, migrate, one, run } from "../core/db.ts";
 import { OrbitError, intIn, oneOfValue, text } from "../core/errors.ts";
 import { forwardBlockReason } from "../runner/secrets.ts";
-import { BARE_COMMAND, SAFE_ARG } from "./stream.ts";
-import { BRAIN_KINDS, type BrainKind, type BrainProbe, type BrainProfile, type BrainRun, type BrainTask, emptyRun } from "./types.ts";
+import { BARE_COMMAND, type CommandWrap, SAFE_ARG, commandWrapScope } from "./stream.ts";
+import { BRAIN_KINDS, type BrainKind, type BrainOutcome, type BrainProbe, type BrainProfile, type BrainRun, type BrainTask, emptyRun } from "./types.ts";
 
 export type BrainAdapter = {
   kind: BrainKind;
@@ -114,17 +114,71 @@ export function deleteBrain(app: App, name: string, actor: string): void {
   app.bus.emit("brain", { id: name });
 }
 
+// ── 실행 장소(ORB-33) — location ≠ local 인 두뇌는 exec 모듈이 등록한 감싸개로만 돈다. 없거나 모르는 장소면 돌리지 않는다(HOLD). ──
+/**
+ * 장소에서 한 번 돌리기 — wrap 은 두뇌가 띄우는 명령을 바꿔 끼우고, finish 는 두뇌가 끝난 뒤(던져도) 부른다:
+ * 장소에 남은 것(컨테이너)을 멈추고 작업공간을 확인한다. stopped=false 면 공급자가 멈췄는지 모름(HOLD), problem 이 있으면 결과를 믿지 않는다.
+ */
+export type LocationRun = { wrap: CommandWrap; finish?: (outcome: BrainOutcome) => Promise<{ stopped: boolean; problem: string | null }> };
+/** 장소 이름·작업공간 → 그 장소에서 돌리는 방법, 또는 돌리면 안 되는 이유. */
+export type LocationWrapper = (app: App, location: string, cwd: string) => LocationRun | { hold: string };
+let locationWrapper: LocationWrapper | null = null;
+export function registerLocationWrapper(fn: LocationWrapper): void {
+  if (locationWrapper !== null) throw new Error("실행 장소 감싸개가 이미 있다");
+  locationWrapper = fn;
+}
+/** Orbit 프로세스 안에서 도는 두뇌 — 명령을 띄우지 않으니 실행 장소를 거칠 수 없다. */
+const IN_PROCESS_KINDS: ReadonlySet<BrainKind> = new Set(["fake", "orbit"]);
+
 /** 두뇌를 돌린다. 어댑터가 없거나, 최근(10분 안) 건강검진이 통과(pass·warn)하지 않았으면 unavailable(→ HOLD). */
 export async function runBrain(app: App, profile: BrainProfile, task: BrainTask): Promise<BrainRun> {
   const a = ADAPTERS.get(profile.kind);
   if (a === undefined) return emptyRun("unavailable", `이 두뇌 종류의 어댑터가 없다: ${profile.kind}`);
+  let place: LocationRun | undefined;
+  if (profile.location !== "local") {
+    if (IN_PROCESS_KINDS.has(profile.kind)) return emptyRun("unavailable", `${profile.kind} 두뇌는 Orbit 안에서 돌아 실행 장소(${profile.location})를 거칠 수 없다`);
+    let w: LocationRun | { hold: string };
+    try {
+      w = locationWrapper === null ? { hold: `실행 장소 기능이 없어 ${profile.location} 에서 돌릴 수 없다` } : locationWrapper(app, profile.location, task.cwd);
+    } catch (e) {
+      w = { hold: `실행 장소를 준비하지 못했다: ${(e as Error).message}` };
+    }
+    if ("hold" in w) return emptyRun("unavailable", w.hold);
+    place = w;
+  }
   const pr = await probeBrain(app, profile);
   if (pr.status !== "pass" && pr.status !== "warn") return emptyRun("unavailable", `건강검진을 통과하지 못했다(${pr.status}) — 시스템 화면에서 두뇌를 확인하세요`);
-  try {
-    return await a.run(profile, task, app.env);
-  } catch (e) {
-    return emptyRun("crash", `두뇌 실행 중 오류: ${(e as Error).message}`);
+  if (place === undefined) {
+    try {
+      return await a.run(profile, task, app.env);
+    } catch (e) {
+      return emptyRun("crash", `두뇌 실행 중 오류: ${(e as Error).message}`);
+    }
   }
+  let used = 0;
+  const inner = place.wrap;
+  const counted: CommandWrap = (c) => {
+    used++;
+    return inner(c);
+  };
+  let r: BrainRun;
+  try {
+    r = await commandWrapScope.run(counted, () => a.run(profile, task, app.env));
+  } catch (e) {
+    r = emptyRun("crash", `두뇌 실행 중 오류: ${(e as Error).message}`);
+  }
+  // 장소 정리·확인은 결과와 상관없이 한다 — 시간 초과로 docker 명령만 끊겨도 컨테이너는 계속 돌 수 있다.
+  let f: { stopped: boolean; problem: string | null };
+  try {
+    f = place.finish === undefined ? { stopped: true, problem: null } : await place.finish(r.outcome);
+  } catch (e) {
+    f = { stopped: false, problem: `실행 장소를 정리하지 못했다: ${(e as Error).message}` };
+  }
+  // 실행 장소를 한 번도 거치지 않고 끝난 결과는 믿지 않는다(이 PC 에서 돈 것일 수 있다).
+  if (used === 0) return emptyRun("unavailable", `실행 장소(${profile.location})를 거치지 않고 끝났다 — 결과를 믿지 않는다`, r.log);
+  const stopped: true | "unknown" = f.stopped && r.providerStopped === true ? true : "unknown";
+  if (f.problem !== null) return { ...emptyRun("failed", `실행 장소(${profile.location}) 문제 — 결과를 믿지 않는다: ${f.problem}`, r.log), providerStopped: stopped };
+  return { ...r, providerStopped: stopped };
 }
 
 const probeCache = new Map<string, { probe: BrainProbe; at: number }>(); // at = 이 데몬 시계(app.now)로 잰 검진 시각

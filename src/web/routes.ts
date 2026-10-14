@@ -7,3 +7,6 @@ import "./api/memory.ts";
 import "./api/skills.ts";
 import "./api/merge.ts";
 import "./api/sism.ts";
+import "./api/exec.ts";
+import "./api/gateway.ts";
+import "./api/tracker.ts";

@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 import { listAudit } from "../../src/core/audit.ts";
 import { run } from "../../src/core/db.ts";
 import { OrbitError } from "../../src/core/errors.ts";
-import { BUILTIN_BRAINS, deleteBrain, ensureBrains, getBrain, listBrains, parseProfile, probeBrain, saveBrain } from "../../src/brains/index.ts";
+import { BUILTIN_BRAINS, type BrainKind, deleteBrain, ensureBrains, getBrain, listBrains, parseProfile, probeBrain, saveBrain } from "../../src/brains/index.ts";
 import { cleanupDirs, fakeCli, memApp, profile, tmpDir } from "./helpers.ts";
 
 after(cleanupDirs);
@@ -203,13 +203,23 @@ test("reject: DB 에 직접 들어간 위험한 프로필도 꺼낼 때 다시 �
   assert.throws(() => getBrain(app, "sneaky"), code("BAD_INPUT"));
 });
 
-test("probe: 어댑터가 없는 종류(hermes·orbit)는 fail", async () => {
+test("probe: 어댑터가 없는 종류는 fail(NO_ADAPTER)", async () => {
   const app = memApp();
-  for (const name of ["hermes", "orbit"]) {
-    const p = await probeBrain(app, getBrain(app, name), true);
-    assert.equal(p.status, "fail", name);
-    assert.ok(p.checks.some((c) => c.code === "NO_ADAPTER" && c.level === "error"), name);
-  }
+  // 다섯 종류 모두 어댑터가 생겼다(hermes·orbit 은 ORB-33) — 어댑터 없는 길은 등록되지 않은 종류로 본다.
+  const ghost = { ...getBrain(app, "fake"), name: "ghost", kind: "ghost" as unknown as BrainKind };
+  const p = await probeBrain(app, ghost, true);
+  assert.equal(p.status, "fail");
+  assert.ok(p.checks.some((c) => c.code === "NO_ADAPTER" && c.level === "error"));
+});
+
+test("probe: hermes(실행 파일 없음)·내장 orbit(모델 이름 없음 — 하드코딩하지 않는다)은 fail", async () => {
+  const app = memApp();
+  const h = await probeBrain(app, { ...getBrain(app, "hermes"), name: "h-missing", cli: "orbit-no-such-hermes-zz9" }, true);
+  assert.equal(h.status, "fail");
+  assert.ok(h.checks.some((c) => c.code === "NOT_INSTALLED" && c.level === "error"));
+  const o = await probeBrain(app, getBrain(app, "orbit"), true);
+  assert.equal(o.status, "fail");
+  assert.ok(o.checks.some((c) => c.code === "CONFIG" && c.level === "error" && /모델/.test(c.message)));
 });
 
 test("probe: PATH 에 없는 CLI 는 fail(사용 불가) — claude·codex 모두", async () => {

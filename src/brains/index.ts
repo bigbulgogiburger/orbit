@@ -2,11 +2,15 @@
 import { claudeAdapter } from "./claude.ts";
 import { codexAdapter } from "./codex.ts";
 import { fakeAdapter } from "./fake.ts";
+import { hermesAdapter } from "./hermes.ts";
+import { orbitAdapter } from "./orbit.ts";
 import { registerAdapter } from "./registry.ts";
 
 registerAdapter(claudeAdapter);
 registerAdapter(codexAdapter);
 registerAdapter(fakeAdapter);
+registerAdapter(hermesAdapter);
+registerAdapter(orbitAdapter);
 
 export * from "./registry.ts";
 export * from "./types.ts";

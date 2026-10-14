@@ -1,0 +1,575 @@
+// 외부 트래커(GitHub Issues·GitLab) → 일감. 원본 규칙(D-007 2026-10-13 변경, 명세 §5.4):
+//  · 트래커가 있는 일감의 제목·본문·외부 상태(열림·닫힘)는 트래커가 원본 — 가져올 때마다 사본 칸을 덮어쓴다(Orbit 에서는 읽기만).
+//  · Orbit 은 실행 칸(담당·run·체크아웃·Orbit 상태)만 가진다. 외부가 닫혀도 Orbit 상태는 자동으로 바꾸지 않고 알림만.
+//  · Orbit 쪽 상태를 트래커로 자동 역동기화하지 않는다 — 댓글은 사람이 누를 때만(commentOnWork).
+//  · 외부 본문은 자료다: 제어·방향 문자를 빼고 64KB 로 자른다. 실행하지 않고, 화면은 글자로만 보인다.
+//  · 토큰: GitHub 은 gh 자체 인증(Orbit 은 토큰을 모른다). GitLab 은 환경변수 **이름**만 저장하고 값은 HTTP 머리로만 쓴다(DB·감사·오류에 없음).
+import { type App, newId } from "../core/app.ts";
+import { audit, ensureAudit } from "../core/audit.ts";
+import { all, jsonCol, migrate, one, run, tx } from "../core/db.ts";
+import { OrbitError, idOf, intIn, oneOfValue, text } from "../core/errors.ts";
+import { registerTickTask } from "../core/hooks.ts";
+import { ensureNotify, notify } from "../notify/notify.ts";
+import { getProject } from "../org/projects.ts";
+import { ensureOrg } from "../org/schema.ts";
+import { getWork } from "../org/work.ts";
+import { maskSecrets, readSecret, secretValues } from "../runner/secrets.ts";
+import { commentIssue, isRepo, listOpenIssues, viewIssue } from "./github.ts";
+import { fetchIssues, isProjectPath, normalizeBaseUrl, postNote } from "./gitlab.ts";
+import type { ExtIssue, FetchOutcome } from "./types.ts";
+
+export const TRACKER_KINDS = ["github", "gitlab"] as const;
+export type TrackerKind = (typeof TRACKER_KINDS)[number];
+export const BODY_MAX_BYTES = 64 * 1024;
+export const TITLE_MAX = 200;
+export const DEFAULT_INTERVAL_MIN = 15;
+/** 목록에서 사라진 열린 이슈를 한 번에 몇 개까지 하나씩 확인하나(GitHub — 닫혔는지 확인된 것만 닫힘으로 적는다). */
+export const VIEW_LIMIT = 20;
+/** GitLab 토큰 환경변수 이름 — Orbit 이 읽는 비밀은 ORBIT_ 로 시작하는 이름뿐이다(runner/secrets.ts readSecret). */
+const TOKEN_ENV = /^ORBIT_[A-Z0-9_]{1,60}$/;
+
+export type SyncStatus = "ok" | "unavailable" | "failed";
+export type SyncResult = {
+  trackerId: string;
+  status: SyncStatus;
+  at: string;
+  created: number;
+  updated: number;
+  closed: number;
+  reopened: number;
+  unchanged: number;
+  skipped: number;
+  truncated: boolean;
+  message: string;
+};
+
+export type Tracker = {
+  id: string;
+  projectId: string;
+  kind: TrackerKind;
+  /** 외부 참조 앞부분 — "github:owner/name" · "gitlab:host/group/proj". 일감 externalRef = sourceKey + "#번호". */
+  sourceKey: string;
+  /** 사람이 읽는 이름 — owner/name · host/group/proj. */
+  display: string;
+  config: { repo?: string; baseUrl?: string; projectPath?: string };
+  tokenEnv: string | null;
+  /** 토큰 환경변수가 지금 이 프로세스에 있는가(값은 보이지 않는다). */
+  tokenPresent: boolean;
+  intervalMin: number;
+  lastSyncAt: string | null;
+  lastAttemptAt: string | null;
+  lastResult: SyncResult | null;
+  counts: { open: number; closed: number };
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+};
+
+export function ensureTracker(app: App): void {
+  ensureAudit(app);
+  ensureOrg(app);
+  ensureNotify(app);
+  migrate(app.db, "tracker", [
+    `CREATE TABLE trackers (
+       id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id),
+       kind TEXT NOT NULL CHECK (kind IN ('github','gitlab')), source_key TEXT NOT NULL, config TEXT NOT NULL,
+       token_env TEXT, interval_min INTEGER NOT NULL DEFAULT 15 CHECK (interval_min BETWEEN 5 AND 1440),
+       last_sync_at TEXT, last_attempt_at TEXT, cursor TEXT, last_result TEXT,
+       created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1,
+       UNIQUE (project_id, source_key));
+     CREATE TABLE tracker_items (
+       work_item_id TEXT PRIMARY KEY REFERENCES work_items(id), tracker_id TEXT NOT NULL, number INTEGER NOT NULL, url TEXT,
+       external_state TEXT NOT NULL CHECK (external_state IN ('open','closed')), external_updated_at TEXT,
+       synced_at TEXT NOT NULL, closed_at TEXT);
+     CREATE INDEX tracker_items_tracker ON tracker_items(tracker_id, external_state);`,
+    // 목록에서 사라진 이슈를 마지막으로 열어 본 때 — 열어 볼 수 없는 이슈(지워짐 등)가 확인 칸을 늘 차지하지 않게 돌려 가며 본다.
+    "ALTER TABLE tracker_items ADD COLUMN checked_at TEXT;",
+  ]);
+}
+
+// ── 외부 글 다듬기(자료) ─────────────────────────────────
+
+const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g;
+/** 보이는 순서를 뒤집거나 숨는 글자(방향 제어·폭 없는 공백·BOM 등) — 제목·본문 눈속임에 쓰인다(core/errors.ts 와 같은 목록). */
+const INVISIBLE = /[\u00ad\u115f\u1160\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\u3164\ufeff\uffa0]/g;
+/** 짝 없는 대리 문자 — 저장·화면에서 깨진다. */
+const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+const CUT_NOTE = "\n\n…(트래커 본문이 64KB 를 넘어 여기서 잘랐다 — 전체는 트래커에서 보세요)";
+
+/** UTF-16 길이 max 안에서 자른다(대리 문자 쌍은 쪼개지 않는다). 잘랐으면 끝에 …. */
+function clip(s: string, max: number): string {
+  if (s.length <= max) return s;
+  let out = "";
+  for (const ch of s) {
+    if (out.length + ch.length > max - 1) break;
+    out += ch;
+  }
+  return `${out}…`;
+}
+
+/** 외부 본문 → 저장할 사본: 줄바꿈 맞춤, 제어·숨은 문자 제거, UTF-8 64KB 상한(넘으면 자르고 그 사실을 끝에 적는다). */
+export function cleanBody(s: string): string {
+  const t = s.replace(/\r\n?/g, "\n").replace(CONTROL, "").replace(INVISIBLE, "").replace(LONE_SURROGATE, "\ufffd");
+  if (Buffer.byteLength(t) <= BODY_MAX_BYTES) return t;
+  const room = BODY_MAX_BYTES - Buffer.byteLength(CUT_NOTE);
+  let out = "";
+  let used = 0;
+  for (const ch of t) {
+    const b = Buffer.byteLength(ch);
+    if (used + b > room) break;
+    out += ch;
+    used += b;
+  }
+  return out + CUT_NOTE;
+}
+
+/** 외부 제목 → 한 줄, 제어·숨은 문자 제거, 200자. 비면 "(제목 없음)". */
+export function cleanTitle(s: string): string {
+  const t = s
+    .replace(/[\t\n\r\u000b\u000c\u2028\u2029]+/g, " ")
+    .replace(CONTROL, "")
+    .replace(INVISIBLE, "")
+    .replace(LONE_SURROGATE, "\ufffd")
+    .replace(/ {2,}/g, " ")
+    .trim();
+  return t === "" ? "(제목 없음)" : clip(t, TITLE_MAX);
+}
+
+function cleanLabels(xs: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const x of xs) {
+    const l = x.replace(/[\t\n\r\u2028\u2029]+/g, " ").replace(CONTROL, "").replace(INVISIBLE, "").replace(LONE_SURROGATE, "").trim();
+    if (l === "" || out.includes(clip(l, 40))) continue;
+    out.push(clip(l, 40));
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+
+/** 바깥 시각 → ISO 시각(읽을 수 없으면 null). 바깥 값을 그대로 알림 중복 키·저장 칸에 넣지 않는다(줄바꿈·긴 글이면 알림 검사에 걸려 가져오기가 통째로 멈춘다). */
+function isoOf(v: string | null): string | null {
+  if (v === null || v.length > 64) return null;
+  const n = Date.parse(v);
+  return Number.isFinite(n) ? new Date(n).toISOString() : null;
+}
+
+/** 바깥 주소는 http(s) 만 — 다른 스킴(스크립트 주소 등)은 버린다. */
+function safeUrl(u: string | null): string | null {
+  if (u === null || u.length > 500) return null;
+  try {
+    const p = new URL(u);
+    return p.protocol === "https:" || p.protocol === "http:" ? p.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+// ── 트래커 표 ──────────────────────────────────────────
+
+const s = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
+
+function toTracker(app: App, r: Record<string, unknown>): Tracker {
+  const id = String(r.id);
+  const kind = String(r.kind) as TrackerKind;
+  const config = jsonCol<Tracker["config"]>(r.config, {});
+  const tokenEnv = s(r.token_env);
+  const counts = { open: 0, closed: 0 };
+  for (const c of all<{ external_state: string; n: number }>(app.db, "SELECT external_state, COUNT(*) AS n FROM tracker_items WHERE tracker_id = ? GROUP BY external_state", id)) {
+    if (c.external_state === "open") counts.open = Number(c.n);
+    if (c.external_state === "closed") counts.closed = Number(c.n);
+  }
+  return {
+    id,
+    projectId: String(r.project_id),
+    kind,
+    sourceKey: String(r.source_key),
+    display: String(r.source_key).slice(kind.length + 1),
+    config,
+    tokenEnv,
+    tokenPresent: tokenEnv !== null && typeof app.env[tokenEnv] === "string" && app.env[tokenEnv] !== "",
+    intervalMin: Number(r.interval_min),
+    lastSyncAt: s(r.last_sync_at),
+    lastAttemptAt: s(r.last_attempt_at),
+    lastResult: jsonCol<SyncResult | null>(r.last_result, null),
+    counts,
+    createdBy: String(r.created_by),
+    createdAt: String(r.created_at),
+    updatedAt: String(r.updated_at),
+    version: Number(r.version),
+  };
+}
+
+export function getTracker(app: App, id: string): Tracker {
+  ensureTracker(app);
+  const r = one<Record<string, unknown>>(app.db, "SELECT * FROM trackers WHERE id = ?", id);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", `트래커가 없다: ${id}`);
+  return toTracker(app, r);
+}
+
+export function listTrackers(app: App, f: { projectId?: string } = {}): Tracker[] {
+  ensureTracker(app);
+  const rows =
+    f.projectId === undefined
+      ? all<Record<string, unknown>>(app.db, "SELECT * FROM trackers ORDER BY created_at LIMIT 200")
+      : all<Record<string, unknown>>(app.db, "SELECT * FROM trackers WHERE project_id = ? ORDER BY created_at LIMIT 200", f.projectId);
+  return rows.map((r) => toTracker(app, r));
+}
+
+export type TrackerInput = { projectId: unknown; kind: unknown; repo?: unknown; baseUrl?: unknown; projectPath?: unknown; tokenEnv?: unknown; intervalMin?: unknown };
+
+const absent = (v: unknown): boolean => v === undefined || v === null || v === "";
+
+function tokenEnvOf(v: unknown): string | null {
+  if (absent(v)) return null;
+  if (typeof v !== "string" || !TOKEN_ENV.test(v)) throw new OrbitError("BAD_INPUT", "토큰 환경변수 이름은 ORBIT_ 로 시작하는 대문자·숫자·_ 이름이어야 한다(예: ORBIT_GITLAB_TOKEN) — 값이 아니라 이름을 적으세요");
+  return v;
+}
+
+/** 트래커를 붙인다(프로젝트 설정 — 권한은 부르는 쪽이 canManageProject 로 본다). 같은 프로젝트에 같은 원본은 한 번만. */
+export function addTracker(app: App, input: TrackerInput, actor: string): Tracker {
+  ensureTracker(app);
+  const projectId = getProject(app, idOf(input.projectId, "프로젝트")).id;
+  const kind = oneOfValue(input.kind, TRACKER_KINDS, "트래커 종류");
+  const intervalMin = absent(input.intervalMin) ? DEFAULT_INTERVAL_MIN : intIn(input.intervalMin, "가져오기 간격(분)", 5, 1440);
+  let config: Tracker["config"];
+  let sourceKey: string;
+  let tokenEnv: string | null = null;
+  if (kind === "github") {
+    const repo = text(input.repo, "저장소(owner/name)", { max: 140 }).toLowerCase();
+    if (!isRepo(repo)) throw new OrbitError("BAD_INPUT", "저장소는 owner/name 모양이어야 한다(영문·숫자·._-)");
+    if (!absent(input.tokenEnv)) throw new OrbitError("BAD_INPUT", "GitHub 은 gh 자체 로그인을 쓴다 — Orbit 에 토큰 이름을 적지 않는다");
+    config = { repo };
+    sourceKey = `github:${repo}`;
+  } else {
+    const baseUrl = normalizeBaseUrl(text(input.baseUrl, "GitLab 주소", { max: 200 }));
+    if (baseUrl === null) throw new OrbitError("BAD_INPUT", "GitLab 주소는 http(s)://호스트[/경로] 모양이어야 한다(아이디·비밀번호·?·# 없이)");
+    const projectPath = text(input.projectPath, "GitLab 프로젝트 경로", { max: 150 });
+    if (!isProjectPath(projectPath)) throw new OrbitError("BAD_INPUT", "GitLab 프로젝트는 group/project 경로 또는 숫자 id 여야 한다");
+    tokenEnv = tokenEnvOf(input.tokenEnv);
+    config = { baseUrl, projectPath };
+    sourceKey = `gitlab:${baseUrl.replace(/^https?:\/\//, "")}/${projectPath}`;
+  }
+  const id = newId("trk", app.now());
+  const at = app.now().toISOString();
+  return tx(app.db, () => {
+    if (one(app.db, "SELECT 1 FROM trackers WHERE project_id = ? AND source_key = ?", projectId, sourceKey) !== undefined) throw new OrbitError("CONFLICT", `이 프로젝트에 이미 붙은 트래커다: ${sourceKey}`);
+    run(
+      app.db,
+      "INSERT INTO trackers (id, project_id, kind, source_key, config, token_env, interval_min, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      id, projectId, kind, sourceKey, JSON.stringify(config), tokenEnv, intervalMin, actor, at, at,
+    );
+    audit(app, actor, "tracker.add", id, { projectId, kind, sourceKey, tokenEnv });
+    app.bus.emit("tracker", { id, projectId });
+    return getTracker(app, id);
+  });
+}
+
+/** 고칠 수 있는 칸: 토큰 환경변수 이름(GitLab)·간격. 원본(저장소·주소)은 바꾸지 않는다 — 지우고 다시 붙인다. */
+export function updateTracker(app: App, id: string, version: number, patch: Record<string, unknown>, actor: string): Tracker {
+  ensureTracker(app);
+  return tx(app.db, () => {
+    const cur = getTracker(app, id);
+    if (cur.version !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤다 — 새로 읽고 다시 하세요", { version: cur.version });
+    for (const k of Object.keys(patch)) if (!["version", "tokenEnv", "intervalMin"].includes(k)) throw new OrbitError("BAD_INPUT", `고칠 수 없는 칸이다: ${k}`);
+    if (patch.tokenEnv !== undefined && cur.kind !== "gitlab" && !absent(patch.tokenEnv)) throw new OrbitError("BAD_INPUT", "GitHub 은 gh 자체 로그인을 쓴다 — 토큰 이름을 적지 않는다");
+    const tokenEnv = patch.tokenEnv === undefined ? cur.tokenEnv : tokenEnvOf(patch.tokenEnv);
+    const intervalMin = patch.intervalMin === undefined ? cur.intervalMin : intIn(patch.intervalMin, "가져오기 간격(분)", 5, 1440);
+    const n = run(app.db, "UPDATE trackers SET token_env = ?, interval_min = ?, updated_at = ?, version = version + 1 WHERE id = ? AND version = ?", tokenEnv, intervalMin, app.now().toISOString(), id, version);
+    if (n !== 1) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤다");
+    audit(app, actor, "tracker.update", id, { tokenEnv, intervalMin });
+    app.bus.emit("tracker", { id, projectId: cur.projectId });
+    return getTracker(app, id);
+  });
+}
+
+/** 트래커를 뗀다. 가져온 일감은 지우지 않는다(실행 기록이 걸려 있다) — 사본은 그 자리에서 멈춘다. */
+export function removeTracker(app: App, id: string, actor: string): void {
+  ensureTracker(app);
+  tx(app.db, () => {
+    const cur = getTracker(app, id);
+    run(app.db, "DELETE FROM tracker_items WHERE tracker_id = ?", id);
+    run(app.db, "DELETE FROM trackers WHERE id = ?", id);
+    audit(app, actor, "tracker.remove", id, { projectId: cur.projectId, sourceKey: cur.sourceKey });
+    app.bus.emit("tracker", { id, projectId: cur.projectId });
+  });
+}
+
+// ── 가져오기 ───────────────────────────────────────────
+
+const running = new Set<string>();
+
+/** 저장·알림에 남길 문장: 비밀 값·토큰 모양을 가리고, 바깥 도구가 낸 제어·숨은 문자(색 코드 등)를 빼 한 줄로. */
+const maskOf = (app: App, extra: (string | null)[] = []): ((x: string) => string) => {
+  const values = [...secretValues(app.env), ...extra.filter((v): v is string => v !== null && v.length >= 4)];
+  return (x: string) => maskSecrets(x, values).replace(/[\t\n\r]+/g, " ").replace(CONTROL, "").replace(INVISIBLE, "").replace(LONE_SURROGATE, "").trim();
+};
+
+const emptyResult = (trackerId: string, at: string, status: SyncStatus, message: string): SyncResult => ({
+  trackerId, status, at, created: 0, updated: 0, closed: 0, reopened: 0, unchanged: 0, skipped: 0, truncated: false, message,
+});
+
+function readToken(app: App, t: Tracker): { ok: true; token: string | null } | { ok: false; message: string } {
+  if (t.tokenEnv === null) return { ok: true, token: null };
+  const v = readSecret(t.tokenEnv, app.env);
+  return v === null ? { ok: false, message: `토큰 환경변수 ${t.tokenEnv} 가 비어 있다 — 데몬을 띄운 셸에 넣어 주세요` } : { ok: true, token: v };
+}
+
+type Fetched = { outcome: FetchOutcome; token: string | null; notes: string[]; checked: number[] };
+
+async function fetchOf(app: App, t: Tracker, cursor: string | null): Promise<Fetched> {
+  if (t.kind === "github") {
+    const repo = t.config.repo as string;
+    const outcome = await listOpenIssues(app.env, repo);
+    const notes: string[] = [];
+    const checked: number[] = [];
+    if (!outcome.ok) return { outcome, token: null, notes, checked };
+    // 목록(열린 것)에서 사라진 이슈는 닫혔거나 목록 상한 밖이다 — 하나씩 열어 닫힘이 확인된 것만 닫힘으로 적는다.
+    // 마지막으로 소식을 들은 때(목록에서 본 때·열어 본 때 중 늦은 것)가 오래된 것부터 — 열어 볼 수 없는 이슈가 늘 앞자리를 차지하지 않게.
+    const seen = new Set(outcome.issues.map((i) => i.number));
+    const missing = all<{ number: number }>(
+      app.db,
+      "SELECT number FROM tracker_items WHERE tracker_id = ? AND external_state = 'open' ORDER BY MAX(COALESCE(checked_at, ''), synced_at), number",
+      t.id,
+    ).filter((r) => !seen.has(Number(r.number)));
+    let unknown = 0;
+    for (const m of missing.slice(0, VIEW_LIMIT)) {
+      checked.push(Number(m.number));
+      const v = await viewIssue(app.env, repo, Number(m.number));
+      if (v.ok) outcome.issues.push(v.issue);
+      else unknown++;
+    }
+    if (unknown > 0) notes.push(`상태를 확인하지 못한 이슈 ${unknown}개(그대로 둠)`);
+    if (missing.length > VIEW_LIMIT) notes.push(`목록에서 사라진 이슈 ${missing.length - VIEW_LIMIT}개는 다음에 확인`);
+    return { outcome, token: null, notes, checked };
+  }
+  const tok = readToken(app, t);
+  if (!tok.ok) return { outcome: { ok: false, status: "failed", code: "NO_TOKEN", message: tok.message }, token: null, notes: [], checked: [] };
+  const outcome = await fetchIssues({ baseUrl: t.config.baseUrl as string, projectPath: t.config.projectPath as string, token: tok.token, cursor });
+  return { outcome, token: tok.token, notes: [], checked: [] };
+}
+
+type Counts = Pick<SyncResult, "created" | "updated" | "closed" | "reopened" | "unchanged">;
+
+/** 이슈 하나를 일감 사본에 맞춘다(덩어리 안에서 부른다). 닫힌 이슈는 새로 가져오지 않는다. */
+function applyIssue(app: App, t: Tracker, i: ExtIssue, actor: string, at: string, c: Counts): void {
+  const ref = `${t.sourceKey}#${i.number}`;
+  const title = cleanTitle(i.title);
+  const body = cleanBody(i.body);
+  const url = safeUrl(i.url);
+  const updatedAt = isoOf(i.updatedAt);
+  const w = one<{ id: string; title: string; body: string; status: string }>(app.db, "SELECT id, title, body, status FROM work_items WHERE project_id = ? AND source = ? AND external_ref = ?", t.projectId, t.kind, ref);
+  const link = (workId: string, closedAt: string | null): void => {
+    run(
+      app.db,
+      `INSERT INTO tracker_items (work_item_id, tracker_id, number, url, external_state, external_updated_at, synced_at, closed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(work_item_id) DO UPDATE SET tracker_id = excluded.tracker_id, number = excluded.number, url = excluded.url, external_state = excluded.external_state,
+         external_updated_at = excluded.external_updated_at, synced_at = excluded.synced_at, closed_at = excluded.closed_at`,
+      workId, t.id, i.number, url, i.state, updatedAt, at, closedAt,
+    );
+  };
+  if (w === undefined) {
+    if (i.state === "closed") return;
+    const id = newId("work", app.now());
+    run(
+      app.db,
+      `INSERT INTO work_items (id, project_id, title, body, kind, priority, status, source, external_ref, labels, created_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'task', 'P3', 'todo', ?, ?, ?, ?, ?, ?)`,
+      id, t.projectId, title, body, t.kind, ref, JSON.stringify(cleanLabels(i.labels)), `tracker:${t.kind}:${t.display}`, at, at,
+    );
+    link(id, null);
+    audit(app, actor, "tracker.import", id, { trackerId: t.id, externalRef: ref });
+    app.bus.emit("work", { id, projectId: t.projectId });
+    c.created++;
+    return;
+  }
+  let changed = false;
+  if (w.title !== title || w.body !== body) {
+    // 트래커가 원본이다 — 사본을 덮어쓰고 version 을 올린다(그 사이 낸 착수 카드는 낡음이 된다).
+    run(app.db, "UPDATE work_items SET title = ?, body = ?, updated_at = ?, version = version + 1 WHERE id = ?", title, body, at, w.id);
+    audit(app, actor, "tracker.update", w.id, { trackerId: t.id, externalRef: ref, fields: [...(w.title !== title ? ["title"] : []), ...(w.body !== body ? ["body"] : [])] });
+    c.updated++;
+    changed = true;
+  }
+  const prev = one<{ external_state: string; closed_at: string | null }>(app.db, "SELECT external_state, closed_at FROM tracker_items WHERE work_item_id = ?", w.id);
+  const wasClosed = prev?.external_state === "closed";
+  link(w.id, i.state === "closed" ? (wasClosed ? (prev?.closed_at ?? at) : at) : null);
+  if (!wasClosed && i.state === "closed") {
+    const active = w.status !== "done" && w.status !== "cancelled";
+    notify(app, {
+      projectId: t.projectId,
+      kind: "tracker.closed",
+      severity: active ? "warn" : "info",
+      title: clip(`트래커에서 닫힘: ${title}`, 200),
+      body: `${ref} 가 트래커에서 닫혔다. Orbit 상태는 그대로다 — 필요하면 사람이 바꾸세요.`,
+      ref: `#/work/${w.id}`,
+      dedupeKey: `tracker:closed:${w.id}:${updatedAt ?? at}`,
+    });
+    audit(app, actor, "tracker.closed", w.id, { trackerId: t.id, externalRef: ref });
+    c.closed++;
+    changed = true;
+  } else if (wasClosed && i.state === "open") {
+    audit(app, actor, "tracker.reopened", w.id, { trackerId: t.id, externalRef: ref });
+    c.reopened++;
+    changed = true;
+  }
+  if (changed) app.bus.emit("work", { id: w.id, projectId: t.projectId });
+  else c.unchanged++;
+}
+
+function summary(r: SyncResult): string {
+  const parts = [`새 ${r.created}`, `바뀜 ${r.updated}`, `닫힘 ${r.closed}`];
+  if (r.reopened > 0) parts.push(`다시 열림 ${r.reopened}`);
+  if (r.skipped > 0) parts.push(`모양이 틀려 건너뜀 ${r.skipped}`);
+  return parts.join(" · ");
+}
+
+/**
+ * 지금 가져온다. 바깥을 먼저 읽고(네트워크·gh — 덩어리 밖), 쓰기는 한 덩어리로. 실패해도 일감은 지우지 않고 알림(warn, 하루 한 번)만 남긴다.
+ * 같은 트래커를 이 프로세스에서 겹쳐 돌리지 않는다(CONFLICT).
+ */
+export async function syncTracker(app: App, id: string, actor: string): Promise<SyncResult> {
+  ensureTracker(app);
+  const t = getTracker(app, id);
+  if (running.has(id)) throw new OrbitError("CONFLICT", "이 트래커는 지금 가져오는 중이다");
+  running.add(id);
+  try {
+    const at = app.now().toISOString();
+    const cursor = s(one<{ cursor: string | null }>(app.db, "SELECT cursor FROM trackers WHERE id = ?", id)?.cursor);
+    let got: Fetched;
+    try {
+      got = await fetchOf(app, t, cursor);
+    } catch (e) {
+      got = { outcome: { ok: false, status: "failed", code: "ERROR", message: `가져오다 멈췄다: ${(e as Error).message ?? String(e)}` }, token: null, notes: [], checked: [] };
+    }
+    const mask = maskOf(app, [got.token]);
+    /** 실패를 남긴다 — 마지막 시도·결과·경고 알림(하루 한 번). 일감은 건드리지 않는다. 틱은 마지막 시도로부터 간격을 재므로 매 틱 다시 두드리지 않는다. */
+    const fail = (status: "unavailable" | "failed", code: string, message: string): SyncResult => {
+      const r = emptyResult(id, at, status, mask(message).slice(0, 500));
+      tx(app.db, () => {
+        if (one(app.db, "SELECT 1 FROM trackers WHERE id = ?", id) === undefined) return; // 그 사이 뗐다
+        run(app.db, "UPDATE trackers SET last_attempt_at = ?, last_result = ? WHERE id = ?", at, JSON.stringify(r), id);
+        notify(app, {
+          projectId: t.projectId,
+          kind: "tracker.sync",
+          severity: "warn",
+          title: clip(`트래커 가져오기 ${status === "unavailable" ? "사용 불가" : "실패"}: ${t.display}`, 200),
+          body: `${r.message}\n일감은 그대로 둔다.`,
+          ref: "#/trackers",
+          dedupeKey: `tracker:${id}:fail:${at.slice(0, 10)}:${code}`,
+        });
+        app.bus.emit("tracker", { id, projectId: t.projectId });
+      });
+      return r;
+    };
+    const o = got.outcome;
+    if (!o.ok) return fail(o.status, o.code, o.message);
+    const c: Counts = { created: 0, updated: 0, closed: 0, reopened: 0, unchanged: 0 };
+    const gone = new OrbitError("CONFLICT", "가져오는 사이 트래커가 떨어졌다");
+    try {
+      return tx(app.db, () => {
+        if (one(app.db, "SELECT 1 FROM trackers WHERE id = ?", id) === undefined) throw gone;
+        for (const i of o.issues) applyIssue(app, t, i, actor, at, c);
+        for (const n of got.checked) run(app.db, "UPDATE tracker_items SET checked_at = ? WHERE tracker_id = ? AND number = ?", at, id, n);
+        const r: SyncResult = { trackerId: id, status: "ok", at, ...c, skipped: o.skipped, truncated: o.truncated, message: "" };
+        r.message = mask([summary(r), ...(o.truncated ? ["목록 상한에 닿았다 — 나머지는 다음에"] : []), ...got.notes].join(" · ")).slice(0, 500);
+        run(app.db, "UPDATE trackers SET last_sync_at = ?, last_attempt_at = ?, cursor = ?, last_result = ? WHERE id = ?", at, at, o.cursor ?? cursor, JSON.stringify(r), id);
+        audit(app, actor, "tracker.sync", id, { created: c.created, updated: c.updated, closed: c.closed, reopened: c.reopened });
+        app.bus.emit("tracker", { id, projectId: t.projectId });
+        return r;
+      });
+    } catch (e) {
+      // 그 사이 뗀 것만 그대로 올린다. 그 밖의 저장 중 오류(DB 잠김·제약·바깥 값이 검사에 걸림 등)는 덩어리째 되돌려졌으니 실패로 남기고 알린다
+      // — 남기지 않으면 성공도 실패도 아닌 채 틱마다 바깥을 다시 두드리고, 사람은 아무 소식도 못 듣는다.
+      if (e === gone) throw e;
+      return fail("failed", "STORE", `가져온 이슈를 저장하지 못했다(바꾼 것은 모두 되돌림): ${(e as Error).message ?? String(e)}`);
+    }
+  } finally {
+    running.delete(id);
+  }
+}
+
+/** 하트비트 한 바퀴: 간격(마지막 시도로부터)이 지난 트래커를 가져온다. 보관한 프로젝트는 건너뛴다. 하나가 실패해도 나머지는 돈다. */
+export async function tickTracker(app: App, now: Date): Promise<SyncResult[]> {
+  ensureTracker(app);
+  const rows = all<{ id: string }>(
+    app.db,
+    "SELECT t.id FROM trackers t JOIN projects p ON p.id = t.project_id WHERE p.archived = 0 ORDER BY t.last_attempt_at LIMIT 200",
+  );
+  const out: SyncResult[] = [];
+  for (const { id } of rows) {
+    if (running.has(id)) continue;
+    // 목록을 읽은 뒤 앞 트래커를 기다리는 사이 다른 바퀴(틱은 시작만 하고 돌아온다)가 이미 가져왔을 수 있다 — 바로 앞에서 다시 읽는다.
+    const r = one<{ last_attempt_at: string | null; interval_min: number }>(app.db, "SELECT last_attempt_at, interval_min FROM trackers WHERE id = ?", id);
+    if (r === undefined) continue;
+    const last = r.last_attempt_at === null ? NaN : Date.parse(r.last_attempt_at);
+    if (Number.isFinite(last) && now.getTime() - last < Number(r.interval_min) * 60_000) continue;
+    try {
+      out.push(await syncTracker(app, id, "system:tracker"));
+    } catch {
+      /* 그 사이 떨어졌거나 겹쳤다 — 다음 바퀴에 */
+    }
+  }
+  return out;
+}
+
+// 하트비트 틱에 끼운다 — 네트워크·gh 를 기다리느라 틱을 붙잡지 않게 시작만 하고 돌아온다(겹침은 running 이 막는다).
+registerTickTask("tracker", (app, now) => {
+  void tickTracker(app, now).catch(() => {});
+});
+
+// ── 일감 쪽 ────────────────────────────────────────────
+
+export type WorkTrackerInfo = {
+  source: string;
+  externalRef: string | null;
+  tracker: { id: string; kind: TrackerKind; display: string } | null;
+  externalState: "open" | "closed" | null;
+  url: string | null;
+  syncedAt: string | null;
+  closedAt: string | null;
+  /** 외부 이슈에 댓글을 남길 수 있는 상태인가(검토 중·완료 + 연결된 트래커 있음). */
+  commentable: boolean;
+};
+
+export function trackerInfoOfWork(app: App, workId: string): WorkTrackerInfo {
+  ensureTracker(app);
+  const w = getWork(app, idOf(workId, "일감"));
+  const m = one<Record<string, unknown>>(app.db, "SELECT * FROM tracker_items WHERE work_item_id = ?", w.id);
+  const tr = m === undefined ? undefined : one<Record<string, unknown>>(app.db, "SELECT * FROM trackers WHERE id = ?", String(m.tracker_id));
+  const tracker = tr === undefined ? null : { id: String(tr.id), kind: String(tr.kind) as TrackerKind, display: String(tr.source_key).slice(String(tr.kind).length + 1) };
+  return {
+    source: w.source,
+    externalRef: w.externalRef,
+    tracker,
+    externalState: m === undefined ? null : (String(m.external_state) as "open" | "closed"),
+    url: m === undefined ? null : s(m.url),
+    syncedAt: m === undefined ? null : s(m.synced_at),
+    closedAt: m === undefined ? null : s(m.closed_at),
+    commentable: tracker !== null && (w.status === "in_review" || w.status === "done"),
+  };
+}
+
+/** 외부 이슈에 댓글 — 사람이 누를 때만(자동 발송 없음). 일감이 검토 중·완료일 때만. 권한은 부르는 쪽이 canApprove 로 본다. */
+export async function commentOnWork(app: App, workId: string, body: unknown, actor: string): Promise<{ ok: true; externalRef: string }> {
+  ensureTracker(app);
+  const w = getWork(app, idOf(workId, "일감"));
+  const note = text(body, "댓글", { max: 4000, multiline: true });
+  const m = one<{ tracker_id: string; number: number }>(app.db, "SELECT tracker_id, number FROM tracker_items WHERE work_item_id = ?", w.id);
+  if (m === undefined || w.externalRef === null) throw new OrbitError("CONFLICT", "트래커에 연결된 일감이 아니다");
+  if (w.status !== "in_review" && w.status !== "done") throw new OrbitError("CONFLICT", "검토 중·완료인 일감만 외부 이슈에 댓글을 남긴다");
+  const t = getTracker(app, m.tracker_id);
+  let token: string | null = null;
+  let res: { ok: true } | { ok: false; message: string; unavailable?: boolean };
+  if (t.kind === "github") res = await commentIssue(app.env, t.config.repo as string, Number(m.number), note);
+  else {
+    const tok = readToken(app, t);
+    if (!tok.ok) throw new OrbitError("UNAVAILABLE", tok.message);
+    token = tok.token;
+    res = await postNote({ baseUrl: t.config.baseUrl as string, projectPath: t.config.projectPath as string, token, iid: Number(m.number), body: note });
+  }
+  if (!res.ok) throw new OrbitError("UNAVAILABLE", `댓글을 남기지 못했다: ${maskOf(app, [token])(res.message).slice(0, 300)}`);
+  audit(app, actor, "tracker.comment", w.id, { trackerId: t.id, externalRef: w.externalRef, chars: note.length });
+  app.bus.emit("work", { id: w.id, projectId: w.projectId });
+  return { ok: true, externalRef: w.externalRef };
+}

@@ -343,6 +343,7 @@ export function requestTimeConfirm(app: App, i: { projectId: unknown; month: unk
     return [
       `${project.name} 의 ${r.month} 미확정 공수 ${xs.length}건(합계 ${fmtMinutes(total)})을 확정할까요?`,
       "확정하면 이 기록들은 고칠 수 없고, 바로잡을 일은 정정 기록으로 새로 씁니다. 월 합계·M/M·보고서는 확정한 기록만 셉니다.",
+      "자기 공수는 자기가 확정하지 않아요 — 승인해도 답한 사람의 기록은 남겨 두고, 다른 승인자가 다음 카드로 확정합니다.",
       ...(rest > 0 ? [`나머지 ${rest}건은 이 카드에 들어 있지 않아요 — 적용한 뒤 다음 카드로 확정하세요.`] : []),
       "",
       ...xs.map(lineOf),
@@ -374,6 +375,12 @@ function entriesOf(a: Approval): TimeSnap[] | null {
 
 registerApprovalKind("time-confirm", {
   label: "공수 확정",
+  // 자기 확정 금지 — 카드의 기록이 모두 답한 사람 것이면 승인을 받지 않는다(일부면 apply 가 그 사람 것만 남긴다).
+  answerBlock: (_app, a, personId, answer) => {
+    if (answer !== "approve") return null;
+    const entries = entriesOf(a);
+    return entries !== null && entries.length > 0 && entries.every((e) => e.personId === personId) ? "이 카드의 공수가 모두 자기 것이다 — 자기 공수는 다른 승인자가 확정한다" : null;
+  },
   // 적용 직전(적용 덩어리 안): 스냅샷 해시가 맞고, 묶인 기록이 모두 아직 미확정이며, 카드를 낸 때와 한 칸도 다르지 않아야 한다.
   staleReason: (app, a) => {
     ensureSism(app);
@@ -398,10 +405,12 @@ registerApprovalKind("time-confirm", {
     }
     return null;
   },
-  // 그 기록들만 확정한다. 확정자 = 승인한 사람, 확정 시각 = 적용 시각.
+  // 그 기록들만 확정한다. 확정자 = 승인한 사람, 확정 시각 = 적용 시각. 승인한 사람 자신의 기록은 확정하지 않고 남긴다(자기 확정 금지).
   apply: (app, a, actor) => {
-    const entries = entriesOf(a);
-    if (entries === null || a.answeredBy === null) throw new OrbitError("CONFLICT", "확정할 기록이나 승인한 사람을 알 수 없다");
+    const all = entriesOf(a);
+    if (all === null || a.answeredBy === null) throw new OrbitError("CONFLICT", "확정할 기록이나 승인한 사람을 알 수 없다");
+    const entries = all.filter((e) => e.personId !== a.answeredBy);
+    const own = all.length - entries.length;
     const at = app.now().toISOString();
     let n = 0;
     let minutes = 0;
@@ -415,9 +424,9 @@ registerApprovalKind("time-confirm", {
       if (changed === 1) minutes += Number(e.minutes);
     }
     if (n !== entries.length) throw new OrbitError("CONFLICT", "확정하려던 기록 일부가 이미 바뀌었다");
-    audit(app, actor, "sism.time.confirm", a.id, { count: n, minutes, by: a.answeredBy });
+    audit(app, actor, "sism.time.confirm", a.id, { count: n, minutes, by: a.answeredBy, ownLeft: own });
     app.bus.emit("sism", { id: a.id, projectId: a.projectId ?? undefined });
-    return `공수 ${n}건(${fmtMinutes(minutes)})을 확정했다`;
+    return `공수 ${n}건(${fmtMinutes(minutes)})을 확정했다${own > 0 ? ` · 승인한 사람 자신의 공수 ${own}건은 남겼다(다른 승인자가 확정)` : ""}`;
   },
 });
 
