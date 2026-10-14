@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ENV_ALLOW, childEnv, isSecretName, maskSecrets, readSecret, secretValues } from "../../src/runner/secrets.ts";
+import { ENV_ALLOW, childEnv, forwardBlockReason, isSecretName, maskSecrets, readSecret, secretValues } from "../../src/runner/secrets.ts";
 
 const PARENT: NodeJS.ProcessEnv = {
   Path: "C:\\bin",
@@ -41,6 +41,9 @@ test("자식 환경에 현재 폴더 탐색 금지·표식이 들어간다", () 
   const e = childEnv({});
   assert.equal(e.NoDefaultCurrentDirectoryInExePath, "1");
   assert.equal(e.ORBIT_CHECK, "1");
+  assert.equal(e.GIT_NO_REPLACE_OBJECTS, "1");
+  // 부모가 replace 를 켜 두어도(0) 자식에는 늘 꺼진(1) 값이 간다.
+  assert.equal(childEnv({ GIT_NO_REPLACE_OBJECTS: "0" }).GIT_NO_REPLACE_OBJECTS, "1");
 });
 
 test("비밀 값을 찾아 가린다(긴 값 먼저)", () => {
@@ -123,4 +126,11 @@ test("JSON 이스케이프로 0~8겹 감싼 값도 가린다(따옴표·역슬�
   }
   // 대조: 값과 상관없는 글은 건드리지 않는다.
   assert.equal(maskSecrets('plain "quoted" text', [SECRET]), 'plain "quoted" text');
+});
+
+test("reject: 호스트·Orbit·클라우드·메신저 인증 변수와 모르는 비밀 이름은 자식에게 이름으로도 넘기지 못한다 — 모델 제공자 키만", () => {
+  for (const n of ["GITHUB_TOKEN", "GH_TOKEN", "GH_ENTERPRISE_TOKEN", "GITLAB_TOKEN", "GL_TOKEN", "CI_JOB_TOKEN", "ORBIT_SESSION", "ORBIT_LOGIN_TOKEN", "NPM_TOKEN", "NODE_AUTH_TOKEN", "AWS_SECRET_ACCESS_KEY", "GOOGLE_APPLICATION_CREDENTIALS", "SSH_AUTH_SOCK", "SLACK_BOT_TOKEN", "TELEGRAM_BOT_TOKEN", "MY_SERVICE_TOKEN", "DATABASE_URL", "github_token", "ANTHROPIC_UNKNOWN_SECRET", "CODEX_GITHUB_TOKEN", "OPENAI_PRIVATE_KEY", "OPENAI_GH_TOKEN", "HF_SECRET"])
+    assert.notEqual(forwardBlockReason(n), null, n);
+  for (const n of ["ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "OPENAI_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "MY_KEY", "HTTPS_PROXY"])
+    assert.equal(forwardBlockReason(n), null, n);
 });

@@ -1,0 +1,87 @@
+// 두뇌 칸 규격 — claude-code·codex·hermes·orbit(자체)·fake 가 모두 이 모양으로 꽂힌다.
+// 불변식: 최종 결과 이벤트가 없거나 스트림이 잘리면 "unparseable", 완료가 아니거나 공급자가 멈췄는지 모르면 그 일은 HOLD.
+// 두뇌가 낸 글은 자료일 뿐이다 — 실행하지 않고, 비용·세션은 구조 이벤트에서만 읽는다(자연어에서 긁지 않는다).
+import type { CostStatus, Usage } from "../org/runs.ts";
+
+export const BRAIN_KINDS = ["claude-code", "codex", "hermes", "orbit", "fake"] as const;
+export type BrainKind = (typeof BRAIN_KINDS)[number];
+
+export type BrainProfile = {
+  name: string;
+  kind: BrainKind;
+  /** 표시용 한 줄. */
+  label: string;
+  model: string | null;
+  /** 실행 파일(기본: 종류별 이름). 안전 문자만. */
+  cli: string | null;
+  /** 두뇌 자식 프로세스에 넘길 환경변수 이름(값은 기록하지 않는다). 기본 0개 — 기본 허용 목록(PATH 등)만 간다. */
+  envAllow: string[];
+  /** read-only: 파일을 고치지 않는 일(리뷰·요약) · workspace-write: 작업공간 안에서만 고침. */
+  permission: "read-only" | "workspace-write";
+  timeoutSec: number;
+  /** 이 시간 동안 아무 출력이 없으면 멈춘 것으로 본다. */
+  inactivitySec: number;
+  /** 실행 장소 이름(기본 local). */
+  location: string;
+  /** 종류별 추가 설정(예: fake 의 시나리오, orbit 의 API 형식). */
+  options: Record<string, unknown>;
+  builtin: boolean;
+};
+
+export type BrainTask = {
+  /** 두뇌에게 줄 지시 전체(일감·기억·스킬·인계 문서가 합쳐진 것). */
+  prompt: string;
+  /** 작업공간(위임이면 후보 worktree). */
+  cwd: string;
+  /** 이어 갈 세션(같은 두뇌·같은 지문일 때만). */
+  resumeSession?: string | null;
+  /** 중단 신호. */
+  signal?: AbortSignal;
+  /** 진행 이벤트(화면·임대 연장용). 내용은 자료일 뿐이다. */
+  onEvent?: (e: BrainEvent) => void;
+  /** 자식 pid 를 알게 되면 부른다. */
+  onSpawn?: (pid: number) => void;
+};
+
+export type BrainEvent = { kind: "init" | "text" | "tool" | "usage" | "error" | "other"; text: string; at: string };
+
+export type BrainOutcome = "completed" | "failed" | "timeout" | "inactivity" | "cancelled" | "crash" | "unparseable" | "unavailable";
+
+export type BrainRun = {
+  outcome: BrainOutcome;
+  exitCode: number | null;
+  signal: string | null;
+  finalText: string;
+  events: number;
+  usage: Usage | null;
+  usageComplete: boolean;
+  cost: { usd: number | null; status: CostStatus };
+  /** 자식 프로세스가 끝났다는 증거가 있으면 true, 모르면 "unknown"(→ HOLD). */
+  providerStopped: true | "unknown";
+  sessionKey: string | null;
+  model: string | null;
+  error: string | null;
+  /** 가린(비밀 제거) 원문 로그 — 영수증 옆에 남긴다. */
+  log: string;
+};
+
+export type BrainProbe = { status: "pass" | "warn" | "fail"; checks: { code: string; level: "info" | "warn" | "error"; message: string }[]; version: string | null; at: string };
+
+/** 그 일의 판정이 HOLD 여야 하는가(규격 불변식 1). */
+export const mustHold = (r: BrainRun): boolean => r.outcome !== "completed" || r.providerStopped === "unknown";
+
+export const emptyRun = (outcome: BrainOutcome, error: string, log = ""): BrainRun => ({
+  outcome,
+  exitCode: null,
+  signal: null,
+  finalText: "",
+  events: 0,
+  usage: null,
+  usageComplete: false,
+  cost: { usd: null, status: "unpriced" },
+  providerStopped: outcome === "unavailable" ? true : "unknown",
+  sessionKey: null,
+  model: null,
+  error,
+  log,
+});

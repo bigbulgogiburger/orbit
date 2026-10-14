@@ -1,0 +1,224 @@
+// 결정 카드(git 변경)·승인 카드의 답·적용·효력 규칙 — React 없는 순수 함수(test/web 이 직접 읽는다).
+// 1) 확인창을 여는 순간 본 카드를 얼려 두고 그것으로만 보낸다. 열린 사이 카드가 바뀌면 확인을 막는다.
+// 2) "효력 있음"은 적용됐고 지금도 최신(fresh)일 때만. 최신이 아니면 상태와 무관하게 "효력 없음".
+import { ANSWER } from "./labels.ts";
+
+// ── 1. 얼리기 ──
+
+/** 확인창을 여는 순간 사람이 본 카드(카드 id + 화면 해시 + 버전). 다른 tree 의 카드는 id 가 다르다. */
+export type Seen = { cardId: string; viewHash: string; version: number };
+
+export function seenOf(cardId: string | null | undefined, viewHash: string | null | undefined, version: number | null | undefined): Seen | null {
+  if (typeof cardId !== "string" || cardId === "") return null;
+  if (typeof viewHash !== "string" || viewHash === "") return null;
+  if (typeof version !== "number" || !Number.isInteger(version)) return null;
+  return { cardId, viewHash, version };
+}
+
+/** 얼린 값과 지금 값이 다르면 true — 지금 값을 못 읽어도(null) true. 확인 버튼을 막는 데 쓴다. */
+export function changedSince<T>(frozen: T | null, now: T | null): boolean {
+  return frozen === null || now === null || JSON.stringify(frozen) !== JSON.stringify(now);
+}
+
+/** git 결정 카드 답 — 본문은 얼린 카드에서만 만든다(서버는 카드 id·화면 해시·버전이 지금 카드와 다르면 409). */
+export function gitAnswerBody(answer: string, seen: Seen): { answer: string; cardId: string; seenViewHash: string; version: number } {
+  return { answer, cardId: seen.cardId, seenViewHash: seen.viewHash, version: seen.version };
+}
+
+/** 승인 카드 답 — 본문은 얼린 카드에서만 만든다(서버는 화면 해시로 묶는다). */
+export function approvalAnswerBody(answer: string, seen: Seen): { answer: string; seenViewHash: string } {
+  return { answer, seenViewHash: seen.viewHash };
+}
+
+// ── 2. git 결정 카드의 효력 ──
+
+export type VersionLike = {
+  version: number;
+  state: string;
+  answer: string | null;
+  answeredBy: string | null;
+  applied: boolean;
+  fresh: boolean;
+  staleReason: string | null;
+  expiredReason: string | null;
+  issuedViewHash: string | null;
+};
+
+const STALE_TEXT: Record<string, string> = {
+  STALE_TREE: "새 커밋이 와서 변경 내용(tree)이 바뀌었어요",
+  STALE_POLICY: "검사 정책이 바뀌었어요",
+  STALE_DIFF: "비교한 변경(diff)이 바뀌었어요",
+  STALE_INSTRUCTIONS: "리뷰 지침이 바뀌었어요",
+  STALE_PATCH: "변경 패치가 바뀌었어요",
+  STALE_CARD: "더 새 카드 버전이 나왔어요",
+  STALE_UNKNOWN: "지금도 최신인지 확인할 수 없어요",
+};
+
+/** 낡은 이유 코드 → 쉬운 말. 모르는 코드는 코드를 괄호로 붙인다. */
+export function staleText(code: string | null | undefined): string {
+  if (code === null || code === undefined || code === "") return "지금도 최신인지 확인할 수 없어요";
+  return STALE_TEXT[code] ?? `변경이 바뀌었어요(${code})`;
+}
+
+type Applied = Pick<VersionLike, "state" | "applied" | "fresh" | "answer">;
+const appliedFresh = (v: Applied | undefined): v is Applied => v !== undefined && v.state === "APPLIED" && v.applied === true && v.fresh === true;
+
+/** 효력 있음 — 승인·거절이 적용됐고, 적용 기록이 있고, 지금도 최신일 때만. 보류는 적용돼도 효력이 없다. */
+export function isEffective(v: Applied | undefined): boolean {
+  return appliedFresh(v) && (v.answer === "approve" || v.answer === "reject");
+}
+
+/** 적용됐지만 기록만 — 보류(승인도 거절도 아님)는 적용해도 효력이 없다. */
+export function isRecordOnly(v: Applied | undefined): boolean {
+  return appliedFresh(v) && v.answer !== "approve" && v.answer !== "reject";
+}
+
+export type CardStatus =
+  | { kind: "none" }
+  | { kind: "void"; reason: string; answered: boolean }
+  | { kind: "answered"; version: number; answer: string | null; answeredBy: string | null }
+  | { kind: "effective"; version: number; answer: string | null }
+  | { kind: "recorded"; version: number; answer: string | null }
+  | { kind: "view-changed" }
+  | { kind: "open"; version: number };
+
+/** 최신 카드 버전 + 지금 화면 해시 → 화면에 보일 상태. 최신이 아니면(fresh:false) 상태와 무관하게 void. */
+export function cardStatusOf(latest: VersionLike | undefined, viewHash: string | null | undefined): CardStatus {
+  if (latest === undefined) return { kind: "none" };
+  const answered = latest.answer !== null;
+  if (latest.fresh !== true) return { kind: "void", reason: staleText(latest.staleReason ?? latest.expiredReason), answered };
+  if (latest.state === "EXPIRED") return { kind: "void", reason: staleText(latest.expiredReason), answered };
+  if (latest.state === "APPLIED") {
+    if (isEffective(latest)) return { kind: "effective", version: latest.version, answer: latest.answer };
+    if (isRecordOnly(latest)) return { kind: "recorded", version: latest.version, answer: latest.answer };
+    return { kind: "void", reason: staleText(null), answered };
+  }
+  if (latest.state === "ANSWERED") return { kind: "answered", version: latest.version, answer: latest.answer, answeredBy: latest.answeredBy };
+  if (latest.state === "OPEN") return latest.issuedViewHash === viewHash ? { kind: "open", version: latest.version } : { kind: "view-changed" };
+  return { kind: "void", reason: staleText(null), answered };
+}
+
+export type StatusText = { tone: "info" | "warn" | "ok" | "brand"; title: string; detail: string };
+
+const answerName = (a: string | null) => (a === null ? "?" : (ANSWER[a] ?? a));
+
+export function cardStatusText(s: CardStatus): StatusText {
+  switch (s.kind) {
+    case "none":
+      return { tone: "info", title: "아직 결정 카드가 없어요", detail: "아래 근거가 맞으면 카드를 받으세요." };
+    case "void":
+      return { tone: "warn", title: "효력 없음", detail: `${s.reason}. ${s.answered ? "예전 답은 이 변경에 쓰이지 않아요. " : ""}새 카드를 받아 다시 정해 주세요.` };
+    case "answered":
+      return { tone: "warn", title: "접수됨 · 적용 대기", detail: `${s.answeredBy ?? "?"} 님이 '${answerName(s.answer)}'(으)로 답했어요. 아직 효력은 없어요 — 적용해야 생겨요.` };
+    case "effective":
+      return {
+        tone: "ok",
+        title: "적용됨 · 효력 있음",
+        detail:
+          s.answer === "reject"
+            ? `'${answerName(s.answer)}' (v${s.version}). 지금 변경·정책 그대로라 머지 게이트가 이 tree 를 거절로 막아요.`
+            : `'${answerName(s.answer)}' (v${s.version}). 지금 변경·정책 그대로라 머지 게이트의 입력(승인)이 돼요 — 머지 허용은 게이트가 따로 판정해요.`,
+      };
+    case "recorded":
+      return { tone: "info", title: "적용됨 · 기록만", detail: `'${answerName(s.answer)}' (v${s.version})는 승인도 거절도 아니라 효력이 없어요. 다시 정하려면 새 카드를 받으세요.` };
+    case "view-changed":
+      return { tone: "warn", title: "근거가 바뀌었어요", detail: "카드를 받은 뒤 화면 근거가 바뀌었어요. 새 버전을 받아야 답할 수 있어요." };
+    case "open":
+      return { tone: "brand", title: "결정 대기", detail: `v${s.version}` };
+  }
+}
+
+/** 답 선택지를 보일까 — 최신 버전이 열린(OPEN) 동안. 답할 수 있는지는 cardStatusOf(...).kind === "open" 으로 따로 본다
+ *  (근거가 바뀌거나 새 버전이 나와도 열려 있던 확인창이 사라지지 않고 "바뀌었어요"를 보이게). */
+export function optionsVisible(latest: VersionLike | undefined): boolean {
+  return latest !== undefined && latest.state === "OPEN";
+}
+
+/** 카드를 새로 받아야 하는가(없음·효력 없음·근거 바뀜·이미 적용). */
+export function needIssue(s: CardStatus): boolean {
+  return s.kind === "none" || s.kind === "void" || s.kind === "view-changed" || s.kind === "effective" || s.kind === "recorded";
+}
+
+/** 지난 버전 줄의 이름표 키(labels STATE). 효력 있음(APPLIED)은 isEffective 일 때만. */
+export function versionBadgeKey(v: VersionLike): string {
+  if (isEffective(v)) return "APPLIED";
+  if (isRecordOnly(v)) return "RECORDED";
+  if (v.fresh !== true || v.state === "EXPIRED" || v.state === "APPLIED") return v.answer !== null ? "VOID" : "EXPIRED";
+  return v.state;
+}
+
+/** 지난 버전 줄의 설명. */
+export function versionLine(v: VersionLike): string {
+  const ans = v.answer !== null ? `답: ${answerName(v.answer)} · ${v.answeredBy ?? "?"}` : "답 없음";
+  const applied = !v.applied ? "" : isEffective(v) ? " · 적용됨(효력 있음)" : isRecordOnly(v) ? " · 적용됨(기록만 · 효력 없음)" : " · 적용됐지만 지금은 효력 없음";
+  const stale = v.fresh !== true ? ` · ${staleText(v.staleReason ?? v.expiredReason)}` : "";
+  return `${ans}${applied}${stale}`;
+}
+
+/** 같은 저장소의 다른 변경(다른 tree) 카드 — 이 변경에는 효력이 없으니 '적용됨'으로 보이지 않는다. */
+export function otherBadgeKey(state: string): string {
+  return state === "APPLIED" ? "ELSEWHERE" : state;
+}
+
+// ── 3. 적용 ──
+
+/** git 카드 적용 대상 — 접수됐고 최신인 버전만. 확인창을 열 때 얼린다(카드 id 포함 — 다른 tree 의 카드로 바뀌면 다르다). */
+export type GitApplyTarget = { cardId: string; version: number; answer: string | null; answeredBy: string | null };
+
+export function gitApplyTargetOf(cardId: string | null | undefined, latest: VersionLike | undefined): GitApplyTarget | null {
+  if (typeof cardId !== "string" || cardId === "") return null;
+  if (latest === undefined || latest.state !== "ANSWERED" || latest.applied || latest.fresh !== true) return null;
+  return { cardId, version: latest.version, answer: latest.answer, answeredBy: latest.answeredBy };
+}
+
+/** 서버는 카드 id·버전이 지금 카드와 다르면 409. */
+export function gitApplyBody(t: GitApplyTarget): { cardId: string; version: number } {
+  return { cardId: t.cardId, version: t.version };
+}
+
+export function gitApplyText(t: GitApplyTarget): string {
+  const who = `${t.answeredBy ?? "?"} 님이 '${answerName(t.answer)}'(으)로 접수한 v${t.version} 답을 적용합니다.`;
+  const what =
+    t.answer === "approve"
+      ? "적용하면 이 tree 에 대한 머지 게이트의 입력(승인)이 돼요 — 머지 허용은 게이트가 따로 판정해요."
+      : t.answer === "reject"
+        ? "적용하면 머지 게이트가 이 tree 를 거절로 막아요."
+        : "보류는 승인도 거절도 아니라 효력 없이 기록만 남아요.";
+  return `${who} ${what} 적용할 때 변경·정책이 그대로인지 다시 확인해요.`;
+}
+
+/** 승인 카드 적용 대상 — 접수된 카드만. 확인창을 열 때 얼린다. */
+export type ApprovalLike = {
+  id: string;
+  version: number;
+  kind: string;
+  title: string;
+  status: string;
+  answer: string | null;
+  answeredByName: string | null;
+  answeredAt: string | null;
+  payload?: Record<string, unknown> | null;
+};
+export type ApprovalApplyTarget = { id: string; version: number; answer: string | null; answeredByName: string | null; answeredAt: string | null };
+
+export function approvalApplyTargetOf(a: ApprovalLike | undefined): ApprovalApplyTarget | null {
+  if (a === undefined || a.status !== "answered") return null;
+  return { id: a.id, version: a.version, answer: a.answer, answeredByName: a.answeredByName, answeredAt: a.answeredAt };
+}
+
+/** 무엇이 켜지는지(무인 로컬 실행 등)와 누가 접수했는지. */
+export function approvalApplyText(a: ApprovalLike): { title: string; text: string } {
+  const who = `${a.answeredByName ?? "?"} 님이 '${answerName(a.answer)}'(으)로 접수한 답을 적용합니다.`;
+  const tail = "적용할 때 서버가 기한·권한·최신 여부를 다시 확인해요.";
+  if (a.answer !== "approve") return { title: "이 답을 적용할까요?", text: `${who} 승인이 아니라서 켜지거나 바뀌는 것 없이 기록만 남아요. ${tail}` };
+  if (a.kind === "unattended-local") {
+    const allow = a.payload?.allow !== false;
+    return allow
+      ? {
+          title: "무인 로컬 실행을 켤까요?",
+          text: `${who} 적용하면 이 프로젝트의 무인 로컬 실행이 켜져요 — 담당 에이전트가 사람 없이 이 PC 에서 저장소의 검사 명령(저장소 코드)을 내 권한으로 돌리고 두뇌에게 일을 맡겨요. ${tail}`,
+        }
+      : { title: "무인 로컬 실행을 끌까요?", text: `${who} 적용하면 이 프로젝트의 무인 로컬 실행이 꺼져요 — 코드 실행은 사람이 누를 때만 해요. ${tail}` };
+  }
+  return { title: "이 승인을 적용할까요?", text: `${who} 적용하면 '${a.title}' 결정의 효과가 지금 생겨요. ${tail}` };
+}

@@ -1,0 +1,195 @@
+// run — 담당 에이전트가 깨어나 "한 번 일한" 기록. 결과는 말이 아니라 영수증·리뷰·카드 id(refs)로만 주장한다.
+// 임대(leaseUntil + bootId + pid): 데몬이 죽거나 PC 가 잠들어도 임대가 끝나고 pid 가 없으면 회수(reap)한다.
+import { type App, newId } from "../core/app.ts";
+import { audit } from "../core/audit.ts";
+import { all, jsonCol, migrate, one, run } from "../core/db.ts";
+import { OrbitError } from "../core/errors.ts";
+import { emitRunEnded } from "../core/hooks.ts";
+
+export const RUN_KINDS = ["watch", "delegate", "routine", "alert", "manual"] as const;
+export const RUN_STATUSES = ["running", "succeeded", "failed", "cancelled", "held"] as const;
+export type RunKind = (typeof RUN_KINDS)[number];
+export type RunStatus = (typeof RUN_STATUSES)[number];
+export type CostStatus = "reported" | "estimated" | "unpriced" | "subscription" | "none";
+export type RunRefs = { receiptIds?: string[]; reviewIds?: string[]; cardIds?: string[]; commit?: string; tree?: string; worktree?: string; wakeId?: string; [k: string]: unknown };
+/** 토큰 사용량. in = 캐시에서 읽지 않은 입력, cacheRead = 캐시에서 읽은 입력, cacheWrite = 캐시에 쓴 입력, out = 출력(추론 포함). 서로 겹치지 않는다. */
+export type Usage = { in: number; out: number; cacheRead: number; cacheWrite: number };
+
+export type Run = {
+  id: string;
+  agentId: string | null;
+  projectId: string | null;
+  workItemId: string | null;
+  kind: RunKind;
+  brain: string | null;
+  status: RunStatus;
+  outcome: string | null;
+  summary: string;
+  error: string | null;
+  leaseUntil: string | null;
+  bootId: string | null;
+  pid: number | null;
+  usage: Usage | null;
+  costUsd: number | null;
+  costStatus: CostStatus;
+  sessionKey: string | null;
+  refs: RunRefs;
+  logPath: string | null;
+  startedAt: string;
+  endedAt: string | null;
+};
+
+export function ensureRuns(app: App): void {
+  migrate(app.db, "runs", [
+    `CREATE TABLE runs (
+       id TEXT PRIMARY KEY, agent_id TEXT, project_id TEXT, work_item_id TEXT,
+       kind TEXT NOT NULL CHECK (kind IN (${RUN_KINDS.map((k) => `'${k}'`).join(",")})), brain TEXT,
+       status TEXT NOT NULL CHECK (status IN (${RUN_STATUSES.map((k) => `'${k}'`).join(",")})),
+       outcome TEXT, summary TEXT NOT NULL DEFAULT '', error TEXT,
+       lease_until TEXT, boot_id TEXT, pid INTEGER,
+       usage TEXT, cost_usd REAL, cost_status TEXT NOT NULL DEFAULT 'none', session_key TEXT,
+       refs TEXT NOT NULL DEFAULT '{}', log_path TEXT, started_at TEXT NOT NULL, ended_at TEXT);
+     CREATE INDEX runs_project ON runs(project_id, started_at);
+     CREATE INDEX runs_status ON runs(status);`,
+  ]);
+}
+
+const n = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
+const sv = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
+const toRun = (r: Record<string, unknown>): Run => ({
+  id: String(r.id),
+  agentId: sv(r.agent_id),
+  projectId: sv(r.project_id),
+  workItemId: sv(r.work_item_id),
+  kind: String(r.kind) as RunKind,
+  brain: sv(r.brain),
+  status: String(r.status) as RunStatus,
+  outcome: sv(r.outcome),
+  summary: String(r.summary),
+  error: sv(r.error),
+  leaseUntil: sv(r.lease_until),
+  bootId: sv(r.boot_id),
+  pid: n(r.pid),
+  usage: jsonCol<Usage | null>(r.usage, null),
+  costUsd: n(r.cost_usd),
+  costStatus: String(r.cost_status) as CostStatus,
+  sessionKey: sv(r.session_key),
+  refs: jsonCol<RunRefs>(r.refs, {}),
+  logPath: sv(r.log_path),
+  startedAt: String(r.started_at),
+  endedAt: sv(r.ended_at),
+});
+
+export function startRun(app: App, o: { kind: RunKind; agentId?: string | null; projectId?: string | null; workItemId?: string | null; brain?: string | null; leaseSec?: number; refs?: RunRefs }): Run {
+  ensureRuns(app);
+  const id = newId("run", app.now());
+  const at = app.now();
+  const lease = new Date(at.getTime() + (o.leaseSec ?? 900) * 1000).toISOString();
+  run(
+    app.db,
+    // pid = 이 run 을 쥔 프로세스(데몬 또는 CLI). 다른 실행이 거둘 때 주인이 살아 있으면 건드리지 않는다.
+    "INSERT INTO runs (id, agent_id, project_id, work_item_id, kind, brain, status, lease_until, boot_id, pid, refs, started_at) VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?)",
+    id, o.agentId ?? null, o.projectId ?? null, o.workItemId ?? null, o.kind, o.brain ?? null, lease, app.bootId, process.pid, JSON.stringify(o.refs ?? {}), at.toISOString(),
+  );
+  app.bus.emit("run", { id, projectId: o.projectId ?? undefined });
+  return getRun(app, id);
+}
+
+export function getRun(app: App, id: string): Run {
+  ensureRuns(app);
+  const r = one<Record<string, unknown>>(app.db, "SELECT * FROM runs WHERE id = ?", id);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", `run 이 없다: ${id}`);
+  return toRun(r);
+}
+
+/** 진행 중 run 의 임대를 늘리고 pid·요약·refs 를 덧쓴다(끝난 run 은 건드리지 않는다). */
+export function touchRun(app: App, id: string, o: { leaseSec?: number; pid?: number | null; summary?: string; refs?: RunRefs; logPath?: string }): void {
+  ensureRuns(app);
+  const cur = getRun(app, id);
+  if (cur.status !== "running") return;
+  const lease = o.leaseSec === undefined ? cur.leaseUntil : new Date(app.now().getTime() + o.leaseSec * 1000).toISOString();
+  run(
+    app.db,
+    "UPDATE runs SET lease_until = ?, pid = ?, summary = ?, refs = ?, log_path = ? WHERE id = ? AND status = 'running'",
+    lease, o.pid === undefined ? cur.pid : o.pid, o.summary ?? cur.summary, JSON.stringify({ ...cur.refs, ...(o.refs ?? {}) }), o.logPath ?? cur.logPath, id,
+  );
+  app.bus.emit("run", { id, projectId: cur.projectId ?? undefined });
+}
+
+export type RunEnd = { status: Exclude<RunStatus, "running">; outcome: string; summary?: string; error?: string | null; usage?: Usage | null; costUsd?: number | null; costStatus?: CostStatus; sessionKey?: string | null; refs?: RunRefs };
+
+/** run 을 끝낸다. 이미 끝난 run 이면 아무것도 바꾸지 않고 false(두 번 끝내기 방지). */
+export function endRun(app: App, id: string, e: RunEnd): boolean {
+  ensureRuns(app);
+  const cur = getRun(app, id);
+  const changed = run(
+    app.db,
+    `UPDATE runs SET status = ?, outcome = ?, summary = ?, error = ?, usage = ?, cost_usd = ?, cost_status = ?, session_key = ?, refs = ?, ended_at = ?, lease_until = NULL
+     WHERE id = ? AND status = 'running'`,
+    e.status, e.outcome, e.summary ?? cur.summary, e.error ?? null, e.usage === undefined || e.usage === null ? null : JSON.stringify(e.usage),
+    e.costUsd ?? null, e.costStatus ?? "none", e.sessionKey ?? null, JSON.stringify({ ...cur.refs, ...(e.refs ?? {}) }), app.now().toISOString(), id,
+  );
+  if (changed === 1) {
+    audit(app, cur.agentId === null ? "system" : `agent:${cur.agentId}`, "run.end", id, { status: e.status, outcome: e.outcome });
+    app.bus.emit("run", { id, projectId: cur.projectId ?? undefined });
+    emitRunEnded(app, { runId: id });
+  }
+  return changed === 1;
+}
+
+export function listRuns(app: App, f: { projectId?: string; agentId?: string; status?: RunStatus; limit?: number } = {}): Run[] {
+  ensureRuns(app);
+  const where: string[] = [];
+  const args: (string | number)[] = [];
+  if (f.projectId !== undefined) (where.push("project_id = ?"), args.push(f.projectId));
+  if (f.agentId !== undefined) (where.push("agent_id = ?"), args.push(f.agentId));
+  if (f.status !== undefined) (where.push("status = ?"), args.push(f.status));
+  const limit = Math.min(Math.max(f.limit ?? 100, 1), 1000);
+  return all<Record<string, unknown>>(app.db, `SELECT * FROM runs ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY started_at DESC LIMIT ?`, ...args, limit).map(toRun);
+}
+
+/** pid 가 아직 살아 있는가(같은 사용자 권한으로 신호 0 을 보내 본다). */
+export function pidAlive(pid: number | null): boolean {
+  if (pid === null || !Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/**
+ * 회수(reap) — 끝을 알리지 못한 run 을 failed 로 닫는다.
+ *  · 이 실행(bootId)의 run: 임대가 끝났으면 "lease-expired".
+ *  · 다른 실행의 run: 그 run 을 쥔 프로세스(pid)가 죽었으면 임대와 상관없이 "orphaned"(살아 있으면 건드리지 않는다).
+ * 거둔 run 이 쥐고 있던 일감 체크아웃은 "할 일"로 되돌린다(영영 진행 중으로 남지 않게).
+ */
+/** 이 run 이 쥔 일감 체크아웃을 "할 일"로 되돌린다(work_items 표가 아직 없으면 할 일이 없다). */
+function releaseCheckouts(app: App, runId: string): void {
+  if (one(app.db, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'work_items'") === undefined) return;
+  const at = app.now().toISOString();
+  for (const w of all<{ id: string; project_id: string }>(app.db, "SELECT id, project_id FROM work_items WHERE checkout_run_id = ?", runId)) {
+    run(app.db, "UPDATE work_items SET status = 'todo', checkout_run_id = NULL, updated_at = ?, version = version + 1 WHERE id = ? AND checkout_run_id = ?", at, w.id, runId);
+    audit(app, "system", "work.release", w.id, { runId, why: "reaped" });
+    app.bus.emit("work", { id: w.id, projectId: w.project_id });
+  }
+}
+
+export function reapRuns(app: App): Run[] {
+  ensureRuns(app);
+  const now = app.now().toISOString();
+  const reaped: Run[] = [];
+  for (const r of all<Record<string, unknown>>(app.db, "SELECT * FROM runs WHERE status = 'running'").map(toRun)) {
+    const leaseOver = r.leaseUntil === null || r.leaseUntil < now;
+    const foreignBoot = r.bootId !== app.bootId;
+    // 내 실행의 run 은 임대가 끝나야, 다른 실행의 run 은 주인 프로세스가 죽었을 때만 거둔다.
+    if (!foreignBoot && !leaseOver) continue;
+    if (foreignBoot && r.pid !== process.pid && pidAlive(r.pid)) continue;
+    if (endRun(app, r.id, { status: "failed", outcome: foreignBoot ? "orphaned" : "lease-expired", error: "실행이 끝을 알리지 못하고 사라졌다 — 결과를 믿지 않는다" })) {
+      releaseCheckouts(app, r.id);
+      reaped.push(getRun(app, r.id));
+    }
+  }
+  return reaped;
+}

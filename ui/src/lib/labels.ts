@@ -1,0 +1,105 @@
+// 상태 이름표 — 색에 기대지 않게 늘 기호 + 글자(옛 web/lib.js 의 STATE·WORK 표를 그대로 옮겼다).
+export type ToneName = "ok" | "bad" | "warn" | "info" | "muted" | "brand";
+export type StateMeta = { sym: string; text: string; tone: ToneName };
+
+export const STATE: Record<string, StateMeta> = {
+  PASS: { sym: "✓", text: "통과", tone: "ok" },
+  FAILED: { sym: "✕", text: "실패", tone: "bad" },
+  HOLD: { sym: "◇", text: "보류", tone: "warn" },
+  UNVERIFIED: { sym: "?", text: "미검증", tone: "warn" },
+  NOT_RUN: { sym: "—", text: "미실행", tone: "warn" },
+  STALE: { sym: "↻", text: "오래됨", tone: "warn" },
+  FINDINGS: { sym: "!", text: "지적 있음", tone: "warn" },
+  NO_FINDINGS: { sym: "·", text: "지적 없음 · 승인 아님", tone: "info" },
+  UNKNOWN: { sym: "?", text: "알 수 없음", tone: "warn" },
+  OPEN: { sym: "◆", text: "결정 대기", tone: "info" },
+  ANSWERED: { sym: "▲", text: "접수됨 · 적용 대기", tone: "warn" },
+  APPLIED: { sym: "✓", text: "적용됨", tone: "ok" },
+  EXPIRED: { sym: "↻", text: "만료", tone: "warn" },
+  VOID: { sym: "⊘", text: "효력 없음", tone: "warn" },
+  RECORDED: { sym: "·", text: "적용됨 · 기록만", tone: "muted" },
+  ELSEWHERE: { sym: "↗", text: "다른 변경의 답 · 여기엔 효력 없음", tone: "muted" },
+  SUPERSEDED: { sym: "↻", text: "새 버전으로 대체", tone: "muted" },
+  open: { sym: "◆", text: "결정 대기", tone: "info" },
+  answered: { sym: "▲", text: "접수됨 · 적용 대기", tone: "warn" },
+  applied: { sym: "✓", text: "적용됨", tone: "ok" },
+  expired: { sym: "↻", text: "만료", tone: "warn" },
+  superseded: { sym: "↻", text: "대체됨", tone: "muted" },
+  running: { sym: "●", text: "실행 중", tone: "info" },
+  succeeded: { sym: "✓", text: "성공", tone: "ok" },
+  failed: { sym: "✕", text: "실패", tone: "bad" },
+  cancelled: { sym: "—", text: "취소", tone: "muted" },
+  held: { sym: "◇", text: "보류", tone: "warn" },
+  active: { sym: "●", text: "활동", tone: "ok" },
+  paused: { sym: "‖", text: "멈춤", tone: "warn" },
+  retired: { sym: "—", text: "은퇴", tone: "muted" },
+  pass: { sym: "✓", text: "사용 가능", tone: "ok" },
+  warn: { sym: "!", text: "주의", tone: "warn" },
+  fail: { sym: "✕", text: "사용 불가", tone: "bad" },
+};
+
+export const WORK: Record<string, StateMeta> = {
+  backlog: { sym: "○", text: "백로그", tone: "muted" },
+  todo: { sym: "◯", text: "할 일", tone: "info" },
+  in_progress: { sym: "●", text: "진행 중", tone: "brand" },
+  in_review: { sym: "◆", text: "검토 중", tone: "warn" },
+  blocked: { sym: "■", text: "막힘", tone: "bad" },
+  done: { sym: "✓", text: "끝", tone: "ok" },
+  cancelled: { sym: "—", text: "취소", tone: "muted" },
+};
+export const WORK_BOARD = ["in_progress", "in_review", "blocked", "todo", "backlog", "done", "cancelled"] as const;
+/** 사람이 옮길 수 있는 다음 상태(진행 중으로 들어가는 길은 담당 에이전트의 집기뿐). */
+export const WORK_NEXT: Record<string, string[]> = {
+  backlog: ["todo", "cancelled"],
+  todo: ["backlog", "blocked", "cancelled"],
+  in_review: ["done", "todo", "blocked"],
+  blocked: ["todo", "cancelled"],
+  done: ["todo"],
+  cancelled: ["backlog"],
+  in_progress: [],
+};
+export const WORK_KIND: Record<string, string> = { task: "작업", incident: "장애", change: "변경 요청", inquiry: "문의", routine: "정기 점검", alert: "알림" };
+export const PRIORITY: Record<string, { text: string; tone: ToneName }> = {
+  P1: { text: "긴급", tone: "bad" },
+  P2: { text: "높음", tone: "warn" },
+  P3: { text: "보통", tone: "info" },
+  P4: { text: "낮음", tone: "muted" },
+};
+
+export const MODE: Record<string, string> = { general: "일반", si: "SI(구축)", sm: "SM(운영)" };
+export const ROLE: Record<string, string> = { lead: "담당", builder: "구현", reviewer: "리뷰", qa: "QA", ops: "운영" };
+export const PERSON_ROLE: Record<string, string> = { owner: "owner(전체)", approver: "approver(결정 가능)", viewer: "viewer(보기만)" };
+export const BRAIN_KIND: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", hermes: "Hermes", orbit: "Orbit 자체 두뇌", fake: "가짜(시험용)" };
+export const RUN_KIND: Record<string, string> = { watch: "지켜보기", delegate: "위임", routine: "정기 점검", alert: "알림", manual: "직접" };
+export const COST_STATUS: Record<string, string> = { reported: "보고됨", estimated: "추정", unpriced: "가격 모름", subscription: "구독", none: "비용 없음" };
+export const ANSWER: Record<string, string> = { approve: "승인", reject: "거절", hold: "보류" };
+export const SEVERITY: Record<string, StateMeta> = {
+  info: { sym: "●", text: "정보", tone: "info" },
+  warn: { sym: "▲", text: "주의", tone: "warn" },
+  urgent: { sym: "■", text: "긴급", tone: "bad" },
+};
+export const ATTENTION: Record<string, { label: string; tone: ToneName; verb: string }> = {
+  decide: { label: "결정 요청", tone: "brand", verb: "결정하러 가기" },
+  apply: { label: "적용 대기", tone: "warn", verb: "적용하러 가기" },
+  gap: { label: "빈틈", tone: "warn", verb: "살펴보기" },
+  blocked: { label: "막힘", tone: "bad", verb: "풀러 가기" },
+  alert: { label: "경보", tone: "bad", verb: "열어 보기" },
+};
+
+/** 색 조합(배경·글자·테두리). 늘 기호·글자와 같이 쓴다. */
+export const TONE_CLASS: Record<ToneName, string> = {
+  ok: "bg-ok-soft text-ok",
+  bad: "bg-bad-soft text-bad",
+  warn: "bg-warn-soft text-warn",
+  info: "bg-info-soft text-info",
+  muted: "bg-muted text-muted-foreground",
+  brand: "bg-secondary text-secondary-foreground",
+};
+export const TONE_DOT: Record<ToneName, string> = {
+  ok: "bg-ok",
+  bad: "bg-bad",
+  warn: "bg-warn",
+  info: "bg-info",
+  muted: "bg-muted-foreground/50",
+  brand: "bg-primary",
+};

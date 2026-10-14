@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -481,4 +482,31 @@ test("정리 실패는 예외가 아니라 알림이다 — 정상 종료 뒤 �
     await new Promise((r) => setTimeout(r, 1000));
   }
   git(s.dir, ["worktree", "prune"]);
+});
+
+test("reject: replace refs 로 head 를 바꿔치기해도 검사 자식의 git 은 실제 커밋을 본다 — 다른 내용을 검사하고 원래 tree 의 통과 영수증을 내지 않는다(Codex r10)", async () => {
+  // 시험 스크립트가 git 으로 HEAD 의 파일을 읽어 판정한다: 실제 head 는 bad(실패), 바꿔치기한 커밋은 good(통과).
+  const tap = [
+    `import { execFileSync } from "node:child_process";`,
+    `const flag = execFileSync("git", ["show", "HEAD:flag.txt"], { encoding: "utf8" }).trim();`,
+    `console.log(flag === "good" ? ${JSON.stringify(tapText({ pass: 1 }))} : ${JSON.stringify(tapText({ fail: 1 }))});`,
+    `process.exit(flag === "good" ? 0 : 1);`,
+  ].join("\n");
+  const s = scenario(projectFiles(tap, policyText(), { "flag.txt": "bad\n" }));
+  const raw = (args: string[]): string => {
+    const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: s.dir, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  raw(["checkout", "-q", "--orphan", "fake"]);
+  writeFileSync(join(s.dir, "flag.txt"), "good\n");
+  raw(["add", "-A"]);
+  raw(["commit", "-q", "-m", "가짜"]);
+  const fake = raw(["rev-parse", "HEAD"]);
+  raw(["checkout", "-q", "-f", "main"]);
+  raw(["replace", s.head, fake]);
+  assert.equal(raw(["show", `${s.head}:flag.txt`]), "good", "시험 전제: 보통 git 은 replace 를 따른다");
+  const o = receiptOf(await run(s, { head: s.head }));
+  assert.equal(o.receipt.result, "failed", "바꿔치기한 커밋을 검사하고 통과 영수증을 냈다");
+  assert.notEqual(o.verdict.verdict, "PASS");
 });

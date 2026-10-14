@@ -136,6 +136,9 @@ if (!exclusiveWrite(fileOf(store, rec.cardId, v.version, "answer"), jsonText(eve
 - NEVER 같은 CLI 옵션을 두 번 받지 않는다·값 자리에 다음 옵션을 먹지 않는다(`--base` 두 번으로 정책 기준 바꾸기 차단)
 - NEVER 종료 코드 0 만으로 `passed` 를 만들지 않는다 — TAP 요약·최소 실행·건너뜀·가려진 실패·낯선 파일을 함께 본다
 - NEVER `rmSync(recursive)` 를 연결(junction)이 남은 폴더에 쓰지 않는다
+- NEVER git 이 replace refs 를 따르게 하지 않는다 — `tryGit` 환경의 `GIT_NO_REPLACE_OBJECTS=1` 을 빼면 같은 커밋 id 가 판정·검사·리뷰·병합마다 다른 트리를 보일 수 있다(`git-memo.test.ts` replace 반례). 검사·두뇌·보조 자식도 `childEnv` 로 같은 값을 받는다 — 빼면 검사 명령 안의 git 이 바꿔치기한 내용을 읽고 원래 tree 에 통과 영수증이 붙는다(`check.test.ts` replace 반례, Codex r10)
+- 한계: Orbit 의 판정은 저장소의 **실제 git 객체** 기준이다 — 사람이 Orbit 밖에서 replace refs 를 따르는 git 으로 직접 병합(`git merge`)한 결과까지는 보장하지 않는다(Orbit 이 하는 병합은 ORB-15 로컬 머지 게이트)
+- NEVER git 답 기억(`remembered`)을 그래프·ref·설정에 따라 바뀌는 질문(루트 커밋·merge-base·HEAD·이름 리비전·diff)으로 넓히지 않는다 — 객체 id 로만 묻는 트리·경로 blob·blob 내용만, 바이트 상한 안에서(Codex r9)
 - 새 문법은 타입 지우기만으로 돌아야 한다(`erasableSyntaxOnly`) — enum·namespace·파라미터 프로퍼티 금지(런처가 `--experimental-strip-types` 로 실행)
 - AI 리뷰 한계: 에이전트 CLI 는 사용자가 고른 신뢰된 도구이며 샌드박스가 아니다(같은 OS 사용자 권한). 에이전트도 `HOME`·`USERPROFILE`·`APPDATA` 를 받으므로(자기 인증 파일 `~/.codex`·`~/.claude` 가 필요) 사용자 전역 git·CLI 설정까지 격리되지는 않는다. 검사 러너가 임시 worktree 를 만들 때는 저장소·전역 설정에 정의된 필터 드라이버(`filter.<이름>.smudge`, 예: git-lfs)가 체크아웃 중 실행된다(실측) — git 에 일괄 끄는 스위치가 없고 설정 정의는 사용자 몫이라 한계로 둔다. 우리 보장은 "저장소를 안 줌 · 출력을 실행 안 함 · 정직한 기록" — 쓰기 금지 격리는 ORB-12. 내장 프로파일의 읽기 전용 플래그는 CLI 버전마다 다를 수 있어 실측하지 않은 기본값이다
 - 한계: `.npmrc` 같은 파일에 든 토큰은 환경변수가 아니라 가릴 수 없다 · 정상 종료한 명령이 남긴 detached 자식 프로세스는 정리하지 않는다(끝난 뒤 PID 로 죽이면 재사용된 남의 프로세스를 죽일 수 있다) — 그 자식이 **검사가 끝난 뒤** 연결한 폴더를 고치면 탐지하지 못한다(격리·프로세스 그룹은 ORB-12) · 도구 캐시 폴더(`TOOL_CACHE_DIRS`) 안의 변경은 탐지하지 않는다(거짓 실패를 막으려는 선택, 캐시 속 실행 파일을 고의로 바꾸는 것은 못 잡는다) — Windows 에서 임시 폴더를 쥐고 있으면 `정리 못 함` 알림이 뜬다 · 정책 명령은 같은 OS 사용자 권한(샌드박스 아님)

@@ -1,23 +1,33 @@
 {
   "name": "orbit",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Orbit (가칭) — 확인된 범위와 빈틈이 붙은 결정·확인만 나에게 온다.",
   "type": "module",
   "license": "MIT",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.13"
   },
   "bin": {
     "orbit": "bin/orbit.mjs"
   },
+  "files": [
+    "bin/",
+    "dist/",
+    "web/",
+    "README.md"
+  ],
   "scripts": {
     "orbit": "node bin/orbit.mjs",
+    "build": "tsc -p tsconfig.build.json",
+    "build:ui": "npm --prefix ui run build",
+    "prepack": "npm run build",
     "typecheck": "tsc",
-    "test": "tsx --test \"test/**/*.test.ts\""
+    "test": "tsx --test --test-concurrency=4 \"test/**/*.test.ts\""
   },
   "devDependencies": {
     "@types/node": "^26.6.3",
+    "esbuild": "^0.28.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   }

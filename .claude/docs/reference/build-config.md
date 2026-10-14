@@ -24,7 +24,7 @@
 | 단계 | 명령 |
 |------|------|
 | compile | `npm run typecheck` (= `tsc`) |
-| test | `npm run test` (= `tsx --test "test/**/*.test.ts"`) |
+| test | `npm run test` (= `tsx --test --test-concurrency=4 "test/**/*.test.ts"`) |
 | lint·build | 없음(SKIPPED) |
 
 ## 함정 (실측)

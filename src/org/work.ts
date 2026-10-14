@@ -1,0 +1,272 @@
+// 일감 — 프로젝트의 할 일. 상태 전이 표 밖은 거절하고, "진행 중"은 체크아웃(원자적)으로만 들어간다.
+// 체크아웃: 조건부 UPDATE 한 줄이 1행을 바꿨을 때만 내 것이다 — 두 run 이 동시에 집어도 하나만 성공한다(같은 일 두 번 방지).
+import { type App, newId } from "../core/app.ts";
+import { audit } from "../core/audit.ts";
+import { all, jsonCol, one, run, tx } from "../core/db.ts";
+import { OrbitError, idOf, oneOfValue, optText, text } from "../core/errors.ts";
+import { PRIORITIES, WORK_KINDS, WORK_SOURCES, WORK_STATUSES, ensureOrg } from "./schema.ts";
+
+export type WorkStatus = (typeof WORK_STATUSES)[number];
+export type WorkKind = (typeof WORK_KINDS)[number];
+export type Priority = (typeof PRIORITIES)[number];
+export type WorkSource = (typeof WORK_SOURCES)[number];
+export type WorkItem = {
+  id: string;
+  projectId: string;
+  goalId: string | null;
+  parentId: string | null;
+  title: string;
+  body: string;
+  kind: WorkKind;
+  priority: Priority;
+  status: WorkStatus;
+  assigneeAgentId: string | null;
+  checkoutRunId: string | null;
+  source: WorkSource;
+  externalRef: string | null;
+  customerId: string | null;
+  slaRespondBy: string | null;
+  slaResolveBy: string | null;
+  respondedAt: string | null;
+  resolvedAt: string | null;
+  labels: string[];
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+};
+
+const s = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
+const toWork = (r: Record<string, unknown>): WorkItem => ({
+  id: String(r.id),
+  projectId: String(r.project_id),
+  goalId: s(r.goal_id),
+  parentId: s(r.parent_id),
+  title: String(r.title),
+  body: String(r.body),
+  kind: String(r.kind) as WorkKind,
+  priority: String(r.priority) as Priority,
+  status: String(r.status) as WorkStatus,
+  assigneeAgentId: s(r.assignee_agent_id),
+  checkoutRunId: s(r.checkout_run_id),
+  source: String(r.source) as WorkSource,
+  externalRef: s(r.external_ref),
+  customerId: s(r.customer_id),
+  slaRespondBy: s(r.sla_respond_by),
+  slaResolveBy: s(r.sla_resolve_by),
+  respondedAt: s(r.responded_at),
+  resolvedAt: s(r.resolved_at),
+  labels: jsonCol<string[]>(r.labels, []),
+  createdBy: String(r.created_by),
+  createdAt: String(r.created_at),
+  updatedAt: String(r.updated_at),
+  version: Number(r.version),
+});
+
+/** 사람·에이전트가 고를 수 있는 전이. in_progress 로 들어가는 길은 checkout 뿐이고, 나오는 길은 finish·release 뿐이다. */
+export const TRANSITIONS: Readonly<Record<WorkStatus, readonly WorkStatus[]>> = {
+  backlog: ["todo", "cancelled"],
+  todo: ["backlog", "blocked", "cancelled"],
+  in_progress: [],
+  in_review: ["done", "todo", "blocked", "cancelled"],
+  blocked: ["todo", "cancelled"],
+  done: ["todo"],
+  cancelled: ["backlog"],
+};
+
+export const MAX_DELEGATION_DEPTH = 3;
+
+export function getWork(app: App, id: string): WorkItem {
+  ensureOrg(app);
+  const r = one<Record<string, unknown>>(app.db, "SELECT * FROM work_items WHERE id = ?", id);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", `일감이 없다: ${id}`);
+  return toWork(r);
+}
+
+export type WorkFilter = { projectId?: string; status?: WorkStatus | WorkStatus[]; assigneeAgentId?: string; goalId?: string; kind?: WorkKind; limit?: number };
+
+const PRIORITY_ORDER = "CASE priority WHEN 'P1' THEN 1 WHEN 'P2' THEN 2 WHEN 'P3' THEN 3 ELSE 4 END";
+
+export function listWork(app: App, f: WorkFilter = {}): WorkItem[] {
+  ensureOrg(app);
+  const where: string[] = [];
+  const args: (string | number)[] = [];
+  const eq = (col: string, v: string | undefined): void => {
+    if (v === undefined) return;
+    where.push(`${col} = ?`);
+    args.push(v);
+  };
+  eq("project_id", f.projectId);
+  eq("assignee_agent_id", f.assigneeAgentId);
+  eq("goal_id", f.goalId);
+  eq("kind", f.kind);
+  if (f.status !== undefined) {
+    const st = Array.isArray(f.status) ? f.status : [f.status];
+    where.push(`status IN (${st.map(() => "?").join(",")})`);
+    args.push(...st);
+  }
+  const limit = Math.min(Math.max(f.limit ?? 500, 1), 2000);
+  return all<Record<string, unknown>>(
+    app.db,
+    `SELECT * FROM work_items ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY ${PRIORITY_ORDER}, COALESCE(sla_resolve_by, '9999'), created_at LIMIT ?`,
+    ...args,
+    limit,
+  ).map(toWork);
+}
+
+export type WorkInput = {
+  projectId: unknown;
+  title: unknown;
+  body?: unknown;
+  kind?: unknown;
+  priority?: unknown;
+  goalId?: unknown;
+  parentId?: unknown;
+  assigneeAgentId?: unknown;
+  status?: unknown;
+  labels?: unknown;
+  source?: unknown;
+  externalRef?: unknown;
+  customerId?: unknown;
+  slaRespondBy?: unknown;
+  slaResolveBy?: unknown;
+};
+
+const optId = (v: unknown, what: string): string | null => (v === undefined || v === null || v === "" ? null : idOf(v, what));
+const isoOrNull = (v: unknown, what: string): string | null => {
+  if (v === undefined || v === null || v === "") return null;
+  if (typeof v !== "string" || Number.isNaN(Date.parse(v))) throw new OrbitError("BAD_INPUT", `${what} 는 날짜여야 한다`);
+  return new Date(v).toISOString();
+};
+
+function labelsOf(v: unknown): string[] {
+  if (v === undefined) return [];
+  if (!Array.isArray(v) || v.length > 20) throw new OrbitError("BAD_INPUT", "라벨은 20개 이하 목록이어야 한다");
+  return v.map((x) => text(x, "라벨", { max: 40 }));
+}
+
+export function createWork(app: App, input: WorkInput, actor: string): WorkItem {
+  ensureOrg(app);
+  const projectId = idOf(input.projectId, "프로젝트");
+  const title = text(input.title, "일감 제목", { max: 200 });
+  const body = optText(input.body, "본문", { max: 20_000, multiline: true }) ?? "";
+  const kind = input.kind === undefined ? "task" : oneOfValue(input.kind, WORK_KINDS, "종류");
+  const priority = input.priority === undefined ? "P3" : oneOfValue(input.priority, PRIORITIES, "우선순위");
+  const status = input.status === undefined ? "todo" : oneOfValue(input.status, ["backlog", "todo"] as const, "처음 상태");
+  const source = input.source === undefined ? "local" : oneOfValue(input.source, WORK_SOURCES, "출처");
+  const externalRef = optText(input.externalRef, "외부 참조", { max: 200 });
+  const goalId = optId(input.goalId, "목표");
+  const parentId = optId(input.parentId, "상위 일감");
+  const assignee = optId(input.assigneeAgentId, "담당 에이전트");
+  const customerId = optText(input.customerId, "고객사", { max: 40 });
+  const labels = labelsOf(input.labels);
+  const id = newId("work", app.now());
+  const at = app.now().toISOString();
+  return tx(app.db, () => {
+    if (one(app.db, "SELECT 1 FROM projects WHERE id = ?", projectId) === undefined) throw new OrbitError("NOT_FOUND", `프로젝트가 없다: ${projectId}`);
+    if (goalId !== null && one(app.db, "SELECT 1 FROM goals WHERE id = ?", goalId) === undefined) throw new OrbitError("NOT_FOUND", `목표가 없다: ${goalId}`);
+    if (assignee !== null && one(app.db, "SELECT 1 FROM agents WHERE id = ? AND status <> 'retired'", assignee) === undefined) throw new OrbitError("NOT_FOUND", `담당 에이전트가 없다: ${assignee}`);
+    if (parentId !== null) {
+      let depth = 1;
+      let cur: string | null = parentId;
+      while (cur !== null) {
+        const r: { parent_id: string | null; project_id: string } | undefined = one(app.db, "SELECT parent_id, project_id FROM work_items WHERE id = ?", cur);
+        if (r === undefined) throw new OrbitError("NOT_FOUND", `상위 일감이 없다: ${cur}`);
+        if (cur === parentId && r.project_id !== projectId) throw new OrbitError("BAD_INPUT", "상위 일감은 같은 프로젝트여야 한다");
+        cur = r.parent_id;
+        if (++depth > MAX_DELEGATION_DEPTH) throw new OrbitError("CONFLICT", `일감 나누기는 ${MAX_DELEGATION_DEPTH}단계까지다`);
+      }
+    }
+    if (externalRef !== null && one(app.db, "SELECT 1 FROM work_items WHERE project_id = ? AND source = ? AND external_ref = ?", projectId, source, externalRef) !== undefined) {
+      throw new OrbitError("CONFLICT", `이미 가져온 외부 일감이다: ${externalRef}`);
+    }
+    run(
+      app.db,
+      `INSERT INTO work_items (id, project_id, goal_id, parent_id, title, body, kind, priority, status, assignee_agent_id, source, external_ref, customer_id,
+         sla_respond_by, sla_resolve_by, labels, created_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      id, projectId, goalId, parentId, title, body, kind, priority, status, assignee, source, externalRef, customerId,
+      isoOrNull(input.slaRespondBy, "응답 기한"), isoOrNull(input.slaResolveBy, "해결 기한"), JSON.stringify(labels), actor, at, at,
+    );
+    audit(app, actor, "work.create", id, { projectId, kind, priority });
+    app.bus.emit("work", { id, projectId });
+    return getWork(app, id);
+  });
+}
+
+/** 사람이 고치는 칸(제목·본문·우선순위·목표·담당·라벨·기한). 상태는 transition 으로만. version 을 맞춰야 한다. */
+export function updateWork(app: App, id: string, version: number, patch: Record<string, unknown>, actor: string): WorkItem {
+  ensureOrg(app);
+  return tx(app.db, () => {
+    const cur = getWork(app, id);
+    if (cur.version !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤다 — 새로 읽고 다시 하세요", { version: cur.version });
+    const title = patch.title === undefined ? cur.title : text(patch.title, "일감 제목", { max: 200 });
+    const body = patch.body === undefined ? cur.body : (optText(patch.body, "본문", { max: 20_000, multiline: true }) ?? "");
+    const priority = patch.priority === undefined ? cur.priority : oneOfValue(patch.priority, PRIORITIES, "우선순위");
+    const goalId = patch.goalId === undefined ? cur.goalId : optId(patch.goalId, "목표");
+    const assignee = patch.assigneeAgentId === undefined ? cur.assigneeAgentId : optId(patch.assigneeAgentId, "담당 에이전트");
+    const labels = patch.labels === undefined ? cur.labels : labelsOf(patch.labels);
+    const slaRespondBy = patch.slaRespondBy === undefined ? cur.slaRespondBy : isoOrNull(patch.slaRespondBy, "응답 기한");
+    const slaResolveBy = patch.slaResolveBy === undefined ? cur.slaResolveBy : isoOrNull(patch.slaResolveBy, "해결 기한");
+    if (goalId !== null && one(app.db, "SELECT 1 FROM goals WHERE id = ?", goalId) === undefined) throw new OrbitError("NOT_FOUND", `목표가 없다: ${goalId}`);
+    if (assignee !== null && one(app.db, "SELECT 1 FROM agents WHERE id = ? AND status <> 'retired'", assignee) === undefined) throw new OrbitError("NOT_FOUND", `담당 에이전트가 없다: ${assignee}`);
+    const n = run(
+      app.db,
+      `UPDATE work_items SET title = ?, body = ?, priority = ?, goal_id = ?, assignee_agent_id = ?, labels = ?, sla_respond_by = ?, sla_resolve_by = ?, updated_at = ?, version = version + 1
+       WHERE id = ? AND version = ?`,
+      title, body, priority, goalId, assignee, JSON.stringify(labels), slaRespondBy, slaResolveBy, app.now().toISOString(), id, version,
+    );
+    if (n !== 1) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤다");
+    audit(app, actor, "work.update", id, { fields: Object.keys(patch) });
+    app.bus.emit("work", { id, projectId: cur.projectId });
+    return getWork(app, id);
+  });
+}
+
+/** 상태를 바꾼다(전이 표 안에서만). 완료·취소면 해결 시각을 찍는다. */
+export function transitionWork(app: App, id: string, to: unknown, actor: string): WorkItem {
+  const next = oneOfValue(to, WORK_STATUSES, "상태");
+  return tx(app.db, () => {
+    const cur = getWork(app, id);
+    if (cur.status === next) return cur;
+    if (!TRANSITIONS[cur.status].includes(next)) throw new OrbitError("CONFLICT", `${cur.status} 에서 ${next} 로 바꿀 수 없다`);
+    const at = app.now().toISOString();
+    const resolvedAt = next === "done" || next === "cancelled" ? at : next === "todo" || next === "backlog" ? null : cur.resolvedAt;
+    run(app.db, "UPDATE work_items SET status = ?, resolved_at = ?, updated_at = ?, version = version + 1 WHERE id = ?", next, resolvedAt, at, id);
+    audit(app, actor, "work.transition", id, { from: cur.status, to: next });
+    app.bus.emit("work", { id, projectId: cur.projectId });
+    return getWork(app, id);
+  });
+}
+
+/** 원자적 체크아웃 — todo 이고 아무도 안 집었을 때만 이 run 이 갖는다. 실패하면 null(누가 먼저 집었거나 상태가 아님). */
+export function checkoutWork(app: App, id: string, runId: string, agentId: string): WorkItem | null {
+  ensureOrg(app);
+  const at = app.now().toISOString();
+  const n = run(
+    app.db,
+    `UPDATE work_items SET status = 'in_progress', checkout_run_id = ?, assignee_agent_id = COALESCE(assignee_agent_id, ?),
+       responded_at = COALESCE(responded_at, ?), updated_at = ?, version = version + 1
+     WHERE id = ? AND status = 'todo' AND checkout_run_id IS NULL`,
+    runId, agentId, at, at, id,
+  );
+  if (n !== 1) return null;
+  const w = getWork(app, id);
+  audit(app, `agent:${agentId}`, "work.checkout", id, { runId });
+  app.bus.emit("work", { id, projectId: w.projectId });
+  return w;
+}
+
+/** 체크아웃을 내려놓는다 — 그 run 이 쥔 경우에만. outcome 에 따라 검토 대기·다시 할 일·막힘으로 간다. */
+export function finishCheckout(app: App, id: string, runId: string, outcome: "in_review" | "todo" | "blocked", actor: string): WorkItem {
+  ensureOrg(app);
+  // 타입만으로는 막지 못한다(JS 호출) — 검토를 건너뛰는 done 같은 값은 거절한다.
+  if (!(["in_review", "todo", "blocked"] as const).includes(outcome)) throw new OrbitError("BAD_INPUT", `체크아웃 결과가 아니다: ${String(outcome)}`);
+  const at = app.now().toISOString();
+  const n = run(app.db, "UPDATE work_items SET status = ?, checkout_run_id = NULL, updated_at = ?, version = version + 1 WHERE id = ? AND checkout_run_id = ?", outcome, at, id, runId);
+  if (n !== 1) throw new OrbitError("CONFLICT", "이 run 이 쥔 일감이 아니다");
+  audit(app, actor, "work.finish", id, { runId, outcome });
+  const w = getWork(app, id);
+  app.bus.emit("work", { id, projectId: w.projectId });
+  return w;
+}

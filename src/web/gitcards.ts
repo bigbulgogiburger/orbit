@@ -1,0 +1,171 @@
+// git 결정 카드(계약 v0)를 웹에서 — CLI `orbit card` 와 같은 함수·같은 규칙(접수 ≠ 적용, 본 화면 해시, 접수·적용 직전 재확인).
+// 웹 세션 사람은 터미널이 만든 한 번 쓰는 토큰으로 들어왔으므로 신원 확인됨(channel "web")으로 접수한다.
+import type { Current } from "../contract/types.ts";
+import type { App } from "../core/app.ts";
+import { audit } from "../core/audit.ts";
+import { OrbitError } from "../core/errors.ts";
+import { type Person, canApprove, getProject } from "../org/projects.ts";
+import { type CardView, assessCard } from "../runner/card.ts";
+import { runCheck } from "../runner/check.ts";
+import { type RepoContext, buildCurrent, readContext, resolvePolicyFor } from "../runner/context.ts";
+import { ANSWERS, type CardRecord, applyAnswer, cardStateOf, expireIfStale, freshnessOfVersion, issueCard, listCardIds, loadCard, receiveAnswer } from "../runner/decisions.ts";
+import { runReview } from "../runner/review.ts";
+
+const REV = /^[A-Za-z0-9._/-]{1,100}$/;
+
+export function repoOf(app: App, projectId: string, rootCommit: string): { path: string; name: string } {
+  const p = getProject(app, projectId);
+  const r = p.repos.find((x) => x.rootCommit === rootCommit);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", "이 프로젝트에 붙은 저장소가 아니다");
+  return r;
+}
+
+export function safeRev(v: unknown): string | undefined {
+  if (v === null || v === undefined || v === "") return undefined;
+  if (typeof v !== "string") throw new OrbitError("BAD_INPUT", "리비전 이름은 글자여야 한다");
+  if (!REV.test(v) || v.startsWith("-") || v.includes("..")) throw new OrbitError("BAD_INPUT", "리비전 이름이 안전하지 않다");
+  return v;
+}
+
+function ctxOf(app: App, path: string, head?: string, base?: string): RepoContext {
+  const r = readContext({ repoDir: path, home: app.home, head, base });
+  if (!r.ok) throw new OrbitError(r.code === "NOT_APPROVED" ? "FORBIDDEN" : "BAD_INPUT", r.message);
+  return r.ctx;
+}
+
+const reread = (app: App, path: string, head?: string, base?: string): Current | null => {
+  const r = readContext({ repoDir: path, home: app.home, head, base });
+  if (!r.ok) return null;
+  const pol = resolvePolicyFor(r.ctx, app.home);
+  return pol.ok ? buildCurrent(r.ctx, pol.value.contract.fingerprint) : null;
+};
+
+export type CardState = {
+  available: boolean;
+  reason?: string;
+  code?: string;
+  cardId?: string;
+  view?: CardView;
+  viewHash?: string;
+  head?: string;
+  versions?: { version: number; state: string; answer: string | null; answeredBy: string | null; applied: boolean; expiredReason: string | null; fresh: boolean; staleReason: string | null; issuedViewHash: string | null }[];
+  latest?: number;
+  invalid?: string[];
+  /** 같은 저장소의 다른 변경(다른 base·tree)의 카드 — 읽기만 한다. 이 변경에는 효력이 없다. */
+  others?: { cardId: string; version: number; state: string; answer: string | null; tree: string; head: string; at: string }[];
+};
+
+export function cardState(app: App, path: string, head?: string, base?: string, reviewBrain?: string): CardState {
+  let ctx: RepoContext;
+  try {
+    ctx = ctxOf(app, path, head, base);
+  } catch (e) {
+    return { available: false, reason: (e as Error).message, code: (e as OrbitError).code };
+  }
+  const a = assessCard(ctx, app.home, reviewBrain);
+  if (!a.ok) return { available: false, reason: a.message, code: a.code };
+  expireIfStale(ctx.store, a.cardId, a.current, app.now());
+  const rec: CardRecord | null = loadCard(ctx.store, a.cardId);
+  const versions = (rec?.versions ?? []).map((v) => {
+    const fr = freshnessOfVersion(rec as CardRecord, v.version, a.current);
+    return {
+      version: v.version,
+      state: cardStateOf(rec as CardRecord, v.version),
+      answer: v.answer?.answer ?? null,
+      answeredBy: v.answer?.by.name ?? null,
+      applied: v.applied !== null,
+      expiredReason: v.expired?.reason ?? null,
+      fresh: fr.fresh,
+      staleReason: fr.fresh ? null : fr.reason,
+      issuedViewHash: v.stored?.hash ?? null,
+    };
+  });
+  // 다른 변경의 카드는 만료를 기록하지 않는다 — 다른 가지(branch)의 살아 있는 카드를 이 화면이 만료시키면 안 된다.
+  const others = listCardIds(ctx.store)
+    .filter((id) => id !== a.cardId)
+    .flatMap((id) => {
+      const r = loadCard(ctx.store, id);
+      const v = r?.versions.find((x) => x.version === r.latest);
+      if (r === null || v === undefined) return [];
+      return [{ cardId: id, version: v.version, state: cardStateOf(r, v.version), answer: v.answer?.answer ?? null, tree: v.issued.target.tree, head: v.issued.target.headCommit, at: v.issued.at }];
+    })
+    .sort((x, y) => (x.at < y.at ? 1 : -1))
+    .slice(0, 20);
+  return { available: true, cardId: a.cardId, view: a.view, viewHash: a.hash, head: ctx.headCommit, versions, latest: rec?.latest ?? 0, invalid: rec?.invalid ?? [], others };
+}
+
+export function issueGitCard(app: App, path: string, actor: string, o: { head?: string; base?: string; renew?: boolean } = {}): { kind: string; version: number; cardId: string } {
+  const ctx = ctxOf(app, path, o.head, o.base);
+  const a = assessCard(ctx, app.home);
+  if (!a.ok) throw new OrbitError("HOLD", `카드를 만들 수 없다(${a.code}): ${a.message}`);
+  const r = issueCard(ctx.store, { cardId: a.cardId, target: a.target, question: a.view.question, options: a.view.options.map((x) => x.answer), viewHash: a.hash, view: a.view, renew: o.renew === true, now: app.now() });
+  if (r.kind === "refused") throw new OrbitError("CONFLICT", `${r.code}: ${r.message}`);
+  audit(app, actor, "card.issue", a.cardId, { version: r.version, kind: r.kind });
+  app.bus.emit("card", { id: a.cardId });
+  return { kind: r.kind, version: r.version, cardId: a.cardId };
+}
+
+/**
+ * 사람이 화면에서 본 카드가 지금 이 변경의 카드인지 — 다른 변경(다른 base·tree)의 카드를 보고 누른 답·적용이 지금 카드에 붙지 않게.
+ * 웹은 카드 id 를 늘 보낸다(없으면 거절, 다르면 409).
+ */
+function sameCard(seen: unknown, current: string): void {
+  if (typeof seen !== "string" || seen === "") throw new OrbitError("BAD_INPUT", "화면에서 본 카드 id(cardId)가 없다");
+  if (seen !== current) throw new OrbitError("CONFLICT", "STALE_CARD: 화면에서 본 카드가 지금 이 변경의 카드와 다르다 — 새로 고쳐 다시 확인하세요");
+}
+
+export function answerGitCard(app: App, projectId: string, path: string, person: Person, o: { answer: unknown; seenViewHash: unknown; cardId: unknown; version?: unknown; head?: string; base?: string }): { cardId: string; version: number; answer: string } {
+  if (typeof o.answer !== "string" || !(ANSWERS as readonly string[]).includes(o.answer)) throw new OrbitError("BAD_INPUT", `답은 ${ANSWERS.join("·")} 중 하나`);
+  if (typeof o.seenViewHash !== "string") throw new OrbitError("BAD_INPUT", "본 화면 해시가 없다");
+  if (!canApprove(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 은 이 프로젝트의 결정을 할 수 없다`);
+  const ctx = ctxOf(app, path, o.head, o.base);
+  const a = assessCard(ctx, app.home);
+  if (!a.ok) throw new OrbitError("HOLD", a.message);
+  sameCard(o.cardId, a.cardId);
+  const rec = loadCard(ctx.store, a.cardId);
+  if (rec === null || rec.versions.length === 0) throw new OrbitError("NOT_FOUND", "카드가 아직 발급되지 않았다");
+  const version = typeof o.version === "number" ? o.version : rec.latest;
+  const latest = reread(app, path, o.head, o.base);
+  if (latest === null) throw new OrbitError("HOLD", "접수 직전에 변경을 다시 읽지 못했다");
+  const r = receiveAnswer(ctx.store, { cardId: a.cardId, version, answer: o.answer, by: { name: person.name, identityVerified: true }, channel: "web", current: latest, seenViewHash: o.seenViewHash, now: app.now() });
+  if (!r.ok) throw new OrbitError("CONFLICT", `${r.code}: ${r.message}`);
+  audit(app, `person:${person.id}`, "card.answer", a.cardId, { version, answer: o.answer });
+  app.bus.emit("card", { id: a.cardId, projectId });
+  return { cardId: a.cardId, version, answer: o.answer };
+}
+
+export function applyGitCard(app: App, projectId: string, path: string, actor: string, o: { cardId: unknown; version: unknown; head?: string; base?: string }): { cardId: string; version: number; already: boolean } {
+  // 적용은 화면에서 본 카드·버전 그대로만 — 빠지면 "지금 최신"으로 넘겨짚지 않는다.
+  if (typeof o.version !== "number" || !Number.isInteger(o.version) || o.version < 1) throw new OrbitError("BAD_INPUT", "적용할 카드 버전(version)이 없다");
+  const ctx = ctxOf(app, path, o.head, o.base);
+  const a = assessCard(ctx, app.home);
+  if (!a.ok) throw new OrbitError("HOLD", a.message);
+  sameCard(o.cardId, a.cardId);
+  const rec = loadCard(ctx.store, a.cardId);
+  if (rec === null || rec.versions.length === 0) throw new OrbitError("NOT_FOUND", "카드가 아직 발급되지 않았다");
+  const version = o.version;
+  const latest = reread(app, path, o.head, o.base);
+  if (latest === null) throw new OrbitError("HOLD", "적용 직전에 변경을 다시 읽지 못했다");
+  const r = applyAnswer(ctx.store, { cardId: a.cardId, version, current: latest, now: app.now() });
+  if (!r.ok) throw new OrbitError("CONFLICT", `${r.code}: ${r.message}`);
+  audit(app, actor, "card.apply", a.cardId, { version });
+  app.bus.emit("card", { id: a.cardId, projectId });
+  return { cardId: a.cardId, version, already: r.already };
+}
+
+/** 사람이 누른 검사 — 저장소 코드를 내 권한으로 실행한다(사람이 직접 고른 행동). */
+export async function checkNow(app: App, path: string, actor: string, o: { head?: string; base?: string } = {}): Promise<{ outcome: string; status?: string; receiptId?: string; message?: string }> {
+  const r = await runCheck({ repoDir: path, home: app.home, env: app.env, head: o.head, base: o.base, now: app.now });
+  audit(app, actor, "check.run", path, { outcome: r.kind });
+  app.bus.emit("receipt", {});
+  if (r.kind === "refused") return { outcome: "refused", message: `${r.code}: ${r.message}` };
+  return { outcome: "receipt", status: r.status.state, receiptId: r.receipt.id };
+}
+
+export async function reviewNow(app: App, path: string, actor: string, o: { agent?: string; head?: string; base?: string } = {}): Promise<{ outcome: string; state?: string; reviewId?: string; message?: string }> {
+  const r = await runReview({ repoDir: path, home: app.home, env: app.env, agent: o.agent, head: o.head, base: o.base, now: app.now });
+  audit(app, actor, "review.run", path, { outcome: r.kind });
+  app.bus.emit("review", {});
+  if (r.kind === "refused") return { outcome: "refused", message: `${r.code}: ${r.message}` };
+  return { outcome: "review", state: r.status.state, reviewId: r.review.id };
+}

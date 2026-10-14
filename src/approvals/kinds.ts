@@ -1,0 +1,54 @@
+// 뼈대가 가진 승인 종류. 다른 모듈(예산·스킬·SLA…)은 자기 파일에서 registerApprovalKind 로 더한다.
+import type { App } from "../core/app.ts";
+import { getProject, setUnattendedLocal } from "../org/projects.ts";
+import { type Approval, issueApproval, registerApprovalKind } from "./approvals.ts";
+
+// 무인 로컬 실행 허용 — 하트비트가 사람 없이 이 PC 에서 검사(=저장소 코드 실행)·위임을 돌려도 되는가.
+// 격리 실행 장소가 없을 때 이 카드가 적용돼야만 무인 실행이 열린다(G4: 자동 검사는 사실상 원격 코드 실행).
+registerApprovalKind("unattended-local", {
+  label: "무인 로컬 실행 허용",
+  staleReason: (app, a) => {
+    try {
+      const p = getProject(app, String(a.payload.projectId));
+      // 끄기는 언제나 안전한 쪽이라 막지 않는다(보관된 프로젝트여도).
+      if (a.payload.allow === false) return null;
+      if (p.archived) return "프로젝트가 보관됐다";
+      // 켜기는, 이 카드를 낸 뒤 같은 프로젝트의 다른 무인 실행 결정이 적용됐으면 옛 상태를 보고 낸 것이다 — 최신 결정을 뒤집지 않는다.
+      // 시각이 아니라 적용 순번으로 본다(벽시계가 뒤로 가도 순서가 바뀌지 않게). 순번이 없는 카드는 낡은 것으로 본다.
+      const rev = a.payload.unattendedRev;
+      if (typeof rev !== "number" || !Number.isInteger(rev)) return "카드에 무인 실행 결정 순번이 없다";
+      return p.unattendedRev === rev ? null : "이 카드를 낸 뒤 다른 무인 실행 결정이 적용됐다";
+    } catch {
+      return "프로젝트가 없다";
+    }
+  },
+  apply: (app, a, actor) => {
+    const allow = a.payload.allow !== false;
+    setUnattendedLocal(app, String(a.payload.projectId), allow, actor);
+    return allow ? "무인 로컬 실행을 켰다" : "무인 로컬 실행을 껐다";
+  },
+});
+
+/** 무인 실행 허용 카드는 7일 안에 답·적용하지 않으면 만료된다(오래된 화면으로 코드 실행을 켜지 않게). */
+const UNATTENDED_TTL_SEC = 7 * 24 * 3600;
+
+export function requestUnattendedLocal(app: App, projectId: string, allow: boolean, actor: string): Approval {
+  const p = getProject(app, projectId);
+  return issueApproval(app, {
+    kind: "unattended-local",
+    subjectKey: `${projectId}:${allow ? "on" : "off"}`,
+    projectId,
+    title: allow ? `${p.name}: 이 PC 에서 무인 검사·위임을 허용할까요?` : `${p.name}: 무인 로컬 실행을 끌까요?`,
+    body: allow
+      ? [
+          "켜면 담당 에이전트가 사람 없이 이 PC 에서 저장소의 검사 명령을 돌리고 두뇌에게 일을 맡깁니다.",
+          "검사 명령은 저장소 코드(head)를 내 권한으로 실행합니다 — worktree 는 보안 샌드박스가 아닙니다.",
+          "격리 실행 장소(Docker·SSH)를 붙이면 이 허용 없이도 무인 실행이 됩니다.",
+        ].join("\n")
+      : "끄면 담당 에이전트는 변화 감지·알림까지만 하고, 코드 실행은 사람이 누를 때만 합니다.",
+    recommend: allow ? "hold" : "approve",
+    payload: { projectId, allow, unattendedRev: p.unattendedRev },
+    ttlSec: UNATTENDED_TTL_SEC,
+    createdBy: actor,
+  });
+}

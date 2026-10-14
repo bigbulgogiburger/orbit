@@ -1,0 +1,403 @@
+// 홈 — 인사·오늘 요약·궤도 그림, 그 아래 담당 에이전트들이 올리는 소식 피드.
+// 피드 맨 위는 "나를 기다리는 것"(결정·적용 대기·빈틈·막힘·경보 — /api/attention), 그 아래는 알림·실행 소식이 시간순.
+// 결정 자체는 카드를 끝까지 본 화면에서만 한다(본 화면 해시) — 피드 카드는 그 화면으로 데려간다.
+import { useMemo, useState } from "react";
+import { ArrowRight, Bell, CheckCheck, CircleAlert, FolderGit2, Gavel, Sparkles, TriangleAlert, Zap } from "lucide-react";
+import { cn } from "cn";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ActionButton, EmptyState, IdChip, StateBadge, Tone, When } from "@/components/common";
+import { Mascot } from "@/components/mascot";
+import { OrbitHero } from "@/components/orbit-hero";
+import { useApi } from "@/hooks/use-api";
+import { MOOD_TEXT, useDir, type Directory } from "@/hooks/use-directory";
+import { post } from "@/lib/api";
+import { greeting } from "@/lib/format";
+import { agentIdOfHref, inAppHref } from "@/lib/route";
+import { ANSWER, ATTENTION, MODE, RUN_KIND, SEVERITY, type ToneName } from "@/lib/labels";
+import { bumpChange, openCreate, sessionStore, useStore } from "@/lib/store";
+import type { Agent, AttentionItem, Notification, Run } from "@/lib/types";
+
+type Author = { kind: "agent"; agent: Agent } | { kind: "system" };
+type FeedItem = {
+  key: string;
+  group: "attention" | "news";
+  filter: "decide" | "alert" | "run" | "notice";
+  label: string;
+  tone: ToneName;
+  at: string | null;
+  author: Author;
+  projectId: string | null;
+  title: string;
+  body: string;
+  href: string | null;
+  verb: string;
+  unread?: boolean;
+  notificationId?: string;
+  run?: Run;
+};
+
+const DAY = 24 * 3600 * 1000;
+
+function authorFor(dir: Directory, projectId: string | null, href: string | null): Author {
+  const agentId = agentIdOfHref(href);
+  const byHref = agentId !== null ? dir.agentOf(agentId) : undefined;
+  if (byHref) return { kind: "agent", agent: byHref };
+  const lead = dir.leadOf(projectId);
+  return lead ? { kind: "agent", agent: lead } : { kind: "system" };
+}
+
+function buildFeed(dir: Directory, notes: Notification[]): FeedItem[] {
+  const att = dir.attention?.items ?? [];
+  // 읽지 않은 경고 알림은 /api/attention 에도 들어온다 — 알림 칸에서 한 번만 보이게 겹친 줄은 뺀다.
+  const noteKey = new Set(notes.map((n) => `${n.title}\n${n.body.split("\n")[0] || n.kind}`));
+  const items: FeedItem[] = att
+    .filter((i) => !noteKey.has(`${i.title}\n${i.why}`))
+    .map((i: AttentionItem, idx) => {
+      const meta = ATTENTION[i.kind]!;
+      const href = inAppHref(i.href);
+      return {
+        key: `att-${idx}-${i.href}`,
+        group: "attention",
+        filter: i.kind === "decide" || i.kind === "apply" ? "decide" : "alert",
+        label: meta.label,
+        tone: meta.tone,
+        at: i.at,
+        author: authorFor(dir, i.projectId, href),
+        projectId: i.projectId,
+        title: i.title,
+        body: i.why.replace(/^권장: (\w+)$/, (_, a: string) => `추천: ${ANSWER[a] ?? a}`),
+        href,
+        verb: i.href.startsWith("#/work/") ? "일감 보기" : i.href.startsWith("#/agents/") ? "에이전트 보기" : meta.verb,
+      } satisfies FeedItem;
+    });
+  for (const n of notes) {
+    const sev = SEVERITY[n.severity]!;
+    const href = inAppHref(n.ref);
+    items.push({
+      key: `n-${n.id}`,
+      group: "news",
+      filter: "notice",
+      label: `알림 · ${sev.text}`,
+      tone: sev.tone,
+      at: n.at,
+      author: authorFor(dir, n.projectId, href),
+      projectId: n.projectId,
+      title: n.title,
+      body: n.body.split("\n")[0] || n.kind,
+      href,
+      verb: "열어 보기",
+      unread: n.readAt === null,
+      notificationId: n.id,
+    });
+  }
+  const now = Date.now();
+  for (const r of dir.runs.slice(0, 25)) {
+    // 하루 안에 실패·보류한 실행은 이미 "나를 기다리는 것"(경보)에 있다.
+    if ((r.status === "failed" || r.status === "held") && now - Date.parse(r.endedAt ?? r.startedAt) < DAY) continue;
+    const agent = dir.agentOf(r.agentId);
+    const what = RUN_KIND[r.kind] ?? r.kind;
+    items.push({
+      key: `r-${r.id}`,
+      group: "news",
+      filter: "run",
+      label: r.status === "running" ? "일하는 중" : "실행 결과",
+      tone: r.status === "running" ? "info" : r.status === "succeeded" ? "ok" : r.status === "failed" ? "bad" : "muted",
+      at: r.endedAt ?? r.startedAt,
+      author: agent ? { kind: "agent", agent } : { kind: "system" },
+      projectId: r.projectId,
+      title: r.status === "running" ? `${what} 실행을 하고 있어요` : `${what} 실행을 마쳤어요`,
+      body: r.summary || r.outcome || r.error || "",
+      href: r.agentId ? `#/agents/${encodeURIComponent(r.agentId)}` : "#/runs",
+      verb: r.agentId ? "에이전트 보기" : "실행 기록",
+      run: r,
+    });
+  }
+  const news = items.filter((i) => i.group === "news").sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
+  return [...items.filter((i) => i.group === "attention"), ...news];
+}
+
+const STRIPE: Record<ToneName, string> = {
+  brand: "before:bg-primary",
+  warn: "before:bg-warn",
+  bad: "before:bg-bad",
+  ok: "before:bg-ok",
+  info: "before:bg-info",
+  muted: "before:bg-border",
+};
+
+function FeedCard({ item }: { item: FeedItem }) {
+  const dir = useDir();
+  const project = dir.projectOf(item.projectId);
+  const a = item.author;
+  const mood = a.kind === "agent" ? dir.moodOf(a.agent) : "idle";
+  return (
+    <article
+      className={cn(
+        "surface lift relative flex gap-3.5 overflow-hidden p-4 pl-5 before:absolute before:inset-y-3 before:left-0 before:w-1 before:rounded-r-full sm:gap-4 sm:px-5 sm:pl-6",
+        STRIPE[item.tone],
+      )}
+    >
+      <div className="shrink-0 pt-0.5">{a.kind === "agent" ? <Mascot seed={a.agent.id} mood={mood} size={42} /> : <Mascot seed="orbit" system size={42} />}</div>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+          <span className="text-[13px] font-semibold">{a.kind === "agent" ? a.agent.name : "Orbit"}</span>
+          {a.kind === "agent" && <span className="text-muted-foreground">{MOOD_TEXT[mood]}</span>}
+          {project && (
+            <a href={`#/projects/${encodeURIComponent(project.id)}`} className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-muted-foreground hover:text-foreground">
+              <FolderGit2 className="size-3" aria-hidden="true" />
+              {project.name}
+            </a>
+          )}
+          {item.at && <When iso={item.at} className="text-xs" />}
+          <span className="ml-auto flex items-center gap-1.5">
+            {item.unread && <span className="size-2 rounded-full bg-primary" aria-label="읽지 않음" />}
+            {item.run ? <StateBadge k={item.run.status} /> : <Tone tone={item.tone}>{item.label}</Tone>}
+          </span>
+        </div>
+        <h3 className="mt-1.5 text-[15px] leading-snug font-semibold text-pretty">{item.title}</h3>
+        {item.body && <p className="mt-1 line-clamp-3 text-sm text-pretty text-muted-foreground">{item.body}</p>}
+        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+          {item.href && (
+            <Button asChild size="sm" variant={item.group === "attention" && item.filter === "decide" ? "default" : "secondary"} className="rounded-full">
+              <a href={item.href}>
+                {item.verb}
+                <ArrowRight data-icon="inline-end" />
+              </a>
+            </Button>
+          )}
+          {item.unread && item.notificationId && (
+            <ActionButton size="sm" variant="ghost" className="rounded-full" onAct={() => post(`/api/notifications/${encodeURIComponent(item.notificationId!)}/read`, {})} after={bumpChange}>
+              <CheckCheck /> 읽음
+            </ActionButton>
+          )}
+          {item.run && item.run.costUsd !== null && <span className="tnum text-xs text-muted-foreground">비용 ${item.run.costUsd.toFixed(4)}</span>}
+          {item.run && <IdChip id={item.run.id} max="7rem" />}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function SummaryPill({ icon: I, n, label, tone, active, onClick }: { icon: typeof Gavel; n: number; label: string; tone: ToneName; active?: boolean; onClick?: () => void }) {
+  const toneCls: Record<ToneName, string> = {
+    brand: "text-primary bg-secondary",
+    bad: "text-bad bg-bad-soft",
+    warn: "text-warn bg-warn-soft",
+    info: "text-info bg-info-soft",
+    ok: "text-ok bg-ok-soft",
+    muted: "text-muted-foreground bg-muted",
+  };
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn(
+        "flex items-center gap-2.5 rounded-2xl border border-transparent bg-card/80 py-2 pr-4 pl-2 text-left shadow-[var(--shadow-soft)] ring-1 ring-[var(--surface-ring)] backdrop-blur transition-all hover:-translate-y-0.5",
+        n === 0 && "opacity-70",
+        active && "ring-2 ring-primary/50",
+      )}
+    >
+      <span className={cn("flex size-9 items-center justify-center rounded-xl", toneCls[n > 0 ? tone : "muted"])}>
+        <I className="size-[18px]" aria-hidden="true" />
+      </span>
+      <span className="flex flex-col leading-tight">
+        <span className="tnum text-lg font-bold">{n}</span>
+        <span className="text-[11px] whitespace-nowrap text-muted-foreground">{label}</span>
+      </span>
+    </button>
+  );
+}
+
+type Filter = "all" | "decide" | "alert" | "run" | "notice";
+
+export function HomePage() {
+  const dir = useDir();
+  const session = useStore(sessionStore);
+  const notes = useApi<{ notifications: Notification[] }>("/api/notifications?limit=30");
+  const [filter, setFilter] = useState<Filter>("all");
+  const att = dir.attention;
+  const feed = useMemo(() => buildFeed(dir, notes.data?.notifications ?? []), [dir, notes.data]);
+  const shown = filter === "all" ? feed : feed.filter((f) => f.filter === filter);
+  const count = (f: Filter) => feed.filter((x) => x.filter === f).length;
+  const unread = (notes.data?.notifications ?? []).filter((n) => n.readAt === null).length;
+  const c = att?.counts ?? { decide: 0, apply: 0, gap: 0, blocked: 0, alert: 0 };
+  const total = att?.items.length ?? 0;
+  const crew = dir.agents.filter((a) => a.status !== "retired");
+  const name = session?.person.name ?? "";
+  const loading = !dir.ready || att === undefined;
+
+  return (
+    <div className="space-y-8">
+      <section className="relative overflow-hidden rounded-[24px] bg-card/60 p-6 shadow-[var(--shadow-soft)] ring-1 ring-[var(--surface-ring)] backdrop-blur-sm sm:p-8" aria-labelledby="hello">
+        <div aria-hidden="true" className="pointer-events-none absolute -top-24 -right-16 size-72 rounded-full bg-[radial-gradient(circle,rgb(255_111_181/0.18),transparent_65%)]" />
+        <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 left-10 size-72 rounded-full bg-[radial-gradient(circle,rgb(124_92_255/0.16),transparent_65%)]" />
+        <div className="relative flex flex-col-reverse items-center gap-6 md:flex-row md:items-center md:justify-between">
+          <div className="w-full min-w-0 md:max-w-xl">
+            <p className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1 text-xs font-semibold text-secondary-foreground">
+              <Sparkles className="size-3.5" aria-hidden="true" /> 오늘의 궤도
+            </p>
+            <h1 id="hello" className="text-[26px] leading-tight font-extrabold tracking-tight text-balance sm:text-[32px]">
+              {greeting()}, <span className="text-brand">{name}</span>님
+            </h1>
+            <p className="mt-2 text-sm text-pretty text-muted-foreground sm:text-[15px]">
+              {loading
+                ? "에이전트들 소식을 모으는 중이에요…"
+                : total === 0
+                  ? "지금은 사람이 볼 일이 없어요. 에이전트들이 대신 지켜보고 있어요 ✨"
+                  : `사람이 볼 일이 ${total}건 있어요 — 위에서부터 차례로 보면 돼요.`}
+              {!loading && (
+                <span className="mt-1 block text-xs">
+                  프로젝트 {att?.summary.projects ?? 0}개 · 담당 에이전트 {att?.summary.agents ?? 0}명
+                </span>
+              )}
+            </p>
+            <div className="mt-5 grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap">
+              <SummaryPill icon={Gavel} n={c.decide + c.apply} label={`결정 ${c.decide} · 적용 대기 ${c.apply}`} tone="brand" active={filter === "decide"} onClick={() => setFilter(filter === "decide" ? "all" : "decide")} />
+              <SummaryPill icon={TriangleAlert} n={c.gap + c.blocked} label="막힘 · 빈틈" tone="warn" active={filter === "alert"} onClick={() => setFilter(filter === "alert" ? "all" : "alert")} />
+              <SummaryPill icon={CircleAlert} n={c.alert} label="경보" tone="bad" active={filter === "alert"} onClick={() => setFilter(filter === "alert" ? "all" : "alert")} />
+              <SummaryPill icon={Zap} n={att?.summary.running ?? 0} label="일하는 중" tone="info" active={filter === "run"} onClick={() => setFilter(filter === "run" ? "all" : "run")} />
+            </div>
+          </div>
+          <div className="hidden sm:block">
+            <OrbitHero me={name || "나"} agents={crew} moodOf={dir.moodOf} size={252} />
+          </div>
+          <div className="sm:hidden">
+            <OrbitHero me={name || "나"} agents={crew} moodOf={dir.moodOf} size={200} />
+          </div>
+        </div>
+      </section>
+
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
+        <section aria-labelledby="feed-title" className="min-w-0">
+          <div className="mb-3 flex flex-wrap items-center gap-3">
+            <h2 id="feed-title" className="text-lg font-bold">
+              에이전트 소식
+            </h2>
+            <div className="ml-auto flex items-center gap-2">
+              {unread > 0 && (
+                <ActionButton size="sm" variant="ghost" className="rounded-full" onAct={() => post("/api/notifications/all/read", {})} after={() => {
+                  bumpChange();
+                  notes.reload();
+                }} ok="모두 읽음으로 표시했어요">
+                  <Bell /> 모두 읽음 <span className="tnum text-muted-foreground">{unread}</span>
+                </ActionButton>
+              )}
+            </div>
+          </div>
+          <Tabs value={filter} onValueChange={(v) => setFilter(v as Filter)} className="mb-4">
+            <TabsList className="h-auto max-w-full flex-wrap justify-start">
+              <TabsTrigger value="all">전체 {feed.length}</TabsTrigger>
+              <TabsTrigger value="decide">결정 {count("decide")}</TabsTrigger>
+              <TabsTrigger value="alert">막힘·경보 {count("alert")}</TabsTrigger>
+              <TabsTrigger value="notice">알림 {count("notice")}</TabsTrigger>
+              <TabsTrigger value="run">실행 {count("run")}</TabsTrigger>
+            </TabsList>
+          </Tabs>
+          {loading ? (
+            <div className="space-y-3">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="surface flex gap-4 p-5">
+                  <div className="shimmer size-11 rounded-full" />
+                  <div className="flex-1 space-y-2">
+                    <div className="shimmer h-3 w-40 rounded" />
+                    <div className="shimmer h-4 w-3/4 rounded" />
+                    <div className="shimmer h-3 w-1/2 rounded" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (att?.summary.projects ?? 0) === 0 && feed.length === 0 ? (
+            <div className="surface">
+              <EmptyState
+                title="아직 프로젝트가 없어요"
+                hint="저장소를 붙이면 담당 에이전트가 새 변경·일감·기한을 지켜보고, 사람이 볼 일만 여기로 가져와요."
+                action={
+                  <Button className="rounded-full" onClick={() => openCreate("repo")}>
+                    <FolderGit2 /> 저장소 붙이기
+                  </Button>
+                }
+              />
+            </div>
+          ) : shown.length === 0 ? (
+            <div className="surface">
+              <EmptyState title={filter === "all" ? "지금은 할 일이 없어요 ✨" : "이 칸은 비어 있어요 ✨"} hint="에이전트가 깨진 검사·멈춘 실행·만료·예산·SLA 를 여기에 알려요." />
+            </div>
+          ) : (
+            <div className="stagger space-y-3">
+              {shown.map((it) => (
+                <FeedCard key={it.key} item={it} />
+              ))}
+            </div>
+          )}
+        </section>
+
+        <aside className="space-y-6" aria-label="곁가지">
+          <section className="surface p-5" aria-labelledby="crew-title">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 id="crew-title" className="text-[15px] font-semibold">
+                담당 에이전트
+              </h2>
+              <a href="#/org" className="text-xs text-muted-foreground hover:text-foreground">
+                조직도 →
+              </a>
+            </div>
+            {crew.length === 0 ? (
+              <EmptyState compact title="아직 에이전트가 없어요" action={<Button size="sm" className="rounded-full" onClick={() => openCreate("agent")}>에이전트 만들기</Button>} />
+            ) : (
+              <ul className="grid grid-cols-2 gap-2">
+                {crew.slice(0, 8).map((a) => {
+                  const mood = dir.moodOf(a);
+                  return (
+                    <li key={a.id}>
+                      <a href={`#/agents/${encodeURIComponent(a.id)}`} className="flex flex-col items-center gap-1 rounded-2xl bg-muted/50 px-2 py-3 text-center transition-colors hover:bg-accent">
+                        <Mascot seed={a.id} mood={mood} size={44} />
+                        <span className="w-full truncate text-[13px] font-semibold">{a.name}</span>
+                        <span className="w-full truncate text-[11px] text-muted-foreground">{MOOD_TEXT[mood]}</span>
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+          <section className="surface p-5" aria-labelledby="proj-title">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 id="proj-title" className="text-[15px] font-semibold">
+                프로젝트
+              </h2>
+              <a href="#/projects" className="text-xs text-muted-foreground hover:text-foreground">
+                모두 →
+              </a>
+            </div>
+            {dir.projects.length === 0 ? (
+              <p className="text-sm text-muted-foreground">아직 없어요.</p>
+            ) : (
+              <ul className="space-y-1">
+                {dir.projects.slice(0, 6).map((p) => {
+                  const lead = dir.leadOf(p.id);
+                  const open = (att?.items ?? []).filter((i) => i.projectId === p.id).length;
+                  return (
+                    <li key={p.id}>
+                      <a href={`#/projects/${encodeURIComponent(p.id)}`} className="flex items-center gap-2.5 rounded-xl px-2 py-2 transition-colors hover:bg-muted">
+                        {lead ? <Mascot seed={lead.id} mood={dir.moodOf(lead)} size={30} /> : <span className="flex size-[30px] items-center justify-center rounded-full bg-muted"><FolderGit2 className="size-4 text-muted-foreground" /></span>}
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium">{p.name}</span>
+                          <span className="block truncate text-[11px] text-muted-foreground">
+                            {MODE[p.mode] ?? p.mode} · 저장소 {p.repos.length}
+                          </span>
+                        </span>
+                        {open > 0 && <Tone tone="brand">{open}</Tone>}
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </aside>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,77 @@
+// 실행 기록 — 에이전트가 깨어나 한 일(지켜보기·위임·정기 점검·알림). 비용은 구조 이벤트에서만 읽는다.
+import { Coins } from "lucide-react";
+import { AgentChip, EmptyState, ErrorState, IdChip, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
+import { useApi } from "@/hooks/use-api";
+import { num, usd } from "@/lib/format";
+import { COST_STATUS, RUN_KIND } from "@/lib/labels";
+import type { Run } from "@/lib/types";
+
+/** 실행 줄 — 넓은 화면에서는 한 줄, 좁으면 두 줄로 접힌다(가로 스크롤 없음). */
+export function RunRows({ runs, showAgent = true }: { runs: Run[]; showAgent?: boolean }) {
+  if (runs.length === 0) return <EmptyState compact title="실행 기록이 없어요" hint="담당 에이전트가 깨어나 일하면 여기에 남아요." />;
+  return (
+    <ul className="divide-y divide-border/50">
+      {runs.map((r) => {
+        const cost = r.costUsd !== null ? usd(r.costUsd) : (COST_STATUS[r.costStatus] ?? r.costStatus);
+        return (
+          <li key={r.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/50">
+            <StateBadge k={r.status} />
+            <div className="min-w-0">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="shrink-0 text-sm font-semibold">{RUN_KIND[r.kind] ?? r.kind}</span>
+                <span className="truncate text-sm text-muted-foreground" title={r.summary || r.outcome || r.error || ""}>
+                  {r.summary || r.outcome || r.error || ""}
+                </span>
+              </div>
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
+                {showAgent && r.agentId && <AgentChip id={r.agentId} size={18} className="text-xs font-medium text-foreground" />}
+                {r.brain && <span>두뇌 {r.brain}</span>}
+                {r.usage && (
+                  <span className="tnum">
+                    토큰 {num(r.usage.in)}/{num(r.usage.out)}
+                  </span>
+                )}
+                <span className="tnum inline-flex items-center gap-1">
+                  <Coins className="size-3" aria-hidden="true" />
+                  {cost}
+                </span>
+                <IdChip id={r.id} max="6rem" className="h-5" />
+              </div>
+            </div>
+            <When iso={r.startedAt} className="text-xs" />
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export function RunsPage() {
+  const q = useApi<{ runs: Run[] }>("/api/runs?limit=100");
+  if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
+  if (!q.data) return <PageSkeleton />;
+  const runs = q.data.runs;
+  const running = runs.filter((r) => r.status === "running").length;
+  const failed = runs.filter((r) => r.status === "failed").length;
+  const spent = runs.reduce((s, r) => s + (r.costUsd ?? 0), 0);
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="실행 기록"
+        description="에이전트가 깨어나 한 일(지켜보기·위임·정기 점검·알림)의 기록이에요. 비용은 구조 이벤트에서만 읽어요."
+        meta={
+          <>
+            {running > 0 && <Tone tone="info">● 실행 중 {running}</Tone>}
+            {failed > 0 && <Tone tone="bad">✕ 실패 {failed}</Tone>}
+            <Tone tone="muted">
+              <Coins className="size-3" aria-hidden="true" /> {usd(spent)}
+            </Tone>
+          </>
+        }
+      />
+      <Section title={`최근 ${runs.length}건`} bodyClassName="px-2 pb-2">
+        <RunRows runs={runs} />
+      </Section>
+    </div>
+  );
+}
