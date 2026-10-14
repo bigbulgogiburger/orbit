@@ -129,6 +129,8 @@ export function answerGitCard(app: App, projectId: string, path: string, person:
   sameCard(o.cardId, a.cardId);
   const rec = loadCard(ctx.store, a.cardId);
   if (rec === null || rec.versions.length === 0) throw new OrbitError("NOT_FOUND", "카드가 아직 발급되지 않았다");
+  // CLI 처럼 지금 다시 만든 화면이 사람이 본 화면과 같아야 한다 — 그새 근거(검사·AI 지적·사람의 처리)가 바뀌었으면 옛 화면을 보고 누른 답이다.
+  if (o.seenViewHash !== a.hash) throw new OrbitError("CONFLICT", "VIEW_CHANGED: 화면을 본 뒤 카드 근거(검사·AI 지적·지적 처리)가 바뀌었다 — 새로 고쳐 새 카드 버전을 받아 다시 보세요");
   const version = typeof o.version === "number" ? o.version : rec.latest;
   const latest = reread(app, path, o.head, o.base);
   if (latest === null) throw new OrbitError("HOLD", "접수 직전에 변경을 다시 읽지 못했다");

@@ -63,3 +63,20 @@ export function reviewStatusOf(reviews: readonly AiReview[], current: Current): 
   }
   return make("NOT_RUN", { reason: "리뷰 기록이 없다" });
 }
+
+export type LiveFinding = AiReview["findings"][number];
+
+/**
+ * 머지 게이트·결정 카드·CLI 가 같은 기준으로 보는 상태 — 지금 값과 맞는 리뷰 전부의 지적을 센다(앞선 열린 필수 지적을 나중의 깨끗한 리뷰가 가리지 못한다).
+ * reviews 에는 사람의 처리(고쳤음·수용)를 먼저 겹쳐서 넘긴다(withResolutions). 실패·미실행·오래됨은 reviewStatusOf 그대로이고 live 는 비어 있다.
+ */
+export function liveReviewStatusOf(reviews: readonly AiReview[], current: Current): ReviewStatus & { live: LiveFinding[] } {
+  const s = reviewStatusOf(reviews, current);
+  if (s.state !== "FINDINGS" && s.state !== "NO_FINDINGS") return { ...s, live: [] };
+  const live = reviews
+    .filter((r) => sameRepo(r.subject.repo, current.repo) && freshnessOf(r, current).fresh)
+    .sort(newestFirst)
+    .flatMap((r) => r.findings);
+  const state: ReviewState = live.length > 0 ? "FINDINGS" : "NO_FINDINGS";
+  return { ...s, state, label: REVIEW_LABEL[state], findings: { total: live.length, requiredOpen: live.filter((f) => f.required && f.resolution === null).length }, live };
+}

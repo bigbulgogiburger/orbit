@@ -130,6 +130,18 @@ test("reject: 토큰 환경변수 이름은 전체 owner 만 정한다 — 프�
   assert.equal((await w.ob.patch(`/api/trackers/${t.id}`, { version: t.version, tokenEnv: "ORBIT_OTHER_PROJECT_TOKEN" })).status, 403, "프로젝트 owner 가 토큰 이름을 바꿨다");
   const byOwner = await w.o.patch(`/api/trackers/${t.id}`, { version: t.version, tokenEnv: "ORBIT_GITLAB_TOKEN" });
   assert.equal(byOwner.status, 200, byOwner.text);
+  // 전체 owner 가 토큰을 묶은 뒤에도 프로젝트 owner 가 보낼 곳(주소·종류·경로)을 바꿔 그 토큰을 딴 서버로 보내게 하지 못한다 — 토큰 이름은 그대로 두고 보내도
+  const bound = byOwner.json as Tracker;
+  for (const [what, body] of [
+    ["주소", { baseUrl: "https://evil.example.test" }],
+    ["경로", { projectPath: "evil/proj" }],
+    ["종류", { kind: "github", repo: "evil/repo" }],
+  ] as const) {
+    const moved = await w.ob.patch(`/api/trackers/${t.id}`, { version: bound.version, tokenEnv: bound.tokenEnv, ...body });
+    assert.equal(moved.status, 400, `프로젝트 owner 가 토큰이 묶인 트래커의 ${what}를 바꿨다: ${moved.text}`);
+    const now = (await w.o.get(`/api/trackers/${t.id}`)).json as Tracker;
+    assert.deepEqual([now.kind, now.config, now.tokenEnv, now.version], [bound.kind, bound.config, bound.tokenEnv, bound.version], `400 인데 ${what}가 바뀌었다`);
+  }
   const cleared = await w.ob.patch(`/api/trackers/${t.id}`, { version: (byOwner.json as Tracker).version, tokenEnv: null });
   assert.equal(cleared.status, 200, `토큰 이름 지우기(비밀을 덜 씀)는 프로젝트 owner 도 해야 한다: ${cleared.text}`);
   assert.equal((cleared.json as Tracker).tokenEnv, null);

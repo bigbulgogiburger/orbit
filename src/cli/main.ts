@@ -11,7 +11,8 @@ import { PolicyError, headChangesPolicy, pinPolicy } from "../runner/policy.ts";
 import { ConfigError, approveRepo, readConfig } from "../runner/repos.ts";
 import { STATUS_LABEL, statusOf } from "../runner/status.ts";
 import { reviewCurrent, runReview } from "../runner/review.ts";
-import { reviewStatusOf } from "../runner/review-status.ts";
+import { loadResolutions, withResolutions } from "../runner/resolutions.ts";
+import { liveReviewStatusOf } from "../runner/review-status.ts";
 import { loadReceipts, loadReviews } from "../runner/store.ts";
 import { freshnessOf, sameRepo } from "../contract/freshness.ts";
 import { EXIT, type Io, UsageError, type Spec, oneLine, parseArgs, short, str } from "./common.ts";
@@ -220,10 +221,12 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
       const loaded = loadReviews(ctx.store);
 
       if (sub === "status") {
-        const s = reviewStatusOf(loaded.reviews, current);
+        // 머지 게이트·결정 카드와 같은 기준 — 맞는 리뷰 전부에 사람의 처리(고쳤음·수용)를 겹쳐 센다. 읽지 못한 처리 기록이 있으면 통과(0)로 끝내지 않는다.
+        const resolutions = loadResolutions(ctx.store);
+        const s = liveReviewStatusOf(withResolutions(loaded.reviews, resolutions.items), current);
         show(
           json,
-          { state: s.state, label: s.label, reviewId: s.reviewId, staleReason: s.staleReason, reason: s.reason, findings: s.findings, head: ctx.headCommit, tree: ctx.headTree, agent: profile.name, invalidReviews: loaded.invalid },
+          { state: s.state, label: s.label, reviewId: s.reviewId, staleReason: s.staleReason, reason: s.reason, findings: s.findings, head: ctx.headCommit, tree: ctx.headTree, agent: profile.name, invalidReviews: loaded.invalid, invalidResolutions: resolutions.invalid },
           [
             `${s.label} tree ${short(ctx.headTree)} (에이전트 ${profile.name})`,
             ...(s.state === "NO_FINDINGS" ? ["  지적 없음은 승인이나 통과가 아닙니다"] : []),
@@ -232,9 +235,10 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
             ...(s.reason !== null ? [`  사유: ${oneLine(s.reason)}`] : []),
             ...(s.reviewId !== null ? [`  리뷰: ${s.reviewId}`] : []),
             ...(loaded.invalid.length > 0 ? [`  읽지 못한 리뷰: ${loaded.invalid.join(", ")}`] : []),
+            ...(resolutions.invalid.length > 0 ? [`  읽지 못한 처리 기록: ${resolutions.invalid.join(", ")}`] : []),
           ].join("\n"),
         );
-        return s.state === "NO_FINDINGS" ? EXIT.ok : EXIT.notPass;
+        return s.state === "NO_FINDINGS" && resolutions.invalid.length === 0 ? EXIT.ok : EXIT.notPass;
       }
 
       // review list
