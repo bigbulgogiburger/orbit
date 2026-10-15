@@ -1,30 +1,50 @@
 // 실행 장소 모듈(ORB-33) — 읽히는 순간 끼우는 지점에 자기를 등록한다(다른 기능 모듈을 import 하지 않는다).
-//  · 검사 감싸개(registerCheckWrapper): 실행 장소가 docker 인 프로젝트의 검사는 컨테이너 안에서 돈다. ssh·local·모르는 장소는 감싸지 않는다(이 PC) —
-//    그때 격리 판정도 0 이라 하트비트의 무인 실행이 열리지 않는다.
+//  · 검사 감싸개(registerCheckWrapper): 실행 장소가 docker 인 프로젝트의 검사는 컨테이너 안에서 돈다(늘 --network none). ssh·local·모르는 장소는 감싸지 않는다(이 PC) —
+//    그때 격리 판정도 0 이라 하트비트의 무인 실행이 열리지 않는다. 설정된 docker context 가 원격 엔진이면 이 PC 로 넘어가지 않고 HOLD(#41).
 //  · 장소 이름 검사(registerLocationCheck): 프로젝트에 없는 장소 이름을 고르면 400.
 //  · 두뇌 감싸개(registerLocationWrapper): BrainProfile.location 이 docker·ssh 면 두뇌 명령을 그 장소용으로 바꾼다. 모르는 장소면 HOLD.
-//    docker 는 작업공간의 .git 을 넘기기 전에 확인하고(seal.ts), 끝나면 컨테이너를 지운 뒤 .git 이 그대로인지 본다 — 못 지웠으면 공급자가 멈췄는지 모름,
-//    .git 이 바뀌었으면 결과를 믿지 않는다. ssh 는 끊겨 끝난 실행(시간 초과·무활동·중단)이면 원격이 멈췄는지 모른다.
-import { resolve } from "node:path";
+//    docker 는 작업공간의 .git 을 넘기기 전에 확인하고(seal.ts — .git 이 아예 없는 빈 작업공간은 그대로 넘기고 끝난 뒤 .git 이 생겼는지 본다),
+//    지시 파일(hermes)은 그 파일만 든 폴더를 /orbit-q 로 읽기 전용으로 붙인다. 끝나면 컨테이너를 지운 뒤 .git 이 그대로인지 본다 —
+//    못 지웠으면 공급자가 멈췄는지 모름, .git 이 바뀌었으면 결과를 믿지 않는다.
+//    ssh 는 세션(ssh.ts)이 원격 worktree 를 만들고·지시 파일을 옮기고·끝나면 바뀐 것을 작업 폴더로 가져온다 — 위임은 따로 알 것 없이 이 길로 간다(#41).
+//    끊겨 끝난 실행(시간 초과·무활동·중단)이면 원격이 멈췄는지 모른다.
+import { copyFileSync, lstatSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 import { registerLocationWrapper } from "../brains/index.ts";
 import { OrbitError } from "../core/errors.ts";
 import { registerCheckWrapper, registerLocationCheck } from "../core/hooks.ts";
-import { resolveExecutable } from "../runner/proc.ts";
+import { resolveExecutable, runArgv } from "../runner/proc.ts";
 import { childEnv } from "../runner/secrets.ts";
 import { type GitSeal, containerName, removeContainer, sealBroken, sealGit } from "./seal.ts";
-import { preparedRemoteDir } from "./ssh.ts";
+import { sshSession } from "./ssh.ts";
 import { findLocation, isolatedRows, locationOfProject } from "./store.ts";
-import { dockerCheckWrap, wrapCommand } from "./wrap.ts";
+import { QUERY_MOUNT, contextInspectArgs, dockerCheckWrap, dockerHead, engineProblem, engineProblemSync, wrapCommand } from "./wrap.ts";
+
+/** 지시 파일 하나의 상한 — 그 파일만 컨테이너에 붙인다. */
+const STAGE_BYTES = 8 * 1024 * 1024;
+const STAGE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 
 registerCheckWrapper((app, projectId) => {
   const loc = locationOfProject(app, projectId);
-  if (loc !== null && loc.kind === "docker") return dockerCheckWrap(loc, childEnv(app.env));
+  if (loc !== null && loc.kind === "docker") {
+    const env = childEnv(app.env);
+    // 원격 엔진(context)이면 이 PC 책상을 붙일 수 없다 — 빈 폴더에서 검사가 "통과"하는 길을 막는다. context 가 없으면 default(이 PC)라 묻지 않는다.
+    const exe = loc.config.context === null ? "docker" : resolveExecutable("docker", env);
+    if (exe === null) throw new OrbitError("HOLD", "docker 를 이 PC 에서 찾지 못했다 — 실행 장소 화면에서 검진하세요");
+    const problem = engineProblemSync(exe, loc.config, env);
+    if (problem !== null) throw new OrbitError("HOLD", problem);
+    return dockerCheckWrap(loc, env);
+  }
   // 표의 줄은 격리라고 말하는데(하트비트가 무인 실행을 열 수 있는데) 읽을 수 없는 줄이면 이 PC 로 넘어가 돌지 않는다.
   if (loc === null && isolatedRows(app, projectId)) throw new OrbitError("HOLD", "실행 장소 설정을 읽지 못했다 — 격리 장소 대신 이 PC 에서 검사하지 않는다");
   return undefined;
 });
 
 registerLocationCheck((app, name) => (findLocation(app, name) === null ? `없는 실행 장소다: ${name} — 실행 장소 화면에서 먼저 만드세요` : null));
+
+/** 지시 파일 폴더를 둘 곳 — 원본이 Orbit 이 만든 임시 폴더(orbit-…) 안이면 그 옆(어댑터가 고른 임시 뿌리), 아니면 이 PC 임시 폴더. */
+const stageRoot = (localFile: string): string => (basename(dirname(localFile)).startsWith("orbit-") ? dirname(dirname(localFile)) : tmpdir());
 
 registerLocationWrapper((app, location, cwd) => {
   const loc = findLocation(app, location);
@@ -37,34 +57,59 @@ registerLocationWrapper((app, location, cwd) => {
   if (loc.kind === "docker") {
     let seal: GitSeal;
     try {
-      seal = sealGit(cwd);
+      seal = sealGit(cwd, { allowNoGit: true });
     } catch (e) {
       return { hold: (e as Error).message };
     }
+    const head = dockerHead(loc.config);
     const names: string[] = [];
+    const q: { dir: string | null; placed: Set<string> } = { dir: null, placed: new Set() };
     return {
+      // 설정된 context 의 엔진이 이 PC 인지 두뇌를 띄우기 전에 본다(원격 엔진이면 작업공간을 붙일 수 없다).
+      start: async () => {
+        if (loc.config.context === null) return null;
+        const r = await runArgv(exe, contextInspectArgs(loc.config.context), { cwd: tmpdir(), env, timeoutSec: 15, maxBytes: 64 * 1024 });
+        const problem = engineProblem(loc.config.context, { ok: r.started && !r.timedOut && r.exitCode === 0, stdout: r.stdout, stderr: r.stderr });
+        return problem === null ? null : { hold: problem, temporary: false };
+      },
+      // 지시 파일 — 그 파일만 든 새 폴더를 만들어 /orbit-q 로 읽기 전용으로 붙인다(옆 파일이 컨테이너에 보이지 않게).
+      stage: async (localFile) => {
+        const name = basename(localFile);
+        if (!STAGE_NAME.test(name)) throw new OrbitError("HOLD", "지시 파일 이름이 안전하지 않아 컨테이너에 붙이지 않는다");
+        const st = lstatSync(localFile);
+        if (!st.isFile()) throw new OrbitError("HOLD", "지시 파일이 보통 파일이 아니다");
+        if (st.size > STAGE_BYTES) throw new OrbitError("HOLD", `지시 파일이 ${STAGE_BYTES}바이트를 넘는다`);
+        if (q.dir === null) q.dir = mkdtempSync(join(stageRoot(localFile), "orbit-q-"));
+        const inner = `${QUERY_MOUNT}/${q.placed.size}-${name}`;
+        copyFileSync(localFile, join(q.dir, `${q.placed.size}-${name}`));
+        q.placed.add(inner);
+        return inner;
+      },
       wrap: (c) => {
         if (resolve(c.cwd) !== resolve(cwd)) throw new OrbitError("HOLD", "확인한 작업공간이 아닌 폴더를 컨테이너에 넘기려 했다");
         const name = containerName();
         names.push(name);
-        return { ...wrapCommand(loc, c, { name }), cli: exe };
+        return { ...wrapCommand(loc, c, { name, gitMount: seal.gitfile !== null, queryDir: q.dir, placed: q.placed }), cli: exe };
       },
       finish: async () => {
         let stopped = true;
-        for (const n of names) if (!(await removeContainer(exe, n, env))) stopped = false;
-        if (!stopped) return { stopped, problem: "컨테이너를 지웠는지 확인하지 못했다 — 끝난 뒤에도 작업공간에 쓸 수 있다" };
-        return { stopped, problem: sealBroken(seal) };
+        for (const n of names) if (!(await removeContainer(exe, n, env, head))) stopped = false;
+        let note: string | null = null;
+        if (q.dir !== null) {
+          try {
+            rmSync(q.dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+          } catch (e) {
+            note = `지시 파일 폴더를 지우지 못했다: ${(e as Error).message}`;
+          }
+        }
+        if (!stopped) return { stopped, problem: "컨테이너를 지웠는지 확인하지 못했다 — 끝난 뒤에도 작업공간에 쓸 수 있다", note };
+        return { stopped, problem: sealBroken(seal), note };
       },
     };
   }
-  const remoteDir = preparedRemoteDir(cwd);
-  if (remoteDir === undefined) return { hold: "ssh 실행 장소는 원격 작업공간을 준비한 위임 경로로만 두뇌를 돌린다" };
-  const cut = new Set(["timeout", "inactivity", "cancelled", "crash"]);
-  return {
-    wrap: (c) => ({ ...wrapCommand(loc, c, { remoteDir }), cli: exe }),
-    // 이 PC 의 ssh 를 끊어 끝냈으면 원격 명령이 멈췄는지 알 수 없다.
-    finish: async (outcome) => ({ stopped: !cut.has(outcome), problem: null }),
-  };
+  const s = sshSession(app, loc, cwd, exe);
+  if ("hold" in s) return s;
+  return { start: s.start, stage: s.stage, wrap: s.wrap, finish: s.finish };
 });
 
 export * from "./doctor.ts";

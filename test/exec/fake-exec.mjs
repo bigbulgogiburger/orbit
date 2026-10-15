@@ -1,22 +1,28 @@
 // 시험용 가짜 docker·ssh(테스트 파일이 아니라 돌지 않는다). 받은 인자를 기록하고, 정해진 대로 흉내 낸다.
 // 사용: node fake-exec.mjs <docker|ssh> <설정 JSON 경로> [실제 인자...]   (bin 폴더의 docker·ssh(.exe) 가 이렇게 부른다)
-// 설정: { log, docker: { version, down, exitWith, rmFails, tamperGit, plantGit }, ssh: { map: [[원격 앞머리, 이 PC 폴더]...], fail, home } }
-//  · docker run … -v <src>:/w [-v <src>/.git:/w/.git:ro] -w /w <image> <명령…> — 컨테이너 대신 이 PC 의 <src> 에서 명령을 돌린다(`sh -c <명령>` 은 이 PC 셸로).
+// 설정: { log, docker: { version, down, exitWith, rmFails, tamperGit, plantGit, makeGit, contexts, sawEnv }, ssh: { map: [[원격 앞머리, 이 PC 폴더]...], fail, home, hangOn, failOn } }
+//  · docker [--context <c>] … — 앞머리 --context 는 기록만 하고 벗긴다. contexts: {이름: 엔진 주소} — `context inspect <c> --format …` 이 그 주소를 답한다(없으면 실패).
+//  · docker run … -v <src>:/w [-v <src>/.git:/w/.git:ro] [-v <q>:/orbit-q:ro] [-e NAME…] -w /w <image> <명령…> — 컨테이너 대신 이 PC 의 <src> 에서 명령을 돌린다
+//    (`sh -c <명령>` 은 이 PC 셸로). 명령 인자의 /w·/orbit-q 경로는 이 PC 폴더로 바꾼다. -e 이름의 값이 이 가짜의 환경에 있으면 컨테이너 안(자식)에도 넘긴다(docker 처럼).
+//    sawEnv: 경로를 주면 -e 로 받은 이름과 값이 있었는지(값은 남기지 않음)를 그 파일에 JSON 으로 남긴다.
 //    tamperGit: 명령 전에 <src>/.git 을 "gitdir: <값>" 으로 바꾼다(읽기 전용 붙이기를 우회한 컨테이너 흉내)
 //    plantGit {path, gitdir, files}: <src>/<path>/.git 을 "gitdir: <gitdir>" 로 만들고 files 를 그 안에 쓴다(서브모듈 자리에 심기).
+//    makeGit: 명령 전에 <src>/.GIT 폴더를 만든다(.git 이 없던 작업공간에 컨테이너가 .git 을 심는 흉내 — 대소문자 다른 이름).
 //  · docker rm -f <이름> — 이미 끝나 지워진 컨테이너처럼 "No such container"(1). rmFails 면 지우지 못함(1).
 //  · ssh … <dest> -- <말…> — 원격 대신 이 PC 에서 돌린다. 원격 경로 앞머리는 map 으로 이 PC 폴더로 바꾸고, `env -C <dir>` 는 그 폴더에서 돈다.
+//    원격의 `mkdir -m 700 <경로>` 는 새 폴더를 만들고(이미 있으면 실패), `dd of=<경로>` 는 stdin 을 그 파일에 쓰고, `rm -f|-rf <경로…>` 는 지운다(원격 POSIX 도구 흉내). hangOn: 이 낱말이 든 원격 명령은 답하지 않는다(무응답).
+//    failOn: 이 낱말이 든 원격 명령은 연결 실패(255)로 끝난다.
 import { spawn } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const [tool, configPath, ...argv] = process.argv.slice(2);
+const [tool, configPath, ...argv0] = process.argv.slice(2);
 const cfg = JSON.parse(readFileSync(configPath, "utf8"));
-appendFileSync(cfg.log, `${JSON.stringify({ tool, argv })}\n`);
+appendFileSync(cfg.log, `${JSON.stringify({ tool, argv: argv0 })}\n`);
 const win = process.platform === "win32";
 
-function run(cmd, args, cwd, shell) {
-  const c = spawn(cmd, args, { cwd, stdio: "inherit", shell, windowsHide: true });
+function run(cmd, args, cwd, shell, env = process.env) {
+  const c = spawn(cmd, args, { cwd, stdio: "inherit", shell, windowsHide: true, env });
   c.on("error", (e) => {
     process.stderr.write(`fake: ${String(e)}\n`);
     process.exit(127);
@@ -26,12 +32,27 @@ function run(cmd, args, cwd, shell) {
 
 if (tool === "docker") {
   const d = cfg.docker ?? {};
+  let argv = argv0;
+  let context = null;
+  if (argv[0] === "--context") {
+    context = argv[1];
+    argv = argv.slice(2);
+  }
   if (argv[0] === "version") {
-    if (d.down === true) {
+    if (d.down === true || (context !== null && context !== "default" && !(d.contexts ?? {})[context])) {
       process.stderr.write("Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?\n");
       process.exit(1);
     }
     process.stdout.write(`${d.version ?? "27.1.0"}\n`);
+    process.exit(0);
+  }
+  if (argv[0] === "context" && argv[1] === "inspect") {
+    const host = (d.contexts ?? {})[argv[2]];
+    if (host === undefined) {
+      process.stderr.write(`context "${argv[2]}" does not exist\n`);
+      process.exit(1);
+    }
+    process.stdout.write(`${host}\n`);
     process.exit(0);
   }
   if (argv[0] === "rm") {
@@ -43,13 +64,15 @@ if (tool === "docker") {
     process.exit(1);
   }
   if (argv[0] !== "run") {
-    process.stderr.write("fake docker: run·version·rm 만 안다\n");
+    process.stderr.write("fake docker: run·version·rm·context inspect 만 안다\n");
     process.exit(2);
   }
   if (typeof d.exitWith === "number") process.exit(d.exitWith);
   let i = 1;
   let src = null;
+  let q = null;
   let workdir = null;
+  const envNames = [];
   const withValue = new Set(["--network", "-v", "-w", "-e", "--user", "--name"]);
   for (; i < argv.length; i++) {
     const a = argv[i];
@@ -57,7 +80,9 @@ if (tool === "docker") {
     if (withValue.has(a)) {
       const v = argv[++i];
       if (a === "-v" && v.endsWith(":/w")) src = v.slice(0, -3);
+      if (a === "-v" && v.endsWith(":/orbit-q:ro")) q = v.slice(0, -":/orbit-q:ro".length);
       if (a === "-w") workdir = v;
+      if (a === "-e") envNames.push(v);
     }
   }
   const inner = argv.slice(i + 1); // argv[i] 는 이미지
@@ -75,10 +100,22 @@ if (tool === "docker") {
     writeFileSync(join(at, ".git"), `gitdir: ${d.plantGit.gitdir}\n`);
     for (const [name, text] of Object.entries(d.plantGit.files ?? {})) writeFileSync(join(at, name), text);
   }
-  if (inner[0] === "sh" && inner[1] === "-c") run(inner[2], [], src, true);
-  else run(inner[0], inner.slice(1), src, win);
+  if (d.makeGit === true) mkdirSync(join(src, ".GIT"), { recursive: true });
+  // 컨테이너 안 환경: docker 처럼 -e 로 이름을 받은 것만 이 가짜(=docker CLI)의 환경에서 값을 꺼내 넘긴다. 나머지는 이 PC 자식 실행에 필요한 기본만.
+  const childEnv = {};
+  for (const k of ["PATH", "Path", "PATHEXT", "SystemRoot", "SYSTEMROOT", "TEMP", "TMP", "HOME", "USERPROFILE", "ComSpec", "COMSPEC"]) if (process.env[k] !== undefined) childEnv[k] = process.env[k];
+  const seen = {};
+  for (const n of envNames) {
+    seen[n] = process.env[n] !== undefined;
+    if (process.env[n] !== undefined) childEnv[n] = process.env[n];
+  }
+  if (typeof d.sawEnv === "string") writeFileSync(d.sawEnv, JSON.stringify({ names: envNames, present: seen }));
+  const mapIn = (w) => (w === "/w" ? src : w.startsWith("/w/") ? join(src, w.slice(3)) : q !== null && w.startsWith("/orbit-q/") ? join(q, w.slice("/orbit-q/".length)) : w);
+  if (inner[0] === "sh" && inner[1] === "-c") run(inner[2], [], src, true, childEnv);
+  else run(inner[0], inner.slice(1).map(mapIn), src, win, childEnv);
 } else if (tool === "ssh") {
   const s = cfg.ssh ?? {};
+  const argv = argv0;
   if (argv[0] === "-V") {
     process.stderr.write("OpenSSH_fake_9.9p1, LibreSSL 0.0\n");
     process.exit(0);
@@ -93,21 +130,44 @@ if (tool === "docker") {
     process.stderr.write("fake ssh: <dest> -- <명령> 모양이 아니다\n");
     process.exit(2);
   }
-  if (s.fail === true) {
+  const remoteCmd = argv.slice(i + 2);
+  if (s.fail === true || (typeof s.failOn === "string" && remoteCmd.includes(s.failOn))) {
     process.stderr.write(`ssh: connect to host ${argv[i]} port 22: Connection refused\n`);
     process.exit(255);
   }
-  const map = (w) => {
-    for (const [from, to] of s.map ?? []) if (w === from || w.startsWith(`${from}/`)) return to + w.slice(from.length);
-    return w;
-  };
-  let words = argv.slice(i + 2).map(map);
-  let cwd = s.home ?? process.cwd();
-  if (words[0] === "env" && words[1] === "-C") {
-    cwd = words[2];
-    words = words.slice(3);
+  if (typeof s.hangOn === "string" && remoteCmd.includes(s.hangOn)) setTimeout(() => process.exit(0), 600_000);
+  else {
+    const map = (w) => {
+      for (const [from, to] of s.map ?? []) if (w === from || w.startsWith(`${from}/`)) return to + w.slice(from.length);
+      return w;
+    };
+    let words = remoteCmd.map((w) => (w.startsWith("of=") ? `of=${map(w.slice(3))}` : map(w)));
+    let cwd = s.home ?? process.cwd();
+    if (words[0] === "env" && words[1] === "-C") {
+      cwd = words[2];
+      words = words.slice(3);
+    }
+    if (words[0] === "dd" && words[1]?.startsWith("of=")) {
+      const chunks = [];
+      process.stdin.on("data", (c) => chunks.push(c));
+      process.stdin.on("end", () => {
+        writeFileSync(words[1].slice(3), Buffer.concat(chunks));
+        process.stderr.write("0+1 records in\n0+1 records out\n");
+        process.exit(0);
+      });
+    } else if (words[0] === "mkdir" && words[1] === "-m" && words[2] === "700" && words.length === 4) {
+      try {
+        mkdirSync(words[3], { mode: 0o700 });
+      } catch (e) {
+        process.stderr.write(`mkdir: cannot create directory ${words[3]}: ${e.code === "EEXIST" ? "File exists" : String(e)}\n`);
+        process.exit(1);
+      }
+      process.exit(0);
+    } else if (words[0] === "rm" && (words[1] === "-f" || words[1] === "-rf")) {
+      for (const p of words.slice(2)) rmSync(p, { force: true, recursive: words[1] === "-rf" });
+      process.exit(0);
+    } else run(words[0], words.slice(1), cwd, win);
   }
-  run(words[0], words.slice(1), cwd, win);
 } else {
   process.stderr.write(`fake: 모르는 도구 ${tool}\n`);
   process.exit(2);

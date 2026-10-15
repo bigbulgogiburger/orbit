@@ -1,30 +1,233 @@
-// ssh 실행 장소에서 두뇌를 돌리고 바뀐 것을 이 PC 의 후보 폴더로 옮긴다(위임용 — 위임 연결은 통합 때 메인이 한다).
-//  ① 원격 저장소(<remoteRoot>)에 같은 base 커밋이 있는지 본다(`git cat-file -t`) — 없으면 HOLD("원격 저장소에 base 가 없다")
-//  ② 원격에 run 전용 worktree(<remoteRoot>/.orbit-wt/<runId>, base 에서 detach)를 만든다(원격 저장소 훅은 끈다)
-//  ③ 그 안에서 두뇌를 띄운다(runBrain — 두뇌 어댑터는 그대로, 명령만 ssh 로 감싼다)
-//  ④ 원격에서 `git add -A` 뒤 `git diff --cached --binary <base>` 를 바이트 그대로 받아 후보 폴더에 `git apply --index` 로 옮긴다
-//  ⑤ 원격 worktree 는 끝나면(실패해도) 지운다.
-// 원격 명령은 고정 말 + 안전 글자 말(remoteWords)로만 조립하고, ssh 는 이 PC 셸 없이 띄운다. ssh 자체의 고장(종료 코드 255)은 명령 실패와 구분해 HOLD.
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+// ssh 실행 장소 — 원격에서 두뇌를 돌리고 바뀐 것을 이 PC 의 작업 폴더(위임 후보)로 옮긴다. 두뇌 칸의 runBrain 이 장소 감싸개(index.ts)로 이 세션을 쓴다 —
+// 그래서 두뇌 프로필의 location 이 ssh 장소면 위임(delegate)이 따로 알 것 없이 이 길로 간다(#41).
+//  ① 준비(start): 작업 폴더가 커밋(base) 위의 깨끗한 git 작업 폴더인지, 원격 저장소(<remoteRoot>)에 같은 base 가 있는지(`git cat-file -t`) 보고
+//     run 전용 원격 worktree(<remoteRoot>/.orbit-wt/<이름>, base 에서 detach)를 만든다(원격 저장소 훅은 끈다)
+//  ② 지시 파일(stage): 두뇌가 명령줄로 받는 이 PC 파일(hermes 의 --query-file)을 ssh stdin 으로 원격 임시 파일에 쓴다
+//     (이 run 만의 새 0700 폴더 `mkdir -m 700` 안에 `dd of=<경로>` — 셸 없이, 원격 umask 와 무관하게 다른 사용자가 못 읽게)
+//  ③ 두뇌: 명령을 `ssh … -- env -C <원격 worktree> <cli> …` 로 감싼다(wrap.ts)
+//  ④ 끝(finish): 두뇌가 완료면 원격에서 `git add -A` 뒤 `git diff --cached --binary <base>` 를 바이트 그대로 받아 작업 폴더에 `git apply --index` 로 옮긴다.
+//     원격 worktree·임시 파일은 끝나면(실패해도) 지운다.
+// 원격 명령은 고정 말 + 안전 글자 말(remoteWords)로만 조립하고, ssh 는 이 PC 셸 없이 띄운다. ssh 자체의 고장(종료 코드 255)·무응답은 명령 실패와 구분해
+// "장소 고장"(다시 해 볼 만함)으로, 원격에 base 없음·패치 상한·옮기기 실패는 사람이 봐야 하는 HOLD 로 둔다. 검사는 지금처럼 이 PC 후보 폴더에서(격리 아님).
+import { lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { runBrain } from "../brains/index.ts";
-import { type BrainProfile, type BrainRun, type BrainTask, mustHold } from "../brains/types.ts";
+import { type BrainOutcome, type BrainProfile, type BrainRun, type BrainTask, mustHold } from "../brains/types.ts";
 import type { App } from "../core/app.ts";
+import { OrbitError } from "../core/errors.ts";
 import { tryGit } from "../runner/git.ts";
 import { type ArgvResult, runArgv } from "../runner/proc.ts";
 import { childEnv } from "../runner/secrets.ts";
 import { type ExecLocation, type SshConfig, findLocation } from "./store.ts";
-import { remoteWords, remoteWorktree, sshBase } from "./wrap.ts";
+import { type Command, remoteWords, remoteWorktree, sshBase, wrapCommand } from "./wrap.ts";
 
 const OID = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
-const STEP_TIMEOUT_SEC = 120;
-/** 원격에서 받는 변경(패치) 상한 — 넘으면 잘린 패치를 옮기지 않고 HOLD. */
-export const MAX_PATCH_BYTES = 64 * 1024 * 1024;
+const STAGE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+/** 한도 — 원격 변경(패치) 상한(넘으면 잘린 패치를 옮기지 않고 HOLD), 원격 단계 하나의 시간 제한, 옮길 지시 파일 상한. 시험이 줄여 쓴다. */
+export const SSH_LIMITS = { patchBytes: 64 * 1024 * 1024, stepTimeoutSec: 120, stageBytes: 8 * 1024 * 1024 };
 
-// 위임 경로가 준비한 원격 작업공간: 이 PC 의 후보 폴더(실제 경로) → 원격 worktree. 여기 없는 폴더로는 ssh 두뇌를 띄우지 않는다.
-const prepared = new Map<string, string>();
-export const preparedRemoteDir = (cwd: string): string | undefined => prepared.get(resolve(cwd));
+/** 같은 폴더인가 — 실제 경로로(Windows 는 대소문자 무시). 못 읽으면 다르다. */
+function sameDir(a: string, b: string): boolean {
+  try {
+    const x = realpathSync.native(a);
+    const y = realpathSync.native(b);
+    return process.platform === "win32" ? x.toLowerCase() === y.toLowerCase() : x === y;
+  } catch {
+    return false;
+  }
+}
+
+const short = (s: string): string => s.replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ").trim().slice(0, 300);
+const CUT: ReadonlySet<BrainOutcome> = new Set(["timeout", "inactivity", "cancelled", "crash"]);
+
+/** runOnSsh 가 부탁한 작업 폴더(실제 경로) → 원격 worktree 이름. 없으면 작업 폴더 이름(위임 후보는 run id). */
+const names = new Map<string, string>();
+/** runOnSsh 가 기다리는 세션 보고(부탁한 폴더만 남긴다 — 위임 경로는 두뇌 결과로 충분하다). */
+const reports = new Map<string, SshReport>();
+
+export type SshReport = {
+  /** 원격 worktree 를 만들었다(두뇌까지 갈 수 있었다). */
+  started: boolean;
+  /** HOLD 이유(없으면 null). */
+  reason: string | null;
+  /** 장소 자체의 고장(ssh 연결 실패·무응답)이라 명령 실패와 다르다. */
+  infraFailed: boolean;
+  /** 옮긴 파일 경로(작업 폴더 기준). */
+  files: string[];
+  /** 원격 worktree·임시 파일을 지웠는가(만들지 않았으면 true). */
+  cleaned: boolean;
+  notes: string[];
+};
+
+export type SshSession = {
+  dir: string;
+  start: () => Promise<{ hold: string; temporary: boolean } | null>;
+  stage: (localFile: string) => Promise<string>;
+  wrap: (c: Command) => Command;
+  finish: (outcome: BrainOutcome) => Promise<{ stopped: boolean; problem: string | null; note: string | null }>;
+};
+
+/**
+ * ssh 장소에서 한 번 두뇌를 돌릴 세션. cwd 는 이 PC 의 작업 폴더(위임 후보 worktree). exe 는 PATH 에서 찾은 ssh 실행 파일.
+ * 이름이 안전하지 않으면 {hold}.
+ */
+export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>, cwd: string, exe = "ssh"): SshSession | { hold: string } {
+  const cfg: SshConfig = loc.config;
+  const key = resolve(cwd);
+  let dir: string;
+  try {
+    dir = remoteWorktree(cfg, names.get(key) ?? basename(cwd));
+  } catch (e) {
+    return { hold: (e as Error).message };
+  }
+  const env = childEnv(app.env);
+  const report: SshReport = { started: false, reason: null, infraFailed: false, files: [], cleaned: true, notes: [] };
+  const staged: string[] = []; // 원격에 만든 지시 파일 폴더(끝나면 통째로 지운다)
+  let boxes = 0;
+  const placed = new Set<string>();
+  let base: string | null = null;
+  let created = false;
+
+  const remote = (words: string[], o: { maxBytes?: number; input?: Buffer } = {}): Promise<ArgvResult> =>
+    runArgv(exe, [...sshBase(cfg), "--", ...remoteWords(words)], { cwd: tmpdir(), env, timeoutSec: SSH_LIMITS.stepTimeoutSec, maxBytes: o.maxBytes ?? 1024 * 1024, ...(o.input === undefined ? {} : { input: o.input }) });
+  const infra = (r: ArgvResult): string | null =>
+    !r.started ? `ssh 를 띄우지 못했다 — ${short(r.stderr)}` : r.timedOut ? `원격이 ${SSH_LIMITS.stepTimeoutSec}초 안에 답하지 않았다(장소 고장)` : r.exitCode === 255 ? `원격 연결 실패(장소 고장) — ${short(r.stderr)}` : null;
+  const gitAt = (at: string, ...args: string[]): string[] => ["git", "-C", at, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args];
+  const hold = (reason: string, temporary: boolean): { hold: string; temporary: boolean } => {
+    report.reason = reason;
+    report.infraFailed = temporary;
+    return { hold: reason, temporary };
+  };
+  const save = (): void => {
+    if (names.has(key)) reports.set(key, report);
+  };
+
+  const start = async (): Promise<{ hold: string; temporary: boolean } | null> => {
+    // 작업 폴더는 커밋 위·깨끗해야 한다 — 옮겨 올 변경이 다른 것과 섞이지 않게, 원격이 같은 base 에서 출발하게.
+    const head = tryGit(cwd, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
+    const h = head.stdout.trim();
+    if (head.status !== 0 || !OID.test(h)) return hold("ssh 실행 장소는 커밋 위의 git 작업 폴더(위임 후보)에서만 두뇌를 돌린다 — 이 폴더는 git 작업 폴더가 아니다", false);
+    // 작업 폴더가 그 저장소의 맨 위여야 한다 — 하위 폴더면 바깥 저장소의 변경·경로가 섞인다(git apply 경로는 맨 위 기준).
+    const top = tryGit(cwd, ["rev-parse", "--show-toplevel"]);
+    if (top.status !== 0 || !sameDir(top.stdout.trim(), cwd)) return hold("ssh 실행 장소는 git 작업 폴더의 맨 위에서만 두뇌를 돌린다 — 이 폴더는 다른 저장소의 하위 폴더다", false);
+    const dirty = tryGit(cwd, ["status", "--porcelain", "--untracked-files=all"]);
+    if (dirty.status !== 0 || dirty.stdout.trim() !== "") return hold("작업 폴더가 깨끗하지 않다 — 원격으로 옮길 수 없는 변경이 섞인다", false);
+    base = h;
+    // ① 원격 저장소에 base 가 있는가
+    let r = await remote(gitAt(cfg.remoteRoot, "cat-file", "-t", h));
+    const broke = infra(r);
+    if (broke !== null) return hold(broke, true);
+    if (r.exitCode !== 0 || r.stdout.trim() !== "commit") return hold("원격 저장소에 base 가 없다 — 원격에 같은 커밋을 먼저 가져오세요(git fetch)", false);
+    // ② run 전용 원격 worktree
+    r = await remote(gitAt(cfg.remoteRoot, "worktree", "add", "--detach", "--quiet", dir, h));
+    if (infra(r) !== null) return hold(infra(r) as string, true);
+    if (r.exitCode !== 0) return hold(`원격 worktree 를 만들지 못했다 — ${short(r.stderr)}`, false);
+    created = true;
+    report.started = true;
+    return null;
+  };
+
+  const stage = async (localFile: string): Promise<string> => {
+    if (!created) throw new OrbitError("HOLD", "원격 작업공간을 준비하기 전에 지시 파일을 옮기려 했다");
+    const name = basename(localFile);
+    if (!STAGE_NAME.test(name)) throw new OrbitError("HOLD", "지시 파일 이름이 안전하지 않아 원격으로 옮기지 않는다");
+    const st = lstatSync(localFile);
+    if (!st.isFile()) throw new OrbitError("HOLD", "지시 파일이 보통 파일이 아니다");
+    if (st.size > SSH_LIMITS.stageBytes) throw new OrbitError("HOLD", `지시 파일이 ${SSH_LIMITS.stageBytes}바이트를 넘는다`);
+    // 지시(일감·기억 맥락)는 원격 umask 에 맡기지 않는다 — 이 run 만의 0700 폴더를 새로 만들고 그 안에 쓴다.
+    // mkdir 은 -p 없이: 이미 있는 폴더·링크(다른 것이 심어 둔 자리)면 실패하고, 그 자리는 쓰지도 지우지도 않는다.
+    const box = `${dir}.q${boxes++}`;
+    const mk = await remote(["mkdir", "-m", "700", box]);
+    const lost = infra(mk);
+    if (lost !== null) {
+      staged.push(box); // 만들어졌는지 모른다 — 지우러 간다
+      report.infraFailed = true;
+      throw new OrbitError("HOLD", lost);
+    }
+    if (mk.exitCode !== 0) throw new OrbitError("HOLD", `원격에 지시 파일 폴더를 새로 만들지 못했다(이미 있으면 쓰지 않는다) — ${short(mk.stderr)}`);
+    staged.push(box); // 쓰다 실패해도 지우러 간다
+    const there = `${box}/${name}`;
+    const r = await remote(["dd", `of=${there}`], { input: readFileSync(localFile), maxBytes: 64 * 1024 });
+    const broke = infra(r);
+    if (broke !== null) {
+      report.infraFailed = true;
+      throw new OrbitError("HOLD", broke);
+    }
+    if (r.exitCode !== 0) throw new OrbitError("HOLD", `원격에 지시 파일을 쓰지 못했다 — ${short(r.stderr)}`);
+    placed.add(there);
+    return there;
+  };
+
+  const wrap = (c: Command): Command => {
+    if (!created) throw new OrbitError("HOLD", "원격 작업공간을 준비하기 전에 두뇌를 띄우려 했다");
+    if (resolve(c.cwd) !== key) throw new OrbitError("HOLD", "준비한 작업공간이 아닌 폴더를 원격으로 넘기려 했다");
+    return { ...wrapCommand(loc, c, { remoteDir: dir, placed }), cli: exe };
+  };
+
+  /** ④ 원격 변경 → 패치(바이트 그대로) → 작업 폴더 index. 문제면 이유. */
+  const collect = async (): Promise<string | null> => {
+    const broken = (r: ArgvResult): string | null => {
+      const why = infra(r);
+      if (why !== null) report.infraFailed = true;
+      return why;
+    };
+    let s = await remote(gitAt(dir, "add", "-A"));
+    if (broken(s) !== null) return infra(s);
+    if (s.exitCode !== 0) return `원격에서 변경을 모으지 못했다 — ${short(s.stderr)}`;
+    s = await remote(gitAt(dir, "diff", "--cached", "--binary", "--full-index", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", base as string), { maxBytes: SSH_LIMITS.patchBytes });
+    if (broken(s) !== null) return infra(s);
+    if (s.exitCode !== 0) return `원격 변경을 읽지 못했다 — ${short(s.stderr)}`;
+    if (s.truncated) return `원격 변경이 ${SSH_LIMITS.patchBytes}바이트를 넘는다 — 잘린 변경은 옮기지 않는다`;
+    if (s.bytes.length === 0) {
+      report.notes.push("변경 없음");
+      return null;
+    }
+    // 작업 폴더에 index 까지 옮긴다 — git apply 는 작업공간 밖(..·절대 경로)·.git·링크 너머 경로를 거절한다.
+    const tmp = mkdtempSync(join(tmpdir(), "orbit-ssh-patch-"));
+    try {
+      const file = join(tmp, "change.patch");
+      writeFileSync(file, s.bytes);
+      const ap = tryGit(cwd, ["apply", "--index", "--binary", "--whitespace=nowarn", file]);
+      if (ap.status !== 0) return `변경을 작업 폴더로 옮기지 못했다 — ${short(ap.stderr)}`;
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+    const listed = tryGit(cwd, ["diff", "--cached", "--name-only", "-z"]);
+    report.files = listed.stdout.split("\0").filter((x) => x !== "");
+    return null;
+  };
+
+  const finish = async (outcome: BrainOutcome): Promise<{ stopped: boolean; problem: string | null; note: string | null }> => {
+    let problem: string | null = null;
+    try {
+      if (created && outcome === "completed") {
+        problem = await collect();
+        if (problem !== null) report.reason = problem;
+      }
+    } finally {
+      // ⑤ 원격 정리(실패해도) — 지시 파일 폴더, worktree.
+      const left: string[] = [];
+      for (const f of staged) {
+        const rm = await remote(["rm", "-rf", f]);
+        if (!(rm.started && rm.exitCode === 0)) left.push(f);
+      }
+      if (created) {
+        const rm = await remote(gitAt(cfg.remoteRoot, "worktree", "remove", "--force", dir));
+        if (!(rm.started && rm.exitCode === 0)) left.push(`${dir} — ${short(rm.stderr)}`);
+      }
+      report.cleaned = left.length === 0;
+      if (left.length > 0) report.notes.push(`원격에서 지우지 못했다: ${left.join(", ")}`);
+      save();
+    }
+    // 이 PC 의 ssh 를 끊어 끝냈으면 원격 명령이 멈췄는지 알 수 없다.
+    return { stopped: !CUT.has(outcome), problem, note: report.cleaned ? null : (report.notes.at(-1) ?? null) };
+  };
+
+  return { dir, start, stage, wrap, finish };
+}
+
+// ── runOnSsh — 위임 밖에서(시험·도구) 후보 폴더 하나를 원격 두뇌로 고치는 한 번. runBrain 과 같은 세션을 쓴다. ──
 
 export type SshRunInput = {
   /** 실행 장소 이름(또는 id) — ssh 여야 한다. */
@@ -53,96 +256,33 @@ export type SshRunResult = {
   notes: string[];
 };
 
-const short = (s: string): string => s.replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ").trim().slice(0, 300);
-
 export async function runOnSsh(app: App, input: SshRunInput): Promise<SshRunResult> {
   const notes: string[] = [];
   const hold = (reason: string, extra: Partial<SshRunResult> = {}): SshRunResult => ({ outcome: "hold", reason, infraFailed: false, brain: null, files: [], cleaned: true, notes, ...extra });
   const loc: ExecLocation | null = findLocation(app, input.location);
   if (loc === null || loc.kind !== "ssh") return hold(`ssh 실행 장소가 아니다: ${input.location}`);
   if (!OID.test(input.base)) return hold("base 는 커밋 OID 여야 한다");
-  const cfg: SshConfig = loc.config;
-  let wt: string;
   try {
-    wt = remoteWorktree(cfg, input.runId);
+    remoteWorktree(loc.config, input.runId);
   } catch (e) {
     return hold((e as Error).message);
   }
-  // 후보 폴더는 base 그대로·깨끗해야 한다 — 옮긴 변경이 다른 것과 섞이지 않게.
   const head = tryGit(input.candidateDir, ["rev-parse", "HEAD"]);
   if (head.status !== 0 || head.stdout.trim() !== input.base) return hold("후보 폴더가 base 커밋에 있지 않다");
-  const dirty = tryGit(input.candidateDir, ["status", "--porcelain", "--untracked-files=all"]);
-  if (dirty.status !== 0 || dirty.stdout.trim() !== "") return hold("후보 폴더가 깨끗하지 않다");
-
-  const env = childEnv(app.env);
-  const remote = (words: string[], maxBytes = 1024 * 1024): Promise<ArgvResult> =>
-    runArgv("ssh", [...sshBase(cfg), "--", ...remoteWords(words)], { cwd: tmpdir(), env, timeoutSec: STEP_TIMEOUT_SEC, maxBytes });
-  const infra = (r: ArgvResult): string | null =>
-    !r.started ? `ssh 를 띄우지 못했다 — ${short(r.stderr)}` : r.timedOut ? `원격이 ${STEP_TIMEOUT_SEC}초 안에 답하지 않았다` : r.exitCode === 255 ? `원격 연결 실패(장소 고장) — ${short(r.stderr)}` : null;
-  const gitAt = (dir: string, ...args: string[]): string[] => ["git", "-C", dir, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args];
-
-  // ① 원격 저장소에 base 가 있는가
-  let r: ArgvResult;
+  const key = resolve(input.candidateDir);
+  names.set(key, input.runId);
+  reports.delete(key);
+  let brain: BrainRun;
   try {
-    r = await remote(gitAt(cfg.remoteRoot, "cat-file", "-t", input.base));
-  } catch (e) {
-    return hold((e as Error).message);
-  }
-  const broke = infra(r);
-  if (broke !== null) return hold(broke, { infraFailed: true });
-  if (r.exitCode !== 0 || r.stdout.trim() !== "commit") return hold("원격 저장소에 base 가 없다 — 원격에 같은 커밋을 먼저 가져오세요(git fetch)");
-
-  // ② run 전용 원격 worktree
-  r = await remote(gitAt(cfg.remoteRoot, "worktree", "add", "--detach", "--quiet", wt, input.base));
-  if (infra(r) !== null) return hold(infra(r) as string, { infraFailed: true });
-  if (r.exitCode !== 0) return hold(`원격 worktree 를 만들지 못했다 — ${short(r.stderr)}`);
-
-  const work = async (): Promise<SshRunResult> => {
-    // ③ 두뇌 — 이 후보 폴더를 원격 worktree 로 잇는다(위임 경로가 준비한 곳만 ssh 두뇌가 뜬다).
-    const key = resolve(input.candidateDir);
-    prepared.set(key, wt);
-    let brain: BrainRun;
-    try {
-      brain = await runBrain(app, { ...input.profile, location: loc.name }, { ...input.task, cwd: input.candidateDir });
-    } finally {
-      prepared.delete(key);
-    }
-    if (mustHold(brain)) return hold(`두뇌가 끝내지 못했다(${brain.outcome}) — ${short(brain.error ?? "")}`, { brain });
-
-    // ④ 원격 변경 → 패치(바이트 그대로)
-    let s = await remote(gitAt(wt, "add", "-A"));
-    if (infra(s) !== null) return hold(infra(s) as string, { infraFailed: true, brain });
-    if (s.exitCode !== 0) return hold(`원격에서 변경을 모으지 못했다 — ${short(s.stderr)}`, { brain });
-    s = await remote(gitAt(wt, "diff", "--cached", "--binary", "--full-index", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", input.base), MAX_PATCH_BYTES);
-    if (infra(s) !== null) return hold(infra(s) as string, { infraFailed: true, brain });
-    if (s.exitCode !== 0) return hold(`원격 변경을 읽지 못했다 — ${short(s.stderr)}`, { brain });
-    if (s.truncated) return hold(`원격 변경이 ${MAX_PATCH_BYTES}바이트를 넘는다 — 잘린 변경은 옮기지 않는다`, { brain });
-    if (s.bytes.length === 0) return { outcome: "applied", reason: null, infraFailed: false, brain, files: [], cleaned: true, notes: [...notes, "변경 없음"] };
-
-    // 후보 폴더에 index 까지 옮긴다 — git apply 는 작업공간 밖(..·절대 경로)·.git·링크 너머 경로를 거절한다.
-    const tmp = mkdtempSync(join(tmpdir(), "orbit-ssh-patch-"));
-    try {
-      const file = join(tmp, "change.patch");
-      writeFileSync(file, s.bytes);
-      const ap = tryGit(input.candidateDir, ["apply", "--index", "--binary", "--whitespace=nowarn", file]);
-      if (ap.status !== 0) return hold(`변경을 후보 폴더로 옮기지 못했다 — ${short(ap.stderr)}`, { brain });
-    } finally {
-      rmSync(tmp, { recursive: true, force: true });
-    }
-    const names = tryGit(input.candidateDir, ["diff", "--cached", "--name-only", "-z"]);
-    const files = names.stdout.split("\0").filter((x) => x !== "");
-    return { outcome: "applied", reason: null, infraFailed: false, brain, files, cleaned: true, notes };
-  };
-
-  let result: SshRunResult;
-  let cleaned = false;
-  try {
-    result = await work();
+    brain = await runBrain(app, { ...input.profile, location: loc.name }, { ...input.task, cwd: input.candidateDir });
   } finally {
-    // ⑤ 원격 worktree 정리(실패해도)
-    const rm = await remote(gitAt(cfg.remoteRoot, "worktree", "remove", "--force", wt));
-    cleaned = rm.started && rm.exitCode === 0;
-    if (!cleaned) notes.push(`원격 worktree 를 지우지 못했다(${wt}) — ${short(rm.stderr)}`);
+    names.delete(key);
   }
-  return { ...result, cleaned };
+  const rep = reports.get(key);
+  reports.delete(key);
+  if (rep === undefined || !rep.started) return hold(rep?.reason ?? brain.error ?? "원격 작업공간을 준비하지 못했다", { infraFailed: rep?.infraFailed ?? false, cleaned: rep?.cleaned ?? true, notes: [...notes, ...(rep?.notes ?? [])] });
+  const extra = { brain, cleaned: rep.cleaned, notes: [...notes, ...rep.notes], infraFailed: rep.infraFailed };
+  if (rep.reason !== null) return hold(rep.reason, extra);
+  if (mustHold(brain)) return hold(`두뇌가 끝내지 못했다(${brain.outcome}) — ${short(brain.error ?? "")}`, extra);
+  return { outcome: "applied", reason: null, ...extra, files: rep.files };
 }

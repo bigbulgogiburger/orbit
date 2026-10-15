@@ -1,6 +1,8 @@
 // codex 두뇌 — `codex exec --json -s <sandbox> --skip-git-repo-check -`, 지시는 stdin.
 // 이벤트(2026-10-13 실측, 0.162.1): thread.started → turn.started → item.completed(agent_message·error·…) → turn.completed(usage) | turn.failed | error.
 // item 의 error 는 설정 경고 같은 비치명 알림이다 — 실패는 turn.failed·최상위 error 로만 본다. 비용 필드가 없어 "unpriced".
+// 명령 실행 항목(command_execution)의 실패·출력은 모델이 고른 명령이 만든 글이라 읽기 전용 거부의 증거로 쓰지 않는다(readOnlyPatchDenials 만).
+// 사용자 설정의 MCP 서버·앱(ChatGPT 에 연결한 계정)·플러그인·브라우저·컴퓨터 제어는 두뇌에 싣지 않는다(codexIsolation) — 샌드박스 밖에서 사용자 계정으로 돈다(#41).
 import { brainEnv, maskFor } from "./env.ts";
 import { runStream, versionOf, which } from "./stream.ts";
 import type { BrainAdapter } from "./registry.ts";
@@ -54,19 +56,117 @@ export function parseCodexLine(line: string, acc: Acc, emit: (e: BrainEvent) => 
 }
 
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+/** 토큰 수로 읽을 수 있는 값인가 — 입력·출력 토큰이 없으면 사용량을 0 으로 지어내지 않고 "모름"(null)으로 둔다(예산은 모름을 통과로 보지 않는다). */
+const known = (v: unknown): boolean => typeof v === "number" && Number.isFinite(v) && v >= 0;
+
+/**
+ * 읽기 전용 샌드박스가 apply_patch 를 막은 기록 — 2026-10-15 실측(0.162.1, -s read-only): JSONL 에는 그 시도의 항목이 아예 없고, codex 자신의 stderr 로그에만
+ * `<시각>Z ERROR codex_core::tools::router: error=patch rejected: writing is blocked by read-only sandbox; rejected by user approval settings` 한 줄이 남는다.
+ * 문구는 codex 가 샌드박스 정책으로 정한다(모델이 고른 글자가 아니다 — 패치 경로·내용은 들어가지 않는다). 그래서 줄 전체가 정확히 이 모양일 때만 센다:
+ * 줄은 "\n" 으로만 나누고(모델 글에 섞인 \r 로 새 줄을 꾸미지 못하게) 앞뒤에 다른 글자가 붙으면 아니다. 작업공간 쓰기 샌드박스가 밖 쓰기를 막을 때의 문구
+ * ("writing outside of the project")는 세지 않는다 — 읽기 전용이 아니어도 나온다. 로그 모양이 바뀐 판이면 0 → 증명 못 함(fail-closed).
+ * 여러 줄 메시지가 하나라도 있으면 아무것도 세지 않는다: codex 는 메시지 안 줄바꿈을 그대로 찍고, 패치 검사 실패 메시지는 모델이 쓴 기대 줄을 싣는다
+ * (`error=apply_patch verification failed: Failed to find expected lines in <경로>:` 다음 줄부터 패치의 줄 — 모델이 이 거부 줄을 통째로 써 넣을 수 있다).
+ * 그래서 시각·수준 머리 없는 줄(앞 메시지가 이어진 줄)이나 ':' 로 끝나 다음 줄로 이어지는 줄이 있으면 0 이다. runStream 이 앞을 잘라 낸(64KB) stderr 도 0 —
+ * 잘린 앞쪽에 그런 머리 줄이 있었는지 알 수 없다.
+ */
+const PATCH_BLOCKED = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z ERROR codex_core::tools::router: error=patch rejected: writing is blocked by read-only sandbox; rejected by user approval settings$/;
+/** codex 로그 한 줄의 머리(시각·수준) — 이것으로 시작하지 않는 줄은 앞 줄 메시지가 이어진 것이다. */
+const LOG_HEAD = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z +(?:TRACE|DEBUG|INFO|WARN|ERROR) \S/;
+/** runStream 이 남기는 stderr 상한(뒤쪽 64KB) — 이만큼이면 앞이 잘렸을 수 있다. */
+const STDERR_KEEP = 64 * 1024;
+export function readOnlyPatchDenials(stderr: string): number {
+  if (stderr.length >= STDERR_KEEP) return 0;
+  let n = 0;
+  for (const raw of stderr.split("\n")) {
+    const l = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
+    if (l.trim() === "") continue;
+    if (!LOG_HEAD.test(l) || /:\s*$/.test(l)) return 0;
+    if (PATCH_BLOCKED.test(l)) n++;
+  }
+  return n;
+}
+
+/**
+ * 두뇌에 싣지 않을 codex 기능 — 사용자 계정(앱·플러그인: 메일·GitHub 등)이나 브라우저·데스크톱으로 샌드박스 밖에 닿는다.
+ * 2026-10-15 실측(0.162.1): 사용자 config.toml 의 plugins(gmail·github·computer-use·chrome …)와 이 기능들이 기본으로 켜져 있었다.
+ * 모르는 이름을 --disable 에 주면 codex 가 실행을 거절하므로("Unknown feature flag") 이 판의 `codex features list` 에 있는 이름만 끈다.
+ */
+export const CODEX_DENY_FEATURES = ["apps", "plugins", "remote_plugin", "browser_use", "browser_use_external", "computer_use", "in_app_browser"] as const;
+const SERVER_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+const FEATURE_LINE = /^([a-z0-9_]+)\s+\S/;
+
+/** codex 보조 명령 하나(목록 읽기)를 두뇌와 같은 길(실행 장소 감싸개·작업 개체 상자)로 돌려 stdout 을 받는다. exit 0 이 아니면 null. */
+async function codexList(cli: string, args: string[], cwd: string, env: Record<string, string>, signal?: AbortSignal): Promise<string | null> {
+  let out = "";
+  const r = await runStream({
+    cli,
+    args,
+    cwd,
+    env,
+    stdin: "",
+    timeoutSec: 60,
+    inactivitySec: 60,
+    signal,
+    onLine: (l) => {
+      if (out.length < 1_000_000) out += `${l}\n`;
+    },
+  });
+  return r.started && r.ended === "exit" && r.exitCode === 0 && !r.truncated ? out : null;
+}
+
+/** `codex mcp list --json` → [{name, enabled}] (모양이 틀리면 null). */
+export function parseMcpList(out: string): { name: string; enabled: boolean }[] | null {
+  let v: unknown;
+  try {
+    v = JSON.parse(out);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(v)) return null;
+  const rows: { name: string; enabled: boolean }[] = [];
+  for (const x of v) {
+    const o = x as { name?: unknown; enabled?: unknown } | null;
+    if (typeof o !== "object" || o === null || typeof o.name !== "string" || typeof o.enabled !== "boolean") return null;
+    rows.push({ name: o.name, enabled: o.enabled });
+  }
+  return rows;
+}
+
+/**
+ * 두뇌 실행에 붙일 격리 인자 — 사용자 설정의 MCP 서버를 하나씩 끄고(`-c mcp_servers.<이름>.enabled=false` — `-c mcp_servers={}` 는 합쳐질 뿐 비우지 못한다, 실측)
+ * CODEX_DENY_FEATURES 중 이 판에 있는 것을 끈다. 그 인자로 목록을 다시 읽어 모두 꺼졌는지 확인한다. 목록을 못 읽거나·이름이 이상하거나·남은 서버가 있으면 HOLD.
+ * (`--ignore-user-config` 는 쓰지 않는다 — 사용자의 Windows 샌드박스 설정(`[windows] sandbox`)까지 버려 샌드박스가 달라진다.)
+ */
+export async function codexIsolation(cli: string, cwd: string, env: Record<string, string>, signal?: AbortSignal): Promise<{ args: string[] } | { hold: string }> {
+  const [mcpOut, featOut] = await Promise.all([codexList(cli, ["mcp", "list", "--json"], cwd, env, signal), codexList(cli, ["features", "list"], cwd, env, signal)]);
+  const servers = mcpOut === null ? null : parseMcpList(mcpOut);
+  if (servers === null) return { hold: "codex 의 MCP 서버 목록(codex mcp list --json)을 읽지 못해 사용자 MCP 서버를 끌 수 없다 — 두뇌를 돌리지 않는다" };
+  if (featOut === null) return { hold: "codex 의 기능 목록(codex features list)을 읽지 못해 앱·플러그인·브라우저 기능을 끌 수 없다 — 두뇌를 돌리지 않는다" };
+  if (servers.some((s) => !SERVER_NAME.test(s.name))) return { hold: "codex MCP 서버 이름에 안전하지 않은 글자가 있어 끌 수 없다 — ~/.codex/config.toml 의 mcp_servers 이름을 영문·숫자·_·- 로 바꾸세요" };
+  const present = new Set(featOut.split(/\r?\n/).map((l) => FEATURE_LINE.exec(l)?.[1]).filter((x): x is string => x !== undefined));
+  const args = [...servers.flatMap((s) => ["-c", `mcp_servers.${s.name}.enabled=false`]), ...CODEX_DENY_FEATURES.filter((x) => present.has(x)).flatMap((x) => ["--disable", x])];
+  const check = await codexList(cli, [...args, "mcp", "list", "--json"], cwd, env, signal);
+  const after = check === null ? null : parseMcpList(check);
+  if (after === null || after.some((s) => s.enabled)) return { hold: "codex MCP 서버를 끄는 설정이 먹지 않았다(다시 읽은 목록에 켜진 서버가 남음) — 두뇌를 돌리지 않는다" };
+  return { args };
+}
 
 export const codexAdapter: BrainAdapter = {
   kind: "codex",
   async run(p, task, env): Promise<BrainRun> {
     const cli = p.cli ?? "codex";
     const mask = maskFor(env);
+    const childEnv = brainEnv(env, p);
+    const iso = await codexIsolation(cli, task.cwd, childEnv, task.signal);
+    if ("hold" in iso) return { ...emptyRun("unavailable", iso.hold), providerStopped: true };
     const acc: Acc = { session: null, lastText: "", completed: false, failed: null, usage: null, events: 0 };
     let raw = "";
     const r = await runStream({
       cli,
-      args: codexArgs(p),
+      args: [...iso.args, ...codexArgs(p)],
       cwd: task.cwd,
-      env: brainEnv(env, p),
+      env: childEnv,
       stdin: task.prompt,
       timeoutSec: p.timeoutSec,
       inactivitySec: p.inactivitySec,
@@ -79,9 +179,15 @@ export const codexAdapter: BrainAdapter = {
     });
     const log = mask(`${raw}\n--- stderr ---\n${r.stderr}`);
     if (!r.started) return emptyRun("unavailable", `codex 를 실행하지 못했다: ${mask(r.stderr).slice(0, 300)}`, log);
+    // 샌드박스가 막은 패치는 JSONL 에 없으니 끝난 뒤 stderr 로그에서 찾아 도구·오류 이벤트 한 쌍씩 낸다(오류 문장은 Orbit 이 쓴다).
+    for (let i = readOnlyPatchDenials(r.stderr); i > 0; i--) {
+      const at = new Date().toISOString();
+      task.onEvent?.({ kind: "tool", text: "apply_patch", at });
+      task.onEvent?.({ kind: "error", text: "apply_patch: 거부 — codex 읽기 전용 샌드박스가 패치를 막았다(writing is blocked by read-only sandbox)", at });
+    }
     const u = acc.usage;
     // codex 의 input_tokens 는 캐시분을 포함하고 output_tokens 는 추론분을 포함한다 — Usage 의미(in=캐시 아닌 입력, out=추론 포함 출력)에 맞춰 겹치지 않게 센다.
-    const usage = u === null ? null : { in: Math.max(0, num(u.input_tokens) - num(u.cached_input_tokens)), out: num(u.output_tokens), cacheRead: num(u.cached_input_tokens), cacheWrite: num(u.cache_write_input_tokens) };
+    const usage = u === null || typeof u !== "object" || !known(u.input_tokens) || !known(u.output_tokens) ? null : { in: Math.max(0, num(u.input_tokens) - num(u.cached_input_tokens)), out: num(u.output_tokens), cacheRead: num(u.cached_input_tokens), cacheWrite: num(u.cache_write_input_tokens) };
     const outcome =
       r.ended === "timeout" ? "timeout" : r.ended === "inactivity" ? "inactivity" : r.ended === "cancelled" ? "cancelled" : r.truncated ? "unparseable"
         : acc.failed !== null ? "failed"
@@ -107,12 +213,16 @@ export const codexAdapter: BrainAdapter = {
     const childEnv = brainEnv(env, p);
     const cli = p.cli ?? "codex";
     const at = new Date().toISOString();
-    if (which(cli, childEnv) === null) return { status: "fail", checks: [{ code: "NOT_INSTALLED", level: "error", message: `${cli} 를 PATH 에서 찾지 못했다 (설치: npm i -g @openai/codex)` }], version: null, at };
+    const path = which(cli, childEnv);
+    if (path === null) return { status: "fail", checks: [{ code: "NOT_INSTALLED", level: "error", message: `${cli} 를 PATH 에서 찾지 못했다 (설치: npm i -g @openai/codex)` }], version: null, at };
     const version = versionOf(cli, childEnv);
+    // 찾기는 했는데 --version 이 실패하면 띄워도 같은 식으로 실패한다(예: 지워진 cli.js 를 부르는 낡은 .cmd 래퍼 — 2026-10-15 실측). 통과로 보지 않는다.
+    if (version === null)
+      return { status: "fail", checks: [{ code: "NOT_RUNNABLE", level: "error", message: `${path} 를 찾았지만 \`--version\` 이 실패했다 — 고장 난 래퍼일 수 있다. 그 파일을 고치거나, 프로필 cli 에 codex 실행 파일의 절대 경로를 적으세요` }], version: null, at };
     return {
-      status: version === null ? "warn" : "pass",
+      status: "pass",
       checks: [
-        { code: "INSTALLED", level: "info", message: `${cli} 설치됨${version === null ? "" : ` (${version})`}` },
+        { code: "INSTALLED", level: "info", message: `${cli} 설치됨: ${path} (${version})` },
         { code: "AUTH", level: "info", message: "로그인은 codex 자체 설정(ChatGPT 또는 API 키)을 쓴다" },
         { code: "NETWORK", level: "warn", message: "이 두뇌는 OpenAI API 로 작업 내용을 보낸다(외부 전송)" },
         { code: "COST", level: "info", message: "codex 는 비용을 알려 주지 않는다 — 예산은 토큰·실행 수로 잰다" },

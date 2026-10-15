@@ -48,8 +48,9 @@ graph LR
 | `status.ts` | `statusOf`: 통과/보류/실패/미검증/미실행/오래됨 |
 | `proc.ts` | 셸 명령 실행: 제한 시간·출력 상한·프로세스 트리 종료(`runCommand`). 검사와 AI 리뷰가 같이 씀 |
 | `change.ts` | `changeOf(ctx)`: 영수증·리뷰가 가리킬 최소 변경 기록(id = 루트·base·head tree) |
-| `agents.ts` | 에이전트 프로파일: `agents.json` 엄격 검사(안전 문자 화이트리스트)·내장 `codex`·`claude`·명령줄 만들기 |
+| `agents.ts` | 에이전트 프로파일: `agents.json` 엄격 검사(안전 문자 화이트리스트)·답 모양 `output`·내장 `codex`·`claude`·명령줄 만들기 |
 | `review-parse.ts` | 고정 지침·`prompt.md` 만들기·지침 지문·에이전트 답 해석(JSON 하나만) |
+| `review-output.ts` | 구조화 출력 읽기(`claude-json`·`codex-jsonl`): 답 글 + 사용량(토큰·금액)을 CLI 구조에서만, 위임 run 에 리뷰 사용량 더하기(`addReviewSpend`) |
 | `review.ts` | `runReview`: 컨텍스트 → diff → 빈 임시 폴더 → 에이전트 → 해석 → `AiReview` 기록 |
 | `review-status.ts` | `reviewStatusOf`: 지적/지적 없음(승인 아님)/미실행/실패·중단/오래됨 |
 | `fsx.ts` | `exclusiveWrite`: 임시 파일 → 하드 링크로 **이미 있으면 거절**하는 배타 생성(링크가 안 되는 파일시스템이면 표식 파일 `<대상>.claim` 을 `wx` 로 만들고 완성본을 rename — 대상 이름에는 완성본만 나타난다) |
@@ -85,10 +86,11 @@ const r = await runCommand(commandLine, dir, env /* childEnv + 프로파일이 �
 const parsed = parseReviewOutput(r.stdout);   // {"findings":[{"required":bool,"text":str}]} 하나만. 못 읽으면 failed
 ```
 - 상태: `succeeded`(지적 있음/없음)·`failed`(비정상 종료·출력 상한·해석 실패)·`aborted`(시간 초과)·`not-run`(CLI 없음·빈 diff·너무 큰 diff). 사유는 `notRunReason`. **어느 것도 "지적 없음"으로 보지 않는다**
-- 지문: `diffFingerprint` = 고정 diff(`--binary --full-index --no-ext-diff --no-textconv`)의 sha256, `instructionsFingerprint` = 지침 + 프로파일(이름·cli·argv·model)의 sha256. 바뀌면 지적·무지적 모두 오래됨. **오래됨 기준은 tree·diff 지문·지침 지문뿐**이다 — 같은 diff 에서 base 커밋이 옮겨지거나 amend 되어도, 시간 제한·환경변수 이름이 바뀌어도 오래됨이 아니다(계약 `freshnessOf` 와 같다)
+- 지문: `diffFingerprint` = 고정 diff(`--binary --full-index --no-ext-diff --no-textconv`)의 sha256, `instructionsFingerprint` = 지침 + 프로파일(이름·cli·argv·model, 평문이 아니면 `output`)의 sha256. 바뀌면 지적·무지적 모두 오래됨(#41 에서 내장 `claude`·`codex` 의 argv·output 이 바뀌어, 그 전에 내장 프로파일로 한 리뷰는 업그레이드 뒤 오래됨 — 다시 리뷰한다). **오래됨 기준은 tree·diff 지문·지침 지문뿐**이다 — 같은 diff 에서 base 커밋이 옮겨지거나 amend 되어도, 시간 제한·환경변수 이름이 바뀌어도 오래됨이 아니다(계약 `freshnessOf` 와 같다)
 - 상태 선택: 맞는(오래되지 않은) 리뷰 중 **성공한 최신**이 우선 — 나중의 실패가 앞의 유효한 성공을 가리지 않는다(계약 `aiOk` 와 같은 기준). 라벨에 통과·승인됨 말이 없고 지적 없음은 `[지적 없음 · 승인 아님]`
-- 에이전트 지정: `<설정 폴더>/agents.json`(+ 내장 `codex`·`claude`, 같은 이름은 설정이 이김). 명령줄 조각은 `[A-Za-z0-9_@+=:,./\\ -]` 만 허용하고 cli 는 이름 또는 절대 경로. 부모 환경은 `childEnv` 허용 목록만, 인증 키는 프로파일 `env` 에 이름을 적어야 간다(저장할 땐 가림)
+- 에이전트 지정: `<설정 폴더>/agents.json`(+ 내장 `codex`·`claude`, 같은 이름은 설정이 이김 — 내장을 덮어쓴 프로파일은 `output` 을 적어야 사용량을 안다). 명령줄 조각은 `[A-Za-z0-9_@+=:,./\\ -]` 만 허용하고 cli 는 이름 또는 절대 경로. 부모 환경은 `childEnv` 허용 목록만, 인증 키는 프로파일 `env` 에 이름을 적어야 간다(저장할 땐 가림)
 - 답 해석은 같은 객체에 같은 키가 두 번 나오면(`{"findings":[필수…],"findings":[]}`) 읽지 못한 답이다 — `JSON.parse` 는 뒤 값만 남겨 앞의 필수 지적이 조용히 사라진다
+- 사용량(#41): 내장 프로파일은 구조화 출력이다 — `codex exec --json`(JSONL, 마지막 `agent_message` 가 답 글, `turn.completed.usage`)·`claude --output-format json`(결과 JSON 하나, `result` 가 답 글, `usage`·`total_cost_usd` 는 추정) — 2026-10-15 실측(codex-cli 0.162.1·Claude Code 2.1.300). 읽기 전용 플래그는 그대로다. `agents.json` 프로파일은 `output: "text"|"claude-json"|"codex-jsonl"`(안 적으면 text = 사용량 모름, 모르는 값은 거절). 구조화 출력이 깨지면(JSON 아님·결과 없음·실패 알림·잘림) "지적 없음"이 아니라 failed. 토큰은 필요한 칸이 모두 0 이상 정수일 때만 알고 아니면 모름(0 아님). 리뷰 run(`reviewAsRun`, kind review)은 두뇌 run 과 같은 칸(usage·costUsd·costStatus)에 남겨 원장 `usage_known=1`, 위임 안의 리뷰는 위임 run 사용량에 더한다(리뷰 쪽을 모르면 위임 run 전체가 모름). CLI `review run` 은 사용량 한 줄을 보인다(원장에는 안 남김 — run 이 아님)
 - 종료 코드: `review run` 0 = 끝나 기록됨(지적 유무 무관) · 1 = 안 끝남, `review status` 0 = 최신 리뷰가 지적 없음일 때만, 2 = 시작 못 함, 64 = 사용법. AI 가 쓴 글은 터미널에 낼 때 제어 문자를 지운다
 
 ## 결정 카드 (ORB-6)
@@ -142,5 +144,5 @@ if (!exclusiveWrite(fileOf(store, rec.cardId, v.version, "answer"), jsonText(eve
 - 한계: Orbit 의 판정은 저장소의 **실제 git 객체** 기준이다 — 사람이 Orbit 밖에서 replace refs 를 따르는 git 으로 직접 병합(`git merge`)한 결과까지는 보장하지 않는다(Orbit 이 하는 병합은 ORB-15 로컬 머지 게이트)
 - NEVER git 답 기억(`remembered`)을 그래프·ref·설정에 따라 바뀌는 질문(루트 커밋·merge-base·HEAD·이름 리비전·diff)으로 넓히지 않는다 — 객체 id 로만 묻는 트리·경로 blob·blob 내용만, 바이트 상한 안에서(Codex r9)
 - 새 문법은 타입 지우기만으로 돌아야 한다(`erasableSyntaxOnly`) — enum·namespace·파라미터 프로퍼티 금지(런처가 `--experimental-strip-types` 로 실행)
-- AI 리뷰 한계: 에이전트 CLI 는 사용자가 고른 신뢰된 도구이며 샌드박스가 아니다(같은 OS 사용자 권한). 에이전트도 `HOME`·`USERPROFILE`·`APPDATA` 를 받으므로(자기 인증 파일 `~/.codex`·`~/.claude` 가 필요) 사용자 전역 git·CLI 설정까지 격리되지는 않는다. 검사 러너가 임시 worktree 를 만들 때는 저장소·전역 설정에 정의된 필터 드라이버(`filter.<이름>.smudge`, 예: git-lfs)가 체크아웃 중 실행된다(실측) — git 에 일괄 끄는 스위치가 없고 설정 정의는 사용자 몫이라 한계로 둔다. 우리 보장은 "저장소를 안 줌 · 출력을 실행 안 함 · 정직한 기록" — 쓰기 금지 격리는 ORB-12. 내장 프로파일의 읽기 전용 플래그는 CLI 버전마다 다를 수 있어 실측하지 않은 기본값이다
+- AI 리뷰 한계: 에이전트 CLI 는 사용자가 고른 신뢰된 도구이며 샌드박스가 아니다(같은 OS 사용자 권한). 에이전트도 `HOME`·`USERPROFILE`·`APPDATA` 를 받으므로(자기 인증 파일 `~/.codex`·`~/.claude` 가 필요) 사용자 전역 git·CLI 설정까지 격리되지는 않는다. 검사 러너가 임시 worktree 를 만들 때는 저장소·전역 설정에 정의된 필터 드라이버(`filter.<이름>.smudge`, 예: git-lfs)가 체크아웃 중 실행된다(실측) — git 에 일괄 끄는 스위치가 없고 설정 정의는 사용자 몫이라 한계로 둔다. 우리 보장은 "저장소를 안 줌 · 출력을 실행 안 함 · 정직한 기록" — 쓰기 금지 격리는 ORB-12. 내장 프로파일의 읽기 전용 플래그는 CLI 버전마다 다를 수 있어 실측하지 않은 기본값이다(구조화 출력 모양만 실측). claude 리뷰의 토큰은 `usage` 와 `modelUsage`(보조 모델·하위 에이전트 몫) 합 중 칸마다 큰 쪽이고, `modelUsage` 모양이 이상하거나 답 글이 있는데 입력·출력이 0 이면 모름이다(실측 판에서는 둘이 같았다). 두 칸 모두에 빠진 호출까지는 알 수 없다. 두뇌 칸(`src/brains/claude.ts`)은 아직 `usage` 만 센다
 - 한계: `.npmrc` 같은 파일에 든 토큰은 환경변수가 아니라 가릴 수 없다 · 정상 종료한 명령이 남긴 detached 자식 프로세스는 정리하지 않는다(끝난 뒤 PID 로 죽이면 재사용된 남의 프로세스를 죽일 수 있다) — 그 자식이 **검사가 끝난 뒤** 연결한 폴더를 고치면 탐지하지 못한다(격리·프로세스 그룹은 ORB-12) · 도구 캐시 폴더(`TOOL_CACHE_DIRS`) 안의 변경은 탐지하지 않는다(거짓 실패를 막으려는 선택, 캐시 속 실행 파일을 고의로 바꾸는 것은 못 잡는다) — Windows 에서 임시 폴더를 쥐고 있으면 `정리 못 함` 알림이 뜬다 · 정책 명령은 같은 OS 사용자 권한(샌드박스 아님)

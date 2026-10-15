@@ -18,8 +18,24 @@ const KIND_GRAD: Record<string, string> = {
   fake: "from-[#c9c4d8] to-[#9a94b0]",
 };
 
+/** orbit 두뇌 주소의 평문 http 표시(서버가 최종 판정 — 막힌 것은 검진·실행에서 이유와 함께 거절된다). */
+function plainHttpOf(b: Brain): "allowed" | "blocked" | null {
+  const opts = (b as Brain & { options?: Record<string, unknown> }).options;
+  const base = opts?.baseUrl;
+  if (b.kind !== "orbit" || typeof base !== "string" || !/^http:\/\//i.test(base)) return null;
+  let host = "";
+  try {
+    host = new URL(base).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+  if (host === "localhost" || host === "[::1]" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)) return null;
+  return opts?.allowPlainHttp === true ? "allowed" : "blocked";
+}
+
 function BrainCard({ b, onChange }: { b: Brain; onChange: () => void }) {
   const [probe, setProbe] = useState<BrainProbe | null>(null);
+  const plain = plainHttpOf(b);
   return (
     <article className="surface lift flex flex-col gap-4 p-5">
       <div className="flex items-start gap-3">
@@ -39,6 +55,11 @@ function BrainCard({ b, onChange }: { b: Brain; onChange: () => void }) {
         <Tone tone="muted" className="tnum">
           제한 {b.timeoutSec}초
         </Tone>
+        {plain && (
+          <Tone tone={plain === "allowed" ? "warn" : "bad"} title={plain === "allowed" ? "키와 작업 내용이 암호화 없이 나가요(allowPlainHttp 켜짐)" : "이 PC 밖 http 주소라 돌리지 않아요 — https 로 바꾸거나 allowPlainHttp"}>
+            {plain === "allowed" ? "평문 http(허용됨)" : "평문 http 막힘"}
+          </Tone>
+        )}
       </div>
       {probe && (
         <div className="space-y-1.5 rounded-2xl bg-muted/60 p-3" role="status">

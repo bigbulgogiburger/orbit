@@ -5,6 +5,7 @@ import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { all, jsonCol, migrate, one, run, tx } from "../core/db.ts";
 import { OrbitError, intIn, oneOfValue, text } from "../core/errors.ts";
+import { type PlainHttp, plainHttpOf, plainHttpOfText } from "../core/url.ts";
 import { getPerson } from "../org/projects.ts";
 import { readSecret } from "../runner/secrets.ts";
 
@@ -19,8 +20,11 @@ const MAX_ALLOW = 50;
 
 /** 메신저 사용자 → Orbit 사람. 허용 목록 밖 사용자의 버튼은 받지 않는다. */
 export type AllowEntry = { telegramUserId: string; personId: string };
-/** 비밀이 아닌 설정만. webhook url · telegram chatId·apiBase · 하루 상한. */
-export type ChannelConfig = { url?: string; chatId?: string; apiBase?: string; dailyCap: number };
+/**
+ * 비밀이 아닌 설정만. webhook url · telegram chatId·apiBase · 하루 상한 · 평문 http 허용(allowPlainHttp, 켰을 때만 true).
+ * allowPlainHttp 는 이 PC 밖 http 주소로 보내는 것을 명시로 허락한다(폐쇄망 등) — 없으면 그런 주소로는 보내지 않는다(core/url.ts).
+ */
+export type ChannelConfig = { url?: string; chatId?: string; apiBase?: string; dailyCap: number; allowPlainHttp?: boolean };
 
 export type Channel = {
   id: string;
@@ -114,8 +118,8 @@ function secretEnvOf(v: unknown): string | null {
   return v;
 }
 
-/** 사용자가 적은 주소 — http(s) 만, 사용자·비밀번호 칸 없음, 500자 이하. */
-export function httpUrl(v: unknown, what: string): string {
+/** 사용자가 적은 주소 — http(s) 만, 사용자·비밀번호 칸 없음, 500자 이하. allowPlainHttp 를 주면 평문 http 규칙(core/url.ts)도 본다. */
+export function httpUrl(v: unknown, what: string, allowPlainHttp?: boolean): string {
   const s = text(v, what, { max: 500 });
   let u: URL;
   try {
@@ -125,28 +129,39 @@ export function httpUrl(v: unknown, what: string): string {
   }
   if (u.protocol !== "http:" && u.protocol !== "https:") throw new OrbitError("BAD_INPUT", `${what} 는 http(s) 주소만 쓴다`);
   if (u.username !== "" || u.password !== "") throw new OrbitError("BAD_INPUT", `${what} 에 사용자·비밀번호를 넣지 않는다 — 비밀은 환경변수 이름으로`);
+  if (allowPlainHttp !== undefined && plainHttpOf(u, allowPlainHttp) === "blocked")
+    throw new OrbitError("BAD_INPUT", `${what} 가 평문 http 다 — 토큰·내용이 암호화 없이 나간다. https 로 적거나, 폐쇄망 등 꼭 필요할 때만 '평문 http 허용(allowPlainHttp)'을 함께 켠다`);
   return s;
 }
 
 const CHAT_ID = /^(?:-?\d{1,20}|@[A-Za-z][A-Za-z0-9_]{4,31})$/;
 const CONFIG_KEYS: Readonly<Record<ChannelKind, readonly string[]>> = {
-  webhook: ["url", "dailyCap"],
-  slack: ["dailyCap"],
-  telegram: ["chatId", "apiBase", "dailyCap"],
+  webhook: ["url", "dailyCap", "allowPlainHttp"],
+  slack: ["dailyCap", "allowPlainHttp"],
+  telegram: ["chatId", "apiBase", "dailyCap", "allowPlainHttp"],
 };
 
-function configOf(kind: ChannelKind, v: unknown): ChannelConfig {
+/**
+ * 설정을 엄격히 읽는다. 주소(webhook url·telegram apiBase)는 새로 적을 때만 평문 http 규칙으로 막는다 — 고치기에서 주소가 그대로면
+ * (예: 상한만 바꿈·허용 끄기) 다시 막지 않고 보낼 때 다시 본다(그때 막히면 failed + 이유, 화면에 "막힘"). prev 는 지금 설정(고치기일 때).
+ */
+function configOf(kind: ChannelKind, v: unknown, prev?: ChannelConfig): ChannelConfig {
   if (v === undefined || v === null) v = {};
   if (typeof v !== "object" || Array.isArray(v)) throw new OrbitError("BAD_INPUT", "설정은 객체여야 한다");
   const c = v as Record<string, unknown>;
   for (const k of Object.keys(c)) if (!CONFIG_KEYS[kind].includes(k)) throw new OrbitError("BAD_INPUT", `이 종류(${kind})에 없는 설정 칸: ${k} — 비밀은 설정이 아니라 환경변수 이름으로`);
   const out: ChannelConfig = { dailyCap: c.dailyCap === undefined || c.dailyCap === null || c.dailyCap === "" ? DEFAULT_DAILY_CAP : intIn(c.dailyCap, "하루 상한", 0, MAX_DAILY_CAP) };
-  if (kind === "webhook") out.url = httpUrl(c.url, "webhook 주소");
+  if (c.allowPlainHttp !== undefined && c.allowPlainHttp !== null && typeof c.allowPlainHttp !== "boolean") throw new OrbitError("BAD_INPUT", "평문 http 허용(allowPlainHttp)은 참·거짓이어야 한다");
+  const plain = c.allowPlainHttp === true;
+  if (plain) out.allowPlainHttp = true;
+  /** 새로 적은 주소만 평문 규칙을 본다(고치기에서 그대로면 undefined — 보낼 때 본다). */
+  const rule = (now: unknown, before: string | undefined): boolean | undefined => (prev !== undefined && now === before ? undefined : plain);
+  if (kind === "webhook") out.url = httpUrl(c.url, "webhook 주소", rule(c.url, prev?.url));
   if (kind === "telegram") {
     const chat = typeof c.chatId === "number" ? String(c.chatId) : c.chatId;
     if (typeof chat !== "string" || !CHAT_ID.test(chat)) throw new OrbitError("BAD_INPUT", "대화방 id(chatId)는 숫자(그룹은 -로 시작) 또는 @채널이름이어야 한다");
     out.chatId = chat;
-    out.apiBase = c.apiBase === undefined || c.apiBase === null || c.apiBase === "" ? DEFAULT_TELEGRAM_API : httpUrl(c.apiBase, "API 기준 주소").replace(/\/+$/, "");
+    out.apiBase = c.apiBase === undefined || c.apiBase === null || c.apiBase === "" ? DEFAULT_TELEGRAM_API : httpUrl(c.apiBase, "API 기준 주소", rule(c.apiBase, prev?.apiBase)).replace(/\/+$/, "");
   }
   return out;
 }
@@ -193,7 +208,7 @@ export function createChannel(app: App, i: ChannelInput, actor: string): Channel
       "INSERT INTO channels (id, kind, name, config, secret_env, enabled, allow_list, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)",
       id, kind, name, JSON.stringify(config), secretEnv, JSON.stringify(allowList), at, at,
     );
-    audit(app, actor, "channel.create", id, { kind, name, secretEnv });
+    audit(app, actor, "channel.create", id, { kind, name, secretEnv, ...(config.allowPlainHttp === true ? { plainHttp: true } : {}) });
     app.bus.emit("channel", { id });
     return getChannel(app, id);
   });
@@ -211,7 +226,7 @@ export function updateChannel(app: App, id: string, p: ChannelPatch, actor: stri
     let config = cur.config;
     if (p.config !== undefined) {
       if (typeof p.config !== "object" || p.config === null || Array.isArray(p.config)) throw new OrbitError("BAD_INPUT", "설정은 객체여야 한다");
-      config = configOf(cur.kind, { ...cur.config, ...(p.config as Record<string, unknown>) });
+      config = configOf(cur.kind, { ...cur.config, ...(p.config as Record<string, unknown>) }, cur.config);
     }
     const secretEnv = p.secretEnv === undefined ? cur.secretEnv : secretEnvOf(p.secretEnv);
     requireSecret(cur.kind, secretEnv);
@@ -224,7 +239,12 @@ export function updateChannel(app: App, id: string, p: ChannelPatch, actor: stri
       name, JSON.stringify(config), secretEnv, enabled ? 1 : 0, JSON.stringify(allowList), app.now().toISOString(), id,
     );
     // 감사에는 바꾼 칸 이름과 켜짐·허용 사용자 수만 — 설정 값은 남기지 않는다.
-    audit(app, actor, "channel.update", id, { fields: Object.keys(p).filter((k) => (p as Record<string, unknown>)[k] !== undefined), enabled, allowCount: allowList.length });
+    audit(app, actor, "channel.update", id, {
+      fields: Object.keys(p).filter((k) => (p as Record<string, unknown>)[k] !== undefined),
+      enabled,
+      allowCount: allowList.length,
+      ...(config.allowPlainHttp === true ? { plainHttp: true } : {}),
+    });
     app.bus.emit("channel", { id });
     return getChannel(app, id);
   });
@@ -261,6 +281,18 @@ export function secretOf(app: App, ch: Channel): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * 이 창구가 보내는 곳의 평문 http 상태 — 목록·CLI 에 "평문 http(허용됨)"·"막힘(보내지 않음)"을 보인다. 주소 글은 돌려주지 않는다.
+ * Slack 은 주소가 비밀이라 값이 있을 때만 스킴을 본다(값은 내보내지 않는다). 모르면 null.
+ */
+export function channelPlainHttp(app: App, ch: Channel): PlainHttp | null {
+  const allow = ch.config.allowPlainHttp === true;
+  if (ch.kind === "webhook") return typeof ch.config.url === "string" ? plainHttpOfText(ch.config.url, allow) : null;
+  if (ch.kind === "telegram") return plainHttpOfText(ch.config.apiBase ?? DEFAULT_TELEGRAM_API, allow);
+  const v = secretOf(app, ch);
+  return v === null ? null : plainHttpOfText(v, allow);
 }
 
 // ── 주의력 예산(D-019) — 창구마다 UTC 하루 비긴급 상한. 넘으면 묶음 대기열에 쌓고 틱에 한 통으로 요약한다. ──

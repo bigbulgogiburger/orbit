@@ -134,3 +134,48 @@ test("CLI: list 는 누구나, add·rm·use 는 사람이 터미널에서 칠 �
   assert.equal((await run(false, "exec", "rm", "box")).code, 2, "파이프가 지웠다");
   assert.equal((await run(true, "exec", "add", "ssh", "far", "--host", "-oProxyCommand=x", "--root", "/srv")).code, 2, "옵션 끼우는 호스트를 받았다");
 });
+
+test("두뇌 네트워크(bridge)·context(#41): 만들기는 전체 owner, 프로젝트에 고르기는 그 프로젝트 관리자만 — 감사에 brainNetwork 가 남는다 · 모르는 값·옵션 끼우는 context 는 400", async () => {
+  const { app, owner, approver, viewer, lead, otherLead, p, as } = await world();
+  const o = await as(owner);
+  const made = await o.post("/api/exec-locations", { kind: "docker", name: "net", config: { image: "node:22", brainNetwork: "bridge", context: "colima" } });
+  assert.equal(made.status, 200, made.text);
+  assert.deepEqual((made.json as ExecLocation).config, { image: "node:22", network: "none", brainNetwork: "bridge", context: "colima" });
+  assert.equal((made.json as ExecLocation).isolated, true, "격리 판정은 파일 격리 기준 — bridge 여도 그대로");
+  const created = listAudit(app, { limit: 50 }).find((e) => e.action === "exec.create" && (e.detail as { name?: string }).name === "net");
+  assert.deepEqual([(created?.detail as { brainNetwork?: string }).brainNetwork, (created?.detail as { context?: string }).context], ["bridge", "colima"], "감사에 두뇌 네트워크가 남지 않았다");
+  for (const [label, config] of [
+    ["모르는 두뇌 네트워크", { image: "node", brainNetwork: "host" }],
+    ["검사 네트워크 켜기", { image: "node", network: "bridge" }],
+    ["옵션 끼우는 context", { image: "node", context: "-Htcp://x" }],
+    ["공백 context", { image: "node", context: "a b" }],
+  ] as const) assert.equal((await o.post("/api/exec-locations", { kind: "docker", name: "bad-one", config })).status, 400, label);
+  // 전체 owner 가 아니면 bridge 장소를 만들지 못한다.
+  for (const who of [lead, approver]) assert.equal((await (await as(who)).post("/api/exec-locations", { kind: "docker", name: "net2", config: { image: "node", brainNetwork: "bridge" } })).status, 403, `${who.name} 가 bridge 장소를 만들었다`);
+  // 프로젝트에 고르기(= 이 프로젝트의 두뇌 컨테이너가 바깥에 나갈 수 있게 켜기)는 그 프로젝트의 관리자만.
+  for (const who of [otherLead, approver, viewer]) assert.equal((await (await as(who)).post(`/api/projects/${p.id}/exec-location`, { location: "net" })).status, 403, `${who.name} 가 bridge 장소를 골랐다`);
+  assert.equal(getProject(app, p.id).execLocation, "local", "403 인데 바뀌었다");
+  assert.equal((await (await as(lead)).post(`/api/projects/${p.id}/exec-location`, { location: "net" })).status, 200);
+  const used = listAudit(app, { subject: p.id, limit: 20 }).find((e) => e.action === "exec.use");
+  assert.equal((used?.detail as { brainNetwork?: string }).brainNetwork, "bridge", "프로젝트가 bridge 장소를 고른 것이 감사에 남지 않았다");
+  const ov = (await o.get("/api/exec-locations")).json as Overview;
+  assert.equal((ov.locations.find((l) => l.name === "net") as Extract<ExecLocation, { kind: "docker" }>).config.brainNetwork, "bridge", "목록에 두뇌 네트워크가 보이지 않는다");
+});
+
+test("CLI: exec add docker --brain-network bridge --context <c> — 목록에 두뇌 네트워크 나감이 보이고, 모르는 값은 거절", async () => {
+  const home = tmp("orbit-exec-cli-");
+  const run = async (interactive: boolean, ...args: string[]) => {
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = await main(args, { out: (s) => out.push(s), err: (s) => err.push(s), cwd: home, env: { ...process.env, ORBIT_HOME: home }, interactive });
+    return { code, out: out.join(""), err: err.join("") };
+  };
+  const ok = await run(true, "exec", "add", "docker", "net", "--image", "node:22", "--brain-network", "bridge", "--context", "colima");
+  assert.equal(ok.code, 0, ok.err);
+  assert.match(ok.out, /두뇌 네트워크 나감/);
+  assert.match(ok.out, /context colima/);
+  const list = await run(false, "exec", "list");
+  assert.match(list.out, /net .*두뇌 네트워크 나감\(bridge\)/);
+  assert.equal((await run(true, "exec", "add", "docker", "bad", "--image", "node:22", "--brain-network", "host")).code, 2, "모르는 두뇌 네트워크를 받았다");
+  assert.equal((await run(true, "exec", "add", "docker", "bad", "--image", "node:22", "--context=-Hx")).code, 2, "옵션 끼우는 context 를 받았다");
+});

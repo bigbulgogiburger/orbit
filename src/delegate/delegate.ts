@@ -20,6 +20,7 @@ import { type WorkItem, type WorkStatus, checkoutWork, finishCheckout, getWork }
 import { runCheck } from "../runner/check.ts";
 import { commonDir, resolveCommit, tryGit } from "../runner/git.ts";
 import { runReview } from "../runner/review.ts";
+import { type ReviewSpend, UNKNOWN_SPEND, addReviewSpend } from "../runner/review-output.ts";
 import { saveLog, storeFor } from "../runner/store.ts";
 import { issueGitCard } from "../web/gitcards.ts";
 
@@ -261,6 +262,8 @@ const TEMPORARY = new Set(["timeout", "inactivity", "crash", "unavailable"]);
 async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
   const w = getWork(app, c.workId);
   let br: BrainRun | null = null;
+  // 이 run 안에서 부른 리뷰 에이전트의 사용량 — 위임 run 의 원장 줄에 두뇌 사용량과 함께 센다(모르면 전체가 모름).
+  let rvSpend: ReviewSpend | null = null;
   let wt: string | null = null;
   let added = false;
   const noHooks = mkdtempSync(join(tmpdir(), "orbit-nohooks-"));
@@ -273,16 +276,17 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     } catch (e) {
       refs.releaseError = clean((e as Error).message, 200);
     }
+    const spent = addReviewSpend({ usage: br?.usage ?? null, usd: br?.cost.usd ?? null, costStatus: br === null ? "none" : br.cost.status }, rvSpend);
     endRun(app, c.runId, {
       status,
       outcome,
       summary: clean(`${o.summary} — ${SANDBOX_NOTE}`, 1000),
       error: o.error === undefined ? null : clean(o.error, 2000),
-      usage: br?.usage ?? null,
-      costUsd: br?.cost.usd ?? null,
-      costStatus: br === null ? "none" : br.cost.status,
+      usage: spent.usage,
+      costUsd: spent.usd,
+      costStatus: spent.costStatus,
       sessionKey: br?.sessionKey ?? null,
-      refs: { ...refs, stage: "done", ...(br === null ? {} : { brainOutcome: br.outcome, usageComplete: br.usageComplete }) },
+      refs: { ...refs, stage: "done", ...(br === null ? {} : { brainOutcome: br.outcome, usageComplete: br.usageComplete && spent.usage !== null }) },
     });
     if (status === "succeeded") tell(app, w, c.runId, "info", `후보가 준비됐다: ${w.title}`, `${o.summary}. 결정 카드에서 검사·리뷰를 보고 정하세요.`);
     else tell(app, w, c.runId, "warn", `위임 ${status === "cancelled" ? "멈춤" : "보류"}: ${w.title}`, `${o.summary}${o.error === undefined ? "" : ` — ${o.error}`}`);
@@ -298,6 +302,9 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     } catch (e) {
       return finish("held", "brain-missing", "todo", { summary: "두뇌를 찾지 못했다", error: (e as Error).message });
     }
+    // 두뇌가 도는 곳은 두뇌 프로필의 실행 장소다(#41) — ssh 면 runBrain 이 원격 worktree 에서 돌리고 바뀐 것을 이 후보 작업공간(index)으로 가져온다.
+    // 원격 고장·base 없음·패치 상한·시간 초과는 두뇌 결과(HOLD + 이유)로 돌아온다. 검사는 아래처럼 이 PC 후보에서(ssh 는 격리가 아니다).
+    if (profile.location !== "local") refs.brainLocation = profile.location;
     const probe = await probeBrain(app, profile);
     if (probe.status !== "pass" && probe.status !== "warn") {
       return finish("held", "brain-unavailable", "todo", { summary: `두뇌 건강검진을 통과하지 못했다(${probe.status})`, error: probe.checks.map((x) => x.message).join(" · ") });
@@ -305,7 +312,8 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     if (c.signal.aborted) return cancelled("시작 전");
 
     // 4. base 에서 후보 작업공간. 저장소가 심은 훅이 돌지 않게 빈 훅 폴더를 준다.
-    wt = join(commonDir(c.repo.path), "orbit", "worktrees", c.runId);
+    // 자리는 저장소 밖 Orbit 홈 아래다(#41) — .git 안에 두면 두뇌(Claude Code)가 그 아래를 민감한 경로로 보고 쓰기를 거절한다(2026-10-15 실측, 후보가 늘 "바뀐 것 없음").
+    wt = join(app.home, "worktrees", c.runId);
     mkdirSync(dirname(wt), { recursive: true });
     const add = tryGit(c.repo.path, ["worktree", "add", "--detach", "--quiet", wt, c.base], { configs: hooks });
     if (add.status !== 0) return finish("held", "worktree-failed", "todo", { summary: "후보 작업공간을 만들지 못했다", error: add.stderr });
@@ -388,7 +396,10 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
 
     // 리뷰 — 리뷰 에이전트(ORB-13 프로파일)가 정해져 있을 때만. 고정 diff 만 주고 저장소는 주지 않는다.
     if (c.agent.reviewBrain !== null) {
+      // 리뷰가 도중에 던지면(기록 실패 등) 에이전트를 이미 불렀을 수 있다 — 끝나 값을 받기 전까지는 모름으로 둔다.
+      rvSpend = UNKNOWN_SPEND;
       const rv = await runReview({ repoDir: c.repo.path, home: app.home, env: app.env, agent: c.agent.reviewBrain, head: commit, base: c.base, now: app.now });
+      rvSpend = rv.kind === "review" ? rv.spend : null;
       audit(app, c.actor, "delegate.review", c.runId, { outcome: rv.kind });
       app.bus.emit("review", { projectId: w.projectId });
       if (rv.kind === "review") refs.reviewIds = [rv.review.id];

@@ -94,13 +94,16 @@ export function refOf(dir: string, ref: string): string | null {
   }
 }
 
-/** 위임 작업공간 폴더에 남은 것(끝나면 비어야 한다). */
-export function leftoverWorktrees(dir: string): string[] {
-  try {
-    return readdirSync(join(commonDir(dir), "orbit", "worktrees"));
-  } catch {
-    return [];
-  }
+/** 위임 작업공간 폴더(Orbit 홈 아래)와 예전 자리(저장소 .git 안)에 남은 것(끝나면 둘 다 비어야 한다). */
+export function leftoverWorktrees(w: { app: App; dir: string }): string[] {
+  const ls = (d: string): string[] => {
+    try {
+      return readdirSync(d);
+    } catch {
+      return [];
+    }
+  };
+  return [...ls(join(w.app.home, "worktrees")), ...ls(join(commonDir(w.dir), "orbit", "worktrees"))];
 }
 
 export async function waitFor(pred: () => boolean, ms = 20_000, what = "조건"): Promise<void> {

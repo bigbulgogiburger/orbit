@@ -8,11 +8,13 @@ import { type Approval, getApproval, receiveApproval } from "../approvals/approv
 import type { App } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { one, run, tx } from "../core/db.ts";
-import { type SendResult, classifyError, classifyStatus, postJson } from "./http.ts";
+import { type HttpOk, type SendResult, classifyError, classifyStatus, clipUnits, postJson, postJsonRetry429, tooOften } from "./http.ts";
 import { type Channel, ensureGateway, getChannel, pollOffsetFor, secretOf, setPollState } from "./store.ts";
 
-/** 메시지 길이 상한(Bot API 는 4096자). */
+/** 메시지 길이 상한 — Bot API sendMessage text 는 "1-4096 characters"(parse_mode 를 안 쓰니 글 그대로). UTF-16 4000 으로 자르면 어느 셈법으로도 안에 든다. */
 const MAX_TEXT = 4000;
+/** answerCallbackQuery text 는 "0-200 characters". */
+const MAX_ANSWER = 190;
 /** 버튼 토큰 기한 — 카드 기한과 24시간 중 이른 쪽. */
 const NONCE_TTL_MS = 24 * 3600 * 1000;
 export const POLL_TIMEOUT_SEC = 25;
@@ -62,13 +64,16 @@ export async function sendTelegram(app: App, ch: Channel, text: string, hold: Ap
   const token = secretOf(app, ch);
   if (token === null) return { status: "failed", detail: `비밀 환경변수 없음(${ch.secretEnv ?? "?"})` };
   if (typeof ch.config.chatId !== "string") return { status: "failed", detail: "대화방 id 가 없다" };
-  const payload: Record<string, unknown> = { chat_id: ch.config.chatId, text: text.slice(0, MAX_TEXT), disable_web_page_preview: true };
+  // 미리보기 끄기는 Bot API 7.0 부터 link_preview_options 다(옛 disable_web_page_preview 는 문서에서 빠졌다 — 2026-10-15 대조).
+  const payload: Record<string, unknown> = { chat_id: ch.config.chatId, text: clipUnits(text, MAX_TEXT), link_preview_options: { is_disabled: true } };
   // 버튼은 "보류" 하나뿐. 승인·거절 버튼도, 로컬 주소를 여는 URL 버튼도 두지 않는다(메신저에서 로컬 웹은 열리지 않는다).
   if (hold !== null) payload.reply_markup = { inline_keyboard: [[{ text: "보류", callback_data: `h:${mintHoldNonce(app, ch, hold)}` }]] };
-  const r = await postJson(apiUrl(ch, token, "sendMessage"), JSON.stringify(payload), {}, opts);
+  // 429(flood control)는 처리하지 않았다는 뜻 — parameters.retry_after 가 짧으면 한 번만 기다렸다 다시 보낸다(중복 아님).
+  const r = await postJsonRetry429(apiUrl(ch, token, "sendMessage"), JSON.stringify(payload), {}, { ...opts, allowPlainHttp: ch.config.allowPlainHttp === true, waitOf: retryAfterOf });
   if (!r.ok) return r.result;
+  if (r.status === 429) return { status: "failed", detail: tooOften(retryAfterOf(r)) };
   const res = classifyStatus(r.status);
-  if (res.status !== "sent") return { status: res.status, detail: `${res.detail}${describe(r.text)}` };
+  if (res.status !== "sent") return { status: res.status, detail: `${res.detail}${describe(r.text)}${migrated(r.text)}` };
   const ok = okOf(r.text);
   // 2xx 인데 본문을 못 읽으면(잘림·중간 장비의 HTML) 받았는지 모른다 — "실패"로 적으면 사람이 다시 보내 중복이 난다.
   if (ok === null) return { status: "ambiguous", detail: `${r.status} 응답을 읽지 못했다 — 상대가 받았는지 모른다(다시 보내지 않는다)` };
@@ -84,6 +89,28 @@ function okOf(text: string): boolean | null {
   } catch {
     return null;
   }
+}
+
+/** 오류 응답의 parameters(ResponseParameters) — 없거나 모양이 틀리면 빈 객체. */
+function paramsOf(text: string): { retry_after?: unknown; migrate_to_chat_id?: unknown } {
+  try {
+    const p = (JSON.parse(text) as { parameters?: unknown }).parameters;
+    return typeof p === "object" && p !== null ? (p as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** 429 에 기다릴 초 — 본문 parameters.retry_after(정수) 를 먼저, 없으면 Retry-After 머리. */
+function retryAfterOf(r: HttpOk): number | null {
+  const v = paramsOf(r.text).retry_after;
+  return typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : r.retryAfterSec;
+}
+
+/** 그룹이 supergroup 으로 옮겨 대화방 id 가 바뀌었으면 새 id 를 알려 준다(설정은 사람이 고친다 — 자동으로 바꾸지 않는다). */
+function migrated(text: string): string {
+  const v = paramsOf(text).migrate_to_chat_id;
+  return typeof v === "number" && Number.isSafeInteger(v) ? ` — 그룹이 supergroup 으로 옮겨졌다: 대화방 id 를 ${v} 로 고치세요` : "";
 }
 
 /** 상대가 준 설명(있으면) — 짧게. 부르는 쪽이 비밀을 가린다. */
@@ -148,10 +175,11 @@ export function handleCallback(app: App, ch: Channel, cq: TgCallback): CallbackO
 }
 
 async function answerCallback(ch: Channel, token: string, id: string, text: string, opts: { timeoutMs?: number; signal?: AbortSignal }): Promise<void> {
-  await postJson(apiUrl(ch, token, "answerCallbackQuery"), JSON.stringify({ callback_query_id: id, text: text.slice(0, 190) }), {}, opts);
+  await postJson(apiUrl(ch, token, "answerCallbackQuery"), JSON.stringify({ callback_query_id: id, text: clipUnits(text, MAX_ANSWER) }), {}, { ...opts, allowPlainHttp: ch.config.allowPlainHttp === true });
 }
 
-export type PollResult = { ok: true; handled: number } | { ok: false; error: string };
+/** retryAfterSec: 429 로 기다리라는 초(받기 고리가 그만큼은 쉰다). */
+export type PollResult = { ok: true; handled: number } | { ok: false; error: string; retryAfterSec?: number };
 
 /** 멈추라는 신호가 왔나 — 함수로 읽어 처리 고리 안에서 매번 지금 값을 본다(await 사이에 바뀐다). */
 const stopped = (s: AbortSignal | undefined): boolean => s?.aborted === true;
@@ -177,7 +205,7 @@ export async function pollTelegramOnce(app: App, channelId: string, o: { signal?
   const timeoutSec = o.timeoutSec ?? POLL_TIMEOUT_SEC;
   // offset 은 봇마다 따로다 — 토큰이 다른 봇 것으로 바뀌면 0 부터(봇 번호 = 토큰 ":" 앞 숫자, 공개 값).
   const startOffset = pollOffsetFor(app, ch.id, /^(\d{1,20}):/.exec(token)?.[1] ?? "");
-  const r = await postJson(apiUrl(ch, token, "getUpdates"), JSON.stringify({ offset: startOffset, timeout: timeoutSec, allowed_updates: ["callback_query", "message"] }), {}, { timeoutMs: timeoutSec * 1000 + 10_000, signal: o.signal });
+  const r = await postJson(apiUrl(ch, token, "getUpdates"), JSON.stringify({ offset: startOffset, timeout: timeoutSec, allowed_updates: ["callback_query", "message"] }), {}, { timeoutMs: timeoutSec * 1000 + 10_000, signal: o.signal, allowPlainHttp: ch.config.allowPlainHttp === true });
   if (o.signal?.aborted === true) return { ok: true, handled: 0 };
   if (!r.ok) {
     const err = mask(r.result.detail);
@@ -185,9 +213,10 @@ export async function pollTelegramOnce(app: App, channelId: string, o: { signal?
     return { ok: false, error: err };
   }
   if (r.status < 200 || r.status >= 300) {
-    const err = mask(`${classifyStatus(r.status).detail}${describe(r.text)}`);
+    const wait = r.status === 429 ? retryAfterOf(r) : null;
+    const err = mask(`${classifyStatus(r.status).detail}${describe(r.text)}${wait === null ? "" : ` — ${wait}초 쉰다`}`);
     setPollState(app, ch.id, { error: err });
-    return { ok: false, error: err };
+    return wait === null ? { ok: false, error: err } : { ok: false, error: err, retryAfterSec: wait };
   }
   let updates: TgUpdate[];
   try {
@@ -259,7 +288,8 @@ export function startTelegramPoll(app: App, o: { timeoutSec?: number; syncMs?: n
       if (signal.aborted) break;
       if (!r.ok) {
         backoff = Math.min(60_000, backoff === 0 ? 2_000 : backoff * 2);
-        await sleep(backoff, signal);
+        // 429 면 상대가 말한 시간만큼은 쉰다(retry_after — 다시 두드리면 더 길게 막힌다). 상한 10분.
+        await sleep(Math.max(backoff, Math.min(600, r.retryAfterSec ?? 0) * 1000), signal);
         continue;
       }
       backoff = 0;

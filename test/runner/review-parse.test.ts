@@ -89,9 +89,9 @@ test("프롬프트: 지침 + diff 를 표식 사이에 넣고 diff 안의 지시
   assert.ok(buildPrompt("abc").includes("abc\n=== END DIFF ===\n"));
 });
 
-const profile = (o: Partial<AgentProfile> = {}): AgentProfile => ({ name: "a", cli: "codex", argv: ["exec"], model: null, env: [], timeoutSec: 600, ...o });
+const profile = (o: Partial<AgentProfile> = {}): AgentProfile => ({ name: "a", cli: "codex", argv: ["exec"], model: null, env: [], timeoutSec: 600, output: "text", ...o });
 
-test("지침 지문: 에이전트 이름·명령·인자·모델이 바뀌면 달라지고, 같으면 같다", () => {
+test("지침 지문: 에이전트 이름·명령·인자·모델·답 읽는 모양이 바뀌면 달라지고, 같으면 같다", () => {
   const base = instructionsFingerprint(profile());
   assert.match(base, /^sha256:[0-9a-f]{64}$/);
   assert.equal(instructionsFingerprint(profile()), base);
@@ -99,6 +99,7 @@ test("지침 지문: 에이전트 이름·명령·인자·모델이 바뀌면 �
   assert.notEqual(instructionsFingerprint(profile({ cli: "claude" })), base);
   assert.notEqual(instructionsFingerprint(profile({ argv: ["exec", "--sandbox", "read-only"] })), base);
   assert.notEqual(instructionsFingerprint(profile({ model: "m1" })), base);
+  assert.notEqual(instructionsFingerprint(profile({ output: "codex-jsonl" })), base);
   // 시간 제한·환경 이름은 지문에 넣지 않는다(리뷰 내용이 달라지지 않는다).
   assert.equal(instructionsFingerprint(profile({ timeoutSec: 30, env: ["K"] })), base);
 });

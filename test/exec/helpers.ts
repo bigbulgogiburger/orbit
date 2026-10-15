@@ -12,8 +12,8 @@ export const FAKE_EXEC = fileURLToPath(new URL("./fake-exec.mjs", import.meta.ur
 export const FAKE_BRAIN = fileURLToPath(new URL("../brains/fake-brain-cli.mjs", import.meta.url));
 
 export type FakeConfig = {
-  docker?: { version?: string; down?: boolean; exitWith?: number; rmFails?: boolean; tamperGit?: string; plantGit?: { path: string; gitdir: string; files?: Record<string, string> } };
-  ssh?: { map?: [string, string][]; fail?: boolean; home?: string };
+  docker?: { version?: string; down?: boolean; exitWith?: number; rmFails?: boolean; tamperGit?: string; plantGit?: { path: string; gitdir: string; files?: Record<string, string> }; makeGit?: boolean; contexts?: Record<string, string>; sawEnv?: string };
+  ssh?: { map?: [string, string][]; fail?: boolean; home?: string; hangOn?: string; failOn?: string };
 };
 
 export type FakeBin = {
@@ -117,6 +117,18 @@ export function fakeBrainOnPath(dir: string, name = "fake-claude"): void {
   else {
     const p = join(dir, name);
     writeFileSync(p, `#!/bin/sh\nexec "${process.execPath}" "${FAKE_BRAIN}" claude "$@"\n`);
+    chmodSync(p, 0o755);
+  }
+}
+
+export const FAKE_HERMES = fileURLToPath(new URL("../brains/fake-hermes-cli.mjs", import.meta.url));
+
+/** 이름만으로 부를 수 있는 가짜 hermes CLI 를 dir 에 둔다 — fake-hermes(.cmd). 지시는 --query-file 로 읽는다. */
+export function fakeHermesOnPath(dir: string, name = "fake-hermes"): void {
+  if (process.platform === "win32") writeFileSync(join(dir, `${name}.cmd`), `@"${process.execPath}" "${FAKE_HERMES}" %*\r\n`);
+  else {
+    const p = join(dir, name);
+    writeFileSync(p, `#!/bin/sh\nexec "${process.execPath}" "${FAKE_HERMES}" "$@"\n`);
     chmodSync(p, 0o755);
   }
 }

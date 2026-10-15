@@ -6,13 +6,14 @@
 // 비용: stream-json 에는 금액이 없다 → 늘 unpriced(사용량은 result.tokens).
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 import { brainEnv, maskFor } from "./env.ts";
-import { SAFE_ARG, runStream, versionOf, which } from "./stream.ts";
-import type { BrainAdapter } from "./registry.ts";
+import { DIRECT_ARG, SAFE_ARG, insideCommandWrap, launchOf, runStream, versionOf, which } from "./stream.ts";
+import { type BrainAdapter, stageForLocation } from "./registry.ts";
 import { type BrainEvent, type BrainProbe, type BrainProfile, type BrainRun, emptyRun } from "./types.ts";
 
-const SESSION = /^[A-Za-z0-9_-]{4,80}$/;
+// 첫 글자는 영문·숫자 — 세션 자리로 `--accept-hooks`·`--yolo…` 같은 플래그가 들어오지 못하게.
+const SESSION = /^[A-Za-z0-9][A-Za-z0-9_-]{3,79}$/;
 const PROFILE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const TOOLSET = /^[a-z][a-z0-9_-]{0,39}$/;
 /** 어떤 경로로도 hermes 인자에 들어가면 안 되는 플래그(승인·훅 우회). 시험이 이 목록으로 막는다. */
@@ -35,7 +36,8 @@ export function hermesOptions(p: Pick<BrainProfile, "options">): HermesOptions |
   }
   let hermesHome: string | null = null;
   if (o.hermesHome !== undefined) {
-    if (typeof o.hermesHome !== "string" || !isAbsolute(o.hermesHome) || !SAFE_ARG.test(o.hermesHome)) return { error: "hermesHome 은 안전한 글자로 된 절대 경로여야 한다" };
+    // 인자가 아니라 환경(HERMES_HOME)으로 간다 — 한글 사용자 폴더도 받되 따옴표·셸 특수 문자·제어 문자는 받지 않는다.
+    if (typeof o.hermesHome !== "string" || !isAbsolute(o.hermesHome) || !DIRECT_ARG.test(o.hermesHome)) return { error: "hermesHome 은 절대 경로여야 하고 따옴표·셸 특수 문자는 쓸 수 없다" };
     hermesHome = o.hermesHome;
   }
   if (o.maxTurns !== undefined && !isInt(o.maxTurns, 1, 200)) return { error: "maxTurns 는 1~200 정수" };
@@ -48,7 +50,7 @@ export function hermesOptions(p: Pick<BrainProfile, "options">): HermesOptions |
   return { profile, hermesHome, maxTurns: (o.maxTurns as number | undefined) ?? null, runBudgetSec: (o.runBudgetSec as number | undefined) ?? null, toolsets };
 }
 
-/** 실제로 띄울 인자. 모델·프로바이더 플래그와 금지 플래그는 만들지 않는다. */
+/** 실제로 띄울 인자. 모델·프로바이더 플래그와 금지 플래그는 만들지 않는다. queryFile·cwd 는 hermesPaths 가 고른 글자(절대·상대·`.`)다. */
 export function hermesArgs(o: HermesOptions, queryFile: string, cwd: string, resume: string | null | undefined): string[] {
   const args = o.profile === null ? [] : ["--profile", o.profile];
   args.push("chat", "--query-file", queryFile, "--format", "stream-json", "--in", cwd);
@@ -58,6 +60,35 @@ export function hermesArgs(o: HermesOptions, queryFile: string, cwd: string, res
   // `--resume` 은 ID 말고 `latest`(가장 최근 세션 — 다른 프로젝트 것일 수 있다)도 받는다 — 두뇌 출력에서 온 값이 그 글자면 이어 가지 않는다.
   if (resume !== null && resume !== undefined && SESSION.test(resume) && resume.toLowerCase() !== "latest") args.push("--resume", resume);
   return args;
+}
+
+const shellSafe = (a: string): boolean => SAFE_ARG.test(a) && !a.endsWith("\\");
+const directSafe = (a: string): boolean => DIRECT_ARG.test(a) && !a.endsWith("\\");
+
+/**
+ * 지시 파일·작업공간을 hermes 인자로 어떻게 적을지 고른다(한글·공백 경로 — Windows 사용자 이름·폴더).
+ *  · 실행 장소 감싸개(docker·ssh) 안: 지금처럼 절대 경로를 안전 문자(ASCII)로만 — 장소가 경로를 그쪽 것으로 바꿔 끼운다.
+ *  · 셸 없이 띄울 때(.exe·Windows 밖): 절대 경로 그대로 — 한글·공백은 되고 셸 메타문자·따옴표는 안 된다.
+ *  · cmd.exe 로 띄울 때(.cmd·.bat 래퍼): 인자는 ASCII 안전 문자만. 작업공간이 안 되면 `--in .`(작업공간은 띄울 때의 현재 폴더로 준다),
+ *    지시 파일은 절대 경로가 안 되면 작업공간 기준 상대 경로(한글 사용자 폴더처럼 앞부분이 같으면 나머지가 ASCII 다). 둘 다 안 되면 HOLD(이유를 정확히).
+ *    8.3 짧은 이름은 쓰지 않는다 — 한국어 로캘은 짧은 이름에도 한글이 남는다(2026-10-15 실측: `한글 시험` → `한글시~1`).
+ */
+export function hermesPaths(cli: string, env: Record<string, string>, queryFile: string, cwd: string, wrapped = insideCommandWrap()): { query: string; in: string } | { hold: string } {
+  if (wrapped) return shellSafe(queryFile) && shellSafe(cwd) ? { query: queryFile, in: cwd } : { hold: "임시 파일·작업공간 경로에 안전하지 않은 글자가 있다(실행 장소로 넘기는 경로는 ASCII 안전 문자만)" };
+  if (launchOf(cli, env).mode === "direct") {
+    if (!directSafe(cwd)) return { hold: `작업공간 경로에 따옴표·셸 특수 문자(% & ( ) ! 등)가 있어 hermes 에 넘길 수 없다: ${cwd.slice(-80)}` };
+    if (!directSafe(queryFile)) return { hold: `임시 폴더(TEMP) 경로에 따옴표·셸 특수 문자(% & ( ) ! 등)가 있어 지시 파일을 넘길 수 없다: ${queryFile.slice(-80)}` };
+    return { query: queryFile, in: cwd };
+  }
+  const rel = relative(cwd, queryFile);
+  const query = shellSafe(queryFile) ? queryFile : !isAbsolute(rel) && shellSafe(rel) ? rel : null;
+  if (query === null)
+    return {
+      hold:
+        "hermes 실행 파일이 .cmd·.bat 래퍼라 cmd.exe 로 띄워야 해서 인자에 한글 같은 ASCII 밖 글자를 넣을 수 없는데, 지시 파일의 임시 폴더(TEMP)를 작업공간 기준 상대 경로로도 ASCII 로 적을 수 없다 — " +
+        "hermes 를 .exe 로 설치(pip·uv·pipx)하거나 TEMP·TMP 를 ASCII 폴더로 바꾸세요",
+    };
+  return { query, in: shellSafe(cwd) ? cwd : "." };
 }
 
 type Acc = { session: string | null; model: string | null; results: Record<string, unknown>[]; text: string; events: number };
@@ -110,6 +141,8 @@ export function parseHermesLine(line: string, acc: Acc, emit: (e: BrainEvent) =>
 }
 
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+/** 토큰 수로 읽을 수 있는 값인가 — 입력·출력 토큰이 없으면 사용량을 0 으로 지어내지 않고 "모름"(null)으로 둔다(예산은 모름을 통과로 보지 않는다). */
+const known = (v: unknown): boolean => typeof v === "number" && Number.isFinite(v) && v >= 0;
 const hasError = (v: unknown): boolean => v !== undefined && v !== null && v !== "" && v !== false;
 
 export const hermesAdapter: BrainAdapter = {
@@ -130,13 +163,21 @@ export const hermesAdapter: BrainAdapter = {
     }
     const queryFile = join(dir, "task.txt");
     try {
-      if (!SAFE_ARG.test(queryFile) || !SAFE_ARG.test(task.cwd)) return { ...emptyRun("unavailable", "임시 파일·작업공간 경로에 안전하지 않은 글자가 있다"), providerStopped: true };
+      const at = hermesPaths(cli, childEnv, queryFile, task.cwd);
+      if ("hold" in at) return { ...emptyRun("unavailable", at.hold), providerStopped: true };
       writeFileSync(queryFile, task.prompt, { encoding: "utf8", mode: 0o600 });
+      // 실행 장소(docker·ssh)에서 돌면 지시 파일을 그쪽에서 읽을 수 있는 경로로 옮긴다(#41). 이 PC 면 그대로.
+      let queryArg: string;
+      try {
+        queryArg = await stageForLocation(at.query);
+      } catch (e) {
+        return { ...emptyRun("unavailable", `지시 파일을 실행 장소로 옮기지 못했다: ${(e as Error).message}`), providerStopped: true };
+      }
       const acc: Acc = { session: null, model: null, results: [], text: "", events: 0 };
       let raw = "";
       const r = await runStream({
         cli,
-        args: hermesArgs(o, queryFile, task.cwd, task.resumeSession),
+        args: hermesArgs(o, queryArg, at.in, task.resumeSession),
         cwd: task.cwd,
         env: childEnv,
         stdin: "", // 바로 닫는다 — hermes 가 대화형으로 기다리지 않게
@@ -161,7 +202,7 @@ export const hermesAdapter: BrainAdapter = {
               : code === 0 && r.exitCode === 0 && !hasError(f.error) ? "completed"
                 : "failed";
       const t = (f?.tokens ?? null) as Record<string, unknown> | null;
-      const usage = t === null || typeof t !== "object" ? null : { in: num(t.input), out: num(t.output), cacheRead: num(t.cache_read), cacheWrite: num(t.cache_write) };
+      const usage = t === null || typeof t !== "object" || !known(t.input) || !known(t.output) ? null : { in: num(t.input), out: num(t.output), cacheRead: num(t.cache_read), cacheWrite: num(t.cache_write) };
       const why =
         acc.results.length > 1 ? `result 이벤트가 ${acc.results.length}개다(하나여야 한다)`
           : f === null ? "result 이벤트가 없다(잘렸거나 끝까지 못 갔다)"

@@ -4,10 +4,12 @@
 //  · Orbit 쪽 상태를 트래커로 자동 역동기화하지 않는다 — 댓글은 사람이 누를 때만(commentOnWork).
 //  · 외부 본문은 자료다: 제어·방향 문자를 빼고 64KB 로 자른다. 실행하지 않고, 화면은 글자로만 보인다.
 //  · 토큰: GitHub 은 gh 자체 인증(Orbit 은 토큰을 모른다). GitLab 은 환경변수 **이름**만 저장하고 값은 HTTP 머리로만 쓴다(DB·감사·오류에 없음).
+//  · GitLab 기준 주소가 이 PC 밖 평문 http 면 설정 allowPlainHttp 가 있어야 부른다(core/url.ts). 없으면 가져오기·댓글을 하지 않고 이유를 남긴다.
 import { type App, newId } from "../core/app.ts";
 import { audit, ensureAudit } from "../core/audit.ts";
 import { all, jsonCol, migrate, one, run, tx } from "../core/db.ts";
 import { OrbitError, idOf, intIn, oneOfValue, text } from "../core/errors.ts";
+import { type PlainHttp, plainHttpOfText } from "../core/url.ts";
 import { registerTickTask } from "../core/hooks.ts";
 import { ensureNotify, notify } from "../notify/notify.ts";
 import { getProject } from "../org/projects.ts";
@@ -15,7 +17,7 @@ import { ensureOrg } from "../org/schema.ts";
 import { getWork } from "../org/work.ts";
 import { maskSecrets, readSecret, secretValues } from "../runner/secrets.ts";
 import { commentIssue, isRepo, listOpenIssues, viewIssue } from "./github.ts";
-import { fetchIssues, isProjectPath, normalizeBaseUrl, postNote } from "./gitlab.ts";
+import { OVERLAP_MS, fetchIssues, isProjectPath, normalizeBaseUrl, postNote } from "./gitlab.ts";
 import type { ExtIssue, FetchOutcome } from "./types.ts";
 
 export const TRACKER_KINDS = ["github", "gitlab"] as const;
@@ -51,7 +53,9 @@ export type Tracker = {
   sourceKey: string;
   /** 사람이 읽는 이름 — owner/name · host/group/proj. */
   display: string;
-  config: { repo?: string; baseUrl?: string; projectPath?: string };
+  config: { repo?: string; baseUrl?: string; projectPath?: string; allowPlainHttp?: boolean };
+  /** GitLab 기준 주소의 평문 http 상태(https·loopback·allowed·blocked) — GitHub 은 null. blocked 면 가져오지 않는다. */
+  plainHttp: PlainHttp | null;
   tokenEnv: string | null;
   /** 토큰 환경변수가 지금 이 프로세스에 있는가(값은 보이지 않는다). */
   tokenPresent: boolean;
@@ -186,6 +190,7 @@ function toTracker(app: App, r: Record<string, unknown>): Tracker {
     sourceKey: String(r.source_key),
     display: String(r.source_key).slice(kind.length + 1),
     config,
+    plainHttp: kind === "gitlab" && typeof config.baseUrl === "string" ? plainHttpOfText(config.baseUrl, config.allowPlainHttp === true) : null,
     tokenEnv,
     tokenPresent: tokenEnv !== null && typeof app.env[tokenEnv] === "string" && app.env[tokenEnv] !== "",
     intervalMin: Number(r.interval_min),
@@ -216,9 +221,16 @@ export function listTrackers(app: App, f: { projectId?: string } = {}): Tracker[
   return rows.map((r) => toTracker(app, r));
 }
 
-export type TrackerInput = { projectId: unknown; kind: unknown; repo?: unknown; baseUrl?: unknown; projectPath?: unknown; tokenEnv?: unknown; intervalMin?: unknown };
+export type TrackerInput = { projectId: unknown; kind: unknown; repo?: unknown; baseUrl?: unknown; projectPath?: unknown; tokenEnv?: unknown; intervalMin?: unknown; allowPlainHttp?: unknown };
 
 const absent = (v: unknown): boolean => v === undefined || v === null || v === "";
+
+/** 평문 http 허용 칸 — 없으면 false, 참·거짓만. */
+function plainFlagOf(v: unknown): boolean {
+  if (v === undefined || v === null || v === false) return false;
+  if (v === true) return true;
+  throw new OrbitError("BAD_INPUT", "평문 http 허용(allowPlainHttp)은 참·거짓이어야 한다");
+}
 
 function tokenEnvOf(v: unknown): string | null {
   if (absent(v)) return null;
@@ -226,7 +238,10 @@ function tokenEnvOf(v: unknown): string | null {
   return v;
 }
 
-/** 트래커를 붙인다(프로젝트 설정 — 권한은 부르는 쪽이 canManageProject 로 본다). 같은 프로젝트에 같은 원본은 한 번만. */
+/**
+ * 트래커를 붙인다(프로젝트 설정 — 권한은 부르는 쪽이 canManageProject 로 본다. 토큰 이름은 전체 owner). 같은 프로젝트에 같은 원본은 한 번만.
+ * GitLab 기준 주소가 이 PC 밖 평문 http 면 allowPlainHttp: true 를 함께 줘야 붙는다(폐쇄망 옛 GitLab — 막아 버리지 않되 명시로만).
+ */
 export function addTracker(app: App, input: TrackerInput, actor: string): Tracker {
   ensureTracker(app);
   const projectId = getProject(app, idOf(input.projectId, "프로젝트")).id;
@@ -235,7 +250,9 @@ export function addTracker(app: App, input: TrackerInput, actor: string): Tracke
   let config: Tracker["config"];
   let sourceKey: string;
   let tokenEnv: string | null = null;
+  const allowPlainHttp = plainFlagOf(input.allowPlainHttp);
   if (kind === "github") {
+    if (allowPlainHttp) throw new OrbitError("BAD_INPUT", "GitHub 은 gh 를 쓴다 — 평문 http 허용은 GitLab 주소에만 둔다");
     const repo = text(input.repo, "저장소(owner/name)", { max: 140 }).toLowerCase();
     if (!isRepo(repo)) throw new OrbitError("BAD_INPUT", "저장소는 owner/name 모양이어야 한다(영문·숫자·._-)");
     if (!absent(input.tokenEnv)) throw new OrbitError("BAD_INPUT", "GitHub 은 gh 자체 로그인을 쓴다 — Orbit 에 토큰 이름을 적지 않는다");
@@ -246,8 +263,10 @@ export function addTracker(app: App, input: TrackerInput, actor: string): Tracke
     if (baseUrl === null) throw new OrbitError("BAD_INPUT", "GitLab 주소는 http(s)://호스트[/경로] 모양이어야 한다(아이디·비밀번호·?·# 없이)");
     const projectPath = text(input.projectPath, "GitLab 프로젝트 경로", { max: 150 });
     if (!isProjectPath(projectPath)) throw new OrbitError("BAD_INPUT", "GitLab 프로젝트는 group/project 경로 또는 숫자 id 여야 한다");
+    if (plainHttpOfText(baseUrl, allowPlainHttp) === "blocked")
+      throw new OrbitError("BAD_INPUT", "GitLab 주소가 평문 http 다 — 토큰·이슈 내용이 암호화 없이 나간다. https 로 적거나, 폐쇄망 등 꼭 필요할 때만 '평문 http 허용(allowPlainHttp)'을 함께 켠다");
     tokenEnv = tokenEnvOf(input.tokenEnv);
-    config = { baseUrl, projectPath };
+    config = { baseUrl, projectPath, ...(allowPlainHttp ? { allowPlainHttp: true } : {}) };
     sourceKey = `gitlab:${baseUrl.replace(/^https?:\/\//, "")}/${projectPath}`;
   }
   const id = newId("trk", app.now());
@@ -259,25 +278,36 @@ export function addTracker(app: App, input: TrackerInput, actor: string): Tracke
       "INSERT INTO trackers (id, project_id, kind, source_key, config, token_env, interval_min, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       id, projectId, kind, sourceKey, JSON.stringify(config), tokenEnv, intervalMin, actor, at, at,
     );
-    audit(app, actor, "tracker.add", id, { projectId, kind, sourceKey, tokenEnv });
+    audit(app, actor, "tracker.add", id, { projectId, kind, sourceKey, tokenEnv, ...(config.allowPlainHttp === true ? { plainHttp: true } : {}) });
     app.bus.emit("tracker", { id, projectId });
     return getTracker(app, id);
   });
 }
 
-/** 고칠 수 있는 칸: 토큰 환경변수 이름(GitLab)·간격. 원본(저장소·주소)은 바꾸지 않는다 — 지우고 다시 붙인다. */
+/**
+ * 고칠 수 있는 칸: 토큰 환경변수 이름(GitLab)·간격·평문 http 허용(GitLab). 원본(저장소·주소)은 바꾸지 않는다 — 지우고 다시 붙인다.
+ * 평문 http 허용을 끄는 것은 늘 된다(그 뒤 http 주소면 가져오지 않고 이유를 남긴다). 켜는 권한은 부르는 쪽(API)이 본다.
+ */
 export function updateTracker(app: App, id: string, version: number, patch: Record<string, unknown>, actor: string): Tracker {
   ensureTracker(app);
   return tx(app.db, () => {
     const cur = getTracker(app, id);
     if (cur.version !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤다 — 새로 읽고 다시 하세요", { version: cur.version });
-    for (const k of Object.keys(patch)) if (!["version", "tokenEnv", "intervalMin"].includes(k)) throw new OrbitError("BAD_INPUT", `고칠 수 없는 칸이다: ${k}`);
+    for (const k of Object.keys(patch)) if (!["version", "tokenEnv", "intervalMin", "allowPlainHttp"].includes(k)) throw new OrbitError("BAD_INPUT", `고칠 수 없는 칸이다: ${k}`);
     if (patch.tokenEnv !== undefined && cur.kind !== "gitlab" && !absent(patch.tokenEnv)) throw new OrbitError("BAD_INPUT", "GitHub 은 gh 자체 로그인을 쓴다 — 토큰 이름을 적지 않는다");
     const tokenEnv = patch.tokenEnv === undefined ? cur.tokenEnv : tokenEnvOf(patch.tokenEnv);
     const intervalMin = patch.intervalMin === undefined ? cur.intervalMin : intIn(patch.intervalMin, "가져오기 간격(분)", 5, 1440);
-    const n = run(app.db, "UPDATE trackers SET token_env = ?, interval_min = ?, updated_at = ?, version = version + 1 WHERE id = ? AND version = ?", tokenEnv, intervalMin, app.now().toISOString(), id, version);
+    const plain = patch.allowPlainHttp === undefined ? cur.config.allowPlainHttp === true : plainFlagOf(patch.allowPlainHttp);
+    if (plain && cur.kind !== "gitlab") throw new OrbitError("BAD_INPUT", "GitHub 은 gh 를 쓴다 — 평문 http 허용은 GitLab 주소에만 둔다");
+    const { allowPlainHttp: _old, ...rest } = cur.config;
+    const config = { ...rest, ...(plain ? { allowPlainHttp: true } : {}) };
+    const n = run(
+      app.db,
+      "UPDATE trackers SET token_env = ?, interval_min = ?, config = ?, updated_at = ?, version = version + 1 WHERE id = ? AND version = ?",
+      tokenEnv, intervalMin, JSON.stringify(config), app.now().toISOString(), id, version,
+    );
     if (n !== 1) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤다");
-    audit(app, actor, "tracker.update", id, { tokenEnv, intervalMin });
+    audit(app, actor, "tracker.update", id, { tokenEnv, intervalMin, ...(plain ? { plainHttp: true } : {}) });
     app.bus.emit("tracker", { id, projectId: cur.projectId });
     return getTracker(app, id);
   });
@@ -345,7 +375,16 @@ async function fetchOf(app: App, t: Tracker, cursor: string | null): Promise<Fet
   }
   const tok = readToken(app, t);
   if (!tok.ok) return { outcome: { ok: false, status: "failed", code: "NO_TOKEN", message: tok.message }, token: null, notes: [], checked: [] };
-  const outcome = await fetchIssues({ baseUrl: t.config.baseUrl as string, projectPath: t.config.projectPath as string, token: tok.token, cursor });
+  // 지난번이 끝까지 읽었으면 cursor 보다 조금 앞에서(겹침) — 늦게 저장된 이슈를 놓치지 않게. 상한에 닿아 멈췄으면 멈춘 경계에서 겹침 없이 잇는다.
+  const outcome = await fetchIssues({
+    baseUrl: t.config.baseUrl as string,
+    projectPath: t.config.projectPath as string,
+    token: tok.token,
+    cursor,
+    overlapMs: t.lastResult?.status === "ok" && t.lastResult.truncated ? 0 : OVERLAP_MS,
+    allowPlainHttp: t.config.allowPlainHttp === true,
+  });
+  if (outcome.ok && outcome.note !== undefined) return { outcome, token: tok.token, notes: [outcome.note], checked: [] };
   return { outcome, token: tok.token, notes: [], checked: [] };
 }
 
@@ -566,7 +605,7 @@ export async function commentOnWork(app: App, workId: string, body: unknown, act
     const tok = readToken(app, t);
     if (!tok.ok) throw new OrbitError("UNAVAILABLE", tok.message);
     token = tok.token;
-    res = await postNote({ baseUrl: t.config.baseUrl as string, projectPath: t.config.projectPath as string, token, iid: Number(m.number), body: note });
+    res = await postNote({ baseUrl: t.config.baseUrl as string, projectPath: t.config.projectPath as string, token, iid: Number(m.number), body: note, allowPlainHttp: t.config.allowPlainHttp === true });
   }
   if (!res.ok) throw new OrbitError("UNAVAILABLE", `댓글을 남기지 못했다: ${maskOf(app, [token])(res.message).slice(0, 300)}`);
   audit(app, actor, "tracker.comment", w.id, { trackerId: t.id, externalRef: w.externalRef, chars: note.length });

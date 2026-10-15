@@ -203,17 +203,17 @@ export function openJob(o: { shell?: string; readyMs?: number } = {}): Promise<W
 }
 
 /**
- * Windows 출발대 — `node -e` 로 띄우는 짧은 코드. 상자에 들어간 뒤 부모가 IPC 로 보낸 "시작" 메시지({line, env, shell})를 받아야
- * 진짜 명령을 띄운다(상자에 넣기 전에 손주를 만들 틈이 없다). 명령줄은 runStream 이 안전 문자로만 만든 것을 그대로 셸에 준다(새 따옴표 처리 없음).
+ * Windows 출발대 — `node -e` 로 띄우는 짧은 코드. 상자에 들어간 뒤 부모가 IPC 로 보낸 "시작" 메시지를 받아야 진짜 명령을 띄운다(상자에 넣기 전에 손주를 만들 틈이 없다).
+ * 메시지는 둘 중 하나: {file, args, env} — 셸 없이 그 실행 파일을 argv 배열로(.exe) · {line, env, shell} — runStream 이 안전 문자로만 만든 명령줄을 그대로 셸에(.cmd 래퍼, 새 따옴표 처리 없음).
  * stdin·stdout·stderr 는 물려준다(지시는 stdin 으로 그대로 간다). 종료 코드를 그대로 돌려준다.
  * 부모가 시작 신호 전에 죽으면 IPC 가 닫혀 아무것도 띄우지 않고 끝난다. 큰따옴표·줄바꿈이 없는 한 줄이라 인자 따옴표 처리에 흔들리지 않는다.
  */
 const LAUNCHER =
-  "process.once('message',(m)=>{process.disconnect();let c;try{c=require('child_process').spawn(m.line,{env:m.env,shell:m.shell,windowsHide:true,stdio:'inherit'})}catch(e){process.stderr.write(String(e)+'\\n');process.exit(127)}c.on('error',(e)=>{process.stderr.write(String(e)+'\\n');process.exit(127)});c.on('exit',(code)=>process.exit(code===null?1:code))})";
+  "process.once('message',(m)=>{process.disconnect();let c;try{const cp=require('child_process');c=typeof m.file==='string'?cp.spawn(m.file,m.args,{env:m.env,shell:false,windowsHide:true,stdio:'inherit'}):cp.spawn(m.line,{env:m.env,shell:m.shell,windowsHide:true,stdio:'inherit'})}catch(e){process.stderr.write(String(e)+'\\n');process.exit(127)}c.on('error',(e)=>{process.stderr.write(String(e)+'\\n');process.exit(127)});c.on('exit',(code)=>process.exit(code===null?1:code))})";
 
 export const LAUNCHER_ARGS: readonly string[] = ["-e", LAUNCHER];
 
-export type LaunchMessage = { line: string; env: Record<string, string>; shell: string };
+export type LaunchMessage = { file: string; args: string[]; env: Record<string, string> } | { line: string; env: Record<string, string>; shell: string };
 
 /** 출발대 자신의 환경 — 두뇌 환경(NODE_OPTIONS 등)이 상자에 넣기 전의 출발대에 끼어들지 못하게 최소로만. 두뇌 환경은 시작 메시지로 간다. */
 export const launcherEnv = (): Record<string, string> => ({ SystemRoot: process.env.SystemRoot ?? "C:\\Windows" });

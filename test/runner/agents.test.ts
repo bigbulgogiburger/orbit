@@ -14,15 +14,37 @@ test("정상: 모든 칸을 적은 프로파일을 읽는다(기본값은 채운
   const a = parseAgents(file({ mine: ok({ model: "gpt-x.1", env: ["MY_KEY"], timeoutSec: 120 }), plain: { cli: "claude" } }, { default: "mine" }));
   assert.equal(a.defaultName, "mine");
   const mine = a.agents.find((x) => x.name === "mine");
-  assert.deepEqual(mine, { name: "mine", cli: "codex", argv: ["exec", "--sandbox", "read-only"], model: "gpt-x.1", env: ["MY_KEY"], timeoutSec: 120 });
+  assert.deepEqual(mine, { name: "mine", cli: "codex", argv: ["exec", "--sandbox", "read-only"], model: "gpt-x.1", env: ["MY_KEY"], timeoutSec: 120, output: "text" });
   const plain = a.agents.find((x) => x.name === "plain");
-  assert.deepEqual(plain, { name: "plain", cli: "claude", argv: [], model: null, env: [], timeoutSec: 600 });
+  assert.deepEqual(plain, { name: "plain", cli: "claude", argv: [], model: null, env: [], timeoutSec: 600, output: "text" });
 });
 
 test("내장 프로파일(codex·claude)도 같은 안전 검사를 통과한다", () => {
-  const all = Object.fromEntries(Object.entries(BUILTIN_AGENTS).map(([name, p]) => [name, { cli: p.cli, argv: p.argv, env: p.env, timeoutSec: p.timeoutSec }]));
+  const all = Object.fromEntries(Object.entries(BUILTIN_AGENTS).map(([name, p]) => [name, { cli: p.cli, argv: p.argv, env: p.env, timeoutSec: p.timeoutSec, output: p.output }]));
   const parsed = parseAgents(file(all));
   assert.deepEqual(parsed.agents.map((a) => a.name).sort(), ["claude", "codex"]);
+  assert.deepEqual(Object.fromEntries(parsed.agents.map((a) => [a.name, a.output])), { claude: "claude-json", codex: "codex-jsonl" });
+});
+
+test("내장 프로파일: 읽기 전용 플래그는 그대로 두고 구조화 출력 플래그만 더한다(사용량을 알려고)", () => {
+  const { codex, claude } = BUILTIN_AGENTS;
+  assert.ok(codex !== undefined && claude !== undefined);
+  assert.equal(codex.output, "codex-jsonl");
+  assert.deepEqual(codex.argv, ["exec", "--json", "--sandbox", "read-only", "--skip-git-repo-check"]);
+  assert.equal(claude.output, "claude-json");
+  assert.deepEqual(claude.argv, ["--allowedTools=Read", "--disallowedTools=Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch", "--output-format", "json", "-p"]);
+  assert.equal(claude.argv.at(-1), "-p", "첫 마디(프롬프트)가 -p 바로 뒤에 붙는다");
+});
+
+test("output: 적지 않으면 평문(text), text·claude-json·codex-jsonl 는 받는다", () => {
+  for (const output of ["text", "claude-json", "codex-jsonl"]) assert.equal(parseAgents(file({ a: ok({ output }) })).agents[0]?.output, output);
+  assert.equal(parseAgents(file({ a: ok() })).agents[0]?.output, "text", "모양을 모르면 평문 — 사용량은 모름");
+});
+
+test("reject: 모르는 output 값은 거절한다(모르는 모양에서 사용량을 지어내지 않게)", () => {
+  for (const output of ["json", "jsonl", "TEXT", "claude", "stream-json", "", 1, true, ["text"]]) {
+    assert.throws(() => parseAgents(file({ a: ok({ output }) })), AgentsError, JSON.stringify(output));
+  }
 });
 
 test("reject: 모르는 키·틀린 모양은 통째로 거절한다", () => {

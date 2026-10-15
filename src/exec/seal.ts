@@ -6,6 +6,8 @@
 //  · 끝난 뒤(컨테이너를 지운 뒤): .git 이 그대로인지, 서브모듈 자리(gitlink)에 .git 이 새로 생기지 않았는지 본다
 //    (git status 는 채워진 서브모듈 안으로 들어가 그 .git 의 설정으로 git 을 또 띄운다). 바뀌었으면 그 폴더를 이 PC 의 git 으로 읽지 않는다.
 //  · 컨테이너에는 이름을 붙이고 끝나면 지운다(docker rm -f) — 시간 초과로 docker 명령만 끊으면 컨테이너는 계속 돌며 폴더에 쓴다.
+//  · .git 이 아예 없는 작업공간(리뷰·스킬 요약의 빈 임시 폴더, #41)은 두뇌에게만 넘길 수 있다(allowNoGit) — 봉인할 것이 없으니 작업공간만 붙이고,
+//    끝난 뒤 맨 위에 .git 이 새로 생겼으면(대소문자 다른 이름 포함) 결과를 믿지 않는다. 검사 책상은 늘 worktree 라 .git 이 없으면 여전히 HOLD.
 import { randomBytes } from "node:crypto";
 import { lstatSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,17 +16,26 @@ import { OrbitError } from "../core/errors.ts";
 import { tryGit } from "../runner/git.ts";
 import { runArgv } from "../runner/proc.ts";
 
-export type GitSeal = { cwd: string; gitfile: string; gitlinks: string[] };
+/** gitfile 이 null 이면 넘길 때 .git 이 아예 없던 작업공간이다(끝난 뒤에도 없어야 한다). */
+export type GitSeal = { cwd: string; gitfile: string | null; gitlinks: string[] };
 
 const hold = (why: string): OrbitError => new OrbitError("HOLD", why);
 
-/** 컨테이너에 넘기기 전에 작업 폴더의 .git 을 확인하고 기억한다. 넘기면 안 되는 폴더면 HOLD 를 던진다. */
-export function sealGit(cwd: string): GitSeal {
+/**
+ * 컨테이너에 넘기기 전에 작업 폴더의 .git 을 확인하고 기억한다. 넘기면 안 되는 폴더면 HOLD 를 던진다.
+ * allowNoGit 이면 .git 이 아예 없는(ENOENT) 폴더도 받는다 — 봉인할 것이 없다. 있는데 읽을 수 없거나 모양이 이상하면 그래도 HOLD.
+ */
+export function sealGit(cwd: string, o: { allowNoGit?: boolean } = {}): GitSeal {
   const dot = join(cwd, ".git");
   let st;
   try {
     st = lstatSync(dot);
-  } catch {
+  } catch (e) {
+    // .git 이 없어도 작업 폴더 자체는 이 PC 에 있는 진짜 폴더여야 한다 — 없는 경로를 -v 로 붙이면 docker 가 이 PC 에 폴더를 만든다(링크 너머도 받지 않는다).
+    if (o.allowNoGit === true && (e as NodeJS.ErrnoException).code === "ENOENT") {
+      if (!isRealDir(cwd)) throw hold("작업 폴더가 이 PC 에 있는 폴더가 아니라 컨테이너에 넘기지 않는다");
+      return { cwd, gitfile: null, gitlinks: [] };
+    }
     throw hold("작업 폴더 맨 위에 .git 이 없어 컨테이너에 넘기지 않는다(컨테이너가 만든 .git 을 이 PC 의 git 이 믿게 된다)");
   }
   if (!st.isFile()) throw hold("작업 폴더의 .git 이 파일(worktree)이 아니라 컨테이너에 넘기지 않는다 — 저장소 설정을 컨테이너가 바꿀 수 있다");
@@ -43,6 +54,15 @@ export function sealGit(cwd: string): GitSeal {
   return { cwd, gitfile, gitlinks };
 }
 
+/** 링크가 아닌 진짜 폴더인가(못 읽으면 아니다). */
+function isRealDir(p: string): boolean {
+  try {
+    return lstatSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 /** 있으면 true. 없음(ENOENT)·폴더가 파일로 바뀜(ENOTDIR)만 없음이고, 그 밖의 오류는 있다고 본다(모르면 믿지 않는다). */
 function present(p: string): boolean {
   try {
@@ -57,6 +77,8 @@ function present(p: string): boolean {
 /** 컨테이너가 끝난 뒤 — .git 이 그대로이고 서브모듈 자리에 .git 이 없으면 null, 아니면 이유. */
 export function sealBroken(s: GitSeal): string | null {
   const dot = join(s.cwd, ".git");
+  // 넘길 때 .git 이 없던 폴더 — 끝난 뒤에도 없어야 한다(컨테이너가 심은 .git 을 이 PC 의 git 이 믿지 않게).
+  if (s.gitfile === null) return present(dot) ? "작업 폴더에 .git 이 새로 생겼다(컨테이너가 만들었다)" : null;
   try {
     if (!lstatSync(dot).isFile() || readFileSync(dot, "utf8") !== s.gitfile) return "작업 폴더의 .git 이 바뀌었다";
   } catch {
@@ -69,8 +91,8 @@ export function sealBroken(s: GitSeal): string | null {
 /** 컨테이너 이름(지울 때 부른다). */
 export const containerName = (): string => `orbit-${randomBytes(8).toString("hex")}`;
 
-/** 그 이름의 컨테이너를 지운다(돌고 있으면 멈추고). 지웠거나 이미 없으면 true, 확인하지 못하면 false. */
-export async function removeContainer(cli: string, name: string, env: Record<string, string>): Promise<boolean> {
-  const r = await runArgv(cli, ["rm", "-f", name], { cwd: tmpdir(), env, timeoutSec: 30, maxBytes: 64 * 1024 });
+/** 그 이름의 컨테이너를 지운다(돌고 있으면 멈추고). 지웠거나 이미 없으면 true, 확인하지 못하면 false. head 는 띄운 것과 같은 엔진 앞머리(--context …). */
+export async function removeContainer(cli: string, name: string, env: Record<string, string>, head: readonly string[] = []): Promise<boolean> {
+  const r = await runArgv(cli, [...head, "rm", "-f", name], { cwd: tmpdir(), env, timeoutSec: 30, maxBytes: 64 * 1024 });
   return r.started && !r.timedOut && (r.exitCode === 0 || /no such container/i.test(r.stderr));
 }

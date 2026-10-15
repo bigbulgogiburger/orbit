@@ -124,3 +124,52 @@ export async function gitlabMock(reply: (req: Seen) => { status: number; body?: 
       }),
   };
 }
+
+/** GitLab 이슈 한 줄(모의 저장소용). iid 를 비우면 iid 칸 없이 내보낸다(옛·이상한 응답 흉내). */
+export type GlRow = { id: number; iid?: number; title: string; state: "opened" | "closed"; updated_at: string; created_at: string; description?: string };
+
+/**
+ * GitLab REST v4 이슈 목록을 문서대로 흉내 내는 모의 서버(6단 #41 — docs.gitlab.com 대조): state 거르기, updated_after·updated_before·created_after 는
+ * "on or after / on or before"(같은 시각 포함), order_by(created_at 기본·updated_at)·sort(desc 기본·asc) + 같은 값은 id 순, page·per_page(기본 20·최대 100) 오프셋.
+ * onRequest(n, q) 는 n 번째 요청을 처리하기 **전에** 부른다 — 읽는 사이 이슈가 바뀌는 것을 흉내 낸다. notes POST 는 notes 에 남는다.
+ * 진짜 GitLab 은 시각을 ms 보다 잘게 저장하고 JSON 에는 ms 까지 잘라 보인다(gitlab.com 실측 2026-10-15: 보인 시각 T 로 updated_after=T&updated_before=T 를
+ * 물으면 그 이슈가 안 나오고, updated_before=T+1ms 면 나온다). 그래서 거르기는 "보인 시각 + 0.5ms" 를 실제 시각으로 비교한다.
+ */
+export async function gitlabFake(rows: GlRow[], o: { onRequest?: (n: number, q: URLSearchParams) => void } = {}): Promise<Mock & { rows: GlRow[]; notes: { path: string; body: string }[] }> {
+  const notes: { path: string; body: string }[] = [];
+  let n = 0;
+  const ms = (s: string | null): number => (s === null ? Number.NaN : Date.parse(s));
+  const actual = (s: string): number => Date.parse(s) + 0.5; // 저장된 시각(보인 ms 보다 조금 뒤)
+  const m = await gitlabMock((req) => {
+    const u = new URL(req.url, "http://x");
+    if (req.method === "POST") {
+      notes.push({ path: u.pathname, body: req.body });
+      return { status: 201, body: { id: notes.length } };
+    }
+    const q = u.searchParams;
+    n++;
+    o.onRequest?.(n, q);
+    const state = q.get("state");
+    const ua = ms(q.get("updated_after"));
+    const ub = ms(q.get("updated_before"));
+    const ca = ms(q.get("created_after"));
+    const key = q.get("order_by") === "updated_at" ? "updated_at" : "created_at";
+    const dir = q.get("sort") === "asc" ? 1 : -1;
+    const per = Math.min(100, Math.max(1, Number(q.get("per_page") ?? 20)));
+    const page = Math.max(1, Number(q.get("page") ?? 1));
+    const hit = rows
+      .filter((r) => (state === null || state === "all" ? true : r.state === state))
+      .filter((r) => (Number.isFinite(ua) ? actual(r.updated_at) >= ua : true))
+      .filter((r) => (Number.isFinite(ub) ? actual(r.updated_at) <= ub : true))
+      .filter((r) => (Number.isFinite(ca) ? actual(r.created_at) >= ca : true))
+      .sort((a, b) => dir * (ms(a[key]) - ms(b[key])) || dir * (a.id - b.id));
+    return { status: 200, body: hit.slice((page - 1) * per, page * per) };
+  });
+  return Object.assign(m, { rows, notes });
+}
+
+/** 분 단위 시각(ISO, ms 까지). */
+export const minuteAt = (base: string, min: number): string => new Date(Date.parse(base) + min * 60_000).toISOString();
+
+/** 같은 모의 서버로 가지만 규칙상 "이 PC 밖"으로 치는 주소 — IPv4-mapped IPv6(::ffff:127.0.0.1)는 loopback 목록에 넣지 않는다(엄격). */
+export const outsideUrl = (loopbackUrl: string): string => loopbackUrl.replace("://127.0.0.1:", "://[::ffff:127.0.0.1]:");

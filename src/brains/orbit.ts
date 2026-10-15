@@ -3,6 +3,8 @@
 // 키는 envAllow 에 이름이 있고 모델 키 이름 목록(MODEL_KEY_NAMES)에 있는 환경변수 하나에서만 읽고, 로그·이벤트·오류 어디에도 남기지 않는다.
 // 판정: 도구 호출 없이 최종 텍스트가 오면 completed. 둘 다 없거나 길이 상한에서 잘리면 unparseable. 같은 도구·같은 인자 3번 연속·maxTurns 넘김은 failed.
 // API 오류 4xx → failed(auth·bad_request), 5xx·429·연결 오류 → failed(transient). 중단(AbortSignal) → cancelled — 우리 프로세스 안이라 멈춤을 확인할 수 있다.
+// 주소: https 기본. 이 PC 밖 평문 http 는 options.allowPlainHttp: true 가 있어야 부른다(core/url.ts — 키·작업 내용이 암호화 없이 나간다). 프로필은 전체 owner 만 저장한다.
+import { PLAIN_HTTP_WARNING, type PlainHttp, isLoopbackHost, plainHttpOf } from "../core/url.ts";
 import { MODEL_KEY_NAMES, maskSecrets, secretValues } from "../runner/secrets.ts";
 import { brainEnv } from "./env.ts";
 import { type ToolContext, type ToolSpec, callTool, toolSpecs } from "./orbit-tools.ts";
@@ -12,7 +14,6 @@ import type { BrainEvent, BrainProbe, BrainProfile, BrainRun } from "./types.ts"
 import type { CostStatus, Usage } from "../org/runs.ts";
 
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$/;
-const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
 
 export type Rates = { inPerM: number; outPerM: number; cacheReadPerM?: number; cacheWritePerM?: number };
 export type OrbitConfig = {
@@ -20,10 +21,14 @@ export type OrbitConfig = {
   url: string;
   host: string;
   local: boolean;
+  /** 주소의 평문 http 상태 — blocked 는 설정 오류로 돌려주니 여기에는 오지 않는다. */
+  plainHttp: PlainHttp;
   model: string;
   keyEnv: string;
   maxTurns: number;
   maxTokens: number;
+  /** 응답 길이 상한 칸 이름 — OpenAI 공식 API 는 max_completion_tokens 만 받는다(추론 모델은 max_tokens 를 거절, 2026-10-15 실측 gpt-6-luna). 호환 서버는 max_tokens. */
+  tokenField: "max_tokens" | "max_completion_tokens";
   allowCommands: string[];
   rates: Rates | null;
   runTimeoutSec: number;
@@ -32,8 +37,8 @@ export type OrbitConfig = {
 const isInt = (v: unknown, min: number, max: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
 const isRate = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
 
-/** 프로필을 엄격히 읽는다. 모르는 모양이면 오류(돌리지 않는다). */
-export function orbitConfig(p: Pick<BrainProfile, "model" | "envAllow" | "options">): OrbitConfig | { error: string } {
+/** 프로필을 엄격히 읽는다. 모르는 모양이면 오류(돌리지 않는다). code 는 검진에 보일 이유 갈래(PLAIN_HTTP 등). */
+export function orbitConfig(p: Pick<BrainProfile, "model" | "envAllow" | "options">): OrbitConfig | { error: string; code?: string } {
   const o = p.options;
   const api = o.api ?? "anthropic";
   if (api !== "anthropic" && api !== "openai") return { error: "api 는 anthropic·openai 중 하나" };
@@ -46,6 +51,10 @@ export function orbitConfig(p: Pick<BrainProfile, "model" | "envAllow" | "option
     return { error: "baseUrl 이 주소 모양이 아니다" };
   }
   if ((u.protocol !== "https:" && u.protocol !== "http:") || u.username !== "" || u.password !== "" || u.search !== "" || u.hash !== "") return { error: "baseUrl 은 http(s) 주소만(사용자 정보·질의 없이)" };
+  if (o.allowPlainHttp !== undefined && typeof o.allowPlainHttp !== "boolean") return { error: "allowPlainHttp 는 참·거짓" };
+  const plainHttp = plainHttpOf(u, o.allowPlainHttp === true) ?? "blocked";
+  if (plainHttp === "blocked")
+    return { code: "PLAIN_HTTP", error: "baseUrl 이 이 PC 밖 평문 http 다 — 키와 작업 내용이 암호화 없이 나간다. https 로 바꾸거나, 꼭 필요할 때만 options.allowPlainHttp: true 를 둔다(전체 owner)" };
   const prefix = u.pathname.replace(/\/+$/, "");
   const url = `${u.origin}${prefix.endsWith("/v1") ? prefix : `${prefix}/v1`}${api === "anthropic" ? "/messages" : "/chat/completions"}`;
   const model = o.model ?? p.model;
@@ -68,15 +77,19 @@ export function orbitConfig(p: Pick<BrainProfile, "model" | "envAllow" | "option
     }
     rates = { inPerM: r.inPerM, outPerM: r.outPerM, ...(r.cacheReadPerM === undefined ? {} : { cacheReadPerM: r.cacheReadPerM as number }), ...(r.cacheWritePerM === undefined ? {} : { cacheWritePerM: r.cacheWritePerM as number }) };
   } else if (pr !== undefined && typeof pr !== "string") return { error: "pricing 은 단가 객체 또는 값 매기는 방식 글" };
+  // OpenAI 공식 주소면 max_completion_tokens(추론 토큰이 상한에 들어가므로 기본 상한도 넉넉히), 그 밖(호환 서버·Anthropic)은 예전 그대로.
+  const openaiOfficial = api === "openai" && u.hostname.toLowerCase() === "api.openai.com";
   return {
     api,
     url,
     host: u.host,
-    local: LOCAL_HOSTS.has(u.hostname),
+    local: isLoopbackHost(u.hostname),
+    plainHttp,
     model,
     keyEnv,
     maxTurns: (o.maxTurns as number | undefined) ?? 20,
-    maxTokens: (o.maxTokens as number | undefined) ?? 4096,
+    maxTokens: (o.maxTokens as number | undefined) ?? (openaiOfficial ? 16_384 : 4096),
+    tokenField: openaiOfficial ? "max_completion_tokens" : "max_tokens",
     allowCommands: allow as string[],
     rates,
     runTimeoutSec: (o.runTimeoutSec as number | undefined) ?? 120,
@@ -157,7 +170,7 @@ function openaiConv(c: OrbitConfig, prompt: string, tools: ToolSpec[]): Conv {
     { role: "user", content: prompt },
   ];
   return {
-    body: () => ({ model: c.model, max_tokens: c.maxTokens, messages, tools: tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.schema } })) }),
+    body: () => ({ model: c.model, [c.tokenField]: c.maxTokens, messages, tools: tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.schema } })) }),
     parse(d) {
       if (!isObj(d) || !Array.isArray(d.choices)) return null;
       const ch = d.choices[0];
@@ -360,7 +373,7 @@ export const orbitAdapter: BrainAdapter = {
   probe(p, env): BrainProbe {
     const at = new Date().toISOString();
     const c = orbitConfig(p);
-    if ("error" in c) return { status: "fail", checks: [{ code: "CONFIG", level: "error", message: `orbit 두뇌 설정이 틀렸다: ${c.error}` }], version: null, at };
+    if ("error" in c) return { status: "fail", checks: [{ code: c.code ?? "CONFIG", level: "error", message: `orbit 두뇌 설정이 틀렸다: ${c.error}` }], version: null, at };
     const key = env[c.keyEnv];
     if (key === undefined || key === "") return { status: "fail", checks: [{ code: "NO_KEY", level: "error", message: `${c.keyEnv} 환경변수가 비어 있다 — 데몬을 띄우는 셸에 키를 두세요` }], version: null, at };
     const checks: BrainProbe["checks"] = [
@@ -372,7 +385,8 @@ export const orbitAdapter: BrainAdapter = {
       { code: "TOOLS", level: "info", message: `도구: read_file·list_dir·grep·write_file·edit_file${c.allowCommands.length > 0 ? ` · run(${c.allowCommands.join(", ")})` : " (run 없음)"}${p.permission === "read-only" ? " — 읽기 전용이라 쓰기·run 은 거부된다" : ""}` },
       { code: "COST", level: "info", message: c.rates === null ? "단가가 없다 — 비용은 unpriced(토큰 수만)" : "프로필 단가로 비용을 추정한다(estimated)" },
     ];
-    if (!c.local && c.url.startsWith("http:")) checks.push({ code: "PLAIN_HTTP", level: "warn", message: "암호화되지 않은 http 주소다 — 키와 작업 내용이 그대로 보인다" });
-    return { status: "pass", checks, version: "orbit-1", at };
+    if (c.plainHttp === "allowed") checks.push({ code: "PLAIN_HTTP", level: "warn", message: `${PLAIN_HTTP_WARNING} — 키와 작업 내용이 그대로 보인다` });
+    // 평문 http 를 명시로 허용했으면 검진 결과도 warn(돌리기는 된다 — pass·warn 은 통과) — 켜진 것이 늘 보이게.
+    return { status: c.plainHttp === "allowed" ? "warn" : "pass", checks, version: "orbit-1", at };
   },
 };

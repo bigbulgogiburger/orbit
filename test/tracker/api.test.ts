@@ -146,3 +146,34 @@ test("reject: 토큰 환경변수 이름은 전체 owner 만 정한다 — 프�
   assert.equal(cleared.status, 200, `토큰 이름 지우기(비밀을 덜 씀)는 프로젝트 owner 도 해야 한다: ${cleared.text}`);
   assert.equal((cleared.json as Tracker).tokenEnv, null);
 });
+
+test("reject: 평문 http 허용 — 토큰 없는 트래커는 프로젝트 owner 가 켜고 끈다, 토큰이 걸린 트래커를 켜는 것은 전체 owner 만(403·안 바뀜), 구성원 아닌 approver·다른 프로젝트 owner 는 403", async () => {
+  const w = await world();
+  const http = { kind: "gitlab", baseUrl: "http://gitlab.closed.test", projectPath: "x/y" };
+  const no = await w.ob.post("/api/trackers", { projectId: w.b.id, ...http });
+  assert.equal(no.status, 400, `허락 없이 평문 http 트래커가 붙었다: ${no.text}`);
+  assert.equal((await w.ma.post("/api/trackers", { projectId: w.a.id, ...http, allowPlainHttp: true })).status, 403, "approver 가 평문 http 트래커를 붙였다");
+  assert.equal((await w.ob.post("/api/trackers", { projectId: w.a.id, ...http, allowPlainHttp: true })).status, 403, "다른 프로젝트 owner 가 붙였다");
+  const made = await w.ob.post("/api/trackers", { projectId: w.b.id, ...http, allowPlainHttp: true });
+  assert.equal(made.status, 200, made.text);
+  let t = made.json as Tracker;
+  assert.equal(t.plainHttp, "allowed");
+  // 끄기는 프로젝트 owner 도 — 끄면 막힘이 목록에 보인다.
+  const off = await w.ob.patch(`/api/trackers/${t.id}`, { version: t.version, allowPlainHttp: false });
+  assert.equal(off.status, 200, off.text);
+  t = off.json as Tracker;
+  assert.equal(t.plainHttp, "blocked");
+  // 전체 owner 가 토큰을 단다 — 그 뒤 프로젝트 owner 는 평문 http 를 다시 켤 수 없다(토큰이 암호화 없이 나간다).
+  const tok = await w.o.patch(`/api/trackers/${t.id}`, { version: t.version, tokenEnv: "ORBIT_GITLAB_TOKEN" });
+  assert.equal(tok.status, 200, tok.text);
+  t = tok.json as Tracker;
+  const denied = await w.ob.patch(`/api/trackers/${t.id}`, { version: t.version, allowPlainHttp: true });
+  assert.equal(denied.status, 403, `프로젝트 owner 가 토큰 걸린 트래커의 평문 http 를 켰다: ${denied.text}`);
+  assert.equal(((await w.o.get(`/api/trackers/${t.id}`)).json as Tracker).plainHttp, "blocked", "403 인데 켜졌다");
+  assert.equal((await w.out.patch(`/api/trackers/${t.id}`, { version: t.version, allowPlainHttp: true })).status, 403);
+  const byOwner = await w.o.patch(`/api/trackers/${t.id}`, { version: t.version, allowPlainHttp: true });
+  assert.equal(byOwner.status, 200, byOwner.text);
+  assert.equal((byOwner.json as Tracker).plainHttp, "allowed");
+  // 토큰을 함께 다는 붙이기도 전체 owner 만(토큰 이름 규칙과 같다).
+  assert.equal((await w.ob.post("/api/trackers", { projectId: w.b.id, ...http, projectPath: "x/z", tokenEnv: "ORBIT_GITLAB_TOKEN", allowPlainHttp: true })).status, 403);
+});

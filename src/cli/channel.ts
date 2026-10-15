@@ -4,17 +4,21 @@ import { userInfo } from "node:os";
 import { OrbitError } from "../core/errors.ts";
 import { openApp } from "../daemon/daemon.ts";
 import { testChannel } from "../gateway/deliver.ts";
-import { CHANNEL_KINDS, type Channel, attentionToday, createChannel, deleteChannel, getChannel, listChannels, secretPresent, updateChannel } from "../gateway/store.ts";
+import { CHANNEL_KINDS, type Channel, attentionToday, channelPlainHttp, createChannel, deleteChannel, getChannel, listChannels, secretPresent, updateChannel } from "../gateway/store.ts";
 import { EXIT, type Io, UsageError, oneLine, parseArgs, str } from "./common.ts";
 import { registerCommand } from "./registry.ts";
 
 const USAGE = `  orbit channel list [--json]                     알림 창구 목록(종류·켜짐·오늘 비긴급 N/상한)
-  orbit channel add <이름> --kind telegram|slack|webhook [--url 주소] [--chat 대화방id] [--api-base 주소] [--secret-env ORBIT_이름] [--cap N]
+  orbit channel add <이름> --kind telegram|slack|webhook [--url 주소] [--chat 대화방id] [--api-base 주소] [--secret-env ORBIT_이름] [--cap N] [--allow-plain-http]
+  orbit channel plain-http <id> --on|--off        이 PC 밖 평문 http 주소로 보내기 허용(폐쇄망 등 꼭 필요할 때만 — 토큰·내용이 암호화 없이 나간다)
   orbit channel enable|disable|remove|test <id>   켜기·끄기·지우기·시험 발송(비밀은 --secret-env 의 환경변수에서)
   orbit channel allow <id> --telegram-user <숫자> --person <사람id>   메신저 사용자 = Orbit 사람(보류 버튼을 받을 사람)
   orbit channel disallow <id> --telegram-user <숫자>`;
 
-const SUBS = ["list", "add", "enable", "disable", "remove", "test", "allow", "disallow"] as const;
+const SUBS = ["list", "add", "enable", "disable", "remove", "test", "allow", "disallow", "plain-http"] as const;
+
+/** 평문 http 상태 → 목록 꼬리 글(https·이 PC 안은 아무것도 안 붙인다). */
+const PLAIN_TEXT: Readonly<Record<string, string>> = { allowed: " ⚠ 평문 http(허용됨 — 암호화 없이 나감)", blocked: " ✕ 평문 http 막힘(보내지 않음 — https 로 바꾸거나 plain-http --on)" };
 
 function actorOf(): string {
   try {
@@ -27,12 +31,12 @@ function actorOf(): string {
 function line(app: Parameters<typeof attentionToday>[0], ch: Channel): string {
   const t = attentionToday(app, ch);
   const secret = ch.secretEnv === null ? "" : ` 비밀 ${ch.secretEnv}(${secretPresent(app, ch) ? "있음" : "없음"})`;
-  return `${ch.id}  ${ch.name}  [${ch.kind}·${ch.enabled ? "켜짐" : "꺼짐"}] 오늘 ${t.nonUrgentSent}/${t.cap}${t.queued > 0 ? ` 묶음 대기 ${t.queued}` : ""}${secret}`;
+  return `${ch.id}  ${ch.name}  [${ch.kind}·${ch.enabled ? "켜짐" : "꺼짐"}] 오늘 ${t.nonUrgentSent}/${t.cap}${t.queued > 0 ? ` 묶음 대기 ${t.queued}` : ""}${secret}${PLAIN_TEXT[channelPlainHttp(app, ch) ?? ""] ?? ""}`;
 }
 
 async function channelMain(sub: string | undefined, rest: readonly string[], io: Io, home: string): Promise<number> {
   if (sub === undefined || !(SUBS as readonly string[]).includes(sub)) throw new UsageError(`모르는 명령: channel ${sub ?? ""}`.trim());
-  const p = parseArgs(rest, { values: ["kind", "url", "chat", "api-base", "secret-env", "cap", "telegram-user", "person"], bools: ["json"], maxPos: 1 });
+  const p = parseArgs(rest, { values: ["kind", "url", "chat", "api-base", "secret-env", "cap", "telegram-user", "person"], bools: ["json", "allow-plain-http", "on", "off"], maxPos: 1 });
   const json = p.flags.json === true;
   const show = (value: unknown, text: string): void => io.out(json ? `${JSON.stringify(value, null, 2)}\n` : `${text}\n`);
   const need = (what: string): string => {
@@ -57,6 +61,7 @@ async function channelMain(sub: string | undefined, rest: readonly string[], io:
         if (str(p.flags.chat) !== undefined) config.chatId = str(p.flags.chat);
         if (str(p.flags["api-base"]) !== undefined) config.apiBase = str(p.flags["api-base"]);
         if (str(p.flags.cap) !== undefined) config.dailyCap = str(p.flags.cap);
+        if (p.flags["allow-plain-http"] === true) config.allowPlainHttp = true;
         const ch = createChannel(app, { kind, name: need("이름"), config, secretEnv: str(p.flags["secret-env"]) }, actor);
         show({ channel: ch }, `더했다(꺼짐): ${ch.id} ${ch.name} — 켜려면 orbit channel enable ${ch.id}`);
         return EXIT.ok;
@@ -77,6 +82,13 @@ async function channelMain(sub: string | undefined, rest: readonly string[], io:
         const r = await testChannel(app, need("창구 id"), actor);
         show({ result: r }, `${r.status}: ${oneLine(r.detail)}`);
         return r.status === "sent" ? EXIT.ok : EXIT.notPass;
+      }
+      case "plain-http": {
+        const on = p.flags.on === true;
+        if (on === (p.flags.off === true)) throw new UsageError("--on 또는 --off 하나를 알려 주세요");
+        const ch = updateChannel(app, need("창구 id"), { config: { allowPlainHttp: on } }, actor);
+        show({ channel: ch }, `${ch.name}: 평문 http ${on ? "허용(암호화 없이 나간다)" : "허용 안 함"}${PLAIN_TEXT[channelPlainHttp(app, ch) ?? ""] ?? ""}`);
+        return EXIT.ok;
       }
       case "allow":
       case "disallow": {

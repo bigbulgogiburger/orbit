@@ -1,4 +1,5 @@
 // 일반 webhook 창구 — 사용자가 적은 http(s) 주소로 알림 JSON 을 POST 한다. 답은 받지 않는다.
+// 이 PC 밖 평문 http 주소는 창구 설정 allowPlainHttp 가 있어야 보낸다(postJson 이 막는다 — core/url.ts).
 // 선택 서명: secretEnv 가 있으면 본문 바이트의 HMAC-SHA256 을 `X-Orbit-Signature: sha256=<hex>` 로 붙인다(비밀 값은 환경변수에서만).
 import { createHmac } from "node:crypto";
 import type { App } from "../core/app.ts";
@@ -20,6 +21,6 @@ export async function sendWebhook(app: App, ch: Channel, o: Outgoing, opts: { ti
     if (secret === null) return { status: "failed", detail: `비밀 환경변수 없음(${ch.secretEnv})` };
   }
   const body = webhookBody(o);
-  const r = await postJson(ch.config.url, body, secret === null ? {} : { "x-orbit-signature": signatureOf(secret, body) }, opts);
+  const r = await postJson(ch.config.url, body, secret === null ? {} : { "x-orbit-signature": signatureOf(secret, body) }, { ...opts, allowPlainHttp: ch.config.allowPlainHttp === true });
   return r.ok ? classifyStatus(r.status) : r.result;
 }

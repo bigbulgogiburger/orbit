@@ -8,9 +8,13 @@ import { type ToolContext, callTool, resolveInside } from "../../src/brains/orbi
 import { childEnv } from "../../src/runner/secrets.ts";
 import { type BrainEvent, type BrainProfile, type BrainRun, mustHold } from "../../src/brains/types.ts";
 import { FAKE_SECRETS, cleanupDirs, profile, tmpDir } from "./helpers.ts";
+import { saveBrain } from "../../src/brains/registry.ts";
+import { listAudit } from "../../src/core/audit.ts";
+import { cleanup, memApp } from "../web/helpers.ts";
 import { type MockApi, type MockReply, aText, aTool, lastToolResults, mockApi, oText, oTool } from "./mock-api.ts";
 
 after(cleanupDirs);
+after(cleanup); // 평문 http 시험이 만든 메모리 앱(임시 home)
 
 const KEY = FAKE_SECRETS.ANTHROPIC_API_KEY as string;
 const OKEY = FAKE_SECRETS.OPENAI_API_KEY as string;
@@ -88,9 +92,25 @@ test("orbit(openai 호환): Bearer 키·/v1/chat/completions·tool 메시지, pr
     assert.match(tools[0]?.content ?? "", /docs\//);
     assert.match(tools[1]?.content ?? "", /x\.md:1: 결제 실패 원인/);
     assert.deepEqual(r.usage, { in: 40, out: 8, cacheRead: 20, cacheWrite: 0 });
+    assert.equal(api.calls[0]?.body.max_tokens, 4096, "호환 서버에는 max_tokens");
+    assert.equal("max_completion_tokens" in (api.calls[0]?.body ?? {}), false);
     noKey(r);
   } finally {
     await api.close();
+  }
+});
+
+test("orbit 두뇌(openai): OpenAI 공식 주소는 max_completion_tokens 로 상한을 보낸다(추론 모델은 max_tokens 를 거절 — 2026-10-15 실측)", () => {
+  const base = { model: "gpt-6-luna", envAllow: ["OPENAI_API_KEY"] };
+  const off = orbitConfig({ ...base, options: { api: "openai" } });
+  assert.ok(!("error" in off), JSON.stringify(off));
+  assert.equal(off.tokenField, "max_completion_tokens");
+  assert.equal(off.maxTokens, 16_384, "추론 토큰이 상한에 들어가므로 기본 상한을 넉넉히");
+  const explicit = orbitConfig({ ...base, options: { api: "openai", baseUrl: "https://API.OpenAI.com/v1", maxTokens: 900 } });
+  assert.ok(!("error" in explicit) && explicit.tokenField === "max_completion_tokens" && explicit.maxTokens === 900);
+  for (const options of [{ api: "openai", baseUrl: "http://127.0.0.1:8000" }, { api: "openai", baseUrl: "https://api.openai.com.evil.test" }, { api: "anthropic" }]) {
+    const c = orbitConfig({ model: "m", envAllow: ["OPENAI_API_KEY", "ANTHROPIC_API_KEY"], options });
+    assert.ok(!("error" in c) && c.tokenField === "max_tokens" && c.maxTokens === 4096, JSON.stringify(options));
   }
 });
 
@@ -432,8 +452,14 @@ test("orbit probe: 모델·키가 있으면 pass(이 PC 서버면 외부 전송 
   assert.ok(ok.checks.some((c) => c.code === "NETWORK" && c.level === "info"));
   const ext = await orbitAdapter.probe(op(api, {}, { baseUrl: "https://llm.example.invalid" }), ENV);
   assert.ok(ext.checks.some((c) => c.code === "NETWORK" && c.level === "warn" && c.message.includes("llm.example.invalid")));
+  // 이 PC 밖 평문 http 는 허락(allowPlainHttp) 없이는 설정 오류(fail) — 허락하면 통과하되 검진이 warn 으로 경고한다(6단 #41).
   const plain = await orbitAdapter.probe(op(api, {}, { baseUrl: "http://10.0.0.5:8000" }), ENV);
-  assert.ok(plain.checks.some((c) => c.code === "PLAIN_HTTP"));
+  assert.equal(plain.status, "fail", "허락 없는 평문 http 를 통과로 봤다");
+  assert.ok(plain.checks.some((c) => c.code === "PLAIN_HTTP" && c.level === "error"));
+  const allowed = await orbitAdapter.probe(op(api, {}, { baseUrl: "http://10.0.0.5:8000", allowPlainHttp: true }), ENV);
+  assert.equal(allowed.status, "warn");
+  assert.ok(allowed.checks.some((c) => c.code === "PLAIN_HTTP" && c.level === "warn"));
+  assert.equal(ok.checks.some((c) => c.code === "PLAIN_HTTP"), false, "이 PC 안(127.0.0.1) http 에 평문 경고를 냈다");
   const nokey = await orbitAdapter.probe(op(api), { ...ENV, ANTHROPIC_API_KEY: undefined });
   assert.equal(nokey.status, "fail");
   assert.ok(nokey.checks.some((c) => c.code === "NO_KEY"));
@@ -482,4 +508,25 @@ test("reject: 셀 수 없는 사용량(usage:{}·글자·음수)은 0 토큰·0�
     assert.equal(r.usageComplete, false, `${what}: 모르는 사용량을 다 안다고 했다`);
     assert.deepEqual(r.cost, { usd: null, status: "unpriced" }, `${what}: 모르는 사용량을 0원으로 쳤다`);
   }
+});
+
+test("reject: 이 PC 밖 평문 http baseUrl 은 options.allowPlainHttp 없이 API 를 부르지 않는다(unavailable·이유) — 켜면 부르고, 저장 감사에 평문 http 가 남는다", async () => {
+  const api = await mockApi(() => ({ json: aText("끝") }));
+  // ::ffff:127.0.0.1 은 규칙상 이 PC 밖(엄격)이지만 실제로는 이 모의 서버로 간다.
+  const outside = api.url.replace("://127.0.0.1:", "://[::ffff:127.0.0.1]:");
+  try {
+    const blocked = await orbitAdapter.run(op(api, {}, { baseUrl: outside }), { prompt: "x", cwd: tmpDir() }, ENV);
+    assert.equal(blocked.outcome, "unavailable");
+    assert.match(blocked.error ?? "", /평문 http/);
+    assert.equal(api.calls.length, 0, "허락 없는 평문 http 로 키를 실어 불렀다");
+    for (const bad of ["true", 1]) assert.equal((await orbitAdapter.run(op(api, {}, { baseUrl: outside, allowPlainHttp: bad }), { prompt: "x", cwd: tmpDir() }, ENV)).outcome, "unavailable", String(bad));
+    const ok = await orbitAdapter.run(op(api, {}, { baseUrl: outside, allowPlainHttp: true }), { prompt: "x", cwd: tmpDir() }, ENV);
+    assert.equal(ok.outcome, "completed", ok.error ?? "");
+    assert.equal(api.calls.length, 1);
+  } finally {
+    await api.close();
+  }
+  const app = memApp();
+  saveBrain(app, { name: "closed-llm", kind: "orbit", envAllow: ["ANTHROPIC_API_KEY"], model: "m", options: { baseUrl: "http://llm.closed.test", allowPlainHttp: true } }, "person:test");
+  assert.equal((listAudit(app, { subject: "closed-llm" }).find((e) => e.action === "brain.save")?.detail as { plainHttp?: boolean }).plainHttp, true, "평문 http 허용이 감사에 남지 않았다");
 });

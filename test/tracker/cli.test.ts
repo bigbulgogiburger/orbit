@@ -48,3 +48,16 @@ test("orbit tracker: add·list·sync·remove — 틀린 저장소 이름 2, gh �
   assert.equal(rm.code, 0, rm.err);
   assert.match((await orbit(env, "tracker", "list")).out, /붙은 트래커가 없다/);
 });
+
+test("reject: orbit tracker add gitlab — 이 PC 밖 평문 http 주소는 --allow-plain-http 없이 2, 붙이면 목록에 '평문 http(허용됨'", async () => {
+  const home = tmp("orbit-tracker-cli-plain-");
+  const env = { ...process.env, ORBIT_HOME: home };
+  const p = JSON.parse((await orbit(env, "project", "add", "베타", "--json")).out) as { project: Project };
+  const no = await orbit(env, "tracker", "add", "gitlab", "--project", p.project.id, "--base-url", "http://gitlab.closed.test", "--path", "g/p");
+  assert.equal(no.code, 2, no.out + no.err);
+  assert.match(no.err, /평문 http/);
+  const yes = await orbit(env, "tracker", "add", "gitlab", "--project", p.project.id, "--base-url", "http://gitlab.closed.test", "--path", "g/p", "--allow-plain-http", "--json");
+  assert.equal(yes.code, 0, yes.err);
+  assert.equal((JSON.parse(yes.out) as { tracker: Tracker }).tracker.plainHttp, "allowed");
+  assert.match((await orbit(env, "tracker", "list")).out, /평문 http\(허용됨/);
+});
