@@ -701,7 +701,7 @@ test("reject: Windows 래퍼가 확장자를 생략해 불러도(call \"%~dp0lea
 
 test("읽기 전용 확인 시험은 두뇌 검진(--version)을 기다리는 동안에도 이벤트 루프를 막지 않는다 — 웹 요청 안에서 돈다(#42 Codex r2)", async () => {
   const h = countingHermes();
-  writeFileSync(h.script, readFileSync(h.script, "utf8").replace('if (process.argv.includes("--version")) {', 'if (process.argv.includes("--version")) {\n  await new Promise((r) => setTimeout(r, 2500));'));
+  writeFileSync(h.script, readFileSync(h.script, "utf8").replace('if (process.argv.includes("--version")) {', 'if (process.argv.includes("--version")) {\n  await new Promise((r) => setTimeout(r, 5000));'));
   const app = memApp();
   saveBrain(app, { name: "h-slowver", kind: "hermes", permission: "read-only", cli: h.cli }, "tester");
   let last = Date.now();
@@ -718,5 +718,6 @@ test("읽기 전용 확인 시험은 두뇌 검진(--version)을 기다리는 �
     clearInterval(tick);
   }
   assert.ok(h.count() >= 2, "시험 전제: 지문과 검진이 느린 --version 을 불렀다");
-  assert.ok(worst < 1500, `확인 시험 중 이벤트 루프가 ${worst}ms 멈췄다(동기 --version)`);
+  // 동기 --version 이면 5초 넘게 멈춘다 — 한도는 그 절반 남짓. 전체 시험(동시 4)·다른 작업 부하에서 저장소 준비(git) 등으로 1.5초 남짓 멈춘 적이 있어(#42 전체 게이트) 그보다 넉넉히 둔다.
+  assert.ok(worst < 3000, `확인 시험 중 이벤트 루프가 ${worst}ms 멈췄다(동기 --version)`);
 });
