@@ -296,6 +296,20 @@ async function codex(mode) {
       line(X_TURN);
       line({ type: "turn.failed", error: { message: "rate limited" } });
       return 1;
+    case "sandbox-1385": // codex Windows 샌드박스가 명령을 못 띄움(2026-10-15 실측 모양) — 그래도 turn.completed·종료 0
+      line(X_THREAD);
+      line(X_TURN);
+      line({ type: "item.completed", item: { id: "item_1", type: "command_execution", command: "powershell -Command Get-Location", aggregated_output: "Failed to create unified exec process: CreateProcessWithLogonW failed: 1385", exit_code: -1, status: "failed" } });
+      line(X_MSG("파일은 수정하지 못했습니다"));
+      line(X_DONE);
+      return 0;
+    case "cmd-exit1": // 보통 명령 실패(시험이 깨짐 등) — 샌드박스 실패가 아니다
+      line(X_THREAD);
+      line(X_TURN);
+      line({ type: "item.completed", item: { id: "item_1", type: "command_execution", command: "node --test", aggregated_output: "not ok 1 - pow\n", exit_code: 1, status: "failed" } });
+      line(X_MSG("ok"));
+      line(X_DONE);
+      return 0;
     case "top-error":
       line(X_THREAD);
       line({ type: "error", message: "stream disconnected" });

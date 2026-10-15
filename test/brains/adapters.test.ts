@@ -449,6 +449,16 @@ test("codex 실행: turn.failed·최상위 error 는 failed", async () => {
   assert.equal((await codexRun("top-error")).outcome, "failed");
 });
 
+test("reject: codex 샌드박스가 명령을 못 띄운 run(CreateProcessWithLogonW 1385)은 끝났다고 해도 failed — 이유에 Orbit 밖 문제라고 적는다(2026-10-15 실측)", async () => {
+  const r = await codexRun("sandbox-1385");
+  assert.equal(r.outcome, "failed", "샌드박스가 명령을 못 띄웠는데 완료로 봤다(바뀐 파일 없음으로 흐려짐)");
+  assert.match(r.error ?? "", /CreateProcessWithLogonW 1385/);
+  assert.match(r.error ?? "", /Orbit 밖/);
+  assert.notEqual(r.usage, null, "실패여도 쓴 토큰은 그대로 읽는다");
+  const ok = await codexRun("cmd-exit1");
+  assert.equal(ok.outcome, "completed", "보통 명령 실패(exit 1)를 샌드박스 실패로 봤다");
+});
+
 test("reject: codex 실행 — turn.completed 없이 끝나면 unparseable(종료 0)·crash(종료 1)", async () => {
   assert.equal((await codexRun("noturn")).outcome, "unparseable");
   assert.equal((await codexRun("noturn-exit1")).outcome, "crash");

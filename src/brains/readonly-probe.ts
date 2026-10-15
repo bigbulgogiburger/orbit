@@ -100,7 +100,7 @@ function fullIdentity(path: string): unknown {
   }
 }
 
-const SCRIPT_EXT = new Set([".cmd", ".bat", ".ps1", ".sh"]);
+const SCRIPT_EXT = new Set([".cmd", ".bat", ".ps1", ".sh", ".bash", ".zsh", ".ksh"]);
 /** 셸이 읽는 `#!` 첫 줄(/bin/sh·/usr/bin/env bash 등). */
 const SHELL_SHEBANG = /^#!\s*(?:\S*\/)?(?:env\s+(?:-\S+\s+)*)?(?:sh|bash|dash|zsh|ksh|ash)(?:\s|$)/;
 /** Windows 가 확장자 없는 이름에 붙여 보는 확장자 — 기본 PATHEXT 와 이 프로세스의 PATHEXT 를 합친다. */
@@ -110,7 +110,7 @@ function pathExts(): string[] {
   return [...new Set([...DEFAULT_PATHEXT, ...fromEnv].map((e) => e.toUpperCase()))];
 }
 /** 래퍼 안에서 "부르는 파일"로 보이는 글자(확장자) — 이런 글자는 따옴표가 있든 없든 정체를 알아야 캐시를 쓴다. */
-const RUNNABLE = /[^\\/:.]\.(?:js|mjs|cjs|ts|mts|cts|py|ps1|exe|com|cmd|bat|sh)$/i;
+const RUNNABLE = /[^\\/:.]\.(?:js|mjs|cjs|ts|mts|cts|py|ps1|exe|com|cmd|bat|sh|bash|zsh|ksh)$/i;
 /**
  * 스크립트 래퍼가 부르는 파일들(%dp0%·%~dp0·$basedir 는 래퍼 폴더로 바꾼 뒤). null 이면 정체를 다 알 수 없어 캐시를 쓰지 않는다:
  * 확장자로 보아 부르는 파일인데 상대 경로이거나·풀지 못한 변수(% $)가 들었거나, 그런 글자가 너무 많을 때. 절대 경로는 지금 없는 파일도 열쇠에 넣는다

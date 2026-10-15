@@ -29,11 +29,14 @@ export type OrbitConfig = {
   maxTokens: number;
   /** 응답 길이 상한 칸 이름 — OpenAI 공식 API 는 max_completion_tokens 만 받는다(추론 모델은 max_tokens 를 거절, 2026-10-15 실측 gpt-6-luna). 호환 서버는 max_tokens. */
   tokenField: "max_tokens" | "max_completion_tokens";
+  /** OpenAI 의 reasoning_effort — 적지 않으면 보내지 않는다(모델 기본값). 도구와 함께 쓸 수 없다고 공급자가 거절하면 그 run 은 "none" 으로 한 번 다시 보낸다(openaiConv). */
+  reasoningEffort: string | null;
   allowCommands: string[];
   rates: Rates | null;
   runTimeoutSec: number;
 };
 
+const REASONING_EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh"];
 const isInt = (v: unknown, min: number, max: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
 const isRate = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
 
@@ -65,6 +68,7 @@ export function orbitConfig(p: Pick<BrainProfile, "model" | "envAllow" | "option
   if (o.maxTurns !== undefined && !isInt(o.maxTurns, 1, 200)) return { error: "maxTurns 는 1~200 정수" };
   if (o.maxTokens !== undefined && !isInt(o.maxTokens, 1, 128_000)) return { error: "maxTokens 는 1~128000 정수" };
   if (o.runTimeoutSec !== undefined && !isInt(o.runTimeoutSec, 1, 600)) return { error: "runTimeoutSec 는 1~600 정수" };
+  if (o.reasoningEffort !== undefined && (api !== "openai" || typeof o.reasoningEffort !== "string" || !REASONING_EFFORTS.includes(o.reasoningEffort))) return { error: `reasoningEffort 는 api openai 에서만, ${REASONING_EFFORTS.join("·")} 중 하나` };
   const allow = o.allowCommands ?? [];
   if (!Array.isArray(allow) || allow.length > 20 || !allow.every((c) => typeof c === "string" && BARE_COMMAND.test(c))) return { error: "allowCommands 는 명령 이름(경로 없이) 20개 이하 목록" };
   // pricing: 단가 객체면 금액을 추정한다. 글(metered·subscription_included·unknown — 예산의 값 매기는 방식)이거나 없으면 단가가 없다(unpriced).
@@ -90,6 +94,7 @@ export function orbitConfig(p: Pick<BrainProfile, "model" | "envAllow" | "option
     maxTurns: (o.maxTurns as number | undefined) ?? 20,
     maxTokens: (o.maxTokens as number | undefined) ?? (openaiOfficial ? 16_384 : 4096),
     tokenField: openaiOfficial ? "max_completion_tokens" : "max_tokens",
+    reasoningEffort: (o.reasoningEffort as string | undefined) ?? null,
     allowCommands: allow as string[],
     rates,
     runTimeoutSec: (o.runTimeoutSec as number | undefined) ?? 120,
@@ -113,7 +118,13 @@ const SYSTEM = [
 
 type Call = { id: string; name: string; input: unknown };
 type Reply = { calls: Call[]; text: string; cut: boolean; usage: Usage | null; model: string | null };
-type Conv = { body: () => unknown; parse: (data: unknown) => Reply | null; addResults: (data: unknown, results: { id: string; output: string; ok: boolean }[]) => void };
+type Conv = {
+  body: () => unknown;
+  parse: (data: unknown) => Reply | null;
+  addResults: (data: unknown, results: { id: string; output: string; ok: boolean }[]) => void;
+  /** 거절 응답(4xx)을 보고 요청을 고쳐 같은 턴을 한 번 더 보낼지 — 고쳤으면 그 이유 글, 아니면 null. */
+  retryRejected?: (raw: string) => string | null;
+};
 
 const isCount = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
 /** 있어도 되고 없어도 되는 사용량 칸 — 없으면(undefined·null) 0, 있는데 셀 수 없는 값이면 NaN(→ 사용량 모름). */
@@ -169,8 +180,25 @@ function openaiConv(c: OrbitConfig, prompt: string, tools: ToolSpec[]): Conv {
     { role: "system", content: SYSTEM },
     { role: "user", content: prompt },
   ];
+  let effort = c.reasoningEffort;
   return {
-    body: () => ({ model: c.model, [c.tokenField]: c.maxTokens, messages, tools: tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.schema } })) }),
+    body: () => ({ model: c.model, [c.tokenField]: c.maxTokens, ...(effort === null ? {} : { reasoning_effort: effort }), messages, tools: tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.schema } })) }),
+    // 추론 모델의 기본 reasoning_effort 로는 chat/completions 에서 도구를 못 쓴다고 거절하는 판이 있다(2026-10-15 실측 gpt-6-luna:
+    // "Function tools with reasoning_effort are not supported … set reasoning_effort to 'none'", param reasoning_effort).
+    // 사람이 값을 적지 않았을 때만, 공급자가 그 칸을 짚어 거절하면 "none" 으로 한 번 다시 보낸다 — 적은 값은 바꾸지 않는다.
+    retryRejected(raw) {
+      if (effort !== null) return null;
+      let param: unknown;
+      try {
+        const e = (JSON.parse(raw) as { error?: { param?: unknown } }).error;
+        param = isObj(e) ? e.param : undefined;
+      } catch {
+        return null;
+      }
+      if (param !== "reasoning_effort") return null;
+      effort = "none";
+      return "API 가 기본 reasoning_effort 로는 도구를 쓸 수 없다고 거절해 reasoning_effort=none 으로 다시 보낸다";
+    },
     parse(d) {
       if (!isObj(d) || !Array.isArray(d.choices)) return null;
       const ch = d.choices[0];
@@ -309,6 +337,7 @@ export const orbitAdapter: BrainAdapter = {
     const aborted = (): boolean => task.signal?.aborted === true; // 기다리는 동안 바뀐다(좁히기 없이 매번 읽는다)
     let lastKey = "";
     let streak = 0;
+    let retried = false;
     for (let turn = 1; ; turn++) {
       if (aborted()) return end("cancelled", "중단됨");
       if (turn > c.maxTurns) return end("failed", `maxTurns(${c.maxTurns}) 를 넘었다`);
@@ -337,6 +366,14 @@ export const orbitAdapter: BrainAdapter = {
         return end("failed", `연결 오류: ${cause?.code ?? ""} ${cause?.message ?? (e as Error).message}`.trim(), { errorFamily: "transient" });
       }
       if (status >= 400) {
+        // 거절한 턴은 처리 안 된 것(사용량은 위에서 앞 상태로 되돌림) — 요청을 고칠 수 있는 거절이면 같은 턴을 한 run 에 한 번만 다시 보낸다.
+        const fix = status < 500 && !retried ? (conv.retryRejected?.(raw) ?? null) : null;
+        if (fix !== null) {
+          retried = true;
+          emit("other", fix);
+          turn--;
+          continue;
+        }
         emit("error", `API ${status}`);
         return end("failed", `API 오류 ${status}: ${raw.slice(0, 300)}`, { errorFamily: family(status) });
       }

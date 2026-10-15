@@ -538,6 +538,18 @@ test("node 프로그램(`#!/usr/bin/env node` 로 시작하는 .js — npm 의 c
   const bash = join(dir, "bash-cli");
   writeFileSync(bash, `#!/usr/bin/env bash\nexec ./x.js "$@"\n`);
   assert.equal(shimTargets(bash), null, "셸(#!/usr/bin/env bash) 래퍼는 여전히 읽어야 한다");
+  // .bash·.zsh 확장자 셸 래퍼도 래퍼다(#42 Codex r4 MINOR) — 부르는 대상을 지문에 넣는다.
+  const leaf = join(dir, "leaf.mjs");
+  writeFileSync(leaf, "");
+  for (const ext of [".bash", ".zsh"]) {
+    const w = join(dir, `launch${ext}`);
+    writeFileSync(w, `#!/usr/bin/env bash\nexec "${leaf}" "$@"\n`);
+    assert.deepEqual(shimTargets(w), [leaf], `${ext} 셸 래퍼를 프로그램으로 봤다`);
+    // 풀지 못한 변수로 부르는 .bash 대상은 정체를 다 알 수 없다(#42 Codex r5 MINOR — .sh 와 같이 null)
+    const v = join(dir, `var${ext}`);
+    writeFileSync(v, `#!/usr/bin/env bash\nexec "\${0%/*}/leaf${ext}" "$@"\n`);
+    assert.equal(shimTargets(v), null, `${ext} 대상을 풀지 못한 변수 경로로 부르는데 대상 모름이 아니다`);
+  }
 
   const h = countingHermes();
   writeFileSync(h.script, `#!/usr/bin/env node\n// const exe = "codex.exe";\n${readFileSync(h.script, "utf8")}`);
