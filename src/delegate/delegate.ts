@@ -11,7 +11,7 @@ import type { App } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { all, migrate, tx } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
-import { admit, checkWrapperFor, contextFor } from "../core/hooks.ts";
+import { admit, checkWrapperFor, contextFor, registerPending } from "../core/hooks.ts";
 import { notify } from "../notify/notify.ts";
 import { type Agent, canWork, getAgent, leadOf } from "../org/agents.ts";
 import { getProject } from "../org/projects.ts";
@@ -150,6 +150,8 @@ const LIVE = new Map<string, Live>();
 /** 이 프로세스가 지금 돌리는 위임의 끝(없으면 null). */
 export const delegationDone = (runId: string): Promise<DelegateOutcome> | null => LIVE.get(runId)?.done ?? null;
 export const isLive = (runId: string): boolean => LIVE.has(runId);
+// 틱이 시작하고 기다리지 않은 위임 — CLI 틱은 DB 를 닫기 전에 이것들이 끝나기를 기다린다(끝은 거절되지 않는다).
+registerPending("delegate", () => [...LIVE.values()].map((l) => l.done));
 
 function outcomeOf(app: App, runId: string): DelegateOutcome {
   const r = getRun(app, runId);

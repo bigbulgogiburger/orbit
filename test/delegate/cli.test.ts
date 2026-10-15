@@ -8,7 +8,11 @@ import { saveBrain } from "../../src/brains/index.ts";
 import { openApp } from "../../src/daemon/daemon.ts";
 import { createAgent } from "../../src/org/agents.ts";
 import { addPerson, addRepo } from "../../src/org/projects.ts";
-import { createWork } from "../../src/org/work.ts";
+import { createWork, getWork } from "../../src/org/work.ts";
+import { applyApproval, receiveApproval } from "../../src/approvals/approvals.ts";
+import { proposeDelegateStart } from "../../src/delegate/index.ts";
+import { listRuns } from "../../src/org/runs.ts";
+import { createBudget } from "../../src/budget/budget.ts";
 import { initRepo, projectFiles, tapScript, tmp } from "../runner/helpers.ts";
 import { cleanup } from "../web/helpers.ts";
 import { gate, stubAdmissions } from "./helpers.ts";
@@ -87,5 +91,40 @@ test("reject: 터미널(TTY)처럼 보여도 두뇌·검사의 자식 프로세�
     }
   } finally {
     gate.block = null;
+  }
+});
+
+test("heartbeat tick(CLI): 적용된 착수 카드로 시작한 위임을 DB 를 닫기 전에 끝까지 기다린다 — run 이 '실행 중'·회수(orphaned)로 남지 않는다", async () => {
+  const home = tmp("orbit-dlg-tick-home-");
+  const app = openApp(home);
+  let workId: string;
+  try {
+    const owner = addPerson(app, { name: "주인" }, "test");
+    const { dir } = initRepo(projectFiles(tapScript({ pass: 3 })));
+    const p = addRepo(app, { repoDir: dir, actor: "test" });
+    saveBrain(app, { name: "fake-edit", kind: "fake", permission: "workspace-write", timeoutSec: 30, inactivitySec: 30, options: { scenario: "edit" } }, "test");
+    createAgent(app, { name: "tick-lead", projectId: p.id, role: "lead", brain: "fake-edit" }, "test");
+    createBudget(app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
+    workId = createWork(app, { projectId: p.id, title: "틱으로 맡길 일" }, `person:${owner.id}`).id;
+    const card = proposeDelegateStart(app, { workItemId: workId, actor: "test" });
+    assert.ok(card.approval !== null, "착수 카드가 나오지 않았다");
+    receiveApproval(app, { id: card.approval.id, answer: "approve", personId: owner.id, seenViewHash: card.approval.viewHash, channel: "web", identityVerified: true });
+    applyApproval(app, card.approval.id, "test");
+  } finally {
+    app.db.close();
+  }
+  const r = await orbit(home, true, {}, "heartbeat", "tick", "--json");
+  assert.equal(r.code, EXIT.ok, r.err);
+  const back = openApp(home);
+  try {
+    const runs = listRuns(back).filter((x) => x.kind === "delegate");
+    assert.equal(runs.length, 1, "틱이 위임을 시작하지 않았다");
+    const run = runs[0] as (typeof runs)[number];
+    assert.notEqual(run.status, "running", "CLI 가 위임이 끝나기 전에 DB 를 닫았다");
+    assert.notEqual(run.outcome, "orphaned");
+    assert.equal(run.status, "succeeded", `${run.status} ${run.outcome ?? ""} ${run.error ?? ""}`);
+    assert.equal(getWork(back, workId).status, "in_review");
+  } finally {
+    back.db.close();
   }
 });

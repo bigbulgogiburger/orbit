@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { beforeEach, test } from "node:test";
-import { type Approval, DEFAULT_OPTIONS, applyApproval, approvedFor, cardIdFor, getApproval, issueApproval, listApprovals, receiveApproval, registerApprovalKind, sweepExpired } from "../../src/approvals/approvals.ts";
+import { type Approval, DEFAULT_OPTIONS, applyApproval, approvalEffectLive, approvedFor, cardIdFor, getApproval, issueApproval, listApprovals, receiveApproval, registerApprovalKind, sweepExpired } from "../../src/approvals/approvals.ts";
 import { type App, makeApp } from "../../src/core/app.ts";
 import { listAudit } from "../../src/core/audit.ts";
 import { openDb } from "../../src/core/db.ts";
@@ -23,6 +23,15 @@ registerApprovalKind("test-gate", {
   },
 });
 registerApprovalKind("test-nostale", { label: "낡음 판정 없는 종류", apply: () => null });
+const live = { value: true, throws: false };
+registerApprovalKind("test-live", {
+  label: "효과가 카드 밖에서 풀리는 종류",
+  apply: () => "켰다",
+  effectLive: () => {
+    if (live.throws) throw new Error("판정 실패");
+    return live.value;
+  },
+});
 
 beforeEach(() => {
   ctl.stale = null;
@@ -43,6 +52,22 @@ function world() {
     receiveApproval(app, { id: a.id, answer: ans, personId: o.personId ?? owner.id, seenViewHash: o.hash ?? a.viewHash, channel: o.channel ?? "web", identityVerified: o.verified ?? true });
   return { app, owner, approver, viewer, project, issue, answer, tick: (sec: number) => (t += sec * 1000) };
 }
+
+test("approvalEffectLive — 판정을 두지 않은 종류는 살아 있음 · 둔 종류는 그 답 · 판정이 던지면 살아 있다고 치지 않는다", () => {
+  const w = world();
+  const plain = w.issue();
+  assert.equal(approvalEffectLive(w.app, plain), true);
+  const card = w.issue({ kind: "test-live", subjectKey: "live-1" });
+  live.value = true;
+  live.throws = false;
+  assert.equal(approvalEffectLive(w.app, card), true);
+  live.value = false;
+  assert.equal(approvalEffectLive(w.app, card), false);
+  live.value = true;
+  live.throws = true;
+  assert.equal(approvalEffectLive(w.app, card), false);
+  live.throws = false;
+});
 
 // ── cardId ──────────────────────────────────────────
 test("cardIdFor = 'apr-' + sha256(kind:subjectKey) 앞 12자", () => {

@@ -35,8 +35,14 @@ const IDLE_MS = 12 * 60 * 60 * 1000;
 
 export class Sessions {
   private byId = new Map<string, Session>();
+  /** 시계 — 웹은 app.now 를 넘긴다(무활동 만료를 시험할 수 있게). */
+  private readonly now: () => number;
+  constructor(now: () => number = Date.now) {
+    this.now = now;
+  }
   create(personId: string): Session {
-    const s: Session = { sid: randomBytes(24).toString("base64url"), personId, csrf: randomBytes(24).toString("base64url"), createdAt: Date.now(), lastSeen: Date.now() };
+    const t = this.now();
+    const s: Session = { sid: randomBytes(24).toString("base64url"), personId, csrf: randomBytes(24).toString("base64url"), createdAt: t, lastSeen: t };
     this.byId.set(s.sid, s);
     return s;
   }
@@ -44,11 +50,13 @@ export class Sessions {
     if (sid === undefined) return null;
     const s = this.byId.get(sid);
     if (s === undefined) return null;
-    if (Date.now() - s.lastSeen > IDLE_MS) {
+    const t = this.now();
+    // 시계가 거꾸로 가면 무활동을 잴 수 없다 — 끝낸다(다시 로그인).
+    if (t < s.lastSeen || t - s.lastSeen > IDLE_MS) {
       this.byId.delete(sid);
       return null;
     }
-    s.lastSeen = Date.now();
+    s.lastSeen = t;
     return s;
   }
   drop(sid: string): void {

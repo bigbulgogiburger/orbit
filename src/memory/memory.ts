@@ -6,7 +6,7 @@
 //  · 저장 전에 비밀을 가린다. 기억은 두뇌에게 주는 자료일 뿐 결정 입력이 아니다(결정의 효력은 승인 카드가 정한다).
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { type Approval, approvedFor, ensureApprovals, getApproval, kindLabel } from "../approvals/approvals.ts";
+import { type Approval, approvalEffectLive, approvedFor, ensureApprovals, getApproval, kindLabel } from "../approvals/approvals.ts";
 import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { afterCommit, all, migrate, one, run, tx } from "../core/db.ts";
@@ -122,8 +122,24 @@ function parseLine(line: string): Omit<Memory, "projectId"> | null {
 
 export type RebuildResult = { projectId: string; lines: number; skipped: number; bytes: number };
 
-/** 한 프로젝트의 색인을 파일에서 다시 만든다(그 프로젝트 줄만 지우고 다시 넣는다). */
+/** 한 프로젝트의 색인을 파일에서 다시 만든다(그 프로젝트 줄만 지우고 다시 넣는다). FTS 표가 깨져 그것조차 실패하면 표를 통째로 다시 만든다. */
 export function rebuildMemoryIndex(app: App, projectId: string): RebuildResult {
+  let r: RebuildResult;
+  try {
+    r = rebuildProject(app, projectId);
+  } catch (first) {
+    try {
+      return rebuildAll(app).get(projectId) ?? rebuildProject(app, projectId);
+    } catch {
+      throw first;
+    }
+  }
+  // 깨진 세그먼트 위에서는 줄 지우기·넣기가 오류 없이 끝나도 색인이 여전히 깨져 있을 수 있다 — 다시 보고, 깨졌으면 통째로.
+  if (ftsCorruption(app, true) === null) return r;
+  return rebuildAll(app).get(projectId) ?? rebuildProject(app, projectId);
+}
+
+function rebuildProject(app: App, projectId: string): RebuildResult {
   ensureMemory(app);
   const file = memoryFile(app, projectId);
   return tx(app.db, () => {
@@ -156,13 +172,35 @@ export function rebuildMemoryIndex(app: App, projectId: string): RebuildResult {
 }
 
 /** FTS 표 자체가 깨졌을 때 — 표를 새로 만들고 파일이 있는 모든 프로젝트를 다시 채운다. */
-function rebuildAll(app: App): void {
+function rebuildAll(app: App): Map<string, RebuildResult> {
   app.db.exec("DROP TABLE IF EXISTS memories_fts");
   app.db.exec("CREATE VIRTUAL TABLE memories_fts USING fts5(title, body, tokenize='trigram')");
   const ids = new Set(all<{ project_id: string }>(app.db, "SELECT DISTINCT project_id FROM memories").map((r) => r.project_id));
   const root = join(app.home, "memory");
   if (existsSync(root)) for (const d of readdirSync(root)) if (isId(d)) ids.add(d);
-  for (const id of ids) rebuildMemoryIndex(app, id);
+  const out = new Map<string, RebuildResult>();
+  for (const id of ids) out.set(id, rebuildProject(app, id));
+  return out;
+}
+
+/** FTS 무결성 확인 간격 — 다른 실행(데몬·CLI)이 DB 를 바꿨으면(data_version) 바로, 아니면 이만큼 지난 뒤에만(2만 건에 0.2초 남짓 든다). */
+const INTEGRITY_EVERY_MS = 60_000;
+const integrityChecked = new WeakMap<object, { version: number; at: number }>();
+
+/** FTS 색인이 그 안의 글과 맞는가 — 깨졌으면 이유, 맞거나 아직 다시 볼 때가 아니면 null. 줄 수가 같아도 내용이 깨지면 검색이 조용히 0건을 낸다. */
+function ftsCorruption(app: App, force = false): string | null {
+  const version = Number(one<{ data_version: number }>(app.db, "PRAGMA data_version")?.data_version ?? -1);
+  const now = app.now().getTime();
+  const last = integrityChecked.get(app.db);
+  if (!force && last !== undefined && last.version === version && now >= last.at && now - last.at < INTEGRITY_EVERY_MS) return null;
+  try {
+    app.db.exec("INSERT INTO memories_fts(memories_fts) VALUES('integrity-check')");
+  } catch (e) {
+    integrityChecked.delete(app.db);
+    return (e as Error).message;
+  }
+  integrityChecked.set(app.db, { version, at: now });
+  return null;
 }
 
 export type IndexState = { index: "ok" | "rebuilt" | "stale"; staleReason: string | null };
@@ -181,6 +219,13 @@ export function ensureFresh(app: App, projectId: string): IndexState {
   } catch (e) {
     reason = `FTS 색인을 읽지 못했다: ${(e as Error).message}`;
     whole = true;
+  }
+  if (reason === null) {
+    const broken = ftsCorruption(app);
+    if (broken !== null) {
+      reason = `FTS 색인 내용이 깨졌다: ${broken}`;
+      whole = true;
+    }
   }
   if (reason === null) {
     const f = one<{ bytes: number; lines: number; stale: number; stale_reason: string | null }>(app.db, "SELECT * FROM memory_files WHERE project_id = ?", projectId);
@@ -390,7 +435,7 @@ export function putHandoff(app: App, scope: unknown, id: unknown, i: { body: unk
 
 // ── 결정 기억 — 적용된 승인 카드를 모은다. 넣기 직전에 원본 카드를 다시 본다. ──
 
-/** 이 결정이 지금도 효력이 있는가 — 적용된 승인 · 그 카드의 가장 최근 적용된 승인 · 더 새 판(열림·접수·적용)이 없음. */
+/** 이 결정이 지금도 효력이 있는가 — 적용된 승인 · 그 카드의 가장 최근 적용된 승인 · 더 새 판(열림·접수·적용)이 없음 · 카드 밖에서 효과가 풀리지 않음(종류의 effectLive). */
 export function decisionStillEffective(app: App, approvalId: string | null): boolean {
   if (approvalId === null) return false;
   let a: Approval;
@@ -401,7 +446,8 @@ export function decisionStillEffective(app: App, approvalId: string | null): boo
   }
   if (a.status !== "applied" || a.answer !== "approve") return false;
   if (approvedFor(app, a.kind, a.subjectKey)?.id !== a.id) return false;
-  return one(app.db, "SELECT 1 FROM approvals WHERE card_id = ? AND version > ? AND status IN ('open', 'answered', 'applied')", a.cardId, a.version) === undefined;
+  if (one(app.db, "SELECT 1 FROM approvals WHERE card_id = ? AND version > ? AND status IN ('open', 'answered', 'applied')", a.cardId, a.version) !== undefined) return false;
+  return approvalEffectLive(app, a);
 }
 
 const ANSWER: Readonly<Record<string, string>> = { approve: "승인", reject: "거절", hold: "보류" };

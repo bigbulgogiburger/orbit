@@ -29,6 +29,8 @@ registerApprovalKind("unattended-local", {
     setUnattendedLocal(app, String(a.payload.projectId), allow, actor);
     return allow ? "무인 로컬 실행을 켰다" : "무인 로컬 실행을 껐다";
   },
+  // 켜기·끄기는 주제(subjectKey)가 달라 서로를 대체하지 않는다 — 지금 프로젝트 상태가 이 결정과 같을 때만 효력이 있다.
+  effectLive: (app, a) => getProject(app, String(a.payload.projectId)).allowUnattendedLocal === (a.payload.allow !== false),
 });
 
 /** 무인 실행 허용 카드는 7일 안에 답·적용하지 않으면 만료된다(오래된 화면으로 코드 실행을 켜지 않게). */

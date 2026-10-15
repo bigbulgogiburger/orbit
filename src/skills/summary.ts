@@ -12,7 +12,7 @@ import type { App } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { all, migrate, one, run, tx } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
-import { admit, onRunEnded, registerTickTask } from "../core/hooks.ts";
+import { admit, onRunEnded, registerPending, registerTickTask } from "../core/hooks.ts";
 import { registerService } from "../daemon/services.ts";
 import { getProject } from "../org/projects.ts";
 import { type Run, endRun, getRun, startRun, touchRun } from "../org/runs.ts";
@@ -157,6 +157,8 @@ function promptFor(app: App, r: Run): string {
 // ── 실행 ──
 
 const inflight = new Map<string, { abort: AbortController; done: Promise<SummaryResult> }>();
+// 틱이 시작하고 기다리지 않은 요약 — CLI 틱은 DB 를 닫기 전에 끝나기를 기다린다.
+registerPending("skills", () => [...inflight.values()].map((x) => x.done));
 
 /** 요약 하나를 끝까지 돈다. 요청 줄은 이미 running 으로 집혀 있어야 한다. */
 async function summarize(app: App, sourceRunId: string, trigger: "human" | "auto", actor: string, signal: AbortSignal): Promise<SummaryResult> {

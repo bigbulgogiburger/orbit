@@ -7,7 +7,7 @@ import { type Person, canApprove, listProjects } from "../org/projects.ts";
 import { listRuns } from "../org/runs.ts";
 import { listWork } from "../org/work.ts";
 import { listNotifications } from "../notify/notify.ts";
-import { cardState } from "./gitcards.ts";
+import { type CardState, cardState } from "./gitcards.ts";
 
 export type AttentionKind = "decide" | "apply" | "gap" | "blocked" | "alert";
 export type AttentionItem = {
@@ -22,6 +22,19 @@ export type AttentionItem = {
   at: string | null;
 };
 
+const REV = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
+
+/**
+ * 이 저장소에서 하트비트 감시가 낸 가장 새 카드의 범위 — 감시 run 이 남긴 저장소(refs.root)·head(commit)·base 로 고른다.
+ * 저장소로 골라 읽으므로 다른 저장소·다른 종류 run 이 쌓여도 밀리지 않고, 기본 범위(HEAD·정책)를 못 읽어도 상관없다.
+ * 범위를 남기기 전(ORB-46 전)의 run 은 고르지 않는다 — v0.6 출시 전의 개발용 기록뿐이고, 그 카드는 저장소 화면·알림 링크로 연다.
+ */
+function newestWatchCard(app: App, projectId: string, root: string): { head: string; base: string } | null {
+  const [run] = listRuns(app, { projectId, kind: "watch", status: "succeeded", refRoot: root, limit: 1 });
+  const { commit, base } = run?.refs ?? {};
+  return typeof commit === "string" && typeof base === "string" && REV.test(commit) && REV.test(base) ? { head: commit, base } : null;
+}
+
 const MARK: Readonly<Record<AttentionKind, string>> = { decide: "◆ 결정", apply: "▲ 적용 대기", gap: "◇ 빈틈", blocked: "■ 막힘", alert: "● 알림" };
 const ORDER: readonly AttentionKind[] = ["decide", "apply", "gap", "blocked", "alert"];
 
@@ -34,23 +47,34 @@ export function attention(app: App, person: Person): { items: AttentionItem[]; c
 
   for (const p of projects) {
     const mayDecide = canApprove(app, person.id, p.id);
-    for (const r of p.repos) {
-      const href = `#/projects/${p.id}/repos/${r.rootCommit}`;
-      const s = cardState(app, r.path);
-      if (!s.available) {
-        push("gap", { title: `${p.name} · ${r.name}`, why: `변경을 읽지 못했다: ${s.reason ?? "?"}`, projectId: p.id, href, at: null });
-        continue;
-      }
+    /** 카드 하나의 상태를 줄로 — 결정(답할 수 있으면) · 적용 대기 · 만료·빈틈. */
+    const cardLines = (s: CardState, title: string, href: string): void => {
       const latest = s.versions?.find((v) => v.version === s.latest);
       if (latest === undefined) {
         const gaps = s.view?.gaps ?? [];
-        if (gaps.length > 0) push("gap", { title: `${p.name} · ${r.name}`, why: `빈틈 ${gaps.length}개 — ${gaps[0]}`, projectId: p.id, href, at: null });
-        else if (mayDecide) push("decide", { title: `${p.name} · ${r.name}`, why: "증거가 모였다 — 결정 카드를 받으세요", projectId: p.id, href, at: null });
-        continue;
+        if (gaps.length > 0) push("gap", { title, why: `빈틈 ${gaps.length}개 — ${gaps[0]}`, projectId: p.id, href, at: null });
+        else if (mayDecide) push("decide", { title, why: "증거가 모였다 — 결정 카드를 받으세요", projectId: p.id, href, at: null });
+        return;
       }
-      if (latest.state === "OPEN" && latest.fresh && mayDecide) push("decide", { title: `${p.name} · ${r.name}`, why: s.view?.question ?? "결정해 주세요", projectId: p.id, href, at: null });
-      else if (latest.state === "ANSWERED" && !latest.applied) push("apply", { title: `${p.name} · ${r.name}`, why: `${latest.answeredBy ?? "?"} 님이 '${latest.answer ?? "?"}'로 답했다 — 적용해야 효력이 생긴다`, projectId: p.id, href, at: null });
-      else if (latest.state === "EXPIRED" || !latest.fresh) push("gap", { title: `${p.name} · ${r.name}`, why: `변경이 바뀌어 옛 카드가 만료됐다(${latest.staleReason ?? latest.expiredReason ?? "?"}) — 새 카드가 필요하다`, projectId: p.id, href, at: null });
+      if (latest.state === "OPEN" && latest.fresh && mayDecide) push("decide", { title, why: s.view?.question ?? "결정해 주세요", projectId: p.id, href, at: null });
+      else if (latest.state === "ANSWERED" && !latest.applied) push("apply", { title, why: `${latest.answeredBy ?? "?"} 님이 '${latest.answer ?? "?"}'로 답했다 — 적용해야 효력이 생긴다`, projectId: p.id, href, at: null });
+      else if (latest.state === "EXPIRED" || !latest.fresh) push("gap", { title, why: `변경이 바뀌어 옛 카드가 만료됐다(${latest.staleReason ?? latest.expiredReason ?? "?"}) — 새 카드가 필요하다`, projectId: p.id, href, at: null });
+    };
+    // 하트비트 감시가 낸 카드 — 기본 브랜치에 바로 커밋하면 그 카드(이전 머리 → 새 커밋)는 "HEAD 대 기본 base" 카드와 범위가 다르다.
+    for (const r of p.repos) {
+      const href = `#/projects/${p.id}/repos/${r.rootCommit}`;
+      const title = `${p.name} · ${r.name}`;
+      const s = cardState(app, r.path);
+      // 기본 범위를 못 읽어도(정책 오류 등) 하트비트 카드는 자기 범위로 따로 본다.
+      if (!s.available) push("gap", { title, why: `변경을 읽지 못했다: ${s.reason ?? "?"}`, projectId: p.id, href, at: null });
+      // 빈 변경(base = head — 기본 브랜치 위)에는 결정할 것이 없다.
+      else if (s.base === undefined || s.base !== s.head) cardLines(s, title, href);
+      const watch = newestWatchCard(app, p.id, r.rootCommit);
+      // 기본 범위와 같은 범위·같은 카드면 위에서 이미 보였다.
+      if (watch !== null && !(s.available && s.head === watch.head && s.base === watch.base)) {
+        const ws = cardState(app, r.path, watch.head, watch.base);
+        if (ws.available && !(s.available && ws.cardId === s.cardId)) cardLines(ws, `${title} · 커밋 ${watch.head.slice(0, 12)}`, `${href}?head=${watch.head}&base=${watch.base}`);
+      }
     }
     for (const w of listWork(app, { projectId: p.id, status: "blocked", limit: 20 })) {
       push("blocked", { title: `${p.name} · ${w.title}`, why: "일감이 막혔다", projectId: p.id, href: `#/work/${w.id}`, at: w.updatedAt });

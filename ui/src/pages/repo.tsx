@@ -9,7 +9,7 @@ import { MergeGatePanel } from "@/components/merge-gate";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { enc, post } from "@/lib/api";
-import { changedSince, cardStatusOf, cardStatusText, gitAnswerBody, gitApplyBody, gitApplyTargetOf, gitApplyText, needIssue, optionsVisible, otherBadgeKey, seenOf, versionBadgeKey, versionLine } from "@/lib/decision";
+import { type RepoRange, changedSince, cardStatusOf, cardStatusText, gitAnswerBody, gitApplyBody, gitApplyTargetOf, gitApplyText, needIssue, optionsVisible, otherBadgeKey, rangeUrl, repoRangeOf, seenOf, versionBadgeKey, versionLine } from "@/lib/decision";
 import { short } from "@/lib/format";
 import { ANSWER, STATE } from "@/lib/labels";
 import { bumpChange } from "@/lib/store";
@@ -45,11 +45,12 @@ function Findings({ findings }: { findings: { id: string; required: boolean; tex
   );
 }
 
-export function RepoPage({ id, root }: { id: string; root: string }) {
+export function RepoPage({ id, root, range }: { id: string; root: string; range: RepoRange }) {
   const dir = useDir();
   const base = `/api/projects/${enc(id)}/repos/${enc(root)}`;
+  const page = `#/projects/${enc(id)}/repos/${enc(root)}`;
   const proj = useApi<ProjectDetail>(`/api/projects/${enc(id)}`);
-  const card = useApi<CardState>(`${base}/card`);
+  const card = useApi<CardState>(rangeUrl(`${base}/card`, range));
   const err = proj.error ?? card.error;
   const refresh = () => {
     card.reload();
@@ -89,7 +90,7 @@ export function RepoPage({ id, root }: { id: string; root: string }) {
           <ActionButton
             variant="outline"
             className="rounded-full"
-            onAct={() => post<{ outcome: string; status?: string; receiptId?: string; message?: string }>(`${base}/check`, {})}
+            onAct={() => post<{ outcome: string; status?: string; receiptId?: string; message?: string }>(`${base}/check`, { ...range })}
             ok={(r) => (r.outcome === "receipt" ? `검사 끝 — ${STATE[r.status ?? ""]?.text ?? r.status} (영수증 ${r.receiptId})` : `검사 못 함: ${r.message}`)}
             after={refresh}
             title="확정한 tree 를 임시 worktree 에서 내 PC 권한으로 검사합니다"
@@ -102,7 +103,7 @@ export function RepoPage({ id, root }: { id: string; root: string }) {
           <ActionButton
             variant="outline"
             className="rounded-full"
-            onAct={() => post<{ outcome: string; state?: string; message?: string }>(`${base}/review`, {})}
+            onAct={() => post<{ outcome: string; state?: string; message?: string }>(`${base}/review`, { ...range })}
             ok={(r) => (r.outcome === "review" ? `AI 리뷰 끝 — ${STATE[r.state ?? ""]?.text ?? r.state}` : `리뷰 못 함: ${r.message}`)}
             after={refresh}
             title="고정한 diff 만 AI 에게 읽힙니다(저장소·토큰은 주지 않습니다). 지적 없음은 승인이 아닙니다"
@@ -123,6 +124,11 @@ export function RepoPage({ id, root }: { id: string; root: string }) {
           <h2 className="text-base font-semibold">변경을 읽지 못했어요</h2>
           <p className="max-w-lg text-sm text-pretty text-muted-foreground">{c.reason ?? ""}</p>
           {c.code && <Tone tone="muted">사유 코드: {c.code}</Tone>}
+          {range.head !== undefined && (
+            <a href={page} className="text-sm font-medium text-primary underline-offset-2 hover:underline">
+              지금 변경(기본 범위) 보기
+            </a>
+          )}
         </section>
       </div>
     );
@@ -155,7 +161,7 @@ export function RepoPage({ id, root }: { id: string; root: string }) {
       disabled={!canAnswer}
       freeze={seenNow}
       changed={(f) => changedSince(f, seenNow())}
-      onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : post(`${base}/card/answer`, gitAnswerBody(o.answer, f)))}
+      onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : post(`${base}/card/answer`, { ...gitAnswerBody(o.answer, f), ...range }))}
       confirmTitle={`'${o.label}'(으)로 접수할까요?`}
       confirm={CONFIRM[o.answer] ?? `'${o.label}'(으)로 접수합니다. 적용해야 효력이 생깁니다.`}
       confirmLabel={`${o.label}(으)로 접수`}
@@ -194,6 +200,15 @@ export function RepoPage({ id, root }: { id: string; root: string }) {
             <span>{v.policy.source === "user-pinned" ? "내가 고정한 정책" : "base 커밋의 정책"}</span>
             <IdChip id={v.policy.fingerprint} max="7rem" />
           </div>
+
+          {range.head !== undefined && (
+            <Notice tone="info" icon={<GitCommitHorizontal className="size-4" />}>
+              <b>정해 둔 범위의 카드예요</b> — 하트비트가 본 커밋(이전 머리 → 새 커밋)이에요. 검사·답·적용·머지 판정도 이 범위로만 가요.{" "}
+              <a href={page} className="font-medium underline underline-offset-2">
+                지금 변경(기본 범위) 보기
+              </a>
+            </Notice>
+          )}
 
           {status}
 
@@ -301,7 +316,7 @@ export function RepoPage({ id, root }: { id: string; root: string }) {
               {needIssue(st) && (
                 <ActionButton
                   className="rounded-full px-5"
-                  onAct={() => post<{ kind: string; version: number }>(`${base}/card/issue`, { renew: latest !== undefined })}
+                  onAct={() => post<{ kind: string; version: number }>(`${base}/card/issue`, { renew: latest !== undefined, ...range })}
                   ok={(r) => `카드 v${r.version} ${r.kind === "same" ? "(같은 근거 — 그대로)" : "발급"}`}
                   after={refresh}
                 >
@@ -313,7 +328,7 @@ export function RepoPage({ id, root }: { id: string; root: string }) {
                   className="rounded-full px-6"
                   freeze={() => gitApplyTargetOf(c.cardId, latest)}
                   changed={(f) => changedSince(f, gitApplyTargetOf(c.cardId, latest))}
-                  onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : post<{ already: boolean }>(`${base}/card/apply`, gitApplyBody(f)))}
+                  onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : post<{ already: boolean }>(`${base}/card/apply`, { ...gitApplyBody(f), ...range }))}
                   confirmTitle="이 답을 적용할까요?"
                   confirm={gitApplyText(applyTarget)}
                   confirmLabel="적용"
@@ -329,7 +344,7 @@ export function RepoPage({ id, root }: { id: string; root: string }) {
         </div>
       </section>
 
-      <MergeGatePanel base={base} />
+      <MergeGatePanel base={base} range={range} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Section title="카드 버전" bodyClassName="px-2 pb-2">
@@ -354,18 +369,30 @@ export function RepoPage({ id, root }: { id: string; root: string }) {
           {(c.invalid ?? []).length > 0 && <p className="px-3 pt-2 text-xs text-warn">읽지 못한 카드 파일: {(c.invalid ?? []).join(", ")}</p>}
         </Section>
         {(c.others ?? []).length > 0 && (
-          <Section title="이 저장소의 다른 변경 카드" description="다른 tree(이전 커밋·다른 가지)의 카드예요. 지금 변경에는 효력이 없어요 — 새 커밋이 오면 옛 답은 따라오지 않아요." bodyClassName="px-2 pb-2">
+          <Section title="이 저장소의 다른 변경 카드" description="다른 tree(이전 커밋·다른 가지)의 카드예요. 지금 변경에는 효력이 없어요 — 새 커밋이 오면 옛 답은 따라오지 않아요. 누르면 그 범위로 열어요." bodyClassName="px-2 pb-2">
             <ul className="divide-y divide-border/50">
-              {(c.others ?? []).map((o) => (
-                <li key={`${o.cardId}-${o.version}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5">
-                  <StateBadge k={otherBadgeKey(o.state)} />
-                  <span className="text-sm">
+              {(c.others ?? []).map((o) => {
+                const r = repoRangeOf(o.head, o.base);
+                const label = (
+                  <>
                     tree <span className="font-mono">{short(o.tree, 12)}</span> · v{o.version}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{o.answer ? `답: ${ANSWER[o.answer] ?? o.answer} — 이 변경에는 효력 없음` : "답 없음"}</span>
-                  <IdChip id={o.head} max="6rem" />
-                </li>
-              ))}
+                  </>
+                );
+                return (
+                  <li key={`${o.cardId}-${o.version}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5">
+                    <StateBadge k={otherBadgeKey(o.state)} />
+                    {r.head === undefined ? (
+                      <span className="text-sm">{label}</span>
+                    ) : (
+                      <a href={rangeUrl(page, r)} className="text-sm font-medium underline-offset-2 hover:underline">
+                        {label}
+                      </a>
+                    )}
+                    <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{o.answer ? `답: ${ANSWER[o.answer] ?? o.answer} — 이 변경에는 효력 없음` : "답 없음"}</span>
+                    <IdChip id={o.head} max="6rem" />
+                  </li>
+                );
+              })}
             </ul>
           </Section>
         )}

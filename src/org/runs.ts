@@ -13,7 +13,8 @@ export const RUN_STATUSES = ["running", "succeeded", "failed", "cancelled", "hel
 export type RunKind = (typeof RUN_KINDS)[number];
 export type RunStatus = (typeof RUN_STATUSES)[number];
 export type CostStatus = "reported" | "estimated" | "unpriced" | "subscription" | "none";
-export type RunRefs = { receiptIds?: string[]; reviewIds?: string[]; cardIds?: string[]; commit?: string; tree?: string; worktree?: string; wakeId?: string; [k: string]: unknown };
+/** root·base 는 하트비트 감시 run 이 낸 카드의 저장소(root 커밋)·범위 base — head 는 commit. */
+export type RunRefs = { receiptIds?: string[]; reviewIds?: string[]; cardIds?: string[]; commit?: string; tree?: string; worktree?: string; wakeId?: string; root?: string; base?: string; [k: string]: unknown };
 /** 토큰 사용량. in = 캐시에서 읽지 않은 입력, cacheRead = 캐시에서 읽은 입력, cacheWrite = 캐시에 쓴 입력, out = 출력(추론 포함). 서로 겹치지 않는다. */
 export type Usage = { in: number; out: number; cacheRead: number; cacheWrite: number };
 
@@ -169,13 +170,16 @@ export function endRun(app: App, id: string, e: RunEnd): boolean {
   return changed === 1;
 }
 
-export function listRuns(app: App, f: { projectId?: string; agentId?: string; status?: RunStatus; limit?: number } = {}): Run[] {
+/** refRoot: refs.root(카드를 낸 저장소)가 이 값인 run(refs JSON 이 깨진 행은 고르지 않는다). */
+export function listRuns(app: App, f: { projectId?: string; agentId?: string; status?: RunStatus; kind?: RunKind; refRoot?: string; limit?: number } = {}): Run[] {
   ensureRuns(app);
   const where: string[] = [];
   const args: (string | number)[] = [];
   if (f.projectId !== undefined) (where.push("project_id = ?"), args.push(f.projectId));
   if (f.agentId !== undefined) (where.push("agent_id = ?"), args.push(f.agentId));
   if (f.status !== undefined) (where.push("status = ?"), args.push(f.status));
+  if (f.kind !== undefined) (where.push("kind = ?"), args.push(f.kind));
+  if (f.refRoot !== undefined) (where.push("(CASE WHEN json_valid(refs) THEN json_extract(refs, '$.root') END) = ?"), args.push(f.refRoot));
   const limit = Math.min(Math.max(f.limit ?? 100, 1), 1000);
   return all<Record<string, unknown>>(app.db, `SELECT * FROM runs ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY started_at DESC LIMIT ?`, ...args, limit).map(toRun);
 }
