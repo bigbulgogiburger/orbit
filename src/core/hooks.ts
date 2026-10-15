@@ -165,6 +165,38 @@ export function registerTickTask(name: string, fn: TickTask): void {
   tickTasks.set(name, fn);
 }
 
+// ── 아직 안 끝난 일 — 이 프로세스가 시작하고 기다리지 않은 일(틱이 시작한 위임·스킬 요약). 데몬은 계속 살아 있어 끝까지 돌지만,
+// CLI(orbit heartbeat tick)는 DB 를 닫기 전에 기다려야 한다 — 아니면 일이 도중에 끊겨 회수(orphaned)된다. ──
+type Pending = () => readonly Promise<unknown>[];
+const pendings = new Map<string, Pending>();
+
+export function registerPending(name: string, fn: Pending): void {
+  once(pendings, name, "기다릴 일");
+  pendings.set(name, fn);
+}
+
+const livePending = (): Promise<unknown>[] =>
+  [...pendings.values()].flatMap((f) => {
+    try {
+      return [...f()];
+    } catch {
+      return [];
+    }
+  });
+
+/** 지금 이 프로세스에서 도는(기다리지 않은) 일의 수. */
+export const pendingCount = (): number => livePending().length;
+
+/** 등록된 일이 모두 끝날 때까지 기다린다 — 기다리는 사이 새로 생긴 일까지. 하나가 거절돼도 나머지를 기다린다. 기다린 일의 수를 돌려준다. */
+export async function awaitPending(): Promise<number> {
+  let n = 0;
+  for (let ps = livePending(); ps.length > 0; ps = livePending()) {
+    n += ps.length;
+    await Promise.allSettled(ps);
+  }
+  return n;
+}
+
 // ── 실행 장소(ORB-33) — 검사 명령을 이 PC 밖(컨테이너)에서 돌리는 감싸개, 프로젝트에 고르는 실행 장소 이름 검사. exec 모듈이 등록한다. ──
 // 등록이 없으면(기능이 안 붙음) 감싸개도 없다 — 검사는 이 PC 에서 돈다(그때 격리 판정도 없음이라 무인 실행이 열리지 않는다).
 /**

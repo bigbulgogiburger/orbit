@@ -1,0 +1,78 @@
+# UAT11 websec — 배포 묶음 D:/orbit-uat11/pkg/package/bin/orbit.mjs · ORBIT_HOME=D:/orbit-uat11/websec/home · 포트 4811 · 2026-10-15T14:16:46.078Z
+· 준비: 새 홈에서 데몬이 떴다 pid 32472 · http://127.0.0.1:4811
+
+## 행 1 — 설치·인증(세션 없는 API 401 · Host 조작 421 · 로그인 링크 한 번만)
+✓ [1] 쿠키 없이 GET /api/session — 401 UNAUTHENTICATED
+✓ [1] 쿠키 없이 GET /api/projects — 401 UNAUTHENTICATED
+✓ [1] 쿠키 없이 GET /api/events(SSE) — 401 UNAUTHENTICATED
+✓ [1] 쿠키 없이 POST /api/projects — 401 UNAUTHENTICATED · 프로젝트 0→0
+✓ [1] 지어낸 세션 쿠키로 GET /api/session — 401 UNAUTHENTICATED
+✓ [1] 로그인 링크를 Host: evil.test 로 — 421 · set-cookie 없음
+✓ [1] 로그인 링크 첫 사용 — 303 · 쿠키 이름 orbit_sid_4811 · HttpOnly=true · SameSite=Strict=true · Location /
+✓ [1] 같은 로그인 링크 두 번째 사용 — 401 · set-cookie 0개
+✓ [1] 지어낸 로그인 토큰 — 401
+✓ [1] 받은 쿠키로 GET /api/session — 200 · csrf 있음 · 사람 owner
+✓ [1] 맞는 쿠키 + Host: evil.test → /api/session — 421 허용하지 않은 Host
+✓ [1] 맞는 쿠키 + Host: evil.test:4811 → /api/session — 421 허용하지 않은 Host
+✓ [1] 맞는 쿠키 + Host: 127.0.0.1:4812(다른 포트) → /api/session — 421 허용하지 않은 Host
+✓ [1] 맞는 쿠키 + Host: localhost:4812(다른 포트) → /api/session — 421 허용하지 않은 Host
+✓ [1] 맞는 쿠키 + Host: 127.0.0.1(포트 없음) → /api/session — 421 허용하지 않은 Host
+✓ [1] Host: evil.test 로 화면(/) 요청 — 421
+✓ [1] 맞는 쿠키·CSRF + Host: evil.test 로 POST — 421
+✓ [1] (대조) Host: localhost:4811 는 허용 — 200
+✓ [1] 거부된 POST 로 프로젝트가 생기지 않음 — 프로젝트 []
+
+## 행 36 — CSRF·Origin·Sec-Fetch-Site (변경 요청 403, 아무것도 안 생김)
+✓ [36] 두 세션 준비 — 200/200 · 같은 CSRF? false
+✓ [36] POST /api/projects · CSRF 머리 없음 — 403 FORBIDDEN CSRF 토큰이 맞지 않는다
+✓ [36] POST /api/projects · 틀린 CSRF(같은 길이 지어낸 값) — 403 FORBIDDEN CSRF 토큰이 맞지 않는다
+✓ [36] POST /api/projects · 빈 CSRF — 403 FORBIDDEN CSRF 토큰이 맞지 않는다
+✓ [36] POST /api/projects · 다른 세션의 CSRF(세션 2 토큰 + 세션 1 쿠키) — 403 FORBIDDEN CSRF 토큰이 맞지 않는다
+✓ [36] POST /api/projects · Origin: http://evil.test — 403 FORBIDDEN 다른 출처의 요청
+✓ [36] POST /api/projects · Origin: http://127.0.0.1:4812(다른 포트) — 403 FORBIDDEN 다른 출처의 요청
+✓ [36] POST /api/projects · Origin: https://127.0.0.1:4811(다른 scheme) — 403 FORBIDDEN 다른 출처의 요청
+✓ [36] POST /api/projects · Origin: null — 403 FORBIDDEN 다른 출처의 요청
+✓ [36] POST /api/projects · Sec-Fetch-Site: cross-site — 403 FORBIDDEN 교차 사이트 요청
+✓ [36] POST /api/projects · Sec-Fetch-Site: same-site — 403 FORBIDDEN 교차 사이트 요청
+✓ [36] POST /api/projects · Origin 없음 + Sec-Fetch-Site: cross-site — 403 FORBIDDEN 교차 사이트 요청
+✓ [36] POST /api/work · CSRF 없음 — 일감 만들기 — 403 FORBIDDEN CSRF 토큰이 맞지 않는다
+✓ [36] POST /api/work · Origin: http://evil.test — 일감 만들기 — 403 FORBIDDEN 다른 출처의 요청
+✓ [36] PATCH /api/projects/:id · CSRF 없음 — 프로젝트 이름 바꾸기(PATCH) — 403 FORBIDDEN CSRF 토큰이 맞지 않는다
+✓ [36] PATCH /api/projects/:id · Sec-Fetch-Site: cross-site — 프로젝트 이름 바꾸기(PATCH) — 403 FORBIDDEN 교차 사이트 요청
+✓ [36] (덧붙임) 맞는 CSRF 지만 Content-Type text/plain — 415 BAD_INPUT
+✓ [36] 거부된 요청 뒤 아무것도 안 생김(DB·API) — 프로젝트 1→1 · 일감 0→0 · 샌 이름 [] · 대조 이름 r36-control · 새 이벤트 0 · 새 감사 0
+✓ [36] (대조) 머리를 다 맞춘 POST 프로젝트·일감 — 200·200
+✓ [36] (대조) 세션 2 는 자기 CSRF 로 통과 — 200
+
+## 행 38 — SSE 재접속(Last-Event-ID 로 놓친 이벤트를 seq 순서대로, CLI 변경 포함)
+✓ [38] SSE 연결 — 200 · retry=true
+✓ [38] 붙어 있는 동안 API 변경 이벤트 — seq 6
+✓ [38] 붙어 있는 동안 CLI(별도 프로세스) 변경 이벤트 — CLI 0 · seq 7
+✓ [38] 끊기 직전 마지막 id = DB 의 마지막 seq — 7
+✓ [38] 끊긴 동안 CLI 4번(프로젝트·일감·사람·일감) 종료 코드 — 0,0,0,0
+✓ [38] Last-Event-ID 로 다시 붙음 — 200 · Last-Event-ID=7
+✓ [38] 놓친 이벤트를 빠짐없이(DB 바탕 사실과 같은 seq 목록) — 236개 seq 8…243 · 첫 seq > L(7)? true
+✓ [38] seq 오름차순·중복 없음(200개 배치 경계 포함) — 오름차순=true · 중복 0 · 받은 236개
+✓ [38] 각 이벤트의 topic·id 가 DB 기록과 같음 — 모두 같음
+✓ [38] 다시 받은 것에 CLI(별도 프로세스)·API 변경이 모두 있음 — CLI 4건 · API 2건 · 대량 230건 포함
+✓ [38] 만든 순서(CLI 프로젝트→CLI 일감→API 일감→API 프로젝트→…→CLI 마지막 일감)대로 seq — 8 < 9 < 10 < 11 < 243
+✓ [38] 다시 붙은 뒤 새 CLI 변경도 이어서 옴 — seq 244
+✓ [38] (덧붙임) Last-Event-ID 없이 붙으면 지난 이벤트를 되보내지 않음 — 200 · 지난 것 0개 · 새 것 0개
+
+## 행 37 — 세션 만료(데몬 다시 띄운 뒤 옛 쿠키 401 · 12시간 무활동)
+✓ [37] 다시 띄우기 전 옛 쿠키는 살아 있음 — 200
+✓ [37] orbit down — 0 내렸다 · running=false
+✓ [37] 내릴 때 열린 SSE 가 끊김 — true
+✓ [37] orbit up 다시(같은 포트, 새 bootId) — 0 · running=true · pid 32472→29684 · bootId 바뀜=true
+✓ [37] 옛 쿠키(세션 1)로 GET /api/session — 401 UNAUTHENTICATED
+✓ [37] 옛 쿠키(재시작 직전 로그인)로 GET /api/session — 401 UNAUTHENTICATED
+✓ [37] 옛 쿠키 + 옛 CSRF 로 POST — 401 UNAUTHENTICATED · 프로젝트 8→8
+✓ [37] 옛 쿠키로 SSE(Last-Event-ID 붙여도) — 401 UNAUTHENTICATED
+✓ [37] 재시작 전에 써 버린 로그인 링크 — 401
+✓ [37] 새로 받은 로그인 링크로 다시 들어감 — 303 → 200
+· (관찰) 재시작 전에 받아 두고 쓰지 않은 로그인 링크를 재시작 뒤 사용 → 303 (토큰은 DB 에 10분 기한으로 남는 설계 — auth.ts mintLoginToken)
+✓ [37] (코드 확인·배포 묶음 dist/web/auth.js Sessions + 가짜 Date.now) 12시간 무활동 만료 — true·true·true·true
+· (미검증) 실제 데몬에서 12시간 무활동 뒤 요청 → 401 은 돌리지 않음: src/web/auth.ts:34 IDLE_MS=12h, :39·:47·:51 이 App.now 가 아니라 Date.now 를 직접 써서 데몬 시계를 앞당길 길이 없다
+
+✓ [정리] orbit down — 0 · running=false
+DONE pass=64 fail=0

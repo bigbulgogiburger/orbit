@@ -22,6 +22,8 @@ import {
   needIssue,
   optionsVisible,
   otherBadgeKey,
+  rangeUrl,
+  repoRangeOf,
   seenOf,
   versionBadgeKey,
   versionLine,
@@ -510,6 +512,28 @@ test("route: 잘못 인코딩된 길은 던지지 않고 '없는 화면', 바깥
   assert.equal(agentIdOfHref("#/agents/agt-mv6b"), "agt-mv6b");
   assert.equal(agentIdOfHref("#/work/agt-mv6b"), null);
   for (const odd of ["javascript:alert(1)", "https://example.com/#/work/x", "#/nope", "", null, undefined]) assert.equal(inAppHref(odd), null, String(odd));
+});
+
+test("저장소 화면 범위(?head=&base=): 커밋 id 둘 다 있어야 그 범위, 아니면 기본 변경 — 주소 글자는 커밋 id 만 실어 보낸다", () => {
+  const h = "a".repeat(40);
+  const b = "b".repeat(64);
+  assert.deepEqual(repoRangeOf(h, b), { head: h, base: b });
+  assert.equal(rangeUrl("/api/x/card", repoRangeOf(h, b)), `/api/x/card?head=${h}&base=${b}`);
+  assert.equal(rangeUrl("/api/x/merge-gate?target=refs%2Fheads%2Fmain", repoRangeOf(h, b)), `/api/x/merge-gate?target=refs%2Fheads%2Fmain&head=${h}&base=${b}`);
+  for (const [hh, bb] of [[h, null], [null, b], ["main", b], [h, "-x"], [`${h}&x=1`, b], ["A".repeat(40), b], [h.slice(1), b], [h, `${h}..${h}`]] as const) {
+    assert.deepEqual(repoRangeOf(hh, bb), {}, `${hh} ${bb}`);
+  }
+  assert.equal(rangeUrl("/api/x/card", {}), "/api/x/card");
+});
+
+test("화면 소스: 저장소 화면·머지 게이트는 주소의 범위(range)로 읽고 보낸다 — 하트비트 카드(이전 머리 → 새 커밋)에 답·적용·병합할 수 있게", () => {
+  const src = (rel: string) => (runtimeSources().find((f) => f.rel === rel) as { text: string }).text;
+  const missing = (text: string, calls: readonly string[]) => calls.filter((c) => !text.split("\n").some((l) => l.includes(`\${base}/${c}`) && /\brange\b/.test(l)));
+  assert.deepEqual(missing(src("src/pages/repo.tsx"), ["card`", "check`", "review`", "card/issue", "card/answer", "card/apply"]), [], "범위 없이 기본 변경으로 가는 저장소 요청");
+  assert.deepEqual(missing(src("src/components/merge-gate.tsx"), ["merge-gate"]), [], "범위 없이 기본 변경을 판정하는 머지 게이트");
+  assert.match(src("src/app.tsx"), /<RepoPage[^>]*range=\{repoRangeOf\(r\.query\.get\("head"\), r\.query\.get\("base"\)\)\}/, "주소의 head·base 를 저장소 화면에 넘기지 않는다");
+  const weak = src("src/pages/repo.tsx").replace(/,?\s*\.\.\.range/g, "");
+  assert.ok(missing(weak, ["card/answer"]).length > 0, "범위를 뺀 사본은 걸린다");
 });
 
 test("reject: 보호 없는 decode 를 쓰는 화면 사본(home·use-route)", () => {

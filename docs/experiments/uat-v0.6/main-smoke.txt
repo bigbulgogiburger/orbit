@@ -1,0 +1,86 @@
+### CLI
+✓ orbit --help (종료 0)
+✓ orbit repo --help (종료 0)
+✓ orbit card help (종료 0)
+✓ orbit work-delegate -h (종료 0)
+✓ orbit repo-add --help(없는 이름) (종료 64)
+✓ orbit policy pin(파일 빠짐, 저장소 밖) (종료 64)
+✓ repo --help 는 repo 줄만
+### 데몬
+Orbit 이 떴다(뒤에서): http://127.0.0.1:4798
+✓ status (종료 0)
+### 화면
+=== ../uat5/s0-budget-first.js
+✓ 예산 화면: 미설정 경고가 보인다
+✓ 전체 · 실행 횟수 · 한 달 · 무제한으로 만들기(확인 창)
+✓ 미설정 경고가 사라진다
+=== ../uat5/s1a-repo.js
+✓ 프로젝트 화면
+✓ 저장소 붙이기 대화상자 → 경로 입력·제출
+✓ 변경 화면으로
+✓ 검사 실행(확인 대화 상자)
+✓ AI 리뷰
+=== ../uat5/s1b-card.js
+✓ 저장소 변경 화면으로
+✓ 결정 카드 받기
+=== ../uat5/s2-answer.js
+✓ 홈 피드에 결정 요청
+✓ 결정하러 가기 → 카드
+✓ 승인(확인 창 → 승인(으)로 접수)
+✓ 홈 피드: 적용 대기로 바뀜
+✓ 적용하러 가기 → 적용(확인 창)
+=== ../uat5/s5-theme.js
+✓ 밝게(테마 메뉴)
+✓ 어둡게(테마 메뉴)
+✓ 어둡게 #/approvals
+✓ 어둡게 #/work
+✓ 어둡게 #/goals
+✓ 어둡게 #/org
+✓ 어둡게 #/brains
+✓ 어둡게 #/budget
+✓ 어둡게 결정 카드 화면
+✓ 새로 읽어도 어둡게 유지(브라우저 저장)
+✓ 시스템 따라가기로 되돌림
+✓ 없는 화면
+=== ../uat5/s11-tour.js
+✓ 화면 #/ (홈)
+✓ 화면 #/now (홈)
+✓ 화면 #/approvals · 승인 카드
+✓ 화면 #/projects · 프로젝트
+✓ 화면 #/work · 일감
+✓ 화면 #/goals · 목표
+✓ 화면 #/sism · SI/SM
+✓ 화면 #/org · 에이전트·조직도
+✓ 화면 #/runs · 실행 기록
+✓ 화면 #/heartbeat · 하트비트
+✓ 화면 #/brains · 두뇌
+✓ 화면 #/settings · 사람·기록
+✓ 화면 #/budget · 예산
+✓ 화면 #/memory · 기억
+✓ 화면 #/skills · 스킬
+✓ 화면 #/exec · 실행 장소
+✓ 화면 #/channels · 창구
+✓ 화면 #/trackers · 트래커
+✕ 조직도에서 첫 에이전트를 눌러 /agents/:id 로 시간 안에 안 됨: 에이전트 카드
+- text: "dhpyun owner(전체)Orbit  0.1.0 · 이 PC 에서만 열려요"
+- button "메뉴 접고 펴기" [ref=e21]
+- banner:
+  - button "메뉴 열고 닫기" [ref=e22]
+  - text: "에이전트·조직도"
+  - button "찾기와 명령 열기" [ref=e23]: "찾기 · 이동 · 명령 Ctrl  K"
+  - status "실시간" [ref=e24]
+  - button "새로 만들기" [ref=e25]
+  - button "테마 바꾸기" [ref=e26]
+- main [focused]:
+  - banner:
+    - heading "에이전트·조직도" [level=1]
+    - text: "프로젝트마다 담당(lead) 에이전트 하나가 새 변경·일감·기한을 지켜보고, 아래 에이전트에게 맡겨요."
+    - button "에이전트 만들기" [ref=e27]
+  - text: "아직 에이전트가 없어요 담당 에이전트를 만들면 프로젝트 주위를 돌며 대신 지켜봐요."
+  - button "에이전트 만들기" [ref=e28]
+- status
+[31mError: 시간 안에 안 됨: 에이전트 카드
+    at until (repl.js:20:219)[0m
+[31m[error | 100277ms][0m
+내렸다
+MAIN_SMOKE_DONE fail=1

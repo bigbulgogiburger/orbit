@@ -347,6 +347,8 @@ function staleOf(app: App, a: Approval): string | null {
 registerApprovalKind(SKILL_KIND, {
   label: "스킬 켜기",
   staleReason: staleOf,
+  // 켠 판을 끄거나 새 판으로 바꾸면(은퇴) 그 카드의 결정은 효력이 없다 — 결정 기억으로 옛 원문이 두뇌 지시에 붙지 않게.
+  effectLive: (app, a) => getSkill(app, String(a.payload.skillId)).status === "active",
   apply: (app, a, actor) => {
     const s = getSkill(app, String(a.payload.skillId));
     const src = proposedPath(app, s.id);

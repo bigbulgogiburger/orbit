@@ -100,6 +100,26 @@ test("로그인: 기한(10분)이 지난 토큰은 401, 기한 안이면 303 —
   assert.equal(r.headers["set-cookie"], undefined);
 });
 
+test("세션: 12시간 무활동이면 끝나 401 이고, 그 안에 쓰면 이어진다 — 시계는 app.now 를 따른다", async () => {
+  const c = clock(new Date("2026-10-13T00:00:00.000Z"));
+  const { app, owner, ws } = await world(c.now);
+  const busy = client(ws, await login(app, ws, owner.id));
+  const idle = client(ws, await login(app, ws, owner.id));
+  c.advance(11 * 3600_000);
+  assert.equal((await busy.get("/api/session")).status, 200, "12시간 안에 쓴 세션이 끊겼다");
+  c.advance(1 * 3600_000 + 1_000);
+  assert.equal((await busy.get("/api/session")).status, 200, "마지막 사용 뒤 1시간 만에 끊겼다 — 무활동은 마지막 사용부터 잰다");
+  assert.equal((await idle.get("/api/session")).status, 401, "12시간 넘게 쓰지 않은 세션이 살아 있다");
+  assert.equal((await idle.get("/api/session")).status, 401, "끝난 세션이 다시 살아났다");
+  c.advance(12 * 3600_000 + 1_000);
+  assert.equal((await busy.post("/api/projects", { name: "late" })).status, 401, "무활동 세션으로 변경 요청이 통과했다");
+  assert.equal(listProjects(app).some((p) => p.name === "late"), false);
+  // 시계가 거꾸로 가면 무활동을 잴 수 없다 — 세션을 끝낸다(다시 로그인)
+  const back = client(ws, await login(app, ws, owner.id));
+  c.advance(-24 * 3600_000);
+  assert.equal((await back.get("/api/session")).status, 401, "시계가 거꾸로 갔는데 세션이 이어졌다");
+});
+
 test("로그인: 모양이 틀린 토큰(짧음·김·경로 글자·빈 값·없음)은 401", async () => {
   const { app, owner, ws } = await world();
   mintLoginToken(app, owner.id);

@@ -7,6 +7,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { localPerson, loginLink, runningDaemon } from "../daemon/client.ts";
 import { DAEMON_FILE, type DaemonInfo, STOP_FILE, openApp, readDaemonFile, startDaemon } from "../daemon/daemon.ts";
 import { pidAlive } from "../org/runs.ts";
+import { ENV_ALLOW, forwardBlockReason } from "../runner/secrets.ts";
 import { EXIT, type Io, UsageError, parseArgs, str } from "./common.ts";
 
 export const DAEMON_USAGE = `  orbit up [--port N] [--detach] [--open] [--json]
@@ -15,11 +16,26 @@ export const DAEMON_USAGE = `  orbit up [--port N] [--detach] [--open] [--json]
   orbit down                                     떠 있는 Orbit 을 내립니다
   orbit status [--json]                          떠 있는지·주소`;
 
-function openBrowser(url: string): void {
+/**
+ * 브라우저를 여는 자식은 Orbit 바깥 프로그램이다 — 허용 목록만 넘긴다(비밀 모양이 아닌 이름의 비밀도 있으니 막는 목록으로는 모자란다).
+ * 검사 자식의 허용 목록(ENV_ALLOW)에 xdg-open 이 창을 여는 데 쓰는 화면·데스크톱 세션 변수를 더한다. 그래도 비밀 모양 이름은 뺀다.
+ */
+const BROWSER_ENV: ReadonlySet<string> = new Set([
+  ...ENV_ALLOW,
+  "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "BROWSER",
+  "XDG_RUNTIME_DIR", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "XDG_SESSION_DESKTOP", "XDG_DATA_DIRS", "XDG_CONFIG_DIRS", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "DESKTOP_SESSION",
+  // xdg-open 이 데스크톱을 알아보는 변수 — 빠지면 KDE 에서 kde-open5 대신 kfmclient 를 부르는 식으로 못 연다
+  "KDE_SESSION_VERSION", "KDE_FULL_SESSION", "GNOME_DESKTOP_SESSION_ID", "MATE_DESKTOP_SESSION_ID", "WSL_DISTRO_NAME", "WSL_INTEROP",
+  "__CF_USER_TEXT_ENCODING",
+  "USER", "LOGNAME", "USERNAME", "SHELL",
+]);
+
+export function openBrowser(url: string, env: NodeJS.ProcessEnv, run: typeof spawn = spawn): void {
   const [cmd, args] =
     process.platform === "win32" ? ["rundll32", ["url.dll,FileProtocolHandler", url]] : process.platform === "darwin" ? ["open", [url]] : ["xdg-open", [url]];
+  const safe = Object.fromEntries(Object.entries(env).filter(([n]) => BROWSER_ENV.has(n.toUpperCase()) && forwardBlockReason(n) === null));
   try {
-    spawn(cmd, args, { detached: true, stdio: "ignore", windowsHide: true }).on("error", () => {}).unref();
+    run(cmd, args, { detached: true, stdio: "ignore", windowsHide: true, env: safe }).on("error", () => {}).unref();
   } catch {
     /* 링크는 이미 화면에 찍었다 */
   }
@@ -60,7 +76,7 @@ export async function daemonMain(group: string, rest: readonly string[], io: Io,
     }
     const link = linkFor(home, io.env, info, str(p.flags.as));
     show(p.flags.json === true, { url: info.url, login: link }, `브라우저에서 여세요(한 번 쓰는 링크, 10분):\n  ${link}`);
-    if (p.flags.print !== true && p.flags.json !== true) openBrowser(link);
+    if (p.flags.print !== true && p.flags.json !== true) openBrowser(link, io.env);
     return EXIT.ok;
   }
 
@@ -102,7 +118,7 @@ export async function daemonMain(group: string, rest: readonly string[], io: Io,
     }
     const link = linkFor(home, io.env, already);
     show(json, { already: true, url: already.url, login: link, pid: already.pid }, `이미 떠 있다: ${already.url}\n로그인 링크(한 번 쓰는 링크): ${link}`);
-    if (p.flags.open === true) openBrowser(link);
+    if (p.flags.open === true) openBrowser(link, io.env);
     return EXIT.ok;
   }
 
@@ -126,7 +142,7 @@ export async function daemonMain(group: string, rest: readonly string[], io: Io,
       if (info !== null && info.pid === child.pid) {
         const link = linkFor(home, io.env, info);
         show(json, { url: info.url, login: link, pid: info.pid, log: logFile }, `Orbit 이 떴다(뒤에서): ${info.url}\n로그인 링크(한 번 쓰는 링크, 10분): ${link}\n로그: ${logFile}\n내리기: orbit down`);
-        if (p.flags.open === true) openBrowser(link);
+        if (p.flags.open === true) openBrowser(link, io.env);
         return EXIT.ok;
       }
       if (child.exitCode !== null) break;
@@ -140,7 +156,7 @@ export async function daemonMain(group: string, rest: readonly string[], io: Io,
   else {
     const link = loginLink(d.app, d.info, localPerson(d.app));
     show(json, { url: d.info.url, login: link, pid: d.info.pid }, `Orbit 이 떴다: ${d.info.url}\n로그인 링크(한 번 쓰는 링크, 10분): ${link}\n끄기: Ctrl+C 또는 다른 창에서 orbit down`);
-    if (p.flags.open === true) openBrowser(link);
+    if (p.flags.open === true) openBrowser(link, io.env);
   }
   const onSignal = (): void => void d.stop("신호");
   process.once("SIGINT", onSignal);

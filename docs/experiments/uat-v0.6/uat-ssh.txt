@@ -1,0 +1,8 @@
+✓ ssh 장소: uat-ssh (exl-mv9ks71e-80e6793a) · 격리=false
+✓ 검진: ok=true ·  ["격리 아님 — 두뇌만 원격에서 돌고 검사는 이 PC 에서 돈다"]
+✓ 두뇌 프로필 claude-ssh(location=uat-ssh)
+… 맡김: run run-mv9ktfnp-9c578ec6 running
+✓ ssh 장소에서 claude: 25초 · run=succeeded · 결과="후보 38e820767986 · 검사 PASS · 결정 카드 v1 — 후보 작업공간(worktree)은 보안 샌드박스가 아니다 — 두뇌는 내 OS 계정 권한으로 돈다"
+   사용량: {"in":8,"out":1485,"cacheRead":26137,"cacheWrite":4927} · 오류=
+   일감 상태=undefined · 위임=null
+SSH_BRAIN_DONE fail=0

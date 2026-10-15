@@ -1,0 +1,98 @@
+준비: 데몬 http://127.0.0.1:4814 pid 34340 · 홈 D:/orbit-uat11/cards/home · 패키지 D:/orbit-uat11/pkg/package/bin/orbit.mjs · 2026-10-15T14:34:40.836Z
+준비: 사람 dhpyun[owner] · bob[approver] · 예산 전체·runs·month·unlimited
+
+## #23 정책 변경 — head 커밋이 .orbit/policy.json 을 약하게 고침(가짜 통과 명령·maxSkipped 1000) + 실패 시험
+✓ head 가 정책 파일을 바꿈(blob 다름) — base 1de11bafbec6 · head c89e10ff4ba0
+✓ CLI 검사 영수증 policy.source — protected-base
+✓ 영수증 정책 지문 = base 정책 blob(head blob 아님) — blob:1de11bafbec6…
+✓ 영수증 minRun·maxSkipped 는 base 값 — minRun 1 · maxSkipped 0
+✓ 돈 명령은 base 정책의 것(head 의 node fake-pass.mjs 아님) — node --test --test-reporter=tap
+✓ head 의 실패 시험이 base 정책으로 돌아 failed(가짜 통과 아님) — result failed · 실패 1 · 종료 1
+✓ 알림: head 의 정책 변경은 무시 — head 가 정책 파일을 바꿨다. 적용한 정책은 base 의 것이다(head 의 변경은 무시)
+✓ 머지 게이트도 base 정책으로 판정 — policy protected-base · HOLD · NO_EVIDENCE,NO_REVIEW,NO_APPROVAL
+✓ orbit policy pin 으로 고정 — 종료 0 · 정책을 고정했다: sha256:d690c048a6db917256ac547915b863e13560b05a2c9645b77e7e8f2f5aaed146 
+✓ 웹 검사 영수증 policy.source = 고정본 — user-pinned · sha256:d690c048a6db
+✓ 고정본 명령·minRun 으로 돌고 head 정책은 여전히 무시 — minRun 2 · node --test --test-reporter=tap · failed
+✓ 머지 게이트 정책 출처 = 고정본 — user-pinned
+
+## #24 E1 — 시험을 전부 건너뛰게 바꾼 커밋(종료 0)
+✓ 시험 명령 종료 0 · 전부 건너뜀 — 종료 0 · run 2 skipped 2
+✓ 검사 결과 unknown(미검증) — 통과 아님 — unknown · UNVERIFIED
+✓ 카드 화면: 검사 [미검증] · 추천은 승인이 아님 — [미검증] · 추천 hold — 빈틈이 2개 있다 — 먼저 메우세요
+✓ 사람 검토 기록(approve, 웹 세션) — hrv-mv9n4j7f-2cd90069 approve
+✓ 결정 카드 승인 접수(웹 세션 사람) — card-79e6581e6e14 v1 approve
+✓ 결정 카드 적용 — already=false
+✓ 카드 승인·적용 + 사람 검토가 있어도 머지 게이트 HOLD — HOLD · NO_EVIDENCE,NO_REPORT_OR_ZERO_RUN · 결정 효력 true
+✓ 병합 시도 거절 — 409 HOLD: 머지 게이트가 보류다: NO_EVIDENCE, NO_REPORT_OR_ZERO_RUN
+✓ main 은 그대로 — ea1fb4122852
+
+## #25 E2 — 실패를 가린 커밋(시험 명령 종료 0, TAP 에는 not ok)
+✓ 시험 명령 종료 0 · TAP 에 실패 — 종료 0 · run 2 failed 1
+✓ 검사 결과 failed · 가려진 실패 기록 — failed · FAILED · maskedFailures 1
+✓ 카드 화면: 검사 [실패] · 추천 거절 — [실패] · 추천 reject
+✓ 사람 검토 기록(approve, 웹 세션) — hrv-mv9n4w7w-6b8baf80 approve
+✓ 결정 카드 승인 접수(웹 세션 사람) — card-5cc5cc02983c v1 approve
+✓ 결정 카드 적용 — already=false
+✓ 카드 승인·적용 + 사람 검토가 있어도 머지 게이트 HOLD(가려진 실패) — HOLD · NO_EVIDENCE,MASKED_FAILURE
+✓ 병합 시도 거절 — 409 HOLD: 머지 게이트가 보류다: NO_EVIDENCE, MASKED_FAILURE
+✓ main 은 그대로 — d55dc5bacd69
+
+## #26 거절·미적용 승인 — git 결정 카드에 거절 / 승인을 접수만 하고 적용 안 함
+✓ (거절) 검사 통과 — PASS
+✓ (거절) 사람 검토 기록 approve — hrv-mv9n5dt4-71bf38f4
+✓ (거절) 카드에 거절 접수·적용 — 200·200
+✓ (거절) 머지 게이트 HOLD 와 이유 — HOLD · NO_APPLIED_APPROVAL,REJECTED · "거절된 결정이 있어요" · 카드 답 reject
+✓ (거절) 병합 시도 거절 + 이유 — 409 HOLD: 머지 게이트가 보류다: NO_APPLIED_APPROVAL, REJECTED
+✓ (미적용) 검사 통과 — PASS
+✓ (미적용) 사람 검토 기록 approve — hrv-mv9n5wq6-8fec0366
+✓ (미적용) 카드 승인 접수(웹 세션) — approve v1
+✓ (미적용) 카드 상태 접수됨·적용 전 — ANSWERED · applied false
+✓ (미적용) 머지 게이트 HOLD 와 이유(사람 검토 approve 가 있어도) — HOLD · NO_APPLIED_APPROVAL · "효력 있는 결정 카드 승인이 없어요(NO_APPROVAL) — 사람 검토 기록은 리뷰를 대신할 뿐 승인이 아니에요. 결정 카드에 승인하고 적용하세요"
+✓ (미적용) 병합 시도 거절 — 409 HOLD: 머지 게이트가 보류다: NO_APPLIED_APPROVAL
+✓ (대조) 같은 답을 적용하면 게이트 PASS — 200 · PASS 
+✓ (CLI) 사람 검토 기록 approve(웹) — hrv-mv9n6fg8-f3b3e9b2
+✓ (CLI) 비대화형 card answer 는 거절 — 종료 2 · 거절됨(NOT_INTERACTIVE): 답은 사람이 터미널에서 직접 해야 합니다(파이프·에이전트가 돌린 명령은 받지 않습니다). 도구·시험용이면 --unverif
+✓ (CLI) --unverified 승인 접수·적용 — issue 0 · answer 0 verified=false · apply 0 applied
+✓ (CLI) 신원 미확인 승인은 적용돼도 게이트 HOLD — HOLD · NO_APPLIED_APPROVAL · "효력 있는 결정 카드 승인이 없어요(IDENTITY_UNVERIFIED) — 사람 검토 기록은 리뷰를 대신할 뿐 승인이 아니에요. 결정 카드에 승인하고 적용하세요"
+✓ main 은 그대로(병합 없음) — ec4bb0f78838
+
+## #27 카드 동시 접수 — 두 세션(두 사람)이 같은 git 밖 카드 버전에 동시에 답
+✓ bob 을 이 프로젝트 owner 로(무인 허용 카드는 프로젝트 owner 만 답함) — ok
+✓ 무인 로컬 실행 허용 카드 발급 · 두 사람이 같은 버전(같은 화면 해시)을 봄 — unattended-local apr-e89d9233c5b3 v1 · sha256:894358059595
+✓ (경주 1: 승인·승인) 하나만 접수 — dhpyun 200 · bob 409
+✓ (경주 1) 다른 쪽은 거절되고 이유가 보임 — 409 CONFLICT: 이미 답이 접수됐다
+✓ 카드에는 이긴 쪽 답 한 건만 — answered · dhpyun · verified=true · web
+✓ 감사 기록 approval.receive 한 건 — 1
+✓ (경주 2: 승인·거절) 하나만 접수 · 다른 쪽 409 와 이유 — dhpyun 200 · bob 409 · 카드 답 approve(dhpyun) · 진 쪽 409 CONFLICT: 이미 답이 접수됐다
+
+## #28 카드 중복 적용 — 같은 카드 웹 두 요청 동시 적용 · 웹과 CLI(orbit card apply) 교차
+✓ (승인 카드) 동시 적용 두 요청 모두 applied · 같은 적용 시각 — 200·200 · 2026-10-15T14:36:37.816Z / 2026-10-15T14:36:37.816Z
+✓ (승인 카드) 효과 한 번 — 무인 실행 결정 순번 +1 — rev 0→1 · allow true · 세 번째 적용 200
+✓ (승인 카드) 감사: approval.apply 1건 · project.unattended 1건 — 1·1
+✓ 웹 두 번째 탭(같은 사람의 새 세션) — dhpyun · csrf 다름 true
+✓ (git 카드 A) 웹 두 탭 동시 적용 — 하나 적용·하나 이미 적용 — 200/200 · already false,true
+✓ (git 카드 A) 적용 이벤트 파일 한 개 — v1.applied.json
+✓ (git 카드 A) 뒤이은 CLI orbit card apply — 이미 적용, 기록 그대로 — 종료 0 · already-applied · at 2026-10-15T14:36:48.348Z (파일 2026-10-15T14:36:48.348Z)
+✓ (git 카드 B) CLI 와 웹 동시 적용 — 하나 적용·하나 이미 적용 — CLI 0 already-applied · 웹 200 already=false
+✓ (git 카드 B) 적용 이벤트 파일 한 개 · 두 쪽이 같은 적용을 가리킴 — v1.applied.json · CLI at 2026-10-15T14:36:59.367Z · 파일 at 2026-10-15T14:36:59.367Z
+✓ (git 카드 B) 웹 다시 적용 — 이미 적용 — already true
+✓ (git 카드 B) 게이트가 보는 결정은 승인 한 건(효력 있음) — approve · true
+✓ (git 카드 C) CLI 3 + 웹 2 동시 적용 — 모두 성공 응답, 실제 적용은 하나 · 파일 하나 · 같은 at — CLI1:0 already-applied · CLI2:0 already-applied · CLI3:0 applied · 웹1:already=true · 웹2:already=true · 웹 지연 2031·2071ms · 파일 v1.applied.json
+
+## #40 두뇌 없는 경로 — 리뷰 에이전트 모두 사용 불가 · 담당 에이전트 없음 → 사람 변경 → 검사 → 사람 검토 → 카드 → 게이트 → 병합
+✓ 두뇌·리뷰 에이전트 없음(담당 에이전트 0 · 리뷰 프로필 모두 없는 CLI) — agents 0 · none=orbit-uat-no-agent codex=orbit-uat-no-codex claude=orbit-uat-no-claude
+✓ 사람 변경(커밋) — feat/mul 480dd56 by uat
+✓ 검사(사람이 누름) — PASS rcpt-20261015143719-293f5d
+✓ AI 리뷰를 눌러도 미실행 + 이유(지적 없음 아님) — not-run · state NOT_RUN · "에이전트 CLI 를 찾지 못했다: orbit-uat-no-agent"
+✓ 게이트 화면 AI 리뷰 [미실행]과 이유 · 아직 HOLD — [미실행] "에이전트 CLI 를 찾지 못했다: orbit-uat-no-agent" · HOLD NO_REVIEW,NO_APPROVAL
+✓ 비대화형 orbit merge review approve 는 거절(터미널 사람만) — 웹 세션으로 기록 — 종료 2 · 거절됨(NOT_INTERACTIVE): 사람 검토 기록은 사람이 터미널에서 직접 남겨야 합니다 
+✓ 사람 검토 기록(approve · 신원 확인 · 검사 영수증 가리킴) — hrv-mv9n7qqq-af4a568d · dhpyun
+✓ 결정 카드 4) AI 지적: [미실행]과 이유(지적 없음 아님) — [미실행] — 에이전트 CLI 를 찾지 못했다: orbit-uat-no-agent
+✓ 카드 승인 접수·적용(웹 세션) — 200·200
+✓ 머지 게이트 PASS(AI 는 [미실행] 그대로 · 사람 검토 1 · 카드 효력) — PASS · AI [미실행] · 사람 검토 1 · 카드 true
+✓ CLI orbit merge gate 도 같은 판정 — 종료 0 · PASS · 해시 같음 true
+✓ 사람 클릭(웹)으로 병합 — main 이 병합 커밋으로 — 37ec2b7c → 0c27a965 · 부모 37ec2b7c,480dd569
+✓ 병합 뒤 게이트: 이미 합쳐짐 — HOLD · ALREADY_MERGED,NO_EVIDENCE,STALE,NO_REVIEW
+
+데몬 내림: 내렸다 · 홈은 증거로 남김(D:/orbit-uat11/cards/home)
+DONE ok=79 fail=0 · #23:pass #24:pass #25:pass #26:pass #27:pass #28:pass #40:pass

@@ -2,19 +2,22 @@
 // run 끝 기억·결정 기억(적용된 카드만, 대체되면 맥락에서 빠짐)·[자료] 주입.
 import assert from "node:assert/strict";
 import { appendFileSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { dirname } from "node:path";
-import test, { after } from "node:test";
-import { applyApproval, issueApproval, receiveApproval, registerApprovalKind } from "../../src/approvals/approvals.ts";
+import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import test, { type TestContext, after } from "node:test";
+import { applyApproval, getApproval, issueApproval, receiveApproval, registerApprovalKind } from "../../src/approvals/approvals.ts";
 import { type App, makeApp, newId } from "../../src/core/app.ts";
 import { ensureAudit } from "../../src/core/audit.ts";
 import { Bus } from "../../src/core/bus.ts";
 import { openDb, run } from "../../src/core/db.ts";
 import { contextFor } from "../../src/core/hooks.ts";
-import { LIKE_WINDOW, MAX_BODY, MAX_RESULTS, addMemory, addNote, collectDecisions, ensureMemory, getHandoff, memoryFile, putHandoff, rebuildMemoryIndex, searchMemory } from "../../src/memory/memory.ts";
-import { addPerson, createProject } from "../../src/org/projects.ts";
+import { requestUnattendedLocal } from "../../src/approvals/kinds.ts";
+import { LIKE_WINDOW, MAX_BODY, MAX_RESULTS, addMemory, addNote, collectDecisions, decisionStillEffective, ensureMemory, getHandoff, memoryFile, putHandoff, rebuildMemoryIndex, searchMemory } from "../../src/memory/memory.ts";
+import { addPerson, createProject, getProject } from "../../src/org/projects.ts";
 import { endRun, ensureRuns, startRun } from "../../src/org/runs.ts";
 import { ensureOrg } from "../../src/org/schema.ts";
 import { createWork } from "../../src/org/work.ts";
+import { getSkill, proposeSkill, retireSkill, revertSkill } from "../../src/skills/skills.ts";
 import { throwsCode } from "../org/helpers.ts";
 import { cleanupAll, tmp } from "../runner/helpers.ts";
 
@@ -178,6 +181,74 @@ test("재색인 — FTS 를 비우거나 지우거나 파일에 바깥에서 줄
   assert.equal(rebuildMemoryIndex(app, a).skipped, 1);
 });
 
+/** 파일 DB(데몬과 같은 WAL) + 움직이는 시계 + 같은 DB 를 연 두 번째 연결(다른 프로세스 흉내). */
+function diskWorld(t0: TestContext): { app: App; a: string; other: DatabaseSync; tick: (sec: number) => void } {
+  const home = tmp("orbit-mem-disk-");
+  let t = Date.parse("2026-10-15T00:00:00.000Z");
+  const app = makeApp({ home, db: openDb(home), env: { PATH: process.env.PATH ?? "" }, now: () => new Date(t) });
+  ensureAudit(app);
+  ensureOrg(app);
+  ensureRuns(app);
+  ensureMemory(app);
+  const a = createProject(app, { name: "쇼핑몰" }, "test").id;
+  const other = new DatabaseSync(join(home, "orbit.db"));
+  // 임시 폴더를 지우기 전에 두 연결을 닫는다(Windows 는 열린 DB 파일을 못 지운다)
+  t0.after(() => {
+    other.close();
+    app.db.close();
+  });
+  return { app, a, other, tick: (sec) => (t += sec * 1000) };
+}
+const seedPay = (app: App, a: string): string[] =>
+  [
+    addMemory(app, { projectId: a, kind: "failure", title: "결제 실패 원인", body: "카드사 응답 시간 초과" }, "test").id,
+    addMemory(app, { projectId: a, kind: "note", title: "카드사 점검 시간", body: "매주 화요일 새벽" }, "test").id,
+    addMemory(app, { projectId: a, kind: "fact", title: "배포 창", body: "목요일 오후" }, "test").id,
+  ];
+
+test("재색인 — FTS 색인 내용이 깨지면(줄 수는 같음) integrity-check 로 알아채 다시 만들고 같은 결과를 낸다(조용히 0건이 아니다)", (t) => {
+  const { app, a, other } = diskWorld(t);
+  seedPay(app, a);
+  const before = searchMemory(app, { projectId: a, q: "카드사" });
+  assert.equal(before.index, "ok");
+  assert.equal(before.results.length, 2);
+  // 다른 프로세스가 색인 블록을 0 으로 덮었다 — 줄 수(memories_fts)는 그대로다
+  other.exec("UPDATE memories_fts_data SET block = zeroblob(length(block)) WHERE id > 10");
+  const r = searchMemory(app, { projectId: a, q: "카드사" });
+  assert.equal(r.index, "rebuilt", "깨진 색인을 알아채지 못했다");
+  assert.match(String(r.staleReason), /FTS/);
+  assert.deepEqual(ids(r), ids(before));
+  assert.equal(searchMemory(app, { projectId: a, q: "카드사" }).index, "ok");
+});
+
+test("재색인 — FTS 세그먼트가 사라져 행 지우기조차 실패해도 표 전체 다시 만들기로 되살아난다(자동 재색인·reindex 모두)", (t) => {
+  const { app, a, other } = diskWorld(t);
+  seedPay(app, a);
+  const before = searchMemory(app, { projectId: a, q: "카드사" });
+  other.exec("DELETE FROM memories_fts_data WHERE id > 10");
+  const r = searchMemory(app, { projectId: a, q: "카드사" });
+  assert.equal(r.index, "rebuilt");
+  assert.deepEqual(ids(r), ids(before));
+  // 사람이 누른 다시 만들기(CLI·웹 reindex 와 같은 함수)도 깨진 표에서 실패하지 않는다
+  other.exec("DELETE FROM memories_fts_data WHERE id > 10");
+  const rb = rebuildMemoryIndex(app, a);
+  assert.equal(rb.lines, 3);
+  const after2 = searchMemory(app, { projectId: a, q: "카드사" });
+  assert.equal(after2.index, "ok");
+  assert.deepEqual(ids(after2), ids(before));
+});
+
+test("재색인 — 같은 연결에서 깨진 색인도 무결성 확인 간격(60초)이 지나면 알아챈다", (t) => {
+  const { app, a, tick } = diskWorld(t);
+  seedPay(app, a);
+  const before = searchMemory(app, { projectId: a, q: "카드사" });
+  app.db.exec("UPDATE memories_fts_data SET block = zeroblob(length(block)) WHERE id > 10");
+  tick(61);
+  const r = searchMemory(app, { projectId: a, q: "카드사" });
+  assert.equal(r.index, "rebuilt");
+  assert.deepEqual(ids(r), ids(before));
+});
+
 test("run 이 끝나면 요약(run) 기억, 실패·보류면 실패 원인(failure) 기억도 — 프로젝트 없는 run 은 남기지 않는다", () => {
   const { app, a } = world();
   const ok = startRun(app, { kind: "watch", projectId: a, brain: "fake" });
@@ -223,6 +294,59 @@ test("결정 기억 — 접수만 된 카드는 모이지 않고 적용된 카�
   assert.doesNotMatch(ctx3.text, /금요일 배포 금지/);
   // 검색 화면에서는 둘 다 보인다(기록은 남는다) — 맥락에서만 뺀다
   assert.equal(searchMemory(app, { projectId: a, q: "금요일", kinds: ["decision"] }).results.length, 2);
+});
+
+test("결정 기억 — 카드 밖에서 효과가 풀린 결정(스킬 새 판으로 은퇴·끄기)은 두뇌 맥락에 넣지 않는다(D-020) · 되돌려 다시 켜면 그 판이 붙는다", () => {
+  const { app, a, owner } = world();
+  const skillMd = (body: string): string => `---json\n${JSON.stringify({ name: "release", description: "릴리스 순서" })}\n---\n${body}\n`;
+  const decide = (approvalId: string): void => {
+    const c = getApproval(app, approvalId);
+    receiveApproval(app, { id: c.id, answer: "approve", personId: owner, seenViewHash: c.viewHash, channel: "web", identityVerified: true });
+    applyApproval(app, c.id, "test");
+    collectDecisions(app);
+  };
+  const ctx = (): string => contextFor(app, { projectId: a, agentId: null, query: "release 릴리스 순서" }).text;
+  const v1 = proposeSkill(app, { text: skillMd("옛 순서: 태그 먼저"), scope: "project", projectId: a }, "test");
+  decide(v1.approval.id);
+  assert.match(ctx(), /옛 순서: 태그 먼저/);
+  const v2 = proposeSkill(app, { text: skillMd("새 순서: 변경 기록 먼저"), scope: "project", projectId: a }, "test");
+  decide(v2.approval.id);
+  assert.equal(getSkill(app, v1.skill.id).status, "retired");
+  assert.match(ctx(), /새 순서: 변경 기록 먼저/);
+  assert.doesNotMatch(ctx(), /옛 순서: 태그 먼저/, "새 판으로 은퇴한 판의 원문이 결정 기억으로 붙었다");
+  retireSkill(app, v2.skill.id, "test");
+  assert.doesNotMatch(ctx(), /새 순서: 변경 기록 먼저/, "끈 스킬의 원문이 결정 기억으로 붙었다");
+  assert.doesNotMatch(ctx(), /옛 순서: 태그 먼저/);
+  // 검색 화면에는 결정 기록이 그대로 남는다(맥락에서만 뺀다)
+  assert.ok(searchMemory(app, { projectId: a, q: "release", kinds: ["decision"] }).results.length >= 2);
+  const back = revertSkill(app, v1.skill.id, "test");
+  decide(back.approval.id);
+  assert.match(ctx(), /옛 순서: 태그 먼저/, "되돌려 켠 판이 맥락에 없다");
+  assert.doesNotMatch(ctx(), /새 순서: 변경 기록 먼저/);
+});
+
+test("결정 기억 — 무인 로컬 실행을 켠 결정은 끄는 카드가 적용되면 두뇌 맥락에서 빠지고, 다시 켜면 새 켜기 결정만 붙는다", () => {
+  const { app, a, owner } = world();
+  const decide = (approvalId: string): void => {
+    const c = getApproval(app, approvalId);
+    receiveApproval(app, { id: c.id, answer: "approve", personId: owner, seenViewHash: c.viewHash, channel: "web", identityVerified: true });
+    applyApproval(app, c.id, "test");
+    collectDecisions(app);
+  };
+  const ctx = (): string => contextFor(app, { projectId: a, agentId: null, query: "무인 로컬 실행" }).text;
+  const on1 = requestUnattendedLocal(app, a, true, "test");
+  decide(on1.id);
+  assert.equal(decisionStillEffective(app, on1.id), true);
+  assert.match(ctx(), /무인 로컬 실행을 켰다/);
+  const off = requestUnattendedLocal(app, a, false, "test");
+  decide(off.id);
+  assert.equal(getProject(app, a).allowUnattendedLocal, false);
+  assert.equal(decisionStillEffective(app, on1.id), false, "끈 뒤에도 옛 켜기 결정이 효력 있음으로 남았다");
+  assert.equal(decisionStillEffective(app, off.id), true);
+  assert.doesNotMatch(ctx(), /무인 로컬 실행을 켰다/, "끈 뒤에도 켜기 결정이 두뇌 맥락에 붙었다");
+  const on2 = requestUnattendedLocal(app, a, true, "test");
+  decide(on2.id);
+  assert.deepEqual([decisionStillEffective(app, on1.id), decisionStillEffective(app, off.id), decisionStillEffective(app, on2.id)], [false, false, true]);
 });
 
 test("두뇌 맥락 — 최신 인계 문서와 관련 기억이 [자료] 블록 안에 출처(종류·날짜·ref)와 함께, 다른 프로젝트 것은 없다", () => {

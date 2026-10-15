@@ -176,10 +176,11 @@ export type CardState = {
   view?: CardView;
   viewHash?: string;
   head?: string;
+  base?: string;
   versions?: CardVersion[];
   latest?: number;
   invalid?: string[];
-  others?: { cardId: string; version: number; state: string; answer: string | null; tree: string; head: string; at: string }[];
+  others?: { cardId: string; version: number; state: string; answer: string | null; tree: string; head: string; base: string; at: string }[];
 };
 
 export type ProjectDetail = { project: Project; agents: Agent[]; runs: Run[]; work: WorkItem[]; approvals: Approval[] };

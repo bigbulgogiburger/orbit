@@ -2,7 +2,7 @@
 // run 끝 듣기·틱 작업은 하나의 오류가 나머지를 막지 않는다. 같은 이름을 두 번 등록하면 거절한다.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { REQUIRED_ADMISSIONS, admit, contextFor, hasAdmission, emitRunEnded, onRunEnded, registerAdmission, registerContext, registerTickTask, registerWorker, runTickTasks, workerOf } from "../../src/core/hooks.ts";
+import { REQUIRED_ADMISSIONS, admit, awaitPending, contextFor, hasAdmission, emitRunEnded, onRunEnded, pendingCount, registerAdmission, registerContext, registerPending, registerTickTask, registerWorker, runTickTasks, workerOf } from "../../src/core/hooks.ts";
 import { orgApp } from "../org/helpers.ts";
 
 // 등록부는 모듈 전역이다(이 파일은 따로 된 프로세스에서 돈다). 시험마다 다른 이름을 쓰고, 등록 순서대로 쌓인다는 점을 이용한다.
@@ -157,4 +157,34 @@ test("contextFor: 조각 사이 줄바꿈·잘림 안내까지 합쳐 결과 전
     assert.ok(Buffer.byteLength(c.text) <= cap, `상한 ${cap} 에 ${Buffer.byteLength(c.text)}바이트`);
     assert.equal(c.truncated, true, `상한 ${cap}`);
   }
+});
+
+test("기다릴 일(pending): 기다리는 사이 새로 생긴 일까지 기다리고, 하나가 거절되거나 목록 함수가 던져도 나머지를 기다린다 · 같은 이름은 거절", async () => {
+  const live = new Set<Promise<unknown>>();
+  const track = (p: Promise<unknown>): Promise<unknown> => {
+    const q = p.finally(() => live.delete(q));
+    live.add(q);
+    return q;
+  };
+  registerPending("t-pending", () => [...live]);
+  registerPending("t-pending-throws", () => {
+    throw new Error("목록을 못 줌");
+  });
+  assert.throws(() => registerPending("t-pending", () => []), /같은 이름/);
+  assert.equal(pendingCount(), 0);
+  assert.equal(await awaitPending(), 0);
+  const order: string[] = [];
+  // 첫 일이 끝나면서 둘째 일을 시작한다 — 둘째까지 기다려야 한다.
+  track(
+    new Promise((r) => setTimeout(r, 20)).then(() => {
+      order.push("first");
+      track(new Promise((r) => setTimeout(r, 20)).then(() => order.push("second")));
+    }),
+  );
+  track(Promise.reject(new Error("거절된 일")));
+  assert.equal(pendingCount(), 2);
+  const n = await awaitPending();
+  assert.deepEqual(order, ["first", "second"]);
+  assert.equal(n, 3);
+  assert.equal(pendingCount(), 0);
 });

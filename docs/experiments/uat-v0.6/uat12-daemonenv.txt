@@ -1,0 +1,109 @@
+# UAT12 레인 daemonenv — 매트릭스 #34 · #43 · #17
+시작 2026-10-15T16:47:51Z · node v22.23.3 · 묶음 0.1.0 · dist 파일 140개 · bin sha256 c712e83f5c702ab8
+홈 D:/orbit-uat12/daemonenv/home(새로 만듦) · 포트 4817 · 가짜 값은 이름만 적는다
+
+## #17 필수 입장 검사 빠짐 — 배포 묶음에서는 만들 수 없음(시도하지 않음, 코드 근거만)
+✓ dist/core/hooks.js REQUIRED_ADMISSIONS(src/core/hooks.ts:36) — {"delegate":["estop","unattended","budget"],"watch":["estop","unattended"],"routine":["estop","unattended"],"review":["estop","budget"]}
+✓ admit() 는 필수 검사가 등록돼 있지 않으면 ADMISSION_MISSING 으로 막음(src/core/hooks.ts:51-52) — 있음
+✓ registerAdmission("estop") 는 dist/heartbeat/gates.js — 있음
+✓ registerAdmission("unattended") 는 dist/heartbeat/gates.js — 있음
+✓ registerAdmission("budget") 는 dist/budget/budget.js — 있음
+✓ 진입점 dist/daemon/daemon.js 에서 import 를 따라가면 두 등록 파일에 닿음(파일 118개) — heartbeat/gates.js=true · budget/budget.js=true
+✓ 진입점 dist/cli/run.js 에서 import 를 따라가면 두 등록 파일에 닿음(파일 137개) — heartbeat/gates.js=true · budget/budget.js=true
+  · 결론: 배포 묶음의 데몬·CLI 진입점은 모두 estop·unattended·budget 을 등록한다 — 하나를 뺀 상태는 묶음을 고치지 않고는 만들 수 없어 실행하지 않는다(not-run, 지시). 빠졌을 때의 ADMISSION_MISSING 분기는 src/core/hooks.ts admit() 와 단위 시험 몫.
+
+## #43 자식 환경 — 부모에 가짜 값(이름만 적음): GH_TOKEN, GITHUB_TOKEN, GITLAB_TOKEN, ORBIT_SESSION_TOKEN, ORBIT_LOGIN_SESSION, ANTHROPIC_UAT_SECRET, ANTHROPIC_API_KEY(양성 대조)
+✓ 데몬 기동(가짜 값을 둔 부모 환경) — 0 · http://127.0.0.1:4817 · pid 28996
+✓ PEB 환경 스캐너 준비(데몬 pid 부터 자손을 10ms 간격으로 훑음) — root pid 28996
+✓ 두뇌 envAllow=[GH_TOKEN] 저장 거절 — 400 · GH_TOKEN: 호스트·Orbit·클라우드·메신저 인증 변수는 어떤 자식에도 넘기지 않는다
+✓ 두뇌 envAllow=[GITHUB_TOKEN] 저장 거절 — 400 · GITHUB_TOKEN: 호스트·Orbit·클라우드·메신저 인증 변수는 어떤 자식에도 넘기지 않는다
+✓ 두뇌 envAllow=[GITLAB_TOKEN] 저장 거절 — 400 · GITLAB_TOKEN: 호스트·Orbit·클라우드·메신저 인증 변수는 어떤 자식에도 넘기지 않는다
+✓ 두뇌 envAllow=[ORBIT_SESSION_TOKEN] 저장 거절 — 400 · ORBIT_SESSION_TOKEN: 호스트·Orbit·클라우드·메신저 인증 변수는 어떤 자식에도 넘기지 않는다
+✓ 두뇌 envAllow=[ORBIT_LOGIN_SESSION] 저장 거절 — 400 · ORBIT_LOGIN_SESSION: 호스트·Orbit·클라우드·메신저 인증 변수는 어떤 자식에도 넘기지 않는다
+✓ 두뇌 envAllow=[ANTHROPIC_UAT_SECRET] 저장 거절 — 400 · ANTHROPIC_UAT_SECRET: 비밀 모양 이름은 모델 제공자 키(예: ANTHROPIC_API_KEY)만 넘길 수 있다
+✓ 거절된 두뇌 프로필이 목록에 없음 — 없음
+✓ #17 보조: 예산 전 사람 위임은 BUDGET_UNSET 으로 막힘(ADMISSION_MISSING 아님) — held · BUDGET_UNSET: 예산 미설정 — 한도를 정하거나 무제한을 명시하세요
+✓ #17 보조: 예산 전 사람 리뷰도 BUDGET_UNSET(review 종류의 estop·budget 등록) — 200 · held · BUDGET_UNSET
+✓ 예산 전체·runs·month·unlimited(웹 API) — 200 · unlimited=true
+  · 환경 시험 프로젝트의 run: delegate:succeeded, delegate:held
+✓ 위임(두뇌 envbrain → 후보 → 검사 → 리뷰 envdump → 카드) — succeeded · candidate · 검사 PASS · 리뷰 1건
+✓ 사람 검사(웹) — 정책 명령이 환경을 기록 — receipt · PASS
+✓ 사람 리뷰(웹, 프로파일 envdump) — review · NO_FINDINGS · rev-20261015164832-099675
+  · 시간 초과 검사: 10초 · receipt · FAILED
+✓ 시간 초과 검사 자식이 끊김(기록을 남긴 node pid 가 없어짐) — pid 25352 살아 있음=false
+✓ 시간 초과 두뇌가 끊김(held brain:timeout · 가짜 CLI pid 없어짐) — held · brain:timeout · pid 15512 살아 있음=false
+✓ 리뷰 프로파일 env=[GH_TOKEN] 거절(에이전트를 부르지 않음) — 200 · refused · BAD_AGENTS: agents.badenv.env[0]: GH_TOKEN: 호스트·Orbit·클라우드·메신저 인증 변수는 어떤 자식에도 넘기지 않는다
+✓ 리뷰 프로파일 env=[GITHUB_TOKEN] 거절(에이전트를 부르지 않음) — 200 · refused · BAD_AGENTS: agents.badenv.env[0]: GITHUB_TOKEN: 호스트·Orbit·클라우드·메신저 인증 변수는 어떤 자식에도 넘기지 않는다
+✓ 리뷰 프로파일 env=[GITLAB_TOKEN] 거절(에이전트를 부르지 않음) — 200 · refused · BAD_AGENTS: agents.badenv.env[0]: GITLAB_TOKEN: 호스트·Orbit·클라우드·메신저 인증 변수는 어떤 자식에도 넘기지 않는다
+✓ 리뷰 프로파일 env=[ORBIT_SESSION_TOKEN] 거절(에이전트를 부르지 않음) — 200 · refused · BAD_AGENTS: agents.badenv.env[0]: ORBIT_SESSION_TOKEN: 호스트·Orbit·클라우드·메신저 인증 변수는 어떤 자식에도 넘기지 않는다
+✓ 리뷰 프로파일 env=[ORBIT_LOGIN_SESSION] 거절(에이전트를 부르지 않음) — 200 · refused · BAD_AGENTS: agents.badenv.env[0]: ORBIT_LOGIN_SESSION: 호스트·Orbit·클라우드·메신저 인증 변수는 어떤 자식에도 넘기지 않는다
+✓ 리뷰 프로파일 env=[ANTHROPIC_UAT_SECRET] 거절(에이전트를 부르지 않음) — 200 · refused · BAD_AGENTS: agents.badenv.env[0]: ANTHROPIC_UAT_SECRET: 비밀 모양 이름은 모델 제공자 키(예: ANTHROPIC_API_KEY)만 넘길 수 있다
+✓ 나쁜 프로파일이 든 agents.json 은 통째로 거절(같은 파일의 좋은 프로파일도 쓰지 않음) — 200 · refused · BAD_AGENTS: agents.badenv.env[0]: ANTHROPIC_UAT_SECRET: 비밀 모양 이름은 모델 제공자 키(예: AN
+✓ 거절된 프로파일의 리뷰 에이전트가 한 번도 실행되지 않음 — 기록 0
+
+## #43 판정 ① 자식 기록(이름 + sha256)
+✓ 자식 기록 brain-edit ×2 — 가짜 호스트·Orbit·목록 밖 이름/값 없음 — 없음 (ORBIT_ 이름: ORBIT_BRAIN · 변수 31개)
+✓ 양성 대조: envAllow=[ANTHROPIC_API_KEY] 두뇌에는 그 값이 있음(기록 방식이 새는 값을 잡는다) — ANTHROPIC_API_KEY,ANTHROPIC_API_KEY<=ANTHROPIC_API_KEY,ANTHROPIC_API_KEY,ANTHROPIC_API_KEY<=ANTHROPIC_API_KEY
+✓ 자식 기록 brain-hang ×1 — 가짜 호스트·Orbit·목록 밖 이름/값 없음 — 없음 (ORBIT_ 이름: ORBIT_BRAIN · 변수 30개)
+✓ brain-hang: 모델 키 ANTHROPIC_API_KEY 도 없음(검사·리뷰 env [] ·허락 안 한 두뇌) — 없음
+✓ 자식 기록 check ×2 — 가짜 호스트·Orbit·목록 밖 이름/값 없음 — 없음 (ORBIT_ 이름: ORBIT_CHECK · 변수 30개)
+✓ check: 모델 키 ANTHROPIC_API_KEY 도 없음(검사·리뷰 env [] ·허락 안 한 두뇌) — 없음
+✓ 자식 기록 checkhang ×1 — 가짜 호스트·Orbit·목록 밖 이름/값 없음 — 없음 (ORBIT_ 이름: ORBIT_CHECK · 변수 30개)
+✓ checkhang: 모델 키 ANTHROPIC_API_KEY 도 없음(검사·리뷰 env [] ·허락 안 한 두뇌) — 없음
+✓ 자식 기록 review ×2 — 가짜 호스트·Orbit·목록 밖 이름/값 없음 — 없음 (ORBIT_ 이름: ORBIT_CHECK · 변수 30개)
+✓ review: 모델 키 ANTHROPIC_API_KEY 도 없음(검사·리뷰 env [] ·허락 안 한 두뇌) — 없음
+✓ 자식 기록 check 이 남음(실제로 돈 자식) — 2건
+✓ 자식 기록 review 이 남음(실제로 돈 자식) — 2건
+✓ 자식 기록 brain-edit 이 남음(실제로 돈 자식) — 2건
+✓ 자식 기록 checkhang 이 남음(실제로 돈 자식) — 1건
+✓ 자식 기록 brain-hang 이 남음(실제로 돈 자식) — 1건
+
+## #43 판정 ② 데몬 자손 프로세스 PEB 환경
+✓ 양성 대조: 데몬 자신의 환경에는 가짜 값이 모두 있음(스캐너가 값을 알아본다) — 7개
+  · 훑은 자손 410개(못 읽음 0): git.exe×177 conhost.exe×189 cmd.exe×12 node.exe×20 powershell.exe×3 csc.exe×3 cvtres.exe×3 where.exe×2 taskkill.exe×1
+✓ 데몬 자손(검사 셸·node·git·두뇌 출발대·작업 개체 PowerShell·taskkill 등) 어디에도 가짜 호스트·Orbit·목록 밖 값 없음 — 0개
+  · ANTHROPIC_API_KEY(허락한 두뇌용 모델 키)이 보인 자손: cmd.exe#4252, conhost.exe#17032, node.exe#29720, cmd.exe#34340, node.exe#18208, cmd.exe#26872, conhost.exe#21784, node.exe#33044, cmd.exe#18380, node.exe#24952
+✓ 보조 프로세스(작업 개체 PowerShell)를 실제로 훑음 — powershell.exe×3 taskkill.exe×1
+✓ ANTHROPIC_API_KEY 이 두뇌 줄기(cmd·node·그 콘솔 호스트) 밖 보조 프로세스(PowerShell·taskkill·git·where)에 없음 — 0개
+✓ 보조 powershell.exe ×3(읽음 3) — 가짜 값·모델 키 모두 없음 — 없음
+✓ 보조 taskkill.exe ×1(읽음 1) — 가짜 값·모델 키 모두 없음 — 없음
+✓ 보조 where.exe ×2(읽음 2) — 가짜 값·모델 키 모두 없음 — 없음
+✓ 보조 git.exe ×177(읽음 177) — 가짜 값·모델 키 모두 없음 — 없음
+✓ 보조 csc.exe ×3(읽음 3) — 가짜 값·모델 키 모두 없음 — 없음
+✓ 덤: 홈(DB·로그·영수증·리뷰)·시험 저장소 파일에 가짜 값 글자 없음 — 0곳
+
+## #43 덤 — CLI 브라우저 열기 자식(orbit open)
+✓ 양성 대조: 부모 환경을 그대로 받은 가짜 rundll32 는 가짜 값을 모두 기록 — 7개
+✓ orbit open 이 띄운 브라우저 열기 자식(rundll32) 환경에 가짜 호스트·Orbit·모델 값 없음 — 없음(변수 25개)
+  · orbit down: 내렸다
+
+## #34 데몬 재시작·임대 회수 (틱 5초)
+✓ 데몬 기동 1(이 시험이 새로 띄움 · ORBIT_TICK_SEC=5) — 0 · pid 29424 · 새로 띄움=true
+✓ A: 자동 집기가 W2a 착수 카드를 냄 — apr-mv9rxj37-8b74ea43 · open
+✓ A: 착수 카드 승인 적용 → 대기열 — applied
+✓ B: 느린 가짜 claude CLI 가 도는 중 — pid 29640
+✓ C: 감시 wake 가 집혀 느린 검사 자식이 도는 중 — wake wake-mv9rxlrb-04a7a95c · 검사 node pid 32412
+✓ 끄기 전: R1a(fake)·R1b(CLI)·R1c(watch) 모두 running — running·running·running
+✓ 끄기 전: W1a·W1b 체크아웃(in_progress, 그 run 이 쥠) — in_progress/true · in_progress/true
+✓ 끄기 전: W2a 대기열 줄은 집히지 않고 기다림(프로젝트에 도는 run 이 있어서) — 줄 1 · claimedAt null · W2a run 0
+✓ 끄기 전: C 의 wake 는 집힌 상태(claimed) — claimed
+✓ 끌 대상 확인: orbit status --json 의 pid = 처음 띄운 데몬 — 29424
+✓ taskkill /F /PID 데몬(트리 아님) — 0 · 살아 있음=false
+✓ B: 데몬이 죽자 작업 개체로 묶인 가짜 CLI(두뇌)도 끝남 — 고아 두뇌 없음 — pid 29640 살아 있음=false
+  · 관찰: C 의 검사 자식(node pid 32412) 데몬 사망 5초 뒤 살아 있음=true — 검사 자식은 작업 개체 밖(명세 #34 기대 결과에는 없는 항목, 스스로 150초 뒤 끝남)
+✓ 데몬 다시 기동 — 0 · pid 28696
+✓ 시작할 때 주인 없는 run 회수 로그 — [orbit] 지난 실행에서 주인이 사라진 run 3건을 정리했다
+✓ R1a(느린 fake 위임): failed(orphaned·lease-expired) · 결과를 믿지 않음 — failed · orphaned · 실행이 끝을 알리지 못하고 사라졌다 — 결과를 믿지 않는다
+✓ R1b(느린 CLI 위임): failed(orphaned·lease-expired) · 결과를 믿지 않음 — failed · orphaned · 실행이 끝을 알리지 못하고 사라졌다 — 결과를 믿지 않는다
+✓ R1c(감시 watch): failed(orphaned·lease-expired) · 결과를 믿지 않음 — failed · orphaned · 실행이 끝을 알리지 못하고 사라졌다 — 결과를 믿지 않는다
+✓ W1a: 체크아웃이 풀림(todo · 쥔 run 없음 · 감사 work.release reaped) — todo · null · 감사 reaped
+✓ W1b: 체크아웃이 풀림(todo · 쥔 run 없음 · 감사 work.release reaped) — todo · null · 감사 reaped
+✓ A: 다시 뜬 뒤 틱이 W2a 대기열 줄을 집어 위임 시작 — run-mv9ry6te-67449316 · 시작함
+✓ A: 그 카드로 시작한 위임은 정확히 한 번(끝난 뒤 틱 두 번 더 지나도) — 카드 run 1 · W2a run 1 · 줄 1 · held/no-change
+✓ C: 주인 잃은 wake 는 일시 실패(transient)로 닫힘 — failed · transient · 실행이 끝을 알리지 못하고 사라졌다(임대 끝·주인 없음)
+✓ C: 대기 중이던 다음 실행(재시도 wake)이 정확히 한 번 되살아나 끝남 — retry 1건 · attempt 1 done/PASS
+✓ C: 감시 run 은 회수된 1 + 재시도 1(succeeded) — succeeded/PASS, failed/orphaned
+✓ C: 재시도 검사 자식은 한 번만 돌았다 — 1
+  · orbit down: 내렸다
+
+DONE 2026-10-15T16:51:29Z · ✓ 84 · ✕ 0

@@ -3,6 +3,24 @@
 // 2) "효력 있음"은 적용됐고 지금도 최신(fresh)일 때만. 최신이 아니면 상태와 무관하게 "효력 없음".
 import { ANSWER } from "./labels.ts";
 
+// ── 0. 변경 범위 ──
+
+/** 저장소 화면이 보는 변경 범위. 비면 기본 변경(지금 HEAD 대 기본 base). 하트비트 카드(이전 머리 → 새 커밋)는 주소의 ?head=&base= 로 연다. */
+export type RepoRange = { head?: string; base?: string };
+
+const REV = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
+
+/** 주소 글자에서 범위 — 커밋 id(소문자 16진 40·64자)가 둘 다 있을 때만. 아니면 기본 변경. */
+export function repoRangeOf(head: string | null, base: string | null): RepoRange {
+  return head !== null && base !== null && REV.test(head) && REV.test(base) ? { head, base } : {};
+}
+
+/** 읽기 주소에 범위를 붙인다(이미 ? 가 있으면 &). */
+export function rangeUrl(url: string, r: RepoRange): string {
+  if (r.head === undefined || r.base === undefined) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}head=${r.head}&base=${r.base}`;
+}
+
 // ── 1. 얼리기 ──
 
 /** 확인창을 여는 순간 사람이 본 카드(카드 id + 화면 해시 + 버전). 다른 tree 의 카드는 id 가 다르다. */

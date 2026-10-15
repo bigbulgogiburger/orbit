@@ -8,6 +8,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { after } from "node:test";
 import { fileURLToPath } from "node:url";
+import { openBrowser } from "../../src/cli/daemon.ts";
 import { EXIT, main } from "../../src/cli/main.ts";
 import { runningDaemon } from "../../src/daemon/client.ts";
 import { DAEMON_FILE, type Daemon, STOP_FILE, readDaemonFile, startDaemon } from "../../src/daemon/daemon.ts";
@@ -148,6 +149,23 @@ test("사용법: 하위 명령 없음·모르는 하위 명령·모르는 옵션
     assert.match(r.err, /orbit up/, `${args.join(" ")} 의 사용법이 없다`);
   }
   assert.equal(existsSync(join(home, DAEMON_FILE)), false, "사용법 오류인데 데몬이 떴다");
+});
+
+test("브라우저 열기(open·up --open): 여는 자식에게 호스트·Orbit 인증·모르는 비밀·모델 키 환경변수를 넘기지 않고, 화면 표시에 필요한 변수는 남긴다", () => {
+  const seen: { cmd: string; args: readonly string[]; env: NodeJS.ProcessEnv | undefined }[] = [];
+  const fake = (cmd: string, args: readonly string[], opts: { env?: NodeJS.ProcessEnv }) => {
+    seen.push({ cmd, args, env: opts.env });
+    const child = { on: () => child, unref: () => undefined };
+    return child;
+  };
+  // xdg-open 이 데스크톱을 알아보는 변수(KDE·GNOME·MATE·WSL)도 남긴다 — 빠지면 엉뚱한 여는 프로그램을 부른다
+  const keep = { PATH: "/bin", SystemRoot: "C:\\Windows", DISPLAY: ":0", XAUTHORITY: "/x", WAYLAND_DISPLAY: "w", DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/bus", BROWSER: "firefox", LANG: "ko_KR.UTF-8", XDG_CURRENT_DESKTOP: "KDE", KDE_SESSION_VERSION: "5", KDE_FULL_SESSION: "true", GNOME_DESKTOP_SESSION_ID: "this-is-deprecated", MATE_DESKTOP_SESSION_ID: "m", XDG_SESSION_DESKTOP: "KDE", WSL_DISTRO_NAME: "Ubuntu" };
+  // 비밀 모양이 아닌 이름의 비밀(DB_PASS·MYSQL_PWD·자격증명 든 프록시)과 모르는 이름도 — 허용 목록 밖은 넘기지 않는다
+  const drop = { GH_TOKEN: "t", github_token: "t", ORBIT_SESSION: "s", ANTHROPIC_API_KEY: "k", OPENAI_API_KEY: "k", HF_TOKEN: "k", SLACK_BOT_TOKEN: "s", MY_SECRET: "s", DATABASE_URL: "u", AWS_PROFILE: "p", DB_PASS: "p", mysql_pwd: "p", HTTPS_PROXY: "http://u:p@proxy:8080", NODE_OPTIONS: "--require x", SOME_TOOL_CONFIG: "c" };
+  openBrowser("http://127.0.0.1:4747/login#once", { ...keep, ...drop }, fake as unknown as typeof spawn);
+  assert.equal(seen.length, 1, "브라우저를 열지 않았다");
+  assert.ok(seen[0]?.args.includes("http://127.0.0.1:4747/login#once"));
+  assert.deepEqual(Object.keys(seen[0]?.env ?? {}).sort(), Object.keys(keep).sort(), "여는 자식의 환경이 부모 그대로이거나 필요한 변수를 뺐다");
 });
 
 test("status·open·down: 떠 있지 않으면 status 1·open 2·down 0, 죽은 pid 의 daemon.json 도 떠 있음이 아니다", async () => {

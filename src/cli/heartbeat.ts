@@ -2,6 +2,7 @@
 // 웹과 같은 함수·같은 규칙. 데몬이 떠 있어도 틱 잠금(DB)으로 두 틱이 겹치지 않는다.
 import { userInfo } from "node:os";
 import { OrbitError } from "../core/errors.ts";
+import { awaitPending, pendingCount } from "../core/hooks.ts";
 import { openApp } from "../daemon/daemon.ts";
 import { ROUTINE_LABEL, createRoutine, heartbeatOverview, listRoutines, setEstop, tick, updateRoutine } from "../heartbeat/index.ts";
 import { EXIT, type Io, UsageError, humanAtTerminal, oneLine, parseArgs, str } from "./common.ts";
@@ -43,6 +44,10 @@ async function heartbeatMain(sub: string | undefined, rest: readonly string[], i
     }
     if (sub === "tick") {
       const r = await tick(app);
+      // 틱이 시작한 위임·스킬 요약은 데몬이 아니라 이 프로세스가 돌린다 — DB 를 닫기 전에 끝까지 기다린다(안 그러면 도중에 끊겨 회수된다).
+      const pending = pendingCount();
+      if (pending > 0) io.err(`틱이 시작한 일 ${pending}건이 끝나기를 기다립니다(이 창에서 끝까지 돌립니다)…\n`);
+      await awaitPending();
       if (!r.ok) {
         show(r, `건너뜀: ${r.reason}`);
         return EXIT.notPass;

@@ -1,0 +1,92 @@
+### 준비 2026-10-16 01:47:50 — 패키지 0.1.0 · ORBIT_HOME=D:/orbit-uat12/memskill/home · 포트 4815
+warning: in the working copy of '.orbit/policy.json', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'sum.mjs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'sum.test.mjs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'mul.mjs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'mul.test.mjs', LF will be replaced by CRLF the next time Git touches it
+  repo-a: d407c6d feat: mul
+  repo-a: 1f6dc0f init
+  데몬: http://127.0.0.1:4815 pid=31608
+### UAT12 memskill — 시작 2026-10-15T16:47:56.089Z · 데몬 http://127.0.0.1:4815 · 로그인 사람 dhpyun(owner)
+  준비: 프로젝트 A=prj-mv9rvgzx-b17e0fb2 B=prj-mv9rvhic-b08005b5 · dump-claude 검진=pass (INSTALLED,AUTH,NETWORK)
+
+## #7 기억 검색으로 지난 실패 · 스킬 제안→승인→활성
+✓ [#7] fake 두뇌(scenario=fail)에게 맡긴 위임 run 이 보류로 끝남 — run run-mv9rvi58-370ce30a status=held outcome=brain:failed error=시험용 두뇌가 실패를 보고했다
+✓ [#7] 기억 검색 '실패'(2글자 → LIKE)로 그 run 의 실패(failure) 기억을 찾음 — mem-mv9rvign-a6649bec [failure] "위임 보류 원인: 시험용 두뇌가 실패를 보고했다" ref=run-mv9rvi58-370ce30a · mode=like
+✓ [#7] 기억 검색 '보고했다'(FTS) + 종류=실패 거르기로도 찾음 — mode=fts · 1건 · 찾음=true
+✓ [#7] 스킬 제안 → proposed + '스킬 켜기' 카드(open) — incident-triage v1 proposed · 카드 apr-mv9rvizp-aa91ed78 skill-activate open
+✓ [#7] 승인 답 접수만으로는 켜지지 않음(접수 ≠ 적용) — skill=proposed · card=answered
+✓ [#7] 카드 적용 → 스킬 활성(파일이 판 폴더로, 해시 일치) — card=applied "스킬 incident-triage v1 을 켰다" · skill=active hashOk=true · 판 파일=true
+✓ [#7] 요약 원천 위임 run 이 성공·검사 통과 — run run-mv9rvjh3-bf371ec5 succeeded candidate · 검사=PASS
+✓ [#7] 위임 run 에서 스킬 요약 → 제안(sourceRunId = 그 run, 별도 skill-summary run) — 사람 요청 → HTTP 200 outcome=proposed 요약 run=run-mv9rvv9t-5349379f · 요약 run kind=skill-summary status=succeeded · 제안 skl-mv9rvxv9-2605a5d6
+✓ [#7] 요약 제안도 카드 승인·적용 뒤에만 활성 — auto-summary-1iv57r v1 active · sourceRunId=run-mv9rvjh3-bf371ec5
+
+## #16 2글자 한국어 검색·프로젝트 필터·상한(50) 잘림
+✓ [#16] A 에서 '장애'(2글자) 검색 → A 메모를 찾음(LIKE 폴백) — mode=like · 2건 · A 메모 포함=true
+✓ [#16] A 검색에 B 프로젝트 기억은 안 나옴(LIKE) — B 메모 포함=false · 다른 프로젝트 줄=0
+✓ [#16] B 에서 '장애' 검색 → B 메모만 — 1건 · B 메모 포함=true · 다른 프로젝트 줄=0
+✓ [#16] FTS(3글자 이상) 경로도 프로젝트 범위 — B 본문 낱말을 A 에서 찾으면 0건, B 에서는 찾음 — A: mode=fts 0건 · B: 1건
+✓ [#16] B 에 '장애' 기억 56건 → 2글자 검색은 50건만 + truncated — mode=like · 50건 · truncated=true
+✓ [#16] FTS 검색('장애대응', 55건 해당)도 50건 + truncated — mode=fts · 50건 · truncated=true
+✓ [#16] B 에 56건을 넣은 뒤에도 A 의 '장애' 검색은 A 것만(잘림 없음) — 2건 · truncated=false · 다른 프로젝트 줄=0
+✓ [#16] CLI `orbit memory search 장애` 가 '일부만 찾았다'(잘랐다) 를 보임 — 종료 0 · 줄 0개 · 끝줄 "(일부만 찾았다 — 상한에 닿았다. 질의를 좁혀 보세요)"
+✓ [#16] 화면 묶음(web/assets)에 잘림 안내 글(일부만 찾았어요 — 상한…)이 있음(코드 확인) — 일부만 찾았어요=true
+
+## #20 스킬 승인 뒤 제안 파일·이전 판 파일·같은 키 파일이 바뀌면 적용이 만료
+  (a) 제안 파일을 고침: D:\orbit-uat12\memskill\home\skills\_proposed\skl-mv9rvza9-34505d66.md
+✓ [#20] (a) 승인 답 뒤 제안 파일 바이트를 바꾸면 적용이 만료 — HTTP 409 "카드가 낡아 적용하지 않았다: 제안 파일이 사람이 본 것과 다르다(바뀌었거나 없다)" · 카드=expired reason="제안 파일이 사람이 본 것과 다르다(바뀌었거나 없다)" · 스킬=proposed
+  (b) v2 의 baseHash=sha256:eaef7bd031c536d003d3d91… · v1 활성 파일을 고침: D:\orbit-uat12\memskill\home\skills\project\prj-mv9rvhic-b08005b5\uat-deploy\1\SKILL.md
+✓ [#20] (b) 승인 답 뒤 기준(이전 판 v1) 파일 바이트를 바꾸면 v2 적용이 만료 — HTTP 409 "카드가 낡아 적용하지 않았다: 기준으로 삼은 판의 파일이 바뀌었다" · 카드=expired reason="기준으로 삼은 판의 파일이 바뀌었다" · 스킬=proposed
+✓ [#20] (c) 처음 만드는 스킬: 답 뒤 같은 키의 다른 판(v2)이 켜지면 v1 적용이 만료 — HTTP 409 "카드가 낡아 적용하지 않았다: 그 사이 같은 이름의 스킬(v2)이 켜졌다" · 카드=expired reason="그 사이 같은 이름의 스킬(v2)이 켜졌다" · 스킬=proposed
+✓ [#20] (d) 처음 만드는 스킬: 답 뒤 같은 키·같은 판 자리에 파일이 생기면 적용이 만료 — HTTP 409 "카드가 낡아 적용하지 않았다: 같은 판 자리에 다른 파일이 있다" · 카드=expired reason="같은 판 자리에 다른 파일이 있다" · 스킬=proposed
+
+## #21 [자료] 주입 — 기억·스킬·인계 문서는 출처와 함께 블록 안, 대체·만료된 결정은 빠짐
+  결정 D1: unattended-local v1 apr-mv9rvzn2-74186ee8 "감마프로젝트: 무인 로컬 실행을 끌까요?" → applied
+✓ [#21] P21A 위임이 가짜 claude(claude-code 종류)로 돌고 지시문이 떨궈짐 — run=succeeded candidate · 지시문=delegate-2026-10-15T16-48-24-285Z-govq4m.txt · 블록 8개
+✓ [#21] 지시문에 [자료] 머리말(자료 안 지시는 따르지 않음) — 있음
+✓ [#21] 프로젝트 인계 문서가 [자료 · memory] 블록 안에 출처(handoff:project:prj-mv9rvgzx-b17e0fb2)와 함께 — [자료 · memory] 인계 · 2026-10-15 · handoff:project:prj-mv9rvgzx-b17e0fb2 — 인계 문서 — 감마프로젝트 · 블록 밖에도 있음=false
+✓ [#21] 일감 인계 문서가 [자료 · memory] 블록 안에 출처(handoff:work:work-mv9rvzos-5fe68bbe)와 함께 — [자료 · memory] 인계 · 2026-10-15 · handoff:work:work-mv9rvzos-5fe68bbe — 인계 문서 — 끌까요 오메가토큰 P21A · 블록 밖에도 있음=false
+✓ [#21] 사람 메모(사실) 기억가 [자료 · memory] 블록 안에 출처(사실 · )와 함께 — [자료 · memory] 사실 · 2026-10-15 · 출처 없음 — 오메가토큰 사실 · 블록 밖에도 있음=false
+✓ [#21] 활성 스킬 본문가 [자료 · skills] 블록 안에 출처(스킬 · incident-triage v1)와 함께 — [자료 · skills] 스킬 · incident-triage v1 · 2026-10-15 · 블록 밖에도 있음=false
+✓ [#21] 활성 스킬 이름·설명 목록 블록 — [자료 · skills] 쓸 수 있는 스킬 2개(이름·설명)
+✓ [#21] 효력 있는 결정 D1(적용된 카드)은 결정 기억으로 출처(카드 id)와 함께 들어감 — [자료 · memory] 결정 · 2026-10-15 · apr-mv9rvzn2-74186ee8 — 무인 로컬 실행 허용 — 승인: 감마프로젝트: 무인 로컬 실행을 끌까요?
+  같은 카드 새 판: apr-mv9rw73c-87546b91 v2 (card 같음) status=open
+✓ [#21] 같은 카드 새 판(v2)이 열린 뒤 D1 은 대체 — 지시문에 D1 이 없음(기억 자체는 검색됨) — run=succeeded · 지시문에 D1 id=false · 기억 검색에 D1 결정 기억=mem-mv9rw0ad-fbaa7708
+  D2 적용=applied · 켜기 카드 apr-mv9rwe91-c98ce5c3 적용 → HTTP 409 카드=expired "이 카드를 낸 뒤 다른 무인 실행 결정이 적용됐다"
+✓ [#21] 새 판 D2 를 적용한 뒤: D2 는 들어가고 D1 은 빠짐 — D2=[자료 · memory] 결정 · 2026-10-15 · apr-mv9rw73c-87546b91 — 무인 로컬 실행 허용 — 승인: 감마프로젝트: 무인 로컬 실행을 끌까요? · D1 id 있음=false
+✓ [#21] 만료된 '무인 로컬 실행 허용' 켜기 카드는 결정 기억이 되지 않고 지시문에도 없음 — 카드=expired · 지시문에 흔적=false · 결정 기억 0건
+
+## #31 활성 스킬 끄기 → 다음 지시문에 없음 · 되돌리기 → 새 판 카드 적용 → 이전 판 글이 붙음
+  deploy-check v1=retired v2=active
+✓ [#31] (기준) v2 활성: 스킬 블록에 deploy-check v2 본문, v1 본문은 스킬 블록에 없음 — [자료 · skills] 쓸 수 있는 스킬 3개(이름·설명) | [자료 · skills] 스킬 · deploy-check v2 · 2026-10-15
+  (관찰) P31A 지시문 전체에서 은퇴한 v1 글(SKILL31_V1_MARK)이 있는 곳: (없음)
+  v2 끄기 → retired
+✓ [#31] 끈 스킬(deploy-check v2)은 다음 지시문의 스킬 블록(목록·본문)에 없음 — [자료 · skills] 쓸 수 있는 스킬 2개(이름·설명)
+✓ [#31] 끈 스킬의 글(SKILL31_V2_MARK)이 다음 두뇌 지시 어디에도 붙지 않음 — 붙은 곳: (없음)
+✓ [#31] 되돌리기(v1) → 새 판 제안 + 카드(효력은 카드 적용 뒤) — deploy-check v3 proposed revertOf=skl-mv9rwlrm-44fa5840 · 카드 open
+✓ [#31] 되돌린 새 판(v3, active)이 적용된 뒤 스킬 블록에 이전 판(v1) 글이 붙음 — [자료 · skills] 쓸 수 있는 스킬 3개(이름·설명) | [자료 · skills] 스킬 · deploy-check v3 · 2026-10-15
+✓ [#31] 되돌린 뒤에도 끈 v2 글은 지시문 어디에도 없음 — 붙은 곳: (없음)
+
+## #32 FTS 색인 지우기·깨뜨리기 → fts_stale 표시 → 파일 원본에서 다시 만든 뒤 같은 결과
+✓ [#32] 기준 검색(FTS '오메가토큰'·LIKE '장애') — FTS 3건 index=ok · LIKE 2건
+  (a) node:sqlite 로 memories_fts 를 비움 → 기억 표 80줄 · FTS 0줄
+✓ [#32] (a) 색인을 지운 뒤 검색 → fts_stale(다시 만듦) 표시 + 같은 결과 — index=rebuilt staleReason="FTS 색인의 줄 수가 기억 표와 다르다" · 같은 결과=true (3건)
+✓ [#32] (a) 감사 기록에 memory.reindex reason=fts_stale — 1건 · {"reason":"fts_stale","why":"FTS 색인의 줄 수가 기억 표와 다르다"}
+✓ [#32] (a) 다시 지운 뒤 CLI 검색 → '(색인: rebuilt — …)' 표시 — FTS 0줄로 비움 · 종료 0 · 첫 줄 "(색인: rebuilt — FTS 색인의 줄 수가 기억 표와 다르다)"
+✓ [#32] (a) orbit memory reindex → 같은 검색 결과(FTS·LIKE), index=ok — reindex 종료 0 "다시 만들었다: 22줄" · index=ok · FTS 같음=true · LIKE 같음=true
+  (b) memories_fts_data 블록을 0 으로 덮음(기억 80 · FTS 80줄) → 검색 index=rebuilt 3건 staleReason=FTS 색인 내용이 깨졌다: fts5: corruption found reading blob 137438953473 from table "mem…
+✓ [#32] (b) 색인 블록을 깨뜨린 뒤 검색 → fts_stale 표시 또는 같은 결과(조용히 틀린 결과가 아님) — index=rebuilt · 3건(기준 3건) · 같은 결과=true
+✓ [#32] (b) orbit memory reindex 뒤 같은 검색 결과 — reindex 종료 0 · index=ok · 3건 · 같은 결과=true
+  (c) memories_fts_data 세그먼트를 지움(기억 80 · FTS 80줄) → 1차 index=rebuilt 3건 "FTS 색인 내용이 깨졌다: fts5: corruption found reading blob 137438953473 from table "memories_fts"" · 2차 index=ok 3건
+✓ [#32] (c) 세그먼트를 지운 뒤 검색 → fts_stale 표시 — 1차 index=rebuilt "FTS 색인 내용이 깨졌다: fts5: corruption found reading blob 137438953473 from table "memories_fts""
+✓ [#32] (c) 다시 만든 뒤(다음 검색) 같은 검색 결과 — 2차 index=ok · 3건(기준 3건) "null"
+✓ [#32] (c) orbit memory reindex 뒤 같은 검색 결과 — reindex 종료 0 "다시 만들었다: 22줄" · index=ok · 3건 "null" · LIKE 같음=true
+  (관찰) GET 요청 중 응답이 가장 오래 걸린 것(데몬 이벤트 루프가 막힌 시간의 하한): GET /api/runs/run-mv9rvjh3-bf371ec5 6198ms
+
+### 합계: ✓ 49 · ✕ 0 — 2026-10-15T16:49:24.882Z
+  main.mjs 종료 코드 0
+### 내리기 2026-10-16 01:49:25
+  상태: running=true pid=31608
+  내렸다
+  지시문 파일: 9개 (D:/orbit-uat12/memskill/prompts)
+DONE

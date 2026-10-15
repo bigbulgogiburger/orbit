@@ -58,6 +58,11 @@ export type ApprovalKind = {
   staleReason?: (app: App, a: Approval) => string | null;
   /** 답에 따른 효과. 효과가 없으면 null 을 돌려준다. 던지면 적용하지 않고 답은 접수 상태로 남는다. */
   apply: (app: App, a: Approval, actor: string) => string | null;
+  /**
+   * 적용된 승인의 효과가 아직 살아 있는가 — 카드 밖에서 효과가 풀릴 수 있는 종류만 둔다(예: 스킬은 끄기·새 판으로 은퇴).
+   * 결정 기억이 두뇌 맥락에 들어가기 직전에 부른다(D-020: 효력 없는 결정은 다음 작업에 쓰지 않는다). 없으면 살아 있다고 본다.
+   */
+  effectLive?: (app: App, a: Approval) => boolean;
 };
 
 const KINDS = new Map<string, ApprovalKind>();
@@ -68,6 +73,17 @@ export function registerApprovalKind(kind: string, k: ApprovalKind): void {
 }
 export const approvalKinds = (): string[] => [...KINDS.keys()].sort();
 export const kindLabel = (kind: string): string => KINDS.get(kind)?.label ?? kind;
+
+/** 적용된 승인의 효과가 아직 살아 있나 — 종류가 판정을 두지 않았으면 true, 판정이 던지면 false(모르면 살아 있다고 치지 않는다). */
+export function approvalEffectLive(app: App, a: Approval): boolean {
+  const k = KINDS.get(a.kind);
+  if (k?.effectLive === undefined) return true;
+  try {
+    return k.effectLive(app, a);
+  } catch {
+    return false;
+  }
+}
 
 export function ensureApprovals(app: App): void {
   migrate(app.db, "approvals", [

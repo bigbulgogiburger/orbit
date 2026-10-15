@@ -8,9 +8,12 @@ import { estopPath, listWakes, manualWake, reconcile, setEstop } from "../../src
 import { listNotifications } from "../../src/notify/notify.ts";
 import { endRun, listRuns, startRun } from "../../src/org/runs.ts";
 import { git } from "../../src/runner/git.ts";
+import { run } from "../../src/core/db.ts";
 import { enqueueWake } from "../../src/heartbeat/store.ts";
 import { cleanup } from "../web/helpers.ts";
 import { unattendedCard, world } from "./helpers.ts";
+import { attention } from "../../src/web/attention.ts";
+import { cardState, issueGitCard } from "../../src/web/gitcards.ts";
 
 for (const n of new Set(Object.values(REQUIRED_ADMISSIONS).flat())) if (!hasAdmission(n)) registerAdmission(n, () => ({ ok: true }));
 
@@ -137,4 +140,78 @@ test("reject: 모두 멈춤 중에는 사람 일의 재시도(retry)도 집지 �
   setEstop(w.app, { on: false, by: "test" });
   const r2 = await reconcile(w.app);
   assert.deepEqual(r2.results.map((x) => [x.wakeId, x.status, x.reason]), [[retry.id, "done", "PASS"]], JSON.stringify(r2));
+});
+
+test("지금 할 일: main 에 커밋해 하트비트가 낸 결정 카드(이전 머리 → 새 커밋)가 결정 줄로 보이고, 빈 기본 변경(base=head)의 엉뚱한 빈틈 줄은 없다", async () => {
+  const w = world();
+  unattendedCard(w);
+  await reconcile(w.app);
+  const head = w.commit();
+  await reconcile(w.app);
+  const [run] = listRuns(w.app, { projectId: w.project.id });
+  const cardId = run?.refs.cardIds?.[0];
+  assert.ok(cardId !== undefined, "하트비트가 카드를 내지 않았다");
+  const items = attention(w.app, w.owner).items.filter((i) => i.projectId === w.project.id && i.href.includes("/repos/"));
+  const decide = items.filter((i) => i.kind === "decide");
+  assert.equal(decide.length, 1, `결정 줄이 없다: ${JSON.stringify(items)}`);
+  assert.match(decide[0]?.href ?? "", new RegExp(`/repos/[0-9a-f]{40}\\?head=${head}&base=[0-9a-f]{40}$`), "결정 줄이 그 카드의 범위(head·base)로 열리지 않는다");
+  assert.equal(items.filter((i) => i.kind === "gap").length, 0, `빈 기본 변경의 빈틈 줄이 떴다: ${JSON.stringify(items)}`);
+});
+
+test("지금 할 일: 하트비트 카드 뒤에 다른 run 이 100건 넘게 쌓여도 답하지 않은 그 카드의 결정 줄은 남는다", async () => {
+  const w = world();
+  unattendedCard(w);
+  await reconcile(w.app);
+  const head = w.commit();
+  await reconcile(w.app);
+  for (let i = 0; i < 105; i++) endRun(w.app, startRun(w.app, { kind: "manual", projectId: w.project.id }).id, { status: "succeeded", outcome: "ok" });
+  // 같은 프로젝트의 다른 저장소 감시 run 이 쌓여도
+  for (let i = 0; i < 60; i++) endRun(w.app, startRun(w.app, { kind: "watch", projectId: w.project.id }).id, { status: "succeeded", outcome: "PASS", refs: { cardIds: [`card-other${i}`], root: "f".repeat(40), commit: "e".repeat(40), base: "d".repeat(40) } });
+  const decide = attention(w.app, w.owner).items.filter((i) => i.projectId === w.project.id && i.kind === "decide" && i.href.includes(`head=${head}`));
+  assert.equal(decide.length, 1, "다른 run(다른 저장소의 감시 run 포함)이 쌓이자 하트비트 카드 줄이 사라졌다");
+});
+
+test("지금 할 일: 새 커밋이 정책 파일을 깨뜨려 기본 범위가 읽히지 않아도, base 정책으로 낸 하트비트 카드의 결정 줄은 보인다(기본 범위의 빈틈 줄과 함께)", async () => {
+  const w = world();
+  unattendedCard(w);
+  await reconcile(w.app);
+  const head = w.commit({ ".orbit/policy.json": "{}\n" });
+  const r = await reconcile(w.app);
+  assert.deepEqual(r.results.map((x) => [x.work, x.status]), [["watch", "done"]], JSON.stringify(r));
+  const items = attention(w.app, w.owner).items.filter((i) => i.projectId === w.project.id && i.href.includes("/repos/"));
+  assert.equal(items.filter((i) => i.kind === "gap" && !i.href.includes("?")).length, 1, `기본 범위를 못 읽은 빈틈 줄이 없다: ${JSON.stringify(items)}`);
+  assert.equal(items.filter((i) => i.kind === "decide" && i.href.includes(`head=${head}`)).length, 1, `기본 범위 오류가 하트비트 카드 줄을 숨겼다: ${JSON.stringify(items)}`);
+});
+
+test("지금 할 일: 하트비트 카드가 기본 카드와 같은 카드(같은 base·tree — 같은 tree 로 amend 해 head 만 다름)면 한 줄만 보인다", () => {
+  const w = world();
+  const cfg = { configs: ["user.name=T", "user.email=t@example.invalid", "commit.gpgsign=false"] };
+  const base = git(w.dir, ["rev-parse", "HEAD"]).trim();
+  git(w.dir, ["checkout", "-q", "-b", "feat"]);
+  const c1 = w.commit();
+  // 하트비트가 feat 의 c1(base → c1)을 보고 낸 카드와 그 감시 run 기록
+  const card = issueGitCard(w.app, w.dir, "test", { head: c1, base });
+  endRun(w.app, startRun(w.app, { kind: "watch", projectId: w.project.id }).id, { status: "succeeded", outcome: "PASS", refs: { cardIds: [card.cardId], commit: c1, base, root: w.root } });
+  git(w.dir, ["commit", "-q", "--amend", "-m", "amended"], cfg);
+  const s = cardState(w.app, w.dir);
+  assert.deepEqual([s.cardId, s.head === c1, s.base], [card.cardId, false, base], "반례 전제: 기본 카드가 같은 카드 id 이고 head 만 다르다");
+  const lines = attention(w.app, w.owner).items.filter((i) => i.projectId === w.project.id && i.href.includes("/repos/"));
+  assert.equal(lines.length, 1, `같은 카드가 기본 줄과 하트비트 줄로 두 번 보인다: ${JSON.stringify(lines)}`);
+});
+
+test("지금 할 일: refs JSON 이 깨진 감시 run 이 있어도 던지지 않고, 기본 브랜치가 아직 커밋 없는 가지(unborn)로 바뀌어도 하트비트 카드 줄은 보인다", async () => {
+  const w = world();
+  unattendedCard(w);
+  await reconcile(w.app);
+  const head = w.commit();
+  await reconcile(w.app);
+  const broken = startRun(w.app, { kind: "watch", projectId: w.project.id });
+  endRun(w.app, broken.id, { status: "succeeded", outcome: "PASS" });
+  run(w.app.db, "UPDATE runs SET refs = '{broken' WHERE id = ?", broken.id);
+  const decideOf = () => attention(w.app, w.owner).items.filter((i) => i.projectId === w.project.id && i.kind === "decide" && i.href.includes(`head=${head}`));
+  assert.equal(decideOf().length, 1, "깨진 refs 하나에 하트비트 카드 줄이 사라졌다");
+  git(w.dir, ["checkout", "-q", "--orphan", "new-history"]);
+  const items = attention(w.app, w.owner).items.filter((i) => i.projectId === w.project.id && i.href.includes("/repos/"));
+  assert.equal(items.filter((i) => i.kind === "decide" && i.href.includes(`head=${head}`)).length, 1, `unborn HEAD 에 하트비트 카드 줄이 숨었다: ${JSON.stringify(items)}`);
+  assert.equal(items.filter((i) => i.kind === "decide").length, 1, "같은 카드가 두 번 보인다");
 });

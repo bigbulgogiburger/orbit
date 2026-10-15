@@ -113,7 +113,7 @@ function serveStatic(res: ServerResponse, path: string): void {
 export function startWeb(app: App, o: { port?: number; host?: string } = {}): Promise<WebServer> {
   const host = o.host ?? "127.0.0.1";
   if (!LOOPBACK.has(host)) return Promise.reject(new Error("웹은 루프백 주소에만 띄운다"));
-  const sessions = new Sessions();
+  const sessions = new Sessions(() => app.now().getTime());
   let port = 0;
   const cookieName = (): string => `orbit_sid_${port}`;
   const allowedHosts = (): Set<string> => new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);

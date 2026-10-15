@@ -8,19 +8,20 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useApi } from "@/hooks/use-api";
 import { enc, post } from "@/lib/api";
-import { changedSince } from "@/lib/decision";
+import { type RepoRange, changedSince, rangeUrl } from "@/lib/decision";
 import { short } from "@/lib/format";
 import { type MergeGate, type MergeResult, branchName, canMerge, decisionBadge, humanReviewBody, mergeBody, needsHuman, seenGateOf } from "@/lib/merge-gate";
 import { bumpChange } from "@/lib/store";
 
 const stale = () => Promise.reject(new Error("판정을 읽지 못했어요 — 새로 고쳐 주세요"));
 
-export function MergeGatePanel({ base }: { base: string }) {
+export function MergeGatePanel({ base, range }: { base: string; range: RepoRange }) {
   const [target, setTarget] = useState("");
   const [scope, setScope] = useState("변경 전체(diff)를 직접 읽었어요");
   const [reason, setReason] = useState("");
   const [last, setLast] = useState<MergeResult | null>(null);
-  const gate = useApi<MergeGate>(target === "" ? `${base}/merge-gate` : `${base}/merge-gate?target=${enc(target)}`);
+  // 병합·사람 검토 본문은 얼린 판정의 head·base 로 간다(mergeBody) — 판정을 읽을 때만 범위를 붙이면 된다.
+  const gate = useApi<MergeGate>(rangeUrl(target === "" ? `${base}/merge-gate` : `${base}/merge-gate?target=${enc(target)}`, range));
   const g = gate.data;
   const refresh = () => {
     gate.reload();

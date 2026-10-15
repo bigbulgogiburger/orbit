@@ -55,6 +55,8 @@ const RUN_LEASE_SEC = 6 * 3600;
 export const retryDelayMs = (wakeId: string): number => RETRY_BASE_MS + (Number.parseInt(sha256hex(wakeId).slice(0, 8), 16) % JITTER_MS);
 
 export const WORK_LABEL: Readonly<Record<WakeWork, string>> = { watch: "변경 검사", pickup: "일감 집기", routine: "정기 점검" };
+/** 알림 문장의 주어(라벨 + 받침에 맞는 조사). */
+const WORK_SUBJECT: Readonly<Record<WakeWork, string>> = { watch: "변경 검사가", pickup: "일감 집기가", routine: "정기 점검이" };
 
 /** 일시 실패(다시 해 볼 만한 것) — 임시 책상 만들기 실패·사라진 실행·예상 못 한 오류. 규칙상 거절(OrbitError)은 다시 하지 않는다. */
 export class Transient extends Error {}
@@ -323,8 +325,12 @@ async function doWatch(app: App, w: Wake): Promise<Done> {
       else notes.push(`리뷰 못 함: ${r.message ?? r.outcome}`);
     }
     const cardIds: string[] = [];
+    // 카드의 저장소·범위를 run 에 남긴다 — "지금 할 일"이 다른 run 개수나 기본 범위의 오류와 상관없이 이 카드를 그 범위로 연다.
+    let cardRange: { root: string; base: string } | null = null;
     try {
-      cardIds.push(issueGitCard(app, repo.path, actor, { head: t.head, base: t.base }).cardId);
+      const card = issueGitCard(app, repo.path, actor, { head: t.head, base: t.base });
+      cardIds.push(card.cardId);
+      cardRange = { root: repo.rootCommit, base: card.base };
     } catch (e) {
       notes.push(`결정 카드 못 냄: ${msgOf(e)}`);
     }
@@ -334,7 +340,7 @@ async function doWatch(app: App, w: Wake): Promise<Done> {
       status: "succeeded",
       outcome: state,
       summary: [`검사 ${label}`, ...notes].join(" · ").slice(0, 500),
-      refs: { receiptIds: c.receiptId === undefined ? [] : [c.receiptId], reviewIds, cardIds, commit: t.head, tree: t.tree, wakeId: w.id },
+      refs: { receiptIds: c.receiptId === undefined ? [] : [c.receiptId], reviewIds, cardIds, commit: t.head, tree: t.tree, wakeId: w.id, ...cardRange },
     });
     say(app, {
       projectId: p.id,
@@ -505,7 +511,7 @@ function handleFailure(app: App, w: Wake, e: unknown): Done {
   } catch {
     /* 프로젝트가 없어졌다 */
   }
-  say(app, { projectId: w.projectId, kind: "heartbeat.failed", severity: "warn", title: `${pname}: ${WORK_LABEL[w.work]}이 끝나지 못했어요`, body: msg, ref: "#/heartbeat", dedupeKey: `hb:failed:${w.id}` });
+  say(app, { projectId: w.projectId, kind: "heartbeat.failed", severity: "warn", title: `${pname}: ${WORK_SUBJECT[w.work]} 끝나지 못했어요`, body: msg, ref: "#/heartbeat", dedupeKey: `hb:failed:${w.id}` });
   if (transient && w.projectId !== null) strikeProject(app, w.projectId, w.agentId, `재시도 ${MAX_RETRIES}번이 모두 실패: ${msg}`);
   return { status: "failed", reason: transient ? "retries-exhausted" : "error" };
 }

@@ -54,11 +54,13 @@ export type CardState = {
   view?: CardView;
   viewHash?: string;
   head?: string;
+  /** 이 변경의 base 커밋 — head 와 같으면 빈 변경(결정할 것이 없다). */
+  base?: string;
   versions?: { version: number; state: string; answer: string | null; answeredBy: string | null; applied: boolean; expiredReason: string | null; fresh: boolean; staleReason: string | null; issuedViewHash: string | null }[];
   latest?: number;
   invalid?: string[];
   /** 같은 저장소의 다른 변경(다른 base·tree)의 카드 — 읽기만 한다. 이 변경에는 효력이 없다. */
-  others?: { cardId: string; version: number; state: string; answer: string | null; tree: string; head: string; at: string }[];
+  others?: { cardId: string; version: number; state: string; answer: string | null; tree: string; head: string; base: string; at: string }[];
 };
 
 export function cardState(app: App, path: string, head?: string, base?: string, reviewBrain?: string): CardState {
@@ -93,14 +95,14 @@ export function cardState(app: App, path: string, head?: string, base?: string, 
       const r = loadCard(ctx.store, id);
       const v = r?.versions.find((x) => x.version === r.latest);
       if (r === null || v === undefined) return [];
-      return [{ cardId: id, version: v.version, state: cardStateOf(r, v.version), answer: v.answer?.answer ?? null, tree: v.issued.target.tree, head: v.issued.target.headCommit, at: v.issued.at }];
+      return [{ cardId: id, version: v.version, state: cardStateOf(r, v.version), answer: v.answer?.answer ?? null, tree: v.issued.target.tree, head: v.issued.target.headCommit, base: v.issued.target.baseCommit, at: v.issued.at }];
     })
     .sort((x, y) => (x.at < y.at ? 1 : -1))
     .slice(0, 20);
-  return { available: true, cardId: a.cardId, view: a.view, viewHash: a.hash, head: ctx.headCommit, versions, latest: rec?.latest ?? 0, invalid: rec?.invalid ?? [], others };
+  return { available: true, cardId: a.cardId, view: a.view, viewHash: a.hash, head: ctx.headCommit, base: ctx.baseCommit, versions, latest: rec?.latest ?? 0, invalid: rec?.invalid ?? [], others };
 }
 
-export function issueGitCard(app: App, path: string, actor: string, o: { head?: string; base?: string; renew?: boolean } = {}): { kind: string; version: number; cardId: string } {
+export function issueGitCard(app: App, path: string, actor: string, o: { head?: string; base?: string; renew?: boolean } = {}): { kind: string; version: number; cardId: string; head: string; base: string } {
   const ctx = ctxOf(app, path, o.head, o.base);
   const a = assessCard(ctx, app.home);
   if (!a.ok) throw new OrbitError("HOLD", `카드를 만들 수 없다(${a.code}): ${a.message}`);
@@ -108,7 +110,7 @@ export function issueGitCard(app: App, path: string, actor: string, o: { head?: 
   if (r.kind === "refused") throw new OrbitError("CONFLICT", `${r.code}: ${r.message}`);
   audit(app, actor, "card.issue", a.cardId, { version: r.version, kind: r.kind });
   app.bus.emit("card", { id: a.cardId });
-  return { kind: r.kind, version: r.version, cardId: a.cardId };
+  return { kind: r.kind, version: r.version, cardId: a.cardId, head: ctx.headCommit, base: ctx.baseCommit };
 }
 
 /**
