@@ -1,0 +1,88 @@
+# UAT11 레인 ui · 매트릭스 #11(콘솔 오류 0 · 모든 화면 다크/라이트 · 좁은 화면 레이아웃) · 배포 묶음 D:/orbit-uat11/pkg/package · 포트 4818 · ORBIT_HOME=D:/orbit-uat11/ui/home
+## 1단계 — 깨끗한 새 홈에서 데몬 + API 로 화면별 자료 넣기 (seed.mjs)
+✓ 깨끗한 새 홈 D:/orbit-uat11/ui/home · agents.json(fake 기본) · 시험 저장소 2개(main → feat/mul)
+✓ orbit up --detach --port 4818 — pid 31968
+✓ 로그인 링크 → 세션(dhpyun, owner) · 판 0.1.0
+✓ 예산: 전체 runs month unlimited(위임·리뷰 입장용)
+✓ 프로젝트 2개(쇼핑몰 웹 general · 운영 데스크 sm) — prj-mv9mvpjd-d3a75fa0 · prj-mv9mvpjr-61bd0516
+✓ 저장소 승인 2개(repo-shop → 쇼핑몰 웹, repo-ops → 운영 데스크) — shop root 3aedac4d87
+✓ 사람 1명 더(approver) + 쇼핑몰 웹 구성원 — psn-mv9mvqg7-ffb1efb6
+✓ 두뇌 프로필 fake-edit(kind fake, scenario edit — pow.mjs 추가) — claude-code,claude-review,codex,codex-review,hermes,orbit,fake,fake-edit
+✓ 에이전트 4명(shop-lead·shop-builder·shop-qa·ops-lead) + 보고 대상 — lead agt-mv9mvqgt-2c70eb5f
+✓ 목표 3개(결제 개편 > 카드 결제 붙이기, 운영 안정화) — goal-mv9mvqh9-7b2ed5b1
+✓ 일감 7개(우선순위·종류·상태 섞음, 하나는 아주 긴 제목) — 7개
+✓ 일감 'pow 함수 추가' 를 shop-builder 에게 맡김 → run 끝 — run run-mv9mvqw0-27aa14b2 상태=succeeded (running)
+✓ 검사(shop-web feat/mul vs main) — {"outcome":"receipt","status":"PASS","receiptId":"rcpt-20261015142820-71ab7d"}
+✓ AI 리뷰(fake 에이전트) — {"outcome":"review","state":"FINDINGS","reviewId":"rev-20261015142823-e0b6f6","reviewStatus":"succeeded","runId":"run-mv
+✓ 결정 카드 발급(열린 채로 둠) — {"kind":"issued","version":1,"cardId":"card-f503a0c9958b"}
+✓ 기억 메모 3개(장애 원인 포함) — '장애' 검색 1건
+✓ 인계 문서(쇼핑몰 웹)
+✓ 스킬 2개 제안 → 하나는 승인·적용(켜짐), 하나는 제안 그대로 — coupon-rules:proposed, deploy-check:active
+✓ 무인 로컬 실행 허용 카드 요청(운영 데스크, 열린 채로) — apr-mv9mw1l7-d643447d
+✓ SI/SM: SLA 정책·고객사·프로젝트 잇기·장애 요청·공수 2건·공수 확정 카드 — 고객사 cus-mv9mw1lm-e67141cb · 확정 카드 apr-mv9mw1nc-fc8480ca
+✓ 창구: webhook(로컬 수신기) 켜고 시험 발송 → 끔 · telegram(비밀 이름만, 없음) — 시험 발송 {"status":"sent","detail":"200"} · 수신 1건
+✓ 실행 장소: docker 장소 만들기 + 검진 — docker 검진 ok=false 설치 안 됨 — docker 를 PATH 에서 찾지 못했다
+✓ 트래커: GitLab(모의 서버) 붙이고 지금 가져오기 — 가져오기 {"trackerId":"trk-mv9mw1rf-e533ef4a","status":"ok","at":"2026-10-15T14:28:24.945Z","created":2,"updated":0,"closed":0,"reopened":0,"unchange
+✓ 정기 점검(docs, 매주 월 9시) + 하트비트 한 바퀴 — {"ok":true,"report":{"at":"2026-10-15T14:28:24.970Z","estop":false,"reaped":0,"queued":0,"claimed":0
+✓ 예산 더하기: 전체 usd month 5 · 프로젝트(쇼핑몰 웹) tokens day 200000 · runs day 50 — 키 now,month,policies,incidents,unset,unsettledRuns,totals
+✓ 자료 개수(API) — 프로젝트 2 · 에이전트 4 · 일감 11 · 승인 카드 4 · run 3 · 스킬 2 · 창구 2 · 실행 장소 2 · 트래커 1 · 고객사 1 · 알림 5
+SEED fail=0
+## 2단계 — Playwright MCP 브라우저로 23화면 × (390×844 · 1280×800) × (밝게 · 어둡게) (sweep.template.js)
+✓ 390×844 밝게 화면 수 — 23곳
+✓ 390×844 밝게 화면마다 제목(h1)이 뜨고 로딩이 끝남·오류 화면 없음 — 23/23 (h1 예: 편안한 밤이에요, dhpyun님 · 편안한 밤이에요, dhpyun님 · 승인 카드)
+✓ 390×844 밝게 위쪽 탭 이름 "○○ · Orbit" — 18/18 맞음
+✓ 390×844 밝게 콘솔 오류(console.error·pageerror) — 0건 (경고 0건)
+✓ 390×844 밝게 가로 넘침(scrollWidth ≤ innerWidth+1) — 없음 (scrollWidth 최대 390 · innerWidth 390)
+✓ 390×844 밝게 가로 스크롤 막대 없음(더 엄격: scrollWidth ≤ clientWidth+1, 세로 막대 뺀 칸) — 없음 (clientWidth 375)
+✓ 390×844 밝게 <html> 의 dark 클래스가 없음 — 23/23 (localStorage orbit-theme=light)
+✓ 390×844 밝게 배경이 밝은 색(body·main 상대휘도 ≥ 0.7) — body rgb(251, 248, 244) → L=0.9418 이상 · main 최소 L=0.9418
+✓ 390×844 밝게 글자가 어두운 색(body color 상대휘도 ≤ 0.2) — rgb(30, 27, 51) → L=0.013 이하
+✓ 390×844 밝게 대비(WCAG, body 글자·h1 대 배경 ≥ 4.5) — body 최소 15.74 · h1 최소 15.74
+✓ 390×844 밝게 좁은 화면: 본문(main)이 화면 너비를 차지(사이드바가 자리를 먹지 않음) — main x=0 w=375 / 칸 375
+✓ 390×844 밝게 좁은 화면: 사이드바는 접혀 있고 단추로 서랍이 열려 메뉴 17개가 보이고 Esc 로 닫힘 — 접힘 3/17 → 열림 17/17(sw 390/390) → 닫힘 3/17
+✓ 390×844 밝게 테마: 시스템 따라가기 → '테마 바꾸기' 단추로 어둡게 → 밝게 → 새로 읽어도 유지 — 시스템 dark=false → dark(dark=true, rgb(12, 14, 33)) → light(dark=false, rgb(251, 248, 244)) → 새로 읽음 dark=false
+✓ 390×844 어둡게 화면 수 — 23곳
+✓ 390×844 어둡게 화면마다 제목(h1)이 뜨고 로딩이 끝남·오류 화면 없음 — 23/23 (h1 예: 편안한 밤이에요, dhpyun님 · 편안한 밤이에요, dhpyun님 · 승인 카드)
+✓ 390×844 어둡게 위쪽 탭 이름 "○○ · Orbit" — 18/18 맞음
+✓ 390×844 어둡게 콘솔 오류(console.error·pageerror) — 0건 (경고 0건)
+✓ 390×844 어둡게 가로 넘침(scrollWidth ≤ innerWidth+1) — 없음 (scrollWidth 최대 390 · innerWidth 390)
+✓ 390×844 어둡게 가로 스크롤 막대 없음(더 엄격: scrollWidth ≤ clientWidth+1, 세로 막대 뺀 칸) — 없음 (clientWidth 375)
+✓ 390×844 어둡게 <html> 의 dark 클래스가 있음 — 23/23 (localStorage orbit-theme=dark)
+✓ 390×844 어둡게 배경이 어두운 색(body·main 상대휘도 ≤ 0.1) — body rgb(12, 14, 33) → L=0.005 이하 · main 최대 L=0.005
+✓ 390×844 어둡게 글자가 밝은 색(body color 상대휘도 ≥ 0.5) — rgb(235, 233, 251) → L=0.8291 이상
+✓ 390×844 어둡게 대비(WCAG, body 글자·h1 대 배경 ≥ 4.5) — body 최소 15.98 · h1 최소 14.49
+✓ 390×844 어둡게 좁은 화면: 본문(main)이 화면 너비를 차지(사이드바가 자리를 먹지 않음) — main x=0 w=375 / 칸 375
+✓ 390×844 어둡게 좁은 화면: 사이드바는 접혀 있고 단추로 서랍이 열려 메뉴 17개가 보이고 Esc 로 닫힘 — 접힘 3/17 → 열림 17/17(sw 390/390) → 닫힘 3/17
+✓ 390×844 어둡게 테마: 시스템 따라가기 → '테마 바꾸기' 단추로 밝게 → 어둡게 → 새로 읽어도 유지 — 시스템 dark=true → light(dark=false, rgb(251, 248, 244)) → dark(dark=true, rgb(12, 14, 33)) → 새로 읽음 dark=true
+✓ 1280×800 밝게 화면 수 — 23곳
+✓ 1280×800 밝게 화면마다 제목(h1)이 뜨고 로딩이 끝남·오류 화면 없음 — 23/23 (h1 예: 편안한 밤이에요, dhpyun님 · 편안한 밤이에요, dhpyun님 · 승인 카드)
+✓ 1280×800 밝게 위쪽 탭 이름 "○○ · Orbit" — 18/18 맞음
+✓ 1280×800 밝게 콘솔 오류(console.error·pageerror) — 0건 (경고 0건)
+✓ 1280×800 밝게 가로 넘침(scrollWidth ≤ innerWidth+1) — 없음 (scrollWidth 최대 1280 · innerWidth 1280)
+✓ 1280×800 밝게 가로 스크롤 막대 없음(더 엄격: scrollWidth ≤ clientWidth+1, 세로 막대 뺀 칸) — 없음 (clientWidth 1265)
+✓ 1280×800 밝게 <html> 의 dark 클래스가 없음 — 23/23 (localStorage orbit-theme=light)
+✓ 1280×800 밝게 배경이 밝은 색(body·main 상대휘도 ≥ 0.7) — body rgb(251, 248, 244) → L=0.9418 이상 · main 최소 L=0.9418
+✓ 1280×800 밝게 글자가 어두운 색(body color 상대휘도 ≤ 0.2) — rgb(30, 27, 51) → L=0.013 이하
+✓ 1280×800 밝게 대비(WCAG, body 글자·h1 대 배경 ≥ 4.5) — body 최소 15.74 · h1 최소 15.74
+✓ 1280×800 밝게 넓은 화면: 사이드바가 늘 보이고 본문은 그 오른쪽 — sidebar w=256 · main x=256 w=1001
+✓ 1280×800 밝게 넓은 화면: 사이드바 메뉴 17개가 바로 보임 — 17/17
+✓ 1280×800 밝게 테마: 시스템 따라가기 → '테마 바꾸기' 단추로 어둡게 → 밝게 → 새로 읽어도 유지 — 시스템 dark=false → dark(dark=true, rgb(12, 14, 33)) → light(dark=false, rgb(251, 248, 244)) → 새로 읽음 dark=false
+✓ 1280×800 어둡게 화면 수 — 23곳
+✓ 1280×800 어둡게 화면마다 제목(h1)이 뜨고 로딩이 끝남·오류 화면 없음 — 23/23 (h1 예: 편안한 밤이에요, dhpyun님 · 편안한 밤이에요, dhpyun님 · 승인 카드)
+✓ 1280×800 어둡게 위쪽 탭 이름 "○○ · Orbit" — 18/18 맞음
+✓ 1280×800 어둡게 콘솔 오류(console.error·pageerror) — 0건 (경고 0건)
+✓ 1280×800 어둡게 가로 넘침(scrollWidth ≤ innerWidth+1) — 없음 (scrollWidth 최대 1280 · innerWidth 1280)
+✓ 1280×800 어둡게 가로 스크롤 막대 없음(더 엄격: scrollWidth ≤ clientWidth+1, 세로 막대 뺀 칸) — 없음 (clientWidth 1265)
+✓ 1280×800 어둡게 <html> 의 dark 클래스가 있음 — 23/23 (localStorage orbit-theme=dark)
+✓ 1280×800 어둡게 배경이 어두운 색(body·main 상대휘도 ≤ 0.1) — body rgb(12, 14, 33) → L=0.005 이하 · main 최대 L=0.005
+✓ 1280×800 어둡게 글자가 밝은 색(body color 상대휘도 ≥ 0.5) — rgb(235, 233, 251) → L=0.8291 이상
+✓ 1280×800 어둡게 대비(WCAG, body 글자·h1 대 배경 ≥ 4.5) — body 최소 15.98 · h1 최소 14.49
+✓ 1280×800 어둡게 넓은 화면: 사이드바가 늘 보이고 본문은 그 오른쪽 — sidebar w=256 · main x=256 w=1001
+✓ 1280×800 어둡게 넓은 화면: 사이드바 메뉴 17개가 바로 보임 — 17/17
+✓ 1280×800 어둡게 테마: 시스템 따라가기 → '테마 바꾸기' 단추로 밝게 → 어둡게 → 새로 읽어도 유지 — 시스템 dark=true → light(dark=false, rgb(251, 248, 244)) → dark(dark=true, rgb(12, 14, 33)) → 새로 읽음 dark=true
+✓ 합계: 4조합 × 23화면 콘솔 오류 — 92번 열어 오류 0건
+✓ 교차 확인: Playwright MCP browser_console_messages(level=error, all=true) — 브라우저를 새로 연 뒤 전 과정 — "Total messages: 0 (Errors: 0, Warnings: 0)" · 오류 줄 0
+✓ 교차 확인: MCP 자동 콘솔 기록(console-*.log, 브라우저 닫을 때까지) — 파일 없음(오류·경고가 한 번도 안 남)
+✓ 증거 파일 12개를 shots\ 로 옮김(스크린샷 5장), D:\orbit\.playwright-mcp 지움 — uat11-ui-1280-dark-budget.png, uat11-ui-1280-light-sism.png, uat11-ui-390-dark-approvals.png, uat11-ui-390-dark-sidebar-sheet.png, uat11-ui-390-light-work.png
+✓ orbit down — pid 31968 내림 → running=false (exit 0)
+DONE fail=0

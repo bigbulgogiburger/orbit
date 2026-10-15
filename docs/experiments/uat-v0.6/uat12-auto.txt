@@ -1,0 +1,102 @@
+### UAT12 auto 레인 — 시작 2026-10-16 01:47:50 · 묶음 0.1.0 · 홈 D:/orbit-uat12/auto/home · 포트 4812
+데몬: http://127.0.0.1:4812 pid 5552
+로그인: dhpyun (owner) · 판 0.1.0
+예산: 전체·runs·month·unlimited 정책을 먼저 만듦(BUDGET_UNSET 방지)
+
+=== #12 격리 장소도 허용 카드도 없는 프로젝트에 새 커밋 (1s) ===
+  · 프로젝트 prj-mv9rvgrg-f721d35d · 담당 hb-lead agt-mv9rvhh1-10d33f66 · 저장소 r1 (감시 브랜치 기본 main)
+  · 첫 틱(기준 잡기): 새 깨움 0 · 집음 0
+✓ #12 틱 결과: 깨움이 skipped(no_isolated_executor) — [{"wakeId":"wake-mv9rvjwq-46934b49","projectId":"prj-mv9rvgrg-f721d35d","work":"watch","status":"skipped","reason":"no_isolated_executor"}]
+✓ #12 /api/heartbeat 의 깨움 기록에 이유 — status=skipped skipReason=no_isolated_executor error="격리 실행 장소도, 적용된 무인 로컬 실행 허용 카드도 없다 — 검사는 사람이 누르세요"
+✓ #12 orbit heartbeat status(글)에 건너뜀 이유·무인 안 됨 — "2026-10-15T16:47:59.882Z  [skipped] change/watch main 에 새 커밋 aefea9d888d1 — 건너뜀: no_isolated_executor" · auto-무인검사: 담당 hb-lead · 무인 안 됨
+✓ #12 하트비트 화면 API 프로젝트 줄: 무인 안 됨 + 이유 — {"ok":false,"isolated":false,"allowLocal":false,"reason":"격리 실행 장소도, 적용된 무인 로컬 실행 허용 카드도 없다 — 검사는 사람이 누르세요"}
+✓ #12 알림: 변경 감지 + 검사는 사람이 + 이유 — [warn] auto-무인검사: 변경 감지 — 검사는 사람이 누르세요 / main 에 새 커밋 aefea9d888d1. ⏎ 격리 실행 장소도, 적용된 무인 로컬 실행 허용 카드도 없다 — 검사는 사람이 누르세요
+✓ #12 홈 '지금 할 일'(GET /api/attention)에 건너뜀이 보임 — {"kind":"alert","mark":"● 알림","title":"auto-무인검사: 변경 감지 — 검사는 사람이 누르세요","why":"main 에 새 커밋 aefea9d888d1.","projectId":"prj-mv9rvgrg-f721d35d","href":"#/projects/prj-mv9rvgrg-f721d35d/repos/f1038d387ae9856ef69d603effb9c73360eb4e95","at":"2026-10-15T16:48:00.027Z"}
+  · 참고: 지금 할 일 줄에는 제목("검사는 사람이 누르세요")과 본문 첫 줄(커밋)만 보이고, 긴 이유(격리 장소·허용 카드 없음)는 알림 본문 둘째 줄·하트비트 화면에 있다 — why="main 에 새 커밋 aefea9d888d1."
+✓ #12 검사 run·영수증 없음(검사를 건너뜀) — watch run 0개
+
+=== #3 무인 로컬 실행 허용 카드 → 하트비트 감지 → 검사·리뷰·결정 카드 (11s) ===
+✓ #3 허용 카드 발급(unattended-local) — apr-mv9rvn8x-ad610171 status=open 권장=hold 기한=2026-10-22T16:48:04.209Z
+✓ #3 허용 카드 승인 접수(적용 전) — status=answered answer=approve
+✓ #3 접수만 된 허용 카드로는 자동 검사 안 함 — [{"wakeId":"wake-mv9rvp0a-772c5e5c","projectId":"prj-mv9rvgrg-f721d35d","work":"watch","status":"skipped","reason":"no_isolated_executor"}]
+✓ #3 접수만 상태에서 검사 run 없음 — watch run 0개
+✓ #3 허용 카드 적용 — status=applied 결과="무인 로컬 실행을 켰다"
+✓ #3 적용 뒤 무인 실행 조건 — {"ok":true,"isolated":false,"allowLocal":true,"reason":"무인 로컬 실행 허용 카드가 적용됐다(격리 아님)"}
+✓ #3 새 커밋 → 틱 → 자동 검사 완료 — [{"wakeId":"wake-mv9rvqzf-39c2d40a","projectId":"prj-mv9rvgrg-f721d35d","work":"watch","status":"done","reason":"PASS"}] (9초)
+✓ #3 검사 영수증 — run run-mv9rvr82-e8b5aa6a succeeded outcome=PASS 영수증=["rcpt-20261015164813-51b167"] 요약="검사 [통과]"
+✓ #3 리뷰(fake 리뷰 에이전트, run kind review) — review run run-mv9rvuti-bee18313 succeeded outcome=FINDINGS · reviewIds=["rev-20261015164815-a492f6"]
+✓ #3 결정 카드(그 변경의 카드) — card card-286587e93780 v1 OPEN · 검사 [통과] · AI [지적] 지적 2(필수 1) · 권장 reject
+  · 검사 완료 알림: [info] auto-무인검사: main 새 변경 검사 — [통과] / 커밋 1b14835cead4 ⏎ 결정 카드가 나왔어요.
+✓ #3 결정 카드가 '지금 할 일'에 뜸(기본 감시 main 에 커밋) — 지금 할 일(이 프로젝트) ["◆ 결정 auto-무인검사 · r1 · 커밋 1b14835cead4: 이 변경을 머지해도 되는지 정해 주세요 → #/projects/prj-mv9rvgrg-f721d35d/repos/f1038d387ae9856ef69d603effb9c73360eb4e95?head=1b14835cead4cde452b3e3f6d4d32ff1f45db9d7&base=367fb4bc6c6437c490200859f185c5c724665393","● 알림 auto-무인검사: 변경 감지 — 검사는 사람이 누르세요: main 에 새 커밋 367fb4bc6c64. → #/projects/prj-mv9rvgrg-f721d35d/repos/f1038d387ae9856ef69d603effb9c73360eb4e95","● 알림 auto-무인검사: 변경 감지 — 검사는 사람이 누르세요: main 에 새 커밋 aefea9d888d1. → #/projects/prj-mv9rvgrg-f721d35d/repos/f1038d387ae9856ef69d603effb9c73360eb4e95"] · 줄의 범위 카드=card-286587e93780 · 하트비트 카드=card-286587e93780 · 화면 기본 카드=card-3f119b7c379d(base 1b14835c…head 1b14835c)
+✓ #3 지금 할 일 줄의 범위로 하트비트 카드에 답·적용 — 머지 판정도 그 범위, 기본 카드에는 효력 안 감 — 답 200 {"cardId":"card-286587e93780","version":1,"answer":"approve"} · 적용 200 {"cardId":"card-286587e93780","version":1,"already":false} · 뒤 상태 v1 APPLIED applied=true answer=approve · 머지 판정 head=1b14835c base=367fb4bc 결정={"cardId":"card-286587e93780","answer":"approve","effective":true} · 기본 카드=card-3f119b7c379d
+✓ #3(변형) 기능 브랜치를 꺼내 두고 커밋하면 그 카드가 '지금 할 일'에 뜸 — 틱 [{"wakeId":"wake-mv9rwcco-50586e37","projectId":"prj-mv9rvgrg-f721d35d","work":"watch","status":"done","reason":"PASS"}] · 화면 기본 카드=card-8530e2b1d079 하트비트 카드=card-8530e2b1d079 · 지금 할 일 ["◆ 결정 auto-무인검사 · r1: 이 변경을 머지해도 되는지 정해 주세요"]
+
+=== #14 orbit heartbeat estop on/off (53s) ===
+✓ #14 estop on → ORBIT_HOME/ESTOP 생김 — code=0 "모두 멈춤을 켰다 — 새 자동 실행을 시작하지 않는다" · status.estop={"on":true,"broken":false,"by":"cli:dhpyun","at":"2026-10-15T16:48:46.559Z","reason":"UAT14 시험 멈춤","problem":null}
+✓ #14 ESTOP 중 새 커밋 → 틱 → 새 자동 실행 없음 — 틱 estop=true 집음=0 결과=[] · watch run 2→2 · 깨움 queued
+  · CLI estop off(파이프, 사람 터미널 아님): code=2 거절됨(NOT_INTERACTIVE): 모두 멈춤 풀기는 사람이 터미널에서 직접 해야 합니다(파이프·에이전트·검사 안에서는 받지 않습니다) — 설계상 풀기는 터미널의 사람·웹 owner 만
+✓ #14 웹(owner)에서 모두 멈춤 풀기 → ESTOP 파일 지워짐 — 200 {"on":false,"broken":false,"by":null,"at":null,"reason":null,"problem":null}
+✓ #14 끈 뒤 틱 → 멈춰 있던 깨움이 다시 돎 — [{"wakeId":"wake-mv9rwlwt-7fedba77","projectId":"prj-mv9rvgrg-f721d35d","work":"watch","status":"done","reason":"PASS"}] · run run-mv9rwnck-de6764dd succeeded PASS
+
+=== #33 ESTOP 파일 깨짐(빈 파일·JSON 아님·배열·폴더) (65s) ===
+✓ #33 빈 파일 → 멈춘 것으로 봄(새 자동 실행 없음, status 에 broken) — status.estop={"on":true,"broken":true,"by":null,"at":null,"reason":null,"problem":"ESTOP 파일을 읽지 못했다(멈춤으로 본다): Unexpected end of JSON input"} · 틱 estop=true 결과=[] · watch run 3→3
+✓ #33 JSON 아님 → 멈춘 것으로 봄(새 자동 실행 없음, status 에 broken) — status.estop={"on":true,"broken":true,"by":null,"at":null,"reason":null,"problem":"ESTOP 파일을 읽지 못했다(멈춤으로 본다): Unexpected token '멈', \"멈춰라 not json\" is not valid JSON"} · 틱 estop=true 결과=[] · watch run 3→3
+✓ #33 배열 → 멈춘 것으로 봄(새 자동 실행 없음, status 에 broken) — status.estop={"on":true,"broken":true,"by":null,"at":null,"reason":null,"problem":"ESTOP 파일을 읽지 못했다(멈춤으로 본다): JSON 객체가 아니다"} · 틱 estop=true 결과=[] · watch run 3→3
+✓ #33 폴더 → 멈춘 것으로 봄(새 자동 실행 없음, status 에 broken) — status.estop={"on":true,"broken":true,"by":null,"at":null,"reason":null,"problem":"ESTOP 파일을 읽지 못했다(멈춤으로 본다): EISDIR: illegal operation on a directory, read"} · 틱 estop=true 결과=[] · watch run 3→3
+  · 깨진 동안 c5 깨움 상태: queued
+  · 깨진 ESTOP(폴더)을 웹에서 풀기 시도: 409 {"error":{"code":"CONFLICT","message":"화면을 연 뒤 모두 멈춤이 바뀌었다 — 새로 보고 다시 누르세요","detail":{}}}
+✓ #33 깨진 ESTOP 을 지우면 다시 돎 — [{"wakeId":"wake-mv9rwu2e-8cc9a9fa","projectId":"prj-mv9rvgrg-f721d35d","work":"watch","status":"done","reason":"PASS"}] · run succeeded PASS
+
+=== #5 일감 자동 집기 → 착수 카드 → 위임(fake 두뇌) (80s) ===
+  · 프로젝트 prj-mv9rx5p9-c6a0a20d · 담당 dlg-lead(autoPickup 켬·autoStart 끔, 두뇌 fake=workspace-write edit) · 무인 허용 카드 없음
+✓ #5 하트비트 자동 집기 → delegate-start 카드 — 틱 [{"wakeId":"wake-mv9rx7hz-18c5f0d5","projectId":"prj-mv9rx5p9-c6a0a20d","work":"pickup","status":"done","reason":"proposed"}] · 카드 apr-mv9rx7oi-405fc2c2 open "auto-위임: 'pow 함수 추가' 을(를) dlg-lead 에게 맡길까요?"
+✓ #5 카드만 — 집혀 있기만 하고 착수 안 함 — 일감 todo checkout=null 위임 run 0
+  · 카드 스냅샷: {"agentId":"agt-mv9rx69v-4a247d17","workItemId":"work-mv9rx6a6-2e97b444","workVersion":1,"baseCommit":"1cd6c582d7d41bba10d9d387bb9506ed419556d8","brain":"fake","brainFingerprint":"sha256:7ff3f1fa0b0352e744ec2b17247e88566f9b76a5c24b24e8b7e53b044a0b1c79","repoRoot":"1cd6c582d7d41bba10d9d387bb9506ed419556d8"}
+✓ #5 카드 발급 뒤 일감을 고치면 카드 만료(적용 거절) — 일감 v2 · 답 접수 answered → 적용 409 {"error":{"code":"CONFLICT","message":"카드가 낡아 적용하지 않았다: 카드를 낸 뒤 일감이 바뀌었다","detail":{}}} · 카드 expired "카드를 낸 뒤 일감이 바뀌었다"
+✓ #5 고친 일감을 다시 집어 새 착수 카드 — 틱 [{"wakeId":"wake-mv9rx8qk-042ca0ca","projectId":"prj-mv9rx5p9-c6a0a20d","work":"pickup","status":"done","reason":"proposed"}] · 새 카드 apr-mv9rx8ue-d9665736 v2 workVersion=2
+✓ #5 접수만 된 착수 카드 → 틱 → 착수 안 함 — 카드 answered · 위임 run 0 · 일감 todo · 대기열 []
+✓ #5 착수 카드 적용 → 대기열에 한 줄(아직 시작 안 함) — 카드 applied "착수 대기열에 넣었다 — 다음 하트비트 틱에 시작한다" · 대기열 [{"approvalId":"apr-mv9rx8ue-d9665736","workItemId":"work-mv9rx6a6-2e97b444","agentId":"agt-mv9rx69v-4a247d17","at":"2026-10-15T16:49:22.384Z","claimedAt":null,"startedRunId":null,"result":null}]
+  · CLI 틱 code=0 7.5초(프로세스가 끝날 때까지) 결과=[] stderr="틱이 시작한 일 1건이 끝나기를 기다립니다(이 창에서 끝까지 돌립니다)…" → 위임 run: run-mv9rxcfv-7e8b0aec succeeded live=false stage=done pid=22828 대기열={"approvalId":"apr-mv9rx8ue-d9665736","workItemId":"work-mv9rx6a6-2e97b444","agentId":"agt-mv9rx69v-4a247d17","at":"2026-10-15T16:49:22.384Z","claimedAt":"2026-10-15T16:49:23.416Z","startedRunId":"run-mv9rxcfv-7e8b0aec",…
+✓ #5 CLI 틱(orbit heartbeat tick)으로 착수한 위임이 끝까지 감 — run run-mv9rxcfv-7e8b0aec succeeded candidate
+✓ #5 적용된 카드로 위임(fake 두뇌, workspace-write) — run run-mv9rxcfv-7e8b0aec succeeded candidate trigger=human approval=apr-mv9rx8ue-d9665736 요약="후보 d739eec7f42e · 검사 PASS · 리뷰 있음 · 결정 카드 v1 — 후보 작업공간(worktree)은 보안 샌드박스가 아니다 — 두뇌는 내 OS 계정 권한으로 돈다"
+✓ #5 후보 tree 고정(Orbit 이 커밋, 브랜치 orbit/<일감>) — commit d739eec7f42e tree a524f837a757 부모=base 1cd6c582d7d4 · Orbit <orbit@localhost> orbit: pow 함수 추가 |  |  ORBIT_FAKE.md | 8 ++++++++
+✓ #5 후보 검사·리뷰·결정 카드 — 검사 PASS 영수증 ["rcpt-20261015164927-dab715"] 리뷰 ["rev-20261015164929-501203"] 카드 card-9e11d225deb9 OPEN · AI [지적] 지적 2
+✓ #5 일감은 검토 대기(in_review) — in_review 담당=agt-mv9rx69v-4a247d17
+
+=== #42 ESTOP 켠 상태에서 위임 완료 → 스킬 요약 run 입장 막힘 (98s) ===
+  · estop on: code=0 모두 멈춤을 켰다 — 새 자동 실행을 시작하지 않는다
+✓ #42 ESTOP 중 사람이 맡긴 위임 완료(사람 일은 ESTOP 이 막지 않음) — 맡김 running → run run-mv9rxkmh-6d41c1a5 succeeded candidate 검사 PASS
+  · 위임 끝 뒤 스킬 요약 요청: {"runId":"run-mv9rxkmh-6d41c1a5","projectId":"prj-mv9rxj45-a0724c07","status":"queued","trigger":"auto","summaryRunId":null,"skillId":null,"reason":null,"attempts":0,"requestedBy":"system","at":"2026-10-15T16:49:40.299Z","updatedAt":"2026-10-15T16:49:40.299Z"}
+✓ #42 틱 → 스킬 요약 run(skill-summary)이 입장에서 막혀 HOLD + 이유 — run run-mv9rxqjc-5dc1ebe9 kind=skill-summary held outcome=ESTOP error="모두 멈춤(ESTOP) 중 — 새 자동 실행을 시작하지 않는다" sourceRunId=run-mv9rxkmh-6d41c1a5
+✓ #42 스킬 화면 API: 요청이 held 와 이유 — {"runId":"run-mv9rxkmh-6d41c1a5","projectId":"prj-mv9rxj45-a0724c07","status":"held","trigger":"auto","summaryRunId":"run-mv9rxqjc-5dc1ebe9","skillId":null,"reason":"ESTOP: 모두 멈춤(ESTOP) 중 — 새 자동 실행을 시작하지 않는다","attempts":1,"requestedBy":"system","at":"2026-10-15T16:49:40.299Z","updatedAt":"2026-10-15…
+✓ #42 원래 위임 run 예약·원장 줄을 쓰지 않음(요약 run 이 자기 줄을 가짐) — 위임 줄 [{"run":"run-mv9rxkmh-6d41c1a5","status":"unpriced","usd":null,"in":null}] · 요약 줄 [{"run":"run-mv9rxqjc-5dc1ebe9","status":"none","usd":null,"wallMs":1}]
+  · 지금 할 일: ● 알림 run skill-summary · fake: 보류: 입장 검사에서 막혀 요약하지 않았다
+  · ESTOP 풀기(웹 owner): 200 on=false
+
+=== #35 일시 실패(임시 책상 만들기 실패) 재시도 (113s) ===
+  · 라운드0: 첫 실행 failed/transient "SETUP_FAILED: 임시 책상을 못 만들었다: fatal: could not create leading directories of '.git/worktrees/w': Not a directory" → 재시도 1 notBefore 2026-10-15T16:50:22.305Z
+✓ #35 재시도 직전 최신성 재확인(그 사이 새 커밋 → 옛 재시도는 superseded) — 재시도 wake-mv9rxxqs-8b4e6f2d skipped superseded "그 사이 더 새 변경이 왔다"
+  · 막힘을 치운 뒤 새 커밋 깨움: done/PASS
+✓ #35 재시도 시각(not_before) 전에는 집지 않음 — 틱 결과 [] · 재시도 queued
+✓ #35 라운드1: 일시 실패 → 30초(+흔들기) × 2 재시도 — 시도 ["0:failed/transient","1:failed/transient","2:failed/transient"] · 간격 ["34.8초","33.0초"] · 오류 "SETUP_FAILED: 임시 책상을 못 만들었다: fatal: could not create leading directories of '.git/worktree"
+✓ #35 라운드1: 재시도 소진(세 번째 뒤 더 다시 하지 않음) — 마지막 틱 {"wakeId":"wake-mv9rzo5w-d2f8a28d","projectId":"prj-mv9rxu8f-290c43e0","work":"watch","status":"failed","reason":"retries-exhausted"} · 알림 [warn] auto-재시도: 변경 검사가 끝나지 못했어요 · strikes=1 cooldownUntil=2026-10-15T16:52:48.752Z
+  · 라운드1 뒤 막힘 결정 카드: 없음 · 담당 rt-lead holds=[]
+  · 라운드1(첫 소진) 뒤에는 결정 카드가 없다 — 코드는 소진·진척 없음이 연속 STUCK_AFTER(3)번일 때 카드를 낸다(reconcile.ts strikeProject). 연속 소진으로 이어 간다
+✓ #35 라운드2: 앞 소진 뒤 쿨다운 동안 자동 실행을 집지 않음 — strikes=1 cooldownUntil=2026-10-15T16:52:48.752Z · 깨움 queued
+  · 쿨다운 60초 기다림
+✓ #35 라운드2: 일시 실패 → 30초(+흔들기) × 2 재시도 — 시도 ["0:failed/transient","1:failed/transient","2:failed/transient"] · 간격 ["30.0초","30.1초"] · 오류 "SETUP_FAILED: 임시 책상을 못 만들었다: fatal: could not create leading directories of '.git/worktree"
+✓ #35 라운드2: 재시도 소진(세 번째 뒤 더 다시 하지 않음) — 마지막 틱 {"wakeId":"wake-mv9s2jfs-e69d18fa","projectId":"prj-mv9rxu8f-290c43e0","work":"watch","status":"failed","reason":"retries-exhausted"} · 알림 [warn] auto-재시도: 변경 검사가 끝나지 못했어요 · strikes=2 cooldownUntil=2026-10-15T16:55:59.456Z
+  · 라운드2 뒤 막힘 결정 카드: 없음 · 담당 rt-lead holds=[]
+✓ #35 라운드3: 앞 소진 뒤 쿨다운 동안 자동 실행을 집지 않음 — strikes=2 cooldownUntil=2026-10-15T16:55:59.456Z · 깨움 queued
+  · 쿨다운 120초 기다림
+✓ #35 라운드3: 일시 실패 → 30초(+흔들기) × 2 재시도 — 시도 ["0:failed/transient","1:failed/transient","2:failed/transient"] · 간격 ["32.9초","31.8초"] · 오류 "SETUP_FAILED: 임시 책상을 못 만들었다: fatal: could not create leading directories of '.git/worktree"
+✓ #35 라운드3: 재시도 소진(세 번째 뒤 더 다시 하지 않음) — 마지막 틱 {"wakeId":"wake-mv9s6t2r-a4ec117f","projectId":"prj-mv9rxu8f-290c43e0","work":"watch","status":"failed","reason":"retries-exhausted"} · 알림 [warn] auto-재시도: 변경 검사가 끝나지 못했어요 · strikes=3 cooldownUntil=2026-10-15T17:01:21.721Z
+  · 라운드3 뒤 막힘 결정 카드: apr-mv9s7lff-95df7e15 "auto-재시도: rt-lead 이(가) 계속 막혔어요 — 다시 시도할까요?" · 담당 rt-lead holds=["heartbeat-stuck"]
+✓ #35 재시도 소진이 연속되면 결정 카드(heartbeat-stuck)로 사람에게 — apr-mv9s7lff-95df7e15 "auto-재시도: rt-lead 이(가) 계속 막혔어요 — 다시 시도할까요?" · 선택지 ["다시 시도","멈춤"] · 본문 "같은 일이 연속 3번 끝나지 못했어요. 마지막 이유: 재시도 2번이 모두 실패: SETUP_FAILED: 임시 책상을 못 만들었다: fatal: could not create leading directories of '.git/worktrees/w': Not a directory"
+✓ #35 담당은 자동으로 바뀌지 않음(멈춤만) — 담당 rt-lead(agt-mv9rxuhu-140b207e) → rt-lead(agt-mv9rxuhu-140b207e) · 상태 active holds=["heartbeat-stuck"]
+  · 지금 할 일(이 프로젝트): ["◆ 결정 auto-재시도: rt-lead 이(가) 계속 막혔어요 — 다시 시도할까요?","◆ 결정 auto-재시도 · r2 · 커밋 29e2df5522e2","■ 막힘 auto-재시도: rt-lead 이(가) 계속 막혔어요 — 다시 시도할까요?","■ 막힘 에이전트 rt-lead"]
+
+요약: ✕ 0개 · 걸린 시간 580s
+### 데몬 내리기: 내렸다
+### 끝 2026-10-16 01:57:34
+DONE

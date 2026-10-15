@@ -1,0 +1,75 @@
+── #13 예산 미설정
+✓ #13 시작: 예산 정책이 하나도 없음 — policies=0 unset.global=true
+✓ #13 정책 없음 → 위임 막힘(예산 미설정) — HTTP 200 status=held hold="BUDGET_UNSET: 예산 미설정 — 한도를 정하거나 무제한을 명시하세요"
+✓ #13 막힌 위임 run 기록 — run.status=held outcome=admission:BUDGET_UNSET costStatus=none
+✓ #13 막히면 일감은 할 일로 남음 — work.status=todo checkoutRunId=null
+✓ #13 정책 없음 → 리뷰 막힘(예산 미설정) — HTTP 200 outcome=held code=BUDGET_UNSET msg="BUDGET_UNSET: 예산 미설정 — 한도를 정하거나 무제한을 명시하세요"
+✓ #13 예산 화면에 미설정 범위로 보임 — unset.global=true unset.projects=["budget-r13"]
+✓ #13 한도도 unlimited 도 없는 정책은 거절 — HTTP 400 BAD_INPUT "한도를 정하거나 무제한을 명시하세요"
+✓ #13 unlimited 정책 명시 — HTTP 200 unlimited=true limit=0
+✓ #13 unlimited 뒤 위임 입장 — HTTP 200 status=running hold=""
+✓ #13 unlimited 뒤 위임 완주(fake 두뇌 → 후보·검사·카드) — run.status=succeeded outcome=candidate checkState=PASS cardIds=["card-f8ee824dcf51"]
+✓ #13 unlimited 뒤 리뷰 입장(fake 리뷰 에이전트) — HTTP 200 outcome=review state=FINDINGS reviewId=rev-20261015143352-190369
+✓ #13 unlimited 정책 상태 — state=unlimited used=2 remaining=null
+── #29 한도 0
+✓ #29 runs 한도 0 정책 만들기(거절되지 않음) — HTTP 200 limit=0 unlimited=false
+✓ #29 한도 0 → 위임 막힘 — HTTP 200 status=held hold="BUDGET_HARD: 예산 한도에 닿았다(budget-r29 실행 횟수 하루(UTC): 0회 / 0회)"
+✓ #29 한도 0 → 리뷰도 막힘 — outcome=held code=BUDGET_HARD
+✓ #29 예산 상태 hard(무제한 아님) — state=hard used=0 remaining=0 unlimited=false openIncident=bin-mv9n32os-d1970db2
+✓ #29 사건 카드: 0 은 창이 넘어가도 저절로 안 풀림 안내 — cards=1 reject="기록만 합니다. 한도가 0 이라 창이 넘어가도 저절로 풀리지 않아요."
+✓ #29 tokens 한도 0(month) → 위임 막힘 — HTTP 200 status=held hold="BUDGET_HARD: 예산 한도에 닿았다(budget-r29b 토큰 한 달(UTC): 0 토큰 / 0 토큰)"
+── #6 hard → 멈춤 → 재개
+✓ #6 한도 안 첫 위임 완주 — start=running end=succeeded outcome=candidate
+✓ #6 한도(runs 1/day) 도달 → hard 사건 — used=1/1 state=hard incident=bin-mv9n36q4-0c5756a0 level=hard
+✓ #6 긴급 알림 — [urgent] budget-r06: 예산 한도에 닿아 새 위임을 멈췄어요
+✓ #6 '한도 올리고 재개' 카드 발급 — cards=1 title="budget-r06: 예산 한도에 닿았어요 — 실행 횟수 하루(UTC)" payload={"budgetId":"bud-mv9n33mr-9aea36b2","budgetVersion":1,"incidentId":"bin-mv9n36q4-0c5756a0","newLimit":2}
+✓ #6 카드가 '지금 할 일'에 보임 — [◆ 결정] budget-r06: 예산 한도에 닿았어요 — 실행 횟수 하루(UTC)
+✓ #6 다음 위임 멈춤 — HTTP 200 status=held hold="BUDGET_HARD: 예산 한도에 닿아 멈춰 있다(budget-r06 실행 횟수 하루(UTC)) — 승인 카드로 한도를 올리고 재개하세요"
+✓ #6 카드 승인 접수 — HTTP 200 status=answered
+✓ #6 접수만으로는 안 풀림(적용 전 위임 계속 멈춤) — HTTP 200 status=held hold="BUDGET_HARD: 예산 한도에 닿아 멈춰 있다(budget-r06 실행 횟수 하루(UTC)) — 승인 카드로 한도를 올리고 재개하세요"
+✓ #6 카드 적용 — HTTP 200 status=applied result="한도를 올리고(새 한도: 2회) 이 예산의 멈춤을 풀었다"
+✓ #6 한도 2·사건 풀림(raised) — limit=2 version=2 openIncident=null resolution=raised state=ok
+✓ #6 재개 — 다시 위임 됨 — start=running hold=null end=succeeded
+── #18 예약·미정산
+✓ #18 준비: runs 2/day 중 1 사용(1건 남음) — run=succeeded used=1 remaining=1
+✓ #18 Promise.all 위임 2개 → 하나만 입장(예약) — A: HTTP 200 status=running hold="" | B: HTTP 200 status=held hold="BUDGET_RESERVED: 도는 run 까지 세면 실행 횟수 한도가 찬다(budget-r18 실행 횟수 하루(UTC): 사용 1 + 도는 1 + 이번 1 > 2)"
+✓ #18 입장한 쪽만 완주 — 한도를 넘지 않음 — run=succeeded used=2/2 state=hard
+✓ #18 막힌 쪽 run 기록 — outcome=admission:BUDGET_RESERVED costStatus=none error="도는 run 까지 세면 실행 횟수 한도가 찬다(budget-r18 실행 횟수 하루(UTC): 사용 1 + 도는 1 + 이번 1 > 2)"
+✓ #18 정산 안 된 run 이 돌면 토큰 예산 새 입장 막힘 — 느린=running · 뒤=HTTP 200 status=held hold="BUDGET_UNSETTLED: 정산 안 된 run 이 있어 토큰 사용량을 모른다(budget-r18b 토큰 하루(UTC)) — 끝나 원장에 들어간 뒤 다시 시도하세요" · view.state=unsettled unsettledRuns=1
+✓ #18 정산된 뒤에는 입장 — 느린 끝=held/no-change · 다시=running → succeeded
+✓ #18 두 프로세스(CLI auto) 동시 위임, 한도 1 → 하나만 입장 — A: code=0 succeeded candidate  | B: code=1 held admission:BUDGET_RESERVED 도는 run 까지 세면 실행 횟수 한도가 찬다(budget-r18c 실행 횟수 하루(UTC): 사용 0 + 도는 1 + 이번 1 > 1) | used=1/1
+── #19 budget-raise 조건
+✓ #19a 사건 카드(정책 v1) — card=apr-mv9n40wy-c30c2623 payload={"budgetId":"bud-mv9n3ylz-47f44b52","budgetVersion":1,"incidentId":"bin-mv9n40ww-de2568dd","newLimit":2}
+✓ #19a hard 중 한도 직접 고치기 거절(카드로만) — HTTP 409 CONFLICT "이 예산은 한도에 닿아 멈춰 있다 — 사건 카드로 한도를 올리거나 창이 넘어가길 기다리세요"
+✓ #19a 정책 revision 바꿈(softPct 50 → v2) — HTTP 200 version=2 softPct=50
+✓ #19a revision 바뀜 → 적용 안 되고 만료 — HTTP 409 "카드가 낡아 적용하지 않았다: 카드를 낸 뒤 예산 정책이 바뀌었다" · card.status=expired expiredReason="카드를 낸 뒤 예산 정책이 바뀌었다"
+✓ #19a 만료 뒤 한도 그대로·멈춤 그대로 — limit=1 openIncident=bin-mv9n40ww-de2568dd
+✓ #19a 위임 계속 멈춤 + 새 판 카드(v2) 발급 — HTTP 200 status=held hold="BUDGET_HARD: 예산 한도에 닿아 멈춰 있다(budget-r19a 실행 횟수 하루(UTC)) — 승인 카드로 한도를 올리고 재개하세요" · newCard=apr-mv9n41b6-79be734b payload={"budgetId":"bud-mv9n3ylz-47f44b52","budgetVersion":2,"incidentId":"bin-mv9n40ww-de2568dd","newLimit":2}
+✓ #19a 새 카드 적용 → 재개 — apply=200/applied · 위임=running → succeeded
+✓ #19b 준비: 느린 run 도는 중·빠른 run 끝·한도 5→1 — 느린=running 빠른=succeeded used=1 patch=200 limit=1
+✓ #19b 사용 1 ≥ 한도 1 → 멈춤 + 카드(새 한도 2) — HTTP 200 status=held hold="BUDGET_HARD: 예산 한도에 닿았다(budget-r19b 실행 횟수 하루(UTC): 1회 / 1회)" · card payload={"budgetId":"bud-mv9n44ec-e1b492f9","budgetVersion":2,"incidentId":"bin-mv9n4814-955fdfa5","newLimit":2}
+✓ #19b 미정산 run 있음 → 적용 안 되고 만료 — 느린 run=running · HTTP 409 "카드가 낡아 적용하지 않았다: 정산 안 된 run 이 있다" · card=expired
+✓ #19b 사람이 새 한도 2 로 카드 다시 받음 — HTTP 200 status=open newLimit=2 version=2
+✓ #19b 새 한도(2) ≤ 지금 사용량(2) → 적용 안 되고 만료 — 느린 끝=held/no-change used=2 · HTTP 409 "카드가 낡아 적용하지 않았다: 새 한도가 지금 사용량보다 크지 않다" · card=expired
+✓ #19b 한도 그대로·멈춤 그대로, 사용량 이하 한도로는 카드도 안 냄 — limit=1 openIncident=bin-mv9n4814-955fdfa5 · raise(2)=HTTP 400 "새 한도는 지금 사용량(2회)보다 커야 한다"
+✓ #19c 프로젝트·에이전트 예산 둘 다 hard + 카드 2장 — cards=2 project=apr-mv9n56fp-d966aae1 agent=apr-mv9n56fz-7db53f81
+✓ #19c ESTOP 켬 — HTTP 200 on=true file=true
+✓ #19c 프로젝트 예산 카드 적용 → 그 예산만 풀림, 에이전트 예산 hold·ESTOP 그대로 — apply=applied · 프로젝트 limit=2 open=null · 에이전트 limit=1 open=bin-mv9n56fs-257a0723 · estop.on=true
+✓ #19c 사람 위임은 남은 에이전트 예산 hold 로 계속 멈춤 — HTTP 200 status=held hold="BUDGET_HARD: 예산 한도에 닿아 멈춰 있다(b19c-edit 실행 횟수 하루(UTC)) — 승인 카드로 한도를 올리고 재개하세요"
+✓ #19c 예산 카드 둘 다 적용해도 ESTOP 은 그대로 — 자동 위임 막힘 — apply=applied · CLI auto: code=1 status=held outcome=admission:ESTOP hold="모두 멈춤(ESTOP) 중 — 새 자동 실행을 시작하지 않는다"
+✓ #19c ESTOP 을 사람이 끄면 자동 위임 입장(무인 로컬 허용 카드 적용된 프로젝트) — estop off=200 · CLI auto: code=0 status=succeeded outcome=candidate hold=null
+✓ #19d 준비: 금액 예산 hard($0.01) + 가격 모르는 run 1건 + 카드 — 가격모름 run=held/unpriced · 값 run=succeeded costUsd=0.01 · HTTP 200 status=held hold="BUDGET_HARD: 예산 한도에 닿았다(budget-r19d 금액(USD) 하루(UTC): $0.01 / $0.01) — 가격을 모르는 run 이 이 창에 있어 지금은 한도를 올리는 카드도 적용되지 않는다 — 창이 끝나는 2026-10-16 0시(UTC)에 풀린다" · used=$0.01 unpriced=1 · card newLimit=1.01
+✓ #19d unpriced 미해소 → 적용 안 되고 만료 — HTTP 409 "카드가 낡아 적용하지 않았다: 가격 모르는 사용량이 남아 있다" · card=expired · limit=0.01
+── #30 불완전 사용량
+✓ #30 사용량 없는 run → 원장에 '모름'(0 아님) — run=held/brain:unparseable usage=null · 원장 usageKnown=false inTok=null status=unpriced · totals.unknownUsage=1 tokens=0
+✓ #30 예산 상태 unknown-usage — state=unknown-usage used=0 unknownUsage=1
+✓ #30 토큰 예산 창에 모르는 run → 새 위임 막힘(사용 0 이어도) — HTTP 200 status=held hold="BUDGET_UNKNOWN_USAGE: 사용량을 모르는 run 1건이 이 창에 있어 토큰 사용량을 셀 수 없다(budget-r30 토큰 하루(UTC)) — 0 으로 치지 않으니 기다려도 창이 끝나는 2026-10-16 0시(UTC) 전에는 풀리지 않는다. 지금 돌리려면 이 예산을 '알림만'으로 바꾸거나 토큰 대신 실행 횟수·걸린 시간 예산을 쓰세요"
+✓ #30 리뷰도 막힘 — outcome=held code=BUDGET_UNKNOWN_USAGE
+✓ #30 경고 알림 — [warn] budget-r30: 사용량을 모르는 run 이 있어 토큰 예산이 새 위임을 막아요
+✓ #30 사용량 없는 리뷰 run → 원장 '모름' — review=review/FINDINGS run=succeeded usage=null costStatus=unpriced · 원장 usageKnown=false status=unpriced
+✓ #30 그 뒤 위임 막힘 — HTTP 200 status=held hold="BUDGET_UNKNOWN_USAGE: 사용량을 모르는 run 1건이 이 창에 있어 토큰 사용량을 셀 수 없다(budget-r30b 토큰 하루(UTC)) — 0 으로 치지 않으니 기다려도 창이 끝나는 2026-10-16 0시(UTC) 전에는 풀리지 않는다. 지금 돌리려면 이 예산을 '알림만'으로 바꾸거나 토큰 대신 실행 횟수·걸린 시간 예산을 쓰세요"
+✓ #30 원장 기록 실패 run → 미정산으로 남음 — run=succeeded 원장 줄=0 unsettledRuns=1 state=unsettled
+✓ #30 미정산 run 이 있으면 새 입장 막힘 — HTTP 200 status=held hold="BUDGET_UNSETTLED: 정산 안 된 run 이 있어 토큰 사용량을 모른다(budget-r30c 토큰 하루(UTC)) — 끝나 원장에 들어간 뒤 다시 시도하세요"
+✓ #30 원장 고친 뒤 틱이 다시 적으면 입장 — 재정산=usageKnown=true tokens=150 · 위임=running → succeeded
+✓ #30 금액 예산 창에 가격 모르는 run → 새 위임 막힘(0원으로 안 침) — run=held/unpriced · HTTP 200 status=held hold="BUDGET_UNPRICED: 가격 모르는 사용량이 있어 금액 예산을 셀 수 없다(budget-r30d 금액(USD) 하루(UTC)) — 0원으로 치지 않는다" · state=unpriced used=$0 unpriced=1
+DONE pass=68 fail=0
