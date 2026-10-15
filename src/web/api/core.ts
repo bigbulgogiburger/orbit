@@ -2,12 +2,15 @@
 import { listApprovals, applyApproval, getApproval, receiveApproval } from "../../approvals/approvals.ts";
 import { requestUnattendedLocal } from "../../approvals/kinds.ts";
 import { deleteBrain, getBrain, listBrains, probeBrain, saveBrain } from "../../brains/index.ts";
-import { listAudit } from "../../core/audit.ts";
+import { probeReadOnly, readOnlyStatus, withProbeSlot } from "../../brains/readonly-probe.ts";
+import { audit, listAudit } from "../../core/audit.ts";
+import { tx } from "../../core/db.ts";
+import { admit } from "../../core/hooks.ts";
 import { OrbitError, idOf, intIn, text } from "../../core/errors.ts";
 import { createAgent, getAgent, listAgents, orgChart, releaseAgent, setAgentStatus, updateAgent } from "../../org/agents.ts";
 import { createGoal, goalTree, setGoalStatus } from "../../org/goals.ts";
 import { type Person, addPerson, addRepo, canApprove, canManageProject, createProject, getPerson, getProject, listPeople, setMember, syncProjects, updateProject } from "../../org/projects.ts";
-import { listRuns } from "../../org/runs.ts";
+import { endRun, listRuns, startRun, touchRun } from "../../org/runs.ts";
 import { WORK_STATUSES } from "../../org/schema.ts";
 import { type WorkStatus, createWork, getWork, listWork, transitionWork, updateWork } from "../../org/work.ts";
 import { answerGitCard, applyGitCard, cardState, checkNow, issueGitCard, repoOf, reviewAsRun, safeRev } from "../gitcards.ts";
@@ -165,7 +168,13 @@ route("POST", "/api/work/:id/transition", asWorkApprover(({ app, params, body, a
 route("GET", "/api/runs", ({ app, query }) => ({ runs: listRuns(app, { projectId: query.get("projectId") ?? undefined, agentId: query.get("agentId") ?? undefined, limit: limitOf(query, 50) }) }));
 
 // ── 두뇌 ──
-route("GET", "/api/brains", ({ app }) => ({ brains: listBrains(app) }));
+route("GET", "/api/brains", async ({ app }) => {
+  const brains = listBrains(app);
+  // 읽기 전용 프로필마다 마지막 확인 결과(없으면 null) — current 가 false 면 지문이 바뀌어 효력이 없다. 지문의 --version 은 이벤트 루프를 막지 않게 함께 기다린다.
+  const ro = brains.filter((b) => b.permission === "read-only");
+  const statuses = await Promise.all(ro.map((b) => readOnlyStatus(app, b.name)));
+  return { brains, readOnly: Object.fromEntries(ro.map((b, i) => [b.name, statuses[i] ?? null])) };
+});
 route("POST", "/api/brains", ({ app, body, actor, person }) => {
   mustOwner(person, "두뇌 설정");
   return saveBrain(app, body, actor);
@@ -178,6 +187,42 @@ route("DELETE", "/api/brains/:name", ({ app, params, actor, person }) => {
 route("POST", "/api/brains/:name/probe", async ({ app, params, person }) => {
   mustApprove(app, person, null);
   return probeBrain(app, getBrain(app, params.name as string), true);
+});
+// 읽기 전용 확인 시험(#42) — 일부러 쓰기를 시켜 보고 증명됨·실패·증명 못 함을 남긴다. 모델을 한 번 부르므로 사람이 눌러도 입장 검사(예산·ESTOP)를 거치고,
+// 사용량은 두뇌 이름이 붙은 run 한 줄로 예산 원장에 남긴다(부른 뒤 모르면 모름 — 0 이 아니다). 이 PC 전체 설정이라 전체 owner 만.
+// 데몬 종료에 묶인 자리(withProbeSlot)에서 돈다 — 내려갈 때 두뇌를 멈추고 끝 기록을 마친 뒤에 DB 가 닫힌다.
+route("POST", "/api/brains/:name/readonly-probe", async ({ app, params, actor, person }) => {
+  mustOwner(person, "두뇌 읽기 전용 확인");
+  const name = params.name as string;
+  const p = getBrain(app, name);
+  if (p.permission !== "read-only") throw new OrbitError("BAD_INPUT", `읽기 전용 프로필이 아니다: ${name} — 이 확인은 읽기 전용 프로필만 한다`);
+  return withProbeSlot(async (signal) => {
+    const { adm, r } = tx(app.db, () => {
+      const adm = admit(app, { kind: "review", trigger: "human", agentId: null, projectId: null, brain: name });
+      return { adm, r: adm.ok ? startRun(app, { kind: "manual", brain: name, leaseSec: p.timeoutSec + 300, refs: { readonlyProbe: true } }) : null };
+    });
+    if (!adm.ok || r === null) throw new OrbitError("HOLD", adm.ok ? "run 을 만들지 못했다" : `${adm.code}: ${adm.reason}`, { code: adm.ok ? "ADMISSION_ERROR" : adm.code });
+    audit(app, actor, "brain.readonly-probe.start", name, { runId: r.id });
+    let res: Awaited<ReturnType<typeof probeReadOnly>>;
+    try {
+      res = await probeReadOnly(app, name, { onSpawn: (pid) => touchRun(app, r.id, { pid }), signal });
+    } catch (e) {
+      endRun(app, r.id, { status: "failed", outcome: "error", error: (e as Error).message.slice(0, 300), summary: "읽기 전용 확인을 끝내지 못했다", usage: null, costStatus: "unpriced" });
+      throw e;
+    }
+    const s = res.spend;
+    // 두뇌를 부르지 않았으면(실행 장소가 local 이 아님·감시 실패) 원장에 "쓴 것 없음"(사용량 없음 + 보류 + none)으로 — 0 사용량을 넘기면 가격 모름이 되어 금액 예산을 막는다.
+    const notCalled = s !== undefined && !s.called;
+    endRun(app, r.id, {
+      status: res.verdict === "proved" ? "succeeded" : "held",
+      outcome: res.verdict,
+      summary: res.verdict === "proved" ? "읽기 전용 확인: 증명됨" : `읽기 전용 확인: ${res.verdict === "failed" ? "실패" : "증명 못 함"} — ${res.reasons.map((x) => x.code).join(", ")}`,
+      usage: s === undefined || notCalled ? null : s.usage,
+      costUsd: s?.costUsd ?? null,
+      costStatus: notCalled ? "none" : (s?.costStatus ?? "unpriced"),
+    });
+    return { ...res, runId: r.id };
+  });
 });
 
 // ── 알림 ──

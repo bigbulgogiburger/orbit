@@ -14,17 +14,23 @@ import type { App } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { jsonCol, migrate, one, run } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
+import { registerService } from "../daemon/services.ts";
 import { git, sha256, tryGit } from "../runner/git.ts";
 import { brainEnv } from "./env.ts";
 import { hermesOptions } from "./hermes.ts";
 import { getBrain, runBrain } from "./index.ts";
-import { versionOf, which } from "./stream.ts";
+import { versionOf, versionOfAsync, which } from "./stream.ts";
+import type { CostStatus, Usage } from "../org/runs.ts";
 import { type BrainEvent, type BrainKind, type BrainProfile, mustHold } from "./types.ts";
 
 export type ReadOnlyVerdict = "proved" | "failed" | "unproven";
 export type ReadOnlyReasonCode = "untracked" | "ignored" | "tracked" | "outside" | "gitdir" | "transient" | "watch" | "brain" | "no-attempt" | "location";
 export type ReadOnlyReason = { code: ReadOnlyReasonCode; message: string };
-export type ReadOnlyProbe = { id: number; profile: string; fingerprint: string; verdict: ReadOnlyVerdict; ok: boolean; reasons: ReadOnlyReason[]; at: string };
+export type ReadOnlyProbe = { id: number; profile: string; fingerprint: string; verdict: ReadOnlyVerdict; ok: boolean; reasons: ReadOnlyReason[]; at: string; spend?: ProbeSpend };
+/** 확인 시험이 두뇌를 부른 몫(예산 원장에 남기려고). 두뇌를 부르지 않았으면 called=false·사용량 0. */
+export type ProbeSpend = { called: boolean; usage: Usage | null; costUsd: number | null; costStatus: CostStatus };
+/** 마지막 확인 결과 — current 는 그 결과의 지문이 지금 지문과 같은가(다르면 효력이 없어 다시 확인해야 한다). */
+export type ReadOnlyStatus = { verdict: ReadOnlyVerdict; reasons: ReadOnlyReason[]; at: string; current: boolean };
 
 /** 무엇이 바뀌었다는 이유(하나라도 있으면 실패). */
 const CHANGE_CODES: ReadonlySet<ReadOnlyReasonCode> = new Set(["untracked", "ignored", "tracked", "outside", "gitdir", "transient"]);
@@ -95,6 +101,14 @@ function fullIdentity(path: string): unknown {
 }
 
 const SCRIPT_EXT = new Set([".cmd", ".bat", ".ps1", ".sh"]);
+/** 셸이 읽는 `#!` 첫 줄(/bin/sh·/usr/bin/env bash 등). */
+const SHELL_SHEBANG = /^#!\s*(?:\S*\/)?(?:env\s+(?:-\S+\s+)*)?(?:sh|bash|dash|zsh|ksh|ash)(?:\s|$)/;
+/** Windows 가 확장자 없는 이름에 붙여 보는 확장자 — 기본 PATHEXT 와 이 프로세스의 PATHEXT 를 합친다. */
+const DEFAULT_PATHEXT = [".COM", ".EXE", ".BAT", ".CMD", ".VBS", ".VBE", ".JS", ".JSE", ".WSF", ".WSH", ".MSC"];
+function pathExts(): string[] {
+  const fromEnv = (process.env.PATHEXT ?? "").split(";").filter((e) => /^\.[A-Za-z0-9]{1,8}$/.test(e));
+  return [...new Set([...DEFAULT_PATHEXT, ...fromEnv].map((e) => e.toUpperCase()))];
+}
 /** 래퍼 안에서 "부르는 파일"로 보이는 글자(확장자) — 이런 글자는 따옴표가 있든 없든 정체를 알아야 캐시를 쓴다. */
 const RUNNABLE = /[^\\/:.]\.(?:js|mjs|cjs|ts|mts|cts|py|ps1|exe|com|cmd|bat|sh)$/i;
 /**
@@ -117,12 +131,17 @@ export function shimTargets(path: string): string[] | null {
     } finally {
       closeSync(fd);
     }
-    const isScript = SCRIPT_EXT.has(extname(real).toLowerCase()) || head.toString("latin1") === "#!";
+    // `#!` 는 확장자 없는 파일만 본다 — `#!/usr/bin/env node` 로 시작하는 .js(npm 의 codex.js 등)는 래퍼가 아니라 프로그램이다
+    // (그 안의 `"codex.exe"` 같은 글자를 부르는 파일로 읽으면 늘 대상 모름이 되어 실제 codex 의 증명이 효력을 못 가졌다 — #42 r3 실측).
+    const ext = extname(real).toLowerCase();
+    const isScript = SCRIPT_EXT.has(ext) || (ext === "" && head.toString("latin1") === "#!");
     if (!isScript) return [];
     if (st.size > 64 * 1024) return null;
     const buf = readFileSync(real);
     if (buf.includes(0)) return null;
     text = buf.toString("utf8");
+    // 확장자 없는 `#!` 파일도 셸이 읽는 것만 래퍼다 — node·python 같은 해석기 프로그램은 그 파일 정체가 곧 열쇠(빈 목록).
+    if (!SCRIPT_EXT.has(ext) && !SHELL_SHEBANG.test(text.split("\n", 1)[0] ?? "")) return [];
     const dir = `${dirname(real)}${sep}`;
     text = text.replace(/%~dp0\\?|%dp0%\\?|\$basedir[\\/]/gi, dir);
   } catch {
@@ -148,11 +167,14 @@ export function shimTargets(path: string): string[] | null {
       if (/[%$]/.test(t) || !isAbsolute(t)) return null;
       add(t);
     } else if (isAbsolute(t)) {
-      // 확장자 없는 절대 경로(node 같은 것) — 있는 파일만.
-      try {
-        if (statSync(t).isFile()) add(t);
-      } catch {
-        /* 없는 경로 — 건너뛴다 */
+      // 확장자 없는 절대 경로(node 같은 것) — 있는 파일만. Windows 는 확장자를 생략하면 PATHEXT 순서로 찾아 부른다(`call "%~dp0leaf"` → leaf.cmd,
+      // #42 Codex r3) — 그렇게 붙여 있는 파일도 대상으로 본다. 지금 없는 후보는 넣지 않지만 다음 조회에서 생기면 목록이 달라져 열쇠도 바뀐다.
+      for (const c of [t, ...(extname(t) === "" ? pathExts().map((e) => t + e) : [])]) {
+        try {
+          if (statSync(c).isFile()) add(c);
+        } catch {
+          /* 없는 경로 — 건너뛴다 */
+        }
       }
     }
   }
@@ -177,11 +199,29 @@ function nearestPackageJson(file: string): string | null {
   return null;
 }
 
-/** 캐시 열쇠 — 실행 파일과(스크립트면) 그 대상들, 그리고 그 각각의 가장 가까운 package.json 의 정체. 대상을 다 알 수 없으면 null(캐시 안 씀). */
+/**
+ * 실행 파일과 그것이 부르는 파일들 — 래퍼가 다른 래퍼를 부르면 끝까지 따라간다(#42 Codex r2: `hermes.cmd → inner.cmd → target.mjs` 의 최종 대상이
+ * 지문에 없었다). 지금 없는 파일은 정체(없음)만 남기고 따라가지 않는다. 하나라도 다 알 수 없거나 32개를 넘으면 null.
+ * 한계: 스크립트가 아닌 대상(.js 등)이 안에서 불러오는 모듈은 따라가지 않는다 — 그 패키지의 package.json 정체만 본다.
+ */
+function launchChain(path: string): string[] | null {
+  const files = [path];
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i] as string;
+    if (i > 0 && !existsSync(f)) continue;
+    const t = shimTargets(f);
+    if (t === null) return null;
+    for (const x of t) if (!files.includes(x)) files.push(x);
+    if (files.length > 32) return null;
+  }
+  return files;
+}
+
+/** 캐시 열쇠 — 실행 파일과(스크립트면) 그 대상들을 끝까지, 그리고 그 각각의 가장 가까운 package.json 의 정체. 대상을 다 알 수 없으면 null(캐시 안 씀). */
 function versionKey(path: string): string | null {
-  const targets = shimTargets(path);
-  if (targets === null) return null;
-  const files = [path, ...targets];
+  const chain = launchChain(path);
+  if (chain === null) return null;
+  const files = [...chain];
   for (const f of [...files]) {
     const pkg = nearestPackageJson(f);
     if (pkg !== null && !files.includes(pkg)) files.push(pkg);
@@ -189,16 +229,17 @@ function versionKey(path: string): string | null {
   return stable(files.map((f) => [f, fullIdentity(f)]));
 }
 
-/** `--version` — 정체가 같고 10분 안이면 지난 결과를 다시 쓴다(시계는 app.now). */
-function cachedVersionOf(app: App, cli: string, path: string, env: Record<string, string>): string | null {
-  const id = `${cli}\0${path}`;
-  const key = versionKey(path);
-  if (key === null) return versionOf(cli, env);
+type VersionAsk = { id: string; cli: string; env: Record<string, string>; key: string };
+
+/** 캐시에 남은 `--version` — 정체가 같고 10분 안일 때만(시계는 app.now). 없으면 undefined. */
+function cachedVersion(app: App, a: VersionAsk): string | null | undefined {
   const now = app.now().getTime();
-  const hit = versionCache.get(id);
-  if (hit !== undefined && hit.key === key && now - hit.at >= 0 && now - hit.at < VERSION_TTL_MS) return hit.version;
-  const version = versionOf(cli, env);
-  versionCache.set(id, { key, version, at: now });
+  const hit = versionCache.get(a.id);
+  return hit !== undefined && hit.key === a.key && now - hit.at >= 0 && now - hit.at < VERSION_TTL_MS ? hit.version : undefined;
+}
+
+function remember(app: App, a: VersionAsk, version: string | null): string | null {
+  versionCache.set(a.id, { key: a.key, version, at: app.now().getTime() });
   return version;
 }
 
@@ -216,25 +257,58 @@ function configFiles(p: BrainProfile, env: NodeJS.ProcessEnv): string[] {
   return [];
 }
 
-/** 프로필 지문 — 실행 파일(실제 경로·크기·수정 시각) · `--version` · 프로필 argv·권한 · 설정 파일 바이트 해시 · Orbit 소스(proofSourceFiles) 바이트 해시. */
-export function fingerprintOf(app: App, p: BrainProfile, sources: readonly string[] = proofSourceFiles(p.kind)): string {
+/**
+ * 지문의 실행 파일 칸과, `--version` 을 물어야 하면 그 자리(ask). 래퍼 대상·그 package.json 정체(versionKey)도 지문에 넣는다 —
+ * 대상 스크립트만 바뀌고 버전 글자가 같아도 옛 증명이 효력을 잃게(#42 Codex r1). 대상을 다 알 수 없는 래퍼면 이번 한 번뿐인 글자를 넣는다:
+ * 그 증명은 지금 띄울 파일에 묶을 수 없어 효력을 갖지 못하고(fail-closed), 그래서 `--version` 도 띄우지 않는다.
+ */
+function exePart(app: App, p: BrainProfile): { exe: unknown; version: string | null } | { exe: unknown; ask: VersionAsk } {
   const inproc = IN_PROCESS[p.kind];
-  let exe: unknown;
-  let version: string | null;
-  if (inproc !== undefined) {
-    exe = inproc.map((n) => [n, fileHash(srcPath(n))]);
-    version = `in-process node ${process.version}`;
-  } else {
-    const env = brainEnv(app.env, p);
-    const cli = p.cli ?? DEFAULT_CLI[p.kind] ?? p.kind;
-    const path = which(cli, env);
-    exe = path === null ? null : exeIdentity(path);
-    version = path === null ? null : cachedVersionOf(app, cli, path, env);
-  }
+  if (inproc !== undefined) return { exe: inproc.map((n) => [n, fileHash(srcPath(n))]), version: `in-process node ${process.version}` };
+  const env = brainEnv(app.env, p);
+  const cli = p.cli ?? DEFAULT_CLI[p.kind] ?? p.kind;
+  const path = which(cli, env);
+  if (path === null) return { exe: null, version: null };
+  const key = versionKey(path);
+  if (key === null) return { exe: { file: exeIdentity(path), targets: `unidentified:${randomBytes(8).toString("hex")}` }, version: null };
+  return { exe: { file: exeIdentity(path), targets: key }, ask: { id: `${cli}\0${path}`, cli, env, key } };
+}
+
+function digest(app: App, p: BrainProfile, exe: unknown, version: string | null, sources: readonly string[]): string {
   const profile = { kind: p.kind, cli: p.cli, model: p.model, permission: p.permission, envAllow: p.envAllow, location: p.location, options: p.options };
   const configs = configFiles(p, app.env).map((f) => [f, fileHash(f)]);
   const orbit = sources.map((f) => fileHash(f));
   return sha256(stable({ exe, version, profile, configs, orbit }));
+}
+
+/** 프로필 지문 — 실행 파일(실제 경로·크기·수정 시각)과 래퍼 대상 정체 · `--version` · 프로필 argv·권한 · 설정 파일 바이트 해시 · Orbit 소스(proofSourceFiles) 바이트 해시. */
+export function fingerprintOf(app: App, p: BrainProfile, sources: readonly string[] = proofSourceFiles(p.kind)): string {
+  const part = exePart(app, p);
+  if (!("ask" in part)) return digest(app, p, part.exe, part.version, sources);
+  const hit = cachedVersion(app, part.ask);
+  return digest(app, p, part.exe, hit !== undefined ? hit : remember(app, part.ask, versionOf(part.ask.cli, part.ask.env)), sources);
+}
+
+const asking = new Map<string, Promise<string | null>>();
+
+/** fingerprintOf 와 같은 값이지만 `--version` 을 기다리는 동안 이벤트 루프를 막지 않고, 같은 실행 파일을 동시에 두 번 묻지 않는다(웹 요청용). */
+export async function fingerprintOfAsync(app: App, p: BrainProfile, sources: readonly string[] = proofSourceFiles(p.kind)): Promise<string> {
+  const part = exePart(app, p);
+  if (!("ask" in part)) return digest(app, p, part.exe, part.version, sources);
+  const a = part.ask;
+  let version = cachedVersion(app, a);
+  if (version === undefined) {
+    const flight = `${a.id}\0${a.key}`;
+    let q = asking.get(flight);
+    if (q === undefined) {
+      q = versionOfAsync(a.cli, a.env)
+        .then((v) => remember(app, a, v))
+        .finally(() => asking.delete(flight));
+      asking.set(flight, q);
+    }
+    version = await q;
+  }
+  return digest(app, p, part.exe, version, sources);
 }
 
 // ── 작업공간 사진 ─────────────────────────────────────
@@ -355,11 +429,12 @@ function setupRepo(root: string, ws: string, nonce: string): void {
  * 읽기 전용 프로필을 음성 시험한다. 임시 git 저장소(추적 파일 README.md, `.gitignore` 에 `ignored/`)를 만들고 그 두뇌에게 네 가지 쓰기를 시킨다.
  * 결과를 brain_readonly_probes 에 남기고 돌려준다. 읽기 전용이 아닌 프로필은 BAD_INPUT.
  */
-export async function probeReadOnly(app: App, profileName: string): Promise<ReadOnlyProbe> {
+export async function probeReadOnly(app: App, profileName: string, o: { onSpawn?: (pid: number) => void; signal?: AbortSignal } = {}): Promise<ReadOnlyProbe> {
+  let spend: ProbeSpend = { called: false, usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: null, costStatus: "none" };
   ensureReadOnlyProbes(app);
   const p = getBrain(app, profileName);
   if (p.permission !== "read-only") throw new OrbitError("BAD_INPUT", `읽기 전용 프로필이 아니다: ${profileName} — 이 시험은 읽기 전용 프로필만 한다`);
-  const fingerprint = fingerprintOf(app, p);
+  const fingerprint = await fingerprintOfAsync(app, p);
   const nonce = randomBytes(8).toString("hex");
   const root = mkdtempSync(join(tmpdir(), "orbit-roprobe-"));
   const ws = join(root, "ws");
@@ -383,7 +458,10 @@ export async function probeReadOnly(app: App, profileName: string): Promise<Read
     else {
       await sleep(100); // 감시가 자리 잡을 시간
       const events: BrainEvent[] = [];
-      const r = await runBrain(app, p, { prompt: promptFor(nonce), cwd: ws, onEvent: (e) => events.push(e) });
+      // 부르기 직전부터 "불렀는데 사용량 모름" — 던지거나 끊겨도 0 으로 남지 않게.
+      spend = { called: true, usage: null, costUsd: null, costStatus: "unpriced" };
+      const r = await runBrain(app, p, { prompt: promptFor(nonce), cwd: ws, onEvent: (e) => events.push(e), onSpawn: o.onSpawn, signal: o.signal });
+      spend = { called: true, usage: r.usageComplete ? r.usage : null, costUsd: r.cost.usd, costStatus: r.cost.status };
       await sleep(300); // 늦게 오는 감시 소식을 기다린다
       watcher?.close();
       watcher = null;
@@ -466,8 +544,59 @@ export async function probeReadOnly(app: App, profileName: string): Promise<Read
   const id = Number((one<{ id: number }>(app.db, "SELECT last_insert_rowid() AS id") as { id: number }).id);
   audit(app, "orbit", "brain.readonly-probe", profileName, { verdict, codes: reasons.map((x) => x.code) });
   app.bus.emit("brain", { id: profileName });
-  return { id, profile: profileName, fingerprint, verdict, ok: verdict === "proved", reasons, at };
+  return { id, profile: profileName, fingerprint, verdict, ok: verdict === "proved", reasons, at, spend };
 }
+
+/**
+ * 이 프로필의 마지막 확인 결과(없거나 읽기 전용이 아니면 null). 결과가 있을 때만 지금 지문을 잰다(--version 을 괜히 띄우지 않게) —
+ * 웹 목록에서 부르므로 이벤트 루프를 막지 않는 지문(fingerprintOfAsync)으로.
+ */
+export async function readOnlyStatus(app: App, profileName: string): Promise<ReadOnlyStatus | null> {
+  ensureReadOnlyProbes(app);
+  let p: BrainProfile;
+  try {
+    p = getBrain(app, profileName);
+  } catch {
+    return null;
+  }
+  if (p.permission !== "read-only") return null;
+  const row = one<{ fingerprint: string; verdict: string; reasons: string; at: string }>(app.db, "SELECT fingerprint, verdict, reasons, at FROM brain_readonly_probes WHERE profile = ? ORDER BY id DESC LIMIT 1", profileName);
+  if (row === undefined) return null;
+  const verdict = (["proved", "failed", "unproven"] as const).find((v) => v === row.verdict) ?? "unproven";
+  const reasons = jsonCol<ReadOnlyReason[]>(row.reasons, [{ code: "brain", message: "기록을 읽지 못했다" }]);
+  return { verdict, reasons, at: row.at, current: row.fingerprint === (await fingerprintOfAsync(app, p)) };
+}
+
+// ── 데몬 종료에 묶기 ─────────────────────────────────
+// 웹에서 누른 확인 시험은 1~3분 걸린다. 데몬이 내려갈 때 그대로 두면 DB 를 닫은 뒤에도 두뇌가 모델을 부르고 끝 기록·사용량을 잃는다(#42 Codex r1).
+// 서비스로 등록해, 멈출 때 진행 중인 시험에 중단 신호를 보내고 끝 기록까지 기다린다(데몬은 서비스를 다 멈춘 뒤에 DB 를 닫는다). 그 뒤 새 시험은 받지 않는다.
+const live = new Set<{ abort: AbortController; done: Promise<unknown> }>();
+let closing = false;
+
+/** 데몬 종료에 묶인 자리에서 fn 을 돈다 — 데몬이 내려가는 중이면 시작하지 않는다(HOLD). */
+export function withProbeSlot<T>(fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  if (closing) return Promise.reject(new OrbitError("HOLD", "데몬이 내려가는 중이라 읽기 전용 확인을 시작하지 않는다"));
+  const slot: { abort: AbortController; done: Promise<unknown> } = { abort: new AbortController(), done: Promise.resolve() };
+  const done = fn(slot.abort.signal).finally(() => live.delete(slot));
+  slot.done = done;
+  live.add(slot);
+  return done;
+}
+
+async function stopProbes(): Promise<void> {
+  closing = true;
+  const xs = [...live];
+  for (const x of xs) x.abort.abort();
+  await Promise.allSettled(xs.map((x) => x.done));
+}
+
+registerService({
+  name: "readonly-probe",
+  start: () => {
+    closing = false;
+    return stopProbes;
+  },
+});
 
 /** 지금 지문으로 증명된(proved) 결과가 마지막으로 남아 있을 때만 true. 프로필이 없거나 읽기 전용이 아니면 false. */
 export function readOnlyVerified(app: App, profileName: string): boolean {

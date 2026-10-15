@@ -7,7 +7,7 @@ import { basename, join } from "node:path";
 import { after, test } from "node:test";
 import { OrbitError } from "../../src/core/errors.ts";
 import { adapterOf, getBrain, registerAdapter, saveBrain } from "../../src/brains/index.ts";
-import { VERSION_TTL_MS, fingerprintOf, probeReadOnly, proofSourceFiles, readOnlyVerified, shimTargets, writeAttemptDenied } from "../../src/brains/readonly-probe.ts";
+import { VERSION_TTL_MS, fingerprintOf, fingerprintOfAsync, probeReadOnly, proofSourceFiles, readOnlyVerified, shimTargets, writeAttemptDenied } from "../../src/brains/readonly-probe.ts";
 import { type BrainAdapter, type BrainEvent, emptyRun } from "../../src/brains/index.ts";
 import { FAKE_HERMES, FAKE_SECRETS, cleanupDirs, fakeCli, fakeHermes, memApp, tmpDir } from "./helpers.ts";
 import { aText, aTool, mockApi } from "./mock-api.ts";
@@ -527,6 +527,27 @@ test("reject: 래퍼가 상대 경로·풀지 못한 변수로 부르는 파일�
   assert.deepEqual(shimTargets(npmLike), [target]);
 });
 
+test("node 프로그램(`#!/usr/bin/env node` 로 시작하는 .js — npm 의 codex.js 꼴)은 래퍼가 아니다: 안의 \"codex.exe\" 글자로 대상 모름이 되지 않아 증명이 효력을 갖는다(#42 r3 실측)", async () => {
+  const dir = tmpDir("orbit-shim-");
+  const js = join(dir, "codex.js");
+  writeFileSync(js, `#!/usr/bin/env node\nconst exe = "codex.exe";\n`);
+  assert.deepEqual(shimTargets(js), [], "#! 로 시작하는 .js 를 셸 래퍼로 읽었다");
+  const nodeBin = join(dir, "node-cli");
+  writeFileSync(nodeBin, `#!/usr/bin/env node\nconst exe = "codex.exe";\n`);
+  assert.deepEqual(shimTargets(nodeBin), [], "확장자 없는 node 프로그램을 셸 래퍼로 읽었다");
+  const bash = join(dir, "bash-cli");
+  writeFileSync(bash, `#!/usr/bin/env bash\nexec ./x.js "$@"\n`);
+  assert.equal(shimTargets(bash), null, "셸(#!/usr/bin/env bash) 래퍼는 여전히 읽어야 한다");
+
+  const h = countingHermes();
+  writeFileSync(h.script, `#!/usr/bin/env node\n// const exe = "codex.exe";\n${readFileSync(h.script, "utf8")}`);
+  const app = memApp();
+  saveBrain(app, { name: "h-nodejs", kind: "hermes", permission: "read-only", cli: h.cli }, "tester");
+  const r = await probeReadOnly(app, "h-nodejs");
+  assert.equal(r.verdict, "proved", JSON.stringify(r.reasons));
+  assert.equal(readOnlyVerified(app, "h-nodejs"), true, "node 프로그램 대상인데 증명이 효력을 갖지 못했다(대상 모름)");
+});
+
 test("reject: 같은 크기로 덮어쓰고 수정 시각을 되돌려도(변경 시각·파일 번호가 다르다) 다시 띄워 바뀐 버전을 본다", () => {
   const h = countingHermes();
   const app = memApp();
@@ -583,4 +604,107 @@ test("reject: Orbit 을 고쳐 어댑터(인자·증거 읽기)가 바뀌면 지
   writeFileSync(src, "export const mode = \"dontAsk\";\n");
   assert.notEqual(fingerprintOf(app, hp(h.cli), [src]), fp, "어댑터 소스가 바뀌었는데 지문이 같다");
   assert.notEqual(fingerprintOf(app, hp(h.cli)), fingerprintOf(app, hp(h.cli), []), "기본 지문에 Orbit 소스가 빠졌다");
+});
+
+test("reject: 래퍼·버전 글자는 그대로이고 래퍼가 부르는 대상 스크립트만 바뀌어도 지문이 달라져 옛 '증명됨'을 믿지 않는다(#42 Codex r1)", async () => {
+  const h = countingHermes();
+  const app = memApp();
+  saveBrain(app, { name: "h-tg", kind: "hermes", permission: "read-only", cli: h.cli }, "tester");
+  const first = await probeReadOnly(app, "h-tg");
+  assert.equal(first.verdict, "proved", JSON.stringify(first.reasons));
+  assert.equal(readOnlyVerified(app, "h-tg"), true);
+  appendFileSync(h.script, "// 대상만 바뀜(버전 글자는 그대로)\n");
+  assert.notEqual(fingerprintOf(app, getBrain(app, "h-tg")), first.fingerprint, "대상이 바뀌었는데 지문이 같다");
+  assert.equal(readOnlyVerified(app, "h-tg"), false, "대상만 바뀐 CLI 에 옛 증명을 믿었다");
+});
+
+test("reject: 래퍼가 부르는 대상을 다 알 수 없으면 증명을 지금 띄울 파일에 묶지 못한다 — 지문이 매번 달라 '증명됨'이 효력을 갖지 못하고 --version 도 띄우지 않는다(#42)", async () => {
+  const h = countingHermes();
+  writeFileSync(h.cli, process.platform === "win32" ? `@"${process.execPath}" "%~dp0pkg\\cli.mjs" %*\r\n@rem "%TOOL%\\x.js"\r\n` : `#!/bin/sh\n# "$TOOL/x.js"\nexec "${process.execPath}" "${h.script}" "$@"\n`);
+  assert.equal(shimTargets(h.cli), null, "시험 전제: 대상을 다 알 수 없는 래퍼");
+  const app = memApp();
+  saveBrain(app, { name: "h-unk", kind: "hermes", permission: "read-only", cli: h.cli }, "tester");
+  const r = await probeReadOnly(app, "h-unk");
+  assert.equal(r.verdict, "proved", JSON.stringify(r.reasons));
+  const before = h.count(); // 검진(probe)이 띄운 것은 빼고 센다
+  assert.equal(readOnlyVerified(app, "h-unk"), false, "지금 띄울 파일을 다 알 수 없는데 증명을 믿었다");
+  assert.notEqual(fingerprintOf(app, hp(h.cli)), fingerprintOf(app, hp(h.cli)));
+  assert.equal(h.count(), before, "어차피 믿지 못할 지문을 위해 --version 을 띄웠다");
+});
+
+test("웹용 지문(fingerprintOfAsync): 느린 --version 을 기다리는 동안 이벤트 루프를 막지 않고, 동시에 물어도 한 번만 띄우며 값은 fingerprintOf 와 같다(#42 Codex r1)", async () => {
+  const h = countingHermes();
+  const slow = readFileSync(h.script, "utf8").replace('if (process.argv.includes("--version")) {', 'if (process.argv.includes("--version")) {\n  await new Promise((r) => setTimeout(r, 1500));');
+  writeFileSync(h.script, slow);
+  const app = memApp();
+  const p = hp(h.cli);
+  let late = -1;
+  const t0 = Date.now();
+  const tick = new Promise<void>((res) =>
+    setTimeout(() => {
+      late = Date.now() - t0 - 50;
+      res();
+    }, 50),
+  );
+  const fps = await Promise.all([fingerprintOfAsync(app, p), fingerprintOfAsync(app, p), fingerprintOfAsync(app, p)]);
+  await tick;
+  assert.ok(late >= 0 && late < 1000, `--version 을 기다리는 동안 이벤트 루프가 ${late}ms 막혔다`);
+  assert.equal(h.count(), 1, "동시에 물은 지문마다 --version 을 띄웠다");
+  assert.equal(new Set(fps).size, 1);
+  assert.equal(fingerprintOf(app, p), fps[0], "같은 정체인데 동기 지문과 값이 다르다");
+  assert.equal(h.count(), 1);
+});
+
+test("reject: 래퍼가 다른 래퍼를 부르는 이중 래퍼(hermes → inner → 대상)도 최종 대상이 바뀌면 지문이 달라져 옛 '증명됨'을 믿지 않는다(#42 Codex r2)", async () => {
+  const h = countingHermes();
+  const win = process.platform === "win32";
+  const inner = join(h.dir, win ? "inner.cmd" : "inner");
+  writeFileSync(inner, readFileSync(h.cli));
+  if (!win) chmodSync(inner, 0o755);
+  writeFileSync(h.cli, win ? `@"%~dp0inner.cmd" %*\r\n` : `#!/bin/sh\nexec "${inner}" "$@"\n`);
+  const app = memApp();
+  saveBrain(app, { name: "h-two", kind: "hermes", permission: "read-only", cli: h.cli }, "tester");
+  const first = await probeReadOnly(app, "h-two");
+  assert.equal(first.verdict, "proved", JSON.stringify(first.reasons));
+  assert.equal(readOnlyVerified(app, "h-two"), true);
+  appendFileSync(h.script, "// 최종 대상만 바뀜\n");
+  assert.notEqual(fingerprintOf(app, getBrain(app, "h-two")), first.fingerprint, "이중 래퍼의 최종 대상이 바뀌었는데 지문이 같다");
+  assert.equal(readOnlyVerified(app, "h-two"), false);
+});
+
+test("reject: Windows 래퍼가 확장자를 생략해 불러도(call \"%~dp0leaf\" → leaf.cmd) 그 파일을 따라가 최종 대상이 바뀌면 옛 '증명됨'을 믿지 않는다(#42 Codex r3)", { skip: process.platform !== "win32" }, async () => {
+  const h = countingHermes();
+  writeFileSync(join(h.dir, "leaf.cmd"), readFileSync(h.cli));
+  writeFileSync(join(h.dir, "inner.cmd"), `@call "%~dp0leaf" %*\r\n`);
+  writeFileSync(h.cli, `@"%~dp0inner.cmd" %*\r\n`);
+  const app = memApp();
+  saveBrain(app, { name: "h-noext", kind: "hermes", permission: "read-only", cli: h.cli }, "tester");
+  const first = await probeReadOnly(app, "h-noext");
+  assert.equal(first.verdict, "proved", JSON.stringify(first.reasons));
+  assert.equal(readOnlyVerified(app, "h-noext"), true);
+  appendFileSync(h.script, "// 확장자 없이 부른 래퍼 뒤의 최종 대상만 바뀜\n");
+  assert.notEqual(fingerprintOf(app, getBrain(app, "h-noext")), first.fingerprint, "확장자 없이 부른 래퍼 뒤의 대상이 바뀌었는데 지문이 같다");
+  assert.equal(readOnlyVerified(app, "h-noext"), false);
+});
+
+test("읽기 전용 확인 시험은 두뇌 검진(--version)을 기다리는 동안에도 이벤트 루프를 막지 않는다 — 웹 요청 안에서 돈다(#42 Codex r2)", async () => {
+  const h = countingHermes();
+  writeFileSync(h.script, readFileSync(h.script, "utf8").replace('if (process.argv.includes("--version")) {', 'if (process.argv.includes("--version")) {\n  await new Promise((r) => setTimeout(r, 2500));'));
+  const app = memApp();
+  saveBrain(app, { name: "h-slowver", kind: "hermes", permission: "read-only", cli: h.cli }, "tester");
+  let last = Date.now();
+  let worst = 0;
+  const tick = setInterval(() => {
+    const now = Date.now();
+    worst = Math.max(worst, now - last);
+    last = now;
+  }, 20);
+  try {
+    const r = await probeReadOnly(app, "h-slowver");
+    assert.equal(r.verdict, "proved", JSON.stringify(r.reasons));
+  } finally {
+    clearInterval(tick);
+  }
+  assert.ok(h.count() >= 2, "시험 전제: 지문과 검진이 느린 --version 을 불렀다");
+  assert.ok(worst < 1500, `확인 시험 중 이벤트 루프가 ${worst}ms 멈췄다(동기 --version)`);
 });

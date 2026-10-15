@@ -530,3 +530,24 @@ test("reject: 이 PC 밖 평문 http baseUrl 은 options.allowPlainHttp 없이 A
   saveBrain(app, { name: "closed-llm", kind: "orbit", envAllow: ["ANTHROPIC_API_KEY"], model: "m", options: { baseUrl: "http://llm.closed.test", allowPlainHttp: true } }, "person:test");
   assert.equal((listAudit(app, { subject: "closed-llm" }).find((e) => e.action === "brain.save")?.detail as { plainHttp?: boolean }).plainHttp, true, "평문 http 허용이 감사에 남지 않았다");
 });
+
+test("reject: 여러 턴 중 요청을 보낸 뒤 응답을 잃으면(깨진 JSON·모양 모름·응답 없음) 앞 턴 사용량만으로 '다 앎'이 아니다 — 공급자가 거절한 턴(4xx)은 앞 턴 그대로(#42 Codex r1)", async () => {
+  const pricing = { pricing: { inPerM: 3, outPerM: 15 } };
+  const first = { json: aTool([{ name: "list_dir", input: { path: "." } }], { input_tokens: 10, output_tokens: 20 }) };
+  for (const [what, second] of [
+    ["깨진 JSON", { raw: "{not json" }],
+    ["모양 모름", { json: { nope: true } }],
+    ["응답 없음(비활동)", { hang: true }],
+  ] as [string, MockReply][]) {
+    const { r } = await go((_b, n) => (n === 1 ? first : second), { inactivitySec: 1 }, pricing);
+    assert.notEqual(r.outcome, "completed", what);
+    assert.deepEqual(r.usage, { in: 10, out: 20, cacheRead: 0, cacheWrite: 0 }, what);
+    assert.equal(r.usageComplete, false, `${what}: 응답을 잃은 턴이 있는데 사용량을 다 안다고 했다`);
+    assert.deepEqual(r.cost, { usd: null, status: "unpriced" }, `${what}: 일부 토큰만으로 금액을 추정했다`);
+  }
+  for (const rejected of [{ status: 400, json: { error: "bad" } }, { status: 500, raw: "x".repeat(17 * 1024 * 1024) }] as MockReply[]) {
+    const { r } = await go((_b, n) => (n === 1 ? first : rejected), {}, pricing);
+    assert.equal(r.outcome, "failed");
+    assert.equal(r.usageComplete, true, `공급자가 거절한 턴(${rejected.status}, 본문 ${(rejected.raw ?? "").length}자)까지 모름으로 치면 앞 턴의 아는 사용량을 버린다`);
+  }
+});

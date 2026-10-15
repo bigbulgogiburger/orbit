@@ -4,7 +4,7 @@
 // 명령 실행 항목(command_execution)의 실패·출력은 모델이 고른 명령이 만든 글이라 읽기 전용 거부의 증거로 쓰지 않는다(readOnlyPatchDenials 만).
 // 사용자 설정의 MCP 서버·앱(ChatGPT 에 연결한 계정)·플러그인·브라우저·컴퓨터 제어는 두뇌에 싣지 않는다(codexIsolation) — 샌드박스 밖에서 사용자 계정으로 돈다(#41).
 import { brainEnv, maskFor } from "./env.ts";
-import { runStream, versionOf, which } from "./stream.ts";
+import { runStream, versionOfAsync, which } from "./stream.ts";
 import type { BrainAdapter } from "./registry.ts";
 import { type BrainEvent, type BrainProbe, type BrainRun, emptyRun } from "./types.ts";
 
@@ -94,7 +94,8 @@ export function readOnlyPatchDenials(stderr: string): number {
  */
 export const CODEX_DENY_FEATURES = ["apps", "plugins", "remote_plugin", "browser_use", "browser_use_external", "computer_use", "in_app_browser"] as const;
 const SERVER_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
-const FEATURE_LINE = /^([a-z0-9_]+)\s+\S/;
+// 기능 줄 = `이름  단계  true|false`(codex-cli 0.162.1 실측 167줄 모두) — 끝에 켜짐 칸이 없는 글(안내문 등)은 기능 줄로 읽지 않는다(#42 Codex r3).
+const FEATURE_LINE = /^([a-z0-9_]+)\s+\S.*\s(?:true|false)\s*$/;
 
 /** codex 보조 명령 하나(목록 읽기)를 두뇌와 같은 길(실행 장소 감싸개·작업 개체 상자)로 돌려 stdout 을 받는다. exit 0 이 아니면 null. */
 async function codexList(cli: string, args: string[], cwd: string, env: Record<string, string>, signal?: AbortSignal): Promise<string | null> {
@@ -133,8 +134,10 @@ export function parseMcpList(out: string): { name: string; enabled: boolean }[] 
   return rows;
 }
 
+const parseOrNull = (out: string | null): { name: string; enabled: boolean }[] | null => (out === null ? null : parseMcpList(out));
+
 /**
- * 두뇌 실행에 붙일 격리 인자 — 사용자 설정의 MCP 서버를 하나씩 끄고(`-c mcp_servers.<이름>.enabled=false` — `-c mcp_servers={}` 는 합쳐질 뿐 비우지 못한다, 실측)
+ * 두뇌 실행에 붙일 격리 인자 — 켜진 사용자 MCP 서버를 하나씩 끄고(`-c mcp_servers.<이름>.enabled=false` — `-c mcp_servers={}` 는 합쳐질 뿐 비우지 못한다, 실측)
  * CODEX_DENY_FEATURES 중 이 판에 있는 것을 끈다. 그 인자로 목록을 다시 읽어 모두 꺼졌는지 확인한다. 목록을 못 읽거나·이름이 이상하거나·남은 서버가 있으면 HOLD.
  * (`--ignore-user-config` 는 쓰지 않는다 — 사용자의 Windows 샌드박스 설정(`[windows] sandbox`)까지 버려 샌드박스가 달라진다.)
  */
@@ -143,12 +146,21 @@ export async function codexIsolation(cli: string, cwd: string, env: Record<strin
   const servers = mcpOut === null ? null : parseMcpList(mcpOut);
   if (servers === null) return { hold: "codex 의 MCP 서버 목록(codex mcp list --json)을 읽지 못해 사용자 MCP 서버를 끌 수 없다 — 두뇌를 돌리지 않는다" };
   if (featOut === null) return { hold: "codex 의 기능 목록(codex features list)을 읽지 못해 앱·플러그인·브라우저 기능을 끌 수 없다 — 두뇌를 돌리지 않는다" };
-  if (servers.some((s) => !SERVER_NAME.test(s.name))) return { hold: "codex MCP 서버 이름에 안전하지 않은 글자가 있어 끌 수 없다 — ~/.codex/config.toml 의 mcp_servers 이름을 영문·숫자·_·- 로 바꾸세요" };
   const present = new Set(featOut.split(/\r?\n/).map((l) => FEATURE_LINE.exec(l)?.[1]).filter((x): x is string => x !== undefined));
-  const args = [...servers.flatMap((s) => ["-c", `mcp_servers.${s.name}.enabled=false`]), ...CODEX_DENY_FEATURES.filter((x) => present.has(x)).flatMap((x) => ["--disable", x])];
-  const check = await codexList(cli, [...args, "mcp", "list", "--json"], cwd, env, signal);
-  const after = check === null ? null : parseMcpList(check);
-  if (after === null || after.some((s) => s.enabled)) return { hold: "codex MCP 서버를 끄는 설정이 먹지 않았다(다시 읽은 목록에 켜진 서버가 남음) — 두뇌를 돌리지 않는다" };
+  // 기능 줄을 하나도 못 읽었으면 모양이 바뀐 것 — 끌 기능이 없다고 보지 않는다(#42 Codex r2).
+  if (present.size === 0) return { hold: "codex 기능 목록(codex features list)의 모양을 읽지 못해 앱·플러그인·브라우저 기능을 끌 수 없다 — 두뇌를 돌리지 않는다" };
+  const off = CODEX_DENY_FEATURES.filter((x) => present.has(x)).flatMap((x) => ["--disable", x]);
+  // 켜진 서버만 끈다 — 이미 꺼진 서버(설정 파일에 없고 플러그인 등에서 온 것)에 `-c mcp_servers.<이름>.enabled=false` 를 주면 transport 없는 서버 설정이 생겨
+  // codex 가 설정을 아예 읽지 못한다(2026-10-15 실측: "invalid transport in `mcp_servers.code-review`" — 플러그인 code-review·codex_app·cua_repl).
+  // 기능(플러그인·앱)을 끈 뒤의 목록에서 고른다 — 플러그인을 끄면 사라지는 서버는 건드리지 않는다.
+  const mid = off.length === 0 ? servers : parseOrNull(await codexList(cli, [...off, "mcp", "list", "--json"], cwd, env, signal));
+  if (mid === null) return { hold: "앱·플러그인 기능을 끈 뒤의 codex MCP 서버 목록을 읽지 못했다 — 두뇌를 돌리지 않는다" };
+  const on = mid.filter((s) => s.enabled);
+  if (on.some((s) => !SERVER_NAME.test(s.name))) return { hold: "codex MCP 서버 이름에 안전하지 않은 글자가 있어 끌 수 없다 — ~/.codex/config.toml 의 mcp_servers 이름을 영문·숫자·_·- 로 바꾸세요" };
+  const args = [...on.flatMap((s) => ["-c", `mcp_servers.${s.name}.enabled=false`]), ...off];
+  const after = parseOrNull(await codexList(cli, [...args, "mcp", "list", "--json"], cwd, env, signal));
+  if (after === null) return { hold: "끄는 인자를 넣은 codex 가 MCP 서버 목록을 다시 읽지 못했다(설정을 거절함) — 두뇌를 돌리지 않는다" };
+  if (after.some((s) => s.enabled)) return { hold: "codex MCP 서버를 끄는 설정이 먹지 않았다(다시 읽은 목록에 켜진 서버가 남음) — 두뇌를 돌리지 않는다" };
   return { args };
 }
 
@@ -209,13 +221,13 @@ export const codexAdapter: BrainAdapter = {
       log,
     };
   },
-  probe(p, env): BrainProbe {
+  async probe(p, env): Promise<BrainProbe> {
     const childEnv = brainEnv(env, p);
     const cli = p.cli ?? "codex";
     const at = new Date().toISOString();
     const path = which(cli, childEnv);
     if (path === null) return { status: "fail", checks: [{ code: "NOT_INSTALLED", level: "error", message: `${cli} 를 PATH 에서 찾지 못했다 (설치: npm i -g @openai/codex)` }], version: null, at };
-    const version = versionOf(cli, childEnv);
+    const version = await versionOfAsync(cli, childEnv); // 웹 요청(확인 시험·검진 단추) 안에서도 이벤트 루프를 막지 않게(#42 Codex r2)
     // 찾기는 했는데 --version 이 실패하면 띄워도 같은 식으로 실패한다(예: 지워진 cli.js 를 부르는 낡은 .cmd 래퍼 — 2026-10-15 실측). 통과로 보지 않는다.
     if (version === null)
       return { status: "fail", checks: [{ code: "NOT_RUNNABLE", level: "error", message: `${path} 를 찾았지만 \`--version\` 이 실패했다 — 고장 난 래퍼일 수 있다. 그 파일을 고치거나, 프로필 cli 에 codex 실행 파일의 절대 경로를 적으세요` }], version: null, at };

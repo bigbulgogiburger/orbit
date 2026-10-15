@@ -40,18 +40,32 @@ const ENV_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
  * 내장 프로파일. 읽기 전용 플래그는 기본값일 뿐이다(CLI 버전마다 다를 수 있다) — 틀리면 agents.json 으로 같은 이름을 덮어쓴다.
  * 구조화 출력 플래그(`--json`·`--output-format json`)는 사용량(토큰)을 알려고 붙인다 — 읽기 전용 플래그는 그대로다.
  * 2026-10-15 실측: codex-cli 0.162.1 `exec --json` · Claude Code 2.1.300 `--output-format json`(빈 임시 폴더 + prompt.md, 둘 다 종료 0).
+ * claude 는 보이는 도구를 Read 하나로 줄이고(--tools) 사용자 계정 도구를 싣지 않는다(CLAUDE_REVIEW_ISOLATION) — codex 의 격리는 부를 때마다 이 판에서 확인한다(review.ts, #42).
  */
 export const BUILTIN_AGENTS: Readonly<Record<string, Omit<AgentProfile, "name">>> = {
   codex: { cli: "codex", argv: ["exec", "--json", "--sandbox", "read-only", "--skip-git-repo-check"], model: null, env: [], timeoutSec: 900, output: "codex-jsonl" },
   claude: {
     cli: "claude",
-    argv: ["--allowedTools=Read", "--disallowedTools=Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch", "--output-format", "json", "-p"],
+    argv: ["--tools=Read", "--allowedTools=Read", "--disallowedTools=Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch", "--output-format", "json", "-p"],
     model: null,
     env: [],
     timeoutSec: 900,
     output: "claude-json",
   },
 };
+
+/**
+ * claude 리뷰 에이전트에 늘 붙이는 인자(#42) — 설정 파일의 허용 규칙·훅·env·플러그인(--restricted)과 사용자 MCP 서버(--strict-mcp-config, 메일·트래커처럼
+ * 사용자 계정으로 바깥에 닿는 도구)를 싣지 않는다. 두뇌 칸과 같은 규칙(src/brains/claude.ts). 프로파일에 같은 글자가 있어도 늘 앞에 붙인다 — 다른 옵션의
+ * 값일 수 있어서다(#42 Codex r3). 그래서 내장 프로파일 argv 에는 적지 않는다.
+ */
+export const CLAUDE_REVIEW_ISOLATION = ["--restricted", "--strict-mcp-config"] as const;
+
+/** 실행 파일 이름으로 본 에이전트 집안 — Orbit 이 사용자 계정 도구를 끄는 법을 아는 CLI 만. 다른 CLI 는 프로파일 주인의 몫이다. */
+export function agentFamily(cli: string): "claude" | "codex" | null {
+  const base = (cli.split(/[\\/]/).at(-1) ?? "").toLowerCase().replace(/\.(exe|cmd|bat)$/, "");
+  return base === "claude" ? "claude" : base === "codex" ? "codex" : null;
+}
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 

@@ -319,9 +319,14 @@ export const orbitAdapter: BrainAdapter = {
       const signal = task.signal === undefined ? timer : AbortSignal.any([task.signal, timer]);
       let status: number;
       let raw: string;
+      // 요청을 보낸 뒤 이 턴의 사용량을 읽기 전에 끝나면(연결 오류·시간 초과·중단·너무 큰·깨진 응답) 이 턴의 토큰은 모른다 —
+      // 앞 턴 사용량만으로 "다 앎"이 되어 예산을 통과시키지 않게(#42 Codex r1). 공급자가 거절한 응답(4xx·5xx)은 이 턴을 처리하지 않은 것으로 본다.
+      const completeBefore: boolean = usageComplete;
+      usageComplete = false;
       try {
         const res = await fetch(c.url, { method: "POST", headers, body: JSON.stringify(conv.body()), signal, redirect: "error" });
         status = res.status;
+        if (status >= 400) usageComplete = completeBefore; // 거절한 턴 — 본문이 너무 커서 아래에서 끝나도 앞 턴 상태 그대로
         const body = await readCapped(res);
         if (body === null) return end("failed", `API 응답이 너무 크다(${MAX_RESPONSE_BYTES / 1024 / 1024}MB 넘음) — 읽기를 멈췄다`, { errorFamily: "bad_request" });
         raw = body;
@@ -344,6 +349,7 @@ export const orbitAdapter: BrainAdapter = {
       const reply = conv.parse(data);
       if (reply === null) return end("unparseable", "API 응답 모양을 읽지 못했다");
       if (reply.model !== null) model = reply.model;
+      usageComplete = completeBefore;
       if (reply.usage === null) usageComplete = false;
       else usage = usage === null ? { ...reply.usage } : { in: usage.in + reply.usage.in, out: usage.out + reply.usage.out, cacheRead: usage.cacheRead + reply.usage.cacheRead, cacheWrite: usage.cacheWrite + reply.usage.cacheWrite };
       emit("usage", `turn ${turn}`);

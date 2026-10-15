@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative } from "node:path";
 import { brainEnv, maskFor } from "./env.ts";
-import { DIRECT_ARG, SAFE_ARG, insideCommandWrap, launchOf, runStream, versionOf, which } from "./stream.ts";
+import { DIRECT_ARG, SAFE_ARG, insideCommandWrap, launchOf, runStream, versionOfAsync, which } from "./stream.ts";
 import { type BrainAdapter, stageForLocation } from "./registry.ts";
 import { type BrainEvent, type BrainProbe, type BrainProfile, type BrainRun, emptyRun } from "./types.ts";
 
@@ -228,7 +228,7 @@ export const hermesAdapter: BrainAdapter = {
       rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
     }
   },
-  probe(p, env): BrainProbe {
+  async probe(p, env): Promise<BrainProbe> {
     const at = new Date().toISOString();
     const o = hermesOptions(p);
     if ("error" in o) return { status: "fail", checks: [{ code: "CONFIG", level: "error", message: `hermes 설정이 틀렸다: ${o.error}` }], version: null, at };
@@ -236,7 +236,7 @@ export const hermesAdapter: BrainAdapter = {
     const cli = p.cli ?? "hermes";
     const path = which(cli, childEnv);
     if (path === null) return { status: "fail", checks: [{ code: "NOT_INSTALLED", level: "error", message: `${cli} 를 PATH 에서 찾지 못했다 (Hermes Agent 를 설치하세요 — Python 3.10+)` }], version: null, at };
-    const version = versionOf(cli, childEnv);
+    const version = await versionOfAsync(cli, childEnv); // 웹 요청(확인 시험·검진 단추) 안에서도 이벤트 루프를 막지 않게(#42 Codex r2)
     const checks: BrainProbe["checks"] = [
       { code: "INSTALLED", level: "info", message: `${cli} 설치됨: ${path}${version === null ? "" : ` (${version})`}` },
       { code: "CREDENTIALS", level: "warn", message: "hermes 는 자체 자격 증명(HERMES_HOME 의 .env 등)을 읽는다 — Orbit 이 넘기지 않은 키로도 모델을 부를 수 있다" },

@@ -402,14 +402,28 @@ test("codex 실행: 사용자 MCP 서버를 하나씩 끄고 앱·플러그인·
   const ex = argv.indexOf("exec");
   assert.ok(ex > 0, "격리 인자가 exec 앞에 없다");
   const head = argv.slice(0, ex);
-  for (const n of ["node_repl", "cua_repl"]) assert.ok(head.join(" ").includes(`-c mcp_servers.${n}.enabled=false`), n);
+  assert.ok(head.join(" ").includes("-c mcp_servers.node_repl.enabled=false"), "켜진 서버 node_repl 을 끄지 않았다");
+  // 이미 꺼진(설정 파일에 없는 플러그인) 서버를 -c 로 끄면 codex 가 설정을 거절한다 — 건드리지 않는다(#42 실측).
+  assert.equal(head.join(" ").includes("mcp_servers.cua_repl"), false, "꺼진 플러그인 서버에 -c 를 줬다");
   for (const f of ["apps", "plugins", "computer_use"]) assert.ok(head.join(" ").includes(`--disable ${f}`), f);
   assert.equal(head.includes("browser_use"), false, "이 판에 없는 기능 이름을 넣었다");
   assert.ok(CODEX_DENY_FEATURES.includes("browser_use"));
 });
 
+test("codex 실행: 플러그인이 내놓은 켜진 서버는 플러그인을 끈 뒤 목록에서 사라지므로 -c 로 건드리지 않는다(설정 파일에 없는 서버를 끄면 codex 가 거절 — #42 실측)", async () => {
+  const cwd = tmpDir();
+  writeFileSync(join(cwd, "codex-mcp.json"), JSON.stringify({ servers: [{ name: "node_repl", enabled: true }, { name: "gh_plugin", enabled: true, configured: false, plugin: true }, { name: "code-review", enabled: false, configured: false }] }));
+  const r = await runCodex(cwd, "ok");
+  assert.equal(r.outcome, "completed", r.error ?? "");
+  const argv = readSeen(cwd).argv;
+  const head = argv.slice(0, argv.indexOf("exec")).join(" ");
+  assert.ok(head.includes("-c mcp_servers.node_repl.enabled=false"));
+  assert.ok(head.includes("--disable plugins"));
+  assert.equal(/gh_plugin|code-review/.test(head), false, "설정 파일에 없는 서버에 -c 를 줬다");
+});
+
 test("reject: codex MCP 목록·기능 목록을 못 읽거나, 끄기가 먹지 않거나, 이름이 이상하면 두뇌를 돌리지 않는다(unavailable)", async () => {
-  for (const cfg of [{ failMcp: true }, { failFeatures: true }, { ignoreOverrides: true }, { servers: [{ name: "a;calc", enabled: true }] }, { servers: [{ name: "x" }] }]) {
+  for (const cfg of [{ failMcp: true }, { failFeatures: true }, { badFeatures: true }, { proseFeatures: true }, { ignoreOverrides: true }, { servers: [{ name: "a;calc", enabled: true }] }, { servers: [{ name: "x" }] }]) {
     const cwd = tmpDir();
     writeFileSync(join(cwd, "codex-mcp.json"), JSON.stringify(cfg));
     const r = await runCodex(cwd, "ok");
