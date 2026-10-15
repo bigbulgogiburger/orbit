@@ -2,3 +2,4 @@
 export {};
 import "../heartbeat/service.ts";
 import "../gateway/index.ts";
+import "../brains/readonly-probe.ts";

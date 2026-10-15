@@ -49,7 +49,7 @@ ${ORG_USAGE}
                                                  답을 접수합니다(터미널에서 직접. 파이프·에이전트는 --unverified 로만, 신원 미확인으로 기록)
   orbit card apply [--card 아이디] [--version N]  접수한 답을 최신성을 다시 확인한 뒤 적용합니다
 
-종료 코드: 0 통과 · 1 통과 아님 · 2 실행·발행 못 함 · 64 사용법 오류
+종료 코드: 0 통과 · 1 통과 아님 · 2 실행·발행 못 함(규칙이 거절한 값·없는 대상 포함) · 64 사용법 오류(모르는 명령·옵션, 빠진 인자, 정해진 선택지 밖 옵션 값)
   review run: 0 = 리뷰가 끝나 기록됨(지적이 있든 없든) · 1 = 안 끝남(실패·중단·미실행)
   review status: 0 = 최신 리뷰가 "지적 없음"일 때만(승인이 아닙니다) · 1 = 그 밖의 모든 상태
   card: 0 = 끝남(발급·접수·적용) · 1 = 규칙상 못 함(오래됨·이미 처리됨·화면 바뀜) · 2 = 시작 못 함(승인 안 된 저장소·정책 없음·카드 없음)
@@ -61,11 +61,36 @@ const usage = (): string => {
   return extra === "" ? USAGE : USAGE.replace(`${ORG_USAGE}\n`, `${ORG_USAGE}\n${extra}\n`);
 };
 
+/** 한 명령 묶음의 사용법 — 그 묶음 줄·이어지는 들여쓴 줄·종료 코드 줄. 그런 묶음이 없으면 null. */
+function groupUsage(group: string): string | null {
+  const lines = usage().split("\n");
+  const mine: string[] = [];
+  // 등록부의 "<묶음>-<하위>" 별칭(work-delegate)은 사용법에 "work delegate" 로 적혀 있다 — 등록된 이름만(repo-add 같은 없는 이름은 64).
+  const head = commandOf(group) !== undefined ? group.replace(/-/g, " ") : group;
+  let inGroup = false;
+  for (const l of lines) {
+    if (l.startsWith("  orbit ")) inGroup = l.startsWith(`  orbit ${head} `) || l === `  orbit ${head}`;
+    else if (!/^ {10,}\S/.test(l)) inGroup = false;
+    if (inGroup) mine.push(l);
+  }
+  if (mine.length === 0) return null;
+  const exits = lines.filter((l) => l.startsWith("종료 코드:") || l.startsWith(`  ${group}: `) || (l.startsWith(`  ${group} `) && /^ {2}[a-z]+ [a-z]+: /.test(l)));
+  return `${[...mine, "", ...exits].join("\n")}\n`;
+}
+
 export async function main(argv: readonly string[], io: Io): Promise<number> {
   const [group, sub, ...rest] = argv;
   if (group === undefined || group === "help" || group === "--help" || group === "-h") {
     io.out(usage());
     return EXIT.ok;
+  }
+  // `orbit <묶음> --help` — 값이 -- 로 시작하면 --이름=값 꼴이라(parseArgs) 홀로 선 --help 는 늘 도움말 요청이다.
+  if (sub === "--help" || sub === "-h" || sub === "help" || rest.includes("--help")) {
+    const text = groupUsage(group);
+    if (text !== null) {
+      io.out(text);
+      return EXIT.ok;
+    }
   }
   try {
     const home = orbitHome(io.env);
@@ -92,6 +117,9 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
           : { values: ["repo", "base", "head"], bools: ["json"], maxPos: 0 };
       if (!(group === "policy" ? ["pin", "show"] : ["run", "status", "list"]).includes(sub ?? "")) throw new UsageError(`모르는 명령: ${argv.join(" ")}`);
       const p = parseArgs(rest, spec);
+      // 빠진 인자는 저장소를 읽기 전에 알린다 — 저장소 밖에서 쳐도 "저장소 아님" 보다 사용법이 먼저다.
+      const pinFile = p.pos[0];
+      if (group === "policy" && sub === "pin" && pinFile === undefined) throw new UsageError("고정할 정책 파일을 알려 주세요");
       const json = p.flags.json === true;
       const repoDir = resolve(io.cwd, str(p.flags.repo) ?? ".");
       const refuse = (message: string): number => {
@@ -122,10 +150,8 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
       if (!read.ok) return refuse(`거절됨(${read.code}): ${read.message}`);
       const ctx = read.ctx;
 
-      if (group === "policy" && sub === "pin") {
-        const file = p.pos[0];
-        if (file === undefined) throw new UsageError("고정할 정책 파일을 알려 주세요");
-        const fp = pinPolicy(home, ctx.repo.rootCommit, readFileSync(resolve(io.cwd, file), "utf8"));
+      if (group === "policy" && sub === "pin" && pinFile !== undefined) {
+        const fp = pinPolicy(home, ctx.repo.rootCommit, readFileSync(resolve(io.cwd, pinFile), "utf8"));
         show(false, null, `정책을 고정했다: ${fp}`);
         return EXIT.ok;
       }

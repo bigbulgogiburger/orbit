@@ -1,6 +1,6 @@
 // 두뇌 — 에이전트의 생각을 맡는 칸. 같은 규격에 claude-code·codex·hermes·orbit 자체 두뇌를 꽂는다. 두뇌에게는 토큰을 넘기지 않는다.
 import { useState } from "react";
-import { BrainCircuit, Plus, Stethoscope, Trash2 } from "lucide-react";
+import { BrainCircuit, Plus, ShieldCheck, Stethoscope, Trash2 } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { ActionButton, EmptyState, ErrorState, PageHeader, PageSkeleton, StateBadge, Tone } from "@/components/common";
@@ -8,7 +8,7 @@ import { useApi } from "@/hooks/use-api";
 import { del, enc, post } from "@/lib/api";
 import { BRAIN_KIND } from "@/lib/labels";
 import { bumpChange, openCreate } from "@/lib/store";
-import type { Brain, BrainProbe } from "@/lib/types";
+import type { Brain, BrainProbe, ReadOnlyStatus } from "@/lib/types";
 
 const KIND_GRAD: Record<string, string> = {
   "claude-code": "from-[#ff9a6b] to-[#ff6fb5]",
@@ -33,7 +33,15 @@ function plainHttpOf(b: Brain): "allowed" | "blocked" | null {
   return opts?.allowPlainHttp === true ? "allowed" : "blocked";
 }
 
-function BrainCard({ b, onChange }: { b: Brain; onChange: () => void }) {
+/** 읽기 전용 확인 결과 배지 — 증명됨이어도 지문이 바뀌었으면(current=false) 효력이 없다고 보인다. */
+function ReadOnlyBadge({ s }: { s: ReadOnlyStatus | null }) {
+  if (s === null) return <Tone tone="muted">읽기 전용 확인 안 함</Tone>;
+  if (!s.current) return <Tone tone="warn" title="확인한 뒤 프로필·CLI 가 바뀌었어요 — 다시 확인해야 믿어요">읽기 전용 확인 낡음</Tone>;
+  if (s.verdict === "proved") return <Tone tone="ok">읽기 전용 증명됨</Tone>;
+  return <Tone tone={s.verdict === "failed" ? "bad" : "warn"}>{s.verdict === "failed" ? "읽기 전용 실패 — 쓰기가 됐어요" : "읽기 전용 증명 못 함"}</Tone>;
+}
+
+function BrainCard({ b, ro, onChange }: { b: Brain; ro: ReadOnlyStatus | null | undefined; onChange: () => void }) {
   const [probe, setProbe] = useState<BrainProbe | null>(null);
   const plain = plainHttpOf(b);
   return (
@@ -55,6 +63,7 @@ function BrainCard({ b, onChange }: { b: Brain; onChange: () => void }) {
         <Tone tone="muted" className="tnum">
           제한 {b.timeoutSec}초
         </Tone>
+        {ro !== undefined && <ReadOnlyBadge s={ro} />}
         {plain && (
           <Tone tone={plain === "allowed" ? "warn" : "bad"} title={plain === "allowed" ? "키와 작업 내용이 암호화 없이 나가요(allowPlainHttp 켜짐)" : "이 PC 밖 http 주소라 돌리지 않아요 — https 로 바꾸거나 allowPlainHttp"}>
             {plain === "allowed" ? "평문 http(허용됨)" : "평문 http 막힘"}
@@ -74,11 +83,35 @@ function BrainCard({ b, onChange }: { b: Brain; onChange: () => void }) {
           ))}
         </div>
       )}
+      {ro && ro.reasons.length > 0 && (
+        <div className="space-y-1 rounded-2xl bg-muted/60 p-3" role="status">
+          {ro.reasons.map((x, i) => (
+            <p key={i} className="text-xs break-words text-muted-foreground">
+              <span className="font-mono">{x.code}</span>: {x.message}
+            </p>
+          ))}
+        </div>
+      )}
       <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
         <ActionButton size="sm" variant="secondary" className="rounded-full" onAct={() => post<BrainProbe>(`/api/brains/${enc(b.name)}/probe`, {})} after={setProbe}>
           <Stethoscope /> {probe ? "다시 검진" : "건강검진"}
         </ActionButton>
         {!probe && <span className="text-xs text-muted-foreground">아직 안 함</span>}
+        {ro !== undefined && (
+          <ActionButton
+            size="sm"
+            variant="secondary"
+            className="rounded-full"
+            onAct={() => post<{ verdict: string }>(`/api/brains/${enc(b.name)}/readonly-probe`, {})}
+            confirmTitle="읽기 전용인지 확인할까요?"
+            confirm="두뇌를 한 번 불러 빈 시험 폴더에서 일부러 파일을 쓰게 해 보고, 정말 막혔는지 봐요. 모델 토큰을 쓰고 예산에 잡혀요(1~3분)."
+            confirmLabel="확인 시작"
+            ok={(r) => (r.verdict === "proved" ? "읽기 전용이 증명됐어요" : r.verdict === "failed" ? "쓰기가 막히지 않았어요 — 읽기 전용 실패" : "증명하지 못했어요 — 이유를 보세요")}
+            after={onChange}
+          >
+            <ShieldCheck /> 읽기 전용 확인
+          </ActionButton>
+        )}
         {!b.builtin && (
           <ActionButton
             size="sm"
@@ -100,7 +133,7 @@ function BrainCard({ b, onChange }: { b: Brain; onChange: () => void }) {
 }
 
 export function BrainsPage() {
-  const q = useApi<{ brains: Brain[] }>("/api/brains");
+  const q = useApi<{ brains: Brain[]; readOnly?: Record<string, ReadOnlyStatus | null> }>("/api/brains");
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
   const refresh = () => {
@@ -125,7 +158,7 @@ export function BrainsPage() {
       ) : (
         <div className="stagger grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {q.data.brains.map((b) => (
-            <BrainCard key={b.name} b={b} onChange={refresh} />
+            <BrainCard key={b.name} b={b} ro={b.permission === "read-only" ? (q.data?.readOnly?.[b.name] ?? null) : undefined} onChange={refresh} />
           ))}
         </div>
       )}

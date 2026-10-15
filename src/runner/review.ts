@@ -8,7 +8,8 @@ import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import type { AiReview, Current } from "../contract/types.ts";
-import { type AgentProfile, commandLineOf, loadAgents, pickAgent } from "./agents.ts";
+import { codexIsolation } from "../brains/codex.ts";
+import { type AgentProfile, CLAUDE_REVIEW_ISOLATION, agentFamily, commandLineOf, loadAgents, pickAgent } from "./agents.ts";
 import { changeOf } from "./change.ts";
 import { type ContextCode, type RepoContext, buildCurrent, readContext } from "./context.ts";
 import { diffOf, sha256 } from "./git.ts";
@@ -75,6 +76,29 @@ function cliExists(cli: string, env: Record<string, string>): boolean {
   return r.status === 0;
 }
 
+/**
+ * 리뷰 에이전트에게 사용자 계정 도구를 싣지 않는 앞 인자(#42) — 두뇌 칸과 같은 규칙. claude 는 CLAUDE_REVIEW_ISOLATION, codex 는 사용자 MCP 서버·앱·플러그인·
+ * 브라우저 기능을 이 판에서 확인해 끈다(codexIsolation — 꺼진 게 확인되지 않으면 부르지 않는다). 다른 CLI 는 Orbit 이 끄는 법을 모른다(프로파일 주인의 몫).
+ * 지침 지문에는 넣지 않는다 — 사용자 MCP 서버 목록이 바뀌었다고 리뷰가 오래됨이 되지 않게.
+ */
+async function isolationArgs(p: AgentProfile, cwd: string, env: Record<string, string>): Promise<{ args: string[] } | { hold: string }> {
+  const family = agentFamily(p.cli);
+  if (family === null) return { args: [] };
+  // 프로파일 인자는 앞 인자 뒤에 오므로 같은 설정을 다시 켤 수 있다(#42 Codex r2: `-c mcp_servers.x.enabled=true` 가 앞의 끄기를 이겼다) —
+  // 설정·도구·폴더를 바꾸는 인자가 있으면 부르지 않는다.
+  const bad = p.argv.find((a) => REOPEN_FLAGS[family].some((f) => a === f || a.startsWith(`${f}=`) || (/^-[A-Za-z]$/.test(f) && a.startsWith(f))));
+  if (bad !== undefined) return { hold: `프로파일 인자 ${bad} 가 Orbit 이 끈 설정·도구를 다시 켜거나 폴더를 넓힐 수 있다 — agents.json 에서 빼세요` };
+  // 프로파일에 같은 글자가 있어도 늘 붙인다 — 다른 옵션의 값일 수 있다(#42 Codex r3: `--append-system-prompt --restricted` 는 격리가 아니다). 두 번 적어도 claude 는 받는다(2026-10-15 실측).
+  if (family === "claude") return { args: [...CLAUDE_REVIEW_ISOLATION] };
+  return codexIsolation(p.cli, cwd, env);
+}
+
+/** 집안별로, 프로파일에 있으면 격리를 되돌릴 수 있는 인자(설정 덮어쓰기·설정 묶음·기능 켜기·MCP·플러그인·다른 폴더). `=` 붙은 꼴·짧은 플래그에 값을 붙인 꼴도 잡는다. */
+const REOPEN_FLAGS: Readonly<Record<"claude" | "codex", readonly string[]>> = {
+  claude: ["--mcp-config", "--settings", "--setting-sources", "--plugin-dir", "--add-dir"],
+  codex: ["-c", "--config", "--enable", "-p", "--profile", "-C", "--cd", "--add-dir"],
+};
+
 function newReviewId(now: Date): string {
   const stamp = now.toISOString().replace(/[-:T.Z]/g, "").slice(0, 14);
   return `rev-${stamp}-${randomBytes(3).toString("hex")}`;
@@ -115,7 +139,7 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
   const diff = diffOf(ctx.top, ctx.baseCommit, ctx.headCommit);
   const diffFingerprint = diffFingerprintOf(diff);
   const maxDiff = opts.maxDiffChars ?? DEFAULT_MAX_DIFF;
-  const commandLine = commandLineOf(profile);
+  let commandLine = commandLineOf(profile);
 
   let status: AiReview["status"] = "failed";
   let reason: string | null = null;
@@ -142,28 +166,35 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
     const dir = mkdtempSync(join(tmpdir(), "orbit-review-"));
     try {
       writeFileSync(join(dir, "prompt.md"), buildPrompt(diff));
-      const r = await runCommand(commandLine, dir, env, profile.timeoutSec, opts.maxOutputBytes ?? DEFAULT_MAX_OUTPUT);
-      stdout = r.stdout;
-      stderr = r.stderr;
-      exitText = `${r.exitCode}${r.timedOut ? " (시간 초과)" : ""}${r.truncated ? " (출력이 잘림)" : ""}`;
-      // 구조화 출력은 끝까지 다 받았을 때만 읽는다(시간 초과·잘림이면 사용량도 모름). 평문 프로파일은 사용량을 모른다.
-      const structured = profile.output !== "text" && r.started && !r.timedOut && !r.truncated ? readStructuredOutput(profile.output, r.stdout) : null;
-      if (r.started) spend = structured?.spend ?? UNKNOWN_SPEND;
-      if (!r.started) {
+      const iso = await isolationArgs(profile, dir, env);
+      if ("hold" in iso) {
         status = "not-run";
-        reason = "에이전트를 시작하지 못했다";
-      } else if (r.timedOut) {
-        status = "aborted";
-        reason = `제한 시간(${profile.timeoutSec}초)을 넘겨 중단했다`;
-      } else if (r.exitCode !== 0) reason = `에이전트가 종료 코드 ${r.exitCode} 로 끝났다`;
-      else if (r.truncated) reason = "에이전트 출력이 상한을 넘었다(뒤쪽 답을 믿을 수 없다)";
-      else if (structured !== null && !structured.ok) reason = `답을 읽지 못했다: ${structured.reason}`;
-      else {
-        const parsed = parseReviewOutput(structured === null ? r.stdout : structured.text);
-        if (parsed.ok) {
-          status = "succeeded";
-          findings = parsed.findings;
-        } else reason = `답을 읽지 못했다: ${parsed.reason}`;
+        reason = `에이전트의 사용자 계정 도구를 끄지 못해 부르지 않았다: ${iso.hold}`;
+      } else {
+        commandLine = commandLineOf({ ...profile, argv: [...iso.args, ...profile.argv] });
+        const r = await runCommand(commandLine, dir, env, profile.timeoutSec, opts.maxOutputBytes ?? DEFAULT_MAX_OUTPUT);
+        stdout = r.stdout;
+        stderr = r.stderr;
+        exitText = `${r.exitCode}${r.timedOut ? " (시간 초과)" : ""}${r.truncated ? " (출력이 잘림)" : ""}`;
+        // 구조화 출력은 끝까지 다 받았을 때만 읽는다(시간 초과·잘림이면 사용량도 모름). 평문 프로파일은 사용량을 모른다.
+        const structured = profile.output !== "text" && r.started && !r.timedOut && !r.truncated ? readStructuredOutput(profile.output, r.stdout) : null;
+        if (r.started) spend = structured?.spend ?? UNKNOWN_SPEND;
+        if (!r.started) {
+          status = "not-run";
+          reason = "에이전트를 시작하지 못했다";
+        } else if (r.timedOut) {
+          status = "aborted";
+          reason = `제한 시간(${profile.timeoutSec}초)을 넘겨 중단했다`;
+        } else if (r.exitCode !== 0) reason = `에이전트가 종료 코드 ${r.exitCode} 로 끝났다`;
+        else if (r.truncated) reason = "에이전트 출력이 상한을 넘었다(뒤쪽 답을 믿을 수 없다)";
+        else if (structured !== null && !structured.ok) reason = `답을 읽지 못했다: ${structured.reason}`;
+        else {
+          const parsed = parseReviewOutput(structured === null ? r.stdout : structured.text);
+          if (parsed.ok) {
+            status = "succeeded";
+            findings = parsed.findings;
+          } else reason = `답을 읽지 못했다: ${parsed.reason}`;
+        }
       }
     } finally {
       // 에이전트가 폴더 안에 만든 연결(junction)은 따라가지 않고 연결만 지워진다(Node 의 재귀 삭제) — 시험으로 고정했다.

@@ -114,6 +114,37 @@ test("orbit 두뇌(openai): OpenAI 공식 주소는 max_completion_tokens 로 �
   }
 });
 
+test("orbit 두뇌(openai): 기본 reasoning_effort 로는 도구를 못 쓴다고 거절하면(param reasoning_effort) 그 턴을 none 으로 한 번만 다시 보낸다 — 적은 값은 바꾸지 않는다(2026-10-15 실측 gpt-6-luna)", async () => {
+  const reject = { status: 400, json: { error: { message: "Function tools with reasoning_effort are not supported for gpt-6-luna in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'.", type: "invalid_request_error", param: "reasoning_effort", code: null } } } as MockReply;
+  const oa: [Partial<BrainProfile>, Record<string, unknown>] = [{ envAllow: ["OPENAI_API_KEY"] }, { api: "openai" }];
+  const ok = await go((b, n) => (n === 1 && !("reasoning_effort" in b) ? reject : { json: oText("끝") }), ...oa);
+  assert.equal(ok.r.outcome, "completed", ok.r.error ?? "");
+  assert.equal(ok.api.calls.length, 2);
+  assert.equal("reasoning_effort" in (ok.api.calls[0]?.body ?? {}), false, "적지 않았으면 처음엔 보내지 않는다");
+  assert.equal(ok.api.calls[1]?.body.reasoning_effort, "none");
+  assert.ok(ok.ev.some((e) => e.kind === "other" && e.text.includes("reasoning_effort=none")));
+  assert.equal(ok.r.usageComplete, true, "거절된 턴은 처리 안 된 것 — 다시 보낸 턴의 사용량으로 다 안다");
+
+  // 다시 보낸 요청은 같은 턴이다 — maxTurns 1 이어도 끝난다.
+  const one = await go((b, n) => (n === 1 && !("reasoning_effort" in b) ? reject : { json: oText("끝") }), oa[0], { api: "openai", maxTurns: 1 });
+  assert.equal(one.r.outcome, "completed", `다시 보낸 요청을 새 턴으로 셌다: ${one.r.error ?? ""}`);
+  // 공급자 쪽 오류(5xx)는 같은 칸을 짚어도 다시 보내지 않는다.
+  const five = await go(() => ({ ...reject, status: 503 }), ...oa);
+  assert.equal(five.api.calls.length, 1, "5xx 를 고칠 수 있는 거절로 보고 다시 보냈다");
+  // 다시 보내도 거절하면 한 번만 — 끝없이 되풀이하지 않는다.
+  const again = await go(() => reject, ...oa);
+  assert.equal(again.r.outcome, "failed");
+  assert.equal(again.api.calls.length, 2, "같은 거절을 두 번 넘게 다시 보냈다");
+  // 다른 칸을 짚은 거절·사람이 적은 값은 다시 보내지 않는다.
+  const other = await go(() => ({ status: 400, json: { error: { message: "bad", param: "messages" } } }), ...oa);
+  assert.equal(other.api.calls.length, 1);
+  const set = await go(() => reject, oa[0], { api: "openai", reasoningEffort: "high" });
+  assert.equal(set.api.calls.length, 1, "사람이 적은 reasoningEffort 를 바꿔 다시 보냈다");
+  assert.equal(set.api.calls[0]?.body.reasoning_effort, "high");
+  assert.ok("error" in orbitConfig({ model: "m", envAllow: ["ANTHROPIC_API_KEY"], options: { reasoningEffort: "low" } }), "anthropic 에 reasoningEffort");
+  assert.ok("error" in orbitConfig({ model: "m", envAllow: ["OPENAI_API_KEY"], options: { api: "openai", reasoningEffort: "max" } }), "모르는 값");
+});
+
 // ── 작업공간 울타리 ─────────────────────────────────
 test("reject: 작업공간 탈출(../·절대 경로·.git·대소문자·대체 스트림·짧은 이름·링크)은 도구가 거절하고 밖에는 아무것도 생기지 않는다", async () => {
   const root = tmpDir("orbit-ob-root-");
@@ -529,4 +560,25 @@ test("reject: 이 PC 밖 평문 http baseUrl 은 options.allowPlainHttp 없이 A
   const app = memApp();
   saveBrain(app, { name: "closed-llm", kind: "orbit", envAllow: ["ANTHROPIC_API_KEY"], model: "m", options: { baseUrl: "http://llm.closed.test", allowPlainHttp: true } }, "person:test");
   assert.equal((listAudit(app, { subject: "closed-llm" }).find((e) => e.action === "brain.save")?.detail as { plainHttp?: boolean }).plainHttp, true, "평문 http 허용이 감사에 남지 않았다");
+});
+
+test("reject: 여러 턴 중 요청을 보낸 뒤 응답을 잃으면(깨진 JSON·모양 모름·응답 없음) 앞 턴 사용량만으로 '다 앎'이 아니다 — 공급자가 거절한 턴(4xx)은 앞 턴 그대로(#42 Codex r1)", async () => {
+  const pricing = { pricing: { inPerM: 3, outPerM: 15 } };
+  const first = { json: aTool([{ name: "list_dir", input: { path: "." } }], { input_tokens: 10, output_tokens: 20 }) };
+  for (const [what, second] of [
+    ["깨진 JSON", { raw: "{not json" }],
+    ["모양 모름", { json: { nope: true } }],
+    ["응답 없음(비활동)", { hang: true }],
+  ] as [string, MockReply][]) {
+    const { r } = await go((_b, n) => (n === 1 ? first : second), { inactivitySec: 1 }, pricing);
+    assert.notEqual(r.outcome, "completed", what);
+    assert.deepEqual(r.usage, { in: 10, out: 20, cacheRead: 0, cacheWrite: 0 }, what);
+    assert.equal(r.usageComplete, false, `${what}: 응답을 잃은 턴이 있는데 사용량을 다 안다고 했다`);
+    assert.deepEqual(r.cost, { usd: null, status: "unpriced" }, `${what}: 일부 토큰만으로 금액을 추정했다`);
+  }
+  for (const rejected of [{ status: 400, json: { error: "bad" } }, { status: 500, raw: "x".repeat(17 * 1024 * 1024) }] as MockReply[]) {
+    const { r } = await go((_b, n) => (n === 1 ? first : rejected), {}, pricing);
+    assert.equal(r.outcome, "failed");
+    assert.equal(r.usageComplete, true, `공급자가 거절한 턴(${rejected.status}, 본문 ${(rejected.raw ?? "").length}자)까지 모름으로 치면 앞 턴의 아는 사용량을 버린다`);
+  }
 });

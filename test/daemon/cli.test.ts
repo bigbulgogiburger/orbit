@@ -76,10 +76,14 @@ test("org: project·person·agent·goal·work·brain 명령으로 만들고 보�
   assert.equal(json<{ project: Project }>(await orbit(home, "project", "show", project.id, "--json")).project.id, project.id);
   assert.equal((await orbit(home, "project", "show", "prj-zzzzzz-00000000")).code, EXIT.refused);
 
-  const first = json<{ person: Person }>(await orbit(home, "person", "add", "김", "--role", "viewer", "--json")).person;
+  const firstOut = json<{ person: Person; note?: string }>(await orbit(home, "person", "add", "김", "--role", "viewer", "--json"));
+  const first = firstOut.person;
   assert.equal(first.role, "owner", "첫 사람은 owner 여야 한다");
-  const viewer = json<{ person: Person }>(await orbit(home, "person", "add", "이", "--role", "viewer", "--json")).person;
+  assert.match(firstOut.note ?? "", /첫 사람은 이 PC 의 owner/, "요청과 다른 역할이 된 이유를 알려야 한다(UAT7)");
+  const viewerOut = json<{ person: Person; note?: string }>(await orbit(home, "person", "add", "이", "--role", "viewer", "--json"));
+  const viewer = viewerOut.person;
   assert.equal(viewer.role, "viewer");
+  assert.equal(viewerOut.note, undefined, "요청대로 됐으면 알림이 없다");
   assert.equal((await orbit(home, "person", "add", "박", "--role", "god")).code, EXIT.refused);
   assert.equal(json<{ people: Person[] }>(await orbit(home, "person", "list", "--json")).people.length, 2);
 

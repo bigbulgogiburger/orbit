@@ -14,6 +14,8 @@ if (rest.includes("--version")) {
 
 // codex 보조 명령(#41 격리): `[-c mcp_servers.<n>.enabled=false …] [--disable <기능> …] mcp list --json` · `features list`.
 // 서버 목록은 작업공간의 codex-mcp.json({servers, ignoreOverrides, failMcp, failFeatures}) — 없으면 아래 기본값. 모르는 --disable 이름은 실제 codex 처럼 거절한다.
+// 서버 칸 configured:false = 설정 파일에 없는 서버(플러그인이 내놓은 것), plugin:true = `--disable plugins` 면 목록에서 빠짐. 설정 파일에 없는 서버를
+// `-c mcp_servers.<n>.enabled=false` 로 끄면 실제 codex 처럼 transport 없는 설정이라 거절한다(2026-10-15 실측 — #42).
 const FAKE_FEATURES = ["apps", "plugins", "computer_use", "goals"];
 if (flavor === "codex" && !rest.includes("exec")) {
   const sub = rest.findIndex((a, i) => (a === "mcp" || a === "features") && rest[i + 1] === "list");
@@ -26,17 +28,33 @@ if (flavor === "codex" && !rest.includes("exec")) {
       }
     if (rest[sub] === "features") {
       if (cfg.failFeatures === true) process.exit(1);
+      if (cfg.badFeatures === true) {
+        process.stdout.write("{bad features output}\n");
+        process.exit(0);
+      }
+      if (cfg.proseFeatures === true) {
+        // 기능 줄 모양(이름 단계 true|false)이 아닌 안내문 — 첫 낱말이 기능 이름처럼 보여도 기능 줄이 아니다(#42 Codex r3).
+        process.stdout.write("not a feature listing\nplease update codex to see features\n");
+        process.exit(0);
+      }
       process.stdout.write(`${FAKE_FEATURES.map((f) => `${f.padEnd(40)} stable             true`).join("\n")}\n`);
       process.exit(0);
     }
     if (cfg.failMcp === true) process.exit(1);
-    const servers = (cfg.servers ?? [{ name: "node_repl", enabled: true }, { name: "cua_repl", enabled: false }]).map((s) => ({ ...s }));
-    if (cfg.ignoreOverrides !== true)
-      for (let i = 0; i < rest.length; i++) {
-        const m = rest[i] === "-c" ? /^mcp_servers\.(.+)\.enabled=false$/.exec(rest[i + 1] ?? "") : null;
-        if (m !== null) for (const s of servers) if (s.name === m[1]) s.enabled = false;
+    const servers = (cfg.servers ?? [{ name: "node_repl", enabled: true }, { name: "cua_repl", enabled: false, configured: false, plugin: true }]).map((s) => ({ ...s }));
+    for (let i = 0; i < rest.length; i++) {
+      const m = rest[i] === "-c" ? /^mcp_servers\.(.+)\.enabled=false$/.exec(rest[i + 1] ?? "") : null;
+      if (m === null) continue;
+      const s = servers.find((x) => x.name === m[1]);
+      if (s === undefined || s.configured === false) {
+        process.stderr.write(`Error: failed to load bootstrap configuration\n\nCaused by:\n    invalid transport\n    in \`mcp_servers.${m[1]}\`\n`);
+        process.exit(1);
       }
-    process.stdout.write(JSON.stringify(servers.map((s) => ({ name: s.name, enabled: s.enabled, transport: { type: "stdio" } }))));
+      if (cfg.ignoreOverrides !== true) s.enabled = false;
+    }
+    const noPlugins = rest.some((a, i) => a === "--disable" && rest[i + 1] === "plugins");
+    const listed = noPlugins ? servers.filter((s) => s.plugin !== true) : servers;
+    process.stdout.write(JSON.stringify(listed.map((s) => ({ name: s.name, enabled: s.enabled, transport: { type: "stdio" } }))));
     process.exit(0);
   }
 }
@@ -278,6 +296,20 @@ async function codex(mode) {
       line(X_TURN);
       line({ type: "turn.failed", error: { message: "rate limited" } });
       return 1;
+    case "sandbox-1385": // codex Windows 샌드박스가 명령을 못 띄움(2026-10-15 실측 모양) — 그래도 turn.completed·종료 0
+      line(X_THREAD);
+      line(X_TURN);
+      line({ type: "item.completed", item: { id: "item_1", type: "command_execution", command: "powershell -Command Get-Location", aggregated_output: "Failed to create unified exec process: CreateProcessWithLogonW failed: 1385", exit_code: -1, status: "failed" } });
+      line(X_MSG("파일은 수정하지 못했습니다"));
+      line(X_DONE);
+      return 0;
+    case "cmd-exit1": // 보통 명령 실패(시험이 깨짐 등) — 샌드박스 실패가 아니다
+      line(X_THREAD);
+      line(X_TURN);
+      line({ type: "item.completed", item: { id: "item_1", type: "command_execution", command: "node --test", aggregated_output: "not ok 1 - pow\n", exit_code: 1, status: "failed" } });
+      line(X_MSG("ok"));
+      line(X_DONE);
+      return 0;
     case "top-error":
       line(X_THREAD);
       line({ type: "error", message: "stream disconnected" });

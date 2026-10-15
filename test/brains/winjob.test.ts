@@ -95,10 +95,11 @@ const done = () => {
   line({ type: "item.completed", item: { type: "agent_message", text: "ok" } });
   line({ type: "turn.completed", usage: { input_tokens: 1, output_tokens: 1 } });
 };
-// codex 어댑터가 먼저 부르는 격리 목록(#41: mcp list --json · features list)에는 빈 목록으로 답한다.
+// codex 어댑터가 먼저 부르는 격리 목록(#41: mcp list --json · features list) — MCP 서버는 빈 목록, 기능은 실제 codex 모양 한 줄
+// (#42: 기능 줄을 하나도 못 읽으면 HOLD 라 빈 답이면 두뇌가 돌지 않는다).
 const argv = process.argv.slice(2);
 if (!argv.includes("exec") && argv.includes("list")) {
-  process.stdout.write(argv.includes("mcp") ? "[]" : "");
+  process.stdout.write(argv.includes("mcp") ? "[]" : "apps                                     stable             true\\n");
   process.exit(0);
 }
 let input = "";

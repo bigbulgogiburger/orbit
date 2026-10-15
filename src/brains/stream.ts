@@ -5,7 +5,7 @@
 // 끝: 정상 종료 · 시간 초과 · 무활동 · 중단 — 끝낼 때는 프로세스 트리까지 끊고, close 를 받았는지로 "멈춤 확인"을 가린다.
 // Windows 는 두뇌를 작업 개체(winjob.ts) 상자에 넣고 띄운다 — 출발대를 먼저 상자에 넣은 뒤에야 진짜 명령을 시작한다(두 길 모두).
 import { AsyncLocalStorage } from "node:async_hooks";
-import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { type ChildProcess, execFile, spawn, spawnSync } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { extname, isAbsolute, join } from "node:path";
 import { childEnv } from "../runner/secrets.ts";
@@ -393,5 +393,17 @@ export function versionOf(cli: string, env: Record<string, string>): string | nu
       ? spawnSync(launch.file, ["--version"], { env, encoding: "utf8", timeout: 20_000, windowsHide: true })
       : spawnSync(quote(cli), ["--version"], { env, encoding: "utf8", shell: true, timeout: 20_000, windowsHide: true });
   if (r.status !== 0) return null;
-  return (r.stdout ?? "").split(/\r?\n/).find((l) => l.trim() !== "")?.trim().slice(0, 120) ?? null;
+  return firstLine(r.stdout ?? "");
+}
+
+const firstLine = (out: string): string | null => out.split(/\r?\n/).find((l) => l.trim() !== "")?.trim().slice(0, 120) ?? null;
+
+/** versionOf 와 같은 길·같은 규칙이지만 이벤트 루프를 막지 않는다 — 웹 요청 안에서 지문을 잴 때(#42 Codex r1: 동기 --version 이 서버 전체를 멈췄다). */
+export function versionOfAsync(cli: string, env: Record<string, string>): Promise<string | null> {
+  if (!BARE_COMMAND.test(cli) && !SAFE_ARG.test(cli)) return Promise.resolve(null);
+  const launch = launchOf(cli, env);
+  const [file, shell] = launch.mode === "direct" ? [launch.file, false] : [quote(cli), true];
+  return new Promise((res) => {
+    execFile(file, ["--version"], { env, encoding: "utf8", shell, timeout: 20_000, windowsHide: true }, (err, stdout) => res(err === null ? firstLine(stdout) : null));
+  });
 }

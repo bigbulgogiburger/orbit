@@ -3,7 +3,7 @@
 // total_cost_usd 는 API 단가로 계산한 값이라 구독 사용자에게는 실제 지출이 아니다 → "estimated" 로 적는다.
 // 권한 거부는 2026-10-15 실측(2.1.300): 도구 호출 → `system/permission_denied`(tool_name·tool_use_id) → 도구 결과 is_error → result.permission_denials 에 모두 남는다.
 import { brainEnv, maskFor } from "./env.ts";
-import { runStream, versionOf, which } from "./stream.ts";
+import { runStream, versionOfAsync, which } from "./stream.ts";
 import type { BrainAdapter } from "./registry.ts";
 import { type BrainEvent, type BrainProbe, type BrainRun, emptyRun } from "./types.ts";
 
@@ -205,13 +205,13 @@ export const claudeAdapter: BrainAdapter = {
       log,
     };
   },
-  probe(p, env): BrainProbe {
+  async probe(p, env): Promise<BrainProbe> {
     const childEnv = brainEnv(env, p);
     const cli = p.cli ?? "claude";
     const at = new Date().toISOString();
     const path = which(cli, childEnv);
     if (path === null) return { status: "fail", checks: [{ code: "NOT_INSTALLED", level: "error", message: `${cli} 를 PATH 에서 찾지 못했다 (설치: npm i -g @anthropic-ai/claude-code)` }], version: null, at };
-    const version = versionOf(cli, childEnv);
+    const version = await versionOfAsync(cli, childEnv); // 웹 요청(확인 시험·검진 단추) 안에서도 이벤트 루프를 막지 않게(#42 Codex r2)
     // 찾기는 했는데 --version 이 실패하면 띄워도 같은 식으로 실패한다(예: 지워진 cli.js 를 부르는 낡은 .cmd 래퍼 — 2026-10-15 실측). 통과로 보지 않는다.
     if (version === null)
       return { status: "fail", checks: [{ code: "NOT_RUNNABLE", level: "error", message: `${path} 를 찾았지만 \`--version\` 이 실패했다 — 고장 난 래퍼일 수 있다. 그 파일을 고치거나, 프로필 cli 에 claude 실행 파일의 절대 경로를 적으세요` }], version: null, at };

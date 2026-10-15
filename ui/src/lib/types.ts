@@ -138,6 +138,8 @@ export type Attention = { items: AttentionItem[]; counts: Record<AttentionKind, 
 
 export type Brain = { name: string; kind: string; label: string; model: string | null; permission: "read-only" | "workspace-write"; timeoutSec: number; builtin: boolean };
 export type BrainProbe = { status: "pass" | "warn" | "fail"; checks: { code: string; level: "info" | "warn" | "error"; message: string }[]; version: string | null; at: string };
+/** 읽기 전용 확인 시험의 마지막 결과 — current 가 false 면 그 뒤 프로필·CLI 가 바뀌어 효력이 없다. */
+export type ReadOnlyStatus = { verdict: "proved" | "failed" | "unproven"; reasons: { code: string; message: string }[]; at: string; current: boolean };
 
 export type AuditEntry = { id: number; at: string; actor: string; action: string; subject: string; detail: unknown };
 
