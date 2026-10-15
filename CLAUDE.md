@@ -1,9 +1,9 @@
 # CLAUDE.md
 
 ## Project Overview
-Node.js 22 + TypeScript 7 (ESM, 런타임 의존성 0) — **Orbit**(가칭): 확인된 범위와 빈틈이 붙은 결정·확인만 사람에게 오게 하는 개발자·팀용 제품. 지금은 0a-2 단계로, git 객체(commit·tree) 중심 **계약 v0**(`src/contract/`)와, 그 위에서 확정한 tree 를 직접 검사해 영수증을 남기는 **검사 러너·CLI**(`src/runner/`·`src/cli/`, ORB-3)와 **읽기 전용 로컬 AI 리뷰**(ORB-13)와 **결정 카드·접수/적용 상태기계**(ORB-6)가 있다. 그 위에 v0.6 **제어면**(ORB-27 뼈대: 데몬·sqlite·127.0.0.1 웹·조직·두뇌 칸·승인 카드)과 3단(하트비트·예산·위임·기억/스킬·로컬 머지 게이트·SI/SM), 4단(실행 장소·알림 창구·외부 트래커·두뇌 hermes·orbit)이 얹힌다 — `.claude/docs/reference/architecture.md`. 호스트(GitHub·구버전 GitLab·git만·폐쇄망)에 의존하지 않는 것이 핵심 제약(합의안 v0.5).
+Node.js 22.13+ + TypeScript 7 (ESM, 런타임 의존성 0) — **Orbit**(가칭): 확인된 범위와 빈틈이 붙은 결정·확인만 사람에게 오게 하는 개발자·팀용 제품. 지금은 0a-2 단계로, git 객체(commit·tree) 중심 **계약 v0**(`src/contract/`)와, 그 위에서 확정한 tree 를 직접 검사해 영수증을 남기는 **검사 러너·CLI**(`src/runner/`·`src/cli/`, ORB-3)와 **읽기 전용 로컬 AI 리뷰**(ORB-13)와 **결정 카드·접수/적용 상태기계**(ORB-6)가 있다. 그 위에 v0.6 **제어면**(ORB-27 뼈대: 데몬·sqlite·127.0.0.1 웹·조직·두뇌 칸·승인 카드)과 3단(하트비트·예산·위임·기억/스킬·로컬 머지 게이트·SI/SM), 4단(실행 장소·알림 창구·외부 트래커·두뇌 hermes·orbit)이 얹힌다 — `.claude/docs/reference/architecture.md`, 현행 명세는 `docs/planning/spec-v0.6.md`. 호스트(GitHub·구버전 GitLab·git만·폐쇄망)에 의존하지 않는 것이 핵심 제약(합의안 v0.5).
 - **응답은 한국어로, 쉬운 말(ELI5)로** — 용어는 괄호로 한 번만
-- 비공개 repo `bigbulgogiburger/orbit`, 트래커 GitHub Issues(접두사 `ORB`)
+- 비공개 repo `bigbulgogiburger/orbit`, 트래커 GitHub Issues(접두사 `ORB`), 에픽 ORB-25
 
 ## Architecture
 ```mermaid
@@ -57,8 +57,9 @@ graph TD
 | 화면 | `ui/`(React + shadcn 소스) → `web/`(빌드 결과·`.build-stamp`) | 콘솔 + 에이전트 피드. 화면을 고치면 `npm --prefix ui run build` |
 | 정책 | `.orbit/policy.json` | Orbit 자신의 검사 규칙표(typecheck → test, TAP) |
 | 러너 테스트 | `test/runner/` | 임시 git 저장소에서 E1·E2·낯선 파일·정책 변경·시간 초과·비밀 시험 |
-| 결정 | `docs/planning/decisions.md` | D-001~D-023 (원본, 사용자 승인으로만 변경) |
-| 합의안 | `docs/planning/debate/consensus-v0.5.md` | 현행 기획(호스트·네트워크 독립 MVP) |
+| 명세 | `docs/planning/spec-v0.6.md` | 현행 기획(담당 에이전트·두뇌 칸, 구현 표시 [뼈대]/[ORB-n]) — 합의안 v0.5(`docs/planning/debate/consensus-v0.5.md`, 호스트·네트워크 독립 MVP)를 이어받음 |
+| 결정 | `docs/planning/decisions.md` | D-001~D-027 (원본, 사용자 승인으로만 변경) |
+| 역분석 | `docs/research/hermes-paperclip/` | Hermes Agent·Paperclip 정적 역분석 보고서·비판 심사(critic) |
 | 이슈 가이드 | `docs/ORB-<n>-dev-guide.md` | caseworker plan 산출물 |
 
 ## Commands
@@ -86,6 +87,10 @@ npm --prefix ui run build                           # 화면 소스(ui/) → web
 - NEVER 예산 미설정·가격 모름·무인 실행 조건 없음·ESTOP 을 통과로 보지 않는다 — 입장 검사(`src/core/hooks.ts` `REQUIRED_ADMISSIONS`)가 하나라도 없거나 모르면 막힌다
 - NEVER 확인 못 한 실행 장소를 격리로 치지 않는다 — docker 는 넘기기 전·끝난 뒤 `.git` 울타리(`src/exec/seal.ts`)가 깨지면 결과를 믿지 않고, ssh·local 은 무인 실행을 열지 않는다. 두뇌 인자에 승인 우회 플래그(hermes `--yolo` 등)를 붙이지 않는다
 - NEVER 알림 창구·트래커의 비밀 값을 DB·감사·오류·화면에 남기지 않는다 — 환경변수 **이름**만 저장. 바깥 배송은 데몬만(CLI 는 남기기만), 카드 본문은 창구로 내보내지 않는다. 트래커 본문은 자료(실행·지시 아님)이고 Orbit 상태를 트래커로 자동 역동기화하지 않는다
+- NEVER 웹·API 가 세션 밖의 길로 승인·거절을 받게 하지 않는다 — 답한 사람은 세션의 사람(요청 본문의 이름을 믿지 않음), 변경 요청은 CSRF·Origin·Host 를 거친다. 메신저 같은 신원 미확인 경로는 "보류"만(`receiveApproval`)
+- NEVER 호스트·Orbit 인증 토큰(GitHub 토큰, Orbit 로그인·세션 토큰 등)을 어떤 자식에도(보조 프로세스 포함) 넘기지 않는다. 모델 API 키는 정해진 이름 목록(`MODEL_KEY_NAMES`)에 있고 두뇌 설정 `envAllow`(리뷰는 프로파일 `env`)로 이름을 허락한 두뇌에게만, 검사(check) 자식에게는 모델 키도 넘기지 않는다. 값은 저장하지 않는다 — `runner/secrets.ts`(`forwardBlockReason`)·`brains/env.ts`
+- NEVER 사람이 누르지 않은 코드 실행(자동 검사·위임)을 격리 실행 장소 또는 **적용된** "무인 로컬 실행 허용" 카드 없이 돌리지 않는다 — 아니면 `skipped(no_isolated_executor)` + 알림(D-024). 카드는 D-009 의 의도적 예외(2026-10-15 사용자 확인)로 격리 보장이 아니다
+- NEVER 계약(`freshness`·`judge`)에 벽시계를 넣지 않는다 — 시간 기한은 `App.now` 를 받는 바깥 모듈(approvals·sism·budget)에서
 - NEVER 테스트를 약하게 고쳐 초록을 만들지 않는다 · main 에 직접 코드 커밋하지 않는다(caseworker 훅이 막음)
 
 ## Git Conventions
@@ -118,4 +123,4 @@ npm --prefix ui run build                           # 화면 소스(ui/) → web
 | 계약 해설(사람용) | 양식 개념 설명 | `docs/contract-v0.md` |
 
 ---
-Last Updated: 2026-10-14
+Last Updated: 2026-10-15
