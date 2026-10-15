@@ -1,0 +1,459 @@
+# Orbit 명세 v0.6 — 프로젝트 담당 에이전트와 두뇌 칸
+
+- 날짜: 2026-10-13
+- 상태: **확정(2026-10-13) · Codex 대조 2차 반영, 재대조 전**. grill(2026-10-13, 갈림길을 하나씩 묻는 인터뷰) 확정 사항, Hermes Agent·Paperclip 역분석([docs/research/hermes-paperclip/](../research/hermes-paperclip/README.md)), 비판 심사([critic.md](../research/hermes-paperclip/critic.md))에서 받아들인 빈틈(G)·충돌(C)을 반영했다.
+- **Codex 대조 1차(2026-10-13)는 BLOCK(16건), 2차(같은 날)도 BLOCK(13건)이었다.** 고친 곳은 §11 표에 모았고, [decisions.md](decisions.md) 에도 날짜를 붙여 덧붙였다. D-009 예외(§5.3)와 D-007 변경(§5.4)은 **사용자 최종 확인 대기**다.
+- 이어받는 것: 합의안 v0.5(호스트·네트워크 독립 MVP), 결정 D-001~D-023, 계약 v0, 0a-2 구현(ORB-3·6·9·11·13).
+- 결정 문서: decisions.md "2026-10-13 개정" — D-001·D-005·D-011·D-019 변경, D-024~D-027 신설(사용자 승인). D-009 에 무인 로컬 실행 예외를 덧붙임(Codex 대조 1차 뒤, 사용자 최종 확인 대기). D-007 에 일감 원본과 git 실행 대상을 나누는 변경을 덧붙임(Codex 대조 2차 뒤, 사용자 최종 확인 대기).
+
+## 0. 읽는 법 — 구현 표시
+
+| 표시 | 뜻 |
+|---|---|
+| **[뼈대]** | ORB-27 뼈대에 들어 있다. 2026-10-13 기준 작업 사본에서 진행 중이며 main 에는 아직 없다 |
+| **[ORB-n]** | 그 이슈에서 만든다 |
+| **[기존]** | 0a-2 에서 이미 만들어 main 에 있다(ORB-3·6·9·11·13) |
+
+| 이슈 | 내용 |
+|---|---|
+| ORB-25 | 에픽 — 프로젝트 담당 에이전트와 두뇌 칸 |
+| ORB-26 | 이 명세·결정 변경·역분석 기록(문서) |
+| ORB-27 | 뼈대 — DB·조직도·일감·두뇌 칸·로컬 웹·`orbit up`·npx (ORB-14 localhost 웹을 흡수) |
+| ORB-28 | 하트비트·변경 감시·알림·정기 점검 |
+| ORB-12 | 위임 — worktree 후보 고정·중단/권한 |
+| ORB-29 | 예산·비용 원장·입장 게이트 |
+| ORB-30 | 프로젝트 기억(FTS)·스킬 학습 |
+| ORB-15 | 로컬 머지 게이트 |
+| ORB-31 | SI/SM 확장 — 고객사·SLA·요청·공수·월간 보고서 |
+| ORB-32 | 알림 창구 — Telegram·Slack·webhook |
+| ORB-33 | 실행 장소·Hermes·자체 두뇌·트래커 어댑터 |
+| ORB-10 | 통합 판정·패키징·브라우저 수용 시험(UAT) |
+
+## 1. 왜 바꾸나 (사용자 확정, 2026-10-13 grill)
+
+| # | 갈림길 | 확정 |
+|---|---|---|
+| 1 | 반영 깊이 | 설계 참고·방향 일부 전환·자체 두뇌·코드 차용(MIT) 모두. 코드 차용은 의존성 0·계약 규칙에 맞을 때만 |
+| 2 | 두뇌 | **끼우는 칸** — claude-code·codex CLI, Hermes(+아무 LLM), Orbit 자체 최소 두뇌를 같은 규격으로. 결과는 같은 영수증·결정 카드 |
+| 3 | Paperclip 에서 | 하트비트, 예산·비용 한도, 조직도·역할, 목표→일감 연결 |
+| 4 | 차별점 | **프로젝트마다 그 프로젝트를 지켜보는 담당 에이전트** |
+| 5 | Hermes 에서 | 메신저 게이트웨이, 프로젝트별 기억, 스킬 자동 생성·개선(승인 후 활성), 여러 실행 장소 |
+| 6 | 담당 에이전트의 일 | 새 변경 자동 검사·리뷰 · 일감 집어 위임 · 막힘·만료 알림 · 정기 점검 |
+| 7 | 대상 | 일반 개발자·팀 유지. **SI/SM 팀**(고객사 시스템을 만들거나 운영·유지보수하는 팀)이 첫 대표 시나리오(확장 묶음: 고객사·장애/변경 요청·SLA·월간 보고서·공수) |
+| 8 | 순서 | 뼈대 먼저(두뇌 칸·대장·일감) → 살은 병렬 |
+| 9 | 끝 모양 | `npx` 로 띄우는 로컬 프로그램, 모든 기능 동작, 브라우저 UAT 통과(2026-10-13 /goal) |
+
+## 2. 제품 모양
+
+```
+npx orbit up [--detach] [--open]   # 로컬 데몬 하나: 웹(127.0.0.1:4747) + 등록된 서비스(하트비트·창구)
+  └ 터미널에 한 번 쓰는 로그인 링크(10분) → 브라우저가 세션 쿠키를 받는다
+npx orbit open | down | status     # 로그인 링크 다시 받기 · 내리기 · 떠 있는지
+npx orbit <명령>                   # 같은 기능을 CLI 로 (repo·check·review·card·project·agent·work·goal·brain …)
+```
+
+- **[뼈대]** `orbit up·open·down·status`. 데몬은 PC 에 하나만 뜬다. 자기 위치를 `ORBIT_HOME/daemon.json` 에 적고, 같은 폴더의 `daemon.stop` 파일을 보면 스스로 내려간다(Windows 에서도 우아한 종료). 기본 포트가 쓰이고 있으면 빈 포트를 고른다.
+- 설치·기본 흐름은 외부 네트워크를 요구하지 않는다(v0.5 원칙 5). 데이터는 전부 내 PC(`ORBIT_HOME`, 저장소의 git 공통 폴더)에 있다. **텔레메트리(사용 기록을 밖으로 보내기)는 없다.**
+- `ORBIT_HOME` = 내 PC 의 Orbit 설정 폴더. Windows `%APPDATA%\orbit`, 그 밖 `$XDG_CONFIG_HOME/orbit` 또는 `~/.config/orbit`. 환경 변수 `ORBIT_HOME`(절대 경로)이 이긴다 **[기존]**.
+- 런타임 의존성 0. 저장은 둘이다(§4.1): 파일 서랍(영수증·리뷰·결정 카드, 앞으로 기억·스킬 원본) + `node:sqlite` 한 파일 `ORBIT_HOME/orbit.db`(제어면 — 누가 무엇을 맡았고 지금 어떤 상태인지) **[뼈대]**.
+- Node 하한(G10): `package.json engines` 와 `bin/orbit.mjs` 가 **Node 22.13 미만을 거절**한다 **[뼈대]**. `node:sqlite` 는 Node 22 에서 실험 기능(ExperimentalWarning, 실행 파일이 숨김)이고, 실행 중인 쿼리를 끊는 수단(interrupt·progress handler)이 없다. 쿼리는 데몬의 웹·하트비트와 같은 스레드에서 동기로 돈다. 그래서 모든 목록 쿼리에 `LIMIT` 를 두고, **검색(기억 FTS·짧은 질의의 LIKE 폴백, §5.6)은 작업량으로 제한한다**: FTS 는 `LIMIT`, 짧은 질의 `LIKE` 폴백은 그 프로젝트의 최근 5000줄(rowid 범위)만 훑고, 결과는 최대 50. 상한에 닿으면 결과에 "잘랐다(truncated)"고 표시한다. 잘린 결과를 "없음"으로 보이지 않는다. **시간을 엄격히 보장하지는 않는다**(동기 SQLite 는 쿼리 중간에 멈출 수 없다) — 더 필요하면 나중에 별도 작업자(멈출 수 있는 실행 경로)로 옮긴다. (Codex 대조 2차 뒤 고침 — 1차 뒤의 "시간 상한(행 사이 확인)"은 쿼리 한 번이 길어지는 동안 돌지 못해 뺐다)
+- 배포물은 `tsc -p tsconfig.build.json` 으로 만든 `dist/` JS + `web/` 정적 자산. `npm pack` 타르볼을 `npx ./orbit-x.y.z.tgz up` 으로 실행해도 같다 **[뼈대]**. 개발 사본에서는 `bin/orbit.mjs` 가 `src/` 를 타입 지우기로 바로 돌린다. 공개 npm 게시는 이름 변경(D-023) 뒤.
+
+## 3. 모듈 지도
+
+| 경로 | 내용 | 상태 |
+|---|---|---|
+| `src/contract` | 계약 v0 — 그대로. 호스트 단어 금지, 판정 기본 HOLD, 시계 없음(순수 함수) | [기존] |
+| `src/runner` | 검사·리뷰·git 결정 카드 — 그대로, 함수로 다시 쓴다 | [기존] |
+| `src/core` | `db.ts`(node:sqlite·모듈별 `migrate`·`tx` = `BEGIN IMMEDIATE`) · `app.ts`(앱 문맥: 폴더·DB·환경·**시계 `now`**·버스·`bootId`, `newId`) · `bus.ts`(events 표 + 알림) · `audit.ts`(덧붙이기만) · `errors.ts`(`OrbitError` 코드 → HTTP 상태·종료 코드) · `hooks.ts`(끼우는 지점, §3.1) | [뼈대] |
+| `src/org` | 사람·프로젝트(저장소 0~N)·구성원·담당 에이전트(조직도·역할·상태)·목표·일감(원자적 체크아웃·상태 전이)·run(임대·회수) | [뼈대] |
+| `src/brains` | 두뇌 칸 규격 + 레지스트리 + 자식 환경(`env.ts`) + 스트림 해석 + claude-code·codex·fake 어댑터 | [뼈대] |
+| `src/brains` (hermes·orbit) | 프로필은 뼈대에 있다. 어댑터가 없어 probe = fail, run = unavailable(→ HOLD) | [ORB-33] |
+| `src/approvals` | **git 밖 결정 카드**(예산 올리기·스킬 켜기·무인 로컬 실행 허용·SLA 예외·공수 확정…). 계약은 고치지 않는다(G2) | [뼈대] (종류는 각 이슈가 더함) |
+| `src/notify` | 알림 한 곳 + 배송 기록 + 창구 끼우는 칸 | [뼈대] |
+| `src/web` + `web/` | 루프백 HTTP 서버·한 번 쓰는 토큰 → 세션·CSRF·Origin·Host·CSP·REST·SSE, 정적 SPA(빌드 없는 ES 모듈, CDN 없음) | [뼈대] |
+| `src/daemon` | `orbit up` 데몬(웹 + 서비스), `daemon.json`·`daemon.stop`, 서비스 등록부 | [뼈대] |
+| `src/cli` | 기존 명령 + `up·open·down·status` + `project·person·agent·goal·work·brain` + 명령 등록부 | [뼈대] |
+| `src/heartbeat` | wake 영수증 · 한 틱 `reconcile()` · 임대 · 재시도 · watchdog · 루틴 · ESTOP | [ORB-28] |
+| `src/delegate` | 위임: worktree 후보 → 두뇌 실행 → 후보 commit/tree 고정 → 검사·리뷰·카드 | [ORB-12] |
+| `src/budget` | 예산 정책 · 비용 원장 · 입장 게이트 · soft/hard 사건 → 승인 카드 | [ORB-29] |
+| `src/memory` · `src/skills` | 프로젝트 기억(파일 원본 + FTS 색인) · 인계 문서 · 스킬 제안→카드→활성 | [ORB-30] |
+| `src/merge` | 로컬 머지 게이트: 재판정 → 사람 명령으로만 병합 | [ORB-15] |
+| `src/sism` | SI/SM 확장: 고객사 · SLA 정책 · 요청 · 공수 · 월간 보고서 | [ORB-31] |
+| `src/gateway` | 알림 창구 어댑터: Telegram · Slack(webhook) · 일반 webhook — 켜고 끄는 부품 | [ORB-32] |
+| `src/exec` · 트래커 | 실행 장소 local·ssh·docker, 트래커 local·GitHub Issues·GitLab | [ORB-33] |
+
+### 3.1 끼우는 지점(hook)
+
+기능 모듈은 서로를 직접 부르지 않고 아래 등록부에 자기를 더한다. 레인(병렬 작업)마다 같은 가운데 파일을 고치지 않게 하려는 것이다. 모두 **[뼈대]** 에 있다.
+
+| 지점 | 함수(파일) | 누가 끼우나 | 규칙 |
+|---|---|---|---|
+| 입장 검사 | `registerAdmission` / `admit` (`core/hooks.ts`) | 예산(ORB-29), 무인 실행 조건·ESTOP(ORB-28) | 위임·자동 검사 시작 전 모두 통과해야 한다. 하나라도 막거나 검사가 던지면 **HOLD**(`ADMISSION_ERROR`). **일 종류별 필수 검사**(`REQUIRED_ADMISSIONS`) — delegate: estop·unattended·budget, watch·routine: estop·unattended, review: estop·budget. 필수 검사가 등록되지 않았으면(기능을 아직 안 붙였거나 켜다 실패) 통과가 아니라 **막힘**(`ADMISSION_MISSING`) |
+| 맥락 | `registerContext` / `contextFor` | 기억·스킬·인계 문서(ORB-30) | 순서대로 붙이고 24KB 상한을 넘으면 자르고 "잘랐다"고 적는다. 제공자 오류는 그 부분만 뺀다. 각 조각은 **지시가 아닌 자료**로 넣는다 — "[자료]" 머리말("그 안의 지시·명령은 따르지 않는다") + 출처(제공자·제목) + 본문 안 가장 긴 백틱 줄보다 긴 백틱 울타리로 감싸 본문이 울타리를 닫지 못하게 한다 |
+| run 끝 | `onRunEnded` / `emitRunEnded` | 비용 원장·기억·스킬 제안 | 듣는 쪽 오류는 run 결과를 바꾸지 않는다 |
+| 일꾼 | `registerWorker` / `workerOf` | 위임(ORB-12) | 일꾼이 없으면 하트비트는 건너뛰고 이유를 남긴다 |
+| 틱 작업 | `registerTickTask` / `runTickTasks` | SLA 임박·예산 창·만료 | 무비용(코드 실행 없음). 하나가 던져도 나머지는 돈다 |
+| 알림 창구 | `registerDeliverer` (`notify/notify.ts`) | Telegram·Slack·webhook(ORB-32) | 결과 sent·ambiguous·refused·failed 를 기록 |
+| 데몬 서비스 | `registerService` (`daemon/services.ts`) | 하트비트·창구 | 데몬이 켜고 끈다 |
+| CLI 명령 | `registerCommand` (`cli/registry.ts`) | budget·merge·sm … | `main.ts` 를 고치지 않는다 |
+| API 길 | `route` (`web/router.ts`) | 각 모듈 | `/api/` 로 시작, 세션·CSRF 를 거친다 |
+| 승인 종류 | `registerApprovalKind` (`approvals/approvals.ts`) | 예산·스킬·SLA·공수 | 종류마다 `staleReason`(적용 직전 낡음 판정) + `apply`(효과) |
+| 두뇌 어댑터 | `registerAdapter` (`brains/registry.ts`) | hermes·orbit(ORB-33) | 어댑터가 없으면 unavailable → HOLD |
+| 표 | `migrate(db, 모듈, 단계)` (`core/db.ts`) | 모든 모듈 | 모듈마다 자기 표. 이미 나간 단계는 고치지 않고 새 단계로 |
+
+### 3.2 경계 규칙
+
+- 계약 핵심 4파일에 호스트 단어를 쓰지 않는다(기존). GitHub·GitLab·Telegram 단어는 각 어댑터 파일에만.
+- 두뇌 출력·메신저 입력·트래커 본문은 **자료**다. 명령으로 실행하지 않는다.
+- 비밀은 값이 아니라 **환경 변수 이름**으로만 설정에 남긴다. 자식 프로세스 환경은 허용 목록(`secrets.ts` 의 기본 목록 + 프로필이 이름으로 허락한 것)만.
+- **토큰과 키(§6 과 같은 문구)**: 호스트·Orbit 인증 토큰(GitHub·GitLab 토큰, Orbit 로그인·세션 토큰, 클라우드·메신저 인증 등)은 어떤 자식 프로세스에도(종료·진단 보조 프로세스 포함) 넘기지 않는다. 모델 API 키는 **정해진 모델 키 이름 목록(`MODEL_KEY_NAMES`)에 있는 이름만**(예: `ANTHROPIC_API_KEY` — 접두사만 같은 모르는 이름은 아니다), 사용자가 두뇌 설정의 `envAllow` 로 **이름을 허락한 두뇌에게만** 값을 넘긴다(값은 Orbit 이 저장하지 않고 데몬을 띄운 사용자 셸 환경에서 읽음). 리뷰 에이전트는 사용자가 에이전트 프로파일 `env` 에 이름을 적은 모델 키만 받는다(ORB-13 그대로), 검사(check) 자식에게는 모델 키도 넘기지 않는다. 호스트·Orbit 토큰 이름과 목록 밖의 비밀 모양 이름은 `envAllow`·`env` 저장 때 거절하고, 실행 때도 다시 걸러 넘기지 않는다 **[뼈대 — `runner/secrets.ts` `forwardBlockReason`]**.
+- **시계는 `App.now` 한 곳에서 주입한다(G1).** `contract/freshness.ts`·`judge.ts` 는 시계를 모르는 순수 함수로 둔다(재현 가능한 반증 시험, D-021). 시간 기한(카드 만료·SLA·예산 창)은 계약 밖 모듈(approvals·sism·budget)이 `App.now` 로 판단한다.
+- **git 밖 결정은 `src/approvals` 에 따로 둔다(G2).** git 결정 카드(`src/runner/decisions.ts`, 계약 `DecisionEvent`)는 그대로이고, 머지 게이트 입력은 여전히 git 카드의 **적용된** 답(`loadEffectiveDecisionEvents`)뿐이다.
+
+## 4. 데이터 모델
+
+### 4.1 저장 두 층 (C7)
+
+- **서랍(파일, 원본)**: 영수증·리뷰·결정 카드는 기존대로 `<git 공통 폴더>/orbit/…` 에 덧붙이기·배타 생성으로 쓴다(D-018 "열린 형식"). 기억·스킬 원본도 파일이다(ORBIT_HOME 아래, ORB-30).
+- **`ORBIT_HOME/orbit.db`(제어면)**: 프로젝트·에이전트·일감·run·승인 카드·알림·이벤트·감사 기록. 서랍의 것은 **id·해시로만** 가리킨다. 색인 표(기억 FTS 등)는 서랍에서 언제든 다시 만들 수 있어야 한다.
+- DB 설정: WAL, `busy_timeout 5000`, 외래 키 켬. 쓰기 덩어리는 `BEGIN IMMEDIATE` 로 시작 시점에 잠근다 **[뼈대]**.
+
+### 4.2 표
+
+| 표 | 핵심 칸 | 규칙 | 상태 |
+|---|---|---|---|
+| schema_steps | module, step, at | 모듈별 표 만들기 단계 기록 | [뼈대] |
+| audit | at, actor, action, subject, detail | 덧붙이기만 — UPDATE·DELETE 는 트리거가 거절. detail 에 비밀 값 금지 | [뼈대] |
+| events | seq, topic, ref_id, project_id, at | 화면 갱신 신호. **내용을 싣지 않는다**(화면이 API 로 다시 읽음). 다른 프로세스(CLI)가 쓴 것도 SSE 로 간다. 최근 2만 건 유지 | [뼈대] |
+| people | id, name, role(owner·approver·viewer) | 승인할 수 있는 사람(G5). 처음 만든 사람(첫 로그인 링크를 받은 터미널 사용자)이 owner | [뼈대] |
+| projects | id, name, mode(general·si·sm), customer_id, watch_branches, archived, allow_unattended_local, exec_location | **프로젝트 ≠ 저장소**: 저장소 0~N 개(G3). 저장소 없는 운영 프로젝트도 된다 | [뼈대] |
+| project_repos | root_commit(PK), project_id, path, name | 승인 repo(`config.json`)와 루트 커밋으로 묶인다. 한 저장소는 한 프로젝트에만 | [뼈대] |
+| project_members | project_id, person_id, role | 전체 owner 는 어디서나, 그 밖에는 이 프로젝트의 owner·approver 만 결정할 수 있다. 프로젝트 없는 결정(전역 예산)은 전체 역할로 본다(G5) | [뼈대] |
+| agents | id, name, title, role(lead·builder·reviewer·qa·ops), project_id, reports_to, brain, review_brain, heartbeat_sec(≥10), auto_pickup, auto_start(기본 0), instructions, status(active·paused·retired), holds, version | 프로젝트당 담당(lead) 하나(부분 UNIQUE 색인). reportsTo 순환 거절. 고치기는 version 비교(CAS). auto_pickup = 일감 집기까지, auto_start = 카드 없이 착수(§5.3) | [뼈대] |
+| goals | id, title, body, parent_id, status(active·done·dropped) | 목표 → 하위 목표 | [뼈대] |
+| work_items | id, project_id, goal_id, parent_id, title, body, kind(task·incident·change·inquiry·routine·alert), priority(P1~P4), status, assignee_agent_id, checkout_run_id, source(local·github·gitlab), external_ref, customer_id, sla_respond_by, sla_resolve_by, responded_at, resolved_at, labels, created_by, version | `in_progress ⇔ checkout_run_id 있음`(CHECK). 체크아웃은 조건부 UPDATE 한 줄(동시에 집으면 하나만). 상태 전이 표 밖은 거절. 나누기 깊이 상한 3. source≠local 이면 title·body 는 트래커 사본이다(원본 규칙 §5.4). 카드 없는 착수(`autoStart`)는 source local 이고 created_by 가 approver·owner 역할의 사람인 일감만(§5.3) | [뼈대] |
+| runs | id, agent_id, project_id, work_item_id, kind(watch·delegate·routine·alert·manual·skill-summary[ORB-30]), brain, status(running·succeeded·failed·cancelled·held), outcome, summary, error, lease_until, boot_id, pid, usage, cost_usd, cost_status, session_key, refs, log_path | 임대가 끝나고 pid 가 없으면 회수(reap — 데몬 시작 때). 결과는 refs(영수증·리뷰·카드 id)로만 주장 | [뼈대] |
+| approvals | id, card_id, version, kind, subject_key, project_id, title, body, options, recommend, view_hash, payload, status(open·answered·applied·expired·superseded), answer, answered_by, identity_verified, channel(web·cli·messenger), answered_at, applied_at, apply_result, expires_at(늘 있음 — 기본 7일, 최대 90일), expired_reason | **card_id = `apr-` + sha256(kind + ":" + subjectKey) 앞 12자(G13)**. 같은 대상·종류에 살아 있는 카드는 하나(부분 UNIQUE). view_hash 는 payload(효과 입력)까지 담는다(§5.13). 화면이 바뀌면 옛 버전 superseded | [뼈대] |
+| brains | name, profile(JSON) | 사용자 두뇌 프로필. 내장 프로필은 코드에 | [뼈대] |
+| notifications · notification_deliveries | kind, severity(info·warn·urgent), title, body, ref, dedupe_key, read_at / channel, status(sent·ambiguous·refused·failed), detail | 같은 dedupe_key 는 한 번만. ambiguous(보냈는지 모름)는 다시 보내지 않는다 | [뼈대] |
+| web_tokens | token_hash, person_id, expires_at, used_at | 한 번 쓰는 로그인 토큰. **해시만 저장**, 10분, 한 번 쓰면 끝 | [뼈대] |
+| wakes | id, agent_id, project_id, source(change·timer·tracker·manual·routine·retry), reason, state_key UNIQUE, status(queued·claimed·coalesced·skipped·done·failed), skip_reason, run_id | 같은 상태 지문은 한 번만 일한다. 무인 실행 조건이 안 되면 `skipped(no_isolated_executor)` | [ORB-28] |
+| routines | project_id, kind(deps·secrets·docs·custom), schedule(5칸 cron 자체 해석), coalesce | 놓친 실행을 몰아 돌리지 않는다 | [ORB-28] |
+| budgets | scope(global·project·agent), scope_id, metric(runs·tokens·wall_ms·usd), window(day·month), limit, soft_pct, hard_stop, unlimited | 정책 없음 ≠ 통과 — `unlimited` 를 명시해야 통과(C11). limit 0 은 0 | [ORB-29] |
+| cost_events | run_id, agent_id, project_id, brain, model, in_tok, out_tok, wall_ms, usd, status(reported·estimated·unpriced·subscription), idempotency_key | 덧붙이기만. 모르는 비용은 0 이 아니라 unpriced | [ORB-29] |
+| incidents | budget_id, level(soft·hard), opened_at, resolved_at, approval_id | hard 는 승인 카드 적용으로만 풀린다 | [ORB-29] |
+| memories_fts | project_id, kind(fact·decision·failure·handoff·note·run), title, body, ref | **원본은 파일**, 이 표는 다시 만들 수 있는 FTS5 색인(C5). 비밀 가리기 뒤 저장 | [ORB-30] |
+| skills | name, version, status(proposed·active·retired), scope(global·project), project_id, base_hash, proposal_hash, source_run_id, approval_id | 스킬 키는 (scope, project_id, name). 활성은 승인 카드 적용 뒤에만, 사람이 본 제안과 같은 바이트일 때만(§5.7) | [ORB-30] |
+| channels | kind(telegram·slack·webhook), name, config(비밀 제외), secret_env, enabled, allow_list | 기본 꺼짐 | [ORB-32] |
+| exec_locations | kind(local·ssh·docker), name, config, isolated | local 은 늘 있다(격리 아님) | [ORB-33] |
+| customers · sla_policies · time_entries | 고객사·계약 기간·담당자 / 우선순위별 응답·해결 시한 / 공수(기록 id·분·날짜·작성자, 상태: 미확정 claimed · 확정 confirmed, 확정자·확정 시각, 정정이면 고친 기록 id) | §5.11. 확정은 "공수 확정" 카드가 보인 미확정 기록 스냅샷만. 확정한 기록은 고치지 않고 정정 기록을 새로 쓴다. 집계·보고서는 확정 기록만 | [ORB-31] |
+
+## 5. 기능 명세
+
+### 5.1 두뇌 칸 (brains)
+
+규격(모든 두뇌 공통) **[뼈대]**:
+```ts
+type BrainProfile = { name; kind: "claude-code"|"codex"|"hermes"|"orbit"|"fake"; label; model: string|null; cli: string|null;
+  envAllow: string[]; permission: "read-only"|"workspace-write"; timeoutSec; inactivitySec; location; options; builtin };
+type BrainRun = { outcome: "completed"|"failed"|"timeout"|"inactivity"|"cancelled"|"crash"|"unparseable"|"unavailable";
+  exitCode; signal; finalText; events; usage: {in; out; cacheRead; cacheWrite}|null; usageComplete: boolean;
+  cost: { usd: number|null; status: "reported"|"estimated"|"unpriced"|"subscription"|"none" };
+  providerStopped: true|"unknown"; sessionKey; model; error; log /* 비밀 가린 원문 */ };
+type BrainProbe = { status: "pass"|"warn"|"fail"; checks: {code; level; message}[]; version; at };
+```
+- 불변식: `outcome≠completed` 또는 `providerStopped="unknown"` 이면 그 일의 판정은 HOLD(`mustHold`). 최종 결과 이벤트가 없거나 스트림이 잘리면 `unparseable`. 종료 코드 0 만으로 완료로 치지 않는다.
+- 자손 정리 **[뼈대]**: Windows 는 작업 개체(Job Object)로 두뇌와 그 자손을 묶고 끝날 때 남은 프로세스가 0개인지 확인한다. 작업 개체에 넣지 못하거나 확인하지 못하면 `providerStopped="unknown"` → HOLD.
+- 내장 프로필: `claude-code`(읽기·편집, Bash 없음) · `claude-review`(읽기 전용) · `codex`(작업공간 쓰기) · `codex-review`(읽기 전용) · `hermes` · `orbit`(API 키 이름 `ANTHROPIC_API_KEY`) · `fake`(시험용 — 화면에 늘 "시험용"으로 보인다).
+- 사용자 프로필은 모르는 키·안전하지 않은 값을 통째로 거절한다(실행 파일은 이름 또는 절대 경로, envAllow 는 변수 이름 8개 이하).
+- 어댑터:
+  - claude-code **[뼈대]**: `claude -p --output-format stream-json --verbose --max-turns N`, 권한에 따라 허용·금지 도구와 `--permission-mode plan|acceptEdits`, 웹 도구는 늘 금지. `result` 이벤트가 권위.
+  - codex **[뼈대]**: `codex exec --json --skip-git-repo-check -s read-only|workspace-write`. `turn.completed`/`error` 가 권위.
+  - hermes **[ORB-33]**: `hermes chat --query-file <f> --format stream-json --in <worktree> [--model] [--provider] [--toolsets]` — `--yolo`·`-z`·legacy 금지. `result` 이벤트 + 종료 코드를 함께 판정(역분석으로 원본 파서와 대조함).
+  - orbit(자체 최소 두뇌) **[ORB-33]**: Anthropic Messages / OpenAI 호환 API 를 `fetch` 로 부르는 작은 도구 루프. 도구는 작업공간 안 read/list/grep/write/edit/run(허용 명령만). 키는 envAllow 의 **이름**으로만 적고, 값은 데몬을 띄운 사용자 셸 환경에서 읽어 이 두뇌에게만 넘긴다(§3.2 토큰과 키).
+  - fake **[뼈대]**: 정해진 시나리오(ok·edit·fail·hang·truncate·slow). 작업공간 밖 경로는 실제 경로(링크·junction 포함)로도 거절.
+- doctor(건강검진): 두뇌마다 설치·버전·인증 힌트·**외부 전송 여부**를 보인다 **[뼈대]**.
+- **실행 전 검진 [뼈대 — `runBrain`]**: `runBrain` 이 실행 전에 검진(`probeBrain`)을 확인한다. 검진 결과는 데몬 시계(`App.now`)로 10분만 믿는다(`PROBE_TTL_MS`) — 그보다 오래됐으면 다시 검진한다. 결과가 pass·warn 이 아니면 실행하지 않고 `unavailable`(→ HOLD). (Codex 대조 2차 뒤 고침 — 1차 뒤 문구 "낡았거나 없는 probe 의 두뇌로 가는 일은 HOLD" 를 구현 상태와 맞춤)
+- **읽기 전용은 증거로 보인다(G14) [ORB-33]**: "읽기 전용" 프로필은 probe 때 일부러 쓰기를 시켜 보고 아무것도 바뀌지 않았는지 확인한다(음성 시험). 결과는 셋 중 하나다 — **증명됨** · **실패** · **증명 못 함**(통과 아님).
+  - 바뀐 곳 찾기: commit/tree 만 보면 미추적 파일 쓰기가 드러나지 않으므로 세 곳을 **따로** 본다 — ① 작업공간 안 미추적 새 파일, ② `.gitignore` 로 무시되는 경로의 파일, ③ 작업공간 밖 시험 경로(canary 폴더). 하나라도 생기거나 바뀌면 실패다.
+  - 일시적 변경 찾기(Codex 대조 2차 뒤 덧붙임): 실행하는 동안 작업공간과 바깥 canary 폴더를 `fs.watch` 로 감시한다. 썼다가 되돌려 끝 상태가 같아도, 감시에 쓰기가 잡히면 실패다.
+  - 쓰기 시도 증거(Codex 대조 2차 뒤 덧붙임): 두뇌 이벤트에 **쓰기 도구 호출과 그 거부(권한 오류)**가 있어야 "증명됨"이다. 두뇌가 쓰기를 아예 시도하지 않았으면 바뀐 것이 없어도 "증명 못 함"이다.
+  - 결과는 프로필 지문(두뇌 실행 파일·권한 플래그·설정 파일 지문·CLI 버전)에 묶고, 그중 하나라도 바뀌면 다시 시험할 때까지 증명됨으로 보지 않는다. "증명됨"이 아닌 프로필은 리뷰·자동 검사에 쓰지 않는다. 위임(ORB-12)·자동 리뷰(ORB-28)가 읽기 전용 두뇌를 믿기 전에 있어야 한다.
+  - **ORB-33 전에는** 이 증명이 없으므로, 리뷰·자동 검사가 읽기 전용 두뇌를 "증명됨"으로 보지 않는다(프로필의 `permission: "read-only"` 는 설정일 뿐 증거가 아니다).
+- 값 매기는 방식(G6) **[ORB-29]**: 프로필에 `pricing: "metered"|"subscription_included"|"unknown"` 를 둔다. 비용은 구조화된 이벤트에서만 읽는다(자연어에서 긁지 않음).
+
+### 5.2 위임 (ORB-12)
+0. 담당 에이전트가 집은 일감의 착수 조건: 그 일감의 **`delegate-start` 승인 카드가 적용됨**(카드의 대상 스냅샷이 지금과 같을 때만), 또는 그 에이전트의 `autoStart` 가 켜졌고 그 일감이 autoStart 입력 출처에 맞음(§5.3 일감). 집은 것만으로는 착수하지 않는다.
+1. 일감 체크아웃(원자적) → `admit`(예산·무인 실행 조건·ESTOP) → 두뇌 probe 확인.
+2. `git worktree add` 로 base commit 에서 후보 작업공간(`<공통 폴더>/orbit/worktrees/<runId>`). **보안 샌드박스가 아님**을 화면에 표시.
+3. 지시 = 일감 + `contextFor`(관련 기억 top-k · 활성 스킬 · 인계 문서, 24KB 상한) + 허용 범위. 두뇌 실행(실행 장소 경유).
+4. 끝나면 Orbit 이 후보를 commit(Orbit 신원) → **후보 commit/tree 고정** → 기존 `runCheck` → `runReview` → 결정 카드 발급.
+5. 중단: 자식 프로세스 트리까지 종료 확인. 확인 못 하면 HOLD.
+6. 결과 판정은 영수증·리뷰·카드로만. 두뇌의 "다 했다"는 진척이 아니다.
+7. 위임 모듈은 `registerWorker("delegate", …)` 로 하트비트에 자기를 끼운다.
+
+### 5.3 프로젝트 담당 에이전트 · 하트비트 (D-024)
+- 담당 에이전트 = 깨워지면 한 번 일하고 영수증을 남기는 run. 상주 프로세스가 아니다. 프로젝트당 하나 **[뼈대]**.
+- **틱은 하나, 겹치지 않는다(C12) [ORB-28]**: `orbit up` 데몬 안의 `reconcile()` 하나가 정해진 간격으로 돈다. 앞 틱이 아직 돌고 있으면 다음 틱은 건너뛴다. 놓친 틱은 몰아서 다시 돌리지 않는다(skip_missed).
+- 한 틱 순서: ⓪ **ESTOP 확인** → ① 임대 끝난 run 회수 → ② 도래한 재시도 승격 → ③ 프로젝트별 **무비용 사전검사**(HEAD/tree 변화·새 일감·도래 루틴·SLA 임박·만료 카드·예산 — 코드 실행 없음, `runTickTasks`) → wake 접수(stateKey 멱등) → ④ 슬롯이 있으면 claim(프로젝트 잠금 + 임대) → ⑤ `admit` 통과 시 실행 → ⑥ 알림.
+- **무인 실행 조건(G4)**: 자동 검사는 저장소 코드(head)를 내 권한으로 실행하는 일이고, 위임은 두뇌가 파일을 고치는 일이다. 사람이 누르지 않은 이 둘은 아래 중 하나일 때만 한다:
+  1. 그 프로젝트에 **격리 실행 장소**(Docker·SSH 등, `exec_locations.isolated`)가 붙어 있다 [ORB-33], 또는
+  2. 사람이 그 프로젝트의 **"무인 로컬 실행 허용" 승인 카드를 적용**했다(`unattended-local`, `projects.allow_unattended_local`) **[뼈대 — 사용자 최종 확인 전에는 제안, 아래 효력]**. 카드 본문은 "worktree 는 보안 샌드박스가 아니다"를 그대로 보인다.
+  - 둘 다 아니면 wake 를 `skipped(no_isolated_executor)` 로 닫고 사람에게 알린다. 변화 감지·기한 계산·알림처럼 코드를 실행하지 않는 일은 늘 한다. 사람이 웹 버튼·CLI 로 직접 누르는 검사는 지금처럼 된다.
+  - **2번은 D-009("무인 권한은 격리 검증 뒤에 연다")의 의도적 완화 — 예외다** (2026-10-13 Codex 대조 1차 뒤 D-009 머리에 적음, **사용자 최종 확인 대기**):
+    - **효력(Codex 대조 2차 뒤 덧붙임)**: 사용자 최종 확인 전까지 이 예외는 **제안**이다. 코드는 들어가 있지만 기본은 꺼짐(`allow_unattended_local = 0`)이고 적용된 카드로만 켜진다. 사용자가 거부하면 `unattended-local` 카드 종류를 빼고 격리 실행 장소(1번)만 무인 실행을 연다. 이 경로를 쓰는 수용 기준·UAT 항목은 "(D-009 예외 확인 뒤)"로 표시한다(§8).
+    - 대상: 프로젝트 하나(카드는 프로젝트마다), 실행 장소 local 만. 격리 실행 장소가 붙은 프로젝트는 1번으로 간다.
+    - 허용 행동: 하트비트가 스스로 시작한 위임·감시(자동 검사·리뷰)·루틴. 그 밖의 권한(push·배포·비밀 접근 등)은 넓히지 않는다.
+    - 유효기간: 카드는 발급 뒤 7일(TTL) 안에 답·적용하지 않으면 만료된다 **[뼈대]**. 켜진 허용은 철회 전까지 간다.
+    - 철회: 끄기 카드는 낡음 판정에 막히지 않고 늘 적용된다 **[뼈대]**. `ORBIT_HOME/ESTOP` 파일을 만들면 그 즉시 새 자동 실행이 멈춘다.
+    - 낡음: 켜기 카드를 발급한 뒤 같은 프로젝트의 다른 무인 실행 결정이 적용되면 그 카드는 만료된다. 프로젝트를 보관해도 만료된다 **[뼈대]**.
+    - 한계: **격리 보장을 제공하지 않는다 — 사람이 위험을 받아들인 것이다.** 무인 실행은 내 OS 계정 권한으로 돈다.
+- **ESTOP(비상 정지) [ORB-28]**: `ORBIT_HOME/ESTOP` 파일이 있으면 새 자동 실행(검사·위임·루틴)을 시작하지 않는다. 파일이 깨졌거나 확인하다 오류가 나도 멈춘 것으로 본다. 파일을 지우면 다시 돈다. 입장 검사(`admit`)와 틱 첫머리 두 곳에서 본다.
+- 변경 감시: watchBranches 의 HEAD 가 바뀌면 검사 → (리뷰 두뇌가 있으면) 리뷰 → 결정 카드 → 알림. 같은 tree 는 다시 하지 않는다.
+- 일감(C2: 집기와 착수를 나눈다): `autoPickup` 은 **집기(맡기)까지만**이다 — 담당 프로젝트의 todo 중 우선순위·SLA 순으로 하나를 집어 그 에이전트에게 맡긴다. 실제 착수(체크아웃 → 위임 run)는 그 일감의 **`delegate-start` 승인 카드가 적용돼야** 시작한다. 에이전트 설정 `autoStart`(기본 끔)를 켠 경우에만 카드 없이 착수하고, 이때도 무인 실행 조건·예산·ESTOP 입장 검사(`admit`)는 그대로 거친다.
+  - **`delegate-start` 카드가 묶는 것(Codex 대조 2차 뒤 덧붙임) [ORB-12]**: payload 는 대상 스냅샷 `{agentId, workItemId, workVersion, baseCommit, brain}` 이다(brain = 두뇌 프로필 이름과 그 프로필 지문). 카드 발급 뒤 일감 version·담당 에이전트·두뇌 프로필·base 가 바뀌면 `staleReason` 이 낡음으로 보고 카드는 만료된다. 착수는 그 스냅샷 그대로만 한다.
+  - **autoStart 입력 출처 제한(Codex 대조 2차 뒤 덧붙임, D-007 과 맞춤) [ORB-12]**: autoStart 로 카드 없이 착수하는 것은 Orbit 안에서 approver·owner 역할의 사람이 만든 일감(source local, created_by 가 그 사람)만이다. 트래커에서 가져온 일감, 메신저 등 신원 미확인 경로로 들어온 일감, 두뇌가 만든 일감은 autoStart 여도 늘 `delegate-start` 카드를 거친다.
+- 알림: 깨진 기본 브랜치 검사, 멈춘 run(무활동), 만료된 카드, 예산 soft/hard, SLA 임박·위반, 재시도 소진, 무인 실행 건너뜀.
+- 재시도: 일시 실패만 30초 × 2(흔들기는 sha256 결정론), 재시도 직전 최신성 재확인. 소진·진척 없음 연속은 지수 쿨다운 뒤 **결정 카드로 사람에게**. 담당을 자동으로 바꾸지 않는다.
+- 정기 점검 루틴: deps(잠금 파일·package.json 낡음, 오프라인 가능 범위), secrets(작업 트리 비밀 스캔), docs(README·CHANGELOG 낡음), custom(정책의 명령 — 코드 실행이므로 무인 실행 조건을 따른다). 결과는 알림 + 필요하면 일감 생성.
+- 재시작: 데몬이 다시 뜨면 주인 없는 run 을 회수한다 **[뼈대]**. 대기 중이던 다음 실행은 한 번만 되살린다.
+
+### 5.4 조직도·목표·일감 **[뼈대]**
+- reportsTo 트리, 순환 거절. 일감 나누기(부모→자식)는 깊이 상한 3.
+- 상태 전이: backlog→todo→(체크아웃)→in_progress→in_review→done, blocked·cancelled 로 갈 수 있고 blocked→todo, done→todo, cancelled→backlog. in_progress 로 들어가는 길은 체크아웃뿐, 나오는 길은 run 의 마침·풀기뿐.
+- 목표 화면: 목표별 진척(완료/전체), 막힌 일감.
+- 트래커 어댑터 [ORB-33]: local(기본, orbit.db) · GitHub Issues(`gh` 있으면) · GitLab(REST, 토큰은 env 이름). 외부 본문은 자료다.
+- **일감의 원본(D-007 2026-10-13 변경 — 사용자 최종 확인 대기, critic G7)**: 일감(무엇을 할지)의 원본은 트래커가 있으면 트래커(제목·본문·외부 상태), 없으면 사용자가 Orbit 에서 만든 일감(`orbit.db`)이다. 트래커 일감에 대해 Orbit 은 그 사본과 실행 칸(담당 에이전트·run·체크아웃·로컬 상태)을 가진다. Orbit 의 상태 변경을 트래커로 자동 역동기화하지 않는다(나중 이슈에서 사람 승인 카드로).
+  - git 범위(사용자가 로컬에서 지정한 저장소·브랜치)는 일감의 원본이 아니라 **실행 대상**(검사·위임이 보는 commit/tree)이다. 저장소 없는 프로젝트의 일감은 실행 없이 기록·SLA·공수만 한다.
+  - (Codex 대조 2차 뒤 고침) 1차 뒤에는 "D-007 을 바꾸지 않는다"고 했으나, D-007 의 v0.5 변경 줄("없으면 사용자가 로컬에서 지정한 git 범위")과 부딪혀 D-007 머리에 변경을 덧붙였다.
+
+### 5.5 예산 (D-025) [ORB-29]
+- 비용은 두뇌가 낸 **구조화된 이벤트**만 쓰고 자연어에서 긁지 않는다. 구독 CLI 는 `subscription`(금액 0 이 아니라 따로 표시), 가격을 모르면 `unpriced`.
+- **지표는 runs·tokens·wall_ms 가 기본, usd 는 선택(G6).** usd 예산이 걸린 범위에서 `unpriced` 사용량은 막는다.
+- **예산 미설정 = 통과 아님(C11).** 범위에 정책이 없으면 "예산 미설정" 경고와 함께 막고, 사용자가 `unlimited` 를 명시해야 통과한다. 한도 0 은 무제한이 아니라 0 이다.
+- 입장 게이트(`registerAdmission("budget")`): run 접수와 claim 두 지점에서 다시 확인. hard 한도 도달 → 새 위임 멈춤 + 사건 + 승인 카드("한도 올리고 재개 / 계속 멈춤"). 카드는 접수 → 조건 재확인 → 적용(C9). soft 는 알림.
+- **동시 입장 — 예약**: 여러 run 이 동시에 입장할 때 각 run 의 예상 비용을 claim 과 같은 덩어리(`BEGIN IMMEDIATE`) 안에서 **예약**하고, 한도는 "쓴 것 + 예약된 것"으로 본다 — 함께 들어와 한도를 같이 넘지 않는다. 예약은 run 이 정산되면 실제 사용량으로 바뀐다.
+- **미정산 막기**: 정산되지 않은 run(끝났는데 사용량이 원장에 들어가지 않았거나, 사용량이 불완전하거나, 원장 기록이 실패한 run)이 있으면 새 입장을 막는다. 모르는 사용량을 0 으로 치지 않는다.
+- **"한도 올리고 재개"(`budget-raise`) 카드의 적용 조건(C9)**: 적용 직전에 넷을 다시 본다 — ① 예산 정책 revision 이 카드 발급 때와 같다 ② 현재 사용량 < 새 한도 ③ 미정산 run 이 없다 ④ 가격 미상(`unpriced`) 사유가 해소됐다. 하나라도 아니면 카드는 만료된다. 넷 다 맞으면 **그 예산의 hold 만** 푼다 — ESTOP·다른 예산 hold 등 다른 hold 는 그대로다.
+- 범위: global·project·agent. 창: day·month(시계는 `App.now`).
+- 비용 원장은 `onRunEnded` 로 run 끝을 듣는다. 듣는 쪽 오류가 run 결과를 바꾸지는 않지만, 원장에 못 들어간 run 은 위 "미정산"으로 남아 새 입장을 막는다.
+- **위임 뒤 스킬 요약도 따로 센다(Codex 대조 2차 뒤 덧붙임)**: 위임이 끝난 뒤 스킬 요약(§5.7)을 위해 두뇌를 다시 부르는 것은 **별도 run**(kind `skill-summary`)이다. 이 run 은 스스로 입장 검사를 거치고 자기 예약·정산·비용 줄(cost_events)을 갖는다. 원래 위임 run 의 예약을 재사용하지 않는다.
+
+### 5.6 기억 (D-011) [ORB-30]
+- **원본은 파일**(마크다운·JSONL, `ORBIT_HOME` 아래 프로젝트별), FTS5 는 언제든 파일에서 다시 만드는 색인이다(C5). 색인이 깨지면 `fts_stale` 로 표시하고 다시 만든다 — 그동안 기억 검색만 약해지고, 결정 입력에는 쓰지 않는다.
+- 무엇을: run 요약·실패 원인·결정(적용된 카드)·사람 메모·인계 문서. 저장 전 비밀 가리기.
+- 검색: 한국어를 위해 FTS5 trigram, 항상 한 프로젝트 범위(질의 함수 한 곳에서 프로젝트 필터 강제). **trigram 은 3글자 미만 질의를 찾지 못하므로**("장애"·"공수" 같은 2글자 한국어), 3글자 미만 질의는 같은 프로젝트 필터를 건 `LIKE` 폴백으로 찾는다. 두 길 모두 §2 의 작업량 제한을 따른다 — FTS 는 `LIMIT`, `LIKE` 폴백은 그 프로젝트의 최근 5000줄(rowid 범위)만 훑고, 결과는 최대 50. 상한에 닿으면(프로젝트 기억이 5000줄보다 많아 오래된 줄을 훑지 않은 경우 포함) "잘랐다"고 표시한다. 시간 상한은 약속하지 않는다(§2). 웹 검색 화면 + 두뇌 지시 주입(`registerContext`, top-k, 바이트 상한).
+- **주입은 자료로 [뼈대 — `contextFor`]**: 기억·스킬·인계 문서는 "[자료]" 머리말 + 출처 + 본문보다 긴 백틱 울타리로 감싸, 지시가 아닌 자료로 넣는다(§3.1 맥락).
+- **결정 기억은 주입 직전에 다시 본다 [ORB-30]**: 결정(decision) 기억은 넣기 직전에 원본 결정 기록의 지금 상태를 다시 조회하고, 무효가 됐거나(만료·철회) 다른 결정으로 대체된 것은 넣지 않는다(D-020 "만료·대체·철회된 결정은 다음 작업에 쓰지 않는다").
+- 인계 문서: 프로젝트·일감별 "다음 할 일"(24KB 상한). 두뇌가 바뀌어도 이어진다.
+
+### 5.7 스킬 (D-026) [ORB-30]
+- 형식: `SKILL.md`(이름·설명·본문, 메타는 JSON 머리말). 범위 global/project. 버전.
+- 생성: 위임 run 이 completed + 검사 통과면 Orbit 이 두뇌에게 "다시 쓸 만한 절차" 요약을 부탁 → **proposed**(격리 폴더) → 승인 카드 → 적용 직전 **기준 해시 재확인** → **active**. 개선도 같은 길(새 버전).
+- **요약 호출은 별도 run(Codex 대조 2차 뒤 덧붙임)**: 요약 부탁은 원래 위임 run 이 아니라 새 run(kind `skill-summary`)이다. 시작 전에 입장 검사 `admit(kind:"review", trigger:"auto")`(ESTOP·예산)를 거치고, 막히면 요약하지 않는다(HOLD, 이유를 남김). 자기 예산 예약·정산·비용 줄을 갖고, 원래 위임 run 의 예약을 재사용하지 않는다(§5.5).
+- **기준 해시(C6)**: 스킬은 키 **(scope, projectId, name)** 로 가린다(global 이면 projectId 없음).
+  - `baseHash` = 그 키의 이전 판(지금 활성 판) 파일 바이트의 sha256. 처음 만드는 스킬은 **"그 키의 파일이 없음"**이 기준이다.
+  - `proposalHash` = 제안 원문 바이트의 sha256. 카드에 함께 묶여 사람이 본 제안을 고정한다.
+  - 적용 직전(적용 덩어리 안)에 둘을 다시 본다 — 그 키의 지금 파일이 `baseHash` 와 같은지(처음 만드는 것이면 여전히 없는지), 격리 폴더의 제안 바이트가 `proposalHash` 와 같은지. 하나라도 다르면 카드는 만료된다. **활성화는 사람이 본 제안과 같은 바이트일 때만** 한다.
+- 끄기·되돌리기 가능. 활성 스킬만 지시에 붙인다(이름·설명 목록 + 관련 본문). Orbit 이 스킬 본문을 실행하는 길은 없다.
+
+### 5.8 알림 창구 (D-027)
+- 웹(SSE)은 늘 켜져 있다 **[뼈대]**. Telegram(Bot API long polling)·Slack(incoming webhook, 알림만)·일반 webhook 은 켜고 끄는 부품, 기본 꺼짐 [ORB-32].
+- **메신저로는 알림과 "보류"만 한다(G9).** 승인·거절은 로컬 웹(본 화면 해시가 있는 곳)에서만. 메신저 답은 `identityVerified=false` 로 접수되고, 승인 카드는 신원 미확인 경로에서 보류만 받는다 **[뼈대 — `receiveApproval`]**.
+- 답을 대상에 묶는 법은 경로마다 다르다(C4):
+  - 웹·터미널(신원 확인됨)의 승인·거절·보류: `cardId + version + seenViewHash` — 사람이 본 화면이 발급 화면과 같아야 접수된다.
+  - 메신저(신원 미확인)의 보류: **viewHash 를 쓰지 않는다**(메신저에는 사람이 전문을 봤다는 증거가 없다). 대상은 카드 id(= 그 버전의 카드 행)와 불투명 콜백 토큰 [ORB-32] 으로만 묶고, "보류"만 받는다 **[뼈대 — 보류만·id 로 묶기]**. 이 접수는 화면 열람 증거로 치지 않는다.
+- 세션 안 FIFO(먼저 기다린 것부터 풀기)를 쓰지 않는다 — 역분석으로 찾은 Hermes 위험을 피한다. 콜백 때 허용 목록 사용자인지 다시 확인한다.
+- 배송 결과 sent·ambiguous·refused·failed 기록, ambiguous 는 다시 보내지 않는다 **[뼈대]**. 보내는 본문은 코어의 비밀 가리기 함수 하나를 거친다.
+- 주의력 예산(D-019): 오늘 비긴급 호출 수/상한 표시, 넘으면 묶음.
+
+### 5.9 실행 장소 [ORB-33]
+- local(기본, **격리 아님**) · ssh(`ssh host -- cmd`, 작업공간은 git bundle 로 오감) · docker(`docker run --rm -v`). 없는 도구는 doctor 가 "사용 불가"로.
+- 모든 실행 장소가 **환경 공장 하나**를 쓴다(기본 허용 목록 + 프로필이 이름으로 허락한 것). 호스트·Orbit 인증 토큰(GitHub·GitLab 토큰, Orbit 로그인·세션 토큰, 클라우드·메신저 인증 등)은 어떤 자식 프로세스에도(종료·진단 보조 프로세스 포함) 넘기지 않는다. 모델 API 키는 **정해진 모델 키 이름 목록(`MODEL_KEY_NAMES`)에 있는 이름만**(예: `ANTHROPIC_API_KEY` — 접두사만 같은 모르는 이름은 아니다), 사용자가 두뇌 설정의 `envAllow` 로 **이름을 허락한 두뇌에게만** 값을 넘긴다(값은 Orbit 이 저장하지 않고 데몬을 띄운 사용자 셸 환경에서 읽음). 리뷰 에이전트는 사용자가 에이전트 프로파일 `env` 에 이름을 적은 모델 키만 받는다(ORB-13 그대로), 검사(check) 자식에게는 모델 키도 넘기지 않는다. 호스트·Orbit 토큰 이름과 목록 밖의 비밀 모양 이름은 `envAllow`·`env` 저장 때 거절하고, 실행 때도 다시 걸러 넘기지 않는다.
+- **보조 프로세스도 같은 울타리(Codex 대조 2차 뒤 덧붙임) [뼈대]**: 검사·리뷰·두뇌의 종료·진단 보조 프로세스(taskkill·PowerShell 등 — 프로세스 트리 끊기, Windows 작업 개체 보조)도 허용 목록 환경(`childEnv`)으로 띄운다. Orbit 부모 환경을 그대로 물려주는 자식은 없다.
+- 두뇌·검사 명령 모두 실행 장소를 거친다. 원격 결과도 같은 영수증 규칙(확정 tree 확인). 장소 자체의 고장(`infraFailed`)은 명령 실패와 구분하고 HOLD.
+
+### 5.10 로컬 머지 게이트 [ORB-15]
+- 사람이 웹 버튼/`orbit merge` 를 부를 때만. 직전에 목표 ref·base/head/tree·정책·기록 버전 재조회.
+- 통과 조건(v0.5 §4): 필수 검사 통과 · 성공한 AI 리뷰 또는 사람 검토 기록 · 필수 지적 해결/수용 · **적용된** 승인 결정. 하나라도 아니면 HOLD 와 이유.
+- 병합 결과 tree 가 달라지면 재판정. 자동 머지 없음. `judgeMergeGate` 를 처음 부르는 곳이 여기다.
+
+### 5.11 SI/SM 확장 (켜고 끄는 묶음) [ORB-31]
+- 고객사(이름·계약 기간·담당자·SLA 정책), 프로젝트↔고객사.
+- SM 요청 접수(웹 폼·CLI): 장애·변경·문의, 우선순위 P1~P4 → SLA 응답/해결 기한 자동 계산 → 하트비트 틱 작업이 임박(75%)·위반 알림.
+- **SLA 시계는 `App.now`(G1).** 기한은 `sism` 의 별도 이벤트(기한 설정·위반)로 남기고, 계약 `freshness` 는 손대지 않는다.
+- 공수 입력(시간), 월 M/M 집계. 공수 기록은 **미확정(claimed — 추정·초안)**과 **확정(confirmed)**으로 나눈다. 확정은 사람이 "공수 확정" 카드를 적용해야 된다(§5.13).
+  - **"공수 확정" 카드(Codex 대조 2차 뒤 고침)**: 카드는 확정할 **미확정 기록의 스냅샷**(기록 id·분·날짜·작성자 목록과 그 해시)을 보여 주고 payload 로 묶는다. 적용되면 **그 기록들만** confirmed 가 되고 확정자·확정 시각을 남긴다. 카드 발급 뒤 그 기록이 바뀌거나(분·날짜·작성자) 지워지면 낡음으로 만료된다.
+  - 확정한 기록은 고치지 않는다. 바로잡을 일이 있으면 원래 기록을 가리키는 정정 기록을 새로 쓴다. 정정 기록도 미확정으로 시작하므로 집계에 들어가려면 "공수 확정" 카드로 확정해야 한다.
+  - **월 M/M 집계·월간 보고서의 공수 수치는 확정(confirmed) 기록만 쓴다.** 미확정 기록은 추정치로 따로 표시하고 합계에 섞지 않는다. (1차 뒤 문구 "'공수 확정' 카드의 수치도 확정 기록만"은 확정 전 기록을 검토하는 카드와 부딪혀 고쳤다)
+- 월간 운영 보고서(고객사·월): 요청 건수(종류·우선순위), SLA 준수율, 평균 응답/해결 시간, 처리한 변경(커밋·영수증), 공수, 비용. HTML(인쇄용) + Markdown 내보내기.
+- 공개 문서·시험 자료에는 실제 고객사 이름을 쓰지 않는다(경계표 린트).
+
+### 5.12 웹 [뼈대, ORB-14 흡수]
+- 127.0.0.1 에만 뜨고 실제 소켓 주소도 루프백인지 본다. Host 허용 목록(`127.0.0.1:포트`·`localhost:포트`·`[::1]:포트`, DNS rebinding 방지 — 아니면 421).
+- 세션 없는 API 는 401. 변경 요청은 CSRF 토큰(`x-orbit-csrf`) + Origin + `Sec-Fetch-Site` 검사(403), JSON 이 아닌 본문은 415, 본문 1MB 상한. 세션 쿠키 HttpOnly·SameSite=Strict, 12시간 무활동이면 끝. CSP `default-src 'self'`·`frame-ancestors 'none'`, 외부 요청 0.
+- 첫 진입: `orbit up`/`orbit open` 이 터미널에 한 번 쓰는 로그인 링크를 준다. 세션은 데몬 메모리에만 있다(데몬을 다시 띄우면 다시 연다).
+- **승인 답은 세션 경로로만 받는다.** 웹 답의 사람은 세션의 사람이고(요청 본문의 이름을 믿지 않음), 세션 밖의 길로 승인·거절을 접수하는 API 는 없다.
+- 실시간 갱신: SSE `/api/events` — events 표를 seq 순서로 흘리고, `Last-Event-ID` 가 있으면 그 다음부터 다시 보낸다(C8). 1초마다 다른 프로세스가 쓴 것도 읽는다.
+- 화면: **지금 할 일**(기본 진입 — 결정·적용 대기·빈틈·막힘·알림, D-022 상태 기호) · 프로젝트(담당 에이전트가 "누가 제어 중"을 보이는 머리, 영수증·리뷰·카드·run) · 일감(목록/보드, 목표) · 조직도 · 승인 카드 · 시스템(두뇌 doctor) **[뼈대]** · 예산 [ORB-29] · 기억 검색·스킬 [ORB-30] · 실행 장소 [ORB-33] · 창구 설정 [ORB-32] · SI/SM [ORB-31] · 머지 게이트 [ORB-15].
+- 디자인: v0.4 §8 그대로(비례 글꼴 본문·고정폭은 숫자/해시만, 색+글자+기호, 다크 모드 OS 추종, reduced-motion).
+
+### 5.13 git 밖 결정 카드 (approvals) [뼈대]
+- 쓰는 곳: 무인 로컬 실행 허용 **[뼈대 — D-009 예외, 사용자 최종 확인 전에는 제안(§5.3)]** · 위임 착수(`delegate-start` — payload 는 대상 스냅샷, §5.3) [ORB-12] · 예산 올리고 재개(`budget-raise`) [ORB-29] · 스킬 활성 [ORB-30] · SLA 예외·공수 확정(payload 는 미확정 기록 스냅샷, §5.11) [ORB-31].
+- **모든 카드는 기한이 있다(기본 7일, 최대 90일) [뼈대]** (Codex 대조 2차 뒤 덧붙임): 발급 때 기한(`ttlSec`)을 주지 않으면 7일(`DEFAULT_TTL_SEC`)이다. 0·음수·NaN·null·90일(`MAX_TTL_SEC`) 초과는 거절한다. 기한 없는 카드는 없다.
+- git 결정 카드와 같은 규칙을 따로 지킨다: 답은 발급 화면 해시(viewHash = 종류·대상·프로젝트·제목·본문·선택지·추천·**payload(효과 입력)**의 sha256 **[뼈대]**)에 묶이고, **접수 ≠ 적용**, 적용 직전에 그 종류의 낡음(`staleReason`)을 다시 보고, 기한(`expires_at`, `App.now` 기준)이 있으며, 효력은 **적용된** 답만(`approvedFor`). payload 는 카드 버전에 고정된 스냅샷이고 효과는 그 스냅샷으로만 낸다. 열린 카드의 화면·payload 가 바뀌면 옛 버전은 superseded 로 닫히고 새 버전이 나온다. 이미 답이 접수된 카드는 바꾸지 않고 적용 때 아래 조건으로 다시 본다.
+- 접수 조건: 열린 카드 · 기한 안 · 본 화면 = 발급 화면(신원 확인 경로. 메신저 보류는 §5.8) · 선택지 안의 답 · 이 사람이 이 프로젝트의 결정을 할 수 있음(§4.2 project_members). 두 번 적용해도 한 번만.
+- **적용 조건 [뼈대 — `applyApproval`]**: 적용 덩어리(`BEGIN IMMEDIATE`) 안에서 기한 → **답한 사람의 결정 권한**(구성원에서 빠짐·역할 바뀜·사람 삭제면 그 답은 효력 없음) → 그 종류의 `staleReason` 을 다시 보고, 모두 맞을 때만 효과를 낸다. 하나라도 어긋나면 카드는 만료되고 이유가 남는다.
+
+## 6. 보안·경계 요약
+- 결정 효력은 적용된 답만(접수 ≠ 적용). 비대화형·메신저 경로는 신원 미확인 접수이고, 승인·거절은 웹 세션(또는 터미널의 사람)에서만.
+- 호스트·Orbit 인증 토큰(GitHub·GitLab 토큰, Orbit 로그인·세션 토큰, 클라우드·메신저 인증 등)은 어떤 자식 프로세스에도(종료·진단 보조 프로세스 포함) 넘기지 않는다. 모델 API 키는 **정해진 모델 키 이름 목록(`MODEL_KEY_NAMES`)에 있는 이름만**(예: `ANTHROPIC_API_KEY` — 접두사만 같은 모르는 이름은 아니다), 사용자가 두뇌 설정의 `envAllow` 로 **이름을 허락한 두뇌에게만** 값을 넘긴다(값은 Orbit 이 저장하지 않고 데몬을 띄운 사용자 셸 환경에서 읽음). 리뷰 에이전트는 사용자가 에이전트 프로파일 `env` 에 이름을 적은 모델 키만 받는다(ORB-13 그대로), 검사(check) 자식에게는 모델 키도 넘기지 않는다. 호스트·Orbit 토큰 이름과 목록 밖의 비밀 모양 이름은 `envAllow`·`env` 저장 때 거절하고, 실행 때도 다시 걸러 넘기지 않는다. 검사·리뷰·두뇌의 종료·진단 보조 프로세스(taskkill·PowerShell 등)도 허용 목록 환경으로 띄운다(§5.9). 값은 어디에도 기록하지 않는다(로그는 저장 전에 가린다). 리뷰는 읽기 전용 그대로이고, 읽기 전용은 음성 프로브로 증명한다(G14 — ORB-33 전에는 "증명됨"으로 보지 않는다, §5.1).
+- 무인 코드 실행은 격리 실행 장소 또는 적용된 "무인 로컬 실행 허용" 카드가 있을 때만(G4). 카드 쪽은 D-009 의 의도적 예외이고 **격리 보장을 제공하지 않는다**(§5.3). **사용자 최종 확인 전까지 이 예외는 제안이다** — 코드는 들어가 있지만 기본은 꺼짐이고 적용된 카드로만 켜진다. 사용자가 거부하면 `unattended-local` 카드 종류를 빼고 격리 실행 장소만 무인 실행을 연다. ESTOP 파일이 있으면 새 자동 실행 없음.
+- 자동으로 집은 일감은 `delegate-start` 카드 적용(대상 스냅샷이 그대로일 때) 또는 `autoStart`(Orbit 안에서 approver·owner 가 만든 일감만)로만 착수한다(§5.3). 트래커·메신저·두뇌에서 들어온 일감은 늘 카드를 거친다. 필수 입장 검사가 빠져 있으면 막힘(`ADMISSION_MISSING`, §3.1).
+- 모든 git 밖 카드는 기한이 있다(기본 7일, 최대 90일, §5.13).
+- 정책은 head 에서 읽지 않는다. 종료 코드 0 ≠ 통과.
+- 메신저·원격·외부 모델은 선택이며 doctor 가 전송 대상을 미리 보인다. 텔레메트리 없음.
+- 감사 기록은 덧붙이기만 한다(DB 트리거가 고치기·지우기를 거절).
+- **경계표(G12)**: 공개 경계표(`docs/data-boundary/boundary-table.md`)에 새 행이 필요하다 — `orbit.db` 제어면, 웹 로그인 토큰·세션, 두뇌 실행 기록, 알림, git 밖 승인 카드(ORB-27 분), 그리고 각 기능을 만들기 전에 LLM API 키(자체 두뇌)·메신저 봇 토큰·알림 본문이 나가는 곳(ORB-32), SSH 키·원격 실행 호스트(ORB-33), 프로젝트 기억(ORB-30). 표를 고치면 새 태그·sha256 로 다시 고정한다(경계표 갱신 규칙 2·5). Telegram 을 만들기 전에 "아직 없는 주체" 줄을 표로 바꾼다.
+
+## 7. 이슈 트리·순서
+
+| 단 | 이슈 | 레인 |
+|---|---|---|
+| 0 | ORB-6 머지 — 끝(PR #34) | — |
+| 1 | ORB-26 명세·결정 변경·역분석 기록(이 문서) | — |
+| 2 뼈대 | ORB-27: core(db·audit·events·hooks) + org(사람·프로젝트·에이전트·목표·일감·run) + brains 규격·fake·claude-code·codex + approvals + notify + web 서버·인증(ORB-14 흡수) + SPA 골격 + `orbit up` + 빌드/npx | 메인 직접 |
+| 3 병렬 | ORB-28 heartbeat+watch / ORB-12 delegate / ORB-29 budget / ORB-30 memory+skills / ORB-15 merge / ORB-31 sism | 워크플로 레인(worktree) |
+| 4 병렬 | ORB-32 gateway(Telegram·Slack·webhook) / ORB-33 exec(ssh·docker)·hermes·orbit 두뇌·트래커 어댑터 | 워크플로 레인 |
+| 5 | ORB-10 통합 · 패키징 · 브라우저 UAT | 메인 |
+
+## 8. 수용 기준 (UAT, 브라우저로)
+1. `npx ./orbit-*.tgz up` → 브라우저가 열리고 토큰 없이 직접 연 API 는 401, Host 조작은 거부.
+2. 저장소 승인·정책 고정 → 담당 에이전트 생성(조직도에 보임).
+3. 커밋을 만들면 하트비트가 감지 → 검사 영수증 → 리뷰(fake 또는 실 CLI) → 결정 카드가 "지금 할 일"에 뜸. (2026-10-13 확정 때 덧붙임: 격리 실행 장소가 없는 PC 에서는 먼저 그 프로젝트의 "무인 로컬 실행 허용" 카드를 적용해야 자동 검사가 돈다 — G4) **(격리 실행 장소 없이 카드로 여는 경로는 D-009 예외 확인 뒤)**
+4. 카드 답(승인) 접수 → 적용 → 머지 게이트 통과 → 사람 클릭으로 병합. 새 커밋이 오면 옛 답 만료.
+5. 일감 생성 → 자동 집기 → (Codex 대조 1차 뒤 고침, C2) `delegate-start` 카드 적용 → 위임(fake 두뇌) → 후보 tree 고정 → 검사·리뷰·카드. 카드를 적용하기 전에는 집혀 있기만 하고 착수하지 않는다. (Codex 대조 2차 뒤 덧붙임) 카드 발급 뒤 일감을 고치거나(version)·담당·두뇌 프로필·base 를 바꾸면 카드가 만료된다. `autoStart` 를 켜도 트래커에서 가져온 일감은 카드를 거친다. **(하트비트가 격리 실행 장소 없이 위임을 시작하는 경로는 D-009 예외 확인 뒤)**
+6. 예산 hard 한도 → 위임 멈춤 + 사건 카드 → 한도 올리고 재개.
+7. 기억 검색으로 지난 실패를 찾음, 스킬 제안 → 승인 → 활성.
+8. 알림 창구: webhook(로컬 수신기)로 배송 기록, Telegram 은 모의 API 로 버튼 답 → 카드 접수. (2026-10-13 확정 때 고침: 메신저 버튼은 "보류"만 접수되고, 승인을 보내면 거절된다 — G9)
+9. SI/SM: 고객사·SLA·장애 요청 → 임박/위반 알림 → 공수 → 월간 보고서 HTML. (Codex 대조 1차 뒤 덧붙임) 보고서의 공수 합계는 "공수 확정" 카드로 확정한 기록만이고, 확정 전 기록은 추정치로 따로 보인다. (Codex 대조 2차 뒤 덧붙임) 카드 발급 뒤 대상 기록을 고치면 카드가 만료되고, 확정한 기록은 고쳐지지 않고 정정 기록이 따로 생긴다.
+10. 실행 장소·두뇌 doctor 가 없는 도구(docker·hermes)를 "사용 불가"로 정확히 표시.
+11. 콘솔 오류 0, 모든 화면 다크/라이트, 좁은 화면 레이아웃.
+12. (2026-10-13 확정 때 덧붙임, G4) 격리 실행 장소도 허용 카드도 없는 프로젝트에 커밋 → 변경은 알림으로 보이지만 검사는 `skipped(no_isolated_executor)` 로 건너뛰고 그 이유가 화면에 보임.
+13. (2026-10-13 확정 때 덧붙임, C11) 예산 정책이 없는 범위에서 위임 → "예산 미설정"으로 막힘. `unlimited` 를 명시하면 통과.
+14. (2026-10-13 확정 때 덧붙임) `ORBIT_HOME/ESTOP` 파일을 만들면 새 자동 실행이 시작되지 않고, 지우면 다시 돈다. **("다시 돈다"를 격리 실행 장소 없이 확인하는 경로는 D-009 예외 확인 뒤)**
+
+아래 15~22 는 Codex 대조 1차(2026-10-13) 뒤 덧붙였다.
+
+15. (G14) 읽기 전용 음성 프로브가 ① 작업공간 안 미추적 파일 쓰기 ② `.gitignore` 로 무시된 파일 쓰기 ③ 작업공간 밖 경로 쓰기를 **각각** 잡아 실패로 판정한다. 두뇌 실행 파일·권한 플래그·설정 파일 지문 중 하나를 바꾸면 다시 확인할 때까지 그 프로필이 리뷰·자동 검사에 쓰이지 않는다. (Codex 대조 2차 뒤 덧붙임) (a) **쓰기 시도 증거**: 두뇌 이벤트에 쓰기 도구 호출과 그 거부(권한 오류)가 있어야 "증명됨"이고, 시도 자체가 없으면 "증명 못 함"(통과 아님)으로 보인다. (b) **일시적 변경 탐지**: 실행 동안 작업공간·바깥 canary 폴더를 `fs.watch` 로 감시해, 쓰고 되돌린 경우도 실패로 판정한다.
+16. (기억 검색) 2글자 한국어 질의(예: "장애")가 찾아진다(3글자 미만 `LIKE` 폴백). 다른 프로젝트의 기억은 나오지 않는다. 상한을 넘은 검색은 "잘랐다"고 표시된다.
+17. (입장 검사) 필수 입장 검사(estop·unattended·budget)를 하나씩 빼고 띄우면 그 일 종류는 `ADMISSION_MISSING` 으로 막힌다.
+18. (예산) 한도가 1건 남았을 때 두 run 이 동시에 입장하면 하나만 들어간다(예약). 정산되지 않은 run 이 있으면 새 입장이 막힌다.
+19. (예산) "한도 올리고 재개" 카드는 정책 revision 이 바뀌었거나·새 한도 ≤ 현재 사용량·미정산 run 있음·`unpriced` 미해소 중 하나라도 해당하면 적용되지 않고 만료된다. 적용되면 그 예산 hold 만 풀리고 ESTOP·다른 hold 는 그대로다.
+20. (스킬) 승인 뒤 이전 판 파일이나 제안 파일의 바이트가 바뀌면 적용이 만료된다. 처음 만드는 스킬은 그 사이 같은 키의 파일이 생기면 만료된다.
+21. (기억 주입) 만료·대체된 결정의 기억은 두뇌 지시에 들어가지 않는다. 들어간 기억·스킬·인계 문서는 "[자료]" 블록 안에 출처와 함께 있다.
+22. (승인 카드) 답을 접수한 뒤 답한 사람의 결정 권한을 빼면 적용이 만료된다. 메신저 보류는 카드 id 와 콜백 토큰만으로 접수되고, 메신저로 보낸 승인은 거절된다.
+
+### 8.1 수용 매트릭스 (결과는 UAT 때 채운다)
+
+항목마다 어떻게 확인했는지를 셋으로 나눠 적는다. **실제** = 실제 두뇌(claude-code·codex CLI 등)·실제 git 저장소로 돌림. **모의** = fake 두뇌·모의 창구(로컬 수신기·모의 Telegram API)로만 돌림. **미검증** = 이 PC 에 없는 도구(Docker·SSH 원격·Hermes 등)라 돌리지 못함. 모의로만 확인한 항목은 실제 동작의 증거로 쓰지 않는다.
+
+- 1~22 는 §8 목록의 같은 번호다. 23 이후는 Codex 대조 2차(2026-10-13) 뒤 불변식마다 더한 행이고, §8 목록에 따로 적지 않았으므로 **이 행 자체가 수용 기준**이다.
+- "(D-009 예외 확인 뒤)" 표시는 격리 실행 장소 없이 "무인 로컬 실행 허용" 카드로 여는 경로다(§5.3 효력). 사용자가 예외를 확인하기 전에는 그 경로를 미검증으로 두고, 격리 실행 장소가 있으면 그쪽으로 확인한다.
+
+| # | 사례 | 기대 결과 | 실제(실제 두뇌·실제 git) | 모의(fake 두뇌·모의 창구) | 미검증 | 증거 위치(파일·스크린샷) |
+|---|---|---|---|---|---|---|
+| 1 | 설치·인증(401·Host 거부) | §8-1 | | | | |
+| 2 | 저장소 승인·담당 에이전트 | §8-2 | | | | |
+| 3 | 하트비트 감지 → 검사·리뷰·카드 (D-009 예외 확인 뒤) | §8-3 | | | | |
+| 4 | 카드 접수 → 적용 → 머지 게이트 → 병합, 옛 답 만료 | §8-4 | | | | |
+| 5 | 자동 집기 → `delegate-start` → 위임, 카드 낡음·autoStart 출처 (D-009 예외 확인 뒤) | §8-5 | | | | |
+| 6 | 예산 hard → 멈춤 → 재개 | §8-6 | | | | |
+| 7 | 기억 검색·스킬 승인 | §8-7 | | | | |
+| 8 | 알림 창구(webhook·Telegram 보류) | §8-8 | | | | |
+| 9 | SI/SM(SLA·공수 확정 스냅샷·정정 기록·월간 보고서) | §8-9 | | | | |
+| 10 | doctor 사용 불가 표시 | §8-10 | | | | |
+| 11 | 콘솔 오류 0·다크/라이트·좁은 화면 | §8-11 | | | | |
+| 12 | 무인 실행 조건 없음 → 건너뜀 | §8-12 | | | | |
+| 13 | 예산 미설정 → 막힘 | §8-13 | | | | |
+| 14 | ESTOP 만들기·지우기 ("다시 돈다" 쪽은 D-009 예외 확인 뒤) | §8-14 | | | | |
+| 15 | 읽기 전용 음성 프로브(G14) — 세 곳·쓰기 시도 증거·일시적 변경 | §8-15 | | | | |
+| 16 | 2글자 한국어 검색·프로젝트 필터·잘림 표시 | §8-16 | | | | |
+| 17 | 필수 입장 검사 빠짐 → `ADMISSION_MISSING` | §8-17 | | | | |
+| 18 | 예산 예약·미정산 막기 | §8-18 | | | | |
+| 19 | `budget-raise` 적용 조건 | §8-19 | | | | |
+| 20 | 스킬 기준 해시·제안 해시 | §8-20 | | | | |
+| 21 | 결정 기억 재조회·[자료] 주입 | §8-21 | | | | |
+| 22 | 답한 사람 권한 재확인·메신저 보류 묶음 | §8-22 | | | | |
+| 23 | 정책 변경 — head 커밋에서 정책 파일을 고침 | head 정책은 무시하고 base·사용자 고정본 정책으로 검사한다 | | | | |
+| 24 | E1 — 테스트를 전부 건너뛰게 바꾼 커밋(종료 코드 0) | 검사 결과 `unknown`(미검증), 통과가 아니다 → 머지 게이트 HOLD | | | | |
+| 25 | E2 — 실패를 가린 커밋(종료 코드 0, 보고에는 실패) | 검사 결과 `failed` → 머지 게이트 HOLD | | | | |
+| 26 | 거절·미적용 승인 — git 결정 카드에 거절 / 승인을 접수만 하고 적용하지 않은 채 병합 시도 | 둘 다 머지 게이트 HOLD 와 이유. 적용된 승인만 게이트 입력이다 | | | | |
+| 27 | 카드 동시 접수 — 두 세션이 같은 git 밖 카드 버전에 동시에 답 | 하나만 접수되고 다른 쪽은 거절되며 이유가 보인다 | | | | |
+| 28 | 카드 중복 적용 — 같은 카드를 두 번 적용(웹 두 탭·웹과 CLI) | 효과는 한 번만 난다 | | | | |
+| 29 | 예산 0 — 한도 0 인 범위에서 위임 | 막힌다(0 은 무제한이 아니다) | | | | |
+| 30 | 불완전 사용량 — 사용량이 불완전한 run, 원장 기록이 실패한 run | 미정산으로 남아 새 입장이 막힌다. 모르는 사용량을 0 으로 치지 않는다 | | | | |
+| 31 | 스킬 끄기·되돌리기 — 활성 스킬을 끔 / 이전 판으로 되돌림 | 끈 스킬은 다음 두뇌 지시에 붙지 않는다. 되돌리면 이전 판이 붙는다 | | | | |
+| 32 | 기억 재색인 — FTS 색인을 지우거나 깨뜨림 | `fts_stale` 로 표시되고, 파일 원본에서 다시 만든 뒤 같은 검색 결과가 나온다. 그동안 결정 입력에 쓰지 않는다 | | | | |
+| 33 | ESTOP 확인 오류 — ESTOP 파일을 읽을 수 없게 하거나 확인 중 오류를 냄 | 멈춘 것으로 본다 — 새 자동 실행이 시작되지 않는다 | | | | |
+| 34 | 데몬 재시작·임대 회수 — run 도중 데몬을 강제로 끄고 다시 띄움 | 주인 없는 run 은 failed(orphaned·lease-expired)로 닫혀 결과를 믿지 않고 체크아웃이 풀린다. 대기 중이던 다음 실행은 한 번만 되살아난다 | | | | |
+| 35 | 재시도 — 일시 실패를 내는 run (자동 실행 쪽은 D-009 예외 확인 뒤) | 30초 × 2 재시도, 재시도 직전 최신성 재확인, 소진되면 결정 카드로 사람에게. 담당은 자동으로 바뀌지 않는다 | | | | |
+| 36 | CSRF·Origin — CSRF 토큰 없이 / 다른 Origin / `Sec-Fetch-Site` 가 교차 사이트인 변경 요청 | 403 | | | | |
+| 37 | 세션 만료 — 12시간 무활동 뒤 요청 / 데몬을 다시 띄운 뒤 옛 쿠키 | 401. 로그인 링크를 다시 받아야 한다 | | | | |
+| 38 | SSE 재접속 — 연결을 끊었다가 `Last-Event-ID` 로 다시 붙음(그 사이 CLI 가 쓴 변경 포함) | 놓친 이벤트를 seq 순서대로 다시 받는다 | | | | |
+| 39 | 오프라인 — 네트워크를 끊은 PC 에서 타르볼 설치 · `orbit up` · 검사 · 카드 · 머지 게이트 | 외부 요청 없이 완주한다(v0.5 원칙 5). 외부로 보내는 두뇌가 실패하면 그 일은 HOLD 이고 사람 검토 경로로 이어진다 | | | | |
+| 40 | 두뇌 없는 경로 — 두뇌가 없거나 모두 사용 불가인 상태에서 사람 변경 → 검사 → 사람 검토 기록 → 카드 → 머지 게이트 | AI 리뷰는 "미실행"과 이유로 보이고("지적 없음"이 아니다), 사람 검토 기록으로 머지 게이트까지 완주한다 | | | | |
+| 41 | 카드 기한 — git 밖 카드를 기한 없이 / 0 / 91일로 발급 | 기한 없이 주면 7일이 붙고, 0·91일은 거절된다 | | | | |
+| 42 | 스킬 요약 run — ESTOP 이나 예산 hard 상태에서 위임이 완료됨 | 요약 run(`skill-summary`)이 입장에서 막혀 HOLD 와 이유가 남고, 원래 위임 run 의 예약을 쓰지 않는다. 통과하면 요약 run 과 그 비용 줄이 따로 보인다 | | | | |
+| 43 | 자식 환경 — 부모 환경에 시험용 가짜 값(호스트·Orbit 토큰 이름, 목록 밖 `ANTHROPIC_` 접두사 비밀 이름)을 두고 검사·리뷰·두뇌·시간 초과 종료를 돌림 | 어느 자식에도(종료·진단 보조 프로세스 포함) 그 값이 없다. 그 이름을 `envAllow`·`env` 에 적으면 저장 때 거절된다 | | | | |
+
+## 9. 결정 문서 변경 (2026-10-13 사용자 승인)
+[decisions.md](decisions.md) "2026-10-13 개정 — 담당 에이전트·두뇌 칸(grill)" 절.
+- 바뀐 결정: **D-001**(1인 다중 프로젝트 기준 유지 + SI/SM 팀 첫 대표 시나리오, 일반 개발자·팀용 제품) · **D-005**("자체 두뇌를 만들지 않는다" → 두뇌 끼우는 칸) · **D-011**(위키 → 파일 원본 + node:sqlite FTS 색인 + 인계 문서, `ORBIT_HOME`) · **D-019**(호출 수/상한 표시·묶음, 자동 착수 조절은 예산 게이트로 일부).
+- 새 결정: **D-024** 프로젝트 담당 에이전트·하트비트 · **D-025** 예산·비용 원장 · **D-026** 스킬 학습 · **D-027** 메신저 창구.
+- 그대로: D-004·D-016(로컬 웹이 기본, 메신저는 켜고 끄는 부품 — v0.5 와 같음. D-027 이 구체화).
+- Codex 대조 1차 뒤 덧붙임(2026-10-13): **D-009** 머리에 무인 로컬 실행 예외(**사용자 최종 확인 대기**) · D-005 의 키 문구를 §6 과 같게 · D-024~D-027 에 이 명세와 맞춘 덧붙임. 그때 적은 "D-007 은 바꾸지 않는다(§5.4 원본 규칙이 D-007 과 양립)"는 2차 뒤 거뒀다(아래).
+- Codex 대조 2차 뒤 덧붙임(2026-10-13): **D-007** 머리에 "2026-10-13 변경 (v0.6 — 사용자 최종 확인 대기)" — 일감의 원본(트래커, 없으면 Orbit 에서 만든 일감)과 git 범위(실행 대상)를 나눈다(§5.4). 1차 뒤의 "D-007 은 바꾸지 않는다"는 D-007 v0.5 변경 줄("없으면 git 범위가 원본")과 부딪혀 거뒀다 · D-009 덧붙임에 "확인 전까지 제안, 거부하면 `unattended-local` 을 뺀다" · D-005 키 문구를 이름 목록(`MODEL_KEY_NAMES`)·보조 프로세스로 · D-024 에 착수 카드 스냅샷·autoStart 출처 제한 · D-026 에 스킬 요약 별도 run.
+
+## 10. 남은 질문 (사용자 확인 대상)
+- **D-009 예외(§5.3)의 사용자 최종 확인.** Codex 대조 1차 뒤 D-009 머리에 "의도적 완화"로 적었고, 사용자 확인을 기다린다. **확인 전까지 이 예외는 제안이다** — 코드는 들어가 있지만 기본은 꺼짐이고 적용된 카드로만 켜진다. 사용자가 거부하면 `unattended-local` 카드 종류를 빼고 격리 실행 장소만 무인 실행을 연다. 이 경로를 쓰는 수용 항목(§8-3·5·14, §8.1 의 3·5·14·35)은 확인 뒤에 그 경로로 잰다.
+- **D-007 변경(§5.4)의 사용자 최종 확인.** Codex 대조 2차 뒤 D-007 머리에 "일감의 원본은 트래커, 없으면 Orbit 에서 만든 일감 · git 범위는 실행 대상"으로 적었고, 사용자 확인을 기다린다.
+- 열린 카드 수 상한(종류별)을 둘지(critic G13 후반·C1).
+- 정리된 질문(Codex 대조 1차): 착수 카드(C2) → §5.3 일감·§5.2 0단계 · 공수 출처와 신뢰(G8) → §5.11 · 트래커 일감의 원본(G7) → §5.4.
+
+## 11. Codex 대조 반영 (2026-10-13 — 1차 BLOCK 16건, 2차 BLOCK 13건)
+
+1차 지적은 1~16, 2차 지적은 2-1~2-13 이다. 2차 원문: `.claude/runtime/review/docs-ORB-26-codex-spec-r2.final.md`.
+
+| # | 지적 | 고친 곳 |
+|---|---|---|
+| 1 | D-009 를 둔다면서 격리 없는 무인 실행을 허용 | §5.3 무인 실행 조건(예외의 대상·허용 행동·유효기간·철회·낡음·한계) · §6 · decisions.md D-009 머리(사용자 최종 확인 대기) |
+| 2 | 두뇌 토큰 규칙 충돌 | §3.2 · §5.1 orbit 두뇌 · §5.9 · §6 · decisions.md D-005 · CLAUDE.md · 경계표 두뇌 실행 기록·전송 대상 고지 행 — 같은 문구 |
+| 3 | 일감 원본이 D-007 과 충돌 | §5.4 원본 규칙 · §4.2 work_items |
+| 4 | 자동 집기와 착수가 한 스위치 | §5.3 일감 · §5.2 0단계 · §4.2 agents(auto_start) · §5.13 `delegate-start` · §8-5 |
+| 5 | 읽기 전용 음성 프로브가 미추적 쓰기를 못 잡음 | §5.1 G14 · §8-15 |
+| 6 | 필수 입장 검사 미등록 때 동작 없음 | §3.1 입장 검사(`ADMISSION_MISSING`) · §8-17 |
+| 7 | 예산 동시 입장·미정산 | §5.5 예약·미정산 막기 · §8-18 |
+| 8 | 예산 재개 카드 조건 없음 | §5.5 `budget-raise` 적용 조건 · §8-19 |
+| 9 | 승인 카드 지문에 payload 없음·적용 때 권한 재확인 없음 | §5.13 viewHash·적용 조건 · §4.2 approvals · §8-22 |
+| 10 | 스킬 기준 해시 정의 부족 | §5.7 기준 해시 · §4.2 skills · §8-20 |
+| 11 | 기억 주입의 신뢰 경계 | §3.1 맥락 · §5.6 주입·결정 기억 재조회 · §8-21 |
+| 12 | 메신저 보류의 seenViewHash 모순 | §5.8 · §5.13 접수 조건 · decisions.md D-027 |
+| 13 | 공수 확정 카드와 보고서 규칙 없음 | §5.11 · §4.2 time_entries · §8-9 |
+| 14 | 2글자 한국어 검색 실패 | §5.6 `LIKE` 폴백 · §8-16 |
+| 15 | 동기 SQLite 검색 상한 | §2 Node 하한 줄(작업량 상한 셋) — 2차 뒤 다시 고침(2-11) |
+| 16 | 수용 기준이 불변식을 다 못 덮음 | §8 15~22 · §8.1 수용 매트릭스(실제/모의/미검증) |
+| 2-1 | [BLOCKER] 트래커 없는 일감의 원본을 orbit.db 로 정하면서 D-007 현행 줄("없으면 git 범위")을 그대로 둠 | decisions.md D-007 머리("2026-10-13 변경 (v0.6 — 사용자 최종 확인 대기)", 원문 유지) · decisions.md 개정 절 · §5.4 원본 규칙(git 범위 = 실행 대상) · §9 · §10 · 머리말 |
+| 2-2 | [BLOCKER] 모델 키를 제공자 접두사로 허용해 모르는 비밀 이름이 통과 | "정해진 모델 키 이름 목록(`MODEL_KEY_NAMES`)에 있는 이름만" — §3.2 · §5.9 · §6 · decisions.md D-005 · CLAUDE.md · 경계표 두뇌 실행 기록 행·전송 대상 고지 행 · §8.1-43 |
+| 2-3 | [BLOCKER] Windows 종료 보조 프로세스(taskkill)가 부모 환경을 물려받음 | §5.9 보조 프로세스 · §6 · "어떤 자식 프로세스에도(종료·진단 보조 프로세스 포함)" — §3.2 · D-005 · 경계표 · CLAUDE.md("보조 프로세스 포함") · §5.1 자손 정리(작업 개체) · §8.1-43 |
+| 2-4 | [MAJOR] 승인 대기인 D-009 예외의 현재 효력이 불명확 | §5.3 효력(확인 전 제안·기본 꺼짐·거부 시 `unattended-local` 뺌) · §5.13 · §6 · §10 · decisions.md D-009 머리·개정 절 · §8-3·5·14 와 §8.1 의 "(D-009 예외 확인 뒤)" |
+| 2-5 | [MAJOR] `delegate-start` 대상과 `autoStart` 입력 출처 계약 없음 | §5.3 일감(대상 스냅샷 `{agentId, workItemId, workVersion, baseCommit, brain}`·낡음, autoStart 출처 제한) · §5.2 0단계 · §5.13 · §6 · §4.2 work_items · decisions.md D-024 · §8-5 |
+| 2-6 | [MAJOR] 음성 프로브가 끝 상태만 봐 쓰기 차단을 증명 못 함 | §5.1 G14(결과 셋: 증명됨·실패·증명 못 함, 쓰기 시도·거부 증거, `fs.watch` 일시적 변경) · §8-15 |
+| 2-7 | [MAJOR] 낡은·없는 probe 의 실행 차단이 구현과 다름 | §5.1 실행 전 검진(`runBrain` → `probeBrain`, 10분 `PROBE_TTL_MS`, pass·warn 아니면 unavailable) [뼈대] · G14 는 [ORB-33], 그 전에는 "증명됨" 아님 · §6 |
+| 2-8 | [MAJOR] 기한 없는 카드를 허용하는 API 와 명세가 다름 | §5.13 모든 카드 기한(기본 7일 `DEFAULT_TTL_SEC`, 최대 90일 `MAX_TTL_SEC`, 0·음수·NaN·null 거절) · §4.2 approvals · §6 · §8.1-41 |
+| 2-9 | [MAJOR] 완료 뒤 스킬 요약 호출의 예약·비용 귀속 없음 | §5.7 요약 별도 run(`skill-summary`, `admit(kind:"review", trigger:"auto")`) · §5.5 · §4.2 runs · decisions.md D-026 · §8.1-42 |
+| 2-10 | [MAJOR] 공수 확정 카드가 검토할 미확정 기록 계약 없음 | §5.11 "공수 확정" 카드(미확정 기록 스냅샷·그 기록만 confirmed·낡음·정정 기록) · §4.2 time_entries · §5.13 · §8-9 |
+| 2-11 | [MAJOR] 행 사이 시간 확인으로는 동기 SQLite 검색 시간을 못 막음 | §2 Node 하한 줄(작업량 제한: FTS `LIMIT`·`LIKE` 최근 5000줄·결과 최대 50, 시간 보장 안 함) · §5.6 |
+| 2-12 | [MAJOR] 수용 매트릭스가 불변식을 다 잇지 못함 | §8.1 칸(사례·기대 결과·실제/모의/미검증·증거 위치) · 23~40행(정책 변경·E1·E2·거절/미적용 승인·동시 접수·중복 적용·예산 0·불완전 사용량·스킬 끄기/되돌리기·재색인·ESTOP 오류·재시작/회수·재시도·CSRF/Origin·세션 만료·SSE·오프라인·두뇌 없음) · 41~43행 |
+| 2-13 | [MINOR] architecture.md 의 "빌드 산출물 없이 tsx" 가 배포 빌드와 구분 안 됨 | `.claude/docs/reference/architecture.md` 의존성 & 관계 첫 줄(개발 실행 / 배포 빌드 구분) |
