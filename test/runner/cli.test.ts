@@ -29,6 +29,42 @@ test("도움말은 종료 코드 0 이고 명령 목록을 보인다", async () 
   assert.match(r.out, /orbit check run/);
 });
 
+test("명령 묶음 도움말(<명령> --help·help·-h)은 0 이고 그 묶음 사용법만 stdout 에 보인다(UAT7 CLI-01)", async () => {
+  // 기본 명령·데몬·조직·기능 모듈이 등록한 명령 묶음을 고루.
+  const cases: [string[], RegExp, RegExp][] = [
+    [["repo", "--help"], /orbit repo add/, /orbit check run/],
+    [["policy", "help"], /orbit policy pin/, /orbit repo add/],
+    [["check", "-h"], /orbit check status/, /orbit card issue/],
+    [["card", "--help"], /orbit card answer[\s\S]*터미널에서 직접[\s\S]*card: 0 = /, /review run: 0/],
+    [["review", "run", "--help"], /orbit review run[\s\S]*review status: 0 = /, /orbit card issue/],
+    [["up", "--help"], /orbit up \[--port/, /orbit down/],
+    [["work", "--help"], /orbit work move[\s\S]*orbit work delegate/, /orbit goal/],
+    [["tracker", "add", "--help"], /orbit tracker add gitlab[\s\S]*--allow-plain-http/, /orbit channel/],
+    // 등록부의 "<묶음>-<하위>" 별칭(work-delegate)은 사용법에 "work delegate" 로 적혀 있다 — help·-h 가 위임 처리기로 넘어가지 않게(#42 Codex r8).
+    [["work-delegate", "--help"], /orbit work delegate/, /orbit work move/],
+    [["work-delegate", "help"], /orbit work delegate/, /orbit work move/],
+    [["work-delegate", "-h"], /orbit work delegate/, /orbit work move/],
+  ];
+  for (const [args, has, hasNot] of cases) {
+    const r = await orbit(args, tmp(), tmp());
+    assert.equal(r.code, EXIT.ok, `${args.join(" ")} → ${r.code} ${r.err}`);
+    assert.match(r.out, has, args.join(" "));
+    assert.doesNotMatch(r.out, hasNot, `${args.join(" ")} 가 다른 묶음까지 보인다`);
+    assert.match(r.out, /종료 코드: /, `${args.join(" ")} 에 종료 코드 설명이 없다`);
+    assert.equal(r.err, "");
+  }
+  const u = await orbit(["frobnicate", "--help"], tmp(), tmp());
+  assert.equal(u.code, EXIT.usage, "모르는 명령의 --help 는 여전히 사용법 오류");
+  // 하이픈 이름은 등록부에 있는 별칭만 "묶음 하위" 로 읽는다(#42 Codex r9).
+  for (const name of ["repo-add", "work-move", "check-run"]) assert.equal((await orbit([name, "--help"], tmp(), tmp())).code, EXIT.usage, `${name} --help`);
+});
+
+test("reject: policy pin 에 파일을 빠뜨리면 저장소 밖에서도 먼저 64 와 안내다(UAT7 CLI-03)", async () => {
+  const r = await orbit(["policy", "pin"], tmp(), tmp());
+  assert.equal(r.code, EXIT.usage, r.err);
+  assert.match(r.err, /고정할 정책 파일/);
+});
+
 test("reject: 모르는 명령·옵션은 64 이고 사용법을 보인다", async () => {
   const a = await orbit(["frobnicate"], tmp(), tmp());
   assert.equal(a.code, EXIT.usage);

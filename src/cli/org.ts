@@ -82,8 +82,11 @@ export async function orgMain(group: (typeof ORG_GROUPS)[number], sub: string | 
         return EXIT.ok;
       }
       case "person add": {
-        const x = addPerson(app, { name: need(0, "이름"), role: str(p.flags.role) }, actor);
-        show({ person: x }, `더했다: ${x.id} ${x.name} [${x.role}]`);
+        const role = str(p.flags.role);
+        const x = addPerson(app, { name: need(0, "이름"), role }, actor);
+        // 첫 사람은 늘 owner 다(addPerson) — 다른 역할을 달라고 했으면 왜 다른지 알린다.
+        const note = role !== undefined && role !== x.role ? `첫 사람은 이 PC 의 owner 로 만든다(--role ${role} 은 두 번째 사람부터)` : null;
+        show({ person: x, ...(note === null ? {} : { note }) }, `더했다: ${x.id} ${x.name} [${x.role}]${note === null ? "" : `\n알림: ${note}`}`);
         return EXIT.ok;
       }
       case "agent list": {

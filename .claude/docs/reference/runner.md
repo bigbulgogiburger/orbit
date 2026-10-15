@@ -114,7 +114,7 @@ if (!exclusiveWrite(fileOf(store, rec.cardId, v.version, "answer"), jsonText(eve
 - **사람 검토 기록(human-review)은 리뷰(②)를 대신할 뿐 승인(④)이 아니다** — 머지 게이트 PASS 는 계약 PASS + 적용된 결정 카드 승인의 효력 + 계약 밖 막힘 0개일 때만. 카드 답만 넣어 계약을 한 번 더 판정해 승인 칸을 따로 본다(남는 이유가 있으면 `NO_APPLIED_APPROVAL`)
 
 ## 의존성 & 관계
-- 종료 코드: 0 통과 · 1 통과 아님 · 2 실행·발행 못 함(거절) · 64 사용법
+- 종료 코드: 0 통과 · 1 통과 아님 · 2 실행·발행 못 함(거절 — 규칙이 거절한 값 `BAD_INPUT`·없는 대상 포함) · 64 사용법(모르는 명령·옵션, 빠진 인자, 파서가 아는 선택지 밖 값 `UsageError` — 저장소를 읽기 전에 먼저). `orbit <묶음> --help` 는 그 묶음 사용법만 0(별칭 `work-delegate` 는 `work delegate` 줄)
 - 정책 명령은 셸로 실행한다(Windows 의 `npm.cmd`). 샌드박스가 아니다 — 같은 OS 사용자 권한. 그래서 ① 승인한 repo 만 ② 정책은 head 가 아닌 base·고정본 ③ 외부 PR 코드는 돌리지 않는다(격리는 ORB-12)
 - 임시 책상: `git worktree add --detach`(훅 끔) + 정책 `borrow` 폴더(`node_modules`)를 junction 으로 연결. 끝나면 worktree **전체를 훑어 모든 연결(검사 대상이 이름을 바꾼 것 포함)을 먼저 끊고** 지운다. **연결을 하나라도 못 끊었으면 아무것도 재귀 삭제하지 않고** 남기며 notes 로 알린다(원본 폴더 보호). 정리 실패는 예외가 아니라 notes(`정리 못 함: …`)다
 - 연결한 폴더는 막을 수 없어서 **전후 파일 지문(경로·크기·시각, 최상위 도구 캐시 폴더 `TOOL_CACHE_DIRS` = `.cache`·`.vite`·`.vite-temp`·`.tmp`·`.turbo`·`.parcel-cache` 제외)을 비교**하고, 바뀌었으면 낯선 파일로 적고 `failed` 로 만든다(복구는 못 한다). 서브모듈 변경은 `git status --ignore-submodules=none` 으로 head 의 `ignore = all` 을 무시하고 잡는다
