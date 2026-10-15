@@ -15,7 +15,7 @@ import { listNotifications } from "../../src/notify/notify.ts";
 import { git } from "../../src/runner/git.ts";
 import { loadReceipts, storeFor } from "../../src/runner/store.ts";
 import { commonDir } from "../../src/runner/git.ts";
-import { tmp, writeAgents } from "../runner/helpers.ts";
+import { claudeOut, tmp, writeStructuredAgent } from "../runner/helpers.ts";
 import { FAKE_SECRETS, fakeCli } from "../brains/helpers.ts";
 import { cleanup, fakeBrain, gate, leftoverWorktrees, refOf, runOf, stubAdmissions, waitFor, world } from "./helpers.ts";
 
@@ -27,7 +27,8 @@ const receiptsOf = (dir: string) => loadReceipts(storeFor(commonDir(dir))).recei
 
 test("성공: 후보 커밋(Orbit 신원·base 위)·브랜치 ref·영수증·리뷰·카드·검토 대기 — 작업공간은 치우고 저장소 훅은 돌지 않는다", async () => {
   const w = world({ reviewBrain: "fake" });
-  writeAgents(w.home, "clean");
+  // 리뷰 에이전트는 구조화 출력(claude-json 실측 표본, 지적 없음) — 그 토큰이 위임 run 사용량에 더해진다(#41).
+  writeStructuredAgent(w.home, "claude-json", claudeOut({ result: '{"findings":[]}' }));
   // 저장소가 심은 훅(커밋·체크아웃 때 표시 파일을 남김) — 위임은 이 훅을 내 권한으로 돌리지 않아야 한다.
   const marks = tmp("orbit-dlg-marks-");
   const mark = join(marks, "hook-ran").split("\\").join("/");
@@ -69,11 +70,16 @@ test("성공: 후보 커밋(Orbit 신원·base 위)·브랜치 ref·영수증·�
   assert.equal(run.refs.notSandbox, true);
   assert.match(run.summary, /보안 샌드박스가 아니다/);
   assert.equal(run.costStatus, "estimated", "두뇌 비용은 구조 이벤트 값");
-  assert.deepEqual(run.usage, { in: 120, out: 30, cacheRead: 0, cacheWrite: 0 });
+  // 두뇌(fake: 120·30) + 리뷰 에이전트(표본: 4·992·캐시 52505·31796) — 이 run 안에서 부른 것을 모두 센다.
+  assert.deepEqual(run.usage, { in: 124, out: 1022, cacheRead: 52505, cacheWrite: 31796 });
   const wi = getWork(w.app, w.work.id);
   assert.equal(wi.status, "in_review");
   assert.equal(wi.checkoutRunId, null);
-  assert.deepEqual(leftoverWorktrees(w.dir), [], "작업공간을 치웠다");
+  assert.deepEqual(leftoverWorktrees(w), [], "작업공간을 치웠다");
+  // 후보 자리는 저장소 .git 밖(Orbit 홈 아래) — .git 안이면 Claude Code 가 민감한 경로로 보고 쓰기를 거절한다(#41 실측).
+  const wtAt = run.refs.worktree as string;
+  assert.equal(wtAt, join(w.app.home, "worktrees", run.id));
+  assert.equal(wtAt.startsWith(commonDir(w.dir)), false, "후보 작업공간이 .git 안에 있다");
   assert.equal(git(w.dir, ["worktree", "list", "--porcelain"]).split("\n").filter((l) => l.startsWith("worktree ")).length, 1, "git worktree 목록에도 남지 않는다");
   assert.ok(listNotifications(w.app).some((n) => n.kind === "delegate.ready"), "후보 준비 알림");
 });
@@ -98,7 +104,7 @@ test("reject: fail·truncate 는 보류·막힘, 멈춤(hang)은 보류·할 일
     assert.equal(run.refs.commit, undefined);
     assert.equal(refOf(w.dir, `refs/heads/orbit/${w.work.id}`), null, `${scenario}: 후보 ref 가 생겼다`);
     assert.deepEqual(receiptsOf(w.dir), []);
-    assert.deepEqual(leftoverWorktrees(w.dir), []);
+    assert.deepEqual(leftoverWorktrees(w), []);
     assert.ok(listNotifications(w.app).some((n) => n.kind === "delegate.held"), `${scenario}: 보류 알림`);
   }
 });
@@ -130,7 +136,7 @@ test("reject: 입장 검사가 막으면 run 은 보류(이유 기록)이고 일
     const wi = getWork(w.app, w.work.id);
     assert.equal(wi.status, "todo");
     assert.equal(wi.checkoutRunId, null);
-    assert.deepEqual(leftoverWorktrees(w.dir), []);
+    assert.deepEqual(leftoverWorktrees(w), []);
   } finally {
     gate.block = null;
   }
@@ -167,7 +173,7 @@ test("중단: 두뇌가 도는 중에 멈추면 자식이 멈춘 것을 확인�
   assert.equal(c.run.outcome, "cancelled");
   assert.equal(getWork(w.app, w.work.id).status, "todo");
   assert.equal(delegationDone(s.runId), null);
-  assert.deepEqual(leftoverWorktrees(w.dir), []);
+  assert.deepEqual(leftoverWorktrees(w), []);
   await assert.rejects(cancelDelegate(w.app, s.runId, "person:test"), (e: unknown) => e instanceof OrbitError && e.code === "CONFLICT");
 });
 

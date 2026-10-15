@@ -23,15 +23,20 @@ export function cleanupDirs(): void {
   for (const d of made.splice(0)) rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
 
-/** 가짜 CLI 를 부르는 실행 파일을 dir 에 만들고 절대 경로를 돌려준다(Windows 는 .cmd, 그 밖은 sh). */
-export function fakeCli(dir: string, flavor: "claude" | "codex"): string {
+/**
+ * 가짜 CLI 를 부르는 실행 파일을 dir 에 만들고 절대 경로를 돌려준다(Windows 는 .cmd, 그 밖은 sh).
+ * mode 를 주면 실행 파일에 박는다(읽기 전용 확인 시험처럼 지시를 Orbit 이 쓸 때) — 그 모드로 돌고 작업공간에 seen.json 을 쓰지 않는다.
+ */
+export function fakeCli(dir: string, flavor: "claude" | "codex", mode?: string): string {
+  const tag = mode === undefined ? flavor : `${flavor}:${mode}`;
+  const name = mode === undefined ? `fake-${flavor}` : `fake-${flavor}-${mode}`;
   if (process.platform === "win32") {
-    const p = join(dir, `fake-${flavor}.cmd`);
-    writeFileSync(p, `@"${process.execPath}" "${FAKE_CLI}" ${flavor} %*\r\n`);
+    const p = join(dir, `${name}.cmd`);
+    writeFileSync(p, `@"${process.execPath}" "${FAKE_CLI}" ${tag} %*\r\n`);
     return p;
   }
-  const p = join(dir, `fake-${flavor}`);
-  writeFileSync(p, `#!/bin/sh\nexec "${process.execPath}" "${FAKE_CLI}" ${flavor} "$@"\n`);
+  const p = join(dir, name);
+  writeFileSync(p, `#!/bin/sh\nexec "${process.execPath}" "${FAKE_CLI}" ${tag} "$@"\n`);
   chmodSync(p, 0o755);
   return p;
 }

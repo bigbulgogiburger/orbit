@@ -1,16 +1,21 @@
 // 실행 장소 감싸기 — 띄울 명령({cli, args, cwd})을 그 장소에서 도는 명령으로 바꾼다. 결과 인자도 두뇌 칸의 안전 문자 규칙(SAFE_ARG)을 그대로 통과해야 한다.
 //  · local  — 그대로.
-//  · docker — `docker run --rm -i --name <이름> --network none -v <cwd>:/w -v <cwd>/.git:/w/.git:ro -w /w <image> <cli> <args…>` (두뇌·검사 둘 다 컨테이너 안).
+//  · docker — `docker --context <c> run --rm -i --name <이름> --network <n> -v <cwd>:/w [-v <cwd>/.git:/w/.git:ro] [-v <지시 폴더>:/orbit-q:ro] [-e <모델 키 이름>…] -w /w <image> <cli> <args…>`.
+//    엔진은 늘 `--context` 로 못 박는다(없으면 default = 이 PC 의 기본 엔진) — 사용자가 `docker context use` 로 원격 엔진을 골라 두어도 그쪽으로 새지 않게(#41).
+//    검사는 늘 --network none. 두뇌는 설정의 brainNetwork(기본 none, bridge 면 두뇌에게 허락한 모델 키 이름만 -e 로 — 값은 docker CLI 자신의 환경에서).
 //    .git 은 읽기 전용으로 다시 붙인다 — 이 PC 의 git 이 믿는 자리를 컨테이너가 못 바꾸게(대소문자 우회 등은 seal.ts 가 끝난 뒤 다시 본다).
-//  · ssh    — `ssh -o BatchMode=yes -T [-p port] <user@host> -- env -C <원격 작업공간> <cli> <args…>` (두뇌만 원격).
+//    .git 이 아예 없는 작업공간(두뇌만, #41)은 그 줄 없이 붙인다 — 없는 경로를 -v 로 붙이면 docker 가 이 PC 에 폴더를 만들어 버린다.
+//  · ssh    — `ssh -o BatchMode=yes -T -o ForwardAgent=no -o ForwardX11=no -o ClearAllForwardings=yes [-p port] <user@host> -- env -C <원격 작업공간> <cli> <args…>` (두뇌만 원격).
 //    `cd <dir> && …` 대신 `env -C <dir>` 를 쓴다: `&&` 는 셸 메타문자라 안전 문자 규칙을 못 넘고, Windows 에서는 이 PC 의 cmd.exe 가 먼저 읽어
 //    명령을 이 PC 에서 돌려 버릴 수 있다(격리 거짓말). 원격 셸이 해석할 글자가 없으니 원격 인용도 필요 없다 — 원격 말은 remoteWords 한 곳에서만 검사한다.
+import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { SAFE_ARG, assertSafeArgs } from "../brains/stream.ts";
 import { OrbitError } from "../core/errors.ts";
 import type { CheckWrap } from "../core/hooks.ts";
+import { MODEL_KEY_NAMES } from "../runner/secrets.ts";
 import { type GitSeal, containerName, removeContainer, sealBroken, sealGit } from "./seal.ts";
 import type { DockerConfig, ExecLocation, SshConfig } from "./store.ts";
 
@@ -19,6 +24,8 @@ export type Command = { cli: string; args: string[]; cwd: string };
 /** 원격 셸에 그대로 가도 되는 말 — 공백·역슬래시·따옴표·`$`·`&`·`;`·`|`·`*`·`~` 같은 해석될 글자가 없다. */
 const REMOTE_WORD = /^[A-Za-z0-9_@+=:,./-]{1,300}$/;
 const REMOTE_CLI = /^(?:[A-Za-z0-9][A-Za-z0-9._-]{0,63}|\/[A-Za-z0-9_./-]{1,250})$/;
+/** 컨테이너 안 지시 파일 폴더(읽기 전용). */
+export const QUERY_MOUNT = "/orbit-q";
 
 /**
  * 원격 명령 말 목록 — 원격 셸이 해석할 글자가 하나라도 있으면 통째로 거절한다(따옴표로 감싸 넘기지 않는다).
@@ -31,9 +38,19 @@ export function remoteWords(words: readonly string[]): string[] {
   return [...words];
 }
 
-/** ssh 앞머리 — BatchMode 는 늘 켠다(암호·호스트 키 질문으로 멈추지 않고 실패한다). 설정에 옵션 칸이 없어 끌 수 없다. */
+/**
+ * ssh 앞머리 — BatchMode 는 늘 켠다(암호·호스트 키 질문으로 멈추지 않고 실패한다). 설정에 옵션 칸이 없어 끌 수 없다.
+ * 원격 두뇌가 이 PC 쪽으로 거꾸로 닿는 길도 늘 끈다(#41): 사용자의 ~/.ssh/config 에 ForwardAgent·X11·RemoteForward 가 있어도
+ * 명령줄 -o 가 먼저 이긴다 — 그렇지 않으면 원격 두뇌가 이 PC 의 ssh-agent(Windows 는 SSH_AUTH_SOCK 없이도 기본 파이프)로
+ * 사용자 열쇠를 써서 다른 서버에 들어가거나, 되돌린 포트로 이 PC 의 127.0.0.1 서비스(Orbit 웹 등)에 닿는다.
+ */
 export function sshBase(c: SshConfig): string[] {
-  return ["-o", "BatchMode=yes", "-T", ...(c.port === null ? [] : ["-p", String(c.port)]), c.user === null ? c.host : `${c.user}@${c.host}`];
+  return [
+    "-o", "BatchMode=yes", "-T",
+    "-o", "ForwardAgent=no", "-o", "ForwardX11=no", "-o", "ClearAllForwardings=yes",
+    ...(c.port === null ? [] : ["-p", String(c.port)]),
+    c.user === null ? c.host : `${c.user}@${c.host}`,
+  ];
 }
 
 /** 위임 run 의 원격 작업공간 — `<remoteRoot>/.orbit-wt/<id>`. */
@@ -42,19 +59,46 @@ export function remoteWorktree(c: SshConfig, id: string): string {
   return `${c.remoteRoot}/.orbit-wt/${id}`;
 }
 
-function dockerArgs(c: DockerConfig, cwd: string, inner: string[], name: string): string[] {
+/** docker 엔진 앞머리 — 늘 context 를 못 박는다(설정이 없으면 default = 이 PC 의 기본 엔진. DOCKER_HOST 는 자식에게 넘기지 않으므로 default 는 이 PC 다). */
+export const dockerHead = (c: Pick<DockerConfig, "context">): string[] => ["--context", c.context ?? "default"];
+
+/** bridge 두뇌 컨테이너로 넘길 환경 이름 — 모델 제공자 키 목록뿐. 값은 docker CLI 의 환경(= 두뇌 환경, 그 두뇌의 envAllow 로 허락한 것만)에서 docker 가 읽는다. */
+const BRIDGE_ENV: readonly string[] = [...MODEL_KEY_NAMES].sort();
+
+export type DockerRunOptions = {
+  name: string;
+  network: "none" | "bridge";
+  /** 작업공간 맨 위 .git 을 읽기 전용으로 다시 붙이는가(.git 이 없는 작업공간이면 false). */
+  gitMount: boolean;
+  /** 지시 파일만 든 이 PC 폴더 — 있으면 /orbit-q 로 읽기 전용. */
+  queryDir?: string | null;
+  envNames?: readonly string[];
+};
+
+function dockerArgs(c: DockerConfig, cwd: string, inner: string[], o: DockerRunOptions): string[] {
   if (!SAFE_ARG.test(cwd) || cwd.endsWith("\\")) throw new OrbitError("HOLD", "작업 폴더 경로에 안전하지 않은 글자가 있어 컨테이너에 넘길 수 없다");
-  return ["run", "--rm", "-i", "--name", name, "--network", c.network, "-v", `${cwd}:/w`, "-v", `${join(cwd, ".git")}:/w/.git:ro`, "-w", "/w", c.image, ...inner];
+  const q = o.queryDir ?? null;
+  if (q !== null && (!SAFE_ARG.test(q) || q.endsWith("\\"))) throw new OrbitError("HOLD", "지시 파일 폴더 경로에 안전하지 않은 글자가 있어 컨테이너에 넘길 수 없다");
+  return [
+    ...dockerHead(c),
+    "run", "--rm", "-i", "--name", o.name, "--network", o.network,
+    "-v", `${cwd}:/w`,
+    ...(o.gitMount ? ["-v", `${join(cwd, ".git")}:/w/.git:ro`] : []),
+    ...(q === null ? [] : ["-v", `${q}:${QUERY_MOUNT}:ro`]),
+    ...(o.envNames ?? []).flatMap((n) => ["-e", n]),
+    "-w", "/w", c.image, ...inner,
+  ];
 }
 
 /**
  * 컨테이너·원격으로 넘길 인자의 이 PC 경로를 고친다 — 작업 폴더와 그 안의 경로는 그쪽 작업 폴더(there) 기준으로 바꾸고,
- * 그 밖에 이 PC 에 있는 경로는 그쪽에 없으므로 HOLD(돌려도 지시·파일을 못 읽는다 — 예: hermes 의 작업공간 밖 지시 파일). 4단 리뷰 r1.
+ * 이미 그쪽으로 옮긴 경로(placed — 지시 파일, #41)는 그대로 둔다. 그 밖에 이 PC 에 있는 경로는 그쪽에 없으므로 HOLD
+ * (돌려도 지시·파일을 못 읽는다 — 옮기는 길은 stageForLocation). 4단 리뷰 r1.
  */
-export function placeArgs(args: readonly string[], cwd: string, there: string, where: string): string[] {
+export function placeArgs(args: readonly string[], cwd: string, there: string, where: string, placed: ReadonlySet<string> = new Set()): string[] {
   const root = resolve(cwd);
   return args.map((a) => {
-    if (!isAbsolute(a)) return a;
+    if (placed.has(a) || !isAbsolute(a)) return a;
     const abs = resolve(a);
     const rel = relative(root, abs);
     if (rel === "") return there;
@@ -64,32 +108,83 @@ export function placeArgs(args: readonly string[], cwd: string, there: string, w
   });
 }
 
+export type WrapOptions = {
+  /** ssh: 원격 작업공간(없으면 `<remoteRoot>/.orbit-wt/<작업 폴더 이름>`). */
+  remoteDir?: string;
+  /** docker: 컨테이너 이름(지울 때 부른다). */
+  name?: string;
+  /** docker: 작업공간 .git 을 읽기 전용으로 다시 붙이는가(기본 true). */
+  gitMount?: boolean;
+  /** docker: 지시 파일만 든 이 PC 폴더(/orbit-q 로). */
+  queryDir?: string | null;
+  /** 이미 그 장소로 옮긴 인자(그대로 둔다). */
+  placed?: ReadonlySet<string>;
+};
+
 /**
  * 두뇌가 띄우는 명령을 실행 장소용으로 바꾼다. 들어온 명령·나가는 명령 모두 안전 문자 검사를 거친다(실패하면 던진다 → 두뇌 HOLD).
- * ssh 는 o.remoteDir(위임 경로가 준비한 원격 작업공간)이 없으면 `<remoteRoot>/.orbit-wt/<작업 폴더 이름>` 을 쓴다.
+ * docker 두뇌의 네트워크는 설정의 brainNetwork 다(bridge 면 모델 키 이름만 -e 로). 검사는 이 함수가 아니라 dockerCheckWrap(늘 none).
  * 바뀐 명령의 cwd 는 이 PC 의 임시 폴더다 — docker·ssh 는 작업 폴더를 인자로 받으므로, 작업 폴더(저장소)에서 실행 파일을 찾지 않게.
  */
-export function wrapCommand(loc: ExecLocation, c: Command, o: { remoteDir?: string; name?: string } = {}): Command {
+export function wrapCommand(loc: ExecLocation, c: Command, o: WrapOptions = {}): Command {
   assertSafeArgs(c.cli, c.args);
   if (loc.kind === "local") return { cli: c.cli, args: [...c.args], cwd: c.cwd };
   let out: Command;
-  if (loc.kind === "docker") out = { cli: "docker", args: dockerArgs(loc.config, c.cwd, [c.cli, ...placeArgs(c.args, c.cwd, "/w", "컨테이너")], o.name ?? containerName()), cwd: tmpdir() };
-  else {
+  if (loc.kind === "docker") {
+    const bridge = loc.config.brainNetwork === "bridge";
+    const inner = [c.cli, ...placeArgs(c.args, c.cwd, "/w", "컨테이너", o.placed)];
+    out = { cli: "docker", args: dockerArgs(loc.config, c.cwd, inner, { name: o.name ?? containerName(), network: bridge ? "bridge" : "none", gitMount: o.gitMount ?? true, queryDir: o.queryDir, envNames: bridge ? BRIDGE_ENV : [] }), cwd: tmpdir() };
+  } else {
     const dir = o.remoteDir ?? remoteWorktree(loc.config, basename(c.cwd));
-    out = { cli: "ssh", args: [...sshBase(loc.config), "--", ...remoteWords(["env", "-C", dir, c.cli, ...placeArgs(c.args, c.cwd, dir, "원격")])], cwd: tmpdir() };
+    out = { cli: "ssh", args: [...sshBase(loc.config), "--", ...remoteWords(["env", "-C", dir, c.cli, ...placeArgs(c.args, c.cwd, dir, "원격", o.placed)])], cwd: tmpdir() };
   }
   assertSafeArgs(out.cli, out.args);
   return out;
 }
 
 /**
- * docker 장소의 검사 감싸개 — 정책 명령을 이 PC 셸 없이 `docker run … <image> sh -c <명령>` 의 한 인자로 넘긴다(컨테이너 안 셸만 해석한다).
- * 명령 말고 나머지 인자(이미지·임시 책상 경로)는 안전 문자 규칙을 통과해야 한다.
+ * 엔진 주소가 이 PC 인가 — unix 소켓, 그리고 이 PC 의 Windows 이름 있는 파이프(`npipe:////./pipe/…` = `\\.\pipe\…`)만.
+ * `npipe:////<다른 호스트>/pipe/…` 는 SMB 너머 다른 PC 의 엔진이다(이 PC 경로를 -v 로 붙일 수 없다). tcp·ssh 등도 원격.
+ */
+export function localEngine(host: string): boolean {
+  const h = host.trim();
+  if (/^unix:\/\//i.test(h)) return true;
+  const pipe = /^npipe:\/\/(.*)$/i.exec(h);
+  return pipe !== null && /^[\\/]{2}\.[\\/]pipe[\\/]/i.test(pipe[1] as string);
+}
+
+const oneLine = (s: string): string => (s.split(/\r?\n/).find((l) => l.trim() !== "") ?? "").replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ").trim().slice(0, 200);
+
+/** context inspect 결과 → 문제(없으면 null). */
+export function engineProblem(context: string, r: { ok: boolean; stdout: string; stderr: string }): string | null {
+  if (!r.ok) return `docker context ${context} 를 읽지 못했다 — ${oneLine(r.stderr) || "출력 없음"}`;
+  const host = oneLine(r.stdout);
+  if (host === "") return `docker context ${context} 의 엔진 주소를 읽지 못했다`;
+  if (!localEngine(host)) return `원격 docker 엔진이다(${host.split("://")[0] ?? "?"}://…) — 원격 엔진에는 이 PC 작업공간을 붙일 수 없어(-v) 돌리지 않는다`;
+  return null;
+}
+
+export const contextInspectArgs = (context: string): string[] => ["context", "inspect", context, "--format", "{{.Endpoints.docker.Host}}"];
+
+/**
+ * 설정된 context 의 엔진이 이 PC 인지 지금 본다(동기 — 검사 감싸개용, 15초 제한). context 가 없으면(default) 묻지 않는다 — default 는 이 PC 다.
+ * 엔진 메타데이터만 읽는 로컬 명령이라 데몬에 닿지 않는다.
+ */
+export function engineProblemSync(cli: string, c: DockerConfig, env: Record<string, string>): string | null {
+  if (c.context === null) return null;
+  const r = spawnSync(cli, contextInspectArgs(c.context), { cwd: tmpdir(), env, encoding: "utf8", timeout: 15_000, windowsHide: true, shell: false });
+  return engineProblem(c.context, { ok: r.error === undefined && r.status === 0, stdout: r.stdout ?? "", stderr: `${r.stderr ?? ""}${r.error ? String(r.error) : ""}` });
+}
+
+/**
+ * docker 장소의 검사 감싸개 — 정책 명령을 이 PC 셸 없이 `docker … run … <image> sh -c <명령>` 의 한 인자로 넘긴다(컨테이너 안 셸만 해석한다).
+ * 검사는 늘 --network none(두뇌 네트워크 설정과 무관). 명령 말고 나머지 인자(이미지·임시 책상 경로)는 안전 문자 규칙을 통과해야 한다.
  * 처음 부를 때(아직 컨테이너가 돌기 전) 책상의 .git 을 확인·기억하고(seal.ts), 명령마다 끝나면(after) 그 컨테이너를 지운 뒤 .git 이 그대로인지 본다 —
  * 문제가 있으면 이유를 돌려주고, 검사 러너는 그 책상을 이 PC 의 git 으로 읽지 않는다.
  */
 export function dockerCheckWrap(loc: Extract<ExecLocation, { kind: "docker" }>, env: Record<string, string>, cli = "docker"): CheckWrap {
   const seals = new Map<string, GitSeal>();
+  const head = dockerHead(loc.config);
   return ({ run, cwd }) => {
     if (run.includes("\0")) throw new OrbitError("HOLD", "정책 명령에 NUL 글자가 있다");
     let seal = seals.get(cwd);
@@ -98,11 +193,11 @@ export function dockerCheckWrap(loc: Extract<ExecLocation, { kind: "docker" }>, 
       seals.set(cwd, seal);
     }
     const name = containerName();
-    const args = dockerArgs(loc.config, cwd, ["sh", "-c", run], name);
+    const args = dockerArgs(loc.config, cwd, ["sh", "-c", run], { name, network: "none", gitMount: true });
     assertSafeArgs(cli, args.slice(0, -1));
     const s = seal;
     const after = async (): Promise<string | null> => {
-      if (!(await removeContainer(cli, name, env))) return "컨테이너를 지웠는지 확인하지 못했다(끝난 뒤에도 돌며 책상에 쓸 수 있다)";
+      if (!(await removeContainer(cli, name, env, head))) return "컨테이너를 지웠는지 확인하지 못했다(끝난 뒤에도 돌며 책상에 쓸 수 있다)";
       return sealBroken(s);
     };
     return { cli, args, after };

@@ -50,7 +50,8 @@ test("local 은 표에 줄이 없어도 늘 있고 격리가 아니다 — docke
   assert.equal(findLocation(app, "local")?.kind, "local");
   const d = docker(app);
   const s = ssh(app);
-  assert.deepEqual([d.kind, d.isolated, d.config], ["docker", true, { image: "node:22-bookworm", network: "none" }]);
+  // 두뇌 네트워크는 기본 none, context 는 기본 없음(= default 엔진) — #41.
+  assert.deepEqual([d.kind, d.isolated, d.config], ["docker", true, { image: "node:22-bookworm", network: "none", brainNetwork: "none", context: null }]);
   assert.deepEqual([s.kind, s.isolated], ["ssh", false]);
   assert.deepEqual(listLocations(app).map((l) => l.name), ["local", "box", "far"]);
   // 사람이 격리 칸을 보내도 받지 않는다(모르는 칸).
@@ -139,15 +140,19 @@ test("wrapCommand: local 그대로 · docker 는 --network none·마운트·이�
   assert.deepEqual(wrapCommand(findLocation(app, "local") as ExecLocation, c), c);
   const d = wrapCommand(docker(app), c, { name: "orbit-t1" });
   assert.equal(d.cli, "docker");
-  assert.deepEqual(d.args, ["run", "--rm", "-i", "--name", "orbit-t1", "--network", "none", "-v", `${cwd}:/w`, "-v", `${join(cwd, ".git")}:/w/.git:ro`, "-w", "/w", "node:22-bookworm", "claude", "-p", "--output-format", "stream-json"]);
-  assert.match(wrapCommand(docker(app, "box2"), c).args[4] as string, /^orbit-[0-9a-f]{16}$/, "컨테이너에 지울 이름을 붙이지 않았다");
+  assert.deepEqual(d.args, ["--context", "default", "run", "--rm", "-i", "--name", "orbit-t1", "--network", "none", "-v", `${cwd}:/w`, "-v", `${join(cwd, ".git")}:/w/.git:ro`, "-w", "/w", "node:22-bookworm", "claude", "-p", "--output-format", "stream-json"]);
+  assert.match(wrapCommand(docker(app, "box2"), c).args[6] as string, /^orbit-[0-9a-f]{16}$/, "컨테이너에 지울 이름을 붙이지 않았다");
   assert.equal(d.cwd, tmpdir(), "docker 를 작업 폴더(저장소)에서 찾을 수 있다");
   assertSafeArgs(d.cli, d.args);
   const s = ssh(app);
   const w = wrapCommand(s, c);
   assert.equal(w.cli, "ssh");
-  assert.deepEqual(w.args, ["-o", "BatchMode=yes", "-T", "-p", "2222", "dev@build.example.invalid", "--", "env", "-C", "/srv/repo/.orbit-wt/run-1", "claude", "-p", "--output-format", "stream-json"]);
+  assert.deepEqual(w.args, ["-o", "BatchMode=yes", "-T", "-o", "ForwardAgent=no", "-o", "ForwardX11=no", "-o", "ClearAllForwardings=yes", "-p", "2222", "dev@build.example.invalid", "--", "env", "-C", "/srv/repo/.orbit-wt/run-1", "claude", "-p", "--output-format", "stream-json"]);
   assert.deepEqual(sshBase({ host: "h", user: null, port: null, remoteRoot: "/r" }).slice(0, 2), ["-o", "BatchMode=yes"]);
+  // reject: 원격 두뇌가 이 PC 의 ssh-agent·되돌린 포트로 거꾸로 닿는 길은 사용자 ssh 설정과 무관하게 늘 끈다(명령줄 -o 가 설정 파일보다 먼저, #41).
+  const head = sshBase({ host: "h", user: null, port: null, remoteRoot: "/r" }).join(" ");
+  for (const o of ["-o ForwardAgent=no", "-o ForwardX11=no", "-o ClearAllForwardings=yes"]) assert.ok(head.includes(o), `ssh 앞머리에 ${o} 가 없다`);
+  assert.ok(head.indexOf("ClearAllForwardings") < head.indexOf(" h"), "옵션이 호스트 뒤(원격 명령 쪽)에 붙었다");
   assert.deepEqual(wrapCommand(s, c, { remoteDir: "/srv/repo/.orbit-wt/other" }).args.slice(-6, -4), ["-C", "/srv/repo/.orbit-wt/other"]);
 });
 
@@ -180,8 +185,8 @@ test("검사 감싸개: docker 장소 프로젝트만 감싸고 정책 명령은
   const { desk: dk } = desk();
   const w = wrap({ run: cmd, cwd: dk });
   assert.equal(w.cli, "docker");
-  assert.match(w.args[4] as string, /^orbit-[0-9a-f]{16}$/);
-  assert.deepEqual(w.args, ["run", "--rm", "-i", "--name", w.args[4], "--network", "none", "-v", `${dk}:/w`, "-v", `${join(dk, ".git")}:/w/.git:ro`, "-w", "/w", "node:22-bookworm", "sh", "-c", cmd]);
+  assert.match(w.args[6] as string, /^orbit-[0-9a-f]{16}$/);
+  assert.deepEqual(w.args, ["--context", "default", "run", "--rm", "-i", "--name", w.args[6], "--network", "none", "-v", `${dk}:/w`, "-v", `${join(dk, ".git")}:/w/.git:ro`, "-w", "/w", "node:22-bookworm", "sh", "-c", cmd]);
   assert.equal(typeof w.after, "function", "끝난 뒤 컨테이너를 지우고 책상을 확인하지 않는다");
   const { desk: semi } = desk("de;sk");
   throwsCode(() => dockerCheckWrap(d as Extract<ExecLocation, { kind: "docker" }>, {})({ run: "x", cwd: semi }), "HOLD", "메타문자 든 책상 경로");

@@ -10,7 +10,7 @@ import { orbitHome } from "../runner/home.ts";
 import { PolicyError, headChangesPolicy, pinPolicy } from "../runner/policy.ts";
 import { ConfigError, approveRepo, readConfig } from "../runner/repos.ts";
 import { STATUS_LABEL, statusOf } from "../runner/status.ts";
-import { reviewCurrent, runReview } from "../runner/review.ts";
+import { reviewCurrent, runReview, spendText } from "../runner/review.ts";
 import { loadResolutions, withResolutions } from "../runner/resolutions.ts";
 import { liveReviewStatusOf } from "../runner/review-status.ts";
 import { loadReceipts, loadReviews } from "../runner/store.ts";
@@ -201,9 +201,10 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
             ? [`  지적 ${r.findings.length}개 (필수 ${o.status.findings.requiredOpen}개 열림)`, ...r.findings.map((f) => `   - ${f.id} ${f.required ? "[필수]" : "[제안]"} ${oneLine(f.text)}`)]
             : []),
           ...o.notes.map((n) => `  알림: ${oneLine(n)}`),
+          `  사용량: ${spendText(o.spend)}`,
           `  기록 ${o.reviewPath}`,
         ];
-        show(json, { outcome: "review", reviewId: r.id, status: r.status, state: o.status.state, reason: r.notRunReason, findings: r.findings, notes: o.notes, reviewPath: o.reviewPath, logPath: o.logPath }, lines.join("\n"));
+        show(json, { outcome: "review", reviewId: r.id, status: r.status, state: o.status.state, reason: r.notRunReason, findings: r.findings, notes: o.notes, spend: o.spend, reviewPath: o.reviewPath, logPath: o.logPath }, lines.join("\n"));
         return r.status === "succeeded" ? EXIT.ok : EXIT.notPass;
       }
 

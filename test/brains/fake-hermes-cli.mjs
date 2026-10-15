@@ -75,6 +75,10 @@ async function act(mode) {
       line(r);
       return 0;
     }
+    case "tokens-partial": // tokens 는 있는데 입력·출력이 없다(합계만)
+      line(INIT);
+      line(RESULT({ tokens: { total: 120 } }));
+      return 0;
     case "no-tokens": {
       const { tokens: _t, ...r } = RESULT();
       line(INIT);

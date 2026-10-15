@@ -126,7 +126,8 @@ export function resolveExecutable(cli: string, env: Record<string, string>): str
   return null;
 }
 
-export type ArgvOptions = { cwd: string; env: Record<string, string>; timeoutSec: number; maxBytes: number };
+/** input: 있으면 stdin 으로 이 바이트를 보내고 닫는다(원격에 파일 내용 보내기 — #41). 없으면 stdin 은 닫힌 채로 띄운다. */
+export type ArgvOptions = { cwd: string; env: Record<string, string>; timeoutSec: number; maxBytes: number; input?: Buffer | string };
 /** bytes = stdout 원래 바이트(같은 상한) — 패치처럼 글자로 바꾸면 깨지는 출력을 받을 때. */
 export type ArgvResult = CommandResult & { bytes: Buffer };
 
@@ -156,10 +157,16 @@ export function runArgv(cli: string, args: readonly string[], o: ArgvOptions): P
     };
     let child: ChildProcess;
     try {
-      child = spawn(exe, [...args], { cwd: o.cwd, env: o.env, shell: false, windowsHide: true, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"] });
+      child = spawn(exe, [...args], { cwd: o.cwd, env: o.env, shell: false, windowsHide: true, detached: process.platform !== "win32", stdio: [o.input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
     } catch (e) {
       finish({ started: false, exitCode: "unknown", stderr: String(e), timedOut: false });
       return;
+    }
+    if (o.input !== undefined && child.stdin !== null) {
+      child.stdin.on("error", () => {
+        /* 자식이 먼저 끝나 파이프가 닫혀도(EPIPE) 결과는 종료 코드로 본다 */
+      });
+      child.stdin.end(o.input);
     }
     let grace: NodeJS.Timeout | undefined;
     const timer = setTimeout(() => {

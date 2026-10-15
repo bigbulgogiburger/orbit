@@ -1,6 +1,7 @@
 // 로컬 AI 리뷰 — 고정한 diff 를 에이전트 CLI 에게 읽기만 시키고, 답을 계약 AiReview 한 장으로 남긴다.
 // 읽기 전용을 "플래그를 믿는 것"이 아니라 구조로 보장한다: 에이전트에게는 저장소를 주지 않고, 저장소 밖 빈 임시 폴더에
 // prompt.md 한 장만 둔다. 답은 JSON 으로 읽기만 하고 어디서도 실행·적용하지 않는다. 읽지 못한 답은 "지적 없음"이 아니라 실패다.
+// 사용량(토큰·금액)은 프로파일의 구조화 출력(claude-json·codex-jsonl — review-output.ts)에서만 읽는다. 평문(text)이면 모름이다.
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -12,6 +13,7 @@ import { changeOf } from "./change.ts";
 import { type ContextCode, type RepoContext, buildCurrent, readContext } from "./context.ts";
 import { diffOf, sha256 } from "./git.ts";
 import { runCommand } from "./proc.ts";
+import { type ReviewSpend, UNKNOWN_SPEND, readStructuredOutput } from "./review-output.ts";
 import { buildPrompt, instructionsFingerprint, parseReviewOutput } from "./review-parse.ts";
 import { type ReviewStatus, reviewStatusOf } from "./review-status.ts";
 import { childEnv, forwardBlockReason, maskSecrets, secretValues } from "./secrets.ts";
@@ -39,7 +41,16 @@ export type ReviewRefusalCode = ContextCode | "BAD_AGENTS" | "UNKNOWN_AGENT";
 
 export type ReviewOutcome =
   | { kind: "refused"; code: ReviewRefusalCode; message: string }
-  | { kind: "review"; review: AiReview; status: ReviewStatus; reviewPath: string; logPath: string; notes: string[] };
+  /** spend: 에이전트를 부른 리뷰의 사용량(구조화 출력에서만 — 모르면 usage null), 부르지 않았으면 null. */
+  | { kind: "review"; review: AiReview; status: ReviewStatus; reviewPath: string; logPath: string; notes: string[]; spend: ReviewSpend | null };
+
+/** 로그·CLI 에 보이는 사용량 한 줄. */
+export function spendText(s: ReviewSpend | null): string {
+  if (s === null) return "에이전트를 부르지 않음";
+  const u = s.usage;
+  const tokens = u === null ? "토큰 모름(구조화 출력이 아니거나 읽지 못함)" : `토큰 입력 ${u.in} · 출력 ${u.out} · 캐시 읽기 ${u.cacheRead} · 캐시 쓰기 ${u.cacheWrite}`;
+  return `${tokens} · ${s.usd === null ? "금액 모름" : `추정 $${s.usd.toFixed(4)}`}`;
+}
 
 const diffFingerprintOf = (diff: string | null): string => (diff === null ? "unknown" : `sha256:${sha256(diff)}`);
 
@@ -112,6 +123,7 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
   let stdout = "";
   let stderr = "";
   let exitText = "실행 안 함";
+  let spend: ReviewSpend | null = null;
 
   if (diff === null) {
     status = "not-run";
@@ -134,6 +146,9 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
       stdout = r.stdout;
       stderr = r.stderr;
       exitText = `${r.exitCode}${r.timedOut ? " (시간 초과)" : ""}${r.truncated ? " (출력이 잘림)" : ""}`;
+      // 구조화 출력은 끝까지 다 받았을 때만 읽는다(시간 초과·잘림이면 사용량도 모름). 평문 프로파일은 사용량을 모른다.
+      const structured = profile.output !== "text" && r.started && !r.timedOut && !r.truncated ? readStructuredOutput(profile.output, r.stdout) : null;
+      if (r.started) spend = structured?.spend ?? UNKNOWN_SPEND;
       if (!r.started) {
         status = "not-run";
         reason = "에이전트를 시작하지 못했다";
@@ -142,8 +157,9 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
         reason = `제한 시간(${profile.timeoutSec}초)을 넘겨 중단했다`;
       } else if (r.exitCode !== 0) reason = `에이전트가 종료 코드 ${r.exitCode} 로 끝났다`;
       else if (r.truncated) reason = "에이전트 출력이 상한을 넘었다(뒤쪽 답을 믿을 수 없다)";
+      else if (structured !== null && !structured.ok) reason = `답을 읽지 못했다: ${structured.reason}`;
       else {
-        const parsed = parseReviewOutput(r.stdout);
+        const parsed = parseReviewOutput(structured === null ? r.stdout : structured.text);
         if (parsed.ok) {
           status = "succeeded";
           findings = parsed.findings;
@@ -188,6 +204,7 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
     `base ${ctx.baseCommit} head ${ctx.headCommit} tree ${ctx.headTree}`,
     `에이전트 ${profile.name} (${profile.cli}) 모델 ${profile.model ?? "unknown"}`,
     `상태 ${status}${reason === null ? "" : ` — ${mask(reason)}`}`,
+    `답 모양 ${profile.output} · 사용량 ${spendText(spend)}`,
     "",
     `$ ${mask(commandLine)}`,
     `종료 코드: ${exitText}`,
@@ -203,5 +220,5 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
   const logPath = saveLog(ctx.store, id, `${logLines.join("\n")}\n`);
   const reviewPath = saveReview(ctx.store, review);
   const current = reviewCurrent(ctx, profile);
-  return { kind: "review", review, status: reviewStatusOf([review], current), reviewPath, logPath, notes };
+  return { kind: "review", review, status: reviewStatusOf([review], current), reviewPath, logPath, notes, spend };
 }

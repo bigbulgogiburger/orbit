@@ -78,3 +78,24 @@ test("reject: orbit channel — 비밀 값을 이름 칸에(2)·모르는 종류
   assert.equal((await orbit(home, env, "channel", "allow", id, "--telegram-user", "1", "--person", "psn-nobody-00000000")).code, 2);
   assert.equal((await orbit(home, env, "channel", "fly")).code, 64);
 });
+
+test("reject: orbit channel — 이 PC 밖 평문 http 주소는 --allow-plain-http 없이 더하지 못하고(2), plain-http --off 면 목록에 '막힘', --on 이면 '허용됨' · --on/--off 없으면 64", async () => {
+  const m = await mockServer((_h, res) => json(res, 200, {}));
+  const outside = `${m.url.replace("://127.0.0.1:", "://[::ffff:127.0.0.1]:")}/hook`;
+  const home = tmp("orbit-gw-cli-plain-");
+  const no = await orbit(home, {}, "channel", "add", "수신기", "--kind", "webhook", "--url", outside);
+  assert.equal(no.code, 2, no.out + no.err);
+  assert.match(no.err, /평문 http/);
+  const add = await orbit(home, {}, "channel", "add", "수신기", "--kind", "webhook", "--url", outside, "--allow-plain-http", "--json");
+  assert.equal(add.code, 0, add.err);
+  const id = (JSON.parse(add.out) as { channel: { id: string } }).channel.id;
+  assert.match((await orbit(home, {}, "channel", "list")).out, /평문 http\(허용됨/);
+  const off = await orbit(home, {}, "channel", "plain-http", id, "--off");
+  assert.equal(off.code, 0, off.err);
+  assert.match((await orbit(home, {}, "channel", "list")).out, /평문 http 막힘/);
+  assert.equal((await orbit(home, {}, "channel", "plain-http", id)).code, 64);
+  assert.equal((await orbit(home, {}, "channel", "plain-http", id, "--on", "--off")).code, 64);
+  const on = await orbit(home, {}, "channel", "plain-http", id, "--on");
+  assert.equal(on.code, 0, on.err);
+  assert.match(on.out, /허용/);
+});

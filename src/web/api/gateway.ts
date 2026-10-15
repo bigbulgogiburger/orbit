@@ -1,10 +1,11 @@
 // 알림 창구 API(ORB-32) — 창구 목록·만들기·고치기(켜기·허용 사용자 매핑 포함)·지우기·시험 발송·배송 기록.
 // 창구는 이 PC 전체 설정이라 바꾸는 일은 전체 owner 만 한다(프로젝트 owner·approver 도 403). 읽기는 로그인한 사람.
 // 비밀은 값이 아니라 환경변수 이름만 오가고, 화면에는 "있음·없음"만 보인다.
+// 평문 http 허용(config.allowPlainHttp)도 창구 설정이라 전체 owner 만 켠다. 목록에는 plainHttp(allowed·blocked 등)로 경고·막힘이 보인다.
 import type { App } from "../../core/app.ts";
 import { OrbitError, idOf } from "../../core/errors.ts";
 import { channelDeliveries, lastDelivery, testChannel } from "../../gateway/deliver.ts";
-import { CHANNEL_KINDS, type Channel, DEFAULT_DAILY_CAP, attentionToday, createChannel, deleteChannel, getChannel, listChannels, secretPresent, updateChannel } from "../../gateway/store.ts";
+import { CHANNEL_KINDS, type Channel, DEFAULT_DAILY_CAP, attentionToday, channelPlainHttp, createChannel, deleteChannel, getChannel, listChannels, secretPresent, updateChannel } from "../../gateway/store.ts";
 import { getPerson } from "../../org/projects.ts";
 import { type Handler, route } from "../router.ts";
 
@@ -52,6 +53,7 @@ function view(app: App, ch: Channel, viewer?: { role: string }) {
     ...ch,
     config,
     secretPresent: secretPresent(app, ch),
+    plainHttp: channelPlainHttp(app, ch),
     allowList: ch.allowList.map((e) => ({ ...e, personName: nameOf(app, e.personId) })),
     today: attentionToday(app, ch),
     last: lastDelivery(app, ch.id),

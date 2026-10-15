@@ -15,6 +15,7 @@ import { type RepoContext, buildCurrent, readContext, resolvePolicyFor } from ".
 import { ANSWERS, type CardRecord, applyAnswer, cardStateOf, expireIfStale, freshnessOfVersion, issueCard, listCardIds, loadCard, receiveAnswer } from "../runner/decisions.ts";
 import { loadAgents, pickAgent } from "../runner/agents.ts";
 import { runReview } from "../runner/review.ts";
+import { type ReviewSpend, UNKNOWN_SPEND } from "../runner/review-output.ts";
 
 const REV = /^[A-Za-z0-9._/-]{1,100}$/;
 
@@ -199,7 +200,9 @@ export async function reviewAsRun(
   if (!adm.ok || started.run === null) return { outcome: "held", code: adm.ok ? "ADMISSION_ERROR" : adm.code, message: adm.ok ? "run 을 만들지 못했다" : `${adm.code}: ${adm.reason}` };
   const r0 = started.run;
   try {
-    const r = await reviewNow(app, path, actor, { agent: o.agent, head: o.head, base: o.base });
+    const { spend, ...r } = await reviewNow(app, path, actor, { agent: o.agent, head: o.head, base: o.base });
+    // 에이전트를 부른 리뷰는 구조화 출력에서 읽은 사용량을 두뇌 위임 run 과 같은 칸(usage·costUsd·costStatus)에 남긴다 — 모르면 null(원장 usage_known=0).
+    const used = spend ?? UNKNOWN_SPEND;
     endRun(
       app,
       r0.id,
@@ -207,7 +210,15 @@ export async function reviewAsRun(
         ? { status: "held", outcome: "review-refused", summary: "AI 리뷰를 하지 못했다(에이전트를 부르지 않음)", error: (r.message ?? "").slice(0, 300) }
         : r.reviewStatus === "not-run"
           ? { status: "held", outcome: "review-not-run", summary: "AI 리뷰를 돌리지 않았다(에이전트를 부르지 않음)", refs: { ...(o.refs ?? {}), reviewIds: [r.reviewId] } }
-          : { status: "succeeded", outcome: r.state ?? "review", summary: "AI 리뷰", refs: { ...(o.refs ?? {}), reviewIds: [r.reviewId] } },
+          : {
+              status: "succeeded",
+              outcome: r.state ?? "review",
+              summary: "AI 리뷰",
+              usage: used.usage,
+              costUsd: used.usd,
+              costStatus: used.costStatus,
+              refs: { ...(o.refs ?? {}), reviewIds: [r.reviewId], usageComplete: used.usage !== null },
+            },
     );
     return { ...r, runId: r0.id };
   } catch (e) {
@@ -216,10 +227,15 @@ export async function reviewAsRun(
   }
 }
 
-export async function reviewNow(app: App, path: string, actor: string, o: { agent?: string; head?: string; base?: string } = {}): Promise<{ outcome: string; state?: string; reviewId?: string; reviewStatus?: string; message?: string }> {
+export async function reviewNow(
+  app: App,
+  path: string,
+  actor: string,
+  o: { agent?: string; head?: string; base?: string } = {},
+): Promise<{ outcome: string; state?: string; reviewId?: string; reviewStatus?: string; message?: string; spend?: ReviewSpend | null }> {
   const r = await runReview({ repoDir: path, home: app.home, env: app.env, agent: o.agent, head: o.head, base: o.base, now: app.now });
   audit(app, actor, "review.run", path, { outcome: r.kind });
   app.bus.emit("review", {});
   if (r.kind === "refused") return { outcome: "refused", message: `${r.code}: ${r.message}` };
-  return { outcome: "review", state: r.status.state, reviewId: r.review.id, reviewStatus: r.review.status };
+  return { outcome: "review", state: r.status.state, reviewId: r.review.id, reviewStatus: r.review.status, spend: r.spend };
 }

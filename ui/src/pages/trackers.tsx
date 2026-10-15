@@ -1,7 +1,8 @@
 // 트래커 — GitHub Issues·GitLab 이슈를 일감으로 가져온다. 제목·본문·열림/닫힘은 트래커가 원본이라 Orbit 에서는 읽기만 하고,
 // Orbit 에서 바꾼 상태는 트래커로 자동으로 보내지 않는다. 바깥 이슈 글은 자료라서 화면에는 글자로만 그린다.
+// GitLab 주소가 이 PC 밖 평문 http 면 '평문 http 허용'을 켠 트래커만 가져온다 — 켜졌으면 경고, 꺼진 채 http 면 "막힘"을 늘 보인다.
 import { useState } from "react";
-import { CloudDownload, ExternalLink, MessageSquarePlus, Ticket, Trash2 } from "lucide-react";
+import { CloudDownload, ExternalLink, LockOpen, MessageSquarePlus, Ticket, Trash2 } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -10,7 +11,7 @@ import { SpecForm, type FormValues } from "@/components/spec-form";
 import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Tone, When } from "@/components/common";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
-import { del, enc, post } from "@/lib/api";
+import { api, del, enc, post } from "@/lib/api";
 import type { ToneName } from "@/lib/labels";
 import { bumpChange, toast } from "@/lib/store";
 
@@ -41,6 +42,9 @@ type Tracker = {
   lastResult: SyncResult | null;
   counts: { open: number; closed: number };
   createdAt: string;
+  version: number;
+  /** GitLab 주소의 평문 http 상태(서버 판정) — allowed: 허용해서 암호화 없이 나감 · blocked: 허용 안 해 가져오지 않음. */
+  plainHttp: "https" | "loopback" | "allowed" | "blocked" | null;
 };
 
 export type WorkTrackerInfo = {
@@ -108,6 +112,34 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
           <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
             토큰 이름 <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[11px]">{t.tokenEnv ?? "없음(공개 프로젝트)"}</code>
             {t.tokenEnv !== null && <Tone tone={t.tokenPresent ? "ok" : "warn"}>{t.tokenPresent ? "환경변수 있음" : "환경변수 비어 있음"}</Tone>}
+          </span>
+        )}
+        {(t.plainHttp === "allowed" || t.plainHttp === "blocked") && (
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            <Tone tone={t.plainHttp === "allowed" ? "warn" : "bad"}>
+              <LockOpen className="size-3" aria-hidden="true" />
+              {t.plainHttp === "allowed" ? "평문 http(허용됨 — 암호화 없이 나감)" : "평문 http 막힘(가져오지 않음)"}
+            </Tone>
+            {t.plainHttp === "allowed" ? (
+              <ActionButton size="xs" variant="ghost" className="rounded-full" onAct={() => api("PATCH", `/api/trackers/${enc(t.id)}`, { version: t.version, allowPlainHttp: false })} ok="평문 http 허용을 껐어요" after={onChange}>
+                허용 끄기
+              </ActionButton>
+            ) : (
+              <ActionButton
+                size="xs"
+                variant="ghost"
+                className="rounded-full"
+                onAct={() => api("PATCH", `/api/trackers/${enc(t.id)}`, { version: t.version, allowPlainHttp: true })}
+                confirmTitle="평문 http 를 허용할까요?"
+                confirm={`허용하면 ${t.display} 와 주고받는 이슈 내용${t.tokenEnv ? "과 토큰" : ""}이 암호화 없이 나가요. 폐쇄망의 옛 GitLab 처럼 https 를 쓸 수 없을 때만 켜세요. 토큰이 걸린 트래커는 전체 owner 만 켤 수 있어요.`}
+                confirmLabel="허용"
+                danger
+                ok="평문 http 를 허용했어요"
+                after={onChange}
+              >
+                허용하기
+              </ActionButton>
+            )}
           </span>
         )}
         <span className="text-xs text-muted-foreground">{t.intervalMin}분마다(하트비트가 돌 때)</span>
@@ -193,6 +225,12 @@ function AddTracker({ onAdded }: { onAdded: () => void }) {
               placeholder: "ORBIT_GITLAB_TOKEN",
               mono: true,
               hint: "토큰 값이 아니라 이름만 적어요(ORBIT_ 로 시작). 값은 'orbit up' 을 띄운 셸 환경에 넣어 두세요 — Orbit 은 값을 저장하지 않아요. 데몬 환경의 비밀이라 토큰 이름은 전체 owner 만 정할 수 있어요.",
+            },
+            {
+              name: "allowPlainHttp",
+              label: "평문 http 허용(꼭 필요할 때만)",
+              type: "checkbox",
+              hint: "폐쇄망의 옛 GitLab 처럼 https 를 쓸 수 없을 때만 켜요 — 토큰·이슈 내용이 암호화 없이 나가요. https 나 이 PC 안 주소면 켜지 않아도 돼요.",
             },
           ]}
         />

@@ -1,4 +1,5 @@
-// 실행 장소(ORB-33) — 두뇌·검사를 어디서 돌릴지. local(이 PC, 늘 있음·격리 아님) · docker(컨테이너, --network none — 격리) · ssh(원격 — 두뇌만 원격, 검사는 이 PC 라 격리 아님).
+// 실행 장소(ORB-33) — 두뇌·검사를 어디서 돌릴지. local(이 PC, 늘 있음·격리 아님) · docker(컨테이너, 검사는 늘 --network none — 격리) · ssh(원격 — 두뇌만 원격, 검사는 이 PC 라 격리 아님).
+// 어느 두뇌가 그 장소에서 도는지는 두뇌 프로필의 location 이 정한다(하트비트 무인 위임 검사·착수 카드 지문도 그 칸을 본다). 프로젝트의 장소는 검사 자리를 정한다.
 // 격리(isolated)는 사람이 고르는 칸이 아니라 종류로 정한다 — 하트비트가 이 칸을 읽어 사람 없는 자동 실행을 연다(거짓 1 은 fail-open).
 // 그래서 DB 도 CHECK 로 "docker ⇔ isolated = 1" 을 한 번 더 막는다. 표에는 local 줄이 없다(가상).
 import { type App, newId } from "../core/app.ts";
@@ -10,7 +11,12 @@ import { type Project, getProject, listProjects, updateProject } from "../org/pr
 export const EXEC_KINDS = ["local", "ssh", "docker"] as const;
 export type ExecKind = (typeof EXEC_KINDS)[number];
 
-export type DockerConfig = { image: string; network: "none" };
+/**
+ * docker 설정. network 는 검사(check)용으로 none 고정이다. brainNetwork(#41)는 두뇌 실행에만 쓴다(기본 none) — bridge 면 두뇌 컨테이너가 바깥(모델 API)에 닿고,
+ * 두뇌에게 허락한 모델 키 이름(envAllow)만 컨테이너 안으로 간다. 격리 판정은 파일 격리 기준이라 bridge 여도 그대로(1)지만 목록·검진·감사에 "두뇌가 네트워크에 나감" 이 보인다.
+ * context(#41)는 docker CLI 의 context 이름 — 없으면 `default`(이 PC 의 기본 엔진)를 못 박아 부른다. 원격 엔진 context 는 이 PC 작업공간을 붙일 수 없어 실행 때 HOLD.
+ */
+export type DockerConfig = { image: string; network: "none"; brainNetwork: "none" | "bridge"; context: string | null };
 export type SshConfig = { host: string; user: string | null; port: number | null; remoteRoot: string };
 
 export type ExecLocation =
@@ -38,6 +44,8 @@ const IMAGE = /^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,199}$/;
 const HOST = /^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$/;
 const USER = /^[A-Za-z_][A-Za-z0-9_.-]{0,31}$/;
 const REMOTE_ROOT = /^\/[A-Za-z0-9_./-]{1,250}$/;
+/** docker context 이름 — docker 규칙(영문·숫자로 시작, 영문·숫자·_ . + -)과 같고 `-` 로 시작 못 함(옵션 끼워 넣기). */
+const CONTEXT = /^[A-Za-z0-9][A-Za-z0-9_.+-]{0,62}$/;
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 function onlyKeys(v: Record<string, unknown>, keys: readonly string[], what: string): void {
@@ -54,11 +62,15 @@ export function parseName(v: unknown): string {
 
 export function parseDockerConfig(v: unknown): DockerConfig {
   if (!isObj(v)) throw new OrbitError("BAD_INPUT", "docker 설정은 객체여야 한다");
-  onlyKeys(v, ["image", "network"], "docker 설정");
+  onlyKeys(v, ["image", "network", "brainNetwork", "context"], "docker 설정");
   const image = text(v.image, "이미지", { max: 200 });
   if (!IMAGE.test(image) || image.includes("..")) throw new OrbitError("BAD_INPUT", "이미지 이름이 안전하지 않다(예: node:22-bookworm)");
-  if (v.network !== undefined && v.network !== "none") throw new OrbitError("BAD_INPUT", "docker 네트워크는 none 고정이다(컨테이너 안 검사·두뇌가 밖으로 나가지 않게)");
-  return { image, network: "none" };
+  if (v.network !== undefined && v.network !== "none") throw new OrbitError("BAD_INPUT", "docker 검사 네트워크는 none 고정이다(컨테이너 안 검사가 밖으로 나가지 않게) — 두뇌만 나가게 하려면 brainNetwork 를 bridge 로");
+  const bn = v.brainNetwork === undefined || v.brainNetwork === null || v.brainNetwork === "" ? "none" : v.brainNetwork;
+  if (bn !== "none" && bn !== "bridge") throw new OrbitError("BAD_INPUT", "두뇌 네트워크는 none(기본) 또는 bridge 만");
+  const ctxIn = v.context === undefined || v.context === null || v.context === "" ? null : text(v.context, "docker context", { max: 63 });
+  if (ctxIn !== null && !CONTEXT.test(ctxIn)) throw new OrbitError("BAD_INPUT", "docker context 이름이 안전하지 않다(영문·숫자로 시작, 영문·숫자·_ . + - 만)");
+  return { image, network: "none", brainNetwork: bn, context: ctxIn === "default" ? null : ctxIn };
 }
 
 export function parseSshConfig(v: unknown): SshConfig {
@@ -126,7 +138,7 @@ export function createLocation(app: App, input: unknown, actor: string): ExecLoc
   return tx(app.db, () => {
     if (one(app.db, "SELECT 1 FROM exec_locations WHERE name = ?", name) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 실행 장소가 있다: ${name}`);
     run(app.db, "INSERT INTO exec_locations (id, kind, name, config, isolated, created_at) VALUES (?, ?, ?, ?, ?, ?)", id, kind, name, JSON.stringify(config), isolated, app.now().toISOString());
-    audit(app, actor, "exec.create", id, { kind, name, isolated: isolated === 1 });
+    audit(app, actor, "exec.create", id, { kind, name, isolated: isolated === 1, ...(kind === "docker" ? { brainNetwork: (config as DockerConfig).brainNetwork, context: (config as DockerConfig).context } : {}) });
     app.bus.emit("exec", { id });
     return getLocation(app, id);
   });
@@ -182,6 +194,7 @@ export function setProjectLocation(app: App, projectId: string, key: unknown, ac
   const loc = findLocation(app, name);
   if (loc === null) throw new OrbitError("BAD_INPUT", `없는 실행 장소다: ${name}`);
   const project = updateProject(app, projectId, { execLocation: loc.name }, actor);
-  audit(app, actor, "exec.use", projectId, { location: loc.name, kind: loc.kind, isolated: loc.isolated });
+  // 두뇌가 네트워크에 나가는 장소(bridge)를 고른 것도 감사에 남긴다 — 이 프로젝트의 관리자(canManageProject)가 켠 것이다.
+  audit(app, actor, "exec.use", projectId, { location: loc.name, kind: loc.kind, isolated: loc.isolated, ...(loc.kind === "docker" ? { brainNetwork: loc.config.brainNetwork } : {}) });
   return { project, location: loc };
 }

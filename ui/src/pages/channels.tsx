@@ -1,8 +1,9 @@
 // 창구 — 알림을 메신저(Telegram·Slack)·webhook 으로도 보낸다. 웹(이 화면)은 늘 켜져 있고, 여기 창구는 켜고 끄는 부품이다(기본 꺼짐).
 // 메신저로는 알림과 "보류"만 — 승인·거절은 이 웹에서만. 비밀은 값이 아니라 환경변수 이름으로만 적고, 화면에는 있음·없음만 보인다.
 // 창구는 이 PC 전체 설정이라 바꾸는 일은 전체 owner 만 한다(다른 사람은 보기만).
+// 이 PC 밖 평문 http 주소는 '평문 http 허용'을 켠 창구만 보낸다 — 켜졌으면 경고, 꺼진 채 http 면 "막힘(보내지 않음)"을 늘 보인다.
 import { useState } from "react";
-import { BellRing, ChevronDown, ChevronRight, FlaskConical, Hash, KeyRound, Plus, Power, Send, Trash2, UserPlus, Webhook, X } from "lucide-react";
+import { BellRing, ChevronDown, ChevronRight, FlaskConical, Hash, KeyRound, LockOpen, Plus, Power, Send, Trash2, UserPlus, Webhook, X } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,9 +23,11 @@ type ChannelView = {
   id: string;
   kind: Kind;
   name: string;
-  config: { url?: string; chatId?: string; apiBase?: string; dailyCap: number };
+  config: { url?: string; chatId?: string; apiBase?: string; dailyCap: number; allowPlainHttp?: boolean };
   secretEnv: string | null;
   secretPresent: boolean;
+  /** 보내는 곳의 평문 http 상태(서버 판정) — allowed: 허용해서 암호화 없이 나감 · blocked: 허용 안 해 보내지 않음. */
+  plainHttp: "https" | "loopback" | "allowed" | "blocked" | null;
   enabled: boolean;
   allowList: AllowView[];
   createdAt: string;
@@ -59,6 +62,14 @@ const TELEGRAM_API = "https://api.telegram.org";
 
 const patch = <T,>(path: string, body: unknown) => api<T>("PATCH", path, body);
 
+/** 평문 http 허용 칸 — 이 PC 밖 http 주소로 보내야 할 때만(폐쇄망 등). */
+const PLAIN_FIELD: FieldSpec = {
+  name: "allowPlainHttp",
+  label: "평문 http 허용(꼭 필요할 때만)",
+  type: "checkbox",
+  hint: "켜면 이 PC 밖 http 주소로도 보내요 — 토큰·알림 내용이 암호화 없이 나가요. https 나 이 PC 안(127.0.0.1·localhost) 주소면 켜지 않아도 돼요.",
+};
+
 function fieldsFor(kind: Kind): FieldSpec[] {
   const name: FieldSpec = { name: "name", label: "이름", required: true, placeholder: kind === "telegram" ? "내 텔레그램" : kind === "slack" ? "팀 채널" : "사내 수신기" };
   const cap: FieldSpec = { name: "dailyCap", label: "하루 비긴급 상한", type: "number", value: "20", hint: "하루(UTC) 정보·주의 알림 상한이에요. 넘치면 하루 한 번 묶어 보내요. 긴급은 상한 밖." };
@@ -68,12 +79,14 @@ function fieldsFor(kind: Kind): FieldSpec[] {
       { name: "url", label: "받을 주소", required: true, mono: true, placeholder: "https://example.com/orbit-hook", hint: "http(s) 주소만. 사용자·비밀번호는 넣지 마세요." },
       { name: "secretEnv", label: "서명 비밀이 든 환경변수 이름(선택)", mono: true, placeholder: "ORBIT_WEBHOOK_SECRET", hint: "있으면 X-Orbit-Signature: sha256=… 서명을 붙여요. 값은 적지 마세요." },
       cap,
+      PLAIN_FIELD,
     ];
   if (kind === "slack")
     return [
       name,
       { name: "secretEnv", label: "webhook 주소가 든 환경변수 이름", required: true, mono: true, placeholder: "ORBIT_SLACK_WEBHOOK_URL", hint: "Slack incoming webhook 주소 자체가 비밀이라 이름만 적어요." },
       cap,
+      PLAIN_FIELD,
     ];
   return [
     name,
@@ -81,6 +94,7 @@ function fieldsFor(kind: Kind): FieldSpec[] {
     { name: "secretEnv", label: "봇 토큰이 든 환경변수 이름", required: true, mono: true, placeholder: "ORBIT_TELEGRAM_TOKEN", hint: "토큰 값은 적지 마세요 — 데몬을 띄운 셸 환경에서 읽어요." },
     { name: "apiBase", label: "API 기준 주소(선택)", mono: true, placeholder: "https://api.telegram.org", hint: "시험용 모의 서버를 쓸 때만 바꿔요." },
     cap,
+    PLAIN_FIELD,
   ];
 }
 
@@ -89,6 +103,7 @@ function AddChannel({ onDone }: { onDone: () => void }) {
   const submit = async (v: FormValues) => {
     const config: Record<string, unknown> = {};
     for (const k of ["url", "chatId", "apiBase", "dailyCap"] as const) if (v[k] !== undefined) config[k] = v[k];
+    if (v.allowPlainHttp === true) config.allowPlainHttp = true;
     const ch = await post<ChannelView>("/api/channels", { kind, name: v.name, config, secretEnv: v.secretEnv });
     toast(`창구를 만들었어요(꺼짐): ${ch.name}`, "ok");
     onDone();
@@ -243,6 +258,41 @@ function CapEditor({ ch, onChange }: { ch: ChannelView; onChange: () => void }) 
   );
 }
 
+/** 평문 http 표시 + (owner) 켜고 끄기. https·이 PC 안 주소면 아무것도 그리지 않는다. */
+function PlainHttpRow({ ch, owner, onChange }: { ch: ChannelView; owner: boolean; onChange: () => void }) {
+  if (ch.plainHttp !== "allowed" && ch.plainHttp !== "blocked") return null;
+  const on = ch.plainHttp === "allowed";
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <Tone tone={on ? "warn" : "bad"} title={on ? "이 PC 밖 http 주소로 보내요 — 토큰·내용이 암호화 없이 나가요" : "이 PC 밖 http 주소라 보내지 않아요"}>
+        <LockOpen className="size-3" aria-hidden="true" />
+        {on ? "평문 http(허용됨 — 암호화 없이 나감)" : "평문 http 막힘(보내지 않음)"}
+      </Tone>
+      {owner &&
+        (on ? (
+          <ActionButton size="xs" variant="ghost" className="rounded-full" onAct={() => patch<ChannelView>(`/api/channels/${enc(ch.id)}`, { config: { allowPlainHttp: false } })} ok="평문 http 허용을 껐어요" after={onChange}>
+            허용 끄기
+          </ActionButton>
+        ) : (
+          <ActionButton
+            size="xs"
+            variant="ghost"
+            className="rounded-full"
+            onAct={() => patch<ChannelView>(`/api/channels/${enc(ch.id)}`, { config: { allowPlainHttp: true } })}
+            confirmTitle="평문 http 를 허용할까요?"
+            confirm={`허용하면 '${ch.name}' 의 알림 내용과 토큰이 암호화 없이 나가요. 폐쇄망처럼 https 를 쓸 수 없을 때만 켜세요. 켠 사실은 감사 기록에 남아요.`}
+            confirmLabel="허용"
+            danger
+            ok="평문 http 를 허용했어요"
+            after={onChange}
+          >
+            허용하기
+          </ActionButton>
+        ))}
+    </div>
+  );
+}
+
 function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: boolean; people: Person[]; onChange: () => void }) {
   const [open, setOpen] = useState(false);
   const K = KIND[ch.kind];
@@ -298,6 +348,8 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
           보내는 곳(토큰 포함) {ch.config.apiBase}
         </p>
       )}
+
+      <PlainHttpRow ch={ch} owner={owner} onChange={onChange} />
 
       <div className="space-y-1.5 text-sm">
         <div className="flex min-w-0 flex-wrap items-center gap-2">

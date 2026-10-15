@@ -8,7 +8,7 @@ import { getWork, listWork } from "../../src/org/work.ts";
 import { addTracker, commentOnWork, getTracker, syncTracker, trackerInfoOfWork, updateTracker } from "../../src/tracker/tracker.ts";
 import { throwsCode } from "../org/helpers.ts";
 import { cleanupAll } from "../runner/helpers.ts";
-import { type Mock, type Seen, dumpDb, gitlabMock, project, trackerApp } from "./helpers.ts";
+import { type GlRow, type Mock, type Seen, dumpDb, gitlabFake, gitlabMock, minuteAt, project, trackerApp } from "./helpers.ts";
 
 const mocks: Mock[] = [];
 after(async () => {
@@ -30,7 +30,7 @@ async function mock(reply: (req: Seen) => { status: number; body?: unknown; head
 
 const qs = (s: Seen): URLSearchParams => new URL(s.url, "http://x").searchParams;
 
-test("GitLab 가져오기: 처음은 열린 것만(state=opened)·PRIVATE-TOKEN 머리, 그다음은 updated_after=cursor 로 상태 무관 — 닫힘을 알고, 닫힌 새 이슈는 가져오지 않는다", async () => {
+test("GitLab 가져오기: 처음은 열린 것만(state=opened)·PRIVATE-TOKEN 머리, 그다음은 updated_after=cursor−겹침(5분) 으로 상태 무관 — 닫힘을 알고, 닫힌 새 이슈는 가져오지 않는다", async () => {
   let round = 1;
   const m = await mock((req) => {
     if (round === 1) return { status: 200, body: [glIssue(1, "첫 일"), glIssue(2, "둘째 일")] };
@@ -58,7 +58,8 @@ test("GitLab 가져오기: 처음은 열린 것만(state=opened)·PRIVATE-TOKEN 
   const r2 = await syncTracker(app, t.id, "test");
   assert.equal(r2.status, "ok", r2.message);
   const second = m.seen[1]!;
-  assert.equal(qs(second).get("updated_after"), "2026-10-14T02:00:00.000Z", "cursor(마지막으로 본 updated_at)로 이어 읽지 않았다");
+  // cursor(마지막으로 본 updated_at 02:00)보다 겹침(5분) 앞에서 — 늦게 저장된 이슈를 놓치지 않게(6단 #41). 같은 이슈는 iid 로 한 번만 쓴다.
+  assert.equal(qs(second).get("updated_after"), "2026-10-14T01:55:00.000Z", "cursor − 겹침으로 이어 읽지 않았다");
   assert.equal(qs(second).get("state"), null, "닫힘을 보려면 상태 무관으로 읽어야 한다");
   assert.equal(r2.closed, 1);
   assert.equal(r2.created, 0, "닫힌 채 처음 본 이슈를 가져왔다");
@@ -67,8 +68,8 @@ test("GitLab 가져오기: 처음은 열린 것만(state=opened)·PRIVATE-TOKEN 
   assert.equal(listNotifications(app).filter((n) => n.kind === "tracker.closed").length, 1);
 });
 
-test("구버전 GitLab 응답: iid·description·labels·web_url·updated_at 이 없어도 기본값으로 읽고, 모양이 틀린 줄은 건너뛴다", async () => {
-  const m = await mock(() => ({ status: 200, body: [{ id: 77, title: "옛 판 이슈", state: "opened", description: null }, { iid: "x", title: 1 }, "엉뚱한 값"] }));
+test("구버전 GitLab 응답: description·labels·web_url·updated_at 이 없어도 기본값으로 읽고(번호는 iid), 모양이 틀린 줄은 건너뛴다", async () => {
+  const m = await mock(() => ({ status: 200, body: [{ iid: 77, title: "옛 판 이슈", state: "opened", description: null }, { iid: "x", title: 1 }, "엉뚱한 값"] }));
   const app = trackerApp();
   const pid = project(app);
   const t = addTracker(app, { projectId: pid, kind: "gitlab", baseUrl: m.base, projectPath: "42" }, "test");
@@ -134,18 +135,19 @@ test("reject: 3xx 넘김은 따라가지 않는다 — 넘긴 곳(다른 서버)
   assert.equal(evil.seen.length, 0, "넘김을 따라가 다른 서버에 요청했다(토큰 머리 유출)");
 });
 
-test("페이지: 100개씩 이어 읽고(order_by=updated_at·sort=asc), 연결이 안 되면 failed — 일감은 그대로", async () => {
-  const many = Array.from({ length: 101 }, (_, i) => glIssue(i + 1, `일 ${i + 1}`, { updated_at: new Date(Date.UTC(2026, 9, 14, 0, i)).toISOString() }));
-  const m = await mock((req) => {
-    const page = Number(qs(req).get("page"));
-    return { status: 200, body: page === 1 ? many.slice(0, 100) : many.slice(100) };
-  });
+test("페이지: 100개씩 updated_at 순(order_by=updated_at·sort=asc)으로 읽고, 다음 묶음은 오프셋(page=2)이 아니라 updated_after=(묶음의 가장 늦은 시각−1ms)·page=1 — 연결이 안 되면 failed, 일감은 그대로", async () => {
+  const base = "2026-10-14T00:00:00.000Z";
+  const rows: GlRow[] = Array.from({ length: 101 }, (_, i) => ({ id: 5000 + i, iid: i + 1, title: `일 ${i + 1}`, state: "opened", updated_at: minuteAt(base, i), created_at: minuteAt(base, i) }));
+  const m = await gitlabFake(rows);
+  mocks.push(m);
   const app = trackerApp();
   const pid = project(app);
   const t = addTracker(app, { projectId: pid, kind: "gitlab", baseUrl: m.base, projectPath: "g/p" }, "test");
   const r = await syncTracker(app, t.id, "test");
   assert.equal(r.created, 101, r.message);
-  assert.deepEqual(m.seen.map((s) => qs(s).get("page")), ["1", "2"]);
+  assert.equal(r.truncated, false);
+  assert.deepEqual(m.seen.map((s) => qs(s).get("page")), ["1", "1"], "오프셋으로 넘겼다");
+  assert.equal(qs(m.seen[1]!).get("updated_after"), new Date(Date.parse(minuteAt(base, 99)) - 1).toISOString());
   assert.equal(qs(m.seen[0]!).get("order_by"), "updated_at");
   assert.equal(qs(m.seen[0]!).get("sort"), "asc");
   await m.close();
@@ -179,7 +181,7 @@ test("댓글(GitLab): 검토 중 일감이면 notes API 로 POST(토큰 머리, 
   assert.ok(!dumpDb(app).includes(TOKEN));
 });
 
-test("GitLab cursor 는 서버가 준 글이 아니라 ISO 시각으로 저장하고 그대로 이어 읽는다(시간대 표기가 달라도)", async () => {
+test("GitLab cursor 는 서버가 준 글이 아니라 ISO 시각으로 저장하고 이어 읽는다(시간대 표기가 달라도 — 다음은 그 시각 − 겹침 5분)", async () => {
   let round = 1;
   const m = await mock(() => (round === 1 ? { status: 200, body: [glIssue(1, "일", { updated_at: "2026-10-14T05:00:00.000+09:00" }), glIssue(2, "엉뚱한 시각", { updated_at: "어제쯤\n" })] } : { status: 200, body: [] }));
   const app = trackerApp();
@@ -189,5 +191,5 @@ test("GitLab cursor 는 서버가 준 글이 아니라 ISO 시각으로 저장�
   assert.equal(r.created, 2, r.message);
   round = 2;
   await syncTracker(app, t.id, "test");
-  assert.equal(qs(m.seen[1]!).get("updated_after"), "2026-10-13T20:00:00.000Z");
+  assert.equal(qs(m.seen[1]!).get("updated_after"), "2026-10-13T19:55:00.000Z");
 });

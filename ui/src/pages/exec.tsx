@@ -1,8 +1,9 @@
-// 실행 장소 — 두뇌·검사를 어디서 돌릴지 정해요. local(이 PC) · docker(컨테이너, 네트워크 없음 = 격리) · ssh(두뇌만 원격, 검사는 이 PC = 격리 아님).
+// 실행 장소 — 두뇌·검사를 어디서 돌릴지 정해요. local(이 PC) · docker(컨테이너, 검사는 늘 네트워크 없음 = 격리) · ssh(두뇌만 원격, 검사는 이 PC = 격리 아님).
 // 격리는 사람이 고르는 칸이 아니라 종류로 정해요. docker 장소를 고른 프로젝트만 사람 없는 자동 실행(하트비트)이 열려요.
+// 프로젝트의 장소는 검사 자리를, 두뇌 프로필의 location 은 그 두뇌가 도는 자리를 정해요(#41). docker 의 "두뇌 네트워크 나감(bridge)" 은 목록·검진에 늘 보여요.
 // 만들기·지우기·검진은 이 PC 전체 설정이라 owner 만, 프로젝트에 장소 고르기는 그 프로젝트의 관리자만(서버가 다시 막는다).
 import { useState } from "react";
-import { Container, Laptop, Server, ShieldAlert, ShieldCheck, Stethoscope, Trash2 } from "lucide-react";
+import { Container, Globe, Laptop, Server, ShieldAlert, ShieldCheck, Stethoscope, Trash2 } from "lucide-react";
 import { cn } from "cn";
 import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
 import { SpecForm } from "@/components/spec-form";
@@ -17,7 +18,7 @@ type Location = {
   id: string;
   kind: Kind;
   name: string;
-  config: { image?: string; network?: string; host?: string; user?: string | null; port?: number | null; remoteRoot?: string };
+  config: { image?: string; network?: string; brainNetwork?: "none" | "bridge"; context?: string | null; host?: string; user?: string | null; port?: number | null; remoteRoot?: string };
   isolated: boolean;
   createdAt: string | null;
   builtin: boolean;
@@ -26,7 +27,7 @@ type Location = {
 type ToolDoctor = { tool: "docker" | "ssh"; ok: boolean; version: string | null; reason: string | null; at: string };
 type ProjectRow = { id: string; name: string; execLocation: string; kind: Kind | null; isolated: boolean; known: boolean };
 type Overview = { locations: Location[]; doctor: { docker: ToolDoctor | null; ssh: ToolDoctor | null }; projects: ProjectRow[] };
-type LocationDoctor = { location: string; kind: Kind; ok: boolean; reason: string | null };
+type LocationDoctor = { location: string; kind: Kind; ok: boolean; reason: string | null; warnings?: string[] };
 
 const KIND_TEXT: Record<Kind, string> = { local: "이 PC", docker: "컨테이너(docker)", ssh: "원격(ssh)" };
 const KIND_ICON: Record<Kind, typeof Laptop> = { local: Laptop, docker: Container, ssh: Server };
@@ -36,14 +37,25 @@ const KIND_GRAD: Record<Kind, string> = {
   ssh: "from-[#ff9a6b] to-[#7c5cff]",
 };
 
+const bridged = (l: Location | undefined): boolean => l?.kind === "docker" && l.config.brainNetwork === "bridge";
+
 function summary(l: Location): string {
-  if (l.kind === "docker") return `${l.config.image ?? "?"} · 네트워크 없음`;
+  if (l.kind === "docker") return `${l.config.image ?? "?"} · 검사 네트워크 없음${l.config.context ? ` · context ${l.config.context}` : ""}`;
   if (l.kind === "ssh") {
     const who = l.config.user ? `${l.config.user}@` : "";
     const port = l.config.port ? `:${l.config.port}` : "";
     return `${who}${l.config.host ?? "?"}${port} · ${l.config.remoteRoot ?? "?"}`;
   }
   return "Orbit 이 도는 이 PC";
+}
+
+/** 두뇌가 바깥에 나가는 docker 장소 — 색 + 글자 + 기호(격리 표시는 그대로지만 사람이 알아야 한다). */
+function BridgeBadge() {
+  return (
+    <Tone tone="warn" title="이 장소에서 도는 두뇌는 컨테이너 밖(모델 API 등)에 닿아요. 검사는 늘 네트워크 없음이에요.">
+      <Globe className="size-3.5" aria-hidden="true" /> 두뇌가 네트워크에 나감
+    </Tone>
+  );
 }
 
 /** 격리 표시 — 색 + 글자 + 기호. */
@@ -95,6 +107,7 @@ function LocationRow({ l, owner, onChange }: { l: Location; owner: boolean; onCh
           </p>
           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
             <Isolation kind={l.kind} isolated={l.isolated} />
+            {bridged(l) && <BridgeBadge />}
             {l.usedBy.length > 0 ? (
               <Tone tone="info">쓰는 프로젝트 {l.usedBy.length}</Tone>
             ) : (
@@ -104,6 +117,15 @@ function LocationRow({ l, owner, onChange }: { l: Location; owner: boolean; onCh
             {doc && <StateBadge k={doc.ok ? "pass" : "fail"} />}
             {doc && !doc.ok && doc.reason && <span className="break-words text-bad">{doc.reason}</span>}
           </div>
+          {doc && (doc.warnings ?? []).length > 0 && (
+            <ul className="mt-1 space-y-0.5 text-xs text-warn">
+              {(doc.warnings ?? []).map((w) => (
+                <li key={w} className="break-words">
+                  주의: {w}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
       {owner && !l.builtin && (
@@ -135,8 +157,15 @@ function LocationRow({ l, owner, onChange }: { l: Location; owner: boolean; onCh
 function ProjectLocation({ p, locations, onChange }: { p: ProjectRow; locations: Location[]; onChange: () => void }) {
   const [pick, setPick] = useState(p.execLocation);
   const target = locations.find((l) => l.name === pick || l.id === pick);
+  const current = locations.find((l) => l.name === p.execLocation || l.id === p.execLocation);
   const effect =
-    target === undefined ? "" : target.isolated ? "검사가 컨테이너(네트워크 없음) 안에서 돌고, 사람 없는 자동 실행(하트비트)이 열려요." : target.kind === "ssh" ? "두뇌는 원격에서, 검사는 이 PC 에서 돌아요 — 격리가 아니라 자동 실행은 열리지 않아요." : "이 PC 에서 돌아요 — 격리가 아니라 자동 실행은 열리지 않아요(무인 로컬 실행 카드가 없으면).";
+    target === undefined
+      ? ""
+      : target.isolated
+        ? `검사가 컨테이너(네트워크 없음) 안에서 돌고, 사람 없는 자동 실행(하트비트)이 열려요.${bridged(target) ? " 이 장소를 고른 두뇌는 네트워크에 나가요(bridge)." : ""}`
+        : target.kind === "ssh"
+          ? "검사는 이 PC 에서 돌아요(격리 아님 — 자동 실행은 열리지 않아요). 원격에서 도는 것은 두뇌 프로필의 location 을 이 장소로 고른 두뇌예요."
+          : "이 PC 에서 돌아요 — 격리가 아니라 자동 실행은 열리지 않아요(무인 로컬 실행 카드가 없으면).";
   return (
     <li className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:gap-3">
       <div className="min-w-0 flex-1">
@@ -146,6 +175,7 @@ function ProjectLocation({ p, locations, onChange }: { p: ProjectRow; locations:
         <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
           <span className="font-mono text-muted-foreground">{p.execLocation}</span>
           {p.known ? <Isolation kind={p.kind} isolated={p.isolated} /> : <Tone tone="bad">모르는 장소 · 격리 아님</Tone>}
+          {bridged(current) && <BridgeBadge />}
         </div>
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-1.5">
@@ -194,19 +224,35 @@ function AddLocation({ onDone }: { onDone: () => void }) {
         <TabsTrigger value="ssh">ssh · 원격 두뇌</TabsTrigger>
       </TabsList>
       <TabsContent value="docker" className="space-y-3">
-        <p className="text-xs text-pretty text-muted-foreground">두뇌와 검사가 둘 다 컨테이너 안에서, 네트워크 없이 돌아요(--network none). 이 PC 에 docker 가 있어야 해요.</p>
+        <p className="text-xs text-pretty text-muted-foreground">
+          검사는 늘 컨테이너 안에서 네트워크 없이 돌아요(--network none). 두뇌는 두뇌 프로필의 location 을 이 장소로 고르면 컨테이너 안에서 돌아요 — 클라우드 두뇌(claude·codex)는
+          두뇌 네트워크를 bridge 로 해야 모델 API 에 닿아요. 이 PC 에 docker 가 있어야 하고, 원격 엔진 context 는 쓸 수 없어요.
+        </p>
         <SpecForm
+          columns={2}
           submitLabel="docker 장소 만들기"
           fields={[
             { name: "name", label: "이름", placeholder: "box", required: true, mono: true, hint: "영어 소문자로 시작하는 2~40자" },
             { name: "image", label: "이미지", placeholder: "node:22-bookworm", required: true, mono: true },
+            {
+              name: "brainNetwork",
+              label: "두뇌 네트워크",
+              type: "select",
+              options: [
+                ["none", "없음(기본)"],
+                ["bridge", "bridge — 두뇌가 바깥에 나감"],
+              ],
+              hint: "검사는 늘 네트워크 없음",
+            },
+            { name: "context", label: "docker context", placeholder: "비우면 default(이 PC)", mono: true, hint: "Colima·Docker Desktop 등 다른 이 PC 엔진" },
           ]}
-          onSubmit={async (v) => create({ kind: "docker", name: v.name, config: { image: v.image } }, String(v.name))}
+          onSubmit={async (v) => create({ kind: "docker", name: v.name, config: { image: v.image, brainNetwork: v.brainNetwork, context: v.context } }, String(v.name))}
         />
       </TabsContent>
       <TabsContent value="ssh" className="space-y-3">
         <p className="text-xs text-pretty text-muted-foreground">
-          두뇌만 원격에서 돌고 검사는 이 PC 에서 돌아요 — 격리가 아니에요. 원격 저장소에 같은 커밋이 있어야 하고, 암호 질문 없이(BatchMode) 접속돼야 해요.
+          두뇌 프로필의 location 을 이 장소로 고른 두뇌가 원격 저장소 옆 임시 작업공간에서 돌고, 바뀐 것만 이 PC 후보로 가져와요. 검사는 이 PC 에서 돌아요 — 격리가
+          아니에요. 원격 저장소에 같은 커밋이 있어야 하고, 암호 질문 없이(BatchMode) 접속돼야 해요.
         </p>
         <SpecForm
           columns={2}
@@ -243,7 +289,8 @@ export function ExecPage() {
         description="두뇌와 검사를 어디서 돌릴지 정해요. docker 에 둔 프로젝트만 사람 없는 자동 실행이 열려요 — 격리는 종류로 정하고, 사람이 고르는 칸이 아니에요."
       />
       <Notice tone="info" icon={<ShieldCheck className="size-4" aria-hidden="true" />}>
-        <b>docker</b> = 두뇌·검사 둘 다 컨테이너 안(네트워크 없음) → 격리. <b>ssh</b> = 두뇌만 원격, 검사는 이 PC → 격리 아님. <b>local</b> = 이 PC → 격리 아님.
+        <b>docker</b> = 검사는 컨테이너 안(네트워크 없음) → 격리, 두뇌는 프로필이 고르면 컨테이너 안. <b>ssh</b> = 두뇌만 원격, 검사는 이 PC → 격리 아님. <b>local</b> = 이 PC →
+        격리 아님. 두뇌가 도는 곳은 두뇌 프로필의 location 이 정해요.
       </Notice>
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-6">

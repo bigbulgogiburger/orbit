@@ -29,9 +29,13 @@ export function buildPrompt(diff: string): string {
   return `${INSTRUCTIONS}\n=== BEGIN DIFF ===\n${diff}${diff.endsWith("\n") ? "" : "\n"}=== END DIFF ===\n`;
 }
 
-/** 지침이 바뀌거나 에이전트 설정(이름·명령·모델)이 바뀌면 지문이 달라져 옛 리뷰가 오래됨이 된다. */
+/**
+ * 지침이 바뀌거나 에이전트 설정(이름·명령·모델·답 읽는 모양)이 바뀌면 지문이 달라져 옛 리뷰가 오래됨이 된다.
+ * 답 읽는 모양은 평문(text)이 아닐 때만 넣는다 — 평문 프로파일의 옛 지문(옛 리뷰)이 이 칸이 생겼다는 이유만으로 오래됨이 되지 않게.
+ */
 export function instructionsFingerprint(profile: AgentProfile): string {
-  return `sha256:${sha256(JSON.stringify({ instructions: INSTRUCTIONS, entry: REVIEW_ENTRY, agent: { name: profile.name, cli: profile.cli, argv: profile.argv, model: profile.model } }))}`;
+  const agent = { name: profile.name, cli: profile.cli, argv: profile.argv, model: profile.model, ...(profile.output === "text" ? {} : { output: profile.output }) };
+  return `sha256:${sha256(JSON.stringify({ instructions: INSTRUCTIONS, entry: REVIEW_ENTRY, agent }))}`;
 }
 
 export type ReviewFinding = { required: boolean; text: string };
@@ -40,7 +44,7 @@ export type ParsedReview = { ok: true; findings: ReviewFinding[] } | { ok: false
 const bad = (reason: string): ParsedReview => ({ ok: false, reason });
 
 /** 같은 객체에 같은 키가 두 번 나오는가. JSON.parse 는 뒤의 값만 남겨서 앞의 값(필수 지적)이 조용히 사라진다. 문법은 이미 검사된 JSON 이다. */
-function hasDuplicateKeys(json: string): boolean {
+export function hasDuplicateKeys(json: string): boolean {
   const stack: (Set<string> | null)[] = [];
   for (let i = 0; i < json.length; i++) {
     const c = json[i];

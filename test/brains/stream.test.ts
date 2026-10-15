@@ -1,10 +1,10 @@
 // 두뇌 자식 실행(runStream) — 안전 인자 화이트리스트, JSONL 줄 나누기, 잘린 줄, 크기·무활동·시간 초과·중단, 멈춤 확인.
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { brainEnv } from "../../src/brains/env.ts";
-import { assertSafeArgs, runStream, type StreamOptions } from "../../src/brains/stream.ts";
+import { DIRECT_ARG, assertDirectArgs, assertSafeArgs, launchOf, resolveOnPath, runStream, type StreamOptions, which } from "../../src/brains/stream.ts";
 import { cleanupDirs, profile, tmpDir } from "./helpers.ts";
 
 after(cleanupDirs);
@@ -187,6 +187,78 @@ test("중단: 신호를 받으면 cancelled · 이미 중단된 신호면 바로
   assert.ok(Date.now() - t0 < 10_000);
 });
 
+// ── 띄우는 길: 셸 없이(.exe·Windows 밖) / cmd.exe(.cmd·.bat) ───────────
+const win = process.platform === "win32";
+
+test("launchOf: Windows 밖은 늘 셸 없이, Windows 는 실제 실행 파일이 .exe·.com 일 때만 셸 없이(그 절대 경로로) — .cmd·.bat·못 찾음은 cmd.exe", () => {
+  assert.deepEqual(launchOf("hermes", {}, "linux"), { mode: "direct", file: "hermes" });
+  const a = tmpDir();
+  const b = tmpDir();
+  writeFileSync(join(a, "tool.cmd"), "");
+  writeFileSync(join(b, "tool.exe"), "");
+  const env = { Path: `${a};${b}`, PATHEXT: ".COM;.EXE;.BAT;.CMD" }; // Windows 는 변수 이름의 대소문자를 가리지 않는다(Path)
+  assert.deepEqual(launchOf("tool", env, "win32"), { mode: "shell" }, "PATH 순서상 앞의 .cmd 를 cmd 도 고른다");
+  assert.deepEqual(launchOf("tool", { ...env, Path: `${b};${a}` }, "win32"), { mode: "direct", file: join(b, "tool.exe") });
+  writeFileSync(join(a, "tool.exe"), "");
+  assert.deepEqual(launchOf("tool", env, "win32"), { mode: "direct", file: join(a, "tool.exe") }, "같은 폴더에서는 PATHEXT 순서(.EXE 가 .CMD 보다 먼저)");
+  assert.deepEqual(launchOf(join(b, "tool.exe"), env, "win32"), { mode: "direct", file: join(b, "tool.exe") });
+  assert.deepEqual(launchOf(join(a, "tool.cmd"), env, "win32"), { mode: "shell" });
+  assert.deepEqual(launchOf("nothere", env, "win32"), { mode: "shell" });
+  if (win) assert.equal(launchOf("node", brainEnv(process.env, profile())).mode, "direct", "node 는 node.exe — 셸 없이");
+});
+
+test("reject: 실행 파일을 찾을 때 현재 폴더(작업공간)·PATH 의 상대 경로 칸은 보지 않는다 — 두뇌가 작업공간에 심은 실행 파일을 고르지 않게", () => {
+  const planted = tmpDir();
+  writeFileSync(join(planted, "planted.exe"), "");
+  const old = process.cwd();
+  process.chdir(planted);
+  try {
+    assert.equal(resolveOnPath("planted", { PATH: `.;planted;${tmpDir()}` }), null);
+    assert.deepEqual(launchOf("planted", { PATH: "." }, "win32"), { mode: "shell" });
+  } finally {
+    process.chdir(old);
+  }
+});
+
+test("reject: 셸 없는 길의 인자 — 한글·공백은 되지만 셸 메타·따옴표·제어 문자·WorstFit 글자(ʺ ＂ ＆)·끝 역슬래시·빈 인자·긴 인자는 안 된다", () => {
+  assert.doesNotThrow(() => assertDirectArgs("C:\\Program Files (x86)\\h\\hermes.exe", ["C:\\Users\\홍길동\\작업 공간", "/home/홍길동/x", "日本語", "é", "--in", "."]));
+  const bad = ["a;b", "a&b", "a|b", "a>b", "a<b", "$(id)", "`id`", "%PATH%", "!x!", "a^b", 'a"b', "a'b", "a\nb", "a\tb", "a\u0000b", "a(b)", "a*b", "a?b", "dir\\", "", "가".repeat(301), "aʺb", "a＂b", "a＆b", "a\u3000b"];
+  // WorstFit(1252 최적 맞춤): 결합 부호 U+030E→" · U+0302→^ · U+0300→` · 흡착음 글자 U+01C0→| · U+01C3→! — 낱자(\p{L})·결합 부호(\p{M})라도 ASCII 메타문자로 바뀐다.
+  bad.push("a\u030Eb", "a\u0302b", "a\u0300b", "a\u01C0b", "a\u01C3b", "a\u20D2b", "a\u1DC0b", "a\uFE20b");
+  for (const a of bad) assert.throws(() => assertDirectArgs("C:\\x\\h.exe", ["-p", a]), /안전하지 않은 인자/, JSON.stringify(a));
+  for (const f of ['C:\\a"b.exe', "C:\\a&b\\h.exe", "C:\\%X%\\h.exe", "C:\\a\nb.exe"]) assert.throws(() => assertDirectArgs(f, []), /실행 파일/, JSON.stringify(f));
+});
+
+test("reject: 셸 없는 길의 검사기는 실패하는 긴 경로에서도 바로 끝난다(되돌림 폭발로 멈추지 않는다)", () => {
+  const t0 = Date.now();
+  for (const a of [`C:\\Users\\${"a".repeat(280)}&`, "x".repeat(400), `${"홍길동".repeat(90)}%`, `C:\\${"ab\\".repeat(95)}!`]) {
+    assert.equal(DIRECT_ARG.test(a), false);
+    assert.throws(() => assertDirectArgs(`C:\\${"b".repeat(290)}&.exe`, [a]));
+  }
+  assert.ok(Date.now() - t0 < 2000, `검사에 ${Date.now() - t0}ms 걸렸다`);
+});
+
+test("셸 없는 길: 한글·공백 폴더에서 한글·공백이 든 인자로 돌고 지시(stdin)·결과·멈춤 확인이 그대로다", async () => {
+  const ko = join(tmpDir(), "한글 폴더");
+  mkdirSync(ko);
+  writeFileSync(join(ko, "emit.mjs"), EMIT);
+  const got: string[] = [];
+  const r = await runStream({ cli: "node", args: [join(ko, "emit.mjs"), "stdin"], cwd: ko, env: brainEnv(process.env, profile()), stdin: "안녕 \"따옴표\" & 메타", timeoutSec: 20, inactivitySec: 20, onLine: (l) => got.push(l) });
+  assert.equal(r.exitCode, 0, r.stderr);
+  assert.equal((JSON.parse(got[0] as string) as { got: string }).got, "안녕 \"따옴표\" & 메타");
+  assert.equal(r.closed, true);
+  assert.equal(r.treeStopped, true, r.stderr);
+});
+
+test("reject: cmd.exe 길(.cmd 래퍼)에는 한글 인자가 못 들어간다 — 띄우기 전에 던진다", { skip: win ? false : "Windows 전용(.cmd)" }, () => {
+  const d = tmpDir();
+  const cmd = join(d, "x.cmd");
+  writeFileSync(cmd, "@echo off\r\n");
+  const env = brainEnv(process.env, profile());
+  assert.equal(launchOf(cmd, env).mode, "shell");
+  assert.throws(() => runStream({ cli: cmd, args: ["홍길동"], cwd: d, env, timeoutSec: 5, inactivitySec: 5, onLine: () => {} }), /안전하지 않은 인자/);
+});
+
 test("크기 상한: 넘치면 truncated 로 표시하고 자식을 끊는다", async () => {
   const { base } = setup();
   const t0 = Date.now();
@@ -194,4 +266,23 @@ test("크기 상한: 넘치면 truncated 로 표시하고 자식을 끊는다", 
   assert.equal(r.truncated, true);
   assert.equal(r.closed, true);
   assert.ok(Date.now() - t0 < 15_000, "상한을 넘은 뒤에도 자식이 30초 동안 돌았다");
+});
+
+test("reject: which(지문·검진이 보는 실행 파일)는 Windows 에서 띄우는 길과 같은 파일을 고른다 — 확장자 없는 sh 래퍼·현재 폴더의 파일이 아니라 PATH 의 .cmd", { skip: win ? false : "Windows 전용(PATHEXT)" }, () => {
+  const d = tmpDir();
+  writeFileSync(join(d, "tool"), "#!/bin/sh\n"); // npm 이 .cmd 옆에 두는 sh 래퍼 — cmd 는 이것을 띄우지 않는다(`where` 는 이것을 먼저 내놓는다)
+  writeFileSync(join(d, "tool.cmd"), "@echo off\r\n");
+  const env = { PATH: `${d};${join(process.env.SystemRoot ?? "C:\\Windows", "System32")}`, PATHEXT: ".COM;.EXE;.BAT;.CMD", SystemRoot: process.env.SystemRoot ?? "C:\\Windows" }; // where.exe 도 찾을 수 있게(약화 대조가 같은 이유로 실패하게)
+  assert.equal(which("tool", env), join(d, "tool.cmd"));
+  assert.equal(launchOf("tool", env).mode, "shell", "시험 전제: 띄우는 길도 그 .cmd(셸 길)");
+  const planted = tmpDir();
+  writeFileSync(join(planted, "tool.exe"), "");
+  const old = process.cwd();
+  process.chdir(planted);
+  try {
+    assert.equal(which("tool", env), join(d, "tool.cmd"), "현재 폴더에 심은 실행 파일을 골랐다");
+  } finally {
+    process.chdir(old);
+  }
+  assert.equal(which("no-such-tool-zz9", env), null);
 });

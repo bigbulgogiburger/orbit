@@ -1,15 +1,17 @@
 // hermes 두뇌 — `hermes chat --query-file … --format stream-json --in …`. 승인 우회 플래그(--yolo·-z·--accept-hooks)는 어떤 설정으로도 붙지 않는다.
 // 판정은 result 이벤트 하나 + 프로세스 종료 코드를 함께 본다. 실제 hermes 는 부르지 않는다 — fake-hermes-cli.mjs 가 역분석 표본 모양의 줄을 찍는다.
+// 한글·공백 경로: .exe(셸 없는 길)는 node.exe 를, .cmd(cmd.exe 길)는 fakeHermes 래퍼를 hermes 자리에 둔다(이 PC 에 hermes 가 없다 — 2026-10-15 `where hermes` 없음).
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { isAbsolute, join, resolve } from "node:path";
 import { after, test } from "node:test";
-import { HERMES_FORBIDDEN, hermesAdapter, hermesArgs, hermesOptions, parseHermesLine } from "../../src/brains/hermes.ts";
+import { brainEnv } from "../../src/brains/env.ts";
+import { HERMES_FORBIDDEN, hermesAdapter, hermesArgs, hermesOptions, hermesPaths, parseHermesLine } from "../../src/brains/hermes.ts";
 import { writeAttemptDenied } from "../../src/brains/readonly-probe.ts";
 import { BUILTIN_BRAINS } from "../../src/brains/registry.ts";
-import { assertSafeArgs } from "../../src/brains/stream.ts";
+import { SAFE_ARG, assertSafeArgs, launchOf } from "../../src/brains/stream.ts";
 import { type BrainEvent, type BrainProfile, type BrainRun, mustHold } from "../../src/brains/types.ts";
-import { FAKE_SECRETS, cleanupDirs, fakeHermes, profile, tmpDir } from "./helpers.ts";
+import { FAKE_HERMES, FAKE_SECRETS, cleanupDirs, fakeHermes, profile, tmpDir } from "./helpers.ts";
 
 after(cleanupDirs);
 
@@ -196,6 +198,16 @@ test("reject: 이어 갈 세션이 'latest'(가장 최근 세션 — 다른 프�
   assert.deepEqual(hermesArgs(o, "/t/q.txt", "/w", "h-sess-0001").slice(-2), ["--resume", "h-sess-0001"]);
 });
 
+test("reject: 이어 갈 세션 자리로 승인·훅 우회 플래그가 들어오지 않는다(첫 글자가 '-' 면 --resume 을 붙이지 않는다)", () => {
+  const o = hermesOptions(hp());
+  assert.ok(!("error" in o));
+  for (const s of ["--accept-hooks", "--yolo", "--yolo-x", "-zzz", "-z"]) {
+    const a = hermesArgs(o, "/t/q.txt", "/w", s);
+    assert.equal(a.includes("--resume"), false, s);
+    for (const f of [...HERMES_FORBIDDEN, s]) assert.equal(a.includes(f), false, `${f} 가 붙었다`);
+  }
+});
+
 test("reject: hermes 실행 — result 가 없거나·잘리거나·본문 안 JSON 뿐이거나·둘이거나·exit_code 가 없으면 unparseable", async () => {
   for (const mode of ["noresult", "truncated", "prose-json", "two-results", "no-exit-code"]) {
     const { r } = await hermesRun(mode);
@@ -229,6 +241,13 @@ test("hermes 실행: result 에 tokens 가 없으면 사용량 없음(본문 숫
   assert.equal(r.usageComplete, false);
 });
 
+test("reject: hermes 실행 — tokens 에 입력·출력이 없으면(합계만) 0 으로 지어내지 않고 사용량 모름", async () => {
+  const { r } = await hermesRun("tokens-partial");
+  assert.equal(r.outcome, "completed", r.error ?? "");
+  assert.equal(r.usage, null, `0 으로 지어냈다: ${JSON.stringify(r.usage)}`);
+  assert.equal(r.usageComplete, false);
+});
+
 test("hermes 실행: 거부된 도구 결과는 오류 이벤트로 보인다(읽기 전용 확인 시험의 증거)", async () => {
   const { r, ev } = await hermesRun("denied");
   assert.equal(r.outcome, "completed");
@@ -241,6 +260,121 @@ test("hermes 실행: 출력이 멈추면 inactivity 로 끊고 HOLD", async () =
   const { r } = await hermesRun("hang", { inactivitySec: 1, timeoutSec: 20 });
   assert.equal(r.outcome, "inactivity");
   assert.equal(mustHold(r), true);
+});
+
+// ── 한글·공백 경로(Windows 사용자 이름·폴더) ─────────────────
+const win = process.platform === "win32";
+
+/** 시험 동안만 TEMP·TMP·TMPDIR 를 바꾼다(os.tmpdir 이 이것을 읽는다). */
+async function withTemp<T>(dir: string, fn: () => Promise<T>): Promise<T> {
+  const saved = { TEMP: process.env.TEMP, TMP: process.env.TMP, TMPDIR: process.env.TMPDIR };
+  process.env.TEMP = dir;
+  process.env.TMP = dir;
+  process.env.TMPDIR = dir;
+  try {
+    return await fn();
+  } finally {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+}
+
+/** 한글·공백이 든 사용자 폴더 흉내 — <base>/홍길동 사용자/{AppData/Temp, 작업 공간}. */
+function koreanHome(): { temp: string; ws: string } {
+  const home = join(tmpDir("orbit-hermes-ko-"), "홍길동 사용자");
+  const temp = join(home, "AppData", "Temp");
+  const ws = join(home, "작업 공간");
+  mkdirSync(temp, { recursive: true });
+  mkdirSync(ws);
+  return { temp, ws };
+}
+
+/**
+ * 셸 없이 띄우는(.exe) hermes 흉내 — 실행 파일은 node.exe 그 자체다. node 는 첫 인자 `chat` 을 작업공간의 스크립트로 읽으므로
+ * 작업공간에 `chat`(CommonJS)을 두고 그 안에서 argv 를 hermes 모양으로 되돌려 가짜 hermes 로 넘긴다.
+ */
+function nodeAsHermes(ws: string): string {
+  writeFileSync(join(ws, "package.json"), '{"type":"commonjs"}');
+  writeFileSync(join(ws, "chat"), `process.argv.splice(2, 0, "chat");\nimport(require("node:url").pathToFileURL(${JSON.stringify(FAKE_HERMES)}).href);\n`);
+  return process.execPath;
+}
+
+test("한글 경로(.cmd 래퍼 — cmd.exe 로 띄움): 작업공간은 `--in .`(현재 폴더로 줌), 지시 파일은 작업공간 기준 상대 경로라 인자에 한글이 없고 돈다", { skip: win ? false : "Windows 전용(.cmd)" }, async () => {
+  const { temp, ws } = koreanHome();
+  const cli = fakeHermes(tmpDir());
+  assert.equal(launchOf(cli, brainEnv(process.env, hp())).mode, "shell", "시험 전제: .cmd 는 셸 길");
+  const r = await withTemp(temp, () => hermesAdapter.run(hp({ cli }), { prompt: "MODE=ok\n할 일", cwd: ws }, process.env));
+  assert.equal(r.outcome, "completed", r.error ?? "");
+  const seen = readSeen(ws);
+  assert.equal(seen.argv[seen.argv.indexOf("--in") + 1], ".");
+  const q = seen.argv[seen.argv.indexOf("--query-file") + 1] as string;
+  assert.ok(!isAbsolute(q) && q.startsWith(".."), q);
+  assert.ok(resolve(ws, q).startsWith(temp), "지시 파일은 바뀐 TEMP 안에 있어야 한다");
+  for (const a of seen.argv) assert.match(a, SAFE_ARG, `셸 길 인자에 안전 문자 밖 글자: ${a}`);
+  assert.equal(seen.query, "MODE=ok\n할 일");
+  assert.equal(seen.cwd.toLowerCase(), ws.toLowerCase());
+  assert.equal(existsSync(resolve(ws, q)), false, "끝나면 지시 파일을 지운다");
+});
+
+test("reject: .cmd 래퍼인데 지시 파일 임시 폴더를 ASCII 로 적을 길이 없으면(TEMP 가 한글·작업공간은 다른 곳) 띄우지 않고 이유를 정확히 알린다(HOLD)", { skip: win ? false : "Windows 전용(.cmd)" }, async () => {
+  const { temp } = koreanHome();
+  const ws = tmpDir("orbit-hermes-ascii-ws-");
+  const r = await withTemp(temp, () => hermesAdapter.run(hp({ cli: fakeHermes(tmpDir()) }), { prompt: "MODE=ok\n할 일", cwd: ws }, process.env));
+  assert.equal(r.outcome, "unavailable");
+  assert.equal(mustHold(r), true);
+  assert.match(r.error ?? "", /\.cmd/);
+  assert.match(r.error ?? "", /TEMP/);
+  assert.match(r.error ?? "", /\.exe 로 설치/);
+  assert.equal(existsSync(join(ws, "seen.json")), false, "띄우지 말아야 했다");
+});
+
+test("한글 경로(.exe — 셸 없이 argv 배열로): 지시 파일·작업공간의 한글·공백 절대 경로를 그대로 넘겨 돈다", async () => {
+  const { temp, ws } = koreanHome();
+  const cli = nodeAsHermes(ws);
+  assert.equal(launchOf(cli, brainEnv(process.env, hp())).mode, "direct", "시험 전제: .exe 는 셸 없는 길");
+  const r = await withTemp(temp, () => hermesAdapter.run(hp({ cli }), { prompt: "MODE=ok\n할 일", cwd: ws }, process.env));
+  assert.equal(r.outcome, "completed", r.error ?? "");
+  assert.equal(r.providerStopped, true);
+  const seen = readSeen(ws);
+  assert.deepEqual(seen.argv.slice(0, 2), ["chat", "--query-file"]);
+  assert.equal(seen.argv[seen.argv.indexOf("--in") + 1], ws);
+  const q = seen.argv[seen.argv.indexOf("--query-file") + 1] as string;
+  assert.ok(isAbsolute(q) && q.startsWith(temp) && /홍길동 사용자/.test(q), q);
+  assert.equal(seen.query, "MODE=ok\n할 일");
+  assert.equal(existsSync(q), false, "끝나면 지시 파일을 지운다");
+});
+
+test("reject: 셸 없이 띄워도 작업공간·임시 폴더 경로에 셸 특수 문자(& % 등)가 있으면 넘기지 않는다(HOLD) — 받은 인자를 다시 셸에 넘기는 .exe 래퍼가 있다", async () => {
+  const base = tmpDir("orbit-hermes-meta-");
+  const ws = join(base, "작업 a&b");
+  mkdirSync(ws);
+  const cli = nodeAsHermes(ws);
+  const r = await hermesAdapter.run(hp({ cli }), { prompt: "MODE=ok\n할 일", cwd: ws }, process.env);
+  assert.equal(r.outcome, "unavailable");
+  assert.match(r.error ?? "", /작업공간 경로/);
+  assert.equal(existsSync(join(ws, "seen.json")), false, "띄우지 말아야 했다");
+  const okWs = join(base, "작업");
+  mkdirSync(okWs);
+  const temp = join(base, "t%PATH%");
+  mkdirSync(temp);
+  const r2 = await withTemp(temp, () => hermesAdapter.run(hp({ cli: nodeAsHermes(okWs) }), { prompt: "MODE=ok\n할 일", cwd: okWs }, process.env));
+  assert.equal(r2.outcome, "unavailable");
+  assert.match(r2.error ?? "", /임시 폴더/);
+  assert.equal(existsSync(join(okWs, "seen.json")), false);
+});
+
+test("hermesPaths: 실행 장소 감싸개(docker·ssh) 안에서는 지금처럼 ASCII 절대 경로만 — 한글이면 HOLD, `.`·상대 경로로 바꾸지 않는다", () => {
+  const env = brainEnv(process.env, hp());
+  assert.deepEqual(hermesPaths("hermes", env, "C:\\t\\q.txt", "D:\\w", true), { query: "C:\\t\\q.txt", in: "D:\\w" });
+  const held = hermesPaths("hermes", env, "C:\\Users\\홍길동\\t\\q.txt", "C:\\Users\\홍길동\\w", true);
+  assert.ok("hold" in held, JSON.stringify(held));
+});
+
+test("hermesHome: 환경으로 가므로 한글 사용자 폴더도 받지만 따옴표·셸 특수 문자는 여전히 설정 오류", () => {
+  assert.ok(!("error" in hermesOptions(hp({ options: { hermesHome: win ? "C:\\Users\\홍길동\\.hermes orbit" : "/home/홍길동/.hermes" } }))));
+  for (const h of [win ? "C:\\Users\\a&b" : "/home/a&b", win ? 'C:\\a"b' : '/a"b', win ? "C:\\%X%" : "/%X%", win ? "C:\\a\nb" : "/a\nb"]) assert.ok("error" in hermesOptions(hp({ options: { hermesHome: h } })), JSON.stringify(h));
 });
 
 // ── 건강검진 ────────────────────────────────────────

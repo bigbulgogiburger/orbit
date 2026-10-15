@@ -88,7 +88,8 @@ test("doctor: PATH 의 가짜 docker 로 서버 버전을 읽고, 데몬이 꺼�
   const app = appWith(bin.env());
   const d = await doctorTool(app, "docker", "test");
   assert.deepEqual([d.ok, d.version], [true, "27.1.0"]);
-  assert.deepEqual(bin.calls()[0], { tool: "docker", argv: ["version", "--format", "{{.Server.Version}}"] });
+  // 엔진은 늘 context 로 못 박는다(설정이 없으면 default = 이 PC 의 기본 엔진, #41).
+  assert.deepEqual(bin.calls()[0], { tool: "docker", argv: ["--context", "default", "version", "--format", "{{.Server.Version}}"] });
   bin.set({ docker: { down: true } });
   const down = await doctorTool(app, "docker", "test");
   assert.equal(down.ok, false, "데몬이 꺼졌는데 사용 가능으로 보였다");
@@ -114,7 +115,13 @@ function checkWorld(bin: FakeBin, tap: string) {
   return { app, dir, base, head, project };
 }
 
-const runCalls = (bin: FakeBin) => bin.calls().filter((c) => c.tool === "docker" && c.argv[0] === "run");
+/** docker 호출 — 앞머리 `--context <이름>` 이 늘 있어야 하고(#41), 그것을 벗긴 인자를 돌려준다. */
+function engineArgv(argv: string[], context = "default"): string[] {
+  assert.deepEqual(argv.slice(0, 2), ["--context", context], `docker 를 context 없이 불렀다: ${argv.slice(0, 3).join(" ")}`);
+  return argv.slice(2);
+}
+const runCalls = (bin: FakeBin) => bin.calls().filter((c) => c.tool === "docker" && c.argv[2] === "run").map((c) => ({ ...c, argv: engineArgv(c.argv) }));
+const rmCalled = (bin: FakeBin, name: string): boolean => bin.calls().some((c) => c.tool === "docker" && c.argv.join(" ") === `--context default rm -f ${name}`);
 
 test("검사: docker 장소 프로젝트의 검사가 가짜 docker 를 거친다 — --network none·마운트·sh -c 정책 명령, 영수증·판정은 이 PC 검사와 같다", async () => {
   const bin = fakeBin(["docker"]);
@@ -138,7 +145,7 @@ test("검사: docker 장소 프로젝트의 검사가 가짜 docker 를 거친�
   assert.equal(argv[9], "-v");
   assert.match(argv[10] as string, /orbit-check-.+[\\/]w[\\/]\.git:\/w\/\.git:ro$/, "책상의 .git 을 읽기 전용으로 붙이지 않았다");
   assert.deepEqual(argv.slice(11), ["-w", "/w", "node:22-bookworm", "sh", "-c", "node tap.mjs"]);
-  assert.ok(bin.calls().some((c) => c.tool === "docker" && c.argv.join(" ") === `rm -f ${argv[4]}`), "끝난 뒤 그 컨테이너를 지우지 않았다");
+  assert.ok(rmCalled(bin, argv[4] as string), "끝난 뒤 그 컨테이너를 (같은 엔진에서) 지우지 않았다");
   // 영수증·판정 규칙은 같다.
   assert.deepEqual([boxed.receipt.result, boxed.receipt.report.counts, boxed.receipt.commands.map((c) => c.exitCode), boxed.verdict.verdict, boxed.status.state], [local.receipt.result, local.receipt.report.counts, local.receipt.commands.map((c) => c.exitCode), local.verdict.verdict, local.status.state]);
   assert.equal(boxed.receipt.result, "passed");
@@ -196,33 +203,36 @@ test("두뇌: location docker 면 두뇌 명령이 docker run 안에서 돈다(-
   assert.deepEqual(argv.slice(0, 4), ["run", "--rm", "-i", "--name"]);
   assert.deepEqual(argv.slice(5, 14), ["--network", "none", "-v", `${work}:/w`, "-v", `${join(work, ".git")}:/w/.git:ro`, "-w", "/w", "node:22-bookworm"]);
   assert.equal(argv[14], "fake-claude");
-  assert.ok(bin.calls().some((c) => c.argv.join(" ") === `rm -f ${argv[4]}`), "두뇌가 끝난 뒤 컨테이너를 지우지 않았다");
+  assert.ok(rmCalled(bin, argv[4] as string), "두뇌가 끝난 뒤 컨테이너를 (같은 엔진에서) 지우지 않았다");
   assert.ok(argv.includes("stream-json"));
   const seen = JSON.parse(readFileSync(join(work, "seen.json"), "utf8")) as { stdin: string };
   assert.equal(seen.stdin, "MODE=ok 지시", "지시가 컨테이너 안 두뇌까지 가지 않았다");
 });
 
-test("reject: 모르는 실행 장소·Orbit 안에서 도는 두뇌(fake)·docker 를 못 찾음·준비 안 된 ssh — 두뇌를 돌리지 않고 HOLD", async () => {
+test("reject: 모르는 실행 장소·Orbit 안에서 도는 두뇌(fake)·docker 를 못 찾음·git 작업 폴더가 아닌 곳의 ssh·.git 폴더(본 저장소) — 두뇌를 돌리지 않고 HOLD", async () => {
   const bin = fakeBin(["docker", "ssh"]);
   fakeBrainOnPath(bin.dir);
   const app = appWith(bin.env());
   createLocation(app, { kind: "docker", name: "box", config: { image: "node:22" } }, "test");
   createLocation(app, { kind: "ssh", name: "far", config: { host: "h.example.invalid", remoteRoot: "/srv/repo" } }, "test");
   const work = tmp("orbit-exec-ws-");
-  const cases: [string, BrainProfile, App, RegExp][] = [
-    ["모르는 장소", brain({ cli: "fake-claude", location: "nowhere" }), app, /모르는 실행 장소/],
-    ["fake 두뇌", brain({ kind: "fake", location: "box", options: { scenario: "edit" } }), app, /Orbit 안에서/],
-    ["docker 없음", brain({ cli: "fake-claude", location: "box" }), appWithSameDb(app, bareEnv()), /찾지 못했다/],
-    ["준비 안 된 ssh", brain({ cli: "fake-claude", location: "far" }), app, /위임 경로로만/],
-    ["git worktree 가 아닌 작업공간", brain({ cli: "fake-claude", location: "box" }), app, /\.git 이 없어/],
+  // 본 저장소(.git 이 폴더) — 컨테이너가 저장소 설정을 바꿀 수 있어 넘기지 않는다(.git 이 아예 없는 빈 작업공간과 다르다, #41).
+  const { dir: mainRepo } = initRepo({ "a.txt": "a\n" });
+  const cases: [string, BrainProfile, App, RegExp, string][] = [
+    ["모르는 장소", brain({ cli: "fake-claude", location: "nowhere" }), app, /모르는 실행 장소/, work],
+    ["fake 두뇌", brain({ kind: "fake", location: "box", options: { scenario: "edit" } }), app, /Orbit 안에서/, work],
+    ["docker 없음", brain({ cli: "fake-claude", location: "box" }), appWithSameDb(app, bareEnv()), /찾지 못했다/, work],
+    ["git 작업 폴더가 아닌 곳의 ssh", brain({ cli: "fake-claude", location: "far" }), app, /git 작업 폴더/, work],
+    [".git 폴더(본 저장소)를 컨테이너에", brain({ cli: "fake-claude", location: "box" }), app, /파일\(worktree\)이 아니라/, mainRepo],
   ];
-  for (const [label, p, a, why] of cases) {
-    const r = await runBrain(a, p, { prompt: "MODE=ok", cwd: work });
+  for (const [label, p, a, why, cwd] of cases) {
+    const r = await runBrain(a, p, { prompt: "MODE=ok", cwd });
     assert.equal(mustHold(r), true, `${label}: HOLD 가 아니다`);
     assert.match(r.error ?? "", why, label);
   }
   assert.equal(existsSync(join(work, "seen.json")), false, "두뇌가 돌았다");
-  assert.equal(bin.calls().filter((c) => c.argv[0] !== "-V" && c.argv[0] !== "version").length, 0, "장소 도구를 불렀다");
+  assert.equal(existsSync(join(mainRepo, "seen.json")), false, "본 저장소에서 두뇌가 돌았다");
+  assert.equal(bin.calls().filter((c) => c.argv[0] !== "-V" && c.argv[2] !== "version").length, 0, "장소 도구를 불렀다");
 });
 
 function appWithSameDb(app: App, env: NodeJS.ProcessEnv): App {
@@ -392,10 +402,12 @@ test("ssh: 원격 worktree 에서 두뇌를 돌리고 변경이 후보 폴더(in
   assert.ok(calls.length >= 6);
   for (const c of calls) {
     assert.deepEqual(c.argv.slice(0, 3), ["-o", "BatchMode=yes", "-T"], "BatchMode 없이 ssh 를 불렀다");
-    assert.equal(c.argv[3], "dev@build.example.invalid");
-    assert.equal(c.argv[4], "--");
+    // 원격 두뇌가 이 PC 의 ssh-agent·되돌린 포트로 거꾸로 닿지 못하게 늘 끈다(#41).
+    assert.deepEqual(c.argv.slice(3, 9), ["-o", "ForwardAgent=no", "-o", "ForwardX11=no", "-o", "ClearAllForwardings=yes"], "agent·X11·포트 되돌리기를 끄지 않았다");
+    assert.equal(c.argv[9], "dev@build.example.invalid");
+    assert.equal(c.argv[10], "--");
   }
-  assert.ok(calls.some((c) => c.argv.slice(5, 8).join(" ") === "env -C /srv/orbit-remote/repo/.orbit-wt/run-1"), "두뇌가 원격 worktree 에서 돌지 않았다");
+  assert.ok(calls.some((c) => c.argv.slice(11, 14).join(" ") === "env -C /srv/orbit-remote/repo/.orbit-wt/run-1"), "두뇌가 원격 worktree 에서 돌지 않았다");
 });
 
 test("reject: 원격 저장소에 base 가 없으면 HOLD — worktree 를 만들지 않고 두뇌도 돌지 않는다", async () => {
@@ -548,20 +560,16 @@ test("reject: 두뇌가 끝난 뒤 검사 직전에 실행 장소를 못 읽으�
   assert.equal(runCalls(bin).length, 0, "실행 장소를 못 읽었는데 docker 를 불렀다");
 });
 
-test("reject: 컨테이너·원격으로 감쌀 때 작업 폴더 경로는 그쪽 작업 폴더로 바꾸고, 그쪽에 없는 이 PC 경로(작업공간 밖 지시 파일)는 넘기지 않고 HOLD", async () => {
+test("reject: 컨테이너·원격으로 감쌀 때 작업 폴더 경로는 그쪽 작업 폴더로 바꾸고, 옮기지 않은 이 PC 경로(작업공간 밖 지시 파일)는 넘기지 않고 HOLD", async () => {
   const work = brainDesk();
   const outside = join(tmp("orbit-exec-out-"), "task.txt");
   writeFileSync(outside, "지시");
-  const box = { id: "x", kind: "docker", name: "box", config: { image: "node:22-bookworm", network: "none" }, isolated: true, createdAt: "", builtin: false } as const;
+  const box = { id: "x", kind: "docker", name: "box", config: { image: "node:22-bookworm", network: "none", brainNetwork: "none", context: null }, isolated: true, createdAt: "", builtin: false } as const;
   const wrapped = wrapCommand(box, { cli: "hermes", args: ["chat", "--in", work, "--out", join(work, "sub", "a.txt")], cwd: work });
   const inner = wrapped.args.slice(wrapped.args.indexOf("node:22-bookworm") + 1);
   assert.deepEqual(inner, ["hermes", "chat", "--in", "/w", "--out", "/w/sub/a.txt"]);
   assert.throws(() => wrapCommand(box, { cli: "hermes", args: ["chat", "--query-file", outside, "--in", work], cwd: work }), (e: unknown) => e instanceof OrbitError && e.code === "HOLD" && /이 PC 경로/.test(e.message));
-  // 끝까지: docker 장소의 hermes 두뇌는 지시 파일을 컨테이너에 넘길 수 없어 돌리지 않는다(HOLD) — docker 를 부르지 않는다.
-  const bin = fakeBin(["docker"]);
-  const app = appWith(bin.env());
-  createLocation(app, { kind: "docker", name: "box", config: { image: "node:22-bookworm" } }, "test");
-  const r = await runBrain(app, brain({ kind: "hermes", cli: "hermes", location: "box" }), { prompt: "지시", cwd: work });
-  assert.equal(mustHold(r), true, `${r.outcome} ${r.error}`);
-  assert.equal(runCalls(bin).length, 0, "컨테이너에 없는 지시 파일 경로로 hermes 를 띄웠다");
+  // 장소로 옮긴 경로(placed)만 그대로 간다 — 옮기는 길은 stageForLocation(hermes 지시 파일, #41 — test/exec/remote.test.ts).
+  const placed = wrapCommand(box, { cli: "hermes", args: ["chat", "--query-file", "/orbit-q/0-task.txt", "--in", work], cwd: work }, { queryDir: tmp("orbit-q-"), placed: new Set(["/orbit-q/0-task.txt"]) });
+  assert.deepEqual(placed.args.slice(placed.args.indexOf("node:22-bookworm") + 1), ["hermes", "chat", "--query-file", "/orbit-q/0-task.txt", "--in", "/w"]);
 });

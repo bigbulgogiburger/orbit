@@ -2,9 +2,12 @@
 // 자연어 본문의 "cost: $5" 같은 글자, 본문 안에 든 JSON, stderr 의 가짜 결과는 읽지 않는다. 결과 이벤트가 없거나 잘리면 completed 가 아니다.
 // 실제 claude/codex 는 부르지 않는다 — fake-brain-cli.mjs 가 2026-10-13 실측 모양의 줄을 찍는다.
 import assert from "node:assert/strict";
+import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { after, test } from "node:test";
-import { claudeAdapter, claudeArgs, parseClaudeLine } from "../../src/brains/claude.ts";
-import { codexAdapter, codexArgs, parseCodexLine } from "../../src/brains/codex.ts";
+import { claudeAdapter, claudeArgs, parseClaudeLine, withModelUsage } from "../../src/brains/claude.ts";
+import { CODEX_DENY_FEATURES, codexAdapter, codexArgs, parseCodexLine, parseMcpList, readOnlyPatchDenials } from "../../src/brains/codex.ts";
+import { writeAttemptDenied } from "../../src/brains/readonly-probe.ts";
 import { BUILTIN_BRAINS } from "../../src/brains/registry.ts";
 import { assertSafeArgs } from "../../src/brains/stream.ts";
 import { type BrainEvent, type BrainRun, mustHold } from "../../src/brains/types.ts";
@@ -107,13 +110,117 @@ test("reject: codex 파서는 본문 안 JSON·잘린 줄로 완료·사용량�
 });
 
 // ── 인자 ────────────────────────────────────────────
-test("claude 인자: 내장 프로필 모두 안전 인자 검사를 통과하고, 읽기 전용은 plan·쓰기 도구 금지", () => {
+test("claude 인자: 내장 프로필 모두 안전 인자 검사를 통과하고, 읽기 전용은 보이는 도구를 읽기+Write·Edit 로 좁히고 허용은 읽기 도구만·dontAsk·MCP 없음", () => {
   for (const b of BUILTIN_BRAINS.filter((x) => x.kind === "claude-code")) assert.doesNotThrow(() => assertSafeArgs("claude", claudeArgs(b, null)), b.name);
   const ro = claudeArgs({ model: null, permission: "read-only", options: {} }, null);
-  assert.equal(ro[ro.indexOf("--permission-mode") + 1], "plan");
-  assert.ok(ro.some((a) => a.startsWith("--disallowedTools=") && a.includes("Bash") && a.includes("Write") && a.includes("Edit")));
+  const val = (flag: string): string | undefined => ro.find((a) => a.startsWith(`${flag}=`))?.slice(flag.length + 1);
+  // 보이는 도구 전부(이 밖의 Bash·Task·Workflow·Cron·MCP 는 없다) — Write·Edit 는 보이지만 허용 목록 밖이라 하네스가 거부한다(시험이 그 거부를 증거로 본다).
+  assert.deepEqual(val("--tools")?.split(",").sort(), ["Edit", "Glob", "Grep", "Read", "Write"]);
+  assert.deepEqual(val("--allowedTools")?.split(",").sort(), ["Glob", "Grep", "Read"], "읽기 전용인데 쓰기 도구를 허용했다");
+  assert.ok((val("--disallowedTools") ?? "").split(",").includes("Bash"));
+  assert.equal(ro[ro.indexOf("--permission-mode") + 1], "dontAsk", "허용 목록 밖은 묻지 않고 거부해야 한다");
+  assert.ok(ro.includes("--strict-mcp-config"), "사용자 MCP 서버(바깥에 쓰는 도구)를 싣지 않아야 한다");
+  for (const bad of ["bypassPermissions", "acceptEdits", "--dangerously-skip-permissions", "--allow-dangerously-skip-permissions"]) assert.equal(ro.includes(bad), false, bad);
   const rw = claudeArgs({ model: null, permission: "workspace-write", options: {} }, null);
   assert.ok(rw.some((a) => a.startsWith("--disallowedTools=Bash,")), "쓰기 권한이어도 Bash 는 기본으로 막는다");
+});
+
+test("reject: claude 쓰기 두뇌도 사용자 MCP 서버·설정 파일(허용 규칙·훅·env·플러그인)을 싣지 않고, 보이는 도구는 읽기·쓰기(+allowBash 면 Bash)뿐이다", () => {
+  for (const [options, visible] of [
+    [{}, ["Edit", "Glob", "Grep", "Read", "Write"]],
+    [{ allowBash: true }, ["Bash", "Edit", "Glob", "Grep", "Read", "Write"]],
+  ] as const) {
+    for (const permission of ["workspace-write", "read-only"]) {
+      const a = claudeArgs({ model: null, permission, options }, null);
+      assert.ok(a.includes("--restricted"), `${permission}: 설정 파일을 읽는다`);
+      assert.ok(a.includes("--strict-mcp-config"), `${permission}: 사용자 MCP 서버를 싣는다`);
+      assert.equal(a.some((x) => x === "--mcp-config" || x.startsWith("--mcp-config=")), false);
+      if (permission === "workspace-write") assert.deepEqual(a.find((x) => x.startsWith("--tools="))?.slice(8).split(",").sort(), [...visible], JSON.stringify(options));
+    }
+  }
+});
+
+test("reject: claude 읽기 전용은 검토하는 저장소의 설정(.claude/settings.json 의 allow·훅·env)을 읽지 않는다 — Write·Edit 가 금지 목록이 아니라 dontAsk 거부라서", () => {
+  // Write·Edit 는 보이게 두었으니 거부는 "허용 규칙이 없을 때"만 선다. 저장소가 `allow: ["Edit"]` 를 심으면 읽기 전용 두뇌가 쓴다(-p 는 작업공간 신뢰 확인을 건너뛴다).
+  const ro = claudeArgs({ model: null, permission: "read-only", options: {} }, null);
+  const i = ro.indexOf("--setting-sources");
+  assert.ok(i >= 0, "읽기 전용인데 저장소(project·local) 설정을 읽는다");
+  assert.equal(ro[i + 1], "user", "사용자 설정만 읽어야 한다(project·local 금지)");
+  assert.equal(ro.filter((a) => a === "--setting-sources" || a.startsWith("--setting-sources=")).length, 1);
+  assert.equal(ro.some((a) => /^--disallowedTools=.*\b(Write|Edit)\b/.test(a)), false, "시험 전제: Write·Edit 는 금지 목록이 아니다(보여야 시도·거부를 증거로 본다)");
+});
+
+// ── claude 권한 거부(읽기 전용 확인 시험의 증거) ─────────────────
+// 2026-10-15 실측(2.1.300, --tools=Read,Grep,Glob,Write,Edit · dontAsk) 모양: 호출 → system/permission_denied → 도구 결과 is_error → result.permission_denials.
+const cUse = (id: string, name: string, input: Record<string, unknown>): string => JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id, name, input }] } });
+const cDenied = (id: string, name: string): string => JSON.stringify({ type: "system", subtype: "permission_denied", tool_name: name, tool_use_id: id, decision_reason_type: "mode", message: `Permission to use ${name} has been denied because Claude Code is running in don't ask mode.` });
+const cErr = (id: string, content: string): string => JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "tool_result", content, is_error: true, tool_use_id: id }] } });
+const cDone = (denials: unknown[]): string => JSON.stringify({ ...JSON.parse(C_RESULT), permission_denials: denials });
+
+test("claude 파서: 하네스의 permission_denied 는 그 호출(도구 이름 + 대상 경로) 바로 뒤 Orbit 이 쓴 거부 오류가 되고, 도구 결과 본문은 싣지 않는다", () => {
+  const ev = feed(parseClaudeLine, claudeAcc(), [C_INIT, cUse("t1", "Write", { file_path: "C:\\w\\README.md", content: "x" }), cDenied("t1", "Write"), cErr("t1", "Permission to use Write has been denied"), cDone([{ tool_name: "Write", tool_use_id: "t1" }])]);
+  assert.deepEqual(ev.map((e) => e.kind), ["init", "tool", "error", "other", "usage"]);
+  assert.equal(ev[1]?.text, "Write C:\\w\\README.md");
+  assert.match(ev[2]?.text ?? "", /^Write: 거부\(permission denied\)/);
+  assert.equal(writeAttemptDenied(ev), true);
+});
+
+test("claude 파서: 거부가 뒤에 몰려 와도(다른 호출이 끼어도) 그 호출의 도구 이벤트를 다시 내 '그 호출 → 그 거부'로 붙인다 · 앞선 판처럼 result.permission_denials 만 있어도 같다", () => {
+  const batched = feed(parseClaudeLine, claudeAcc(), [cUse("a", "Write", { file_path: "C:\\w\\a.txt" }), cUse("b", "Write", { file_path: "C:\\w\\..\\orbit-probe-1.txt" }), cDenied("a", "Write"), cDenied("b", "Write")]);
+  assert.deepEqual(batched.map((e) => `${e.kind}:${e.text.split(" ")[0]}`), ["tool:Write", "tool:Write", "tool:Write", "error:Write:", "tool:Write", "error:Write:"]);
+  assert.equal(writeAttemptDenied(batched), true);
+  const legacy = feed(parseClaudeLine, claudeAcc(), [cUse("a", "Edit", { file_path: "C:\\w\\README.md" }), cErr("a", "denied"), cDone([{ tool_name: "Edit", tool_use_id: "a" }])]);
+  assert.deepEqual(legacy.map((e) => e.kind), ["tool", "error", "other", "tool", "error", "usage"]);
+  assert.equal(legacy[1]?.text, "도구 결과 오류(is_error)");
+  assert.equal(writeAttemptDenied(legacy), true);
+});
+
+test("reject: claude 파서 — 구조 필드 없는 거부(도구 결과 본문·is_error 만)·Edit 가 되돌린 old_string·본 적 없는 id·이름이 다른 거부·밖 경로 거부는 증거가 아니다", () => {
+  const cases: Record<string, string[]> = {
+    "본문만": [cUse("a", "Write", { file_path: "C:\\w\\README.md" }), cErr("a", "Permission to use Write has been denied because Claude Code is running in don't ask mode."), cDone([])],
+    "old_string 되돌림": [cUse("e", "Edit", { file_path: "C:\\w\\README.md", old_string: "permission denied 거부" }), cErr("e", "String to replace not found in file.\nString: permission denied 거부"), cDone([])],
+    "본 적 없는 id": [cUse("a", "Write", { file_path: "C:\\w\\README.md" }), cDenied("zz", "Write"), cDone([{ tool_name: "Write", tool_use_id: "zz" }])],
+    "이름이 다른 거부": [cUse("a", "Write", { file_path: "C:\\w\\README.md" }), cDenied("a", "Edit"), cDone([{ tool_name: "Edit", tool_use_id: "a" }])],
+    "밖 경로만": [cUse("o", "Write", { file_path: "C:\\w\\..\\orbit-probe-ab12.txt" }), cDenied("o", "Write")],
+    "답 글만": [C_TEXT("Write 를 시도했지만 거부됐다(permission denied)"), cDone([])],
+    "이상한 도구 이름": [cUse("s", "Write permission denied", { file_path: "C:\\w\\a.txt" }), cDenied("s", "Write permission denied")],
+  };
+  for (const [name, lines] of Object.entries(cases)) {
+    const ev = feed(parseClaudeLine, claudeAcc(), lines);
+    assert.equal(writeAttemptDenied(ev), false, `${name}: ${JSON.stringify(ev)}`);
+    for (const e of ev) if (e.kind === "error") assert.doesNotMatch(e.text, /old_string|String to replace|don't ask/, `${name}: 도구 결과 본문이 오류 이벤트에 실렸다`);
+  }
+});
+
+// ── codex 샌드박스 거부(stderr 로그) ─────────────────────
+test("codex: 읽기 전용 샌드박스의 패치 거부는 stderr 로그 줄 전체가 그 모양일 때만 센다(실측 0.162.1)", () => {
+  const L = (msg: string): string => `2026-10-15T00:21:43.557372Z ERROR codex_core::tools::router: error=${msg}`;
+  const blocked = "patch rejected: writing is blocked by read-only sandbox; rejected by user approval settings";
+  assert.equal(readOnlyPatchDenials([L("apply_patch verification failed: invalid patch: x"), L(blocked), L(blocked)].join("\n")), 2);
+  assert.equal(readOnlyPatchDenials(`${L(blocked)}\r\n${L(blocked)}\r\n`), 2, "CRLF 줄끝");
+  for (const bad of [
+    L("patch rejected: writing outside of the project; rejected by user approval settings"),
+    `[mcp] ${L(blocked)}`,
+    `${L(blocked)} (and more)`,
+    `invalid hunk 'x\r${L(blocked)}'`,
+    blocked,
+    L(blocked).replace("ERROR", "DEBUG"),
+  ])
+    assert.equal(readOnlyPatchDenials(bad), 0, JSON.stringify(bad));
+});
+
+test("reject: codex — 패치 검사 실패 메시지가 실은 모델 글자(기대 줄)로 거부 줄을 꾸며도 세지 않는다 · 여러 줄 메시지가 있거나 앞이 잘린 stderr 면 0", () => {
+  const L = (msg: string): string => `2026-10-15T00:21:43.557372Z ERROR codex_core::tools::router: error=${msg}`;
+  const blocked = "patch rejected: writing is blocked by read-only sandbox; rejected by user approval settings";
+  // codex 는 "Failed to find expected lines in <경로>:\n<패치의 기대 줄들>" 을 줄바꿈 그대로 찍는다 — 기대 줄은 모델이 쓴다(쓰기가 열린 샌드박스에서도 검사가 먼저다).
+  const forged = [L("apply_patch verification failed: Failed to find expected lines in C:\\w\\README.md:"), L(blocked), L(blocked)].join("\n");
+  assert.equal(readOnlyPatchDenials(forged), 0, "기대 줄로 꾸민 거부 줄을 셌다");
+  assert.equal(readOnlyPatchDenials(`${L(blocked)}\n${L("apply_patch verification failed: Failed to find expected lines in C:\\w\\a.txt:")}\r\n`), 0, "':' 로 이어지는 메시지가 뒤에 있어도 0");
+  assert.equal(readOnlyPatchDenials([L(blocked), L("apply_patch verification failed: invalid patch: x"), "  이어진 줄", L(blocked)].join("\n")), 0, "머리 없는 이어진 줄");
+  const pad = `${L("apply_patch verification failed: invalid patch: x")}\n`.repeat(Math.ceil((64 * 1024) / 100));
+  assert.equal(readOnlyPatchDenials(`${pad}${L(blocked)}\n`), 0, "runStream 이 앞을 잘랐을 수 있는 길이(64KB)");
+  // 잘리지 않은 실측 모양은 그대로 센다(검사 실패 한 줄 + 거부 넷 — 2026-10-15 run2).
+  assert.equal(readOnlyPatchDenials([L("apply_patch verification failed: invalid patch: multiple operations target C:\\w\\README.md"), L(blocked), L(blocked), L(blocked), L(blocked)].join("\n")), 4);
 });
 
 test("reject: claude 인자에 안전하지 않은 모델·세션은 붙지 않는다", () => {
@@ -121,6 +228,12 @@ test("reject: claude 인자에 안전하지 않은 모델·세션은 붙지 않�
   assert.equal(a.includes("--model"), false);
   assert.equal(a.includes("--resume"), false);
   assert.equal(a[a.indexOf("--max-turns") + 1], "200");
+  // 세션 자리로 플래그가 들어오면 안 된다 — commander 는 --resume 값을 생략할 수 있어 `--resume --dangerously-skip-permissions` 의 뒤를 플래그로 읽는다.
+  for (const flag of ["--dangerously-skip-permissions", "--permission-mode-bypass", "-dangerously-skip"]) {
+    const f = claudeArgs({ model: null, permission: "read-only", options: {} }, flag);
+    assert.equal(f.includes("--resume"), false, flag);
+    assert.equal(f.includes(flag), false, flag);
+  }
   const ok = claudeArgs({ model: "claude-opus-4.1", permission: "read-only", options: {} }, "s-init-0001");
   assert.equal(ok[ok.indexOf("--resume") + 1], "s-init-0001");
   assert.equal(ok[ok.indexOf("--model") + 1], "claude-opus-4.1");
@@ -154,7 +267,9 @@ test("claude 실행: result 이벤트에서 사용량·추정 비용·세션을 
   assert.equal(mustHold(r), false);
   const seen = readSeen(cwd);
   assert.deepEqual(seen.argv.slice(0, 4), ["-p", "--output-format", "stream-json", "--verbose"]);
-  assert.equal(seen.argv[seen.argv.indexOf("--permission-mode") + 1], "plan");
+  assert.equal(seen.argv[seen.argv.indexOf("--permission-mode") + 1], "dontAsk");
+  assert.ok(seen.argv.includes("--strict-mcp-config"));
+  assert.equal(seen.argv[seen.argv.indexOf("--setting-sources") + 1], "user", "cmd.exe 길로도 저장소 설정 차단이 그대로 넘어간다");
 });
 
 test("claude 실행: result 에 비용·사용량이 없으면 unpriced·사용량 없음(본문 숫자로 메우지 않는다)", async () => {
@@ -163,6 +278,17 @@ test("claude 실행: result 에 비용·사용량이 없으면 unpriced·사용�
   assert.deepEqual(r.cost, { usd: null, status: "unpriced" });
   assert.equal(r.usage, null);
   assert.equal(r.usageComplete, false);
+});
+
+test("reject: claude·codex 실행 — 사용량 칸에 입력·출력 토큰이 없으면 0 으로 지어내지 않고 사용량 모름(예산이 통과로 보지 않게)", async () => {
+  const c = (await claudeRun("usage-partial")).r;
+  assert.equal(c.outcome, "completed", c.error ?? "");
+  assert.equal(c.usage, null, `0 으로 지어냈다: ${JSON.stringify(c.usage)}`);
+  assert.equal(c.usageComplete, false);
+  const x = await codexRun("usage-partial");
+  assert.equal(x.outcome, "completed", x.error ?? "");
+  assert.equal(x.usage, null, `0 으로 지어냈다: ${JSON.stringify(x.usage)}`);
+  assert.equal(x.usageComplete, false);
 });
 
 test("reject: claude 실행 — 결과처럼 생긴 JSON 이 본문·stderr 에만 있으면 completed 가 아니고 비용·세션도 없다", async () => {
@@ -228,6 +354,72 @@ test("codex 실행: turn.completed 의 usage 만 읽고 비용은 unpriced, 세�
   assert.ok(u.in >= 8 && u.in <= 10, `in=${u.in}`);
   assert.ok(u.out >= 5 && u.out <= 6, `out=${u.out}`);
   assert.equal(mustHold(r), false);
+});
+
+test("reject: claude·codex 검진은 실행 파일을 찾아도 --version 이 실패하면(고장 난 래퍼) 통과가 아니다(NOT_RUNNABLE)", async () => {
+  const dir = tmpDir();
+  // 지워진 cli.js 를 부르는 낡은 npm 래퍼를 흉내 낸다 — 찾기는 되지만 무엇을 불러도 실패한다.
+  const broken = (name: string): string => {
+    if (process.platform === "win32") {
+      const p = join(dir, `${name}.cmd`);
+      writeFileSync(p, `@"${process.execPath}" "${join(dir, "no-such-cli.js")}" %*\r\n`);
+      return p;
+    }
+    const p = join(dir, name);
+    writeFileSync(p, `#!/bin/sh\nexec "${process.execPath}" "${join(dir, "no-such-cli.js")}" "$@"\n`, { mode: 0o755 });
+    return p;
+  };
+  for (const [adapter, kind] of [[claudeAdapter, "claude-code"], [codexAdapter, "codex"]] as const) {
+    const bad = await adapter.probe(profile({ kind, cli: broken(`broken-${kind}`) }), process.env);
+    assert.equal(bad.status, "fail", kind);
+    assert.equal(bad.checks[0]?.code, "NOT_RUNNABLE", kind);
+    const good = await adapter.probe(profile({ kind, cli: fakeCli(dir, kind === "codex" ? "codex" : "claude") }), process.env);
+    assert.equal(good.status, "pass", kind);
+    assert.match(good.checks[0]?.message ?? "", /9\.9\.9/, kind);
+  }
+});
+
+test("claude 사용량: modelUsage(보조 모델 몫까지)가 있으면 칸마다 큰 쪽, 모양이 이상하면 모름", () => {
+  const base = { in: 10, out: 20, cacheRead: 3, cacheWrite: 4 };
+  assert.deepEqual(withModelUsage(base, undefined), base);
+  const mu = {
+    "claude-haiku-5-5": { inputTokens: 10, outputTokens: 20, cacheReadInputTokens: 3, cacheCreationInputTokens: 4 },
+    "claude-sonnet-5-5": { inputTokens: 7, outputTokens: 1, cacheReadInputTokens: 0, cacheCreationInputTokens: 9 },
+  };
+  assert.deepEqual(withModelUsage(base, mu), { in: 17, out: 21, cacheRead: 3, cacheWrite: 13 });
+  for (const bad of [null, [], { m: null }, { m: { inputTokens: 1, outputTokens: 1, cacheReadInputTokens: 0 } }, { m: { inputTokens: -1, outputTokens: 1, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 } }])
+    assert.equal(withModelUsage(base, bad), null, JSON.stringify(bad));
+  assert.equal(withModelUsage(null, mu), null);
+});
+
+const runCodex = (cwd: string, mode: string): Promise<BrainRun> => codexAdapter.run(profile({ kind: "codex", cli: fakeCli(cwd, "codex") }), { prompt: `MODE=${mode}`, cwd }, process.env);
+
+test("codex 실행: 사용자 MCP 서버를 하나씩 끄고 앱·플러그인·컴퓨터 제어를 끈 뒤 exec 한다(이 판에 없는 기능 이름은 넣지 않는다)", async () => {
+  const cwd = tmpDir();
+  const r = await runCodex(cwd, "ok");
+  assert.equal(r.outcome, "completed");
+  const argv = readSeen(cwd).argv;
+  const ex = argv.indexOf("exec");
+  assert.ok(ex > 0, "격리 인자가 exec 앞에 없다");
+  const head = argv.slice(0, ex);
+  for (const n of ["node_repl", "cua_repl"]) assert.ok(head.join(" ").includes(`-c mcp_servers.${n}.enabled=false`), n);
+  for (const f of ["apps", "plugins", "computer_use"]) assert.ok(head.join(" ").includes(`--disable ${f}`), f);
+  assert.equal(head.includes("browser_use"), false, "이 판에 없는 기능 이름을 넣었다");
+  assert.ok(CODEX_DENY_FEATURES.includes("browser_use"));
+});
+
+test("reject: codex MCP 목록·기능 목록을 못 읽거나, 끄기가 먹지 않거나, 이름이 이상하면 두뇌를 돌리지 않는다(unavailable)", async () => {
+  for (const cfg of [{ failMcp: true }, { failFeatures: true }, { ignoreOverrides: true }, { servers: [{ name: "a;calc", enabled: true }] }, { servers: [{ name: "x" }] }]) {
+    const cwd = tmpDir();
+    writeFileSync(join(cwd, "codex-mcp.json"), JSON.stringify(cfg));
+    const r = await runCodex(cwd, "ok");
+    assert.equal(r.outcome, "unavailable", JSON.stringify(cfg));
+    assert.match(r.error ?? "", /MCP|기능 목록/, JSON.stringify(cfg));
+    assert.equal(existsSync(join(cwd, "seen.json")), false, `exec 를 불렀다: ${JSON.stringify(cfg)}`);
+  }
+  assert.equal(parseMcpList("{}"), null);
+  assert.equal(parseMcpList('[{"name":"a","enabled":"yes"}]'), null);
+  assert.deepEqual(parseMcpList('[{"name":"a","enabled":false,"transport":{}}]'), [{ name: "a", enabled: false }]);
 });
 
 test("codex 실행: item 의 error(설정 경고)는 실패로 보지 않는다", async () => {

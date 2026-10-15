@@ -1,19 +1,26 @@
 // 실행 장소 도구 건강검진 — docker·ssh 가 이 PC 에 있고 답하는지. 없는 도구를 "가능"으로 보이지 않는다(실패·시간 초과·이상한 답은 모두 사용 불가).
-// 실행과 같은 방법(셸 없이, PATH 에서만 찾은 실행 파일)으로 묻는다 — 검진은 되는데 실행은 못 하는 엇갈림이 없게. 결과는 표에 남겨 화면에 보인다.
+// 실행과 같은 방법(셸 없이, PATH 에서만 찾은 실행 파일, docker 는 같은 --context)으로 묻는다 — 검진은 되는데 실행은 못 하는 엇갈림이 없게. 결과는 표에 남겨 화면에 보인다.
+// 장소 검진(#41)은 그 장소만의 것도 본다: docker 는 그 context 의 엔진이 이 PC 인지(원격 엔진은 쓸 수 없음)·두뇌 네트워크가 열렸는지(경고),
+// ssh 는 그 호스트에 실제로 닿고 원격 저장소가 있는지(BatchMode — 암호를 묻지 않는다).
 import { tmpdir } from "node:os";
 import type { App } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { all, run } from "../core/db.ts";
 import { runArgv } from "../runner/proc.ts";
 import { childEnv } from "../runner/secrets.ts";
-import { type ExecLocation, ensureExec, getLocation } from "./store.ts";
+import { type DockerConfig, type ExecLocation, ensureExec, getLocation } from "./store.ts";
+import { contextInspectArgs, dockerHead, engineProblem, remoteWords, sshBase } from "./wrap.ts";
 
 export const EXEC_TOOLS = ["docker", "ssh"] as const;
 export type ExecTool = (typeof EXEC_TOOLS)[number];
 export type ToolDoctor = { tool: ExecTool; ok: boolean; version: string | null; reason: string | null; at: string };
-export type LocationDoctor = { location: string; kind: ExecLocation["kind"]; ok: boolean; reason: string | null; tool: ToolDoctor | null };
+/** warnings: 쓸 수는 있지만 사람이 알아야 하는 것(두뇌가 네트워크에 나감 등) — 화면·CLI 에 그대로 보인다. */
+export type LocationDoctor = { location: string; kind: ExecLocation["kind"]; ok: boolean; reason: string | null; tool: ToolDoctor | null; warnings: string[] };
 
 export const DOCTOR_TIMEOUT_SEC = 20;
+
+/** 두뇌가 바깥에 나가는 docker 장소의 경고 문구 — 목록·검진·CLI 가 같은 말을 쓴다. */
+export const BRIDGE_WARNING = "두뇌가 네트워크에 나감(bridge) — 두뇌 컨테이너가 바깥(모델 API·사내망·이 PC 에서 열린 포트 등)에 닿고 두뇌에게 허락한 모델 키가 안으로 간다. 격리 판정은 파일 기준이라 그대로이고, 검사는 늘 네트워크 없음";
 
 const firstLine = (s: string): string =>
   (s.split(/\r?\n/).find((l) => l.trim() !== "") ?? "")
@@ -21,11 +28,11 @@ const firstLine = (s: string): string =>
     .trim()
     .slice(0, 200);
 
-/** 도구 하나를 묻는다(20초 제한). docker 는 서버(데몬) 버전까지 받아야 사용 가능이다. */
-export async function checkTool(app: App, tool: ExecTool): Promise<ToolDoctor> {
+/** 도구 하나를 묻는다(20초 제한). docker 는 서버(데몬) 버전까지 받아야 사용 가능이다 — 늘 context 를 못 박는다(없으면 default = 이 PC). */
+export async function checkTool(app: App, tool: ExecTool, docker: Pick<DockerConfig, "context"> = { context: null }): Promise<ToolDoctor> {
   const at = (): string => app.now().toISOString();
   const env = childEnv(app.env);
-  const args = tool === "docker" ? ["version", "--format", "{{.Server.Version}}"] : ["-V"];
+  const args = tool === "docker" ? [...dockerHead(docker), "version", "--format", "{{.Server.Version}}"] : ["-V"];
   const r = await runArgv(tool, args, { cwd: tmpdir(), env, timeoutSec: DOCTOR_TIMEOUT_SEC, maxBytes: 64 * 1024 });
   const no = (reason: string): ToolDoctor => ({ tool, ok: false, version: null, reason, at: at() });
   if (!r.started) return no(`설치 안 됨 — ${tool} 를 PATH 에서 찾지 못했다`);
@@ -46,26 +53,63 @@ export async function checkTool(app: App, tool: ExecTool): Promise<ToolDoctor> {
   return { tool, ok: true, version: v, reason: null, at: at() };
 }
 
-/** 검진하고 결과를 남긴다. */
+/** 검진하고 결과를 남긴다(도구 표 — 이 PC 의 기본 엔진·ssh 클라이언트). */
 export async function doctorTool(app: App, tool: ExecTool, actor: string): Promise<ToolDoctor> {
   ensureExec(app);
   const d = await checkTool(app, tool);
-  run(
-    app.db,
-    "INSERT INTO exec_doctor (tool, ok, version, reason, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(tool) DO UPDATE SET ok = excluded.ok, version = excluded.version, reason = excluded.reason, at = excluded.at",
-    d.tool, d.ok ? 1 : 0, d.version, d.reason, d.at,
-  );
+  record(app, d);
   audit(app, actor, "exec.doctor", tool, { ok: d.ok });
   app.bus.emit("exec", {});
   return d;
 }
 
+function record(app: App, d: ToolDoctor): void {
+  run(
+    app.db,
+    "INSERT INTO exec_doctor (tool, ok, version, reason, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(tool) DO UPDATE SET ok = excluded.ok, version = excluded.version, reason = excluded.reason, at = excluded.at",
+    d.tool, d.ok ? 1 : 0, d.version, d.reason, d.at,
+  );
+}
+
+/** Orbit 이 docker CLI 에 넘기지 않는 데몬 환경 이름 — 있으면 사람이 헷갈리지 않게 알린다. */
+const IGNORED_DOCKER_ENV = ["DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY"];
+
 /** 실행 장소 하나의 검진 — local 은 늘 쓸 수 있다(이 PC). */
 export async function doctorLocation(app: App, key: string, actor: string): Promise<LocationDoctor> {
   const loc = getLocation(app, key);
-  if (loc.kind === "local") return { location: loc.name, kind: loc.kind, ok: true, reason: null, tool: null };
-  const tool = await doctorTool(app, loc.kind, actor);
-  return { location: loc.name, kind: loc.kind, ok: tool.ok, reason: tool.reason, tool };
+  if (loc.kind === "local") return { location: loc.name, kind: loc.kind, ok: true, reason: null, tool: null, warnings: [] };
+  ensureExec(app);
+  const env = childEnv(app.env);
+  const warnings: string[] = [];
+  let tool: ToolDoctor;
+  let reason: string | null = null;
+  if (loc.kind === "docker") {
+    // context 를 고른 장소는 그 엔진이 이 PC 인지 먼저 본다(엔진 메타데이터만 읽는 로컬 명령) — 원격 엔진이면 그쪽에 접속(version)하지도 않는다.
+    if (loc.config.context !== null) {
+      const r = await runArgv("docker", contextInspectArgs(loc.config.context), { cwd: tmpdir(), env, timeoutSec: DOCTOR_TIMEOUT_SEC, maxBytes: 64 * 1024 });
+      reason = !r.started ? "설치 안 됨 — docker 를 PATH 에서 찾지 못했다" : engineProblem(loc.config.context, { ok: !r.timedOut && r.exitCode === 0, stdout: r.stdout, stderr: r.stderr });
+    }
+    tool = reason === null ? await checkTool(app, "docker", loc.config) : { tool: "docker", ok: false, version: null, reason, at: app.now().toISOString() };
+    if (loc.config.context === null) record(app, tool); // 기본 엔진 검진만 도구 표에 남긴다(context 장소는 그 장소의 것)
+    if (loc.config.brainNetwork === "bridge") warnings.push(BRIDGE_WARNING);
+    const set = Object.keys(app.env).filter((k) => IGNORED_DOCKER_ENV.includes(k.toUpperCase()) && (app.env[k] ?? "") !== "");
+    if (set.length > 0) warnings.push(`데몬 환경의 ${set.join("·")} 는 docker 에 넘기지 않는다 — 다른 엔진을 쓰려면 이 장소의 context 칸에 그 이름을 적으세요(이 PC 엔진만 쓸 수 있다)`);
+  } else {
+    tool = await checkTool(app, "ssh");
+    record(app, tool);
+    warnings.push("격리 아님 — 두뇌만 원격에서 돌고 검사는 이 PC 에서 돈다");
+    if (tool.ok) {
+      // 원격에 실제로 닿고 원격 저장소가 있는가 — 위임 때와 같은 앞머리(BatchMode)·같은 말 규칙.
+      const r = await runArgv("ssh", [...sshBase(loc.config), "--", ...remoteWords(["git", "-C", loc.config.remoteRoot, "rev-parse", "--git-dir"])], { cwd: tmpdir(), env, timeoutSec: DOCTOR_TIMEOUT_SEC, maxBytes: 64 * 1024 });
+      if (!r.started || r.timedOut) reason = `원격이 ${DOCTOR_TIMEOUT_SEC}초 안에 답하지 않았다`;
+      else if (r.exitCode === 255) reason = `원격에 닿지 못했다 — ${firstLine(r.stderr) || "연결 실패"}`;
+      else if (r.exitCode !== 0) reason = `원격 저장소(${loc.config.remoteRoot})를 찾지 못했다 — ${firstLine(r.stderr) || `종료 코드 ${String(r.exitCode)}`}`;
+    }
+  }
+  const ok = tool.ok && reason === null;
+  audit(app, actor, "exec.doctor", loc.id, { ok, kind: loc.kind, ...(warnings.length > 0 ? { warnings: warnings.length } : {}) });
+  app.bus.emit("exec", {});
+  return { location: loc.name, kind: loc.kind, ok, reason: tool.ok ? reason : tool.reason, tool, warnings };
 }
 
 /** 마지막 검진 결과(검진하지 않은 도구는 null — 화면에 "아직 검진 안 함", 가능으로 보이지 않는다). */

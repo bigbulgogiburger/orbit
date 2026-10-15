@@ -8,8 +8,11 @@ import { EXIT, type Io, UsageError, parseArgs, str } from "./common.ts";
 import { registerCommand } from "./registry.ts";
 
 const USAGE = `  orbit exec list [--json]                        실행 장소 목록(local·ssh·docker)·격리 여부·마지막 검진
-  orbit exec add docker <이름> --image <이미지>    컨테이너(--network none) — 두뇌·검사 둘 다 이 PC 밖(격리)
+  orbit exec add docker <이름> --image <이미지> [--brain-network none|bridge] [--context <docker context>]
+                                                  컨테이너 — 검사는 늘 네트워크 없음(격리). bridge 면 두뇌만 바깥(모델 API)에 닿는다.
+                                                  context 가 없으면 이 PC 의 기본 엔진(default) — 원격 엔진 context 는 쓸 수 없다
   orbit exec add ssh <이름> --host <호스트> --root </원격/저장소> [--user u] [--port 22]   두뇌만 원격(격리 아님 · 검사는 이 PC)
+                                                  두뇌 프로필의 location 을 이 장소로 고른 두뇌가 원격 worktree 에서 돈다
   orbit exec rm <이름|id>                         지우기(프로젝트가 쓰는 중이면 거절)
   orbit exec doctor [이름|id]                     docker·ssh 가 이 PC 에 있고 답하는지(20초 제한)
   orbit exec use <프로젝트 id> <이름|local>       프로젝트의 실행 장소 고르기(사람이 터미널에서만)`;
@@ -23,12 +26,13 @@ function actorOf(): string {
 }
 
 const describe = (l: ExecLocation): string =>
-  l.kind === "docker" ? `docker ${l.config.image} (네트워크 없음)` : l.kind === "ssh" ? `ssh ${l.config.user === null ? "" : `${l.config.user}@`}${l.config.host}${l.config.port === null ? "" : `:${l.config.port}`} ${l.config.remoteRoot}` : "이 PC";
+  l.kind === "docker"
+    ? `docker ${l.config.image} (검사 네트워크 없음 · ${l.config.brainNetwork === "bridge" ? "두뇌 네트워크 나감(bridge)" : "두뇌 네트워크 없음"}${l.config.context === null ? "" : ` · context ${l.config.context}`})` : l.kind === "ssh" ? `ssh ${l.config.user === null ? "" : `${l.config.user}@`}${l.config.host}${l.config.port === null ? "" : `:${l.config.port}`} ${l.config.remoteRoot}` : "이 PC";
 const isolation = (l: ExecLocation): string => (l.isolated ? "격리" : l.kind === "ssh" ? "격리 아님 · 검사는 이 PC" : "격리 아님");
 
 async function execMain(sub: string | undefined, rest: readonly string[], io: Io, home: string): Promise<number> {
   if (sub === undefined || !["list", "add", "rm", "doctor", "use"].includes(sub)) throw new UsageError(`모르는 명령: exec ${sub ?? ""}`.trim());
-  const p = parseArgs(rest, { values: ["image", "host", "user", "port", "root"], bools: ["json"], maxPos: 2 });
+  const p = parseArgs(rest, { values: ["image", "host", "user", "port", "root", "brain-network", "context"], bools: ["json"], maxPos: 2 });
   const json = p.flags.json === true;
   const show = (value: unknown, text: string): void => io.out(json ? `${JSON.stringify(value, null, 2)}\n` : `${text}\n`);
   if ((sub === "add" || sub === "rm" || sub === "use") && io.interactive !== true) {
@@ -59,7 +63,7 @@ async function execMain(sub: string | undefined, rest: readonly string[], io: Io
         const name = need(1, "이름");
         const config =
           kind === "docker"
-            ? { image: str(p.flags.image) }
+            ? { image: str(p.flags.image), brainNetwork: str(p.flags["brain-network"]), context: str(p.flags.context) }
             : kind === "ssh"
               ? { host: str(p.flags.host), user: str(p.flags.user), port: str(p.flags.port), remoteRoot: str(p.flags.root) }
               : null;
@@ -77,7 +81,7 @@ async function execMain(sub: string | undefined, rest: readonly string[], io: Io
         const keys = p.pos[0] === undefined ? listLocations(app).filter((l) => l.kind !== "local").map((l) => l.name) : [p.pos[0]];
         const out = [];
         for (const k of keys) out.push(await doctorLocation(app, k, actorOf()));
-        show({ results: out }, out.length === 0 ? "검진할 장소가 없다(local 은 늘 이 PC)" : out.map((d) => `${d.location} [${d.kind}] ${d.ok ? `사용 가능${d.tool?.version ? ` (${d.tool.version})` : ""}` : `사용 불가 — ${d.reason ?? ""}`}`).join("\n"));
+        show({ results: out }, out.length === 0 ? "검진할 장소가 없다(local 은 늘 이 PC)" : out.map((d) => `${d.location} [${d.kind}] ${d.ok ? `사용 가능${d.tool?.version ? ` (${d.tool.version})` : ""}` : `사용 불가 — ${d.reason ?? ""}`}${d.warnings.map((w) => `\n  주의: ${w}`).join("")}`).join("\n"));
         return out.every((d) => d.ok) ? EXIT.ok : EXIT.notPass;
       }
       case "use": {

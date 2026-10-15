@@ -15,7 +15,15 @@ export type AgentProfile = {
   /** 부모 환경에서 에이전트에게 명시적으로 넘길 변수 이름(인증 키 등). 기본은 하나도 안 넘긴다. */
   env: string[];
   timeoutSec: number;
+  /**
+   * 답을 어떤 모양으로 읽는가. text = stdout 전체가 답(사용량 모름) · claude-json = `claude --output-format json` 결과 JSON 하나 ·
+   * codex-jsonl = `codex exec --json` 이벤트 줄들. 토큰·금액은 구조화 출력에서만 읽는다(자연어에서 긁지 않는다).
+   */
+  output: AgentOutput;
 };
+
+export const AGENT_OUTPUTS = ["text", "claude-json", "codex-jsonl"] as const;
+export type AgentOutput = (typeof AGENT_OUTPUTS)[number];
 
 export class AgentsError extends Error {}
 
@@ -28,15 +36,20 @@ const BARE_COMMAND = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,63}$/;
 const ENV_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
 
-/** 내장 프로파일. 읽기 전용 플래그는 기본값일 뿐이다(CLI 버전마다 다를 수 있다) — 틀리면 agents.json 으로 같은 이름을 덮어쓴다. */
+/**
+ * 내장 프로파일. 읽기 전용 플래그는 기본값일 뿐이다(CLI 버전마다 다를 수 있다) — 틀리면 agents.json 으로 같은 이름을 덮어쓴다.
+ * 구조화 출력 플래그(`--json`·`--output-format json`)는 사용량(토큰)을 알려고 붙인다 — 읽기 전용 플래그는 그대로다.
+ * 2026-10-15 실측: codex-cli 0.162.1 `exec --json` · Claude Code 2.1.300 `--output-format json`(빈 임시 폴더 + prompt.md, 둘 다 종료 0).
+ */
 export const BUILTIN_AGENTS: Readonly<Record<string, Omit<AgentProfile, "name">>> = {
-  codex: { cli: "codex", argv: ["exec", "--sandbox", "read-only", "--skip-git-repo-check"], model: null, env: [], timeoutSec: 900 },
+  codex: { cli: "codex", argv: ["exec", "--json", "--sandbox", "read-only", "--skip-git-repo-check"], model: null, env: [], timeoutSec: 900, output: "codex-jsonl" },
   claude: {
     cli: "claude",
-    argv: ["--allowedTools=Read", "--disallowedTools=Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch", "-p"],
+    argv: ["--allowedTools=Read", "--disallowedTools=Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch", "--output-format", "json", "-p"],
     model: null,
     env: [],
     timeoutSec: 900,
+    output: "claude-json",
   },
 };
 
@@ -56,7 +69,7 @@ function safeArg(v: unknown, where: string): string {
 function parseOne(name: string, v: unknown): AgentProfile {
   const where = `agents.${name}`;
   if (!isObj(v)) throw new AgentsError(`${where}: 객체여야 한다`);
-  onlyKeys(v, ["cli", "argv", "model", "env", "timeoutSec"], where);
+  onlyKeys(v, ["cli", "argv", "model", "env", "timeoutSec", "output"], where);
   const cli = safeArg(v.cli, `${where}.cli`);
   if (cli.startsWith("-")) throw new AgentsError(`${where}.cli: -로 시작할 수 없다`);
   if (/[\\/]/.test(cli) ? !isAbsolute(cli) : !BARE_COMMAND.test(cli)) {
@@ -79,7 +92,10 @@ function parseOne(name: string, v: unknown): AgentProfile {
   if (typeof timeoutSec !== "number" || !Number.isInteger(timeoutSec) || timeoutSec < 10 || timeoutSec > 3600) {
     throw new AgentsError(`${where}.timeoutSec: 10~3600 사이 정수여야 한다`);
   }
-  return { name, cli, argv, model: model as string | null, env, timeoutSec };
+  // 모양을 적지 않으면 평문(text) — 모르는 모양에서 사용량을 지어내지 않는다. 모르는 값은 거절한다.
+  const output = v.output ?? "text";
+  if (typeof output !== "string" || !(AGENT_OUTPUTS as readonly string[]).includes(output)) throw new AgentsError(`${where}.output: ${AGENT_OUTPUTS.join("·")} 중 하나여야 한다`);
+  return { name, cli, argv, model: model as string | null, env, timeoutSec, output: output as AgentOutput };
 }
 
 export type AgentsFile = { agents: AgentProfile[]; defaultName: string | null };

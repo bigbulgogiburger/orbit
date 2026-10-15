@@ -58,7 +58,7 @@ test("reject: 두뇌가 스스로 커밋해 HEAD 를 옮겼다 — 보류(brain-
   assert.equal(run.refs.receiptIds, undefined);
   assert.equal(refOf(w.dir, `refs/heads/orbit/${w.work.id}`), null, "두뇌 커밋이 섞인 후보를 ref 로 남겼다");
   assert.deepEqual(loadReceipts(storeFor(commonDir(w.dir))).receipts, []);
-  assert.deepEqual(leftoverWorktrees(w.dir), []);
+  assert.deepEqual(leftoverWorktrees(w), []);
 });
 
 test("reject: 확인 뒤 run 자리 잡기 덩어리 안에서 일감 version·에이전트 설정이 바뀌었으면 거절하고 run·체크아웃을 남기지 않는다", async () => {
