@@ -237,3 +237,19 @@ export async function runTickTasks(app: App, now: Date): Promise<{ name: string;
   }
   return failed;
 }
+
+// ── 바깥 변경(ORB-5) — 이 커밋이 바깥(PR·MR)에서 온 head 인가. tracker 모듈이 등록한다(사람이 받은 바깥 변경만 안다). ──
+// 등록이 없으면(기능이 안 붙음) 아는 바깥 변경도 없다 — 그때는 null.
+export type ExternalHead = { id: string; display: string };
+/** repoRoot: 저장소 이름표(첫 커밋) — 경로가 아니라 이름표로 본다(worktree·다른 사본에서 돌려도 같은 저장소다). */
+export type HeadRef = { repoRoot: string; commit: string; tree: string };
+type ExternalHeadCheck = (app: App, head: HeadRef) => ExternalHead | null;
+let externalHeadCheck: ExternalHeadCheck | null = null;
+
+export function registerExternalHead(fn: ExternalHeadCheck): void {
+  if (externalHeadCheck !== null) throw new Error("같은 이름의 바깥 변경 판별이 있다");
+  externalHeadCheck = fn;
+}
+
+/** 그 저장소의 이 head(커밋 또는 같은 tree)가 사람이 받은 바깥 변경이면 그 변경, 아니면 null. 판별이 던지면 그대로 던진다(모른 채 이 PC 코드로 치지 않게). */
+export const externalHeadOf = (app: App, head: HeadRef): ExternalHead | null => (externalHeadCheck === null ? null : externalHeadCheck(app, head));

@@ -192,6 +192,13 @@ test("통과: 호스트 칸 — 번호 있는 호스트·구버전 호스트 결
     completedAt: "2026-09-30T06:01:16Z",
   };
   assert.equal(parseCheckReceipt(r).provenance, "host-reported");
+  r.adapter = { host: "github", tool: "commit-status", context: "ci/jenkins", state: "success", updatedAt: "2026-10-16T01:02:03Z" };
+  assert.equal(parseCheckReceipt(r).adapter?.host, "github");
+  r.adapter = { host: "github", tool: "commit-status", context: "ci/jenkins", state: "unknown", updatedAt: "unknown" };
+  assert.equal(parseCheckReceipt(r).adapter?.host, "github");
+  // 남는 칸·모양이 다른 시각은 거절
+  assert.throws(() => parseCheckReceipt({ ...r, adapter: { host: "github", tool: "commit-status", context: "ci", state: "success", updatedAt: "어제" } }));
+  assert.throws(() => parseCheckReceipt({ ...r, adapter: { host: "github", tool: "commit-status", context: "ci", state: "success", updatedAt: "unknown", url: "x" } }));
 
   const a = answerReceived();
   a.channel = "host";

@@ -2,6 +2,7 @@
 // Orbit 에서 바꾼 상태는 트래커로 자동으로 보내지 않는다. 바깥 이슈 글은 자료라서 화면에는 글자로만 그린다.
 // GitLab 주소가 이 PC 밖 평문 http 면 '평문 http 허용'을 켠 트래커만 가져온다 — 켜졌으면 경고, 꺼진 채 http 면 "막힘"을 늘 보인다.
 // GitLab '기능 확인'(ORB-16)은 버전·API 판과 기능별 사용 가능 여부를 읽기만 해서 본다 — 모르는 것은 '모름'으로 두고, 옛 판이면 git 범위 경로만이라고 알린다.
+// 바깥 변경(PR·MR, ORB-5)은 트래커 줄 안에서 받는다 — 그 저장소의 것만, 읽기만(components/host-changes.tsx).
 import { useState } from "react";
 import { CloudDownload, ExternalLink, LockOpen, MessageSquarePlus, Stethoscope, Ticket, Trash2 } from "lucide-react";
 import { cn } from "cn";
@@ -10,6 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { SpecForm, type FormValues } from "@/components/spec-form";
 import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Tone, When } from "@/components/common";
+import { HostChanges } from "@/components/host-changes";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { api, del, enc, post } from "@/lib/api";
@@ -178,6 +180,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
       </div>
       {t.lastResult && t.lastResult.message !== "" && <p className={cn("text-xs break-words text-pretty", t.lastResult.status === "ok" ? "text-muted-foreground" : "text-bad")}>{t.lastResult.message}</p>}
       {t.kind === "gitlab" && <ProbeView p={t.lastProbe} />}
+      <HostChanges trackerId={t.id} kind={t.kind} onChange={onChange} />
       <div className="flex flex-wrap items-center gap-2">
         {t.kind === "gitlab" && (
           <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">

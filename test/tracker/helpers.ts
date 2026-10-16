@@ -35,6 +35,8 @@ export type FakeGh = {
   setFail: (code: number, stderr: string) => void;
   /** 이 저장소를 부를 때 gh 가 ms 만큼 늦게 답한다(겹치는 틱 재현). */
   setDelay: (repo: string, ms: number) => void;
+  /** 'gh api --method GET <경로>' 의 답(ORB-5) — 본문(JSON 값·글) 또는 {fail:{code, stderr}}. undefined 면 그 경로를 지운다(404). */
+  setApi: (path: string, body: unknown) => void;
   calls: () => { args: string[]; envKeys: string[] }[];
   comments: () => { number: number; repo: string; bodyFile: string; body: string }[];
 };
@@ -48,7 +50,7 @@ const lines = <T>(p: string): T[] => (existsSync(p) ? readFileSync(p, "utf8").sp
 /** 가짜 gh 를 둔 폴더와, 그 폴더를 PATH 맨 앞에 둔 환경. extraEnv 는 부모 환경에 더할 값(토큰이 자식에 안 가는지 볼 때). */
 export function fakeGh(extraEnv: Record<string, string> = {}): FakeGh {
   const dir = tmp("orbit-fake-gh-");
-  let state: { repos: Record<string, GhIssue[]>; fail?: { code: number; stderr: string }; delays?: Record<string, number> } = { repos: {} };
+  let state: { repos: Record<string, GhIssue[]>; fail?: { code: number; stderr: string }; delays?: Record<string, number>; api?: Record<string, unknown> } = { repos: {} };
   const save = (): void => writeFileSync(join(dir, "state.json"), JSON.stringify(state));
   save();
   if (process.platform === "win32") writeFileSync(join(dir, "gh.cmd"), `@"${process.execPath}" "${FAKE}" "${dir}" %*\r\n`);
@@ -69,6 +71,13 @@ export function fakeGh(extraEnv: Record<string, string> = {}): FakeGh {
     },
     setDelay: (repo, ms) => {
       state = { ...state, delays: { ...(state.delays ?? {}), [repo]: ms } };
+      save();
+    },
+    setApi: (path, body) => {
+      const api = { ...(state.api ?? {}) };
+      if (body === undefined) delete api[path];
+      else api[path] = body;
+      state = { ...state, api };
       save();
     },
     calls: () => lines(join(dir, "calls.jsonl")),

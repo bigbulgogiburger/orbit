@@ -11,14 +11,14 @@ import type { App } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { all, migrate, tx } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
-import { admit, checkWrapperFor, contextFor, registerPending } from "../core/hooks.ts";
+import { admit, checkWrapperFor, contextFor, externalHeadOf, registerPending } from "../core/hooks.ts";
 import { notify } from "../notify/notify.ts";
 import { type Agent, canWork, getAgent, leadOf } from "../org/agents.ts";
 import { getProject } from "../org/projects.ts";
 import { type Run, type RunRefs, type RunStatus, endRun, getRun, startRun, touchRun } from "../org/runs.ts";
 import { type WorkItem, type WorkStatus, checkoutWork, finishCheckout, getWork } from "../org/work.ts";
 import { runCheck } from "../runner/check.ts";
-import { commonDir, resolveCommit, tryGit } from "../runner/git.ts";
+import { commonDir, resolveCommit, treeOf, tryGit } from "../runner/git.ts";
 import { runReview } from "../runner/review.ts";
 import { type ReviewSpend, UNKNOWN_SPEND, addReviewSpend } from "../runner/review-output.ts";
 import { saveLog, storeFor } from "../runner/store.ts";
@@ -189,6 +189,9 @@ export function beginDelegate(app: App, i: DelegateInput): Started {
   const repo = repoFor(app, w0.projectId, i.repoRoot);
   const base = i.baseCommit ?? baseOf(repo);
   if (resolveCommit(repo.path, base) !== base) throw new OrbitError("HOLD", "base 커밋을 저장소에서 찾지 못했다");
+  // 사람이 받은 바깥 변경(PR·MR, ORB-5)의 코드 위에서는 위임하지 않는다 — 두뇌가 그 코드를 작업공간에서 돌릴 수 있고, 후보 검사도 그 코드를 돌린다.
+  const ext = externalHeadOf(app, { repoRoot: repo.root, commit: base, tree: treeOf(repo.path, base) });
+  if (ext !== null) throw new OrbitError("HOLD", `base 가 바깥 변경 ${ext.display} 의 코드다 — 위임은 바깥 코드 위에서 돌지 않는다(머지됐으면 그 바깥 변경을 '다시 읽기' 하세요)`);
   const branch = `orbit/${w0.id}`;
   const started = tx(app.db, (): { run: Run; hold: string | null } => {
     const w = getWork(app, w0.id);
@@ -387,7 +390,12 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
       return finish("held", "check-refused", "blocked", { summary: "실행 장소를 확인하지 못해 후보를 검사하지 않았다", error: clean((e as Error).message ?? String(e), 300) });
     }
     if (!pick.ok) return finish("held", `admission:${pick.code}`, "blocked", { summary: "검사 직전 무인 실행 조건이 바뀌어 후보를 검사하지 않았다", error: `${pick.code}: ${pick.reason}` });
-    const chk = await runCheck({ repoDir: c.repo.path, home: app.home, env: app.env, head: commit, base: c.base, now: app.now, wrap: pick.wrap });
+    // 후보가 바깥 변경의 코드(같은 tree)와 같으면 돌리지 않는다(ORB-5 — 시작 때 base 를 봤어도 검사 직전 같은 문을 다시 지난다).
+    const outside = (h: { repoRoot: string; commit: string; tree: string }) => {
+      const e = externalHeadOf(app, h);
+      return e === null ? null : { code: "EXTERNAL_HEAD" as const, message: `후보가 바깥 변경 ${e.display} 의 코드와 같다 — 위임 검사는 바깥 코드를 돌리지 않는다` };
+    };
+    const chk = await runCheck({ repoDir: c.repo.path, home: app.home, env: app.env, head: commit, base: c.base, now: app.now, wrap: pick.wrap, admit: outside });
     audit(app, c.actor, "delegate.check", c.runId, { outcome: chk.kind });
     app.bus.emit("receipt", { projectId: w.projectId });
     if (chk.kind === "refused") return finish("held", "check-refused", "blocked", { summary: "후보를 검사하지 못했다", error: `${chk.code}: ${chk.message}` });

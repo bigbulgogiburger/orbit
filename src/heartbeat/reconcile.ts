@@ -7,7 +7,7 @@ import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { one, run as dbRun, tx } from "../core/db.ts";
 import { OrbitError, optText } from "../core/errors.ts";
-import { admit, runTickTasks, workerOf } from "../core/hooks.ts";
+import { admit, externalHeadOf, runTickTasks, workerOf } from "../core/hooks.ts";
 import { notify } from "../notify/notify.ts";
 import { type Agent, canWork, getAgent, leadOf } from "../org/agents.ts";
 import { type Project, getProject, listProjects } from "../org/projects.ts";
@@ -306,6 +306,22 @@ async function doWatch(app: App, w: Wake): Promise<Done> {
   const actor = w.trigger === "human" && typeof t.by === "string" ? t.by : agent !== null ? `agent:${agent.id}` : "heartbeat";
   try {
     const c = await checkNow(app, repo.path, actor, { head: t.head, base: t.base });
+    if (c.outcome === "refused" && c.code === "EXTERNAL_HEAD") {
+      // 사람이 받은 바깥 변경(PR·MR, ORB-5)의 코드 — 자동 검사는 바깥 코드를 돌리지 않는다. 사람이 저장소 화면에서 확인하고 누를 수 있다.
+      const why = (c.message ?? "").replace(/^EXTERNAL_HEAD: /, "");
+      endRun(app, run.id, { status: "held", outcome: "external-head", summary: "바깥 변경 코드라 자동 검사하지 않았다", error: why.slice(0, 300) });
+      say(app, {
+        projectId: p.id,
+        kind: "heartbeat.watch",
+        severity: "warn",
+        title: `${p.name}: 바깥 변경 코드라 자동 검사하지 않았어요`,
+        body: `${t.branch} 의 새 커밋 ${t.head.slice(0, 12)}.\n${why}\n돌려도 되면 저장소 화면에서 확인하고 검사를 누르세요.`,
+        ref: `#/projects/${p.id}/repos/${repo.rootCommit}`,
+        dedupeKey: `hb:watch-external:${w.id}`,
+      });
+      finishWake(app, w.id, "skipped", { skipReason: "external_head", error: why, runId: run.id });
+      return { status: "skipped", reason: "external_head" };
+    }
     if (c.outcome === "refused") {
       if ((c.message ?? "").startsWith("SETUP_FAILED")) throw new Transient(c.message ?? "임시 책상을 못 만들었다");
       endRun(app, run.id, { status: "failed", outcome: "check-refused", summary: "검사를 시작하지 못했다", error: c.message ?? null });
@@ -428,6 +444,15 @@ async function doRoutine(app: App, w: Wake): Promise<Done> {
     }
   } else if (w.trigger === "auto" && estopState(app.home).on) return skip(app, w, "ESTOP", "모두 멈춤 중");
   const target = routineTarget(p);
+  if (r.kind === "custom" && target !== null) {
+    // 감시 가지 머리가 사람이 받은 바깥 변경(PR·MR, ORB-5)의 코드면 정책 명령을 돌리지 않는다 — 정기 점검은 사람이 그 head 를 믿는다고 확인할 수 없다.
+    const ext = externalHeadOf(app, { repoRoot: target.repo.rootCommit, commit: target.commit, tree: treeOf(target.repo.path, target.commit) });
+    if (ext !== null) {
+      const why = `${target.branch} 의 머리 ${target.commit.slice(0, 12)} 는 바깥 변경 ${ext.display} 의 코드다 — 정기 점검은 바깥 코드를 돌리지 않는다`;
+      say(app, { projectId: p.id, kind: "heartbeat.routine", severity: "warn", title: `${p.name}: 바깥 변경 코드라 정기 점검(정책 명령)을 건너뛰었어요`, body: why, ref: "#/heartbeat", dedupeKey: `hb:routine-external:${w.id}` });
+      return skip(app, w, "external_head", why);
+    }
+  }
   const run = startRun(app, { kind: "routine", agentId: w.agentId, projectId: p.id, leaseSec: RUN_LEASE_SEC, refs: { wakeId: w.id, routineId: r.id } });
   setWakeRun(app, w.id, run.id);
   try {

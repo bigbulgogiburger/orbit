@@ -23,6 +23,8 @@ export type HostEvidenceRef =
       completedAt: string | "unknown";
     }
   | { host: "github"; tool: "prtruth"; version: string; verdict: "PROVEN" | "FAILED" | "UNPROVEN" }
+  /** 옛 commit status API(Jenkins 등이 이 길로 보고한다). context = 보고한 쪽이 붙인 이름. */
+  | { host: "github"; tool: "commit-status"; context: string; state: string | "unknown"; updatedAt: string | "unknown" }
   | { host: "gitlab"; tool: "pipeline"; apiVersion: GitLabApiVersion; pipelineId: number | "unknown"; status: string | "unknown" }
   | { host: "gitlab"; tool: "commit-status"; apiVersion: GitLabApiVersion; name: string; status: string | "unknown" };
 
