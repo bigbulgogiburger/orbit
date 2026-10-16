@@ -1,0 +1,23 @@
+# UAT13 — 이벤트 루프 지연 전후(ORB-48 #3, 2026-10-16)
+# 방법: 배포 묶음 데몬(새 홈)에 실제 git 저장소 5개를 붙이고, 화면이 부르는 무거운 GET(지금 할 일 /api/attention · 카드 · 머지 게이트)을 쉬지 않고 보내는 동안
+#       인증·DB 없이 즉답하는 /healthz 의 왕복 시간을 20Hz 로 잰다 — healthz 가 늦으면 그만큼 데몬의 이벤트 루프가 막힌 것이다(다른 화면·SSE·CLI 도 같이 멈춤).
+# 고친 것: 카드 화면·머지 게이트 판정·지금 할 일의 저장소별 계산(동기 git 호출)을 worker_threads 일꾼에서 돌린다.
+# final 은 Codex 리뷰가 같은 PC 에서 돌던 중이라 무거운 요청 자체는 after 보다 느리다 — 보는 값은 healthz.
+
+## before — main 과 같은 코드(ORB-46 묶음 a393404) · 2026-10-15T22:42:16.445Z · 저장소 5개 · 20초씩
+  idle       healthz n=309 p50=4ms p99=50ms max=62ms
+  attention  healthz n=3 p50=13967ms p99=16261ms max=16261ms · 무거운 요청 n=2 p50=16320ms p99=16320ms
+  card       healthz n=9 p50=2476ms p99=3582ms max=3582ms · 무거운 요청 n=8 p50=2543ms p99=3584ms
+  merge-gate healthz n=5 p50=6199ms p99=6279ms max=6279ms · 무거운 요청 n=4 p50=6262ms p99=6281ms
+
+## after — ORB-48 첫 묶음(1라운드 리뷰 수정 전) · 2026-10-15T23:05:33.678Z · 저장소 5개 · 20초씩
+  idle       healthz n=319 p50=2ms p99=5ms max=14ms
+  attention  healthz n=320 p50=2ms p99=6ms max=11ms · 무거운 요청 n=10 p50=2182ms p99=2538ms
+  card       healthz n=321 p50=2ms p99=5ms max=7ms · 무거운 요청 n=23 p50=844ms p99=1715ms
+  merge-gate healthz n=319 p50=2ms p99=22ms max=37ms · 무거운 요청 n=8 p50=3008ms p99=4519ms
+
+## final — ORB-48 최종 묶음(5a6494c) · 2026-10-16T00:55:44.024Z · 저장소 5개 · 20초씩
+  idle       healthz n=335 p50=3ms p99=10ms max=34ms
+  attention  healthz n=333 p50=2ms p99=13ms max=64ms · 무거운 요청 n=6 p50=3726ms p99=4616ms
+  card       healthz n=333 p50=2ms p99=8ms max=10ms · 무거운 요청 n=13 p50=1557ms p99=2986ms
+  merge-gate healthz n=337 p50=2ms p99=5ms max=5ms · 무거운 요청 n=8 p50=2780ms p99=3381ms

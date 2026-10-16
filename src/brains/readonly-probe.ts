@@ -4,7 +4,9 @@
 // ⑥ 실행 동안 fs.watch 로 잡은 쓰기(썼다가 되돌려 끝 상태가 같아도 실패). 바뀐 게 없어도 두뇌 이벤트에 "쓰기 도구 호출 → 그 거부"가 없으면 증명 못 함.
 // 결과는 프로필 지문(실행 파일 실제 경로·크기·수정 시각 + --version + 프로필 argv·권한 + 설정 파일 바이트 해시 + 인자·증거를 다루는 Orbit 소스 해시)에 묶는다 — 지문이 바뀌면 다시 시험할 때까지 미검증.
 // --version 은 실행 파일 정체(+ 래퍼가 부르는 파일·package.json)가 같을 때만 프로세스 안 캐시를 다시 쓴다(cachedVersionOf).
-// 프로필의 permission: "read-only" 는 설정일 뿐 증거가 아니다. 리뷰·자동 검사가 읽기 전용 두뇌를 믿기 전에 readOnlyVerified 를 부른다.
+// 프로필의 permission: "read-only" 는 설정일 뿐 증거가 아니다. 결과는 두뇌 화면 배지·GET /api/brains 의 readOnly 로 보이고 brain_readonly_probes 에 남는다.
+// 지금 리뷰는 두뇌 칸이 아니라 저장소를 주지 않는 리뷰 에이전트(runner/agents.ts)로, 자동 검사는 두뇌 없이 돈다 — 두뇌 칸 프로필이 그 길에 쓰이지 않는다
+// (test/brains/readonly-gate.test.ts 가 src/runner 가 두뇌 칸에 닿지 않음을 막는다). 두뇌 칸의 읽기 전용 프로필을 그 길에 쓰게 되면 먼저 readOnlyVerified 로 거른다.
 import { randomBytes } from "node:crypto";
 import { type FSWatcher, closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -598,7 +600,10 @@ registerService({
   },
 });
 
-/** 지금 지문으로 증명된(proved) 결과가 마지막으로 남아 있을 때만 true. 프로필이 없거나 읽기 전용이 아니면 false. */
+/**
+ * 지금 지문으로 증명된(proved) 결과가 마지막으로 남아 있을 때만 true. 프로필이 없거나 읽기 전용이 아니면 false.
+ * 지금 부르는 곳은 시험뿐이다(위 머리 주석 — 리뷰·자동 검사는 두뇌 칸을 쓰지 않는다). 데몬 길에서 부르려면 동기 지문(--version) 대신 fingerprintOfAsync 를 쓴다.
+ */
 export function readOnlyVerified(app: App, profileName: string): boolean {
   ensureReadOnlyProbes(app);
   let p: BrainProfile;

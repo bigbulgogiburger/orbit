@@ -34,6 +34,8 @@ export type RunOptions = {
    * 감싼 실행에서는 연결 폴더(borrow)를 붙이지 않는다 — 장소 안에서 이 PC 폴더에 닿는 길을 만들지 않게.
    */
   wrap?: (c: { run: string; cwd: string }) => { cli: string; args: string[]; after?: () => Promise<string | null> };
+  /** 시험용: Windows 작업 개체 보조 프로세스 실행 파일(proc.ts runCommand). */
+  jobShell?: string;
 };
 
 export type RefusalCode = ContextCode | "NO_POLICY" | "BAD_POLICY" | "NO_BASE" | "SETUP_FAILED";
@@ -135,7 +137,8 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
     let placeProblem: string | null = null;
     for (const cmd of policy.commands) {
       if (opts.wrap === undefined) {
-        const r = await runCommand(cmd.run, wt, env, policy.timeoutSec, maxBytes);
+        const r = await runCommand(cmd.run, wt, env, policy.timeoutSec, maxBytes, { jobShell: opts.jobShell });
+        if (r.note !== undefined && !notes.includes(r.note)) notes.push(r.note);
         results.push({ cmd, r, version: toolVersion(cmd.run, env) });
         continue;
       }

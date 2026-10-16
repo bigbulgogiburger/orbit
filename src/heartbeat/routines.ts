@@ -295,7 +295,7 @@ export async function customCheck(app: App, repo: { path: string; rootCommit: st
     added = true;
     const r = await runCommand(cmd.run, wt, childEnv(app.env), timeoutSec, 1024 * 1024);
     const mask = (s: string): string => maskSecrets(s, secretValues(app.env));
-    const tail = mask(`${r.stdout}\n${r.stderr}`).trim().slice(-800);
+    const tail = mask(`${r.stdout}\n${r.stderr}${r.note === undefined ? "" : `\n[orbit] ${r.note}`}`).trim().slice(-800);
     if (!r.started) throw new Error(`명령을 시작하지 못했다: ${tail.slice(0, 200)}`);
     const ok = r.exitCode === 0 && !r.timedOut;
     return {

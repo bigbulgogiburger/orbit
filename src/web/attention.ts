@@ -3,11 +3,12 @@
 import { listApprovals } from "../approvals/approvals.ts";
 import type { App } from "../core/app.ts";
 import { listAgents } from "../org/agents.ts";
-import { type Person, canApprove, listProjects } from "../org/projects.ts";
+import { type Person, type Project, type ProjectRepo, canApprove, listProjects } from "../org/projects.ts";
 import { listRuns } from "../org/runs.ts";
 import { listWork } from "../org/work.ts";
 import { listNotifications } from "../notify/notify.ts";
 import { type CardState, cardState } from "./gitcards.ts";
+import { cardStateOff } from "./offload.ts";
 
 export type AttentionKind = "decide" | "apply" | "gap" | "blocked" | "alert";
 export type AttentionItem = {
@@ -38,12 +39,45 @@ function newestWatchCard(app: App, projectId: string, root: string): { head: str
 const MARK: Readonly<Record<AttentionKind, string>> = { decide: "◆ 결정", apply: "▲ 적용 대기", gap: "◇ 빈틈", blocked: "■ 막힘", alert: "● 알림" };
 const ORDER: readonly AttentionKind[] = ["decide", "apply", "gap", "blocked", "alert"];
 
-export function attention(app: App, person: Person): { items: AttentionItem[]; counts: Record<AttentionKind, number>; summary: { projects: number; running: number; agents: number } } {
+export type Attention = { items: AttentionItem[]; counts: Record<AttentionKind, number>; summary: { projects: number; running: number; agents: number } };
+/** 저장소 하나의 카드 상태 — 기본 범위(s)와, 범위가 다르면 하트비트 감시 카드(ws). */
+type RepoCards = { s: CardState; watch: { head: string; base: string } | null; ws: CardState | null };
+
+/** 감시 카드가 기본 범위와 같은 범위면 위에서 이미 보였다 — 따로 읽지 않는다. */
+const needsWatch = (s: CardState, watch: RepoCards["watch"]): watch is { head: string; base: string } =>
+  watch !== null && !(s.available && s.head === watch.head && s.base === watch.base);
+
+export function attention(app: App, person: Person): Attention {
+  return compose(app, person, listProjects(app), (p, r) => {
+    const s = cardState(app, r.path);
+    const watch = newestWatchCard(app, p.id, r.rootCommit);
+    return { s, watch, ws: needsWatch(s, watch) ? cardState(app, r.path, watch.head, watch.base) : null };
+  });
+}
+
+/**
+ * 같은 "지금 할 일"을, 저장소마다의 카드 계산(동기 git 이 많다)을 일꾼 스레드에서 나란히 돌려 만든다(ORB-48) — 데몬 이벤트 루프를 붙잡지 않는다.
+ * 카드 상태를 다 모은 뒤 attention 과 같은 조립(compose)으로 줄을 만든다.
+ */
+export async function attentionAsync(app: App, person: Person): Promise<Attention> {
+  const projects = listProjects(app);
+  const pairs = projects.flatMap((p) => p.repos.map((r) => ({ p, r })));
+  const got = await Promise.all(
+    pairs.map(async ({ p, r }): Promise<RepoCards> => {
+      const s = await cardStateOff(app, r.path);
+      const watch = newestWatchCard(app, p.id, r.rootCommit);
+      return { s, watch, ws: needsWatch(s, watch) ? await cardStateOff(app, r.path, watch.head, watch.base) : null };
+    }),
+  );
+  const byRepo = new Map(pairs.map(({ p, r }, i) => [`${p.id}\n${r.rootCommit}`, got[i] as RepoCards]));
+  return compose(app, person, projects, (p, r) => byRepo.get(`${p.id}\n${r.rootCommit}`) as RepoCards);
+}
+
+function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Project, r: ProjectRepo) => RepoCards): Attention {
   const items: AttentionItem[] = [];
   const push = (kind: AttentionKind, i: Omit<AttentionItem, "kind" | "mark">): void => {
     items.push({ kind, mark: MARK[kind], ...i });
   };
-  const projects = listProjects(app);
 
   for (const p of projects) {
     const mayDecide = canApprove(app, person.id, p.id);
@@ -64,16 +98,14 @@ export function attention(app: App, person: Person): { items: AttentionItem[]; c
     for (const r of p.repos) {
       const href = `#/projects/${p.id}/repos/${r.rootCommit}`;
       const title = `${p.name} · ${r.name}`;
-      const s = cardState(app, r.path);
+      const { s, watch, ws } = cardsOf(p, r);
       // 기본 범위를 못 읽어도(정책 오류 등) 하트비트 카드는 자기 범위로 따로 본다.
       if (!s.available) push("gap", { title, why: `변경을 읽지 못했다: ${s.reason ?? "?"}`, projectId: p.id, href, at: null });
       // 빈 변경(base = head — 기본 브랜치 위)에는 결정할 것이 없다.
       else if (s.base === undefined || s.base !== s.head) cardLines(s, title, href);
-      const watch = newestWatchCard(app, p.id, r.rootCommit);
       // 기본 범위와 같은 범위·같은 카드면 위에서 이미 보였다.
-      if (watch !== null && !(s.available && s.head === watch.head && s.base === watch.base)) {
-        const ws = cardState(app, r.path, watch.head, watch.base);
-        if (ws.available && !(s.available && ws.cardId === s.cardId)) cardLines(ws, `${title} · 커밋 ${watch.head.slice(0, 12)}`, `${href}?head=${watch.head}&base=${watch.base}`);
+      if (watch !== null && ws !== null && ws.available && !(s.available && ws.cardId === s.cardId)) {
+        cardLines(ws, `${title} · 커밋 ${watch.head.slice(0, 12)}`, `${href}?head=${watch.head}&base=${watch.base}`);
       }
     }
     for (const w of listWork(app, { projectId: p.id, status: "blocked", limit: 20 })) {

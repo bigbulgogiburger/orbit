@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runCheck } from "../../src/runner/check.ts";
-import { git } from "../../src/runner/git.ts";
+import { GitError, git } from "../../src/runner/git.ts";
 import { approveRepo } from "../../src/runner/repos.ts";
 import { runReview } from "../../src/runner/review.ts";
 
@@ -30,10 +30,36 @@ export function write(dir: string, files: Record<string, string>): void {
   }
 }
 
+/**
+ * 시험 저장소를 만들 때 git 이 새 개체 파일을 못 쓰는 일시 오류(ORB-48 — 전량 실행 부하에서 간헐적으로 "insufficient permission for adding an object").
+ * 이 PC 의 실시간 백신 감시가 새 파일 생성을 잠깐 막는 것으로 보인다(재현 못 함 — 가설). 판정이 아니라 준비(픽스처)만 다시 시도한다.
+ */
+const TRANSIENT_GIT = /insufficient permission for adding an object|failed to insert into database|unable to create temporary file/i;
+export const isTransientGitError = (e: unknown): boolean => e instanceof GitError && TRANSIENT_GIT.test(e.stderr);
+
+/** fn 을 일시 오류일 때만 attempts 번까지 다시 부른다. 다른 오류·마지막 실패는 그대로 던진다. 다시 부를 때마다 한 줄 남긴다. */
+export function retryTransient<T>(fn: () => T, o: { attempts?: number; sleep?: (ms: number) => void; log?: (s: string) => void } = {}): T {
+  const attempts = o.attempts ?? 3;
+  const sleep = o.sleep ?? ((ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms));
+  const log = o.log ?? ((s: string) => console.error(s));
+  for (let i = 1; ; i++) {
+    try {
+      return fn();
+    } catch (e) {
+      if (i >= attempts || !isTransientGitError(e)) throw e;
+      log(`[시험 준비] git 일시 오류 — ${i}/${attempts} 번째 뒤 다시: ${(e as GitError).stderr.split("\n")[0]}`);
+      sleep(200 * i);
+    }
+  }
+}
+
 export function commit(dir: string, files: Record<string, string>, message = "c"): string {
   write(dir, files);
-  git(dir, ["add", "-A"]);
-  git(dir, ["commit", "-q", "-m", message], { configs: IDENTITY });
+  // add·commit 은 다시 해도 같은 결과다 — 개체 쓰기가 실패하면 index·ref 를 바꾸기 전에 멈춘다.
+  retryTransient(() => {
+    git(dir, ["add", "-A"]);
+    git(dir, ["commit", "-q", "-m", message], { configs: IDENTITY });
+  });
   return git(dir, ["rev-parse", "HEAD"]).trim();
 }
 

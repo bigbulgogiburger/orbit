@@ -1,9 +1,9 @@
 // 머지 게이트 API(ORB-15) — 판정 보기는 누구나(읽기만), 병합·사람 검토 기록·지적 처리는 이 프로젝트의 결정 권한이 있는 세션의 사람만.
 // 병합 요청은 화면에 보인 판정 해시(seenGateHash)를 다시 보내야 한다 — 그 사이 판정이 바뀌었으면 409.
 import { OrbitError } from "../../core/errors.ts";
-import { mergeGate } from "../../merge/gate.ts";
 import { mergeNow, recordHumanReview, resolveFinding } from "../../merge/merge.ts";
 import { repoOf, safeRev } from "../gitcards.ts";
+import { mergeGateOff } from "../offload.ts";
 import { route } from "../router.ts";
 
 const AGENT = /^[a-z][a-z0-9_-]{0,31}$/;
@@ -25,7 +25,7 @@ const rangeOf = (src: { head?: unknown; base?: unknown; target?: unknown; agent?
 });
 
 route("GET", "/api/projects/:id/repos/:root/merge-gate", ({ app, params, query }) =>
-  mergeGate(app, { projectId: params.id as string, path: pathOf(app, params), ...rangeOf({ head: query.get("head"), base: query.get("base"), target: query.get("target"), agent: query.get("agent") }) }),
+  mergeGateOff(app, { projectId: params.id as string, path: pathOf(app, params), ...rangeOf({ head: query.get("head"), base: query.get("base"), target: query.get("target"), agent: query.get("agent") }) }),
 );
 
 route("POST", "/api/projects/:id/repos/:root/merge", ({ app, params, body, person }) =>
