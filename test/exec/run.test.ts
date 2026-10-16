@@ -569,6 +569,25 @@ test("reject: 두뇌가 끝난 뒤 검사 직전에 실행 장소를 못 읽으�
   assert.equal(runCalls(bin).length, 0, "실행 장소를 못 읽었는데 docker 를 불렀다");
 });
 
+test("reject: 위임 — 검사 직전 프로젝트 장소의 docker context 가 원격 엔진이면 이 PC·원격 어디서도 검사하지 않고 멈춘다(check-refused) · 엔진은 한 번만 묻는다(#59)", async () => {
+  const bin = fakeBin(["docker"], { docker: { contexts: { far: "ssh://dev@build.example.invalid" } } });
+  fakeBrainOnPath(bin.dir);
+  const { app, project } = checkWorld(bin, tapScript({ pass: 3 }));
+  createLocation(app, { kind: "docker", name: "far-box", config: { image: "node:22-bookworm", context: "far" } }, "test");
+  setProjectLocation(app, project.id, "far-box", "test");
+  saveBrain(app, { name: "here", kind: "claude-code", cli: "fake-claude", location: "local" }, "test");
+  createBudget(app, { scope: "global", metric: "runs", window: "month", unlimited: true }, "test");
+  createAgent(app, { name: "lead-far", projectId: project.id, role: "lead", brain: "here", reviewBrain: null, autoPickup: true, autoStart: false }, "test");
+  const work = createWork(app, { projectId: project.id, title: "한 줄 더하기", body: "MODE=ok" }, "test");
+  const r = await delegate(app, { workItemId: work.id, actor: "test", trigger: "human" });
+  assert.equal(r.outcome, "check-refused", `${r.outcome} ${r.hold ?? ""}`);
+  assert.ok(r.refs.commit, "두뇌가 끝나 후보 커밋까지 와야 한다(검사 직전 단계를 시험한다)");
+  assert.equal(r.refs.checkState, undefined, "원격 엔진인데 검사했다");
+  assert.match(JSON.stringify(r), /원격 docker 엔진/, "원격 엔진이라 멈췄다는 이유가 없다");
+  assert.equal(bin.calls().filter((c) => c.tool === "docker" && c.argv.includes("run")).length, 0, "원격 엔진에 검사 컨테이너를 띄웠다");
+  assert.equal(bin.calls().filter((c) => c.tool === "docker" && c.argv[0] === "context").length, 1, "엔진을 한 번만 묻지 않았다");
+});
+
 test("reject: 컨테이너·원격으로 감쌀 때 작업 폴더 경로는 그쪽 작업 폴더로 바꾸고, 옮기지 않은 이 PC 경로(작업공간 밖 지시 파일)는 넘기지 않고 HOLD", async () => {
   const work = brainDesk();
   const outside = join(tmp("orbit-exec-out-"), "task.txt");

@@ -393,6 +393,12 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
       return finish("held", "check-refused", "blocked", { summary: "실행 장소를 확인하지 못해 후보를 검사하지 않았다", error: clean((e as Error).message ?? String(e), 300) });
     }
     if (!pick.ok) return finish("held", `admission:${pick.code}`, "blocked", { summary: "검사 직전 무인 실행 조건이 바뀌어 후보를 검사하지 않았다", error: `${pick.code}: ${pick.reason}` });
+    // 장소를 지금 쓸 수 있는지(docker context 엔진 등)는 덩어리 밖에서 비동기로 본다 — 쓰기 잠금을 쥔 채 docker 를 기다리지 않게(#59).
+    try {
+      await pick.wrap?.prepare?.();
+    } catch (e) {
+      return finish("held", "check-refused", "blocked", { summary: "실행 장소를 확인하지 못해 후보를 검사하지 않았다", error: clean((e as Error).message ?? String(e), 300) });
+    }
     // 후보가 바깥 변경의 코드(같은 tree)와 같으면 돌리지 않는다(ORB-5 — 시작 때 base 를 봤어도 검사 직전 같은 문을 다시 지난다).
     const outside = (h: { repoRoot: string; commit: string; tree: string }) => {
       const e = externalHeadOf(app, h);

@@ -1,6 +1,6 @@
 // 셸 명령 실행 — 제한 시간·출력 상한·프로세스 트리 종료. 검사 러너(check.ts)와 AI 리뷰(review.ts)가 같이 쓴다.
 // runArgv 는 셸 없이 실행 파일 + 인자 배열로 띄운다(실행 장소 docker·ssh — 정책 명령을 이 PC 셸이 해석하지 않게, ORB-33).
-import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { LAUNCHER_ARGS, type LaunchMessage, launcherEnv, openJob, type WinJob } from "../brains/winjob.ts";
@@ -14,21 +14,33 @@ export type CommandOptions = { jobShell?: string; openBox?: typeof openJob };
 export const DEFAULT_MAX_OUTPUT = 16 * 1024 * 1024;
 /** 제한 시간이 지나 프로세스 트리를 끊은 뒤, close 를 기다려 주는 시간. */
 export const KILL_GRACE_MS = 2000;
-/** taskkill 자체가 멈춰도 기다리는 상한 — 유예 타이머는 그 전에 이미 걸려 있다. */
+/** taskkill 자체가 멈춰도 그 보조를 끝내는 상한 — 유예 타이머는 그 전에 이미 걸려 있다. */
 const TASKKILL_TIMEOUT_MS = 5000;
+/** 끊기가 끝난 뒤 자식의 exit 알림을 더 기다려 주는 시간 — 알림이 끊기 보조의 끝보다 조금 늦게 와도 "못 끊음"으로 보지 않게. */
+const EXIT_CONFIRM_MS = 1000;
+/** runArgv 가 시간 초과로 끊었는데 자식(docker·ssh 클라이언트 등)이 끝났음을 확인하지 못했을 때의 note(#59 r3). */
+export const UNCONFIRMED_KILL_NOTE = "시간 초과로 끊었지만 프로세스가 끝났는지 확인하지 못했다(끊기 보조가 실패했거나 상한에 걸렸다)";
 
-function killTree(child: ChildProcess): void {
+/**
+ * 트리를 끊는다 — 끊는 보조(taskkill)가 끝나면(상한 5초) 풀린다. 종료 보조 프로세스도 부모 환경(토큰·키)을 물려받지 않게 거른 환경으로 띄운다.
+ * 동기로 기다리지 않는다 — spawnSync 로 부르면 taskkill 이 도는 동안 이 스레드(데몬이면 다른 요청·SSE·하트비트 전체)가 멈췄다(#59, 이 PC 0.6~0.8초).
+ * 부르는 쪽은 유예가 지나도 이것이 풀린 뒤에 돌려준다 — 아직 살아 있는 자식(docker 클라이언트 등)보다 장소 정리가 먼저 돌지 않게(#59 r2).
+ */
+function killTree(child: ChildProcess): Promise<void> {
   const pid = child.pid;
-  if (pid === undefined) return;
-  // 종료 보조 프로세스도 부모 환경(토큰·키)을 물려받지 않게 거른 환경으로 띄운다.
-  if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true, env: childEnv(process.env), timeout: TASKKILL_TIMEOUT_MS });
-  else {
-    try {
-      process.kill(-pid, "SIGKILL");
-    } catch {
-      child.kill("SIGKILL");
-    }
+  if (pid === undefined) return Promise.resolve();
+  if (process.platform === "win32")
+    return new Promise((done) => {
+      const k = spawn("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true, env: childEnv(process.env), timeout: TASKKILL_TIMEOUT_MS, stdio: "ignore" });
+      k.on("error", () => done());
+      k.on("close", () => done());
+    });
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch {
+    child.kill("SIGKILL");
   }
+  return Promise.resolve();
 }
 
 /**
@@ -86,7 +98,7 @@ function runShell(cmd: string, cwd: string, env: Record<string, string>, timeout
         child.send(m, (e) => {
           if (e === null || e === undefined) return;
           stderr += `[orbit] 시작 신호를 보내지 못했다: ${e.message}\n`;
-          killTree(child);
+          void killTree(child);
         });
       });
     }
@@ -94,17 +106,17 @@ function runShell(cmd: string, cwd: string, env: Record<string, string>, timeout
     const timer = setTimeout(() => {
       timedOut = true;
       // 부모는 이미 끝났는데 남은 자식이 파이프를 쥐고 있으면 close 가 오지 않는다 — 짧은 유예 뒤 파이프를 끊고 돌려준다.
-      // 유예를 먼저 건다: 동기 taskkill 이 오래 걸려도(부하·멈춤) 유예가 늦게 시작되지 않게(Codex ORB-27 r14).
+      // 유예를 먼저 건다: taskkill 을 띄우는 순간이 오래 걸려도(부하·멈춤) 유예가 늦게 시작되지 않게(Codex ORB-27 r14).
+      // 유예가 지나도 끊기(상자·taskkill)가 끝난 뒤에 돌려준다(#59 r2).
+      let killed: Promise<void> = Promise.resolve();
       grace = setTimeout(() => {
-        child.stdout?.destroy();
-        child.stderr?.destroy();
-        finish({ started: true, exitCode: "unknown", stdout, stderr, timedOut: true });
-      }, KILL_GRACE_MS);
-      if (job !== null && inJob)
-        void job.kill().then((ok) => {
-          if (!ok) killTree(child);
+        void killed.then(() => {
+          child.stdout?.destroy();
+          child.stderr?.destroy();
+          finish({ started: true, exitCode: "unknown", stdout, stderr, timedOut: true });
         });
-      else killTree(child);
+      }, KILL_GRACE_MS);
+      killed = job !== null && inJob ? job.kill().then((ok) => (ok ? undefined : killTree(child))) : killTree(child);
     }, timeoutSec * 1000);
     const collect = (cur: string, d: string): string => {
       if (cur.length >= maxBytes) {
@@ -217,16 +229,32 @@ export function runArgv(cli: string, args: readonly string[], o: ArgvOptions): P
       });
       child.stdin.end(o.input);
     }
+    let exited = false;
+    const exitedSoon = (): Promise<boolean> =>
+      exited
+        ? Promise.resolve(true)
+        : new Promise((done) => {
+            const t = setTimeout(() => done(false), EXIT_CONFIRM_MS);
+            child.once("exit", () => {
+              clearTimeout(t);
+              done(true);
+            });
+          });
     let grace: NodeJS.Timeout | undefined;
     const timer = setTimeout(() => {
       timedOut = true;
-      // 유예를 먼저 건다 — 동기 taskkill 이 오래 걸려도 유예가 늦게 시작되지 않게.
+      // 유예를 먼저 건다 — taskkill 을 띄우는 순간이 오래 걸려도 유예가 늦게 시작되지 않게. 유예가 지나도 taskkill 이 끝난 뒤에 돌려준다 —
+      // 살아 있는 docker 클라이언트보다 컨테이너 정리(after)가 먼저 돌면 뒤늦게 생긴 컨테이너를 놓친다(#59 r2).
+      // 끊기 보조가 실패·상한으로 끝나 자식이 아직 살아 있을 수 있으면 note 로 알린다 — 부르는 쪽이 정리를 믿지 않게(#59 r3).
+      let killed: Promise<void> = Promise.resolve();
       grace = setTimeout(() => {
-        child.stdout?.destroy();
-        child.stderr?.destroy();
-        finish({ started: true, exitCode: "unknown", stderr, timedOut: true });
+        void killed.then(exitedSoon).then((ok) => {
+          child.stdout?.destroy();
+          child.stderr?.destroy();
+          finish({ started: true, exitCode: "unknown", stderr, timedOut: true, ...(ok ? {} : { note: UNCONFIRMED_KILL_NOTE }) });
+        });
       }, KILL_GRACE_MS);
-      killTree(child);
+      killed = killTree(child);
     }, o.timeoutSec * 1000);
     child.stdout?.on("data", (d: Buffer) => {
       if (outLen >= o.maxBytes) {
@@ -245,6 +273,9 @@ export function runArgv(cli: string, args: readonly string[], o: ArgvOptions): P
       }
       if (stderr.length + d.length > o.maxBytes) truncated = true;
       stderr += d.slice(0, o.maxBytes - stderr.length);
+    });
+    child.on("exit", () => {
+      exited = true;
     });
     child.on("error", (e) => {
       clearTimeout(timer);

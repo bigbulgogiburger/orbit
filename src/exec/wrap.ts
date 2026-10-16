@@ -8,7 +8,6 @@
 //  · ssh    — `ssh -o BatchMode=yes -T -o ForwardAgent=no -o ForwardX11=no -o ClearAllForwardings=yes [-p port] <user@host> -- env -C <원격 작업공간> <cli> <args…>` (두뇌만 원격).
 //    `cd <dir> && …` 대신 `env -C <dir>` 를 쓴다: `&&` 는 셸 메타문자라 안전 문자 규칙을 못 넘고, Windows 에서는 이 PC 의 cmd.exe 가 먼저 읽어
 //    명령을 이 PC 에서 돌려 버릴 수 있다(격리 거짓말). 원격 셸이 해석할 글자가 없으니 원격 인용도 필요 없다 — 원격 말은 remoteWords 한 곳에서만 검사한다.
-import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -165,16 +164,6 @@ export function engineProblem(context: string, r: { ok: boolean; stdout: string;
 }
 
 export const contextInspectArgs = (context: string): string[] => ["context", "inspect", context, "--format", "{{.Endpoints.docker.Host}}"];
-
-/**
- * 설정된 context 의 엔진이 이 PC 인지 지금 본다(동기 — 검사 감싸개용, 15초 제한). context 가 없으면(default) 묻지 않는다 — default 는 이 PC 다.
- * 엔진 메타데이터만 읽는 로컬 명령이라 데몬에 닿지 않는다.
- */
-export function engineProblemSync(cli: string, c: DockerConfig, env: Record<string, string>): string | null {
-  if (c.context === null) return null;
-  const r = spawnSync(cli, contextInspectArgs(c.context), { cwd: tmpdir(), env, encoding: "utf8", timeout: 15_000, windowsHide: true, shell: false });
-  return engineProblem(c.context, { ok: r.error === undefined && r.status === 0, stdout: r.stdout ?? "", stderr: `${r.stderr ?? ""}${r.error ? String(r.error) : ""}` });
-}
 
 /**
  * docker 장소의 검사 감싸개 — 정책 명령을 이 PC 셸 없이 `docker … run … <image> sh -c <명령>` 의 한 인자로 넘긴다(컨테이너 안 셸만 해석한다).

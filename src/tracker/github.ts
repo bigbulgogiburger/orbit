@@ -94,11 +94,13 @@ export function runGh(file: string, args: readonly string[], env: Record<string,
     let grace: NodeJS.Timeout | undefined;
     const timer = setTimeout(() => {
       timedOut = true;
-      killTree(child);
+      const killed = killTree(child);
       grace = setTimeout(() => {
-        child.stdout?.destroy();
-        child.stderr?.destroy();
-        done({ started: true, code: null });
+        void killed.then(() => {
+          child.stdout?.destroy();
+          child.stderr?.destroy();
+          done({ started: true, code: null });
+        });
       }, 2000);
     }, o.timeoutMs ?? TIMEOUT_MS);
     const take = (cur: string, d: string): string => {
