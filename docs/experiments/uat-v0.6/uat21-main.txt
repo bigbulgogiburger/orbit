@@ -1,0 +1,533 @@
+# UAT21 — #55(PR #57) 머지 뒤 main 배포 묶음 전체 다시 확인(2026-10-17)
+# 묶음: main 0555584 를 npm pack → sha256 0810b2ca1dc19ee4cb34f472125355ef8d8e432ebd965ba8c6a2bb946d6fb950
+#       화면은 npx --yes ./orbit-0.1.0.tgz 로, 레인·바깥 변경은 같은 타르볼을 푼 package/bin/orbit.mjs 로(의존성 0 — 같은 파일).
+# 왜: #55 가 검사·리뷰·위임·하트비트·실행 장소·카드 발급의 git 호출을 비동기·일꾼 스레드로 바꿨다 — 그 경로를 모두 다시 돈다.
+# 주의: 이 PC 는 다른 작업(다른 프로젝트 java 게이트·보안 프로그램)으로 CPU 50~100% 였다.
+
+## 1. 화면 20시나리오(Aside, 새 홈·포트 4798) — 1회차 — ✓149 ✕2
+### 화면 시나리오(전체 한 번에) 00:58:20
+=== ../uat5/s0-budget-first.js
+✓ 예산 화면: 미설정 경고가 보인다
+✓ 전체 · 실행 횟수 · 한 달 · 무제한으로 만들기(확인 창)
+✓ 미설정 경고가 사라진다
+콘솔 오류 0 []
+=== ../uat5/s1a-repo.js
+✓ 프로젝트 화면
+✓ 저장소 붙이기 대화상자 → 경로 입력·제출
+✓ 변경 화면으로
+✓ 검사 실행(확인 대화 상자)
+✓ AI 리뷰
+콘솔 오류 0 []
+=== ../uat5/s1b-card.js
+✓ 저장소 변경 화면으로
+✓ 결정 카드 받기
+콘솔 오류 0 []
+=== ../uat5/s2-answer.js
+✓ 홈 피드에 결정 요청
+✓ 결정하러 가기 → 카드
+✓ 승인(확인 창 → 승인(으)로 접수)
+✓ 홈 피드: 적용 대기로 바뀜
+✓ 적용하러 가기 → 적용(확인 창)
+콘솔 오류 0 []
+=== ../uat5/s3-expire.js
+✓ 홈 피드에 빈틈(검사 영수증 오래됨)
+✓ 살펴보기 → 저장소 화면: 검사·리뷰 오래됨 · 옛 승인은 이 변경에 효력 없음
+✓ 다시 검사(확인 창)
+✓ 새 변경의 결정 카드 받기 → 결정 대기
+콘솔 오류 0 []
+=== ../uat5/s4a-org.js
+✓ 조직도에서 담당 에이전트 만들기(대화상자)
+✓ 조직도에 보임
+✓ 프로젝트 머리: 누가 지켜보나 = uat-lead
+✓ 목표 만들기
+✓ 일감 만들기(목표 연결)
+✓ 일감 상세 → 막힘으로
+✓ 홈 피드: 막힘
+✓ 목표 진척: 막힘 1
+콘솔 오류 0 []
+=== ../uat5/s4b-unattended.js
+✓ 프로젝트: 이 PC 무인 실행 허용 요청 → 승인 카드로
+✓ 승인 접수(확인 창) → 적용 대기
+✓ 적용(확인 창) → 적용됨
+✓ 프로젝트: 무인 검사·위임 허용됨
+✓ 두뇌 검진: fake 사용 가능 · hermes 사용 불가
+콘솔 오류 0 []
+=== ../uat5/s5-theme.js
+✓ 밝게(테마 메뉴)
+✓ 어둡게(테마 메뉴)
+✓ 어둡게 #/approvals
+✓ 어둡게 #/work
+✓ 어둡게 #/goals
+✓ 어둡게 #/org
+✓ 어둡게 #/brains
+✓ 어둡게 #/budget
+✓ 어둡게 결정 카드 화면
+✓ 새로 읽어도 어둡게 유지(브라우저 저장)
+✓ 시스템 따라가기로 되돌림
+✓ 없는 화면
+콘솔 오류 0 []
+=== ../uat5/s12-delegate.js
+✓ 위임할 일감 만들기(할 일)
+✓ 일감 상세: 담당에게 맡기기 상자 · 보안 샌드박스 아님 안내
+✓ 맡기기(확인 창 → 맡기기) → 맡겼어요
+✓ 두뇌(fake) 후보 → 검사 → 결정 카드까지: 후보 준비됨
+✓ 일감: 검토 중 · 후보 커밋 · 결정 카드 링크
+✓ 실행 기록에 위임 run
+콘솔 오류 0 []
+=== ../uat5/s13a-review.js
+✓ 저장소 변경 화면
+✓ AI 리뷰를 지금 head 로(오래됐으면 다시)
+✕ 열린 필수 지적: 처리 이유를 적고 "수용"(확인 창 → 처리) Selector "main a:has-text("변경 보기"):nth(0)" not found
+=== ../uat5/s13b-merge.js
+✕ 저장소 변경 화면: 머지 게이트 "합쳐도 돼요" 글자 안 보임: 합쳐도 돼요
+=== ../uat5/s14-unknown-usage.js
+✓ 예산: uat-repo 프로젝트 토큰 · 한 달 · 한도 500000 만들기(확인 창)
+✓ 정책 카드: "사용량 모름 — 창 끝까지 못 셈"(AI 리뷰 run 은 사용량을 안 알려 준다)
+✓ 일감 만들고 맡기기 → 보류: 기다려도 안 풀림 · 창이 끝나는 때 · 알림만 안내
+✓ 예산: 그 토큰 정책 지우기(확인 창) — 뒤 시나리오가 막히지 않게
+콘솔 오류 0 []
+=== ../uat5/s6-budget.js
+✓ 예산 화면: 새 예산 정책 · 사건 · 이번 달 합계 · 비용 원장
+✓ 대상 후보 읽기(프로젝트·에이전트 목록)
+✓ 전체 정책 만들기: 실행 횟수 · 하루 · 한도 200
+✓ 정책 카드: 여유 · soft 80% 세로선 · 남음
+✓ 같은 범위·지표·창을 또 만들면 거절(토스트)
+✓ 프로젝트 정책 만들기: 토큰 · 한 달 · 한도 500000
+✓ 에이전트 정책 만들기: 금액(USD) · 하루 · 무제한(명시)
+✓ 한도 바꾸기: 200 → 300 (확인 창에 옛 값 → 새 값)
+✓ 에이전트 정책 지우기(확인 창)
+✓ 예산 화면 아래쪽: 사건 · 이번 달 합계 · 비용 원장이 그대로
+✓ 하트비트 화면: 누가 제어 중 · 최근 깨움 · 정기 점검 · 지금 한 바퀴
+✓ 누가 제어 중: 프로젝트 줄(링크)이 있고 담당 에이전트 또는 안내가 보임
+✓ 정기 점검 더하기: 의존성 · 일정 0 9 * * 1
+✓ 정기 점검 끄기 → 켜기(확인 창 없음: 의존성 종류)
+콘솔 오류 0 [] · 확인 필요(△) 0건 · 경과 84초/120초
+=== ../uat5/s7a-memory.js
+✓ 기억 화면: 기억 찾기 · 인계 문서 · 메모 남기기 · 색인 다시 만들기
+✓ 메모 남기기(메모) → 기억 목록에 보임
+✓ 메모 남기기(사실) → 기억 목록에 보임
+✓ 종류로 거르기: 사실만 → 전부
+✓ 낱말 찾기: "결제" → 결제 메모만 · 없는 낱말 → 못 찾았어요
+✓ 인계 문서: 새 판으로 남기기 → 판 N개 · 최신
+✓ 색인 다시 만들기(토스트)
+콘솔 오류 0 [] · 확인 필요(△) 0건 · 경과 40초/120초
+=== ../uat5/s7b-skills.js
+✓ 스킬 화면: 새 스킬 제안 · 위임 run 에서 스킬 만들기 · 탭 3개
+✓ 스킬 제안(uat-skill) → 승인 카드 화면으로 이동
+✓ 카드 답("켜기" 접수 → 효력 없음) → 적용 → 적용됨
+✓ 켜짐 탭에 uat-skill · 본문 보기(해시 경고 없음)
+✓ 끄기(확인 창) → 꺼짐 탭으로
+✓ 되돌리기(확인 창) → 제안 탭에 새 판
+✓ 제안 거두기(확인 창)
+콘솔 오류 0 [] · 확인 필요(△) 0건 · 경과 43초/120초
+=== ../uat5/s8-exec.js
+✓ 실행 장소 화면: 장소 · 프로젝트별 실행 장소 · 도구 검진 · 새 장소, local 은 늘 있음
+✓ 도구 검진 카드: docker·ssh 처음에는 "아직 검진 안 함"
+✓ 이름 규칙 위반(Bad_Name)은 거절 — 토스트
+✓ docker 장소 만들기(uat-box): 컨테이너 · 검사 네트워크 없음 · 격리
+✓ 검진 → "사용 불가" (장소 줄)
+✓ 도구 검진 카드(docker)에도 "사용 불가" — 다른 화면 갔다 오면 새로 읽음
+✓ ssh 탭 보기(만들지 않음): 호스트 · 원격 저장소 경로 · 격리 아님 안내 → docker 탭으로 복귀
+✓ 프로젝트별 실행 장소: 장소를 고르면 "바꾸기"가 켜지고, 확인 창에서 효과를 읽은 뒤 취소
+✓ uat-box 지우기(확인 창) → 줄이 사라짐
+콘솔 오류 0 [] · 확인 필요(△) 0건 · 경과 36초/120초
+=== ../uat5/s9-channels.js
+✓ 창구 화면: 창구 더하기(owner) · 안내(환경변수 이름으로 적음)
+✓ 새 창구 폼 보기: 종류 3가지 · Telegram 칸 · Slack 칸(만들지 않음)
+✓ 잘못된 비밀 이름(소문자)은 거절 — 토스트
+✓ webhook 창구 만들기(꺼짐): 이름 uat-hook · 주소 4799 · 서명 비밀 환경변수 이름
+✓ 켜기(확인 창: Webhook 로 나간다는 안내)
+✓ 시험 발송 토스트
+✓ 카드에 "시험 발송" 결과 줄이 생김(단추 말고 한 줄 더)
+✓ 시험 발송 → 결과 sent (수신기 4799 로 POST 1건)
+✓ 배송될 알림 만들기: 스킬 제안(uat-hook-skill) → 새 결정 카드 = 알림 1건
+✓ 배송 기록(API): 결정 카드 알림이 이 창구로 나감
+✓ 배송 기록 열기(화면): 제목 · 보냄 표시 · 오늘 N/20
+✓ 끄기(확인 창 없음) → 꺼짐
+콘솔 오류 0 [] · 확인 필요(△) 0건 · 경과 49초/120초
+=== ../uat7/s16-plain-http.js
+✓ 평문 http 주소로 만들기 — 허용 없이: 거절(토스트, 창구 안 생김)
+✓ 평문 http 허용 칸을 켜고 만들기 → 배지 "평문 http(허용됨 — 암호화 없이 나감)"
+✓ 허용 끄기 → 배지 "평문 http 막힘(보내지 않음)" (API plainHttp=blocked)
+✓ 막힌 채 시험 발송 → failed + 평문 http 이유(바깥으로 나가지 않음)
+✓ 허용하기 → 확인 창(감사 기록 안내) → 허용됨
+✓ 정리: 끄고 지우기(확인 창)
+콘솔 오류 0 [] · 확인 필요(△) 0건 · 경과 39초/120초
+=== ../uat5/s10-trackers-sism.js
+✓ 트래커 화면: 붙은 트래커 · 트래커 붙이기 · 권한 문구
+✓ 붙은 트래커가 없으면 빈 화면 문구
+✓ GitHub 폼: 저장소(owner/name) · gh 로그인을 쓰고 Orbit 은 토큰을 안 받는다는 안내
+✓ GitHub 저장소 모양이 틀리면 거절(토스트) — 붙지 않고 바깥 호출도 없음
+✓ GitLab 폼: 주소 · 프로젝트 경로 · 토큰 환경변수 이름(전체 owner 만 정함) 안내
+✓ GitLab 주소 모양이 틀리면(ftp://) 거절(토스트) — 바깥 호출 없음
+✓ 거절된 입력은 목록에 남지 않음
+✓ SI/SM 화면: 탭 5개(요청·고객사·SLA·공수·보고서) · 설명
+✓ SLA 정책 더하기(uat-sla, 24시간 계산, 기본 목표 시간)
+✓ 고객사 더하기(uat-customer, SLA = uat-sla)
+✓ 프로젝트 잇기: 첫 프로젝트 → uat-customer (확인 창)
+✓ 요청 받기(P2 장애) → 열린 요청에 응답·해결 기한이 붙어 보임
+✓ 첫 응답 기록(확인 창) → 응답이 "지킴"
+✓ 공수 적기(90분) → 미확정 1시간 30분
+✓ 확정 카드 받기(확인 창) → 승인 카드 화면
+✓ 자기 확정 금지: 내가 적은 공수 카드를 내가 "확정"하면 거절(토스트), 카드는 열린 채
+✓ 보고서 탭: 월간 운영 보고서 미리보기 · 준수율 · 공수 · 요청 목록
+✓ Markdown 내려받기(파일 받기 이벤트)
+콘솔 오류 0 [] · 확인 필요(△) 0건 · 경과 49초/120초
+=== ../uat5/s11-tour.js
+✓ 화면 #/ (홈)
+✓ 화면 #/now (홈)
+✓ 화면 #/approvals · 승인 카드
+✓ 화면 #/projects · 프로젝트
+✓ 화면 #/work · 일감
+✓ 화면 #/goals · 목표
+✓ 화면 #/sism · SI/SM
+✓ 화면 #/org · 에이전트·조직도
+✓ 화면 #/runs · 실행 기록
+✓ 화면 #/heartbeat · 하트비트
+✓ 화면 #/brains · 두뇌
+✓ 화면 #/settings · 사람·기록
+✓ 화면 #/budget · 예산
+✓ 화면 #/memory · 기억
+✓ 화면 #/skills · 스킬
+✓ 화면 #/exec · 실행 장소
+✓ 화면 #/channels · 창구
+✓ 화면 #/trackers · 트래커
+✓ 조직도에서 첫 에이전트를 눌러 /agents/:id 로
+✓ 순회 전체에서 콘솔 오류 0
+콘솔 오류 0 [] · 확인 필요(△) 0건 · 경과 89초/120초
+UAT_FAIL=1
+### 끝 01:20:09
+
+## 1-2. s13a·s13b 다시(같은 홈, 시나리오 경쟁 조건 고친 뒤) — ✓6 ✕0
+### 01:21:15
+=== ../uat5/s13a-review.js
+✓ 저장소 변경 화면
+✓ AI 리뷰를 지금 head 로(오래됐으면 다시)
+✓ 열린 필수 지적: 처리 이유를 적고 "수용"(확인 창 → 처리)
+✓ 카드: 효력 있는 승인이 없으면 받기 → 승인 접수 → 적용
+콘솔 오류 0 []
+=== ../uat5/s13b-merge.js
+✓ 저장소 변경 화면: 머지 게이트 "합쳐도 돼요"
+✓ 병합(확인 창 → 병합) → 병합했어요
+콘솔 오류 0 []
+UAT_FAIL=0
+### 끝 01:23:49
+
+## 2. auto 레인(하트비트 감시·자동 검사·정기 점검·위임, 포트 4812) — ✓56 ✕0
+### UAT12 auto 레인 — 시작 2026-10-17 01:25:26 · 묶음 0.1.0 · 홈 D:/orbit-uat21/auto/home · 포트 4812
+=== #12 격리 장소도 허용 카드도 없는 프로젝트에 새 커밋 (2s) ===
+✓ #12 틱 결과: 깨움이 skipped(no_isolated_executor) — [{"wakeId":"wake-mvb6iqaa-6fdf2356","projectId":"prj-mvb6im3a-5e8494e0","work":"watch","status":"skipped","reason":"no_isolated_executor"}]
+✓ #12 /api/heartbeat 의 깨움 기록에 이유 — status=skipped skipReason=no_isolated_executor error="격리 실행 장소도, 적용된 무인 로컬 실행 허용 카드도 없다 — 검사는 사람이 누르세요"
+✓ #12 orbit heartbeat status(글)에 건너뜀 이유·무인 안 됨 — "2026-10-16T16:25:42.034Z  [skipped] change/watch main 에 새 커밋 2ce028c1a3a5 — 건너뜀: no_isolated_executor" · auto-무인검사: 담당 hb-lead · 무인 안 됨
+✓ #12 하트비트 화면 API 프로젝트 줄: 무인 안 됨 + 이유 — {"ok":false,"isolated":false,"allowLocal":false,"reason":"격리 실행 장소도, 적용된 무인 로컬 실행 허용 카드도 없다 — 검사는 사람이 누르세요"}
+✓ #12 알림: 변경 감지 + 검사는 사람이 + 이유 — [warn] auto-무인검사: 변경 감지 — 검사는 사람이 누르세요 / main 에 새 커밋 2ce028c1a3a5. ⏎ 격리 실행 장소도, 적용된 무인 로컬 실행 허용 카드도 없다 — 검사는 사람이 누르세요
+✓ #12 홈 '지금 할 일'(GET /api/attention)에 건너뜀이 보임 — {"kind":"alert","mark":"● 알림","title":"auto-무인검사: 변경 감지 — 검사는 사람이 누르세요","why":"main 에 새 커밋 2ce028c1a3a5.","projectId":"prj-mvb6im3a-5e8494e0","href":"#/projects/prj-mvb6im3a-5e8494e0/repos/b2e9bb26c682ef6597567b33a11019724ae09906","at":"2026-10-16T16:25:42.305Z"}
+✓ #12 검사 run·영수증 없음(검사를 건너뜀) — watch run 0개
+=== #3 무인 로컬 실행 허용 카드 → 하트비트 감지 → 검사·리뷰·결정 카드 (16s) ===
+✓ #3 허용 카드 발급(unattended-local) — apr-mvb6iuhl-6a0869de status=open 권장=hold 기한=2026-10-23T16:25:47.481Z
+✓ #3 허용 카드 승인 접수(적용 전) — status=answered answer=approve
+✓ #3 접수만 된 허용 카드로는 자동 검사 안 함 — [{"wakeId":"wake-mvb6ix19-d1923db4","projectId":"prj-mvb6im3a-5e8494e0","work":"watch","status":"skipped","reason":"no_isolated_executor"}]
+✓ #3 접수만 상태에서 검사 run 없음 — watch run 0개
+✓ #3 허용 카드 적용 — status=applied 결과="무인 로컬 실행을 켰다"
+✓ #3 적용 뒤 무인 실행 조건 — {"ok":true,"isolated":false,"allowLocal":true,"reason":"무인 로컬 실행 허용 카드가 적용됐다(격리 아님)"}
+✓ #3 새 커밋 → 틱 → 자동 검사 완료 — [{"wakeId":"wake-mvb6izlf-64a3d654","projectId":"prj-mvb6im3a-5e8494e0","work":"watch","status":"done","reason":"PASS"}] (20초)
+✓ #3 검사 영수증 — run run-mvb6j00h-22494e10 succeeded outcome=PASS 영수증=["rcpt-20261016162605-8049d6"] 요약="검사 [통과]"
+✓ #3 리뷰(fake 리뷰 에이전트, run kind review) — review run run-mvb6j8sf-e532ceb4 succeeded outcome=FINDINGS · reviewIds=["rev-20261016162609-d0717b"]
+✓ #3 결정 카드(그 변경의 카드) — card card-717fdb475acb v1 OPEN · 검사 [통과] · AI [지적] 지적 2(필수 1) · 권장 reject
+✓ #3 결정 카드가 '지금 할 일'에 뜸(기본 감시 main 에 커밋) — 지금 할 일(이 프로젝트) ["◆ 결정 auto-무인검사 · r1 · 커밋 9ca79b8a8cd8: 이 변경을 머지해도 되는지 정해 주세요 → #/projects/prj-mvb6im3a-5e8494e0/repos/b2e9bb26c682ef6597567b33a11019724ae09906?head=9ca79b8a8cd80053d9af002af6fbbc1475e4094d&base=c8cf17f11e7eb97537df53e2cb8b4893ec70afd9","● 알림 auto-무인검사: 변경 감지 — 검사는 사람이 누르세요: main 에 새 커밋 c8cf17f11e7e. → #/projects/prj-mvb6im3a-5e8494e0/repos/b2e9bb26c682ef6597567b33a11019724ae09906","● 알림 auto-무인검사: 변경 감지 — 검사는 사람이 누르세요: main 에 새 커밋 2ce028c1a3a5. → #/projects/prj-mvb6im3a-5e8494e0/repos/b2e9bb26c682ef6597567b33a11019724ae09906"] · 줄의 범위 카드=card-717fdb475acb · 하트비트 카드=card-717fdb475acb · 화면 기본 카드=card-f660c2d0629a(base 9ca79b8a…head 9ca79b8a)
+✓ #3 지금 할 일 줄의 범위로 하트비트 카드에 답·적용 — 머지 판정도 그 범위, 기본 카드에는 효력 안 감 — 답 200 {"cardId":"card-717fdb475acb","version":1,"answer":"approve"} · 적용 200 {"cardId":"card-717fdb475acb","version":1,"already":false} · 뒤 상태 v1 APPLIED applied=true answer=approve · 머지 판정 head=9ca79b8a base=c8cf17f1 결정={"cardId":"card-717fdb475acb","answer":"approve","effective":true} · 기본 카드=card-f660c2d0629a
+✓ #3(변형) 기능 브랜치를 꺼내 두고 커밋하면 그 카드가 '지금 할 일'에 뜸 — 틱 [{"wakeId":"wake-mvb6k1dh-740b8a7d","projectId":"prj-mvb6im3a-5e8494e0","work":"watch","status":"done","reason":"PASS"}] · 화면 기본 카드=card-f95b62fed17e 하트비트 카드=card-f95b62fed17e · 지금 할 일 ["◆ 결정 auto-무인검사 · r1: 이 변경을 머지해도 되는지 정해 주세요"]
+=== #14 orbit heartbeat estop on/off (92s) ===
+✓ #14 estop on → ORBIT_HOME/ESTOP 생김 — code=0 "모두 멈춤을 켰다 — 새 자동 실행을 시작하지 않는다" · status.estop={"on":true,"broken":false,"by":"cli:dhpyun","at":"2026-10-16T16:27:05.201Z","reason":"UAT14 시험 멈춤","problem":null}
+✓ #14 ESTOP 중 새 커밋 → 틱 → 새 자동 실행 없음 — 틱 estop=true 집음=0 결과=[] · watch run 2→2 · 깨움 queued
+✓ #14 웹(owner)에서 모두 멈춤 풀기 → ESTOP 파일 지워짐 — 200 {"on":false,"broken":false,"by":null,"at":null,"reason":null,"problem":null}
+✓ #14 끈 뒤 틱 → 멈춰 있던 깨움이 다시 돎 — [{"wakeId":"wake-mvb6klbs-bf01e113","projectId":"prj-mvb6im3a-5e8494e0","work":"watch","status":"done","reason":"PASS"}] · run run-mvb6knik-98a183ac succeeded PASS
+=== #33 ESTOP 파일 깨짐(빈 파일·JSON 아님·배열·폴더) (116s) ===
+✓ #33 빈 파일 → 멈춘 것으로 봄(새 자동 실행 없음, status 에 broken) — status.estop={"on":true,"broken":true,"by":null,"at":null,"reason":null,"problem":"ESTOP 파일을 읽지 못했다(멈춤으로 본다): Unexpected end of JSON input"} · 틱 estop=true 결과=[] · watch run 3→3
+✓ #33 JSON 아님 → 멈춘 것으로 봄(새 자동 실행 없음, status 에 broken) — status.estop={"on":true,"broken":true,"by":null,"at":null,"reason":null,"problem":"ESTOP 파일을 읽지 못했다(멈춤으로 본다): Unexpected token '멈', \"멈춰라 not json\" is not valid JSON"} · 틱 estop=true 결과=[] · watch run 3→3
+✓ #33 배열 → 멈춘 것으로 봄(새 자동 실행 없음, status 에 broken) — status.estop={"on":true,"broken":true,"by":null,"at":null,"reason":null,"problem":"ESTOP 파일을 읽지 못했다(멈춤으로 본다): JSON 객체가 아니다"} · 틱 estop=true 결과=[] · watch run 3→3
+✓ #33 폴더 → 멈춘 것으로 봄(새 자동 실행 없음, status 에 broken) — status.estop={"on":true,"broken":true,"by":null,"at":null,"reason":null,"problem":"ESTOP 파일을 읽지 못했다(멈춤으로 본다): EISDIR: illegal operation on a directory, read"} · 틱 estop=true 결과=[] · watch run 3→3
+✓ #33 깨진 ESTOP 을 지우면 다시 돎 — [{"wakeId":"wake-mvb6l26a-1d38da8c","projectId":"prj-mvb6im3a-5e8494e0","work":"watch","status":"done","reason":"PASS"}] · run succeeded PASS
+=== #5 일감 자동 집기 → 착수 카드 → 위임(fake 두뇌) (138s) ===
+✓ #5 하트비트 자동 집기 → delegate-start 카드 — 틱 [{"wakeId":"wake-mvb6lit7-54fda6aa","projectId":"prj-mvb6lhqv-a783d8d1","work":"pickup","status":"done","reason":"proposed"}] · 카드 apr-mvb6livz-1ccf7e15 open "auto-위임: 'pow 함수 추가' 을(를) dlg-lead 에게 맡길까요?"
+✓ #5 카드만 — 집혀 있기만 하고 착수 안 함 — 일감 todo checkout=null 위임 run 0
+✓ #5 카드 발급 뒤 일감을 고치면 카드 만료(적용 거절) — 일감 v2 · 답 접수 answered → 적용 409 {"error":{"code":"CONFLICT","message":"카드가 낡아 적용하지 않았다: 카드를 낸 뒤 일감이 바뀌었다","detail":{}}} · 카드 expired "카드를 낸 뒤 일감이 바뀌었다"
+✓ #5 고친 일감을 다시 집어 새 착수 카드 — 틱 [{"wakeId":"wake-mvb6ljm3-4a7f1a75","projectId":"prj-mvb6lhqv-a783d8d1","work":"pickup","status":"done","reason":"proposed"}] · 새 카드 apr-mvb6ljvo-fb517e04 v2 workVersion=2
+✓ #5 접수만 된 착수 카드 → 틱 → 착수 안 함 — 카드 answered · 위임 run 0 · 일감 todo · 대기열 []
+✓ #5 착수 카드 적용 → 대기열에 한 줄(아직 시작 안 함) — 카드 applied "착수 대기열에 넣었다 — 다음 하트비트 틱에 시작한다" · 대기열 [{"approvalId":"apr-mvb6ljvo-fb517e04","workItemId":"work-mvb6li7v-b4687077","agentId":"agt-mvb6li7p-8ee4a1db","at":"2026-10-16T16:27:57.013Z","claimedAt":null,"startedRunId":null,"result":null}]
+✓ #5 CLI 틱(orbit heartbeat tick)으로 착수한 위임이 끝까지 감 — run run-mvb6lnlj-1acbdf54 succeeded candidate
+✓ #5 적용된 카드로 위임(fake 두뇌, workspace-write) — run run-mvb6lnlj-1acbdf54 succeeded candidate trigger=human approval=apr-mvb6ljvo-fb517e04 요약="후보 47359ae19298 · 검사 PASS · 리뷰 있음 · 결정 카드 v1 — 후보 작업공간(worktree)은 보안 샌드박스가 아니다 — 두뇌는 내 OS 계정 권한으로 돈다"
+✓ #5 후보 tree 고정(Orbit 이 커밋, 브랜치 orbit/<일감>) — commit 47359ae19298 tree a524f837a757 부모=base 8fab30e71949 · Orbit <orbit@localhost> orbit: pow 함수 추가 |  |  ORBIT_FAKE.md | 8 ++++++++
+✓ #5 후보 검사·리뷰·결정 카드 — 검사 PASS 영수증 ["rcpt-20261016162806-49c541"] 리뷰 ["rev-20261016162808-82784e"] 카드 card-4046698a8775 OPEN · AI [지적] 지적 2
+✓ #5 일감은 검토 대기(in_review) — in_review 담당=agt-mvb6li7p-8ee4a1db
+=== #42 ESTOP 켠 상태에서 위임 완료 → 스킬 요약 run 입장 막힘 (161s) ===
+✓ #42 ESTOP 중 사람이 맡긴 위임 완료(사람 일은 ESTOP 이 막지 않음) — 맡김 running → run run-mvb6m1rl-f4ecb8a6 succeeded candidate 검사 PASS
+✓ #42 틱 → 스킬 요약 run(skill-summary)이 입장에서 막혀 HOLD + 이유 — run run-mvb6m9bc-e03e8b07 kind=skill-summary held outcome=ESTOP error="모두 멈춤(ESTOP) 중 — 새 자동 실행을 시작하지 않는다" sourceRunId=run-mvb6m1rl-f4ecb8a6
+✓ #42 스킬 화면 API: 요청이 held 와 이유 — {"runId":"run-mvb6m1rl-f4ecb8a6","projectId":"prj-mvb6lzym-e467c929","status":"held","trigger":"auto","summaryRunId":"run-mvb6m9bc-e03e8b07","skillId":null,"reason":"ESTOP: 모두 멈춤(ESTOP) 중 — 새 자동 실행을 시작하지 않는다","attempts":1,"requestedBy":"system","at":"2026-10-16T16:28:25.495Z","updatedAt":"2026-10-16…
+✓ #42 원래 위임 run 예약·원장 줄을 쓰지 않음(요약 run 이 자기 줄을 가짐) — 위임 줄 [{"run":"run-mvb6m1rl-f4ecb8a6","status":"unpriced","usd":null,"in":null}] · 요약 줄 [{"run":"run-mvb6m9bc-e03e8b07","status":"none","usd":null,"wallMs":9}]
+=== #35 일시 실패(임시 책상 만들기 실패) 재시도 (179s) ===
+✓ #35 재시도 직전 최신성 재확인(그 사이 새 커밋 → 옛 재시도는 superseded) — 재시도 wake-mvb6mha3-2f313abb skipped superseded "그 사이 더 새 변경이 왔다"
+✓ #35 재시도 시각(not_before) 전에는 집지 않음 — 틱 결과 [] · 재시도 queued
+✓ #35 라운드1: 일시 실패 → 30초(+흔들기) × 2 재시도 — 시도 ["0:failed/transient","1:failed/transient","2:failed/transient"] · 간격 ["34.2초","33.0초"] · 오류 "SETUP_FAILED: 임시 책상을 못 만들었다: fatal: could not create leading directories of '.git/worktree"
+✓ #35 라운드1: 재시도 소진(세 번째 뒤 더 다시 하지 않음) — 마지막 틱 {"wakeId":"wake-mvb6ofo7-0d246f68","projectId":"prj-mvb6md1w-fb05bf49","work":"watch","status":"failed","reason":"retries-exhausted"} · 알림 [warn] auto-재시도: 변경 검사가 끝나지 못했어요 · strikes=1 cooldownUntil=2026-10-16T16:31:46.820Z
+✓ #35 라운드2: 앞 소진 뒤 쿨다운 동안 자동 실행을 집지 않음 — strikes=1 cooldownUntil=2026-10-16T16:31:46.820Z · 깨움 queued
+✓ #35 라운드2: 일시 실패 → 30초(+흔들기) × 2 재시도 — 시도 ["0:failed/transient","1:failed/transient","2:failed/transient"] · 간격 ["33.4초","34.5초"] · 오류 "SETUP_FAILED: 임시 책상을 못 만들었다: fatal: could not create leading directories of '.git/worktree"
+✓ #35 라운드2: 재시도 소진(세 번째 뒤 더 다시 하지 않음) — 마지막 틱 {"wakeId":"wake-mvb6rel3-d2c903d0","projectId":"prj-mvb6md1w-fb05bf49","work":"watch","status":"failed","reason":"retries-exhausted"} · 알림 [warn] auto-재시도: 변경 검사가 끝나지 못했어요 · strikes=2 cooldownUntil=2026-10-16T16:35:09.354Z
+✓ #35 라운드3: 앞 소진 뒤 쿨다운 동안 자동 실행을 집지 않음 — strikes=2 cooldownUntil=2026-10-16T16:35:09.354Z · 깨움 queued
+✓ #35 라운드3: 일시 실패 → 30초(+흔들기) × 2 재시도 — 시도 ["0:failed/transient","1:failed/transient","2:failed/transient"] · 간격 ["31.0초","30.7초"] · 오류 "SETUP_FAILED: 임시 책상을 못 만들었다: fatal: could not create leading directories of '.git/worktree"
+✓ #35 라운드3: 재시도 소진(세 번째 뒤 더 다시 하지 않음) — 마지막 틱 {"wakeId":"wake-mvb6vqdz-6cd81fed","projectId":"prj-mvb6md1w-fb05bf49","work":"watch","status":"failed","reason":"retries-exhausted"} · 알림 [warn] auto-재시도: 변경 검사가 끝나지 못했어요 · strikes=3 cooldownUntil=2026-10-16T16:40:23.136Z
+✓ #35 재시도 소진이 연속되면 결정 카드(heartbeat-stuck)로 사람에게 — apr-mvb6wgyp-24466a27 "auto-재시도: rt-lead 이(가) 계속 막혔어요 — 다시 시도할까요?" · 선택지 ["다시 시도","멈춤"] · 본문 "같은 일이 연속 3번 끝나지 못했어요. 마지막 이유: 재시도 2번이 모두 실패: SETUP_FAILED: 임시 책상을 못 만들었다: fatal: could not create leading directories of '.git/worktrees/w': Not a directory"
+✓ #35 담당은 자동으로 바뀌지 않음(멈춤만) — 담당 rt-lead(agt-mvb6mdga-5f3201ab) → rt-lead(agt-mvb6mdga-5f3201ab) · 상태 active holds=["heartbeat-stuck"]
+### 데몬 내리기: 내렸다
+### 끝 2026-10-17 01:36:27
+
+## 3. memskill 레인(기억·스킬·인계·지시문, 포트 4815) — ✓49 ✕0
+### 준비 2026-10-17 01:25:30 — 패키지 0.1.0 · ORBIT_HOME=D:/orbit-uat21/memskill/home · 포트 4815
+### UAT12 memskill — 시작 2026-10-16T16:25:40.209Z · 데몬 http://127.0.0.1:4815 · 로그인 사람 dhpyun(owner)
+✓ [#7] fake 두뇌(scenario=fail)에게 맡긴 위임 run 이 보류로 끝남 — run run-mvb6iqtx-fab8b7dd status=held outcome=brain:failed error=시험용 두뇌가 실패를 보고했다
+✓ [#7] 기억 검색 '실패'(2글자 → LIKE)로 그 run 의 실패(failure) 기억을 찾음 — mem-mvb6ird4-60ebd00f [failure] "위임 보류 원인: 시험용 두뇌가 실패를 보고했다" ref=run-mvb6iqtx-fab8b7dd · mode=like
+✓ [#7] 기억 검색 '보고했다'(FTS) + 종류=실패 거르기로도 찾음 — mode=fts · 1건 · 찾음=true
+✓ [#7] 스킬 제안 → proposed + '스킬 켜기' 카드(open) — incident-triage v1 proposed · 카드 apr-mvb6is74-331ebaf9 skill-activate open
+✓ [#7] 승인 답 접수만으로는 켜지지 않음(접수 ≠ 적용) — skill=proposed · card=answered
+✓ [#7] 카드 적용 → 스킬 활성(파일이 판 폴더로, 해시 일치) — card=applied "스킬 incident-triage v1 을 켰다" · skill=active hashOk=true · 판 파일=true
+✓ [#7] 요약 원천 위임 run 이 성공·검사 통과 — run run-mvb6isr2-756204c3 succeeded candidate · 검사=PASS
+✓ [#7] 위임 run 에서 스킬 요약 → 제안(sourceRunId = 그 run, 별도 skill-summary run) — 사람 요청 → HTTP 200 outcome=proposed 요약 run=run-mvb6j8cp-5841f932 · 요약 run kind=skill-summary status=succeeded · 제안 skl-mvb6j9c8-fa8a5629
+✓ [#7] 요약 제안도 카드 승인·적용 뒤에만 활성 — auto-summary-ycr9vf v1 active · sourceRunId=run-mvb6isr2-756204c3
+✓ [#16] A 에서 '장애'(2글자) 검색 → A 메모를 찾음(LIKE 폴백) — mode=like · 2건 · A 메모 포함=true
+✓ [#16] A 검색에 B 프로젝트 기억은 안 나옴(LIKE) — B 메모 포함=false · 다른 프로젝트 줄=0
+✓ [#16] B 에서 '장애' 검색 → B 메모만 — 1건 · B 메모 포함=true · 다른 프로젝트 줄=0
+✓ [#16] FTS(3글자 이상) 경로도 프로젝트 범위 — B 본문 낱말을 A 에서 찾으면 0건, B 에서는 찾음 — A: mode=fts 0건 · B: 1건
+✓ [#16] B 에 '장애' 기억 56건 → 2글자 검색은 50건만 + truncated — mode=like · 50건 · truncated=true
+✓ [#16] FTS 검색('장애대응', 55건 해당)도 50건 + truncated — mode=fts · 50건 · truncated=true
+✓ [#16] B 에 56건을 넣은 뒤에도 A 의 '장애' 검색은 A 것만(잘림 없음) — 2건 · truncated=false · 다른 프로젝트 줄=0
+✓ [#16] CLI `orbit memory search 장애` 가 '일부만 찾았다'(잘랐다) 를 보임 — 종료 0 · 줄 0개 · 끝줄 "(일부만 찾았다 — 상한에 닿았다. 질의를 좁혀 보세요)"
+✓ [#16] 화면 묶음(web/assets)에 잘림 안내 글(일부만 찾았어요 — 상한…)이 있음(코드 확인) — 일부만 찾았어요=true
+✓ [#20] (a) 승인 답 뒤 제안 파일 바이트를 바꾸면 적용이 만료 — HTTP 409 "카드가 낡아 적용하지 않았다: 제안 파일이 사람이 본 것과 다르다(바뀌었거나 없다)" · 카드=expired reason="제안 파일이 사람이 본 것과 다르다(바뀌었거나 없다)" · 스킬=proposed
+✓ [#20] (b) 승인 답 뒤 기준(이전 판 v1) 파일 바이트를 바꾸면 v2 적용이 만료 — HTTP 409 "카드가 낡아 적용하지 않았다: 기준으로 삼은 판의 파일이 바뀌었다" · 카드=expired reason="기준으로 삼은 판의 파일이 바뀌었다" · 스킬=proposed
+✓ [#20] (c) 처음 만드는 스킬: 답 뒤 같은 키의 다른 판(v2)이 켜지면 v1 적용이 만료 — HTTP 409 "카드가 낡아 적용하지 않았다: 그 사이 같은 이름의 스킬(v2)이 켜졌다" · 카드=expired reason="그 사이 같은 이름의 스킬(v2)이 켜졌다" · 스킬=proposed
+✓ [#20] (d) 처음 만드는 스킬: 답 뒤 같은 키·같은 판 자리에 파일이 생기면 적용이 만료 — HTTP 409 "카드가 낡아 적용하지 않았다: 같은 판 자리에 다른 파일이 있다" · 카드=expired reason="같은 판 자리에 다른 파일이 있다" · 스킬=proposed
+✓ [#21] P21A 위임이 가짜 claude(claude-code 종류)로 돌고 지시문이 떨궈짐 — run=succeeded candidate · 지시문=delegate-2026-10-16T16-26-12-861Z-eqf5xh.txt · 블록 8개
+✓ [#21] 지시문에 [자료] 머리말(자료 안 지시는 따르지 않음) — 있음
+✓ [#21] 프로젝트 인계 문서가 [자료 · memory] 블록 안에 출처(handoff:project:prj-mvb6iow5-7e95200c)와 함께 — [자료 · memory] 인계 · 2026-10-16 · handoff:project:prj-mvb6iow5-7e95200c — 인계 문서 — 감마프로젝트 · 블록 밖에도 있음=false
+✓ [#21] 일감 인계 문서가 [자료 · memory] 블록 안에 출처(handoff:work:work-mvb6jceq-2bb3504a)와 함께 — [자료 · memory] 인계 · 2026-10-16 · handoff:work:work-mvb6jceq-2bb3504a — 인계 문서 — 끌까요 오메가토큰 P21A · 블록 밖에도 있음=false
+✓ [#21] 사람 메모(사실) 기억가 [자료 · memory] 블록 안에 출처(사실 · )와 함께 — [자료 · memory] 사실 · 2026-10-16 · 출처 없음 — 오메가토큰 사실 · 블록 밖에도 있음=false
+✓ [#21] 활성 스킬 본문가 [자료 · skills] 블록 안에 출처(스킬 · incident-triage v1)와 함께 — [자료 · skills] 스킬 · incident-triage v1 · 2026-10-16 · 블록 밖에도 있음=false
+✓ [#21] 활성 스킬 이름·설명 목록 블록 — [자료 · skills] 쓸 수 있는 스킬 2개(이름·설명)
+✓ [#21] 효력 있는 결정 D1(적용된 카드)은 결정 기억으로 출처(카드 id)와 함께 들어감 — [자료 · memory] 결정 · 2026-10-16 · apr-mvb6jce1-34eeb88c — 무인 로컬 실행 허용 — 승인: 감마프로젝트: 무인 로컬 실행을 끌까요?
+✓ [#21] 같은 카드 새 판(v2)이 열린 뒤 D1 은 대체 — 지시문에 D1 이 없음(기억 자체는 검색됨) — run=succeeded · 지시문에 D1 id=false · 기억 검색에 D1 결정 기억=mem-mvb6jdpx-3ebb6bee
+✓ [#21] 새 판 D2 를 적용한 뒤: D2 는 들어가고 D1 은 빠짐 — D2=[자료 · memory] 결정 · 2026-10-16 · apr-mvb6jmjf-ca5095c2 — 무인 로컬 실행 허용 — 승인: 감마프로젝트: 무인 로컬 실행을 끌까요? · D1 id 있음=false
+✓ [#21] 만료된 '무인 로컬 실행 허용' 켜기 카드는 결정 기억이 되지 않고 지시문에도 없음 — 카드=expired · 지시문에 흔적=false · 결정 기억 0건
+✓ [#31] (기준) v2 활성: 스킬 블록에 deploy-check v2 본문, v1 본문은 스킬 블록에 없음 — [자료 · skills] 쓸 수 있는 스킬 3개(이름·설명) | [자료 · skills] 스킬 · deploy-check v2 · 2026-10-16
+✓ [#31] 끈 스킬(deploy-check v2)은 다음 지시문의 스킬 블록(목록·본문)에 없음 — [자료 · skills] 쓸 수 있는 스킬 2개(이름·설명)
+✓ [#31] 끈 스킬의 글(SKILL31_V2_MARK)이 다음 두뇌 지시 어디에도 붙지 않음 — 붙은 곳: (없음)
+✓ [#31] 되돌리기(v1) → 새 판 제안 + 카드(효력은 카드 적용 뒤) — deploy-check v3 proposed revertOf=skl-mvb6k3o8-d0e9107c · 카드 open
+✓ [#31] 되돌린 새 판(v3, active)이 적용된 뒤 스킬 블록에 이전 판(v1) 글이 붙음 — [자료 · skills] 쓸 수 있는 스킬 3개(이름·설명) | [자료 · skills] 스킬 · deploy-check v3 · 2026-10-16
+✓ [#31] 되돌린 뒤에도 끈 v2 글은 지시문 어디에도 없음 — 붙은 곳: (없음)
+✓ [#32] 기준 검색(FTS '오메가토큰'·LIKE '장애') — FTS 3건 index=ok · LIKE 2건
+✓ [#32] (a) 색인을 지운 뒤 검색 → fts_stale(다시 만듦) 표시 + 같은 결과 — index=rebuilt staleReason="FTS 색인의 줄 수가 기억 표와 다르다" · 같은 결과=true (3건)
+✓ [#32] (a) 감사 기록에 memory.reindex reason=fts_stale — 1건 · {"reason":"fts_stale","why":"FTS 색인의 줄 수가 기억 표와 다르다"}
+✓ [#32] (a) 다시 지운 뒤 CLI 검색 → '(색인: rebuilt — …)' 표시 — FTS 0줄로 비움 · 종료 0 · 첫 줄 "(색인: rebuilt — FTS 색인의 줄 수가 기억 표와 다르다)"
+✓ [#32] (a) orbit memory reindex → 같은 검색 결과(FTS·LIKE), index=ok — reindex 종료 0 "다시 만들었다: 23줄" · index=ok · FTS 같음=true · LIKE 같음=true
+✓ [#32] (b) 색인 블록을 깨뜨린 뒤 검색 → fts_stale 표시 또는 같은 결과(조용히 틀린 결과가 아님) — index=rebuilt · 3건(기준 3건) · 같은 결과=true
+✓ [#32] (b) orbit memory reindex 뒤 같은 검색 결과 — reindex 종료 0 · index=ok · 3건 · 같은 결과=true
+✓ [#32] (c) 세그먼트를 지운 뒤 검색 → fts_stale 표시 — 1차 index=rebuilt "FTS 색인 내용이 깨졌다: fts5: corruption found reading blob 137438953473 from table "memories_fts""
+✓ [#32] (c) 다시 만든 뒤(다음 검색) 같은 검색 결과 — 2차 index=ok · 3건(기준 3건) "null"
+✓ [#32] (c) orbit memory reindex 뒤 같은 검색 결과 — reindex 종료 0 "다시 만들었다: 23줄" · index=ok · 3건 "null" · LIKE 같음=true
+### 합계: ✓ 49 · ✕ 0 — 2026-10-16T16:27:29.126Z
+### 내리기 2026-10-17 01:27:30
+
+## 4. daemonenv 레인(데몬 환경·자식 프로세스 비밀 훑기, 포트 4817) — ✓83 ✕0
+✓ dist/core/hooks.js REQUIRED_ADMISSIONS(src/core/hooks.ts:36) — {"delegate":["estop","unattended","budget"],"watch":["estop","unattended"],"routine":["estop","unattended"],"review":["estop","budget"]}
+✓ admit() 는 필수 검사가 등록돼 있지 않으면 ADMISSION_MISSING 으로 막음(src/core/hooks.ts:51-52) — 있음
+✓ registerAdmission("estop") 는 dist/heartbeat/gates.js — 있음
+✓ registerAdmission("unattended") 는 dist/heartbeat/gates.js — 있음
+✓ registerAdmission("budget") 는 dist/budget/budget.js — 있음
+✓ 진입점 dist/daemon/daemon.js 에서 import 를 따라가면 두 등록 파일에 닿음(파일 122개) — heartbeat/gates.js=true · budget/budget.js=true
+✓ 진입점 dist/cli/run.js 에서 import 를 따라가면 두 등록 파일에 닿음(파일 143개) — heartbeat/gates.js=true · budget/budget.js=true
+✓ 데몬 기동(가짜 값을 둔 부모 환경) — 0 · http://127.0.0.1:4817 · pid 19744
+✓ PEB 환경 스캐너 준비(데몬 pid 부터 자손을 10ms 간격으로 훑음) — root pid 19744
+✓ 두뇌 envAllow=[GH_TOKEN] 저장 거절 — 400 · GH_TOKEN: 호스트·Orbit·클라우드·메신저 인증 변수는 어떤 자식에도 넘기지 않는다
+✓ 두뇌 envAllow=[GITHUB_TOKEN] 저장 거절 — 400 · GITHUB_TOKEN: 호스트·Orbit·클라우드·메신저 인증 변수는 어떤 자식에도 넘기지 않는다
+✓ 두뇌 envAllow=[GITLAB_TOKEN] 저장 거절 — 400 · GITLAB_TOKEN: 호스트·Orbit·클라우드·메신저 인증 변수는 어떤 자식에도 넘기지 않는다
+✓ 두뇌 envAllow=[ORBIT_SESSION_TOKEN] 저장 거절 — 400 · ORBIT_SESSION_TOKEN: 호스트·Orbit·클라우드·메신저 인증 변수는 어떤 자식에도 넘기지 않는다
+✓ 두뇌 envAllow=[ORBIT_LOGIN_SESSION] 저장 거절 — 400 · ORBIT_LOGIN_SESSION: 호스트·Orbit·클라우드·메신저 인증 변수는 어떤 자식에도 넘기지 않는다
+✓ 두뇌 envAllow=[ANTHROPIC_UAT_SECRET] 저장 거절 — 400 · ANTHROPIC_UAT_SECRET: 비밀 모양 이름은 모델 제공자 키(예: ANTHROPIC_API_KEY)만 넘길 수 있다
+✓ 거절된 두뇌 프로필이 목록에 없음 — 없음
+✓ #17 보조: 예산 전 사람 위임은 BUDGET_UNSET 으로 막힘(ADMISSION_MISSING 아님) — held · BUDGET_UNSET: 예산 미설정 — 한도를 정하거나 무제한을 명시하세요
+✓ #17 보조: 예산 전 사람 리뷰도 BUDGET_UNSET(review 종류의 estop·budget 등록) — 200 · held · BUDGET_UNSET
+✓ 예산 전체·runs·month·unlimited(웹 API) — 200 · unlimited=true
+✓ 위임(두뇌 envbrain → 후보 → 검사 → 리뷰 envdump → 카드) — succeeded · candidate · 검사 PASS · 리뷰 1건
+✓ 사람 검사(웹) — 정책 명령이 환경을 기록 — receipt · PASS
+✓ 사람 리뷰(웹, 프로파일 envdump) — review · NO_FINDINGS · rev-20261016162628-05a4f3
+✓ 시간 초과 검사 자식이 끊김(기록을 남긴 node pid 가 없어짐) — pid 22384 살아 있음=false
+✓ 시간 초과 두뇌가 끊김(held brain:timeout · 가짜 CLI pid 없어짐) — held · brain:timeout · pid 18936 살아 있음=false
+✓ 리뷰 프로파일 env=[GH_TOKEN] 거절(에이전트를 부르지 않음) — 200 · refused · BAD_AGENTS: agents.badenv.env[0]: GH_TOKEN: 호스트·Orbit·클라우드·메신저 인증 변수는 어떤 자식에도 넘기지 않는다
+✓ 리뷰 프로파일 env=[GITHUB_TOKEN] 거절(에이전트를 부르지 않음) — 200 · refused · BAD_AGENTS: agents.badenv.env[0]: GITHUB_TOKEN: 호스트·Orbit·클라우드·메신저 인증 변수는 어떤 자식에도 넘기지 않는다
+✓ 리뷰 프로파일 env=[GITLAB_TOKEN] 거절(에이전트를 부르지 않음) — 200 · refused · BAD_AGENTS: agents.badenv.env[0]: GITLAB_TOKEN: 호스트·Orbit·클라우드·메신저 인증 변수는 어떤 자식에도 넘기지 않는다
+✓ 리뷰 프로파일 env=[ORBIT_SESSION_TOKEN] 거절(에이전트를 부르지 않음) — 200 · refused · BAD_AGENTS: agents.badenv.env[0]: ORBIT_SESSION_TOKEN: 호스트·Orbit·클라우드·메신저 인증 변수는 어떤 자식에도 넘기지 않는다
+✓ 리뷰 프로파일 env=[ORBIT_LOGIN_SESSION] 거절(에이전트를 부르지 않음) — 200 · refused · BAD_AGENTS: agents.badenv.env[0]: ORBIT_LOGIN_SESSION: 호스트·Orbit·클라우드·메신저 인증 변수는 어떤 자식에도 넘기지 않는다
+✓ 리뷰 프로파일 env=[ANTHROPIC_UAT_SECRET] 거절(에이전트를 부르지 않음) — 200 · refused · BAD_AGENTS: agents.badenv.env[0]: ANTHROPIC_UAT_SECRET: 비밀 모양 이름은 모델 제공자 키(예: ANTHROPIC_API_KEY)만 넘길 수 있다
+✓ 나쁜 프로파일이 든 agents.json 은 통째로 거절(같은 파일의 좋은 프로파일도 쓰지 않음) — 200 · refused · BAD_AGENTS: agents.badenv.env[0]: ANTHROPIC_UAT_SECRET: 비밀 모양 이름은 모델 제공자 키(예: AN
+✓ 거절된 프로파일의 리뷰 에이전트가 한 번도 실행되지 않음 — 기록 0
+✓ 자식 기록 brain-edit ×2 — 가짜 호스트·Orbit·목록 밖 이름/값 없음 — 없음 (ORBIT_ 이름: ORBIT_BRAIN · 변수 31개)
+✓ 양성 대조: envAllow=[ANTHROPIC_API_KEY] 두뇌에는 그 값이 있음(기록 방식이 새는 값을 잡는다) — ANTHROPIC_API_KEY,ANTHROPIC_API_KEY<=ANTHROPIC_API_KEY,ANTHROPIC_API_KEY,ANTHROPIC_API_KEY<=ANTHROPIC_API_KEY
+✓ 자식 기록 brain-hang ×1 — 가짜 호스트·Orbit·목록 밖 이름/값 없음 — 없음 (ORBIT_ 이름: ORBIT_BRAIN · 변수 30개)
+✓ brain-hang: 모델 키 ANTHROPIC_API_KEY 도 없음(검사·리뷰 env [] ·허락 안 한 두뇌) — 없음
+✓ 자식 기록 check ×2 — 가짜 호스트·Orbit·목록 밖 이름/값 없음 — 없음 (ORBIT_ 이름: ORBIT_CHECK · 변수 30개)
+✓ check: 모델 키 ANTHROPIC_API_KEY 도 없음(검사·리뷰 env [] ·허락 안 한 두뇌) — 없음
+✓ 자식 기록 checkhang ×1 — 가짜 호스트·Orbit·목록 밖 이름/값 없음 — 없음 (ORBIT_ 이름: ORBIT_CHECK · 변수 30개)
+✓ checkhang: 모델 키 ANTHROPIC_API_KEY 도 없음(검사·리뷰 env [] ·허락 안 한 두뇌) — 없음
+✓ 자식 기록 review ×2 — 가짜 호스트·Orbit·목록 밖 이름/값 없음 — 없음 (ORBIT_ 이름: ORBIT_CHECK · 변수 30개)
+✓ review: 모델 키 ANTHROPIC_API_KEY 도 없음(검사·리뷰 env [] ·허락 안 한 두뇌) — 없음
+✓ 자식 기록 check 이 남음(실제로 돈 자식) — 2건
+✓ 자식 기록 review 이 남음(실제로 돈 자식) — 2건
+✓ 자식 기록 brain-edit 이 남음(실제로 돈 자식) — 2건
+✓ 자식 기록 checkhang 이 남음(실제로 돈 자식) — 1건
+✓ 자식 기록 brain-hang 이 남음(실제로 돈 자식) — 1건
+✓ 양성 대조: 데몬 자신의 환경에는 가짜 값이 모두 있음(스캐너가 값을 알아본다) — 7개
+✓ 데몬 자손(검사 셸·node·git·두뇌 출발대·작업 개체 PowerShell·taskkill 등) 어디에도 가짜 호스트·Orbit·목록 밖 값 없음 — 0개
+✓ 보조 프로세스(작업 개체 PowerShell)를 실제로 훑음 — powershell.exe×1 taskkill.exe×0
+✓ ANTHROPIC_API_KEY 이 두뇌 줄기(cmd·node·그 콘솔 호스트) 밖 보조 프로세스(PowerShell·taskkill·git·where)에 없음 — 0개
+✓ 보조 powershell.exe ×1(읽음 1) — 가짜 값·모델 키 모두 없음 — 없음
+✓ 보조 where.exe ×2(읽음 2) — 가짜 값·모델 키 모두 없음 — 없음
+✓ 보조 git.exe ×183(읽음 182) — 가짜 값·모델 키 모두 없음 — 없음 · 읽기 전에 끝남 1
+✓ 보조 csc.exe ×1(읽음 1) — 가짜 값·모델 키 모두 없음 — 없음
+✓ 덤: 홈(DB·로그·영수증·리뷰)·시험 저장소 파일에 가짜 값 글자 없음 — 0곳
+✓ 양성 대조: 부모 환경을 그대로 받은 가짜 rundll32 는 가짜 값을 모두 기록 — 7개
+✓ orbit open 이 띄운 브라우저 열기 자식(rundll32) 환경에 가짜 호스트·Orbit·모델 값 없음 — 없음(변수 25개)
+✓ 데몬 기동 1(이 시험이 새로 띄움 · ORBIT_TICK_SEC=5) — 0 · pid 10432 · 새로 띄움=true
+✓ A: 자동 집기가 W2a 착수 카드를 냄 — apr-mvb6le04-9370fd6d · open
+✓ A: 착수 카드 승인 적용 → 대기열 — applied
+✓ B: 느린 가짜 claude CLI 가 도는 중 — pid 18428
+✓ C: 감시 wake 가 집혀 느린 검사 자식이 도는 중 — wake wake-mvb6lhvl-7f7b33e4 · 검사 node pid 23664
+✓ 끄기 전: R1a(fake)·R1b(CLI)·R1c(watch) 모두 running — running·running·running
+✓ 끄기 전: W1a·W1b 체크아웃(in_progress, 그 run 이 쥠) — in_progress/true · in_progress/true
+✓ 끄기 전: W2a 대기열 줄은 집히지 않고 기다림(프로젝트에 도는 run 이 있어서) — 줄 1 · claimedAt null · W2a run 0
+✓ 끄기 전: C 의 wake 는 집힌 상태(claimed) — claimed
+✓ 끌 대상 확인: orbit status --json 의 pid = 처음 띄운 데몬 — 10432
+✓ taskkill /F /PID 데몬(트리 아님) — 0 · 살아 있음=false
+✓ B: 데몬이 죽자 작업 개체로 묶인 가짜 CLI(두뇌)도 끝남 — 고아 두뇌 없음 — pid 18428 살아 있음=false
+✓ 데몬 다시 기동 — 0 · pid 7188
+✓ 시작할 때 주인 없는 run 회수 로그 — [orbit] 지난 실행에서 주인이 사라진 run 3건을 정리했다
+✓ R1a(느린 fake 위임): failed(orphaned·lease-expired) · 결과를 믿지 않음 — failed · orphaned · 실행이 끝을 알리지 못하고 사라졌다 — 결과를 믿지 않는다
+✓ R1b(느린 CLI 위임): failed(orphaned·lease-expired) · 결과를 믿지 않음 — failed · orphaned · 실행이 끝을 알리지 못하고 사라졌다 — 결과를 믿지 않는다
+✓ R1c(감시 watch): failed(orphaned·lease-expired) · 결과를 믿지 않음 — failed · orphaned · 실행이 끝을 알리지 못하고 사라졌다 — 결과를 믿지 않는다
+✓ W1a: 체크아웃이 풀림(todo · 쥔 run 없음 · 감사 work.release reaped) — todo · null · 감사 reaped
+✓ W1b: 체크아웃이 풀림(todo · 쥔 run 없음 · 감사 work.release reaped) — todo · null · 감사 reaped
+✓ A: 다시 뜬 뒤 틱이 W2a 대기열 줄을 집어 위임 시작 — run-mvb6m7wg-57568553 · 시작함
+✓ A: 그 카드로 시작한 위임은 정확히 한 번(끝난 뒤 틱 두 번 더 지나도) — 카드 run 1 · W2a run 1 · 줄 1 · held/no-change
+✓ C: 주인 잃은 wake 는 일시 실패(transient)로 닫힘 — failed · transient · 실행이 끝을 알리지 못하고 사라졌다(임대 끝·주인 없음)
+✓ C: 대기 중이던 다음 실행(재시도 wake)이 정확히 한 번 되살아나 끝남 — retry 1건 · attempt 1 done/PASS
+✓ C: 감시 run 은 회수된 1 + 재시도 1(succeeded) — succeeded/PASS, failed/orphaned
+✓ C: 재시도 검사 자식은 한 번만 돌았다 — 1
+
+## 5. 바깥 변경(ORB-5 run5 — 가짜 gh·모의 GitLab) — ✓42 ✕0
+### 0. 묶음 01:37:43
+### 1. 새 홈 · 데몬 · 예산 · 저장소 붙이기(화면 s0·s1a) 01:37:43
+=== ../uat5/s0-budget-first.js
+✓ 예산 화면: 미설정 경고가 보인다
+✓ 전체 · 실행 횟수 · 한 달 · 무제한으로 만들기(확인 창)
+✓ 미설정 경고가 사라진다
+콘솔 오류 0 []
+=== ../uat5/s1a-repo.js
+✓ 프로젝트 화면
+✓ 저장소 붙이기 대화상자 → 경로 입력·제출
+✓ 변경 화면으로
+✓ 검사 실행(확인 대화 상자)
+✓ AI 리뷰
+콘솔 오류 0 []
+UAT_FAIL=0
+### 2. 이 PC 저장소에 PR 가지(pr7)·원격 이름 · 가짜 gh · 모의 GitLab 01:38:50
+### 3. CLI 로 트래커 둘 · o/n#7 받기 01:38:54
+    ✓ 성공  ci/test  [github check-run]
+    ✓ 성공  ci/jenkins  [github commit-status]
+✓ CLI 받기: o/n#7 을 main..pr7 범위에 묶었다(rc=0)
+✓ 호스트 보고 셋(check run 둘·commit status 하나)
+✓ 제목은 글자 그대로(제어 문자 뺌)
+✓ 다른 저장소 PR 주소는 FORBIDDEN(rc=1)
+### 4. CLI 검사: 바깥 head 는 --trust-external 없이 거절 01:38:59
+✓ CLI 검사 거절 EXTERNAL_HEAD(rc=2) — 영수증 없음
+✓ 거절 글이 믿을 head 커밋(--trust-external <40자>)을 알려 준다
+✓ 다른 커밋을 믿는다고 하면 거절(rc=2) — 신뢰는 본 그 커밋에만
+✓ 커밋이 아닌 신뢰 값은 사용법 오류(64)
+✓ 이 PC 코드(main)는 문에 걸리지 않는다(rc=0)
+### 5. 화면(s5a) — 받기·출처별 근거·확인 창 01:39:09
+=== uat-orb5/s5a-hostchange.js
+✓ 트래커 화면: GitHub 줄 안에 "바깥 변경(PR)" — CLI 로 받은 o/n#7 이 열림·호스트 보고 개수·범위 링크와 함께, 읽기만 한다는 안내
+✓ 다른 저장소의 PR 주소는 거절(토스트) — 줄이 늘지 않는다
+✓ head 가 이 PC 에 없는 PR(#8) 받기 → "안 묶임" + 직접 칠 명령(글자만)
+✓ GitLab MR !3 받기(fork·head 없음) → "다른 저장소(fork)" · fetch 안내 · 제목은 글자 그대로(기울임 요소 없음)
+✓ o/n#7 의 범위 링크 → 저장소 화면 "출처별 근거": 네 칸(호스트 보고·직접 검사·AI 제안·사람 결정)
+✓ 미입증 주장: 호스트 "성공" 둘 — 실행 수·실행 주체·가려진 실패·검사 규칙을 확인하지 못했다
+✓ 빠졌을 수 있는 것: 도는 중(lint) · 보호 규칙 안 읽음 · 이 tree 의 직접 검사 통과 없음(s1a 의 옛 영수증은 오래됨) · AI 리뷰 없음 · 적용된 결정 없음
+✓ 검사 실행 → 바깥 코드 확인 창("바깥 변경 코드를 이 PC 에서 돌릴까요?") → 취소하면 검사가 돌지 않는다
+✓ 다시 검사 실행 → "믿고 검사 실행" → 검사 끝(통과) · 출처 판 직접 검사 칸이 통과로 · 감사 hostchange.trust(where web)
+콘솔 오류 0 []
+UAT_FAIL=0
+### 6. PR head 를 움직이고 화면(s5b) 01:40:04
+=== uat-orb5/s5b-moved.gen.js
+✓ 트래커 화면: o/n#7 "다시 읽기" → 토스트 "다시 읽었어요" · 줄에 "head 바뀜" · 새 head
+✓ 옛 head 범위의 출처 판: "옛 head" 표지 · 새 head 의 호스트 보고를 옛 범위에 붙이지 않는다 · 빠졌을 수 있는 것에 "옛 head"
+✓ 옛 head 도 바깥 코드다 — 검사 실행이 확인 창으로 묻는다(취소)
+콘솔 오류 0 []
+UAT_FAIL=0
+✓ CLI 목록: o/n#7 지난번 뒤 head 가 바뀜
+✓ 밀려난 옛 head 도 CLI 검사 거절(rc=2)
+### 7. 요약 — 읽기만·토큰·본문·알림·감사 01:40:33
+✓ gh 는 읽기만(api --method GET · 이슈 목록) — 그 밖 0건
+✓ PR 보기·댓글 명령 0건
+✓ gh 자식 환경에 토큰·비밀 이름 0건(0)
+✓ 모의 GitLab 요청이 모두 GET
+✓ 토큰은 PRIVATE-TOKEN 머리로만(주소에 없음)
+✓ DB 어디에도 GitLab 토큰 값이 없다
+✓ DB 어디에도 PR·MR 본문이 없다(본문은 읽지 않는다)
+✓ 신뢰 감사는 '믿고 검사 실행' 한 번뿐(취소·CLI 거절은 남지 않음)
+✓ 받기·다시 읽기가 알림을 만들지 않았다(전 0 · 후 0)
+### 8. 지우기 01:40:33
+### 끝 01:40:38
+
+## 6. 화면 매트릭스 칸(ORB-8 run18) — ✓18 ✕0
+### 0. 묶음 — main 0555584 01:40:39
+### 1. 준비(API·CLI) 01:40:54
+✓ P1 새 커밋 → 틱 → skipped(no_isolated_executor) — [{"wakeId":"wake-mvb72d7e-04eacd4a","projectId":"prj-mvb72bj2-dc4140da","work":"watch","status":"skipped","reason":"no_isolated_executor"}]
+✓ P1 기억 55개 · API 로 '배포' 검색은 50개에서 잘림 — 결과 50 · truncated true
+### 2. 홈·하트비트·모두 멈춤(s18a) 01:41:01
+=== s18a-home-hb
+✓ 홈 "지금 할 일"에 하트비트가 건너뛴 변경이 보인다 — 검사는 사람이 누르세요(#3)
+✓ 하트비트 화면: 깨움 줄 "건너뜀" + 이유 글 "격리 실행 장소도 무인 허용 카드도 없어요"(#12)
+✓ 하트비트 화면 프로젝트 줄: 담당 에이전트 + "무인 실행 꺼짐 · 변경은 알림만"
+✓ "모두 멈춤" 단추 → 확인 창 → 빨간 띠 "모두 멈춤(ESTOP) 중" + 이유, API estop.on(#14)
+✓ ESTOP 중 감사 기록: 화면에서 켠 사람·이유가 남는다
+✓ "다시 돌리기" → 확인 창 → 띠 사라짐, API estop.on=false
+콘솔 오류 0 []
+### 3. 두뇌 없는 경로(s18b) 01:41:35
+=== s18b-norev
+✓ 저장소 화면(범위 main..feat/mul) 열기
+✓ 검사 실행(확인 창) → 검사 끝(통과)
+✓ AI 리뷰 누름 → "미실행"과 이유 — 에이전트 CLI 를 찾지 못했다(지적 없음 아님)
+✓ 머지 게이트 판: "AI 리뷰 [미실행] …" 과 보류(사람 검토 기록이 대신할 수 있다는 안내)
+콘솔 오류 0 []
+### 4. 기억 잘림(s18c) 01:42:19
+=== s18c-memory
+✓ 기억 화면 → 프로젝트 uat18-무인검사 고르기
+✓ 2글자 "배포" 찾기 → 결과가 보이고 "일부만 찾았어요"(상한 50) 안내
+✓ 낱말을 좁히면("메모 07" 구절) 잘림 안내가 사라진다
+콘솔 오류 0 []
+### 5. 데몬 다시 띄우기 → 옛 쿠키 화면(s18d) 01:42:38
+=== s18d-relogin
+✓ 옛 쿠키로 연 화면 → 로그인 전 화면 "에이전트들이 문 앞에서 기다려요" + "orbit open" 안내
+✓ 새 로그인 링크로 다시 들어가면 홈이 열린다
+✓ 다시 들어간 홈: 수집기를 다시 걸고 2초 지켜봄 — 홈 글자 "에이전트 소식"
+콘솔 오류 0 []
+### 6. 내리기 01:42:58
+### 끝 01:43:00 · ✓ 18 · ✕ 0
+
+## 정리
+- 1회차 화면 ✕2(s13a·s13b)는 시나리오 결함: s13a 가 첫 필수 지적을 '수용' 처리한 뒤 저장소 화면을 다시 열 때, 앞에서 본 글자('누가 지켜보나')에 바로 걸려
+  화면이 그려지기 전에 '변경 보기' 링크를 눌렀다(처리 자체는 됨 — s13b 화면에 '필수 0 개 열림'). s13a 가 멈춰 카드 승인을 못 해 s13b 게이트가 '보류'였다.
+  → 다시 열 때 본 글자를 비우고 링크가 실제로 생길 때까지 기다리게 고쳐 같은 홈에서 s13a ✓4 · s13b ✓2(병합까지).
+  화면 20시나리오 합계 ✓153 ✕0 — 이전 main(UAT9)과 같은 수.
+- daemonenv ✓83(UAT12 는 84): 이번엔 강제 종료 보조(taskkill.exe)가 한 번도 뜨지 않아 그 보조의 비밀 훑기 줄이 생기지 않았다(ORB-48 뒤 검사 자식은
+  작업 개체로 끝낸다). '보조 프로세스를 실제로 훑음 — powershell.exe×1 taskkill.exe×0' 줄과 git·where·csc·powershell 보조의 비밀 0 은 통과.
+- 바깥 변경 ✓42 ✕0(ORB-5 브랜치 때와 같음) · 화면 매트릭스 ✓18 ✕0(ORB-8 3차 고침 포함).
+- 합계: 1. ✓149 ✕2 · 1-2. ✓6 ✕0 · 2. ✓56 ✕0 · 3. ✓49 ✕0 · 4. ✓83 ✕0 · 5. ✓42 ✕0 · 6. ✓18 ✕0
