@@ -16,6 +16,7 @@
 | `uat13-netobs.txt` | **UAT13** — UAT10 오프라인 흉내를 **네트워크 3겹 관측**으로 다시 — ① node 차단기 ② node 가 띄운 모든 자식의 실행 파일·인자 기록 ③ 모든 프로세스의 TCP 연결을 훑어 Orbit 프로세스 사슬 것만. 빈 캐시 offline 설치 rc=0 · 화면 13시나리오 ✓71 ✕0 △0 · BLOCKED 0 · 자식 2432건 중 git 네트워크 명령·네트워크 도구 0 · Orbit 사슬 바깥 연결 0. UDP·진짜 네트워크 끊기는 아니다 | ORB-48 브랜치 묶음(커밋 5a6494c) |
 | `uat13-kill.txt` | UAT13 — 실제 데몬이 웹 API 로 시작한 검사 도중 데몬 pid 하나만 `taskkill /F` — 검사 명령·자식·detached 손주가 모두 끝남, 다시 up 한 뒤 남은 검사 프로세스 0 · ✓11 ✕0. 임시 검사 폴더·worktree 등록은 남는다 | ORB-48 브랜치 묶음(커밋 5a6494c) |
 | `uat17-offline.txt` | UAT17 — ORB-17 폐쇄망 설치 리허설: 묶음 sha256 대조(sha256sum·certutil) → 빈 캐시 `npm install -g --offline` rc=0 → `orbit doctor`(빈 설정·켠 창구·데몬, `--json`) — 비밀 값 없음 · 꺼진 창구는 목록에 없음 · 텔레메트리 없음 · node 바깥 연결 시도 0 · git 네트워크 명령 0 · ✓18 ✕0 | ORB-17 브랜치 묶음(커밋 06bdff3) |
+| `uat16-gitlab-probe.txt` | UAT16 — ORB-16 GitLab 기능 확인: 모의 GitLab 4가지 판(v4 16.11 · v3 /version 없음 · v3 8.16 · v4 권한 결손)과 틀린 토큰·닿지 않는 주소에 붙인 트래커를 CLI `orbit tracker probe`·화면 '기능 확인'으로 확인 → 판·버전·기능별 ✓·✕·? 와 이유, 옛 판은 "git 범위 경로만" · 모든 요청 GET · 토큰은 머리로만 · DB·설정 폴더에 토큰 값 0 · 모의 GitLab 을 모두 끈 채 카드 → 적용 → 머지 게이트 → 병합 ✓ · 1회차 발견 둘(v3 트래커 가져오기 오안내·CLI 칸 맞춤)을 고친 묶음으로 2회차 ✓ | ORB-16 브랜치 묶음(커밋 2ef8f9a → 25eb5be) |
 | `uat13-loop.txt` | UAT13 — **이벤트 루프** 지연 전후 — 저장소 5개를 붙인 데몬에 무거운 GET(지금 할 일·카드·머지 게이트)을 계속 보내는 동안 /healthz 왕복 시간. healthz p50: 지금 할 일 13967ms → 2ms · 카드 2476 → 2ms · 머지 게이트 6199 → 2ms | main 과 같은 코드(a393404) · ORB-48 묶음 |
 
 이 PC 에 없는 도구(Docker)·선택 두뇌(Hermes)·실제 메신저 서버·진짜 네트워크 끊기는 돌리지 못했다 — 매트릭스의 "미검증" 칸에 적었다.

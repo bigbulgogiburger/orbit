@@ -1,0 +1,207 @@
+UAT16 — ORB-16 GitLab 기능 확인(배포 묶음·모의 GitLab·Aside 화면) · 2026-10-16
+기준: 1회차 묶음 = 커밋 2ef8f9a(npm pack sha256 4b5695278edfddb042bbef6d5f75f4382be1006f452103607dd42b9299022955)
+      2회차 묶음 = 커밋 25eb5be(1회차 발견 둘을 고친 것, sha256 aee9672e67c377629c4d58d6751e85c92e6ce823487597207f0ade97d1c41ddb)
+새 홈(D:/orbit-uat16/home)·데몬 127.0.0.1:4798. GitLab 은 127.0.0.1 모의 서버(실제 GitLab 아님 — 실제 구버전 GitLab 은 #18):
+  modern 4841 = v4 만 · /version 16.11.2-ee      old 4842 = v3 만 · /version 없음 · 파이프라인 없음(8.11 전 흉내)
+  mid 4843 = v3 만 · /version 8.16.5               gaps 4844 = v4 15.4 · 파이프라인 403 · 커밋 상태 500 · MR 없음
+  + 틀린 토큰(4841 g/badtoken) · 닿지 않는 주소(4849). 모의 서버는 요청마다 방법·경로·토큰 머리가 맞는지만 적는다(값은 안 적음).
+토큰은 실행마다 새로 만든 시험용 가짜 값(데몬·CLI·모의 서버가 환경변수로만 받음). 값은 어디에도 찍지 않았다.
+
+1회차에서 고칠 것 둘을 찾았다(제품):
+  ① 기능 확인이 v3 라고 알려 준 트래커에도 하트비트 가져오기가 v4 이슈 주소로 물어 404 → "경로·권한을 확인하세요"로 잘못 알리고
+     실패 알림이 하루마다 쌓였다(old·mid 의 목록 줄 'failed GitLab 프로젝트를 찾지 못했다(404)').
+  ② CLI 확인 표가 글자 수로 칸을 맞춰 한글 칸 이름 뒤 이유 열이 어긋났다.
+  → 25eb5be 에서 고치고(Codex 델타 PASS 2회), 2회차는 같은 홈에서 그 부분과 1회차 화면 실패만 다시 돌렸다.
+1회차 화면(4단계)의 ✕ 는 시나리오 결함이다: 앞의 둘은 '쓰기' 칸을 title 의 "쓰기:" 로 찾은 탓(그 칸 title 은 고정 안내), 나머지는 Aside 로케이터가 has: 를 무시해 '기능 확인' 단추 네 번이 모두 첫 줄(새 판)을 눌렀다
+(감사 기록 tracker.probe 대상이 모두 trk-mvae50cw). 2회차에서 그 줄 안의 단추를 DOM 으로 눌러 다시 돌렸다. 8단계 ✕ 도 그 때문에 결과가 2줄뿐이라 생겼다.
+
+판정: 1회차 1~3·5~7단계 ✓ + 2회차 전부 ✓ — 인수 조건 ① 기능별 가능/불가/모름 기록(CLI·화면·DB) ② GitLab API 가 하나도 없어도(모의 서버 모두 끔) git 범위 경로로 카드 → 승인 접수·적용 → AI 리뷰 처리 → 머지 게이트 → 병합까지.
+
+======== 1회차(run16.sh) ========
+### 0. 묶음 · 모의 GitLab 12:10:00
+모르는 명령: --version
+GL_MOCK modern 127.0.0.1:4841
+GL_MOCK old 127.0.0.1:4842
+GL_MOCK mid 127.0.0.1:4843
+GL_MOCK gaps 127.0.0.1:4844
+### 1. 새 홈 · 데몬 · 예산 · 저장소 붙이기·검사·AI 리뷰(화면 s0·s1a) 12:10:04
+Orbit 이 떴다(뒤에서): http://127.0.0.1:4798
+=== ../uat5/s0-budget-first.js
+✓ 예산 화면: 미설정 경고가 보인다
+✓ 전체 · 실행 횟수 · 한 달 · 무제한으로 만들기(확인 창)
+✓ 미설정 경고가 사라진다
+콘솔 오류 0 []
+=== ../uat5/s1a-repo.js
+✓ 프로젝트 화면
+✓ 저장소 붙이기 대화상자 → 경로 입력·제출
+✓ 변경 화면으로
+✓ 검사 실행(확인 대화 상자)
+✓ AI 리뷰
+콘솔 오류 0 []
+UAT_FAIL=0
+  · 프로젝트 prj-mvae4edy-0a44a8b6
+### 2. CLI 로 GitLab 트래커 여섯 개 붙이기 12:11:12
+  · 붙임: new trk-mvae50cw-378806be · old trk-mvae50vq-791dfc15 · mid trk-mvae51md-3c6d7028 · gaps trk-mvae526b-94334c2a · bad trk-mvae52pt-b1e1df30 · none trk-mvae534g-e5e3e34f
+✓ 목록에 GitLab 트래커 6개
+### 3. CLI 기능 확인 — 새 판·옛 판 12:11:16
+GitLab 기능 확인: 127.0.0.1:4841/g/new · API v4 · GitLab 16.11.2-ee
+  ✓ 프로젝트      읽힘
+  ✓ 이슈        읽힘(200)
+  ✓ MR        읽힘(200)
+  ✓ MR 댓글     읽힘(200)
+  ✓ 커밋 상태     읽힘(200)
+  ✓ 파이프라인     읽힘(200)
+  ? 쓰기 권한     써 보지 않음(댓글·상태를 남겨 보면 흔적이 남는다)
+  · 쓰기 권한(댓글·상태 남기기)은 써 보지 않았다 — 써 보면 서버에 흔적이 남는다
+✓ 새 판: API v4 · 버전 · git 범위 전용 아님(rc=0)
+✓ 새 판: 다섯 기능 ✓
+✓ 쓰기 권한은 ?(써 보지 않음)
+GitLab 기능 확인: 127.0.0.1:4842/g/old · API v3 · 버전 모름 · git 범위 경로만
+  ✓ 프로젝트      읽힘
+  ✓ 이슈        읽힘(200)
+  ✓ MR        읽힘(200)
+  ✓ MR 댓글     읽힘(200)
+  ✓ 커밋 상태     읽힘(200)
+  ✕ 파이프라인     엔드포인트가 없다(404)
+  ? 쓰기 권한     써 보지 않음(댓글·상태를 남겨 보면 흔적이 남는다)
+  · 이 Orbit 의 이슈 가져오기·댓글은 v4 경로만 부른다 — 이 서버에서는 가져오기가 안 된다(호스트 없이 도는 git 범위 경로는 그대로)
+  · GitLab 8.11 미만일 수 있다(버전을 알려 주지 않는다) — MR·파이프라인 연동을 약속하지 않는다. git 범위 경로로 검사·카드·머지 게이트를 쓴다
+  · 쓰기 권한(댓글·상태 남기기)은 써 보지 않았다 — 써 보면 서버에 흔적이 남는다
+✓ 옛 판: API v3 · 버전 모름 · git 범위 경로만
+✓ 옛 판: 파이프라인 ✕(404)
+✓ 옛 판: 8.11 미만 메모 · v4 전용 가져오기 메모
+✓ --json: v3 · 버전 null · gitRangeOnly true · write unknown · 파이프라인 unavailable · MR 댓글(전역 id) available
+✓ 목록: 옛 판 줄에 '확인 v3(git 범위 경로만)'
+✓ 목록: 새 판 줄에 '확인 v4 16.11.2-ee'
+✓ 없는 id rc=2
+✓ id 없이 rc=64
+✓ CLI 새 판 출력 — 토큰 값이 없다
+✓ CLI 옛 판 --json — 토큰 값이 없다
+### 4. 화면 '기능 확인'(s16) 12:11:21
+=== uat16/s16-gitlab-probe.js
+✓ 트래커 화면: GitLab 줄 여섯 개 · 아직 확인 안 한 줄은 "기능 확인 전" 안내
+✕ CLI 로 확인한 새 판(v4 16.11.2-ee): API v4 · 버전 · 다섯 기능 가능 · 쓰기 모름 · git 범위 경로만 표지 없음 기능 칸 없음: 쓰기 / [{"t":"✓ 이슈 가능","sr":"가능","title":"이슈: 가능 — 읽힘(200)"},{"t":"✓ MR 가능","sr":"가능","title":"MR: 가능 — 읽힘(200)"},{"t":"✓ MR 댓글 가능","sr":"가능","title":"MR 댓글: 가능 — 읽힘(200)"},{"t":"✓ 커밋 상태 가능","sr":"가능","title":"커밋 상태: 가능 — 읽힘(200)"},{"t":"✓ 파이프라인 가능","sr":"가능","title":"파이프라인: 가능 — 읽힘(200)"},{"t":"? 쓰기 모름","sr":"모름","title":"쓰기 권한은 써 보지 않아요 — 댓글·상태를 남겨 보면 흔적이 남아요"}]
+✕ CLI 로 확인한 옛 판(v3·/version 없음): API v3 · 버전 모름 · "git 범위 경로만" · 파이프라인 불가(404) · v4 전용 가져오기 안내 기능 칸 없음: 쓰기 / [{"t":"✓ 이슈 가능","sr":"가능","title":"이슈: 가능 — 읽힘(200)"},{"t":"✓ MR 가능","sr":"가능","title":"MR: 가능 — 읽힘(200)"},{"t":"✓ MR 댓글 가능","sr":"가능","title":"MR 댓글: 가능 — 읽힘(200)"},{"t":"✓ 커밋 상태 가능","sr":"가능","title":"커밋 상태: 가능 — 읽힘(200)"},{"t":"✕ 파이프라인 불가","sr":"불가","title":"파이프라인: 불가 — 엔드포인트가 없다(404)"},{"t":"? 쓰기 모름","sr":"모름","title":"쓰기 권한은 써 보지 않아요 — 댓글·상태를 남겨 보면 흔적이 남아요"}]
+✕ 중간 판(v3 8.16.5) 기능 확인 단추 → 토스트 "API v3" · 버전 8.16.5 · git 범위 경로만 아님 · v4 전용 가져오기 안내 시간 안에 안 됨: 토스트: 확인했어요 — API v3
+✕ 권한 결손 판(v4 15.4): 파이프라인 불가(403) · 커밋 상태 모름(500) · MR 이 없어 MR 댓글 모름 시간 안에 안 됨: 결과가 줄에 생김: 127.0.0.1:4844/g/gaps
+✕ 틀린 토큰: API 모름 · 다섯 기능 모두 모름 · 이유에 인증 실패(401) 시간 안에 안 됨: 토스트: 확인했어요 — API 모름
+✕ 닿지 않는 주소: API 모름 · 다섯 기능 모두 모름 · 이유에 "연결하지 못했다" 시간 안에 안 됨: 토스트: 확인했어요 — API 모름
+✕ 새로 열어도 결과가 남는다(저장됨) — 다시 연 화면에서 중간 판 8.16.5 시간 안에 안 됨: 다시 연 화면의 중간 판 결과
+✓ 콘솔 오류 없음
+UAT_FAIL=0
+### 5. 요청·DB·감사 12:13:12
+  · 모의 GitLab 요청 65건 — modern 42 · old 21 · mid 1 · gaps 1
+✓ 모든 요청이 GET(읽기) — GET 아닌 것 0건
+✓ 토큰이 주소(경로·물음표 뒤)에 실린 요청 0건
+✓ Authorization 머리 0건(토큰은 PRIVATE-TOKEN 머리로만)
+✓ 모든 요청에 PRIVATE-TOKEN 머리가 있다(토큰 이름을 정한 트래커만 붙임)
+✓ 맞지 않는 토큰은 틀린 토큰 트래커(g/badtoken)에서만 — 1건
+✓ 댓글 남기기(POST notes) 0건 — 쓰기 권한은 써 보지 않는다
+  · 물은 경로 종류 16: /api/v3/projects/:p /api/v3/projects/:p/issues /api/v3/projects/:p/merge_requests /api/v3/projects/:p/merge_requests/:n/notes /api/v3/projects/:p/pipelines /api/v3/projects/:p/repository/branches/main /api/v3/projects/:p/repository/commits/:sha/statuses /api/v3/version /api/v4/projects/:p /api/v4/projects/:p/issues /api/v4/projects/:p/merge_requests /api/v4/projects/:p/merge_requests/:n/notes /api/v4/projects/:p/pipelines /api/v4/projects/:p/repository/branches/main /api/v4/projects/:p/repository/commits/:sha/statuses /api/v4/version
+  · DB tracker_probes 2줄
+  · 감사 tracker.probe 7건 — cli 3 · web 4
+✓ DB 의 확인 결과·감사 전체에 토큰 값이 없다
+✓ 설정 폴더(ORBIT_HOME) 모든 파일에 토큰 값 0건(0)
+### 6. 모의 GitLab 을 모두 끈다 — 이제 호스트 API 가 하나도 없다 12:13:12
+✓ 모의 GitLab 4841~4844 꺼짐
+### 7. git 범위 경로로 끝까지 — 카드 → 승인 접수·적용 → AI 리뷰 처리 → 머지 게이트 → 병합(화면 s1b·s2·s13a·s13b) 12:13:13
+=== ../uat5/s1b-card.js
+✓ 저장소 변경 화면으로
+✓ 결정 카드 받기
+콘솔 오류 0 []
+=== ../uat5/s2-answer.js
+✓ 홈 피드에 결정 요청
+✓ 결정하러 가기 → 카드
+✓ 승인(확인 창 → 승인(으)로 접수)
+✓ 홈 피드: 적용 대기로 바뀜
+✓ 적용하러 가기 → 적용(확인 창)
+콘솔 오류 0 []
+=== ../uat5/s13a-review.js
+✓ 저장소 변경 화면
+✓ AI 리뷰를 지금 head 로(오래됐으면 다시)
+✓ 열린 필수 지적: 처리 이유를 적고 "수용"(확인 창 → 처리)
+✓ 카드: 효력 있는 승인이 없으면 받기 → 승인 접수 → 적용
+콘솔 오류 0 []
+=== ../uat5/s13b-merge.js
+✓ 저장소 변경 화면: 머지 게이트 "합쳐도 돼요"
+✓ 병합(확인 창 → 병합) → 병합했어요
+콘솔 오류 0 []
+UAT_FAIL=0
+9c12b0c orbit: bb35a54bbc8e 를 refs/heads/main 에 합침
+bfb84be init
+bb35a54 feat: mul
+✓ feat/mul 이 main 에 병합됐다(GitLab 없이)
+✓ 흐름 동안 모의 GitLab 기록이 늘지 않았다(꺼져 있음)
+### 8. 트래커를 떼면 확인 결과도 지운다 12:15:24
+뗐다(가져온 일감은 그대로)
+✕ 뗀 트래커의 확인 결과 0줄 · 남은 확인 결과 2줄
+내렸다
+### 끝 12:15:26
+
+======== 2회차(run16b.sh — 고친 묶음, 1회차 실패 부분만) ========
+### 0. 모의 GitLab 다시 · 데몬 다시(같은 홈) 12:26:42
+GL_MOCK modern 127.0.0.1:4841
+GL_MOCK old 127.0.0.1:4842
+GL_MOCK mid 127.0.0.1:4843
+GL_MOCK gaps 127.0.0.1:4844
+붙였다: trk-mvaep0ll-e63ee5f8 [gitlab] 127.0.0.1:4849/g/none
+Orbit 이 떴다(뒤에서): http://127.0.0.1:4798
+### 4(다시). 화면 '기능 확인'(고친 s16) 12:26:47
+=== uat16/s16-gitlab-probe.js
+✓ 트래커 화면: GitLab 줄 여섯 개 · 아직 확인 안 한 줄은 "기능 확인 전" 안내
+✓ CLI 로 확인한 새 판(v4 16.11.2-ee): API v4 · 버전 · 다섯 기능 가능 · 쓰기 모름 · git 범위 경로만 표지 없음
+✓ CLI 로 확인한 옛 판(v3·/version 없음): API v3 · 버전 모름 · "git 범위 경로만" · 파이프라인 불가(404) · v4 전용 가져오기 안내
+✓ 중간 판(v3 8.16.5) 기능 확인 단추 → 토스트 "API v3" · 버전 8.16.5 · git 범위 경로만 아님 · v4 전용 가져오기 안내
+✓ 권한 결손 판(v4 15.4): 파이프라인 불가(403) · 커밋 상태 모름(500) · MR 이 없어 MR 댓글 모름
+✓ 틀린 토큰: API 모름 · 다섯 기능 모두 모름 · 이유에 인증 실패(401)
+✓ 닿지 않는 주소: API 모름 · 다섯 기능 모두 모름 · 이유에 "연결하지 못했다"
+✓ 새로 열어도 결과가 남는다(저장됨) — 다시 연 화면에서 중간 판 8.16.5
+✓ 콘솔 오류 없음
+UAT_FAIL=0
+### 5(다시). 요청·DB·감사 12:27:01
+  · 모의 GitLab 요청 19건 — mid 9 · gaps 7 · modern 3
+✓ 모든 요청이 GET(읽기) — GET 아닌 것 0건
+✓ 토큰이 주소(경로·물음표 뒤)에 실린 요청 0건
+✓ Authorization 머리 0건(토큰은 PRIVATE-TOKEN 머리로만)
+✓ 모든 요청에 PRIVATE-TOKEN 머리가 있다(토큰 이름을 정한 트래커만 붙임)
+✓ 맞지 않는 토큰은 틀린 토큰 트래커(g/badtoken)에서만 — 3건
+✓ 댓글 남기기(POST notes) 0건 — 쓰기 권한은 써 보지 않는다
+  · 물은 경로 종류 15: /api/v3/projects/:p /api/v3/projects/:p/issues /api/v3/projects/:p/merge_requests /api/v3/projects/:p/merge_requests/:n/notes /api/v3/projects/:p/pipelines /api/v3/projects/:p/repository/branches/main /api/v3/projects/:p/repository/commits/:sha/statuses /api/v3/version /api/v4/projects/:p /api/v4/projects/:p/issues /api/v4/projects/:p/merge_requests /api/v4/projects/:p/pipelines /api/v4/projects/:p/repository/branches/main /api/v4/projects/:p/repository/commits/:sha/statuses /api/v4/version
+  · DB tracker_probes 6줄
+  · 감사 tracker.probe 11건 — cli 3 · web 8
+✓ DB 의 확인 결과·감사 전체에 토큰 값이 없다
+✓ 설정 폴더(ORBIT_HOME) 모든 파일에 토큰 값 0건(0)
+  · gitlab:127.0.0.1:4841/g/badtoken → API unknown · 버전 모름 · issues=unknown mergeRequests=unknown mrNotes=unknown commitStatus=unknown pipelines=unknown
+  · gitlab:127.0.0.1:4841/g/new → API v4 · 16.11.2-ee · issues=available mergeRequests=available mrNotes=available commitStatus=available pipelines=available
+  · gitlab:127.0.0.1:4842/g/old → API v3 · 버전 모름 · git 범위 경로만 · issues=available mergeRequests=available mrNotes=available commitStatus=available pipelines=unavailable
+  · gitlab:127.0.0.1:4843/g/mid → API v3 · 8.16.5 · issues=available mergeRequests=available mrNotes=available commitStatus=available pipelines=available
+  · gitlab:127.0.0.1:4844/g/gaps → API v4 · 15.4.0 · issues=available mergeRequests=available mrNotes=unknown commitStatus=unknown pipelines=unavailable
+  · gitlab:127.0.0.1:4849/g/none → API unknown · 버전 모름 · issues=unknown mergeRequests=unknown mrNotes=unknown commitStatus=unknown pipelines=unknown
+trk-mvae50cw-378806be  [gitlab] 127.0.0.1:4841/g/new  열림 0 · 닫힘 0  ok 새 0 · 바뀜 0 · 닫힘 0  확인 v4 16.11.2-ee
+trk-mvae50vq-791dfc15  [gitlab] 127.0.0.1:4842/g/old  열림 0 · 닫힘 0  failed GitLab 프로젝트를 찾지 못했다(404) — 경로·권한을 확인하세요  확인 v3(git 범위 경로만)
+trk-mvae51md-3c6d7028  [gitlab] 127.0.0.1:4843/g/mid  열림 0 · 닫힘 0  failed GitLab 프로젝트를 찾지 못했다(404) — 경로·권한을 확인하세요  확인 v3 8.16.5
+trk-mvae526b-94334c2a  [gitlab] 127.0.0.1:4844/g/gaps  열림 0 · 닫힘 0  ok 새 0 · 바뀜 0 · 닫힘 0  확인 v4 15.4.0
+trk-mvae52pt-b1e1df30  [gitlab] 127.0.0.1:4841/g/badtoken  열림 0 · 닫힘 0  failed GitLab 인증 실패(401) — 토큰 환경변수와 권한을 확인하세요  확인 unknown
+trk-mvaep0ll-e63ee5f8  [gitlab] 127.0.0.1:4849/g/none  열림 0 · 닫힘 0  아직 안 가져옴  확인 unknown
+### 3b. CLI 표 칸 맞춤(UAT16 1회차 발견을 고친 묶음) 12:27:03
+GitLab 기능 확인: 127.0.0.1:4844/g/gaps · API v4 · GitLab 15.4.0
+  ✓ 프로젝트    읽힘
+  ✓ 이슈        읽힘(200)
+  ✓ MR          읽힘(200)
+  ? MR 댓글     MR 이 하나도 없어 확인하지 못했다
+  ? 커밋 상태   HTTP_500(500)
+  ✕ 파이프라인  권한이 없거나 기능이 꺼져 있다(403)
+  ? 쓰기 권한   써 보지 않음(댓글·상태를 남겨 보면 흔적이 남는다)
+  · 쓰기 권한(댓글·상태 남기기)은 써 보지 않았다 — 써 보면 서버에 흔적이 남는다
+✓ 이유 열이 모두 같은 칸에서 시작 — 16,16,16,16,16,16,16
+### 3c. v3 로 확인된 트래커의 가져오기 — 서버에 묻지 않고 '사용 불가'와 바른 이유(UAT16 1회차 발견을 고친 묶음) 12:27:05
+사용 불가: 이 GitLab 은 API v3 판이다(마지막 기능 확인) — 이 Orbit 의 이슈 가져오기는 v4 경로만 불러 묻지 않았다. 검사·카드·머지 게이트(git 범위 경로)는 그대로 쓴다. 서버를 올렸으면 '기능 확인'을 다시 누르세요
+✓ 사용 불가 · v3 판이라는 이유 · git 범위 경로는 그대로(경로·권한 탓 아님) rc=2
+✓ 가져오기 두 번 동안 옛 판 서버에 요청 0건
+✓ v3 사용 불가 알림 1개(같은 확인 결과로 두 번 가져와도 한 번)
+### 8(다시). 트래커를 떼면 확인 결과도 지운다 12:27:09
+✓ 떼기 전: 그 트래커의 확인 결과 1줄(화면에서 확인한 것)
+뗐다(가져온 일감은 그대로)
+✓ 뗀 트래커의 확인 결과 0줄 · 남은 확인 결과 5줄
+내렸다
+### 끝 12:27:12
