@@ -534,6 +534,11 @@ test("화면 소스: 저장소 화면·머지 게이트는 주소의 범위(rang
   assert.match(src("src/app.tsx"), /<RepoPage[^>]*range=\{repoRangeOf\(r\.query\.get\("head"\), r\.query\.get\("base"\)\)\}/, "주소의 head·base 를 저장소 화면에 넘기지 않는다");
   const weak = src("src/pages/repo.tsx").replace(/,?\s*\.\.\.range/g, "");
   assert.ok(missing(weak, ["card/answer"]).length > 0, "범위를 뺀 사본은 걸린다");
+  // 범위 링크는 하트비트만이 아니라 바깥 변경(host-changes)에서도 온다 — 안내가 출처를 하트비트로 못박으면 거짓말이다(UAT18)
+  assert.match(src("src/components/host-changes.tsx"), /rangeUrl\(/, "바깥 변경이 범위 링크를 만든다는 전제가 깨졌다");
+  const notice = (text: string) => (text.match(/<b>정해 둔 범위의 카드예요<\/b>[^{]*/) ?? [""])[0];
+  assert.match(notice(src("src/pages/repo.tsx")), /하트비트[^.]*바깥 변경/, "범위 안내가 두 출처(하트비트·바깥 변경)를 다 말하지 않는다");
+  assert.doesNotMatch(notice("<b>정해 둔 범위의 카드예요</b> — 하트비트가 본 커밋(이전 머리 → 새 커밋)이에요. 검사"), /하트비트[^.]*바깥 변경/, "옛 문구 사본은 걸린다");
 });
 
 test("reject: 보호 없는 decode 를 쓰는 화면 사본(home·use-route)", () => {

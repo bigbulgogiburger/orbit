@@ -5,7 +5,7 @@ import { ANSWER } from "./labels.ts";
 
 // ── 0. 변경 범위 ──
 
-/** 저장소 화면이 보는 변경 범위. 비면 기본 변경(지금 HEAD 대 기본 base). 하트비트 카드(이전 머리 → 새 커밋)는 주소의 ?head=&base= 로 연다. */
+/** 저장소 화면이 보는 변경 범위. 비면 기본 변경(지금 HEAD 대 기본 base). 하트비트 카드(이전 머리 → 새 커밋)·바깥 변경(ORB-5)은 주소의 ?head=&base= 로 연다. */
 export type RepoRange = { head?: string; base?: string };
 
 const REV = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;

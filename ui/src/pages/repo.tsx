@@ -212,7 +212,7 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
 
           {range.head !== undefined && (
             <Notice tone="info" icon={<GitCommitHorizontal className="size-4" />}>
-              <b>정해 둔 범위의 카드예요</b> — 하트비트가 본 커밋(이전 머리 → 새 커밋)이에요. 검사·답·적용·머지 판정도 이 범위로만 가요.{" "}
+              <b>정해 둔 범위의 카드예요</b> — 주소에 적힌 커밋 범위(base → head)예요. 하트비트가 본 새 커밋이나 트래커의 바깥 변경(PR·MR)에서 열면 이렇게 와요. 검사·답·적용·머지 판정도 이 범위로만 가요.{" "}
               <a href={page} className="font-medium underline underline-offset-2">
                 지금 변경(기본 범위) 보기
               </a>
