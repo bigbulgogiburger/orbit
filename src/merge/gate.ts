@@ -19,7 +19,11 @@ import { statusOf } from "../runner/status.ts";
 import { loadReceipts, loadReviews } from "../runner/store.ts";
 import { loadHumanReviews, loadMergeObservations, loadResolutions, withResolutions } from "./records.ts";
 
-export type GateRequest = { projectId: string; path: string; head?: string; base?: string; targetRef?: string; agent?: string };
+/**
+ * projectRepos: 이 프로젝트에 붙은 저장소의 루트 커밋 목록 — 서버가 DB 에서 읽어 넣는다(요청 본문에서 받지 않는다).
+ * 주면 판정이 DB 를 읽지 않는다 — 웹이 판정을 일꾼 스레드에서 돌릴 때(src/web/offload.ts). 안 주면 여기서 읽는다.
+ */
+export type GateRequest = { projectId: string; path: string; head?: string; base?: string; targetRef?: string; agent?: string; projectRepos?: readonly string[] };
 export type GateBlocker = { code: string; message: string };
 
 export type GateResult = {
@@ -148,7 +152,7 @@ export type Range = { top: string; ctx: RepoContext; targetRef: string; targetTi
  * 이 프로젝트의 저장소가 아니면 거절한다. 읽지 못한 것은 막힘으로 돌려준다.
  */
 export function readRange(app: App, req: GateRequest): { range: Range | null; top: string | null; targetRef: string; blockers: GateBlocker[]; head: string | null; base: string | null } {
-  const project = getProject(app, req.projectId);
+  const roots = req.projectRepos ?? getProject(app, req.projectId).repos.map((r) => r.rootCommit);
   let top: string;
   try {
     top = toplevel(req.path);
@@ -173,7 +177,7 @@ export function readRange(app: App, req: GateRequest): { range: Range | null; to
   if (blockers.length > 0 || targetTip === null || head === null || base === null) return { range: null, top, targetRef, blockers, head, base };
   const read = readContext({ repoDir: top, home: app.home, head, base });
   if (!read.ok) return { range: null, top, targetRef, blockers: [{ code: read.code, message: read.message }], head, base };
-  if (!project.repos.some((r) => r.rootCommit === read.ctx.repo.rootCommit)) throw new OrbitError("NOT_FOUND", "이 프로젝트에 붙은 저장소가 아니다");
+  if (!roots.includes(read.ctx.repo.rootCommit)) throw new OrbitError("NOT_FOUND", "이 프로젝트에 붙은 저장소가 아니다");
   return { range: { top, ctx: read.ctx, targetRef, targetTip }, top, targetRef, blockers: [], head, base };
 }
 

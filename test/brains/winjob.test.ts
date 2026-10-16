@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { codexAdapter } from "../../src/brains/codex.ts";
 import { brainEnv } from "../../src/brains/env.ts";
 import { launchOf, runStream } from "../../src/brains/stream.ts";
@@ -323,7 +324,7 @@ test("상자: 넣은 프로세스가 detached 로 띄운 손주까지 세고, se
   }
 });
 
-test("상자 닫힘: 보조 프로세스의 stdin 이 닫히면(데몬이 죽은 것과 같다) 상자 안 프로세스도 끝난다", { skip }, async () => {
+test("상자 닫힘: 상자를 닫으면(핸들이 닫힘) 상자 안 프로세스도 끝난다 — 데몬이 죽은 경우는 아래 강제 종료 시험", { skip }, async () => {
   const j = await openOk();
   const p = spawn(process.execPath, ["-e", "setTimeout(() => {}, 20000)"], { stdio: "ignore" });
   assert.ok(p.pid !== undefined);
@@ -353,6 +354,81 @@ test("reject: 넣을 수 없는 pid 는 이유를 돌려준다", { skip }, async
   } finally {
     j.close();
   }
+});
+
+// ORB-48: 보조를 띄울 때마다 하는 C# 컴파일은 PC 전체에서 줄을 선다(12개 동시면 마지막이 15초+) — 실행마다 보조를 띄우던 때는 몰리면
+// 준비 상한을 넘겨 멈춤을 확인하지 못했다(전량 시험 간헐 실패). 지금은 보조 하나가 상자 여럿을 쥔다.
+const long = (): ChildProcess => {
+  const c = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { detached: true, stdio: "ignore" });
+  c.unref();
+  assert.ok(c.pid !== undefined);
+  mine.add(c.pid);
+  return c;
+};
+
+test("보조 하나가 상자 여럿: 12개를 한꺼번에 열어도 준비 상한(15초) 안에 모두 열리고, 한 상자를 닫으면 그 상자 것만 끝난다", { skip }, async () => {
+  const opened = await Promise.all(Array.from({ length: 12 }, () => openJob({ readyMs: 15_000 })));
+  const bad = opened.flatMap((j) => ("error" in j ? [j.error] : []));
+  assert.deepEqual(bad, [], "몰려서 연 상자가 준비되지 못했다");
+  const jobs = opened as WinJob[];
+  try {
+    const [a, b] = [long(), long()];
+    assert.equal(await jobs[0]?.assign(a.pid as number), null);
+    assert.equal(await jobs[1]?.assign(b.pid as number), null);
+    assert.equal(await jobs[0]?.count(), 1);
+    assert.equal(await jobs[1]?.count(), 1);
+    assert.equal(await jobs[2]?.count(), 0, "다른 상자에 넣은 프로세스가 이 상자에 세어졌다");
+    jobs[0]?.close();
+    assert.ok(await until(() => !alive(a.pid as number), 10_000), "닫은 상자 안의 프로세스가 살아 있다");
+    assert.equal(alive(b.pid as number), true, "다른 상자를 닫았는데 이 상자의 프로세스가 끝났다");
+    assert.equal(await jobs[1]?.count(), 1);
+    assert.equal(await jobs[1]?.settle(), true);
+    assert.equal(alive(b.pid as number), false);
+  } finally {
+    for (const j of jobs) j.close();
+  }
+});
+
+test("데몬이 강제로 죽으면(보조의 stdin 이 닫힘) 보조가 쥔 모든 상자의 프로세스가 끝난다 — 상자를 닫지 못하고 죽어도 고아가 남지 않는다", { skip }, async () => {
+  const dir = tmpDir();
+  const holder = join(dir, "holder.mjs");
+  // 상자 두 개에 30초짜리 detached 프로세스를 하나씩 넣고 pid 를 알린 뒤 그대로 기다린다(닫지 않는다).
+  writeFileSync(
+    holder,
+    [
+      'import { spawn } from "node:child_process";',
+      "const { openJob } = await import(process.argv[2]);",
+      "const pids = [];",
+      "for (const j of [await openJob(), await openJob()]) {",
+      '  if ("error" in j) { console.log("ERR " + j.error); process.exit(1); }',
+      '  const c = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { detached: true, stdio: "ignore" });',
+      "  c.unref();",
+      "  const e = await j.assign(c.pid);",
+      '  if (e !== null) { console.log("ERR " + e); process.exit(1); }',
+      "  pids.push(c.pid);",
+      "}",
+      'console.log("PIDS " + pids.join(","));',
+      "setInterval(() => {}, 1000);",
+      "",
+    ].join("\n"),
+  );
+  const root = fileURLToPath(new URL("../../", import.meta.url));
+  const winjob = new URL("../../src/brains/winjob.ts", import.meta.url).href;
+  const h = spawn(process.execPath, ["--import", "tsx", holder, winjob], { cwd: root, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+  assert.ok(h.pid !== undefined);
+  mine.add(h.pid);
+  let out = "";
+  h.stdout?.setEncoding("utf8").on("data", (d: string) => (out += d));
+  h.stderr?.setEncoding("utf8").on("data", (d: string) => (out += d));
+  assert.ok(await until(() => /PIDS \d+,\d+|ERR/.test(out), 60_000), `보조가 상자를 열지 못했다: ${out}`);
+  const m = /PIDS (\d+),(\d+)/.exec(out);
+  assert.ok(m !== null, out);
+  const kids = [Number(m[1]), Number(m[2])];
+  for (const p of kids) mine.add(p);
+  assert.ok(kids.every(alive), "시험 전제: 상자 안 프로세스가 살아 있다");
+  process.kill(h.pid); // 데몬 강제 종료와 같다 — 그 프로세스 하나만(트리째가 아니다) 끝낸다
+  assert.ok(await exited(h, 10_000));
+  assert.ok(await until(() => kids.every((p) => !alive(p)), 15_000), "데몬이 죽었는데 상자 안 프로세스가 남았다");
 });
 
 test("reject: onSpawn 콜백이 던져도 runStream 은 거절(reject)되지 않고 spawn-error 로 끝나며, 띄운 출발대를 남기지 않는다", { skip }, async () => {
@@ -567,4 +643,18 @@ test("reject: 셸 없는 길에서 onSpawn 이 던지면 거절되지 않고 spa
     await later(1500);
     assert.equal(existsSync(marker), false, "멈춘 뒤에 실제 명령이 시작됐다");
   }
+});
+
+test("보조가 준비 전에 죽으면(실행 파일 없음) 준비 상한 타이머도 거둔다 — 그 node 가 상한(20초)까지 붙잡혀 있지 않다", { skip }, async () => {
+  const dir = tmpDir();
+  const script = join(dir, "open.mjs");
+  const url = new URL("../../src/brains/winjob.ts", import.meta.url).href;
+  writeFileSync(script, `const { openJob } = await import(${JSON.stringify(url)});\nconst r = await openJob({ shell: ${JSON.stringify(join(dir, "no-such-powershell.exe"))}, readyMs: 20000 });\nconsole.log("error" in r ? "ERR" : "OK");\n`);
+  const t0 = Date.now();
+  const c = spawn(process.execPath, ["--import", "tsx", script], { cwd: fileURLToPath(new URL("../../", import.meta.url)), stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+  let out = "";
+  c.stdout?.on("data", (d: Buffer) => (out += d.toString()));
+  assert.ok(await exited(c, 30_000), "node 가 끝나지 않았다");
+  assert.equal(out.trim(), "ERR");
+  assert.ok(Date.now() - t0 < 12_000, `보조가 없는데 node 가 ${Date.now() - t0}ms 붙잡혀 있었다(준비 상한 타이머가 남음)`);
 });

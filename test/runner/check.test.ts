@@ -22,8 +22,8 @@ function scenario(files: Record<string, string>, approve = true): Scenario {
   return { dir, head, home };
 }
 
-const run = (s: Scenario, extra: { env?: NodeJS.ProcessEnv; base?: string; head?: string; maxOutputBytes?: number } = {}): Promise<RunOutcome> =>
-  runCheck({ repoDir: s.dir, home: s.home, env: extra.env ?? { ...process.env }, base: extra.base, head: extra.head, maxOutputBytes: extra.maxOutputBytes });
+const run = (s: Scenario, extra: { env?: NodeJS.ProcessEnv; base?: string; head?: string; maxOutputBytes?: number; jobShell?: string } = {}): Promise<RunOutcome> =>
+  runCheck({ repoDir: s.dir, home: s.home, env: extra.env ?? { ...process.env }, base: extra.base, head: extra.head, maxOutputBytes: extra.maxOutputBytes, jobShell: extra.jobShell });
 
 function receiptOf(o: RunOutcome) {
   assert.equal(o.kind, "receipt", o.kind === "refused" ? `${o.code}: ${o.message}` : "");
@@ -454,15 +454,17 @@ test("로그를 못 쓰면 통과 영수증이 남지 않는다(영수증은 마
   assert.equal(worktreeCount(s.dir), 1);
 });
 
-test("정리 실패는 예외가 아니라 알림이다 — 정상 종료 뒤 남은 자식 프로세스가 임시 폴더를 쥐고 있어도 영수증은 남는다(Windows)", { skip: process.platform !== "win32" }, async () => {
+test("정리 실패는 예외가 아니라 알림이다 — 정상 종료 뒤 남은 자식 프로세스가 임시 폴더를 쥐고 있어도 영수증은 남는다(Windows, 상자를 못 만든 경우)", { skip: process.platform !== "win32" }, async () => {
   const extra = [
     'import { spawn } from "node:child_process";',
     'const c = spawn(process.execPath, ["-e", "setTimeout(function(){}, 7000)"], { detached: true, stdio: "ignore" });',
     "c.unref();",
   ].join("\n");
   const s = scenario(projectFiles(tapScript({ pass: 1 }, 0, extra)));
-  const o = receiptOf(await run(s));
+  // 상자(작업 개체)가 있으면 남은 자식을 끝내 정리가 성공한다(아래 시험) — 정리 실패 길을 보려고 상자를 못 만들게 한다.
+  const o = receiptOf(await run(s, { jobShell: join(s.home, "no-such-powershell.exe") }));
   assert.equal(o.receipt.result, "passed");
+  assert.ok(o.notes.some((n) => n.includes("작업 개체를 만들지 못했다")), JSON.stringify(o.notes));
   assert.ok(o.notes.some((n) => n.includes("정리 못 함")), JSON.stringify(o.notes));
   assert.equal(existsSync(o.receiptPath), true);
   // 남은 자식이 끝날 때까지 기다리며(최대 20초) 이 테스트가 만든 임시 폴더만 치운다 — 알림에 적힌 폴더 이름으로 고른다.

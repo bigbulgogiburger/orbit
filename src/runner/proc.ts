@@ -3,9 +3,13 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
+import { LAUNCHER_ARGS, type LaunchMessage, launcherEnv, openJob, type WinJob } from "../brains/winjob.ts";
 import { childEnv } from "./secrets.ts";
 
-export type CommandResult = { started: boolean; exitCode: number | "unknown"; stdout: string; stderr: string; timedOut: boolean; truncated: boolean };
+/** note: 프로세스 상자(Windows 작업 개체) 알림 — 상자를 못 만들었거나 남은 프로세스를 끝냈는지 확인하지 못했을 때만. */
+export type CommandResult = { started: boolean; exitCode: number | "unknown"; stdout: string; stderr: string; timedOut: boolean; truncated: boolean; note?: string };
+/** jobShell: 시험용 — Windows 작업 개체 보조 프로세스 실행 파일(기본 System32 의 powershell.exe). openBox: 시험용 — 상자 만들기를 바꿔 끼운다(기본 openJob). */
+export type CommandOptions = { jobShell?: string; openBox?: typeof openJob };
 
 export const DEFAULT_MAX_OUTPUT = 16 * 1024 * 1024;
 /** 제한 시간이 지나 프로세스 트리를 끊은 뒤, close 를 기다려 주는 시간. */
@@ -29,22 +33,63 @@ function killTree(child: ChildProcess): void {
 
 /**
  * 정책의 명령을 셸로 실행한다(npm 이 Windows 에서 .cmd 라서). 명령은 head 가 아니라 base·고정본 정책에서만 온다.
- * 제한 시간이 지나면 프로세스 트리를 끊는다. 정상 종료한 명령이 남긴 자식 프로세스는 정리하지 않는다 —
- * 끝난 뒤 PID 로 죽이면 재사용된 엉뚱한 프로세스를 죽일 수 있다(한계: 정리 실패는 notes 로 알린다).
+ * 제한 시간이 지나면 프로세스 트리를 끊는다.
+ * Windows 는 명령을 프로세스 상자(작업 개체, brains/winjob.ts)에 넣고 돌린다(ORB-48): Orbit 이 강제로 끝나도(데몬 taskkill·orbit down 의 강제 종료)
+ * 상자가 닫혀 검사 명령과 그 손주까지 끝나고, 명령이 끝나면 남긴 백그라운드 프로세스도 상자째 끝낸다(상자 안 것만 — PID 재사용 걱정이 없다).
+ * 상자를 못 만들면 상자 없이 돌리고 note 로 알린다(검사 증거·판정은 바뀌지 않는다). 그 밖(POSIX)은 프로세스 그룹으로 시간 초과 때만 끊는다.
+ * 명령이 끝난 뒤 상자가 비었음을 확인하지 못하면(보조가 도중에 죽었거나 답하지 않음 — 그때 상자 안 명령은 종료 코드 0 으로 끝난다)
+ * 종료 코드를 믿지 않고 unknown 으로 돌려준다(fail-closed). 남았을지 모를 프로세스는 보조를 끝내 상자째 끝낸다.
  */
-export function runCommand(cmd: string, cwd: string, env: Record<string, string>, timeoutSec: number, maxBytes: number): Promise<CommandResult> {
+export async function runCommand(cmd: string, cwd: string, env: Record<string, string>, timeoutSec: number, maxBytes: number, o: CommandOptions = {}): Promise<CommandResult> {
+  if (process.platform !== "win32") return runShell(cmd, cwd, env, timeoutSec, maxBytes, null);
+  const box = await (o.openBox ?? openJob)({ shell: o.jobShell });
+  if ("error" in box) {
+    const r = await runShell(cmd, cwd, env, timeoutSec, maxBytes, null);
+    return { ...r, note: `작업 개체를 만들지 못했다(${box.error}) — Orbit 이 강제로 끝나면 이 명령의 자식 프로세스가 남을 수 있다` };
+  }
+  try {
+    const r = await runShell(cmd, cwd, env, timeoutSec, maxBytes, box);
+    if (await box.settle()) return r;
+    await box.abandon();
+    return { ...r, exitCode: "unknown", note: "명령이 끝난 뒤 작업 개체가 비었음을 확인하지 못했다(보조 프로세스가 답하지 않거나 도중에 끝났다) — 종료 코드를 믿지 않는다. 보조를 끝내 상자째 정리했다" };
+  } finally {
+    await box.close();
+  }
+}
+
+function runShell(cmd: string, cwd: string, env: Record<string, string>, timeoutSec: number, maxBytes: number, job: WinJob | null): Promise<CommandResult> {
   return new Promise((resolve) => {
     let stdout = "";
     let stderr = "";
     let timedOut = false;
     let truncated = false;
     let settled = false;
+    let note: string | undefined;
     const finish = (r: Omit<CommandResult, "truncated">): void => {
       if (settled) return;
       settled = true;
-      resolve({ ...r, truncated });
+      resolve({ ...r, truncated, ...(note === undefined ? {} : { note }) });
     };
-    const child = spawn(cmd, { cwd, env, shell: true, windowsHide: true, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"] });
+    // 상자가 있으면 출발대(node)를 먼저 띄워 상자에 넣은 뒤에야 셸 명령을 시작시킨다 — 상자에 들기 전에 손주를 만들 틈이 없다(두뇌와 같은 길, stream.ts).
+    // 출발대 자신은 최소 환경만 받고, 거른 env 는 시작 메시지로만 간다. 종료 코드는 출발대가 그대로 돌려준다.
+    const child =
+      job === null
+        ? spawn(cmd, { cwd, env, shell: true, windowsHide: true, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"] })
+        : spawn(process.execPath, [...LAUNCHER_ARGS], { cwd, env: launcherEnv(), windowsHide: true, stdio: ["ignore", "pipe", "pipe", "ipc"] });
+    let inJob = false;
+    if (job !== null && child.pid !== undefined) {
+      void job.assign(child.pid).then((err) => {
+        if (err === null) inJob = true;
+        else note = `작업 개체에 넣지 못했다(${err}) — Orbit 이 강제로 끝나면 이 명령의 자식 프로세스가 남을 수 있다`;
+        if (settled || timedOut || !child.connected) return;
+        const m: LaunchMessage = { line: cmd, env, shell: process.env.ComSpec ?? "cmd.exe" };
+        child.send(m, (e) => {
+          if (e === null || e === undefined) return;
+          stderr += `[orbit] 시작 신호를 보내지 못했다: ${e.message}\n`;
+          killTree(child);
+        });
+      });
+    }
     let grace: NodeJS.Timeout | undefined;
     const timer = setTimeout(() => {
       timedOut = true;
@@ -55,7 +100,11 @@ export function runCommand(cmd: string, cwd: string, env: Record<string, string>
         child.stderr?.destroy();
         finish({ started: true, exitCode: "unknown", stdout, stderr, timedOut: true });
       }, KILL_GRACE_MS);
-      killTree(child);
+      if (job !== null && inJob)
+        void job.kill().then((ok) => {
+          if (!ok) killTree(child);
+        });
+      else killTree(child);
     }, timeoutSec * 1000);
     const collect = (cur: string, d: string): string => {
       if (cur.length >= maxBytes) {
