@@ -3,14 +3,16 @@
 // 막혀야 하는 것(reject:): 실패·잘림·멈춤·변경 없음은 보류이고 영수증 없음, 입장 검사 막힘은 할 일로 남음, 이미 집힌 일감, 동시 두 번,
 // 두뇌가 "다 했다" 글만 내고 결과 이벤트가 없음, 두뇌 자식 환경의 토큰.
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { after } from "node:test";
 import { saveBrain } from "../../src/brains/index.ts";
-import { cancelDelegate, beginDelegate, delegate, delegationDone, promptFor } from "../../src/delegate/index.ts";
+import { cancelDelegate, beginDelegate, delegate, delegationDone, promptFor, sweepLeftoverWorktrees } from "../../src/delegate/index.ts";
+import { all } from "../../src/core/db.ts";
 import { OrbitError } from "../../src/core/errors.ts";
 import { checkoutWork, getWork } from "../../src/org/work.ts";
-import { listRuns, startRun } from "../../src/org/runs.ts";
+import { endRun, listRuns, startRun } from "../../src/org/runs.ts";
 import { listNotifications } from "../../src/notify/notify.ts";
 import { git } from "../../src/runner/git.ts";
 import { loadReceipts, storeFor } from "../../src/runner/store.ts";
@@ -24,6 +26,106 @@ after(cleanup);
 
 const human = (workItemId: string) => ({ workItemId, actor: "person:test", trigger: "human" as const });
 const receiptsOf = (dir: string) => loadReceipts(storeFor(commonDir(dir))).receipts;
+
+/** 시험 자리 — 이 프로젝트의 run 하나와 그 run 이름의 실제 worktree(끝냄 = 회수된 것처럼 orphaned). */
+function leftover(w: ReturnType<typeof world>, kind: "delegate" | "watch", end: boolean): string {
+  const r = startRun(w.app, { kind, agentId: w.agent.id, projectId: w.project.id, workItemId: w.work.id, brain: "fake", refs: { repoRoot: w.project.repos[0]?.rootCommit } });
+  git(w.dir, ["worktree", "add", "--detach", "--quiet", join(w.home, "worktrees", r.id), w.base]);
+  if (end) endRun(w.app, r.id, { status: "failed", outcome: "orphaned", error: "실행이 끝을 알리지 못하고 사라졌다" });
+  return r.id;
+}
+const cleanupAudit = (w: ReturnType<typeof world>): [string, boolean][] =>
+  all<{ subject: string; detail: string }>(w.app.db, "SELECT subject, detail FROM audit WHERE action = 'delegate.cleanup' ORDER BY id").map((x) => [x.subject, JSON.parse(x.detail).removed]);
+
+test("남은 작업공간(#64): 회수된(orphaned) 위임 run 의 worktree 는 틱 정리가 치운다 — 도는 run·모르는 폴더·다른 종류 run 의 폴더는 건드리지 않는다 · 틱마다 3자리까지", { skip: process.platform !== "win32" && "쓰는 프로세스 확인(이름 바꾸기)은 Windows 만" }, async () => {
+  const w = world();
+  const root = join(w.home, "worktrees");
+  const orphans = [0, 1, 2, 3].map(() => leftover(w, "delegate", true));
+  const running = leftover(w, "delegate", false);
+  const other = leftover(w, "watch", true);
+  mkdirSync(join(root, "keep-me"), { recursive: true });
+  mkdirSync(join(root, "run-zz-00000000"), { recursive: true }); // 모양은 run id 인데 DB 에 없는 폴더
+  const first = await sweepLeftoverWorktrees(w.app);
+  assert.equal(first.length, 3, `한 틱에 3자리를 넘게 치웠다: ${first.length}`);
+  const second = await sweepLeftoverWorktrees(w.app);
+  assert.deepEqual([...first, ...second].sort(), [...orphans].sort());
+  for (const o of orphans) assert.equal(existsSync(join(root, o)) || existsSync(join(root, `${o}.sweep`)), false, "회수된 위임의 작업공간이 남았다");
+  const listed = git(w.dir, ["worktree", "list", "--porcelain"]);
+  for (const o of orphans) assert.ok(!listed.includes(o), `git 에 등록이 남았다: ${listed}`);
+  for (const keep of [running, other, "keep-me", "run-zz-00000000"]) assert.ok(existsSync(join(root, keep)), `${keep} 를 지웠다`);
+  assert.deepEqual(cleanupAudit(w).map(([s]) => s).sort(), [...orphans].sort());
+  assert.ok(cleanupAudit(w).every(([, removed]) => removed));
+  // 한 프로세스에서 자리마다 한 번만 — 치운 자리를 다시 두드리지 않는다.
+  mkdirSync(join(root, orphans[0] as string));
+  assert.deepEqual(await sweepLeftoverWorktrees(w.app), [], "같은 자리를 다시 시도했다");
+  for (const id of [running, other]) git(w.dir, ["worktree", "remove", "--force", join(root, id)]);
+});
+
+test("reject: 남은 작업공간(#64 Codex r2) — 안의 junction 을 따라 바깥을 지우지 않고, 자리가 junction 이면 링크만 지우고, 쓰는 프로세스가 있으면 남긴다", { skip: process.platform !== "win32" && "junction·이름 바꾸기 확인은 Windows 만" }, async () => {
+  const w = world();
+  const root = join(w.home, "worktrees");
+  // ① 작업공간 안 junction → 바깥 폴더(지키는 파일)
+  const outside = tmp("orbit-dlg-outside-");
+  writeFileSync(join(outside, "KEEP.txt"), "지켜야 하는 파일\n");
+  const inner = leftover(w, "delegate", true);
+  symlinkSync(outside, join(root, inner, "link-out"), "junction");
+  // ② 자리 자체가 junction → 다른 등록 worktree(커밋 안 한 파일)
+  const otherWt = join(tmp("orbit-dlg-other-"), "wt");
+  git(w.dir, ["worktree", "add", "--detach", "--quiet", otherWt, w.base]);
+  writeFileSync(join(otherWt, "WIP.txt"), "커밋 안 한 작업\n");
+  const slot = startRun(w.app, { kind: "delegate", agentId: w.agent.id, projectId: w.project.id, workItemId: w.work.id, brain: "fake", refs: { repoRoot: w.project.repos[0]?.rootCommit } }).id;
+  endRun(w.app, slot, { status: "failed", outcome: "orphaned", error: "x" });
+  symlinkSync(otherWt, join(root, slot), "junction");
+  // ③ 살아 있는 두뇌 자식처럼 그 폴더를 현재 폴더로 쓰는 프로세스
+  const busy = leftover(w, "delegate", true);
+  const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { cwd: join(root, busy), stdio: "ignore" });
+  // ④ 앞선 정리가 중간에 멈춰 남은 .sweep 자리(#64 Codex r3) — 그 안 폴더를 현재 폴더로 쓰는 프로세스
+  const half = leftover(w, "delegate", true);
+  const halfDir = join(root, `${half}.sweep`);
+  renameSync(join(root, half), halfDir);
+  mkdirSync(join(halfDir, "nested"));
+  writeFileSync(join(halfDir, "WIP.txt"), "커밋 안 한 작업\n");
+  const child2 = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { cwd: join(halfDir, "nested"), stdio: "ignore" });
+  const registered = (p: string): boolean => git(w.dir, ["worktree", "list", "--porcelain"]).toLowerCase().includes(p.split("\\").join("/").toLowerCase());
+  try {
+    await waitFor(() => child.pid !== undefined && child2.pid !== undefined, 5000, "자식 시작");
+    const swept = await sweepLeftoverWorktrees(w.app);
+    assert.deepEqual([...swept].sort(), [inner, slot].sort());
+    assert.ok(existsSync(join(outside, "KEEP.txt")), "작업공간 안 junction 을 따라가 바깥 파일을 지웠다");
+    assert.equal(existsSync(join(root, inner)) || existsSync(join(root, `${inner}.sweep`)), false);
+    assert.ok(existsSync(join(otherWt, "WIP.txt")), "자리 junction 을 따라가 다른 worktree 를 지웠다");
+    assert.ok(registered(otherWt), "다른 worktree 등록이 지워졌다");
+    assert.equal(existsSync(join(root, slot)), false, "자리 링크가 남았다");
+    assert.ok(existsSync(join(root, busy)), "쓰는 프로세스가 있는데 지웠다");
+    assert.ok(existsSync(join(halfDir, "WIP.txt")) && existsSync(join(halfDir, ".git")), "남은 .sweep 자리를 쓰는 프로세스가 있는데 지웠다");
+    // .sweep 자리의 git 등록은 앞선 정리가 이름을 바꿀 때 이미 풀렸다(등록된 경로가 사라지면 prune 이 푼다) — 여기서 지킬 것은 파일이다.
+    assert.deepEqual(cleanupAudit(w).filter(([s]) => s === busy || s === half).sort(), [[busy, false], [half, false]].sort());
+    assert.deepEqual(await sweepLeftoverWorktrees(w.app), [], "쓰는 중인 자리를 치웠다");
+    assert.equal(cleanupAudit(w).filter(([s]) => s === busy || s === half).length, 2, "남김 기록을 틱마다 다시 남겼다");
+  } finally {
+    child.kill();
+    child2.kill();
+  }
+  await waitFor(() => (child.exitCode !== null || child.signalCode !== null) && (child2.exitCode !== null || child2.signalCode !== null), 5000, "자식 끝");
+  await new Promise((r) => setTimeout(r, 300));
+  assert.deepEqual([...(await sweepLeftoverWorktrees(w.app))].sort(), [busy, half].sort(), "쓰던 프로세스가 끝났는데 치우지 않았다");
+  for (const id of [busy, half]) assert.equal(existsSync(join(root, id)) || existsSync(join(root, `${id}.sweep`)), false);
+  git(w.dir, ["worktree", "remove", "--force", otherWt]);
+});
+
+test("reject: 위임 흐름의 정리(#64 Codex r2) — 두뇌가 작업공간 안에 만든 junction 을 따라 바깥 파일을 지우지 않는다", { skip: process.platform !== "win32" && "junction 은 Windows 만" }, async () => {
+  const w = world();
+  w.app.db.prepare("UPDATE agents SET brain = ? WHERE id = ?").run(fakeBrain(w.app, "fake-slow", "slow", { delayMs: 2500 }), w.agent.id);
+  const outside = tmp("orbit-dlg-outside2-");
+  writeFileSync(join(outside, "KEEP.txt"), "지켜야 하는 파일\n");
+  const st = beginDelegate(w.app, human(w.work.id));
+  const wt = join(w.home, "worktrees", st.runId);
+  await waitFor(() => existsSync(join(wt, ".git")), 15_000, "후보 작업공간");
+  symlinkSync(outside, join(wt, "link-out"), "junction");
+  await st.done;
+  assert.equal(existsSync(wt), false, "작업공간이 남았다");
+  assert.ok(existsSync(join(outside, "KEEP.txt")), "흐름의 정리가 junction 을 따라가 바깥 파일을 지웠다");
+});
 
 test("성공: 후보 커밋(Orbit 신원·base 위)·브랜치 ref·영수증·리뷰·카드·검토 대기 — 작업공간은 치우고 저장소 훅은 돌지 않는다", async () => {
   const w = world({ reviewBrain: "fake" });

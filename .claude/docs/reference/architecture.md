@@ -70,7 +70,7 @@ graph LR
 | `src/daemon/` | `orbit up/down/status`, 서비스 목록 |
 | `src/heartbeat/` (#28) | 한 틱 `reconcile`: 회수 → 재시도 → 변화 감지·일감 집기·루틴 → 틱 작업 → 프로젝트 잠금·실행. ESTOP·무인 실행 조건(`unattended`: 격리 실행 장소 또는 적용된 무인 로컬 허용 카드) 입장 검사 |
 | `src/budget/` (#29) | 비용 원장·예산 입장 검사(미설정은 통과 아님 D-025, 가격 모름·정산 안 됨은 막힘)·한도 올리기 카드. 리뷰 run·위임 안 리뷰의 토큰은 리뷰 에이전트 구조화 출력에서(runner.md "AI 리뷰" 사용량) |
-| `src/delegate/` (#12) | 위임: 후보 worktree(저장소 밖 `<ORBIT_HOME>/worktrees/<run>` — `.git` 안이면 Claude Code 가 쓰기를 거절)에서 두뇌 실행 → 후보 커밋 → 검사·리뷰·결정 카드. 착수 카드(`delegate-start`)·대기열·하트비트 일꾼 |
+| `src/delegate/` (#12) | 위임: 후보 worktree(저장소 밖 `<ORBIT_HOME>/worktrees/<run>` — `.git` 안이면 Claude Code 가 쓰기를 거절)에서 두뇌 실행 → 후보 커밋 → 검사·리뷰·결정 카드. 착수 카드(`delegate-start`)·대기열·하트비트 일꾼. 작업공간은 git 이 아니라 fs 로 먼저 지우고(링크·junction 은 따라가지 않음 — `git worktree remove --force` 는 Windows 에서 안의 junction 을 따라가 바깥을 지웠다) `worktree prune` 으로 등록을 지운다. 흐름이 치우지 못하고 끝난 위임(데몬 강제 종료 → orphaned)의 worktree 는 틱 작업 `delegate-leftovers` 가 치운다 — DB 에 있는 끝난 위임 run 의 자리만, Windows 는 자리 이름이 바뀔 때만(어느 프로세스가 현재 폴더로 쓰면 안 바뀜 = 두뇌 자식이 살아 있음), 다른 OS 는 지우지 않고 감사에 남김, 틱마다 3자리(#64) |
 | `src/memory/`·`src/skills/` (#30) | 기억(FTS·결정 기억·인계 문서, 비밀 가리기 먼저)·스킬(제안·`skill-activate` 카드 적용으로만 켜짐·요약 run) |
 | `src/merge/` (#15) | 로컬 머지 게이트(위 runner.md "연결") |
 | `src/sism/` (#31) | SI/SM: 고객사·SLA(틱 알림)·요청·공수(확정 카드 `time-confirm`, 자기 공수는 자기가 확정하지 않음)·월간 보고서 |

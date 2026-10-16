@@ -328,7 +328,8 @@ const LIKE_ONE = "(m.title LIKE ? ESCAPE '\\' OR m.body LIKE ? ESCAPE '\\')";
 
 /**
  * 한 프로젝트의 기억을 찾는다(다른 프로젝트 기억은 질의 자체가 보지 않는다).
- *  · 3글자 이상 낱말은 FTS(trigram), 3글자 미만 낱말은 LIKE(ESCAPE). 기본은 모든 낱말(AND), any 면 하나라도(OR — 두뇌 맥락용).
+ *  · 3글자 이상 낱말은 FTS(trigram), 3글자 미만 낱말은 LIKE(ESCAPE). 기본은 모든 낱말(AND), any 면 하나라도(OR — 두뇌 맥락용,
+ *    두 길의 결과를 합쳐 맞은 낱말 수로 줄 세운다. 글자·숫자 없는 낱말과 1글자 낱말은 쓰지 않는다).
  *  · 3글자 이상 낱말이 하나도 없으면 LIKE 만으로 — 프로젝트의 최근 5000줄만 훑는다.
  *  · 결과 최대 50. 상한에 닿으면(오래된 줄을 훑지 않은 경우 포함) truncated.
  */
@@ -358,12 +359,51 @@ export function searchMemory(app: App, o: { projectId: string; q: string; kinds?
   }
   const long = terms.filter((t) => charLen(t) >= 3);
   const short = terms.filter((t) => charLen(t) < 3);
-  const join = o.any === true ? " OR " : " AND ";
+  if (o.any === true) {
+    // 하나라도(두뇌 맥락용) — 긴 낱말은 FTS, 짧은 낱말은 LIKE(최근 창)로 따로 찾아 합치고, 맞은 낱말 수가 많은 것부터.
+    // 한국어 낱말은 대부분 2글자라, 영어 식별자 하나가 섞였다고 짧은 낱말을 버리면 관련 기억을 놓친다(#64).
+    // 글자·숫자가 없는 낱말(—)·1글자 낱말은 거의 모든 기억에 맞으니 쓰지 않는다.
+    const words = short.filter((t) => charLen(t) >= 2 && /[\p{L}\p{N}]/u.test(t));
+    const found = new Map<number, Row>();
+    let cut = false;
+    if (long.length > 0) {
+      try {
+        const rows = all<Row>(
+          app.db,
+          `SELECT m.* FROM memories_fts f JOIN memories m ON m.seq = f.rowid
+           WHERE memories_fts MATCH ? AND m.project_id = ?${kindSql} ORDER BY f.rank LIMIT ?`,
+          long.map(ftsTerm).join(" OR "), o.projectId, ...kindArgs, limit + 1,
+        );
+        for (const r of rows) found.set(Number(r.seq), r);
+        cut = rows.length > limit;
+      } catch (e) {
+        markStale(app, o.projectId, `FTS 검색 실패: ${(e as Error).message}`);
+        return { ...done([], "fts", false), index: "stale", staleReason: `FTS 검색 실패: ${(e as Error).message}` };
+      }
+    }
+    if (words.length > 0) {
+      const hitSql = words.map(() => `(CASE WHEN ${LIKE_ONE} THEN 1 ELSE 0 END)`).join(" + ");
+      const args = words.flatMap((t) => [likeTerm(t), likeTerm(t)]);
+      const rows = all<Row>(
+        app.db,
+        `SELECT m.* FROM (SELECT * FROM memories WHERE project_id = ? ORDER BY seq DESC LIMIT ?) m
+         WHERE (${words.map(() => LIKE_ONE).join(" OR ")})${kindSql} ORDER BY ${hitSql} DESC, m.seq DESC LIMIT ?`,
+        o.projectId, LIKE_WINDOW, ...args, ...kindArgs, ...args, limit + 1,
+      );
+      for (const r of rows) if (!found.has(Number(r.seq))) found.set(Number(r.seq), r);
+      cut = cut || rows.length > limit || olderBeyondWindow();
+    }
+    const used = [...long, ...words].map((t) => t.toLowerCase());
+    const hits = (r: Row): number => used.filter((t) => `${r.title}\n${r.body}`.toLowerCase().includes(t)).length;
+    const ranked = [...found.values()].map((r) => ({ r, n: hits(r) })).sort((a, b) => b.n - a.n).map((x) => x.r); // 같은 수면 FTS 순위·최근 순 그대로
+    return done(ranked, long.length > 0 ? "fts" : "like", cut);
+  }
+  const join = " AND ";
   const likeOf = (): string => LIKE_ONE;
   if (long.length > 0) {
-    // any 면 짧은 낱말은 버린다(긴 낱말 하나라도 맞으면 된다). 아니면 짧은 낱말도 모두 맞아야 한다.
-    const shortSql = o.any === true || short.length === 0 ? "" : ` AND ${short.map(likeOf).join(" AND ")}`;
-    const shortArgs = o.any === true ? [] : short.flatMap((t) => [likeTerm(t), likeTerm(t)]);
+    // 짧은 낱말도 모두 맞아야 한다.
+    const shortSql = short.length === 0 ? "" : ` AND ${short.map(likeOf).join(" AND ")}`;
+    const shortArgs = short.flatMap((t) => [likeTerm(t), likeTerm(t)]);
     try {
       const rows = all<Row>(
         app.db,

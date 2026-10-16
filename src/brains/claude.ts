@@ -59,6 +59,21 @@ type Acc = { session: string | null; model: string | null; final: Record<string,
 
 const short = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n)}…` : s); // 잘렸으면 표시한다 — 읽기 전용 확인 시험은 잘린 도구 이벤트를 시도로 치지 않는다
 const REASON = /^[A-Za-z_]{1,24}$/;
+
+/**
+ * 실패한 result 의 오류 문장. is_error 면 하네스가 쓴 result 글(API 오류 문장)을 가린 뒤 한 줄·300자로 싣는다 — subtype 만 남기면
+ * 원인을 알 수 없다(2026-10-17 실측 2.1.301: 없는 모델 → subtype "success" · is_error true · api_error_status 404 · result "There's an issue with the selected model …").
+ */
+function finalError(f: Record<string, unknown>, exitCode: number | null, mask: (s: string) => string): string {
+  const subtype = short(String(f.subtype), 40);
+  if (f.is_error === true) {
+    const status = typeof f.api_error_status === "number" && Number.isInteger(f.api_error_status) ? ` (API ${f.api_error_status})` : "";
+    // 정리 앞뒤로 가린다 — 정리(탭·줄바꿈 → 한 칸)가 공백 든 비밀 값을 다시 만들 수 있다(#64 Codex r1). 자르기는 가린 뒤.
+    const text = typeof f.result === "string" ? short(mask(mask(f.result).replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim()), 300) : "";
+    return `claude 오류${status}: ${text || subtype}`;
+  }
+  return subtype === "success" ? `claude: 결과는 success 인데 비정상 종료(종료 코드 ${exitCode ?? "?"})` : `claude: ${subtype}`;
+}
 /** 하네스 도구 이름 모양(Write·Edit·mcp__서버__도구) — 이 모양이 아니면 거부로 알리지 않는다. */
 const TOOL_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 
@@ -201,7 +216,7 @@ export const claudeAdapter: BrainAdapter = {
       providerStopped: r.closed && r.treeStopped ? true : "unknown",
       sessionKey: acc.session,
       model: acc.model,
-      error: outcome === "completed" ? null : f !== null && typeof f.subtype === "string" ? `claude: ${f.subtype}` : mask(r.stderr).slice(-500) || `끝남: ${ended}`,
+      error: outcome === "completed" ? null : f !== null && typeof f.subtype === "string" ? finalError(f, r.exitCode, mask) : mask(r.stderr).slice(-500) || `끝남: ${ended}`,
       log,
     };
   },

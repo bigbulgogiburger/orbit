@@ -365,6 +365,22 @@ test("두뇌 맥락 — 최신 인계 문서와 관련 기억이 [자료] 블록
   assert.deepEqual(contextFor(app, { projectId: null, agentId: null, query: "결제" }).parts, []);
 });
 
+test("두뇌 맥락 — 3글자 이상 낱말(sum)과 한국어 2글자 낱말이 섞인 질의도 2글자 낱말로 기억을 찾고, 맞은 낱말이 많은 것부터 · 구두점·1글자 낱말만 맞는 기억은 붙지 않는다(#64)", () => {
+  const { app, a } = world();
+  const fail = addMemory(app, { projectId: a, kind: "failure", title: "위임 보류 원인: claude 오류 (API 404): 모델 없음", body: "결과: brain:failed", ref: "run-f1" }, "test");
+  const sum = addMemory(app, { projectId: a, kind: "run", title: "sum 함수를 만들었다", body: "커밋: abc" }, "test");
+  const add = addMemory(app, { projectId: a, kind: "note", title: "주석 다는 규칙", body: "node:test" }, "test");
+  addMemory(app, { projectId: a, kind: "note", title: "관련 없음", body: "x — y a" }, "test");
+  const q = "위임 보류 원인 — sum a 설명 주석"; // 낱말 8개 상한 안
+  const found = searchMemory(app, { projectId: a, q, any: true });
+  assert.deepEqual(found.results.map((x) => x.id), [fail.id, sum.id, add.id], "맞은 낱말 수(3·1·1) 순서가 아니거나 구두점·1글자만 맞는 기억이 끼었다");
+  const ctx = contextFor(app, { projectId: a, agentId: null, query: q }).text;
+  assert.match(ctx, /## \[자료 · memory\] 실패 · \d{4}-\d{2}-\d{2} · run-f1 — 위임 보류 원인: claude 오류/);
+  assert.doesNotMatch(ctx, /관련 없음/);
+  assert.equal(searchMemory(app, { projectId: a, q: "sum 주석" }).results.length, 0, "기본(AND) 검색이 하나만 맞는 기억을 찾았다");
+  assert.deepEqual(ids(searchMemory(app, { projectId: a, q: "sum 커밋" })), [sum.id]);
+});
+
 test("reject: 상한에 걸친 비밀 — 자르기 전에 가린다(토큰·환경 비밀 값의 앞 조각도 파일·색인에 남지 않는다)", () => {
   const { app, a } = world();
   const ghp = `ghp_${"a1B2c3D4e5".repeat(4)}`;
