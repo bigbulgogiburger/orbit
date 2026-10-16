@@ -6,6 +6,7 @@ import test, { after } from "node:test";
 import { createBudget } from "../../src/budget/budget.ts";
 import { type Person, type Project, addPerson, addRepo, createProject } from "../../src/org/projects.ts";
 import { readContext } from "../../src/runner/context.ts";
+import { gitSpawns } from "../../src/runner/git.ts";
 import { saveResolution } from "../../src/runner/resolutions.ts";
 import { loadReviews } from "../../src/runner/store.ts";
 import type { CardState } from "../../src/web/gitcards.ts";
@@ -27,6 +28,21 @@ async function world(opts: Parameters<typeof cardScenario>[0] = { check: "pass",
   const base = `/api/projects/${project.id}/repos/${root}`;
   return { s, app, owner, project, root, ws, o, base };
 }
+
+test("웹 카드 발급은 증거 읽기(맥락·화면 — patch-id·diff)를 일꾼에서 한다 — 데몬 스레드에서 동기로 부르지 않고, 결과는 같다(#55)", async () => {
+  const { o, base } = await world();
+  const calls: string[][] = [];
+  gitSpawns.sync = calls;
+  let iss;
+  try {
+    iss = await o.post(`${base}/card/issue`);
+  } finally {
+    gitSpawns.sync = null;
+  }
+  assert.equal(iss.status, 200, iss.text);
+  assert.equal((iss.json as { kind: string }).kind, "issued");
+  assert.deepEqual(calls.filter((a) => a[0] === "diff" || a[0] === "patch-id").map((a) => a.join(" ")), [], "카드 발급이 데몬 스레드에서 diff 를 동기로 불렀다");
+});
 
 test("git 카드: GET → issue → 틀린 해시 409 → 답(접수, 적용 전) → apply(적용됨) 한 바퀴, 두 번째 답은 409", async () => {
   const { o, base } = await world();
@@ -199,10 +215,20 @@ test("검사·리뷰 버튼: 사람이 누른 검사는 영수증(PASS), 리뷰�
   const { o, base } = await world({ check: "none", review: "none" });
   const before = (await o.get(`${base}/card`)).json as CardState;
   assert.notEqual(before.view?.checks.state, "PASS");
-  const chk = await o.post(`${base}/check`);
+  // 웹 검사·리뷰의 맥락 읽기(patch-id·diff)·작업 폴더·diff 는 데몬 스레드에서 동기로 부르지 않는다(#55).
+  const sync: string[][] = [];
+  gitSpawns.sync = sync;
+  let chk;
+  let rv;
+  try {
+    chk = await o.post(`${base}/check`);
+    rv = await o.post(`${base}/review`, { agent: "fake" });
+  } finally {
+    gitSpawns.sync = null;
+  }
+  assert.deepEqual(sync.filter((a) => ["worktree", "status", "diff", "patch-id"].includes(a[0] ?? "")).map((a) => a.slice(0, 3).join(" ")), [], "웹 검사·리뷰가 무거운 git 을 동기로 불렀다");
   assert.equal(chk.status, 200, chk.text);
   assert.deepEqual([(chk.json as { outcome: string }).outcome, (chk.json as { status: string }).status], ["receipt", "PASS"]);
-  const rv = await o.post(`${base}/review`, { agent: "fake" });
   assert.equal(rv.status, 200, rv.text);
   assert.equal((rv.json as { outcome: string }).outcome, "review");
   const after1 = (await o.get(`${base}/card`)).json as CardState;

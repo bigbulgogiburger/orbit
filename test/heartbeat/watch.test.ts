@@ -7,7 +7,7 @@ import { REQUIRED_ADMISSIONS, hasAdmission, registerAdmission } from "../../src/
 import { estopPath, listWakes, manualWake, reconcile, setEstop } from "../../src/heartbeat/index.ts";
 import { listNotifications } from "../../src/notify/notify.ts";
 import { endRun, listRuns, startRun } from "../../src/org/runs.ts";
-import { git } from "../../src/runner/git.ts";
+import { git, gitSpawns } from "../../src/runner/git.ts";
 import { run } from "../../src/core/db.ts";
 import { enqueueWake } from "../../src/heartbeat/store.ts";
 import { cleanup } from "../web/helpers.ts";
@@ -69,6 +69,25 @@ test("변경 감시: 허용 카드가 적용됐으면 새 커밋 → 검사 영�
   const again = await reconcile(w.app);
   assert.deepEqual([again.queued, again.claimed], [0, 0], "같은 tree 를 다시 검사했다");
   assert.equal(listRuns(w.app, { projectId: w.project.id }).length, 1);
+});
+
+test("변경 감시의 자동 검사·결정 카드는 무거운 git(작업 폴더·상태 훑기·diff)을 데몬 스레드에서 동기로 부르지 않는다(#55)", async () => {
+  const w = world();
+  unattendedCard(w);
+  await reconcile(w.app);
+  w.commit();
+  const calls: string[][] = [];
+  gitSpawns.sync = calls;
+  let r;
+  try {
+    r = await reconcile(w.app);
+  } finally {
+    gitSpawns.sync = null;
+  }
+  assert.deepEqual(r.results.map((x) => [x.work, x.status, x.reason]), [["watch", "done", "PASS"]], JSON.stringify(r));
+  assert.equal(listRuns(w.app, { projectId: w.project.id })[0]?.refs.cardIds?.length, 1, "결정 카드가 없다");
+  const heavy = calls.filter((a) => ["worktree", "status", "diff", "patch-id", "add", "commit"].includes(a[0] ?? "")).map((a) => a.slice(0, 3).join(" "));
+  assert.deepEqual(heavy, [], "감시 실행 경로가 무거운 git 을 동기로 불렀다");
 });
 
 test("ESTOP: 파일이 있으면 wake 는 접수돼도 집지 않는다(깨진 ESTOP 도) — 지우면 다시 돌고, 대기 중 브랜치가 또 움직였으면 옛 wake 는 superseded", async () => {

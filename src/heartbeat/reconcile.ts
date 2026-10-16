@@ -16,7 +16,7 @@ import { createWork, getWork, listWork } from "../org/work.ts";
 import { loadAgents } from "../runner/agents.ts";
 import { resolveCommit, treeOf } from "../runner/git.ts";
 import { STATUS_LABEL, type StatusState } from "../runner/status.ts";
-import { checkNow, issueGitCard, reviewAsRun } from "../web/gitcards.ts";
+import { checkNow, issueGitCardOff, reviewAsRun } from "../web/gitcards.ts";
 import { estopState } from "./estop.ts";
 import { STUCK_HOLD, raiseStuck } from "./gates.ts";
 import "./gates.ts";
@@ -344,7 +344,7 @@ async function doWatch(app: App, w: Wake): Promise<Done> {
     // 카드의 저장소·범위를 run 에 남긴다 — "지금 할 일"이 다른 run 개수나 기본 범위의 오류와 상관없이 이 카드를 그 범위로 연다.
     let cardRange: { root: string; base: string } | null = null;
     try {
-      const card = issueGitCard(app, repo.path, actor, { head: t.head, base: t.base });
+      const card = await issueGitCardOff(app, repo.path, actor, { head: t.head, base: t.base });
       cardIds.push(card.cardId);
       cardRange = { root: repo.rootCommit, base: card.base };
     } catch (e) {
@@ -460,11 +460,11 @@ async function doRoutine(app: App, w: Wake): Promise<Done> {
       target === null
         ? { outcome: "no-repo", summary: "점검할 저장소·브랜치가 없다", problems: [], details: [] }
         : r.kind === "deps"
-          ? depsCheck(target.repo.path, target.commit)
+          ? await depsCheck(target.repo.path, target.commit)
           : r.kind === "secrets"
-            ? secretsCheck(target.repo.path, secretValues(app.env))
+            ? await secretsCheck(target.repo.path, secretValues(app.env))
             : r.kind === "docs"
-              ? docsCheck(target.repo.path, target.commit)
+              ? await docsCheck(target.repo.path, target.commit)
               : await customCheck(app, target.repo, target.commit, r.command as string);
     // 점검 결과 글(파일 이름·명령 출력)은 저장소에서 온 자료다 — 토큰 모양·이 PC 의 비밀 값을 가린 뒤에만 기록·일감·알림에 남긴다.
     // 실패 글도 같다 — 재시도 wake·run 오류·알림으로 나가기 전에 가린다(Codex r2).

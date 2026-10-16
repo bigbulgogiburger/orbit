@@ -8,9 +8,19 @@ import type { App } from "../core/app.ts";
 import { type ErrorCode, OrbitError } from "../core/errors.ts";
 import { type GateRequest, type GateResult, mergeGate } from "../merge/gate.ts";
 import { getProject } from "../org/projects.ts";
-import { type CardState, cardState } from "./gitcards.ts";
+import type { Assessment } from "../runner/card.ts";
+import { type ContextOptions, type ContextResult, type RepoContext, readContext } from "../runner/context.ts";
+import { type CardState, assessFor, cardState } from "./gitcards.ts";
 
-export type Job = { kind: "card"; path: string; head?: string; base?: string; reviewBrain?: string } | { kind: "gate"; req: GateRequest };
+/**
+ * context(#55): 검사·리뷰가 처음 읽는 저장소 맥락(승인·head·base·patch-id — 동기 git 8~9번). 데몬의 실행 경로가 넘긴다.
+ * assess(#55): 카드 발급 전의 증거 읽기(맥락 + 카드 화면) — 발급(쓰기)은 부른 쪽이 한다.
+ */
+export type Job =
+  | { kind: "card"; path: string; head?: string; base?: string; reviewBrain?: string }
+  | { kind: "gate"; req: GateRequest }
+  | { kind: "context"; opts: ContextOptions }
+  | { kind: "assess"; path: string; head?: string; base?: string };
 export type Task = Job & { id: number; home: string; nowMs: number };
 /** code: Orbit 오류(OrbitError)일 때만 그 코드, 아니면 null(이름·스택으로 같은 꼴의 오류를 되살린다). */
 export type Reply = { id: number; ok: true; value: unknown } | { id: number; ok: false; code: ErrorCode | null; name: string; message: string; stack: string; detail: Record<string, unknown> };
@@ -30,9 +40,18 @@ const MAX_CRASHES = 3;
 /** 이 프로세스에서 지금 일꾼을 쓰는가(시험·진단용). */
 export const offloadEnabled = (): boolean => crashes < MAX_CRASHES;
 
-/** 같은 계산을 이 스레드에서 — 일꾼이 없을 때의 길이자 일꾼이 하는 일과 같은 정의. */
-function inline(app: App, j: Job): unknown {
-  return j.kind === "card" ? cardState(app, j.path, j.head, j.base, j.reviewBrain) : mergeGate(app, j.req);
+/** 같은 계산을 이 스레드에서 — 일꾼이 없을 때의 길이자 일꾼(offload-worker.ts)이 그대로 부르는 정의. */
+export function inline(app: App, j: Job): unknown {
+  switch (j.kind) {
+    case "card":
+      return cardState(app, j.path, j.head, j.base, j.reviewBrain);
+    case "gate":
+      return mergeGate(app, j.req);
+    case "context":
+      return readContext(j.opts);
+    case "assess":
+      return assessFor(app, j.path, j.head, j.base);
+  }
 }
 
 /** 일꾼에서 난 오류를 답으로 — Orbit 오류만 코드째 보낸다(파일 오류 EPERM 등의 code 는 Orbit 오류 코드가 아니다). 나머지는 이름·스택만. */
@@ -124,6 +143,16 @@ export async function terminateOffload(): Promise<void> {
 /** cardState 를 일꾼 스레드에서. */
 export function cardStateOff(app: App, path: string, head?: string, base?: string, reviewBrain?: string): Promise<CardState> {
   return run<CardState>(app, { kind: "card", path, head, base, reviewBrain });
+}
+
+/** readContext 를 일꾼 스레드에서(#55) — runCheck·runReview 의 readContext 칸에 넘긴다. 결과는 같은 함수의 값이다. */
+export function readContextOff(app: App, opts: ContextOptions): Promise<ContextResult> {
+  return run<ContextResult>(app, { kind: "context", opts });
+}
+
+/** 카드 발급 전 증거 읽기(assessFor)를 일꾼 스레드에서(#55) — issueGitCardOff 가 쓴다. */
+export function assessOff(app: App, path: string, head?: string, base?: string): Promise<{ ctx: RepoContext; a: Assessment }> {
+  return run<{ ctx: RepoContext; a: Assessment }>(app, { kind: "assess", path, head, base });
 }
 
 /** mergeGate 를 일꾼 스레드에서 — 프로젝트의 저장소 목록은 여기서(DB) 읽어 넘긴다. */

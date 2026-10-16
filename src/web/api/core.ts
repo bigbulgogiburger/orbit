@@ -13,7 +13,7 @@ import { type Person, addPerson, addRepo, canApprove, canManageProject, createPr
 import { endRun, listRuns, startRun, touchRun } from "../../org/runs.ts";
 import { WORK_STATUSES } from "../../org/schema.ts";
 import { type WorkStatus, createWork, getWork, listWork, transitionWork, updateWork } from "../../org/work.ts";
-import { answerGitCard, applyGitCard, checkNow, issueGitCard, repoOf, reviewAsRun, safeRev, trustHeadOf } from "../gitcards.ts";
+import { answerGitCard, applyGitCard, checkNow, issueGitCardOff, repoOf, reviewAsRun, safeRev, trustHeadOf } from "../gitcards.ts";
 import { listNotifications, markRead } from "../../notify/notify.ts";
 import { type Handler, route } from "../router.ts";
 import { attentionAsync } from "../attention.ts";
@@ -105,7 +105,7 @@ route("POST", "/api/people", ({ app, body, actor, person }) => {
 // ── git 카드·검사·리뷰(저장소 단위) ──
 const repoPath = (app: Parameters<typeof repoOf>[0], params: Record<string, string>): string => repoOf(app, params.id as string, params.root as string).path;
 route("GET", "/api/projects/:id/repos/:root/card", ({ app, params, query }) => cardStateOff(app, repoPath(app, params), safeRev(query.get("head")), safeRev(query.get("base"))));
-route("POST", "/api/projects/:id/repos/:root/card/issue", asApprover(({ app, params, body, actor }) => issueGitCard(app, repoPath(app, params), actor, { head: safeRev(body.head as string), base: safeRev(body.base as string), renew: body.renew === true })));
+route("POST", "/api/projects/:id/repos/:root/card/issue", asApprover(({ app, params, body, actor }) => issueGitCardOff(app, repoPath(app, params), actor, { head: safeRev(body.head as string), base: safeRev(body.base as string), renew: body.renew === true })));
 route("POST", "/api/projects/:id/repos/:root/card/answer", ({ app, params, body, person }) =>
   answerGitCard(app, params.id as string, repoPath(app, params), person, { answer: body.answer, seenViewHash: body.seenViewHash, cardId: body.cardId, version: body.version, head: safeRev(body.head as string), base: safeRev(body.base as string) }),
 );

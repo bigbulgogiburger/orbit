@@ -1,15 +1,16 @@
 // 검사 러너 — 확정한 head 커밋을 깨끗한 임시 책상(git worktree)에 꺼내 정책대로 직접 돌리고 영수증 한 장을 남긴다.
 // 성공을 종료 코드 0 으로 선언하지 않는다: TAP 요약·최소 실행 수·건너뜀·가려진 실패·낯선 파일·검사 중 HEAD 이동을 함께 본다.
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { judgeEvidence } from "../contract/judge.ts";
 import type { CheckReceipt, ReportCounts, Verdict } from "../contract/types.ts";
 import { changeOf } from "./change.ts";
-import { type ContextCode, buildCurrent, readContext, resolvePolicyFor } from "./context.ts";
-import { git, sha256, treeOf, tryGit } from "./git.ts";
+import { type ContextCode, type ContextOptions, type ContextResult, buildCurrent, readContext, resolvePolicyFor } from "./context.ts";
+import { gitAsync, sha256, tryGitAsync } from "./git.ts";
 import { diffSnapshots, removeLinks, snapshotDir } from "./links.ts";
 import { type CommandResult, DEFAULT_MAX_OUTPUT, runArgv, runCommand } from "./proc.ts";
 import { type PolicyCommand, headChangesPolicy } from "./policy.ts";
@@ -33,7 +34,7 @@ export type RunOptions = {
    * after 가 문제를 돌려주면(장소가 책상의 .git 을 바꿨거나 컨테이너를 지웠는지 모름) 남은 명령을 돌리지 않고, 그 책상을 이 PC 의 git 으로 읽지 않는다(실패).
    * 감싼 실행에서는 연결 폴더(borrow)를 붙이지 않는다 — 장소 안에서 이 PC 폴더에 닿는 길을 만들지 않게.
    */
-  wrap?: (c: { run: string; cwd: string }) => { cli: string; args: string[]; after?: () => Promise<string | null> };
+  wrap?: (c: { run: string; cwd: string }) => Promise<{ cli: string; args: string[]; after?: () => Promise<string | null> }>;
   /** 시험용: Windows 작업 개체 보조 프로세스 실행 파일(proc.ts runCommand). */
   jobShell?: string;
   /**
@@ -41,6 +42,8 @@ export type RunOptions = {
    * 따로 읽고 나중에 돌리면 그 사이 가지가 움직여 다른 커밋을 돌릴 수 있어서, 같은 읽기 결과로 묻는다.
    */
   admit?: (head: { repoRoot: string; commit: string; tree: string }) => { code: "EXTERNAL_HEAD"; message: string } | null;
+  /** 저장소 맥락 읽기(동기 git 여러 번). 데몬은 같은 함수를 일꾼 스레드에서 돌려 넘긴다(#55). 없으면 여기서 readContext. */
+  readContext?: (o: ContextOptions) => ContextResult | Promise<ContextResult>;
 };
 
 export type RefusalCode = ContextCode | "NO_POLICY" | "BAD_POLICY" | "NO_BASE" | "SETUP_FAILED" | "EXTERNAL_HEAD";
@@ -51,15 +54,17 @@ export type RunOutcome =
 
 const versionCache = new Map<string, string>();
 
-/** 명령의 첫 낱말에 `--version` 을 물어 도구 버전을 적는다. 못 구하면 "unknown". */
-function toolVersion(cmd: string, env: Record<string, string>): string {
+/** 명령의 첫 낱말에 `--version` 을 물어 도구 버전을 적는다. 못 구하면 "unknown". 이벤트 루프를 막지 않는다(#55 — Windows 셸로 묻는 npm 은 수백 ms). */
+async function toolVersion(cmd: string, env: Record<string, string>): Promise<string> {
   const token = cmd.trim().split(/\s+/)[0] ?? "";
   if (!/^[A-Za-z0-9._-]{1,40}$/.test(token)) return "unknown";
   const hit = versionCache.get(token);
   if (hit !== undefined) return hit;
   // 임시 책상이 아닌 곳에서 묻는다 — head 가 심은 실행 파일이 걸리지 않게.
-  const r = spawnSync(token, ["--version"], { cwd: tmpdir(), env, shell: process.platform === "win32", encoding: "utf8", timeout: 20_000, windowsHide: true });
-  const line = r.status === 0 ? (r.stdout ?? "").split(/\r?\n/).find((l) => l.trim() !== "") : undefined;
+  const out = await new Promise<string | null>((res) => {
+    execFile(token, ["--version"], { cwd: tmpdir(), env, shell: process.platform === "win32", encoding: "utf8", timeout: 20_000, windowsHide: true }, (err, stdout) => res(err === null ? stdout : null));
+  });
+  const line = out === null ? undefined : out.split(/\r?\n/).find((l) => l.trim() !== "");
   const v = line === undefined ? "unknown" : `${token} ${line.trim()}`;
   versionCache.set(token, v);
   return v;
@@ -69,10 +74,10 @@ function toolVersion(cmd: string, env: Record<string, string>): string {
  * 임시 책상의 낯선 파일: 추가·수정된 것. 연결해 온 폴더는 뺀다.
  * 서브모듈 변경도 본다 — head 의 .gitmodules `ignore = all` 이 검사를 꺼 버리지 못하게 명령줄로 못 박는다.
  */
-function strayPaths(wt: string, borrowed: readonly string[]): string[] {
+async function strayPaths(wt: string, borrowed: readonly string[]): Promise<string[]> {
   const args = ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=none", "--", "."];
   for (const b of borrowed) args.push(`:(exclude)${b}`);
-  const entries = git(wt, args).split("\0").filter((e) => e !== "");
+  const entries = (await gitAsync(wt, args)).split("\0").filter((e) => e !== "");
   const out: string[] = [];
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i] as string;
@@ -91,7 +96,7 @@ function newReceiptId(now: Date): string {
 export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
   const now = opts.now ?? (() => new Date());
   const maxBytes = opts.maxOutputBytes ?? DEFAULT_MAX_OUTPUT;
-  const read = readContext({ repoDir: opts.repoDir, home: opts.home, base: opts.base, head: opts.head });
+  const read = await (opts.readContext ?? readContext)({ repoDir: opts.repoDir, home: opts.home, base: opts.base, head: opts.head });
   if (!read.ok) return { kind: "refused", code: read.code, message: read.message };
   const ctx = read.ctx;
   const gate = opts.admit?.({ repoRoot: ctx.repo.rootCommit, commit: ctx.headCommit, tree: ctx.headTree }) ?? null;
@@ -119,10 +124,10 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
   let added = false;
   try {
     // 훅을 끄고 꺼낸다 — 깨끗한 책상을 만드는 데 내 저장소의 훅이 끼지 않게.
-    const add = tryGit(ctx.top, ["worktree", "add", "--detach", "--quiet", wt, ctx.headCommit], { configs: [`core.hooksPath=${noHooks}`] });
+    const add = await tryGitAsync(ctx.top, ["worktree", "add", "--detach", "--quiet", wt, ctx.headCommit], { configs: [`core.hooksPath=${noHooks}`] });
     if (add.status !== 0) return { kind: "refused", code: "SETUP_FAILED", message: `임시 책상을 못 만들었다: ${add.stderr.trim()}` };
     added = true;
-    const identityBefore = treeOf(wt, "HEAD") === ctx.headTree;
+    const identityBefore = (await gitAsync(wt, ["rev-parse", "HEAD^{tree}"])).trim() === ctx.headTree;
 
     // 연결해 온 폴더는 검사 도중 수정될 수 있다(막을 수 없다) — 전후 지문을 비교해 바뀌면 낯선 파일로 기록한다.
     const before = new Map<string, Map<string, string>>();
@@ -131,7 +136,7 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
       const src = join(ctx.top, name);
       const dest = join(wt, name);
       if (existsSync(src) && !existsSync(dest)) {
-        before.set(name, snapshotDir(src));
+        before.set(name, await snapshotDir(src));
         symlinkSync(src, dest, "junction");
         linked.push(name);
       } else notes.push(`연결 못 함: ${name}(${existsSync(src) ? "임시 책상에 같은 이름이 이미 있다" : "내 폴더에 없다"})`);
@@ -146,11 +151,11 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
       if (opts.wrap === undefined) {
         const r = await runCommand(cmd.run, wt, env, policy.timeoutSec, maxBytes, { jobShell: opts.jobShell });
         if (r.note !== undefined && !notes.includes(r.note)) notes.push(r.note);
-        results.push({ cmd, r, version: toolVersion(cmd.run, env) });
+        results.push({ cmd, r, version: await toolVersion(cmd.run, env) });
         continue;
       }
       // 실행 장소 안에서 돈다 — 이 PC 의 도구 버전은 그 안의 도구가 아니므로 적지 않는다(unknown).
-      const w = opts.wrap({ run: cmd.run, cwd: wt });
+      const w = await opts.wrap({ run: cmd.run, cwd: wt });
       const r = await runArgv(w.cli, w.args, { cwd: tmpdir(), env, timeoutSec: policy.timeoutSec, maxBytes });
       if (r.started && r.exitCode === 125) notes.push(`실행 장소 고장일 수 있다(${w.cli} 종료 코드 125 — 명령이 돌기 전에 장소가 실패): ${cmd.name}`);
       results.push({ cmd, r, version: "unknown" });
@@ -171,13 +176,13 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
       stray.push(`(실행 장소 문제로 책상을 읽지 않음: ${placeProblem})`);
     } else {
       try {
-        const headNow = git(wt, ["rev-parse", "HEAD"]).trim();
-        const treeNow = git(wt, ["rev-parse", "HEAD^{tree}"]).trim();
+        const headNow = (await gitAsync(wt, ["rev-parse", "HEAD"])).trim();
+        const treeNow = (await gitAsync(wt, ["rev-parse", "HEAD^{tree}"])).trim();
         if (headNow !== ctx.headCommit || treeNow !== ctx.headTree) {
           identityVerified = false;
           stray.push(`(검사 중 HEAD 가 바뀜: ${headNow.slice(0, 12)})`);
         }
-        stray.push(...strayPaths(wt, linked));
+        stray.push(...(await strayPaths(wt, linked)));
       } catch (e) {
         identityVerified = false;
         stray.push(`(검사 뒤 상태를 읽지 못함: ${(e as Error).message.slice(0, 80)})`);
@@ -185,7 +190,7 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
     }
     for (const [name, snap] of before) {
       try {
-        const changed = diffSnapshots(snap, snapshotDir(join(ctx.top, name)));
+        const changed = diffSnapshots(snap, await snapshotDir(join(ctx.top, name)));
         stray.push(...changed.map((c) => `${name}/${c} (연결한 폴더가 검사 중 바뀜)`));
       } catch (e) {
         stray.push(`${name} (연결한 폴더 변경을 확인하지 못함: ${(e as Error).message.slice(0, 80)})`);
@@ -277,7 +282,7 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
     const current = buildCurrent(ctx, contract.fingerprint);
     return { kind: "receipt", receipt, verdict: judgeEvidence(receipt, current), status: statusOf([receipt], current), receiptPath, logPath, notes };
   } finally {
-    cleanup(ctx.top, work, wt, noHooks, added, notes);
+    await cleanup(ctx.top, work, wt, noHooks, added, notes);
   }
 }
 
@@ -285,23 +290,23 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
  * 임시 책상 정리. 모든 연결을 먼저 끊고(이름을 바꾼 것 포함), 하나라도 못 끊었으면 아무것도 재귀 삭제하지 않고 남겨 둔다.
  * 정리 실패는 예외로 터뜨리지 않고 notes 에 경로와 함께 남긴다(이미 만든 영수증을 가리지 않게).
  */
-function cleanup(top: string, work: string, wt: string, noHooks: string, added: boolean, notes: string[]): void {
+async function cleanup(top: string, work: string, wt: string, noHooks: string, added: boolean, notes: string[]): Promise<void> {
   if (existsSync(wt)) {
-    const links = removeLinks(wt);
+    const links = await removeLinks(wt);
     if (links.failed.length > 0) {
       notes.push(`정리 못 함: 연결을 끊지 못해 임시 폴더를 지우지 않고 남겼다(${work}) — ${links.failed.map((f) => f.path).join(", ")}`);
       return;
     }
   }
-  if (added) tryGit(top, ["worktree", "remove", "--force", wt], { configs: [`core.hooksPath=${noHooks}`] });
+  if (added) await tryGitAsync(top, ["worktree", "remove", "--force", wt], { configs: [`core.hooksPath=${noHooks}`] });
   try {
-    if (existsSync(wt)) rmSync(wt, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    if (existsSync(wt)) await rm(wt, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch (e) {
     notes.push(`정리 못 함: 임시 폴더를 지우지 못했다(${wt}) — 남은 프로세스가 쓰는 중일 수 있다: ${(e as Error).message}`);
   }
-  tryGit(top, ["worktree", "prune"]);
+  await tryGitAsync(top, ["worktree", "prune"]);
   try {
-    if (!existsSync(wt)) rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    if (!existsSync(wt)) await rm(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch (e) {
     notes.push(`정리 못 함: ${work} — ${(e as Error).message}`);
   }

@@ -2,7 +2,7 @@
 // 읽기 전용을 "플래그를 믿는 것"이 아니라 구조로 보장한다: 에이전트에게는 저장소를 주지 않고, 저장소 밖 빈 임시 폴더에
 // prompt.md 한 장만 둔다. 답은 JSON 으로 읽기만 하고 어디서도 실행·적용하지 않는다. 읽지 못한 답은 "지적 없음"이 아니라 실패다.
 // 사용량(토큰·금액)은 프로파일의 구조화 출력(claude-json·codex-jsonl — review-output.ts)에서만 읽는다. 평문(text)이면 모름이다.
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,8 +11,8 @@ import type { AiReview, Current } from "../contract/types.ts";
 import { codexIsolation } from "../brains/codex.ts";
 import { type AgentProfile, CLAUDE_REVIEW_ISOLATION, agentFamily, commandLineOf, loadAgents, pickAgent } from "./agents.ts";
 import { changeOf } from "./change.ts";
-import { type ContextCode, type RepoContext, buildCurrent, readContext } from "./context.ts";
-import { diffOf, sha256 } from "./git.ts";
+import { type ContextCode, type ContextOptions, type ContextResult, type RepoContext, buildCurrent, readContext } from "./context.ts";
+import { diffOf, diffOfAsync, sha256 } from "./git.ts";
 import { runCommand } from "./proc.ts";
 import { type ReviewSpend, UNKNOWN_SPEND, readStructuredOutput } from "./review-output.ts";
 import { buildPrompt, instructionsFingerprint, parseReviewOutput } from "./review-parse.ts";
@@ -36,6 +36,8 @@ export type ReviewOptions = {
   maxDiffChars?: number;
   /** 에이전트 stdout·stderr 각각을 이 크기까지만 모은다. 넘으면 실패로 기록한다. */
   maxOutputBytes?: number;
+  /** 저장소 맥락 읽기 — 데몬은 같은 함수를 일꾼 스레드에서 돌려 넘긴다(#55). 없으면 여기서 readContext. */
+  readContext?: (o: ContextOptions) => ContextResult | Promise<ContextResult>;
 };
 
 export type ReviewRefusalCode = ContextCode | "BAD_AGENTS" | "UNKNOWN_AGENT";
@@ -55,16 +57,17 @@ export function spendText(s: ReviewSpend | null): string {
 
 const diffFingerprintOf = (diff: string | null): string => (diff === null ? "unknown" : `sha256:${sha256(diff)}`);
 
-/** 지금 값(리뷰가 오래됐는지 판정할 때 쓴다). diff·지침 지문을 실제 값으로 채운다. */
-export function reviewCurrent(ctx: RepoContext, profile: AgentProfile): Current {
+/** 지금 값(리뷰가 오래됐는지 판정할 때 쓴다). diff·지침 지문을 실제 값으로 채운다. diff 를 이미 (같은 범위로 지금) 읽었으면 그 값을 준다. */
+export function reviewCurrent(ctx: RepoContext, profile: AgentProfile, diff: string | null = diffOf(ctx.top, ctx.baseCommit, ctx.headCommit)): Current {
   return {
     ...buildCurrent(ctx, "none"),
-    diffFingerprint: diffFingerprintOf(diffOf(ctx.top, ctx.baseCommit, ctx.headCommit)),
+    diffFingerprint: diffFingerprintOf(diff),
     instructionsFingerprint: instructionsFingerprint(profile),
   };
 }
 
-function cliExists(cli: string, env: Record<string, string>): boolean {
+/** PATH 에 그 CLI 가 있는가 — 이벤트 루프를 막지 않는다(#55, Windows `where` 는 수백 ms). */
+async function cliExists(cli: string, env: Record<string, string>): Promise<boolean> {
   if (isAbsolute(cli)) {
     try {
       return statSync(cli).isFile();
@@ -72,8 +75,9 @@ function cliExists(cli: string, env: Record<string, string>): boolean {
       return false;
     }
   }
-  const r = spawnSync(process.platform === "win32" ? "where" : "which", [cli], { env, encoding: "utf8", windowsHide: true });
-  return r.status === 0;
+  return new Promise((res) => {
+    execFile(process.platform === "win32" ? "where" : "which", [cli], { env, encoding: "utf8", windowsHide: true }, (err) => res(err === null));
+  });
 }
 
 /**
@@ -106,7 +110,7 @@ function newReviewId(now: Date): string {
 
 export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
   const now = opts.now ?? (() => new Date());
-  const read = readContext({ repoDir: opts.repoDir, home: opts.home, base: opts.base, head: opts.head });
+  const read = await (opts.readContext ?? readContext)({ repoDir: opts.repoDir, home: opts.home, base: opts.base, head: opts.head });
   if (!read.ok) return { kind: "refused", code: read.code, message: read.message };
   const ctx = read.ctx;
 
@@ -136,7 +140,7 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
   const secrets = [...secretValues(opts.env), ...passed.filter((v) => v.length >= 4)];
   const mask = (s: string): string => maskSecrets(s, secrets);
 
-  const diff = diffOf(ctx.top, ctx.baseCommit, ctx.headCommit);
+  const diff = await diffOfAsync(ctx.top, ctx.baseCommit, ctx.headCommit);
   const diffFingerprint = diffFingerprintOf(diff);
   const maxDiff = opts.maxDiffChars ?? DEFAULT_MAX_DIFF;
   let commandLine = commandLineOf(profile);
@@ -158,7 +162,7 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
   } else if (diff.length > maxDiff) {
     status = "not-run";
     reason = `diff 가 너무 커서 리뷰하지 않았다(${diff.length}자 > ${maxDiff}자)`;
-  } else if (!cliExists(profile.cli, env)) {
+  } else if (!(await cliExists(profile.cli, env))) {
     status = "not-run";
     reason = `에이전트 CLI 를 찾지 못했다: ${profile.cli}`;
   } else {
@@ -250,6 +254,7 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
   saveChange(ctx.store, change);
   const logPath = saveLog(ctx.store, id, `${logLines.join("\n")}\n`);
   const reviewPath = saveReview(ctx.store, review);
-  const current = reviewCurrent(ctx, profile);
+  // 지금 값은 기록을 확정한 뒤 다시 읽는다(전처럼) — 다만 이벤트 루프를 막지 않고.
+  const current = reviewCurrent(ctx, profile, await diffOfAsync(ctx.top, ctx.baseCommit, ctx.headCommit));
   return { kind: "review", review, status: reviewStatusOf([review], current), reviewPath, logPath, notes, spend };
 }

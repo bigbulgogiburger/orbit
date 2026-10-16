@@ -46,7 +46,7 @@ registerLocationCheck((app, name) => (findLocation(app, name) === null ? `없는
 /** 지시 파일 폴더를 둘 곳 — 원본이 Orbit 이 만든 임시 폴더(orbit-…) 안이면 그 옆(어댑터가 고른 임시 뿌리), 아니면 이 PC 임시 폴더. */
 const stageRoot = (localFile: string): string => (basename(dirname(localFile)).startsWith("orbit-") ? dirname(dirname(localFile)) : tmpdir());
 
-registerLocationWrapper((app, location, cwd) => {
+registerLocationWrapper(async (app, location, cwd) => {
   const loc = findLocation(app, location);
   if (loc === null) return { hold: `모르는 실행 장소다: ${location}` };
   if (loc.kind === "local") return { wrap: (c) => wrapCommand(loc, c) };
@@ -57,7 +57,7 @@ registerLocationWrapper((app, location, cwd) => {
   if (loc.kind === "docker") {
     let seal: GitSeal;
     try {
-      seal = sealGit(cwd, { allowNoGit: true });
+      seal = await sealGit(cwd, { allowNoGit: true });
     } catch (e) {
       return { hold: (e as Error).message };
     }

@@ -129,8 +129,8 @@ export type LocationRun = {
   stage?: (localFile: string) => Promise<string>;
   finish?: (outcome: BrainOutcome) => Promise<{ stopped: boolean; problem: string | null; note?: string | null }>;
 };
-/** 장소 이름·작업공간 → 그 장소에서 돌리는 방법, 또는 돌리면 안 되는 이유. */
-export type LocationWrapper = (app: App, location: string, cwd: string) => LocationRun | { hold: string };
+/** 장소 이름·작업공간 → 그 장소에서 돌리는 방법, 또는 돌리면 안 되는 이유. 비동기다 — docker 는 작업공간의 git 목록을 읽는다(#55). */
+export type LocationWrapper = (app: App, location: string, cwd: string) => Promise<LocationRun | { hold: string }>;
 let locationWrapper: LocationWrapper | null = null;
 export function registerLocationWrapper(fn: LocationWrapper): void {
   if (locationWrapper !== null) throw new Error("실행 장소 감싸개가 이미 있다");
@@ -159,7 +159,7 @@ export async function runBrain(app: App, profile: BrainProfile, task: BrainTask)
     if (IN_PROCESS_KINDS.has(profile.kind)) return emptyRun("unavailable", `${profile.kind} 두뇌는 Orbit 안에서 돌아 실행 장소(${profile.location})를 거칠 수 없다`);
     let w: LocationRun | { hold: string };
     try {
-      w = locationWrapper === null ? { hold: `실행 장소 기능이 없어 ${profile.location} 에서 돌릴 수 없다` } : locationWrapper(app, profile.location, task.cwd);
+      w = locationWrapper === null ? { hold: `실행 장소 기능이 없어 ${profile.location} 에서 돌릴 수 없다` } : await locationWrapper(app, profile.location, task.cwd);
     } catch (e) {
       w = { hold: `실행 장소를 준비하지 못했다: ${(e as Error).message}` };
     }

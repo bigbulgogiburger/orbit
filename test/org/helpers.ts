@@ -48,5 +48,18 @@ export function throwsCode(fn: () => unknown, code: ErrorCode, label = ""): void
   );
 }
 
-export const auditCount = (app: App): number => listAudit(app, { limit: 1000 }).length;
+/** throwsCode 의 비동기 판 — 약속이 OrbitError(그 code)로 거절돼야 한다. */
+export async function rejectsCode(fn: () => Promise<unknown>, code: ErrorCode, label = ""): Promise<void> {
+  await assert.rejects(
+    fn,
+    (e: unknown) => {
+      assert.ok(e instanceof OrbitError, `OrbitError 가 아니다: ${String(e)} ${label}`);
+      assert.equal(e.code, code, `${label} — ${e.message}`);
+      return true;
+    },
+    label,
+  );
+}
+
+export const auditCount =(app: App): number => listAudit(app, { limit: 1000 }).length;
 export const actionsOf = (app: App, subject?: string): string[] => listAudit(app, { limit: 1000, ...(subject === undefined ? {} : { subject }) }).map((e) => e.action);
