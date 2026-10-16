@@ -1,0 +1,79 @@
+# UAT17 — 폐쇄망 설치 리허설(ORB-17, 2026-10-16)
+# 묶음: feat/ORB-17 코드 커밋 06bdff3 의 npm pack(orbit-0.1.0.tgz, sha256 619a39005ea00dc70d834bef8a5c9e82c849baf8998e0d949ed7f5060eb428f5) — 이 브랜치를 ORB-48 문서 커밋 위로 옮긴 531cc30 과 코드가 같다
+# 흐름: 묶음 sha256 대조(sha256sum·certutil) → 빈 npm 캐시 + offline 으로 따로 둔 prefix 에 npm install -g → orbit doctor(빈 설정·--json·남는 인자)
+#       → 창구를 만들고(꺼진 채) 켜기 → doctor → up --detach · doctor · down
+# 관측: node 차단기(npm·Orbit CLI·데몬의 바깥 TCP·TLS·DNS 시도를 막고 남김) + node 가 띄운 자식 기록. 시험용 가짜 비밀(ORBIT_UAT17_SECRET)의 값이 doctor 출력에 없는지 본다(값은 남기지 않음)
+# 빈 설정의 바깥 목록에 있는 것은 이 PC 에 깔린 AI CLI(claude·codex) — Orbit 이 기본으로 둔 두뇌 프로필이 찾은 것이고, 사람이 일을 맡길 때만 돈다. doctor 는 그 CLI 를 실행하지 않는다
+# 요약: ✓18 ✕0 · 설치 rc=0 · BLOCKED 0 · git 네트워크 명령 0
+
+### 0. 묶음 sha256 대조 11:12:00 · D:/orbit-uat13/pkg17
+✓ sha256sum 이 묶음 만들 때 값과 같다 — 619a39005ea00dc70d834bef8a5c9e82c849baf8998e0d949ed7f5060eb428f5
+✓ certutil -hashfile SHA256 도 같다
+### 1. 빈 캐시 offline 전역 설치(따로 둔 prefix) 11:12:02
+✓ npm install -g --offline rc=0 — added 1 package in 5s
+✓ orbit 명령이 생겼다(prefix/orbit.cmd)
+  · npm 캐시 파일 4개(받은 것 없음 확인용 — 묶음 자체만 들어간다)
+### 2. doctor — 빈 설정 11:12:08
+Orbit 0.1.0 진단
+
+[실행 환경]
+  ✓ Node.js        22.23.3 · win32-x64
+  ✓ Orbit 묶음       0.1.0 · 런타임 의존성 0개(npm 없이 돈다)
+  ✓ git            git version 2.45.1.windows.1 (C:\Program Files\Git\mingw64\bin\git.exe)
+
+[설정]
+  · 설정 폴더          D:\orbit-uat13\u17\home (ORBIT_HOME)
+  ✓ 쓰기             설정 폴더에 쓸 수 있다
+  · 데몬             떠 있지 않다 — orbit up 으로 띄운다
+
+[두뇌]
+  ✓ claude-code    Claude Code (읽기·편집, Bash 없음) · claude 찾음 (C:\Program Files\nodejs\claude.cmd) — 실행해 보지는 않았다(검진은 화면의 두뇌 검진)
+  ✓ claude-review  Claude Code (읽기 전용) · claude 찾음 (C:\Program Files\nodejs\claude.cmd) — 실행해 보지는 않았다(검진은 화면의 두뇌 검진)
+  ✓ codex          Codex (작업공간 쓰기) · codex 찾음 (C:\Program Files\nodejs\codex.cmd) — 실행해 보지는 않았다(검진은 화면의 두뇌 검진)
+  ✓ codex-review   Codex (읽기 전용) · codex 찾음 (C:\Program Files\nodejs\codex.cmd) — 실행해 보지는 않았다(검진은 화면의 두뇌 검진)
+  ! hermes         Hermes Agent (stream-json) · hermes 을 PATH 에서 찾지 못했다
+  ! orbit          Orbit 자체 최소 두뇌(API 키 필요) · 사용 불가 — orbit 두뇌 설정이 틀렸다: 모델 이름이 없다 — 프로필 model(또는 options.model)에 사람이 적는다
+  ✓ fake           시험용 두뇌(실제 모델 아님) · 사용 가능 (fake-1)
+
+[리뷰 에이전트]
+  ✓ codex          codex (C:\Program Files\nodejs\codex.cmd) · 기본
+  ✓ claude         claude (C:\Program Files\nodejs\claude.cmd)
+
+[바깥으로 보낼 수 있는 곳 — 사람이 켜거나 맡길 때만]
+  · 두뇌 CLI claude-code → 그 CLI 가 스스로 정한 곳(모델 회사 서버 등) · 이 두뇌에 위임·요약을 맡길 때
+  · 두뇌 CLI claude-review → 그 CLI 가 스스로 정한 곳(모델 회사 서버 등) · 이 두뇌에 위임·요약을 맡길 때
+  · 두뇌 CLI codex → 그 CLI 가 스스로 정한 곳(모델 회사 서버 등) · 이 두뇌에 위임·요약을 맡길 때
+  · 두뇌 CLI codex-review → 그 CLI 가 스스로 정한 곳(모델 회사 서버 등) · 이 두뇌에 위임·요약을 맡길 때
+  · 리뷰 CLI codex → 그 CLI 가 스스로 정한 곳(모델 회사 서버 등) · AI 리뷰를 돌릴 때(diff 만 준다)
+  · 리뷰 CLI claude → 그 CLI 가 스스로 정한 곳(모델 회사 서버 등) · AI 리뷰를 돌릴 때(diff 만 준다)
+
+[텔레메트리] 없음 — Orbit 이 스스로 보내는 곳(사용 통계·업데이트 확인·오류 보고)이 없다
+✓ doctor rc=0(✕ 없음)
+✓ 빈 설정: 바깥 목록에는 이 PC 에 깔린 AI CLI(사람이 맡길 때만 돈다)뿐 — 창구·트래커·Orbit 두뇌·ssh·docker 없음
+✓ 텔레메트리 없음 줄
+✓ doctor --json — telemetry none · AI CLI 밖의 바깥 목록 0 · 항목 15
+✓ 남는 인자 rc=64
+### 3. 사람이 창구를 켜면 그것만 보인다 11:12:15
+✓ 새 창구는 꺼진 채 생기고, 꺼진 동안은 바깥 목록에 없다
+uat17-hook: 켜짐
+[알림 창구]
+  · uat17-hook     webhook → hooks.example.test · 켜짐 · 비밀 ORBIT_UAT17_SECRET 있음
+  · 알림 창구 uat17-hook(webhook) → hooks.example.test · 알림을 보낼 때(카드 본문은 보내지 않는다)
+✓ 켠 창구가 바깥 목록에 있다(호스트만)
+✓ 비밀은 이름과 있음/없음만
+✓ doctor 글 출력 — 비밀 값이 없다
+✓ doctor --json 출력 — 비밀 값이 없다
+### 4. 데몬을 띄우고 doctor 11:12:20
+Orbit 이 떴다(뒤에서): http://127.0.0.1:4833
+  ✓ 데몬             떠 있다 · 127.0.0.1:4833 · pid 8076
+내렸다
+### 5. 관측 결과 11:12:24
+✓ ① 차단기가 node 프로세스에 끼었다(데몬 포함) — node 26개 · 데몬(up) 3개
+✓ ① node 프로세스의 바깥 연결 시도 0 — BLOCKED 0건
+  Orbit 이 띄운 자식 18건(전체 기록 18) — 실행 파일별: node.exe×12, git.exe×6
+  git 하위 명령: ×6
+✓ ② git 에 네트워크 명령(fetch·pull·push·clone·ls-remote·remote·submodule·archive)을 준 적 없음 — 0건
+✓ ② 네트워크 도구(curl·wget·ssh·gh·docker·웹 요청 cmdlet)를 띄운 적 없음 — 0건
+관측 판정: ✕ 0
+### 끝 11:12:24
+RUN17_DONE
