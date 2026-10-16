@@ -28,7 +28,7 @@ import {
 import { createProject, updateProject } from "../../src/org/projects.ts";
 import { git } from "../../src/runner/git.ts";
 import { cleanupAll, initRepo, tmp } from "../runner/helpers.ts";
-import { orgApp, throwsCode } from "../org/helpers.ts";
+import { orgApp, rejectsCode, throwsCode } from "../org/helpers.ts";
 
 after(cleanupAll);
 
@@ -170,7 +170,7 @@ test("reject: 감쌀 명령에 셸 메타문자가 있으면 장소와 무관하
   assert.deepEqual(remoteWords(["git", "-C", "/srv/repo", "cat-file", "-t", "a".repeat(40)]), ["git", "-C", "/srv/repo", "cat-file", "-t", "a".repeat(40)]);
 });
 
-test("검사 감싸개: docker 장소 프로젝트만 감싸고 정책 명령은 sh -c 뒤 한 인자로 그대로(이 PC 셸이 읽지 않는다), ssh·local 은 감싸지 않는다(검사는 이 PC)", () => {
+test("검사 감싸개: docker 장소 프로젝트만 감싸고 정책 명령은 sh -c 뒤 한 인자로 그대로(이 PC 셸이 읽지 않는다), ssh·local 은 감싸지 않는다(검사는 이 PC)", async () => {
   const app = orgApp();
   const d = docker(app);
   ssh(app);
@@ -183,40 +183,40 @@ test("검사 감싸개: docker 장소 프로젝트만 감싸고 정책 명령은
   assert.ok(wrap !== undefined, "docker 장소인데 감싸지 않았다");
   const cmd = 'npx tsx --test --test-reporter=tap "test/**/*.test.ts" && echo $HOME';
   const { desk: dk } = desk();
-  const w = wrap({ run: cmd, cwd: dk });
+  const w = await wrap({ run: cmd, cwd: dk });
   assert.equal(w.cli, "docker");
   assert.match(w.args[6] as string, /^orbit-[0-9a-f]{16}$/);
   assert.deepEqual(w.args, ["--context", "default", "run", "--rm", "-i", "--name", w.args[6], "--network", "none", "-v", `${dk}:/w`, "-v", `${join(dk, ".git")}:/w/.git:ro`, "-w", "/w", "node:22-bookworm", "sh", "-c", cmd]);
   assert.equal(typeof w.after, "function", "끝난 뒤 컨테이너를 지우고 책상을 확인하지 않는다");
   const { desk: semi } = desk("de;sk");
-  throwsCode(() => dockerCheckWrap(d as Extract<ExecLocation, { kind: "docker" }>, {})({ run: "x", cwd: semi }), "HOLD", "메타문자 든 책상 경로");
-  throwsCode(() => wrap({ run: "x", cwd: tmp("orbit-exec-nogit-") }), "HOLD", ".git 없는 책상을 넘겼다");
+  await rejectsCode(() => dockerCheckWrap(d as Extract<ExecLocation, { kind: "docker" }>, {})({ run: "x", cwd: semi }), "HOLD", "메타문자 든 책상 경로");
+  await rejectsCode(() => wrap({ run: "x", cwd: tmp("orbit-exec-nogit-") }), "HOLD", ".git 없는 책상을 넘겼다");
   // reject: 표는 격리 docker 줄인데 설정이 깨졌으면(손으로 고친 DB) 이 PC 로 넘어가 검사하지 않는다 — 감싸개가 HOLD.
   run(app.db, "UPDATE exec_locations SET config = '{\"image\":\"x;y\"}' WHERE id = ?", d.id);
   throwsCode(() => checkWrapperFor(app, p.id), "HOLD", "깨진 격리 줄인데 이 PC 에서 검사하려 했다");
 });
 
-test("reject: 컨테이너에 넘길 작업 폴더 — .git 없음·.git 폴더(본 저장소)·폴더 안을 가리키는 .git 은 HOLD, 끝난 뒤 .git 이 바뀌거나 서브모듈 자리에 .git 이 생기면 알아챈다", () => {
-  throwsCode(() => sealGit(tmp("orbit-exec-nogit-")), "HOLD", ".git 없음");
+test("reject: 컨테이너에 넘길 작업 폴더 — .git 없음·.git 폴더(본 저장소)·폴더 안을 가리키는 .git 은 HOLD, 끝난 뒤 .git 이 바뀌거나 서브모듈 자리에 .git 이 생기면 알아챈다", async () => {
+  await rejectsCode(() => sealGit(tmp("orbit-exec-nogit-")), "HOLD", ".git 없음");
   const { dir } = initRepo({ "a.txt": "a\n" });
-  throwsCode(() => sealGit(dir), "HOLD", ".git 폴더(본 저장소 — 설정을 컨테이너가 바꿀 수 있다)");
+  await rejectsCode(() => sealGit(dir), "HOLD", ".git 폴더(본 저장소 — 설정을 컨테이너가 바꿀 수 있다)");
   const inside = tmp("orbit-exec-inside-");
   mkdirSync(join(inside, "gd"));
   writeFileSync(join(inside, ".git"), "gitdir: gd\n");
-  throwsCode(() => sealGit(inside), "HOLD", "폴더 안을 가리키는 .git");
+  await rejectsCode(() => sealGit(inside), "HOLD", "폴더 안을 가리키는 .git");
   // 서브모듈 자리(gitlink)가 있는 저장소의 worktree.
   const base = git(dir, ["rev-parse", "HEAD"]).trim();
   git(dir, ["update-index", "--add", "--cacheinfo", `160000,${base},vendor/sub`]);
   git(dir, ["commit", "-q", "-m", "sub"], { configs: ["user.name=T", "user.email=t@example.invalid", "commit.gpgsign=false"] });
   const d = join(tmp("orbit-exec-desk-"), "w");
   git(dir, ["worktree", "add", "--detach", "--quiet", d, "HEAD"]);
-  const seal = sealGit(d);
+  const seal = await sealGit(d);
   assert.deepEqual(seal.gitlinks, ["vendor/sub"]);
   assert.equal(sealBroken(seal), null, "아무것도 안 바뀌었는데 문제라고 했다");
   mkdirSync(join(d, "vendor", "sub"), { recursive: true });
   writeFileSync(join(d, "vendor", "sub", ".git"), "gitdir: /elsewhere\n");
   assert.match(sealBroken(seal) ?? "", /서브모듈 자리에 \.git/);
-  const seal2 = sealGit(desk().desk);
+  const seal2 = await sealGit(desk().desk);
   rmSync(join(seal2.cwd, ".git")); // Windows 의 git 은 .git 을 숨김 파일로 만든다 — 숨김 파일은 덮어쓰기(CREATE_ALWAYS)가 막혀 지우고 쓴다
   writeFileSync(join(seal2.cwd, ".git"), "gitdir: /tmp/evil/.git\n");
   assert.match(sealBroken(seal2) ?? "", /\.git 이 바뀌었다/);

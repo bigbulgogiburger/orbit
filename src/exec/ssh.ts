@@ -9,14 +9,15 @@
 //     원격 worktree·임시 파일은 끝나면(실패해도) 지운다.
 // 원격 명령은 고정 말 + 안전 글자 말(remoteWords)로만 조립하고, ssh 는 이 PC 셸 없이 띄운다. ssh 자체의 고장(종료 코드 255)·무응답은 명령 실패와 구분해
 // "장소 고장"(다시 해 볼 만함)으로, 원격에 base 없음·패치 상한·옮기기 실패는 사람이 봐야 하는 HOLD 로 둔다. 검사는 지금처럼 이 PC 후보 폴더에서(격리 아님).
-import { lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { runBrain } from "../brains/index.ts";
 import { type BrainOutcome, type BrainProfile, type BrainRun, type BrainTask, mustHold } from "../brains/types.ts";
 import type { App } from "../core/app.ts";
 import { OrbitError } from "../core/errors.ts";
-import { tryGit } from "../runner/git.ts";
+import { tryGitAsync } from "../runner/git.ts";
 import { type ArgvResult, runArgv } from "../runner/proc.ts";
 import { childEnv } from "../runner/secrets.ts";
 import { type ExecLocation, type SshConfig, findLocation } from "./store.ts";
@@ -105,13 +106,14 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
 
   const start = async (): Promise<{ hold: string; temporary: boolean } | null> => {
     // 작업 폴더는 커밋 위·깨끗해야 한다 — 옮겨 올 변경이 다른 것과 섞이지 않게, 원격이 같은 base 에서 출발하게.
-    const head = tryGit(cwd, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
+    // 이 PC 의 git 은 비동기로 — 상태 훑기·패치 옮기기 동안 데몬이 멈추지 않게(#55).
+    const head = await tryGitAsync(cwd, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
     const h = head.stdout.trim();
     if (head.status !== 0 || !OID.test(h)) return hold("ssh 실행 장소는 커밋 위의 git 작업 폴더(위임 후보)에서만 두뇌를 돌린다 — 이 폴더는 git 작업 폴더가 아니다", false);
     // 작업 폴더가 그 저장소의 맨 위여야 한다 — 하위 폴더면 바깥 저장소의 변경·경로가 섞인다(git apply 경로는 맨 위 기준).
-    const top = tryGit(cwd, ["rev-parse", "--show-toplevel"]);
+    const top = await tryGitAsync(cwd, ["rev-parse", "--show-toplevel"]);
     if (top.status !== 0 || !sameDir(top.stdout.trim(), cwd)) return hold("ssh 실행 장소는 git 작업 폴더의 맨 위에서만 두뇌를 돌린다 — 이 폴더는 다른 저장소의 하위 폴더다", false);
-    const dirty = tryGit(cwd, ["status", "--porcelain", "--untracked-files=all"]);
+    const dirty = await tryGitAsync(cwd, ["status", "--porcelain", "--untracked-files=all"]);
     if (dirty.status !== 0 || dirty.stdout.trim() !== "") return hold("작업 폴더가 깨끗하지 않다 — 원격으로 옮길 수 없는 변경이 섞인다", false);
     base = h;
     // ① 원격 저장소에 base 가 있는가
@@ -184,16 +186,16 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
       return null;
     }
     // 작업 폴더에 index 까지 옮긴다 — git apply 는 작업공간 밖(..·절대 경로)·.git·링크 너머 경로를 거절한다.
-    const tmp = mkdtempSync(join(tmpdir(), "orbit-ssh-patch-"));
+    const tmp = await mkdtemp(join(tmpdir(), "orbit-ssh-patch-"));
     try {
       const file = join(tmp, "change.patch");
-      writeFileSync(file, s.bytes);
-      const ap = tryGit(cwd, ["apply", "--index", "--binary", "--whitespace=nowarn", file]);
+      await writeFile(file, s.bytes);
+      const ap = await tryGitAsync(cwd, ["apply", "--index", "--binary", "--whitespace=nowarn", file]);
       if (ap.status !== 0) return `변경을 작업 폴더로 옮기지 못했다 — ${short(ap.stderr)}`;
     } finally {
-      rmSync(tmp, { recursive: true, force: true });
+      await rm(tmp, { recursive: true, force: true });
     }
-    const listed = tryGit(cwd, ["diff", "--cached", "--name-only", "-z"]);
+    const listed = await tryGitAsync(cwd, ["diff", "--cached", "--name-only", "-z"]);
     report.files = listed.stdout.split("\0").filter((x) => x !== "");
     return null;
   };
@@ -267,7 +269,7 @@ export async function runOnSsh(app: App, input: SshRunInput): Promise<SshRunResu
   } catch (e) {
     return hold((e as Error).message);
   }
-  const head = tryGit(input.candidateDir, ["rev-parse", "HEAD"]);
+  const head = await tryGitAsync(input.candidateDir, ["rev-parse", "HEAD"]);
   if (head.status !== 0 || head.stdout.trim() !== input.base) return hold("후보 폴더가 base 커밋에 있지 않다");
   const key = resolve(input.candidateDir);
   names.set(key, input.runId);

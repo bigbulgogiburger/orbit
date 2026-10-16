@@ -1,7 +1,8 @@
 // 정기 점검(루틴) — 의존성(deps)·비밀(secrets)·문서(docs)는 git 객체·작업 트리를 읽기만 한다(코드 실행·네트워크 없음).
 // custom 만 코드를 돈다: 내가 고정한 정책(orbit policy pin)의 명령 이름만 받고(임의 셸 금지), 무인 실행 조건을 따른다.
 // 놓친 실행을 몰아서 돌리지 않는다 — 다음 시각은 늘 "지금 뒤"로 다시 잡는다.
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { lstat, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type App, newId } from "../core/app.ts";
@@ -10,7 +11,7 @@ import { all, jsonCol, one, run } from "../core/db.ts";
 import { OrbitError, idOf, oneOfValue, text } from "../core/errors.ts";
 import { getAgent } from "../org/agents.ts";
 import { type Project, getProject } from "../org/projects.ts";
-import { blobOid, resolveCommit, tryGit } from "../runner/git.ts";
+import { blobOid, resolveCommit, tryGitAsync } from "../runner/git.ts";
 import { removeLinks } from "../runner/links.ts";
 import { parsePolicy, pinPath } from "../runner/policy.ts";
 import { runCommand } from "../runner/proc.ts";
@@ -183,8 +184,9 @@ export function updateRoutine(app: App, id: string, patch: Record<string, unknow
 
 export type CheckOut = { outcome: string; summary: string; problems: string[]; details: string[] };
 
-const commitTime = (repo: string, commit: string, file: string | null): number | null => {
-  const r = tryGit(repo, ["log", "-1", "--format=%ct", commit, ...(file === null ? [] : ["--", file])]);
+// 점검은 데몬이 돌린다 — 이력 훑기(log -- 파일)·파일 목록·파일 읽기는 비동기로(#55).
+const commitTime = async (repo: string, commit: string, file: string | null): Promise<number | null> => {
+  const r = await tryGitAsync(repo, ["log", "-1", "--format=%ct", commit, ...(file === null ? [] : ["--", file])]);
   const n = Number(r.stdout.trim());
   return r.status === 0 && r.stdout.trim() !== "" && Number.isFinite(n) ? n : null;
 };
@@ -192,12 +194,12 @@ const commitTime = (repo: string, commit: string, file: string | null): number |
 const LOCK_FILES = ["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lockb", "bun.lock"];
 
 /** 의존성: package.json·잠금 파일이 있는가, 잠금 파일이 package.json 보다 오래됐는가(마지막 수정 커밋 시각). 네트워크 없음. */
-export function depsCheck(repo: string, commit: string): CheckOut {
+export async function depsCheck(repo: string, commit: string): Promise<CheckOut> {
   if (blobOid(repo, commit, "package.json") === null) return { outcome: "ok", summary: "package.json 이 없어 볼 것이 없다", problems: [], details: [] };
   const locks = LOCK_FILES.filter((f) => blobOid(repo, commit, f) !== null);
   if (locks.length === 0) return { outcome: "problems", summary: "잠금 파일이 없다", problems: ["잠금 파일(package-lock.json 등)이 없다 — 설치 결과가 PC 마다 달라질 수 있다"], details: [] };
-  const pkg = commitTime(repo, commit, "package.json");
-  const lock = Math.max(...locks.map((f) => commitTime(repo, commit, f) ?? 0));
+  const pkg = await commitTime(repo, commit, "package.json");
+  const lock = Math.max(...(await Promise.all(locks.map(async (f) => (await commitTime(repo, commit, f)) ?? 0))));
   const problems = pkg !== null && lock < pkg ? [`잠금 파일(${locks.join(", ")})이 package.json 보다 오래됐다 — 의존성을 바꾼 뒤 잠금 파일을 다시 만들지 않았을 수 있다`] : [];
   return { outcome: problems.length > 0 ? "problems" : "ok", summary: problems.length > 0 ? "잠금 파일이 낡았다" : `잠금 파일 ${locks.join(", ")} 이 맞다`, problems, details: [] };
 }
@@ -207,8 +209,8 @@ const SCAN_FILE_BYTES = 512 * 1024;
 const SCAN_TOTAL_BYTES = 32 * 1024 * 1024;
 
 /** 비밀 스캔: 작업 트리의 추적 파일에서 토큰 모양 글을 찾는다. 값은 남기지 않고 파일 이름만. 링크는 따라가지 않는다. */
-export function secretsCheck(repo: string, secretVals: readonly string[] = []): CheckOut {
-  const ls = tryGit(repo, ["ls-files", "-z"]);
+export async function secretsCheck(repo: string, secretVals: readonly string[] = []): Promise<CheckOut> {
+  const ls = await tryGitAsync(repo, ["ls-files", "-z"]);
   if (ls.status !== 0) return { outcome: "error", summary: "추적 파일 목록을 읽지 못했다", problems: [], details: [maskSecrets(ls.stderr, [...secretVals]).slice(0, 200)] };
   const names = ls.stdout.split("\0").filter((n) => n !== "");
   const hits: string[] = [];
@@ -219,7 +221,7 @@ export function secretsCheck(repo: string, secretVals: readonly string[] = []): 
     const abs = join(repo, name);
     let st;
     try {
-      st = lstatSync(abs);
+      st = await lstat(abs);
     } catch {
       continue;
     }
@@ -231,7 +233,7 @@ export function secretsCheck(repo: string, secretVals: readonly string[] = []): 
     bytes += st.size;
     let body: string;
     try {
-      body = readFileSync(abs, "utf8");
+      body = await readFile(abs, "utf8");
     } catch {
       continue;
     }
@@ -248,8 +250,8 @@ export function secretsCheck(repo: string, secretVals: readonly string[] = []): 
 const DOC_STALE_DAYS = 180;
 
 /** 문서: README·CHANGELOG 마지막 수정 커밋이 최신 커밋보다 너무 오래 뒤처졌는가(180일). README 가 없으면 문제. */
-export function docsCheck(repo: string, commit: string): CheckOut {
-  const head = commitTime(repo, commit, null) ?? 0;
+export async function docsCheck(repo: string, commit: string): Promise<CheckOut> {
+  const head = (await commitTime(repo, commit, null)) ?? 0;
   const problems: string[] = [];
   const details: string[] = [];
   const pick = (names: string[]): string | undefined => names.find((n) => blobOid(repo, commit, n) !== null);
@@ -257,7 +259,7 @@ export function docsCheck(repo: string, commit: string): CheckOut {
   if (readme === undefined) problems.push("README 가 없다");
   for (const f of [readme, pick(["CHANGELOG.md", "CHANGELOG", "HISTORY.md"])]) {
     if (f === undefined) continue;
-    const t = commitTime(repo, commit, f);
+    const t = await commitTime(repo, commit, f);
     if (t === null) continue;
     const lag = Math.floor((head - t) / 86_400);
     details.push(`${f}: 최신 커밋보다 ${lag}일 전에 바뀜`);
@@ -289,7 +291,8 @@ export async function customCheck(app: App, repo: { path: string; rootCommit: st
   mkdirSync(noHooks);
   let added = false;
   try {
-    const add = tryGit(repo.path, ["worktree", "add", "--detach", "--quiet", wt, commit], { configs: [`core.hooksPath=${noHooks}`] });
+    // 작업공간 꺼내기·지우기는 비동기로 — 저장소가 크면 데몬 전체가 멈췄다(#55).
+    const add = await tryGitAsync(repo.path, ["worktree", "add", "--detach", "--quiet", wt, commit], { configs: [`core.hooksPath=${noHooks}`] });
     // git 오류 글에는 저장소의 파일 이름이 섞인다 — 가린 뒤에 자른다(Codex r3).
     if (add.status !== 0) throw new Error(`임시 책상을 못 만들었다: ${maskSecrets(add.stderr.trim(), secretValues(app.env)).slice(0, 200)}`);
     added = true;
@@ -305,12 +308,12 @@ export async function customCheck(app: App, repo: { path: string; rootCommit: st
       details: tail === "" ? [] : [tail],
     };
   } finally {
-    const links = existsSync(wt) ? removeLinks(wt) : { failed: [] };
+    const links = existsSync(wt) ? await removeLinks(wt) : { failed: [] };
     if (links.failed.length === 0) {
-      if (added) tryGit(repo.path, ["worktree", "remove", "--force", wt], { configs: [`core.hooksPath=${noHooks}`] });
-      tryGit(repo.path, ["worktree", "prune"]);
+      if (added) await tryGitAsync(repo.path, ["worktree", "remove", "--force", wt], { configs: [`core.hooksPath=${noHooks}`] });
+      await tryGitAsync(repo.path, ["worktree", "prune"]);
       try {
-        rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+        await rm(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
       } catch {
         /* 남은 프로세스가 쥐고 있다 — 임시 폴더라 둔다 */
       }

@@ -1,6 +1,7 @@
 // 연결(junction·심볼릭 링크)과 연결해 온 폴더 다루기.
 // 임시 책상을 지우기 전에 모든 연결을 끊는다 — git 이나 재귀 삭제가 연결을 따라가 내 원본 폴더를 지우지 않게.
-import { lstatSync, readdirSync, realpathSync, rmdirSync, unlinkSync } from "node:fs";
+// 둘 다 폴더 전체를 훑는다(연결해 온 node_modules 는 수만 개) — 데몬이 멈추지 않게 비동기로 훑는다(#55).
+import { lstat, readdir, realpath, rmdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
 
 export type LinkRemoval = { removed: string[]; failed: { path: string; error: string }[] };
@@ -8,12 +9,12 @@ export type LinkRemoval = { removed: string[]; failed: { path: string; error: st
 const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 /** root 아래의 모든 연결을 끊는다(연결 안으로는 들어가지 않는다). 검사 대상 코드가 이름을 바꾼 연결도 찾는다. */
-export function removeLinks(root: string): LinkRemoval {
+export async function removeLinks(root: string): Promise<LinkRemoval> {
   const out: LinkRemoval = { removed: [], failed: [] };
-  const walk = (dir: string): void => {
+  const walk = async (dir: string): Promise<void> => {
     let names: string[];
     try {
-      names = readdirSync(dir);
+      names = await readdir(dir);
     } catch (e) {
       out.failed.push({ path: dir, error: msg(e) });
       return;
@@ -22,7 +23,7 @@ export function removeLinks(root: string): LinkRemoval {
       const p = join(dir, name);
       let st;
       try {
-        st = lstatSync(p);
+        st = await lstat(p);
       } catch (e) {
         out.failed.push({ path: p, error: msg(e) });
         continue;
@@ -30,18 +31,18 @@ export function removeLinks(root: string): LinkRemoval {
       if (st.isSymbolicLink()) {
         try {
           try {
-            unlinkSync(p);
+            await unlink(p);
           } catch {
-            rmdirSync(p); // Windows junction 은 폴더처럼 지워야 한다(원본은 그대로)
+            await rmdir(p); // Windows junction 은 폴더처럼 지워야 한다(원본은 그대로)
           }
           out.removed.push(p);
         } catch (e) {
           out.failed.push({ path: p, error: msg(e) });
         }
-      } else if (st.isDirectory()) walk(p);
+      } else if (st.isDirectory()) await walk(p);
     }
   };
-  walk(root);
+  await walk(root);
   return out;
 }
 
@@ -49,32 +50,31 @@ export function removeLinks(root: string): LinkRemoval {
 export const TOOL_CACHE_DIRS: readonly string[] = [".cache", ".vite", ".vite-temp", ".tmp", ".turbo", ".parcel-cache"];
 
 /** 폴더 안 모든 항목의 (종류·크기·수정 시각) 지문. 내용은 읽지 않는다. 최상위 도구 캐시 폴더(`TOOL_CACHE_DIRS`)는 뺀다. */
-export function snapshotDir(root: string, skipTop: readonly string[] = TOOL_CACHE_DIRS): Map<string, string> {
+export async function snapshotDir(root: string, skipTop: readonly string[] = TOOL_CACHE_DIRS): Promise<Map<string, string>> {
   const snap = new Map<string, string>();
-  const walk = (dir: string, rel: string): void => {
+  const walk = async (dir: string, rel: string): Promise<void> => {
     let names: string[];
     try {
-      names = readdirSync(dir);
+      names = await readdir(dir);
     } catch {
       snap.set(rel === "" ? "." : rel, "unreadable");
       return;
     }
-    for (const name of names) {
-      if (rel === "" && skipTop.includes(name)) continue;
+    // 한 폴더의 항목 정보는 한꺼번에 묻는다(하나씩 기다리면 수만 개에서 몇 배 느리다) — 지문은 이름으로 찾으므로 순서와 무관하다.
+    const kept = names.filter((name) => !(rel === "" && skipTop.includes(name)));
+    const stats = await Promise.all(kept.map((name) => lstat(join(dir, name)).catch(() => null)));
+    for (const [i, name] of kept.entries()) {
       const r = rel === "" ? name : `${rel}/${name}`;
-      try {
-        const st = lstatSync(join(dir, name));
-        if (st.isSymbolicLink()) snap.set(r, `L:${st.size}:${st.mtimeMs}`);
-        else if (st.isDirectory()) {
-          snap.set(r, "D");
-          walk(join(dir, name), r);
-        } else snap.set(r, `F:${st.size}:${st.mtimeMs}`);
-      } catch {
-        snap.set(r, "unreadable");
-      }
+      const st = stats[i] ?? null;
+      if (st === null) snap.set(r, "unreadable");
+      else if (st.isSymbolicLink()) snap.set(r, `L:${st.size}:${st.mtimeMs}`);
+      else if (st.isDirectory()) {
+        snap.set(r, "D");
+        await walk(join(dir, name), r);
+      } else snap.set(r, `F:${st.size}:${st.mtimeMs}`);
     }
   };
-  walk(realpathSync(root), "");
+  await walk(await realpath(root), "");
   return snap;
 }
 

@@ -85,7 +85,7 @@ test("reject: .git 이 없던 작업공간에 컨테이너가 .git 을 만들면
   assert.equal(mustHold(r), true, "컨테이너가 .git 을 심었는데 결과를 받았다");
   assert.match(r.error ?? "", /\.git 이 새로 생겼다/);
   // 검사 책상은 늘 worktree 다 — .git 이 없는 책상은 두뇌와 달리 넘기지 않는다.
-  assert.throws(() => dockerCheckWrap(loc as Extract<ExecLocation, { kind: "docker" }>, {})({ run: "x", cwd: tmp("orbit-docker-nogit-") }), /\.git 이 없어/);
+  await assert.rejects(() => dockerCheckWrap(loc as Extract<ExecLocation, { kind: "docker" }>, {})({ run: "x", cwd: tmp("orbit-docker-nogit-") }), /\.git 이 없어/);
 });
 
 // ── 두뇌 네트워크 ──
@@ -126,7 +126,7 @@ test("두뇌 네트워크: 기본 none·키 없음, bridge 면 두뇌만 --netwo
   const wrap = checkWrapperFor(app, project.id);
   assert.ok(wrap !== undefined);
   const { desk } = { desk: brainDesk() };
-  const w = wrap({ run: "node tap.mjs", cwd: desk });
+  const w = await wrap({ run: "node tap.mjs", cwd: desk });
   assert.equal(w.args[w.args.indexOf("--network") + 1], "none", "검사가 네트워크에 나갔다");
   assert.equal(w.args.includes("-e"), false, "검사에 모델 키 이름을 넘겼다");
 });

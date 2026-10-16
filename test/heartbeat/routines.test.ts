@@ -2,6 +2,7 @@
 // custom(정책 명령)은 코드 실행이라 무인 실행 조건을 따른다.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import test, { after } from "node:test";
 import { REQUIRED_ADMISSIONS, hasAdmission, registerAdmission } from "../../src/core/hooks.ts";
 import { OrbitError } from "../../src/core/errors.ts";
@@ -11,6 +12,7 @@ import { listNotifications } from "../../src/notify/notify.ts";
 import { createAgent } from "../../src/org/agents.ts";
 import { createProject } from "../../src/org/projects.ts";
 import { listWork } from "../../src/org/work.ts";
+import { gitSpawns } from "../../src/runner/git.ts";
 import { pinPolicy } from "../../src/runner/policy.ts";
 import { policyText, write } from "../runner/helpers.ts";
 import { cleanup, clock } from "../web/helpers.ts";
@@ -46,8 +48,15 @@ test("deps·secrets·docs: 문제를 알림으로 남기고 일감(kind routine)
   const secrets = createRoutine(w.app, { projectId: w.project.id, kind: "secrets", schedule: "* * * * *" }, "t");
   const docs = createRoutine(w.app, { projectId: w.project.id, kind: "docs", schedule: "* * * * *" }, "t");
   c.advance(61_000);
-  // 프로젝트당 동시 1 run — 세 점검은 틱마다 하나씩 돈다.
-  for (let i = 0; i < 3; i++) await reconcile(w.app);
+  // 프로젝트당 동시 1 run — 세 점검은 틱마다 하나씩 돈다. 이력 훑기(log)·파일 목록(ls-files)은 데몬 스레드에서 동기로 부르지 않는다(#55).
+  const calls: string[][] = [];
+  gitSpawns.sync = calls;
+  try {
+    for (let i = 0; i < 3; i++) await reconcile(w.app);
+  } finally {
+    gitSpawns.sync = null;
+  }
+  assert.deepEqual(calls.filter((a) => a[0] === "log" || a[0] === "ls-files").map((a) => a.join(" ")), [], "점검이 무거운 git 을 동기로 불렀다");
   const res = (id: string) => getRoutine(w.app, id).lastResult;
   assert.equal(res(deps.id)?.outcome, "problems");
   assert.match(res(deps.id)?.problems[0] ?? "", /잠금 파일/);
@@ -66,6 +75,17 @@ test("deps·secrets·docs: 문제를 알림으로 남기고 일감(kind routine)
   assert.equal(listWork(w.app, { projectId: w.project.id, kind: "routine" }).length, 3, "같은 문제로 일감을 또 만들었다");
 });
 
+test("deps·secrets·docs 점검은 데몬 스레드에서 동기 파일·git 을 부르지 않는다 — 점검 실행 부분 소스에 ~Sync( · tryGit( · git( 가 없다(주석도 안 됨, #55)", () => {
+  // 비밀 훑기는 파일을 수천 개(최대 32MB) 읽는다 — 동기 읽기로 되돌리면 그동안 데몬이 멈춘다. 행동 시험으로는 git 대기와 구별되지 않아 소스를 본다.
+  const src = readFileSync(new URL("../../src/heartbeat/routines.ts", import.meta.url), "utf8");
+  const from = src.indexOf("// ── 점검 실행 ──");
+  const to = src.indexOf("export async function customCheck");
+  assert.ok(from > 0 && to > from, "점검 실행 부분을 찾지 못했다");
+  const part = src.slice(from, to);
+  assert.match(part, /export async function secretsCheck/);
+  assert.deepEqual(part.match(/\b\w+Sync\s*\(|\btryGit\s*\(|\bgit\s*\(/g) ?? [], [], "점검이 동기 파일·git 을 부른다");
+});
+
 test("docs: README·CHANGELOG 가 최신 커밋보다 180일 넘게 뒤처지면 문제, 잠금 파일이 맞으면 deps 는 이상 없음", async () => {
   const c = clock(new Date("2026-10-13T09:00:00.000Z"));
   const w = world({ now: c.now, files: { "README.md": "# hi\n", "package.json": "{}\n", "package-lock.json": "{}\n" } });
@@ -78,8 +98,15 @@ test("docs: README·CHANGELOG 가 최신 커밋보다 180일 넘게 뒤처지면
   const docs = createRoutine(w.app, { projectId: w.project.id, kind: "docs", schedule: "* * * * *" }, "t");
   const deps = createRoutine(w.app, { projectId: w.project.id, kind: "deps", schedule: "* * * * *" }, "t");
   c.advance(61_000);
-  await reconcile(w.app);
-  await reconcile(w.app);
+  const calls: string[][] = [];
+  gitSpawns.sync = calls;
+  try {
+    await reconcile(w.app);
+    await reconcile(w.app);
+  } finally {
+    gitSpawns.sync = null;
+  }
+  assert.deepEqual(calls.filter((a) => a[0] === "log").map((a) => a.join(" ")), [], "파일 마지막 수정 시각(log -- 파일)을 동기로 물었다");
   assert.match(getRoutine(w.app, docs.id).lastResult?.problems.join(" ") ?? "", /README\.md 가 최신 커밋보다 \d+일 뒤처졌다/);
   assert.deepEqual([getRoutine(w.app, deps.id).lastResult?.outcome, getRoutine(w.app, deps.id).lastResult?.problems], ["ok", []]);
 });
@@ -123,9 +150,18 @@ test("custom(정책 명령): 무인 실행 조건이 없으면 건너뛰고(no_i
   assert.ok(listNotifications(w.app, { projectId: w.project.id }).some((x) => x.kind === "heartbeat.routine" && x.severity === "warn"));
   unattendedCard(w);
   c.advance(61_000);
-  const t = await reconcile(w.app);
+  // 임시 worktree 꺼내기·지우기는 비동기로(#55) — 데몬 안 하트비트가 저장소 크기만큼 멈추지 않게.
+  const calls: string[][] = [];
+  gitSpawns.sync = calls;
+  let t;
+  try {
+    t = await reconcile(w.app);
+  } finally {
+    gitSpawns.sync = null;
+  }
   assert.deepEqual(t.results.map((x) => [x.work, x.status, x.reason]), [["routine", "done", "ok"]], JSON.stringify(t));
   assert.match(getRoutine(w.app, r.id).lastResult?.summary ?? "", /test: 종료 코드 0/);
+  assert.deepEqual(calls.filter((a) => a[0] === "worktree").map((a) => a.slice(0, 2).join(" ")), [], "정기 점검이 worktree 를 동기로 꺼내거나 지웠다");
 });
 
 test("reject: 비밀 스캔은 토큰 모양의 파일 이름도 가린다 — 결과·일감·알림에 이름 속 토큰이 남지 않는다(Codex r1)", async () => {
@@ -142,13 +178,13 @@ test("reject: 비밀 스캔은 토큰 모양의 파일 이름도 가린다 — �
   for (const t of leaks) assert.doesNotMatch(t, /ghp_b/, "파일 이름 속 토큰이 남았다");
 });
 
-test("reject: 비밀 스캔의 git 오류 글도 이 PC 의 비밀 값까지 가린 뒤에 자른다 — 200자 경계에 걸친 비밀 조각이 남지 않는다(Codex r4)", () => {
+test("reject: 비밀 스캔의 git 오류 글도 이 PC 의 비밀 값까지 가린 뒤에 자른다 — 200자 경계에 걸친 비밀 조각이 남지 않는다(Codex r4)", async () => {
   const w = world();
   const secret = `plain-secret-${"q".repeat(30)}`;
   // ls-files 가 설정 값을 오류 글에 그대로 적는다 — 값의 앞 140자 뒤에 비밀이 오게 해 200자 절단 경계에 걸치게 한다.
   const r = spawnSync("git", ["-C", w.dir, "config", "index.threads", `${"x".repeat(140)}${secret}`], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
-  const out = secretsCheck(w.dir, [secret]);
+  const out = await secretsCheck(w.dir, [secret]);
   assert.equal(out.outcome, "error", JSON.stringify(out));
   const text = JSON.stringify(out);
   assert.doesNotMatch(text, /plain-secret/, "잘린 비밀 조각이 남았다");

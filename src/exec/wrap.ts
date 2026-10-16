@@ -185,11 +185,11 @@ export function engineProblemSync(cli: string, c: DockerConfig, env: Record<stri
 export function dockerCheckWrap(loc: Extract<ExecLocation, { kind: "docker" }>, env: Record<string, string>, cli = "docker"): CheckWrap {
   const seals = new Map<string, GitSeal>();
   const head = dockerHead(loc.config);
-  return ({ run, cwd }) => {
+  return async ({ run, cwd }) => {
     if (run.includes("\0")) throw new OrbitError("HOLD", "정책 명령에 NUL 글자가 있다");
     let seal = seals.get(cwd);
     if (seal === undefined) {
-      seal = sealGit(cwd);
+      seal = await sealGit(cwd);
       seals.set(cwd, seal);
     }
     const name = containerName();

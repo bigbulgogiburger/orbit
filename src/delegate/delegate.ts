@@ -4,6 +4,7 @@
 // 판정은 영수증·리뷰·카드 id 로만 한다 — 두뇌의 "다 했다"는 진척이 아니다. worktree 는 보안 샌드박스가 아니다(두뇌는 내 권한으로 돈다).
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type BrainProfile, type BrainRun, getBrain, mustHold, probeBrain, runBrain } from "../brains/index.ts";
@@ -18,11 +19,12 @@ import { getProject } from "../org/projects.ts";
 import { type Run, type RunRefs, type RunStatus, endRun, getRun, startRun, touchRun } from "../org/runs.ts";
 import { type WorkItem, type WorkStatus, checkoutWork, finishCheckout, getWork } from "../org/work.ts";
 import { runCheck } from "../runner/check.ts";
-import { commonDir, resolveCommit, treeOf, tryGit } from "../runner/git.ts";
+import { commonDir, resolveCommit, treeOf, tryGitAsync } from "../runner/git.ts";
 import { runReview } from "../runner/review.ts";
 import { type ReviewSpend, UNKNOWN_SPEND, addReviewSpend } from "../runner/review-output.ts";
 import { saveLog, storeFor } from "../runner/store.ts";
-import { issueGitCard } from "../web/gitcards.ts";
+import { issueGitCardOff } from "../web/gitcards.ts";
+import { readContextOff } from "../web/offload.ts";
 
 /** 화면·run 요약에 늘 함께 보이는 경고. */
 export const SANDBOX_NOTE = "후보 작업공간(worktree)은 보안 샌드박스가 아니다 — 두뇌는 내 OS 계정 권한으로 돈다";
@@ -320,7 +322,8 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     // 자리는 저장소 밖 Orbit 홈 아래다(#41) — .git 안에 두면 두뇌(Claude Code)가 그 아래를 민감한 경로로 보고 쓰기를 거절한다(2026-10-15 실측, 후보가 늘 "바뀐 것 없음").
     wt = join(app.home, "worktrees", c.runId);
     mkdirSync(dirname(wt), { recursive: true });
-    const add = tryGit(c.repo.path, ["worktree", "add", "--detach", "--quiet", wt, c.base], { configs: hooks });
+    // 실행 경로의 git 은 비동기로 — 작업공간 꺼내기·담기·지우기가 이어지는 동안 데몬이 멈추지 않게(#55).
+    const add = await tryGitAsync(c.repo.path, ["worktree", "add", "--detach", "--quiet", wt, c.base], { configs: hooks });
     if (add.status !== 0) return finish("held", "worktree-failed", "todo", { summary: "후보 작업공간을 만들지 못했다", error: add.stderr });
     added = true;
     refs.worktree = wt;
@@ -342,32 +345,32 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     if (c.signal.aborted) return cancelled("두뇌 실행 뒤");
 
     // 커밋은 Orbit 만 한다 — 두뇌가 스스로 커밋·브랜치 전환으로 HEAD 를 옮겼으면(내 git 신원·서명으로 남았을 수 있다) 후보로 받지 않는다.
-    const moved = tryGit(wt, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
+    const moved = await tryGitAsync(wt, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
     if (moved.status !== 0 || moved.stdout.trim() !== c.base) {
       return finish("held", "brain-git", "blocked", { summary: "두뇌가 작업공간의 HEAD 를 옮겼다(스스로 커밋·브랜치 전환) — 커밋은 Orbit 만 한다", error: `HEAD ${clean(moved.stdout, 80) || "?"} ≠ base ${c.base}` });
     }
 
     // 7. Orbit 이 후보를 커밋(Orbit 신원, 훅 없음). 바뀐 것이 없으면 보류.
-    const stage = tryGit(wt, ["add", "-A"], { configs: hooks });
+    const stage = await tryGitAsync(wt, ["add", "-A"], { configs: hooks });
     if (stage.status !== 0) return finish("held", "commit-failed", "blocked", { summary: "후보 파일을 담지 못했다", error: stage.stderr });
-    const diff = tryGit(wt, ["diff", "--cached", "--quiet"], { configs: hooks });
+    const diff = await tryGitAsync(wt, ["diff", "--cached", "--quiet"], { configs: hooks });
     if (diff.status === 0) return finish("held", "no-change", "blocked", { summary: "두뇌가 끝났다고 했지만 바뀐 파일이 없다 — 진척으로 치지 않는다" });
     if (diff.status !== 1) return finish("held", "commit-failed", "blocked", { summary: "바뀐 것을 확인하지 못했다", error: diff.stderr });
     const msg = `orbit: ${clean(w.title, 120)}\n\nwork ${w.id} · run ${c.runId} · agent ${c.agent.name} · brain ${profile.name}\n`;
-    const ci = tryGit(wt, ["commit", "-q", "--no-verify", "-F", "-"], { configs: [...ORBIT_IDENTITY, ...hooks], input: msg });
+    const ci = await tryGitAsync(wt, ["commit", "-q", "--no-verify", "-F", "-"], { configs: [...ORBIT_IDENTITY, ...hooks], input: msg });
     if (ci.status !== 0) return finish("held", "commit-failed", "blocked", { summary: "후보를 커밋하지 못했다", error: ci.stderr });
 
     // 8. 후보 commit/tree 고정 → 본 저장소에 ref 로 남긴다 → 작업공간은 치운다(후보는 ref 로 남음).
-    const commit = tryGit(wt, ["rev-parse", "HEAD"]).stdout.trim();
-    const tree = tryGit(wt, ["rev-parse", "HEAD^{tree}"]).stdout.trim();
+    const commit = (await tryGitAsync(wt, ["rev-parse", "HEAD"])).stdout.trim();
+    const tree = (await tryGitAsync(wt, ["rev-parse", "HEAD^{tree}"])).stdout.trim();
     if (!/^[0-9a-f]{40,64}$/.test(commit) || !/^[0-9a-f]{40,64}$/.test(tree)) return finish("held", "commit-failed", "blocked", { summary: "후보 커밋을 읽지 못했다" });
     // 본 저장소에서 다시 본다 — 후보는 본 저장소에 있는 커밋이고 부모는 base 하나뿐이어야 한다(작업공간의 git 연결이 바뀌었어도 엉뚱한 커밋을 고정하지 않게).
-    const parents = tryGit(c.repo.path, ["rev-list", "--parents", "-n", "1", commit]);
+    const parents = await tryGitAsync(c.repo.path, ["rev-list", "--parents", "-n", "1", commit]);
     if (parents.status !== 0 || parents.stdout.trim() !== `${commit} ${c.base}`) return finish("held", "commit-failed", "blocked", { summary: "후보 커밋이 본 저장소의 base 바로 위 커밋이 아니다", error: clean(parents.stderr || parents.stdout, 300) });
-    const ref =tryGit(c.repo.path, ["update-ref", "-m", `orbit delegate ${c.runId}`, `refs/heads/${c.branch}`, commit], { configs: hooks });
+    const ref = await tryGitAsync(c.repo.path, ["update-ref", "-m", `orbit delegate ${c.runId}`, `refs/heads/${c.branch}`, commit], { configs: hooks });
     if (ref.status !== 0) return finish("held", "commit-failed", "blocked", { summary: `후보를 브랜치 ${c.branch} 로 남기지 못했다`, error: ref.stderr });
     Object.assign(refs, { commit, tree, branch: c.branch });
-    removeWorktree(c.repo.path, wt, hooks, refs);
+    await removeWorktree(c.repo.path, wt, hooks, refs);
     added = false;
     touchRun(app, c.runId, { refs: { commit, tree, branch: c.branch, stage: "check" }, leaseSec: 4 * 3600 });
     if (c.signal.aborted) return cancelled("커밋 뒤");
@@ -395,7 +398,7 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
       const e = externalHeadOf(app, h);
       return e === null ? null : { code: "EXTERNAL_HEAD" as const, message: `후보가 바깥 변경 ${e.display} 의 코드와 같다 — 위임 검사는 바깥 코드를 돌리지 않는다` };
     };
-    const chk = await runCheck({ repoDir: c.repo.path, home: app.home, env: app.env, head: commit, base: c.base, now: app.now, wrap: pick.wrap, admit: outside });
+    const chk = await runCheck({ repoDir: c.repo.path, home: app.home, env: app.env, head: commit, base: c.base, now: app.now, wrap: pick.wrap, admit: outside, readContext: (o) => readContextOff(app, o) });
     audit(app, c.actor, "delegate.check", c.runId, { outcome: chk.kind });
     app.bus.emit("receipt", { projectId: w.projectId });
     if (chk.kind === "refused") return finish("held", "check-refused", "blocked", { summary: "후보를 검사하지 못했다", error: `${chk.code}: ${chk.message}` });
@@ -408,7 +411,7 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     if (c.agent.reviewBrain !== null) {
       // 리뷰가 도중에 던지면(기록 실패 등) 에이전트를 이미 불렀을 수 있다 — 끝나 값을 받기 전까지는 모름으로 둔다.
       rvSpend = UNKNOWN_SPEND;
-      const rv = await runReview({ repoDir: c.repo.path, home: app.home, env: app.env, agent: c.agent.reviewBrain, head: commit, base: c.base, now: app.now });
+      const rv = await runReview({ repoDir: c.repo.path, home: app.home, env: app.env, agent: c.agent.reviewBrain, head: commit, base: c.base, now: app.now, readContext: (o) => readContextOff(app, o) });
       rvSpend = rv.kind === "review" ? rv.spend : null;
       audit(app, c.actor, "delegate.review", c.runId, { outcome: rv.kind });
       app.bus.emit("review", { projectId: w.projectId });
@@ -419,7 +422,7 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
 
     // git 결정 카드 — 사람이 검사·리뷰를 보고 정한다.
     try {
-      const card = issueGitCard(app, c.repo.path, c.actor, { head: commit, base: c.base });
+      const card = await issueGitCardOff(app, c.repo.path, c.actor, { head: commit, base: c.base });
       refs.cardIds = [card.cardId];
       refs.cardVersion = card.version;
     } catch (e) {
@@ -431,7 +434,7 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
   } catch (e) {
     return finish("held", "error", "blocked", { summary: "위임 중 예상하지 못한 오류", error: (e as Error).message ?? String(e) });
   } finally {
-    if (added && wt !== null) removeWorktree(c.repo.path, wt, hooks, refs);
+    if (added && wt !== null) await removeWorktree(c.repo.path, wt, hooks, refs);
     try {
       rmSync(noHooks, { recursive: true, force: true });
     } catch {
@@ -441,13 +444,13 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
 }
 
 /** 11. 작업공간을 치운다(git worktree remove --force). 못 치우면 기록만 남긴다(남은 자식 프로세스가 파일을 쥐고 있을 수 있다). */
-function removeWorktree(repoPath: string, wt: string, hooks: string[], refs: RunRefs): void {
-  const r = tryGit(repoPath, ["worktree", "remove", "--force", wt], { configs: hooks });
-  tryGit(repoPath, ["worktree", "prune"]);
+async function removeWorktree(repoPath: string, wt: string, hooks: string[], refs: RunRefs): Promise<void> {
+  const r = await tryGitAsync(repoPath, ["worktree", "remove", "--force", wt], { configs: hooks });
+  await tryGitAsync(repoPath, ["worktree", "prune"]);
   if (existsSync(wt)) {
     try {
-      rmSync(wt, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-      tryGit(repoPath, ["worktree", "prune"]);
+      await rm(wt, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      await tryGitAsync(repoPath, ["worktree", "prune"]);
     } catch (e) {
       refs.cleanupError = clean(`${r.stderr} ${(e as Error).message}`, 300);
     }

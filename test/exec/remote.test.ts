@@ -18,7 +18,7 @@ import { createAgent } from "../../src/org/agents.ts";
 import { addRepo } from "../../src/org/projects.ts";
 import { getRun } from "../../src/org/runs.ts";
 import { createWork, getWork } from "../../src/org/work.ts";
-import { commonDir, git } from "../../src/runner/git.ts";
+import { commonDir, git, gitSpawns } from "../../src/runner/git.ts";
 import { loadReceipts, storeFor } from "../../src/runner/store.ts";
 import { cleanupAll, commit, initRepo, projectFiles, tapScript, tmp } from "../runner/helpers.ts";
 import { type FakeBin, fakeBin, fakeBrainOnPath, fakeHermesOnPath } from "./helpers.ts";
@@ -87,8 +87,17 @@ const orbitWt = (remote: string): string[] => (existsSync(join(remote, ".orbit-w
 test("ssh 위임: 두뇌 프로필의 location 이 ssh 장소면 원격 worktree 에서 두뇌가 돌고, 바뀐 것이 후보 커밋·이 PC 검사·결정 카드까지 간다 — 원격 worktree 는 지운다", async () => {
   const w = sshDelegateWorld();
   const base = git(w.local, ["rev-parse", "main"]).trim();
-  const r = await delegate(w.app, { workItemId: w.work.id, actor: "test", trigger: "human" });
+  // 이 PC 쪽 git(작업 폴더 상태 훑기·패치 옮기기·후보 담기)은 데몬 스레드에서 동기로 부르지 않는다(#55).
+  const sync: string[][] = [];
+  gitSpawns.sync = sync;
+  let r;
+  try {
+    r = await delegate(w.app, { workItemId: w.work.id, actor: "test", trigger: "human" });
+  } finally {
+    gitSpawns.sync = null;
+  }
   assert.equal(r.outcome, "candidate", `${r.outcome} ${r.hold ?? ""}`);
+  assert.deepEqual(sync.filter((a) => ["status", "apply", "diff", "patch-id", "worktree", "add", "commit"].includes(a[0] ?? "")).map((a) => a.slice(0, 3).join(" ")), [], "ssh 위임이 무거운 git 을 동기로 불렀다");
   assert.equal(r.workStatus, "in_review");
   const run = getRun(w.app, r.runId);
   assert.equal(run.refs.brainLocation, "far", "두뇌가 돈 장소를 run 에 남기지 않았다");

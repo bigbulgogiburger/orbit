@@ -1,5 +1,7 @@
 // git 실행 — 셸 없이 인자 배열로만 부른다(리비전·경로가 명령으로 해석되지 않게).
-import { spawnSync } from "node:child_process";
+// 데몬 안 실행 경로(검사·위임·리뷰·정기 점검)의 무거운 git 은 비동기(tryGitAsync)로 — 동기 git 이 이어지는 동안 데몬 전체가 멈췄다(#55).
+// 두 길은 같은 인자·환경 규칙(invocation)을 쓴다.
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { childEnv } from "./secrets.ts";
@@ -18,8 +20,11 @@ export class GitError extends Error {
 export type GitResult = { status: number | null; stdout: string; stderr: string };
 export type GitOptions = { input?: string; configs?: string[] };
 
-/** git 을 띄운 횟수(시험이 "다시 띄우지 않았다"를 확인할 때만 읽는다). */
-export const gitSpawns = { n: 0 };
+/**
+ * git 을 띄운 횟수(시험이 "다시 띄우지 않았다"를 확인할 때만 읽는다).
+ * sync 를 배열로 두면 동기로 띄운 git 의 인자를 적는다 — 시험이 "실행 경로의 무거운 git 은 동기로 부르지 않는다"(#55)를 확인할 때만 켠다.
+ */
+export const gitSpawns: { n: number; sync: string[][] | null } = { n: 0, sync: null };
 
 const OID = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const MEMO_BYTES = 8 * 1024 * 1024; // 기억 전체 상한(바이트)
@@ -61,16 +66,25 @@ const memoKey = (...parts: string[]): string => parts.join("\0");
 // 그래서 부모 환경을 그대로 주지 않고 허용 목록 환경만 준다(GIT_DIR 류도 자연히 빠진다). fsmonitor 는 늘 끈다.
 // replace refs(`git replace`)도 따르지 않는다 — 같은 커밋 id 가 저장소 안 바꿔치기 목록에 따라 다른 트리를 보이면, 판정·검사·리뷰·병합이
 // 서로 다른 내용을 볼 수 있다. Orbit 은 늘 실제 객체만 본다.
-export function tryGit(cwd: string, args: string[], opts: GitOptions = {}): GitResult {
+/** git 에 넘길 인자·환경 — 동기·비동기 두 길이 함께 쓴다(한쪽만 규칙이 바뀌지 않게). */
+export function invocation(args: string[], opts: GitOptions = {}): { full: string[]; env: NodeJS.ProcessEnv } {
   const env: NodeJS.ProcessEnv = { ...childEnv(process.env), GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", GIT_NO_REPLACE_OBJECTS: "1" };
   const full = ["-c", "core.fsmonitor=false", ...(opts.configs ?? []).flatMap((c) => ["-c", c]), ...args];
+  return { full, env };
+}
+
+const MAX_GIT_OUTPUT = 256 * 1024 * 1024;
+
+export function tryGit(cwd: string, args: string[], opts: GitOptions = {}): GitResult {
+  const { full, env } = invocation(args, opts);
   gitSpawns.n++;
+  gitSpawns.sync?.push(args);
   const r = spawnSync("git", full, {
     cwd,
     env,
     encoding: "utf8",
     input: opts.input,
-    maxBuffer: 256 * 1024 * 1024,
+    maxBuffer: MAX_GIT_OUTPUT,
     windowsHide: true,
   });
   return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? (r.error ? String(r.error) : "") };
@@ -78,6 +92,70 @@ export function tryGit(cwd: string, args: string[], opts: GitOptions = {}): GitR
 
 export function git(cwd: string, args: string[], opts: GitOptions = {}): string {
   const r = tryGit(cwd, args, opts);
+  if (r.status !== 0) throw new GitError(args, r.stderr);
+  return r.stdout;
+}
+
+/**
+ * tryGit 과 같은 인자·환경으로 띄우되 이벤트 루프를 막지 않는다(#55). 출력이 상한을 넘으면 멈추고 실패(status null)로 돌려준다 —
+ * 동기 길(maxBuffer 초과)과 같은 결과다. 띄우지 못하면(ENOENT 등) status null 과 그 오류 글.
+ */
+export function tryGitAsync(cwd: string, args: string[], opts: GitOptions = {}): Promise<GitResult> {
+  const { full, env } = invocation(args, opts);
+  gitSpawns.n++;
+  return new Promise((done) => {
+    let settled = false;
+    const finish = (r: GitResult): void => {
+      if (settled) return;
+      settled = true;
+      done(r);
+    };
+    const out: Buffer[] = [];
+    const err: Buffer[] = [];
+    let bytes = 0;
+    let over = false;
+    let spawnError: Error | null = null;
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn("git", full, { cwd, env, windowsHide: true, stdio: [opts.input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
+    } catch (e) {
+      finish({ status: null, stdout: "", stderr: String(e) });
+      return;
+    }
+    const take =
+      (into: Buffer[]) =>
+      (d: Buffer): void => {
+        if (over) return;
+        bytes += d.length;
+        if (bytes > MAX_GIT_OUTPUT) {
+          over = true;
+          child.kill();
+          return;
+        }
+        into.push(d);
+      };
+    child.stdout?.on("data", take(out));
+    child.stderr?.on("data", take(err));
+    child.on("error", (e) => {
+      spawnError = e;
+      if (child.pid === undefined) finish({ status: null, stdout: "", stderr: String(e) });
+    });
+    child.on("close", (code) => {
+      const stderr = Buffer.concat(err).toString("utf8");
+      if (over) finish({ status: null, stdout: "", stderr: `git 출력이 ${MAX_GIT_OUTPUT}바이트를 넘어 멈췄다` });
+      else finish({ status: code, stdout: Buffer.concat(out).toString("utf8"), stderr: stderr !== "" || spawnError === null ? stderr : String(spawnError) });
+    });
+    if (opts.input !== undefined) {
+      child.stdin?.on("error", () => {
+        /* git 이 입력을 다 읽기 전에 끝나면 EPIPE — 결과는 종료 코드로 본다 */
+      });
+      child.stdin?.end(opts.input);
+    }
+  });
+}
+
+export async function gitAsync(cwd: string, args: string[], opts: GitOptions = {}): Promise<string> {
+  const r = await tryGitAsync(cwd, args, opts);
   if (r.status !== 0) throw new GitError(args, r.stderr);
   return r.stdout;
 }
@@ -140,9 +218,17 @@ export function patchIdOf(cwd: string, base: string, head: string): string {
   return id !== undefined && id !== "" ? id : "unknown";
 }
 
+const DIFF_ARGS = ["diff", "--binary", "--full-index", "--no-ext-diff", "--no-textconv"];
+
 /** 고정 diff: base→head 의 내용 차이(이진 포함). 외부 diff·textconv 프로그램은 쓰지 않는다. 못 만들면 null. */
 export function diffOf(cwd: string, base: string, head: string): string | null {
-  const r = tryGit(cwd, ["diff", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", base, head]);
+  const r = tryGit(cwd, [...DIFF_ARGS, base, head]);
+  return r.status === 0 ? r.stdout : null;
+}
+
+/** diffOf 와 같은 diff 를 이벤트 루프를 막지 않고(#55). */
+export async function diffOfAsync(cwd: string, base: string, head: string): Promise<string | null> {
+  const r = await tryGitAsync(cwd, [...DIFF_ARGS, base, head]);
   return r.status === 0 ? r.stdout : null;
 }
 

@@ -13,7 +13,7 @@ import { lstatSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { OrbitError } from "../core/errors.ts";
-import { tryGit } from "../runner/git.ts";
+import { tryGitAsync } from "../runner/git.ts";
 import { runArgv } from "../runner/proc.ts";
 
 /** gitfile 이 null 이면 넘길 때 .git 이 아예 없던 작업공간이다(끝난 뒤에도 없어야 한다). */
@@ -25,7 +25,7 @@ const hold = (why: string): OrbitError => new OrbitError("HOLD", why);
  * 컨테이너에 넘기기 전에 작업 폴더의 .git 을 확인하고 기억한다. 넘기면 안 되는 폴더면 HOLD 를 던진다.
  * allowNoGit 이면 .git 이 아예 없는(ENOENT) 폴더도 받는다 — 봉인할 것이 없다. 있는데 읽을 수 없거나 모양이 이상하면 그래도 HOLD.
  */
-export function sealGit(cwd: string, o: { allowNoGit?: boolean } = {}): GitSeal {
+export async function sealGit(cwd: string, o: { allowNoGit?: boolean } = {}): Promise<GitSeal> {
   const dot = join(cwd, ".git");
   let st;
   try {
@@ -45,7 +45,8 @@ export function sealGit(cwd: string, o: { allowNoGit?: boolean } = {}): GitSeal 
   const rel = relative(resolve(cwd), resolve(cwd, m[1] as string));
   const outside = rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel);
   if (!outside) throw hold("작업 폴더의 .git 이 폴더 안을 가리킨다 — 컨테이너가 저장소 설정을 바꿀 수 있다");
-  const ls = tryGit(cwd, ["ls-files", "-s", "-z"]);
+  // 저장소 전체 목록이라 비동기로 — 데몬이 멈추지 않게(#55).
+  const ls = await tryGitAsync(cwd, ["ls-files", "-s", "-z"]);
   if (ls.status !== 0) throw hold("작업 폴더의 git 목록을 읽지 못했다");
   const gitlinks = ls.stdout
     .split("\0")

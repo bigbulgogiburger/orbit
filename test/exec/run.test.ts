@@ -23,7 +23,7 @@ import { createAgent } from "../../src/org/agents.ts";
 import { addRepo } from "../../src/org/projects.ts";
 import { createWork } from "../../src/org/work.ts";
 import { runCheck } from "../../src/runner/check.ts";
-import { git, tryGit } from "../../src/runner/git.ts";
+import { git, gitSpawns, tryGit } from "../../src/runner/git.ts";
 import { checkNow } from "../../src/web/gitcards.ts";
 import { cleanupAll, commit, initRepo, policyText, projectFiles, tapScript, tmp, write } from "../runner/helpers.ts";
 import { type FakeBin, fakeBin, fakeBrainOnPath, withPath } from "./helpers.ts";
@@ -131,7 +131,16 @@ test("검사: docker 장소 프로젝트의 검사가 가짜 docker 를 거친�
   setProjectLocation(app, project.id, "box", "test");
   const wrap = checkWrapperFor(app, project.id);
   assert.ok(wrap !== undefined);
-  const boxed = await runCheck({ repoDir: dir, home: app.home, env: app.env, base, head, wrap });
+  // 책상 봉인(.git 확인·git 목록)은 데몬 스레드에서 동기 git 을 부르지 않는다(#55).
+  const sync: string[][] = [];
+  gitSpawns.sync = sync;
+  let boxed;
+  try {
+    boxed = await runCheck({ repoDir: dir, home: app.home, env: app.env, base, head, wrap });
+  } finally {
+    gitSpawns.sync = null;
+  }
+  assert.deepEqual(sync.filter((a) => a[0] === "ls-files").map((a) => a.join(" ")), [], "docker 책상 봉인이 git 목록을 동기로 읽었다");
   assert.equal(local.kind, "receipt");
   assert.equal(boxed.kind, "receipt");
   if (local.kind !== "receipt" || boxed.kind !== "receipt") return;

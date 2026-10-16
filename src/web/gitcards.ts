@@ -9,13 +9,14 @@ import { type HeadRef, admit, checkWrapperFor, externalHeadOf } from "../core/ho
 import { type Person, canApprove, getProject } from "../org/projects.ts";
 import { endRun, startRun } from "../org/runs.ts";
 import { ensureOrg } from "../org/schema.ts";
-import { type CardView, assessCard } from "../runner/card.ts";
+import { type Assessment, type CardView, assessCard } from "../runner/card.ts";
 import { runCheck } from "../runner/check.ts";
 import { type RepoContext, buildCurrent, readContext, resolvePolicyFor } from "../runner/context.ts";
 import { ANSWERS, type CardRecord, applyAnswer, cardStateOf, expireIfStale, freshnessOfVersion, issueCard, listCardIds, loadCard, receiveAnswer } from "../runner/decisions.ts";
 import { loadAgents, pickAgent } from "../runner/agents.ts";
 import { runReview } from "../runner/review.ts";
 import { type ReviewSpend, UNKNOWN_SPEND } from "../runner/review-output.ts";
+import { assessOff, readContextOff } from "./offload.ts";
 
 const REV = /^[A-Za-z0-9._/-]{1,100}$/;
 
@@ -102,15 +103,30 @@ export function cardState(app: App, path: string, head?: string, base?: string, 
   return { available: true, cardId: a.cardId, view: a.view, viewHash: a.hash, head: ctx.headCommit, base: ctx.baseCommit, versions, latest: rec?.latest ?? 0, invalid: rec?.invalid ?? [], others };
 }
 
-export function issueGitCard(app: App, path: string, actor: string, o: { head?: string; base?: string; renew?: boolean } = {}): { kind: string; version: number; cardId: string; head: string; base: string } {
-  const ctx = ctxOf(app, path, o.head, o.base);
-  const a = assessCard(ctx, app.home);
+/** 카드를 낼 지금 증거 — 맥락 읽기 + 카드 화면 만들기(동기 git 여러 번). 일꾼 스레드도 이 함수를 돈다(#55). */
+export function assessFor(app: App, path: string, head?: string, base?: string): { ctx: RepoContext; a: Assessment } {
+  const ctx = ctxOf(app, path, head, base);
+  return { ctx, a: assessCard(ctx, app.home) };
+}
+
+type Issued = { kind: string; version: number; cardId: string; head: string; base: string };
+
+function issueAssessed(app: App, actor: string, { ctx, a }: { ctx: RepoContext; a: Assessment }, renew: boolean): Issued {
   if (!a.ok) throw new OrbitError("HOLD", `카드를 만들 수 없다(${a.code}): ${a.message}`);
-  const r = issueCard(ctx.store, { cardId: a.cardId, target: a.target, question: a.view.question, options: a.view.options.map((x) => x.answer), viewHash: a.hash, view: a.view, renew: o.renew === true, now: app.now() });
+  const r = issueCard(ctx.store, { cardId: a.cardId, target: a.target, question: a.view.question, options: a.view.options.map((x) => x.answer), viewHash: a.hash, view: a.view, renew, now: app.now() });
   if (r.kind === "refused") throw new OrbitError("CONFLICT", `${r.code}: ${r.message}`);
   audit(app, actor, "card.issue", a.cardId, { version: r.version, kind: r.kind });
   app.bus.emit("card", { id: a.cardId });
   return { kind: r.kind, version: r.version, cardId: a.cardId, head: ctx.headCommit, base: ctx.baseCommit };
+}
+
+export function issueGitCard(app: App, path: string, actor: string, o: { head?: string; base?: string; renew?: boolean } = {}): Issued {
+  return issueAssessed(app, actor, assessFor(app, path, o.head, o.base), o.renew === true);
+}
+
+/** issueGitCard 와 같되 증거 읽기는 일꾼 스레드에서(#55) — 데몬의 위임·하트비트·웹이 쓴다. 발급(쓰기)은 이 스레드에서 한다. */
+export async function issueGitCardOff(app: App, path: string, actor: string, o: { head?: string; base?: string; renew?: boolean } = {}): Promise<Issued> {
+  return issueAssessed(app, actor, await assessOff(app, path, o.head, o.base), o.renew === true);
 }
 
 /**
@@ -200,7 +216,7 @@ export async function checkNow(app: App, path: string, actor: string, o: { head?
   ensureOrg(app);
   const owner = one<{ project_id: string }>(app.db, "SELECT project_id FROM project_repos WHERE path = ?", path);
   const wrap = owner === undefined ? undefined : checkWrapperFor(app, owner.project_id);
-  const r = await runCheck({ repoDir: path, home: app.home, env: app.env, head: o.head, base: o.base, now: app.now, wrap, admit: externalGate(app, actor, o.trustExternal ?? null, "web") });
+  const r = await runCheck({ repoDir: path, home: app.home, env: app.env, head: o.head, base: o.base, now: app.now, wrap, admit: externalGate(app, actor, o.trustExternal ?? null, "web"), readContext: (c) => readContextOff(app, c) });
   audit(app, actor, "check.run", path, { outcome: r.kind });
   app.bus.emit("receipt", {});
   if (r.kind === "refused") return { outcome: "refused", code: r.code, message: `${r.code}: ${r.message}` };
@@ -267,7 +283,7 @@ export async function reviewNow(
   actor: string,
   o: { agent?: string; head?: string; base?: string } = {},
 ): Promise<{ outcome: string; state?: string; reviewId?: string; reviewStatus?: string; message?: string; spend?: ReviewSpend | null }> {
-  const r = await runReview({ repoDir: path, home: app.home, env: app.env, agent: o.agent, head: o.head, base: o.base, now: app.now });
+  const r = await runReview({ repoDir: path, home: app.home, env: app.env, agent: o.agent, head: o.head, base: o.base, now: app.now, readContext: (c) => readContextOff(app, c) });
   audit(app, actor, "review.run", path, { outcome: r.kind });
   app.bus.emit("review", {});
   if (r.kind === "refused") return { outcome: "refused", message: `${r.code}: ${r.message}` };
