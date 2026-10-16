@@ -384,6 +384,10 @@ function readToken(app: App, t: Tracker): { ok: true; token: string | null } | {
 
 type Fetched = { outcome: FetchOutcome; token: string | null; notes: string[]; checked: number[] };
 
+const GITLAB_V3 = "GITLAB_V3";
+const GITLAB_V3_MESSAGE =
+  "이 GitLab 은 API v3 판이다(마지막 기능 확인) — 이 Orbit 의 이슈 가져오기는 v4 경로만 불러 묻지 않았다. 검사·카드·머지 게이트(git 범위 경로)는 그대로 쓴다. 서버를 올렸으면 '기능 확인'을 다시 누르세요";
+
 async function fetchOf(app: App, t: Tracker, cursor: string | null): Promise<Fetched> {
   if (t.kind === "github") {
     const repo = t.config.repo as string;
@@ -410,6 +414,9 @@ async function fetchOf(app: App, t: Tracker, cursor: string | null): Promise<Fet
     if (missing.length > VIEW_LIMIT) notes.push(`목록에서 사라진 이슈 ${missing.length - VIEW_LIMIT}개는 다음에 확인`);
     return { outcome, token: null, notes, checked };
   }
+  // 기능 확인(ORB-16)이 v3 판이라고 알려 준 서버에는 묻지 않는다 — 가져오기는 v4 경로만 불러 늘 404 이고, 그것을 "경로·권한" 탓으로 잘못 알리게 된다.
+  if (t.lastProbe?.apiVersion === "v3")
+    return { outcome: { ok: false, status: "unavailable", code: GITLAB_V3, message: GITLAB_V3_MESSAGE }, token: null, notes: [], checked: [] };
   const tok = readToken(app, t);
   if (!tok.ok) return { outcome: { ok: false, status: "failed", code: "NO_TOKEN", message: tok.message }, token: null, notes: [], checked: [] };
   // 지난번이 끝까지 읽었으면 cursor 보다 조금 앞에서(겹침) — 늦게 저장된 이슈를 놓치지 않게. 상한에 닿아 멈췄으면 멈춘 경계에서 겹침 없이 잇는다.
@@ -532,7 +539,8 @@ export async function syncTracker(app: App, id: string, actor: string): Promise<
           title: clip(`트래커 가져오기 ${status === "unavailable" ? "사용 불가" : "실패"}: ${t.display}`, 200),
           body: `${r.message}\n일감은 그대로 둔다.`,
           ref: "#/trackers",
-          dedupeKey: `tracker:${id}:fail:${at.slice(0, 10)}:${code}`,
+          // v3 판이라 못 가져오는 것은 바뀌지 않는 사정이라 그 확인 결과 하나당 한 번만 알린다(하루마다 쌓지 않는다).
+          dedupeKey: code === GITLAB_V3 && t.lastProbe !== null ? `tracker:${id}:gitlab-v3:${t.lastProbe.at}` : `tracker:${id}:fail:${at.slice(0, 10)}:${code}`,
         });
         app.bus.emit("tracker", { id, projectId: t.projectId });
       });

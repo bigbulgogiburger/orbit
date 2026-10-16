@@ -8,7 +8,8 @@ import { OrbitError } from "../../src/core/errors.ts";
 import { main } from "../../src/cli/main.ts";
 import { addPerson, createProject, setMember } from "../../src/org/projects.ts";
 import { type GitLabProbe, gitRangeOnlyOf, probeGitLab } from "../../src/tracker/gitlab-probe.ts";
-import { addTracker, getTracker, listTrackers, probeTracker, removeTracker, type Tracker } from "../../src/tracker/tracker.ts";
+import { listNotifications } from "../../src/notify/notify.ts";
+import { addTracker, getTracker, listTrackers, probeTracker, removeTracker, syncTracker, type Tracker } from "../../src/tracker/tracker.ts";
 import { cleanupAll, tmp } from "../runner/helpers.ts";
 import { cleanup, client, login, memApp, serve } from "../web/helpers.ts";
 import { type Mock, type Seen, dumpDb, gitlabMock, project, trackerApp } from "./helpers.ts";
@@ -236,6 +237,33 @@ test("reject: 서버가 /version 글자에 토큰을 되돌려 줘도(버전 모
   assert.match(String(p.serverVersion), /^16\.0\./);
 });
 
+test("가져오기: 마지막 확인이 v3 판이면 서버에 묻지 않고 '사용 불가'와 바른 이유(v4 전용 · git 범위 경로는 그대로) · 알림은 그 확인 결과 하나당 한 번 · v4 판은 그대로 가져온다", async () => {
+  const m = await glServer({ apis: ["v3"], version: "8.16.4" });
+  const app = trackerApp({ env: { ...process.env, ORBIT_GL_V3: TOKEN } });
+  const t = addTracker(app, { projectId: project(app), kind: "gitlab", baseUrl: m.base, projectPath: "g/p", tokenEnv: "ORBIT_GL_V3" }, "test");
+  await probeTracker(app, t.id, "test");
+  const asked = m.seen.length;
+  const r = await syncTracker(app, t.id, "test");
+  assert.equal(r.status, "unavailable");
+  assert.match(r.message, /v3/);
+  assert.match(r.message, /git 범위 경로/);
+  assert.doesNotMatch(r.message, /경로·권한을 확인/);
+  assert.equal(m.seen.length, asked, "v3 라고 확인한 서버에 가져오기가 물었다");
+  await syncTracker(app, t.id, "test");
+  const warns = listNotifications(app).filter((n) => n.kind === "tracker.sync");
+  assert.equal(warns.length, 1, "같은 확인 결과로 알림이 두 번 쌓였다");
+  // 확인하기 전(판을 모름)에는 여느 때처럼 묻는다 — 판을 모르는데 막지 않는다
+  const fresh = addTracker(app, { projectId: project(app, "베타"), kind: "gitlab", baseUrl: m.base, projectPath: "g/p", tokenEnv: "ORBIT_GL_V3" }, "test");
+  const before = m.seen.length;
+  await syncTracker(app, fresh.id, "test");
+  assert.ok(m.seen.length > before, "확인 전 트래커는 서버에 물어야 한다");
+  // v4 판은 확인한 뒤에도 그대로 가져온다
+  const m4 = await glServer({ apis: ["v4"], version: "16.0.0" });
+  const t4 = addTracker(app, { projectId: project(app, "감마"), kind: "gitlab", baseUrl: m4.base, projectPath: "g/p", tokenEnv: "ORBIT_GL_V3" }, "test");
+  await probeTracker(app, t4.id, "test");
+  assert.equal((await syncTracker(app, t4.id, "test")).status, "ok");
+});
+
 test("reject: GitHub 트래커는 확인 대상이 아니다(BAD_INPUT) · 토큰 환경변수가 비면 UNAVAILABLE(묻지 않는다)", async () => {
   const m = await glServer({ apis: ["v4"], version: "16.0.0" });
   const app = trackerApp({ env: { ...process.env } });
@@ -272,6 +300,11 @@ test("CLI: orbit tracker probe <id> — 판·버전·기능별 표시(✓ 가능
   assert.match(r.out, /✕ 파이프라인/);
   assert.match(r.out, /git 범위 경로/);
   assert.equal(r.out.includes(TOKEN), false);
+  // 이유 칸이 터미널에서 같은 열에서 시작한다(한글 칸 이름은 두 칸씩)
+  const cells = (s: string): number => [...s].reduce((n, c) => n + (/[\uac00-\ud7a3]/.test(c) ? 2 : 1), 0);
+  const cols = r.out.split("\n").filter((l) => /^ {2}[✓✕?] /.test(l)).map((l) => cells(/^ {2}[✓✕?] [^ ]+(?: [^ ]+)? +/.exec(l)?.[0] ?? ""));
+  assert.equal(cols.length, 7, r.out);
+  assert.deepEqual([...new Set(cols)], [cols[0]], `이유 칸이 어긋남: ${cols.join(",")}\n${r.out}`);
   const j = await orbit(env, "tracker", "probe", t.id, "--json");
   assert.equal(j.code, 0, j.err);
   const probe = (JSON.parse(j.out) as { probe: GitLabProbe }).probe;
