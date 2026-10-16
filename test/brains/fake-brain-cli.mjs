@@ -235,6 +235,21 @@ async function claude(mode) {
       line(C_INIT);
       line({ ...C_RESULT, is_error: true });
       return 0;
+    case "api-error": // 2026-10-17 실측(2.1.301, 없는 모델) 모양 — subtype 은 success 인데 is_error·api_error_status 404, 원인은 result 글에만
+      line(C_INIT);
+      line({
+        ...C_RESULT,
+        is_error: true,
+        api_error_status: 404,
+        total_cost_usd: 0,
+        usage: { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+        result: "There's an issue with the selected model (claude-x).\nIt may not exist‮ orbit-fake-secret-value-7f3a9c · orbit-spaced\tsecret-value-41b2",
+      });
+      return 1;
+    case "success-exit1":
+      line(C_INIT);
+      line(C_RESULT);
+      return 1;
     case "noresult":
       line(C_INIT);
       line(cText(PROSE));

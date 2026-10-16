@@ -3,7 +3,7 @@
 //      → Orbit 이 후보를 커밋 → 후보 commit/tree 고정 → 검사 → (리뷰) → git 결정 카드 → 검토 대기.
 // 판정은 영수증·리뷰·카드 id 로만 한다 — 두뇌의 "다 했다"는 진척이 아니다. worktree 는 보안 샌드박스가 아니다(두뇌는 내 권한으로 돈다).
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -12,7 +12,7 @@ import type { App } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { all, migrate, tx } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
-import { admit, checkWrapperFor, contextFor, externalHeadOf, registerPending } from "../core/hooks.ts";
+import { admit, checkWrapperFor, contextFor, externalHeadOf, registerPending, registerTickTask } from "../core/hooks.ts";
 import { notify } from "../notify/notify.ts";
 import { type Agent, canWork, getAgent, leadOf } from "../org/agents.ts";
 import { getProject } from "../org/projects.ts";
@@ -370,7 +370,8 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     const ref = await tryGitAsync(c.repo.path, ["update-ref", "-m", `orbit delegate ${c.runId}`, `refs/heads/${c.branch}`, commit], { configs: hooks });
     if (ref.status !== 0) return finish("held", "commit-failed", "blocked", { summary: `후보를 브랜치 ${c.branch} 로 남기지 못했다`, error: ref.stderr });
     Object.assign(refs, { commit, tree, branch: c.branch });
-    await removeWorktree(c.repo.path, wt, hooks, refs);
+    const left = await removeWorktreeDir(c.repo.path, wt);
+    if (left !== null) refs.cleanupError = left;
     added = false;
     touchRun(app, c.runId, { refs: { commit, tree, branch: c.branch, stage: "check" }, leaseSec: 4 * 3600 });
     if (c.signal.aborted) return cancelled("커밋 뒤");
@@ -440,7 +441,10 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
   } catch (e) {
     return finish("held", "error", "blocked", { summary: "위임 중 예상하지 못한 오류", error: (e as Error).message ?? String(e) });
   } finally {
-    if (added && wt !== null) await removeWorktree(c.repo.path, wt, hooks, refs);
+    if (added && wt !== null) {
+      const left = await removeWorktreeDir(c.repo.path, wt);
+      if (left !== null) refs.cleanupError = left;
+    }
     try {
       rmSync(noHooks, { recursive: true, force: true });
     } catch {
@@ -449,18 +453,99 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
   }
 }
 
-/** 11. 작업공간을 치운다(git worktree remove --force). 못 치우면 기록만 남긴다(남은 자식 프로세스가 파일을 쥐고 있을 수 있다). */
-async function removeWorktree(repoPath: string, wt: string, hooks: string[], refs: RunRefs): Promise<void> {
-  const r = await tryGitAsync(repoPath, ["worktree", "remove", "--force", wt], { configs: hooks });
-  await tryGitAsync(repoPath, ["worktree", "prune"]);
-  if (existsSync(wt)) {
-    try {
-      await rm(wt, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-      await tryGitAsync(repoPath, ["worktree", "prune"]);
-    } catch (e) {
-      refs.cleanupError = clean(`${r.stderr} ${(e as Error).message}`, 300);
-    }
+// ── 남은 후보 작업공간 — 흐름의 finally 가 돌지 못한 위임(데몬 강제 종료 → 회수 orphaned 등)의 worktree 를 틱이 치운다(#64, UAT23 실측). ──
+// 자리는 이 홈의 worktrees/<run id> 뿐이고, DB 에 있는 끝난(running 아님) 위임 run 이며 이 프로세스가 돌리는 위임(LIVE)이 아닐 때만.
+// 끝난 run 이어도 두뇌 자식이 살아 있을 수 있다(작업 개체를 못 만든 경우 등 — #64 Codex r2). 그래서 Windows 는 자리 이름을 먼저 바꿔 본다 —
+// 어느 프로세스든 그 폴더를 현재 폴더로 쓰고 있으면(두뇌는 거기서 돈다) 이름이 바뀌지 않는다 → 남기고 다음 틱에 다시 본다. 지우다 남은 .sweep 자리도 마찬가지.
+// 다른 OS 는 쓰는 프로세스를 확인할 길이 없어 지우지 않는다(감사에 한 번 남김). 자리가 링크(junction)면 따라가지 않고 링크만 지운다. 틱마다 최대 3자리.
+const SWEPT = new Set<string>();
+const NOTED = new Set<string>();
+const RUN_DIR = /^(run-[a-z0-9]{1,16}-[0-9a-f]{8})(\.sweep)?$/;
+const MAX_SWEEP = 3;
+
+function repoPathOf(app: App, r: Run): string | null {
+  try {
+    return r.projectId === null ? null : (getProject(app, r.projectId).repos.find((x) => x.rootCommit === r.refs.repoRoot)?.path ?? null);
+  } catch {
+    return null;
   }
+}
+
+export async function sweepLeftoverWorktrees(app: App): Promise<string[]> {
+  const root = join(app.home, "worktrees");
+  let names: string[];
+  try {
+    names = readdirSync(root);
+  } catch {
+    return [];
+  }
+  const swept: string[] = [];
+  const note = (r: Run, key: string, why: string): void => {
+    if (NOTED.has(key)) return;
+    NOTED.add(key);
+    audit(app, "system", "delegate.cleanup", r.id, { why, removed: false });
+  };
+  for (const name of names) {
+    if (swept.length >= MAX_SWEEP) break;
+    const m = RUN_DIR.exec(name);
+    if (m === null || SWEPT.has(name)) continue;
+    const id = m[1] as string;
+    if (LIVE.has(id)) continue;
+    let r: Run;
+    try {
+      r = getRun(app, id);
+    } catch {
+      continue; // 모르는 폴더는 건드리지 않는다
+    }
+    if (r.kind !== "delegate" || r.status === "running") continue;
+    const wt = join(root, name);
+    let link: boolean;
+    try {
+      link = lstatSync(wt).isSymbolicLink();
+    } catch {
+      continue;
+    }
+    let target = wt;
+    if (!link) {
+      if (process.platform !== "win32") {
+        note(r, `${name}:os`, "끝난 위임의 작업공간이 남았지만 이 OS 에서는 두뇌 자식이 멈췄는지 확인할 길이 없어 지우지 않는다 — 직접 지우세요");
+        continue;
+      }
+      // 이름을 맞바꿔 본다(<id> ↔ <id>.sweep) — 앞선 정리가 중간에 멈춰 남은 .sweep 자리도 같은 확인을 거친다(#64 Codex r3).
+      target = m[2] === undefined ? `${join(root, id)}.sweep` : join(root, id);
+      try {
+        renameSync(wt, target);
+      } catch {
+        note(r, `${name}:busy`, "끝난 위임의 작업공간을 아직 어떤 프로세스가 쓰고 있어(이름을 바꿀 수 없다) 남겨 둔다 — 그 프로세스가 끝나면 다음 틱에 치운다");
+        continue;
+      }
+    }
+    SWEPT.add(name);
+    const err = await removeWorktreeDir(repoPathOf(app, r), target);
+    audit(app, "system", "delegate.cleanup", r.id, { why: `끝난 위임(${r.outcome ?? r.status})의 작업공간이 남아 있었다${link ? " — 자리가 링크라 링크만 지웠다" : ""}`, removed: err === null, ...(err !== null ? { error: err } : {}) });
+    swept.push(id);
+  }
+  return swept;
+}
+
+registerTickTask("delegate-leftovers", async (app) => {
+  await sweepLeftoverWorktrees(app);
+});
+
+/**
+ * 11. 작업공간을 치운다 — 폴더를 먼저 지우고(링크·junction 은 따라가지 않고 링크만 지운다) 그다음 `git worktree prune` 으로 등록을 지운다.
+ * `git worktree remove --force` 는 Windows 에서 작업공간 안 junction 을 따라가 바깥 파일까지 지웠다(#64 Codex r2, Git 2.45.1) — 그래서 git 으로 지우지 않는다.
+ * 못 치우면 이유를 돌려준다(남은 자식 프로세스가 파일을 쥐고 있을 수 있다).
+ */
+export async function removeWorktreeDir(repoPath: string | null, dir: string): Promise<string | null> {
+  let err: string | null = null;
+  try {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch (e) {
+    err = clean((e as Error).message, 300);
+  }
+  if (repoPath !== null) await tryGitAsync(repoPath, ["worktree", "prune"]);
+  return existsSync(dir) ? (err ?? "작업공간 폴더가 남았다") : null;
 }
 
 /** 이 일감의 위임 run 들(최근 먼저). */

@@ -321,6 +321,22 @@ test("claude 실행: result 가 오류(subtype·is_error)면 failed", async () =
   assert.equal((await claudeRun("is-error")).r.outcome, "failed");
 });
 
+test("claude 실행: API 오류 result(subtype success · is_error · api_error_status)면 오류에 그 글을 가려 한 줄로 남긴다 · success 인데 비정상 종료도 그렇게 적는다(#64)", async () => {
+  const cwd = tmpDir();
+  const secret = "orbit-fake-secret-value-7f3a9c";
+  const spaced = "orbit-spaced secret-value-41b2"; // 결과에는 탭으로 온다 — 한 칸으로 정리한 뒤에야 맞는다(#64 Codex r1)
+  const r = await claudeAdapter.run(profile({ cli: fakeCli(cwd, "claude") }), { prompt: "MODE=api-error", cwd }, { ...process.env, GITHUB_TOKEN: secret, MY_SERVICE_PASSWORD: spaced });
+  assert.equal(r.outcome, "failed");
+  assert.match(r.error ?? "", /^claude 오류 \(API 404\): There's an issue with the selected model \(claude-x\)\. It may not exist /);
+  assert.doesNotMatch(r.error ?? "", /success/, "subtype 만 남겼다");
+  assert.ok(!(r.error ?? "").includes(secret), `비밀 값이 오류에 남았다: ${r.error}`);
+  assert.ok(!(r.error ?? "").includes(spaced), `정리가 비밀 값을 다시 만들었다: ${r.error}`);
+  assert.doesNotMatch(r.error ?? "", /[\n\r‮]/, "줄바꿈·방향 문자가 남았다");
+  const x = (await claudeRun("success-exit1")).r;
+  assert.equal(x.outcome, "failed");
+  assert.equal(x.error, "claude: 결과는 success 인데 비정상 종료(종료 코드 1)");
+});
+
 test("claude 실행: 출력이 멈추면 inactivity 로 끊고 HOLD", async () => {
   const { r } = await claudeRun("hang", { inactivitySec: 1, timeoutSec: 20 });
   assert.equal(r.outcome, "inactivity");
