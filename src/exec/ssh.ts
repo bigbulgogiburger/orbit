@@ -56,7 +56,7 @@ export type SshReport = {
   infraFailed: boolean;
   /** 옮긴 파일 경로(작업 폴더 기준). */
   files: string[];
-  /** 원격 worktree·임시 파일을 지웠는가(만들지 않았으면 true). */
+  /** 원격 worktree·임시 파일을 지웠는가(만들지 않았으면 true, 만들기가 끊겨 만들어졌는지 모르면 false). */
   cleaned: boolean;
   notes: string[];
 };
@@ -89,6 +89,8 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
   const placed = new Set<string>();
   let base: string | null = null;
   let created = false;
+  /** worktree 만들기가 장소 고장(시간 초과·연결 끊김)으로 끝났다 — 원격에서는 만들어졌을 수 있다(#60). */
+  let unsure = false;
 
   const remote = (words: string[], o: { maxBytes?: number; input?: Buffer } = {}): Promise<ArgvResult> =>
     runArgv(exe, [...sshBase(cfg), "--", ...remoteWords(words)], { cwd: tmpdir(), env, timeoutSec: SSH_LIMITS.stepTimeoutSec, maxBytes: o.maxBytes ?? 1024 * 1024, ...(o.input === undefined ? {} : { input: o.input }) });
@@ -121,9 +123,18 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
     const broke = infra(r);
     if (broke !== null) return hold(broke, true);
     if (r.exitCode !== 0 || r.stdout.trim() !== "commit") return hold("원격 저장소에 base 가 없다 — 원격에 같은 커밋을 먼저 가져오세요(git fetch)", false);
-    // ② run 전용 원격 worktree
-    r = await remote(gitAt(cfg.remoteRoot, "worktree", "add", "--detach", "--quiet", dir, h));
+    // ② run 전용 원격 worktree. 자리가 비어 있음을 먼저 확인한다 — 만들기가 장소 고장으로 끝났을 때 그 자리의 것이 이번 run 이 만든 것이라야
+    // 지우러 갈 수 있다(우리가 만들지 않은 것은 쓰지도 지우지도 않는다, #60). 장소 고장으로 끝나도 원격 git 은 만들었을 수 있다(답만 못 받음).
+    // 이 확인은 자리를 예약하지 않는다 — 그 사이 같은 이름을 만드는 쪽은 remoteRoot 에 쓸 수 있는(이미 그 저장소를 맘대로 하는) 쪽으로 본다.
+    r = await remote(["test", "-e", dir]);
     if (infra(r) !== null) return hold(infra(r) as string, true);
+    if (r.exitCode !== 1) return hold(`원격 worktree 자리가 이미 있다(또는 확인하지 못했다) — 우리가 만들지 않은 것은 쓰지도 지우지도 않는다: ${dir}`, false);
+    r = await remote(gitAt(cfg.remoteRoot, "worktree", "add", "--detach", "--quiet", dir, h));
+    const lost = infra(r);
+    if (lost !== null) {
+      unsure = true;
+      return hold(lost, true);
+    }
     if (r.exitCode !== 0) return hold(`원격 worktree 를 만들지 못했다 — ${short(r.stderr)}`, false);
     created = true;
     report.started = true;
@@ -202,6 +213,7 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
 
   const finish = async (outcome: BrainOutcome): Promise<{ stopped: boolean; problem: string | null; note: string | null }> => {
     let problem: string | null = null;
+    const issues: string[] = [];
     try {
       if (created && outcome === "completed") {
         problem = await collect();
@@ -218,12 +230,21 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
         const rm = await remote(gitAt(cfg.remoteRoot, "worktree", "remove", "--force", dir));
         if (!(rm.started && rm.exitCode === 0)) left.push(`${dir} — ${short(rm.stderr)}`);
       }
-      report.cleaned = left.length === 0;
-      if (left.length > 0) report.notes.push(`원격에서 지우지 못했다: ${left.join(", ")}`);
+      if (left.length > 0) issues.push(`원격에서 지우지 못했다: ${left.join(", ")}`);
+      if (!created && unsure) {
+        // 만들다 끊긴 worktree — 자리는 만들기 전에 비어 있었으니 거기 생긴 것은 이번 run 의 것이다 → 지우러 간다(git 은 만드는 동안
+        // initializing 으로 잠가 두므로 --force 두 번). 그래도 깨끗하다고 하지 않는다: 원격 git 이 아직 돌아 늦게 만들 수 있고(ssh 를 끊어도
+        // 원격 명령은 계속 돌 수 있다), 작업 폴더 없이 잠긴 관리 항목(.git/worktrees/…)은 목록에도 안 보여 여기서 확인할 수 없다(#60).
+        const rm = await remote(gitAt(cfg.remoteRoot, "worktree", "remove", "--force", "--force", dir));
+        const removed = rm.started && rm.exitCode === 0;
+        issues.push(`원격 worktree 만들기가 끊겨 원격에 남았는지 확인할 수 없다(${dir}${removed ? " — 있던 것은 지웠다" : ""}) — 원격 git 이 늦게 만들거나 잠긴 관리 항목이 남을 수 있다(원격에서 git worktree list·.git/worktrees 확인)`);
+      }
+      report.cleaned = issues.length === 0;
+      report.notes.push(...issues);
       save();
     }
     // 이 PC 의 ssh 를 끊어 끝냈으면 원격 명령이 멈췄는지 알 수 없다.
-    return { stopped: !CUT.has(outcome), problem, note: report.cleaned ? null : (report.notes.at(-1) ?? null) };
+    return { stopped: !CUT.has(outcome), problem, note: issues.length === 0 ? null : issues.join(" · ") };
   };
 
   return { dir, start, stage, wrap, finish };

@@ -13,7 +13,7 @@ export const FAKE_BRAIN = fileURLToPath(new URL("../brains/fake-brain-cli.mjs", 
 
 export type FakeConfig = {
   docker?: { version?: string; down?: boolean; exitWith?: number; rmFails?: boolean; tamperGit?: string; plantGit?: { path: string; gitdir: string; files?: Record<string, string> }; makeGit?: boolean; contexts?: Record<string, string>; contextDelayMs?: number; sawEnv?: string };
-  ssh?: { map?: [string, string][]; fail?: boolean; home?: string; hangOn?: string; failOn?: string };
+  ssh?: { map?: [string, string][]; fail?: boolean; home?: string; hangOn?: string; failOn?: string; hangAfter?: string; lockAfterAdd?: boolean };
   taskkill?: { delayMs?: number; noKill?: boolean };
 };
 
