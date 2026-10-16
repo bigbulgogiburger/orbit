@@ -13,5 +13,7 @@
 | `main-smoke.txt` | main 묶음 설치·`up`·`status`·`open --print`·`down` | main 묶음 |
 | `uat11-<레인>.txt` | 매트릭스 행을 레인 8개(websec·gwsism·ui·budget·cards·auto·memskill·daemonenv)로 나눠 실제 데몬에 직접 확인. 여기서 찾은 결함은 ORB-46 에서 고쳤다 | main 묶음 |
 | `uat12-<레인>.txt` | ORB-46 수정 묶음으로 UAT11 의 실패 레인(auto·memskill·daemonenv)을 다시 — auto ✓56 · memskill ✓49 · daemonenv ✓84, ✕0 | ORB-46 브랜치 묶음(커밋 a393404) |
+| `uat13-netobs.txt` | UAT10 오프라인 흉내를 **네트워크 3겹 관측**으로 다시 — ① node 차단기 ② node 가 띄운 모든 자식의 실행 파일·인자 기록 ③ 모든 프로세스의 TCP 연결을 훑어 Orbit 프로세스 사슬 것만. 빈 캐시 offline 설치 rc=0 · 화면 13시나리오 ✓71 ✕0 △0 · BLOCKED 0 · 자식 2432건 중 git 네트워크 명령·네트워크 도구 0 · Orbit 사슬 바깥 연결 0. UDP·진짜 네트워크 끊기는 아니다 | ORB-48 브랜치 묶음(커밋 5a6494c) |
+| `uat13-loop.txt` | **이벤트 루프** 지연 전후 — 저장소 5개를 붙인 데몬에 무거운 GET(지금 할 일·카드·머지 게이트)을 계속 보내는 동안 /healthz 왕복 시간. healthz p50: 지금 할 일 13967ms → 2ms · 카드 2476 → 2ms · 머지 게이트 6199 → 2ms | main 과 같은 코드(a393404) · ORB-48 묶음 |
 
 이 PC 에 없는 도구(Docker)·선택 두뇌(Hermes)·실제 메신저 서버·진짜 네트워크 끊기는 돌리지 못했다 — 매트릭스의 "미검증" 칸에 적었다.
