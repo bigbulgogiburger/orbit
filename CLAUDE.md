@@ -52,7 +52,7 @@ graph TD
 | 공개 경계표 | `docs/data-boundary/` | 누가 보고·어디에 남고·열쇠는 누가 갖는지(ORB-9). 공개 repo 로 나가는 파일 — 고치면 새 태그·sha256 로 다시 고정 |
 | 경계표 테스트 | `test/docs/` | 표 모양·칸별 근거·금지어 린트(통과 + 망가뜨린 사본 `reject:`) |
 | 검사 러너 | `src/runner/` | 승인 repo·정책(고정본 > base)·임시 worktree 검사·TAP 해석·영수증 저장·상태 판정·비밀 가리기(ORB-3), 에이전트 프로파일·AI 리뷰 실행·기록·상태(ORB-13), 결정 카드 발급·답 접수·적용·만료(ORB-6) |
-| CLI | `src/cli/`, `bin/orbit.mjs` | `orbit repo·policy·check·review·card` 명령, 종료 코드 0·1·2·64 · v0.6 `orbit up·down·status·heartbeat·budget·delegate·memory·skill·merge·sm·exec·channel·tracker` |
+| CLI | `src/cli/`, `bin/orbit.mjs` | `orbit repo·policy·check·review·card` 명령, 종료 코드 0·1·2·64 · v0.6 `orbit up·down·status·doctor·heartbeat·budget·delegate·memory·skill·merge·sm·exec·channel·tracker` |
 | v0.6 제어면 | `src/core·org·brains·approvals·notify·web·daemon` + `src/heartbeat·budget·delegate·memory·skills·merge·sism` + `src/exec·gateway·tracker` | 데몬·로컬 웹 API·조직도·두뇌 칸·승인 카드(적용만 효력)·하트비트·예산·위임·기억·스킬·머지 게이트·SI/SM·실행 장소(local·ssh·docker)·알림 창구(telegram·slack·webhook)·외부 트래커(GitHub Issues·GitLab) — 모듈은 서로 import 하지 않고 hooks 에 등록 |
 | 화면 | `ui/`(React + shadcn 소스) → `web/`(빌드 결과·`.build-stamp`) | 콘솔 + 에이전트 피드. 화면을 고치면 `npm --prefix ui run build` |
 | 정책 | `.orbit/policy.json` | Orbit 자신의 검사 규칙표(typecheck → test, TAP) |
@@ -71,6 +71,7 @@ npm run orbit -- check run                          # 승인한 repo 의 확정 
 npm run orbit -- review run --agent codex           # 고정 diff 를 AI 에게 읽기만 시킴(ORB-13). 지적 없음은 승인이 아니다
 npm run orbit -- card issue                         # 결정 카드 발급(ORB-6). card answer <approve|reject|hold> 는 터미널에서 사람이, card apply 는 최신성 다시 확인
 npm run orbit -- up                                 # v0.6 데몬 + 127.0.0.1 웹(로그인 링크는 터미널에만)
+npm run orbit -- doctor                             # 이 PC 준비 상태 + 바깥으로 보낼 수 있는 곳 · 텔레메트리 없음(ORB-17)
 npm --prefix ui run build                           # 화면 소스(ui/) → web/ 다시 만들기, verify 는 재현 확인
 ```
 

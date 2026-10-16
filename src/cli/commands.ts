@@ -9,3 +9,4 @@ import "./sm.ts";
 import "./exec.ts";
 import "./channel.ts";
 import "./tracker.ts";
+import "./doctor.ts";
