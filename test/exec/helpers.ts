@@ -1,4 +1,4 @@
-// 실행 장소 시험 도우미 — PATH 에 놓을 가짜 docker·ssh(fake-exec.mjs 로 넘긴다), 앱·사람. (*.test.ts 가 아니라서 테스트로 돌지 않는다)
+// 실행 장소 시험 도우미 — PATH 에 놓을 가짜 docker·ssh·taskkill(fake-exec.mjs 로 넘긴다), 앱·사람. (*.test.ts 가 아니라서 테스트로 돌지 않는다)
 // Windows 의 가짜는 .exe 여야 한다: 실행 장소는 셸 없이(.cmd 는 셸이 해석하므로 거절) 실행 파일을 띄우기 때문이다.
 // 그래서 csc(.NET Framework 기본 컴파일러)로 아주 작은 전달기 exe 를 한 번 만들어(프로세스당 1회) 이름만 바꿔 복사한다 —
 // 전달기는 자기 이름(docker·ssh)과 같은 폴더의 fake-exec.json 을 붙여 `node fake-exec.mjs <도구> <설정> <인자…>` 를 부른다.
@@ -12,8 +12,9 @@ export const FAKE_EXEC = fileURLToPath(new URL("./fake-exec.mjs", import.meta.ur
 export const FAKE_BRAIN = fileURLToPath(new URL("../brains/fake-brain-cli.mjs", import.meta.url));
 
 export type FakeConfig = {
-  docker?: { version?: string; down?: boolean; exitWith?: number; rmFails?: boolean; tamperGit?: string; plantGit?: { path: string; gitdir: string; files?: Record<string, string> }; makeGit?: boolean; contexts?: Record<string, string>; sawEnv?: string };
+  docker?: { version?: string; down?: boolean; exitWith?: number; rmFails?: boolean; tamperGit?: string; plantGit?: { path: string; gitdir: string; files?: Record<string, string> }; makeGit?: boolean; contexts?: Record<string, string>; contextDelayMs?: number; sawEnv?: string };
   ssh?: { map?: [string, string][]; fail?: boolean; home?: string; hangOn?: string; failOn?: string };
+  taskkill?: { delayMs?: number; noKill?: boolean };
 };
 
 export type FakeBin = {
@@ -71,7 +72,7 @@ function windowsForwarder(): string {
 }
 
 /** 가짜 도구들을 둔 bin 폴더. */
-export function fakeBin(tools: readonly ("docker" | "ssh")[], config: FakeConfig = {}): FakeBin {
+export function fakeBin(tools: readonly ("docker" | "ssh" | "taskkill")[], config: FakeConfig = {}): FakeBin {
   const dir = join(tmp("orbit-exec-bin-"), "bin");
   mkdirSync(dir);
   const log = join(dir, "calls.jsonl");

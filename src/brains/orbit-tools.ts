@@ -302,11 +302,13 @@ function runTool(ctx: ToolContext, input: Record<string, unknown>): Promise<Tool
         const stop = (reason: string): void => {
           if (why !== "" || done || closed) return;
           why = reason;
-          killTree(child, inJob ? job : null);
+          const killed = killTree(child, inJob ? job : null);
           grace = setTimeout(() => {
-            child.stdout?.destroy();
-            child.stderr?.destroy();
-            finish({ ok: false, orphan: true, output: `${reason} — 끊었지만 멈췄는지 확인하지 못했다` });
+            void killed.then(() => {
+              child.stdout?.destroy();
+              child.stderr?.destroy();
+              finish({ ok: false, orphan: true, output: `${reason} — 끊었지만 멈췄는지 확인하지 못했다` });
+            });
           }, 3000);
         };
         function onAbort(): void {
@@ -320,7 +322,7 @@ function runTool(ctx: ToolContext, input: Record<string, unknown>): Promise<Tool
             child.send({ cmd, args, env: ctx.env }, (e) => {
               if (e === null || e === undefined) return;
               out += `[orbit] 시작 신호를 보내지 못했다: ${e.message}\n`;
-              killTree(child, inJob ? job : null);
+              void killTree(child, inJob ? job : null);
             });
           };
           if (job === null) go();

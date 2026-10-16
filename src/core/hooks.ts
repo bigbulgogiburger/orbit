@@ -202,8 +202,10 @@ export async function awaitPending(): Promise<number> {
 /**
  * 정책 명령 하나 → 이 PC 셸 없이 띄울 실행 파일 + 인자(runCheck 의 wrap). after 는 그 명령이 끝난 뒤 부른다(장소 정리·책상 확인) —
  * 문제를 돌려주면 검사 러너는 그 책상을 이 PC 의 git 으로 읽지 않고 실패로 남긴다. 비동기다 — 처음 부를 때 책상의 git 목록을 읽는다(#55).
+ * prepare 는 검사를 시작하기 전에(감싸개를 고른 덩어리 밖에서) 부른다 — 장소를 지금 쓸 수 있는지 비동기로 보고(docker context 엔진 등)
+ * 못 쓰면 던진다. 부르지 않고 감싸개를 써도 첫 명령 전에 같은 확인을 한다(fail-closed, #59).
  */
-export type CheckWrap = (c: { run: string; cwd: string }) => Promise<{ cli: string; args: string[]; after?: () => Promise<string | null> }>;
+export type CheckWrap = ((c: { run: string; cwd: string }) => Promise<{ cli: string; args: string[]; after?: () => Promise<string | null> }>) & { prepare?: () => Promise<void> };
 type CheckWrapper = (app: App, projectId: string) => CheckWrap | undefined;
 type LocationCheck = (app: App, location: string) => string | null;
 let checkWrapper: CheckWrapper | null = null;
@@ -214,7 +216,7 @@ export function registerCheckWrapper(fn: CheckWrapper): void {
   checkWrapper = fn;
 }
 
-/** 그 프로젝트의 검사를 감쌀 함수(없으면 이 PC). 감싸개가 던지면 그대로 던진다 — 장소를 모른 채 이 PC 로 넘어가지 않게. */
+/** 그 프로젝트의 검사를 감쌀 함수(없으면 이 PC). 감싸개가 던지면 그대로 던진다 — 장소를 모른 채 이 PC 로 넘어가지 않게. 쓰기 전에 `prepare` 를 기다린다. */
 export const checkWrapperFor = (app: App, projectId: string): CheckWrap | undefined => (checkWrapper === null ? undefined : checkWrapper(app, projectId));
 
 export function registerLocationCheck(fn: LocationCheck): void {

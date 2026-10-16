@@ -143,28 +143,31 @@ export async function descendantsStopped(pid: number | undefined, job?: WinJob |
 /**
  * 트리를 끊는다. Windows 는 상자를 통째로 끝내고, 상자가 없거나 실패하면(아직 살아 있을 때만 — pid 재사용 방지) taskkill 로 부모 사슬을 끊는다.
  * 보조 프로세스(taskkill)에는 Orbit 부모 환경이 아니라 허용 목록 환경만 준다(토큰·모델 키가 새지 않게).
+ * 끊기(상자 끝내기·taskkill)가 끝나면 풀린다 — 동기로 기다리지 않는다(spawnSync 면 taskkill 이 도는 동안 데몬 스레드 전체가 멈췄다, #59).
+ * 부르는 쪽은 유예가 지나도 이것이 풀린 뒤에 돌려준다 — 살아 있는 자식보다 장소 정리가 먼저 돌지 않게(#59 r2).
  */
-export function killTree(child: ChildProcess, job?: WinJob | null): void {
+export function killTree(child: ChildProcess, job?: WinJob | null): Promise<void> {
   const pid = child.pid;
-  if (pid === undefined) return;
+  if (pid === undefined) return Promise.resolve();
   if (process.platform === "win32") {
-    const taskkill = (): void => {
-      if (child.exitCode !== null || child.signalCode !== null) return;
+    const taskkill = (): Promise<void> => {
+      if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
       const exe = join(process.env.SystemRoot ?? process.env.windir ?? "C:\\Windows", "System32", "taskkill.exe");
-      spawnSync(exe, ["/pid", String(pid), "/T", "/F"], { windowsHide: true, env: childEnv(process.env) });
-    };
-    if (job === null || job === undefined) taskkill();
-    else
-      void job.kill().then((ok) => {
-        if (!ok) taskkill();
+      return new Promise((done) => {
+        const k = spawn(exe, ["/pid", String(pid), "/T", "/F"], { windowsHide: true, env: childEnv(process.env), timeout: 5000, stdio: "ignore" });
+        k.on("error", () => done());
+        k.on("close", () => done());
       });
-  } else {
-    try {
-      process.kill(-pid, "SIGKILL");
-    } catch {
-      child.kill("SIGKILL");
-    }
+    };
+    if (job === null || job === undefined) return taskkill();
+    return job.kill().then((ok) => (ok ? undefined : taskkill()));
   }
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch {
+    child.kill("SIGKILL");
+  }
+  return Promise.resolve();
 }
 
 /**
@@ -242,11 +245,13 @@ function runChild(o: StreamOptions, plan: Planned, box: WinJob | null, boxProble
       if (settled || closed || ended !== "exit") return;
       stopped = true;
       ended = why;
-      killTree(child, inJob ? job : null);
+      const killed = killTree(child, inJob ? job : null);
       grace = setTimeout(() => {
-        child.stdout?.destroy();
-        child.stderr?.destroy();
-        finish({ started: true, exitCode: null, signal: "SIGKILL" });
+        void killed.then(() => {
+          child.stdout?.destroy();
+          child.stderr?.destroy();
+          finish({ started: true, exitCode: null, signal: "SIGKILL" });
+        });
       }, KILL_GRACE_MS);
     };
     const onAbort = (): void => stop("cancelled");
@@ -298,7 +303,7 @@ function runChild(o: StreamOptions, plan: Planned, box: WinJob | null, boxProble
         child.send(m, (e) => {
           if (e === null || e === undefined) return;
           stderr += `[orbit] 시작 신호를 보내지 못했다: ${e.message}\n`;
-          killTree(child, job);
+          void killTree(child, job);
         });
       };
       if (job === null) go();

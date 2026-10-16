@@ -19,22 +19,39 @@ import { childEnv } from "../runner/secrets.ts";
 import { type GitSeal, containerName, removeContainer, sealBroken, sealGit } from "./seal.ts";
 import { sshSession } from "./ssh.ts";
 import { findLocation, isolatedRows, locationOfProject } from "./store.ts";
-import { QUERY_MOUNT, contextInspectArgs, dockerCheckWrap, dockerHead, engineProblem, engineProblemSync, wrapCommand } from "./wrap.ts";
+import { QUERY_MOUNT, contextInspectArgs, dockerCheckWrap, dockerHead, engineProblem, wrapCommand } from "./wrap.ts";
 
 /** 지시 파일 하나의 상한 — 그 파일만 컨테이너에 붙인다. */
 const STAGE_BYTES = 8 * 1024 * 1024;
 const STAGE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+
+/** 설정된 context 의 엔진이 이 PC 인지 지금 본다(15초 제한) — 문제(없으면 null). 엔진 메타데이터만 읽는 로컬 명령이라 데몬에 닿지 않는다. */
+async function engineAt(exe: string, context: string, env: Record<string, string>): Promise<string | null> {
+  const r = await runArgv(exe, contextInspectArgs(context), { cwd: tmpdir(), env, timeoutSec: 15, maxBytes: 64 * 1024 });
+  return engineProblem(context, { ok: r.started && !r.timedOut && r.exitCode === 0, stdout: r.stdout, stderr: r.stderr });
+}
 
 registerCheckWrapper((app, projectId) => {
   const loc = locationOfProject(app, projectId);
   if (loc !== null && loc.kind === "docker") {
     const env = childEnv(app.env);
     // 원격 엔진(context)이면 이 PC 책상을 붙일 수 없다 — 빈 폴더에서 검사가 "통과"하는 길을 막는다. context 가 없으면 default(이 PC)라 묻지 않는다.
-    const exe = loc.config.context === null ? "docker" : resolveExecutable("docker", env);
+    const context = loc.config.context;
+    const exe = context === null ? "docker" : resolveExecutable("docker", env);
     if (exe === null) throw new OrbitError("HOLD", "docker 를 이 PC 에서 찾지 못했다 — 실행 장소 화면에서 검진하세요");
-    const problem = engineProblemSync(exe, loc.config, env);
-    if (problem !== null) throw new OrbitError("HOLD", problem);
-    return dockerCheckWrap(loc, env);
+    const wrap = dockerCheckWrap(loc, env);
+    if (context === null) return wrap;
+    // 엔진 확인은 prepare 에서 비동기로 한 번만 — 감싸개를 고르는 덩어리(트랜잭션) 밖에서, 데몬 스레드를 막지 않게(#59).
+    // prepare 를 건너뛰고 감싸개를 불러도 첫 명령 전에 같은 확인을 기다린다(실패면 던진다).
+    let ready: Promise<void> | null = null;
+    const prepare = (): Promise<void> =>
+      (ready ??= engineAt(exe, context, env).then((problem) => {
+        if (problem !== null) throw new OrbitError("HOLD", problem);
+      }));
+    return Object.assign(async (c: { run: string; cwd: string }) => {
+      await prepare();
+      return wrap(c);
+    }, { prepare });
   }
   // 표의 줄은 격리라고 말하는데(하트비트가 무인 실행을 열 수 있는데) 읽을 수 없는 줄이면 이 PC 로 넘어가 돌지 않는다.
   if (loc === null && isolatedRows(app, projectId)) throw new OrbitError("HOLD", "실행 장소 설정을 읽지 못했다 — 격리 장소 대신 이 PC 에서 검사하지 않는다");
@@ -68,8 +85,7 @@ registerLocationWrapper(async (app, location, cwd) => {
       // 설정된 context 의 엔진이 이 PC 인지 두뇌를 띄우기 전에 본다(원격 엔진이면 작업공간을 붙일 수 없다).
       start: async () => {
         if (loc.config.context === null) return null;
-        const r = await runArgv(exe, contextInspectArgs(loc.config.context), { cwd: tmpdir(), env, timeoutSec: 15, maxBytes: 64 * 1024 });
-        const problem = engineProblem(loc.config.context, { ok: r.started && !r.timedOut && r.exitCode === 0, stdout: r.stdout, stderr: r.stderr });
+        const problem = await engineAt(exe, loc.config.context, env);
         return problem === null ? null : { hold: problem, temporary: false };
       },
       // 지시 파일 — 그 파일만 든 새 폴더를 만들어 /orbit-q 로 읽기 전용으로 붙인다(옆 파일이 컨테이너에 보이지 않게).

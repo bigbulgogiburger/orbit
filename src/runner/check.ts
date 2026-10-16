@@ -159,7 +159,10 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
       const r = await runArgv(w.cli, w.args, { cwd: tmpdir(), env, timeoutSec: policy.timeoutSec, maxBytes });
       if (r.started && r.exitCode === 125) notes.push(`실행 장소 고장일 수 있다(${w.cli} 종료 코드 125 — 명령이 돌기 전에 장소가 실패): ${cmd.name}`);
       results.push({ cmd, r, version: "unknown" });
-      placeProblem = w.after === undefined ? null : await w.after();
+      // 정리(after)는 늘 시도하되, 시간 초과로 끊은 장소 클라이언트가 끝났는지 모르면 정리 결과를 믿지 않는다 —
+      // 살아 있는 클라이언트가 정리 뒤에 늦게 만든 것(컨테이너 등)이 남을 수 있다(#59 r3).
+      const afterProblem = w.after === undefined ? null : await w.after();
+      placeProblem = afterProblem ?? (r.timedOut && r.note !== undefined ? `${r.note} — 장소 클라이언트가 살아 있으면 정리 뒤에 늦게 만든 것(컨테이너 등)이 남을 수 있다` : null);
       if (placeProblem !== null) {
         notes.push(`실행 장소 문제 — 남은 명령을 돌리지 않고 책상을 이 PC 의 git 으로 읽지 않았다: ${placeProblem}`);
         break;

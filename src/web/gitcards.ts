@@ -216,6 +216,7 @@ export async function checkNow(app: App, path: string, actor: string, o: { head?
   ensureOrg(app);
   const owner = one<{ project_id: string }>(app.db, "SELECT project_id FROM project_repos WHERE path = ?", path);
   const wrap = owner === undefined ? undefined : checkWrapperFor(app, owner.project_id);
+  await wrap?.prepare?.();
   const r = await runCheck({ repoDir: path, home: app.home, env: app.env, head: o.head, base: o.base, now: app.now, wrap, admit: externalGate(app, actor, o.trustExternal ?? null, "web"), readContext: (c) => readContextOff(app, c) });
   audit(app, actor, "check.run", path, { outcome: r.kind });
   app.bus.emit("receipt", {});

@@ -3,9 +3,10 @@
 // source: ui/ 아래 모든 파일(node_modules·점으로 시작하는 이름 제외) · 경로는 / 로 · 경로 순서대로 · 내용의 CRLF 는 LF 로.
 // output: web/ 아래 모든 파일(.build-stamp 만 제외) · 경로는 / 로 · 경로 순서대로 · 텍스트 확장자만 CRLF 를 LF 로, 나머지(woff2…)는 바이트 그대로.
 // 파일마다 `${경로}\0${sha256(내용)}\n` 을 이어 붙여 다시 sha256.
-//   node scripts/stamp.mjs            도장을 새로 적는다(빌드 끝에)
+//   node scripts/stamp.mjs            도장을 새로 적는다(빌드 끝에) — ui/ 에 git 이 추적하지 않는 파일(무시된 것 포함)이 있으면 적지 않고 종료 코드 1
 //   node scripts/stamp.mjs --remember 지금 도장을 node_modules 에 적어 둔다(verify 첫 단계)
 //   node scripts/stamp.mjs --compare  다시 빌드한 도장이 적어 둔 것과 같은지 본다(verify 끝 단계, 다르면 종료 코드 1)
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -38,8 +39,24 @@ function treeHash(root, files, isText) {
   return h.digest("hex");
 }
 
+const sourceFiles = () => walk(UI, (name) => name === "node_modules" || name.startsWith("."));
+
 export function sourceHash() {
-  return treeHash(UI, walk(UI, (name) => name === "node_modules" || name.startsWith(".")), () => true);
+  return treeHash(UI, sourceFiles(), () => true);
+}
+
+/**
+ * source 에 들어가는데 git 이 추적하지 않는 파일(무시된 것 포함) — 이런 파일이 섞인 도장은 깨끗한 사본에서 맞지 않는다
+ * (#59: 빌드한 폴더의 ui/src/bash.exe.stackdump 가 main 도장에 섞였다). git 으로 읽지 못하면 null.
+ */
+export function untrackedSources() {
+  const r = spawnSync("git", ["ls-files", "-z", "--cached", "--", "."], { cwd: UI, encoding: "utf8", windowsHide: true });
+  if (r.error !== undefined || r.status !== 0) return null;
+  const tracked = new Set(r.stdout.split("\0").filter((p) => p !== ""));
+  return sourceFiles()
+    .map((p) => relative(UI, p).split(sep).join("/"))
+    .filter((rel) => !tracked.has(rel))
+    .sort();
 }
 
 export function outputHash() {
@@ -62,6 +79,15 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     }
     process.stdout.write(`같다 — ${after}\n`);
   } else {
+    const stray = untrackedSources();
+    if (stray === null) {
+      process.stderr.write("git 으로 ui/ 의 추적 파일을 읽지 못해 도장을 쓰지 않는다(이 저장소 안에서 빌드하세요)\n");
+      process.exit(1);
+    }
+    if (stray.length > 0) {
+      process.stderr.write(`ui/ 에 git 이 추적하지 않는 파일이 있어 도장을 쓰지 않는다 — 지우거나(잡파일) git 에 더한 뒤 다시 빌드하세요:\n${stray.map((f) => `  ui/${f}\n`).join("")}`);
+      process.exit(1);
+    }
     const s = stampText();
     writeFileSync(STAMP, s);
     process.stdout.write(`web/.build-stamp ${s}`);

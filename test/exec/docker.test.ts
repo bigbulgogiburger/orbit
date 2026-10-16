@@ -16,6 +16,7 @@ import { BRIDGE_WARNING, type ExecLocation, createLocation, dockerCheckWrap, doc
 import { addRepo } from "../../src/org/projects.ts";
 import { runCheck } from "../../src/runner/check.ts";
 import { git } from "../../src/runner/git.ts";
+import { checkNow } from "../../src/web/gitcards.ts";
 import { cleanupAll, commit, initRepo, projectFiles, tapScript, tmp } from "../runner/helpers.ts";
 import { type FakeBin, fakeBin, fakeBrainOnPath } from "./helpers.ts";
 
@@ -159,18 +160,49 @@ test("reject: 원격 엔진 context(ssh://·tcp://·다른 PC 의 이름 있는 
     assert.equal(existsSync(join(work, "seen.json")), false, `${name}: 두뇌가 돌았다`);
   }
   assert.equal(dockerRuns(bin).length, 0, "원격 엔진에 컨테이너를 띄웠다");
-  // 검사: 감싸개가 HOLD 를 던진다 — 이 PC 로 넘어가 돌지도, 원격 엔진에서 빈 폴더를 검사하지도 않는다.
+  // 검사: 감싸개의 prepare 가 HOLD 를 던진다 — 이 PC 로 넘어가 돌지도, 원격 엔진에서 빈 폴더를 검사하지도 않는다.
+  // prepare 를 건너뛰고 감싸개를 바로 써도(러너에 넘겨도) 첫 명령 전에 같은 확인으로 막힌다(#59 — fail-closed).
   const { dir, head: base } = initRepo(projectFiles(tapScript({ pass: 3 })));
   git(dir, ["checkout", "-q", "-b", "feat"]);
   const head = commit(dir, { "f.txt": "f\n" }, "f");
   const project = addRepo(app, { repoDir: dir, actor: "test" });
   setProjectLocation(app, project.id, "far-box", "test");
-  assert.throws(() => checkWrapperFor(app, project.id), /원격 docker 엔진/);
+  const far = checkWrapperFor(app, project.id);
+  assert.ok(far?.prepare !== undefined, "context 장소의 감싸개에 prepare 가 없다");
+  await assert.rejects(far.prepare(), /원격 docker 엔진/);
+  await assert.rejects(checkWrapperFor(app, project.id)?.({ run: "node tap.mjs", cwd: brainDesk() }) ?? Promise.resolve(), /원격 docker 엔진/);
+  await assert.rejects(runCheck({ repoDir: dir, home: app.home, env: app.env, base, head, wrap: checkWrapperFor(app, project.id) }), /원격 docker 엔진/);
+  await assert.rejects(checkNow(app, dir, "test", { base, head }), /원격 docker 엔진/);
+  assert.equal(dockerRuns(bin).length, 0, "원격 엔진에서 검사 컨테이너를 띄웠다");
   // 대조: 이 PC 엔진 장소로 바꾸면 감싸고 검사한다.
   createLocation(app, { kind: "docker", name: "home-box", config: { image: "node:22-bookworm" } }, "test");
   setProjectLocation(app, project.id, "home-box", "test");
   const ok = await runCheck({ repoDir: dir, home: app.home, env: app.env, base, head, wrap: checkWrapperFor(app, project.id) });
   assert.ok(ok.kind === "receipt" && ok.receipt.result === "passed", JSON.stringify(ok.kind === "receipt" ? ok.notes : ok));
+});
+
+test("검사 감싸개의 context 엔진 확인은 데몬 스레드를 막지 않는다 — 고르는 순간(트랜잭션 안)엔 docker 를 부르지 않고, prepare 가 느린 docker 를 기다리는 동안에도 타이머가 돈다 · 한 번만 묻는다(#59)", async () => {
+  const bin = fakeBin(["docker"], { docker: { contexts: { colima: "unix:///home/dev/.colima/default/docker.sock" }, contextDelayMs: 1500 } });
+  const app = appWith(bin.env());
+  createLocation(app, { kind: "docker", name: "slow-box", config: { image: "node:22-bookworm", context: "colima" } }, "test");
+  const { dir } = initRepo(projectFiles(tapScript({ pass: 3 })));
+  const project = addRepo(app, { repoDir: dir, actor: "test" });
+  setProjectLocation(app, project.id, "slow-box", "test");
+  const asked = () => bin.calls().filter((c) => c.tool === "docker" && c.argv[0] === "context").length;
+  const wrap = checkWrapperFor(app, project.id);
+  assert.ok(wrap?.prepare !== undefined, "context 장소의 감싸개에 prepare 가 없다");
+  assert.equal(asked(), 0, "감싸개를 고르는 순간(위임은 쓰기 트랜잭션 안) docker 를 불렀다");
+  const t0 = Date.now();
+  let tickAt = 0;
+  setTimeout(() => {
+    tickAt = Date.now();
+  }, 50);
+  await wrap.prepare();
+  const doneAt = Date.now();
+  assert.ok(tickAt !== 0 && tickAt < doneAt, `느린 docker 를 기다리는 동안 타이머가 돌지 않았다(동기 호출): tick ${tickAt === 0 ? "없음" : `${tickAt - t0}ms`} · 끝 ${doneAt - t0}ms`);
+  const w = await wrap({ run: "node tap.mjs", cwd: brainDesk() });
+  assert.deepEqual(w.args.slice(0, 2), ["--context", "colima"], "확인한 그 엔진으로 감싸지 않았다");
+  assert.equal(asked(), 1, "같은 감싸개로 엔진을 다시 물었다");
 });
 
 test("엔진 주소: unix 소켓·이 PC 의 이름 있는 파이프(\\\\.\\pipe)만 이 PC — 다른 PC 의 파이프(SMB)·tcp·ssh 는 원격", () => {

@@ -1,6 +1,6 @@
 // 시험용 가짜 docker·ssh(테스트 파일이 아니라 돌지 않는다). 받은 인자를 기록하고, 정해진 대로 흉내 낸다.
-// 사용: node fake-exec.mjs <docker|ssh> <설정 JSON 경로> [실제 인자...]   (bin 폴더의 docker·ssh(.exe) 가 이렇게 부른다)
-// 설정: { log, docker: { version, down, exitWith, rmFails, tamperGit, plantGit, makeGit, contexts, sawEnv }, ssh: { map: [[원격 앞머리, 이 PC 폴더]...], fail, home, hangOn, failOn } }
+// 사용: node fake-exec.mjs <docker|ssh|taskkill> <설정 JSON 경로> [실제 인자...]   (bin 폴더의 docker·ssh·taskkill(.exe) 가 이렇게 부른다)
+// 설정: { log, docker: { version, down, exitWith, rmFails, tamperGit, plantGit, makeGit, contexts, contextDelayMs, sawEnv }, ssh: { map: [[원격 앞머리, 이 PC 폴더]...], fail, home, hangOn, failOn } }
 //  · docker [--context <c>] … — 앞머리 --context 는 기록만 하고 벗긴다. contexts: {이름: 엔진 주소} — `context inspect <c> --format …` 이 그 주소를 답한다(없으면 실패).
 //  · docker run … -v <src>:/w [-v <src>/.git:/w/.git:ro] [-v <q>:/orbit-q:ro] [-e NAME…] -w /w <image> <명령…> — 컨테이너 대신 이 PC 의 <src> 에서 명령을 돌린다
 //    (`sh -c <명령>` 은 이 PC 셸로). 명령 인자의 /w·/orbit-q 경로는 이 PC 폴더로 바꾼다. -e 이름의 값이 이 가짜의 환경에 있으면 컨테이너 안(자식)에도 넘긴다(docker 처럼).
@@ -47,6 +47,8 @@ if (tool === "docker") {
     process.exit(0);
   }
   if (argv[0] === "context" && argv[1] === "inspect") {
+    // contextDelayMs: 느린 docker 흉내 — 이 가짜 프로세스만 그만큼 멈췄다가 답한다(부른 쪽이 그동안 막히는지 보려고).
+    if (typeof d.contextDelayMs === "number") Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, d.contextDelayMs);
     const host = (d.contexts ?? {})[argv[2]];
     if (host === undefined) {
       process.stderr.write(`context "${argv[2]}" does not exist\n`);
@@ -168,6 +170,17 @@ if (tool === "docker") {
       process.exit(0);
     } else run(words[0], words.slice(1), cwd, win);
   }
+} else if (tool === "taskkill") {
+  // 느린 taskkill 흉내(Windows 시험) — delayMs 만큼 이 가짜만 멈췄다가 진짜 taskkill 로 그대로 끊는다(부른 쪽이 그동안 막히는지 보려고).
+  const t = cfg.taskkill ?? {};
+  if (typeof t.delayMs === "number") Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, t.delayMs);
+  // noKill: 끊기에 실패한 taskkill 흉내 — 아무것도 끊지 않고 실패로 끝난다(#59 r3).
+  if (t.noKill === true) {
+    process.stderr.write("fake taskkill: 끊지 않음\n");
+    process.exit(1);
+  }
+  const real =join(process.env.SystemRoot ?? process.env.windir ?? "C:\\Windows", "System32", "taskkill.exe");
+  run(real, argv0, process.cwd(), false);
 } else {
   process.stderr.write(`fake: 모르는 도구 ${tool}\n`);
   process.exit(2);

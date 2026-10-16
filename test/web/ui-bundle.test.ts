@@ -1,8 +1,10 @@
 // 웹 화면 번들 시험 — ui/(React·shadcn 소스)를 빌드한 web/ 가 CSP 와 같은 출처 규칙을 지키는지, 소스·번들이 서로 맞는지,
 // 결정 카드 답·적용이 사람이 본 카드로만 가는지. ui 의존성(React) 없이 파일과 ui/src/lib 의 순수 함수만 읽는다.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { extname, join, relative, sep } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -461,6 +463,47 @@ test("reject: 번들 js·index.html·글꼴을 바꾼 web/ 사본, 소스를 바
   assert.notEqual(sourceHash(src.map((e) => (e.rel === "src/main.tsx" ? { ...e, bytes: Buffer.concat([e.bytes, Buffer.from("\n// x\n")]) } : e))), stamp.source);
   assert.throws(() => readStamp(`${stamp.source}\n`));
   assert.throws(() => readStamp(JSON.stringify({ source: stamp.source })));
+});
+
+test("reject: ui/ 에 git 이 추적하지 않는 파일(무시된 잡파일 포함)이 있으면 stamp.mjs 가 도장을 쓰지 않고 그 이름을 알린다 — 없으면 이 시험과 같은 규칙의 도장을 쓴다(#59)", () => {
+  // 임시 저장소에 ui/scripts/stamp.mjs 만 복사한다 — 스크립트는 자기 위치에서 ui/·web/ 를 찾는다.
+  const top = mkdtempSync(join(tmpdir(), "orbit-stamp-"));
+  try {
+    const put = (rel: string, text: string) => {
+      mkdirSync(join(top, rel, ".."), { recursive: true });
+      writeFileSync(join(top, rel), text);
+    };
+    put("ui/scripts/stamp.mjs", readFileSync(join(UI, "scripts", "stamp.mjs"), "utf8"));
+    put("ui/src/main.tsx", "export {};\n");
+    put("web/index.html", "<!doctype html>\n");
+    put(".gitignore", "bash.exe.stackdump\n");
+    const g = (...a: string[]) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.autocrlf=false", ...a], { cwd: top, encoding: "utf8", windowsHide: true });
+    assert.equal(g("init", "-q").status, 0);
+    assert.equal(g("add", "-A").status, 0);
+    assert.equal(g("commit", "-q", "-m", "init").status, 0);
+    const stampFile = join(top, "web", ".build-stamp");
+    const run = () => spawnSync(process.execPath, [join(top, "ui", "scripts", "stamp.mjs")], { cwd: top, encoding: "utf8", windowsHide: true });
+    const clean = run();
+    assert.equal(clean.status, 0, clean.stderr);
+    assert.equal(readStamp(readFileSync(stampFile, "utf8")).source, sourceHash(entriesOf(join(top, "ui"), noHidden)), "도장의 source 규칙이 시험과 다르다");
+    const before = readFileSync(stampFile, "utf8");
+    // Git bash 충돌 기록(무시됨)과 아직 git 에 안 더한 새 파일 — 둘 다 이름을 알리고 도장을 그대로 둔다.
+    put("ui/src/bash.exe.stackdump", "Stack trace:\n");
+    put("ui/src/new.ts", "export const x = 1;\n");
+    const dirty = run();
+    assert.equal(dirty.status, 1, "추적하지 않는 파일이 있는데 도장을 썼다");
+    assert.match(dirty.stderr, /ui\/src\/bash\.exe\.stackdump/);
+    assert.match(dirty.stderr, /ui\/src\/new\.ts/);
+    assert.equal(readFileSync(stampFile, "utf8"), before, "실패했는데 도장이 바뀌었다");
+    assert.equal(g("add", "ui/src/new.ts").status, 0);
+    const still = run();
+    assert.equal(still.status, 1, "무시된 잡파일이 남았는데 도장을 썼다");
+    assert.doesNotMatch(still.stderr, /new\.ts/, "git 에 더한 파일까지 알렸다");
+    rmSync(join(top, "ui", "src", "bash.exe.stackdump"));
+    assert.equal(run().status, 0, "잡파일을 지웠는데도 도장을 쓰지 않았다");
+  } finally {
+    rmSync(top, { recursive: true, force: true });
+  }
 });
 
 // ── 6. 외부 URL 없음 ──
