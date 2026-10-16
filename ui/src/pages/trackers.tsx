@@ -1,8 +1,9 @@
 // 트래커 — GitHub Issues·GitLab 이슈를 일감으로 가져온다. 제목·본문·열림/닫힘은 트래커가 원본이라 Orbit 에서는 읽기만 하고,
 // Orbit 에서 바꾼 상태는 트래커로 자동으로 보내지 않는다. 바깥 이슈 글은 자료라서 화면에는 글자로만 그린다.
 // GitLab 주소가 이 PC 밖 평문 http 면 '평문 http 허용'을 켠 트래커만 가져온다 — 켜졌으면 경고, 꺼진 채 http 면 "막힘"을 늘 보인다.
+// GitLab '기능 확인'(ORB-16)은 버전·API 판과 기능별 사용 가능 여부를 읽기만 해서 본다 — 모르는 것은 '모름'으로 두고, 옛 판이면 git 범위 경로만이라고 알린다.
 import { useState } from "react";
-import { CloudDownload, ExternalLink, LockOpen, MessageSquarePlus, Ticket, Trash2 } from "lucide-react";
+import { CloudDownload, ExternalLink, LockOpen, MessageSquarePlus, Stethoscope, Ticket, Trash2 } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -29,6 +30,20 @@ type SyncResult = {
   message: string;
 };
 
+type CapState = "available" | "unavailable" | "unknown";
+type CapResult = { state: CapState; reason: string };
+/** GitLab 기능 확인 결과(서버 src/tracker/gitlab-probe.ts 와 같은 모양). */
+type GitLabProbe = {
+  at: string;
+  apiVersion: "v3" | "v4" | "unknown";
+  serverVersion: string | null;
+  gitRangeOnly: boolean | null;
+  project: CapResult;
+  caps: Record<string, CapResult>;
+  write: "unknown";
+  notes: string[];
+};
+
 type Tracker = {
   id: string;
   projectId: string;
@@ -40,6 +55,7 @@ type Tracker = {
   lastSyncAt: string | null;
   lastAttemptAt: string | null;
   lastResult: SyncResult | null;
+  lastProbe: GitLabProbe | null;
   counts: { open: number; closed: number };
   createdAt: string;
   version: number;
@@ -80,6 +96,60 @@ function ResultBadge({ r }: { r: SyncResult | null }) {
   );
 }
 
+const CAP_TEXT: [string, string][] = [
+  ["issues", "이슈"],
+  ["mergeRequests", "MR"],
+  ["mrNotes", "MR 댓글"],
+  ["commitStatus", "커밋 상태"],
+  ["pipelines", "파이프라인"],
+];
+const CAP_MARK: Record<CapState, { sym: string; text: string; tone: ToneName }> = {
+  available: { sym: "✓", text: "가능", tone: "ok" },
+  unavailable: { sym: "✕", text: "불가", tone: "bad" },
+  unknown: { sym: "?", text: "모름", tone: "muted" },
+};
+
+/** GitLab 기능 확인 결과 — 판·버전·기능별 가능/불가/모름(이유는 마우스를 올리면). */
+function ProbeView({ p }: { p: GitLabProbe | null }) {
+  if (p === null) return <p className="text-xs text-muted-foreground text-pretty">기능 확인 전이에요 — '기능 확인'은 버전·API 판과 MR·커밋 상태·파이프라인을 읽기만 해서 봐요(쓰지 않아요).</p>;
+  return (
+    <div className="flex flex-col gap-1.5 rounded-lg bg-muted/40 px-2.5 py-2">
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        <span className="font-medium">기능 확인</span>
+        <Tone tone={p.apiVersion === "unknown" ? "muted" : "info"}>API {p.apiVersion === "unknown" ? "모름" : p.apiVersion}</Tone>
+        <span className="text-muted-foreground">{p.serverVersion === null ? "버전 모름" : `GitLab ${p.serverVersion}`}</span>
+        {p.gitRangeOnly === true && <Tone tone="warn">git 범위 경로만</Tone>}
+        <When iso={p.at} className="text-xs" />
+      </div>
+      <ul className="flex flex-wrap gap-1.5" aria-label="기능별 사용 가능 여부">
+        {CAP_TEXT.map(([k, label]) => {
+          const c = p.caps[k];
+          const m = CAP_MARK[c?.state ?? "unknown"];
+          return (
+            <li key={k}>
+              <Tone tone={m.tone} title={`${label}: ${m.text}${c ? ` — ${c.reason}` : ""}`}>
+                <span aria-hidden="true">{m.sym}</span> {label}
+                <span className="sr-only"> {m.text}</span>
+              </Tone>
+            </li>
+          );
+        })}
+        <li>
+          <Tone tone="muted" title="쓰기 권한은 써 보지 않아요 — 댓글·상태를 남겨 보면 흔적이 남아요">
+            <span aria-hidden="true">?</span> 쓰기
+            <span className="sr-only"> 모름</span>
+          </Tone>
+        </li>
+      </ul>
+      {p.notes.map((n) => (
+        <p key={n} className="text-xs break-words text-pretty text-muted-foreground">
+          {n}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 function KindBadge({ kind }: { kind: string }) {
   return (
     <span className={cn("inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-semibold", kind === "github" ? "bg-foreground text-background" : "bg-warn-soft text-warn")}>
@@ -107,6 +177,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
         </span>
       </div>
       {t.lastResult && t.lastResult.message !== "" && <p className={cn("text-xs break-words text-pretty", t.lastResult.status === "ok" ? "text-muted-foreground" : "text-bad")}>{t.lastResult.message}</p>}
+      {t.kind === "gitlab" && <ProbeView p={t.lastProbe} />}
       <div className="flex flex-wrap items-center gap-2">
         {t.kind === "gitlab" && (
           <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -155,6 +226,18 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
           >
             <CloudDownload /> 지금 가져오기
           </ActionButton>
+          {t.kind === "gitlab" && (
+            <ActionButton
+              size="sm"
+              variant="ghost"
+              className="rounded-full"
+              onAct={() => post<GitLabProbe>(`/api/trackers/${enc(t.id)}/probe`, {})}
+              ok={(r) => `확인했어요 — API ${r.apiVersion === "unknown" ? "모름" : r.apiVersion}${r.gitRangeOnly === true ? " · git 범위 경로만" : ""}`}
+              after={onChange}
+            >
+              <Stethoscope /> 기능 확인
+            </ActionButton>
+          )}
           <ActionButton
             size="sm"
             variant="ghost"

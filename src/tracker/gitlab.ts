@@ -78,8 +78,8 @@ async function readCapped(res: Response, max: number): Promise<string | null> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-/** 한 번 부른다 — 평문 http 규칙·시간 상한·크기 상한·넘김 거절. 실패 문장에는 주소·토큰을 넣지 않는다(상태 코드와 종류만). */
-async function request(url: string, token: string | null, o: { method?: "GET" | "POST"; json?: unknown; allowPlainHttp?: boolean } = {}): Promise<Http> {
+/** 한 번 부른다 — 평문 http 규칙·시간 상한·크기 상한·넘김 거절. 실패 문장에는 주소·토큰을 넣지 않는다(상태 코드와 종류만). 기능 확인(gitlab-probe.ts)도 이 길로만 부른다. */
+export async function request(url: string, token: string | null, o: { method?: "GET" | "POST"; json?: unknown; allowPlainHttp?: boolean } = {}): Promise<Http> {
   if (sendBlockReason(url, o.allowPlainHttp === true) !== null) return { ok: false, code: "PLAIN_HTTP", message: `GitLab 기준 주소가 ${PLAIN_HTTP_BLOCKED}` };
   const headers: Record<string, string> = { accept: "application/json" };
   if (token !== null) headers["PRIVATE-TOKEN"] = token;

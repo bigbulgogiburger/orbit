@@ -3,7 +3,8 @@
 import { userInfo } from "node:os";
 import { OrbitError } from "../core/errors.ts";
 import { openApp } from "../daemon/daemon.ts";
-import { addTracker, commentOnWork, listTrackers, removeTracker, syncTracker } from "../tracker/tracker.ts";
+import { GITLAB_CAPS, type CapState, type GitLabCap, type GitLabProbe } from "../tracker/gitlab-probe.ts";
+import { addTracker, commentOnWork, listTrackers, probeTracker, removeTracker, syncTracker } from "../tracker/tracker.ts";
 import { EXIT, type Io, UsageError, oneLine, parseArgs, str } from "./common.ts";
 import { registerCommand } from "./registry.ts";
 
@@ -12,8 +13,23 @@ const USAGE = `  orbit tracker list [--project id] [--json]
   orbit tracker add gitlab --project <id> --base-url <주소> --path <group/proj> [--token-env ORBIT_…] [--allow-plain-http]
                                                   (--allow-plain-http: 이 PC 밖 http 주소 허용 — 폐쇄망 등 꼭 필요할 때만, 토큰이 암호화 없이 나간다)
   orbit tracker sync <트래커 id> [--json]          지금 가져오기 — 제목·본문은 트래커가 원본(덮어씀)
+  orbit tracker probe <트래커 id> [--json]         GitLab 기능 확인 — 버전·API 판(v3/v4)·이슈·MR·MR 댓글·커밋 상태·파이프라인(읽기만, ✓ 가능 · ✕ 불가 · ? 모름)
   orbit tracker remove <트래커 id>                 떼기(가져온 일감은 남는다)
   orbit tracker comment <일감 id> --text <글>      검토 중·완료 일감의 외부 이슈에 댓글(사람이 직접)`;
+
+const MARK: Record<CapState, string> = { available: "✓", unavailable: "✕", unknown: "?" };
+const CAP_LABEL: Record<GitLabCap, string> = { issues: "이슈", mergeRequests: "MR", mrNotes: "MR 댓글", commitStatus: "커밋 상태", pipelines: "파이프라인" };
+const pad = (s: string): string => s + " ".repeat(Math.max(1, 10 - s.length));
+
+/** 기능 확인 결과 → 사람이 읽는 글. */
+function probeText(display: string, p: GitLabProbe): string {
+  const out = [`GitLab 기능 확인: ${display} · API ${p.apiVersion} · ${p.serverVersion === null ? "버전 모름" : `GitLab ${p.serverVersion}`}${p.gitRangeOnly === true ? " · git 범위 경로만" : ""}`];
+  out.push(`  ${MARK[p.project.state]} ${pad("프로젝트")}${oneLine(p.project.reason, 160)}`);
+  for (const k of GITLAB_CAPS) out.push(`  ${MARK[p.caps[k].state]} ${pad(CAP_LABEL[k])}${oneLine(p.caps[k].reason, 160)}`);
+  out.push(`  ? ${pad("쓰기 권한")}써 보지 않음(댓글·상태를 남겨 보면 흔적이 남는다)`);
+  for (const n of p.notes) out.push(`  · ${oneLine(n, 200)}`);
+  return out.join("\n");
+}
 
 function actorOf(): string {
   try {
@@ -24,7 +40,7 @@ function actorOf(): string {
 }
 
 async function trackerMain(sub: string | undefined, rest: readonly string[], io: Io, home: string): Promise<number> {
-  if (sub === undefined || !["list", "add", "sync", "remove", "comment"].includes(sub)) throw new UsageError(`모르는 명령: tracker ${sub ?? ""}`.trim());
+  if (sub === undefined || !["list", "add", "sync", "probe", "remove", "comment"].includes(sub)) throw new UsageError(`모르는 명령: tracker ${sub ?? ""}`.trim());
   const p = parseArgs(rest, { values: ["project", "repo", "base-url", "path", "token-env", "interval", "text"], bools: ["json", "allow-plain-http"], maxPos: 1 });
   const json = p.flags.json === true;
   const show = (value: unknown, text: string): void => io.out(json ? `${JSON.stringify(value, null, 2)}\n` : `${text}\n`);
@@ -47,7 +63,8 @@ async function trackerMain(sub: string | undefined, rest: readonly string[], io:
                 .map(
                   (t) =>
                     `${t.id}  [${t.kind}] ${t.display}  열림 ${t.counts.open} · 닫힘 ${t.counts.closed}  ${t.lastResult === null ? "아직 안 가져옴" : `${t.lastResult.status} ${oneLine(t.lastResult.message, 120)}`}` +
-                    (t.plainHttp === "allowed" ? "  ⚠ 평문 http(허용됨 — 암호화 없이 나감)" : t.plainHttp === "blocked" ? "  ✕ 평문 http 막힘(가져오지 않음)" : ""),
+                    (t.plainHttp === "allowed" ? "  ⚠ 평문 http(허용됨 — 암호화 없이 나감)" : t.plainHttp === "blocked" ? "  ✕ 평문 http 막힘(가져오지 않음)" : "") +
+                    (t.lastProbe === null ? "" : `  확인 ${t.lastProbe.apiVersion}${t.lastProbe.serverVersion === null ? "" : ` ${t.lastProbe.serverVersion}`}${t.lastProbe.gitRangeOnly === true ? "(git 범위 경로만)" : ""}`),
                 )
                 .join("\n"),
         );
@@ -76,6 +93,13 @@ async function trackerMain(sub: string | undefined, rest: readonly string[], io:
         const r = await syncTracker(app, need("트래커 id"), actor);
         show({ result: r }, `${r.status === "ok" ? "가져옴" : r.status === "unavailable" ? "사용 불가" : "실패"}: ${oneLine(r.message, 300)}`);
         return r.status === "ok" ? EXIT.ok : r.status === "unavailable" ? EXIT.refused : EXIT.notPass;
+      }
+      case "probe": {
+        const id = need("트래커 id");
+        const r = await probeTracker(app, id, actor);
+        const t = listTrackers(app).find((x) => x.id === id);
+        show({ probe: r }, probeText(t?.display ?? id, r));
+        return EXIT.ok;
       }
       case "remove": {
         removeTracker(app, need("트래커 id"), actor);

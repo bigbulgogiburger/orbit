@@ -18,6 +18,7 @@ import { getWork } from "../org/work.ts";
 import { maskSecrets, readSecret, secretValues } from "../runner/secrets.ts";
 import { commentIssue, isRepo, listOpenIssues, viewIssue } from "./github.ts";
 import { OVERLAP_MS, fetchIssues, isProjectPath, normalizeBaseUrl, postNote } from "./gitlab.ts";
+import { type GitLabProbe, probeGitLab } from "./gitlab-probe.ts";
 import type { ExtIssue, FetchOutcome } from "./types.ts";
 
 export const TRACKER_KINDS = ["github", "gitlab"] as const;
@@ -63,6 +64,8 @@ export type Tracker = {
   lastSyncAt: string | null;
   lastAttemptAt: string | null;
   lastResult: SyncResult | null;
+  /** GitLab 기능 확인의 마지막 결과(ORB-16, 사람이 누를 때만) — 없으면 null. GitHub 은 늘 null. */
+  lastProbe: GitLabProbe | null;
   counts: { open: number; closed: number };
   createdBy: string;
   createdAt: string;
@@ -89,6 +92,8 @@ export function ensureTracker(app: App): void {
      CREATE INDEX tracker_items_tracker ON tracker_items(tracker_id, external_state);`,
     // 목록에서 사라진 이슈를 마지막으로 열어 본 때 — 열어 볼 수 없는 이슈(지워짐 등)가 확인 칸을 늘 차지하지 않게 돌려 가며 본다.
     "ALTER TABLE tracker_items ADD COLUMN checked_at TEXT;",
+    // GitLab 기능 확인의 마지막 결과(ORB-16) — 트래커마다 한 줄, 다시 확인하면 덮어쓴다.
+    "CREATE TABLE tracker_probes (tracker_id TEXT PRIMARY KEY REFERENCES trackers(id), at TEXT NOT NULL, result TEXT NOT NULL);",
   ]);
 }
 
@@ -197,6 +202,7 @@ function toTracker(app: App, r: Record<string, unknown>): Tracker {
     lastSyncAt: s(r.last_sync_at),
     lastAttemptAt: s(r.last_attempt_at),
     lastResult: jsonCol<SyncResult | null>(r.last_result, null),
+    lastProbe: jsonCol<GitLabProbe | null>(one<{ result: string }>(app.db, "SELECT result FROM tracker_probes WHERE tracker_id = ?", id)?.result, null),
     counts,
     createdBy: String(r.created_by),
     createdAt: String(r.created_at),
@@ -319,10 +325,41 @@ export function removeTracker(app: App, id: string, actor: string): void {
   tx(app.db, () => {
     const cur = getTracker(app, id);
     run(app.db, "DELETE FROM tracker_items WHERE tracker_id = ?", id);
+    run(app.db, "DELETE FROM tracker_probes WHERE tracker_id = ?", id);
     run(app.db, "DELETE FROM trackers WHERE id = ?", id);
     audit(app, actor, "tracker.remove", id, { projectId: cur.projectId, sourceKey: cur.sourceKey });
     app.bus.emit("tracker", { id, projectId: cur.projectId });
   });
+}
+
+// ── GitLab 기능 확인(ORB-16) ─────────────────────────────
+
+/**
+ * 버전·API 판·기능별 사용 가능 여부를 읽기 요청으로만 확인하고 마지막 결과로 남긴다(사람이 누를 때만 — 틱에서 부르지 않는다).
+ * GitHub 트래커는 gh CLI 가 맡아 대상이 아니다. 토큰 환경변수가 비면 묻지 않는다. 결과의 글은 고정 문장·상태 코드·다듬은 버전뿐이고,
+ * 서버가 준 버전 글자까지 모든 글을 비밀 가리기에 통과시킨다(서버가 토큰을 되돌려 줘도 DB·감사·화면에 남지 않게).
+ */
+export async function probeTracker(app: App, id: string, actor: string): Promise<GitLabProbe> {
+  const t = getTracker(app, id);
+  if (t.kind !== "gitlab") throw new OrbitError("BAD_INPUT", "기능 확인은 GitLab 트래커만 한다 — GitHub 은 gh CLI 가 맡는다");
+  const tok = readToken(app, t);
+  if (!tok.ok) throw new OrbitError("UNAVAILABLE", tok.message);
+  const p = await probeGitLab({ baseUrl: t.config.baseUrl as string, projectPath: t.config.projectPath as string, token: tok.token, allowPlainHttp: t.config.allowPlainHttp === true, now: app.now });
+  const mask = maskOf(app, [tok.token]);
+  const clean: GitLabProbe = {
+    ...p,
+    serverVersion: p.serverVersion === null ? null : mask(p.serverVersion),
+    project: { ...p.project, reason: mask(p.project.reason) },
+    caps: Object.fromEntries(Object.entries(p.caps).map(([k, c]) => [k, { ...c, reason: mask(c.reason) }])) as GitLabProbe["caps"],
+    notes: p.notes.map(mask),
+  };
+  tx(app.db, () => {
+    getTracker(app, id); // 그 사이 떼였으면 남기지 않는다
+    run(app.db, "INSERT INTO tracker_probes (tracker_id, at, result) VALUES (?, ?, ?) ON CONFLICT(tracker_id) DO UPDATE SET at = excluded.at, result = excluded.result", id, clean.at, JSON.stringify(clean));
+    audit(app, actor, "tracker.probe", id, { apiVersion: clean.apiVersion, serverVersion: clean.serverVersion, gitRangeOnly: clean.gitRangeOnly, caps: Object.fromEntries(Object.entries(clean.caps).map(([k, c]) => [k, c.state])) });
+    app.bus.emit("tracker", { id, projectId: t.projectId });
+  });
+  return clean;
 }
 
 // ── 가져오기 ───────────────────────────────────────────
