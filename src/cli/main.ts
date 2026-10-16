@@ -17,6 +17,7 @@ import { loadReceipts, loadReviews } from "../runner/store.ts";
 import { freshnessOf, sameRepo } from "../contract/freshness.ts";
 import { EXIT, type Io, UsageError, type Spec, oneLine, parseArgs, short, str } from "./common.ts";
 import { cardMain } from "./card.ts";
+import { cliExternalFence } from "./hostchange.ts";
 import { DAEMON_USAGE, daemonMain } from "./daemon.ts";
 import { ORG_GROUPS, ORG_USAGE, orgMain } from "./org.ts";
 import "./commands.ts";
@@ -34,7 +35,8 @@ ${ORG_USAGE}
   orbit repo list [--json]                       승인한 저장소 목록
   orbit policy pin <파일> [--repo 경로]          정책(검사 규칙표)을 내 PC 에 고정합니다
   orbit policy show [--repo 경로] [--base 리비전] [--json]
-  orbit check run [--repo 경로] [--base 리비전] [--head 리비전] [--json]
+  orbit check run [--repo 경로] [--base 리비전] [--head 리비전] [--trust-external 커밋] [--json]
+        (--trust-external <head 커밋 40자>: head 가 받은 바깥 변경(PR·MR)의 코드일 때, 그 커밋을 읽고 이 PC 에서 돌려도 된다는 사람의 확인 — 없거나 커밋이 다르면 돌리지 않는다)
   orbit check status [--repo 경로] [--base 리비전] [--head 리비전] [--json]
   orbit check list [--repo 경로] [--json]
   orbit review run [--agent 이름] [--repo 경로] [--base 리비전] [--head 리비전] [--json]
@@ -114,7 +116,9 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
       const spec: Spec =
         group === "policy" && sub === "pin"
           ? { values: ["repo"], bools: [], maxPos: 1 }
-          : { values: ["repo", "base", "head"], bools: ["json"], maxPos: 0 };
+          : group === "check" && sub === "run"
+            ? { values: ["repo", "base", "head", "trust-external"], bools: ["json"], maxPos: 0 }
+            : { values: ["repo", "base", "head"], bools: ["json"], maxPos: 0 };
       if (!(group === "policy" ? ["pin", "show"] : ["run", "status", "list"]).includes(sub ?? "")) throw new UsageError(`모르는 명령: ${argv.join(" ")}`);
       const p = parseArgs(rest, spec);
       // 빠진 인자는 저장소를 읽기 전에 알린다 — 저장소 밖에서 쳐도 "저장소 아님" 보다 사용법이 먼저다.
@@ -128,7 +132,15 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
       };
 
       if (group === "check" && sub === "run") {
-        const o = await runCheck({ repoDir, home, env: io.env, base: str(p.flags.base), head: str(p.flags.head), now: io.now });
+        const trust = str(p.flags["trust-external"]) ?? null;
+        if (trust !== null && !/^[0-9a-f]{40}$/.test(trust)) throw new UsageError("--trust-external 에는 확인한 head 커밋(40자 16진수)을 주세요");
+        const fence = cliExternalFence(home, io.env, trust);
+        let o: Awaited<ReturnType<typeof runCheck>>;
+        try {
+          o = await runCheck({ repoDir, home, env: io.env, base: str(p.flags.base), head: str(p.flags.head), now: io.now, admit: fence.admit });
+        } finally {
+          fence.close();
+        }
         if (o.kind === "refused") return refuse(`거절됨(${o.code}): ${o.message}`);
         const r = o.receipt;
         const c = r.report.counts;

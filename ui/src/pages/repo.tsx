@@ -6,6 +6,7 @@ import { cn } from "cn";
 import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone } from "@/components/common";
 import { Mascot } from "@/components/mascot";
 import { MergeGatePanel } from "@/components/merge-gate";
+import { type Provenance, ProvenancePanel, externalConfirmText, externalOf } from "@/components/provenance";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { enc, post } from "@/lib/api";
@@ -51,10 +52,12 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
   const page = `#/projects/${enc(id)}/repos/${enc(root)}`;
   const proj = useApi<ProjectDetail>(`/api/projects/${enc(id)}`);
   const card = useApi<CardState>(rangeUrl(`${base}/card`, range));
+  const prov = useApi<Provenance>(rangeUrl(`${base}/provenance`, range));
   const err = proj.error ?? card.error;
   const refresh = () => {
     card.reload();
     proj.reload();
+    prov.reload();
     bumpChange();
   };
   if (err)
@@ -72,6 +75,9 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
   const project = proj.data.project;
   const repo = project.repos.find((r) => r.rootCommit === root);
   const lead = dir.leadOf(project.id);
+  // 이 범위가 받은 바깥 변경(PR·MR)의 코드면 검사 확인 창이 그 사실을 따로 묻고, 확인했을 때만 trustExternal(확인 창에 보인 그 head 커밋)을 보낸다 —
+  // 서버는 검사할 커밋이 그 커밋일 때만 돌린다(그사이 가지가 움직이면 다시 묻는다).
+  const external = externalOf(prov.data);
 
   const header = (
     <PageHeader
@@ -90,13 +96,15 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
           <ActionButton
             variant="outline"
             className="rounded-full"
-            onAct={() => post<{ outcome: string; status?: string; receiptId?: string; message?: string }>(`${base}/check`, { ...range })}
+            freeze={() => (external === null ? null : (prov.data?.head ?? null))}
+            onAct={(trust: string | null) => post<{ outcome: string; status?: string; receiptId?: string; message?: string }>(`${base}/check`, { ...range, ...(trust === null ? {} : { trustExternal: trust }) })}
             ok={(r) => (r.outcome === "receipt" ? `검사 끝 — ${STATE[r.status ?? ""]?.text ?? r.status} (영수증 ${r.receiptId})` : `검사 못 함: ${r.message}`)}
             after={refresh}
             title="확정한 tree 를 임시 worktree 에서 내 PC 권한으로 검사합니다"
-            confirmTitle="검사를 실행할까요?"
-            confirm="이 저장소의 검사 명령(정책)을 내 PC 권한으로 실행합니다. 계속할까요?"
-            confirmLabel="검사 실행"
+            confirmTitle={external === null ? "검사를 실행할까요?" : "바깥 변경 코드를 이 PC 에서 돌릴까요?"}
+            confirm={external === null ? "이 저장소의 검사 명령(정책)을 내 PC 권한으로 실행합니다. 계속할까요?" : externalConfirmText(external, prov.data?.head)}
+            confirmLabel={external === null ? "검사 실행" : "믿고 검사 실행"}
+            danger={external !== null}
           >
             <FlaskConical /> 검사 실행
           </ActionButton>
@@ -130,6 +138,7 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
             </a>
           )}
         </section>
+        <ProvenancePanel p={prov.data} />
       </div>
     );
   }
@@ -343,6 +352,8 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
           )}
         </div>
       </section>
+
+      <ProvenancePanel p={prov.data} />
 
       <MergeGatePanel base={base} range={range} />
 

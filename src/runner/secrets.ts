@@ -103,7 +103,7 @@ const TOKEN_SHAPES: readonly RegExp[] = [
 const MAX_ESCAPE_DEPTH = 8;
 const MIN_VARIANT_LIMIT = 1024 * 1024;
 
-function variantsOf(v: string): string[] {
+export function variantsOf(v: string): string[] {
   const out = [v];
   let cur = v;
   const limit = Math.max(MIN_VARIANT_LIMIT, v.length * 4);

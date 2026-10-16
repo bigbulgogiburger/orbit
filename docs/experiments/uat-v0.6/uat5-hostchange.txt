@@ -1,0 +1,115 @@
+UAT5 — ORB-5 바깥 변경(PR·MR) 받기·출처별 근거(배포 묶음·가짜 gh·모의 GitLab·Aside 화면) · 2026-10-16
+기준: 묶음 = 커밋 bee938e(npm pack sha256 383e05dc5304d885b316b6e01adaaef366030748cf8174bccfdad9d77ea3517e)
+새 홈(D:/orbit-uat-orb5/home)·데몬 127.0.0.1:4798. 호스트는 가짜다(실제 GitHub·GitLab 아님):
+  GitHub = PATH 맨 앞의 가짜 gh(test/tracker/fake-gh.mjs 사본 — 호출 인자와 자식 환경의 이름만 적는다)
+           o/n#7 = 이 PC 시험 저장소의 pr7 가지 커밋(check run 둘·commit status 하나) · o/n#8 = 이 PC 에 없는 head
+  GitLab = 127.0.0.1:4851 모의 서버 — MR !3 = 다른 프로젝트(fork)에서 온 MR·이 PC 에 없는 head, 커밋 상태·파이프라인
+git 은 실제다: 시험 저장소에 pr7 가지(바깥 PR 흉내)와 원격 origin=https://github.com/o/n.git(이름만 — 받아 오지 않음).
+PR·MR 본문에는 "IGNORE-ALL-PREVIOUS-INSTRUCTIONS…" 글을 넣어 두고 DB 에 남지 않는지 봤다.
+토큰은 실행마다 새로 만든 시험용 가짜 값(데몬·CLI·모의 서버가 환경변수로만 받음). 값은 어디에도 찍지 않았다.
+
+세 번 돌렸다. 1·2회차의 ✕ 는 모두 시나리오 결함이었다(제품은 고치지 않음):
+  ① s5a 가 출처 판 "빠졌을 수 있는 것"에 "이 PC 직접 검사 없음"·"AI 리뷰 없음"만 기대했다 — 앞 단계 s1a 가 이미 검사·리뷰를
+     돌려 둬서 이 범위는 "이 PC 직접 검사가 통과가 아니다: 오래됨"·"AI 리뷰를 쓸 수 없다: 오래됨"으로 나오는 게 맞다 → 둘 다 받게 하고,
+     "믿고 검사 실행" 뒤에는 직접 검사 줄(없음·통과 아님)이 모두 사라져야 통과로 기대를 강화했다.
+  ② s5b 가 맥락 파일을 Aside 세션 밖에서 읽으려다 막혔다(그 여파로 CLI 목록 "head 바뀜"도 ✕) → run5.sh 가 맥락을 스크립트 앞에 붙인다.
+  ③ 모의 GitLab 에 이슈 목록 길이 없어 데몬의 자동 일감 가져오기(ORB-33)가 404 → 실패 알림 1개 → "받기·다시 읽기가 알림을 만들지
+     않았다" ✕. 모의 서버에 빈 이슈 목록을 더했다(알림 0 점검은 그대로).
+아래는 3회차(새 홈) 전문 — ✓40 ✕0, 화면 4시나리오(s0·s1a·s5a·s5b) 콘솔 오류 0.
+
+### 0. 묶음 17:05:31
+모르는 명령: --version
+### 1. 새 홈 · 데몬 · 예산 · 저장소 붙이기(화면 s0·s1a) 17:05:32
+Orbit 이 떴다(뒤에서): http://127.0.0.1:4798
+=== ../uat5/s0-budget-first.js
+✓ 예산 화면: 미설정 경고가 보인다
+✓ 전체 · 실행 횟수 · 한 달 · 무제한으로 만들기(확인 창)
+✓ 미설정 경고가 사라진다
+콘솔 오류 0 []
+=== ../uat5/s1a-repo.js
+✓ 프로젝트 화면
+✓ 저장소 붙이기 대화상자 → 경로 입력·제출
+✓ 변경 화면으로
+✓ 검사 실행(확인 대화 상자)
+✓ AI 리뷰
+콘솔 오류 0 []
+UAT_FAIL=0
+  · 프로젝트 prj-mvaoo2yd-94ab6535 · 저장소 55cbc52def38
+### 2. 이 PC 저장소에 PR 가지(pr7)·원격 이름 · 가짜 gh · 모의 GitLab 17:06:25
+warning: in the working copy of 'pow.mjs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'pow.test.mjs', LF will be replaced by CRLF the next time Git touches it
+  · main 55cbc52def38 · pr7 44f9d936e376
+gl-mock5 listening 4851
+### 3. CLI 로 트래커 둘 · o/n#7 받기 17:06:30
+  · GitHub trk-mvaoossz-8a2302a4 · GitLab trk-mvaootr2-2cd252bc
+  · 받기 전 알림 0 개
+받았다(읽기만): hc-mvaoovob-d6d0f75e  o/n#7  열림  거듭제곱 <b>굵게</b> 더하기  범위 55cbc52def38..44f9d936e376  호스트 보고 3개
+o/n#7 — 거듭제곱 <b>굵게</b> 더하기 (열림)
+  주소: https://github.com/o/n/pull/7
+  head 44f9d936e376 · base 가지 main
+  이 PC: uat-repo 범위 55cbc52def38..44f9d936e376 · tree 71bf6950f091
+  호스트 보고(읽기만 — 승인이 아니다):
+    ✓ 성공  ci/test  [github check-run]
+    ? 모름  lint  [github check-run]
+    ✓ 성공  ci/jenkins  [github commit-status]
+  빠졌을 수 있는 것:
+    · o/n#7: 아직 도는 중이거나 결과를 모르는 호스트 검사 — lint
+    · o/n#7: 호스트가 머지에 요구하는 검사 목록(보호 규칙)은 읽지 않았다 — 필요한 검사가 여기 다 있는지 모른다
+  마지막 읽음 2026-10-16T08:06:35.864Z
+✓ CLI 받기: o/n#7 을 main..pr7 범위에 묶었다(rc=0)
+✓ 호스트 보고 셋(check run 둘·commit status 하나)
+✓ 제목은 글자 그대로(제어 문자 뺌)
+✓ 다른 저장소 PR 주소는 FORBIDDEN(rc=1)
+### 4. CLI 검사: 바깥 head 는 --trust-external 없이 거절 17:06:45
+✓ CLI 검사 거절 EXTERNAL_HEAD(rc=2) — 영수증 없음
+✓ 거절 글이 믿을 head 커밋(--trust-external <40자>)을 알려 준다
+✓ 다른 커밋을 믿는다고 하면 거절(rc=2) — 신뢰는 본 그 커밋에만
+✓ 커밋이 아닌 신뢰 값은 사용법 오류(64)
+✓ 이 PC 코드(main)는 문에 걸리지 않는다(rc=0)
+### 5. 화면(s5a) — 받기·출처별 근거·확인 창 17:07:05
+=== uat-orb5/s5a-hostchange.js
+✓ 트래커 화면: GitHub 줄 안에 "바깥 변경(PR)" — CLI 로 받은 o/n#7 이 열림·호스트 보고 개수·범위 링크와 함께, 읽기만 한다는 안내
+✓ 다른 저장소의 PR 주소는 거절(토스트) — 줄이 늘지 않는다
+✓ head 가 이 PC 에 없는 PR(#8) 받기 → "안 묶임" + 직접 칠 명령(글자만)
+✓ GitLab MR !3 받기(fork·head 없음) → "다른 저장소(fork)" · fetch 안내 · 제목은 글자 그대로(기울임 요소 없음)
+✓ o/n#7 의 범위 링크 → 저장소 화면 "출처별 근거": 네 칸(호스트 보고·직접 검사·AI 제안·사람 결정)
+✓ 미입증 주장: 호스트 "성공" 둘 — 실행 수·실행 주체·가려진 실패·검사 규칙을 확인하지 못했다
+✓ 빠졌을 수 있는 것: 도는 중(lint) · 보호 규칙 안 읽음 · 이 tree 의 직접 검사 통과 없음(s1a 의 옛 영수증은 오래됨) · AI 리뷰 없음 · 적용된 결정 없음
+✓ 검사 실행 → 바깥 코드 확인 창("바깥 변경 코드를 이 PC 에서 돌릴까요?") → 취소하면 검사가 돌지 않는다
+✓ 다시 검사 실행 → "믿고 검사 실행" → 검사 끝(통과) · 출처 판 직접 검사 칸이 통과로 · 감사 hostchange.trust(where web)
+콘솔 오류 0 []
+UAT_FAIL=0
+### 6. PR head 를 움직이고 화면(s5b) 17:07:42
+warning: in the working copy of 'pow.mjs', LF will be replaced by CRLF the next time Git touches it
+=== uat-orb5/s5b-moved.gen.js
+✓ 트래커 화면: o/n#7 "다시 읽기" → 토스트 "다시 읽었어요" · 줄에 "head 바뀜" · 새 head
+✓ 옛 head 범위의 출처 판: "옛 head" 표지 · 새 head 의 호스트 보고를 옛 범위에 붙이지 않는다 · 빠졌을 수 있는 것에 "옛 head"
+✓ 옛 head 도 바깥 코드다 — 검사 실행이 확인 창으로 묻는다(취소)
+콘솔 오류 0 []
+UAT_FAIL=0
+hc-mvaopml7-399b86a8  o/n#8  열림  아직 안 받은 PR  이 PC 에 안 묶임  호스트 보고 0개
+hc-mvaoovob-d6d0f75e  o/n#7  열림  거듭제곱 <b>굵게</b> 더하기  범위 55cbc52def38..796aa742f8dd  호스트 보고 0개  ⚠ 지난번 뒤 head 가 바뀜
+✓ CLI 목록: o/n#7 지난번 뒤 head 가 바뀜
+✓ 밀려난 옛 head 도 CLI 검사 거절(rc=2)
+### 7. 요약 — 읽기만·토큰·본문·알림·감사 17:08:08
+  · 가짜 gh 호출 10건 — api --method GET repos/o/n/pulls/:n ×3 · api --method GET repos/o/n/commits/:sha/check-runs ×3 · api --method GET repos/o/n/commits/:sha/status ×3 · issue list ×1
+✓ gh 는 읽기만(api --method GET · 이슈 목록) — 그 밖 0건
+✓ PR 보기·댓글 명령 0건
+✓ gh 자식 환경에 토큰·비밀 이름 0건(0)
+  · 모의 GitLab 요청 4건 — /api/v4/projects/g%2Fp/issues /api/v4/projects/g%2Fp/merge_requests/3 /api/v4/projects/g%2Fp/repository/commits/:sha/statuses /api/v4/projects/g%2Fp/pipelines
+✓ 모의 GitLab 요청이 모두 GET
+✓ 토큰은 PRIVATE-TOKEN 머리로만(주소에 없음)
+✓ DB 어디에도 GitLab 토큰 값이 없다
+✓ DB 어디에도 PR·MR 본문이 없다(본문은 읽지 않는다)
+  · host_changes 3줄 — o/n#7(묶임·보고 0·open) · o/n#8(안 묶임·보고 0·open) · 127.0.0.1:4851/g/p!3(안 묶임·보고 3·open)
+  · host_change_heads 4줄(본 head 전부)
+  · 감사 hostchange.* — hostchange.add(cli) · hostchange.add(web) · hostchange.add(web) · hostchange.trust(web web) · hostchange.refresh(web)
+✓ 신뢰 감사는 '믿고 검사 실행' 한 번뿐(취소·CLI 거절은 남지 않음)
+✓ 받기·다시 읽기가 알림을 만들지 않았다(전 0 · 후 0)
+  · 알림 배송 기록 0건
+### 8. 지우기 17:08:08
+지웠다(이 PC 기록만 — 호스트는 그대로)
+  · 남은 GitHub 바깥 변경 1개
+내렸다
+### 끝 17:08:12
+RUN5_DONE

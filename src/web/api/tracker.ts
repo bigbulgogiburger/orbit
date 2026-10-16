@@ -4,10 +4,14 @@
 // 자기가 고른 GitLab 주소에 묶으면 다른 프로젝트·창구의 비밀이 그 서버로 간다(4단 리뷰 r1).
 // 평문 http 허용(allowPlainHttp)은 프로젝트 설정이라 canManageProject 로 켜되, 토큰이 걸린 트래커면 그 토큰(데몬 환경의 비밀)이 암호화 없이
 // 나가게 되니 전체 owner 만 켠다(6단 #41). 끄는 것은 프로젝트 owner 도 한다.
+// 바깥 변경(PR·MR, ORB-5) 받기·다시 읽기·지우기는 그 프로젝트 일이라 canApprove — 권한 없는 사람이 바깥 코드를 이 PC 로 들이지 못하게. 읽기는 로그인한 사람.
 import { OrbitError, idOf, intIn } from "../../core/errors.ts";
 import { type Person, canApprove, canManageProject, getProject } from "../../org/projects.ts";
 import { getWork } from "../../org/work.ts";
+import { getHostChange, importHostChange, listHostChanges, refreshHostChange, removeHostChange } from "../../tracker/hostchange.ts";
 import { addTracker, commentOnWork, getTracker, listTrackers, probeTracker, removeTracker, syncTracker, trackerInfoOfWork, updateTracker } from "../../tracker/tracker.ts";
+import { repoOf, safeRev } from "../gitcards.ts";
+import { hostGaps, provenanceOf } from "../provenance.ts";
 import { type Ctx, route } from "../router.ts";
 
 type App = Ctx["app"];
@@ -78,6 +82,43 @@ route("POST", "/api/trackers/:id/probe", async ({ app, params, person, actor }) 
   mustApprove(app, person, t.projectId);
   return probeTracker(app, t.id, actor);
 });
+
+// ── 바깥 변경(PR·MR, ORB-5) ── 받기·다시 읽기는 호스트에 읽기만 묻고, 알림·검사·리뷰·카드를 하나도 시작하지 않는다.
+route("GET", "/api/trackers/:id/changes", ({ app, params }) => ({ changes: listHostChanges(app, { trackerId: getTracker(app, idOf(params.id, "트래커")).id }) }));
+
+route("POST", "/api/trackers/:id/changes", async ({ app, params, body, person, actor }) => {
+  const t = getTracker(app, idOf(params.id, "트래커"));
+  mustApprove(app, person, t.projectId);
+  return importHostChange(app, t.id, body.ref, actor);
+});
+
+route("GET", "/api/host-changes", ({ app, query }) => {
+  const projectId = query.get("projectId");
+  return { changes: listHostChanges(app, projectId === null || projectId === "" ? {} : { projectId: idOf(projectId, "프로젝트") }) };
+});
+
+route("GET", "/api/host-changes/:id", ({ app, params }) => {
+  const hc = getHostChange(app, idOf(params.id, "바깥 변경"));
+  return { change: hc, gaps: hostGaps(hc) };
+});
+
+route("POST", "/api/host-changes/:id/refresh", async ({ app, params, person, actor }) => {
+  const hc = getHostChange(app, idOf(params.id, "바깥 변경"));
+  mustApprove(app, person, hc.projectId);
+  return refreshHostChange(app, hc.id, actor);
+});
+
+route("DELETE", "/api/host-changes/:id", ({ app, params, person, actor }) => {
+  const hc = getHostChange(app, idOf(params.id, "바깥 변경"));
+  mustApprove(app, person, hc.projectId);
+  removeHostChange(app, hc.id, actor);
+  return { ok: true };
+});
+
+// 범위 하나의 출처별 근거(읽기만 — 효력 없음).
+route("GET", "/api/projects/:id/repos/:root/provenance", ({ app, params, query }) =>
+  provenanceOf(app, repoOf(app, params.id as string, params.root as string).path, params.root as string, safeRev(query.get("head")), safeRev(query.get("base"))),
+);
 
 route("GET", "/api/work/:id/tracker", ({ app, params }) => trackerInfoOfWork(app, idOf(params.id, "일감")));
 

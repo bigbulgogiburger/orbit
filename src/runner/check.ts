@@ -36,9 +36,14 @@ export type RunOptions = {
   wrap?: (c: { run: string; cwd: string }) => { cli: string; args: string[]; after?: () => Promise<string | null> };
   /** 시험용: Windows 작업 개체 보조 프로세스 실행 파일(proc.ts runCommand). */
   jobShell?: string;
+  /**
+   * 돌리기 전에 부르는 쪽이 묻는 문(ORB-5) — 검사가 실제로 쓸 저장소 이름표(첫 커밋)·head 커밋·tree(이미 읽은 같은 값)를 받아, 문제를 돌려주면 아무것도 하지 않고 거절한다.
+   * 따로 읽고 나중에 돌리면 그 사이 가지가 움직여 다른 커밋을 돌릴 수 있어서, 같은 읽기 결과로 묻는다.
+   */
+  admit?: (head: { repoRoot: string; commit: string; tree: string }) => { code: "EXTERNAL_HEAD"; message: string } | null;
 };
 
-export type RefusalCode = ContextCode | "NO_POLICY" | "BAD_POLICY" | "NO_BASE" | "SETUP_FAILED";
+export type RefusalCode = ContextCode | "NO_POLICY" | "BAD_POLICY" | "NO_BASE" | "SETUP_FAILED" | "EXTERNAL_HEAD";
 
 export type RunOutcome =
   | { kind: "refused"; code: RefusalCode; message: string }
@@ -89,6 +94,8 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
   const read = readContext({ repoDir: opts.repoDir, home: opts.home, base: opts.base, head: opts.head });
   if (!read.ok) return { kind: "refused", code: read.code, message: read.message };
   const ctx = read.ctx;
+  const gate = opts.admit?.({ repoRoot: ctx.repo.rootCommit, commit: ctx.headCommit, tree: ctx.headTree }) ?? null;
+  if (gate !== null) return { kind: "refused", code: gate.code, message: gate.message };
 
   const resolved = resolvePolicyFor(ctx, opts.home);
   if (!resolved.ok) return { kind: "refused", code: resolved.code, message: resolved.message };

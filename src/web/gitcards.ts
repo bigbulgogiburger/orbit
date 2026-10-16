@@ -5,7 +5,7 @@ import type { App } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { one, tx } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
-import { admit, checkWrapperFor } from "../core/hooks.ts";
+import { type HeadRef, admit, checkWrapperFor, externalHeadOf } from "../core/hooks.ts";
 import { type Person, canApprove, getProject } from "../org/projects.ts";
 import { endRun, startRun } from "../org/runs.ts";
 import { ensureOrg } from "../org/schema.ts";
@@ -163,15 +163,47 @@ export function applyGitCard(app: App, projectId: string, path: string, actor: s
   return { cardId: a.cardId, version, already: r.already };
 }
 
-/** 사람이 누른 검사 — 저장소 코드를 내 권한으로 실행한다(사람이 직접 고른 행동). 그 저장소 프로젝트의 실행 장소가 docker 면 컨테이너 안에서 돈다(ORB-33). */
-export async function checkNow(app: App, path: string, actor: string, o: { head?: string; base?: string } = {}): Promise<{ outcome: string; status?: string; receiptId?: string; message?: string }> {
+/** 사람이 준 신뢰 값 — 확인한 head 커밋(40자). 없으면 null, 다른 꼴이면 BAD_INPUT(아무 값이나 "믿음"으로 받지 않는다). */
+export function trustHeadOf(v: unknown): string | null {
+  if (v === undefined || v === null || v === false) return null;
+  if (typeof v === "string" && /^[0-9a-f]{40}$/.test(v)) return v;
+  throw new OrbitError("BAD_INPUT", "trustExternal 에는 확인한 head 커밋(40자 16진수)을 주세요");
+}
+
+/**
+ * 검사 앞의 바깥 코드 문(ORB-5) — head 가 사람이 받은 바깥 변경(PR·MR)의 코드면, 사람이 그 head 커밋을 보고 이 PC 에서 돌려도 된다고 확인했을 때
+ * (trust = 확인한 head 커밋), 그리고 검사가 실제로 쓸 커밋이 바로 그 커밋일 때만 연다 — 확인 창을 보는 사이 가지가 움직이면 새 커밋은 다시 묻는다.
+ * 확인은 감사 hostchange.trust(그 head·tree)로 남는다. 웹 검사와 CLI 검사가 같은 문을 쓴다.
+ */
+export function externalGate(app: App, actor: string, trust: string | null, where: string): (h: HeadRef) => { code: "EXTERNAL_HEAD"; message: string } | null {
+  return (h) => {
+    const ext = externalHeadOf(app, h);
+    if (ext === null) return null;
+    if (trust !== h.commit)
+      return {
+        code: "EXTERNAL_HEAD",
+        message:
+          trust === null
+            ? `이 head(${h.commit.slice(0, 12)})는 바깥 변경 ${ext.display} 의 코드다 — 사람이 그 head 를 읽고 이 PC 에서 돌려도 된다고 확인할 때만 검사한다(화면의 확인 창 · CLI --trust-external ${h.commit}). 자동 검사는 바깥 코드를 돌리지 않는다. 이미 머지된 변경이면 base 가지를 받아 온 뒤 그 바깥 변경을 '다시 읽기' 하세요`
+            : `확인한 head(${trust.slice(0, 12)})와 지금 검사할 head(${h.commit.slice(0, 12)})가 다르다 — 바깥 변경 ${ext.display} 의 코드라 그 head 를 다시 확인해야 검사한다`,
+      };
+    audit(app, actor, "hostchange.trust", ext.id, { where, repoRoot: h.repoRoot, commit: h.commit, tree: h.tree });
+    return null;
+  };
+}
+
+/**
+ * 사람이 누른 검사 — 저장소 코드를 내 권한으로 실행한다(사람이 직접 고른 행동). 그 저장소 프로젝트의 실행 장소가 docker 면 컨테이너 안에서 돈다(ORB-33).
+ * head 가 바깥 변경의 코드면 trustExternal(확인한 그 head 커밋)이 있어야 돈다(externalGate) — 하트비트 자동 검사는 이 확인을 줄 수 없어 늘 거절된다(합의안: 외부 PR/MR 코드 자동 실행 금지).
+ */
+export async function checkNow(app: App, path: string, actor: string, o: { head?: string; base?: string; trustExternal?: string | null } = {}): Promise<{ outcome: string; status?: string; receiptId?: string; message?: string; code?: string }> {
   ensureOrg(app);
   const owner = one<{ project_id: string }>(app.db, "SELECT project_id FROM project_repos WHERE path = ?", path);
   const wrap = owner === undefined ? undefined : checkWrapperFor(app, owner.project_id);
-  const r = await runCheck({ repoDir: path, home: app.home, env: app.env, head: o.head, base: o.base, now: app.now, wrap });
+  const r = await runCheck({ repoDir: path, home: app.home, env: app.env, head: o.head, base: o.base, now: app.now, wrap, admit: externalGate(app, actor, o.trustExternal ?? null, "web") });
   audit(app, actor, "check.run", path, { outcome: r.kind });
   app.bus.emit("receipt", {});
-  if (r.kind === "refused") return { outcome: "refused", message: `${r.code}: ${r.message}` };
+  if (r.kind === "refused") return { outcome: "refused", code: r.code, message: `${r.code}: ${r.message}` };
   return { outcome: "receipt", status: r.status.state, receiptId: r.receipt.id };
 }
 

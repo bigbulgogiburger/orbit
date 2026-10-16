@@ -22,6 +22,7 @@ export const EVIDENCE_REF_VARIANTS: readonly Variant[] = [
     fields: { checkRunId: "int", appId: "int|unknown", name: "string", conclusion: "string", completedAt: "iso|unknown" },
   },
   { tag: { host: "github", tool: "prtruth" }, fields: { version: "string", verdict: ["PROVEN", "FAILED", "UNPROVEN"] } },
+  { tag: { host: "github", tool: "commit-status" }, fields: { context: "string", state: "string", updatedAt: "iso|unknown" } },
   { tag: { host: "gitlab", tool: "pipeline" }, fields: { apiVersion: GITLAB_API, pipelineId: "int|unknown", status: "string" } },
   { tag: { host: "gitlab", tool: "commit-status" }, fields: { apiVersion: GITLAB_API, name: "string", status: "string" } },
 ];

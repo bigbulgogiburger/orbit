@@ -15,7 +15,7 @@ import { ensureNotify, notify } from "../notify/notify.ts";
 import { getProject } from "../org/projects.ts";
 import { ensureOrg } from "../org/schema.ts";
 import { getWork } from "../org/work.ts";
-import { maskSecrets, readSecret, secretValues } from "../runner/secrets.ts";
+import { maskSecrets, readSecret, secretValues, variantsOf } from "../runner/secrets.ts";
 import { commentIssue, isRepo, listOpenIssues, viewIssue } from "./github.ts";
 import { OVERLAP_MS, fetchIssues, isProjectPath, normalizeBaseUrl, postNote } from "./gitlab.ts";
 import { type GitLabProbe, probeGitLab } from "./gitlab-probe.ts";
@@ -94,6 +94,18 @@ export function ensureTracker(app: App): void {
     "ALTER TABLE tracker_items ADD COLUMN checked_at TEXT;",
     // GitLab 기능 확인의 마지막 결과(ORB-16) — 트래커마다 한 줄, 다시 확인하면 덮어쓴다.
     "CREATE TABLE tracker_probes (tracker_id TEXT PRIMARY KEY REFERENCES trackers(id), at TEXT NOT NULL, result TEXT NOT NULL);",
+    // 사람이 받은 바깥 변경(PR·MR, ORB-5) — 한 변경 한 줄, 다시 읽으면 덮어쓴다. host_change_heads 는 그 변경에서 본 head 전부(밀려난 옛 head 도) —
+    // 검사가 "바깥 코드인가"를 묻는 칸이다(PR 이 움직여도 이 PC 에 남은 옛 head 를 이 PC 코드로 치지 않게).
+    `CREATE TABLE host_changes (
+       id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id), tracker_id TEXT NOT NULL REFERENCES trackers(id), number INTEGER NOT NULL,
+       head TEXT, head_tree TEXT, repo_root TEXT, data TEXT NOT NULL, fetched_at TEXT NOT NULL,
+       created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1,
+       UNIQUE (tracker_id, number));
+     CREATE TABLE host_change_heads (
+       change_id TEXT NOT NULL REFERENCES host_changes(id), head TEXT NOT NULL, head_tree TEXT, repo_root TEXT, seen_at TEXT NOT NULL,
+       PRIMARY KEY (change_id, head));
+     CREATE INDEX host_change_heads_head ON host_change_heads(head);
+     CREATE INDEX host_change_heads_tree ON host_change_heads(head_tree);`,
   ]);
 }
 
@@ -157,14 +169,14 @@ function cleanLabels(xs: readonly string[]): string[] {
 }
 
 /** 바깥 시각 → ISO 시각(읽을 수 없으면 null). 바깥 값을 그대로 알림 중복 키·저장 칸에 넣지 않는다(줄바꿈·긴 글이면 알림 검사에 걸려 가져오기가 통째로 멈춘다). */
-function isoOf(v: string | null): string | null {
+export function isoOf(v: string | null): string | null {
   if (v === null || v.length > 64) return null;
   const n = Date.parse(v);
   return Number.isFinite(n) ? new Date(n).toISOString() : null;
 }
 
 /** 바깥 주소는 http(s) 만 — 다른 스킴(스크립트 주소 등)은 버린다. */
-function safeUrl(u: string | null): string | null {
+export function safeUrl(u: string | null): string | null {
   if (u === null || u.length > 500) return null;
   try {
     const p = new URL(u);
@@ -326,6 +338,8 @@ export function removeTracker(app: App, id: string, actor: string): void {
     const cur = getTracker(app, id);
     run(app.db, "DELETE FROM tracker_items WHERE tracker_id = ?", id);
     run(app.db, "DELETE FROM tracker_probes WHERE tracker_id = ?", id);
+    run(app.db, "DELETE FROM host_change_heads WHERE change_id IN (SELECT id FROM host_changes WHERE tracker_id = ?)", id);
+    run(app.db, "DELETE FROM host_changes WHERE tracker_id = ?", id);
     run(app.db, "DELETE FROM trackers WHERE id = ?", id);
     audit(app, actor, "tracker.remove", id, { projectId: cur.projectId, sourceKey: cur.sourceKey });
     app.bus.emit("tracker", { id, projectId: cur.projectId });
@@ -366,17 +380,26 @@ export async function probeTracker(app: App, id: string, actor: string): Promise
 
 const running = new Set<string>();
 
-/** 저장·알림에 남길 문장: 비밀 값·토큰 모양을 가리고, 바깥 도구가 낸 제어·숨은 문자(색 코드 등)를 빼 한 줄로. */
-const maskOf = (app: App, extra: (string | null)[] = []): ((x: string) => string) => {
-  const values = [...secretValues(app.env), ...extra.filter((v): v is string => v !== null && v.length >= 4)];
-  return (x: string) => maskSecrets(x, values).replace(/[\t\n\r]+/g, " ").replace(CONTROL, "").replace(INVISIBLE, "").replace(LONE_SURROGATE, "").trim();
+/** 한 줄로 다듬기 — 줄바꿈·제어·숨는 글자·짝 없는 대리 문자를 빼고 겹친 공백을 하나로. */
+const flatten = (x: string): string =>
+  x.replace(/[\t\n\r\u000b\u000c\u2028\u2029]+/g, " ").replace(CONTROL, "").replace(INVISIBLE, "").replace(LONE_SURROGATE, "").replace(/ {2,}/g, " ");
+
+/**
+ * 저장·알림에 남길 문장: 바깥 도구가 낸 제어·숨은 문자(색 코드 등)를 빼 한 줄로 다듬은 글자에 **한 번** 비밀 값·토큰 모양을 가린다 —
+ * 다듬기 전에 가리면 숨는 글자(U+200B 등)로 쪼갠 비밀이 빠져나가거나 앞부분만 가려져 뒷부분이 남는다(Codex ORB-5 r3·r5).
+ * 비밀 값은 그 변형(JSON 이스케이프 등)까지 같은 다듬기를 거친 꼴로 준비한다 — 줄바꿈·겹친 공백이 든 비밀이 이스케이프로 새도 맞게(r4).
+ */
+export const maskOf = (app: App, extra: (string | null)[] = []): ((x: string) => string) => {
+  const raw = [...secretValues(app.env), ...extra.filter((v): v is string => v !== null && v.length >= 4)];
+  const values = [...new Set([...raw, ...raw.flatMap(variantsOf).map(flatten)])].filter((v) => v.length >= 4);
+  return (x: string) => maskSecrets(flatten(x), values).trim();
 };
 
 const emptyResult = (trackerId: string, at: string, status: SyncStatus, message: string): SyncResult => ({
   trackerId, status, at, created: 0, updated: 0, closed: 0, reopened: 0, unchanged: 0, skipped: 0, truncated: false, message,
 });
 
-function readToken(app: App, t: Tracker): { ok: true; token: string | null } | { ok: false; message: string } {
+export function readToken(app: App, t: Tracker): { ok: true; token: string | null } | { ok: false; message: string } {
   if (t.tokenEnv === null) return { ok: true, token: null };
   const v = readSecret(t.tokenEnv, app.env);
   return v === null ? { ok: false, message: `토큰 환경변수 ${t.tokenEnv} 가 비어 있다 — 데몬을 띄운 셸에 넣어 주세요` } : { ok: true, token: v };

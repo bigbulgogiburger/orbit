@@ -13,7 +13,7 @@ import { type Person, addPerson, addRepo, canApprove, canManageProject, createPr
 import { endRun, listRuns, startRun, touchRun } from "../../org/runs.ts";
 import { WORK_STATUSES } from "../../org/schema.ts";
 import { type WorkStatus, createWork, getWork, listWork, transitionWork, updateWork } from "../../org/work.ts";
-import { answerGitCard, applyGitCard, checkNow, issueGitCard, repoOf, reviewAsRun, safeRev } from "../gitcards.ts";
+import { answerGitCard, applyGitCard, checkNow, issueGitCard, repoOf, reviewAsRun, safeRev, trustHeadOf } from "../gitcards.ts";
 import { listNotifications, markRead } from "../../notify/notify.ts";
 import { type Handler, route } from "../router.ts";
 import { attentionAsync } from "../attention.ts";
@@ -110,7 +110,7 @@ route("POST", "/api/projects/:id/repos/:root/card/answer", ({ app, params, body,
   answerGitCard(app, params.id as string, repoPath(app, params), person, { answer: body.answer, seenViewHash: body.seenViewHash, cardId: body.cardId, version: body.version, head: safeRev(body.head as string), base: safeRev(body.base as string) }),
 );
 route("POST", "/api/projects/:id/repos/:root/card/apply", asApprover(({ app, params, body, actor }) => applyGitCard(app, params.id as string, repoPath(app, params), actor, { cardId: body.cardId, version: body.version, head: safeRev(body.head as string), base: safeRev(body.base as string) })));
-route("POST", "/api/projects/:id/repos/:root/check", asApprover(({ app, params, body, actor }) => checkNow(app, repoPath(app, params), actor, { head: safeRev(body.head as string), base: safeRev(body.base as string) })));
+route("POST", "/api/projects/:id/repos/:root/check", asApprover(({ app, params, body, actor }) => checkNow(app, repoPath(app, params), actor, { head: safeRev(body.head as string), base: safeRev(body.base as string), trustExternal: trustHeadOf(body.trustExternal) })));
 // 사람이 누른 리뷰도 리뷰 에이전트를 부르는 일이다 — 예산 입장 검사를 거치고 run(kind review)으로 원장에 남는다.
 route("POST", "/api/projects/:id/repos/:root/review", asApprover(({ app, params, body, actor }) =>
   reviewAsRun(app, repoPath(app, params), actor, { agent: typeof body.agent === "string" && /^[a-z][a-z0-9_-]{0,31}$/.test(body.agent) ? body.agent : undefined, head: safeRev(body.head as string), base: safeRev(body.base as string), trigger: "human", projectId: params.id as string }),
