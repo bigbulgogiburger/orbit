@@ -1,0 +1,66 @@
+# UAT23 — 실제 두뇌로 기억·스킬·자식 환경·강제 종료 확인(2026-10-17 KST)
+# 묶음: 1차 main d5b4cd7 배포 묶음(원자료의 bin sha256 앞 16자리 c712e83f5c702ab8).
+#       2차 #64 수정 브랜치 묶음. main.mjs·lib.mjs 가 #64 묶음을 가리킨다.
+#       2차 결과 머리의 d5b4cd7 은 바탕 커밋 표기이며 수정 커밋·타르볼 sha256 은 원자료에 없다.
+# 방법: 새 홈·실제 git·구독 claude CLI(claude-haiku-5-5), 실제 배포 데몬의 API·CLI.
+#       두뇌가 받은 [자료] 머리줄·시험 표시를 후보의 SEEN.md 로 읽고, 데몬 자손 환경은 PEB 로 훑었다.
+# 원자료: scratchpad/uat23/realbrain/{result.txt,main.mjs} · realbrain2/{result.txt,main.mjs}.
+# 아래 ✓/✕ 는 원자료의 모든 판정 줄이다. 개인 경로·비밀 값·그 밖의 부가 로그는 옮기지 않았다.
+
+## 1차 — ✓24 ✕1
+✓ 데몬 기동(가짜 값을 둔 부모 환경 · 틱 5초) — 0 · http://127.0.0.1:4823 · pid 15004
+✓ PEB 환경 스캐너 준비(데몬 자손을 10ms 간격으로 훑음) — root pid 15004
+✓ 실제 두뇌 검진(claude-haiku) — pass — info:INSTALLED, info:AUTH, warn:NETWORK
+✓ [#21] 실제 두뇌 위임 → 후보 · 검사 통과 — run run-mvbg4kwm-dce21cc6 succeeded/candidate · 검사 PASS · 34초
+✓ [#21] 실제 두뇌가 받은 지시문에 일감 자료 + 기억(pow 함수 규칙 메모) 자료 블록과 그 본문 표시가 있음 — 일감=true · 기억=true · 표시=UATMARK_MEM21
+✓ [#42] 검사를 통과한 위임 뒤 자동 스킬 요약 run 이 실제 두뇌(claude-haiku, 읽기 전용)로 돎 — run-mvbg5amf-690d36ee skill-summary claude-haiku succeeded/proposed 
+✓ [#42] 실제 두뇌 요약 → 스킬 제안(proposed) + 카드 — add-function-with-node-test v1 proposed · "ESM 모듈에 작은 함수를 추가하고 node:test로 검증하는 절차. 지정된 파일 외에는 건드리지 않는다."
+✓ [#42] 요약 제안을 카드 승인·적용 → 활성 — applied · active
+✓ [#7] 없는 모델로 띄운 실제 claude CLI 가 실패 → 위임 보류 — run run-mvbg5kj6-0ece51ec held/brain:failed · 검사 - · 5초 · 오류 claude: success
+✓ [#7] 기억 검색 '원인' + 종류=실패 로 그 run 의 실패 기억을 찾음 — mem-mvbg5o2m-3a1288f0 "위임 보류 원인: claude: success" · mode=like
+✕ [#7] 다음 실제 두뇌 지시문에 그 실패 기억(원인)이 자료로 붙음 — 기대 memory 머리줄에 실패 원인 실제 run run-mvbg5omt-dceabfd7 succeeded/candidate · 검사 PASS · 29초 · memory 줄 없음
+✓ [#31] (기준) v2 활성: 실제 두뇌 지시문에 uat-pow-rules v2 본문, v1 글 없음 — run run-mvbg6p7l-99c1afa1 succeeded/candidate · 검사 PASS · 28초 · 스킬 줄=## [자료 · memory] 결정 · 2026-10-16 · apr-mvbg6ouf-252deb38 — 스킬 켜기 — 승인: 스킬 켜기: uat-pow-rule… | ## [자료 · skills] 스킬 · uat-pow-rules v2 · 2026-10-16 · 표시=UATMARK_MEM21,UATMARK_SKV2
+✓ [#31] 끈 스킬(uat-pow-rules)은 다음 실제 두뇌 지시문에 이름·글 모두 없음 — run run-mvbg7mfb-073c1592 succeeded/candidate · 검사 PASS · 21초 · 스킬 줄=## [자료 · skills] 쓸 수 있는 스킬 1개(이름·설명) · 표시=UATMARK_MEM21
+✓ [#31] 되돌린 새 판(v3, active) 적용 뒤 실제 두뇌 지시문에 이전 판(v1) 글 — run run-mvbg8gby-b57bf877 succeeded/candidate · 검사 PASS · 28초 · 스킬 줄=## [자료 · memory] 결정 · 2026-10-16 · apr-mvbg8g6h-ea476696 — 스킬 켜기 — 승인: 스킬 켜기: uat-pow-rule… | ## [자료 · skills] 스킬 · uat-pow-rules v3 · 2026-10-16 · 표시=UATMARK_MEM21,UATMARK_SKV1
+✓ [#42] 사람이 맡긴 위임은 ESTOP 전 입장했으므로 끝까지 감 — run run-mvbg9b4g-810f1e86 succeeded/candidate · 검사 PASS · 32초
+✓ [#42] ESTOP 중 자동 요약은 두뇌를 부르지 않고 held(이유 ESTOP) — run-mvbga0ud-cd92db04 held/ESTOP 모두 멈춤(ESTOP) 중 — 새 자동 실행을 시작하지 않는다
+✓ 양성 대조: 데몬 자신의 환경에는 가짜 값이 모두 있음(스캐너가 값을 알아본다) — 6개
+✓ 실제 두뇌 줄기(claude.cmd → cmd → node/claude) 프로세스를 실제로 읽음 — 110개
+✓ 데몬 자손(실제 claude 두뇌·요약·검사·git·작업 개체 PowerShell 등) 어디에도 가짜 호스트·Orbit 토큰·목록 밖 값 없음 — 0개
+✓ 끄기 전: 실제 claude CLI 가 데몬 자손으로 도는 중 · run running — cmd.exe#3064,claude.exe#33604 · running
+✓ taskkill /F /PID 데몬(트리 아님 — 이 레인 홈의 pid 만) — 0 · pid 15004
+✓ 데몬이 죽자 작업 개체로 묶인 실제 claude 두뇌 줄기도 끝남 — 고아 두뇌 없음 — 2개 중 살아 있음 0개 
+✓ 데몬 다시 기동 — 0 · pid 34888
+✓ 끊긴 실제 두뇌 run 은 failed(orphaned·lease-expired) — 결과를 믿지 않음 — failed · orphaned · 실행이 끝을 알리지 못하고 사라졌다 — 결과를 믿지 않는다
+✓ 그 일감의 체크아웃이 풀림(todo · 쥔 run 없음) — todo · null
+
+# 1차에서 찾은 것 — #64
+# ✕ 실패 기억은 검색되지만 다음 실제 두뇌 지시문에는 붙지 않았다.
+# 곁가지 결함: 없는 모델 실패가 'claude: success' 로 기록됨 · 강제 종료 뒤 후보 worktree 등록이 남음(2개).
+# #21 메모·일감 자료 블록과 #31 활성 v2 → 끄기 → v1 글을 가진 새 v3 적용은 후보 SEEN.md 로 확인.
+# #42 실제 요약 run succeeded/proposed → 제안 카드 적용 → active. ESTOP 전 시작한 위임은 끝나도 뒤 요약은 held(ESTOP).
+# #43 부모에는 가짜 값 6개가 있음. 자손 858개를 훑음(읽은 845개·못 읽은 13개). 읽은 것에 실제 두뇌 줄기 110개가 있고 값 유출 0개.
+# #34 실제 claude 줄기 2개가 데몬 종료 때 모두 끝났고 run 은 failed(orphaned), 일감은 todo·체크아웃 해제.
+
+## 2차 — #64 수정 묶음으로 #7·#34 다시 — ✓13 ✕0
+✓ 데몬 기동(틱 5초) — 0 · pid 20484
+✓ [#7] 없는 모델로 띄운 실제 claude CLI 가 실패 → 위임 보류 — run run-mvbgxbag-ee6c32db held/brain:failed · 검사 - · 14초
+✓ [#64] 실패 run 오류에 실제 원인 문장(API 상태·모델 이름)이 남음 — 'claude: success' 아님 — claude 오류 (API 404): There's an issue with the selected model (claude-uat23-no-such-model). It may not exist or you may not have access to it. Run --model to pick a different model.
+✓ [#7] 기억 검색 '원인' + 종류=실패 로 그 run 의 실패 기억(원인 문장 포함)을 찾음 — "위임 보류 원인: claude 오류 (API 404): There's an issue with the selected model (claude-uat23-no-such-model). It may not exist or you may not have access to it. Run --m…"
+✓ [#7] 다음 실제 두뇌 지시문(한국어 낱말 + sum 섞인 제목)에 그 실패 기억(원인)이 자료로 붙음 — run run-mvbgxll9-96e36903 succeeded/candidate · 검사 PASS · 43초 · ## [자료 · memory] 실패 · 2026-10-16 · run-mvbgxbag-ee6c32db — 위임 보류 원인: claude 오류 (API 404): There's an issue with the selected model (claude-u… | ## [자료 · memory] 실행 · 2026-10-16 · run-mvbgxbag-ee6c32db — 위임 보류: 두뇌가 일을 마치지 못했다(failed) — 후보 작업공간(worktree)은 보안 샌드박스가 아니다 — 두뇌는 내 OS 계정
+✓ 끄기 전: 실제 claude CLI 가 데몬 자손으로 돌고 그 run 의 후보 작업공간이 있음 — 2개 · worktree 2개
+✓ taskkill /F /PID 데몬(이 레인 홈의 pid 만) — 0 · pid 20484
+✓ 데몬이 죽자 실제 claude 두뇌 줄기도 끝남 — 2개 중 0개
+✓ (대조) 죽은 직후에는 그 작업공간이 아직 남아 있음 — 2
+✓ 데몬 다시 기동 — 0 · pid 27756
+✓ 끊긴 실제 두뇌 run 은 failed(orphaned) — failed · orphaned
+✓ [#64] 다시 띄운 데몬의 틱이 끊긴 위임의 후보 작업공간(폴더·git 등록)을 치움 — 1개 남음 · rb
+✓ 그 일감의 체크아웃이 풀림(todo) — todo · null
+
+## 합계·한계
+- 1차 ✓24 ✕1(rc=1), #64 수정 뒤 재확인 ✓13 ✕0(rc=0). 최초 실패를 지우거나 전량 통과로 합치지 않았다.
+- #64 뒤 실제 원인(API 404·없는 모델)이 실패 기억에 남고 한국어·영문이 섞인 다음 일감 지시문에 [자료 · memory] 로 붙었다.
+- #64 뒤 재시작 틱이 끊긴 위임의 후보 폴더·git worktree 등록을 치워 기본 작업공간 하나만 남았다.
+- #42 예산 hard 입장 거절·요약 비용 원장 분리는 이번 실제 두뇌 자료에 없다(UAT19 의 fake 증거 그대로).
+- #43 은 읽은 자손에서만 값 0개다. 못 읽은 13개·훑기 사이 짧은 프로세스까지 보장하지 않는다. 실제 AI 리뷰 자식 환경은 확인하지 않았다.
+- Windows·claude 한 모델의 결과다. Codex·Hermes·다른 OS 로 넓혀 쓰지 않는다. 브라우저 화면·CLI 대화형 승인도 이번 범위가 아니다.
