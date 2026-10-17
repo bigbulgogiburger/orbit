@@ -1,0 +1,76 @@
+# UAT28 — main 전체 재실행·두 회귀·s3/성능 관측 (2026-10-17, 한국 시각)
+# 기준 main: 8f5695c4cb5e2a198b3daf8e551ed99a839ea87b (PR #75·#76·#77 및 문서 PR #78 머지 뒤)
+# 묶음 SHA-256: fd87ea0971b7052f6b500c3ae86918d8c237212edb07f994ecb463bea3b188cb
+# 문서 기준: main 145b2dfbe9832cec8b9ea87159598f3b1e1f531a, docs/uat28-29
+# 원자료는 <scratchpad>/uat28/ 아래다. 아래 uat28/ 접두사는 그 상대 파일 이름이다.
+# ✓는 적힌 범위 성공, ✕는 실패, △는 미검증이다. 레인 집계·보조 재현·성능 표본을 합쳐 전체 PASS로 세지 않는다.
+# 이번 작업은 원자료의 문서화다. UAT·모델 재실행 없음. 실측 절대 경로·사용자/회사/고객 이름·비밀 값을 옮기지 않았다. 이슈·PR 상태는 docs28/BRIEF.md와 #83 사용자 후속 알림(docs28/status-update.json), 후속 docs28/BRIEF-2.md 기준이다.
+
+## A — 전체 재실행: ✓410 ✕1
+
+| 레인 | ✓ | ✕ | 근거 |
+|---|---:|---:|---|
+| 화면 20시나리오 | 152 | 1 | uat28/result-ui-full.txt |
+| auto | 56 | 0 | uat28/result-auto.txt |
+| memskill | 49 | 0 | uat28/result-memskill.txt |
+| daemonenv | 83 | 0 | uat28/result-daemonenv.txt |
+| 바깥 변경 | 40 | 0 | uat28/result-external.txt |
+| 화면 매트릭스 | 18 | 0 | uat28/result-matrix.txt |
+| 진짜 SSH | 9 | 0 | uat28/result-ssh.txt |
+| 시간 초과 | 3 | 0 | uat28/result-timeout.txt |
+
+총 411개 확인 중 s3 마지막 카드 발급 화면 확인만 실패했다. 바깥 변경의 들여쓴 CLI 호스트 성공 보고 2줄은 최상위 검사 수에서 제외한다. daemonenv #17은 정적 등록 확인이며 개별 누락 admission의 실제 실행은 아니다. 전체 단위 시험 수가 아니다.
+근거: uat28/REPORT.md · uat28/DEFECTS.md · uat28/uat28-main.txt · uat28/a-counts.json.
+
+### 칸별 근거와 관측 범위
+
+아래 ✓는 해당 기록의 관측 범위이며 칸 전체의 모든 전제를 충족했다는 뜻이 아니다. 칸별 수를 레인 합계에 다시 더하지 않는다.
+
+| §8.1 칸 | 관측 범위 | 근거 |
+|---|---|---|
+| #4 | ✓ 카드 접수·적용·실제 시험 저장소 병합, 새 커밋의 옛 승인 효력 없음 / ✕ s3 마지막 새 카드 결정 대기 | uat28/result-ui-full.txt |
+| #11 | ✓ 테마·전체 메뉴 순회·수집된 화면 콘솔 오류 0. 모든 브라우저·폭 조합의 새 검증은 아님 | uat28/result-ui-full.txt |
+| #3·#5·#12 | ✓ 무인 조건 없는 건너뜀, D-009 예외 적용 뒤 감지→검사·fake 리뷰·카드, 착수 카드→fake 위임 | uat28/result-auto.txt |
+| #14·#33·#35·#42 | ✓ ESTOP 켜기·해제/깨짐, 주입한 일시 실패 재시도, ESTOP 중 fake 위임 뒤 요약 입장 보류 | uat28/result-auto.txt |
+| #7·#16·#20·#21·#31·#32 | ✓ 실패 기억·스킬 제안/적용, 두 글자/프로젝트/50건 검색, 변경된 스킬 적용 만료, 출처 블록·결정 제외, 끄기/되돌리기, FTS 복구 | uat28/result-memskill.txt |
+| #17 | ✓ 필수 입장 검사 등록의 정적 근거 7개. 개별 누락 상태의 실제 실행은 이번에 하지 않음 | uat28/result-daemonenv.txt |
+| #34·#43 | ✓ fake 실행의 데몬 재시작·임대 회수, 읽은 자손/브라우저 열기 자식 환경과 거절 검사. 실제 모델 자손 전체 검증 아님 | uat28/result-daemonenv.txt |
+| #8·#9·#10·#30 | ✓ 로컬 webhook, SI/SM·Markdown 내려받기, 실행 장소 표시, 사용량 불완전 경로. 실제 메신저 서버·실제 모델 사용량 검증 아님 | uat28/result-ui-full.txt |
+| 바깥 변경 | ✓ 모의 호스트·가짜 CLI의 가져오기/출처·신뢰 확인, head 이동 뒤 옛 효력 제외. 실제 호스트 서버 연동 검증 아님 | uat28/result-external.txt |
+| #12·#14·#16·#37·#40 | ✓ 홈 건너뜀/ESTOP, 두뇌 없는 검사·사람 검토 안내, 기억 잘림, 재시작 뒤 옛 쿠키 거절·새 링크 진입 | uat28/result-matrix.txt |
+| #10 SSH·시간 초과 | ✓ 같은 PC 일회용 localhost sshd의 worktree 생성·수거·삭제, 기존 자리 HOLD/파일 보존과 시간 초과 뒤 잔여 명령 0. 다른 PC 원격 SSH 아님 | uat28/result-ssh.txt · uat28/result-timeout.txt |
+
+## B — #32/#73·#21/#74 머지 뒤 main 재확인 (실제 데몬·가짜 CLI)
+
+### #32 stale 동안 결정 입력 제외 — ✓23 ✕0
+✓ 정상 결정 포함을 양성 대조로 두고 시험 DB의 재색인 차단 트리거로 stale을 유지했다. 짧은 LIKE·긴 FTS·혼합 검색 모두 stale 동안 결정 기억 제외·이유 표시·인계를 확인했다. 검색 가능한 메모·실패 기억 유지는 짧은·혼합 질의에서 확인했으며 긴 FTS의 일반 기억 검색은 기존 도구의 검증 한계다. 트리거 제거·재색인 뒤 같은 결정 검색·재주입과 stale 안내 해제를 확인했다.
+근거: uat28/result-32-main.txt · uat28/32-main-SHORT73.json · uat28/32-main-LONG73.json · uat28/32-main-MIXED73.json · uat28/32-main-RECOVERED73.json · uat28/32-main-environment.json.
+상태: #73 고침 머지(PR #76), 이 기록은 머지 뒤 main 재확인이다. UAT27의 원래 실패를 지우지 않으며 실제 모델 판단은 검증하지 않았다.
+
+### #21 기한 지난 open 카드와 현재 적용 결정 — ✓11 ✕0
+✓ 실제 기한을 지난 새 카드가 상세 DB에서 open인 채로 목록 조회 전에 현재 적용 결정만 문맥에 포함되고 만료 카드 본문은 제외됐다. 문맥 구성 전후 해당 만료 카드 DB 행 전체가 같고 open이 유지됐다. 명시적 목록 조회는 기존대로 expired를 반영하며 조회 뒤에도 같은 현재 결정만 포함했다. 무쓰기 확인은 그 카드 행에 한정한다. 위임 실행은 runs 등 다른 자료를 쓴다.
+근거: uat28/result-21-main.txt · uat28/21-main-expiry-recheck.json · uat28/21-main-db-card-readonly.json · uat28/21-main-BEFORE_LIST74_MAIN.json · uat28/21-main-AFTER_LIST74_MAIN.json.
+상태: #74 고침 머지(PR #77), 이 기록은 머지 뒤 main 재확인이다. 지시문 기록용 가짜 claude CLI를 썼으며 고친 뒤 실제 Codex 재시험은 아니다.
+
+## #4·#11 — s3 최초 실패·별도 재현·10회 관측
+
+✕ 최초 s3는 오래된 검사·리뷰·옛 승인 효력 없음 등 앞 3단계는 통과했으나 새 카드 발급 뒤 60초 안에 결정 대기가 보이지 않았다. 당시 새 card.issue 감사가 없었다. 원인 미확정(UAT28-OBS01)이며 최초 A ✓410 ✕1을 유지한다.
+✓ 별도 새 홈·격리 저장소의 전제 4개 시나리오+s3는 ✓19 ✕0. 발급 감사·issued 이벤트는 있지만 HTTP 콜백은 수집되지 않아 최초 원인을 확정하지 못했다. 앞선 준비 오류 두 시도는 유효 재현 집계에서 제외했다.
+근거: uat28/result-ui-recheck-final.txt · uat28/recheck-final-card-evidence.json · uat28/screen-audit-at-s3.json · uat28/scenario-notes.txt.
+
+✓ 같은 묶음에서 새 head마다 다시 검사→새 카드 받기 유효 반복 10/10: 발급 POST 각 1건·200/issued v1, 해당 head 저장·결정 대기 표시, 새로고침 회복 0회. 원래 실패 재현은 0/10이며 최초 실패를 통과로 바꾸지 않는다. 전제는 별도 ✓15 ✕0이다. 클릭→표시 중앙값 8.746초(6.597~11.485), 발급 200→표시 4.809초(3.434~6.893). 발급 전에 시작한 latest=0 조회가 200 뒤 도착한 회차 1·3·7도 후속 조회로 회복했으며 최초 실패의 확정 원인은 아니다. SSE는 별도 관측 연결로 앱 기존 EventSource의 개별 전달 시각을 직접 측정하지 않았다.
+근거: uat28/REPORT-s3.md · uat28/s3/analysis.json · uat28/s3/fetch-timeline.csv · uat28/s3/events.jsonl · uat28/s3/store-proof.json.
+
+## #4·#11 — 성능 후속 관측과 이슈 상태
+
+브라우저 없이 같은 묶음을 측정한 카드 GET 20회 중앙값 1.244초, 발급 POST 5회 1.215초. 별도 계측 카드 GET은 cold git 14회·warm 10회, provenance 10회였고 같은 요청 안의 동일 diff 재계산을 관측했다. 낮은 CPU 상태에서 시작한 추가 대조에서도 카드 중앙값 1.060초·발급 2.981초였다. 반복 git 자식 실행이 이 fixture의 주요 지연 경로이나 요청 중 CPU 상승·OS 시작/스케줄링·다른 프로세스의 기여는 분리하지 못했다. 성능 표본은 A/B 성공 개수에 더하지 않는다.
+근거: uat28/REPORT-perf.md · uat28/DEFECTS-perf.md · uat28/perf/analysis.json · uat28/perf/quiet-result.json.
+
+- #79 일부 고침(PR #81), 나머지 v0.7 후보(열림; docs28/BRIEF-2.md). 요청 안의 diff를 한 번만 구하도록 고쳤으나 "git 호출 반으로" 목표는 미달이다. UAT28 성능 조사 자체는 고치기 전 관측이며 고친 뒤 성능 성공으로 바꾸지 않는다.
+- #80: 화면 갱신 지연 고침 머지(PR #82). 머지 뒤 유효 반복은 uat29-cells.txt에서 따로 기록한다.
+- UAT28-OBS01 최초 실패는 미확정으로 보존한다. 후속 UAT29의 제품 레이아웃 결함 #83 고침 머지(PR #85), 이슈 닫힘(main 1422250; 사용자 후속 알림). 확인창 초점 결함 #84 고침 머지(PR #86), 이슈 닫힘(docs28/BRIEF-2.md). 당시 관측은 보존하고 머지 뒤 확인은 uat30-cells.txt에서 구분한다.
+
+## 한계·정리
+
+실제 모델 호출 없음. fake CLI/리뷰·로컬 모의 호스트를 썼으며 실제 Codex workspace-write·구독 인증·실제 모델 품질·현대 비Chromium·다른 PC SSH를 검증하지 않았다. 시간 초과 정책 2초는 실제 6,070ms 뒤 exit 1이었고 잔여 명령 프로세스 0이었다. 시험 데몬·sshd·모의 서버 종료, 일회용 SSH 폴더 삭제·포트 닫힘·시험 DB 트리거 제거를 원자료에서 확인했다.
+근거: uat28/run-brain-proof.json · uat28/result-timeout.txt · uat28/cleanup.json · uat28/validation.json.
