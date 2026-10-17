@@ -1,0 +1,69 @@
+// 실제 저장소 화면을 esbuild 로 실행해 행동 줄이 가변 목록보다 앞에 있는지 확인한다.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { runInNewContext } from "node:vm";
+import { transformSync } from "esbuild";
+import * as decision from "../../ui/src/lib/decision.ts";
+
+const source = readFileSync(new URL("../../ui/src/pages/repo.tsx", import.meta.url), "utf8");
+type Node = { type: string; props: Record<string, unknown>; children: unknown[] };
+function render(state = "none", src = source) {
+  const view = {
+    question: "이 변경을 승인할까요?", base: "a", head: "b", tree: "c",
+    policy: { source: "base", fingerprint: "policy" },
+    recommend: { answer: "approve", reason: "검사 통과" },
+    checks: { state: "PASS", reasons: [] }, ai: { state: "STALE", findings: [], total: 0 },
+    checkedScope: [], gaps: ["검사 영수증이 오래됐다", "AI 리뷰가 오래됐다"],
+    options: [{ answer: "approve", label: "승인", effect: "승인 입력" }],
+  };
+  const version = { version: 1, state, issuedViewHash: "view", fresh: true, applied: false, answer: "approve", answeredBy: "사람" };
+  const card = { available: true, cardId: "card", viewHash: "view", view, latest: state === "none" ? null : 1, versions: state === "none" ? [] : [version] };
+  const module = { exports: {} as Record<string, unknown> };
+  const names = new Proxy({}, { get: (_target, key) => String(key) });
+  runInNewContext(transformSync(src, { loader: "tsx", format: "cjs", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
+    module, exports: module.exports, Fragment: "Fragment",
+    jsx: (type: string, props: Record<string, unknown> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
+    require(name: string) {
+      if (name === "react") return { useState: (v: unknown) => [v, () => {}] };
+      if (name === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
+      if (name === "@/lib/decision") return decision;
+      if (name === "@/hooks/use-api") return { useApi: (path: string) => ({ error: null, reload() {}, data: path.endsWith("/card") ? card : path.endsWith("/provenance") ? null : { project: { id: "project", name: "프로젝트", repos: [] } } }) };
+      if (name === "@/hooks/use-directory") return { useDir: () => ({ leadOf: () => null }) };
+      if (name === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}) };
+      if (name === "@/components/provenance") return { ...names, externalOf: () => null };
+      if (name === "@/lib/labels") return { ANSWER: {}, STATE: {} };
+      if (name === "@/lib/format") return { short: (v: string) => v };
+      return names;
+    },
+  });
+  return (module.exports.RepoPage as (props: unknown) => Node)({ id: "project", root: "root", range: {} });
+}
+function nodes(value: unknown): Node[] {
+  if (Array.isArray(value)) return value.flatMap(nodes);
+  if (!value || typeof value !== "object" || !("children" in value)) return [];
+  const n = value as Node;
+  return [n, ...n.children.flatMap(nodes)];
+}
+function text(value: unknown): string {
+  if (Array.isArray(value)) return value.map(text).join("");
+  if (value && typeof value === "object" && "children" in value) return text((value as Node).children);
+  return typeof value === "string" ? value : "";
+}
+function assertFirst(src = source) {
+  const card = nodes(render("none", src)).find((n) => n.props["aria-label"] === "결정 카드")!;
+  const body = card.children[1] as Node;
+  const first = body.children.find((n) => n && typeof n === "object") as Node;
+  assert.ok(text(first).includes("결정 카드 받기"), "행동 줄은 모든 가변 근거보다 앞에 둔다");
+}
+test("저장소 카드의 첫 줄에 다음 행동이 있다", () => assertFirst());
+test("reject: 행동 줄을 빈틈 뒤로 돌린 원본 밖 사본은 구조 시험에 실패한다", () => {
+  const start = source.indexOf("          {(needIssue(st) || applyTarget !== null) && (");
+  const end = source.indexOf("\n          <div className=\"flex items-start gap-3\">", start);
+  assert.ok(start >= 0 && end > start);
+  const block = source.slice(start, end);
+  const weak = source.slice(0, start) + source.slice(end);
+  const moved = weak.replace("\n        </div>\n      </section>", "\n" + block + "\n        </div>\n      </section>");
+  assert.notEqual(moved, source);
+  assert.throws(() => assertFirst(moved), assert.AssertionError);
+});

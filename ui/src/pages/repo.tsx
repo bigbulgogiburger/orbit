@@ -1,4 +1,4 @@
-// 저장소 변경 화면 — 결정 카드(계약 v0)를 결정 렌즈 순서로: 왜 지금 → 추천 → 확인된 범위 → 빈틈 → 효력 → 행동.
+// 저장소 변경 화면 — 결정 카드(계약 v0)를 결정 렌즈 순서로: 다음 행동 → 왜 지금 → 추천 → 확인된 범위 → 빈틈 → 효력.
 // 답은 "접수"일 뿐이고 "적용"해야 효력이 생긴다. 화면을 그린 뒤 변경이 바뀌면 서버가 본 화면 해시로 거절한다.
 import { useState } from "react";
 import { ArrowRight, Bot, ChevronDown, CircleCheck, FlaskConical, GitCommitHorizontal, Lightbulb, ScanEye, ShieldAlert, Sparkles } from "lucide-react";
@@ -188,6 +188,37 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
       <section className="surface relative overflow-hidden" aria-label="결정 카드">
         <div aria-hidden="true" className="bg-brand absolute inset-x-0 top-0 h-1" />
         <div className="space-y-5 p-5 sm:p-7">
+          {(needIssue(st) || applyTarget !== null) && (
+            <div className="flex items-center justify-start gap-2">
+              {needIssue(st) && (
+                <ActionButton
+                  className="rounded-full px-5"
+                  onAct={() => post<{ kind: string; version: number }>(`${base}/card/issue`, { renew: latest !== undefined, ...range })}
+                  ok={(r) => `카드 v${r.version} ${r.kind === "same" ? "(같은 근거 — 그대로)" : "발급"}`}
+                  after={refresh}
+                >
+                  {latest === undefined ? "결정 카드 받기" : "새 카드 받기"}
+                </ActionButton>
+              )}
+              {applyTarget !== null && (
+                <ActionButton
+                  className="rounded-full px-6"
+                  freeze={() => gitApplyTargetOf(c.cardId, latest)}
+                  changed={(f) => changedSince(f, gitApplyTargetOf(c.cardId, latest))}
+                  onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : post<{ already: boolean }>(`${base}/card/apply`, { ...gitApplyBody(f), ...range }))}
+                  confirmTitle="이 답을 적용할까요?"
+                  confirm={gitApplyText(applyTarget)}
+                  confirmLabel="적용"
+                  danger={applyTarget.answer === "reject"}
+                  ok={(r) => (r.already ? "이미 적용돼 있었어요" : "적용했어요 — 이제 효력이 있어요")}
+                  after={refresh}
+                >
+                  적용
+                </ActionButton>
+              )}
+            </div>
+          )}
+
           <div className="flex items-start gap-3">
             {lead ? <Mascot seed={lead.id} mood={dir.moodOf(lead)} size={44} /> : <Mascot seed="orbit" system size={44} />}
             <div className="min-w-0 flex-1">
@@ -317,37 +348,6 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
                   {answerButton(o)}
                 </div>
               ))}
-            </div>
-          )}
-
-          {(needIssue(st) || applyTarget !== null) && (
-            <div className="flex flex-wrap justify-end gap-2 border-t border-border/60 pt-4">
-              {needIssue(st) && (
-                <ActionButton
-                  className="rounded-full px-5"
-                  onAct={() => post<{ kind: string; version: number }>(`${base}/card/issue`, { renew: latest !== undefined, ...range })}
-                  ok={(r) => `카드 v${r.version} ${r.kind === "same" ? "(같은 근거 — 그대로)" : "발급"}`}
-                  after={refresh}
-                >
-                  {latest === undefined ? "결정 카드 받기" : "새 카드 받기"}
-                </ActionButton>
-              )}
-              {applyTarget !== null && (
-                <ActionButton
-                  className="rounded-full px-6"
-                  freeze={() => gitApplyTargetOf(c.cardId, latest)}
-                  changed={(f) => changedSince(f, gitApplyTargetOf(c.cardId, latest))}
-                  onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : post<{ already: boolean }>(`${base}/card/apply`, { ...gitApplyBody(f), ...range }))}
-                  confirmTitle="이 답을 적용할까요?"
-                  confirm={gitApplyText(applyTarget)}
-                  confirmLabel="적용"
-                  danger={applyTarget.answer === "reject"}
-                  ok={(r) => (r.already ? "이미 적용돼 있었어요" : "적용했어요 — 이제 효력이 있어요")}
-                  after={refresh}
-                >
-                  적용
-                </ActionButton>
-              )}
             </div>
           )}
         </div>
