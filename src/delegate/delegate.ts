@@ -141,6 +141,8 @@ export type DelegateInput = {
   /** 사람이 본 일감 version — 다르면 거절(본 것과 다른 일을 맡기지 않게). */
   seenVersion?: number;
   approvalId?: string | null;
+  /** 자동 집기가 시작한 run의 종료를 돌려줄 wake(core/hooks의 일꾼 요청). */
+  wakeId?: string;
 };
 
 export type DelegateOutcome = { runId: string; status: RunStatus; outcome: string; hold: string | null; workStatus: WorkStatus | null; refs: RunRefs };
@@ -204,14 +206,14 @@ export function beginDelegate(app: App, i: DelegateInput): Started {
     const v = getWork(app, w0.id).version;
     if (v !== w0.version) throw new OrbitError("CONFLICT", "본 뒤에 일감이 바뀌었다 — 새로 읽고 다시 맡기세요", { version: v });
     if (getAgent(app, agent.id).version !== agent.version) throw new OrbitError("CONFLICT", "그 사이 담당 에이전트 설정이 바뀌었다 — 다시 맡기세요");
-    const refs: RunRefs = { repoRoot: repo.root, base, branch, trigger: i.trigger, notSandbox: true, ...(i.approvalId ? { approvalId: i.approvalId } : {}) };
+    const refs: RunRefs = { repoRoot: repo.root, base, branch, trigger: i.trigger, notSandbox: true, ...(i.approvalId ? { approvalId: i.approvalId } : {}), ...(i.trigger === "auto" && i.wakeId ? { wakeId: i.wakeId } : {}) };
     const run = startRun(app, { kind: "delegate", agentId: agent.id, projectId: w.projectId, workItemId: w.id, brain: agent.brain, refs });
     if (!adm.ok) {
       endRun(app, run.id, { status: "held", outcome: `admission:${adm.code}`, error: clean(adm.reason), summary: "입장 검사에서 막혔다 — 일감은 할 일로 남는다" });
       return { run, hold: `${adm.code}: ${adm.reason}` };
     }
     if (checkoutWork(app, w.id, run.id, agent.id) === null) throw new OrbitError("CONFLICT", "이미 누가 집었다");
-    touchRun(app, run.id, { summary: SANDBOX_NOTE });
+    touchRun(app, run.id, { summary: SANDBOX_NOTE, refs: i.trigger === "auto" && i.wakeId ? { workVersion: w.version } : {} });
     audit(app, i.actor, "delegate.start", run.id, { workItemId: w.id, agentId: agent.id, trigger: i.trigger, base, ...(i.reason ? { reason: clean(i.reason, 200) } : {}) });
     return { run, hold: null };
   });
@@ -293,7 +295,7 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
       costUsd: spent.usd,
       costStatus: spent.costStatus,
       sessionKey: br?.sessionKey ?? null,
-      refs: { ...refs, stage: "done", ...(br === null ? {} : { brainOutcome: br.outcome, usageComplete: br.usageComplete && spent.usage !== null }) },
+      refs: { ...refs, stage: "done", retryable: status === "held" && workTo === "todo" && (TEMPORARY.has(br?.outcome ?? "") || outcome === "brain-missing" || outcome === "brain-unavailable" || outcome === "worktree-failed"), ...(br === null ? {} : { brainOutcome: br.outcome, usageComplete: br.usageComplete && spent.usage !== null }) },
     });
     if (status === "succeeded") tell(app, w, c.runId, "info", `후보가 준비됐다: ${w.title}`, `${o.summary}. 결정 카드에서 검사·리뷰를 보고 정하세요.`);
     else tell(app, w, c.runId, "warn", `위임 ${status === "cancelled" ? "멈춤" : "보류"}: ${w.title}`, `${o.summary}${o.error === undefined ? "" : ` — ${o.error}`}`);

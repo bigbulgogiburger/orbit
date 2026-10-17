@@ -144,7 +144,7 @@ export function emitRunEnded(app: App, e: RunEndedEvent): void {
 }
 
 // ── 일꾼(worker) — 하트비트가 "이 일감을 맡겨라" 할 때 부르는 함수(위임 모듈이 등록). 없으면 하트비트는 건너뛰고 이유를 남긴다. ──
-export type WorkerRequest = { agentId: string; workItemId: string; reason: string };
+export type WorkerRequest = { agentId: string; workItemId: string; reason: string; /** 자동 집기의 종료를 원래 wake에 돌려주고, 시작 직전 본 판을 다시 확인한다. */ wakeId?: string; workVersion?: number };
 export type WorkerResult = { runId: string | null; outcome: string; hold?: string };
 type Worker = (app: App, r: WorkerRequest) => Promise<WorkerResult>;
 const workers = new Map<string, Worker>();
