@@ -615,11 +615,12 @@ export function memoryContext(app: App, r: { projectId: string | null; workItemI
   }
   for (const h of handoffs) if (h.latest !== null) parts.push({ title: sourceTitle(h.latest), body: h.latest.body });
   const found = searchMemory(app, { projectId: r.projectId, q: r.query, any: true, limit: MAX_RESULTS, excludeKinds: ["handoff"] });
+  if (found.index === "stale") parts.push({ title: "기억 색인 상태", body: "기억 색인이 낡아 결정 기억을 쓰지 않았다(fts_stale)." });
   if (found.mode === "recent") return parts; // 질의가 비면 관련 기억이 없다 — 아무거나 넣지 않는다
   let n = 0;
   for (const m of found.results) {
     if (n >= topK) break;
-    if (m.kind === "decision" && !decisionStillEffective(app, m.ref)) continue; // 만료·대체·철회된 결정은 다음 작업에 쓰지 않는다(D-020)
+    if (m.kind === "decision" && (found.index === "stale" || !decisionStillEffective(app, m.ref))) continue; // 낡은 색인·만료·대체·철회된 결정은 다음 작업에 쓰지 않는다(#73, D-020)
     parts.push({ title: sourceTitle(m), body: `${m.title}\n${m.body}` });
     n++;
   }
