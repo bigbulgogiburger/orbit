@@ -35,7 +35,7 @@ export function safeRev(v: unknown): string | undefined {
 }
 
 function ctxOf(app: App, path: string, head?: string, base?: string): RepoContext {
-  const r = readContext({ repoDir: path, home: app.home, head, base });
+  const r = readContext({ repoDir: path, home: app.home, head, base, includeDiff: true });
   if (!r.ok) throw new OrbitError(r.code === "NOT_APPROVED" ? "FORBIDDEN" : "BAD_INPUT", r.message);
   return r.ctx;
 }

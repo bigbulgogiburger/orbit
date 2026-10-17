@@ -1,7 +1,7 @@
 // 지금 어느 저장소·어느 커밋을 보고 있는지 git 에서 읽는다. 승인한 repo 가 아니면 여기서 거절한다.
 import { basename } from "node:path";
 import type { Current, RepoIdentity } from "../contract/types.ts";
-import { type GitError, commonDir, defaultBase, patchIdOf, resolveCommit, rootCommit, toplevel, treeOf, tryGit } from "./git.ts";
+import { type GitError, commonDir, defaultBase, diffOf, patchIdOf, resolveCommit, rootCommit, toplevel, treeOf, tryGit } from "./git.ts";
 import { type PolicyResolution, resolvePolicy } from "./policy.ts";
 import { type ApprovedRepo, findApproved, identityOf, readConfig } from "./repos.ts";
 import { type Store, storeFor } from "./store.ts";
@@ -21,11 +21,13 @@ export type RepoContext = {
   /** 위 경우 true — head 가 곧 base 라서 head 의 정책을 "보호된 base 정책"으로 믿을 수 없다. */
   baseFallback: boolean;
   patchId: string;
+  /** 같은 계산의 카드/리뷰 지문에만 넘기는 고정 OID diff. 요청 사이에는 보관하지 않는다. */
+  diff?: string | null;
 };
 
 export type ContextResult = { ok: true; ctx: RepoContext } | { ok: false; code: ContextCode; message: string };
 
-export type ContextOptions = { repoDir: string; home: string; base?: string; head?: string };
+export type ContextOptions = { repoDir: string; home: string; base?: string; head?: string; includeDiff?: boolean };
 
 export function readContext(opts: ContextOptions): ContextResult {
   let top: string;
@@ -64,11 +66,13 @@ export function readContext(opts: ContextOptions): ContextResult {
     if (found === null) baseNote = "기본 base(main·master)를 못 찾아 head 를 base 로 썼다";
     baseFallback = found === null;
   }
+  const store = storeFor(commonDir(top));
+  const diff = diffOf(top, baseCommit, headCommit);
   return {
     ok: true,
     ctx: {
       top,
-      store: storeFor(commonDir(top)),
+      store,
       approved,
       repo: identityOf(approved),
       headCommit,
@@ -76,7 +80,8 @@ export function readContext(opts: ContextOptions): ContextResult {
       baseCommit,
       baseNote,
       baseFallback,
-      patchId: patchIdOf(top, baseCommit, headCommit),
+      patchId: patchIdOf(top, baseCommit, headCommit, diff),
+      ...(opts.includeDiff === true ? { diff } : {}),
     },
   };
 }

@@ -210,10 +210,9 @@ export function blobText(cwd: string, oid: string): string {
 }
 
 /** base..head diff 의 patch-id. 공백 차이를 지우지 않는다(`--verbatim`). 비어 있으면 "unknown". 외부 diff·textconv 프로그램은 쓰지 않는다. */
-export function patchIdOf(cwd: string, base: string, head: string): string {
-  const diff = tryGit(cwd, ["diff", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", base, head]);
-  if (diff.status !== 0 || diff.stdout === "") return "unknown";
-  const r = tryGit(cwd, ["patch-id", "--verbatim"], { input: diff.stdout });
+export function patchIdOf(cwd: string, base: string, head: string, diff: string | null = diffOf(cwd, base, head)): string {
+  if (diff === null || diff === "") return "unknown";
+  const r = tryGit(cwd, ["patch-id", "--verbatim"], { input: diff });
   const id = r.status === 0 ? r.stdout.trim().split(/\s+/)[0] : undefined;
   return id !== undefined && id !== "" ? id : "unknown";
 }

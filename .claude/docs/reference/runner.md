@@ -59,6 +59,8 @@ graph LR
 | `cli/common.ts` | CLI 공용 `EXIT`·`Io`(`interactive`)·`parseArgs`·`UsageError` |
 | `cli/card.ts` | `orbit card issue·show·list·answer·apply` |
 
+- 카드·게이트의 한 계산 안에서는 처음 해석한 OID와 diff를 patch-id·리뷰 지문에 공유한다(`includeDiff`). 요청 사이의 ref·HEAD·승인 설정·판정 캐시는 없고, 접수·적용·병합 직전 재검증은 각각 새로 읽는다(ORB-79).
+
 ## 핵심 패턴
 영수증 결과는 기본 `"failed"` 이고, 증거가 명시적으로 갖춰질 때만 `"passed"` 가 된다(D8 이 이 줄을 바꿔 테스트가 잡는지 본다):
 ```ts
