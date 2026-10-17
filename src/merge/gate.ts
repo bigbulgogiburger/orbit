@@ -175,7 +175,7 @@ export function readRange(app: App, req: GateRequest): { range: Range | null; to
     if (base === null) blockers.push({ code: "NO_BASE", message: "대상 가지와 head 의 공통 조상이 없다 — base 를 알려 주세요" });
   }
   if (blockers.length > 0 || targetTip === null || head === null || base === null) return { range: null, top, targetRef, blockers, head, base };
-  const read = readContext({ repoDir: top, home: app.home, head, base });
+  const read = readContext({ repoDir: top, home: app.home, head, base, includeDiff: true });
   if (!read.ok) return { range: null, top, targetRef, blockers: [{ code: read.code, message: read.message }], head, base };
   if (!roots.includes(read.ctx.repo.rootCommit)) throw new OrbitError("NOT_FOUND", "이 프로젝트에 붙은 저장소가 아니다");
   return { range: { top, ctx: read.ctx, targetRef, targetTip }, top, targetRef, blockers: [], head, base };
@@ -250,7 +250,7 @@ export function judgeGate(app: App, req: GateRequest): { gate: GateResult; range
       if (req.agent !== undefined) throw new OrbitError("BAD_INPUT", `모르는 에이전트: ${req.agent}`);
       notes.push("기본 리뷰 에이전트를 찾지 못해 AI 리뷰를 최신이라 볼 수 없다");
     } else {
-      const rc = reviewCurrent(ctx, profile);
+      const rc = reviewCurrent(ctx, profile, ctx.diff);
       diffFingerprint = rc.diffFingerprint;
       instructionsFingerprint = rc.instructionsFingerprint;
     }

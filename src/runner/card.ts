@@ -75,7 +75,7 @@ export function assessCard(ctx: RepoContext, home: string, agentName?: string): 
   try {
     const profile = pickAgent(loadAgents(home), agentName);
     if (profile !== undefined) {
-      const cur = reviewCurrent(ctx, profile);
+      const cur = reviewCurrent(ctx, profile, ctx.diff);
       // 머지 게이트·CLI 와 같은 기준 — 맞는 리뷰 전부에 사람의 처리(고쳤음·수용)를 겹쳐 센다. 앞선 필수 지적을 깨끗한 새 리뷰가 가리지 못하고, 처리한 지적을 열림으로 세지 않는다.
       const s = liveReviewStatusOf(withResolutions(reviews.reviews, resolutions.items), cur);
       aiView = {
