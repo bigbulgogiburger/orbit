@@ -8,6 +8,32 @@ import { orgApp } from "../org/helpers.ts";
 // 등록부는 모듈 전역이다(이 파일은 따로 된 프로세스에서 돈다). 시험마다 다른 이름을 쓰고, 등록 순서대로 쌓인다는 점을 이용한다.
 const app = orgApp();
 
+for (const missing of ["estop", "unattended"] as const) {
+  test(`reject: ${missing} 만 빠져도 필요한 일 종류는 ADMISSION_MISSING 으로 막힌다`, async () => {
+    // 등록부를 따로 만들어 기존 시험의 등록 순서와 서로 섞이지 않게 한다.
+    const isolated: typeof import("../../src/core/hooks.ts") = await import(new URL(`../../src/core/hooks.ts?missing=${missing}`, import.meta.url).href);
+    const called: string[] = [];
+    for (const name of ["estop", "unattended", "budget"]) {
+      if (name !== missing) isolated.registerAdmission(name, () => (called.push(name), { ok: true }));
+      assert.equal(isolated.hasAdmission(name), name !== missing, `${name} 등록 여부`);
+    }
+    for (const kind of ["delegate", "watch", "routine", "review"] as const) {
+      for (const trigger of ["human", "auto"] as const) {
+        called.length = 0;
+        const result = isolated.admit(app, { kind, trigger, agentId: null, projectId: null });
+        if (missing === "unattended" && kind === "review") {
+          // 리뷰에는 unattended 가 필수가 아니다. 다른 두 검사는 실제로 돈다.
+          assert.deepEqual(result, { ok: true }, `${kind}/${trigger}`);
+          assert.deepEqual(called, ["estop", "budget"]);
+        } else {
+          assert.deepEqual(result, { ok: false, code: "ADMISSION_MISSING", reason: `필수 입장 검사가 없다: ${missing} — 그 기능이 붙기 전에는 시작하지 않는다` }, `${kind}/${trigger}`);
+          assert.deepEqual(called, [], "누락을 확인한 뒤에는 나머지 검사도 시작하지 않는다");
+        }
+      }
+    }
+  });
+}
+
 test("reject: 일 종류의 필수 입장 검사(estop·unattended·budget)가 하나라도 등록되지 않았으면 통과가 아니라 막힘이다", () => {
   const none = admit(app, { kind: "delegate", trigger: "human", agentId: null, projectId: null });
   assert.equal(none.ok, false);
