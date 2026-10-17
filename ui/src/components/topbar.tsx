@@ -44,7 +44,7 @@ function LivePill() {
           aria-live="polite"
           tabIndex={0}
           className={cn(
-            "inline-flex h-8 items-center gap-2 rounded-full px-3 text-xs font-semibold transition-colors",
+            "inline-flex h-8 shrink-0 items-center gap-2 rounded-full px-3 text-xs font-semibold whitespace-nowrap transition-colors",
             on ? "bg-ok-soft text-ok" : "bg-warn-soft text-warn",
           )}
         >
@@ -136,7 +136,7 @@ export function Topbar({ title }: { title: string }) {
         aria-label="찾기와 명령 열기"
       >
         <Search className="size-4" />
-        <span className="flex-1 text-left">찾기 · 이동 · 명령</span>
+        <span className="min-w-0 flex-1 truncate text-left">찾기 · 이동 · 명령</span>
         <Kbd>{isMac ? "⌘" : "Ctrl"} K</Kbd>
       </button>
       <Button variant="ghost" size="icon-sm" className="rounded-full md:hidden" aria-label="찾기와 명령 열기" onClick={() => paletteStore.set(true)}>

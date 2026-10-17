@@ -239,6 +239,9 @@ function streamEvents(app: App, req: IncomingMessage, res: ServerResponse): void
   res.write("retry: 3000\n\n");
   const last = Number(req.headers["last-event-id"] ?? NaN);
   let seq = Number.isInteger(last) && last >= 0 ? last : app.bus.lastSeq();
+  // 지금 위치를 먼저 알린다 — 데이터 없는 id 줄도 브라우저의 마지막 id 가 된다(HTML SSE 처리 규칙). 아무 변경도 받기 전에 끊겨도
+  // 다시 붙을 때 Last-Event-ID 로 이 위치부터 놓친 변경을 받는다(#65, UAT24 실측: 없으면 "지금"부터 흘려 끊긴 동안의 변경을 놓쳤다).
+  res.write(`id: ${seq}\n\n`);
   let off = (): void => {};
   let poll: NodeJS.Timeout | undefined;
   let ping: NodeJS.Timeout | undefined;

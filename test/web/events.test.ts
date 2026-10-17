@@ -83,6 +83,31 @@ test("SSE: Last-Event-ID 없이(또는 숫자가 아니거나 음수면) 지난 
   }
 });
 
+test("SSE(#65): 열자마자 데이터 없는 id 줄로 지금 위치를 알린다 — 아무 변경도 받기 전에 끊겨도 그 id 로 다시 붙으면 끊긴 동안의 변경(다른 프로세스 것 포함)을 받는다", async () => {
+  const { home, app, ws, s } = await world();
+  app.bus.emit("work", { id: "before-open" });
+  const at = app.bus.lastSeq();
+  const st = await sse(ws.port, { cookie: s.cookie });
+  const until = Date.now() + 3000;
+  while (!st.raw().includes(`id: ${at}\n\n`) && Date.now() < until) await new Promise((d) => setTimeout(d, 20));
+  assert.match(st.raw(), new RegExp(`^retry: 3000\\n\\nid: ${at}\\n\\n`), `지금 위치 id 줄이 없다: ${JSON.stringify(st.raw().slice(0, 80))}`);
+  assert.deepEqual(st.events, [], "데이터 없는 id 줄을 변경으로 셌다");
+  st.close();
+  // 끊긴 동안: 이 서버의 Bus 와 다른 프로세스(같은 DB 의 다른 Bus)가 각각 바꿈
+  app.bus.emit("work", { id: "while-away" });
+  const db2 = trackDb(openDb(home));
+  const other = makeApp({ home, db: db2, bus: new Bus(db2) });
+  other.bus.emit("goal", { id: "cli-while-away" });
+  const end = other.bus.lastSeq();
+  const back = await sse(ws.port, { cookie: s.cookie, "last-event-id": String(at) });
+  await back.waitFor((es) => es.some((e) => e.id === end), 4000);
+  assert.deepEqual(
+    back.events.filter((e) => e.id > at).map((e) => e.data.id),
+    ["while-away", "cli-while-away"],
+  );
+  back.close();
+});
+
 test("SSE: Last-Event-ID 0 이면 남아 있는 이벤트 전부를 순서대로(200개 넘게도) 받는다", async () => {
   const { app, ws, s } = await world();
   for (let i = 0; i < 250; i++) app.bus.emit("work", { id: `bulk-${i}` });

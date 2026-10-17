@@ -297,7 +297,7 @@ type BrainProbe = { status: "pass"|"warn"|"fail"; checks: {code; level; message}
 - 세션 없는 API 는 401. 변경 요청은 CSRF 토큰(`x-orbit-csrf`) + Origin + `Sec-Fetch-Site` 검사(403), JSON 이 아닌 본문은 415, 본문 1MB 상한. 세션 쿠키 HttpOnly·SameSite=Strict, 12시간 무활동이면 끝. CSP `default-src 'self'`·`frame-ancestors 'none'`, 외부 요청 0.
 - 첫 진입: `orbit up`/`orbit open` 이 터미널에 한 번 쓰는 로그인 링크를 준다. 세션은 데몬 메모리에만 있다(데몬을 다시 띄우면 다시 연다).
 - **승인 답은 세션 경로로만 받는다.** 웹 답의 사람은 세션의 사람이고(요청 본문의 이름을 믿지 않음), 세션 밖의 길로 승인·거절을 접수하는 API 는 없다.
-- 실시간 갱신: SSE `/api/events` — events 표를 seq 순서로 흘리고, `Last-Event-ID` 가 있으면 그 다음부터 다시 보낸다(C8). 1초마다 다른 프로세스가 쓴 것도 읽는다.
+- 실시간 갱신: SSE `/api/events` — 열자마자 지금 위치(데이터 없는 `id:` 줄)를 알리고, events 표를 seq 순서로 흘리고, `Last-Event-ID` 가 있으면 그 다음부터 다시 보낸다(C8). 아무 변경도 받기 전에 끊겨도 브라우저가 그 위치로 다시 붙는다(#65). 1초마다 다른 프로세스가 쓴 것도 읽는다.
 - 화면: **지금 할 일**(기본 진입 — 결정·적용 대기·빈틈·막힘·알림, D-022 상태 기호) · 프로젝트(담당 에이전트가 "누가 제어 중"을 보이는 머리, 영수증·리뷰·카드·run) · 일감(목록/보드, 목표) · 조직도 · 승인 카드 · 시스템(두뇌 doctor) **[뼈대]** · 예산 [ORB-29] · 기억 검색·스킬 [ORB-30] · 실행 장소 [ORB-33] · 창구 설정 [ORB-32] · SI/SM [ORB-31] · 머지 게이트 [ORB-15].
 - 디자인: v0.4 §8 그대로(비례 글꼴 본문·고정폭은 숫자/해시만, 색+글자+기호, 다크 모드 OS 추종, reduced-motion).
 
