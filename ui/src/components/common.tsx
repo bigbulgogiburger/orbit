@@ -1,6 +1,6 @@
 // 화면 공통 부품 — id 칩·상대 시각·상태 뱃지·머리말·카드 칸·빈 화면·오류·skeleton·행동 버튼(확인 대화상자).
 // 규칙: 서버에서 온 글은 React 텍스트로만 넣는다(HTML 로 해석하지 않는다).
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { Check, Copy, Loader2, RotateCw } from "lucide-react";
 import {
@@ -236,6 +236,47 @@ export function PageSkeleton() {
   );
 }
 
+let actionSequence = 0, inputSeq = 0, inputInstalled = false, restoring = false;
+
+function installActionInput() {
+  if (inputInstalled) return;
+  inputInstalled = true;
+  const count = (event: Event) => {
+    if ((restoring && event.type === "focusin") || (event.target as HTMLElement | null)?.closest?.('[role="alertdialog"]')?.getAttribute("data-state") === "open") return;
+    inputSeq++;
+  };
+  for (const type of ["pointerdown", "keydown", "focusin"]) document.addEventListener(type, count, true);
+}
+
+/** 누른 순간의 줄·카드와 입력 번호를 기억하고, 세 복원 경로에 같은 조건을 적용한다. */
+function actionFocusReturn(button: HTMLButtonElement, action: number, startSeq: number) {
+  const regions = "section, article, [role='region'], [role='dialog'], .surface, main";
+  const scopes = [button.parentElement, button.parentElement?.closest<HTMLElement>(regions)];
+  return (closing?: HTMLElement) => {
+    const active = document.activeElement;
+    if (action !== actionSequence || inputSeq !== startSeq || (active && active !== document.body && !closing?.contains(active))) return;
+    const focus = (el: HTMLElement) => {
+      if (!el.isConnected || el.matches(':disabled') || (el !== button && el.matches('[aria-disabled="true"]')) || el.closest('[inert], [hidden], [aria-hidden="true"]') || el.getClientRects().length === 0) return false;
+      restoring = true;
+      try { el.focus({ preventScroll: true }); } finally { restoring = false; }
+      return document.activeElement === el;
+    };
+    if (focus(button)) return;
+    for (const scope of scopes) {
+      if (!scope?.isConnected) continue;
+      for (const candidate of scope.querySelectorAll<HTMLButtonElement>("button")) if (focus(candidate)) return;
+      if (scope.matches(regions)) {
+        const heading = scope.querySelector<HTMLElement>("h1, h2, h3, [role='heading']") ?? scope;
+        const tabIndex = heading.getAttribute("tabindex");
+        const reset = () => tabIndex === null ? heading.removeAttribute("tabindex") : heading.setAttribute("tabindex", tabIndex);
+        heading.setAttribute("tabindex", "-1");
+        if (focus(heading)) { heading.addEventListener("blur", reset, { once: true }); return; }
+        reset();
+      }
+    }
+  };
+}
+
 /**
  * 누르는 동안 막고, 오류는 토스트로. confirm 이 있으면 먼저 확인 대화상자. 성공하면 after(결과).
  * freeze 가 있으면 확인창을 여는 순간의 값을 얼려 onAct 에 그 값만 넘긴다(열린 사이 화면이 갱신돼도).
@@ -274,12 +315,20 @@ export function ActionButton<T, F = undefined>({
   className?: string;
   danger?: boolean;
 }) {
+  installActionInput();
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [frozen, setFrozen] = useState<{ v: F } | null>(null);
+  const returnFocus = useRef<ReturnType<typeof actionFocusReturn> | null>(null);
+  useLayoutEffect(() => () => {
+    const restore = returnFocus.current;
+    returnFocus.current = null;
+    if (restore) requestAnimationFrame(() => restore());
+  }, []);
   const take = (): F => (freeze ? freeze() : (undefined as F));
   const stale = frozen !== null && changed !== undefined && changed(frozen.v);
   const run = async (v: F) => {
+    const restore = returnFocus.current;
     setBusy(true);
     try {
       const r = await onAct(v);
@@ -289,6 +338,8 @@ export function ActionButton<T, F = undefined>({
       toast(e instanceof Error ? e.message : String(e), "bad");
     } finally {
       setBusy(false);
+      // after 의 화면 갱신이 반영된 다음 프레임에 복원한다(숫자 지연 없음).
+      if (restore) requestAnimationFrame(() => restore());
     }
   };
   return (
@@ -297,11 +348,14 @@ export function ActionButton<T, F = undefined>({
         type="button"
         variant={variant}
         size={size}
-        disabled={disabled || busy}
+        disabled={disabled}
+        aria-disabled={busy || undefined}
         title={title}
-        className={className}
+        className={cn("aria-disabled:pointer-events-none aria-disabled:opacity-50", className)}
         aria-busy={busy || undefined}
-        onClick={() => {
+        onClick={(e) => {
+          if (busy || disabled) return;
+          returnFocus.current = actionFocusReturn(e.currentTarget, ++actionSequence, inputSeq);
           if (!confirm) return void run(take());
           setFrozen({ v: take() });
           setAsking(true);
@@ -318,7 +372,10 @@ export function ActionButton<T, F = undefined>({
             if (!o) setFrozen(null);
           }}
         >
-          <AlertDialogContent>
+          <AlertDialogContent onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            returnFocus.current?.(e.target as HTMLElement);
+          }}>
             <AlertDialogHeader>
               <AlertDialogTitle>{confirmTitle ?? "확인해 주세요"}</AlertDialogTitle>
               <AlertDialogDescription className="text-pretty">{confirm}</AlertDialogDescription>
