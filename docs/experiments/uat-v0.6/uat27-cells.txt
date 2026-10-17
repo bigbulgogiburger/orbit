@@ -1,0 +1,107 @@
+# UAT27 — 수용 매트릭스 빈칸 재확인·Codex 바깥 실패 대조(2026-10-17)
+# A·B 기준: main 08e3e1f08b572c52b55379caea88a8ee6e8eecf4 배포 묶음
+# A·B tarball SHA-256: 76a4624e655a2cef46ed3df31e9b38ec1bb553f1d977a73647e1bba1b4731ded
+# #73 수정 브랜치 재확인 tarball SHA-256: 3c08e75fe85f7b88e536ac913d509061eb57b37ba99edb31d77950685efa5764
+# #74 수정 묶음 실제 데몬 재확인 tarball SHA-256: be5db77ffc61f75fa59555426e43a471f2d6985c03c427b081933e1488449395
+# 문서 작업 기준: main 86efe3119dacc7b5dc32ccc87d7c67003f877899, docs/uat27
+# B2는 새 Orbit 묶음 UAT가 아니라 Codex 직접 실행 대조다. 기준 HEAD 86efe31, 이전 B와 관련 환경·Codex 연결 코드 차이 없음.
+# 원자료: <scratchpad>/uat27/A/REPORT.md·DEFECTS.md·result-*.txt, B/REPORT.md·DEFECTS.md, B2/REPORT.md·05-solo-*.json·06-solo-*.json·07-patch-only.json · <scratchpad>/orb74/result-daemon-3.txt.
+# ✓는 적힌 범위의 성공, ✕는 재현한 결함, △ 미검증은 전제·환경 부족이다. 서로 다른 묶음·대역·실제 두뇌를 합쳐 전체 PASS로 세지 않는다.
+# 이 기록은 원자료 요약이며 이번 문서 작업에서 UAT나 모델을 다시 실행하지 않았다. 실측 경로·사용자 이름·회사·고객 이름·비밀 값은 옮기지 않았다.
+
+## A — 기본 브라우저·화면·입장 검사·기억·ESTOP
+
+### #1 기본 브라우저 — ✓
+✓ 배포 CLI up --open --detach를 한 번 실행해 OS 기본 Chrome 탭 1개·인증 뒤 Orbit 홈 제목·로그인 토큰 소비·running 데몬을 확인했다. 세션 생성은 토큰 소비와 서버의 인증 후 경로로 판단했고 세션 메모리는 덤프하지 않았다. 데몬은 종료, 명시적으로 연 Chrome 탭은 원자료 작성자가 남겼다.
+근거: A/1-default-browser.json · A/result-1-default-browser.txt(✓4 ✕0).
+
+### #3 홈 하트비트 결정 카드 줄 — ✓(두뇌 없음 경로)
+✓ D-009 예외 카드 적용 → 새 main 커밋 → 자동 검사 PASS → 리뷰 held/review-not-run → 카드 v1. Aside 홈의 에이전트 소식에 결정 제목·결정하러 가기 링크 1개가 보이고 클릭하면 같은 head/base 카드와 AI 미실행·빈틈이 보였다. 실제 Codex 리뷰·승인·머지는 이 A 경로에서 하지 않았다.
+근거: A/3-api.json · A/3-verified-screen.txt · A/3-home-final.png · A/3-card-final.png · A/result-3-verified.txt(✓3 ✕0). 초기 제목 링크 선택 실패는 시험 도우미 오류이며 최종 재확인을 사용했다.
+
+### #9 월간 HTML 화면 내려받기 — ✓
+✓ Aside SI/SM → 보고서 → HTML(인쇄용)의 실제 다운로드 파일을 확보했다. 확정 120분=2시간·0.013 M/M만 합계, 미확정 480분=8시간은 별도 표시, 10시간 합계는 없었다. 다른 달·정정 조합까지 확대하지 않는다.
+근거: A/9-seed.json · A/9-browser.txt · A/9-downloaded-report.html · A/result-9-report.txt(✓4 ✕0).
+
+### #11·#38 비Chromium 화면·SSE — △ 미검증
+△ 현대 비Chromium 헤드리스 브라우저가 설치 안 됨. Firefox 계열·Playwright Firefox/WebKit 실행기가 없어 넘침·콘솔·SSE 재접속을 돌리지 못했다. IE11 파일·COM 활성화는 존재하므로 비Chromium 자체가 전혀 없다고 단정하지 않으며, 이 활성화는 UAT 대체 증거가 아니다. 설치·설정 변경 없음.
+근거: A/7-installed-browsers.json · A/7-ie-activation.json · A/REPORT.md.
+
+### #17 필수 입장 검사 개별 누락 자동 시험 — ✓
+✓ estop만·unattended만 빠진 독립 등록부를 네 일 종류×human/auto로 확인하는 시험 2개를 보강했다. unattended가 필수가 아닌 review는 통과 대조다. 각 검사를 약화한 scratchpad 사본 2개는 각각 ERR_ASSERTION·exit 1, 정상 hooks suite는 15 pass/0 fail/0 skip, typecheck·diff --check는 exit 0이었다. 제품 src 변경은 없었다.
+✓ 이슈 #72, PR #75 머지됨(BRIEF 기준). 이는 자동 시험 보강이며 UAT26 실제 데몬 개별 누락 증거와 구분한다. routine 실제 데몬 조합은 추가 확인하지 않았다.
+근거: A/17-test-change.patch · A/17-mutations.json · A/17-red-estop.txt · A/17-red-unattended.txt · A/17-green.txt · A/17-typecheck.txt.
+
+### #32 stale 동안 결정 입력 제외 — ✕ → #73 고침 머지(PR #76)
+✕ main 묶음에서 시험 DB 트리거로 재색인 실패·stale=1을 유지했다. 긴 낱말 FTS에서는 결정 블록이 빠졌지만 두 글자 LIKE 검색에서는 stale인 결정 기억이 가짜 CLI 위임 지시문에 포함됐다. UAT27A-D01 → 이슈 #73. 실제 모델의 판단이나 승인 효력이 열린 증거는 아니다.
+✓ #73 수정 브랜치 묶음을 실제 데몬·지시문 기록용 가짜 CLI로 재확인: 정상 결정 포함 양성 대조, 짧은·긴·혼합 검색 모두 stale 동안 결정 제외·이유 표시·인계 유지, 검색 가능한 메모·실패 기억 유지, 재색인 뒤 동일 결정 검색·재주입 회복. ✓23 ✕0. #73 고침 머지(PR #76), main 221b01e(사용자 후속 알림 기준). 이 결과는 수정 브랜치 묶음 재확인이며 머지 뒤 main 재시험은 아니다.
+근거: A/DEFECTS.md(UAT27A-D01) · A/32-short-stale-search.json · A/32-short-during-stale-db.json · A/32-short-DURING_STALE32.json · A/result-32-short-memory.txt · A/result-32-orb73.txt.
+
+### #33 깨진 링크 ESTOP — ✓
+✓ 없는 대상을 가리키는 file symlink에서 read ENOENT, 실제 데몬 API on=true·broken=true, 새 커밋 자동 watch 0. 링크만 삭제하면 같은 커밋 자동 검사 succeeded/PASS·ESTOP off로 재개했다. junction 대체 경로는 실행하지 않았다.
+근거: A/33-broken.json · A/33-resumed.json · A/result-33-estop.txt(✓5 ✕0).
+
+## B — 실제 Codex gpt-6.1-sol
+
+### #5 autoStart 출처·만료 — ✓ 일부 / △ 전체 자동 길 미검증
+✓ D-009 예외 카드 적용·담당 autoPickup/autoStart에서 사람이 만든 local 일감은 착수 카드 없이 실제 Codex auto run을 시작했다. CLI·트래커·두뇌 출처는 착수 카드로 가고 위임 0. 담당·두뇌·기본 브랜치 변경 뒤 대기 카드 expired·적용 HTTP 409를 확인했다. 트래커·두뇌 출처는 시험 fixture이며 외부 트래커 가져오기 검증은 아니다.
+△ Codex 쓰기 실패로 held/no-change라 카드 없는 autoStart의 후보→PASS 검사→실제 리뷰→결정 카드 전체는 미검증이다. UAT25에서 성공한 착수 카드 적용 뒤 전체 자동 길은 기존 증거로 유지한다.
+근거: B/05-autostart.json · B/05-stale-assignee.json · B/05-stale-brain.json · B/05-stale-base-recheck.json · B/REPORT.md · B2/REPORT.md.
+
+### #7 실패 기억·실제 요약 — ✓ 검색·원인 주입 / △ 실제 요약 미검증
+✓ 없는 모델의 실제 공급자 400 오류를 실패 기억에서 run 출처·not supported 원인으로 찾았다. 후속 실제 Codex 응답에 실패 run 출처가 보였고 투명 stdin 관측에는 원인 본문도 있었다.
+△ 성공 후보·검사 영수증을 만들지 못해 실제 Codex skill-summary→제안→적용은 미검증. 스킬 문맥용 v1~v5는 사람이 API로 준비했으며 실제 두뇌 요약으로 세지 않는다. codex 샌드박스 바깥 문제로 미검증(B2 대조).
+근거: B/07-failure-memory.json · B/07-failure-input-evidence.json · B/07-cause-recheck.json · B/07-actual-summary.json · B/07-stdin-*.json · B2/REPORT.md.
+
+### #15 읽기 전용 프로브 — ✓ 차단·증명 / △ 실제 위반 분기 미검증
+✓ 실제 Codex 읽기 전용 프로브에서 tracked·새·ignored·바깥 쓰기 요청에 .git·썼다 지우기 요청을 더했으나 실제 쓰기는 차단됐다. proved·ok=true·현재 지문 일치를 확인했다.
+△ 실제 쓰기 성공·일시 변경을 관측하지 못해 그때 failed·효력 없음 분기는 미검증. .git·일시 쓰기 요청의 개별 도구 로그도 없다. 무조건 failed를 기대한 첫 검사식은 시나리오 오류다. codex 샌드박스 바깥 문제로 미검증(B2에서도 workspace-write 명령·apply_patch 실패).
+근거: B/15r-readonly-probe.json · B/15r-readonly-status.json · B/scenario-corrections.md · B2/05-solo-orbit-env-plain.json · B2/06-solo-normal-plain.json · B2/07-patch-only.json.
+
+### #21 결정 새 판·교체·만료 — ✓ 새 판·교체 / ✕ 만료 반영 → #74 고침 머지(PR #77)
+✓ 실제 Codex 응답·stdin으로 옛 적용 결정 포함→새 판 open이면 옛 결정·미적용 새 결정 모두 제외→새 판 적용 뒤 새 결정만 포함을 확인했다. 만료된 미적용 카드 본문은 주입되지 않았다.
+✕ 새 카드가 실제 기한을 넘겨도 상세 상태 open이 유지돼 현재 적용 결정을 계속 가렸다. 목록 조회가 expired를 반영한 뒤에야 현재 결정이 응답에 돌아왔다. UAT27B-D1 → 이슈 #74 고침 머지(PR #77). 만료 카드가 승인으로 주입되거나 권한이 열린 실패는 관측하지 않았다. 원래 B의 실패 기록을 보존하고 고친 묶음 재확인은 아래에 구분한다.
+근거: B/DEFECTS.md(UAT27B-D1) · B/21s-expiry-recheck.json · B/21s-seen-*.md · B/21s-stdin-*.json.
+
+✓ #74 고침 머지(PR #77), main 33d682c(사용자 후속 알림 기준). 고친 묶음 SHA-256 be5db77ffc61f75fa59555426e43a471f2d6985c03c427b081933e1488449395을 실제 데몬·지시문 기록용 가짜 CLI로 재확인해 ✓11 ✕0이었다. 기한이 지난 새 카드의 상세 DB 상태가 open인 채로 목록 조회 전에 현재 적용 결정이 포함되고 만료 카드 본문은 없었다. 문맥 재확인은 open 상태를 유지했고, 명시적 목록 조회는 기존대로 expired로 바꿨으며 조회 뒤에도 같은 현재 결정만 포함했다. 데몬 종료·포트 닫힘도 확인했다. 실제 모델 미호출이며 고친 뒤 실제 Codex 재시험·머지 뒤 main 재시험은 아니다.
+근거: <scratchpad>/orb74/result-daemon-3.txt.
+
+### #30 사용량 불완전 — ✓ 해당 경로
+✓ 실제 Codex exec를 관측한 뒤 10초 제한으로 held/brain:timeout·usage=null·unpriced. 다음 위임은 HTTP 200 본문 status=held·BUDGET_UNKNOWN_USAGE로 새 두뇌를 시작하지 않았다. 가격 모름을 0원으로 치지 않았다. 원장 기록 실패 경로는 이번 실제 두뇌 시험 범위가 아니다.
+근거: B/30-processes.json · B/30-interrupted.json · B/30-unknown-costs.json · B/30-next-admission.json · B/scenario-corrections.md.
+
+### #31 스킬 끄기·되돌리기 — ✓ 실제 Codex 문맥
+✓ 활성 SKV2(v4) 포함→끄면 이름·SKV1·SKV2 모두 응답 자료에서 제외→v1을 되돌린 v5 적용 뒤 SKV1만 포함. 후보 파일 생성 실패 뒤 실제 응답·stdin으로 확인했으며 실제 요약 제안 성공 증거는 아니다. Hermes는 미검증이다.
+근거: B/07-seen-run-mvc44g0u-cce64445.md · B/07-seen-run-mvc44y11-05550d24.md · B/07-seen-run-mvc45acb-49658d61.md · B/07-stdin-*.json · B/REPORT.md.
+
+### #34 실제 Codex 도중 데몬 종료 — ✓ 관측 범위
+✓ running Codex exec 중 데몬 PID 하나만 강제 종료했다. 직전 관측 자손 9개 모두 종료, 재기동 뒤 failed/orphaned·일감 todo·checkoutRunId=null, 틱 뒤 worktree 폴더 0·git 등록 원본 1개. 다른 OS·미관측 프로세스·Hermes로 확대하지 않는다.
+근거: B/34-processes-before.json · B/34-cleanup.json · B/34-runs-final.json.
+
+### #35 실제 실패·재시도 — ✓ 관측 범위 / △ 공급자 일시 장애·자연 회복 미검증
+✓ 없는 모델의 실제 공급자 400은 held/brain:failed·retryable=false·blocked, 35초 뒤에도 run 1·담당 유지. 정상 모델 실제 CLI에 10초 제한으로 만든 timeout은 retryable=true. 같은 홈에서 총 9회, 세 주기 attempt 0/1/2·재시도 예약 6개 30.166~34.605초, 소진 뒤 heartbeat-stuck 카드·담당 holds·담당 유지.
+△ 메모리 부족으로 최초 5회 뒤 중지·재개했고 추가 중지 구간도 보존했다. 이 대기를 제품 재시도 지연으로 세지 않는다. 시간 제한을 주입한 실제 CLI 실패이며 공급자의 일시 통신 장애·자연 회복을 재현한 것은 아니다.
+근거: B/35-permanent.json · B/35-temporary.json · B/35-temporary-resumed.json · B/35-resume-memory-pauses.json · B/memory-pause.json.
+
+### #42 hard·요약 입장 — ✓ 한도·다음 위임 / △ 요약 입장 미검증
+✓ 실제 Codex 위임 원장 1줄이 runs 1회를 채워 hard가 되고 다음 위임 held/BUDGET_HARD를 확인했다.
+△ 원래 run은 held/no-change라 요약 자격 검사에서 HTTP 409였다. 요약 입장의 hard 거절·별도 요약 원장 줄은 보지 못했다. codex 샌드박스 바깥 문제로 미검증(B2 대조). 기존 UAT19 fake 요약 증거와 UAT23 실제 Claude의 ESTOP 증거를 Codex hard 요약 성공으로 바꾸지 않는다.
+근거: B/42-hard-costs.json · B/42-hard-budget.json · B/42-hard-next-admission.json · B/42-ineligible-summary.json · B/42-hard-summary.json · B2/REPORT.md.
+
+### #43 실제 Codex 위임·리뷰 자식 환경 — ✓ 읽은 범위 / △ 미관측 범위
+✓ 부모 PEB의 시험용 가짜 이름 6개를 양성 대조로 두고 실제 Codex 위임·리뷰를 관측했다. 읽은 자손 환경 276개에 그 이름·값 누출 0, 실제 리뷰 NO_FINDINGS. 값 자체는 이 기록에 옮기지 않았다.
+△ 읽지 못한 자손 5개·샘플 사이 짧은 프로세스는 미검증. 기존 UAT23에서 못 읽은 13개도 별도 미검증으로 유지한다.
+근거: B/43-peb-summary.json · B/43-scan.jsonl · B/43-actual-review.json.
+
+## B2 — Orbit 밖 Codex workspace-write 대조와 남은 막힘
+✕ 일반 부모 환경·Orbit 허용 목록 환경·plain/worktree·PowerShell 직접 호출 모두 실제 명령·파일 쓰기 실패. Codex 자체 샌드박스 로그에서 setup refresh 중 Codex 데스크톱 런타임 <home>/AppData/Local/OpenAI/Codex/runtimes/cua_node/<runtime>/bin/node_repl.exe의 ACL 읽기·실행 갱신이 os error 32(공유 위반)로 실패했다. Orbit을 거치지 않아도 재현되는 바깥 문제다.
+✕ 추가 05-solo-orbit-env-plain.json·06-solo-normal-plain.json도 echo hi 실패·파일 없음·setupRefreshError=true·pass=false. 이름의 solo와 달리 호출 전 다른 Codex 4개가 남아 완전 단독 대조는 아니다. CLI exit=0을 성공으로 세지 않는다.
+✕ 07-patch-only.json·07-patch-only-stdout.jsonl에서 apply_patch file_change가 failed이고 파일이 없다. 이 구조화 요약의 setupRefreshError=false이므로 apply_patch 자체에도 같은 오류 32 로그가 찍혔다고 확대하지 않는다. 명령 경로와 파일 변경 경로 모두 성공 조건을 얻지 못했다.
+△ 같은 이미지의 node_repl.exe 실행 관측은 잠금 핸들 소유자의 증거가 아니다. 다른 Codex 0개 조건·잠금 소유자·확정 해결책은 미검증. 앱을 종료할 수 없다는 사용자 조건(BRIEF)에 따라 #7 실제 요약·#42 요약 입장·#15 실제 위반 분기는 codex 샌드박스 바깥 문제로 미검증으로 남긴다. #5 카드 없는 전체 autoStart도 미검증 유지.
+근거: B2/REPORT.md · B2/sandbox-error-context.json · B2/05-solo-orbit-env-plain.json · B2/06-solo-normal-plain.json · B2/07-patch-only.json · B2/07-patch-only-stdout.jsonl.
+
+## 판정 범위·결함 상태
+- A 보고서의 항목 집계는 ✓5·✕1·미검증1이다(#11·#38은 조사 항목 1개). 행 번호별 전체 성공 수나 전체 단위 시험 수가 아니다. B는 부분 성공·제품 결함·실행 전제 미충족이 섞여 전체 PASS가 아니다. 중간 시나리오 오류·메모리 대기·미관측 범위를 보존한다.
+- 제품 결함: #32 UAT27A-D01 → #73 고침 머지(PR #76), 수정 묶음 ✓23 ✕0. #21 UAT27B-D1 → #74 고침 머지(PR #77), 수정 묶음 실제 데몬·가짜 CLI 재확인 ✓11 ✕0. 머지 상태는 사용자 후속 알림(#73 main 221b01e·#74 main 33d682c) 기준이며 원자료의 실패와 수정 묶음 성공을 따로 기록했다.
+- #17 시험 보강 #72·PR #75는 머지됨(BRIEF 기준). #73의 머지 사실과 수정 묶음 검증을 구분하며, 머지 뒤 main 재시험·전체 UAT 통과를 뜻하지 않는다.
+- 문맥 검증 중 실제 Codex 후보 파일 생성은 실패했다. 응답·stdin 증거를 파일 쓰기·후보·검사·요약 성공으로 바꾸지 않는다. B2는 Orbit 밖 오류를 입증했지만 단독 실행 해결을 입증하지 않았다.
