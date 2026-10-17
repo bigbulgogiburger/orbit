@@ -122,7 +122,7 @@ export function AppSidebar() {
             <SidebarMenuButton size="lg" asChild className="hover:bg-transparent active:bg-transparent">
               <a href="#/" onClick={close} aria-label="Orbit 홈">
                 <OrbitLogo size={32} />
-                <span className="flex min-w-0 flex-col leading-tight">
+                <span className="flex min-w-0 flex-col leading-tight group-data-[collapsible=icon]:hidden">
                   <span className="text-[17px] font-extrabold tracking-tight">Orbit</span>
                   <span className="truncate text-[11px] text-muted-foreground">내 프로젝트를 도는 에이전트들</span>
                 </span>

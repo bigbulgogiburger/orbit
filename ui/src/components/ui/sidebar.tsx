@@ -3,7 +3,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 import { Slot } from "radix-ui"
 
-import { useIsMobile } from "@/hooks/use-mobile"
+import { useIsMobile, useIsNarrow } from "@/hooks/use-mobile"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
@@ -34,6 +34,8 @@ type SidebarContextProps = {
   openMobile: boolean
   setOpenMobile: (open: boolean) => void
   isMobile: boolean
+  /** 태블릿 폭에서 펼친 메뉴 — 본문을 밀지 않고 위에 덮는다. */
+  overlay: boolean
   toggleSidebar: () => void
 }
 
@@ -62,7 +64,10 @@ function SidebarProvider({
   onOpenChange?: (open: boolean) => void
 }) {
   const isMobile = useIsMobile()
+  const isNarrow = useIsNarrow()
   const [openMobile, setOpenMobile] = React.useState(false)
+  // 태블릿 폭에서는 아이콘만 남긴 접힌 메뉴로 시작한다. 거기서 사람이 펼친 것은 이번 화면에만 — 넓은 화면의 저장된 설정을 바꾸지 않는다.
+  const [narrowOpen, setNarrowOpen] = React.useState(false)
 
   // This is the internal state of the sidebar.
   // We use openProp and setOpenProp for control from outside the component.
@@ -74,12 +79,15 @@ function SidebarProvider({
       return defaultOpen
     }
   })
-  const open = openProp ?? _open
+  const open = openProp ?? (isNarrow ? narrowOpen : _open)
   const setOpen = React.useCallback(
     (value: boolean | ((value: boolean) => boolean)) => {
       const openState = typeof value === "function" ? value(open) : value
       if (setOpenProp) {
         setOpenProp(openState)
+      } else if (isNarrow) {
+        setNarrowOpen(openState)
+        return
       } else {
         _setOpen(openState)
       }
@@ -91,7 +99,7 @@ function SidebarProvider({
         /* 저장 못 해도 이번 화면엔 적용 */
       }
     },
-    [setOpenProp, open]
+    [setOpenProp, open, isNarrow]
   )
 
   // Helper to toggle the sidebar.
@@ -118,6 +126,40 @@ function SidebarProvider({
   // We add a state so that we can do data-state="expanded" or "collapsed".
   // This makes it easier to style the sidebar with Tailwind classes.
   const state = open ? "expanded" : "collapsed"
+  const overlay = isNarrow && !isMobile && open
+
+  // 좁은 폭에 들어올 때마다 접힌 메뉴로 시작한다 — 덮은 채 넓혔다 다시 좁혀도 본문을 가리지 않는다.
+  React.useEffect(() => {
+    setNarrowOpen(false)
+  }, [isNarrow])
+
+  // 덮은 메뉴는 Esc·메뉴 링크 누르기·다른 화면으로 이동하면 닫는다(바깥 누르기는 Sidebar 의 가림막).
+  // 덮는 동안 본문은 손이 닿지 않게(inert) 하고 키보드 포커스를 메뉴 안으로 옮긴다 — 닫으면 연 자리로 돌려준다(#65 Codex r1).
+  React.useEffect(() => {
+    if (!overlay) return
+    const close = () => setNarrowOpen(false)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) close() // 위에 뜬 대화상자가 먼저 쓴 Esc 는 넘긴다
+    }
+    const onClick = (e: MouseEvent) => {
+      if (e.target instanceof Element && e.target.closest("a[href]")) close() // 지금 화면 메뉴를 다시 눌러도(해시 그대로) 닫힌다
+    }
+    const inset = document.querySelector<HTMLElement>('[data-slot="sidebar-inset"]')
+    const menu = document.querySelector<HTMLElement>('[data-slot="sidebar-container"]')
+    const back = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    inset?.setAttribute("inert", "")
+    ;(menu?.querySelector<HTMLElement>('[data-active="true"]') ?? menu?.querySelector<HTMLElement>("a[href], button"))?.focus()
+    window.addEventListener("hashchange", close)
+    window.addEventListener("keydown", onKey)
+    menu?.addEventListener("click", onClick)
+    return () => {
+      window.removeEventListener("hashchange", close)
+      window.removeEventListener("keydown", onKey)
+      menu?.removeEventListener("click", onClick)
+      inset?.removeAttribute("inert")
+      back?.focus()
+    }
+  }, [overlay])
 
   const contextValue = React.useMemo<SidebarContextProps>(
     () => ({
@@ -125,11 +167,12 @@ function SidebarProvider({
       open,
       setOpen,
       isMobile,
+      overlay,
       openMobile,
       setOpenMobile,
       toggleSidebar,
     }),
-    [state, open, setOpen, isMobile, openMobile, setOpenMobile, toggleSidebar]
+    [state, open, setOpen, isMobile, overlay, openMobile, setOpenMobile, toggleSidebar]
   )
 
   return (
@@ -168,7 +211,7 @@ function Sidebar({
   variant?: "sidebar" | "floating" | "inset"
   collapsible?: "offcanvas" | "icon" | "none"
 }) {
-  const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+  const { isMobile, state, overlay, setOpen, openMobile, setOpenMobile } = useSidebar()
 
   if (collapsible === "none") {
     return (
@@ -216,6 +259,7 @@ function Sidebar({
       className="group peer hidden text-sidebar-foreground md:block"
       data-state={state}
       data-collapsible={state === "collapsed" ? collapsible : ""}
+      data-overlay={overlay ? "true" : undefined}
       data-variant={variant}
       data-side={side}
       data-slot="sidebar"
@@ -228,15 +272,17 @@ function Sidebar({
           "group-data-[collapsible=offcanvas]:w-0",
           "group-data-[side=right]:rotate-180",
           variant === "floating" || variant === "inset"
-            ? "group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))]"
-            : "group-data-[collapsible=icon]:w-(--sidebar-width-icon)"
+            ? "group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))] group-data-[overlay=true]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))]"
+            : "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[overlay=true]:w-(--sidebar-width-icon)"
         )}
       />
+      {overlay && <div aria-hidden="true" className="fixed inset-0 z-[35] bg-black/30" onClick={() => setOpen(false)} />}
       <div
         data-slot="sidebar-container"
         data-side={side}
         className={cn(
           "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
+          "group-data-[overlay=true]:z-40 group-data-[overlay=true]:bg-sidebar group-data-[overlay=true]:shadow-2xl",
           // Adjust the padding for floating and inset variants.
           variant === "floating" || variant === "inset"
             ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
@@ -313,7 +359,7 @@ function SidebarInset({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-inset"
       className={cn(
-        "relative flex w-full flex-1 flex-col bg-background md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2",
+        "relative flex w-full flex-1 flex-col bg-background md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2 md:peer-data-[variant=inset]:peer-data-[overlay=true]:ml-2",
         className
       )}
       {...props}
@@ -512,6 +558,12 @@ function SidebarMenuButton({
 } & VariantProps<typeof sidebarMenuButtonVariants>) {
   const Comp = asChild ? Slot.Root : "button"
   const { isMobile, state } = useSidebar()
+  // 툴팁은 접힌 메뉴에서만 연다 — 늘 제어형으로 두고, 못 여는 동안 열린 상태를 비운다(펼쳤다 접을 때 옛 툴팁이 다시 뜨지 않게, #65 Codex r2).
+  const canTip = state === "collapsed" && !isMobile
+  const [tipOpen, setTipOpen] = React.useState(false)
+  React.useEffect(() => {
+    if (!canTip) setTipOpen(false)
+  }, [canTip])
 
   const button = (
     <Comp
@@ -534,8 +586,9 @@ function SidebarMenuButton({
     }
   }
 
+  // 펼친 메뉴에서는 툴팁을 열지도 않는다 — 숨긴 채 열린 툴팁이 Esc 를 먼저 먹어 덮는 메뉴가 안 닫혔다(#65).
   return (
-    <Tooltip>
+    <Tooltip open={canTip && tipOpen} onOpenChange={(o) => setTipOpen(canTip && o)}>
       <TooltipTrigger asChild>{button}</TooltipTrigger>
       <TooltipContent
         side="right"
