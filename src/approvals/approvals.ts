@@ -250,6 +250,9 @@ export function listApprovals(app: App, f: { status?: ApprovalStatus[]; projectI
   return all<Record<string, unknown>>(app.db, `SELECT * FROM approvals ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY created_at DESC LIMIT ?`, ...args, limit).map(toApproval);
 }
 
+/** App.now의 ISO 시각으로 답변 기한을 지났는가(정각 포함). 적용된 답의 효력 기한은 아니다. */
+export const approvalDeadlinePassed = (expiresAt: string | null, now: string): boolean => expiresAt !== null && expiresAt <= now;
+
 /** 기한 또는 종류가 명시한 사건의 수명이 끝난 열린·접수 카드를 닫는다. */
 export function sweepExpired(app: App): number {
   ensureApprovals(app);
@@ -319,7 +322,7 @@ export function applyApproval(app: App, id: string, actor: string): Approval {
     if (a.status === "applied") return { a, stale: null };
     if (a.status !== "answered") throw new OrbitError("CONFLICT", a.status === "open" ? "아직 답이 접수되지 않았다" : `적용할 수 없는 상태다(${a.status})${a.expiredReason === null ? "" : `: ${a.expiredReason}`}`);
     // 잠금을 얻은 뒤 기한을 다시 본다 — 덩어리 밖 sweepExpired 와 잠금 사이에 기한이 지났을 수 있다.
-    if (a.expiresAt !== null && a.expiresAt <= app.now().toISOString()) {
+    if (approvalDeadlinePassed(a.expiresAt, app.now().toISOString())) {
       run(app.db, "UPDATE approvals SET status = 'expired', expired_reason = 'deadline' WHERE id = ? AND status = 'answered'", a.id);
       audit(app, actor, "approval.expire", a.id, { reason: "deadline" });
       app.bus.emit("approval", { id: a.id, projectId: a.projectId ?? undefined });

@@ -6,7 +6,7 @@
 //  · 저장 전에 비밀을 가린다. 기억은 두뇌에게 주는 자료일 뿐 결정 입력이 아니다(결정의 효력은 승인 카드가 정한다).
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { type Approval, approvalEffectLive, approvedFor, ensureApprovals, getApproval, kindLabel } from "../approvals/approvals.ts";
+import { type Approval, approvalDeadlinePassed, approvalEffectLive, approvedFor, ensureApprovals, getApproval, kindLabel } from "../approvals/approvals.ts";
 import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { afterCommit, all, migrate, one, run, tx } from "../core/db.ts";
@@ -475,7 +475,7 @@ export function putHandoff(app: App, scope: unknown, id: unknown, i: { body: unk
 
 // ── 결정 기억 — 적용된 승인 카드를 모은다. 넣기 직전에 원본 카드를 다시 본다. ──
 
-/** 이 결정이 지금도 효력이 있는가 — 적용된 승인 · 그 카드의 가장 최근 적용된 승인 · 더 새 판(열림·접수·적용)이 없음 · 카드 밖에서 효과가 풀리지 않음(종류의 effectLive). */
+/** 이 결정이 지금도 효력이 있는가 — 적용된 승인 · 그 카드의 가장 최근 적용된 승인 · 기한 안 미적용/적용된 더 새 판이 없음 · 카드 밖에서 효과가 풀리지 않음(종류의 effectLive). */
 export function decisionStillEffective(app: App, approvalId: string | null): boolean {
   if (approvalId === null) return false;
   let a: Approval;
@@ -486,7 +486,10 @@ export function decisionStillEffective(app: App, approvalId: string | null): boo
   }
   if (a.status !== "applied" || a.answer !== "approve") return false;
   if (approvedFor(app, a.kind, a.subjectKey)?.id !== a.id) return false;
-  if (one(app.db, "SELECT 1 FROM approvals WHERE card_id = ? AND version > ? AND status IN ('open', 'answered', 'applied')", a.cardId, a.version) !== undefined) return false;
+  // 카드·감사·사건을 쓰지 않고 같은 대상의 새 판만 본다. 접수된 승인·거절도 기한 안이면 옛 결정을 가린다(#74).
+  const now = app.now().toISOString();
+  const newer = all<{ status: string; expires_at: string | null }>(app.db, "SELECT status, expires_at FROM approvals WHERE card_id = ? AND version > ? AND status IN ('open', 'answered', 'applied')", a.cardId, a.version);
+  if (newer.some((n) => n.status === "applied" || !approvalDeadlinePassed(n.expires_at, now))) return false;
   return approvalEffectLive(app, a);
 }
 
