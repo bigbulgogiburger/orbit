@@ -171,7 +171,7 @@ registerWorker("delegate", async (app, r) => {
     const w = getWork(app, r.workItemId);
     const src = autoStartSource(app, w);
     if (agent.autoStart && src.ok) {
-      const s = beginDelegate(app, { workItemId: w.id, agentId: agent.id, actor: `agent:${agent.id}`, reason: r.reason, trigger: "auto" });
+      const s = beginDelegate(app, { workItemId: w.id, agentId: agent.id, actor: `agent:${agent.id}`, reason: r.reason, trigger: "auto", wakeId: r.wakeId, seenVersion: r.workVersion });
       return { runId: s.runId, outcome: s.status === "running" ? "started" : "held", ...(s.hold === null ? {} : { hold: s.hold }) };
     }
     // 카드를 낸 것은 막힘(hold)이 아니라 사람의 결정을 기다리는 정상 경로다 — 하트비트가 "진척 없음"으로 세지 않게 hold 를 붙이지 않는다.

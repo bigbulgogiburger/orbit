@@ -215,7 +215,7 @@ type BrainProbe = { status: "pass"|"warn"|"fail"; checks: {code; level; message}
   - **`delegate-start` 카드가 묶는 것(Codex 대조 2차 뒤 덧붙임) [ORB-12]**: payload 는 대상 스냅샷 `{agentId, workItemId, workVersion, baseCommit, brain}` 이다(brain = 두뇌 프로필 이름과 그 프로필 지문). 카드 발급 뒤 일감 version·담당 에이전트·두뇌 프로필·base 가 바뀌면 `staleReason` 이 낡음으로 보고 카드는 만료된다. 착수는 그 스냅샷 그대로만 한다.
   - **autoStart 입력 출처 제한(Codex 대조 2차 뒤 덧붙임, D-007 과 맞춤) [ORB-12]**: autoStart 로 카드 없이 착수하는 것은 Orbit 안에서 approver·owner 역할의 사람이 만든 일감(source local, created_by 가 그 사람)만이다. 트래커에서 가져온 일감, 메신저 등 신원 미확인 경로로 들어온 일감, 두뇌가 만든 일감은 autoStart 여도 늘 `delegate-start` 카드를 거친다.
 - 알림: 깨진 기본 브랜치 검사, 멈춘 run(무활동), 만료된 카드, 예산 soft/hard, SLA 임박·위반, 재시도 소진, 무인 실행 건너뜀.
-- 재시도: 일시 실패만 30초 × 2(흔들기는 sha256 결정론), 재시도 직전 최신성 재확인. 소진·진척 없음 연속은 지수 쿨다운 뒤 **결정 카드로 사람에게**. 담당을 자동으로 바꾸지 않는다.
+- 재시도: 일시 실패만 30초 × 2(흔들기는 sha256 결정론), 재시도 직전 최신성 재확인. 소진·진척 없음 연속은 지수 쿨다운 뒤 **결정 카드로 사람에게**. 담당을 자동으로 바꾸지 않는다. 자동 착수 위임의 비동기 일시 실패도 같은 규칙을 타며, checkout/finish만으로 오른 일감 판은 새 일로 치지 않고 사람이 고친 판은 새로 집는다(#67). 일시 중단으로 건너뛴 예약은 같은 계보·시도로 재개하고, 모르는 위임 종료는 성공으로 치지 않고 결정 카드로 넘긴다(#67 r1).
 - 정기 점검 루틴: deps(잠금 파일·package.json 낡음, 오프라인 가능 범위), secrets(작업 트리 비밀 스캔), docs(README·CHANGELOG 낡음), custom(정책의 명령 — 코드 실행이므로 무인 실행 조건을 따른다). 결과는 알림 + 필요하면 일감 생성.
 - 재시작: 데몬이 다시 뜨면 주인 없는 run 을 회수한다 **[뼈대]**. 대기 중이던 다음 실행은 한 번만 되살린다.
 

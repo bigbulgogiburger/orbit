@@ -7,11 +7,11 @@ import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { one, run as dbRun, tx } from "../core/db.ts";
 import { OrbitError, optText } from "../core/errors.ts";
-import { admit, externalHeadOf, runTickTasks, workerOf } from "../core/hooks.ts";
+import { admit, externalHeadOf, onRunEnded, runTickTasks, workerOf } from "../core/hooks.ts";
 import { notify } from "../notify/notify.ts";
 import { type Agent, canWork, getAgent, leadOf } from "../org/agents.ts";
 import { type Project, getProject, listProjects } from "../org/projects.ts";
-import { endRun, pidAlive, reapRuns, startRun } from "../org/runs.ts";
+import { endRun, getRun, pidAlive, reapRuns, startRun } from "../org/runs.ts";
 import { createWork, getWork, listWork } from "../org/work.ts";
 import { loadAgents } from "../runner/agents.ts";
 import { resolveCommit, treeOf } from "../runner/git.ts";
@@ -36,6 +36,7 @@ import {
   enqueueWake,
   ensureHeartbeat,
   finishWake,
+  getWake,
   pendingRoutineWake,
   setMeta,
   setWakeRun,
@@ -80,7 +81,7 @@ function say(app: App, i: { projectId: string | null; kind: string; severity: "i
 export type TickResult = { wakeId: string; projectId: string | null; work: WakeWork; status: string; reason: string | null };
 export type TickReport = { at: string; estop: boolean; reaped: number; queued: number; claimed: number; results: TickResult[]; tickTaskErrors: { name: string; error: string }[]; errors: string[] };
 
-type Done = { status: "done" | "failed" | "skipped"; reason: string | null };
+type Done = { status: "done" | "failed" | "skipped" | "claimed"; reason: string | null };
 
 const skip = (app: App, w: Wake, code: string, why?: string): Done => {
   finishWake(app, w.id, "skipped", { skipReason: code, error: why ?? null });
@@ -138,14 +139,25 @@ function heldPickups(app: App, projectId: string, workItemId: string, version: n
   const h = one<{ total: number; n: number; last: string | null }>(
     app.db,
     `SELECT COUNT(*) AS total, COUNT(CASE WHEN outcome LIKE '%:hold' THEN 1 END) AS n, MAX(CASE WHEN outcome LIKE '%:hold' THEN COALESCE(ended_at, at) END) AS last
-       FROM wakes WHERE work = 'pickup' AND project_id = ? AND json_extract(target, '$.workItemId') = ? AND json_extract(target, '$.workVersion') = ?
+       FROM wakes WHERE work = 'pickup' AND project_id = ? AND json_extract(target, '$.workItemId') = ? AND COALESCE(json_extract(target, '$.pickupVersion'), json_extract(target, '$.workVersion')) = ?
         AND (outcome LIKE '%:hold' OR outcome LIKE '%:hold:reset')`,
     projectId, workItemId, version,
   );
   return { total: Number(h?.total ?? 0), n: Number(h?.n ?? 0), last: h?.last ?? null };
 }
 
-function pickupProject(app: App, p: Project, lead: Agent, rep: TickReport): void {
+/** checkout/finish만으로 오른 판은 같은 집기다. 중간에 사람이 고쳤으면 +2가 아니므로 새 판이다(#67). */
+function pickupVersion(app: App, projectId: string, workItemId: string, version: number): number {
+  const prior = one<{ version: number }>(app.db,
+    `SELECT COALESCE(json_extract(w.target, '$.pickupVersion'), json_extract(w.target, '$.workVersion')) AS version
+       FROM wakes w JOIN runs r ON r.id = w.run_id
+      WHERE w.work = 'pickup' AND w.project_id = ? AND r.work_item_id = ? AND r.kind = 'delegate' AND r.status <> 'running'
+        AND json_extract(r.refs, '$.workVersion') = ? AND json_extract(w.target, '$.workVersion') = json_extract(r.refs, '$.workVersion')
+      ORDER BY w.rowid DESC LIMIT 1`, projectId, workItemId, version - 2);
+  return prior !== undefined && Number.isSafeInteger(prior.version) && prior.version > 0 ? prior.version : version;
+}
+
+function pickupProject(app: App, p: Project, lead: Agent, rep: TickReport, lookup: WorkerLookup): void {
   if (!lead.autoPickup) return;
   // 우선순위(P1→P4)·SLA 기한 순(listWork 의 정렬) 중 아무도 안 집었고 담당이 비었거나 이 에이전트인 첫 할 일 하나. 담당을 바꾸지 않는다.
   const pick = listWork(app, { projectId: p.id, status: "todo", limit: 200 }).find((w) => w.checkoutRunId === null && (w.assigneeAgentId === null || w.assigneeAgentId === lead.id));
@@ -153,16 +165,30 @@ function pickupProject(app: App, p: Project, lead: Agent, rep: TickReport): void
   // 막혀(hold) 끝난 집기는 같은 일감·같은 version 이어도 다시 집는다 — 예산·ESTOP·무인 실행 조건이 풀리면 이어지게(Codex r1).
   // 몇 번째 다시인지를 열쇠에 넣어 한 번에 하나만 접수된다. 속도는 프로젝트 막힘 횟수와 따로, 이 일감·version 의 막힘 수로 늘어나는 대기(1분·2분·4분… 최대 6시간)가
   // 조절한다 — 다른 일(정기 점검 성공 등)이 프로젝트 막힘 횟수를 지워도 막힌 집기가 1분마다 되풀이되지 않는다(Codex r2).
-  const h = heldPickups(app, p.id, pick.id, pick.version);
+  const revision = pickupVersion(app, p.id, pick.id, pick.version);
+  const h = heldPickups(app, p.id, pick.id, revision);
   if (h.n > 0 && h.last !== null && Date.parse(h.last) + cooldownMs(h.n) > app.now().getTime()) return;
+  // 실행 전에 쉬어서 건너뛴 집기는 같은 예약을 되살린다. 시도 번호·계보·원래 not_before는 유지한다(#67 r1).
+  const paused = one<{ id: string }>(app.db,
+    `SELECT id FROM wakes WHERE work = 'pickup' AND source IN ('timer', 'retry') AND status = 'skipped'
+      AND project_id = ? AND agent_id = ? AND json_extract(target, '$.workItemId') = ? AND json_extract(target, '$.workVersion') = ?
+      AND (skip_reason IN ('auto_pickup_off', 'agent_unavailable') OR (skip_reason = 'no-worker' AND ?)) ORDER BY rowid DESC LIMIT 1`,
+    p.id, lead.id, pick.id, pick.version, lookup("delegate") !== undefined ? 1 : 0);
+  if (paused !== undefined) {
+    if (dbRun(app.db, "UPDATE wakes SET status = 'queued', skip_reason = NULL, ended_at = NULL, error = NULL WHERE id = ? AND status = 'skipped'", paused.id) === 1) {
+      rep.queued++;
+      app.bus.emit("wake", { id: paused.id, projectId: p.id });
+    }
+    return;
+  }
   const r = enqueueWake(app, {
     agentId: lead.id,
     projectId: p.id,
     source: "timer",
     work: "pickup",
     reason: `할 일 집기: ${pick.title.slice(0, 120)}`,
-    key: ["pickup", p.id, pick.id, String(pick.version), ...(h.total > 0 ? [`again-${h.total}`] : [])],
-    target: { workItemId: pick.id, workVersion: pick.version },
+    key: ["pickup", p.id, pick.id, String(revision), ...(h.total > 0 ? [`again-${h.total}`] : [])],
+    target: { workItemId: pick.id, workVersion: pick.version, pickupVersion: revision },
   });
   if (r.created) rep.queued++;
 }
@@ -193,7 +219,7 @@ function routinesProject(app: App, p: Project, lead: Agent, now: Date, rep: Tick
   }
 }
 
-function precheck(app: App, p: Project, now: Date, rep: TickReport): void {
+function precheck(app: App, p: Project, now: Date, rep: TickReport, lookup: WorkerLookup): void {
   const lead = leadOf(app, p.id);
   // 담당 에이전트가 없거나 쉬는 중(멈춤·막힘)이면 그 프로젝트는 지켜보지 않는다 — 돌아오면 그때의 머리를 한 번 본다(몰아서 하지 않음).
   if (lead === null || !canWork(lead)) return;
@@ -205,7 +231,7 @@ function precheck(app: App, p: Project, now: Date, rep: TickReport): void {
     }
   };
   part("변경 감시", () => watchProject(app, p, lead, rep));
-  part("일감 집기", () => pickupProject(app, p, lead, rep));
+  part("일감 집기", () => pickupProject(app, p, lead, rep, lookup));
   part("정기 점검", () => routinesProject(app, p, lead, now, rep));
 }
 
@@ -219,6 +245,7 @@ const projectBusy = (app: App, projectId: string): boolean =>
 function reapWakes(app: App, now: Date, rep: TickReport): void {
   const at = now.toISOString();
   for (const w of claimedWakes(app)) {
+    if (w.work === "pickup" && w.runId !== null && getRun(app, w.runId).status === "running") continue; // run 회수가 먼저 주인·임대를 확인했다.
     const leaseOver = w.leaseUntil === null || w.leaseUntil < at;
     const mine = w.bootId === app.bootId;
     if (mine && !leaseOver) continue;
@@ -404,11 +431,16 @@ async function doPickup(app: App, w: Wake, lookup: WorkerLookup): Promise<Done> 
     return skip(app, w, "no-worker", "위임 일꾼이 등록되지 않았다");
   }
   // 착수 여부(카드만 낼지, 바로 시작할지)는 일꾼(위임)이 정한다. 하트비트는 결과를 적기만 한다.
-  const res = await worker(app, { agentId: agent.id, workItemId: work.id, reason: w.reason });
+  const res = await worker(app, { agentId: agent.id, workItemId: work.id, reason: w.reason, wakeId: w.id, workVersion: work.version });
+  if (res.runId !== null && res.outcome === "started") {
+    setWakeRun(app, w.id, res.runId);
+    finishPickupRun(app, res.runId); // 이미 끝난 경우도 놓치지 않는다. 진행 중이면 종료 훅이 닫는다.
+    return { status: "claimed", reason: "started" };
+  }
   const hold = typeof res.hold === "string" && res.hold !== "" ? res.hold : null;
   finishWake(app, w.id, "done", { outcome: hold === null ? res.outcome : `${res.outcome}:hold`, runId: res.runId, error: hold });
   // 같은 일감·version 이 막힌 수도 막힘 판정에 넣는다 — 다른 일(정기 점검 등)의 성공이 프로젝트 막힘 횟수를 지워도 같은 일감이 STUCK_AFTER 번 막히면 멈추고 묻는다(Codex r2).
-  if (hold !== null) strikeProject(app, work.projectId, agent.id, `진척 없음: ${hold}`, heldPickups(app, work.projectId, work.id, work.version).n);
+  if (hold !== null) strikeProject(app, work.projectId, agent.id, `진척 없음: ${hold}`, heldPickups(app, work.projectId, work.id, Number(w.target.pickupVersion ?? work.version)).n);
   else clearStrikes(app, work.projectId);
   return { status: "done", reason: res.outcome };
 }
@@ -511,7 +543,7 @@ function strikeProject(app: App, projectId: string, agentId: string | null, reas
 function handleFailure(app: App, w: Wake, e: unknown): Done {
   const msg = errText(app, e);
   const transient = transientOf(e);
-  finishWake(app, w.id, "failed", { outcome: transient ? "transient" : "error", error: msg });
+  finishWake(app, w.id, "failed", { outcome: transient ? (w.work === "pickup" && w.attempt >= MAX_RETRIES ? "transient:hold" : "transient") : "error", error: msg });
   if (transient && w.attempt < MAX_RETRIES) {
     const attempt = w.attempt + 1;
     const root = w.parentId ?? w.id;
@@ -537,9 +569,46 @@ function handleFailure(app: App, w: Wake, e: unknown): Done {
     /* 프로젝트가 없어졌다 */
   }
   say(app, { projectId: w.projectId, kind: "heartbeat.failed", severity: "warn", title: `${pname}: ${WORK_SUBJECT[w.work]} 끝나지 못했어요`, body: msg, ref: "#/heartbeat", dedupeKey: `hb:failed:${w.id}` });
-  if (transient && w.projectId !== null) strikeProject(app, w.projectId, w.agentId, `재시도 ${MAX_RETRIES}번이 모두 실패: ${msg}`);
+  if (transient && w.projectId !== null) strikeProject(app, w.projectId, w.agentId, `재시도 ${MAX_RETRIES}번이 모두 실패: ${msg}`, w.work === "pickup" ? heldPickups(app, w.projectId, String(w.target.workItemId), Number(w.target.pickupVersion ?? w.target.workVersion)).n : 0);
   return { status: "failed", reason: transient ? "retries-exhausted" : "error" };
 }
+
+/** 자동 위임의 비동기 종료를 원래 집기에 돌려준다. 수신 중복과 재시작도 같은 wake를 한 번만 닫는다(#67). */
+function finishPickupRun(app: App, runId: string): void {
+  const r = getRun(app, runId);
+  if (r.kind !== "delegate" || r.refs.trigger !== "auto" || typeof r.refs.wakeId !== "string" || typeof r.refs.workVersion !== "number") return;
+  tx(app.db, () => {
+    const w = getWake(app, r.refs.wakeId as string);
+    if (w.work !== "pickup" || w.status !== "claimed" || w.agentId !== r.agentId || w.projectId !== r.projectId || w.target.workItemId !== r.workItemId || w.target.workVersion !== r.refs.workVersion || (w.runId !== null && w.runId !== r.id)) return;
+    const work = getWork(app, r.workItemId as string);
+    const reaped = r.outcome === "orphaned" || r.outcome === "lease-expired";
+    setWakeRun(app, w.id, r.id);
+    if (r.status === "running") return; // wake 쪽 주인이 사라져도 아직 도는 run의 연결과 잠금은 유지한다.
+    if (reaped && work.checkoutRunId === r.id) return; // 연결을 남겨 reapRuns가 체크아웃을 놓은 뒤 틱에서 다시 받는다.
+    if (r.refs.retryable === true || reaped) {
+      if (work.status !== "todo" || work.checkoutRunId !== null || work.version !== (r.refs.workVersion as number) + 2 || work.assigneeAgentId !== r.agentId) {
+        skip(app, w, "stale", "위임 중 일감이나 담당이 바뀌었다");
+        return;
+      }
+      handleFailure(app, { ...w, target: { ...w.target, workVersion: work.version, pickupVersion: w.target.pickupVersion ?? w.target.workVersion } }, new Transient(r.error ?? r.outcome ?? "위임 일시 실패"));
+    } else if (r.status === "succeeded" && r.outcome === "candidate" && work.status === "in_review") {
+      finishWake(app, w.id, "done", { outcome: r.outcome });
+      if (w.projectId !== null) clearStrikes(app, w.projectId);
+    } else if (r.status === "cancelled" && r.outcome === "cancelled") {
+      skip(app, w, "cancelled", "사람이 위임을 멈췄다");
+    } else {
+      const msg = errText(app, r.error ?? r.outcome ?? "위임 종료를 확인하지 못했다");
+      finishWake(app, w.id, "failed", { outcome: "unconfirmed:hold", error: msg });
+      if (r.status === "held" && work.status === "blocked") return; // 영구 실패는 막힌 일감으로 사람이 본다.
+      if (w.projectId !== null && w.agentId !== null) {
+        const card = raiseStuck(app, w.projectId, w.agentId, streakOf(app, w.projectId).strikes, `종료를 확인하지 못해 자동 재개하지 않음: ${msg}`, r.id);
+        say(app, { projectId: w.projectId, kind: "heartbeat.stuck", severity: "urgent", title: card.title, body: `${STUCK_HOLD}: ${msg}`, ref: `#/approvals/${card.id}`, dedupeKey: `hb:stuck:${card.id}` });
+      }
+    }
+  });
+}
+
+onRunEnded("heartbeat-pickup", (app, e) => finishPickupRun(app, e.runId));
 
 async function execute(app: App, w: Wake, lookup: WorkerLookup): Promise<Done> {
   try {
@@ -579,13 +648,23 @@ export async function reconcile(app: App, now: Date = app.now(), opts: { workerO
       say(app, { projectId: r.projectId, kind: "heartbeat.reaped", severity: "warn", title: "실행 하나가 끝을 알리지 못하고 사라졌어요", body: `${r.kind} run ${r.id} — 결과를 믿지 않아요(실패로 닫음).`, ref: "#/runs", dedupeKey: `hb:reaped:${r.id}` });
     }
   });
+  step("위임 종료", () => {
+    for (const w of claimedWakes(app)) {
+      if (w.work !== "pickup") continue;
+      let runId = w.runId;
+      if (runId === null) {
+        runId = one<{ id: string }>(app.db, `SELECT id FROM runs WHERE kind = 'delegate' AND project_id = ? AND agent_id = ? AND work_item_id = ? AND json_extract(refs, '$.wakeId') = ? ORDER BY rowid DESC LIMIT 1`, w.projectId, w.agentId, String(w.target.workItemId), w.id)?.id ?? null;
+      }
+      if (runId !== null) finishPickupRun(app, runId);
+    }
+  });
   step("wake 회수", () => reapWakes(app, now, rep));
   // ③
   let projects: Project[] = [];
   step("프로젝트 읽기", () => {
     projects = listProjects(app);
   });
-  for (const p of projects) precheck(app, p, now, rep);
+  for (const p of projects) precheck(app, p, now, rep, lookup);
   // ④
   rep.tickTaskErrors = await runTickTasks(app, now);
   // ⑤ — 집기 직전에 ESTOP 을 다시 본다(틱 사이에 생겼을 수 있다).

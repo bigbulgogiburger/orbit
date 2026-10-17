@@ -3,7 +3,8 @@
 import { type Approval, issueApproval, registerApprovalKind } from "../approvals/approvals.ts";
 import { getBrain } from "../brains/registry.ts";
 import type { App } from "../core/app.ts";
-import { all, one } from "../core/db.ts";
+import { audit } from "../core/audit.ts";
+import { all, one, tx } from "../core/db.ts";
 import { registerAdmission } from "../core/hooks.ts";
 import { getAgent, holdAgent, releaseAgent } from "../org/agents.ts";
 import { getProject } from "../org/projects.ts";
@@ -91,15 +92,28 @@ function brainLocationOf(app: App, brain: string | null | undefined): string {
 
 // 막힘 카드 — 연속으로 끝나지 못하면 담당 에이전트를 멈춰 두고 사람에게 묻는다. "다시 시도" 만 효과가 있고, "멈춤" 은 그대로 둔다(기록만).
 // 담당을 자동으로 바꾸지 않는다.
+// 시각·agent.version 대신 append-only 감사 번호로 그 hold/그 run을 구분한다.
+function stuckHold(app: App, agentId: string): number | null {
+  const e = one<{ id: number; action: string }>(app.db, "SELECT id, action FROM audit WHERE subject = ? AND action IN ('agent.hold', 'agent.release') AND json_extract(detail, '$.reason') = ? ORDER BY id DESC LIMIT 1", agentId, STUCK_HOLD);
+  return e?.action === "agent.hold" ? e.id : null;
+}
+
+function stuckIncident(app: App, agentId: string): { id: number; holdId: number | null; runId: string | null } | undefined {
+  return one(app.db, "SELECT id, json_extract(detail, '$.holdId') AS holdId, json_extract(detail, '$.runId') AS runId FROM audit WHERE subject = ? AND action = 'heartbeat.stuck' ORDER BY id DESC LIMIT 1", agentId);
+}
+
 registerApprovalKind("heartbeat-stuck", {
   label: "막힌 담당 에이전트",
   // 멈춘 담당 에이전트를 다시 돌리는 설정 변경이다 — 프로젝트 owner 만 답·적용(Codex r2).
   answerBy: "manage",
+  expireWhenStale: true,
   staleReason: (app, a) => {
     try {
       const agent = getAgent(app, String(a.payload.agentId));
       if (agent.status === "retired") return "에이전트가 은퇴했다";
-      return agent.holds.includes(STUCK_HOLD) ? null : "이미 멈춤이 풀렸다";
+      if (!agent.holds.includes(STUCK_HOLD)) return "이미 멈춤이 풀렸다";
+      const holdId = stuckHold(app, agent.id);
+      return holdId !== null && holdId === a.payload.holdId && stuckIncident(app, agent.id)?.id === a.payload.incidentId ? null : "다른 사건의 멈춤이다";
     } catch {
       return "에이전트가 없다";
     }
@@ -113,29 +127,37 @@ registerApprovalKind("heartbeat-stuck", {
   },
 });
 
-/** 담당 에이전트를 막힘으로 멈추고 카드를 낸다(같은 대상의 열린 카드가 있으면 그대로). */
-export function raiseStuck(app: App, projectId: string, agentId: string, strikes: number, lastReason: string): Approval {
-  const p = getProject(app, projectId);
-  const agent = getAgent(app, agentId);
-  holdAgent(app, agentId, STUCK_HOLD, "heartbeat");
-  return issueApproval(app, {
-    kind: "heartbeat-stuck",
-    subjectKey: `${projectId}:${agentId}`,
-    projectId,
-    title: `${p.name}: ${agent.name} 이(가) 계속 막혔어요 — 다시 시도할까요?`,
-    body: [
-      `같은 일이 연속 ${strikes}번 끝나지 못했어요. 마지막 이유: ${lastReason.slice(0, 300)}`,
-      `${agent.name} 은(는) 지금 멈춰 있어요(${STUCK_HOLD}). 담당을 자동으로 바꾸지 않아요.`,
-      "다시 시도를 고르면 멈춤을 풀고 실패 횟수를 0 으로 돌려요. 멈춤을 고르면 그대로 멈춰 둬요.",
-    ].join("\n"),
-    options: [
-      { answer: "approve", label: "다시 시도", effect: "멈춤을 풀고 실패 횟수를 0 으로 돌립니다. 다음 틱부터 다시 돕니다." },
-      { answer: "reject", label: "멈춤", effect: "그대로 멈춰 둡니다(기록만). 풀려면 새 카드를 받거나 에이전트 화면에서 풉니다." },
-    ],
-    recommend: null,
-    payload: { projectId, agentId },
-    createdBy: "heartbeat",
-    // 막힘은 하트비트가 긴급(urgent) 알림으로 이 카드를 따로 가리킨다 — 새 카드 알림을 겹쳐 내지 않는다.
-    quiet: true,
+/** 그 hold/그 run의 카드를 낸다. 같은 사건의 중복 통지만 같은 카드로 묶는다. */
+export function raiseStuck(app: App, projectId: string, agentId: string, strikes: number, lastReason: string, runId: string | null = null): Approval {
+  return tx(app.db, () => {
+    const p = getProject(app, projectId);
+    const agent = getAgent(app, agentId);
+    holdAgent(app, agentId, STUCK_HOLD, "heartbeat");
+    const holdId = stuckHold(app, agentId);
+    let incident = stuckIncident(app, agentId);
+    if (incident === undefined || incident.holdId !== holdId || incident.runId !== runId) {
+      audit(app, "heartbeat", "heartbeat.stuck", agentId, { projectId, holdId, runId });
+      incident = stuckIncident(app, agentId)!;
+    }
+    return issueApproval(app, {
+      kind: "heartbeat-stuck",
+      subjectKey: `${projectId}:${agentId}:${incident.id}`,
+      projectId,
+      title: `${p.name}: ${agent.name} 이(가) 계속 막혔어요 — 다시 시도할까요?`,
+      body: [
+        `같은 일이 연속 ${strikes}번 끝나지 못했어요. 마지막 이유: ${lastReason.slice(0, 300)}`,
+        `${agent.name} 은(는) 지금 멈춰 있어요(${STUCK_HOLD}). 담당을 자동으로 바꾸지 않아요.`,
+        "다시 시도를 고르면 멈춤을 풀고 실패 횟수를 0 으로 돌려요. 멈춤을 고르면 그대로 멈춰 둬요.",
+      ].join("\n"),
+      options: [
+        { answer: "approve", label: "다시 시도", effect: "멈춤을 풀고 실패 횟수를 0 으로 돌립니다. 다음 틱부터 다시 돕니다." },
+        { answer: "reject", label: "멈춤", effect: "그대로 멈춰 둡니다(기록만). 풀려면 새 카드를 받거나 에이전트 화면에서 풉니다." },
+      ],
+      recommend: null,
+      payload: { projectId, agentId, holdId, runId, incidentId: incident.id },
+      createdBy: "heartbeat",
+      // 막힘은 하트비트가 긴급(urgent) 알림으로 이 카드를 따로 가리킨다 — 새 카드 알림을 겹쳐 내지 않는다.
+      quiet: true,
+    });
   });
 }

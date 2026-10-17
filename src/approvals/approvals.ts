@@ -56,6 +56,8 @@ export type ApprovalKind = {
   answerBlock?: (app: App, a: Approval, personId: string, answer: string) => string | null;
   /** 적용 직전에 부른다. 문자열을 돌려주면 그 이유로 만료시키고 적용하지 않는다. */
   staleReason?: (app: App, a: Approval) => string | null;
+  /** 조회·만료 정리 때도 낡음을 확인할 종류만 켠다(예: 이미 풀린 멈춤 사건). */
+  expireWhenStale?: boolean;
   /** 답에 따른 효과. 효과가 없으면 null 을 돌려준다. 던지면 적용하지 않고 답은 접수 상태로 남는다. */
   apply: (app: App, a: Approval, actor: string) => string | null;
   /**
@@ -218,7 +220,22 @@ export function getApproval(app: App, id: string): Approval {
   ensureApprovals(app);
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM approvals WHERE id = ?", id);
   if (r === undefined) throw new OrbitError("NOT_FOUND", `승인 카드가 없다: ${id}`);
-  return toApproval(r);
+  const a = toApproval(r);
+  expireStale(app, a);
+  return a;
+}
+
+function expireStale(app: App, a: Approval): boolean {
+  const kind = KINDS.get(a.kind);
+  if (!kind?.expireWhenStale || !(a.status === "open" || a.status === "answered")) return false;
+  const reason = kind.staleReason?.(app, a) ?? null;
+  if (reason === null) return false;
+  if (run(app.db, "UPDATE approvals SET status = 'expired', expired_reason = ? WHERE id = ? AND status IN ('open', 'answered')", reason.slice(0, 200), a.id) !== 1) return false;
+  a.status = "expired";
+  a.expiredReason = reason.slice(0, 200);
+  audit(app, "system", "approval.expire", a.id, { reason });
+  app.bus.emit("approval", { id: a.id, projectId: a.projectId ?? undefined });
+  return true;
 }
 
 export function listApprovals(app: App, f: { status?: ApprovalStatus[]; projectId?: string; kind?: string; limit?: number } = {}): Approval[] {
@@ -233,7 +250,7 @@ export function listApprovals(app: App, f: { status?: ApprovalStatus[]; projectI
   return all<Record<string, unknown>>(app.db, `SELECT * FROM approvals ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY created_at DESC LIMIT ?`, ...args, limit).map(toApproval);
 }
 
-/** 기한이 지난 열린·접수 카드를 만료로 닫는다(시계는 app.now 한 곳에서만). */
+/** 기한 또는 종류가 명시한 사건의 수명이 끝난 열린·접수 카드를 닫는다. */
 export function sweepExpired(app: App): number {
   ensureApprovals(app);
   const now = app.now().toISOString();
@@ -243,7 +260,14 @@ export function sweepExpired(app: App): number {
     audit(app, "system", "approval.expire", r.id, { reason: "deadline" });
     app.bus.emit("approval", { id: r.id, projectId: r.project_id ?? undefined });
   }
-  return rows.length;
+  let expired = rows.length;
+  const kinds = [...KINDS].filter(([, k]) => k.expireWhenStale).map(([kind]) => kind);
+  if (kinds.length > 0) {
+    for (const r of all<Record<string, unknown>>(app.db, `SELECT * FROM approvals WHERE status IN ('open', 'answered') AND kind IN (${kinds.map(() => "?").join(",")})`, ...kinds)) {
+      if (expireStale(app, toApproval(r))) expired++;
+    }
+  }
+  return expired;
 }
 
 /**
@@ -293,7 +317,7 @@ export function applyApproval(app: App, id: string, actor: string): Approval {
   const out = tx(app.db, (): { a: Approval; stale: string | null } => {
     const a = getApproval(app, id);
     if (a.status === "applied") return { a, stale: null };
-    if (a.status !== "answered") throw new OrbitError("CONFLICT", a.status === "open" ? "아직 답이 접수되지 않았다" : `적용할 수 없는 상태다(${a.status})`);
+    if (a.status !== "answered") throw new OrbitError("CONFLICT", a.status === "open" ? "아직 답이 접수되지 않았다" : `적용할 수 없는 상태다(${a.status})${a.expiredReason === null ? "" : `: ${a.expiredReason}`}`);
     // 잠금을 얻은 뒤 기한을 다시 본다 — 덩어리 밖 sweepExpired 와 잠금 사이에 기한이 지났을 수 있다.
     if (a.expiresAt !== null && a.expiresAt <= app.now().toISOString()) {
       run(app.db, "UPDATE approvals SET status = 'expired', expired_reason = 'deadline' WHERE id = ? AND status = 'answered'", a.id);
