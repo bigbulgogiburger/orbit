@@ -8,39 +8,46 @@ export type ApiState<T> = { data: T | undefined; error: ApiError | Error | null;
 
 export function useApi<T>(path: string | null): ApiState<T> {
   const tick = useStore(changeStore);
-  const [data, setData] = useState<T | undefined>(undefined);
-  const [error, setError] = useState<ApiError | Error | null>(null);
+  const [result, setResult] = useState<{
+    path: string | null; data: T | undefined; error: ApiError | Error | null;
+  }>({ path: null, data: undefined, error: null });
   const [manual, setManual] = useState(0);
-  const lastPath = useRef<string | null>(null);
+  const requests = useRef<{ started: number; applied: number } | null>(null);
 
   useEffect(() => {
-    if (path === null) return;
-    let alive = true;
-    // 길이 바뀌면 옛 화면 데이터를 버린다(다른 대상의 내용이 잠깐 보이지 않게).
-    if (lastPath.current !== path) {
-      lastPath.current = path;
-      setData(undefined);
-      setError(null);
-    }
+    // 길이 바뀌거나 화면을 떠나면 그 세대의 응답은 모두 버린다(같은 길로 돌아와도).
+    requests.current = { started: 0, applied: 0 };
+    setResult({ path, data: undefined, error: null });
+    return () => { requests.current = null; };
+  }, [path]);
+
+  useEffect(() => {
+    const scope = requests.current;
+    if (path === null || scope === null) return;
+    const started = ++scope.started;
+    // 뒤 요청이 대기 중이어도 지금까지 적용한 응답보다 새로우면 바로 보여 준다.
+    const apply = () => {
+      if (requests.current !== scope || started <= scope.applied) return false;
+      scope.applied = started;
+      return true;
+    };
     get<T>(path).then(
       (v) => {
-        if (!alive) return;
-        setData(v);
-        setError(null);
+        if (!apply()) return;
+        setResult({ path, data: v, error: null });
       },
       (e: unknown) => {
-        if (!alive) return;
         if (e instanceof ApiError && e.status === 401) return;
-        setError(e instanceof Error ? e : new Error(String(e)));
+        if (!apply()) return;
+        setResult((previous) => ({ ...previous, path, error: e instanceof Error ? e : new Error(String(e)) }));
       },
     );
-    return () => {
-      alive = false;
-    };
   }, [path, tick, manual]);
 
   const reload = useCallback(() => setManual((n) => n + 1), []);
-  return { data, error, loading: data === undefined && error === null, reload };
+  // 효과가 돌기 전 첫 렌더에서도 다른 주소의 결과를 반환하지 않는다.
+  const { data, error } = result.path === path ? result : { data: undefined, error: null };
+  return { data, error, loading: path !== null && data === undefined && error === null, reload };
 }
 
 /** 30초마다 다시 그려 "3분 전" 같은 상대 시각을 맞춘다. */
