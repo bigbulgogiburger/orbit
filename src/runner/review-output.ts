@@ -118,7 +118,7 @@ function readCodex(stdout: string, mask: (s: string) => string): StructuredRead 
       failed = short(isObj(o.error) ? o.error.message : "turn.failed", 300) || "turn.failed";
     } else if (o.type === "error") failed = short(o.message ?? "error", 300) || "error";
     else if (o.type === "item.completed") {
-      const sandbox = codexSandboxFailure(o.item, mask);
+      const sandbox = codexSandboxFailure(o.item, mask, "review");
       if (sandbox !== null) failed = sandbox;
       if (isObj(o.item) && o.item.type === "agent_message" && typeof o.item.text === "string") text = o.item.text;
     }

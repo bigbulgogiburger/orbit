@@ -45,6 +45,7 @@ export type Run = {
   workItemId: string | null;
   kind: string;
   brain: string | null;
+  refs: Record<string, unknown>;
   status: "running" | "succeeded" | "failed" | "cancelled" | "held";
   outcome: string | null;
   summary: string;
@@ -136,7 +137,7 @@ export type AttentionKind = "decide" | "apply" | "gap" | "blocked" | "alert";
 export type AttentionItem = { kind: AttentionKind; mark: string; title: string; why: string; projectId: string | null; href: string; at: string | null };
 export type Attention = { items: AttentionItem[]; counts: Record<AttentionKind, number>; summary: { projects: number; running: number; agents: number } };
 
-export type Brain = { name: string; kind: string; label: string; model: string | null; permission: "read-only" | "workspace-write"; timeoutSec: number; builtin: boolean };
+export type Brain = { name: string; kind: string; label: string; model: string | null; permission: "read-only" | "workspace-write"; timeoutSec: number; builtin: boolean; windowsSandbox?: "user" | "unelevated" };
 export type BrainProbe = { status: "pass" | "warn" | "fail"; checks: { code: string; level: "info" | "warn" | "error"; message: string }[]; version: string | null; at: string };
 /** 읽기 전용 확인 시험의 마지막 결과 — current 가 false 면 그 뒤 프로필·CLI 가 바뀌어 효력이 없다. */
 export type ReadOnlyStatus = { verdict: "proved" | "failed" | "unproven"; reasons: { code: string; message: string }[]; at: string; current: boolean };

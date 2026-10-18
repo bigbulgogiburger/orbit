@@ -7,14 +7,14 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { orbitConfig } from "../brains/orbit.ts";
 import { listBrains, probeBrain } from "../brains/registry.ts";
-import type { BrainProfile } from "../brains/types.ts";
+import { type BrainProfile, CODEX_WEAK_ISOLATION } from "../brains/types.ts";
 import { versionOf, which } from "../brains/stream.ts";
 import type { App } from "../core/app.ts";
 import { runningDaemon } from "../daemon/client.ts";
 import { openApp } from "../daemon/daemon.ts";
 import { lastDoctor, listLocations } from "../exec/index.ts";
 import { DEFAULT_TELEGRAM_API, listChannels } from "../gateway/store.ts";
-import { loadAgents } from "../runner/agents.ts";
+import { loadAgents, usesUnelevatedSandbox } from "../runner/agents.ts";
 import { childEnv } from "../runner/secrets.ts";
 import { listTrackers } from "../tracker/tracker.ts";
 import { VERSION } from "../version.ts";
@@ -92,6 +92,7 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
 
   // ── 두뇌·리뷰 에이전트(없어도 된다 — 검사·카드·머지 게이트는 두뇌 없이 돈다)
   for (const b of listBrains(app)) {
+    if (b.kind === "codex" && b.windowsSandbox === "unelevated") add("두뇌", `${b.name} Windows 샌드박스`, "warn", CODEX_WEAK_ISOLATION);
     if (!NO_EXEC_PROBE.has(b.kind)) {
       // CLI 두뇌: 실행하지 않고 찾기만(허용 목록 환경 — 모델 키·토큰 없이). 버전·로그인 확인은 화면의 두뇌 검진이 그 CLI 를 실행해 한다.
       const cli = cliOf(b);
@@ -116,7 +117,8 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
   }
   for (const a of agents?.byName.values() ?? []) {
     const at = which(a.cli, cenv);
-    add("리뷰 에이전트", a.name, at === null ? "warn" : "ok", at === null ? `${a.cli} 을 PATH 에서 찾지 못했다` : `${a.cli} (${at})${agents?.defaultName === a.name ? " · 기본" : ""}`);
+    const weak = usesUnelevatedSandbox(a);
+    add("리뷰 에이전트", a.name, at === null || weak ? "warn" : "ok", `${at === null ? `${a.cli} 을 PATH 에서 찾지 못했다` : `${a.cli} (${at})${agents?.defaultName === a.name ? " · 기본" : ""}`}${weak ? ` · ${CODEX_WEAK_ISOLATION}` : ""}`);
     if (at !== null) egress.push({ what: `리뷰 CLI ${a.name}`, to: "그 CLI 가 스스로 정한 곳(모델 회사 서버 등)", when: "AI 리뷰를 돌릴 때(diff 만 준다)" });
   }
 

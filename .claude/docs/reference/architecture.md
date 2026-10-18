@@ -59,6 +59,8 @@ graph LR
 ### v0.6 제어면(ORB-27 뼈대 + 3단 + 4단)
 데몬(`orbit up`)이 sqlite(`node:sqlite`) 하나와 127.0.0.1 웹을 띄운다. 모듈은 **서로 import 하지 않고** `src/core/hooks.ts` 의 끼우는 지점에 import 시점에 등록한다 — 입장 검사 `registerAdmission`(필수 목록 `REQUIRED_ADMISSIONS`, 하나라도 없으면 `ADMISSION_MISSING` 으로 막힘), 맥락 `registerContext`(`contextFor` 가 `[자료]` 울타리로 감쌈), run 끝 `onRunEnded`, 일꾼 `registerWorker`, 틱 작업 `registerTickTask`. 등록 목록은 `src/web/routes.ts`(API)·`src/cli/commands.ts`(CLI)·`src/daemon/index.ts`(서비스) 에 import 한 줄씩.
 
+- codex 두뇌의 Windows 샌드박스는 `windowsSandbox=user`(기본, 사용자 설정 그대로)·`unelevated` 중 고른다. unelevated는 격리 약함으로 화면·doctor·run에 표시하며 Orbit 격리 실행 장소나 읽기 전용 증명으로 치지 않는다. AI 리뷰는 별도의 `agents.json` 프로필이다(`runner.md`, ORB-89).
+
 | 모듈 | 책임 |
 |------|------|
 | `src/core/` | DB·마이그레이션·감사(덧붙이기만)·이벤트 버스(SSE 원천)·오류·끼우는 지점·바깥 주소 평문 http 규칙(`url.ts` — https 기본, 이 PC 안 http 허용, 그 밖은 항목의 `allowPlainHttp` 명시만. 창구·GitLab 트래커·orbit 두뇌 `baseUrl` 이 함께 씀, #41) |

@@ -67,6 +67,9 @@ export function agentFamily(cli: string): "claude" | "codex" | null {
   return base === "claude" ? "claude" : base === "codex" ? "codex" : null;
 }
 
+/** 리뷰 실행기가 허용하는 Windows 샌드박스 선택 — 정확한 첫 한 쌍만 해당한다. */
+export const usesUnelevatedSandbox = (p: AgentProfile): boolean => agentFamily(p.cli) === "codex" && p.argv[0] === "-c" && p.argv[1] === "windows.sandbox=unelevated";
+
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 function onlyKeys(o: Record<string, unknown>, allowed: readonly string[], where: string): void {

@@ -4,10 +4,12 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { after } from "node:test";
 import { EXIT, main } from "../../src/cli/main.ts";
+import { CODEX_WEAK_ISOLATION } from "../../src/brains/types.ts";
 import { readContext } from "../../src/runner/context.ts";
 import { saveResolution } from "../../src/runner/resolutions.ts";
 import { loadReviews } from "../../src/runner/store.ts";
 import { type AgentSetup, cleanupAll, commit, initRepo, projectFiles, tapScript, tmp, writeAgents } from "./helpers.ts";
+import { writeCodexReview } from "./codex-review-fixture.ts";
 
 after(cleanupAll);
 
@@ -59,6 +61,22 @@ test("review run(지적 있음): 종료 0 이고 필수·제안 지적을 한 �
   assert.match(run.out, /지적 2개 \(필수 1개 열림\)/);
   assert.match(run.out, /f1 \[필수\] null 검사가 빠졌다/);
   assert.match(run.out, /f2 \[제안\]/);
+});
+
+test("ORB89 r4: CLI review run 은 실행 당시 unelevated 경고를 한 줄 출력하고 기본 프로필에는 출력하지 않는다", async () => {
+  for (const weak of [true, false]) {
+    const p = await approved("clean");
+    writeCodexReview(p.home, weak, weak);
+    const args = ["review", "run", "--base", p.base, "--head", p.head];
+    const run = await orbit(args, p.dir, p.home);
+    assert.equal(run.code, EXIT.ok, run.err);
+    assert.equal(run.out.split("\n").filter((line) => line.includes(CODEX_WEAK_ISOLATION)).length, weak ? 1 : 0, run.out);
+    writeCodexReview(p.home, weak, weak);
+    const json = await orbit([...args, "--json"], p.dir, p.home);
+    assert.equal(json.code, EXIT.ok, json.err);
+    const result = JSON.parse(json.out) as { execution?: { windowsSandbox: string; isolationWarning: string } };
+    assert.deepEqual(result.execution, weak ? { windowsSandbox: "unelevated", isolationWarning: CODEX_WEAK_ISOLATION } : undefined);
+  }
 });
 
 test("review run(해석 실패·미실행)은 종료 1 이고 사유를 보인다", async () => {

@@ -277,7 +277,7 @@ function exePart(app: App, p: BrainProfile): { exe: unknown; version: string | n
 }
 
 function digest(app: App, p: BrainProfile, exe: unknown, version: string | null, sources: readonly string[]): string {
-  const profile = { kind: p.kind, cli: p.cli, model: p.model, permission: p.permission, envAllow: p.envAllow, location: p.location, options: p.options };
+  const profile = { kind: p.kind, cli: p.cli, model: p.model, permission: p.permission, envAllow: p.envAllow, location: p.location, options: p.options, ...(p.kind === "codex" ? { windowsSandbox: p.windowsSandbox ?? "user" } : {}) };
   const configs = configFiles(p, app.env).map((f) => [f, fileHash(f)]);
   const orbit = sources.map((f) => fileHash(f));
   return sha256(stable({ exe, version, profile, configs, orbit }));

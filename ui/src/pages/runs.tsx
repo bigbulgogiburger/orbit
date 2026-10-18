@@ -26,6 +26,8 @@ export function RunRows({ runs, showAgent = true }: { runs: Run[]; showAgent?: b
               <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
                 {showAgent && r.agentId && <AgentChip id={r.agentId} size={18} className="text-xs font-medium text-foreground" />}
                 {r.brain && <span>두뇌 {r.brain}</span>}
+                {typeof r.refs.brainIsolationWarning === "string" && <Tone tone="warn">{r.refs.brainIsolationWarning}</Tone>}
+                {typeof r.refs.reviewIsolationWarning === "string" && r.refs.reviewIsolationWarning !== r.refs.brainIsolationWarning && <Tone tone="warn">리뷰 · {r.refs.reviewIsolationWarning}</Tone>}
                 {r.usage && (
                   <span className="tnum">
                     토큰 {num(r.usage.in)}/{num(r.usage.out)}

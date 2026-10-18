@@ -52,8 +52,11 @@ test("codex setup refresh: turn.completed·exit 0 이어도 failed, 사용량·�
   const r = await codexAdapter.run(profile({ kind: "codex", cli: fakeCli(cwd, "codex"), permission: "workspace-write", model: "gpt-6.1-sol" }), { cwd, prompt: "MODE=sandbox-helper", onEvent: (e) => events.push(e) }, process.env);
   assert.equal(r.outcome, "failed", "명령을 못 띄웠는데 완료로 봤다");
   assert.equal(r.exitCode, 0);
-  for (const text of ["Windows 샌드박스 준비", "setup refresh", "Orbit 밖", "codex 를 직접", "[windows] sandbox", "Codex 앱", "런타임"])
+  // ORB-89: 전역 설정 안내 대신 Orbit 의 전용 선택 칸과 약한 격리를 함께 안내한다.
+  for (const text of ["Windows 샌드박스 준비", "setup refresh", "Orbit 밖", "codex 를 직접", "Orbit 두뇌 설정", "Windows 샌드박스를 unelevated", "격리 약함", "Codex 앱", "런타임"])
     assert.ok(r.error?.includes(text), `${text}: ${r.error}`);
+  assert.equal(r.error?.includes("리뷰 에이전트 설정"), false);
+  assert.equal(r.error?.includes("agents.json"), false);
   assert.equal(events.filter((e) => e.kind === "error").length, 1, "같은 실패를 중복 알리지 않는다");
   assert.notEqual(r.usage, null);
   assert.equal(r.usageComplete, true);

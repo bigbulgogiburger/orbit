@@ -160,7 +160,7 @@ test("saveBrain → getBrain·listBrains 에 사용자 두뇌로 나오고, 감�
   assert.ok(listBrains(app).some((b) => b.name === "rev2" && b.builtin === false));
   const a = listAudit(app, { subject: "rev2" });
   assert.equal(a[0]?.action, "brain.save");
-  assert.deepEqual(a[0]?.detail, { kind: "codex", envAllow: ["OPENAI_API_KEY"], location: "local" }, "두뇌가 도는 실행 장소도 감사에 남는다");
+  assert.deepEqual(a[0]?.detail, { kind: "codex", envAllow: ["OPENAI_API_KEY"], location: "local", windowsSandbox: { before: null, after: "user" } }, "실행 장소와 Windows 샌드박스의 이전·새 값도 감사에 남는다");
   // 같은 이름으로 다시 저장하면 고쳐 쓴다(한 줄).
   saveBrain(app, { name: "rev2", kind: "codex", label: "고친 설명" }, "tester");
   assert.equal(getBrain(app, "rev2").label, "고친 설명");

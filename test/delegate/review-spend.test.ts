@@ -5,8 +5,11 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { after } from "node:test";
 import { delegate } from "../../src/delegate/index.ts";
+import { adapterOf, registerAdapter, saveBrain, type BrainAdapter } from "../../src/brains/index.ts";
+import { CODEX_WEAK_ISOLATION } from "../../src/brains/types.ts";
 import { commonDir } from "../../src/runner/git.ts";
-import { storeFor } from "../../src/runner/store.ts";
+import { loadReviews, storeFor } from "../../src/runner/store.ts";
+import { writeCodexReview } from "../runner/codex-review-fixture.ts";
 import { codexOut, writeAgents, writeStructuredAgent } from "../runner/helpers.ts";
 import { cleanup, runOf, stubAdmissions, world } from "./helpers.ts";
 
@@ -26,6 +29,28 @@ test("codex-jsonl 리뷰 에이전트: 위임 run 사용량 = 두뇌 + 리뷰, �
   assert.equal(run.costUsd, null);
   assert.equal(run.costStatus, "unpriced");
   assert.equal(run.refs.usageComplete, true);
+  assert.equal(run.refs.reviewIsolationWarning, undefined, "기본 리뷰에 약한 격리 경고를 만들었다");
+});
+
+test("ORB89 r3: user 두뇌의 위임 안에서 unelevated 리뷰를 써도 두뇌 선택과 리뷰 경고를 따로 보존한다", async () => {
+  const w = world({ brain: "codex", reviewBrain: "codex" });
+  saveBrain(w.app, { name: "codex", kind: "codex", permission: "workspace-write", windowsSandbox: "user", options: { scenario: "edit" } }, "test");
+  writeCodexReview(w.home);
+  const real = adapterOf("codex") as BrainAdapter;
+  registerAdapter({ ...(adapterOf("fake") as BrainAdapter), kind: "codex" });
+  try {
+    const r = await delegate(w.app, human(w.work.id));
+    assert.equal(r.status, "succeeded", r.hold ?? r.outcome);
+    const run = runOf(w.app, r.runId);
+    assert.equal(run.refs.brainWindowsSandbox, "user");
+    assert.equal(run.refs.brainIsolationWarning, undefined);
+    assert.equal(run.refs.reviewWindowsSandbox, "unelevated");
+    assert.equal(run.refs.reviewIsolationWarning, CODEX_WEAK_ISOLATION);
+    assert.ok(run.refs.receiptIds?.length && run.refs.cardIds?.length && run.refs.reviewIds?.length);
+    const review = loadReviews(storeFor(commonDir(w.dir))).reviews.find((x) => x.id === run.refs.reviewIds?.[0]);
+    assert.ok(review);
+    assert.equal(Object.hasOwn(review, "execution"), false);
+  } finally { registerAdapter(real); }
 });
 
 test("reject: 평문 리뷰 에이전트(사용량 모름)를 부른 위임 run 은 사용량 모름 — 두뇌 몫(120·30)만 적지 않는다", async () => {
