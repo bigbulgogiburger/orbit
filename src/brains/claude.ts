@@ -6,6 +6,7 @@ import { brainEnv, maskFor } from "./env.ts";
 import { runStream, versionOfAsync, which } from "./stream.ts";
 import type { BrainAdapter } from "./registry.ts";
 import { type BrainEvent, type BrainProbe, type BrainRun, emptyRun } from "./types.ts";
+import { maskedShort } from "../runner/secrets.ts";
 
 // 첫 글자는 영문·숫자 — `--resume --dangerously-skip-permissions` 처럼 세션 자리로 플래그가 들어오지 못하게(commander 는 --resume 값을 생략할 수 있어 다음 낱말을 플래그로 읽는다).
 const SESSION = /^[A-Za-z0-9][A-Za-z0-9-]{7,79}$/;
@@ -65,11 +66,10 @@ const REASON = /^[A-Za-z_]{1,24}$/;
  * 원인을 알 수 없다(2026-10-17 실측 2.1.301: 없는 모델 → subtype "success" · is_error true · api_error_status 404 · result "There's an issue with the selected model …").
  */
 function finalError(f: Record<string, unknown>, exitCode: number | null, mask: (s: string) => string): string {
-  const subtype = short(String(f.subtype), 40);
+  const subtype = maskedShort(f.subtype, mask, 40, true);
   if (f.is_error === true) {
     const status = typeof f.api_error_status === "number" && Number.isInteger(f.api_error_status) ? ` (API ${f.api_error_status})` : "";
-    // 정리 앞뒤로 가린다 — 정리(탭·줄바꿈 → 한 칸)가 공백 든 비밀 값을 다시 만들 수 있다(#64 Codex r1). 자르기는 가린 뒤.
-    const text = typeof f.result === "string" ? short(mask(mask(f.result).replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim()), 300) : "";
+    const text = typeof f.result === "string" ? maskedShort(f.result, mask, 300, true) : "";
     return `claude 오류${status}: ${text || subtype}`;
   }
   return subtype === "success" ? `claude: 결과는 success 인데 비정상 종료(종료 코드 ${exitCode ?? "?"})` : `claude: ${subtype}`;

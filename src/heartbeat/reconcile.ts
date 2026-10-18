@@ -364,8 +364,10 @@ async function doWatch(app: App, w: Wake): Promise<Done> {
       // 예산 미설정·검사 없음이면 리뷰하지 않는다(fail-closed).
       const r = await reviewAsRun(app, repo.path, actor, { agent: ra, head: t.head, base: t.base, trigger: w.trigger, projectId: p.id, agentId: w.agentId, refs: { wakeId: w.id, watchRunId: run.id } });
       if (r.outcome === "held") notes.push(`리뷰 입장 검사에서 막혀 리뷰를 건너뜀(${r.code ?? "?"}): ${(r.message ?? "").replace(/^[A-Za-z_]+: /, "")}`.slice(0, 300));
-      else if (r.reviewId !== undefined) reviewIds.push(r.reviewId);
-      else notes.push(`리뷰 못 함: ${r.message ?? r.outcome}`);
+      else if (r.reviewId !== undefined) {
+        reviewIds.push(r.reviewId);
+        if (r.reviewStatus === "failed" || r.reviewStatus === "aborted") notes.push(`AI 리뷰 실패: ${r.message ?? "이유를 알 수 없음"}`.slice(0, 300));
+      } else notes.push(`리뷰 못 함: ${r.message ?? r.outcome}`);
     }
     const cardIds: string[] = [];
     // 카드의 저장소·범위를 run 에 남긴다 — "지금 할 일"이 다른 run 개수나 기본 범위의 오류와 상관없이 이 카드를 그 범위로 연다.

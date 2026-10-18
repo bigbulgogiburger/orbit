@@ -3,13 +3,14 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { createBudget, deleteBudget } from "../../src/budget/budget.ts";
+import { costOfRun } from "../../src/budget/ledger.ts";
 import { listAudit } from "../../src/core/audit.ts";
 import { inTx } from "../../src/core/db.ts";
 import { REQUIRED_ADMISSIONS, hasAdmission, registerAdmission } from "../../src/core/hooks.ts";
-import { reconcile } from "../../src/heartbeat/index.ts";
+import { listWakes, reconcile } from "../../src/heartbeat/index.ts";
 import { getRun, listRuns } from "../../src/org/runs.ts";
 import { writeAgents } from "../runner/helpers.ts";
-import { cleanup } from "../web/helpers.ts";
+import { cleanup, clock } from "../web/helpers.ts";
 import { unattendedCard, world } from "./helpers.ts";
 
 // 예산 검사는 진짜(ORB-29)를 쓴다 — world() 의 무제한 전체 예산을 지우면 BUDGET_UNSET 으로 막히고, 다시 만들면 풀린다.
@@ -126,4 +127,32 @@ test("reject: 리뷰 run 의 임대는 리뷰 에이전트의 제한 시간보�
   }
   assert.equal(leases.length, 1, "리뷰 run 이 시작되지 않았다");
   assert.ok((leases[0] as number) > 3000_000, `임대 ${leases[0]}ms 가 제한 시간 3000초보다 짧다`);
+});
+
+test("reject: ORB-91 감시의 실패 리뷰는 실패 run·요약 이유·예산 한 줄을 남기고, 같은 변경을 무한 재시도하지 않는다", async () => {
+  const c = clock();
+  const w = world({ now: c.now, agent: { reviewBrain: "fake" } });
+  writeAgents(w.home, "exit3");
+  unattendedCard(w);
+  await reconcile(w.app);
+  w.commit();
+  c.advance(1000);
+  await reconcile(w.app);
+  const reviews = () => listRuns(w.app, { projectId: w.project.id, kind: "review" });
+  const review = reviews()[0]!;
+  const watch = listRuns(w.app, { projectId: w.project.id, kind: "watch" })[0]!;
+  // 감시는 검사·카드까지 마친 기존 결과를 유지하되, 그 안의 실패한 리뷰를 숨기지 않는다.
+  assert.match(watch.summary, /AI 리뷰 실패: 에이전트가 종료 코드 3 로 끝났다/);
+  assert.deepEqual([review.status, review.outcome], ["failed", "FAILED"]);
+  assert.deepEqual(watch.refs.reviewIds, review.refs.reviewIds);
+  assert.equal(review.refs.watchRunId, watch.id);
+  assert.equal(watch.refs.receiptIds?.length, 1);
+  assert.equal(watch.refs.cardIds?.length, 1);
+  assert.deepEqual([costOfRun(w.app, review.id)?.usageKnown, costOfRun(w.app, review.id)?.inTok], [false, null]);
+  for (let i = 0; i < 4; i++) {
+    c.advance(60_000);
+    await reconcile(w.app);
+  }
+  assert.equal(reviews().length, 1, "리뷰 실패만으로 같은 변경을 다시 돌렸다");
+  assert.equal(listWakes(w.app).filter((x) => x.source === "retry").length, 0);
 });
