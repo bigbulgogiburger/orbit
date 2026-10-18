@@ -14,7 +14,7 @@ import { gitAsync, sha256, tryGitAsync } from "./git.ts";
 import { diffSnapshots, removeLinks, snapshotDir } from "./links.ts";
 import { type CommandResult, DEFAULT_MAX_OUTPUT, runArgv, runCommand } from "./proc.ts";
 import { type PolicyCommand, headChangesPolicy } from "./policy.ts";
-import { childEnv, maskSecrets, secretValues } from "./secrets.ts";
+import { childEnv, maskSecrets, maskTruncatedOutput, secretValues } from "./secrets.ts";
 import { type Status, statusOf } from "./status.ts";
 import { saveChange, saveLog, saveReceipt } from "./store.ts";
 import { parseTap } from "./tap.ts";
@@ -203,7 +203,7 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
 
     const tapRun = results.find((x) => x.cmd.report === "tap");
     // 요약 해석은 원본 출력으로 한다 — 가림이 숫자(`# tests 3600`)를 바꿔 정상 검사를 거짓 미검증으로 만들지 않게. 저장·해시는 가린 텍스트(원본에서 파생한 문장 `tap.reason` 도 저장 전에 가린다).
-    const tapText = tapRun === undefined ? "" : mask(tapRun.r.stdout);
+    const tapText = tapRun === undefined ? "" : tapRun.r.truncated ? maskTruncatedOutput(tapRun.r.stdout, secrets) : mask(tapRun.r.stdout);
     const tap =
       tapRun === undefined || !tapRun.r.started
         ? ({ parsed: false, reason: "TAP 명령이 실행되지 못했다" } as const)
@@ -271,9 +271,9 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
         `$ ${mask(x.cmd.run)}`,
         `종료 코드: ${x.r.exitCode}${x.r.timedOut ? " (시간 초과)" : ""}${x.r.truncated ? " (출력이 잘림)" : ""}`,
         "--- stdout ---",
-        mask(x.r.stdout),
+        x.r.truncated ? maskTruncatedOutput(x.r.stdout, secrets) : mask(x.r.stdout),
         "--- stderr ---",
-        mask(x.r.stderr),
+        x.r.truncated ? maskTruncatedOutput(x.r.stderr, secrets) : mask(x.r.stderr),
         "",
       );
     }

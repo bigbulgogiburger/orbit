@@ -15,7 +15,7 @@ import { blobOid, resolveCommit, tryGitAsync } from "../runner/git.ts";
 import { removeLinks } from "../runner/links.ts";
 import { parsePolicy, pinPath } from "../runner/policy.ts";
 import { runCommand } from "../runner/proc.ts";
-import { childEnv, maskSecrets, secretValues } from "../runner/secrets.ts";
+import { childEnv, maskSecrets, maskTruncatedOutput, secretValues } from "../runner/secrets.ts";
 import { nextRun, parseCron } from "./cron.ts";
 import { ensureHeartbeat } from "./store.ts";
 
@@ -297,8 +297,11 @@ export async function customCheck(app: App, repo: { path: string; rootCommit: st
     if (add.status !== 0) throw new Error(`임시 책상을 못 만들었다: ${maskSecrets(add.stderr.trim(), secretValues(app.env)).slice(0, 200)}`);
     added = true;
     const r = await runCommand(cmd.run, wt, childEnv(app.env), timeoutSec, 1024 * 1024);
-    const mask = (s: string): string => maskSecrets(s, secretValues(app.env));
-    const tail = mask(`${r.stdout}\n${r.stderr}${r.note === undefined ? "" : `\n[orbit] ${r.note}`}`).trim().slice(-800);
+    const secrets = secretValues(app.env);
+    const mask = (s: string): string => maskSecrets(s, secrets);
+    const stdout = r.truncated ? maskTruncatedOutput(r.stdout, secrets) : r.stdout;
+    const stderr = r.truncated ? maskTruncatedOutput(r.stderr, secrets) : r.stderr;
+    const tail = mask(`${stdout}\n${stderr}${r.note === undefined ? "" : `\n[orbit] ${r.note}`}`).trim().slice(-800);
     if (!r.started) throw new Error(`명령을 시작하지 못했다: ${tail.slice(0, 200)}`);
     const ok = r.exitCode === 0 && !r.timedOut;
     return {

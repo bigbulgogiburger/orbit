@@ -18,7 +18,7 @@ import { runCommand } from "./proc.ts";
 import { type ReviewSpend, UNKNOWN_SPEND, readStructuredOutput } from "./review-output.ts";
 import { buildPrompt, instructionsFingerprint, parseReviewOutput } from "./review-parse.ts";
 import { type ReviewStatus, reviewStatusOf } from "./review-status.ts";
-import { childEnv, forwardBlockReason, maskSecrets, secretValues } from "./secrets.ts";
+import { childEnv, forwardBlockReason, maskSecrets, maskTruncatedOutput, secretValues } from "./secrets.ts";
 import { saveChange, saveLog, saveReview } from "./store.ts";
 
 export const DEFAULT_MAX_DIFF = 400_000;
@@ -194,11 +194,12 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
         }
         commandLine = commandLineOf({ ...profile, argv: [...iso.args, ...profile.argv] });
         const r = await runCommand(commandLine, dir, env, profile.timeoutSec, opts.maxOutputBytes ?? DEFAULT_MAX_OUTPUT);
-        stdout = r.stdout;
-        stderr = r.note === undefined ? r.stderr : `${r.stderr}\n[orbit] ${r.note}\n`;
+        stdout = r.truncated ? maskTruncatedOutput(r.stdout, secrets) : r.stdout;
+        const collectedStderr = r.truncated ? maskTruncatedOutput(r.stderr, secrets) : r.stderr;
+        stderr = r.note === undefined ? collectedStderr : `${collectedStderr}\n[orbit] ${r.note}\n`;
         exitText = `${r.exitCode}${r.timedOut ? " (시간 초과)" : ""}${r.truncated ? " (출력이 잘림)" : ""}`;
         // 구조화 출력은 끝까지 다 받았을 때만 읽는다(시간 초과·잘림이면 사용량도 모름). 평문 프로파일은 사용량을 모른다.
-        const structured = profile.output !== "text" && r.started && !r.timedOut && !r.truncated ? readStructuredOutput(profile.output, r.stdout, mask) : null;
+        const structured = profile.output !== "text" && r.started && !r.timedOut && !r.truncated ? readStructuredOutput(profile.output, stdout, mask) : null;
         if (r.started) spend = structured?.spend ?? UNKNOWN_SPEND;
         if (!r.started) {
           status = "not-run";
@@ -210,7 +211,7 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
         else if (r.truncated) reason = "에이전트 출력이 상한을 넘었다(뒤쪽 답을 믿을 수 없다)";
         else if (structured !== null && !structured.ok) reason = `답을 읽지 못했다: ${structured.reason}`;
         else {
-          const parsed = parseReviewOutput(structured === null ? r.stdout : structured.text);
+          const parsed = parseReviewOutput(structured === null ? stdout : structured.text);
           if (parsed.ok) {
             status = "succeeded";
             findings = parsed.findings;

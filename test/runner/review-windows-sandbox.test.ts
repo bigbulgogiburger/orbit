@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { CODEX_WEAK_ISOLATION } from "../../src/brains/types.ts";
+import { ContractError, parseAiReview } from "../../src/contract/validate.ts";
 import { REVIEW_ENTRY, commandLineOf, loadAgents } from "../../src/runner/agents.ts";
-import { commonDir, git } from "../../src/runner/git.ts";
+import { commonDir } from "../../src/runner/git.ts";
 import { runReview } from "../../src/runner/review.ts";
 import { loadReviews, storeFor } from "../../src/runner/store.ts";
 import { cardScenario, cleanupAll } from "./helpers.ts";
@@ -14,11 +14,14 @@ import { writeCodexReview } from "./codex-review-fixture.ts";
 after(cleanupAll);
 const execution = { windowsSandbox: "unelevated" as const, isolationWarning: CODEX_WEAK_ISOLATION };
 
-test("ORB89 r4: 핵심 계약 세 파일은 지정된 main(c14c5ca)과 같다", () => {
-  const root = fileURLToPath(new URL("../../", import.meta.url));
-  for (const file of ["src/contract/types.ts", "src/contract/validate.ts", "docs/contract-v0.md"]) {
-    assert.equal(readFileSync(new URL(`../../${file}`, import.meta.url), "utf8"), git(root, ["show", `c14c5ca:${file}`]), file);
-  }
+// 계약은 도구 중립이다 — 실행 방식(Windows 샌드박스 선택)은 AiReview 계약 칸이 아니므로 검사기가 모르는 키로 거절한다(#89).
+test("ORB89: 계약 검사기는 AiReview 의 execution 칸을 모르는 키로 거절한다", async () => {
+  const s = await cardScenario({ check: "none", review: "none" });
+  writeCodexReview(s.home, true);
+  const result = await runReview({ repoDir: s.dir, home: s.home, base: s.base, head: s.head, env: process.env });
+  assert.ok(result.kind === "review");
+  assert.doesNotThrow(() => parseAiReview(result.review));
+  assert.throws(() => parseAiReview({ ...result.review, execution }), ContractError);
 });
 
 test("ORB89 r4: 실행 정보는 반환값·로그에만 남기고 저장된 AiReview 에 새 칸을 만들지 않는다", async () => {

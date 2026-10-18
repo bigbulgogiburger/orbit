@@ -234,7 +234,7 @@ export async function reviewAsRun(
   path: string,
   actor: string,
   o: { agent?: string; head?: string; base?: string; trigger: "human" | "auto"; projectId: string; agentId?: string | null; refs?: Record<string, unknown> },
-): Promise<{ outcome: string; state?: string; reviewId?: string; message?: string; code?: string; runId?: string }> {
+): Promise<{ outcome: string; state?: string; reviewId?: string; reviewStatus?: string; message?: string; code?: string; runId?: string }> {
   // 임대는 리뷰 에이전트의 제한 시간 + 여유 — 짧으면 도는 중에 회수돼 예산 자리를 놓친다. 설정을 못 읽으면 최대(3600초)로 둔다.
   let timeoutSec = 3600;
   try {
@@ -251,7 +251,10 @@ export async function reviewAsRun(
   if (!adm.ok || started.run === null) return { outcome: "held", code: adm.ok ? "ADMISSION_ERROR" : adm.code, message: adm.ok ? "run 을 만들지 못했다" : `${adm.code}: ${adm.reason}` };
   const r0 = started.run;
   try {
-    const { spend, execution, ...r } = await reviewNow(app, path, actor, { agent: o.agent, head: o.head, base: o.base, onExecution: (execution) => touchRun(app, r0.id, { refs: reviewRunInfo({ execution }) }) });
+    const { spend, execution, reviewReason, ...r } = await reviewNow(app, path, actor, { agent: o.agent, head: o.head, base: o.base, onExecution: (execution) => touchRun(app, r0.id, { refs: reviewRunInfo({ execution }) }) });
+    const failed = r.reviewStatus === "failed" || r.reviewStatus === "aborted";
+    // 리뷰 기록에서 이미 가린 이유만 기존 오류 길이 상한 안에서 옮긴다(원래 출력을 다시 읽지 않는다).
+    const reason = failed ? (reviewReason ?? "").slice(0, 300) : null;
     // 에이전트를 부른 리뷰는 구조화 출력에서 읽은 사용량을 두뇌 위임 run 과 같은 칸(usage·costUsd·costStatus)에 남긴다 — 모르면 null(원장 usage_known=0).
     const used = spend ?? UNKNOWN_SPEND;
     endRun(
@@ -262,16 +265,17 @@ export async function reviewAsRun(
         : r.reviewStatus === "not-run"
           ? { status: "held", outcome: "review-not-run", summary: "AI 리뷰를 돌리지 않았다(에이전트를 부르지 않음)", refs: { ...(o.refs ?? {}), ...reviewRunInfo({ execution }), reviewIds: [r.reviewId] } }
           : {
-              status: "succeeded",
-              outcome: r.state ?? "review",
-              summary: "AI 리뷰",
+              status: failed ? "failed" : "succeeded",
+              outcome: failed ? "FAILED" : r.state ?? "review",
+              summary: failed ? "AI 리뷰 실패" : "AI 리뷰",
+              error: reason,
               usage: used.usage,
               costUsd: used.usd,
               costStatus: used.costStatus,
               refs: { ...(o.refs ?? {}), ...reviewRunInfo({ execution }), reviewIds: [r.reviewId], usageComplete: used.usage !== null },
             },
     );
-    return { ...r, runId: r0.id };
+    return { ...r, runId: r0.id, ...(failed ? { message: reason ?? "" } : {}) };
   } catch (e) {
     endRun(app, r0.id, { status: "failed", outcome: "review-error", summary: "AI 리뷰 중 오류", error: String((e as Error).message ?? e).slice(0, 300) });
     throw e;
@@ -283,10 +287,10 @@ export async function reviewNow(
   path: string,
   actor: string,
   o: { agent?: string; head?: string; base?: string; onExecution?: ReviewOptions["onExecution"] } = {},
-): Promise<{ outcome: string; state?: string; reviewId?: string; reviewStatus?: string; message?: string; spend?: ReviewSpend | null; execution?: ReviewExecution }> {
+): Promise<{ outcome: string; state?: string; reviewId?: string; reviewStatus?: string; reviewReason?: string | null; message?: string; spend?: ReviewSpend | null; execution?: ReviewExecution }> {
   const r = await runReview({ repoDir: path, home: app.home, env: app.env, agent: o.agent, head: o.head, base: o.base, now: app.now, readContext: (c) => readContextOff(app, c), onExecution: o.onExecution });
   audit(app, actor, "review.run", path, { outcome: r.kind });
   app.bus.emit("review", {});
   if (r.kind === "refused") return { outcome: "refused", message: `${r.code}: ${r.message}` };
-  return { outcome: "review", state: r.status.state, reviewId: r.review.id, reviewStatus: r.review.status, spend: r.spend, execution: r.execution };
+  return { outcome: "review", state: r.status.state, reviewId: r.review.id, reviewStatus: r.review.status, reviewReason: r.review.notRunReason, spend: r.spend, execution: r.execution };
 }

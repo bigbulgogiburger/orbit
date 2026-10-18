@@ -123,6 +123,46 @@ export function maskSecrets(text: string, values: readonly string[]): string {
   return out;
 }
 
+/** 오류 글은 정리 앞뒤로 가린다 — 정리가 공백 든 비밀을 다시 만들 수 있다. 자르기는 마지막에만 한다. */
+export function maskedShort(value: unknown, mask: (s: string) => string, n: number, ellipsis = false): string {
+  const text = mask(mask(String(value)).replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim());
+  return text.length > n ? `${text.slice(0, n)}${ellipsis ? "…" : ""}` : text;
+}
+
+/** 수집 상한에서 이미 잘린 원문 전용. 전체 가림 뒤 끝에 걸친 알려진 비밀의 접두부(4자 이상)도 가린다. */
+export function maskTruncatedOutput(text: string, values: readonly string[]): string {
+  const masked = maskSecrets(text, values);
+  let remove = 0;
+  for (const form of new Set(values.flatMap(variantsOf))) {
+    const limit = Math.min(form.length - 1, text.length);
+    if (limit < MIN_SECRET_LENGTH) continue;
+    // 길거나 반복하는 비밀도 선형 시간으로 접두부와 끝의 일치를 찾는다.
+    const prefix = new Uint32Array(limit);
+    for (let i = 1, j = 0; i < limit; i++) {
+      while (j > 0 && form[i] !== form[j]) j = prefix[j - 1]!;
+      if (form[i] === form[j]) j++;
+      prefix[i] = j;
+    }
+    const overlap = (s: string): number => {
+      // 대체 문자가 원래 값의 일부인 경우와 UTF-8 중간 절단으로 붙은 경우를 모두 확인한다.
+      let best = 0;
+      for (const end of s.endsWith("\uFFFD") ? [s.length, s.length - 1] : [s.length]) {
+        let matched = 0;
+        for (let i = Math.max(0, end - limit); i < end; i++) {
+          if (matched === limit) matched = prefix[matched - 1]!;
+          while (matched > 0 && s[i] !== form[matched]) matched = prefix[matched - 1]!;
+          if (s[i] === form[matched]) matched++;
+        }
+        if (matched >= MIN_SECRET_LENGTH) best = Math.max(best, matched + s.length - end);
+      }
+      return best;
+    };
+    // 짧은 비밀의 전체 치환이 겹치는 긴 비밀의 잘린 조각을 감추는 경우도 보수적으로 덮는다.
+    remove = Math.max(remove, overlap(masked), text.endsWith(form) ? 0 : overlap(text));
+  }
+  return remove === 0 ? masked : `${masked.slice(0, Math.max(0, masked.length - remove))}***`;
+}
+
 /** Orbit 이 읽는 비밀은 `ORBIT_` 로 시작하는 환경변수뿐이다. 파일·인자로는 받지 않는다. */
 export function readSecret(name: string, env: NodeJS.ProcessEnv): string | null {
   if (!/^ORBIT_[A-Z0-9_]+$/.test(name)) throw new Error(`비밀 이름은 ORBIT_ 로 시작하는 대문자 환경변수여야 한다: ${name}`);
