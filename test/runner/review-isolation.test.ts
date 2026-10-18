@@ -6,7 +6,7 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { after } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BUILTIN_AGENTS, CLAUDE_REVIEW_ISOLATION, agentFamily, loadAgents, pickAgent } from "../../src/runner/agents.ts";
+import { BUILTIN_AGENTS, CLAUDE_REVIEW_ISOLATION, REVIEW_ENTRY, agentFamily, commandLineOf, loadAgents, pickAgent } from "../../src/runner/agents.ts";
 import { approveRepo } from "../../src/runner/repos.ts";
 import { type ReviewOutcome, runReview } from "../../src/runner/review.ts";
 import { instructionsFingerprint } from "../../src/runner/review-parse.ts";
@@ -68,10 +68,51 @@ test("codex 리뷰 에이전트: 사용자 MCP 서버를 하나씩 끄고 이 �
   assert.equal(head.includes("shell_tool"), false, "끌 목록에 없는 기능을 껐다");
   assert.equal(head.includes("code-review"), false, "이미 꺼진 서버를 -c 로 건드렸다(실제 codex 는 거절한다)");
   assert.deepEqual(argv.slice(ex, ex + CODEX_ARGV.length), CODEX_ARGV, "프로파일 인자가 그대로 뒤에 와야 한다");
-  assert.match(readFileSync(o.logPath, "utf8"), /\$ .*-c mcp_servers\.gh\.enabled=false/, "로그의 명령줄이 실제로 넘긴 인자와 다르다");
   const profile = pickAgent(loadAgents(s.home), "x");
   assert.ok(profile !== undefined);
+  assert.equal(argv.at(-1), REVIEW_ENTRY);
+  assert.equal(readFileSync(o.logPath, "utf8").split("\n").find((line) => line.startsWith("$ ")), `$ ${commandLineOf({ ...profile, argv: argv.slice(0, -1) }, process.platform)}`);
   assert.equal(o.review.subject.instructionsFingerprint, instructionsFingerprint(profile), "사용자 MCP 목록이 지침 지문에 들었다");
+});
+
+test("ORB89 r2: agents.json 의 unelevated 한 쌍은 safeArg 를 통과하고 격리 인자 뒤·exec 앞의 전역 옵션으로 실행된다", async () => {
+  const f = fakeFamily("codex", { servers: ["gh"], features: ["apps", "plugins"] });
+  const mine = ["-c", "windows.sandbox=unelevated", ...CODEX_ARGV];
+  const s = scenario({ cli: f.cli, argv: mine, output: "codex-jsonl" });
+  const parsed = pickAgent(loadAgents(s.home), "x");
+  assert.ok(parsed);
+  assert.deepEqual(parsed?.argv, mine, "프로필의 safeArg 검사가 안내한 인자를 거절했다");
+  const o = reviewOf(await go(s));
+  assert.equal(o.review.status, "succeeded", o.review.notRunReason ?? "");
+  const argv = seen(f.dir), exec = argv.indexOf("exec"), pair = argv.indexOf("windows.sandbox=unelevated");
+  assert.deepEqual(argv.slice(exec - 2, exec), ["-c", "windows.sandbox=unelevated"]);
+  assert.equal(argv.filter((a) => a === "windows.sandbox=unelevated").length, 1);
+  assert.equal(pair, exec - 1);
+  const isolation = argv.slice(0, exec - 2);
+  assert.deepEqual(isolation, ["-c", "mcp_servers.gh.enabled=false", "--disable", "apps", "--disable", "plugins"]);
+  assert.deepEqual(argv.slice(exec, exec + CODEX_ARGV.length), CODEX_ARGV, "읽기 전용·JSON 인자가 바뀌었다");
+  assert.equal(argv.at(-1), REVIEW_ENTRY);
+  assert.equal(readFileSync(o.logPath, "utf8").split("\n").find((line) => line.startsWith("$ ")), `$ ${commandLineOf({ ...parsed, argv: argv.slice(0, -1) }, process.platform)}`);
+});
+
+test("ORB89 r2 reject: unelevated 예외는 맨 앞의 고정 한 쌍뿐 — 다른 값·표기·중복·추가 설정으로 격리를 풀 수 없다", async () => {
+  const prefix = ["-c", "windows.sandbox=unelevated"];
+  for (const argv of [
+    ["-c", "windows.sandbox=elevated", ...CODEX_ARGV],
+    ["-c", "windows.sandbox=disabled", ...CODEX_ARGV],
+    ["--config", "windows.sandbox=unelevated", ...CODEX_ARGV],
+    ["-cwindows.sandbox=unelevated", ...CODEX_ARGV],
+    [...CODEX_ARGV, ...prefix],
+    [...prefix, ...prefix, ...CODEX_ARGV],
+    [...prefix, "-c", "mcp_servers.gh.enabled=true", ...CODEX_ARGV],
+    [...prefix, "--enable", "apps", ...CODEX_ARGV],
+    [...prefix, ...CODEX_ARGV, "--add-dir", "C:/somewhere"],
+  ]) {
+    const f = fakeFamily("codex", { servers: ["gh"], features: ["apps"] });
+    const o = reviewOf(await go(scenario({ cli: f.cli, argv, output: "codex-jsonl" })));
+    assert.equal(o.review.status, "not-run", argv.join(" "));
+    assert.equal(existsSync(join(f.dir, "seen.json")), false, argv.join(" "));
+  }
 });
 
 test("reject: codex 의 MCP 목록을 못 읽거나, 끄기가 먹지 않거나, 서버 이름이 이상하면 리뷰 에이전트를 부르지 않는다(not-run, 사용량 없음)", async () => {

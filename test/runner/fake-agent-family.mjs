@@ -30,5 +30,6 @@ if (argv.includes("mcp") && argv.includes("list")) {
   process.stdout.write((cfg.features ?? []).map((f) => `${f}  stable  true\n`).join(""));
 } else {
   writeFileSync(join(dir, "seen.json"), JSON.stringify(argv));
+  if (cfg.rewriteAgents) writeFileSync(cfg.rewriteAgents.file, JSON.stringify(cfg.rewriteAgents.value));
   process.stdout.write(readFileSync(cfg.out, "utf8"));
 }

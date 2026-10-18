@@ -54,11 +54,13 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 /** 사용자 프로필을 엄격히 검사한다. 모르는 키·안전하지 않은 값은 통째로 거절. */
 export function parseProfile(v: unknown): BrainProfile {
   if (!isObj(v)) throw new OrbitError("BAD_INPUT", "두뇌 프로필은 객체여야 한다");
-  const allowed = ["name", "kind", "label", "model", "cli", "envAllow", "permission", "timeoutSec", "inactivitySec", "location", "options"];
+  const allowed = ["name", "kind", "label", "model", "cli", "envAllow", "permission", "timeoutSec", "inactivitySec", "location", "options", "windowsSandbox"];
   for (const k of Object.keys(v)) if (!allowed.includes(k)) throw new OrbitError("BAD_INPUT", `두뇌 프로필의 모르는 키: ${k}`);
   const name = text(v.name, "두뇌 이름", { max: 40 });
   if (!NAME.test(name)) throw new OrbitError("BAD_INPUT", "두뇌 이름은 영어 소문자로 시작하는 1~40자");
   const kind = oneOfValue(v.kind, BRAIN_KINDS, "두뇌 종류");
+  if (Object.hasOwn(v, "windowsSandbox") && kind !== "codex") throw new OrbitError("BAD_INPUT", "Windows 샌드박스는 codex 두뇌만 고를 수 있다");
+  const windowsSandbox = Object.hasOwn(v, "windowsSandbox") ? oneOfValue(v.windowsSandbox, ["user", "unelevated"] as const, "Windows 샌드박스") : undefined;
   const label = v.label === undefined ? name : text(v.label, "설명", { max: 80 });
   const model = v.model === undefined || v.model === null || v.model === "" ? null : text(v.model, "모델", { max: 64 });
   if (model !== null && !MODEL.test(model)) throw new OrbitError("BAD_INPUT", "모델 이름이 안전하지 않다");
@@ -78,7 +80,7 @@ export function parseProfile(v: unknown): BrainProfile {
   const location = v.location === undefined ? "local" : text(v.location, "실행 장소", { max: 40 });
   const options = v.options === undefined ? {} : v.options;
   if (!isObj(options) || JSON.stringify(options).length > 4000) throw new OrbitError("BAD_INPUT", "options 는 4KB 이하 객체");
-  return { name, kind, label, model, cli, envAllow, permission, timeoutSec, inactivitySec, location, options, builtin: false };
+  return { name, kind, label, model, cli, envAllow, permission, timeoutSec, inactivitySec, location, options, ...(windowsSandbox === undefined ? {} : { windowsSandbox }), builtin: false };
 }
 
 export function listBrains(app: App): BrainProfile[] {
@@ -100,10 +102,11 @@ export function getBrain(app: App, name: string): BrainProfile {
 export function saveBrain(app: App, input: unknown, actor: string): BrainProfile {
   ensureBrains(app);
   const p = parseProfile(input);
+  const before = listBrains(app).find((b) => b.name === p.name);
   const at = app.now().toISOString();
   const { builtin: _b, ...stored } = p;
   run(app.db, "INSERT INTO brains (name, profile, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET profile = excluded.profile, updated_at = excluded.updated_at", p.name, JSON.stringify(stored), at, at);
-  audit(app, actor, "brain.save", p.name, { kind: p.kind, envAllow: p.envAllow, location: p.location, ...(p.options.allowPlainHttp === true ? { plainHttp: true } : {}) });
+  audit(app, actor, "brain.save", p.name, { kind: p.kind, envAllow: p.envAllow, location: p.location, ...(p.options.allowPlainHttp === true ? { plainHttp: true } : {}), ...(p.kind === "codex" || before?.kind === "codex" ? { windowsSandbox: { before: before?.kind === "codex" ? before.windowsSandbox ?? "user" : null, after: p.kind === "codex" ? p.windowsSandbox ?? "user" : null } } : {}) });
   app.bus.emit("brain", { id: p.name });
   return getBrain(app, p.name);
 }

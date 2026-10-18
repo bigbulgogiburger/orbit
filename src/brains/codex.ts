@@ -6,12 +6,13 @@
 import { brainEnv, maskFor } from "./env.ts";
 import { runStream, versionOfAsync, which } from "./stream.ts";
 import type { BrainAdapter } from "./registry.ts";
-import { type BrainEvent, type BrainProbe, type BrainRun, emptyRun } from "./types.ts";
+import { type BrainEvent, type BrainProbe, type BrainRun, type WindowsSandbox, emptyRun } from "./types.ts";
 
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,63}$/;
 
-export function codexArgs(p: { model: string | null; permission: string }): string[] {
-  const args = ["exec", "--json", "--skip-git-repo-check", "-s", p.permission === "read-only" ? "read-only" : "workspace-write"];
+export function codexArgs(p: { model: string | null; permission: string; windowsSandbox?: WindowsSandbox }): string[] {
+  // Windows 전용 설정이며 다른 OS 에서는 쓰이지 않는다. 실행 장소가 원격 Windows 일 수도 있으므로 호스트 OS 로 거르지 않는다.
+  const args = [...(p.windowsSandbox === "unelevated" ? ["-c", "windows.sandbox=unelevated"] : []), "exec", "--json", "--skip-git-repo-check", "-s", p.permission === "read-only" ? "read-only" : "workspace-write"];
   if (p.model !== null && MODEL.test(p.model)) args.push("-m", p.model);
   args.push("-");
   return args;
@@ -24,17 +25,20 @@ const SANDBOX_SETUP_FAILED = /^Failed to create unified exec process: helper_unk
 
 /** 두뇌·리뷰가 함께 쓰는 실패 분류. 읽기 전용 증명은 아니다(-1은 Windows 자식 종료 코드일 수도 있다).
  * 부분 일치·trim 없이 Codex의 알려진 모양만 받는다. 이유는 비밀을 먼저 가리고 기존 오류 상한(500자)을 적용한다. */
-export function codexSandboxFailure(value: unknown, mask: (s: string) => string): string | null {
+export function codexSandboxFailure(value: unknown, mask: (s: string) => string, path: "brain" | "review" = "brain"): string | null {
   if (typeof value !== "object" || value === null) return null;
   const item = value as { type?: unknown; status?: unknown; exit_code?: unknown; aggregated_output?: unknown };
   if (item.type !== "command_execution" || item.status !== "failed" || item.exit_code !== -1 || typeof item.aggregated_output !== "string") return null;
+  const hint = path === "review"
+    ? "리뷰 에이전트 설정 <ORBIT_HOME 또는 %APPDATA%/orbit>/agents.json의 codex argv 맨 앞에 -c, windows.sandbox=unelevated 를 넣으면 될 수 있다(격리 약함)."
+    : "Orbit 두뇌 설정의 Windows 샌드박스를 unelevated 로 고르면 될 수 있다(격리 약함).";
   const launch = SANDBOX_LAUNCH_FAILED.exec(item.aggregated_output);
   if (launch !== null)
-    return mask(`codex 의 Windows 샌드박스가 명령·파일 쓰기를 띄우지 못했다(CreateProcessWithLogonW ${launch[1]}) — Orbit 밖(codex 샌드박스 계정의 로그온 권한) 문제다. 다시 맡기거나, codex 를 직접 돌려 같은 오류가 나는지 확인하세요`).slice(0, 500);
+    return mask(`codex 의 Windows 샌드박스가 명령·파일 쓰기를 띄우지 못했다(CreateProcessWithLogonW ${launch[1]}) — Orbit 밖(codex 샌드박스 계정의 로그온 권한) 문제다. ${hint} codex 를 직접 돌려 같은 오류인지 확인하세요`).slice(0, 500);
   const setup = SANDBOX_SETUP_FAILED.exec(item.aggregated_output);
   // $ 는 마지막 줄바꿈 앞에도 맞으므로 일치한 전문도 확인한다.
   if (setup === null || setup[0] !== item.aggregated_output) return null;
-  return mask(`codex 의 Windows 샌드박스 준비가 실패해 명령·파일 쓰기를 못 했다(${setup[1]}) — Orbit 밖 문제다. codex 를 직접 돌려 같은 오류인지 확인하고, Codex 설정의 [windows] sandbox 값과 Codex 앱이 같은 런타임을 쓰는지 확인하세요`).slice(0, 500);
+  return mask(`codex 의 Windows 샌드박스 준비가 실패해 명령·파일 쓰기를 못 했다(${setup[1]}) — Orbit 밖 문제다. ${hint} codex 를 직접 돌려 같은 오류인지, Codex 앱이 같은 런타임을 쓰는지 확인하세요`).slice(0, 500);
 }
 
 export function parseCodexLine(line: string, acc: Acc, emit: (e: BrainEvent) => void, mask: (s: string) => string = (s) => s): void {

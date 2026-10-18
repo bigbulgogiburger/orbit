@@ -5,6 +5,8 @@ import type { CostStatus, Usage } from "../org/runs.ts";
 
 export const BRAIN_KINDS = ["claude-code", "codex", "hermes", "orbit", "fake"] as const;
 export type BrainKind = (typeof BRAIN_KINDS)[number];
+export type WindowsSandbox = "user" | "unelevated";
+export const CODEX_WEAK_ISOLATION = "격리 약함(관리자 설정 없는 codex Windows 샌드박스)";
 
 export type BrainProfile = {
   name: string;
@@ -12,6 +14,8 @@ export type BrainProfile = {
   /** 표시용 한 줄. */
   label: string;
   model: string | null;
+  /** codex 전용. 없거나 user 면 사용자 Codex 설정 그대로(인자 추가 없음). */
+  windowsSandbox?: WindowsSandbox;
   /** 실행 파일(기본: 종류별 이름). 안전 문자만. */
   cli: string | null;
   /** 두뇌 자식 프로세스에 넘길 환경변수 이름(값은 기록하지 않는다). 기본 0개 — 기본 허용 목록(PATH 등)만 간다. */
@@ -27,6 +31,12 @@ export type BrainProfile = {
   options: Record<string, unknown>;
   builtin: boolean;
 };
+
+/** 실행 당시의 선택을 남긴다. 나중 프로필을 바꿔도 옛 run 의 경고는 바뀌지 않는다. */
+export function brainRunInfo(p: BrainProfile): { brainWindowsSandbox?: WindowsSandbox; brainIsolationWarning?: string } {
+  if (p.kind !== "codex") return {};
+  return { brainWindowsSandbox: p.windowsSandbox ?? "user", ...(p.windowsSandbox === "unelevated" ? { brainIsolationWarning: CODEX_WEAK_ISOLATION } : {}) };
+}
 
 export type BrainTask = {
   /** 두뇌에게 줄 지시 전체(일감·기억·스킬·인계 문서가 합쳐진 것). */

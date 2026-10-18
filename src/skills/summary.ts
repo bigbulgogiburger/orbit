@@ -7,7 +7,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type BrainProfile, getBrain, mustHold, runBrain } from "../brains/index.ts";
+import { type BrainProfile, brainRunInfo, getBrain, mustHold, runBrain } from "../brains/index.ts";
 import type { App } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { all, migrate, one, run, tx } from "../core/db.ts";
@@ -181,7 +181,7 @@ async function summarize(app: App, sourceRunId: string, trigger: "human" | "auto
   // 검사와 run 만들기는 한 덩어리(BEGIN IMMEDIATE)다 — 다른 실행(데몬·CLI)이 그 사이에 들어와 같은 예산 자리를 함께 차지하지 않게.
   const { adm, r } = tx(app.db, () => {
     const adm = admit(app, { kind: "review", trigger, agentId: src.agentId, projectId: src.projectId, workItemId: src.workItemId, brain: profile.name });
-    const r = startRun(app, { kind: "skill-summary", agentId: src.agentId, projectId: src.projectId, workItemId: src.workItemId, brain: profile.name, leaseSec: profile.timeoutSec + 300, refs: { sourceRunId } });
+    const r = startRun(app, { kind: "skill-summary", agentId: src.agentId, projectId: src.projectId, workItemId: src.workItemId, brain: profile.name, leaseSec: profile.timeoutSec + 300, refs: { sourceRunId, ...brainRunInfo(profile) } });
     run(app.db, "UPDATE skill_requests SET summary_run_id = ?, updated_at = ? WHERE run_id = ?", r.id, app.now().toISOString(), sourceRunId);
     audit(app, actor, "skill.summary.start", r.id, { sourceRunId, trigger, brain: profile.name });
     return { adm, r };

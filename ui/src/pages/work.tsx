@@ -305,6 +305,8 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
       <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
         {r.agentId && <AgentChip id={r.agentId} size={18} className="text-xs" />}
         {r.brain && <span>두뇌 {r.brain}</span>}
+        {typeof r.refs.brainIsolationWarning === "string" && <Tone tone="warn">{r.refs.brainIsolationWarning}</Tone>}
+        {typeof r.refs.reviewIsolationWarning === "string" && r.refs.reviewIsolationWarning !== r.refs.brainIsolationWarning && <Tone tone="warn">리뷰 · {r.refs.reviewIsolationWarning}</Tone>}
         <span>{r.refs.trigger === "auto" ? "하트비트가 시작" : "사람이 시작"}</span>
         {commit && (
           <span className="inline-flex items-center gap-1">

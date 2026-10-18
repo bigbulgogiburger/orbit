@@ -232,6 +232,7 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
         const lines = [
           `${o.status.label} AI 리뷰 끝 — 기록 ${r.id}`,
           `  에이전트: ${r.agent?.cli ?? "?"} (모델 ${r.agent?.model ?? "unknown"})`,
+          ...(o.execution === undefined ? [] : [`  주의: ${oneLine(o.execution.isolationWarning)}`]),
           `  본 것: base ${short(r.subject.baseCommit)} · head ${short(r.subject.headCommit)} · tree ${short(r.subject.tree)} · diff ${r.subject.diffFingerprint.slice(0, 19)}`,
           `  상태: ${r.status}${r.notRunReason !== null ? ` — ${oneLine(r.notRunReason)}` : ""}`,
           ...(r.status === "succeeded" && r.findings.length === 0 ? ["  지적 없음 — 이것은 승인이나 통과가 아닙니다(사람 검토와 검사 영수증은 따로 필요합니다)"] : []),
@@ -242,7 +243,7 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
           `  사용량: ${spendText(o.spend)}`,
           `  기록 ${o.reviewPath}`,
         ];
-        show(json, { outcome: "review", reviewId: r.id, status: r.status, state: o.status.state, reason: r.notRunReason, findings: r.findings, notes: o.notes, spend: o.spend, reviewPath: o.reviewPath, logPath: o.logPath }, lines.join("\n"));
+        show(json, { outcome: "review", reviewId: r.id, status: r.status, state: o.status.state, reason: r.notRunReason, findings: r.findings, notes: o.notes, spend: o.spend, reviewPath: o.reviewPath, logPath: o.logPath, ...(o.execution === undefined ? {} : { execution: o.execution }) }, lines.join("\n"));
         return r.status === "succeeded" ? EXIT.ok : EXIT.notPass;
       }
 

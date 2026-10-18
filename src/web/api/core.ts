@@ -1,7 +1,7 @@
 // 뼈대 API — 세션·지금 할 일·조직(프로젝트·사람·에이전트·목표·일감)·run·두뇌·승인 카드·git 카드·감사.
 import { listApprovals, applyApproval, getApproval, receiveApproval } from "../../approvals/approvals.ts";
 import { requestUnattendedLocal } from "../../approvals/kinds.ts";
-import { deleteBrain, getBrain, listBrains, probeBrain, saveBrain } from "../../brains/index.ts";
+import { brainRunInfo, deleteBrain, getBrain, listBrains, probeBrain, saveBrain } from "../../brains/index.ts";
 import { probeReadOnly, readOnlyStatus, withProbeSlot } from "../../brains/readonly-probe.ts";
 import { audit, listAudit } from "../../core/audit.ts";
 import { tx } from "../../core/db.ts";
@@ -200,7 +200,7 @@ route("POST", "/api/brains/:name/readonly-probe", async ({ app, params, actor, p
   return withProbeSlot(async (signal) => {
     const { adm, r } = tx(app.db, () => {
       const adm = admit(app, { kind: "review", trigger: "human", agentId: null, projectId: null, brain: name });
-      return { adm, r: adm.ok ? startRun(app, { kind: "manual", brain: name, leaseSec: p.timeoutSec + 300, refs: { readonlyProbe: true } }) : null };
+      return { adm, r: adm.ok ? startRun(app, { kind: "manual", brain: name, leaseSec: p.timeoutSec + 300, refs: { readonlyProbe: true, ...brainRunInfo(p) } }) : null };
     });
     if (!adm.ok || r === null) throw new OrbitError("HOLD", adm.ok ? "run 을 만들지 못했다" : `${adm.code}: ${adm.reason}`, { code: adm.ok ? "ADMISSION_ERROR" : adm.code });
     audit(app, actor, "brain.readonly-probe.start", name, { runId: r.id });

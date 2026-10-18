@@ -9,7 +9,8 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import type { AiReview, Current } from "../contract/types.ts";
 import { codexIsolation } from "../brains/codex.ts";
-import { type AgentProfile, CLAUDE_REVIEW_ISOLATION, agentFamily, commandLineOf, loadAgents, pickAgent } from "./agents.ts";
+import { CODEX_WEAK_ISOLATION } from "../brains/types.ts";
+import { type AgentProfile, CLAUDE_REVIEW_ISOLATION, agentFamily, commandLineOf, loadAgents, pickAgent, usesUnelevatedSandbox } from "./agents.ts";
 import { changeOf } from "./change.ts";
 import { type ContextCode, type ContextOptions, type ContextResult, type RepoContext, buildCurrent, readContext } from "./context.ts";
 import { diffOf, diffOfAsync, sha256 } from "./git.ts";
@@ -22,6 +23,9 @@ import { saveChange, saveLog, saveReview } from "./store.ts";
 
 export const DEFAULT_MAX_DIFF = 400_000;
 const DEFAULT_MAX_OUTPUT = 4 * 1024 * 1024;
+
+/** 러너 실행 당시의 주의 표시. 저장 계약 AiReview 의 일부가 아니다. */
+export type ReviewExecution = { windowsSandbox: "unelevated"; isolationWarning: string };
 
 export type ReviewOptions = {
   repoDir: string;
@@ -38,6 +42,8 @@ export type ReviewOptions = {
   maxOutputBytes?: number;
   /** 저장소 맥락 읽기 — 데몬은 같은 함수를 일꾼 스레드에서 돌려 넘긴다(#55). 없으면 여기서 readContext. */
   readContext?: (o: ContextOptions) => ContextResult | Promise<ContextResult>;
+  /** 실제 호출에 적용한 약한 격리를 먼저 남긴다(뒤의 기록 저장이 실패해도 run 에서 사라지지 않게). */
+  onExecution?: (execution: ReviewExecution) => void;
 };
 
 export type ReviewRefusalCode = ContextCode | "BAD_AGENTS" | "UNKNOWN_AGENT";
@@ -45,7 +51,11 @@ export type ReviewRefusalCode = ContextCode | "BAD_AGENTS" | "UNKNOWN_AGENT";
 export type ReviewOutcome =
   | { kind: "refused"; code: ReviewRefusalCode; message: string }
   /** spend: 에이전트를 부른 리뷰의 사용량(구조화 출력에서만 — 모르면 usage null), 부르지 않았으면 null. */
-  | { kind: "review"; review: AiReview; status: ReviewStatus; reviewPath: string; logPath: string; notes: string[]; spend: ReviewSpend | null };
+  | { kind: "review"; review: AiReview; execution?: ReviewExecution; status: ReviewStatus; reviewPath: string; logPath: string; notes: string[]; spend: ReviewSpend | null };
+
+/** 완료한 리뷰의 실행 당시 주의 표시를 감싼 run 으로 옮긴다. 두뇌 자체의 선택값은 덮어쓰지 않는다. */
+export const reviewRunInfo = (review: { execution?: ReviewExecution }): { reviewWindowsSandbox?: "unelevated"; reviewIsolationWarning?: string } =>
+  review.execution === undefined ? {} : { reviewWindowsSandbox: review.execution.windowsSandbox, reviewIsolationWarning: review.execution.isolationWarning };
 
 /** 로그·CLI 에 보이는 사용량 한 줄. */
 export function spendText(s: ReviewSpend | null): string {
@@ -90,7 +100,9 @@ async function isolationArgs(p: AgentProfile, cwd: string, env: Record<string, s
   if (family === null) return { args: [] };
   // 프로파일 인자는 앞 인자 뒤에 오므로 같은 설정을 다시 켤 수 있다(#42 Codex r2: `-c mcp_servers.x.enabled=true` 가 앞의 끄기를 이겼다) —
   // 설정·도구·폴더를 바꾸는 인자가 있으면 부르지 않는다.
-  const bad = p.argv.find((a) => REOPEN_FLAGS[family].some((f) => a === f || a.startsWith(`${f}=`) || (/^-[A-Za-z]$/.test(f) && a.startsWith(f))));
+  // ORB-89: 사용자 계정 도구를 다시 켜지 않는 Windows 샌드박스 선택 한 쌍만, 전역 옵션 자리(프로파일 맨 앞)에 허용한다.
+  const guarded = usesUnelevatedSandbox(p) ? p.argv.slice(2) : p.argv;
+  const bad = guarded.find((a) => REOPEN_FLAGS[family].some((f) => a === f || a.startsWith(`${f}=`) || (/^-[A-Za-z]$/.test(f) && a.startsWith(f))));
   if (bad !== undefined) return { hold: `프로파일 인자 ${bad} 가 Orbit 이 끈 설정·도구를 다시 켜거나 폴더를 넓힐 수 있다 — agents.json 에서 빼세요` };
   // 프로파일에 같은 글자가 있어도 늘 붙인다 — 다른 옵션의 값일 수 있다(#42 Codex r3: `--append-system-prompt --restricted` 는 격리가 아니다). 두 번 적어도 claude 는 받는다(2026-10-15 실측).
   if (family === "claude") return { args: [...CLAUDE_REVIEW_ISOLATION] };
@@ -152,6 +164,7 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
   let stderr = "";
   let exitText = "실행 안 함";
   let spend: ReviewSpend | null = null;
+  let execution: ReviewExecution | undefined;
 
   if (diff === null) {
     status = "not-run";
@@ -175,6 +188,10 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
         status = "not-run";
         reason = `에이전트의 사용자 계정 도구를 끄지 못해 부르지 않았다: ${iso.hold}`;
       } else {
+        if (usesUnelevatedSandbox(profile)) {
+          execution = { windowsSandbox: "unelevated", isolationWarning: CODEX_WEAK_ISOLATION };
+          opts.onExecution?.(execution);
+        }
         commandLine = commandLineOf({ ...profile, argv: [...iso.args, ...profile.argv] });
         const r = await runCommand(commandLine, dir, env, profile.timeoutSec, opts.maxOutputBytes ?? DEFAULT_MAX_OUTPUT);
         stdout = r.stdout;
@@ -256,5 +273,5 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
   const reviewPath = saveReview(ctx.store, review);
   // 지금 값은 기록을 확정한 뒤 다시 읽는다(전처럼) — 다만 이벤트 루프를 막지 않고.
   const current = reviewCurrent(ctx, profile, await diffOfAsync(ctx.top, ctx.baseCommit, ctx.headCommit));
-  return { kind: "review", review, status: reviewStatusOf([review], current), reviewPath, logPath, notes, spend };
+  return { kind: "review", review, ...(execution === undefined ? {} : { execution }), status: reviewStatusOf([review], current), reviewPath, logPath, notes, spend };
 }

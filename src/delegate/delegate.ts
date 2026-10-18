@@ -7,7 +7,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, renameSync,
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { type BrainProfile, type BrainRun, getBrain, mustHold, probeBrain, runBrain } from "../brains/index.ts";
+import { type BrainProfile, type BrainRun, brainRunInfo, getBrain, mustHold, probeBrain, runBrain } from "../brains/index.ts";
 import type { App } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { all, migrate, tx } from "../core/db.ts";
@@ -20,7 +20,7 @@ import { type Run, type RunRefs, type RunStatus, endRun, getRun, startRun, touch
 import { type WorkItem, type WorkStatus, checkoutWork, finishCheckout, getWork } from "../org/work.ts";
 import { runCheck } from "../runner/check.ts";
 import { commonDir, resolveCommit, treeOf, tryGitAsync } from "../runner/git.ts";
-import { runReview } from "../runner/review.ts";
+import { reviewRunInfo, runReview } from "../runner/review.ts";
 import { type ReviewSpend, UNKNOWN_SPEND, addReviewSpend } from "../runner/review-output.ts";
 import { saveLog, storeFor } from "../runner/store.ts";
 import { issueGitCardOff } from "../web/gitcards.ts";
@@ -313,6 +313,8 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     }
     // 두뇌가 도는 곳은 두뇌 프로필의 실행 장소다(#41) — ssh 면 runBrain 이 원격 worktree 에서 돌리고 바뀐 것을 이 후보 작업공간(index)으로 가져온다.
     // 원격 고장·base 없음·패치 상한·시간 초과는 두뇌 결과(HOLD + 이유)로 돌아온다. 검사는 아래처럼 이 PC 후보에서(ssh 는 격리가 아니다).
+    Object.assign(refs, brainRunInfo(profile));
+    touchRun(app, c.runId, { refs: brainRunInfo(profile) });
     if (profile.location !== "local") refs.brainLocation = profile.location;
     const probe = await probeBrain(app, profile);
     if (probe.status !== "pass" && probe.status !== "warn") {
@@ -420,11 +422,11 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     if (c.agent.reviewBrain !== null) {
       // 리뷰가 도중에 던지면(기록 실패 등) 에이전트를 이미 불렀을 수 있다 — 끝나 값을 받기 전까지는 모름으로 둔다.
       rvSpend = UNKNOWN_SPEND;
-      const rv = await runReview({ repoDir: c.repo.path, home: app.home, env: app.env, agent: c.agent.reviewBrain, head: commit, base: c.base, now: app.now, readContext: (o) => readContextOff(app, o) });
+      const rv = await runReview({ repoDir: c.repo.path, home: app.home, env: app.env, agent: c.agent.reviewBrain, head: commit, base: c.base, now: app.now, readContext: (o) => readContextOff(app, o), onExecution: (execution) => { Object.assign(refs, reviewRunInfo({ execution })); touchRun(app, c.runId, { refs: reviewRunInfo({ execution }) }); } });
       rvSpend = rv.kind === "review" ? rv.spend : null;
       audit(app, c.actor, "delegate.review", c.runId, { outcome: rv.kind });
       app.bus.emit("review", { projectId: w.projectId });
-      if (rv.kind === "review") refs.reviewIds = [rv.review.id];
+      if (rv.kind === "review") { Object.assign(refs, reviewRunInfo(rv)); refs.reviewIds = [rv.review.id]; }
       else refs.reviewRefused = clean(`${rv.code}: ${rv.message}`, 300);
       if (c.signal.aborted) return cancelled("리뷰 뒤");
     }

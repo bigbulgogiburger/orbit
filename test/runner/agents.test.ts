@@ -95,6 +95,9 @@ test("명령줄: Windows 는 공백이 든 조각만 큰따옴표로, POSIX 는 
   // 플랫폼을 인자로 받아 어느 OS 에서도 두 갈래를 모두 시험한다.
   assert.equal(commandLineOf(a, "win32"), `codex exec --sandbox read-only back\\slash "${REVIEW_ENTRY}"`);
   assert.equal(commandLineOf(a, "linux"), `'codex' 'exec' '--sandbox' 'read-only' 'back\\slash' '${REVIEW_ENTRY}'`);
+  const weak = { ...a, argv: ["-c", "windows.sandbox=unelevated", ...a.argv] };
+  assert.equal(commandLineOf(weak, "win32"), `codex -c windows.sandbox=unelevated exec --sandbox read-only back\\slash "${REVIEW_ENTRY}"`);
+  assert.equal(commandLineOf(weak, "linux"), `'codex' '-c' 'windows.sandbox=unelevated' 'exec' '--sandbox' 'read-only' 'back\\slash' '${REVIEW_ENTRY}'`);
   const spaced = parseAgents(file({ a: { cli: process.platform === "win32" ? "C:\\Program Files\\x\\codex.exe" : "/opt/my tools/codex" } })).agents[0];
   assert.ok(spaced !== undefined);
   assert.match(commandLineOf(spaced, "win32"), /^"[^"]+codex(\.exe)?" "Read the file prompt\.md/);

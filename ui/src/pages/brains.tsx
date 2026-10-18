@@ -43,6 +43,7 @@ function ReadOnlyBadge({ s }: { s: ReadOnlyStatus | null }) {
 
 function BrainCard({ b, ro, onChange }: { b: Brain; ro: ReadOnlyStatus | null | undefined; onChange: () => void }) {
   const [probe, setProbe] = useState<BrainProbe | null>(null);
+  const [windowsSandbox, setWindowsSandbox] = useState<"user" | "unelevated">(b.windowsSandbox ?? "user");
   const plain = plainHttpOf(b);
   return (
     <article className="surface lift flex flex-col gap-4 p-5">
@@ -57,9 +58,24 @@ function BrainCard({ b, ro, onChange }: { b: Brain; ro: ReadOnlyStatus | null | 
         {b.builtin && <Tone tone="muted">기본</Tone>}
       </div>
       <p className="text-sm text-pretty">{b.label}</p>
+      {b.kind === "codex" && (
+        <div className="space-y-2">
+          <label className="block text-xs font-medium" htmlFor={`windows-sandbox-${b.name}`}>Windows 샌드박스</label>
+          <select id={`windows-sandbox-${b.name}`} className="h-9 w-full rounded-lg border border-input bg-background px-2 text-sm" value={windowsSandbox} onChange={(e) => setWindowsSandbox(e.target.value === "unelevated" ? "unelevated" : "user")}>
+            <option value="user">내 Codex 설정 그대로(기본)</option>
+            <option value="unelevated">unelevated</option>
+          </select>
+          {windowsSandbox === "unelevated" && <p className="text-xs text-warn">격리 약함(관리자 설정 없는 codex Windows 샌드박스). Orbit의 격리 실행 장소로 치지 않아요.</p>}
+          <ActionButton size="sm" variant="secondary" disabled={windowsSandbox === (b.windowsSandbox ?? "user")} onAct={() => {
+            const { builtin: _builtin, ...stored } = b;
+            return post("/api/brains", { ...stored, windowsSandbox });
+          }} after={() => { setProbe(null); onChange(); }}>샌드박스 저장</ActionButton>
+        </div>
+      )}
       <div className="flex flex-wrap gap-1.5 text-xs">
         <Tone tone={b.permission === "read-only" ? "ok" : "warn"}>{b.permission === "read-only" ? "읽기만" : "작업공간 안에서 고침"}</Tone>
         {b.model && <Tone tone="muted">모델 {b.model}</Tone>}
+        {b.kind === "codex" && b.windowsSandbox === "unelevated" && <Tone tone="warn">격리 약함(관리자 설정 없는 codex Windows 샌드박스)</Tone>}
         <Tone tone="muted" className="tnum">
           제한 {b.timeoutSec}초
         </Tone>
@@ -158,7 +174,7 @@ export function BrainsPage() {
       ) : (
         <div className="stagger grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {q.data.brains.map((b) => (
-            <BrainCard key={b.name} b={b} ro={b.permission === "read-only" ? (q.data?.readOnly?.[b.name] ?? null) : undefined} onChange={refresh} />
+            <BrainCard key={`${b.name}:${b.windowsSandbox ?? "user"}`} b={b} ro={b.permission === "read-only" ? (q.data?.readOnly?.[b.name] ?? null) : undefined} onChange={refresh} />
           ))}
         </div>
       )}
