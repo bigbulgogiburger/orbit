@@ -19,6 +19,7 @@ import { git } from "../../src/runner/git.ts";
 import { getSkill, listSkills } from "../../src/skills/skills.ts";
 import { STALE_CLAIM_MS, getSkillRequest, recoverStaleRequests, requestSkillProposal, startQueued, stopSummaries } from "../../src/skills/summary.ts";
 import { cleanupAll, commit, initRepo, projectFiles, tapScript, tmp } from "../runner/helpers.ts";
+import { fakeCli } from "../brains/helpers.ts";
 
 // 이 레인이 등록하지 않는 필수 입장 검사(estop·budget)는 비어 있을 때만 대역으로 채운다(통합 뒤 진짜와 부딪히지 않게).
 for (const n of ["estop", "budget", "unattended"]) if (!hasAdmission(n)) registerAdmission(n, () => ({ ok: true }));
@@ -100,6 +101,20 @@ function delegated(w: World, brainName: string, o: { status?: "succeeded" | "fai
 }
 
 const summaryRuns = (app: App): Run[] => listRuns(app, { limit: 1000 }).filter((r) => r.kind === "skill-summary");
+
+test("ORB88 r2: codex 샌드박스 실패는 스킬 요약을 보류하고 저장하는 오류 이유의 비밀을 가린다", async () => {
+  const secret = "sk-orb88-summary-fake-secret-0123456789";
+  const w = await world({ ...process.env, OPENAI_API_KEY: secret });
+  saveBrain(w.app, { name: "codex-summary", kind: "codex", cli: fakeCli(tmp("orbit-summary-cli-"), "codex", "sandbox-helper-env"), envAllow: ["OPENAI_API_KEY"], permission: "read-only" }, "test");
+  const d = delegated(w, "codex-summary");
+  const result = await requestSkillProposal(w.app, d.id, "person:owner");
+  assert.equal(result.outcome, "held");
+  const stored = { result, request: getSkillRequest(w.app, d.id), runs: summaryRuns(w.app) };
+  assert.equal(JSON.stringify(stored).includes(secret), false, "요약 DB 에 오류 이유의 비밀이 남았다");
+  assert.match(getRun(w.app, String(result.runId)).error ?? "", /Windows 샌드박스 준비/);
+  assert.equal(listSkills(w.app).length, 0);
+  w.app.db.close();
+});
 
 test("검사를 통과한 위임 run 이 끝나면 요청 줄만 남고(두뇌 안 부름), 틱이 집으면 별도 skill-summary run 이 스킬 제안·카드를 만든다", async () => {
   const w = await world();

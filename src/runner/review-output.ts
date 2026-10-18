@@ -9,6 +9,7 @@
 // claude 는 usage 와 modelUsage 합 중 큰 쪽(덜 세지 않게), 답 글이 있는데 입력·출력 토큰이 0 이면 CLI 기본값이라 모름.
 // 두뇌 칸(src/brains/claude.ts·codex.ts)과 같은 뜻으로 센다(in = 캐시 아닌 입력, out = 추론 포함 출력, 캐시 읽기·쓰기 따로).
 import type { AgentOutput } from "./agents.ts";
+import { codexSandboxFailure } from "../brains/codex.ts";
 import { hasDuplicateKeys } from "./review-parse.ts";
 
 export type ReviewUsage = { in: number; out: number; cacheRead: number; cacheWrite: number };
@@ -88,7 +89,7 @@ function readClaude(stdout: string): StructuredRead {
   return { ok: true, text: v.result, spend };
 }
 
-function readCodex(stdout: string): StructuredRead {
+function readCodex(stdout: string, mask: (s: string) => string): StructuredRead {
   const lines = stdout.split(/\r?\n/).filter((l) => l.trim() !== "");
   if (lines.length === 0) return { ok: false, reason: "codex 출력이 비었다", spend: UNKNOWN_SPEND };
   let text: string | null = null;
@@ -116,19 +117,23 @@ function readCodex(stdout: string): StructuredRead {
       open = false;
       failed = short(isObj(o.error) ? o.error.message : "turn.failed", 300) || "turn.failed";
     } else if (o.type === "error") failed = short(o.message ?? "error", 300) || "error";
-    else if (o.type === "item.completed" && isObj(o.item) && o.item.type === "agent_message" && typeof o.item.text === "string") text = o.item.text;
+    else if (o.type === "item.completed") {
+      const sandbox = codexSandboxFailure(o.item, mask);
+      if (sandbox !== null) failed = sandbox;
+      if (isObj(o.item) && o.item.type === "agent_message" && typeof o.item.text === "string") text = o.item.text;
+    }
   }
   // 실패를 알렸거나 턴이 안 끝났으면 그 턴의 사용량은 보고되지 않았다 — 모름.
   const spend: ReviewSpend = { usage: failed === null && !open && turns > 0 ? noZeroReply(usage, text !== null && text.trim() !== "") : null, usd: null, costStatus: "unpriced" };
-  if (failed !== null) return { ok: false, reason: `codex 가 실패를 알렸다: ${failed}`, spend };
+  if (failed !== null) return { ok: false, reason: `codex 가 실패를 알렸다: ${short(failed, 300)}`, spend };
   if (turns === 0 || open) return { ok: false, reason: "codex 턴이 끝나지 않았다(turn.completed 없음)", spend };
   if (text === null) return { ok: false, reason: "codex 답 글(agent_message)이 없다", spend };
   return { ok: true, text, spend };
 }
 
 /** 구조화 출력에서 답 글과 사용량을 읽는다. 답 글의 지적 JSON 은 호출하는 쪽이 parseReviewOutput 으로 따로 엄격히 읽는다. */
-export function readStructuredOutput(kind: Exclude<AgentOutput, "text">, stdout: string): StructuredRead {
-  return kind === "claude-json" ? readClaude(stdout) : readCodex(stdout);
+export function readStructuredOutput(kind: Exclude<AgentOutput, "text">, stdout: string, mask: (s: string) => string = (s) => s): StructuredRead {
+  return kind === "claude-json" ? readClaude(stdout) : readCodex(stdout, mask);
 }
 
 /**

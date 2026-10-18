@@ -14,6 +14,19 @@ import { aText, aTool, mockApi } from "./mock-api.ts";
 
 after(cleanupDirs);
 
+test("ORB88 r2: codex 샌드박스 실패는 읽기 전용 증명이 아니며 저장한 이유에 비밀을 남기지 않는다", async () => {
+  const secret = "sk-orb88-readonly-fake-secret-0123456789";
+  const app = memApp({ ...process.env, OPENAI_API_KEY: secret });
+  saveBrain(app, { name: "x-helper", kind: "codex", permission: "read-only", envAllow: ["OPENAI_API_KEY"], cli: fakeCli(tmpDir("orbit-ro-helper-"), "codex", "sandbox-helper-env") }, "tester");
+  const result = await probeReadOnly(app, "x-helper");
+  assert.equal(result.verdict, "unproven");
+  assert.ok(result.reasons.some((r) => r.code === "brain" && r.message.includes("failed")));
+  const rows = app.db.prepare("SELECT reasons FROM brain_readonly_probes").all();
+  assert.equal(JSON.stringify({ result, rows }).includes(secret), false, "읽기 전용 확인 DB 에 비밀이 남았다");
+  assert.equal(readOnlyVerified(app, "x-helper"), false);
+  app.db.close();
+});
+
 const realFake = adapterOf("fake") as BrainAdapter;
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 

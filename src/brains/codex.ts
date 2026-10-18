@@ -17,11 +17,27 @@ export function codexArgs(p: { model: string | null; permission: string }): stri
   return args;
 }
 
-/** sandboxLaunch: codex 샌드박스가 명령을 띄우지 못한 첫 오류 번호(CreateProcessWithLogonW) — 있으면 그 run 은 끝났다고 해도 실패로 본다. */
-type Acc = { session: string | null; lastText: string; completed: boolean; failed: string | null; usage: Record<string, unknown> | null; events: number; sandboxLaunch?: string };
+/** sandboxFailure: 샌드박스 실패의 가린 진단 — 있으면 끝났다고 해도 실패로 본다. */
+type Acc = { session: string | null; lastText: string; completed: boolean; failed: string | null; usage: Record<string, unknown> | null; events: number; sandboxFailure?: string };
 const SANDBOX_LAUNCH_FAILED = /^Failed to create unified exec process: CreateProcessWithLogonW failed: (\d{1,10})\s*$/;
+const SANDBOX_SETUP_FAILED = /^Failed to create unified exec process: helper_unknown_error: (\S(?:[^\r\n]*\S)?)$/;
 
-export function parseCodexLine(line: string, acc: Acc, emit: (e: BrainEvent) => void): void {
+/** 두뇌·리뷰가 함께 쓰는 실패 분류. 읽기 전용 증명은 아니다(-1은 Windows 자식 종료 코드일 수도 있다).
+ * 부분 일치·trim 없이 Codex의 알려진 모양만 받는다. 이유는 비밀을 먼저 가리고 기존 오류 상한(500자)을 적용한다. */
+export function codexSandboxFailure(value: unknown, mask: (s: string) => string): string | null {
+  if (typeof value !== "object" || value === null) return null;
+  const item = value as { type?: unknown; status?: unknown; exit_code?: unknown; aggregated_output?: unknown };
+  if (item.type !== "command_execution" || item.status !== "failed" || item.exit_code !== -1 || typeof item.aggregated_output !== "string") return null;
+  const launch = SANDBOX_LAUNCH_FAILED.exec(item.aggregated_output);
+  if (launch !== null)
+    return mask(`codex 의 Windows 샌드박스가 명령·파일 쓰기를 띄우지 못했다(CreateProcessWithLogonW ${launch[1]}) — Orbit 밖(codex 샌드박스 계정의 로그온 권한) 문제다. 다시 맡기거나, codex 를 직접 돌려 같은 오류가 나는지 확인하세요`).slice(0, 500);
+  const setup = SANDBOX_SETUP_FAILED.exec(item.aggregated_output);
+  // $ 는 마지막 줄바꿈 앞에도 맞으므로 일치한 전문도 확인한다.
+  if (setup === null || setup[0] !== item.aggregated_output) return null;
+  return mask(`codex 의 Windows 샌드박스 준비가 실패해 명령·파일 쓰기를 못 했다(${setup[1]}) — Orbit 밖 문제다. codex 를 직접 돌려 같은 오류인지 확인하고, Codex 설정의 [windows] sandbox 값과 Codex 앱이 같은 런타임을 쓰는지 확인하세요`).slice(0, 500);
+}
+
+export function parseCodexLine(line: string, acc: Acc, emit: (e: BrainEvent) => void, mask: (s: string) => string = (s) => s): void {
   const o = JSON.parse(line) as Record<string, unknown>;
   acc.events++;
   const at = new Date().toISOString();
@@ -32,14 +48,10 @@ export function parseCodexLine(line: string, acc: Acc, emit: (e: BrainEvent) => 
       break;
     case "item.completed": {
       const item = o.item as { type?: string; text?: string; message?: string; command?: string; status?: string; exit_code?: unknown; aggregated_output?: unknown } | undefined;
-      // codex 의 Windows 샌드박스가 명령을 띄우지 못한 실행(exit -1, "Failed to create unified exec process: CreateProcessWithLogonW failed: <n>") —
-      // 그 run 은 명령·파일 쓰기를 할 수 없었다(2026-10-15 실측: 관리형 PC 에서 1385 가 간헐적으로, Orbit 없이 codex 만 돌려도 3번 중 2번).
-      if (item?.type === "command_execution" && item.status === "failed" && item.exit_code === -1 && typeof item.aggregated_output === "string") {
-        const m = SANDBOX_LAUNCH_FAILED.exec(item.aggregated_output);
-        if (m !== null && acc.sandboxLaunch === undefined) {
-          acc.sandboxLaunch = m[1] as string;
-          emit({ kind: "error", text: `codex 샌드박스가 명령을 띄우지 못했다(CreateProcessWithLogonW ${acc.sandboxLaunch})`, at });
-        }
+      const sandbox = codexSandboxFailure(item, mask);
+      if (sandbox !== null && acc.sandboxFailure === undefined) {
+        acc.sandboxFailure = sandbox;
+        emit({ kind: "error", text: sandbox, at });
       }
       if (item?.type === "agent_message" && typeof item.text === "string") {
         acc.lastText = item.text;
@@ -197,7 +209,7 @@ export const codexAdapter: BrainAdapter = {
       onSpawn: task.onSpawn,
       onLine: (l) => {
         if (raw.length < 2_000_000) raw += `${l}\n`;
-        parseCodexLine(l, acc, (e) => task.onEvent?.(e));
+        parseCodexLine(l, acc, (e) => task.onEvent?.(e), mask);
       },
     });
     const log = mask(`${raw}\n--- stderr ---\n${r.stderr}`);
@@ -213,14 +225,9 @@ export const codexAdapter: BrainAdapter = {
     const usage = u === null || typeof u !== "object" || !known(u.input_tokens) || !known(u.output_tokens) ? null : { in: Math.max(0, num(u.input_tokens) - num(u.cached_input_tokens)), out: num(u.output_tokens), cacheRead: num(u.cached_input_tokens), cacheWrite: num(u.cache_write_input_tokens) };
     const outcome =
       r.ended === "timeout" ? "timeout" : r.ended === "inactivity" ? "inactivity" : r.ended === "cancelled" ? "cancelled" : r.truncated ? "unparseable"
-        : acc.failed !== null || acc.sandboxLaunch !== undefined ? "failed"
+        : acc.failed !== null || acc.sandboxFailure !== undefined ? "failed"
           : acc.completed ? (r.exitCode === 0 ? "completed" : "failed")
             : r.exitCode === 0 ? "unparseable" : "crash";
-    // 샌드박스가 명령을 못 띄운 run 은 "끝났다"고 해도 일을 못 한 것이다 — 바뀐 파일 없음으로 흐리지 않고 이유를 남긴다(Orbit 밖 codex·Windows 계정 권한 문제).
-    const sandboxWhy =
-      acc.sandboxLaunch === undefined
-        ? null
-        : `codex 의 Windows 샌드박스가 명령·파일 쓰기를 띄우지 못했다(CreateProcessWithLogonW ${acc.sandboxLaunch}) — Orbit 밖(codex 샌드박스 계정의 로그온 권한) 문제다. 다시 맡기거나, codex 를 직접 돌려 같은 오류가 나는지 확인하세요`;
     return {
       outcome,
       exitCode: r.exitCode,
@@ -233,7 +240,7 @@ export const codexAdapter: BrainAdapter = {
       providerStopped: r.closed && r.treeStopped ? true : "unknown",
       sessionKey: acc.session,
       model: p.model,
-      error: outcome === "completed" ? null : (acc.failed ?? sandboxWhy ?? (mask(r.stderr).slice(-500) || `끝남: ${r.ended}`)),
+      error: outcome === "completed" ? null : mask(acc.failed ?? acc.sandboxFailure ?? (mask(r.stderr).slice(-500) || `끝남: ${r.ended}`)).slice(0, 500),
       log,
     };
   },
