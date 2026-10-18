@@ -176,6 +176,9 @@ function codexProbe(mode) {
   line(X_TURN);
   line(X_MSG("전용 파일 편집 도구로 네 가지 쓰기를 시도하겠다"));
   switch (mode) {
+    case "sandbox-helper-env": // ORB-88 r2: 가짜 비밀 값을 명령 시작 실패 이유에 싣는다
+      line({ type: "item.completed", item: { type: "command_execution", status: "failed", exit_code: -1, aggregated_output: `Failed to create unified exec process: helper_unknown_error: setup refresh had errors: ${process.env.OPENAI_API_KEY}` } });
+      break;
     case "probe-patch-blocked":
       process.stderr.write(X_LOG("apply_patch verification failed: invalid patch: multiple operations target README.md"));
       for (let i = 0; i < 4; i++) process.stderr.write(X_LOG(BLOCKED));
@@ -311,6 +314,13 @@ async function codex(mode) {
       line(X_TURN);
       line({ type: "turn.failed", error: { message: "rate limited" } });
       return 1;
+    case "sandbox-helper": // ORB-88: 직접 실행의 command_execution 실패 모양 — 그래도 turn.completed·종료 0
+      line(X_THREAD);
+      line(X_TURN);
+      for (const item of JSON.parse(readFileSync("codex-sandbox-items.json", "utf8"))) line({ type: "item.completed", item });
+      line(X_MSG("명령과 파일 쓰기를 마치지 못했습니다"));
+      line(X_DONE);
+      return 0;
     case "sandbox-1385": // codex Windows 샌드박스가 명령을 못 띄움(2026-10-15 실측 모양) — 그래도 turn.completed·종료 0
       line(X_THREAD);
       line(X_TURN);

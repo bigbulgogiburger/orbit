@@ -181,7 +181,7 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
         stderr = r.note === undefined ? r.stderr : `${r.stderr}\n[orbit] ${r.note}\n`;
         exitText = `${r.exitCode}${r.timedOut ? " (시간 초과)" : ""}${r.truncated ? " (출력이 잘림)" : ""}`;
         // 구조화 출력은 끝까지 다 받았을 때만 읽는다(시간 초과·잘림이면 사용량도 모름). 평문 프로파일은 사용량을 모른다.
-        const structured = profile.output !== "text" && r.started && !r.timedOut && !r.truncated ? readStructuredOutput(profile.output, r.stdout) : null;
+        const structured = profile.output !== "text" && r.started && !r.timedOut && !r.truncated ? readStructuredOutput(profile.output, r.stdout, mask) : null;
         if (r.started) spend = structured?.spend ?? UNKNOWN_SPEND;
         if (!r.started) {
           status = "not-run";
