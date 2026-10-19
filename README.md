@@ -67,11 +67,28 @@ orbit merge gate                 # 머지 게이트 판정(0 통과 · 1 보류)
 
 모든 명령은 `orbit --help` 에 있습니다.
 
+## 외부 트래커
+
+프로젝트에 GitHub Issues(이 PC 의 `gh` 로그인)·GitLab(사용자가 정한 자체 설치 주소)·Jira Cloud 를 붙여 이슈를 일감으로 가져옵니다. 제목·본문과 외부 열림/닫힘은 트래커가 원본이고, Orbit 의 실행 담당·상태는 Orbit 에 남습니다. 외부 본문은 자료로만 보이며 실행하지 않습니다.
+
+Jira Cloud 는 트래커 화면의 **Jira Cloud** 탭 또는 CLI 에서 사이트 루트 주소와 프로젝트 키 또는 JQL 하나를 정합니다. 전체 owner 만 이메일·API 토큰의 환경변수 이름을 연결할 수 있습니다. 이메일·토큰 값은 `orbit up` 을 띄운 셸에 두고 Orbit 에는 이름만 적습니다.
+
+```sh
+orbit tracker add jira --project <프로젝트-id> --base-url https://example.atlassian.net --project-key EXAMPLE --email-env ORBIT_JIRA_EMAIL --token-env ORBIT_JIRA_TOKEN
+# --project-key 대신 --jql 'project = "EXAMPLE" ORDER BY key ASC' 도 됩니다.
+orbit tracker probe <트래커-id>       # 인증·서버 정보 확인
+orbit tracker sync <트래커-id>        # 지금 가져오기
+```
+
+Jira 에는 **GET 읽기 요청만** 보냅니다. 사용자가 정한 사이트에서 `/rest/api/3/myself`·`/rest/api/3/serverInfo`(프로젝트 키 방식이면 `/rest/api/3/project/<키>` 도) 를 확인하고, 현재 검색 경로 `/rest/api/3/search/jql` 의 `nextPageToken` 으로 페이지를 넘깁니다. 다른 사이트로 넘기는 응답은 따라가지 않습니다. `orbit doctor` 에 이 사이트가 바깥으로 보낼 수 있는 곳으로 표시됩니다. Jira 댓글·상태 쓰기와 Server/Data Center 는 지원하지 않습니다.
+
+이슈 키·링크·외부 담당자를 함께 보이고, ADF 본문은 평범한 글로 바꿔 64KB 까지만 저장합니다. 인증 이메일·토큰은 가져온 글과 결과에서도 가립니다. 모든 페이지를 읽고 필수 칸을 확인한 뒤 한 번에 반영하며, 실패·속도 제한·깨진 응답·20쪽 상한이면 일감은 그대로 두고 이유를 남깁니다. 페이지 상한에 닿으면 프로젝트나 JQL 범위를 줄이세요. Jira Cloud 는 틀린 인증을 익명으로 보고 검색에 빈 결과를 줄 수 있어, 가져오기마다 검색 전에 로그인된 계정(프로젝트 키 방식이면 프로젝트까지)을 먼저 확인하고 아니면 실패로 남깁니다. JQL 방식에서 프로젝트 이름이 틀리면 Jira 가 빈 결과를 돌려줄 수 있으니 처음 가져온 건수를 확인하세요. 매번 필터 전체를 읽으므로 닫힘을 확인하려면 JQL 에 상태 제한을 넣지 마세요. 필터에서 사라진 이슈는 닫혔다고 추측하거나 지우지 않습니다.
+
 ## 데이터는 어디에
 
 - 설정·DB: Windows `%APPDATA%\orbit`, 그 밖은 `~/.config/orbit`(`XDG_CONFIG_HOME` 이 절대 경로면 그 아래). `ORBIT_HOME`(절대 경로)으로 바꿀 수 있습니다.
 - 검사 영수증·결정 기록: 각 저장소의 `.git/orbit` 안.
-- 알림 창구·트래커의 토큰은 저장하지 않습니다 — 환경변수 **이름**만 적어 두고 보낼 때 읽습니다.
+- 알림 창구·트래커의 토큰과 Jira 인증 이메일은 저장하지 않습니다 — 환경변수 **이름**만 적어 두고 보낼 때 읽습니다.
 
 ## 안전 원칙
 

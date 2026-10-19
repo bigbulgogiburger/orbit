@@ -154,8 +154,8 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
   }
   for (const t of listTrackers(app)) {
     const to = t.kind === "github" ? "gh CLI 가 설정한 GitHub 호스트" : hostOf(t.config.baseUrl);
-    add("트래커", t.display, "info", `${t.kind} → ${to} · ${t.intervalMin}분마다${t.tokenEnv === null ? "" : ` · 토큰 ${t.tokenEnv} ${t.tokenPresent ? "있음" : "없음"}`}`);
-    egress.push({ what: `트래커 ${t.display}(${t.kind})`, to, when: `일감을 가져올 때(${t.intervalMin}분마다)·댓글을 남길 때` });
+    add("트래커", t.display, "info", `${t.kind} → ${to} · ${t.intervalMin}분마다${t.tokenEnv === null ? "" : ` · 토큰 ${t.tokenEnv} ${t.tokenPresent ? "있음" : "없음"}`}${t.emailEnv === null ? "" : ` · 이메일 ${t.emailEnv} ${t.emailPresent ? "있음" : "없음"}`}`);
+    egress.push({ what: `트래커 ${t.display}(${t.kind})`, to, when: t.kind === "jira" ? `인증·서버 정보 확인 또는 일감을 가져올 때(${t.intervalMin}분마다, 읽기만)` : `일감을 가져올 때(${t.intervalMin}분마다)·댓글을 남길 때` });
   }
 
   return { version: VERSION, items, egress, telemetry: "none" };

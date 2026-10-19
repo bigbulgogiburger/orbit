@@ -46,18 +46,24 @@ type GitLabProbe = {
   notes: string[];
 };
 
+type JiraProbe = { at: string; ok: boolean; code: string; message: string; serverVersion: string | null; readOnly: true };
+
 type Tracker = {
   id: string;
   projectId: string;
-  kind: "github" | "gitlab";
+  kind: "github" | "gitlab" | "jira";
   display: string;
+  config: { projectKey?: string; jql?: string };
   tokenEnv: string | null;
   tokenPresent: boolean;
+  emailEnv: string | null;
+  emailPresent: boolean;
   intervalMin: number;
   lastSyncAt: string | null;
   lastAttemptAt: string | null;
   lastResult: SyncResult | null;
   lastProbe: GitLabProbe | null;
+  lastJiraProbe: JiraProbe | null;
   counts: { open: number; closed: number };
   createdAt: string;
   version: number;
@@ -68,15 +74,17 @@ type Tracker = {
 export type WorkTrackerInfo = {
   source: string;
   externalRef: string | null;
-  tracker: { id: string; kind: "github" | "gitlab"; display: string } | null;
+  tracker: { id: string; kind: "github" | "gitlab" | "jira"; display: string } | null;
   externalState: "open" | "closed" | null;
   url: string | null;
   syncedAt: string | null;
   closedAt: string | null;
+  externalKey: string | null;
+  externalAssignee: string | null;
   commentable: boolean;
 };
 
-const KIND_TEXT: Record<string, string> = { github: "GitHub", gitlab: "GitLab" };
+const KIND_TEXT: Record<string, string> = { github: "GitHub", gitlab: "GitLab", jira: "Jira" };
 const RESULT: Record<string, { sym: string; text: string; tone: ToneName }> = {
   ok: { sym: "✓", text: "가져옴", tone: "ok" },
   failed: { sym: "✕", text: "실패", tone: "bad" },
@@ -180,14 +188,17 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
       </div>
       {t.lastResult && t.lastResult.message !== "" && <p className={cn("text-xs break-words text-pretty", t.lastResult.status === "ok" ? "text-muted-foreground" : "text-bad")}>{t.lastResult.message}</p>}
       {t.kind === "gitlab" && <ProbeView p={t.lastProbe} />}
-      <HostChanges trackerId={t.id} kind={t.kind} onChange={onChange} />
+      {t.kind === "jira" && <p className={cn("text-xs break-words text-pretty", t.lastJiraProbe?.ok === false ? "text-bad" : "text-muted-foreground")}>{t.lastJiraProbe ? `${t.lastJiraProbe.message}${t.lastJiraProbe.serverVersion ? ` · ${t.lastJiraProbe.serverVersion}` : ""}` : "연결 확인 전이에요 — 인증·서버 정보를 읽기만 해서 확인해요."}</p>}
+      {t.kind === "jira" && t.config.jql && <p className="text-xs break-words text-muted-foreground">JQL: <code>{t.config.jql}</code></p>}
+      {t.kind !== "jira" && <HostChanges trackerId={t.id} kind={t.kind} onChange={onChange} />}
       <div className="flex flex-wrap items-center gap-2">
-        {t.kind === "gitlab" && (
+        {t.kind !== "github" && (
           <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
             토큰 이름 <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[11px]">{t.tokenEnv ?? "없음(공개 프로젝트)"}</code>
             {t.tokenEnv !== null && <Tone tone={t.tokenPresent ? "ok" : "warn"}>{t.tokenPresent ? "환경변수 있음" : "환경변수 비어 있음"}</Tone>}
           </span>
         )}
+        {t.kind === "jira" && <span className="text-xs text-muted-foreground">이메일 이름 <code>{t.emailEnv}</code> · {t.emailPresent ? "환경변수 있음" : "환경변수 비어 있음"} · 읽기만</span>}
         {(t.plainHttp === "allowed" || t.plainHttp === "blocked") && (
           <span className="inline-flex flex-wrap items-center gap-1.5">
             <Tone tone={t.plainHttp === "allowed" ? "warn" : "bad"}>
@@ -241,6 +252,11 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
               <Stethoscope /> 기능 확인
             </ActionButton>
           )}
+          {t.kind === "jira" && (
+            <ActionButton size="sm" variant="ghost" className="rounded-full" onAct={() => post<JiraProbe>(`/api/trackers/${enc(t.id)}/probe`, {})} ok={(r) => r.message} after={onChange}>
+              <Stethoscope /> 연결 확인
+            </ActionButton>
+          )}
           <ActionButton
             size="sm"
             variant="ghost"
@@ -264,7 +280,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
 function AddTracker({ onAdded }: { onAdded: () => void }) {
   const dir = useDir();
   const projectOpts: [string, string][] = dir.projects.map((p) => [p.id, p.name]);
-  const submit = (kind: "github" | "gitlab") => async (v: FormValues) => {
+  const submit = (kind: "github" | "gitlab" | "jira") => async (v: FormValues) => {
     await post("/api/trackers", { ...v, kind });
     toast("트래커를 붙였어요 — '지금 가져오기'로 이슈를 가져와요", "ok");
     onAdded();
@@ -286,6 +302,7 @@ function AddTracker({ onAdded }: { onAdded: () => void }) {
       <TabsList>
         <TabsTrigger value="github">GitHub</TabsTrigger>
         <TabsTrigger value="gitlab">GitLab</TabsTrigger>
+        <TabsTrigger value="jira">Jira Cloud</TabsTrigger>
       </TabsList>
       <TabsContent value="github" className="pt-2">
         <SpecForm
@@ -296,6 +313,16 @@ function AddTracker({ onAdded }: { onAdded: () => void }) {
             { name: "repo", label: "저장소(owner/name)", required: true, placeholder: "owner/name", mono: true, hint: "이 PC 의 gh(GitHub CLI) 로그인을 그대로 써요 — Orbit 은 토큰을 받지 않아요. 먼저 터미널에서 'gh auth login'." },
           ]}
         />
+      </TabsContent>
+      <TabsContent value="jira" className="pt-2">
+        <SpecForm submitLabel="붙이기" onSubmit={submit("jira")} fields={[
+          { name: "projectId", label: "프로젝트", type: "select", options: projectOpts },
+          { name: "baseUrl", label: "Jira Cloud 사이트 주소", required: true, placeholder: "https://example.atlassian.net", mono: true },
+          { name: "projectKey", label: "프로젝트 키", placeholder: "EXAMPLE", mono: true, hint: "프로젝트 키 또는 아래 JQL 중 하나만 적어요. 닫힘도 확인하려면 JQL 에서 상태를 제한하지 마세요." },
+          { name: "jql", label: "JQL(프로젝트 키 대신)", placeholder: 'project = "EXAMPLE" ORDER BY key ASC', mono: true },
+          { name: "emailEnv", label: "이메일 환경변수 이름", required: true, placeholder: "ORBIT_JIRA_EMAIL", mono: true },
+          { name: "tokenEnv", label: "API 토큰 환경변수 이름", required: true, placeholder: "ORBIT_JIRA_TOKEN", mono: true, hint: "이메일·토큰 값은 'orbit up' 을 띄운 셸 환경에 넣어요. 여기에는 ORBIT_ 로 시작하는 이름만 적어요. 전체 owner 만 연결할 수 있어요. Jira 에는 댓글·상태를 보내지 않아요." },
+        ]} />
       </TabsContent>
       <TabsContent value="gitlab" className="pt-2">
         <SpecForm
@@ -339,12 +366,12 @@ export function TrackersPage() {
     <div className="space-y-6">
       <PageHeader
         title="트래커"
-        description="GitHub Issues·GitLab 이슈를 일감으로 가져와요. 제목·본문·열림/닫힘은 트래커가 원본이라 Orbit 에서는 읽기만 하고, Orbit 에서 바꾼 상태는 트래커로 자동으로 보내지 않아요."
+        description="GitHub Issues·GitLab·Jira Cloud 이슈를 일감으로 가져와요. 제목·본문·열림/닫힘은 트래커가 원본이라 Orbit 에서는 읽기만 하고, Orbit 에서 바꾼 상태는 트래커로 자동으로 보내지 않아요."
       />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <Section title="붙은 트래커" description={ts.length > 0 ? `${ts.length}개` : undefined} bodyClassName="px-2 pb-2">
           {ts.length === 0 ? (
-            <EmptyState title="아직 붙은 트래커가 없어요 ✨" hint="GitHub·GitLab 이슈를 가져오면 담당 에이전트가 집을 수 있어요. 착수는 늘 사람이 카드로 정해요." />
+            <EmptyState title="아직 붙은 트래커가 없어요 ✨" hint="GitHub·GitLab·Jira 이슈를 가져오면 담당 에이전트가 집을 수 있어요. 착수는 늘 사람이 카드로 정해요." />
           ) : (
             <ul className="divide-y divide-border/50">
               {ts.map((t) => (
@@ -386,7 +413,8 @@ export function TrackerNote({ workId }: { workId: string }) {
           </Tone>
         )}
         {i.tracker && <KindBadge kind={i.tracker.kind} />}
-        {i.externalRef && <code className="max-w-full truncate rounded bg-secondary px-1.5 py-0.5 font-mono text-[12px]">{i.externalRef}</code>}
+        {i.externalRef && <code className="max-w-full truncate rounded bg-secondary px-1.5 py-0.5 font-mono text-[12px]">{i.externalKey ?? i.externalRef}</code>}
+        {i.externalAssignee && <span className="text-xs text-muted-foreground">Jira 담당: {i.externalAssignee}</span>}
         {isWebUrl(i.url) && (
           <a href={i.url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
             <ExternalLink className="size-3.5" aria-hidden="true" /> 트래커에서 보기

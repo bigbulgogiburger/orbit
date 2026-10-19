@@ -93,6 +93,30 @@ test("검사 러너 중 종료해도 임시 폴더와 git worktree 등록을 모
   } finally { beginShutdown(w.app); await pending; tidy(w, wt); }
 });
 
+test("종료: 검사 자식이 먼저 죽어도 남은 정리에서 임시 폴더·worktree 등록을 지운다", async () => {
+  const w = world();
+  let release!: () => void;
+  const gate = new Promise<void>((r) => { release = r; });
+  let afterEntered = false;
+  let wt: string | undefined;
+  const pending = settled(runForApp(w.app, () => runCheck({ repoDir: w.dir, home: w.home, env: w.app.env, wrap: async (c) => {
+    wt = c.cwd;
+    return { cli: process.execPath, args: [join(c.cwd, "wait.mjs")], after: async () => { afterEntered = true; await gate; return null; } };
+  } })));
+  try {
+    await until(() => startedAt(w.marker) !== undefined);
+    const pid = startedAt(w.marker)!.pid;
+    process.kill(pid, "SIGKILL"); // Windows에서는 강제 종료. 콘솔 신호 전송이라고 주장하지 않는다.
+    await until(() => afterEntered);
+    assert.equal(pidAlive(pid), false);
+    assert.equal(existsSync(wt!), true, "시험 전제: 자식은 끝났고 작업공간 정리는 남았다");
+    beginShutdown(w.app);
+    release();
+    await pending;
+    assert.deepEqual(left(w.dir, wt!), { folder: false, registrations: 0 });
+  } finally { release(); beginShutdown(w.app); await pending; tidy(w, wt); }
+});
+
 test("검사 장소: 실행 직전 종료와 after 예외도 남은 작업공간 정리를 건너뛰지 않는다", async () => {
   const w = world();
   let wt: string | undefined;

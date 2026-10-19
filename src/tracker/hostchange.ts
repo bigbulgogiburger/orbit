@@ -647,6 +647,7 @@ async function readAndStore(app: App, t: Tracker, n: number, actor: string, prev
 export async function importHostChange(app: App, trackerId: string, raw: unknown, actor: string): Promise<HostChange> {
   ensureTracker(app);
   const t = getTracker(app, trackerId);
+  if (t.kind === "jira") throw new OrbitError("BAD_INPUT", "Jira 는 이슈만 읽는다 — PR·MR 저장소가 아니다");
   const n = changeNumberOf(t, raw);
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM host_changes WHERE tracker_id = ? AND number = ?", t.id, n);
   return readAndStore(app, t, n, actor, r === undefined ? null : toHostChange(r));
