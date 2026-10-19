@@ -2,6 +2,7 @@
 // 종료 코드: 0 끝남 · 2 시작 못 함(데몬 없음·포트 문제) · 64 사용법.
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, writeFileSync } from "node:fs";
+import { constants as osConstants } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { localPerson, loginLink, runningDaemon } from "../daemon/client.ts";
@@ -56,6 +57,21 @@ const portOf = (v: string | undefined): number | undefined => {
   if (!Number.isInteger(n) || n < 0 || n > 65535) throw new UsageError(`--port 는 0~65535: ${v}`);
   return n;
 };
+
+/**
+ * 내리기 신호 판정. 같은 신호가 곧바로 한 번 더 올 수 있다 — 터미널은 무리 전체에 보내고, POSIX 껍데기(bin/orbit.mjs)는
+ * 자기가 받은 신호를 자식에게 넘긴다. 첫 신호로 내리기 시작하고, 2초 안에 겹쳐 온 신호는 무시, 그 뒤에 또 오면 사람이 강제로 끄는 것.
+ */
+export function signalGate(windowMs = 2000): (now: number) => "stop" | "ignore" | "force" {
+  let first: number | null = null;
+  return (now) => {
+    if (first === null) {
+      first = now;
+      return "stop";
+    }
+    return now - first < windowMs ? "ignore" : "force";
+  };
+}
 
 export async function daemonMain(group: string, rest: readonly string[], io: Io, home: string): Promise<number> {
   const show = (json: boolean, value: unknown, text: string): void => io.out(json ? `${JSON.stringify(value, null, 2)}\n` : `${text}\n`);
@@ -158,9 +174,14 @@ export async function daemonMain(group: string, rest: readonly string[], io: Io,
     show(json, { url: d.info.url, login: link, pid: d.info.pid }, `Orbit 이 떴다: ${d.info.url}\n로그인 링크(한 번 쓰는 링크, 10분): ${link}\n끄기: Ctrl+C 또는 다른 창에서 orbit down`);
     if (p.flags.open === true) openBrowser(link, io.env);
   }
-  const onSignal = (): void => void d.stop("신호");
-  process.once("SIGINT", onSignal);
-  process.once("SIGTERM", onSignal);
+  const gate = signalGate();
+  const onSignal = (signal: NodeJS.Signals): void => {
+    const g = gate(Date.now());
+    if (g === "stop") void d.stop("신호");
+    else if (g === "force") process.exit(128 + (osConstants.signals[signal] ?? 2));
+  };
+  process.on("SIGINT", onSignal);
+  process.on("SIGTERM", onSignal);
   await d.stopped;
   process.off("SIGINT", onSignal);
   process.off("SIGTERM", onSignal);

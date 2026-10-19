@@ -14,6 +14,7 @@ const ALLOWED: Readonly<Record<string, string>> = {
   "brains/orbit.ts": "Orbit 두뇌 — 사람이 만든 프로필의 모델 API 로만",
   "gateway/http.ts": "알림 창구 — 사람이 켠 창구로만",
   "tracker/gitlab.ts": "GitLab 트래커 — 사람이 붙인 트래커로만",
+  "tracker/jira.ts": "Jira Cloud 트래커 — 사람이 붙인 사이트로만, 읽기 요청만",
   "daemon/client.ts": "이 PC 의 데몬 상태 확인(127.0.0.1)",
   "web/server.ts": "이 PC 의 로컬 웹(127.0.0.1 에서 받기만)",
 };

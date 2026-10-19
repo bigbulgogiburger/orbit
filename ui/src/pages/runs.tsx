@@ -13,16 +13,19 @@ export function RunRows({ runs, showAgent = true }: { runs: Run[]; showAgent?: b
     <ul className="divide-y divide-border/50">
       {runs.map((r) => {
         const cost = r.costUsd !== null ? usd(r.costUsd) : (COST_STATUS[r.costStatus] ?? r.costStatus);
+        const reason = r.status === "failed" || r.status === "cancelled" || r.status === "held" ? r.error : null;
+        const summary = r.summary || r.outcome || (reason ? "" : r.error) || "";
         return (
           <li key={r.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/50">
             <StateBadge k={r.status} />
             <div className="min-w-0">
               <div className="flex min-w-0 items-center gap-2">
                 <span className="shrink-0 text-sm font-semibold">{RUN_KIND[r.kind] ?? r.kind}</span>
-                <span className="truncate text-sm text-muted-foreground" title={r.summary || r.outcome || r.error || ""}>
-                  {r.summary || r.outcome || r.error || ""}
+                <span className="truncate text-sm text-muted-foreground" title={summary}>
+                  {summary}
                 </span>
               </div>
+              {reason && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-destructive [overflow-wrap:anywhere]">{reason}</p>}
               <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
                 {showAgent && r.agentId && <AgentChip id={r.agentId} size={18} className="text-xs font-medium text-foreground" />}
                 {r.brain && <span>두뇌 {r.brain}</span>}

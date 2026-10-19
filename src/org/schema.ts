@@ -11,7 +11,7 @@ export const GOAL_STATUSES = ["active", "done", "dropped"] as const;
 export const WORK_KINDS = ["task", "incident", "change", "inquiry", "routine", "alert"] as const;
 export const WORK_STATUSES = ["backlog", "todo", "in_progress", "in_review", "blocked", "done", "cancelled"] as const;
 export const PRIORITIES = ["P1", "P2", "P3", "P4"] as const;
-export const WORK_SOURCES = ["local", "github", "gitlab"] as const;
+export const WORK_SOURCES = ["local", "github", "gitlab", "jira"] as const;
 
 const list = (xs: readonly string[]): string => xs.map((x) => `'${x}'`).join(",");
 

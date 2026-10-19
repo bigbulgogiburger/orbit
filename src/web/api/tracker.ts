@@ -1,7 +1,7 @@
-// 트래커 API — 외부 트래커(GitHub Issues·GitLab) 붙이기·떼기·지금 가져오기·일감의 트래커 정보·외부 이슈 댓글.
+// 트래커 API — 외부 트래커(GitHub Issues·GitLab·Jira Cloud) 붙이기·떼기·지금 가져오기·일감의 트래커 정보. Jira 는 댓글 금지.
 // 권한: 붙이기·고치기·떼기는 프로젝트 설정이라 canManageProject, 지금 가져오기·기능 확인·댓글은 그 프로젝트 일이라 canApprove. 읽기는 로그인한 사람.
-// 토큰 환경변수 이름(GitLab)을 정하거나 바꾸는 것은 전체 owner 만 — 그 값은 데몬 환경의 비밀이라 이 PC 전체 설정이다. 프로젝트 owner 가 아무 ORBIT_* 이름을
-// 자기가 고른 GitLab 주소에 묶으면 다른 프로젝트·창구의 비밀이 그 서버로 간다(4단 리뷰 r1).
+// 토큰 환경변수 이름(GitLab·Jira)·이메일 환경변수 이름(Jira)을 정하거나 바꾸는 것은 전체 owner 만 — 데몬 환경의 비밀이라 이 PC 전체 설정이다.
+// 프로젝트 owner 가 아무 ORBIT_* 이름을 자기가 고른 주소에 묶으면 다른 프로젝트·창구의 비밀이 그 서버로 간다(4단 리뷰 r1).
 // 평문 http 허용(allowPlainHttp)은 프로젝트 설정이라 canManageProject 로 켜되, 토큰이 걸린 트래커면 그 토큰(데몬 환경의 비밀)이 암호화 없이
 // 나가게 되니 전체 owner 만 켠다(6단 #41). 끄는 것은 프로젝트 owner 도 한다.
 // 바깥 변경(PR·MR, ORB-5) 받기·다시 읽기·지우기는 그 프로젝트 일이라 canApprove — 권한 없는 사람이 바깥 코드를 이 PC 로 들이지 못하게. 읽기는 로그인한 사람.
@@ -9,7 +9,7 @@ import { OrbitError, idOf, intIn } from "../../core/errors.ts";
 import { type Person, canApprove, canManageProject, getProject } from "../../org/projects.ts";
 import { getWork } from "../../org/work.ts";
 import { getHostChange, importHostChange, listHostChanges, refreshHostChange, removeHostChange } from "../../tracker/hostchange.ts";
-import { addTracker, commentOnWork, getTracker, listTrackers, probeTracker, removeTracker, syncTracker, trackerInfoOfWork, updateTracker } from "../../tracker/tracker.ts";
+import { addTracker, commentOnWork, getTracker, listTrackers, probeJiraTracker, probeTracker, removeTracker, syncTracker, trackerInfoOfWork, updateTracker } from "../../tracker/tracker.ts";
 import { repoOf, safeRev } from "../gitcards.ts";
 import { hostGaps, provenanceOf } from "../provenance.ts";
 import { type Ctx, route } from "../router.ts";
@@ -44,10 +44,11 @@ route("POST", "/api/trackers", ({ app, body, person, actor }) => {
   const projectId = getProject(app, idOf(body.projectId, "프로젝트")).id;
   mustManage(app, person, projectId);
   mustOwnerForToken(person, body.tokenEnv);
+  mustOwnerForToken(person, body.emailEnv);
   mustOwnerForPlainToken(person, body.allowPlainHttp === true, body.tokenEnv);
   return addTracker(
     app,
-    { projectId, kind: body.kind, repo: body.repo, baseUrl: body.baseUrl, projectPath: body.projectPath, tokenEnv: body.tokenEnv, intervalMin: body.intervalMin, allowPlainHttp: body.allowPlainHttp },
+    { projectId, kind: body.kind, repo: body.repo, baseUrl: body.baseUrl, projectPath: body.projectPath, projectKey: body.projectKey, jql: body.jql, emailEnv: body.emailEnv, tokenEnv: body.tokenEnv, intervalMin: body.intervalMin, allowPlainHttp: body.allowPlainHttp },
     actor,
   );
 });
@@ -58,6 +59,7 @@ route("PATCH", "/api/trackers/:id", ({ app, params, body, person, actor }) => {
   const t = getTracker(app, idOf(params.id, "트래커"));
   mustManage(app, person, t.projectId);
   if (body.tokenEnv !== t.tokenEnv) mustOwnerForToken(person, body.tokenEnv); // 지우기(빈 값)는 비밀을 덜 쓰는 쪽이라 프로젝트 owner 도 한다
+  if (body.emailEnv !== t.emailEnv) mustOwnerForToken(person, body.emailEnv);
   // 평문 http 를 새로 켜는데 토큰이 걸려 있으면(지금 것이든 이번에 바꾸는 것이든) 전체 owner 만.
   mustOwnerForPlainToken(person, body.allowPlainHttp === true && t.config.allowPlainHttp !== true, body.tokenEnv !== undefined ? body.tokenEnv : t.tokenEnv);
   return updateTracker(app, t.id, intIn(body.version, "version", 1, Number.MAX_SAFE_INTEGER), body, actor);
@@ -80,7 +82,7 @@ route("POST", "/api/trackers/:id/sync", async ({ app, params, person, actor }) =
 route("POST", "/api/trackers/:id/probe", async ({ app, params, person, actor }) => {
   const t = getTracker(app, idOf(params.id, "트래커"));
   mustApprove(app, person, t.projectId);
-  return probeTracker(app, t.id, actor);
+  return t.kind === "jira" ? probeJiraTracker(app, t.id, actor) : probeTracker(app, t.id, actor);
 });
 
 // ── 바깥 변경(PR·MR, ORB-5) ── 받기·다시 읽기는 호스트에 읽기만 묻고, 알림·검사·리뷰·카드를 하나도 시작하지 않는다.

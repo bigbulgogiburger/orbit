@@ -4,7 +4,7 @@ import { userInfo } from "node:os";
 import { OrbitError } from "../core/errors.ts";
 import { openApp } from "../daemon/daemon.ts";
 import { GITLAB_CAPS, type CapState, type GitLabCap, type GitLabProbe } from "../tracker/gitlab-probe.ts";
-import { addTracker, commentOnWork, listTrackers, probeTracker, removeTracker, syncTracker } from "../tracker/tracker.ts";
+import { addTracker, commentOnWork, listTrackers, probeJiraTracker, probeTracker, removeTracker, syncTracker } from "../tracker/tracker.ts";
 import { EXIT, type Io, UsageError, oneLine, parseArgs, str } from "./common.ts";
 import { registerCommand } from "./registry.ts";
 
@@ -12,8 +12,10 @@ const USAGE = `  orbit tracker list [--project id] [--json]
   orbit tracker add github --project <id> --repo <owner/name>        (gh 자체 로그인을 쓴다)
   orbit tracker add gitlab --project <id> --base-url <주소> --path <group/proj> [--token-env ORBIT_…] [--allow-plain-http]
                                                   (--allow-plain-http: 이 PC 밖 http 주소 허용 — 폐쇄망 등 꼭 필요할 때만, 토큰이 암호화 없이 나간다)
+  orbit tracker add jira --project <id> --base-url <사이트> (--project-key <키> | --jql <JQL>) --email-env ORBIT_… --token-env ORBIT_…
+                                                  (Jira Cloud: 이메일·토큰은 값이 아닌 환경변수 이름, 읽기만)
   orbit tracker sync <트래커 id> [--json]          지금 가져오기 — 제목·본문은 트래커가 원본(덮어씀)
-  orbit tracker probe <트래커 id> [--json]         GitLab 기능 확인 — 버전·API 판(v3/v4)·이슈·MR·MR 댓글·커밋 상태·파이프라인(읽기만, ✓ 가능 · ✕ 불가 · ? 모름)
+  orbit tracker probe <트래커 id> [--json]         GitLab 기능 확인 / Jira Cloud 인증·서버 정보 확인(읽기만)
   orbit tracker remove <트래커 id>                 떼기(가져온 일감은 남는다)
   orbit tracker comment <일감 id> --text <글>      검토 중·완료 일감의 외부 이슈에 댓글(사람이 직접)`;
 
@@ -43,7 +45,7 @@ function actorOf(): string {
 
 async function trackerMain(sub: string | undefined, rest: readonly string[], io: Io, home: string): Promise<number> {
   if (sub === undefined || !["list", "add", "sync", "probe", "remove", "comment"].includes(sub)) throw new UsageError(`모르는 명령: tracker ${sub ?? ""}`.trim());
-  const p = parseArgs(rest, { values: ["project", "repo", "base-url", "path", "token-env", "interval", "text"], bools: ["json", "allow-plain-http"], maxPos: 1 });
+  const p = parseArgs(rest, { values: ["project", "repo", "base-url", "path", "project-key", "jql", "email-env", "token-env", "interval", "text"], bools: ["json", "allow-plain-http"], maxPos: 1 });
   const json = p.flags.json === true;
   const show = (value: unknown, text: string): void => io.out(json ? `${JSON.stringify(value, null, 2)}\n` : `${text}\n`);
   const need = (what: string): string => {
@@ -66,14 +68,15 @@ async function trackerMain(sub: string | undefined, rest: readonly string[], io:
                   (t) =>
                     `${t.id}  [${t.kind}] ${t.display}  열림 ${t.counts.open} · 닫힘 ${t.counts.closed}  ${t.lastResult === null ? "아직 안 가져옴" : `${t.lastResult.status} ${oneLine(t.lastResult.message, 120)}`}` +
                     (t.plainHttp === "allowed" ? "  ⚠ 평문 http(허용됨 — 암호화 없이 나감)" : t.plainHttp === "blocked" ? "  ✕ 평문 http 막힘(가져오지 않음)" : "") +
-                    (t.lastProbe === null ? "" : `  확인 ${t.lastProbe.apiVersion}${t.lastProbe.serverVersion === null ? "" : ` ${t.lastProbe.serverVersion}`}${t.lastProbe.gitRangeOnly === true ? "(git 범위 경로만)" : ""}`),
+                    (t.lastProbe === null ? "" : `  확인 ${t.lastProbe.apiVersion}${t.lastProbe.serverVersion === null ? "" : ` ${t.lastProbe.serverVersion}`}${t.lastProbe.gitRangeOnly === true ? "(git 범위 경로만)" : ""}`) +
+                    (t.lastJiraProbe === null ? "" : `  확인 ${t.lastJiraProbe.ok ? "성공" : "실패"}: ${oneLine(t.lastJiraProbe.message, 160)}`),
                 )
                 .join("\n"),
         );
         return EXIT.ok;
       }
       case "add": {
-        const kind = need("트래커 종류(github·gitlab)");
+        const kind = need("트래커 종류(github·gitlab·jira)");
         const t = addTracker(
           app,
           {
@@ -82,6 +85,9 @@ async function trackerMain(sub: string | undefined, rest: readonly string[], io:
             repo: str(p.flags.repo),
             baseUrl: str(p.flags["base-url"]),
             projectPath: str(p.flags.path),
+            projectKey: str(p.flags["project-key"]),
+            jql: str(p.flags.jql),
+            emailEnv: str(p.flags["email-env"]),
             tokenEnv: str(p.flags["token-env"]),
             intervalMin: str(p.flags.interval),
             allowPlainHttp: p.flags["allow-plain-http"] === true,
@@ -98,8 +104,13 @@ async function trackerMain(sub: string | undefined, rest: readonly string[], io:
       }
       case "probe": {
         const id = need("트래커 id");
-        const r = await probeTracker(app, id, actor);
         const t = listTrackers(app).find((x) => x.id === id);
+        if (t?.kind === "jira") {
+          const r = await probeJiraTracker(app, id, actor);
+          show({ probe: r }, `Jira Cloud 확인: ${oneLine(r.message, 300)}${r.serverVersion === null ? "" : ` · ${oneLine(r.serverVersion, 100)}`}`);
+          return r.ok ? EXIT.ok : EXIT.notPass;
+        }
+        const r = await probeTracker(app, id, actor);
         show({ probe: r }, probeText(t?.display ?? id, r));
         return EXIT.ok;
       }
