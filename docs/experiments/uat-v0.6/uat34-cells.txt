@@ -1,0 +1,39 @@
+# UAT34 — 실제 GitHub·GitLab 읽기 및 PR·MR (2026-10-19, 한국시각)
+# 원자료: <scratchpad>/uat34/ 아래. new-main/은 새 묶음 B2의 근거. 최초 B1 결과를 덮어쓰지 않는다.
+# ✓ = 적은 범위에서 기대대로, ✕ = 어긋남, BLOCKED = 표본·환경 부족. 이번 작업은 문서화만 했다.
+# GitLab 식별자는 <gitlab-host>·<group>/<project>로만 적는다. 비밀·이메일·회사 정보·개인 경로는 옮기지 않았다.
+
+## 대상·준비와 집계 기준
+
+| 묶음 | 대상 HEAD | SHA-256 | 범위 |
+|---|---|---|---|
+| B1 최초 | 3aa336289c7b29de0d7ab0d1b6ad3c1493c787f7 | cf7a9a83773cf124f39562ad84897566932c7e49b8db179ef0eafe81acaae226 | 칸 1·2의 원실행 |
+| B2 후속 | 3f0569dad42fe9c94ca3cf3adf17cf67ee80f4da | ad4977ec6dd2a02ec737cb2745660903a7a5a949d3d99da0c8fa054c513e8c29 | 칸 3~5·칸 2의 남은 Aside 화면 |
+
+B2 GitHub 홈은 B1 상태의 사본을 읽기만 했으며, GitLab은 새 홈에서 실행했다. 두 묶음 사이 제품 변경이 있으므로 B1을 새 main 재실행으로 부르지 않는다. B2 웹 99파일·빌드 도장 일치. 전량 npm test·실제 두뇌 호출 0.
+근거: REPORT.md, package-evidence.json, new-main/package-evidence.json, new-main/web-package-evidence.json, new-main/relevant-source-diff.txt.
+
+## 칸별 근거와 관측 범위
+
+| 칸 / §8.1 | 판정·관측 | 근거 |
+|---|---|---|
+| 1 GitHub 이슈 / #11 화면 | ✓ 실제 이슈 #3·#4 가져오기·상세 출처·로컬 상태의 역동기화 없음. ✕ 목록 줄에는 출처 칩 없음(UAT34-UI-1). gh 로그인 사용; 제공 PAT 사용 성공 아님. tokenEnv 거절·probe 400은 현행 GitHub 계약과 다른 시나리오 | github-sync.json, github-work.json, github-local-work-transition.json, github-host-before.json, github-host-final.json, github-probe-first.json, aside/cell1/, DEFECTS.md |
+| 2 실제 GitHub PR / #45 | ✓ 실제 git 객체에 base/head/tree 연결. 자동 검사·정기 점검 external_head, 신뢰 없음·다른 커밋 거절. 정확한 head 신뢰 후 PR #1 PASS(2/2), #2 FAILED(1/2). 가짜 리뷰 NO_FINDINGS·승인 접수만 하면 둘 다 HOLD. 적용 뒤 #1 PASS·#2 HOLD | github-pr*-trusted.json, github-pr*-wrong-trust.json, github-pr*-auto-routine.json, github-pr*-gate-answer-only.json, github-pr*-gate-applied.json, github-unbound-hint.json |
+| 2 Aside 보완(B2) / #45 | ✓ B1 사본에서 #1 PASS·적용됨, #2 HOLD·실패·병합 비활성·적용됨, external_head·건너뜀, 병합 확인창 범위 확인. 새 검사·리뷰·신뢰·병합 없음. 취소 DOM closed였으나 exit 애니메이션 잔류 원인 미확정 | new-main/aside/cell2-cli.txt, new-main/aside/cell2/cell2.json, new-main/aside/cell2/evidence-followup.json, new-main/aside-final-check.json |
+| 3 실제 GitLab / #44 | ✓ 서버 19.1.8·API v4(v3 version은 410), 읽기 기능 가능·쓰기는 unknown, 빈 sync 성공. BLOCKED 이슈→일감 긍정 경로: 비보관 membership 프로젝트 26개 기존 이슈 0. Aside 빈 목록·API·버전·변수 이름 확인 | new-main/gitlab-version.json, new-main/gitlab-probe.json, new-main/gitlab-sync.json, new-main/gitlab-work.json, new-main/gitlab-issue-discovery.json, new-main/aside/cell3/ |
+| 4 실제 GitLab MR / #45 | ✓ 기존 merged MR 읽기. 기존 HTTPS 자격으로 받은 no-checkout 사본에 base/head/tree 연결(API 토큰을 git에 넣지 않음). 별도 빈 fixture에서 verified-gitlab 원격의 정확한 fetch 안내·Aside MR 행·머지됨·범위 연결 확인. 회사 코드 체크아웃·신뢰·검사·리뷰·실행 없음 | new-main/gitlab-clone.json, new-main/gitlab-mr.json, new-main/gitlab-unbound-hint-corrected.json, new-main/gitlab-unbound-hint.json, new-main/aside/cell4/, new-main/gitlab-post-ui-audit.json |
+| 5 보관·정리 | ✓ 결과·두 세대 홈·기록에서 실제 토큰·회사 정보 비교 일치 0, UTF-8/JSON 오류 0·listener/소유 프로세스 0. 회사 원문 PNG 8장·수신 사본·fixture 삭제. PNG byte 검색을 전면 OCR 검증으로 부르지 않음 | secret-scan.json, company-privacy-scan.json, cleanup-final.json, validation.json, package-index.json, artifact-manifest.json |
+
+PR #1 head 39dedcb8adc9356e8c7dab90c84969dc0d2b8fe2, #2 head 9db7816cf24400be19848ee31dd71f6a8b395487, 공통 base 74acf9a70ea08078009d65671f1220d44ed9c9c7. 정책은 base 고정본이었다. owner 세션 API의 승인 접수·적용은 UAT 동작이며 사람의 실제 내용 검토를 뜻하지 않는다. 실패 검사는 승인 적용 뒤에도 HOLD다.
+GitHub 이슈/PR의 댓글·라벨·상태·수정 시각, 로컬 main은 전후 동일. GitLab 표본 메타데이터도 동일·기록한 원격 API는 전부 GET. git 수신 트래픽·호스트 전체 감사 로그까지 포함한 증거는 아니다.
+근거: new-main/github-host-post-aside.json, new-main/gitlab-host-stability.json, new-main/gitlab-network.json, new-main/gitlab-final-network.json.
+
+## 최초 실패·후속 수정·못한 것
+
+UAT34-UI-1은 #101 브랜치에서 수정돼 PR #105에 포함됐고, UAT36 B3에서 실제 GitHub 이슈 #3·#4의 Aside 목록 출처 칩을 다시 확인했다. 최초 UAT34 목록 실패는 유지한다.
+후속 근거(<scratchpad>/ 기준): uat36/B3-checks.json, uat36/B3-host-rows-snapshot.txt, uat36/B3-host-rows-screen.png, uat36/B3-ui-assessment.json.
+
+BLOCKED: GitLab 기존 이슈 부재로 이슈→일감·GitLab 목록 출처 칩 긍정 경로, 실제 구버전/v3 서버. 미검증: 열린 MR·실제 호스트 성공 보고 양성 표본·회사 코드 검사/카드 긍정 경로·다른 PC SSH·실제 두뇌. MR 상세 읽기 불가 표시는 원인 미확정이다(BLOCKED.md).
+최초 압축·HTTP·가지 기준·브라우저 실패는 attempt*/·SCENARIO_FAILURES.md에, 새 묶음의 tokenEnv 누락 안내 오류는 new-main/attempt-hint1/에 보존했다. 로딩·공백·즉시 판독 실패와 후속 DOM 성공도 함께 보존했다. 취소 애니메이션을 확정 제품 결함으로 세지 않는다.
+Aside 화면 수용 근거와 pre-aside/ Playwright 이력을 구분한다. 콘솔 수집기는 로그인 뒤 설치돼 그 전 오류까지 포괄하지 않는다. 자식 환경 메모리 덤프는 수행하지 않았다.
+메모리·PAUSE 대기는 사전 대기이며 수치에 합산하지 않았다. 소유 탭·데몬·GitLab 사본 정리 완료, GitHub 시험 저장소·사본은 보존. 제품 편집·제품 git add/commit/push/PR 없음. 이번 문서 작업도 UAT 재실행 없이 원자료만 반영했다.

@@ -22,6 +22,7 @@ import { DAEMON_USAGE, daemonMain } from "./daemon.ts";
 import { ORG_GROUPS, ORG_USAGE, orgMain } from "./org.ts";
 import "./commands.ts";
 import { commandOf, extraUsage } from "./registry.ts";
+import { VERSION } from "../version.ts";
 
 export { EXIT };
 export type { Io };
@@ -50,6 +51,7 @@ ${ORG_USAGE}
   orbit card answer <approve|reject|hold> [--card 아이디] [--version N] [--by 이름] [--unverified]
                                                  답을 접수합니다(터미널에서 직접. 파이프·에이전트는 --unverified 로만, 신원 미확인으로 기록)
   orbit card apply [--card 아이디] [--version N]  접수한 답을 최신성을 다시 확인한 뒤 적용합니다
+  orbit --version                                이 Orbit 의 버전을 보입니다(-v·version 도 같음)
 
 종료 코드: 0 통과 · 1 통과 아님 · 2 실행·발행 못 함(규칙이 거절한 값·없는 대상 포함) · 64 사용법 오류(모르는 명령·옵션, 빠진 인자, 정해진 선택지 밖 옵션 값)
   review run: 0 = 리뷰가 끝나 기록됨(지적이 있든 없든) · 1 = 안 끝남(실패·중단·미실행)
@@ -84,6 +86,15 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
   const [group, sub, ...rest] = argv;
   if (group === undefined || group === "help" || group === "--help" || group === "-h") {
     io.out(usage());
+    return EXIT.ok;
+  }
+  // 버전은 홀로만 — 뒤에 무엇이 붙으면(--help 포함) 사용법 오류다.
+  if (group === "--version" || group === "-v" || group === "version") {
+    if (sub !== undefined) {
+      io.err(`orbit ${group} 뒤에는 아무것도 붙이지 않습니다: ${argv.join(" ")}\n\n${usage()}`);
+      return EXIT.usage;
+    }
+    io.out(`${VERSION}\n`);
     return EXIT.ok;
   }
   // `orbit <묶음> --help` — 값이 -- 로 시작하면 --이름=값 꼴이라(parseArgs) 홀로 선 --help 는 늘 도움말 요청이다.
