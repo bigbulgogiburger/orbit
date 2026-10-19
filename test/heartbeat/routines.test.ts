@@ -189,3 +189,19 @@ test("reject: 비밀 스캔의 git 오류 글도 이 PC 의 비밀 값까지 가
   const text = JSON.stringify(out);
   assert.doesNotMatch(text, /plain-secret/, "잘린 비밀 조각이 남았다");
 });
+
+
+test("reject: ORB95 r6 A reconcile masks routine details before notification storage without changing outcome", async () => {
+  const c = clock(new Date("2026-10-13T09:00:00.000Z"));
+  const w = world({ now: c.now, files: { "README.md": "readme\n", "CHANGELOG.md": "history\n" } });
+  const part = "CHANGELOG.md";
+  w.app.env = { ...w.app.env, ORBIT_TEST_TOKEN: `prefix-${part}-unseen-tail` };
+  const r = createRoutine(w.app, { projectId: w.project.id, kind: "docs", schedule: "* * * * *" }, "test");
+  c.advance(61_000);
+  await reconcile(w.app);
+  assert.equal(getRoutine(w.app, r.id).lastResult?.outcome, "ok");
+  const notes = listNotifications(w.app, { projectId: w.project.id });
+  assert.ok(notes.length > 0);
+  assert.equal(JSON.stringify(notes).includes(part), false);
+  assert.ok(JSON.stringify(notes).includes("***"));
+});

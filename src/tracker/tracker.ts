@@ -11,11 +11,12 @@ import { all, jsonCol, migrate, one, run, tx } from "../core/db.ts";
 import { OrbitError, idOf, intIn, oneOfValue, text } from "../core/errors.ts";
 import { type PlainHttp, plainHttpOfText } from "../core/url.ts";
 import { registerTickTask } from "../core/hooks.ts";
+import { assertActive, runForApp, shuttingDown, trackBackground } from "../core/drain.ts";
 import { ensureNotify, notify } from "../notify/notify.ts";
 import { getProject } from "../org/projects.ts";
 import { ensureOrg } from "../org/schema.ts";
 import { getWork } from "../org/work.ts";
-import { maskSecrets, readSecret, secretValues, variantsOf } from "../runner/secrets.ts";
+import { outputMasker, readSecret, secretValues, variantsOf } from "../runner/secrets.ts";
 import { commentIssue, isRepo, listOpenIssues, viewIssue } from "./github.ts";
 import { OVERLAP_MS, fetchIssues, isProjectPath, normalizeBaseUrl, postNote } from "./gitlab.ts";
 import { type GitLabProbe, probeGitLab } from "./gitlab-probe.ts";
@@ -354,11 +355,12 @@ export function removeTracker(app: App, id: string, actor: string): void {
  * 서버가 준 버전 글자까지 모든 글을 비밀 가리기에 통과시킨다(서버가 토큰을 되돌려 줘도 DB·감사·화면에 남지 않게).
  */
 export async function probeTracker(app: App, id: string, actor: string): Promise<GitLabProbe> {
+  assertActive(app);
   const t = getTracker(app, id);
   if (t.kind !== "gitlab") throw new OrbitError("BAD_INPUT", "기능 확인은 GitLab 트래커만 한다 — GitHub 은 gh CLI 가 맡는다");
   const tok = readToken(app, t);
   if (!tok.ok) throw new OrbitError("UNAVAILABLE", tok.message);
-  const p = await probeGitLab({ baseUrl: t.config.baseUrl as string, projectPath: t.config.projectPath as string, token: tok.token, allowPlainHttp: t.config.allowPlainHttp === true, now: app.now });
+  const p = await runForApp(app, () => probeGitLab({ baseUrl: t.config.baseUrl as string, projectPath: t.config.projectPath as string, token: tok.token, allowPlainHttp: t.config.allowPlainHttp === true, now: app.now }));
   const mask = maskOf(app, [tok.token]);
   const clean: GitLabProbe = {
     ...p,
@@ -392,7 +394,8 @@ const flatten = (x: string): string =>
 export const maskOf = (app: App, extra: (string | null)[] = []): ((x: string) => string) => {
   const raw = [...secretValues(app.env), ...extra.filter((v): v is string => v !== null && v.length >= 4)];
   const values = [...new Set([...raw, ...raw.flatMap(variantsOf).map(flatten)])].filter((v) => v.length >= 4);
-  return (x: string) => maskSecrets(flatten(x), values).trim();
+  const mask = outputMasker(values);
+  return (x: string) => mask(flatten(x)).trim();
 };
 
 const emptyResult = (trackerId: string, at: string, status: SyncStatus, message: string): SyncResult => ({
@@ -535,6 +538,10 @@ function summary(r: SyncResult): string {
  * 같은 트래커를 이 프로세스에서 겹쳐 돌리지 않는다(CONFLICT).
  */
 export async function syncTracker(app: App, id: string, actor: string): Promise<SyncResult> {
+  return runForApp(app, () => syncTrackerWork(app, id, actor));
+}
+
+async function syncTrackerWork(app: App, id: string, actor: string): Promise<SyncResult> {
   ensureTracker(app);
   const t = getTracker(app, id);
   if (running.has(id)) throw new OrbitError("CONFLICT", "이 트래커는 지금 가져오는 중이다");
@@ -598,6 +605,7 @@ export async function syncTracker(app: App, id: string, actor: string): Promise<
 
 /** 하트비트 한 바퀴: 간격(마지막 시도로부터)이 지난 트래커를 가져온다. 보관한 프로젝트는 건너뛴다. 하나가 실패해도 나머지는 돈다. */
 export async function tickTracker(app: App, now: Date): Promise<SyncResult[]> {
+  assertActive(app);
   ensureTracker(app);
   const rows = all<{ id: string }>(
     app.db,
@@ -605,6 +613,7 @@ export async function tickTracker(app: App, now: Date): Promise<SyncResult[]> {
   );
   const out: SyncResult[] = [];
   for (const { id } of rows) {
+    if (shuttingDown(app)) break;
     if (running.has(id)) continue;
     // 목록을 읽은 뒤 앞 트래커를 기다리는 사이 다른 바퀴(틱은 시작만 하고 돌아온다)가 이미 가져왔을 수 있다 — 바로 앞에서 다시 읽는다.
     const r = one<{ last_attempt_at: string | null; interval_min: number }>(app.db, "SELECT last_attempt_at, interval_min FROM trackers WHERE id = ?", id);
@@ -622,7 +631,8 @@ export async function tickTracker(app: App, now: Date): Promise<SyncResult[]> {
 
 // 하트비트 틱에 끼운다 — 네트워크·gh 를 기다리느라 틱을 붙잡지 않게 시작만 하고 돌아온다(겹침은 running 이 막는다).
 registerTickTask("tracker", (app, now) => {
-  void tickTracker(app, now).catch(() => {});
+  if (shuttingDown(app)) return;
+  void trackBackground(app, "tracker", tickTracker(app, now)).catch(() => {});
 });
 
 // ── 일감 쪽 ────────────────────────────────────────────
@@ -659,6 +669,7 @@ export function trackerInfoOfWork(app: App, workId: string): WorkTrackerInfo {
 
 /** 외부 이슈에 댓글 — 사람이 누를 때만(자동 발송 없음). 일감이 검토 중·완료일 때만. 권한은 부르는 쪽이 canApprove 로 본다. */
 export async function commentOnWork(app: App, workId: string, body: unknown, actor: string): Promise<{ ok: true; externalRef: string }> {
+  assertActive(app);
   ensureTracker(app);
   const w = getWork(app, idOf(workId, "일감"));
   const note = text(body, "댓글", { max: 4000, multiline: true });
@@ -668,12 +679,12 @@ export async function commentOnWork(app: App, workId: string, body: unknown, act
   const t = getTracker(app, m.tracker_id);
   let token: string | null = null;
   let res: { ok: true } | { ok: false; message: string; unavailable?: boolean };
-  if (t.kind === "github") res = await commentIssue(app.env, t.config.repo as string, Number(m.number), note);
+  if (t.kind === "github") res = await runForApp(app, () => commentIssue(app.env, t.config.repo as string, Number(m.number), note));
   else {
     const tok = readToken(app, t);
     if (!tok.ok) throw new OrbitError("UNAVAILABLE", tok.message);
     token = tok.token;
-    res = await postNote({ baseUrl: t.config.baseUrl as string, projectPath: t.config.projectPath as string, token, iid: Number(m.number), body: note, allowPlainHttp: t.config.allowPlainHttp === true });
+    res = await runForApp(app, () => postNote({ baseUrl: t.config.baseUrl as string, projectPath: t.config.projectPath as string, token, iid: Number(m.number), body: note, allowPlainHttp: t.config.allowPlainHttp === true }));
   }
   if (!res.ok) throw new OrbitError("UNAVAILABLE", `댓글을 남기지 못했다: ${maskOf(app, [token])(res.message).slice(0, 300)}`);
   audit(app, actor, "tracker.comment", w.id, { trackerId: t.id, externalRef: w.externalRef, chars: note.length });

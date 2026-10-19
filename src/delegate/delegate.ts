@@ -8,10 +8,12 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type BrainProfile, type BrainRun, brainRunInfo, getBrain, mustHold, probeBrain, runBrain } from "../brains/index.ts";
+import { recordCodexTrust } from "../brains/codex-trust.ts";
 import type { App } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { all, migrate, tx } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
+import { cleanupWork, runForApp, shutdownSignal, shuttingDown, trackBackground } from "../core/drain.ts";
 import { admit, checkWrapperFor, contextFor, externalHeadOf, registerPending, registerTickTask } from "../core/hooks.ts";
 import { notify } from "../notify/notify.ts";
 import { type Agent, canWork, getAgent, leadOf } from "../org/agents.ts";
@@ -183,6 +185,7 @@ function tell(app: App, w: WorkItem, runId: string, severity: "info" | "warn", t
  * 일감이 할 일이 아니거나 이미 누가 집었으면 던진다(CONFLICT) — run 을 남기지 않는다.
  */
 export function beginDelegate(app: App, i: DelegateInput): Started {
+  if (shuttingDown(app)) throw new OrbitError("HOLD", "데몬이 종료 중이라 새 위임을 시작하지 않는다");
   ensureDelegate(app);
   if (i.trigger !== "human" && i.trigger !== "auto") throw new OrbitError("BAD_INPUT", `모르는 시작 주체다: ${String(i.trigger)}`);
   const w0 = getWork(app, i.workItemId);
@@ -224,7 +227,8 @@ export function beginDelegate(app: App, i: DelegateInput): Started {
   const ctrl = new AbortController();
   const runId = started.run.id;
   // 끝(done)은 거절되지 않는다 — 기록하다 실패해도(DB 가 닫힘 등) 데몬에 처리 안 된 거절이 남지 않게 마지막 모습만 돌려준다.
-  const done = flow(app, { runId, workId: w0.id, agent, repo, base, branch, actor: i.actor, trigger: i.trigger, signal: ctrl.signal })
+  const signal = AbortSignal.any([ctrl.signal, shutdownSignal(app)]);
+  const done = runForApp(app, () => flow(app, { runId, workId: w0.id, agent, repo, base, branch, actor: i.actor, trigger: i.trigger, signal }))
     .catch((e: unknown): DelegateOutcome => {
       try {
         return outcomeOf(app, runId);
@@ -234,7 +238,7 @@ export function beginDelegate(app: App, i: DelegateInput): Started {
     })
     .finally(() => LIVE.delete(runId));
   LIVE.set(runId, { ctrl, done });
-  return { runId, status: "running", hold: null, done };
+  return { runId, status: "running", hold: null, done: trackBackground(app, "delegate", done) };
 }
 
 /** 시작하고 끝까지 기다린다(CLI·시험용). */
@@ -335,7 +339,7 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
 
     // 5·6. 지시(stdin) → 두뇌.
     const prompt = promptFor(app, w, c.agent);
-    br = await runBrain(app, profile, { prompt, cwd: wt, signal: c.signal });
+    br = await runBrain(app, profile, { prompt, cwd: wt, signal: c.signal, runId: c.runId });
     try {
       if (br.log !== "") touchRun(app, c.runId, { logPath: saveLog(storeFor(commonDir(c.repo.path)), `delegate-${c.runId}`, br.log) });
     } catch {
@@ -422,7 +426,7 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     if (c.agent.reviewBrain !== null) {
       // 리뷰가 도중에 던지면(기록 실패 등) 에이전트를 이미 불렀을 수 있다 — 끝나 값을 받기 전까지는 모름으로 둔다.
       rvSpend = UNKNOWN_SPEND;
-      const rv = await runReview({ repoDir: c.repo.path, home: app.home, env: app.env, agent: c.agent.reviewBrain, head: commit, base: c.base, now: app.now, readContext: (o) => readContextOff(app, o), onExecution: (execution) => { Object.assign(refs, reviewRunInfo({ execution })); touchRun(app, c.runId, { refs: reviewRunInfo({ execution }) }); } });
+      const rv = await runReview({ repoDir: c.repo.path, home: app.home, env: app.env, agent: c.agent.reviewBrain, head: commit, base: c.base, now: app.now, readContext: (o) => readContextOff(app, o), onCodexTrust: (notice) => recordCodexTrust(app, notice, c.runId), onExecution: (execution) => { Object.assign(refs, reviewRunInfo({ execution })); touchRun(app, c.runId, { refs: reviewRunInfo({ execution }) }); } });
       rvSpend = rv.kind === "review" ? rv.spend : null;
       audit(app, c.actor, "delegate.review", c.runId, { outcome: rv.kind });
       app.bus.emit("review", { projectId: w.projectId });
@@ -443,11 +447,14 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     // 9. 검토 대기. 진척 주장은 영수증·리뷰·카드 id 로만.
     return finish("succeeded", "candidate", "in_review", { summary: `후보 ${commit.slice(0, 12)} · 검사 ${chk.status.state}${refs.reviewIds ? " · 리뷰 있음" : ""} · 결정 카드 v${String(refs.cardVersion)}` });
   } catch (e) {
+    if (c.signal.aborted) return cancelled("종료 처리");
     return finish("held", "error", "blocked", { summary: "위임 중 예상하지 못한 오류", error: (e as Error).message ?? String(e) });
   } finally {
-    if (added && wt !== null) {
-      const left = await removeWorktreeDir(c.repo.path, wt);
-      if (left !== null) refs.cleanupError = left;
+    if (wt !== null && (added || existsSync(wt))) {
+      try {
+        const left = await removeWorktreeDir(c.repo.path, wt);
+        if (left !== null) refs.cleanupError = left;
+      } catch (e) { refs.cleanupError = clean((e as Error).message, 300); }
     }
     try {
       rmSync(noHooks, { recursive: true, force: true });
@@ -548,7 +555,10 @@ export async function removeWorktreeDir(repoPath: string | null, dir: string): P
   } catch (e) {
     err = clean((e as Error).message, 300);
   }
-  if (repoPath !== null) await tryGitAsync(repoPath, ["worktree", "prune"]);
+  if (repoPath !== null) {
+    try { await cleanupWork(() => tryGitAsync(repoPath, ["worktree", "prune"])); }
+    catch (e) { err ??= clean((e as Error).message, 300); }
+  }
   return existsSync(dir) ? (err ?? "작업공간 폴더가 남았다") : null;
 }
 

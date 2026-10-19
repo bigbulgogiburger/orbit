@@ -1,4 +1,5 @@
 // 하트비트 시험 도우미 — 정책·TAP 이 든 임시 저장소를 프로젝트로 붙이고 담당 에이전트를 둔 세계, 무인 허용 카드 접수·적용. (*.test.ts 가 아니라서 테스트로 돌지 않는다)
+import { cpSync, existsSync } from "node:fs";
 import { applyApproval, receiveApproval } from "../../src/approvals/approvals.ts";
 import { requestUnattendedLocal } from "../../src/approvals/kinds.ts";
 import { createBudget } from "../../src/budget/budget.ts";
@@ -12,10 +13,19 @@ import { memApp } from "../web/helpers.ts";
 export type World = { app: App; home: string; dir: string; owner: Person; project: Project; root: string; lead: Agent; budgetId: string; commit: (files?: Record<string, string>) => string };
 
 let n = 0;
+let repoTemplate: string | undefined;
 
 /** main 에 정책(node tap.mjs → 통과 3)이 든 저장소 + 승인 + 프로젝트 + 담당 에이전트. */
 export function world(o: { now?: () => Date; agent?: Record<string, unknown>; files?: Record<string, string> } = {}): World {
-  const { dir } = initRepo(projectFiles(tapScript({ pass: 3 }), undefined, o.files ?? {}));
+  let dir: string;
+  if (o.files === undefined) {
+    // 같은 기본 이력만 한 번 준비한다. 시험은 .git 까지 복사한 자기 저장소와 새 home·DB 를 쓴다.
+    if (repoTemplate === undefined || !existsSync(repoTemplate)) repoTemplate = initRepo(projectFiles(tapScript({ pass: 3 }))).dir;
+    dir = tmp();
+    cpSync(repoTemplate, dir, { recursive: true });
+  } else {
+    ({ dir } = initRepo(projectFiles(tapScript({ pass: 3 }), undefined, o.files)));
+  }
   const home = tmp("orbit-hb-home-");
   const app = memApp({ home, now: o.now });
   const owner = addPerson(app, { name: "주인" }, "test");

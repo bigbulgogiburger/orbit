@@ -3,6 +3,7 @@
 // 다른 주소로 넘기는 응답(3xx)은 따라가지 않는다(따라가면 토큰 머리가 다른 서버로 간다).
 // 이 PC 밖 평문 http 기준 주소는 트래커 설정 allowPlainHttp 가 있어야 부른다(core/url.ts — 토큰이 암호화 없이 나간다).
 import { PLAIN_HTTP_BLOCKED, sendBlockReason } from "../core/url.ts";
+import { workSignal } from "../core/drain.ts";
 import type { ExtIssue, FetchOutcome } from "./types.ts";
 
 export const PER_PAGE = 100;
@@ -80,14 +81,18 @@ async function readCapped(res: Response, max: number): Promise<string | null> {
 
 /** 한 번 부른다 — 평문 http 규칙·시간 상한·크기 상한·넘김 거절. 실패 문장에는 주소·토큰을 넣지 않는다(상태 코드와 종류만). 기능 확인(gitlab-probe.ts)도 이 길로만 부른다. */
 export async function request(url: string, token: string | null, o: { method?: "GET" | "POST"; json?: unknown; allowPlainHttp?: boolean } = {}): Promise<Http> {
+  const stop = workSignal();
+  if (stop?.aborted) return { ok: false, code: "ABORTED", message: "종료 중이라 GitLab 요청을 시작하지 않았다" };
   if (sendBlockReason(url, o.allowPlainHttp === true) !== null) return { ok: false, code: "PLAIN_HTTP", message: `GitLab 기준 주소가 ${PLAIN_HTTP_BLOCKED}` };
   const headers: Record<string, string> = { accept: "application/json" };
   if (token !== null) headers["PRIVATE-TOKEN"] = token;
   if (o.json !== undefined) headers["content-type"] = "application/json";
   let res: Response;
   try {
-    res = await fetch(url, { method: o.method ?? "GET", headers, body: o.json === undefined ? undefined : JSON.stringify(o.json), redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const timeout = AbortSignal.timeout(TIMEOUT_MS);
+    res = await fetch(url, { method: o.method ?? "GET", headers, body: o.json === undefined ? undefined : JSON.stringify(o.json), redirect: "manual", signal: stop === undefined ? timeout : AbortSignal.any([timeout, stop]) });
   } catch (e) {
+    if (stop?.aborted) return { ok: false, code: "ABORTED", message: "종료 신호로 GitLab 요청을 중단했다" };
     const name = (e as Error).name;
     return name === "TimeoutError" || name === "AbortError" ? { ok: false, code: "TIMEOUT", message: "GitLab 이 시간 안에 답하지 않았다" } : { ok: false, code: "NETWORK", message: "GitLab 에 연결하지 못했다" };
   }

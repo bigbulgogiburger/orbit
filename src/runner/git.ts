@@ -2,6 +2,7 @@
 // 데몬 안 실행 경로(검사·위임·리뷰·정기 점검)의 무거운 git 은 비동기(tryGitAsync)로 — 동기 git 이 이어지는 동안 데몬 전체가 멈췄다(#55).
 // 두 길은 같은 인자·환경 규칙(invocation)을 쓴다.
 import { spawn, spawnSync } from "node:child_process";
+import { workSignal } from "../core/drain.ts";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { childEnv } from "./secrets.ts";
@@ -76,6 +77,7 @@ export function invocation(args: string[], opts: GitOptions = {}): { full: strin
 const MAX_GIT_OUTPUT = 256 * 1024 * 1024;
 
 export function tryGit(cwd: string, args: string[], opts: GitOptions = {}): GitResult {
+  workSignal()?.throwIfAborted();
   const { full, env } = invocation(args, opts);
   gitSpawns.n++;
   gitSpawns.sync?.push(args);
@@ -101,6 +103,8 @@ export function git(cwd: string, args: string[], opts: GitOptions = {}): string 
  * 동기 길(maxBuffer 초과)과 같은 결과다. 띄우지 못하면(ENOENT 등) status null 과 그 오류 글.
  */
 export function tryGitAsync(cwd: string, args: string[], opts: GitOptions = {}): Promise<GitResult> {
+  const signal = workSignal();
+  signal?.throwIfAborted();
   const { full, env } = invocation(args, opts);
   gitSpawns.n++;
   return new Promise((done) => {
@@ -117,7 +121,7 @@ export function tryGitAsync(cwd: string, args: string[], opts: GitOptions = {}):
     let spawnError: Error | null = null;
     let child: ReturnType<typeof spawn>;
     try {
-      child = spawn("git", full, { cwd, env, windowsHide: true, stdio: [opts.input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
+      child = spawn("git", full, { cwd, env, signal, windowsHide: true, stdio: [opts.input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
     } catch (e) {
       finish({ status: null, stdout: "", stderr: String(e) });
       return;

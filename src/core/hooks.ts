@@ -3,6 +3,7 @@
 //  · 맥락(context): 두뇌에게 줄 지시에 붙일 글(기억·스킬·인계 문서). 바이트 상한 안에서 순서대로 붙인다.
 //  · run 끝(run-ended): run 이 끝나면 듣는 쪽(비용 원장·기억·스킬 제안)에 알린다. 듣는 쪽 오류는 run 결과를 바꾸지 않는다.
 import type { App } from "./app.ts";
+import { assertActive, runForApp } from "./drain.ts";
 
 /** trigger: 사람이 버튼·명령으로 직접 시킨 일(human)인지, 하트비트가 스스로 시작한 일(auto)인지 — 무인 실행 조건·ESTOP 은 auto 에만 건다. */
 export type AdmissionRequest = { kind: "delegate" | "watch" | "routine" | "review"; trigger: "human" | "auto"; agentId: string | null; projectId: string | null; workItemId?: string | null; brain?: string | null; /** 입장 전에 이미 만든 이 일의 run(있으면) — 예산이 동시 입장을 셀 때 자기 자신은 빼려고 쓴다. */ runId?: string | null };
@@ -229,10 +230,11 @@ export const locationProblem = (app: App, location: string): string | null => (l
 
 /** 틱 작업을 차례로 돈다. 하나가 던져도 나머지는 돈다 — 실패 이름을 돌려준다. */
 export async function runTickTasks(app: App, now: Date): Promise<{ name: string; error: string }[]> {
+  assertActive(app);
   const failed: { name: string; error: string }[] = [];
   for (const [name, fn] of tickTasks) {
     try {
-      await fn(app, now);
+      await runForApp(app, () => fn(app, now));
     } catch (e) {
       failed.push({ name, error: (e as Error).message ?? String(e) });
     }

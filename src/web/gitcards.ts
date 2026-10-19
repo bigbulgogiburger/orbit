@@ -1,7 +1,9 @@
 // git 결정 카드(계약 v0)를 웹에서 — CLI `orbit card` 와 같은 함수·같은 규칙(접수 ≠ 적용, 본 화면 해시, 접수·적용 직전 재확인).
 // 웹 세션 사람은 터미널이 만든 한 번 쓰는 토큰으로 들어왔으므로 신원 확인됨(channel "web")으로 접수한다.
 import type { Current } from "../contract/types.ts";
+import { recordCodexTrust } from "../brains/codex-trust.ts";
 import type { App } from "../core/app.ts";
+import { assertActive, runForApp } from "../core/drain.ts";
 import { audit } from "../core/audit.ts";
 import { one, tx } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
@@ -213,11 +215,12 @@ export function externalGate(app: App, actor: string, trust: string | null, wher
  * head 가 바깥 변경의 코드면 trustExternal(확인한 그 head 커밋)이 있어야 돈다(externalGate) — 하트비트 자동 검사는 이 확인을 줄 수 없어 늘 거절된다(합의안: 외부 PR/MR 코드 자동 실행 금지).
  */
 export async function checkNow(app: App, path: string, actor: string, o: { head?: string; base?: string; trustExternal?: string | null } = {}): Promise<{ outcome: string; status?: string; receiptId?: string; message?: string; code?: string }> {
+  assertActive(app);
   ensureOrg(app);
   const owner = one<{ project_id: string }>(app.db, "SELECT project_id FROM project_repos WHERE path = ?", path);
   const wrap = owner === undefined ? undefined : checkWrapperFor(app, owner.project_id);
-  await wrap?.prepare?.();
-  const r = await runCheck({ repoDir: path, home: app.home, env: app.env, head: o.head, base: o.base, now: app.now, wrap, admit: externalGate(app, actor, o.trustExternal ?? null, "web"), readContext: (c) => readContextOff(app, c) });
+  await runForApp(app, () => wrap?.prepare?.());
+  const r = await runForApp(app, () => runCheck({ repoDir: path, home: app.home, env: app.env, head: o.head, base: o.base, now: app.now, wrap, admit: externalGate(app, actor, o.trustExternal ?? null, "web"), readContext: (c) => readContextOff(app, c) }));
   audit(app, actor, "check.run", path, { outcome: r.kind });
   app.bus.emit("receipt", {});
   if (r.kind === "refused") return { outcome: "refused", code: r.code, message: `${r.code}: ${r.message}` };
@@ -235,6 +238,7 @@ export async function reviewAsRun(
   actor: string,
   o: { agent?: string; head?: string; base?: string; trigger: "human" | "auto"; projectId: string; agentId?: string | null; refs?: Record<string, unknown> },
 ): Promise<{ outcome: string; state?: string; reviewId?: string; reviewStatus?: string; message?: string; code?: string; runId?: string }> {
+  assertActive(app);
   // 임대는 리뷰 에이전트의 제한 시간 + 여유 — 짧으면 도는 중에 회수돼 예산 자리를 놓친다. 설정을 못 읽으면 최대(3600초)로 둔다.
   let timeoutSec = 3600;
   try {
@@ -251,7 +255,7 @@ export async function reviewAsRun(
   if (!adm.ok || started.run === null) return { outcome: "held", code: adm.ok ? "ADMISSION_ERROR" : adm.code, message: adm.ok ? "run 을 만들지 못했다" : `${adm.code}: ${adm.reason}` };
   const r0 = started.run;
   try {
-    const { spend, execution, reviewReason, ...r } = await reviewNow(app, path, actor, { agent: o.agent, head: o.head, base: o.base, onExecution: (execution) => touchRun(app, r0.id, { refs: reviewRunInfo({ execution }) }) });
+    const { spend, execution, reviewReason, ...r } = await reviewNow(app, path, actor, { agent: o.agent, head: o.head, base: o.base, runId: r0.id, onExecution: (execution) => touchRun(app, r0.id, { refs: reviewRunInfo({ execution }) }) });
     const failed = r.reviewStatus === "failed" || r.reviewStatus === "aborted";
     // 리뷰 기록에서 이미 가린 이유만 기존 오류 길이 상한 안에서 옮긴다(원래 출력을 다시 읽지 않는다).
     const reason = failed ? (reviewReason ?? "").slice(0, 300) : null;
@@ -286,9 +290,9 @@ export async function reviewNow(
   app: App,
   path: string,
   actor: string,
-  o: { agent?: string; head?: string; base?: string; onExecution?: ReviewOptions["onExecution"] } = {},
+  o: { agent?: string; head?: string; base?: string; onExecution?: ReviewOptions["onExecution"]; runId?: string } = {},
 ): Promise<{ outcome: string; state?: string; reviewId?: string; reviewStatus?: string; reviewReason?: string | null; message?: string; spend?: ReviewSpend | null; execution?: ReviewExecution }> {
-  const r = await runReview({ repoDir: path, home: app.home, env: app.env, agent: o.agent, head: o.head, base: o.base, now: app.now, readContext: (c) => readContextOff(app, c), onExecution: o.onExecution });
+  const r = await runForApp(app, () => runReview({ repoDir: path, home: app.home, env: app.env, agent: o.agent, head: o.head, base: o.base, now: app.now, readContext: (c) => readContextOff(app, c), onExecution: o.onExecution, onCodexTrust: (notice) => recordCodexTrust(app, notice, o.runId) }));
   audit(app, actor, "review.run", path, { outcome: r.kind });
   app.bus.emit("review", {});
   if (r.kind === "refused") return { outcome: "refused", message: `${r.code}: ${r.message}` };

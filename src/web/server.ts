@@ -9,6 +9,7 @@ import { type IncomingMessage, type Server, type ServerResponse, createServer } 
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { App } from "../core/app.ts";
+import { drain, runForApp, shuttingDown } from "../core/drain.ts";
 import { HTTP_OF, OrbitError } from "../core/errors.ts";
 import { getPerson } from "../org/projects.ts";
 import { type Session, Sessions, consumeLoginToken, sameSecret } from "./auth.ts";
@@ -31,7 +32,7 @@ const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 's
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 const MAX_BODY = 1024 * 1024;
 
-export type WebServer = { server: Server; port: number; url: string; sessions: Sessions; close: () => Promise<void> };
+export type WebServer = { server: Server; port: number; url: string; sessions: Sessions; close: (testWaitMs?: number) => Promise<void> };
 
 function secHeaders(res: ServerResponse): void {
   res.setHeader("Content-Security-Policy", CSP);
@@ -114,6 +115,10 @@ export function startWeb(app: App, o: { port?: number; host?: string } = {}): Pr
   const host = o.host ?? "127.0.0.1";
   if (!LOOPBACK.has(host)) return Promise.reject(new Error("웹은 루프백 주소에만 띄운다"));
   const sessions = new Sessions(() => app.now().getTime());
+  const pending = new Map<Promise<void>, string>();
+  const streams = new Set<() => void>();
+  let closing = false;
+  let closed: Promise<void> | undefined;
   let port = 0;
   const cookieName = (): string => `orbit_sid_${port}`;
   const allowedHosts = (): Set<string> => new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
@@ -165,7 +170,9 @@ export function startWeb(app: App, o: { port?: number; host?: string } = {}): Pr
     }
 
     if (url.pathname === "/api/events" && method === "GET") {
-      streamEvents(app, req, res);
+      const stop = streamEvents(app, req, res);
+      streams.add(stop);
+      res.once("close", () => streams.delete(stop));
       return;
     }
 
@@ -208,10 +215,19 @@ export function startWeb(app: App, o: { port?: number; host?: string } = {}): Pr
 
   return new Promise((ok, fail) => {
     const server = createServer((req, res) => {
-      handler(req, res).catch((e) => {
+      if (closing || shuttingDown(app)) {
+        secHeaders(res);
+        res.writeHead(503, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", Connection: "close" }).end("Orbit 종료 중입니다. 잠시 뒤 다시 시도하세요.");
+        return;
+      }
+      const done = runForApp(app, () => handler(req, res)).catch((e) => {
         process.stderr.write(`[orbit web] ${(e as Error).stack ?? String(e)}\n`);
         if (!res.headersSent) res.writeHead(500).end();
       });
+      let path = "/";
+      try { path = new URL(req.url ?? "/", "http://127.0.0.1").pathname; } catch { /* 잘못된 URL 은 handler 가 거절한다 */ }
+      pending.set(done, path);
+      void done.then(() => pending.delete(done));
     });
     server.on("error", fail);
     server.listen(o.port ?? 0, host, () => {
@@ -223,18 +239,27 @@ export function startWeb(app: App, o: { port?: number; host?: string } = {}): Pr
         port,
         url,
         sessions,
-        close: () =>
-          new Promise((done) => {
-            server.closeAllConnections();
-            server.close(() => done());
-          }),
+        close: (testWaitMs) => {
+          if (closed !== undefined) return closed;
+          closing = true;
+          for (const stop of streams) stop();
+          streams.clear();
+          closed = (async () => {
+            await drain(pending, "web", testWaitMs);
+            await new Promise<void>((done) => {
+              server.close(() => done());
+              server.closeAllConnections();
+            });
+          })();
+          return closed;
+        },
       });
     });
   });
 }
 
 /** SSE — events 표를 seq 순서로 흘린다. Last-Event-ID 가 있으면 그 다음부터(놓친 것 다시). 1초마다 다른 프로세스의 기록도 읽는다. */
-function streamEvents(app: App, req: IncomingMessage, res: ServerResponse): void {
+function streamEvents(app: App, req: IncomingMessage, res: ServerResponse): () => void {
   res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", Connection: "keep-alive" });
   res.write("retry: 3000\n\n");
   const last = Number(req.headers["last-event-id"] ?? NaN);
@@ -245,13 +270,17 @@ function streamEvents(app: App, req: IncomingMessage, res: ServerResponse): void
   let off = (): void => {};
   let poll: NodeJS.Timeout | undefined;
   let ping: NodeJS.Timeout | undefined;
+  let stopped = false;
   const stop = (): void => {
+    stopped = true;
     off();
     clearInterval(poll);
     clearInterval(ping);
+    res.end();
   };
   // DB 가 닫힌 뒤(데몬 종료 중)에 도는 폴링이 프로세스를 죽이지 않게 — 읽지 못하면 이 흐름만 끝낸다(브라우저는 retry 로 다시 붙는다).
   const flush = (): void => {
+    if (stopped) return;
     try {
       for (const e of app.bus.since(seq, 200)) {
         seq = e.seq;
@@ -259,14 +288,15 @@ function streamEvents(app: App, req: IncomingMessage, res: ServerResponse): void
       }
     } catch {
       stop();
-      res.end();
     }
   };
   flush();
+  if (stopped) return stop;
   off = app.bus.on(() => setImmediate(flush));
   poll = setInterval(flush, 1000);
   ping = setInterval(() => res.write(": ping\n\n"), 20_000);
   req.on("close", stop);
+  return stop;
 }
 
 export type { Method, Session };

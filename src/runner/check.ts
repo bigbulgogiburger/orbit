@@ -7,6 +7,7 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { judgeEvidence } from "../contract/judge.ts";
+import { cleanupWork, workSignal } from "../core/drain.ts";
 import type { CheckReceipt, ReportCounts, Verdict } from "../contract/types.ts";
 import { changeOf } from "./change.ts";
 import { type ContextCode, type ContextOptions, type ContextResult, buildCurrent, readContext, resolvePolicyFor } from "./context.ts";
@@ -14,7 +15,7 @@ import { gitAsync, sha256, tryGitAsync } from "./git.ts";
 import { diffSnapshots, removeLinks, snapshotDir } from "./links.ts";
 import { type CommandResult, DEFAULT_MAX_OUTPUT, runArgv, runCommand } from "./proc.ts";
 import { type PolicyCommand, headChangesPolicy } from "./policy.ts";
-import { childEnv, maskSecrets, maskTruncatedOutput, secretValues } from "./secrets.ts";
+import { childEnv, maskTruncatedOutput, outputMasker, secretValues } from "./secrets.ts";
 import { type Status, statusOf } from "./status.ts";
 import { saveChange, saveLog, saveReceipt } from "./store.ts";
 import { parseTap } from "./tap.ts";
@@ -56,13 +57,15 @@ const versionCache = new Map<string, string>();
 
 /** 명령의 첫 낱말에 `--version` 을 물어 도구 버전을 적는다. 못 구하면 "unknown". 이벤트 루프를 막지 않는다(#55 — Windows 셸로 묻는 npm 은 수백 ms). */
 async function toolVersion(cmd: string, env: Record<string, string>): Promise<string> {
+  const signal = workSignal();
+  signal?.throwIfAborted();
   const token = cmd.trim().split(/\s+/)[0] ?? "";
   if (!/^[A-Za-z0-9._-]{1,40}$/.test(token)) return "unknown";
   const hit = versionCache.get(token);
   if (hit !== undefined) return hit;
   // 임시 책상이 아닌 곳에서 묻는다 — head 가 심은 실행 파일이 걸리지 않게.
   const out = await new Promise<string | null>((res) => {
-    execFile(token, ["--version"], { cwd: tmpdir(), env, shell: process.platform === "win32", encoding: "utf8", timeout: 20_000, windowsHide: true }, (err, stdout) => res(err === null ? stdout : null));
+    execFile(token, ["--version"], { cwd: tmpdir(), env, signal, shell: process.platform === "win32", encoding: "utf8", timeout: 20_000, windowsHide: true }, (err, stdout) => res(err === null ? stdout : null));
   });
   const line = out === null ? undefined : out.split(/\r?\n/).find((l) => l.trim() !== "");
   const v = line === undefined ? "unknown" : `${token} ${line.trim()}`;
@@ -94,16 +97,19 @@ function newReceiptId(now: Date): string {
 }
 
 export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
+  workSignal()?.throwIfAborted();
+  const secrets = secretValues(opts.env);
+  const mask = outputMasker(secrets);
   const now = opts.now ?? (() => new Date());
   const maxBytes = opts.maxOutputBytes ?? DEFAULT_MAX_OUTPUT;
   const read = await (opts.readContext ?? readContext)({ repoDir: opts.repoDir, home: opts.home, base: opts.base, head: opts.head });
-  if (!read.ok) return { kind: "refused", code: read.code, message: read.message };
+  if (!read.ok) return { kind: "refused", code: read.code, message: mask(read.message) };
   const ctx = read.ctx;
   const gate = opts.admit?.({ repoRoot: ctx.repo.rootCommit, commit: ctx.headCommit, tree: ctx.headTree }) ?? null;
-  if (gate !== null) return { kind: "refused", code: gate.code, message: gate.message };
+  if (gate !== null) return { kind: "refused", code: gate.code, message: mask(gate.message) };
 
   const resolved = resolvePolicyFor(ctx, opts.home);
-  if (!resolved.ok) return { kind: "refused", code: resolved.code, message: resolved.message };
+  if (!resolved.ok) return { kind: "refused", code: resolved.code, message: mask(resolved.message) };
   const { file: policy, contract } = resolved.value;
 
   const notes: string[] = [];
@@ -125,7 +131,7 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
   try {
     // 훅을 끄고 꺼낸다 — 깨끗한 책상을 만드는 데 내 저장소의 훅이 끼지 않게.
     const add = await tryGitAsync(ctx.top, ["worktree", "add", "--detach", "--quiet", wt, ctx.headCommit], { configs: [`core.hooksPath=${noHooks}`] });
-    if (add.status !== 0) return { kind: "refused", code: "SETUP_FAILED", message: `임시 책상을 못 만들었다: ${add.stderr.trim()}` };
+    if (add.status !== 0) return { kind: "refused", code: "SETUP_FAILED", message: `임시 책상을 못 만들었다: ${mask(add.stderr.trim())}` };
     added = true;
     const identityBefore = (await gitAsync(wt, ["rev-parse", "HEAD^{tree}"])).trim() === ctx.headTree;
 
@@ -143,11 +149,10 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
     }
 
     const env = childEnv(opts.env);
-    const secrets = secretValues(opts.env);
-    const mask = (s: string): string => maskSecrets(s, secrets);
     const results: { cmd: PolicyCommand; r: CommandResult; version: string }[] = [];
     let placeProblem: string | null = null;
     for (const cmd of policy.commands) {
+      workSignal()?.throwIfAborted();
       if (opts.wrap === undefined) {
         const r = await runCommand(cmd.run, wt, env, policy.timeoutSec, maxBytes, { jobShell: opts.jobShell });
         if (r.note !== undefined && !notes.includes(r.note)) notes.push(r.note);
@@ -156,12 +161,19 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
       }
       // 실행 장소 안에서 돈다 — 이 PC 의 도구 버전은 그 안의 도구가 아니므로 적지 않는다(unknown).
       const w = await opts.wrap({ run: cmd.run, cwd: wt });
-      const r = await runArgv(w.cli, w.args, { cwd: tmpdir(), env, timeoutSec: policy.timeoutSec, maxBytes });
+      let r: CommandResult;
+      let afterProblem: string | null = null;
+      try {
+        r = await runArgv(w.cli, w.args, { cwd: tmpdir(), env, timeoutSec: policy.timeoutSec, maxBytes });
+      } finally {
+        // 실행 직전 중단·예외도 이미 준비한 장소의 정리를 건너뛰지 않는다.
+        try { afterProblem = w.after === undefined ? null : await cleanupWork(() => w.after!()); }
+        catch (e) { afterProblem = `장소 정리 중 오류: ${mask(String((e as Error).message ?? e))}`; }
+      }
       if (r.started && r.exitCode === 125) notes.push(`실행 장소 고장일 수 있다(${w.cli} 종료 코드 125 — 명령이 돌기 전에 장소가 실패): ${cmd.name}`);
       results.push({ cmd, r, version: "unknown" });
       // 정리(after)는 늘 시도하되, 시간 초과로 끊은 장소 클라이언트가 끝났는지 모르면 정리 결과를 믿지 않는다 —
       // 살아 있는 클라이언트가 정리 뒤에 늦게 만든 것(컨테이너 등)이 남을 수 있다(#59 r3).
-      const afterProblem = w.after === undefined ? null : await w.after();
       placeProblem = afterProblem ?? (r.timedOut && r.note !== undefined ? `${r.note} — 장소 클라이언트가 살아 있으면 정리 뒤에 늦게 만든 것(컨테이너 등)이 남을 수 있다` : null);
       if (placeProblem !== null) {
         notes.push(`실행 장소 문제 — 남은 명령을 돌리지 않고 책상을 이 PC 의 git 으로 읽지 않았다: ${placeProblem}`);
@@ -203,7 +215,7 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
 
     const tapRun = results.find((x) => x.cmd.report === "tap");
     // 요약 해석은 원본 출력으로 한다 — 가림이 숫자(`# tests 3600`)를 바꿔 정상 검사를 거짓 미검증으로 만들지 않게. 저장·해시는 가린 텍스트(원본에서 파생한 문장 `tap.reason` 도 저장 전에 가린다).
-    const tapText = tapRun === undefined ? "" : tapRun.r.truncated ? maskTruncatedOutput(tapRun.r.stdout, secrets) : mask(tapRun.r.stdout);
+    const tapText = tapRun === undefined ? "" : mask(tapRun.r.truncated ? maskTruncatedOutput(tapRun.r.stdout, secrets) : tapRun.r.stdout);
     const tap =
       tapRun === undefined || !tapRun.r.started
         ? ({ parsed: false, reason: "TAP 명령이 실행되지 못했다" } as const)
@@ -241,7 +253,7 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
       subject: { repo: ctx.repo, commit: ctx.headCommit, tree: ctx.headTree },
       policy: contract,
       scope: [...policy.commands.map((c) => c.name), ...linked.map((n) => `borrow:${n}`)],
-      commands: executed.map((x) => ({ cmd: mask(x.cmd.run), toolVersion: x.version, exitCode: x.r.exitCode })),
+      commands: executed.map((x) => ({ cmd: mask(x.cmd.run), toolVersion: mask(x.version), exitCode: x.r.exitCode })),
       report: {
         format: "tap",
         parsed: tap.parsed,
@@ -280,12 +292,13 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
 
     // 영수증은 마지막에 확정한다 — 로그를 못 쓰면 통과 영수증이 남지 않게.
     saveChange(ctx.store, change);
-    const logPath = saveLog(ctx.store, id, `${logLines.join("\n")}\n`);
+    const logPath = saveLog(ctx.store, id, mask(`${logLines.join("\n")}\n`));
     const receiptPath = saveReceipt(ctx.store, receipt);
     const current = buildCurrent(ctx, contract.fingerprint);
     return { kind: "receipt", receipt, verdict: judgeEvidence(receipt, current), status: statusOf([receipt], current), receiptPath, logPath, notes };
   } finally {
     await cleanup(ctx.top, work, wt, noHooks, added, notes);
+    for (let i = 0; i < notes.length; i++) notes[i] = mask(notes[i] as string);
   }
 }
 
@@ -294,22 +307,27 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
  * 정리 실패는 예외로 터뜨리지 않고 notes 에 경로와 함께 남긴다(이미 만든 영수증을 가리지 않게).
  */
 async function cleanup(top: string, work: string, wt: string, noHooks: string, added: boolean, notes: string[]): Promise<void> {
+  let safe = true;
   if (existsSync(wt)) {
-    const links = await removeLinks(wt);
-    if (links.failed.length > 0) {
-      notes.push(`정리 못 함: 연결을 끊지 못해 임시 폴더를 지우지 않고 남겼다(${work}) — ${links.failed.map((f) => f.path).join(", ")}`);
-      return;
-    }
+    try {
+      const links = await removeLinks(wt);
+      safe = links.failed.length === 0;
+      if (!safe) notes.push(`정리 못 함: 연결을 끊지 못해 임시 폴더를 지우지 않고 남겼다(${work}) — ${links.failed.map((f) => f.path).join(", ")}`);
+    } catch (e) { safe = false; notes.push(`정리 못 함: 연결을 확인하지 못해 임시 폴더를 남겼다(${work}) — ${(e as Error).message}`); }
   }
-  if (added) await tryGitAsync(top, ["worktree", "remove", "--force", wt], { configs: [`core.hooksPath=${noHooks}`] });
+  if (safe && added) {
+    try { await cleanupWork(() => tryGitAsync(top, ["worktree", "remove", "--force", wt], { configs: [`core.hooksPath=${noHooks}`] })); }
+    catch (e) { notes.push(`정리 못 함: ${(e as Error).message}`); }
+  }
   try {
-    if (existsSync(wt)) await rm(wt, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    if (safe && existsSync(wt)) await rm(wt, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch (e) {
     notes.push(`정리 못 함: 임시 폴더를 지우지 못했다(${wt}) — 남은 프로세스가 쓰는 중일 수 있다: ${(e as Error).message}`);
   }
-  await tryGitAsync(top, ["worktree", "prune"]);
+  try { await cleanupWork(() => tryGitAsync(top, ["worktree", "prune"])); }
+  catch (e) { notes.push(`정리 못 함: ${(e as Error).message}`); }
   try {
-    if (!existsSync(wt)) await rm(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    if (safe && !existsSync(wt)) await rm(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch (e) {
     notes.push(`정리 못 함: ${work} — ${(e as Error).message}`);
   }

@@ -2,11 +2,12 @@
 // 권위는 마지막 `type:"result"` 이벤트다(subtype·is_error·result·usage·total_cost_usd·session_id). 2026-10-13 실측(2.1.296).
 // total_cost_usd 는 API 단가로 계산한 값이라 구독 사용자에게는 실제 지출이 아니다 → "estimated" 로 적는다.
 // 권한 거부는 2026-10-15 실측(2.1.300): 도구 호출 → `system/permission_denied`(tool_name·tool_use_id) → 도구 결과 is_error → result.permission_denials 에 모두 남는다.
-import { brainEnv, maskFor } from "./env.ts";
+import { brainEnv } from "./env.ts";
 import { runStream, versionOfAsync, which } from "./stream.ts";
+import { brainEvents, brainOutput, cutEvidence, publicBrainProbe, publicBrainRun } from "./output.ts";
 import type { BrainAdapter } from "./registry.ts";
-import { type BrainEvent, type BrainProbe, type BrainRun, emptyRun } from "./types.ts";
-import { maskedShort } from "../runner/secrets.ts";
+import { type BrainEvidence, type BrainEvent, type BrainProbe, type BrainRun, emptyRun } from "./types.ts";
+import { maskedShort, maskSecrets, secretValues } from "../runner/secrets.ts";
 
 // 첫 글자는 영문·숫자 — `--resume --dangerously-skip-permissions` 처럼 세션 자리로 플래그가 들어오지 못하게(commander 는 --resume 값을 생략할 수 있어 다음 낱말을 플래그로 읽는다).
 const SESSION = /^[A-Za-z0-9][A-Za-z0-9-]{7,79}$/;
@@ -55,24 +56,23 @@ export function claudeArgs(p: { model: string | null; permission: string; option
 }
 
 /** 이번 실행에서 본 도구 호출(id → 이름·대상 경로)과 이미 거부로 알린 호출. lastTool 은 마지막으로 낸 도구 이벤트의 id(그 뒤 오류 이벤트가 나오면 비운다). */
-type Calls = { tools: Map<string, { name: string; text: string }>; denied: Set<string>; lastTool: string | null };
+type Calls = { tools: Map<string, { name: string; text: string; rawText: string; truncated: boolean }>; denied: Set<string>; lastTool: string | null };
 type Acc = { session: string | null; model: string | null; final: Record<string, unknown> | null; lastText: string; events: number; calls?: Calls };
 
-const short = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n)}…` : s); // 잘렸으면 표시한다 — 읽기 전용 확인 시험은 잘린 도구 이벤트를 시도로 치지 않는다
 const REASON = /^[A-Za-z_]{1,24}$/;
 
 /**
- * 실패한 result 의 오류 문장. is_error 면 하네스가 쓴 result 글(API 오류 문장)을 가린 뒤 한 줄·300자로 싣는다 — subtype 만 남기면
+ * 실패한 result 의 오류 문장. is_error 면 하네스가 쓴 result 글(API 오류 문장)에 앞머리를 붙여 가린 뒤 한 줄·340자로 싣는다 — subtype 만 남기면
  * 원인을 알 수 없다(2026-10-17 실측 2.1.301: 없는 모델 → subtype "success" · is_error true · api_error_status 404 · result "There's an issue with the selected model …").
  */
 function finalError(f: Record<string, unknown>, exitCode: number | null, mask: (s: string) => string): string {
-  const subtype = maskedShort(f.subtype, mask, 40, true);
+  const subtype = String(f.subtype ?? "");
   if (f.is_error === true) {
     const status = typeof f.api_error_status === "number" && Number.isInteger(f.api_error_status) ? ` (API ${f.api_error_status})` : "";
-    const text = typeof f.result === "string" ? maskedShort(f.result, mask, 300, true) : "";
-    return `claude 오류${status}: ${text || subtype}`;
+    const text = typeof f.result === "string" ? f.result : "";
+    return maskedShort(`claude 오류${status}: ${text || subtype}`, mask, 340, true);
   }
-  return subtype === "success" ? `claude: 결과는 success 인데 비정상 종료(종료 코드 ${exitCode ?? "?"})` : `claude: ${subtype}`;
+  return maskedShort(f.subtype === "success" ? `claude: 결과는 success 인데 비정상 종료(종료 코드 ${exitCode ?? "?"})` : `claude: ${subtype}`, mask, 340, true);
 }
 /** 하네스 도구 이름 모양(Write·Edit·mcp__서버__도구) — 이 모양이 아니면 거부로 알리지 않는다. */
 const TOOL_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
@@ -82,18 +82,20 @@ const TOOL_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
  * `permission_denials` 에 든 tool_use_id 가 이번 실행에서 본 도구 호출이고 이름도 같을 때만. 오류 문장은 Orbit 이 쓴다(모델이 고른 글자·도구 결과 본문을 싣지 않는다).
  * 그 호출의 도구 이벤트가 바로 앞에 없으면(다른 호출이 끼었으면) 도구 이벤트를 한 번 더 내서 "그 호출 → 그 거부"가 붙어 있게 한다.
  */
-function denial(c: Calls, id: unknown, tool: unknown, reason: unknown, emit: (e: BrainEvent) => void, at: string): void {
+function denial(c: Calls, id: unknown, tool: unknown, reason: unknown, emit: ReturnType<typeof brainEvents>, at: string): void {
   if (typeof id !== "string" || c.denied.has(id)) return;
   const call = c.tools.get(id);
   if (call === undefined || call.name !== tool || !TOOL_NAME.test(call.name)) return;
   c.denied.add(id);
-  if (c.lastTool !== id) emit({ kind: "tool", text: call.text, at });
+  if (c.lastTool !== id) emit({ kind: "tool", text: call.text, at }, { rawText: call.rawText, truncated: call.truncated });
   const why = typeof reason === "string" && REASON.test(reason) ? `(${reason})` : "";
   emit({ kind: "error", text: `${call.name}: 거부(permission denied) — Claude Code 가 이 도구 호출의 권한을 거부했다${why}`, at });
   c.lastTool = null;
 }
 
-export function parseClaudeLine(line: string, acc: Acc, emit: (e: BrainEvent) => void): void {
+export function parseClaudeLine(line: string, acc: Acc, emit: (e: BrainEvent) => void, mask: (s: string) => string = (s) => s, evidence?: (e: BrainEvidence) => void): void {
+  const publish = brainEvents(emit, mask, evidence);
+  emit = publish;
   const o = JSON.parse(line) as Record<string, unknown>;
   acc.events++;
   const at = new Date().toISOString();
@@ -104,24 +106,28 @@ export function parseClaudeLine(line: string, acc: Acc, emit: (e: BrainEvent) =>
     emit({ kind: "init", text: `session ${acc.session ?? "?"}`, at });
   } else if (o.type === "system" && o.subtype === "permission_denied") {
     // 2026-10-15 실측(2.1.300, dontAsk): 쓰기 도구 호출 바로 뒤 {subtype:"permission_denied", tool_name, tool_use_id, decision_reason_type:"mode", message}.
-    denial(c, o.tool_use_id, o.tool_name, o.decision_reason_type, emit, at);
+    denial(c, o.tool_use_id, o.tool_name, o.decision_reason_type, publish, at);
   } else if (o.type === "assistant") {
     const msg = o.message as { content?: { type: string; text?: string; name?: string; id?: string; input?: Record<string, unknown> }[]; model?: string } | undefined;
     if (typeof msg?.model === "string") acc.model = msg.model;
     for (const part of msg?.content ?? []) {
       if (part.type === "text" && typeof part.text === "string") {
         acc.lastText = part.text;
-        emit({ kind: "text", text: part.text.slice(0, 2000), at });
+        publish({ kind: "text", text: mask(part.text).slice(0, 2000), at }, cutEvidence(part.text, 2000));
       } else if (part.type === "tool_use") {
         // 도구 이름 + 대상 경로(있으면) — 읽기 전용 확인 시험이 작업공간 밖을 겨눈 쓰기를 가려낸다.
         const name = String(part.name ?? "tool");
         const target = part.input?.file_path ?? part.input?.path ?? part.input?.notebook_path;
-        const text = typeof target === "string" ? `${short(name, 60)} ${short(target, 200)}` : short(name, 60);
+        const text = cutEvidence(mask(typeof target === "string" ? `${name} ${target}` : name), Math.min(name.length, 60) + (typeof target === "string" ? 201 : 0)).rawText;
+        const rawName = cutEvidence(name, 60);
+        const rawTarget = cutEvidence(typeof target === "string" ? target : "", 200);
+        const rawText = typeof target === "string" ? `${rawName.rawText} ${rawTarget.rawText}` : rawName.rawText;
+        const truncated = rawName.truncated || rawTarget.truncated;
         if (typeof part.id === "string") {
-          c.tools.set(part.id, { name, text });
+          c.tools.set(part.id, { name, text, rawText, truncated });
           c.lastTool = part.id;
         } else c.lastTool = null;
-        emit({ kind: "tool", text, at });
+        publish({ kind: "tool", text, at }, { rawText, truncated });
       }
     }
   } else if (o.type === "user") {
@@ -138,7 +144,7 @@ export function parseClaudeLine(line: string, acc: Acc, emit: (e: BrainEvent) =>
     if (typeof o.session_id === "string") acc.session = o.session_id;
     // 앞선 판처럼 permission_denied 이벤트가 없으면 result 의 permission_denials 로 같은 쌍을 낸다(이미 알린 호출은 건너뛴다).
     if (Array.isArray(o.permission_denials))
-      for (const d of o.permission_denials as Record<string, unknown>[]) if (typeof d === "object" && d !== null) denial(c, d.tool_use_id, d.tool_name, null, emit, at);
+      for (const d of o.permission_denials as Record<string, unknown>[]) if (typeof d === "object" && d !== null) denial(c, d.tool_use_id, d.tool_name, null, publish, at);
     emit({ kind: "usage", text: "result", at });
   } else emit({ kind: "other", text: String(o.type ?? "?"), at });
 }
@@ -169,12 +175,13 @@ export function withModelUsage(base: Tokens | null, mu: unknown): Tokens | null 
 
 export const claudeAdapter: BrainAdapter = {
   kind: "claude-code",
-  async run(p, task, env): Promise<BrainRun> {
+  run: publicBrainRun(async (p, task, env): Promise<BrainRun> => {
     const cli = p.cli ?? "claude";
     const childEnv = brainEnv(env, p);
-    const mask = maskFor(env);
+    const secrets = secretValues(env);
+    const mask = (s: string): string => maskSecrets(s, secrets);
     const acc: Acc = { session: null, model: p.model, final: null, lastText: "", events: 0 };
-    let raw = "";
+    const output = brainOutput(secrets);
     const r = await runStream({
       cli,
       args: claudeArgs(p, task.resumeSession),
@@ -185,14 +192,15 @@ export const claudeAdapter: BrainAdapter = {
       inactivitySec: p.inactivitySec,
       signal: task.signal,
       onSpawn: task.onSpawn,
+      onOutput: output.onOutput,
       onLine: (l) => {
-        if (raw.length < 2_000_000) raw += `${l}\n`;
         // 이벤트(화면·실행 기록으로 간다)에도 비밀 값을 가린다 — 도구 대상 경로·본문에 키가 실려 올 수 있다.
-        parseClaudeLine(l, acc, (e) => task.onEvent?.({ ...e, text: mask(e.text) }));
+        parseClaudeLine(l, acc, (e) => task.onEvent?.(e), mask, task.onEvidence);
       },
     });
-    const log = mask(`${raw}\n--- stderr ---\n${r.stderr}`);
-    if (!r.started) return emptyRun("unavailable", `claude 를 실행하지 못했다: ${mask(r.stderr).slice(0, 300)}`, log);
+    const log = output.log(r);
+    const stderr = output.stderr(r);
+    if (!r.started) return emptyRun("unavailable", mask(`claude 를 실행하지 못했다: ${stderr}`).slice(0, 340), log);
     const f = acc.final;
     const u = (f?.usage ?? null) as Record<string, unknown> | null;
     const usage = withModelUsage(
@@ -204,11 +212,12 @@ export const claudeAdapter: BrainAdapter = {
       ended === "timeout" ? "timeout" : ended === "inactivity" ? "inactivity" : ended === "cancelled" ? "cancelled" : r.truncated ? "unparseable"
         : f === null ? (r.exitCode === 0 ? "unparseable" : "crash")
           : f.subtype === "success" && f.is_error !== true && r.exitCode === 0 ? "completed" : "failed"; // 성공 결과여도 비정상 종료면 완료로 치지 않는다
+    task.onFinalText?.(typeof f?.result === "string" ? f.result : acc.lastText);
     return {
       outcome,
       exitCode: r.exitCode,
       signal: r.signal,
-      finalText: typeof f?.result === "string" ? f.result : acc.lastText,
+      finalText: mask(typeof f?.result === "string" ? f.result : acc.lastText),
       events: acc.events,
       usage,
       usageComplete: usage !== null,
@@ -216,17 +225,18 @@ export const claudeAdapter: BrainAdapter = {
       providerStopped: r.closed && r.treeStopped ? true : "unknown",
       sessionKey: acc.session,
       model: acc.model,
-      error: outcome === "completed" ? null : f !== null && typeof f.subtype === "string" ? finalError(f, r.exitCode, mask) : mask(r.stderr).slice(-500) || `끝남: ${ended}`,
+      error: outcome === "completed" ? null : f !== null && typeof f.subtype === "string" ? finalError(f, r.exitCode, mask) : stderr.slice(-500) || `끝남: ${ended}`,
       log,
     };
-  },
-  async probe(p, env): Promise<BrainProbe> {
+  }),
+  probe: publicBrainProbe(async (p, env): Promise<BrainProbe> => {
+    const secrets = secretValues(env);
     const childEnv = brainEnv(env, p);
     const cli = p.cli ?? "claude";
     const at = new Date().toISOString();
     const path = which(cli, childEnv);
     if (path === null) return { status: "fail", checks: [{ code: "NOT_INSTALLED", level: "error", message: `${cli} 를 PATH 에서 찾지 못했다 (설치: npm i -g @anthropic-ai/claude-code)` }], version: null, at };
-    const version = await versionOfAsync(cli, childEnv); // 웹 요청(확인 시험·검진 단추) 안에서도 이벤트 루프를 막지 않게(#42 Codex r2)
+    const version = await versionOfAsync(cli, childEnv, (s) => maskSecrets(s, secrets)); // 지문은 기본 원문 경로, 표시 버전은 자르기 전 가림
     // 찾기는 했는데 --version 이 실패하면 띄워도 같은 식으로 실패한다(예: 지워진 cli.js 를 부르는 낡은 .cmd 래퍼 — 2026-10-15 실측). 통과로 보지 않는다.
     if (version === null)
       return { status: "fail", checks: [{ code: "NOT_RUNNABLE", level: "error", message: `${path} 를 찾았지만 \`--version\` 이 실패했다 — 고장 난 래퍼일 수 있다. 그 파일을 고치거나, 프로필 cli 에 claude 실행 파일의 절대 경로를 적으세요` }], version: null, at };
@@ -240,5 +250,5 @@ export const claudeAdapter: BrainAdapter = {
       version,
       at,
     };
-  },
+  }),
 };

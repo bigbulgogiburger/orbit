@@ -152,14 +152,14 @@ export function localEngine(host: string): boolean {
   return pipe !== null && /^[\\/]{2}\.[\\/]pipe[\\/]/i.test(pipe[1] as string);
 }
 
-const oneLine = (s: string): string => (s.split(/\r?\n/).find((l) => l.trim() !== "") ?? "").replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ").trim().slice(0, 200);
+const oneLine = (s: string, mask = (text: string): string => text): string => mask((mask(s).split(/\r?\n/).find((l) => l.trim() !== "") ?? "").replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ").trim()).slice(0, 200);
 
 /** context inspect 결과 → 문제(없으면 null). */
-export function engineProblem(context: string, r: { ok: boolean; stdout: string; stderr: string }): string | null {
-  if (!r.ok) return `docker context ${context} 를 읽지 못했다 — ${oneLine(r.stderr) || "출력 없음"}`;
+export function engineProblem(context: string, r: { ok: boolean; stdout: string; stderr: string }, mask = (text: string): string => text): string | null {
+  if (!r.ok) return oneLine(`docker context ${context} 를 읽지 못했다 — ${r.stderr || "출력 없음"}`, mask);
   const host = oneLine(r.stdout);
-  if (host === "") return `docker context ${context} 의 엔진 주소를 읽지 못했다`;
-  if (!localEngine(host)) return `원격 docker 엔진이다(${host.split("://")[0] ?? "?"}://…) — 원격 엔진에는 이 PC 작업공간을 붙일 수 없어(-v) 돌리지 않는다`;
+  if (host === "") return mask(`docker context ${context} 의 엔진 주소를 읽지 못했다`);
+  if (!localEngine(host)) return oneLine(`원격 docker 엔진이다(${mask(r.stdout).trim().split("://")[0] ?? "?"}://…) — 원격 엔진에는 이 PC 작업공간을 붙일 수 없어(-v) 돌리지 않는다`, mask);
   return null;
 }
 
@@ -171,7 +171,7 @@ export const contextInspectArgs = (context: string): string[] => ["context", "in
  * 처음 부를 때(아직 컨테이너가 돌기 전) 책상의 .git 을 확인·기억하고(seal.ts), 명령마다 끝나면(after) 그 컨테이너를 지운 뒤 .git 이 그대로인지 본다 —
  * 문제가 있으면 이유를 돌려주고, 검사 러너는 그 책상을 이 PC 의 git 으로 읽지 않는다.
  */
-export function dockerCheckWrap(loc: Extract<ExecLocation, { kind: "docker" }>, env: Record<string, string>, cli = "docker"): CheckWrap {
+export function dockerCheckWrap(loc: Extract<ExecLocation, { kind: "docker" }>, env: Record<string, string>, cli = "docker", mask = (text: string): string => text): CheckWrap {
   const seals = new Map<string, GitSeal>();
   const head = dockerHead(loc.config);
   return async ({ run, cwd }) => {
@@ -186,8 +186,9 @@ export function dockerCheckWrap(loc: Extract<ExecLocation, { kind: "docker" }>, 
     assertSafeArgs(cli, args.slice(0, -1));
     const s = seal;
     const after = async (): Promise<string | null> => {
-      if (!(await removeContainer(cli, name, env, head))) return "컨테이너를 지웠는지 확인하지 못했다(끝난 뒤에도 돌며 책상에 쓸 수 있다)";
-      return sealBroken(s);
+      if (!(await removeContainer(cli, name, env, head))) return mask("컨테이너를 지웠는지 확인하지 못했다(끝난 뒤에도 돌며 책상에 쓸 수 있다)");
+      const problem = sealBroken(s);
+      return problem === null ? null : mask(problem);
     };
     return { cli, args, after };
   };

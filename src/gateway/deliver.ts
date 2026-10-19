@@ -4,16 +4,17 @@
 import { type Approval, getApproval } from "../approvals/approvals.ts";
 import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
-import { all, one } from "../core/db.ts";
+import { all, one, run, tx } from "../core/db.ts";
+import { assertActive, shutdownSignal, shuttingDown } from "../core/drain.ts";
 import { type Deliverer, type Notification, ensureNotify, getNotification, recordDelivery } from "../notify/notify.ts";
-import { maskSecrets, secretValues } from "../runner/secrets.ts";
+import { outputMasker, secretValues } from "../runner/secrets.ts";
 import type { SendResult } from "./http.ts";
 import { sendSlack } from "./slack.ts";
 import { type Channel, claimDigest, enqueueDigest, getChannel, isQueued, listChannels, secretOf, setTestResult, takeSlot } from "./store.ts";
 import { sendTelegram } from "./telegram.ts";
 import { type Outgoing, sendWebhook } from "./webhook.ts";
 
-export type SendOpts = { timeoutMs?: number };
+export type SendOpts = { timeoutMs?: number; signal?: AbortSignal };
 
 /** 비밀 가리기 — 데몬 환경의 비밀 모양 값 + 모든 창구의 비밀 값 + 알려진 토큰 모양. */
 export function maskOut(app: App, s: string): string {
@@ -22,7 +23,7 @@ export function maskOut(app: App, s: string): string {
     const v = secretOf(app, ch);
     if (v !== null && v.length >= 4) values.push(v);
   }
-  return maskSecrets(s, values);
+  return outputMasker(values)(s);
 }
 
 const SEV_TEXT: Readonly<Record<string, string>> = { info: "[알림]", warn: "[주의]", urgent: "[긴급]" };
@@ -55,6 +56,8 @@ export function messageText(o: Outgoing, approval: Approval | null, canHold: boo
 }
 
 async function sendKind(app: App, ch: Channel, o: Outgoing, approval: Approval | null, opts: SendOpts): Promise<SendResult> {
+  const stop = shutdownSignal(app);
+  opts = { ...opts, signal: opts.signal === undefined ? stop : AbortSignal.any([stop, opts.signal]) };
   switch (ch.kind) {
     case "webhook":
       return sendWebhook(app, ch, o, opts);
@@ -76,6 +79,17 @@ function delivered(app: App, notificationId: string, channelId: string): boolean
 /** 보내기 직전 표식 — 결과를 받기 전에 죽거나 겹쳐 불려도 "모름"으로 남아 다시 보내지 않는다. 결과가 오면 덮어쓴다. */
 const IN_FLIGHT = "보내는 중 — 결과를 아직 모른다(다시 보내지 않는다)";
 
+/** 429 등 미배송이 확실한 중단만 되돌린다. 상대가 받았는지 모르는 배송은 ambiguous를 그대로 둔다. */
+function deferUnsent(app: App, channelId: string, ns: Notification[], digestDate?: string): void {
+  tx(app.db, () => {
+    for (const n of ns) {
+      run(app.db, "DELETE FROM notification_deliveries WHERE notification_id = ? AND channel = ? AND status = 'ambiguous' AND detail = ?", n.id, channelId, IN_FLIGHT);
+      if (digestDate !== undefined) enqueueDigest(app, channelId, n.id);
+    }
+    if (digestDate !== undefined) run(app.db, "UPDATE attention SET digest_at = NULL WHERE channel_id = ? AND date = ?", channelId, digestDate);
+  });
+}
+
 export type DeliverOutcome = SendResult | { status: "queued"; detail: string } | null;
 
 /**
@@ -84,6 +98,7 @@ export type DeliverOutcome = SendResult | { status: "queued"; detail: string } |
  * 자리 잡기·대기열은 첫 await 전에 끝난다(같은 알림이 겹쳐 와도 한 번만 센다).
  */
 export async function deliverToChannel(app: App, ch: Channel, n: Notification, opts: SendOpts = {}): Promise<DeliverOutcome> {
+  assertActive(app);
   if (delivered(app, n.id, ch.id) || isQueued(app, ch.id, n.id)) return null;
   if (takeSlot(app, ch, n.severity === "urgent") === "queue") {
     enqueueDigest(app, ch.id, n.id);
@@ -94,7 +109,8 @@ export async function deliverToChannel(app: App, ch: Channel, n: Notification, o
   recordDelivery(app, n.id, ch.id, "ambiguous", IN_FLIGHT);
   const r = await sendKind(app, ch, outgoingOf(app, n), approval, opts);
   const detail = maskOut(app, r.detail);
-  recordDelivery(app, n.id, ch.id, r.status, detail);
+  if (r.retryOnRestart) deferUnsent(app, ch.id, [n]);
+  else recordDelivery(app, n.id, ch.id, r.status, detail);
   app.bus.emit("channel", { id: ch.id });
   return { status: r.status, detail };
 }
@@ -121,6 +137,7 @@ export async function sweepUnsent(app: App, opts: SendOpts = {}): Promise<number
   const since = new Date(app.now().getTime() - SWEEP_WINDOW_MS).toISOString();
   let n = 0;
   for (const ch of listChannels(app, { enabledOnly: true })) {
+    if (shuttingDown(app)) break;
     const from = ch.updatedAt > since ? ch.updatedAt : since;
     const ids = all<{ id: string }>(
       app.db,
@@ -131,6 +148,7 @@ export async function sweepUnsent(app: App, opts: SendOpts = {}): Promise<number
       from, ch.id, ch.id,
     );
     for (const { id } of ids) {
+      if (shuttingDown(app)) break;
       try {
         if ((await deliverToChannel(app, ch, getNotification(app, id), opts)) !== null) n++;
       } catch (e) {
@@ -187,6 +205,8 @@ function digestOutgoing(app: App, ns: Notification[]): Outgoing {
 export async function flushDigests(app: App, opts: SendOpts = {}): Promise<{ channelId: string; count: number; status: string }[]> {
   const out: { channelId: string; count: number; status: string }[] = [];
   for (const ch of listChannels(app, { enabledOnly: true })) {
+    if (shuttingDown(app)) break;
+    const digestDate = app.now().toISOString().slice(0, 10);
     const ids = claimDigest(app, ch);
     if (ids.length === 0) continue;
     const ns: Notification[] = [];
@@ -202,7 +222,8 @@ export async function flushDigests(app: App, opts: SendOpts = {}): Promise<{ cha
     for (const n of ns) recordDelivery(app, n.id, ch.id, "ambiguous", IN_FLIGHT);
     const r = await sendKind(app, ch, o, null, opts);
     const detail = maskOut(app, `묶음(${ns.length}건)으로 보냄 — ${r.detail}`);
-    for (const n of ns) recordDelivery(app, n.id, ch.id, r.status, detail);
+    if (r.retryOnRestart) deferUnsent(app, ch.id, ns, digestDate);
+    else for (const n of ns) recordDelivery(app, n.id, ch.id, r.status, detail);
     app.bus.emit("channel", { id: ch.id });
     out.push({ channelId: ch.id, count: ns.length, status: r.status });
   }
@@ -211,6 +232,7 @@ export async function flushDigests(app: App, opts: SendOpts = {}): Promise<{ cha
 
 /** 시험 발송 — 사람이 누른 한 통. 주의력 예산을 쓰지 않고, 결과는 창구 줄(마지막 시험)과 감사에 남는다. 꺼진 창구도 시험할 수 있다. */
 export async function testChannel(app: App, id: string, actor: string, opts: SendOpts = {}): Promise<SendResult> {
+  assertActive(app);
   const ch = getChannel(app, id);
   const o = outgoingOf(app, {
     id: newId("tst", app.now()),

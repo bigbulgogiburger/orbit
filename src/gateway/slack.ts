@@ -3,6 +3,7 @@
 // 오류는 400·403·404·410 등 + 글 오류 이름. 같은 채널에 초당 1통(짧은 몰림 허용), 넘으면 429 + Retry-After(초).
 // text 는 4,000자 이하를 권하고 40,000자를 넘으면 Slack 이 자른다. link_names 를 보내지 않으니 글 속 "@here" 는 호출이 되지 않는다.
 import type { App } from "../core/app.ts";
+import { assertActive, shutdownSignal } from "../core/drain.ts";
 import { type SendResult, classifyStatus, postJsonRetry429, tooOften } from "./http.ts";
 import { type Channel, secretOf } from "./store.ts";
 
@@ -28,7 +29,9 @@ export function slackText(raw: string, max = SLACK_MAX_TEXT): string {
   return `${out}…`;
 }
 
-export async function sendSlack(app: App, ch: Channel, text: string, opts: { timeoutMs?: number } = {}): Promise<SendResult> {
+export async function sendSlack(app: App, ch: Channel, text: string, opts: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<SendResult> {
+  assertActive(app);
+  opts = { ...opts, signal: opts.signal === undefined ? shutdownSignal(app) : AbortSignal.any([shutdownSignal(app), opts.signal]) };
   const url = secretOf(app, ch);
   if (url === null) return { status: "failed", detail: `비밀 환경변수 없음(${ch.secretEnv ?? "?"})` };
   let ok = false;

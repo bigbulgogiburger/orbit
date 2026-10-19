@@ -10,6 +10,7 @@
 // 보조 프로세스·출발대에는 Orbit 부모 환경을 주지 않는다(허용 목록 childEnv · 최소 SystemRoot) — 토큰·모델 키가 새지 않게. 두뇌 환경은 시작 메시지로만 간다.
 // 한계: 서비스가 대신 띄우는 프로세스(WMI·작업 스케줄러·COM 서버)는 상자 밖에서 생긴다.
 import { type ChildProcess, spawn } from "node:child_process";
+import { workSignal } from "../core/drain.ts";
 import { join } from "node:path";
 import { childEnv } from "../runner/secrets.ts";
 
@@ -239,6 +240,7 @@ function startBroker(key: string, shell: string, readyMs: number): Broker {
   };
   brokers.set(key, b);
   try {
+    workSignal()?.throwIfAborted();
     helper = spawn(shell, ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", ENCODED], {
       env: childEnv(process.env),
       windowsHide: true,
@@ -313,14 +315,17 @@ function startBroker(key: string, shell: string, readyMs: number): Broker {
 
 /** 상자를 만든다. 보조 프로세스를 못 띄우거나·컴파일이 실패하거나·시간 안에 준비되지 않으면 이유를 돌려준다(→ 멈춤 확인 불가 → HOLD). */
 export async function openJob(o: { shell?: string; readyMs?: number } = {}): Promise<WinJob | { error: string }> {
+  workSignal()?.throwIfAborted();
   const shell = o.shell ?? defaultJobShell();
   const readyMs = o.readyMs ?? READY_MS;
   const key = `${shell}\n${readyMs}`;
   // 답이 상한을 넘겨 은퇴한 보조였으면 새 보조로 한 번 더 한다(한 번만).
   for (let attempt = 0; ; attempt++) {
+    workSignal()?.throwIfAborted();
     const b = brokers.get(key) ?? startBroker(key, shell, readyMs);
     b.hold();
     const err = await b.ready;
+    if (workSignal()?.aborted) { b.drop(); return { error: "종료 중이라 작업 개체를 만들지 않았다" }; }
     if (err !== null) {
       b.drop();
       return { error: err };

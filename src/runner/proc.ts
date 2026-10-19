@@ -5,6 +5,7 @@ import { accessSync, constants, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { LAUNCHER_ARGS, type LaunchMessage, launcherEnv, openJob, type WinJob } from "../brains/winjob.ts";
 import { childEnv } from "./secrets.ts";
+import { workSignal } from "../core/drain.ts";
 
 /** note: 프로세스 상자(Windows 작업 개체) 알림 — 상자를 못 만들었거나 남은 프로세스를 끝냈는지 확인하지 못했을 때만. */
 export type CommandResult = { started: boolean; exitCode: number | "unknown"; stdout: string; stderr: string; timedOut: boolean; truncated: boolean; note?: string };
@@ -53,6 +54,7 @@ function killTree(child: ChildProcess): Promise<void> {
  * 종료 코드를 믿지 않고 unknown 으로 돌려준다(fail-closed). 남았을지 모를 프로세스는 보조를 끝내 상자째 끝낸다.
  */
 export async function runCommand(cmd: string, cwd: string, env: Record<string, string>, timeoutSec: number, maxBytes: number, o: CommandOptions = {}): Promise<CommandResult> {
+  workSignal()?.throwIfAborted();
   if (process.platform !== "win32") return runShell(cmd, cwd, env, timeoutSec, maxBytes, null);
   const box = await (o.openBox ?? openJob)({ shell: o.jobShell });
   if ("error" in box) {
@@ -70,6 +72,8 @@ export async function runCommand(cmd: string, cwd: string, env: Record<string, s
 }
 
 function runShell(cmd: string, cwd: string, env: Record<string, string>, timeoutSec: number, maxBytes: number, job: WinJob | null): Promise<CommandResult> {
+  const signal = workSignal();
+  signal?.throwIfAborted();
   return new Promise((resolve) => {
     let stdout = "";
     let stderr = "";
@@ -77,9 +81,11 @@ function runShell(cmd: string, cwd: string, env: Record<string, string>, timeout
     let truncated = false;
     let settled = false;
     let note: string | undefined;
+    let off = (): void => {};
     const finish = (r: Omit<CommandResult, "truncated">): void => {
       if (settled) return;
       settled = true;
+      off();
       resolve({ ...r, truncated, ...(note === undefined ? {} : { note }) });
     };
     // 상자가 있으면 출발대(node)를 먼저 띄워 상자에 넣은 뒤에야 셸 명령을 시작시킨다 — 상자에 들기 전에 손주를 만들 틈이 없다(두뇌와 같은 길, stream.ts).
@@ -103,7 +109,8 @@ function runShell(cmd: string, cwd: string, env: Record<string, string>, timeout
       });
     }
     let grace: NodeJS.Timeout | undefined;
-    const timer = setTimeout(() => {
+    const stop = (): void => {
+      if (settled || timedOut) return;
       timedOut = true;
       // 부모는 이미 끝났는데 남은 자식이 파이프를 쥐고 있으면 close 가 오지 않는다 — 짧은 유예 뒤 파이프를 끊고 돌려준다.
       // 유예를 먼저 건다: taskkill 을 띄우는 순간이 오래 걸려도(부하·멈춤) 유예가 늦게 시작되지 않게(Codex ORB-27 r14).
@@ -117,7 +124,11 @@ function runShell(cmd: string, cwd: string, env: Record<string, string>, timeout
         });
       }, KILL_GRACE_MS);
       killed = job !== null && inJob ? job.kill().then((ok) => (ok ? undefined : killTree(child))) : killTree(child);
-    }, timeoutSec * 1000);
+    };
+    const timer = setTimeout(stop, timeoutSec * 1000);
+    signal?.addEventListener("abort", stop, { once: true });
+    off = () => signal?.removeEventListener("abort", stop);
+    if (signal?.aborted) stop();
     const collect = (cur: string, d: string): string => {
       if (cur.length >= maxBytes) {
         truncated = true;
@@ -198,6 +209,8 @@ export type ArgvResult = CommandResult & { bytes: Buffer };
  * 환경은 부르는 쪽이 childEnv 로 거른 것을 그대로 쓴다(토큰을 넘기지 않는다). stdin 은 닫는다.
  */
 export function runArgv(cli: string, args: readonly string[], o: ArgvOptions): Promise<ArgvResult> {
+  const signal = workSignal();
+  signal?.throwIfAborted();
   return new Promise((resolve) => {
     const exe = resolveExecutable(cli, o.env);
     if (exe === null) {
@@ -210,9 +223,11 @@ export function runArgv(cli: string, args: readonly string[], o: ArgvOptions): P
     let timedOut = false;
     let truncated = false;
     let settled = false;
+    let off = (): void => {};
     const finish = (r: Omit<CommandResult, "truncated" | "stdout">): void => {
       if (settled) return;
       settled = true;
+      off();
       const bytes = Buffer.concat(out);
       resolve({ ...r, stdout: bytes.toString("utf8"), truncated, bytes });
     };
@@ -241,7 +256,8 @@ export function runArgv(cli: string, args: readonly string[], o: ArgvOptions): P
             });
           });
     let grace: NodeJS.Timeout | undefined;
-    const timer = setTimeout(() => {
+    const stop = (): void => {
+      if (settled || timedOut) return;
       timedOut = true;
       // 유예를 먼저 건다 — taskkill 을 띄우는 순간이 오래 걸려도 유예가 늦게 시작되지 않게. 유예가 지나도 taskkill 이 끝난 뒤에 돌려준다 —
       // 살아 있는 docker 클라이언트보다 컨테이너 정리(after)가 먼저 돌면 뒤늦게 생긴 컨테이너를 놓친다(#59 r2).
@@ -255,7 +271,11 @@ export function runArgv(cli: string, args: readonly string[], o: ArgvOptions): P
         });
       }, KILL_GRACE_MS);
       killed = killTree(child);
-    }, o.timeoutSec * 1000);
+    };
+    const timer = setTimeout(stop, o.timeoutSec * 1000);
+    signal?.addEventListener("abort", stop, { once: true });
+    off = () => signal?.removeEventListener("abort", stop);
+    if (signal?.aborted) stop();
     child.stdout?.on("data", (d: Buffer) => {
       if (outLen >= o.maxBytes) {
         truncated = true;

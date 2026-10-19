@@ -39,6 +39,8 @@ export function brainRunInfo(p: BrainProfile): { brainWindowsSandbox?: WindowsSa
 }
 
 export type BrainTask = {
+  /** 이 호출을 감싼 실행 기록(설정 변경 관측 알림을 묶을 때). */
+  runId?: string;
   /** 두뇌에게 줄 지시 전체(일감·기억·스킬·인계 문서가 합쳐진 것). */
   prompt: string;
   /** 작업공간(위임이면 후보 worktree). */
@@ -49,11 +51,17 @@ export type BrainTask = {
   signal?: AbortSignal;
   /** 진행 이벤트(화면·임대 연장용). 내용은 자료일 뿐이다. */
   onEvent?: (e: BrainEvent) => void;
+  /** 판정 전용 원문. 저장·표시하지 않고 판정 뒤 버린다. 표시 이벤트는 증거로 쓰지 않는다. */
+  onEvidence?: (e: BrainEvidence) => void;
+  /** 최종 답의 판정 전용 원문. 저장·표시하지 않고 형식·비밀 검증 뒤 버린다. */
+  onFinalText?: (rawText: string) => void;
   /** 자식 pid 를 알게 되면 부른다. */
   onSpawn?: (pid: number) => void;
 };
 
 export type BrainEvent = { kind: "init" | "text" | "tool" | "usage" | "error" | "other"; text: string; at: string };
+/** rawText 는 가리지 않은 기존 판정 범위이고, 범위를 넘은 원문은 truncated 로 표시한다. */
+export type BrainEvidence = { kind: BrainEvent["kind"]; rawText: string; truncated: boolean };
 
 export type BrainOutcome = "completed" | "failed" | "timeout" | "inactivity" | "cancelled" | "crash" | "unparseable" | "unavailable";
 

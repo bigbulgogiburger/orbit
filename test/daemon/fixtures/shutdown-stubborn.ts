@@ -1,0 +1,41 @@
+// 실제 모델 없이 종료 신호를 무시하는 공급자를 흉내 낸다. 이 프로세스의 죽음은 부모 시험이 확인한다.
+import { fakeAdapter } from "../../../src/brains/fake.ts";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { git } from "../../../src/runner/git.ts";
+import { registerAdapter, saveBrain } from "../../../src/brains/index.ts";
+import { createBudget } from "../../../src/budget/budget.ts";
+import { startDaemon } from "../../../src/daemon/daemon.ts";
+import { beginDelegate } from "../../../src/delegate/index.ts";
+import { createAgent } from "../../../src/org/agents.ts";
+import { addPerson, addRepo } from "../../../src/org/projects.ts";
+import { getRun } from "../../../src/org/runs.ts";
+import { createWork } from "../../../src/org/work.ts";
+import { commit, projectFiles, tapScript } from "../../runner/helpers.ts";
+
+let entered!: () => void;
+const running = new Promise<void>((r) => { entered = r; });
+registerAdapter({ ...fakeAdapter, run: async () => { entered(); return new Promise<never>(() => {}); } });
+const d = await startDaemon({ home: process.argv[2]!, port: 0, env: {}, log: () => {} });
+createBudget(d.app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
+const dir = join(d.app.home, "fixture-repo");
+mkdirSync(dir);
+const temp = join(d.app.home, "fixture-tmp");
+mkdirSync(temp);
+process.env.TEMP = temp;
+process.env.TMP = temp;
+git(dir, ["init", "-q", "-b", "main"]);
+git(dir, ["config", "core.autocrlf", "false"]);
+commit(dir, projectFiles(tapScript({ pass: 3 }), undefined, { "README.md": "# fixture\n" }), "fixture");
+const p = addRepo(d.app, { repoDir: dir, actor: "test" });
+const owner = addPerson(d.app, { name: "owner" }, "test");
+saveBrain(d.app, { name: "stubborn", kind: "fake", permission: "workspace-write", timeoutSec: 10, inactivitySec: 10 }, "test");
+const agent = createAgent(d.app, { name: "stubborn", projectId: p.id, role: "lead", brain: "stubborn" }, "test");
+const work = createWork(d.app, { projectId: p.id, title: "회수 시험", assigneeAgentId: agent.id }, `person:${owner.id}`);
+const first = beginDelegate(d.app, { workItemId: work.id, actor: `person:${owner.id}`, trigger: "human" });
+if (first.status !== "running") throw new Error("fixture 위임이 시작되지 않았다");
+await running;
+const worktree = String(getRun(d.app, first.runId).refs.worktree);
+await d.stop("상한 초과 시험");
+// DB를 다시 여는 작업은 부모가 한다. run이 끝나지 않은 조건을 그대로 남긴 뒤 프로세스를 끝낸다.
+process.stdout.write(JSON.stringify({ runId: first.runId, workId: work.id, worktree, status: "running" }) + "\n", () => process.exit(0));

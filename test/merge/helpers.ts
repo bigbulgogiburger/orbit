@@ -1,6 +1,8 @@
 // 머지 게이트 시험 도우미 — 정책·검사·가짜 AI 리뷰가 갖춰진 실제 임시 저장소(main = base, feat = head 를 체크아웃)를 프로젝트에 붙인다.
 // (*.test.ts 가 아니라서 테스트로 돌지 않는다. 임시 폴더는 러너 도우미가 만들고 web 도우미의 cleanup 이 지운다.)
 import assert from "node:assert/strict";
+import { type ErrorCode, OrbitError } from "../../src/core/errors.ts";
+import { mergeGate } from "../../src/merge/gate.ts";
 import { addPerson, addRepo } from "../../src/org/projects.ts";
 import { git } from "../../src/runner/git.ts";
 import { answerGitCard, applyGitCard, cardState, issueGitCard } from "../../src/web/gitcards.ts";
@@ -18,6 +20,19 @@ export async function mergeWorld(o: Parameters<typeof cardScenario>[0] = { check
 }
 
 export type World = Awaited<ReturnType<typeof mergeWorld>>;
+
+export const web = { channel: "web" } as const;
+
+export function throwsCode(fn: () => unknown, code: ErrorCode, re?: RegExp): void {
+  assert.throws(fn, (e: unknown) => {
+    assert.ok(e instanceof OrbitError, `OrbitError 가 아니다: ${String(e)}`);
+    assert.equal(e.code, code, e.message);
+    if (re !== undefined) assert.match(e.message, re);
+    return true;
+  });
+}
+
+export const gateOf = (w: World, extra: { head?: string; base?: string; targetRef?: string } = {}) => mergeGate(w.app, { projectId: w.projectId, path: w.path, ...extra });
 
 /** 이 변경의 git 결정 카드를 발급하고 답한다(apply 면 적용까지). */
 export function decide(w: World, answer: "approve" | "reject" | "hold" = "approve", apply = true): void {

@@ -3,6 +3,7 @@
 // 선택 서명: secretEnv 가 있으면 본문 바이트의 HMAC-SHA256 을 `X-Orbit-Signature: sha256=<hex>` 로 붙인다(비밀 값은 환경변수에서만).
 import { createHmac } from "node:crypto";
 import type { App } from "../core/app.ts";
+import { assertActive, shutdownSignal } from "../core/drain.ts";
 import { type SendResult, classifyStatus, postJson } from "./http.ts";
 import { type Channel, secretOf } from "./store.ts";
 
@@ -13,7 +14,9 @@ export const webhookBody = (o: Outgoing): string => JSON.stringify({ id: o.id, k
 
 export const signatureOf = (secret: string, body: string): string => `sha256=${createHmac("sha256", secret).update(body, "utf8").digest("hex")}`;
 
-export async function sendWebhook(app: App, ch: Channel, o: Outgoing, opts: { timeoutMs?: number } = {}): Promise<SendResult> {
+export async function sendWebhook(app: App, ch: Channel, o: Outgoing, opts: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<SendResult> {
+  assertActive(app);
+  opts = { ...opts, signal: opts.signal === undefined ? shutdownSignal(app) : AbortSignal.any([shutdownSignal(app), opts.signal]) };
   if (typeof ch.config.url !== "string") return { status: "failed", detail: "webhook 주소가 없다" };
   let secret: string | null = null;
   if (ch.secretEnv !== null) {

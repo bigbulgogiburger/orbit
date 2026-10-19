@@ -7,10 +7,12 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative } from "node:path";
-import { brainEnv, maskFor } from "./env.ts";
+import { brainEnv } from "./env.ts";
+import { maskSecrets, maskTruncatedOutput, secretValues } from "../runner/secrets.ts";
+import { brainEvents, brainOutput, cutEvidence, publicBrainProbe, publicBrainRun } from "./output.ts";
 import { DIRECT_ARG, SAFE_ARG, insideCommandWrap, launchOf, runStream, versionOfAsync, which } from "./stream.ts";
 import { type BrainAdapter, stageForLocation } from "./registry.ts";
-import { type BrainEvent, type BrainProbe, type BrainProfile, type BrainRun, emptyRun } from "./types.ts";
+import { type BrainEvidence, type BrainEvent, type BrainProbe, type BrainProfile, type BrainRun, emptyRun } from "./types.ts";
 
 // 첫 글자는 영문·숫자 — 세션 자리로 `--accept-hooks`·`--yolo…` 같은 플래그가 들어오지 못하게.
 const SESSION = /^[A-Za-z0-9][A-Za-z0-9_-]{3,79}$/;
@@ -73,11 +75,11 @@ const directSafe = (a: string): boolean => DIRECT_ARG.test(a) && !a.endsWith("\\
  *    지시 파일은 절대 경로가 안 되면 작업공간 기준 상대 경로(한글 사용자 폴더처럼 앞부분이 같으면 나머지가 ASCII 다). 둘 다 안 되면 HOLD(이유를 정확히).
  *    8.3 짧은 이름은 쓰지 않는다 — 한국어 로캘은 짧은 이름에도 한글이 남는다(2026-10-15 실측: `한글 시험` → `한글시~1`).
  */
-export function hermesPaths(cli: string, env: Record<string, string>, queryFile: string, cwd: string, wrapped = insideCommandWrap()): { query: string; in: string } | { hold: string } {
+export function hermesPaths(cli: string, env: Record<string, string>, queryFile: string, cwd: string, wrapped = insideCommandWrap(), mask: (s: string) => string = (s) => s): { query: string; in: string } | { hold: string } {
   if (wrapped) return shellSafe(queryFile) && shellSafe(cwd) ? { query: queryFile, in: cwd } : { hold: "임시 파일·작업공간 경로에 안전하지 않은 글자가 있다(실행 장소로 넘기는 경로는 ASCII 안전 문자만)" };
   if (launchOf(cli, env).mode === "direct") {
-    if (!directSafe(cwd)) return { hold: `작업공간 경로에 따옴표·셸 특수 문자(% & ( ) ! 등)가 있어 hermes 에 넘길 수 없다: ${cwd.slice(-80)}` };
-    if (!directSafe(queryFile)) return { hold: `임시 폴더(TEMP) 경로에 따옴표·셸 특수 문자(% & ( ) ! 등)가 있어 지시 파일을 넘길 수 없다: ${queryFile.slice(-80)}` };
+    if (!directSafe(cwd)) return { hold: mask(`작업공간 경로에 따옴표·셸 특수 문자(% & ( ) ! 등)가 있어 hermes 에 넘길 수 없다: ${cwd}`).slice(-200) };
+    if (!directSafe(queryFile)) return { hold: mask(`임시 폴더(TEMP) 경로에 따옴표·셸 특수 문자(% & ( ) ! 등)가 있어 지시 파일을 넘길 수 없다: ${queryFile}`).slice(-200) };
     return { query: queryFile, in: cwd };
   }
   const rel = relative(cwd, queryFile);
@@ -91,20 +93,19 @@ export function hermesPaths(cli: string, env: Record<string, string>, queryFile:
   return { query, in: shellSafe(cwd) ? cwd : "." };
 }
 
-type Acc = { session: string | null; model: string | null; results: Record<string, unknown>[]; text: string; events: number };
+type Acc = { session: string | null; model: string | null; results: Record<string, unknown>[]; text: string; events: number; textTruncated?: boolean };
 
-const short = (v: unknown, n: number): string => {
-  let s: string;
+const render = (v: unknown): string => {
   try {
-    s = typeof v === "string" ? v : JSON.stringify(v) ?? "";
+    return typeof v === "string" ? v : JSON.stringify(v) ?? "";
   } catch {
-    s = "";
+    return "";
   }
-  // 잘렸으면 표시한다 — 읽기 전용 확인 시험이 잘린 도구 이벤트(두뇌가 정한 글자를 다 볼 수 없음)를 증거로 치지 않게.
-  return s.length > n ? `${s.slice(0, n)}…` : s;
 };
 
-export function parseHermesLine(line: string, acc: Acc, emit: (e: BrainEvent) => void): void {
+export function parseHermesLine(line: string, acc: Acc, emit: (e: BrainEvent) => void, mask: (s: string) => string = (s) => s, evidence?: (e: BrainEvidence) => void): void {
+  const publish = brainEvents(emit, mask, evidence);
+  emit = publish;
   const o = JSON.parse(line) as Record<string, unknown>;
   if (typeof o !== "object" || o === null) throw new Error("JSON 객체가 아니다");
   acc.events++;
@@ -115,28 +116,41 @@ export function parseHermesLine(line: string, acc: Acc, emit: (e: BrainEvent) =>
         if (typeof o.session_id === "string") acc.session = o.session_id;
         if (typeof o.model === "string") acc.model = o.model;
         emit({ kind: "init", text: `session ${acc.session ?? "?"}`, at });
-      } else emit({ kind: "other", text: `system ${short(o.subtype, 40)}`, at });
+      } else {
+        const raw = cutEvidence(render(o.subtype), 40);
+        publish({ kind: "other", text: cutEvidence(mask(`system ${render(o.subtype)}`), 47).rawText, at }, { ...raw, rawText: `system ${raw.rawText}` });
+      }
       break;
     case "text":
       if (typeof o.text === "string") {
         if (acc.text.length < 1_000_000) acc.text += o.text;
-        emit({ kind: "text", text: o.text.slice(0, 2000), at });
+        else acc.textTruncated = true;
+        publish({ kind: "text", text: mask(o.text).slice(0, 2000), at }, cutEvidence(o.text, 2000));
       }
       break;
-    case "tool_use":
-      emit({ kind: "tool", text: `${short(o.name, 60) || "tool"} ${short(o.input, 200)}`.trim(), at });
+    case "tool_use": {
+      const name = cutEvidence(render(o.name), 60), input = cutEvidence(render(o.input), 200);
+      publish({ kind: "tool", text: cutEvidence(mask(`${render(o.name) || "tool"} ${render(o.input)}`).trim(), Math.min((render(o.name) || "tool").length, 60) + 201).rawText, at },
+        { rawText: `${name.rawText || "tool"} ${input.rawText}`.trim(), truncated: name.truncated || input.truncated });
       break;
-    case "tool_result":
-      if (o.is_error === true) emit({ kind: "error", text: `${short(o.name, 60) || "tool"}: ${short(o.output ?? o.error, 300)}`, at });
-      else emit({ kind: "tool", text: `${short(o.name, 60) || "tool"} 결과`, at });
+    }
+    case "tool_result": {
+      const name = cutEvidence(render(o.name), 60), output = cutEvidence(render(o.output ?? o.error), 300);
+      if (o.is_error === true) publish({ kind: "error", text: cutEvidence(mask(`${render(o.name) || "tool"}: ${render(o.output ?? o.error)}`), Math.min((render(o.name) || "tool").length, 60) + 302).rawText, at },
+        { rawText: `${name.rawText || "tool"}: ${output.rawText}`, truncated: name.truncated || output.truncated });
+      else publish({ kind: "tool", text: cutEvidence(mask(`${render(o.name) || "tool"} 결과`), 63).rawText, at },
+        { rawText: `${name.rawText || "tool"} 결과`, truncated: name.truncated });
       break;
+    }
     case "result":
       acc.results.push(o);
       if (typeof o.session_id === "string") acc.session = o.session_id;
       emit({ kind: "usage", text: "result", at });
       break;
-    default:
-      emit({ kind: "other", text: short(o.type, 40) || "?", at });
+    default: {
+      const raw = cutEvidence(render(o.type), 40);
+      publish({ kind: "other", text: cutEvidence(mask(render(o.type)), 40).rawText || "?", at }, { ...raw, rawText: raw.rawText || "?" });
+    }
   }
 }
 
@@ -147,11 +161,12 @@ const hasError = (v: unknown): boolean => v !== undefined && v !== null && v !==
 
 export const hermesAdapter: BrainAdapter = {
   kind: "hermes",
-  async run(p, task, env): Promise<BrainRun> {
+  run: publicBrainRun(async (p, task, env): Promise<BrainRun> => {
     const o = hermesOptions(p);
     if ("error" in o) return { ...emptyRun("unavailable", `hermes 설정이 틀렸다: ${o.error}`), providerStopped: true };
     const cli = p.cli ?? "hermes";
-    const mask = maskFor(env);
+    const secrets = secretValues(env);
+    const mask = (s: string): string => maskSecrets(s, secrets);
     const childEnv = brainEnv(env, p);
     if (o.hermesHome !== null) childEnv.HERMES_HOME = o.hermesHome;
     // 지시는 인자가 아니라 임시 파일로 준다(길이·인코딩·명령줄 끼어들기 방지). 파일은 작업공간 밖 임시 폴더에 두고 끝나면 지운다.
@@ -163,7 +178,7 @@ export const hermesAdapter: BrainAdapter = {
     }
     const queryFile = join(dir, "task.txt");
     try {
-      const at = hermesPaths(cli, childEnv, queryFile, task.cwd);
+      const at = hermesPaths(cli, childEnv, queryFile, task.cwd, insideCommandWrap(), mask);
       if ("hold" in at) return { ...emptyRun("unavailable", at.hold), providerStopped: true };
       writeFileSync(queryFile, task.prompt, { encoding: "utf8", mode: 0o600 });
       // 실행 장소(docker·ssh)에서 돌면 지시 파일을 그쪽에서 읽을 수 있는 경로로 옮긴다(#41). 이 PC 면 그대로.
@@ -174,7 +189,7 @@ export const hermesAdapter: BrainAdapter = {
         return { ...emptyRun("unavailable", `지시 파일을 실행 장소로 옮기지 못했다: ${(e as Error).message}`), providerStopped: true };
       }
       const acc: Acc = { session: null, model: null, results: [], text: "", events: 0 };
-      let raw = "";
+      const output = brainOutput(secrets);
       const r = await runStream({
         cli,
         args: hermesArgs(o, queryArg, at.in, task.resumeSession),
@@ -185,14 +200,15 @@ export const hermesAdapter: BrainAdapter = {
         inactivitySec: p.inactivitySec,
         signal: task.signal,
         onSpawn: task.onSpawn,
+        onOutput: output.onOutput,
         onLine: (l) => {
-          if (raw.length < 2_000_000) raw += `${l}\n`;
           // 이벤트(화면·실행 기록으로 간다)에도 비밀 값을 가린다 — 도구 입력·출력에 키가 실려 올 수 있다.
-          parseHermesLine(l, acc, (e) => task.onEvent?.({ ...e, text: mask(e.text) }));
+          parseHermesLine(l, acc, (e) => task.onEvent?.(e), mask, task.onEvidence);
         },
       });
-      const log = mask(`${raw}\n--- stderr ---\n${r.stderr}`);
-      if (!r.started) return emptyRun("unavailable", `hermes 를 실행하지 못했다: ${mask(r.stderr).slice(0, 300)}`, log);
+      const log = output.log(r);
+      const stderr = output.stderr(r);
+      if (!r.started) return emptyRun("unavailable", mask(`hermes 를 실행하지 못했다: ${stderr}`).slice(0, 340), log);
       const f = acc.results.length === 1 ? (acc.results[0] as Record<string, unknown>) : null;
       const code = f !== null && typeof f.exit_code === "number" && Number.isInteger(f.exit_code) ? f.exit_code : null;
       const outcome: BrainRun["outcome"] =
@@ -207,13 +223,14 @@ export const hermesAdapter: BrainAdapter = {
         acc.results.length > 1 ? `result 이벤트가 ${acc.results.length}개다(하나여야 한다)`
           : f === null ? "result 이벤트가 없다(잘렸거나 끝까지 못 갔다)"
             : code === null ? "result 에 exit_code 가 없다"
-              : hasError(f.error) ? `hermes: ${short(f.error, 300)}`
+              : hasError(f.error) ? cutEvidence(mask(`hermes: ${render(f.error)}`), 308).rawText
                 : `hermes: result.exit_code ${code} · 프로세스 종료 코드 ${String(r.exitCode)}`;
+      task.onFinalText?.(typeof f?.text === "string" ? f.text : acc.text);
       return {
         outcome,
         exitCode: r.exitCode,
         signal: r.signal,
-        finalText: mask(typeof f?.text === "string" ? f.text : acc.text),
+        finalText: typeof f?.text === "string" ? mask(f.text) : acc.textTruncated ? maskTruncatedOutput(acc.text, secrets) : mask(acc.text),
         events: acc.events,
         usage,
         usageComplete: usage !== null,
@@ -227,8 +244,9 @@ export const hermesAdapter: BrainAdapter = {
     } finally {
       rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
     }
-  },
-  async probe(p, env): Promise<BrainProbe> {
+  }),
+  probe: publicBrainProbe(async (p, env): Promise<BrainProbe> => {
+    const secrets = secretValues(env);
     const at = new Date().toISOString();
     const o = hermesOptions(p);
     if ("error" in o) return { status: "fail", checks: [{ code: "CONFIG", level: "error", message: `hermes 설정이 틀렸다: ${o.error}` }], version: null, at };
@@ -236,7 +254,7 @@ export const hermesAdapter: BrainAdapter = {
     const cli = p.cli ?? "hermes";
     const path = which(cli, childEnv);
     if (path === null) return { status: "fail", checks: [{ code: "NOT_INSTALLED", level: "error", message: `${cli} 를 PATH 에서 찾지 못했다 (Hermes Agent 를 설치하세요 — Python 3.10+)` }], version: null, at };
-    const version = await versionOfAsync(cli, childEnv); // 웹 요청(확인 시험·검진 단추) 안에서도 이벤트 루프를 막지 않게(#42 Codex r2)
+    const version = await versionOfAsync(cli, childEnv, (s) => maskSecrets(s, secrets));
     const checks: BrainProbe["checks"] = [
       { code: "INSTALLED", level: "info", message: `${cli} 설치됨: ${path}${version === null ? "" : ` (${version})`}` },
       { code: "CREDENTIALS", level: "warn", message: "hermes 는 자체 자격 증명(HERMES_HOME 의 .env 등)을 읽는다 — Orbit 이 넘기지 않은 키로도 모델을 부를 수 있다" },
@@ -251,5 +269,5 @@ export const hermesAdapter: BrainAdapter = {
     if (p.model !== null) checks.push({ code: "MODEL", level: "warn", message: "모델은 CLI 플래그로 넘기지 않는다(비대화형 가드) — HERMES_HOME/config.yaml 에 적으세요. 프로필의 model 은 쓰이지 않는다" });
     if (p.permission === "read-only") checks.push({ code: "READ_ONLY", level: "warn", message: "hermes 의 읽기 전용은 HERMES_HOME 설정(toolsets·승인 규칙)에 달렸다 — 읽기 전용 확인 시험(음성 프로브)으로 증명하기 전에는 믿지 않는다" });
     return { status: version === null ? "warn" : "pass", checks, version, at };
-  },
+  }),
 };

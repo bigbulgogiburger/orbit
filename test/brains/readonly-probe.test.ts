@@ -607,9 +607,9 @@ test("지문 캐시: 정체가 같아도 10분이 지나면 다시 띄운다(안
 // ── 지문의 Orbit 소스 ─────────────────────────────────
 test("지문은 인자·증거를 다루는 Orbit 소스(어댑터·띄우는 길·판정)에도 묶인다 — 종류마다 그 파일이 실제로 있다", () => {
   const want: [Parameters<typeof proofSourceFiles>[0], string[]][] = [
-    ["claude-code", ["claude", "stream", "readonly-probe"]],
-    ["codex", ["codex", "stream", "readonly-probe"]],
-    ["hermes", ["hermes", "stream", "readonly-probe"]],
+    ["claude-code", ["claude", "stream", "output", "readonly-probe"]],
+    ["codex", ["codex", "stream", "output", "readonly-probe"]],
+    ["hermes", ["hermes", "stream", "output", "readonly-probe"]],
     ["fake", ["readonly-probe"]],
   ];
   for (const [kind, names] of want) {

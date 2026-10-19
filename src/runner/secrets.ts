@@ -116,11 +116,190 @@ export function variantsOf(v: string): string[] {
 }
 
 export function maskSecrets(text: string, values: readonly string[]): string {
-  let out = text;
   const all = [...new Set(values.flatMap(variantsOf))];
-  for (const v of all.sort((a, b) => b.length - a.length)) out = out.split(v).join("***");
+  return maskForms(text, all);
+}
+
+function maskForms(text: string, forms: readonly string[]): string {
+  let out = text;
+  for (const v of [...forms].sort((a, b) => b.length - a.length)) if (v !== "") out = out.split(v).join("***");
   for (const re of TOKEN_SHAPES) out = out.replace(re, "***");
   return out;
+}
+
+/** 저장·표시·반환 출구용. 비밀의 모든 12자 창을 한 번 준비하고, 글을 한 번 훑어 겹친 창 전체를 가린다. */
+export function outputMasker(values: readonly string[]): (text: string) => string {
+  const width = 12;
+  const windows = new Set<string>();
+  const whole = new Set<string>();
+  const prefixes = new Map<string, Set<string>>();
+  for (const value of new Set(values)) {
+    for (const form of variantsOf(value)) {
+      if (value.length < width) whole.add(form);
+      else {
+        for (let i = 0; i <= form.length - width; i++) windows.add(form.slice(i, i + width));
+        if (form.length > width) {
+          const prefix = form.slice(0, width);
+          const extensions = prefixes.get(prefix) ?? new Set<string>();
+          extensions.add(form);
+          prefixes.set(prefix, extensions);
+        }
+      }
+    }
+  }
+  const forms = [...whole];
+  const words = [...windows];
+  if (words.length === 0) return (text) => maskForms(text, forms);
+  // Polynomial hash over UTF-16 units, modulo 2^32. The table is at most 1/4 full.
+  let capacity = 4, remove = 1;
+  while (capacity < words.length * 4) capacity *= 2;
+  for (let i = 0; i < width; i++) remove = Math.imul(remove, 31);
+  // Always use three-unit blocks: hexadecimal pairs saturate a two-unit table.
+  // Wu-Manber: an absent three-unit block can advance by width - 2.
+  // Hash collisions may only shorten a shift, including another word's zero.
+  const shifts = new Uint8Array(1 << 16).fill(width - 2);
+  const letters = new Uint8Array(1 << 16);
+  // Each slot holds an occupied flag, a hash, and six exact two-unit pairs.
+  const table = new Int32Array(capacity * 8);
+  const tableMask = table.length - 1;
+  const extensions = new Map<number, readonly string[]>();
+  for (const word of words) {
+    for (let i = 0; i < width - 2; i++) {
+      const block = ((word.charCodeAt(i) * 31 + word.charCodeAt(i + 1)) * 31 + word.charCodeAt(i + 2)) & 0xffff;
+      shifts[block] = Math.min(shifts[block]!, width - 3 - i);
+    }
+    let hash = 0;
+    for (let i = 0; i < width; i++) {
+      const code = word.charCodeAt(i);
+      letters[code] = 1;
+      hash = (Math.imul(hash, 31) + code) | 0;
+    }
+    let slot = ((hash ^ (hash >>> 16)) << 3) & tableMask;
+    while (table[slot] !== 0) slot = (slot + 8) & tableMask;
+    table[slot] = 1; // Zero marks an empty slot, not a hash value.
+    table[slot + 1] = hash;
+    for (let i = 0; i < 6; i++) table[slot + 2 + i] = word.charCodeAt(i * 2) | (word.charCodeAt(i * 2 + 1) << 16);
+    const longer = prefixes.get(word);
+    if (longer !== undefined) extensions.set(slot, [...longer].sort((a, b) => b.length - a.length));
+  }
+  return (text) => {
+    const { parts, copied, start, end } = scanOutputWindows(text, table, shifts, letters, remove, extensions);
+    if (start < 0) return maskForms(text, forms);
+    parts.push(text.slice(copied, start), "***", text.slice(end));
+    return maskForms(parts.join(""), forms);
+  };
+}
+
+function scanOutputWindows(text: string, table: Int32Array, shifts: Uint8Array, letters: Uint8Array, remove: number, extensions: ReadonlyMap<number, readonly string[]>): { parts: string[]; copied: number; start: number; end: number } {
+  const width = 12;
+  const parts: string[] = [];
+  let copied = 0, start = -1, end = 0;
+  // Absolute tags distinguish skipped (unread) units from cached ones. The
+  // search cursor only advances; a candidate fills just its missing units.
+  const units = new Int32Array(16), positions = new Int32Array(16).fill(-1);
+  const failedExtensions = new Set<number>();
+  let hash = 0, hashEnd = -width;
+  for (let i = width - 1; i < text.length;) {
+    const code = readOutputUnit(text, i, units, positions);
+    if (letters[code] === 0) { i += width - 2; continue; }
+    const shift = shifts[((readOutputUnit(text, i - 2, units, positions) * 31 + readOutputUnit(text, i - 1, units, positions)) * 31 + code) & 0xffff]!;
+    if (shift > 0) { i += shift; continue; }
+    const at = i - width + 1;
+    // Adjacent candidates roll in O(1); other candidates fill a fixed window.
+    if (i === hashEnd + 1) {
+      hash = (Math.imul(hash, 31) + code - Math.imul(readOutputUnit(text, i - width, units, positions), remove)) | 0;
+    } else {
+      hash = 0;
+      for (let j = at; j <= i; j++) hash = (Math.imul(hash, 31) + readOutputUnit(text, j, units, positions)) | 0;
+    }
+    hashEnd = i;
+    const slot = outputWindowSlot(units, at, hash, table);
+    if (slot >= 0) {
+      if (start >= 0 && at > end) {
+        parts.push(text.slice(copied, start), "***");
+        copied = end;
+        start = -1;
+      }
+      if (start < 0) start = at;
+      end = i + 1;
+      const longer = extensions.get(slot);
+      if (longer !== undefined && !failedExtensions.has(slot)) {
+        const extended = extendOutputMatch(text, at, longer, units, positions);
+        end = extended.end;
+        if (extended.failed) failedExtensions.add(slot);
+        // Even a failed comparison proves its matching prefix. Consume that
+        // prefix and examine the very next ending window, including its tail.
+        i = end;
+        continue;
+      }
+    }
+    i++;
+  }
+  return { parts, copied, start, end };
+}
+
+function readOutputUnit(text: string, at: number, units: Int32Array, positions: Int32Array): number {
+  const slot = at & 15;
+  if (positions[slot] !== at) {
+    units[slot] = text.charCodeAt(at);
+    positions[slot] = at;
+  }
+  return units[slot]!;
+}
+
+function extendOutputMatch(text: string, at: number, forms: readonly string[], units: Int32Array, positions: Int32Array): { end: number; failed: boolean } {
+  let length = 12, reference = forms[0]!, mismatch = -1, failed = false;
+  for (const form of forms) {
+    // All units before length were proven equal to reference. Compare other
+    // prepared forms against that proof, without looking back into the input.
+    let j = 12;
+    const known = Math.min(length, form.length);
+    while (j < known && form.charCodeAt(j) === reference.charCodeAt(j)) j++;
+    if (j < known) { failed = true; continue; }
+    if (form.length <= length) break;
+    if (mismatch >= 0) {
+      if (form.charCodeAt(length) !== mismatch) { failed = true; continue; }
+      length++;
+      mismatch = -1;
+    }
+    reference = form;
+    while (length < form.length && at + length < text.length) {
+      const code = text.charCodeAt(at + length);
+      if (code !== form.charCodeAt(length)) { mismatch = code; break; }
+      length++;
+    }
+    if (length === form.length) break;
+    failed = true;
+  }
+  // Keep the proven tail and the mismatch for overlapping ending windows.
+  // Their values are already known; no input unit is fetched a second time.
+  for (let j = Math.max(0, length - 16); j < length; j++) {
+    const position = at + j;
+    units[position & 15] = reference.charCodeAt(j);
+    positions[position & 15] = position;
+  }
+  if (mismatch >= 0) {
+    units[(at + length) & 15] = mismatch;
+    positions[(at + length) & 15] = at + length;
+  }
+  return { end: at + length, failed };
+}
+
+function outputWindowSlot(units: Int32Array, at: number, hash: number, table: Int32Array): number {
+  const tableMask = table.length - 1;
+  let slot = ((hash ^ (hash >>> 16)) << 3) & tableMask;
+  while (table[slot] !== 0) {
+    // Hash collisions still require exact equality of all 12 UTF-16 units.
+    if (table[slot + 1] === hash
+      && (units[at & 15]! | (units[(at + 1) & 15]! << 16)) === table[slot + 2]
+      && (units[(at + 2) & 15]! | (units[(at + 3) & 15]! << 16)) === table[slot + 3]
+      && (units[(at + 4) & 15]! | (units[(at + 5) & 15]! << 16)) === table[slot + 4]
+      && (units[(at + 6) & 15]! | (units[(at + 7) & 15]! << 16)) === table[slot + 5]
+      && (units[(at + 8) & 15]! | (units[(at + 9) & 15]! << 16)) === table[slot + 6]
+      && (units[(at + 10) & 15]! | (units[(at + 11) & 15]! << 16)) === table[slot + 7]) return slot;
+    slot = (slot + 8) & tableMask;
+  }
+  return -1;
 }
 
 /** 오류 글은 정리 앞뒤로 가린다 — 정리가 공백 든 비밀을 다시 만들 수 있다. 자르기는 마지막에만 한다. */
@@ -131,9 +310,22 @@ export function maskedShort(value: unknown, mask: (s: string) => string, n: numb
 
 /** 수집 상한에서 이미 잘린 원문 전용. 전체 가림 뒤 끝에 걸친 알려진 비밀의 접두부(4자 이상)도 가린다. */
 export function maskTruncatedOutput(text: string, values: readonly string[]): string {
-  const masked = maskSecrets(text, values);
+  return maskBoundaryOutput(text, values, false);
+}
+
+/** 앞을 버리고 뒤를 남긴 원문 전용. 머리에 걸친 알려진 비밀의 뒷부분도 같은 규칙으로 가린다. */
+export function maskLeadingTruncatedOutput(text: string, values: readonly string[]): string {
+  return maskBoundaryOutput(text, values, true);
+}
+
+function maskBoundaryOutput(text: string, values: readonly string[], leading: boolean): string {
+  // 이스케이프 모양은 정방향에서 만든다. 비교 방향만 뒤집어 양쪽 경계가 같은 규칙을 쓴다.
+  const orient = (s: string): string => leading ? s.split("").reverse().join("") : s;
+  const masked = orient(maskSecrets(text, values));
+  text = orient(text);
   let remove = 0;
-  for (const form of new Set(values.flatMap(variantsOf))) {
+  for (const value of new Set(values.flatMap(variantsOf))) {
+    const form = orient(value);
     const limit = Math.min(form.length - 1, text.length);
     if (limit < MIN_SECRET_LENGTH) continue;
     // 길거나 반복하는 비밀도 선형 시간으로 접두부와 끝의 일치를 찾는다.
@@ -146,7 +338,10 @@ export function maskTruncatedOutput(text: string, values: readonly string[]): st
     const overlap = (s: string): number => {
       // 대체 문자가 원래 값의 일부인 경우와 UTF-8 중간 절단으로 붙은 경우를 모두 확인한다.
       let best = 0;
-      for (const end of s.endsWith("\uFFFD") ? [s.length, s.length - 1] : [s.length]) {
+      const ends = [s.length];
+      // 앞쪽 UTF-8 절단은 남은 연속 바이트마다 대체 문자가 붙을 수 있다(최대 셋).
+      for (let n = 1; n <= (leading ? 3 : 1) && s[s.length - n] === "\uFFFD"; n++) ends.push(s.length - n);
+      for (const end of ends) {
         let matched = 0;
         for (let i = Math.max(0, end - limit); i < end; i++) {
           if (matched === limit) matched = prefix[matched - 1]!;
@@ -158,9 +353,12 @@ export function maskTruncatedOutput(text: string, values: readonly string[]): st
       return best;
     };
     // 짧은 비밀의 전체 치환이 겹치는 긴 비밀의 잘린 조각을 감추는 경우도 보수적으로 덮는다.
-    remove = Math.max(remove, overlap(masked), text.endsWith(form) ? 0 : overlap(text));
+    const rawOverlap = text.endsWith(form) ? 0 : overlap(text);
+    // 조각 안의 짧은 값이 이미 ***로 줄었다면, 가린 문자열에서의 길이로 옮긴다.
+    const maskedOverlap = rawOverlap === 0 ? 0 : maskSecrets(orient(text.slice(-rawOverlap)), values).length;
+    remove = Math.max(remove, overlap(masked), maskedOverlap);
   }
-  return remove === 0 ? masked : `${masked.slice(0, Math.max(0, masked.length - remove))}***`;
+  return orient(remove === 0 ? masked : `${masked.slice(0, Math.max(0, masked.length - remove))}***`);
 }
 
 /** Orbit 이 읽는 비밀은 `ORBIT_` 로 시작하는 환경변수뿐이다. 파일·인자로는 받지 않는다. */

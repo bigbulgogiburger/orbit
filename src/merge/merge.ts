@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HumanReview, MergeObservation } from "../contract/types.ts";
 import type { App } from "../core/app.ts";
+import { cleanupWork } from "../core/drain.ts";
 import { newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { OrbitError, oneOfValue, text } from "../core/errors.ts";
@@ -115,8 +116,10 @@ export function mergeNow(app: App, req: MergeRequest): MergeResult {
       if (parents.length !== 2 || parents[0] !== old || parents[1] !== head) throw new OrbitError("HOLD", "합친 커밋의 부모가 예상과 다르다 — 대상 가지는 그대로다");
     } finally {
       // 병합 커밋은 저장소 객체로 남는다 — 임시 작업 폴더만 지운다.
-      if (added) tryGit(top, ["worktree", "remove", "--force", tmpWt], { configs: [hooksOff] });
-      tryGit(top, ["worktree", "prune"]);
+      if (added) {
+        try { cleanupWork(() => tryGit(top, ["worktree", "remove", "--force", tmpWt], { configs: [hooksOff] })); }
+        catch { /* 폴더 정리와 prune은 별도로 계속한다 */ }
+      }
     }
 
     req.beforeRef?.();
@@ -145,6 +148,8 @@ export function mergeNow(app: App, req: MergeRequest): MergeResult {
     } catch {
       /* 임시 폴더 정리 실패는 병합 결과를 바꾸지 않는다 */
     }
+    try { cleanupWork(() => tryGit(top, ["worktree", "prune"])); }
+    catch { /* 폴더 정리 뒤 등록 정리를 별도로 시도한다 */ }
   }
 }
 

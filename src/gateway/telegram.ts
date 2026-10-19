@@ -6,6 +6,7 @@
 import { randomBytes } from "node:crypto";
 import { type Approval, getApproval, receiveApproval } from "../approvals/approvals.ts";
 import type { App } from "../core/app.ts";
+import { assertActive, shutdownSignal, shuttingDown } from "../core/drain.ts";
 import { audit } from "../core/audit.ts";
 import { one, run, tx } from "../core/db.ts";
 import { type HttpOk, type SendResult, classifyError, classifyStatus, clipUnits, postJson, postJsonRetry429, tooOften } from "./http.ts";
@@ -60,7 +61,9 @@ export function consumeNonce(app: App, ch: Channel, nonce: string): { ok: true; 
 
 // ── 보내기 ──
 
-export async function sendTelegram(app: App, ch: Channel, text: string, hold: Approval | null, opts: { timeoutMs?: number } = {}): Promise<SendResult> {
+export async function sendTelegram(app: App, ch: Channel, text: string, hold: Approval | null, opts: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<SendResult> {
+  assertActive(app);
+  opts = { ...opts, signal: opts.signal === undefined ? shutdownSignal(app) : AbortSignal.any([shutdownSignal(app), opts.signal]) };
   const token = secretOf(app, ch);
   if (token === null) return { status: "failed", detail: `비밀 환경변수 없음(${ch.secretEnv ?? "?"})` };
   if (typeof ch.config.chatId !== "string") return { status: "failed", detail: "대화방 id 가 없다" };
@@ -189,6 +192,8 @@ const stopped = (s: AbortSignal | undefined): boolean => s?.aborted === true;
  * 메시지(글)는 명령으로 해석하지 않고 넘긴다. 꺼졌거나 없는 창구면 아무것도 하지 않는다.
  */
 export async function pollTelegramOnce(app: App, channelId: string, o: { signal?: AbortSignal; timeoutSec?: number; mask?: (s: string) => string } = {}): Promise<PollResult> {
+  assertActive(app);
+  o = { ...o, signal: o.signal === undefined ? shutdownSignal(app) : AbortSignal.any([shutdownSignal(app), o.signal]) };
   const mask = o.mask ?? ((s: string) => s);
   let ch: Channel;
   try {
@@ -298,6 +303,7 @@ export function startTelegramPoll(app: App, o: { timeoutSec?: number; syncMs?: n
     }
   };
   const sync = (): void => {
+    if (shuttingDown(app)) return;
     let want: Set<string>;
     try {
       want = new Set(o.enabledIds());

@@ -236,16 +236,34 @@ export function PageSkeleton() {
   );
 }
 
-let actionSequence = 0, inputSeq = 0, inputInstalled = false, restoring = false;
+let actionSequence = 0, inputSeq = 0, anyInputSeq = 0, inputInstalled = false, restoring = false;
 
 function installActionInput() {
   if (inputInstalled) return;
   inputInstalled = true;
   const count = (event: Event) => {
-    if ((restoring && event.type === "focusin") || (event.target as HTMLElement | null)?.closest?.('[role="alertdialog"]')?.getAttribute("data-state") === "open") return;
+    if (restoring && event.type === "focusin") return;
+    anyInputSeq++;
+    if ((event.target as HTMLElement | null)?.closest?.('[role="alertdialog"]')?.getAttribute("data-state") === "open") return;
     inputSeq++;
   };
   for (const type of ["pointerdown", "keydown", "focusin"]) document.addEventListener(type, count, true);
+}
+
+/** 메뉴용 전체 입력 번호 — 열린 확인창 안 입력도 세고, 자체 복귀 focusin만 제외한다. */
+export function currentInputSeq() {
+  installActionInput();
+  return anyInputSeq;
+}
+
+export function quietSince(seq: number) {
+  return anyInputSeq === seq;
+}
+
+export function restoreFocus(el: HTMLElement) {
+  restoring = true;
+  try { el.focus({ preventScroll: true }); } finally { restoring = false; }
+  return document.activeElement === el;
 }
 
 /** 누른 순간의 줄·카드와 입력 번호를 기억하고, 세 복원 경로에 같은 조건을 적용한다. */
@@ -257,9 +275,7 @@ function actionFocusReturn(button: HTMLButtonElement, action: number, startSeq: 
     if (action !== actionSequence || inputSeq !== startSeq || (active && active !== document.body && !closing?.contains(active))) return;
     const focus = (el: HTMLElement) => {
       if (!el.isConnected || el.matches(':disabled') || (el !== button && el.matches('[aria-disabled="true"]')) || el.closest('[inert], [hidden], [aria-hidden="true"]') || el.getClientRects().length === 0) return false;
-      restoring = true;
-      try { el.focus({ preventScroll: true }); } finally { restoring = false; }
-      return document.activeElement === el;
+      return restoreFocus(el);
     };
     if (focus(button)) return;
     for (const scope of scopes) {

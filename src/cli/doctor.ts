@@ -6,6 +6,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { orbitConfig } from "../brains/orbit.ts";
+import { codexTrustSnapshot, orbitTrustPaths } from "../brains/codex-trust.ts";
 import { listBrains, probeBrain } from "../brains/registry.ts";
 import { type BrainProfile, CODEX_WEAK_ISOLATION } from "../brains/types.ts";
 import { versionOf, which } from "../brains/stream.ts";
@@ -91,6 +92,11 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
   add("설정", "데몬", d === null ? "info" : "ok", d === null ? "떠 있지 않다 — orbit up 으로 띄운다" : `떠 있다 · 127.0.0.1:${d.port} · pid ${d.pid}`);
 
   // ── 두뇌·리뷰 에이전트(없어도 된다 — 검사·카드·머지 게이트는 두뇌 없이 돈다)
+  const trust = codexTrustSnapshot(env);
+  const paths = orbitTrustPaths(trust, home);
+  add("두뇌", "Codex 저장소 신뢰", "info", paths === null
+    ? "사용자 Codex trust 항목을 확인하지 못했다(설정 읽기 실패 또는 크기 상한 초과) — 자동 수정하지 않는다"
+    : `알아본 표 기준, Orbit 시험·위임 저장소로 보이는 trusted 항목 ${paths.length}개(경로 이름으로 추정, Orbit이 만들었다는 증거는 아님). ${paths.join(" · ")} · ${trust.file}에서 사용자가 검토한다. 자동 삭제하지 않는다`);
   for (const b of listBrains(app)) {
     if (b.kind === "codex" && b.windowsSandbox === "unelevated") add("두뇌", `${b.name} Windows 샌드박스`, "warn", CODEX_WEAK_ISOLATION);
     if (!NO_EXEC_PROBE.has(b.kind)) {
