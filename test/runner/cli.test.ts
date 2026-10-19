@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test, { after } from "node:test";
 import { EXIT, main } from "../../src/cli/main.ts";
+import { VERSION } from "../../src/version.ts";
 import { cleanupAll, commit, initRepo, policyText, projectFiles, tapScript, tmp } from "./helpers.ts";
 
 after(cleanupAll);
@@ -27,6 +28,21 @@ test("도움말은 종료 코드 0 이고 명령 목록을 보인다", async () 
   assert.equal(r.code, EXIT.ok);
   assert.match(r.out, /orbit repo add/);
   assert.match(r.out, /orbit check run/);
+});
+
+test("버전(--version·-v·version)은 버전 한 줄·종료 코드 0, 뒤에 다른 인자가 붙으면 사용법 오류(UAT36)", async () => {
+  for (const a of ["--version", "-v", "version"]) {
+    const r = await orbit([a], tmp(), tmp());
+    assert.equal(r.code, EXIT.ok, a);
+    assert.equal(r.out, `${VERSION}\n`, a);
+    assert.equal(r.err, "", a);
+  }
+  assert.match((await orbit(["help"], tmp(), tmp())).out, /orbit --version/);
+  for (const args of [["--version", "x"], ["--version", "--help"], ["-v", "-h"], ["version", "help"], ["--version", "x", "--help"]]) {
+    const r = await orbit(args, tmp(), tmp());
+    assert.equal(r.code, EXIT.usage, args.join(" "));
+    assert.equal(r.out, "", args.join(" "));
+  }
 });
 
 test("명령 묶음 도움말(<명령> --help·help·-h)은 0 이고 그 묶음 사용법만 stdout 에 보인다(UAT7 CLI-01)", async () => {

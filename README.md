@@ -24,10 +24,13 @@ npx --yes ./orbit-0.1.0.tgz up
 
 # 또는 설치해서
 npm install -g ./orbit-0.1.0.tgz
+orbit --version          # 버전 확인
 orbit up --detach        # 뒤에서 돌고 창은 돌아옵니다
 orbit open               # 브라우저 로그인 링크(한 번 쓰는 링크, 10분)
 orbit down               # 내리기
 ```
+
+Windows에서는 tgz가 있는 폴더에서 `./orbit-0.1.0.tgz` 상대 경로로 실행하세요. `D:\…\orbit-0.1.0.tgz` 같은 절대 경로를 바로 넘기면 npm이 그 파일을 실행 파일로 보아 압축 프로그램 같은 파일 연결로 열고 Orbit이 뜨지 않을 수 있습니다. 다른 폴더에서는 `npx --yes --package "<tgz 경로>" orbit up`을 쓰세요. npm은 상대 경로 위쪽에 `package.json`이 있으면 그 폴더를 기준으로 경로를 풀므로 위치를 확인하세요.
 
 로그인 링크는 터미널에만 나옵니다. 웹은 `http://127.0.0.1:4747` 이고 `--port` 로 바꿀 수 있습니다.
 

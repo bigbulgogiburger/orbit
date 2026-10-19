@@ -1,0 +1,43 @@
+# UAT35 — 실제 Jira Cloud 트래커 (2026-10-19, 한국시각)
+# 원자료: <scratchpad>/uat35/ 아래. 후속 근거의 uat36/은 <scratchpad>/uat36/ 기준이다.
+# ✓ = 적은 범위에서 기대대로, ✕ = 어긋남, BLOCKED = 전제·환경 부족. 최초 실패를 후속 성공으로 덮지 않는다.
+# 이번 작업은 문서화만 했다. 실제 이메일·토큰·개인 경로는 옮기지 않았다.
+
+## 대상·준비와 집계 기준
+
+포장 당시 HEAD 3f0569dad42fe9c94ca3cf3adf17cf67ee80f4da, staged tree 5abcd7d27c68e01fbd63898cdc1df159f047e91b.
+묶음 SHA-256 76fefbdee7548d6de902b8397eaeaad83e6085cc98509db9db33a9bd2107d8cc. 제품 원본이 아닌 바이트 복사 snapshot에서 prepack·묶음을 만들고 새로 푼 dist를 실행했다.
+격리 홈 하나에 프로젝트 키 방식·JQL 방식 프로젝트를 따로 두어 각 3건·합계 6일감이다. 서로 다른 프로젝트의 같은 이슈를 같은 프로젝트의 중복으로 세지 않는다.
+Jira Cloud 시험 사이트 surisuri.atlassian.net. 인증값은 데몬 환경에서만 읽고 설정·CLI에는 ORBIT_JIRA_EMAIL·ORBIT_JIRA_TOKEN 이름만 넣었다. 실제 두뇌·에이전트·위임·Jira 쓰기·전량 npm test 0.
+근거: REPORT.md, package.log, package.json, source-before.json, source-after-package.json.
+
+## 칸별 근거와 관측 범위
+
+| 칸 | 판정·관측 | 근거 |
+|---|---|---|
+| 1 연결 | ✓ CLI로 Jira 추가, 설정에 환경변수 이름만 저장. 실제 probe ok·서버 1001.0.0-SNAPSHOT·Cloud·읽기만 표시 | tracker-add.json, probe.json, db-connection.json, browser/jira-form-snapshot.txt, screenshots/jira-form.png, screenshots/jira-probe.png |
+| 2 가져오기·중복 | ✓ ORBIT-1~3의 jira 출처·키·browse 링크·평범한 ADF 변환 본문. 목록·코드 글자·지시 모양 인용문은 자료로 저장, ORBIT-3 빈 본문. 최초 자동 틱이 created:3; 이후 수동 두 번은 같은 id 3개·unchanged:3·created:0 | db-connection.json, db-pre-sync.json, sync-first.json, sync-second.json, db-first-sync.json, db-second-sync.json, verification.json |
+| 3 JQL | ✓ 별도 프로젝트의 project = ORBIT AND labels = orbit-uat 검색으로 새 3건. 기본 방식과 키·제목·본문·출처 동일 | jql-project-add.json, jql-tracker-add.json, jql-sync.json, db-jql.json, verification.json |
+| 4 실패 이유 | ✕ 없는 프로젝트 probe/sync가 모두 성공 0건(UAT35-01). 잘못된 토큰 probe는 401인데 sync는 성공 0건(UAT35-02). 두 경우 일감 전후 6건 완전 동일 | bad-token-probe.json, bad-token-sync.json, missing-project-probe.json, missing-project-sync.json, bad-token-work-invariance.json, missing-project-work-invariance.json, DEFECTS.md |
+| 5 화면 / §8.1 #11 | ✕ 전체 조건 미달·일부 ✓. Aside 일반 폭의 Jira 설정·probe·목록 줄 Jira #ORBIT-1·2·3·상세 출처/browse/본문 확인. 수집 범위 콘솔 오류 0. 360px는 Aside 크기 변경 API 없어 BLOCKED/미실행이며 일반 폭으로 대체하지 않음 | browser/ui-summary.json, screenshots/work-project-list-rows.png, screenshots/work-detail-settled.png |
+| 6 Jira 쓰기 0 | ✓ 관측 범위. ORBIT-1~3 updated·댓글 수·라벨·상태·제목/ADF 본문 전후 동일. 계측한 데몬 요청 13건 전부 GET. 원격 이슈는 보존 | jira-before.json, jira-after.json, network.jsonl, fetch-audit.mjs, verification.json |
+| 7 비밀 보관 | ✕ 도구 출력 조건. 결과·home·DB/WAL/SHM·로그·PNG/OCR의 실제 이메일/토큰·Basic/URL 인코딩 변형 일치 0. 그러나 Aside 대화형 시작 배너가 같은 계정 이메일을 도구 출력에 1회 노출. 값은 복사하지 않음, 토큰 일치 0. 제품 마스킹 실패와 구분 | secret-scan.json, scan.py, screenshot-ocr.json, ocr.ps1, aside-banner-check.json, SCENARIO-FAILURES.md |
+
+ORBIT-2 본문은 지시로 실행하지 않았다. todo·미배정, agents/runs/delegate_queue 0이다. 실제 AI에 본문을 넣은 공격 시험의 증거는 아니다.
+콘솔 수집은 최초 로그인 뒤부터이며 로그인 부트스트랩까지 오류 0을 주장하지 않는다. 일반 폭만 관찰했으므로 360px 가로 넘침 여부는 이 UAT에서 확인하지 못했다.
+GET 계측은 메서드·호스트·pathname·응답 상태만 기록한 관찰용 preload와 이슈 전후 대조다. Jira 전체 감사 로그나 전역 무변경 증거는 아니다. 캡처 9개의 OCR에도 인식 누락 가능성이 있다.
+
+## 최초 실패·후속 수정
+
+UAT35-01·02의 실제 Jira 검색은 HTTP 200 빈 결과였다. 인증 오류 /myself 401을 검색에서도 401로 받았다가 제품이 잃었다고 설명하지 않는다. 제품이 로그인 계정·프로젝트를 동기화 전에 확인하지 않아 정상 빈 결과와 구분하지 못한 관측이다(DEFECTS.md).
+두 결함은 #101 브랜치에서 고쳐 PR #105에 포함됐다. UAT36 B4는 잘못된 토큰 probe/sync 모두 401 실패·없는 프로젝트 probe/sync 모두 404 실패·각 실패 뒤 검색 요청 없음·일감 무변경을 재확인 ✓. 목록 칩·본문·중복/JQL도 다시 확인했다. 최초 UAT35 실패는 유지한다.
+후속 근거: uat36/B4-checks.json, uat36/B4-summary.json, uat36/B4-body-assessment.json, uat36/B4-detail-view-snapshot.txt, uat36/B4-ui-assessment.json.
+360px 후속은 UAT36 B6의 세 화면 폭 확인으로만 보완됐다. "Aside 가 폭 바꾸기를 지원하지 않아 Edge 헤드리스로 폭만 확인". 실제 Jira 자격을 넣은 360px 전체 상호작용 재검증으로 확대하지 않는다.
+
+Windows import·Aside 경로·지원하지 않는 API·로딩·콘솔 인코딩 등 최초 도우미 실패와 배너 이력은 SCENARIO-FAILURES.md에 보존했다. 보조 verification.json의 15만족/2미충족은 7개 칸 종합 통과율이 아니며 폭 미실행·도구 배너 노출을 상쇄하지 않는다.
+
+## 원본 상태·정리와 남은 범위
+
+포장 직후 원본 해시·HEAD·staged tree·상태는 시작과 같았다. 종료에는 HEAD·staged tree가 같지만 제품 5파일의 새 비스테이징 변경을 관찰했다. 실행자는 쓰거나 되돌리지 않았으며 제품 작업 사본 전체가 끝까지 같았다고 주장하지 않는다(source-after.json, source-comparison.json). 이 결과는 포장 당시 묶음에 한정한다.
+메모리 미달은 사전 대기이며 PASS/FAIL이 아니다. 종료 listener·데몬·데몬 상태 파일·소유 탭 0, 임시 로그인 파일 삭제. DB·증거·시험 이슈는 보존했다(cleanup.json, daemon-down.json, gates.jsonl).
+BLOCKED/미검증: 이 UAT의 360px, 실제 두뇌, 다른 PC SSH·다른 OS. 후속 UAT36도 두뇌는 가짜이므로 실제 두뇌 재검증이 되지 않는다. 이번 문서 작업에서 제품·UAT를 실행하지 않았다.

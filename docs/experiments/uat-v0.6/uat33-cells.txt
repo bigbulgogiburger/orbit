@@ -1,0 +1,67 @@
+# UAT33 — 통합 배포 묶음 A·B 및 최종 main B4 (2026-10-19, 한국시각)
+# 원자료: <scratchpad>/uat33/ 아래. 아래 파일 이름은 이 폴더 기준이며 fix33·uat36 근거는 별도로 표시한다.
+# ✓ = 적은 범위에서 기대대로, ✕ = 어긋남, BLOCKED = 전제·표본 부족. 최초 실패와 재실행을 구분한다.
+# 이번 작업은 원자료 문서화만 했다. UAT·모델을 다시 실행하지 않았다. 비밀·이메일·회사 정보·개인 경로는 옮기지 않았다.
+
+## 대상·준비와 집계 기준
+
+최초 pack HEAD 3aa336289c7b29de0d7ab0d1b6ad3c1493c787f7, staging tree bcc50cee701b684f0bc64878e6bf3857afcc3241.
+묶음 SHA-256 a659549670bea1eec1c1c26ec35b4c8a8b158e04b142d88ff20cff3711d27839, 3,675,190 bytes·253파일. pack 전후 검사한 소스·실행 파일·빌드 바이트 변화 0.
+pack 뒤 통합 트리가 바뀌었으므로 최초 A·B 전체를 최종 main 실행으로 부르지 않는다. 최종 main 재검사는 아래 B4만이다.
+근거: REPORT.md, pack-source-changes.json, end-state.json.
+
+## A — 레인별 최초 결과와 보완
+
+주 집계 ✓410 ✕1. 시간 초과 재측정은 따로 적고 최초 집계를 지우지 않는다.
+
+| 레인 | 판정·관측 | 근거 |
+|---|---|---|
+| Aside 화면 20시나리오 | ✓153 ✕0 | result-ui-full.txt |
+| auto | ✓56 ✕0 | result-auto.txt |
+| memskill | ✓49 ✕0 | result-memskill.txt |
+| daemonenv | ✓83 ✕0(보정 본체 81 + opener 대역 양성 대조 2). 최초 74/3은 UTF-8 로딩·빈 fakebin 등 실행기 오류로 보존. 자손 383개 중 1개는 못 읽음; 읽은 범위에서 가짜 비밀 값 0·허락한 모델 키는 두뇌 줄기에만 | result-daemonenv.txt, REPORT.md |
+| 바깥 변경 | ✓40 ✕0 | result-external.txt |
+| 화면 매트릭스 | ✓18 ✕0 | result-matrix.txt |
+| SSH | ✓9 ✕0, 같은 PC의 127.0.0.1 시험 sshd | result-ssh.txt |
+| 시간 초과 최초 | ✕, ✓2 ✕1. 전체 CLI 25904ms로 20초 기준 초과. exit 1·남은 명령 프로세스 0 | result-timeout.txt |
+| 시간 초과 새 홈 재측정 | ✓3 ✕0, 13646ms·exit 1·남은 명령 프로세스 0. 부하를 통제하지 않아 원인·성능 개선은 확정 안 함 | result-timeout-r2.txt |
+
+전체 원문·수치: uat33-main.txt, a-counts.json. 브라우저 열기 자식은 로컬 대역이며 실제 기본 브라우저 실행의 대체 증거가 아니다.
+
+## B — 칸별 근거와 관측 범위
+
+| 칸 / §8.1 | 판정·관측 | 근거 |
+|---|---|---|
+| B1 #90 / #11 | ✓, 360px Chromium·Firefox·WebKit 각각 9/0(27/0). 닫기 단추·Esc·바깥·링크 네 경로 뒤 BODY 아님, 확인창 Tab·닫은 뒤 초점 확인. 최초 selector 오류 보존 | B1-r2-chromium.json, B1-r2-firefox.json, B1-r2-webkit.json, B1-console.txt |
+| B2 #97·#96 / #5 | ✓, 실제 Codex gpt-6.1-sol 위임 1건·리뷰 1건. 후보 직접 검사 PASS·리뷰 succeeded/지적 0. 같은 문구의 두뇌·리뷰 격리 약함 경고가 실행 기록과 화면에 각각 보임. trust 변경 알림·doctor 목록 확인 | B2-audit.json, B2-runtime-model-proof.json, B2-runs-screen.txt, B2-runs-screen.png, B2-trust-screen.txt, B2-trust-screen.png |
+| B3 orbit down / #34 | ✓, 종료 중 503·run 중단 이유·자식 PID 0·임시 worktree/폴더 0. 같은 홈 재시작 뒤 잠금 없음·새 위임 성공 | B3-r3-down-before.json, B3-r3-down-after.json, B3-r3-down-restart.json |
+| B3 실제 TTY Ctrl+C / #34 | ✕ UAT33-D1. 실제 TTY에서 종료 중 503·자식 PID 0이나 run running·checkout·임시 worktree/폴더 잔류. 재시작은 run·잠금 회수 및 새 위임 성공. 옛 worktree 수동 정리는 제품 성공 아님 | B3-r3-tty-before.json, B3-r3-tty-after.json, B3-r3-tty-terminal.txt, B3-resume-console.txt, B3-owned-cleanup.json, DEFECTS.md |
+| B4 #95 / 저장 출력 가림 보충 | ✓, 무작위 40자 값 전체·12자 이상 조각·JSON escape 5단. 독립 71개 창·rg 양성 대조 검출, 저장 결과 검출 0. TAP PASS/FAILED 및 required 지적 1건 보존. 최초 논리 DB 범위 뒤 별도 store에서 원시 SQLite/WAL/SHM·종료 후 홈까지 보완. 결정 카드 가림 본문도 저장 기록과 일치 | B4-full-file-scan.json, B4-semantic-audit.json, B4-ui-detail.json, B4-store-full-file-scan.json, B4-store-closed-store-scan.json |
+| B5 #91 / #11 | ✕ UAT33-D2. wrapped run failed·API 종료 코드 7 이유·저장 출력 가림은 ✓. Aside에는 실패 요약만 보이고 이유는 안 보임 | B5-wrapped-run.json, B5-full-file-scan.json, B5-audit.json, B5-runs-screen.txt, B5-runs-screen.png |
+| B6 #99 | ✓ 지시 준수. 전량 npm test 실행 0. 별도 오케스트레이터 게이트는 다른 트리·별도 결과이며 UAT 통과 수치에 넣지 않음 | B6.json, orchestrator-gate-status.json |
+
+B2의 사용자 Codex 설정은 읽기만 했다. 실행 전후 hash 변화·시험 경로 trusted 추가를 관찰했지만 동시 실행의 원인 주체는 확정하지 않았다. 설정을 되돌리거나 편집하지 않았다. 리뷰 argv의 모델 플래그만 보던 최초 과도한 assertion은 보존하고 실제 Codex thread의 runtime 모델 근거로 보완했다. 가격은 unpriced이며 지적 없음은 사람 승인이 아니다.
+
+## 최종 main B4만 다시 확인
+
+main 3f0569dad42fe9c94ca3cf3adf17cf67ee80f4da, tree 546b0ba7a6b7a30e1cb71a14a60319a89e310f65.
+묶음 SHA-256 ad4977ec6dd2a02ec737cb2745660903a7a5a949d3d99da0c8fa054c513e8c29, 3,676,705 bytes·253파일.
+최초 묶음과 배포 파일 비교에서 dist/runner/secrets.js 하나만 다름. 소스 7파일 차이에 포함된 harness gate timeout 변경은 배포 파일이 아니다.
+
+| 실행 | 판정·관측 | 근거 |
+|---|---|---|
+| 첫 B4·독립 store | ✓14/0·✓12/0, 논리/원시 저장 파일 가림 | final-B4-console.txt, final-B4-store-console.txt |
+| 상세 최초·두 번째 시도 | ✕ 실행기 각 3/1. 본문 준비 전 판독·대기 치환 미적용. 제품 실패와 구분하고 보존 | final-B4-ui-detail-error.json, final-B4-r2-ui-detail-error.json |
+| r2·r3 새 B4 | ✓ 각각 14/0, 새 입력·새 홈·같은 묶음 | final-B4-r2-console.txt, final-B4-r3-console.txt |
+| 최종 상세 r3 | ✓5/0, Aside 지적 단추를 열어 저장된 가림 본문과 일치·pageerror 0 | final-B4-r3-ui-detail.json, final-B4-r3-ui-detail-screen.txt, final-B4-r3-ui-detail-screen.png |
+
+최종 채택 B4(r3)+store+상세(r3)는 ✓31 ✕0. 전 실행 기록은 ✓65 ✕2이며 앞선 실행기 실패를 지우지 않았다. 네 입력의 71개 창 양성 대조와 live 22파일·종료 후 6파일(원시 DB/WAL/SHM 포함) 검출 0. 최종 출력 212파일도 검출 0. TAP·리뷰 지적 의미 보존. 실제 모델·전량 npm test 0.
+근거: final-B4-package.json, final-B4-package-diff.json, final-B4-source-diff.txt, final-B4-validation.json, final-B4-manifest.json.
+
+## 결함의 후속 상태·못한 것·정리
+
+UAT33-D1 → #102, UAT33-D2 → #103. FIX33에서 고친 브랜치의 실제 TTY·실패 이유 화면과 관련 시험 76통과/0실패/POSIX 1건 건너뜀을 확인했다(<scratchpad>/fix33/REPORT.md, fix33/TTY-after-r2-assessment.json, fix33/runs-desktop.txt, fix33/runs-desktop.png). FIX33의 GET 폴링 단언 실패는 진행 중 검사 503 관측과 별개로 보존했다. 두 수정은 PR #105에 포함됐고, main 89e5a6c의 UAT36 B1·B2에서 다시 ✓(<scratchpad>/uat36/B1-assessment.json, uat36/screen-review-api.json, uat36/runs-desktop.txt, uat36/runs-desktop.png). fix33/·uat36/ 접두사는 <scratchpad>/ 기준이다. 최초 UAT33 실패는 유지한다.
+
+BLOCKED/미검증: 다른 PC의 실제 SSH·못 읽은 자손/샘플 사이 프로세스·다른 OS/두뇌. 실제 Codex는 B2의 위임 1건·리뷰 1건에 한정하며 최종 B4는 가짜 두뇌다.
+최초 준비·npx 경로·인코딩·selector·상태 문자열 등의 실행기 오류는 scenario-notes.md와 initial-*에 보존했다. 메모리 미달·PAUSE 대기는 사전 대기이며 PASS/FAIL이 아니다.
+종료 listener·소유 프로세스·임시 SSH/입력 0. B3 잔류 worktree는 증거 뒤 수동 정리. 최초 253파일과 최종 B4 253파일의 패키지 무결성·UTF-8/JSON 확인은 각각 validation.json·final-B4-validation.json에 남아 있다. B4 덧붙임으로 A 시간 초과·D1/D2를 해결했다고 주장하지 않는다.
