@@ -1,0 +1,82 @@
+# UAT37 — 실제 Codex 위임·리뷰, GitLab 이슈→일감, 실제 Claude 위임 (2026-10-19, 한국시각)
+# 원자료: <scratchpad>/uat37/ 아래. 파일 이름은 이 폴더 기준. 처음 실패와 PAUSE·재개 순서를 보존한다.
+# ✓ = 적은 범위에서 기대대로, ✕ = 어긋남, BLOCKED = 전제·표본 부족. 전체 환경의 보증으로 확대하지 않는다.
+# 이번 작업은 원자료 문서화만 했다. 토큰·이메일·회사 식별자·사용자 이름이 든 경로는 옮기지 않았다.
+
+## 대상·준비와 집계 기준
+
+실행 당시 clean main HEAD ab69be6e661efa36d2bec195da2a54ec907ed6bd, tree 35eaa84b247bf4068a4c4182499d1972772700d3.
+묶음 D:/orbit-uat37/pkg/orbit-0.1.0.tgz, SHA-256 a6a01a3e8573b4d88a1304d1a431e0a190339e9961e8a34768bdcff2c1f84cc3, 3,686,680 bytes·254파일.
+npx --yes --package <tgz 절대 경로> orbit --version → 0.1.0, exit 0. 실제 데몬은 npx 캐시의 orbit/dist/cli/run.js였다. 캐시 254파일 중 253파일 바이트 동일, bin/orbit.mjs만 npm의 shebang CRLF→LF 변환이며 정규화 뒤 동일했다. UAT36의 잘못된 npx 호출·--version 미지원 이력을 소급해 바꾸지 않는다.
+pack의 prepack 빌드는 실행했으나 전량 npm test는 하지 않았다. R1→Aside 제한 수집→R3→R4→명시적 재개 R4b→별도 명시적 재개 R4c 순서다. 실제 모델 총계는 Codex 2회(위임 1·리뷰 1), Claude 1회(R4c 위임 1). 버전 검진을 모델 호출에 합치지 않는다. R3의 14/0과 R4c의 7/0은 서로 다른 범위이며 처음 실패를 뺀 전체 합격률이 아니다.
+근거: REPORT.md, package.json, npx-version.json, npx-daemon-process.json, package-integrity.json, pack-source-comparison.json, final-invocation-counts.json.
+
+## R1 — 사람이 맡긴 실제 Codex 위임·리뷰 / §8.1 #5
+
+| 칸 | 판정·관측 | 근거 |
+|---|---|---|
+| 실제 호출·모델 | ✓ exec 정확히 2회(위임 1·리뷰 1), 모두 종료 0. 양쪽 runtime turn_context가 gpt-6.1-sol. 리뷰 argv에 모델 플래그가 없어 argv로 추정하지 않음 | R1-calls.json, runtime-model-proof.json |
+| 후보·검사·리뷰·카드 | ✓ PROOF.txt 한 파일 UAT36→UAT37, 보호 base 정책 유지·직접 검사 PASS 1/1, 실제 리뷰 succeeded·findings=0, 결정 카드 v1. 사람 승인·답 적용·머지 없음 | R1-run.json, candidate.diff, candidate-audit.json, protected-receipt.json, real-review.json, decision-view.json |
+| 격리 경고·Aside | ✓ unelevated의 같은 경고 문구여도 두뇌·리뷰 격리 약함이 refs와 실행 화면에 각각 보임. 홈 trust 알림·일감 상세의 후보/영수증/리뷰/카드도 확인 | runs.txt/png, home-trust-ready-body.txt, trust-notice-visible.png, work-detail-ready-body.txt, work-detail-ready.png, ui-assessment.json |
+| trust 관측 | ✓ 새 시험 저장소 경로 1개·run/홈 알림·doctor trusted 목록 확인. 사용자 설정은 UAT가 읽기만 했으며 동시 실행 중 변경 주체는 미확정. 설정 불변을 주장하지 않음 | config-before.json, config-after.json, R1-doctor.txt |
+
+수동 위임의 관측이며 autoStart·출처 제한 전체를 새로 검증한 것은 아니다. 지적 0은 사람의 승인이나 병합 허가가 아니다. 페이지 오류 0은 로그인 착지 후 수집기를 설치한 뒤의 범위다.
+처음 실행기의 잘못된 화면 단언(실행 목록에 일감 제목 요구·아직 준비되지 않은 홈/상세 캡처), 경로 정규식·PID 대조 오류를 보존했다. 저장한 본문과 준비 완료 화면으로 보완했으며 실제 두뇌를 추가 호출하지 않았다. 근거: checks.jsonl, SCENARIO-FAILURES.md, browser-supplement-result.json.
+
+## R2 — Aside 360px 제한 근거 / §8.1 #11
+
+새 about:blank 탭 한 개에서 관측한 세 제한 원문은 다음과 같다. CDP 항목의 두 경로는 모두 undefined였다.
+
+1. page.setViewportSize: undefined
+2. page.frameManager.cdp: undefined / page.cdp: undefined
+3. chrome.windows.create:
+   Error: chrome.windows.create is unavailable in the REPL because it can modify the user's tab or window session. Use openTab(url) and closeTab(page) for tab lifecycle, and page.goto(), page.click(), or locator methods to interact with an attached page.
+
+제한 근거 수집 ✓, 360px 실제 화면은 BLOCKED. 이번 Aside 화면은 1440×900이며 창 크기 변경·CDP·iframe 우회는 하지 않았다. 응답도 frame-ancestors 'none'·X-Frame-Options DENY였다. 360px 세 화면의 폭 근거는 기존 UAT36 B6의 가짜 fixture·Edge 헤드리스 관측으로만 남으며, UAT37의 실제 호스트·두뇌 화면을 360px에서 검증했다는 뜻이 아니다.
+근거: aside-360-limit.json, aside-console.txt, security-headers.json, BLOCKED.md, uat36-cells.txt B6.
+
+## R3 — 진짜 GitLab 비공개 시험 이슈 1개→일감 / §8.1 #44·#11
+
+✓14 ✕0. 같은 묶음·새 격리 홈에서 <gitlab-host>의 <project-id>에 있는 비공개 시험 이슈 #<iid>를 읽었다. UAT는 이슈를 생성·삭제하지 않았다.
+
+| 칸 | 판정·관측 | 근거 |
+|---|---|---|
+| 실제 probe·첫 sync | ✓ API v4·이슈 읽기 가능, 쓰기는 unknown. 첫 sync created=1, source gitlab·todo·미배정 일감 1개. 제목·본문은 호스트와 동일한 자료로 저장 | R3-probe.json, R3-sync-first.json, R3-work-first.json, R3-summary.json |
+| 중복 방지 | ✓ 두 번째 sync created=0, 저장된 일감 내용 동일·중복 0 | R3-sync-second.json, R3-work-second.json |
+| Aside 목록·상세·트래커 | ✓ GitLab #<iid> 출처 칩, 읽기 전용 본문 안내·외부 링크, API v4·가져옴 표시. 링크 목적지는 가리기 전 원본 web_url과 대조했고 방문하지 않음. DOM 회사 식별자를 가린 뒤 PNG 저장 | R3-list.txt/png, R3-detail-body.txt, R3-detail.png, R3-work-tracker-info.json, R3-tracker-body.txt, R3-tracker.png, R3-browser-result.json |
+| 요청·호스트 불변 | ✓ 데몬 계측 GET 10회·비GET 시도 0, 별도 관측기 GET 5회. 이슈 updated_at·댓글 수·라벨·상태·제목/본문 해시 전후 동일. 전체 서버 감사 로그의 보증은 아님 | R3-network-assessment.json, R3-observer-requests.json, R3-host-comparison.json |
+| 실행 안 함 | ✓ agents/runs/repos 0, 추가 모델 0, 회사 코드 clone/fetch/실행 0. 이슈는 읽기 자료로만 가져왔으며 지시로 실행하지 않음 | R3-no-execution.json, R3-summary.json |
+
+UAT34·36의 기존 이슈 부재 BLOCKED를 보존하고, 이 후속 표본 한 개의 이슈→일감·목록 칩 긍정 경로만 ✓로 보완한다. 회사 코드를 받아야 하는 MR 실제 묶임은 사용자 결정으로 미검증, 구버전/v3 GitLab은 사용자 결정으로 BLOCKED다. 쓰기 권한은 시도하지 않아 unknown을 유지한다.
+처음 저장 시 숫자 가림 정규식이 JSON 카운터까지 바꾼 5파일은 R3-initial-format/*.invalid.txt에 보존했다. 형식·소스 경로 키·동명 코드 단어의 개인정보 검사 오탐·없는 DB 표 가정을 보정했고, 이미 저장된 응답과 원래 소스 지문으로 확인했다. 호스트·모델 재실행으로 성공을 만든 것이 아니다. 일부 화면의 일반 숫자까지 과하게 가려진 수집 한계도 보존한다.
+근거: R3-format-correction.json, R3-privacy-check.json, R3-source-comparison.json, SCENARIO-FAILURES.md. 종료 뒤 회사 식별자가 있던 소유 홈·비공개 fixture는 삭제했다(R3-private-fixture-cleanup.json).
+
+## R4·R4b — 래퍼 검진 실패·PAUSE, 실제 Claude 호출 0
+
+| 단계 | 판정·관측 | 근거 |
+|---|---|---|
+| R4 최초 위임 시도 | ✕ / BLOCKED. 캡처 래퍼의 --version 검진 exit 1, run held/brain-unavailable. 실제 -p 0, 후보·검사·카드·Aside 없음. 원시 실행기 ✓2 ✕2는 같은 검진 실패의 두 단언을 포함하며 성공에 합산하지 않음 | R4-run.json, R4-summary.json, R4-invocation-assessment.json, PAUSE-REAL.txt |
+| R4b 명시적 재개 | ✕ / BLOCKED. GO-REAL 순서의 수정 래퍼 단독 --version 한 번이 exit 1. 다시 PAUSE, 실제 -p 0·후속 재시도 0. 새 홈·repo·데몬도 시작하지 않음 | GO-REAL.txt, R4b-version.json, R4b-summary.json, R4b-cleanup.json, PAUSE-REAL.txt |
+
+처음 래퍼·stderr/exit를 보존했다. stderr는 Windows 명령 오류가 손실 디코딩돼 정확한 문장이나 단일 원인을 재구성하지 않는다. 래퍼 경로 구성의 정적 관측만으로 사용자 CLI 고장·제품 결함을 확정하지 않는다. 실패한 검진 래퍼에서 토큰 환경 이름 0을 본 것은 실제 모델 자식 환경의 증거가 아니다.
+근거: R4-capture-1324*.json, R4-static-launch-analysis.json, R4b-capture-1728*.json, SCENARIO-FAILURES.md.
+
+## R4c — claude.cmd 직접, 실제 Claude 위임 1건 / §8.1 #5
+
+GO-REAL-2의 별도 재개 지시 뒤 같은 묶음·새 격리 홈/시험 저장소에서 사용자 claude.cmd를 직접 지정했다. 캡처 래퍼 없이 수동 위임 한 번, 실제 -p 한 번이다. ✓7 ✕0이며 R4·R4b 최초 실패를 성공으로 바꾸지 않는다.
+
+| 칸 | 판정·관측 | 근거 |
+|---|---|---|
+| 실제 모델·호출 | ✓ runtime claude-haiku-5-5, Claude Code 2.1.303, apiKeySource none·MCP 0. 실행 중 모델 프로세스 1개와 같은 provider init/result/session을 연결. Codex 추가 0·Claude 리뷰 0 | R4c-brain.json, R4c-actual-call-proof.json, R4c-runtime-model-proof.json, R4c-run-log.txt |
+| 후보·보호 검사·카드 | ✓ PROOF.txt 한 파일 UAT37→UAT37-R4c, 보호 base 정책 유지·검사 PASS 1/1, 결정 카드 v1. 공급자 Read/Edit 대상도 지정 파일뿐, result success·is_error=false·permission_denials=0. 리뷰·답 접수·적용·머지 없음 | R4c-candidate.diff, R4c-protected-receipt.json, R4c-decision-view.json, R4c-run-log.txt |
+| Aside | ✓ 실행 기록·일감 상세에서 같은 run/후보/영수증/카드·성공·담당 두뇌 확인, PNG 직접 확인. 페이지 오류 0은 로그인 착지 후 수집 범위만 | R4c-runs.txt/png, R4c-work-detail.txt/png, R4c-browser-result.json |
+| 자식 환경 이름 | 미관측. 설정 envAllow=[]만 확인. 래퍼·PEB 환경 판독 없이 실제 모델 자식 환경변수 이름을 실측하지 않았으며 R4 검진의 관측을 재사용하지 않음 | R4c-environment-scope.json |
+
+25회 프로세스 표본은 짧게 생겼다 사라진 모든 자손의 관측을 보증하지 않는다. 같은 -p 셸 줄기의 조상 프로세스를 여러 모델 호출로 세지 않았다. 사용자 CLI·Claude 설정 원문을 읽거나 고치지 않았고 새 키·토큰을 만들지 않았다.
+
+## 못한 것·원본 보존·정리
+
+Aside 360px 실제 화면은 BLOCKED(기존 폭 근거는 UAT36 B6 Edge 헤드리스로만). R4c 실제 모델 자식 환경 이름은 미관측. MR 실제 묶임/회사 코드 받기는 사용자 결정으로 미검증, 구버전 GitLab은 사용자 결정으로 BLOCKED. 다른 OS·다른 PC SSH·전량 회귀를 검증한 것이 아니다.
+최종 실제 모델 총계는 Codex 위임 1·리뷰 1, Claude R4c 위임 1이며 R4·R4b는 각각 0이다. R1의 초기 화면/실행기 오류·R3 저장 형식 오류·R4/R4b 실패와 PAUSE 이력은 원자료에 유지했다. 후속 성공과 최초 실패를 하나의 PASS로 합치지 않는다.
+종료 시 4941~4949 listener 0·관측한 소유 프로세스 0·임시 worktree 폴더/등록 0, 기본 시험 저장소만 유지. R4c 프로세스 표본 수집기도 종료했다. 실행 당시 제품 HEAD/tree/status/추적 파일·dist는 처음과 동일했다. 제품 편집·제품 git add/commit/push·추가 실제 모델·전량 npm test 없음. 이번 후속 문서 작업은 UAT 재실행 없이 기록만 옮겼다.
+근거: cleanup-processes.json, R3-cleanup-processes.json, R4-cleanup-processes.json, R4b-cleanup.json, R4c-teardown.json, R4c-cleanup-processes.json, source-comparison.json, R3-source-comparison.json, R4c-source-comparison.json, final-invocation-counts.json. 원문 보고서 완료 표식은 UAT37_DONE이다.

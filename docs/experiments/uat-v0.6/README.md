@@ -39,5 +39,6 @@
 | `uat34-cells.txt` | UAT34 — 실제 GitHub 이슈·PR의 신뢰 거절/정확한 head 검사·접수만 HOLD/적용 뒤 PASS·HOLD, 실제 GitLab v4 probe·빈 sync·MR 연결/안내 ✓. GitHub 목록 출처 칩 ✕(#101 브랜치→PR #105→UAT36 ✓), GitLab 기존 이슈·구버전 표본 BLOCKED. 첫 묶음/새 묶음·최초 실패 보존 | 칸 1·2 HEAD 3aa3362(sha256 cf7a9a83…) · 칸 3~5/저장 화면 보완 main 3f0569d(sha256 ad4977ec…) · 실제 두뇌 미호출 |
 | `uat35-cells.txt` | UAT35 — 실제 Jira 연결·3이슈/중복/JQL·일반 폭 목록 칩·GET/전후 무변경 ✓. 없는 프로젝트·잘못된 토큰 sync의 성공 0건 ✕(#101 브랜치→PR #105→UAT36 ✓), 360px 미실행·Aside 도구 배너 이메일 1회 노출 이력 보존. 보조 15/2는 칸 종합 통과율 아님 | HEAD 3f0569d·staged tree 5abcd7d2의 snapshot 묶음(sha256 76fefbde…) · 실제 두뇌 미호출 |
 | `uat36-cells.txt` | UAT36 — PR #105 뒤 B1~6 먼저·A ✓411 ✕0. 실제 TTY/down 정리·실패 이유·GitHub 칩/PR·Jira 오류 거절 재검증 ✓, GitLab 읽기/안내 ✓·이슈 긍정 경로/구버전 BLOCKED. Aside 가 폭 바꾸기를 지원하지 않아 Edge 헤드리스로 폭만 확인(360px 세 화면). npx/--version→#106·최초 실행기/소유 reflog 이메일 15회 보관 이력 보존 | main 89e5a6c·tree 2cab13ee 묶음(sha256 d073f37b…) · 두뇌/리뷰는 모두 가짜 |
+| `uat37-cells.txt` | UAT37 — 실제 Codex 위임 1·리뷰 1/보호 검사·카드·두 역할 경고 ✓, 실제 GitLab 비공개 시험 이슈→일감·중복 방지·목록 칩·GET/전후 무변경 ✓14 ✕0. R4·R4b 래퍼 검진 실패·PAUSE/모델 0 보존, R4c claude.cmd 직접 실제 Claude 위임 1 ✓7 ✕0. Aside 360px 불가 세 원문·자식 환경 이름 미관측·MR 미검증·구버전 BLOCKED 유지 | main ab69be6·tree 35eaa84b 묶음(sha256 a6a01a3e…) · npx --package·--version 0.1.0 · 실제 gpt-6.1-sol 2회·claude-haiku-5-5 1회 |
 
 이 PC 에 없는 도구(Docker)·선택 두뇌(Hermes)·실제 메신저 서버·진짜 네트워크 끊기는 돌리지 못했다 — 매트릭스의 "미검증" 칸에 적었다.
