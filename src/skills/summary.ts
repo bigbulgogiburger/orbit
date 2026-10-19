@@ -13,14 +13,15 @@ import { audit } from "../core/audit.ts";
 import { all, migrate, one, run, tx } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
 import { admit, onRunEnded, registerPending, registerTickTask } from "../core/hooks.ts";
+import { runForApp, shutdownSignal, shuttingDown } from "../core/drain.ts";
 import { registerService } from "../daemon/services.ts";
 import { getProject } from "../org/projects.ts";
 import { type Run, endRun, getRun, startRun, touchRun } from "../org/runs.ts";
 import { getWork } from "../org/work.ts";
 import { commonDir } from "../runner/git.ts";
-import { maskSecrets, secretValues } from "../runner/secrets.ts";
+import { outputMasker, secretValues } from "../runner/secrets.ts";
 import { loadReceipts, storeFor } from "../runner/store.ts";
-import { extractSkillMd, proposeSkill } from "./skills.ts";
+import { extractSkillMd, parseSkillMd, proposeSkill } from "./skills.ts";
 
 export const REQUEST_STATUSES = ["queued", "running", "done", "held", "failed"] as const;
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
@@ -119,7 +120,7 @@ const dataBlock = (title: string, body: string): string => {
 function promptFor(app: App, r: Run): string {
   // 두뇌에게 토큰을 넘기지 않는다 — 일감 글·run 요약에 비밀이 섞여 있어도 보내기 전에 가린다.
   const values = secretValues(app.env);
-  const mask = (s: string): string => maskSecrets(s, values);
+  const mask = outputMasker(values);
   let work = "";
   if (r.workItemId !== null) {
     try {
@@ -193,7 +194,10 @@ async function summarize(app: App, sourceRunId: string, trigger: "human" | "auto
   }
   const cwd = mkdtempSync(join(tmpdir(), "orbit-skill-"));
   try {
-    const res = await runBrain(app, profile, { prompt: promptFor(app, src), cwd, signal, onSpawn: (pid) => touchRun(app, r.id, { pid }) });
+    let invalidFinal = false;
+    const res = await runBrain(app, profile, { prompt: promptFor(app, src), cwd, signal, runId: r.id, onSpawn: (pid) => touchRun(app, r.id, { pid }), onFinalText: (raw) => {
+      try { parseSkillMd(extractSkillMd(raw), app.env); } catch { invalidFinal = true; }
+    } });
     const cost = { usage: res.usage, costUsd: res.cost.usd, costStatus: res.cost.status, sessionKey: res.sessionKey };
     if (mustHold(res)) {
       const reason = `두뇌 결과가 완료가 아니다(${res.outcome})${res.error ? `: ${res.error}` : ""}`;
@@ -203,6 +207,7 @@ async function summarize(app: App, sourceRunId: string, trigger: "human" | "auto
     }
     let p;
     try {
+      if (invalidFinal) throw new OrbitError("BAD_INPUT", "두뇌 원문이 스킬 형식·비밀 규칙에 맞지 않았다");
       p = proposeSkill(app, { text: extractSkillMd(res.finalText), scope: "project", projectId: src.projectId, sourceRunId }, src.agentId === null ? "system" : `agent:${src.agentId}`);
     } catch (e) {
       const reason = `두뇌가 낸 SKILL.md 를 받지 않았다: ${(e as Error).message}`;
@@ -229,7 +234,8 @@ async function summarize(app: App, sourceRunId: string, trigger: "human" | "auto
 
 function launch(app: App, sourceRunId: string, trigger: "human" | "auto", actor: string): Promise<SummaryResult> {
   const abort = new AbortController();
-  const done = summarize(app, sourceRunId, trigger, actor, abort.signal).finally(() => inflight.delete(sourceRunId));
+  const signal = AbortSignal.any([abort.signal, shutdownSignal(app)]);
+  const done = runForApp(app, () => summarize(app, sourceRunId, trigger, actor, signal)).finally(() => inflight.delete(sourceRunId));
   inflight.set(sourceRunId, { abort, done });
   return done;
 }
@@ -273,6 +279,7 @@ export function recoverStaleRequests(app: App): number {
  * 이미 요약 중이거나 제안을 만든 run 은 거절한다. 앞서 막혔거나 실패한 run 은 다시 해 볼 수 있다.
  */
 export async function requestSkillProposal(app: App, runId: string, actor: string, trigger: "human" | "auto" = "human"): Promise<SummaryResult> {
+  if (shuttingDown(app)) throw new OrbitError("HOLD", "데몬이 종료 중이라 새 스킬 요약을 시작하지 않는다");
   ensureSkillRequests(app);
   const src = getRun(app, runId);
   const why = notEligible(src);
@@ -293,6 +300,7 @@ export async function requestSkillProposal(app: App, runId: string, actor: strin
 
 /** 틱 작업 — 기다리는 요청 하나를 집어 자동 요약을 시작한다(끝까지 기다리지 않는다 — 틱을 붙잡지 않게). 이 프로세스에서 이미 돌고 있으면 쉰다. */
 export function startQueued(app: App): Promise<SummaryResult> | null {
+  if (shuttingDown(app)) return null;
   ensureSkillRequests(app);
   recoverStaleRequests(app);
   if (inflight.size > 0) return null;

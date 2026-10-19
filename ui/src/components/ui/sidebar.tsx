@@ -4,6 +4,7 @@ import { cn } from "cn"
 import { Slot } from "radix-ui"
 
 import { useIsMobile, useIsNarrow } from "@/hooks/use-mobile"
+import { currentInputSeq, quietSince, restoreFocus } from "@/components/common"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
@@ -27,12 +28,17 @@ const SIDEBAR_WIDTH_MOBILE = "18rem"
 const SIDEBAR_WIDTH_ICON = "3rem"
 const SIDEBAR_KEYBOARD_SHORTCUT = "b"
 
+type MobileFocusSession = { generation: number; from: string; closeSeq: number | null }
+type MobileFocus = { generation: number; open: boolean; session: MobileFocusSession | null }
+
 type SidebarContextProps = {
   state: "expanded" | "collapsed"
   open: boolean
   setOpen: (open: boolean) => void
   openMobile: boolean
   setOpenMobile: (open: boolean) => void
+  mobileTriggerRef: React.RefObject<HTMLButtonElement | null>
+  mobileFocusRef: React.RefObject<MobileFocus>
   isMobile: boolean
   /** 태블릿 폭에서 펼친 메뉴 — 본문을 밀지 않고 위에 덮는다. */
   overlay: boolean
@@ -65,7 +71,30 @@ function SidebarProvider({
 }) {
   const isMobile = useIsMobile()
   const isNarrow = useIsNarrow()
-  const [openMobile, setOpenMobile] = React.useState(false)
+  const [openMobile, _setOpenMobile] = React.useState(false)
+  const mobileTriggerRef = React.useRef<HTMLButtonElement>(null)
+  const mobileFocusRef = React.useRef<MobileFocus>({ generation: 0, open: false, session: null })
+  const setOpenMobile = React.useCallback((value: boolean | ((open: boolean) => boolean)) => {
+    const focus = mobileFocusRef.current
+    const next = typeof value === "function" ? value(focus.open) : value
+    if (next === focus.open) return
+    focus.open = next
+    if (next) {
+      currentInputSeq()
+      focus.session = { generation: ++focus.generation, from: window.location.hash || "#/", closeSeq: null }
+    } else if (focus.session) {
+      // Esc 등 닫기를 요청한 입력은 이미 capture 단계에서 세어진 뒤다.
+      focus.session.closeSeq = currentInputSeq()
+    }
+    _setOpenMobile(next)
+  }, [])
+  React.useLayoutEffect(() => {
+    if (isMobile) return
+    const focus = mobileFocusRef.current
+    ++focus.generation
+    focus.open = false
+    _setOpenMobile(false)
+  }, [isMobile])
   // 태블릿 폭에서는 아이콘만 남긴 접힌 메뉴로 시작한다. 거기서 사람이 펼친 것은 이번 화면에만 — 넓은 화면의 저장된 설정을 바꾸지 않는다.
   const [narrowOpen, setNarrowOpen] = React.useState(false)
 
@@ -170,6 +199,8 @@ function SidebarProvider({
       overlay,
       openMobile,
       setOpenMobile,
+      mobileTriggerRef,
+      mobileFocusRef,
       toggleSidebar,
     }),
     [state, open, setOpen, isMobile, overlay, openMobile, setOpenMobile, toggleSidebar]
@@ -211,7 +242,9 @@ function Sidebar({
   variant?: "sidebar" | "floating" | "inset"
   collapsible?: "offcanvas" | "icon" | "none"
 }) {
-  const { isMobile, state, overlay, setOpen, openMobile, setOpenMobile } = useSidebar()
+  const { isMobile, state, overlay, setOpen, openMobile, setOpenMobile, mobileTriggerRef, mobileFocusRef } = useSidebar()
+  // 각 Sheet의 콜백은 그때 열린 세대만 본다. 늦은 콜백이 다음 메뉴의 상태를 소비하지 않는다.
+  const session = mobileFocusRef.current.session
 
   if (collapsible === "none") {
     return (
@@ -236,7 +269,18 @@ function Sidebar({
           data-sidebar="sidebar"
           data-slot="sidebar"
           data-mobile="true"
-          className="w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
+          className="w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground"
+          onCloseAutoFocus={(event) => {
+            // SidebarTrigger는 SheetTrigger 밖에 있어 Radix의 triggerRef가 비어 있다.
+            event.preventDefault()
+            if (!session || session.generation !== mobileFocusRef.current.generation || mobileFocusRef.current.open || session.closeSeq === null || !quietSince(session.closeSeq)) return
+            session.closeSeq = null
+            const active = document.activeElement
+            if (active && active !== document.body && !(event.target as HTMLElement).contains(active)) return
+            // 화면 이동은 기존 본문 초점 규칙을 따른다. 같은 화면에서 닫을 때만 연 단추로.
+            const target = session.from === (window.location.hash || "#/") ? mobileTriggerRef.current : document.getElementById("view")
+            if (target?.isConnected && !target.matches(":disabled") && !target.closest('[inert], [hidden], [aria-hidden="true"]') && target.getClientRects().length) restoreFocus(target)
+          }}
           style={
             {
               "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
@@ -306,12 +350,18 @@ function Sidebar({
 function SidebarTrigger({
   className,
   onClick,
+  ref,
   ...props
 }: React.ComponentProps<typeof Button>) {
-  const { toggleSidebar } = useSidebar()
+  const { toggleSidebar, mobileTriggerRef } = useSidebar()
 
   return (
     <Button
+      ref={(node) => {
+        mobileTriggerRef.current = node
+        if (typeof ref === "function") return ref(node)
+        if (ref) ref.current = node
+      }}
       data-sidebar="trigger"
       data-slot="sidebar-trigger"
       variant="ghost"

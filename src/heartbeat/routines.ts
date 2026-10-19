@@ -9,13 +9,14 @@ import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { all, jsonCol, one, run } from "../core/db.ts";
 import { OrbitError, idOf, oneOfValue, text } from "../core/errors.ts";
+import { cleanupWork, runForApp } from "../core/drain.ts";
 import { getAgent } from "../org/agents.ts";
 import { type Project, getProject } from "../org/projects.ts";
 import { blobOid, resolveCommit, tryGitAsync } from "../runner/git.ts";
 import { removeLinks } from "../runner/links.ts";
 import { parsePolicy, pinPath } from "../runner/policy.ts";
 import { runCommand } from "../runner/proc.ts";
-import { childEnv, maskSecrets, maskTruncatedOutput, secretValues } from "../runner/secrets.ts";
+import { childEnv, maskSecrets, maskTruncatedOutput, outputMasker, secretValues } from "../runner/secrets.ts";
 import { nextRun, parseCron } from "./cron.ts";
 import { ensureHeartbeat } from "./store.ts";
 
@@ -210,8 +211,9 @@ const SCAN_TOTAL_BYTES = 32 * 1024 * 1024;
 
 /** 비밀 스캔: 작업 트리의 추적 파일에서 토큰 모양 글을 찾는다. 값은 남기지 않고 파일 이름만. 링크는 따라가지 않는다. */
 export async function secretsCheck(repo: string, secretVals: readonly string[] = []): Promise<CheckOut> {
+  const mask = outputMasker(secretVals);
   const ls = await tryGitAsync(repo, ["ls-files", "-z"]);
-  if (ls.status !== 0) return { outcome: "error", summary: "추적 파일 목록을 읽지 못했다", problems: [], details: [maskSecrets(ls.stderr, [...secretVals]).slice(0, 200)] };
+  if (ls.status !== 0) return { outcome: "error", summary: "추적 파일 목록을 읽지 못했다", problems: [], details: [mask(ls.stderr).slice(0, 200)] };
   const names = ls.stdout.split("\0").filter((n) => n !== "");
   const hits: string[] = [];
   let bytes = 0;
@@ -240,7 +242,7 @@ export async function secretsCheck(repo: string, secretVals: readonly string[] =
     scanned++;
     if (body.includes("\0")) continue;
     // 파일 이름 자체가 토큰 모양일 수 있다 — 이름도 가려서 적는다(알림·일감·기록으로 나간다).
-    if (maskSecrets(body, []) !== body) hits.push(maskSecrets(name, []));
+    if (maskSecrets(body, []) !== body) hits.push(mask(name));
   }
   const problems = hits.length > 0 ? [`비밀 모양 글이 든 추적 파일 ${hits.length}개: ${hits.slice(0, 20).join(", ")}${hits.length > 20 ? " …" : ""}`] : [];
   const details = cut ? [`상한 때문에 일부만 훑었다(파일 ${scanned}개)`] : [`파일 ${scanned}개를 훑었다`];
@@ -273,6 +275,12 @@ export async function docsCheck(repo: string, commit: string): Promise<CheckOut>
  * 부르는 쪽이 무인 실행 조건을 먼저 확인한다. 종료 코드 0 은 "명령이 0 으로 끝남" 일 뿐 검사 통과가 아니다.
  */
 export async function customCheck(app: App, repo: { path: string; rootCommit: string }, commit: string, name: string): Promise<CheckOut> {
+  return runForApp(app, () => customCheckWork(app, repo, commit, name));
+}
+
+async function customCheckWork(app: App, repo: { path: string; rootCommit: string }, commit: string, name: string): Promise<CheckOut> {
+  const secrets = secretValues(app.env);
+  const mask = outputMasker(secrets);
   const f = pinPath(app.home, repo.rootCommit);
   if (!existsSync(f)) return { outcome: "no-command", summary: "고정한 정책이 없다", problems: [`고정한 정책이 없어 명령 ${name} 을 찾지 못했다`], details: [] };
   let cmd;
@@ -282,7 +290,7 @@ export async function customCheck(app: App, repo: { path: string; rootCommit: st
     cmd = pol.commands.find((c) => c.name === name);
     timeoutSec = pol.timeoutSec;
   } catch (e) {
-    return { outcome: "no-command", summary: "고정한 정책이 틀렸다", problems: [`고정한 정책을 읽지 못했다: ${maskSecrets((e as Error).message, secretValues(app.env)).slice(0, 120)}`], details: [] };
+    return { outcome: "no-command", summary: "고정한 정책이 틀렸다", problems: [`고정한 정책을 읽지 못했다: ${mask((e as Error).message).slice(0, 120)}`], details: [] };
   }
   if (cmd === undefined) return { outcome: "no-command", summary: "명령이 고정 정책에서 사라졌다", problems: [`고정한 정책에 명령 ${name} 이 없다`], details: [] };
   const work = mkdtempSync(join(tmpdir(), "orbit-routine-"));
@@ -290,37 +298,45 @@ export async function customCheck(app: App, repo: { path: string; rootCommit: st
   const noHooks = join(work, "no-hooks");
   mkdirSync(noHooks);
   let added = false;
+  const details: string[] = [];
   try {
     // 작업공간 꺼내기·지우기는 비동기로 — 저장소가 크면 데몬 전체가 멈췄다(#55).
     const add = await tryGitAsync(repo.path, ["worktree", "add", "--detach", "--quiet", wt, commit], { configs: [`core.hooksPath=${noHooks}`] });
     // git 오류 글에는 저장소의 파일 이름이 섞인다 — 가린 뒤에 자른다(Codex r3).
-    if (add.status !== 0) throw new Error(`임시 책상을 못 만들었다: ${maskSecrets(add.stderr.trim(), secretValues(app.env)).slice(0, 200)}`);
+    if (add.status !== 0) throw new Error(`임시 책상을 못 만들었다: ${mask(add.stderr.trim()).slice(0, 200)}`);
     added = true;
     const r = await runCommand(cmd.run, wt, childEnv(app.env), timeoutSec, 1024 * 1024);
-    const secrets = secretValues(app.env);
-    const mask = (s: string): string => maskSecrets(s, secrets);
     const stdout = r.truncated ? maskTruncatedOutput(r.stdout, secrets) : r.stdout;
     const stderr = r.truncated ? maskTruncatedOutput(r.stderr, secrets) : r.stderr;
     const tail = mask(`${stdout}\n${stderr}${r.note === undefined ? "" : `\n[orbit] ${r.note}`}`).trim().slice(-800);
     if (!r.started) throw new Error(`명령을 시작하지 못했다: ${tail.slice(0, 200)}`);
     const ok = r.exitCode === 0 && !r.timedOut;
+    if (tail !== "") details.push(tail);
     return {
       outcome: ok ? "ok" : "problems",
       summary: ok ? `${name}: 종료 코드 0` : `${name}: ${r.timedOut ? "시간 초과" : `종료 코드 ${r.exitCode}`}`,
       problems: ok ? [] : [`명령 ${name} 이 ${r.timedOut ? "시간 안에 끝나지 않았다" : `종료 코드 ${r.exitCode} 로 끝났다`}`],
-      details: tail === "" ? [] : [tail],
+      details,
     };
   } finally {
-    const links = existsSync(wt) ? await removeLinks(wt) : { failed: [] };
-    if (links.failed.length === 0) {
-      if (added) await tryGitAsync(repo.path, ["worktree", "remove", "--force", wt], { configs: [`core.hooksPath=${noHooks}`] });
-      await tryGitAsync(repo.path, ["worktree", "prune"]);
+    const failed = (e: unknown): void => { details.push(`정리 못 함: ${mask(String((e as Error).message ?? e)).slice(0, 300)}`); };
+    let safe = false;
+    try {
+      const links = existsSync(wt) ? await removeLinks(wt) : { failed: [] };
+      safe = links.failed.length === 0;
+      if (!safe) details.push("정리 못 함: 연결을 끊지 못해 임시 폴더를 남겼다");
+    } catch (e) { failed(e); }
+    if (safe) {
+      if (added) {
+        try { await cleanupWork(() => tryGitAsync(repo.path, ["worktree", "remove", "--force", wt], { configs: [`core.hooksPath=${noHooks}`] })); }
+        catch (e) { failed(e); }
+      }
       try {
         await rm(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-      } catch {
-        /* 남은 프로세스가 쥐고 있다 — 임시 폴더라 둔다 */
-      }
+      } catch (e) { failed(e); }
     }
+    try { await cleanupWork(() => tryGitAsync(repo.path, ["worktree", "prune"])); }
+    catch (e) { failed(e); }
   }
 }
 

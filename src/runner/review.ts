@@ -9,16 +9,18 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import type { AiReview, Current } from "../contract/types.ts";
 import { codexIsolation } from "../brains/codex.ts";
+import { watchCodexTrust } from "../brains/codex-trust.ts";
 import { CODEX_WEAK_ISOLATION } from "../brains/types.ts";
 import { type AgentProfile, CLAUDE_REVIEW_ISOLATION, agentFamily, commandLineOf, loadAgents, pickAgent, usesUnelevatedSandbox } from "./agents.ts";
 import { changeOf } from "./change.ts";
 import { type ContextCode, type ContextOptions, type ContextResult, type RepoContext, buildCurrent, readContext } from "./context.ts";
 import { diffOf, diffOfAsync, sha256 } from "./git.ts";
 import { runCommand } from "./proc.ts";
+import { workSignal } from "../core/drain.ts";
 import { type ReviewSpend, UNKNOWN_SPEND, readStructuredOutput } from "./review-output.ts";
 import { buildPrompt, instructionsFingerprint, parseReviewOutput } from "./review-parse.ts";
 import { type ReviewStatus, reviewStatusOf } from "./review-status.ts";
-import { childEnv, forwardBlockReason, maskSecrets, maskTruncatedOutput, secretValues } from "./secrets.ts";
+import { childEnv, forwardBlockReason, outputMasker, maskTruncatedOutput, secretValues } from "./secrets.ts";
 import { saveChange, saveLog, saveReview } from "./store.ts";
 
 export const DEFAULT_MAX_DIFF = 400_000;
@@ -44,9 +46,10 @@ export type ReviewOptions = {
   readContext?: (o: ContextOptions) => ContextResult | Promise<ContextResult>;
   /** 실제 호출에 적용한 약한 격리를 먼저 남긴다(뒤의 기록 저장이 실패해도 run 에서 사라지지 않게). */
   onExecution?: (execution: ReviewExecution) => void;
+  onCodexTrust?: (notice: string) => unknown;
 };
 
-export type ReviewRefusalCode = ContextCode | "BAD_AGENTS" | "UNKNOWN_AGENT";
+export type ReviewRefusalCode = ContextCode | "BAD_AGENTS" | "UNKNOWN_AGENT" | "SECRET_METADATA";
 
 export type ReviewOutcome =
   | { kind: "refused"; code: ReviewRefusalCode; message: string }
@@ -78,6 +81,8 @@ export function reviewCurrent(ctx: RepoContext, profile: AgentProfile, diff: str
 
 /** PATH 에 그 CLI 가 있는가 — 이벤트 루프를 막지 않는다(#55, Windows `where` 는 수백 ms). */
 async function cliExists(cli: string, env: Record<string, string>): Promise<boolean> {
+  const signal = workSignal();
+  signal?.throwIfAborted();
   if (isAbsolute(cli)) {
     try {
       return statSync(cli).isFile();
@@ -86,7 +91,7 @@ async function cliExists(cli: string, env: Record<string, string>): Promise<bool
     }
   }
   return new Promise((res) => {
-    execFile(process.platform === "win32" ? "where" : "which", [cli], { env, encoding: "utf8", windowsHide: true }, (err) => res(err === null));
+    execFile(process.platform === "win32" ? "where" : "which", [cli], { env, signal, encoding: "utf8", windowsHide: true }, (err) => res(err === null));
   });
 }
 
@@ -121,18 +126,21 @@ function newReviewId(now: Date): string {
 }
 
 export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
+  workSignal()?.throwIfAborted();
+  const parentSecrets = secretValues(opts.env);
+  const maskParent = outputMasker(parentSecrets);
   const now = opts.now ?? (() => new Date());
   const read = await (opts.readContext ?? readContext)({ repoDir: opts.repoDir, home: opts.home, base: opts.base, head: opts.head });
-  if (!read.ok) return { kind: "refused", code: read.code, message: read.message };
+  if (!read.ok) return { kind: "refused", code: read.code, message: maskParent(read.message) };
   const ctx = read.ctx;
 
   let profile: AgentProfile | undefined;
   try {
     profile = pickAgent(loadAgents(opts.home), opts.agent);
   } catch (e) {
-    return { kind: "refused", code: "BAD_AGENTS", message: (e as Error).message };
+    return { kind: "refused", code: "BAD_AGENTS", message: maskParent((e as Error).message) };
   }
-  if (profile === undefined) return { kind: "refused", code: "UNKNOWN_AGENT", message: `모르는 에이전트: ${opts.agent ?? "(기본)"}. agents.json 에 적거나 codex·claude 를 쓰세요` };
+  if (profile === undefined) return { kind: "refused", code: "UNKNOWN_AGENT", message: maskParent(`모르는 에이전트: ${opts.agent ?? "(기본)"}. agents.json 에 적거나 codex·claude 를 쓰세요`) };
 
   const notes: string[] = [];
   if (ctx.baseNote !== null) notes.push(ctx.baseNote);
@@ -149,11 +157,23 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
       passed.push(value);
     }
   }
-  const secrets = [...secretValues(opts.env), ...passed.filter((v) => v.length >= 4)];
-  const mask = (s: string): string => maskSecrets(s, secrets);
+  const secrets = [...parentSecrets, ...passed.filter((v) => v.length >= 4)];
+  const mask = outputMasker(secrets);
+  const secretMetadata = (): ReviewOutcome => ({ kind: "refused", code: "SECRET_METADATA", message: "리뷰 식별자·저장 경로가 비밀과 겹쳐 기록하지 않았다" });
+  // 정체성과 파일 경로는 치환하면 다른 대상을 가리킨다. 기록을 만들기 전에 멈춘다.
+  const control = [ctx.top, ...Object.values(ctx.store), ...Object.values(ctx.repo).filter((v): v is string => typeof v === "string"), ctx.baseCommit, ctx.headCommit, ctx.headTree, ctx.patchId];
+  if (control.some((s) => mask(s) !== s)) return secretMetadata();
 
   const diff = await diffOfAsync(ctx.top, ctx.baseCommit, ctx.headCommit);
   const diffFingerprint = diffFingerprintOf(diff);
+  // 식별자·지문·실제 저장 경로는 모두 호출 전에 확정한다. 호출 뒤 미호출 거절로 바꾸면 사용량이 사라진다.
+  const at = now();
+  const id = newReviewId(at);
+  const change = changeOf(ctx);
+  const fingerprint = instructionsFingerprint(profile);
+  const recordControl = [id, change.id, change.base.tree, at.toISOString(), diffFingerprint, fingerprint,
+    join(ctx.store.reviews, `${ctx.headTree}-${id}.json`), join(ctx.store.logs, `${id}.txt`), join(ctx.store.changes, `${change.id}.json`)];
+  if (recordControl.some((s) => mask(s) !== s)) return secretMetadata();
   const maxDiff = opts.maxDiffChars ?? DEFAULT_MAX_DIFF;
   let commandLine = commandLineOf(profile);
 
@@ -193,7 +213,8 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
           opts.onExecution?.(execution);
         }
         commandLine = commandLineOf({ ...profile, argv: [...iso.args, ...profile.argv] });
-        const r = await runCommand(commandLine, dir, env, profile.timeoutSec, opts.maxOutputBytes ?? DEFAULT_MAX_OUTPUT);
+        const execute = () => runCommand(commandLine, dir, env, profile.timeoutSec, opts.maxOutputBytes ?? DEFAULT_MAX_OUTPUT);
+        const r = agentFamily(profile.cli) === "codex" ? await watchCodexTrust(env, dir, execute, (notice) => { notes.push(notice); return opts.onCodexTrust?.(notice); }) : await execute();
         stdout = r.truncated ? maskTruncatedOutput(r.stdout, secrets) : r.stdout;
         const collectedStderr = r.truncated ? maskTruncatedOutput(r.stderr, secrets) : r.stderr;
         stderr = r.note === undefined ? collectedStderr : `${collectedStderr}\n[orbit] ${r.note}\n`;
@@ -228,9 +249,6 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
     }
   }
 
-  const at = now();
-  const id = newReviewId(at);
-  const change = changeOf(ctx);
   const review: AiReview = {
     schemaVersion: 0,
     id,
@@ -242,9 +260,9 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
       headCommit: ctx.headCommit,
       tree: ctx.headTree,
       diffFingerprint,
-      instructionsFingerprint: instructionsFingerprint(profile),
+      instructionsFingerprint: fingerprint,
     },
-    agent: { cli: profile.cli, model: profile.model ?? "unknown" },
+    agent: { cli: mask(profile.cli), model: mask(profile.model ?? "unknown") },
     status,
     notRunReason: reason === null ? null : mask(reason),
     findings: findings.map((f, i) => ({ id: `f${i + 1}`, required: f.required, text: mask(f.text), resolution: null })),
@@ -258,6 +276,7 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
     `에이전트 ${profile.name} (${profile.cli}) 모델 ${profile.model ?? "unknown"}`,
     `상태 ${status}${reason === null ? "" : ` — ${mask(reason)}`}`,
     `답 모양 ${profile.output} · 사용량 ${spendText(spend)}`,
+    ...notes.map((note) => mask(note)),
     "",
     `$ ${mask(commandLine)}`,
     `종료 코드: ${exitText}`,
@@ -270,9 +289,9 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
 
   // 기록은 마지막에 확정한다 — 로그를 못 쓰면 리뷰 기록이 남지 않게.
   saveChange(ctx.store, change);
-  const logPath = saveLog(ctx.store, id, `${logLines.join("\n")}\n`);
+  const logPath = saveLog(ctx.store, id, mask(`${logLines.join("\n")}\n`));
   const reviewPath = saveReview(ctx.store, review);
   // 지금 값은 기록을 확정한 뒤 다시 읽는다(전처럼) — 다만 이벤트 루프를 막지 않고.
   const current = reviewCurrent(ctx, profile, await diffOfAsync(ctx.top, ctx.baseCommit, ctx.headCommit));
-  return { kind: "review", review, ...(execution === undefined ? {} : { execution }), status: reviewStatusOf([review], current), reviewPath, logPath, notes, spend };
+  return { kind: "review", review, ...(execution === undefined ? {} : { execution }), status: reviewStatusOf([review], current), reviewPath, logPath, notes: notes.map(mask), spend };
 }

@@ -6,6 +6,7 @@
 // Windows 는 두뇌를 작업 개체(winjob.ts) 상자에 넣고 띄운다 — 출발대를 먼저 상자에 넣은 뒤에야 진짜 명령을 시작한다(두 길 모두).
 import { AsyncLocalStorage } from "node:async_hooks";
 import { type ChildProcess, execFile, spawn, spawnSync } from "node:child_process";
+import { workSignal } from "../core/drain.ts";
 import { existsSync, statSync } from "node:fs";
 import { extname, isAbsolute, join } from "node:path";
 import { childEnv } from "../runner/secrets.ts";
@@ -90,6 +91,8 @@ export type StreamOptions = {
   inactivitySec: number;
   signal?: AbortSignal;
   onLine: (line: string) => void;
+  /** 수집된 stdout 원문(줄바꿈·빈 줄 포함). 저장·표시할 때의 가림은 부르는 쪽 몫이다. */
+  onOutput?: (text: string) => void;
   onSpawn?: (pid: number) => void;
   maxBytes?: number;
   /** 시험용: Windows 작업 개체 보조 프로세스 실행 파일(기본 System32 의 powershell.exe). */
@@ -101,11 +104,16 @@ export type StreamResult = {
   exitCode: number | null;
   signal: string | null;
   ended: "exit" | "timeout" | "inactivity" | "cancelled" | "spawn-error";
-  /** close 이벤트를 받았다(자식 출력 파이프가 닫힘) — 트리를 끊은 뒤에도 못 받으면 멈춤을 확인 못 한 것. */
+  /** close 이벤트를 받았다(자식 출력 파이프가 닫힘), 또는 시작 전에 취소됐다 — 끊은 뒤에도 못 받으면 멈춤 확인 못 함. */
   closed: boolean;
   /** 뿌리 프로세스가 끝난 뒤 남은 자손(출력을 떼고 뒤에 남은 것)까지 없음을 확인했다. 확인 못 하면 false(Windows 는 작업 개체를 못 만들어도 false). */
   treeStopped: boolean;
   stderr: string;
+  /** stderr 수집 끝 경계. Orbit 의 설명은 경계 가림 뒤에 붙이도록 따로 준다. */
+  stderrTailTruncated: boolean;
+  stderrNotes: string;
+  /** stderr 수집·표시 상한 기준의 잘림. 원문이 64Ki 이상이면 거부 증거로 쓰지 않는다. stdout 과 별개다. */
+  stderrTruncated: boolean;
   truncated: boolean;
   lines: number;
 };
@@ -184,6 +192,9 @@ export const insideCommandWrap = (): boolean => commandWrapScope.getStore() !== 
 type Planned = { mode: "direct"; file: string; args: string[] } | { mode: "shell"; line: string };
 
 export function runStream(o: StreamOptions): Promise<StreamResult> {
+  o = { ...o, signal: workSignal(o.signal) };
+  const cancelled: StreamResult = { started: false, exitCode: null, signal: null, ended: "cancelled", closed: true, treeStopped: true, stderr: "종료 신호로 시작하지 않았다", stderrTailTruncated: false, stderrNotes: "종료 신호로 시작하지 않았다", stderrTruncated: false, truncated: false, lines: 0 };
+  if (o.signal?.aborted) return Promise.resolve(cancelled);
   assertSafeCli(o.cli);
   const wrap = commandWrapScope.getStore();
   if (wrap !== undefined) {
@@ -203,7 +214,13 @@ export function runStream(o: StreamOptions): Promise<StreamResult> {
   }
   if (process.platform !== "win32") return runChild(o, plan, null, "");
   // Windows: 상자부터 만든다(PowerShell 시작 + 컴파일 1~3초). 못 만들어도 두뇌는 돌리지만 멈춤 확인은 false 다(→ HOLD).
-  return openJob({ shell: o.jobShell }).then((j) => ("error" in j ? runChild(o, plan, null, `작업 개체를 만들지 못했다(${j.error})`) : runChild(o, plan, j, "")));
+  return openJob({ shell: o.jobShell }).then(async (j) => {
+    if (o.signal?.aborted) {
+      if (!("error" in j)) await j.close();
+      return cancelled;
+    }
+    return "error" in j ? runChild(o, plan, null, `작업 개체를 만들지 못했다(${j.error})`) : runChild(o, plan, j, "");
+  });
 }
 
 function runChild(o: StreamOptions, plan: Planned, box: WinJob | null, boxProblem: string): Promise<StreamResult> {
@@ -212,6 +229,8 @@ function runChild(o: StreamOptions, plan: Planned, box: WinJob | null, boxProble
   return new Promise((resolve) => {
     let ended: StreamResult["ended"] = "exit";
     let stderr = "";
+    let stderrNotes = "";
+    let stderrCut = false;
     let buf = "";
     let total = 0;
     let truncated = false;
@@ -230,7 +249,26 @@ function runChild(o: StreamOptions, plan: Planned, box: WinJob | null, boxProble
       job?.close();
       job = null;
     };
-    const finish = (r: Omit<StreamResult, "stderr" | "truncated" | "lines" | "ended" | "closed" | "treeStopped">): void => {
+    const flush = (final: boolean): void => {
+      const end = final ? buf.length : buf.lastIndexOf("\n") + 1;
+      const text = buf.slice(0, end);
+      buf = buf.slice(end);
+      for (const line of text.split("\n")) {
+        const l = line.replace(/\r$/, "");
+        if (l.trim() === "") continue;
+        lines++;
+        try { o.onLine(l); } catch { /* 파서 오류는 그 줄만 버린다 */ }
+      }
+    };
+    // 해석·증거 판정에는 원문만. 잘린 위치는 내보낼 때 경계 조각을 가리는 데 쓴다.
+    const diagnostic = () => ({
+      // 앞쪽 보존 제한은 출구로 미룬다. 양쪽이 잘리면 남은 가운데 조각만으로 비밀을 알아볼 수 없다.
+      stderr: stderr + stderrNotes + note(),
+      stderrTailTruncated: stderrCut,
+      stderrNotes: stderrNotes + note(),
+      stderrTruncated: stderrCut || (stderr + stderrNotes + note()).length >= 64 * 1024,
+    });
+    const finish = (r: Omit<StreamResult, "stderr" | "stderrTruncated" | "stderrTailTruncated" | "stderrNotes" | "truncated" | "lines" | "ended" | "closed" | "treeStopped">): void => {
       if (settled) return;
       settled = true;
       clearTimeout(hard);
@@ -238,7 +276,7 @@ function runChild(o: StreamOptions, plan: Planned, box: WinJob | null, boxProble
       clearTimeout(grace);
       o.signal?.removeEventListener("abort", onAbort);
       release();
-      resolve({ ...r, ended, closed, treeStopped, stderr: (stderr + note()).slice(-64 * 1024), truncated, lines });
+      resolve({ ...r, ended, closed, treeStopped, ...diagnostic(), truncated, lines });
     };
     let grace: NodeJS.Timeout | undefined;
     const stop = (why: StreamResult["ended"]): void => {
@@ -271,11 +309,11 @@ function runChild(o: StreamOptions, plan: Planned, box: WinJob | null, boxProble
           : spawn(plan.line, { cwd: o.cwd, env: o.env, shell: true, windowsHide: true, detached: true, stdio: ["pipe", "pipe", "pipe"] });
     } catch (e) {
       ended = "spawn-error";
-      stderr = String(e);
+      stderrNotes = String(e);
       clearTimeout(hard);
       clearTimeout(idle);
       release();
-      resolve({ started: false, exitCode: null, signal: null, ended, closed: false, treeStopped: false, stderr: stderr + note(), truncated, lines });
+      resolve({ started: false, exitCode: null, signal: null, ended, closed: false, treeStopped: false, ...diagnostic(), truncated, lines });
       return;
     }
     if (child.pid !== undefined) {
@@ -292,7 +330,7 @@ function runChild(o: StreamOptions, plan: Planned, box: WinJob | null, boxProble
         } catch {
           why = "(글로 바꿀 수 없는 값)";
         }
-        stderr += `[orbit] onSpawn 콜백이 실패해 실행을 멈춘다: ${why}\n`;
+        stderrNotes += `[orbit] onSpawn 콜백이 실패해 실행을 멈춘다: ${why}\n`;
       }
     }
     if (win && child.pid !== undefined) {
@@ -302,7 +340,7 @@ function runChild(o: StreamOptions, plan: Planned, box: WinJob | null, boxProble
         const m: LaunchMessage = plan.mode === "direct" ? { file: plan.file, args: plan.args, env: o.env } : { line: plan.line, env: o.env, shell: process.env.ComSpec ?? "cmd.exe" };
         child.send(m, (e) => {
           if (e === null || e === undefined) return;
-          stderr += `[orbit] 시작 신호를 보내지 못했다: ${e.message}\n`;
+          stderrNotes += `[orbit] 시작 신호를 보내지 못했다: ${e.message}\n`;
           void killTree(child, job);
         });
       };
@@ -331,39 +369,22 @@ function runChild(o: StreamOptions, plan: Planned, box: WinJob | null, boxProble
         return;
       }
       buf += d;
-      let i: number;
-      while ((i = buf.indexOf("\n")) !== -1) {
-        const l = buf.slice(0, i).replace(/\r$/, "");
-        buf = buf.slice(i + 1);
-        if (l.trim() === "") continue;
-        lines++;
-        try {
-          o.onLine(l);
-        } catch {
-          /* 파서 오류는 그 줄만 버린다 — 결과 판정은 최종 이벤트 유무로 한다 */
-        }
-      }
+      o.onOutput?.(d);
+      flush(false);
     });
     child.stderr?.setEncoding("utf8").on("data", (d: string) => {
       bump();
       if (stderr.length < 256 * 1024) stderr += d;
+      else stderrCut = true;
     });
     child.on("error", (e) => {
-      stderr += String(e);
+      stderrNotes += String(e);
       if (ended === "exit") ended = "spawn-error";
       finish({ started: false, exitCode: null, signal: null });
     });
     child.on("close", (code, sig) => {
       closed = true;
-      if (buf.trim() !== "") {
-        lines++;
-        try {
-          o.onLine(buf.replace(/\r$/, ""));
-        } catch {
-          /* 위와 같음 */
-        }
-        buf = "";
-      }
+      flush(true);
       clearTimeout(hard);
       clearTimeout(idle);
       // 출력 파이프가 닫혔어도 출력을 떼고 남은 자손이 있을 수 있다 — 찾아 끊고 확인한 뒤에 끝낸다.
@@ -381,6 +402,7 @@ function runChild(o: StreamOptions, plan: Planned, box: WinJob | null, boxProble
  * 확장자 없는 파일(npm 의 sh 래퍼)을 .cmd 보다 먼저 내놓아, 읽기 전용 증명의 지문이 실제로 띄우는 파일이 아닌 옆 파일에 묶였다.
  */
 export function which(cli: string, env: Record<string, string>): string | null {
+  workSignal()?.throwIfAborted();
   if (isAbsolute(cli) || /[\\/]/.test(cli)) return existsSync(cli) ? cli : null;
   if (process.platform === "win32") return BARE_COMMAND.test(cli) ? resolveOnPath(cli, env) : null;
   const r = spawnSync("which", [cli], { env, encoding: "utf8", windowsHide: true });
@@ -390,6 +412,7 @@ export function which(cli: string, env: Record<string, string>): string | null {
 
 /** `<cli> --version` 첫 줄(20초 제한). */
 export function versionOf(cli: string, env: Record<string, string>): string | null {
+  workSignal()?.throwIfAborted();
   if (!BARE_COMMAND.test(cli) && !SAFE_ARG.test(cli)) return null;
   // 두뇌를 띄우는 길과 같은 길로 부른다 — .exe 는 셸 없이, Windows 의 .cmd 래퍼는 셸로(공백 있는 경로는 큰따옴표로 감싼다 — 검사기가 따옴표 글자 자체는 막는다).
   const launch = launchOf(cli, env);
@@ -401,14 +424,20 @@ export function versionOf(cli: string, env: Record<string, string>): string | nu
   return firstLine(r.stdout ?? "");
 }
 
-const firstLine = (out: string): string | null => out.split(/\r?\n/).find((l) => l.trim() !== "")?.trim().slice(0, 120) ?? null;
+const firstLine = (out: string, mask: (s: string) => string = (s) => s): string | null => {
+  if (!out.split(/\r?\n/).some((l) => l.trim() !== "")) return null;
+  const line = mask(out).split(/\r?\n/).find((l) => l.trim() !== "") ?? "";
+  return mask(line.trim()).slice(0, 120);
+};
 
 /** versionOf 와 같은 길·같은 규칙이지만 이벤트 루프를 막지 않는다 — 웹 요청 안에서 지문을 잴 때(#42 Codex r1: 동기 --version 이 서버 전체를 멈췄다). */
-export function versionOfAsync(cli: string, env: Record<string, string>): Promise<string | null> {
+export function versionOfAsync(cli: string, env: Record<string, string>, mask: (s: string) => string = (s) => s): Promise<string | null> {
+  const signal = workSignal();
+  signal?.throwIfAborted();
   if (!BARE_COMMAND.test(cli) && !SAFE_ARG.test(cli)) return Promise.resolve(null);
   const launch = launchOf(cli, env);
   const [file, shell] = launch.mode === "direct" ? [launch.file, false] : [quote(cli), true];
   return new Promise((res) => {
-    execFile(file, ["--version"], { env, encoding: "utf8", shell, timeout: 20_000, windowsHide: true }, (err, stdout) => res(err === null ? firstLine(stdout) : null));
+    execFile(file, ["--version"], { env, signal, encoding: "utf8", shell, timeout: 20_000, windowsHide: true }, (err, stdout) => res(err === null ? firstLine(stdout, mask) : null));
   });
 }

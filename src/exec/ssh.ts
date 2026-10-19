@@ -18,8 +18,10 @@ import { type BrainOutcome, type BrainProfile, type BrainRun, type BrainTask, mu
 import type { App } from "../core/app.ts";
 import { OrbitError } from "../core/errors.ts";
 import { tryGitAsync } from "../runner/git.ts";
+import { assertActive, cleanupForApp, runForApp } from "../core/drain.ts";
 import { type ArgvResult, runArgv } from "../runner/proc.ts";
-import { childEnv } from "../runner/secrets.ts";
+import { childEnv, maskedShort, outputMasker, secretValues } from "../runner/secrets.ts";
+import { outputMask } from "./output.ts";
 import { type ExecLocation, type SshConfig, findLocation } from "./store.ts";
 import { type Command, remoteWords, remoteWorktree, sshBase, wrapCommand } from "./wrap.ts";
 
@@ -39,7 +41,6 @@ function sameDir(a: string, b: string): boolean {
   }
 }
 
-const short = (s: string): string => s.replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ").trim().slice(0, 300);
 const CUT: ReadonlySet<BrainOutcome> = new Set(["timeout", "inactivity", "cancelled", "crash"]);
 
 /** runOnSsh 가 부탁한 작업 폴더(실제 경로) → 원격 worktree 이름. 없으면 작업 폴더 이름(위임 후보는 run id). */
@@ -74,15 +75,19 @@ export type SshSession = {
  * 이름이 안전하지 않으면 {hold}.
  */
 export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>, cwd: string, exe = "ssh"): SshSession | { hold: string } {
+  assertActive(app);
   const cfg: SshConfig = loc.config;
   const key = resolve(cwd);
+  const values = secretValues(app.env);
+  const mask = outputMasker(values);
   let dir: string;
   try {
     dir = remoteWorktree(cfg, names.get(key) ?? basename(cwd));
   } catch (e) {
-    return { hold: (e as Error).message };
+    return { hold: mask((e as Error).message) };
   }
   const env = childEnv(app.env);
+  const diagnostic = (r: ArgvResult, prefix: string): string => maskedShort(`${prefix}${r.stderr}`, outputMask(r, values), 300);
   const report: SshReport = { started: false, reason: null, infraFailed: false, files: [], cleaned: true, notes: [] };
   const staged: string[] = []; // 원격에 만든 지시 파일 폴더(끝나면 통째로 지운다)
   let boxes = 0;
@@ -95,12 +100,12 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
   const remote = (words: string[], o: { maxBytes?: number; input?: Buffer } = {}): Promise<ArgvResult> =>
     runArgv(exe, [...sshBase(cfg), "--", ...remoteWords(words)], { cwd: tmpdir(), env, timeoutSec: SSH_LIMITS.stepTimeoutSec, maxBytes: o.maxBytes ?? 1024 * 1024, ...(o.input === undefined ? {} : { input: o.input }) });
   const infra = (r: ArgvResult): string | null =>
-    !r.started ? `ssh 를 띄우지 못했다 — ${short(r.stderr)}` : r.timedOut ? `원격이 ${SSH_LIMITS.stepTimeoutSec}초 안에 답하지 않았다(장소 고장)` : r.exitCode === 255 ? `원격 연결 실패(장소 고장) — ${short(r.stderr)}` : null;
+    !r.started ? diagnostic(r, "ssh 를 띄우지 못했다 — ") : r.timedOut ? mask(`원격이 ${SSH_LIMITS.stepTimeoutSec}초 안에 답하지 않았다(장소 고장)`) : r.exitCode === 255 ? diagnostic(r, "원격 연결 실패(장소 고장) — ") : null;
   const gitAt = (at: string, ...args: string[]): string[] => ["git", "-C", at, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args];
   const hold = (reason: string, temporary: boolean): { hold: string; temporary: boolean } => {
-    report.reason = reason;
+    report.reason = mask(reason);
     report.infraFailed = temporary;
-    return { hold: reason, temporary };
+    return { hold: report.reason, temporary };
   };
   const save = (): void => {
     if (names.has(key)) reports.set(key, report);
@@ -135,7 +140,7 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
       unsure = true;
       return hold(lost, true);
     }
-    if (r.exitCode !== 0) return hold(`원격 worktree 를 만들지 못했다 — ${short(r.stderr)}`, false);
+    if (r.exitCode !== 0) return hold(diagnostic(r, "원격 worktree 를 만들지 못했다 — "), false);
     created = true;
     report.started = true;
     return null;
@@ -158,7 +163,7 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
       report.infraFailed = true;
       throw new OrbitError("HOLD", lost);
     }
-    if (mk.exitCode !== 0) throw new OrbitError("HOLD", `원격에 지시 파일 폴더를 새로 만들지 못했다(이미 있으면 쓰지 않는다) — ${short(mk.stderr)}`);
+    if (mk.exitCode !== 0) throw new OrbitError("HOLD", diagnostic(mk, "원격에 지시 파일 폴더를 새로 만들지 못했다(이미 있으면 쓰지 않는다) — "));
     staged.push(box); // 쓰다 실패해도 지우러 간다
     const there = `${box}/${name}`;
     const r = await remote(["dd", `of=${there}`], { input: readFileSync(localFile), maxBytes: 64 * 1024 });
@@ -167,7 +172,7 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
       report.infraFailed = true;
       throw new OrbitError("HOLD", broke);
     }
-    if (r.exitCode !== 0) throw new OrbitError("HOLD", `원격에 지시 파일을 쓰지 못했다 — ${short(r.stderr)}`);
+    if (r.exitCode !== 0) throw new OrbitError("HOLD", diagnostic(r, "원격에 지시 파일을 쓰지 못했다 — "));
     placed.add(there);
     return there;
   };
@@ -187,10 +192,10 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
     };
     let s = await remote(gitAt(dir, "add", "-A"));
     if (broken(s) !== null) return infra(s);
-    if (s.exitCode !== 0) return `원격에서 변경을 모으지 못했다 — ${short(s.stderr)}`;
+    if (s.exitCode !== 0) return diagnostic(s, "원격에서 변경을 모으지 못했다 — ");
     s = await remote(gitAt(dir, "diff", "--cached", "--binary", "--full-index", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", base as string), { maxBytes: SSH_LIMITS.patchBytes });
     if (broken(s) !== null) return infra(s);
-    if (s.exitCode !== 0) return `원격 변경을 읽지 못했다 — ${short(s.stderr)}`;
+    if (s.exitCode !== 0) return diagnostic(s, "원격 변경을 읽지 못했다 — ");
     if (s.truncated) return `원격 변경이 ${SSH_LIMITS.patchBytes}바이트를 넘는다 — 잘린 변경은 옮기지 않는다`;
     if (s.bytes.length === 0) {
       report.notes.push("변경 없음");
@@ -202,7 +207,7 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
       const file = join(tmp, "change.patch");
       await writeFile(file, s.bytes);
       const ap = await tryGitAsync(cwd, ["apply", "--index", "--binary", "--whitespace=nowarn", file]);
-      if (ap.status !== 0) return `변경을 작업 폴더로 옮기지 못했다 — ${short(ap.stderr)}`;
+      if (ap.status !== 0) return maskedShort(`변경을 작업 폴더로 옮기지 못했다 — ${ap.stderr}`, mask, 300);
     } finally {
       await rm(tmp, { recursive: true, force: true });
     }
@@ -214,6 +219,7 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
   const finish = async (outcome: BrainOutcome): Promise<{ stopped: boolean; problem: string | null; note: string | null }> => {
     let problem: string | null = null;
     const issues: string[] = [];
+    const errorText = (e: unknown): string => maskedShort(e, mask, 300);
     try {
       if (created && outcome === "completed") {
         problem = await collect();
@@ -223,31 +229,44 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
       // ⑤ 원격 정리(실패해도) — 지시 파일 폴더, worktree.
       const left: string[] = [];
       for (const f of staged) {
-        const rm = await remote(["rm", "-rf", f]);
-        if (!(rm.started && rm.exitCode === 0)) left.push(f);
+        try {
+          const rm = await remote(["rm", "-rf", f]);
+          if (!(rm.started && rm.exitCode === 0)) left.push(f);
+        } catch (e) { left.push(`${f} — ${errorText(e)}`); }
       }
       if (created) {
-        const rm = await remote(gitAt(cfg.remoteRoot, "worktree", "remove", "--force", dir));
-        if (!(rm.started && rm.exitCode === 0)) left.push(`${dir} — ${short(rm.stderr)}`);
+        try {
+          const rm = await remote(gitAt(cfg.remoteRoot, "worktree", "remove", "--force", dir));
+          if (!(rm.started && rm.exitCode === 0)) left.push(`${dir} — ${outputMask(rm, values)(rm.stderr)}`);
+        } catch (e) { left.push(`${dir} — ${errorText(e)}`); }
       }
-      if (left.length > 0) issues.push(`원격에서 지우지 못했다: ${left.join(", ")}`);
+      if (left.length > 0) issues.push(maskedShort(`원격에서 지우지 못했다: ${left.join(", ")}`, mask, 1000));
       if (!created && unsure) {
         // 만들다 끊긴 worktree — 자리는 만들기 전에 비어 있었으니 거기 생긴 것은 이번 run 의 것이다 → 지우러 간다(git 은 만드는 동안
         // initializing 으로 잠가 두므로 --force 두 번). 그래도 깨끗하다고 하지 않는다: 원격 git 이 아직 돌아 늦게 만들 수 있고(ssh 를 끊어도
         // 원격 명령은 계속 돌 수 있다), 작업 폴더 없이 잠긴 관리 항목(.git/worktrees/…)은 목록에도 안 보여 여기서 확인할 수 없다(#60).
-        const rm = await remote(gitAt(cfg.remoteRoot, "worktree", "remove", "--force", "--force", dir));
-        const removed = rm.started && rm.exitCode === 0;
+        let removed = false;
+        try {
+          const rm = await remote(gitAt(cfg.remoteRoot, "worktree", "remove", "--force", "--force", dir));
+          removed = rm.started && rm.exitCode === 0;
+        } catch (e) { issues.push(`원격 정리 중 오류: ${errorText(e)}`); }
         issues.push(`원격 worktree 만들기가 끊겨 원격에 남았는지 확인할 수 없다(${dir}${removed ? " — 있던 것은 지웠다" : ""}) — 원격 git 이 늦게 만들거나 잠긴 관리 항목이 남을 수 있다(원격에서 git worktree list·.git/worktrees 확인)`);
       }
       report.cleaned = issues.length === 0;
-      report.notes.push(...issues);
+      report.notes.push(...issues.map(mask));
       save();
     }
     // 이 PC 의 ssh 를 끊어 끝냈으면 원격 명령이 멈췄는지 알 수 없다.
-    return { stopped: !CUT.has(outcome), problem, note: issues.length === 0 ? null : issues.join(" · ") };
+    return { stopped: !CUT.has(outcome), problem: problem === null ? null : mask(problem), note: issues.length === 0 ? null : mask(issues.join(" · ")) };
   };
 
-  return { dir, start, stage, wrap, finish };
+  return {
+    dir,
+    start: () => runForApp(app, start),
+    stage: (file) => runForApp(app, () => stage(file)),
+    wrap: (command) => runForApp(app, () => wrap(command)),
+    finish: (outcome) => cleanupForApp(app, () => finish(outcome)),
+  };
 }
 
 // ── runOnSsh — 위임 밖에서(시험·도구) 후보 폴더 하나를 원격 두뇌로 고치는 한 번. runBrain 과 같은 세션을 쓴다. ──
@@ -280,8 +299,14 @@ export type SshRunResult = {
 };
 
 export async function runOnSsh(app: App, input: SshRunInput): Promise<SshRunResult> {
+  return runForApp(app, () => runOnSshWork(app, input));
+}
+
+async function runOnSshWork(app: App, input: SshRunInput): Promise<SshRunResult> {
   const notes: string[] = [];
-  const hold = (reason: string, extra: Partial<SshRunResult> = {}): SshRunResult => ({ outcome: "hold", reason, infraFailed: false, brain: null, files: [], cleaned: true, notes, ...extra });
+  const values = secretValues(app.env);
+  const mask = outputMasker(values);
+  const hold = (reason: string, extra: Partial<SshRunResult> = {}): SshRunResult => ({ outcome: "hold", reason: maskedShort(reason, mask, 1000), infraFailed: false, brain: null, files: [], cleaned: true, notes, ...extra });
   const loc: ExecLocation | null = findLocation(app, input.location);
   if (loc === null || loc.kind !== "ssh") return hold(`ssh 실행 장소가 아니다: ${input.location}`);
   if (!OID.test(input.base)) return hold("base 는 커밋 OID 여야 한다");
@@ -306,6 +331,6 @@ export async function runOnSsh(app: App, input: SshRunInput): Promise<SshRunResu
   if (rep === undefined || !rep.started) return hold(rep?.reason ?? brain.error ?? "원격 작업공간을 준비하지 못했다", { infraFailed: rep?.infraFailed ?? false, cleaned: rep?.cleaned ?? true, notes: [...notes, ...(rep?.notes ?? [])] });
   const extra = { brain, cleaned: rep.cleaned, notes: [...notes, ...rep.notes], infraFailed: rep.infraFailed };
   if (rep.reason !== null) return hold(rep.reason, extra);
-  if (mustHold(brain)) return hold(`두뇌가 끝내지 못했다(${brain.outcome}) — ${short(brain.error ?? "")}`, extra);
+  if (mustHold(brain)) return hold(`두뇌가 끝내지 못했다(${brain.outcome}) — ${brain.error ?? ""}`, extra);
   return { outcome: "applied", reason: null, ...extra, files: rep.files };
 }

@@ -7,6 +7,7 @@
 // 한 번만 기다렸다 다시 보낸다(Telegram parameters.retry_after · Slack Retry-After, docs/research/gateway-api-check-2026-10-15.md).
 // 오류 글에는 주소를 넣지 않는다(토큰이 경로·주소에 들어 있을 수 있다). 부르는 쪽이 한 번 더 비밀을 가린다.
 import { sendBlockReason } from "../core/url.ts";
+import { workSignal } from "../core/drain.ts";
 import type { DeliveryStatus } from "../notify/notify.ts";
 
 export const SEND_TIMEOUT_MS = 10_000;
@@ -14,7 +15,7 @@ const MAX_RESPONSE = 64 * 1024;
 /** 429 뒤 한 번 다시 보내기 전에 기다려도 되는 가장 긴 시간(초) — 넘으면 기다리지 않고 failed 로 남긴다. */
 export const MAX_429_WAIT_SEC = 10;
 
-export type SendResult = { status: DeliveryStatus; detail: string };
+export type SendResult = { status: DeliveryStatus; detail: string; retryOnRestart?: true };
 /** retryAfterSec: 응답 머리 Retry-After(초, 숫자일 때만). */
 export type HttpOk = { ok: true; status: number; text: string; retryAfterSec: number | null };
 export type HttpOutcome = HttpOk | { ok: false; result: SendResult };
@@ -78,10 +79,12 @@ function retryAfterOf(r: Response): number | null {
 
 /** JSON 을 한 번 POST 한다. 다른 주소로 가라는 응답은 따라가지 않는다. 평문 http(이 PC 밖·허용 안 함)는 보내지 않는다(failed). */
 export async function postJson(url: string, body: string, headers: Record<string, string>, o: PostOpts = {}): Promise<HttpOutcome> {
+  const stop = workSignal(o.signal);
+  if (stop?.aborted) return { ok: false, result: { status: "failed", detail: "종료 중이라 보내지 않았다", retryOnRestart: true } };
   const blocked = sendBlockReason(url, o.allowPlainHttp === true);
   if (blocked !== null) return { ok: false, result: { status: "failed", detail: blocked } };
   const timeout = AbortSignal.timeout(o.timeoutMs ?? SEND_TIMEOUT_MS);
-  const signal = o.signal === undefined ? timeout : AbortSignal.any([timeout, o.signal]);
+  const signal = stop === undefined ? timeout : AbortSignal.any([timeout, stop]);
   try {
     const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json; charset=utf-8", "user-agent": "orbit-gateway", ...headers }, body, redirect: "manual", signal });
     const text = await readLimited(r);
@@ -96,11 +99,14 @@ export async function postJson(url: string, body: string, headers: Record<string
  * 두 번째도 429 이거나 더 오래 기다리라 하면 그 응답을 그대로 돌려준다(부르는 쪽이 failed 로 남긴다 — 다시 보내지 않는다).
  */
 export async function postJsonRetry429(url: string, body: string, headers: Record<string, string>, o: PostOpts & { waitOf?: (r: HttpOk) => number | null } = {}): Promise<HttpOutcome> {
+  o = { ...o, signal: workSignal(o.signal) };
   const r = await postJson(url, body, headers, o);
   if (!r.ok || r.status !== 429) return r;
   const wait = o.waitOf?.(r) ?? r.retryAfterSec;
   const aborted = (): boolean => o.signal?.aborted === true; // 기다리는 사이 바뀐다(좁히기 없이 매번 읽는다)
-  if (wait === null || wait < 0 || wait > MAX_429_WAIT_SEC || aborted()) return r;
+  const deferred = (): HttpOutcome => ({ ok: false, result: { status: "failed", detail: "429 뒤 종료 신호로 재시도하지 않았다 — 미배송으로 남긴다", retryOnRestart: true } });
+  if (aborted()) return deferred();
+  if (wait === null || wait < 0 || wait > MAX_429_WAIT_SEC) return r;
   await new Promise<void>((done) => {
     const t = setTimeout(finish, wait * 1000);
     function finish(): void {
@@ -110,7 +116,7 @@ export async function postJsonRetry429(url: string, body: string, headers: Recor
     }
     o.signal?.addEventListener("abort", finish, { once: true });
   });
-  if (aborted()) return r;
+  if (aborted()) return deferred();
   return postJson(url, body, headers, o);
 }
 

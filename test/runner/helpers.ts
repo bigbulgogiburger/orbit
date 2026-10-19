@@ -1,11 +1,11 @@
 // 러너 테스트 도우미 — 임시 git 저장소·가짜 TAP 출력·정책 파일을 만든다. (*.test.ts 가 아니라서 테스트로 돌지 않는다)
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runCheck } from "../../src/runner/check.ts";
-import { GitError, git } from "../../src/runner/git.ts";
-import { approveRepo } from "../../src/runner/repos.ts";
+import { GitError, git, toplevel } from "../../src/runner/git.ts";
+import { approveRepo, normalizePath, readConfig } from "../../src/runner/repos.ts";
 import { runReview } from "../../src/runner/review.ts";
 
 const made: string[] = [];
@@ -17,6 +17,7 @@ export function tmp(prefix = "orbit-t-"): string {
 }
 
 export function cleanupAll(): void {
+  cardScenarios.clear();
   for (const d of made.splice(0)) rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
 
@@ -185,8 +186,38 @@ export type CardScenarioOpts = {
   policy?: boolean;
 };
 
+type CardScenario = { dir: string; home: string; base: string; head: string };
+const cardScenarios = new Map<string, Promise<CardScenario>>();
+
+/**
+ * main/base·feat/head·검사·가짜 리뷰까지 같은 준비는 파일 안에서 한 번만 한다.
+ * 원본은 시험에 내주지 않는다. 저장소(.git 포함)와 home 을 매번 복사해 변경·카드·정책·기록이 서로 섞이지 않게 한다.
+ * basename 도 보존해 영수증의 저장소 신원(rootCommit + localName)을 유지한다. 설정의 승인 경로만 사본으로 옮긴다.
+ */
+export async function cardScenario(o: CardScenarioOpts = {}): Promise<CardScenario> {
+  const key = JSON.stringify({ check: o.check ?? "pass", review: o.review ?? "none", policy: o.policy !== false });
+  let pending = cardScenarios.get(key);
+  if (pending === undefined) {
+    pending = makeCardScenario(o);
+    cardScenarios.set(key, pending);
+  }
+  const template = await pending;
+  const dir = join(tmp("orbit-scenario-"), basename(template.dir));
+  const home = tmp("orbit-home-");
+  cpSync(template.dir, dir, { recursive: true });
+  cpSync(template.home, home, { recursive: true });
+  const config = readConfig(home);
+  // approveRepo 와 같은 Git 경로·정규화로 junction 을 거친 원본 승인도 찾아 옮긴다.
+  const sourcePath = normalizePath(toplevel(template.dir));
+  const approval = config.repos.find((repo) => normalizePath(repo.path) === sourcePath);
+  if (approval === undefined) throw new Error("사본으로 옮길 저장소 승인 항목을 찾지 못했다");
+  approval.path = toplevel(dir);
+  writeFileSync(join(home, "config.json"), `${JSON.stringify(config, null, 2)}\n`);
+  return { dir, home, base: template.base, head: template.head };
+}
+
 /** main 에 정책이 든 base, feat 브랜치에 head 한 커밋. 저장소는 승인돼 있다. */
-export async function cardScenario(o: CardScenarioOpts = {}): Promise<{ dir: string; home: string; base: string; head: string }> {
+async function makeCardScenario(o: CardScenarioOpts): Promise<CardScenario> {
   const withPolicy = o.policy !== false;
   const check = o.check ?? "pass";
   const files = withPolicy ? projectFiles(check === "fail" ? tapScript({ pass: 2, fail: 1 }, 1) : tapScript({ pass: 3 })) : { "README.md": "readme\n" };

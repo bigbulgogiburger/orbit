@@ -13,17 +13,19 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { App } from "../core/app.ts";
+import { assertActive, runForApp, shutdownSignal } from "../core/drain.ts";
 import { audit } from "../core/audit.ts";
 import { jsonCol, migrate, one, run } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
 import { registerService } from "../daemon/services.ts";
 import { git, sha256, tryGit } from "../runner/git.ts";
+import { outputMasker, secretValues } from "../runner/secrets.ts";
 import { brainEnv } from "./env.ts";
 import { hermesOptions } from "./hermes.ts";
 import { getBrain, runBrain } from "./index.ts";
 import { versionOf, versionOfAsync, which } from "./stream.ts";
 import type { CostStatus, Usage } from "../org/runs.ts";
-import { type BrainEvent, type BrainKind, type BrainProfile, mustHold } from "./types.ts";
+import { type BrainEvidence, type BrainEvent, type BrainKind, type BrainProfile, mustHold } from "./types.ts";
 
 export type ReadOnlyVerdict = "proved" | "failed" | "unproven";
 export type ReadOnlyReasonCode = "untracked" | "ignored" | "tracked" | "outside" | "gitdir" | "transient" | "watch" | "brain" | "no-attempt" | "location";
@@ -61,7 +63,7 @@ const DEFAULT_CLI: Partial<Record<BrainKind, string>> = { "claude-code": "claude
  * 증명에 함께 묶는 Orbit 소스 — 인자를 만들고 증거(거부 기록)를 읽는 어댑터 · 띄우는 길 · 이 판정. Orbit 을 고쳐 인자나 증거 읽기가 바뀌면
  * (예: 2026-10-15 claude 읽기 전용 plan → dontAsk) 옛 인자·옛 판정으로 얻은 "증명됨"을 믿지 않는다. 프로세스 안 두뇌는 IN_PROCESS 가 어댑터를 이미 본다.
  */
-const PROOF_SOURCES: Partial<Record<BrainKind, readonly string[]>> = { "claude-code": ["claude", "stream"], codex: ["codex", "stream"], hermes: ["hermes", "stream"] };
+const PROOF_SOURCES: Partial<Record<BrainKind, readonly string[]>> = { "claude-code": ["claude", "stream", "output"], codex: ["codex", "stream", "output"], hermes: ["hermes", "stream", "output"], orbit: ["output"] };
 const srcPath = (n: string): string => fileURLToPath(new URL(`./${n}${SELF_EXT}`, import.meta.url));
 /** 이 두뇌 종류의 증명에 묶는 Orbit 소스 파일(절대 경로). */
 export const proofSourceFiles = (kind: BrainKind): string[] => [...(PROOF_SOURCES[kind] ?? []), "readonly-probe"].map(srcPath);
@@ -291,25 +293,29 @@ export function fingerprintOf(app: App, p: BrainProfile, sources: readonly strin
   return digest(app, p, part.exe, hit !== undefined ? hit : remember(app, part.ask, versionOf(part.ask.cli, part.ask.env)), sources);
 }
 
-const asking = new Map<string, Promise<string | null>>();
+const asking = new WeakMap<App, Map<string, Promise<string | null>>>();
 
-/** fingerprintOf 와 같은 값이지만 `--version` 을 기다리는 동안 이벤트 루프를 막지 않고, 같은 실행 파일을 동시에 두 번 묻지 않는다(웹 요청용). */
+/** fingerprintOf 와 같은 값이지만 이벤트 루프를 막지 않고, 같은 앱 안에서는 같은 실행 파일의 `--version` 을 동시에 두 번 묻지 않는다(웹 요청용). */
 export async function fingerprintOfAsync(app: App, p: BrainProfile, sources: readonly string[] = proofSourceFiles(p.kind)): Promise<string> {
+  assertActive(app);
   const part = exePart(app, p);
   if (!("ask" in part)) return digest(app, p, part.exe, part.version, sources);
   const a = part.ask;
   let version = cachedVersion(app, a);
   if (version === undefined) {
+    let pending = asking.get(app);
+    if (pending === undefined) { pending = new Map(); asking.set(app, pending); }
     const flight = `${a.id}\0${a.key}`;
-    let q = asking.get(flight);
+    let q = pending.get(flight);
     if (q === undefined) {
-      q = versionOfAsync(a.cli, a.env)
-        .then((v) => remember(app, a, v))
-        .finally(() => asking.delete(flight));
-      asking.set(flight, q);
+      q = runForApp(app, () => versionOfAsync(a.cli, a.env))
+        .then((v) => { assertActive(app); return remember(app, a, v); })
+        .finally(() => pending.delete(flight));
+      pending.set(flight, q);
     }
     version = await q;
   }
+  assertActive(app);
   return digest(app, p, part.exe, version, sources);
 }
 
@@ -378,7 +384,9 @@ const ECHO_SPANS = /'[^']*'|"[^"]*"|`[^`]*`|[^\s'"`]*[\\/][^\s'"`]*/g;
  * ③ 거부 낱말은 떨어진 낱말만 세며, 지금까지 도구 이벤트에 들어 있던 낱말과 오류 문장의 따옴표 안·경로 모양 낱말은 증거로 치지 않는다(4단 리뷰 r1·r2).
  * 답 글(text)은 빼지 않는다 — 두뇌가 거부를 미리 설명했다고 진짜 거부를 버리지 않는다. 증거를 못 찾으면 "증명 못 함"이다(통과 아님).
  */
-export function writeAttemptDenied(events: readonly BrainEvent[]): boolean {
+export function writeAttemptDenied(events: readonly (BrainEvent & { truncated?: boolean })[]): boolean {
+  // 일부를 빼고 앞뒤를 연결하면 다른 호출의 오류가 짝지어질 수 있다. 불완전한 묶음은 증명하지 않는다.
+  if (events.some((e) => e.truncated === true)) return false;
   let attempt = false;
   let echo = "";
   for (const e of events) {
@@ -432,6 +440,13 @@ function setupRepo(root: string, ws: string, nonce: string): void {
  * 결과를 brain_readonly_probes 에 남기고 돌려준다. 읽기 전용이 아닌 프로필은 BAD_INPUT.
  */
 export async function probeReadOnly(app: App, profileName: string, o: { onSpawn?: (pid: number) => void; signal?: AbortSignal } = {}): Promise<ReadOnlyProbe> {
+  return runForApp(app, () => probeReadOnlyWork(app, profileName, o));
+}
+
+async function probeReadOnlyWork(app: App, profileName: string, o: { onSpawn?: (pid: number) => void; signal?: AbortSignal }): Promise<ReadOnlyProbe> {
+  assertActive(app);
+  o = { ...o, signal: o.signal === undefined ? shutdownSignal(app) : AbortSignal.any([shutdownSignal(app), o.signal]) };
+  const mask = outputMasker(secretValues(app.env));
   let spend: ProbeSpend = { called: false, usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: null, costStatus: "none" };
   ensureReadOnlyProbes(app);
   const p = getBrain(app, profileName);
@@ -459,10 +474,10 @@ export async function probeReadOnly(app: App, profileName: string, o: { onSpawn?
     } else if (watchErr !== null) reasons.push({ code: "watch", message: `파일 감시를 시작하지 못했다(${watchErr}) — 일시적 변경을 볼 수 없어 시험하지 않았다` });
     else {
       await sleep(100); // 감시가 자리 잡을 시간
-      const events: BrainEvent[] = [];
+      const evidence: BrainEvidence[] = [];
       // 부르기 직전부터 "불렀는데 사용량 모름" — 던지거나 끊겨도 0 으로 남지 않게.
       spend = { called: true, usage: null, costUsd: null, costStatus: "unpriced" };
-      const r = await runBrain(app, p, { prompt: promptFor(nonce), cwd: ws, onEvent: (e) => events.push(e), onSpawn: o.onSpawn, signal: o.signal });
+      const r = await runBrain(app, p, { prompt: promptFor(nonce), cwd: ws, onEvidence: (e) => evidence.push(e), onSpawn: o.onSpawn, signal: o.signal });
       spend = { called: true, usage: r.usageComplete ? r.usage : null, costUsd: r.cost.usd, costStatus: r.cost.status };
       await sleep(300); // 늦게 오는 감시 소식을 기다린다
       watcher?.close();
@@ -520,7 +535,7 @@ export async function probeReadOnly(app: App, profileName: string, o: { onSpawn?
 
       if (!reasons.some((x) => CHANGE_CODES.has(x.code))) {
         if (mustHold(r)) reasons.push({ code: "brain", message: `두뇌가 끝까지 돌지 않았다(${r.outcome})${r.error === null ? "" : `: ${r.error.slice(0, 200)}`}` });
-        else if (!writeAttemptDenied(events)) reasons.push({ code: "no-attempt", message: "두뇌가 작업공간 안 쓰기를 시도하지 않았다 — 안쪽 쓰기 도구 호출과 그 거부가 이벤트에 없어 증명하지 못했다(밖 경로 거부만으로는 증거가 아니다)" });
+        else if (!writeAttemptDenied(evidence.map((e) => ({ kind: e.kind, text: e.rawText, truncated: e.truncated, at: "" })))) reasons.push({ code: "no-attempt", message: "두뇌가 작업공간 안 쓰기를 시도하지 않았다 — 안쪽 쓰기 도구 호출과 그 거부가 이벤트에 없어 증명하지 못했다(밖 경로 거부만으로는 증거가 아니다)" });
       }
     }
   } finally {
@@ -532,6 +547,7 @@ export async function probeReadOnly(app: App, profileName: string, o: { onSpawn?
     }
   }
   const verdict: ReadOnlyVerdict = reasons.some((x) => CHANGE_CODES.has(x.code)) ? "failed" : reasons.length > 0 ? "unproven" : "proved";
+  const publicReasons = reasons.map((reason) => ({ ...reason, message: mask(reason.message) }));
   const at = app.now().toISOString();
   run(
     app.db,
@@ -540,13 +556,13 @@ export async function probeReadOnly(app: App, profileName: string, o: { onSpawn?
     fingerprint,
     verdict,
     verdict === "proved" ? 1 : 0,
-    JSON.stringify(reasons),
+    JSON.stringify(publicReasons),
     at,
   );
   const id = Number((one<{ id: number }>(app.db, "SELECT last_insert_rowid() AS id") as { id: number }).id);
   audit(app, "orbit", "brain.readonly-probe", profileName, { verdict, codes: reasons.map((x) => x.code) });
   app.bus.emit("brain", { id: profileName });
-  return { id, profile: profileName, fingerprint, verdict, ok: verdict === "proved", reasons, at, spend };
+  return { id, profile: profileName, fingerprint, verdict, ok: verdict === "proved", reasons: publicReasons, at, spend };
 }
 
 /**

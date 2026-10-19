@@ -3,8 +3,10 @@
 // item 의 error 는 설정 경고 같은 비치명 알림이다 — 실패는 turn.failed·최상위 error 로만 본다. 비용 필드가 없어 "unpriced".
 // 명령 실행 항목(command_execution)의 실패·출력은 모델이 고른 명령이 만든 글이라 읽기 전용 거부의 증거로 쓰지 않는다(readOnlyPatchDenials 만).
 // 사용자 설정의 MCP 서버·앱(ChatGPT 에 연결한 계정)·플러그인·브라우저·컴퓨터 제어는 두뇌에 싣지 않는다(codexIsolation) — 샌드박스 밖에서 사용자 계정으로 돈다(#41).
-import { brainEnv, maskFor } from "./env.ts";
+import { brainEnv } from "./env.ts";
+import { maskSecrets, secretValues } from "../runner/secrets.ts";
 import { runStream, versionOfAsync, which } from "./stream.ts";
+import { brainEvents, brainOutput, publicBrainProbe, publicBrainRun } from "./output.ts";
 import type { BrainAdapter } from "./registry.ts";
 import { type BrainEvent, type BrainProbe, type BrainRun, type WindowsSandbox, emptyRun } from "./types.ts";
 
@@ -42,6 +44,8 @@ export function codexSandboxFailure(value: unknown, mask: (s: string) => string,
 }
 
 export function parseCodexLine(line: string, acc: Acc, emit: (e: BrainEvent) => void, mask: (s: string) => string = (s) => s): void {
+  const send = emit;
+  emit = (e) => send({ ...e, text: mask(e.text) });
   const o = JSON.parse(line) as Record<string, unknown>;
   acc.events++;
   const at = new Date().toISOString();
@@ -59,8 +63,8 @@ export function parseCodexLine(line: string, acc: Acc, emit: (e: BrainEvent) => 
       }
       if (item?.type === "agent_message" && typeof item.text === "string") {
         acc.lastText = item.text;
-        emit({ kind: "text", text: item.text.slice(0, 2000), at });
-      } else if (item?.type === "error") emit({ kind: "other", text: `경고: ${String(item.message ?? "").slice(0, 300)}`, at });
+        emit({ kind: "text", text: mask(item.text).slice(0, 2000), at });
+      } else if (item?.type === "error") emit({ kind: "other", text: mask(`경고: ${String(item.message ?? "")}`).slice(0, 304), at });
       else emit({ kind: "tool", text: String(item?.type ?? "item"), at });
       break;
     }
@@ -71,11 +75,11 @@ export function parseCodexLine(line: string, acc: Acc, emit: (e: BrainEvent) => 
       break;
     case "turn.failed":
       acc.failed = String((o.error as { message?: string } | undefined)?.message ?? "turn.failed");
-      emit({ kind: "error", text: acc.failed.slice(0, 500), at });
+      emit({ kind: "error", text: mask(acc.failed).slice(0, 500), at });
       break;
     case "error":
       acc.failed = String(o.message ?? "error");
-      emit({ kind: "error", text: acc.failed.slice(0, 500), at });
+      emit({ kind: "error", text: mask(acc.failed).slice(0, 500), at });
       break;
     default:
       emit({ kind: "other", text: String(o.type ?? "?"), at });
@@ -193,14 +197,15 @@ export async function codexIsolation(cli: string, cwd: string, env: Record<strin
 
 export const codexAdapter: BrainAdapter = {
   kind: "codex",
-  async run(p, task, env): Promise<BrainRun> {
+  run: publicBrainRun(async (p, task, env): Promise<BrainRun> => {
     const cli = p.cli ?? "codex";
-    const mask = maskFor(env);
+    const secrets = secretValues(env);
+    const mask = (s: string): string => maskSecrets(s, secrets);
     const childEnv = brainEnv(env, p);
     const iso = await codexIsolation(cli, task.cwd, childEnv, task.signal);
     if ("hold" in iso) return { ...emptyRun("unavailable", iso.hold), providerStopped: true };
     const acc: Acc = { session: null, lastText: "", completed: false, failed: null, usage: null, events: 0 };
-    let raw = "";
+    const output = brainOutput(secrets);
     const r = await runStream({
       cli,
       args: [...iso.args, ...codexArgs(p)],
@@ -211,18 +216,20 @@ export const codexAdapter: BrainAdapter = {
       inactivitySec: p.inactivitySec,
       signal: task.signal,
       onSpawn: task.onSpawn,
+      onOutput: output.onOutput,
       onLine: (l) => {
-        if (raw.length < 2_000_000) raw += `${l}\n`;
         parseCodexLine(l, acc, (e) => task.onEvent?.(e), mask);
       },
     });
-    const log = mask(`${raw}\n--- stderr ---\n${r.stderr}`);
-    if (!r.started) return emptyRun("unavailable", `codex 를 실행하지 못했다: ${mask(r.stderr).slice(0, 300)}`, log);
+    const log = output.log(r);
+    const stderr = output.stderr(r);
+    if (!r.started) return emptyRun("unavailable", mask(`codex 를 실행하지 못했다: ${stderr}`).slice(0, 340), log);
     // 샌드박스가 막은 패치는 JSONL 에 없으니 끝난 뒤 stderr 로그에서 찾아 도구·오류 이벤트 한 쌍씩 낸다(오류 문장은 Orbit 이 쓴다).
-    for (let i = readOnlyPatchDenials(r.stderr); i > 0; i--) {
+    const denied = brainEvents(task.onEvent, mask, task.onEvidence);
+    for (let i = r.stderrTruncated ? 0 : readOnlyPatchDenials(r.stderr); i > 0; i--) {
       const at = new Date().toISOString();
-      task.onEvent?.({ kind: "tool", text: "apply_patch", at });
-      task.onEvent?.({ kind: "error", text: "apply_patch: 거부 — codex 읽기 전용 샌드박스가 패치를 막았다(writing is blocked by read-only sandbox)", at });
+      denied({ kind: "tool", text: "apply_patch", at });
+      denied({ kind: "error", text: "apply_patch: 거부 — codex 읽기 전용 샌드박스가 패치를 막았다(writing is blocked by read-only sandbox)", at });
     }
     const u = acc.usage;
     // codex 의 input_tokens 는 캐시분을 포함하고 output_tokens 는 추론분을 포함한다 — Usage 의미(in=캐시 아닌 입력, out=추론 포함 출력)에 맞춰 겹치지 않게 센다.
@@ -232,11 +239,12 @@ export const codexAdapter: BrainAdapter = {
         : acc.failed !== null || acc.sandboxFailure !== undefined ? "failed"
           : acc.completed ? (r.exitCode === 0 ? "completed" : "failed")
             : r.exitCode === 0 ? "unparseable" : "crash";
+    task.onFinalText?.(acc.lastText);
     return {
       outcome,
       exitCode: r.exitCode,
       signal: r.signal,
-      finalText: acc.lastText,
+      finalText: mask(acc.lastText),
       events: acc.events,
       usage,
       usageComplete: usage !== null,
@@ -244,17 +252,18 @@ export const codexAdapter: BrainAdapter = {
       providerStopped: r.closed && r.treeStopped ? true : "unknown",
       sessionKey: acc.session,
       model: p.model,
-      error: outcome === "completed" ? null : mask(acc.failed ?? acc.sandboxFailure ?? (mask(r.stderr).slice(-500) || `끝남: ${r.ended}`)).slice(0, 500),
+      error: outcome === "completed" ? null : mask(acc.failed ?? acc.sandboxFailure ?? (stderr.slice(-500) || `끝남: ${r.ended}`)).slice(0, 500),
       log,
     };
-  },
-  async probe(p, env): Promise<BrainProbe> {
+  }),
+  probe: publicBrainProbe(async (p, env): Promise<BrainProbe> => {
+    const secrets = secretValues(env);
     const childEnv = brainEnv(env, p);
     const cli = p.cli ?? "codex";
     const at = new Date().toISOString();
     const path = which(cli, childEnv);
     if (path === null) return { status: "fail", checks: [{ code: "NOT_INSTALLED", level: "error", message: `${cli} 를 PATH 에서 찾지 못했다 (설치: npm i -g @openai/codex)` }], version: null, at };
-    const version = await versionOfAsync(cli, childEnv); // 웹 요청(확인 시험·검진 단추) 안에서도 이벤트 루프를 막지 않게(#42 Codex r2)
+    const version = await versionOfAsync(cli, childEnv, (s) => maskSecrets(s, secrets));
     // 찾기는 했는데 --version 이 실패하면 띄워도 같은 식으로 실패한다(예: 지워진 cli.js 를 부르는 낡은 .cmd 래퍼 — 2026-10-15 실측). 통과로 보지 않는다.
     if (version === null)
       return { status: "fail", checks: [{ code: "NOT_RUNNABLE", level: "error", message: `${path} 를 찾았지만 \`--version\` 이 실패했다 — 고장 난 래퍼일 수 있다. 그 파일을 고치거나, 프로필 cli 에 codex 실행 파일의 절대 경로를 적으세요` }], version: null, at };
@@ -269,5 +278,5 @@ export const codexAdapter: BrainAdapter = {
       version,
       at,
     };
-  },
+  }),
 };

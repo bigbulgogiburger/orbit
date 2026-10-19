@@ -2,6 +2,7 @@
 // 다른 프로세스(데몬과 CLI)끼리는 DB 의 틱 잠금(주인 bootId·pid)으로 하나만 돈다. 놓친 틱은 몰아서 다시 돌리지 않는다.
 import type { App } from "../core/app.ts";
 import { tx } from "../core/db.ts";
+import { runForApp, shuttingDown } from "../core/drain.ts";
 import { pidAlive } from "../org/runs.ts";
 import { type TickReport, reconcile } from "./reconcile.ts";
 import { deleteMeta, getMeta, setMeta } from "./store.ts";
@@ -37,6 +38,7 @@ export const tickRunning = (app: App): boolean => inflight.has(app);
 
 /** 한 틱을 돈다. 앞 틱이 도는 중이면(이 프로세스든 다른 프로세스든) 돌지 않고 busy 를 돌려준다. */
 export async function tick(app: App, now?: Date): Promise<TickOutcome> {
+  if (shuttingDown(app)) return { ok: false, busy: true, reason: "데몬이 종료 중이다" };
   if (inflight.has(app)) return { ok: false, busy: true, reason: "앞 틱이 아직 돈다" };
   let got: boolean;
   try {
@@ -45,7 +47,7 @@ export async function tick(app: App, now?: Date): Promise<TickOutcome> {
     return { ok: false, busy: true, reason: `틱 잠금을 잡지 못했다: ${(e as Error).message}` };
   }
   if (!got) return { ok: false, busy: true, reason: "다른 실행(데몬·CLI)의 틱이 돈다" };
-  const p = reconcile(app, now).finally(() => {
+  const p = runForApp(app, () => reconcile(app, now)).finally(() => {
     inflight.delete(app);
     try {
       release(app);

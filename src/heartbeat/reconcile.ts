@@ -21,7 +21,7 @@ import { estopState } from "./estop.ts";
 import { STUCK_HOLD, raiseStuck } from "./gates.ts";
 import "./gates.ts";
 import { type CheckOut, ROUTINE_LABEL, type Routine, advanceRoutine, customCheck, depsCheck, docsCheck, dueRoutines, getRoutine, recordRoutineResult, routineTarget, secretsCheck } from "./routines.ts";
-import { maskSecrets, secretValues } from "../runner/secrets.ts";
+import { outputMasker, secretValues } from "../runner/secrets.ts";
 import {
   type Trigger,
   type Wake,
@@ -529,7 +529,7 @@ async function doRoutine(app: App, w: Wake): Promise<Done> {
 }
 
 /** 실패·점검 글에서 토큰 모양과 이 PC 의 비밀 값을 가린다(기록·알림으로 나가는 글). */
-const hideSecrets = (app: App, s: string): string => maskSecrets(s, secretValues(app.env));
+const hideSecrets = (app: App, s: string): string => outputMasker(secretValues(app.env))(s);
 
 function strikeProject(app: App, projectId: string, agentId: string | null, reason: string, atLeast = 0): void {
   const s = addStrike(app, projectId, reason);

@@ -10,6 +10,7 @@ import { ensureBrains } from "../brains/index.ts";
 import { type App, makeApp } from "../core/app.ts";
 import { ensureAudit, audit } from "../core/audit.ts";
 import { openDb } from "../core/db.ts";
+import { beginShutdown, drain, drainBackground, finishShutdown } from "../core/drain.ts";
 import { ensureRuns, reapRuns } from "../org/runs.ts";
 import { ensureOrg } from "../org/schema.ts";
 import { ensureNotify } from "../notify/notify.ts";
@@ -202,16 +203,25 @@ export async function startDaemon(o: { home: string; env?: NodeJS.ProcessEnv; po
   async function stop(why: string): Promise<void> {
     if (stopping) return stopped;
     stopping = true;
+    beginShutdown(app);
+    // 서비스가 멈추기를 기다리는 동안에도 새 웹 요청은 바로 503 으로 막는다.
+    const webClosed = web.close();
+    const backgroundClosed = drainBackground(app);
     clearInterval(watch);
     log(`[orbit] 내려간다 — ${why}`);
+    const serviceStops = new Map<Promise<void>, string>();
     for (const s of stops.reverse()) {
       try {
-        await s.stop();
+        const finished = Promise.resolve(s.stop()).catch((e: unknown) => {
+          log(`[orbit] 서비스 ${s.name} 를 끄다 오류: ${(e as Error).message}`);
+        });
+        serviceStops.set(finished, `service/${s.name}`);
+        void finished.then(() => serviceStops.delete(finished));
       } catch (e) {
         log(`[orbit] 서비스 ${s.name} 를 끄다 오류: ${(e as Error).message}`);
       }
     }
-    await web.close();
+    await Promise.all([webClosed, backgroundClosed, drain(serviceStops, "services")]);
     try {
       audit(app, "system", "daemon.down", app.bootId, { why });
     } catch {
@@ -220,6 +230,7 @@ export async function startDaemon(o: { home: string; env?: NodeJS.ProcessEnv; po
     const cur = readDaemonFile(home);
     if (cur?.bootId === app.bootId) rmSync(join(home, DAEMON_FILE), { force: true });
     rmSync(join(home, STOP_FILE), { force: true });
+    finishShutdown(app);
     app.db.close();
     seat.release();
     done();

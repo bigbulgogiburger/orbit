@@ -326,3 +326,28 @@ test("reject: 사람이 아닌 요청(trigger auto — 비대화형 CLI·두뇌�
     autoGate.block = false;
   }
 });
+
+
+test("reject: ORB95 r6 A summary prompt masks partial source text before another model receives it", async () => {
+  const secret = "orb95_check_0123456789abcdefghijklmnopqrstuvwxyz_suffix", part = "456789abcdefghijklmnopqr";
+  const w = await world({ ...ENV, ORBIT_TEST_TOKEN: secret });
+  brain(w.app, "r6-summary", { scenario: "ok", reply: SKILL });
+  const d = delegated(w, "r6-summary", { workBody: part, summary: part });
+  const result = await requestSkillProposal(w.app, d.id, "person:owner");
+  assert.equal(result.outcome, "proposed");
+  const prompt = seen.at(-1)?.prompt ?? "";
+  assert.ok(prompt.length > 0);
+  assert.equal(prompt.includes(part), false);
+  assert.ok(prompt.includes("***"));
+});
+
+for (const whole of [false, true]) test(`reject: ORB95 r6 summary final raw validation ${whole ? "rejects a whole secret" : "allows an ordinary fragment"} before masked storage`, async () => {
+  const secret = "orb95_check_0123456789abcdefghijklmnopqrstuvwxyz_suffix", part = "456789abcdefghijklmnopqr";
+  const w = await world({ ...ENV, ORBIT_TEST_TOKEN: secret });
+  brain(w.app, "r6-final", { scenario: "ok", reply: `---json\n{"name":"r6-final","description":"normal"}\n---\n${whole ? secret : part}\n` });
+  const d = delegated(w, "r6-final");
+  const r = await requestSkillProposal(w.app, d.id, "person:owner");
+  assert.equal(r.outcome, whole ? "failed" : "proposed");
+  if (whole) assert.equal(getRun(w.app, String(r.runId)).outcome, "skill-rejected");
+  assert.equal(JSON.stringify(listSkills(w.app)).includes(part), false);
+});

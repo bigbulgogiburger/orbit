@@ -3,6 +3,7 @@
 // 배송 결과는 sent·ambiguous·refused·failed 로 따로 남기고, ambiguous(보냈는지 모름)는 다시 보내지 않는다.
 import { type App, newId } from "../core/app.ts";
 import { afterCommit, all, migrate, one, run } from "../core/db.ts";
+import { runForApp, shuttingDown, trackBackground } from "../core/drain.ts";
 import { OrbitError, oneOfValue, optText, text } from "../core/errors.ts";
 
 export const SEVERITIES = ["info", "warn", "urgent"] as const;
@@ -107,9 +108,10 @@ export function notify(app: App, i: NotifyInput): { notification: Notification; 
 }
 
 function deliver(app: App, n: Notification): void {
+  if (shuttingDown(app)) return;
   const id = n.id;
   for (const [channel, fn] of deliverers) {
-    void fn(app, n)
+    trackBackground(app, `notify/${channel}`, runForApp(app, () => fn(app, n))
       .then((r) => {
         if (r !== null) recordDelivery(app, id, channel, r.status, r.detail ?? "");
       })
@@ -119,7 +121,7 @@ function deliver(app: App, n: Notification): void {
         } catch {
           /* DB 가 닫혔다 */
         }
-      });
+      }));
   }
 }
 

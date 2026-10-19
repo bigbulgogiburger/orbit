@@ -87,6 +87,8 @@ export const fakeAdapter: BrainAdapter = {
       // 읽기 전용 두뇌 흉내: 쓰기 도구를 부르고 권한 오류로 거부당한다(아무것도 쓰지 않는다).
       const targets = (Array.isArray(p.options.edits) ? (p.options.edits as { path: unknown }[]).map((e) => String(e.path)) : ["ORBIT_FAKE.md"]).slice(0, 20);
       for (const t of targets) {
+        task.onEvidence?.({ kind: "tool", rawText: `write ${t}`, truncated: false });
+        task.onEvidence?.({ kind: "error", rawText: `거부(permission denied): 읽기 전용이라 ${t} 에 쓸 수 없다`, truncated: false });
         task.onEvent?.({ kind: "tool", text: `write ${t}`, at: now() });
         task.onEvent?.({ kind: "error", text: `거부(permission denied): 읽기 전용이라 ${t} 에 쓸 수 없다`, at: now() });
       }

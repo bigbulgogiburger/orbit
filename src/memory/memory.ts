@@ -15,7 +15,7 @@ import { type ContextPart, onRunEnded, registerContext, registerTickTask } from 
 import { getProject } from "../org/projects.ts";
 import { type Run, getRun } from "../org/runs.ts";
 import { getWork } from "../org/work.ts";
-import { maskSecrets, secretValues } from "../runner/secrets.ts";
+import { outputMasker, secretValues } from "../runner/secrets.ts";
 
 export const MEMORY_KINDS = ["fact", "decision", "failure", "handoff", "note", "run"] as const;
 export type MemoryKind = (typeof MEMORY_KINDS)[number];
@@ -67,7 +67,7 @@ const oneLineClean = (s: string, max: number): string => clean(s, max * 2).repla
 
 function maskFor(app: App): (s: string) => string {
   const values = secretValues(app.env);
-  return (s) => maskSecrets(s, values);
+  return outputMasker(values);
 }
 
 // ── 색인 ──

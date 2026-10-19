@@ -3,8 +3,10 @@
 // 두 함수는 DB 를 쓰지 않는다(설정 폴더·시계·git·파일만) — 머지 게이트의 "이 프로젝트의 저장소인가"는 여기서 DB 를 읽어 projectRepos 로 넘긴다.
 // 효력 경로(접수·적용·병합·사람 검토)는 일꾼을 쓰지 않고 지금처럼 새로 읽는다. 일꾼을 못 띄우거나 일꾼이 죽으면 같은 계산을 여기서 그대로 한다(결과는 같다).
 import { availableParallelism } from "node:os";
+import { AsyncResource } from "node:async_hooks";
 import { Worker } from "node:worker_threads";
 import type { App } from "../core/app.ts";
+import { assertActive, shutdownSignal } from "../core/drain.ts";
 import { type ErrorCode, OrbitError } from "../core/errors.ts";
 import { type GateRequest, type GateResult, mergeGate } from "../merge/gate.ts";
 import { getProject } from "../org/projects.ts";
@@ -29,7 +31,7 @@ const SIZE = Math.max(1, Math.min(4, availableParallelism() - 2));
 const WORKER = new URL(`./offload-worker${import.meta.url.endsWith(".ts") ? ".ts" : ".js"}`, import.meta.url);
 
 type Slot = { w: Worker; busy: number; dead: boolean; answered: boolean };
-type Wait = { slot: Slot; task: Task; app: App; ok: (v: unknown) => void; bad: (e: Error) => void };
+type Wait = { slot: Slot; finish: (reply?: Reply) => void; off: () => void };
 const pool: Slot[] = [];
 const waiting = new Map<number, Wait>();
 let seq = 0;
@@ -70,6 +72,7 @@ export function revive(r: Extract<Reply, { ok: false }>): Error {
 }
 
 function settle(w: Wait): void {
+  w.off();
   w.slot.busy--;
   if (w.slot.busy === 0) w.slot.w.unref();
 }
@@ -91,8 +94,7 @@ function spawnSlot(): Slot | null {
     settle(x);
     s.answered = true;
     crashes = 0;
-    if (r.ok) x.ok(r.value);
-    else x.bad(revive(r));
+    x.finish(r);
   });
   const down = (): void => {
     if (s.dead) return;
@@ -102,11 +104,8 @@ function spawnSlot(): Slot | null {
     for (const [id, x] of [...waiting]) {
       if (x.slot !== s) continue;
       waiting.delete(id);
-      try {
-        x.ok(inline(x.app, x.task));
-      } catch (e) {
-        x.bad(e as Error);
-      }
+      settle(x);
+      x.finish();
     }
   };
   w.on("error", down);
@@ -124,11 +123,35 @@ function pick(): Slot | null {
 }
 
 function run<T>(app: App, j: Job): Promise<T> {
+  assertActive(app);
   const s = offloadEnabled() ? pick() : null;
   if (s === null) return new Promise((ok) => ok(inline(app, j) as T));
   const task: Task = { ...j, id: ++seq, home: app.home, nowMs: app.now().getTime() };
   return new Promise<T>((ok, bad) => {
-    waiting.set(task.id, { slot: s, task, app, ok: ok as (v: unknown) => void, bad });
+    const signal = shutdownSignal(app);
+    const abort = (): void => {
+      const x = waiting.get(task.id);
+      if (x === undefined) return;
+      waiting.delete(task.id);
+      settle(x);
+      // 중단한 계산은 inline 으로 다시 실행하지 않는다. 같은 앱의 마지막 일이 빠지면 worker 도 끝낸다.
+      if (s.busy === 0) {
+        s.dead = true;
+        // 종료 대기가 계산뿐 아니라 worker의 실제 끝도 포함하게 한다.
+        void s.w.terminate().then(() => bad(signal.reason), () => bad(signal.reason));
+      } else bad(signal.reason);
+    };
+    // 공용 worker의 리스너 문맥이 아니라 이 일을 제출한 호출의 ALS 문맥에서 복구·응답한다.
+    const finish = AsyncResource.bind((reply?: Reply): void => {
+      try {
+        assertActive(app);
+        if (reply === undefined) ok(inline(app, task) as T);
+        else if (reply.ok) ok(reply.value as T);
+        else bad(revive(reply));
+      } catch (e) { bad(e as Error); }
+    });
+    waiting.set(task.id, { slot: s, finish, off: () => signal.removeEventListener("abort", abort) });
+    signal.addEventListener("abort", abort, { once: true });
     s.busy++;
     s.w.ref();
     s.w.postMessage(task);

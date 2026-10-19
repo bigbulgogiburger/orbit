@@ -5,10 +5,11 @@
 // API 오류 4xx → failed(auth·bad_request), 5xx·429·연결 오류 → failed(transient). 중단(AbortSignal) → cancelled — 우리 프로세스 안이라 멈춤을 확인할 수 있다.
 // 주소: https 기본. 이 PC 밖 평문 http 는 options.allowPlainHttp: true 가 있어야 부른다(core/url.ts — 키·작업 내용이 암호화 없이 나간다). 프로필은 전체 owner 만 저장한다.
 import { PLAIN_HTTP_WARNING, type PlainHttp, isLoopbackHost, plainHttpOf } from "../core/url.ts";
-import { MODEL_KEY_NAMES, maskSecrets, secretValues } from "../runner/secrets.ts";
+import { MODEL_KEY_NAMES, maskSecrets, outputMasker, secretValues } from "../runner/secrets.ts";
 import { brainEnv } from "./env.ts";
 import { type ToolContext, type ToolSpec, callTool, toolSpecs } from "./orbit-tools.ts";
 import type { BrainAdapter } from "./registry.ts";
+import { cutEvidence, publicBrainProbe } from "./output.ts";
 import { BARE_COMMAND } from "./stream.ts";
 import type { BrainEvent, BrainProbe, BrainProfile, BrainRun } from "./types.ts";
 import type { CostStatus, Usage } from "../org/runs.ts";
@@ -251,7 +252,7 @@ function stable(v: unknown): string {
 const summary = (name: string, input: unknown): string => {
   if (!isObj(input)) return name;
   const target = typeof input.path === "string" ? input.path : Array.isArray(input.argv) ? input.argv.join(" ") : typeof input.pattern === "string" ? input.pattern : "";
-  return `${name} ${target}`.trim().slice(0, 200);
+  return `${name} ${target}`;
 };
 
 /** 모델 API 응답 본문 상한 — 넘으면 읽기를 멈추고 실패로 본다(반만 읽은 답을 쓰지 않는다). */
@@ -292,31 +293,34 @@ export const orbitAdapter: BrainAdapter = {
     const c = orbitConfig(p);
     const key = "error" in c ? undefined : env[c.keyEnv];
     // 키 이름이 비밀 모양이 아니어도(예: 목록의 HF_TOKEN 은 걸리지만 다른 이름이 들어와도) 그 값은 늘 가린다.
-    const mask = (s: string): string => maskSecrets(s, [...secretValues(env), ...(key === undefined || key.length < 4 ? [] : [key])]);
-    const emit = (kind: BrainEvent["kind"], text: string): void => {
+    const values = [...secretValues(env), ...(key === undefined || key.length < 4 ? [] : [key])];
+    const mask = (s: string): string => maskSecrets(s, values);
+    const publish = outputMasker(values);
+    const emit = (kind: BrainEvent["kind"], text: string, max = Infinity, raw = cutEvidence(text, max)): void => {
+      task.onEvidence?.({ kind, ...raw });
       events++;
-      const t = mask(text);
+      const t = cutEvidence(mask(text).trim(), max).rawText;
       if (evLen < 2_000_000) {
-        evs.push(`[${kind}] ${t}`);
+        evs.push(cutEvidence(mask(`[${kind}] ${text}`), max + kind.length + 3).rawText);
         evLen += t.length + 12;
       }
-      task.onEvent?.({ kind, text: t, at: new Date().toISOString() });
+      task.onEvent?.({ kind, text: publish(t), at: new Date().toISOString() });
     };
     const end = (outcome: BrainRun["outcome"], error: string | null, o: { finalText?: string; errorFamily?: BrainRun["errorFamily"] } = {}): BrainRun => ({
       outcome,
       exitCode: null,
       signal: null,
-      finalText: mask(o.finalText ?? ""),
+      finalText: publish(o.finalText ?? ""),
       events,
       usage,
       usageComplete: usage !== null && usageComplete,
       cost: priceOf(usage, usage !== null && usageComplete, "error" in c ? null : c.rates),
       providerStopped: orphan ? "unknown" : true,
       sessionKey: null,
-      model: model ?? ("error" in c ? null : c.model),
-      error: error === null ? null : mask(error),
+      model: model === null && "error" in c ? null : publish(model ?? ("error" in c ? "" : c.model)),
+      error: error === null ? null : publish(error),
       ...(o.errorFamily === undefined ? {} : { errorFamily: o.errorFamily }),
-      log: mask(`${evs.join("\n")}\n`),
+      log: publish(`${evs.join("\n")}\n`),
     });
     if ("error" in c) return end("unavailable", `orbit 두뇌 설정이 틀렸다: ${c.error}`);
     if (key === undefined || key === "") return end("unavailable", `${c.keyEnv} 환경변수가 비어 있다 — 데몬을 띄우는 셸에 키를 두세요`);
@@ -375,7 +379,7 @@ export const orbitAdapter: BrainAdapter = {
           continue;
         }
         emit("error", `API ${status}`);
-        return end("failed", `API 오류 ${status}: ${raw.slice(0, 300)}`, { errorFamily: family(status) });
+        return end("failed", mask(`API 오류 ${status}: ${raw}`).slice(0, 320), { errorFamily: family(status) });
       }
       let data: unknown;
       try {
@@ -390,11 +394,12 @@ export const orbitAdapter: BrainAdapter = {
       if (reply.usage === null) usageComplete = false;
       else usage = usage === null ? { ...reply.usage } : { in: usage.in + reply.usage.in, out: usage.out + reply.usage.out, cacheRead: usage.cacheRead + reply.usage.cacheRead, cacheWrite: usage.cacheWrite + reply.usage.cacheWrite };
       emit("usage", `turn ${turn}`);
-      if (reply.text.trim() !== "") emit("text", reply.text.slice(0, 2000));
+      if (reply.text.trim() !== "") emit("text", reply.text, 2000);
       // 길이 상한에서 잘린 응답의 도구 호출은 인자가 덜 왔을 수 있다(예: 반만 온 write_file 내용) — 실행하지 않는다.
       if (reply.cut) return end("unparseable", reply.calls.length === 0 ? "응답이 길이 상한(maxTokens)에서 잘렸다" : "응답이 길이 상한(maxTokens)에서 잘려 도구 호출이 온전하지 않을 수 있다 — 실행하지 않았다");
       if (reply.calls.length === 0) {
         if (reply.text.trim() === "") return end("unparseable", "응답에 도구 호출도 최종 답도 없다");
+        task.onFinalText?.(reply.text);
         return end("completed", null, { finalText: reply.text });
       }
       const results: { id: string; output: string; ok: boolean }[] = [];
@@ -403,17 +408,20 @@ export const orbitAdapter: BrainAdapter = {
         streak = k === lastKey ? streak + 1 : 1;
         lastKey = k;
         if (streak >= 3) return end("failed", `반복: 같은 도구(${shownName(call.name)})를 같은 인자로 3번 연속 불렀다`);
-        emit("tool", summary(shownName(call.name), call.input));
+        emit("tool", summary(shownName(call.name), call.input), 200);
         const r = await callTool(ctx, call.name, call.input);
         if (r.orphan === true) orphan = true;
-        if (!r.ok) emit("error", `${shownName(call.name)}: ${r.output.slice(0, 300)}`);
+        if (!r.ok) {
+          const raw = cutEvidence(r.output, 300);
+          emit("error", `${shownName(call.name)}: ${r.output}`, shownName(call.name).length + 302, { ...raw, rawText: `${shownName(call.name)}: ${raw.rawText}` });
+        }
         results.push({ id: call.id, output: mask(r.output), ok: r.ok });
         if (aborted()) return end("cancelled", "중단됨");
       }
       conv.addResults(data, results);
     }
   },
-  probe(p, env): BrainProbe {
+  probe: publicBrainProbe((p, env): BrainProbe => {
     const at = new Date().toISOString();
     const c = orbitConfig(p);
     if ("error" in c) return { status: "fail", checks: [{ code: c.code ?? "CONFIG", level: "error", message: `orbit 두뇌 설정이 틀렸다: ${c.error}` }], version: null, at };
@@ -431,5 +439,5 @@ export const orbitAdapter: BrainAdapter = {
     if (c.plainHttp === "allowed") checks.push({ code: "PLAIN_HTTP", level: "warn", message: `${PLAIN_HTTP_WARNING} — 키와 작업 내용이 그대로 보인다` });
     // 평문 http 를 명시로 허용했으면 검진 결과도 warn(돌리기는 된다 — pass·warn 은 통과) — 켜진 것이 늘 보이게.
     return { status: c.plainHttp === "allowed" ? "warn" : "pass", checks, version: "orbit-1", at };
-  },
+  }),
 };

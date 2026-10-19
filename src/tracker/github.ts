@@ -6,6 +6,7 @@ import { accessSync, constants, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, isAbsolute, join } from "node:path";
 import { assertSafeArgs, killTree } from "../brains/stream.ts";
+import { workSignal } from "../core/drain.ts";
 import { childEnv } from "../runner/secrets.ts";
 import type { ExtIssue, FetchOutcome } from "./types.ts";
 
@@ -61,6 +62,8 @@ export type GhRun = { started: boolean; code: number | null; stdout: string; std
 
 /** gh 를 한 번 띄운다 — 시간 상한(넘으면 프로세스 트리 끊기)·출력 상한. stdin 을 주면 써 넣고 닫는다. */
 export function runGh(file: string, args: readonly string[], env: Record<string, string>, o: { stdin?: string; timeoutMs?: number } = {}): Promise<GhRun> {
+  const signal = workSignal();
+  if (signal?.aborted) return Promise.resolve({ started: false, code: null, stdout: "", stderr: "종료 중이라 gh 를 시작하지 않았다", timedOut: false, truncated: false });
   const win = process.platform === "win32";
   const viaShell = win && /\.(?:cmd|bat)$/i.test(file);
   return new Promise((resolve) => {
@@ -72,6 +75,7 @@ export function runGh(file: string, args: readonly string[], env: Record<string,
     const done = (r: Omit<GhRun, "stdout" | "stderr" | "truncated" | "timedOut">): void => {
       if (settled) return;
       settled = true;
+      signal?.removeEventListener("abort", onAbort);
       clearTimeout(timer);
       clearTimeout(grace);
       resolve({ ...r, stdout, stderr: stderr.slice(-8192), truncated, timedOut });
@@ -92,7 +96,8 @@ export function runGh(file: string, args: readonly string[], env: Record<string,
       return;
     }
     let grace: NodeJS.Timeout | undefined;
-    const timer = setTimeout(() => {
+    const stop = (): void => {
+      if (settled || timedOut) return;
       timedOut = true;
       const killed = killTree(child);
       grace = setTimeout(() => {
@@ -102,7 +107,11 @@ export function runGh(file: string, args: readonly string[], env: Record<string,
           done({ started: true, code: null });
         });
       }, 2000);
-    }, o.timeoutMs ?? TIMEOUT_MS);
+    };
+    const onAbort = (): void => stop();
+    const timer = setTimeout(stop, o.timeoutMs ?? TIMEOUT_MS);
+    signal?.addEventListener("abort", onAbort, { once: true });
+    if (signal?.aborted) stop();
     const take = (cur: string, d: string): string => {
       if (cur.length + d.length <= MAX_OUT) return cur + d;
       truncated = true;

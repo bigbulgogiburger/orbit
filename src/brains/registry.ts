@@ -2,11 +2,15 @@
 // 프로필 값은 화이트리스트로 검사한다(명령줄에 끼어들 수 없게). 비밀은 envAllow 에 "이름"만 적는다.
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { App } from "../core/app.ts";
+import { assertActive, cleanupForApp, runForApp, shutdownSignal } from "../core/drain.ts";
 import { audit } from "../core/audit.ts";
 import { all, jsonCol, migrate, one, run } from "../core/db.ts";
 import { OrbitError, intIn, oneOfValue, text } from "../core/errors.ts";
 import { forwardBlockReason } from "../runner/secrets.ts";
+import { brainEnv } from "./env.ts";
+import { recordCodexTrust, watchCodexTrust } from "./codex-trust.ts";
 import { BARE_COMMAND, type CommandWrap, SAFE_ARG, commandWrapScope } from "./stream.ts";
+import { publicBrainRun } from "./output.ts";
 import { BRAIN_KINDS, type BrainKind, type BrainOutcome, type BrainProbe, type BrainProfile, type BrainRun, type BrainTask, emptyRun } from "./types.ts";
 
 export type BrainAdapter = {
@@ -155,6 +159,12 @@ export async function stageForLocation(localFile: string): Promise<string> {
 
 /** 두뇌를 돌린다. 어댑터가 없거나, 최근(10분 안) 건강검진이 통과(pass·warn)하지 않았으면 unavailable(→ HOLD). */
 export async function runBrain(app: App, profile: BrainProfile, task: BrainTask): Promise<BrainRun> {
+  assertActive(app);
+  task = { ...task, signal: task.signal === undefined ? shutdownSignal(app) : AbortSignal.any([shutdownSignal(app), task.signal]) };
+  return publicBrainRun((p, t) => runBrainAtLocation(app, p, t))(profile, task, app.env);
+}
+
+async function runBrainAtLocation(app: App, profile: BrainProfile, task: BrainTask): Promise<BrainRun> {
   const a = ADAPTERS.get(profile.kind);
   if (a === undefined) return emptyRun("unavailable", `이 두뇌 종류의 어댑터가 없다: ${profile.kind}`);
   let place: LocationRun | undefined;
@@ -162,7 +172,7 @@ export async function runBrain(app: App, profile: BrainProfile, task: BrainTask)
     if (IN_PROCESS_KINDS.has(profile.kind)) return emptyRun("unavailable", `${profile.kind} 두뇌는 Orbit 안에서 돌아 실행 장소(${profile.location})를 거칠 수 없다`);
     let w: LocationRun | { hold: string };
     try {
-      w = locationWrapper === null ? { hold: `실행 장소 기능이 없어 ${profile.location} 에서 돌릴 수 없다` } : await locationWrapper(app, profile.location, task.cwd);
+      w = locationWrapper === null ? { hold: `실행 장소 기능이 없어 ${profile.location} 에서 돌릴 수 없다` } : await runForApp(app, () => locationWrapper!(app, profile.location, task.cwd));
     } catch (e) {
       w = { hold: `실행 장소를 준비하지 못했다: ${(e as Error).message}` };
     }
@@ -173,14 +183,15 @@ export async function runBrain(app: App, profile: BrainProfile, task: BrainTask)
   if (pr.status !== "pass" && pr.status !== "warn") return emptyRun("unavailable", `건강검진을 통과하지 못했다(${pr.status}) — 시스템 화면에서 두뇌를 확인하세요`);
   if (place === undefined) {
     try {
-      return await a.run(profile, task, app.env);
+      if (profile.kind === "codex") return await runForApp(app, () => watchCodexTrust(brainEnv(app.env, profile), task.cwd, () => a.run(profile, task, app.env), (notice) => recordCodexTrust(app, notice, task.runId)));
+      return await runForApp(app, () => a.run(profile, task, app.env));
     } catch (e) {
       return emptyRun("crash", `두뇌 실행 중 오류: ${(e as Error).message}`);
     }
   }
   const finishPlace = async (p: LocationRun, outcome: BrainOutcome): Promise<{ stopped: boolean; problem: string | null; note?: string | null }> => {
     try {
-      return p.finish === undefined ? { stopped: true, problem: null } : await p.finish(outcome);
+      return p.finish === undefined ? { stopped: true, problem: null } : await cleanupForApp(app, () => p.finish!(outcome));
     } catch (e) {
       return { stopped: false, problem: `실행 장소를 정리하지 못했다: ${(e as Error).message}` };
     }
@@ -189,7 +200,7 @@ export async function runBrain(app: App, profile: BrainProfile, task: BrainTask)
   if (place.start !== undefined) {
     let why: { hold: string; temporary: boolean } | null;
     try {
-      why = await place.start();
+      why = await runForApp(app, () => place!.start!());
     } catch (e) {
       why = { hold: `실행 장소(${profile.location})를 준비하지 못했다: ${(e as Error).message}`, temporary: true };
     }
@@ -209,7 +220,7 @@ export async function runBrain(app: App, profile: BrainProfile, task: BrainTask)
   const stage = place.stage ?? (async (f: string) => f);
   let r: BrainRun;
   try {
-    r = await commandWrapScope.run(counted, () => stageScope.run(stage, () => a.run(profile, task, app.env)));
+    r = await runForApp(app, () => commandWrapScope.run(counted, () => stageScope.run(stage, () => a.run(profile, task, app.env))));
   } catch (e) {
     r = emptyRun("crash", `두뇌 실행 중 오류: ${(e as Error).message}`);
   }
@@ -218,9 +229,9 @@ export async function runBrain(app: App, profile: BrainProfile, task: BrainTask)
   const log = typeof f.note === "string" && f.note !== "" ? `${r.log}\n[orbit] ${f.note}\n` : r.log;
   // 실행 장소를 한 번도 거치지 않고 끝난 결과는 믿지 않는다(이 PC 에서 돈 것일 수 있다).
   // 어댑터가 띄우기 전에 스스로 멈췄으면(예: 지시 파일을 장소로 못 옮김) 그 이유를 그대로 보인다 — 결과는 어느 쪽이든 완료가 아니다.
-  if (used === 0) return emptyRun("unavailable", r.outcome !== "completed" && r.error ? r.error : `실행 장소(${profile.location})를 거치지 않고 끝났다 — 결과를 믿지 않는다`, log);
+  if (used === 0) return { ...emptyRun("unavailable", r.outcome !== "completed" && r.error ? r.error : `실행 장소(${profile.location})를 거치지 않고 끝났다 — 결과를 믿지 않는다`, log), usage: r.usage, usageComplete: r.usageComplete, cost: r.cost };
   const stopped: true | "unknown" = f.stopped && r.providerStopped === true ? true : "unknown";
-  if (f.problem !== null) return { ...emptyRun("failed", `실행 장소(${profile.location}) 문제 — 결과를 믿지 않는다: ${f.problem}`, log), providerStopped: stopped };
+  if (f.problem !== null) return { ...emptyRun("failed", `실행 장소(${profile.location}) 문제 — 결과를 믿지 않는다: ${f.problem}`, log), providerStopped: stopped, usage: r.usage, usageComplete: r.usageComplete, cost: r.cost };
   return { ...r, log, providerStopped: stopped };
 }
 
@@ -230,6 +241,7 @@ export const PROBE_TTL_MS = 10 * 60 * 1000;
 
 /** 건강검진. 같은 프로필의 결과는 10분 동안 기억한다(force 면 다시). */
 export async function probeBrain(app: App, profile: BrainProfile, force = false): Promise<BrainProbe> {
+  assertActive(app);
   const key = `${profile.name}:${JSON.stringify(profile)}`;
   const cached = probeCache.get(key);
   const now = app.now().getTime();
@@ -239,7 +251,7 @@ export async function probeBrain(app: App, profile: BrainProfile, force = false)
   const p: BrainProbe =
     a === undefined
       ? { status: "fail", checks: [{ code: "NO_ADAPTER", level: "error", message: `이 두뇌 종류의 어댑터가 아직 없다: ${profile.kind}` }], version: null, at: app.now().toISOString() }
-      : await a.probe(profile, app.env);
+      : await runForApp(app, () => a.probe(profile, app.env));
   probeCache.set(key, { probe: p, at: now });
   return p;
 }

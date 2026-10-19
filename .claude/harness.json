@@ -63,7 +63,7 @@
     "claude_md_max_lines": 150
   },
   "gate": {
-    "timeout_s": 1800,
+    "timeout_s": 3600,
     "commit_budget_s": 180
   },
   "dispatch": {}

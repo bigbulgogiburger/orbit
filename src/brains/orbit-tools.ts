@@ -3,6 +3,7 @@
 // 도구 결과는 모델에게 돌아가는 자료일 뿐이다. 쓰기·run 은 읽기 전용 프로필이면 실행하지 않고 "거부(permission denied)" 로 답한다 —
 // 그 거부가 읽기 전용 확인 시험(음성 프로브)의 증거가 된다.
 import { type ChildProcess, spawn } from "node:child_process";
+import { workSignal } from "../core/drain.ts";
 import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { Worker } from "node:worker_threads";
@@ -365,6 +366,8 @@ const WRITES = new Set(["write_file", "edit_file", "run"]);
 
 /** 도구 하나를 실행한다. 읽기 전용이면 쓰기·run 은 실행하지 않고 거부한다. 어떤 오류도 던지지 않고 결과로 돌려준다. */
 export async function callTool(ctx: ToolContext, name: string, input: unknown): Promise<ToolResult> {
+  ctx = { ...ctx, signal: workSignal(ctx.signal) };
+  if (ctx.signal?.aborted) return err("종료 중이라 도구를 시작하지 않았다");
   if (typeof input !== "object" || input === null || Array.isArray(input)) return err("도구 인자는 객체여야 한다");
   const i = input as Record<string, unknown>;
   if (WRITES.has(name) && ctx.readOnly) return denied(name);
