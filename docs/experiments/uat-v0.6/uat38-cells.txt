@@ -11,7 +11,7 @@
 | pkg2 | 90314ef (ORB-113 머지) | 256e8336103e76264d4ce85f7fe3a671ca8ee10e63f2fe875c30a5702d99de65 | B1, s10 새 홈, B4 탐색 판, B5(B1) |
 | pkg3 | 2dfdd1b (ORB-115·116·117 머지) | b21f0fcb681017c0c13113d4f5e1d0ec7e76f64ea65cc46ae025350c7b78dcd9 | A2, B4 최종, B6, B5(B4·B6) |
 | pkg4 | e0a7820 (ORB-122 머지) | 36470823937b2edf3ccf772c064bc3785574c773e5b8f7149d03b5da6562448d | B7 |
-| pkg5 | 9a681c9 (ORB-124 머지) — 최종 | fa429ada9ba082d07cc560eef42f5732af51c6ec79581bc3feca48dc609f19cd | A3 최종, B7b |
+| pkg5 | 9a681c9 (ORB-124 머지) — 최종 | fa429ada9ba082d07cc560eef42f5732af51c6ec79581bc3feca48dc609f19cd | A3 최종, B7b, B3r·B3d |
 
 각 묶음은 깨끗한 main 에서 npm pack(prepack 빌드) → 새 경로에 풀고 `npx --yes --package <tgz> orbit --version` → 0.1.0. 데몬은 칸마다 새 홈·전용 포트. 같은 경로에 다시 pack 하면 npx 캐시가 옛 묶음을 쓸 수 있어 묶음마다 새 경로. 근거: pkg*-pack.txt, npx-version.json.
 
@@ -62,7 +62,7 @@ A3(pkg5)는 시나리오 고침·다시 돌리기 0 — ORB-122 안내 글·ORB-
 | 원천 더하기·지문 | ✓ Aside 로 원천 더하기 → 서버 지문 보기 → 대조·저장 → 읽기 확인 | B3/result.txt |
 | 읽기 | ✓ 원격 명령은 `sudo -n docker logs --timestamps --since <iso> <container>` 6번뿐(허용 목록 읽기), restart 0·서버 쓰기 0, ssh 옵션 StrictHostKeyChecking=yes·BatchMode·-F none·호출별 known_hosts | B3/spawn-summary.json |
 | 커서·중복 | ✓ 커서 앞으로, 다시 읽어도 중복 0, 24시간 창 출력 상한 안 | B3/result.txt |
-| ④ 진단·⑤ 재시작 | 대상 없음 — 24시간 동안 ERROR·WARN·Exception 줄 0, 일감이 없어 진단·카드를 시작할 수 없음. 두뇌 호출 0·카드 0. 마무리 때 최종 묶음 pkg5 로 그 뒤 약 8.9시간을 다시 읽음(B3r: Aside 원천 더하기·지문 대조 → 읽기 1번, restart 0) — 역시 0, 합 약 33시간 에러 0. 같은 길은 B4 | B3/result.txt |
+| ④ 진단·⑤ 재시작 | 대상 없음 — 24시간 동안 ERROR·WARN·Exception 줄 0, 일감이 없어 진단·카드를 시작할 수 없음. 두뇌 호출 0·카드 0. 마무리 때 최종 묶음 pkg5 로 그 뒤 약 8.9시간을 다시 읽음(B3r: Aside 원천 더하기·지문 대조 → 읽기 1번, restart 0) — 역시 0, 합 약 33시간 에러 0. 끝으로 사용자 규칙 '.'(아무 줄)을 약 9시간 창(06:07Z~15:07Z)에 걸어 다시 읽음(B3d, pkg5, Aside, 읽기 1번) — 줄 자체가 0(못 읽음 아님). 이 컨테이너는 docker logs 에 아무것도 쓰지 않아 이 원천으로는 일감이 생길 수 없음 → 대상 없음 확정. 다른 로그는 허락 범위 밖이라 읽지 않음. 같은 길은 B4 | B3/result.txt |
 | 정리 | ✓ 원천 제거 → 원천·행동·일감 0, 금고 0, 데몬 내림. 지운 원천의 공개 설정이 DB 파일 지운 페이지에 남음(경미, 기록만 B3-a) | DEFECTS.md |
 
 ## B4 — 가짜 서버로 관측 나머지 전부(최종 판 pkg3) / ORB-52·ORB-115
