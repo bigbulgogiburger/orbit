@@ -16,8 +16,9 @@ import { type HeadRef, registerExternalHead } from "../core/hooks.ts";
 import { type Project, getProject } from "../org/projects.ts";
 import { type GitResult, sha256, tryGit } from "../runner/git.ts";
 import { findGh, ghEnv, runGh } from "./github.ts";
+import { githubRequest } from "./github-rest.ts";
 import { request } from "./gitlab.ts";
-import { type Tracker, type TrackerKind, cleanTitle, ensureTracker, getTracker, isoOf, maskOf, readToken, safeUrl } from "./tracker.ts";
+import { type Tracker, type TrackerKind, type TrackerAuthSnapshot, cleanTitle, ensureTracker, getTracker, isoOf, maskOf, readTrackerAuth, safeUrl } from "./tracker.ts";
 
 export type HostChangeState = "open" | "closed" | "merged" | "unknown";
 export type HostChangeStatus = "ok" | "unavailable" | "failed";
@@ -161,9 +162,9 @@ function ghWhy(r: { started: boolean; timedOut: boolean; code: number | null; st
   return `gh 실패(종료 코드 ${String(r.code)})${first === "" ? "" : `: ${first}`}`;
 }
 
-async function ghJson(app: App, gh: string, args: string[]): Promise<{ ok: true; v: unknown } | { ok: false; message: string }> {
+async function ghJson(app: App, gh: string, args: string[], mask: (x: string) => string): Promise<{ ok: true; v: unknown } | { ok: false; message: string }> {
   const r = await runGh(gh, args, ghEnv(app.env));
-  if (r.code !== 0) return { ok: false, message: ghWhy(r, maskOf(app)) };
+  if (r.code !== 0) return { ok: false, message: ghWhy(r, mask) };
   if (r.truncated) return { ok: false, message: "gh 출력이 너무 크다" };
   try {
     return { ok: true, v: JSON.parse(r.stdout) };
@@ -183,16 +184,18 @@ function ghRunResult(status: unknown, conclusion: unknown): CheckReceipt["result
 const statusResult = (s: unknown): CheckReceipt["result"] =>
   s === "success" ? "passed" : s === "failure" || s === "error" || s === "failed" ? "failed" : s === "canceled" || s === "skipped" ? "not-run" : "unknown";
 
-async function readGitHub(app: App, t: Tracker, n: number): Promise<HostRead> {
+async function readGitHub(app: App, t: Tracker, n: number, tok: TrackerAuthSnapshot, mask: (x: string) => string): Promise<HostRead> {
   const repo = String(t.config.repo);
-  const gh = findGh(app.env);
+  if (!tok.ok) return { ok: false, status: "unavailable", message: tok.message };
+  const gh = t.auth === "token" ? "" : findGh(app.env);
   if (gh === null) return { ok: false, status: "unavailable", message: "gh(GitHub CLI)가 이 PC 에 없다 — 설치하고 'gh auth login' 으로 로그인하세요" };
   // REST pulls/N — gh 판에 따라 칸이 다른 'pr view --json' 대신(옛 gh 에는 base 커밋 칸이 없다). 본문(body)은 응답에 있어도 읽지 않는다.
-  const pr = await ghJson(app, gh, ["api", "--method", "GET", `repos/${repo}/pulls/${n}`]);
+  const get = (path: string, query = false) => t.auth === "token" ? githubRequest(`${path}${query ? `?per_page=${LIST_MAX}` : ""}`, tok.token as string) : ghJson(app, gh, ["api", "--method", "GET", path, ...(query ? ["-F", `per_page=${LIST_MAX}`] : [])], mask);
+  const pr = await get(`repos/${repo}/pulls/${n}`);
   if (!pr.ok) return { ok: false, status: "failed", message: `PR #${n} 을 읽지 못했다 — ${pr.message}` };
   const p = pr.v;
   if (!isObj(p) || p.number !== n || !isObj(p.head) || !isObj(p.base)) return { ok: false, status: "failed", message: "gh 출력이 PR 모양이 아니다" };
-  const S = scrubber(maskOf(app));
+  const S = scrubber(mask);
   const merged = typeof p.merged_at === "string" && p.merged_at !== "";
   const headRepo = isObj(p.head.repo) ? p.head.repo.full_name : null;
   const baseRepo = isObj(p.base.repo) ? p.base.repo.full_name : null;
@@ -210,7 +213,7 @@ async function readGitHub(app: App, t: Tracker, n: number): Promise<HostRead> {
   const notes: string[] = [];
   const evidence: HostEvidence[] = [];
   if (meta.head === null) return { ok: true, meta, evidence, notes: ["head 커밋을 읽지 못해 호스트 검사를 묻지 않았다"] };
-  const runs = await ghJson(app, gh, ["api", "--method", "GET", `repos/${repo}/commits/${meta.head}/check-runs`, "-F", `per_page=${LIST_MAX}`]);
+  const runs = await get(`repos/${repo}/commits/${meta.head}/check-runs`, true);
   if (!runs.ok) notes.push(`check run 을 읽지 못했다 — ${runs.message}`);
   else if (!isObj(runs.v) || !Array.isArray(runs.v.check_runs)) notes.push("check run 응답이 GitHub 모양이 아니다");
   else {
@@ -227,7 +230,7 @@ async function readGitHub(app: App, t: Tracker, n: number): Promise<HostRead> {
       });
     }
   }
-  const sts = await ghJson(app, gh, ["api", "--method", "GET", `repos/${repo}/commits/${meta.head}/status`, "-F", `per_page=${LIST_MAX}`]);
+  const sts = await get(`repos/${repo}/commits/${meta.head}/status`, true);
   if (!sts.ok) notes.push(`commit status 를 읽지 못했다 — ${sts.message}`);
   else if (!isObj(sts.v) || !Array.isArray(sts.v.statuses)) notes.push("commit status 응답이 GitHub 모양이 아니다");
   else {
@@ -243,12 +246,10 @@ async function readGitHub(app: App, t: Tracker, n: number): Promise<HostRead> {
   return { ok: true, meta, evidence, notes };
 }
 
-async function readGitLab(app: App, t: Tracker, n: number): Promise<HostRead> {
+async function readGitLab(t: Tracker, n: number, tok: TrackerAuthSnapshot, mask: (x: string) => string): Promise<HostRead> {
   if (t.lastProbe?.apiVersion === "v3")
     return { ok: false, status: "unavailable", message: "이 GitLab 은 API v3 판이다(마지막 기능 확인) — 이 Orbit 은 v4 판 MR 만 읽는다. 검사·카드·머지 게이트(git 범위 경로)는 그대로 쓴다" };
-  const tok = readToken(app, t);
   if (!tok.ok) return { ok: false, status: "unavailable", message: tok.message };
-  const mask = maskOf(app, [tok.token]);
   const base = `${String(t.config.baseUrl)}/api/v4/projects/${encodeURIComponent(String(t.config.projectPath))}`;
   const get = (url: string) => request(url, tok.token, { allowPlainHttp: t.config.allowPlainHttp === true });
   const mr = await get(`${base}/merge_requests/${n}`);
@@ -565,8 +566,9 @@ export function listHostChanges(app: App, f: { projectId?: string; trackerId?: s
 async function readAndStore(app: App, t: Tracker, n: number, actor: string, prev: HostChange | null): Promise<HostChange> {
   const at = app.now().toISOString();
   const id = prev?.id ?? newId("hc", app.now());
-  const read = t.kind === "github" ? await readGitHub(app, t, n) : await readGitLab(app, t, n);
-  const mask = maskOf(app);
+  const auth = await readTrackerAuth(app, t);
+  const mask = maskOf(app, auth.values);
+  const read = t.kind === "github" ? await readGitHub(app, t, n, auth, mask) : await readGitLab(t, n, auth, mask);
   let data: Omit<HostChange, "id" | "projectId" | "trackerId" | "number" | "fetchedAt" | "createdBy" | "createdAt" | "updatedAt" | "version">;
   let local: Binding["local"] = null;
   if (!read.ok) {

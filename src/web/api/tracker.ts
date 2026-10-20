@@ -9,7 +9,8 @@ import { OrbitError, idOf, intIn } from "../../core/errors.ts";
 import { type Person, canApprove, canManageProject, getProject } from "../../org/projects.ts";
 import { getWork } from "../../org/work.ts";
 import { getHostChange, importHostChange, listHostChanges, refreshHostChange, removeHostChange } from "../../tracker/hostchange.ts";
-import { addTracker, commentOnWork, getTracker, listTrackers, probeJiraTracker, probeTracker, removeTracker, syncTracker, trackerInfoOfWork, updateTracker } from "../../tracker/tracker.ts";
+import { addTracker, commentOnWork, getTracker, listTrackers, probeGithubTracker, probeJiraTracker, probeTracker, removeTracker, syncTracker, trackerInfoOfWork, updateTracker } from "../../tracker/tracker.ts";
+import { clearTrackerSecret, setTrackerSecret, trackerSecretPresence } from "../../tracker/secrets.ts";
 import { repoOf, safeRev } from "../gitcards.ts";
 import { hostGaps, provenanceOf } from "../provenance.ts";
 import { type Ctx, route } from "../router.ts";
@@ -35,25 +36,40 @@ function mustApprove(app: App, person: Person, projectId: string): void {
   if (!canApprove(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 은 이 프로젝트의 결정 권한이 없다`);
 }
 
-route("GET", "/api/trackers", ({ app, query }) => {
+route("GET", "/api/trackers", async ({ app, query }) => {
   const projectId = query.get("projectId");
-  return { trackers: listTrackers(app, projectId === null || projectId === "" ? {} : { projectId: idOf(projectId, "프로젝트") }) };
+  const trackers = [];
+  for (const t of listTrackers(app, projectId === null || projectId === "" ? {} : { projectId: idOf(projectId, "프로젝트") })) trackers.push(await trackerSecretPresence(app, t));
+  return { trackers };
 });
 
 route("POST", "/api/trackers", ({ app, body, person, actor }) => {
+  if (Object.keys(body).some((k) => !["projectId", "kind", "auth", "repo", "baseUrl", "projectPath", "projectKey", "jql", "emailEnv", "tokenEnv", "intervalMin", "allowPlainHttp"].includes(k))) throw new OrbitError("BAD_INPUT", "트래커 설정에는 비밀 값을 넣지 않는다 — 비밀 저장 API 를 사용하세요");
   const projectId = getProject(app, idOf(body.projectId, "프로젝트")).id;
   mustManage(app, person, projectId);
   mustOwnerForToken(person, body.tokenEnv);
   mustOwnerForToken(person, body.emailEnv);
+  if (body.auth === "token") mustOwnerForToken(person, "vault");
   mustOwnerForPlainToken(person, body.allowPlainHttp === true, body.tokenEnv);
   return addTracker(
     app,
-    { projectId, kind: body.kind, repo: body.repo, baseUrl: body.baseUrl, projectPath: body.projectPath, projectKey: body.projectKey, jql: body.jql, emailEnv: body.emailEnv, tokenEnv: body.tokenEnv, intervalMin: body.intervalMin, allowPlainHttp: body.allowPlainHttp },
+    { projectId, kind: body.kind, auth: body.auth, repo: body.repo, baseUrl: body.baseUrl, projectPath: body.projectPath, projectKey: body.projectKey, jql: body.jql, emailEnv: body.emailEnv, tokenEnv: body.tokenEnv, intervalMin: body.intervalMin, allowPlainHttp: body.allowPlainHttp },
     actor,
   );
 });
 
-route("GET", "/api/trackers/:id", ({ app, params }) => getTracker(app, idOf(params.id, "트래커")));
+route("GET", "/api/trackers/:id", ({ app, params }) => trackerSecretPresence(app, getTracker(app, idOf(params.id, "트래커"))));
+
+route("GET", "/api/vault/status", ({ app }) => app.vault.status());
+route("PUT", "/api/trackers/:id/secret", async ({ app, params, body, person, actor }) => {
+  mustOwnerForToken(person, "vault");
+  if (Buffer.byteLength(JSON.stringify(body)) > 24 * 1024 || Object.keys(body).some((k) => !["field", "value"].includes(k))) throw new OrbitError("BAD_INPUT", "비밀 요청은 field·value 만, 24KB 이하여야 한다");
+  return setTrackerSecret(app, idOf(params.id, "트래커"), body.field, body.value, actor);
+});
+route("DELETE", "/api/trackers/:id/secret", ({ app, params, query, person, actor }) => {
+  mustOwnerForToken(person, "vault");
+  return clearTrackerSecret(app, idOf(params.id, "트래커"), query.get("field"), actor);
+});
 
 route("PATCH", "/api/trackers/:id", ({ app, params, body, person, actor }) => {
   const t = getTracker(app, idOf(params.id, "트래커"));
@@ -62,14 +78,14 @@ route("PATCH", "/api/trackers/:id", ({ app, params, body, person, actor }) => {
   if (body.emailEnv !== t.emailEnv) mustOwnerForToken(person, body.emailEnv);
   // 평문 http 를 새로 켜는데 토큰이 걸려 있으면(지금 것이든 이번에 바꾸는 것이든) 전체 owner 만.
   mustOwnerForPlainToken(person, body.allowPlainHttp === true && t.config.allowPlainHttp !== true, body.tokenEnv !== undefined ? body.tokenEnv : t.tokenEnv);
+  mustOwnerForPlainToken(person, body.allowPlainHttp === true && t.config.allowPlainHttp !== true, t.auth === "token" ? "vault" : null);
   return updateTracker(app, t.id, intIn(body.version, "version", 1, Number.MAX_SAFE_INTEGER), body, actor);
 });
 
 route("DELETE", "/api/trackers/:id", ({ app, params, person, actor }) => {
   const t = getTracker(app, idOf(params.id, "트래커"));
   mustManage(app, person, t.projectId);
-  removeTracker(app, t.id, actor);
-  return { ok: true };
+  return removeTracker(app, t.id, actor);
 });
 
 route("POST", "/api/trackers/:id/sync", async ({ app, params, person, actor }) => {
@@ -82,7 +98,7 @@ route("POST", "/api/trackers/:id/sync", async ({ app, params, person, actor }) =
 route("POST", "/api/trackers/:id/probe", async ({ app, params, person, actor }) => {
   const t = getTracker(app, idOf(params.id, "트래커"));
   mustApprove(app, person, t.projectId);
-  return t.kind === "jira" ? probeJiraTracker(app, t.id, actor) : probeTracker(app, t.id, actor);
+  return t.kind === "jira" ? probeJiraTracker(app, t.id, actor) : t.kind === "github" ? probeGithubTracker(app, t.id, actor) : probeTracker(app, t.id, actor);
 });
 
 // ── 바깥 변경(PR·MR, ORB-5) ── 받기·다시 읽기는 호스트에 읽기만 묻고, 알림·검사·리뷰·카드를 하나도 시작하지 않는다.

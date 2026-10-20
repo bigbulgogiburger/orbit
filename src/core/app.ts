@@ -2,6 +2,7 @@
 import { randomBytes } from "node:crypto";
 import type { Db } from "./db.ts";
 import { Bus } from "./bus.ts";
+import { createVault, type Vault } from "../vault/index.ts";
 
 export type App = {
   home: string;
@@ -11,10 +12,11 @@ export type App = {
   bus: Bus;
   /** 이 데몬(또는 CLI) 실행의 고유 값 — 임대가 어느 실행 것인지 가린다. */
   bootId: string;
+  vault: Vault;
 };
 
-export function makeApp(o: { home: string; db: Db; env?: NodeJS.ProcessEnv; now?: () => Date; bus?: Bus }): App {
-  return { home: o.home, db: o.db, env: o.env ?? process.env, now: o.now ?? (() => new Date()), bus: o.bus ?? new Bus(o.db), bootId: `boot-${randomBytes(6).toString("hex")}` };
+export function makeApp(o: { home: string; db: Db; env?: NodeJS.ProcessEnv; now?: () => Date; bus?: Bus; vault?: Vault }): App {
+  return { home: o.home, db: o.db, env: o.env ?? process.env, now: o.now ?? (() => new Date()), bus: o.bus ?? new Bus(o.db), bootId: `boot-${randomBytes(6).toString("hex")}`, vault: o.vault ?? createVault({ home: o.home, env: o.env }) };
 }
 
 /** 사람이 읽는 짧은 id: 접두어-시각(36진)-무작위. 정렬하면 대략 만든 순서다. */

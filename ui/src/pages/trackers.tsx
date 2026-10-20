@@ -3,13 +3,15 @@
 // GitLab 주소가 이 PC 밖 평문 http 면 '평문 http 허용'을 켠 트래커만 가져온다 — 켜졌으면 경고, 꺼진 채 http 면 "막힘"을 늘 보인다.
 // GitLab '기능 확인'(ORB-16)은 버전·API 판과 기능별 사용 가능 여부를 읽기만 해서 본다 — 모르는 것은 '모름'으로 두고, 옛 판이면 git 범위 경로만이라고 알린다.
 // 바깥 변경(PR·MR, ORB-5)은 트래커 줄 안에서 받는다 — 그 저장소의 것만, 읽기만(components/host-changes.tsx).
-import { useState } from "react";
+import { useId, useState } from "react";
 import { CloudDownload, ExternalLink, LockOpen, MessageSquarePlus, Stethoscope, Ticket, Trash2 } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { SpecForm, type FormValues } from "@/components/spec-form";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { SpecForm, type FieldSpec } from "@/components/spec-form";
 import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Tone, When } from "@/components/common";
 import { HostChanges } from "@/components/host-changes";
 import { useApi } from "@/hooks/use-api";
@@ -52,6 +54,7 @@ type Tracker = {
   id: string;
   projectId: string;
   kind: "github" | "gitlab" | "jira";
+  auth: "gh" | "none" | "token" | "env";
   display: string;
   config: { projectKey?: string; jql?: string };
   tokenEnv: string | null;
@@ -169,6 +172,29 @@ function KindBadge({ kind }: { kind: string }) {
   );
 }
 
+type VaultStatus = { ok: true; backend: string } | { ok: false; reason: string };
+function SecretEditor({ t, field, onChange }: { t: Tracker; field: "token" | "email"; onChange: () => void }) {
+  const id = useId();
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState("");
+  const present = field === "token" ? t.tokenPresent : t.emailPresent;
+  const label = field === "token" ? "토큰" : "이메일";
+  return <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
+    <span>{label}</span><Tone tone={present ? "ok" : "warn"}>{present ? "있음" : "없음"}</Tone>
+    {!editing ? <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>{present ? "바꾸기" : "넣기"}</Button> : <form className="flex w-full min-w-0 flex-wrap gap-2" onSubmit={async (e) => {
+      e.preventDefault();
+      const secret = value;
+      setValue("");
+      try { await api("PUT", `/api/trackers/${enc(t.id)}/secret`, { field, value: secret }); setEditing(false); onChange(); }
+      catch (err) { toast(err instanceof Error ? err.message : "저장하지 못했어요", "bad"); }
+    }}>
+      <label className="sr-only" htmlFor={id}>{label} 새 값</label><Input id={id} type="password" autoComplete="new-password" required value={value} onChange={(e) => setValue(e.target.value)} className="min-w-0 flex-1 basis-40" autoFocus />
+      <Button type="submit" size="sm">저장</Button><Button type="button" variant="ghost" size="sm" onClick={() => { setEditing(false); setValue(""); }}>취소</Button>
+    </form>}
+    {present && <ActionButton size="xs" variant="ghost" onAct={() => del(`/api/trackers/${enc(t.id)}/secret?field=${field}`)} ok="비밀 값을 지웠어요" after={onChange}>지우기</ActionButton>}
+  </div>;
+}
+
 function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: string; onChange: () => void }) {
   return (
     <li className="flex flex-col gap-2 rounded-xl px-3 py-3 transition-colors hover:bg-muted/50">
@@ -192,13 +218,14 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
       {t.kind === "jira" && t.config.jql && <p className="text-xs break-words text-muted-foreground">JQL: <code>{t.config.jql}</code></p>}
       {t.kind !== "jira" && <HostChanges trackerId={t.id} kind={t.kind} onChange={onChange} />}
       <div className="flex flex-wrap items-center gap-2">
-        {t.kind !== "github" && (
+        {t.auth === "token" && <div className="w-full min-w-0 space-y-1"><p className="text-xs text-muted-foreground">OS 금고 · 전체 owner 만 바꿀 수 있어요</p><SecretEditor t={t} field="token" onChange={onChange} />{t.kind === "jira" && <SecretEditor t={t} field="email" onChange={onChange} />}</div>}
+        {t.auth === "env" && (
           <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
             토큰 이름 <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[11px]">{t.tokenEnv ?? "없음(공개 프로젝트)"}</code>
             {t.tokenEnv !== null && <Tone tone={t.tokenPresent ? "ok" : "warn"}>{t.tokenPresent ? "환경변수 있음" : "환경변수 비어 있음"}</Tone>}
           </span>
         )}
-        {t.kind === "jira" && <span className="text-xs text-muted-foreground">이메일 이름 <code>{t.emailEnv}</code> · {t.emailPresent ? "환경변수 있음" : "환경변수 비어 있음"} · 읽기만</span>}
+        {t.kind === "jira" && t.auth === "env" && <span className="text-xs text-muted-foreground">이메일 이름 <code>{t.emailEnv}</code> · {t.emailPresent ? "환경변수 있음" : "환경변수 비어 있음"} · 읽기만</span>}
         {(t.plainHttp === "allowed" || t.plainHttp === "blocked") && (
           <span className="inline-flex flex-wrap items-center gap-1.5">
             <Tone tone={t.plainHttp === "allowed" ? "warn" : "bad"}>
@@ -252,8 +279,8 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
               <Stethoscope /> 기능 확인
             </ActionButton>
           )}
-          {t.kind === "jira" && (
-            <ActionButton size="sm" variant="ghost" className="rounded-full" onAct={() => post<JiraProbe>(`/api/trackers/${enc(t.id)}/probe`, {})} ok={(r) => r.message} after={onChange}>
+          {t.kind !== "gitlab" && (
+            <ActionButton size="sm" variant="ghost" className="rounded-full" onAct={() => post<{ message: string }>(`/api/trackers/${enc(t.id)}/probe`, {})} ok={(r) => r.message} after={onChange}>
               <Stethoscope /> 연결 확인
             </ActionButton>
           )}
@@ -261,7 +288,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
             size="sm"
             variant="ghost"
             className="rounded-full text-bad hover:text-bad"
-            onAct={() => del(`/api/trackers/${enc(t.id)}`)}
+            onAct={async () => { const r = await del<{ warning?: string }>(`/api/trackers/${enc(t.id)}`); if (r.warning) toast(r.warning, "bad"); return r; }}
             confirmTitle="트래커를 뗄까요?"
             confirm={`${t.display} 를 이 프로젝트에서 뗍니다. 이미 가져온 일감은 지우지 않고 그대로 남아요(더는 맞추지 않아요).`}
             confirmLabel="떼기"
@@ -277,14 +304,43 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
   );
 }
 
+function AuthTrackerForm({ kind, fields, onAdded }: { kind: Tracker["kind"]; fields: FieldSpec[]; onAdded: () => void }) {
+  const vault = useApi<VaultStatus>("/api/vault/status");
+  const uid = useId();
+  const [choice, setChoice] = useState("");
+  const [token, setToken] = useState("");
+  const [email, setEmail] = useState("");
+  const auth = choice || (kind === "github" ? "gh" : vault.data?.ok ? "token" : kind === "jira" ? "env" : "none");
+  return <div className="min-w-0 space-y-4">
+    <label className="block space-y-1 text-sm" htmlFor={`${uid}-auth`}><span>인증 방식</span><NativeSelect id={`${uid}-auth`} value={auth} onChange={(e) => { setChoice(e.target.value); setToken(""); setEmail(""); }} className="w-full">
+      {kind === "github" && <NativeSelectOption value="gh">이 PC 의 gh 로그인</NativeSelectOption>}
+      {kind === "gitlab" && <NativeSelectOption value="none">없음(공개 프로젝트)</NativeSelectOption>}
+      <NativeSelectOption value="token" disabled={!vault.data?.ok}>토큰 입력(OS 금고)</NativeSelectOption>
+      {kind !== "github" && <NativeSelectOption value="env">환경변수 이름(고급)</NativeSelectOption>}
+    </NativeSelect></label>
+    {vault.data?.ok === false && <p className="break-words text-xs text-warn">{vault.data.reason} {kind === "github" ? "gh auth login 으로 로그인하세요." : "값은 orbit up 을 띄운 셸에 두고 환경변수 이름을 적으세요."}</p>}
+    <SpecForm key={auth} fields={fields.filter((f) => !["tokenEnv", "emailEnv"].includes(f.name) || auth === "env")} submitLabel="붙이기" footer={auth === "token" ? <div className="w-full min-w-0 space-y-3">
+      {kind === "jira" && <label htmlFor={`${uid}-email`} className="block space-y-1 text-sm"><span>이메일</span><Input id={`${uid}-email`} type="password" autoComplete="new-password" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>}
+      <label htmlFor={`${uid}-token`} className="block space-y-1 text-sm"><span>{kind === "jira" ? "API 토큰" : "토큰"}</span><Input id={`${uid}-token`} type="password" autoComplete="new-password" required value={token} onChange={(e) => setToken(e.target.value)} /></label>
+      <p className="text-xs text-muted-foreground">전체 owner 만 저장할 수 있어요. 저장 후에는 있음/없음만 보여요.</p>
+    </div> : undefined} onSubmit={async (v) => {
+      if (auth === "token" && !vault.data?.ok) throw new Error("금고를 쓸 수 없어요. 인증 방식을 다시 골라 주세요.");
+      const t = await post<Tracker>("/api/trackers", { ...v, kind, auth });
+      try {
+        if (auth === "token") {
+          await api("PUT", `/api/trackers/${enc(t.id)}/secret`, { field: "token", value: token });
+          if (kind === "jira") await api("PUT", `/api/trackers/${enc(t.id)}/secret`, { field: "email", value: email });
+        }
+        toast("트래커를 붙였어요 — 연결 확인 후 지금 가져오기를 누르세요", "ok");
+      } catch { throw new Error("트래커는 붙었지만 비밀 저장이 끝나지 않았어요. 붙은 트래커의 넣기·바꾸기로 다시 저장하세요."); }
+      finally { setToken(""); setEmail(""); onAdded(); }
+    }} />
+  </div>;
+}
+
 function AddTracker({ onAdded }: { onAdded: () => void }) {
   const dir = useDir();
   const projectOpts: [string, string][] = dir.projects.map((p) => [p.id, p.name]);
-  const submit = (kind: "github" | "gitlab" | "jira") => async (v: FormValues) => {
-    await post("/api/trackers", { ...v, kind });
-    toast("트래커를 붙였어요 — '지금 가져오기'로 이슈를 가져와요", "ok");
-    onAdded();
-  };
   if (dir.ready && dir.projects.length === 0)
     return (
       <EmptyState
@@ -305,17 +361,15 @@ function AddTracker({ onAdded }: { onAdded: () => void }) {
         <TabsTrigger value="jira">Jira Cloud</TabsTrigger>
       </TabsList>
       <TabsContent value="github" className="pt-2">
-        <SpecForm
-          submitLabel="붙이기"
-          onSubmit={submit("github")}
+        <AuthTrackerForm kind="github" onAdded={onAdded}
           fields={[
             { name: "projectId", label: "프로젝트", type: "select", options: projectOpts },
-            { name: "repo", label: "저장소(owner/name)", required: true, placeholder: "owner/name", mono: true, hint: "이 PC 의 gh(GitHub CLI) 로그인을 그대로 써요 — Orbit 은 토큰을 받지 않아요. 먼저 터미널에서 'gh auth login'." },
+            { name: "repo", label: "저장소(owner/name)", required: true, placeholder: "owner/name", mono: true },
           ]}
         />
       </TabsContent>
       <TabsContent value="jira" className="pt-2">
-        <SpecForm submitLabel="붙이기" onSubmit={submit("jira")} fields={[
+        <AuthTrackerForm kind="jira" onAdded={onAdded} fields={[
           { name: "projectId", label: "프로젝트", type: "select", options: projectOpts },
           { name: "baseUrl", label: "Jira Cloud 사이트 주소", required: true, placeholder: "https://example.atlassian.net", mono: true },
           { name: "projectKey", label: "프로젝트 키", placeholder: "EXAMPLE", mono: true, hint: "프로젝트 키 또는 아래 JQL 중 하나만 적어요. 닫힘도 확인하려면 JQL 에서 상태를 제한하지 마세요." },
@@ -325,9 +379,7 @@ function AddTracker({ onAdded }: { onAdded: () => void }) {
         ]} />
       </TabsContent>
       <TabsContent value="gitlab" className="pt-2">
-        <SpecForm
-          submitLabel="붙이기"
-          onSubmit={submit("gitlab")}
+        <AuthTrackerForm kind="gitlab" onAdded={onAdded}
           fields={[
             { name: "projectId", label: "프로젝트", type: "select", options: projectOpts },
             { name: "baseUrl", label: "GitLab 주소", required: true, placeholder: "https://gitlab.example.com", mono: true },

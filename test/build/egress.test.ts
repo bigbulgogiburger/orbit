@@ -15,6 +15,7 @@ const ALLOWED: Readonly<Record<string, string>> = {
   "gateway/http.ts": "알림 창구 — 사람이 켠 창구로만",
   "tracker/gitlab.ts": "GitLab 트래커 — 사람이 붙인 트래커로만",
   "tracker/jira.ts": "Jira Cloud 트래커 — 사람이 붙인 사이트로만, 읽기 요청만",
+  "tracker/github-rest.ts": "GitHub 토큰 트래커 — 사람이 붙인 저장소, api.github.com 에만",
   "daemon/client.ts": "이 PC 의 데몬 상태 확인(127.0.0.1)",
   "web/server.ts": "이 PC 의 로컬 웹(127.0.0.1 에서 받기만)",
   "observe/credentials.ts": "인증 한 번용 로컬 named pipe 또는 개인 폴더 Unix socket 만; 바깥 서버는 사용자 지정 ssh·aws CLI",
@@ -44,6 +45,7 @@ const KNOWN_HOSTS: Readonly<Record<string, string>> = {
   "127.0.0.1": "이 PC(데몬·로컬 웹)",
   "api.anthropic.com": "Orbit 두뇌 Anthropic 기본 주소(사람이 만든 프로필)",
   "api.openai.com": "Orbit 두뇌 OpenAI 기본 주소(사람이 만든 프로필)",
+  "api.github.com": "GitHub 토큰 트래커의 고정 REST API",
   "api.telegram.org": "Telegram 창구 기본 API(사람이 켠 창구)",
   host: "주석 속 예시(https://host/gitlab)",
 };

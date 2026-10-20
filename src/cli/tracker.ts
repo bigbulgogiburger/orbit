@@ -1,14 +1,19 @@
 // orbit tracker — 외부 트래커(GitHub Issues·GitLab)를 프로젝트에 붙이고, 지금 가져오고, 외부 이슈에 댓글을 남긴다. 웹과 같은 함수·같은 규칙.
 // 종료 코드: 0 끝남 · 1 가져오기 실패·규칙상 못 함 · 2 없는 대상·틀린 값·도구 없음(gh) · 64 사용법.
 import { userInfo } from "node:os";
-import { OrbitError } from "../core/errors.ts";
+import type { App } from "../core/app.ts";
+import { OrbitError, isId } from "../core/errors.ts";
 import { openApp } from "../daemon/daemon.ts";
 import { GITLAB_CAPS, type CapState, type GitLabCap, type GitLabProbe } from "../tracker/gitlab-probe.ts";
-import { addTracker, commentOnWork, listTrackers, probeJiraTracker, probeTracker, removeTracker, syncTracker } from "../tracker/tracker.ts";
+import { addTracker, commentOnWork, getTracker, listTrackers, probeGithubTracker, probeJiraTracker, probeTracker, removeTracker, syncTracker } from "../tracker/tracker.ts";
+import { clearTrackerSecret, setTrackerSecret } from "../tracker/secrets.ts";
+import { readSecretLine } from "./secret-input.ts";
 import { EXIT, type Io, UsageError, oneLine, parseArgs, str } from "./common.ts";
 import { registerCommand } from "./registry.ts";
 
 const USAGE = `  orbit tracker list [--project id] [--json]
+  orbit tracker secret set|clear <id> [--field token|email]   값은 숨김 입력 또는 표준 입력 한 줄(인자 금지)
+  orbit tracker add <종류> … --auth <gh|none|token|env>       종류에 맞는 인증 방식 선택
   orbit tracker add github --project <id> --repo <owner/name>        (gh 자체 로그인을 쓴다)
   orbit tracker add gitlab --project <id> --base-url <주소> --path <group/proj> [--token-env ORBIT_…] [--allow-plain-http]
                                                   (--allow-plain-http: 이 PC 밖 http 주소 허용 — 폐쇄망 등 꼭 필요할 때만, 토큰이 암호화 없이 나간다)
@@ -43,9 +48,36 @@ function actorOf(): string {
   }
 }
 
+/** CLI 와 시험이 같은 숨김 입력·금고 경계를 쓴다. 시험은 앱과 입력을 주입한다. */
+export async function trackerSecretCommand(app: App, op: "set" | "clear", id: string, field: "token" | "email", io: Io, readValue = () => readSecretLine(process.stdin, io.err)): Promise<number> {
+  try {
+    if (!isId(id) || !id.startsWith("trk-")) throw new OrbitError("BAD_INPUT", "트래커 id 모양이 아니다");
+    const t = getTracker(app, id);
+    if (t.auth !== "token") throw new OrbitError("BAD_INPUT", "토큰 입력 방식(--auth token) 트래커만 비밀을 넣는다");
+    if (field === "email" && t.kind !== "jira") throw new OrbitError("BAD_INPUT", "이메일은 Jira 에만 입력한다");
+    if (op === "set" && !(await app.vault.status()).ok) throw new OrbitError("UNAVAILABLE", "OS 금고 사용 불가 — 환경변수 이름 방식(GitHub 은 gh 로그인)을 사용하세요");
+    const r = op === "set" ? await setTrackerSecret(app, id, field, await readValue(), actorOf()) : await clearTrackerSecret(app, id, field, actorOf());
+    io.out(`${r.field}: ${r.present ? "있음" : "없음"}\n`);
+    return EXIT.ok;
+  } catch (e) {
+    if (!(e instanceof OrbitError)) throw e;
+    io.err(`거절됨(${e.code}): ${e.message}\n`);
+    return EXIT.refused;
+  }
+}
+
 async function trackerMain(sub: string | undefined, rest: readonly string[], io: Io, home: string): Promise<number> {
+  if (sub === "secret") {
+    // 일반 파서는 오류에 모르는 인자 원문을 넣는다. 비밀 명령에서는 그 전에 고정 문장으로 거절한다.
+    const [op, id, flag, field] = rest;
+    if ((op !== "set" && op !== "clear") || !isId(id) || !id.startsWith("trk-") || rest.length !== 2 && !(rest.length === 4 && flag === "--field" && (field === "token" || field === "email")))
+      throw new UsageError("사용법: tracker secret set|clear <id> [--field token|email] — 비밀 값은 인자로 받지 않는다");
+    const app = openApp(home, io.env);
+    try { return await trackerSecretCommand(app, op, id, field === "email" ? "email" : "token", io); }
+    finally { app.db.close(); }
+  }
   if (sub === undefined || !["list", "add", "sync", "probe", "remove", "comment"].includes(sub)) throw new UsageError(`모르는 명령: tracker ${sub ?? ""}`.trim());
-  const p = parseArgs(rest, { values: ["project", "repo", "base-url", "path", "project-key", "jql", "email-env", "token-env", "interval", "text"], bools: ["json", "allow-plain-http"], maxPos: 1 });
+  const p = parseArgs(rest, { values: ["project", "repo", "base-url", "path", "project-key", "jql", "email-env", "token-env", "interval", "text", "auth"], bools: ["json", "allow-plain-http"], maxPos: 1 });
   const json = p.flags.json === true;
   const show = (value: unknown, text: string): void => io.out(json ? `${JSON.stringify(value, null, 2)}\n` : `${text}\n`);
   const need = (what: string): string => {
@@ -82,6 +114,7 @@ async function trackerMain(sub: string | undefined, rest: readonly string[], io:
           {
             projectId: str(p.flags.project),
             kind,
+            auth: str(p.flags.auth),
             repo: str(p.flags.repo),
             baseUrl: str(p.flags["base-url"]),
             projectPath: str(p.flags.path),
@@ -94,7 +127,7 @@ async function trackerMain(sub: string | undefined, rest: readonly string[], io:
           },
           actor,
         );
-        show({ tracker: t }, `붙였다: ${t.id} [${t.kind}] ${t.display}`);
+        show({ tracker: t }, `붙였다: ${t.id} [${t.kind}] ${t.display}${t.auth === "token" ? ` — orbit tracker secret set ${t.id}${t.kind === "jira" ? " (이메일은 --field email 도 입력)" : ""}` : ""}`);
         return EXIT.ok;
       }
       case "sync": {
@@ -105,6 +138,11 @@ async function trackerMain(sub: string | undefined, rest: readonly string[], io:
       case "probe": {
         const id = need("트래커 id");
         const t = listTrackers(app).find((x) => x.id === id);
+        if (t?.kind === "github") {
+          const r = await probeGithubTracker(app, id, actor);
+          show({ probe: r }, r.message);
+          return r.ok ? EXIT.ok : EXIT.notPass;
+        }
         if (t?.kind === "jira") {
           const r = await probeJiraTracker(app, id, actor);
           show({ probe: r }, `Jira Cloud 확인: ${oneLine(r.message, 300)}${r.serverVersion === null ? "" : ` · ${oneLine(r.serverVersion, 100)}`}`);
@@ -115,8 +153,8 @@ async function trackerMain(sub: string | undefined, rest: readonly string[], io:
         return EXIT.ok;
       }
       case "remove": {
-        removeTracker(app, need("트래커 id"), actor);
-        show({ ok: true }, "뗐다(가져온 일감은 그대로)");
+        const r = await removeTracker(app, need("트래커 id"), actor);
+        show(r, r.warning ?? "뗐다(가져온 일감은 그대로)");
         return EXIT.ok;
       }
       case "comment": {

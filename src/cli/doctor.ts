@@ -155,7 +155,7 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
     if (ch.enabled) egress.push({ what: `알림 창구 ${ch.name}(${ch.kind})`, to, when: "알림을 보낼 때(카드 본문은 보내지 않는다)" });
   }
   for (const t of listTrackers(app)) {
-    const to = t.kind === "github" ? "gh CLI 가 설정한 GitHub 호스트" : hostOf(t.config.baseUrl);
+    const to = t.kind === "github" ? t.auth === "token" ? "api.github.com" : "gh CLI 가 설정한 GitHub 호스트" : hostOf(t.config.baseUrl);
     add("트래커", t.display, "info", `${t.kind} → ${to} · ${t.intervalMin}분마다${t.tokenEnv === null ? "" : ` · 토큰 ${t.tokenEnv} ${t.tokenPresent ? "있음" : "없음"}`}${t.emailEnv === null ? "" : ` · 이메일 ${t.emailEnv} ${t.emailPresent ? "있음" : "없음"}`}`);
     egress.push({ what: `트래커 ${t.display}(${t.kind})`, to, when: t.kind === "jira" ? `인증·서버 정보 확인 또는 일감을 가져올 때(${t.intervalMin}분마다, 읽기만)` : `일감을 가져올 때(${t.intervalMin}분마다)·댓글을 남길 때` });
   }
@@ -174,6 +174,9 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
     egress.push({ what: `관측 원천 ${s.name}`, to, when: c.kind === "ssh" ? "하트비트·연결 확인·진단, 바꾸기는 적용된 사람 카드가 있을 때 한 번" : "CloudWatch 로그 읽기·진단만 (배포·쓰기 없음)" });
     add("관측", s.name, s.status === "unreadable" ? "warn" : "info", `${c.kind} · ${s.status}${s.problem ? ` · ${s.problem}` : ""}`);
   }
+  const vault = await app.vault.status();
+  add("비밀 금고", "OS 금고", vault.ok ? "ok" : "warn", vault.ok ? `${vault.backend} · 사용 가능` : "사용 불가 — 환경변수 이름 방식(GitHub 은 gh 로그인)을 사용하세요");
+
   return { version: VERSION, items, egress, telemetry: "none" };
 }
 

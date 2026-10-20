@@ -72,16 +72,29 @@ orbit merge gate                 # 머지 게이트 판정(0 통과 · 1 보류)
 
 ## 외부 트래커
 
-프로젝트에 GitHub Issues(이 PC 의 `gh` 로그인)·GitLab(사용자가 정한 자체 설치 주소)·Jira Cloud 를 붙여 이슈를 일감으로 가져옵니다. 제목·본문과 외부 열림/닫힘은 트래커가 원본이고, Orbit 의 실행 담당·상태는 Orbit 에 남습니다. 외부 본문은 자료로만 보이며 실행하지 않습니다.
+프로젝트에 GitHub Issues·GitLab(사용자가 정한 자체 설치 주소)·Jira Cloud 를 붙여 이슈를 일감으로 가져옵니다. 제목·본문과 외부 열림/닫힘은 트래커가 원본이고, Orbit 의 실행 담당·상태는 Orbit 에 남습니다. 외부 본문은 자료로만 보이며 실행하지 않습니다.
 
-Jira Cloud 는 트래커 화면의 **Jira Cloud** 탭 또는 CLI 에서 사이트 루트 주소와 프로젝트 키 또는 JQL 하나를 정합니다. 전체 owner 만 이메일·API 토큰의 환경변수 이름을 연결할 수 있습니다. 이메일·토큰 값은 `orbit up` 을 띄운 셸에 두고 Orbit 에는 이름만 적습니다.
+트래커 화면에서 **종류 → 인증 방식 → 토큰** 순서로 고릅니다. GitHub 은 `owner/name`, GitLab 은 사이트 주소와 프로젝트 경로, Jira Cloud 는 사이트 루트 주소와 프로젝트 키 또는 JQL 하나를 적습니다. 같은 종류도 트래커마다 다른 계정을 쓸 수 있습니다.
+
+- GitHub: 이 PC 의 `gh auth login` 그대로 또는 토큰 입력.
+- GitLab: 공개 프로젝트는 인증 없음, 비공개 프로젝트는 토큰 입력.
+- Jira Cloud: 이메일과 API 토큰을 각각 입력.
+
+비밀 입력·바꾸기·지우기는 **전체 owner 만** 합니다. 값은 OS 금고(Windows CurrentUser DPAPI·macOS 키체인·Linux Secret Service)에 저장하고 Orbit DB 에는 참조 이름만 둡니다. 저장 뒤에는 있음/없음만 보입니다. 트래커를 떼면 금고 항목도 지우며, 지우지 못하면 경고를 표시합니다. 금고를 쓸 수 없는 PC 는 화면의 이유를 확인하고 GitHub 은 gh 로그인, GitLab·Jira 는 **환경변수 이름(고급)** 방식을 고릅니다.
 
 ```sh
-orbit tracker add jira --project <프로젝트-id> --base-url https://example.atlassian.net --project-key EXAMPLE --email-env ORBIT_JIRA_EMAIL --token-env ORBIT_JIRA_TOKEN
+orbit tracker add github --project <프로젝트-id> --repo owner/name --auth token
+orbit tracker add gitlab --project <프로젝트-id> --base-url https://gitlab.example.com --path group/project --auth token
+orbit tracker add jira --project <프로젝트-id> --base-url https://example.atlassian.net --project-key EXAMPLE --auth token
 # --project-key 대신 --jql 'project = "EXAMPLE" ORDER BY key ASC' 도 됩니다.
+orbit tracker secret set <트래커-id>               # 숨김 입력, 파이프면 표준 입력 한 줄
+orbit tracker secret set <Jira-트래커-id> --field email
+orbit tracker secret clear <트래커-id> [--field token|email]
 orbit tracker probe <트래커-id>       # 인증·서버 정보 확인
 orbit tracker sync <트래커-id>        # 지금 가져오기
 ```
+
+비밀 값을 명령줄 인자로 적지 마세요. CLI 는 값 인자를 거절합니다. 고급 환경변수 방식은 `--auth env --token-env ORBIT_…`(Jira 는 `--email-env ORBIT_…` 도)로 이름만 적고, 실제 값은 `orbit up` 을 띄운 셸에 둡니다. 기존 연결은 그대로 동작합니다. GitHub 토큰 방식은 `api.github.com` 의 REST API 만 사용하고 토큰을 gh 자식에게 넘기지 않습니다. doctor 의 전송 대상 목록에도 이 주소가 표시됩니다.
 
 Jira 에는 **GET 읽기 요청만** 보냅니다. 사용자가 정한 사이트에서 `/rest/api/3/myself`·`/rest/api/3/serverInfo`(프로젝트 키 방식이면 `/rest/api/3/project/<키>` 도) 를 확인하고, 현재 검색 경로 `/rest/api/3/search/jql` 의 `nextPageToken` 으로 페이지를 넘깁니다. 다른 사이트로 넘기는 응답은 따라가지 않습니다. `orbit doctor` 에 이 사이트가 바깥으로 보낼 수 있는 곳으로 표시됩니다. Jira 댓글·상태 쓰기와 Server/Data Center 는 지원하지 않습니다.
 
@@ -91,7 +104,8 @@ Jira 에는 **GET 읽기 요청만** 보냅니다. 사용자가 정한 사이트
 
 - 설정·DB: Windows `%APPDATA%\orbit`, 그 밖은 `~/.config/orbit`(`XDG_CONFIG_HOME` 이 절대 경로면 그 아래). `ORBIT_HOME`(절대 경로)으로 바꿀 수 있습니다.
 - 검사 영수증·결정 기록: 각 저장소의 `.git/orbit` 안.
-- 알림 창구·트래커의 토큰과 Jira 인증 이메일은 저장하지 않습니다 — 환경변수 **이름**만 적어 두고 보낼 때 읽습니다.
+- 트래커 토큰·Jira 인증 이메일: OS 금고에만 값이 있고 DB 에는 참조 이름만 있습니다. 금고가 없으면 환경변수 **이름** 방식입니다. Windows 는 Orbit 홈의 `vault/` 아래에 현재 사용자만 접근할 수 있는 DPAPI 암호문을 둡니다.
+- 알림 창구 비밀은 환경변수 **이름**만 적어 두고 보낼 때 읽습니다.
 
 ## 안전 원칙
 

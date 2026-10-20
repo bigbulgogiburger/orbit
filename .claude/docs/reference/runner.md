@@ -4,6 +4,7 @@
 > 갱신 트리거: 정책 파일 모양·영수증 채우는 법·상태 판정·환경변수 허용 목록·에이전트 프로파일(`agents.json`)·AI 리뷰 답 약속·결정 카드 상태기계·접수 규칙이 바뀔 때
 
 ## 개요
+- ORB-109 비밀 금고: 트래커 인증은 `app.vault`(`src/vault/`)에 저장하며 DB 에는 트래커별 ref 만 둔다. 검사·두뇌·리뷰·gh·종료/진단 자식에게 호스트 토큰을 넘기는 일은 금지다. 금고에 넣고 꺼내는 OS 도구(PowerShell DPAPI·security·secret-tool)만 전용 stdin/stdout 파이프로 값을 다루며 인자·환경·로그·임시 평문 파일로 넘기지 않는다. 모든 자식 환경은 기존 `childEnv` 허용 목록을 사용한다(`forwardBlockReason` 규칙은 그대로). 트래커 응답·저장·알림에는 그 트래커의 금고 값도 `outputMasker`로 가린다. 실패 시 디스크/메모리 평문 대체 저장소는 없다.
 - 스캔 경로: `src/runner/*.ts`, `src/cli/*.ts`, `bin/orbit.mjs`, `.orbit/policy.json`, `docs/ORB-3-dev-guide.md`, `docs/ORB-13-dev-guide.md`, `docs/ORB-6-dev-guide.md`
 - 하는 일: 승인한 repo 의 확정한 **head 커밋**을 임시 worktree 에 꺼내 정책대로 `typecheck → test` 를 직접 돌리고, 계약 `CheckReceipt` 한 장을 `<git 공통 폴더>/orbit/receipts/` 에 남긴다. 영수증 판정·유효기간은 계약(`judgeEvidence`·`freshnessOf`)이 한다 — 러너는 계약 파일을 고치지 않는다.
 - AI 리뷰(ORB-13): 고정 diff(base→head)를 내 PC 의 에이전트 CLI 에게 **읽기만** 시키고 계약 `AiReview` 한 장을 `<git 공통 폴더>/orbit/reviews/` 에 남긴다. 에이전트에게 저장소를 주지 않는다(아래 "AI 리뷰")

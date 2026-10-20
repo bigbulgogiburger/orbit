@@ -1,0 +1,160 @@
+// OS 금고만 영속 저장한다. 값은 자식 stdin 으로만, 실패 진단은 고정 문장만 반환한다.
+import { createHash, randomBytes } from "node:crypto";
+import { execFile } from "node:child_process";
+import { resolve, join } from "node:path";
+import { which } from "../brains/stream.ts";
+import { childEnv } from "../runner/secrets.ts";
+import { OrbitError } from "../core/errors.ts";
+
+export type VaultStatus = { ok: true; backend: "dpapi" | "keychain" | "secret-service" | "memory" } | { ok: false; reason: string };
+export type Vault = {
+  status(): Promise<VaultStatus>;
+  set(ref: string, value: string): Promise<void>;
+  get(ref: string): Promise<string | null>;
+  delete(ref: string): Promise<void>;
+};
+export const VAULT_MAX_BYTES = 64 * 1024;
+const unavailable = (): OrbitError => new OrbitError("UNAVAILABLE", "OS 비밀 금고를 쓸 수 없다 — 환경변수 이름 방식(GitHub 은 gh 로그인)을 사용하세요");
+export function validateRef(ref: string): void {
+  if (typeof ref !== "string" || ref.length > 160 || !/^[a-z0-9_-]+(?:\/[a-z0-9_-]+)*$/.test(ref))
+    throw new OrbitError("BAD_INPUT", "금고 ref 는 160자 이하 소문자·숫자·/_- 이름이어야 한다");
+}
+function validateValue(value: string): void {
+  if (typeof value !== "string" || value.length === 0 || value.includes("\0") || Buffer.byteLength(value) > VAULT_MAX_BYTES)
+    throw new OrbitError("BAD_INPUT", "비밀 값은 비어 있지 않은 UTF-8 글자이며 64KB 이하여야 한다");
+}
+
+/** 시험에만 주입한다. 기본 금고의 대체 저장소로 사용하지 않는다. */
+export function createMemoryVault(): Vault {
+  const values = new Map<string, string>();
+  return {
+    status: async () => ({ ok: true, backend: "memory" }),
+    set: async (ref, value) => { validateRef(ref); validateValue(value); values.set(ref, value); },
+    get: async (ref) => { validateRef(ref); return values.get(ref) ?? null; },
+    delete: async (ref) => { validateRef(ref); values.delete(ref); },
+  };
+}
+
+export type VaultRun = (file: string, args: string[], env: Record<string, string>, stdin: string) => Promise<{ code: number; stdout: string; stderr: string }>;
+const runTool: VaultRun = (file, args, env, stdin) => new Promise((done) => {
+  const p = execFile(file, args, { env, windowsHide: true, timeout: 15_000, maxBuffer: 256 * 1024, encoding: "utf8" }, (error, stdout, stderr) => {
+    done({ code: error === null ? 0 : typeof error.code === "number" ? error.code : -1, stdout, stderr });
+  });
+  p.stdin?.on("error", () => {});
+  p.stdin?.end(stdin);
+});
+
+// 디렉터리·파일의 재분석 지점은 거절한다. 디렉터리는 현재 사용자 SID 만 허용하고 파일은 그 ACL 을 상속한다.
+// 스크립트에 값은 없다. 경로·작업·ref·값은 stdin JSON 에 있다. .tmp 도 암호문만 받는다.
+export const DPAPI_SCRIPT = `
+$ErrorActionPreference = 'Stop'
+try {
+  Add-Type -AssemblyName System.Security
+  $utf8 = New-Object System.Text.UTF8Encoding($false, $true)
+  [Console]::InputEncoding = $utf8
+  $q = [Console]::In.ReadToEnd() | ConvertFrom-Json
+  $scope = [Security.Cryptography.DataProtectionScope]::CurrentUser
+  if ($q.op -eq 'status') {
+    $b = $utf8.GetBytes('orbit-test-dpapi')
+    $c = [Security.Cryptography.ProtectedData]::Protect($b, $null, $scope)
+    if ($utf8.GetString([Security.Cryptography.ProtectedData]::Unprotect($c, $null, $scope)) -ne 'orbit-test-dpapi') { throw 'failed' }
+  }
+  $dir = [IO.Path]::GetFullPath($q.dir)
+  if ([IO.Directory]::Exists($dir) -and (([IO.File]::GetAttributes($dir) -band [IO.FileAttributes]::ReparsePoint) -ne 0)) { throw 'link' }
+  $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
+  $acl = New-Object Security.AccessControl.DirectorySecurity
+  $acl.SetOwner($sid)
+  $acl.SetAccessRuleProtection($true, $false)
+  $rule = New-Object Security.AccessControl.FileSystemAccessRule($sid, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
+  $acl.AddAccessRule($rule)
+  if (![IO.Directory]::Exists($dir)) { [void][IO.Directory]::CreateDirectory($dir, $acl) }
+  [IO.Directory]::SetAccessControl($dir, $acl)
+  if ($q.op -eq 'status') { exit 0 }
+  $file = [IO.Path]::Combine($dir, $q.key + '.bin')
+  if ([IO.File]::Exists($file) -and (([IO.File]::GetAttributes($file) -band [IO.FileAttributes]::ReparsePoint) -ne 0)) { throw 'link' }
+  switch ($q.op) {
+    'set' {
+      $bytes = $utf8.GetBytes($q.value)
+      $cipher = [Security.Cryptography.ProtectedData]::Protect($bytes, $null, $scope)
+      $tmp = [IO.Path]::Combine($dir, [IO.Path]::GetRandomFileName())
+      try {
+        $stream = New-Object IO.FileStream($tmp, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+        try { $stream.Write($cipher, 0, $cipher.Length); $stream.Flush($true) } finally { $stream.Dispose() }
+        if ([IO.File]::Exists($file)) { [IO.File]::Replace($tmp, $file, $null) } else { [IO.File]::Move($tmp, $file) }
+      } finally { if ([IO.File]::Exists($tmp)) { [IO.File]::Delete($tmp) } }
+    }
+    'get' {
+      if (![IO.File]::Exists($file)) { exit 3 }
+      $b = [Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes($file), $null, $scope)
+      [Console]::Out.Write([Convert]::ToBase64String($b))
+    }
+    'delete' { [IO.File]::Delete($file) }
+    default { throw 'operation' }
+  }
+} catch { exit 1 }
+`;
+
+export function createVault(o: { home: string; env?: NodeJS.ProcessEnv; platform?: NodeJS.Platform; run?: VaultRun; find?: (name: string, env: NodeJS.ProcessEnv) => string | null }): Vault {
+  const parent = o.env ?? process.env;
+  const platform = o.platform ?? process.platform;
+  const backend = platform === "win32" ? "dpapi" : platform === "darwin" ? "keychain" : "secret-service";
+  const tool = platform === "win32" ? "powershell.exe" : platform === "darwin" ? "/usr/bin/security" : "secret-tool";
+  const file = (o.find ?? ((name, env) => which(name, childEnv(env))))(tool, parent);
+  const env = childEnv(parent);
+  delete env.ORBIT_CHECK;
+  for (const name of ["XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"]) if (parent[name]) env[name] = parent[name];
+  const run = o.run ?? runTool;
+  const service = `orbit-${createHash("sha256").update(resolve(o.home)).digest("hex").slice(0, 24)}`;
+  let failed = false;
+  let ready = false;
+  const invoke = async (op: string, ref = "", value?: string): Promise<{ code: number; stdout: string; stderr: string }> => {
+    if (file === null) throw unavailable();
+    if (backend === "dpapi") return run(file, ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(DPAPI_SCRIPT, "utf16le").toString("base64")], env,
+      JSON.stringify({ op, dir: join(resolve(o.home), "vault"), key: createHash("sha256").update(ref).digest("hex"), ...(value === undefined ? {} : { value }) }));
+    if (backend === "keychain") {
+      if (op === "status") return run(file, ["show-keychain-info"], env, "");
+      if (op === "set") {
+        // Apple security -i 의 한 줄 상한은 4096. base64 는 따옴표·개행·명령 주입을 없앤다.
+        const line = `add-generic-password -U -s ${service} -a ${ref} -w ${Buffer.from(value as string).toString("base64")}\n`;
+        if (Buffer.byteLength(line) >= 4096) throw new OrbitError("BAD_INPUT", "이 macOS 금고 도구로 저장하기에는 값이 너무 크다(입력 한 줄 4096바이트 미만)");
+        return run(file, ["-i"], env, line);
+      }
+      return run(file, [op === "get" ? "find-generic-password" : "delete-generic-password", "-s", service, "-a", ref, ...(op === "get" ? ["-w"] : [])], env, "");
+    }
+    if (op === "status") return run(file, ["lookup", "orbit-home", service, "ref", `orbit-test-status-${randomBytes(12).toString("hex")}`], env, "");
+    const encoded = value === undefined ? "" : Buffer.from(value).toString("base64");
+    if (encoded.length > 8191) throw new OrbitError("BAD_INPUT", "이 Linux 금고 도구로 저장하기에는 값이 너무 크다(입력 8191바이트 이하)");
+    return run(file, [op === "set" ? "store" : op === "get" ? "lookup" : "clear", ...(op === "set" ? ["--label=Orbit secret"] : []), "orbit-home", service, "ref", ref], env, encoded);
+  };
+  const status = async (): Promise<VaultStatus> => {
+    if (file === null || failed) return { ok: false, reason: unavailable().message };
+    if (ready) return { ok: true, backend };
+    try {
+      const r = await invoke("status");
+      if (r.code === 0 || backend === "secret-service" && r.code === 1 && r.stderr.trim() === "") { ready = true; return { ok: true, backend }; }
+    } catch { /* OS 진단에는 비밀이 섞일 수 있어 반환하지 않는다 */ }
+    return { ok: false, reason: unavailable().message };
+  };
+  const action = async (op: string, ref: string, value?: string): Promise<string | null> => {
+    validateRef(ref);
+    if (value !== undefined) validateValue(value);
+    if (!(await status()).ok) throw unavailable();
+    try {
+      const r = await invoke(op, ref, value);
+      const missing = backend === "dpapi" ? r.code === 3 : backend === "keychain" ? r.code === 44 : r.code === 1 && r.stderr.trim() === "";
+      if (op !== "set" && missing) return null;
+      if (r.code !== 0) throw unavailable();
+      if (op !== "get") return null;
+      const encoded = r.stdout.trim();
+      if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) throw unavailable();
+      const decoded = Buffer.from(encoded, "base64").toString("utf8");
+      validateValue(decoded);
+      return decoded;
+    } catch (e) {
+      if (e instanceof OrbitError && e.code === "BAD_INPUT") throw e;
+      failed = true;
+      throw unavailable();
+    }
+  };
+  return { status, set: async (ref, value) => { await action("set", ref, value); }, get: (ref) => action("get", ref), delete: async (ref) => { await action("delete", ref); } };
+}
