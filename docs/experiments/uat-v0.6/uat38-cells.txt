@@ -1,0 +1,101 @@
+# UAT38 — npx 로 띄운 로컬 Orbit 전체 기능 UAT: OS 금고 인증·서버 관측·오브 꾸미기 + A 전체 (2026-10-20, 한국시각)
+# 원자료: <scratchpad>/uat38/ 아래(파일 이름은 그 폴더 기준). 처음 실패·시나리오 결함·PAUSE 를 보존했다.
+# ✓ = 적은 범위에서 기대대로, ✕ = 어긋남, BLOCKED = 전제 없음(사용자 결정·환경). 전체 환경의 보증으로 확대하지 않는다.
+# 토큰·이메일·회사 식별자(서버 주소·계정·키 경로·컨테이너 이름·로그 원문)·사용자 이름이 든 경로는 옮기지 않았다(<dev-host> 등으로 가림).
+
+## 대상 묶음
+
+| 묶음 | 기준 main | SHA-256 | 쓴 곳 |
+|---|---|---|---|
+| pkg | a33c100 | 376c1d8d209b0f2b58933b34943f9ce14553d4f70a85c79f7c63087d3ccb4d92 | A 1차 ✓411 ✕0, B2·B3 |
+| pkg2 | 90314ef (ORB-113 머지) | 256e8336103e76264d4ce85f7fe3a671ca8ee10e63f2fe875c30a5702d99de65 | B1, s10 새 홈, B4 탐색 판, B5(B1) |
+| pkg3 | 2dfdd1b (ORB-115·116·117 머지) | b21f0fcb681017c0c13113d4f5e1d0ec7e76f64ea65cc46ae025350c7b78dcd9 | A2 최종, B4 최종, B6, B5(B4·B6) |
+
+각 묶음은 깨끗한 main 에서 npm pack(prepack 빌드) → 새 경로에 풀고 `npx --yes --package <tgz> orbit --version` → 0.1.0. 데몬은 칸마다 새 홈·전용 포트. 근거: pkg*-pack.txt, npx-version.json.
+
+## A — 기존 기능 전체(Codex 일꾼, pkg3) / §8.1 1~45
+
+| 레인 | pkg3 | pkg(1차) | 근거 |
+|---|---:|---:|---|
+| Aside 화면 20시나리오(새 홈 순서대로, 콘솔 오류 0 ×20) | ✓153 ✕0 | ✓153 ✕0 | scripts/uat57/full.txt |
+| auto | ✓56 ✕0 | ✓56 ✕0 | scripts/uat21/auto/result.txt |
+| memskill | ✓49 ✕0 | ✓49 ✕0 | scripts/uat12/memskill/result.txt |
+| daemonenv | ✓83 ✕0 | ✓83 ✕0 | scripts/uat21/daemonenv-r2/result.txt |
+| 바깥 변경(run5) | ✓40 ✕0 | ✓40 ✕0 | scripts/uat-orb5/result5.txt |
+| 화면 매트릭스(run18) | ✓18 ✕0 | ✓18 ✕0 | scripts/uat18/result18.txt |
+| 127.0.0.1 시험 sshd | ✓9 ✕0 | ✓9 ✕0 | scripts/uat22/ssh-check.txt |
+| 시간 초과 | ✓3 ✕0 | ✓3 ✕0 | scripts/uat22/timeout-check.txt |
+| 합계 | ✓411 ✕0 | ✓411 ✕0 | A2-REPORT.md, A2-final.json |
+
+처음 실패(보존): pkg3 daemonenv 첫 판 ✓82 ✕1 — row17 정적 검사 기대값에 ORB-116 이 더한 입장 칸 `orb-look: [estop, budget]` 이 빠진 시나리오 결함. 기대값만 보완해 row17 만 다시 ✓7. 1차(pkg) 첫 판 s10 ✕1 은 같은 홈 재사용 시나리오 결함(새 홈 ✓18).
+
+## B1 — 트래커별 인증을 OS 금고(Windows DPAPI)에 (가짜 토큰·모의 서버, pkg2) / ORB-109
+
+| 칸 | 판정·관측 | 근거 |
+|---|---|---|
+| 넣기·있음/없음 | ✓ GitHub·GitLab·Jira 토큰(+Jira 이메일) 화면 넣기 → 있음, 값은 화면·DB·감사·응답에 0 | B1/result.txt |
+| 바꾸기(덮어쓰기) | 첫 판 ✕(늘 실패·영구 잠김 → ORB-113) → pkg2 ✓9/9, 바꾼 뒤 모의 서버가 새 토큰만 받음 | B1/result.txt, DEFECTS.md B1-1 |
+| 지우기 | ✓ GitLab 토큰 지운 뒤 GitLab 요청 0 · Jira 이메일 없으면 Jira 요청 0 · 다시 넣으면 ok | B1/result.txt |
+| viewer | ✓ PUT·DELETE secret 403, 값·금고 파일 수 그대로 | B1/result.txt |
+| 비밀 검사 | ✓ 0건(홈 파일·금고·DB 26표·API 24곳·결과 폴더) | B1/secret-scan*.json |
+| 떼기 | ✓ 트래커 떼면 금고 항목도 지움 → 금고 0 | B1/result.txt |
+
+## B2 — 진짜 GitHub·GitLab·Jira (사용자가 토큰을 스크립트로 넣음, pkg)
+
+| 칸 | 판정·관측 | 근거 |
+|---|---|---|
+| GitHub | ✓ 연결 확인(읽기만)·지금 가져오기 새 2, 목록 출처 칩 | B2/result.txt |
+| GitLab | ✓ 기능 확인 API v4·서버 버전·쓰기 ?(써 보지 않음)·가져오기 새 1, 출처 칩 | B2/result.txt |
+| Jira | BLOCKED — Jira Cloud 는 이메일+토큰. 이메일은 사용자가 넣어야 해서(Claude 는 자격 값을 넣지 않음) 입력 대기. 같은 길(이메일 없음 → 요청 0, 넣은 뒤 ok)은 B1 모의 서버로 확인 | B2/result.txt |
+
+호스트 쓰기 0(읽기만). 시험 이슈·저장소 정리는 사용자 일로 남김.
+
+## B3 — 진짜 dev 서버 관측(ssh, 읽기만, pkg) / ORB-52
+
+| 칸 | 판정·관측 | 근거 |
+|---|---|---|
+| 원천 더하기·지문 | ✓ Aside 로 원천 더하기 → 서버 지문 보기 → 대조·저장 → 읽기 확인 | B3/result.txt |
+| 읽기 | ✓ 원격 명령은 `sudo -n docker logs --timestamps --since <iso> <container>` 6번뿐(허용 목록 읽기), restart 0·서버 쓰기 0, ssh 옵션 StrictHostKeyChecking=yes·BatchMode·-F none·호출별 known_hosts | B3/spawn-summary.json |
+| 커서·중복 | ✓ 커서 앞으로, 다시 읽어도 중복 0, 24시간 창 출력 상한 안 | B3/result.txt |
+| ④ 진단·⑤ 재시작 | 대상 없음 — 24시간 동안 ERROR·WARN·Exception 줄 0, 일감이 없어 진단·카드를 시작할 수 없음. 두뇌 호출 0·카드 0. 같은 길은 B4 | B3/result.txt |
+| 정리 | ✓ 원천 제거 → 원천·행동·일감 0, 금고 0, 데몬 내림. 지운 원천의 공개 설정이 DB 파일 지운 페이지에 남음(경미, 기록만 B3-a) | DEFECTS.md |
+
+## B4 — 가짜 서버로 관측 나머지 전부(최종 판 pkg3) / ORB-52·ORB-115
+
+| 칸 | 판정·관측 | 근거 |
+|---|---|---|
+| 원천(키 파일) | ✓ 7/7 — 원본 11줄 로그(`Authorization: Bearer` 줄 포함)에서 읽었어요(탐색 판 pkg2 는 이 한 줄이 읽기 전체를 HOLD → ORB-115) | B4/result.txt |
+| 일감·가림 | ✓ tick1 일감 4(담당 ops)·조각 12줄·password/Bearer/AKIA(20자) 노출 0·[가림] 3, tick2 중복 0 | B4/tick1.json |
+| 진단 | ✓ 사람 단추 → succeeded·3라운드 상한·자료 9(free·uptime·docker ps)·주입 문장은 자료 안내 | B4/result.txt |
+| 행동 카드 | ✓ 6/6 — 정확한 명령·지문·한 번만 → 승인(효력 없음) → 적용 → 한 번 실행(재시작 0→1) → 다시 눌러도 1 → succeeded | B4/result.txt, B4/fakehost-restart.log |
+| ESTOP | ✓ 5/5 — 적용된 카드 실행 막힘(재시작 1 그대로)·진단 skipped·다시 돌리기 | B4/result.txt |
+| PEM·비밀번호 | ✓ 키 내용 넣기·바꾸기(ORB-113 덮어쓰기)·읽기, SSH 비밀번호 넣기/지우기/넣기 | B4/result.txt |
+| CloudWatch | ✓ 접근 키 금고 → 읽기, 가짜 aws 에 자격은 환경으로만(argv 0·프로필/엔드포인트 환경 0·GH 토큰 0), 첫 진짜 읽기 일감(토큰 가림)·뒤 중복 0 | B4/result.txt |
+| 비밀 검사·정리 | ✓ 0건(홈·DB 44표·API 20곳·결과) · 원천 4 제거 → 금고 4→0 · 데몬·sshd 내림 | B4/secret-scan-final.json |
+
+시나리오 결함(보존): 가짜 로그 생성기에 PowerShell 줄바꿈 글자가 들어가 AKIA 줄이 주석에 묻힘 · ops 깨우는 간격 미설정(기본 300초라 tick 이 간격 안 — 제품 설계대로) · tick3 기대가 새 CloudWatch 원천의 첫 읽기를 빼지 못함.
+
+## B5 — 360px (Edge 헤드리스 — Aside 는 폭 바꾸기 미지원)
+
+✓ B1 #/trackers · B4 #/observe·#/work/<관측 일감> 라이트·다크 · B6 #/agents/<에이전트>·#/org 라이트·다크 — 가로 넘침 0·콘솔 오류 0. 근거 B5/result.txt(캡처는 결과 폴더 밖).
+
+## B6 — 오브 꾸미기(pkg3) / ORB-116
+
+| 칸 | 판정·관측 | 근거 |
+|---|---|---|
+| codex 두뇌 | ✓ 화면에 도구 차단 이유·맡기기 막힘, API 409 HOLD·새 실행 0 | B6/result.txt |
+| 가짜 두뇌 | ✓ 예시 칩 → 맡기기 → 새 오브 미리 보기·저장 안 됨(look null) → 적용(모든 화면, 목록 API look) → 기본으로(look null·처음 그림) | B6/result.txt |
+| 실제 claude-code 1번 | ✓ "벚꽃색 몸에 금색 왕관을 쓰고 졸린 눈, 별 무늬" → 부품표 안 값(crown·sleepy·stars, 분홍·금색) → 적용, 실행 기록 성공 $0.0159 | B6/result.txt |
+| 검증·권한·감사 | ✓ 색 'red'·장식 '<script>' 400·저장 0 · viewer 맡기기/적용/기본으로 403·canManageLook false · 감사 agent.look.apply/reset | B6/result.txt |
+
+시나리오 결함(보존): '처음 그림과 같음' 비교가 React 의 그라데이션 id 까지 글자로 비교 → id 를 빼고 비교.
+
+## 찾은 제품 결함 → 고침
+- ORB-113(PR #114): 금고 덮어쓰기가 늘 실패([IO.File]::Replace 의 null 인자) + 한 번 실패에 영구 잠금.
+- ORB-115(PR #118): 관측 로그 Authorization 머리 — 읽기 전체 HOLD·값 남김. 값 덩어리 문법·짝 모를 따옴표는 줄 끝까지·긴 값부터 가림.
+- ORB-116 리뷰(PR #119): 오브 제안에 codex 를 쓰면 도구가 안 꺼짐·미호출을 사용량 모름으로 기록.
+- ORB-117(PR #120): 관측 진단 두뇌가 codex 면 도구가 안 꺼짐 → 진단 허용 두뇌 claude-code·fake.
+
+## BLOCKED·한계
+- 진짜 AWS CloudWatch: 사용자 결정으로 가짜만. · Jira 진짜 연결: 이메일 입력 대기. · 진짜 서버 ④⑤: 대상 없음.
+- macOS·Linux OS 금고 미확인(이 PC 는 Windows). · 목록 응답이 비밀 칸마다 금고 도구를 따로 띄워 느림(트래커 3개 약 10초) — 후속 후보.
