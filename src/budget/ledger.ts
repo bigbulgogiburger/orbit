@@ -42,7 +42,7 @@ export type CostEvent = {
 };
 
 const list = (xs: readonly string[]): string => xs.map((x) => `'${x}'`).join(",");
-const BUDGETED_SQL = `(r.brain IS NOT NULL OR r.kind IN (${list(BUDGETED_RUN_KINDS)}))`;
+const BUDGETED_SQL = `(r.brain IS NOT NULL OR r.kind IN (${list(BUDGETED_RUN_KINDS)}) OR (CASE WHEN json_valid(r.refs) THEN json_extract(r.refs, '$.observe') END) = 1)`;
 
 /** 예산 모듈의 표(정책·원장·사건). 함수 입구에서 부른다. */
 export function ensureBudget(app: App): void {
@@ -123,7 +123,7 @@ const toEvent = (r: Record<string, unknown>): CostEvent => ({
   at: String(r.at),
 });
 
-export const isBudgetedRun = (r: Pick<Run, "brain" | "kind">): boolean => r.brain !== null || (BUDGETED_RUN_KINDS as readonly string[]).includes(r.kind);
+export const isBudgetedRun = (r: Pick<Run, "brain" | "kind"> & { refs?: Run["refs"] }): boolean => r.brain !== null || r.refs?.observe === true || (BUDGETED_RUN_KINDS as readonly string[]).includes(r.kind);
 
 /** 두뇌 프로필의 값 매기는 방식(options.pricing). 없거나 모르는 값·두뇌가 지워졌으면 unknown. */
 export function pricingOf(app: App, brain: string | null): { pricing: Pricing; model: string | null } {

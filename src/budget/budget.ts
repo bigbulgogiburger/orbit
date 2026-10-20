@@ -508,7 +508,7 @@ const no = (code: string, reason: string): Admission => ({ ok: false, code, reas
  * 무제한 정책은 스스로 막지 않지만, 같은 범위의 다른 한도 정책은 그대로 본다. hardStop 이 꺼진 정책은 알림만 한다.
  */
 export function budgetAdmission(app: App, r: AdmissionRequest): Admission {
-  if (r.kind !== "delegate" && r.kind !== "review") return { ok: true };
+  if (r.kind !== "delegate" && r.kind !== "review" && !r.kind.startsWith("observe")) return { ok: true };
   ensureBudget(app);
   const now = app.now();
   const pols = budgetsFor(app, r.projectId, r.agentId);

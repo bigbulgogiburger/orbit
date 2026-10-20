@@ -6,7 +6,7 @@ import type { App } from "./app.ts";
 import { assertActive, runForApp } from "./drain.ts";
 
 /** trigger: 사람이 버튼·명령으로 직접 시킨 일(human)인지, 하트비트가 스스로 시작한 일(auto)인지 — 무인 실행 조건·ESTOP 은 auto 에만 건다. */
-export type AdmissionRequest = { kind: "delegate" | "watch" | "routine" | "review"; trigger: "human" | "auto"; agentId: string | null; projectId: string | null; workItemId?: string | null; brain?: string | null; /** 입장 전에 이미 만든 이 일의 run(있으면) — 예산이 동시 입장을 셀 때 자기 자신은 빼려고 쓴다. */ runId?: string | null };
+export type AdmissionRequest = { kind: "delegate" | "watch" | "routine" | "review" | "observe" | "observe-diagnose" | "observe-action"; trigger: "human" | "auto"; agentId: string | null; projectId: string | null; workItemId?: string | null; brain?: string | null; /** 입장 전에 이미 만든 이 일의 run(있으면) — 예산이 동시 입장을 셀 때 자기 자신은 빼려고 쓴다. */ runId?: string | null };
 export type Admission = { ok: true } | { ok: false; code: string; reason: string };
 type AdmissionCheck = (app: App, r: AdmissionRequest) => Admission;
 
@@ -39,7 +39,21 @@ export const REQUIRED_ADMISSIONS: Readonly<Record<AdmissionRequest["kind"], read
   watch: ["estop", "unattended"],
   routine: ["estop", "unattended"],
   review: ["estop", "budget"],
+  observe: ["estop", "budget"],
+  "observe-diagnose": ["estop", "unattended", "budget"],
+  "observe-action": ["estop", "budget"],
 };
+
+// Structured operations planning: the brain receives data in an empty workspace, never source credentials or a remote shell.
+export type OpsBrainReply = { ok: boolean; text: string; usage: import("../org/runs.ts").Usage | null; costUsd: number | null; costStatus: import("../org/runs.ts").CostStatus };
+type OpsBrain = (app: App, r: { agentId: string; runId: string; prompt: string }) => Promise<OpsBrainReply>;
+let opsBrain: OpsBrain | undefined;
+export const registerOpsBrain = (fn: OpsBrain): void => { if (opsBrain) throw new Error("관측 두뇌가 이미 있다"); opsBrain = fn; };
+export const operationsBrain = (): OpsBrain | undefined => opsBrain;
+type OpsWake = { begin(app: App, r: { projectId: string; agentId: string; workItemId: string; version: number; runId: string }): string | null; end(app: App, id: string, outcome: string): void };
+let opsWake: OpsWake | undefined;
+export const registerOpsWake = (fn: OpsWake): void => { if (opsWake) throw new Error("관측 점유가 이미 있다"); opsWake = fn; };
+export const operationsWake = (): OpsWake | undefined => opsWake;
 
 /** 이 이름의 입장 검사가 등록돼 있는가 — 시험에서 빠진 필수 검사만 대역으로 채울 때 쓴다. */
 export const hasAdmission = (name: string): boolean => admissions.has(name);

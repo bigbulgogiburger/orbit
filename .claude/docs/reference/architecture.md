@@ -116,3 +116,11 @@ export const CHANGE_REF_VARIANTS: readonly Variant[] = [
 - NEVER 계약에 벽시계·git 밖 결정을 넣지 않는다 — 시간 기한은 `App.now` 를 받는 바깥 모듈, git 밖 결정은 `src/approvals`(명세 v0.6 G1·G2)
 - NEVER 뒤 이슈의 기능 모듈(하트비트·위임·예산·기억·스킬·창구…)끼리 직접 불러 묶지 않는다 — `core/hooks.ts` 등 등록부를 거친다(병렬 레인이 같은 파일을 고치지 않게)
 - 사이드이펙트: `types.ts` 변경은 `validate.ts`(스펙 객체)·fixture 3건·`helpers.ts` 기준 입력에 동시에 퍼진다
+
+## 운영 관측 모듈 (ORB-52)
+
+`src/observe/` 는 프로젝트별 SSH·CloudWatch 원천, 고정 명령/POSIX 인용, 사람의 서버 지문 확인, 원천별 SSH 절대 경로와 sudo -n, 금고 주입(없으면 비밀 인증 차단), 일감 지문 묶음, 진단 및 적용된 행동 카드를 맡는다. 표는 observe_sources·observe_incidents·observe_actions·observe_diagnostics·observe_executions 다. 로그는 가린 뒤 총 50줄·8,000자 조각만 남긴다. 전체 owner 만 원천·자격·행동 틀을 정한다.
+
+기능 모듈 연결은 core/hooks 의 admission(observe·observe-diagnose·observe-action), registerTickTask, registerContext, operationsBrain/operationsWake 를 거친다. brains/operations.ts 가 빈 폴더의 읽기 전용 두뇌를 제공하고 heartbeat/gates.ts 가 wake 점유를 제공한다. 일감 checkout 과 진단 UNIQUE 색인으로 한 담당만 진단한다. budget 은 refs.observe manual run 을 예약·정산한다. D-024 는 진단 두뇌에 적용하며 고정 읽기는 코드 실행 없는 변화 감지다. ESTOP 은 관측의 사람 버튼도 막는다.
+
+credentials.ts 의 한 번용 named pipe/개인 Unix socket 은 로컬 인증 전달용이고, 바깥 통신은 transport.ts 의 사용자가 정한 SSH 대상과 CloudWatch 리전 logs(aws CLI)뿐이다. #109 금고는 이 모듈이 만들지 않는다. 웹·데몬·CLI 등록 목록에 모듈을 연결한다. 화면은 기존 ui/src/pages/work.tsx 의 ObservePage/ObservationNote 와 승인 화면을 사용한다. 새 UI 소스의 git add 없이도 깨끗한 사본 도장을 만들 수 있도록 추적 중인 파일에 배치했다.

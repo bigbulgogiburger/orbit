@@ -10,3 +10,4 @@ import "./api/sism.ts";
 import "./api/exec.ts";
 import "./api/gateway.ts";
 import "./api/tracker.ts";
+import "./api/observe.ts";

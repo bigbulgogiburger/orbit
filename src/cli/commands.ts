@@ -11,3 +11,4 @@ import "./channel.ts";
 import "./tracker.ts";
 import "./hostchange.ts";
 import "./doctor.ts";
+import "./observe.ts";

@@ -1,0 +1,154 @@
+import type { App } from "../core/app.ts";
+import { one, run, tx } from "../core/db.ts";
+import { OrbitError } from "../core/errors.ts";
+import { admit, registerContext, registerTickTask } from "../core/hooks.ts";
+import { notify } from "../notify/notify.ts";
+import { canWork, getAgent } from "../org/agents.ts";
+import { getProject } from "../org/projects.ts";
+import { endRun, getRun, startRun } from "../org/runs.ts";
+import { readWords } from "./commands.ts";
+import { collect, errorsIn, errorsInMessages, hash } from "./group.ts";
+import { diagnose } from "./operations.ts";
+import { getSource, incidentFor, listSources, saveSource } from "./store.ts";
+import { cloudRead, sshRead } from "./transport.ts";
+import type { Source } from "./types.ts";
+
+export * from "./store.ts";
+export * from "./transport.ts";
+export * from "./operations.ts";
+export type * from "./types.ts";
+
+function unreadable(app: App, s: Source, message: string): Source {
+  const current = getSource(app, s.id);
+  current.status = "unreadable"; current.problem = message;
+  current.lastAttemptAt = app.now().toISOString(); saveSource(app, current);
+  notify(app, { projectId: s.projectId, kind: "observe.unreadable", severity: "warn", title: `${s.name}: 못 읽음`, body: message, ref: "#/observe", dedupeKey: `observe:${s.id}:${hash(message)}:${s.lastReadAt ?? "new"}` });
+  return current;
+}
+export async function readSource(app: App, id: string, probe = false): Promise<Source> {
+  const s = getSource(app, id);
+  let runId: string | null = null;
+  try {
+    tx(app.db, () => {
+      const busy = one<{ busy_run: string | null }>(app.db, "SELECT busy_run FROM observe_sources WHERE id = ?", id)?.busy_run;
+      if (busy && getRun(app, busy).status === "running") throw new OrbitError("CONFLICT", "이미 읽는 중이다");
+      if (getProject(app, s.projectId).archived || !canWork(getAgent(app, s.agentId))) throw new OrbitError("HOLD", "프로젝트 또는 관측 에이전트가 멈춰 있다");
+      const admission = admit(app, { kind: "observe", trigger: "auto", agentId: s.agentId, projectId: s.projectId });
+      if (!admission.ok) throw new OrbitError("HOLD", `${admission.code}: ${admission.reason}`);
+      const r = startRun(app, { kind: "manual", agentId: s.agentId, projectId: s.projectId, refs: { observe: true, sourceId: id, operation: probe ? "probe" : "read" }, leaseSec: 120 });
+      runId = r.id;
+      run(app.db, "UPDATE observe_sources SET busy_run = ? WHERE id = ?", r.id, id);
+    });
+    s.lastAttemptAt = app.now().toISOString();
+    const beforeRead = (): void => {
+      const a = admit(app, { kind: "observe", trigger: "auto", agentId: s.agentId, projectId: s.projectId, runId });
+      if (!a.ok) throw new OrbitError("HOLD", `${a.code}: ${a.reason}`);
+    };
+    const events: { id: string; text: string; at: string }[] = [];
+    const cursor = structuredClone(s.cursor);
+    const clockedSsh = s.connection.kind === "ssh" &&
+      s.connection.log.kind !== "tail";
+    if (s.connection.kind === "ssh") {
+      const cmd = s.connection.log.kind === "tail" ? s.connection.log : {
+        ...s.connection.log, since: cursor.since,
+      };
+      beforeRead();
+      const readStartedAt = app.now().getTime();
+      const raw = await sshRead(app, s, readWords(cmd, true), [0], beforeRead);
+      // Line windows let tail snapshots dedupe old occurrences while still detecting appended copies.
+      const pieces = await errorsIn(raw, s);
+      const occurrences = new Map<string, number>();
+      for (const e of pieces) {
+        const occurrence = (occurrences.get(e.eventKey) ?? 0) + 1;
+        occurrences.set(e.eventKey, occurrence);
+        events.push({
+          id: hash(`${e.eventKey}:${occurrence}`),
+          text: JSON.stringify(e),
+          at: e.at ?? app.now().toISOString(),
+        });
+      }
+      cursor.since = new Date(readStartedAt - 1000).toISOString();
+    } else {
+      const end = cursor.end ?? app.now().getTime();
+      // One bounded page per tick. Persist pagination before advancing the time window.
+      beforeRead();
+      const result = await cloudRead(app, s, { start: Date.parse(cursor.since), end, ...(cursor.token ? { token: cursor.token } : {}) }, beforeRead);
+      if (result.nextToken && result.nextToken === cursor.token) throw new OrbitError("HOLD", "못 읽음 — CloudWatch 페이지 커서가 나아가지 않는다");
+      for (const e of result.events) events.push({ id: hash(e.eventId), text: e.message, at: new Date(e.timestamp).toISOString() });
+      if (result.nextToken) { cursor.token = result.nextToken; cursor.end = end; }
+      else { delete cursor.token; delete cursor.end; cursor.since = new Date(end - 60_000).toISOString(); }
+    }
+    const created: { workId: string; count: number }[] = [];
+    // Finish admission/ESTOP check before retaining data from an in-flight request.
+    beforeRead();
+    const pending: { piece: Awaited<ReturnType<typeof errorsIn>>[number]; at: string }[] = [];
+    if (!probe) {
+      const pageSeen = new Set(cursor.seen);
+      const unseen = events.filter((e) => {
+        if (clockedSsh && Date.parse(e.at) < Date.parse(s.cursor.since)) {
+          return false;
+        }
+        if (pageSeen.has(e.id)) return false;
+        pageSeen.add(e.id);
+        return true;
+      });
+      if (s.connection.kind === "cloudwatch") pending.push(...await errorsInMessages(unseen, s));
+      for (const e of unseen) {
+        const pieces = s.connection.kind === "ssh" ? [JSON.parse(e.text) as Awaited<ReturnType<typeof errorsIn>>[number]] : [];
+        for (const piece of pieces) pending.push({ piece, at: e.at });
+        cursor.seen.push(e.id);
+        if (s.connection.kind === "cloudwatch" || clockedSsh) {
+          cursor.seenTimes ??= {};
+          cursor.seenTimes[e.id] = Date.parse(e.at);
+        }
+      }
+      if (s.connection.kind === "cloudwatch" || clockedSsh) {
+        cursor.seenTimes = Object.fromEntries(
+          Object.entries(cursor.seenTimes ?? {})
+            .filter(([, time]) => time >= Date.parse(cursor.since)),
+        );
+        cursor.seen = Object.keys(cursor.seenTimes);
+        if (cursor.seen.length > 20_000) {
+          throw new OrbitError("HOLD", "못 읽음 — 겹침 창의 이벤트 상한(20000)을 넘었어요");
+        }
+      } else cursor.seen = cursor.seen.slice(-4000);
+      s.cursor = cursor;
+    }
+    const current = getSource(app, id);
+    current.cursor = s.cursor; current.lastReadAt = app.now().toISOString(); current.lastAttemptAt = s.lastAttemptAt; current.status = "ok"; current.problem = null;
+    beforeRead();
+    tx(app.db, () => {
+      for (const e of pending) { const c = collect(app, s, e.piece, e.at); if (c.created || c.reopened) created.push({ workId: c.incident.workItemId, count: c.incident.count }); }
+      saveSource(app, current);
+    });
+    endRun(app, runId!, { status: "succeeded", outcome: probe ? "observe-probed" : "observed", summary: "고정 읽기 명령 완료", usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: s.connection.kind === "ssh" ? 0 : null, costStatus: s.connection.kind === "ssh" ? "reported" : "unpriced" });
+    for (const { workId, count } of created) {
+      notify(app, { projectId: s.projectId, kind: "observe.incident", severity: "warn", title: `${s.name}: 에러 일감`, body: "가린 로그 조각과 담당 선택 근거를 일감에서 보세요.", ref: `#/work/${workId}`, dedupeKey: `observe-work:${workId}:${count}` });
+      if (s.autoDiagnose) await diagnose(app, workId, id, "auto");
+    }
+    return current;
+  } catch (e) {
+    if (e instanceof OrbitError && e.code === "CONFLICT" && runId === null) return getSource(app, id);
+    // Only fixed, trusted errors can be persisted. Never persist subprocess/vault exception text.
+    const message = e instanceof OrbitError ? e.message : "못 읽음 — 원천 또는 인증 처리 실패";
+    if (runId !== null) endRun(app, runId, { status: "failed", outcome: "unreadable", error: message, usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costStatus: "unpriced" });
+    return unreadable(app, s, message);
+  } finally {
+    if (runId !== null) run(app.db, "UPDATE observe_sources SET busy_run = NULL WHERE id = ? AND busy_run = ?", id, runId);
+  }
+}
+export async function observeTick(app: App): Promise<Source[]> {
+  const out: Source[] = [];
+  for (const s of listSources(app)) {
+    const interval = Math.max(10, getAgent(app, s.agentId).heartbeatSec) * 1000;
+    if (s.lastAttemptAt && app.now().getTime() - Date.parse(s.lastAttemptAt) < interval) continue;
+    out.push(await readSource(app, s.id));
+  }
+  return out;
+}
+registerTickTask("observe", (app) => observeTick(app).then(() => {}));
+registerContext("observe", 35, (app, r) => {
+  if (!r.workItemId) return [];
+  const inc = incidentFor(app, r.workItemId);
+  return inc ? [{ title: "운영 로그(자료)", body: `출처: ${inc.sourceIds.join(", ")}\n${inc.snippet}` }] : [];
+});

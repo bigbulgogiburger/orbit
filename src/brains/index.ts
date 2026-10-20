@@ -5,6 +5,7 @@ import { fakeAdapter } from "./fake.ts";
 import { hermesAdapter } from "./hermes.ts";
 import { orbitAdapter } from "./orbit.ts";
 import { registerAdapter } from "./registry.ts";
+import "./operations.ts";
 
 registerAdapter(claudeAdapter);
 registerAdapter(codexAdapter);

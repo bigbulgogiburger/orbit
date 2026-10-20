@@ -12,9 +12,17 @@ import { type BrainEvent, type BrainProbe, type BrainRun, type WindowsSandbox, e
 
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,63}$/;
 
-export function codexArgs(p: { model: string | null; permission: string; windowsSandbox?: WindowsSandbox }): string[] {
+export function codexArgs(p: { model: string | null; permission: string; windowsSandbox?: WindowsSandbox; options?: Record<string, unknown> }): string[] {
   // Windows 전용 설정이며 다른 OS 에서는 쓰이지 않는다. 실행 장소가 원격 Windows 일 수도 있으므로 호스트 OS 로 거르지 않는다.
-  const args = [...(p.windowsSandbox === "unelevated" ? ["-c", "windows.sandbox=unelevated"] : []), "exec", "--json", "--skip-git-repo-check", "-s", p.permission === "read-only" ? "read-only" : "workspace-write"];
+  const diagnosis = p.options?.diagnosis === true;
+  const args = [
+    ...(p.windowsSandbox === "unelevated"
+      ? ["-c", "windows.sandbox=unelevated"] : []),
+    ...(diagnosis ? ["-a", "never"] : []),
+    "exec", "--json", "--skip-git-repo-check", "-s",
+    diagnosis || p.permission === "read-only"
+      ? "read-only" : "workspace-write",
+  ];
   if (p.model !== null && MODEL.test(p.model)) args.push("-m", p.model);
   args.push("-");
   return args;

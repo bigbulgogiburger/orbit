@@ -5,11 +5,30 @@ import { getBrain } from "../brains/registry.ts";
 import type { App } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { all, one, tx } from "../core/db.ts";
-import { registerAdmission } from "../core/hooks.ts";
+import { onRunEnded, registerAdmission, registerOpsWake } from "../core/hooks.ts";
 import { getAgent, holdAgent, releaseAgent } from "../org/agents.ts";
 import { getProject } from "../org/projects.ts";
+import { getRun } from "../org/runs.ts";
 import { estopState } from "./estop.ts";
-import { clearStrikes, resetHeldPickups } from "./store.ts";
+import { claimWake, clearStrikes, enqueueWake, finishWake, resetHeldPickups, setWakeRun } from "./store.ts";
+
+registerOpsWake({
+  begin: (app, r) => {
+    const { wake } = enqueueWake(app, { projectId: r.projectId, agentId: r.agentId, source: "tracker", work: "pickup", reason: "관측 일감 진단", key: ["observe", r.workItemId, String(r.version)], target: { workItemId: r.workItemId, observe: true } });
+    if (claimWake(app, wake.id, 900) === null) return null;
+    setWakeRun(app, wake.id, r.runId);
+    return wake.id;
+  },
+  end: (app, id, outcome) => { finishWake(app, id, "done", { outcome }); },
+});
+// Operations wakes belong to the diagnosis, never to the repository delegate retry path.
+onRunEnded("observe-wake", (app, e) => {
+  if (one(app.db, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'wakes'") === undefined) return;
+  const r = getRun(app, e.runId);
+  for (const w of all<{ id: string }>(app.db, "SELECT id FROM wakes WHERE run_id = ? AND status = 'claimed' AND json_extract(target, '$.observe') = 1 LIMIT 100", r.id)) {
+    finishWake(app, w.id, r.status === "succeeded" ? "done" : "failed", { outcome: r.outcome ?? "observe-unconfirmed" });
+  }
+});
 
 /** 담당 에이전트가 같은 일에서 막혀 사람에게 넘길 때 거는 멈춤 사유. */
 export const STUCK_HOLD = "heartbeat-stuck";
@@ -59,7 +78,7 @@ export function unattendedOf(app: App, projectId: string | null): Unattended {
 
 // ESTOP — 자동(auto) 일만 막는다. 사람이 직접 누른 검사·위임은 막지 않는다.
 registerAdmission("estop", (app, r) => {
-  if (r.trigger !== "auto") return { ok: true };
+  if (r.trigger !== "auto" && !r.kind.startsWith("observe")) return { ok: true };
   const s = estopState(app.home);
   if (!s.on) return { ok: true };
   return { ok: false, code: "ESTOP", reason: s.broken ? (s.problem ?? "ESTOP 파일을 읽지 못해 멈춘 것으로 본다") : "모두 멈춤(ESTOP) 중 — 새 자동 실행을 시작하지 않는다" };
@@ -67,13 +86,13 @@ registerAdmission("estop", (app, r) => {
 
 // 무인 실행 조건 — 자동(auto)으로 시작하는 감시(검사)·위임·루틴(custom)에만 건다. 리뷰(저장소를 주지 않음)는 대상이 아니다.
 registerAdmission("unattended", (app, r) => {
-  if (r.trigger !== "auto" || !(r.kind === "watch" || r.kind === "delegate" || r.kind === "routine")) return { ok: true };
+  if ((r.trigger !== "auto" && r.kind !== "observe-diagnose") || !(r.kind === "watch" || r.kind === "delegate" || r.kind === "routine" || r.kind === "observe-diagnose")) return { ok: true };
   const u = unattendedOf(app, r.projectId);
   if (!u.ok) return { ok: false, code: NO_ISOLATED, reason: u.reason };
   if (u.allowLocal) return { ok: true };
   // 여기부터는 격리 장소 덕에 열린 경우 — 격리 장소(docker)가 감싸는 것은 검사(watch)뿐이다.
   // 위임은 두뇌가 작업 사본을 고치므로 두뇌 자신도 격리 장소에서 돌아야 하고(검사는 프로젝트 장소가 감싼다), 정책 명령 루틴은 늘 이 PC 에서 돈다.
-  if (r.kind === "delegate" && !isolatedLocation(app, brainLocationOf(app, r.brain))) {
+  if ((r.kind === "delegate" || r.kind === "observe-diagnose") && !isolatedLocation(app, brainLocationOf(app, r.brain))) {
     return { ok: false, code: NO_ISOLATED, reason: "두뇌가 이 PC 에서 돈다 — 무인 위임은 두뇌의 실행 장소도 격리 장소이거나 무인 로컬 실행 허용 카드가 있어야 한다" };
   }
   if (r.kind === "routine") return { ok: false, code: NO_ISOLATED, reason: "정책 명령 루틴은 이 PC 에서 돈다 — 격리 장소만으로는 열지 않고 무인 로컬 실행 허용 카드가 있어야 한다" };

@@ -462,3 +462,21 @@ type BrainProbe = { status: "pass"|"warn"|"fail"; checks: {code; level; message}
 | 2-11 | [MAJOR] 행 사이 시간 확인으로는 동기 SQLite 검색 시간을 못 막음 | §2 Node 하한 줄(작업량 제한: FTS `LIMIT`·`LIKE` 최근 5000줄·결과 최대 50, 시간 보장 안 함) · §5.6 |
 | 2-12 | [MAJOR] 수용 매트릭스가 불변식을 다 잇지 못함 | §8.1 칸(사례·기대 결과·실제/모의/미검증·증거 위치) · 23~40행(정책 변경·E1·E2·거절/미적용 승인·동시 접수·중복 적용·예산 0·불완전 사용량·스킬 끄기/되돌리기·재색인·ESTOP 오류·재시작/회수·재시도·CSRF/Origin·세션 만료·SSE·오프라인·두뇌 없음) · 41~43행 |
 | 2-13 | [MINOR] architecture.md 의 "빌드 산출물 없이 tsx" 가 배포 빌드와 구분 안 됨 | `.claude/docs/reference/architecture.md` 의존성 & 관계 첫 줄(개발 실행 / 배포 빌드 구분) |
+
+## 12. 운영 관측·진단·행동 (ORB-52, 2026-10-20)
+
+원천은 프로젝트별 SSH 서버와 CloudWatch 다. 이 PC 로그·로컬 docker·배포·AWS 쓰기는 제외한다. 전체 owner 만 원천·인증·SSH 절대 실행 경로·sudo·행동 틀을 설정한다. SSH 별칭 또는 직접 주소·포트·사용자와 agent/키 경로/붙인 키/비밀번호를 고른다. keyscan 은 지문 후보만 받으며 사람이 웹 세션 또는 터미널에서 대조·확인한 키만 호출별 Orbit known_hosts 에 쓴다. StrictHostKeyChecking=yes, agent·X11·포트 전달 끔, 연결 10초·명령 20초·출력 256KiB 상한이다. 대상 서버는 POSIX 셸을 사용한다. sudo -n 은 기본 끔이며 고정 허용 명령에만 붙이고 NOPASSWD 만 지원한다.
+
+비밀 인증은 #109 VaultLike 자리로 주입하며 실제 금고가 없으면 막는다. 비밀번호·키 암호는 한 번용 로컬 named pipe/개인 폴더 Unix socket 을 통해 SSH_ASKPASS 에 전한다(값을 argv·env 에 싣지 않음). Windows 는 OS .NET 으로 작은 보조 실행 파일을 만든다. OpenSSH 8.4 이상을 요구한다. 붙인 키는 개인 임시 폴더에 만들고 Windows 파일 ACL 은 상속을 끊어 현재 사용자 Read 만 둔다. 성공·실패 뒤 지우고 정리 실패는 긴급 알림이다. 사용자 키 파일의 권한은 바꾸지 않는다.
+
+하트비트 observe 틱이 journalctl·docker logs·tail 고정 형식만 읽는다. 필드 모양 검사 뒤 모든 원격 단어를 POSIX 작은따옴표로 감싼다. D-024 의 코드 실행이 아닌 변화 감지에 해당하여 읽기에는 격리 카드를 요구하지 않지만 observe 필수 입장 검사 **estop·budget** 은 요구한다. 도구 호출은 manual run(refs.observe)으로 예약·정산한다. SSH 자체 모델 비용은 0, CloudWatch 과금은 모름(unpriced)이며 금액 예산을 우회하지 않는다. ESTOP 은 사람의 probe·진단·행동도 막는다.
+
+CloudWatch 는 aws logs filter-log-events 만 쓴다. 리전·그룹·필터·시작/종료 시각·페이지 토큰을 명시한다. 한 틱 한 페이지, 끝난 페이지 뒤 시각 커서를 옮긴다. 1분 겹침 창에서 eventId 해시로 중복을 지우며 20,000건 상한을 넘으면 못 읽음이다. 프로필 이름·기본 환경 자격·금고 접근 키를 지원하고 접근 키는 그 aws 자식에게만 AWS_* 로 전한다. CLI 없음·깨진 응답·잘림·권한 실패는 모두 **못 읽음**이며 같은 실패 알림을 묶는다.
+
+시각·숫자·hex·uuid·IP 를 지운 메시지 + 스택 첫 줄의 SHA256 으로 같은 프로젝트의 에러를 한 일감으로 묶는다. 처음 가린 조각만 총 50줄·8,000자까지 보관하고 반복은 횟수·마지막 시각을 갱신한다. 닫힌 지문이 다시 오면 같은 일감을 다시 연다(원인·이력을 한 장에서 보기 위함). SSH 겹침 읽기는 원문 줄·스택 해시로 중복을 줄이되 시각 없는 동일 줄이 tail 창에서 밀려나는 경우 실제 발생 횟수까지 보장하지 않는다. 리드는 활성 직속 ops → builder → id 순으로 수리 담당을 고른다. 두뇌 담당 제안은 쓰지 않는다. createdBy=observe 이므로 기존 저장소 위임의 카드 없는 착수 대상은 아니다.
+
+진단은 사람 버튼 또는 원천 자동 설정으로 시작한다. observe-diagnose 는 사람 버튼도 **estop·unattended·budget** 을 요구한다. 프로젝트·두뇌 실행 장소가 격리됐거나 적용된 무인 로컬 카드가 있어야 하며 없으면 skipped/no_isolated_executor + 알림이다. wake + 일감 checkout + 진단 UNIQUE 점유로 한 에이전트만 허용한다. 두뇌는 빈 폴더·읽기 전용 설정에서 구조화된 읽기 제안만 낸다. Orbit 이 묶음 전체를 검사한 뒤 실행하고 가린 자료를 다음 라운드에 돌려준다. 최대 3라운드 × 명령 3개, 결과당 50줄·4,000자, 두뇌 호출 60초·출력 16,000자다. 마지막 읽기 결과는 자료로 남기고 상한 도달을 표시한다. 실패한 호출의 모르는 사용량을 0으로 채우지 않는다. 로그·결과는 JSON 자료 칸 또는 contextFor 울타리로 감싼다.
+
+행동은 전체 owner 가 고정 대상의 systemctl/docker restart 틀로 정한다. 두뇌는 이름만 제안한다. 카드에 호스트·지문·정확한 명령·이유를 보이고 payload 전체를 viewHash 에 묶는다. 신원 확인된 사람의 적용된 approve 만 실행한다. 메신저는 보류만 받는다. 실행 직전 기한·최신 카드·서버·틀 버전·권한·ESTOP·예산을 재확인하고 approval_id PRIMARY KEY 로 외부 호출 전에 점유한다. 재누름·프로세스 중단 뒤 같은 카드는 자동 재시도하지 않는다. 결과 모름도 성공이 아니다. 결과는 일감 연결 표·감사에 남긴다. 코드 수정은 기존 위임 → 직접 검사 → AI 리뷰 → 결정 카드 → 로컬 머지 게이트로 안내한다.
+
+화면은 관측 목록/추가/지문/probe/상태, 일감 자료/진단/행동 카드다. CLI 는 observe source add|list|probe|scan-host|confirm-host|configure|remove, observe tick, observe action list|set. CLI JSON 은 공개 칸만 받고 비밀 인증은 웹 금고 칸을 쓴다. doctor 는 SSH 후보 버전과 사용자 지정 SSH 대상·CloudWatch 리전 logs 를 표시한다. 공개 경계표·D-028·CLAUDE Key Rules 는 이 변경에서 수정하지 않고 구현 보고서에 제안한다. 실제 서버 UAT 는 별도이며 CloudWatch 는 가짜 도구 시험으로 끝낸다.

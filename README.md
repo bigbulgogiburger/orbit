@@ -104,3 +104,15 @@ Jira 에는 **GET 읽기 요청만** 보냅니다. 사용자가 정한 사이트
 ## 라이선스
 
 `package.json` 의 license 칸은 MIT 입니다. 아직 비공개 저장소라 LICENSE 파일은 없습니다.
+
+## 서버 관측 (ORB-52)
+
+사이드바 **관측**에서 전체 owner 가 원천·프로젝트·관측 에이전트를 고릅니다. SSH 별칭 또는 주소·포트·사용자 + agent·키 파일(PEM 등)·붙인 키·비밀번호를 지원합니다. 비밀 인증은 #109 금고가 주입되지 않았다면 막힙니다. **서버 지문 보기 → 서버 관리자와 대조 → 지문 확인·저장 → 연결·읽기 확인** 순서로 진행합니다. 확인 전에는 못 읽음입니다.
+
+Windows SSH 가 키 권한을 거절하면 사용자 키 파일 권한을 직접 확인하거나 원천의 SSH 실행 파일에서 Git 의 ssh 같은 절대 경로를 고르세요. Orbit 은 사용자 키 파일 권한을 바꾸지 않습니다. 붙인 키는 현재 사용자만 읽는 임시 파일로 만들고 호출 뒤 지웁니다. 암호 인증은 OpenSSH 8.4 이상과 SSH_ASKPASS_REQUIRE=force 를 요구합니다. sudo -n 은 기본 끔이며 전체 owner 만 켭니다. 고정 명령만 sudo 로 실행하며 NOPASSWD 만 지원하고 sudo 비밀번호는 받지 않습니다.
+
+CloudWatch 는 aws CLI 의 logs filter-log-events 로 **읽기만** 합니다(프로필·기본 환경 자격·금고 접근 키). AWS 변경·배포와 이 PC 로그 수집은 없습니다. SSH 는 POSIX 셸 서버에서 journalctl·docker logs·tail 고정 명령만 읽습니다. 하트비트·수동 probe 모두 예산·ESTOP 을 거칩니다. 읽지 못한 것을 에러 없음으로 표시하지 않습니다.
+
+같은 프로젝트의 같은 에러는 일감 한 장으로 묶고 비밀을 가린 조각 **총 50줄·8,000자 이내**만 보관합니다. 닫힌 에러가 다시 오면 같은 일감을 다시 엽니다. 일감에서 담당 선택 근거·진단 자료·행동 카드를 봅니다. 진단 두뇌는 격리 장소 또는 적용된 무인 로컬 카드가 필요하며 최대 3라운드입니다. 서버 행동은 전체 owner 가 정한 재시작 틀 안에서 **적용된 사람 승인 카드 한 장당 한 번** 실행합니다. ESTOP 은 읽기·진단·행동을 모두 막습니다. 코드 수정은 기존 위임·검사·리뷰·카드·로컬 머지 게이트로 진행합니다.
+
+CLI: `orbit observe source add --config <공개 JSON 파일>`, `source list|probe|scan-host|confirm-host|configure|remove`, `orbit observe tick`, `orbit observe action list|set` (`orbit observe --help`). 비밀 값은 CLI 파일·argv 대신 웹의 금고 입력 칸을 사용하세요. `orbit doctor` 에서 SSH 후보 버전과 사용자가 정한 SSH 대상·CloudWatch 리전 logs 를 봅니다. 바깥 통신은 이 사용자 지정 주소로만 보냅니다. 실제 서버 UAT 는 별도이고 CloudWatch 는 가짜 aws 시험 범위입니다.

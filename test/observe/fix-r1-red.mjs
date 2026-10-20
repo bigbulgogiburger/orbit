@@ -1,0 +1,75 @@
+// Run pre-fix snapshots after the orchestrator releases the test gate.
+import { access, cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { freemem } from "node:os";
+import { dirname, join, resolve } from "node:path";
+
+const root = resolve(import.meta.dirname, "../..");
+const results = process.argv[2];
+if (!results) throw new Error("results directory required");
+const out = join(results, "fix-r1");
+const before = join(root, ".orb52-r1-before");
+const container = resolve(root, ".orb52-r1-red");
+const exists = p => access(p).then(() => true, () => false);
+const summary = [];
+await mkdir(out, { recursive: true });
+try {
+  for (const number of [4, 5, 6]) {
+    while (freemem() < 700 * 1024 * 1024 ||
+      (await exists(join(results, "PAUSE.txt")) &&
+        !await exists(join(results, "GO.txt")))) {
+      process.stdout.write("Waiting: memory/PAUSE gate\n");
+      await new Promise(r => setTimeout(r, 10000));
+    }
+    const copy = resolve(container, String(number));
+    if (dirname(copy) !== container) throw new Error("copy boundary");
+    await mkdir(copy, { recursive: true });
+    for (const folder of ["src", "test/observe", "test/runner", "test/web"]) {
+      await cp(join(root, folder), join(copy, folder), { recursive: true });
+    }
+    for (const file of ["package.json", "tsconfig.json"]) {
+      await cp(join(root, file), join(copy, file));
+    }
+    const snapshots = number === 4 ? {
+      "index-before-4.ts": "src/observe/index.ts",
+    } : number === 5 ? {
+      "index-before-5.ts": "src/observe/index.ts",
+      "commands-before-5.ts": "src/observe/commands.ts",
+      "group-before-5.ts": "src/observe/group.ts",
+    } : { "work-before-6.tsx": "ui/src/pages/work.tsx" };
+    const hashes = {};
+    for (const [name, target] of Object.entries(snapshots)) {
+      await mkdir(dirname(join(copy, target)), { recursive: true });
+      const bytes = await readFile(join(before, name));
+      await writeFile(join(copy, target), bytes);
+      hashes[target] = createHash("sha256").update(bytes).digest("hex");
+    }
+    const file = number === 6 ? "ui-structure.test.ts" : "observe.test.ts";
+    const r = await new Promise((done, reject) => {
+      const p = spawn(process.execPath, [
+        join(root, "node_modules/tsx/dist/cli.mjs"), "--test",
+        "--test-concurrency=1", `--test-name-pattern=R1-${number}`,
+        join(copy, "test/observe", file),
+      ], { cwd: copy, env: process.env, windowsHide: true,
+        stdio: ["ignore", "pipe", "pipe"] });
+      let output = "";
+      p.stdout.on("data", b => { output += b; });
+      p.stderr.on("data", b => { output += b; });
+      p.on("error", reject);
+      p.on("close", code => done({ code, output }));
+    });
+    await writeFile(join(out, `red-${number}.txt`), r.output, "utf8");
+    const red = r.code !== 0 && /^# fail [1-9]/m.test(r.output) &&
+      r.output.split("\n").some(l => /^not ok \d+ - R1-/.test(l));
+    summary.push({ number, exitCode: r.code, red, beforeSha256: hashes });
+    process.stdout.write(`red-${number}: ${red ? "CONFIRMED" : "MISSING"}\n`);
+    await rm(copy, { recursive: true, force: true });
+    if (!red) throw new Error(`RED not reproduced: ${number}`);
+  }
+} finally {
+  await writeFile(join(out, "red-snapshots.json"),
+    JSON.stringify(summary, null, 2) + "\n", "utf8");
+  if (dirname(container) !== root) throw new Error("container boundary");
+  await rm(container, { recursive: true, force: true });
+}

@@ -1,0 +1,94 @@
+import { OrbitError } from "../core/errors.ts";
+import type { Connection, ReadCommand } from "./types.ts";
+
+export const bad = (): never => { throw new OrbitError("BAD_INPUT", "관측 설정 또는 명령의 모양이 허용 목록과 맞지 않다"); };
+export function word(v: unknown, pattern = /^[A-Za-z0-9][A-Za-z0-9_.@:-]{0,199}$/): string {
+  if (typeof v !== "string" || !pattern.test(v)) return bad();
+  return v;
+}
+export function integer(v: unknown, min: number, max: number): number {
+  if (typeof v !== "number" || !Number.isInteger(v) || v < min || v > max) return bad();
+  return v;
+}
+export function obj(v: unknown): Record<string, unknown> {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return bad();
+  return v as Record<string, unknown>;
+}
+export function only(o: Record<string, unknown>, keys: string[]): void {
+  if (Object.keys(o).some((k) => !keys.includes(k))) bad();
+}
+export const iso = (v: unknown): string => {
+  if (typeof v !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(v) || !Number.isFinite(Date.parse(v))) return bad();
+  return v;
+};
+const path = (v: unknown): string => word(v, /^\/[A-Za-z0-9_./-]{1,399}$/);
+/** AI can name a fixed operation, never a shell program or flags. All remote words are quoted, including constants. */
+export function readWords(input: unknown, logsOnly = false): string[] {
+  const c = obj(input);
+  const k = c.kind;
+  const keys: Record<string, string[]> = { journalctl: ["service", "since"], "docker-logs": ["container", "since"], tail: ["path", "lines"], "systemctl-status": ["service"], df: [], free: [], uptime: [], "docker-ps": [], ps: [] };
+  if (typeof k !== "string" || !Object.hasOwn(keys, k) || (logsOnly && !["journalctl", "docker-logs", "tail"].includes(k))) return bad(); // OBSERVE_ALLOWLIST
+  only(c, ["kind", ...(keys[k] ?? [])]);
+  switch (k) {
+    case "journalctl":
+      return ["journalctl", "--no-pager", "--output=short-iso-precise",
+        "--utc", "-u", word(c.service), "--since", iso(c.since)];
+    case "docker-logs":
+      return ["docker", "logs", "--timestamps", "--since",
+        iso(c.since), word(c.container)];
+    case "tail": return ["tail", "-n", String(integer(c.lines, 1, 1000)), "--", path(c.path)];
+    case "systemctl-status": return ["systemctl", "--no-pager", "status", "--", word(c.service)];
+    case "df": return ["df", "-h"];
+    case "free": return ["free", "-m"];
+    case "uptime": return ["uptime"];
+    case "docker-ps": return ["docker", "ps", "--no-trunc"];
+    case "ps": return ["ps", "-eo", "pid,ppid,comm,pcpu,pmem"];
+  }
+  return bad();
+}
+export const quote = (s: string): string => `'${s.replace(/'/g, `'"'"'`)}'`;
+export const remote = (words: string[]): string => words.map(quote).join(" ");
+export function parseConnection(input: unknown): Connection {
+  const c = obj(input);
+  if (c.kind === "ssh") {
+    only(c, ["kind", "target", "log", "sshPath", "sudo"]);
+    const sshPath = c.sshPath === undefined || c.sshPath === "" ? undefined : word(c.sshPath, /^(?:[A-Za-z]:[\\/]|\/)[A-Za-z0-9_. /\\:-]{1,390}$/);
+    if (c.sudo !== undefined && typeof c.sudo !== "boolean") return bad();
+    const t = obj(c.target);
+    readWords(c.log, true);
+    let target: Extract<Connection, { kind: "ssh" }>["target"];
+    if (t.alias !== undefined) { only(t, ["alias"]); target = { alias: word(t.alias) }; }
+    else {
+      only(t, ["host", "port", "user", "auth"]);
+      const a = obj(t.auth);
+      // Validate paths as data passed to -i, never to a shell. A leading option is forbidden.
+      if (a.kind === "agent" || a.kind === "password") { only(a, ["kind"]); }
+      else if (a.kind === "key-file") {
+        only(a, ["kind", "path", "passphrase"]);
+        word(a.path, /^(?:[A-Za-z]:[\\/]|\/)[A-Za-z0-9_. /\\:-]{1,390}$/);
+        if (typeof a.passphrase !== "boolean") bad();
+      } else if (a.kind === "key-content") { only(a, ["kind", "passphrase"]); if (typeof a.passphrase !== "boolean") bad(); }
+      else return bad();
+      target = { host: word(t.host, /^[A-Za-z0-9][A-Za-z0-9.:-]{0,252}$/), port: integer(t.port, 1, 65535), user: word(t.user, /^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/), auth: a as unknown as import("./types.ts").SshAuth };
+    }
+    return { kind: "ssh", ...(sshPath ? { sshPath } : {}), sudo: c.sudo === true, target, log: c.log as ReadCommand as Extract<Connection, { kind: "ssh" }>["log"] };
+  }
+  if (c.kind === "cloudwatch") {
+    only(c, ["kind", "region", "group", "pattern", "auth"]);
+    const a = obj(c.auth);
+    if (a.kind === "profile") { only(a, ["kind", "name"]); word(a.name); }
+    else if (a.kind === "keys" || a.kind === "default") only(a, ["kind"]);
+    else return bad();
+    const pattern = c.pattern ?? "";
+    if (typeof pattern !== "string" || pattern.length > 1000 || /[\u0000-\u001f]/.test(pattern)) return bad();
+    return { kind: "cloudwatch", region: word(c.region, /^[a-z]{2}(?:-[a-z]+)+-\d$/), group: word(c.group, /^[A-Za-z0-9_/.#-]{1,512}$/), pattern, auth: a as unknown as Extract<Connection, { kind: "cloudwatch" }>["auth"] };
+  }
+  return bad();
+}
+export const sourceLabel = (c: Connection): string => c.kind === "cloudwatch" ? `CloudWatch ${c.group}` : `ssh ${"alias" in c.target ? c.target.alias : c.target.host}`;
+export function actionWords(kind: unknown, target: unknown): string[] {
+  const t = word(target);
+  if (kind === "systemctl-restart") return ["systemctl", "restart", "--", t];
+  if (kind === "docker-restart") return ["docker", "restart", "--", t];
+  return bad();
+}

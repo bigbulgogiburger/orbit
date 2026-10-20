@@ -141,6 +141,7 @@ export function ApprovalPage({ id }: { id: string }) {
         <section className="surface relative overflow-hidden p-5 sm:p-6" aria-label="결정">
           <div aria-hidden="true" className="bg-brand absolute inset-x-0 top-0 h-1" />
           <Prose text={a.body} className="text-[15px]" />
+          {a.kind === "observe-action" && a.status === "applied" && a.answer === "approve" && <ActionButton className="mt-4" onAct={() => post(`/api/observe/actions/${enc(a.id)}/execute`)} after={refresh}>승인한 행동 한 번 실행·결과 확인</ActionButton>}
           {a.recommend && (
             <div className="mt-4 flex items-start gap-2.5 rounded-2xl bg-secondary px-4 py-3 text-sm text-secondary-foreground">
               <Lightbulb className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
