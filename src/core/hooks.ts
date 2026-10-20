@@ -46,8 +46,11 @@ export const REQUIRED_ADMISSIONS: Readonly<Record<AdmissionRequest["kind"], read
 };
 
 // Structured operations planning: the brain receives data in an empty workspace, never source credentials or a remote shell.
-export type OpsBrainReply = { ok: boolean; text: string; usage: import("../org/runs.ts").Usage | null; costUsd: number | null; costStatus: import("../org/runs.ts").CostStatus };
-type OpsBrain = (app: App, r: { agentId: string; runId: string; prompt: string }) => Promise<OpsBrainReply>;
+export type OpsBrainReply = { ok: boolean; text: string; notCalled: boolean; usage: import("../org/runs.ts").Usage | null; costUsd: number | null; costStatus: import("../org/runs.ts").CostStatus };
+type OpsBrain = {
+  check: (app: App, agentId: string) => void;
+  run: (app: App, r: { agentId: string; runId: string; prompt: string }) => Promise<OpsBrainReply>;
+};
 let opsBrain: OpsBrain | undefined;
 export const registerOpsBrain = (fn: OpsBrain): void => { if (opsBrain) throw new Error("관측 두뇌가 이미 있다"); opsBrain = fn; };
 export const operationsBrain = (): OpsBrain | undefined => opsBrain;

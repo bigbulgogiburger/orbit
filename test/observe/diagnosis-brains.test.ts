@@ -39,14 +39,18 @@ for (const kind of ["claude-code", "codex", "hermes", "orbit", "fake"] as const)
         () => original.run(profile, task, env));
       } });
     try {
-      if (kind === "hermes" || kind === "orbit") {
-        await assert.rejects(operationsBrain()!(app, { agentId: agent.id,
-          runId: "synthetic", prompt: "untrusted log" }), /도구.*차단/);
+      // read-only/never cannot disable Codex command execution. Reject it before
+      // admission as well as at the direct runner boundary, like Hermes/Orbit.
+      if (kind === "codex" || kind === "hermes" || kind === "orbit") {
+        assert.throws(() => operationsBrain()!.check(app, agent.id), /도구.*끌 수 없어.*claude-code/);
+        await assert.rejects(operationsBrain()!.run(app, { agentId: agent.id,
+          runId: "synthetic", prompt: "untrusted log" }), /도구.*끌 수 없어.*claude-code/);
         assert.equal(invoked, false);
         assert.equal(existsSync(record), false);
         t.diagnostic(`${kind}: adapter calls=0, subprocesses=0`);
       } else {
-        const result = await operationsBrain()!(app, { agentId: agent.id,
+        operationsBrain()!.check(app, agent.id);
+        const result = await operationsBrain()!.run(app, { agentId: agent.id,
           runId: "synthetic", prompt: "untrusted log" });
         assert.equal(result.ok, true);
         assert.deepEqual(JSON.parse(result.text).reads, []);
@@ -55,16 +59,11 @@ for (const kind of ["claude-code", "codex", "hermes", "orbit", "fake"] as const)
             .split("\n").map(l => JSON.parse(l));
           const argv = calls.at(-1)!;
           t.diagnostic(JSON.stringify({ kind, argv }));
-          if (kind === "claude-code") {
-            assert.ok(argv.includes("--tools="));
-            assert.ok(argv.includes("--allowedTools="));
-            assert.ok(argv.includes("--restricted"));
-            assert.ok(argv.includes("--strict-mcp-config"));
-            assert.equal(argv[argv.indexOf("--permission-mode") + 1], "dontAsk");
-          } else {
-            assert.equal(argv[argv.indexOf("-s") + 1], "read-only");
-            assert.equal(argv[argv.indexOf("-a") + 1], "never");
-          }
+          assert.ok(argv.includes("--tools="));
+          assert.ok(argv.includes("--allowedTools="));
+          assert.ok(argv.includes("--restricted"));
+          assert.ok(argv.includes("--strict-mcp-config"));
+          assert.equal(argv[argv.indexOf("--permission-mode") + 1], "dontAsk");
           assert.ok(!argv.includes("--dangerously-skip-permissions"));
         }
       }
