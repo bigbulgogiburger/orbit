@@ -9,23 +9,27 @@
 |---|---|---|---|
 | pkg | a33c100 | 376c1d8d209b0f2b58933b34943f9ce14553d4f70a85c79f7c63087d3ccb4d92 | A 1차 ✓411 ✕0, B2·B3 |
 | pkg2 | 90314ef (ORB-113 머지) | 256e8336103e76264d4ce85f7fe3a671ca8ee10e63f2fe875c30a5702d99de65 | B1, s10 새 홈, B4 탐색 판, B5(B1) |
-| pkg3 | 2dfdd1b (ORB-115·116·117 머지) | b21f0fcb681017c0c13113d4f5e1d0ec7e76f64ea65cc46ae025350c7b78dcd9 | A2 최종, B4 최종, B6, B5(B4·B6) |
+| pkg3 | 2dfdd1b (ORB-115·116·117 머지) | b21f0fcb681017c0c13113d4f5e1d0ec7e76f64ea65cc46ae025350c7b78dcd9 | A2, B4 최종, B6, B5(B4·B6) |
+| pkg4 | e0a7820 (ORB-122 머지) | 36470823937b2edf3ccf772c064bc3785574c773e5b8f7149d03b5da6562448d | B7 |
+| pkg5 | 9a681c9 (ORB-124 머지) — 최종 | fa429ada9ba082d07cc560eef42f5732af51c6ec79581bc3feca48dc609f19cd | A3 최종, B7b |
 
-각 묶음은 깨끗한 main 에서 npm pack(prepack 빌드) → 새 경로에 풀고 `npx --yes --package <tgz> orbit --version` → 0.1.0. 데몬은 칸마다 새 홈·전용 포트. 근거: pkg*-pack.txt, npx-version.json.
+각 묶음은 깨끗한 main 에서 npm pack(prepack 빌드) → 새 경로에 풀고 `npx --yes --package <tgz> orbit --version` → 0.1.0. 데몬은 칸마다 새 홈·전용 포트. 같은 경로에 다시 pack 하면 npx 캐시가 옛 묶음을 쓸 수 있어 묶음마다 새 경로. 근거: pkg*-pack.txt, npx-version.json.
 
-## A — 기존 기능 전체(Codex 일꾼, pkg3) / §8.1 1~45
+## A — 기존 기능 전체(Codex 일꾼) / §8.1 1~45
 
-| 레인 | pkg3 | pkg(1차) | 근거 |
-|---|---:|---:|---|
-| Aside 화면 20시나리오(새 홈 순서대로, 콘솔 오류 0 ×20) | ✓153 ✕0 | ✓153 ✕0 | scripts/uat57/full.txt |
-| auto | ✓56 ✕0 | ✓56 ✕0 | scripts/uat21/auto/result.txt |
-| memskill | ✓49 ✕0 | ✓49 ✕0 | scripts/uat12/memskill/result.txt |
-| daemonenv | ✓83 ✕0 | ✓83 ✕0 | scripts/uat21/daemonenv-r2/result.txt |
-| 바깥 변경(run5) | ✓40 ✕0 | ✓40 ✕0 | scripts/uat-orb5/result5.txt |
-| 화면 매트릭스(run18) | ✓18 ✕0 | ✓18 ✕0 | scripts/uat18/result18.txt |
-| 127.0.0.1 시험 sshd | ✓9 ✕0 | ✓9 ✕0 | scripts/uat22/ssh-check.txt |
-| 시간 초과 | ✓3 ✕0 | ✓3 ✕0 | scripts/uat22/timeout-check.txt |
-| 합계 | ✓411 ✕0 | ✓411 ✕0 | A2-REPORT.md, A2-final.json |
+| 레인 | pkg5(최종, A3) | pkg3(A2) | pkg(1차) | 근거 |
+|---|---:|---:|---:|---|
+| Aside 화면 20시나리오(새 홈 순서대로, 콘솔 오류 0 ×20) | ✓153 ✕0 | ✓153 ✕0 | ✓153 ✕0 | scripts/uat57/full.txt |
+| auto | ✓56 ✕0 | ✓56 ✕0 | ✓56 ✕0 | scripts/uat21/auto/result.txt |
+| memskill | ✓49 ✕0 | ✓49 ✕0 | ✓49 ✕0 | scripts/uat12/memskill/result.txt |
+| daemonenv | ✓83 ✕0 | ✓83 ✕0 | ✓83 ✕0 | scripts/uat21/daemonenv-r2/result.txt |
+| 바깥 변경(run5) | ✓40 ✕0 | ✓40 ✕0 | ✓40 ✕0 | scripts/uat-orb5/result5.txt |
+| 화면 매트릭스(run18) | ✓18 ✕0 | ✓18 ✕0 | ✓18 ✕0 | scripts/uat18/result18.txt |
+| 127.0.0.1 시험 sshd | ✓9 ✕0 | ✓9 ✕0 | ✓9 ✕0 | scripts/uat22/ssh-check.txt |
+| 시간 초과 | ✓3 ✕0 | ✓3 ✕0 | ✓3 ✕0 | scripts/uat22/timeout-check.txt |
+| 합계 | ✓411 ✕0 | ✓411 ✕0 | ✓411 ✕0 | A3-REPORT.md·A3-final.json, A2-REPORT.md |
+
+A3(pkg5)는 시나리오 고침·다시 돌리기 0 — ORB-122 안내 글·ORB-124 알림 색 변경과 옛 단언의 충돌 없음.
 
 처음 실패(보존): pkg3 daemonenv 첫 판 ✓82 ✕1 — row17 정적 검사 기대값에 ORB-116 이 더한 입장 칸 `orb-look: [estop, budget]` 이 빠진 시나리오 결함. 기대값만 보완해 row17 만 다시 ✓7. 1차(pkg) 첫 판 s10 ✕1 은 같은 홈 재사용 시나리오 결함(새 홈 ✓18).
 
@@ -46,7 +50,8 @@
 |---|---|---|
 | GitHub | ✓ 연결 확인(읽기만)·지금 가져오기 새 2, 목록 출처 칩 | B2/result.txt |
 | GitLab | ✓ 기능 확인 API v4·서버 버전·쓰기 ?(써 보지 않음)·가져오기 새 1, 출처 칩 | B2/result.txt |
-| Jira | BLOCKED — Jira Cloud 는 이메일+토큰. 이메일은 사용자가 넣어야 해서(Claude 는 자격 값을 넣지 않음) 입력 대기. 같은 길(이메일 없음 → 요청 0, 넣은 뒤 ok)은 B1 모의 서버로 확인 | B2/result.txt |
+| Jira | BLOCKED — Jira Cloud 는 이메일+토큰. 금고에 토큰만 있고 이메일은 없음(사용자 스크립트 4줄 중 이메일 줄만 출력 없이 끝남 — 가짜 값으로 같은 CLI 길을 다시 하면 `email: 있음` 이라 제품 결함 아님). 이메일은 사용자가 넣어야 해서(Claude 는 자격 값을 넣지 않음) 입력 대기. 같은 길(이메일 없음 → 요청 0, 넣은 뒤 ok)은 B1 모의 서버로 확인. 이 상태의 안내 글이 틀린 것을 발견 → ORB-122 | B2/result.txt |
+| 정리 | ✓ 호스트 전후 스냅숏(GET) 바뀐 칸 0 · 비밀 검사 0건(홈 파일·금고 암호문·DB 26표·API 22곳·결과) · gh 자식 0(GitHub 은 금고 토큰 REST) · GitHub·GitLab 트래커 뗌(금고 3→1, Jira 토큰만 남음) · 데몬 내림 | B2/host-after.json, B2/secret-scan.json |
 
 호스트 쓰기 0(읽기만). 시험 이슈·저장소 정리는 사용자 일로 남김.
 
@@ -90,11 +95,20 @@
 
 시나리오 결함(보존): '처음 그림과 같음' 비교가 React 의 그라데이션 id 까지 글자로 비교 → id 를 빼고 비교.
 
+## B7 — 금고 방식 Jira 안내·실패 알림 색(가짜 홈·가짜 토큰, 127.0.0.1 요청 세는 수신기) / ORB-122·ORB-124
+
+| 판 | 판정·관측 | 근거 |
+|---|---|---|
+| pkg4 | ✓ 3/3 — 트래커 Jira 줄 토큰 있음·이메일 없음 → 연결 확인·지금 가져오기 글이 "금고에 Jira 이메일이 없다 — 트래커 화면의 비밀 칸이나 `orbit tracker secret set <id> --field email` 로 넣어 주세요", 환경변수·데몬·셸 낱말 0 · 콘솔 오류 0 · 가짜 Jira 요청 0. **처음 실패(보존)**: 가져오기 "실패" 알림이 초록 체크(성공 모양) → ORB-124 | B7/result.txt |
+| pkg5 | ✓ 3/3 — 같은 글 · 실패 알림 아이콘 빨강(text-bad) ×2 · 콘솔 오류 0 · 가짜 Jira 요청 0 | B7b/result.txt |
+
 ## 찾은 제품 결함 → 고침
 - ORB-113(PR #114): 금고 덮어쓰기가 늘 실패([IO.File]::Replace 의 null 인자) + 한 번 실패에 영구 잠금.
 - ORB-115(PR #118): 관측 로그 Authorization 머리 — 읽기 전체 HOLD·값 남김. 값 덩어리 문법·짝 모를 따옴표는 줄 끝까지·긴 값부터 가림.
 - ORB-116 리뷰(PR #119): 오브 제안에 codex 를 쓰면 도구가 안 꺼짐·미호출을 사용량 모름으로 기록.
 - ORB-117(PR #120): 관측 진단 두뇌가 codex 면 도구가 안 꺼짐 → 진단 허용 두뇌 claude-code·fake.
+- ORB-122(PR #123): 금고 방식 Jira 에 이메일·토큰이 없으면 "환경변수가 비어 있다 — 데몬을 띄운 셸에 넣어 주세요" 로 엉뚱한 곳을 안내 → 금고와 넣는 명령을 안내.
+- ORB-124(PR #125): 결과가 실패·보류인데 화면 알림이 성공(초록 체크)으로 뜸(단추 8곳) → 결과에 맞는 색(빨강·주황·안내).
 
 ## BLOCKED·한계
 - 진짜 AWS CloudWatch: 사용자 결정으로 가짜만. · Jira 진짜 연결: 이메일 입력 대기. · 진짜 서버 ④⑤: 대상 없음.
