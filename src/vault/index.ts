@@ -1,10 +1,12 @@
 // OS 금고만 영속 저장한다. 값은 자식 stdin 으로만, 실패 진단은 고정 문장만 반환한다.
 import { createHash, randomBytes } from "node:crypto";
 import { execFile } from "node:child_process";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { which } from "../brains/stream.ts";
 import { childEnv } from "../runner/secrets.ts";
 import { OrbitError } from "../core/errors.ts";
+import { powershellEnv } from "../runner/powershell.ts";
 
 export type VaultStatus = { ok: true; backend: "dpapi" | "keychain" | "secret-service" | "memory" } | { ok: false; reason: string };
 export type Vault = {
@@ -35,9 +37,9 @@ export function createMemoryVault(): Vault {
   };
 }
 
-export type VaultRun = (file: string, args: string[], env: Record<string, string>, stdin: string) => Promise<{ code: number; stdout: string; stderr: string }>;
-const runTool: VaultRun = (file, args, env, stdin) => new Promise((done) => {
-  const p = execFile(file, args, { env, windowsHide: true, timeout: 15_000, maxBuffer: 256 * 1024, encoding: "utf8" }, (error, stdout, stderr) => {
+export type VaultRun = (file: string, args: string[], env: Record<string, string>, stdin: string, cwd?: string) => Promise<{ code: number; stdout: string; stderr: string }>;
+const runTool: VaultRun = (file, args, env, stdin, cwd) => new Promise((done) => {
+  const p = execFile(file, args, { cwd, env, windowsHide: true, timeout: 15_000, maxBuffer: 256 * 1024, encoding: "utf8" }, (error, stdout, stderr) => {
     done({ code: error === null ? 0 : typeof error.code === "number" ? error.code : -1, stdout, stderr });
   });
   p.stdin?.on("error", () => {});
@@ -67,6 +69,11 @@ try {
   $acl.SetAccessRuleProtection($true, $false)
   $rule = New-Object Security.AccessControl.FileSystemAccessRule($sid, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
   $acl.AddAccessRule($rule)
+  $tmpDir = [IO.Path]::GetFullPath($env:LOCALAPPDATA)
+  $tmpAcl = [IO.Directory]::GetAccessControl($tmpDir, [Security.AccessControl.AccessControlSections]::Access)
+  $tmpAcl.SetAccessRuleProtection($true, $false)
+  $tmpAcl.SetAccessRule($rule)
+  [IO.Directory]::SetAccessControl($tmpDir, $tmpAcl)
   if (![IO.Directory]::Exists($dir)) { [void][IO.Directory]::CreateDirectory($dir, $acl) }
   [IO.Directory]::SetAccessControl($dir, $acl)
   if ($q.op -eq 'status') { exit 0 }
@@ -109,8 +116,20 @@ export function createVault(o: { home: string; env?: NodeJS.ProcessEnv; platform
   let ready = false;
   const invoke = async (op: string, ref = "", value?: string): Promise<{ code: number; stdout: string; stderr: string }> => {
     if (file === null) throw unavailable();
-    if (backend === "dpapi") return run(file, ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(DPAPI_SCRIPT, "utf16le").toString("base64")], env,
-      JSON.stringify({ op, dir: join(resolve(o.home), "vault"), key: createHash("sha256").update(ref).digest("hex"), ...(value === undefined ? {} : { value }) }));
+    if (backend === "dpapi") {
+      const root = join(resolve(o.home), "vault-tmp");
+      await mkdir(root, { recursive: true, mode: 0o700 });
+      const dir = await mkdtemp(join(root, "use-"));
+      try {
+        return await run(file, ["-NoProfile", "-NonInteractive", "-EncodedCommand",
+          Buffer.from(DPAPI_SCRIPT, "utf16le").toString("base64")],
+        powershellEnv(parent, dir), JSON.stringify({ op,
+          dir: join(resolve(o.home), "vault"),
+          key: createHash("sha256").update(ref).digest("hex"),
+          ...(value === undefined ? {} : { value }),
+        }), dir);
+      } finally { await rm(dir, { recursive: true, force: true }); }
+    }
     if (backend === "keychain") {
       if (op === "status") return run(file, ["show-keychain-info"], env, "");
       if (op === "set") {

@@ -16,6 +16,7 @@ registerOpsBrain(async (app, r) => {
   }
   const dir = await mkdtemp(join(tmpdir(), "orbit-ops-brain-"));
   try {
+    let rawText: string | undefined;
     const result = await runBrain(app, {
       ...p,
       permission: "read-only",
@@ -23,8 +24,12 @@ registerOpsBrain(async (app, r) => {
       inactivitySec: Math.min(p.inactivitySec, 30),
       options: { ...p.options, allowBash: false, noTools: true,
         diagnosis: true, toolsets: [], allowedTools: [] },
-    }, { runId: r.runId, cwd: dir, prompt: r.prompt });
-    const ok = !mustHold(result) && result.finalText.length <= 16_000;
-    return { ok, text: ok ? result.finalText : "", usage: result.usageComplete ? result.usage : null, costUsd: result.cost.usd, costStatus: result.cost.status };
+    }, { runId: r.runId, cwd: dir, prompt: r.prompt,
+      onFinalText: text => { rawText = text; } });
+    // Internal structured evidence only. The caller validates the schema and
+    // masks string values; public logs/events still use the normal masked path.
+    const text = rawText ?? result.finalText;
+    const ok = !mustHold(result) && text.length <= 16_000;
+    return { ok, text: ok ? text : "", usage: result.usageComplete ? result.usage : null, costUsd: result.cost.usd, costStatus: result.cost.status };
   } finally { await rm(dir, { recursive: true, force: true }); }
 });

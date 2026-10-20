@@ -10,12 +10,13 @@ import type { Tracker } from "./tracker.ts";
 export type SecretField = "token" | "email";
 export const secretRef = (id: string, field: SecretField): string => `tracker/${id}/${field}`;
 
-/** 표시 때는 ref 가 가리키는 실제 항목도 확인한다. 금고 고장은 상태 API 로 설명한다. */
+/** 표시 때는 ref 가 가리키는 실제 항목도 칸마다 확인한다. 읽지 못하면 없음이 아니라 null(확인 불가) — 금고 고장은 상태 API 로 설명한다. */
 export async function trackerSecretPresence(app: App, t: Tracker): Promise<Tracker> {
   if (t.auth !== "token") return t;
-  try {
-    return { ...t, tokenPresent: await storedSecret(app, t.id, "token") !== null, emailPresent: t.kind === "jira" && await storedSecret(app, t.id, "email") !== null };
-  } catch { return { ...t, tokenPresent: false, emailPresent: false }; }
+  const present = async (field: SecretField): Promise<boolean | null> => {
+    try { return await storedSecret(app, t.id, field) !== null; } catch { return null; }
+  };
+  return { ...t, tokenPresent: await present("token"), emailPresent: t.kind === "jira" ? await present("email") : false };
 }
 const queues = new WeakMap<App, Map<string, Promise<unknown>>>();
 export async function withTrackerSecrets<T>(app: App, id: string, action: () => Promise<T>): Promise<T> {

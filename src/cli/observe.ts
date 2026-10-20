@@ -1,20 +1,42 @@
 import { readFile } from "node:fs/promises";
-import { OrbitError } from "../core/errors.ts";
+import type { App } from "../core/app.ts";
+import { OrbitError, isId } from "../core/errors.ts";
 import { openApp } from "../daemon/daemon.ts";
 import { localPerson } from "../daemon/client.ts";
-import { actionsFor, addSource, configureSsh, confirmHost, listSources, observeTick, readSource, removeSource, scanHost, setAction } from "../observe/index.ts";
+import { actionsFor, addSource, clearSourceSecret, configureSsh, confirmHost, getSource, listSources, observeTick, owner, readSource, removeSource, scanHost, setAction, setSourceSecret } from "../observe/index.ts";
+import { fieldsFor, SECRET_FIELDS, vaultReady, type SecretField } from "../observe/secrets.ts";
+import { readSecretLine } from "./secret-input.ts";
 import { EXIT, type Io, UsageError, humanAtTerminal, parseArgs, str } from "./common.ts";
 import { registerCommand } from "./registry.ts";
 
-const USAGE = `  orbit observe source add --config <JSON 파일>       공개 설정만; 비밀 인증은 웹의 금고 입력 칸
+const USAGE = `  orbit observe source add --config <JSON 파일>       공개 설정만; 비밀 인증은 별도 금고 입력
+  orbit observe source secret set|clear <id> --field password|key|passphrase|access-id|secret-key
+                                                     숨김 입력 또는 표준 입력(키는 PEM 여러 줄); 값 인자 금지
   orbit observe source list|probe|scan-host|remove [id] [--json]
   orbit observe source confirm-host <id> --fingerprint <SHA256:…> (사람이 터미널에서 확인)
   orbit observe source configure <id> [--ssh-path <절대 경로>] [--sudo on|off] (전체 owner)
   orbit observe tick [--json]                          고정 읽기 명령 한 바퀴
   orbit observe action list <source-id>
   orbit observe action set <source-id> --name <이름> --kind systemctl-restart|docker-restart --target <이름> (전체 owner)`;
+export async function observeSecretCommand(app: App, op: "set" | "clear", id: string, field: SecretField, personId: string, io: Io, readValue = () => readSecretLine(process.stdin, io.err, { pem: field === "key" })): Promise<number> {
+  if (!isId(id) || !id.startsWith("obs-")) throw new OrbitError("BAD_INPUT", "관측 원천 id 모양이 아니다");
+  if (io.env.ORBIT_BRAIN !== undefined || io.env.ORBIT_CHECK !== undefined) throw new OrbitError("FORBIDDEN", "관측 인증은 사람이 직접 입력하세요");
+  owner(app, personId);
+  if (!fieldsFor(getSource(app, id).connection).includes(field)) throw new OrbitError("BAD_INPUT", "원천의 인증 방식에 맞는 칸을 고르세요");
+  if (op === "set") await vaultReady(app);
+  const r = op === "set" ? await setSourceSecret(app, id, field, await readValue(), personId) : await clearSourceSecret(app, id, field, personId);
+  io.out(`${r.field}: ${r.present ? "있음" : "없음"}\n`);
+  return EXIT.ok;
+}
 registerCommand("observe", { usage: USAGE, run: async (sub, rest, io: Io, home) => {
   if (!sub || !["source", "tick", "action"].includes(sub)) throw new UsageError("observe source|tick|action 을 고르세요");
+  if (sub === "source" && rest[0] === "secret") {
+    const [, op, id, flag, field] = rest;
+    if ((op !== "set" && op !== "clear") || !isId(id) || !id.startsWith("obs-") || rest.length !== 5 || flag !== "--field" || !SECRET_FIELDS.includes(field as SecretField)) throw new UsageError("사용법: observe source secret set|clear <id> --field <칸> — 비밀 값은 인자로 받지 않는다");
+    const app = openApp(home, io.env);
+    try { return await observeSecretCommand(app, op, id, field as SecretField, localPerson(app).id, io); }
+    finally { app.db.close(); }
+  }
   const p = parseArgs(rest, { values: ["config", "fingerprint", "ssh-path", "sudo", "name", "kind", "target"], bools: ["json"], maxPos: 2 });
   const app = openApp(home, io.env);
   try {

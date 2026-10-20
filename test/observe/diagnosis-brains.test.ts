@@ -18,6 +18,7 @@ for (const kind of ["claude-code", "codex", "hermes", "orbit", "fake"] as const)
     const app = memApp();
     app.env = { ...childEnv(process.env), HOME: app.home,
       USERPROFILE: app.home, APPDATA: app.home, LOCALAPPDATA: app.home };
+    app.env.GH_TOKEN = "reads";
     const p = saveBrain(app, { name: `diag-${kind}`, kind,
       permission: "workspace-write", options: { allowBash: true,
         toolsets: ["terminal"], noTools: false, diagnosis: false,
@@ -48,6 +49,7 @@ for (const kind of ["claude-code", "codex", "hermes", "orbit", "fake"] as const)
         const result = await operationsBrain()!(app, { agentId: agent.id,
           runId: "synthetic", prompt: "untrusted log" });
         assert.equal(result.ok, true);
+        assert.deepEqual(JSON.parse(result.text).reads, []);
         if (kind !== "fake") {
           const calls: string[][] = readFileSync(record, "utf8").trim()
             .split("\n").map(l => JSON.parse(l));

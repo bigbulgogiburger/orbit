@@ -66,9 +66,10 @@ export type Tracker = {
   plainHttp: PlainHttp | null;
   tokenEnv: string | null;
   emailEnv: string | null;
-  emailPresent: boolean;
-  /** 토큰 환경변수가 지금 이 프로세스에 있는가(값은 보이지 않는다). */
-  tokenPresent: boolean;
+  /** null = 금고를 읽지 못해 확인 불가(token 방식만). */
+  emailPresent: boolean | null;
+  /** 토큰 환경변수가 지금 이 프로세스에 있는가(값은 보이지 않는다). token 방식은 금고 항목 — null 이면 확인 불가. */
+  tokenPresent: boolean | null;
   intervalMin: number;
   lastSyncAt: string | null;
   lastAttemptAt: string | null;

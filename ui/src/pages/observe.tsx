@@ -13,6 +13,9 @@ import {
 } from "@/components/common";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
+import {
+  ObserveSecrets, type SecretPresence, type SecretProblems, type VaultStatus,
+} from "@/components/observe-secrets";
 import { api, del, enc, post } from "@/lib/api";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { Approval } from "@/lib/types";
@@ -27,6 +30,8 @@ type Source = {
   lastReadAt: string | null;
   pendingHost: { fingerprint: string } | null;
   hostKey: { fingerprint: string } | null;
+  secretPresent?: SecretPresence;
+  secretProblems?: SecretProblems;
   connection: {
     kind: string;
     sshPath?: string;
@@ -67,13 +72,20 @@ const defaults = (): Form => ({
   sshPath: "", sudo: "off", auto: "off", regex: "",
 });
 
-function AddSource({ done }: { done: () => void }) {
+function AddSource({ done, vault }: {
+  done: () => void;
+  vault: VaultStatus | undefined;
+}) {
   const dir = useDir();
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState(1);
   const [f, setF] = useState(defaults);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const needsVault = f.kind === "ssh"
+    ? f.mode !== "alias" && (["password", "key-content"].includes(f.auth!) ||
+      (f.auth === "key-file" && !!f.passphrase))
+    : f.awsAuth === "keys";
   const change = (key: string, value: string) =>
     setF((prev) => ({ ...prev, [key]: value }));
   const close = (value: boolean) => {
@@ -120,6 +132,7 @@ function AddSource({ done }: { done: () => void }) {
     }
     setBusy(true);
     setError("");
+    let created = false;
     try {
       const secrets: Record<string, string> = {};
       let connection: unknown;
@@ -168,11 +181,18 @@ function AddSource({ done }: { done: () => void }) {
             : { kind: f.awsAuth },
         };
       }
-      await post("/api/observe/sources", {
+      setF((prev) => ({ ...prev, key: "", password: "", passphrase: "",
+        access: "", secret: "" }));
+      const source = await post<Source>("/api/observe/sources", {
         name: f.name, projectId: f.projectId, agentId: f.agentId,
         autoDiagnose: f.auto === "on", errorPattern: f.regex,
-        connection, secrets,
+        connection,
       });
+      created = true;
+      for (const [field, value] of Object.entries(secrets)) {
+        await api("PUT", `/api/observe/sources/${enc(source.id)}/secret`,
+          { field, value });
+      }
       setBusy(false);
       setOpen(false);
       setF(defaults());
@@ -180,13 +200,23 @@ function AddSource({ done }: { done: () => void }) {
       done();
       bumpChange();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "저장하지 못했어요");
+      const message = e instanceof Error ? e.message : "저장하지 못했어요";
+      if (created) {
+        setOpen(false);
+        setF(defaults());
+        done();
+        bumpChange();
+        setStep(1);
+        setError(`원천은 만들었어요. 인증 저장 실패: ${message}. ` +
+          "닫은 뒤 원천의 금고 칸에서 인증을 넣으세요.");
+      } else setError(message);
       setBusy(false);
     }
   };
   return (
     <>
       <Button onClick={() => close(true)}>원천 더하기</Button>
+      {!open && error && <Notice tone="warn">{error}</Notice>}
       <Dialog open={open} onOpenChange={close}>
         <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto">
           <DialogHeader>
@@ -344,6 +374,11 @@ function AddSource({ done }: { done: () => void }) {
                   금고가 준비되지 않았다면 비밀 인증 저장은 막혀요.
                   지문은 서버 관리자와 대조한 뒤 확인하세요.
                 </Notice>
+                {needsVault && !vault?.ok && (
+                  <Notice tone="warn">
+                    금고 준비 안 됨: {vault?.reason ?? "금고 상태 확인 중"}
+                  </Notice>
+                )}
               </>
             )}
             {error && (
@@ -360,7 +395,8 @@ function AddSource({ done }: { done: () => void }) {
                   이전
                 </Button>
               )}
-              <Button disabled={busy}>
+              <Button disabled={busy ||
+                (step === 3 && needsVault && !vault?.ok)}>
                 {busy ? "저장 중…" : step < 3 ? "다음" : "원천 저장"}
               </Button>
             </div>
@@ -443,6 +479,7 @@ function SourceSettings({ source, reload }: {
 
 export function ObservePage() {
   const q = useApi<{ sources: Source[] }>("/api/observe/sources");
+  const vault = useApi<VaultStatus>("/api/vault/status");
   const session = useStore(sessionStore);
   const isOwner = session?.person.role === "owner";
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
@@ -452,7 +489,8 @@ export function ObservePage() {
       <PageHeader
         title="관측"
         description="서버 로그를 읽고 같은 에러를 한 일감으로 묶어요."
-        actions={isOwner ? <AddSource done={q.reload} /> : undefined}
+        actions={isOwner ? <AddSource done={q.reload}
+          vault={vault.data} /> : undefined}
       />
       <Notice>
         SSH 는 지문을 확인한 서버만 읽어요.
@@ -534,6 +572,10 @@ export function ObservePage() {
             )}
             {isOwner && s.connection.kind === "ssh" && (
               <SourceSettings source={s} reload={q.reload} />
+            )}
+            {isOwner && (
+              <ObserveSecrets sourceId={s.id} present={s.secretPresent ?? {}}
+                problems={s.secretProblems} vault={vault.data} reload={q.reload} />
             )}
           </div>
         </Section>

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after } from "node:test";
+import { tmp, cleanupAll } from "../runner/helpers.ts";
+after(cleanupAll);
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createMemoryVault, createVault, type VaultRun } from "../../src/vault/index.ts";
@@ -12,7 +14,7 @@ test("금고: ref 검증·set/get/delete·없는 backend 는 저장 거절", asy
   assert.equal(await vault.get("tracker/trk-test/token"), null);
   for (const ref of ["../x", "Tracker/x", "a//b", "a/../b", "a".repeat(161)])
     await assert.rejects(vault.set(ref, "fake"));
-  const missing = createVault({ home: "unused", platform: "linux", env: {}, find: () => null });
+  const missing = createVault({ home: tmp("orbit-vault-mock-"), platform: "linux", env: {}, find: () => null });
   assert.equal((await missing.status()).ok, false);
   await assert.rejects(missing.set("orbit-test-missing", "fake"));
 });
@@ -29,7 +31,7 @@ for (const platform of ["win32", "darwin", "linux"] as const) test(`가짜 ${pla
     calls.push(JSON.parse(got));
     return { code: 0, stdout: "", stderr: "" };
   };
-  const v = createVault({ home: "unused", platform, env: { ...process.env, ORBIT_FAKE_TOKEN: parentSecret, GH_TOKEN: parentSecret }, find: () => `fake-${platform}-tool`, run: runner });
+  const v = createVault({ home: tmp("orbit-vault-mock-"), platform, env: { ...process.env, ORBIT_FAKE_TOKEN: parentSecret, GH_TOKEN: parentSecret }, find: () => `fake-${platform}-tool`, run: runner });
   await v.set("orbit-test-tool", secret);
   const actualSet = calls.at(-1)!;
   assert.ok(actualSet.stdin.includes(platform === "win32" ? JSON.stringify(secret).slice(1, -1) : Buffer.from(secret).toString("base64")));
@@ -42,7 +44,7 @@ for (const platform of ["win32", "darwin", "linux"] as const) test(`가짜 ${pla
     assert.ok(!Buffer.from(actualSet.argv.at(-1)!, "base64").toString("utf16le").includes(secret));
   }
   if (platform === "darwin") assert.deepEqual(actualSet.argv.slice(1), ["-i"]);
-  const failed = createVault({ home: "unused", platform, env: {}, find: () => "fake-tool", run: async (_f, _a, _e, input) => ({ code: input.includes("fake-failure") || platform !== "win32" ? 1 : 0, stdout: "", stderr: `fake-failure-secret-123456789` }) });
+  const failed = createVault({ home: tmp("orbit-vault-mock-"), platform, env: {}, find: () => "fake-tool", run: async (_f, _a, _e, input) => ({ code: input.includes("fake-failure") || platform !== "win32" ? 1 : 0, stdout: "", stderr: `fake-failure-secret-123456789` }) });
   await assert.rejects(failed.set("orbit-test-failure", "fake-failure-secret-123456789"), (e: Error) => !e.message.includes("fake-failure"));
   assert.equal((await failed.status()).ok, false);
 });
@@ -56,13 +58,13 @@ test("OS 읽기·지우기·없는 항목·잘못된 암호문을 구분하고 �
     if (q.op === "delete") stored = false;
     return { code: q.op === "get" && !stored ? 3 : 0, stdout: q.op === "get" && stored ? Buffer.from(value).toString("base64") : "", stderr: "" };
   };
-  const v = createVault({ home: "unused", platform: "win32", env: {}, find: () => "fake-powershell", run });
+  const v = createVault({ home: tmp("orbit-vault-mock-"), platform: "win32", env: {}, find: () => "fake-powershell", run });
   assert.equal(await v.get("orbit-test-roundtrip"), null);
   await v.set("orbit-test-roundtrip", value);
   assert.equal(await v.get("orbit-test-roundtrip"), value);
   await v.delete("orbit-test-roundtrip");
   assert.equal(await v.get("orbit-test-roundtrip"), null);
-  const corrupt = createVault({ home: "unused", platform: "win32", env: {}, find: () => "fake-powershell", run: async (_f, _a, _e, stdin) => ({ code: 0, stdout: JSON.parse(stdin).op === "get" ? "not base64!" : "", stderr: "" }) });
+  const corrupt = createVault({ home: tmp("orbit-vault-mock-"), platform: "win32", env: {}, find: () => "fake-powershell", run: async (_f, _a, _e, stdin) => ({ code: 0, stdout: JSON.parse(stdin).op === "get" ? "not base64!" : "", stderr: "" }) });
   await assert.rejects(corrupt.get("orbit-test-corrupt"));
   assert.equal((await corrupt.status()).ok, false);
 });

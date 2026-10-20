@@ -7,7 +7,7 @@ import { cleanupWork } from "../core/drain.ts";
 import { OrbitError } from "../core/errors.ts";
 import { notify } from "../notify/notify.ts";
 import { runArgv } from "../runner/proc.ts";
-import { childEnv } from "../runner/secrets.ts";
+import { powershellEnv } from "../runner/powershell.ts";
 
 /** Windows needs a real executable for CreateProcessW. Compile the small pipe client with the OS .NET compiler; no secret enters its source or compiler environment. */
 const WINDOWS_HELPER = `using System; using System.IO; using System.IO.Pipes; using System.Text;
@@ -33,7 +33,7 @@ export async function privateDirectory(app: App): Promise<string> {
   const dir = await mkdtemp(join(root, "use-"));
   if (process.platform !== "win32") { await chmod(dir, 0o700); return dir; }
   const script = `$ErrorActionPreference='Stop'; $p=${psQuote(dir)}; $u=[Security.Principal.WindowsIdentity]::GetCurrent().User; $a=[IO.Directory]::GetAccessControl($p,[Security.AccessControl.AccessControlSections]::Access); $a.SetAccessRuleProtection($true,$false); $r=New-Object Security.AccessControl.FileSystemAccessRule($u,'FullControl','ContainerInherit,ObjectInherit','None','Allow'); $a.SetAccessRule($r); [IO.Directory]::SetAccessControl($p,$a)`;
-  const r = await runArgv("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { cwd: dir, env: childEnv(app.env), timeoutSec: 15, maxBytes: 4000 });
+  const r = await runArgv("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { cwd: dir, env: powershellEnv(app.env, dir), timeoutSec: 15, maxBytes: 4000 });
   if (!r.started || r.exitCode !== 0) { await rm(dir, { recursive: true, force: true }); throw new OrbitError("HOLD", "개인 임시 폴더 권한을 확인하지 못했다"); }
   return dir;
 }
@@ -48,7 +48,7 @@ export async function removePrivate(app: App, dir: string, projectId: string): P
         // The SSH process has ended. Owner-only Read denies Node's unlink/chmod on Windows;
         // restore owner-only FullControl solely for deleting our own temporary key.
         const script = `$ErrorActionPreference='Stop'; $p=${psQuote(identity)}; $u=[Security.Principal.WindowsIdentity]::GetCurrent().User; $a=[IO.File]::GetAccessControl($p,[Security.AccessControl.AccessControlSections]::Access); $a.SetAccessRuleProtection($true,$false); $r=New-Object Security.AccessControl.FileSystemAccessRule($u,'FullControl','Allow'); $a.SetAccessRule($r); [IO.File]::SetAccessControl($p,$a)`;
-        const r = await cleanupWork(() => runArgv("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { cwd: dir, env: childEnv(app.env), timeoutSec: 15, maxBytes: 4000 }));
+        const r = await cleanupWork(() => runArgv("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { cwd: dir, env: powershellEnv(app.env, dir), timeoutSec: 15, maxBytes: 4000 }));
         if (!r.started || r.exitCode !== 0) throw new Error("temporary ACL cleanup failed");
       }
     }
@@ -64,7 +64,7 @@ export async function protectKey(app: App, file: string, dir: string): Promise<v
   if (resolve(file) !== resolve(dir, "identity") || !resolve(dir).toLowerCase().startsWith((resolve(app.home, "observe-tmp") + sep).toLowerCase())) throw new OrbitError("HOLD", "임시 키 파일 경계가 다르다");
   if (process.platform !== "win32") { await chmod(file, 0o600); return; }
   const script = `$ErrorActionPreference='Stop'; $p=${psQuote(file)}; $u=[Security.Principal.WindowsIdentity]::GetCurrent().User; $a=[IO.File]::GetAccessControl($p,[Security.AccessControl.AccessControlSections]::Access); $a.SetAccessRuleProtection($true,$false); $r=New-Object Security.AccessControl.FileSystemAccessRule($u,'Read','Allow'); $a.SetAccessRule($r); [IO.File]::SetAccessControl($p,$a)`;
-  const r = await runArgv("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { cwd: dir, env: childEnv(app.env), timeoutSec: 15, maxBytes: 4000 });
+  const r = await runArgv("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { cwd: dir, env: powershellEnv(app.env, dir), timeoutSec: 15, maxBytes: 4000 });
   if (!r.started || r.exitCode !== 0) throw new OrbitError("HOLD", "임시 키 파일의 개인 읽기 권한을 확인하지 못했다");
 }
 export async function askpass(app: App, dir: string, secret: string): Promise<{ env: Record<string, string>; close(): Promise<void> }> {
@@ -92,7 +92,7 @@ export async function askpass(app: App, dir: string, secret: string): Promise<{ 
   if (process.platform === "win32") {
     const cs = join(dir, "ask.cs");
     await writeFile(cs, WINDOWS_HELPER, { mode: 0o600 });
-    const r = await runArgv("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `Add-Type -Path ${psQuote(cs)} -OutputAssembly ${psQuote(helper)} -OutputType ConsoleApplication`], { cwd: dir, env: childEnv(app.env), timeoutSec: 20, maxBytes: 4000 });
+    const r = await runArgv("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `Add-Type -Path ${psQuote(cs)} -OutputAssembly ${psQuote(helper)} -OutputType ConsoleApplication`], { cwd: dir, env: powershellEnv(app.env, dir), timeoutSec: 20, maxBytes: 4000 });
     if (!r.started || r.exitCode !== 0) throw new OrbitError("HOLD", "SSH_ASKPASS 보조를 만들지 못했다");
   } else await writeFile(helper, POSIX_HELPER, { mode: 0o700 });
   await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(address, () => { server.off("error", reject); resolve(); }); });

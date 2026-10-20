@@ -24,7 +24,7 @@ export type ErrorPiece = {
   snippet: string;
   at?: string;
 };
-// Docker RFC3339Nano and journalctl short-iso-precise (including UTC offset).
+// Only Docker's --timestamps prefix belongs to the transport.
 const LOG_TIME = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?(?:Z|[+-]\d{2}:?\d{2}))\s+/;
 /** User regex runs off the daemon thread. A runaway regex kills this bounded worker and makes the source unreadable. */
 async function customMatches(lines: string[], pattern: string): Promise<number[]> {
@@ -41,39 +41,107 @@ function boundedLines(raw: string): string[] {
   if (lines.length > 4000 || lines.some((l) => l.length > 16_000)) throw new OrbitError("HOLD", "로그 줄 상한을 넘었다 → 못 읽음");
   return lines;
 }
-function piecesFrom(lines: string[], custom: Set<number>): ErrorPiece[] {
+type MessageLine = { body: string; identity: string; at?: string };
+/** null = not a JSON object (raw text line). message null = a journal record without MESSAGE: no log text to read. */
+function journalRecord(raw: string): { message: string | null; stamp?: string } | null {
+  let value: unknown;
+  try { value = JSON.parse(raw); } catch { return null; }
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  const stamp = record.__REALTIME_TIMESTAMP;
+  const at = typeof stamp === "string" && /^\d{1,20}$/.test(stamp) ? { stamp } : {};
+  // Other fields are metadata and may hold byte arrays; they are never read or echoed.
+  if (!("MESSAGE" in record)) return { message: null, ...at };
+  if (record.MESSAGE === null) throw new OrbitError("HOLD", "journal MESSAGE가 잘렸다 → 못 읽음");
+  const decode = (v: unknown): string | null => {
+    if (typeof v === "string") return v;
+    if (Array.isArray(v) && v.every(n => Number.isInteger(n) && n >= 0 && n <= 255)) return Buffer.from(v).toString("utf8");
+    return null;
+  };
+  let message = decode(record.MESSAGE);
+  // Repeated journal fields can be arrays of strings or byte arrays.
+  if (message === null && Array.isArray(record.MESSAGE)) {
+    const parts = record.MESSAGE.map(decode);
+    if (parts.every(p => p !== null)) message = parts.join("\n");
+  }
+  // Falling back to the raw JSON would leave byte-array secrets unmasked.
+  if (message === null) throw new OrbitError("HOLD", "journal MESSAGE를 읽지 못했다 → 못 읽음");
+  return { message, ...at };
+}
+/** Decode before masking; never rewrite JSON keys or leave binary MESSAGE bytes unmasked. */
+export function maskJournal(raw: string, mask: (s: string) => string): string {
+  return boundedLines(raw).map(line => {
+    const record = journalRecord(line);
+    if (!record) return mask(line);
+    return JSON.stringify({ ...(record.message === null ? {} : { MESSAGE: mask(record.message) }),
+      ...(record.stamp ? { __REALTIME_TIMESTAMP: record.stamp } : {}) });
+  }).join("\n");
+}
+/** The one source-format boundary for both default and user error matching. */
+function messageLines(raw: string, source: Source): MessageLine[] {
+  const kind = source.connection.kind === "ssh" ? source.connection.log.kind : "cloudwatch";
+  const lines = boundedLines(raw).flatMap(line => {
+    if (kind === "journalctl") {
+      const record = journalRecord(line);
+      if (record) {
+        if (record.message === null) return [];
+        const message = record.message;
+        const time = record.stamp ? Number(BigInt(record.stamp) / 1000n) : NaN;
+        const at = Number.isFinite(time) && time <= 8.64e15 ? new Date(time).toISOString() : undefined;
+        return boundedLines(message).map(body => ({ body,
+          identity: `${record.stamp ?? ""}\n${body}`, ...(at ? { at } : {}) }));
+      }
+    }
+    const stamped = kind === "docker-logs" ? LOG_TIME.exec(line) : null;
+    const time = stamped ? Date.parse(stamped[1]!) : NaN;
+    return [{ body: stamped ? line.slice(stamped[0].length) : line, identity: line,
+      ...(Number.isFinite(time) ? { at: new Date(time).toISOString() } : {}) }];
+  });
+  if (lines.length > 4000) throw new OrbitError("HOLD", "로그 줄 상한을 넘었다 → 못 읽음");
+  return lines;
+}
+function piecesFrom(lines: MessageLine[], custom: Set<number>): ErrorPiece[] {
+  const bodies = lines.map(line => line.body);
+  const isStack = (line: string): boolean => /^\s*(?:at |File ")/.test(line);
+  const isError = (i: number): boolean => custom.has(i) || (!isStack(bodies[i]!) &&
+    /\b(?:ERROR|FATAL|panic|Traceback|\w*Exception)\b/i.test(bodies[i]!));
   const found: ErrorPiece[] = [];
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!;
-    if (!/\b(?:ERROR|FATAL|panic|Traceback|\w*Exception)\b/i.test(line) && !custom.has(i)) continue;
-    const stack = lines.slice(i + 1, i + 12).find((x) => /^\s*(?:at |File ")/.test(x)) ?? "";
-    const stamped = LOG_TIME.exec(line);
-    const time = stamped ? Date.parse(stamped[1]!) : NaN;
-    const message = normalize(stamped ? line.slice(stamped[0].length) : line);
+    const line = bodies[i]!;
+    if (!isError(i)) continue;
+    let stack = "";
+    for (let next = i + 1; next < Math.min(i + 12, bodies.length); next++) {
+      if (isError(next)) break;
+      if (isStack(bodies[next]!)) { stack = bodies[next]!; break; }
+    }
+    const message = normalize(line);
     // Total, not 50 on each side. Masking happens before this function and truncation is last.
-    const snippet = lines.slice(Math.max(0, i - 24), Math.max(0, i - 24) + 50).join("\n").slice(0, 8000);
+    const snippet = bodies.slice(Math.max(0, i - 24), Math.max(0, i - 24) + 50).join("\n").slice(0, 8000);
     found.push({
       fingerprint: hash(`${message}\n${normalize(stack)}`),
       // Keep the full precision timestamp in identity, not in grouping.
-      eventKey: hash(`${line}\n${stack}`),
+      eventKey: hash(`${lines[i]!.identity}\n${stack}`),
       message,
       snippet,
-      ...(Number.isFinite(time) ? { at: new Date(time).toISOString() } : {}),
+      ...(lines[i]!.at ? { at: lines[i]!.at } : {}),
     });
     if (found.length > 100) throw new OrbitError("HOLD", "한 번의 에러 상한(100)을 넘었다 → 못 읽음");
   }
   return found;
 }
 export async function errorsIn(raw: string, source: Source): Promise<ErrorPiece[]> {
-  const lines = boundedLines(raw);
-  return piecesFrom(lines, new Set(await customMatches(lines, source.errorPattern)));
+  const lines = messageLines(raw, source);
+  const bodies = lines.map(line => line.body);
+  return piecesFrom(lines, new Set(await customMatches(bodies, source.errorPattern)));
 }
 /** A CloudWatch page gets one regex worker/time allowance, not one worker for every event. */
 export async function errorsInMessages(events: { id: string; text: string; at: string }[], source: Source): Promise<{ piece: ErrorPiece; at: string }[]> {
-  const blocks = events.map((e) => ({ event: e, lines: boundedLines(e.text) }));
+  const blocks = events.map((e) => ({ event: e, lines: messageLines(e.text, source) }));
   const lines = blocks.flatMap((e) => e.lines);
   if (lines.length > 4000) throw new OrbitError("HOLD", "로그 줄 상한을 넘었다 → 못 읽음");
-  const custom = await customMatches(lines, source.errorPattern);
+  const custom = await customMatches(
+    lines.map(line => line.body), source.errorPattern,
+  );
   let offset = 0;
   const out: { piece: ErrorPiece; at: string }[] = [];
   for (const b of blocks) {

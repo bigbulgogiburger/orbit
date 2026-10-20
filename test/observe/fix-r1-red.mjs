@@ -3,7 +3,7 @@ import { access, cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { freemem } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "../..");
 const results = process.argv[2];
@@ -13,9 +13,25 @@ const before = join(root, ".orb52-r1-before");
 const container = resolve(root, ".orb52-r1-red");
 const exists = p => access(p).then(() => true, () => false);
 const summary = [];
+async function runTest(copy, number) {
+  const file = number === 6 ? "ui-structure.test.ts" : "observe.test.ts";
+  return new Promise((done, reject) => {
+    const p = spawn(process.execPath, [
+      join(root, "node_modules/tsx/dist/cli.mjs"), "--test",
+      "--test-concurrency=1", `--test-name-pattern=R1-${number}`,
+      join(copy, "test/observe", file),
+    ], { cwd: copy, env: process.env, windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"] });
+    let output = "";
+    p.stdout.on("data", b => { output += b; });
+    p.stderr.on("data", b => { output += b; });
+    p.on("error", reject);
+    p.on("close", code => done({ code, output }));
+  });
+}
 await mkdir(out, { recursive: true });
 try {
-  for (const number of [4, 5, 6]) {
+  for (const number of process.argv[3] === "6" ? [6] : [4, 5, 6]) {
     while (freemem() < 700 * 1024 * 1024 ||
       (await exists(join(results, "PAUSE.txt")) &&
         !await exists(join(results, "GO.txt")))) {
@@ -25,11 +41,18 @@ try {
     const copy = resolve(container, String(number));
     if (dirname(copy) !== container) throw new Error("copy boundary");
     await mkdir(copy, { recursive: true });
-    for (const folder of ["src", "test/observe", "test/runner", "test/web"]) {
-      await cp(join(root, folder), join(copy, folder), { recursive: true });
+    for (const folder of ["src", "test/observe", "test/runner", "test/web", "ui"]) {
+      await cp(join(root, folder), join(copy, folder), {
+        recursive: true, filter: p => basename(p) !== "node_modules",
+      });
     }
     for (const file of ["package.json", "tsconfig.json"]) {
       await cp(join(root, file), join(copy, file));
+    }
+    if (number === 6) {
+      const control = await runTest(copy, number);
+      await writeFile(join(out, "green-6-control.txt"), control.output, "utf8");
+      if (control.code !== 0) throw new Error("current UI control failed");
     }
     const snapshots = number === 4 ? {
       "index-before-4.ts": "src/observe/index.ts",
@@ -45,20 +68,7 @@ try {
       await writeFile(join(copy, target), bytes);
       hashes[target] = createHash("sha256").update(bytes).digest("hex");
     }
-    const file = number === 6 ? "ui-structure.test.ts" : "observe.test.ts";
-    const r = await new Promise((done, reject) => {
-      const p = spawn(process.execPath, [
-        join(root, "node_modules/tsx/dist/cli.mjs"), "--test",
-        "--test-concurrency=1", `--test-name-pattern=R1-${number}`,
-        join(copy, "test/observe", file),
-      ], { cwd: copy, env: process.env, windowsHide: true,
-        stdio: ["ignore", "pipe", "pipe"] });
-      let output = "";
-      p.stdout.on("data", b => { output += b; });
-      p.stderr.on("data", b => { output += b; });
-      p.on("error", reject);
-      p.on("close", code => done({ code, output }));
-    });
+    const r = await runTest(copy, number);
     await writeFile(join(out, `red-${number}.txt`), r.output, "utf8");
     const red = r.code !== 0 && /^# fail [1-9]/m.test(r.output) &&
       r.output.split("\n").some(l => /^not ok \d+ - R1-/.test(l));

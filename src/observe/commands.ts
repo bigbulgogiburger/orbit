@@ -23,15 +23,22 @@ export const iso = (v: unknown): string => {
 };
 const path = (v: unknown): string => word(v, /^\/[A-Za-z0-9_./-]{1,399}$/);
 /** AI can name a fixed operation, never a shell program or flags. All remote words are quoted, including constants. */
+const READ_KEYS: Record<string, string[]> = { journalctl: ["service", "since"], "docker-logs": ["container", "since"], tail: ["path", "lines"], "systemctl-status": ["service"], df: [], free: [], uptime: [], "docker-ps": [], ps: [] };
+/** Brain proposal objects retain only known fields; command validation still follows. */
+export function readProposal(input: unknown): Record<string, unknown> {
+  const c = obj(input);
+  if (typeof c.kind !== "string" || !Object.hasOwn(READ_KEYS, c.kind)) return bad();
+  return Object.fromEntries(["kind", ...READ_KEYS[c.kind]!].filter(k => Object.hasOwn(c, k)).map(k => [k, c[k]]));
+}
 export function readWords(input: unknown, logsOnly = false): string[] {
   const c = obj(input);
   const k = c.kind;
-  const keys: Record<string, string[]> = { journalctl: ["service", "since"], "docker-logs": ["container", "since"], tail: ["path", "lines"], "systemctl-status": ["service"], df: [], free: [], uptime: [], "docker-ps": [], ps: [] };
+  const keys = READ_KEYS;
   if (typeof k !== "string" || !Object.hasOwn(keys, k) || (logsOnly && !["journalctl", "docker-logs", "tail"].includes(k))) return bad(); // OBSERVE_ALLOWLIST
   only(c, ["kind", ...(keys[k] ?? [])]);
   switch (k) {
     case "journalctl":
-      return ["journalctl", "--no-pager", "--output=short-iso-precise",
+      return ["journalctl", "--no-pager", "--output=json", "--all",
         "--utc", "-u", word(c.service), "--since", iso(c.since)];
     case "docker-logs":
       return ["docker", "logs", "--timestamps", "--since",

@@ -1,9 +1,3 @@
-export type VaultLike = {
-  status(): Promise<{ ok: true; backend: string } | { ok: false; reason: string }>;
-  set(ref: string, value: string): Promise<void>;
-  get(ref: string): Promise<string | null>;
-  delete(ref: string): Promise<void>;
-};
 export type ReadCommand =
   | { kind: "journalctl"; service: string; since: string }
   | { kind: "docker-logs"; container: string; since: string }

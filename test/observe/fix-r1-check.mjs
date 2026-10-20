@@ -6,7 +6,9 @@ import { join, resolve } from "node:path";
 const [results, phase, ...args] = process.argv.slice(2);
 const root = resolve(import.meta.dirname, "../..");
 if (!results || !phase) throw new Error("results and phase required");
-const out = join(results, "fix-r1");
+const folder = process.env.ORBIT_OBSERVE_CHECK_FOLDER ?? "fix-r1";
+if (!/^[a-z0-9-]+$/.test(folder)) throw new Error("evidence folder");
+const out = join(results, folder);
 await mkdir(out, { recursive: true });
 const exists = p => access(p).then(() => true, () => false);
 while (freemem() < 700 * 1024 * 1024 ||

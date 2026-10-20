@@ -1,16 +1,26 @@
 import { OrbitError } from "../../core/errors.ts";
 import { canApprove } from "../../org/projects.ts";
 import { getWork } from "../../org/work.ts";
-import { actionsFor, addSource, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionsFor, getSource, incidentFor, listSources, proposeAction, readSource, removeSource, scanHost, setAction } from "../../observe/index.ts";
+import { actionsFor, addSource, clearSourceSecret, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionsFor, getSource, incidentFor, listSources, proposeAction, readSource, removeSource, scanHost, setAction, setSourceSecret, sourcePresence } from "../../observe/index.ts";
 import { type Ctx, route } from "../router.ts";
 
 function approve(c: Ctx, projectId: string): void {
   if (!canApprove(c.app, c.person.id, projectId)) throw new OrbitError("FORBIDDEN", "이 프로젝트의 결정 권한이 없다");
 }
-route("GET", "/api/observe/sources", ({ app, query }) => ({ sources: listSources(app, query.get("projectId") ?? undefined) }));
+route("GET", "/api/observe/sources", async ({ app, query }) => {
+  const sources = [];
+  // Native vault reads can launch PowerShell; keep the list bounded to one child at a time.
+  for (const s of listSources(app, query.get("projectId") ?? undefined)) sources.push(await sourcePresence(app, s));
+  return { sources };
+});
 route("POST", "/api/observe/sources", (c) => addSource(c.app, c.body, c.person.id));
 route("PATCH", "/api/observe/sources/:id", (c) => configureSsh(c.app, c.params.id!, c.body, c.person.id));
 route("DELETE", "/api/observe/sources/:id", async (c) => { await removeSource(c.app, c.params.id!, c.person.id); return { ok: true }; });
+route("PUT", "/api/observe/sources/:id/secret", (c) => {
+  if (Object.keys(c.body).some((key) => !["field", "value"].includes(key)) || Buffer.byteLength(JSON.stringify(c.body)) > 80_000) throw new OrbitError("BAD_INPUT", "비밀 입력의 형식·크기를 확인하세요");
+  return setSourceSecret(c.app, c.params.id!, c.body.field, c.body.value, c.person.id);
+});
+route("DELETE", "/api/observe/sources/:id/secret", (c) => clearSourceSecret(c.app, c.params.id!, c.query.get("field"), c.person.id));
 route("POST", "/api/observe/sources/:id/scan-host", (c) => scanHost(c.app, c.params.id!, c.person.id));
 route("POST", "/api/observe/sources/:id/confirm-host", (c) => confirmHost(c.app, c.params.id!, c.body.fingerprint, c.person.id));
 route("POST", "/api/observe/sources/:id/probe", (c) => { const s = getSource(c.app, c.params.id!); approve(c, s.projectId); return readSource(c.app, s.id, true); });

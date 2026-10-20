@@ -74,13 +74,13 @@ orbit merge gate                 # 머지 게이트 판정(0 통과 · 1 보류)
 
 프로젝트에 GitHub Issues·GitLab(사용자가 정한 자체 설치 주소)·Jira Cloud 를 붙여 이슈를 일감으로 가져옵니다. 제목·본문과 외부 열림/닫힘은 트래커가 원본이고, Orbit 의 실행 담당·상태는 Orbit 에 남습니다. 외부 본문은 자료로만 보이며 실행하지 않습니다.
 
-트래커 화면에서 **종류 → 인증 방식 → 토큰** 순서로 고릅니다. GitHub 은 `owner/name`, GitLab 은 사이트 주소와 프로젝트 경로, Jira Cloud 는 사이트 루트 주소와 프로젝트 키 또는 JQL 하나를 적습니다. 같은 종류도 트래커마다 다른 계정을 쓸 수 있습니다.
+트래커 화면에서 **종류 → 인증 방식 → 토큰** 순서로 고릅니다. GitHub 은 `owner/name`, GitLab 은 사이트 주소와 프로젝트 경로, Jira Cloud 는 사이트 루트 주소(`https://<site>.atlassian.net`, 시험용 모의 서버를 위해 이 PC 안에서만 닿는 루프백 http 주소도 받습니다)와 프로젝트 키 또는 JQL 하나를 적습니다. 같은 종류도 트래커마다 다른 계정을 쓸 수 있습니다.
 
 - GitHub: 이 PC 의 `gh auth login` 그대로 또는 토큰 입력.
 - GitLab: 공개 프로젝트는 인증 없음, 비공개 프로젝트는 토큰 입력.
 - Jira Cloud: 이메일과 API 토큰을 각각 입력.
 
-비밀 입력·바꾸기·지우기는 **전체 owner 만** 합니다. 값은 OS 금고(Windows CurrentUser DPAPI·macOS 키체인·Linux Secret Service)에 저장하고 Orbit DB 에는 참조 이름만 둡니다. 저장 뒤에는 있음/없음만 보입니다. 트래커를 떼면 금고 항목도 지우며, 지우지 못하면 경고를 표시합니다. 금고를 쓸 수 없는 PC 는 화면의 이유를 확인하고 GitHub 은 gh 로그인, GitLab·Jira 는 **환경변수 이름(고급)** 방식을 고릅니다.
+비밀 입력·바꾸기·지우기는 **전체 owner 만** 합니다. 값은 OS 금고(Windows CurrentUser DPAPI·macOS 키체인·Linux Secret Service)에 저장하고 Orbit DB 에는 참조 이름만 둡니다. 저장 뒤에는 있음/없음/확인 불가(금고 항목을 읽지 못함)만 보입니다. 트래커를 떼면 금고 항목도 지우며, 지우지 못하면 경고를 표시합니다. 금고를 쓸 수 없는 PC 는 화면의 이유를 확인하고 GitHub 은 gh 로그인, GitLab·Jira 는 **환경변수 이름(고급)** 방식을 고릅니다.
 
 ```sh
 orbit tracker add github --project <프로젝트-id> --repo owner/name --auth token
@@ -104,7 +104,10 @@ Jira 에는 **GET 읽기 요청만** 보냅니다. 사용자가 정한 사이트
 
 - 설정·DB: Windows `%APPDATA%\orbit`, 그 밖은 `~/.config/orbit`(`XDG_CONFIG_HOME` 이 절대 경로면 그 아래). `ORBIT_HOME`(절대 경로)으로 바꿀 수 있습니다.
 - 검사 영수증·결정 기록: 각 저장소의 `.git/orbit` 안.
-- 트래커 토큰·Jira 인증 이메일: OS 금고에만 값이 있고 DB 에는 참조 이름만 있습니다. 금고가 없으면 환경변수 **이름** 방식입니다. Windows 는 Orbit 홈의 `vault/` 아래에 현재 사용자만 접근할 수 있는 DPAPI 암호문을 둡니다.
+- 트래커 토큰·Jira 인증 이메일: OS 금고에만 값이 있고 DB 에는 참조 이름만 있습니다. 금고가 없으면 환경변수 **이름** 방식입니다. Windows 는 Orbit 홈의 `vault/` 아래에 현재 사용자만 접근할 수 있는 DPAPI 암호문을 둡니다. 이 DPAPI 는 현재 Windows 사용자 범위이고 추가 엔트로피(따로 얹는 비밀 값)가 없어서, 같은 Windows 사용자로 도는 프로그램은 풀 수 있습니다.
+- 서버 관측 원천의 비밀(ssh 비밀번호·붙인 키 내용·키 암호·AWS 접근 키 id·비밀 키): 같은 OS 금고에 칸 이름 `password`·`key`·`passphrase`·`access-id`·`secret-key` 로 들어갑니다. 트래커와 달리 참조 이름도 DB 에 저장하지 않고 원천 id 와 칸 이름으로 그때마다 계산합니다.
+- 금고 호출 때 만들고 곧 지우는 임시 폴더: Orbit 홈의 `vault-tmp/`(Windows 금고 호출마다)와 `observe-tmp/`(ssh 호출마다 붙인 키·비밀번호 전달용).
+- 서버 관측 기록: DB 에 일감과 에러 묶음(incident)·진단·서버 행동 실행 결과가 남고, 비밀을 가린 로그 조각도 함께 들어 있습니다.
 - 알림 창구 비밀은 환경변수 **이름**만 적어 두고 보낼 때 읽습니다.
 
 ## 안전 원칙
@@ -121,12 +124,18 @@ Jira 에는 **GET 읽기 요청만** 보냅니다. 사용자가 정한 사이트
 
 ## 서버 관측 (ORB-52)
 
-사이드바 **관측**에서 전체 owner 가 원천·프로젝트·관측 에이전트를 고릅니다. SSH 별칭 또는 주소·포트·사용자 + agent·키 파일(PEM 등)·붙인 키·비밀번호를 지원합니다. 비밀 인증은 #109 금고가 주입되지 않았다면 막힙니다. **서버 지문 보기 → 서버 관리자와 대조 → 지문 확인·저장 → 연결·읽기 확인** 순서로 진행합니다. 확인 전에는 못 읽음입니다.
+사이드바 **관측**에서 전체 owner 가 원천·프로젝트·관측 에이전트를 고릅니다. SSH 별칭 또는 주소·포트·사용자 + agent·키 파일(PEM 등)·붙인 키·비밀번호를 지원합니다. 별칭은 사용자 ssh 설정을 그대로 따라서 중계 서버나 실제 호스트를 그 설정이 정하고, 주소·포트·사용자로 직접 접속하면 사용자 ssh 설정을 무시합니다(`-F none`). 비밀 인증은 공통 OS 금고(`app.vault`)에 저장합니다. 원천 설정과 비밀 저장은 별도 요청이고, 저장 뒤에는 있음/없음/확인 불가와 바꾸기·지우기만 보입니다. 금고를 쓸 수 없으면 화면에 이유를 보이고 비밀 인증은 막힙니다. 원천을 제거하면 금고 항목도 지우며, 정리 실패는 경고로 남깁니다. **서버 지문 보기 → 서버 관리자와 대조 → 지문 확인·저장 → 연결·읽기 확인** 순서로 진행합니다. 확인 전에는 못 읽음입니다.
+
+금고 항목을 읽지 못하면 ‘없음’ 대신 **확인 불가**와 이유를 표시합니다. 금고 상태 자체가 정상이어도 개별 항목 조회는 실패할 수 있으며, 필요한 자격을 확인하지 못한 읽기·진단·행동은 막힙니다.
 
 Windows SSH 가 키 권한을 거절하면 사용자 키 파일 권한을 직접 확인하거나 원천의 SSH 실행 파일에서 Git 의 ssh 같은 절대 경로를 고르세요. Orbit 은 사용자 키 파일 권한을 바꾸지 않습니다. 붙인 키는 현재 사용자만 읽는 임시 파일로 만들고 호출 뒤 지웁니다. 암호 인증은 OpenSSH 8.4 이상과 SSH_ASKPASS_REQUIRE=force 를 요구합니다. sudo -n 은 기본 끔이며 전체 owner 만 켭니다. 고정 명령만 sudo 로 실행하며 NOPASSWD 만 지원하고 sudo 비밀번호는 받지 않습니다.
 
-CloudWatch 는 aws CLI 의 logs filter-log-events 로 **읽기만** 합니다(프로필·기본 환경 자격·금고 접근 키). AWS 변경·배포와 이 PC 로그 수집은 없습니다. SSH 는 POSIX 셸 서버에서 journalctl·docker logs·tail 고정 명령만 읽습니다. 하트비트·수동 probe 모두 예산·ESTOP 을 거칩니다. 읽지 못한 것을 에러 없음으로 표시하지 않습니다.
+CloudWatch 는 aws CLI 의 logs filter-log-events 로 **읽기만** 합니다(프로필·기본 환경 자격·금고 접근 키). 기본 환경 자격은 데몬 환경의 AWS_ACCESS_KEY_ID·AWS_SECRET_ACCESS_KEY·AWS_SESSION_TOKEN·AWS_PROFILE 만 aws 자식에게 넘기고, 금고 접근 키는 그 aws 자식에게만 환경변수로 줍니다. AWS 변경·배포와 이 PC 로그 수집은 없습니다. SSH 는 POSIX 셸 서버에서 고정 읽기 명령만 보냅니다. 하트비트(정기 읽기)와 수동 probe 는 journalctl·docker logs·tail 셋만 읽고, 진단 때 두뇌가 고를 수 있는 읽기로 `systemctl status`·`df -h`·`free -m`·`uptime`·`docker ps --no-trunc`·`ps -eo pid,ppid,comm,pcpu,pmem` 이 더 있습니다. 하트비트·수동 probe 모두 예산·ESTOP 을 거칩니다. 읽지 못한 것을 에러 없음으로 표시하지 않습니다.
 
-같은 프로젝트의 같은 에러는 일감 한 장으로 묶고 비밀을 가린 조각 **총 50줄·8,000자 이내**만 보관합니다. 닫힌 에러가 다시 오면 같은 일감을 다시 엽니다. 일감에서 담당 선택 근거·진단 자료·행동 카드를 봅니다. 진단 두뇌는 격리 장소 또는 적용된 무인 로컬 카드가 필요하며 최대 3라운드입니다. 서버 행동은 전체 owner 가 정한 재시작 틀 안에서 **적용된 사람 승인 카드 한 장당 한 번** 실행합니다. ESTOP 은 읽기·진단·행동을 모두 막습니다. 코드 수정은 기존 위임·검사·리뷰·카드·로컬 머지 게이트로 진행합니다.
+journalctl은 `--output=json --all --utc`로 읽어 MESSAGE와 발생 시각을 분리합니다. Docker가 붙인 시각만 떼고 tail·CloudWatch 본문의 애플리케이션 시각은 유지합니다. 따옴표 비밀 값의 가림은 줄을 넘지 않습니다.
 
-CLI: `orbit observe source add --config <공개 JSON 파일>`, `source list|probe|scan-host|confirm-host|configure|remove`, `orbit observe tick`, `orbit observe action list|set` (`orbit observe --help`). 비밀 값은 CLI 파일·argv 대신 웹의 금고 입력 칸을 사용하세요. `orbit doctor` 에서 SSH 후보 버전과 사용자가 정한 SSH 대상·CloudWatch 리전 logs 를 봅니다. 바깥 통신은 이 사용자 지정 주소로만 보냅니다. 실제 서버 UAT 는 별도이고 CloudWatch 는 가짜 aws 시험 범위입니다.
+로그의 개인 키 블록이 닫히지 않았거나 비밀 가림 경계가 겹쳐 안전하게 읽을 수 없으면 ‘못 읽음’으로 표시합니다. 뒤의 에러까지 가린 상태를 ‘에러 없음’으로 처리하지 않습니다.
+
+같은 프로젝트의 같은 에러는 일감 한 장으로 묶고 비밀을 가린 조각 **총 50줄·8,000자 이내**만 보관합니다. 자동으로 지우는 기한은 없고, 원천을 지워도 일감·에러 묶음(incident)·진단·서버 행동 실행 기록(가린 조각 포함)은 남습니다. 닫힌 에러가 다시 오면 같은 일감을 다시 엽니다. 일감에서 담당 선택 근거·진단 자료·행동 카드를 봅니다. 진단 두뇌는 격리 장소 또는 적용된 무인 로컬 카드가 필요하며 최대 3라운드입니다. 서버 행동은 전체 owner 가 정한 재시작 틀 안에서 **적용된 사람 승인 카드 한 장당 한 번** 실행합니다. ESTOP 은 읽기·진단·행동을 모두 막습니다. 코드 수정은 기존 위임·검사·리뷰·카드·로컬 머지 게이트로 진행합니다.
+
+CLI: `orbit observe source add --config <공개 JSON 파일>`, `source list|probe|scan-host|confirm-host|configure|remove`, `orbit observe tick`, `orbit observe action list|set` (`orbit observe --help`). 비밀은 웹의 금고 칸 또는 `orbit observe source secret set|clear <id> --field password|key|passphrase|access-id|secret-key`를 씁니다. 값은 숨김 입력이나 표준 입력으로만 받으며, 키 내용은 PEM 여러 줄을 지원합니다. 파일·argv 값은 받지 않습니다. `orbit doctor` 에서 SSH 후보 버전과 사용자가 정한 SSH 대상·CloudWatch 리전 logs 를 봅니다. 관측이 직접 보내는 통신은 이 사용자 지정 주소로만 갑니다. 다만 진단을 켜면 비밀을 가린 로그 조각과 앞 라운드 읽기 결과가 두뇌 CLI 로 넘어가고, 그 CLI 는 자기 모델 제공자로 보냅니다(접속 정보와 금고 값은 두뇌에 주지 않습니다). 같은 가린 조각은 그 일감에서 도는 다른 실행(run)의 맥락(자료)에도 들어갑니다. 실제 서버 UAT 는 별도이고 CloudWatch 는 가짜 aws 시험 범위입니다.

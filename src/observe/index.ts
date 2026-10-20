@@ -9,6 +9,7 @@ import { endRun, getRun, startRun } from "../org/runs.ts";
 import { readWords } from "./commands.ts";
 import { collect, errorsIn, errorsInMessages, hash } from "./group.ts";
 import { diagnose } from "./operations.ts";
+import { loadCredentials } from "./secrets.ts";
 import { getSource, incidentFor, listSources, saveSource } from "./store.ts";
 import { cloudRead, sshRead } from "./transport.ts";
 import type { Source } from "./types.ts";
@@ -40,6 +41,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
       run(app.db, "UPDATE observe_sources SET busy_run = ? WHERE id = ?", r.id, id);
     });
     s.lastAttemptAt = app.now().toISOString();
+    const credentials = await loadCredentials(app, s);
     const beforeRead = (): void => {
       const a = admit(app, { kind: "observe", trigger: "auto", agentId: s.agentId, projectId: s.projectId, runId });
       if (!a.ok) throw new OrbitError("HOLD", `${a.code}: ${a.reason}`);
@@ -54,7 +56,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
       };
       beforeRead();
       const readStartedAt = app.now().getTime();
-      const raw = await sshRead(app, s, readWords(cmd, true), [0], beforeRead);
+      const raw = await sshRead(app, s, readWords(cmd, true), credentials, [0], beforeRead);
       // Line windows let tail snapshots dedupe old occurrences while still detecting appended copies.
       const pieces = await errorsIn(raw, s);
       const occurrences = new Map<string, number>();
@@ -72,7 +74,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
       const end = cursor.end ?? app.now().getTime();
       // One bounded page per tick. Persist pagination before advancing the time window.
       beforeRead();
-      const result = await cloudRead(app, s, { start: Date.parse(cursor.since), end, ...(cursor.token ? { token: cursor.token } : {}) }, beforeRead);
+      const result = await cloudRead(app, s, credentials, { start: Date.parse(cursor.since), end, ...(cursor.token ? { token: cursor.token } : {}) }, beforeRead);
       if (result.nextToken && result.nextToken === cursor.token) throw new OrbitError("HOLD", "못 읽음 — CloudWatch 페이지 커서가 나아가지 않는다");
       for (const e of result.events) events.push({ id: hash(e.eventId), text: e.message, at: new Date(e.timestamp).toISOString() });
       if (result.nextToken) { cursor.token = result.nextToken; cursor.end = end; }

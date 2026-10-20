@@ -4,10 +4,12 @@ import { join } from "node:path";
 import type { App } from "../core/app.ts";
 import { OrbitError } from "../core/errors.ts";
 import { type ArgvResult, runArgv } from "../runner/proc.ts";
-import { childEnv, outputMasker, secretValues } from "../runner/secrets.ts";
+import { childEnv, outputMasker } from "../runner/secrets.ts";
 import { bad, integer, remote, sourceLabel, word } from "./commands.ts";
 import { askpass, privateDirectory, protectKey, removePrivate } from "./credentials.ts";
-import { getSource, owner, saveSource, vaultFor } from "./store.ts";
+import { getSource, owner, saveSource } from "./store.ts";
+import type { CredentialSnapshot } from "./secrets.ts";
+import { maskJournal } from "./group.ts";
 import type { Source } from "./types.ts";
 
 export type Tool = (cli: string, args: string[], o: { cwd: string; env: Record<string, string>; timeoutSec: number; maxBytes: number }) => Promise<ArgvResult>;
@@ -15,18 +17,40 @@ const tools = new WeakMap<App, Tool>();
 export const injectTool = (app: App, tool: Tool): void => { tools.set(app, tool); };
 const invoke = (app: App, cli: string, args: string[], env: Record<string, string>, cwd = app.home): Promise<ArgvResult> => (tools.get(app) ?? runArgv)(cli, args, { cwd, env, timeoutSec: 20, maxBytes: 256 * 1024 });
 const SECRET_ASSIGNMENT = new RegExp([
-  '("?(?:[a-z][a-z0-9_.-]*[_-])?',
+  '((["\']?)(?:[a-z][a-z0-9_.-]*[_-])?',
   '(?:password|passwd|secret(?:[_-]?access[_-]?key)?|',
   '(?:session[_-]?|security[_-]?)?token|authorization|',
   'api[_-]?key|private[_-]?key|passphrase)',
-  '"?\\s*[=:]\\s*)',
-  '(?:"[^"\\r\\n]*"|\'[^\'\\r\\n]*\'|[^\\s,;]+)',
-].join(""), "gi");
+  '\\2[^\\S\\r\\n]*[=:][^\\S\\r\\n]*)',
+  '(?:"(?:\\\\(?:[^\\r\\n]|(?=\\r?$))|[^"\\\\\\r\\n])*(?:"|(?=\\r?$))|',
+  '\'(?:\\\\(?:[^\\r\\n]|(?=\\r?$))|[^\'\\\\\\r\\n])*(?:\'|(?=\\r?$))|[^\\s,;}\\]]+)',
+].join(""), "gim");
 export function safeLog(raw: string, secrets: string[]): string {
-  return outputMasker(secrets)(raw)
-    .replace(/-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?(?:-----END [^-]*PRIVATE KEY-----|$)/g, "[가림: 개인 키]")
-    .replace(/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g, "[가림: AWS 키]")
-    .replace(SECRET_ASSIGNMENT, "$1[가림]")
+  const mask = outputMasker(secrets);
+  const edits: { value: string; replacement: string; start: number; end: number }[] = [];
+  const plain = raw
+    // A block ends at the first END or the next BEGIN, whichever comes first; anything but the matching END is unreadable.
+    .replace(/-----BEGIN ([A-Z ]*PRIVATE KEY)-----[\s\S]*?(?=-----END |-----BEGIN |$)(?:-----END ([^\r\n]*?)-----)?/g, (block, kind: string, end: string | undefined, start: number) => {
+      if (end !== kind) throw new OrbitError("HOLD", "개인 키 블록의 끝을 확인하지 못했어요 → 못 읽음");
+      edits.push({ value: block, replacement: "[가림: 개인 키]", start, end: start + block.length });
+      return " ".repeat(block.length);
+    });
+  for (const m of plain.matchAll(SECRET_ASSIGNMENT)) edits.push({ value: m[0],
+    replacement: `${mask(m[1]!)}[가림]`, start: m.index, end: m.index + m[0].length });
+  for (const m of raw.matchAll(/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g)) {
+    if (!edits.some(e => e.start <= m.index && e.end >= m.index + m[0].length)) {
+      edits.push({ value: m[0], replacement: "[가림: AWS 키]", start: m.index, end: m.index + m[0].length });
+    }
+  }
+  // Recognize grammar in the original, but mask complete credentials before
+  // applying those edits. A credential can itself contain assignment syntax.
+  let text = mask(raw);
+  for (const [value, replacement] of new Map(edits.map(e => [mask(e.value), e.replacement]))) {
+    if (value === "***" || text.trim() === "***") continue;
+    if (!text.includes(value)) throw new OrbitError("HOLD", "비밀 가림 경계가 겹쳐 안전하게 읽지 못했어요");
+    text = text.replaceAll(value, () => replacement);
+  }
+  return text
     .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, ""); // OBSERVE_REDACTION
 }
 function checked(r: ArgvResult, cli: string): ArgvResult {
@@ -36,20 +60,15 @@ function checked(r: ArgvResult, cli: string): ArgvResult {
   if (r.exitCode !== 0 || r.timedOut || r.truncated || r.note) throw new OrbitError("HOLD", "못 읽음 — 연결·권한·명령·출력 상한을 확인하세요"); // OBSERVE_FAIL_CLOSED
   return r;
 }
-async function secret(app: App, s: Source, field: string): Promise<string> {
-  const v = await (await vaultFor(app)).get(`observe/${s.id}/${field}`);
-  if (!v) throw new OrbitError("HOLD", "금고에 필요한 인증이 없다 → 막힘");
-  return v;
-}
 const sshOptions = ["-T", "-o", "StrictHostKeyChecking=yes", "-o", "ForwardAgent=no", "-o", "ForwardX11=no", "-o", "ClearAllForwardings=yes", "-o", "ConnectTimeout=10", "-o", "ConnectionAttempts=1", "-o", "NumberOfPasswordPrompts=1", "-o", "PermitLocalCommand=no", "-o", "ControlMaster=no", "-o", "ControlPath=none", "-o", "UpdateHostKeys=no"];
-export async function sshRead(app: App, s: Source, words: string[], acceptedExit: number[] = [0], beforeLaunch?: () => void): Promise<string> {
+export async function sshRead(app: App, s: Source, words: string[], credentials: CredentialSnapshot, acceptedExit: number[] = [0], beforeLaunch?: () => void): Promise<string> {
   if (s.connection.kind !== "ssh") return bad();
   if (!s.hostKey) throw new OrbitError("HOLD", "못 읽음 — 서버 지문을 먼저 확인하세요");
   const t = s.connection.target;
   const dir = await privateDirectory(app);
   let pass: Awaited<ReturnType<typeof askpass>> | undefined;
   try {
-    const values = secretValues(app.env);
+    const values = credentials.values;
     const env = childEnv(app.env);
     // Socket is an authentication capability, intentionally scoped to this SSH invocation.
     if (app.env.SSH_AUTH_SOCK) env.SSH_AUTH_SOCK = app.env.SSH_AUTH_SOCK;
@@ -63,21 +82,20 @@ export async function sshRead(app: App, s: Source, words: string[], acceptedExit
       target = t.host;
       const a = t.auth;
       let passValue: string | null = null;
-      if (a.kind === "password") { passValue = await secret(app, s, "password"); args.push("-o", "PreferredAuthentications=password", "-o", "PubkeyAuthentication=no", "-o", "KbdInteractiveAuthentication=no"); }
+      if (a.kind === "password") { passValue = credentials.fields.password!; args.push("-o", "PreferredAuthentications=password", "-o", "PubkeyAuthentication=no", "-o", "KbdInteractiveAuthentication=no"); }
       if (a.kind === "key-file" || a.kind === "key-content") {
         args.push("-o", "IdentitiesOnly=yes", "-o", "PreferredAuthentications=publickey");
         let keyPath: string;
-        if (a.kind === "key-content") { const key = await secret(app, s, "key"); values.push(key); keyPath = join(dir, "identity"); await writeFile(keyPath, key, { mode: 0o600 }); await protectKey(app, keyPath, dir); }
+        if (a.kind === "key-content") { const key = credentials.fields.key!; keyPath = join(dir, "identity"); await writeFile(keyPath, key, { mode: 0o600 }); await protectKey(app, keyPath, dir); }
         else keyPath = a.path;
         args.push("-i", keyPath);
-        if (a.passphrase) passValue = await secret(app, s, "passphrase");
+        if (a.passphrase) passValue = credentials.fields.passphrase!;
       }
       if (passValue !== null) {
         beforeLaunch?.();
         const version = checked(await invoke(app, s.connection.sshPath ?? "ssh", ["-V"], childEnv(app.env)), "ssh");
         const m = /OpenSSH(?:_for_Windows)?[_ ](\d+)\.(\d+)/.exec(version.stdout + version.stderr);
         if (!m || Number(m[1]) < 8 || (Number(m[1]) === 8 && Number(m[2]) < 4)) throw new OrbitError("HOLD", "못 읽음 — SSH_ASKPASS_REQUIRE 지원 OpenSSH 8.4 이상이 필요해요");
-        values.push(passValue);
         pass = await askpass(app, dir, passValue);
         Object.assign(env, pass.env);
         args.push("-o", "BatchMode=no");
@@ -88,7 +106,8 @@ export async function sshRead(app: App, s: Source, words: string[], acceptedExit
     const r = await invoke(app, s.connection.sshPath ?? "ssh", args, env, dir);
     // systemctl status uses 3 for a stopped service; that is diagnostic data, not an unreadable source.
     checked(acceptedExit.includes(Number(r.exitCode)) ? { ...r, exitCode: 0 } : r, "ssh");
-    return safeLog(r.stdout + (r.stderr ? `\n${r.stderr}` : ""), values);
+    const output = r.stdout + (r.stderr ? `\n${r.stderr}` : "");
+    return words[0] === "journalctl" ? maskJournal(output, s => safeLog(s, values)) : safeLog(output, values);
   } finally {
     await pass?.close();
     await removePrivate(app, dir, s.projectId);
@@ -119,16 +138,15 @@ export function confirmHost(app: App, id: string, fingerprint: unknown, personId
   if (!s.pendingHost || fingerprint !== s.pendingHost.fingerprint) throw new OrbitError("CONFLICT", "화면에서 본 서버 지문과 다르다");
   s.hostKey = s.pendingHost; s.pendingHost = null; saveSource(app, s); return s;
 }
-export async function cloudRead(app: App, s: Source, o: { pattern?: string; start?: number; end?: number; token?: string } = {}, beforeLaunch?: () => void): Promise<{ events: { eventId: string; message: string; timestamp: number }[]; nextToken?: string }> {
+export async function cloudRead(app: App, s: Source, credentials: CredentialSnapshot, o: { pattern?: string; start?: number; end?: number; token?: string } = {}, beforeLaunch?: () => void): Promise<{ events: { eventId: string; message: string; timestamp: number }[]; nextToken?: string }> {
   const c = s.connection;
   if (c.kind !== "cloudwatch") return bad();
   const env = childEnv(app.env);
   // Prevent shared credential/config overrides and service endpoint injection. Only the explicit default mode inherits credentials.
-  const values = secretValues(app.env);
-  if (c.auth.kind === "default") for (const k of ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_PROFILE"] as const) { const v = app.env[k]; if (v) { env[k] = v; values.push(v); } }
+  const values = credentials.values;
+  if (c.auth.kind === "default") Object.assign(env, credentials.defaults);
   if (c.auth.kind === "keys") {
-    env.AWS_ACCESS_KEY_ID = await secret(app, s, "access-id"); env.AWS_SECRET_ACCESS_KEY = await secret(app, s, "secret-key");
-    values.push(env.AWS_ACCESS_KEY_ID, env.AWS_SECRET_ACCESS_KEY);
+    env.AWS_ACCESS_KEY_ID = credentials.fields["access-id"]!; env.AWS_SECRET_ACCESS_KEY = credentials.fields["secret-key"]!;
   }
   const args = ["logs", "filter-log-events", "--region", c.region, "--log-group-name", c.group, "--filter-pattern", o.pattern ?? c.pattern, "--start-time", String(o.start ?? Date.parse(s.cursor.since)), "--end-time", String(o.end ?? app.now().getTime()), "--limit", "1000", "--no-paginate", "--output", "json", "--no-cli-pager"];
   if (c.auth.kind === "profile") args.push("--profile", c.auth.name);
