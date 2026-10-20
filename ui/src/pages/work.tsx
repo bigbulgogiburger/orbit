@@ -286,7 +286,7 @@ function DelegateBox({ w, onDone }: { w: WorkDetail; onDone: () => void }) {
           confirm={`${agent?.name ?? "담당"} 에게 '${w.title}' 을(를) 맡겨요. 두뇌(${agent?.brain ?? "?"})가 기본 브랜치에서 만든 후보 작업공간에서 파일을 고치고, Orbit 이 후보를 커밋해 검사·리뷰·결정 카드를 만들어요. 머지는 하지 않아요. worktree 는 보안 샌드박스가 아니에요 — 두뇌는 내 권한으로 돌아요.`}
           confirmLabel="맡기기"
           onAct={(f) => post<{ runId: string; status: string; hold: string | null }>(`/api/work/${enc(w.id)}/delegate`, { version: f.version })}
-          ok={(r) => (r.status === "running" ? "맡겼어요 — 두뇌가 일하는 중이에요" : `보류됐어요: ${r.hold ?? ""}`)}
+          ok={(r) => (r.status === "running" ? "맡겼어요 — 두뇌가 일하는 중이에요" : { text: `보류됐어요: ${r.hold ?? ""}`, tone: "warn" })}
           after={() => {
             onDone();
             bumpChange();

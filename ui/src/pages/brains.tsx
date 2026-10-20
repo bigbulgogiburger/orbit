@@ -122,7 +122,7 @@ function BrainCard({ b, ro, onChange }: { b: Brain; ro: ReadOnlyStatus | null | 
             confirmTitle="읽기 전용인지 확인할까요?"
             confirm="두뇌를 한 번 불러 빈 시험 폴더에서 일부러 파일을 쓰게 해 보고, 정말 막혔는지 봐요. 모델 토큰을 쓰고 예산에 잡혀요(1~3분)."
             confirmLabel="확인 시작"
-            ok={(r) => (r.verdict === "proved" ? "읽기 전용이 증명됐어요" : r.verdict === "failed" ? "쓰기가 막히지 않았어요 — 읽기 전용 실패" : "증명하지 못했어요 — 이유를 보세요")}
+            ok={(r) => (r.verdict === "proved" ? "읽기 전용이 증명됐어요" : r.verdict === "failed" ? { text: "쓰기가 막히지 않았어요 — 읽기 전용 실패", tone: "bad" } : { text: "증명하지 못했어요 — 이유를 보세요", tone: "warn" })}
             after={onChange}
           >
             <ShieldCheck /> 읽기 전용 확인

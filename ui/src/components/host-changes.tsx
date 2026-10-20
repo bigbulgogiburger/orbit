@@ -103,7 +103,7 @@ function ChangeRow({ c, onChange }: { c: HostChange; onChange: () => void }) {
       <div className="flex flex-wrap items-center gap-1.5">
         <IdChip id={c.id} />
         <span className="ml-auto flex gap-1.5">
-          <ActionButton size="xs" variant="ghost" className="rounded-full" onAct={() => post<HostChange>(`/api/host-changes/${enc(c.id)}/refresh`, {})} ok={(r) => (r.status === "ok" ? "다시 읽었어요" : `못 읽었어요: ${r.message}`)} after={onChange}>
+          <ActionButton size="xs" variant="ghost" className="rounded-full" onAct={() => post<HostChange>(`/api/host-changes/${enc(c.id)}/refresh`, {})} ok={(r) => (r.status === "ok" ? "다시 읽었어요" : { text: `못 읽었어요: ${r.message}`, tone: "warn" })} after={onChange}>
             <RefreshCw /> 다시 읽기
           </ActionButton>
           <ActionButton
