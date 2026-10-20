@@ -144,7 +144,7 @@ export function CommandPalette() {
             <CommandGroup heading="에이전트">
               {dir.agents.map((a) => (
                 <CommandItem key={a.id} value={`에이전트 ${a.name} ${a.title} ${a.id}`} onSelect={run(() => go(`#/agents/${encodeURIComponent(a.id)}`))}>
-                  <Mascot seed={a.id} mood={dir.moodOf(a)} size={20} />
+                  <Mascot look={a.look} seed={a.id} mood={dir.moodOf(a)} size={20} />
                   <span className="truncate">{a.name}</span>
                   {a.title && <span className="truncate text-xs text-muted-foreground">{a.title}</span>}
                   <CommandShortcut>{STATE[a.status]?.text}</CommandShortcut>

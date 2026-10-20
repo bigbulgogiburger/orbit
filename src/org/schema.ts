@@ -64,5 +64,6 @@ export function ensureOrg(app: App): void {
     // 이미 나간 단계는 고치지 않는다 — 1단계만 있는 DB 에도 이 단계가 열을 더한다.
     `ALTER TABLE agents ADD COLUMN auto_start INTEGER NOT NULL DEFAULT 0;
      ALTER TABLE projects ADD COLUMN unattended_rev INTEGER NOT NULL DEFAULT 0;`,
+    `ALTER TABLE agents ADD COLUMN look TEXT;`,
   ]);
 }

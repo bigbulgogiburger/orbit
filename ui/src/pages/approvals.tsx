@@ -18,7 +18,7 @@ function OpenCard({ a }: { a: Approval }) {
   return (
     <a href={`#/approvals/${enc(a.id)}`} className="surface lift group flex flex-col gap-3 p-5">
       <div className="flex items-center gap-2">
-        {lead ? <Mascot seed={lead.id} mood={dir.moodOf(lead)} size={34} /> : <Mascot seed="orbit" system size={34} />}
+        {lead ? <Mascot look={lead.look} seed={lead.id} mood={dir.moodOf(lead)} size={34} /> : <Mascot seed="orbit" system size={34} />}
         <div className="min-w-0 flex-1 text-xs text-muted-foreground">
           <div className="truncate font-medium text-foreground">{project?.name ?? "전사"}</div>
           <When iso={a.createdAt} />

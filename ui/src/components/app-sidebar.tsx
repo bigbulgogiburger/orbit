@@ -176,7 +176,7 @@ export function AppSidebar() {
                       onClick={close}
                       className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-sm transition-colors hover:bg-sidebar-accent"
                     >
-                      <Mascot seed={a.id} mood={mood} size={28} />
+                      <Mascot look={a.look} seed={a.id} mood={mood} size={28} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium">{a.name}</span>
                         <span className="block truncate text-[11px] text-muted-foreground">{MOOD_TEXT[mood]}</span>

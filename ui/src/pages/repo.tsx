@@ -220,7 +220,7 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
           )}
 
           <div className="flex items-start gap-3">
-            {lead ? <Mascot seed={lead.id} mood={dir.moodOf(lead)} size={44} /> : <Mascot seed="orbit" system size={44} />}
+            {lead ? <Mascot look={lead.look} seed={lead.id} mood={dir.moodOf(lead)} size={44} /> : <Mascot seed="orbit" system size={44} />}
             <div className="min-w-0 flex-1">
               <p className="text-xs font-semibold tracking-wide text-muted-foreground">왜 지금 · {lead ? `${lead.name} 이(가) 물어요` : "Orbit 이 물어요"}</p>
               <p className="mt-1 text-lg leading-snug font-bold text-pretty sm:text-xl">{v.question}</p>

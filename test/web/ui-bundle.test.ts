@@ -429,7 +429,7 @@ function treeHash(entries: Entry[], isText: (rel: string) => boolean): string {
   return h.digest("hex");
 }
 const entriesOf = (root: string, skip: (name: string, path: string) => boolean): Entry[] => walk(root, skip).map((p) => ({ rel: relOf(root, p), bytes: readFileSync(p) }));
-const sourceEntries = () => entriesOf(UI, noHidden);
+const sourceEntries = () => [...entriesOf(UI, noHidden), { rel: "../src/core/orb-look.ts", bytes: readFileSync(join(ROOT, "src/core/orb-look.ts")) }];
 const outputEntries = () => entriesOf(WEB, (_, p) => p === join(WEB, ".build-stamp"));
 const sourceHash = (e: Entry[]) => treeHash(e, () => true);
 const outputHash = (e: Entry[]) => treeHash(e, (rel) => TEXT.test(rel));
@@ -461,6 +461,7 @@ test("reject: 번들 js·index.html·글꼴을 바꾼 web/ 사본, 소스를 바
   assert.equal(outputHash(out.map((e) => (TEXT.test(e.rel) ? { ...e, bytes: Buffer.from(e.bytes.toString("latin1").replace(/\n/g, "\r\n"), "latin1") } : e))), stamp.output);
   const src = sourceEntries();
   assert.notEqual(sourceHash(src.map((e) => (e.rel === "src/main.tsx" ? { ...e, bytes: Buffer.concat([e.bytes, Buffer.from("\n// x\n")]) } : e))), stamp.source);
+  assert.notEqual(sourceHash(src.map((e) => (e.rel === "../src/core/orb-look.ts" ? { ...e, bytes: Buffer.concat([e.bytes, Buffer.from("\n// changed validator\n")]) } : e))), stamp.source, "공용 오브 검증기도 빌드 입력으로 묶는다");
   assert.throws(() => readStamp(`${stamp.source}\n`));
   assert.throws(() => readStamp(JSON.stringify({ source: stamp.source })));
 });

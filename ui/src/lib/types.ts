@@ -1,4 +1,5 @@
 // 서버가 돌려주는 모양(src/org·src/approvals·src/web 의 타입을 화면에 필요한 만큼만 옮겼다).
+import type { OrbLook } from "../../../src/core/orb-look.ts";
 export type Person = { id: string; name: string; role: "owner" | "approver" | "viewer"; createdAt: string };
 export type Session = { person: Person; csrf: string; version: string; bootId: string; now: string };
 
@@ -18,6 +19,7 @@ export type Project = {
 };
 
 export type Agent = {
+  look: OrbLook | null;
   id: string;
   name: string;
   title: string;

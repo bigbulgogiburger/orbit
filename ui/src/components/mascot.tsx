@@ -5,6 +5,7 @@ import { useId } from "react";
 import { cn } from "cn";
 import type { Mood } from "@/hooks/use-directory";
 import { hash, initials } from "@/lib/format";
+import { parseOrbLook, type OrbLook } from "../../../src/core/orb-look.ts";
 
 const PALETTE = [
   { base: "#bba8ff", deep: "#7f5cff", accent: "#ffd36e" },
@@ -30,6 +31,7 @@ export function Mascot({
   label,
   className,
   system = false,
+  look,
 }: {
   seed: string;
   mood?: Mood;
@@ -39,11 +41,13 @@ export function Mascot({
   className?: string;
   /** Orbit 자신(시스템 소식의 글쓴이). */
   system?: boolean;
+  look?: OrbLook | null;
 }) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const h = hash(seed);
-  const pal = system ? { base: "#c9b8ff", deep: "#7c5cff", accent: "#ff8fb1" } : PALETTE[h % PALETTE.length]!;
-  const accessory = system ? 1 : (h >>> 5) % 5;
+  const custom = parseOrbLook(look);
+  const pal = custom ?? (system ? { base: "#c9b8ff", deep: "#7c5cff", accent: "#ff8fb1" } : PALETTE[h % PALETTE.length]!);
+  const accessory = custom ? ["none", "ring", "antenna", "sprout", "sparkle"].indexOf(custom.accessory) : system ? 1 : (h >>> 5) % 5;
   const sleeping = mood === "sleeping" || mood === "retired";
   const cheek = mood === "error" ? "#ff4d6d" : "#ff8fb1";
   return (
@@ -94,16 +98,17 @@ export function Mascot({
         )}
         {accessory === 4 && <path d="M49 7 L50.6 11.4 L55 13 L50.6 14.6 L49 19 L47.4 14.6 L43 13 L47.4 11.4 Z" fill={pal.accent} />}
         <path d="M32 11C45.5 11 54 21 54 34c0 12-8 20-22 20S10 46 10 34C10 21 18.5 11 32 11z" fill={`url(#g${uid})`} />
+        {custom && <OrbPattern look={custom} />}
         {accessory === 1 && (
           <path d="M3.4 37 A29 8 0 0 0 60.6 37" fill="none" stroke={pal.accent} strokeWidth="3" strokeLinecap="round" transform="rotate(-14 32 37)" />
         )}
         <ellipse cx="23" cy="20.5" rx="5.2" ry="2.8" fill="#ffffff" opacity="0.55" transform="rotate(-28 23 20.5)" />
-        {sleeping ? (
+        {sleeping || custom?.eyes === "sleepy" ? (
           <g stroke={INK} strokeWidth="1.9" strokeLinecap="round" fill="none">
             <path d="M21.5 33.5 q3.5 2.6 7 0" />
             <path d="M35.5 33.5 q3.5 2.6 7 0" />
           </g>
-        ) : (
+        ) : custom && custom.eyes !== "dot" ? <OrbEyes eyes={custom.eyes} /> : (
           <g className="m-eyes">
             <ellipse cx="25" cy="33" rx="3" ry="3.7" fill={INK} />
             <ellipse cx="39" cy="33" rx="3" ry="3.7" fill={INK} />
@@ -122,6 +127,7 @@ export function Mascot({
         ) : (
           <path d="M28.8 40.2 q3.2 3.3 6.4 0" fill="none" stroke={INK} strokeWidth="1.9" strokeLinecap="round" />
         )}
+        {custom && <OrbAccessory look={custom} />}
       </g>
       {mood === "error" && <path className="m-sweat" d="M50 15.5 q3.6 5 0 7.4 q-3.6-2.4 0-7.4z" fill="#7cc8ff" stroke="#fff" strokeWidth="0.8" />}
       {mood === "sleeping" && (
@@ -131,6 +137,39 @@ export function Mascot({
       )}
     </svg>
   );
+}
+
+function OrbAccessory({ look: { accessory, accent, deep } }: { look: OrbLook }) {
+  const edge = { stroke: deep, strokeWidth: 1.4, strokeLinejoin: "round" as const };
+  switch (accessory) {
+    case "crown": return <g {...edge} fill={accent}><path d="M20 15 18 5 26 10 32 3 38 10 46 5 44 15Z" /><path d="M22 17H42" /><circle cx="32" cy="11" r="1.8" fill="#fff" stroke="none" /></g>;
+    case "bow": return <g {...edge} fill={accent}><path d="M32 13Q17 0 19 12Q18 23 32 13Q46 0 45 12Q47 23 32 13Z" /><circle cx="32" cy="13" r="3" /></g>;
+    case "headphones": return <g {...edge}><path d="M12 32C6 0 58 0 52 32" fill="none" stroke={accent} strokeWidth="4" /><rect x="8" y="26" width="8" height="16" rx="4" fill={accent} /><rect x="48" y="26" width="8" height="16" rx="4" fill={accent} /></g>;
+    case "glasses": return <g stroke={deep} strokeWidth="2" fill="none"><rect x="17" y="27" width="15" height="13" rx="5" /><rect x="33" y="27" width="15" height="13" rx="5" /><path d="M31 31Q32 29 34 31M13 29H17M48 29H51" /></g>;
+    case "hat": return <g {...edge} fill={accent}><path d="M20 14 23 3H41L44 14Z" /><ellipse cx="32" cy="15" rx="21" ry="4" /><path d="M22 10H42" strokeWidth="3" /></g>;
+    case "flower": return <g fill={accent} {...edge}><circle cx="44" cy="8" r="4" /><circle cx="51" cy="12" r="4" /><circle cx="48" cy="19" r="4" /><circle cx="40" cy="18" r="4" /><circle cx="37" cy="11" r="4" /><circle cx="44" cy="13" r="4" fill="#ffe38f" /></g>;
+    case "halo": return <ellipse cx="32" cy="6" rx="15" ry="3.5" fill="none" stroke={accent} strokeWidth="3" />;
+    case "scarf": return <g {...edge} fill={accent}><path d="M20 47 17 60 26 58 29 49Z" /><path d="M12 45Q32 54 52 45L49 51Q32 60 15 51Z" /><path d="M19 55 25 54" /></g>;
+    default: return null;
+  }
+}
+
+function OrbEyes({ eyes }: { eyes: OrbLook["eyes"] }) {
+  return <g className="m-eyes" fill={INK}>
+    {eyes === "sparkle" ? [25, 39].map(x => <path key={x} d={`M${x} 27l1.8 4.2 3.7 1.8-3.7 1.8L${x} 39l-1.8-4.2-3.7-1.8 3.7-1.8Z`} />)
+      : eyes === "heart" ? [25, 39].map(x => <path key={x} d={`M${x} 38c-11-6-4-14 0-8 4-6 11 2 0 8Z`} fill="#e34f85" />)
+      : <><ellipse cx="25" cy="33" rx="3" ry="3.7" /><circle cx="26.1" cy="31.6" r="1.15" fill="#fff" /><path d="m35 31 6 2-6 2" fill="none" stroke={INK} strokeWidth="2" strokeLinecap="round" /></>}
+  </g>;
+}
+
+function OrbPattern({ look: { pattern, accent } }: { look: OrbLook }) {
+  switch (pattern) {
+    case "freckles": return <g fill={accent}>{[17, 21, 43, 47].map((x, i) => <circle key={x} cx={x} cy={i % 2 ? 42 : 44} r="1" />)}</g>;
+    case "spots": return <g fill={accent} opacity="0.5"><ellipse cx="16" cy="28" rx="3" ry="5" /><circle cx="44" cy="22" r="4" /><ellipse cx="37" cy="48" rx="5" ry="2.5" /></g>;
+    case "stripes": return <g stroke={accent} strokeWidth="3" opacity="0.6" strokeLinecap="round"><path d="m25 14 2 6m5-7v6m7-5-2 6M12 31l5 1m30 0 5-1" /></g>;
+    case "stars": return <g fill={accent}><path d="m39 18 1.5 3 3.5.5-2.5 2.5.6 3.5-3.1-1.6-3.1 1.6.6-3.5-2.5-2.5 3.5-.5Z" /><path d="m19 44 1 2.2 2.5.3-1.8 1.7.4 2.4-2.1-1.1-2.1 1.1.4-2.4-1.8-1.7 2.5-.3Z" /></g>;
+    default: return null;
+  }
 }
 
 const PERSON_GRAD = [
