@@ -508,8 +508,123 @@ test("R3-1 line redaction preserves following errors across quoted boundary case
   assert.equal((await readSource(w.app, s.id)).status, "ok");
   assert.equal(listWork(w.app).length, 1);
 });
+test("ORB-115 Authorization 머리는 방식 낱말 뒤 값까지 가리고, 그 줄 하나로 읽기 전체를 막지 않는다(UAT38 B4)", async () => {
+  const long = "fake-bearer-" + "a1b2c3d4e5".repeat(3);
+  for (const [line, want] of [
+    [`ERROR call Authorization: Bearer ${long}, other=1 kept`, "ERROR call Authorization: [가림], other=1 kept"],
+    ["ERROR call Authorization: Bearer fake-short-1 kept", "ERROR call Authorization: [가림] kept"],
+    ["ERROR call authorization: bearer fake-lower-tok", "ERROR call authorization: [가림]"],
+    [`ERROR call Authorization:\tBearer ${long}`, "ERROR call Authorization:\t[가림]"],
+    ["ERROR call Authorization:Bearer fake-nospace-tok", "ERROR call Authorization:[가림]"],
+    ["ERROR call Authorization: Bearer", "ERROR call Authorization: [가림]"],
+    ["ERROR call Authorization: Basic ZmFrZS11c2VyOmZha2UtcGFzcw==\r\nERROR next kept", "ERROR call Authorization: [가림]\nERROR next kept"], // 제어 문자(\r)는 safeLog 가 원래 지운다
+    ["ERROR call Proxy-Authorization: Basic ZmFrZS1wcm94eTpwdw==", "ERROR call Proxy-Authorization: [가림]"],
+    ["ERROR call Authorization: DPoP fake-dpop-value-1", "ERROR call Authorization: [가림]"],
+    ["ERROR call Authorization: ApiKey fake-apikey-value-1", "ERROR call Authorization: [가림]"],
+    ['ERROR call {"Authorization": "Bearer fake-quoted-token-0123456789"}', 'ERROR call {"Authorization": [가림]}'],
+    [`ERROR call {"Authorization":["Bearer ${long}"]}`, 'ERROR call {"Authorization":[[가림]]}'],
+    ['ERROR call {"Authorization":["Bearer fake-short-a"]}', 'ERROR call {"Authorization":[[가림]]}'],
+    [`ERROR call map[Authorization:[Bearer ${long}] Accept:[*/*]]`, "ERROR call map[Authorization:[[가림]] Accept:[*/*]]"],
+    ["ERROR call map[Authorization:[Basic ZmFrZTpmYWtlLXB3]]", "ERROR call map[Authorization:[[가림]]]"],
+    [`ERROR call {"Authorization"=>"Bearer ${long}"}`, 'ERROR call {"Authorization"=>[가림]}'],
+    ['ERROR call {"Authorization" => "Basic ZmFrZTpmYWtlLXB3"}', 'ERROR call {"Authorization" => [가림]}'],
+    // 방식 낱말 뒤가 대입 꼴이면 그 따옴표 값 끝까지 통째로 — 다음 비밀의 꼬리가 새지 않는다(Codex r2·델타 1~3).
+    ['ERROR call Authorization=basic token="fake private value"', "ERROR call Authorization=[가림]"],
+    ['ERROR call Authorization: Bearer password="fake secret tail"', "ERROR call Authorization: [가림]"],
+    ["ERROR call Authorization: Basic secret='fake other tail' kept", "ERROR call Authorization: [가림] kept"],
+    ['ERROR call Authorization: Basic secret = "fake spaced value"', "ERROR call Authorization: [가림]"],
+    ['ERROR call Authorization: Basic token=["prefix fake-list-tail"]', "ERROR call Authorization: [가림]]"],
+    ["ERROR call Authorization: Bearer password=[ 'fake list two' ]", "ERROR call Authorization: [가림] ]"],
+    ['ERROR call Authorization: Bearer token=" fake whitespace value" kept', "ERROR call Authorization: [가림] kept"],
+    ['ERROR call Authorization: Bearer "password"="fake qk value" kept', "ERROR call Authorization: [가림] kept"],
+    // 대입이 이어져도, 낱자 사이에서 따옴표가 열려도 한 덩어리(Codex 델타 4).
+    ['ERROR Authorization: Bearer token="first": password=" second private tail"', "ERROR Authorization: [가림]"],
+    ['ERROR call Authorization: Bearer x" fake open tail" kept', "ERROR call Authorization: [가림]"],
+    // 낱자 뒤 따옴표는 머리를 감싼 닫는 따옴표일 수 있다 — 따옴표 짝을 가를 수 없으니 줄 끝까지(Codex 델타 5).
+    ['ERROR msg="Authorization: Bearer abc" password="fake private tail"', 'ERROR msg="Authorization: [가림]'],
+    // 비밀 열쇠와 구분자로 끝나는 따옴표 값은 실은 다음 값을 여는 따옴표 — 공백으로 시작하는 뒤 값도 새지 않는다.
+    ["ERROR msg='password=' token=' fake lead tail'", "ERROR msg='password=[가림]"],
+    // 닫힌 따옴표 값 바로 뒤에 붙은 글자도 짝이 어긋난 신호.
+    ['ERROR msg="token=" x="fake tail"', 'ERROR msg="token=[가림]'],
+    // 같은 대입이 앞줄에 따로 있고 뒤 덩어리 안에도 있으면 — 가림은 제자리마다(앞 가림이 뒤 덩어리를 바꿔 읽기가 막히지 않는다).
+    ['ERROR token="fake private value"\nERROR Authorization: Bearer token="fake private value"\nERROR database unavailable',
+      "ERROR token=[가림]\nERROR Authorization: [가림]\nERROR database unavailable"],
+    // 가림은 원문 순서대로 — 앞에 있는 AWS 키(출력 가림이 먼저 ***)·뒤에 있는 개인 키 블록도 제자리에서.
+    ["ERROR AKIAFAKEORDER0000001 then password=fake-after", "ERROR *** then password=[가림]"],
+    ["ERROR password=fake-before\n-----BEGIN PRIVATE KEY-----\nZmFrZQ==\n-----END PRIVATE KEY-----", "ERROR password=[가림]\n[가림: 개인 키]"],
+    // 방식 낱말 뒤의 따옴표 자격 증명(공백 포함)도 통째로.
+    ['ERROR call Authorization: Bearer "fake quoted cred value" kept', "ERROR call Authorization: [가림] kept"],
+    ["ERROR call Authorization: Basic 'fake sq cred value'", "ERROR call Authorization: [가림]"],
+    // 머리를 감싼 닫는 따옴표 — 자격 증명까지 가린다. base64 끝 = 뒤 따옴표는 대입과 가를 수 없어 줄 끝까지 가린다(새지 않는 쪽).
+    ["ERROR upstream 'Authorization: Basic dXNlcjpwYXNz'", "ERROR upstream 'Authorization: [가림]"],
+    ['ERROR upstream msg="Authorization: Bearer fake-wrapped-tok"', 'ERROR upstream msg="Authorization: [가림]'],
+    ["ERROR upstream 'Authorization: Basic dXNlcjpwYXNzMQ='", "ERROR upstream 'Authorization: [가림]"],
+    ['ERROR upstream "Authorization: Basic dXNlcjpwYXNzMQ==" kept', 'ERROR upstream "Authorization: [가림]'],
+    // authorization 이 아닌 열쇠 뒤의 낱말은 방식으로 보지 않는다(과잉 가림 없음).
+    ["ERROR password: Token expired for user bob", "ERROR password: [가림] expired for user bob"],
+  ] as const) assert.equal(safeLog(line, []), want, line);
+  // 출력 가림 뒤 다른 줄과 같은 글자가 된 대입도 모두 가린다(제자리 하나만 바꾸면 엉뚱한 줄을 바꿔 진짜 대입이 남았다 — Codex 델타 5).
+  assert.equal(safeLog('ERROR ***="fake private value"\nERROR password="fake private value"', ["password"]), "ERROR ***=[가림]\nERROR ***=[가림]");
+  // 방식 낱말은 authorization 열쇠 뒤에서만 — 다른 열쇠 값이 방식 낱말이어도 다음 대입을 삼키지 않는다(Codex r1).
+  for (const scheme of ["basic", "Bearer", "token"]) {
+    const clean = safeLog(`ERROR password=${scheme} token="fake private value" api_key=${scheme} secret='fake other value'`, []);
+    for (const leaked of ["private", "value", "other"]) assert.equal(clean.includes(leaked), false, clean);
+  }
+  const w = world(); const s = await w.source();
+  w.fixture([`ERROR upstream 401 Authorization: Bearer ${long}`, "INFO next request ok"].join("\n"));
+  assert.equal((await readSource(w.app, s.id)).status, "ok");
+  assert.equal(listWork(w.app).length, 1);
+  const retained = JSON.stringify([listWork(w.app), all(w.app.db, "SELECT * FROM observe_incidents")]);
+  assert.ok(retained.includes("Authorization: [가림]"), retained);
+  assert.equal(retained.includes(long), false);
+  w.fixture(['ERROR token="fake private value"', 'ERROR Authorization: Bearer token="fake private value"', "ERROR database unavailable"].join("\n"));
+  assert.equal((await readSource(w.app, s.id)).status, "ok");
+  const again = JSON.stringify([listWork(w.app), all(w.app.db, "SELECT * FROM observe_incidents")]);
+  assert.ok(again.includes("database unavailable"), again);
+  assert.equal(again.includes("private"), false, again);
+});
+test("ORB-115 조합: 머리 모양 × 방식 × 자격 증명 × 뒤 대입 × 감싸기 모든 줄에서 읽기 막힘 0 · 가짜 비밀 표지 0", () => {
+  const prefixes = ["ERROR ", "ERROR {", "ERROR map[", "ERROR '", 'ERROR msg="'];
+  const keys = ["Authorization: ", "Authorization:", "Authorization=", '"Authorization": ', '"Authorization":[', "Authorization:[", '"Authorization"=>', "authorization: ", "Proxy-Authorization: ", "Authorization:\t", "'Authorization': "];
+  const schemes = ["", "Bearer ", "Basic ", "DPoP ", "token ", "BEARER  "];
+  const creds = ["fakeAAAA1111", "fake-long-cred-" + "x9".repeat(15) + "LL", '"fake quoted QQ1"', "'fake sq QQ2'", "fake/b64+QQ3=="];
+  const followers = ["", " other=1", ' token="fake follow FF1"', " password='fake follow FF2'", " api_key=fakefollowFF3", ', secret=["fake follow FF4"]', ' password = "fake spaced FF5"', " token=[ 'fake list FF6' ]", ' token=" fake ws FF7"', ' "password"="fake qk FF8"', ' secret: "fake colon FF9"', " 'token': 'fake jsq FFA'", ', passphrase="fake comma FFB"', ': password=" fake chain FFC"', '=" fake eq FFD"'];
+  const suffixes = ["", "'", '"', "]", "}", "]]"];
+  const marks = ["AAAA1111", "x9x9x9x9", "QQ1", "QQ2", "QQ3", "FF1", "FF2", "FF3", "FF4", "FF5", "FF6", "FF7", "FF8", "FF9", "FFA", "FFB", "FFC", "FFD"];
+  const bad: string[] = [];
+  for (const p of prefixes) for (const k of keys) for (const sc of schemes) for (const c of creds) for (const f of followers) for (const sx of suffixes) {
+    const line = p + k + sc + c + f + sx;
+    try {
+      const out = safeLog(line, []);
+      if (marks.some((m) => out.includes(m))) bad.push(`${line} => ${out}`);
+    } catch { bad.push(`HOLD ${line}`); }
+  }
+  // 같은 대입이 따로 한 줄, 또 방식 낱말 뒤 덩어리 안에도 — 앞뒤 어느 순서든 막힘 0 · 표지 0 · 다음 줄 그대로.
+  const assignments = followers.filter((f) => /token|password|secret|api_key|passphrase/.test(f)).map((f) => f.replace(/^[,:]? */, ""));
+  for (const k of keys) for (const sc of schemes) for (const a of assignments) for (const sx of suffixes) {
+    const line = "ERROR " + k + sc + a + sx;
+    for (const raw of [`ERROR ${a}\n${line}\nERROR database unavailable`, `${line}\nERROR ${a}\nERROR database unavailable`]) {
+      try {
+        const out = safeLog(raw, []);
+        if (marks.some((m) => out.includes(m)) || !out.endsWith("\nERROR database unavailable")) bad.push(`${raw} => ${out}`);
+      } catch { bad.push(`HOLD ${raw}`); }
+    }
+  }
+  // 머리를 감싼 따옴표(" ') 뒤에 비밀 대입이 올 때 — 닫는 따옴표를 여는 따옴표로 잘못 읽어도 뒤 값이 새지 않는다.
+  const leads = [...assignments, 'token=" fake lead FFE"', "token=' fake lead FFE'", 'password="  fake lead FFE"'];
+  for (const q of ['"', "'"]) for (const k of ["Authorization: ", "password=", "token: ", "secret="]) for (const sc of ["", "Bearer "])
+    for (const v of ["", "abc", "abc=", "'x'", '"x"']) for (const a of leads) for (const gap of [" ", ", ", " x ", ""]) {
+      const line = `ERROR msg=${q}${k}${sc}${v}${q}${gap}${a}`;
+      try {
+        const out = safeLog(line, []);
+        if ([...marks, "FFE"].some((m) => out.includes(m))) bad.push(`${line} => ${out}`);
+      } catch { bad.push(`HOLD ${line}`); }
+    }
+  assert.deepEqual(bad.slice(0, 5), []);
+});
 test("R3-2 journal JSON messages distinguish stacks, decode bytes, preserve fallback and event time", async () => {
-  const w = world(); const s = await w.source({ errorPattern: "^WARN quota exceeded$",
+  // 기록 시각(09:00:00.123Z)을 고정해 두었으니 시계도 고정한다 — 벽시계면 그 시각이 지난 뒤 since 밖으로 밀려 실패했다(2026-10-20 09:00Z 부터).
+  const w = world(clock(new Date("2026-10-20T09:00:00Z")).now); const s = await w.source({ errorPattern: "^WARN quota exceeded$",
     connection: { ...w.connection, log: { kind: "journalctl", service: "app", since: w.app.now().toISOString() } } });
   const timestamp = "1792486800123456";
   const raw = ["alpha", "beta"].map(name => JSON.stringify({ __REALTIME_TIMESTAMP: timestamp,
