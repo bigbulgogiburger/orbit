@@ -1,5 +1,5 @@
 // 조직도·에이전트 상세 — 프로젝트마다 담당(lead) 1명이 지켜보고, 아래 에이전트에게 맡긴다.
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bot, Pause, Play, Plus, Unlock, UserX } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -8,10 +8,11 @@ import { Mascot, paletteOf } from "@/components/mascot";
 import { RunRows } from "@/pages/runs";
 import { useApi } from "@/hooks/use-api";
 import { MOOD_TEXT, useDir } from "@/hooks/use-directory";
-import { enc, post } from "@/lib/api";
+import { api, del, enc, post } from "@/lib/api";
 import { ROLE } from "@/lib/labels";
 import { bumpChange, openCreate } from "@/lib/store";
-import type { Agent, OrgNode, Run } from "@/lib/types";
+import type { Agent, Brain, OrgNode, Run } from "@/lib/types";
+import { parseOrbLook, type OrbLook } from "../../../src/core/orb-look.ts";
 
 function NodeCard({ n }: { n: OrgNode }) {
   const dir = useDir();
@@ -19,7 +20,7 @@ function NodeCard({ n }: { n: OrgNode }) {
   const project = dir.projectOf(n.projectId);
   return (
     <a href={`#/agents/${enc(n.id)}`} className="surface lift flex min-w-0 items-center gap-3 p-3 pr-4">
-      <Mascot seed={n.id} mood={mood} size={48} />
+      <Mascot look={n.look} seed={n.id} mood={mood} size={48} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <b className="truncate">{n.name}</b>
@@ -93,7 +94,7 @@ export function OrgPage({ presetProject }: { presetProject: string }) {
 
 export function AgentPage({ id }: { id: string }) {
   const dir = useDir();
-  const q = useApi<{ agent: Agent; runs: Run[] }>(`/api/agents/${enc(id)}`);
+  const q = useApi<{ agent: Agent; runs: Run[]; canManageLook: boolean }>(`/api/agents/${enc(id)}`);
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
   const { agent: a, runs } = q.data;
@@ -110,7 +111,7 @@ export function AgentPage({ id }: { id: string }) {
         icon={
           <div className="relative shrink-0">
             <div aria-hidden="true" className="absolute -inset-2 rounded-full opacity-45 blur-lg" style={{ background: `radial-gradient(circle, ${paletteOf(a.id).deep}, transparent 70%)` }} />
-            <Mascot seed={a.id} mood={mood} size={76} label={`${a.name} — ${MOOD_TEXT[mood]}`} className="relative" />
+            <Mascot look={a.look} seed={a.id} mood={mood} size={76} label={`${a.name} — ${MOOD_TEXT[mood]}`} className="relative" />
           </div>
         }
         title={a.name}
@@ -158,6 +159,7 @@ export function AgentPage({ id }: { id: string }) {
           </>
         }
       />
+      <OrbLookEditor key={a.id} agent={a} canManage={q.data.canManageLook} refresh={refresh} />
       <div className="grid items-start gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
         <Section title="설정">
           <KV
@@ -206,4 +208,65 @@ export function AgentPage({ id }: { id: string }) {
       </div>
     </div>
   );
+}
+
+const LOOK_EXAMPLES = ["벚꽃색에 왕관 쓴 졸린 오브", "민트색에 리본과 반짝이는 눈", "노란 오브에 헤드폰과 별 무늬"];
+
+function OrbLookEditor({ agent, canManage, refresh }: { agent: Agent; canManage: boolean; refresh: () => void }) {
+  const dir = useDir();
+  const brains = useApi<{ brains: Brain[] }>("/api/brains");
+  const defaultBrain = brains.data?.brains.find(b => b.name === agent.brain);
+  const defaultBlocked = defaultBrain !== undefined && !["claude-code", "fake"].includes(defaultBrain.kind);
+  const [prompt, setPrompt] = useState("");
+  const [brain, setBrain] = useState("");
+  const [proposal, setProposal] = useState<OrbLook | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const pending = useRef(false);
+  const active = useRef(true);
+  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+  const base = `/api/agents/${enc(agent.id)}/look`;
+  const changePrompt = (value: string) => { setPrompt(value); setProposal(null); setMessage(""); };
+  const act = async (kind: "suggest" | "apply" | "reset") => {
+    if (!canManage || pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setMessage("");
+    if (kind === "suggest") setProposal(null);
+    try {
+      if (kind === "suggest") {
+        const result = await post<{ look: unknown }>(`${base}/suggest`, { prompt, ...(brain ? { brain } : {}) });
+        const look = parseOrbLook(result.look);
+        if (!look) throw new Error("정해진 오브 모양을 받지 못했어요. 다시 맡겨 주세요");
+        if (active.current) { setProposal(look); setMessage("아직 적용 전이에요. 새 오브를 보고 적용해 주세요."); }
+      } else {
+        if (kind === "apply") {
+          if (!proposal) return;
+          await api("PUT", base, { look: proposal });
+        } else await del(base);
+        if (active.current) { setProposal(null); setMessage(kind === "apply" ? "모든 화면에 새 오브를 적용했어요." : "기본 오브로 돌아왔어요."); refresh(); }
+      }
+    } catch (e) {
+      if (active.current) setMessage(e instanceof Error ? e.message : "꾸미기를 마치지 못했어요. 다시 해 주세요.");
+    } finally {
+      pending.current = false;
+      if (active.current) setBusy(false);
+    }
+  };
+  return <Section title="오브 꾸미기">
+    <div className="min-w-0 space-y-4" aria-busy={busy}>
+      {!canManage && <p className="text-sm text-muted-foreground">이 프로젝트를 관리할 수 있는 사람만 오브를 꾸밀 수 있어요.</p>}
+      <div className="grid grid-cols-2 gap-3 text-center">
+        <div className="flex min-w-0 flex-col items-center gap-2 rounded-2xl bg-muted/50 p-3"><Mascot seed={agent.id} look={agent.look} mood={dir.moodOf(agent)} size={80} label="지금 오브" /><span className="text-sm">지금 오브</span></div>
+        <div className="flex min-w-0 flex-col items-center justify-center gap-2 rounded-2xl bg-muted/50 p-3">{proposal ? <Mascot seed={agent.id} look={proposal} mood={dir.moodOf(agent)} size={80} label="새 오브 미리 보기" /> : <span className="text-xs text-muted-foreground">두뇌에게 맡기면<br />여기에 보여요</span>}<span className="text-sm">새 오브</span></div>
+      </div>
+      {canManage && <>
+        <div className="space-y-2"><label htmlFor="orb-prompt" className="text-sm font-medium">어떻게 꾸밀까요?</label><textarea id="orb-prompt" value={prompt} onChange={e => changePrompt(e.target.value)} maxLength={300} rows={2} disabled={busy} placeholder="벚꽃색에 왕관 쓴 졸린 오브" className="w-full min-w-0 rounded-xl border bg-background p-3 text-sm" /><p className="text-right text-xs text-muted-foreground">{prompt.length}/300</p></div>
+        <div className="flex flex-wrap gap-2">{LOOK_EXAMPLES.map(example => <Button key={example} variant="outline" size="sm" disabled={busy} className="h-auto max-w-full whitespace-normal text-left" onClick={() => changePrompt(example)}>{example}</Button>)}</div>
+        <div className="space-y-2"><label htmlFor="orb-brain" className="text-sm font-medium">두뇌 고르기</label><select id="orb-brain" value={brain} onChange={e => { setBrain(e.target.value); setProposal(null); setMessage(""); }} disabled={busy} className="block w-full min-w-0 rounded-xl border bg-background p-2 text-sm"><option value="" disabled={defaultBlocked}>에이전트 두뇌 ({agent.brain}){defaultBlocked ? " (도구 차단 미확인)" : ""}</option>{(brains.data?.brains ?? []).map(b => <option key={b.name} value={b.name} disabled={!["claude-code", "fake"].includes(b.kind)}>{b.label || b.name}{b.kind === "fake" ? " (시험용)" : ""}{!["claude-code", "fake"].includes(b.kind) ? " (도구 차단 미확인)" : ""}</option>)}</select>{brains.error && <p className="text-xs text-muted-foreground">두뇌 목록을 읽지 못했어요. 에이전트 두뇌를 확인하거나 다시 읽어 주세요.</p>}</div>
+        <div className="flex flex-wrap gap-2"><Button disabled={busy || !prompt.trim() || (!brain && defaultBlocked)} onClick={() => void act("suggest")}>{busy ? "처리 중…" : proposal ? "다시 맡기기" : "두뇌에게 맡기기"}</Button><Button variant="secondary" disabled={busy || !proposal} onClick={() => void act("apply")}>적용</Button><Button variant="outline" disabled={busy} onClick={() => void act("reset")}>기본으로</Button></div>
+      </>}
+      <p role="status" aria-live="polite" className="break-words text-sm text-muted-foreground">{message || "미리 보기는 저장되지 않아요. 적용하면 모든 화면에서 바뀌어요."}</p>
+    </div>
+  </Section>;
 }

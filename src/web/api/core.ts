@@ -2,12 +2,13 @@
 import { listApprovals, applyApproval, getApproval, receiveApproval } from "../../approvals/approvals.ts";
 import { requestUnattendedLocal } from "../../approvals/kinds.ts";
 import { brainRunInfo, deleteBrain, getBrain, listBrains, probeBrain, saveBrain } from "../../brains/index.ts";
+import { suggestOrbLook } from "../../brains/orb-look.ts";
 import { probeReadOnly, readOnlyStatus, withProbeSlot } from "../../brains/readonly-probe.ts";
 import { audit, listAudit } from "../../core/audit.ts";
 import { tx } from "../../core/db.ts";
 import { admit } from "../../core/hooks.ts";
 import { OrbitError, idOf, intIn, text } from "../../core/errors.ts";
-import { createAgent, getAgent, listAgents, orgChart, releaseAgent, setAgentStatus, updateAgent } from "../../org/agents.ts";
+import { createAgent, getAgent, listAgents, orgChart, releaseAgent, setAgentLook, setAgentStatus, updateAgent } from "../../org/agents.ts";
 import { createGoal, goalTree, setGoalStatus } from "../../org/goals.ts";
 import { type Person, addPerson, addRepo, canApprove, canManageProject, createProject, getPerson, getProject, listPeople, setMember, syncProjects, updateProject } from "../../org/projects.ts";
 import { endRun, listRuns, startRun, touchRun } from "../../org/runs.ts";
@@ -128,7 +129,17 @@ const asAgentManager = (h: Handler): Handler => (c) => {
   mustManage(c.app, c.person, getAgent(c.app, c.params.id as string).projectId);
   return h(c);
 };
-route("GET", "/api/agents/:id", ({ app, params }) => ({ agent: getAgent(app, params.id as string), runs: listRuns(app, { agentId: params.id as string, limit: 30 }) }));
+route("GET", "/api/agents/:id", ({ app, params, person }) => {
+  const agent = getAgent(app, params.id as string);
+  const canManageLook = agent.projectId === null ? person.role === "owner" : canManageProject(app, person.id, agent.projectId);
+  return { agent, canManageLook, runs: listRuns(app, { agentId: agent.id, limit: 30 }) };
+});
+route("POST", "/api/agents/:id/look/suggest", asAgentManager(({ app, params, body }) => suggestOrbLook(app, params.id as string, body)));
+route("PUT", "/api/agents/:id/look", asAgentManager(({ app, params, body, actor }) => {
+  if (body.look === null) throw new OrbitError("BAD_INPUT", "기본 모양은 기본으로 단추를 쓰세요");
+  return setAgentLook(app, params.id as string, body.look, actor);
+}));
+route("DELETE", "/api/agents/:id/look", asAgentManager(({ app, params, actor }) => setAgentLook(app, params.id as string, null, actor)));
 route("PATCH", "/api/agents/:id", asAgentManager(({ app, params, body, actor }) => updateAgent(app, params.id as string, intIn(body.version, "version", 1, Number.MAX_SAFE_INTEGER), body, actor)));
 route("POST", "/api/agents/:id/status", asAgentManager(({ app, params, body, actor }) => setAgentStatus(app, params.id as string, body.status, actor)));
 route("POST", "/api/agents/:id/release", asAgentManager(({ app, params, body, actor }) => releaseAgent(app, params.id as string, text(body.reason, "멈춤 사유", { max: 80 }), actor)));

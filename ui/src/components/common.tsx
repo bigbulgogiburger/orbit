@@ -437,7 +437,7 @@ export function Actor({ actor, size = 22, className, link = true }: { actor: str
       {a.kind === "person" ? (
         <PersonAvatar name={a.name} size={size} />
       ) : a.kind === "agent" ? (
-        <Mascot seed={a.id ?? a.name} mood={agent ? dir.moodOf(agent) : "idle"} size={size + 4} />
+        <Mascot look={agent?.look} seed={a.id ?? a.name} mood={agent ? dir.moodOf(agent) : "idle"} size={size + 4} />
       ) : (
         <Mascot seed="orbit" system size={size + 4} />
       )}
@@ -463,7 +463,7 @@ export function AgentChip({ id, size = 24, className, showMood }: { id: string |
   const mood = dir.moodOf(a);
   return (
     <a href={`#/agents/${encodeURIComponent(a.id)}`} className={cn("inline-flex min-w-0 items-center gap-1.5 font-medium hover:underline", className)}>
-      <Mascot seed={a.id} mood={mood} size={size} />
+      <Mascot look={a.look} seed={a.id} mood={mood} size={size} />
       <span className="truncate">{a.name}</span>
       {showMood && <span className="text-xs font-normal text-muted-foreground">· {MOOD_TEXT[mood]}</span>}
     </a>

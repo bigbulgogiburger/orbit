@@ -42,7 +42,9 @@ function treeHash(root, files, isText) {
 const sourceFiles = () => walk(UI, (name) => name === "node_modules" || name.startsWith("."));
 
 export function sourceHash() {
-  return treeHash(UI, sourceFiles(), () => true);
+  // 화면 밖의 공용 검증기도 번들 입력이다. 시험용 최소 사본에는 이 파일이 없다.
+  const shared = join(UI, "..", "src", "core", "orb-look.ts");
+  return treeHash(UI, [...sourceFiles(), ...(existsSync(shared) ? [shared] : [])], () => true);
 }
 
 /**

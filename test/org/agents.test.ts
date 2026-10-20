@@ -277,18 +277,19 @@ test("orgChart: reportsTo 로 트리를 만들고, 은퇴한 에이전트는 빠
   ]);
 });
 
-test("이행: 1단계만 있는 옛 DB(auto_start·unattended_rev 열 없음)도 다시 열면 새 단계가 열을 더한다", () => {
+test("이행: 1단계만 있는 옛 DB(auto_start·unattended_rev·look 열 없음)도 다시 열면 새 단계가 열을 더한다", () => {
   const dir = mkdtempSync(join(tmpdir(), "orbit-mig-"));
   try {
     const db1 = openDb(dir);
     const app1 = makeApp({ home: dir, db: db1, env: {} });
     ensureOrg(app1);
-    db1.exec("ALTER TABLE agents DROP COLUMN auto_start; ALTER TABLE projects DROP COLUMN unattended_rev; DELETE FROM schema_steps WHERE module = 'org' AND step > 1;");
+    db1.exec("ALTER TABLE agents DROP COLUMN auto_start; ALTER TABLE projects DROP COLUMN unattended_rev; ALTER TABLE agents DROP COLUMN look; DELETE FROM schema_steps WHERE module = 'org' AND step > 1;");
     db1.close();
     const app2 = makeApp({ home: dir, db: openDb(dir), env: {} });
     const P = createProject(app2, { name: "옛DB" }, "x").id;
     const a = createAgent(app2, { name: "old-db-w", role: "builder", autoStart: true }, "x");
     assert.equal(a.autoStart, true);
+    assert.equal(a.look, null);
     assert.equal(getProject(app2, P).unattendedRev, 0);
     app2.db.close();
   } finally {

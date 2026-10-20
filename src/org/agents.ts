@@ -6,6 +6,7 @@ import { audit } from "../core/audit.ts";
 import { all, jsonCol, one, run, tx } from "../core/db.ts";
 import { OrbitError, idOf, intIn, oneOfValue, optText, text } from "../core/errors.ts";
 import { AGENT_ROLES, AGENT_STATUSES, ensureOrg } from "./schema.ts";
+import { type OrbLook, parseOrbLook } from "../core/orb-look.ts";
 
 export type AgentRole = (typeof AGENT_ROLES)[number];
 export type AgentStatus = (typeof AGENT_STATUSES)[number];
@@ -29,6 +30,7 @@ export type Agent = {
   createdAt: string;
   updatedAt: string;
   version: number;
+  look: OrbLook | null;
 };
 
 const toAgent = (r: Record<string, unknown>): Agent => ({
@@ -49,6 +51,7 @@ const toAgent = (r: Record<string, unknown>): Agent => ({
   createdAt: String(r.created_at),
   updatedAt: String(r.updated_at),
   version: Number(r.version),
+  look: parseOrbLook(jsonCol<unknown>(r.look, null)),
 });
 
 const NAME = /^[a-z][a-z0-9-]{1,39}$/;
@@ -214,6 +217,19 @@ export function releaseAgent(app: App, id: string, reason: string, actor: string
 
 /** 지금 새 일을 시작해도 되는가 — active 이고 멈춤 사유가 없을 때만. */
 export const canWork = (a: Agent): boolean => a.status === "active" && a.holds.length === 0;
+
+/** 제안은 여기를 부르지 않는다. 적용·초기화만 모양과 감사 기록을 한 덩어리로 바꾼다. */
+export function setAgentLook(app: App, id: string, value: unknown, actor: string): Agent {
+  const look = value === null ? null : parseOrbLook(value);
+  if (value !== null && look === null) throw new OrbitError("BAD_INPUT", "정해진 오브 모양이 아니에요");
+  return tx(app.db, () => {
+    const cur = getAgent(app, id);
+    run(app.db, "UPDATE agents SET look = ?, updated_at = ?, version = version + 1 WHERE id = ?", look === null ? null : JSON.stringify(look), app.now().toISOString(), id);
+    audit(app, actor, look === null ? "agent.look.reset" : "agent.look.apply", id, { look });
+    app.bus.emit("agent", { id, projectId: cur.projectId ?? undefined });
+    return getAgent(app, id);
+  });
+}
 
 export type OrgNode = Agent & { reports: OrgNode[] };
 

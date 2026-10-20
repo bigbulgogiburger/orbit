@@ -62,7 +62,7 @@ export function ProjectsPage() {
               <a key={p.id} href={`#/projects/${enc(p.id)}`} className="surface lift group flex flex-col gap-4 p-5">
                 <div className="flex items-start gap-3">
                   {lead ? (
-                    <Mascot seed={lead.id} mood={dir.moodOf(lead)} size={48} />
+                    <Mascot look={lead.look} seed={lead.id} mood={dir.moodOf(lead)} size={48} />
                   ) : (
                     <span className="flex size-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
                       <FolderGit2 className="size-5" aria-hidden="true" />
@@ -157,7 +157,7 @@ export function ProjectPage({ id }: { id: string }) {
           </div>
         ) : (
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-            <Mascot seed={lead.id} mood={leadMood} size={72} label={`${lead.name} — ${MOOD_TEXT[leadMood]}`} />
+            <Mascot look={lead.look} seed={lead.id} mood={leadMood} size={72} label={`${lead.name} — ${MOOD_TEXT[leadMood]}`} />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <a href={`#/agents/${enc(lead.id)}`} className="text-lg font-bold hover:underline">
@@ -247,7 +247,7 @@ export function ProjectPage({ id }: { id: string }) {
               {d.agents.map((a) => (
                 <li key={a.id}>
                   <a href={`#/agents/${enc(a.id)}`} className="flex items-center gap-3 rounded-xl px-3 py-2 transition-colors hover:bg-muted/60">
-                    <Mascot seed={a.id} mood={dir.moodOf(a)} size={34} />
+                    <Mascot look={a.look} seed={a.id} mood={dir.moodOf(a)} size={34} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold">{a.name}</span>
                       <span className="block truncate text-xs text-muted-foreground">

@@ -138,7 +138,7 @@ function FeedCard({ item }: { item: FeedItem }) {
         STRIPE[item.tone],
       )}
     >
-      <div className="shrink-0 pt-0.5">{a.kind === "agent" ? <Mascot seed={a.agent.id} mood={mood} size={42} /> : <Mascot seed="orbit" system size={42} />}</div>
+      <div className="shrink-0 pt-0.5">{a.kind === "agent" ? <Mascot look={a.agent.look} seed={a.agent.id} mood={mood} size={42} /> : <Mascot seed="orbit" system size={42} />}</div>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
           <span className="text-[13px] font-semibold">{a.kind === "agent" ? a.agent.name : "Orbit"}</span>
@@ -352,7 +352,7 @@ export function HomePage() {
                   return (
                     <li key={a.id}>
                       <a href={`#/agents/${encodeURIComponent(a.id)}`} className="flex flex-col items-center gap-1 rounded-2xl bg-muted/50 px-2 py-3 text-center transition-colors hover:bg-accent">
-                        <Mascot seed={a.id} mood={mood} size={44} />
+                        <Mascot look={a.look} seed={a.id} mood={mood} size={44} />
                         <span className="w-full truncate text-[13px] font-semibold">{a.name}</span>
                         <span className="w-full truncate text-[11px] text-muted-foreground">{MOOD_TEXT[mood]}</span>
                       </a>
@@ -381,7 +381,7 @@ export function HomePage() {
                   return (
                     <li key={p.id}>
                       <a href={`#/projects/${encodeURIComponent(p.id)}`} className="flex items-center gap-2.5 rounded-xl px-2 py-2 transition-colors hover:bg-muted">
-                        {lead ? <Mascot seed={lead.id} mood={dir.moodOf(lead)} size={30} /> : <span className="flex size-[30px] items-center justify-center rounded-full bg-muted"><FolderGit2 className="size-4 text-muted-foreground" /></span>}
+                        {lead ? <Mascot look={lead.look} seed={lead.id} mood={dir.moodOf(lead)} size={30} /> : <span className="flex size-[30px] items-center justify-center rounded-full bg-muted"><FolderGit2 className="size-4 text-muted-foreground" /></span>}
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-medium">{p.name}</span>
                           <span className="block truncate text-[11px] text-muted-foreground">
