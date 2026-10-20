@@ -62,7 +62,7 @@ A3(pkg5)는 시나리오 고침·다시 돌리기 0 — ORB-122 안내 글·ORB-
 | 원천 더하기·지문 | ✓ Aside 로 원천 더하기 → 서버 지문 보기 → 대조·저장 → 읽기 확인 | B3/result.txt |
 | 읽기 | ✓ 원격 명령은 `sudo -n docker logs --timestamps --since <iso> <container>` 6번뿐(허용 목록 읽기), restart 0·서버 쓰기 0, ssh 옵션 StrictHostKeyChecking=yes·BatchMode·-F none·호출별 known_hosts | B3/spawn-summary.json |
 | 커서·중복 | ✓ 커서 앞으로, 다시 읽어도 중복 0, 24시간 창 출력 상한 안 | B3/result.txt |
-| ④ 진단·⑤ 재시작 | 대상 없음 — 24시간 동안 ERROR·WARN·Exception 줄 0, 일감이 없어 진단·카드를 시작할 수 없음. 두뇌 호출 0·카드 0. 같은 길은 B4 | B3/result.txt |
+| ④ 진단·⑤ 재시작 | 대상 없음 — 24시간 동안 ERROR·WARN·Exception 줄 0, 일감이 없어 진단·카드를 시작할 수 없음. 두뇌 호출 0·카드 0. 마무리 때 최종 묶음 pkg5 로 그 뒤 약 8.9시간을 다시 읽음(B3r: Aside 원천 더하기·지문 대조 → 읽기 1번, restart 0) — 역시 0, 합 약 33시간 에러 0. 같은 길은 B4 | B3/result.txt |
 | 정리 | ✓ 원천 제거 → 원천·행동·일감 0, 금고 0, 데몬 내림. 지운 원천의 공개 설정이 DB 파일 지운 페이지에 남음(경미, 기록만 B3-a) | DEFECTS.md |
 
 ## B4 — 가짜 서버로 관측 나머지 전부(최종 판 pkg3) / ORB-52·ORB-115
