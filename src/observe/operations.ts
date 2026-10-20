@@ -126,6 +126,7 @@ export async function diagnose(app: App, workId: string, sourceId: string, trigg
   const id = newId("diag", app.now());
   const d: Diagnosis = { id, sourceId, runId: null, status: "skipped", data: { rounds: [], summary: "" } };
   let wakeId: string | null = null;
+  let notCalled = true;
   let totals: Usage | null = { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }; let usd: number | null = 0;
   try {
     tx(app.db, () => {
@@ -134,9 +135,11 @@ export async function diagnose(app: App, workId: string, sourceId: string, trigg
       if (diagnoses(app, workId).some((x) => x.status === "running")) throw new OrbitError("CONFLICT", "이미 한 에이전트가 진단 중이다");
       if (!agentId || getAgent(app, agentId).projectId !== s.projectId || !canWork(getAgent(app, agentId))) throw new OrbitError("HOLD", "같은 프로젝트의 활성 수리 에이전트가 없다");
       const brain = getAgent(app, agentId).brain;
+      const opsBrain = operationsBrain();
+      if (!opsBrain || !operationsWake()) throw new OrbitError("HOLD", "진단 두뇌 또는 wake 점유 기능이 없다");
+      opsBrain.check(app, agentId);
       const a = admit(app, { kind: "observe-diagnose", trigger, projectId: s.projectId, agentId, brain, workItemId: workId });
       if (!a.ok) throw new OrbitError("HOLD", `${a.code}: ${a.reason}`);
-      if (!operationsBrain() || !operationsWake()) throw new OrbitError("HOLD", "진단 두뇌 또는 wake 점유 기능이 없다");
       d.runId = startRun(app, { kind: "manual", projectId: s.projectId, workItemId: workId, agentId, brain, refs: { observe: true, operation: "diagnosis" }, leaseSec: 900 }).id;
       wakeId = operationsWake()!.begin(app, { projectId: s.projectId, workItemId: workId, agentId, version: work.version, runId: d.runId });
       if (!wakeId || !checkoutWork(app, workId, d.runId, agentId)) throw new OrbitError("CONFLICT", "진단 일감이 이미 점유됐다");
@@ -146,14 +149,19 @@ export async function diagnose(app: App, workId: string, sourceId: string, trigg
     const credentials = await loadCredentials(app, s);
     for (let round = 0; round < 3; round++) {
       const agent = getAgent(app, agentId!);
+      operationsBrain()!.check(app, agent.id);
       const admission = admit(app, { kind: "observe-diagnose", trigger, projectId: s.projectId, agentId: agent.id, brain: agent.brain, workItemId: workId, runId: d.runId });
       if (!admission.ok) throw new OrbitError("HOLD", `${admission.code}: ${admission.reason}`);
       let reply: OpsBrainReply;
-      try { reply = await operationsBrain()!(app, { agentId: agent.id, runId: d.runId!, prompt: diagnosisPrompt({ ...inc, actions: actionsFor(app, sourceId).map((a) => ({ name: a.name, kind: a.kind, target: a.target })) }, s, d.data.rounds) }); }
-      catch (e) { totals = null; usd = null; throw e; }
-      if (!reply.usage || !totals) totals = null;
-      else for (const key of ["in", "out", "cacheRead", "cacheWrite"] as const) totals[key] += reply.usage[key];
-      usd = usd !== null && reply.costUsd !== null ? usd + reply.costUsd : null;
+      try { reply = await operationsBrain()!.run(app, { agentId: agent.id, runId: d.runId!, prompt: diagnosisPrompt({ ...inc, actions: actionsFor(app, sourceId).map((a) => ({ name: a.name, kind: a.kind, target: a.target })) }, s, d.data.rounds) }); }
+      catch (e) { notCalled = false; totals = null; usd = null; throw e; }
+      notCalled = notCalled && reply.notCalled;
+      // An unavailable round adds no usage; it must not erase earlier charges.
+      if (!reply.notCalled) {
+        if (!reply.usage || !totals) totals = null;
+        else for (const key of ["in", "out", "cacheRead", "cacheWrite"] as const) totals[key] += reply.usage[key];
+        usd = usd !== null && reply.costUsd !== null ? usd + reply.costUsd : null;
+      }
       if (!reply.ok) throw new OrbitError("HOLD", "진단 두뇌의 답을 확인하지 못했다");
       const raw = obj(JSON.parse(reply.text));
       if (!Array.isArray(raw.reads) || raw.reads.length > 3 || typeof raw.summary !== "string" || raw.summary.length > 2000 ||
@@ -219,7 +227,7 @@ export async function diagnose(app: App, workId: string, sourceId: string, trigg
     if (d.runId && one(app.db, "SELECT 1 FROM runs WHERE id = ?", d.runId) === undefined) d.runId = null;
     if (d.runId && getRun(app, d.runId).status === "running") {
       finishCheckout(app, workId, d.runId, "todo", "observe");
-      endRun(app, d.runId, { status: d.status === "succeeded" ? "succeeded" : "held", outcome: d.status === "succeeded" ? "diagnosed" : "skipped", summary: d.data.summary, usage: totals, costUsd: usd, costStatus: usd === null ? "unpriced" : "reported" });
+      endRun(app, d.runId, { status: d.status === "succeeded" ? "succeeded" : "held", outcome: notCalled ? "unavailable" : d.status === "succeeded" ? "diagnosed" : "skipped", summary: d.data.summary, usage: notCalled ? null : totals, costUsd: notCalled ? null : usd, costStatus: notCalled ? "none" : usd === null ? "unpriced" : "reported" });
     }
     if (wakeId) operationsWake()?.end(app, wakeId, d.status);
     run(app.db, "INSERT INTO observe_diagnostics VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET status = excluded.status, data = excluded.data", id, workId, sourceId, d.runId, d.status, JSON.stringify(d.data));
