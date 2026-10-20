@@ -16,14 +16,32 @@ export type Tool = (cli: string, args: string[], o: { cwd: string; env: Record<s
 const tools = new WeakMap<App, Tool>();
 export const injectTool = (app: App, tool: Tool): void => { tools.set(app, tool); };
 const invoke = (app: App, cli: string, args: string[], env: Record<string, string>, cwd = app.home): Promise<ArgvResult> => (tools.get(app) ?? runArgv)(cli, args, { cwd, env, timeoutSec: 20, maxBytes: 256 * 1024 });
+// 따옴표 값(닫는 따옴표가 없으면 줄 끝까지) · 줄 안 공백 · 구분자(= : => (Ruby), 값이 [ 로 시작하는 목록(Go 의 헤더 map)이면 [ 는 열쇠 쪽).
+const DQ = '"(?:\\\\(?:[^\\r\\n]|(?=\\r?$))|[^"\\\\\\r\\n])*(?:"|(?=\\r?$))';
+const SQ = '\'(?:\\\\(?:[^\\r\\n]|(?=\\r?$))|[^\'\\\\\\r\\n])*(?:\'|(?=\\r?$))';
+const WS = "[^\\S\\r\\n]*";
+const SEP = `${WS}(?:=>|[=:])${WS}(?:\\[${WS})?`;
+const KEY = [
+  "(?:[a-z][a-z0-9_.-]*[_-])?",
+  "(?:password|passwd|secret(?:[_-]?access[_-]?key)?|",
+  "(?:session[_-]?|security[_-]?)?token|authorization|",
+  "api[_-]?key|private[_-]?key|passphrase)",
+].join("");
+// 값은 구분자(앞뒤 공백 포함)로 이은 조각들의 한 덩어리다 — token="a": password=" b" 처럼 대입이 이어져도 끝까지 가린다.
+// 조각은 맨 낱자 줄(따옴표·구분자 글자는 빼서 갈래가 겹치지 않는다 — 되짚기 폭주 없음) 또는 따옴표 값. 따옴표 값은 값 맨 앞이나
+// 구분자 바로 뒤에서만 연다. 그 밖의 따옴표(낱자 뒤 — 머리를 감싼 닫는 따옴표일 수 있음)나, 닫힌 따옴표 값 바로 뒤에 붙은 글자,
+// 비밀 열쇠와 구분자로 끝나는 따옴표 값(token=" 처럼 실은 다음 값을 여는 따옴표)은 따옴표 짝을 가를 수 없으니 줄 끝까지 가린다.
+// 가를 수 없는 꼴은 더 가리는 쪽으로 간다. 새는 쪽은 없다.
+const QUOTED = `(?:${DQ}|${SQ})(?:(?<!${KEY}["']?${SEP}["'])(?=[\\s,;}\\]=:]|$)|[^\\r\\n]*)`;
+const PIECE = `(?:${QUOTED}|(?:[^\\s,;}\\]"'=:\\[]|\\[)+(?:["'][^\\r\\n]*)?)`;
+const VALUE = `(?:${PIECE}(?:${SEP}${PIECE}?)*|(?:${SEP}${PIECE}?)+)`;
 const SECRET_ASSIGNMENT = new RegExp([
-  '((["\']?)(?:[a-z][a-z0-9_.-]*[_-])?',
-  '(?:password|passwd|secret(?:[_-]?access[_-]?key)?|',
-  '(?:session[_-]?|security[_-]?)?token|authorization|',
-  'api[_-]?key|private[_-]?key|passphrase)',
-  '\\2[^\\S\\r\\n]*[=:][^\\S\\r\\n]*)',
-  '(?:"(?:\\\\(?:[^\\r\\n]|(?=\\r?$))|[^"\\\\\\r\\n])*(?:"|(?=\\r?$))|',
-  '\'(?:\\\\(?:[^\\r\\n]|(?=\\r?$))|[^\'\\\\\\r\\n])*(?:\'|(?=\\r?$))|[^\\s,;}\\]]+)',
+  `((["']?)${KEY}`,
+  `\\2${SEP})`,
+  // "Authorization: Bearer <값>" 처럼 인증 방식 낱말(Bearer·Basic·DPoP·ApiKey… 아무 방식) 뒤의 값까지 한 덩어리
+  // (낱말만 가리면 값이 남고, 출력 가림과 경계가 어긋나 읽기가 막힌다). authorization 열쇠 바로 뒤에서만(다른 열쇠 뒤 낱말은 과잉 가림).
+  `(?:(?<=authorization["']?${SEP})[a-z][a-z0-9._~+-]*[^\\S\\r\\n]+${VALUE}|`,
+  `${VALUE})`,
 ].join(""), "gim");
 export function safeLog(raw: string, secrets: string[]): string {
   const mask = outputMasker(secrets);
@@ -44,8 +62,10 @@ export function safeLog(raw: string, secrets: string[]): string {
   }
   // Recognize grammar in the original, but mask complete credentials before
   // applying those edits. A credential can itself contain assignment syntax.
+  // Longest value first: a shorter value can also sit inside a longer edit, and replacing it first broke the longer one.
   let text = mask(raw);
-  for (const [value, replacement] of new Map(edits.map(e => [mask(e.value), e.replacement]))) {
+  const byValue = new Map(edits.map(e => [mask(e.value), e.replacement]));
+  for (const [value, replacement] of [...byValue].sort((a, b) => b[0].length - a[0].length)) {
     if (value === "***" || text.trim() === "***") continue;
     if (!text.includes(value)) throw new OrbitError("HOLD", "비밀 가림 경계가 겹쳐 안전하게 읽지 못했어요");
     text = text.replaceAll(value, () => replacement);
