@@ -21,7 +21,7 @@ import { MOOD_TEXT, useDir } from "@/hooks/use-directory";
 import { absTime, ago } from "@/lib/format";
 import { STATE, TONE_CLASS, WORK, type StateMeta, type ToneName } from "@/lib/labels";
 import { WorkIcon } from "@/components/status-icon";
-import { toast } from "@/lib/store";
+import { toast, type Tone as ToastTone } from "@/lib/store";
 
 /** 긴 id — 고정폭 칩, 말줄임, 마우스를 올리면 전체, 누르면 복사. */
 export function IdChip({ id, className, max = "9rem" }: { id: string | null | undefined; className?: string; max?: string }) {
@@ -79,6 +79,9 @@ export function When({ iso, className, prefix }: { iso: string | null | undefine
     </Tooltip>
   );
 }
+
+/** 상태표 색 → 알림 색. 알림에는 muted·brand 가 없어 안내(info)로. */
+export const toastTone = (t: ToneName | undefined): ToastTone => (t === "ok" || t === "bad" || t === "warn" ? t : "info");
 
 export function Tone({ tone, children, className, title }: { tone: ToneName; children: ReactNode; className?: string; title?: string }) {
   return (
@@ -322,7 +325,8 @@ export function ActionButton<T, F = undefined>({
   confirm?: ReactNode;
   confirmTitle?: ReactNode;
   confirmLabel?: string;
-  ok?: string | ((r: T) => string);
+  /** 끝난 뒤 알림. 글만 주면 성공(ok) 색 — 결과가 실패·보류면 {text, tone} 으로 색을 정한다(ORB-124). */
+  ok?: string | ((r: T) => string | { text: string; tone: ToastTone });
   after?: (r: T) => void;
   variant?: "default" | "outline" | "secondary" | "ghost" | "destructive" | "link";
   size?: "default" | "xs" | "sm" | "lg" | "icon" | "icon-sm";
@@ -348,7 +352,11 @@ export function ActionButton<T, F = undefined>({
     setBusy(true);
     try {
       const r = await onAct(v);
-      if (ok) toast(typeof ok === "function" ? ok(r) : ok, "ok");
+      if (ok) {
+        const m = typeof ok === "function" ? ok(r) : ok;
+        if (typeof m === "string") toast(m, "ok");
+        else toast(m.text, m.tone);
+      }
       after?.(r);
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), "bad");

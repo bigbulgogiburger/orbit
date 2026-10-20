@@ -1,10 +1,11 @@
 // 실제 common.tsx 를 esbuild 로 실행한다. React·DOM·Radix 수명주기만 작은 대역으로 제공한다.
 // 실제 브라우저의 키보드·초점 확인은 별도 패키지 UAT 에서 수행한다.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
+import { STATE } from "../../ui/src/lib/labels.ts";
 
 const source = readFileSync(new URL("../../ui/src/components/common.tsx", import.meta.url), "utf8");
 type Node = { type: string; props: Record<string, any>; children: unknown[] };
@@ -249,6 +250,95 @@ test("확인: busy 동안 원래 단추 초점을 유지하고 중복 실행을 
   assert.deepEqual(h.messages, [["끝", "ok"]]);
   assert.equal(h.find("Button")!.props["aria-disabled"], undefined);
   assert.equal(h.find("Button")!.props["aria-busy"], undefined);
+});
+
+test("ORB-124: ok 가 {text, tone} 을 주면 그 색으로, 글만 주면 성공(ok)으로 알린다", async () => {
+  for (const [ok, want] of [
+    [() => ({ text: "실패: 금고에 이메일이 없다", tone: "bad" }), ["실패: 금고에 이메일이 없다", "bad"]],
+    [() => ({ text: "보류됐어요", tone: "warn" }), ["보류됐어요", "warn"]],
+    [() => "가져왔어요", ["가져왔어요", "ok"]],
+    ["끝", ["끝", "ok"]],
+  ] as const) {
+    const h = harness(); h.props.confirm = ""; (h.props as any).ok = ok; h.render();
+    h.click(); await h.finish();
+    assert.deepEqual(h.messages, [want]);
+  }
+});
+
+// 화면 소스의 실제 ok 콜백을 꺼내 실행한다(낱말 검사만으로는 실패 갈래를 "ok" 색으로 바꿔도 통과 — Codex r1).
+const uiRoot = new URL("../../ui/src/", import.meta.url);
+const uiRead = (f: string) => readFileSync(new URL(f.replaceAll("\\", "/"), uiRoot), "utf8");
+function okCallbacks(): { where: string; expr: string }[] {
+  const out: { where: string; expr: string }[] = [];
+  for (const f of readdirSync(uiRoot, { recursive: true }).map(String).filter((x) => x.endsWith(".tsx"))) {
+    for (const [i, line] of uiRead(f).split(/\r?\n/).entries()) {
+      const at = line.indexOf("ok={(");
+      if (at < 0) continue;
+      let depth = 0, end = -1;
+      for (let k = at + 3; k < line.length; k++) {
+        if (line[k] === "{") depth++;
+        else if (line[k] === "}" && --depth === 0) { end = k; break; }
+      }
+      assert.ok(end > 0, `ok 콜백이 한 줄에서 닫히지 않는다: ${f}:${i + 1}`);
+      out.push({ where: `${f}:${i + 1}`, expr: line.slice(at + 4, end) });
+    }
+  }
+  return out;
+}
+function runCallback(expr: string): (r: unknown) => unknown {
+  const toastToneSrc = /export const toastTone = ([^\n]+);/.exec(uiRead("components/common.tsx"))![1];
+  const resultSrc = /const RESULT: [^=]+= (\{[\s\S]*?\n\});/.exec(uiRead("pages/trackers.tsx"))![1];
+  const code = transformSync(`const toastTone = ${toastToneSrc}; const RESULT = ${resultSrc}; module.exports = ${expr};`, { loader: "ts", format: "cjs" }).code;
+  const module = { exports: null as unknown };
+  runInNewContext(code, { module, STATE, branchName: String, short: String });
+  return module.exports as (r: unknown) => unknown;
+}
+// 실패·보류 응답들 — 성공 값(status ok·running, ok true, verdict proved, outcome proposed)은 하나도 없다.
+// outcome 을 바꿔 가며 "끝났지만 결과가 나쁜" 갈래(검사 영수증 실패·미검증, AI 리뷰 지적 있음·알 수 없음)도 실행한다(Codex r1 델타).
+const FAILED = { status: "failed", ok: false, verdict: "failed", outcome: "held", state: "FINDINGS", message: "m", reason: "r", hold: "h", receiptId: "x", already: false, reused: false };
+const FAILED_VARIANTS = [
+  FAILED,
+  { ...FAILED, verdict: "error" },
+  { ...FAILED, status: "unavailable" },
+  { ...FAILED, outcome: "receipt", status: "FAILED" },
+  { ...FAILED, outcome: "receipt", status: "UNVERIFIED" },
+  { ...FAILED, outcome: "review", state: "FINDINGS" },
+  { ...FAILED, outcome: "review", state: "UNKNOWN" },
+  { ...FAILED, outcome: "review", state: "NOT_RUN" },
+];
+const FAILURE_WORDS = /못 |못했|실패|보류|막히지|사용 불가|RESULT\[|r\.ok\b/;
+
+test("ORB-124: 실패·보류를 말하는 실제 화면 ok 콜백에 실패 응답을 넣으면 빨강·주황으로 알린다", () => {
+  const cbs = okCallbacks();
+  assert.ok(cbs.length >= 15, "ok 콜백을 찾지 못했다 — 검사 자체가 깨짐");
+  const failing = cbs.filter((c) => FAILURE_WORDS.test(c.expr));
+  assert.ok(failing.length >= 8, `실패를 말하는 콜백이 줄었다: ${failing.map((c) => c.where).join(", ")}`);
+  for (const c of failing) for (const input of FAILED_VARIANTS) {
+    const out = runCallback(c.expr)(input) as { text?: unknown; tone?: unknown };
+    const at = `${c.where} ← ${JSON.stringify({ outcome: input.outcome, status: input.status, state: input.state, verdict: input.verdict })}`;
+    assert.equal(typeof out, "object", `${at}: 실패 응답이 성공 색 글로 알린다 — ${JSON.stringify(out)}`);
+    assert.ok(out.tone === "bad" || out.tone === "warn", `${at}: 실패 응답의 색이 ${String(out.tone)}`);
+    assert.equal(typeof out.text, "string");
+  }
+});
+
+test("ORB-124: AI 리뷰 결과 — 지적 있음·알 수 없음은 주황, 지적 없음은 안내(파랑)이고 초록이 아니다(승인 아님)", () => {
+  const review = runCallback(okCallbacks().find((c) => /repo\.tsx/.test(c.where) && /AI 리뷰 끝/.test(c.expr))!.expr);
+  const tone = (state: string) => (review({ outcome: "review", state }) as { tone: string }).tone;
+  assert.equal(tone("FINDINGS"), "warn");
+  assert.equal(tone("UNKNOWN"), "warn");
+  assert.equal(tone("NO_FINDINGS"), "info");
+});
+
+test("ORB-124: 검사 영수증이 실패면 빨강, 통과면 초록 · 트래커 가져오기 사용 불가는 주황", () => {
+  const check = runCallback(okCallbacks().find((c) => /repo\.tsx/.test(c.where) && /검사 끝/.test(c.expr))!.expr);
+  assert.deepEqual((check({ outcome: "receipt", status: "FAILED", receiptId: "x" }) as { tone: string }).tone, "bad");
+  assert.deepEqual((check({ outcome: "receipt", status: "PASS", receiptId: "x" }) as { tone: string }).tone, "ok");
+  const sync = runCallback(okCallbacks().find((c) => /trackers\.tsx/.test(c.where) && /가져왔어요/.test(c.expr))!.expr);
+  assert.equal((sync({ status: "unavailable", message: "m" }) as { tone: string }).tone, "warn");
+  assert.equal(typeof sync({ status: "ok", message: "새 1" }), "string", "성공은 글(초록) 그대로");
+  const probe = runCallback(okCallbacks().find((c) => /trackers\.tsx/.test(c.where) && /r\.ok\b/.test(c.expr))!.expr);
+  assert.equal(probe({ ok: true, message: "연결됨" }), "연결됨");
 });
 
 test("확인: 완료 후 단추가 사라지면 같은 행동 줄의 활성 단추", async () => {

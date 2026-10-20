@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ArrowRight, Bot, ChevronDown, CircleCheck, FlaskConical, GitCommitHorizontal, Lightbulb, ScanEye, ShieldAlert, Sparkles } from "lucide-react";
 import { cn } from "cn";
-import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, toastTone } from "@/components/common";
 import { Mascot } from "@/components/mascot";
 import { MergeGatePanel } from "@/components/merge-gate";
 import { type Provenance, ProvenancePanel, externalConfirmText, externalOf } from "@/components/provenance";
@@ -98,7 +98,7 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
             className="rounded-full"
             freeze={() => (external === null ? null : (prov.data?.head ?? null))}
             onAct={(trust: string | null) => post<{ outcome: string; status?: string; receiptId?: string; message?: string }>(`${base}/check`, { ...range, ...(trust === null ? {} : { trustExternal: trust }) })}
-            ok={(r) => (r.outcome === "receipt" ? `검사 끝 — ${STATE[r.status ?? ""]?.text ?? r.status} (영수증 ${r.receiptId})` : `검사 못 함: ${r.message}`)}
+            ok={(r) => (r.outcome === "receipt" ? { text: `검사 끝 — ${STATE[r.status ?? ""]?.text ?? r.status} (영수증 ${r.receiptId})`, tone: toastTone(STATE[r.status ?? ""]?.tone) } : { text: `검사 못 함: ${r.message}`, tone: "warn" })}
             after={refresh}
             title="확정한 tree 를 임시 worktree 에서 내 PC 권한으로 검사합니다"
             confirmTitle={external === null ? "검사를 실행할까요?" : "바깥 변경 코드를 이 PC 에서 돌릴까요?"}
@@ -112,7 +112,7 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
             variant="outline"
             className="rounded-full"
             onAct={() => post<{ outcome: string; state?: string; message?: string }>(`${base}/review`, { ...range })}
-            ok={(r) => (r.outcome === "review" ? `AI 리뷰 끝 — ${STATE[r.state ?? ""]?.text ?? r.state}` : `리뷰 못 함: ${r.message}`)}
+            ok={(r) => (r.outcome === "review" ? { text: `AI 리뷰 끝 — ${STATE[r.state ?? ""]?.text ?? r.state}`, tone: toastTone(STATE[r.state ?? ""]?.tone) } : { text: `리뷰 못 함: ${r.message}`, tone: "warn" })}
             after={refresh}
             title="고정한 diff 만 AI 에게 읽힙니다(저장소·토큰은 주지 않습니다). 지적 없음은 승인이 아닙니다"
           >

@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { SpecForm, type FieldSpec } from "@/components/spec-form";
-import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Tone, When } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Tone, When, toastTone } from "@/components/common";
 import { HostChanges } from "@/components/host-changes";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -263,7 +263,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
             variant="secondary"
             className="rounded-full"
             onAct={() => post<SyncResult>(`/api/trackers/${enc(t.id)}/sync`, {})}
-            ok={(r) => (r.status === "ok" ? `가져왔어요 — ${r.message}` : `${RESULT[r.status]?.text ?? r.status}: ${r.message}`)}
+            ok={(r) => (r.status === "ok" ? `가져왔어요 — ${r.message}` : { text: `${RESULT[r.status]?.text ?? r.status}: ${r.message}`, tone: toastTone(RESULT[r.status]?.tone ?? "bad") })}
             after={onChange}
           >
             <CloudDownload /> 지금 가져오기
@@ -281,7 +281,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
             </ActionButton>
           )}
           {t.kind !== "gitlab" && (
-            <ActionButton size="sm" variant="ghost" className="rounded-full" onAct={() => post<{ message: string }>(`/api/trackers/${enc(t.id)}/probe`, {})} ok={(r) => r.message} after={onChange}>
+            <ActionButton size="sm" variant="ghost" className="rounded-full" onAct={() => post<{ ok: boolean; message: string }>(`/api/trackers/${enc(t.id)}/probe`, {})} ok={(r) => (r.ok ? r.message : { text: r.message, tone: "bad" })} after={onChange}>
               <Stethoscope /> 연결 확인
             </ActionButton>
           )}
