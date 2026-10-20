@@ -48,8 +48,20 @@ const runTool: VaultRun = (file, args, env, stdin, cwd) => new Promise((done) =>
 
 // 디렉터리·파일의 재분석 지점은 거절한다. 디렉터리는 현재 사용자 SID 만 허용하고 파일은 그 ACL 을 상속한다.
 // 스크립트에 값은 없다. 경로·작업·ref·값은 stdin JSON 에 있다. .tmp 도 암호문만 받는다.
+// 공유 금고 폴더·항목 파일을 건드리는 곳은 Again 으로 감싼다 — 다른 프로세스(CLI·데몬의 자식, 백신 검사 등)가 같은 파일을 잠깐 열고 있으면
+// 바꾸기·읽기·지우기가 IOException·UnauthorizedAccessException 으로 실패할 수 있어 100ms 간격으로 다시 시도한다(방어용 — 창이 짧아 결정적 시험은 없다).
 export const DPAPI_SCRIPT = `
 $ErrorActionPreference = 'Stop'
+function Again([scriptblock]$Do) {
+  for ($i = 0; ; $i++) {
+    try { & $Do; return } catch {
+      $e = $_.Exception
+      if ($e -is [Management.Automation.MethodInvocationException] -and $null -ne $e.InnerException) { $e = $e.InnerException }
+      if ($i -ge 30 -or -not ($e -is [IO.IOException] -or $e -is [UnauthorizedAccessException])) { throw }
+      Start-Sleep -Milliseconds 100
+    }
+  }
+}
 try {
   Add-Type -AssemblyName System.Security
   $utf8 = New-Object System.Text.UTF8Encoding($false, $true)
@@ -75,10 +87,10 @@ try {
   $tmpAcl.SetAccessRule($rule)
   [IO.Directory]::SetAccessControl($tmpDir, $tmpAcl)
   if (![IO.Directory]::Exists($dir)) { [void][IO.Directory]::CreateDirectory($dir, $acl) }
-  [IO.Directory]::SetAccessControl($dir, $acl)
+  Again { [IO.Directory]::SetAccessControl($dir, $acl) }
   if ($q.op -eq 'status') { exit 0 }
   $file = [IO.Path]::Combine($dir, $q.key + '.bin')
-  if ([IO.File]::Exists($file) -and (([IO.File]::GetAttributes($file) -band [IO.FileAttributes]::ReparsePoint) -ne 0)) { throw 'link' }
+  Again { if ([IO.File]::Exists($file) -and (([IO.File]::GetAttributes($file) -band [IO.FileAttributes]::ReparsePoint) -ne 0)) { throw 'link' } }
   switch ($q.op) {
     'set' {
       $bytes = $utf8.GetBytes($q.value)
@@ -87,21 +99,27 @@ try {
       try {
         $stream = New-Object IO.FileStream($tmp, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
         try { $stream.Write($cipher, 0, $cipher.Length); $stream.Flush($true) } finally { $stream.Dispose() }
-        if ([IO.File]::Exists($file)) { [IO.File]::Replace($tmp, $file, $null) } else { [IO.File]::Move($tmp, $file) }
+        # 백업 경로는 [NullString]::Value 로 넘긴다 — PowerShell 은 .NET 문자열 인자의 $null 을 "" 로 바꿔 Replace 가 늘 실패한다(UAT38).
+        Again { if ([IO.File]::Exists($file)) { [IO.File]::Replace($tmp, $file, [NullString]::Value) } else { [IO.File]::Move($tmp, $file) } }
       } finally { if ([IO.File]::Exists($tmp)) { [IO.File]::Delete($tmp) } }
     }
     'get' {
-      if (![IO.File]::Exists($file)) { exit 3 }
-      $b = [Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes($file), $null, $scope)
+      $box = @{ raw = $null }
+      Again { $box.raw = $null; if ([IO.File]::Exists($file)) { $box.raw = [IO.File]::ReadAllBytes($file) } }
+      if ($null -eq $box.raw) { exit 3 }
+      $b = [Security.Cryptography.ProtectedData]::Unprotect($box.raw, $null, $scope)
       [Console]::Out.Write([Convert]::ToBase64String($b))
     }
-    'delete' { [IO.File]::Delete($file) }
+    'delete' { Again { [IO.File]::Delete($file) } }
     default { throw 'operation' }
   }
 } catch { exit 1 }
 `;
 
-export function createVault(o: { home: string; env?: NodeJS.ProcessEnv; platform?: NodeJS.Platform; run?: VaultRun; find?: (name: string, env: NodeJS.ProcessEnv) => string | null }): Vault {
+/** 작업이 한 번 실패하면 이 시간 동안은 자식을 띄우지 않고 닫힌다(fail-closed). 지나면 status 가 자기 시험을 다시 해서 회복한다. */
+export const VAULT_FAIL_HOLD_MS = 30_000;
+
+export function createVault(o: { home: string; env?: NodeJS.ProcessEnv; platform?: NodeJS.Platform; run?: VaultRun; find?: (name: string, env: NodeJS.ProcessEnv) => string | null; now?: () => number }): Vault {
   const parent = o.env ?? process.env;
   const platform = o.platform ?? process.platform;
   const backend = platform === "win32" ? "dpapi" : platform === "darwin" ? "keychain" : "secret-service";
@@ -112,9 +130,11 @@ export function createVault(o: { home: string; env?: NodeJS.ProcessEnv; platform
   for (const name of ["XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"]) if (parent[name]) env[name] = parent[name];
   const run = o.run ?? runTool;
   const service = `orbit-${createHash("sha256").update(resolve(o.home)).digest("hex").slice(0, 24)}`;
-  let failed = false;
+  const now = o.now ?? Date.now;
+  let failedAt: number | null = null;
   let ready = false;
-  const invoke = async (op: string, ref = "", value?: string): Promise<{ code: number; stdout: string; stderr: string }> => {
+  const holding = () => failedAt !== null && now() - failedAt < VAULT_FAIL_HOLD_MS;
+  const invokeNow = async (op: string, ref = "", value?: string): Promise<{ code: number; stdout: string; stderr: string }> => {
     if (file === null) throw unavailable();
     if (backend === "dpapi") {
       const root = join(resolve(o.home), "vault-tmp");
@@ -145,13 +165,27 @@ export function createVault(o: { home: string; env?: NodeJS.ProcessEnv; platform
     if (encoded.length > 8191) throw new OrbitError("BAD_INPUT", "이 Linux 금고 도구로 저장하기에는 값이 너무 크다(입력 8191바이트 이하)");
     return run(file, [op === "set" ? "store" : op === "get" ? "lookup" : "clear", ...(op === "set" ? ["--label=Orbit secret"] : []), "orbit-home", service, "ref", ref], env, encoded);
   };
+  // 한 금고의 OS 도구 호출은 한 줄로 세운다 — 쓰기(바꾸기)와 읽기(목록 표시)가 같은 항목 파일을 동시에 열지 않게.
+  let tail: Promise<unknown> = Promise.resolve();
+  const invoke = (op: string, ref = "", value?: string): Promise<{ code: number; stdout: string; stderr: string }> => {
+    // 줄을 서 있는 동안 앞 작업이 실패해 닫혔으면 자식을 띄우지 않는다.
+    const next = tail.then(() => { if (holding()) throw unavailable(); return invokeNow(op, ref, value); });
+    tail = next.catch(() => {});
+    return next;
+  };
   const status = async (): Promise<VaultStatus> => {
-    if (file === null || failed) return { ok: false, reason: unavailable().message };
+    if (file === null) return { ok: false, reason: unavailable().message };
+    if (failedAt !== null) {
+      if (holding()) return { ok: false, reason: unavailable().message };
+      failedAt = null;
+    }
     if (ready) return { ok: true, backend };
     try {
       const r = await invoke("status");
       if (r.code === 0 || backend === "secret-service" && r.code === 1 && r.stderr.trim() === "") { ready = true; return { ok: true, backend }; }
     } catch { /* OS 진단에는 비밀이 섞일 수 있어 반환하지 않는다 */ }
+    // 자기 시험 실패도 실패다 — 같은 시간 동안 닫는다.
+    if (!holding()) failedAt = now();
     return { ok: false, reason: unavailable().message };
   };
   const action = async (op: string, ref: string, value?: string): Promise<string | null> => {
@@ -171,7 +205,9 @@ export function createVault(o: { home: string; env?: NodeJS.ProcessEnv; platform
       return decoded;
     } catch (e) {
       if (e instanceof OrbitError && e.code === "BAD_INPUT") throw e;
-      failed = true;
+      // 잠깐 닫고, 다시 열 때는 자기 시험(status)부터 한다. 이미 닫힌 중이면 처음 실패 시각을 그대로 둔다.
+      if (!holding()) failedAt = now();
+      ready = false;
       throw unavailable();
     }
   };

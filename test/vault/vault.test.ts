@@ -49,6 +49,94 @@ for (const platform of ["win32", "darwin", "linux"] as const) test(`가짜 ${pla
   assert.equal((await failed.status()).ok, false);
 });
 
+test("같은 금고 안의 작업은 한 줄로 — 동시 set·get·delete 가 자식에서 겹치지 않는다(바꾸기 저장과 목록 새로고침이 같은 항목 파일을 동시에 열지 않게)", async () => {
+  let active = 0;
+  let maxActive = 0;
+  let stored: string | null = null;
+  // 실제 DPAPI 처럼, 다른 자식이 같은 파일을 쓰는 중에 겹치면 실패한다.
+  const run: VaultRun = async (_f, _a, _e, stdin) => {
+    active++;
+    maxActive = Math.max(maxActive, active);
+    await new Promise((r) => setTimeout(r, 15));
+    const clash = active > 1;
+    active--;
+    if (clash) return { code: 1, stdout: "", stderr: "" };
+    const q = JSON.parse(stdin) as { op: string; value?: string };
+    if (q.op === "set") stored = q.value ?? null;
+    if (q.op === "delete") stored = null;
+    return { code: q.op === "get" && stored === null ? 3 : 0, stdout: q.op === "get" && stored !== null ? Buffer.from(stored).toString("base64") : "", stderr: "" };
+  };
+  const v = createVault({ home: tmp("orbit-vault-mock-"), platform: "win32", env: {}, find: () => "fake-powershell", run });
+  const got = await Promise.all([v.set("orbit-test-queue", "fake-queue-value-1"), v.get("orbit-test-queue"), v.get("orbit-test-queue"), v.set("orbit-test-queue", "fake-queue-value-2"), v.get("orbit-test-queue")]);
+  assert.equal(maxActive, 1);
+  assert.deepEqual(got, [undefined, "fake-queue-value-1", "fake-queue-value-1", undefined, "fake-queue-value-2"]);
+  await Promise.all([v.delete("orbit-test-queue"), v.get("orbit-test-queue")]);
+  assert.equal(maxActive, 1);
+  assert.deepEqual(await v.status(), { ok: true, backend: "dpapi" });
+});
+
+test("한 번 실패하면 잠깐 닫히고(그동안 자식도 안 띄움), 시간이 지나면 자기 시험을 다시 해 회복한다 — 영구 잠금 아님(UAT38: 바꾸기 한 번 실패로 데몬이 끝날 때까지 금고가 잠김)", async () => {
+  let t = 1_000_000;
+  let fail = true;
+  const ops: string[] = [];
+  const run: VaultRun = async (_f, _a, _e, stdin) => {
+    const q = JSON.parse(stdin) as { op: string };
+    ops.push(q.op);
+    return { code: q.op === "set" && fail ? 1 : 0, stdout: "", stderr: "fake-failure-secret-123456789" };
+  };
+  const v = createVault({ home: tmp("orbit-vault-mock-"), platform: "win32", env: {}, find: () => "fake-powershell", run, now: () => t });
+  await assert.rejects(v.set("orbit-test-recover", "fake-recover-value"), (e: Error) => !e.message.includes("fake-failure"));
+  assert.equal((await v.status()).ok, false);
+  fail = false;
+  const seen = ops.length;
+  t += 29_000;
+  assert.equal((await v.status()).ok, false);
+  await assert.rejects(v.set("orbit-test-recover", "fake-recover-value"));
+  await assert.rejects(v.get("orbit-test-recover"));
+  assert.equal(ops.length, seen);
+  t += 2_000;
+  assert.deepEqual(await v.status(), { ok: true, backend: "dpapi" });
+  assert.equal(ops.at(-1), "status");
+  await v.set("orbit-test-recover", "fake-recover-value");
+  assert.equal(ops.at(-1), "set");
+});
+
+test("줄을 서 있던 작업은 앞 작업이 실패해 닫히면 자식을 띄우지 않는다", async () => {
+  const ops: string[] = [];
+  const run: VaultRun = async (_f, _a, _e, stdin) => {
+    const q = JSON.parse(stdin) as { op: string };
+    ops.push(q.op);
+    await new Promise((r) => setTimeout(r, 15));
+    return { code: q.op === "set" ? 1 : 0, stdout: "", stderr: "" };
+  };
+  const v = createVault({ home: tmp("orbit-vault-mock-"), platform: "win32", env: {}, find: () => "fake-powershell", run, now: () => 1_000_000 });
+  assert.deepEqual(await v.status(), { ok: true, backend: "dpapi" });
+  const r = await Promise.allSettled([v.set("orbit-test-queued", "fake-queued-value"), v.get("orbit-test-queued"), v.delete("orbit-test-queued")]);
+  assert.deepEqual(r.map((x) => x.status), ["rejected", "rejected", "rejected"]);
+  assert.deepEqual(ops, ["status", "set"]);
+});
+
+test("자기 시험(status)이 실패해도 같은 시간 동안 닫힌다 — 그동안 자식 0, 지나면 다시 시험한다", async () => {
+  let t = 1_000_000;
+  let fail = true;
+  const ops: string[] = [];
+  const run: VaultRun = async (_f, _a, _e, stdin) => {
+    ops.push((JSON.parse(stdin) as { op: string }).op);
+    return { code: fail ? 1 : 0, stdout: "", stderr: "" };
+  };
+  const v = createVault({ home: tmp("orbit-vault-mock-"), platform: "win32", env: {}, find: () => "fake-powershell", run, now: () => t });
+  assert.equal((await v.status()).ok, false);
+  assert.deepEqual(ops, ["status"]);
+  fail = false;
+  t += 29_000;
+  assert.equal((await v.status()).ok, false);
+  await assert.rejects(v.get("orbit-test-selftest"));
+  assert.deepEqual(ops, ["status"]);
+  t += 2_000;
+  assert.deepEqual(await v.status(), { ok: true, backend: "dpapi" });
+  assert.deepEqual(ops, ["status", "status"]);
+});
+
 test("OS 읽기·지우기·없는 항목·잘못된 암호문을 구분하고 실패를 닫는다", async () => {
   let stored = false;
   const value = "fake-roundtrip-한글\nkey";

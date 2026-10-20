@@ -323,7 +323,7 @@ function AuthTrackerForm({ kind, fields, onAdded }: { kind: Tracker["kind"]; fie
     <SpecForm key={auth} fields={fields.filter((f) => !["tokenEnv", "emailEnv"].includes(f.name) || auth === "env")} submitLabel="붙이기" footer={auth === "token" ? <div className="w-full min-w-0 space-y-3">
       {kind === "jira" && <label htmlFor={`${uid}-email`} className="block space-y-1 text-sm"><span>이메일</span><Input id={`${uid}-email`} type="password" autoComplete="new-password" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>}
       <label htmlFor={`${uid}-token`} className="block space-y-1 text-sm"><span>{kind === "jira" ? "API 토큰" : "토큰"}</span><Input id={`${uid}-token`} type="password" autoComplete="new-password" required value={token} onChange={(e) => setToken(e.target.value)} /></label>
-      <p className="text-xs text-muted-foreground">전체 owner 만 저장할 수 있어요. 저장 후에는 있음/없음만 보여요.</p>
+      <p className="text-xs text-muted-foreground">전체 owner 만 저장할 수 있어요. 저장 후에는 값은 보이지 않고 있음·없음(금고를 읽지 못하면 확인 불가)만 보여요.</p>
     </div> : undefined} onSubmit={async (v) => {
       if (auth === "token" && !vault.data?.ok) throw new Error("금고를 쓸 수 없어요. 인증 방식을 다시 골라 주세요.");
       const t = await post<Tracker>("/api/trackers", { ...v, kind, auth });
@@ -387,7 +387,8 @@ function AddTracker({ onAdded }: { onAdded: () => void }) {
             { name: "projectPath", label: "프로젝트 경로(또는 숫자 id)", required: true, placeholder: "group/project", mono: true },
             {
               name: "tokenEnv",
-              label: "토큰 환경변수 이름(선택)",
+              label: "토큰 환경변수 이름",
+              required: true,
               placeholder: "ORBIT_GITLAB_TOKEN",
               mono: true,
               hint: "토큰 값이 아니라 이름만 적어요(ORBIT_ 로 시작). 값은 'orbit up' 을 띄운 셸 환경에 넣어 두세요 — Orbit 은 값을 저장하지 않아요. 데몬 환경의 비밀이라 토큰 이름은 전체 owner 만 정할 수 있어요.",

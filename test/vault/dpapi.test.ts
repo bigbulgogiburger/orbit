@@ -27,10 +27,36 @@ test("Windows 실제 CurrentUser DPAPI: orbit-test ref 쓰기→읽기→지우�
       p.stdin?.end(dir);
     });
     assert.equal(result, "current-user-only");
+    // 있는 항목 덮어쓰기(화면의 '바꾸기') — 새 값이 읽히고 파일은 하나 그대로(UAT38: Replace 가 늘 실패해 금고가 잠김).
+    await vault.set(ref, "fake-only-바꾼-값-0987654321");
+    assert.equal(await vault.get(ref), "fake-only-바꾼-값-0987654321");
+    assert.equal(readdirSync(dir).length, 1);
+    assert.deepEqual(await vault.status(), { ok: true, backend: "dpapi" });
     await vault.delete(ref);
     assert.equal(await vault.get(ref), null);
     assert.deepEqual(readdirSync(dir), []);
   } finally {
     await vault.delete(ref);
+  }
+});
+
+test("Windows 실제 DPAPI: 다른 프로세스(금고 둘)가 같은 항목을 동시에 덮어쓰고 읽어도 실패 0·마지막 값", { skip: process.platform !== "win32" }, async () => {
+  const home = tmp("orbit-dpapi-race-");
+  const ref = `orbit-test-race-${Date.now()}`;
+  // 금고 둘 = 줄을 같이 서지 않는 두 프로세스(CLI·데몬)와 같다.
+  const a = createVault({ home });
+  const b = createVault({ home });
+  try {
+    await a.set(ref, "fake-race-value-00");
+    // b 도 자기 시험을 먼저 끝내 둬야 a 의 쓰기와 b 의 읽기가 실제로 겹친다.
+    assert.deepEqual(await b.status(), { ok: true, backend: "dpapi" });
+    const r = await Promise.allSettled(Array.from({ length: 10 }, (_, i) => [a.set(ref, `fake-race-value-${String(i + 1).padStart(2, "0")}`), b.get(ref)]).flat());
+    assert.deepEqual(r.filter((x) => x.status === "rejected").map((x) => String((x as PromiseRejectedResult).reason)), []);
+    for (const x of r) if (x.status === "fulfilled" && typeof x.value === "string") assert.match(x.value, /^fake-race-value-\d\d$/);
+    assert.deepEqual(await a.status(), { ok: true, backend: "dpapi" });
+    assert.deepEqual(await b.status(), { ok: true, backend: "dpapi" });
+    assert.equal(await b.get(ref), "fake-race-value-10");
+  } finally {
+    await a.delete(ref).catch(() => {});
   }
 });
