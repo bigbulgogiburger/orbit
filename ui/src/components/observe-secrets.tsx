@@ -1,0 +1,126 @@
+import { useId, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { ActionButton, Notice, Tone } from "@/components/common";
+import { api, del, enc } from "@/lib/api";
+
+export type SecretPresence = Partial<Record<
+  "password" | "key" | "passphrase" | "access-id" | "secret-key", boolean | null
+>>;
+export type SecretProblems = Partial<Record<keyof SecretPresence, string>>;
+export type VaultStatus = { ok: boolean; reason?: string };
+const labels = {
+  password: "SSH 비밀번호", key: "개인 키 내용", passphrase: "키 암호",
+  "access-id": "접근 키 ID", "secret-key": "비밀 접근 키",
+};
+
+function SecretEditor({ sourceId, field, present, ready, reload }: {
+  sourceId: string;
+  field: keyof SecretPresence;
+  present: boolean | null;
+  ready: boolean;
+  reload: () => void;
+}) {
+  const inputId = useId();
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const path = `/api/observe/sources/${enc(sourceId)}/secret`;
+  const save = async () => {
+    const secret = value;
+    setValue("");
+    setBusy(true);
+    setError("");
+    try {
+      await api("PUT", path, { field, value: secret });
+      setEditing(false);
+      reload();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "저장하지 못했어요");
+    } finally { setBusy(false); }
+  };
+  return (
+    <div className="min-w-0 space-y-2 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <span>{labels[field]}</span>
+        <Tone tone={present ? "ok" : "warn"}>
+          {present === null ? "확인 불가" : present ? "있음" : "없음"}
+        </Tone>
+        {!editing && (
+          <Button type="button" variant="ghost" size="sm" disabled={!ready}
+            onClick={() => { setError(""); setEditing(true); }}>
+            {present !== false ? "바꾸기" : "넣기"}
+          </Button>
+        )}
+        {present && (
+          <ActionButton variant="ghost" size="xs" disabled={busy}
+            onAct={() => del(`${path}?field=${field}`)} after={reload}>
+            지우기
+          </ActionButton>
+        )}
+      </div>
+      {editing && (
+        <form className="grid min-w-0 gap-2" onSubmit={(e) => {
+          e.preventDefault(); void save();
+        }}>
+          <label htmlFor={inputId}>{labels[field]} 새 값</label>
+          {field === "key" ? (
+            <Textarea id={inputId} required autoFocus autoComplete="off"
+              value={value} onChange={(e) => setValue(e.target.value)} />
+          ) : (
+            <Input id={inputId} required autoFocus type="password"
+              autoComplete="new-password" value={value}
+              onChange={(e) => setValue(e.target.value)} />
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" size="sm" disabled={busy || !ready}>
+              {busy ? "저장 중…" : "저장"}
+            </Button>
+            <Button type="button" size="sm" variant="ghost" disabled={busy}
+              onClick={() => { setValue(""); setEditing(false); setError(""); }}>
+              취소
+            </Button>
+          </div>
+        </form>
+      )}
+      {error && <p role="alert" className="break-words text-destructive">{error}</p>}
+    </div>
+  );
+}
+
+export function ObserveSecrets({ sourceId, present, problems, vault, reload }: {
+  sourceId: string;
+  present: SecretPresence;
+  problems?: SecretProblems;
+  vault: VaultStatus | undefined;
+  reload: () => void;
+}) {
+  const fields = Object.keys(present) as (keyof SecretPresence)[];
+  if (!fields.length) return null;
+  return (
+    <div className="min-w-0 space-y-3 rounded-lg border p-3">
+      <p className="text-sm">OS 금고 · 전체 owner 만 바꿀 수 있어요</p>
+      {!vault?.ok && (
+        <Notice tone="warn">
+          금고 준비 안 됨: {vault?.reason ?? "금고 상태 확인 중"}
+        </Notice>
+      )}
+      {fields.map((field) => (
+        <div key={field} className="space-y-1">
+          <SecretEditor sourceId={sourceId} field={field}
+            present={present[field] ?? null} ready={vault?.ok === true}
+            reload={reload} />
+          {present[field] === null && (
+            <p className="break-words text-xs text-muted-foreground">
+              {problems?.[field] === "vault_read_failed"
+                ? "금고 항목을 읽지 못했어요. 금고 상태를 확인한 뒤 다시 시도하세요."
+                : "금고 항목의 상태를 확인하지 못했어요."}
+            </p>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}

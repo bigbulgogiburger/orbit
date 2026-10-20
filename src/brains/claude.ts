@@ -36,7 +36,10 @@ export function claudeArgs(p: { model: string | null; permission: string; option
   // 저장소 안 설정(.claude/settings.json·settings.local.json)도 읽지 않는다(--setting-sources user). Write·Edit 를 금지 목록에서 뺐으니 dontAsk 의 거부는
   // "허용 규칙이 없을 때"만 선다 — 검토하는 저장소가 `allow: ["Edit"]`·훅·env 를 심어 두면 읽기 전용 두뇌가 쓰게 된다(-p 는 작업공간 신뢰 확인을 건너뛴다 — claude --help).
   // 사용자 설정의 허용 규칙은 남는다 — 그 파일은 지문에 들어가고, 쓰기를 허용하면 읽기 전용 확인 시험이 "실패"로 잡는다. 대가: 저장소의 프로젝트 설정(권한·훅·플러그인)은 읽기 전용 두뇌에 실리지 않는다(CLAUDE.md 도 함께 빠지는지는 실측하지 않았다).
-  if (p.permission === "read-only")
+  if (p.options.noTools === true) {
+    args.push("--tools=", "--allowedTools=", "--permission-mode",
+      "dontAsk", "--setting-sources", "user");
+  } else if (p.permission === "read-only")
     args.push(
       `--tools=${READ_ONLY_VISIBLE}`,
       `--allowedTools=${READ_TOOLS}`,

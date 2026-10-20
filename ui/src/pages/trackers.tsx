@@ -58,9 +58,10 @@ type Tracker = {
   display: string;
   config: { projectKey?: string; jql?: string };
   tokenEnv: string | null;
-  tokenPresent: boolean;
+  /** null = 금고를 읽지 못해 확인 불가. */
+  tokenPresent: boolean | null;
   emailEnv: string | null;
-  emailPresent: boolean;
+  emailPresent: boolean | null;
   intervalMin: number;
   lastSyncAt: string | null;
   lastAttemptAt: string | null;
@@ -180,8 +181,8 @@ function SecretEditor({ t, field, onChange }: { t: Tracker; field: "token" | "em
   const present = field === "token" ? t.tokenPresent : t.emailPresent;
   const label = field === "token" ? "토큰" : "이메일";
   return <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
-    <span>{label}</span><Tone tone={present ? "ok" : "warn"}>{present ? "있음" : "없음"}</Tone>
-    {!editing ? <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>{present ? "바꾸기" : "넣기"}</Button> : <form className="flex w-full min-w-0 flex-wrap gap-2" onSubmit={async (e) => {
+    <span>{label}</span>{present === null ? <Tone tone="bad" title="OS 비밀 금고에서 이 항목을 읽지 못했어요 — 위의 금고 상태를 확인하세요">확인 불가</Tone> : <Tone tone={present ? "ok" : "warn"}>{present ? "있음" : "없음"}</Tone>}
+    {!editing ? <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>{present === false ? "넣기" : "바꾸기"}</Button> : <form className="flex w-full min-w-0 flex-wrap gap-2" onSubmit={async (e) => {
       e.preventDefault();
       const secret = value;
       setValue("");
@@ -191,7 +192,7 @@ function SecretEditor({ t, field, onChange }: { t: Tracker; field: "token" | "em
       <label className="sr-only" htmlFor={id}>{label} 새 값</label><Input id={id} type="password" autoComplete="new-password" required value={value} onChange={(e) => setValue(e.target.value)} className="min-w-0 flex-1 basis-40" autoFocus />
       <Button type="submit" size="sm">저장</Button><Button type="button" variant="ghost" size="sm" onClick={() => { setEditing(false); setValue(""); }}>취소</Button>
     </form>}
-    {present && <ActionButton size="xs" variant="ghost" onAct={() => del(`/api/trackers/${enc(t.id)}/secret?field=${field}`)} ok="비밀 값을 지웠어요" after={onChange}>지우기</ActionButton>}
+    {present !== false && <ActionButton size="xs" variant="ghost" onAct={() => del(`/api/trackers/${enc(t.id)}/secret?field=${field}`)} ok="비밀 값을 지웠어요" after={onChange}>지우기</ActionButton>}
   </div>;
 }
 

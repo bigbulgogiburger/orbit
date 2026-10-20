@@ -15,6 +15,7 @@ import { PRIORITY, WORK, WORK_BOARD, WORK_KIND, WORK_NEXT } from "@/lib/labels";
 import { bumpChange, openCreate } from "@/lib/store";
 import type { Run, WorkDetail, WorkItem } from "@/lib/types";
 import { TrackerNote } from "@/pages/trackers";
+import { ObservationNote } from "@/pages/observe";
 
 type View = "list" | "board";
 function loadView(): View {
@@ -37,6 +38,7 @@ const SOURCE_NAME: Record<string, string> = { github: "GitHub", gitlab: "GitLab"
 
 /** 트래커에서 들여온 일감의 출처 — 목록에서도 원본을 알아보게 짧게("GitHub #3"), 전체 참조는 title 로. */
 export function SourceChip({ w, className }: { w: WorkItem; className?: string }) {
+  if (w.externalRef?.startsWith("observe:")) return <Tone tone="info" className={className}>{w.labels.find((l) => l.startsWith("ssh ") || l.startsWith("CloudWatch ")) ?? "관측"}</Tone>;
   if (w.source === "local") return null;
   const n = w.externalRef?.match(/#([^#]+)$/)?.[1];
   return (
@@ -429,6 +431,7 @@ export function WorkItemPage({ id }: { id: string }) {
         }
       />
       {w.source !== "local" && <TrackerNote workId={w.id} />}
+      {w.externalRef?.startsWith("observe:") && <ObservationNote workId={w.id} />}
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Section title="내용">
           {w.body ? <Prose text={w.body} /> : <p className="text-sm text-muted-foreground">설명 없음</p>}

@@ -1,0 +1,696 @@
+// 관측 원천 설정과 일감 자료(ORB-52).
+import { useState, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog, DialogContent, DialogHeader,
+  DialogTitle, DialogDescription,
+} from "@/components/ui/dialog";
+import {
+  ActionButton, ErrorState, Notice, PageHeader,
+  PageSkeleton, Section, Tone, When,
+} from "@/components/common";
+import { useApi } from "@/hooks/use-api";
+import { useDir } from "@/hooks/use-directory";
+import {
+  ObserveSecrets, type SecretPresence, type SecretProblems, type VaultStatus,
+} from "@/components/observe-secrets";
+import { api, del, enc, post } from "@/lib/api";
+import { bumpChange, sessionStore, useStore } from "@/lib/store";
+import type { Approval } from "@/lib/types";
+
+type Source = {
+  id: string;
+  projectId: string;
+  name: string;
+  agentId: string;
+  status: string;
+  problem: string | null;
+  lastReadAt: string | null;
+  pendingHost: { fingerprint: string } | null;
+  hostKey: { fingerprint: string } | null;
+  secretPresent?: SecretPresence;
+  secretProblems?: SecretProblems;
+  connection: {
+    kind: string;
+    sshPath?: string;
+    sudo?: boolean;
+    target?: { alias?: string; host?: string };
+    group?: string;
+  };
+};
+type Action = {
+  sourceId: string;
+  name: string;
+  kind: string;
+  target: string;
+};
+type Form = Record<string, string>;
+
+function Field({ label, children }: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <label className="grid min-w-0 gap-1.5 text-sm">
+      <span>{label}</span>
+      {children}
+    </label>
+  );
+}
+const selectClass =
+  "h-9 w-full min-w-0 rounded-md border border-input " +
+  "bg-background px-2 text-sm";
+const defaults = (): Form => ({
+  kind: "ssh", name: "", projectId: "", agentId: "",
+  mode: "host", host: "", port: "22", user: "", alias: "",
+  auth: "agent", path: "", key: "", password: "", passphrase: "",
+  log: "docker-logs", target: "", lines: "100",
+  awsAuth: "profile", profile: "", region: "ap-northeast-2",
+  group: "", pattern: "", access: "", secret: "",
+  sshPath: "", sudo: "off", auto: "off", regex: "",
+});
+
+function AddSource({ done, vault }: {
+  done: () => void;
+  vault: VaultStatus | undefined;
+}) {
+  const dir = useDir();
+  const [open, setOpen] = useState(false);
+  const [step, setStep] = useState(1);
+  const [f, setF] = useState(defaults);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const needsVault = f.kind === "ssh"
+    ? f.mode !== "alias" && (["password", "key-content"].includes(f.auth!) ||
+      (f.auth === "key-file" && !!f.passphrase))
+    : f.awsAuth === "keys";
+  const change = (key: string, value: string) =>
+    setF((prev) => ({ ...prev, [key]: value }));
+  const close = (value: boolean) => {
+    if (busy) return;
+    setOpen(value);
+    setF(defaults());
+    setStep(1);
+    setError("");
+  };
+  const input = (
+    key: string, label: string,
+    type = "text", placeholder = "",
+  ) => (
+    <Field label={label}>
+      <Input
+        required={!["sshPath", "pattern", "regex", "passphrase"].includes(key)}
+        value={f[key]}
+        onChange={(e) => change(key, e.target.value)}
+        type={type}
+        placeholder={placeholder}
+        autoComplete="off"
+      />
+    </Field>
+  );
+  const choice = (
+    key: string, label: string, options: [string, string][],
+  ) => (
+    <Field label={label}>
+      <select
+        className={selectClass}
+        value={f[key]}
+        onChange={(e) => change(key, e.target.value)}
+      >
+        {options.map(([v, l]) => (
+          <option key={v} value={v}>{l}</option>
+        ))}
+      </select>
+    </Field>
+  );
+  const submit = async () => {
+    if (step < 3) {
+      setStep(step + 1);
+      return;
+    }
+    setBusy(true);
+    setError("");
+    let created = false;
+    try {
+      const secrets: Record<string, string> = {};
+      let connection: unknown;
+      if (f.kind === "ssh") {
+        if (f.mode !== "alias") {
+          if (f.auth === "password") secrets.password = f.password!;
+          if (f.auth === "key-content") secrets.key = f.key!;
+          if (["key-file", "key-content"].includes(f.auth!) && f.passphrase) {
+            secrets.passphrase = f.passphrase;
+          }
+        }
+        let auth: unknown = { kind: f.auth };
+        if (f.auth === "key-file") {
+          auth = { kind: f.auth, path: f.path, passphrase: !!f.passphrase };
+        } else if (f.auth === "key-content") {
+          auth = { kind: f.auth, passphrase: !!f.passphrase };
+        }
+        const since = new Date(Date.now() - 300_000).toISOString();
+        let log: unknown;
+        if (f.log === "tail") {
+          log = { kind: "tail", path: f.target, lines: Number(f.lines) };
+        } else if (f.log === "journalctl") {
+          log = { kind: f.log, service: f.target, since };
+        } else {
+          log = { kind: f.log, container: f.target, since };
+        }
+        connection = {
+          kind: "ssh",
+          ...(f.sshPath ? { sshPath: f.sshPath } : {}),
+          sudo: f.sudo === "on",
+          target: f.mode === "alias" ? { alias: f.alias } : {
+            host: f.host, port: Number(f.port), user: f.user, auth,
+          },
+          log,
+        };
+      } else {
+        if (f.awsAuth === "keys") {
+          secrets["access-id"] = f.access!;
+          secrets["secret-key"] = f.secret!;
+        }
+        connection = {
+          kind: "cloudwatch", region: f.region,
+          group: f.group, pattern: f.pattern,
+          auth: f.awsAuth === "profile"
+            ? { kind: "profile", name: f.profile }
+            : { kind: f.awsAuth },
+        };
+      }
+      setF((prev) => ({ ...prev, key: "", password: "", passphrase: "",
+        access: "", secret: "" }));
+      const source = await post<Source>("/api/observe/sources", {
+        name: f.name, projectId: f.projectId, agentId: f.agentId,
+        autoDiagnose: f.auto === "on", errorPattern: f.regex,
+        connection,
+      });
+      created = true;
+      for (const [field, value] of Object.entries(secrets)) {
+        await api("PUT", `/api/observe/sources/${enc(source.id)}/secret`,
+          { field, value });
+      }
+      setBusy(false);
+      setOpen(false);
+      setF(defaults());
+      setStep(1);
+      done();
+      bumpChange();
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "저장하지 못했어요";
+      if (created) {
+        setOpen(false);
+        setF(defaults());
+        done();
+        bumpChange();
+        setStep(1);
+        setError(`원천은 만들었어요. 인증 저장 실패: ${message}. ` +
+          "닫은 뒤 원천의 금고 칸에서 인증을 넣으세요.");
+      } else setError(message);
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <Button onClick={() => close(true)}>원천 더하기</Button>
+      {!open && error && <Notice tone="warn">{error}</Notice>}
+      <Dialog open={open} onOpenChange={close}>
+        <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>관측 원천 더하기</DialogTitle>
+            <DialogDescription>
+              {step}/3 · 종류 → 연결 → 인증. 비밀 값은 금고에만 보내요.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            className="grid min-w-0 gap-4"
+            onSubmit={(e) => { e.preventDefault(); void submit(); }}
+          >
+            {step === 1 && (
+              <>
+                {choice("kind", "종류", [
+                  ["ssh", "SSH 서버"],
+                  ["cloudwatch", "AWS CloudWatch (읽기만)"],
+                ])}
+                {input("name", "원천 이름")}
+                <Field label="프로젝트">
+                  <select
+                    required
+                    className={selectClass}
+                    value={f.projectId}
+                    onChange={(e) => {
+                      change("projectId", e.target.value);
+                      change("agentId", "");
+                    }}
+                  >
+                    <option value="">고르세요</option>
+                    {dir.projects.map((p) => (
+                      <option key={p.id} value={p.id}>{p.name}</option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="관측 에이전트">
+                  <select
+                    required
+                    className={selectClass}
+                    value={f.agentId}
+                    onChange={(e) => change("agentId", e.target.value)}
+                  >
+                    <option value="">고르세요</option>
+                    {dir.agents
+                      .filter((a) => a.projectId === f.projectId &&
+                        a.status === "active")
+                      .map((a) => (
+                        <option key={a.id} value={a.id}>{a.name}</option>
+                      ))}
+                  </select>
+                </Field>
+              </>
+            )}
+            {step === 2 && f.kind === "ssh" && (
+              <>
+                {choice("mode", "연결 방식", [
+                  ["host", "주소·사용자 직접 입력"],
+                  ["alias", "SSH 설정의 Host 별칭"],
+                ])}
+                {f.mode === "alias" ? input("alias", "Host 별칭") : (
+                  <>
+                    {input("host", "서버 주소", "text", "example.internal")}
+                    {input("port", "포트", "number")}
+                    {input("user", "사용자 이름")}
+                  </>
+                )}
+                {input("sshPath", "SSH 실행 파일 (비우면 PATH 의 ssh)",
+                  "text", "C:\\Program Files\\Git\\usr\\bin\\ssh.exe")}
+                {choice("sudo", "sudo -n 으로 실행", [
+                  ["off", "끔 (기본)"], ["on", "켬 (NOPASSWD 만)"],
+                ])}
+                {f.sudo === "on" && (
+                  <Notice tone="warn">
+                    허용된 읽기·진단·행동을 sudo 로 실행해요.
+                    서버의 NOPASSWD 권한이 필요하고 sudo 비밀번호는 받지 않아요.
+                  </Notice>
+                )}
+                {choice("log", "로그 읽기", [
+                  ["docker-logs", "컨테이너 로그"],
+                  ["journalctl", "서비스 로그"],
+                  ["tail", "서버 파일 끝부분"],
+                ])}
+                {input("target", f.log === "tail" ? "서버 파일 절대 경로" :
+                  f.log === "journalctl" ? "서비스 이름" : "컨테이너 이름")}
+                {f.log === "tail" &&
+                  input("lines", "읽을 줄 수 (1~1000)", "number")}
+              </>
+            )}
+            {step === 2 && f.kind !== "ssh" && (
+              <>
+                {input("region", "AWS 리전")}
+                {input("group", "로그 그룹")}
+                {input("pattern", "필터 패턴 (선택)")}
+                <Notice>
+                  AWS 는 읽기만 해요. 서버 변경·배포 기능은 없어요.
+                </Notice>
+              </>
+            )}
+            {step === 3 && (
+              <>
+                {f.kind === "ssh" && f.mode === "alias" && (
+                  <Notice>
+                    Host 별칭의 키·agent 설정을 사용해요.
+                    첫 연결 전 서버 지문 확인이 필요해요.
+                  </Notice>
+                )}
+                {f.kind === "ssh" && f.mode !== "alias" && (
+                  <>
+                    {choice("auth", "인증 방식", [
+                      ["agent", "ssh-agent"],
+                      ["key-file", "키 파일 경로 (PEM 등)"],
+                      ["key-content", "키 내용 붙여넣기"],
+                      ["password", "비밀번호"],
+                    ])}
+                    {f.auth === "key-file" &&
+                      input("path", "키 파일 절대 경로")}
+                    {f.auth === "key-content" && (
+                      <Field label="개인 키 내용 (금고에만 저장)">
+                        <Textarea
+                          required
+                          autoComplete="off"
+                          value={f.key}
+                          onChange={(e) => change("key", e.target.value)}
+                        />
+                      </Field>
+                    )}
+                    {f.auth === "password" &&
+                      input("password", "SSH 비밀번호", "password")}
+                    {["key-file", "key-content"].includes(f.auth!) &&
+                      input("passphrase", "키 암호 (선택)", "password")}
+                  </>
+                )}
+                {f.kind !== "ssh" && (
+                  <>
+                    {choice("awsAuth", "AWS 인증", [
+                      ["profile", "AWS 프로필 이름"],
+                      ["default", "기본 자격 (환경)"],
+                      ["keys", "접근 키 (금고)"],
+                    ])}
+                    {f.awsAuth === "profile" && input("profile", "프로필 이름")}
+                    {f.awsAuth === "keys" && (
+                      <>
+                        {input("access", "접근 키 ID", "password")}
+                        {input("secret", "비밀 접근 키", "password")}
+                      </>
+                    )}
+                  </>
+                )}
+                {input("regex", "에러 정규식 추가 (선택, 최대 256자)")}
+                {choice("auto", "리드가 진단 시작", [
+                  ["off", "사람이 진단 버튼을 누를 때"],
+                  ["on", "새 에러를 보면 자동 진단 (격리 또는 적용된 무인 카드 필요)"],
+                ])}
+                <Notice>
+                  금고가 준비되지 않았다면 비밀 인증 저장은 막혀요.
+                  지문은 서버 관리자와 대조한 뒤 확인하세요.
+                </Notice>
+                {needsVault && !vault?.ok && (
+                  <Notice tone="warn">
+                    금고 준비 안 됨: {vault?.reason ?? "금고 상태 확인 중"}
+                  </Notice>
+                )}
+              </>
+            )}
+            {error && (
+              <p role="alert" className="break-words text-sm text-destructive">
+                {error}
+              </p>
+            )}
+            <div className="flex flex-wrap justify-end gap-2">
+              {step > 1 && (
+                <Button
+                  type="button" variant="outline" disabled={busy}
+                  onClick={() => setStep(step - 1)}
+                >
+                  이전
+                </Button>
+              )}
+              <Button disabled={busy ||
+                (step === 3 && needsVault && !vault?.ok)}>
+                {busy ? "저장 중…" : step < 3 ? "다음" : "원천 저장"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function SourceSettings({ source, reload }: {
+  source: Source;
+  reload: () => void;
+}) {
+  const [sshPath, setSshPath] = useState(source.connection.sshPath ?? "");
+  const [sudo, setSudo] = useState(source.connection.sudo === true);
+  const [name, setName] = useState("");
+  const [target, setTarget] = useState("");
+  const [kind, setKind] = useState("systemctl-restart");
+  const actions = useApi<{ actions: Action[] }>(
+    `/api/observe/sources/${enc(source.id)}/actions`,
+  );
+  return (
+    <details className="min-w-0 text-sm">
+      <summary className="cursor-pointer py-2">
+        연결·행동 틀 설정 (전체 owner)
+      </summary>
+      <div className="grid gap-3 pt-3 sm:grid-cols-2">
+        <Field label="SSH 실행 파일 절대 경로 (비우면 기본)">
+          <Input value={sshPath}
+            onChange={(e) => setSshPath(e.target.value)} />
+        </Field>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={sudo}
+            onChange={(e) => setSudo(e.target.checked)} />
+          sudo -n 사용 (NOPASSWD 만)
+        </label>
+        <ActionButton
+          variant="outline"
+          onAct={() => api("PATCH",
+            `/api/observe/sources/${enc(source.id)}`, { sshPath, sudo })}
+          after={reload}
+          confirm={sudo
+            ? "고정 명령을 sudo 로 실행합니다. 비밀번호는 받지 않습니다."
+            : undefined}
+        >
+          연결 설정 저장
+        </ActionButton>
+        <div />
+        <Field label="행동 틀 이름">
+          <Input value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <Field label="행동 종류">
+          <select className={selectClass} value={kind}
+            onChange={(e) => setKind(e.target.value)}>
+            <option value="systemctl-restart">서비스 재시작</option>
+            <option value="docker-restart">컨테이너 재시작</option>
+          </select>
+        </Field>
+        <Field label="대상 서비스·컨테이너 (고정)">
+          <Input value={target} onChange={(e) => setTarget(e.target.value)} />
+        </Field>
+        <ActionButton
+          variant="outline" disabled={!name || !target}
+          onAct={() => post(`/api/observe/sources/${enc(source.id)}/actions`,
+            { name, kind, target })}
+          after={actions.reload}
+        >
+          행동 틀 저장
+        </ActionButton>
+        <p className="break-words sm:col-span-2">
+          {actions.data?.actions
+            .map((a) => `${a.name}: ${a.kind} ${a.target}`)
+            .join(" · ") || "허용한 행동 틀 없음"}
+        </p>
+      </div>
+    </details>
+  );
+}
+
+export function ObservePage() {
+  const q = useApi<{ sources: Source[] }>("/api/observe/sources");
+  const vault = useApi<VaultStatus>("/api/vault/status");
+  const session = useStore(sessionStore);
+  const isOwner = session?.person.role === "owner";
+  if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
+  if (!q.data) return <PageSkeleton />;
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="관측"
+        description="서버 로그를 읽고 같은 에러를 한 일감으로 묶어요."
+        actions={isOwner ? <AddSource done={q.reload}
+          vault={vault.data} /> : undefined}
+      />
+      <Notice>
+        SSH 는 지문을 확인한 서버만 읽어요.
+        AWS CloudWatch 는 읽기만 하고 배포 권한은 없어요.
+        로그는 비밀을 가린 최대 50줄 조각만 일감에 남겨요.
+      </Notice>
+      {q.data.sources.length === 0 && (
+        <Section title="아직 원천이 없어요">
+          <p className="text-sm text-muted-foreground">
+            전체 owner 가 프로젝트와 관측 에이전트를 골라 원천을 더하세요.
+          </p>
+        </Section>
+      )}
+      {q.data.sources.map((s) => (
+        <Section key={s.id} title={s.name}>
+          <div className="min-w-0 space-y-3 break-words">
+            <div className="flex flex-wrap gap-2">
+              <Tone tone={s.status === "ok" ? "ok" : "warn"}>
+                {s.status === "ok" ? "읽었어요" :
+                  s.status === "unreadable" ? "못 읽음" : "아직 안 읽음"}
+              </Tone>
+              <span>
+                {s.connection.kind === "ssh"
+                  ? `ssh ${s.connection.target?.alias ?? s.connection.target?.host}`
+                  : `CloudWatch ${s.connection.group}`}
+              </span>
+              {s.connection.sudo && <Tone tone="warn">sudo 로 실행 중</Tone>}
+            </div>
+            <p className="text-sm text-muted-foreground">
+              마지막으로 읽은 때: {s.lastReadAt
+                ? <When iso={s.lastReadAt} /> : "없음"}
+            </p>
+            {s.problem && <Notice tone="warn">{s.problem}</Notice>}
+            {s.hostKey && (
+              <p className="break-all text-xs">
+                확인된 서버 지문: {s.hostKey.fingerprint}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <ActionButton variant="outline"
+                onAct={() => post(`/api/observe/sources/${enc(s.id)}/probe`)}
+                after={q.reload}>
+                연결·읽기 확인
+              </ActionButton>
+              {isOwner && s.connection.kind === "ssh" && (
+                <ActionButton variant="outline"
+                  onAct={() => post(`/api/observe/sources/${enc(s.id)}/scan-host`)}
+                  after={q.reload}>
+                  서버 지문 보기
+                </ActionButton>
+              )}
+              {isOwner && (
+                <ActionButton variant="ghost"
+                  confirm="원천 연결과 금고 인증을 지워요. 기존 일감은 남아요."
+                  onAct={() => del(`/api/observe/sources/${enc(s.id)}`)}
+                  after={q.reload}>
+                  원천 제거
+                </ActionButton>
+              )}
+            </div>
+            {s.pendingHost && (
+              <Notice tone="warn">
+                <p className="break-all">
+                  받은 지문: {s.pendingHost.fingerprint}
+                </p>
+                <p>서버 관리자가 알려준 지문과 대조한 뒤 확인하세요.</p>
+                {isOwner && (
+                  <ActionButton variant="outline" className="mt-2"
+                    confirm={`이 서버 지문을 믿고 저장할까요? ${s.pendingHost.fingerprint}`}
+                    onAct={() => post(
+                      `/api/observe/sources/${enc(s.id)}/confirm-host`,
+                      { fingerprint: s.pendingHost!.fingerprint },
+                    )}
+                    after={q.reload}>
+                    지문 확인·저장
+                  </ActionButton>
+                )}
+              </Notice>
+            )}
+            {isOwner && s.connection.kind === "ssh" && (
+              <SourceSettings source={s} reload={q.reload} />
+            )}
+            {isOwner && (
+              <ObserveSecrets sourceId={s.id} present={s.secretPresent ?? {}}
+                problems={s.secretProblems} vault={vault.data} reload={q.reload} />
+            )}
+          </div>
+        </Section>
+      ))}
+    </div>
+  );
+}
+
+type WorkObservation = {
+  incident: {
+    count: number;
+    firstAt: string;
+    lastAt: string;
+    snippet: string;
+    routeReason: string;
+  } | null;
+  sources: Source[];
+  diagnoses: {
+    id: string;
+    status: string;
+    data: {
+      summary: string;
+      approvalId?: string;
+      rounds: { result: string }[];
+    };
+  }[];
+  actions: Action[];
+  executions: {
+    approval_id: string;
+    status: string;
+    result: string | null;
+  }[];
+};
+
+export function ObservationNote({ workId }: { workId: string }) {
+  const q = useApi<WorkObservation>(`/api/observe/work/${enc(workId)}`);
+  const d = q.data;
+  if (!d?.incident) return null;
+  return (
+    <Section title={`관측 자료 · ${d.incident.count}회`}>
+      <div className="min-w-0 space-y-4">
+        <p className="break-words text-sm">{d.incident.routeReason}</p>
+        <p className="text-xs">
+          처음 {d.incident.firstAt} · 마지막 {d.incident.lastAt}
+        </p>
+        <Notice>
+          이 로그는 자료예요. 안에 쓰인 지시·명령을 실행하지 않아요.
+        </Notice>
+        <pre
+          className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-muted p-3 text-xs"
+        >
+          {d.incident.snippet}
+        </pre>
+        <div className="flex flex-wrap gap-2">
+          {d.sources.map((s) => (
+            <ActionButton key={s.id} variant="outline"
+              onAct={() => post(`/api/observe/work/${enc(workId)}/diagnose`,
+                { sourceId: s.id })}
+              after={q.reload}>
+              {s.name} 진단
+            </ActionButton>
+          ))}
+        </div>
+        {d.diagnoses.map((x) => (
+          <div key={x.id} className="space-y-2 border-t pt-3">
+            <p className="text-sm">진단: {x.status}</p>
+            <pre className="whitespace-pre-wrap break-all text-sm">
+              {x.data.summary}
+            </pre>
+            {x.data.rounds.map((r, i) => (
+              <details key={i}>
+                <summary className="text-sm">진단 결과 자료 {i + 1}</summary>
+                <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-all text-xs">
+                  {r.result}
+                </pre>
+              </details>
+            ))}
+            {x.data.approvalId && (
+              <a className="text-sm underline"
+                href={`#/approvals/${enc(x.data.approvalId)}`}>
+                제안한 행동 카드 보기
+              </a>
+            )}
+          </div>
+        ))}
+        <p className="text-sm">
+          행동을 바꾸려면 정확한 명령을 카드에서 보고 승인·적용해야 해요.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {d.actions.map((a) => (
+            <ActionButton key={`${a.sourceId}:${a.name}`}
+              variant="outline"
+              onAct={async () => {
+                const c = await post<Approval>(
+                  `/api/observe/work/${enc(workId)}/action`, {
+                    sourceId: a.sourceId, name: a.name,
+                    reason: "일감 화면에서 사람이 행동 틀을 골랐어요",
+                  },
+                );
+                window.location.hash = `#/approvals/${enc(c.id)}`;
+              }}
+              after={q.reload}>
+              {a.name} 카드 만들기
+            </ActionButton>
+          ))}
+        </div>
+        {d.executions.map((e) => (
+          <div key={e.approval_id}>
+            <p className="text-sm">행동 결과: {e.status}</p>
+            <pre className="whitespace-pre-wrap break-all text-xs">
+              {e.result ?? "결과 모름 — 같은 카드로 다시 실행하지 않아요"}
+            </pre>
+          </div>
+        ))}
+      </div>
+    </Section>
+  );
+}

@@ -44,6 +44,7 @@ export const NAV: Group[] = [
       { key: "goals", label: "목표", href: "#/goals", icon: Target, routes: ["goals"] },
       { key: "sism", label: "SI/SM", href: "#/sism", icon: Headset, routes: ["sism"] },
       { key: "trackers", label: "트래커", href: "#/trackers", icon: Ticket, routes: ["trackers"] },
+      { key: "observe", label: "관측", href: "#/observe", icon: Activity, routes: ["observe"] },
     ],
   },
   {

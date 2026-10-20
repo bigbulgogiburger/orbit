@@ -17,6 +17,8 @@ import { lastDoctor, listLocations } from "../exec/index.ts";
 import { DEFAULT_TELEGRAM_API, listChannels } from "../gateway/store.ts";
 import { loadAgents, usesUnelevatedSandbox } from "../runner/agents.ts";
 import { childEnv } from "../runner/secrets.ts";
+import { runArgv } from "../runner/proc.ts";
+import { listSources } from "../observe/store.ts";
 import { listTrackers } from "../tracker/tracker.ts";
 import { VERSION } from "../version.ts";
 import { EXIT, type Io, parseArgs } from "./common.ts";
@@ -158,6 +160,20 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
     egress.push({ what: `트래커 ${t.display}(${t.kind})`, to, when: t.kind === "jira" ? `인증·서버 정보 확인 또는 일감을 가져올 때(${t.intervalMin}분마다, 읽기만)` : `일감을 가져올 때(${t.intervalMin}분마다)·댓글을 남길 때` });
   }
 
+  const sources = listSources(app);
+  const candidates = new Set<string>(["ssh", ...(process.platform === "win32" ? ["C:\\Windows\\System32\\OpenSSH\\ssh.exe", "C:\\Program Files\\Git\\usr\\bin\\ssh.exe"] : []), ...sources.flatMap((s) => s.connection.kind === "ssh" && s.connection.sshPath ? [s.connection.sshPath] : [])]);
+  for (const path of candidates) {
+    const found = which(path, childEnv(env));
+    if (found === null) continue;
+    const v = await runArgv(found, ["-V"], { cwd: home, env: childEnv(env), timeoutSec: 5, maxBytes: 2000 });
+    add("관측 SSH", found, v.exitCode === 0 ? "ok" : "warn", (v.stdout + v.stderr).replace(/[\r\n]+/g, " ").slice(0, 160));
+  }
+  for (const s of sources) {
+    const c = s.connection;
+    const to = c.kind === "ssh" ? `${"alias" in c.target ? `SSH 설정 별칭 ${c.target.alias}` : `${c.target.host}:${c.target.port}`} (사용자가 정한 곳만)` : `${c.region} 리전 logs (aws CLI, 사용자가 정한 곳만)`;
+    egress.push({ what: `관측 원천 ${s.name}`, to, when: c.kind === "ssh" ? "하트비트·연결 확인·진단, 바꾸기는 적용된 사람 카드가 있을 때 한 번" : "CloudWatch 로그 읽기·진단만 (배포·쓰기 없음)" });
+    add("관측", s.name, s.status === "unreadable" ? "warn" : "info", `${c.kind} · ${s.status}${s.problem ? ` · ${s.problem}` : ""}`);
+  }
   const vault = await app.vault.status();
   add("비밀 금고", "OS 금고", vault.ok ? "ok" : "warn", vault.ok ? `${vault.backend} · 사용 가능` : "사용 불가 — 환경변수 이름 방식(GitHub 은 gh 로그인)을 사용하세요");
 

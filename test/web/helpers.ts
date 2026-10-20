@@ -3,6 +3,7 @@
 // 정리: cleanup() 이 SSE·서버·DB 를 닫은 뒤 러너 도우미의 임시 폴더를 지운다(자기가 만든 폴더만).
 import http from "node:http";
 import { type App, makeApp } from "../../src/core/app.ts";
+import type { Vault } from "../../src/vault/index.ts";
 import { type Db, openDb } from "../../src/core/db.ts";
 import { bootstrap } from "../../src/daemon/daemon.ts";
 import { mintLoginToken } from "../../src/web/auth.ts";
@@ -36,10 +37,10 @@ export function clock(start = new Date()): Clock {
 }
 
 /** 메모리 DB 앱(모든 표를 만든 상태). home 을 안 주면 빈 임시 폴더. */
-export function memApp(o: { home?: string; now?: () => Date } = {}): App {
+export function memApp(o: { home?: string; now?: () => Date; vault?: Vault } = {}): App {
   const db = openDb(":memory:");
   dbs.push(db);
-  const app = makeApp({ home: o.home ?? tmp("orbit-web-home-"), db, now: o.now });
+  const app = makeApp({ home: o.home ?? tmp("orbit-web-home-"), db, now: o.now, vault: o.vault });
   bootstrap(app);
   return app;
 }

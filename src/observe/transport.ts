@@ -1,0 +1,168 @@
+import { createHash } from "node:crypto";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { App } from "../core/app.ts";
+import { OrbitError } from "../core/errors.ts";
+import { type ArgvResult, runArgv } from "../runner/proc.ts";
+import { childEnv, outputMasker } from "../runner/secrets.ts";
+import { bad, integer, remote, sourceLabel, word } from "./commands.ts";
+import { askpass, privateDirectory, protectKey, removePrivate } from "./credentials.ts";
+import { getSource, owner, saveSource } from "./store.ts";
+import type { CredentialSnapshot } from "./secrets.ts";
+import { maskJournal } from "./group.ts";
+import type { Source } from "./types.ts";
+
+export type Tool = (cli: string, args: string[], o: { cwd: string; env: Record<string, string>; timeoutSec: number; maxBytes: number }) => Promise<ArgvResult>;
+const tools = new WeakMap<App, Tool>();
+export const injectTool = (app: App, tool: Tool): void => { tools.set(app, tool); };
+const invoke = (app: App, cli: string, args: string[], env: Record<string, string>, cwd = app.home): Promise<ArgvResult> => (tools.get(app) ?? runArgv)(cli, args, { cwd, env, timeoutSec: 20, maxBytes: 256 * 1024 });
+const SECRET_ASSIGNMENT = new RegExp([
+  '((["\']?)(?:[a-z][a-z0-9_.-]*[_-])?',
+  '(?:password|passwd|secret(?:[_-]?access[_-]?key)?|',
+  '(?:session[_-]?|security[_-]?)?token|authorization|',
+  'api[_-]?key|private[_-]?key|passphrase)',
+  '\\2[^\\S\\r\\n]*[=:][^\\S\\r\\n]*)',
+  '(?:"(?:\\\\(?:[^\\r\\n]|(?=\\r?$))|[^"\\\\\\r\\n])*(?:"|(?=\\r?$))|',
+  '\'(?:\\\\(?:[^\\r\\n]|(?=\\r?$))|[^\'\\\\\\r\\n])*(?:\'|(?=\\r?$))|[^\\s,;}\\]]+)',
+].join(""), "gim");
+export function safeLog(raw: string, secrets: string[]): string {
+  const mask = outputMasker(secrets);
+  const edits: { value: string; replacement: string; start: number; end: number }[] = [];
+  const plain = raw
+    // A block ends at the first END or the next BEGIN, whichever comes first; anything but the matching END is unreadable.
+    .replace(/-----BEGIN ([A-Z ]*PRIVATE KEY)-----[\s\S]*?(?=-----END |-----BEGIN |$)(?:-----END ([^\r\n]*?)-----)?/g, (block, kind: string, end: string | undefined, start: number) => {
+      if (end !== kind) throw new OrbitError("HOLD", "개인 키 블록의 끝을 확인하지 못했어요 → 못 읽음");
+      edits.push({ value: block, replacement: "[가림: 개인 키]", start, end: start + block.length });
+      return " ".repeat(block.length);
+    });
+  for (const m of plain.matchAll(SECRET_ASSIGNMENT)) edits.push({ value: m[0],
+    replacement: `${mask(m[1]!)}[가림]`, start: m.index, end: m.index + m[0].length });
+  for (const m of raw.matchAll(/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g)) {
+    if (!edits.some(e => e.start <= m.index && e.end >= m.index + m[0].length)) {
+      edits.push({ value: m[0], replacement: "[가림: AWS 키]", start: m.index, end: m.index + m[0].length });
+    }
+  }
+  // Recognize grammar in the original, but mask complete credentials before
+  // applying those edits. A credential can itself contain assignment syntax.
+  let text = mask(raw);
+  for (const [value, replacement] of new Map(edits.map(e => [mask(e.value), e.replacement]))) {
+    if (value === "***" || text.trim() === "***") continue;
+    if (!text.includes(value)) throw new OrbitError("HOLD", "비밀 가림 경계가 겹쳐 안전하게 읽지 못했어요");
+    text = text.replaceAll(value, () => replacement);
+  }
+  return text
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, ""); // OBSERVE_REDACTION
+}
+function checked(r: ArgvResult, cli: string): ArgvResult {
+  if (!r.started) throw new OrbitError("HOLD", `못 읽음 — ${cli} CLI 필요`);
+  if (/bad permissions|UNPROTECTED PRIVATE KEY FILE/i.test(r.stderr)) throw new OrbitError("HOLD", "못 읽음 — 키 파일을 이 PC 의 다른 계정도 읽을 수 있어서 Windows ssh 가 거절했어요. 키 파일 권한을 내 계정만 읽게 바꾸거나, Git 의 ssh 를 고르세요.");
+  if (/sudo:.*(?:password is required|a password is required|no tty|terminal is required)/i.test(r.stderr)) throw new OrbitError("HOLD", "못 읽음 — sudo 비밀번호가 필요한 서버(NOPASSWD 만 지원)");
+  if (r.exitCode !== 0 || r.timedOut || r.truncated || r.note) throw new OrbitError("HOLD", "못 읽음 — 연결·권한·명령·출력 상한을 확인하세요"); // OBSERVE_FAIL_CLOSED
+  return r;
+}
+const sshOptions = ["-T", "-o", "StrictHostKeyChecking=yes", "-o", "ForwardAgent=no", "-o", "ForwardX11=no", "-o", "ClearAllForwardings=yes", "-o", "ConnectTimeout=10", "-o", "ConnectionAttempts=1", "-o", "NumberOfPasswordPrompts=1", "-o", "PermitLocalCommand=no", "-o", "ControlMaster=no", "-o", "ControlPath=none", "-o", "UpdateHostKeys=no"];
+export async function sshRead(app: App, s: Source, words: string[], credentials: CredentialSnapshot, acceptedExit: number[] = [0], beforeLaunch?: () => void): Promise<string> {
+  if (s.connection.kind !== "ssh") return bad();
+  if (!s.hostKey) throw new OrbitError("HOLD", "못 읽음 — 서버 지문을 먼저 확인하세요");
+  const t = s.connection.target;
+  const dir = await privateDirectory(app);
+  let pass: Awaited<ReturnType<typeof askpass>> | undefined;
+  try {
+    const values = credentials.values;
+    const env = childEnv(app.env);
+    // Socket is an authentication capability, intentionally scoped to this SSH invocation.
+    if (app.env.SSH_AUTH_SOCK) env.SSH_AUTH_SOCK = app.env.SSH_AUTH_SOCK;
+    const known = join(dir, "known_hosts");
+    await writeFile(known, `orbit-${s.id} ${s.hostKey.key}\n`, { mode: 0o600 });
+    const args = [...sshOptions, "-o", `UserKnownHostsFile=${known}`, "-o", "GlobalKnownHostsFile=none", "-o", `HostKeyAlias=orbit-${s.id}`];
+    let target: string;
+    if ("alias" in t) { args.push("-o", "BatchMode=yes"); target = word(t.alias); }
+    else {
+      args.push("-F", "none", "-p", String(t.port), "-l", t.user);
+      target = t.host;
+      const a = t.auth;
+      let passValue: string | null = null;
+      if (a.kind === "password") { passValue = credentials.fields.password!; args.push("-o", "PreferredAuthentications=password", "-o", "PubkeyAuthentication=no", "-o", "KbdInteractiveAuthentication=no"); }
+      if (a.kind === "key-file" || a.kind === "key-content") {
+        args.push("-o", "IdentitiesOnly=yes", "-o", "PreferredAuthentications=publickey");
+        let keyPath: string;
+        if (a.kind === "key-content") { const key = credentials.fields.key!; keyPath = join(dir, "identity"); await writeFile(keyPath, key, { mode: 0o600 }); await protectKey(app, keyPath, dir); }
+        else keyPath = a.path;
+        args.push("-i", keyPath);
+        if (a.passphrase) passValue = credentials.fields.passphrase!;
+      }
+      if (passValue !== null) {
+        beforeLaunch?.();
+        const version = checked(await invoke(app, s.connection.sshPath ?? "ssh", ["-V"], childEnv(app.env)), "ssh");
+        const m = /OpenSSH(?:_for_Windows)?[_ ](\d+)\.(\d+)/.exec(version.stdout + version.stderr);
+        if (!m || Number(m[1]) < 8 || (Number(m[1]) === 8 && Number(m[2]) < 4)) throw new OrbitError("HOLD", "못 읽음 — SSH_ASKPASS_REQUIRE 지원 OpenSSH 8.4 이상이 필요해요");
+        pass = await askpass(app, dir, passValue);
+        Object.assign(env, pass.env);
+        args.push("-o", "BatchMode=no");
+      } else args.push("-o", "BatchMode=yes", "-o", "PasswordAuthentication=no", "-o", "KbdInteractiveAuthentication=no");
+    }
+    args.push("--", target, remote(s.connection.sudo ? ["sudo", "-n", ...words] : words));
+    beforeLaunch?.();
+    const r = await invoke(app, s.connection.sshPath ?? "ssh", args, env, dir);
+    // systemctl status uses 3 for a stopped service; that is diagnostic data, not an unreadable source.
+    checked(acceptedExit.includes(Number(r.exitCode)) ? { ...r, exitCode: 0 } : r, "ssh");
+    const output = r.stdout + (r.stderr ? `\n${r.stderr}` : "");
+    return words[0] === "journalctl" ? maskJournal(output, s => safeLog(s, values)) : safeLog(output, values);
+  } finally {
+    await pass?.close();
+    await removePrivate(app, dir, s.projectId);
+  }
+}
+export async function scanHost(app: App, id: string, personId: string): Promise<Source> {
+  owner(app, personId);
+  const s = getSource(app, id);
+  if (s.connection.kind !== "ssh") return bad();
+  const t = s.connection.target;
+  let host: string; let port: number;
+  if ("alias" in t) {
+    const r = checked(await invoke(app, s.connection.sshPath ?? "ssh", ["-G", "-o", "PermitLocalCommand=no", "--", t.alias], childEnv(app.env)), "ssh");
+    host = word(/^hostname (.+)$/m.exec(r.stdout)?.[1], /^[A-Za-z0-9][A-Za-z0-9.:-]{0,252}$/);
+    port = integer(Number(/^port (\d+)$/m.exec(r.stdout)?.[1]), 1, 65535);
+  } else { host = t.host; port = t.port; }
+  const r = checked(await invoke(app, "ssh-keyscan", ["-T", "10", "-p", String(port), "-t", "ed25519", "--", host], childEnv(app.env)), "ssh-keyscan");
+  const keys = [...new Set(r.stdout.split(/\r?\n/).filter((l) => !l.startsWith("#") && l.trim()).map((l) => l.trim().split(/\s+/).slice(1).join(" ")))];
+  if (keys.length !== 1 || !/^ssh-ed25519 [A-Za-z0-9+/]+={0,2}$/.test(keys[0] ?? "")) throw new OrbitError("HOLD", "서버 지문을 하나로 확인하지 못했다");
+  const key = keys[0]!;
+  const fingerprint = `SHA256:${createHash("sha256").update(Buffer.from(key.split(" ")[1]!, "base64")).digest("base64").replace(/=+$/, "")}`;
+  const fresh = getSource(app, id);
+  fresh.pendingHost = { key, fingerprint }; saveSource(app, fresh); return fresh;
+}
+export function confirmHost(app: App, id: string, fingerprint: unknown, personId: string): Source {
+  owner(app, personId);
+  const s = getSource(app, id);
+  if (!s.pendingHost || fingerprint !== s.pendingHost.fingerprint) throw new OrbitError("CONFLICT", "화면에서 본 서버 지문과 다르다");
+  s.hostKey = s.pendingHost; s.pendingHost = null; saveSource(app, s); return s;
+}
+export async function cloudRead(app: App, s: Source, credentials: CredentialSnapshot, o: { pattern?: string; start?: number; end?: number; token?: string } = {}, beforeLaunch?: () => void): Promise<{ events: { eventId: string; message: string; timestamp: number }[]; nextToken?: string }> {
+  const c = s.connection;
+  if (c.kind !== "cloudwatch") return bad();
+  const env = childEnv(app.env);
+  // Prevent shared credential/config overrides and service endpoint injection. Only the explicit default mode inherits credentials.
+  const values = credentials.values;
+  if (c.auth.kind === "default") Object.assign(env, credentials.defaults);
+  if (c.auth.kind === "keys") {
+    env.AWS_ACCESS_KEY_ID = credentials.fields["access-id"]!; env.AWS_SECRET_ACCESS_KEY = credentials.fields["secret-key"]!;
+  }
+  const args = ["logs", "filter-log-events", "--region", c.region, "--log-group-name", c.group, "--filter-pattern", o.pattern ?? c.pattern, "--start-time", String(o.start ?? Date.parse(s.cursor.since)), "--end-time", String(o.end ?? app.now().getTime()), "--limit", "1000", "--no-paginate", "--output", "json", "--no-cli-pager"];
+  if (c.auth.kind === "profile") args.push("--profile", c.auth.name);
+  if (o.token) { if (o.token.length > 8192 || /[\u0000-\u001f]/.test(o.token)) return bad(); args.push("--next-token", o.token); }
+  beforeLaunch?.();
+  const r = checked(await invoke(app, "aws", args, env), "aws");
+  let v: unknown;
+  try { v = JSON.parse(r.stdout); } catch { throw new OrbitError("HOLD", "못 읽음 — CloudWatch 응답이 온전하지 않다"); }
+  if (!v || typeof v !== "object" || !Array.isArray((v as { events?: unknown }).events)) throw new OrbitError("HOLD", "못 읽음 — CloudWatch events 가 없다");
+  const data = v as { events: unknown[]; nextToken?: unknown };
+  if (data.events.length > 1000 || (data.nextToken !== undefined && (typeof data.nextToken !== "string" || data.nextToken.length > 8192 || /[\u0000-\u001f]/.test(data.nextToken)))) return bad();
+  const events = data.events.map((e) => {
+    const x = e as Record<string, unknown>;
+    if (!x || typeof x.message !== "string" || typeof x.eventId !== "string" || !Number.isSafeInteger(x.timestamp) || Number(x.timestamp) < 0) return bad();
+    return { eventId: x.eventId, message: safeLog(x.message, values), timestamp: Number(x.timestamp) };
+  });
+  return { events, ...(data.nextToken ? { nextToken: data.nextToken as string } : {}) };
+}
+export { sourceLabel };

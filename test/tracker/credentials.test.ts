@@ -6,7 +6,7 @@ import { addPerson, addRepo, setMember } from "../../src/org/projects.ts";
 import { main } from "../../src/cli/main.ts";
 import { trackerSecretCommand } from "../../src/cli/tracker.ts";
 import { createMemoryVault, type Vault } from "../../src/vault/index.ts";
-import { clearTrackerSecret, secretRef, setTrackerSecret } from "../../src/tracker/secrets.ts";
+import { clearTrackerSecret, secretRef, setTrackerSecret, trackerSecretPresence } from "../../src/tracker/secrets.ts";
 import { addTracker, commentOnWork, ensureTracker, getTracker, listTrackers, probeGithubTracker, probeJiraTracker, probeTracker, removeTracker, syncTracker } from "../../src/tracker/tracker.ts";
 import { call, cleanup, client, login, memApp, serve } from "../web/helpers.ts";
 import { type Mock, dumpDb, fakeGh, gitlabMock, project, trackerApp } from "./helpers.ts";
@@ -195,6 +195,32 @@ test("fail-closed: status false 이면 성공하는 set 구현이어도 ref·감
   assert.equal(writes, 0);
   assert.equal(getTracker(app, t.id).tokenPresent, false);
   noSecrets(dumpDb(app));
+});
+
+test("금고 조회 실패는 '없음'이 아니라 '확인 불가'(null) — 칸마다 따로, 응답에 값·예외 원문 없음", async () => {
+  const app = memApp(); app.vault = createMemoryVault();
+  const p = project(app);
+  const owner = addPerson(app, { name: "전체 주인" }, "test");
+  const ws = await serve(app), session = await login(app, ws, owner.id), c = client(ws, session);
+  const t = addTracker(app, { projectId: p, kind: "jira", auth: "token", baseUrl: "http://127.0.0.1:1", projectKey: "EX" }, "test");
+  await setTrackerSecret(app, t.id, "token", TOKEN, "test");
+  await setTrackerSecret(app, t.id, "email", EMAIL, "test");
+  const working = app.vault;
+  app.vault = { ...working, get: async (ref) => { if (ref === secretRef(t.id, "email")) throw Error(`${EMAIL} C:/private/vault/path`); return working.get(ref); } };
+  const partial = await trackerSecretPresence(app, getTracker(app, t.id));
+  assert.equal(partial.tokenPresent, true);
+  assert.equal(partial.emailPresent, null);
+  app.vault = { ...working, get: async () => { throw Error(`${TOKEN} C:/private/vault/path`); } };
+  const r = await c.get(`/api/trackers/${t.id}`);
+  assert.equal(r.status, 200, r.text);
+  const got = r.json as { tokenPresent: unknown; emailPresent: unknown };
+  assert.equal(got.tokenPresent, null);
+  assert.equal(got.emailPresent, null);
+  const list = await c.get(`/api/trackers?projectId=${p}`);
+  assert.equal((list.json as { trackers: { id: string; tokenPresent: unknown }[] }).trackers.find((x) => x.id === t.id)?.tokenPresent, null);
+  noSecrets(r.text + list.text);
+  assert.equal((r.text + list.text).includes("private/vault"), false);
+  app.vault = working;
 });
 
 test("CLI: 비밀 값 argv 거절에서 원문을 되찍지 않고 --auth token 이 별도 인증을 만든다", async () => {
