@@ -496,11 +496,16 @@ export async function readTrackerAuth(app: App, t: Tracker): Promise<TrackerAuth
     const token = t.auth === "token" ? await storedSecret(app, t.id, "token") : t.tokenEnv === null ? null : readSecret(t.tokenEnv, app.env);
     if (token !== null) values.push(token, encodeURIComponent(token));
     if (t.kind === "jira") {
-      if (email === null) return { ok: false, values, message: "Jira 이메일 환경변수가 비어 있다 — 데몬을 띄운 셸에 넣어 주세요" };
-      if (token === null) return { ok: false, values, message: "Jira API 토큰 환경변수가 비어 있다 — 데몬을 띄운 셸에 넣어 주세요" };
+      // 금고 방식에는 환경변수가 없다 — 사람이 셸을 고치러 가지 않게, 넣는 곳을 그대로 알려 준다(ORB-122).
+      const vault = t.auth === "token";
+      const missing = (what: string, field: "email" | "token"): string => vault
+        ? `금고에 Jira ${what}이 없다 — 트래커 화면의 비밀 칸이나 orbit tracker secret set ${t.id} --field ${field} 로 넣어 주세요`
+        : `Jira ${what} 환경변수가 비어 있다 — 데몬을 띄운 셸에 넣어 주세요`;
+      if (email === null) return { ok: false, values, message: missing("이메일", "email") };
+      if (token === null) return { ok: false, values, message: missing("API 토큰", "token") };
       values.push(Buffer.from(`${email}:${token}`).toString("base64"));
       if (email.length > 320 || !/^[^\s@:]+@[^\s@:]+\.[^\s@:]+$/.test(email) || token.length < 4 || token.length > 16_384 || /\s/.test(token))
-        return { ok: false, values, message: "Jira 이메일·API 토큰 환경변수 값의 형식을 확인하세요" };
+        return { ok: false, values, message: vault ? "금고에 든 Jira 이메일·API 토큰 값의 형식을 확인하세요 — 트래커 화면에서 다시 넣어 주세요" : "Jira 이메일·API 토큰 환경변수 값의 형식을 확인하세요" };
       return { ok: true, values, token, auth: { email, token } };
     }
     if (t.auth === "token" && token === null) return { ok: false, values, message: "금고에 토큰이 없다 — 비밀 값을 먼저 넣어 주세요" };
