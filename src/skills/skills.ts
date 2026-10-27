@@ -171,12 +171,17 @@ function packageApprovalBody(lines: string[], pack: SkillPackage): string {
     ...(metadata ? [`metadata: ${clip(Object.entries(metadata).map(([k, v]) => `${k}=${v}`).join(", "))}`] : []),
     "", "── 모든 파일 · 경로 | 바이트 | sha256 앞 12자 ──"].join("\n");
   const tail = [...(hasScripts ? ["실행 코드: Orbit 은 실행하지 않습니다"] : []), "", "── SKILL.md 미리보기 ──"].join("\n");
-  // 규격상 긴 경로 31개도 정상이다 — 미리보기 몫(1000자)을 남기고 목록이 넘치면 실행 코드부터 싣고 나머지는 개수로 알린다.
+  // 규격상 긴 경로 31개도 정상이다 — 미리보기 몫(1000자)을 남기고 목록이 넘치면 개수로 알린다.
+  // 숨겨도 되는 건 주입·실행 어느 쪽도 아닌 파일뿐이다. SKILL.md·실행 코드·참고 글(두뇌 자료) 이름이 다 안 들어가면 카드를 만들지 않는다(ORB-138).
   const line = (f: SkillFile): string => `${f.path} | ${f.size}B | ${f.sha256.slice(7, 19)}${f.role === "code" ? " | 실행 코드" : ""}`;
+  const mustShow = (f: SkillFile): boolean => f.role === "skill" || f.role === "code" || f.role === "reference";
   let room = 7000 - head.length - tail.length - 120;
   const shown = new Set<SkillFile>();
-  for (const f of [...pack.files.filter((f) => f.role === "code"), ...pack.files.filter((f) => f.role !== "code")]) {
-    if (line(f).length + 1 > room) continue;
+  for (const f of [...pack.files.filter(mustShow), ...pack.files.filter((f) => !mustShow(f))]) {
+    if (line(f).length + 1 > room) {
+      if (mustShow(f)) throw new OrbitError("BAD_INPUT", "SKILL.md·실행 코드·참고 글 경로가 길어 승인 카드에 모두 보일 수 없다 — 경로를 줄이세요");
+      continue;
+    }
     shown.add(f); room -= line(f).length + 1;
   }
   const hidden = pack.files.length - shown.size;

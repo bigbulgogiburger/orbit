@@ -13,6 +13,7 @@ import { addPerson, createProject } from "../../src/org/projects.ts";
 import { ensureRuns } from "../../src/org/runs.ts";
 import { ensureOrg } from "../../src/org/schema.ts";
 import { activePath, extractSkillMd, getSkill, listSkills, parseSkillMd, proposeSkill, proposedPath, retireSkill, revertSkill, sha, skillPackage, skillsContext } from "../../src/skills/skills.ts";
+import { OrbitError } from "../../src/core/errors.ts";
 import { throwsCode } from "../org/helpers.ts";
 import { cleanupAll, tmp } from "../runner/helpers.ts";
 
@@ -324,6 +325,20 @@ test("자료 주입은 전문·전체 목록·references 만, 코드·양식 본
   assert.ok(long.approval.body.length <= 8000);
   assert.ok(long.approval.body.includes(deep[30]!.path)); assert.match(long.approval.body, /…외 \d+개 파일 — 전체 목록·바이트는 스킬 화면에서/);
   assert.match(long.approval.body, /── SKILL\.md 미리보기 ──\n---\nname: spec-deep/);
+  // ORB-138: 숨길 수 있는 건 주입·실행 아닌 파일뿐 — 긴 참고 글 10개 + 긴 기타 20개면 참고 글은 모두 보이고 기타만 개수로.
+  // 기타 파일은 경로 순서로 앞서고(a…) 참고 글(z…)과 길이가 같다 — 우선순위가 없으면 기타가 자리를 먼저 차지한다.
+  const cut = (s: string) => s.slice(0, 64);
+  const refs = Array.from({ length: 10 }, (_, i) => ({ path: `${cut(`z${seg(i)}`)}/${seg(i)}/${seg(i)}/${cut(seg(i)).slice(0, 61)}.md`, content: `참고 ${i}\n` }));
+  const others = Array.from({ length: 20 }, (_, i) => ({ path: `${cut(`a${seg(i)}`)}/${seg(i)}/${seg(i)}/${cut(seg(i)).slice(0, 61)}.dat`.slice(0, 259), content: `기타 ${i}\n` }));
+  const mixed = proposeSkill(app, { scope: "project", projectId: a, files: [{ path: "SKILL.md", content: "---\nname: spec-mixed\ndescription: 섞인 꾸러미\n---\n본문\n" }, ...refs, ...others] }, "test");
+  for (const f of refs) assert.ok(mixed.approval.body.includes(f.path), f.path);
+  assert.match(mixed.approval.body, /…외 \d+개 파일/);
+  // 주입될 참고 글 이름이 다 안 들어가면 카드를 만들지 않고, 스킬 줄·제안 폴더도 남기지 않는다.
+  const before = listSkills(app, {}).length;
+  const allRefs = Array.from({ length: 31 }, (_, i) => ({ path: `${seg(i)}/${seg(i)}/${seg(i)}/ref${i}.md`, content: `참고 ${i}\n` }));
+  assert.throws(() => proposeSkill(app, { scope: "project", projectId: a, files: [{ path: "SKILL.md", content: "---\nname: spec-hidden\ndescription: 숨김\n---\n본문\n" }, ...allRefs] }, "test"), (e: unknown) => e instanceof OrbitError && e.code === "BAD_INPUT" && /경로를 줄이세요/.test(e.message));
+  assert.equal(listSkills(app, {}).length, before);
+  assert.deepEqual(readdirSync(join(app.home, "skills", "_proposed")).filter((n) => !listSkills(app, {}).some((s) => s.id === n)), []);
   // Codex 2차: 한 글자 이름(규격 1자)도 질의 낱말과 같으면 본문이 붙는다.
   decide(app, proposeSkill(app, { scope: "project", projectId: a, text: "---\nname: x\ndescription: 한 글자 스킬\n---\nONE_CHAR_BODY\n" }, "test").approval.id, owner);
   assert.match(ctx(app, a, "x"), /ONE_CHAR_BODY/);
