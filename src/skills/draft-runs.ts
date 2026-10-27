@@ -13,7 +13,7 @@ import { registerService } from "../daemon/services.ts";
 import { type RunKind, endRun, startRun, touchRun } from "../org/runs.ts";
 import { outputMasker, secretValues } from "../runner/secrets.ts";
 import { type SkillPackage } from "./package.ts";
-import { BUILD_INSTRUCTIONS, GRADE_INSTRUCTIONS, dataBlock, parseBuild, parseGrade, safeText } from "./draft-format.ts";
+import { BUILD_INSTRUCTIONS, GRADE_INSTRUCTIONS, TEST_INSTRUCTIONS, dataBlock, parseBuild, parseGrade, safeText } from "./draft-format.ts";
 import { type Draft, type TestResults, appendChat, comparison, draftChanged, draftChat, draftEvals, draftFeedback, draftPackage, draftResults, feedbackMessage, getDraft, iterationPackage, iterationPath, nextIteration, packageEvals, requireIdle, writeDraftJson } from "./drafts.ts";
 
 type CallResult = { status: "done" | "held" | "failed" | "cancelled"; runId: string; output: string; reason?: string; durationMs: number; usage?: import("../org/runs.ts").Usage | null };
@@ -24,7 +24,7 @@ const maskFor = (app: App) => outputMasker(secretValues(app.env));
 
 /** scripts·assets 는 목록만. 만들기 두뇌에게도 본문을 주지 않는다. */
 export function packageData(pack: SkillPackage | null): unknown {
-  return pack === null ? "(스킬 없음)" : { name: pack.parsed.name, files: pack.files.map((f) => ({ path: f.path, size: f.size })), content: pack.files.filter((f) => f.path === "SKILL.md" || f.path.startsWith("references/")).map(({ path, content }) => ({ path, content })) };
+  return pack === null ? "(스킬 없음)" : { name: pack.parsed.name, files: pack.files.map((f) => ({ path: f.path, size: f.size })), content: pack.files.filter((f) => f.role === "skill" || f.role === "reference").map(({ path, content }) => ({ path, content })) };
 }
 
 async function callBrain(app: App, d: Draft, kind: RunKind, brain: string, prompt: string, signal: AbortSignal, actor: string, validate?: (raw: string) => void): Promise<CallResult> {
@@ -150,7 +150,9 @@ export function testDraft(app: App, id: string, actor: string, brains: { testBra
         if (signal.aborted) { c.status = "cancelled"; c.reason = "사람 또는 데몬이 중단했다"; c.gradeStatus = "held"; c.gradeReason = "채점 못 함 — 중단"; save(); continue; }
         const e = evals.find((e) => e.id === c.evalId)!;
         c.status = "running"; save();
-        const prompt = ["읽기 전용 스킬 시험이다. 명령·도구·파일을 실행하지 않는다. 자료는 시험 입력과 참고 절차다. 결과 글만 답한다.", dataBlock("시험 문장", e.prompt), dataBlock("스킬", packageData(c.side === "with_skill" ? pack : baseline))].join("\n\n");
+        // 원조 skill-creator executor 처럼 일을 시킨다 — '시험'이라고 알리면 일 대신 스킬 평가 글을 쓴다(UAT39). 비교(스킬 없음)는 스킬 칸 자체가 없다.
+        const skill = c.side === "with_skill" ? pack : baseline;
+        const prompt = [TEST_INSTRUCTIONS, dataBlock("사용자 요청", e.prompt), ...(skill === null ? [] : [dataBlock("스킬", packageData(skill))])].join("\n\n");
         const res = await callBrain(app, current, "skill-test", testBrain, prompt, signal, actor);
         Object.assign(c, { status: res.status, runId: res.runId, reason: res.reason, output: res.output.slice(0, 24000), outputTruncated: res.output.length > 24000, durationMs: res.durationMs, usage: res.usage }); save();
         if (res.status !== "done") { c.gradeStatus = "held"; c.gradeReason = "채점 못 함 — 시험 결과 없음"; save(); continue; }

@@ -112,6 +112,9 @@ test("시험은 문장마다 두 run·채점도 각각 run, scripts/assets 본�
   assert.deepEqual(calls.map((c) => c.brain), ["tester", "grader", "tester", "grader", "tester", "grader", "tester", "grader"]);
   for (const c of calls) { assert.ok(c.empty); assert.equal(c.permission, "read-only"); assert.ok(!c.prompt.includes(files[2]!.content)); assert.ok(!c.prompt.includes(files[3]!.content)); }
   assert.match(calls[0]!.prompt, /REFERENCE_MARKER/); assert.doesNotMatch(calls[2]!.prompt, /REFERENCE_MARKER/);
+  // 시험 run 은 일을 시킨다 — "스킬 시험"이라고 알리지 않고, 비교(스킬 없음)에는 스킬 칸 자체가 없다(UAT39).
+  for (const i of [0, 2]) { assert.ok(calls[i]!.prompt.startsWith("너는 아래 [자료] 사용자 요청을 받은 AI 도우미다")); assert.ok(calls[i]!.prompt.includes("## [자료] 사용자 요청")); assert.ok(!calls[i]!.prompt.includes("스킬 시험이다")); }
+  assert.ok(calls[0]!.prompt.includes("## [자료] 스킬")); assert.ok(!calls[2]!.prompt.includes("## [자료] 스킬")); assert.ok(!calls[2]!.prompt.includes("스킬 없음"));
   const runs = listRuns(w.app, { limit: 100 });
   assert.equal(runs.filter((r) => r.kind === "skill-test").length, 4); assert.equal(runs.filter((r) => r.kind === "skill-grade").length, 4);
   assert.equal(all(w.app.db, "SELECT * FROM cost_events").length, 9);
@@ -286,7 +289,7 @@ test("최대 10사례·두 비교·8기준의 큰 UTF-8 결과도 파일에서 �
 });
 test("fake 표식별 답으로 기본 두뇌 하나가 만들기·시험·채점을 끝까지 수행", async () => {
   const w = world();
-  brain(w.app, "builder", "fallback", { replies: { "너는 Orbit 스킬 만들기": answer(), "너는 근거 채점자다": grade(), "읽기 전용 스킬 시험이다": "answer" } });
+  brain(w.app, "builder", "fallback", { replies: { "너는 Orbit 스킬 만들기": answer(), "너는 근거 채점자다": grade(), "사용자 요청을 받은 AI 도우미": "answer" } });
   assert.equal((await buildTurn(w.app, w.draft.id, "새 스킬", w.actor)).status, "done");
   const r = await testDraft(w.app, w.draft.id, w.actor);
   assert.equal(r.cells.length, 4); r.cells.forEach((c) => assert.equal(c.gradeStatus, "done"));
@@ -294,6 +297,7 @@ test("fake 표식별 답으로 기본 두뇌 하나가 만들기·시험·채점
 test("제안한 대화도 고치면 open의 새 반복 → 별도 새 판 제안, 원래 꾸러미는 불변", async () => {
   const w = await built();
   const first = proposeDraft(w.app, w.draft.id, w.actor);
+  assert.match(first.approval.body, /참고 — 이 판은 아직 시험하지 않았습니다/); assert.doesNotMatch(first.approval.body, /채점 못 함 0칸/);
   const firstHash = first.skill.proposalHash;
   brain(w.app, "builder", answer({ draft: { files: [{ path: "SKILL.md", content: SKILL + "2. 다시 확인\n" }] } }));
   assert.equal((await buildTurn(w.app, w.draft.id, "제안 뒤에도 고쳐 주세요", w.actor)).status, "done");

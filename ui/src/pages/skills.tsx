@@ -39,7 +39,7 @@ type Skill = {
 type Request = { status: "queued" | "running" | "done" | "held" | "failed"; reason: string | null; skillId: string | null; summaryRunId: string | null; trigger: string; attempts: number };
 type Candidate = { run: Run; request: Request | null };
 type Proposal = { skill: Skill; approval: { id: string }; reused: boolean };
-type SkillFile = { path: string; content: string; size: number; sha256: string };
+type SkillFile = { path: string; content: string; size: number; sha256: string; role: string };
 
 const STATUS: Record<SkillStatus, { label: string; sym: string; tone: "ok" | "info" | "muted" }> = {
   active: { label: "켜짐", sym: "●", tone: "ok" },
@@ -62,7 +62,7 @@ function SkillBody({ id }: { id: string }) {
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <Shimmer className="h-24" />;
   const file = q.data.files.find((f) => f.path === selected);
-  const script = file?.path.startsWith("scripts/") ?? false;
+  const script = file?.role === "code";
   return (
     <div className="space-y-2">
       {!q.data.hashOk && (
@@ -78,7 +78,7 @@ function SkillBody({ id }: { id: string }) {
                 <button type="button" onClick={() => setSelected(f.path)} aria-current={selected === f.path ? "true" : undefined} className={cn("w-full rounded-lg p-2 text-left text-xs break-all hover:bg-muted", selected === f.path && "bg-muted ring-1 ring-border")}>
                   <span className="font-mono">{f.path}</span>
                   <span className="ml-1 text-muted-foreground">{f.size}바이트</span>
-                  {f.path.startsWith("scripts/") && <Tone tone="warn" className="ml-1 h-5 px-1 text-[10px]">실행 코드</Tone>}
+                  {f.role === "code" && <Tone tone="warn" className="ml-1 h-5 px-1 text-[10px]">실행 코드</Tone>}
                 </button>
               </li>
             ))}

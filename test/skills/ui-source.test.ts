@@ -40,7 +40,7 @@ test("reject: 바뀜 막기를 뺀 사본·id 만 얼린 사본·지금 최신 i
 function bundlePreview(src: string): boolean {
   return /aria-label="스킬 파일 나무"/.test(src) && /q\.data\.files\.map/.test(src) && /setSelected\(f\.path\)/.test(src)
     && /files\.find\(\(f\) => f\.path === selected\)/.test(src) && /file\?\.content/.test(src)
-    && /f\.path\.startsWith\("scripts\/"\) && <Tone tone="warn"/.test(src) && /실행 코드 — Orbit 은 실행하지 않습니다/.test(src);
+    && /f\.role === "code" && <Tone tone="warn"/.test(src) && /실행 코드 — Orbit 은 실행하지 않습니다/.test(src);
 }
 
 test("스킬 상세는 파일 나무·선택 미리보기·scripts 경고 배지를 갖고 새 입력은 YAML 한 장이다", () => {
@@ -52,7 +52,7 @@ test("스킬 상세는 파일 나무·선택 미리보기·scripts 경고 배지
 
 test("reject: 파일 선택·미리보기·코드 경고를 뺀 화면 사본", () => {
   const src = read("ui/src/pages/skills.tsx");
-  for (const piece of ['aria-label="스킬 파일 나무"', 'setSelected(f.path)', 'file?.content', 'f.path.startsWith("scripts/") && <Tone tone="warn"', '실행 코드 — Orbit 은 실행하지 않습니다']) assert.equal(bundlePreview(src.replace(piece, "")), false, piece);
+  for (const piece of ['aria-label="스킬 파일 나무"', 'setSelected(f.path)', 'file?.content', 'f.role === "code" && <Tone tone="warn"', '실행 코드 — Orbit 은 실행하지 않습니다']) assert.equal(bundlePreview(src.replace(piece, "")), false, piece);
 });
 
 function draftUi(src: string): boolean {
