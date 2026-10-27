@@ -116,6 +116,8 @@ test("Jira migration: 4단계 기존 디스크 DB 의 행·자기 참조·외래
   run(a.db, "INSERT INTO tracker_probes (tracker_id, at, result) VALUES (?, ?, '{}')", t.id, a.now().toISOString());
   const oldWork = all(a.db, "SELECT * FROM work_items ORDER BY id");
   // 시험 사본만 4단계 스키마로 되돌린 뒤 닫고 연다. 실행 코드와 같은 연결 캐시를 빌려 통과하지 않게 한다.
+  // 되돌리기도 writable_schema 라 안전 모드(Node 24 기본)를 이 연결에서만 끈다 — 다시 연 연결은 openDb 가 켠다.
+  a.db.enableDefensive?.(false);
   a.db.exec(`PRAGMA writable_schema=ON;
     UPDATE sqlite_schema SET sql=replace(sql, '''github'',''gitlab'',''jira''', '''github'',''gitlab''') WHERE name IN ('trackers','work_items');
     PRAGMA writable_schema=RESET;

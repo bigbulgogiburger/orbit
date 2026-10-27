@@ -14,6 +14,8 @@ export const DB_FILE = "orbit.db";
 export function openDb(homeOrMemory: string): Db {
   const path = homeOrMemory === ":memory:" ? ":memory:" : (mkdirSync(homeOrMemory, { recursive: true, mode: 0o700 }), join(homeOrMemory, DB_FILE));
   const db = new DatabaseSync(path);
+  // 안전 모드(defensive)는 Node 24 부터 기본으로 켜진다 — 고를 수 있는 Node 에서는 같이 켜서 시작 상태를 하나로 둔다(migrate 가 돌려놓을 곳).
+  db.enableDefensive?.(true);
   if (path !== ":memory:") db.exec("PRAGMA journal_mode = WAL");
   db.exec("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL;");
   db.exec("CREATE TABLE IF NOT EXISTS schema_steps (module TEXT NOT NULL, step INTEGER NOT NULL, at TEXT NOT NULL, PRIMARY KEY (module, step))");
@@ -38,11 +40,28 @@ export function migrate(db: Db, module: string, steps: readonly string[]): void 
     const have = new Set((db.prepare("SELECT step FROM schema_steps WHERE module = ?").all(module) as { step: number }[]).map((r) => r.step));
     steps.forEach((sql, i) => {
       if (have.has(i + 1)) return;
-      db.exec(sql);
+      execStep(db, sql);
       db.prepare("INSERT INTO schema_steps (module, step, at) VALUES (?, ?, ?)").run(module, i + 1, new Date().toISOString());
     });
   });
   if (!nested) seen.add(module);
+}
+
+/**
+ * 안전 모드는 writable_schema 로 표 정의를 고치는 SQLite 공식 CHECK 완화 절차(tracker 5단계)를 막는다.
+ * 그 글자가 든 단계만 잠깐 끄고, 끝나면(실패해도) 다시 켠다. enableDefensive 가 없는 Node 는 원래 꺼져 있다.
+ */
+function execStep(db: Db, sql: string): void {
+  if (!/writable_schema/i.test(sql) || db.enableDefensive === undefined) {
+    db.exec(sql);
+    return;
+  }
+  db.enableDefensive(false);
+  try {
+    db.exec(sql);
+  } finally {
+    db.enableDefensive(true);
+  }
 }
 
 let depth = new WeakMap<Db, number>();
