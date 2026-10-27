@@ -1,4 +1,4 @@
-// 스킬 — "다시 쓸 만한 절차" 한 장(SKILL.md). 제안 → 승인 카드 → 적용되면 켜짐. 켜진 스킬만 두뇌 지시에 자료로 붙고, Orbit 은 본문을 실행하지 않는다.
+// 스킬 꾸러미 — SKILL.md + 참고 글·코드·양식. 제안 → 카드 적용 → 활성. 파일은 자료이며 실행하지 않는다.
 // 켜기는 이 화면에 없다 — 승인 카드 화면에서 답·적용한다(적용할 때 기준 판·제안 바이트를 다시 확인).
 import { useState } from "react";
 import { ArrowRight, Eye, EyeOff, Power, Sparkles, Undo2, Wand2 } from "lucide-react";
@@ -38,6 +38,7 @@ type Skill = {
 type Request = { status: "queued" | "running" | "done" | "held" | "failed"; reason: string | null; skillId: string | null; summaryRunId: string | null; trigger: string; attempts: number };
 type Candidate = { run: Run; request: Request | null };
 type Proposal = { skill: Skill; approval: { id: string }; reused: boolean };
+type SkillFile = { path: string; content: string; size: number; sha256: string };
 
 const STATUS: Record<SkillStatus, { label: string; sym: string; tone: "ok" | "info" | "muted" }> = {
   active: { label: "켜짐", sym: "●", tone: "ok" },
@@ -52,20 +53,42 @@ const REQUEST_TEXT: Record<Request["status"], { label: string; tone: "info" | "w
   held: { label: "막힘", tone: "warn" },
   failed: { label: "실패", tone: "bad" },
 };
-const TEMPLATE = '---json\n{"name":"my-skill","description":"한 줄 설명"}\n---\n1. 첫 단계\n2. 다음 단계\n';
+const TEMPLATE = '---\nname: my-skill\ndescription: 한 줄 설명\n---\n1. 첫 단계\n2. 다음 단계\n';
 
 function SkillBody({ id }: { id: string }) {
-  const q = useApi<{ text: string | null; hashOk: boolean }>(`/api/skills/${enc(id)}`);
+  const q = useApi<{ text: string | null; files: SkillFile[]; hashOk: boolean }>(`/api/skills/${enc(id)}`);
+  const [selected, setSelected] = useState("SKILL.md");
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <Shimmer className="h-24" />;
+  const file = q.data.files.find((f) => f.path === selected);
+  const script = file?.path.startsWith("scripts/") ?? false;
   return (
     <div className="space-y-2">
       {!q.data.hashOk && (
         <Notice tone="bad" icon={<span aria-hidden="true">!</span>}>
-          <b>파일이 기록된 해시와 달라요</b> — 누가 바깥에서 고쳤거나 없어요. 이 본문은 두뇌 지시에 붙지 않아요.
+          <b>꾸러미가 기록된 해시와 달라요</b> — 누가 바깥에서 고쳤거나 없어요. 이 본문은 두뇌 지시에 붙지 않아요.
         </Notice>
       )}
-      <pre className="max-h-96 overflow-auto rounded-xl bg-muted/60 p-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap break-words">{q.data.text ?? "(파일을 읽지 못했어요)"}</pre>
+      <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <nav aria-label="스킬 파일 나무" className="min-w-0">
+          <ul className="space-y-1">
+            {q.data.files.map((f) => (
+              <li key={f.path} style={{ paddingLeft: `${(f.path.split("/").length - 1) * 8}px` }}>
+                <button type="button" onClick={() => setSelected(f.path)} aria-current={selected === f.path ? "true" : undefined} className={cn("w-full rounded-lg p-2 text-left text-xs break-all hover:bg-muted", selected === f.path && "bg-muted ring-1 ring-border")}>
+                  <span className="font-mono">{f.path}</span>
+                  <span className="ml-1 text-muted-foreground">{f.size}바이트</span>
+                  {f.path.startsWith("scripts/") && <Tone tone="warn" className="ml-1 h-5 px-1 text-[10px]">실행 코드</Tone>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className="min-w-0 space-y-2" aria-label="선택한 파일 미리보기">
+          {script && <Notice tone="warn">실행 코드 — Orbit 은 실행하지 않습니다. 내용을 읽고 사용할지는 사람이 정해요.</Notice>}
+          {file && <p className="font-mono text-xs break-all">{file.path} · {file.sha256}</p>}
+          <pre className="max-h-96 overflow-auto rounded-xl bg-muted/60 p-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap break-words">{file?.content ?? "(파일을 읽지 못했어요)"}</pre>
+        </div>
+      </div>
     </div>
   );
 }
@@ -172,7 +195,7 @@ function ProposeForm({ readOnly, isOwner, onDone }: { readOnly: boolean; isOwner
   const scope = target === "global" ? "global" : "project";
   const size = new TextEncoder().encode(text).length;
   return (
-    <Section title="새 스킬 제안" description="머리말은 JSON(name·description), 그 아래가 절차. 제안만으로는 켜지지 않아요 — 승인 카드를 적용해야 켜져요.">
+    <Section title="새 스킬 제안" description="SKILL.md 한 장을 제안해요. 머리말은 YAML(name·description), 그 아래가 절차. 승인 카드를 적용해야 켜져요.">
       <div className="space-y-2.5">
         <NativeSelect value={target === "" ? projectId : target} onChange={(e) => setTarget(e.target.value)} aria-label="스킬 범위" className="w-full">
           {dir.projects.map((p) => (
@@ -277,7 +300,7 @@ export function SkillsPage() {
     <div className="space-y-6">
       <PageHeader
         title="스킬"
-        description="다시 쓸 만한 절차 한 장(SKILL.md)이에요. 켜진 스킬만 두뇌 지시에 자료로 붙고, Orbit 은 본문을 실행하지 않아요."
+        description="다시 쓸 만한 절차와 참고 글·코드·양식을 묶은 폴더예요. 켜진 스킬만 두뇌 지시에 자료로 붙고, Orbit 은 파일을 실행하지 않아요."
         actions={
           <NativeSelect value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="프로젝트로 거르기" className="max-w-[16rem]">
             <NativeSelectOption value="">모든 범위</NativeSelectOption>

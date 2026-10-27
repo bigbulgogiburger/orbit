@@ -1,21 +1,17 @@
-// 스킬(ORB-30, D-026) — "다시 쓸 만한 절차" 글 한 장(SKILL.md). 제안 → 승인 카드 → 적용되면 활성. Orbit 은 스킬 본문을 실행하지 않는다.
-//  · 원본은 파일: 활성·은퇴 판은 ORBIT_HOME/skills/<global | project/<projectId>>/<name>/<version>/SKILL.md, 제안은 격리 폴더 skills/_proposed/<id>.md.
-//  · 키 = (scope, projectId, name). baseHash = 제안 때 그 키의 활성 판 파일 바이트 sha256(없으면 null — "그 키의 활성 파일이 없음"이 기준).
-//    proposalHash = 제안 원문 바이트 sha256(카드 payload 에 묶여 사람이 본 것을 고정한다).
-//  · 적용 직전에 둘을 다시 본다 — 활성 판이 그대로인지(처음이면 여전히 없는지), 제안 파일이 사람이 본 바이트와 같은지. 하나라도 다르면 카드 만료.
-//  · 활성화는 제안 파일을 같은 바이트 그대로 옮긴다. 같은 이름의 옛 활성 판은 은퇴. 끄기(은퇴)·되돌리기(옛 판을 새 제안으로) 가능.
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+// 스킬 꾸러미(ORB-30·132, D-026). 제안 → 카드 적용 → 활성. 모든 파일은 자료이며 실행하지 않는다.
+// baseHash·proposalHash 는 꾸러미 전체를 묶는다. 한 장짜리 해시는 예전과 같다.
+import { rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { type Approval, type ApprovalOption, ensureApprovals, getApproval, issueApproval, registerApprovalKind } from "../approvals/approvals.ts";
 import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { afterCommit, all, migrate, one, run, tx } from "../core/db.ts";
-import { OrbitError, isId, oneOfValue, text } from "../core/errors.ts";
+import { OrbitError, isId, oneOfValue } from "../core/errors.ts";
 import { type ContextPart, registerContext } from "../core/hooks.ts";
 import { getPerson, getProject } from "../org/projects.ts";
-import { exclusiveWrite } from "../runner/fsx.ts";
-import { maskSecrets, secretValues } from "../runner/secrets.ts";
+import { SKILL_NAME, type SkillFile, type SkillPackage, checkedPath, diskExists, parseSkillPackage, readSkillPackage, writeSkillPackage } from "./package.ts";
+export { SKILL_NAME, MAX_SKILL_BYTES, sha, parseSkillMd, extractSkillMd } from "./package.ts";
+export type { ParsedSkill } from "./package.ts";
 
 export const SKILL_STATUSES = ["proposed", "active", "retired"] as const;
 export type SkillStatus = (typeof SKILL_STATUSES)[number];
@@ -40,8 +36,6 @@ export type Skill = {
   retiredAt: string | null;
 };
 
-export const SKILL_NAME = /^[a-z0-9-]{2,40}$/;
-export const MAX_SKILL_BYTES = 24 * 1024;
 export const SKILL_KIND = "skill-activate";
 
 export function ensureSkills(app: App): void {
@@ -80,26 +74,28 @@ const toSkill = (r: Record<string, unknown>): Skill => ({
 });
 
 const scopeKeyOf = (scope: SkillScope, projectId: string | null): string => (scope === "global" ? "global" : `project:${projectId}`);
-export const sha = (b: Buffer | string): string => `sha256:${createHash("sha256").update(b).digest("hex")}`;
 
 // ── 파일 ──
 
-const skillsRoot = (app: App): string => join(app.home, "skills");
+const skillsRoot = (app: App): string => checkedPath(app.home, join(app.home, "skills"));
 export const proposedPath = (app: App, id: string): string => {
   if (!isId(id)) throw new OrbitError("BAD_INPUT", "스킬 id 모양이 아니다");
-  return join(skillsRoot(app), "_proposed", `${id}.md`);
+  return checkedPath(skillsRoot(app), join(skillsRoot(app), "_proposed", id));
 };
+const legacyProposedPath = (app: App, id: string): string => `${proposedPath(app, id)}.md`;
 export function activePath(app: App, s: Pick<Skill, "scope" | "projectId" | "name" | "version">): string {
   if (!SKILL_NAME.test(s.name)) throw new OrbitError("BAD_INPUT", "스킬 이름 모양이 아니다");
+  if (s.scope !== "global" && s.scope !== "project") throw new OrbitError("BAD_INPUT", "스킬 범위 모양이 아니다");
+  if (!Number.isSafeInteger(s.version) || s.version < 1) throw new OrbitError("BAD_INPUT", "스킬 판 모양이 아니다");
   const scopeDir = s.scope === "global" ? ["global"] : ["project", String(s.projectId)];
   if (s.scope === "project" && !isId(s.projectId)) throw new OrbitError("BAD_INPUT", "프로젝트 id 모양이 아니다");
-  return join(skillsRoot(app), ...scopeDir, s.name, String(s.version), "SKILL.md");
+  return checkedPath(skillsRoot(app), join(skillsRoot(app), ...scopeDir, s.name, String(s.version), "SKILL.md"));
 }
 
-/** 파일 바이트의 해시(없거나 못 읽으면 null). */
-function fileHash(f: string): string | null {
+/** 꾸러미 해시(없거나 형식·링크·한도 검사를 통과하지 못하면 null). */
+function packageHash(app: App, path: string): string | null {
   try {
-    return sha(readFileSync(f));
+    return readSkillPackage(checkedPath(skillsRoot(app), path), app.env).hash;
   } catch {
     return null;
   }
@@ -107,61 +103,27 @@ function fileHash(f: string): string | null {
 
 /** 이 스킬 판의 파일 — 제안은 격리 폴더, 활성·은퇴는 판 폴더. 제안이 거둬진(은퇴) 것은 격리 폴더에 남아 있다. */
 export function skillFile(app: App, s: Skill): string {
-  return s.activatedAt === null ? proposedPath(app, s.id) : activePath(app, s);
+  return s.activatedAt === null ? (diskExists(proposedPath(app, s.id)) ? join(proposedPath(app, s.id), "SKILL.md") : legacyProposedPath(app, s.id)) : activePath(app, s);
 }
 
-/** 스킬 글과 그 바이트가 기록된 해시와 같은지. */
+function packagePath(app: App, s: Skill): string {
+  const f = skillFile(app, s);
+  return s.activatedAt === null && f.endsWith(`${s.id}.md`) ? f : dirname(f);
+}
+
+/** 화면·CLI 는 같은 검사를 거친 파일 목록과 글만 받는다. */
+export function skillPackage(app: App, s: Skill): { text: string | null; files: SkillFile[]; hashOk: boolean } {
+  try {
+    const p = readSkillPackage(checkedPath(skillsRoot(app), packagePath(app, s)), app.env);
+    return { text: p.files.find((f) => f.path === "SKILL.md")!.content, files: p.files, hashOk: p.hash === s.proposalHash };
+  } catch {
+    return { text: null, files: [], hashOk: false };
+  }
+}
+
 export function skillText(app: App, s: Skill): { text: string | null; hashOk: boolean } {
-  try {
-    const b = readFileSync(skillFile(app, s));
-    if (b.length > MAX_SKILL_BYTES * 2) return { text: null, hashOk: false };
-    return { text: b.toString("utf8"), hashOk: sha(b) === s.proposalHash };
-  } catch {
-    return { text: null, hashOk: false };
-  }
-}
-
-// ── SKILL.md 형식 ──
-
-export type ParsedSkill = { name: string; description: string; body: string };
-
-/**
- * SKILL.md 를 읽는다 — 머리말은 JSON 한 덩어리(`---json` 줄 ~ `---` 줄), 그 뒤가 본문. 두뇌 출력도 사람 글도 같은 규칙.
- * 이름 모양 · 모르는 키 · 빈 본문 · 제어·방향 문자 · 크기 · 비밀(토큰 모양·환경의 비밀 값)은 거절한다.
- */
-export function parseSkillMd(raw: string, env: NodeJS.ProcessEnv): ParsedSkill {
-  if (typeof raw !== "string") throw new OrbitError("BAD_INPUT", "SKILL.md 는 글이어야 한다");
-  const t = raw.replace(/\r\n/g, "\n");
-  if (Buffer.byteLength(t, "utf8") > MAX_SKILL_BYTES) throw new OrbitError("BAD_INPUT", `SKILL.md 는 ${MAX_SKILL_BYTES / 1024}KB 이하여야 한다`);
-  if (!t.startsWith("---json\n")) throw new OrbitError("BAD_INPUT", "SKILL.md 는 '---json' 줄(JSON 머리말)로 시작해야 한다");
-  const end = t.indexOf("\n---\n", 8);
-  const endAtEof = t.endsWith("\n---") ? t.length - 4 : -1;
-  const close = end >= 0 ? end : endAtEof;
-  if (close < 0) throw new OrbitError("BAD_INPUT", "머리말을 닫는 '---' 줄이 없다");
-  let head: unknown;
-  try {
-    head = JSON.parse(t.slice(8, close));
-  } catch {
-    throw new OrbitError("BAD_INPUT", "머리말이 JSON 이 아니다");
-  }
-  if (typeof head !== "object" || head === null || Array.isArray(head)) throw new OrbitError("BAD_INPUT", "머리말은 JSON 객체여야 한다");
-  const h = head as Record<string, unknown>;
-  for (const k of Object.keys(h)) if (k !== "name" && k !== "description") throw new OrbitError("BAD_INPUT", `머리말의 모르는 키: ${k}`);
-  if (typeof h.name !== "string" || !SKILL_NAME.test(h.name)) throw new OrbitError("BAD_INPUT", "스킬 이름은 영어 소문자·숫자·- 로 2~40자여야 한다");
-  const description = text(h.description, "스킬 설명", { max: 200 });
-  const body = text(t.slice(close + 5).trim(), "스킬 본문", { min: 1, max: MAX_SKILL_BYTES, multiline: true });
-  if (maskSecrets(t, secretValues(env)) !== t) throw new OrbitError("BAD_INPUT", "스킬 글에 비밀(토큰 모양·환경의 비밀 값)이 들어 있다 — 비밀은 스킬에 넣지 않는다");
-  return { name: h.name, description, body };
-}
-
-/** 두뇌 답에서 SKILL.md 부분만 — 줄 머리의 `---json` 부터 끝까지(감싼 ``` 울타리는 벗긴다). 없으면 그대로(파싱이 거절한다). */
-export function extractSkillMd(answer: string): string {
-  const t = answer.replace(/\r\n/g, "\n");
-  const i = t.startsWith("---json\n") ? 0 : t.indexOf("\n---json\n") + 1;
-  if (i <= 0 && !t.startsWith("---json\n")) return t;
-  let s = t.slice(i).trimEnd();
-  if (/\n`{3,}$/.test(s)) s = s.replace(/\n`{3,}$/, "");
-  return `${s}\n`;
+  const { text, hashOk } = skillPackage(app, s);
+  return { text, hashOk };
 }
 
 // ── 조회 ──
@@ -191,7 +153,7 @@ const activeOf = (app: App, scopeKey: string, name: string): Skill | null => {
 
 // ── 제안 ──
 
-export type ProposeInput = { text: unknown; scope: unknown; projectId?: unknown; sourceRunId?: string | null; revertOf?: string | null };
+export type ProposeInput = { text?: unknown; files?: unknown; scope: unknown; projectId?: unknown; sourceRunId?: string | null; revertOf?: string | null };
 export type Proposal = { skill: Skill; approval: Approval; reused: boolean };
 
 const OPTIONS: readonly ApprovalOption[] = [
@@ -199,6 +161,25 @@ const OPTIONS: readonly ApprovalOption[] = [
   { answer: "reject", label: "거절", effect: "거절로 기록합니다. 스킬은 켜지지 않습니다." },
   { answer: "hold", label: "보류", effect: "보류로만 기록합니다. 스킬은 켜지지 않습니다." },
 ];
+
+function packageApprovalBody(lines: string[], pack: SkillPackage): string {
+  const hasScripts = pack.files.some((f) => f.path.startsWith("scripts/"));
+  let body = [...lines, "", "── 모든 파일 · 경로 | 바이트 | sha256 앞 12자 ──", ...pack.files.map((f) => `${f.path} | ${f.size}B | ${f.sha256.slice(7, 19)}`),
+    ...(hasScripts ? ["scripts/: 실행 코드 — Orbit 은 실행하지 않습니다"] : []), "", "── SKILL.md 미리보기 ──"].join("\n");
+  const cut = "\n…(나머지는 스킬 화면에서 — 해시는 꾸러미 전체를 묶습니다)";
+  const main = pack.files.find((f) => f.path === "SKILL.md")!;
+  const append = (s: string, cap: number): void => {
+    const room = Math.max(0, Math.min(cap, 8000 - body.length - cut.length - 1));
+    if (room === 0) return;
+    body += `\n${s.slice(0, room)}`;
+    if (s.length > room && body.length + cut.length <= 8000) body += cut;
+  };
+  append(main.content, hasScripts ? 2000 : 3000);
+  for (const f of pack.files.filter((f) => f.path.startsWith("scripts/"))) {
+    append(`\n── ${f.path} · 실행 코드 — Orbit 은 실행하지 않습니다 ──\n${f.content}`, 8000);
+  }
+  return body;
+}
 
 /**
  * 스킬을 제안한다 — 격리 폴더에 원문을 쓰고(배타 생성), 표에 proposed 로 넣고, "스킬 켜기" 카드를 낸다. 효력은 카드가 적용돼야 생긴다.
@@ -213,31 +194,29 @@ export function proposeSkill(app: App, i: ProposeInput, actor: string): Proposal
     if (!isId(i.projectId)) throw new OrbitError("BAD_INPUT", "프로젝트 스킬은 프로젝트 id 가 있어야 한다");
     projectId = getProject(app, i.projectId).id;
   } else if (i.projectId !== undefined && i.projectId !== null && i.projectId !== "") throw new OrbitError("BAD_INPUT", "전체 스킬에는 프로젝트를 정하지 않는다");
-  if (typeof i.text !== "string") throw new OrbitError("BAD_INPUT", "SKILL.md 는 글이어야 한다");
-  const normalized = i.text.replace(/\r\n/g, "\n");
-  const parsed = parseSkillMd(normalized, app.env);
-  const bytes = Buffer.from(normalized, "utf8");
-  const proposalHash = sha(bytes);
+  const pack = parseSkillPackage(i, app.env);
+  const { parsed, hash: proposalHash } = pack;
   const scopeKey = scopeKeyOf(scope, projectId);
   const id = newId("skl", app.now());
   const file = proposedPath(app, id);
   // 격리 폴더에 먼저 쓴다(파일이 원본). 표에 못 넣으면 지운다.
-  if (!exclusiveWrite(file, normalized)) throw new OrbitError("CONFLICT", "같은 제안 파일이 이미 있다");
+  if (diskExists(legacyProposedPath(app, id))) throw new OrbitError("CONFLICT", "같은 제안 파일이 이미 있다");
+  writeSkillPackage(skillsRoot(app), file, pack);
   try {
     return tx(app.db, (): Proposal => {
       const cur = activeOf(app, scopeKey, parsed.name);
       let baseHash: string | null = null;
       if (cur !== null) {
-        baseHash = fileHash(activePath(app, cur));
-        if (baseHash === null) throw new OrbitError("UNAVAILABLE", `지금 켜진 판(v${cur.version})의 파일을 읽지 못했다 — 기준을 정할 수 없다`);
+        if (!skillPackage(app, cur).hashOk) throw new OrbitError("UNAVAILABLE", `지금 켜진 판(v${cur.version})의 꾸러미가 없거나 기록과 다르다 — 기준을 정할 수 없다`);
+        baseHash = cur.proposalHash;
         if (baseHash === proposalHash) throw new OrbitError("CONFLICT", `지금 켜진 v${cur.version} 과 같은 글이다`);
       }
       const same = one<Record<string, unknown>>(app.db, "SELECT * FROM skills WHERE scope_key = ? AND name = ? AND status = 'proposed' AND proposal_hash = ? AND base_hash IS ? ORDER BY version DESC LIMIT 1", scopeKey, parsed.name, proposalHash, baseHash);
       if (same !== undefined) {
         const s = toSkill(same);
         const a = s.approvalId === null ? null : getApproval(app, s.approvalId);
-        if (a !== null && (a.status === "open" || a.status === "answered")) {
-          rmSync(file, { force: true });
+        if (a !== null && (a.status === "open" || a.status === "answered") && skillPackage(app, s).hashOk) {
+          rmSync(checkedPath(skillsRoot(app), file), { recursive: true, force: true });
           return { skill: s, approval: a, reused: true };
         }
       }
@@ -252,25 +231,22 @@ export function proposeSkill(app: App, i: ProposeInput, actor: string): Proposal
       );
       const where = scope === "global" ? "전체(모든 프로젝트)" : `프로젝트 ${getProject(app, String(projectId)).name}`;
       const from = i.sourceRunId ? `run ${i.sourceRunId} 의 요약(두뇌가 쓴 글 — 자료일 뿐)` : i.revertOf ? `옛 판 되돌리기(${i.revertOf})` : "사람이 직접 씀";
-      const preview = normalized.length > 3000 ? `${normalized.slice(0, 3000)}\n…(나머지는 스킬 화면에서)` : normalized;
       const approval = issueApproval(app, {
         kind: SKILL_KIND,
         subjectKey: `skill:${id}`,
         projectId,
         title: `스킬 켜기: ${parsed.name} v${version}${scope === "global" ? " (전체)" : ""}`,
-        body: [
+        body: packageApprovalBody([
           `설명: ${parsed.description}`,
           `범위: ${where}`,
           cur === null ? "처음 만드는 스킬입니다(적용할 때 그 사이 같은 이름이 켜졌으면 만료)." : `지금 켜진 v${cur.version} 을 바꿉니다(적용할 때 v${cur.version} 파일이 그대로인지 다시 봅니다).`,
           `출처: ${from}`,
           `제안 해시: ${proposalHash}`,
           "켜면 이 범위의 두뇌 지시에 스킬 이름·설명이 붙고, 관련 있을 때 본문이 자료로 붙습니다. Orbit 은 스킬 본문을 실행하지 않습니다.",
-          "",
-          "── 제안 원문 ──",
-          preview,
-        ].join("\n"),
+        ], pack),
         options: OPTIONS,
-        payload: { skillId: id, name: parsed.name, scope, projectId, version, proposalHash, baseHash },
+        payload: { skillId: id, name: parsed.name, scope, projectId, version, proposalHash, baseHash,
+          description: parsed.description, files: pack.files.map(({ path, size }) => ({ path, size })) },
         createdBy: actor,
       });
       run(app.db, "UPDATE skills SET approval_id = ? WHERE id = ?", approval.id, id);
@@ -279,7 +255,7 @@ export function proposeSkill(app: App, i: ProposeInput, actor: string): Proposal
       return { skill: getSkill(app, id), approval, reused: false };
     });
   } catch (e) {
-    rmSync(file, { force: true });
+    rmSync(checkedPath(skillsRoot(app), file), { recursive: true, force: true });
     throw e;
   }
 }
@@ -305,9 +281,9 @@ export function retireSkill(app: App, id: string, actor: string, seenStatus: Ski
 export function revertSkill(app: App, id: string, actor: string): Proposal {
   const s = getSkill(app, id);
   if (s.status !== "retired" || s.activatedAt === null) throw new OrbitError("CONFLICT", "되돌릴 수 있는 것은 한때 켜졌다가 꺼진 판뿐이다");
-  const t = skillText(app, s);
+  const t = skillPackage(app, s);
   if (t.text === null || !t.hashOk) throw new OrbitError("HOLD", "옛 판 파일이 없거나 기록된 해시와 다르다 — 되돌리지 않는다");
-  return proposeSkill(app, { text: t.text, scope: s.scope, projectId: s.projectId, revertOf: s.id }, actor);
+  return proposeSkill(app, { files: t.files.map(({ path, content }) => ({ path, content })), scope: s.scope, projectId: s.projectId, revertOf: s.id }, actor);
 }
 
 // ── 승인 종류: 스킬 켜기 ──
@@ -336,28 +312,43 @@ function staleOf(app: App, a: Approval): string | null {
     if (cur !== null) return `그 사이 같은 이름의 스킬(v${cur.version})이 켜졌다`;
   } else {
     if (cur === null) return "기준으로 삼은 판이 꺼졌다";
-    if (fileHash(activePath(app, cur)) !== s.baseHash) return "기준으로 삼은 판의 파일이 바뀌었다";
+    if (!skillPackage(app, cur).hashOk || cur.proposalHash !== s.baseHash) return "기준으로 삼은 판의 파일이 바뀌었다";
   }
-  const target = activePath(app, s);
-  if (existsSync(target) && fileHash(target) !== s.proposalHash) return "같은 판 자리에 다른 파일이 있다";
-  if (fileHash(proposedPath(app, s.id)) !== s.proposalHash) return "제안 파일이 사람이 본 것과 다르다(바뀌었거나 없다)";
+  try {
+    const target = dirname(activePath(app, s));
+    if (diskExists(target) && packageHash(app, target) !== s.proposalHash) return "같은 판 자리에 다른 파일이 있다";
+  } catch {
+    return "같은 판 자리를 안전하게 읽을 수 없다(링크·정션·잘못된 경로)";
+  }
+  if (!skillPackage(app, s).hashOk) return "제안 파일이 사람이 본 것과 다르다(바뀌었거나 없다)";
   return null;
 }
 
 registerApprovalKind(SKILL_KIND, {
   label: "스킬 켜기",
   staleReason: staleOf,
+  // 카드 전문은 검토용이다. 결정 기억에는 승인 때 고정한 메타데이터만, 파일 내용은 남기지 않는다.
+  memoryText: (a) => [
+    `이름: ${a.payload.name}`,
+    `판: v${a.payload.version}`,
+    `범위: ${a.payload.scope === "global" ? "전체" : `프로젝트 ${a.payload.projectId}`}`,
+    `설명: ${a.payload.description ?? "(옛 카드에 기록 없음)"}`,
+    `꾸러미 해시: ${a.payload.proposalHash}`,
+    "파일 목록(바이트):",
+    ...(Array.isArray(a.payload.files) ? a.payload.files : []).map((f) => `${f.path} · ${f.size}바이트`),
+  ].join("\n"),
   // 켠 판을 끄거나 새 판으로 바꾸면(은퇴) 그 카드의 결정은 효력이 없다 — 결정 기억으로 옛 원문이 두뇌 지시에 붙지 않게.
   effectLive: (app, a) => getSkill(app, String(a.payload.skillId)).status === "active",
   apply: (app, a, actor) => {
     const s = getSkill(app, String(a.payload.skillId));
-    const src = proposedPath(app, s.id);
-    const bytes = readFileSync(src);
-    if (sha(bytes) !== s.proposalHash) throw new OrbitError("CONFLICT", "제안 파일이 바뀌었다");
-    const target = activePath(app, s);
-    mkdirSync(dirname(target), { recursive: true, mode: 0o700 });
-    if (!existsSync(target)) writeFileSync(target, bytes, { flag: "wx", mode: 0o600 });
-    else if (fileHash(target) !== s.proposalHash) throw new OrbitError("CONFLICT", "같은 판 자리에 다른 파일이 있다");
+    const stale = staleOf(app, a);
+    if (stale !== null) throw new OrbitError("CONFLICT", stale);
+    const src = packagePath(app, s);
+    const pack = readSkillPackage(checkedPath(skillsRoot(app), src), app.env);
+    if (pack.hash !== s.proposalHash) throw new OrbitError("CONFLICT", "제안 파일이 바뀌었다");
+    const target = dirname(activePath(app, s));
+    if (!diskExists(target)) writeSkillPackage(skillsRoot(app), target, pack);
+    else if (packageHash(app, target) !== s.proposalHash) throw new OrbitError("CONFLICT", "같은 판 자리에 다른 파일이 있다");
     const at = app.now().toISOString();
     const cur = activeOf(app, scopeKeyOf(s.scope, s.projectId), s.name);
     if (cur !== null) run(app.db, "UPDATE skills SET status = 'retired', retired_at = ? WHERE id = ? AND status = 'active'", at, cur.id);
@@ -365,7 +356,7 @@ registerApprovalKind(SKILL_KIND, {
     audit(app, actor, "skill.activate", s.id, { name: s.name, version: s.version, retired: cur?.id ?? null, approvalId: a.id });
     app.bus.emit("skill", { id: s.id, projectId: s.projectId ?? undefined });
     // 같은 바이트를 판 폴더로 옮겼다 — 격리 폴더의 사본은 커밋 뒤에 지운다(되돌려지면 남겨 둔다).
-    afterCommit(app.db, () => rmSync(src, { force: true }));
+    afterCommit(app.db, () => rmSync(checkedPath(skillsRoot(app), src), { recursive: true, force: true }));
     return `스킬 ${s.name} v${s.version} 을 켰다${cur === null ? "" : ` (v${cur.version} 은 은퇴)`}`;
   },
 });
@@ -396,9 +387,14 @@ export function skillsContext(app: App, r: { projectId: string | null; query: st
     .sort((a, b) => b.score - a.score || (a.s.at < b.s.at ? 1 : -1))
     .slice(0, 2);
   for (const { s } of scored) {
-    const t = skillText(app, s);
+    const t = skillPackage(app, s);
     if (t.text === null || !t.hashOk) continue; // 파일이 기록과 다르면(누가 고침) 붙이지 않는다
-    parts.push({ title: `스킬 · ${s.name} v${s.version} · ${s.activatedAt?.slice(0, 10) ?? ""}`, body: t.text });
+    parts.push({ title: `스킬 · ${s.name} v${s.version} · ${s.activatedAt?.slice(0, 10) ?? ""} · SKILL.md`, body: t.text });
+    const others = t.files.filter((f) => f.path !== "SKILL.md");
+    if (others.length > 0) parts.push({ title: `스킬 파일 · ${s.name}`, body: others.map((f) => `- ${f.path} · ${f.size}바이트${/^(scripts|assets)\//.test(f.path) ? " (실행 코드 — 필요하면 사람이 보고 씀)" : ""}`).join("\n") });
+    // 참고 글은 별도 자료 조각으로 낸다. contextFor 가 울타리까지 포함해 남은 바이트를 재므로,
+    // 큰 참고 글이 있어도 SKILL.md·목록은 유지되고 scripts·assets 본문은 절대 붙지 않는다.
+    for (const f of others.filter((f) => f.path.startsWith("references/"))) parts.push({ title: `스킬 참고 · ${s.name} · ${f.path}`, body: f.content });
   }
   return parts;
 }
@@ -408,7 +404,8 @@ registerContext("skills", 30, (app, r) => skillsContext(app, r));
 /** 화면용 — 파일 크기(바이트). */
 export function skillSize(app: App, s: Skill): number | null {
   try {
-    return statSync(skillFile(app, s)).size;
+    const p = skillPackage(app, s);
+    return p.text === null ? null : p.files.reduce((n, f) => n + f.size, 0);
   } catch {
     return null;
   }

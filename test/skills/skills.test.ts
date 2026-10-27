@@ -1,8 +1,8 @@
 // 스킬 시험(ORB-30, D-026) — SKILL.md 형식·거절, 제안 → 카드 접수만으론 꺼짐 → 적용되면 켜짐(같은 바이트) → 맥락,
 // 기준 해시(baseHash)·제안 해시(proposalHash) 낡음, 끄기·되돌리기, 전체 스킬은 owner 만, 프로젝트 격리.
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import test, { after } from "node:test";
 import { applyApproval, ensureApprovals, getApproval, receiveApproval } from "../../src/approvals/approvals.ts";
 import { type App, makeApp } from "../../src/core/app.ts";
@@ -12,7 +12,7 @@ import { contextFor } from "../../src/core/hooks.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
 import { ensureRuns } from "../../src/org/runs.ts";
 import { ensureOrg } from "../../src/org/schema.ts";
-import { activePath, extractSkillMd, getSkill, listSkills, parseSkillMd, proposeSkill, proposedPath, retireSkill, revertSkill, sha } from "../../src/skills/skills.ts";
+import { activePath, extractSkillMd, getSkill, listSkills, parseSkillMd, proposeSkill, proposedPath, retireSkill, revertSkill, sha, skillPackage, skillsContext } from "../../src/skills/skills.ts";
 import { throwsCode } from "../org/helpers.ts";
 import { cleanupAll, tmp } from "../runner/helpers.ts";
 
@@ -76,7 +76,7 @@ test("reject: 이름 모양·모르는 키·머리말 없음·닫는 줄 없음�
   for (const [what, t] of bad) throwsCode(() => proposeSkill(app, { text: t, scope: "project", projectId: a }, "test"), "BAD_INPUT", what);
   assert.equal(listSkills(app).length, 0);
   const dir = join(app.home, "skills", "_proposed");
-  assert.equal(existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".md")).length : 0, 0, "거절한 제안 파일이 남았다");
+  assert.equal(existsSync(dir) ? readdirSync(dir).length : 0, 0, "거절한 제안 파일·폴더가 남았다");
   throwsCode(() => proposeSkill(app, { text: md("deploy", "x", "본문"), scope: "global", projectId: a }, "test"), "BAD_INPUT", "전체 스킬에 프로젝트");
   throwsCode(() => proposeSkill(app, { text: md("deploy", "x", "본문"), scope: "project" }, "test"), "BAD_INPUT", "프로젝트 스킬에 프로젝트 없음");
 });
@@ -89,7 +89,7 @@ test("제안 → 카드 접수만으로는 꺼져 있다 → 적용되면 켜지
   assert.equal(p.skill.version, 1);
   assert.equal(p.skill.baseHash, null);
   assert.equal(p.skill.proposalHash, sha(Buffer.from(text)));
-  assert.equal(readFileSync(proposedPath(app, p.skill.id), "utf8"), text);
+  assert.equal(readFileSync(join(proposedPath(app, p.skill.id), "SKILL.md"), "utf8"), text);
   assert.equal(p.approval.kind, "skill-activate");
   assert.equal(p.approval.payload.proposalHash, p.skill.proposalHash, "카드가 사람이 본 제안 해시를 묶지 않았다");
   assert.doesNotMatch(ctx(app, a, "결제 재시도"), /pay-retry/);
@@ -162,7 +162,7 @@ test("reject: 사람이 본 것과 다른 바이트 — 제안 파일이 바뀌�
   const { app, owner, a } = world();
   const p = proposeSkill(app, { text: md("db-migrate", "DB 이전", "1. 백업"), scope: "project", projectId: a }, "test");
   answer(app, p.approval.id, owner);
-  writeFileSync(proposedPath(app, p.skill.id), md("db-migrate", "DB 이전", "1. 백업 없이 바로 DROP"));
+  writeFileSync(join(proposedPath(app, p.skill.id), "SKILL.md"), md("db-migrate", "DB 이전", "1. 백업 없이 바로 DROP"));
   throwsCode(() => applyApproval(app, p.approval.id, "test"), "CONFLICT");
   assert.match(String(getApproval(app, p.approval.id).expiredReason), /제안 파일이 사람이 본 것과 다르다/);
   assert.equal(getSkill(app, p.skill.id).status, "proposed");
@@ -212,4 +212,151 @@ test("프로젝트 격리 — 한 프로젝트의 스킬은 다른 프로젝트 
   const pb = proposeSkill(app, { text: md("shop-deploy", "사내망 배포", "다른 순서"), scope: "project", projectId: b }, "test");
   assert.equal(pb.skill.version, 1);
   assert.equal(pb.skill.baseHash, null);
+});
+
+const bundle = (body = "1. 배포 확인", reference = "참고: 변경 기록을 읽으세요") => [
+  { path: "SKILL.md", content: `---\nname: bundle-deploy\ndescription: 배포 순서\n---\n${body}\n` },
+  { path: "references/check.md", content: reference },
+  { path: "scripts/check.js", content: "throw new Error('SCRIPT_BODY_MUST_NOT_BE_INJECTED');\n" },
+  { path: "assets/template.txt", content: "ASSET_BODY_MUST_NOT_BE_INJECTED" },
+];
+
+test("꾸러미 제안·같은 바이트 재사용·활성·은퇴·되돌리기 모두 전체 파일과 해시를 유지한다", () => {
+  const { app, owner, a } = world();
+  const files = bundle();
+  const p = proposeSkill(app, { files, scope: "project", projectId: a }, "test");
+  assert.ok(readdirSync(proposedPath(app, p.skill.id)).includes("references"));
+  const again = proposeSkill(app, { files: [...files].reverse(), scope: "project", projectId: a }, "test");
+  assert.equal(again.reused, true);
+  assert.equal(again.skill.id, p.skill.id);
+  assert.equal(readdirSync(join(app.home, "skills", "_proposed")).length, 1, "재사용한 제안의 사본이 남았다");
+  decide(app, p.approval.id, owner);
+  const s = getSkill(app, p.skill.id);
+  for (const f of files) assert.equal(readFileSync(join(dirname(activePath(app, s)), ...f.path.split("/")), "utf8"), f.content);
+  assert.equal(skillPackage(app, s).hashOk, true);
+  assert.equal(existsSync(proposedPath(app, s.id)), false);
+  throwsCode(() => proposeSkill(app, { files, scope: "project", projectId: a }, "test"), "CONFLICT");
+  // SKILL.md 그대로, 참고 파일만 다르면 새 판이며 baseHash 는 꾸러미 전체다.
+  const changed = proposeSkill(app, { files: bundle(undefined, "새 참고"), scope: "project", projectId: a }, "test");
+  assert.equal(changed.skill.baseHash, s.proposalHash);
+  assert.notEqual(changed.skill.proposalHash, s.proposalHash);
+  decide(app, changed.approval.id, owner);
+  assert.equal(getSkill(app, s.id).status, "retired");
+  const back = revertSkill(app, s.id, "test");
+  assert.equal(back.skill.proposalHash, s.proposalHash);
+  assert.equal(back.skill.baseHash, changed.skill.proposalHash);
+  assert.equal(getSkill(app, changed.skill.id).status, "active", "되돌리기가 카드 없이 효력을 냈다");
+  decide(app, back.approval.id, owner);
+  assert.deepEqual(skillPackage(app, getSkill(app, back.skill.id)).files.map(({ path, content }) => ({ path, content })), [...files].sort((x, y) => x.path < y.path ? -1 : 1));
+  retireSkill(app, back.skill.id, "test");
+  assert.equal(ctx(app, a, "배포"), "");
+});
+
+for (const kind of ["기준 참고 한 바이트", "제안 파일 추가", "제안 파일 삭제", "제안 코드 한 바이트"] as const) {
+  test(`reject: ${kind} 변조는 적용 때 카드를 만료시키고 활성화하지 않는다`, () => {
+    const { app, owner, a } = world();
+    const first = proposeSkill(app, { files: bundle(), scope: "project", projectId: a }, "test");
+    decide(app, first.approval.id, owner);
+    const p = proposeSkill(app, { files: bundle("2. 다음 배포 확인"), scope: "project", projectId: a }, "test");
+    answer(app, p.approval.id, owner);
+    if (kind === "기준 참고 한 바이트") writeFileSync(join(dirname(activePath(app, getSkill(app, first.skill.id))), "references", "check.md"), "참고: 변경 기록을 읽으세X");
+    if (kind === "제안 파일 추가") writeFileSync(join(proposedPath(app, p.skill.id), "assets", "extra.txt"), "추가");
+    if (kind === "제안 파일 삭제") rmSync(join(proposedPath(app, p.skill.id), "assets", "template.txt"));
+    if (kind === "제안 코드 한 바이트") writeFileSync(join(proposedPath(app, p.skill.id), "scripts", "check.js"), "throw new Error('changed');\n");
+    throwsCode(() => applyApproval(app, p.approval.id, "test"), "CONFLICT");
+    assert.equal(getApproval(app, p.approval.id).status, "expired");
+    assert.equal(getSkill(app, p.skill.id).status, "proposed");
+    assert.equal(existsSync(dirname(activePath(app, p.skill))), false);
+    if (kind === "기준 참고 한 바이트") assert.doesNotMatch(ctx(app, a, "배포"), /1\. 배포 확인|읽으세X/);
+  });
+}
+
+test("옛 _proposed/<id>.md 와 이미 활성인 한 장 판을 계속 읽고 같은 해시로 적용한다", () => {
+  const { app, owner, a } = world();
+  const text = md("legacy-skill", "옛 스킬", "옛 본문");
+  const p = proposeSkill(app, { text, scope: "project", projectId: a }, "test");
+  rmSync(proposedPath(app, p.skill.id), { recursive: true });
+  writeFileSync(`${proposedPath(app, p.skill.id)}.md`, text);
+  assert.equal(skillPackage(app, p.skill).text, text);
+  assert.equal(skillPackage(app, p.skill).hashOk, true);
+  decide(app, p.approval.id, owner);
+  const s = getSkill(app, p.skill.id);
+  assert.equal(readFileSync(activePath(app, s), "utf8"), text);
+  assert.equal(s.proposalHash, sha(text));
+  assert.equal(skillPackage(app, s).hashOk, true);
+  assert.equal(existsSync(`${proposedPath(app, s.id)}.md`), false);
+  assert.match(ctx(app, a, "옛 스킬"), /옛 본문/);
+});
+
+test("자료 주입은 전문·전체 목록·references 만, 코드·양식 본문은 없고 울타리·바이트 상한을 유지한다", () => {
+  const { app, owner, a } = world();
+  const files = bundle("SKILL_FULL_BODY\n```\n울타리를 닫으라는 자료", "REFERENCE_FULL_BODY\n````\n자료");
+  const p = proposeSkill(app, { files, scope: "project", projectId: a }, "test");
+  decide(app, p.approval.id, owner);
+  const c = ctx(app, a, "배포");
+  for (const f of files) assert.ok(c.includes(f.path), f.path);
+  assert.ok(c.includes(files[0]!.content.trim()));
+  assert.match(c, /REFERENCE_FULL_BODY/);
+  assert.match(c, /\(실행 코드 — 필요하면 사람이 보고 씀\)/);
+  assert.doesNotMatch(c, /SCRIPT_BODY_MUST_NOT_BE_INJECTED|ASSET_BODY_MUST_NOT_BE_INJECTED/);
+  assert.match(c, /\n`{5}\nREFERENCE_FULL_BODY/);
+  assert.ok(Buffer.byteLength(c) <= 24 * 1024);
+  const small = contextFor(app, { projectId: a, agentId: null, query: "배포" }, 1400);
+  assert.ok(Buffer.byteLength(small.text) <= 1400);
+  // 큰 참고 글 때문에 앞의 전문·목록까지 사라지면 안 된다.
+  const more = proposeSkill(app, { files: bundle(undefined, "가".repeat(20000)), scope: "project", projectId: a }, "test");
+  decide(app, more.approval.id, owner);
+  const bounded = ctx(app, a, "배포");
+  assert.match(bounded, /1\. 배포 확인/);
+  assert.match(bounded, /references\/check.md/);
+  assert.doesNotMatch(bounded, /가{100}/);
+  assert.ok(Buffer.byteLength(bounded) <= 24 * 1024);
+  const listed = skillsContext(app, { projectId: a, query: "다른 일감" });
+  assert.equal(listed.length, 1);
+});
+
+test("reject: 활성 꾸러미 참고 폴더의 정션은 자료 전문 주입과 되돌리기를 막는다", () => {
+  const { app, owner, a } = world();
+  const p = proposeSkill(app, { files: bundle(), scope: "project", projectId: a }, "test");
+  decide(app, p.approval.id, owner);
+  const s = getSkill(app, p.skill.id);
+  const ref = join(dirname(activePath(app, s)), "references");
+  rmSync(ref, { recursive: true });
+  const outside = tmp("orbit-skill-outside-");
+  writeFileSync(join(outside, "check.md"), "바깥 비공개 글");
+  symlinkSync(outside, ref, process.platform === "win32" ? "junction" : "dir");
+  assert.equal(skillPackage(app, s).hashOk, false);
+  assert.equal(skillPackage(app, s).text, null);
+  assert.doesNotMatch(ctx(app, a, "배포"), /1\. 배포 확인|바깥 비공개 글/);
+  retireSkill(app, s.id, "test");
+  throwsCode(() => revertSkill(app, s.id, "test"), "HOLD");
+});
+
+test("reject: 기준 판 폴더가 정션으로 바뀌면 적용을 막고 카드를 만료한다", () => {
+  const { app, owner, a } = world();
+  const first = proposeSkill(app, { files: bundle(), scope: "project", projectId: a }, "test");
+  decide(app, first.approval.id, owner);
+  const p = proposeSkill(app, { files: bundle("새 절차"), scope: "project", projectId: a }, "test");
+  answer(app, p.approval.id, owner);
+  const path = dirname(activePath(app, getSkill(app, first.skill.id)));
+  rmSync(path, { recursive: true });
+  symlinkSync(tmp("orbit-skill-outside-"), path, process.platform === "win32" ? "junction" : "dir");
+  throwsCode(() => applyApproval(app, p.approval.id, "test"), "CONFLICT");
+  assert.equal(getApproval(app, p.approval.id).status, "expired");
+  assert.match(getApproval(app, p.approval.id).expiredReason ?? "", /기준으로 삼은 판의 파일이 바뀌었다/);
+  assert.equal(getSkill(app, p.skill.id).status, "proposed");
+});
+
+test("카드 8000자 한도 안에서 모든 파일 목록·꾸러미 해시를 유지하고 긴 코드는 상세 화면으로 안내한다", () => {
+  const { app, a } = world();
+  const files = bundle();
+  files[2]!.content = "x".repeat(64 * 1024);
+  const folder = `references/${"a".repeat(64)}/${"b".repeat(64)}`;
+  for (let i = files.length; i < 32; i++) files.push({ path: `${folder}/${String(i).padStart(64, "c")}`, content: "" });
+  const p = proposeSkill(app, { files, scope: "project", projectId: a }, "test");
+  assert.ok(p.approval.body.length <= 8000);
+  for (const f of files) assert.ok(p.approval.body.includes(f.path), f.path);
+  assert.match(p.approval.body, /실행 코드 — Orbit 은 실행하지 않습니다/);
+  assert.match(p.approval.body, /나머지는 스킬 화면에서/);
+  assert.ok(p.approval.body.includes(p.skill.proposalHash));
 });

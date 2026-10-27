@@ -1,6 +1,6 @@
 // orbit skill CLI 시험 — 파일에서 제안하면 카드가 나오고(켜지 않는다), 틀린 SKILL.md 는 거절(2), 끄기·목록.
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { after } from "node:test";
 import { main } from "../../src/cli/main.ts";
@@ -46,4 +46,22 @@ test("reject: orbit skill add — 이름 모양 위반·비밀이 든 SKILL.md �
   }
   assert.equal((JSON.parse((await orbit(home, "skill", "list", "--json")).out) as { skills: unknown[] }).skills.length, 0);
   assert.equal((await orbit(home, "skill", "add")).code, 64);
+});
+
+test("orbit skill add 폴더 — YAML·여러 파일을 같은 제안 경로로 검증하고 show --json 에 전문·해시를 보인다", async () => {
+  const home = tmp("orbit-skill-cli-");
+  const folder = join(home, "bundle");
+  mkdirSync(join(folder, "scripts"), { recursive: true });
+  const text = "---\nname: cli-bundle\ndescription: CLI 꾸러미\n---\n1. 확인\n";
+  writeFileSync(join(folder, "SKILL.md"), text);
+  writeFileSync(join(folder, "scripts", "check.js"), "throw new Error('실행 금지');\n");
+  const added = await orbit(home, "skill", "add", "bundle", "--json");
+  assert.equal(added.code, 0, added.err);
+  const p = JSON.parse(added.out) as { skill: { id: string; status: string } };
+  assert.equal(p.skill.status, "proposed");
+  const show = JSON.parse((await orbit(home, "skill", "show", p.skill.id, "--json")).out) as { text: string; files: { path: string; content: string }[]; hashOk: boolean };
+  assert.equal(show.hashOk, true);
+  assert.equal(show.text, text);
+  assert.deepEqual(show.files.map((f) => f.path), ["SKILL.md", "scripts/check.js"]);
+  assert.equal(show.files[1]!.content, "throw new Error('실행 금지');\n");
 });

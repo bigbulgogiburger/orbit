@@ -1,12 +1,13 @@
 // orbit memory·skill — 프로젝트 기억 검색·메모·인계 문서, 스킬 목록·제안·끄기·되돌리기·run 에서 요약 요청(ORB-30). 웹과 같은 함수·같은 규칙.
 // 스킬은 여기서 켜지 않는다 — 제안하면 "스킬 켜기" 승인 카드가 나오고, 그 카드를 웹에서 답·적용해야 켜진다.
-import { readFileSync, statSync } from "node:fs";
+import { lstatSync, readFileSync, statSync } from "node:fs";
 import { userInfo } from "node:os";
 import { resolve } from "node:path";
 import { OrbitError } from "../core/errors.ts";
 import { openApp } from "../daemon/daemon.ts";
 import { HANDOFF_MAX_BYTES, KIND_LABEL, addNote, collectDecisions, getHandoff, putHandoff, rebuildMemoryIndex, searchMemory } from "../memory/memory.ts";
-import { MAX_SKILL_BYTES, SKILL_STATUSES, type SkillStatus, getSkill, listSkills, proposeSkill, retireSkill, revertSkill, skillText } from "../skills/skills.ts";
+import { SKILL_STATUSES, type SkillStatus, getSkill, listSkills, proposeSkill, retireSkill, revertSkill, skillPackage } from "../skills/skills.ts";
+import { readSkillPackage } from "../skills/package.ts";
 import { requestSkillProposal } from "../skills/summary.ts";
 import { EXIT, type Io, UsageError, humanAtTerminal, oneLine, parseArgs, str } from "./common.ts";
 import { registerCommand } from "./registry.ts";
@@ -42,7 +43,7 @@ const MEMORY_USAGE = `  orbit memory search <질의> --project <id> [--json]   �
   orbit memory handoff --project <id> [--work <일감 id>] [--set <파일>]   인계 문서 보기·새 판`;
 const SKILL_USAGE = `  orbit skill list [--project id] [--status proposed|active|retired] [--json]
   orbit skill show <id>
-  orbit skill add <SKILL.md> [--project id]            제안(프로젝트 없으면 전체) → 승인 카드를 적용해야 켜짐
+  orbit skill add <SKILL.md|폴더> [--project id]       제안(프로젝트 없으면 전체) → 승인 카드를 적용해야 켜짐
   orbit skill retire|revert <id>                       끄기 · 옛 판을 새 제안으로
   orbit skill from-run <run id>                        검사를 통과한 위임 run 에서 스킬 요약 요청(두뇌를 한 번 더 부름)`;
 
@@ -125,14 +126,16 @@ registerCommand("skill", {
         }
         case "show": {
           const s = getSkill(app, need("스킬 id"));
-          const t = skillText(app, s);
-          io.out(json ? `${JSON.stringify({ skill: s, text: t.text, hashOk: t.hashOk }, null, 2)}\n` : `${s.name} v${s.version} [${s.status}]${t.hashOk ? "" : " — 파일이 기록된 해시와 다르다(믿지 마세요)"}\n\n${t.text ?? "(파일을 읽지 못했다)"}\n`);
+          const t = skillPackage(app, s);
+          io.out(json ? `${JSON.stringify({ skill: s, ...t }, null, 2)}\n` : `${s.name} v${s.version} [${s.status}]${t.hashOk ? "" : " — 파일이 기록된 해시와 다르다(믿지 마세요)"}\n${t.files.map((f) => `${f.path} · ${f.size}바이트${f.path.startsWith("scripts/") ? " · 실행 코드 — Orbit 은 실행하지 않습니다" : ""}`).join("\n")}\n\n${t.text ?? "(파일을 읽지 못했다)"}\n`);
           return EXIT.ok;
         }
         case "add": {
-          const text = readSmall(io, need("SKILL.md 파일"), MAX_SKILL_BYTES, "SKILL.md");
+          const path = resolve(io.cwd, need("SKILL.md 파일 또는 폴더"));
+          if (lstatSync(path).isSymbolicLink()) throw new OrbitError("BAD_INPUT", "스킬 링크·정션은 받지 않는다");
+          const pack = readSkillPackage(path, app.env);
           const project = str(p.flags.project);
-          const r = proposeSkill(app, { text, scope: project === undefined ? "global" : "project", projectId: project }, actorOf());
+          const r = proposeSkill(app, { files: pack.files.map(({ path, content }) => ({ path, content })), scope: project === undefined ? "global" : "project", projectId: project }, actorOf());
           io.out(json ? `${JSON.stringify(r, null, 2)}\n` : `제안했다: ${r.skill.name} v${r.skill.version} (${r.skill.id})\n카드 ${r.approval.id} 를 웹에서 답·적용해야 켜진다.\n`);
           return EXIT.ok;
         }
