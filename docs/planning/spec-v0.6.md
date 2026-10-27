@@ -144,7 +144,7 @@ npx orbit <명령>                   # 같은 기능을 CLI 로 (repo·check·re
 | cost_events | run_id, agent_id, project_id, brain, model, in_tok, out_tok, wall_ms, usd, status(reported·estimated·unpriced·subscription), idempotency_key | 덧붙이기만. 모르는 비용은 0 이 아니라 unpriced | [ORB-29] |
 | incidents | budget_id, level(soft·hard), opened_at, resolved_at, approval_id | hard 는 승인 카드 적용으로만 풀린다 | [ORB-29] |
 | memories_fts | project_id, kind(fact·decision·failure·handoff·note·run), title, body, ref | **원본은 파일**, 이 표는 다시 만들 수 있는 FTS5 색인(C5). 비밀 가리기 뒤 저장 | [ORB-30] |
-| skills | name, version, status(proposed·active·retired), scope(global·project), project_id, base_hash, proposal_hash, source_run_id, approval_id | 스킬 키는 (scope, project_id, name). 활성은 승인 카드 적용 뒤에만, 사람이 본 제안과 같은 바이트일 때만(§5.7) | [ORB-30] |
+| skills | name, version, status(proposed·active·retired), scope(global·project), project_id, base_hash, proposal_hash, source_run_id, approval_id | 스킬 키는 (scope, project_id, name). 두 해시는 폴더 꾸러미 전체를 묶는다(한 장이면 옛 SHA 유지). 활성은 승인 카드 적용 뒤, 사람이 본 꾸러미와 같은 바이트일 때만(§5.7) | [ORB-30·132] |
 | channels | kind(telegram·slack·webhook), name, config(비밀 제외), secret_env, enabled, allow_list | 기본 꺼짐 | [ORB-32] |
 | exec_locations | kind(local·ssh·docker), name, config, isolated | local 은 늘 있다(격리 아님) | [ORB-33] |
 | customers · sla_policies · time_entries | 고객사·계약 기간·담당자 / 우선순위별 응답·해결 시한 / 공수(기록 id·분·날짜·작성자, 상태: 미확정 claimed · 확정 confirmed, 확정자·확정 시각, 정정이면 고친 기록 id) | §5.11. 확정은 "공수 확정" 카드가 보인 미확정 기록 스냅샷만. 확정한 기록은 고치지 않고 정정 기록을 새로 쓴다. 집계·보고서는 확정 기록만 | [ORB-31] |
@@ -254,15 +254,19 @@ type BrainProbe = { status: "pass"|"warn"|"fail"; checks: {code; level; message}
 - **결정 기억은 주입 직전에 다시 본다 [ORB-30]**: 결정(decision) 기억은 넣기 직전에 원본 결정 기록의 지금 상태를 다시 조회하고, 무효가 됐거나(만료·철회) 다른 결정으로 대체된 것은 넣지 않는다(D-020 "만료·대체·철회된 결정은 다음 작업에 쓰지 않는다").
 - 인계 문서: 프로젝트·일감별 "다음 할 일"(24KB 상한). 두뇌가 바뀌어도 이어진다.
 
-### 5.7 스킬 (D-026) [ORB-30]
-- 형식: `SKILL.md`(이름·설명·본문, 메타는 JSON 머리말). 범위 global/project. 버전.
+### 5.7 스킬 (D-026) [ORB-30·132]
+- 형식: 폴더 꾸러미. 필수 `SKILL.md`(YAML 머리말 `name`·`description`, 선택 `compatibility`, 그리고 절차 본문) + 선택 `references/`·`scripts/`·`assets/`·`evals/evals.json`. 머리말은 한 줄 문자열만 받으며 모르는 키·여러 줄 값·앵커·태그는 거절한다. 옛 `---json` 머리말도 읽는다. 런타임 의존성은 없다. 범위 global/project, 버전.
+- 꾸러미 경계: 온전한 UTF-8 글 파일만, NUL·제어·방향 문자·비밀은 모든 파일에서 거절한다(오류에 값은 남기지 않음). 파일 ≤32개, 파일당 ≤64KB, 합 ≤256KB, `SKILL.md` ≤24KB. 경로는 `/` 상대 경로, 조각은 `[A-Za-z0-9._-]{1,64}`, 깊이 ≤4. `.`·`..`·빈 조각·역슬래시·절대 경로·대소문자만 다른 중복·디스크 링크/정션·그 밖의 최상위 이름을 거절한다. `evals/evals.json` 은 `skill_name`(꾸러미 이름)과 `evals[]{id, prompt, expected_output?, files?, expectations?[]}` 모양을 검사한다. 시험·평가 실행은 #133 범위다.
+- 저장: 새 제안은 `skills/_proposed/<id>/`, 활성·은퇴는 `skills/<global|project/<pid>>/<name>/<version>/`. 옛 `_proposed/<id>.md` 도 읽는다. `ORBIT_HOME/skills` 경계와 lstat 를 검사하고 배타 예약·임시 폴더 완성·rename 으로 반쪽 꾸러미를 남기지 않는다. 저장·해시는 CRLF→LF 정규화 뒤의 바이트다.
+- 입력: API `POST /api/skills` 는 기존 `text` 또는 `files:[{path,content}]` 중 하나만, CLI `orbit skill add` 는 파일 또는 폴더를 받는다. 요약 run 의 요청 형식은 한 장 그대로이고 YAML 답도 같은 제안 함수를 탄다. `GET /api/skills/:id` 는 한도 내 전체 파일 글·크기·SHA와 꾸러미 일치 여부를 주며, 상세 화면은 파일 나무·선택 미리보기·실행 코드 경고를 보인다. 새 제안 폼은 YAML `SKILL.md` 한 장이다.
 - 생성: 위임 run 이 completed + 검사 통과면 Orbit 이 두뇌에게 "다시 쓸 만한 절차" 요약을 부탁 → **proposed**(격리 폴더) → 승인 카드 → 적용 직전 **기준 해시 재확인** → **active**. 개선도 같은 길(새 버전).
 - **요약 호출은 별도 run(Codex 대조 2차 뒤 덧붙임)**: 요약 부탁은 원래 위임 run 이 아니라 새 run(kind `skill-summary`)이다. 시작 전에 입장 검사 `admit(kind:"review", trigger:"auto")`(ESTOP·예산)를 거치고, 막히면 요약하지 않는다(HOLD, 이유를 남김). 자기 예산 예약·정산·비용 줄을 갖고, 원래 위임 run 의 예약을 재사용하지 않는다(§5.5).
 - **기준 해시(C6)**: 스킬은 키 **(scope, projectId, name)** 로 가린다(global 이면 projectId 없음).
-  - `baseHash` = 그 키의 이전 판(지금 활성 판) 파일 바이트의 sha256. 처음 만드는 스킬은 **"그 키의 파일이 없음"**이 기준이다.
-  - `proposalHash` = 제안 원문 바이트의 sha256. 카드에 함께 묶여 사람이 본 제안을 고정한다.
-  - 적용 직전(적용 덩어리 안)에 둘을 다시 본다 — 그 키의 지금 파일이 `baseHash` 와 같은지(처음 만드는 것이면 여전히 없는지), 격리 폴더의 제안 바이트가 `proposalHash` 와 같은지. 하나라도 다르면 카드는 만료된다. **활성화는 사람이 본 제안과 같은 바이트일 때만** 한다.
-- 끄기·되돌리기 가능. 활성 스킬만 지시에 붙인다(이름·설명 목록 + 관련 본문). Orbit 이 스킬 본문을 실행하는 길은 없다.
+  - 꾸러미 해시: 파일이 `SKILL.md` 하나면 그 바이트의 SHA-256(기존 해시 유지). 여러 파일이면 경로 사전순 `path\0sha256(bytes)의 64자리 hex\n` 목록의 SHA-256. 결과의 `sha256:` 머리를 유지한다.
+  - `baseHash` = 그 키의 이전 판(지금 활성 판)의 꾸러미 해시. 처음 만드는 스킬은 **"그 키의 활성 꾸러미가 없음"**이 기준이다.
+  - `proposalHash` = 제안 꾸러미 해시. 카드 본문은 이 해시·모든 파일(경로·바이트·SHA 앞 12자)·SKILL.md 미리보기·scripts 전문을 담고, 8000자 상한을 넘는 전문은 스킬 화면으로 안내한다. scripts 는 "실행 코드 — Orbit 은 실행하지 않습니다"로 표시한다.
+  - 적용 직전(적용 덩어리 안)에 둘을 다시 본다 — 지금 활성 꾸러미가 `baseHash` 와 같은지(처음이면 여전히 없는지), 제안의 모든 경로·바이트가 `proposalHash` 와 같은지. 하나라도 다르면 카드는 만료된다. **사람이 본 꾸러미와 같은 바이트만** 활성 폴더로 옮긴다.
+- 끄기·되돌리기(옛 꾸러미 전체를 새 제안으로) 가능. 같은 제안 재사용·현재 활성과 같은 바이트 거절도 꾸러미 해시를 쓴다. 활성 목록은 이름·설명이고, 질의와 맞으면 `SKILL.md` 전문·다른 파일 목록/크기와 남은 맥락 바이트 안의 references 글을 [자료] 울타리로 붙인다(§5.6). scripts·assets 본문은 주입하지 않고 목록에 "실행 코드 — 필요하면 사람이 보고 씀"만 표시한다. 해시가 기록과 다르면 전문을 붙이지 않는다. Orbit 은 스킬의 어떤 파일도 실행하지 않는다.
 
 ### 5.8 알림 창구 (D-027)
 - 웹(SSE)은 늘 켜져 있다 **[뼈대]**. Telegram(Bot API long polling)·Slack(incoming webhook, 알림만)·일반 webhook 은 켜고 끄는 부품, 기본 꺼짐 [ORB-32].

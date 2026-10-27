@@ -1,6 +1,7 @@
 // 스킬 API 시험(ORB-30) — 프로젝트 스킬은 그 프로젝트의 owner·approver, 전체 스킬은 전체 owner 만 제안·끄기·되돌리기.
 // 켜기는 스킬 API 에 없다 — 승인 카드(/api/approvals/:id/answer → apply)로만 켜진다. run 에서 스킬 요약 요청도 그 프로젝트의 결정 권한이 필요하다.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test, { after } from "node:test";
 import { getApproval } from "../../src/approvals/approvals.ts";
 import { addPerson } from "../../src/org/projects.ts";
@@ -104,4 +105,51 @@ test("reject: 끄기는 본 상태를 보낸다 — '제안 거두기'를 연 �
   assert.equal((await c.post(`/api/skills/${p.skill.id}/retire`, { status: "bogus" })).status, 400);
   assert.equal((await c.post(`/api/skills/${p.skill.id}/retire`, { status: "active" })).status, 200);
   assert.equal(listSkills(app, { status: "active" }).length, 0);
+});
+
+test("files API — YAML 꾸러미·전체 파일 목록·코드 전문과 경고·해시가 카드와 상세에 묶이고 같은 바이트로 활성화된다", async () => {
+  const { app, a, c, alpha } = await world();
+  const files = [
+    { path: "SKILL.md", content: "---\nname: api-bundle\ndescription: 배포 꾸러미\n---\n1. 확인\n" },
+    { path: "references/check.md", content: "참고 글\n" },
+    { path: "scripts/check.js", content: "throw new Error('실행하면 안 됨');\n" },
+    { path: "assets/template.txt", content: "<script>자료로만 보기</script>\n" },
+  ];
+  const r = await c.post("/api/skills", { scope: "project", projectId: alpha.id, files });
+  assert.equal(r.status, 200, r.text);
+  const p = r.json as Proposal;
+  const card = getApproval(app, p.approval.id);
+  for (const f of files) {
+    assert.ok(card.body.includes(f.path));
+    assert.ok(card.body.includes(`${Buffer.byteLength(f.content)}B`));
+    assert.ok(card.body.includes(createHash("sha256").update(f.content).digest("hex").slice(0, 12)));
+  }
+  assert.match(card.body, /실행 코드 — Orbit 은 실행하지 않습니다/);
+  assert.ok(card.body.includes(files[2]!.content));
+  const detail = (await c.get(`/api/skills/${p.skill.id}`)).json as { files: { path: string; content: string; size: number; sha256: string }[]; hashOk: boolean; skill: { proposalHash: string; status: string } };
+  assert.equal(detail.hashOk, true);
+  assert.equal(detail.skill.status, "proposed");
+  assert.ok(card.body.includes(detail.skill.proposalHash));
+  assert.deepEqual(detail.files.map(({ path, content }) => ({ path, content })), [...files].sort((x, y) => x.path < y.path ? -1 : 1));
+  assert.equal((await c.post(`/api/approvals/${card.id}/answer`, { answer: "approve", seenViewHash: card.viewHash })).status, 200);
+  assert.equal((await a.post(`/api/approvals/${card.id}/apply`, {})).status, 200);
+  const active = (await c.get(`/api/skills/${p.skill.id}`)).json as typeof detail;
+  assert.equal(active.skill.status, "active");
+  assert.equal(active.hashOk, true);
+  assert.deepEqual(active.files, detail.files);
+});
+
+test("reject: files 제안의 text 동시 입력·경로·비밀·권한 — 거절 뒤 스킬·카드가 생기지 않는다", async () => {
+  const { app, b, c, alpha } = await world();
+  const files = [{ path: "SKILL.md", content: md("files-reject", "본문") }];
+  assert.equal((await c.post("/api/skills", { scope: "project", projectId: alpha.id, text: files[0]!.content, files })).status, 400);
+  assert.equal((await c.post("/api/skills", { scope: "project", projectId: alpha.id, files: [...files, { path: "references/../escape", content: "bad" }] })).status, 400);
+  const secret = `ghp_${"Ab12Cd34Ef".repeat(4)}`;
+  const response = await c.post("/api/skills", { scope: "project", projectId: alpha.id, files: [...files, { path: "scripts/private.js", content: secret }] });
+  assert.equal(response.status, 400);
+  assert.match(response.text, /scripts\/private.js/);
+  assert.ok(!response.text.includes(secret));
+  assert.equal((await b.post("/api/skills", { scope: "project", projectId: alpha.id, files })).status, 403);
+  assert.equal((await c.post("/api/skills", { scope: "global", files })).status, 403);
+  assert.equal(listSkills(app).length, 0);
 });

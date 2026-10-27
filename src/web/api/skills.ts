@@ -5,7 +5,7 @@ import { OrbitError, idOf, oneOfValue } from "../../core/errors.ts";
 import { type Approval, getApproval } from "../../approvals/approvals.ts";
 import { type Person, canApprove } from "../../org/projects.ts";
 import { getRun } from "../../org/runs.ts";
-import { SKILL_STATUSES, type Skill, type SkillStatus, getSkill, listSkills, proposeSkill, retireSkill, revertSkill, skillSize, skillText } from "../../skills/skills.ts";
+import { SKILL_STATUSES, type Skill, type SkillStatus, getSkill, listSkills, proposeSkill, retireSkill, revertSkill, skillPackage, skillSize } from "../../skills/skills.ts";
 import { requestSkillProposal, skillCandidates } from "../../skills/summary.ts";
 import { route } from "../router.ts";
 
@@ -37,15 +37,14 @@ route("GET", "/api/skills", ({ app, query }) => {
 
 route("GET", "/api/skills/:id", ({ app, params }) => {
   const s = getSkill(app, idOf(params.id, "스킬"));
-  const t = skillText(app, s);
-  return { skill: s, text: t.text, hashOk: t.hashOk, card: cardOf(app, s) };
+  return { skill: s, ...skillPackage(app, s), card: cardOf(app, s) };
 });
 
 route("POST", "/api/skills", ({ app, body, actor, person }) => {
   const scope = oneOfValue(body.scope ?? "project", ["global", "project"] as const, "스킬 범위");
   const projectId = scope === "project" ? idOf(body.projectId, "프로젝트") : null;
   mustDecide(app, person, scope, projectId);
-  return proposeSkill(app, { text: body.text, scope, projectId }, actor);
+  return proposeSkill(app, { text: body.text, files: body.files, scope, projectId }, actor);
 });
 
 // status: 화면이 확인창을 열 때 본 상태(제안·켜짐). 주면 그 사이 바뀌었을 때 409 — "제안 거두기"를 눌렀는데 그 사이 켜진 스킬을 끄지 않게.

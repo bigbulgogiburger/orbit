@@ -23,7 +23,8 @@ const allow = [
   // B: Scan only token shapes in file bodies; partial environment values must not create new findings.
   { file: "src/heartbeat/routines.ts", line: /^\s*if \(maskSecrets\(body, \[\]\) !== body\) hits\.push\(/ },
   // B: Skill validation rejects whole values/token shapes; output fragments must not broaden rejection.
-  { file: "src/skills/skills.ts", line: /^\s*if \(maskSecrets\(t, secretValues\(env\)\) !== t\) throw new OrbitError\(/ },
+  // (ORB-132) 꾸러미 검사로 옮김 — 모든 파일 글·경로·머리말 값이 이 한 곳을 지난다.
+  { file: "src/skills/package.ts", line: /^\s*if \(maskSecrets\(value, secretValues\(env\)\) !== value\) bad\(message\);$/ },
 ];
 
 function files(dir: string): string[] {

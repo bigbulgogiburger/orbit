@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { beforeEach, test } from "node:test";
-import { type Approval, DEFAULT_OPTIONS, applyApproval, approvalEffectLive, approvedFor, cardIdFor, getApproval, issueApproval, listApprovals, receiveApproval, registerApprovalKind, sweepExpired } from "../../src/approvals/approvals.ts";
+import { type Approval, DEFAULT_OPTIONS, applyApproval, approvalEffectLive, approvalMemoryText, approvedFor, cardIdFor, getApproval, issueApproval, listApprovals, receiveApproval, registerApprovalKind, sweepExpired } from "../../src/approvals/approvals.ts";
 import { type App, makeApp } from "../../src/core/app.ts";
 import { listAudit } from "../../src/core/audit.ts";
 import { openDb } from "../../src/core/db.ts";
@@ -67,6 +67,26 @@ test("approvalEffectLive — 판정을 두지 않은 종류는 살아 있음 · 
   live.throws = true;
   assert.equal(approvalEffectLive(w.app, card), false);
   live.throws = false;
+});
+
+test("approvalMemoryText — 기본은 카드 본문/기존 기억, 종류별 글은 카드 원문을 바꾸지 않고 선택한다", () => {
+  const w = world();
+  const plain = w.issue();
+  assert.equal(approvalMemoryText(plain), plain.body);
+  assert.equal(approvalMemoryText(plain, "기존에 가려 저장한 기억"), "기존에 가려 저장한 기억");
+  registerApprovalKind("test-memory-text", { label: "기억 글 시험", apply: () => null, memoryText: (a) => `기억용: ${a.title}` });
+  const card = w.issue({ kind: "test-memory-text", subjectKey: "memory-text", body: "사람 검토 전용 본문" });
+  assert.equal(approvalMemoryText(card), `기억용: ${card.title}`);
+  assert.equal(approvalMemoryText(card, "원문 사본"), `기억용: ${card.title}`);
+  assert.equal(getApproval(w.app, card.id).body, "사람 검토 전용 본문");
+});
+
+test("reject: 기억용 글 생성 실패는 카드 본문이나 기존 기억으로 대신하지 않는다", () => {
+  const w = world();
+  registerApprovalKind("test-memory-throws", { label: "기억 글 실패", apply: () => null, memoryText: () => { throw new Error("기억 글 생성 실패"); } });
+  const card = w.issue({ kind: "test-memory-throws", subjectKey: "memory-throws" });
+  assert.throws(() => approvalMemoryText(card), /기억 글 생성 실패/);
+  assert.throws(() => approvalMemoryText(card, "기존 원문 사본"), /기억 글 생성 실패/);
 });
 
 // ── cardId ──────────────────────────────────────────

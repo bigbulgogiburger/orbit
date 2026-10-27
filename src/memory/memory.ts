@@ -6,7 +6,7 @@
 //  · 저장 전에 비밀을 가린다. 기억은 두뇌에게 주는 자료일 뿐 결정 입력이 아니다(결정의 효력은 승인 카드가 정한다).
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { type Approval, approvalDeadlinePassed, approvalEffectLive, approvedFor, ensureApprovals, getApproval, kindLabel } from "../approvals/approvals.ts";
+import { type Approval, approvalDeadlinePassed, approvalEffectLive, approvalMemoryText, approvedFor, ensureApprovals, getApproval, hasApprovalMemoryText, kindLabel } from "../approvals/approvals.ts";
 import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { afterCommit, all, migrate, one, run, tx } from "../core/db.ts";
@@ -494,6 +494,8 @@ export function decisionStillEffective(app: App, approvalId: string | null): boo
 }
 
 const ANSWER: Readonly<Record<string, string>> = { approve: "승인", reject: "거절", hold: "보류" };
+// 원문을 복사하던 옛 결정 기억과 구분한다. 표식도 본문과 함께 가린 뒤 저장한다.
+const DECISION_SUMMARY_V1 = "[orbit:decision-summary:v1]\n";
 
 /** 새로 적용된 승인 카드를 결정 기억으로 남긴다(한 번만). 프로젝트 없는 카드는 넘긴다(기억은 프로젝트 범위). */
 export function collectDecisions(app: App, limit = 100): number {
@@ -518,7 +520,7 @@ export function collectDecisions(app: App, limit = 100): number {
             projectId: a.projectId,
             kind: "decision",
             title: `${kindLabel(a.kind)} — ${answer}: ${a.title}`,
-            body: [`카드: ${a.title} (v${a.version})`, `답: ${answer} · ${a.answeredByName ?? "?"}`, `적용: ${a.appliedAt ?? "?"}${a.applyResult ? ` — ${a.applyResult}` : ""}`, "", a.body].join("\n"),
+            body: (hasApprovalMemoryText(a.kind) ? DECISION_SUMMARY_V1 : "") + [`카드: ${a.title} (v${a.version})`, `답: ${answer} · ${a.answeredByName ?? "?"}`, `적용: ${a.appliedAt ?? "?"}${a.applyResult ? ` — ${a.applyResult}` : ""}`, "", approvalMemoryText(a)].join("\n"),
             ref: a.id,
           },
           "system",
@@ -624,7 +626,17 @@ export function memoryContext(app: App, r: { projectId: string | null; workItemI
   for (const m of found.results) {
     if (n >= topK) break;
     if (m.kind === "decision" && (found.index === "stale" || !decisionStillEffective(app, m.ref))) continue; // 낡은 색인·만료·대체·철회된 결정은 다음 작업에 쓰지 않는다(#73, D-020)
-    parts.push({ title: sourceTitle(m), body: `${m.title}\n${m.body}` });
+    let body = m.body;
+    if (m.kind === "decision") {
+      // 카드에서 글을 다시 만들면 환경변수 변경 뒤 가렸던 비밀이 복원된다. 저장한 요약만 쓰고 옛 원문 기억은 뺀다.
+      try {
+        if (hasApprovalMemoryText(getApproval(app, String(m.ref)).kind)) {
+          if (!body.startsWith(DECISION_SUMMARY_V1)) continue;
+          body = body.slice(DECISION_SUMMARY_V1.length);
+        }
+      } catch { continue; }
+    }
+    parts.push({ title: sourceTitle(m), body: `${m.title}\n${body}` });
     n++;
   }
   return parts;

@@ -65,6 +65,8 @@ export type ApprovalKind = {
    * 결정 기억이 두뇌 맥락에 들어가기 직전에 부른다(D-020: 효력 없는 결정은 다음 작업에 쓰지 않는다). 없으면 살아 있다고 본다.
    */
   effectLive?: (app: App, a: Approval) => boolean;
+  /** 결정 기억에 남길 글. 없으면 카드 본문 그대로, 실패하면 본문으로 대신하지 않는다. */
+  memoryText?: (a: Approval) => string;
 };
 
 const KINDS = new Map<string, ApprovalKind>();
@@ -75,6 +77,13 @@ export function registerApprovalKind(kind: string, k: ApprovalKind): void {
 }
 export const approvalKinds = (): string[] => [...KINDS.keys()].sort();
 export const kindLabel = (kind: string): string => KINDS.get(kind)?.label ?? kind;
+export const hasApprovalMemoryText = (kind: string): boolean => KINDS.get(kind)?.memoryText !== undefined;
+
+/** 수집할 때만 기억용 글을 만든다. 주입 때는 저장된 글을 그대로 사용한다. 실패하면 호출자에게 알린다. */
+export function approvalMemoryText(a: Approval, fallback = a.body): string {
+  const k = KINDS.get(a.kind);
+  return k?.memoryText === undefined ? fallback : k.memoryText(a);
+}
 
 /** 적용된 승인의 효과가 아직 살아 있나 — 종류가 판정을 두지 않았으면 true, 판정이 던지면 false(모르면 살아 있다고 치지 않는다). */
 export function approvalEffectLive(app: App, a: Approval): boolean {

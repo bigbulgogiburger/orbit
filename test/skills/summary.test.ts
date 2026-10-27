@@ -16,7 +16,7 @@ import { ensureOrg } from "../../src/org/schema.ts";
 import { createWork } from "../../src/org/work.ts";
 import { runCheck } from "../../src/runner/check.ts";
 import { git } from "../../src/runner/git.ts";
-import { getSkill, listSkills } from "../../src/skills/skills.ts";
+import { getSkill, listSkills, skillPackage } from "../../src/skills/skills.ts";
 import { STALE_CLAIM_MS, getSkillRequest, recoverStaleRequests, requestSkillProposal, startQueued, stopSummaries } from "../../src/skills/summary.ts";
 import { cleanupAll, commit, initRepo, projectFiles, tapScript, tmp } from "../runner/helpers.ts";
 import { fakeCli } from "../brains/helpers.ts";
@@ -101,6 +101,22 @@ function delegated(w: World, brainName: string, o: { status?: "succeeded" | "fai
 }
 
 const summaryRuns = (app: App): Run[] => listRuns(app, { limit: 1000 }).filter((r) => r.kind === "skill-summary");
+
+test("요약 run 은 YAML 답도 한 장짜리 꾸러미로 제안한다 — 두뇌 요청 형식과 별도 원장은 유지", async () => {
+  const w = await world();
+  const text = "---\nname: yaml-summary\ndescription: YAML 요약\n---\n1. 확인\n";
+  brain(w.app, "fake-yaml", { scenario: "ok", reply: text });
+  const d = delegated(w, "fake-yaml");
+  const res = await requestSkillProposal(w.app, d.id, "person:owner");
+  assert.equal(res.outcome, "proposed", res.reason ?? "");
+  const s = getSkill(w.app, String(res.skillId));
+  assert.equal(s.status, "proposed");
+  assert.equal(s.sourceRunId, d.id);
+  assert.deepEqual(skillPackage(w.app, s).files.map(({ path, content }) => ({ path, content })), [{ path: "SKILL.md", content: text }]);
+  assert.equal(getRun(w.app, String(res.runId)).kind, "skill-summary");
+  assert.equal(getRun(w.app, String(res.runId)).status, "succeeded");
+  assert.match(seen.at(-1)!.prompt, /---json/);
+});
 
 test("ORB88 r2: codex 샌드박스 실패는 스킬 요약을 보류하고 저장하는 오류 이유의 비밀을 가린다", async () => {
   const secret = "sk-orb88-summary-fake-secret-0123456789";
