@@ -210,6 +210,40 @@ test("openDb: 디스크 DB 는 ORBIT_HOME/orbit.db 를 WAL 로 연다(다른 프
   again.close();
 });
 
+// 표 정의를 고치는 단계(tracker 5단계와 같은 꼴) — 안전 모드(defensive, Node 24 기본)가 켜진 연결에서도 돌아야 한다(ORB-130).
+const CHECK_A = "CREATE TABLE k (v TEXT CHECK (v IN ('a')));";
+const WIDEN = `PRAGMA writable_schema = ON;
+  UPDATE sqlite_schema SET sql = replace(sql, 'v IN (''a'')', 'v IN (''a'',''b'')') WHERE type = 'table' AND name = 'k';
+  PRAGMA writable_schema = RESET;`;
+// 안전 모드가 켜져 있으면 표 정의 쓰기가 "may not be modified" 로 막힌다.
+const schemaWriteBlocked = (db: Db): boolean => {
+  try {
+    db.exec("PRAGMA writable_schema = ON; UPDATE sqlite_schema SET sql = sql WHERE name = 'k'; PRAGMA writable_schema = RESET;");
+    return false;
+  } catch (e) {
+    if (/may not be modified/.test(String(e))) return true;
+    throw e;
+  }
+};
+
+test("migrate: 안전 모드로 연 DB 에서도 writable_schema 단계가 돌고, 끝나면 안전 모드가 다시 켜진다", () => {
+  const db = open(":memory:");
+  const guarded = db.enableDefensive !== undefined;
+  assert.equal(schemaWriteBlocked(db), guarded, "openDb 가 고를 수 있는 Node 에서 안전 모드를 켜지 않았다");
+  migrate(db, "m", [CHECK_A, WIDEN]);
+  run(db, "INSERT INTO k VALUES ('b')");
+  assert.deepEqual(stepsOf(db, "m"), [1, 2]);
+  assert.equal(one<{ integrity_check: string }>(db, "PRAGMA integrity_check")?.integrity_check, "ok");
+  assert.equal(schemaWriteBlocked(db), guarded, "단계가 끝난 뒤 안전 모드가 돌아오지 않았다");
+});
+
+test("migrate: writable_schema 단계가 실패해도 안전 모드는 다시 켜지고 단계 기록은 남지 않는다", () => {
+  const db = open(":memory:");
+  assert.throws(() => migrate(db, "m", [CHECK_A, `${WIDEN} SELECT * FROM nope;`]), /no such table/);
+  assert.deepEqual(stepsOf(db, "m"), []);
+  assert.equal(schemaWriteBlocked(db), db.enableDefensive !== undefined, "실패한 단계 뒤 안전 모드가 꺼진 채 남았다");
+});
+
 test("jsonCol: 깨진 JSON·글이 아닌 값은 기본값으로 읽는다(칸 하나가 화면 전체를 죽이지 않게)", () => {
   assert.deepEqual(jsonCol('["a"]', []), ["a"]);
   assert.deepEqual(jsonCol("{broken", ["fb"]), ["fb"]);
