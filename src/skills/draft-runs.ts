@@ -48,9 +48,9 @@ async function callBrain(app: App, d: Draft, kind: RunKind, brain: string, promp
   let cwd: string | null = null;
   try {
     cwd = mkdtempSync(join(tmpdir(), "orbit-skill-draft-"));
-    let invalid = false;
+    let invalid: unknown = null;
     const res = await runBrain(app, profile, { cwd, prompt: mask(prompt), signal, runId: r.id, onSpawn: (pid) => touchRun(app, r.id, { pid }), onFinalText: (raw) => {
-      if (validate) try { validate(raw); } catch { invalid = true; }
+      if (validate) try { validate(raw); } catch (e) { invalid ??= e; }
     } });
     const cost = { usage: res.usage, costUsd: res.cost.usd, costStatus: res.cost.status, sessionKey: res.sessionKey };
     const durationMs = Date.now() - started;
@@ -60,9 +60,11 @@ async function callBrain(app: App, d: Draft, kind: RunKind, brain: string, promp
       return { ...base, status: signal.aborted ? "cancelled" : "held", reason, durationMs, usage: res.usage };
     }
     if (validate) {
-      try { if (invalid) throw new Error(); validate(res.finalText); }
-      catch {
-        const reason = "두뇌 답을 받지 않았다 — JSON·꾸러미·비밀 또는 채점 근거 규칙에 맞지 않는다";
+      try { if (invalid !== null) throw invalid; validate(res.finalText); }
+      catch (e) {
+        // 걸린 규칙을 남긴다(UAT39 — 뭉뚱그린 문구로는 사람이 원인을 모른다). 우리 검사기의 문구만, 가린 뒤·200자.
+        const rule = e instanceof OrbitError ? mask(e.message).slice(0, 200) : "JSON·꾸러미·비밀 또는 채점 근거 규칙에 맞지 않는다";
+        const reason = `두뇌 답을 받지 않았다 — ${rule}`;
         endRun(app, r.id, { status: "failed", outcome: "rejected", error: reason, ...cost });
         return { ...base, status: "failed", reason, durationMs, usage: res.usage };
       }
