@@ -127,7 +127,7 @@ registerCommand("skill", {
         case "show": {
           const s = getSkill(app, need("스킬 id"));
           const t = skillPackage(app, s);
-          io.out(json ? `${JSON.stringify({ skill: s, ...t }, null, 2)}\n` : `${s.name} v${s.version} [${s.status}]${t.hashOk ? "" : " — 파일이 기록된 해시와 다르다(믿지 마세요)"}\n${t.files.map((f) => `${f.path} · ${f.size}바이트${f.path.startsWith("scripts/") ? " · 실행 코드 — Orbit 은 실행하지 않습니다" : ""}`).join("\n")}\n\n${t.text ?? "(파일을 읽지 못했다)"}\n`);
+          io.out(json ? `${JSON.stringify({ skill: s, ...t }, null, 2)}\n` : `${s.name} v${s.version} [${s.status}]${t.hashOk ? "" : " — 파일이 기록된 해시와 다르다(믿지 마세요)"}\n${t.files.map((f) => `${f.path} · ${f.size}바이트${f.role === "code" ? " · 실행 코드 — Orbit 은 실행하지 않습니다" : ""}`).join("\n")}\n\n${t.text ?? "(파일을 읽지 못했다)"}\n`);
           return EXIT.ok;
         }
         case "add": {

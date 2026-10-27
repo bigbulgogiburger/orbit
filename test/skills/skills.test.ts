@@ -58,9 +58,8 @@ test("reject: 이름 모양·모르는 키·머리말 없음·닫는 줄 없음�
   const { app, a } = world();
   const bad: [string, string][] = [
     ["대문자 이름", md("Deploy", "x", "본문")],
-    ["한 글자", md("d", "x", "본문")],
     ["밑줄", md("deploy_check", "x", "본문")],
-    ["41자", md("a".repeat(41), "x", "본문")],
+    ["65자", md("a".repeat(65), "x", "본문")],
     ["한글 이름", md("배포", "x", "본문")],
     ["모르는 키", `---json\n${JSON.stringify({ name: "deploy", description: "x", run: "rm -rf /" })}\n---\n본문\n`],
     ["머리말 없음", "# deploy\n본문\n"],
@@ -303,6 +302,32 @@ test("자료 주입은 전문·전체 목록·references 만, 코드·양식 본
   assert.ok(Buffer.byteLength(c) <= 24 * 1024);
   const small = contextFor(app, { projectId: a, agentId: null, query: "배포" }, 1400);
   assert.ok(Buffer.byteLength(small.text) <= 1400);
+  // ORB-136 — 규격의 아무 폴더: 폴더 안 문서 글은 참고로, 실행 코드(확장자·#!)·루트 글·assets 본문은 목록만.
+  const spec = proposeSkill(app, { scope: "project", projectId: a, files: [
+    { path: "SKILL.md", content: "---\nname: spec-comms\ndescription: 사내 소식 쓰기\nlicense: MIT\n---\n1. examples 를 본다\n" },
+    { path: "examples/newsletter.md", content: "EXAMPLES_DOC_BODY" }, { path: "core/helper.py", content: "CORE_PY_BODY_MUST_NOT_BE_INJECTED" },
+    { path: "tools/run", content: "#!/bin/sh\nSHEBANG_BODY_MUST_NOT_BE_INJECTED" }, { path: "LICENSE.txt", content: "ROOT_LICENSE_BODY_NOT_INJECTED" },
+  ] }, "test");
+  decide(app, spec.approval.id, owner);
+  const sc = ctx(app, a, "소식");
+  assert.match(sc, /EXAMPLES_DOC_BODY/);
+  for (const path of ["core/helper.py", "tools/run", "LICENSE.txt"]) assert.ok(sc.includes(path), path);
+  assert.doesNotMatch(sc, /CORE_PY_BODY_MUST_NOT_BE_INJECTED|SHEBANG_BODY_MUST_NOT_BE_INJECTED|ROOT_LICENSE_BODY_NOT_INJECTED/);
+  // Codex 1차: 규격 최대 머리말(설명 1024·license 500·allowed-tools 1000·metadata 32×500)도 카드 8000자 안에서 제안된다.
+  const meta = Array.from({ length: 32 }, (_, i) => `  k${i}: ${"v".repeat(500)}`).join("\n");
+  const big = proposeSkill(app, { scope: "project", projectId: a, text: `---\nname: spec-max\ndescription: ${"설".repeat(1024)}\nlicense: ${"L".repeat(500)}\nallowed-tools: ${"T".repeat(1000)}\nmetadata:\n${meta}\n---\n본문\n` }, "test");
+  assert.ok(big.approval.body.length <= 8000); assert.match(big.approval.body, /allowed-tools: T{300}… — 글로 보관만/);
+  // Codex 2차: 64자 조각 4단 경로 31개 + 설명 1024자도 제안된다 — 실행 코드 이름은 꼭 싣고 넘친 파일은 개수로 알린다.
+  const seg = (i: number) => `${String(i).padStart(2, "0")}${"p".repeat(62)}`;
+  const deep = Array.from({ length: 31 }, (_, i) => ({ path: `${seg(i)}/${seg(i)}/${seg(i)}/${i === 30 ? "run.py" : seg(i)}`, content: `파일 ${i}\n` }));
+  const long = proposeSkill(app, { scope: "project", projectId: a, files: [{ path: "SKILL.md", content: `---\nname: spec-deep\ndescription: ${"설".repeat(1024)}\n---\n본문\n` }, ...deep] }, "test");
+  assert.ok(long.approval.body.length <= 8000);
+  assert.ok(long.approval.body.includes(deep[30]!.path)); assert.match(long.approval.body, /…외 \d+개 파일 — 전체 목록·바이트는 스킬 화면에서/);
+  assert.match(long.approval.body, /── SKILL\.md 미리보기 ──\n---\nname: spec-deep/);
+  // Codex 2차: 한 글자 이름(규격 1자)도 질의 낱말과 같으면 본문이 붙는다.
+  decide(app, proposeSkill(app, { scope: "project", projectId: a, text: "---\nname: x\ndescription: 한 글자 스킬\n---\nONE_CHAR_BODY\n" }, "test").approval.id, owner);
+  assert.match(ctx(app, a, "x"), /ONE_CHAR_BODY/);
+  assert.match(spec.approval.body, /core\/helper\.py \| \d+B \| \w+ \| 실행 코드/); assert.match(spec.approval.body, /CORE_PY_BODY_MUST_NOT_BE_INJECTED/); assert.match(spec.approval.body, /라이선스: MIT/);
   // 큰 참고 글 때문에 앞의 전문·목록까지 사라지면 안 된다.
   const more = proposeSkill(app, { files: bundle(undefined, "가".repeat(20000)), scope: "project", projectId: a }, "test");
   decide(app, more.approval.id, owner);

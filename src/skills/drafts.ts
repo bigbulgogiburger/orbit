@@ -200,10 +200,12 @@ export function proposeDraft(app: App, id: string, actor: string) {
     const baseline = draftPackage(app, d, 0)!;
     if (target.status !== "active" || target.proposalHash !== baseline.hash || !skillPackage(app, target).hashOk) throw new OrbitError("CONFLICT", "고치기 전 판이 바뀌었다 — 새 대화를 만드세요");
   }
-  const summary = comparison(draftResults(app, d));
+  const results = draftResults(app, d);
+  const summary = comparison(results);
   const rate = (x: typeof summary.withSkill) => x.passRate === null ? `채점 못 함 ${x.ungraded}칸` : `${x.passed}/${x.total} (${Math.round(x.passRate * 100)}%), 채점 못 함 ${x.ungraded}칸`;
+  const tested = (results?.cells.length ?? 0) > 0;
   const proposal = proposeSkill(app, { files: pack.files.map(({ path, content }) => ({ path, content })), scope: d.scope, projectId: d.projectId,
-    draftSource: { id: d.id, iteration: d.iteration, summary: `참고 — 스킬 있음 ${rate(summary.withSkill)} / 비교 ${rate(summary.baseline)}. 채점 통과는 승인 아님.` } }, actor);
+    draftSource: { id: d.id, iteration: d.iteration, summary: tested ? `참고 — 스킬 있음 ${rate(summary.withSkill)} / 비교 ${rate(summary.baseline)}. 채점 통과는 승인 아님.` : "참고 — 이 판은 아직 시험하지 않았습니다. 채점 통과는 승인 아님." } }, actor);
   run(app.db, "UPDATE skill_drafts SET status = 'proposed' WHERE id = ?", id);
   draftChanged(app, id);
   return proposal;

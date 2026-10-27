@@ -163,9 +163,24 @@ const OPTIONS: readonly ApprovalOption[] = [
 ];
 
 function packageApprovalBody(lines: string[], pack: SkillPackage): string {
-  const hasScripts = pack.files.some((f) => f.path.startsWith("scripts/"));
-  let body = [...lines, "", "── 모든 파일 · 경로 | 바이트 | sha256 앞 12자 ──", ...pack.files.map((f) => `${f.path} | ${f.size}B | ${f.sha256.slice(7, 19)}`),
-    ...(hasScripts ? ["scripts/: 실행 코드 — Orbit 은 실행하지 않습니다"] : []), "", "── SKILL.md 미리보기 ──"].join("\n");
+  const hasScripts = pack.files.some((f) => f.role === "code");
+  const { license, allowedTools, metadata } = pack.parsed;
+  // 머리말 요약 줄은 잘라서 카드 8000자 예산을 지킨다 — 전문은 SKILL.md 미리보기·스킬 화면에 있다.
+  const clip = (s: string): string => s.length > 300 ? `${s.slice(0, 300)}…` : s;
+  const head = [...lines, ...(license ? [`라이선스: ${clip(license)}`] : []), ...(allowedTools ? [`allowed-tools: ${clip(allowedTools)} — 글로 보관만, Orbit 은 이 권한을 주지 않습니다`] : []),
+    ...(metadata ? [`metadata: ${clip(Object.entries(metadata).map(([k, v]) => `${k}=${v}`).join(", "))}`] : []),
+    "", "── 모든 파일 · 경로 | 바이트 | sha256 앞 12자 ──"].join("\n");
+  const tail = [...(hasScripts ? ["실행 코드: Orbit 은 실행하지 않습니다"] : []), "", "── SKILL.md 미리보기 ──"].join("\n");
+  // 규격상 긴 경로 31개도 정상이다 — 미리보기 몫(1000자)을 남기고 목록이 넘치면 실행 코드부터 싣고 나머지는 개수로 알린다.
+  const line = (f: SkillFile): string => `${f.path} | ${f.size}B | ${f.sha256.slice(7, 19)}${f.role === "code" ? " | 실행 코드" : ""}`;
+  let room = 7000 - head.length - tail.length - 120;
+  const shown = new Set<SkillFile>();
+  for (const f of [...pack.files.filter((f) => f.role === "code"), ...pack.files.filter((f) => f.role !== "code")]) {
+    if (line(f).length + 1 > room) continue;
+    shown.add(f); room -= line(f).length + 1;
+  }
+  const hidden = pack.files.length - shown.size;
+  let body = [head, ...pack.files.filter((f) => shown.has(f)).map(line), ...(hidden > 0 ? [`…외 ${hidden}개 파일 — 전체 목록·바이트는 스킬 화면에서(해시는 꾸러미 전체를 묶습니다)`] : []), tail].join("\n");
   const cut = "\n…(나머지는 스킬 화면에서 — 해시는 꾸러미 전체를 묶습니다)";
   const main = pack.files.find((f) => f.path === "SKILL.md")!;
   const append = (s: string, cap: number): void => {
@@ -175,7 +190,7 @@ function packageApprovalBody(lines: string[], pack: SkillPackage): string {
     if (s.length > room && body.length + cut.length <= 8000) body += cut;
   };
   append(main.content, hasScripts ? 2000 : 3000);
-  for (const f of pack.files.filter((f) => f.path.startsWith("scripts/"))) {
+  for (const f of pack.files.filter((f) => f.role === "code")) {
     append(`\n── ${f.path} · 실행 코드 — Orbit 은 실행하지 않습니다 ──\n${f.content}`, 8000);
   }
   return body;
@@ -378,11 +393,14 @@ export function skillsContext(app: App, r: { projectId: string | null; query: st
     },
   ];
   const ws = words(r.query ?? "");
-  if (ws.length === 0) return parts;
+  // 한 글자 이름(규격 1~64자)은 낱말 2자 하한에 걸리므로, 질의 낱말이 이름과 똑같으면 따로 맞춘다.
+  const exact = new Set((r.query ?? "").toLowerCase().split(/[^\p{L}\p{N}-]+/u));
+  const short = (s: Skill): boolean => [...s.name].length < 2 && exact.has(s.name);
+  if (ws.length === 0 && !active.some(short)) return parts;
   const scored = active
     .map((s) => {
       const hay = `${s.name} ${s.name.replace(/-/g, " ")} ${s.description}`.toLowerCase();
-      return { s, score: ws.filter((w) => hay.includes(w)).length };
+      return { s, score: ws.filter((w) => hay.includes(w)).length + (short(s) ? 1 : 0) };
     })
     .filter((x) => x.score > 0)
     .sort((a, b) => b.score - a.score || (a.s.at < b.s.at ? 1 : -1))
@@ -392,10 +410,10 @@ export function skillsContext(app: App, r: { projectId: string | null; query: st
     if (t.text === null || !t.hashOk) continue; // 파일이 기록과 다르면(누가 고침) 붙이지 않는다
     parts.push({ title: `스킬 · ${s.name} v${s.version} · ${s.activatedAt?.slice(0, 10) ?? ""} · SKILL.md`, body: t.text });
     const others = t.files.filter((f) => f.path !== "SKILL.md");
-    if (others.length > 0) parts.push({ title: `스킬 파일 · ${s.name}`, body: others.map((f) => `- ${f.path} · ${f.size}바이트${/^(scripts|assets)\//.test(f.path) ? " (실행 코드 — 필요하면 사람이 보고 씀)" : ""}`).join("\n") });
+    if (others.length > 0) parts.push({ title: `스킬 파일 · ${s.name}`, body: others.map((f) => `- ${f.path} · ${f.size}바이트${f.role === "code" || f.role === "asset" ? " (실행 코드 — 필요하면 사람이 보고 씀)" : ""}`).join("\n") });
     // 참고 글은 별도 자료 조각으로 낸다. contextFor 가 울타리까지 포함해 남은 바이트를 재므로,
     // 큰 참고 글이 있어도 SKILL.md·목록은 유지되고 scripts·assets 본문은 절대 붙지 않는다.
-    for (const f of others.filter((f) => f.path.startsWith("references/"))) parts.push({ title: `스킬 참고 · ${s.name} · ${f.path}`, body: f.content });
+    for (const f of others.filter((f) => f.role === "reference")) parts.push({ title: `스킬 참고 · ${s.name} · ${f.path}`, body: f.content });
   }
   return parts;
 }
