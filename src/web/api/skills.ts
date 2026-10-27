@@ -7,6 +7,9 @@ import { type Person, canApprove } from "../../org/projects.ts";
 import { getRun } from "../../org/runs.ts";
 import { SKILL_STATUSES, type Skill, type SkillStatus, getSkill, listSkills, proposeSkill, retireSkill, revertSkill, skillPackage, skillSize } from "../../skills/skills.ts";
 import { requestSkillProposal, skillCandidates } from "../../skills/summary.ts";
+import { buildTurn, stopDraft, testDraft } from "../../skills/draft-runs.ts";
+import { closeDraft, createDraft, draftDetail, editEvals, getDraft, listDrafts, proposeDraft, saveFeedback } from "../../skills/drafts.ts";
+import { intIn } from "../../core/errors.ts";
 import { route } from "../router.ts";
 
 function mustDecide(app: App, person: Person, scope: "global" | "project", projectId: string | null): void {
@@ -23,6 +26,39 @@ const cardOf = (app: App, s: Skill): Pick<Approval, "id" | "status" | "answer" |
     return null;
   }
 };
+
+// drafts 고정 길을 :id 보다 먼저 등록한다. 모든 작업은 기존 스킬과 같은 결정 권한을 쓴다.
+route("GET", "/api/skills/drafts", ({ app, person, query }) => ({ drafts: listDrafts(app, query.get("projectId") || undefined).filter((d) => {
+  try { mustDecide(app, person, d.scope, d.projectId); return true; } catch { return false; }
+}) }));
+route("POST", "/api/skills/drafts", ({ app, person, actor, body }) => {
+  const target = body.targetSkillId === undefined ? null : getSkill(app, idOf(body.targetSkillId, "스킬"));
+  const scope = target?.scope ?? oneOfValue(body.scope, ["global", "project"] as const, "범위");
+  const projectId = target?.projectId ?? (scope === "project" ? idOf(body.projectId, "프로젝트") : null);
+  mustDecide(app, person, scope, projectId);
+  return createDraft(app, body, actor);
+});
+route("GET", "/api/skills/drafts/:id", ({ app, person, params, query }) => {
+  const d = getDraft(app, idOf(params.id, "만들기 대화"));
+  mustDecide(app, person, d.scope, d.projectId);
+  return draftDetail(app, d.id, query.has("iteration") ? intIn(query.get("iteration"), "반복", -1, d.iteration) : undefined);
+});
+for (const action of ["turn", "test", "stop", "evals", "feedback", "improve", "propose", "close"] as const) {
+  route("POST", `/api/skills/drafts/:id/${action}`, ({ app, person, actor, params, body }) => {
+    const d = getDraft(app, idOf(params.id, "만들기 대화"));
+    mustDecide(app, person, d.scope, d.projectId);
+    switch (action) {
+      case "turn": return buildTurn(app, d.id, body.message, actor);
+      case "improve": return buildTurn(app, d.id, undefined, actor, true);
+      case "test": return testDraft(app, d.id, actor, body);
+      case "stop": return stopDraft(app, d.id).then(() => ({ stopped: true }));
+      case "evals": return editEvals(app, d.id, body.evals);
+      case "feedback": return saveFeedback(app, d.id, intIn(body.iteration, "반복", 0, d.iteration), body.feedback);
+      case "propose": return proposeDraft(app, d.id, actor);
+      case "close": return closeDraft(app, d.id, actor);
+    }
+  });
+}
 
 route("GET", "/api/skills", ({ app, query }) => {
   const st = query.get("status");

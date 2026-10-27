@@ -133,7 +133,7 @@ npx orbit <명령>                   # 같은 기능을 CLI 로 (repo·check·re
 | agents | id, name, title, role(lead·builder·reviewer·qa·ops), project_id, reports_to, brain, review_brain, heartbeat_sec(≥10), auto_pickup, auto_start(기본 0), instructions, status(active·paused·retired), holds, version | 프로젝트당 담당(lead) 하나(부분 UNIQUE 색인). reportsTo 순환 거절. 고치기는 version 비교(CAS). auto_pickup = 일감 집기까지, auto_start = 카드 없이 착수(§5.3) | [뼈대] |
 | goals | id, title, body, parent_id, status(active·done·dropped) | 목표 → 하위 목표 | [뼈대] |
 | work_items | id, project_id, goal_id, parent_id, title, body, kind(task·incident·change·inquiry·routine·alert), priority(P1~P4), status, assignee_agent_id, checkout_run_id, source(local·github·gitlab), external_ref, customer_id, sla_respond_by, sla_resolve_by, responded_at, resolved_at, labels, created_by, version | `in_progress ⇔ checkout_run_id 있음`(CHECK). 체크아웃은 조건부 UPDATE 한 줄(동시에 집으면 하나만). 상태 전이 표 밖은 거절. 나누기 깊이 상한 3. source≠local 이면 title·body 는 트래커 사본이다(원본 규칙 §5.4). 카드 없는 착수(`autoStart`)는 source local 이고 created_by 가 approver·owner 역할의 사람인 일감만(§5.3) | [뼈대] |
-| runs | id, agent_id, project_id, work_item_id, kind(watch·delegate·routine·alert·manual·skill-summary[ORB-30]), brain, status(running·succeeded·failed·cancelled·held), outcome, summary, error, lease_until, boot_id, pid, usage, cost_usd, cost_status, session_key, refs, log_path | 임대가 끝나고 pid 가 없으면 회수(reap — 데몬 시작 때). 결과는 refs(영수증·리뷰·카드 id)로만 주장 | [뼈대] |
+| runs | id, agent_id, project_id, work_item_id, kind(watch·delegate·routine·alert·manual·skill-summary·review·skill-build·skill-test·skill-grade), brain, status(running·succeeded·failed·cancelled·held), outcome, summary, error, lease_until, boot_id, pid, usage, cost_usd, cost_status, session_key, refs, log_path | 임대가 끝나고 pid 가 없으면 회수(reap — 데몬 시작 때). 결과는 refs(영수증·리뷰·카드 id)로만 주장. 만들기·시험·채점도 각각 자기 입장·원장을 갖는다 | [뼈대·ORB-133] |
 | approvals | id, card_id, version, kind, subject_key, project_id, title, body, options, recommend, view_hash, payload, status(open·answered·applied·expired·superseded), answer, answered_by, identity_verified, channel(web·cli·messenger), answered_at, applied_at, apply_result, expires_at(늘 있음 — 기본 7일, 최대 90일), expired_reason | **card_id = `apr-` + sha256(kind + ":" + subjectKey) 앞 12자(G13)**. 같은 대상·종류에 살아 있는 카드는 하나(부분 UNIQUE). view_hash 는 payload(효과 입력)까지 담는다(§5.13). 화면이 바뀌면 옛 버전 superseded | [뼈대] |
 | brains | name, profile(JSON) | 사용자 두뇌 프로필. 내장 프로필은 코드에 | [뼈대] |
 | notifications · notification_deliveries | kind, severity(info·warn·urgent), title, body, ref, dedupe_key, read_at / channel, status(sent·ambiguous·refused·failed), detail | 같은 dedupe_key 는 한 번만. ambiguous(보냈는지 모름)는 다시 보내지 않는다 | [뼈대] |
@@ -145,6 +145,7 @@ npx orbit <명령>                   # 같은 기능을 CLI 로 (repo·check·re
 | incidents | budget_id, level(soft·hard), opened_at, resolved_at, approval_id | hard 는 승인 카드 적용으로만 풀린다 | [ORB-29] |
 | memories_fts | project_id, kind(fact·decision·failure·handoff·note·run), title, body, ref | **원본은 파일**, 이 표는 다시 만들 수 있는 FTS5 색인(C5). 비밀 가리기 뒤 저장 | [ORB-30] |
 | skills | name, version, status(proposed·active·retired), scope(global·project), project_id, base_hash, proposal_hash, source_run_id, approval_id | 스킬 키는 (scope, project_id, name). 두 해시는 폴더 꾸러미 전체를 묶는다(한 장이면 옛 SHA 유지). 활성은 승인 카드 적용 뒤, 사람이 본 꾸러미와 같은 바이트일 때만(§5.7) | [ORB-30·132] |
+| skill_drafts | id, scope, project_id, brain, status(open·proposed·closed), iteration, target_skill_id, created_by, at, updated_at, busy, busy_pid | 목록·상태·작업 점유만 DB에 둔다. 원본은 `skills/_drafts/<id>/chat.jsonl`, `iteration-N/package/`, `evals.json`, `results.json`, 시도별 결과, `feedback.json` | [ORB-133] |
 | channels | kind(telegram·slack·webhook), name, config(비밀 제외), secret_env, enabled, allow_list | 기본 꺼짐 | [ORB-32] |
 | exec_locations | kind(local·ssh·docker), name, config, isolated | local 은 늘 있다(격리 아님) | [ORB-33] |
 | customers · sla_policies · time_entries | 고객사·계약 기간·담당자 / 우선순위별 응답·해결 시한 / 공수(기록 id·분·날짜·작성자, 상태: 미확정 claimed · 확정 confirmed, 확정자·확정 시각, 정정이면 고친 기록 id) | §5.11. 확정은 "공수 확정" 카드가 보인 미확정 기록 스냅샷만. 확정한 기록은 고치지 않고 정정 기록을 새로 쓴다. 집계·보고서는 확정 기록만 | [ORB-31] |
@@ -254,7 +255,7 @@ type BrainProbe = { status: "pass"|"warn"|"fail"; checks: {code; level; message}
 - **결정 기억은 주입 직전에 다시 본다 [ORB-30]**: 결정(decision) 기억은 넣기 직전에 원본 결정 기록의 지금 상태를 다시 조회하고, 무효가 됐거나(만료·철회) 다른 결정으로 대체된 것은 넣지 않는다(D-020 "만료·대체·철회된 결정은 다음 작업에 쓰지 않는다").
 - 인계 문서: 프로젝트·일감별 "다음 할 일"(24KB 상한). 두뇌가 바뀌어도 이어진다.
 
-### 5.7 스킬 (D-026) [ORB-30·132]
+### 5.7 스킬 (D-026) [ORB-30·132·133]
 - 형식: 폴더 꾸러미. 필수 `SKILL.md`(YAML 머리말 `name`·`description`, 선택 `compatibility`, 그리고 절차 본문) + 선택 `references/`·`scripts/`·`assets/`·`evals/evals.json`. 머리말은 한 줄 문자열만 받으며 모르는 키·여러 줄 값·앵커·태그는 거절한다. 옛 `---json` 머리말도 읽는다. 런타임 의존성은 없다. 범위 global/project, 버전.
 - 꾸러미 경계: 온전한 UTF-8 글 파일만, NUL·제어·방향 문자·비밀은 모든 파일에서 거절한다(오류에 값은 남기지 않음). 파일 ≤32개, 파일당 ≤64KB, 합 ≤256KB, `SKILL.md` ≤24KB. 경로는 `/` 상대 경로, 조각은 `[A-Za-z0-9._-]{1,64}`, 깊이 ≤4. `.`·`..`·빈 조각·역슬래시·절대 경로·대소문자만 다른 중복·디스크 링크/정션·그 밖의 최상위 이름을 거절한다. `evals/evals.json` 은 `skill_name`(꾸러미 이름)과 `evals[]{id, prompt, expected_output?, files?, expectations?[]}` 모양을 검사한다. 시험·평가 실행은 #133 범위다.
 - 저장: 새 제안은 `skills/_proposed/<id>/`, 활성·은퇴는 `skills/<global|project/<pid>>/<name>/<version>/`. 옛 `_proposed/<id>.md` 도 읽는다. `ORBIT_HOME/skills` 경계와 lstat 를 검사하고 배타 예약·임시 폴더 완성·rename 으로 반쪽 꾸러미를 남기지 않는다. 저장·해시는 CRLF→LF 정규화 뒤의 바이트다.
@@ -267,6 +268,15 @@ type BrainProbe = { status: "pass"|"warn"|"fail"; checks: {code; level; message}
   - `proposalHash` = 제안 꾸러미 해시. 카드 본문은 이 해시·모든 파일(경로·바이트·SHA 앞 12자)·SKILL.md 미리보기·scripts 전문을 담고, 8000자 상한을 넘는 전문은 스킬 화면으로 안내한다. scripts 는 "실행 코드 — Orbit 은 실행하지 않습니다"로 표시한다.
   - 적용 직전(적용 덩어리 안)에 둘을 다시 본다 — 지금 활성 꾸러미가 `baseHash` 와 같은지(처음이면 여전히 없는지), 제안의 모든 경로·바이트가 `proposalHash` 와 같은지. 하나라도 다르면 카드는 만료된다. **사람이 본 꾸러미와 같은 바이트만** 활성 폴더로 옮긴다.
 - 끄기·되돌리기(옛 꾸러미 전체를 새 제안으로) 가능. 같은 제안 재사용·현재 활성과 같은 바이트 거절도 꾸러미 해시를 쓴다. 활성 목록은 이름·설명이고, 질의와 맞으면 `SKILL.md` 전문·다른 파일 목록/크기와 남은 맥락 바이트 안의 references 글을 [자료] 울타리로 붙인다(§5.6). scripts·assets 본문은 주입하지 않고 목록에 "실행 코드 — 필요하면 사람이 보고 씀"만 표시한다. 해시가 기록과 다르면 전문을 붙이지 않는다. Orbit 은 스킬의 어떤 파일도 실행하지 않는다.
+
+#### 만들기 대화 [ORB-133]
+- 웹 스킬 화면의 **새 스킬 만들기**에서 두뇌·범위를 고른다. **만드는 중** 탭에서 이어 열고 닫는다. 활성 스킬 상세의 **대화로 고치기**는 해당 판 꾸러미를 반복 0으로 복사해 비교 기준을 고정한다. 새 스킬은 초안 전 반복 -1, 첫 초안은 0이다.
+- 사람 말 한 턴은 별도 `skill-build` run이다. 빈 임시 폴더·읽기 전용 두뇌에 가린 대화(최근 40턴·48,000자), 초안의 SKILL.md·references와 파일 목록, 최근 비교 요약·의견·시험 문장만 자료로 준다. scripts·assets 본문과 저장소는 주지 않는다. JSON `{reply, question?, draft?, evals?}`만 받고, 갈림길 질문은 한 번에 하나·선택지 2~4개·권장 번호는 0부터다. 잘못된 JSON·꾸러미·비밀은 거절 기록을 남기고 이전 반복을 유지한다.
+- 초안과 시험 문장은 한 반복에 묶인다. 시험은 최대 10문장·문장당 8기준이다. 시험 문장을 편집해도 새 반복으로 남겨 과거 결과의 뜻을 바꾸지 않는다. 각 반복의 `evals.json`과 꾸러미 `evals/evals.json`을 함께 기록한다. 기존 꾸러미의 선택적 `files` 목록은 보존하며 해당 파일의 본문을 실행하거나 추가 주입하지 않는다. 생략한 `expectations`는 시험 편집에서 빈 기준 목록으로 읽고 반복 0 꾸러미 바이트는 그대로 둔다.
+- 시험 문장마다 **스킬 있음 / 비교** 두 `skill-test` run을 차례로 돌린다. 새 스킬의 비교는 스킬 없음, 고치기는 반복 0이다. 완료한 칸마다 시험·기준·기대 결과(있으면)·결과 글을 보내 `skill-grade` run으로 채점한다. 기대 결과는 참고 정답이며 통과 근거는 결과 글에서 인용한다. 모든 호출은 `admit(kind:"review", trigger:"human", skillDraft:true)`와 자기 원장을 갖고, ESTOP은 이 사람 버튼도 막는다. 예산 hard 등은 해당 칸에 held와 이유로 남긴다. 중단·데몬 종료는 신호를 전달하고 폴더·점유를 정리하며, 재시험은 시도별 결과를 보존한다.
+- 채점은 원래 기준 수·글·순서, boolean 판정, 앞뒤 공백을 뺀 근거(통과·실패 모두 문자·숫자 2개 이상)를 검사한다. 통과 근거는 다듬은 글이 결과 글의 정확한 인용이어야 한다. 시험 결과가 24,000자를 넘으면 저장·표시 글을 자르되 잘림을 기록·표시하고 채점 두뇌를 부르지 않는다. 해당 칸은 채점 못 함(held)이며, 통과율 분모에서 빼고 잘림 수를 따로 보인다. 채점 실패·보류도 0점이나 통과로 치지 않으며, 분모에서 빼고 칸 수를 따로 보인다. 반복별 통과율·평균 시간·토큰과 차이를 보인다(모르는 값은 모름).
+- 사례별 사람 의견은 2,000자 이하, 빈 의견은 괜찮음이다. **의견 반영해 고치기**는 이를 다음 사람 말로 보낸다. **제안하기**는 현 꾸러미를 기존 제안 함수로 보내며 카드에 대화 id·반복·참고 통과율을 싣는다. **채점 통과는 승인 아님**이며, 접수 뒤 카드 적용·바이트 재확인만 활성으로 이어진다. 제안 뒤 고치면 새 반복과 새 판 제안이다.
+- 모든 만들기 API는 기존 스킬의 결정 권한(프로젝트 owner·approver / 전체 owner), 세션·CSRF·Origin·Host 규칙을 따른다. 사람 신원은 세션에서만 읽는다. 비밀은 저장 전에 거절/가리고, 두뇌 답은 실행하지 않는다. 실제 두뇌·브라우저 H1은 별도 사람 확인 범위다.
 
 ### 5.8 알림 창구 (D-027)
 - 웹(SSE)은 늘 켜져 있다 **[뼈대]**. Telegram(Bot API long polling)·Slack(incoming webhook, 알림만)·일반 webhook 은 켜고 끄는 부품, 기본 꺼짐 [ORB-32].

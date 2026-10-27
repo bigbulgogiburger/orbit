@@ -13,7 +13,7 @@ export const BUDGET_WINDOWS = ["day", "month"] as const;
 export const COST_STATUSES = ["reported", "estimated", "unpriced", "subscription", "none"] as const;
 export const PRICINGS = ["metered", "subscription_included", "unknown"] as const;
 /** 두뇌를 부르는 일의 run 종류 — 두뇌 이름이 없어도 이 종류면 예산에 센다(두뇌 이름을 빠뜨려 원장을 비켜 가지 않게). */
-export const BUDGETED_RUN_KINDS = ["delegate", "skill-summary", "review"] as const;
+export const BUDGETED_RUN_KINDS = ["delegate", "skill-summary", "review", "skill-build", "skill-test", "skill-grade"] as const;
 
 export type BudgetScope = (typeof BUDGET_SCOPES)[number];
 export type BudgetMetric = (typeof BUDGET_METRICS)[number];

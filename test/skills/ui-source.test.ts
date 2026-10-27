@@ -54,3 +54,25 @@ test("reject: 파일 선택·미리보기·코드 경고를 뺀 화면 사본", 
   const src = read("ui/src/pages/skills.tsx");
   for (const piece of ['aria-label="스킬 파일 나무"', 'setSelected(f.path)', 'file?.content', 'f.path.startsWith("scripts/") && <Tone tone="warn"', '실행 코드 — Orbit 은 실행하지 않습니다']) assert.equal(bundlePreview(src.replace(piece, "")), false, piece);
 });
+
+function draftUi(src: string): boolean {
+  return ['aria-label="질문 카드"', 'latestQuestion.options.map', '직접 입력', 'value="draft"', 'value="tests"', 'value="grades"', '나란히 결과', '사례 ${e.id} 의견', '의견 반영해 고치기', '제안하기', '채점 통과는 승인이 아닙니다', 'lg:grid-cols-2', '/stop', '반복 고르기'].every((s) => src.includes(s));
+}
+test("만들기 화면은 질문 선택·초안/시험/평가·나란히 결과·의견·제안·중단을 연결하고 기존 실시간 훅을 사용", () => {
+  const src = read("ui/src/pages/skill-draft.tsx");
+  assert.ok(draftUi(src)); assert.ok(src.includes('useApi<Detail>')); assert.ok(src.includes('/api/skills/drafts'));
+  const skills = read("ui/src/pages/skills.tsx");
+  assert.ok(skills.includes('value="drafts">만드는 중')); assert.ok(skills.includes('DraftLauncher targetSkillId={s.id}'));
+  assert.doesNotMatch(src, /dangerouslySetInnerHTML|\beval\(|new Function\(|https:\/\/fonts/);
+});
+test("reject: 질문·평가·의견·비교·제안 연결을 제거한 화면 사본", () => {
+  const src = read("ui/src/pages/skill-draft.tsx");
+  for (const s of ['aria-label="질문 카드"', 'latestQuestion.options.map', 'value="grades"', '나란히 결과', '의견 반영해 고치기', '제안하기', '/stop']) assert.equal(draftUi(src.replaceAll(s, "")), false, s);
+});
+
+test("reject: ORB133-fix1 잘림 경고와 채점 제외·별도 건수를 화면에서 숨긴 사본", () => {
+  const src = read("ui/src/pages/skill-draft.tsx");
+  const visible = (s: string) => ['cell.outputTruncated && <Notice', '잘림 —', '채점에서 제외', '잘림 {s.truncated}칸'].every((piece) => s.includes(piece));
+  assert.ok(visible(src));
+  for (const piece of ['cell.outputTruncated && <Notice', '잘림 —', '채점에서 제외', '잘림 {s.truncated}칸']) assert.equal(visible(src.replaceAll(piece, "")), false, piece);
+});

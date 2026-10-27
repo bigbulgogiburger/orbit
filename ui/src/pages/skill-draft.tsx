@@ -1,0 +1,176 @@
+import { useState } from "react";
+import { ActionButton, EmptyState, ErrorState, Notice, PageHeader, PageSkeleton, Section, Tone } from "@/components/common";
+import { Button } from "@/components/ui/button";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { useApi } from "@/hooks/use-api";
+import { useDir } from "@/hooks/use-directory";
+import { go } from "@/hooks/use-route";
+import { enc, post } from "@/lib/api";
+import { bumpChange } from "@/lib/store";
+import type { Brain } from "@/lib/types";
+
+type Draft = { id: string; scope: "global" | "project"; projectId: string | null; brain: string; status: "open" | "proposed" | "closed"; iteration: number; targetSkillId: string | null; busy: string | null };
+type EvalCase = { id: number; prompt: string; expected_output?: string; expectations: string[] };
+type Question = { text: string; options: { label: string; description: string }[]; recommended: number };
+type Cell = { evalId: number; side: "with_skill" | "baseline"; status: string; output?: string; outputTruncated?: boolean; reason?: string; runId?: string; gradeRunId?: string; durationMs?: number; gradeStatus: string; gradeReason?: string; grade?: { expectations: { text: string; passed: boolean; evidence: string }[] } };
+type Stats = { passed: number; total: number; passRate: number | null; ungraded: number; truncated: number; averageMs: number | null; averageTokens: number | null; unknownTokens: number };
+type Detail = { draft: Draft; iteration: number; chat: { role: string; text: string; question?: Question; rejected?: boolean; at: string; runId?: string }[]; files: { path: string; content: string }[]; evals: EvalCase[]; feedback: Record<string, string>; results: { attempt: string; cells: Cell[] } | null; comparison: { withSkill: Stats; baseline: Stats; delta: { passRate: number | null; averageMs: number | null; averageTokens: number | null } } };
+const STATUS: Record<string, string> = { pending: "대기", running: "진행 중", done: "완료", held: "막힘", failed: "실패", cancelled: "중단", open: "만드는 중", proposed: "제안함", closed: "닫힘" };
+const rate = (v: number | null) => v === null ? "채점 못 함" : `${(v * 100).toFixed(1)}%`;
+const metric = (v: number | null) => v === null ? "모름" : v.toFixed(0);
+
+export function DraftLauncher({ readOnly, isOwner, targetSkillId }: { readOnly: boolean; isOwner: boolean; targetSkillId?: string }) {
+  const dir = useDir();
+  const brains = useApi<{ brains: Brain[] }>("/api/brains");
+  const [brain, setBrain] = useState("");
+  const [target, setTarget] = useState("");
+  const project = target || dir.projects[0]?.id || (isOwner ? "global" : "");
+  const chosenBrain = brain || brains.data?.brains[0]?.name || "";
+  return <div className="space-y-2">
+    {!targetSkillId && <NativeSelect aria-label="만들기 범위" value={project} onChange={(e) => setTarget(e.target.value)}>
+      {dir.projects.map((p) => <NativeSelectOption key={p.id} value={p.id}>{p.name}</NativeSelectOption>)}
+      <NativeSelectOption value="global" disabled={!isOwner}>전체 — owner 만</NativeSelectOption>
+    </NativeSelect>}
+    <NativeSelect aria-label="만들기 두뇌" value={chosenBrain} onChange={(e) => setBrain(e.target.value)} disabled={readOnly || brains.loading}>
+      {brains.data?.brains.map((b) => <NativeSelectOption key={b.name} value={b.name}>{b.label} · {b.name}{b.kind === "fake" ? " (시험용)" : ""}</NativeSelectOption>)}
+    </NativeSelect>
+    {brains.error && <ErrorState error={brains.error} onRetry={brains.reload} />}
+    <ActionButton size="sm" disabled={readOnly || !chosenBrain || (!targetSkillId && !project)} freeze={() => ({ brain: chosenBrain, ...(targetSkillId ? { targetSkillId } : { scope: project === "global" ? "global" : "project", projectId: project === "global" ? null : project }) })}
+      onAct={(body) => post<Draft>("/api/skills/drafts", body)} after={(d) => { bumpChange(); go(`#/skills/drafts/${enc(d.id)}`); }}>
+      {targetSkillId ? "대화로 고치기" : "새 스킬 만들기"}
+    </ActionButton>
+  </div>;
+}
+export function DraftList() {
+  const q = useApi<{ drafts: Draft[] }>("/api/skills/drafts");
+  if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
+  if (!q.data) return <PageSkeleton />;
+  if (!q.data.drafts.length) return <EmptyState compact title="만들기 대화가 없어요" hint="새 스킬 만들기로 시작하세요." />;
+  return <ul className="divide-y divide-border/50">{q.data.drafts.map((d) => <li key={d.id} className="flex flex-wrap items-center gap-3 p-3">
+    <a href={`#/skills/drafts/${enc(d.id)}`} className="min-w-0 break-all text-primary hover:underline">{d.id} · 이어서 열기</a>
+    <Tone tone="muted">{STATUS[d.status]} · 반복 {d.iteration < 0 ? "초안 전" : d.iteration}</Tone>
+    {d.busy && <span role="status">{d.busy === "build" ? "대화 중" : "시험 중"}</span>}
+    <ActionButton size="xs" disabled={!!d.busy || d.status === "closed"} onAct={() => post(`/api/skills/drafts/${enc(d.id)}/close`, {})} after={() => { q.reload(); bumpChange(); }}>닫기</ActionButton>
+  </li>)}</ul>;
+}
+function EvalEditor({ cases, disabled, onSave }: { cases: EvalCase[]; disabled: boolean; onSave: (cases: EvalCase[]) => Promise<unknown> }) {
+  const [items, setItems] = useState(cases);
+  const update = (id: number, patch: Partial<EvalCase>) => setItems((xs) => xs.map((e) => e.id === id ? { ...e, ...patch } : e));
+  return <div className="space-y-3" aria-label="시험 문장 편집">
+    {items.map((e) => <fieldset key={e.id} className="space-y-2 rounded-lg border p-3" disabled={disabled}>
+      <legend>사례 {e.id}</legend>
+      <Textarea aria-label={`시험 문장 ${e.id}`} value={e.prompt} maxLength={8000} onChange={(v) => update(e.id, { prompt: v.target.value })} />
+      <Textarea aria-label={`기대 결과 ${e.id}`} value={e.expected_output ?? ""} maxLength={8000} placeholder="기대 결과(선택)" onChange={(v) => update(e.id, { expected_output: v.target.value })} />
+      <Textarea aria-label={`채점 기준 ${e.id}`} value={e.expectations.join("\n")} placeholder="채점 기준은 줄마다 하나, 최대 8개" onChange={(v) => update(e.id, { expectations: v.target.value.split("\n") })} />
+      <Button variant="ghost" size="sm" onClick={() => setItems((xs) => xs.filter((v) => v.id !== e.id))}>시험 문장 지우기</Button>
+    </fieldset>)}
+    <Button variant="secondary" disabled={disabled || items.length >= 10} onClick={() => setItems((xs) => [...xs, { id: Math.max(0, ...xs.map((v) => v.id)) + 1, prompt: "", expectations: [] }])}>시험 문장 더하기</Button>
+    <ActionButton className="ml-2" size="sm" disabled={disabled || items.some((e) => !e.prompt.trim() || e.expectations.length > 8 || e.expectations.some((s) => !s.trim()))} freeze={() => items.map((e) => ({ ...e, ...(e.expected_output?.trim() ? {} : { expected_output: undefined }) }))} onAct={onSave} after={bumpChange} ok="시험 문장을 새 반복으로 저장했어요">시험 문장 저장</ActionButton>
+  </div>;
+}
+function FeedbackEditor({ detail, disabled, refresh }: { detail: Detail; disabled: boolean; refresh: () => void }) {
+  const [feedback, setFeedback] = useState(detail.feedback);
+  const save = () => post(`/api/skills/drafts/${enc(detail.draft.id)}/feedback`, { iteration: detail.iteration, feedback });
+  return <div className="space-y-3">
+    {detail.evals.map((e) => <label key={e.id} className="block space-y-1 text-sm">사례 {e.id} 의견
+      <Textarea aria-label={`사례 ${e.id} 의견`} value={feedback[String(e.id)] ?? ""} disabled={disabled} maxLength={2000} placeholder="빈 의견은 괜찮음으로 반영해요" onChange={(v) => setFeedback((prev) => ({ ...prev, [String(e.id)]: v.target.value }))} />
+    </label>)}
+    <ActionButton size="sm" disabled={disabled} onAct={save} after={refresh} ok="의견을 저장했어요">의견 저장</ActionButton>
+    <ActionButton size="sm" className="ml-2" disabled={disabled || detail.iteration !== detail.draft.iteration} onAct={async () => { await save(); return post<{ status: string; reason?: string }>(`/api/skills/drafts/${enc(detail.draft.id)}/improve`, {}); }} after={refresh} ok={(r) => r.status === "done" ? "의견을 반영했어요" : { text: r.reason ?? "고치지 못했어요", tone: "warn" }}>의견 반영해 고치기</ActionButton>
+  </div>;
+}
+function CellView({ cell }: { cell?: Cell }) {
+  if (!cell) return <p>아직 시험하지 않았어요</p>;
+  return <div className="min-w-0 space-y-2 rounded-lg border p-3">
+    <p role="status">{STATUS[cell.status] ?? cell.status}</p>
+    {cell.outputTruncated && <Notice tone="warn">잘림 — 시험 결과가 상한을 넘어 채점에서 제외했어요. 채점 못 함으로 표시해요.</Notice>}
+    {cell.reason && <Notice tone="warn">{cell.reason}</Notice>}
+    {cell.runId && <a className="break-all text-xs text-primary hover:underline" href={`#/runs?run=${enc(cell.runId)}`}>시험 {cell.runId}</a>}
+    <p className="whitespace-pre-wrap break-words text-sm">{cell.output}</p>
+    {cell.durationMs !== undefined && <p className="text-xs text-muted-foreground">{cell.durationMs}ms</p>}
+  </div>;
+}
+function Results({ detail }: { detail: Detail }) {
+  return <div className="space-y-4">{detail.evals.map((e) => <div key={e.id} className="space-y-2">
+    <h3 className="font-medium break-words">사례 {e.id} · {e.prompt}</h3>
+    <div className="grid min-w-0 gap-3 md:grid-cols-2" aria-label={`사례 ${e.id} 나란히 결과`}>
+      {(["with_skill", "baseline"] as const).map((side) => <div key={side} className="min-w-0"><h4 className="mb-1 text-sm">{side === "with_skill" ? "스킬 있음" : detail.draft.targetSkillId ? "비교 — 고치기 전 판" : "비교 — 스킬 없음"}</h4><CellView cell={detail.results?.cells.find((c) => c.evalId === e.id && c.side === side)} /></div>)}
+    </div>
+  </div>)}</div>;
+}
+function Comparison({ detail }: { detail: Detail }) {
+  const summary = detail.comparison;
+  return <div className="space-y-3" aria-label="통과율 비교">
+    <div className="grid gap-3 sm:grid-cols-2">{([summary.withSkill, summary.baseline]).map((s, i) => <div key={i} className="rounded-lg border p-3 text-sm">
+      <h3 className="font-medium">{i === 0 ? "스킬 있음" : "비교"} · {rate(s.passRate)}</h3>
+      <p>통과 {s.passed} / 채점한 기준 {s.total} · 채점 못 함 {s.ungraded}칸 (잘림 {s.truncated}칸)</p>
+      <p>평균 시간 {metric(s.averageMs)}ms · 평균 토큰 {metric(s.averageTokens)} · 토큰 모름 {s.unknownTokens}칸</p>
+    </div>)}</div>
+    <p className="text-sm">차이(스킬 있음 − 비교): 통과율 {summary.delta.passRate === null ? "모름" : `${(summary.delta.passRate * 100).toFixed(1)}%p`} · 시간 {metric(summary.delta.averageMs)}ms · 토큰 {metric(summary.delta.averageTokens)}</p>
+    {detail.results?.cells.map((c) => <div key={`${c.evalId}-${c.side}`} className="space-y-2 rounded-lg border p-3 text-sm">
+      <h3>사례 {c.evalId} · {c.side === "with_skill" ? "스킬 있음" : "비교"}</h3>
+      {c.gradeStatus !== "done" && <Notice tone="warn">채점 못 함 · {c.gradeReason ?? STATUS[c.gradeStatus]}</Notice>}
+      {c.gradeRunId && <p className="break-all text-xs">채점 실행 {c.gradeRunId}</p>}
+      {c.grade?.expectations.map((g, i) => <div key={i}><p><Tone tone={g.passed ? "ok" : "bad"}>{g.passed ? "통과" : "실패"}</Tone> {g.text}</p><blockquote className="mt-1 whitespace-pre-wrap break-words border-l-2 pl-3">{g.evidence}</blockquote></div>)}
+    </div>)}
+    <Notice tone="info">채점 못 한 칸은 통과율 분모에서 뺐어요. 채점 통과는 승인이 아닙니다.</Notice>
+  </div>;
+}
+function DraftWorkspace({ detail, refresh }: { detail: Detail; refresh: () => void }) {
+  const d = detail.draft;
+  const [message, setMessage] = useState("");
+  const [selected, setSelected] = useState("SKILL.md");
+  const [testBrain, setTestBrain] = useState(d.brain);
+  const [gradeBrain, setGradeBrain] = useState(d.brain);
+  const brains = useApi<{ brains: Brain[] }>("/api/brains");
+  const disabled = d.busy !== null || d.status === "closed";
+  const old = detail.iteration !== d.iteration;
+  const send = (text: string) => post<{ status: string; reason?: string }>(`/api/skills/drafts/${enc(d.id)}/turn`, { message: text });
+  const latestQuestion = detail.chat.at(-1)?.role === "assistant" ? detail.chat.at(-1)?.question : undefined;
+  const outcome = (r: { status: string; reason?: string }) => r.status === "done" ? "返答を受け取りました".replace("返答を受け取りました", "답을 받았어요") : { text: r.reason ?? "답을 받지 못했어요", tone: "warn" as const };
+  return <div className="grid min-w-0 items-start gap-6 lg:grid-cols-2">
+    <Section title="만들기 대화" description={`${d.brain} · ${STATUS[d.status]} · 저장소를 주지 않는 읽기 전용 대화예요.`}>
+      <div className="space-y-3" aria-live="polite" aria-label="사람과 AI 대화">
+        {detail.chat.map((m, i) => <article key={i} className={`rounded-xl p-3 ${m.role === "human" ? "ml-6 bg-primary/10" : "mr-6 bg-muted"}`}><b className="text-xs">{m.role === "human" ? "사람" : "AI"}{m.rejected ? " · 답 거절" : ""}</b><p className="mt-1 whitespace-pre-wrap break-words text-sm">{m.text}</p></article>)}
+        {latestQuestion && <fieldset className="space-y-2 rounded-xl border p-3" aria-label="질문 카드" disabled={disabled}>
+          <legend className="text-sm font-medium">{latestQuestion.text}</legend>
+          {latestQuestion.options.map((o, i) => <ActionButton key={i} size="sm" variant="secondary" className="h-auto w-full justify-start whitespace-normal text-left" disabled={disabled} onAct={() => send(o.label)} ok={outcome} after={refresh}>{o.label}{i === latestQuestion.recommended ? " (권장)" : ""} · {o.description}</ActionButton>)}
+          <Button size="sm" variant="ghost" onClick={() => document.getElementById("draft-message")?.focus()}>직접 입력</Button>
+        </fieldset>}
+        {d.busy && <p role="status">{d.busy === "test" ? "시험·채점 중이에요" : "답을 만들고 있어요"}</p>}
+      </div>
+      <div className="mt-4 space-y-2"><Textarea id="draft-message" aria-label="사람 말" placeholder="어떤 일을 돕는 스킬이 필요한가요?" maxLength={8000} disabled={disabled} value={message} onChange={(e) => setMessage(e.target.value)} />
+        <ActionButton size="sm" disabled={disabled || !message.trim()} freeze={() => message} onAct={send} ok={outcome} after={() => { setMessage(""); refresh(); }}>보내기</ActionButton>
+        <ActionButton size="sm" variant="secondary" className="ml-2" disabled={!d.busy} onAct={() => post(`/api/skills/drafts/${enc(d.id)}/stop`, {})} after={refresh}>멈추기</ActionButton>
+      </div>
+    </Section>
+    <Section title="초안과 시험" description="초안을 다듬고 비교해 본 뒤, 제안 카드를 사람에게 보내세요.">
+      <NativeSelect className="mb-3" aria-label="반복 고르기" value={detail.iteration} onChange={(e) => go(`#/skills/drafts/${enc(d.id)}?iteration=${e.target.value}`)}>
+        {d.iteration < 0 && <NativeSelectOption value={-1}>초안 전</NativeSelectOption>}
+        {Array.from({ length: d.iteration + 1 }, (_, i) => <NativeSelectOption key={i} value={i}>반복 {i}{i === d.iteration ? " · 지금" : ""}</NativeSelectOption>)}
+      </NativeSelect>
+      <Tabs defaultValue="draft"><TabsList><TabsTrigger value="draft">초안</TabsTrigger><TabsTrigger value="tests">시험</TabsTrigger><TabsTrigger value="grades">평가</TabsTrigger></TabsList>
+        <TabsContent value="draft"><div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+          <nav aria-label="초안 파일 나무">{detail.files.map((f) => <button key={f.path} type="button" aria-current={selected === f.path ? "true" : undefined} onClick={() => setSelected(f.path)} className="block w-full rounded p-2 text-left text-xs break-all hover:bg-muted">{f.path}</button>)}</nav>
+          <div className="min-w-0">{selected.startsWith("scripts/") && <Notice tone="warn">실행 코드 — Orbit 은 실행하지 않습니다</Notice>}<pre aria-label="초안 파일 미리보기" className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted p-3 text-xs">{detail.files.find((f) => f.path === selected)?.content ?? "초안을 만들면 여기에 보여요."}</pre></div>
+        </div></TabsContent>
+        <TabsContent value="tests" className="space-y-4">
+          <EvalEditor key={detail.iteration} cases={detail.evals} disabled={disabled || old || d.iteration < 0} onSave={(evals) => post(`/api/skills/drafts/${enc(d.id)}/evals`, { evals })} />
+          <div className="grid gap-2 sm:grid-cols-2">{(["test", "grade"] as const).map((kind) => <label key={kind} className="text-sm">{kind === "test" ? "시험 두뇌" : "채점 두뇌"}<NativeSelect aria-label={kind === "test" ? "시험 두뇌" : "채점 두뇌"} value={kind === "test" ? testBrain : gradeBrain} disabled={disabled} onChange={(e) => (kind === "test" ? setTestBrain : setGradeBrain)(e.target.value)}>{brains.data?.brains.map((b) => <NativeSelectOption key={b.name} value={b.name}>{b.label} · {b.name}</NativeSelectOption>)}</NativeSelect></label>)}</div>
+          <ActionButton size="sm" disabled={disabled || old || !detail.evals.length} onAct={() => post(`/api/skills/drafts/${enc(d.id)}/test`, { testBrain, gradeBrain })} after={refresh} ok="시험이 끝났어요 — 각 칸의 상태와 채점을 확인하세요">시험 돌리기</ActionButton>
+          <Results detail={detail} />
+        </TabsContent>
+        <TabsContent value="grades" className="space-y-4"><Comparison detail={detail} /><FeedbackEditor key={detail.iteration} detail={detail} disabled={disabled || detail.iteration < 0} refresh={refresh} /></TabsContent>
+      </Tabs>
+      <div className="mt-4"><ActionButton disabled={disabled || old || d.iteration < 0} freeze={() => d.iteration} changed={(n) => n !== d.iteration} onAct={() => post<{ approval: { id: string } }>(`/api/skills/drafts/${enc(d.id)}/propose`, {})} after={(p) => { refresh(); go(`#/approvals/${enc(p.approval.id)}`); }}>제안하기</ActionButton><p className="mt-2 text-xs text-muted-foreground">채점 통과는 승인이 아닙니다. 승인 카드에 답하고 적용해야 켜져요.</p></div>
+    </Section>
+  </div>;
+}
+export function SkillDraftPage({ id, iteration }: { id: string; iteration?: string | null }) {
+  const q = useApi<Detail>(`/api/skills/drafts/${enc(id)}${iteration == null ? "" : `?iteration=${enc(iteration)}`}`);
+  if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
+  if (!q.data) return <PageSkeleton />;
+  return <div className="space-y-6"><PageHeader title="스킬 만들기" description="대화 → 초안 → 시험·평가 → 사람 의견 → 제안" actions={<a href="#/skills" className="text-sm text-primary hover:underline">스킬 목록</a>} /><DraftWorkspace key={id} detail={q.data} refresh={() => { q.reload(); bumpChange(); }} /></div>;
+}

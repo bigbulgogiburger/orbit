@@ -78,7 +78,7 @@ export function unattendedOf(app: App, projectId: string | null): Unattended {
 
 // ESTOP — 자동 일과 관측·오브 제안을 막는다. 사람이 직접 누른 검사·위임의 기존 동작은 유지한다.
 registerAdmission("estop", (app, r) => {
-  if (r.trigger !== "auto" && r.kind !== "orb-look" && !r.kind.startsWith("observe")) return { ok: true };
+  if (!r.skillDraft && r.trigger !== "auto" && r.kind !== "orb-look" && !r.kind.startsWith("observe")) return { ok: true };
   const s = estopState(app.home);
   if (!s.on) return { ok: true };
   return { ok: false, code: "ESTOP", reason: s.broken ? (s.problem ?? "ESTOP 파일을 읽지 못해 멈춘 것으로 본다") : "모두 멈춤(ESTOP) 중 — 새 자동 실행을 시작하지 않는다" };

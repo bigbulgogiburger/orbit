@@ -111,6 +111,8 @@ export const CHANGE_REF_VARIANTS: readonly Variant[] = [
   - 명세 v0.6 이슈(완료): ORB-28 하트비트(`registerService`·`registerTickTask`·ESTOP·무인 실행 조건) · ORB-12 위임(`registerWorker`) · ORB-29 예산(`registerAdmission`·`onRunEnded`·승인 종류) · ORB-30 기억·스킬(`registerContext`) · ORB-31 SI/SM · ORB-32 창구(`registerDeliverer`) · ORB-33 실행 장소·hermes·orbit 두뇌(`registerAdapter`)·트래커
 
 ## 변경 시 주의사항
+
+- 스킬 만들기(ORB-133): `skills/draft-format.ts`는 두뇌 JSON·질문·시험·채점 검사를, `skills/drafts.ts`는 파일 원본과 목록·반복·제안을, `skills/draft-runs.ts`는 빈 임시 폴더의 읽기 전용 호출·입장·중단·종료 대기를 맡는다. `skill-build`·`skill-test`·`skill-grade`는 각각 자기 run·비용 원장을 갖는다. `core/hooks.ts`의 `skillDraft` 표식으로 `review/human` 호출에도 ESTOP을 적용한다. 원본은 `skills/_drafts/<id>/chat.jsonl`과 반복별 꾸러미·시험·채점·의견 파일이고 DB `skill_drafts`는 목록·상태·점유다. `web/api/skills.ts`는 기존 결정 권한을 공유하며, `ui/src/pages/skill-draft.tsx`는 대화·질문·초안/시험/평가·의견·제안과 SSE 재조회를 연결한다. scripts·assets는 목록만 주입하며 채점은 승인 효력이 없다. runs 4단계는 표 재작성으로 CHECK를 넓힌다.
 - NEVER 핵심 4파일(`types`·`validate`·`freshness`·`judge`)에 호스트 단어 — `test/contract/host-neutral.test.ts` 정규식 `/pull.?request|check.?run|reaction|merge.?request|\bPR\b|\bMR\b/i`
 - NEVER 필드 이름을 조용히 바꾸지 않는다 — 모든 기록에 `schemaVersion: 0`, 모르는 키는 거부. 바꾸면 fixture·`docs/contract-v0.md`·dev-guide 를 같이 고친다
 - NEVER 계약 안에서 파일·git·네트워크를 부르지 않는다 — 그건 바깥 층(`src/runner/`)의 일

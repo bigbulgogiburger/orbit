@@ -2,7 +2,8 @@
 // options.scenario: ok(답만) · edit(파일 고침) · fail(실패) · hang(무활동) · truncate(최종 결과 없음) · slow(지연 뒤 완료)
 //   · deny(쓰기를 시도했다가 거부당하고 아무것도 쓰지 않음 — 읽기 전용 확인 시험용)
 // options.edits: [{path, content}] — 작업공간 안 상대 경로만. options.usdPerRun: 비용(예산 시험용, 기본 0.01).
-// options.reply: 완료 때 낼 최종 글(정해진 답이 필요한 시험 — 스킬 요약 등, 24KB 까지). 없으면 기본 문장.
+// options.reply: 완료 때 낼 최종 글(정해진 답이 필요한 시험 — 스킬 요약·만들기 등, 512KB 까지). 없으면 기본 문장.
+// options.replies: 지시문 안의 표식 → 고정 답. 첫 일치 항목을 쓰며, 없으면 reply 로 돌아간다.
 import { existsSync, lstatSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import type { BrainAdapter } from "./registry.ts";
@@ -110,7 +111,11 @@ export const fakeAdapter: BrainAdapter = {
         task.onEvent?.({ kind: "tool", text: `write ${e.path}`, at: now() });
       }
     }
-    const reply = typeof p.options.reply === "string" ? p.options.reply.slice(0, 24 * 1024) : null;
+    // ORB-133: 지시문 표식별 고정 답 — 실제 모델 없이 만들기·시험·채점 시나리오를 재현한다.
+    const replies = typeof p.options.replies === "object" && p.options.replies !== null ? p.options.replies as Record<string, unknown> : {};
+    const matched = Object.entries(replies).find(([marker]) => task.prompt.includes(marker))?.[1];
+    const answer = typeof matched === "string" ? matched : p.options.reply;
+    const reply = typeof answer === "string" ? answer.slice(0, 512 * 1024) : null;
     const finalText = reply ?? (changed.length > 0 ? `시험용 두뇌가 파일 ${changed.length}개를 고쳤다: ${changed.join(", ")}` : "시험용 두뇌: 할 일을 읽었다(고친 파일 없음)");
     task.onEvent?.({ kind: "text", text: finalText, at: now() });
     return {

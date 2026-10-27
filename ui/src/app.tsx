@@ -26,6 +26,7 @@ import { BrainsPage } from "@/pages/brains";
 import { SettingsPage } from "@/pages/settings";
 import { BudgetPage } from "@/pages/budget";
 import { MemoryPage } from "@/pages/memory";
+import { SkillDraftPage } from "@/pages/skill-draft";
 import { SkillsPage } from "@/pages/skills";
 import { SismPage } from "@/pages/sism";
 import { ExecPage } from "@/pages/exec";
@@ -101,6 +102,8 @@ function pageOf(r: RouteMatch): ReactNode {
       return <BudgetPage />;
     case "memory":
       return <MemoryPage presetProject={r.query.get("project") ?? ""} />;
+    case "skillDraft":
+      return <SkillDraftPage id={p.id!} iteration={r.query.get("iteration")} />;
     case "skills":
       return <SkillsPage />;
     case "sism":
