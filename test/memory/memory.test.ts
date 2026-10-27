@@ -191,7 +191,8 @@ function diskWorld(t0: TestContext): { app: App; a: string; other: DatabaseSync;
   ensureRuns(app);
   ensureMemory(app);
   const a = createProject(app, { name: "쇼핑몰" }, "test").id;
-  const other = new DatabaseSync(join(home, "orbit.db"));
+  // 색인을 망가뜨리는 바깥 쓰기꾼 — 안전 모드(Node 24 기본)는 FTS 속 표 쓰기를 막으므로 이 연결만 끈다(Node 22 는 이 칸을 모른다)
+  const other = new DatabaseSync(join(home, "orbit.db"), { defensive: false });
   // 임시 폴더를 지우기 전에 두 연결을 닫는다(Windows 는 열린 DB 파일을 못 지운다)
   t0.after(() => {
     other.close();
@@ -242,7 +243,10 @@ test("재색인 — 같은 연결에서 깨진 색인도 무결성 확인 간격
   const { app, a, tick } = diskWorld(t);
   seedPay(app, a);
   const before = searchMemory(app, { projectId: a, q: "카드사" });
+  // 망가뜨리기만 안전 모드를 끄고 하고, 다시 켠 연결로 알아채는지 본다
+  app.db.enableDefensive?.(false);
   app.db.exec("UPDATE memories_fts_data SET block = zeroblob(length(block)) WHERE id > 10");
+  app.db.enableDefensive?.(true);
   tick(61);
   const r = searchMemory(app, { projectId: a, q: "카드사" });
   assert.equal(r.index, "rebuilt");
