@@ -149,6 +149,38 @@ test("reject: 채점 기준 수·글 불일치·근거 없음·결과에 없는 
     assert.equal(comparison(r).withSkill.passRate, null); assert.equal(comparison(r).withSkill.total, 0);
   }
   assert.throws(() => parseGrade(grade(), { ...cases[0]!, expectations: [] }, "answer", {}));
+  // ORB-140: 칸에 걸린 규칙이 남는다(뭉뚱그린 문구가 아니라).
+  brain(w.app, "grader", grade({ evidence: "꾸며낸 근거" }));
+  const why = await testDraft(w.app, w.draft.id, w.actor, { testBrain: "tester", gradeBrain: "grader" });
+  why.cells.forEach((c) => assert.match(c.gradeReason!, /두뇌 답을 받지 않았다 — 통과 근거는 결과 글의 정확한 인용이거나/));
+});
+test("ORB-140 구조·개수·없음 기준 — 결과 글 인용을 품은 설명은 통과 근거, 품은 인용이 하나라도 없거나 인용이 없으면 거절", () => {
+  const output = "결제플랫폼팀 3P — 10월 4주차\n\nProgress\n- 카드 결제 재시도 로직 배포, 결제 실패율 3.2%→1.1%로 감소\n\nPlans\n- 정산 마무리\n\nProblems\n- 법무 검토 필요";
+  const ok = (evidence: string) => parseGrade(grade({ evidence }), cases[0]!, output, {}).expectations[0]!.evidence;
+  for (const evidence of [
+    '세 머리말이 모두 있다: "Progress", "Plans", "Problems"',
+    "글머리 3개(“- 카드 결제 재시도 로직 배포…”, \"- 정산 마무리\", \"- 법무 검토 필요\")",
+    '"결제플랫폼팀 3P — 10월 4주차"로 바로 시작하고 인사말이 없다',
+    '"카드 결제 재시도 ... 실패율 3.2%→1.1%로 감소" 가 있다',
+  ]) assert.equal(ok(evidence), evidence);
+  for (const evidence of [
+    '세 머리말: "Progress", "Plans", "Risks"',
+    "세 머리말이 모두 있고 인사말이 없다",
+    '"Progress" 와 " " 가 있다',
+    '머리말 "P" 가 있다',
+    '"…" 만 있다',
+    '"카드 결제 ... 꾸며낸 조각" 이 있다',
+  ]) assert.throws(() => parseGrade(grade({ evidence }), cases[0]!, output, {}), evidence);
+  // Codex 1차: 짝 안 맞음·줄바꿈 인용·빈 인용·조각 순서 뒤집기·한 번 나온 조각 재사용·꾸민 들여쓰기는 거절.
+  const plain = "Failure rate 3.2% -> 1.1%\nProgress\nPlans\nProblems\n- first item";
+  const rejected = (evidence: string) => assert.throws(() => parseGrade(grade({ evidence }), cases[0]!, plain, {}), evidence);
+  for (const evidence of ['Headers: "Progress", "Risks\nInvented"', 'Headers: "Progress", ""', 'Increased: "1.1% ... 3.2%"', '"Progress ... Progress"', 'Indented: "    - first item"', 'x "Progress', '“Progress"', '"Progress”', "”Progress“", '“The "Risks" header”']) rejected(evidence);
+  // Codex 2차: 다른 종류 따옴표가 든 정확한 인용은 통과(“…"…"…” / "…“…”…").
+  const nested = 'The "Progress" header is present. Then “Plans” follows.';
+  for (const evidence of ['Header: “The "Progress" header is present.”', 'Next: "Then “Plans” follows."']) assert.equal(parseGrade(grade({ evidence }), cases[0]!, nested, {}).expectations[0]!.evidence, evidence);
+  assert.equal(parseGrade(grade({ evidence: 'Decreased: "3.2% ... 1.1%", "- first item"' }), cases[0]!, plain, {}).expectations[0]!.passed, true);
+  // 실패 판정은 설명만으로 된다(통과만 인용 확인).
+  assert.equal(parseGrade(grade({ passed: false, evidence: "인사말이 따로 없다" }), cases[0]!, output, {}).expectations[0]!.passed, false);
 });
 test("채점 못 한 칸을 분모에서 빼고 실제 실패 판정은 분모에 포함", async () => {
   const w = await built();
