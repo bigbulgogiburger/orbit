@@ -1,5 +1,6 @@
 // 스킬 꾸러미 — SKILL.md + 참고 글·코드·양식. 제안 → 카드 적용 → 활성. 파일은 자료이며 실행하지 않는다.
 // 켜기는 이 화면에 없다 — 승인 카드 화면에서 답·적용한다(적용할 때 기준 판·제안 바이트를 다시 확인).
+import { DraftLauncher, DraftList } from "./skill-draft";
 import { useState } from "react";
 import { ArrowRight, Eye, EyeOff, Power, Sparkles, Undo2, Wand2 } from "lucide-react";
 import { cn } from "cn";
@@ -178,6 +179,7 @@ function SkillRow({ s, readOnly, onChange }: { s: Skill; readOnly: boolean; onCh
           </ActionButton>
         )}
       </div>
+      {s.status === "active" && open && <DraftLauncher targetSkillId={s.id} readOnly={readOnly} isOwner={false} />}
       {open && (
         <div className="mt-2">
           <SkillBody id={s.id} />
@@ -327,6 +329,7 @@ export function SkillsPage() {
                   {STATUS[t].label} <span className="tnum ml-1 text-muted-foreground">{by(t).length}</span>
                 </TabsTrigger>
               ))}
+              <TabsTrigger value="drafts">만드는 중</TabsTrigger>
             </TabsList>
             {TABS.map((t) => (
               <TabsContent key={t} value={t}>
@@ -345,9 +348,11 @@ export function SkillsPage() {
                 )}
               </TabsContent>
             ))}
+            <TabsContent value="drafts"><DraftList /></TabsContent>
           </Tabs>
         </Section>
         <div className="min-w-0 space-y-6">
+          <Section title="대화로 만들기" description="의도를 말하고, 초안을 시험하고, 사람 의견으로 고쳐요."><DraftLauncher readOnly={readOnly} isOwner={isOwner} /></Section>
           <ProposeForm readOnly={readOnly} isOwner={isOwner} onDone={refresh} />
           <Candidates items={q.data.candidates} readOnly={readOnly} onChange={refresh} />
         </div>

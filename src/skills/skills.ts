@@ -6,7 +6,7 @@ import { type Approval, type ApprovalOption, ensureApprovals, getApproval, issue
 import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { afterCommit, all, migrate, one, run, tx } from "../core/db.ts";
-import { OrbitError, isId, oneOfValue } from "../core/errors.ts";
+import { OrbitError, idOf, intIn, isId, oneOfValue, text } from "../core/errors.ts";
 import { type ContextPart, registerContext } from "../core/hooks.ts";
 import { getPerson, getProject } from "../org/projects.ts";
 import { SKILL_NAME, type SkillFile, type SkillPackage, checkedPath, diskExists, parseSkillPackage, readSkillPackage, writeSkillPackage } from "./package.ts";
@@ -153,7 +153,7 @@ const activeOf = (app: App, scopeKey: string, name: string): Skill | null => {
 
 // ── 제안 ──
 
-export type ProposeInput = { text?: unknown; files?: unknown; scope: unknown; projectId?: unknown; sourceRunId?: string | null; revertOf?: string | null };
+export type ProposeInput = { text?: unknown; files?: unknown; scope: unknown; projectId?: unknown; sourceRunId?: string | null; revertOf?: string | null; draftSource?: { id: string; iteration: number; summary: string } };
 export type Proposal = { skill: Skill; approval: Approval; reused: boolean };
 
 const OPTIONS: readonly ApprovalOption[] = [
@@ -230,7 +230,7 @@ export function proposeSkill(app: App, i: ProposeInput, actor: string): Proposal
         id, parsed.name, version, scope, projectId, scopeKey, parsed.description, proposalHash, baseHash, i.sourceRunId ?? null, i.revertOf ?? null, actor, at,
       );
       const where = scope === "global" ? "전체(모든 프로젝트)" : `프로젝트 ${getProject(app, String(projectId)).name}`;
-      const from = i.sourceRunId ? `run ${i.sourceRunId} 의 요약(두뇌가 쓴 글 — 자료일 뿐)` : i.revertOf ? `옛 판 되돌리기(${i.revertOf})` : "사람이 직접 씀";
+      const from = i.draftSource ? `만들기 대화 ${idOf(i.draftSource.id, "만들기 대화")} 반복 ${intIn(i.draftSource.iteration, "반복", 0, 10000)}` : i.sourceRunId ? `run ${i.sourceRunId} 의 요약(두뇌가 쓴 글 — 자료일 뿐)` : i.revertOf ? `옛 판 되돌리기(${i.revertOf})` : "사람이 직접 씀";
       const approval = issueApproval(app, {
         kind: SKILL_KIND,
         subjectKey: `skill:${id}`,
@@ -241,6 +241,7 @@ export function proposeSkill(app: App, i: ProposeInput, actor: string): Proposal
           `범위: ${where}`,
           cur === null ? "처음 만드는 스킬입니다(적용할 때 그 사이 같은 이름이 켜졌으면 만료)." : `지금 켜진 v${cur.version} 을 바꿉니다(적용할 때 v${cur.version} 파일이 그대로인지 다시 봅니다).`,
           `출처: ${from}`,
+          ...(i.draftSource ? [text(i.draftSource.summary, "시험 참고", { max: 1000 })] : []),
           `제안 해시: ${proposalHash}`,
           "켜면 이 범위의 두뇌 지시에 스킬 이름·설명이 붙고, 관련 있을 때 본문이 자료로 붙습니다. Orbit 은 스킬 본문을 실행하지 않습니다.",
         ], pack),

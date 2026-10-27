@@ -55,3 +55,19 @@ test("reject: 2단계를 review 없이 이미 마친 runs 표(레인 빌드)도 
     db.close();
   }
 });
+
+test("ORB-133: 3단계를 마친 runs 표도 skill-build/test/grade를 받고 옛 run·색인·안전 모드를 보존", () => {
+  const db = openDb(":memory:");
+  try {
+    db.exec(OLD_STEP1.replace("'alert','manual')", "'alert','manual','skill-summary','review')"));
+    run(db, "INSERT INTO schema_steps (module, step, at) VALUES ('runs', 1, 't'), ('runs', 2, 't'), ('runs', 3, 't')");
+    run(db, "INSERT INTO runs (id, kind, status, summary, refs, started_at) VALUES ('run-old-00000002', 'review', 'succeeded', '보존할 리뷰', '{\"tree\":\"old-tree\"}', 't')");
+    assert.throws(() => run(db, "INSERT INTO runs (id, kind, status, started_at) VALUES ('bad', 'skill-build', 'running', 't')"), /CHECK/);
+    const app = makeApp({ home: NO_HOME, db }); ensureRuns(app);
+    for (const kind of ["skill-build", "skill-test", "skill-grade"] as const) assert.equal(startRun(app, { kind }).kind, kind);
+    assert.equal(getRun(app, "run-old-00000002").summary, "보존할 리뷰");
+    assert.equal(getRun(app, "run-old-00000002").refs.tree, "old-tree");
+    assert.ok(all<{ name: string }>(db, "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'runs'").some((r) => r.name === "runs_project"));
+    assert.throws(() => run(db, "INSERT INTO runs (id, kind, status, started_at) VALUES ('bad2', 'unknown-build', 'running', 't')"), /CHECK/);
+  } finally { db.close(); }
+});

@@ -24,6 +24,7 @@ const ROUTES: [string, string][] = [
   ["budget", "/budget"],
   ["memory", "/memory"],
   ["skills", "/skills"],
+  ["skillDraft", "/skills/drafts/:id"],
   ["exec", "/exec"],
   ["channels", "/channels"],
   ["trackers", "/trackers"],
