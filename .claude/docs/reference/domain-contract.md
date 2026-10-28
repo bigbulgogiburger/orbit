@@ -3,6 +3,9 @@
 > 참조 시점: `freshness.ts`·`judge.ts`·`validate.ts` 를 고치거나, 계약 기록을 만들어 넣는 코드(ORB-3·6·12~15)를 쓸 때
 > 갱신 트리거: 판정·유효기간 규칙이 바뀔 때, Codex 검토가 새 반례를 찾았을 때, 확정 결정(이슈 상태·decisions.md)이 바뀔 때
 
+- 스캔 경로: `src/contract/*.ts`, `test/contract/*.test.ts`·`helpers.ts`·`fixtures/*.json`, `docs/contract-v0.md`(사람용 해설), `docs/ORB-2·11-dev-guide.md`
+- 판정을 부르는 쪽: `runner/status.ts`·`review-status.ts`(`judgeEvidence`·`freshnessOf`), `merge/gate.ts`(`judgeMergeGate`) — 계약은 아무것도 import 하지 않는다
+
 ## 목차
 1. 확정 결정 5건 · 2. 이름표 · 3. 유효기간 · 4. 도장 규칙 · 5. 승인·거절 · 6. 검사기 · 7. NEVER
 

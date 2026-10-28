@@ -4,8 +4,27 @@
 > 갱신 트리거: 테스트 러너·파일 배치가 바뀔 때, 새 fixture 환경이 추가될 때, 게이트가 건수를 읽는 방식이 바뀔 때
 
 ## 개요
-- 스캔 경로: `test/**/*.test.ts`, `test/contract/helpers.ts`, `test/runner/helpers.ts`, `test/runner/fake-agent.mjs`, `test/contract/fixtures/*.json`, `docs/data-boundary/boundary-table.md`, `package.json`
-- 러너: Node 내장 `node:test` + `node:assert/strict`, 실행은 `tsx --test`(빌드 없음). 전체 실행은 파일 4개씩(`--test-concurrency=4`) — 기본값(코어 수−1, 12코어면 11)으로 돌리면 프로세스 트리를 띄우고 끊는 두뇌·러너 시험이 서로 CPU·메모리를 뺏어 시간 한도(예: 10초 안 timeout)를 넘긴다(2026-10-14 전량 게이트 실측: 단독은 통과, 11개 동시엔 3건 실패). 단언을 늘리지 말고 동시 실행 수로 다룬다. 2026-10-01 기준 350건(계약 64 + 경계표 43 + 러너 243)
+- 스캔 경로: `test/**/*.test.ts`(24개 폴더·212개 파일·`test(` 약 1,940개, 2026-10-28), 폴더별 `helpers.ts`(계약 기준 입력은 `test/contract/helpers.ts`), `test/**/fake-*.mjs`(리뷰 가짜 에이전트 `test/runner/fake-agent.mjs`), `test/contract/fixtures/*.json`, `docs/data-boundary/boundary-table.md`, `package.json`
+- 파일 하나: `npx tsx --test --test-reporter=tap test/contract/invariants.test.ts`
+- 러너: Node 내장 `node:test` + `node:assert/strict`, 실행은 `tsx --test`(빌드 없음). 전체 실행은 파일 4개씩(`--test-concurrency=4`) — 기본값(코어 수−1, 12코어면 11)으로 돌리면 프로세스 트리를 띄우고 끊는 두뇌·러너 시험이 서로 CPU·메모리를 뺏어 시간 한도(예: 10초 안 timeout)를 넘긴다(2026-10-14 전량 게이트 실측: 단독은 통과, 11개 동시엔 3건 실패). 단언을 늘리지 말고 동시 실행 수로 다룬다. (옛 기준: 2026-10-01 350건 = 계약 64 + 경계표 43 + 러너 243)
+
+### 폴더 지도 (v0.6 제어면 포함)
+| 폴더 | 파일 | 무엇을 | 도우미 |
+|------|------|--------|--------|
+| `runner/` | 47 | 검사·AI 리뷰·결정 카드·git·비동기 git(#55) | `helpers.ts`(`initRepo`·`commit`·`cardScenario`), `fake-agent*.mjs` |
+| `web/` | 28 | 서버 보안·권한(`authz.test.ts`)·API·화면 소스·`ui-bundle`(빌드 도장) | `helpers.ts` |
+| `brains/` | 21 | 어댑터·격리 인자·env·스트림 가림·작업 개체·읽기 전용 확인 | `helpers.ts`, `fake-brain-cli.mjs`·`fake-hermes-cli.mjs` |
+| `tracker/` | 12 | GitHub·GitLab·Jira·바깥 변경 | `helpers.ts`, `fake-gh.mjs` |
+| `heartbeat/` | 9 | 틱·재시도·감시·루틴 | `helpers.ts` |
+| `skills/` | 9 | 꾸러미 규격·카드·주입·만들기 대화·채점 근거·화면 소스 | — |
+| `delegate/`·`exec/`·`merge/` | 8씩 | 위임·실행 장소(ssh·docker·seal)·머지 게이트(호스트 없는 GitLab 포함) | 각 `helpers.ts`, `fake-exec.mjs` |
+| `observe/` | 7 | 관측 원천·가림·진단·행동 | `fake-tool.mjs` 외 `.mjs` 점검 도구 |
+| `core/`·`org/`·`contract/`·`daemon/`·`gateway/` | 6~7 | DB·hooks·조직·계약·데몬·창구 | 각 `helpers.ts` |
+| `memory/`·`sism/`·`budget/`·`vault/` | 3~5 | 기억·SI/SM·예산·금고 | `vault/tool-shim.mjs` |
+| `approvals/`·`build/`·`docs/`·`doctor/`·`notify/` | 1~2 | 승인·배포 꾸러미(`package`·`egress`)·경계표·doctor·알림 | — |
+
+- 시험은 내 PC 설정 폴더를 건드리지 않는다 — 임시 `ORBIT_HOME`, 금고는 `createMemoryVault` 주입, 바깥 도구는 가짜 CLI(`fake-*.mjs`)
+- 아래 표는 ORB-2·3·6·9·13 의 파일별 DoD 하한 기록이다(그 뒤 이슈의 DoD 는 `docs/ORB-<n>-dev-guide.md`)
 
 | 파일 | 담는 것 | 하한(DoD) |
 |------|--------|-----------|
