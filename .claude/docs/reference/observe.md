@@ -29,6 +29,7 @@ graph LR
 | `secrets.ts`·`credentials.ts` | 금고 ref `observe/<sourceId>/<field>`·`loadCredentials`·`askpass`(한 번용 named pipe/개인 Unix socket)·`protectKey`·개인 임시 폴더 |
 | `store.ts`·`types.ts`·`index.ts` | 표·모양·hooks 등록 |
 | `template.ts`·`template-card.ts`·`template-verify.ts` | 읽기 틀·칸·출력 해석·불변 버전/해시·카드·시험 읽기 6단계·켜기/끄기 |
+| `cli-guide.ts` | aws·az·gcloud 설치 문서·로그인 명령·안내 문구·찾기만 판정(`findCli`·`cliStatus`)·`CliProblemError`(ORB-144) |
 | `template-drafts.ts`·`template-draft-runs.ts`·`template-draft-format.ts` | 빈 임시 폴더의 읽기 전용 두뇌로 질문·틀 제안, 실행/자격 접근 없음 |
 
 ## 핵심 패턴
@@ -46,6 +47,15 @@ graph LR
 - 칸은 읽는 범위를 좁히거나 시간 창만 정한다(`SLOT_FLAGS`): aws `--start-time`·`--end-time`·`--filter-pattern` 만. az 질의·gcloud 위치 인자 `LOG_FILTER` 는 읽기 전체라 칸 없이 고정. 로그 그룹·프로젝트·질의 전체를 칸으로 두면 두뇌가 무엇을 읽을지 고르게 되므로 틀 검사에서 거절
 - 자격은 CLI 자체 로그인 또는 금고에서 그 읽기 자식의 CLI별 허용 목록 환경에만 전달. Azure·GCP 는 이 PC 의 `az login`·`gcloud auth login` 방식만
 - Windows az·gcloud 는 고정한 `python.exe -I` 모듈/스크립트 진입점만 쓴다. `.cmd/.bat` 셸 실행은 금지. 역할·진입점 안내는 `ui/src/pages/observe-template.tsx`, API 는 `src/web/api/observe-templates.ts`
+
+### 클라우드 CLI 없음·로그인 필요 안내 (ORB-144)
+- 한 곳: `cli-guide.ts` 에 aws·az·gcloud 공식 https 설치 문서(`OFFICIAL_DOC_HOSTS`)·로그인 명령(aws `aws login [--profile <이름>]`·`az login`·`gcloud auth login`)·안내 문구(`CLI_TEXT`)·`findCli`·`cliStatus`·`loginFailed`·`CliProblemError`. doctor·API·읽기 경로·시험 읽기가 같이 쓰고 화면은 API 값(`cli`·`cliGuides`)만 쓴다. ncloud·nhncloud·ssh 는 `cli: null`
+- **찾기만**: `findCli` 는 실제 읽기와 같은 `resolveExecutable`(+ python `-I` 진입 파일 `statSync`). `which()`·`versionOf()`·CLI 실행 금지. 찾는 대상은 사람이 적용한 틀(`applied`·`enabled`)의 실행 파일뿐 — 승인 전 틀의 경로는 건드리지 않고, UNC·장치 경로(`networkPath`)는 틀 검사(`programProblem`)가 거절하며 `findCli` 도 fs 로 건드리지 않는다(찾기만으로 바깥 SMB 연결이 열릴 수 있다). Windows az·gcloud 를 틀 없이 맨 이름으로는 못 찾으므로 `unknown`(거짓 `!` 방지)
+- **구조화 코드**: 실패는 문자열 파싱이 아니라 `Source.problemCode`·`Step.code`(`"cli-missing" | "login" | "sso" | "keys" | "permission"`)로 남긴다. 로그인 상태를 미리 확인하지 않는다 — 실제로 돈 실행에서만. keys 방식 자격 실패와 default 방식이 넘긴 이 PC 환경변수 키(`AWS_ACCESS_KEY_ID` — CLI 가 로그인보다 먼저 씀)의 거절은 로그인 명령 대신 키 문구(`keys` 코드, `CLI_TEXT.envKeys` — 원천 카드 `keysRejected`·doctor `!` 도 같은 근거), 권한 부족(`permission`)은 로그인 안내 없이 IAM·역할 문구. 로그인 실패 서명(`loginFailed`)은 aws login 세션 만료·SSO 토큰 만료(`Token has expired`·`SSO session`)까지 — aws 의 SSO 만료(`ssoExpired`)는 `sso` 코드로 따로 남고 로그인 명령은 `aws sso login [--profile]`(API `cliGuides.aws.ssoLoginCommand`)
+- **근거 = 실행 결과(`RunOutcome`)**: `missing | login | sso | keys | permission | ran`(`ran` = CLI 가 응답함 — 뒤 단계 해석 실패·응답 뒤 ESTOP 포함). 원인 모를 실패(시간 초과·잘림·서명 없는 종료 코드)·찾은 파일의 시작 실패·실행 전에 멈춘 실패(입장·ESTOP·금고)는 결과 없음 — 로그인도, python 모듈이 있는지도 말하지 않으므로 아무 근거도 안 바꾼다(`runOutcomeOf`, 결과는 오류에 `tagRun` 으로 붙고 다음 페이지 실패가 해석 실패로 바뀌어도 유지). **읽기와 시험 읽기 모두** 원천에 `recordRun` 으로 남긴다: `lastAuth`(인증 결과가 드러난 마지막 실행 = 자격 근거, 원천 공통)와 `programRuns`(틀 버전마다 마지막 실행 = 실행 파일 근거, 최근 10개 버전) — 같은 틀을 다시 시험해 보고서가 바뀌거나, CLI 가 잠시 없어지거나, 다른 버전을 시험해도 앞선 근거를 잃지 않게. 첫 페이지가 응답하면 뒤 페이지가 실패해도 인증은 통과. 시험 보고서의 `outcome` 은 기록용. `cliEvidence`(순수 함수): 자격 = `lastAuth`, 실행 파일 = 보이는 버전의 `programRuns`
+- 읽기 경로 표지: `transport.ts` `checked()` 의 `// GUARD:cli-missing`, `cloudRead()` 의 `// GUARD:cli-login`(stderr 본문은 남기지 않음)
+- 서버 파생: `store.ts` `cliStatusOf` → `sourcePresence` 의 `cli`, `GET /api/observe/sources` 와 틀 GET API 의 `cliGuides`. doctor 는 섹션 "관측 CLI"(없음·로그인 필요·키 거절 `!`, 찾음 ✓, 모름 ·)
+- 안내 생성 동안 자식·네트워크 0(`test/observe/cli-guide-offline.test.ts`), 설치 프로그램 길 없음. 문서 링크 호스트는 `test/build/egress.test.ts` 의 `DOC_LINK_HOSTS` — 그 글자는 `cli-guide.ts` 에만, 그 파일은 네트워크 없음
 
 ### 진단 — 빈 폴더의 읽기 전용 두뇌
 - `brains/operations.ts` 가 빈 폴더 읽기 전용 두뇌를 주고, `heartbeat/gates.ts` 가 wake 점유를 준다. 일감 checkout + 진단 UNIQUE 색인으로 한 담당만 진단
@@ -76,3 +86,4 @@ graph LR
 - NEVER PowerShell 자식의 cwd·캐시·임시 경로를 사용자 저장소·데몬 cwd 로 두지 않는다
 - NEVER 카드 적용 전 틀을 시험 실행하거나, 켜지 않은 틀을 하트비트로 실행하지 않는다
 - NEVER 진단 두뇌가 틀 본체를 바꾸게 하거나, 시험 실패·다른 해시·낡은 카드·모르는 상태를 켜기로 통과시키지 않는다
+- NEVER CLI 안내를 만들려고 CLI 를 실행·버전 확인하거나, 설치 프로그램을 받거나 실행하는 길을 만들지 않는다 — 링크는 `cli-guide.ts` 의 공식 https 문서만

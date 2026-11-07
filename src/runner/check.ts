@@ -45,6 +45,8 @@ export type RunOptions = {
   admit?: (head: { repoRoot: string; commit: string; tree: string }) => { code: "EXTERNAL_HEAD"; message: string } | null;
   /** 저장소 맥락 읽기(동기 git 여러 번). 데몬은 같은 함수를 일꾼 스레드에서 돌려 넘긴다(#55). 없으면 여기서 readContext. */
   readContext?: (o: ContextOptions) => ContextResult | Promise<ContextResult>;
+  /** 비동기 준비 뒤 각 검사 명령을 띄우기 직전에 호출한다. 던지면 영수증 없이 정리하고 호출자에게 돌려준다. */
+  beforeLaunch?: () => void;
 };
 
 export type RefusalCode = ContextCode | "NO_POLICY" | "BAD_POLICY" | "NO_BASE" | "SETUP_FAILED" | "EXTERNAL_HEAD";
@@ -154,7 +156,7 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
     for (const cmd of policy.commands) {
       workSignal()?.throwIfAborted();
       if (opts.wrap === undefined) {
-        const r = await runCommand(cmd.run, wt, env, policy.timeoutSec, maxBytes, { jobShell: opts.jobShell });
+        const r = await runCommand(cmd.run, wt, env, policy.timeoutSec, maxBytes, { jobShell: opts.jobShell, beforeLaunch: opts.beforeLaunch });
         if (r.note !== undefined && !notes.includes(r.note)) notes.push(r.note);
         results.push({ cmd, r, version: await toolVersion(cmd.run, env) });
         continue;
@@ -164,6 +166,7 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
       let r: CommandResult;
       let afterProblem: string | null = null;
       try {
+        opts.beforeLaunch?.();
         r = await runArgv(w.cli, w.args, { cwd: tmpdir(), env, timeoutSec: policy.timeoutSec, maxBytes });
       } finally {
         // 실행 직전 중단·예외도 이미 준비한 장소의 정리를 건너뛰지 않는다.

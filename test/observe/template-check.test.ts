@@ -116,3 +116,12 @@ test("fix1 optional nested next path works for other CLIs and missing/empty mean
   for (const page of [{}, { next: null }, { next: "" }]) assert.deepEqual(parseOutput(s, JSON.stringify({ events: [], page })), []);
   assert.throws(() => parseOutput(s, JSON.stringify({ events: [], page: { next: "more" } })), /남은 페이지/);
 });
+test("D2 reject: network (UNC) and device paths are refused for the executable and the python entry (Codex delta9)", () => {
+  for (const exe of ["\\\\attacker.invalid\\share\\aws.exe", "//attacker.invalid/share/aws.exe", "\\/attacker.invalid/share/aws.exe", "\\\\?\\UNC\\attacker.invalid\\share\\aws.exe"]) {
+    const s = spec(); s.program.exe = exe; const c = checkTemplate(s);
+    assert.equal(c.ok, false, exe); assert.match(c.items.find(i => i.rule === "program")!.reason, /UNC/);
+  }
+  const gc = spec(); gc.cli = "gcloud"; gc.args = ["logging", "read"]; gc.program = { exe: "python.exe", prefix: ["-I", "\\\\attacker.invalid\\share\\lib\\gcloud.py"] };
+  assert.equal(checkTemplate(gc).ok, false);
+  const local = spec(); local.program.exe = process.platform === "win32" ? "C:\\Program Files\\Amazon\\AWSCLIV2\\aws.exe" : "/usr/local/bin/aws"; assert.equal(checkTemplate(local).ok, true, "a local absolute path still passes");
+});

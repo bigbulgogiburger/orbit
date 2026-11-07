@@ -5,8 +5,16 @@
 import type { App } from "./app.ts";
 import { assertActive, runForApp } from "./drain.ts";
 
-/** trigger: 사람이 직접 시킨 일(human)인지 자동으로 시작한 일(auto)인지. 관측·오브 제안은 사람 버튼도 ESTOP을 확인한다. */
-export type AdmissionRequest = { kind: "delegate" | "watch" | "routine" | "review" | "observe" | "observe-diagnose" | "observe-action" | "orb-look"; trigger: "human" | "auto"; skillDraft?: boolean; agentId: string | null; projectId: string | null; workItemId?: string | null; brain?: string | null; /** 입장 전에 이미 만든 이 일의 run(있으면) — 예산이 동시 입장을 셀 때 자기 자신은 빼려고 쓴다. */ runId?: string | null };
+/** trigger: 사람이 직접 시킨 일(human)인지 자동으로 시작한 일(auto)인지. 관측·오브 제안·위임은 사람 버튼도 ESTOP을 확인한다. */
+export type AdmissionRequest = {
+  kind: "delegate" | "watch" | "routine" | "review" | "observe" | "observe-diagnose" | "observe-action" | "orb-look"; trigger: "human" | "auto"; skillDraft?: boolean; agentId: string | null; projectId: string | null; workItemId?: string | null; brain?: string | null;
+  /** 입장 전에 이미 만든 이 일의 run(있으면) — 예산이 동시 입장을 셀 때 자기 자신은 빼려고 쓴다. */
+  runId?: string | null;
+  /** 위임의 어느 단계에서 묻는가 — 없으면 "start"(입장). 검사 직전 재확인은 "check". */
+  stage?: "start" | "check";
+  /** 적용된 착수 카드(delegate-start)로 시작한 위임인가 — delegate.ts 가 approvalId 유무로 채운다. */
+  startCard?: boolean;
+};
 export type Admission = { ok: true } | { ok: false; code: string; reason: string };
 type AdmissionCheck = (app: App, r: AdmissionRequest) => Admission;
 

@@ -9,8 +9,8 @@ import { workSignal } from "../core/drain.ts";
 
 /** note: 프로세스 상자(Windows 작업 개체) 알림 — 상자를 못 만들었거나 남은 프로세스를 끝냈는지 확인하지 못했을 때만. */
 export type CommandResult = { started: boolean; exitCode: number | "unknown"; stdout: string; stderr: string; timedOut: boolean; truncated: boolean; note?: string };
-/** jobShell: 시험용 — Windows 작업 개체 보조 프로세스 실행 파일(기본 System32 의 powershell.exe). openBox: 시험용 — 상자 만들기를 바꿔 끼운다(기본 openJob). */
-export type CommandOptions = { jobShell?: string; openBox?: typeof openJob };
+/** jobShell: 시험용 — Windows 작업 개체 보조 프로세스 실행 파일(기본 System32 의 powershell.exe). openBox: 시험용 — 상자 만들기를 바꿔 끼운다(기본 openJob). beforeLaunch: 준비 뒤 명령 실행 직전 재확인(던지면 중단·정리). */
+export type CommandOptions = { jobShell?: string; openBox?: typeof openJob; beforeLaunch?: () => void };
 
 export const DEFAULT_MAX_OUTPUT = 16 * 1024 * 1024;
 /** 제한 시간이 지나 프로세스 트리를 끊은 뒤, close 를 기다려 주는 시간. */
@@ -55,14 +55,14 @@ function killTree(child: ChildProcess): Promise<void> {
  */
 export async function runCommand(cmd: string, cwd: string, env: Record<string, string>, timeoutSec: number, maxBytes: number, o: CommandOptions = {}): Promise<CommandResult> {
   workSignal()?.throwIfAborted();
-  if (process.platform !== "win32") return runShell(cmd, cwd, env, timeoutSec, maxBytes, null);
+  if (process.platform !== "win32") return runShell(cmd, cwd, env, timeoutSec, maxBytes, null, o.beforeLaunch);
   const box = await (o.openBox ?? openJob)({ shell: o.jobShell });
   if ("error" in box) {
-    const r = await runShell(cmd, cwd, env, timeoutSec, maxBytes, null);
+    const r = await runShell(cmd, cwd, env, timeoutSec, maxBytes, null, o.beforeLaunch);
     return { ...r, note: `작업 개체를 만들지 못했다(${box.error}) — Orbit 이 강제로 끝나면 이 명령의 자식 프로세스가 남을 수 있다` };
   }
   try {
-    const r = await runShell(cmd, cwd, env, timeoutSec, maxBytes, box);
+    const r = await runShell(cmd, cwd, env, timeoutSec, maxBytes, box, o.beforeLaunch);
     if (await box.settle()) return r;
     await box.abandon();
     return { ...r, exitCode: "unknown", note: "명령이 끝난 뒤 작업 개체가 비었음을 확인하지 못했다(보조 프로세스가 답하지 않거나 도중에 끝났다) — 종료 코드를 믿지 않는다. 보조를 끝내 상자째 정리했다" };
@@ -71,22 +71,25 @@ export async function runCommand(cmd: string, cwd: string, env: Record<string, s
   }
 }
 
-function runShell(cmd: string, cwd: string, env: Record<string, string>, timeoutSec: number, maxBytes: number, job: WinJob | null): Promise<CommandResult> {
+function runShell(cmd: string, cwd: string, env: Record<string, string>, timeoutSec: number, maxBytes: number, job: WinJob | null, beforeLaunch?: () => void): Promise<CommandResult> {
   const signal = workSignal();
   signal?.throwIfAborted();
-  return new Promise((resolve) => {
+  beforeLaunch?.();
+  return new Promise((resolve, reject) => {
     let stdout = "";
     let stderr = "";
     let timedOut = false;
     let truncated = false;
     let settled = false;
     let note: string | undefined;
+    let blocked: { error: unknown } | undefined;
     let off = (): void => {};
     const finish = (r: Omit<CommandResult, "truncated">): void => {
       if (settled) return;
       settled = true;
       off();
-      resolve({ ...r, truncated, ...(note === undefined ? {} : { note }) });
+      if (blocked !== undefined) reject(blocked.error);
+      else resolve({ ...r, truncated, ...(note === undefined ? {} : { note }) });
     };
     // 상자가 있으면 출발대(node)를 먼저 띄워 상자에 넣은 뒤에야 셸 명령을 시작시킨다 — 상자에 들기 전에 손주를 만들 틈이 없다(두뇌와 같은 길, stream.ts).
     // 출발대 자신은 최소 환경만 받고, 거른 env 는 시작 메시지로만 간다. 종료 코드는 출발대가 그대로 돌려준다.
@@ -100,6 +103,9 @@ function runShell(cmd: string, cwd: string, env: Record<string, string>, timeout
         if (err === null) inJob = true;
         else note = `작업 개체에 넣지 못했다(${err}) — Orbit 이 강제로 끝나면 이 명령의 자식 프로세스가 남을 수 있다`;
         if (settled || timedOut || !child.connected) return;
+        // 상자에 넣는 비동기 준비 중에도 조건이 바뀔 수 있다. 출발대에 실제 명령을 보내기 직전에 다시 묻는다.
+        try { beforeLaunch?.(); }
+        catch (e) { blocked = { error: e }; stop(); return; }
         const m: LaunchMessage = { line: cmd, env, shell: process.env.ComSpec ?? "cmd.exe" };
         child.send(m, (e) => {
           if (e === null || e === undefined) return;

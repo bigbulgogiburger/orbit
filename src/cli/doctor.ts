@@ -19,7 +19,7 @@ import { DEFAULT_TELEGRAM_API, listChannels } from "../gateway/store.ts";
 import { loadAgents, usesUnelevatedSandbox } from "../runner/agents.ts";
 import { childEnv } from "../runner/secrets.ts";
 import { runArgv } from "../runner/proc.ts";
-import { listSources } from "../observe/store.ts";
+import { cliStatusOf, listSources } from "../observe/store.ts";
 import { listTrackers } from "../tracker/tracker.ts";
 import { VERSION } from "../version.ts";
 import { EXIT, type Io, parseArgs } from "./common.ts";
@@ -186,6 +186,15 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
     }
     egress.push({ what: `관측 원천 ${s.name}`, to, when });
     add("관측", s.name, s.status === "unreadable" ? "warn" : "info", `${c.kind} · ${s.status}${s.problem ? ` · ${s.problem}` : ""}`);
+    // 관측 CLI(ORB-144): which()·versionOf() 가 아니라 실제 읽기와 같은 resolveExecutable 로 찾기만 — 실행·설치·로그인 확인 없음.
+    const cli = cliStatusOf(app, s, cenv);
+    if (cli === null) continue;
+    const login = cli.loginCommand === null ? "" : ` · 설치 뒤 로그인 ${cli.loginCommand}`;
+    if (cli.state === "missing") add("관측 CLI", s.name, "warn", `${cli.cli} 을 이 PC 에서 찾지 못했다 — 설치 안내 ${cli.installUrl}${login} (Orbit 은 설치·실행하지 않는다)`);
+    else if (cli.loginNeeded) add("관측 CLI", s.name, "warn", `${cli.cli} ${cli.state === "found" ? `찾음 (${cli.path})` : "확인 못 함"} · 마지막 읽기·시험이 로그인 실패 — ${cli.loginCommand}`);
+    else if (cli.keysRejected) add("관측 CLI", s.name, "warn", `${cli.cli} ${cli.state === "found" ? `찾음 (${cli.path})` : "확인 못 함"} · ${cli.message}`);
+    else if (cli.state === "unknown") add("관측 CLI", s.name, "info", `${cli.cli} · ${cli.message}`);
+    else add("관측 CLI", s.name, "ok", `${cli.cli} 찾음 (${cli.path}) — 실행해 보지는 않았다`);
   }
   const vault = await app.vault.status();
   add("비밀 금고", "OS 금고", vault.ok ? "ok" : "warn", vault.ok ? `${vault.backend} · 사용 가능` : "사용 불가 — 환경변수 이름 방식(GitHub 은 gh 로그인)을 사용하세요");

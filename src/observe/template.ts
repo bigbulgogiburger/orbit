@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { basename, isAbsolute, win32 } from "node:path";
 import { OrbitError } from "../core/errors.ts";
+import { networkPath } from "./cli-guide.ts";
 import { SECRET_FIELDS } from "./secrets.ts";
 import type { TemplateCheck, TemplateSpec } from "./types.ts";
 
@@ -45,6 +46,8 @@ export function programProblem(spec: TemplateSpec): string | null {
   const name = typeof exe === "string" ? basename(exe.replaceAll("\\", "/")).toLowerCase() : "";
   if (!clean(exe, 512) || !exe || exe.startsWith("-") || /\.(?:cmd|bat)$/i.test(exe) || (!absolute(exe) && /[\\/]/.test(exe))) return "셸 없이 실행할 실제 파일만 허용해요(.cmd/.bat 금지)";
   if (!Array.isArray(prefix) || prefix.length > 4 || !prefix.every(p => clean(p, 512))) return "진입 인자가 올바르지 않아요";
+  // Windows 에서 UNC 경로는 찾기·실행만으로 바깥 SMB 연결(자격 전송)을 연다 — 이 PC 의 파일이나 CLI 이름만(Codex 델타9).
+  if (networkPath(exe) || prefix.some(networkPath)) return "네트워크(UNC)·장치 경로는 허용하지 않아요 — 이 PC 의 파일 경로나 CLI 이름만 써요";
   if (/^python(?:3(?:\.\d+)?)?(?:\.exe)?$/.test(name)) {
     if (prefix[0] !== "-I") return "python 진입은 격리 모드 -I 가 필요해요";
     if (spec.cli === "az" && JSON.stringify(prefix) === JSON.stringify(["-I", "-m", "azure.cli"])) return null;

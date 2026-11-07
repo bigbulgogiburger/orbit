@@ -219,6 +219,9 @@ export function WorkPage({ projectId }: { projectId: string }) {
 // ── 위임(ORB-12): 담당에게 맡기기 + 위임 기록. 판정은 영수증·리뷰·카드 id 로만 보인다. ──
 
 type DelegateRun = Run & { refs: Record<string, unknown>; live?: boolean };
+/** 서버(src/delegate/start-card.ts ESTOP_WAIT)가 ESTOP 중 착수를 기다리게 할 때 대기 줄 result 에 남기는 고정 문구. */
+const ESTOP_WAIT = "ESTOP 중 대기 — 모두 멈춤을 풀면 다음 틱에 시작";
+
 type DelegateView = {
   runs: DelegateRun[];
   startCards: { id: string; status: string; title: string; version: number }[];
@@ -391,7 +394,7 @@ function DelegateRuns({ w, v, reload, className }: { w: WorkDetail; v: DelegateV
       ))}
       {waiting.length > 0 && (
         <Notice tone="info" icon={<Bot className="size-4" aria-hidden="true" />}>
-          착수 카드가 적용됐어요 — 다음 하트비트 틱에 시작해요.
+          {waiting.some((x) => x.result === ESTOP_WAIT) ? "착수 카드가 적용됐지만 모두 멈춤(ESTOP) 중이라 시작하지 않아요 — 풀면 다음 틱에 시작해요." : "착수 카드가 적용됐어요 — 다음 하트비트 틱에 시작해요."}
         </Notice>
       )}
       {v.runs.length > 0 && (

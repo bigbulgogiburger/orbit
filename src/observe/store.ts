@@ -5,7 +5,9 @@ import { OrbitError, text } from "../core/errors.ts";
 import { getAgent } from "../org/agents.ts";
 import { getPerson, getProject } from "../org/projects.ts";
 import { notify } from "../notify/notify.ts";
-import { outputMasker } from "../runner/secrets.ts";
+import { childEnv, outputMasker } from "../runner/secrets.ts";
+import { authOutcome, type CliProblemCode, type CliRun, type CliStatus, cliStatus } from "./cli-guide.ts";
+import { CLOUD_CLI } from "./template.ts";
 import { actionWords, bad, only, parseConnection, word } from "./commands.ts";
 import { fieldsFor, SECRET_FIELDS, secretRef, validateSecret, vaultReady,
   withSourceSecrets, type SecretField } from "./secrets.ts";
@@ -73,9 +75,49 @@ export async function addSource(app: App, input: Record<string, unknown>, person
   });
   return s;
 }
+/**
+ * 실행 한 건을 원천에 남긴다(ORB-144) — 인증 결과가 드러난 실행은 lastAuth, 틀 버전을 돌린 실행은 그 버전의 programRuns.
+ * 읽기와 시험 읽기가 같이 쓴다. programRuns 는 최근 10개 버전만 둔다(기록은 근거이지 역사가 아니다).
+ */
+export function recordRun(s: Source, run: CliRun): void {
+  if (authOutcome(run.outcome)) s.lastAuth = run;
+  if (run.templateId === null) return;
+  const runs = Object.entries({ ...(s.programRuns ?? {}), [run.templateId]: run });
+  s.programRuns = Object.fromEntries(runs.sort((a, b) => Date.parse(b[1].at) - Date.parse(a[1].at)).slice(0, 10));
+}
+/**
+ * CLI 안내의 근거 고르기(순수 함수, ORB-144) — 실행 결과(RunOutcome)만 본다. 읽기와 시험 읽기가 모두 원천에 남긴다(recordRun).
+ * 자격 근거 = 원천의 lastAuth(인증 결과가 드러난 마지막 실행) — 응답 받음·권한 부족 = 통과, 로그인·키 거절 = 문제.
+ * 실행 파일 근거 = 보이는 버전의 programRuns 만 — 못 찾음이면 없음, 그 밖은 돌았음. 다른 버전의 실행은 보지 않는다.
+ */
+export function cliEvidence(s: Pick<Source, "lastAuth" | "programRuns">, tpl: Pick<Template, "id"> | null): { lastProblem: CliProblemCode | null; programMissing: boolean; programRan: boolean } {
+  const auth = s.lastAuth?.outcome;
+  const lastProblem = auth === "login" || auth === "sso" || auth === "keys" ? auth : null;
+  const prog = tpl ? s.programRuns?.[tpl.id]?.outcome : undefined;
+  return { lastProblem, programMissing: prog === "missing", programRan: prog !== undefined && prog !== "missing" };
+}
+/**
+ * 원천의 CLI 안내(ORB-144) — DB 읽기와 fs 찾기만(자식·네트워크 없음). cli-template 은 켜진 틀, 없으면 가장 최근 적용된 틀의
+ * 실행 파일로 찾고(승인 전 틀의 경로는 건드리지 않는다 — 그때는 CLI 이름으로만), 근거는 cliEvidence 가 고른다(자격 = 인증까지 간 실행, 실행 파일 = 같은 버전의 실행).
+ */
+export function cliStatusOf(app: App, s: Source, env: Record<string, string>): CliStatus | null {
+  const c = s.connection;
+  if (c.kind === "cloudwatch") {
+    return cliStatus({ cli: "aws", program: null, profile: c.auth.kind === "profile" ? c.auth.name : null, auth: c.auth.kind, lastProblem: cliEvidence(s, null).lastProblem }, env);
+  }
+  if (c.kind !== "cli-template") return null;
+  const cli = CLOUD_CLI[c.cloud];
+  // The program comes from the enabled version (else the newest applied one). A proposed template's path is model-written and
+  // not yet seen by a person, so it is never stat-ed (Codex delta9) — without an applied template only the bare CLI name is looked up.
+  const row = one<{ id: string }>(app.db, "SELECT id FROM observe_templates WHERE source_id = ? AND status IN ('applied', 'enabled') ORDER BY status = 'enabled' DESC, version DESC LIMIT 1", s.id);
+  const tpl = row ? getTemplate(app, row.id) : null;
+  const { lastProblem, programMissing, programRan } = cliEvidence(s, tpl);
+  return cliStatus({ cli, program: tpl ? tpl.spec.program : null, profile: null, auth: c.auth.kind === "keys" ? "keys" : "default", lastProblem, programMissing, programRan }, env);
+}
 export async function sourcePresence(app: App, s: Source): Promise<Source & {
   secretPresent: Partial<Record<SecretField, boolean | null>>;
   secretProblems: Partial<Record<SecretField, "vault_read_failed">>;
+  cli: CliStatus | null;
 }> {
   return withSourceSecrets(app, s.id, async () => {
     const secretPresent: Partial<Record<SecretField, boolean | null>> = {};
@@ -84,7 +126,7 @@ export async function sourcePresence(app: App, s: Source): Promise<Source & {
       try { secretPresent[field] = await app.vault.get(secretRef(s.id, field)) !== null; }
       catch { secretPresent[field] = null; secretProblems[field] = "vault_read_failed"; }
     }
-    return { ...s, secretPresent, secretProblems };
+    return { ...s, secretPresent, secretProblems, cli: cliStatusOf(app, s, childEnv(app.env)) };
   });
 }
 function sourceFields(app: App, s: Source): SecretField[] {

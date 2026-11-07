@@ -95,7 +95,7 @@ function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () => void 
         <OctagonPause className="size-10 shrink-0 text-bad" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <h2 className="text-lg font-bold text-bad">모두 멈춤(ESTOP) 중</h2>
-          <p className="mt-1 text-sm text-pretty">새 자동 실행(검사·위임·정기 점검)을 시작하지 않아요. 사람이 직접 누르는 검사·위임은 그대로 돼요.</p>
+          <p className="mt-1 text-sm text-pretty">새 자동 실행(검사·위임·정기 점검)을 시작하지 않아요. 사람이 시작한 위임도 새로 시작하지 않고, 돌고 있으면 후보 검사 전에 멈춰요. 사람이 직접 누르는 검사·리뷰는 그대로 돼요.</p>
           {estop.broken && <p className="mt-1 text-sm text-bad">{estop.problem ?? "ESTOP 파일을 읽지 못해 멈춘 것으로 봐요."}</p>}
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
             {estop.reason && <span className="min-w-0 break-words">이유: {estop.reason}</span>}
@@ -109,7 +109,7 @@ function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () => void 
           freeze={() => estop.at}
           changed={(at) => at !== estop.at}
           confirmTitle="다시 돌릴까요?"
-          confirm="ESTOP 파일을 지우면 다음 틱부터 자동 실행(검사·위임·정기 점검)이 다시 시작돼요."
+          confirm="ESTOP 파일을 지우면 다음 틱부터 자동 실행(검사·위임·정기 점검)과 기다리던 위임 착수가 다시 시작돼요."
           confirmLabel="다시 돌리기"
           ok="다시 돌기 시작했어요"
           after={onChanged}
@@ -128,7 +128,7 @@ function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () => void 
         <h2 className="flex items-center gap-2 text-[15px] font-semibold">
           <Power className="size-4 text-muted-foreground" aria-hidden="true" /> 비상 정지
         </h2>
-        <p className="mt-1 text-sm text-pretty text-muted-foreground">누르면 설정 폴더에 ESTOP 파일이 생기고 새 자동 실행이 바로 멈춰요. 지우면 다시 돌아요.</p>
+        <p className="mt-1 text-sm text-pretty text-muted-foreground">누르면 설정 폴더에 ESTOP 파일이 생기고 새 자동 실행과 위임(사람이 시작한 것도)이 바로 멈춰요. 지우면 다시 돌아요.</p>
         <Label htmlFor="estop-reason" className="mt-3 mb-1.5 block text-xs text-muted-foreground">
           멈추는 이유(선택)
         </Label>
@@ -139,7 +139,7 @@ function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () => void 
         freeze={() => reason.trim()}
         changed={() => estop.on}
         confirmTitle="모두 멈출까요?"
-        confirm="새 자동 실행(검사·위임·정기 점검)을 시작하지 않아요. 이미 도는 실행은 끝까지 가요."
+        confirm="새 자동 실행(검사·위임·정기 점검)과 사람이 시작한 위임을 시작하지 않아요. 이미 도는 위임은 후보 검사 전에 멈추고, 그 밖에 이미 도는 실행은 끝까지 가요."
         confirmLabel="모두 멈춤"
         danger
         variant="destructive"

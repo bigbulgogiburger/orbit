@@ -1,17 +1,16 @@
 import type { App } from "../core/app.ts";
-import { statSync } from "node:fs";
 import { childEnv } from "../runner/secrets.ts";
-import { resolveExecutable } from "../runner/proc.ts";
 import { one, run, tx } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
 import { admit } from "../core/hooks.ts";
 import { canApprove } from "../org/projects.ts";
 import { endRun, getRun, startRun } from "../org/runs.ts";
-import { getSource } from "./store.ts";
+import { getSource, recordRun, saveSource } from "./store.ts";
 import { appliedTemplate, personOf } from "./template-card.ts";
 import { loadCredentials } from "./secrets.ts";
 import { errorsInMessages } from "./group.ts";
 import { TemplateReadError, templateRead } from "./transport.ts";
+import { CLI_TEXT, CliProblemError, findCli, moduleEntry, type RunOutcome, runOutcomeOf } from "./cli-guide.ts";
 import type { Step, TestReport } from "./types.ts";
 export async function testTemplate(app: App, templateId: string, actor: string): Promise<TestReport> {
   const tpl = appliedTemplate(app, templateId); const s = getSource(app, tpl.sourceId);
@@ -33,17 +32,14 @@ export async function testTemplate(app: App, templateId: string, actor: string):
   const names: Step["step"][] = ["cli", "credentials", "response", "parse", "errors", "sample"];
   const report: TestReport = { templateId, hash: tpl.hash, at: app.now().toISOString(), ok: false, steps: [] };
   let phase: Step["step"] = "cli";
+  let outcome: RunOutcome | null = null; // what this run revealed about the CLI (ORB-144)
   const pass = (step: Step["step"], reason: string, detail?: string) => {
     report.steps.push({ step, ok: true, reason, ...(detail === undefined ? {} : { detail }) });
   };
   try {
-    const exe = resolveExecutable(tpl.spec.program.exe, childEnv(app.env));
-    let entryExists = true;
-    if (tpl.spec.program.prefix[0] === "-I" && tpl.spec.program.prefix.length === 2) {
-      try { entryExists = statSync(tpl.spec.program.prefix[1]!).isFile(); } catch { entryExists = false; }
-    }
-    if (!exe || !entryExists) throw new OrbitError("HOLD", "CLI 실행 파일 또는 python 진입 파일을 못 찾았어요 — .cmd 대신 python.exe -I 진입점을 고정하세요");
-    pass("cli", "셸 없이 실행할 CLI 파일을 찾았어요"); phase = "credentials";
+    // Find only (same rule as the real read and doctor) — never run the CLI or ask its version here.
+    if (!findCli(tpl.spec.program, childEnv(app.env))) throw new CliProblemError("cli-missing", CLI_TEXT.missingEntry);
+    pass("cli", moduleEntry(tpl.spec.program) ? "python 을 찾았어요 — 모듈 설치 여부는 ③ 응답에서 확인해요" : "셸 없이 실행할 CLI 파일을 찾았어요"); phase = "credentials";
     const credentials = await loadCredentials(app, s, tpl.spec);
     pass("credentials", s.connection.kind === "cli-template" && s.connection.auth.kind === "keys" ? "필요한 금고 필드를 읽었어요" : "CLI 로그인 응답을 확인해요"); phase = "response";
     const events = await templateRead(app, s, tpl, credentials, { start: s.cursor.since, end: app.now().getTime() }, () => check(runId), {
@@ -58,17 +54,25 @@ export async function testTemplate(app: App, templateId: string, actor: string):
     if (credentials.values.some(v => v.length >= 4 && sample.includes(v))) throw new TemplateReadError("sample", "가린 뒤에도 비밀 값이 남아 샘플을 보여 줄 수 없어요");
     check(runId); pass("sample", "가린 샘플을 확인했어요(최대 20줄·2000자)", sample);
     report.ok = report.steps.length === 6 && report.steps.every(s => s.ok === true);
+    outcome = "ran";
   } catch (e) {
+    // A failure after ③ passed (parse, errors, sample, ESTOP) still proves the CLI answered.
+    outcome = runOutcomeOf(e) ?? (report.steps.some((x) => x.step === "response" && x.ok === true) ? "ran" : null);
     if (e instanceof TemplateReadError) phase = e.step;
     const failed = names.indexOf(phase);
     report.steps = report.steps.filter(x => names.indexOf(x.step) < failed);
-    report.steps.push({ step: phase, ok: false, reason: e instanceof OrbitError ? e.message : "시험 읽기를 확인하지 못했어요" });
+    const code = e instanceof CliProblemError ? e.problem : e instanceof TemplateReadError ? e.problem : undefined;
+    report.steps.push({ step: phase, ok: false, reason: e instanceof OrbitError ? e.message : "시험 읽기를 확인하지 못했어요", ...(code ? { code } : {}) });
     for (const step of names.slice(failed + 1)) report.steps.push({ step, ok: "skipped", reason: `앞 단계 ${failed + 1} 실패` });
   } finally {
     try {
       // Finish gate can fail while the read was in flight. A failed attempt replaces the previous green report.
       try { check(runId); } catch { report.ok = false; report.steps = names.map((step, i) => ({ step, ok: i === 0 ? false : "skipped", reason: i === 0 ? "시험 중 카드·ESTOP·예산 조건이 바뀌었어요" : "앞 단계 1 실패" })); }
+      report.outcome = outcome;
       run(app.db, "UPDATE observe_templates SET test = ?, updated_at = ? WHERE id = ? AND hash = ?", JSON.stringify(report), app.now().toISOString(), templateId, tpl.hash);
+      // The test is a real run: record it on the source too, so a later re-test that says nothing about authentication
+      // replaces this version's report but cannot erase the login evidence (Codex delta5).
+      if (outcome) { const cur = getSource(app, s.id); recordRun(cur, { at: report.at, templateId, outcome }); saveSource(app, cur); }
       endRun(app, runId, { status: report.ok ? "succeeded" : "failed", outcome: "template-tested", summary: "명령 틀 시험 읽기 6단계", usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costStatus: "unpriced" });
       app.bus.emit("observe", { id: s.id, projectId: s.projectId });
     } finally { run(app.db, "UPDATE observe_sources SET busy_run = NULL WHERE id = ? AND busy_run = ?", s.id, runId); }
