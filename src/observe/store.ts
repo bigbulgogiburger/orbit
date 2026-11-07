@@ -9,7 +9,7 @@ import { outputMasker } from "../runner/secrets.ts";
 import { actionWords, bad, only, parseConnection, word } from "./commands.ts";
 import { fieldsFor, SECRET_FIELDS, secretRef, validateSecret, vaultReady,
   withSourceSecrets, type SecretField } from "./secrets.ts";
-import type { Action, Incident, Source } from "./types.ts";
+import type { Action, Incident, Source, Template } from "./types.ts";
 export function ensureObserve(app: App): void {
   migrate(app.db, "observe", [
     `CREATE TABLE observe_sources (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, data TEXT NOT NULL, busy_run TEXT);
@@ -19,6 +19,18 @@ export function ensureObserve(app: App): void {
      CREATE TABLE observe_diagnostics (id TEXT PRIMARY KEY, work_item_id TEXT NOT NULL, source_id TEXT NOT NULL, run_id TEXT, status TEXT NOT NULL, data TEXT NOT NULL);
      CREATE UNIQUE INDEX observe_one_diagnosis ON observe_diagnostics(work_item_id) WHERE status = 'running';`,
   ]);
+  migrate(app.db, "observe-templates", [
+    `CREATE TABLE observe_templates (id TEXT PRIMARY KEY, source_id TEXT NOT NULL, version INTEGER NOT NULL, spec TEXT NOT NULL, hash TEXT NOT NULL,
+      status TEXT NOT NULL CHECK(status IN ('proposed','applied','enabled','retired')), approval_id TEXT, test TEXT, created_by TEXT NOT NULL, at TEXT NOT NULL, updated_at TEXT NOT NULL,
+      UNIQUE(source_id, version));
+     CREATE UNIQUE INDEX observe_one_enabled_template ON observe_templates(source_id) WHERE status = 'enabled';`,
+  ]);
+}
+export function getTemplate(app: App, id: string): Template {
+  ensureObserve(app);
+  const r = one<Record<string, unknown>>(app.db, "SELECT * FROM observe_templates WHERE id = ?", id);
+  if (!r) throw new OrbitError("NOT_FOUND", "명령 틀이 없다");
+  return { id: String(r.id), sourceId: String(r.source_id), version: Number(r.version), spec: JSON.parse(String(r.spec)), hash: String(r.hash), status: r.status as Template["status"], approvalId: r.approval_id as string | null, test: r.test === null ? null : JSON.parse(String(r.test)), createdBy: String(r.created_by), at: String(r.at), updatedAt: String(r.updated_at) };
 }
 export const owner = (app: App, personId: string): void => {
   if (getPerson(app, personId).role !== "owner") throw new OrbitError("FORBIDDEN", "전체 owner 만 정할 수 있다");
@@ -68,23 +80,29 @@ export async function sourcePresence(app: App, s: Source): Promise<Source & {
   return withSourceSecrets(app, s.id, async () => {
     const secretPresent: Partial<Record<SecretField, boolean | null>> = {};
     const secretProblems: Partial<Record<SecretField, "vault_read_failed">> = {};
-    for (const field of fieldsFor(s.connection)) {
+    for (const field of sourceFields(app, s)) {
       try { secretPresent[field] = await app.vault.get(secretRef(s.id, field)) !== null; }
       catch { secretPresent[field] = null; secretProblems[field] = "vault_read_failed"; }
     }
     return { ...s, secretPresent, secretProblems };
   });
 }
-function fieldOf(s: Source, field: unknown): SecretField {
-  if (!fieldsFor(s.connection).includes(field as SecretField)) return bad();
+function sourceFields(app: App, s: Source): SecretField[] {
+  if (s.connection.kind !== "cli-template" || s.connection.auth.kind !== "keys") return fieldsFor(s.connection);
+  const fields = all<{ spec: string }>(app.db, "SELECT spec FROM observe_templates WHERE source_id = ? AND status != 'retired'", s.id)
+    .flatMap(r => (JSON.parse(r.spec) as Template["spec"]).env.map(e => e.field));
+  return [...new Set([...fieldsFor(s.connection), ...fields.filter(f => SECRET_FIELDS.includes(f))])];
+}
+function fieldOf(app: App, s: Source, field: unknown): SecretField {
+  if (!sourceFields(app, s).includes(field as SecretField)) return bad();
   return field as SecretField;
 }
 export async function setSourceSecret(app: App, id: string, field: unknown, value: unknown, personId: string): Promise<{ field: SecretField; present: true }> {
   owner(app, personId);
   return withSourceSecrets(app, id, async () => {
-    const s = getSource(app, id); const f = fieldOf(s, field);
+    const s = getSource(app, id); const f = fieldOf(app, s, field);
     validateSecret(f, value);
-    const publicConfig = JSON.stringify(s);
+    const publicConfig = JSON.stringify([s, ...all(app.db, "SELECT spec FROM observe_templates WHERE source_id = ?", id)]);
     if (outputMasker([value])(publicConfig) !== publicConfig) return bad();
     await vaultReady(app);
     try { await app.vault.set(secretRef(id, f), value); }
@@ -97,7 +115,7 @@ export async function setSourceSecret(app: App, id: string, field: unknown, valu
 export async function clearSourceSecret(app: App, id: string, field: unknown, personId: string): Promise<{ field: SecretField; present: false }> {
   owner(app, personId);
   return withSourceSecrets(app, id, async () => {
-    const s = getSource(app, id); const f = fieldOf(s, field);
+    const s = getSource(app, id); const f = fieldOf(app, s, field);
     try { await app.vault.delete(secretRef(id, f)); }
     catch { throw new OrbitError("HOLD", "금고에서 인증을 지우지 못했어요"); }
     audit(app, `person:${personId}`, "observe.secret.clear", id, { field: f });

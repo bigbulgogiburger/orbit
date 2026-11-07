@@ -8,7 +8,7 @@ import { emitRunEnded } from "../core/hooks.ts";
 
 // skill-summary(ORB-30): 위임이 끝난 뒤 스킬 요약을 위해 두뇌를 다시 부르는 별도 run — 자기 입장 검사·예산·비용 줄을 갖는다.
 // review: AI 리뷰 한 번(하트비트 자동 리뷰·웹 리뷰 버튼) — 리뷰 에이전트를 부르는 일이라 예산 원장에 한 run 으로 잡힌다.
-export const RUN_KINDS = ["watch", "delegate", "routine", "alert", "manual", "skill-summary", "review", "skill-build", "skill-test", "skill-grade"] as const;
+export const RUN_KINDS = ["watch", "delegate", "routine", "alert", "manual", "skill-summary", "review", "skill-build", "skill-test", "skill-grade", "observe-template"] as const;
 export const RUN_STATUSES = ["running", "succeeded", "failed", "cancelled", "held"] as const;
 export type RunKind = (typeof RUN_KINDS)[number];
 export type RunStatus = (typeof RUN_STATUSES)[number];
@@ -97,6 +97,21 @@ export function ensureRuns(app: App): void {
        SELECT id, agent_id, project_id, work_item_id, kind, brain, status, outcome, summary, error, lease_until, boot_id, pid, usage, cost_usd, cost_status, session_key, refs, log_path, started_at, ended_at FROM runs;
      DROP TABLE runs;
      ALTER TABLE runs_v4 RENAME TO runs;
+     CREATE INDEX runs_project ON runs(project_id, started_at);
+     CREATE INDEX runs_status ON runs(status);`,
+    // ORB-143: already migrated installations need the new draft run kind too.
+    `CREATE TABLE runs_v5 (
+       id TEXT PRIMARY KEY, agent_id TEXT, project_id TEXT, work_item_id TEXT,
+       kind TEXT NOT NULL CHECK (kind IN (${RUN_KINDS.map((k) => `'${k}'`).join(",")})), brain TEXT,
+       status TEXT NOT NULL CHECK (status IN (${RUN_STATUSES.map((k) => `'${k}'`).join(",")})),
+       outcome TEXT, summary TEXT NOT NULL DEFAULT '', error TEXT,
+       lease_until TEXT, boot_id TEXT, pid INTEGER,
+       usage TEXT, cost_usd REAL, cost_status TEXT NOT NULL DEFAULT 'none', session_key TEXT,
+       refs TEXT NOT NULL DEFAULT '{}', log_path TEXT, started_at TEXT NOT NULL, ended_at TEXT);
+     INSERT INTO runs_v5 (id, agent_id, project_id, work_item_id, kind, brain, status, outcome, summary, error, lease_until, boot_id, pid, usage, cost_usd, cost_status, session_key, refs, log_path, started_at, ended_at)
+       SELECT id, agent_id, project_id, work_item_id, kind, brain, status, outcome, summary, error, lease_until, boot_id, pid, usage, cost_usd, cost_status, session_key, refs, log_path, started_at, ended_at FROM runs;
+     DROP TABLE runs;
+     ALTER TABLE runs_v5 RENAME TO runs;
      CREATE INDEX runs_project ON runs(project_id, started_at);
      CREATE INDEX runs_status ON runs(status);`,
   ]);
