@@ -71,6 +71,12 @@ test("ORB-152 auto diagnosis choice shows provider disclosure in the source form
   assert.match(html, notice);
 });
 
+test("ORB-160 source form step 3 keeps a space between the vault and fingerprint sentences", () => {
+  const html = screen("pages/observe.tsx", "AddSource", { done() {}, vault: { ok: true } }, {}, [true, 3]);
+  assert.match(html, /저장은 막혀요\.(?:<!-- -->)? 지문은 서버 관리자와 대조한 뒤 확인하세요\./);
+  assert.doesNotMatch(html, /막혀요\.(?:<!-- -->)?지문은/);
+});
+
 test("ORB-153 create labels both automatic options as project lead only", () => {
   const html = screen("components/create-dialogs.tsx", "CreateBody", { kind: "agent", preset: {} });
   assert.match(html, /프로젝트 리드만: 할 일을 스스로 집기/);
