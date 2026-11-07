@@ -537,8 +537,9 @@ test("reject: 검사 직전 재입장 검사와 감싸개 고르기 사이에 �
   try {
     const work = createWork(app, { projectId: project.id, title: "한 줄 더하기", body: "MODE=ok" }, "test");
     const r = await delegate(app, { workItemId: work.id, actor: "test", trigger: "auto" });
-    assert.equal(tries.length, 1, `검사 직전 재입장이 한 번 돌아야 한다: ${JSON.stringify(tries)}`);
-    assert.match(tries[0] ?? "", /^blocked/, "재입장과 감싸개 고르기 사이에 다른 연결이 장소를 바꿨다");
+    // 재입장은 두 번 — 후보 검사 준비(입장 + 장소·감싸개 고르기)와 실행 직전 beforeLaunch(ORB-145). 둘 다 한 덩어리 안이라 다른 연결의 쓰기는 막힌다.
+    assert.equal(tries.length, 2, `검사 준비·실행 직전 재입장이 한 번씩 돌아야 한다: ${JSON.stringify(tries)}`);
+    assert.ok(tries.every((t) => /^blocked/.test(t)), `재입장과 감싸개 고르기 사이에 다른 연결이 장소를 바꿨다: ${JSON.stringify(tries)}`);
     // 장소가 그대로(docker)이므로 입장한 그 장소에서 검사한다 — 두뇌·검사 모두 컨테이너.
     assert.equal(r.outcome, "candidate", `${r.outcome} ${r.hold ?? ""}`);
     assert.equal(runCalls(bin).length, 2, "후보 검사가 컨테이너에서 돌지 않았다(이 PC 에서 돌았다)");
