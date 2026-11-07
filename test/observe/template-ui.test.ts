@@ -16,12 +16,20 @@ const module = { exports: {} as Record<string, unknown> };
 const responses: Record<string, unknown> = {};
 const calls: { path: string; body: unknown }[] = [];
 let role = "owner";
+const toasts: { text: string; tone: string }[] = [];
+const copied: string[] = [];
+let clipboardFails = false;
+let buttons: { label: unknown; onClick: () => Promise<void> }[] = [];
 let actions: { text: unknown; disabled: boolean; onAct: (value?: unknown) => Promise<unknown>; freeze?: () => unknown }[] = [];
 // 실제 화면 조건을 렌더링한다. 디자인 부품만 단순 HTML 로 바꾼다.
 const element = (tag: string) => ({ children, ...props }: Record<string, unknown>) => {
   const { variant: _variant, size: _size, tone: _tone, title, description, ...rest } = props;
   if (tag === "textarea") return React.createElement(tag, rest);
   return React.createElement(tag, rest, title, description, children);
+};
+const Button = ({ children, onClick, ...rest }: Record<string, unknown>) => {
+  buttons.push({ label: rest["aria-label"], onClick: onClick as () => Promise<void> });
+  return React.createElement("button", rest, children);
 };
 const parts = {
   Notice: element("aside"), Section: element("section"), Tone: element("span"), PageHeader: element("header"),
@@ -38,16 +46,19 @@ runInNewContext(code, {
   require: (name: string) => {
     if (name === "@/components/common") return parts;
     if (name === "@/components/ui/native-select") return { NativeSelect: element("select"), NativeSelectOption: element("option") };
+    if (name === "@/components/ui/button") return { Button };
     if (name === "@/components/ui/textarea") return { Textarea: element("textarea") };
     if (name === "@/hooks/use-api") return { useApi: (path: string) => ({ data: responses[path], loading: !responses[path], error: null, reload: () => {} }) };
     if (name === "@/hooks/use-route") return { go: () => {} };
     if (name === "@/lib/api") return { enc: encodeURIComponent, post: async (path: string, body: unknown) => { calls.push({ path, body }); return {}; } };
-    if (name === "@/lib/store") return { sessionStore: {}, bumpChange: () => {}, useStore: () => ({ person: { role } }) };
+    if (name === "@/lib/store") return { sessionStore: {}, bumpChange: () => {}, useStore: () => ({ person: { role } }), toast: (text: string, tone: string) => { toasts.push({ text, tone }); } };
     return requireUi(name);
   },
+  navigator: { clipboard: { writeText: async (text: string) => { if (clipboardFails) throw new Error("denied"); copied.push(text); } } },
 });
 const render = (name: string, props = {}) => {
   actions = [];
+  buttons = [];
   return renderToStaticMarkup(React.createElement(module.exports[name], props));
 };
 const report = () => ({ templateId: "tpl-1", hash: "same-hash", at: "2026-10-28T06:30:00Z", ok: true,
@@ -55,6 +66,12 @@ const report = () => ({ templateId: "tpl-1", hash: "same-hash", at: "2026-10-28T
 const template = () => ({ id: "tpl-1", sourceId: "source-1", version: 1, hash: "same-hash", status: "applied", approvalId: "card-1",
   spec: { cli: "aws", program: { exe: "aws.exe", prefix: [] }, args: ["logs", "filter-log-events", "--start-time", { slot: "start" }], slots: {}, parse: { mode: "json" }, env: [] },
   test: report(), card: { status: "applied", answer: "approve", identityVerified: true, channel: "web", payload: { check: { ok: true, items: [{ rule: "read-only", ok: true, reason: "server static reason" }] } } } });
+const guides = {
+  aws: { installUrl: "https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html", loginCommand: "aws login", ssoLoginCommand: "aws sso login" },
+  az: { installUrl: "https://learn.microsoft.com/cli/azure/install-azure-cli", loginCommand: "az login" },
+  gcloud: { installUrl: "https://cloud.google.com/sdk/docs/install", loginCommand: "gcloud auth login" },
+};
+const cliStatus = (over: Record<string, unknown> = {}) => ({ cli: "aws", state: "missing", path: null, installUrl: guides.aws.installUrl, loginCommand: "aws login --profile dev", loginNeeded: false, message: "aws CLI 를 이 PC 에서 찾지 못했어요", ...over });
 const panel = (t: ReturnType<typeof template>, isOwner = true) => render("TemplateVersionPanel", { template: t, isOwner, canTest: true, refresh: () => {} });
 const action = (text: string) => {
   const found = actions.find((a) => a.text === text);
@@ -63,7 +80,7 @@ const action = (text: string) => {
 };
 
 test("클라우드별 읽기 전용 역할과 Azure·GCP 의 이 PC 로그인 제약을 안내한다", () => {
-  const html = render("ReadOnlyCloudHelp");
+  const html = render("ReadOnlyCloudHelp", { guides });
   for (const role of ["Log Analytics Reader", "roles/logging.viewer", "CloudWatchLogsReadOnlyAccess", "읽기 서브 계정"]) assert.ok(html.includes(role), role);
   assert.match(html, /Azure·GCP 는 이 PC 에서/);
   assert.match(html, /az login/);
@@ -190,4 +207,124 @@ test("fix1 malformed proposal renders a failed check and disables card issuance"
     const html = render("ObserveTemplatePage", { sourceId: "source-1", draftId: "draft-1" });
     assert.match(html, /✕.*검사 실패/); assert.equal(action("카드 발급").disabled, true);
   }
+});
+
+test("CliNotice: 없음이면 https 설치 링크·로그인 명령·복사 버튼을 보인다", async () => {
+  const html = render("CliNotice", { cli: cliStatus() });
+  assert.match(html, /aws CLI 를 이 PC 에서 찾지 못했어요/);
+  assert.match(html, /<a href="https:\/\/docs\.aws\.amazon\.com\/cli\/latest\/userguide\/getting-started-install\.html" target="_blank" rel="noreferrer noopener"/);
+  assert.match(html, /<code[^>]*>aws login --profile dev<\/code>/);
+  assert.match(html, /설치 뒤 로그인/);
+  assert.equal(buttons.length, 1);
+  await buttons[0]!.onClick();
+  assert.equal(copied.at(-1), "aws login --profile dev");
+  assert.deepEqual(toasts.at(-1), { text: "복사했어요", tone: "ok" });
+  clipboardFails = true;
+  await buttons[0]!.onClick();
+  clipboardFails = false;
+  assert.deepEqual(toasts.at(-1), { text: "복사하지 못했어요", tone: "bad" });
+});
+
+test("CliNotice: https 가 아닌 설치 주소는 링크로 만들지 않는다", () => {
+  const html = render("CliNotice", { cli: cliStatus({ installUrl: "http://evil.example/x" }) });
+  assert.doesNotMatch(html, /<a /);
+  assert.match(html, /http:\/\/evil\.example\/x/);
+});
+
+test("CliNotice: 로그인 필요면 로그인 명령만, 찾았고 문제 없으면 아무것도 안 그린다", () => {
+  const login = render("CliNotice", { cli: cliStatus({ state: "found", path: "C:\\aws.exe", loginNeeded: true, message: "마지막 읽기가 로그인 실패" }) });
+  assert.match(login, /마지막 읽기가 로그인 실패/);
+  assert.match(login, /<code[^>]*>aws login --profile dev<\/code>/);
+  assert.match(login, /다시 로그인/);
+  assert.doesNotMatch(login, /<a /);
+  assert.equal(buttons.length, 1);
+  for (const cli of [cliStatus({ state: "found", loginNeeded: false }), null, undefined]) {
+    assert.equal(render("CliNotice", { cli }), "");
+  }
+});
+
+test("CliNotice: 알 수 없음은 info 문구만, 키 방식 자격 실패(명령 없음)는 복사 버튼이 없다", () => {
+  const unknown = render("CliNotice", { cli: cliStatus({ state: "unknown", message: "틀의 python 진입점을 정하면 확인해요" }) });
+  assert.match(unknown, /틀의 python 진입점을 정하면 확인해요/);
+  assert.doesNotMatch(unknown, /<a |<code/);
+  assert.equal(buttons.length, 0);
+  // Server shape for a rejected vault key: found, no login needed, no command (Codex r1 — must still be visible).
+  // An env-key rejection comes with the source's login command (default mode) — the key notice still hides it (Codex delta9).
+  const envKeys = render("CliNotice", { cli: cliStatus({ state: "found", loginNeeded: false, keysRejected: true, loginCommand: "aws login", message: "환경변수 키를 확인하세요" }) });
+  assert.match(envKeys, /data-cli-notice="keys"/); assert.doesNotMatch(envKeys, /aws login|<code/);
+  const keys = render("CliNotice", { cli: cliStatus({ state: "found", loginNeeded: false, keysRejected: true, loginCommand: null, message: "금고 키를 확인하세요" }) });
+  assert.match(keys, /금고 키를 확인하세요/); assert.match(keys, /data-cli-notice="keys"/); assert.doesNotMatch(keys, /<code/);
+  assert.equal(buttons.length, 0);
+});
+
+test("ReadOnlyCloudHelp 는 guides 값으로 로그인 명령을 보이고 guides 가 없으면 명령을 지어내지 않는다", () => {
+  const custom = { ...guides, az: { ...guides.az, loginCommand: "az login --from-api" }, gcloud: { ...guides.gcloud, loginCommand: "gcloud auth login --from-api" } };
+  const html = render("ReadOnlyCloudHelp", { guides: custom });
+  assert.match(html, /<code>az login --from-api<\/code>/);
+  assert.match(html, /<code>gcloud auth login --from-api<\/code>/);
+  const bare = render("ReadOnlyCloudHelp");
+  assert.doesNotMatch(bare, /az login|gcloud auth login|aws login/);
+  assert.doesNotMatch(source, /az login|gcloud auth login|aws login/);
+  assert.doesNotMatch(read("ui/src/pages/observe.tsx"), /az login|gcloud auth login|aws login/);
+});
+
+test("시험 결과: cli-missing 단계 아래에 설치 링크·로그인 명령, login 단계 아래에 로그인 명령만 보인다", () => {
+  const r = report();
+  r.ok = false;
+  r.steps[0] = { ...r.steps[0]!, ok: false, reason: "CLI 실행 파일 또는 python 진입 파일을 못 찾았어요", code: "cli-missing" } as never;
+  for (const s of r.steps.slice(1)) { s.ok = "skipped"; s.reason = "앞 단계 ① 실패"; }
+  const missing = render("TemplateTestResults", { report: r, guides, cli: "az" });
+  assert.match(missing, /https:\/\/learn\.microsoft\.com\/cli\/azure\/install-azure-cli/);
+  assert.match(missing, /<code[^>]*>az login<\/code>/);
+  assert.equal(buttons.length, 1);
+  assert.ok(missing.indexOf("CLI 실행 파일") < missing.indexOf("install-azure-cli"));
+  assert.ok(missing.indexOf("install-azure-cli") < missing.indexOf('data-step="credentials"'));
+  const l = report();
+  l.ok = false;
+  l.steps[1] = { ...l.steps[1]!, ok: false, reason: "CLI 로그인이 없거나 만료됐어요", code: "login" } as never;
+  const login = render("TemplateTestResults", { report: l, guides, cli: "gcloud" });
+  assert.match(login, /<code[^>]*>gcloud auth login<\/code>/);
+  assert.doesNotMatch(login, /cloud\.google\.com/);
+  assert.equal(buttons.length, 1);
+  assert.doesNotMatch(render("TemplateTestResults", { report: report(), guides, cli: "aws" }), /data-cli-notice/);
+  const keys = report();
+  keys.steps[1] = { ...keys.steps[1]!, ok: false, reason: "금고에 필요한 인증이 없어요" } as never;
+  assert.doesNotMatch(render("TemplateTestResults", { report: keys, guides, cli: "aws" }), /data-cli-notice/);
+  assert.doesNotMatch(render("TemplateTestResults", { report: r, cli: "az" }), /data-cli-notice/);
+  // A rejected vault key (code keys) shows key guidance without any login command (Codex r1).
+  const rejected = report(); rejected.ok = false;
+  rejected.steps[1] = { ...rejected.steps[1]!, ok: false, reason: "금고의 클라우드 키가 거절됐거나 만료됐어요", code: "keys" } as never;
+  const html = render("TemplateTestResults", { report: rejected, guides, cli: "aws" });
+  assert.match(html, /data-cli-notice="keys"/); assert.match(html, /금고 키를 확인/);
+  assert.doesNotMatch(html, /<code[^>]*>aws login/); assert.equal(buttons.length, 0);
+  // A keys source has no login command (server sends null) — a missing CLI still shows the install link only (Codex delta).
+  const keyMissing = render("TemplateTestResults", { report: r, guides, cli: "az", sourceLogin: null });
+  assert.match(keyMissing, /install-azure-cli/); assert.doesNotMatch(keyMissing, /<code[^>]*>az login/); assert.equal(buttons.length, 0);
+});
+
+test("틀 화면은 틀 API 의 cliGuides 를 버전 패널의 시험 결과까지 전달한다", () => {
+  const t = template();
+  t.test.ok = false;
+  Object.assign(t.test.steps[1]!, { ok: false, code: "login" });
+  const direct = render("TemplateVersionPanel", { template: t, isOwner: true, canTest: true, refresh: () => {}, guides });
+  assert.match(direct, /<code[^>]*>aws login<\/code>/);
+  responses["/api/observe/sources"] = { sources: [{ id: "source-1", name: "시험 원천", connection: { kind: "cli-template", cloud: "aws" } }] };
+  responses["/api/observe/sources/source-1/templates"] = { templates: [t], cliGuides: guides };
+  responses["/api/brains"] = { brains: [] };
+  const page = render("ObserveTemplatePage", { sourceId: "source-1" });
+  assert.match(page, /<code[^>]*>aws login<\/code>/);
+  assert.match(page, /<code>az login<\/code>/);
+});
+test("CliNotice: 모름이어도 로그인 필요면 로그인 명령을 숨기지 않는다(Codex 델타)", () => {
+  const html = render("CliNotice", { cli: cliStatus({ cli: "az", state: "unknown", path: null, loginCommand: "az login", loginNeeded: true, message: "마지막 읽기·시험이 로그인 실패예요" }) });
+  assert.match(html, /data-cli-notice="login"/); assert.match(html, /<code[^>]*>az login<\/code>/);
+});
+test("시험 결과: SSO 만료(sso) 단계는 SSO 로그인 명령(API 값)만 보이고 일반 로그인 명령은 안 보인다 (Codex 델타10)", () => {
+  const r = report(); r.ok = false;
+  r.steps[1] = { ...r.steps[1]!, ok: false, reason: "AWS SSO 세션이 만료됐어요", code: "sso" } as never;
+  const html = render("TemplateTestResults", { report: r, guides, cli: "aws" });
+  assert.match(html, /data-cli-notice="login"/); assert.match(html, /<code[^>]*>aws sso login<\/code>/);
+  assert.doesNotMatch(html, /<code[^>]*>aws login<\/code>/);
+  // A keys source (server gives null) gets no command at all.
+  assert.doesNotMatch(render("TemplateTestResults", { report: r, guides, cli: "aws", sourceLogin: null }), /<code/);
 });

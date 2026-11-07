@@ -21,7 +21,8 @@ import { actionsFor, addSource, configureSsh, confirmHost, diagnoses, diagnose, 
 import { createMemoryVault } from "../../src/vault/index.ts";
 import { parseConnection, readWords, remote } from "../../src/observe/commands.ts";
 import { collect, errorsIn, errorsInMessages } from "../../src/observe/group.ts";
-import { removeSource, sourcePresence } from "../../src/observe/store.ts";
+import { cliStatusOf, removeSource, sourcePresence } from "../../src/observe/store.ts";
+import { CLI_GUIDE, CLI_TEXT, cliGuides } from "../../src/observe/cli-guide.ts";
 import { observeSecretCommand } from "../../src/cli/observe.ts";
 import { main } from "../../src/cli/main.ts";
 import type { Io } from "../../src/cli/common.ts";
@@ -973,3 +974,122 @@ for (const zone of ["Z", "+0000"]) {
     assert.equal(pieces[0]!.message, "WARN quota exceeded");
   });
 }
+
+test("ORB-144 aws 없음은 cli-missing, 자격 실패는 login 코드로 남고(stderr 본문 없음) 다음 성공 읽기에서 지워진다", async () => {
+  const w = world();
+  const s = await addSource(w.app, { ...w.input, connection: { kind: "cloudwatch", region: "ap-northeast-2", group: "/fake/app", pattern: "", auth: { kind: "profile", name: "ops" } } }, w.owner.id);
+  const shimTool = (tool: string, args: string[], o: Parameters<typeof runArgv>[2]) => runArgv(process.execPath, [shim, tool, ...args], { ...o, env: { ...o.env, ORBIT_FAKE_CONFIG: join(w.app.home, "fake-config.json"), ORBIT_FAKE_RECORD: join(w.app.home, "fake-record.jsonl") } });
+  // 실제 찾기 규칙(resolveExecutable)으로, PATH 에 aws 가 없는 PC — 자식은 뜨지 않는다.
+  injectTool(w.app, (tool, args, o) => runArgv(tool, args, { ...o, env: { ...o.env, PATH: "" } }));
+  const missing = await readSource(w.app, s.id);
+  assert.equal(missing.status, "unreadable"); assert.equal(missing.problemCode, "cli-missing");
+  assert.equal(missing.problem, CLI_TEXT.missing("aws")); assert.match(missing.problem!, /aws CLI 필요/);
+  assert.equal(w.calls().length, 0);
+  injectTool(w.app, shimTool);
+  w.fixture("", { stderr: "An error occurred (ExpiredToken): fake-private-stderr-body", exitCode: 255 });
+  const expired = await readSource(w.app, s.id);
+  assert.equal(expired.status, "unreadable"); assert.equal(expired.problemCode, "login"); assert.equal(expired.problem, CLI_TEXT.login("aws"));
+  assert.equal(JSON.stringify([all(w.app.db, "SELECT * FROM observe_sources"), all(w.app.db, "SELECT * FROM audit"), all(w.app.db, "SELECT * FROM runs"), listNotifications(w.app)]).includes("fake-private-stderr-body"), false);
+  const env = childEnv(w.app.env);
+  const status = cliStatusOf(w.app, getSource(w.app, s.id), env)!;
+  assert.equal(status.loginNeeded, true); assert.equal(status.loginCommand, "aws login --profile ops");
+  w.fixture(JSON.stringify({ events: [] }));
+  const ok = await readSource(w.app, s.id);
+  assert.equal(ok.status, "ok"); assert.equal(ok.problemCode, null);
+  assert.equal(cliStatusOf(w.app, getSource(w.app, s.id), env)!.loginNeeded, false);
+});
+test("ORB-144 reject: keys 방식 자격 실패는 로그인 명령이 아니라 금고 키 문구, 일반 실패는 코드 없음", async () => {
+  const w = world(); w.useVault();
+  const s = await addSource(w.app, { ...w.input, connection: { kind: "cloudwatch", region: "ap-northeast-2", group: "/fake/app", pattern: "", auth: { kind: "keys" } } }, w.owner.id);
+  await setSourceSecret(w.app, s.id, "access-id", "FAKEACCESSID", w.owner.id);
+  await setSourceSecret(w.app, s.id, "secret-key", "fake-aws-secret-1144", w.owner.id);
+  w.fixture("", { stderr: "InvalidClientTokenId", exitCode: 255 });
+  const r = await readSource(w.app, s.id);
+  assert.equal(r.problemCode, "keys"); assert.equal(r.problem, CLI_TEXT.keys);
+  const st = cliStatusOf(w.app, getSource(w.app, s.id), childEnv(w.app.env))!;
+  assert.equal(st.loginNeeded, false); assert.equal(st.loginCommand, null);
+  w.fixture("", { stderr: "Could not connect to the endpoint URL", exitCode: 255 });
+  const other = await readSource(w.app, s.id);
+  assert.equal(other.status, "unreadable"); assert.equal(other.problemCode, null);
+});
+test("ORB-144 GET /api/observe/sources 는 원천마다 cli 와 공통 cliGuides 를 덧붙인다(ssh 는 cli null)", async () => {
+  const w = world();
+  const ssh = await addSource(w.app, w.input, w.owner.id);
+  const aws = await addSource(w.app, { ...w.input, connection: { kind: "cloudwatch", region: "ap-northeast-2", group: "/fake/app", pattern: "", auth: { kind: "default" } } }, w.owner.id);
+  w.app.env = { ...w.app.env, PATH: "" };
+  const ws = await serve(w.app); const session = await login(w.app, ws, w.owner.id);
+  const r = await call(ws.port, "/api/observe/sources", { headers: { cookie: session.cookie } });
+  assert.equal(r.status, 200);
+  const body = r.json as { sources: { id: string; cli: { cli: string; state: string; installUrl: string; loginCommand: string | null; loginNeeded: boolean; message: string; path: string | null } | null }[]; cliGuides: Record<string, { installUrl: string; loginCommand: string }> };
+  assert.equal(body.sources.find((x) => x.id === ssh.id)?.cli, null);
+  const cli = body.sources.find((x) => x.id === aws.id)?.cli;
+  assert.deepEqual(cli, { cli: "aws", state: "missing", path: null, installUrl: CLI_GUIDE.aws.installUrl, loginCommand: "aws login", loginNeeded: false, keysRejected: false, message: cli!.message });
+  assert.deepEqual(body.cliGuides, cliGuides());
+  assert.equal(w.calls().length, 0, "목록이 CLI 를 실행했다");
+});
+test("ORB-144 reject: CloudWatch 권한 부족(AccessDeniedException)은 로그인 코드가 아니라 권한 문구(Codex r2)", async () => {
+  const w = world();
+  const s = await addSource(w.app, { ...w.input, connection: { kind: "cloudwatch", region: "ap-northeast-2", group: "/fake/app", pattern: "", auth: { kind: "profile", name: "ops" } } }, w.owner.id);
+  w.fixture("", { stderr: "An error occurred (AccessDeniedException) when calling the FilterLogEvents operation: fake-private-arn is not authorized to perform: logs:FilterLogEvents", exitCode: 254 });
+  const r = await readSource(w.app, s.id);
+  assert.equal(r.status, "unreadable"); assert.equal(r.problemCode, "permission"); assert.equal(r.problem, CLI_TEXT.permission);
+  assert.equal(cliStatusOf(w.app, getSource(w.app, s.id), childEnv(w.app.env))!.loginNeeded, false);
+  assert.equal(JSON.stringify(all(w.app.db, "SELECT * FROM observe_sources")).includes("fake-private-arn"), false);
+});
+test("ORB-144 인증 뒤 실패도 실행 근거 — aws login 세션 만료는 로그인 안내, 응답 해석 실패·권한 부족은 안내를 내리고, 실행 전 실패·원인 모를 실패는 근거를 지우지 않는다(Codex 델타4)", async () => {
+  const w = world();
+  const s = await addSource(w.app, { ...w.input, connection: { kind: "cloudwatch", region: "ap-northeast-2", group: "/fake/app", pattern: "", auth: { kind: "profile", name: "ops" } } }, w.owner.id);
+  const env = childEnv(w.app.env);
+  const loginNeeded = () => cliStatusOf(w.app, getSource(w.app, s.id), env)!.loginNeeded;
+  const expire = () => w.fixture("", { stderr: "Your session has expired or credentials have changed. Please reauthenticate using 'aws login'.", exitCode: 255 });
+  expire();
+  const expired = await readSource(w.app, s.id);
+  assert.equal(expired.problemCode, "login"); assert.equal(expired.problem, CLI_TEXT.login("aws")); assert.equal(loginNeeded(), true);
+  // The CLI answered with exit 0 but the body is not CloudWatch JSON — the login was accepted.
+  w.fixture("not-json");
+  const parsed = await readSource(w.app, s.id);
+  assert.equal(parsed.status, "unreadable"); assert.equal(parsed.lastAuth?.outcome, "ran"); assert.equal(loginNeeded(), false);
+  expire(); await readSource(w.app, s.id); assert.equal(loginNeeded(), true);
+  // A failure with an unknown cause (no fixed signature) says nothing about the login — no evidence changes.
+  const before = getSource(w.app, s.id);
+  w.fixture("", { stderr: "Could not connect to the endpoint URL", exitCode: 255 });
+  const unknown = await readSource(w.app, s.id);
+  assert.equal(unknown.status, "unreadable"); assert.deepEqual(unknown.lastAuth, before.lastAuth); assert.equal(loginNeeded(), true);
+  // A read stopped before the CLI ran (ESTOP) changes no evidence.
+  setEstop(w.app, { on: true, by: "test" }); const calls = w.calls().length;
+  const stopped = await readSource(w.app, s.id);
+  assert.equal(w.calls().length, calls); assert.deepEqual(stopped.lastAuth, before.lastAuth); assert.equal(loginNeeded(), true);
+  setEstop(w.app, { on: false, by: "test" });
+  // IAM refused the read: authenticated, so the login guidance goes away (the step text names the permission).
+  w.fixture("", { stderr: "An error occurred (AccessDeniedException) when calling the FilterLogEvents operation", exitCode: 254 });
+  const denied = await readSource(w.app, s.id);
+  assert.equal(denied.problemCode, "permission"); assert.equal(denied.problem, CLI_TEXT.permission); assert.equal(loginNeeded(), false);
+});
+test("ORB-144 reject: expired AWS env keys passed by the default mode are a key problem, not `aws login` (Codex delta8)", async () => {
+  const w = world();
+  w.app.env = { ...w.app.env, AWS_ACCESS_KEY_ID: "AKIAFAKEENVKEY000001", AWS_SECRET_ACCESS_KEY: "fake-env-secret-value-1144" };
+  const s = await addSource(w.app, { ...w.input, connection: { kind: "cloudwatch", region: "ap-northeast-2", group: "/fake/app", pattern: "", auth: { kind: "default" } } }, w.owner.id);
+  w.fixture("", { stderr: "An error occurred (ExpiredToken) when calling the FilterLogEvents operation", exitCode: 255 });
+  const r = await readSource(w.app, s.id);
+  assert.equal(r.problemCode, "keys"); assert.equal(r.problem, CLI_TEXT.envKeys);
+  const st = cliStatusOf(w.app, getSource(w.app, s.id), childEnv(w.app.env))!;
+  assert.equal(st.loginNeeded, false, "aws login cannot fix keys the CLI takes from the environment first");
+  assert.equal(st.keysRejected, true, "the source card must still show the rejected env key (Codex delta9)");
+  // Without env keys the same failure is a login problem.
+  w.app.env = Object.fromEntries(Object.entries(w.app.env).filter(([k]) => !k.startsWith("AWS_")));
+  assert.equal((await readSource(w.app, s.id)).problemCode, "login");
+  assert.equal(cliStatusOf(w.app, getSource(w.app, s.id), childEnv(w.app.env))!.loginNeeded, true);
+});
+test("ORB-144 reject: an expired AWS SSO session is an sso problem with `aws sso login --profile`, not `aws login` (Codex delta10)", async () => {
+  const w = world();
+  const s = await addSource(w.app, { ...w.input, connection: { kind: "cloudwatch", region: "ap-northeast-2", group: "/fake/app", pattern: "", auth: { kind: "profile", name: "ops" } } }, w.owner.id);
+  w.fixture("", { stderr: "The SSO session associated with this profile has expired or is otherwise invalid. To refresh this SSO session run aws sso login with the corresponding profile.", exitCode: 255 });
+  const r = await readSource(w.app, s.id);
+  assert.equal(r.problemCode, "sso"); assert.equal(r.problem, CLI_TEXT.sso);
+  const st = cliStatusOf(w.app, getSource(w.app, s.id), childEnv(w.app.env))!;
+  assert.equal(st.loginNeeded, true); assert.equal(st.loginCommand, "aws sso login --profile ops");
+  // A later read that authenticated clears it.
+  w.fixture(JSON.stringify({ events: [] }));
+  assert.equal((await readSource(w.app, s.id)).problemCode, null);
+  assert.equal(cliStatusOf(w.app, getSource(w.app, s.id), childEnv(w.app.env))!.loginNeeded, false);
+});

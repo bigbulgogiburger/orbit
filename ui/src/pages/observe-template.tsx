@@ -1,11 +1,12 @@
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { ActionButton, EmptyState, ErrorState, Notice, PageHeader, PageSkeleton, Section, Tone } from "@/components/common";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { useApi } from "@/hooks/use-api";
 import { go } from "@/hooks/use-route";
 import { enc, post } from "@/lib/api";
-import { bumpChange, sessionStore, useStore } from "@/lib/store";
+import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
 import type { Approval, Brain } from "@/lib/types";
 import type { Source } from "@/pages/observe";
 
@@ -17,7 +18,7 @@ type TemplateSpec = {
   env: { name: string; field: string }[];
 };
 type Check = { ok: boolean; items: { rule: string; ok: boolean; reason: string }[] };
-type TestReport = { templateId: string; hash: string; at: string; ok: boolean; steps: { step: "cli" | "credentials" | "response" | "parse" | "errors" | "sample"; ok: true | false | "skipped"; reason: string; detail?: string }[] };
+type TestReport = { templateId: string; hash: string; at: string; ok: boolean; steps: { step: "cli" | "credentials" | "response" | "parse" | "errors" | "sample"; ok: true | false | "skipped"; reason: string; detail?: string; code?: "cli-missing" | "login" | "sso" | "keys" | "permission" }[] };
 type Template = { id: string; sourceId: string; version: number; spec: TemplateSpec; hash: string; status: "proposed" | "applied" | "enabled" | "retired"; approvalId: string | null; test: TestReport | null; card: (Approval & { test: TestReport | null }) | null };
 type Draft = { id: string; sourceId: string; brain: string; status: "open" | "proposed"; busy: string | null; chat: { role: "human" | "assistant"; text: string; question?: boolean; runId?: string; rejected?: boolean }[]; proposal: TemplateSpec | null; check: Check | null; approvalId: string | null };
 const STEP_LABELS = { cli: "① CLI 있음", credentials: "② 자격", response: "③ 응답", parse: "④ 해석", errors: "⑤ 에러 줄 수", sample: "⑥ 가린 샘플" };
@@ -27,8 +28,66 @@ const CARD_STATUS: Record<string, string> = { open: "답변 대기", answered: "
 export const CLOUD_NAMES: Record<string, string> = {
   aws: "AWS", azure: "Azure", gcp: "GCP", ncp: "NCP", nhn: "NHN",
 };
+export const CLOUD_CLI: Record<string, string> = { aws: "aws", azure: "az", gcp: "gcloud" };
 
-export function ReadOnlyCloudHelp() {
+// 서버(cli-guide.ts)가 계산해 내려 준 값만 보인다. 설치 링크·로그인 명령을 화면에서 만들지 않는다.
+export type CliStatus = {
+  cli: string; state: "found" | "missing" | "unknown"; path: string | null; installUrl: string;
+  loginCommand: string | null; loginNeeded: boolean; keysRejected?: boolean; message: string;
+};
+export type CliGuides = Record<"aws" | "az" | "gcloud", { installUrl: string; loginCommand: string; ssoLoginCommand?: string }>;
+
+function CopyCommand({ command }: { command: string }) {
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(command);
+      toast("복사했어요", "ok");
+    } catch {
+      toast("복사하지 못했어요", "bad");
+    }
+  };
+  return <span className="inline-flex min-w-0 flex-wrap items-center gap-2">
+    <code className="break-all rounded bg-muted px-1.5 py-0.5 text-xs">{command}</code>
+    <Button type="button" size="sm" variant="outline" aria-label={`${command} 복사`} onClick={copy}>복사</Button>
+  </span>;
+}
+
+export function CliNotice({ cli }: { cli: CliStatus | null | undefined }) {
+  if (!cli) return null;
+  if (cli.state === "unknown" && !cli.loginNeeded && !cli.keysRejected) return <Notice tone="info">{cli.message}</Notice>;
+  const missing = cli.state === "missing";
+  if (!missing && !cli.loginNeeded && !cli.keysRejected) return null;
+  const kind = missing ? "missing" : cli.loginNeeded ? "login" : "keys";
+  return <Notice tone="warn">
+    <div className="min-w-0 space-y-2 break-words" data-cli-notice={kind}>
+      <p>{cli.message}</p>
+      {missing && (cli.installUrl.startsWith("https://")
+        ? <p><a href={cli.installUrl} target="_blank" rel="noreferrer noopener" className="break-all text-primary underline">공식 설치 문서</a></p>
+        : <p className="break-all">설치 문서: {cli.installUrl}</p>)}
+      {/* 키 거절(금고·환경변수 키)은 로그인으로 못 고친다 — 로그인 명령을 보이지 않는다(Codex 델타9). */}
+      {cli.loginCommand && kind !== "keys" && <p className="flex flex-wrap items-center gap-2">{missing ? "설치 뒤 로그인" : "다시 로그인"}<CopyCommand command={cli.loginCommand} /></p>}
+    </div>
+  </Notice>;
+}
+
+// 시험 읽기 단계의 구조화 코드(cli-missing·login)를 같은 안내 상자로 바꾼다. 값은 틀 API 의 cliGuides 뿐이다.
+function stepCli(code: "cli-missing" | "login" | "sso" | "keys" | "permission", cli: string, guides: CliGuides | undefined, sourceLogin?: string | null): CliStatus | null {
+  const g = guides?.[cli as keyof CliGuides];
+  // 권한 부족은 설치·로그인으로 못 고친다 — 단계 문구(IAM·역할 권한 확인)만 보인다.
+  if (!g || code === "permission") return null;
+  // 금고 키 거절은 로그인 명령으로 못 고친다 — 로그인 명령을 보이지 않는다(Codex r1).
+  if (code === "keys") return { cli, state: "found", path: null, installUrl: g.installUrl, loginCommand: null, loginNeeded: false, keysRejected: true,
+    message: "클라우드 키가 거절됐거나 만료됐어요. 원천의 금고 키를 확인하세요 — 이 PC 환경변수의 AWS 키를 쓰는 원천이면 그 환경변수를요. 로그인으로는 고쳐지지 않아요." };
+  // SSO 세션 만료는 SSO 로그인 명령(API 값) — 일반 로그인 명령으로는 갱신되지 않는다(Codex 델타10). 키 방식 원천(null)이면 명령 없음.
+  if (code === "sso") return { cli, state: "found", path: null, installUrl: g.installUrl, loginCommand: sourceLogin === null ? null : g.ssoLoginCommand ?? null, loginNeeded: true,
+    message: "SSO 세션이 만료됐어요. SSO 로그인 명령으로 다시 로그인하세요." };
+  const missing = code === "cli-missing";
+  // 원천이 금고 키 방식이면 서버가 로그인 명령을 null 로 준다 — 그 값을 따른다(Codex 델타).
+  return { cli, state: missing ? "missing" : "found", path: null, installUrl: g.installUrl, loginCommand: sourceLogin === undefined ? g.loginCommand : sourceLogin, loginNeeded: !missing,
+    message: missing ? "이 PC 에서 CLI 를 찾지 못했어요. 공식 문서로 설치한 뒤 로그인하세요." : "CLI 로그인이 없거나 만료됐어요. 사람이 직접 다시 로그인하세요." };
+}
+
+export function ReadOnlyCloudHelp({ guides }: { guides?: CliGuides }) {
   return <details className="min-w-0 rounded-lg border p-3 text-sm">
     <summary className="cursor-pointer font-medium">읽기 전용 역할·로그인·Windows 진입점 안내</summary>
     <div className="mt-3 space-y-3 break-words">
@@ -40,7 +99,7 @@ export function ReadOnlyCloudHelp() {
         <li>NCP: 읽기 서브 계정</li>
         <li>NHN: 관리자에게 해당 로그의 읽기 권한을 확인하세요.</li>
       </ul>
-      <p>Azure·GCP 는 이 PC 에서 <code>az login</code> / <code>gcloud auth login</code> 으로 로그인한 방식만 지원해요. 로그인은 사람이 직접 하세요.</p>
+      <p>Azure·GCP 는 이 PC 에서 {guides ? <><code>{guides.az.loginCommand}</code> / <code>{guides.gcloud.loginCommand}</code></> : "CLI"} 으로 로그인한 방식만 지원해요. 로그인은 사람이 직접 하세요.</p>
       <p>AWS 에서 금고 키를 쓰면 그 읽기 자식에만 전달해요. 대화에 키·토큰·로그 본문을 붙이지 마세요.</p>
       <Notice tone="warn">NCP·NHN 은 읽기 동사를 아직 확인하지 못해 카드 발급이 막혀 있어요. 실제 계정 연결은 AWS 를 포함해 별도 확인이 필요해요.</Notice>
       <Notice tone="info">Windows 에서는 az.cmd·gcloud.cmd 를 실행하지 않아요. 설치된 Python 실행 파일과 진입점을 틀에 고정하세요.</Notice>
@@ -69,7 +128,7 @@ function SpecPreview({ spec, hash, check }: { spec: TemplateSpec; hash?: string;
   </div>;
 }
 
-export function TemplateTestResults({ report }: { report: TestReport | null }) {
+export function TemplateTestResults({ report, guides, cli, sourceLogin }: { report: TestReport | null; guides?: CliGuides; cli?: string; sourceLogin?: string | null }) {
   if (!report) return <p className="text-sm text-muted-foreground">아직 시험 읽기를 하지 않았어요. 먼저 카드를 승인·적용하세요.</p>;
   return <div className="min-w-0 space-y-3" aria-live="polite">
     <p className="text-sm">{report.ok ? "시험 읽기 통과 · 켜기를 눌러야 정기적으로 읽어요." : "시험 읽기를 통과하지 못했어요. 실패한 단계의 이유를 확인하세요."}</p>
@@ -78,13 +137,14 @@ export function TemplateTestResults({ report }: { report: TestReport | null }) {
       {report.steps.map((step) => <li key={step.step} data-step={step.step} className="min-w-0 rounded-lg border p-3 text-sm">
         <p className="flex flex-wrap items-center gap-2"><Tone tone={step.ok === true ? "ok" : step.ok === false ? "bad" : "muted"}>{step.ok === true ? "✓ 통과" : step.ok === false ? "✕ 실패" : "skipped · 건너뜀"}</Tone><span className="font-medium">{STEP_LABELS[step.step]}</span></p>
         <p className="mt-2 whitespace-pre-wrap break-words">{step.reason}</p>
+        {step.ok === false && step.code && cli && <div className="mt-2"><CliNotice cli={stepCli(step.code, cli, guides, sourceLogin)} /></div>}
         {step.detail && <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-muted p-3 text-xs">{step.detail}</pre>}
       </li>)}
     </ol>
   </div>;
 }
 
-export function TemplateVersionPanel({ template: t, isOwner, canTest, refresh }: { template: Template; isOwner: boolean; canTest: boolean; refresh: () => void }) {
+export function TemplateVersionPanel({ template: t, isOwner, canTest, refresh, guides, sourceLogin }: { template: Template; isOwner: boolean; canTest: boolean; refresh: () => void; guides?: CliGuides; sourceLogin?: string | null }) {
   const report = t.test;
   const applied = t.card?.status === "applied" && t.card.answer === "approve" && t.card.identityVerified === true && t.card.channel !== "messenger";
   const canEnable = isOwner && applied && t.status === "applied" && report?.ok === true && report.templateId === t.id && report.hash === t.hash && report.steps.length === 6 && report.steps.every((step) => step.ok === true);
@@ -101,7 +161,7 @@ export function TemplateVersionPanel({ template: t, isOwner, canTest, refresh }:
         <h3 className="font-medium">적용 뒤 확인 · 시험 읽기</h3>
         <ActionButton size="sm" variant="outline" disabled={!canTest || !applied || !["applied", "enabled"].includes(t.status)} onAct={() => post<TestReport>(`/api/observe/templates/${enc(t.id)}/test`, {})} after={refresh}
           ok={(r) => r.ok ? "시험 읽기를 통과했어요. 사람이 켜야 정기적으로 읽어요." : { text: "시험 읽기 실패 — 단계별 이유를 확인하세요.", tone: "warn" }}>시험 읽기</ActionButton>
-        <TemplateTestResults report={report} />
+        <TemplateTestResults report={report} guides={guides} cli={t.spec?.cli} sourceLogin={sourceLogin} />
       </div>
       <div className="flex flex-wrap gap-2">
         <ActionButton disabled={!canEnable} freeze={() => ({ id: t.id, hash: t.hash, testAt: report?.at })} changed={(seen) => seen.hash !== t.hash || seen.testAt !== report?.at || !canEnable}
@@ -180,8 +240,8 @@ function DraftWorkspace({ sourceId, draftId, isOwner, refresh }: { sourceId: str
 }
 
 export function ObserveTemplatePage({ sourceId, draftId }: { sourceId: string; draftId?: string | null }) {
-  const sources = useApi<{ sources: Source[] }>("/api/observe/sources");
-  const q = useApi<{ templates: Template[] }>(`/api/observe/sources/${enc(sourceId)}/templates`);
+  const sources = useApi<{ sources: Source[]; cliGuides?: CliGuides }>("/api/observe/sources");
+  const q = useApi<{ templates: Template[]; cliGuides?: CliGuides }>(`/api/observe/sources/${enc(sourceId)}/templates`);
   const session = useStore(sessionStore);
   const isOwner = session?.person.role === "owner";
   const canTest = isOwner || session?.person.role === "approver";
@@ -191,15 +251,16 @@ export function ObserveTemplatePage({ sourceId, draftId }: { sourceId: string; d
   if (!sources.data || !q.data) return <PageSkeleton />;
   const source = sources.data.sources.find((s) => s.id === sourceId);
   if (!source || source.connection.kind !== "cli-template") return <EmptyState title="명령 틀 원천을 찾지 못했어요" action={<a href="#/observe">관측 원천 목록</a>} />;
+  const guides = q.data.cliGuides ?? sources.data.cliGuides;
   return <div className="space-y-6">
     <PageHeader title={`${source.name} · ${CLOUD_NAMES[source.connection.cloud ?? ""] ?? "클라우드"} 읽기 명령 틀`} description="대화 → 제안 → 카드 적용 → 시험 읽기 → 켜기" actions={<a href="#/observe" className="text-sm text-primary hover:underline">관측 원천 목록</a>} />
     <Notice>사람이 카드를 적용하기 전에는 실행하지 않아요. 시험을 통과한 뒤 사람이 켜야 정기적으로 읽어요.</Notice>
-    <ReadOnlyCloudHelp />
+    <ReadOnlyCloudHelp guides={guides} />
     {draftId && <DraftWorkspace key={draftId} sourceId={sourceId} draftId={draftId} isOwner={isOwner} refresh={refresh} />}
     <DraftLauncher sourceId={sourceId} isOwner={isOwner} />
     <div className="space-y-6" aria-label="고정 명령 틀 버전과 카드 적용 뒤 확인">
       {q.data.templates.length === 0 && <EmptyState compact title="아직 고정한 명령 틀이 없어요" hint="대화에서 제안받은 뒤 카드 발급을 누르세요." />}
-      {q.data.templates.map((t) => <TemplateVersionPanel key={t.id} template={t} isOwner={isOwner} canTest={canTest} refresh={refresh} />)}
+      {q.data.templates.map((t) => <TemplateVersionPanel key={t.id} template={t} isOwner={isOwner} canTest={canTest} refresh={refresh} guides={guides} sourceLogin={source.cli ? source.cli.loginCommand : undefined} />)}
     </div>
   </div>;
 }

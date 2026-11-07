@@ -1,7 +1,9 @@
 // orbit doctor(ORB-17) — 준비 상태와 "바깥으로 보내는 곳" 목록. 사람이 켠 창구·트래커·Orbit 두뇌·ssh 장소만 목록에 생기고,
 // 비밀은 환경변수 이름과 있음/없음만 보인다(값은 보고서 어디에도 없다). 텔레메트리는 없다.
 import assert from "node:assert/strict";
-import { existsSync, writeFileSync } from "node:fs";
+import childProcess from "node:child_process";
+import { copyFileSync, existsSync, linkSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import test, { after } from "node:test";
 import { saveBrain } from "../../src/brains/registry.ts";
@@ -9,7 +11,10 @@ import { main } from "../../src/cli/main.ts";
 import { doctorReport, doctorText, registryOf } from "../../src/cli/doctor.ts";
 import { createLocation } from "../../src/exec/index.ts";
 import { createChannel, updateChannel } from "../../src/gateway/store.ts";
-import { createProject } from "../../src/org/projects.ts";
+import { addPerson, createProject } from "../../src/org/projects.ts";
+import { createAgent } from "../../src/org/agents.ts";
+import { addSource, getSource, saveSource } from "../../src/observe/store.ts";
+import { CLI_GUIDE } from "../../src/observe/cli-guide.ts";
 import { addTracker } from "../../src/tracker/tracker.ts";
 import { cleanupAll, tmp } from "../runner/helpers.ts";
 import { cleanup, memApp } from "../web/helpers.ts";
@@ -124,4 +129,103 @@ test("CLI: orbit doctor --json 은 종료 0 과 보고서, 모르는 인자는 �
   assert.equal(r.telemetry, "none");
   assert.ok(r.items.some((i) => i.name === "git"));
   assert.equal(await main(["doctor", "extra"], io), 64);
+});
+
+// ── 관측 CLI(ORB-144) — 찾기만(실행·설치·로그인 확인 없음), 없으면 ! 와 공식 설치 문서 링크·로그인 명령.
+/** PATH 를 대소문자 모든 이름에서 지우고 dir 하나(또는 빈 값)로 — 이 PC 의 실제 aws 가 끼어들지 않게. */
+const withPath = (dir: string): NodeJS.ProcessEnv => {
+  const e = bareEnv();
+  for (const k of Object.keys(e)) if (k.toUpperCase() === "PATH") delete e[k];
+  e.PATH = dir;
+  return e;
+};
+async function observeWorld(home = tmp("orbit-doctor-"), app = memApp({ home })) {
+  const owner = addPerson(app, { name: "주인" }, "t");
+  const p = createProject(app, { name: "관측" }, "t");
+  const agent = createAgent(app, { name: "watcher", role: "lead", projectId: p.id }, "t");
+  const base = { projectId: p.id, agentId: agent.id };
+  const cw = await addSource(app, { ...base, name: "cw", connection: { kind: "cloudwatch", region: "ap-northeast-2", group: "/fake/app", pattern: "", auth: { kind: "profile", name: "ops" } } }, owner.id);
+  const tpl = await addSource(app, { ...base, name: "tpl", connection: { kind: "cli-template", cloud: "aws", auth: { kind: "cli-login" } } }, owner.id);
+  const keys = await addSource(app, { ...base, name: "keys", connection: { kind: "cloudwatch", region: "ap-northeast-2", group: "/fake/app", pattern: "", auth: { kind: "keys" } } }, owner.id).catch(() => null);
+  return { home, app, cw, tpl, keys };
+}
+const cliItem = (r: Awaited<ReturnType<typeof doctorReport>>, name: string) => r.items.find((i) => i.section === "관측 CLI" && i.name === name);
+
+test("관측 CLI: aws 가 PATH 에 없으면 cloudwatch·cli-template 원천에 ! + 공식 설치 문서 링크 + 로그인 명령(Orbit 은 설치·실행 안 함)", async () => {
+  const w = await observeWorld();
+  const r = await doctorReport(w.app, w.home, withPath(""));
+  for (const [name, login] of [["cw", "aws login --profile ops"], ["tpl", "aws login"]] as const) {
+    const i = cliItem(r, name);
+    assert.equal(i?.level, "warn", name);
+    assert.ok(i!.detail.includes(CLI_GUIDE.aws.installUrl), name);
+    assert.ok(i!.detail.includes(login), `${name}: ${i!.detail}`);
+    assert.match(i!.detail, /설치·실행하지 않는다/);
+  }
+  assert.match(doctorText(r), /\[관측 CLI\]\n {2}! cw/);
+  // 기존 "관측" 항목·바깥 목록은 그대로
+  assert.ok(r.items.some((i) => i.section === "관측" && i.name === "cw"));
+  assert.ok(r.egress.some((e) => e.what === "관측 원천 cw"));
+});
+
+test("관측 CLI: 가짜 aws 가 PATH 에 있으면 ✓(경로만) 이고 실행하지 않는다 — 원천이 있어도 자식 수가 늘지 않는다", async () => {
+  const w = await observeWorld();
+  const dir = tmp("orbit-doctor-aws-");
+  const mark = join(dir, "ran.txt");
+  let aws: string;
+  if (process.platform === "win32") {
+    aws = join(dir, "aws.exe");
+    try { linkSync(process.execPath, aws); } catch { copyFileSync(process.execPath, aws); }
+  } else {
+    aws = join(dir, "aws");
+    writeFileSync(aws, `#!/bin/sh\necho ran > "${mark}"\n`, { mode: 0o755 });
+  }
+  const env = withPath(dir);
+  const count = async (app: typeof w.app, home: string) => {
+    const cp = childProcess as unknown as Record<string, (...a: unknown[]) => unknown>;
+    const names = ["spawn", "spawnSync", "execFile", "execFileSync"] as const;
+    const saved = Object.fromEntries(names.map((n) => [n, cp[n]!]));
+    let n = 0;
+    for (const k of names) cp[k] = (...a: unknown[]) => { n++; return saved[k]!(...a); };
+    syncBuiltinESMExports();
+    try { await doctorReport(app, home, env); } finally { for (const k of names) cp[k] = saved[k]!; syncBuiltinESMExports(); }
+    return n;
+  };
+  // 같은 앱에서 관측 원천을 더하기 전·후의 doctor 자식 프로세스 수가 같다(관측 CLI 항목은 자식을 띄우지 않는다).
+  const home0 = tmp("orbit-doctor-"); const app0 = memApp({ home: home0 });
+  await count(app0, home0);
+  const before = await count(app0, home0);
+  assert.ok(before > 0, "시험 전제: 스텁이 doctor 의 자식(ssh -V·which 등)을 센다");
+  await observeWorld(home0, app0);
+  assert.equal(await count(app0, home0), before, "관측 원천이 doctor 의 자식 프로세스를 늘렸다");
+  const r = await doctorReport(w.app, w.home, env);
+  const i = cliItem(r, "cw");
+  assert.equal(i?.level, "ok");
+  assert.ok(i!.detail.includes(aws) && /실행해 보지는 않았다/.test(i!.detail), i!.detail);
+  assert.equal(existsSync(mark), false, "doctor 가 aws 를 실행했다");
+});
+
+test("관측 CLI: 마지막 읽기가 로그인 실패면 ! + 로그인 명령, keys 방식은 로그인 명령 없이 ✓·코드 없는 실패는 안내 없음", async () => {
+  const w = await observeWorld();
+  const dir = tmp("orbit-doctor-aws-");
+  const aws = join(dir, process.platform === "win32" ? "aws.exe" : "aws");
+  try { linkSync(process.execPath, aws); } catch { copyFileSync(process.execPath, aws); }
+  const failedAt = new Date().toISOString();
+  const s = getSource(w.app, w.cw.id); s.status = "unreadable"; s.problem = "aws CLI 로그인이 없거나 만료됐어요"; s.problemCode = "login";
+  s.lastAuth = { at: failedAt, templateId: null, outcome: "login" }; saveSource(w.app, s);
+  const r = await doctorReport(w.app, w.home, withPath(dir));
+  const i = cliItem(r, "cw");
+  assert.equal(i?.level, "warn"); assert.match(i!.detail, /로그인 실패 — aws login --profile ops$/);
+  assert.equal(cliItem(r, "tpl")?.level, "ok", "다른 원천의 실패가 번지지 않는다");
+  if (w.keys) {
+    const k = getSource(w.app, w.keys.id); k.problemCode = "keys"; k.lastAuth = { at: failedAt, templateId: null, outcome: "keys" }; saveSource(w.app, k);
+    const rk = await doctorReport(w.app, w.home, withPath(dir));
+    // A rejected key is a warning (Codex delta9) — still without a login command, since a login cannot fix a key.
+    assert.equal(cliItem(rk, "keys")?.level, "warn"); assert.equal(cliItem(rk, "keys")!.detail.includes("aws login"), false);
+    assert.match(cliItem(rk, "keys")!.detail, /키가 거절됐거나 만료됐어요/);
+  }
+  // A later failure with an unknown cause records no evidence, so the login guidance stays; a later read that authenticated clears it.
+  const plain = getSource(w.app, w.cw.id); plain.problemCode = null; plain.problem = "못 읽음 — 연결·권한·명령·출력 상한을 확인하세요"; saveSource(w.app, plain);
+  assert.equal(cliItem(await doctorReport(w.app, w.home, withPath(dir)), "cw")?.level, "warn");
+  const fixed = getSource(w.app, w.cw.id); fixed.lastAuth = { at: new Date(Date.parse(failedAt) + 2000).toISOString(), templateId: null, outcome: "ran" }; saveSource(w.app, fixed);
+  assert.equal(cliItem(await doctorReport(w.app, w.home, withPath(dir)), "cw")?.level, "ok");
 });

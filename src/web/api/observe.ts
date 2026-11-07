@@ -1,7 +1,7 @@
 import { OrbitError } from "../../core/errors.ts";
 import { canApprove } from "../../org/projects.ts";
 import { getWork } from "../../org/work.ts";
-import { actionsFor, addSource, clearSourceSecret, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionsFor, getSource, incidentFor, listSources, proposeAction, readSource, removeSource, scanHost, setAction, setSourceSecret, sourcePresence } from "../../observe/index.ts";
+import { actionsFor, addSource, cliGuides, clearSourceSecret, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionsFor, getSource, incidentFor, listSources, proposeAction, readSource, removeSource, scanHost, setAction, setSourceSecret, sourcePresence } from "../../observe/index.ts";
 import { type Ctx, route } from "../router.ts";
 
 function approve(c: Ctx, projectId: string): void {
@@ -11,7 +11,8 @@ route("GET", "/api/observe/sources", async ({ app, query }) => {
   const sources = [];
   // Native vault reads can launch PowerShell; keep the list bounded to one child at a time.
   for (const s of listSources(app, query.get("projectId") ?? undefined)) sources.push(await sourcePresence(app, s));
-  return { sources };
+  // cliGuides: the one table of official install links and login commands (cli-guide.ts) — the screen never hardcodes them.
+  return { sources, cliGuides: cliGuides() };
 });
 route("POST", "/api/observe/sources", (c) => addSource(c.app, c.body, c.person.id));
 route("PATCH", "/api/observe/sources/:id", (c) => configureSsh(c.app, c.params.id!, c.body, c.person.id));

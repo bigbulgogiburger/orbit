@@ -19,7 +19,10 @@ import {
 import { api, del, enc, post } from "@/lib/api";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { Approval } from "@/lib/types";
-import { CLOUD_NAMES, ReadOnlyCloudHelp, TemplateSourceSummary } from "@/pages/observe-template";
+import {
+  CLOUD_CLI, CLOUD_NAMES, CliNotice, ReadOnlyCloudHelp, TemplateSourceSummary,
+  type CliGuides, type CliStatus,
+} from "@/pages/observe-template";
 
 export type Source = {
   id: string;
@@ -33,6 +36,7 @@ export type Source = {
   hostKey: { fingerprint: string } | null;
   secretPresent?: SecretPresence;
   secretProblems?: SecretProblems;
+  cli?: CliStatus | null;
   connection: {
     kind: string;
     sshPath?: string;
@@ -75,9 +79,10 @@ const defaults = (): Form => ({
   cloud: "aws", templateAuth: "cli-login",
 });
 
-function AddSource({ done, vault }: {
+function AddSource({ done, vault, guides }: {
   done: () => void;
   vault: VaultStatus | undefined;
+  guides?: CliGuides;
 }) {
   const dir = useDir();
   const [open, setOpen] = useState(false);
@@ -91,6 +96,7 @@ function AddSource({ done, vault }: {
     : f.kind === "cli-template"
       ? f.cloud === "aws" && f.templateAuth === "keys"
       : f.awsAuth === "keys";
+  const login = guides?.[CLOUD_CLI[f.cloud!] as keyof CliGuides]?.loginCommand;
   const change = (key: string, value: string) =>
     setF((prev) => ({ ...prev, [key]: value }));
   const close = (value: boolean) => {
@@ -335,7 +341,7 @@ function AddSource({ done, vault }: {
               <>
                 {choice("cloud", "클라우드", Object.entries(CLOUD_NAMES))}
                 <Notice>원천을 저장한 뒤 AI 와 대화로 명령 틀을 만들어요. 카드 적용 뒤 시험 읽기 6단계를 통과하고 직접 켜야 정기적으로 읽어요.</Notice>
-                <ReadOnlyCloudHelp />
+                <ReadOnlyCloudHelp guides={guides} />
               </>
             )}
             {step === 3 && (
@@ -395,8 +401,7 @@ function AddSource({ done, vault }: {
                       ["keys", "접근 키 (OS 금고)"],
                     ]) : <Notice>
                       이 클라우드는 이 PC 의 CLI 자체 로그인만 지원해요.
-                      Azure 는 az login, GCP 는 gcloud auth login 으로
-                      사람이 먼저 로그인하세요.
+                      {login && ` ${CLOUD_NAMES[f.cloud!]} 는 ${login} 으로 사람이 먼저 로그인하세요.`}
                     </Notice>}
                     {f.cloud === "aws" && f.templateAuth === "keys" && (
                       <>
@@ -519,7 +524,7 @@ function SourceSettings({ source, reload }: {
 }
 
 export function ObservePage() {
-  const q = useApi<{ sources: Source[] }>("/api/observe/sources");
+  const q = useApi<{ sources: Source[]; cliGuides?: CliGuides }>("/api/observe/sources");
   const vault = useApi<VaultStatus>("/api/vault/status");
   const session = useStore(sessionStore);
   const isOwner = session?.person.role === "owner";
@@ -531,7 +536,7 @@ export function ObservePage() {
         title="관측"
         description="서버 로그를 읽고 같은 에러를 한 일감으로 묶어요."
         actions={isOwner ? <AddSource done={q.reload}
-          vault={vault.data} /> : undefined}
+          vault={vault.data} guides={q.data.cliGuides} /> : undefined}
       />
       <Notice>
         SSH 는 지문을 확인한 서버만 읽어요.
@@ -571,6 +576,7 @@ export function ObservePage() {
               마지막으로 읽은 때: {s.lastReadAt
                 ? <When iso={s.lastReadAt} /> : "없음"}
             </p>
+            <CliNotice cli={s.cli ?? null} />
             {s.problem && <Notice tone="warn">{s.problem}</Notice>}
             {s.hostKey && (
               <p className="break-all text-xs">

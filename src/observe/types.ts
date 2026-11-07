@@ -18,8 +18,10 @@ export type TemplateSpec = {
   parse: { mode: "json"; items: string; time: string; timeFormat: "epoch-ms" | "epoch-s" | "iso"; message: string; id?: string; next?: string } | { mode: "lines" };
   env: { name: string; field: import("./secrets.ts").SecretField }[];
 };
-export type Step = { step: "cli" | "credentials" | "response" | "parse" | "errors" | "sample"; ok: true | false | "skipped"; reason: string; detail?: string };
-export type TestReport = { templateId: string; hash: string; at: string; ok: boolean; steps: Step[] };
+/** code: 실패 단계의 구조화된 CLI 문제(ORB-144) — 화면이 설치·로그인 안내를 고른다. 시험 결과 JSON 에만 있고 spec·해시와 무관하다. */
+export type Step = { step: "cli" | "credentials" | "response" | "parse" | "errors" | "sample"; ok: true | false | "skipped"; reason: string; detail?: string; code?: import("./cli-guide.ts").CliProblemCode };
+/** outcome = 이 시험이 드러낸 실행 결과(ORB-144) — 단계 판정과 별개로, 그 버전의 실행 파일 근거에 쓴다. 원천에도 같이 남는다. */
+export type TestReport = { templateId: string; hash: string; at: string; ok: boolean; steps: Step[]; outcome?: import("./cli-guide.ts").RunOutcome | null };
 export type TemplateCheck = { ok: boolean; items: { rule: string; ok: boolean; reason: string }[] };
 export type Template = { id: string; sourceId: string; version: number; spec: TemplateSpec; hash: string; status: "proposed" | "applied" | "enabled" | "retired"; approvalId: string | null; test: TestReport | null; createdBy: string; at: string; updatedAt: string };
 export type Cursor = { since: string; token?: string; end?: number; seen: string[]; seenTimes?: Record<string, number> };
@@ -27,6 +29,15 @@ export type Source = {
   id: string; projectId: string; name: string; agentId: string; autoDiagnose: boolean; connection: Connection; errorPattern: string;
   cursor: Cursor; hostKey: { key: string; fingerprint: string } | null; pendingHost: { key: string; fingerprint: string } | null;
   lastReadAt: string | null; lastAttemptAt: string | null; status: "new" | "ok" | "unreadable"; problem: string | null;
+  /** 마지막 읽기 실패의 구조화된 CLI 문제(ORB-144) — 옛 행은 없음(= null). connection 밖이라 카드·틀 해시와 무관. */
+  problemCode?: import("./cli-guide.ts").CliProblemCode | null;
+  /**
+   * CLI 안내의 근거(ORB-144) — CLI 가 실제로 돈 실행만 남긴다(실행 전에 멈춘 실패·원인 모를 실패는 바꾸지 않음).
+   * lastAuth = 인증 결과가 드러난 마지막 실행(원천 공통 — 버전이 달라도 같은 로그인·금고 키를 쓴다).
+   * programRuns = 틀 버전마다 마지막 실행(실행 파일 근거) — 버전마다 실행 파일이 다를 수 있어, 다른 버전의 실행이 덮어쓰지 않는다(Codex 델타7).
+   */
+  lastAuth?: import("./cli-guide.ts").CliRun | null;
+  programRuns?: Record<string, import("./cli-guide.ts").CliRun>;
 };
 export type Incident = { projectId: string; fingerprint: string; workItemId: string; sourceIds: string[]; firstAt: string; lastAt: string; count: number; snippet: string; routeReason: string };
 export type Action = { id: string; sourceId: string; name: string; kind: "systemctl-restart" | "docker-restart"; target: string; version: number };
