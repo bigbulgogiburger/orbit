@@ -12,7 +12,7 @@ export const TEMPLATE_INSTRUCTIONS = [
   'TemplateSpec = {cli:"aws"|"az"|"gcloud"|"ncloud"|"nhncloud",program:{exe:string,prefix:string[]},args:(string|{slot:"start"|"end"|"filter"})[],slots:{start?:{format:"epoch-ms"|"epoch-s"|"iso"},end?:{format:"epoch-ms"|"epoch-s"|"iso"},filter?:{max:number,fallback:string}},parse:{mode:"json",items:string,time:string,timeFormat:"epoch-ms"|"epoch-s"|"iso",message:string,id?:string,next?:string}|{mode:"lines"},env:{name:string,field:"access-id"|"secret-key"|"session-token"}[]}.',
   "AWS 는 JSON next 경로가 필수다: filter-log-events 는 nextToken, get-log-events 는 nextForwardToken 과 --start-from-head. 남은 페이지는 보류하며 get-log-events 는 전진 토큰 반복을 추가 읽기로 확인한다.",
   "읽기 동사: aws logs filter-log-events 또는 logs get-log-events, az monitor log-analytics query, gcloud logging read. NCP·NHN 은 확인된 동사가 없어 거절된다.",
-  "칸은 --긴옵션 바로 뒤에만 둔다. 파일·엔드포인트·디버그 옵션은 금지. .cmd/.bat 금지. az 는 python.exe prefix [-I,-m,azure.cli], gcloud 는 python.exe prefix [-I,절대경로/lib/gcloud.py].",
+  "칸은 정해진 옵션 바로 뒤에만 둔다 — aws start=--start-time·end=--end-time·filter=--filter-pattern, az·gcloud 는 칸 없이 고정 질의·고정 위치 필터. 읽을 대상(로그 그룹·프로젝트·질의)은 칸으로 두지 않는다. 파일·엔드포인트·디버그 옵션은 금지. .cmd/.bat 금지. az 는 python.exe prefix [-I,-m,azure.cli], gcloud 는 python.exe prefix [-I,절대경로/lib/gcloud.py].",
   "Azure·GCP 는 CLI 자체 로그인만. AWS keys 는 AWS_ACCESS_KEY_ID/access-id, AWS_SECRET_ACCESS_KEY/secret-key 이름만 env 에 적는다. 값은 넣지 않는다.",
   "제안은 실행되지 않는다. 사람이 카드 발급·적용, 시험 읽기, 켜기를 각각 누른다.",
 ].join("\n");

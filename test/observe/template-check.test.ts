@@ -27,6 +27,21 @@ test("D2 endpoint, debug, file and arbitrary executable tokens are refused", () 
 test("D2 slot is only a long-option value", () => {
   const s = spec(); s.args = ["logs", { slot: "filter" }]; assert.equal(checkTemplate(s).ok, false);
 });
+test("D2 a slot may only narrow or window the fixed read, never choose what is read", () => {
+  // A diagnosis brain fills the filter slot. Behind a target option it would pick the log group, project or whole query.
+  for (const flag of ["--log-group-name", "--log-stream-names", "--region", "--limit"]) {
+    const s = spec(); s.args = ["logs", "filter-log-events", "--start-time", { slot: "start" }, flag, { slot: "filter" }]; assert.equal(checkTemplate(s).ok, false, flag);
+  }
+  const t = spec(); t.args = ["logs", "filter-log-events", "--log-group-name", { slot: "start" }, "--filter-pattern", { slot: "filter" }]; assert.equal(checkTemplate(t).ok, false, "time slot behind a target option");
+  const az = spec(); az.cli = "az"; az.program = { exe: "python.exe", prefix: ["-I", "-m", "azure.cli"] };
+  az.args = ["monitor", "log-analytics", "query", "--workspace", "w", "--analytics-query", { slot: "filter" }]; az.slots = { filter: { max: 20, fallback: "AppTraces" } };
+  assert.equal(checkTemplate(az).ok, false, "brain-chosen KQL query");
+  const gc = spec(); gc.cli = "gcloud"; gc.program = { exe: "python.exe", prefix: ["-I", "C:\\sdk\\lib\\gcloud.py"] };
+  gc.args = ["logging", "read", "logName=projects/p/logs/app", "--project", { slot: "filter" }]; gc.slots = { filter: { max: 20, fallback: "p" } };
+  assert.equal(checkTemplate(gc).ok, false, "brain-chosen project");
+  gc.args = ["logging", "read", "logName=projects/p/logs/app", "--project", "p", "--filter", { slot: "filter" }]; assert.equal(checkTemplate(gc).ok, false, "logging read has no --filter; LOG_FILTER is positional");
+  gc.args = ["logging", "read", "logName=projects/p/logs/app", "--project", "p"]; gc.slots = {}; assert.equal(checkTemplate(gc).ok, true, "fixed positional filter");
+});
 test("D2 leading dash filter is HOLD (D6 mutation target)", () => {
   assert.throws(() => fillSlots(spec(), { start: 1000, filter: "--debug" }), /칸 값 거절/);
 });

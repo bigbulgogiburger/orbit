@@ -43,6 +43,7 @@ graph LR
 - 상태: 대화 제안 → 카드 발급(`proposed`) → 사람이 적용(`applied`, 실행 없음) → 시험 읽기 → 사람이 켜기(`enabled`). 새 버전을 켜면 이전 판은 `retired`; 틀 본체 변경은 새 버전·새 카드만
 - 정적 검사(읽기 동사·진입점·칸)는 거르기다. 실제 연결은 카드 적용 뒤 CLI·자격·응답·해석·에러 줄 수·가린 샘플 6단계로 확인한다. 실패 뒤 단계는 `skipped` + 이유; 화면은 `TestReport.steps` 를 그대로 표시
 - 하트비트는 켜진 틀만 반복하며 매번 틀·카드·시험의 같은 해시를 확인한다. 진단 두뇌는 시간·필터 칸만 제안, argv·실행 파일 변경은 거절
+- 칸은 읽는 범위를 좁히거나 시간 창만 정한다(`SLOT_FLAGS`): aws `--start-time`·`--end-time`·`--filter-pattern` 만. az 질의·gcloud 위치 인자 `LOG_FILTER` 는 읽기 전체라 칸 없이 고정. 로그 그룹·프로젝트·질의 전체를 칸으로 두면 두뇌가 무엇을 읽을지 고르게 되므로 틀 검사에서 거절
 - 자격은 CLI 자체 로그인 또는 금고에서 그 읽기 자식의 CLI별 허용 목록 환경에만 전달. Azure·GCP 는 이 PC 의 `az login`·`gcloud auth login` 방식만
 - Windows az·gcloud 는 고정한 `python.exe -I` 모듈/스크립트 진입점만 쓴다. `.cmd/.bat` 셸 실행은 금지. 역할·진입점 안내는 `ui/src/pages/observe-template.tsx`, API 는 `src/web/api/observe-templates.ts`
 

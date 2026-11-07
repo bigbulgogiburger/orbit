@@ -29,8 +29,8 @@ export async function templateWorld(cloud = "aws", auth = "cli-login") {
   try { linkSync(process.execPath, exe); } catch { copyFileSync(process.execPath, exe); }
   const spec = {
     cli, program: { exe, prefix: [] },
-    args: cli === "aws" ? ["logs", "filter-log-events", "--start-time", { slot: "start" }, "--end-time", { slot: "end" }, "--filter-pattern", { slot: "filter" }] : cli === "az" ? ["monitor", "log-analytics", "query", "--workspace", "fake-workspace", "--analytics-query", { slot: "filter" }] : cli === "gcloud" ? ["logging", "read", "--filter", { slot: "filter" }] : ["logs", "read"],
-    slots: cli === "aws" ? { start: { format: "epoch-ms" }, end: { format: "epoch-ms" }, filter: { max: 256, fallback: "ERROR" } } : ["az", "gcloud"].includes(cli) ? { filter: { max: 256, fallback: "ERROR" } } : {},
+    args: cli === "aws" ? ["logs", "filter-log-events", "--start-time", { slot: "start" }, "--end-time", { slot: "end" }, "--filter-pattern", { slot: "filter" }] : cli === "az" ? ["monitor", "log-analytics", "query", "--workspace", "fake-workspace", "--analytics-query", "AppTraces | where Message has \"ERROR\""] : cli === "gcloud" ? ["logging", "read", "severity>=ERROR"] : ["logs", "read"],
+    slots: cli === "aws" ? { start: { format: "epoch-ms" }, end: { format: "epoch-ms" }, filter: { max: 256, fallback: "ERROR" } } : {},
     parse: { mode: "json", items: "events", time: "timestamp", timeFormat: "epoch-ms", message: "message", id: "id", ...(cli === "aws" ? { next: "nextToken" } : {}) },
     env: auth === "keys" ? [{ name: "AWS_ACCESS_KEY_ID", field: "access-id" }, { name: "AWS_SECRET_ACCESS_KEY", field: "secret-key" }] : [],
   };

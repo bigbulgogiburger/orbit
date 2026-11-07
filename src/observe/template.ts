@@ -18,7 +18,13 @@ export const KEY_ENV: Record<TemplateSpec["cli"], Readonly<Record<string, string
 const FLAGS: Record<TemplateSpec["cli"], string[]> = {
   aws: ["--region", "--log-group-name", "--log-stream-name", "--log-stream-names", "--filter-pattern", "--start-time", "--end-time", "--limit", "--no-paginate", "--output", "--no-cli-pager", "--start-from-head"],
   az: ["--workspace", "--analytics-query", "--timespan", "--output", "--only-show-errors", "--subscription"],
-  gcloud: ["--project", "--filter", "--limit", "--format", "--freshness", "--order", "--bucket", "--location", "--view"], ncloud: [], nhncloud: [],
+  gcloud: ["--project", "--limit", "--format", "--freshness", "--order", "--bucket", "--location", "--view"], ncloud: [], nhncloud: [],
+};
+// A diagnosis brain fills the slots, so a slot may only window or narrow the approved read — never pick the
+// log group, project or whole query (D-028 fixed reads). Azure's query and gcloud's positional LOG_FILTER are the whole read, so they take no slot.
+export const SLOT_FLAGS: Record<TemplateSpec["cli"], Partial<Record<"start" | "end" | "filter", readonly string[]>>> = {
+  aws: { start: ["--start-time"], end: ["--end-time"], filter: ["--filter-pattern"] },
+  az: {}, gcloud: {}, ncloud: {}, nhncloud: {},
 };
 const hold = (s: string): never => { throw new OrbitError("HOLD", s); };
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -65,7 +71,7 @@ export function checkTemplate(input: unknown): TemplateCheck {
         if (i >= (verb?.length ?? 0) && a.startsWith("-")) argsOk &&= FLAGS[spec.cli].includes(a.split("=")[0]!);
       } else if (object(a) && keys(a, ["slot"]) && ["start", "end", "filter"].includes(String(a.slot))) {
         const prev = spec.args[i - 1];
-        argsOk &&= typeof prev === "string" && /^--[a-z][a-z0-9-]*$/.test(prev) && !!spec.slots[a.slot as keyof typeof spec.slots];
+        argsOk &&= typeof prev === "string" && (SLOT_FLAGS[spec.cli][a.slot as keyof typeof spec.slots] ?? []).includes(prev) && !!spec.slots[a.slot as keyof typeof spec.slots];
         used.add(String(a.slot));
       } else argsOk = false;
     });
