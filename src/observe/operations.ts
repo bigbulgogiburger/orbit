@@ -113,7 +113,7 @@ function maskStrings<T>(value: T, values: string[]): T {
 }
 function readInstructions(source: Source, slots: unknown): string {
   switch (source.connection.kind) {
-    case "ssh": return '읽기 kind: journalctl(service,since ISO UTC), docker-logs(container,since), tail(path,lines 1..1000), systemctl-status(service), df, free, uptime, docker-ps, ps. 새 프로그램·옵션은 금지.';
+    case "ssh": return '읽기 kind: journalctl(service,since ISO UTC), docker-logs(container,since), tail(path,lines 1..1000), systemctl-status(service), df, free, uptime, docker-ps, ps. 새 프로그램·옵션은 금지. 앞 결과의 "읽지 못한 읽기" 는 서버가 거절했거나 실패한 읽기다 — 같은 읽기를 다시 내지 말고 다른 읽기를 고르거나 reads:[] 로 끝낸다.'; // GUARD:orb162-refused-hint
     case "cloudwatch": return '읽기: {"kind":"cloudwatch","pattern":"필터","start":epoch ms,"end":epoch ms}. CloudWatch 는 읽기만 한다.';
     case "cli-template": return '읽기: {"slots":{"start":"ISO UTC 또는 epoch ms","end":"ISO UTC 또는 epoch ms","filter":"필터"}} 만. argv·exe·program·새 옵션은 금지. 고정된 칸 스키마: ' + JSON.stringify(slots);
     default: throw new OrbitError("HOLD", "모르는 원천 종류");
@@ -149,6 +149,7 @@ export async function diagnose(app: App, workId: string, sourceId: string, trigg
   let wakeId: string | null = null;
   let notCalled = true;
   let totals: Usage | null = { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }; let usd: number | null = 0;
+  let refused = 0, readOk = 0; // 서버가 거절·실패를 알린 SSH 읽기 수 · 실제로 읽은 수(ORB-162)
   try {
     tx(app.db, () => {
       // Reap diagnostic locks only after the common run reaper has closed their run.
@@ -244,7 +245,7 @@ export async function diagnose(app: App, workId: string, sourceId: string, trigg
           if (tpl && enabledTemplate(app, s.id).id !== tpl.id) throw new OrbitError("HOLD", "켜진 틀이 바뀌었다");
         };
         let output: string;
-        try { // 읽지 못한 읽기도 제안·이유를 자료로 남긴 뒤 그대로 보류한다(ORB-159) — 다음 라운드로 넘기지 않는다.
+        try { // 읽지 못한 읽기도 제안·이유를 자료로 남긴다(ORB-159). 다음으로 갈지는 아래 catch 가 정한다(ORB-162).
         switch (s.connection.kind) {
         case "ssh": {
           if (!Array.isArray(c)) return bad();
@@ -271,18 +272,28 @@ export async function diagnose(app: App, workId: string, sourceId: string, trigg
         } catch (e) {
           const why = e instanceof OrbitError ? e.message : "진단 답 또는 실행을 확인하지 못했다 → 보류";
           d.data.rounds.push({ proposal: proposal.reads[i], result: `읽지 못한 읽기 ${JSON.stringify(proposal.reads[i]).slice(0, 300)} — ${why}`.slice(0, 4000) }); // GUARD:orb159-failed-round
+          // 서버가 끝까지 돌고 종료 코드로 거절·실패를 알린 SSH 읽기는 이 자료를 남긴 채 같은 상한 안에서 다음 읽기·라운드로 간다(ORB-162).
+          // 시간·출력 상한·끝 모름·종료 코드 모름·ssh 자체 실패·입장 검사 실패는 그 자리에서 보류한다.
+          if (s.connection.kind === "ssh" && e instanceof OrbitError && typeof e.detail.serverExit === "number") { refused++; continue; } // GUARD:orb162-continue
           throw e;
         }
         d.data.rounds.push({ proposal: proposal.reads[i], result: output.split(/\r?\n/).slice(0, 50).join("\n").slice(0, 4000) });
+        readOk++;
       }
-      if (action) {
+      if (action && refused === 0) { // 읽지 못한 읽기가 생긴 진단은 보류로 끝나므로 새 행동 카드를 내지 않는다(ORB-162). GUARD:orb162-no-action
         d.data.approvalId = proposeAction(app, sourceId, workId, action.name, proposal.action!.reason, `agent:${agent.id}`).id;
       }
       if (proposal.codeChange === true) d.data.summary += "\n코드 수정은 기존 저장소 위임 → 직접 검사 → AI 리뷰 → 결정 카드 → 로컬 머지 게이트에서 진행하세요.";
       if (commands.length === 0) break;
       if (round === 2) d.data.summary += "\n3라운드 상한에 닿았어요. 마지막 읽기 결과는 자료로 남기고 여기서 멈췄어요.";
     }
-    d.status = "succeeded";
+    if (refused > 0) { // 실패는 HOLD — 두뇌 요약·읽은 자료는 남기되 진단은 보류로 끝낸다(ORB-162). GUARD:orb162-held
+      d.status = "skipped";
+      const note = `읽지 못한 읽기 ${refused}개가 있어 보류로 끝냈어요 — 진단 결과 자료에서 이유를 보세요.`;
+      // 실제로 읽은 결과가 하나도 없으면 두뇌 요약은 확인되지 않은 추측이라 보류 화면에 올리지 않는다(ORB-159 결정과 같음).
+      d.data.summary = readOk > 0 ? `${note}\n${d.data.summary}` : note; // GUARD:orb162-guess
+      notify(app, { projectId: s.projectId, kind: "observe.diagnosis", severity: "warn", title: "진단을 건너뛰었어요", body: note, ref: `#/work/${workId}`, dedupeKey: `diag-skip:${workId}:${note.slice(0, 80)}` });
+    } else d.status = "succeeded";
   } catch (e) {
     if (e instanceof OrbitError && e.code === "CONFLICT") throw e;
     d.status = "skipped";

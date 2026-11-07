@@ -79,13 +79,20 @@ export function safeLog(raw: string, secrets: string[], onMasked?: (text: string
   return text
     .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, ""); // OBSERVE_REDACTION
 }
-function checked(r: ArgvResult, cli: string): ArgvResult {
+function checked(r: ArgvResult, cli: string, remoteRead = false): ArgvResult {
   if (!r.started && isGuidedCli(cli)) throw new CliProblemError("cli-missing", CLI_TEXT.missing(cli)); // GUARD:cli-missing
   if (!r.started) throw new OrbitError("HOLD", `못 읽음 — ${cli} CLI 필요`);
   if (/bad permissions|UNPROTECTED PRIVATE KEY FILE/i.test(r.stderr)) throw new OrbitError("HOLD", "못 읽음 — 키 파일을 이 PC 의 다른 계정도 읽을 수 있어서 Windows ssh 가 거절했어요. 키 파일 권한을 내 계정만 읽게 바꾸거나, Git 의 ssh 를 고르세요.");
   if (/sudo:.*(?:password is required|a password is required|no tty|terminal is required)/i.test(r.stderr)) throw new OrbitError("HOLD", "못 읽음 — sudo 비밀번호가 필요한 서버(NOPASSWD 만 지원)");
-  if (r.exitCode !== 0 || r.timedOut || r.truncated || r.note) throw new OrbitError("HOLD", `못 읽음 — 연결·권한·명령·출력 상한을 확인하세요${failTag(r)}`); // OBSERVE_FAIL_CLOSED
+  if (r.exitCode !== 0 || r.timedOut || r.truncated || r.note) throw new OrbitError("HOLD", `못 읽음 — 연결·권한·명령·출력 상한을 확인하세요${failTag(r)}`, remoteRead ? serverAnswer(r) : {}); // OBSERVE_FAIL_CLOSED
   return r;
+}
+/**
+ * 서버가 원격 명령을 끝까지 돌리고 종료 코드로 거절·실패를 알렸는지(ORB-162) — 그때만 serverExit 를 붙인다.
+ * 255 는 ssh 자체(연결·인증·지문) 실패라 서버의 답이 아니다. 시간·출력 상한·끝 모름·종료 코드 모름도 아니다.
+ */
+function serverAnswer(r: ArgvResult): { serverExit?: number } {
+  return !r.timedOut && !r.truncated && !r.note && typeof r.exitCode === "number" && r.exitCode !== 255 ? { serverExit: r.exitCode } : {}; // GUARD:orb162-server-answer
 }
 /** 못 읽음의 원인 꼬리표(ORB-159) — stderr 원문은 넣지 않고 종류·종료 코드만 붙인다. */
 function failTag(r: ArgvResult): string {
@@ -139,7 +146,7 @@ export async function sshRead(app: App, s: Source, words: string[], credentials:
     beforeLaunch?.();
     const r = await invoke(app, s.connection.sshPath ?? "ssh", args, env, dir);
     // systemctl status uses 3 for a stopped service; that is diagnostic data, not an unreadable source.
-    checked(acceptedExit.includes(Number(r.exitCode)) ? { ...r, exitCode: 0 } : r, "ssh");
+    checked(acceptedExit.includes(Number(r.exitCode)) ? { ...r, exitCode: 0 } : r, "ssh", true);
     const output = r.stdout + (r.stderr ? `\n${r.stderr}` : "");
     const display: string[] = [];
     const mask = (text: string) => safeLog(text, values, onDisplay ? text => { display.push(text); } : undefined);

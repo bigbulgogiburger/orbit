@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test, { after } from "node:test";
-import { applyApproval, receiveApproval } from "../../src/approvals/approvals.ts";
+import { applyApproval, listApprovals, receiveApproval } from "../../src/approvals/approvals.ts";
 import { requestUnattendedLocal } from "../../src/approvals/kinds.ts";
 import { codexAdapter, codexArgs } from "../../src/brains/codex.ts";
 import { adapterOf, registerAdapter, runBrain, saveBrain } from "../../src/brains/registry.ts";
@@ -19,7 +19,7 @@ import { listRuns } from "../../src/org/runs.ts";
 import { getWork } from "../../src/org/work.ts";
 import { collect } from "../../src/observe/group.ts";
 import { diagnose, diagnosisPrompt } from "../../src/observe/operations.ts";
-import { addSource, saveSource } from "../../src/observe/store.ts";
+import { addSource, saveSource, setAction } from "../../src/observe/store.ts";
 import { injectTool } from "../../src/observe/transport.ts";
 import { cleanup, memApp } from "../web/helpers.ts";
 
@@ -43,7 +43,7 @@ async function world(kind: BrainProfile["kind"] = "fake") {
     connection: { kind: "ssh", target: { alias: "fake-server" }, log: { kind: "tail", path: "/logs/app", lines: 10 } } }, owner.id);
   const { incident } = collect(app, source, { fingerprint: "test-fingerprint", eventKey: "test-event", message: "ERROR test", snippet: "untrusted test log" }, app.now().toISOString());
   const admission = () => admit(app, { kind: "review", trigger: "human", projectId: project.id, agentId: agent.id, brain: p.name });
-  return { app, p, agent, source, workId: incident.workItemId, admission };
+  return { app, p, agent, source, workId: incident.workItemId, admission, owner };
 }
 
 const hardened = (p: BrainProfile): BrainProfile => ({ ...p, permission: "read-only",
@@ -300,7 +300,8 @@ test("ORB-148 generic: other non-Orbit errors keep the general hold message with
   assert.doesNotMatch(persisted(r.w.app), /ORB148_TOOL_BOOM/);
 });
 
-// ORB-159: 서버(관문)가 거절·실패한 읽기도 무엇을 왜 못 읽었는지 진단 기록에 남기고, 지금처럼 바로 보류한다(다음 라운드 없음).
+// ORB-159: 읽지 못한 읽기도 무엇을 왜 못 읽었는지 진단 기록에 남긴다. 아래 넷(시간·출력 상한·끝 모름·종료 코드 모름)은 그 자리에서 보류한다.
+// 서버가 끝까지 돌고 종료 코드로 거절한 경우(예: 관문 exit 64)는 ORB-162 시험이 맡는다 — 같은 기록을 남긴 뒤 다음 라운드로 간다.
 const ORB159_BASE = "못 읽음 — 연결·권한·명령·출력 상한을 확인하세요";
 const ORB159_READ = '{"reads":[{"kind":"docker-ps"}],"summary":"컨테이너부터 보자","codeChange":false}';
 async function orb159(result: { exitCode: number | "unknown"; timedOut?: boolean; truncated?: boolean; note?: string }) {
@@ -324,7 +325,6 @@ async function orb159(result: { exitCode: number | "unknown"; timedOut?: boolean
   } finally { registerAdapter(original); }
 }
 for (const [name, result, tag] of [
-  ["gate refused (exit 64)", { exitCode: 64 }, " (종료 코드 64)"],
   ["timed out", { exitCode: "unknown", timedOut: true }, " (시간 상한)"],
   ["output cap", { exitCode: 0, truncated: true }, " (출력 상한)"],
   ["unconfirmed end", { exitCode: 0, note: "끊기 확인 못 함" }, " (끝났는지 확인 못 함)"],
@@ -341,6 +341,83 @@ for (const [name, result, tag] of [
   assert.equal(r.run.outcome, "skipped");
   assert.doesNotMatch(JSON.stringify(r.out), /ORB159_STDERR_PRIVATE|READ_TOKEN_DENIED/, "stderr text is not copied");
   assert.doesNotMatch(persisted(r.w.app), /ORB159_STDERR_PRIVATE/);
+});
+
+// ORB-162: 서버가 끝까지 돌고 종료 코드로 거절한 SSH 읽기는 ORB-159 기록을 남긴 채 같은 상한 안에서 다음 라운드로 간다.
+// 두뇌는 그 기록을 앞 라운드 결과로 받아 다른 읽기를 고를 수 있다. 그런 진단은 두뇌 요약·읽은 자료를 남기되 보류로 끝나고 새 행동 카드를 내지 않는다.
+const ORB162_REFUSED = `읽지 못한 읽기 {"kind":"docker-ps"} — ${ORB159_BASE} (종료 코드 64)`;
+const orb162Note = (n: number) => `읽지 못한 읽기 ${n}개가 있어 보류로 끝냈어요 — 진단 결과 자료에서 이유를 보세요.`;
+const ORB162_SECOND = '{"reads":[{"kind":"ps"}],"summary":"docker 는 막혔으니 ps 로 보자","action":{"name":"restart-app","reason":"앱 재시작"},"codeChange":false}';
+const ORB162_LAST = '{"reads":[],"summary":"ps 를 보니 앱은 떠 있다","codeChange":false}';
+async function orb162() {
+  const w = await world();
+  w.source.hostKey = { key: "ssh-ed25519 ZmFrZQ==", fingerprint: "SHA256:fake" };
+  saveSource(w.app, w.source);
+  setAction(w.app, w.source.id, { name: "restart-app", kind: "systemctl-restart", target: "app-backend" }, w.owner.id);
+  const ran: string[] = [];
+  injectTool(w.app, async (_cli, args) => {
+    const remote = args.at(-1) ?? "";
+    ran.push(remote);
+    if (/docker/.test(remote)) return { started: true, exitCode: 64, stdout: "", stderr: "READ_TOKEN_DENIED ORB162_STDERR_PRIVATE", timedOut: false, truncated: false, bytes: Buffer.alloc(0) };
+    return { started: true, exitCode: 0, stdout: "FAKE_PS_TABLE", stderr: "", timedOut: false, truncated: false, bytes: Buffer.from("FAKE_PS_TABLE") };
+  });
+  const original = adapterOf("fake")!;
+  const prompts: string[] = [];
+  // 1라운드 docker-ps(관문 거절) → 거절 기록이 실린 2라운드는 ps + 행동 제안 → ps 결과가 실린 3라운드는 끝.
+  registerAdapter({ ...original, run: async (p, task, env) => {
+    prompts.push(task.prompt);
+    return original.run({ ...p, options: { ...p.options, reply: ORB159_READ, replies: { FAKE_PS_TABLE: ORB162_LAST, "(종료 코드 64)": ORB162_SECOND } } }, task, env);
+  } });
+  try {
+    const out = await diagnose(w.app, w.workId, w.source.id, "human");
+    return { w, out, ran, prompts, run: listRuns(w.app)[0]! };
+  } finally { registerAdapter(original); }
+}
+test("ORB-162 refused read goes to the next round: the brain picks another read, its result is kept, the diagnosis ends held", async () => {
+  const r = await orb162();
+  assert.equal(r.ran.length, 2, "docker-ps was refused once, then ps ran once");
+  assert.match(r.ran[0]!, /docker/);
+  assert.match(r.ran[1]!, /^'ps'/);
+  assert.deepEqual(r.out.data.rounds, [
+    { proposal: { kind: "docker-ps" }, result: ORB162_REFUSED },
+    { proposal: { kind: "ps" }, result: "FAKE_PS_TABLE" },
+  ]);
+  assert.equal(r.prompts.length, 3);
+  assert.ok(r.prompts[1]!.includes("(종료 코드 64)") && r.prompts[1]!.includes("docker-ps"), "the refusal reached the next round's prompt");
+  assert.match(r.prompts[2]!, /FAKE_PS_TABLE/, "the later read result reached the round after it");
+  assert.equal(r.out.status, "skipped", "a diagnosis with a refused read still ends held");
+  assert.equal(r.out.data.summary, `${orb162Note(1)}\nps 를 보니 앱은 떠 있다`);
+  assert.equal(r.out.data.approvalId, undefined, "no action card after a refused read");
+  assert.equal(listApprovals(r.w.app, { kind: "observe-action" }).length, 0);
+  assert.equal(r.run.status, "held");
+  assert.equal(r.run.outcome, "skipped");
+  assert.deepEqual(r.run.usage, { in: 360, out: 90, cacheRead: 0, cacheWrite: 0 }, "all three brain calls are charged");
+  assert.equal(getWork(r.w.app, r.w.workId).checkoutRunId, null);
+  assert.doesNotMatch(JSON.stringify(r.out) + r.prompts.join("\n"), /ORB162_STDERR_PRIVATE|READ_TOKEN_DENIED/, "stderr text is not copied or sent to the brain");
+  assert.doesNotMatch(persisted(r.w.app), /ORB162_STDERR_PRIVATE/);
+});
+test("ORB-162 refused reads stay inside the 3-round cap and all failures are kept", async () => {
+  const r = await orb159({ exitCode: 64 });
+  assert.equal(r.reads, 3, "one refused read per round, never past the cap");
+  assert.equal(r.prompts.length, 3);
+  assert.deepEqual(r.out.data.rounds, [1, 2, 3].map(() => ({ proposal: { kind: "docker-ps" }, result: ORB162_REFUSED })));
+  assert.equal(r.out.status, "skipped");
+  assert.equal(r.out.data.summary, orb162Note(3), "nothing was read, so the brain's guess is not shown on the held diagnosis");
+  assert.equal(r.run.status, "held");
+  assert.doesNotMatch(JSON.stringify(r.out), /ORB159_STDERR_PRIVATE|READ_TOKEN_DENIED/);
+});
+test("ORB-162 ssh's own failure (exit 255) is not a server answer: held at once without a next round", async () => {
+  const r = await orb159({ exitCode: 255 });
+  const why = `${ORB159_BASE} (종료 코드 255)`;
+  assert.equal(r.reads, 1);
+  assert.equal(r.prompts.length, 1, "no next round after a connection-level failure");
+  assert.equal(r.out.status, "skipped");
+  assert.equal(r.out.data.summary, why);
+  assert.deepEqual(r.out.data.rounds, [{ proposal: { kind: "docker-ps" }, result: `읽지 못한 읽기 {"kind":"docker-ps"} — ${why}` }]);
+});
+test("ORB-162 prompt: the SSH read list tells the brain that a failed read was refused and not to repeat it", async () => {
+  const w = await world();
+  assert.match(diagnosisPrompt({}, w.source, []), /"읽지 못한 읽기" 는 서버가 거절했거나 실패한 읽기다 — 같은 읽기를 다시 내지 말고/);
 });
 
 test("ORB-148 prompt: diagnosis prompt asks for JSON without code fences or explanation", async () => {
