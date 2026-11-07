@@ -416,6 +416,9 @@ function AddSource({ done, vault, guides }: {
                   ["off", "사람이 진단 버튼을 누를 때"],
                   ["on", "새 에러를 보면 자동 진단 (격리 또는 적용된 무인 카드 필요)"],
                 ])}
+                <p className="text-xs text-muted-foreground">
+                  진단하면 가린 로그 일부가 두뇌(예: claude)를 거쳐 그 모델 제공자에게 갑니다. {/* GUARD:orb152-auto */}
+                </p>
                 <Notice>
                   금고가 준비되지 않았다면 비밀 인증 저장은 막혀요.
                   {f.kind === "ssh" && "지문은 서버 관리자와 대조한 뒤 확인하세요."}
@@ -685,6 +688,9 @@ export function ObservationNote({ workId }: { workId: string }) {
         >
           {d.incident.snippet}
         </pre>
+        <p className="text-xs text-muted-foreground">
+          진단하면 가린 로그 일부가 두뇌(예: claude)를 거쳐 그 모델 제공자에게 갑니다. {/* GUARD:orb152-manual */}
+        </p>
         <div className="flex flex-wrap gap-2">
           {d.sources.map((s) => (
             <ActionButton key={s.id} variant="outline"

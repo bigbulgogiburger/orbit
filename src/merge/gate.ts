@@ -8,12 +8,13 @@ import type { Current, DecisionEvent, HoldReason, MergeGateInput } from "../cont
 import type { App } from "../core/app.ts";
 import { OrbitError } from "../core/errors.ts";
 import { getProject } from "../org/projects.ts";
-import { loadAgents, pickAgent } from "../runner/agents.ts";
+import { loadAgents } from "../runner/agents.ts";
 import { changeOf } from "../runner/change.ts";
 import { type RepoContext, readContext, resolvePolicyFor } from "../runner/context.ts";
 import { cardIdOf, loadEffectiveDecisionEvents } from "../runner/decisions.ts";
 import { resolveCommit, sha256, toplevel, tryGit } from "../runner/git.ts";
 import { reviewCurrent } from "../runner/review.ts";
+import { chooseReviewProfile, otherProfileOpenFindings } from "../runner/review-profile.ts";
 import { reviewStatusOf } from "../runner/review-status.ts";
 import { statusOf } from "../runner/status.ts";
 import { loadReceipts, loadReviews } from "../runner/store.ts";
@@ -56,7 +57,7 @@ export type GateResult = {
 
 export type GateEvidence = {
   check: { state: string; label: string; receiptId: string | null };
-  ai: { state: string; label: string; reviewId: string | null; reason: string | null };
+  ai: { state: string; label: string; reviewId: string | null; reason: string | null; profile: string | null };
   openFindings: { reviewId: string; findingId: string; text: string }[];
   humanReviews: { id: string; verdict: string; reviewer: string; selfReview: boolean; identityVerified: boolean; fresh: boolean; at: string }[];
   /** answer: 이 변경 카드의 가장 늦은 **적용된** 답(오래됐을 수 있다). effective: 지금 판정에서 승인으로 쓰이는 적용된 카드 승인이 있는가. */
@@ -241,18 +242,31 @@ export function judgeGate(app: App, req: GateRequest): { gate: GateResult; range
   const policyFp = pol.ok ? pol.value.contract.fingerprint : "unknown";
   const requiredScopes = pol.ok ? pol.value.file.commands.map((c) => c.name) : [];
 
+  const change = changeOf(ctx);
+  const reviews = loadReviews(ctx.store);
+  const changeReviews = reviews.reviews.filter((r) => r.changeId === change.id && sameRepo(r.subject.repo, ctx.repo)); // GUARD:orb149-gate-change
+  const resolutions = loadResolutions(ctx.store);
+  const aiReviews = withResolutions(reviews.reviews, resolutions.items);
+  const mine = <T extends { changeId: string }>(xs: readonly T[]): T[] => xs.filter((x) => x.changeId === change.id);
+
   // AI 리뷰 지문(diff·지침) — 에이전트 설정을 못 읽으면 "unknown"(AI 리뷰는 최신이라 말할 수 없다, 사람 검토 기록으로는 갈 수 있다)
   let diffFingerprint = "unknown";
   let instructionsFingerprint = "unknown";
+  let profileName: string | null = null;
+  let otherOpen: ReturnType<typeof otherProfileOpenFindings> = [];
   try {
-    const profile = pickAgent(loadAgents(app.home), req.agent);
+    const agents = loadAgents(app.home);
+    const choice = chooseReviewProfile(agents, req.agent, changeReviews);
+    const profile = choice.profile;
     if (profile === undefined) {
       if (req.agent !== undefined) throw new OrbitError("BAD_INPUT", `모르는 에이전트: ${req.agent}`);
       notes.push("기본 리뷰 에이전트를 찾지 못해 AI 리뷰를 최신이라 볼 수 없다");
     } else {
-      const rc = reviewCurrent(ctx, profile, ctx.diff);
+      const rc = reviewCurrent(ctx, profile, ctx.diff); // GUARD:orb149-gate-cur
+      otherOpen = otherProfileOpenFindings(agents, choice.name, mine(aiReviews), rc);
       diffFingerprint = rc.diffFingerprint;
       instructionsFingerprint = rc.instructionsFingerprint;
+      profileName = choice.name;
     }
   } catch (e) {
     if (e instanceof OrbitError) throw e;
@@ -271,12 +285,9 @@ export function judgeGate(app: App, req: GateRequest): { gate: GateResult; range
     diffFingerprint,
     instructionsFingerprint,
   };
-  const change = changeOf(ctx);
 
   // 기록 다시 읽기 — 읽지 못한 기록이 하나라도 있으면 보류(그 안에 실패·거절·필수 지적이 있을 수 있다)
   const receipts = loadReceipts(ctx.store);
-  const reviews = loadReviews(ctx.store);
-  const resolutions = loadResolutions(ctx.store);
   const humans = loadHumanReviews(ctx.store);
   const decisions = loadEffectiveDecisionEvents(ctx.store);
   const invalid = [
@@ -287,7 +298,6 @@ export function judgeGate(app: App, req: GateRequest): { gate: GateResult; range
     ...decisions.invalid.map((n) => `decisions/${n}`),
   ];
   if (invalid.length > 0) blockers.push({ code: "CORRUPT", message: `읽지 못한 기록 ${invalid.length}건이 있어 판정을 믿을 수 없다: ${invalid.slice(0, 5).join(", ")}` });
-  const aiReviews = withResolutions(reviews.reviews, resolutions.items);
 
   const input: MergeGateInput = {
     schemaVersion: 0,
@@ -317,14 +327,23 @@ export function judgeGate(app: App, req: GateRequest): { gate: GateResult; range
       message: `효력 있는 결정 카드 승인이 없어요(${cardGap.join(", ")}) — 사람 검토 기록은 리뷰를 대신할 뿐 승인이 아니에요. 결정 카드에 승인하고 적용하세요`,
     });
   }
+  if (otherOpen.length > 0) blockers.push({ code: "OTHER_PROFILE_FINDING_OPEN", message: `다른 리뷰 프로필(${[...new Set(otherOpen.map((f) => f.profile))].join(", ")})의 최신 리뷰에 열린 필수 지적이 ${otherOpen.length}건 있어요 — '고쳤음' 또는 '수용'으로 처리하세요` }); // GUARD:orb149-other
   const verdict: GateResult["verdict"] = judged.verdict === "PASS" && cardApproved && blockers.length === 0 ? "PASS" : "HOLD";
 
   // 화면용 요약(판정에는 쓰지 않는다)
-  const mine = <T extends { changeId: string }>(xs: readonly T[]): T[] => xs.filter((x) => x.changeId === change.id);
   const chk = statusOf(mine(receipts.receipts), current);
   const ai = reviewStatusOf(mine(aiReviews), current);
   const liveAi = mine(aiReviews).filter((r) => sameRepo(r.subject.repo, ctx.repo) && freshnessOf(r, current).fresh);
-  const openFindings = liveAi.flatMap((r) => r.findings.filter((f) => f.required && f.resolution === null).map((f) => ({ reviewId: r.id, findingId: f.id, text: clean(f.text) }))).slice(0, 20);
+  const seenFindings = new Set<string>();
+  const openFindings = [
+    ...liveAi.flatMap((r) => r.findings.filter((f) => f.required && f.resolution === null).map((f) => ({ reviewId: r.id, findingId: f.id, text: clean(f.text) }))),
+    ...otherOpen.map((f) => ({ reviewId: f.reviewId, findingId: f.findingId, text: clean(f.text) })),
+  ].filter((f) => {
+    const key = `${f.reviewId}\u0000${f.findingId}`;
+    if (seenFindings.has(key)) return false;
+    seenFindings.add(key);
+    return true;
+  }).slice(0, 20);
   const humanList = mine(humans.reviews)
     .sort((a, b) => (a.at < b.at ? 1 : -1))
     .slice(0, 10)
@@ -333,7 +352,7 @@ export function judgeGate(app: App, req: GateRequest): { gate: GateResult; range
   const lastApplied = decisions.events.filter((e): e is Extract<DecisionEvent, { type: "answer-received" }> => e.type === "answer-received" && e.cardId === cardId).sort((a, b) => (a.at < b.at ? 1 : -1))[0];
   const evidence: GateEvidence = {
     check: { state: chk.state, label: chk.label, receiptId: chk.receiptId },
-    ai: { state: ai.state, label: ai.label, reviewId: ai.reviewId, reason: ai.reason === null ? null : clean(ai.reason) },
+    ai: { state: ai.state, label: ai.label, reviewId: ai.reviewId, reason: ai.reason === null ? null : clean(ai.reason), profile: profileName },
     openFindings,
     humanReviews: humanList,
     decision: { cardId, answer: lastApplied?.answer ?? null, effective: cardApproved },

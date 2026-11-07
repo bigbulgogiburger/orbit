@@ -95,7 +95,7 @@ for (const name of p.envAllow) {
 
 | 장소 | 규칙 |
 |------|------|
-| local | 무인 실행을 열지 않는다 — 적용된 "무인 로컬 실행 허용" 카드만 예외(D-024). 이 카드는 D-009 의 의도적 예외(2026-10-15 사용자 확인)로 **격리 보장이 아니다**. 아니면 `skipped(no_isolated_executor)` + 알림. **착수 카드로 시작한 위임의 후보 검사도 같은 조건**을 검사 직전에 본다(없으면 `held` · `admission:no_isolated_executor` + 알림, 입장은 안 막음, #145) |
+| local | 무인 실행을 열지 않는다 — 적용된 "무인 로컬 실행 허용" 카드만 예외(D-024). 이 카드는 D-009 의 의도적 예외(2026-10-15 사용자 확인)로 **격리 보장이 아니다**. 아니면 자동 검사 wake `skipped(no_isolated_executor)`, 자동 집기→autoStart 위임 wake `done`(outcome `held:hold`)·run `held`(`admission:no_isolated_executor`)·`delegate.held` 알림. 둘 다 코드·모델을 실행하지 않고 알리며, 위임은 조건이 풀리면 다시 집는다. **착수 카드로 시작한 위임의 후보 검사도 같은 조건**을 검사 직전에 본다(없으면 `held` · `admission:no_isolated_executor` + 알림, 입장은 안 막음, #145) |
 | docker | `.git` 울타리(`seal.ts`: 넘기기 전 gitdir 한 줄 파일만, 끝난 뒤 그대로인지 — `.git` 이 아예 없는 빈 작업공간은 두뇌만 받고 끝난 뒤 새로 생겼으면 불신). 이름 붙인 컨테이너를 끝나면 지움. 엔진은 늘 `--context`(없으면 default, 원격 엔진 context 는 HOLD — 이름 있는 파이프는 `\\.\pipe` 만 이 PC). 검사는 늘 `--network none`, 두뇌만 `brainNetwork: bridge` 를 켤 수 있음(모델 키 이름만 `-e`, 목록·검진·감사에 보임). hermes 지시 파일은 그 파일만 든 폴더를 `/orbit-q` 로 읽기 전용. context 엔진 확인은 `CheckWrap.prepare`(비동기, 감싸개를 고른 트랜잭션 밖, #59) |
 | ssh | 세션(`ssh.ts`): 원격 base 확인 → 원격 worktree → 지시 파일 stdin(새 0700 폴더 안 `dd`) → 두뇌 → 패치 받아 후보 index 로 → 원격 정리. 앞머리는 늘 BatchMode·`ForwardAgent=no`·`ForwardX11=no`·`ClearAllForwardings=yes`. 무인 실행을 열지 않는다 |
 

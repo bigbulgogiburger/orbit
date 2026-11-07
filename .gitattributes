@@ -1,4 +1,6 @@
 docs/data-boundary/** text eol=lf
+# npm은 설치 때 bin shebang의 CR을 지운다 — 묶음과 설치본 바이트가 같도록 어느 체크아웃에서도 LF로 꺼낸다(UAT40 R03, ORB-150).
+bin/** text eol=lf
 # 화면 원본·빌드 결과는 어느 체크아웃에서도 LF — vite 가 ui/public·index.html 을 그대로 web/ 로 옮기고, 빌드 도장 시험이 LF 를 전제한다(autocrlf CRLF 면 \r\r\n). 글꼴 등 바이너리는 text=auto 가 건드리지 않는다
 ui/index.html text eol=lf
 ui/public/** text=auto eol=lf

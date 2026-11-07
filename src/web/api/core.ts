@@ -20,6 +20,7 @@ import { type Handler, route } from "../router.ts";
 import { attentionAsync } from "../attention.ts";
 import { cardStateOff } from "../offload.ts";
 import { VERSION } from "../../version.ts";
+import { loadAgents } from "../../runner/agents.ts";
 
 
 /** 목록 개수 — 없으면 기본값, 숫자가 아니면 거절. */
@@ -132,7 +133,12 @@ const asAgentManager = (h: Handler): Handler => (c) => {
 route("GET", "/api/agents/:id", ({ app, params, person }) => {
   const agent = getAgent(app, params.id as string);
   const canManageLook = agent.projectId === null ? person.role === "owner" : canManageProject(app, person.id, agent.projectId);
-  return { agent, canManageLook, runs: listRuns(app, { agentId: agent.id, limit: 30 }) };
+  let reviewBrainKnown: boolean | null = null;
+  if (agent.reviewBrain !== null) { // GUARD:orb154-presence-empty
+    try { reviewBrainKnown = loadAgents(app.home).byName.has(agent.reviewBrain); } // GUARD:orb154-presence
+    catch { reviewBrainKnown = false; } // GUARD:orb154-presence-error
+  }
+  return { agent, reviewBrainKnown, canManageLook, runs: listRuns(app, { agentId: agent.id, limit: 30 }) };
 });
 route("POST", "/api/agents/:id/look/suggest", asAgentManager(({ app, params, body }) => suggestOrbLook(app, params.id as string, body)));
 route("PUT", "/api/agents/:id/look", asAgentManager(({ app, params, body, actor }) => {

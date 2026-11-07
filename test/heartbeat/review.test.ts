@@ -27,8 +27,7 @@ registerAdmission("review-tx-probe", (app, r) => {
 });
 
 test("reject: 자동 리뷰는 입장 검사(review)를 거친다 — 예산이 막으면 리뷰하지 않고 이유를 남기며, 검사 영수증·카드는 그대로 — 풀리면 리뷰가 돈다", async () => {
-  const w = world({ agent: { reviewBrain: "fake" } });
-  writeAgents(w.home, "clean");
+  const w = world({ agent: { reviewBrain: "fake" }, reviewProfile: (home) => writeAgents(home, "clean") });
   unattendedCard(w);
   await reconcile(w.app);
 
@@ -53,8 +52,7 @@ test("reject: 자동 리뷰는 입장 검사(review)를 거친다 — 예산이 
 });
 
 test("reject: 자동 리뷰는 run(kind review) 하나로 예산 원장에 잡힌다 — runs/day 한도 1 이면 다음 변경의 리뷰는 막히고 리뷰 run 이 늘지 않는다(Codex r1)", async () => {
-  const w = world({ agent: { reviewBrain: "fake" } });
-  writeAgents(w.home, "clean");
+  const w = world({ agent: { reviewBrain: "fake" }, reviewProfile: (home) => writeAgents(home, "clean") });
   unattendedCard(w);
   await reconcile(w.app);
   deleteBudget(w.app, w.budgetId, "test");
@@ -77,8 +75,7 @@ test("reject: 자동 리뷰는 run(kind review) 하나로 예산 원장에 잡�
 });
 
 test("reject: 리뷰 입장 검사와 리뷰 run 만들기는 한 덩어리(BEGIN IMMEDIATE) 안에서 한다 — 두 실행이 같은 runs 자리를 함께 차지하지 않게(Codex r2)", async () => {
-  const w = world({ agent: { reviewBrain: "fake" } });
-  writeAgents(w.home, "clean");
+  const w = world({ agent: { reviewBrain: "fake" }, reviewProfile: (home) => writeAgents(home, "clean") });
   unattendedCard(w);
   await reconcile(w.app);
   probe.inTx.length = 0;
@@ -88,8 +85,7 @@ test("reject: 리뷰 입장 검사와 리뷰 run 만들기는 한 덩어리(BEGI
 });
 
 test("reject: 에이전트를 부르지 않고 끝난 리뷰(not-run)는 run 을 held 로 닫아 runs 예산을 쓰지 않는다 — 한도 1 이어도 다음 진짜 리뷰는 돈다(Codex r2)", async () => {
-  const w = world({ agent: { reviewBrain: "fake" } });
-  writeAgents(w.home, "clean", { cli: "orbit-no-such-review-cli" });
+  const w = world({ agent: { reviewBrain: "fake" }, reviewProfile: (home) => writeAgents(home, "clean", { cli: "orbit-no-such-review-cli" }) });
   unattendedCard(w);
   await reconcile(w.app);
   deleteBudget(w.app, w.budgetId, "test");
@@ -109,8 +105,7 @@ test("reject: 에이전트를 부르지 않고 끝난 리뷰(not-run)는 run 을
 });
 
 test("reject: 리뷰 run 의 임대는 리뷰 에이전트의 제한 시간보다 길다 — 긴 리뷰 도중 회수되지 않게(Codex r2)", async () => {
-  const w = world({ agent: { reviewBrain: "fake" } });
-  writeAgents(w.home, "clean", { timeoutSec: 3000 });
+  const w = world({ agent: { reviewBrain: "fake" }, reviewProfile: (home) => writeAgents(home, "clean", { timeoutSec: 3000 }) });
   unattendedCard(w);
   await reconcile(w.app);
   const leases: number[] = [];
@@ -131,8 +126,7 @@ test("reject: 리뷰 run 의 임대는 리뷰 에이전트의 제한 시간보�
 
 test("reject: ORB-91 감시의 실패 리뷰는 실패 run·요약 이유·예산 한 줄을 남기고, 같은 변경을 무한 재시도하지 않는다", async () => {
   const c = clock();
-  const w = world({ now: c.now, agent: { reviewBrain: "fake" } });
-  writeAgents(w.home, "exit3");
+  const w = world({ now: c.now, agent: { reviewBrain: "fake" }, reviewProfile: (home) => writeAgents(home, "exit3") });
   unattendedCard(w);
   await reconcile(w.app);
   w.commit();

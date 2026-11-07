@@ -48,7 +48,7 @@ const SECRET_ASSIGNMENT = new RegExp([
   `(?:(?<=authorization["']?${SEP})[a-z][a-z0-9._~+-]*[^\\S\\r\\n]+${VALUE}|`,
   `${VALUE})`,
 ].join(""), "gim");
-export function safeLog(raw: string, secrets: string[]): string {
+export function safeLog(raw: string, secrets: string[], onMasked?: (text: string) => void): string {
   const mask = outputMasker(secrets);
   const edits: { value: string; replacement: string; start: number; end: number }[] = [];
   const plain = raw
@@ -75,6 +75,7 @@ export function safeLog(raw: string, secrets: string[]): string {
     if (!text.includes(value)) throw new OrbitError("HOLD", "비밀 가림 경계가 겹쳐 안전하게 읽지 못했어요");
     text = text.replaceAll(value, () => replacement);
   }
+  onMasked?.(text);
   return text
     .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, ""); // OBSERVE_REDACTION
 }
@@ -87,7 +88,7 @@ function checked(r: ArgvResult, cli: string): ArgvResult {
   return r;
 }
 const sshOptions = ["-T", "-o", "StrictHostKeyChecking=yes", "-o", "ForwardAgent=no", "-o", "ForwardX11=no", "-o", "ClearAllForwardings=yes", "-o", "ConnectTimeout=10", "-o", "ConnectionAttempts=1", "-o", "NumberOfPasswordPrompts=1", "-o", "PermitLocalCommand=no", "-o", "ControlMaster=no", "-o", "ControlPath=none", "-o", "UpdateHostKeys=no"];
-export async function sshRead(app: App, s: Source, words: string[], credentials: CredentialSnapshot, acceptedExit: number[] = [0], beforeLaunch?: () => void): Promise<string> {
+export async function sshRead(app: App, s: Source, words: string[], credentials: CredentialSnapshot, acceptedExit: number[] = [0], beforeLaunch?: () => void, onDisplay?: (text: string) => void): Promise<string> {
   if (s.connection.kind !== "ssh") return bad();
   if (!s.hostKey) throw new OrbitError("HOLD", "못 읽음 — 서버 지문을 먼저 확인하세요");
   const t = s.connection.target;
@@ -133,7 +134,14 @@ export async function sshRead(app: App, s: Source, words: string[], credentials:
     // systemctl status uses 3 for a stopped service; that is diagnostic data, not an unreadable source.
     checked(acceptedExit.includes(Number(r.exitCode)) ? { ...r, exitCode: 0 } : r, "ssh");
     const output = r.stdout + (r.stderr ? `\n${r.stderr}` : "");
-    return words[0] === "journalctl" ? maskJournal(output, s => safeLog(s, values)) : safeLog(output, values);
+    const display: string[] = [];
+    const mask = (text: string) => safeLog(text, values, onDisplay ? text => { display.push(text); } : undefined);
+    const canonical = words[0] === "journalctl" ? maskJournal(output, mask) : mask(output);
+    if (onDisplay) {
+      let index = 0;
+      onDisplay(words[0] === "journalctl" ? maskJournal(output, () => display[index++]!) : display[0]!);
+    }
+    return canonical;
   } finally {
     await pass?.close();
     await removePrivate(app, dir, s.projectId);
@@ -164,7 +172,7 @@ export function confirmHost(app: App, id: string, fingerprint: unknown, personId
   if (!s.pendingHost || fingerprint !== s.pendingHost.fingerprint) throw new OrbitError("CONFLICT", "화면에서 본 서버 지문과 다르다");
   s.hostKey = s.pendingHost; s.pendingHost = null; saveSource(app, s); return s;
 }
-export async function cloudRead(app: App, s: Source, credentials: CredentialSnapshot, o: { pattern?: string; start?: number; end?: number; token?: string } = {}, beforeLaunch?: () => void): Promise<{ events: { eventId: string; message: string; timestamp: number }[]; nextToken?: string }> {
+export async function cloudRead(app: App, s: Source, credentials: CredentialSnapshot, o: { pattern?: string; start?: number; end?: number; token?: string } = {}, beforeLaunch?: () => void, onDisplay?: (text: string) => void): Promise<{ events: { eventId: string; message: string; timestamp: number }[]; nextToken?: string }> {
   const c = s.connection;
   if (c.kind !== "cloudwatch") return bad();
   const env = childEnv(app.env);
@@ -186,9 +194,9 @@ export async function cloudRead(app: App, s: Source, credentials: CredentialSnap
   if (raw.started && loginFailed(raw.stderr)) throw c.auth.kind === "keys" ? new CliProblemError("keys", CLI_TEXT.keys) : ssoExpired(raw.stderr) ? new CliProblemError("sso", CLI_TEXT.sso) : envKeys ? new CliProblemError("keys", CLI_TEXT.envKeys) : new CliProblemError("login", CLI_TEXT.login("aws")); // GUARD:cli-login
   const r = checked(raw, "aws");
   // From here the CLI answered with exit 0 — credentials were accepted; any later failure is "ran" evidence.
-  try { return cloudEvents(r.stdout, values); } catch (e) { throw tagRun(e, "ran"); }
+  try { return cloudEvents(r.stdout, values, onDisplay); } catch (e) { throw tagRun(e, "ran"); }
 }
-function cloudEvents(stdout: string, values: string[]): { events: { eventId: string; message: string; timestamp: number }[]; nextToken?: string } {
+function cloudEvents(stdout: string, values: string[], onDisplay?: (text: string) => void): { events: { eventId: string; message: string; timestamp: number }[]; nextToken?: string } {
   let v: unknown;
   try { v = JSON.parse(stdout); } catch { throw new OrbitError("HOLD", "못 읽음 — CloudWatch 응답이 온전하지 않다"); }
   if (!v || typeof v !== "object" || !Array.isArray((v as { events?: unknown }).events)) throw new OrbitError("HOLD", "못 읽음 — CloudWatch events 가 없다");
@@ -197,7 +205,7 @@ function cloudEvents(stdout: string, values: string[]): { events: { eventId: str
   const events = data.events.map((e) => {
     const x = e as Record<string, unknown>;
     if (!x || typeof x.message !== "string" || typeof x.eventId !== "string" || !Number.isSafeInteger(x.timestamp) || Number(x.timestamp) < 0) return bad();
-    return { eventId: x.eventId, message: safeLog(x.message, values), timestamp: Number(x.timestamp) };
+    return { eventId: x.eventId, message: safeLog(x.message, values, onDisplay), timestamp: Number(x.timestamp) };
   });
   return { events, ...(data.nextToken ? { nextToken: data.nextToken as string } : {}) };
 }
@@ -209,7 +217,7 @@ export class TemplateReadError extends OrbitError {
   constructor(step: TemplateReadError["step"], message: string, code?: CliProblemCode) { super("HOLD", message); this.step = step; this.problem = code; }
 }
 /** The test and heartbeat deliberately share every invocation, parser and redaction check. */
-export async function templateRead(app: App, s: Source, tpl: Template, credentials: CredentialSnapshot, values: SlotValues, beforeLaunch?: () => void, progress?: { response: () => void; parsed: (events: ReturnType<typeof parseOutput>) => Promise<void> }): Promise<{ id: string; text: string; at: string }[]> {
+export async function templateRead(app: App, s: Source, tpl: Template, credentials: CredentialSnapshot, values: SlotValues, beforeLaunch?: () => void, progress?: { response: () => void; parsed: (events: ReturnType<typeof parseOutput>) => Promise<void> }, onDisplay?: (text: string) => void): Promise<{ id: string; text: string; at: string }[]> {
   if (s.connection.kind !== "cli-template" || CLOUD_CLI[s.connection.cloud] !== tpl.spec.cli) throw new OrbitError("HOLD", "명령 틀 원천 종류가 다르다");
   const spec = tpl.spec; requireTemplate(spec);
   const keyAuth = s.connection.auth.kind === "keys";
@@ -275,7 +283,7 @@ export async function templateRead(app: App, s: Source, tpl: Template, credentia
     // Credentials must never appear in ids, timestamps, parser errors or event metadata either.
     return events.map(e => {
       let text: string;
-      try { text = safeLog(e.text, credentials.values); }
+      try { text = safeLog(e.text, credentials.values, onDisplay); }
       catch { throw new TemplateReadError("sample", "가린 샘플을 안전하게 만들지 못했어요"); }
       if (credentials.values.some(v => v.length >= 4 && text.includes(v))) throw new TemplateReadError("sample", "가린 뒤에도 비밀 값이 남아 샘플을 보여 줄 수 없어요");
       return { id: createHash("sha256").update(e.id).digest("hex"), text, at: e.at || app.now().toISOString() };
