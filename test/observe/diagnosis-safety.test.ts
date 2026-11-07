@@ -18,7 +18,7 @@ import { addPerson, createProject } from "../../src/org/projects.ts";
 import { listRuns } from "../../src/org/runs.ts";
 import { getWork } from "../../src/org/work.ts";
 import { collect } from "../../src/observe/group.ts";
-import { diagnose } from "../../src/observe/operations.ts";
+import { diagnose, diagnosisPrompt } from "../../src/observe/operations.ts";
 import { addSource, saveSource } from "../../src/observe/store.ts";
 import { injectTool } from "../../src/observe/transport.ts";
 import { cleanup, memApp } from "../web/helpers.ts";
@@ -207,4 +207,94 @@ test("ORB117 later unavailable: preserve the earlier round's actual usage and co
     assert.equal(costOfRun(w.app, run.id)!.usageKnown, true);
     assert.deepEqual(w.admission(), { ok: true });
   } finally { registerAdapter(original); }
+});
+
+// ORB-148: 실제 claude-code 는 맞는 JSON 을 ```json 울타리로 감싸 보낸다(UAT40 U40-O07).
+// 답 전체가 울타리 한 덩어리면 받고, 설명글 속 JSON 은 꺼내지 않으며, 못 읽으면 이유를 말하는 고정 문구로 보류한다.
+const ORB148_NOT_JSON = "진단 두뇌의 답이 JSON 한 객체가 아니다 → 보류";
+const ORB148_GENERIC = "진단 답 또는 실행을 확인하지 못했다 → 보류";
+const ORB148_READ = '{"reads":[{"kind":"uptime"}],"summary":"first round","codeChange":false}';
+// 1라운드는 검사할 답, 읽기 결과("fake uptime")가 지시문에 실려 오면 2라운드는 끝내는 답 — 결과 전달을 표식 일치로 증명한다.
+async function orb148(reply: string, toolError?: Error) {
+  const w = await world();
+  w.source.hostKey = { key: "ssh-ed25519 ZmFrZQ==", fingerprint: "SHA256:fake" };
+  saveSource(w.app, w.source);
+  let reads = 0;
+  injectTool(w.app, async () => {
+    reads++;
+    if (toolError) throw toolError;
+    return { started: true, exitCode: 0, stdout: "fake uptime", stderr: "", timedOut: false, truncated: false, bytes: Buffer.from("fake uptime") };
+  });
+  const original = adapterOf("fake")!;
+  const prompts: string[] = [];
+  registerAdapter({ ...original, run: async (p, task, env) => {
+    prompts.push(task.prompt);
+    return original.run({ ...p, options: { ...p.options, reply, replies: { "fake uptime": '{"reads":[],"summary":"done"}' } } }, task, env);
+  } });
+  try {
+    const result = await diagnose(w.app, w.workId, w.source.id, "human");
+    return { w, result, reads, prompts, run: listRuns(w.app)[0]! };
+  } finally { registerAdapter(original); }
+}
+function assertRead(r: Awaited<ReturnType<typeof orb148>>) {
+  assert.equal(r.result.status, "succeeded");
+  assert.equal(r.reads, 1, "the fixed read actually ran once");
+  assert.equal(r.result.data.rounds.length, 1);
+  assert.equal((r.result.data.rounds[0]!.proposal as { kind: string }).kind, "uptime");
+  assert.match(r.result.data.rounds[0]!.result, /fake uptime/);
+  assert.equal(r.prompts.length, 2);
+  assert.match(r.prompts[1]!, /fake uptime/, "the read result reached the next round's prompt");
+  assert.equal(r.result.data.summary, "done");
+  assert.equal(r.run.status, "succeeded");
+  assert.equal(r.run.outcome, "diagnosed");
+}
+function assertHeld(r: Awaited<ReturnType<typeof orb148>>, summary: string) {
+  assert.equal(r.result.status, "skipped");
+  assert.equal(r.result.data.summary, summary);
+  assert.deepEqual(r.result.data.rounds, []);
+  assert.equal(r.run.status, "held");
+  assert.deepEqual(r.run.usage, { in: 120, out: 30, cacheRead: 0, cacheWrite: 0 }, "the called brain is still charged");
+  assert.equal(getWork(r.w.app, r.w.workId).checkoutRunId, null);
+}
+
+test("ORB-148 fenced json: whole ```json answer runs the fixed read and passes its result to the next round", async () => {
+  assertRead(await orb148("```json\n" + ORB148_READ + "\n```"));
+});
+
+test("ORB-148 bare fence: whole ``` answer without info string is read the same way", async () => {
+  assertRead(await orb148("```\n" + ORB148_READ + "\n```\n"));
+});
+
+test("ORB-148 bare json: unfenced JSON object still works", async () => {
+  assertRead(await orb148(`  ${ORB148_READ}\n`));
+});
+
+test("ORB-148 prose+json rejected: JSON inside explanation is not extracted, held with the cause and no raw text", async () => {
+  const r = await orb148("ORB148_RAW 다음을 읽겠습니다:\n```json\n" + ORB148_READ + "\n```");
+  assertHeld(r, ORB148_NOT_JSON);
+  assert.equal(r.reads, 0);
+  assert.equal(r.prompts.length, 1);
+  assert.doesNotMatch(JSON.stringify(r.result), /ORB148_RAW/);
+  assert.doesNotMatch(persisted(r.w.app), /ORB148_RAW/);
+});
+
+test("ORB-148 not an object rejected: array, null and plain text are held with the cause", async () => {
+  for (const reply of ['[{"reads":[]}]', "```json\nnull\n```", "진단 결과를 정리하면 uptime 을 보면 됩니다"]) {
+    const r = await orb148(reply);
+    assertHeld(r, ORB148_NOT_JSON);
+    assert.equal(r.reads, 0, reply);
+  }
+});
+
+test("ORB-148 generic: other non-Orbit errors keep the general hold message without the error text", async () => {
+  const r = await orb148(ORB148_READ, new Error("ORB148_TOOL_BOOM"));
+  assertHeld(r, ORB148_GENERIC);
+  assert.equal(r.reads, 1);
+  assert.doesNotMatch(JSON.stringify(r.result), /ORB148_TOOL_BOOM/);
+  assert.doesNotMatch(persisted(r.w.app), /ORB148_TOOL_BOOM/);
+});
+
+test("ORB-148 prompt: diagnosis prompt asks for JSON without code fences or explanation", async () => {
+  const w = await world();
+  assert.match(diagnosisPrompt({}, w.source, []), /코드 울타리·설명 없이 JSON 한 객체로만 답하라/);
 });
