@@ -11,6 +11,7 @@ import { addPerson, addRepo } from "../../src/org/projects.ts";
 import { createWork, getWork } from "../../src/org/work.ts";
 import { applyApproval, receiveApproval } from "../../src/approvals/approvals.ts";
 import { proposeDelegateStart } from "../../src/delegate/index.ts";
+import { requestUnattendedLocal } from "../../src/approvals/kinds.ts";
 import { listRuns } from "../../src/org/runs.ts";
 import { createBudget } from "../../src/budget/budget.ts";
 import { initRepo, projectFiles, tapScript, tmp } from "../runner/helpers.ts";
@@ -110,6 +111,11 @@ test("heartbeat tick(CLI): 적용된 착수 카드로 시작한 위임을 DB 를
     assert.ok(card.approval !== null, "착수 카드가 나오지 않았다");
     receiveApproval(app, { id: card.approval.id, answer: "approve", personId: owner.id, seenViewHash: card.approval.viewHash, channel: "web", identityVerified: true });
     applyApproval(app, card.approval.id, "test");
+    // D-024 (2026-11-07 변경, #145): a start-card delegation's candidate check runs only with an applied
+    // "unattended local execution" card (or an isolated executor) — without it the run is held (start-card-unattended.test.ts).
+    const local = requestUnattendedLocal(app, p.id, true, "test");
+    receiveApproval(app, { id: local.id, answer: "approve", personId: owner.id, seenViewHash: local.viewHash, channel: "web", identityVerified: true });
+    applyApproval(app, local.id, "test");
   } finally {
     app.db.close();
   }

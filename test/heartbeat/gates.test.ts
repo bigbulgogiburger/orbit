@@ -1,4 +1,4 @@
-// 하트비트 문 — ESTOP(파일 있음·깨짐·폴더 = 멈춤, 지우면 풀림, 사람 trigger 는 안 막음)과 무인 실행 조건(격리 장소 또는 "적용된" 허용 카드).
+// 하트비트 문 — ESTOP(파일 있음·깨짐·폴더 = 멈춤, 지우면 풀림, 사람 위임은 막음, 사람 검사·리뷰는 안 막음 — ORB-145)과 무인 실행 조건(격리 장소 또는 "적용된" 허용 카드).
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -28,7 +28,10 @@ test("ESTOP: 파일이 있으면 자동(auto) 일은 ESTOP 으로 막히고 사�
   for (const kind of ["watch", "delegate", "routine", "review"] as const) {
     const a = admit(w.app, req(w.project.id, "auto", kind));
     assert.equal(a.ok === false && a.code, "ESTOP", kind);
-    assert.deepEqual(admit(w.app, req(w.project.id, "human", kind)), { ok: true }, `사람이 누른 ${kind} 이 ESTOP 에 막혔다`);
+    // 사람이 시작한 위임은 ESTOP 에 막힌다(ORB-145 결정 1 — 범위 정정). 사람이 누른 검사·루틴·리뷰는 그대로 통과.
+    const h = admit(w.app, req(w.project.id, "human", kind));
+    if (kind === "delegate") assert.equal(h.ok === false && h.code, "ESTOP", "사람이 시작한 위임이 ESTOP 을 지나갔다");
+    else assert.deepEqual(h, { ok: true }, `사람이 누른 ${kind} 이 ESTOP 에 막혔다`);
   }
   setEstop(w.app, { on: false, by: "person:test" });
   assert.equal(estopState(w.home).on, false);
@@ -150,4 +153,103 @@ test("reject: 격리 실행 장소(docker)는 검사만 감싼다 — 무인 위
   unattendedCard(w);
   assert.deepEqual(as("delegate", "here"), { ok: true }, "허용 카드를 적용했는데 위임이 막혔다");
   assert.deepEqual(as("routine", null), { ok: true }, "허용 카드를 적용했는데 루틴이 막혔다");
+});
+
+// ── ORB-145: 사람이 시작한 위임에도 ESTOP, 착수 카드 위임의 후보 검사 직전(stage check)에 무인 실행 조건 ──
+const human = (projectId: string | null, stage: "start" | "check" | undefined, startCard: boolean | undefined, brain: string | null = null): AdmissionRequest => ({
+  ...req(projectId, "human", "delegate"),
+  brain,
+  ...(stage === undefined ? {} : { stage }),
+  ...(startCard === undefined ? {} : { startCard }),
+});
+
+test("ORB-145 ESTOP: 사람 위임 입장(stage start)·검사 직전(stage check) 모두 ESTOP 으로 막힌다", () => {
+  const w = world();
+  unattendedCard(w);
+  for (const [stage, card] of [[undefined, undefined], ["start", true], ["start", false], ["check", true], ["check", false]] as const) {
+    assert.deepEqual(admit(w.app, human(w.project.id, stage, card)), { ok: true }, `ESTOP 없이 막혔다(${stage}/${card})`);
+  }
+  setEstop(w.app, { on: true, by: "person:test" });
+  for (const [stage, card] of [[undefined, undefined], ["start", true], ["start", false], ["check", true], ["check", false]] as const) {
+    const a = admit(w.app, human(w.project.id, stage, card));
+    assert.equal(a.ok === false && a.code, "ESTOP", `사람 위임(${stage}/${card})이 ESTOP 을 지나갔다`);
+    assert.match(a.ok === false ? a.reason : "", /사람이 시작한 위임도/);
+  }
+  // 자동 일의 이유 문구는 그대로다.
+  const auto = admit(w.app, req(w.project.id, "auto", "delegate"));
+  assert.equal(auto.ok === false && auto.reason, "모두 멈춤(ESTOP) 중 — 새 자동 실행을 시작하지 않는다");
+  // 깨진 ESTOP 은 사람 위임에도 문제 문구로 막는다(fail-closed).
+  writeFileSync(estopPath(w.home), "not json");
+  const broken = admit(w.app, human(w.project.id, "check", true));
+  assert.equal(broken.ok === false && broken.code, "ESTOP");
+  setEstop(w.app, { on: false, by: "person:test" });
+  assert.deepEqual(admit(w.app, human(w.project.id, "check", true)), { ok: true }, "ESTOP 을 풀었는데 막혔다");
+});
+
+test("ORB-145 reject 경계: ESTOP 중에도 사람 watch·review 는 통과한다", () => {
+  const w = world();
+  setEstop(w.app, { on: true, by: "person:test" });
+  for (const kind of ["watch", "review"] as const) {
+    assert.deepEqual(admit(w.app, req(w.project.id, "human", kind)), { ok: true }, `사람이 누른 ${kind} 이 ESTOP 에 막혔다`);
+    // 단계·착수 카드 표시가 잘못 붙어 와도 위임이 아니면 ESTOP 범위를 넓히지 않는다.
+    assert.deepEqual(admit(w.app, { ...req(w.project.id, "human", kind), stage: "check", startCard: true }), { ok: true }, `${kind} 에 붙은 stage 가 ESTOP 을 걸었다`);
+    const a = admit(w.app, req(w.project.id, "auto", kind));
+    assert.equal(a.ok === false && a.code, "ESTOP", `자동 ${kind} 이 ESTOP 을 지나갔다`);
+  }
+});
+
+test("ORB-145 무인 조건: 착수 카드 위임의 검사 단계는 격리도 허용 카드도 없으면 no_isolated_executor", () => {
+  const w = world();
+  saveBrain(w.app, { name: "here", kind: "fake" }, "test");
+  for (const brain of [null, "here"]) {
+    const a = admit(w.app, human(w.project.id, "check", true, brain));
+    assert.equal(a.ok === false && a.code, "no_isolated_executor", `착수 카드 위임이 무인 조건 없이 후보 검사로 갔다(두뇌 ${brain})`);
+    assert.match(a.ok === false ? a.reason : "", /격리 실행 장소도/);
+  }
+  const none = admit(w.app, human(null, "check", true));
+  assert.equal(none.ok === false && none.code, "no_isolated_executor", "프로젝트 없는 착수 카드 검사가 열렸다");
+  const missing = admit(w.app, human("prj-no-such", "check", true));
+  assert.equal(missing.ok === false && missing.code, "no_isolated_executor", "없는 프로젝트의 착수 카드 검사가 열렸다");
+});
+
+test("ORB-145 무인 조건: 착수 카드 위임의 입장(stage start)·직접 맡김(startCard 없음) 검사 단계는 무인 조건에 막히지 않는다", () => {
+  const w = world();
+  saveBrain(w.app, { name: "here", kind: "fake" }, "test");
+  assert.equal(unattendedOf(w.app, w.project.id).ok, false, "전제: 무인 조건이 없는 프로젝트");
+  assert.deepEqual(admit(w.app, human(w.project.id, "start", true, "here")), { ok: true }, "착수 카드 위임의 입장(두뇌 실행)을 무인 조건으로 막았다");
+  assert.deepEqual(admit(w.app, human(w.project.id, undefined, true, "here")), { ok: true }, "단계 없는(입장) 착수 카드 위임을 막았다");
+  assert.deepEqual(admit(w.app, human(w.project.id, "check", false, "here")), { ok: true }, "직접 맡긴 위임의 검사 단계를 무인 조건으로 막았다(결정 범위 밖)");
+  assert.deepEqual(admit(w.app, human(w.project.id, "check", undefined, "here")), { ok: true }, "착수 카드 표시 없는 검사 단계를 막았다");
+  // 자동 위임은 단계와 상관없이 기존대로 막힌다.
+  for (const stage of [undefined, "start", "check"] as const) {
+    const a = admit(w.app, { ...req(w.project.id, "auto", "delegate"), brain: "here", ...(stage === undefined ? {} : { stage }) });
+    assert.equal(a.ok === false && a.code, "no_isolated_executor", `자동 위임(${stage})이 무인 조건 없이 열렸다`);
+  }
+});
+
+test("ORB-145 무인 조건: 적용된 허용 카드 또는 격리 장소(두뇌는 local)면 착수 카드 검사 단계가 열린다 — 접수만 된 카드·보관 프로젝트는 막힘", () => {
+  // 허용 카드: 접수만 → 막힘, 적용 → 열림.
+  const w = world();
+  const id = unattendedCard(w, false);
+  const a = admit(w.app, human(w.project.id, "check", true));
+  assert.equal(a.ok === false && a.code, "no_isolated_executor", "접수만 된 허용 카드로 착수 카드 검사가 열렸다");
+  applyApproval(w.app, id, "test");
+  assert.deepEqual(admit(w.app, human(w.project.id, "check", true)), { ok: true }, "적용된 허용 카드인데 착수 카드 검사가 막혔다");
+  updateProject(w.app, w.project.id, { archived: true }, "test");
+  const ar = admit(w.app, human(w.project.id, "check", true));
+  assert.equal(ar.ok === false && ar.code, "no_isolated_executor", "보관 프로젝트에서 착수 카드 검사가 열렸다");
+
+  // 격리 장소: 두뇌가 이 PC(local)에서 돌아도 착수 카드 검사는 열린다 — 두뇌 실행은 사람이 승인했고 검사는 프로젝트 장소가 감싼다.
+  const v = world();
+  v.app.db.exec("CREATE TABLE exec_locations (id TEXT PRIMARY KEY, kind TEXT, name TEXT, config TEXT, isolated INTEGER)");
+  v.app.db.prepare("INSERT INTO exec_locations VALUES ('loc-1', 'docker', 'box', '{}', 1)").run();
+  v.app.db.prepare("UPDATE projects SET exec_location = 'box' WHERE id = ?").run(v.project.id);
+  saveBrain(v.app, { name: "here", kind: "fake" }, "test");
+  assert.deepEqual(admit(v.app, human(v.project.id, "check", true, "here")), { ok: true }, "격리 장소인데 두뇌가 local 이라고 착수 카드 검사를 막았다");
+  // 같은 조건의 자동 위임은 두뇌도 격리여야 한다(기존 규칙 그대로).
+  const auto = admit(v.app, { ...req(v.project.id, "auto", "delegate"), brain: "here", stage: "check" });
+  assert.equal(auto.ok === false && auto.code, "no_isolated_executor", "자동 위임의 두뇌 격리 요구가 사라졌다");
+  updateProject(v.app, v.project.id, { archived: true }, "test");
+  const va = admit(v.app, human(v.project.id, "check", true, "here"));
+  assert.equal(va.ok === false && va.code, "no_isolated_executor", "보관 프로젝트의 격리 장소로 착수 카드 검사가 열렸다");
 });

@@ -30,6 +30,13 @@ export const START_OPTIONS: readonly ApprovalOption[] = [
   { answer: "hold", label: "보류", effect: "보류로만 기록합니다. 시작하지 않습니다." },
 ];
 
+// 카드 본문의 고지(ORB-145) — 정적 문구다. 프로젝트 장소를 여기서 읽지 않는다(장소가 바뀔 때마다 카드 해시가 바뀌지 않게).
+// 착수 카드는 두뇌 실행 승인이지 모델이 쓴 코드를 이 PC 에서 돌리라는 승인이 아니다 — 후보 검사는 검사 직전에 무인 실행 조건을 본다.
+export const CHECK_CONDITION_NOTE = "격리 실행 장소가 있으면 그 안에서, 적용된 무인 로컬 실행 허용 카드가 있으면 이 PC 에서 검사합니다. 둘 다 없으면 후보를 검사하지 않고 보류한 뒤 알립니다(no_isolated_executor).";
+export const ESTOP_CARD_NOTE = "모두 멈춤(ESTOP)이 켜지면 이 위임은 시작하지 않고, 이미 돌고 있으면 후보 검사 전에 멈춥니다.";
+/** ESTOP 중이라 적용된 착수 줄을 집지 않고 기다릴 때 대기열 줄 result 에 남기는 고정 문구(화면이 이 값을 보고 안내를 바꾼다). */
+export const ESTOP_WAIT = "ESTOP 중 대기 — 모두 멈춤을 풀면 다음 틱에 시작";
+
 /** 지금 상태의 착수 스냅샷. 일감이 할 일이 아니거나 담당·저장소·두뇌를 정할 수 없으면 던진다. */
 export function snapshotFor(app: App, workItemId: string, agentId?: string | null): { snap: StartSnapshot; work: WorkItem; agent: Agent; repo: RepoChoice } {
   const work = getWork(app, workItemId);
@@ -139,6 +146,8 @@ export function proposeDelegateStart(app: App, o: { workItemId: string; agentId?
     "",
     "시작하면 두뇌가 후보 작업공간(worktree)에서 파일을 고치고, Orbit 이 후보를 커밋해 검사·리뷰·결정 카드를 만듭니다. 머지는 하지 않습니다.",
     `${SANDBOX_NOTE}.`,
+    `후보 검사: ${CHECK_CONDITION_NOTE}`,
+    ESTOP_CARD_NOTE,
     "카드를 낸 뒤 일감·담당·두뇌 프로필·기본 브랜치가 바뀌면 이 카드는 낡아 적용되지 않습니다.",
   ].join("\n");
   const payload = { ...snap } as Record<string, unknown>;
@@ -253,12 +262,29 @@ export function startQueued(app: App): { started: string[]; skipped: { approvalI
   ensureRuns(app);
   const out: { started: string[]; skipped: { approvalId: string; reason: string }[]; waiting: string[] } = { started: [], skipped: [], waiting: [] };
   recoverStaleClaims(app);
-  const rows = all<{ approval_id: string }>(app.db, "SELECT approval_id FROM delegate_queue WHERE claimed_at IS NULL ORDER BY at LIMIT 20");
   // 비상 정지(ESTOP) 중에는 적용된 착수도 시작하지 않는다 — 줄은 집지 않고 남겨 둔다(풀면 다음 틱에 낡음을 다시 보고 시작).
+  // 기다리는 이유는 줄의 result 에 한 번만 남기고, 처음 남길 때만 감사·알림 1건(틱이 반복돼도 늘지 않는다, ORB-145 R9).
   if (estopOn(app.home)) {
-    out.waiting.push(...rows.map((r) => r.approval_id));
+    // 이미 기록한 앞줄이 뒤의 미기록 줄을 가리지 않게 한다. 틱당 최대 20줄씩 결국 모두 기록한다.
+    const rows = all<{ approval_id: string }>(app.db, "SELECT approval_id FROM delegate_queue WHERE claimed_at IS NULL ORDER BY CASE WHEN result = ? THEN 1 ELSE 0 END, at LIMIT 20", ESTOP_WAIT);
+    for (const { approval_id: id } of rows) {
+      out.waiting.push(id);
+      const marked = run(app.db, "UPDATE delegate_queue SET result = ? WHERE approval_id = ? AND claimed_at IS NULL AND (result IS NULL OR result <> ?)", ESTOP_WAIT, id, ESTOP_WAIT) === 1;
+      if (!marked) continue;
+      audit(app, "system", "delegate.queue.estop", id, { reason: ESTOP_WAIT });
+      try {
+        const a = getApproval(app, id);
+        const workItemId = a.payload.workItemId;
+        notify(app, { projectId: a.projectId, kind: "delegate.held", severity: "warn", title: "모두 멈춤(ESTOP) 중이라 위임 착수를 기다린다", body: `적용된 착수 카드를 시작하지 않고 기다린다 — ${ESTOP_WAIT}`, ref: typeof workItemId === "string" ? `#/work/${workItemId}` : null, dedupeKey: `delegate-queue-estop:${id}` });
+      } catch {
+        /* 알림 실패는 결과를 바꾸지 않는다 */
+      }
+    }
     return out;
   }
+  // 시작 조회 상한 밖의 줄도 즉시 지운다 — 앞줄이 바쁜 프로젝트를 기다려도 ESTOP 이유가 남지 않게 한다.
+  run(app.db, "UPDATE delegate_queue SET result = NULL WHERE claimed_at IS NULL AND result = ?", ESTOP_WAIT);
+  const rows = all<{ approval_id: string }>(app.db, "SELECT approval_id FROM delegate_queue WHERE claimed_at IS NULL ORDER BY at LIMIT 20");
   for (const { approval_id: id } of rows) {
     // 프로젝트당 동시 1 run(하트비트 잠금과 같은 규칙) — 그 프로젝트에 도는 run 이 있으면 이번 틱에는 집지 않고 기다린다.
     const pid = one<{ project_id: string | null }>(app.db, "SELECT project_id FROM approvals WHERE id = ?", id)?.project_id ?? null;

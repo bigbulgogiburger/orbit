@@ -135,7 +135,7 @@ export type DelegateInput = {
   agentId?: string | null;
   actor: string;
   reason?: string | null;
-  /** 사람이 버튼·명령으로 시킨 일(human)인지 하트비트가 스스로 시작한 일(auto)인지 — 무인 실행 조건·ESTOP 은 auto 에만 걸린다. */
+  /** 사람이 버튼·명령으로 시킨 일(human)인지 하트비트가 스스로 시작한 일(auto)인지 — 무인 실행 조건은 auto(와 착수 카드 위임의 후보 검사 직전)에, ESTOP 은 모든 위임에 걸린다. */
   trigger: "human" | "auto";
   /** 착수 카드의 스냅샷 base(없으면 지금 기본 브랜치 커밋). */
   baseCommit?: string;
@@ -200,10 +200,12 @@ export function beginDelegate(app: App, i: DelegateInput): Started {
   const ext = externalHeadOf(app, { repoRoot: repo.root, commit: base, tree: treeOf(repo.path, base) });
   if (ext !== null) throw new OrbitError("HOLD", `base 가 바깥 변경 ${ext.display} 의 코드다 — 위임은 바깥 코드 위에서 돌지 않는다(머지됐으면 그 바깥 변경을 '다시 읽기' 하세요)`);
   const branch = `orbit/${w0.id}`;
+  // 착수 카드로 시작한 위임인가 — 카드 id 하나가 원천이다(검사 직전 무인 실행 조건을 본다, ORB-145).
+  const startCard = typeof i.approvalId === "string" && i.approvalId !== "";
   const started = tx(app.db, (): { run: Run; hold: string | null } => {
     const w = getWork(app, w0.id);
     if (w.status !== "todo" || w.checkoutRunId !== null) throw new OrbitError("CONFLICT", `할 일(todo)이 아니거나 이미 집혔다(${w.status})`);
-    const adm = admit(app, { kind: "delegate", trigger: i.trigger, agentId: agent.id, projectId: w.projectId, workItemId: w.id, brain: agent.brain });
+    const adm = admit(app, { kind: "delegate", trigger: i.trigger, stage: "start", startCard, agentId: agent.id, projectId: w.projectId, workItemId: w.id, brain: agent.brain });
     // 덩어리 밖에서 정한 것(본 version·담당·두뇌·저장소)이 덩어리 안에서도 그대로인지 — 그 사이 다른 프로세스·입장 검사가 고쳤으면
     // 본 것과 다른 일을 맡기지 않는다(거절, run 을 남기지 않는다).
     const v = getWork(app, w0.id).version;
@@ -228,7 +230,7 @@ export function beginDelegate(app: App, i: DelegateInput): Started {
   const runId = started.run.id;
   // 끝(done)은 거절되지 않는다 — 기록하다 실패해도(DB 가 닫힘 등) 데몬에 처리 안 된 거절이 남지 않게 마지막 모습만 돌려준다.
   const signal = AbortSignal.any([ctrl.signal, shutdownSignal(app)]);
-  const done = runForApp(app, () => flow(app, { runId, workId: w0.id, agent, repo, base, branch, actor: i.actor, trigger: i.trigger, signal }))
+  const done = runForApp(app, () => flow(app, { runId, workId: w0.id, agent, repo, base, branch, actor: i.actor, trigger: i.trigger, startCard, signal }))
     .catch((e: unknown): DelegateOutcome => {
       try {
         return outcomeOf(app, runId);
@@ -267,7 +269,7 @@ export async function cancelDelegate(app: App, runId: string, actor: string, wai
 
 // ── 실행(비동기) ──
 
-type FlowCtx = { runId: string; workId: string; agent: Agent; repo: RepoChoice; base: string; branch: string; actor: string; trigger: "human" | "auto"; signal: AbortSignal };
+type FlowCtx = { runId: string; workId: string; agent: Agent; repo: RepoChoice; base: string; branch: string; actor: string; trigger: "human" | "auto"; /** 적용된 착수 카드로 시작했는가(approvalId 있음) — 검사 직전 무인 실행 조건을 본다(ORB-145). */ startCard: boolean; signal: AbortSignal };
 
 /** 두뇌 결과가 HOLD 일 때 일감을 어디로 — 다시 해 볼 만한 일시 실패는 할 일, 그 밖은 막힘(사람이 봐야 함). */
 const TEMPORARY = new Set(["timeout", "inactivity", "crash", "unavailable"]);
@@ -279,6 +281,7 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
   let rvSpend: ReviewSpend | null = null;
   let wt: string | null = null;
   let added = false;
+  let checkHold: { code: string; reason: string } | undefined;
   const noHooks = mkdtempSync(join(tmpdir(), "orbit-nohooks-"));
   const hooks = [`core.hooksPath=${noHooks}`];
   const refs: RunRefs = {};
@@ -306,6 +309,10 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     return outcomeOf(app, c.runId);
   };
   const cancelled = (where: string): DelegateOutcome => finish("cancelled", "cancelled", "todo", { summary: `사람이 멈췄다(${where})` });
+  const admissionHeld = (a: { code: string; reason: string }): DelegateOutcome => {
+    const summary = c.trigger === "auto" ? "검사 직전 무인 실행 조건이 바뀌어 후보를 검사하지 않았다" : "검사 직전 입장 검사(ESTOP·무인 실행 조건 등)에 막혀 후보를 검사하지 않았다 — 후보 브랜치는 남아 있다";
+    return finish("held", `admission:${a.code}`, "blocked", { summary, error: `${a.code}: ${a.reason}` });
+  };
 
   try {
     // 3. 두뇌 검진 — 통과(pass·warn)가 아니면 시작하지 않는다.
@@ -387,21 +394,21 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     // 검사 — 후보 커밋을 base 정책으로. 영수증이 판정의 증거다. 프로젝트 실행 장소가 docker 면 컨테이너 안에서 돈다(ORB-33) —
     // 무인 위임은 이 격리를 믿고 입장했으므로(heartbeat gates "unattended") 감싸개를 못 읽으면 이 PC 에서 검사하지 않고 멈춘다.
     // 무인 위임은 입장 조건을 검사 직전에 다시 본다 — 도는 사이 프로젝트 장소가 local 로 바뀌었으면 허용 카드 없이 이 PC 에서 검사하게 된다(4단 리뷰 r2).
+    // 사람 위임도 검사 직전에 다시 묻는다(ORB-145) — ESTOP 이 켜졌으면 멈추고, 착수 카드 위임은 무인 실행 조건(격리 장소 또는 적용된 허용 카드)을 본다.
     // 다시 본 조건과 감싸개는 한 덩어리(BEGIN IMMEDIATE)에서 읽는다 — 그 사이 다른 연결(CLI 등)이 장소를 바꿔 넣지 못한다(4단 리뷰 r3).
-    // 감싸개는 고른 순간의 장소 설정으로 만들어지므로, 덩어리가 끝난 뒤 장소가 바뀌어도 이 검사는 입장한 그 장소에서 돈다.
-    let pick: { ok: true; wrap: ReturnType<typeof checkWrapperFor> } | { ok: false; code: string; reason: string };
+    // 감싸개는 고른 순간의 장소 설정으로 고정된다. 준비 중 장소가 바뀌면 현재 입장 조건을 그 감싸개에 쓸 수 없으므로 실행 직전에 막는다.
+    let pick: { ok: true; location: string; wrap: ReturnType<typeof checkWrapperFor> } | { ok: false; code: string; reason: string };
+    const admitCheck = () => admit(app, { kind: "delegate", trigger: c.trigger, stage: "check", startCard: c.startCard, agentId: c.agent.id, projectId: w.projectId, workItemId: w.id, brain: c.agent.brain, runId: c.runId }); // GUARD:check-admit
     try {
       pick = tx(app.db, () => {
-        if (c.trigger === "auto") {
-          const adm = admit(app, { kind: "delegate", trigger: "auto", agentId: c.agent.id, projectId: w.projectId, workItemId: w.id, brain: c.agent.brain, runId: c.runId });
-          if (!adm.ok) return { ok: false, code: adm.code, reason: adm.reason };
-        }
-        return { ok: true, wrap: checkWrapperFor(app, w.projectId) };
+        const adm = admitCheck();
+        if (!adm.ok) return { ok: false, code: adm.code, reason: adm.reason };
+        return { ok: true, location: getProject(app, w.projectId).execLocation, wrap: checkWrapperFor(app, w.projectId) };
       });
     } catch (e) {
       return finish("held", "check-refused", "blocked", { summary: "실행 장소를 확인하지 못해 후보를 검사하지 않았다", error: clean((e as Error).message ?? String(e), 300) });
     }
-    if (!pick.ok) return finish("held", `admission:${pick.code}`, "blocked", { summary: "검사 직전 무인 실행 조건이 바뀌어 후보를 검사하지 않았다", error: `${pick.code}: ${pick.reason}` });
+    if (!pick.ok) return admissionHeld(pick);
     // 장소를 지금 쓸 수 있는지(docker context 엔진 등)는 덩어리 밖에서 비동기로 본다 — 쓰기 잠금을 쥔 채 docker 를 기다리지 않게(#59).
     try {
       await pick.wrap?.prepare?.();
@@ -413,7 +420,19 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
       const e = externalHeadOf(app, h);
       return e === null ? null : { code: "EXTERNAL_HEAD" as const, message: `후보가 바깥 변경 ${e.display} 의 코드와 같다 — 위임 검사는 바깥 코드를 돌리지 않는다` };
     };
-    const chk = await runCheck({ repoDir: c.repo.path, home: app.home, env: app.env, head: commit, base: c.base, now: app.now, wrap: pick.wrap, admit: outside, readContext: (o) => readContextOff(app, o) });
+    const beforeLaunch = (): void => {
+      const adm = tx(app.db, () => {
+        const current = admitCheck(); // GUARD:check-launch-admit
+        const location = getProject(app, w.projectId).execLocation;
+        if (location !== pick.location) return { ok: false as const, code: "EXEC_LOCATION_CHANGED", reason: `검사 준비 중 프로젝트 실행 장소가 바뀌었다(${pick.location} → ${location}) — 고른 장소와 지금 조건이 달라 후보를 검사하지 않았다. 다시 맡기세요` };
+        return current;
+      });
+      if (!adm.ok) {
+        checkHold = adm;
+        throw new OrbitError("HOLD", `${adm.code}: ${adm.reason}`);
+      }
+    };
+    const chk = await runCheck({ repoDir: c.repo.path, home: app.home, env: app.env, head: commit, base: c.base, now: app.now, wrap: pick.wrap, admit: outside, readContext: (o) => readContextOff(app, o), beforeLaunch });
     audit(app, c.actor, "delegate.check", c.runId, { outcome: chk.kind });
     app.bus.emit("receipt", { projectId: w.projectId });
     if (chk.kind === "refused") return finish("held", "check-refused", "blocked", { summary: "후보를 검사하지 못했다", error: `${chk.code}: ${chk.message}` });
@@ -447,6 +466,7 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     // 9. 검토 대기. 진척 주장은 영수증·리뷰·카드 id 로만.
     return finish("succeeded", "candidate", "in_review", { summary: `후보 ${commit.slice(0, 12)} · 검사 ${chk.status.state}${refs.reviewIds ? " · 리뷰 있음" : ""} · 결정 카드 v${String(refs.cardVersion)}` });
   } catch (e) {
+    if (checkHold !== undefined) return admissionHeld(checkHold);
     if (c.signal.aborted) return cancelled("종료 처리");
     return finish("held", "error", "blocked", { summary: "위임 중 예상하지 못한 오류", error: (e as Error).message ?? String(e) });
   } finally {

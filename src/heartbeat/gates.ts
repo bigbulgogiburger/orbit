@@ -76,16 +76,26 @@ export function unattendedOf(app: App, projectId: string | null): Unattended {
   return { ok: false, isolated, allowLocal, reason: "격리 실행 장소도, 적용된 무인 로컬 실행 허용 카드도 없다 — 검사는 사람이 누르세요" };
 }
 
-// ESTOP — 자동 일과 관측·오브 제안을 막는다. 사람이 직접 누른 검사·위임의 기존 동작은 유지한다.
+// ESTOP — 자동 일, 위임(사람이 시작한 것도 — 새 시작과 진행 중 후보 검사 직전, ORB-145), 관측·오브 제안을 막는다.
+// 사람이 직접 누른 검사(watch)·리뷰(review)의 기존 동작은 유지한다.
 registerAdmission("estop", (app, r) => {
-  if (!r.skillDraft && r.trigger !== "auto" && r.kind !== "orb-look" && !r.kind.startsWith("observe")) return { ok: true };
+  if (!r.skillDraft && r.trigger !== "auto" && r.kind !== "delegate" && r.kind !== "orb-look" && !r.kind.startsWith("observe")) return { ok: true };
   const s = estopState(app.home);
   if (!s.on) return { ok: true };
-  return { ok: false, code: "ESTOP", reason: s.broken ? (s.problem ?? "ESTOP 파일을 읽지 못해 멈춘 것으로 본다") : "모두 멈춤(ESTOP) 중 — 새 자동 실행을 시작하지 않는다" };
+  if (s.broken) return { ok: false, code: "ESTOP", reason: s.problem ?? "ESTOP 파일을 읽지 못해 멈춘 것으로 본다" };
+  const humanDelegate = r.kind === "delegate" && r.trigger !== "auto";
+  return { ok: false, code: "ESTOP", reason: humanDelegate ? "모두 멈춤(ESTOP) 중 — 사람이 시작한 위임도 새로 시작하거나 후보 검사로 넘어가지 않는다" : "모두 멈춤(ESTOP) 중 — 새 자동 실행을 시작하지 않는다" };
 });
 
-// 무인 실행 조건 — 자동(auto)으로 시작하는 감시(검사)·위임·루틴(custom)에만 건다. 리뷰(저장소를 주지 않음)는 대상이 아니다.
+// 무인 실행 조건 — 자동(auto)으로 시작하는 감시(검사)·위임·루틴(custom)에 건다. 리뷰(저장소를 주지 않음)는 대상이 아니다.
+// 사람 위임은 착수 카드로 시작한 위임의 후보 검사 직전(stage check)에만 건다(ORB-145) — 착수 카드는 두뇌 실행 승인이지 모델이 쓴 코드를
+// 이 PC 에서 돌리라는 승인이 아니다. 두뇌는 이미 사람 승인으로 돌았으므로 두뇌 실행 장소의 격리는 요구하지 않는다(검사는 프로젝트 장소가 감싼다).
 registerAdmission("unattended", (app, r) => {
+  if (r.kind === "delegate" && r.trigger === "human") {
+    if (r.stage !== "check" || r.startCard !== true) return { ok: true }; // 입장·직접 맡김은 결정 범위 밖(R5)
+    const u = unattendedOf(app, r.projectId);
+    return u.ok ? { ok: true } : { ok: false, code: NO_ISOLATED, reason: u.reason };
+  }
   if ((r.trigger !== "auto" && r.kind !== "observe-diagnose") || !(r.kind === "watch" || r.kind === "delegate" || r.kind === "routine" || r.kind === "observe-diagnose")) return { ok: true };
   const u = unattendedOf(app, r.projectId);
   if (!u.ok) return { ok: false, code: NO_ISOLATED, reason: u.reason };
