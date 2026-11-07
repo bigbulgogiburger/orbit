@@ -244,6 +244,7 @@ export async function diagnose(app: App, workId: string, sourceId: string, trigg
           if (tpl && enabledTemplate(app, s.id).id !== tpl.id) throw new OrbitError("HOLD", "켜진 틀이 바뀌었다");
         };
         let output: string;
+        try { // 읽지 못한 읽기도 제안·이유를 자료로 남긴 뒤 그대로 보류한다(ORB-159) — 다음 라운드로 넘기지 않는다.
         switch (s.connection.kind) {
         case "ssh": {
           if (!Array.isArray(c)) return bad();
@@ -266,6 +267,11 @@ export async function diagnose(app: App, workId: string, sourceId: string, trigg
           break;
         }
         default: throw new OrbitError("HOLD", "모르는 원천 종류");
+        }
+        } catch (e) {
+          const why = e instanceof OrbitError ? e.message : "진단 답 또는 실행을 확인하지 못했다 → 보류";
+          d.data.rounds.push({ proposal: proposal.reads[i], result: `읽지 못한 읽기 ${JSON.stringify(proposal.reads[i]).slice(0, 300)} — ${why}`.slice(0, 4000) }); // GUARD:orb159-failed-round
+          throw e;
         }
         d.data.rounds.push({ proposal: proposal.reads[i], result: output.split(/\r?\n/).slice(0, 50).join("\n").slice(0, 4000) });
       }
