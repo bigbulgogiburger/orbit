@@ -33,7 +33,7 @@ const make = (state: ReviewState, extra: Partial<Omit<ReviewStatus, "state" | "l
   ...extra,
 });
 
-const newestFirst = (a: AiReview, b: AiReview): number => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.id < b.id ? 1 : -1);
+export const newestFirst = (a: AiReview, b: AiReview): number => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.id < b.id ? 1 : -1);
 
 /**
  * 같은 저장소의 리뷰 중 지금 값과 맞는(오래되지 않은) 것만 현재 근거로 쓴다.

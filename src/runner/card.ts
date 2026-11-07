@@ -1,12 +1,14 @@
 // 결정 카드 — 검사 영수증·AI 리뷰·신선도로 그때그때 만드는 한 장짜리 화면. 같은 정보가 늘 같은 순서로 나온다:
 // 해야 할 행동 → 대상·최신성 → 실패·미실행 → AI 지적 → 확인 범위·빈틈 → 결정 효력. 어느 호스트 서비스도 모른다.
 import { createHash } from "node:crypto";
+import { sameRepo } from "../contract/freshness.ts";
 import type { Current, DecisionTarget, StaleReason } from "../contract/types.ts";
-import { loadAgents, pickAgent } from "./agents.ts";
+import { loadAgents } from "./agents.ts";
 import { changeOf } from "./change.ts";
 import { type RepoContext, buildCurrent, resolvePolicyFor } from "./context.ts";
 import { reviewCurrent } from "./review.ts";
 import { loadResolutions, withResolutions } from "./resolutions.ts";
+import { chooseReviewProfile, otherProfileOpenFindings } from "./review-profile.ts";
 import { type ReviewState, liveReviewStatusOf } from "./review-status.ts";
 import { type StatusState, statusOf } from "./status.ts";
 import { loadReceipts, loadReviews } from "./store.ts";
@@ -69,15 +71,21 @@ export function assessCard(ctx: RepoContext, home: string, agentName?: string): 
   const checkedScope = checks.state === "PASS" && receipt !== undefined ? [...receipt.scope] : [];
 
   const reviews = loadReviews(ctx.store);
+  const changeReviews = reviews.reviews.filter((r) => r.changeId === changeId && sameRepo(r.subject.repo, ctx.repo)); // GUARD:orb149-change
+  const statusReviews = changeReviews.length > 0 ? changeReviews : reviews.reviews; // GUARD:orb149-own
   // 사람이 "고쳤음·수용" 으로 처리한 지적은 머지 게이트처럼 겹쳐 본다 — 게이트는 처리됐다는데 카드는 열려 있다고 하지 않게.
   const resolutions = loadResolutions(ctx.store);
   let aiView: CardView["ai"] = { state: "UNKNOWN", label: "[알 수 없음]", reviewId: null, total: 0, requiredOpen: 0, staleReason: null, reason: "에이전트 설정을 읽지 못해 AI 리뷰 상태를 알 수 없다", findings: [] };
+  let otherOpen: ReturnType<typeof otherProfileOpenFindings> = [];
   try {
-    const profile = pickAgent(loadAgents(home), agentName);
-    if (profile !== undefined) {
-      const cur = reviewCurrent(ctx, profile, ctx.diff);
+    const agents = loadAgents(home);
+    const choice = chooseReviewProfile(agents, agentName, changeReviews);
+    if (choice.profile !== undefined) {
+      const cur = reviewCurrent(ctx, choice.profile, ctx.diff); // GUARD:orb149-cur
       // 머지 게이트·CLI 와 같은 기준 — 맞는 리뷰 전부에 사람의 처리(고쳤음·수용)를 겹쳐 센다. 앞선 필수 지적을 깨끗한 새 리뷰가 가리지 못하고, 처리한 지적을 열림으로 세지 않는다.
-      const s = liveReviewStatusOf(withResolutions(reviews.reviews, resolutions.items), cur);
+      const resolved = withResolutions(changeReviews, resolutions.items);
+      otherOpen = otherProfileOpenFindings(agents, choice.name, resolved, cur);
+      const s = liveReviewStatusOf(withResolutions(statusReviews, resolutions.items), cur);
       aiView = {
         state: s.state,
         label: s.label,
@@ -131,6 +139,7 @@ export function assessCard(ctx: RepoContext, home: string, agentName?: string): 
     default:
       break;
   }
+  if (otherOpen.length > 0) gaps.push(`다른 리뷰 프로필(${[...new Set(otherOpen.map((f) => f.profile))].join(", ")})의 최신 리뷰에 열린 필수 지적 ${otherOpen.length}건 — 리뷰어를 바꿔도 가려지지 않는다`); // GUARD:orb149-other-gap
   if (invalidFiles.length > 0) gaps.push(`읽지 못한 기록 ${invalidFiles.length}건: ${invalidFiles.slice(0, 5).join(", ")}`);
 
   const recommend: CardView["recommend"] =
