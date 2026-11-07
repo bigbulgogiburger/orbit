@@ -14,12 +14,13 @@
 | 알림 창구(telegram·slack·webhook) | 환경변수 이름 | `secretEnv` 이름만(webhook 외 필수) | `src/gateway/store.ts:186` |
 | 트래커 env 방식(GitLab·Jira) | 환경변수 이름 | 이름만 | `src/tracker/` |
 | 트래커 token 방식(GitHub·GitLab·Jira) | OS 금고 | ref `tracker/<id>/token\|email` | `tracker/secrets.ts:11` |
-| 서버 관측 ssh·AWS 자격 | OS 금고 | ref `observe/<sourceId>/<field>`(password·key·passphrase·access-id·secret-key) | `observe/secrets.ts:6-8` |
+| 서버 관측 ssh·AWS 자격(명령 틀 포함) | OS 금고 | ref `observe/<sourceId>/<field>`(password·key·passphrase·access-id·secret-key·session-token) | `observe/secrets.ts` |
 | 두뇌·리뷰에 모델 API 키 | 이름 허락 | 프로필 `envAllow`(리뷰는 프로파일 `env`)의 이름 | `brains/env.ts` |
 | GitHub(gh 로그인) | gh 자체 저장소 | 없음 — token 방식은 gh 를 부르지 않는다 | `tracker/github*.ts` |
 
 - 비밀 넣기·바꾸기·지우기는 **전체 owner 만**. 트래커·관측 원천을 떼면 금고 항목도 지운다(실패는 감사·경고)
 - 설정 요청과 비밀 요청은 분리한다(관측). 작업마다 자격값을 한 번 읽어 인증과 가림에 같이 쓴다
+- 클라우드 CLI 틀 원천(ORB-143)은 한정 예외: `childEnv` 뒤 그 읽기 자식에만 CLI별 허용 목록 이름으로 금고 값을 대입하거나 CLI 로그인 설정 위치를 전달한다. `HOST_OR_ORBIT`·`forwardBlockReason`·`childEnv` 는 바꾸지 않는다. Azure·GCP 는 CLI 로그인만, 값은 제안·카드·DB·오류·화면에 남기지 않는다.
 
 ## 핵심 패턴
 

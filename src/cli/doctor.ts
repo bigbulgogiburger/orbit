@@ -11,6 +11,7 @@ import { listBrains, probeBrain } from "../brains/registry.ts";
 import { type BrainProfile, CODEX_WEAK_ISOLATION } from "../brains/types.ts";
 import { versionOf, which } from "../brains/stream.ts";
 import type { App } from "../core/app.ts";
+import { OrbitError } from "../core/errors.ts";
 import { runningDaemon } from "../daemon/client.ts";
 import { openApp } from "../daemon/daemon.ts";
 import { lastDoctor, listLocations } from "../exec/index.ts";
@@ -18,7 +19,7 @@ import { DEFAULT_TELEGRAM_API, listChannels } from "../gateway/store.ts";
 import { loadAgents, usesUnelevatedSandbox } from "../runner/agents.ts";
 import { childEnv } from "../runner/secrets.ts";
 import { runArgv } from "../runner/proc.ts";
-import { listSources } from "../observe/store.ts";
+import { cliStatusOf, listSources } from "../observe/store.ts";
 import { listTrackers } from "../tracker/tracker.ts";
 import { VERSION } from "../version.ts";
 import { EXIT, type Io, parseArgs } from "./common.ts";
@@ -170,9 +171,30 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
   }
   for (const s of sources) {
     const c = s.connection;
-    const to = c.kind === "ssh" ? `${"alias" in c.target ? `SSH 설정 별칭 ${c.target.alias}` : `${c.target.host}:${c.target.port}`} (사용자가 정한 곳만)` : `${c.region} 리전 logs (aws CLI, 사용자가 정한 곳만)`;
-    egress.push({ what: `관측 원천 ${s.name}`, to, when: c.kind === "ssh" ? "하트비트·연결 확인·진단, 바꾸기는 적용된 사람 카드가 있을 때 한 번" : "CloudWatch 로그 읽기·진단만 (배포·쓰기 없음)" });
+    let to: string; let when: string;
+    switch (c.kind) {
+      case "ssh":
+        to = `${"alias" in c.target ? `SSH 설정 별칭 ${c.target.alias}` : `${c.target.host}:${c.target.port}`} (사용자가 정한 곳만)`;
+        when = "하트비트·연결 확인·진단, 바꾸기는 적용된 사람 카드가 있을 때 한 번"; break;
+      case "cloudwatch":
+        to = `${c.region} 리전 logs (aws CLI, 사용자가 정한 곳만)`;
+        when = "CloudWatch 로그 읽기·진단만 (배포·쓰기 없음)"; break;
+      case "cli-template":
+        to = `${c.cloud} CLI 명령 틀 (켜진 틀만, 읽기만)`;
+        when = "적용 뒤 시험 읽기, 켜진 틀의 하트비트·진단만"; break;
+      default: throw new OrbitError("HOLD", "모르는 관측 원천 종류");
+    }
+    egress.push({ what: `관측 원천 ${s.name}`, to, when });
     add("관측", s.name, s.status === "unreadable" ? "warn" : "info", `${c.kind} · ${s.status}${s.problem ? ` · ${s.problem}` : ""}`);
+    // 관측 CLI(ORB-144): which()·versionOf() 가 아니라 실제 읽기와 같은 resolveExecutable 로 찾기만 — 실행·설치·로그인 확인 없음.
+    const cli = cliStatusOf(app, s, cenv);
+    if (cli === null) continue;
+    const login = cli.loginCommand === null ? "" : ` · 설치 뒤 로그인 ${cli.loginCommand}`;
+    if (cli.state === "missing") add("관측 CLI", s.name, "warn", `${cli.cli} 을 이 PC 에서 찾지 못했다 — 설치 안내 ${cli.installUrl}${login} (Orbit 은 설치·실행하지 않는다)`);
+    else if (cli.loginNeeded) add("관측 CLI", s.name, "warn", `${cli.cli} ${cli.state === "found" ? `찾음 (${cli.path})` : "확인 못 함"} · 마지막 읽기·시험이 로그인 실패 — ${cli.loginCommand}`);
+    else if (cli.keysRejected) add("관측 CLI", s.name, "warn", `${cli.cli} ${cli.state === "found" ? `찾음 (${cli.path})` : "확인 못 함"} · ${cli.message}`);
+    else if (cli.state === "unknown") add("관측 CLI", s.name, "info", `${cli.cli} · ${cli.message}`);
+    else add("관측 CLI", s.name, "ok", `${cli.cli} 찾음 (${cli.path}) — 실행해 보지는 않았다`);
   }
   const vault = await app.vault.status();
   add("비밀 금고", "OS 금고", vault.ok ? "ok" : "warn", vault.ok ? `${vault.backend} · 사용 가능` : "사용 불가 — 환경변수 이름 방식(GitHub 은 gh 로그인)을 사용하세요");

@@ -10,25 +10,35 @@ import { readWords } from "./commands.ts";
 import { collect, errorsIn, errorsInMessages, hash } from "./group.ts";
 import { diagnose } from "./operations.ts";
 import { loadCredentials } from "./secrets.ts";
-import { getSource, incidentFor, listSources, saveSource } from "./store.ts";
-import { cloudRead, sshRead } from "./transport.ts";
+import { getSource, incidentFor, listSources, recordRun, saveSource } from "./store.ts";
+import { cloudRead, sshRead, TemplateReadError, templateRead } from "./transport.ts";
+import { CliProblemError, type CliProblemCode, type RunOutcome, runOutcomeOf } from "./cli-guide.ts";
+import { enabledTemplate } from "./template-card.ts";
 import type { Source } from "./types.ts";
 
 export * from "./store.ts";
 export * from "./transport.ts";
 export * from "./operations.ts";
 export type * from "./types.ts";
+export * from "./template.ts";
+export * from "./template-card.ts";
+export * from "./template-verify.ts";
+export * from "./cli-guide.ts";
 
-function unreadable(app: App, s: Source, message: string): Source {
+function unreadable(app: App, s: Source, message: string, code: CliProblemCode | null = null, ran?: { templateId: string | null; outcome: RunOutcome }): Source {
   const current = getSource(app, s.id);
-  current.status = "unreadable"; current.problem = message;
-  current.lastAttemptAt = app.now().toISOString(); saveSource(app, current);
+  current.status = "unreadable"; current.problem = message; current.problemCode = code;
+  current.lastAttemptAt = app.now().toISOString();
+  if (ran) recordRun(current, { at: current.lastAttemptAt, ...ran });
+  saveSource(app, current);
   notify(app, { projectId: s.projectId, kind: "observe.unreadable", severity: "warn", title: `${s.name}: 못 읽음`, body: message, ref: "#/observe", dedupeKey: `observe:${s.id}:${hash(message)}:${s.lastReadAt ?? "new"}` });
   return current;
 }
 export async function readSource(app: App, id: string, probe = false): Promise<Source> {
   const s = getSource(app, id);
   let runId: string | null = null;
+  // CLI evidence for the guidance (ORB-144): which version ran, and whether the CLI already answered.
+  let templateId: string | null = null; let cliAnswered = false;
   try {
     tx(app.db, () => {
       const busy = one<{ busy_run: string | null }>(app.db, "SELECT busy_run FROM observe_sources WHERE id = ?", id)?.busy_run;
@@ -41,16 +51,20 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
       run(app.db, "UPDATE observe_sources SET busy_run = ? WHERE id = ?", r.id, id);
     });
     s.lastAttemptAt = app.now().toISOString();
-    const credentials = await loadCredentials(app, s);
+    const tpl = s.connection.kind === "cli-template" ? enabledTemplate(app, id) : undefined;
+    templateId = tpl?.id ?? null;
+    const credentials = await loadCredentials(app, s, tpl?.spec);
     const beforeRead = (): void => {
       const a = admit(app, { kind: "observe", trigger: "auto", agentId: s.agentId, projectId: s.projectId, runId });
       if (!a.ok) throw new OrbitError("HOLD", `${a.code}: ${a.reason}`);
+      if (s.connection.kind === "cli-template" && enabledTemplate(app, id).id !== tpl?.id) throw new OrbitError("HOLD", "못 읽음 — 켜진 틀이 바뀌었다");
     };
     const events: { id: string; text: string; at: string }[] = [];
     const cursor = structuredClone(s.cursor);
     const clockedSsh = s.connection.kind === "ssh" &&
       s.connection.log.kind !== "tail";
-    if (s.connection.kind === "ssh") {
+    switch (s.connection.kind) {
+    case "ssh": {
       const cmd = s.connection.log.kind === "tail" ? s.connection.log : {
         ...s.connection.log, since: cursor.since,
       };
@@ -70,15 +84,30 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
         });
       }
       cursor.since = new Date(readStartedAt - 1000).toISOString();
-    } else {
+      break;
+    }
+    case "cloudwatch": {
       const end = cursor.end ?? app.now().getTime();
       // One bounded page per tick. Persist pagination before advancing the time window.
       beforeRead();
       const result = await cloudRead(app, s, credentials, { start: Date.parse(cursor.since), end, ...(cursor.token ? { token: cursor.token } : {}) }, beforeRead);
+      cliAnswered = true;
       if (result.nextToken && result.nextToken === cursor.token) throw new OrbitError("HOLD", "못 읽음 — CloudWatch 페이지 커서가 나아가지 않는다");
       for (const e of result.events) events.push({ id: hash(e.eventId), text: e.message, at: new Date(e.timestamp).toISOString() });
       if (result.nextToken) { cursor.token = result.nextToken; cursor.end = end; }
       else { delete cursor.token; delete cursor.end; cursor.since = new Date(end - 60_000).toISOString(); }
+      break;
+    }
+    case "cli-template": {
+      const end = app.now().getTime();
+      // The first page's answer already proves the CLI ran and authenticated, even if a later page then fails (Codex delta7).
+      const read = await templateRead(app, s, tpl!, credentials, { start: cursor.since, end }, beforeRead, { response: () => { cliAnswered = true; }, parsed: async () => {} });
+      cliAnswered = true;
+      events.push(...read);
+      cursor.since = new Date(end - 60_000).toISOString();
+      break;
+    }
+    default: throw new OrbitError("HOLD", "모르는 원천 종류");
     }
     const created: { workId: string; count: number }[] = [];
     // Finish admission/ESTOP check before retaining data from an in-flight request.
@@ -94,17 +123,17 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
         pageSeen.add(e.id);
         return true;
       });
-      if (s.connection.kind === "cloudwatch") pending.push(...await errorsInMessages(unseen, s));
+      if (s.connection.kind === "cloudwatch" || s.connection.kind === "cli-template") pending.push(...await errorsInMessages(unseen, s));
       for (const e of unseen) {
         const pieces = s.connection.kind === "ssh" ? [JSON.parse(e.text) as Awaited<ReturnType<typeof errorsIn>>[number]] : [];
         for (const piece of pieces) pending.push({ piece, at: e.at });
         cursor.seen.push(e.id);
-        if (s.connection.kind === "cloudwatch" || clockedSsh) {
+        if (s.connection.kind === "cloudwatch" || s.connection.kind === "cli-template" || clockedSsh) {
           cursor.seenTimes ??= {};
           cursor.seenTimes[e.id] = Date.parse(e.at);
         }
       }
-      if (s.connection.kind === "cloudwatch" || clockedSsh) {
+      if (s.connection.kind === "cloudwatch" || s.connection.kind === "cli-template" || clockedSsh) {
         cursor.seenTimes = Object.fromEntries(
           Object.entries(cursor.seenTimes ?? {})
             .filter(([, time]) => time >= Date.parse(cursor.since)),
@@ -117,7 +146,8 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
       s.cursor = cursor;
     }
     const current = getSource(app, id);
-    current.cursor = s.cursor; current.lastReadAt = app.now().toISOString(); current.lastAttemptAt = s.lastAttemptAt; current.status = "ok"; current.problem = null;
+    current.cursor = s.cursor; current.lastReadAt = app.now().toISOString(); current.lastAttemptAt = s.lastAttemptAt; current.status = "ok"; current.problem = null; current.problemCode = null;
+    if (s.connection.kind !== "ssh") recordRun(current, { at: current.lastReadAt, templateId, outcome: "ran" });
     beforeRead();
     tx(app.db, () => {
       for (const e of pending) { const c = collect(app, s, e.piece, e.at); if (c.created || c.reopened) created.push({ workId: c.incident.workItemId, count: c.incident.count }); }
@@ -134,7 +164,10 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
     // Only fixed, trusted errors can be persisted. Never persist subprocess/vault exception text.
     const message = e instanceof OrbitError ? e.message : "못 읽음 — 원천 또는 인증 처리 실패";
     if (runId !== null) endRun(app, runId, { status: "failed", outcome: "unreadable", error: message, usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costStatus: "unpriced" });
-    return unreadable(app, s, message);
+    const code = e instanceof CliProblemError ? e.problem : e instanceof TemplateReadError ? e.problem ?? null : null;
+    // A failure after the CLI answered (cursor, overlap cap, ESTOP) still proves the CLI ran and authenticated.
+    const outcome = runOutcomeOf(e) ?? (cliAnswered ? "ran" : null);
+    return unreadable(app, s, message, code, outcome && s.connection.kind !== "ssh" ? { templateId, outcome } : undefined);
   } finally {
     if (runId !== null) run(app.db, "UPDATE observe_sources SET busy_run = NULL WHERE id = ? AND busy_run = ?", id, runId);
   }
@@ -142,6 +175,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
 export async function observeTick(app: App): Promise<Source[]> {
   const out: Source[] = [];
   for (const s of listSources(app)) {
+    if (s.connection.kind === "cli-template" && !one(app.db, "SELECT 1 FROM observe_templates WHERE source_id = ? AND status = 'enabled'", s.id)) continue;
     const interval = Math.max(10, getAgent(app, s.agentId).heartbeatSec) * 1000;
     if (s.lastAttemptAt && app.now().getTime() - Date.parse(s.lastAttemptAt) < interval) continue;
     out.push(await readSource(app, s.id));

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { App } from "../core/app.ts";
 import { OrbitError } from "../core/errors.ts";
@@ -11,6 +12,10 @@ import { getSource, owner, saveSource } from "./store.ts";
 import type { CredentialSnapshot } from "./secrets.ts";
 import { maskJournal } from "./group.ts";
 import type { Source } from "./types.ts";
+import type { Template } from "./types.ts";
+import { CLOUD_CLI, fillSlots, KEY_ENV, parseOutput, parseOutputPage, requireTemplate, templateHash, type SlotValues } from "./template.ts";
+import { appliedTemplate } from "./template-card.ts";
+import { CLI_TEXT, CliProblemError, type CliProblemCode, isGuidedCli, loginFailed, moduleMissing, permissionDenied, runOutcomeOf, ssoExpired, tagRun } from "./cli-guide.ts";
 
 export type Tool = (cli: string, args: string[], o: { cwd: string; env: Record<string, string>; timeoutSec: number; maxBytes: number }) => Promise<ArgvResult>;
 const tools = new WeakMap<App, Tool>();
@@ -74,6 +79,7 @@ export function safeLog(raw: string, secrets: string[]): string {
     .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, ""); // OBSERVE_REDACTION
 }
 function checked(r: ArgvResult, cli: string): ArgvResult {
+  if (!r.started && isGuidedCli(cli)) throw new CliProblemError("cli-missing", CLI_TEXT.missing(cli)); // GUARD:cli-missing
   if (!r.started) throw new OrbitError("HOLD", `못 읽음 — ${cli} CLI 필요`);
   if (/bad permissions|UNPROTECTED PRIVATE KEY FILE/i.test(r.stderr)) throw new OrbitError("HOLD", "못 읽음 — 키 파일을 이 PC 의 다른 계정도 읽을 수 있어서 Windows ssh 가 거절했어요. 키 파일 권한을 내 계정만 읽게 바꾸거나, Git 의 ssh 를 고르세요.");
   if (/sudo:.*(?:password is required|a password is required|no tty|terminal is required)/i.test(r.stderr)) throw new OrbitError("HOLD", "못 읽음 — sudo 비밀번호가 필요한 서버(NOPASSWD 만 지원)");
@@ -172,9 +178,19 @@ export async function cloudRead(app: App, s: Source, credentials: CredentialSnap
   if (c.auth.kind === "profile") args.push("--profile", c.auth.name);
   if (o.token) { if (o.token.length > 8192 || /[\u0000-\u001f]/.test(o.token)) return bad(); args.push("--next-token", o.token); }
   beforeLaunch?.();
-  const r = checked(await invoke(app, "aws", args, env), "aws");
+  const raw = await invoke(app, "aws", args, env);
+  // Classify private stderr by fixed credential signatures only; the stderr text itself is never retained.
+  if (raw.started && permissionDenied(raw.stderr)) throw new CliProblemError("permission", CLI_TEXT.permission);
+  // Key-based credentials (vault keys, or this PC's env keys passed by the default mode) cannot be fixed by `aws login`.
+  const envKeys = c.auth.kind === "default" && !!credentials.defaults.AWS_ACCESS_KEY_ID;
+  if (raw.started && loginFailed(raw.stderr)) throw c.auth.kind === "keys" ? new CliProblemError("keys", CLI_TEXT.keys) : ssoExpired(raw.stderr) ? new CliProblemError("sso", CLI_TEXT.sso) : envKeys ? new CliProblemError("keys", CLI_TEXT.envKeys) : new CliProblemError("login", CLI_TEXT.login("aws")); // GUARD:cli-login
+  const r = checked(raw, "aws");
+  // From here the CLI answered with exit 0 — credentials were accepted; any later failure is "ran" evidence.
+  try { return cloudEvents(r.stdout, values); } catch (e) { throw tagRun(e, "ran"); }
+}
+function cloudEvents(stdout: string, values: string[]): { events: { eventId: string; message: string; timestamp: number }[]; nextToken?: string } {
   let v: unknown;
-  try { v = JSON.parse(r.stdout); } catch { throw new OrbitError("HOLD", "못 읽음 — CloudWatch 응답이 온전하지 않다"); }
+  try { v = JSON.parse(stdout); } catch { throw new OrbitError("HOLD", "못 읽음 — CloudWatch 응답이 온전하지 않다"); }
   if (!v || typeof v !== "object" || !Array.isArray((v as { events?: unknown }).events)) throw new OrbitError("HOLD", "못 읽음 — CloudWatch events 가 없다");
   const data = v as { events: unknown[]; nextToken?: unknown };
   if (data.events.length > 1000 || (data.nextToken !== undefined && (typeof data.nextToken !== "string" || data.nextToken.length > 8192 || /[\u0000-\u001f]/.test(data.nextToken)))) return bad();
@@ -186,3 +202,83 @@ export async function cloudRead(app: App, s: Source, credentials: CredentialSnap
   return { events, ...(data.nextToken ? { nextToken: data.nextToken as string } : {}) };
 }
 export { sourceLabel };
+
+export class TemplateReadError extends OrbitError {
+  readonly step: "credentials" | "response" | "parse" | "errors" | "sample";
+  readonly problem: CliProblemCode | undefined;
+  constructor(step: TemplateReadError["step"], message: string, code?: CliProblemCode) { super("HOLD", message); this.step = step; this.problem = code; }
+}
+/** The test and heartbeat deliberately share every invocation, parser and redaction check. */
+export async function templateRead(app: App, s: Source, tpl: Template, credentials: CredentialSnapshot, values: SlotValues, beforeLaunch?: () => void, progress?: { response: () => void; parsed: (events: ReturnType<typeof parseOutput>) => Promise<void> }): Promise<{ id: string; text: string; at: string }[]> {
+  if (s.connection.kind !== "cli-template" || CLOUD_CLI[s.connection.cloud] !== tpl.spec.cli) throw new OrbitError("HOLD", "명령 틀 원천 종류가 다르다");
+  const spec = tpl.spec; requireTemplate(spec);
+  const keyAuth = s.connection.auth.kind === "keys";
+  // The default mode passes this PC's AWS env keys; the CLI prefers them over a login, so `aws login` cannot fix them (Codex delta8).
+  const envKeys = !keyAuth && spec.cli === "aws" && !!credentials.defaults.AWS_ACCESS_KEY_ID;
+  const env = childEnv(app.env);
+  if (s.connection.auth.kind === "keys") for (const e of spec.env) {
+    if (KEY_ENV[spec.cli][e.name] !== e.field || !credentials.fields[e.field]) throw new TemplateReadError("credentials", "금고에 필요한 인증이 없어요");
+    env[e.name] = credentials.fields[e.field]!;
+  }
+  else Object.assign(env, credentials.defaults);
+  if (spec.cli === "aws") { env.AWS_PAGER = ""; env.AWS_CLI_AUTO_PROMPT = "off"; }
+  const args = [...spec.program.prefix, ...fillSlots(spec, values)];
+  const dir = await mkdtemp(join(tmpdir(), "orbit-observe-template-"));
+  try {
+    // Inspect private stderr for fixed credential signatures; never retain the private text. null = the CLI answered (exit 0).
+    const problemOf = (r: ArgvResult): TemplateReadError | null => {
+      if (r.started && isGuidedCli(spec.cli) && moduleMissing(r.stderr)) return new TemplateReadError("response", CLI_TEXT.missing(spec.cli), "cli-missing");
+      if (permissionDenied(r.stderr)) return new TemplateReadError("credentials", CLI_TEXT.permission, "permission");
+      if (loginFailed(r.stderr)) return keyAuth ? new TemplateReadError("credentials", CLI_TEXT.keys, "keys") : spec.cli === "aws" && ssoExpired(r.stderr) ? new TemplateReadError("credentials", CLI_TEXT.sso, "sso") : envKeys ? new TemplateReadError("credentials", CLI_TEXT.envKeys, "keys") : new TemplateReadError("credentials", CLI_TEXT.login(), "login");
+      if (!r.started) return new TemplateReadError("response", "CLI 실행을 시작하지 못했어요"); // found but not launched: no evidence
+      // Unknown causes carry no outcome: they say nothing about the login or about an installed python module.
+      if (r.timedOut) return new TemplateReadError("response", "응답 시간 상한을 넘었어요 — 못 읽음");
+      if (r.truncated) return new TemplateReadError("response", "출력이 상한을 넘어 잘렸어요 — 못 읽음");
+      if (r.exitCode !== 0 || r.note) return new TemplateReadError("response", `종료 코드 ${typeof r.exitCode === "number" ? r.exitCode : "모름"} — 연결·권한·명령을 확인하세요`);
+      return null;
+    };
+    const execute = async (argv: string[]) => {
+      beforeLaunch?.();
+      const current = appliedTemplate(app, tpl.id, tpl.status === "enabled");
+      if (templateHash(spec) !== current.hash) throw new OrbitError("HOLD", "못 읽음 — 틀이 카드와 다르다");
+      const r = await invoke(app, spec.program.exe, argv, env, dir);
+      const problem = problemOf(r);
+      // The run already happened: an ESTOP or card change arriving now still carries what it revealed (Codex delta5).
+      const outcome = problem ? runOutcomeOf(problem) : "ran";
+      try { beforeLaunch?.(); appliedTemplate(app, tpl.id, tpl.status === "enabled"); }
+      catch (e) { throw outcome ? tagRun(e, outcome) : e; }
+      if (problem) throw problem;
+      checked(r, spec.cli);
+      return r.stdout;
+    };
+    const stdout = await execute(args);
+    progress?.response();
+    let events: ReturnType<typeof parseOutput>;
+    try {
+      if (spec.cli === "aws" && spec.args[1] === "get-log-events") {
+        const first = parseOutputPage(spec, stdout);
+        // AWS always returns forward tokens. A single terminal probe must repeat
+        // the requested token; a changed token is still a partial window (HOLD).
+        const last = await execute([...args, "--next-token", first.next!]);
+        events = [...first.events, ...parseOutput(spec, last, first.next)];
+        if (Buffer.byteLength(stdout) + Buffer.byteLength(last) > 256 * 1024 || events.length > 1000) throw new OrbitError("HOLD", "못 읽음 — 페이지 출력·이벤트 상한 초과");
+      } else events = parseOutput(spec, stdout);
+    }
+    catch (e) {
+      if (e instanceof TemplateReadError) throw e;
+      const parseError = new TemplateReadError("parse", e instanceof OrbitError ? e.message : "못 읽음 — JSON 응답 해석 실패");
+      // Keep what a later page's run revealed (a login failure that met an ESTOP) — as a bare parse failure it would read "ran" (Codex delta6).
+      const revealed = runOutcomeOf(e);
+      throw revealed ? tagRun(parseError, revealed) : parseError;
+    }
+    if (progress) await progress.parsed(events);
+    // Credentials must never appear in ids, timestamps, parser errors or event metadata either.
+    return events.map(e => {
+      let text: string;
+      try { text = safeLog(e.text, credentials.values); }
+      catch { throw new TemplateReadError("sample", "가린 샘플을 안전하게 만들지 못했어요"); }
+      if (credentials.values.some(v => v.length >= 4 && text.includes(v))) throw new TemplateReadError("sample", "가린 뒤에도 비밀 값이 남아 샘플을 보여 줄 수 없어요");
+      return { id: createHash("sha256").update(e.id).digest("hex"), text, at: e.at || app.now().toISOString() };
+    });
+  } finally { await rm(dir, { recursive: true, force: true }); }
+}

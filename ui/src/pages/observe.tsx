@@ -19,8 +19,12 @@ import {
 import { api, del, enc, post } from "@/lib/api";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { Approval } from "@/lib/types";
+import {
+  CLOUD_CLI, CLOUD_NAMES, CliNotice, ReadOnlyCloudHelp, TemplateSourceSummary,
+  type CliGuides, type CliStatus,
+} from "@/pages/observe-template";
 
-type Source = {
+export type Source = {
   id: string;
   projectId: string;
   name: string;
@@ -32,12 +36,14 @@ type Source = {
   hostKey: { fingerprint: string } | null;
   secretPresent?: SecretPresence;
   secretProblems?: SecretProblems;
+  cli?: CliStatus | null;
   connection: {
     kind: string;
     sshPath?: string;
     sudo?: boolean;
     target?: { alias?: string; host?: string };
     group?: string;
+    cloud?: string;
   };
 };
 type Action = {
@@ -70,11 +76,13 @@ const defaults = (): Form => ({
   awsAuth: "profile", profile: "", region: "ap-northeast-2",
   group: "", pattern: "", access: "", secret: "",
   sshPath: "", sudo: "off", auto: "off", regex: "",
+  cloud: "aws", templateAuth: "cli-login",
 });
 
-function AddSource({ done, vault }: {
+function AddSource({ done, vault, guides }: {
   done: () => void;
   vault: VaultStatus | undefined;
+  guides?: CliGuides;
 }) {
   const dir = useDir();
   const [open, setOpen] = useState(false);
@@ -85,7 +93,10 @@ function AddSource({ done, vault }: {
   const needsVault = f.kind === "ssh"
     ? f.mode !== "alias" && (["password", "key-content"].includes(f.auth!) ||
       (f.auth === "key-file" && !!f.passphrase))
-    : f.awsAuth === "keys";
+    : f.kind === "cli-template"
+      ? f.cloud === "aws" && f.templateAuth === "keys"
+      : f.awsAuth === "keys";
+  const login = guides?.[CLOUD_CLI[f.cloud!] as keyof CliGuides]?.loginCommand;
   const change = (key: string, value: string) =>
     setF((prev) => ({ ...prev, [key]: value }));
   const close = (value: boolean) => {
@@ -168,6 +179,13 @@ function AddSource({ done, vault }: {
           },
           log,
         };
+      } else if (f.kind === "cli-template") {
+        const kind = f.cloud === "aws" ? f.templateAuth : "cli-login";
+        if (kind === "keys") {
+          secrets["access-id"] = f.access!;
+          secrets["secret-key"] = f.secret!;
+        }
+        connection = { kind: "cli-template", cloud: f.cloud, auth: { kind } };
       } else {
         if (f.awsAuth === "keys") {
           secrets["access-id"] = f.access!;
@@ -199,6 +217,9 @@ function AddSource({ done, vault }: {
       setStep(1);
       done();
       bumpChange();
+      if (f.kind === "cli-template") {
+        window.location.hash = `#/observe?source=${enc(source.id)}`;
+      }
     } catch (e) {
       const message = e instanceof Error ? e.message : "저장하지 못했어요";
       if (created) {
@@ -234,6 +255,7 @@ function AddSource({ done, vault }: {
                 {choice("kind", "종류", [
                   ["ssh", "SSH 서버"],
                   ["cloudwatch", "AWS CloudWatch (읽기만)"],
+                  ["cli-template", "클라우드 CLI(명령 틀)"],
                 ])}
                 {input("name", "원천 이름")}
                 <Field label="프로젝트">
@@ -305,7 +327,7 @@ function AddSource({ done, vault }: {
                   input("lines", "읽을 줄 수 (1~1000)", "number")}
               </>
             )}
-            {step === 2 && f.kind !== "ssh" && (
+            {step === 2 && f.kind === "cloudwatch" && (
               <>
                 {input("region", "AWS 리전")}
                 {input("group", "로그 그룹")}
@@ -313,6 +335,13 @@ function AddSource({ done, vault }: {
                 <Notice>
                   AWS 는 읽기만 해요. 서버 변경·배포 기능은 없어요.
                 </Notice>
+              </>
+            )}
+            {step === 2 && f.kind === "cli-template" && (
+              <>
+                {choice("cloud", "클라우드", Object.entries(CLOUD_NAMES))}
+                <Notice>원천을 저장한 뒤 AI 와 대화로 명령 틀을 만들어요. 카드 적용 뒤 시험 읽기 6단계를 통과하고 직접 켜야 정기적으로 읽어요.</Notice>
+                <ReadOnlyCloudHelp guides={guides} />
               </>
             )}
             {step === 3 && (
@@ -349,7 +378,7 @@ function AddSource({ done, vault }: {
                       input("passphrase", "키 암호 (선택)", "password")}
                   </>
                 )}
-                {f.kind !== "ssh" && (
+                {f.kind === "cloudwatch" && (
                   <>
                     {choice("awsAuth", "AWS 인증", [
                       ["profile", "AWS 프로필 이름"],
@@ -365,6 +394,23 @@ function AddSource({ done, vault }: {
                     )}
                   </>
                 )}
+                {f.kind === "cli-template" && (
+                  <>
+                    {f.cloud === "aws" ? choice("templateAuth", "명령 틀 자격 방식", [
+                      ["cli-login", "이 PC 의 CLI 자체 로그인"],
+                      ["keys", "접근 키 (OS 금고)"],
+                    ]) : <Notice>
+                      이 클라우드는 이 PC 의 CLI 자체 로그인만 지원해요.
+                      {login && ` ${CLOUD_NAMES[f.cloud!]} 는 ${login} 으로 사람이 먼저 로그인하세요.`}
+                    </Notice>}
+                    {f.cloud === "aws" && f.templateAuth === "keys" && (
+                      <>
+                        {input("access", "접근 키 ID", "password")}
+                        {input("secret", "비밀 접근 키", "password")}
+                      </>
+                    )}
+                  </>
+                )}
                 {input("regex", "에러 정규식 추가 (선택, 최대 256자)")}
                 {choice("auto", "리드가 진단 시작", [
                   ["off", "사람이 진단 버튼을 누를 때"],
@@ -372,7 +418,7 @@ function AddSource({ done, vault }: {
                 ])}
                 <Notice>
                   금고가 준비되지 않았다면 비밀 인증 저장은 막혀요.
-                  지문은 서버 관리자와 대조한 뒤 확인하세요.
+                  {f.kind === "ssh" && "지문은 서버 관리자와 대조한 뒤 확인하세요."}
                 </Notice>
                 {needsVault && !vault?.ok && (
                   <Notice tone="warn">
@@ -478,7 +524,7 @@ function SourceSettings({ source, reload }: {
 }
 
 export function ObservePage() {
-  const q = useApi<{ sources: Source[] }>("/api/observe/sources");
+  const q = useApi<{ sources: Source[]; cliGuides?: CliGuides }>("/api/observe/sources");
   const vault = useApi<VaultStatus>("/api/vault/status");
   const session = useStore(sessionStore);
   const isOwner = session?.person.role === "owner";
@@ -490,7 +536,7 @@ export function ObservePage() {
         title="관측"
         description="서버 로그를 읽고 같은 에러를 한 일감으로 묶어요."
         actions={isOwner ? <AddSource done={q.reload}
-          vault={vault.data} /> : undefined}
+          vault={vault.data} guides={q.data.cliGuides} /> : undefined}
       />
       <Notice>
         SSH 는 지문을 확인한 서버만 읽어요.
@@ -515,14 +561,22 @@ export function ObservePage() {
               <span>
                 {s.connection.kind === "ssh"
                   ? `ssh ${s.connection.target?.alias ?? s.connection.target?.host}`
-                  : `CloudWatch ${s.connection.group}`}
+                  : s.connection.kind === "cloudwatch"
+                    ? `CloudWatch ${s.connection.group}`
+                    : s.connection.kind === "cli-template"
+                      ? `${CLOUD_NAMES[s.connection.cloud ?? ""] ?? "클라우드"} · 명령 틀`
+                      : "모르는 원천 종류"}
               </span>
               {s.connection.sudo && <Tone tone="warn">sudo 로 실행 중</Tone>}
             </div>
+            {s.connection.kind === "cli-template" && (
+              <TemplateSourceSummary sourceId={s.id} />
+            )}
             <p className="text-sm text-muted-foreground">
               마지막으로 읽은 때: {s.lastReadAt
                 ? <When iso={s.lastReadAt} /> : "없음"}
             </p>
+            <CliNotice cli={s.cli ?? null} />
             {s.problem && <Notice tone="warn">{s.problem}</Notice>}
             {s.hostKey && (
               <p className="break-all text-xs">
@@ -530,11 +584,13 @@ export function ObservePage() {
               </p>
             )}
             <div className="flex flex-wrap gap-2">
-              <ActionButton variant="outline"
-                onAct={() => post(`/api/observe/sources/${enc(s.id)}/probe`)}
-                after={q.reload}>
-                연결·읽기 확인
-              </ActionButton>
+              {s.connection.kind !== "cli-template" && (
+                <ActionButton variant="outline"
+                  onAct={() => post(`/api/observe/sources/${enc(s.id)}/probe`)}
+                  after={q.reload}>
+                  연결·읽기 확인
+                </ActionButton>
+              )}
               {isOwner && s.connection.kind === "ssh" && (
                 <ActionButton variant="outline"
                   onAct={() => post(`/api/observe/sources/${enc(s.id)}/scan-host`)}

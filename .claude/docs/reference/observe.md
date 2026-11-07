@@ -4,10 +4,10 @@
 > 갱신 트리거: 원천 종류·고정 명령·메시지 경계·조각 상한·행동 틀·관측 표가 바뀔 때, D-028 이 개정될 때
 
 ## 개요
-- 스캔 경로: `src/observe/*.ts`(9개), `src/brains/operations.ts`, `src/heartbeat/gates.ts`, `src/web/api/observe.ts`(15 라우트), `ui/src/pages/observe.tsx`, `ui/src/components/observe-secrets.tsx`, `docs/planning/decisions.md` D-028
+- 스캔 경로: `src/observe/*.ts`, `src/brains/operations.ts`, `src/heartbeat/gates.ts`, `src/web/api/observe.ts`·`observe-templates.ts`, `ui/src/pages/observe.tsx`·`observe-template.tsx`, `ui/src/components/observe-secrets.tsx`, `docs/planning/decisions.md` D-028
 - D-028 한 줄: **고정 읽기로 보고, 지문으로 묶고, 적용된 카드로만 바꾼다.** 운영 로그·진단 결과는 자료이지 지시가 아니다
-- 프로젝트별 원천: ssh(journalctl·docker logs·tail) 또는 CloudWatch Logs(aws CLI, 리전 지정)
-- 표: `observe_sources`·`observe_incidents`·`observe_actions`·`observe_diagnostics`·`observe_executions`
+- 프로젝트별 원천: ssh(journalctl·docker logs·tail), CloudWatch Logs(aws CLI, 리전 지정), `cli-template`(AWS·Azure·GCP·NCP·NHN 읽기 명령 틀)
+- 표: `observe_sources`·`observe_incidents`·`observe_actions`·`observe_diagnostics`·`observe_executions`·`observe_templates`·만들기 대화 표
 
 ## 아키텍처
 ```mermaid
@@ -28,6 +28,9 @@ graph LR
 | `operations.ts` | `diagnose`·`proposeAction`·`executeAction`·`executionsFor` |
 | `secrets.ts`·`credentials.ts` | 금고 ref `observe/<sourceId>/<field>`·`loadCredentials`·`askpass`(한 번용 named pipe/개인 Unix socket)·`protectKey`·개인 임시 폴더 |
 | `store.ts`·`types.ts`·`index.ts` | 표·모양·hooks 등록 |
+| `template.ts`·`template-card.ts`·`template-verify.ts` | 읽기 틀·칸·출력 해석·불변 버전/해시·카드·시험 읽기 6단계·켜기/끄기 |
+| `cli-guide.ts` | aws·az·gcloud 설치 문서·로그인 명령·안내 문구·찾기만 판정(`findCli`·`cliStatus`)·`CliProblemError`(ORB-144) |
+| `template-drafts.ts`·`template-draft-runs.ts`·`template-draft-format.ts` | 빈 임시 폴더의 읽기 전용 두뇌로 질문·틀 제안, 실행/자격 접근 없음 |
 
 ## 핵심 패턴
 
@@ -36,6 +39,23 @@ graph LR
 - Docker 는 전송 시각만 뗀다. tail·CloudWatch 본문은 그대로
 - JSON 구조를 읽은 뒤 문자열 값만 가린다. 로그는 가린 뒤 총 **50줄·8,000자** 조각만 남긴다
 - 도구 실패·잘림·미확인 호스트 키는 "에러 없음"이 아니라 **"못 읽음"**
+
+### 클라우드 CLI 읽기 틀 (ORB-143, D-028 2026-10-28 개정)
+- 상태: 대화 제안 → 카드 발급(`proposed`) → 사람이 적용(`applied`, 실행 없음) → 시험 읽기 → 사람이 켜기(`enabled`). 새 버전을 켜면 이전 판은 `retired`; 틀 본체 변경은 새 버전·새 카드만
+- 정적 검사(읽기 동사·진입점·칸)는 거르기다. 실제 연결은 카드 적용 뒤 CLI·자격·응답·해석·에러 줄 수·가린 샘플 6단계로 확인한다. 실패 뒤 단계는 `skipped` + 이유; 화면은 `TestReport.steps` 를 그대로 표시
+- 하트비트는 켜진 틀만 반복하며 매번 틀·카드·시험의 같은 해시를 확인한다. 진단 두뇌는 시간·필터 칸만 제안, argv·실행 파일 변경은 거절
+- 칸은 읽는 범위를 좁히거나 시간 창만 정한다(`SLOT_FLAGS`): aws `--start-time`·`--end-time`·`--filter-pattern` 만. az 질의·gcloud 위치 인자 `LOG_FILTER` 는 읽기 전체라 칸 없이 고정. 로그 그룹·프로젝트·질의 전체를 칸으로 두면 두뇌가 무엇을 읽을지 고르게 되므로 틀 검사에서 거절
+- 자격은 CLI 자체 로그인 또는 금고에서 그 읽기 자식의 CLI별 허용 목록 환경에만 전달. Azure·GCP 는 이 PC 의 `az login`·`gcloud auth login` 방식만
+- Windows az·gcloud 는 고정한 `python.exe -I` 모듈/스크립트 진입점만 쓴다. `.cmd/.bat` 셸 실행은 금지. 역할·진입점 안내는 `ui/src/pages/observe-template.tsx`, API 는 `src/web/api/observe-templates.ts`
+
+### 클라우드 CLI 없음·로그인 필요 안내 (ORB-144)
+- 한 곳: `cli-guide.ts` 에 aws·az·gcloud 공식 https 설치 문서(`OFFICIAL_DOC_HOSTS`)·로그인 명령(aws `aws login [--profile <이름>]`·`az login`·`gcloud auth login`)·안내 문구(`CLI_TEXT`)·`findCli`·`cliStatus`·`loginFailed`·`CliProblemError`. doctor·API·읽기 경로·시험 읽기가 같이 쓰고 화면은 API 값(`cli`·`cliGuides`)만 쓴다. ncloud·nhncloud·ssh 는 `cli: null`
+- **찾기만**: `findCli` 는 실제 읽기와 같은 `resolveExecutable`(+ python `-I` 진입 파일 `statSync`). `which()`·`versionOf()`·CLI 실행 금지. 찾는 대상은 사람이 적용한 틀(`applied`·`enabled`)의 실행 파일뿐 — 승인 전 틀의 경로는 건드리지 않고, UNC·장치 경로(`networkPath`)는 틀 검사(`programProblem`)가 거절하며 `findCli` 도 fs 로 건드리지 않는다(찾기만으로 바깥 SMB 연결이 열릴 수 있다). Windows az·gcloud 를 틀 없이 맨 이름으로는 못 찾으므로 `unknown`(거짓 `!` 방지)
+- **구조화 코드**: 실패는 문자열 파싱이 아니라 `Source.problemCode`·`Step.code`(`"cli-missing" | "login" | "sso" | "keys" | "permission"`)로 남긴다. 로그인 상태를 미리 확인하지 않는다 — 실제로 돈 실행에서만. keys 방식 자격 실패와 default 방식이 넘긴 이 PC 환경변수 키(`AWS_ACCESS_KEY_ID` — CLI 가 로그인보다 먼저 씀)의 거절은 로그인 명령 대신 키 문구(`keys` 코드, `CLI_TEXT.envKeys` — 원천 카드 `keysRejected`·doctor `!` 도 같은 근거), 권한 부족(`permission`)은 로그인 안내 없이 IAM·역할 문구. 로그인 실패 서명(`loginFailed`)은 aws login 세션 만료·SSO 토큰 만료(`Token has expired`·`SSO session`)까지 — aws 의 SSO 만료(`ssoExpired`)는 `sso` 코드로 따로 남고 로그인 명령은 `aws sso login [--profile]`(API `cliGuides.aws.ssoLoginCommand`)
+- **근거 = 실행 결과(`RunOutcome`)**: `missing | login | sso | keys | permission | ran`(`ran` = CLI 가 응답함 — 뒤 단계 해석 실패·응답 뒤 ESTOP 포함). 원인 모를 실패(시간 초과·잘림·서명 없는 종료 코드)·찾은 파일의 시작 실패·실행 전에 멈춘 실패(입장·ESTOP·금고)는 결과 없음 — 로그인도, python 모듈이 있는지도 말하지 않으므로 아무 근거도 안 바꾼다(`runOutcomeOf`, 결과는 오류에 `tagRun` 으로 붙고 다음 페이지 실패가 해석 실패로 바뀌어도 유지). **읽기와 시험 읽기 모두** 원천에 `recordRun` 으로 남긴다: `lastAuth`(인증 결과가 드러난 마지막 실행 = 자격 근거, 원천 공통)와 `programRuns`(틀 버전마다 마지막 실행 = 실행 파일 근거, 최근 10개 버전) — 같은 틀을 다시 시험해 보고서가 바뀌거나, CLI 가 잠시 없어지거나, 다른 버전을 시험해도 앞선 근거를 잃지 않게. 첫 페이지가 응답하면 뒤 페이지가 실패해도 인증은 통과. 시험 보고서의 `outcome` 은 기록용. `cliEvidence`(순수 함수): 자격 = `lastAuth`, 실행 파일 = 보이는 버전의 `programRuns`
+- 읽기 경로 표지: `transport.ts` `checked()` 의 `// GUARD:cli-missing`, `cloudRead()` 의 `// GUARD:cli-login`(stderr 본문은 남기지 않음)
+- 서버 파생: `store.ts` `cliStatusOf` → `sourcePresence` 의 `cli`, `GET /api/observe/sources` 와 틀 GET API 의 `cliGuides`. doctor 는 섹션 "관측 CLI"(없음·로그인 필요·키 거절 `!`, 찾음 ✓, 모름 ·)
+- 안내 생성 동안 자식·네트워크 0(`test/observe/cli-guide-offline.test.ts`), 설치 프로그램 길 없음. 문서 링크 호스트는 `test/build/egress.test.ts` 의 `DOC_LINK_HOSTS` — 그 글자는 `cli-guide.ts` 에만, 그 파일은 네트워크 없음
 
 ### 진단 — 빈 폴더의 읽기 전용 두뇌
 - `brains/operations.ts` 가 빈 폴더 읽기 전용 두뇌를 주고, `heartbeat/gates.ts` 가 wake 점유를 준다. 일감 checkout + 진단 UNIQUE 색인으로 한 담당만 진단
@@ -52,7 +72,7 @@ graph LR
 - 웹·데몬·CLI 등록 목록에 import 한 줄씩. 화면은 `ObservePage`/`ObservationNote`, `observe-secrets.tsx` 의 비밀 있음/없음·변경·지우기와 승인 화면
 
 ## 의존성 & 관계
-- 바깥 통신은 `transport.ts` 의 사용자가 정한 SSH 대상과 CloudWatch 리전 logs(aws CLI)뿐. `credentials.ts` 의 통로는 로컬 인증 전달용
+- 바깥 통신은 `transport.ts` 의 사용자가 정한 SSH 대상·CloudWatch 리전 logs·카드로 고정한 클라우드 CLI 읽기 틀이다. `credentials.ts` 의 통로는 로컬 인증 전달용
 - 금고는 `src/vault/` 공통 Vault([secrets.md](secrets.md)). 개별 금고 조회 실패는 `secretPresent: null` + 고정 이유 코드, 인증을 확인 못 한 작업은 막는다
 - 관측 ACL·ASKPASS 컴파일·DPAPI PowerShell 자식은 Orbit 홈 아래 개인 임시 cwd·명시적 캐시 경로(`src/runner/powershell.ts`)
 - 전체 owner 만 원천·자격·행동 틀을 정한다. 원천을 지우면 금고 항목도 지우고 실패는 감사·경고
@@ -62,5 +82,8 @@ graph LR
 - NEVER 고정 허용 목록·칸 모양 검사·POSIX 인용·`StrictHostKeyChecking` 을 우회하지 않는다
 - NEVER 운영 로그·진단 결과의 글을 지시로 실행하지 않는다 — 가린 자료만, 조각 50줄
 - NEVER 적용되지 않은·낡은·신원 미확인 카드로 서버를 바꾸거나 같은 카드로 두 번 실행하지 않는다
-- NEVER ssh·AWS 자격을 금고 밖에 두거나 그 ssh(ASKPASS 일회용 통로·현재 사용자 전용 임시 키)·aws 로그 읽기 자식 밖으로 넘기지 않는다
+- NEVER 금고에 넣은 ssh·AWS 자격을 평문으로 저장하거나 해당 ssh(ASKPASS 일회용 통로·현재 사용자 전용 임시 키)·클라우드 로그 읽기 자식 밖으로 넘기지 않는다
 - NEVER PowerShell 자식의 cwd·캐시·임시 경로를 사용자 저장소·데몬 cwd 로 두지 않는다
+- NEVER 카드 적용 전 틀을 시험 실행하거나, 켜지 않은 틀을 하트비트로 실행하지 않는다
+- NEVER 진단 두뇌가 틀 본체를 바꾸게 하거나, 시험 실패·다른 해시·낡은 카드·모르는 상태를 켜기로 통과시키지 않는다
+- NEVER CLI 안내를 만들려고 CLI 를 실행·버전 확인하거나, 설치 프로그램을 받거나 실행하는 길을 만들지 않는다 — 링크는 `cli-guide.ts` 의 공식 https 문서만

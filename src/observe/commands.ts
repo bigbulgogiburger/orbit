@@ -57,6 +57,13 @@ export const quote = (s: string): string => `'${s.replace(/'/g, `'"'"'`)}'`;
 export const remote = (words: string[]): string => words.map(quote).join(" ");
 export function parseConnection(input: unknown): Connection {
   const c = obj(input);
+  if (c.kind === "cli-template") {
+    only(c, ["kind", "cloud", "auth"]);
+    const a = obj(c.auth); only(a, ["kind"]);
+    if (!["aws", "azure", "gcp", "ncp", "nhn"].includes(String(c.cloud)) || !["keys", "cli-login"].includes(String(a.kind))) return bad();
+    if (a.kind === "keys" && c.cloud !== "aws") throw new OrbitError("HOLD", "이 클라우드는 CLI 자체 로그인만 지원해요");
+    return c as unknown as Connection;
+  }
   if (c.kind === "ssh") {
     only(c, ["kind", "target", "log", "sshPath", "sudo"]);
     const sshPath = c.sshPath === undefined || c.sshPath === "" ? undefined : word(c.sshPath, /^(?:[A-Za-z]:[\\/]|\/)[A-Za-z0-9_. /\\:-]{1,390}$/);
@@ -90,9 +97,16 @@ export function parseConnection(input: unknown): Connection {
     if (typeof pattern !== "string" || pattern.length > 1000 || /[\u0000-\u001f]/.test(pattern)) return bad();
     return { kind: "cloudwatch", region: word(c.region, /^[a-z]{2}(?:-[a-z]+)+-\d$/), group: word(c.group, /^[A-Za-z0-9_/.#-]{1,512}$/), pattern, auth: a as unknown as Extract<Connection, { kind: "cloudwatch" }>["auth"] };
   }
-  return bad();
+  throw new OrbitError("HOLD", "모르는 관측 원천 종류");
 }
-export const sourceLabel = (c: Connection): string => c.kind === "cloudwatch" ? `CloudWatch ${c.group}` : `ssh ${"alias" in c.target ? c.target.alias : c.target.host}`;
+export function sourceLabel(c: Connection): string {
+  switch (c.kind) {
+    case "cloudwatch": return `CloudWatch ${c.group}`;
+    case "ssh": return `ssh ${"alias" in c.target ? c.target.alias : c.target.host}`;
+    case "cli-template": return `${c.cloud} — 명령 틀`;
+    default: throw new OrbitError("HOLD", "모르는 원천 종류");
+  }
+}
 export function actionWords(kind: unknown, target: unknown): string[] {
   const t = word(target);
   if (kind === "systemctl-restart") return ["systemctl", "restart", "--", t];

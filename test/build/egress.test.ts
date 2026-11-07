@@ -52,6 +52,16 @@ const KNOWN_HOSTS: Readonly<Record<string, string>> = {
 // 주소의 방식·호스트는 대소문자를 가리지 않는다(HTTPS://X 도 같은 주소) — 소문자로 맞춰 본다. 목록 확인은 자기 칸만(constructor 같은 물려받은 이름 제외).
 const urlHosts = (text: string): string[] => [...text.matchAll(/\b(?:https?|wss?):\/\/([A-Za-z0-9.-]+)/gi)].map((m) => (m[1] ?? "").toLowerCase());
 const unknownHosts = (text: string): string[] => urlHosts(text).filter((h) => !Object.hasOwn(KNOWN_HOSTS, h));
+/**
+ * 화면·doctor 에 보이는 공식 설치 문서 링크의 호스트와 그 까닭(ORB-144) — Orbit 은 이 주소에 접속하지 않는다(사람이 눌러 브라우저로 연다).
+ * 바깥 길 표(KNOWN_HOSTS)와 따로 두고, 이 글자는 안내 한 곳(DOC_LINK_FILE)에만 있어야 하며 그 파일은 네트워크를 쓰지 않아야 한다.
+ */
+const DOC_LINK_HOSTS: Readonly<Record<string, string>> = {
+  "docs.aws.amazon.com": "aws CLI 공식 설치 문서 링크(관측 CLI 안내, 접속 안 함)",
+  "learn.microsoft.com": "Azure CLI 공식 설치 문서 링크(관측 CLI 안내, 접속 안 함)",
+  "cloud.google.com": "Google Cloud CLI 공식 설치 문서 링크(관측 CLI 안내, 접속 안 함)",
+};
+const DOC_LINK_FILE = "observe/cli-guide.ts";
 /** 모든 fetch 호출이 `http://127.0.0.1:` 로 시작하는 주소 글자인가 — 평범한 문자열·변수로 부르면 아니다. */
 const loopbackOnly = (text: string): boolean => {
   const calls = [...text.matchAll(/\bfetch\s*\(/g)].length;
@@ -79,7 +89,9 @@ test("이 PC 안쪽만 쓰는 두 파일: 데몬 클라이언트의 모든 fetch
 });
 
 test("코드·주석에 글자로 적힌 주소는 정해 둔 호스트뿐이다(텔레메트리·업데이트 주소가 생기면 실패)", () => {
-  const found = files(SRC).flatMap((f) => unknownHosts(readFileSync(f, "utf8")).map((h) => `${rel(f)}: ${h}`));
+  // 문서 링크 호스트는 안내 한 곳에서만 빼 준다 — 다른 파일에 적히면 여전히 모르는 호스트다.
+  const found = files(SRC).flatMap((f) => unknownHosts(readFileSync(f, "utf8"))
+    .filter((h) => !(rel(f) === DOC_LINK_FILE && Object.hasOwn(DOC_LINK_HOSTS, h))).map((h) => `${rel(f)}: ${h}`));
   assert.deepEqual(found, []);
   assert.ok(files(SRC).some((f) => urlHosts(readFileSync(f, "utf8")).includes("api.telegram.org")), "시험 전제: 주소 글자를 실제로 찾는다");
 });
@@ -103,4 +115,22 @@ test("reject: 허용된 파일 안의 평범한 문자열 fetch·바깥 주소�
   assert.equal(loopbackOnly(`${client}\nconst u = base; void fetch(u);\n`), false, "변수 주소 fetch 가 루프백 검사를 통과했다");
   assert.equal(OUTBOUND.test('import http from "node:http"; http.request({ host: "x" });'), true);
   assert.equal(OUTBOUND.test("const server = http.createServer(handler);"), false);
+});
+
+test("문서 링크 호스트(DOC_LINK_HOSTS)는 관측 CLI 안내 한 곳에만 있고, 그 파일은 네트워크·자식 프로세스를 쓰지 않는다(ORB-144)", () => {
+  const guide = readFileSync(join(SRC, ...DOC_LINK_FILE.split("/")), "utf8");
+  assert.deepEqual([...new Set(urlHosts(guide))].sort(), Object.keys(DOC_LINK_HOSTS).sort(), "안내 파일의 링크 호스트가 표와 다르다");
+  assert.equal(usesNetwork(guide), false, "안내 파일이 네트워크를 쓴다");
+  assert.equal(Object.hasOwn(ALLOWED, DOC_LINK_FILE), false, "안내 파일이 네트워크 파일 표에 있다");
+  assert.equal(/["'](?:node:)?child_process["']/.test(guide), false, "안내 파일이 child_process 를 쓴다");
+  for (const h of Object.keys(DOC_LINK_HOSTS)) assert.equal(Object.hasOwn(KNOWN_HOSTS, h), false, `${h} 는 바깥 길 표가 아니라 문서 링크 표에만`);
+  // 호스트 글자(주소 꼴이 아니어도)가 다른 src 파일에 있으면 실패 — 주소를 쪼개 숨기거나 다른 곳에 링크를 흩지 않는다.
+  const elsewhere = files(SRC).filter((f) => rel(f) !== DOC_LINK_FILE)
+    .flatMap((f) => { const t = readFileSync(f, "utf8").toLowerCase(); return Object.keys(DOC_LINK_HOSTS).filter((h) => t.includes(h)).map((h) => `${rel(f)}: ${h}`); });
+  assert.deepEqual(elsewhere, []);
+});
+
+test("reject: 문서 링크 호스트를 다른 파일에 적거나 안내 파일이 fetch 하면 잡는다(ORB-144)", () => {
+  assert.deepEqual(unknownHosts('const u = "https://docs.aws.amazon.com/cli/";'), ["docs.aws.amazon.com"], "안내 파일 밖에서는 모르는 호스트다");
+  assert.equal(usesNetwork('void fetch("https://cloud.google.com/sdk/docs/install");'), true);
 });
