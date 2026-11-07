@@ -68,7 +68,7 @@ npm run build                                       # 배포용 dist/ (npm pack 
 
 실행·격리 → [brains](.claude/docs/reference/brains.md)
 - NEVER 예산 미설정·가격 모름·무인 실행 조건 없음·ESTOP 을 통과로 보지 않는다(`REQUIRED_ADMISSIONS` 하나라도 없거나 모르면 막힘)
-- NEVER 사람이 누르지 않은 코드 실행을 격리 실행 장소 또는 **적용된** "무인 로컬 실행 허용" 카드 없이 돌리지 않는다 — `skipped(no_isolated_executor)` + 알림(D-024)
+- NEVER 사람이 누르지 않은 코드 실행을 격리 실행 장소 또는 **적용된** "무인 로컬 실행 허용" 카드 없이 돌리지 않는다 — 자동 검사 wake `skipped(no_isolated_executor)`, 자동 집기→autoStart 위임 wake `done`(outcome `held:hold`)·run `held`(`admission:no_isolated_executor`)·`delegate.held` 알림: 둘 다 코드·모델 미실행·알림, 위임은 조건이 풀리면 다시 집는다(D-024)
 - NEVER 확인 못 한 실행 장소를 격리로 치지 않는다(docker `.git` 울타리, ssh·local 무인 금지) · 두뇌에 승인 우회 플래그(`--yolo` 등)
 
 비밀 → [secrets](.claude/docs/reference/secrets.md)
