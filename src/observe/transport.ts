@@ -84,8 +84,15 @@ function checked(r: ArgvResult, cli: string): ArgvResult {
   if (!r.started) throw new OrbitError("HOLD", `못 읽음 — ${cli} CLI 필요`);
   if (/bad permissions|UNPROTECTED PRIVATE KEY FILE/i.test(r.stderr)) throw new OrbitError("HOLD", "못 읽음 — 키 파일을 이 PC 의 다른 계정도 읽을 수 있어서 Windows ssh 가 거절했어요. 키 파일 권한을 내 계정만 읽게 바꾸거나, Git 의 ssh 를 고르세요.");
   if (/sudo:.*(?:password is required|a password is required|no tty|terminal is required)/i.test(r.stderr)) throw new OrbitError("HOLD", "못 읽음 — sudo 비밀번호가 필요한 서버(NOPASSWD 만 지원)");
-  if (r.exitCode !== 0 || r.timedOut || r.truncated || r.note) throw new OrbitError("HOLD", "못 읽음 — 연결·권한·명령·출력 상한을 확인하세요"); // OBSERVE_FAIL_CLOSED
+  if (r.exitCode !== 0 || r.timedOut || r.truncated || r.note) throw new OrbitError("HOLD", `못 읽음 — 연결·권한·명령·출력 상한을 확인하세요${failTag(r)}`); // OBSERVE_FAIL_CLOSED
   return r;
+}
+/** 못 읽음의 원인 꼬리표(ORB-159) — stderr 원문은 넣지 않고 종류·종료 코드만 붙인다. */
+function failTag(r: ArgvResult): string {
+  if (r.timedOut) return " (시간 상한)";
+  if (r.truncated) return " (출력 상한)";
+  if (r.note) return " (끝났는지 확인 못 함)";
+  return r.exitCode === "unknown" ? " (종료 코드 모름)" : ` (종료 코드 ${r.exitCode})`; // GUARD:orb159-exit-tag
 }
 const sshOptions = ["-T", "-o", "StrictHostKeyChecking=yes", "-o", "ForwardAgent=no", "-o", "ForwardX11=no", "-o", "ClearAllForwardings=yes", "-o", "ConnectTimeout=10", "-o", "ConnectionAttempts=1", "-o", "NumberOfPasswordPrompts=1", "-o", "PermitLocalCommand=no", "-o", "ControlMaster=no", "-o", "ControlPath=none", "-o", "UpdateHostKeys=no"];
 export async function sshRead(app: App, s: Source, words: string[], credentials: CredentialSnapshot, acceptedExit: number[] = [0], beforeLaunch?: () => void, onDisplay?: (text: string) => void): Promise<string> {

@@ -288,10 +288,59 @@ test("ORB-148 not an object rejected: array, null and plain text are held with t
 
 test("ORB-148 generic: other non-Orbit errors keep the general hold message without the error text", async () => {
   const r = await orb148(ORB148_READ, new Error("ORB148_TOOL_BOOM"));
-  assertHeld(r, ORB148_GENERIC);
+  // ORB-159: 읽기에서 난 실패도 그 제안과 일반 문구로 라운드에 남는다(오류 원문 없이). 그 밖의 보류 조건은 assertHeld 와 같다.
+  assert.equal(r.result.status, "skipped");
+  assert.equal(r.result.data.summary, ORB148_GENERIC);
+  assert.deepEqual(r.result.data.rounds, [{ proposal: { kind: "uptime" }, result: `읽지 못한 읽기 {"kind":"uptime"} — ${ORB148_GENERIC}` }]);
+  assert.equal(r.run.status, "held");
+  assert.deepEqual(r.run.usage, { in: 120, out: 30, cacheRead: 0, cacheWrite: 0 }, "the called brain is still charged");
+  assert.equal(getWork(r.w.app, r.w.workId).checkoutRunId, null);
   assert.equal(r.reads, 1);
   assert.doesNotMatch(JSON.stringify(r.result), /ORB148_TOOL_BOOM/);
   assert.doesNotMatch(persisted(r.w.app), /ORB148_TOOL_BOOM/);
+});
+
+// ORB-159: 서버(관문)가 거절·실패한 읽기도 무엇을 왜 못 읽었는지 진단 기록에 남기고, 지금처럼 바로 보류한다(다음 라운드 없음).
+const ORB159_BASE = "못 읽음 — 연결·권한·명령·출력 상한을 확인하세요";
+const ORB159_READ = '{"reads":[{"kind":"docker-ps"}],"summary":"컨테이너부터 보자","codeChange":false}';
+async function orb159(result: { exitCode: number | "unknown"; timedOut?: boolean; truncated?: boolean; note?: string }) {
+  const w = await world();
+  w.source.hostKey = { key: "ssh-ed25519 ZmFrZQ==", fingerprint: "SHA256:fake" };
+  saveSource(w.app, w.source);
+  let reads = 0;
+  injectTool(w.app, async () => {
+    reads++;
+    return { started: true, stdout: "", stderr: "READ_TOKEN_DENIED ORB159_STDERR_PRIVATE", timedOut: false, truncated: false, bytes: Buffer.alloc(0), ...result };
+  });
+  const original = adapterOf("fake")!;
+  const prompts: string[] = [];
+  registerAdapter({ ...original, run: async (p, task, env) => {
+    prompts.push(task.prompt);
+    return original.run({ ...p, options: { ...p.options, reply: ORB159_READ } }, task, env);
+  } });
+  try {
+    const out = await diagnose(w.app, w.workId, w.source.id, "human");
+    return { w, out, reads, prompts, run: listRuns(w.app)[0]! };
+  } finally { registerAdapter(original); }
+}
+for (const [name, result, tag] of [
+  ["gate refused (exit 64)", { exitCode: 64 }, " (종료 코드 64)"],
+  ["timed out", { exitCode: "unknown", timedOut: true }, " (시간 상한)"],
+  ["output cap", { exitCode: 0, truncated: true }, " (출력 상한)"],
+  ["unconfirmed end", { exitCode: 0, note: "끊기 확인 못 함" }, " (끝났는지 확인 못 함)"],
+  ["unknown exit", { exitCode: "unknown" }, " (종료 코드 모름)"],
+] as const) test(`ORB-159 failed read is kept as a round with its cause, then held: ${name}`, async () => {
+  const r = await orb159(result);
+  const why = `${ORB159_BASE}${tag}`;
+  assert.equal(r.reads, 1, "the fixed read was attempted once");
+  assert.equal(r.out.status, "skipped");
+  assert.equal(r.out.data.summary, why, "the hold message names the cause");
+  assert.deepEqual(r.out.data.rounds, [{ proposal: { kind: "docker-ps" }, result: `읽지 못한 읽기 {"kind":"docker-ps"} — ${why}` }]);
+  assert.equal(r.prompts.length, 1, "fail-closed: no next round after a failed read");
+  assert.equal(r.run.status, "held");
+  assert.equal(r.run.outcome, "skipped");
+  assert.doesNotMatch(JSON.stringify(r.out), /ORB159_STDERR_PRIVATE|READ_TOKEN_DENIED/, "stderr text is not copied");
+  assert.doesNotMatch(persisted(r.w.app), /ORB159_STDERR_PRIVATE/);
 });
 
 test("ORB-148 prompt: diagnosis prompt asks for JSON without code fences or explanation", async () => {

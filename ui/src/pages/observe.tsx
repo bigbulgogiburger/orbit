@@ -421,7 +421,7 @@ function AddSource({ done, vault, guides }: {
                 </p>
                 <Notice>
                   금고가 준비되지 않았다면 비밀 인증 저장은 막혀요.
-                  {f.kind === "ssh" && "지문은 서버 관리자와 대조한 뒤 확인하세요."}
+                  {f.kind === "ssh" && " 지문은 서버 관리자와 대조한 뒤 확인하세요."}{/* GUARD:orb160-space */}
                 </Notice>
                 {needsVault && !vault?.ok && (
                   <Notice tone="warn">
