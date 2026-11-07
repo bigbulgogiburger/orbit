@@ -1,0 +1,205 @@
+import { useState } from "react";
+import { ActionButton, EmptyState, ErrorState, Notice, PageHeader, PageSkeleton, Section, Tone } from "@/components/common";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Textarea } from "@/components/ui/textarea";
+import { useApi } from "@/hooks/use-api";
+import { go } from "@/hooks/use-route";
+import { enc, post } from "@/lib/api";
+import { bumpChange, sessionStore, useStore } from "@/lib/store";
+import type { Approval, Brain } from "@/lib/types";
+import type { Source } from "@/pages/observe";
+
+// observe-templates API 의 공개 JSON 모양. 판정·가림은 서버에서 끝난 결과만 표시한다.
+type TemplateSpec = {
+  cli: string; program: { exe: string; prefix: string[] };
+  args: (string | { slot: "start" | "end" | "filter" })[];
+  slots: Record<string, unknown>; parse: Record<string, unknown>;
+  env: { name: string; field: string }[];
+};
+type Check = { ok: boolean; items: { rule: string; ok: boolean; reason: string }[] };
+type TestReport = { templateId: string; hash: string; at: string; ok: boolean; steps: { step: "cli" | "credentials" | "response" | "parse" | "errors" | "sample"; ok: true | false | "skipped"; reason: string; detail?: string }[] };
+type Template = { id: string; sourceId: string; version: number; spec: TemplateSpec; hash: string; status: "proposed" | "applied" | "enabled" | "retired"; approvalId: string | null; test: TestReport | null; card: (Approval & { test: TestReport | null }) | null };
+type Draft = { id: string; sourceId: string; brain: string; status: "open" | "proposed"; busy: string | null; chat: { role: "human" | "assistant"; text: string; question?: boolean; runId?: string; rejected?: boolean }[]; proposal: TemplateSpec | null; check: Check | null; approvalId: string | null };
+const STEP_LABELS = { cli: "① CLI 있음", credentials: "② 자격", response: "③ 응답", parse: "④ 해석", errors: "⑤ 에러 줄 수", sample: "⑥ 가린 샘플" };
+const STATUS = { proposed: "카드 적용 대기", applied: "적용됨 · 정기 읽기 꺼짐", enabled: "정기 읽기 켜짐", retired: "이전 버전" };
+const CARD_STATUS: Record<string, string> = { open: "답변 대기", answered: "답 접수 · 적용 필요", applied: "적용됨", expired: "만료", superseded: "새 카드로 대체됨" };
+
+export const CLOUD_NAMES: Record<string, string> = {
+  aws: "AWS", azure: "Azure", gcp: "GCP", ncp: "NCP", nhn: "NHN",
+};
+
+export function ReadOnlyCloudHelp() {
+  return <details className="min-w-0 rounded-lg border p-3 text-sm">
+    <summary className="cursor-pointer font-medium">읽기 전용 역할·로그인·Windows 진입점 안내</summary>
+    <div className="mt-3 space-y-3 break-words">
+      <p>Orbit 은 클라우드 설정을 바꾸지 않아요. 클라우드 관리자가 읽기 전용 역할을 준비해 주세요.</p>
+      <ul className="list-disc space-y-1 pl-5">
+        <li>Azure: Log Analytics Reader</li>
+        <li>GCP: roles/logging.viewer</li>
+        <li>AWS: CloudWatchLogsReadOnlyAccess</li>
+        <li>NCP: 읽기 서브 계정</li>
+        <li>NHN: 관리자에게 해당 로그의 읽기 권한을 확인하세요.</li>
+      </ul>
+      <p>Azure·GCP 는 이 PC 에서 <code>az login</code> / <code>gcloud auth login</code> 으로 로그인한 방식만 지원해요. 로그인은 사람이 직접 하세요.</p>
+      <p>AWS 에서 금고 키를 쓰면 그 읽기 자식에만 전달해요. 대화에 키·토큰·로그 본문을 붙이지 마세요.</p>
+      <Notice tone="warn">NCP·NHN 은 읽기 동사를 아직 확인하지 못해 카드 발급이 막혀 있어요. 실제 계정 연결은 AWS 를 포함해 별도 확인이 필요해요.</Notice>
+      <Notice tone="info">Windows 에서는 az.cmd·gcloud.cmd 를 실행하지 않아요. 설치된 Python 실행 파일과 진입점을 틀에 고정하세요.</Notice>
+      <p>Azure: <code>python.exe -I -m azure.cli</code></p>
+      <p>GCP: 번들 <code>python.exe -I</code> 뒤에 <code>lib\\gcloud.py</code> 의 절대 경로를 넣어요. 설치 경로가 바뀌면 새 카드가 필요해요.</p>
+    </div>
+  </details>;
+}
+
+function previewable(spec: TemplateSpec): boolean {
+  return !!spec && typeof spec.program?.exe === "string" && Array.isArray(spec.program.prefix) && spec.program.prefix.every(p => typeof p === "string") &&
+    Array.isArray(spec.args) && spec.args.every(a => typeof a === "string" || !!a && typeof a === "object" && ["start", "end", "filter"].includes(a.slot));
+}
+function SpecPreview({ spec, hash, check }: { spec: TemplateSpec; hash?: string; check?: Check | null }) {
+  if (!previewable(spec)) return <Notice tone="warn">✕ 정적 검사 실패 — 틀의 필수 칸·종류를 확인하세요.</Notice>;
+  const argv = [spec.program.exe, ...spec.program.prefix, ...spec.args.map((arg) => typeof arg === "string" ? arg : `⟨${arg.slot}⟩`)];
+  return <div className="min-w-0 space-y-3 text-sm">
+    <p className="font-medium">명령 전문(argv · 한 칸이 인자 하나)</p>
+    <pre aria-label="명령 틀 argv 전문" className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-muted p-3 text-xs">{JSON.stringify(argv, null, 2)}</pre>
+    <p className="break-all">해시: {hash ?? "카드 발급 뒤 고정된 해시를 아래 버전에서 확인하세요."}</p>
+    <details><summary className="cursor-pointer">칸·출력 해석·자식 환경 이름</summary><pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-muted p-3 text-xs">{JSON.stringify({ slots: spec.slots, parse: spec.parse, env: spec.env }, null, 2)}</pre></details>
+    {check && <div aria-label="정적 검사 결과" className="space-y-2">
+      <p>거르기 결과 — 연결 확인은 시험 읽기에서</p>
+      {check.items.map((item) => <p key={item.rule}><Tone tone={item.ok ? "ok" : "bad"}>{item.ok ? "✓" : "✕"}</Tone> {item.rule} · {item.reason}</p>)}
+    </div>}
+  </div>;
+}
+
+export function TemplateTestResults({ report }: { report: TestReport | null }) {
+  if (!report) return <p className="text-sm text-muted-foreground">아직 시험 읽기를 하지 않았어요. 먼저 카드를 승인·적용하세요.</p>;
+  return <div className="min-w-0 space-y-3" aria-live="polite">
+    <p className="text-sm">{report.ok ? "시험 읽기 통과 · 켜기를 눌러야 정기적으로 읽어요." : "시험 읽기를 통과하지 못했어요. 실패한 단계의 이유를 확인하세요."}</p>
+    <p className="break-all text-xs text-muted-foreground">{report.at} · 시험 해시 {report.hash}</p>
+    <ol aria-label="시험 읽기 6단계" className="space-y-3">
+      {report.steps.map((step) => <li key={step.step} data-step={step.step} className="min-w-0 rounded-lg border p-3 text-sm">
+        <p className="flex flex-wrap items-center gap-2"><Tone tone={step.ok === true ? "ok" : step.ok === false ? "bad" : "muted"}>{step.ok === true ? "✓ 통과" : step.ok === false ? "✕ 실패" : "skipped · 건너뜀"}</Tone><span className="font-medium">{STEP_LABELS[step.step]}</span></p>
+        <p className="mt-2 whitespace-pre-wrap break-words">{step.reason}</p>
+        {step.detail && <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-muted p-3 text-xs">{step.detail}</pre>}
+      </li>)}
+    </ol>
+  </div>;
+}
+
+export function TemplateVersionPanel({ template: t, isOwner, canTest, refresh }: { template: Template; isOwner: boolean; canTest: boolean; refresh: () => void }) {
+  const report = t.test;
+  const applied = t.card?.status === "applied" && t.card.answer === "approve" && t.card.identityVerified === true && t.card.channel !== "messenger";
+  const canEnable = isOwner && applied && t.status === "applied" && report?.ok === true && report.templateId === t.id && report.hash === t.hash && report.steps.length === 6 && report.steps.every((step) => step.ok === true);
+  const check = t.card?.payload?.check as Check | undefined;
+  return <Section title={`명령 틀 v${t.version}`} description={STATUS[t.status]}>
+    <div className="min-w-0 space-y-4">
+      <SpecPreview spec={t.spec} hash={t.hash} check={check} />
+      {t.approvalId && <div className="space-y-2 rounded-lg border p-3 text-sm" aria-label="고정 승인 카드">
+        <a className="break-all text-primary hover:underline" href={`#/approvals/${enc(t.approvalId)}`}>카드 보기 · {t.card ? CARD_STATUS[t.card.status] : "상태 확인 필요"}</a>
+        {t.card?.expiredReason && <Notice tone="warn">{t.card.expiredReason}</Notice>}
+        <p>카드에 답하고 적용한 뒤 이 화면으로 돌아와 시험 읽기를 누르세요. 적용만으로는 실행하지 않아요.</p>
+      </div>}
+      <div className="space-y-3 rounded-lg border p-3" aria-label="카드 적용 뒤 확인">
+        <h3 className="font-medium">적용 뒤 확인 · 시험 읽기</h3>
+        <ActionButton size="sm" variant="outline" disabled={!canTest || !applied || !["applied", "enabled"].includes(t.status)} onAct={() => post<TestReport>(`/api/observe/templates/${enc(t.id)}/test`, {})} after={refresh}
+          ok={(r) => r.ok ? "시험 읽기를 통과했어요. 사람이 켜야 정기적으로 읽어요." : { text: "시험 읽기 실패 — 단계별 이유를 확인하세요.", tone: "warn" }}>시험 읽기</ActionButton>
+        <TemplateTestResults report={report} />
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <ActionButton disabled={!canEnable} freeze={() => ({ id: t.id, hash: t.hash, testAt: report?.at })} changed={(seen) => seen.hash !== t.hash || seen.testAt !== report?.at || !canEnable}
+          confirm={`명령 틀 v${t.version}로 하트비트가 로그를 반복해서 읽도록 켤까요?`} onAct={(seen) => post(`/api/observe/templates/${enc(seen.id)}/enable`, {})} after={refresh}>켜기</ActionButton>
+        <ActionButton variant="outline" disabled={!isOwner || t.status !== "enabled"} onAct={() => post(`/api/observe/templates/${enc(t.id)}/disable`, {})} after={refresh}>끄기</ActionButton>
+      </div>
+      {!canEnable && t.status !== "enabled" && <p className="text-xs text-muted-foreground">같은 해시의 시험 읽기 6단계가 전부 ✓ 이고 카드가 적용돼야 전체 owner 가 켤 수 있어요. 서버가 다시 확인해요.</p>}
+    </div>
+  </Section>;
+}
+
+export function TemplateSourceSummary({ sourceId }: { sourceId: string }) {
+  const q = useApi<{ templates: Template[] }>(`/api/observe/sources/${enc(sourceId)}/templates`);
+  if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
+  const enabled = q.data?.templates.find((t) => t.status === "enabled");
+  return <div className="flex flex-wrap items-center gap-2 text-sm">
+    <Tone tone={enabled ? "ok" : "muted"}>{q.loading ? "명령 틀 확인 중" : enabled ? `켜짐 · v${enabled.version}` : "꺼짐"}</Tone>
+    {q.data?.templates[0] && <span>최신 v{q.data.templates[0].version}</span>}
+    <a href={`#/observe?source=${enc(sourceId)}`} className="text-primary hover:underline">명령 틀 만들기/보기</a>
+  </div>;
+}
+
+function DraftLauncher({ sourceId, isOwner }: { sourceId: string; isOwner: boolean }) {
+  const brains = useApi<{ brains: Brain[] }>("/api/brains");
+  const [brain, setBrain] = useState("");
+  const chosen = brain || brains.data?.brains.find((b) => b.name === "claude-review")?.name || brains.data?.brains.find((b) => ["claude-code", "fake"].includes(b.kind))?.name || "";
+  return <Section title="명령 틀 만들기" description="AI 는 질문하거나 읽기 틀을 제안해요. 명령을 실행하거나 자격에 접근하지 않아요.">
+    <div className="space-y-3">
+      {brains.error && <ErrorState error={brains.error} onRetry={brains.reload} />}
+      <NativeSelect aria-label="틀 제안 두뇌" disabled={!isOwner || brains.loading} value={chosen} onChange={(e) => setBrain(e.target.value)}>
+        <NativeSelectOption value="">두뇌를 고르세요</NativeSelectOption>
+        {brains.data?.brains.map((b) => <NativeSelectOption key={b.name} value={b.name} disabled={!["claude-code", "fake"].includes(b.kind)}>{b.label} · {b.name}{!["claude-code", "fake"].includes(b.kind) ? " · 도구 차단 미확인" : ""}</NativeSelectOption>)}
+      </NativeSelect>
+      <ActionButton disabled={!isOwner || !chosen} onAct={() => post<Draft>(`/api/observe/sources/${enc(sourceId)}/template-drafts`, { brain: chosen })} after={(d) => { bumpChange(); go(`#/observe?source=${enc(sourceId)}&draft=${enc(d.id)}`); }}>새 만들기 대화</ActionButton>
+      {!isOwner && <p className="text-sm text-muted-foreground">새 대화·카드 발급·켜기·끄기는 전체 owner 만 할 수 있어요.</p>}
+    </div>
+  </Section>;
+}
+
+function DraftWorkspace({ sourceId, draftId, isOwner, refresh }: { sourceId: string; draftId: string; isOwner: boolean; refresh: () => void }) {
+  const q = useApi<Draft>(`/api/observe/template-drafts/${enc(draftId)}`);
+  const [message, setMessage] = useState("");
+  if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
+  if (!q.data) return <PageSkeleton />;
+  const d = q.data;
+  if (d.sourceId !== sourceId) return <Notice tone="warn">이 대화는 선택한 원천의 대화가 아니에요. 원천 목록에서 다시 열어 주세요.</Notice>;
+  const disabled = !isOwner || !!d.busy || d.status !== "open";
+  const reload = () => { q.reload(); refresh(); };
+  return <div className="grid min-w-0 items-start gap-6 lg:grid-cols-2">
+    <Section title="만들기 대화" description={`${d.brain} · 질문에 답하며 읽을 리소스와 시간·필터 칸을 정하세요.`}>
+      <div className="space-y-3" aria-label="명령 틀 만들기 대화" aria-live="polite">
+        {d.chat.length === 0 && <p className="text-sm text-muted-foreground">클라우드와 읽을 리소스, CLI 설치 경로를 알려 주세요. 비밀 값은 보내지 마세요.</p>}
+        {d.chat.map((m, i) => <article key={i} className={`min-w-0 rounded-xl border p-3 ${m.question ? "border-primary bg-primary/10" : m.role === "human" ? "ml-4" : "mr-4 bg-muted"}`} aria-label={m.question ? "AI 질문" : undefined}>
+          <b className="text-xs">{m.role === "human" ? "사람" : m.question ? "AI 가 물어요" : "AI"}{m.rejected ? " · 답 거절" : ""}</b>
+          <p className="mt-1 whitespace-pre-wrap break-words text-sm">{m.text}</p>
+          {m.runId && <a href={`#/runs?run=${enc(m.runId)}`} className="mt-2 block break-all text-xs text-primary hover:underline">실행 기록 {m.runId}</a>}
+        </article>)}
+        {d.busy && <p role="status">답을 만들고 있어요.</p>}
+      </div>
+      <div className="mt-4 space-y-2">
+        <Textarea aria-label="명령 틀 대화 입력" placeholder="읽을 리소스와 CLI 설치 경로 등을 적어 주세요. 키·토큰·로그 본문은 넣지 마세요." maxLength={8000} disabled={disabled} value={message} onChange={(e) => setMessage(e.target.value)} />
+        <ActionButton size="sm" disabled={disabled || !message.trim()} freeze={() => message} onAct={(text) => post<Draft>(`/api/observe/template-drafts/${enc(d.id)}/chat`, { message: text })}
+          ok={(reply) => reply.chat.at(-1)?.rejected ? { text: reply.chat.at(-1)!.text, tone: "warn" } : "답을 받았어요"} after={() => { setMessage(""); reload(); }}>보내기</ActionButton>
+      </div>
+      {d.status === "proposed" && <p className="mt-3 text-sm">카드를 발급한 대화예요. 틀 본체를 바꾸려면 새 대화에서 새 버전을 제안하세요.</p>}
+    </Section>
+    <Section title="읽기 틀 제안" description="명령과 거르기 결과를 살핀 뒤 카드로 고정하세요.">
+      {d.proposal ? <div className="space-y-4">
+        <SpecPreview spec={d.proposal} check={d.check} />
+        <ActionButton disabled={disabled || !previewable(d.proposal) || d.check?.ok !== true} onAct={() => post<Approval>(`/api/observe/template-drafts/${enc(d.id)}/propose`, {})} after={reload}>카드 발급</ActionButton>
+        {d.approvalId && <a className="block break-all text-sm text-primary hover:underline" href={`#/approvals/${enc(d.approvalId)}`}>발급한 승인 카드 보기</a>}
+        <Notice>제안·정적 검사·카드 발급만으로는 실행하지 않아요. 카드 적용 뒤 아래 버전에서 시험 읽기를 하세요.</Notice>
+      </div> : <EmptyState compact title="아직 제안이 없어요" hint="AI 질문에 답하면 읽기 틀과 거르기 결과가 여기에 보여요." />}
+    </Section>
+  </div>;
+}
+
+export function ObserveTemplatePage({ sourceId, draftId }: { sourceId: string; draftId?: string | null }) {
+  const sources = useApi<{ sources: Source[] }>("/api/observe/sources");
+  const q = useApi<{ templates: Template[] }>(`/api/observe/sources/${enc(sourceId)}/templates`);
+  const session = useStore(sessionStore);
+  const isOwner = session?.person.role === "owner";
+  const canTest = isOwner || session?.person.role === "approver";
+  const refresh = () => { sources.reload(); q.reload(); bumpChange(); };
+  if (sources.error) return <ErrorState error={sources.error} onRetry={sources.reload} />;
+  if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
+  if (!sources.data || !q.data) return <PageSkeleton />;
+  const source = sources.data.sources.find((s) => s.id === sourceId);
+  if (!source || source.connection.kind !== "cli-template") return <EmptyState title="명령 틀 원천을 찾지 못했어요" action={<a href="#/observe">관측 원천 목록</a>} />;
+  return <div className="space-y-6">
+    <PageHeader title={`${source.name} · ${CLOUD_NAMES[source.connection.cloud ?? ""] ?? "클라우드"} 읽기 명령 틀`} description="대화 → 제안 → 카드 적용 → 시험 읽기 → 켜기" actions={<a href="#/observe" className="text-sm text-primary hover:underline">관측 원천 목록</a>} />
+    <Notice>사람이 카드를 적용하기 전에는 실행하지 않아요. 시험을 통과한 뒤 사람이 켜야 정기적으로 읽어요.</Notice>
+    <ReadOnlyCloudHelp />
+    {draftId && <DraftWorkspace key={draftId} sourceId={sourceId} draftId={draftId} isOwner={isOwner} refresh={refresh} />}
+    <DraftLauncher sourceId={sourceId} isOwner={isOwner} />
+    <div className="space-y-6" aria-label="고정 명령 틀 버전과 카드 적용 뒤 확인">
+      {q.data.templates.length === 0 && <EmptyState compact title="아직 고정한 명령 틀이 없어요" hint="대화에서 제안받은 뒤 카드 발급을 누르세요." />}
+      {q.data.templates.map((t) => <TemplateVersionPanel key={t.id} template={t} isOwner={isOwner} canTest={canTest} refresh={refresh} />)}
+    </div>
+  </div>;
+}

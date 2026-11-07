@@ -33,6 +33,7 @@ import { ExecPage } from "@/pages/exec";
 import { ChannelsPage } from "@/pages/channels";
 import { TrackersPage } from "@/pages/trackers";
 import { ObservePage } from "@/pages/observe";
+import { ObserveTemplatePage } from "@/pages/observe-template";
 
 const TITLES: Record<string, string> = {
   home: "홈",
@@ -67,7 +68,9 @@ function NotFound() {
 function pageOf(r: RouteMatch): ReactNode {
   const p = r.params;
   switch (r.name) {
-    case "observe": return <ObservePage />;
+    case "observe": return r.query.get("source")
+      ? <ObserveTemplatePage sourceId={r.query.get("source")!} draftId={r.query.get("draft")} />
+      : <ObservePage />;
     case "home":
       return <HomePage />;
     case "approvals":

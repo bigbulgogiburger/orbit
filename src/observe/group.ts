@@ -79,7 +79,13 @@ export function maskJournal(raw: string, mask: (s: string) => string): string {
 }
 /** The one source-format boundary for both default and user error matching. */
 function messageLines(raw: string, source: Source): MessageLine[] {
-  const kind = source.connection.kind === "ssh" ? source.connection.log.kind : "cloudwatch";
+  let kind: string;
+  switch (source.connection.kind) {
+    case "ssh": kind = source.connection.log.kind; break;
+    case "cloudwatch": kind = "cloudwatch"; break;
+    case "cli-template": kind = "cli-template"; break;
+    default: throw new OrbitError("HOLD", "모르는 원천 종류 — 못 읽음");
+  }
   const lines = boundedLines(raw).flatMap(line => {
     if (kind === "journalctl") {
       const record = journalRecord(line);

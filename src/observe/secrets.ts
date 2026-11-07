@@ -1,13 +1,18 @@
 import type { App } from "../core/app.ts";
 import { OrbitError } from "../core/errors.ts";
 import { secretValues } from "../runner/secrets.ts";
-import type { Connection, Source } from "./types.ts";
+import type { Connection, Source, TemplateSpec } from "./types.ts";
 
-export const SECRET_FIELDS = ["password", "key", "passphrase", "access-id", "secret-key"] as const;
+export const SECRET_FIELDS = ["password", "key", "passphrase", "access-id", "secret-key", "session-token"] as const;
 export type SecretField = typeof SECRET_FIELDS[number];
 export const secretRef = (id: string, field: SecretField): string => `observe/${id}/${field}`;
-export function fieldsFor(c: Connection): SecretField[] {
-  if (c.kind === "cloudwatch") return c.auth.kind === "keys" ? ["access-id", "secret-key"] : [];
+export function fieldsFor(c: Connection, spec?: TemplateSpec): SecretField[] {
+  switch (c.kind) {
+    case "cli-template": return c.auth.kind === "keys" ? [...new Set(spec ? spec.env.map(e => e.field) : ["access-id" as const, "secret-key" as const])] : [];
+    case "cloudwatch": return c.auth.kind === "keys" ? ["access-id", "secret-key"] : [];
+    case "ssh": break;
+    default: throw new OrbitError("HOLD", "모르는 원천 종류");
+  }
   if (!("auth" in c.target)) return [];
   const a = c.target.auth;
   return [
@@ -43,16 +48,20 @@ export type CredentialSnapshot = {
   values: string[];
 };
 /** One vault get per field for the whole read/probe/diagnosis/action. */
-export async function loadCredentials(app: App, s: Source): Promise<CredentialSnapshot> {
+export async function loadCredentials(app: App, s: Source, spec?: TemplateSpec): Promise<CredentialSnapshot> {
   return withSourceSecrets(app, s.id, async () => {
     const fields: CredentialSnapshot["fields"] = {};
-    const expected = fieldsFor(s.connection);
-    if (expected.length) await vaultReady(app);
-    for (const field of expected) {
+    const expected = fieldsFor(s.connection, spec);
+    // Drafts have no spec yet. Mask all source fields, including credentials left
+    // after switching to CLI login; absence is safe only after a successful read.
+    const optional: SecretField[] = s.connection.kind === "cli-template" && !spec ? SECRET_FIELDS.filter(f => !expected.includes(f)) : [];
+    if (expected.length || optional.length) await vaultReady(app);
+    for (const field of [...expected, ...optional]) {
       let value: string | null;
       try { value = await app.vault.get(secretRef(s.id, field)); }
       catch { throw new OrbitError("HOLD", "금고 준비 안 됨 — 인증을 읽지 못했어요"); }
-      if (!value) throw new OrbitError("HOLD", "금고에 필요한 인증이 없다 → 막힘");
+      if (!value && optional.includes(field)) continue;
+      if (!value) throw new OrbitError("HOLD", `금고에 필요한 인증이 없다 — ${field} 가 비어 있어요`);
       validateSecret(field, value);
       fields[field] = value;
     }
@@ -61,6 +70,10 @@ export async function loadCredentials(app: App, s: Source): Promise<CredentialSn
       for (const k of ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_PROFILE"]) {
         if (app.env[k]) defaults[k] = app.env[k]!;
       }
+    }
+    if (s.connection.kind === "cli-template" && s.connection.auth.kind === "cli-login") {
+      const names = { aws: ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_PROFILE", "AWS_SHARED_CREDENTIALS_FILE", "AWS_CONFIG_FILE"], azure: ["AZURE_CONFIG_DIR"], gcp: ["CLOUDSDK_CONFIG"], ncp: [] as string[], nhn: [] as string[] }[s.connection.cloud];
+      for (const name of names) if (app.env[name]) defaults[name] = app.env[name]!;
     }
     return { fields, defaults,
       values: [...secretValues(app.env), ...Object.values(fields), ...Object.values(defaults)] };

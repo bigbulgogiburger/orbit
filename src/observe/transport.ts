@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { App } from "../core/app.ts";
 import { OrbitError } from "../core/errors.ts";
@@ -11,6 +12,9 @@ import { getSource, owner, saveSource } from "./store.ts";
 import type { CredentialSnapshot } from "./secrets.ts";
 import { maskJournal } from "./group.ts";
 import type { Source } from "./types.ts";
+import type { Template } from "./types.ts";
+import { CLOUD_CLI, fillSlots, KEY_ENV, parseOutput, parseOutputPage, requireTemplate, templateHash, type SlotValues } from "./template.ts";
+import { appliedTemplate } from "./template-card.ts";
 
 export type Tool = (cli: string, args: string[], o: { cwd: string; env: Record<string, string>; timeoutSec: number; maxBytes: number }) => Promise<ArgvResult>;
 const tools = new WeakMap<App, Tool>();
@@ -186,3 +190,66 @@ export async function cloudRead(app: App, s: Source, credentials: CredentialSnap
   return { events, ...(data.nextToken ? { nextToken: data.nextToken as string } : {}) };
 }
 export { sourceLabel };
+
+export class TemplateReadError extends OrbitError {
+  readonly step: "credentials" | "response" | "parse" | "errors" | "sample";
+  constructor(step: TemplateReadError["step"], message: string) { super("HOLD", message); this.step = step; }
+}
+/** The test and heartbeat deliberately share every invocation, parser and redaction check. */
+export async function templateRead(app: App, s: Source, tpl: Template, credentials: CredentialSnapshot, values: SlotValues, beforeLaunch?: () => void, progress?: { response: () => void; parsed: (events: ReturnType<typeof parseOutput>) => Promise<void> }): Promise<{ id: string; text: string; at: string }[]> {
+  if (s.connection.kind !== "cli-template" || CLOUD_CLI[s.connection.cloud] !== tpl.spec.cli) throw new OrbitError("HOLD", "명령 틀 원천 종류가 다르다");
+  const spec = tpl.spec; requireTemplate(spec);
+  const env = childEnv(app.env);
+  if (s.connection.auth.kind === "keys") for (const e of spec.env) {
+    if (KEY_ENV[spec.cli][e.name] !== e.field || !credentials.fields[e.field]) throw new TemplateReadError("credentials", "금고에 필요한 인증이 없어요");
+    env[e.name] = credentials.fields[e.field]!;
+  }
+  else Object.assign(env, credentials.defaults);
+  if (spec.cli === "aws") { env.AWS_PAGER = ""; env.AWS_CLI_AUTO_PROMPT = "off"; }
+  const args = [...spec.program.prefix, ...fillSlots(spec, values)];
+  const dir = await mkdtemp(join(tmpdir(), "orbit-observe-template-"));
+  try {
+    const execute = async (argv: string[]) => {
+      beforeLaunch?.();
+      const current = appliedTemplate(app, tpl.id, tpl.status === "enabled");
+      if (templateHash(spec) !== current.hash) throw new OrbitError("HOLD", "못 읽음 — 틀이 카드와 다르다");
+      const r = await invoke(app, spec.program.exe, argv, env, dir);
+      beforeLaunch?.();
+      appliedTemplate(app, tpl.id, tpl.status === "enabled");
+      // Inspect private stderr for fixed credential signatures; never retain the private text.
+      if (/ExpiredToken|AccessDenied|InvalidClientTokenId|UnrecognizedClient|Unable to locate credentials|az login|AADSTS|gcloud auth login|invalid_grant|reauthentication|credential.*(?:expired|invalid|missing)/i.test(r.stderr)) throw new TemplateReadError("credentials", "CLI 로그인이 없거나 만료됐어요 — CLI 에서 다시 로그인하세요");
+      if (!r.started) throw new TemplateReadError("response", "CLI 실행을 시작하지 못했어요");
+      if (r.timedOut) throw new TemplateReadError("response", "응답 시간 상한을 넘었어요 — 못 읽음");
+      if (r.truncated) throw new TemplateReadError("response", "출력이 상한을 넘어 잘렸어요 — 못 읽음");
+      if (r.exitCode !== 0 || r.note) throw new TemplateReadError("response", `종료 코드 ${typeof r.exitCode === "number" ? r.exitCode : "모름"} — 연결·권한·명령을 확인하세요`);
+      checked(r, spec.cli);
+      return r.stdout;
+    };
+    const stdout = await execute(args);
+    progress?.response();
+    let events: ReturnType<typeof parseOutput>;
+    try {
+      if (spec.cli === "aws" && spec.args[1] === "get-log-events") {
+        const first = parseOutputPage(spec, stdout);
+        // AWS always returns forward tokens. A single terminal probe must repeat
+        // the requested token; a changed token is still a partial window (HOLD).
+        const last = await execute([...args, "--next-token", first.next!]);
+        events = [...first.events, ...parseOutput(spec, last, first.next)];
+        if (Buffer.byteLength(stdout) + Buffer.byteLength(last) > 256 * 1024 || events.length > 1000) throw new OrbitError("HOLD", "못 읽음 — 페이지 출력·이벤트 상한 초과");
+      } else events = parseOutput(spec, stdout);
+    }
+    catch (e) {
+      if (e instanceof TemplateReadError) throw e;
+      throw new TemplateReadError("parse", e instanceof OrbitError ? e.message : "못 읽음 — JSON 응답 해석 실패");
+    }
+    if (progress) await progress.parsed(events);
+    // Credentials must never appear in ids, timestamps, parser errors or event metadata either.
+    return events.map(e => {
+      let text: string;
+      try { text = safeLog(e.text, credentials.values); }
+      catch { throw new TemplateReadError("sample", "가린 샘플을 안전하게 만들지 못했어요"); }
+      if (credentials.values.some(v => v.length >= 4 && text.includes(v))) throw new TemplateReadError("sample", "가린 뒤에도 비밀 값이 남아 샘플을 보여 줄 수 없어요");
+      return { id: createHash("sha256").update(e.id).digest("hex"), text, at: e.at || app.now().toISOString() };
+    });
+  } finally { await rm(dir, { recursive: true, force: true }); }
+}
