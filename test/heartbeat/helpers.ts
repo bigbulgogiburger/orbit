@@ -16,7 +16,7 @@ let n = 0;
 let repoTemplate: string | undefined;
 
 /** main 에 정책(node tap.mjs → 통과 3)이 든 저장소 + 승인 + 프로젝트 + 담당 에이전트. */
-export function world(o: { now?: () => Date; agent?: Record<string, unknown>; files?: Record<string, string> } = {}): World {
+export function world(o: { now?: () => Date; agent?: Record<string, unknown>; files?: Record<string, string>; reviewProfile?: (home: string) => void } = {}): World {
   let dir: string;
   if (o.files === undefined) {
     // 같은 기본 이력만 한 번 준비한다. 시험은 .git 까지 복사한 자기 저장소와 새 home·DB 를 쓴다.
@@ -31,6 +31,7 @@ export function world(o: { now?: () => Date; agent?: Record<string, unknown>; fi
   const owner = addPerson(app, { name: "주인" }, "test");
   const project = addRepo(app, { repoDir: dir, actor: "test" });
   const root = (project.repos[0] as Project["repos"][number]).rootCommit;
+  o.reviewProfile?.(home);
   const lead = createAgent(app, { name: `lead-${++n}`, projectId: project.id, role: "lead", ...(o.agent ?? {}) }, "test");
   // 예산 미설정은 통과가 아니다(D-025, ORB-29 입장 검사) — 하트비트 시험은 "무제한" 을 명시한 전체 예산 위에서 시작한다.
   const budget = createBudget(app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");

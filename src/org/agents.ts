@@ -7,6 +7,7 @@ import { all, jsonCol, one, run, tx } from "../core/db.ts";
 import { OrbitError, idOf, intIn, oneOfValue, optText, text } from "../core/errors.ts";
 import { AGENT_ROLES, AGENT_STATUSES, ensureOrg } from "./schema.ts";
 import { type OrbLook, parseOrbLook } from "../core/orb-look.ts";
+import { loadAgents } from "../runner/agents.ts";
 
 export type AgentRole = (typeof AGENT_ROLES)[number];
 export type AgentStatus = (typeof AGENT_STATUSES)[number];
@@ -57,6 +58,18 @@ const toAgent = (r: Record<string, unknown>): Agent => ({
 const NAME = /^[a-z][a-z0-9-]{1,39}$/;
 const BRAIN = /^[a-z][a-z0-9_-]{0,39}$/;
 export const HOLD_REASON = /^[a-z][a-z0-9_.:-]{0,79}$/;
+
+/** 저장할 리뷰 이름을 실제 리뷰 프로필 목록에서 확인한다. 설정 파일 내용은 오류에 싣지 않는다. */
+function assertKnownReviewBrain(app: App, name: string | null): void {
+  if (name === null) return; // GUARD:orb154-empty
+  let known: boolean;
+  try {
+    known = loadAgents(app.home).byName.has(name);
+  } catch {
+    throw new OrbitError("BAD_INPUT", "리뷰 프로필 설정(agents.json)을 읽지 못했다 — 저장할 수 없다"); // GUARD:orb154-config
+  }
+  if (!known) throw new OrbitError("BAD_INPUT", `모르는 리뷰 프로필: ${name} — 내장 codex·claude 또는 agents.json 에 적은 이름`); // GUARD:orb154-known
+}
 
 export function getAgent(app: App, id: string): Agent {
   ensureOrg(app);
@@ -122,6 +135,7 @@ export function createAgent(app: App, input: AgentInput, actor: string): Agent {
   const brain = input.brain === undefined ? "fake" : text(input.brain, "두뇌", { max: 40 });
   if (!BRAIN.test(brain)) throw new OrbitError("BAD_INPUT", "두뇌 이름 모양이 아니다");
   const reviewBrain = input.reviewBrain === undefined || input.reviewBrain === null || input.reviewBrain === "" ? null : text(input.reviewBrain, "리뷰 두뇌", { max: 40 });
+  assertKnownReviewBrain(app, reviewBrain); // GUARD:orb154-create
   const heartbeatSec = input.heartbeatSec === undefined ? 300 : intIn(input.heartbeatSec, "깨우는 간격(초)", 10, 86_400);
   const instructions = optText(input.instructions, "지침", { max: 8000, multiline: true }) ?? "";
   const title = optText(input.title, "직함", { max: 80 }) ?? "";
@@ -157,6 +171,8 @@ export function updateAgent(app: App, id: string, version: number, patch: AgentI
     const brain = p.brain === undefined ? cur.brain : text(p.brain, "두뇌", { max: 40 });
     if (!BRAIN.test(brain)) throw new OrbitError("BAD_INPUT", "두뇌 이름 모양이 아니다");
     const reviewBrain = p.reviewBrain === undefined ? cur.reviewBrain : p.reviewBrain === null || p.reviewBrain === "" ? null : text(p.reviewBrain, "리뷰 두뇌", { max: 40 });
+    // 리뷰 이름을 바꿀 때만 확인한다 — 저장된 이름의 프로필이 나중에 사라져도 다른 칸(자동 집기 끄기 같은 안전 쪽 수정)은 막지 않는다(화면은 "찾지 못함" 으로 알린다).
+    if (reviewBrain !== cur.reviewBrain) assertKnownReviewBrain(app, reviewBrain); // GUARD:orb154-update
     const heartbeatSec = p.heartbeatSec === undefined ? cur.heartbeatSec : intIn(p.heartbeatSec, "깨우는 간격(초)", 10, 86_400);
     const autoPickup = p.autoPickup === undefined ? cur.autoPickup : p.autoPickup === true;
     const autoStart = p.autoStart === undefined ? cur.autoStart : p.autoStart === true;

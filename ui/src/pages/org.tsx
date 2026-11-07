@@ -94,10 +94,12 @@ export function OrgPage({ presetProject }: { presetProject: string }) {
 
 export function AgentPage({ id }: { id: string }) {
   const dir = useDir();
-  const q = useApi<{ agent: Agent; runs: Run[]; canManageLook: boolean }>(`/api/agents/${enc(id)}`);
+  const q = useApi<{ agent: Agent; runs: Run[]; canManageLook: boolean; reviewBrainKnown: boolean | null }>(`/api/agents/${enc(id)}`);
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
   const { agent: a, runs } = q.data;
+  const lead = a.role === "lead"; // GUARD:orb153-role
+  const pickupHint = " — 리드가 아니라 효과 없음(맡긴 일은 사람이 '맡기기'로 시작)";
   const mood = dir.moodOf(a);
   const project = dir.projectOf(a.projectId);
   const refresh = () => {
@@ -180,11 +182,12 @@ export function AgentPage({ id }: { id: string }) {
                 <span>
                   {a.brain}
                   {a.reviewBrain ? ` · 리뷰 ${a.reviewBrain}` : ""}
+                  {a.reviewBrain && q.data.reviewBrainKnown === false ? " (찾지 못함)" : ""} {/* GUARD:orb154-missing */}
                 </span>,
               ],
               ["깨우는 간격", <span className="tnum">{a.heartbeatSec}초</span>],
-              ["스스로 집기", a.autoPickup ? "켬" : "끔"],
-              ["바로 시작", a.autoStart ? "켬(착수 카드 없이)" : "끔(착수는 카드로)"],
+              ["스스로 집기", (a.autoPickup ? "켬" : "끔") + (lead ? "" : pickupHint)],
+              ["바로 시작", (a.autoStart ? "켬(착수 카드 없이)" : "끔(착수는 카드로)") + (lead ? "" : pickupHint)],
               ["멈춤 사유", a.holds.length === 0 ? "없음" : <span className="text-warn">{a.holds.join(", ")}</span>],
               [
                 "바뀜",
