@@ -50,7 +50,7 @@ export function cleanup(): void {
 
 export type World = { app: App; home: string; dir: string; base: string; project: Project; agent: Agent; work: WorkItem; owner: Person };
 
-export type WorldOpts = { brain?: string; reviewBrain?: string | null; autoStart?: boolean; body?: string; env?: NodeJS.ProcessEnv; createdBy?: "owner" | string; source?: "local" | "github" };
+export type WorldOpts = { brain?: string; reviewBrain?: string | null; autoStart?: boolean; body?: string; env?: NodeJS.ProcessEnv; createdBy?: "owner" | string; source?: "local" | "github"; reviewProfile?: (home: string) => void };
 
 /** main 에 정책(TAP 3개 통과)이 든 저장소 · 그 저장소를 승인한 프로젝트 · 담당(lead) · 할 일 하나. */
 export function world(o: WorldOpts = {}): World {
@@ -69,6 +69,7 @@ export function world(o: WorldOpts = {}): World {
   const owner = addPerson(app, { name: "주인" }, "test");
   const { dir, head: base } = initRepo(projectFiles(tapScript({ pass: 3 }), undefined, { "README.md": "# 시험 저장소\n" }));
   const project = addRepo(app, { repoDir: dir, actor: "test" });
+  o.reviewProfile?.(home);
   const agent = createAgent(app, { name: "lead-one", projectId: project.id, role: "lead", brain: o.brain ?? "fake", reviewBrain: o.reviewBrain ?? null, autoPickup: true, autoStart: o.autoStart === true }, "test");
   const createdBy = o.createdBy === undefined || o.createdBy === "owner" ? `person:${owner.id}` : o.createdBy;
   const work = createWork(

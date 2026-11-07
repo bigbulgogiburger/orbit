@@ -59,7 +59,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
       if (!a.ok) throw new OrbitError("HOLD", `${a.code}: ${a.reason}`);
       if (s.connection.kind === "cli-template" && enabledTemplate(app, id).id !== tpl?.id) throw new OrbitError("HOLD", "못 읽음 — 켜진 틀이 바뀌었다");
     };
-    const events: { id: string; text: string; at: string }[] = [];
+    const events: { id: string; text: string; at: string; displayText?: string }[] = [];
     const cursor = structuredClone(s.cursor);
     const clockedSsh = s.connection.kind === "ssh" &&
       s.connection.log.kind !== "tail";
@@ -70,9 +70,10 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
       };
       beforeRead();
       const readStartedAt = app.now().getTime();
-      const raw = await sshRead(app, s, readWords(cmd, true), credentials, [0], beforeRead);
+      let display: string | undefined;
+      const raw = await sshRead(app, s, readWords(cmd, true), credentials, [0], beforeRead, text => { display = text; });
       // Line windows let tail snapshots dedupe old occurrences while still detecting appended copies.
-      const pieces = await errorsIn(raw, s);
+      const pieces = await errorsIn(raw, s, display);
       const occurrences = new Map<string, number>();
       for (const e of pieces) {
         const occurrence = (occurrences.get(e.eventKey) ?? 0) + 1;
@@ -90,10 +91,11 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
       const end = cursor.end ?? app.now().getTime();
       // One bounded page per tick. Persist pagination before advancing the time window.
       beforeRead();
-      const result = await cloudRead(app, s, credentials, { start: Date.parse(cursor.since), end, ...(cursor.token ? { token: cursor.token } : {}) }, beforeRead);
+      const display: string[] = [];
+      const result = await cloudRead(app, s, credentials, { start: Date.parse(cursor.since), end, ...(cursor.token ? { token: cursor.token } : {}) }, beforeRead, text => { display.push(text); });
       cliAnswered = true;
       if (result.nextToken && result.nextToken === cursor.token) throw new OrbitError("HOLD", "못 읽음 — CloudWatch 페이지 커서가 나아가지 않는다");
-      for (const e of result.events) events.push({ id: hash(e.eventId), text: e.message, at: new Date(e.timestamp).toISOString() });
+      for (const [index, e] of result.events.entries()) events.push({ id: hash(e.eventId), text: e.message, at: new Date(e.timestamp).toISOString(), displayText: display[index] });
       if (result.nextToken) { cursor.token = result.nextToken; cursor.end = end; }
       else { delete cursor.token; delete cursor.end; cursor.since = new Date(end - 60_000).toISOString(); }
       break;
@@ -101,9 +103,10 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
     case "cli-template": {
       const end = app.now().getTime();
       // The first page's answer already proves the CLI ran and authenticated, even if a later page then fails (Codex delta7).
-      const read = await templateRead(app, s, tpl!, credentials, { start: cursor.since, end }, beforeRead, { response: () => { cliAnswered = true; }, parsed: async () => {} });
+      const display: string[] = [];
+      const read = await templateRead(app, s, tpl!, credentials, { start: cursor.since, end }, beforeRead, { response: () => { cliAnswered = true; }, parsed: async () => {} }, text => { display.push(text); });
       cliAnswered = true;
-      events.push(...read);
+      events.push(...read.map((event, index) => ({ ...event, displayText: display[index] })));
       cursor.since = new Date(end - 60_000).toISOString();
       break;
     }
@@ -150,7 +153,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
     if (s.connection.kind !== "ssh") recordRun(current, { at: current.lastReadAt, templateId, outcome: "ran" });
     beforeRead();
     tx(app.db, () => {
-      for (const e of pending) { const c = collect(app, s, e.piece, e.at); if (c.created || c.reopened) created.push({ workId: c.incident.workItemId, count: c.incident.count }); }
+      for (const e of pending) { const c = collect(app, s, e.piece, e.at, credentials.values); if (c.created || c.reopened) created.push({ workId: c.incident.workItemId, count: c.incident.count }); }
       saveSource(app, current);
     });
     endRun(app, runId!, { status: "succeeded", outcome: probe ? "observe-probed" : "observed", summary: "고정 읽기 명령 완료", usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: s.connection.kind === "ssh" ? 0 : null, costStatus: s.connection.kind === "ssh" ? "reported" : "unpriced" });

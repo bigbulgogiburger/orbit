@@ -19,8 +19,7 @@ after(cleanup);
 const human = (workItemId: string) => ({ workItemId, actor: "person:test", trigger: "human" as const });
 
 test("codex-jsonl 리뷰 에이전트: 위임 run 사용량 = 두뇌 + 리뷰, 리뷰 금액을 모르니 합계 금액도 모름(unpriced)", async () => {
-  const w = world({ reviewBrain: "fake" });
-  writeStructuredAgent(w.home, "codex-jsonl", codexOut({ answer: '{"findings":[]}' }));
+  const w = world({ reviewBrain: "fake", reviewProfile: (home) => writeStructuredAgent(home, "codex-jsonl", codexOut({ answer: '{"findings":[]}' })) });
   const r = await delegate(w.app, human(w.work.id));
   assert.equal(r.status, "succeeded", `${r.outcome} ${r.hold ?? ""}`);
   const run = runOf(w.app, r.runId);
@@ -54,8 +53,7 @@ test("ORB89 r3: user 두뇌의 위임 안에서 unelevated 리뷰를 써도 두�
 });
 
 test("reject: 평문 리뷰 에이전트(사용량 모름)를 부른 위임 run 은 사용량 모름 — 두뇌 몫(120·30)만 적지 않는다", async () => {
-  const w = world({ reviewBrain: "fake" });
-  writeAgents(w.home, "clean");
+  const w = world({ reviewBrain: "fake", reviewProfile: (home) => writeAgents(home, "clean") });
   const r = await delegate(w.app, human(w.work.id));
   assert.equal(r.status, "succeeded", `${r.outcome} ${r.hold ?? ""}`);
   const run = runOf(w.app, r.runId);
@@ -67,8 +65,7 @@ test("reject: 평문 리뷰 에이전트(사용량 모름)를 부른 위임 run 
 });
 
 test("reject: 리뷰 에이전트를 부른 뒤 리뷰 기록이 실패해 위임이 보류돼도 사용량은 모름 — 리뷰 토큰을 빼고 두뇌 몫만 적지 않는다", async () => {
-  const w = world({ reviewBrain: "fake" });
-  writeStructuredAgent(w.home, "codex-jsonl", codexOut({ answer: '{"findings":[]}' }));
+  const w = world({ reviewBrain: "fake", reviewProfile: (home) => writeStructuredAgent(home, "codex-jsonl", codexOut({ answer: '{"findings":[]}' })) });
   // 리뷰 서랍 자리에 보통 파일을 둔다 — 에이전트를 부르고 로그까지 쓴 뒤 리뷰 기록(saveReview)에서 던진다.
   const store = storeFor(commonDir(w.dir));
   mkdirSync(store.dir, { recursive: true });

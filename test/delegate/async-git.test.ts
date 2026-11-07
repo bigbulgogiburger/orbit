@@ -13,8 +13,7 @@ after(cleanup);
 const HEAVY = new Set(["worktree", "status", "diff", "patch-id", "add", "commit", "update-ref"]);
 
 test("위임 실행 경로는 작업공간·담기·커밋·ref·검사의 무거운 git 을 동기로 부르지 않는다 — 후보·영수증·리뷰·카드는 그대로", async () => {
-  const w = world({ reviewBrain: "fake" });
-  writeStructuredAgent(w.home, "claude-json", claudeOut({ result: '{"findings":[]}' }));
+  const w = world({ reviewBrain: "fake", reviewProfile: (home) => writeStructuredAgent(home, "claude-json", claudeOut({ result: '{"findings":[]}' })) });
   const calls: string[][] = [];
   gitSpawns.sync = calls;
   let r;

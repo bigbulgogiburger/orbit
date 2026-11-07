@@ -90,8 +90,8 @@ function specOf(kind: CreateKind, preset: Record<string, string>, d: { projects:
           { name: "reportsTo", label: "보고 대상", type: "select", options: [["", "없음"], ...d.agents.filter((a) => a.status !== "retired").map((a): [string, string] => [a.id, a.name])] },
           { name: "title", label: "직함(선택)" },
           { name: "heartbeatSec", label: "깨우는 간격(초)", type: "number", value: "300" },
-          { name: "autoPickup", label: "할 일을 스스로 집기(착수는 카드로 묻기)", type: "checkbox", value: false },
-          { name: "autoStart", label: "집은 일을 카드 없이 바로 시작(무인 실행 조건·예산은 그대로)", type: "checkbox", value: false },
+          { name: "autoPickup", label: "프로젝트 리드만: 할 일을 스스로 집기(착수는 카드로 묻기)", type: "checkbox", value: false }, // GUARD:orb153-pickup-label
+          { name: "autoStart", label: "프로젝트 리드만: 집은 일을 카드 없이 바로 시작(무인 실행 조건·예산은 그대로)", type: "checkbox", value: false }, // GUARD:orb153-start-label
           { name: "instructions", label: "지침(선택)", type: "textarea" },
         ],
         onSubmit: async (v) => {

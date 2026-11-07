@@ -128,9 +128,8 @@ test("reject: 위임 흐름의 정리(#64 Codex r2) — 두뇌가 작업공간 �
 });
 
 test("성공: 후보 커밋(Orbit 신원·base 위)·브랜치 ref·영수증·리뷰·카드·검토 대기 — 작업공간은 치우고 저장소 훅은 돌지 않는다", async () => {
-  const w = world({ reviewBrain: "fake" });
   // 리뷰 에이전트는 구조화 출력(claude-json 실측 표본, 지적 없음) — 그 토큰이 위임 run 사용량에 더해진다(#41).
-  writeStructuredAgent(w.home, "claude-json", claudeOut({ result: '{"findings":[]}' }));
+  const w = world({ reviewBrain: "fake", reviewProfile: (home) => writeStructuredAgent(home, "claude-json", claudeOut({ result: '{"findings":[]}' })) });
   // 저장소가 심은 훅(커밋·체크아웃 때 표시 파일을 남김) — 위임은 이 훅을 내 권한으로 돌리지 않아야 한다.
   const marks = tmp("orbit-dlg-marks-");
   const mark = join(marks, "hook-ran").split("\\").join("/");
