@@ -7,6 +7,7 @@ import { CLI_GUIDE, CLI_TEXT, CliProblemError, cliGuides, cliStatus, findCli, lo
 import { TemplateReadError } from "../../src/observe/transport.ts";
 import { OrbitError } from "../../src/core/errors.ts";
 import { cleanupAll, tmp } from "../runner/helpers.ts";
+import { withoutPath } from "../helpers/env.ts";
 
 after(cleanupAll);
 const win = process.platform === "win32";
@@ -46,7 +47,7 @@ test("reject: http·다른 호스트·사용자 정보·포트가 붙은 주소�
 });
 
 test("PATH 가 빈 env 에서 aws·az·gcloud(틀 있음)는 missing, 설치 링크와 로그인 명령이 같이 온다", () => {
-  const empty = { PATH: "" };
+  const empty = withoutPath({});
   const aws = cliStatus({ cli: "aws", program: null, profile: null, auth: "default", lastProblem: null }, empty)!;
   assert.equal(aws.state, "missing"); assert.equal(aws.path, null);
   assert.equal(aws.installUrl, CLI_GUIDE.aws.installUrl); assert.equal(aws.loginCommand, "aws login"); assert.equal(aws.loginNeeded, false);
@@ -61,7 +62,7 @@ test("PATH 가 빈 env 에서 aws·az·gcloud(틀 있음)는 missing, 설치 링
 test("절대 경로 실행 파일이 있으면 found(경로만, 실행 안 함), PATH 의 aws 도 found", () => {
   const dir = tmp("orbit-cli-guide-");
   const exe = fakeCli(dir, "aws");
-  assert.equal(findCli({ exe, prefix: [] }, { PATH: "" }), exe);
+  assert.equal(findCli({ exe, prefix: [] }, withoutPath({})), exe);
   const viaPath = cliStatus({ cli: "aws", program: null, profile: null, auth: "default", lastProblem: null }, { PATH: dir })!;
   assert.equal(viaPath.state, "found"); assert.equal(viaPath.path, exe); assert.match(viaPath.message, /실행해 보지는 않았어요/);
 });
@@ -70,20 +71,20 @@ test("reject: Windows .cmd 절대 경로·없는 python 진입 파일은 missing
   const dir = tmp("orbit-cli-guide-");
   const cmd = join(dir, "az.cmd");
   writeFileSync(cmd, "@echo off\r\n");
-  if (win) assert.equal(findCli({ exe: cmd, prefix: [] }, { PATH: "" }), null, ".cmd 는 셸이 해석하므로 찾은 것으로 치지 않는다");
+  if (win) assert.equal(findCli({ exe: cmd, prefix: [] }, withoutPath({})), null, ".cmd 는 셸이 해석하므로 찾은 것으로 치지 않는다");
   const python = fakeCli(dir, "python");
-  assert.equal(findCli({ exe: python, prefix: ["-I", join(dir, "missing", "gcloud.py")] }, { PATH: "" }), null);
+  assert.equal(findCli({ exe: python, prefix: ["-I", join(dir, "missing", "gcloud.py")] }, withoutPath({})), null);
   mkdirSync(join(dir, "lib"));
-  assert.equal(findCli({ exe: python, prefix: ["-I", join(dir, "lib")] }, { PATH: "" }), null, "폴더는 진입 파일이 아니다");
+  assert.equal(findCli({ exe: python, prefix: ["-I", join(dir, "lib")] }, withoutPath({})), null, "폴더는 진입 파일이 아니다");
   writeFileSync(join(dir, "lib", "gcloud.py"), "");
-  assert.equal(findCli({ exe: python, prefix: ["-I", join(dir, "lib", "gcloud.py")] }, { PATH: "" }), python);
-  const st = cliStatus({ cli: "gcloud", program: { exe: python, prefix: ["-I", join(dir, "missing.py")] }, profile: null, auth: "default", lastProblem: null }, { PATH: "" })!;
+  assert.equal(findCli({ exe: python, prefix: ["-I", join(dir, "lib", "gcloud.py")] }, withoutPath({})), python);
+  const st = cliStatus({ cli: "gcloud", program: { exe: python, prefix: ["-I", join(dir, "missing.py")] }, profile: null, auth: "default", lastProblem: null }, withoutPath({}))!;
   assert.equal(st.state, "missing");
 });
 
 test("틀 없는 Windows az·gcloud 는 거짓 '없음' 대신 unknown(.cmd 래퍼라 맨 이름으로는 못 찾음), aws 는 missing", () => {
   for (const cli of ["az", "gcloud"]) {
-    const st = cliStatus({ cli, program: null, profile: null, auth: "default", lastProblem: null }, { PATH: "" })!;
+    const st = cliStatus({ cli, program: null, profile: null, auth: "default", lastProblem: null }, withoutPath({}))!;
     assert.equal(st.state, win ? "unknown" : "missing", cli);
     if (win) assert.equal(st.message, CLI_TEXT.unknown);
   }
@@ -108,7 +109,7 @@ test("reject: keys 방식의 자격 실패는 로그인 명령이 아니라 금�
 
 test("reject: ncloud·nhncloud·ssh 등 안내 밖의 CLI 는 null(표시 안 함)", () => {
   for (const cli of ["ncloud", "nhncloud", "ssh", "constructor", ""]) {
-    assert.equal(cliStatus({ cli, program: null, profile: null, auth: "default", lastProblem: null }, { PATH: "" }), null, cli);
+    assert.equal(cliStatus({ cli, program: null, profile: null, auth: "default", lastProblem: null }, withoutPath({})), null, cli);
   }
 });
 

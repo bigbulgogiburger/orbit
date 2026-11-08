@@ -27,6 +27,7 @@ import { observeSecretCommand } from "../../src/cli/observe.ts";
 import { main } from "../../src/cli/main.ts";
 import type { Io } from "../../src/cli/common.ts";
 import { call, cleanup, clock, login, memApp, serve } from "../web/helpers.ts";
+import { withoutPath } from "../helpers/env.ts";
 
 after(cleanup);
 let seq = 0;
@@ -980,7 +981,7 @@ test("ORB-144 aws 없음은 cli-missing, 자격 실패는 login 코드로 남고
   const s = await addSource(w.app, { ...w.input, connection: { kind: "cloudwatch", region: "ap-northeast-2", group: "/fake/app", pattern: "", auth: { kind: "profile", name: "ops" } } }, w.owner.id);
   const shimTool = (tool: string, args: string[], o: Parameters<typeof runArgv>[2]) => runArgv(process.execPath, [shim, tool, ...args], { ...o, env: { ...o.env, ORBIT_FAKE_CONFIG: join(w.app.home, "fake-config.json"), ORBIT_FAKE_RECORD: join(w.app.home, "fake-record.jsonl") } });
   // 실제 찾기 규칙(resolveExecutable)으로, PATH 에 aws 가 없는 PC — 자식은 뜨지 않는다.
-  injectTool(w.app, (tool, args, o) => runArgv(tool, args, { ...o, env: { ...o.env, PATH: "" } }));
+  injectTool(w.app, (tool, args, o) => runArgv(tool, args, { ...o, env: withoutPath(o.env) }));
   const missing = await readSource(w.app, s.id);
   assert.equal(missing.status, "unreadable"); assert.equal(missing.problemCode, "cli-missing");
   assert.equal(missing.problem, CLI_TEXT.missing("aws")); assert.match(missing.problem!, /aws CLI 필요/);
@@ -1016,7 +1017,7 @@ test("ORB-144 GET /api/observe/sources 는 원천마다 cli 와 공통 cliGuides
   const w = world();
   const ssh = await addSource(w.app, w.input, w.owner.id);
   const aws = await addSource(w.app, { ...w.input, connection: { kind: "cloudwatch", region: "ap-northeast-2", group: "/fake/app", pattern: "", auth: { kind: "default" } } }, w.owner.id);
-  w.app.env = { ...w.app.env, PATH: "" };
+  w.app.env = withoutPath(w.app.env);
   const ws = await serve(w.app); const session = await login(w.app, ws, w.owner.id);
   const r = await call(ws.port, "/api/observe/sources", { headers: { cookie: session.cookie } });
   assert.equal(r.status, 200);
