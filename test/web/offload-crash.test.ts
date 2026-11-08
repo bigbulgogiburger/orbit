@@ -5,11 +5,13 @@ import test, { after } from "node:test";
 import { cardState } from "../../src/web/gitcards.ts";
 import { cardStateOff, offloadEnabled, terminateOffload } from "../../src/web/offload.ts";
 import { cardScenario } from "../runner/helpers.ts";
-import { cleanup, memApp } from "./helpers.ts";
+import { cleanup, confirmWorkerStopsOnWindows, memApp } from "./helpers.ts";
 
 after(cleanup);
 
-test("답 못 한 일꾼이 연달아 3번 죽으면 일꾼을 끄고 이 스레드에서 같은 계산을 한다 — 맡긴 일은 매번 같은 결과로 끝난다", async () => {
+test("답 못 한 일꾼이 연달아 3번 죽으면 일꾼을 끄고 이 스레드에서 같은 계산을 한다 — 맡긴 일은 매번 같은 결과로 끝난다", async (t) => {
+  // 확인된 정지 뒤의 복구를 본다. Windows 는 진행 중 git 을 끊으면 모름이라(#176) 일꾼의 정지 확인 답만 흉내 낸다.
+  t.after(confirmWorkerStopsOnWindows());
   const s = await cardScenario({ check: "pass", review: "clean" });
   const app = memApp({ home: s.home });
   const want = (await cardState(app, s.dir));

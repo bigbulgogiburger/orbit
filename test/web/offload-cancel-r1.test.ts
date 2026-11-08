@@ -20,14 +20,14 @@ async function until(fn: () => boolean, ms = 20_000): Promise<void> {
 }
 
 // 실제 readContextOff 경로의 worker에서만 Git 실행 파일을 바꾼다. 제품 소스를 고치지 않는다.
-async function fixture(dropStop = false, noBox = false) {
+async function fixture(dropStop = false) {
   await terminateOffload();
   const dir = tmp("orbit-r1-worker-"), marker = join(dir, "pids.json");
   const grandReady = join(dir, "grand-ready");
   const child = join(dir, "long-git.mjs"), preload = join(dir, "preload.mjs");
   const grandCode = `require('node:fs').writeFileSync(${JSON.stringify(grandReady)},String(process.pid));setTimeout(()=>{},120000);`;
   writeFileSync(child, `import{spawn}from'node:child_process';import{writeFileSync}from'node:fs';const grand=spawn(process.execPath,['-e',${JSON.stringify(grandCode)}],{stdio:'ignore',windowsHide:true});writeFileSync(${JSON.stringify(marker)},JSON.stringify([process.pid,grand.pid]));setTimeout(()=>{},120000);`);
-  writeFileSync(preload, `import cp from'node:child_process';import{syncBuiltinESMExports}from'node:module';import{isMainThread}from'node:worker_threads';if(!isMainThread){const original=cp.spawn;cp.spawn=(file,args,opts)=>{const p=file==='git'?original(process.execPath,[${JSON.stringify(child)}],opts):${noBox}&&/powershell.exe$/i.test(String(file))?original(process.execPath,['-e',"console.log('job 0 err fixture-no-box')"],opts):original(file,args,opts);if(p.send){const send=p.send.bind(p);p.send=(m,...rest)=>send(m?.file==='git'?{...m,file:process.execPath,args:[${JSON.stringify(child)}]}:m,...rest)}return p};syncBuiltinESMExports();}`);
+  writeFileSync(preload, `import cp from'node:child_process';import{syncBuiltinESMExports}from'node:module';import{isMainThread}from'node:worker_threads';if(!isMainThread){const original=cp.spawn;cp.spawn=(file,args,opts)=>{return file==='git'?original(process.execPath,[${JSON.stringify(child)}],opts):original(file,args,opts)};syncBuiltinESMExports();}`);
   const Original = workerThreads.Worker;
   let spawned = 0;
   workerThreads.Worker = new Proxy(Original, {
@@ -74,7 +74,8 @@ test("ORB79-R1 worker: 앱 종료는 Git 자식과 손주의 실제 종료 뒤�
     beginShutdown(f.app);
     const result = await f.pending;
     assert.deepEqual(f.pids().filter(alive), [], "worker만 끝나고 Git 프로세스 트리가 남았다");
-    assert.match(String(result.error), /종료 중/);
+    // Windows 는 읽기마다 작업 개체를 두지 않아(#176) 트리를 끊되 전체 종료는 모름으로 남긴다. POSIX 는 확인 뒤 종료 중으로 끝난다.
+    assert.match(String(result.error), process.platform === "win32" ? /WORKER_STOP_UNCONFIRMED/ : /종료 중/);
   } finally { await f.tidy(); }
 });
 
@@ -87,8 +88,8 @@ test("ORB79-R1 worker: 명시적 종료도 Git 트리를 정리한 뒤에만 대
   } finally { await f.tidy(); }
 });
 
-test("ORB79-R3 worker: 작업 개체 없는 읽기를 취소하고 트리를 확인하지 못하면 모름이다", { skip: process.platform !== "win32" }, async () => {
-  const f = await fixture(false, true);
+test("ORB79-R3·ORB176 worker: Windows 에서 읽기를 취소하면 트리를 끊되 확인하지 못하므로 모름이다(작업 개체 없음)", { skip: process.platform !== "win32" }, async () => {
+  const f = await fixture();
   try {
     const result = await terminateOffload();
     const pending = await f.pending;

@@ -267,3 +267,4 @@ npx tsx --test --test-reporter=tap test/runner/request-git.test.ts
   - 2절 절대 기준(카드·provenance)을 채웠다고 주장하지 않는다.
 - 리뷰: Codex 적대 리뷰 r1~r3 는 BLOCK 이었고, 지적은 레인이 고쳤다(r1·r2 는 레인 보고서, r3 는 10절). r4 델타 리뷰는 PASS 였다(tree c0d06200). 그 뒤 ORB-168 이 들어간 main 위로 합쳤고(충돌은 `src/core/hooks.ts` 한 곳), r5 에서 합친 결과 전체를 다시 리뷰했다.
 - 실제 데몬에서의 전후 비교는 UAT40 7회차에서 잰다. #79 전 빌드와 머지 빌드를 같은 홈·같은 저장소에서 번갈아 띄운다.
+- (2026-11-08 덧붙임) UAT40 7회차 결과, 실제 데몬에서는 오히려 느려졌다. 카드 506→960ms, provenance 459→814ms, merge-gate 1151→2276ms(중앙값)였다. 원인은 Windows 에서 git 읽기마다 작업 개체 보조와 node 실행기를 띄운 것이다(위 측정은 일꾼을 막은 인라인 경로라 이 비용을 재지 않았다). ORB-176 에서 읽기를 바로 띄우도록 고쳤다 — [ORB-176 설계](ORB-176-dev-guide.md).
