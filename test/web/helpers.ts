@@ -2,6 +2,8 @@
 // Host·Origin·Sec-Fetch-Site 를 직접 넣어야 해서 fetch 대신 http.request 를 쓴다(fetch 는 Host 를 못 바꾼다).
 // 정리: cleanup() 이 SSE·서버·DB 를 닫은 뒤 러너 도우미의 임시 폴더를 지운다(자기가 만든 폴더만).
 import http from "node:http";
+import { syncBuiltinESMExports } from "node:module";
+import workerThreads from "node:worker_threads";
 import { type App, makeApp } from "../../src/core/app.ts";
 import type { Vault } from "../../src/vault/index.ts";
 import { type Db, openDb } from "../../src/core/db.ts";
@@ -232,4 +234,28 @@ export function assertSecHeaders(r: Res, what: string): string[] {
   if (r.headers["x-frame-options"] !== "DENY") missing.push(`${what}: X-Frame-Options`);
   if (r.headers["x-content-type-options"] !== "nosniff") missing.push(`${what}: nosniff`);
   return missing;
+}
+
+/**
+ * Windows 에서만, 이 뒤에 띄우는 일꾼의 "정지 확인" 답을 확인됨으로 바꾼다. 돌려준 함수로 되돌린다.
+ * Windows 는 진행 중이던 git 읽기를 끊으면 트리 종료를 확인하지 못해 일꾼 정지를 모름으로 보고하고 복구하지 않는다(#176).
+ * 그 실제 길은 offload-cancel-r1·shutdown-signal 시험이 본다. 이 도우미는 "확인된 정지 뒤의 복구"(같은 계산·제출한 문맥·
+ * 일꾼 다시 띄우기)를 보는 시험이 Windows 에서도 그 복구 길을 늘 밟게 할 때만 쓴다. POSIX 는 실제 확인 그대로 둔다.
+ * 이미 떠 있는 일꾼에는 닿지 않으므로, 부르기 전에 terminateOffload() 로 일꾼을 비운다.
+ */
+export function confirmWorkerStopsOnWindows(): () => void {
+  if (process.platform !== "win32") return () => {};
+  const Original = workerThreads.Worker;
+  workerThreads.Worker = new Proxy(Original, {
+    construct(Target, args: ConstructorParameters<typeof Original>) {
+      const w = new Target(...args);
+      const on = w.on.bind(w) as (event: string, listener: (...a: unknown[]) => void) => typeof w;
+      const stopped = (r: unknown): boolean => typeof r === "object" && r !== null && (r as { control?: unknown }).control === "stopped";
+      w.on = ((event: string, listener: (...a: unknown[]) => void) =>
+        on(event, event !== "message" ? listener : (r: unknown) => listener(stopped(r) ? { ...(r as object), confirmed: true } : r))) as typeof w.on;
+      return w;
+    },
+  });
+  syncBuiltinESMExports();
+  return () => { workerThreads.Worker = Original; syncBuiltinESMExports(); };
 }

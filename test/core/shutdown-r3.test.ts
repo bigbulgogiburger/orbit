@@ -16,7 +16,7 @@ import { approveRepo } from "../../src/runner/repos.ts";
 import { readContextOff, terminateOffload } from "../../src/web/offload.ts";
 import { profile } from "../brains/helpers.ts";
 import { cleanupAll, initRepo, policyText, tmp } from "../runner/helpers.ts";
-import { cleanup, memApp } from "../web/helpers.ts";
+import { cleanup, confirmWorkerStopsOnWindows, memApp } from "../web/helpers.ts";
 
 after(async () => { await terminateOffload(); await cleanup(); cleanupAll(); });
 const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -135,6 +135,8 @@ test("검사 장소: 실행 직전 종료와 after 예외도 남은 작업공간
 
 test("r2 재현: A가 만든 worker의 B 복구는 제출한 B의 ALS 문맥과 정상 결과를 유지한다", async (t) => {
   await terminateOffload();
+  // 이 시험은 확인된 정지 뒤의 복구 문맥을 본다. Windows 는 진행 중 git 을 끊으면 모름이라(#176) 정지 확인 답만 흉내 낸다.
+  t.after(confirmWorkerStopsOnWindows());
   const a = memApp();
   const b = memApp();
   assert.notEqual(a.home, b.home);

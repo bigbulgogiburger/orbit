@@ -7,7 +7,6 @@ import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { childEnv } from "./secrets.ts";
 import { killTree } from "./proc.ts";
-import { LAUNCHER_ARGS, launcherEnv, openJob, type WinJob } from "../brains/winjob.ts";
 
 export class GitError extends Error {
   readonly args: string[];
@@ -126,13 +125,15 @@ export function git(cwd: string, args: string[], opts: GitOptions = {}): string 
 /**
  * 읽기 전용. tryGit 과 같은 인자·환경으로 띄우되 이벤트 루프를 막지 않는다. 취소·출력 상한 때 트리를 끊는다.
  * 쓰기는 tryGit으로 실행하고 직후 기록까지 같은 동기 구간에서 끝낸다.
+ * git 은 늘 바로 띄운다(#176) — 읽기마다 작업 개체·실행기 프로세스를 두면 카드·출처·게이트가 두 배 가까이 느려졌다.
+ * 그래서 Windows 에서는 취소한 트리를 끊되 전체 종료를 증명하지 못하므로 모름(GIT_STOP_UNCONFIRMED)으로 끝낸다.
  * 띄우지 못하면(ENOENT 등) status null 과 그 오류 글.
  */
 export function tryGitAsync(cwd: string, args: string[], opts: GitOptions = {}): Promise<GitResult> {
   const signal = workSignal(); // GUARD:orb79-r3-read-cancel
   signal?.throwIfAborted();
   const { full, env } = invocation(args, opts);
-  const launch = (box: WinJob | null): Promise<GitResult> => new Promise((done) => {
+  return new Promise((done) => {
     gitSpawns.n++;
     gitSpawns.calls?.push(args);
     let settled = false;
@@ -156,24 +157,12 @@ export function tryGitAsync(cwd: string, args: string[], opts: GitOptions = {}):
       finally { clearTimeout(timer); }
     };
     let child: ReturnType<typeof spawn>;
-    let boxSettled: Promise<boolean> | undefined;
-    const settleBox = (): Promise<boolean> => boxSettled ??= (async () => {
-      if (box === null) return false;
-      let confirmed = false;
-      try { confirmed = await box.settle(); }
-      catch { /* 확인 실패는 모름 */ }
-      if (!confirmed) { try { await box.abandon(); } catch { /* 모름 유지 */ } }
-      try { return (await box.close()) && confirmed; } catch { return false; }
-    })();
     const stopTree = async (): Promise<boolean> => {
       // 부모 close와 무관하게 항상 트리 끊기를 시도한다. 성공 코드는 전체 종료의 증명이 아니다.
       try { await killTree(child); } catch { /* 아래의 전체 트리 확인만 믿는다 */ }
-      if (process.platform === "win32") {
-        const treeConfirmed = await settleBox();
-        await waitClose(1000);
-        return closed && treeConfirmed;
-      }
       await waitClose(1000);
+      // Windows 의 taskkill /T 는 부모 연결로 찾은 자손만 끊는다. 작업 개체가 없으니 전체 종료는 증명하지 못한다(#176).
+      if (process.platform === "win32") return false; // GUARD:orb176-win-unknown
       const until = Date.now() + 1000;
       while (child.pid !== undefined) {
         try { process.kill(-child.pid, 0); }
@@ -196,11 +185,10 @@ export function tryGitAsync(cwd: string, args: string[], opts: GitOptions = {}):
     const abort = (): void => { void stop(); };
     try {
       // Node의 signal 옵션은 루트만 먼저 끊는다. 트리를 찾을 수 있을 때 직접 끊고 close까지 기다린다.
-      child = box === null
-        ? spawn("git", full, { cwd, env, windowsHide: true, detached: process.platform !== "win32", stdio: [opts.input === undefined ? "ignore" : "pipe", "pipe", "pipe"] })
-        : spawn(process.execPath, [...LAUNCHER_ARGS], { cwd, env: launcherEnv(), windowsHide: true, stdio: [opts.input === undefined ? "ignore" : "pipe", "pipe", "pipe", "ipc"] });
+      // 실행기·작업 개체를 거치지 않는다(#176) — 읽기마다 node·PowerShell 을 더 띄우는 비용이 git 실행 시간과 맞먹었다.
+      child = spawn("git", full, { cwd, env, windowsHide: true, detached: process.platform !== "win32", stdio: [opts.input === undefined ? "ignore" : "pipe", "pipe", "pipe"] }); // GUARD:orb176-direct-spawn
     } catch (e) {
-      void (box === null ? Promise.resolve() : box.close()).then(() => finish({ status: null, stdout: "", stderr: String(e) }));
+      finish({ status: null, stdout: "", stderr: String(e) });
       return;
     }
     const take =
@@ -219,30 +207,19 @@ export function tryGitAsync(cwd: string, args: string[], opts: GitOptions = {}):
     child.stderr?.on("data", take(err));
     child.on("error", (e) => {
       spawnError = e;
-      if (child.pid === undefined) {
-        void (box === null ? Promise.resolve() : box.close()).then(() => finish({ status: null, stdout: "", stderr: String(e) }));
-      }
+      if (child.pid === undefined) finish({ status: null, stdout: "", stderr: String(e) });
     });
     child.on("close", (code) => {
       closed = true;
       closedDone?.();
       if (stopping) return;
-      // 자연 종료에는 취소 확인을 붙이지 않는다. job이 없는 플랫폼도 종료 코드대로 반환한다.
+      // 자연 종료에는 취소 확인을 붙이지 않는다 — 어느 플랫폼이든 종료 코드대로 반환한다.
       const stderr = Buffer.concat(err).toString("utf8");
       if (over) finish({ status: null, stdout: "", stderr: `git 출력이 ${MAX_GIT_OUTPUT}바이트를 넘었다` });
       else finish({ status: code, stdout: Buffer.concat(out).toString("utf8"), stderr: stderr !== "" || spawnError === null ? stderr : String(spawnError) }); // GUARD:orb79-r3-normal-exit
-      if (box !== null) void box.close().catch(() => {});
     });
     signal?.addEventListener("abort", abort, { once: true });
     if (signal?.aborted) abort();
-    if (box !== null && child.pid !== undefined && !stopping) {
-      void box.assign(child.pid).then((error) => {
-        if (settled || stopping) return;
-        if (error !== null) { spawnError = new Error(error); void stop(); return; }
-        if (signal?.aborted) { void stop(); return; }
-        child.send({ file: "git", args: full, env }, e => { if (e !== null && e !== undefined) { spawnError = e; void stop(); } });
-      }, e => { spawnError = e as Error; void stop(); });
-    }
     if (opts.input !== undefined) {
       child.stdin?.on("error", () => {
         /* git 이 입력을 다 읽기 전에 끝나면 EPIPE — 결과는 종료 코드로 본다 */
@@ -250,15 +227,6 @@ export function tryGitAsync(cwd: string, args: string[], opts: GitOptions = {}):
       child.stdin?.end(opts.input);
     }
   });
-  // 취소가 필요한 읽기는 시작 전부터 작업 개체에 넣는다. 준비할 수 없어도 정상 종료 코드는 그대로다.
-  if (process.platform === "win32" && signal !== undefined) {
-    return openJob().then(async box => {
-      if (signal.aborted) { if (!("error" in box)) await box.close(); signal.throwIfAborted(); }
-      if ("error" in box) return launch(null);
-      return launch(box);
-    });
-  }
-  return launch(null);
 }
 
 export async function gitAsync(cwd: string, args: string[], opts: GitOptions = {}): Promise<string> {

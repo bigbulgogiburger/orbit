@@ -14,7 +14,7 @@ import { loadCard } from "../../src/runner/decisions.ts";
 import { storeFor } from "../../src/runner/store.ts";
 import { pinPolicy } from "../../src/runner/policy.ts";
 import { cardScenario } from "../runner/helpers.ts";
-import { cleanup, clock, memApp } from "./helpers.ts";
+import { cleanup, clock, confirmWorkerStopsOnWindows, memApp } from "./helpers.ts";
 
 after(cleanup);
 
@@ -84,7 +84,10 @@ test("오류는 코드째 온다: 이 프로젝트의 저장소가 아니면 NOT
   assert.equal(gone.available, false);
 });
 
-test("일꾼이 죽으면 맡긴 일은 이 스레드에서 같은 계산으로 끝나고, 다음 일은 새 일꾼이 한다", async () => {
+test("일꾼이 죽으면 맡긴 일은 이 스레드에서 같은 계산으로 끝나고, 다음 일은 새 일꾼이 한다", async (t) => {
+  // 확인된 정지 뒤의 복구를 본다. Windows 는 진행 중 git 을 끊으면 모름이라(#176) 새로 띄울 일꾼의 정지 확인 답만 흉내 낸다.
+  await terminateOffload();
+  t.after(confirmWorkerStopsOnWindows());
   const { s, app, p } = await world();
   const want = (await cardState(app, s.dir));
   await cardStateOff(app, s.dir); // 일꾼을 띄워 둔다

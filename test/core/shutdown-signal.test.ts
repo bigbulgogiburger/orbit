@@ -79,7 +79,9 @@ test("종료 신호: worker를 끊은 계산을 inline으로 다시 시작하지
   const app = memApp();
   const pending = cardStateOff(app, app.home);
   beginShutdown(app);
-  await assert.rejects(pending, /종료 중/);
+  // Windows 는 진행 중이던 git 읽기를 끊으면 트리 종료를 확인하지 못해 모름(WORKER_STOP_UNCONFIRMED)으로 끝난다(#176).
+  // 확인된 정지면 종료 중으로 끝난다. 둘 다 inline 으로 다시 계산하지 않았다는 뜻이다. POSIX 는 늘 확인한다.
+  await assert.rejects(pending, process.platform === "win32" ? /종료 중|WORKER_STOP_UNCONFIRMED/ : /종료 중/);
 });
 
 test("종료 신호: 검사·리뷰·동기화·댓글·검진 진입은 닫힌 DB를 읽기 전에 거절한다", async () => {
