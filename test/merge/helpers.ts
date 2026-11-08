@@ -23,8 +23,8 @@ export type World = Awaited<ReturnType<typeof mergeWorld>>;
 
 export const web = { channel: "web" } as const;
 
-export function throwsCode(fn: () => unknown, code: ErrorCode, re?: RegExp): void {
-  assert.throws(fn, (e: unknown) => {
+export async function throwsCode(fn: () => unknown, code: ErrorCode, re?: RegExp): Promise<void> {
+  await assert.rejects(async () => await fn(), (e: unknown) => {
     assert.ok(e instanceof OrbitError, `OrbitError 가 아니다: ${String(e)}`);
     assert.equal(e.code, code, e.message);
     if (re !== undefined) assert.match(e.message, re);
@@ -32,16 +32,16 @@ export function throwsCode(fn: () => unknown, code: ErrorCode, re?: RegExp): voi
   });
 }
 
-export const gateOf = (w: World, extra: { head?: string; base?: string; targetRef?: string } = {}) => mergeGate(w.app, { projectId: w.projectId, path: w.path, ...extra });
+export const gateOf = async (w: World, extra: { head?: string; base?: string; targetRef?: string } = {}) => (await mergeGate(w.app, { projectId: w.projectId, path: w.path, ...extra }));
 
 /** 이 변경의 git 결정 카드를 발급하고 답한다(apply 면 적용까지). */
-export function decide(w: World, answer: "approve" | "reject" | "hold" = "approve", apply = true): void {
+export async function decide(w: World, answer: "approve" | "reject" | "hold" = "approve", apply = true): Promise<void> {
   const { app, s, owner, projectId, path } = w;
-  const issued = issueGitCard(app, path, "test", { head: s.head, base: s.base });
-  const st = cardState(app, path, s.head, s.base);
+  const issued = (await issueGitCard(app, path, "test", { head: s.head, base: s.base }));
+  const st = (await cardState(app, path, s.head, s.base));
   assert.equal(st.available, true, st.reason ?? "");
-  answerGitCard(app, projectId, path, owner, { answer, seenViewHash: st.viewHash, cardId: st.cardId, head: s.head, base: s.base });
-  if (apply) applyGitCard(app, projectId, path, "test", { cardId: st.cardId, version: issued.version, head: s.head, base: s.base });
+  (await answerGitCard(app, projectId, path, owner, { answer, seenViewHash: st.viewHash, cardId: st.cardId, head: s.head, base: s.base }));
+  if (apply) (await applyGitCard(app, projectId, path, "test", { cardId: st.cardId, version: issued.version, head: s.head, base: s.base }));
 }
 
 export const oidOf = (dir: string, rev: string): string => git(dir, ["rev-parse", rev]).trim();

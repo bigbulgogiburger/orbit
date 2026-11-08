@@ -1,6 +1,6 @@
-// 비동기 git(#55) — 데몬 안 실행 경로(검사·리뷰)의 무거운 git 이 이벤트 루프를 붙잡지 않는다.
+// 비동기 읽기 git(#55) — 쓰기는 종료·기록과의 경합을 막기 위해 동기 실행한다(#79 R3).
 // 통과해야 하는 것: 비동기 git 도 동기 git 과 같은 환경 규칙(부모 비밀 안 넘김·fsmonitor 끔)·같은 결과(성공·실패·입력·없는 폴더)이고,
-// 도는 동안 이 스레드의 타이머가 먼저 돈다. 검사·리뷰는 작업 폴더 꺼내기·지우기·상태 훑기·diff 를 동기로 부르지 않고, 결과(영수증·리뷰)는 그대로다.
+// 도는 동안 이 스레드의 타이머가 먼저 돈다. 검사·리뷰의 상태 훑기·diff 는 비동기이며 결과(영수증·리뷰)는 그대로다.
 import assert from "node:assert/strict";
 import { existsSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
@@ -85,10 +85,10 @@ test("연결 끊기·연결 폴더 지문은 이벤트 루프를 붙잡지 않�
   assert.equal(existsSync(target), true, "연결 너머 원본이 지워졌다");
 });
 
-/** 실행 경로에서 동기로 부르면 안 되는 무거운 git — 저장소 크기에 비례한다(파일 꺼내기·지우기·전체 훑기·전체 diff). */
-const HEAVY = new Set(["worktree", "status", "diff", "add", "commit", "update-ref"]);
+/** 실행 경로의 무거운 읽기는 계속 비동기다. */
+const HEAVY = new Set(["status", "diff"]);
 
-test("검사·리뷰 실행 경로는 무거운 git 을 동기로 부르지 않는다(연결 폴더가 있어도) — 영수증·리뷰는 그대로", async () => {
+test("검사·리뷰의 무거운 읽기는 비동기, worktree 쓰기는 동기(연결 폴더가 있어도) — 영수증·리뷰는 그대로", async () => {
   const { dir } = initRepo(projectFiles(tapScript({ pass: 1 }), policyText({ borrow: ["node_modules"] }), { ".gitignore": "node_modules/\n" }));
   write(dir, { "node_modules/a/marker.txt": "m", "node_modules/b/c.txt": "c" });
   const base = git(dir, ["rev-parse", "HEAD"]).trim();
@@ -97,11 +97,11 @@ test("검사·리뷰 실행 경로는 무거운 git 을 동기로 부르지 않�
   approveRepo({ home, repoDir: dir, now: new Date() });
   writeAgents(home, "clean");
   // 저장소 맥락 읽기는 데몬이 일꾼 스레드에서 돌린다(readContextOff — 시험은 test/web/offload-context) — 여기서는 그 몫을 기록에서 뺀다.
-  const offThread = (o: ContextOptions) => {
+  const offThread = async (o: ContextOptions) => {
     const saved = gitSpawns.sync;
     gitSpawns.sync = null;
     try {
-      return readContext(o);
+      return (await readContext(o));
     } finally {
       gitSpawns.sync = saved;
     }
@@ -123,5 +123,6 @@ test("검사·리뷰 실행 경로는 무거운 git 을 동기로 부르지 않�
   assert.equal(r.kind === "review" && r.review.status, "succeeded");
   const heavy = calls.filter((a) => HEAVY.has(a[0] ?? "")).map((a) => a.slice(0, 3).join(" "));
   assert.deepEqual(heavy, [], "실행 경로가 무거운 git 을 동기로 불렀다");
+  for (const verb of ["add", "remove", "prune"]) assert.ok(calls.some(a => a[0] === "worktree" && a[1] === verb), `worktree ${verb} 쓰기가 동기가 아니다`);
   assert.equal(git(dir, ["worktree", "list", "--porcelain"]).split("\n").filter((l) => l.startsWith("worktree ")).length, 1, "임시 작업 폴더가 남았다");
 });

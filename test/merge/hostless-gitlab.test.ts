@@ -33,10 +33,10 @@ test("GitLab API 가 없는 서버(모든 경로 404)를 붙인 프로젝트도 
   assert.ok(chk.kind === "receipt" && chk.verdict.verdict === "PASS", JSON.stringify(chk));
   await runReview({ repoDir: w.s.dir, home: w.s.home, env, base: w.s.base, head: w.s.head });
   assert.equal(gl.seen.length, asked, "검사·AI 리뷰가 GitLab 에 물었다");
-  decide(w);
-  const g = mergeGate(w.app, { projectId: w.projectId, path: w.path });
+  (await decide(w));
+  const g = (await mergeGate(w.app, { projectId: w.projectId, path: w.path }));
   assert.deepEqual([g.verdict, g.reasons, g.blockers], ["PASS", [], []], JSON.stringify(g.explain));
-  const r = mergeNow(w.app, { projectId: w.projectId, path: w.path, person: w.owner, seenGateHash: g.gateHash, via: { channel: "web" } });
+  const r = (await mergeNow(w.app, { projectId: w.projectId, path: w.path, person: w.owner, seenGateHash: g.gateHash, via: { channel: "web" } }));
   assert.equal(oidOf(w.path, "refs/heads/main"), r.newOid);
   assert.equal(gl.seen.length, asked, "판정·병합이 GitLab 에 물었다 — git 범위 경로는 호스트를 묻지 않아야 한다");
 });

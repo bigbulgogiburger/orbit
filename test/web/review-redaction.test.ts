@@ -43,7 +43,7 @@ async function probe(kind: "codex-jsonl" | "claude-json", payload: string, secre
   assert.equal(result.state, "FAILED");
   const run = getRun(app, result.runId);
   assert.equal(run.status, "failed");
-  const context = readContext({ repoDir: dir, home: app.home, base, head });
+  const context = (await readContext({ repoDir: dir, home: app.home, base, head }));
   assert.ok(context.ok);
   const review = loadReviews(context.ctx.store).reviews.find((r) => r.id === result.reviewId);
   assert.ok(review);

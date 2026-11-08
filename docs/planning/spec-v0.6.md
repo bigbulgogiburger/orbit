@@ -296,6 +296,7 @@ type BrainProbe = { status: "pass"|"warn"|"fail"; checks: {code; level; message}
 
 ### 5.10 로컬 머지 게이트 [ORB-15]
 - 사람이 웹 버튼/`orbit merge` 를 부를 때만. 직전에 목표 ref·base/head/tree·정책·기록 버전 재조회.
+- 카드·게이트는 요청 안의 고정 OID와 단일 diff를 쓰고, 요청 사이의 ref·판정 캐시는 새로 두지 않는다 [ORB-79]. 비동기 준비 뒤 접수·적용·병합·위임 입장 조건을 다시 확인한다. 게이트 계산 중 근거가 바뀌면 `HOLD(EVIDENCE_CHANGED)`로 다시 판정하며, 접수만 된 답은 여전히 승인 효력이 없다.
 - 통과 조건(v0.5 §4): 필수 검사 통과 · 성공한 AI 리뷰 또는 사람 검토 기록 · 필수 지적 해결/수용 · **적용된** 승인 결정. 하나라도 아니면 HOLD 와 이유.
 - 병합 결과 tree 가 달라지면 재판정. 자동 머지 없음. `judgeMergeGate` 를 처음 부르는 곳이 여기다.
 

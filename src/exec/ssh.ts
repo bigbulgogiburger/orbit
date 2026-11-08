@@ -17,8 +17,8 @@ import { runBrain } from "../brains/index.ts";
 import { type BrainOutcome, type BrainProfile, type BrainRun, type BrainTask, mustHold } from "../brains/types.ts";
 import type { App } from "../core/app.ts";
 import { OrbitError } from "../core/errors.ts";
-import { tryGitAsync } from "../runner/git.ts";
-import { assertActive, cleanupForApp, runForApp } from "../core/drain.ts";
+import { tryGit as tryGitSync, tryGitAsync } from "../runner/git.ts";
+import { assertActive, cleanupForApp, cleanupWork, runForApp } from "../core/drain.ts";
 import { type ArgvResult, runArgv } from "../runner/proc.ts";
 import { childEnv, maskedShort, outputMasker, secretValues } from "../runner/secrets.ts";
 import { outputMask } from "./output.ts";
@@ -206,13 +206,14 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
     try {
       const file = join(tmp, "change.patch");
       await writeFile(file, s.bytes);
-      const ap = await tryGitAsync(cwd, ["apply", "--index", "--binary", "--whitespace=nowarn", file]);
+      const ap = tryGitSync(cwd, ["apply", "--index", "--binary", "--whitespace=nowarn", file]);
+      const listed = cleanupWork(() => tryGitSync(cwd, ["diff", "--cached", "--name-only", "-z"]));
+      if (listed.status === 0) report.files = listed.stdout.split("\0").filter((x) => x !== "");
       if (ap.status !== 0) return maskedShort(`변경을 작업 폴더로 옮기지 못했다 — ${ap.stderr}`, mask, 300);
+      if (listed.status !== 0) return maskedShort(`적용한 파일 목록을 확인하지 못했다 — ${listed.stderr}`, mask, 300);
     } finally {
       await rm(tmp, { recursive: true, force: true });
     }
-    const listed = await tryGitAsync(cwd, ["diff", "--cached", "--name-only", "-z"]);
-    report.files = listed.stdout.split("\0").filter((x) => x !== "");
     return null;
   };
 

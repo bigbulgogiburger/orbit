@@ -480,12 +480,15 @@ async function doRoutine(app: App, w: Wake): Promise<Done> {
   const target = routineTarget(p);
   if (r.kind === "custom" && target !== null) {
     // 감시 가지 머리가 사람이 받은 바깥 변경(PR·MR, ORB-5)의 코드면 정책 명령을 돌리지 않는다 — 정기 점검은 사람이 그 head 를 믿는다고 확인할 수 없다.
-    const ext = externalHeadOf(app, { repoRoot: target.repo.rootCommit, commit: target.commit, tree: treeOf(target.repo.path, target.commit) });
+    const ext = (await externalHeadOf(app, { repoRoot: target.repo.rootCommit, commit: target.commit, tree: treeOf(target.repo.path, target.commit) }));
     if (ext !== null) {
       const why = `${target.branch} 의 머리 ${target.commit.slice(0, 12)} 는 바깥 변경 ${ext.display} 의 코드다 — 정기 점검은 바깥 코드를 돌리지 않는다`;
       say(app, { projectId: p.id, kind: "heartbeat.routine", severity: "warn", title: `${p.name}: 바깥 변경 코드라 정기 점검(정책 명령)을 건너뛰었어요`, body: why, ref: "#/heartbeat", dedupeKey: `hb:routine-external:${w.id}` });
       return skip(app, w, "external_head", why);
     }
+    // 외부 head의 비동기 확인 동안 ESTOP·예산·무인 실행 조건이 바뀔 수 있다.
+    const latest = admit(app, { kind: "routine", trigger: w.trigger, agentId: w.agentId, projectId: p.id });
+    if (!latest.ok) return skip(app, w, latest.code, latest.reason);
   }
   const run = startRun(app, { kind: "routine", agentId: w.agentId, projectId: p.id, leaseSec: RUN_LEASE_SEC, refs: { wakeId: w.id, routineId: r.id } });
   setWakeRun(app, w.id, run.id);

@@ -255,7 +255,7 @@ test("reject: #67 영구 두뇌 실패는 blocked 그대로 두고 자동 재시
 
 test("reject: #67 사람이 누른 위임의 일시 실패는 하트비트 재시도로 바꾸지 않는다", async (t) => {
   const w = setup(t);
-  const s = beginDelegate(w.app, { workItemId: w.item.id, actor: `person:${w.owner.id}`, trigger: "human" });
+  const s = (await beginDelegate(w.app, { workItemId: w.item.id, actor: `person:${w.owner.id}`, trigger: "human" }));
   const done = await s.done;
   assert.equal(done.outcome, "brain:inactivity");
   assert.equal(getWork(w.app, w.item.id).status, "todo");

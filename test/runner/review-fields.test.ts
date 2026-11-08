@@ -15,7 +15,7 @@ import { claudeOut, cleanupAll, codexOut, commit, initRepo, tmp, writeStructured
 after(cleanupAll);
 const secret = "orb95-review-secret-ABCDEF012345";
 
-function scenario(answer = JSON.stringify({ findings: [{ required: true, text: secret }] })) {
+async function scenario(answer = JSON.stringify({ findings: [{ required: true, text: secret }] })) {
   const { dir } = initRepo({ "seed.txt": "seed\n" });
   const base = commit(dir, { "a.txt": "one\n" }, "base after root");
   const head = commit(dir, { "a.txt": "two\n" }, "change");
@@ -23,7 +23,7 @@ function scenario(answer = JSON.stringify({ findings: [{ required: true, text: s
   approveRepo({ home, repoDir: dir, now: new Date() });
   writeStructuredAgent(home, "text", answer);
   const opts: ReviewOptions = { repoDir: dir, home, base, head, env: { ...process.env, ORBIT_TEST_TOKEN: secret } };
-  const read = readContext(opts);
+  const read = (await readContext(opts));
   if (!read.ok) throw new Error(read.message);
   return { opts, ctx: read.ctx };
 }
@@ -41,7 +41,7 @@ function absent(body: unknown, value = secret) {
 }
 
 test("reject: ORB95 r3 review fields mask agent model, CLI, findings, log and returned notes before saving", async () => {
-  const { opts, ctx } = scenario();
+  const { opts, ctx } = (await scenario());
   const cli = join(tmp("orbit-r3-cli-"), `fake-${secret}${process.platform === "win32" ? ".cmd" : ""}`);
   writeFileSync(cli, process.platform === "win32" ? `@"${process.execPath}" %*\r\n` : `#!/bin/sh\nexec "${process.execPath}" "$@"\n`);
   if (process.platform !== "win32") chmodSync(cli, 0o755);
@@ -60,7 +60,7 @@ test("reject: ORB95 r3 review fields mask agent model, CLI, findings, log and re
 });
 
 test("reject: ORB95 r3 review fields mask both stored reason and status reason when CLI is missing", async () => {
-  const { opts } = scenario();
+  const { opts } = (await scenario());
   config(opts.home, (p) => { p.cli = join(tmp("orbit-r3-missing-"), secret); p.model = secret; });
   const r = await runReview(opts);
   assert.equal(r.kind, "review");
@@ -72,7 +72,7 @@ test("reject: ORB95 r3 review fields mask both stored reason and status reason w
 });
 
 for (const branch of ["context", "unknown-agent", "bad-agents"] as const) test(`reject: ORB95 r3 review fields mask refused message in ${branch}`, async () => {
-  const { opts } = scenario();
+  const { opts } = (await scenario());
   let request: ReviewOptions = opts;
   if (branch === "context") request = { ...opts, readContext: () => ({ ok: false, code: "BAD_REV", message: `bad ${secret}` }) };
   if (branch === "unknown-agent") request = { ...opts, agent: secret };
@@ -86,7 +86,7 @@ for (const branch of ["context", "unknown-agent", "bad-agents"] as const) test(`
 
 const controls = ["repo.localName", "repo.rootCommit", "repo.hostUrl", "baseCommit", "headCommit", "tree", "base.tree", "patchId", "reviewPath", "logPath", "generated-review-id", "generated-change-id", "fingerprints", "at", "joined-review-path", "review-extension", "log-extension"] as const;
 for (const field of controls) test(`reject: ORB95 r3 review fields refuse secret control metadata ${field} without saving a changed identity`, async () => {
-  const { opts, ctx } = scenario();
+  const { opts, ctx } = (await scenario());
   const profile = pickAgent(loadAgents(opts.home), undefined);
   assert.ok(profile);
   const diff = diffOf(ctx.top, ctx.baseCommit, ctx.headCommit);

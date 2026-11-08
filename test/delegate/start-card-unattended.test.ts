@@ -59,7 +59,7 @@ const delegateRuns = (w: W): Run[] => listRuns(w.app).filter((r) => r.kind === "
 
 /** 틱(착수 대기열 작업)을 한 번 돌리고, 시작한 위임이 있으면 끝까지 기다린다. */
 async function tickAndSettle(w: W): Promise<DelegateOutcome[]> {
-  const out = startQueued(w.app);
+  const out = (await startQueued(w.app));
   const done: DelegateOutcome[] = [];
   for (const id of out.started) {
     const d = delegationDone(id);
@@ -104,7 +104,7 @@ test("ORB-145 reject: 착수 카드 위임이 도는 중 ESTOP 이 켜지면 후
   const w = world();
   allowLocal(w); // 무인 조건은 열어 두고 ESTOP 만 막게 한다.
   applyStartCard(w);
-  const out = startQueued(w.app);
+  const out = (await startQueued(w.app));
   assert.equal(out.started.length, 1, "ESTOP 전인데 시작하지 않았다");
   const runId = out.started[0] as string;
   // 두뇌가 끝나기 전(흐름은 두뇌 검진에서 처음 기다린다)에 ESTOP 을 켠다.
@@ -122,7 +122,7 @@ test("ORB-145 reject: ESTOP 중 사람이 직접 맡긴 위임(웹 맡기기와 
   const w = world();
   allowLocal(w);
   setEstop(w.app, { on: true, by: "person:test" });
-  const s = beginDelegate(w.app, { workItemId: w.work.id, actor: `person:${w.owner.id}`, trigger: "human", reason: "웹에서 사람이 맡김" });
+  const s = (await beginDelegate(w.app, { workItemId: w.work.id, actor: `person:${w.owner.id}`, trigger: "human", reason: "웹에서 사람이 맡김" }));
   await s.done;
   assert.equal(s.status, "held");
   assert.match(String(s.hold), /^ESTOP: /);
@@ -150,7 +150,7 @@ test("ORB-145 R9: ESTOP 중 적용된 착수 카드는 줄을 집지 않고 대�
   setEstop(w.app, { on: true, by: "person:test", reason: "시험" });
   const a = applyStartCard(w);
   for (let i = 0; i < 3; i++) {
-    const out = startQueued(w.app);
+    const out = (await startQueued(w.app));
     assert.deepEqual(out.started, [], "ESTOP 중에 시작했다");
     assert.deepEqual(out.waiting, [a.id]);
   }
@@ -189,7 +189,7 @@ test("ORB-145 queue-estop-25: 모든 대기 줄에 사유·감사·알림 한 �
     cards.push(applyStartCard({ ...w, work }));
   }
   setEstop(w.app, { on: true, by: "person:test" });
-  for (let i = 0; i < 4; i++) assert.deepEqual(startQueued(w.app).started, []);
+  for (let i = 0; i < 4; i++) assert.deepEqual((await startQueued(w.app)).started, []);
   assert.equal(delegateRuns(w).length, 0);
   const queued = listQueue(w.app);
   assert.equal(queued.length, 25);
@@ -203,7 +203,7 @@ test("ORB-145 queue-estop-25: 모든 대기 줄에 사유·감사·알림 한 �
   // 첫 20줄이 바쁜 프로젝트 때문에 그대로 기다려도 21번째 이후의 ESTOP 사유까지 지워져야 한다.
   const busy = startRun(w.app, { kind: "manual", projectId: w.project.id });
   setEstop(w.app, { on: false, by: "person:test" });
-  assert.deepEqual(startQueued(w.app).started, []);
+  assert.deepEqual((await startQueued(w.app)).started, []);
   assert.ok(listQueue(w.app).every((q) => q.claimedAt === null && q.result === null), "해제 뒤 20건 밖의 줄에 ESTOP 대기 이유가 남았다");
   endRun(w.app, busy.id, { status: "succeeded", outcome: "done" });
   for (let i = 0; i < cards.length; i++) {

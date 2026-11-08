@@ -12,7 +12,7 @@ after(cleanup);
 test("답 못 한 일꾼이 연달아 3번 죽으면 일꾼을 끄고 이 스레드에서 같은 계산을 한다 — 맡긴 일은 매번 같은 결과로 끝난다", async () => {
   const s = await cardScenario({ check: "pass", review: "clean" });
   const app = memApp({ home: s.home });
-  const want = cardState(app, s.dir);
+  const want = (await cardState(app, s.dir));
   for (let i = 0; i < 3; i++) {
     assert.equal(offloadEnabled(), true, `${i}번째 전에 일꾼이 꺼졌다`);
     const p = cardStateOff(app, s.dir); // 새 일꾼을 띄운다(앞 일꾼은 죽었다)
@@ -25,5 +25,5 @@ test("답 못 한 일꾼이 연달아 3번 죽으면 일꾼을 끄고 이 스레
   const q = cardStateOff(app, s.dir).then((v) => (order.push("done"), v));
   setTimeout(() => order.push("tick"), 0);
   assert.deepEqual(await q, want);
-  assert.deepEqual(order, ["done"], "일꾼을 끈 뒤에도 일꾼에 맡겼다");
+  assert.deepEqual(order, ["tick", "done"], "일꾼을 끈 뒤에도 일꾼에 맡겼다");
 });

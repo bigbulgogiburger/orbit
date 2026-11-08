@@ -145,7 +145,7 @@ test("review status: 사람이 처리한 필수 지적은 열림으로 세지 �
   await orbit(["review", "run", "--base", p.base, "--head", p.head], p.dir, p.home);
   const before = await orbit(["review", "status", "--base", p.base, "--head", p.head], p.dir, p.home);
   assert.match(before.out, /지적 2개 \(필수 1개 열림\)/);
-  const read = readContext({ repoDir: p.dir, home: p.home, base: p.base, head: p.head });
+  const read = (await readContext({ repoDir: p.dir, home: p.home, base: p.base, head: p.head }));
   assert.ok(read.ok);
   if (!read.ok) throw new Error("unreachable");
   const rv = loadReviews(read.ctx.store).reviews[0];
@@ -159,7 +159,7 @@ test("review status: 사람이 처리한 필수 지적은 열림으로 세지 �
 
   const q = await approved("findings");
   await orbit(["review", "run", "--base", q.base, "--head", q.head], q.dir, q.home);
-  const qr = readContext({ repoDir: q.dir, home: q.home, base: q.base, head: q.head });
+  const qr = (await readContext({ repoDir: q.dir, home: q.home, base: q.base, head: q.head }));
   assert.ok(qr.ok);
   if (!qr.ok) throw new Error("unreachable");
   const qv = loadReviews(qr.ctx.store).reviews[0];
@@ -183,7 +183,7 @@ test("reject: review status 는 카드·머지 게이트처럼 맞는 리뷰 전
   const c = await approved("clean");
   await orbit(["review", "run", "--base", c.base, "--head", c.head], c.dir, c.home);
   assert.equal((await orbit(["review", "status", "--base", c.base, "--head", c.head], c.dir, c.home)).code, EXIT.ok);
-  const cr = readContext({ repoDir: c.dir, home: c.home, base: c.base, head: c.head });
+  const cr = (await readContext({ repoDir: c.dir, home: c.home, base: c.base, head: c.head }));
   assert.ok(cr.ok);
   if (!cr.ok) throw new Error("unreachable");
   mkdirSync(join(cr.ctx.store.dir, "resolutions"), { recursive: true });

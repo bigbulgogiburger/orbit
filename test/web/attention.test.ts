@@ -31,17 +31,17 @@ test("승인 카드: 열린 카드는 답할 수 있는 사람(owner·구성원 
   setMember(app, p.id, member.id, "approver", "t");
   const card = requestUnattendedLocal(app, p.id, true, "t");
 
-  const decideOf = (who: typeof owner): AttentionItem[] => attention(app, who).items.filter((i) => i.kind === "decide");
-  assert.deepEqual(decideOf(owner).map((i) => i.href), [`#/approvals/${card.id}`]);
-  assert.deepEqual(decideOf(member).map((i) => i.href), [`#/approvals/${card.id}`]);
-  assert.deepEqual(decideOf(viewer), [], "viewer 에게 결정이 왔다");
-  assert.deepEqual(decideOf(outsider), [], "구성원이 아닌 approver 에게 이 프로젝트 결정이 왔다");
-  assert.equal(decideOf(owner)[0]?.mark, "◆ 결정");
-  assert.match(decideOf(owner)[0]?.why ?? "", /권장: hold/);
+  const decideOf = async (who: typeof owner): Promise<AttentionItem[]> => (await attention(app, who)).items.filter((i) => i.kind === "decide");
+  assert.deepEqual((await decideOf(owner)).map((i) => i.href), [`#/approvals/${card.id}`]);
+  assert.deepEqual((await decideOf(member)).map((i) => i.href), [`#/approvals/${card.id}`]);
+  assert.deepEqual((await decideOf(viewer)), [], "viewer 에게 결정이 왔다");
+  assert.deepEqual((await decideOf(outsider)), [], "구성원이 아닌 approver 에게 이 프로젝트 결정이 왔다");
+  assert.equal((await decideOf(owner))[0]?.mark, "◆ 결정");
+  assert.match((await decideOf(owner))[0]?.why ?? "", /권장: hold/);
 
   receiveApproval(app, { id: card.id, answer: "approve", personId: owner.id, seenViewHash: card.viewHash, channel: "web", identityVerified: true });
   for (const who of [owner, viewer, outsider]) {
-    const a = attention(app, who);
+    const a = (await attention(app, who));
     assert.deepEqual(kinds(a.items), ["apply"], `${who.name}: ${JSON.stringify(a.items)}`);
     assert.match(a.items[0]?.why ?? "", /'approve'로 답했다 — 적용해야/);
     assert.equal(a.counts.apply, 1);
@@ -72,7 +72,7 @@ test("막힘·알림: 막힌 일감과 멈춤 사유가 있는 에이전트는 b
   ended("succeeded", 0.5 * H, "최근 성공");
   c.set(T);
 
-  const a = attention(app, owner);
+  const a = (await attention(app, owner));
   const by = (k: AttentionKind): AttentionItem[] => a.items.filter((i) => i.kind === k);
   assert.deepEqual(by("blocked").map((i) => i.title).sort(), ["베타 · 결제 오류", "에이전트 beta-lead"].sort());
   assert.match(by("blocked").find((i) => i.title.startsWith("에이전트"))?.why ?? "", /멈춤: budget/);
@@ -91,27 +91,27 @@ test("git 카드: 증거가 모이면 decide → 발급 후 decide(질문) → �
   const owner = addPerson(app, { name: "주인" }, "t");
   const viewer = addPerson(app, { name: "보는이", role: "viewer" }, "t");
   const p = addRepo(app, { repoDir: s.dir, actor: "t" });
-  const repoItems = (who: typeof owner): AttentionItem[] => attention(app, who).items.filter((i) => i.href.startsWith(`#/projects/${p.id}/repos/`));
+  const repoItems = async (who: typeof owner): Promise<AttentionItem[]> => (await attention(app, who)).items.filter((i) => i.href.startsWith(`#/projects/${p.id}/repos/`));
 
-  assert.deepEqual(repoItems(owner).map((i) => [i.kind, i.why]), [["decide", "증거가 모였다 — 결정 카드를 받으세요"]]);
-  assert.deepEqual(repoItems(viewer), [], "viewer 에게 git 결정이 왔다");
+  assert.deepEqual((await repoItems(owner)).map((i) => [i.kind, i.why]), [["decide", "증거가 모였다 — 결정 카드를 받으세요"]]);
+  assert.deepEqual((await repoItems(viewer)), [], "viewer 에게 git 결정이 왔다");
 
-  issueGitCard(app, s.dir, "t");
-  assert.deepEqual(repoItems(owner).map((i) => [i.kind, i.why]), [["decide", "이 변경을 머지해도 되는지 정해 주세요"]]);
-  assert.deepEqual(repoItems(viewer), []);
+  (await issueGitCard(app, s.dir, "t"));
+  assert.deepEqual((await repoItems(owner)).map((i) => [i.kind, i.why]), [["decide", "이 변경을 머지해도 되는지 정해 주세요"]]);
+  assert.deepEqual((await repoItems(viewer)), []);
 
-  const st = cardState(app, s.dir);
-  answerGitCard(app, p.id, s.dir, owner, { answer: "approve", seenViewHash: st.viewHash, cardId: st.cardId });
+  const st = (await cardState(app, s.dir));
+  (await answerGitCard(app, p.id, s.dir, owner, { answer: "approve", seenViewHash: st.viewHash, cardId: st.cardId }));
   for (const who of [owner, viewer]) {
-    const items = repoItems(who);
+    const items = (await repoItems(who));
     assert.deepEqual(kinds(items), ["apply"], `${who.name}: ${JSON.stringify(items)}`);
     assert.match(items[0]?.why ?? "", /주인 님이 'approve'로 답했다/);
   }
-  applyGitCard(app, p.id, s.dir, "t", { cardId: st.cardId, version: 1 });
-  assert.deepEqual(repoItems(owner), [], "적용된 카드가 할 일에 남았다");
+  (await applyGitCard(app, p.id, s.dir, "t", { cardId: st.cardId, version: 1 }));
+  assert.deepEqual((await repoItems(owner)), [], "적용된 카드가 할 일에 남았다");
 
   commit(s.dir, { "next.txt": "다음\n" }, "next");
-  const after1 = repoItems(owner);
+  const after1 = (await repoItems(owner));
   assert.deepEqual(kinds(after1), ["gap"], JSON.stringify(after1));
   assert.match(after1[0]?.why ?? "", /빈틈 \d+개/);
 });
@@ -121,7 +121,7 @@ test("git 카드: 정책이 없어 변경을 읽지 못하는 저장소는 gap �
   const app = memApp({ home: s.home });
   const owner = addPerson(app, { name: "주인" }, "t");
   addRepo(app, { repoDir: s.dir, actor: "t" });
-  const a = attention(app, owner);
+  const a = (await attention(app, owner));
   assert.deepEqual(kinds(a.items), ["gap"]);
   assert.match(a.items[0]?.why ?? "", /변경을 읽지 못했다/);
 });
@@ -144,7 +144,7 @@ test("순서: decide → apply → gap → blocked → alert, HTTP /api/attentio
   receiveApproval(app, { id: off.id, answer: "approve", personId: owner.id, seenViewHash: off.viewHash, channel: "web", identityVerified: true });
   requestUnattendedLocal(app, p.id, true, "t");
 
-  const a = attention(app, owner);
+  const a = (await attention(app, owner));
   const ks = kinds(a.items);
   assert.deepEqual([...new Set(ks)], ORDER, `종류가 빠졌거나 순서가 틀렸다: ${ks.join(",")}`);
   for (let i = 1; i < ks.length; i++) assert.ok(ORDER.indexOf(ks[i - 1] as AttentionKind) <= ORDER.indexOf(ks[i] as AttentionKind), `순서가 틀렸다: ${ks.join(",")}`);

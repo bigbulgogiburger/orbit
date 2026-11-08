@@ -97,7 +97,7 @@ for (const during of ["prepare", "wrap", "permission", "allowed"] as const) {
       if (during === "permission") setUnattendedLocal(w.app, w.project.id, false, "test");
     } });
 
-    const out = startQueued(w.app);
+    const out = (await startQueued(w.app));
     assert.equal(out.started.length, 1);
     await delegationDone(out.started[0]!);
     const r = getRun(w.app, out.started[0]!);
@@ -158,8 +158,8 @@ for (const trigger of ["human", "auto"] as const) {
         if (from === "local") approve(w, requestUnattendedLocal(w.app, w.project.id, false, "test"));
       };
       const id = trigger === "human"
-        ? startQueued(w.app).started[0]
-        : beginDelegate(w.app, { workItemId: w.work.id, actor: "test", trigger, reason: "장소 변경 회귀" }).runId;
+        ? (await startQueued(w.app)).started[0]
+        : (await beginDelegate(w.app, { workItemId: w.work.id, actor: "test", trigger, reason: "장소 변경 회귀" })).runId;
       assert.ok(id !== undefined);
       await delegationDone(id);
       const r = getRun(w.app, id);

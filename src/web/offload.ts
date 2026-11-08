@@ -1,16 +1,17 @@
 // 웹의 무거운 읽기를 데몬 이벤트 루프 밖에서(ORB-48) — 카드 화면(cardState)·머지 게이트 판정(mergeGate)은 동기 git 을 여러 번 불러
 // 요청 하나가 몇 초씩 데몬 전체(다른 요청·SSE·하트비트)를 멈췄다. 같은 함수를 일꾼 스레드(worker_threads)에서 돌리고 결과만 받는다.
 // 두 함수는 DB 를 쓰지 않는다(설정 폴더·시계·git·파일만) — 머지 게이트의 "이 프로젝트의 저장소인가"는 여기서 DB 를 읽어 projectRepos 로 넘긴다.
-// 효력 경로(접수·적용·병합·사람 검토)는 일꾼을 쓰지 않고 지금처럼 새로 읽는다. 일꾼을 못 띄우거나 일꾼이 죽으면 같은 계산을 여기서 그대로 한다(결과는 같다).
+// 효력 경로(접수·적용·병합·사람 검토)는 일꾼을 쓰지 않고 지금처럼 새로 읽는다. 일꾼 정리가 확인된 경우만 같은 계산으로 복구한다.
 import { availableParallelism } from "node:os";
 import { AsyncResource } from "node:async_hooks";
 import { Worker } from "node:worker_threads";
 import type { App } from "../core/app.ts";
-import { assertActive, shutdownSignal } from "../core/drain.ts";
+import { assertActive, runForAppTask, shutdownSignal } from "../core/drain.ts";
 import { type ErrorCode, OrbitError } from "../core/errors.ts";
 import { type GateRequest, type GateResult, mergeGate } from "../merge/gate.ts";
 import { getProject } from "../org/projects.ts";
 import type { Assessment } from "../runner/card.ts";
+import { gitStopConfirmed } from "../runner/git.ts";
 import { type ContextOptions, type ContextResult, type RepoContext, readContext } from "../runner/context.ts";
 import { type CardState, assessFor, cardState } from "./gitcards.ts";
 
@@ -30,7 +31,8 @@ export type Reply = { id: number; ok: true; value: unknown } | { id: number; ok:
 const SIZE = Math.max(1, Math.min(4, availableParallelism() - 2));
 const WORKER = new URL(`./offload-worker${import.meta.url.endsWith(".ts") ? ".ts" : ".js"}`, import.meta.url);
 
-type Slot = { w: Worker; busy: number; dead: boolean; answered: boolean };
+export type OffloadStop = { confirmed: boolean; forced: boolean };
+type Slot = { w: Worker; busy: number; dead: boolean; answered: boolean; stop?: { ack: (confirmed: boolean) => void; done: Promise<OffloadStop> } };
 type Wait = { slot: Slot; finish: (reply?: Reply) => void; off: () => void };
 const pool: Slot[] = [];
 const waiting = new Map<number, Wait>();
@@ -43,16 +45,16 @@ const MAX_CRASHES = 3;
 export const offloadEnabled = (): boolean => crashes < MAX_CRASHES;
 
 /** 같은 계산을 이 스레드에서 — 일꾼이 없을 때의 길이자 일꾼(offload-worker.ts)이 그대로 부르는 정의. */
-export function inline(app: App, j: Job): unknown {
+export async function inline(app: App, j: Job): Promise<unknown> {
   switch (j.kind) {
     case "card":
-      return cardState(app, j.path, j.head, j.base, j.reviewBrain);
+      return (await cardState(app, j.path, j.head, j.base, j.reviewBrain));
     case "gate":
-      return mergeGate(app, j.req);
+      return (await mergeGate(app, j.req));
     case "context":
-      return readContext(j.opts);
+      return (await readContext(j.opts));
     case "assess":
-      return assessFor(app, j.path, j.head, j.base);
+      return (await assessFor(app, j.path, j.head, j.base));
   }
 }
 
@@ -77,6 +79,44 @@ function settle(w: Wait): void {
   if (w.slot.busy === 0) w.slot.w.unref();
 }
 
+const stopUnknown = (forced: boolean): OrbitError => new OrbitError("UNAVAILABLE", "WORKER_STOP_UNCONFIRMED: 일꾼의 Git 프로세스 트리 종료를 확인하지 못했다", { stopConfirmed: false, forced });
+
+function finishSlot(s: Slot, result: OffloadStop): void {
+  for (const [id, x] of [...waiting]) {
+    if (x.slot !== s) continue;
+    waiting.delete(id);
+    settle(x);
+    x.finish(result.confirmed ? undefined : errorReply(id, stopUnknown(result.forced)));
+  }
+}
+
+/** 먼저 취소를 전달해 Git 트리 정리를 기다린다. 응답 상한/스레드 종료 상한을 넘기면 모름으로 남긴다. */
+function stopSlot(s: Slot, countCrash = true): Promise<OffloadStop> {
+  if (s.stop !== undefined) return s.stop.done;
+  s.dead = true;
+  if (countCrash && !s.answered) crashes++;
+  const stop = { ack: (_confirmed: boolean): void => {}, done: Promise.resolve<OffloadStop>({ confirmed: false, forced: true }) };
+  s.stop = stop;
+  stop.done = (async () => {
+    let timer: NodeJS.Timeout | undefined;
+    const confirmed = await new Promise<boolean>(done => {
+      stop.ack = done;
+      timer = setTimeout(() => done(false), 8000);
+      try { s.w.postMessage({ control: "stop" }); } catch { done(false); }
+    });
+    clearTimeout(timer);
+    const exited = await Promise.race([
+      s.w.terminate().then(() => true, () => false),
+      new Promise<boolean>(done => { timer = setTimeout(() => done(false), 1000); }),
+    ]);
+    clearTimeout(timer);
+    const result = { confirmed: confirmed && exited, forced: !confirmed || !exited };
+    finishSlot(s, result);
+    return result;
+  })();
+  return stop.done;
+}
+
 function spawnSlot(): Slot | null {
   let w: Worker;
   try {
@@ -87,26 +127,24 @@ function spawnSlot(): Slot | null {
   }
   const s: Slot = { w, busy: 0, dead: false, answered: false };
   w.unref();
-  w.on("message", (r: Reply) => {
+  w.on("message", (r: (Reply & { stopConfirmed?: boolean }) | { control: "stopped"; confirmed: boolean }) => {
+    if ("control" in r) { s.stop?.ack(r.confirmed); return; }
+    if (s.stop !== undefined) return;
     const x = waiting.get(r.id);
     if (x === undefined) return;
     waiting.delete(r.id);
     settle(x);
     s.answered = true;
     crashes = 0;
-    x.finish(r);
+    x.finish(r.stopConfirmed === false ? errorReply(r.id, stopUnknown(false)) : r);
   });
   const down = (): void => {
+    if (s.stop !== undefined) { s.stop.ack(false); return; }
     if (s.dead) return;
     s.dead = true;
     if (!s.answered) crashes++;
-    // 죽은 일꾼에 맡긴 일은 여기서 같은 계산으로 끝낸다 — 일꾼은 속도를 위한 것이지 판정을 바꾸지 않는다.
-    for (const [id, x] of [...waiting]) {
-      if (x.slot !== s) continue;
-      waiting.delete(id);
-      settle(x);
-      x.finish();
-    }
+    // 갑자기 죽은 스레드만으로는 자식의 끝을 알 수 없다. 모르는 일을 성공적인 복구로 바꾸지 않는다.
+    finishSlot(s, { confirmed: false, forced: true });
   };
   w.on("error", down);
   w.on("exit", down);
@@ -122,30 +160,41 @@ function pick(): Slot | null {
   return pool.reduce((a, b) => (a.busy <= b.busy ? a : b));
 }
 
-function run<T>(app: App, j: Job): Promise<T> {
+async function run<T>(app: App, j: Job): Promise<T> {
   assertActive(app);
   const s = offloadEnabled() ? pick() : null;
-  if (s === null) return new Promise((ok) => ok(inline(app, j) as T));
+  if (s === null) {
+    const value = await runForAppTask(app, async signal => {
+      const value = await inline(app, j);
+      if (!gitStopConfirmed(signal)) throw stopUnknown(false);
+      return value;
+    });
+    assertActive(app);
+    return value as T;
+  }
   const task: Task = { ...j, id: ++seq, home: app.home, nowMs: app.now().getTime() };
   return new Promise<T>((ok, bad) => {
     const signal = shutdownSignal(app);
     const abort = (): void => {
       const x = waiting.get(task.id);
       if (x === undefined) return;
-      waiting.delete(task.id);
-      settle(x);
-      // 중단한 계산은 inline 으로 다시 실행하지 않는다. 같은 앱의 마지막 일이 빠지면 worker 도 끝낸다.
-      if (s.busy === 0) {
-        s.dead = true;
-        // 종료 대기가 계산뿐 아니라 worker의 실제 끝도 포함하게 한다.
-        void s.w.terminate().then(() => bad(signal.reason), () => bad(signal.reason));
-      } else bad(signal.reason);
+      // 같은 슬롯의 다른 앱은 정리를 확인한 뒤 자기 ALS 문맥에서 복구한다. 취소한 앱은 다시 시작하지 않는다.
+      void stopSlot(s, false);
     };
     // 공용 worker의 리스너 문맥이 아니라 이 일을 제출한 호출의 ALS 문맥에서 복구·응답한다.
-    const finish = AsyncResource.bind((reply?: Reply): void => {
+    const finish = AsyncResource.bind(async (reply?: Reply): Promise<void> => {
       try {
+        if (reply !== undefined && !reply.ok && reply.detail.stopConfirmed === false) throw revive(reply);
         assertActive(app);
-        if (reply === undefined) ok(inline(app, task) as T);
+        if (reply === undefined) {
+          const value = await runForAppTask(app, async signal => {
+            const value = await inline(app, task);
+            if (!gitStopConfirmed(signal)) throw stopUnknown(false);
+            return value;
+          });
+          assertActive(app);
+          ok(value as T);
+        }
         else if (reply.ok) ok(reply.value as T);
         else bad(revive(reply));
       } catch (e) { bad(e as Error); }
@@ -158,9 +207,10 @@ function run<T>(app: App, j: Job): Promise<T> {
   });
 }
 
-/** 시험용: 지금 일꾼을 모두 끝낸다 — 일꾼이 죽은 것과 같고, 맡긴 일은 이 스레드에서 같은 계산으로 끝난다. */
-export async function terminateOffload(): Promise<void> {
-  await Promise.all(pool.map((s) => s.w.terminate()));
+/** 시험용: 정리 확인 후 끝낸 일만 같은 계산으로 복구한다. 확인 못 한 종료는 호출자에게도 모름으로 돌려준다. */
+export async function terminateOffload(): Promise<OffloadStop> {
+  const results = await Promise.all(pool.filter(s => !s.dead || s.stop !== undefined).map(s => stopSlot(s)));
+  return { confirmed: results.every(r => r.confirmed), forced: results.some(r => r.forced) };
 }
 
 /** cardState 를 일꾼 스레드에서. */

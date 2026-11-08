@@ -24,7 +24,7 @@ test("API: 판정 보기 → 적용된 승인 뒤 PASS → 틀린 해시 409 →
   const g0 = await h.own.get(`${h.base}/merge-gate`);
   assert.equal(g0.status, 200, g0.text);
   assert.equal((g0.json as GateResult).verdict, "HOLD");
-  decide(h);
+  (await decide(h));
   const g1 = (await h.own.get(`${h.base}/merge-gate`)).json as GateResult;
   assert.equal(g1.verdict, "PASS", JSON.stringify(g1.explain));
 
@@ -46,7 +46,7 @@ test("API: 판정 보기 → 적용된 승인 뒤 PASS → 틀린 해시 409 →
 
 test("reject: API 병합·사람 검토·지적 처리 — viewer·구성원 아닌 approver·다른 프로젝트 owner 는 403 이고 아무것도 안 바뀐다", async () => {
   const h = await httpWorld({ check: "pass", review: "required-only" });
-  decide(h);
+  (await decide(h));
   const g = (await h.own.get(`${h.base}/merge-gate`)).json as GateResult;
   const f = g.evidence?.openFindings[0];
   assert.ok(f !== undefined);
@@ -94,14 +94,14 @@ test("API: 두뇌 없는 길 — 사람 검토 기록(세션의 사람, 신원 �
   assert.deepEqual(g2.blockers.map((b) => b.code), ["NO_APPLIED_APPROVAL"]);
   assert.equal((await h.own.post(`${h.base}/merge`, { head: g2.head, base: g2.base, target: g2.targetRef, seenGateHash: g2.gateHash })).status, 409, "보류인데 병합 요청이 들어갔다");
   assert.equal(oidOf(h.path, "refs/heads/main"), h.s.base);
-  decide(h);
+  (await decide(h));
   const g3 = (await h.own.get(`${h.base}/merge-gate`)).json as GateResult;
   assert.equal(g3.verdict, "PASS", JSON.stringify(g3.explain));
 });
 
 test("reject: 대상 가지가 글자가 아니면 기본 가지로 바꾸지 않고 400 · CSRF 없음·다른 출처·세션 없음은 병합 403/401", async () => {
   const h = await httpWorld();
-  decide(h);
+  (await decide(h));
   const g = (await h.own.get(`${h.base}/merge-gate`)).json as GateResult;
   assert.equal(g.verdict, "PASS", JSON.stringify(g.explain));
   const body = { head: g.head, base: g.base, target: g.targetRef, seenGateHash: g.gateHash };

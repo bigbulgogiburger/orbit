@@ -488,7 +488,7 @@ test("reject: 무인 위임이 도는 사이 프로젝트 장소를 local 로 �
   assert.equal(ok.outcome, "candidate", `${ok.outcome} ${ok.hold ?? ""}`);
   assert.equal(runCalls(bin).length, 2, "대조군의 두뇌·검사가 둘 다 컨테이너에서 돌지 않았다");
   const work = createWork(app, { projectId: project.id, title: "또 한 줄", body: "MODE=ok" }, "test");
-  const started = beginDelegate(app, { workItemId: work.id, actor: "test", trigger: "auto" });
+  const started = (await beginDelegate(app, { workItemId: work.id, actor: "test", trigger: "auto" }));
   assert.equal(started.status, "running", started.hold ?? "");
   // 입장한 뒤(두뇌가 도는 사이) 프로젝트 장소를 이 PC 로 바꾼다 — 무인 로컬 실행 허용 카드는 없다.
   setProjectLocation(app, project.id, "local", "test");
@@ -560,7 +560,7 @@ test("reject: 두뇌가 끝난 뒤 검사 직전에 실행 장소를 못 읽으�
   createBudget(app, { scope: "global", metric: "runs", window: "month", unlimited: true }, "test");
   createAgent(app, { name: "lead-here", projectId: project.id, role: "lead", brain: "here", reviewBrain: null, autoPickup: true, autoStart: false }, "test");
   const work = createWork(app, { projectId: project.id, title: "한 줄 더하기", body: "MODE=ok" }, "test");
-  const started = beginDelegate(app, { workItemId: work.id, actor: "test", trigger: "human" });
+  const started = (await beginDelegate(app, { workItemId: work.id, actor: "test", trigger: "human" }));
   assert.equal(started.status, "running", started.hold ?? "");
   app.db.exec("UPDATE exec_locations SET config = '{' WHERE name = 'box'");
   const r = await started.done;

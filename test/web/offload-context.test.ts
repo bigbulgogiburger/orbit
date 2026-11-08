@@ -19,16 +19,16 @@ test("일꾼의 저장소 맥락 = 이 스레드 결과(성공·없는 리비전
   const p = readContextOff(app, { repoDir: s.dir, home: s.home }).then((v) => (order.push("done"), v));
   setTimeout(() => order.push("tick"), 0);
   const off = await p;
-  assert.deepEqual(off, readContext({ repoDir: s.dir, home: s.home }));
+  assert.deepEqual(off, (await readContext({ repoDir: s.dir, home: s.home })));
   assert.equal(off.ok, true);
   assert.deepEqual(order, ["tick", "done"], "맥락 읽기가 이 스레드를 붙잡았다");
 
   for (const o of [{ head: "no-such-ref" }, { base: s.base, head: s.head }, { base: "-bad" }]) {
-    assert.deepEqual(await readContextOff(app, { repoDir: s.dir, home: s.home, ...o }), readContext({ repoDir: s.dir, home: s.home, ...o }), JSON.stringify(o));
+    assert.deepEqual(await readContextOff(app, { repoDir: s.dir, home: s.home, ...o }), (await readContext({ repoDir: s.dir, home: s.home, ...o })), JSON.stringify(o));
   }
   const other = initRepo(projectFiles(tapScript({ pass: 1 }), policyText()));
   const refused = await readContextOff(app, { repoDir: other.dir, home: s.home });
-  assert.deepEqual(refused, readContext({ repoDir: other.dir, home: s.home }));
+  assert.deepEqual(refused, (await readContext({ repoDir: other.dir, home: s.home })));
   assert.equal(refused.ok === false && refused.code, "NOT_APPROVED");
 });
 
@@ -42,9 +42,9 @@ test("카드 발급의 증거 읽기를 일꾼에서(issueGitCardOff) — 이 �
   assert.equal(off.kind, "issued");
   assert.deepEqual(order, ["tick", "done"], "카드 증거 읽기가 이 스레드를 붙잡았다");
   // 이 스레드에서 같은 변경으로 다시 내면 화면 해시·대상이 같아 새 버전이 아니다(일꾼이 만든 화면 = 이 스레드 화면).
-  const again = issueGitCard(app, s.dir, "t", { head: s.head, base: s.base });
+  const again = (await issueGitCard(app, s.dir, "t", { head: s.head, base: s.base }));
   assert.deepEqual({ kind: again.kind, version: again.version, cardId: again.cardId }, { kind: "same", version: off.version, cardId: off.cardId });
-  assert.deepEqual(await assessOff(app, s.dir, s.head, s.base), assessFor(app, s.dir, s.head, s.base));
+  assert.deepEqual(await assessOff(app, s.dir, s.head, s.base), (await assessFor(app, s.dir, s.head, s.base)));
 
   const other = initRepo(projectFiles(tapScript({ pass: 1 }), policyText()));
   const codeOf = async (f: () => unknown): Promise<string> => {
@@ -55,6 +55,6 @@ test("카드 발급의 증거 읽기를 일꾼에서(issueGitCardOff) — 이 �
     }
     return "통과";
   };
-  assert.equal(await codeOf(() => issueGitCardOff(app, other.dir, "t")), await codeOf(() => issueGitCard(app, other.dir, "t")));
+  assert.equal(await codeOf(() => issueGitCardOff(app, other.dir, "t")), await codeOf(async () => (await issueGitCard(app, other.dir, "t"))));
   assert.equal(await codeOf(() => issueGitCardOff(app, other.dir, "t")), "OrbitError:FORBIDDEN");
 });

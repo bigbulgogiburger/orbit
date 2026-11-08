@@ -27,7 +27,7 @@ async function world() {
   const app = memApp({ home: s.home, now: clock(T).now });
   const owner = addPerson(app, { name: "주인" }, "t");
   const p = addRepo(app, { repoDir: s.dir, actor: "t" });
-  const issued = issueGitCard(app, s.dir, "t");
+  const issued = (await issueGitCard(app, s.dir, "t"));
   return { s, app, owner, p, issued };
 }
 
@@ -38,18 +38,18 @@ test("일꾼 결과 = 이 스레드 결과: 카드 상태·머지 게이트 판�
   const order: string[] = [];
   const card = cardStateOff(app, s.dir).then((v) => (order.push("done"), v));
   setTimeout(() => order.push("tick"), 0);
-  assert.deepEqual(await card, cardState(app, s.dir));
+  assert.deepEqual(await card, (await cardState(app, s.dir)));
   // 이 스레드에서 계산했다면 약속은 이미 풀려 있어 "done" 이 타이머보다 먼저다.
   assert.deepEqual(order, ["tick", "done"], "카드 계산이 이 스레드를 붙잡았다");
 
-  assert.deepEqual(await mergeGateOff(app, { projectId: p.id, path: s.dir }), mergeGate(app, { projectId: p.id, path: s.dir }));
-  assert.deepEqual(await attentionAsync(app, owner), attention(app, owner));
+  assert.deepEqual(await mergeGateOff(app, { projectId: p.id, path: s.dir }), (await mergeGate(app, { projectId: p.id, path: s.dir })));
+  assert.deepEqual(await attentionAsync(app, owner), (await attention(app, owner)));
 
   // 정책을 사용자 고정본으로 바꾸면(같은 변경·다른 정책 지문) 같은 카드가 낡는다 — 일꾼이 만료를 기록하고, 이 스레드가 그 기록을 그대로 읽는다.
   pinPolicy(s.home, p.repos[0]?.rootCommit ?? "", `${readFileSync(join(s.dir, ".orbit", "policy.json"), "utf8")}\n`);
   const off = await cardStateOff(app, s.dir);
   assert.equal(off.cardId, issued.cardId, "시험 전제: 같은 카드다");
-  assert.deepEqual(off, cardState(app, s.dir));
+  assert.deepEqual(off, (await cardState(app, s.dir)));
   assert.equal(off.available, true);
   // 만료 기록은 일꾼이 썼다 — 그 시각은 이 스레드가 넘긴 시계 값이다(벽시계가 아니다).
   const expired = loadCard(storeFor(join(s.dir, ".git")), issued.cardId)?.versions[0]?.expired;
@@ -80,19 +80,19 @@ test("오류는 코드째 온다: 이 프로젝트의 저장소가 아니면 NOT
   // 저장소 목록을 넘기면 그 목록으로 본다(라우트는 넘기지 않고 DB 에서 읽는다) — 일꾼 안에서 난 NOT_FOUND 도 코드째 온다.
   await assert.rejects(mergeGateOff(app, { projectId: p.id, path: s.dir, projectRepos: [] }), (e: unknown) => e instanceof OrbitError && e.code === "NOT_FOUND");
   const gone = await cardStateOff(app, `${s.dir}-없음`);
-  assert.deepEqual(gone, cardState(app, `${s.dir}-없음`));
+  assert.deepEqual(gone, (await cardState(app, `${s.dir}-없음`)));
   assert.equal(gone.available, false);
 });
 
 test("일꾼이 죽으면 맡긴 일은 이 스레드에서 같은 계산으로 끝나고, 다음 일은 새 일꾼이 한다", async () => {
   const { s, app, p } = await world();
-  const want = cardState(app, s.dir);
+  const want = (await cardState(app, s.dir));
   await cardStateOff(app, s.dir); // 일꾼을 띄워 둔다
   const pending = [cardStateOff(app, s.dir), mergeGateOff(app, { projectId: p.id, path: s.dir })];
   await terminateOffload();
   const [c, g] = await Promise.all(pending);
   assert.deepEqual(c, want);
-  assert.deepEqual(g, mergeGate(app, { projectId: p.id, path: s.dir }));
+  assert.deepEqual(g, (await mergeGate(app, { projectId: p.id, path: s.dir })));
   assert.equal(offloadEnabled(), true, "한 번 죽었다고 일꾼을 끄면 안 된다");
 
   const order: string[] = [];

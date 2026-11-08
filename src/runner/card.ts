@@ -2,11 +2,13 @@
 // 해야 할 행동 → 대상·최신성 → 실패·미실행 → AI 지적 → 확인 범위·빈틈 → 결정 효력. 어느 호스트 서비스도 모른다.
 import { createHash } from "node:crypto";
 import { sameRepo } from "../contract/freshness.ts";
-import type { Current, DecisionTarget, StaleReason } from "../contract/types.ts";
+import type { Current, DecisionTarget, Policy, StaleReason } from "../contract/types.ts";
 import { loadAgents } from "./agents.ts";
 import { changeOf } from "./change.ts";
 import { type RepoContext, buildCurrent, resolvePolicyFor } from "./context.ts";
-import { reviewCurrent } from "./review.ts";
+import { currentForDiff } from "./review.ts";
+import { diffOfAsync } from "./git.ts";
+import { policyUnchanged } from "./policy.ts";
 import { loadResolutions, withResolutions } from "./resolutions.ts";
 import { chooseReviewProfile, otherProfileOpenFindings } from "./review-profile.ts";
 import { type ReviewState, liveReviewStatusOf } from "./review-status.ts";
@@ -56,13 +58,24 @@ export type Assessment =
   | { ok: false; code: string; message: string };
 
 /** 이 변경의 지금 증거로 카드 화면을 만든다. 정책을 못 읽으면 만들지 않는다(검사와 같은 fail-closed). */
-export function assessCard(ctx: RepoContext, home: string, agentName?: string): Assessment {
-  const policy = resolvePolicyFor(ctx, home);
-  if (!policy.ok) return { ok: false, code: policy.code, message: policy.message };
+export async function assessCard(ctx: RepoContext, home: string, agentName?: string): Promise<Assessment> {
+  return (await prepareCardAssessment(ctx, home, agentName))();
+}
+
+/** Git 준비만 비동기로 끝낸다. 반환한 함수는 최신 파일 증거를 동기로 읽으므로 접수·적용과 같은 구간에서 호출할 수 있다. */
+export async function prepareCardAssessment(ctx: RepoContext, home: string, agentName?: string): Promise<() => Assessment> {
+  const policy = (await resolvePolicyFor(ctx, home));
+  if (!policy.ok) return () => ({ ok: false, code: policy.code, message: policy.message });
   const { contract } = policy.value;
+  const changeId = (await changeOf(ctx)).id;
+  const diff = ctx.diff === undefined ? await diffOfAsync(ctx.top, ctx.baseCommit, ctx.headCommit) : ctx.diff; // GUARD:orb79-unknown-diff
+  return () => assessPrepared(ctx, home, contract, changeId, diff, agentName);
+}
+
+function assessPrepared(ctx: RepoContext, home: string, contract: Policy, changeId: string, diff: string | null, agentName?: string): Assessment {
   const current = buildCurrent(ctx, contract.fingerprint);
-  const changeId = changeOf(ctx).id;
   const cardId = cardIdOf(changeId);
+  if (!policyUnchanged(home, ctx.repo.rootCommit, contract)) return { ok: false, code: "BAD_POLICY", message: "카드 준비 중 고정 정책이 바뀌었다 — 다시 확인하세요" }; // GUARD:orb79-card-policy
 
   const receipts = loadReceipts(ctx.store);
   const checks = statusOf(receipts.receipts, current);
@@ -81,7 +94,7 @@ export function assessCard(ctx: RepoContext, home: string, agentName?: string): 
     const agents = loadAgents(home);
     const choice = chooseReviewProfile(agents, agentName, changeReviews);
     if (choice.profile !== undefined) {
-      const cur = reviewCurrent(ctx, choice.profile, ctx.diff); // GUARD:orb149-cur
+      const cur = currentForDiff(ctx, choice.profile, diff); // GUARD:orb149-cur
       // 머지 게이트·CLI 와 같은 기준 — 맞는 리뷰 전부에 사람의 처리(고쳤음·수용)를 겹쳐 센다. 앞선 필수 지적을 깨끗한 새 리뷰가 가리지 못하고, 처리한 지적을 열림으로 세지 않는다.
       const resolved = withResolutions(changeReviews, resolutions.items);
       otherOpen = otherProfileOpenFindings(agents, choice.name, resolved, cur);

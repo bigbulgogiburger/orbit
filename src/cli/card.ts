@@ -1,12 +1,12 @@
 // orbit card — 결정 카드 발급·보기·목록·답·적용. 접수(answer)와 적용(apply)은 따로다.
 // 종료 코드: 0 끝남 · 1 규칙상 못 함(오래됨·이미 처리됨·화면 바뀜…) · 2 시작 못 함(승인 안 된 저장소·정책 없음·카드 없음) · 64 사용법.
 import { resolve } from "node:path";
-import type { Current } from "../contract/types.ts";
-import { type CardProgress, assessCard, renderCard } from "../runner/card.ts";
-import { buildCurrent, readContext, resolvePolicyFor } from "../runner/context.ts";
+import { type Assessment, type CardProgress, assessCard, prepareCardAssessment, renderCard } from "../runner/card.ts";
+import { contextApproved, readContext } from "../runner/context.ts";
 import {
   ANSWERS,
   CARD_STATE_LABEL,
+  VIEW_CHANGED_MESSAGE,
   type CardRecord,
   applyAnswer,
   cardStateOf,
@@ -56,7 +56,7 @@ export async function cardMain(sub: string | undefined, rest: readonly string[],
   }
 
   const repoDir = resolve(io.cwd, str(p.flags.repo) ?? ".");
-  const read = readContext({ repoDir, home, base: str(p.flags.base), head: str(p.flags.head) });
+  const read = (await readContext({ repoDir, home, base: str(p.flags.base), head: str(p.flags.head), includeDiff: true }));
   if (!read.ok) return refuse(`거절됨(${read.code}): ${read.message}`);
   const ctx = read.ctx;
 
@@ -85,17 +85,22 @@ export async function cardMain(sub: string | undefined, rest: readonly string[],
     return EXIT.ok;
   }
 
-  const assessed = assessCard(ctx, home, str(p.flags.agent));
+  const assessed = (await assessCard(ctx, home, str(p.flags.agent)));
   if (!assessed.ok) return refuse(`거절됨(${assessed.code}): ${assessed.message}`);
   const { view, hash, current, target } = assessed;
   const cardId = str(p.flags.card) ?? assessed.cardId;
 
-  /** 접수·적용 직전에 변경·정책을 다시 읽어 지금 값을 만든다. 못 읽으면 null(fail-closed). */
-  const reread = (): Current | null => {
-    const again = readContext({ repoDir, home, base: str(p.flags.base), head: str(p.flags.head) });
+  /** 마지막 await 뒤의 동기 구간에서 증거를 다시 읽고 바로 접수·적용한다. */
+  const reread = async (): Promise<(() => Assessment | null) | null> => {
+    const again = (await readContext({ repoDir, home, base: str(p.flags.base), head: str(p.flags.head), includeDiff: true }));
     if (!again.ok) return null;
-    const pol = resolvePolicyFor(again.ctx, home);
-    return pol.ok ? buildCurrent(again.ctx, pol.value.contract.fingerprint) : null;
+    const assess = await prepareCardAssessment(again.ctx, home, str(p.flags.agent));
+    return () => contextApproved(again.ctx, home) ? assess() : null;
+  };
+
+  const viewChanged = (): number => {
+    show({ outcome: "refused", code: "VIEW_CHANGED", reason: null, message: VIEW_CHANGED_MESSAGE, seenViewHash: hash }, `거절됨(VIEW_CHANGED): ${VIEW_CHANGED_MESSAGE}`);
+    return EXIT.notPass;
   };
 
   const progressOf = (rec: CardRecord, version: number): CardProgress => {
@@ -104,6 +109,7 @@ export async function cardMain(sub: string | undefined, rest: readonly string[],
   };
 
   if (sub === "issue") {
+    if (!contextApproved(ctx, home)) return refuse("거절됨(NOT_APPROVED): 저장소 승인이 철회됐다");
     const r = issueCard(ctx.store, { cardId, target, question: view.question, options: view.options.map((o) => o.answer), viewHash: hash, view, renew: p.flags.renew === true, now: now() });
     if (r.kind === "refused") return refuse(`거절됨(${r.code}): ${r.message}`);
     const rec = loadCard(ctx.store, cardId);
@@ -153,9 +159,11 @@ export async function cardMain(sub: string | undefined, rest: readonly string[],
     if (!/^[^\u0000-\u001f\u007f-\u009f]{1,100}$/.test(name)) throw new UsageError("답한 사람의 이름은 제어 문자 없는 1~100자여야 한다 — --by 로 알려 주세요");
     const identityVerified = verified && p.flags.unverified !== true;
     // 화면을 보여 주는 사이 변경·정책이 바뀌었을 수 있다 — 접수 직전에 다시 읽은 값으로 최신성을 본다. 못 읽으면 접수하지 않는다.
-    const latest = reread();
-    if (latest === null) return refuse("거절됨(NOT_READABLE): 접수하기 직전에 변경을 다시 읽지 못했다 — 저장소·정책 상태를 확인하세요");
-    const r = receiveAnswer(ctx.store, { cardId, version, answer: answerName, by: { name, identityVerified }, channel: "cli", current: latest, seenViewHash: hash, now: now() });
+    const assess = await reread();
+    const latest = assess?.() ?? null;
+    if (latest === null || !latest.ok) return refuse("거절됨(NOT_READABLE): 접수하기 직전에 변경을 다시 읽지 못했다 — 저장소·정책 상태를 확인하세요");
+    if (freshnessOfVersion(rec, version, latest.current).fresh && latest.hash !== hash) return viewChanged(); // GUARD:orb79-r1-cli-view
+    const r = receiveAnswer(ctx.store, { cardId, version, answer: answerName, by: { name, identityVerified }, channel: "cli", current: latest.current, seenViewHash: hash, now: now() });
     if (!r.ok) {
       show({ outcome: "refused", code: r.code, reason: r.reason ?? null, message: r.message, seenViewHash: hash }, `거절됨(${r.code}): ${r.message}`);
       return r.code === "NO_CARD" || r.code === "NO_VERSION" || r.code === "CORRUPT" ? EXIT.refused : EXIT.notPass;
@@ -169,9 +177,11 @@ export async function cardMain(sub: string | undefined, rest: readonly string[],
   }
 
   // apply — 적용 직전에도 대상을 다시 읽는다.
-  const latest = reread();
-  if (latest === null) return refuse("거절됨(NOT_READABLE): 적용하기 직전에 변경을 다시 읽지 못했다 — 저장소·정책 상태를 확인하세요");
-  const r = applyAnswer(ctx.store, { cardId, version, current: latest, now: now() });
+  const assess = await reread();
+  const latest = assess?.() ?? null;
+  if (latest === null || !latest.ok) return refuse("거절됨(NOT_READABLE): 적용하기 직전에 변경을 다시 읽지 못했다 — 저장소·정책 상태를 확인하세요");
+  if (freshnessOfVersion(rec, version, latest.current).fresh && latest.hash !== hash) return viewChanged(); // GUARD:orb79-r1-cli-apply
+  const r = applyAnswer(ctx.store, { cardId, version, current: latest.current, now: now() });
   if (!r.ok) {
     show({ outcome: "refused", code: r.code, reason: r.reason ?? null, message: r.message }, `거절됨(${r.code}): ${r.message}`);
     return r.code === "NO_CARD" || r.code === "NO_VERSION" || r.code === "CORRUPT" ? EXIT.refused : EXIT.notPass;

@@ -28,12 +28,12 @@ route("GET", "/api/projects/:id/repos/:root/merge-gate", ({ app, params, query }
   mergeGateOff(app, { projectId: params.id as string, path: pathOf(app, params), ...rangeOf({ head: query.get("head"), base: query.get("base"), target: query.get("target"), agent: query.get("agent") }) }),
 );
 
-route("POST", "/api/projects/:id/repos/:root/merge", ({ app, params, body, person }) =>
-  mergeNow(app, { projectId: params.id as string, path: pathOf(app, params), ...rangeOf(body), person, seenGateHash: body.seenGateHash, via: { channel: "web" } }),
+route("POST", "/api/projects/:id/repos/:root/merge", async ({ app, params, body, person }) =>
+  (await mergeNow(app, { projectId: params.id as string, path: pathOf(app, params), ...rangeOf(body), person, seenGateHash: body.seenGateHash, via: { channel: "web" } })),
 );
 
-route("POST", "/api/projects/:id/repos/:root/human-review", ({ app, params, body, person }) =>
-  recordHumanReview(app, {
+route("POST", "/api/projects/:id/repos/:root/human-review", async ({ app, params, body, person }) =>
+  (await recordHumanReview(app, {
     projectId: params.id as string,
     path: pathOf(app, params),
     ...rangeOf(body),
@@ -42,9 +42,9 @@ route("POST", "/api/projects/:id/repos/:root/human-review", ({ app, params, body
     verdict: body.verdict,
     checkedScope: body.checkedScope,
     via: { channel: "web" },
-  }),
+  })),
 );
 
-route("POST", "/api/projects/:id/repos/:root/findings/resolve", ({ app, params, body, person }) =>
-  resolveFinding(app, { projectId: params.id as string, path: pathOf(app, params), person, reviewId: body.reviewId, findingId: body.findingId, kind: body.kind, reason: body.reason, via: { channel: "web" } }),
+route("POST", "/api/projects/:id/repos/:root/findings/resolve", async ({ app, params, body, person }) =>
+  (await resolveFinding(app, { projectId: params.id as string, path: pathOf(app, params), person, reviewId: body.reviewId, findingId: body.findingId, kind: body.kind, reason: body.reason, via: { channel: "web" } })),
 );

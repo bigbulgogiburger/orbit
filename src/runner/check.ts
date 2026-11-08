@@ -11,7 +11,7 @@ import { cleanupWork, workSignal } from "../core/drain.ts";
 import type { CheckReceipt, ReportCounts, Verdict } from "../contract/types.ts";
 import { changeOf } from "./change.ts";
 import { type ContextCode, type ContextOptions, type ContextResult, buildCurrent, readContext, resolvePolicyFor } from "./context.ts";
-import { gitAsync, sha256, tryGitAsync } from "./git.ts";
+import { gitAsync, sha256, tryGit as tryGitSync } from "./git.ts";
 import { diffSnapshots, removeLinks, snapshotDir } from "./links.ts";
 import { type CommandResult, DEFAULT_MAX_OUTPUT, runArgv, runCommand } from "./proc.ts";
 import { type PolicyCommand, headChangesPolicy } from "./policy.ts";
@@ -42,7 +42,7 @@ export type RunOptions = {
    * 돌리기 전에 부르는 쪽이 묻는 문(ORB-5) — 검사가 실제로 쓸 저장소 이름표(첫 커밋)·head 커밋·tree(이미 읽은 같은 값)를 받아, 문제를 돌려주면 아무것도 하지 않고 거절한다.
    * 따로 읽고 나중에 돌리면 그 사이 가지가 움직여 다른 커밋을 돌릴 수 있어서, 같은 읽기 결과로 묻는다.
    */
-  admit?: (head: { repoRoot: string; commit: string; tree: string }) => { code: "EXTERNAL_HEAD"; message: string } | null;
+  admit?: (head: { repoRoot: string; commit: string; tree: string }) => { code: "EXTERNAL_HEAD"; message: string } | null | Promise<{ code: "EXTERNAL_HEAD"; message: string } | null>;
   /** 저장소 맥락 읽기(동기 git 여러 번). 데몬은 같은 함수를 일꾼 스레드에서 돌려 넘긴다(#55). 없으면 여기서 readContext. */
   readContext?: (o: ContextOptions) => ContextResult | Promise<ContextResult>;
   /** 비동기 준비 뒤 각 검사 명령을 띄우기 직전에 호출한다. 던지면 영수증 없이 정리하고 호출자에게 돌려준다. */
@@ -107,21 +107,21 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
   const read = await (opts.readContext ?? readContext)({ repoDir: opts.repoDir, home: opts.home, base: opts.base, head: opts.head });
   if (!read.ok) return { kind: "refused", code: read.code, message: mask(read.message) };
   const ctx = read.ctx;
-  const gate = opts.admit?.({ repoRoot: ctx.repo.rootCommit, commit: ctx.headCommit, tree: ctx.headTree }) ?? null;
+  const gate = await opts.admit?.({ repoRoot: ctx.repo.rootCommit, commit: ctx.headCommit, tree: ctx.headTree }) ?? null; // GUARD:orb79-external-await
   if (gate !== null) return { kind: "refused", code: gate.code, message: mask(gate.message) };
 
-  const resolved = resolvePolicyFor(ctx, opts.home);
+  const resolved = (await resolvePolicyFor(ctx, opts.home));
   if (!resolved.ok) return { kind: "refused", code: resolved.code, message: mask(resolved.message) };
   const { file: policy, contract } = resolved.value;
 
   const notes: string[] = [];
   if (ctx.baseNote !== null) notes.push(ctx.baseNote);
-  if (contract.source === "protected-base" && headChangesPolicy(ctx.top, ctx.baseCommit, ctx.headCommit)) {
+  if (contract.source === "protected-base" && (await headChangesPolicy(ctx.top, ctx.baseCommit, ctx.headCommit))) {
     notes.push("head 가 정책 파일을 바꿨다. 적용한 정책은 base 의 것이다(head 의 변경은 무시)");
   }
 
   // 영수증이 가리킬 변경 기록(정식 관리는 뒤 이슈 — 여기서는 최소 기록).
-  const change = changeOf(ctx);
+  const change = (await changeOf(ctx));
   const changeId = change.id;
 
   const work = mkdtempSync(join(tmpdir(), "orbit-check-"));
@@ -132,7 +132,7 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
   let added = false;
   try {
     // 훅을 끄고 꺼낸다 — 깨끗한 책상을 만드는 데 내 저장소의 훅이 끼지 않게.
-    const add = await tryGitAsync(ctx.top, ["worktree", "add", "--detach", "--quiet", wt, ctx.headCommit], { configs: [`core.hooksPath=${noHooks}`] });
+    const add = tryGitSync(ctx.top, ["worktree", "add", "--detach", "--quiet", wt, ctx.headCommit], { configs: [`core.hooksPath=${noHooks}`] });
     if (add.status !== 0) return { kind: "refused", code: "SETUP_FAILED", message: `임시 책상을 못 만들었다: ${mask(add.stderr.trim())}` };
     added = true;
     const identityBefore = (await gitAsync(wt, ["rev-parse", "HEAD^{tree}"])).trim() === ctx.headTree;
@@ -319,7 +319,7 @@ async function cleanup(top: string, work: string, wt: string, noHooks: string, a
     } catch (e) { safe = false; notes.push(`정리 못 함: 연결을 확인하지 못해 임시 폴더를 남겼다(${work}) — ${(e as Error).message}`); }
   }
   if (safe && added) {
-    try { await cleanupWork(() => tryGitAsync(top, ["worktree", "remove", "--force", wt], { configs: [`core.hooksPath=${noHooks}`] })); }
+    try { cleanupWork(() => tryGitSync(top, ["worktree", "remove", "--force", wt], { configs: [`core.hooksPath=${noHooks}`] })); }
     catch (e) { notes.push(`정리 못 함: ${(e as Error).message}`); }
   }
   try {
@@ -327,7 +327,7 @@ async function cleanup(top: string, work: string, wt: string, noHooks: string, a
   } catch (e) {
     notes.push(`정리 못 함: 임시 폴더를 지우지 못했다(${wt}) — 남은 프로세스가 쓰는 중일 수 있다: ${(e as Error).message}`);
   }
-  try { await cleanupWork(() => tryGitAsync(top, ["worktree", "prune"])); }
+  try { cleanupWork(() => tryGitSync(top, ["worktree", "prune"])); }
   catch (e) { notes.push(`정리 못 함: ${(e as Error).message}`); }
   try {
     if (safe && !existsSync(wt)) await rm(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });

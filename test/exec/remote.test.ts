@@ -87,7 +87,7 @@ const orbitWt = (remote: string): string[] => (existsSync(join(remote, ".orbit-w
 test("ssh 위임: 두뇌 프로필의 location 이 ssh 장소면 원격 worktree 에서 두뇌가 돌고, 바뀐 것이 후보 커밋·이 PC 검사·결정 카드까지 간다 — 원격 worktree 는 지운다", async () => {
   const w = sshDelegateWorld();
   const base = git(w.local, ["rev-parse", "main"]).trim();
-  // 이 PC 쪽 git(작업 폴더 상태 훑기·패치 옮기기·후보 담기)은 데몬 스레드에서 동기로 부르지 않는다(#55).
+  // 이 PC 쪽 무거운 읽기는 비동기다. 패치 적용과 직후 파일 목록 기록, 후보 쓰기는 동기로 끝낸다(#79 R3).
   const sync: string[][] = [];
   gitSpawns.sync = sync;
   let r;
@@ -97,7 +97,9 @@ test("ssh 위임: 두뇌 프로필의 location 이 ssh 장소면 원격 worktree
     gitSpawns.sync = null;
   }
   assert.equal(r.outcome, "candidate", `${r.outcome} ${r.hold ?? ""}`);
-  assert.deepEqual(sync.filter((a) => ["status", "apply", "diff", "patch-id", "worktree", "add", "commit"].includes(a[0] ?? "")).map((a) => a.slice(0, 3).join(" ")), [], "ssh 위임이 무거운 git 을 동기로 불렀다");
+  assert.deepEqual(sync.filter((a) => ["status", "diff", "patch-id"].includes(a[0] ?? "") && !(a[0] === "diff" && a[1] === "--cached" && a[2] === "--name-only")).map((a) => a.slice(0, 3).join(" ")), [], "ssh 위임이 무거운 읽기를 동기로 불렀다");
+  assert.ok(sync.some(a => a[0] === "apply" && a[1] === "--index"), "패치 적용이 동기가 아니다");
+  assert.ok(sync.some(a => a[0] === "diff" && a[1] === "--cached" && a[2] === "--name-only"), "패치 직후 파일 목록이 같은 동기 구간에 없다");
   assert.equal(r.workStatus, "in_review");
   const run = getRun(w.app, r.runId);
   assert.equal(run.refs.brainLocation, "far", "두뇌가 돈 장소를 run 에 남기지 않았다");

@@ -147,7 +147,7 @@ test("reject: 카드를 낸 뒤 근거가 바뀌면(사람이 필수 지적을 �
   const c0 = (await o.get(`${base}/card`)).json as CardState;
   assert.equal(c0.view?.recommend.answer, "reject");
   await o.post(`${base}/card/issue`);
-  const read = readContext({ repoDir: s.dir, home: s.home, base: s.base, head: s.head });
+  const read = (await readContext({ repoDir: s.dir, home: s.home, base: s.base, head: s.head }));
   assert.ok(read.ok);
   if (!read.ok) throw new Error("unreachable");
   const rv = loadReviews(read.ctx.store).reviews[0];
@@ -215,7 +215,7 @@ test("검사·리뷰 버튼: 사람이 누른 검사는 영수증(PASS), 리뷰�
   const { o, base } = await world({ check: "none", review: "none" });
   const before = (await o.get(`${base}/card`)).json as CardState;
   assert.notEqual(before.view?.checks.state, "PASS");
-  // 웹 검사·리뷰의 맥락 읽기(patch-id·diff)·작업 폴더·diff 는 데몬 스레드에서 동기로 부르지 않는다(#55).
+  // 웹 검사·리뷰의 무거운 읽기(patch-id·diff)는 비동기, 작업 폴더 쓰기는 동기다(#79 R3).
   const sync: string[][] = [];
   gitSpawns.sync = sync;
   let chk;
@@ -226,7 +226,8 @@ test("검사·리뷰 버튼: 사람이 누른 검사는 영수증(PASS), 리뷰�
   } finally {
     gitSpawns.sync = null;
   }
-  assert.deepEqual(sync.filter((a) => ["worktree", "status", "diff", "patch-id"].includes(a[0] ?? "")).map((a) => a.slice(0, 3).join(" ")), [], "웹 검사·리뷰가 무거운 git 을 동기로 불렀다");
+  assert.deepEqual(sync.filter((a) => ["status", "diff", "patch-id"].includes(a[0] ?? "")).map((a) => a.slice(0, 3).join(" ")), [], "웹 검사·리뷰가 무거운 읽기를 동기로 불렀다");
+  assert.ok(sync.some(a => a[0] === "worktree" && a[1] === "add"), "웹 검사의 worktree 쓰기가 동기가 아니다");
   assert.equal(chk.status, 200, chk.text);
   assert.deepEqual([(chk.json as { outcome: string }).outcome, (chk.json as { status: string }).status], ["receipt", "PASS"]);
   assert.equal(rv.status, 200, rv.text);

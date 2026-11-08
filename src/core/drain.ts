@@ -29,6 +29,13 @@ export function runForApp<T>(app: App, fn: () => T): T {
   return work.run({ app, signal: shutdownSignal(app) }, fn);
 }
 
+/** 독립 읽기 작업의 종료 증거를 따로 묶는다. 앱 종료는 모든 작업에 함께 전달한다. */
+export function runForAppTask<T>(app: App, fn: (signal: AbortSignal) => T): T {
+  assertActive(app);
+  const signal = AbortSignal.any([shutdownSignal(app)]); // GUARD:orb79-r2-task-signal
+  return work.run({ app, signal }, () => fn(signal));
+}
+
 /** 이미 뜬 컨테이너·작업공간을 멈추는 정리만 허용한다. DB 종료 경계를 넘으면 정리 자식도 새로 띄우지 않는다. */
 export function cleanupForApp<T>(app: App, fn: () => T): T {
   if (finished.has(app)) throw new OrbitError("UNAVAILABLE", "종료가 끝나 정리를 새로 시작하지 않는다");

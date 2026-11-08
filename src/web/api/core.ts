@@ -107,11 +107,11 @@ route("POST", "/api/people", ({ app, body, actor, person }) => {
 // ── git 카드·검사·리뷰(저장소 단위) ──
 const repoPath = (app: Parameters<typeof repoOf>[0], params: Record<string, string>): string => repoOf(app, params.id as string, params.root as string).path;
 route("GET", "/api/projects/:id/repos/:root/card", ({ app, params, query }) => cardStateOff(app, repoPath(app, params), safeRev(query.get("head")), safeRev(query.get("base"))));
-route("POST", "/api/projects/:id/repos/:root/card/issue", asApprover(({ app, params, body, actor }) => issueGitCardOff(app, repoPath(app, params), actor, { head: safeRev(body.head as string), base: safeRev(body.base as string), renew: body.renew === true })));
-route("POST", "/api/projects/:id/repos/:root/card/answer", ({ app, params, body, person }) =>
-  answerGitCard(app, params.id as string, repoPath(app, params), person, { answer: body.answer, seenViewHash: body.seenViewHash, cardId: body.cardId, version: body.version, head: safeRev(body.head as string), base: safeRev(body.base as string) }),
+route("POST", "/api/projects/:id/repos/:root/card/issue", asApprover(({ app, params, body, actor, person }) => issueGitCardOff(app, repoPath(app, params), actor, { head: safeRev(body.head as string), base: safeRev(body.base as string), renew: body.renew === true, beforeWrite: () => { mustApprove(app, person, params.id as string); repoPath(app, params); } })));
+route("POST", "/api/projects/:id/repos/:root/card/answer", async ({ app, params, body, person }) =>
+  (await answerGitCard(app, params.id as string, repoPath(app, params), person, { answer: body.answer, seenViewHash: body.seenViewHash, cardId: body.cardId, version: body.version, head: safeRev(body.head as string), base: safeRev(body.base as string) })),
 );
-route("POST", "/api/projects/:id/repos/:root/card/apply", asApprover(({ app, params, body, actor }) => applyGitCard(app, params.id as string, repoPath(app, params), actor, { cardId: body.cardId, version: body.version, head: safeRev(body.head as string), base: safeRev(body.base as string) })));
+route("POST", "/api/projects/:id/repos/:root/card/apply", asApprover(async ({ app, params, body, actor, person }) => (await applyGitCard(app, params.id as string, repoPath(app, params), actor, { cardId: body.cardId, version: body.version, head: safeRev(body.head as string), base: safeRev(body.base as string), beforeWrite: () => { mustApprove(app, person, params.id as string); repoPath(app, params); } }))));
 route("POST", "/api/projects/:id/repos/:root/check", asApprover(({ app, params, body, actor }) => checkNow(app, repoPath(app, params), actor, { head: safeRev(body.head as string), base: safeRev(body.base as string), trustExternal: trustHeadOf(body.trustExternal) })));
 // 사람이 누른 리뷰도 리뷰 에이전트를 부르는 일이다 — 예산 입장 검사를 거치고 run(kind review)으로 원장에 남는다.
 route("POST", "/api/projects/:id/repos/:root/review", asApprover(({ app, params, body, actor }) =>

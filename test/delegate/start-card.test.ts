@@ -261,18 +261,18 @@ test("reject: 같은 프로젝트에 도는 run 이 있으면 적용된 착수 �
   assert.equal(listQueue(w.app).length, 2);
   // 다른 run 이 돌고 있으면 아무것도 시작하지 않는다(줄도 집지 않는다).
   const other = startRun(w.app, { kind: "manual", projectId: w.project.id });
-  const r0 = startQueued(w.app);
+  const r0 = (await startQueued(w.app));
   assert.deepEqual(r0.started, []);
   assert.equal(r0.waiting.length, 2);
   assert.equal(listQueue(w.app).filter((x) => x.claimedAt !== null).length, 0, "기다리는 줄을 집어 버렸다");
   w.app.db.prepare("UPDATE runs SET status = 'succeeded', ended_at = ? WHERE id = ?").run(w.app.now().toISOString(), other.id);
   // 한 틱에 하나만.
-  const r1 = startQueued(w.app);
+  const r1 = (await startQueued(w.app));
   assert.equal(r1.started.length, 1, "한 틱에 같은 프로젝트 둘을 시작했다");
   assert.equal(r1.waiting.length, 1);
   const d1 = delegationDone(r1.started[0]!);
   if (d1 !== null) await d1;
-  const r2 = startQueued(w.app);
+  const r2 = (await startQueued(w.app));
   assert.equal(r2.started.length, 1, "앞 run 이 끝났는데 다음 줄을 시작하지 않았다");
   const d2 = delegationDone(r2.started[0]!);
   if (d2 !== null) await d2;
@@ -291,12 +291,12 @@ test("reject: 줄을 집은 뒤 시작 기록 전에 죽으면 — 오래된 집
   // 방금 집은 줄(다른 틱이 시작하는 중일 수 있다)은 건드리지 않는다.
   const fresh = w.app.now().toISOString();
   setClaim(fresh);
-  assert.deepEqual(startQueued(w.app).started, [], "방금 집은 줄을 가로챘다");
+  assert.deepEqual((await startQueued(w.app)).started, [], "방금 집은 줄을 가로챘다");
   assert.equal(listQueue(w.app)[0]?.claimedAt, fresh);
 
   // 집음만 남고 run 이 없으면(집은 직후 죽음) 회수해 다시 시작한다.
   setClaim(old);
-  const r = startQueued(w.app);
+  const r = (await startQueued(w.app));
   assert.equal(r.started.length, 1, "오래된 집음을 회수하지 않아 승인된 위임이 영영 시작되지 않는다");
   const runs = delegateRuns(w);
   assert.equal(runs.length, 1);
@@ -305,7 +305,7 @@ test("reject: 줄을 집은 뒤 시작 기록 전에 죽으면 — 오래된 집
 
   // run 은 시작됐는데 줄에 적기 전에 죽었으면 — 회수는 그 run 을 적고 다시 시작하지 않는다.
   setClaim(old);
-  assert.deepEqual(startQueued(w.app).started, []);
+  assert.deepEqual((await startQueued(w.app)).started, []);
   assert.equal(delegateRuns(w).length, 1, "이미 시작된 위임을 또 시작했다");
   assert.equal(listQueue(w.app)[0]?.startedRunId, runs[0]!.id);
 });

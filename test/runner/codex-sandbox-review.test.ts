@@ -43,10 +43,10 @@ test("reject: codex 리뷰 실패는 저장·카드·머지 게이트에서도 �
   assert.equal(o.status.state, "FAILED");
   assert.equal(JSON.stringify(o).includes(secret), false);
   for (const path of [o.reviewPath, o.logPath]) assert.equal(readFileSync(path, "utf8").includes(secret), false);
-  const read = readContext({ repoDir: s.dir, home: s.home, base: s.base, head: s.head });
+  const read = (await readContext({ repoDir: s.dir, home: s.home, base: s.base, head: s.head }));
   assert.ok(read.ok);
   if (!read.ok) throw new Error("문맥 없음");
-  const card = assessCard(read.ctx, s.home);
+  const card = (await assessCard(read.ctx, s.home));
   assert.ok(card.ok);
   if (!card.ok) throw new Error("카드 없음");
   assert.equal(card.view.ai.state, "FAILED");
@@ -54,7 +54,7 @@ test("reject: codex 리뷰 실패는 저장·카드·머지 게이트에서도 �
   const screen = renderCard(card.view, { version: 1, state: "OPEN", fresh: { fresh: true }, answer: null, applied: null, expiredReason: null });
   assert.equal(screen.includes(secret), false);
   const current = { ...card.current, diffFingerprint: o.review.subject.diffFingerprint, instructionsFingerprint: o.review.subject.instructionsFingerprint };
-  const gate = judgeMergeGate({ schemaVersion: 0, change: changeOf(read.ctx), current, targetRef: "refs/heads/main", expectedTargetOid: s.base, requiredScopes: ["test"], checks: loadReceipts(storeFor(commonDir(s.dir))).receipts, aiReviews: [o.review], humanReviews: [], decisions: [] });
+  const gate = judgeMergeGate({ schemaVersion: 0, change: (await changeOf(read.ctx)), current, targetRef: "refs/heads/main", expectedTargetOid: s.base, requiredScopes: ["test"], checks: loadReceipts(storeFor(commonDir(s.dir))).receipts, aiReviews: [o.review], humanReviews: [], decisions: [] });
   assert.equal(gate.verdict, "HOLD");
   assert.ok(gate.reasons.includes("AI_REVIEW_FAILED"), gate.reasons.join(","));
   assert.equal(gate.reasons.includes("AI_NOT_APPROVAL"), false, "실패 리뷰를 성공 증거로 썼다");

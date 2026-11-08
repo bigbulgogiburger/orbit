@@ -124,25 +124,25 @@ test("실제 저장소: 통과 → 새 커밋 뒤 오래됨(STALE_TREE) → 다�
   const first = await runCheck({ repoDir: dir, home, env });
   assert.equal(first.kind === "receipt" && first.status.state, "PASS");
 
-  const statusNow = (): ReturnType<typeof statusOf> => {
-    const r = readContext({ repoDir: dir, home });
+  const statusNow = async (): Promise<ReturnType<typeof statusOf>> => {
+    const r = (await readContext({ repoDir: dir, home }));
     assert.equal(r.ok, true);
     if (!r.ok) throw new Error("unreachable");
-    const p = resolvePolicy({ repoDir: r.ctx.top, home, rootCommit: r.ctx.repo.rootCommit, baseCommit: r.ctx.baseCommit });
+    const p = (await resolvePolicy({ repoDir: r.ctx.top, home, rootCommit: r.ctx.repo.rootCommit, baseCommit: r.ctx.baseCommit }));
     assert.equal(p.ok, true);
     if (!p.ok) throw new Error("unreachable");
     return statusOf(loadReceipts(r.ctx.store).receipts, buildCurrent(r.ctx, p.value.contract.fingerprint));
   };
 
-  assert.equal(statusNow().state, "PASS");
+  assert.equal((await statusNow()).state, "PASS");
   commit(dir, { "note.txt": "새 변경" }, "more");
-  const stale = statusNow();
+  const stale = (await statusNow());
   assert.equal(stale.state, "STALE");
   assert.equal(stale.staleReason, "STALE_TREE");
 
   const second = await runCheck({ repoDir: dir, home, env });
   assert.equal(second.kind === "receipt" && second.status.state, "PASS");
-  assert.equal(statusNow().state, "PASS");
+  assert.equal((await statusNow()).state, "PASS");
 });
 
 test("실제 저장소: 정책을 고정하면 옛 영수증은 STALE_POLICY 다", async () => {
@@ -155,10 +155,10 @@ test("실제 저장소: 정책을 고정하면 옛 영수증은 STALE_POLICY 다
   const root = git(dir, ["rev-list", "--max-parents=0", "HEAD"]).trim();
   pinPolicy(home, root, policyText({ minRun: 2 }));
 
-  const r = readContext({ repoDir: dir, home });
+  const r = (await readContext({ repoDir: dir, home }));
   assert.equal(r.ok, true);
   if (!r.ok) return;
-  const p = resolvePolicy({ repoDir: r.ctx.top, home, rootCommit: r.ctx.repo.rootCommit, baseCommit: r.ctx.baseCommit });
+  const p = (await resolvePolicy({ repoDir: r.ctx.top, home, rootCommit: r.ctx.repo.rootCommit, baseCommit: r.ctx.baseCommit }));
   assert.equal(p.ok, true);
   if (!p.ok) return;
   const s = statusOf(loadReceipts(r.ctx.store).receipts, buildCurrent(r.ctx, p.value.contract.fingerprint));

@@ -63,6 +63,7 @@ graph LR
 | 지점 | 등록 | 규칙 |
 |------|------|------|
 | 입장 검사 | `registerAdmission` → `admit` | 위임·자동 검사 전 모두 통과. 필수 목록 `REQUIRED_ADMISSIONS` 중 하나라도 없으면 `ADMISSION_MISSING`, 막거나 던지면 HOLD(예산·무인 실행 조건·ESTOP) |
+| 바깥 head | `registerExternalHead` → `externalHeadOf` | 결과를 await한다. 객체·tree·로컬 통합 확인은 기존 순서대로, 모름은 자동 실행을 허용하는 답이 아님(ORB-79) |
 | 맥락 | `registerContext(name, order, fn)` → `contextFor` | 24KB 상한, 넘치면 자르고 표시, `[자료]` 울타리(기억·스킬·인계 문서·관측) |
 | run 끝 | `onRunEnded` ← `endRun` | 듣는 쪽 오류는 run 결과를 바꾸지 않음(비용 원장·기억·스킬 제안·자동 위임 재시도) |
 | 일꾼 · 틱 작업 | `registerWorker` · `registerTickTask` | 하트비트가 부른다. 틱 작업은 무비용, 서로 실패를 막지 않음 |

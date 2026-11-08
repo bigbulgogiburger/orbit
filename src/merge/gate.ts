@@ -12,8 +12,9 @@ import { loadAgents } from "../runner/agents.ts";
 import { changeOf } from "../runner/change.ts";
 import { type RepoContext, readContext, resolvePolicyFor } from "../runner/context.ts";
 import { cardIdOf, loadEffectiveDecisionEvents } from "../runner/decisions.ts";
-import { resolveCommit, sha256, toplevel, tryGit } from "../runner/git.ts";
-import { reviewCurrent } from "../runner/review.ts";
+import { resolveCommitAsync as resolveCommit, sha256, toplevelAsync as toplevel, tryGitAsync as tryGit, tryGit as tryGitSync } from "../runner/git.ts";
+import { currentForDiff } from "../runner/review.ts";
+import { policyUnchanged } from "../runner/policy.ts";
 import { chooseReviewProfile, otherProfileOpenFindings } from "../runner/review-profile.ts";
 import { reviewStatusOf } from "../runner/review-status.ts";
 import { statusOf } from "../runner/status.ts";
@@ -87,9 +88,9 @@ export const REASON_TEXT: Readonly<Record<HoldReason, string>> = {
 const BRANCH_REF = /^refs\/heads\/[A-Za-z0-9._/-]{1,180}$/;
 
 /** 대상 가지 이름 → `refs/heads/…`. 안 주면 main → master 순서로 있는 것. 모양이 틀리면 BAD_INPUT. */
-export function targetRefOf(top: string, v: unknown): string {
+export async function targetRefOf(top: string, v: unknown): Promise<string> {
   if (v === undefined || v === null || v === "") {
-    for (const r of ["refs/heads/main", "refs/heads/master"]) if (resolveCommit(top, r) !== null) return r;
+    for (const r of ["refs/heads/main", "refs/heads/master"]) if ((await resolveCommit(top, r)) !== null) return r;
     return "refs/heads/main";
   }
   if (typeof v !== "string") throw new OrbitError("BAD_INPUT", "대상 가지 이름은 글자여야 한다");
@@ -98,22 +99,22 @@ export function targetRefOf(top: string, v: unknown): string {
   if (!BRANCH_REF.test(ref) || ref.includes("..") || ref.endsWith(".lock") || parts.some((p) => p === "" || p.startsWith(".") || p.startsWith("-"))) {
     throw new OrbitError("BAD_INPUT", "대상 가지 이름이 안전하지 않다(refs/heads/ 아래 가지만)");
   }
-  if (tryGit(top, ["check-ref-format", ref]).status !== 0) throw new OrbitError("BAD_INPUT", "git 이 받지 않는 가지 이름이다");
+  if ((await tryGit(top, ["check-ref-format", ref])).status !== 0) throw new OrbitError("BAD_INPUT", "git 이 받지 않는 가지 이름이다");
   return ref;
 }
 
 /** a 가 b 의 조상(같음 포함)인가. 모르면 null. */
-export function isAncestor(top: string, a: string, b: string): boolean | null {
-  const r = tryGit(top, ["merge-base", "--is-ancestor", a, b]);
+export async function isAncestor(top: string, a: string, b: string): Promise<boolean | null> {
+  const r = (await tryGit(top, ["merge-base", "--is-ancestor", a, b]));
   return r.status === 0 ? true : r.status === 1 ? false : null;
 }
 
 /** 대상 끝(tip)에 head 를 합친 결과 tree. 대상이 head 의 조상이면 head tree 그대로(합쳐도 같다). */
-function resultTreeOf(top: string, tip: string, head: string, headTree: string): { tree: string } | { conflict: true } | { unknown: string } {
-  const anc = isAncestor(top, tip, head);
+async function resultTreeOf(top: string, tip: string, head: string, headTree: string): Promise<{ tree: string } | { conflict: true } | { unknown: string }> {
+  const anc = await isAncestor(top, tip, head);
   if (anc === true) return { tree: headTree };
   if (anc === null) return { unknown: "대상과 head 의 관계를 읽지 못했다" };
-  const r = tryGit(top, ["merge-tree", "--write-tree", "--no-messages", tip, head]);
+  const r = await tryGit(top, ["merge-tree", "--write-tree", "--no-messages", tip, head]);
   const first = r.stdout.split("\n")[0]?.trim() ?? "";
   if (r.status === 0 && /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(first)) return { tree: first };
   if (r.status === 1) return { conflict: true };
@@ -121,8 +122,17 @@ function resultTreeOf(top: string, tip: string, head: string, headTree: string):
 }
 
 /** 이 가지를 체크아웃한 작업 폴더. 없으면 null. */
-export function checkedOutAt(top: string, ref: string): string | null {
-  const r = tryGit(top, ["worktree", "list", "--porcelain"]);
+export async function checkedOutAt(top: string, ref: string): Promise<string | null> {
+  const r = (await tryGit(top, ["worktree", "list", "--porcelain"]));
+  return checkedOutPath(r, ref);
+}
+
+/** 병합 직전의 짧은 확인은 마지막 판정과 ref 쓰기 사이에 await 틈을 열지 않는다. */
+export function checkedOutAtSync(top: string, ref: string): string | null {
+  return checkedOutPath(tryGitSync(top, ["worktree", "list", "--porcelain"]), ref);
+}
+
+function checkedOutPath(r: { status: number | null; stdout: string }, ref: string): string | null {
   if (r.status !== 0) return null;
   for (const block of r.stdout.replace(/\r\n/g, "\n").split("\n\n")) {
     const lines = block.split("\n");
@@ -133,13 +143,18 @@ export function checkedOutAt(top: string, ref: string): string | null {
 }
 
 /** 추적하는 파일에 커밋하지 않은 변경이 없는가. 못 읽으면 false(더러운 것으로 본다). */
-export function isClean(dir: string): boolean {
-  const r = tryGit(dir, ["status", "--porcelain", "--untracked-files=no", "--ignore-submodules=none"]);
+export async function isClean(dir: string): Promise<boolean> {
+  const r = (await tryGit(dir, ["status", "--porcelain", "--untracked-files=no", "--ignore-submodules=none"]));
   return r.status === 0 && r.stdout.trim() === "";
 }
 
-function branchesOf(top: string): string[] {
-  const r = tryGit(top, ["for-each-ref", "--format=%(refname)", "--count=50", "refs/heads"]);
+export function isCleanSync(dir: string): boolean {
+  const r = tryGitSync(dir, ["status", "--porcelain", "--untracked-files=no", "--ignore-submodules=none"]);
+  return r.status === 0 && r.stdout.trim() === "";
+}
+
+async function branchesOf(top: string): Promise<string[]> {
+  const r = (await tryGit(top, ["for-each-ref", "--format=%(refname)", "--count=50", "refs/heads"]));
   return r.status === 0 ? r.stdout.split("\n").map((s) => s.trim()).filter((s) => BRANCH_REF.test(s)) : [];
 }
 
@@ -152,31 +167,31 @@ export type Range = { top: string; ctx: RepoContext; targetRef: string; targetTi
  * 판정할 범위를 다시 읽는다: 대상 가지의 지금 끝 · head · base(안 주면 대상 끝과 head 의 공통 조상) · 저장소 문맥.
  * 이 프로젝트의 저장소가 아니면 거절한다. 읽지 못한 것은 막힘으로 돌려준다.
  */
-export function readRange(app: App, req: GateRequest): { range: Range | null; top: string | null; targetRef: string; blockers: GateBlocker[]; head: string | null; base: string | null } {
+export async function readRange(app: App, req: GateRequest): Promise<{ range: Range | null; top: string | null; targetRef: string; blockers: GateBlocker[]; head: string | null; base: string | null }> {
   const roots = req.projectRepos ?? getProject(app, req.projectId).repos.map((r) => r.rootCommit);
   let top: string;
   try {
-    top = toplevel(req.path);
+    top = (await toplevel(req.path));
   } catch {
     return { range: null, top: null, targetRef: "refs/heads/main", blockers: [{ code: "NOT_A_REPO", message: `git 저장소가 아니다: ${req.path}` }], head: null, base: null };
   }
-  const targetRef = targetRefOf(top, req.targetRef);
+  const targetRef = (await targetRefOf(top, req.targetRef));
   const blockers: GateBlocker[] = [];
-  const targetTip = resolveCommit(top, targetRef);
+  const targetTip = (await resolveCommit(top, targetRef));
   if (targetTip === null) blockers.push({ code: "NO_TARGET", message: `대상 가지를 찾지 못했다: ${targetRef}` });
-  const head = resolveCommit(top, req.head ?? "HEAD");
+  const head = (await resolveCommit(top, req.head ?? "HEAD"));
   if (head === null) blockers.push({ code: "BAD_REV", message: `head 를 찾지 못했다: ${req.head ?? "HEAD"}` });
   let base: string | null = null;
   if (req.base !== undefined) {
-    base = resolveCommit(top, req.base);
+    base = (await resolveCommit(top, req.base));
     if (base === null) blockers.push({ code: "BAD_REV", message: `base 를 찾지 못했다: ${req.base}` });
   } else if (targetTip !== null && head !== null) {
-    const mb = tryGit(top, ["merge-base", targetTip, head]);
+    const mb = (await tryGit(top, ["merge-base", targetTip, head]));
     base = mb.status === 0 && mb.stdout.trim() !== "" ? mb.stdout.trim() : null;
     if (base === null) blockers.push({ code: "NO_BASE", message: "대상 가지와 head 의 공통 조상이 없다 — base 를 알려 주세요" });
   }
   if (blockers.length > 0 || targetTip === null || head === null || base === null) return { range: null, top, targetRef, blockers, head, base };
-  const read = readContext({ repoDir: top, home: app.home, head, base, includeDiff: true });
+  const read = (await readContext({ repoDir: top, home: app.home, head, base, includeDiff: true }));
   if (!read.ok) return { range: null, top, targetRef, blockers: [{ code: read.code, message: read.message }], head, base };
   if (!roots.includes(read.ctx.repo.rootCommit)) throw new OrbitError("NOT_FOUND", "이 프로젝트에 붙은 저장소가 아니다");
   return { range: { top, ctx: read.ctx, targetRef, targetTip }, top, targetRef, blockers: [], head, base };
@@ -189,17 +204,17 @@ function explainOf(reasons: readonly HoldReason[], blockers: readonly GateBlocke
 }
 
 /** 판정 하나. 어떤 경우에도 던지지 않고(입력 모양·권한 오류 제외) HOLD 와 이유로 돌려준다. */
-export function mergeGate(app: App, req: GateRequest): GateResult {
-  return judgeGate(app, req).gate;
+export async function mergeGate(app: App, req: GateRequest): Promise<GateResult> {
+  return (await judgeGate(app, req)).gate;
 }
 
 /**
  * 판정과, 그 판정에 쓴 범위(저장소 문맥)를 함께 돌려준다. 병합·사람 검토 기록은 이 범위를 그대로 써야 한다 —
  * 판정 뒤 저장소를 다시 읽으면(예: head 를 "HEAD" 로 줬는데 그 사이 커밋이 옴) 사람이 보지 않은 커밋에 기록이 붙을 수 있다.
  */
-export function judgeGate(app: App, req: GateRequest): { gate: GateResult; range: Range | null } {
-  const rr = readRange(app, req);
-  const empty = (blockers: GateBlocker[]): GateResult => {
+export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: GateResult; range: Range | null }> {
+  const rr = (await readRange(app, req));
+  const empty = async (blockers: GateBlocker[]): Promise<GateResult> => {
     const key = { projectId: req.projectId, targetRef: rr.targetRef, head: rr.head, base: rr.base, blockers: blockers.map((b) => b.code) };
     return {
       verdict: "HOLD",
@@ -220,29 +235,29 @@ export function judgeGate(app: App, req: GateRequest): { gate: GateResult; range
       requiredScopes: [],
       evidence: null,
       checkedOut: null,
-      branches: rr.top === null ? [] : branchesOf(rr.top),
+      branches: rr.top === null ? [] : (await branchesOf(rr.top)),
       recentMerges: [],
     };
   };
-  if (rr.range === null) return { gate: empty(rr.blockers), range: null };
+  if (rr.range === null) return { gate: (await empty(rr.blockers)), range: null };
   const { ctx, targetRef, targetTip } = rr.range;
   const blockers: GateBlocker[] = [];
   const notes: string[] = [];
 
   // 합칠 것이 있는가 · 합친 결과 tree
-  if (isAncestor(ctx.top, ctx.headCommit, targetTip) === true) blockers.push({ code: "ALREADY_MERGED", message: "head 가 이미 대상 가지에 들어 있다 — 합칠 것이 없다" });
-  const rt = resultTreeOf(ctx.top, targetTip, ctx.headCommit, ctx.headTree);
+  if ((await isAncestor(ctx.top, ctx.headCommit, targetTip)) === true) blockers.push({ code: "ALREADY_MERGED", message: "head 가 이미 대상 가지에 들어 있다 — 합칠 것이 없다" });
+  const rt = await resultTreeOf(ctx.top, targetTip, ctx.headCommit, ctx.headTree);
   if ("conflict" in rt) blockers.push({ code: "CONFLICT", message: "합치면 충돌이 난다 — 대상 가지를 먼저 이 변경에 합쳐 충돌을 풀고 다시 검사하세요" });
   if ("unknown" in rt) blockers.push({ code: "RESULT_UNKNOWN", message: rt.unknown });
   const resultTree = "tree" in rt ? rt.tree : null;
 
   // 정책(고정본 > base) — 필수 검사 이름은 정책의 명령 이름
-  const pol = resolvePolicyFor(ctx, app.home);
+  const pol = (await resolvePolicyFor(ctx, app.home));
   if (!pol.ok) blockers.push({ code: pol.code, message: pol.message });
   const policyFp = pol.ok ? pol.value.contract.fingerprint : "unknown";
   const requiredScopes = pol.ok ? pol.value.file.commands.map((c) => c.name) : [];
 
-  const change = changeOf(ctx);
+  const change = (await changeOf(ctx));
   const reviews = loadReviews(ctx.store);
   const changeReviews = reviews.reviews.filter((r) => r.changeId === change.id && sameRepo(r.subject.repo, ctx.repo)); // GUARD:orb149-gate-change
   const resolutions = loadResolutions(ctx.store);
@@ -262,7 +277,7 @@ export function judgeGate(app: App, req: GateRequest): { gate: GateResult; range
       if (req.agent !== undefined) throw new OrbitError("BAD_INPUT", `모르는 에이전트: ${req.agent}`);
       notes.push("기본 리뷰 에이전트를 찾지 못해 AI 리뷰를 최신이라 볼 수 없다");
     } else {
-      const rc = reviewCurrent(ctx, profile, ctx.diff); // GUARD:orb149-gate-cur
+      const rc = currentForDiff(ctx, profile, ctx.diff ?? null); // GUARD:orb149-gate-cur
       otherOpen = otherProfileOpenFindings(agents, choice.name, mine(aiReviews), rc);
       diffFingerprint = rc.diffFingerprint;
       instructionsFingerprint = rc.instructionsFingerprint;
@@ -290,6 +305,15 @@ export function judgeGate(app: App, req: GateRequest): { gate: GateResult; range
   const receipts = loadReceipts(ctx.store);
   const humans = loadHumanReviews(ctx.store);
   const decisions = loadEffectiveDecisionEvents(ctx.store);
+  const recordsStamp = (r = receipts, a = reviews, f = resolutions, h = humans, d = decisions): string => hashOf({ r, a, f, h, d });
+  const beforeRecords = recordsStamp();
+  const agentsStamp = (): string => {
+    try {
+      const agents = loadAgents(app.home);
+      return hashOf({ defaultName: agents.defaultName, profiles: [...agents.byName] });
+    } catch { return "invalid"; }
+  };
+  const beforeAgents = agentsStamp();
   const invalid = [
     ...receipts.invalid.map((n) => `receipts/${n}`),
     ...reviews.invalid.map((n) => `reviews/${n}`),
@@ -358,7 +382,7 @@ export function judgeGate(app: App, req: GateRequest): { gate: GateResult; range
     decision: { cardId, answer: lastApplied?.answer ?? null, effective: cardApproved },
   };
 
-  const wt = checkedOutAt(ctx.top, targetRef);
+  const wt = (await checkedOutAt(ctx.top, targetRef));
   const recentMerges = loadMergeObservations(ctx.store)
     .items.filter((m) => sameRepo(m.repo, ctx.repo))
     .sort((a, b) => (a.at < b.at ? 1 : -1))
@@ -409,9 +433,18 @@ export function judgeGate(app: App, req: GateRequest): { gate: GateResult; range
     policy: pol.ok ? { source: pol.value.contract.source, fingerprint: policyFp } : null,
     requiredScopes,
     evidence,
-    checkedOut: wt === null ? null : { path: wt, clean: isClean(wt) },
-    branches: branchesOf(ctx.top),
+    checkedOut: wt === null ? null : { path: wt, clean: (await isClean(wt)) },
+    branches: (await branchesOf(ctx.top)),
     recentMerges,
   };
+  // 화면용 Git을 기다리는 사이의 변경도 옛 PASS로 내보내지 않는다. 요청 사이에는 기억하지 않는다.
+  const afterRecords = recordsStamp(loadReceipts(ctx.store), loadReviews(ctx.store), loadResolutions(ctx.store), loadHumanReviews(ctx.store), loadEffectiveDecisionEvents(ctx.store));
+  const policySame = !pol.ok || policyUnchanged(app.home, ctx.repo.rootCommit, pol.value.contract);
+  if (afterRecords !== beforeRecords || agentsStamp() !== beforeAgents || !policySame) {
+    gate.verdict = "HOLD";
+    gate.blockers.push({ code: "EVIDENCE_CHANGED", message: "판정 준비 중 정책·리뷰·결정 근거가 바뀌었다 — 다시 판정하세요" });
+    gate.explain = explainOf(gate.reasons, gate.blockers);
+    gate.gateHash = hashOf({ previous: gate.gateHash, changed: true });
+  }
   return { gate, range: rr.range };
 }

@@ -18,10 +18,10 @@ import { cardScenario, cleanupAll, commit, initRepo, policyText, writeAgents } f
 
 after(async () => { await cleanup(); cleanupAll(); });
 
-function callsOf(fn: () => void): string[][] {
+async function callsOf(fn: () => void | Promise<void>): Promise<string[][]> {
   const calls: string[][] = [];
-  gitSpawns.sync = calls;
-  try { fn(); } finally { gitSpawns.sync = null; }
+  gitSpawns.calls = calls;
+  try { await fn(); } finally { gitSpawns.calls = null; }
   return calls;
 }
 
@@ -29,8 +29,8 @@ function callsOf(fn: () => void): string[][] {
 test("ORB-79: 카드 화면 warm 계산은 git 9회 이하, 같은 diff는 한 번만 읽는다", async () => {
   const s = await cardScenario({ check: "none" });
   const app = memApp({ home: s.home });
-  assert.equal(cardState(app, s.dir).available, true); // 기존 불변 객체 캐시만 데운다.
-  const calls = callsOf(() => assert.equal(cardState(app, s.dir).available, true));
+  assert.equal((await cardState(app, s.dir)).available, true); // 기존 불변 객체 캐시만 데운다.
+  const calls = (await callsOf(async () => assert.equal((await cardState(app, s.dir)).available, true)));
   assert.ok(calls.length <= 9, `카드 git ${calls.length}회: ${JSON.stringify(calls)}`);
   assert.equal(calls.filter((a) => a[0] === "diff").length, 1, "같은 범위 diff를 다시 읽었다");
 });
@@ -38,8 +38,8 @@ test("ORB-79: 카드 화면 warm 계산은 git 9회 이하, 같은 diff는 한 �
 test("ORB-79: 카드 발급 warm 계산도 git 9회 이하, diff 한 번으로 새 화면을 만든다", async () => {
   const s = await cardScenario({ check: "none" });
   const app = memApp({ home: s.home });
-  cardState(app, s.dir);
-  const calls = callsOf(() => assert.equal(issueGitCard(app, s.dir, "test").kind, "issued"));
+  (await cardState(app, s.dir));
+  const calls = (await callsOf(async () => assert.equal((await issueGitCard(app, s.dir, "test")).kind, "issued")));
   assert.ok(calls.length <= 9, `발급 git ${calls.length}회: ${JSON.stringify(calls)}`);
   assert.equal(calls.filter((a) => a[0] === "diff").length, 1);
 });
@@ -65,9 +65,9 @@ test("ORB-79: shared snapshot은 HEAD 이동 중에도 head·tree·diff·patch·
     }
     return Array.prototype.push.apply(calls, items);
   };
-  gitSpawns.sync = calls;
+  gitSpawns.calls = calls;
   let first;
-  try { first = readContext({ repoDir: s.dir, home: s.home, includeDiff: true }); } finally { gitSpawns.sync = null; }
+  try { first = (await readContext({ repoDir: s.dir, home: s.home, includeDiff: true })); } finally { gitSpawns.calls = null; }
   assert.equal(moved, true);
   assert.ok(first.ok);
   assert.equal(first.ctx.headCommit, s.head);
@@ -75,7 +75,7 @@ test("ORB-79: shared snapshot은 HEAD 이동 중에도 head·tree·diff·patch·
   assert.equal(first.ctx.headTree, expectedTree);
   assert.equal(first.ctx.diff, expectedDiff);
   assert.equal(first.ctx.patchId, expectedPatch);
-  const current = reviewCurrent(first.ctx, profile, first.ctx.diff);
+  const current = (await reviewCurrent(first.ctx, profile, first.ctx.diff));
   assert.deepEqual(current.headCommits, [s.head]);
   assert.equal(current.baseCommit, s.base);
   assert.equal(current.headTree, expectedTree);
@@ -83,24 +83,24 @@ test("ORB-79: shared snapshot은 HEAD 이동 중에도 head·tree·diff·patch·
   assert.equal(current.patchId, expectedPatch);
   assert.equal(current.diffFingerprint, `sha256:${sha256(expectedDiff)}`);
   assert.equal(current.instructionsFingerprint, expectedInstructions);
-  const cardCalls = callsOf(() => {
-    const card = assessCard(first.ctx, s.home);
+  const cardCalls = (await callsOf(async () => {
+    const card = (await assessCard(first.ctx, s.home));
     assert.ok(card.ok);
     assert.equal(card.view.ai.state, "NO_FINDINGS", "처음 snapshot의 리뷰를 그대로 인정해야 한다");
     assert.equal(card.target.headCommit, s.head);
     assert.equal(card.target.patchId, expectedPatch);
-  });
+  }));
   assert.equal(cardCalls.filter((a) => a[0] === "diff").length, 0, "카드가 공유 diff를 다시 읽었다");
-  const second = readContext({ repoDir: s.dir, home: s.home, includeDiff: true });
+  const second = (await readContext({ repoDir: s.dir, home: s.home, includeDiff: true }));
   assert.ok(second.ok);
   assert.equal(second.ctx.headCommit, next);
   assert.notEqual(second.ctx.headTree, first.ctx.headTree);
   assert.notEqual(second.ctx.patchId, first.ctx.patchId);
   assert.notEqual(second.ctx.diff, first.ctx.diff);
-  const nextCurrent = reviewCurrent(second.ctx, profile, second.ctx.diff);
+  const nextCurrent = (await reviewCurrent(second.ctx, profile, second.ctx.diff));
   assert.equal(nextCurrent.diffFingerprint, `sha256:${sha256(diffOf(s.dir, s.base, next)!)}`);
   assert.equal(nextCurrent.instructionsFingerprint, expectedInstructions);
-  const nextCard = assessCard(second.ctx, s.home);
+  const nextCard = (await assessCard(second.ctx, s.home));
   assert.ok(nextCard.ok);
   assert.equal(nextCard.view.ai.state, "STALE");
 });
@@ -108,17 +108,17 @@ test("ORB-79: shared snapshot은 HEAD 이동 중에도 head·tree·diff·patch·
 test("ORB-79: 다음 카드 계산은 리뷰·정책·만료·승인 설정 변경을 기억된 판정으로 덮지 않는다", async () => {
   const s = await cardScenario({ check: "none", review: "clean" });
   const app = memApp({ home: s.home });
-  const initial = cardState(app, s.dir);
+  const initial = (await cardState(app, s.dir));
   assert.equal(initial.view?.ai.state, "NO_FINDINGS");
-  issueGitCard(app, s.dir, "test");
+  (await issueGitCard(app, s.dir, "test"));
   writeAgents(s.home, "findings"); // 지침 지문이 바뀌면 앞선 리뷰는 오래됨.
-  const changedReview = cardState(app, s.dir);
+  const changedReview = (await cardState(app, s.dir));
   assert.equal(changedReview.view?.ai.state, "STALE");
   assert.notEqual(changedReview.viewHash, initial.viewHash);
-  const read = readContext({ repoDir: s.dir, home: s.home });
+  const read = (await readContext({ repoDir: s.dir, home: s.home }));
   assert.ok(read.ok);
   pinPolicy(s.home, read.ctx.repo.rootCommit, policyText({ minRun: 5 }));
-  const changedPolicy = cardState(app, s.dir);
+  const changedPolicy = (await cardState(app, s.dir));
   assert.notEqual(changedPolicy.view?.policy.fingerprint, initial.view?.policy.fingerprint);
   assert.equal(changedPolicy.versions?.[0]?.state, "EXPIRED");
   assert.equal(changedPolicy.versions?.[0]?.expiredReason, "STALE_POLICY");
@@ -126,7 +126,7 @@ test("ORB-79: 다음 카드 계산은 리뷰·정책·만료·승인 설정 변�
   const config = JSON.parse(readFileSync(configFile, "utf8")) as { repos: unknown[] };
   config.repos = [];
   writeFileSync(configFile, JSON.stringify(config));
-  const unapproved = cardState(app, s.dir);
+  const unapproved = (await cardState(app, s.dir));
   assert.equal(unapproved.available, false);
   assert.equal(unapproved.code, "FORBIDDEN");
 });
@@ -134,14 +134,14 @@ test("ORB-79: 다음 카드 계산은 리뷰·정책·만료·승인 설정 변�
 test("ORB-79: 없는 ref·옵션 모양·git 실행 실패는 기존 BAD_REV/NOT_A_REPO/unknown으로 막힌다", async () => {
   const s = await cardScenario({ check: "none" });
   for (const head of ["missing-ref", "--all", ""]) {
-    assert.deepEqual(readContext({ repoDir: s.dir, home: s.home, head }), { ok: false, code: "BAD_REV", message: `검사할 head 를 찾지 못했다: ${head}` });
+    assert.deepEqual((await readContext({ repoDir: s.dir, home: s.home, head })), { ok: false, code: "BAD_REV", message: `검사할 head 를 찾지 못했다: ${head}` });
   }
-  assert.deepEqual(readContext({ repoDir: s.dir, home: s.home, base: "missing-base" }), { ok: false, code: "BAD_REV", message: "base 를 찾지 못했다: missing-base" });
+  assert.deepEqual((await readContext({ repoDir: s.dir, home: s.home, base: "missing-base" })), { ok: false, code: "BAD_REV", message: "base 를 찾지 못했다: missing-base" });
   assert.equal(patchIdOf(s.dir, "missing-base", s.head), "unknown");
   const path = process.env.PATH;
   try {
     process.env.PATH = "";
-    assert.deepEqual(readContext({ repoDir: s.dir, home: s.home }), { ok: false, code: "NOT_A_REPO", message: `git 저장소가 아니다: ${s.dir}` });
+    assert.deepEqual((await readContext({ repoDir: s.dir, home: s.home })), { ok: false, code: "NOT_A_REPO", message: `git 저장소가 아니다: ${s.dir}` });
     assert.equal(patchIdOf(s.dir, s.base, s.head), "unknown");
   } finally { if (path === undefined) delete process.env.PATH; else process.env.PATH = path; }
 });
@@ -150,8 +150,8 @@ test("ORB-79: 하위 폴더에서도 top·공통 git 폴더는 같고 diff 보�
   const s = await cardScenario({ check: "none" });
   const sub = join(s.dir, "sub");
   mkdirSync(sub);
-  const plain = readContext({ repoDir: sub, home: s.home });
-  const shared = readContext({ repoDir: sub, home: s.home, includeDiff: true });
+  const plain = (await readContext({ repoDir: sub, home: s.home }));
+  const shared = (await readContext({ repoDir: sub, home: s.home, includeDiff: true }));
   assert.ok(plain.ok && shared.ok);
   assert.equal(plain.ctx.top, s.dir);
   assert.equal(shared.ctx.store.dir, join(s.dir, ".git", "orbit"));
@@ -170,18 +170,18 @@ test("ORB-79: diff 읽기가 실패하면 patch와 리뷰 지문은 unknown, 같
     if (!hidden && items.some((a) => a[0] === "diff")) { renameSync(object, held); hidden = true; }
     return Array.prototype.push.apply(calls, items);
   };
-  gitSpawns.sync = calls;
+  gitSpawns.calls = calls;
   try {
-    const r = readContext({ repoDir: s.dir, home: s.home, includeDiff: true });
+    const r = (await readContext({ repoDir: s.dir, home: s.home, includeDiff: true }));
     assert.ok(r.ok);
     assert.equal(r.ctx.patchId, "unknown");
     assert.equal(r.ctx.diff, null);
-    const a = assessCard(r.ctx, s.home);
+    const a = (await assessCard(r.ctx, s.home));
     assert.ok(a.ok);
     assert.equal(a.target.patchId, "unknown");
     assert.notEqual(a.view.recommend.answer, "approve");
     assert.equal(calls.filter((a) => a[0] === "diff").length, 1);
-  } finally { gitSpawns.sync = null; if (hidden) renameSync(held, object); }
+  } finally { gitSpawns.calls = null; if (hidden) renameSync(held, object); }
 });
 
 test("ORB-79: 기본 base의 symbolic origin/HEAD 우선·직접 ref 제외·dangling·tag peel 의미를 유지한다", () => {
@@ -233,7 +233,7 @@ for (const withMaster of [true, false]) {
     const original = originalDefaultBase(s.dir, s.head);
     assert.equal(original, s.base);
     assert.equal(defaultBase(s.dir, s.head), original);
-    const read = readContext({ repoDir: s.dir, home: s.home, includeDiff: true });
+    const read = (await readContext({ repoDir: s.dir, home: s.home, includeDiff: true }));
     assert.ok(read.ok);
     assert.equal(read.ctx.baseCommit, original);
     assert.equal(read.ctx.baseFallback, false);

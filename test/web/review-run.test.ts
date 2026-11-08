@@ -28,8 +28,8 @@ function world() {
   const project = addRepo(app, { repoDir: dir, actor: "test" });
   const budget = createBudget(app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
   const review = (agent?: string) => reviewAsRun(app, dir, "test", { agent, base, head, trigger: "human", projectId: project.id, refs: { probe: "ORB-91" } });
-  const stored = () => {
-    const c = readContext({ repoDir: dir, home: app.home, base, head });
+  const stored = async () => {
+    const c = (await readContext({ repoDir: dir, home: app.home, base, head }));
     assert.ok(c.ok);
     return loadReviews(c.ctx.store).reviews[0]!;
   };
@@ -42,7 +42,7 @@ for (const [mode, status] of [["exit3", "failed"], ["prose", "failed"], ["hang",
     const w = world();
     writeAgents(w.app.home, mode, { timeoutSec: 10 });
     const r = await w.review();
-    const review = w.stored();
+    const review = await w.stored();
     assert.equal(review.status, status, "실제로 에이전트가 실패·중단했는가");
     assert.ok(r.runId);
     const run = getRun(w.app, r.runId);
@@ -94,7 +94,7 @@ test("reject: ORB-91 실패 이유는 리뷰 기록에서 이미 가린 글을 �
   const r = await w.review();
   assert.ok(r.runId);
   const run = getRun(w.app, r.runId);
-  const reason = w.stored().notRunReason!;
+  const reason = (await w.stored()).notRunReason!;
   assert.equal(run.status, "failed");
   assert.ok(reason.length > 300);
   assert.equal(reason.includes(tokenShape), false);
@@ -115,10 +115,10 @@ test("reject: ORB-91 사람 리뷰 API 와 실행 목록은 실패, 카드·머�
   assert.equal(result.state, "FAILED");
   const rows = (await api.get(`/api/runs?projectId=${w.project.id}`)).json as { runs: Run[] };
   assert.ok(rows.runs.some((x) => x.id === result.runId && x.status === "failed"));
-  const card = cardState(w.app, w.dir, w.head, w.base);
+  const card = (await cardState(w.app, w.dir, w.head, w.base));
   assert.equal(card.view?.ai.state, "FAILED");
   assert.equal(card.view?.recommend.answer, "hold");
-  const gate = mergeGate(w.app, { projectId: w.project.id, path: w.dir, base: w.base, head: w.head });
+  const gate = (await mergeGate(w.app, { projectId: w.project.id, path: w.dir, base: w.base, head: w.head }));
   assert.equal(gate.verdict, "HOLD");
   assert.ok(gate.reasons.includes("AI_REVIEW_FAILED"), JSON.stringify(gate));
 });
@@ -152,7 +152,7 @@ test("ORB-91 대조: 거절·미실행은 held 두 종류와 예산 미사용을
 test("ORB-91 대조: 기록 저장 예외는 기존 review-error 로 닫고 다시 던진다", async () => {
   const w = world();
   writeAgents(w.app.home, "clean");
-  const c = readContext({ repoDir: w.dir, home: w.app.home, base: w.base, head: w.head });
+  const c = (await readContext({ repoDir: w.dir, home: w.app.home, base: w.base, head: w.head }));
   assert.ok(c.ok);
   mkdirSync(dirname(c.ctx.store.logs), { recursive: true });
   writeFileSync(c.ctx.store.logs, "not a directory");

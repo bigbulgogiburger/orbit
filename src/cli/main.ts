@@ -169,7 +169,7 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
         return o.status.state === "PASS" ? EXIT.ok : EXIT.notPass;
       }
 
-      const read = readContext({ repoDir, home, base: str(p.flags.base), head: str(p.flags.head) });
+      const read = (await readContext({ repoDir, home, base: str(p.flags.base), head: str(p.flags.head) }));
       if (!read.ok) return refuse(`거절됨(${read.code}): ${read.message}`);
       const ctx = read.ctx;
 
@@ -179,13 +179,13 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
         return EXIT.ok;
       }
 
-      const resolved = resolvePolicyFor(ctx, home);
+      const resolved = (await resolvePolicyFor(ctx, home));
       if (!resolved.ok) return refuse(`${resolved.code}: ${resolved.message}`);
       const { file: pf, contract } = resolved.value;
       const current = buildCurrent(ctx, contract.fingerprint);
 
       if (group === "policy" && sub === "show") {
-        const headChanged = contract.source === "protected-base" && headChangesPolicy(ctx.top, ctx.baseCommit, ctx.headCommit);
+        const headChanged = contract.source === "protected-base" && (await headChangesPolicy(ctx.top, ctx.baseCommit, ctx.headCommit));
         show(
           json,
           { source: contract.source, fingerprint: contract.fingerprint, protection: contract.protection, policy: pf, headChangesPolicy: headChanged },
@@ -258,7 +258,7 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
         return r.status === "succeeded" ? EXIT.ok : EXIT.notPass;
       }
 
-      const read = readContext({ repoDir, home, base: str(p.flags.base), head: str(p.flags.head) });
+      const read = (await readContext({ repoDir, home, base: str(p.flags.base), head: str(p.flags.head) }));
       if (!read.ok) return refuse(`거절됨(${read.code}): ${read.message}`);
       const ctx = read.ctx;
       let profile: ReturnType<typeof pickAgent>;
@@ -268,7 +268,7 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
         return refuse(`거절됨(BAD_AGENTS): ${(e as Error).message}`);
       }
       if (profile === undefined) return refuse(`거절됨(UNKNOWN_AGENT): 모르는 에이전트: ${str(p.flags.agent) ?? "(기본)"}`);
-      const current = reviewCurrent(ctx, profile);
+      const current = (await reviewCurrent(ctx, profile));
       const loaded = loadReviews(ctx.store);
 
       if (sub === "status") {

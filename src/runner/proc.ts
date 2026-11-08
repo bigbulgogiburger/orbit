@@ -27,19 +27,24 @@ export const UNCONFIRMED_KILL_NOTE = "시간 초과로 끊었지만 프로세스
  * 동기로 기다리지 않는다 — spawnSync 로 부르면 taskkill 이 도는 동안 이 스레드(데몬이면 다른 요청·SSE·하트비트 전체)가 멈췄다(#59, 이 PC 0.6~0.8초).
  * 부르는 쪽은 유예가 지나도 이것이 풀린 뒤에 돌려준다 — 아직 살아 있는 자식(docker 클라이언트 등)보다 장소 정리가 먼저 돌지 않게(#59 r2).
  */
-function killTree(child: ChildProcess): Promise<void> {
+export function killTree(child: ChildProcess, onResult?: (confirmed: boolean) => void): Promise<void> {
   const pid = child.pid;
-  if (pid === undefined) return Promise.resolve();
+  if (pid === undefined) { onResult?.(true); return Promise.resolve(); }
   if (process.platform === "win32")
     return new Promise((done) => {
+      let settled = false;
+      const finish = (confirmed: boolean): void => { if (settled) return; settled = true; onResult?.(confirmed); done(); };
       const k = spawn("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true, env: childEnv(process.env), timeout: TASKKILL_TIMEOUT_MS, stdio: "ignore" });
-      k.on("error", () => done());
-      k.on("close", () => done());
+      k.on("error", () => finish(false));
+      k.on("close", (code) => finish(code === 0));
     });
   try {
     process.kill(-pid, "SIGKILL");
+    onResult?.(true);
   } catch {
-    child.kill("SIGKILL");
+    // 그룹 종료를 확인하지 못했으면 루트만 끊어도 트리 종료라고 부르지 않는다.
+    try { child.kill("SIGKILL"); } catch { /* 이미 끝났을 수 있다 */ }
+    onResult?.(false);
   }
   return Promise.resolve();
 }

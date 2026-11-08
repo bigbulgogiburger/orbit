@@ -26,14 +26,14 @@ function profiles(home: string, codex = "clean", claude = "clean"): void {
   writeFileSync(join(home, "agents.json"), JSON.stringify({ schemaVersion: 0, default: "codex", agents: { codex: entry(codex), claude: entry(claude) } }));
 }
 
-function context(s: Scenario) {
-  const read = readContext({ repoDir: s.dir, home: s.home, base: s.base, head: s.head });
+async function context(s: Scenario) {
+  const read = (await readContext({ repoDir: s.dir, home: s.home, base: s.base, head: s.head }));
   assert.ok(read.ok);
   return read.ctx;
 }
 
-function assess(s: Scenario, name?: string) {
-  const a = assessCard(context(s), s.home, name);
+async function assess(s: Scenario, name?: string) {
+  const a = (await assessCard((await context(s)), s.home, name));
   assert.ok(a.ok);
   return a;
 }
@@ -80,13 +80,13 @@ test("ORB-149 card matched: unnamed card uses claude and keeps its existing shap
   const s = await cardScenario({ review: "none" });
   profiles(s.home);
   const r = await review(s, "claude");
-  const a = assess(s);
+  const a = (await assess(s));
   assert.equal(a.view.ai.state, "NO_FINDINGS");
   assert.equal(a.view.ai.reviewId, r.id);
   assert.deepEqual(a.view.gaps, []);
   assert.equal(a.view.recommend.answer, "approve");
   assert.equal(Object.hasOwn(a.view.ai, "profile"), false);
-  assert.equal(a.hash, assess(s, "claude").hash, "동일한 프로필의 기존 카드 형식·해시 유지");
+  assert.equal(a.hash, (await assess(s, "claude")).hash, "동일한 프로필의 기존 카드 형식·해시 유지");
 });
 
 test("ORB-149 card matched: later failed claude cannot hide earlier codex success", async () => {
@@ -96,7 +96,7 @@ test("ORB-149 card matched: later failed claude cannot hide earlier codex succes
   const failed = await runReview({ repoDir: s.dir, home: s.home, base: s.base, head: s.head, agent: "claude", env: { ...process.env }, now: () => new Date("2026-11-08T00:00:02Z") });
   assert.ok(failed.kind === "review");
   assert.equal(failed.review.status, "failed");
-  const a = assess(s);
+  const a = (await assess(s));
   assert.equal(a.view.ai.state, "NO_FINDINGS");
   assert.equal(a.view.ai.reviewId, good.id);
   assert.deepEqual(a.view.gaps, []);
@@ -107,7 +107,7 @@ test("ORB-149 reject config: changed claude argv stays STALE_INSTRUCTIONS", asyn
   profiles(s.home);
   await review(s, "claude");
   profiles(s.home, "clean", "findings");
-  const a = assess(s);
+  const a = (await assess(s));
   assert.equal(a.view.ai.state, "STALE");
   assert.equal(a.view.ai.staleReason, "STALE_INSTRUCTIONS");
   assert.equal(a.view.recommend.answer, "hold");
@@ -117,13 +117,13 @@ test("ORB-149 reject named: codex stays stale and unknown stays UNKNOWN", async 
   const s = await cardScenario({ review: "none" });
   profiles(s.home);
   const r = await review(s, "claude");
-  const explicit = assess(s, "claude");
+  const explicit = (await assess(s, "claude"));
   assert.equal(explicit.view.ai.state, "NO_FINDINGS", "기본 codex 와 다른 명시 이름을 써야 한다");
   assert.equal(explicit.view.ai.reviewId, r.id);
-  const named = assess(s, "codex");
+  const named = (await assess(s, "codex"));
   assert.equal(named.view.ai.state, "STALE");
   assert.equal(named.view.ai.staleReason, "STALE_INSTRUCTIONS");
-  assert.equal(assess(s, "nope").view.ai.state, "UNKNOWN");
+  assert.equal((await assess(s, "nope")).view.ai.state, "UNKNOWN");
 });
 
 test("ORB-149 card other: open codex finding holds unnamed and explicit claude cards until resolved", async () => {
@@ -132,15 +132,15 @@ test("ORB-149 card other: open codex finding holds unnamed and explicit claude c
   const required = await review(s, "codex");
   await review(s, "claude", 2);
   for (const name of [undefined, "claude"]) {
-    const a = assess(s, name);
+    const a = (await assess(s, name));
     assert.equal(a.view.ai.state, "NO_FINDINGS");
     assert.equal(a.view.ai.requiredOpen, 0);
     assert.match(a.view.gaps.join("\n"), /다른 리뷰 프로필\(codex\).*열린 필수 지적 1건/);
     assert.equal(a.view.recommend.answer, "hold");
   }
-  assert.equal(saveResolution(context(s).store, { schemaVersion: 0, reviewId: required.id, findingId: required.findings[0]!.id, resolution: { kind: "accepted", reason: "검토 후 수용" }, by: { name: "사람", identityVerified: true }, at: "2026-11-08T00:00:03Z" }), true);
-  assert.deepEqual(assess(s).view.gaps, []);
-  assert.equal(assess(s).view.recommend.answer, "approve");
+  assert.equal(saveResolution((await context(s)).store, { schemaVersion: 0, reviewId: required.id, findingId: required.findings[0]!.id, resolution: { kind: "accepted", reason: "검토 후 수용" }, by: { name: "사람", identityVerified: true }, at: "2026-11-08T00:00:03Z" }), true);
+  assert.deepEqual((await assess(s)).view.gaps, []);
+  assert.equal((await assess(s)).view.recommend.answer, "approve");
 });
 
 test("ORB-149 card own-first: stale own review supplies reviewId and staleReason despite newer unrelated review", async () => {
@@ -148,7 +148,7 @@ test("ORB-149 card own-first: stale own review supplies reviewId and staleReason
   profiles(s.home);
   const own = await review(s, "claude");
   profiles(s.home, "clean", "findings");
-  const before = assess(s);
+  const before = (await assess(s));
   assert.equal(before.view.ai.state, "STALE");
   assert.equal(before.view.ai.staleReason, "STALE_INSTRUCTIONS");
   git(s.dir, ["checkout", "-q", "-b", "other", s.base]);
@@ -156,7 +156,7 @@ test("ORB-149 card own-first: stale own review supplies reviewId and staleReason
   const other = await review({ ...s, head }, "claude", 2);
   assert.notEqual(other.changeId, before.changeId);
   assert.ok(other.at > own.at);
-  const after = assess(s);
+  const after = (await assess(s));
   assert.equal(after.view.ai.state, "STALE");
   assert.equal(after.view.ai.reviewId, own.id);
   assert.notEqual(after.view.ai.reviewId, other.id);
@@ -170,12 +170,12 @@ test("ORB-149 card change: newer unrelated review and check leave fresh and stal
     profiles(s.home);
     const own = await review(s, "claude");
     if (stale) profiles(s.home, "clean", "findings");
-    const before = assess(s);
+    const before = (await assess(s));
     assert.equal(before.view.ai.state, stale ? "STALE" : "NO_FINDINGS");
     assert.equal(before.view.ai.staleReason, stale ? "STALE_INSTRUCTIONS" : null);
     assert.equal(before.view.ai.reviewId, own.id);
     assert.equal(before.view.checks.state, "PASS");
-    const receipt = loadReceipts(context(s).store).receipts.find((r) => r.id === before.view.checks.receiptId);
+    const receipt = loadReceipts((await context(s)).store).receipts.find((r) => r.id === before.view.checks.receiptId);
     assert.ok(receipt !== undefined);
     git(s.dir, ["checkout", "-q", "-b", "other", s.base]);
     const head = commit(s.dir, { "other.txt": "another branch\n" });
@@ -187,7 +187,7 @@ test("ORB-149 card change: newer unrelated review and check leave fresh and stal
     assert.equal(checked.receipt.result, "passed");
     assert.notEqual(checked.receipt.changeId, before.changeId);
     assert.ok(checked.receipt.at > receipt.at);
-    const after = assess(s);
+    const after = (await assess(s));
     assert.deepEqual(after.view.ai, before.view.ai, stale ? "stale own review" : "fresh own review");
     assert.deepEqual(after.view.checks, before.view.checks);
     assert.equal(after.hash, before.hash);
@@ -198,7 +198,7 @@ test("ORB-149 card other repo: newer review of the same commits under another id
   const s = await cardScenario({ review: "none" });
   profiles(s.home);
   const own = await review(s, "codex");
-  const before = assess(s);
+  const before = (await assess(s));
   assert.equal(before.view.ai.state, "NO_FINDINGS");
   assert.equal(before.view.ai.reviewId, own.id);
   const otherPath = join(tmp("orbit-profile-other-repo-"), "linked");
@@ -211,7 +211,7 @@ test("ORB-149 card other repo: newer review of the same commits under another id
     assert.equal(other.subject.repo.rootCommit, own.subject.repo.rootCommit);
     assert.notEqual(other.subject.repo.localName, own.subject.repo.localName);
     assert.ok(other.at > own.at);
-    const after = assess(s);
+    const after = (await assess(s));
     assert.deepEqual(after.view.ai, before.view.ai);
     assert.equal(after.hash, before.hash);
   } finally {

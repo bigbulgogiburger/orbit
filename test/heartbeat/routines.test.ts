@@ -150,7 +150,7 @@ test("custom(정책 명령): 무인 실행 조건이 없으면 건너뛰고(no_i
   assert.ok(listNotifications(w.app, { projectId: w.project.id }).some((x) => x.kind === "heartbeat.routine" && x.severity === "warn"));
   unattendedCard(w);
   c.advance(61_000);
-  // 임시 worktree 꺼내기·지우기는 비동기로(#55) — 데몬 안 하트비트가 저장소 크기만큼 멈추지 않게.
+  // 임시 worktree 쓰기는 동기로 끝내 종료 처리와 경합하지 않는다(#79 R3).
   const calls: string[][] = [];
   gitSpawns.sync = calls;
   let t;
@@ -161,7 +161,7 @@ test("custom(정책 명령): 무인 실행 조건이 없으면 건너뛰고(no_i
   }
   assert.deepEqual(t.results.map((x) => [x.work, x.status, x.reason]), [["routine", "done", "ok"]], JSON.stringify(t));
   assert.match(getRoutine(w.app, r.id).lastResult?.summary ?? "", /test: 종료 코드 0/);
-  assert.deepEqual(calls.filter((a) => a[0] === "worktree").map((a) => a.slice(0, 2).join(" ")), [], "정기 점검이 worktree 를 동기로 꺼내거나 지웠다");
+  assert.deepEqual(calls.filter((a) => a[0] === "worktree").map((a) => a.slice(0, 2).join(" ")), ["worktree add", "worktree remove", "worktree prune"], "정기 점검의 worktree 쓰기가 동기가 아니다");
 });
 
 test("reject: 비밀 스캔은 토큰 모양의 파일 이름도 가린다 — 결과·일감·알림에 이름 속 토큰이 남지 않는다(Codex r1)", async () => {

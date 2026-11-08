@@ -47,12 +47,16 @@ type RepoCards = { s: CardState; watch: { head: string; base: string } | null; w
 const needsWatch = (s: CardState, watch: RepoCards["watch"]): watch is { head: string; base: string } =>
   watch !== null && !(s.available && s.head === watch.head && s.base === watch.base);
 
-export function attention(app: App, person: Person): Attention {
-  return compose(app, person, listProjects(app), (p, r) => {
-    const s = cardState(app, r.path);
+export async function attention(app: App, person: Person): Promise<Attention> {
+  const projects = listProjects(app);
+  const byRepo = new Map<string, RepoCards>();
+  for (const p of projects) for (const r of p.repos) {
+    const s = await cardState(app, r.path);
     const watch = newestWatchCard(app, p.id, r.rootCommit);
-    return { s, watch, ws: needsWatch(s, watch) ? cardState(app, r.path, watch.head, watch.base) : null };
-  });
+    const ws = needsWatch(s, watch) ? await cardState(app, r.path, watch.head, watch.base) : null;
+    byRepo.set(`${p.id}\n${r.rootCommit}`, { s, watch, ws });
+  }
+  return compose(app, person, projects, (p, r) => byRepo.get(`${p.id}\n${r.rootCommit}`) as RepoCards);
 }
 
 /**

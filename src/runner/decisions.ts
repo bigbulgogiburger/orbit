@@ -247,6 +247,7 @@ export function expireIfStale(store: Store, cardId: string, current: Current, no
 // ── 접수 ──
 
 export type ReceiveCode = "NO_CARD" | "NO_VERSION" | "CORRUPT" | "NOT_LATEST" | "EXPIRED" | "STALE" | "VIEW_CHANGED" | "BAD_ANSWER" | "ALREADY_ANSWERED";
+export const VIEW_CHANGED_MESSAGE = "답하는 사람이 본 화면이 발급 때 화면과 다르다(그새 검사·AI 리뷰 같은 증거가 바뀜). 새 카드 버전을 발급받아 다시 보세요";
 export type Refusal = { ok: false; code: ReceiveCode; message: string; reason?: StaleReason };
 
 export type ReceiveOptions = {
@@ -284,7 +285,7 @@ export function receiveAnswer(store: Store, o: ReceiveOptions): { ok: true; even
     writeExpired(store, rec.cardId, v.version, f.reason, o.now);
     return refuse("STALE", `카드를 발급한 뒤 변경이 바뀌었다(${f.reason}). 새 버전을 발급받아 주세요`, f.reason);
   }
-  if (v.stored === null || v.stored.hash !== o.seenViewHash) return refuse("VIEW_CHANGED", "답하는 사람이 본 화면이 발급 때 화면과 다르다(그새 검사·AI 리뷰 같은 증거가 바뀜). 새 카드 버전을 발급받아 다시 보세요");
+  if (v.stored === null || v.stored.hash !== o.seenViewHash) return refuse("VIEW_CHANGED", VIEW_CHANGED_MESSAGE);
   if (!v.issued.options.includes(o.answer)) return refuse("BAD_ANSWER", `선택지에 없는 답이다: ${o.answer} (선택지: ${v.issued.options.join(", ")})`);
   if (v.answer !== null) return refuse("ALREADY_ANSWERED", "이 카드 버전은 이미 처리됐다(답이 한 건 있다). 마음을 바꾸려면 새 버전을 발급받아 주세요");
   const event: AnswerEvent = { schemaVersion: 0, type: "answer-received", cardId: rec.cardId, cardVersion: v.version, target: v.issued.target, answer: o.answer, by: o.by, channel: o.channel, at: o.now.toISOString(), adapter: null };
