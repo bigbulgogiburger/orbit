@@ -16,7 +16,7 @@ function mustApprove(app: App, person: Person, projectId: string | null): void {
 
 const ROOT = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 
-route("POST", "/api/work/:id/delegate", ({ app, params, body, person, actor }) => {
+route("POST", "/api/work/:id/delegate", async ({ app, params, body, person, actor }) => {
   const w = getWork(app, idOf(params.id, "일감"));
   mustApprove(app, person, w.projectId);
   const agentId = body.agentId === undefined || body.agentId === null || body.agentId === "" ? null : idOf(body.agentId, "에이전트");
@@ -26,7 +26,7 @@ route("POST", "/api/work/:id/delegate", ({ app, params, body, person, actor }) =
     repoRoot = body.repoRoot;
   }
   const seenVersion = body.version === undefined ? undefined : intIn(body.version, "version", 1, Number.MAX_SAFE_INTEGER);
-  const s = beginDelegate(app, { workItemId: w.id, agentId, repoRoot, seenVersion, actor, trigger: "human", reason: "웹에서 사람이 맡김" });
+  const s = (await beginDelegate(app, { workItemId: w.id, agentId, repoRoot, seenVersion, actor, trigger: "human", reason: "웹에서 사람이 맡김", beforeStart: () => mustApprove(app, person, w.projectId) }));
   return { runId: s.runId, status: s.status, hold: s.hold, note: SANDBOX_NOTE };
 });
 

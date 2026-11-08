@@ -1,11 +1,13 @@
 // git 실행 — 셸 없이 인자 배열로만 부른다(리비전·경로가 명령으로 해석되지 않게).
-// 데몬 안 실행 경로(검사·위임·리뷰·정기 점검)의 무거운 git 은 비동기(tryGitAsync)로 — 동기 git 이 이어지는 동안 데몬 전체가 멈췄다(#55).
+// 무거운 읽기는 비동기(tryGitAsync)로, 쓰기는 동기 실행과 직후 기록을 한 구간으로 유지한다(#79 R3).
 // 두 길은 같은 인자·환경 규칙(invocation)을 쓴다.
 import { spawn, spawnSync } from "node:child_process";
 import { workSignal } from "../core/drain.ts";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { childEnv } from "./secrets.ts";
+import { killTree } from "./proc.ts";
+import { LAUNCHER_ARGS, launcherEnv, openJob, type WinJob } from "../brains/winjob.ts";
 
 export class GitError extends Error {
   readonly args: string[];
@@ -23,9 +25,9 @@ export type GitOptions = { input?: string; configs?: string[] };
 
 /**
  * git 을 띄운 횟수(시험이 "다시 띄우지 않았다"를 확인할 때만 읽는다).
- * sync 를 배열로 두면 동기로 띄운 git 의 인자를 적는다 — 시험이 "실행 경로의 무거운 git 은 동기로 부르지 않는다"(#55)를 확인할 때만 켠다.
+ * sync 를 배열로 두면 동기로 띄운 git 의 인자를 적는다 — 시험이 읽기·쓰기의 실행 방식을 확인할 때만 켠다.
  */
-export const gitSpawns: { n: number; sync: string[][] | null } = { n: 0, sync: null };
+export const gitSpawns: { n: number; sync: string[][] | null; calls: string[][] | null } = { n: 0, sync: null, calls: null };
 
 const OID = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const MEMO_BYTES = 8 * 1024 * 1024; // 기억 전체 상한(바이트)
@@ -40,16 +42,26 @@ let memoBytes = 0;
  * 루트 커밋·merge-base 처럼 그래프를 따라가는 답(shallow 경계·graft 로 바뀜), ref·작업 폴더·저장소 설정(diff 출력)에 따라 바뀌는 답은 기억하지 않는다.
  */
 function remembered(key: string, ask: () => string | null): string | null {
+  return recalled(key) ?? remember(key, ask());
+}
+
+function recalled(key: string): string | undefined {
   const hit = memo.get(key);
   if (hit !== undefined) {
     memo.delete(key);
     memo.set(key, hit);
     return hit.v;
   }
-  const v = ask();
+  return undefined;
+}
+
+function remember(key: string, v: string | null): string | null {
   if (v !== null) {
     const bytes = Buffer.byteLength(v) + Buffer.byteLength(key);
     if (bytes <= MEMO_VALUE_MAX) {
+      const previous = memo.get(key);
+      if (previous !== undefined) memoBytes -= previous.bytes;
+      memo.delete(key);
       memo.set(key, { v, bytes });
       memoBytes += bytes;
       for (const [k, e] of memo) {
@@ -60,6 +72,10 @@ function remembered(key: string, ask: () => string | null): string | null {
     }
   }
   return v;
+}
+
+async function rememberedAsync(key: string, ask: () => Promise<string | null>): Promise<string | null> {
+  return recalled(key) ?? remember(key, await ask());
 }
 const memoKey = (...parts: string[]): string => parts.join("\0");
 
@@ -75,12 +91,21 @@ export function invocation(args: string[], opts: GitOptions = {}): { full: strin
 }
 
 const MAX_GIT_OUTPUT = 256 * 1024 * 1024;
+const stops = new WeakMap<AbortSignal, { pending: number; unknown: boolean }>();
+function stopState(signal: AbortSignal): { pending: number; unknown: boolean } {
+  let state = stops.get(signal);
+  if (state === undefined) { state = { pending: 0, unknown: false }; stops.set(signal, state); }
+  return state;
+}
+/** 취소한 Git 트리의 종료를 확인하지 못했으면 worker가 성공적인 종료 응답을 보내지 못하게 한다. */
+export const gitStopConfirmed = (signal: AbortSignal): boolean => { const s = stops.get(signal); return s === undefined || (s.pending === 0 && !s.unknown); };
 
 export function tryGit(cwd: string, args: string[], opts: GitOptions = {}): GitResult {
   workSignal()?.throwIfAborted();
   const { full, env } = invocation(args, opts);
   gitSpawns.n++;
   gitSpawns.sync?.push(args);
+  gitSpawns.calls?.push(args);
   const r = spawnSync("git", full, {
     cwd,
     env,
@@ -99,19 +124,22 @@ export function git(cwd: string, args: string[], opts: GitOptions = {}): string 
 }
 
 /**
- * tryGit 과 같은 인자·환경으로 띄우되 이벤트 루프를 막지 않는다(#55). 출력이 상한을 넘으면 멈추고 실패(status null)로 돌려준다 —
- * 동기 길(maxBuffer 초과)과 같은 결과다. 띄우지 못하면(ENOENT 등) status null 과 그 오류 글.
+ * 읽기 전용. tryGit 과 같은 인자·환경으로 띄우되 이벤트 루프를 막지 않는다. 취소·출력 상한 때 트리를 끊는다.
+ * 쓰기는 tryGit으로 실행하고 직후 기록까지 같은 동기 구간에서 끝낸다.
+ * 띄우지 못하면(ENOENT 등) status null 과 그 오류 글.
  */
 export function tryGitAsync(cwd: string, args: string[], opts: GitOptions = {}): Promise<GitResult> {
-  const signal = workSignal();
+  const signal = workSignal(); // GUARD:orb79-r3-read-cancel
   signal?.throwIfAborted();
   const { full, env } = invocation(args, opts);
-  gitSpawns.n++;
-  return new Promise((done) => {
+  const launch = (box: WinJob | null): Promise<GitResult> => new Promise((done) => {
+    gitSpawns.n++;
+    gitSpawns.calls?.push(args);
     let settled = false;
     const finish = (r: GitResult): void => {
       if (settled) return;
       settled = true;
+      signal?.removeEventListener("abort", abort);
       done(r);
     };
     const out: Buffer[] = [];
@@ -119,11 +147,60 @@ export function tryGitAsync(cwd: string, args: string[], opts: GitOptions = {}):
     let bytes = 0;
     let over = false;
     let spawnError: Error | null = null;
+    let stopping = false, closed = false;
+    let closedDone: (() => void) | undefined;
+    const close = new Promise<void>(r => { closedDone = r; });
+    const waitClose = async (ms: number): Promise<void> => {
+      let timer: NodeJS.Timeout | undefined;
+      try { await Promise.race([close, new Promise<void>(r => { timer = setTimeout(r, ms); })]); }
+      finally { clearTimeout(timer); }
+    };
     let child: ReturnType<typeof spawn>;
+    let boxSettled: Promise<boolean> | undefined;
+    const settleBox = (): Promise<boolean> => boxSettled ??= (async () => {
+      if (box === null) return false;
+      let confirmed = false;
+      try { confirmed = await box.settle(); }
+      catch { /* 확인 실패는 모름 */ }
+      if (!confirmed) { try { await box.abandon(); } catch { /* 모름 유지 */ } }
+      try { return (await box.close()) && confirmed; } catch { return false; }
+    })();
+    const stopTree = async (): Promise<boolean> => {
+      // 부모 close와 무관하게 항상 트리 끊기를 시도한다. 성공 코드는 전체 종료의 증명이 아니다.
+      try { await killTree(child); } catch { /* 아래의 전체 트리 확인만 믿는다 */ }
+      if (process.platform === "win32") {
+        const treeConfirmed = await settleBox();
+        await waitClose(1000);
+        return closed && treeConfirmed;
+      }
+      await waitClose(1000);
+      const until = Date.now() + 1000;
+      while (child.pid !== undefined) {
+        try { process.kill(-child.pid, 0); }
+        catch (e) { return closed && (e as NodeJS.ErrnoException).code === "ESRCH"; }
+        if (Date.now() >= until) break;
+        await new Promise(r => setTimeout(r, 20));
+      }
+      return false;
+    };
+    const stop = async (): Promise<void> => {
+      if (settled || stopping) return;
+      stopping = true;
+      const state = signal === undefined ? undefined : stopState(signal);
+      if (state !== undefined) state.pending++;
+      const confirmed = await stopTree(); // GUARD:orb79-r2-whole-tree
+      if (state !== undefined) { state.pending--; state.unknown ||= !confirmed; }
+      if (!confirmed) { child.stdin?.destroy(); child.stdout?.destroy(); child.stderr?.destroy(); child.unref(); }
+      finish({ status: null, stdout: "", stderr: !confirmed ? "GIT_STOP_UNCONFIRMED: Git 프로세스 트리 종료를 확인하지 못했다" : over ? `git 출력이 ${MAX_GIT_OUTPUT}바이트를 넘어 멈췄다` : "Git 실행이 취소됐다" });
+    };
+    const abort = (): void => { void stop(); };
     try {
-      child = spawn("git", full, { cwd, env, signal, windowsHide: true, stdio: [opts.input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
+      // Node의 signal 옵션은 루트만 먼저 끊는다. 트리를 찾을 수 있을 때 직접 끊고 close까지 기다린다.
+      child = box === null
+        ? spawn("git", full, { cwd, env, windowsHide: true, detached: process.platform !== "win32", stdio: [opts.input === undefined ? "ignore" : "pipe", "pipe", "pipe"] })
+        : spawn(process.execPath, [...LAUNCHER_ARGS], { cwd, env: launcherEnv(), windowsHide: true, stdio: [opts.input === undefined ? "ignore" : "pipe", "pipe", "pipe", "ipc"] });
     } catch (e) {
-      finish({ status: null, stdout: "", stderr: String(e) });
+      void (box === null ? Promise.resolve() : box.close()).then(() => finish({ status: null, stdout: "", stderr: String(e) }));
       return;
     }
     const take =
@@ -133,7 +210,7 @@ export function tryGitAsync(cwd: string, args: string[], opts: GitOptions = {}):
         bytes += d.length;
         if (bytes > MAX_GIT_OUTPUT) {
           over = true;
-          child.kill();
+          void stop();
           return;
         }
         into.push(d);
@@ -142,13 +219,30 @@ export function tryGitAsync(cwd: string, args: string[], opts: GitOptions = {}):
     child.stderr?.on("data", take(err));
     child.on("error", (e) => {
       spawnError = e;
-      if (child.pid === undefined) finish({ status: null, stdout: "", stderr: String(e) });
+      if (child.pid === undefined) {
+        void (box === null ? Promise.resolve() : box.close()).then(() => finish({ status: null, stdout: "", stderr: String(e) }));
+      }
     });
     child.on("close", (code) => {
+      closed = true;
+      closedDone?.();
+      if (stopping) return;
+      // 자연 종료에는 취소 확인을 붙이지 않는다. job이 없는 플랫폼도 종료 코드대로 반환한다.
       const stderr = Buffer.concat(err).toString("utf8");
-      if (over) finish({ status: null, stdout: "", stderr: `git 출력이 ${MAX_GIT_OUTPUT}바이트를 넘어 멈췄다` });
-      else finish({ status: code, stdout: Buffer.concat(out).toString("utf8"), stderr: stderr !== "" || spawnError === null ? stderr : String(spawnError) });
+      if (over) finish({ status: null, stdout: "", stderr: `git 출력이 ${MAX_GIT_OUTPUT}바이트를 넘었다` });
+      else finish({ status: code, stdout: Buffer.concat(out).toString("utf8"), stderr: stderr !== "" || spawnError === null ? stderr : String(spawnError) }); // GUARD:orb79-r3-normal-exit
+      if (box !== null) void box.close().catch(() => {});
     });
+    signal?.addEventListener("abort", abort, { once: true });
+    if (signal?.aborted) abort();
+    if (box !== null && child.pid !== undefined && !stopping) {
+      void box.assign(child.pid).then((error) => {
+        if (settled || stopping) return;
+        if (error !== null) { spawnError = new Error(error); void stop(); return; }
+        if (signal?.aborted) { void stop(); return; }
+        child.send({ file: "git", args: full, env }, e => { if (e !== null && e !== undefined) { spawnError = e; void stop(); } });
+      }, e => { spawnError = e as Error; void stop(); });
+    }
     if (opts.input !== undefined) {
       child.stdin?.on("error", () => {
         /* git 이 입력을 다 읽기 전에 끝나면 EPIPE — 결과는 종료 코드로 본다 */
@@ -156,6 +250,15 @@ export function tryGitAsync(cwd: string, args: string[], opts: GitOptions = {}):
       child.stdin?.end(opts.input);
     }
   });
+  // 취소가 필요한 읽기는 시작 전부터 작업 개체에 넣는다. 준비할 수 없어도 정상 종료 코드는 그대로다.
+  if (process.platform === "win32" && signal !== undefined) {
+    return openJob().then(async box => {
+      if (signal.aborted) { if (!("error" in box)) await box.close(); signal.throwIfAborted(); }
+      if ("error" in box) return launch(null);
+      return launch(box);
+    });
+  }
+  return launch(null);
 }
 
 export async function gitAsync(cwd: string, args: string[], opts: GitOptions = {}): Promise<string> {
@@ -189,7 +292,11 @@ export function treeOf(cwd: string, commit: string): string {
 
 /** head 이력의 루트 커밋. 루트가 여럿이면 가장 오래된 것(시각이 같으면 OID 가 작은 것). */
 export function rootCommit(cwd: string, head: string): string {
-  const lines = git(cwd, ["log", "--max-parents=0", "--format=%H %ct", head]).split("\n").filter((l) => l.trim() !== "");
+  return rootFromLog(git(cwd, ["log", "--max-parents=0", "--format=%H %ct", head]));
+}
+
+function rootFromLog(log: string): string {
+  const lines = log.split("\n").filter((l) => l.trim() !== "");
   const roots = lines.map((l) => {
     const [oid = "", ct = "0"] = l.trim().split(" ");
     return { oid, ct: Number(ct) };
@@ -259,3 +366,62 @@ export function defaultBase(cwd: string, head: string): string | null {
 }
 
 export const sha256 = (data: string | Buffer): string => createHash("sha256").update(data).digest("hex");
+
+/** 질문마다 동기판과 같은 명령·인자를 쓴다. rev-parse 질문들을 묶지 않는다. */
+export async function toplevelAsync(cwd: string): Promise<string> {
+  return resolve(one(await gitAsync(cwd, ["rev-parse", "--show-toplevel"]))); // GUARD:orb79-one-question
+}
+
+export async function commonDirAsync(cwd: string): Promise<string> {
+  return resolve(cwd, one(await gitAsync(cwd, ["rev-parse", "--path-format=absolute", "--git-common-dir"])));
+}
+
+export async function resolveCommitAsync(cwd: string, rev: string): Promise<string | null> {
+  if (rev === "" || rev.startsWith("-")) return null;
+  const r = await tryGitAsync(cwd, ["rev-parse", "--verify", "--quiet", `${rev}^{commit}`]);
+  return r.status === 0 ? one(r.stdout) : null;
+}
+
+export async function treeOfAsync(cwd: string, commit: string): Promise<string> {
+  const ask = async (): Promise<string> => one(await gitAsync(cwd, ["rev-parse", `${commit}^{tree}`]));
+  return OID.test(commit) ? (await rememberedAsync(memoKey("tree", cwd, commit), ask) as string) : ask();
+}
+
+export async function rootCommitAsync(cwd: string, head: string): Promise<string> {
+  return rootFromLog(await gitAsync(cwd, ["log", "--max-parents=0", "--format=%H %ct", head]));
+}
+
+export async function blobOidAsync(cwd: string, commit: string, path: string): Promise<string | null> {
+  const ask = async (): Promise<string | null> => {
+    const r = await tryGitAsync(cwd, ["rev-parse", "--verify", "--quiet", `${commit}:${path}`]);
+    return r.status === 0 ? one(r.stdout) : null;
+  };
+  return OID.test(commit) ? rememberedAsync(memoKey("blob", cwd, commit, path), ask) : ask();
+}
+
+export async function blobTextAsync(cwd: string, oid: string): Promise<string> {
+  const ask = (): Promise<string> => gitAsync(cwd, ["cat-file", "blob", oid]);
+  return OID.test(oid) ? (await rememberedAsync(memoKey("cat", cwd, oid), ask) as string) : ask();
+}
+
+export async function patchIdOfAsync(cwd: string, base: string, head: string, diff?: string | null): Promise<string> {
+  const bytes = diff === undefined ? await diffOfAsync(cwd, base, head) : diff;
+  if (bytes === null || bytes === "") return "unknown";
+  const r = await tryGitAsync(cwd, ["patch-id", "--verbatim"], { input: bytes });
+  const id = r.status === 0 ? r.stdout.trim().split(/\s+/)[0] : undefined;
+  return id !== undefined && id !== "" ? id : "unknown";
+}
+
+export async function defaultBaseAsync(cwd: string, head: string): Promise<string | null> {
+  const refs: string[] = [];
+  const sym = await tryGitAsync(cwd, ["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"]);
+  if (sym.status === 0 && one(sym.stdout) !== "") refs.push(one(sym.stdout));
+  refs.push("refs/heads/main", "refs/heads/master", "refs/remotes/origin/main", "refs/remotes/origin/master");
+  for (const ref of refs) {
+    const oid = await resolveCommitAsync(cwd, ref); // GUARD:orb79-base-order
+    if (oid === null) continue;
+    const mb = await tryGitAsync(cwd, ["merge-base", oid, head]);
+    if (mb.status === 0 && one(mb.stdout) !== "") return one(mb.stdout);
+  }
+  return null;
+}

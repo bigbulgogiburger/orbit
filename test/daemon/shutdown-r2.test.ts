@@ -30,7 +30,7 @@ async function until(pred: () => boolean, ms = 15_000) {
   while (!pred()) { if (Date.now() >= end) throw new Error("재현 조건 대기 초과"); await delay(10); }
 }
 
-function delegateWorld(d: Daemon) {
+async function delegateWorld(d: Daemon) {
   createBudget(d.app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
   const { dir } = initRepo(projectFiles(tapScript({ pass: 3 }), undefined, { "README.md": "# fixture\n" }));
   const project = addRepo(d.app, { repoDir: dir, actor: "test" });
@@ -38,7 +38,7 @@ function delegateWorld(d: Daemon) {
   saveBrain(d.app, { name: "r2-slow", kind: "fake", permission: "workspace-write", timeoutSec: 10, inactivitySec: 10, options: { scenario: "slow", delayMs: 6500 } }, "test");
   const agent = createAgent(d.app, { name: "r2-agent", projectId: project.id, role: "lead", brain: "r2-slow" }, "test");
   const work = createWork(d.app, { projectId: project.id, title: "종료 시험", assigneeAgentId: agent.id }, `person:${owner.id}`);
-  const started = beginDelegate(d.app, { workItemId: work.id, actor: `person:${owner.id}`, trigger: "human" });
+  const started = (await beginDelegate(d.app, { workItemId: work.id, actor: `person:${owner.id}`, trigger: "human" }));
   return { work, started };
 }
 
@@ -94,7 +94,7 @@ test("r1 재현: 6.5초짜리 위임은 종료 신호로 DB의 run·일감·chec
   const d = await startDaemon({ home: tmp("orbit-r2-delegate-"), port: 0, env: {}, log: () => {} });
   let first: Started | undefined;
   try {
-    const w = delegateWorld(d);
+    const w = (await delegateWorld(d));
     first = w.started;
     assert.equal(first.status, "running");
     await until(() => getRun(d.app, first!.runId).refs.stage === "brain");

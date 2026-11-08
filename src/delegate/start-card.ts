@@ -180,7 +180,10 @@ registerWorker("delegate", async (app, r) => {
     const w = getWork(app, r.workItemId);
     const src = autoStartSource(app, w);
     if (agent.autoStart && src.ok) {
-      const s = beginDelegate(app, { workItemId: w.id, agentId: agent.id, actor: `agent:${agent.id}`, reason: r.reason, trigger: "auto", wakeId: r.wakeId, seenVersion: r.workVersion });
+      const s = (await beginDelegate(app, { workItemId: w.id, agentId: agent.id, actor: `agent:${agent.id}`, reason: r.reason, trigger: "auto", wakeId: r.wakeId, seenVersion: r.workVersion, beforeStart: () => {
+        const current = autoStartSource(app, getWork(app, w.id));
+        if (!current.ok) throw new OrbitError("HOLD", current.why);
+      } }));
       return { runId: s.runId, outcome: s.status === "running" ? "started" : "held", ...(s.hold === null ? {} : { hold: s.hold }) };
     }
     // 카드를 낸 것은 막힘(hold)이 아니라 사람의 결정을 기다리는 정상 경로다 — 하트비트가 "진척 없음"으로 세지 않게 hold 를 붙이지 않는다.
@@ -256,7 +259,7 @@ export function recoverStaleClaims(app: App): { restarted: string[]; recorded: s
  * 적용된 착수 카드의 줄을 집어 시작한다(틱 작업). 줄마다 먼저 "집음"을 찍고(한 번만), 그다음 시작한다 — 다른 틱·프로세스가 같은 줄을 다시 시작하지 않는다.
  * 사람이 이 일감·이 에이전트를 승인했으므로 trigger human 이다. base 는 카드 스냅샷 그대로.
  */
-export function startQueued(app: App): { started: string[]; skipped: { approvalId: string; reason: string }[]; waiting: string[] } {
+export async function startQueued(app: App): Promise<{ started: string[]; skipped: { approvalId: string; reason: string }[]; waiting: string[] }> {
   ensureDelegate(app);
   ensureApprovals(app);
   ensureRuns(app);
@@ -333,7 +336,12 @@ export function startQueued(app: App): { started: string[]; skipped: { approvalI
     }
     try {
       // seenVersion: 카드가 묶은 일감 version 과 다르면 run 자리 잡기 덩어리 안에서도 거절된다.
-      const s = beginDelegate(app, { workItemId: p.workItemId, agentId: p.agentId, actor: `person:${a.answeredBy}`, reason: `착수 카드 ${a.id} 적용`, trigger: "human", baseCommit: p.baseCommit, repoRoot: p.repoRoot, approvalId: a.id, seenVersion: p.workVersion });
+      const s = (await beginDelegate(app, { workItemId: p.workItemId, agentId: p.agentId, actor: `person:${a.answeredBy}`, reason: `착수 카드 ${a.id} 적용`, trigger: "human", baseCommit: p.baseCommit, repoRoot: p.repoRoot, approvalId: a.id, seenVersion: p.workVersion, beforeStart: () => {
+        const current = getApproval(app, a.id);
+        if (current.status !== "applied" || current.answer !== "approve" || current.answeredBy === null || !stillApprover(app, current.answeredBy, current.projectId)) throw new OrbitError("HOLD", "착수 준비 중 승인 효력 또는 결정 권한이 바뀌었다");
+        const reason = startStaleReason(app, current.payload, { checkBase: false });
+        if (reason !== null) throw new OrbitError("HOLD", `낡음: ${reason}`);
+      } }));
       record(s.status === "running" ? "시작함" : `보류: ${s.hold ?? ""}`, s.runId);
       out.started.push(s.runId);
     } catch (e) {
@@ -343,6 +351,6 @@ export function startQueued(app: App): { started: string[]; skipped: { approvalI
   return out;
 }
 
-registerTickTask(DELEGATE_START, (app) => {
-  startQueued(app);
+registerTickTask(DELEGATE_START, async (app) => {
+  (await startQueued(app));
 });

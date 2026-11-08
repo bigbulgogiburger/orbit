@@ -14,7 +14,7 @@ import { all, one, run, tx } from "../core/db.ts";
 import { OrbitError, idOf } from "../core/errors.ts";
 import { type HeadRef, registerExternalHead } from "../core/hooks.ts";
 import { type Project, getProject } from "../org/projects.ts";
-import { type GitResult, sha256, tryGit } from "../runner/git.ts";
+import { type GitResult, sha256, tryGitAsync as tryGit } from "../runner/git.ts";
 import { findGh, ghEnv, runGh } from "./github.ts";
 import { githubRequest } from "./github-rest.ts";
 import { request } from "./gitlab.ts";
@@ -317,10 +317,10 @@ export const noLazyFetch: { supported: boolean | null } = { supported: null };
  * 부분 복제(promisor 원격이 있는 저장소)인가 — 그런 저장소의 git 은 없는 객체를 원격에서 알아서 받아 온다.
  * 참 값(true·yes·on·1·값 없음)은 git 이 직접 읽게 하고(--bool), 설정을 못 읽으면 부분 복제로 본다(닫힘).
  */
-function isPartial(dir: string): boolean {
-  const ext = tryGit(dir, ["config", "--get-regexp", "^extensions\\.partialclone$"]);
+async function isPartial(dir: string): Promise<boolean> {
+  const ext = (await tryGit(dir, ["config", "--get-regexp", "^extensions\\.partialclone$"]));
   if (ext.status !== 1) return true; // 0 = 있음, 1 = 없음, 그 밖 = 모름
-  const pro = tryGit(dir, ["config", "--bool", "--get-regexp", "^remote\\..*\\.promisor$"]);
+  const pro = (await tryGit(dir, ["config", "--bool", "--get-regexp", "^remote\\..*\\.promisor$"]));
   if (pro.status === 1) return false;
   return pro.status !== 0 || pro.stdout.split(/\r?\n/).some((l) => /\strue$/i.test(l.trim()));
 }
@@ -330,17 +330,17 @@ function isPartial(dir: string): boolean {
  * `--no-lazy-fetch` 를 아는 git 이면 늘 붙이고(부분 복제 설정을 어떻게 적었든), 모르는 옛 git 은 부분 복제가 아닐 때만 그대로 묻는다.
  * 옛 git 의 부분 복제는 받아 오지 않고는 객체가 있는지 알 수 없다 — 묻지 않고 verifiable false("모름" → 묶지 않고 바깥 코드 쪽으로 닫힘, Codex r2).
  */
-type LocalGit = { run: (args: string[]) => GitResult; verifiable: boolean };
-function localGit(dir: string): LocalGit {
-  if (noLazyFetch.supported === null) noLazyFetch.supported = tryGit(dir, ["--no-lazy-fetch", "version"]).status === 0;
-  if (noLazyFetch.supported) return { run: (args) => tryGit(dir, ["--no-lazy-fetch", ...args]), verifiable: true };
-  if (isPartial(dir)) return { run: () => ({ status: null, stdout: "", stderr: "부분 복제라 받아 오지 않고는 확인할 수 없다" }), verifiable: false };
-  return { run: (args) => tryGit(dir, args), verifiable: true };
+type LocalGit = { run: (args: string[]) => Promise<GitResult>; verifiable: boolean };
+async function localGit(dir: string): Promise<LocalGit> {
+  if (noLazyFetch.supported === null) noLazyFetch.supported = (await tryGit(dir, ["--no-lazy-fetch", "version"])).status === 0;
+  if (noLazyFetch.supported) return { run: async (args) => (await tryGit(dir, ["--no-lazy-fetch", ...args])), verifiable: true };
+  if (await isPartial(dir)) return { run: async () => ({ status: null, stdout: "", stderr: "부분 복제라 받아 오지 않고는 확인할 수 없다" }), verifiable: false };
+  return { run: async (args) => (await tryGit(dir, args)), verifiable: true };
 }
 /** 이 커밋이 이 PC 의 그 저장소에 있는가 — yes · no · unknown(옛 git 의 부분 복제). */
-const hasCommit = (g: LocalGit, oid: string): "yes" | "no" | "unknown" => (!g.verifiable ? "unknown" : g.run(["cat-file", "-e", `${oid}^{commit}`]).status === 0 ? "yes" : "no");
-const treeIn = (g: LocalGit, oid: string): string | null => {
-  const r = g.run(["rev-parse", "--verify", "--quiet", `${oid}^{tree}`]);
+const hasCommit = async (g: LocalGit, oid: string): Promise<"yes" | "no" | "unknown"> => (!g.verifiable ? "unknown" : (await g.run(["cat-file", "-e", `${oid}^{commit}`])).status === 0 ? "yes" : "no");
+const treeIn = async (g: LocalGit, oid: string): Promise<string | null> => {
+  const r = await g.run(["rev-parse", "--verify", "--quiet", `${oid}^{tree}`]);
   return r.status === 0 ? oidOf(r.stdout.trim()) : null;
 };
 const OLD_GIT_PARTIAL = "부분 복제(partial clone) 저장소인데 이 PC 의 git 이 --no-lazy-fetch 를 몰라, 받아 오지 않고는 그 커밋이 있는지 확인할 수 없다 — git 을 새로 올리세요";
@@ -377,8 +377,8 @@ export function remoteParts(url: string): { host: string; path: string } | null 
  * 호스트까지 같아야 한다 — 경로 끝만 같은 남의 서버(https://다른호스트/o/n.git)를 그 저장소로 치지 않는다(머지 확인·안내 명령이 그 원격을 믿는다, Codex r2).
  * 주소는 git 이 실제로 쓰는 것(`git remote get-url --all` — insteadOf 를 펼친 것)을 보고, 그 원격의 주소가 모두 맞아야 한다(Codex r3).
  */
-function remoteFor(dir: string, t: Tracker): string | null {
-  const r = tryGit(dir, ["remote"]);
+async function remoteFor(dir: string, t: Tracker): Promise<string | null> {
+  const r = (await tryGit(dir, ["remote"]));
   if (r.status !== 0) return null;
   let host: string;
   let wants: string[];
@@ -400,7 +400,7 @@ function remoteFor(dir: string, t: Tracker): string | null {
   }
   for (const name of r.stdout.split(/\r?\n/).map((x) => x.trim())) {
     if (!/^[A-Za-z0-9._-]{1,60}$/.test(name) || name.startsWith("-")) continue;
-    const u = tryGit(dir, ["remote", "get-url", "--all", name]);
+    const u = (await tryGit(dir, ["remote", "get-url", "--all", name]));
     const urls = u.status === 0 ? u.stdout.split(/\r?\n/).map((x) => x.trim()).filter((x) => x !== "") : [];
     if (urls.length === 0) continue;
     if (
@@ -421,52 +421,54 @@ function remoteFor(dir: string, t: Tracker): string | null {
 type Binding = { bound: HostChange["bound"]; unbound: string | null; fetchHint: string | null; identity: RepoIdentity; local: { repoRoot: string | null; headTree: string } | null; note: string | null };
 
 /** base 가지 후보(원격 추적 가지 → 같은 이름의 로컬 가지) — 설정만 읽는다. */
-const baseRefsOf = (dir: string, t: Tracker, baseRef: string): string[] => {
-  const remote = remoteFor(dir, t);
+const baseRefsOf = async (dir: string, t: Tracker, baseRef: string): Promise<string[]> => {
+  const remote = (await remoteFor(dir, t));
   return [...(remote === null ? [] : [`refs/remotes/${remote}/${baseRef}`]), `refs/heads/${baseRef}`];
 };
 
 /** 이 PC 에 이미 있는 base 가지 — 받아 오지 않는다. */
-function localBaseRef(g: LocalGit, dir: string, t: Tracker, baseRef: string): { ref: string; oid: string } | null {
-  for (const ref of baseRefsOf(dir, t, baseRef)) {
-    const r = g.run(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
+async function localBaseRef(g: LocalGit, dir: string, t: Tracker, baseRef: string): Promise<{ ref: string; oid: string } | null> {
+  for (const ref of (await baseRefsOf(dir, t, baseRef))) {
+    const r = await g.run(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
     const oid = r.status === 0 ? oidOf(r.stdout.trim()) : null;
     if (oid !== null) return { ref, oid };
   }
   return null;
 }
 
-function bindLocal(app: App, projectId: string, t: Tracker, n: number, meta: Meta): Binding {
+async function bindLocal(app: App, projectId: string, t: Tracker, n: number, meta: Meta): Promise<Binding> {
   const p = getProject(app, projectId);
   if (p.repos.length === 0) throw new OrbitError("BAD_INPUT", "이 프로젝트에 붙은 저장소가 없다 — 먼저 저장소를 붙이세요");
   const first = p.repos[0] as (typeof p.repos)[number];
   const idOfRepo = (r: (typeof p.repos)[number]): RepoIdentity => ({ rootCommit: r.rootCommit, localName: r.name, hostUrl: null });
-  const hintFor = (dir: string): string => {
-    const remote = remoteFor(dir, t) ?? "<원격 이름>";
+  const hintFor = async (dir: string): Promise<string> => {
+    const remote = (await remoteFor(dir, t)) ?? "<원격 이름>";
     const ref = t.kind === "github" ? `pull/${n}/head` : `merge-requests/${n}/head`;
     return `git fetch ${remote} ${ref}${meta.baseRef === null ? "" : ` ${meta.baseRef}`}`;
   };
   const none = { bound: null, local: null, note: null } as const;
   if (meta.head === null) return { ...none, unbound: "호스트가 head 커밋을 알려 주지 않았다", fetchHint: null, identity: idOfRepo(first) };
   const head = meta.head;
-  const seen = p.repos.map((r) => {
-    const g = localGit(r.path);
-    return { r, g, has: hasCommit(g, head) };
-  });
+  const seen: { r: (typeof p.repos)[number]; g: LocalGit; has: "yes" | "no" | "unknown" }[] = [];
+  for (const r of p.repos) {
+    const g = await localGit(r.path);
+    seen.push({ r, g, has: await hasCommit(g, head) });
+  }
   const holders = seen.filter((x) => x.has === "yes");
   const top = holders[0];
   // 옛 git 의 부분 복제 저장소가 있으면 그 저장소에 head 가 있는지 모른다 — 묶지 않고, 아는 tree 가 있으면 그 프로젝트의 어느 저장소든 바깥으로(repoRoot null).
   if (seen.some((x) => x.has === "unknown")) {
-    const tree = top === undefined ? null : treeIn(top.g, head);
+    const tree = top === undefined ? null : (await treeIn(top.g, head));
     return { bound: null, local: tree === null ? null : { repoRoot: null, headTree: tree }, note: null, unbound: OLD_GIT_PARTIAL, fetchHint: null, identity: idOfRepo(top?.r ?? first) };
   }
-  if (top === undefined) return { ...none, unbound: `head 커밋 ${head.slice(0, 12)} 이 이 PC 의 프로젝트 저장소에 없다 — Orbit 은 받아 오지 않는다(직접 받으세요)`, fetchHint: hintFor(first.path), identity: idOfRepo(first) };
+  if (top === undefined) return { ...none, unbound: `head 커밋 ${head.slice(0, 12)} 이 이 PC 의 프로젝트 저장소에 없다 — Orbit 은 받아 오지 않는다(직접 받으세요)`, fetchHint: (await hintFor(first.path)), identity: idOfRepo(first) };
   // 같은 커밋은 어느 저장소에서든 같은 tree 다(내용 주소). 이름표(첫 커밋)가 다른 저장소 여럿에 있으면 어느 저장소의 변경인지 모른다 —
   // 바깥 코드 판별은 그 프로젝트의 어느 저장소에서든 걸리게 하고(repoRoot null), 묶기는 그 호스트 저장소를 원격으로 둔 이름표가 하나일 때만 한다.
-  const headTree = treeIn(top.g, head);
+  const headTree = (await treeIn(top.g, head));
   if (headTree === null) return { ...none, unbound: `head 커밋 ${head.slice(0, 12)} 의 tree 를 읽지 못했다`, fetchHint: null, identity: idOfRepo(top.r) };
   const roots = [...new Set(holders.map((x) => x.r.rootCommit))];
-  const tracked = holders.filter((x) => remoteFor(x.r.path, t) !== null);
+  const tracked: typeof holders = [];
+  for (const x of holders) if (await remoteFor(x.r.path, t) !== null) tracked.push(x);
   const local = { repoRoot: roots.length === 1 ? (roots[0] as string) : null, headTree };
   const pick = roots.length === 1 ? (tracked[0] ?? top) : new Set(tracked.map((x) => x.r.rootCommit)).size === 1 ? tracked[0] : undefined;
   if (pick === undefined)
@@ -481,19 +483,19 @@ function bindLocal(app: App, projectId: string, t: Tracker, n: number, meta: Met
   let note: string | null = null;
   let baseFrom: "host" | "local" = "host";
   if (meta.hostBase !== null) {
-    if (hasCommit(g, meta.hostBase) !== "yes")
-      return { bound: null, local, note: null, unbound: `호스트가 알려 준 base 쪽 커밋 ${meta.hostBase.slice(0, 12)} 이 이 PC 저장소에 없다 — 이 PC 의 가지로 대신하면 범위가 틀어질 수 있어 묶지 않는다(직접 받으세요)`, fetchHint: hintFor(holder.path), identity };
+    if ((await hasCommit(g, meta.hostBase)) !== "yes")
+      return { bound: null, local, note: null, unbound: `호스트가 알려 준 base 쪽 커밋 ${meta.hostBase.slice(0, 12)} 이 이 PC 저장소에 없다 — 이 PC 의 가지로 대신하면 범위가 틀어질 수 있어 묶지 않는다(직접 받으세요)`, fetchHint: (await hintFor(holder.path)), identity };
     from = meta.hostBase;
   } else if (meta.baseRef !== null) {
-    const lb = localBaseRef(g, holder.path, t, meta.baseRef);
+    const lb = (await localBaseRef(g, holder.path, t, meta.baseRef));
     if (lb !== null) {
       from = lb.oid;
       baseFrom = "local";
       note = `base 는 호스트가 알려 주지 않아 이 PC 의 ${lb.ref} 로 구했다 — 그 가지가 오래됐으면 호스트의 범위와 다르다`;
     }
   }
-  if (from === null) return { bound: null, local, note: null, unbound: "호스트가 base 커밋을 알려 주지 않았고 이 PC 에 base 가지도 없다", fetchHint: hintFor(holder.path), identity };
-  const mb = g.run(["merge-base", from, head]);
+  if (from === null) return { bound: null, local, note: null, unbound: "호스트가 base 커밋을 알려 주지 않았고 이 PC 에 base 가지도 없다", fetchHint: (await hintFor(holder.path)), identity };
+  const mb = await g.run(["merge-base", from, head]);
   const base = mb.status === 0 ? oidOf(mb.stdout.trim()) : null;
   if (base === null) return { bound: null, local, note, unbound: "base 와 head 의 갈라진 점(merge-base)을 찾지 못했다", fetchHint: null, identity };
   return { bound: { repoRoot: holder.rootCommit, repoName: holder.name, base, headTree, baseFrom }, local, note, unbound: null, fetchHint: null, identity };
@@ -596,7 +598,7 @@ async function readAndStore(app: App, t: Tracker, n: number, actor: string, prev
       message: mask(read.message).slice(0, 500),
     };
   } else {
-    const b = bindLocal(app, t.projectId, t, n, read.meta);
+    const b = (await bindLocal(app, t.projectId, t, n, read.meta));
     const head = read.meta.head;
     local = b.local;
     data = {
@@ -676,15 +678,15 @@ export type HeadMatch = { change: HostChange; current: boolean };
 
 /** 이 저장소(이름표 = 첫 커밋)의 이 head(커밋 또는 같은 tree)를 가진 바깥 변경 전부 — 지금 head 든 밀려난 옛 head 든, 머지됐든 아니든. */
 /** tree 를 모르는 본 head 가 이 저장소에서 그 tree 인가 — 없으면 아니다, 있는지 모르거나 tree 를 못 읽으면 그렇다고 본다(닫힘). */
-function treeMatches(g: LocalGit, oid: string, tree: string): boolean {
-  const has = hasCommit(g, oid);
+async function treeMatches(g: LocalGit, oid: string, tree: string): Promise<boolean> {
+  const has = (await hasCommit(g, oid));
   if (has === "no") return false;
   if (has === "unknown") return true;
-  const t = treeIn(g, oid);
+  const t = (await treeIn(g, oid));
   return t === null || t === tree;
 }
 
-export function hostChangesOfHead(app: App, head: HeadRef): HeadMatch[] {
+export async function hostChangesOfHead(app: App, head: HeadRef): Promise<HeadMatch[]> {
   ensureTracker(app);
   // tree 를 모르는 줄(받을 때 이 PC 에 없던 head)도 함께 읽는다 — 그 사이 사용자가 받아 왔으면 아래에서 이 PC 의 tree 로 맞춰 본다.
   const rows = all<{ change_id: string; head: string; head_tree: string | null; repo_root: string | null }>(
@@ -708,7 +710,12 @@ export function hostChangesOfHead(app: App, head: HeadRef): HeadMatch[] {
     if (r.repo_root !== head.repoRoot && same.length === 0) continue;
     // 커밋도 tree 도 같지 않으면: tree 를 모르는 줄만, 그 head 가 지금 이 저장소에 있으면 이 PC 에서 tree 를 구해 맞춰 본다(같은 tree 의 다른 커밋도 바깥 코드다).
     // 있는지 모르거나(옛 git 의 부분 복제) 있는데 tree 를 못 읽으면 바깥으로 본다(닫힘, Codex r2).
-    if (r.head !== head.commit && r.head_tree !== head.tree && (r.head_tree !== null || !same.some((x) => treeMatches(localGit(x.path), r.head, head.tree)))) continue;
+    if (r.head !== head.commit && r.head_tree !== head.tree) {
+      if (r.head_tree !== null) continue;
+      let matchesTree = false;
+      for (const x of same) if (await treeMatches(await localGit(x.path), r.head, head.tree)) { matchesTree = true; break; }
+      if (!matchesTree) continue;
+    }
     out.set(hc.id, { change: hc, current: (out.get(hc.id)?.current ?? false) || r.head === hc.head });
   }
   return [...out.values()];
@@ -718,7 +725,7 @@ export function hostChangesOfHead(app: App, head: HeadRef): HeadMatch[] {
  * 그 head 커밋이 이 PC 의 base 가지(원격 추적 가지·같은 이름의 로컬 가지)에 이미 들어 있는가 — 호스트가 "머지됨" 이라고만 해서는 이 PC 코드로 치지 않는다.
  * 받아 오지 않는다. base 가지 이름·트래커·저장소를 모르면 아니라고 본다(바깥 코드로 남는 쪽으로 닫힘).
  */
-function integrated(app: App, hc: HostChange, head: HeadRef): boolean {
+async function integrated(app: App, hc: HostChange, head: HeadRef): Promise<boolean> {
   if (hc.baseRef === null) return false;
   let t: Tracker;
   try {
@@ -727,12 +734,14 @@ function integrated(app: App, hc: HostChange, head: HeadRef): boolean {
     return false;
   }
   const baseRef = hc.baseRef;
-  return getProject(app, hc.projectId)
-    .repos.filter((x) => x.rootCommit === head.repoRoot)
-    .some((x) => {
-      const g = localGit(x.path);
-      return g.verifiable && baseRefsOf(x.path, t, baseRef).some((ref) => g.run(["merge-base", "--is-ancestor", head.commit, ref]).status === 0);
-    });
+  for (const x of getProject(app, hc.projectId).repos.filter((x) => x.rootCommit === head.repoRoot)) {
+    const g = await localGit(x.path);
+    if (!g.verifiable) continue;
+    for (const ref of await baseRefsOf(x.path, t, baseRef)) {
+      if ((await g.run(["merge-base", "--is-ancestor", head.commit, ref])).status === 0) return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -740,15 +749,18 @@ function integrated(app: App, hc: HostChange, head: HeadRef): boolean {
  * 이미 들어 있는 것만 뺀다(그 저장소 코드가 됐다 — 머지·스쿼시 뒤 받아 온 기본 가지가 같은 tree 여도 자동 검사가 막히지 않게).
  * 그 가지에 없는 커밋(PR 가지 그대로)과 밀려난 옛 head 는 그대로 바깥이다.
  */
-export function externalOfMatches(app: App, head: HeadRef, matches: readonly HeadMatch[]): HostChange | null {
-  return matches.find((m) => !(m.current && m.change.state === "merged" && integrated(app, m.change, head)))?.change ?? null;
+export async function externalOfMatches(app: App, head: HeadRef, matches: readonly HeadMatch[]): Promise<HostChange | null> {
+  for (const m of matches) {
+    if (!(m.current && m.change.state === "merged" && await integrated(app, m.change, head))) return m.change;
+  }
+  return null;
 }
 
-export function hostChangeOfHead(app: App, head: HeadRef): HostChange | null {
-  return externalOfMatches(app, head, hostChangesOfHead(app, head));
+export async function hostChangeOfHead(app: App, head: HeadRef): Promise<HostChange | null> {
+  return (await externalOfMatches(app, head, (await hostChangesOfHead(app, head))));
 }
 
-registerExternalHead((app, head) => {
-  const hc = hostChangeOfHead(app, head);
+registerExternalHead(async (app, head) => {
+  const hc = (await hostChangeOfHead(app, head));
   return hc === null ? null : { id: hc.id, display: hc.display };
 });

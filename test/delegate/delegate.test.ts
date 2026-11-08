@@ -118,7 +118,7 @@ test("reject: 위임 흐름의 정리(#64 Codex r2) — 두뇌가 작업공간 �
   w.app.db.prepare("UPDATE agents SET brain = ? WHERE id = ?").run(fakeBrain(w.app, "fake-slow", "slow", { delayMs: 2500 }), w.agent.id);
   const outside = tmp("orbit-dlg-outside2-");
   writeFileSync(join(outside, "KEEP.txt"), "지켜야 하는 파일\n");
-  const st = beginDelegate(w.app, human(w.work.id));
+  const st = (await beginDelegate(w.app, human(w.work.id)));
   const wt = join(w.home, "worktrees", st.runId);
   await waitFor(() => existsSync(join(wt, ".git")), 15_000, "후보 작업공간");
   symlinkSync(outside, join(wt, "link-out"), "junction");
@@ -225,7 +225,7 @@ test("reject: 입장 검사가 막으면 run 은 보류(이유 기록)이고 일
   const w = world();
   gate.block = (r) => r.kind === "delegate";
   try {
-    const s = beginDelegate(w.app, human(w.work.id));
+    const s = (await beginDelegate(w.app, human(w.work.id)));
     assert.equal(s.status, "held");
     assert.match(String(s.hold), /TEST_GATE/);
     const out = await s.done;
@@ -248,7 +248,7 @@ test("reject: 이미 체크아웃된 일감은 거절하고 run 을 남기지 �
   const other = startRun(w.app, { kind: "manual", projectId: w.project.id });
   assert.ok(checkoutWork(w.app, w.work.id, other.id, w.agent.id) !== null);
   const before = listRuns(w.app).length;
-  assert.throws(() => beginDelegate(w.app, human(w.work.id)), (e: unknown) => e instanceof OrbitError && e.code === "CONFLICT");
+  await assert.rejects(async () => (await beginDelegate(w.app, human(w.work.id))), (e: unknown) => e instanceof OrbitError && e.code === "CONFLICT");
   assert.equal(listRuns(w.app).length, before, "거절된 위임이 run 을 남겼다");
 
   const w2 = world();
@@ -265,7 +265,7 @@ test("reject: 이미 체크아웃된 일감은 거절하고 run 을 남기지 �
 test("중단: 두뇌가 도는 중에 멈추면 자식이 멈춘 것을 확인하고 run 은 취소, 일감은 할 일 · 이 프로세스 밖 run 은 멈출 수 없다", async () => {
   const w = world();
   w.app.db.prepare("UPDATE agents SET brain = ? WHERE id = ?").run(fakeBrain(w.app, "fake-hang", "hang"), w.agent.id);
-  const s = beginDelegate(w.app, human(w.work.id));
+  const s = (await beginDelegate(w.app, human(w.work.id)));
   assert.equal(s.status, "running");
   await waitFor(() => runOf(w.app, s.runId).refs.stage === "brain", 20_000, "두뇌 단계");
   const c = await cancelDelegate(w.app, s.runId, "person:test");

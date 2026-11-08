@@ -5,7 +5,7 @@
 import { judgeEvidence } from "../contract/judge.ts";
 import type { CheckReceipt, Current, HoldReason } from "../contract/types.ts";
 import type { App } from "../core/app.ts";
-import { resolveCommit, treeOf } from "../runner/git.ts";
+import { resolveCommitAsync as resolveCommit, treeOfAsync as treeOf } from "../runner/git.ts";
 import { type HeadMatch, type HostChange, externalOfMatches, hostChangesOfHead } from "../tracker/hostchange.ts";
 import { type CardState } from "./gitcards.ts";
 import { cardStateOff } from "./offload.ts";
@@ -120,13 +120,13 @@ export async function provenanceOf(app: App, path: string, repoRoot: string, hea
     baseCommit = cs.base;
   } else {
     // 카드 판을 못 만들었어도(정책을 못 읽음 등) 호스트 보고는 보인다 — head 만 이 PC 에서 읽는다.
-    const c = resolveCommit(path, head ?? "HEAD");
+    const c = (await resolveCommit(path, head ?? "HEAD"));
     if (c === null) return { ...empty, reason: cs.reason ?? `head 를 찾지 못했다: ${head ?? "HEAD"}` };
     headCommit = c;
-    tree = treeOf(path, c);
+    tree = (await treeOf(path, c));
   }
-  const matches: HeadMatch[] = hostChangesOfHead(app, { repoRoot, commit: headCommit, tree });
-  const ext = externalOfMatches(app, { repoRoot, commit: headCommit, tree }, matches);
+  const matches: HeadMatch[] = (await hostChangesOfHead(app, { repoRoot, commit: headCommit, tree }));
+  const ext = (await externalOfMatches(app, { repoRoot, commit: headCommit, tree }, matches));
   const current = (fp: string): Current => ({
     repo: { rootCommit: "", localName: "", hostUrl: null }, // 보고마다 그 보고의 이름표로 바꿔 판정한다(evidenceViews)
     baseCommit: baseCommit ?? "unknown",

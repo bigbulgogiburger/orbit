@@ -140,7 +140,7 @@ test("r2 재현: A가 만든 worker의 B 복구는 제출한 B의 ALS 문맥과 
   assert.notEqual(a.home, b.home);
   const { dir } = initRepo({ "README.md": "# r3\n" });
   approveRepo({ home: b.home, repoDir: dir, now: b.now() });
-  const expected = readContext({ repoDir: dir, home: b.home });
+  const expected = (await readContext({ repoDir: dir, home: b.home }));
   assert.equal(expected.ok, true);
   const caller = new AsyncLocalStorage<string>();
   await caller.run("A", () => runForApp(a, () => readContextOff(a, { repoDir: dir, home: a.home })));

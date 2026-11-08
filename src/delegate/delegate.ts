@@ -21,7 +21,7 @@ import { getProject } from "../org/projects.ts";
 import { type Run, type RunRefs, type RunStatus, endRun, getRun, startRun, touchRun } from "../org/runs.ts";
 import { type WorkItem, type WorkStatus, checkoutWork, finishCheckout, getWork } from "../org/work.ts";
 import { runCheck } from "../runner/check.ts";
-import { commonDir, resolveCommit, treeOf, tryGitAsync } from "../runner/git.ts";
+import { commonDir, resolveCommit, resolveCommitAsync, treeOf, treeOfAsync, tryGit as tryGitSync, tryGitAsync } from "../runner/git.ts";
 import { reviewRunInfo, runReview } from "../runner/review.ts";
 import { type ReviewSpend, UNKNOWN_SPEND, addReviewSpend } from "../runner/review-output.ts";
 import { saveLog, storeFor } from "../runner/store.ts";
@@ -145,6 +145,8 @@ export type DelegateInput = {
   approvalId?: string | null;
   /** 자동 집기가 시작한 run의 종료를 돌려줄 wake(core/hooks의 일꾼 요청). */
   wakeId?: string;
+  /** 비동기 사전 확인 뒤, 동기 입장 tx 안에서 시작 권한·착수 카드 효력을 다시 확인한다. */
+  beforeStart?: () => void;
 };
 
 export type DelegateOutcome = { runId: string; status: RunStatus; outcome: string; hold: string | null; workStatus: WorkStatus | null; refs: RunRefs };
@@ -184,7 +186,7 @@ function tell(app: App, w: WorkItem, runId: string, severity: "info" | "warn", t
  * 입장 검사에 막히면 일감은 할 일(todo)로 남고 run 은 보류(held)로 이유와 함께 닫힌다.
  * 일감이 할 일이 아니거나 이미 누가 집었으면 던진다(CONFLICT) — run 을 남기지 않는다.
  */
-export function beginDelegate(app: App, i: DelegateInput): Started {
+export async function beginDelegate(app: App, i: DelegateInput): Promise<Started> {
   if (shuttingDown(app)) throw new OrbitError("HOLD", "데몬이 종료 중이라 새 위임을 시작하지 않는다");
   ensureDelegate(app);
   if (i.trigger !== "human" && i.trigger !== "auto") throw new OrbitError("BAD_INPUT", `모르는 시작 주체다: ${String(i.trigger)}`);
@@ -195,16 +197,20 @@ export function beginDelegate(app: App, i: DelegateInput): Started {
   if (w0.status !== "todo" || w0.checkoutRunId !== null) throw new OrbitError("CONFLICT", `할 일(todo)이 아니거나 이미 집혔다(${w0.status})`);
   const repo = repoFor(app, w0.projectId, i.repoRoot);
   const base = i.baseCommit ?? baseOf(repo);
-  if (resolveCommit(repo.path, base) !== base) throw new OrbitError("HOLD", "base 커밋을 저장소에서 찾지 못했다");
+  if (await resolveCommitAsync(repo.path, base) !== base) throw new OrbitError("HOLD", "base 커밋을 저장소에서 찾지 못했다");
   // 사람이 받은 바깥 변경(PR·MR, ORB-5)의 코드 위에서는 위임하지 않는다 — 두뇌가 그 코드를 작업공간에서 돌릴 수 있고, 후보 검사도 그 코드를 돌린다.
-  const ext = externalHeadOf(app, { repoRoot: repo.root, commit: base, tree: treeOf(repo.path, base) });
+  const ext = await externalHeadOf(app, { repoRoot: repo.root, commit: base, tree: await treeOfAsync(repo.path, base) }); // GUARD:orb79-external-await
   if (ext !== null) throw new OrbitError("HOLD", `base 가 바깥 변경 ${ext.display} 의 코드다 — 위임은 바깥 코드 위에서 돌지 않는다(머지됐으면 그 바깥 변경을 '다시 읽기' 하세요)`);
   const branch = `orbit/${w0.id}`;
   // 착수 카드로 시작한 위임인가 — 카드 id 하나가 원천이다(검사 직전 무인 실행 조건을 본다, ORB-145).
   const startCard = typeof i.approvalId === "string" && i.approvalId !== "";
   const started = tx(app.db, (): { run: Run; hold: string | null } => {
+    if (shuttingDown(app)) throw new OrbitError("HOLD", "데몬이 종료 중이라 새 위임을 시작하지 않는다"); // GUARD:orb79-final-admit
+    const currentRepo = repoFor(app, w0.projectId, i.repoRoot);
+    if (currentRepo.root !== repo.root || currentRepo.path !== repo.path) throw new OrbitError("CONFLICT", "그 사이 위임 저장소 연결이 바뀌었다 — 다시 맡기세요");
     const w = getWork(app, w0.id);
     if (w.status !== "todo" || w.checkoutRunId !== null) throw new OrbitError("CONFLICT", `할 일(todo)이 아니거나 이미 집혔다(${w.status})`);
+    i.beforeStart?.();
     const adm = admit(app, { kind: "delegate", trigger: i.trigger, stage: "start", startCard, agentId: agent.id, projectId: w.projectId, workItemId: w.id, brain: agent.brain });
     // 덩어리 밖에서 정한 것(본 version·담당·두뇌·저장소)이 덩어리 안에서도 그대로인지 — 그 사이 다른 프로세스·입장 검사가 고쳤으면
     // 본 것과 다른 일을 맡기지 않는다(거절, run 을 남기지 않는다).
@@ -245,7 +251,7 @@ export function beginDelegate(app: App, i: DelegateInput): Started {
 
 /** 시작하고 끝까지 기다린다(CLI·시험용). */
 export async function delegate(app: App, i: DelegateInput): Promise<DelegateOutcome> {
-  return beginDelegate(app, i).done;
+  return (await beginDelegate(app, i)).done;
 }
 
 /**
@@ -280,7 +286,7 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
   // 이 run 안에서 부른 리뷰 에이전트의 사용량 — 위임 run 의 원장 줄에 두뇌 사용량과 함께 센다(모르면 전체가 모름).
   let rvSpend: ReviewSpend | null = null;
   let wt: string | null = null;
-  let added = false;
+  let cleanupNeeded = false;
   let checkHold: { code: string; reason: string } | undefined;
   const noHooks = mkdtempSync(join(tmpdir(), "orbit-nohooks-"));
   const hooks = [`core.hooksPath=${noHooks}`];
@@ -337,10 +343,10 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     // 자리는 저장소 밖 Orbit 홈 아래다(#41) — .git 안에 두면 두뇌(Claude Code)가 그 아래를 민감한 경로로 보고 쓰기를 거절한다(2026-10-15 실측, 후보가 늘 "바뀐 것 없음").
     wt = join(app.home, "worktrees", c.runId);
     mkdirSync(dirname(wt), { recursive: true });
-    // 실행 경로의 git 은 비동기로 — 작업공간 꺼내기·담기·지우기가 이어지는 동안 데몬이 멈추지 않게(#55).
-    const add = await tryGitAsync(c.repo.path, ["worktree", "add", "--detach", "--quiet", wt, c.base], { configs: hooks });
+    // 쓰기와 직후 run 기록은 같은 동기 구간에서 끝낸다.
+    cleanupNeeded = true;
+    const add = tryGitSync(c.repo.path, ["worktree", "add", "--detach", "--quiet", wt, c.base], { configs: hooks }); // GUARD:orb79-r3-sync-write
     if (add.status !== 0) return finish("held", "worktree-failed", "todo", { summary: "후보 작업공간을 만들지 못했다", error: add.stderr });
-    added = true;
     refs.worktree = wt;
     touchRun(app, c.runId, { refs: { worktree: wt, stage: "brain" }, leaseSec: profile.timeoutSec + 900 });
 
@@ -366,29 +372,32 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     }
 
     // 7. Orbit 이 후보를 커밋(Orbit 신원, 훅 없음). 바뀐 것이 없으면 보류.
-    const stage = await tryGitAsync(wt, ["add", "-A"], { configs: hooks });
+    const stage = tryGitSync(wt, ["add", "-A"], { configs: hooks });
     if (stage.status !== 0) return finish("held", "commit-failed", "blocked", { summary: "후보 파일을 담지 못했다", error: stage.stderr });
     const diff = await tryGitAsync(wt, ["diff", "--cached", "--quiet"], { configs: hooks });
     if (diff.status === 0) return finish("held", "no-change", "blocked", { summary: "두뇌가 끝났다고 했지만 바뀐 파일이 없다 — 진척으로 치지 않는다" });
     if (diff.status !== 1) return finish("held", "commit-failed", "blocked", { summary: "바뀐 것을 확인하지 못했다", error: diff.stderr });
     const msg = `orbit: ${clean(w.title, 120)}\n\nwork ${w.id} · run ${c.runId} · agent ${c.agent.name} · brain ${profile.name}\n`;
-    const ci = await tryGitAsync(wt, ["commit", "-q", "--no-verify", "-F", "-"], { configs: [...ORBIT_IDENTITY, ...hooks], input: msg });
+    const ci = tryGitSync(wt, ["commit", "-q", "--no-verify", "-F", "-"], { configs: [...ORBIT_IDENTITY, ...hooks], input: msg });
     if (ci.status !== 0) return finish("held", "commit-failed", "blocked", { summary: "후보를 커밋하지 못했다", error: ci.stderr });
 
     // 8. 후보 commit/tree 고정 → 본 저장소에 ref 로 남긴다 → 작업공간은 치운다(후보는 ref 로 남음).
-    const commit = (await tryGitAsync(wt, ["rev-parse", "HEAD"])).stdout.trim();
-    const tree = (await tryGitAsync(wt, ["rev-parse", "HEAD^{tree}"])).stdout.trim();
+    const commit = cleanupWork(() => tryGitSync(wt!, ["rev-parse", "HEAD"])).stdout.trim();
+    const tree = cleanupWork(() => tryGitSync(wt!, ["rev-parse", "HEAD^{tree}"])).stdout.trim();
     if (!/^[0-9a-f]{40,64}$/.test(commit) || !/^[0-9a-f]{40,64}$/.test(tree)) return finish("held", "commit-failed", "blocked", { summary: "후보 커밋을 읽지 못했다" });
     // 본 저장소에서 다시 본다 — 후보는 본 저장소에 있는 커밋이고 부모는 base 하나뿐이어야 한다(작업공간의 git 연결이 바뀌었어도 엉뚱한 커밋을 고정하지 않게).
-    const parents = await tryGitAsync(c.repo.path, ["rev-list", "--parents", "-n", "1", commit]);
+    const parents = cleanupWork(() => tryGitSync(c.repo.path, ["rev-list", "--parents", "-n", "1", commit]));
     if (parents.status !== 0 || parents.stdout.trim() !== `${commit} ${c.base}`) return finish("held", "commit-failed", "blocked", { summary: "후보 커밋이 본 저장소의 base 바로 위 커밋이 아니다", error: clean(parents.stderr || parents.stdout, 300) });
-    const ref = await tryGitAsync(c.repo.path, ["update-ref", "-m", `orbit delegate ${c.runId}`, `refs/heads/${c.branch}`, commit], { configs: hooks });
-    if (ref.status !== 0) return finish("held", "commit-failed", "blocked", { summary: `후보를 브랜치 ${c.branch} 로 남기지 못했다`, error: ref.stderr });
+    const ref = tryGitSync(c.repo.path, ["update-ref", "-m", `orbit delegate ${c.runId}`, `refs/heads/${c.branch}`, commit], { configs: hooks });
+    if (ref.status !== 0) {
+      const actual = cleanupWork(() => tryGitSync(c.repo.path, ["rev-parse", "--verify", "--quiet", `refs/heads/${c.branch}`]));
+      if (actual.status !== 0 || actual.stdout.trim() !== commit) return finish("held", "commit-failed", "blocked", { summary: `후보 브랜치 ${c.branch} 의 최종 상태를 확인하지 못해 후보로 받지 않았다`, error: ref.stderr });
+    }
     Object.assign(refs, { commit, tree, branch: c.branch });
+    touchRun(app, c.runId, { refs: { commit, tree, branch: c.branch, stage: "check" }, leaseSec: 4 * 3600 }); // GUARD:orb79-r3-candidate-record
     const left = await removeWorktreeDir(c.repo.path, wt);
     if (left !== null) refs.cleanupError = left;
-    added = false;
-    touchRun(app, c.runId, { refs: { commit, tree, branch: c.branch, stage: "check" }, leaseSec: 4 * 3600 });
+    cleanupNeeded = left !== null;
     if (c.signal.aborted) return cancelled("커밋 뒤");
 
     // 검사 — 후보 커밋을 base 정책으로. 영수증이 판정의 증거다. 프로젝트 실행 장소가 docker 면 컨테이너 안에서 돈다(ORB-33) —
@@ -416,8 +425,8 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
       return finish("held", "check-refused", "blocked", { summary: "실행 장소를 확인하지 못해 후보를 검사하지 않았다", error: clean((e as Error).message ?? String(e), 300) });
     }
     // 후보가 바깥 변경의 코드(같은 tree)와 같으면 돌리지 않는다(ORB-5 — 시작 때 base 를 봤어도 검사 직전 같은 문을 다시 지난다).
-    const outside = (h: { repoRoot: string; commit: string; tree: string }) => {
-      const e = externalHeadOf(app, h);
+    const outside = async (h: { repoRoot: string; commit: string; tree: string }) => {
+      const e = (await externalHeadOf(app, h));
       return e === null ? null : { code: "EXTERNAL_HEAD" as const, message: `후보가 바깥 변경 ${e.display} 의 코드와 같다 — 위임 검사는 바깥 코드를 돌리지 않는다` };
     };
     const beforeLaunch = (): void => {
@@ -470,7 +479,8 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     if (c.signal.aborted) return cancelled("종료 처리");
     return finish("held", "error", "blocked", { summary: "위임 중 예상하지 못한 오류", error: (e as Error).message ?? String(e) });
   } finally {
-    if (wt !== null && (added || existsSync(wt))) {
+    // add의 종료 결과가 모르는 경우 등록만 남았어도 prune한다. 이 위임이 정한 경로만 정리한다.
+    if (wt !== null && cleanupNeeded) {
       try {
         const left = await removeWorktreeDir(c.repo.path, wt);
         if (left !== null) refs.cleanupError = left;
@@ -570,16 +580,19 @@ registerTickTask("delegate-leftovers", async (app) => {
  */
 export async function removeWorktreeDir(repoPath: string | null, dir: string): Promise<string | null> {
   let err: string | null = null;
+  let registrationError: string | null = null;
   try {
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch (e) {
     err = clean((e as Error).message, 300);
   }
   if (repoPath !== null) {
-    try { await cleanupWork(() => tryGitAsync(repoPath, ["worktree", "prune"])); }
-    catch (e) { err ??= clean((e as Error).message, 300); }
+    try {
+      const pruned = cleanupWork(() => tryGitSync(repoPath, ["worktree", "prune"]));
+      if (pruned.status !== 0) registrationError = "작업공간 등록 정리 결과를 확인하지 못했다 — 폴더가 없어도 등록 정리는 모름이다"; // GUARD:orb79-r2-prune-unknown
+    } catch (e) { registrationError = clean((e as Error).message, 300); }
   }
-  return existsSync(dir) ? (err ?? "작업공간 폴더가 남았다") : null;
+  return existsSync(dir) ? (err ?? registrationError ?? "작업공간 폴더가 남았다") : registrationError;
 }
 
 /** 이 일감의 위임 run 들(최근 먼저). */

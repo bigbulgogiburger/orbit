@@ -31,14 +31,14 @@ async function gate(mode: string, agent: AgentSetup = {}): Promise<Gate> {
   assert.equal(reviewed.kind, "review");
   if (reviewed.kind !== "review") throw new Error("unreachable");
 
-  const read = readContext({ repoDir: dir, home, base, head });
+  const read = (await readContext({ repoDir: dir, home, base, head }));
   assert.ok(read.ok);
   if (!read.ok) throw new Error("unreachable");
   const ctx = read.ctx;
   const current = { ...buildCurrent(ctx, checked.receipt.policy.fingerprint), diffFingerprint: reviewed.review.subject.diffFingerprint, instructionsFingerprint: reviewed.review.subject.instructionsFingerprint };
   const input: MergeGateInput = {
     schemaVersion: 0,
-    change: changeOf(ctx),
+    change: (await changeOf(ctx)),
     current,
     targetRef: "refs/heads/main",
     expectedTargetOid: ctx.baseCommit,

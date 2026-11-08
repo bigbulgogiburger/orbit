@@ -12,7 +12,7 @@ import { OrbitError, idOf, oneOfValue, text } from "../core/errors.ts";
 import { cleanupWork, runForApp } from "../core/drain.ts";
 import { getAgent } from "../org/agents.ts";
 import { type Project, getProject } from "../org/projects.ts";
-import { blobOid, resolveCommit, tryGitAsync } from "../runner/git.ts";
+import { blobOid, resolveCommit, tryGit as tryGitSync, tryGitAsync } from "../runner/git.ts";
 import { removeLinks } from "../runner/links.ts";
 import { parsePolicy, pinPath } from "../runner/policy.ts";
 import { runCommand } from "../runner/proc.ts";
@@ -300,8 +300,8 @@ async function customCheckWork(app: App, repo: { path: string; rootCommit: strin
   let added = false;
   const details: string[] = [];
   try {
-    // 작업공간 꺼내기·지우기는 비동기로 — 저장소가 크면 데몬 전체가 멈췄다(#55).
-    const add = await tryGitAsync(repo.path, ["worktree", "add", "--detach", "--quiet", wt, commit], { configs: [`core.hooksPath=${noHooks}`] });
+    // 작업공간 쓰기는 동기로 끝내 종료 처리와 경합하지 않는다(#79 R3).
+    const add = tryGitSync(repo.path, ["worktree", "add", "--detach", "--quiet", wt, commit], { configs: [`core.hooksPath=${noHooks}`] });
     // git 오류 글에는 저장소의 파일 이름이 섞인다 — 가린 뒤에 자른다(Codex r3).
     if (add.status !== 0) throw new Error(`임시 책상을 못 만들었다: ${mask(add.stderr.trim()).slice(0, 200)}`);
     added = true;
@@ -328,14 +328,14 @@ async function customCheckWork(app: App, repo: { path: string; rootCommit: strin
     } catch (e) { failed(e); }
     if (safe) {
       if (added) {
-        try { await cleanupWork(() => tryGitAsync(repo.path, ["worktree", "remove", "--force", wt], { configs: [`core.hooksPath=${noHooks}`] })); }
+        try { cleanupWork(() => tryGitSync(repo.path, ["worktree", "remove", "--force", wt], { configs: [`core.hooksPath=${noHooks}`] })); }
         catch (e) { failed(e); }
       }
       try {
         await rm(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
       } catch (e) { failed(e); }
     }
-    try { await cleanupWork(() => tryGitAsync(repo.path, ["worktree", "prune"])); }
+    try { cleanupWork(() => tryGitSync(repo.path, ["worktree", "prune"])); }
     catch (e) { failed(e); }
   }
 }

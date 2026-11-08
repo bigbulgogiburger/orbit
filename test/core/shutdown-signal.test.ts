@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { after } from "node:test";
-import { beginShutdown, cleanupForApp, finishShutdown, runForApp, shutdownSignal, workSignal } from "../../src/core/drain.ts";
+import { beginShutdown, cleanupForApp, finishShutdown, runForApp, runForAppTask, shutdownSignal, workSignal } from "../../src/core/drain.ts";
 import { runArgv } from "../../src/runner/proc.ts";
 import { childEnv } from "../../src/runner/secrets.ts";
 import { pidAlive } from "../../src/org/runs.ts";
@@ -28,6 +28,21 @@ test("종료 신호: 앱마다 하나이며 비동기 호출 사슬 밖·다른 
   assert.equal(shutdownSignal(other).aborted, false);
   assert.throws(() => runForApp(app, () => "success"), /종료 중/);
   assert.equal(runForApp(other, () => "other"), "other");
+});
+
+test("ORB79-R2 종료 신호: 독립 읽기는 별도 증거 범위이고 앱 종료는 모두에게 전파된다", async () => {
+  const app = memApp(), signals: AbortSignal[] = [];
+  const read = () => runForAppTask(app, async signal => {
+    signals.push(signal);
+    await Promise.resolve();
+    assert.equal(workSignal(), signal);
+  });
+  await Promise.all([read(), read()]);
+  assert.notEqual(signals[0], signals[1], "서로 다른 읽기가 종료 증거 범위를 공유한다");
+  assert.notEqual(signals[0], shutdownSignal(app));
+  beginShutdown(app);
+  assert.ok(signals.every(signal => signal.aborted));
+  assert.throws(() => runForAppTask(app, () => "new work"), /종료 중/);
 });
 
 test("종료 신호: 이미 돌던 자식은 끊고 후속 명령은 시작하지 않는다", async () => {

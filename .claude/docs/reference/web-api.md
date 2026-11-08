@@ -50,7 +50,8 @@ const ok = projectId === null ? person.role === "owner" : canManageProject(app, 
 - 등록: 모듈이 `route(method, pattern, handler)` 를 import 시점에 부르고 `src/web/routes.ts` 에 import 한 줄. 고정 길(`/api/skills/drafts`)은 `:id` 보다 먼저 등록
 
 ### 무거운 읽기는 일꾼 스레드로 (`offload.ts`)
-- `cardStateOff`·`readContextOff`·`assessOff`·`mergeGateOff`·`issueGitCardOff` — 동기 git 이 데몬(다른 요청·SSE·하트비트)을 멈추지 않게(#55). 일꾼이 거듭 죽으면 `offloadEnabled()` 가 꺼지고 `inline` 으로
+- `cardStateOff`·`readContextOff`·`assessOff`·`mergeGateOff`·`issueGitCardOff` — 읽기를 일꾼에 맡긴다. 같은 일꾼의 작업은 순서대로 처리하고 실제 값을 await한 뒤 답한다. 일꾼이 거듭 죽으면 `offloadEnabled()`가 꺼지고 `inline`으로 가며, 이 대체 경로도 비동기 Git을 쓴다(ORB-79). 중단한 일을 대체 계산으로 다시 실행하지 않는다.
+- Git 카드 접수는 최종 재조회 뒤 본 화면·권한을 다시 확인한다. 발급·적용·위임 시작도 비동기 준비 뒤 서버의 결정 권한을 재확인한다. 게이트가 마지막 화면용 Git을 기다리는 동안 정책·리뷰·결정 기록이 바뀌면 `HOLD`와 `EVIDENCE_CHANGED`로 다시 읽기를 요구한다. API 입력·응답의 기본 모양은 같다.
 - "지금 할 일"은 `attention.ts`(`decide·apply·gap·blocked·alert`), git 카드 웹 답은 `gitcards.ts`(`answerGitCard`·`applyGitCard`, 같은 상태기계 `runner/decisions.ts`)
 - 바깥 변경 head 는 `externalGate`(웹·CLI 공용) — 사람이 그 커밋을 믿을 때만 검사
 

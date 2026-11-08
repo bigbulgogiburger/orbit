@@ -125,13 +125,13 @@ test("저장된 기록 둘(성공 → 실패): 이번 실행 결과는 실패지
   const loaded = saved(s);
   assert.equal(loaded.reviews.length, 2);
   assert.deepEqual(loaded.reviews.map((r) => r.status).sort(), ["failed", "succeeded"]);
-  const read = readContext({ repoDir: s.dir, home: s.home, base: s.base, head: s.head });
+  const read = (await readContext({ repoDir: s.dir, home: s.home, base: s.base, head: s.head }));
   assert.ok(read.ok);
   if (!read.ok) return;
   const profile = pickAgent(loadAgents(s.home), undefined);
   assert.ok(profile !== undefined);
   if (profile === undefined) return;
-  const now = reviewStatusOf(loaded.reviews, reviewCurrent(read.ctx, profile));
+  const now = reviewStatusOf(loaded.reviews, (await reviewCurrent(read.ctx, profile)));
   assert.equal(now.state, "FINDINGS", "새 실패가 앞의 성공 기록을 가렸다");
   assert.equal(now.reviewId, first.review.id);
 });

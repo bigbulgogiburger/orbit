@@ -32,7 +32,7 @@ const owner = addPerson(d.app, { name: "owner" }, "test");
 saveBrain(d.app, { name: "stubborn", kind: "fake", permission: "workspace-write", timeoutSec: 10, inactivitySec: 10 }, "test");
 const agent = createAgent(d.app, { name: "stubborn", projectId: p.id, role: "lead", brain: "stubborn" }, "test");
 const work = createWork(d.app, { projectId: p.id, title: "회수 시험", assigneeAgentId: agent.id }, `person:${owner.id}`);
-const first = beginDelegate(d.app, { workItemId: work.id, actor: `person:${owner.id}`, trigger: "human" });
+const first = await beginDelegate(d.app, { workItemId: work.id, actor: `person:${owner.id}`, trigger: "human" });
 if (first.status !== "running") throw new Error("fixture 위임이 시작되지 않았다");
 await running;
 const worktree = String(getRun(d.app, first.runId).refs.worktree);

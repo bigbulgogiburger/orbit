@@ -228,13 +228,13 @@ test("새 커밋이 생기면 옛 리뷰는 오래됨(STALE_TREE)이다 — 다�
   const s = scenario("findings");
   reviewOf(await go(s));
   const head2 = commit(s.dir, { "c.txt": "more\n" }, "second");
-  const read = readContext({ repoDir: s.dir, home: s.home, base: s.base, head: head2 });
+  const read = (await readContext({ repoDir: s.dir, home: s.home, base: s.base, head: head2 }));
   assert.ok(read.ok);
   if (!read.ok) return;
   const profile = pickAgent(loadAgents(s.home), undefined);
   assert.ok(profile !== undefined);
   if (profile === undefined) return;
-  const status = reviewStatusOf(saved(s).reviews, reviewCurrent(read.ctx, profile));
+  const status = reviewStatusOf(saved(s).reviews, (await reviewCurrent(read.ctx, profile)));
   assert.equal(status.state, "STALE");
   assert.equal(status.staleReason, "STALE_TREE");
   assert.equal(status.findings.total, 0, "옛 지적이 현재 근거로 나왔다");

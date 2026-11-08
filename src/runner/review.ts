@@ -14,7 +14,7 @@ import { CODEX_WEAK_ISOLATION } from "../brains/types.ts";
 import { type AgentProfile, CLAUDE_REVIEW_ISOLATION, agentFamily, commandLineOf, loadAgents, pickAgent, usesUnelevatedSandbox } from "./agents.ts";
 import { changeOf } from "./change.ts";
 import { type ContextCode, type ContextOptions, type ContextResult, type RepoContext, buildCurrent, readContext } from "./context.ts";
-import { diffOf, diffOfAsync, sha256 } from "./git.ts";
+import { diffOfAsync, sha256 } from "./git.ts";
 import { runCommand } from "./proc.ts";
 import { workSignal } from "../core/drain.ts";
 import { type ReviewSpend, UNKNOWN_SPEND, readStructuredOutput } from "./review-output.ts";
@@ -71,7 +71,12 @@ export function spendText(s: ReviewSpend | null): string {
 const diffFingerprintOf = (diff: string | null): string => (diff === null ? "unknown" : `sha256:${sha256(diff)}`);
 
 /** 지금 값(리뷰가 오래됐는지 판정할 때 쓴다). diff·지침 지문을 실제 값으로 채운다. diff 를 이미 (같은 범위로 지금) 읽었으면 그 값을 준다. */
-export function reviewCurrent(ctx: RepoContext, profile: AgentProfile, diff: string | null = diffOf(ctx.top, ctx.baseCommit, ctx.headCommit)): Current {
+export async function reviewCurrent(ctx: RepoContext, profile: AgentProfile, diff?: string | null): Promise<Current> {
+  return currentForDiff(ctx, profile, diff === undefined ? await diffOfAsync(ctx.top, ctx.baseCommit, ctx.headCommit) : diff);
+}
+
+/** 준비가 끝난 diff로 지문을 만든다. 기록을 읽은 뒤 새 비동기 틈을 열지 않는다. */
+export function currentForDiff(ctx: RepoContext, profile: AgentProfile, diff: string | null): Current {
   return {
     ...buildCurrent(ctx, "none"),
     diffFingerprint: diffFingerprintOf(diff),
@@ -169,7 +174,7 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
   // 식별자·지문·실제 저장 경로는 모두 호출 전에 확정한다. 호출 뒤 미호출 거절로 바꾸면 사용량이 사라진다.
   const at = now();
   const id = newReviewId(at);
-  const change = changeOf(ctx);
+  const change = (await changeOf(ctx));
   const fingerprint = instructionsFingerprint(profile);
   const recordControl = [id, change.id, change.base.tree, at.toISOString(), diffFingerprint, fingerprint,
     join(ctx.store.reviews, `${ctx.headTree}-${id}.json`), join(ctx.store.logs, `${id}.txt`), join(ctx.store.changes, `${change.id}.json`)];
@@ -292,6 +297,6 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
   const logPath = saveLog(ctx.store, id, mask(`${logLines.join("\n")}\n`));
   const reviewPath = saveReview(ctx.store, review);
   // 지금 값은 기록을 확정한 뒤 다시 읽는다(전처럼) — 다만 이벤트 루프를 막지 않고.
-  const current = reviewCurrent(ctx, profile, await diffOfAsync(ctx.top, ctx.baseCommit, ctx.headCommit));
+  const current = (await reviewCurrent(ctx, profile, await diffOfAsync(ctx.top, ctx.baseCommit, ctx.headCommit)));
   return { kind: "review", review, ...(execution === undefined ? {} : { execution }), status: reviewStatusOf([review], current), reviewPath, logPath, notes: notes.map(mask), spend };
 }

@@ -15,11 +15,11 @@ after(cleanupAll);
 
 type Scn = Awaited<ReturnType<typeof cardScenario>>;
 
-function assess(s: Scn, agent?: string): Extract<Assessment, { ok: true }> {
-  const read = readContext({ repoDir: s.dir, home: s.home, base: s.base, head: s.head });
+async function assess(s: Scn, agent?: string): Promise<Extract<Assessment, { ok: true }>> {
+  const read = (await readContext({ repoDir: s.dir, home: s.home, base: s.base, head: s.head }));
   assert.ok(read.ok);
   if (!read.ok) throw new Error("unreachable");
-  const a = assessCard(read.ctx, s.home, agent);
+  const a = (await assessCard(read.ctx, s.home, agent));
   assert.equal(a.ok, true, a.ok ? "" : `${a.code}: ${a.message}`);
   if (!a.ok) throw new Error("unreachable");
   return a;
@@ -30,7 +30,7 @@ const progress = (state: Parameters<typeof renderCard>[1]["state"] = "OPEN") => 
 
 test("정상 카드: 검사 통과 + AI 지적 없음 — 빈틈 없음이면 approve 가능, 단 AI 지적 없음이 근거가 아니라고 적는다", async () => {
   const s = await cardScenario({ check: "pass", review: "clean" });
-  const { view, cardId } = assess(s);
+  const { view, cardId } = (await assess(s));
   assert.match(cardId, /^card-[0-9a-f]{12}$/);
   assert.equal(view.cardId, cardId);
   assert.equal(view.checks.state, "PASS");
@@ -53,7 +53,7 @@ test("정상 카드: 검사 통과 + AI 지적 없음 — 빈틈 없음이면 ap
 
 test("고정 순서: 해야 할 행동 → 대상·최신성 → 실패·미실행 → AI 지적 → 확인 범위·빈틈 → 결정 효력 → 진행 상황, 접수와 적용은 따로 보인다", async () => {
   const s = await cardScenario({ check: "pass", review: "findings" });
-  const text = renderCard(assess(s).view, progress());
+  const text = renderCard((await assess(s)).view, progress());
   const marks = ["1) 해야 할 행동", "2) 대상·최신성", "3) 실패·미실행", "4) AI 지적", "5) 확인 범위·빈틈", "6) 결정 효력", "진행 상황 (접수와 적용은 따로 기록됩니다)", "접수: 아직 없음", "적용: 아직 안 됨"];
   const at = marks.map((m) => text.indexOf(m));
   assert.ok(at.every((i) => i >= 0), `빠진 칸: ${marks.filter((_, i) => (at[i] as number) < 0).join(", ")}`);
@@ -63,7 +63,7 @@ test("고정 순서: 해야 할 행동 → 대상·최신성 → 실패·미실�
 
 test("글자로 말한다: 상태·최신성·신원이 색 없이 글자·괄호로 나오고, 효력 문장은 머지를 허용한다고 말하지 않으며 호스트 말이 없다", async () => {
   const s = await cardScenario({ check: "pass", review: "clean" });
-  const a = assess(s);
+  const a = (await assess(s));
   const stale = renderCard(a.view, { ...progress("EXPIRED"), fresh: { fresh: false, reason: "STALE_TREE" }, expiredReason: "STALE_TREE" });
   assert.match(stale, /\[만료\]/);
   assert.match(stale, /\[오래됨: STALE_TREE\]/);
@@ -82,20 +82,20 @@ test("글자로 말한다: 상태·최신성·신원이 색 없이 글자·괄�
 });
 
 test("추천: 검사가 실패하면 reject, 필수 지적이 열려 있으면 reject, 빈틈이 있으면 hold", async () => {
-  const failed = assess(await cardScenario({ check: "fail", review: "clean" }));
+  const failed = (await assess(await cardScenario({ check: "fail", review: "clean" })));
   assert.equal(failed.view.checks.state, "FAILED");
   assert.equal(failed.view.recommend.answer, "reject");
   assert.match(failed.view.recommend.reason, /검사가 실패했다/);
   assert.match(renderCard(failed.view, progress()), /검사 \[실패\]/);
 
-  const required = assess(await cardScenario({ check: "pass", review: "required-only" }));
+  const required = (await assess(await cardScenario({ check: "pass", review: "required-only" })));
   assert.equal(required.view.ai.state, "FINDINGS");
   assert.equal(required.view.ai.requiredOpen, 1);
   assert.equal(required.view.recommend.answer, "reject");
   assert.match(required.view.recommend.reason, /열린 필수 지적이 1건/);
   assert.match(renderCard(required.view, progress()), /- f1 \[필수\] 막아야 하는 문제/);
 
-  const gappy = assess(await cardScenario({ check: "none", review: "none" }));
+  const gappy = (await assess(await cardScenario({ check: "none", review: "none" })));
   assert.equal(gappy.view.checks.state, "NOT_RUN");
   assert.equal(gappy.view.recommend.answer, "hold");
   assert.equal(gappy.view.gaps.length, 2);
@@ -106,18 +106,18 @@ test("추천: 검사가 실패하면 reject, 필수 지적이 열려 있으면 r
 
 test("정책이 없으면 카드를 만들지 않는다(검사와 같은 fail-closed)", async () => {
   const s = await cardScenario({ policy: false });
-  const read = readContext({ repoDir: s.dir, home: s.home, base: s.base, head: s.head });
+  const read = (await readContext({ repoDir: s.dir, home: s.home, base: s.base, head: s.head }));
   assert.ok(read.ok);
   if (!read.ok) return;
-  const a = assessCard(read.ctx, s.home);
+  const a = (await assessCard(read.ctx, s.home));
   assert.equal(a.ok, false);
   assert.equal(a.ok ? "" : a.code, "NO_POLICY");
 });
 
 test("화면 해시: 같은 증거면 같고, amend 로 커밋만 바뀌어도 같고, 증거(tree·검사·AI)가 바뀌면 달라진다", async () => {
   const s = await cardScenario({ check: "pass", review: "clean" });
-  const a1 = assess(s);
-  const a2 = assess(s);
+  const a1 = (await assess(s));
+  const a2 = (await assess(s));
   assert.equal(a1.hash, a2.hash);
   assert.equal(a1.hash, viewHash(a1.view));
   assert.match(a1.hash, /^sha256:[0-9a-f]{64}$/);
@@ -126,14 +126,14 @@ test("화면 해시: 같은 증거면 같고, amend 로 커밋만 바뀌어도 �
   git(s.dir, ["-c", "user.name=T", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "commit", "-q", "--amend", "-m", "feature (amended)"]);
   const amendedHead = git(s.dir, ["rev-parse", "HEAD"]).trim();
   assert.notEqual(amendedHead, s.head);
-  const a3 = assess({ ...s, head: amendedHead });
+  const a3 = (await assess({ ...s, head: amendedHead }));
   assert.notEqual(a3.view.head, a1.view.head);
   assert.equal(a3.view.tree, a1.view.tree);
   assert.equal(a3.hash, a1.hash, "amend 가 카드 해시를 바꿨다");
 
   // 새 커밋: tree 가 바뀌어 검사·AI 리뷰가 오래됨이 되고 해시가 달라진다.
   const newHead = commit(s.dir, { "more.txt": "more\n" }, "more");
-  const a4 = assess({ ...s, head: newHead });
+  const a4 = (await assess({ ...s, head: newHead }));
   assert.notEqual(a4.hash, a1.hash);
   assert.equal(a4.view.checks.state, "STALE");
   assert.equal(a4.view.ai.state, "STALE");
@@ -142,7 +142,7 @@ test("화면 해시: 같은 증거면 같고, amend 로 커밋만 바뀌어도 �
 
 test("AI 가 쓴 지적 글의 제어 문자·이스케이프 시퀀스는 카드에 그대로 싣지 않는다", async () => {
   const s = await cardScenario({ check: "pass", review: "ansi" });
-  const a = assess(s);
+  const a = (await assess(s));
   const text = a.view.ai.findings[0]?.text ?? "";
   assert.equal(/[\u0000-\u001f\u007f-\u009f]/.test(text), false, JSON.stringify(text));
   assert.equal(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/.test(renderCard(a.view, progress())), false, "화면 글에 제어 문자가 있다");
@@ -160,7 +160,7 @@ test("호스트 중립: 카드·상태기계 코드(card.ts·decisions.ts)에 �
 
 test("AI 가 쓴 지적 글의 C1 제어 문자(0x80–0x9f, 8비트 CSI·NEL)도 카드에 그대로 싣지 않는다", async () => {
   const s = await cardScenario({ check: "pass", review: "ansi-c1" });
-  const a = assess(s);
+  const a = (await assess(s));
   const text = a.view.ai.findings[0]?.text ?? "";
   assert.equal(/[\u0080-\u009f]/.test(text), false, JSON.stringify(text));
   assert.match(text, /hi.*31mevil.*next/);
@@ -178,7 +178,7 @@ test("앞선 열린 필수 지적을 나중의 깨끗한 리뷰가 가리지 못
   writeFileSync(answers, JSON.stringify([]));
   const second = await runReview({ repoDir: s.dir, home: s.home, env, base: s.base, head: s.head });
   assert.ok(second.kind === "review" && second.review.status === "succeeded" && second.review.findings.length === 0, "나중 리뷰는 깨끗하다");
-  const a = assess(s);
+  const a = (await assess(s));
   assert.equal(a.view.ai.state, "FINDINGS");
   assert.equal(a.view.ai.requiredOpen, 1);
   assert.equal(a.view.recommend.answer, "reject");
@@ -187,8 +187,8 @@ test("앞선 열린 필수 지적을 나중의 깨끗한 리뷰가 가리지 못
 });
 
 test("reject: 사람이 처리한 필수 지적(고쳤음·수용)을 머지 게이트처럼 겹쳐 본다 — 처리했는데 카드가 '열린 필수 지적 · 거절 추천'으로 남지 않는다. 신원 확인 안 된 처리·읽지 못한 처리 기록은 처리로 치지 않는다", async () => {
-  const resolve = (s: Scn, identityVerified: boolean) => {
-    const read = readContext({ repoDir: s.dir, home: s.home, base: s.base, head: s.head });
+  const resolve = async (s: Scn, identityVerified: boolean) => {
+    const read = (await readContext({ repoDir: s.dir, home: s.home, base: s.base, head: s.head }));
     assert.ok(read.ok);
     if (!read.ok) throw new Error("unreachable");
     const rv = loadReviews(read.ctx.store).reviews[0];
@@ -198,10 +198,10 @@ test("reject: 사람이 처리한 필수 지적(고쳤음·수용)을 머지 게
     return read.ctx.store;
   };
   const s = await cardScenario({ check: "pass", review: "required-only" });
-  const before = assess(s);
+  const before = (await assess(s));
   assert.equal(before.view.ai.requiredOpen, 1);
-  resolve(s, true);
-  const after = assess(s);
+  (await resolve(s, true));
+  const after = (await assess(s));
   assert.equal(after.view.ai.requiredOpen, 0, "처리한 필수 지적을 열림으로 셌다");
   assert.notEqual(after.view.recommend.answer, "reject", "처리했는데 거절을 추천했다");
   assert.doesNotMatch(after.view.recommend.reason, /열린 필수 지적/);
@@ -209,15 +209,15 @@ test("reject: 사람이 처리한 필수 지적(고쳤음·수용)을 머지 게
   assert.notEqual(viewHash(after.view), viewHash(before.view), "처리 전후 카드 화면이 같다 — 옛 카드에 답이 들어간다");
 
   const u = await cardScenario({ check: "pass", review: "required-only" });
-  resolve(u, false);
-  const unverified = assess(u);
+  (await resolve(u, false));
+  const unverified = (await assess(u));
   assert.equal(unverified.view.ai.requiredOpen, 1, "신원 확인 안 된 처리를 처리로 쳤다");
   assert.equal(unverified.view.recommend.answer, "reject");
 
   const bad = await cardScenario({ check: "pass", review: "required-only" });
-  const store = resolve(bad, true);
+  const store = (await resolve(bad, true));
   writeFileSync(join(store.dir, "resolutions", "x.y.json"), "{ 망가짐");
-  const broken = assess(bad);
+  const broken = (await assess(bad));
   assert.match(broken.view.gaps.join("\n"), /읽지 못한 기록 1건: resolutions\/x\.y\.json/);
   assert.notEqual(broken.view.recommend.answer, "approve", "읽지 못한 처리 기록이 있는데 승인을 추천했다");
 });

@@ -94,6 +94,9 @@ node -e "const r=require('child_process').spawnSync('npx',['tsx','--test','--tes
 - 러너 테스트는 `test/runner/helpers.ts` 의 `initRepo`·`commit`·`tapScript`·`policyText`·`projectFiles` 로 임시 git 저장소를 만든다(저장소 하나에 약 1~5초 — 파일 하나가 1분 안팎)
 - 결정 카드 시험은 `helpers.ts` 의 `cardScenario({check, review, policy})` 로 정책·검사 영수증·AI 리뷰(가짜 에이전트 모드 `clean`·`findings`·`required-only`·`ansi`)가 갖춰진(또는 일부러 빠진) 저장소를 만든다. CLI 시험은 `main(args, {…, interactive})` 의 `interactive` 로 사람이 친 것/비대화형을 가른다
 - 러너 테스트 환경: 임시 설정 폴더(`tmp("orbit-home-")`)를 `ORBIT_HOME`/`home` 인자로 넘긴다 — 내 PC 설정 폴더를 건드리지 않는다
+- ORB-79: `request-git.test.ts`는 총 호출을 `gitSpawns.calls`로 기록해 warm 카드·발급 ≤9회와 diff 1회를 유지한다. `.sync`는 동기 Git 탐지용이다. `request-git-async`·`offload-async`는 cold/대체 경로·실제 worker reply·독립 군의 동시 수를, `async-start`·`request-git-races`·`async-evidence`는 새 await 구간의 종료·version·권한·화면·게이트 근거 변경을 검증한다. 약화 사본은 단언 실패로 확인하며, 성능 수치는 같은 fixture의 교차 측정으로 따로 판단한다.
+- 정책의 R9는 base blob 대기 중 고정본 추가를 거절한다. 카드의 마지막 diff 중 정책 변경과 병합의 마지막 작업공간 조회 중 권한 철회도 쓰기 전에 막히는지 확인한다.
+- ORB-79 R3: 읽기만 비동기로 두고 Git 쓰기는 동기 실행한다. `git-writes-r3`는 쓰기 목록·후보 ref와 DB 기록 사이의 await 부재를, `write-order-r3`는 구조 검사와 5초 drain을 넘긴 실제 쓰기에서 ref·관측·감사가 DB 종료 전에 함께 남음을 확인한다. `posix-r3`는 Linux 분기를 강제해 정상 merge-tree의 직접/대체 조회 일치와 취소 미확인의 모름을 구분한다. 기존 무거운 읽기의 비동기 단언은 유지하고 쓰기의 동기 단언을 추가한다. 위반 주입은 일반 시험이 모두 끝난 뒤 단독 실행한다.
 
 ## 변경 시 주의사항
 - NEVER 테스트 기대값을 약하게 바꿔 초록 만들기 — 규칙이 바뀐 거면 이유를 커밋·리뷰 기록에 남긴다

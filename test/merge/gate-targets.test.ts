@@ -18,44 +18,61 @@ import { type World, decide, mergeWorld, moveMain, oidOf, gateOf, throwsCode, we
 
 after(cleanup);
 
+test("ORB-79 R9: 체크아웃된 대상이 마지막 확인 전에 빨리 감겨도 옛 tip으로 병합하지 않는다", async () => {
+  const w = await mergeWorld();
+  await decide(w);
+  const wt = join(tmp("orbit-mainwt-race-"), "m");
+  git(w.path, ["worktree", "add", "-q", wt, "main"]);
+  const gate = await gateOf(w);
+  assert.equal(gate.verdict, "PASS");
+  let moved = false;
+  await throwsCode(() => mergeNow(w.app, { projectId: w.projectId, path: w.path, person: w.owner, seenGateHash: gate.gateHash, via: web, beforeRef: () => {
+    moved = true;
+    git(wt, ["merge", "--ff-only", "--quiet", w.s.head]);
+  } }), "CONFLICT", /TARGET_MOVED/);
+  assert.equal(moved, true);
+  assert.equal(oidOf(w.path, "refs/heads/main"), w.s.head);
+  assert.deepEqual(loadMergeObservations(storeFor(commonDir(w.path))).items, []);
+});
+
 test("reject: 새 커밋이 오면 옛 답은 효력이 없다 — 새 head 판정은 HOLD(STALE), 옛 판정 해시로 병합하면 409", async () => {
   const w = await mergeWorld();
-  decide(w);
-  const g = gateOf(w);
+  (await decide(w));
+  const g = (await gateOf(w));
   assert.equal(g.verdict, "PASS");
   commit(w.path, { "later.txt": "later\n" }, "later");
-  const g2 = gateOf(w);
+  const g2 = (await gateOf(w));
   assert.equal(g2.verdict, "HOLD");
   assert.ok(g2.reasons.includes("STALE"), g2.reasons.join(","));
   assert.ok(g2.reasons.includes("NO_EVIDENCE"), "새 tree 에 검사 영수증이 없는데 통과로 봤다");
   assert.notEqual(g2.gateHash, g.gateHash);
-  throwsCode(() => mergeNow(w.app, { projectId: w.projectId, path: w.path, person: w.owner, seenGateHash: g.gateHash, via: web }), "CONFLICT", /GATE_CHANGED/);
+  (await throwsCode(async () => (await mergeNow(w.app, { projectId: w.projectId, path: w.path, person: w.owner, seenGateHash: g.gateHash, via: web })), "CONFLICT", /GATE_CHANGED/));
   assert.equal(oidOf(w.path, "refs/heads/main"), w.s.base);
 });
 
 test("reject: 대상 가지가 판정 뒤 움직이면 TARGET_MOVED(HOLD) — 옛 해시는 409", async () => {
   const w = await mergeWorld();
-  decide(w);
-  const g = gateOf(w);
+  (await decide(w));
+  const g = (await gateOf(w));
   assert.equal(g.verdict, "PASS");
   const moved = moveMain(w.path);
-  const g2 = gateOf(w, { base: w.s.base });
+  const g2 = (await gateOf(w, { base: w.s.base }));
   assert.equal(g2.verdict, "HOLD");
   assert.ok(g2.reasons.includes("TARGET_MOVED"), g2.reasons.join(","));
-  throwsCode(() => mergeNow(w.app, { projectId: w.projectId, path: w.path, person: w.owner, seenGateHash: g.gateHash, via: web }), "CONFLICT", /GATE_CHANGED/);
+  (await throwsCode(async () => (await mergeNow(w.app, { projectId: w.projectId, path: w.path, person: w.owner, seenGateHash: g.gateHash, via: web })), "CONFLICT", /GATE_CHANGED/));
   assert.equal(oidOf(w.path, "refs/heads/main"), moved);
 });
 
 test("reject: 병합 커밋을 만든 뒤 대상 ref 가 움직이면 CAS 로 거절 — main 은 남이 옮긴 그대로", async () => {
   const w = await mergeWorld();
-  decide(w);
-  const g = gateOf(w);
+  (await decide(w));
+  const g = (await gateOf(w));
   let moved = "";
-  throwsCode(
-    () => mergeNow(w.app, { projectId: w.projectId, path: w.path, person: w.owner, seenGateHash: g.gateHash, via: web, beforeRef: () => void (moved = moveMain(w.path)) }),
+  (await throwsCode(
+    async () => (await mergeNow(w.app, { projectId: w.projectId, path: w.path, person: w.owner, seenGateHash: g.gateHash, via: web, beforeRef: () => void (moved = moveMain(w.path)) })),
     "CONFLICT",
     /TARGET_MOVED/,
-  );
+  ));
   assert.equal(oidOf(w.path, "refs/heads/main"), moved, "CAS 가 남이 옮긴 main 을 덮어썼다");
   assert.deepEqual(loadMergeObservations(storeFor(commonDir(w.path))).items, [], "실패한 병합이 관측으로 남았다");
 });
@@ -75,12 +92,12 @@ test("reject: 충돌하는 변경은 HOLD(CONFLICT, 합친 결과 모름) — �
   const owner = addPerson(app, { name: "주인" }, "test");
   const project = addRepo(app, { repoDir: dir, actor: "test" });
   for (const base of [undefined, tip]) {
-    const g = mergeGate(app, { projectId: project.id, path: dir, base });
+    const g = (await mergeGate(app, { projectId: project.id, path: dir, base }));
     assert.equal(g.verdict, "HOLD");
     assert.ok(g.blockers.some((b) => b.code === "CONFLICT"), JSON.stringify(g.blockers));
     assert.equal(g.resultTree, null);
     if (base === undefined) assert.ok(g.reasons.includes("TARGET_MOVED"), "base 가 대상 끝이 아닌데 TARGET_MOVED 가 없다");
-    throwsCode(() => mergeNow(app, { projectId: project.id, path: dir, base, person: owner, seenGateHash: g.gateHash, via: web }), "HOLD");
+    (await throwsCode(async () => (await mergeNow(app, { projectId: project.id, path: dir, base, person: owner, seenGateHash: g.gateHash, via: web })), "HOLD"));
   }
   assert.equal(oidOf(dir, "refs/heads/main"), tip);
 });
@@ -102,8 +119,8 @@ test("reject: 대상이 head 에 없는 커밋을 가졌으면 합친 결과 tre
   const owner = addPerson(app, { name: "주인" }, "test");
   const project = addRepo(app, { repoDir: dir, actor: "test" });
   const w = { s: { dir, home, base: tip, head }, app, owner, project, projectId: project.id, path: dir } as World;
-  decide(w);
-  const g = gateOf(w, { base: tip });
+  (await decide(w));
+  const g = (await gateOf(w, { base: tip }));
   assert.equal(g.verdict, "HOLD");
   assert.notEqual(g.resultTree, g.headTree);
   assert.ok(g.reasons.includes("OTHER_TREE") && g.reasons.includes("RECHECK_REQUIRED"), g.reasons.join(","));
@@ -111,21 +128,21 @@ test("reject: 대상이 head 에 없는 커밋을 가졌으면 합친 결과 tre
 
 test("대상 가지가 다른 작업 폴더에 체크아웃돼 있으면: 깨끗하면 빨리 감기로 맞추고, 더러우면 손대지 않고 거절", async () => {
   const w = await mergeWorld();
-  decide(w);
+  (await decide(w));
   const wt = join(tmp("orbit-mainwt-"), "m");
   git(w.path, ["worktree", "add", "-q", wt, "main"]);
   writeFileSync(join(wt, ".orbit", "policy.json"), "더러움\n");
-  const g = gateOf(w);
+  const g = (await gateOf(w));
   assert.equal(g.verdict, "PASS");
   assert.equal(g.checkedOut?.clean, false);
-  throwsCode(() => mergeNow(w.app, { projectId: w.projectId, path: w.path, person: w.owner, seenGateHash: g.gateHash, via: web }), "CONFLICT", /커밋 안 한 변경/);
+  (await throwsCode(async () => (await mergeNow(w.app, { projectId: w.projectId, path: w.path, person: w.owner, seenGateHash: g.gateHash, via: web })), "CONFLICT", /커밋 안 한 변경/));
   assert.equal(oidOf(w.path, "refs/heads/main"), w.s.base);
   assert.equal(readFileSync(join(wt, ".orbit", "policy.json"), "utf8"), "더러움\n", "더러운 작업 폴더를 건드렸다");
 
   git(wt, ["checkout", "--", "."]);
-  const g2 = gateOf(w);
+  const g2 = (await gateOf(w));
   assert.equal(g2.checkedOut?.clean, true);
-  const r = mergeNow(w.app, { projectId: w.projectId, path: w.path, person: w.owner, seenGateHash: g2.gateHash, via: web });
+  const r = (await mergeNow(w.app, { projectId: w.projectId, path: w.path, person: w.owner, seenGateHash: g2.gateHash, via: web }));
   assert.notEqual(r.syncedWorktree, null);
   assert.equal(oidOf(wt, "HEAD"), r.newOid);
   assert.ok(existsSync(join(wt, "feature.txt")), "작업 폴더가 병합 결과로 맞춰지지 않았다");

@@ -9,7 +9,7 @@ import { cleanupAll, commit, initRepo, tmp, writeStructuredAgent } from "./helpe
 
 after(cleanupAll);
 const secret = "orb95-fake-0123456789abcdefghijklmnopqrstuvwxyz-suffix", part = secret.slice(14, 38);
-function scenario() {
+async function scenario() {
   const { dir } = initRepo({ "seed.txt": "seed\n" });
   const base = commit(dir, { "a.txt": "one\n" }, "base");
   const head = commit(dir, { "a.txt": "two\n" }, "change");
@@ -17,13 +17,13 @@ function scenario() {
   approveRepo({ home, repoDir: dir, now: new Date() });
   writeStructuredAgent(home, "text", JSON.stringify({ findings: [{ required: true, text: part }] }));
   const opts: ReviewOptions = { repoDir: dir, home, base, head, env: { ...process.env, ORBIT_TEST_TOKEN: secret } };
-  const read = readContext(opts);
+  const read = (await readContext(opts));
   if (!read.ok) throw new Error(read.message);
   return { opts, ctx: read.ctx };
 }
 
 test("reject: ORB95 r5 D review masks fragments in returned fields, notes and saved JSON/log", async () => {
-  const { opts, ctx } = scenario();
+  const { opts, ctx } = (await scenario());
   const file = join(opts.home, "agents.json");
   const config = JSON.parse(readFileSync(file, "utf8"));
   config.agents.fake.model = part;
@@ -38,7 +38,7 @@ test("reject: ORB95 r5 D review masks fragments in returned fields, notes and sa
 });
 
 test("reject: ORB95 r5 D review refuses partial secret identity metadata before calling the CLI", async () => {
-  const { opts, ctx } = scenario();
+  const { opts, ctx } = (await scenario());
   const marker = join(opts.home, "called");
   const file = join(opts.home, "agents.json");
   const config = JSON.parse(readFileSync(file, "utf8"));
@@ -55,7 +55,7 @@ test("reject: ORB95 r5 D review refuses partial secret identity metadata before 
 });
 
 test("reject: ORB95 r5 D review early refusal masks an already cut diagnostic", async () => {
-  const { opts } = scenario();
+  const { opts } = (await scenario());
   const r = await runReview({ ...opts, readContext: () => ({ ok: false, code: "BAD_REV", message: `bad ${part}` }) });
   assert.equal(r.kind, "refused");
   assert.equal(r.message, "bad ***");

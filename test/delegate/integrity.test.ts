@@ -74,7 +74,7 @@ test("reject: 확인 뒤 run 자리 잡기 덩어리 안에서 일감 version·�
       return false;
     };
     try {
-      assert.throws(() => beginDelegate(w.app, human(w.work.id)), (e: unknown) => e instanceof OrbitError && e.code === "CONFLICT", what);
+      await assert.rejects(async () => (await beginDelegate(w.app, human(w.work.id))), (e: unknown) => e instanceof OrbitError && e.code === "CONFLICT", what);
     } finally {
       gate.block = null;
     }

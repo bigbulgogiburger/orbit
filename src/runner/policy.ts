@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Policy } from "../contract/types.ts";
 import { atomicWrite } from "./fsx.ts";
-import { blobOid, blobText, sha256 } from "./git.ts";
+import { blobOidAsync as blobOid, blobTextAsync as blobText, sha256 } from "./git.ts";
 
 export const POLICY_PATH = ".orbit/policy.json";
 const DEFAULT_TIMEOUT_SEC = 900;
@@ -101,12 +101,22 @@ export type PolicyContext = { repoDir: string; home: string; rootCommit: string;
 
 export const pinPath = (home: string, rootCommit: string): string => join(home, "pins", `${rootCommit}.json`);
 
+/** 비동기 준비 뒤 고정 정책의 추가·철회·변경을 쓰기 전에 확인한다. base 객체는 고정 OID다. */
+export function policyUnchanged(home: string, rootCommit: string, policy: Policy): boolean {
+  const pin = pinPath(home, rootCommit);
+  try {
+    return existsSync(pin)
+      ? policy.source === "user-pinned" && `sha256:${sha256(readFileSync(pin))}` === policy.fingerprint
+      : policy.source === "protected-base";
+  } catch { return false; }
+}
+
 function toContract(file: PolicyFile, fingerprint: string, source: "protected-base" | "user-pinned"): ResolvedPolicy {
   return { file, contract: { fingerprint, source, protection: "tool-path", minRun: file.minRun, maxSkipped: file.maxSkipped } };
 }
 
 /** 사용자 고정본 > base 커밋의 `.orbit/policy.json`. 둘 다 없으면 NO_POLICY. 읽은 쪽이 틀렸으면 다른 쪽으로 넘어가지 않고 BAD_POLICY(닫힌 채로 실패). */
-export function resolvePolicy(ctx: PolicyContext): PolicyResolution {
+export async function resolvePolicy(ctx: PolicyContext): Promise<PolicyResolution> {
   const pin = pinPath(ctx.home, ctx.rootCommit);
   if (existsSync(pin)) {
     const bytes = readFileSync(pin);
@@ -116,20 +126,22 @@ export function resolvePolicy(ctx: PolicyContext): PolicyResolution {
       return { ok: false, code: "BAD_POLICY", message: `고정한 정책이 틀렸다: ${(e as Error).message}` };
     }
   }
-  const oid = blobOid(ctx.repoDir, ctx.baseCommit, POLICY_PATH);
+  const oid = (await blobOid(ctx.repoDir, ctx.baseCommit, POLICY_PATH));
   if (oid === null) {
     return { ok: false, code: "NO_POLICY", message: `정책이 없다: base 커밋에 ${POLICY_PATH} 가 없고 고정한 정책도 없다` };
   }
   try {
-    return { ok: true, value: toContract(parsePolicy(blobText(ctx.repoDir, oid)), `blob:${oid}`, "protected-base") };
+    const value = toContract(parsePolicy((await blobText(ctx.repoDir, oid))), `blob:${oid}`, "protected-base");
+    if (!policyUnchanged(ctx.home, ctx.rootCommit, value.contract)) return { ok: false, code: "BAD_POLICY", message: "정책을 읽는 동안 고정 정책이 바뀌었다 — 다시 확인하세요" }; // GUARD:orb79-policy-read
+    return { ok: true, value };
   } catch (e) {
     return { ok: false, code: "BAD_POLICY", message: `base 의 정책이 틀렸다: ${(e as Error).message}` };
   }
 }
 
 /** head 가 정책 파일을 base 와 다르게 만들었나(적용되지는 않지만 알려 준다). */
-export function headChangesPolicy(repoDir: string, baseCommit: string, headCommit: string): boolean {
-  return blobOid(repoDir, baseCommit, POLICY_PATH) !== blobOid(repoDir, headCommit, POLICY_PATH);
+export async function headChangesPolicy(repoDir: string, baseCommit: string, headCommit: string): Promise<boolean> {
+  return (await blobOid(repoDir, baseCommit, POLICY_PATH)) !== (await blobOid(repoDir, headCommit, POLICY_PATH));
 }
 
 /** 정책 파일을 검사한 뒤 내용 그대로 고정한다. 지문을 돌려준다. */

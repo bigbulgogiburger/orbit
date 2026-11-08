@@ -78,8 +78,8 @@ const count = (app: App, table: string): number =>
   one(app.db, "SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?", table) === undefined ? 0 : Number(one<{ n: number }>(app.db, `SELECT COUNT(*) AS n FROM "${table}"`)?.n ?? 0);
 /** 받기·다시 읽기가 만들면 안 되는 것 — 알림·배송·run·wake·승인 카드. */
 const sideEffects = (app: App): Record<string, number> => Object.fromEntries(["notifications", "notification_deliveries", "runs", "wakes", "approvals"].map((t) => [t, count(app, t)]));
-const receiptsIn = (dir: string, home: string): number => {
-  const r = readContext({ repoDir: dir, home });
+const receiptsIn = async (dir: string, home: string): Promise<number> => {
+  const r = (await readContext({ repoDir: dir, home }));
   assert.ok(r.ok);
   return loadReceipts(r.ctx.store).receipts.length;
 };
@@ -149,7 +149,7 @@ test("GitHub PR 받기: 이 PC 범위(merge-base·head tree)에 묶고 호스트
   const calls = gh.calls().map((c) => c.args);
   assert.ok(calls.length === 3 && calls.every((a) => a[0] === "api" && a[1] === "--method" && a[2] === "GET"), JSON.stringify(calls));
   assert.deepEqual(sideEffects(app), { notifications: 0, notification_deliveries: 0, runs: 0, wakes: 0, approvals: 0 });
-  assert.equal(receiptsIn(s.dir, s.home), 0, "받기가 검사 영수증(증거 서랍)을 만들었다");
+  assert.equal((await receiptsIn(s.dir, s.home)), 0, "받기가 검사 영수증(증거 서랍)을 만들었다");
   assert.equal(listAudit(app, { subject: hc.id })[0]?.action, "hostchange.add");
   // 같은 번호를 다시 받으면 새 줄이 아니라 다시 읽기다
   const again = await importHostChange(app, t.id, "https://github.com/o/n/pull/7", "test");
@@ -202,7 +202,7 @@ test("head 가 이 PC 에 없으면 묶지 않는다 — Orbit 은 받아 오지
   assert.ok(hc.notes.some((n) => n.includes("check run 을 읽지 못했다")), hc.notes.join("\n"));
   assert.ok(gh.calls().every((c) => c.args[0] === "api" && c.args[2] === "GET"));
   // 그 head 는 이 PC 에 없으니 바깥 코드 문에 걸릴 것도 없다 — 하지만 나중에 받아 오면 그 커밋은 바깥 코드다(본 head 를 기억한다)
-  assert.equal(hostChangesOfHead(app, { repoRoot: root, commit: MISSING, tree: "0".repeat(40) }).length, 1);
+  assert.equal((await hostChangesOfHead(app, { repoRoot: root, commit: MISSING, tree: "0".repeat(40) })).length, 1);
   assert.equal(getHostChange(app, hc.id).fetchHint, "git fetch up pull/8/head main");
 });
 
@@ -217,8 +217,8 @@ test("PR head 가 움직이면: 다시 읽기가 headMoved·새 head 의 보고�
   assert.deepEqual([r.headMoved, r.head, r.evidence.length, r.version], [true, head2, 0, 2]);
   assert.equal(listAudit(app, { subject: hc.id })[0]?.action, "hostchange.refresh");
   const tree1 = treeOf(s.dir, s.head);
-  assert.equal(hostChangeOfHead(app, { repoRoot: root, commit: s.head, tree: tree1 })?.id, hc.id, "밀려난 옛 head 를 이 PC 코드로 쳤다");
-  assert.equal(hostChangeOfHead(app, { repoRoot: root, commit: head2, tree: treeOf(s.dir, head2) })?.id, hc.id);
+  assert.equal((await hostChangeOfHead(app, { repoRoot: root, commit: s.head, tree: tree1 }))?.id, hc.id, "밀려난 옛 head 를 이 PC 코드로 쳤다");
+  assert.equal((await hostChangeOfHead(app, { repoRoot: root, commit: head2, tree: treeOf(s.dir, head2) }))?.id, hc.id);
   const old = await provenanceOf(app, s.dir, root, s.head, s.base);
   assert.deepEqual(old.host.changes.map((c) => c.current), [false]);
   assert.deepEqual(old.host.evidence, [], "옛 head 범위에 새 head 의 보고를 붙였다");
@@ -235,21 +235,21 @@ test("머지됐다고 알린 변경의 지금 head 는 이 PC 의 base 가지에
   assert.equal(r.state, "merged");
   const ref = (c: string) => ({ repoRoot: root, commit: c, tree: treeOf(s.dir, c) });
   // 호스트는 머지됐다지만 이 PC 의 main 에는 아직 없다 — PR 가지 그대로의 head 는 여전히 바깥 코드다(Codex r1)
-  assert.equal(hostChangeOfHead(app, ref(head2))?.id, hc.id, "이 PC base 가지에 없는 머지된 head 를 이 PC 코드로 쳤다");
+  assert.equal((await hostChangeOfHead(app, ref(head2)))?.id, hc.id, "이 PC base 가지에 없는 머지된 head 를 이 PC 코드로 쳤다");
   // 같은 tree 의 다른 커밋도 main 에 없으면 바깥
   git(s.dir, ["checkout", "-q", "-b", "side", s.base]);
   git(s.dir, ["checkout", "-q", head2, "--", "."]);
   const side = commit(s.dir, {}, "side copy");
   assert.equal(treeOf(s.dir, side), treeOf(s.dir, head2));
-  assert.equal(hostChangeOfHead(app, ref(side))?.id, hc.id, "base 가지에 없는 같은 tree 를 풀어 줬다");
+  assert.equal((await hostChangeOfHead(app, ref(side)))?.id, hc.id, "base 가지에 없는 같은 tree 를 풀어 줬다");
   // 스쿼시 머지를 받아 온 흉내: main 에 같은 tree 의 커밋이 생기면 그 커밋은 이 저장소 코드다
   git(s.dir, ["checkout", "-q", "main"]);
   git(s.dir, ["checkout", "-q", head2, "--", "."]);
   const squash = commit(s.dir, {}, "squash");
   assert.equal(treeOf(s.dir, squash), treeOf(s.dir, head2));
-  assert.equal(hostChangeOfHead(app, ref(squash)), null, "main 에 들어온 머지(같은 tree)를 바깥 코드로 막았다");
+  assert.equal((await hostChangeOfHead(app, ref(squash))), null, "main 에 들어온 머지(같은 tree)를 바깥 코드로 막았다");
   assert.equal((await provenanceOf(app, s.dir, root, squash, s.base)).external, null, "출처 판이 서버 규칙과 다르게 골랐다");
-  assert.equal(hostChangeOfHead(app, ref(s.head))?.id, hc.id, "머지 전 옛 head 를 풀어 줬다");
+  assert.equal((await hostChangeOfHead(app, ref(s.head)))?.id, hc.id, "머지 전 옛 head 를 풀어 줬다");
 });
 
 test("바깥 head 검사: 신뢰 없으면 EXTERNAL_HEAD 거절(영수증 없음) — 같은 tree 의 다른 커밋도, 확인한 커밋과 다른 head 도, 그 커밋을 신뢰하면 돌고 감사 hostchange.trust(head·tree)", async () => {
@@ -259,7 +259,7 @@ test("바깥 head 검사: 신뢰 없으면 EXTERNAL_HEAD 거절(영수증 없음
   const no = await checkNow(app, s.dir, "test", { head: s.head, base: s.base });
   assert.deepEqual([no.outcome, no.code], ["refused", "EXTERNAL_HEAD"]);
   assert.match(no.message ?? "", /바깥 변경 o\/n#7 의 코드다/);
-  assert.equal(receiptsIn(s.dir, s.home), 0, "거절했는데 검사가 돌았다");
+  assert.equal((await receiptsIn(s.dir, s.home)), 0, "거절했는데 검사가 돌았다");
   git(s.dir, ["commit", "-q", "--amend", "--no-edit", "--date=2001-01-01T00:00:00"], { configs: ["user.name=T", "user.email=t@example.invalid", "commit.gpgsign=false"] });
   const amended = git(s.dir, ["rev-parse", "HEAD"]).trim();
   assert.notEqual(amended, s.head);
@@ -269,18 +269,18 @@ test("바깥 head 검사: 신뢰 없으면 EXTERNAL_HEAD 거절(영수증 없음
   const moved = await checkNow(app, s.dir, "test", { head: s.head, base: s.base, trustExternal: amended });
   assert.deepEqual([moved.outcome, moved.code], ["refused", "EXTERNAL_HEAD"], "본 커밋이 아닌 head 에 신뢰가 쓰였다");
   assert.match(moved.message ?? "", /확인한 head\(.{12}\)와 지금 검사할 head\(.{12}\)가 다르다/);
-  assert.equal(receiptsIn(s.dir, s.home), 0);
+  assert.equal((await receiptsIn(s.dir, s.home)), 0);
   assert.ok(!listAudit(app, { subject: hc.id }).some((a) => a.action === "hostchange.trust"), "거절했는데 신뢰 감사가 남았다");
   for (const bad of [true, "yes", s.head.slice(0, 12), s.head.toUpperCase()]) assert.throws(() => trustHeadOf(bad), (e: unknown) => e instanceof OrbitError && e.code === "BAD_INPUT", String(bad));
   assert.deepEqual([trustHeadOf(undefined), trustHeadOf(null), trustHeadOf(false), trustHeadOf(s.head)], [null, null, null, s.head]);
   const yes = await checkNow(app, s.dir, "test", { head: s.head, base: s.base, trustExternal: s.head });
   assert.equal(yes.outcome, "receipt", yes.message ?? "");
-  assert.equal(receiptsIn(s.dir, s.home), 1);
+  assert.equal((await receiptsIn(s.dir, s.home)), 1);
   const trust = listAudit(app, { subject: hc.id }).find((a) => a.action === "hostchange.trust");
   assert.deepEqual(trust?.detail, { where: "web", repoRoot: hc.bound?.repoRoot, commit: s.head, tree: treeOf(s.dir, s.head) });
   // 이 PC 코드(base)는 신뢰 없이도 돈다 — 문이 모든 검사를 막은 것이 아니다
   assert.notEqual((await checkNow(app, s.dir, "test", { head: s.base, base: s.base })).code, "EXTERNAL_HEAD");
-  assert.equal(externalHeadOf(app, { repoRoot: hc.bound?.repoRoot as string, commit: s.base, tree: treeOf(s.dir, s.base) }), null);
+  assert.equal((await externalHeadOf(app, { repoRoot: hc.bound?.repoRoot as string, commit: s.base, tree: treeOf(s.dir, s.base) })), null);
 });
 
 test("하트비트 자동 검사는 바깥 head 를 돌리지 않는다 — 무인 허용 카드가 적용돼 있어도 skipped(external_head) + 알림, 영수증 없음", async () => {
@@ -302,7 +302,7 @@ test("하트비트 자동 검사는 바깥 head 를 돌리지 않는다 — 무�
   assert.deepEqual([rn?.status, rn?.outcome], ["held", "external-head"]);
   const n = listNotifications(w.app, { projectId: w.project.id }).find((x) => x.kind === "heartbeat.watch");
   assert.match(n?.title ?? "", /바깥 변경 코드라 자동 검사하지 않았어요/);
-  assert.equal(receiptsIn(w.dir, w.home), 0, "자동 검사가 바깥 코드를 돌렸다");
+  assert.equal((await receiptsIn(w.dir, w.home)), 0, "자동 검사가 바깥 코드를 돌렸다");
 });
 
 test("위임은 바깥 변경의 코드 위에서 시작하지 않는다 — base 가 받은 PR head 면 HOLD(run·체크아웃 없음), 머지됐다고 다시 읽으면 그 문은 열린다", async () => {
@@ -311,15 +311,15 @@ test("위임은 바깥 변경의 코드 위에서 시작하지 않는다 — bas
   const t = addTracker(w.app, { projectId: w.project.id, kind: "github", repo: "o/n" }, "test");
   gh.setApi("repos/o/n/pulls/4", ghPull(4, w.base, w.base));
   const hc = await importHostChange(w.app, t.id, 4, "test");
-  assert.throws(
-    () => beginDelegate(w.app, { workItemId: w.work.id, actor: "person:test", trigger: "human" }),
+  await assert.rejects(
+    async () => (await beginDelegate(w.app, { workItemId: w.work.id, actor: "person:test", trigger: "human" })),
     (e: unknown) => e instanceof OrbitError && e.code === "HOLD" && /바깥 변경 o\/n#4 의 코드다/.test(e.message),
   );
   assert.deepEqual(listRuns(w.app, { projectId: w.project.id }), [], "바깥 코드 위에서 위임 run 이 생겼다");
   gh.setApi("repos/o/n/pulls/4", ghPull(4, w.base, w.base, { merged: true }));
   await refreshHostChange(w.app, hc.id, "test");
   const root = (w.project.repos[0] as Project["repos"][number]).rootCommit;
-  assert.equal(hostChangeOfHead(w.app, { repoRoot: root, commit: w.base, tree: treeOf(w.dir, w.base) }), null);
+  assert.equal((await hostChangeOfHead(w.app, { repoRoot: root, commit: w.base, tree: treeOf(w.dir, w.base) })), null);
 });
 
 test("GitLab v4 MR: diff_refs.base_sha 로 묶고 커밋 상태·파이프라인을 읽기만(GET·토큰 머리) — 토큰 값은 DB·메시지에 없다, 다른 커밋의 파이프라인은 버린다", async () => {
@@ -401,7 +401,7 @@ test("API 권한: 받기·다시 읽기·지우기는 그 프로젝트 canApprov
   assert.equal((chk.json as { code?: string }).code, "EXTERNAL_HEAD", chk.text);
   // "믿음" 은 그 head 커밋이어야 한다 — true 같은 값은 400(아무것도 돌지 않음)
   assert.equal((await o.post(`/api/projects/${project.id}/repos/${root}/check`, { head: s.head, base: s.base, trustExternal: true })).status, 400);
-  assert.equal(receiptsIn(s.dir, s.home), 0);
+  assert.equal((await receiptsIn(s.dir, s.home)), 0);
   const chk2 = await o.post(`/api/projects/${project.id}/repos/${root}/check`, { head: s.head, base: s.base, trustExternal: s.head });
   assert.equal((chk2.json as { outcome: string }).outcome, "receipt", chk2.text);
   assert.equal((await ma.del(`/api/host-changes/${hc.id}`)).status, 200);
@@ -432,13 +432,13 @@ test("지우기·트래커 떼기: 바깥 변경과 본 head 기록이 함께 �
   const a = await importHostChange(app, t.id, 7, "test");
   await importHostChange(app, t.id, 8, "test");
   const head = { repoRoot: root, commit: s.head, tree: treeOf(s.dir, s.head) };
-  assert.equal(hostChangesOfHead(app, head).length, 2);
+  assert.equal((await hostChangesOfHead(app, head)).length, 2);
   removeHostChange(app, a.id, "test");
   assert.equal(listAudit(app, { subject: a.id })[0]?.action, "hostchange.remove");
-  assert.equal(hostChangesOfHead(app, head).length, 1);
+  assert.equal((await hostChangesOfHead(app, head)).length, 1);
   removeTracker(app, t.id, "test");
   assert.deepEqual([count(app, "host_changes"), count(app, "host_change_heads")], [0, 0]);
-  assert.equal(hostChangeOfHead(app, head), null);
+  assert.equal((await hostChangeOfHead(app, head)), null);
   assert.throws(() => getTracker(app, t.id));
 });
 
@@ -528,11 +528,11 @@ test("받을 때 이 PC 에 없던 head 도, 나중에 받아 오면 같은 tree
   const y = git(s.dir, ["rev-parse", "HEAD"]).trim();
   assert.notEqual(y, x);
   assert.equal(treeOf(s.dir, y), treeOf(s.dir, x));
-  assert.equal(hostChangeOfHead(app, { repoRoot: root, commit: x, tree: treeOf(s.dir, x) })?.id, hc.id);
-  assert.equal(hostChangeOfHead(app, { repoRoot: root, commit: y, tree: treeOf(s.dir, y) })?.id, hc.id, "tree 를 몰랐던 head 와 같은 tree 의 커밋을 이 PC 코드로 쳤다");
+  assert.equal((await hostChangeOfHead(app, { repoRoot: root, commit: x, tree: treeOf(s.dir, x) }))?.id, hc.id);
+  assert.equal((await hostChangeOfHead(app, { repoRoot: root, commit: y, tree: treeOf(s.dir, y) }))?.id, hc.id, "tree 를 몰랐던 head 와 같은 tree 의 커밋을 이 PC 코드로 쳤다");
   const no = await checkNow(app, s.dir, "test", { head: y, base: s.base });
   assert.deepEqual([no.outcome, no.code], ["refused", "EXTERNAL_HEAD"]);
-  assert.equal(hostChangeOfHead(app, { repoRoot: root, commit: s.base, tree: treeOf(s.dir, s.base) }), null);
+  assert.equal((await hostChangeOfHead(app, { repoRoot: root, commit: s.base, tree: treeOf(s.dir, s.base) })), null);
 });
 
 test("같은 head 커밋이 이름표가 다른 저장소 둘에 있으면 — 원격으로 고르지 못하면 묶지 않고, 어느 쪽이든 그 저장소의 이름표로 바깥 코드로 본다(Codex r1)", async () => {
@@ -561,13 +561,13 @@ test("같은 head 커밋이 이름표가 다른 저장소 둘에 있으면 — �
   assert.equal(hc.bound, null, "어느 저장소의 변경인지 모르는데 묶었다");
   assert.match(hc.unbound ?? "", /서로 다른 저장소 2곳/);
   const tree = treeOf(s.dir, s.head);
-  assert.equal(hostChangeOfHead(app, { repoRoot: root, commit: s.head, tree })?.id, hc.id);
-  assert.equal(hostChangeOfHead(app, { repoRoot: rootB, commit: s.head, tree })?.id, hc.id, "둘째 저장소의 같은 커밋을 이 PC 코드로 쳤다");
+  assert.equal((await hostChangeOfHead(app, { repoRoot: root, commit: s.head, tree }))?.id, hc.id);
+  assert.equal((await hostChangeOfHead(app, { repoRoot: rootB, commit: s.head, tree }))?.id, hc.id, "둘째 저장소의 같은 커밋을 이 PC 코드로 쳤다");
   // 그 호스트 저장소를 원격으로 둔 저장소가 하나면 그 저장소에 묶는다 — 바깥 코드 판별은 여전히 두 저장소 다
   git(b, ["remote", "set-url", "origin", "https://github.com/o/n.git"]);
   const again = await refreshHostChange(app, hc.id, "test");
   assert.equal(again.bound?.repoRoot, rootB, "원격으로 고를 수 있는데 묶지 않았다");
-  assert.equal(hostChangeOfHead(app, { repoRoot: root, commit: s.head, tree })?.id, hc.id, "묶은 뒤 다른 저장소의 같은 커밋을 풀어 줬다");
+  assert.equal((await hostChangeOfHead(app, { repoRoot: root, commit: s.head, tree }))?.id, hc.id, "묶은 뒤 다른 저장소의 같은 커밋을 풀어 줬다");
 });
 
 test("호스트가 알려 준 base 커밋이 이 PC 에 없으면 이 PC 의 가지로 대신하지 않고 묶지 않는다 — 칠 명령만 보인다, head 는 바깥 코드로 기억(Codex r1)", async () => {
@@ -578,7 +578,7 @@ test("호스트가 알려 준 base 커밋이 이 PC 에 없으면 이 PC 의 가
   assert.match(hc.unbound ?? "", /호스트가 알려 준 base 쪽 커밋 ffffffffffff 이 이 PC 저장소에 없다/);
   assert.match(hc.fetchHint ?? "", /pull\/7\/head main$/);
   assert.ok(!hc.notes.some((n) => n.includes("refs/heads/main")), hc.notes.join("\n"));
-  assert.equal(hostChangeOfHead(app, { repoRoot: root, commit: s.head, tree: treeOf(s.dir, s.head) })?.id, hc.id);
+  assert.equal((await hostChangeOfHead(app, { repoRoot: root, commit: s.head, tree: treeOf(s.dir, s.head) }))?.id, hc.id);
 });
 
 test("부분 복제(partial clone) 저장소에서도 받아 오지 않는다 — 없는 head 를 물을 때 원격(promisor)에서 몰래 받지 않고 묶지 않음(Codex r1)", async () => {
@@ -593,7 +593,7 @@ test("부분 복제(partial clone) 저장소에서도 받아 오지 않는다 �
   const hc = await importHostChange(app, t.id, 7, "test");
   assert.equal(hc.bound, null);
   assert.match(hc.unbound ?? "", /이 PC 의 프로젝트 저장소에 없다/);
-  hostChangeOfHead(app, { repoRoot: root, commit: s.base, tree: treeOf(s.dir, s.base) }); // tree 모르는 줄을 이 PC 에서 맞춰 보는 길도
+  (await hostChangeOfHead(app, { repoRoot: root, commit: s.base, tree: treeOf(s.dir, s.base) })); // tree 모르는 줄을 이 PC 에서 맞춰 보는 길도
   assert.notEqual(tryGit(s.dir, ["--no-lazy-fetch", "cat-file", "-e", `${x}^{commit}`]).status, 0, "Orbit 이 원격(promisor)에서 PR head 를 받아 왔다");
 });
 
@@ -625,10 +625,10 @@ test("옛 git(--no-lazy-fetch 모름)의 부분 복제는 head 가 있는지 '�
     assert.match(hc.unbound ?? "", /--no-lazy-fetch 를 몰라/);
     git(s.dir, ["commit", "-q", "--amend", "--no-edit", "--date=2001-01-01T00:00:00"], { configs: ["user.name=T", "user.email=t@example.invalid", "commit.gpgsign=false"] });
     const amended = git(s.dir, ["rev-parse", "HEAD"]).trim();
-    assert.equal(hostChangeOfHead(app, { repoRoot: root, commit: amended, tree: treeOf(s.dir, amended) })?.id, hc.id, "tree 를 모른다고 같은 tree 의 커밋을 이 PC 코드로 쳤다");
+    assert.equal((await hostChangeOfHead(app, { repoRoot: root, commit: amended, tree: treeOf(s.dir, amended) }))?.id, hc.id, "tree 를 모른다고 같은 tree 의 커밋을 이 PC 코드로 쳤다");
     const no = await checkNow(app, s.dir, "test", { head: amended, base: s.base });
     assert.deepEqual([no.outcome, no.code], ["refused", "EXTERNAL_HEAD"]);
-    assert.equal(receiptsIn(s.dir, s.home), 0);
+    assert.equal((await receiptsIn(s.dir, s.home)), 0);
   } finally {
     noLazyFetch.supported = null;
   }
@@ -685,12 +685,12 @@ test("머지 확인·안내 명령이 믿는 원격은 호스트까지 같아야
     git(s.dir, ["update-ref", `refs/remotes/${name}/main`, s.head]);
   }
   assert.match(git(s.dir, ["remote", "get-url", "evil6"]), /attacker\.invalid/, "insteadOf 가 펼쳐지지 않았다(시험 준비)");
-  assert.equal(hostChangeOfHead(app, ref)?.id, hc.id, "남의 서버 원격의 main 을 믿고 머지됐다고 쳤다");
+  assert.equal((await hostChangeOfHead(app, ref))?.id, hc.id, "남의 서버 원격의 main 을 믿고 머지됐다고 쳤다");
   assert.equal((await importHostChange(app, t.id, 8, "test")).fetchHint, "git fetch <원격 이름> pull/8/head main", "남의 서버 원격을 안내했다");
   // 진짜 호스트 원격(scp 꼴·대소문자)이 그 커밋을 담으면 머지된 것으로 본다
   git(s.dir, ["remote", "add", "origin", "git@github.com:O/N.git"]);
   git(s.dir, ["update-ref", "refs/remotes/origin/main", s.head]);
-  assert.equal(hostChangeOfHead(app, ref), null, "진짜 원격의 main 에 들어온 머지를 바깥 코드로 막았다");
+  assert.equal((await hostChangeOfHead(app, ref)), null, "진짜 원격의 main 에 들어온 머지를 바깥 코드로 막았다");
   assert.equal((await importHostChange(app, t.id, 8, "test")).fetchHint, "git fetch origin pull/8/head main");
   // GitLab: 트래커 주소의 호스트 + 경로(ssh 는 하위 경로 없이) — 다른 호스트·다른 경로는 아니다
   const m = await gitlabMock((req) => (new URL(req.url, "http://x").pathname.endsWith("/merge_requests/3") ? { status: 200, body: { id: 1, iid: 3, project_id: 5, source_project_id: 5, title: "MR", state: "opened", target_branch: "main", sha: MISSING, diff_refs: { base_sha: s.base, head_sha: MISSING } } } : { status: 200, body: [] }));
@@ -752,9 +752,9 @@ test("밀려난 옛 head 도, 본 뒤에 프로젝트에 붙은 다른 이름표
   const merged = git(b, ["rev-parse", "HEAD"]).trim();
   assert.equal(treeOf(b, merged), treeOf(s.dir, s.head));
   const rootB = addRepo(app, { repoDir: b, projectId: project.id, actor: "test" }).repos.map((x) => x.rootCommit).find((x) => x !== root) as string;
-  assert.equal(hostChangeOfHead(app, { repoRoot: rootB, commit: merged, tree: treeOf(b, merged) })?.id, hc.id, "나중에 붙은 저장소의 옛 head 같은 tree 를 이 PC 코드로 쳤다");
+  assert.equal((await hostChangeOfHead(app, { repoRoot: rootB, commit: merged, tree: treeOf(b, merged) }))?.id, hc.id, "나중에 붙은 저장소의 옛 head 같은 tree 를 이 PC 코드로 쳤다");
   // 프로젝트 밖의 다른 이름표 저장소는 그 변경과 상관없다
-  assert.equal(hostChangeOfHead(app, { repoRoot: "e".repeat(40), commit: merged, tree: treeOf(b, merged) }), null);
+  assert.equal((await hostChangeOfHead(app, { repoRoot: "e".repeat(40), commit: merged, tree: treeOf(b, merged) })), null);
 });
 
 test("가리기는 자르기 전에 — 잘리는 자리에 걸친 비밀·토큰 조각도 남지 않는다(검사 이름·제목·gh 오류 글, Codex r2)", async () => {

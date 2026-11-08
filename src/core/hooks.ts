@@ -274,7 +274,7 @@ export async function runTickTasks(app: App, now: Date): Promise<{ name: string;
 export type ExternalHead = { id: string; display: string };
 /** repoRoot: 저장소 이름표(첫 커밋) — 경로가 아니라 이름표로 본다(worktree·다른 사본에서 돌려도 같은 저장소다). */
 export type HeadRef = { repoRoot: string; commit: string; tree: string };
-type ExternalHeadCheck = (app: App, head: HeadRef) => ExternalHead | null;
+type ExternalHeadCheck = (app: App, head: HeadRef) => ExternalHead | null | Promise<ExternalHead | null>;
 let externalHeadCheck: ExternalHeadCheck | null = null;
 
 export function registerExternalHead(fn: ExternalHeadCheck): void {
@@ -283,7 +283,7 @@ export function registerExternalHead(fn: ExternalHeadCheck): void {
 }
 
 /** 그 저장소의 이 head(커밋 또는 같은 tree)가 사람이 받은 바깥 변경이면 그 변경, 아니면 null. 판별이 던지면 그대로 던진다(모른 채 이 PC 코드로 치지 않게). */
-export const externalHeadOf = (app: App, head: HeadRef): ExternalHead | null => (externalHeadCheck === null ? null : externalHeadCheck(app, head));
+export const externalHeadOf = async (app: App, head: HeadRef): Promise<ExternalHead | null> => (externalHeadCheck === null ? null : await externalHeadCheck(app, head));
 
 // 배포는 예산·관측 기능을 직접 import하지 않고 생산용 공급자로 연결한다.
 type DeployBudget = (app: App, projectId: string) => string;
