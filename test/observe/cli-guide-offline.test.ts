@@ -14,6 +14,7 @@ import { injectTool } from "../../src/observe/transport.ts";
 import { childEnv } from "../../src/runner/secrets.ts";
 import { runArgv } from "../../src/runner/proc.ts";
 import { call, cleanup, login, serve } from "../web/helpers.ts";
+import { withoutPath } from "../helpers/env.ts";
 
 const { templateWorld } = await import(new URL("./fake-cloud-cli.mjs", import.meta.url).href);
 after(cleanup);
@@ -117,7 +118,7 @@ test("reject: 안내 찾기는 네트워크(UNC)·장치 경로를 fs 로도 건
 
 test("reject: 승인 전(proposed) 틀의 실행 파일 경로는 안내를 만들 때 찾지 않는다 — 사람이 적용한 틀만 (Codex 델타9)", async () => {
   const w = await templateWorld(); const c = w.propose();
-  const env = { PATH: "" }; // the bare `aws` name cannot be found, so only the template path could say "found"
+  const env = withoutPath({}); // the bare `aws` name cannot be found, so only the template path could say "found"
   const before = cliStatusOf(w.app, getSource(w.app, w.s.id), env)!;
   assert.equal(before.path, null, "승인 전 틀의 경로를 찾았다"); assert.equal(before.state, "missing");
   w.apply(c);

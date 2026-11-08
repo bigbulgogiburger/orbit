@@ -24,6 +24,7 @@
 | `approvals/`·`build/`·`docs/`·`doctor/`·`notify/` | 1~2 | 승인·배포 꾸러미(`package`·`egress`)·경계표·doctor·알림 | — |
 
 - 시험은 내 PC 설정 폴더를 건드리지 않는다 — 임시 `ORBIT_HOME`, 금고는 `createMemoryVault` 주입, 바깥 도구는 가짜 CLI(`fake-*.mjs`)
+- CLI가 없는 환경은 `test/helpers/env.ts`의 `withoutPath(env)`로 만든다(ORB-171). 입력을 복사하고 대소문자와 무관하게 PATH 키를 모두 지운 뒤 빈 `PATH` 하나만 둔다. `{ ...env, PATH: "" }`는 Windows의 상속 `Path`를 남길 수 있다. 회귀는 `test/helpers/env.test.ts`에서 가짜 파일을 실행 없이 찾기만 한다.
 - 아래 표는 ORB-2·3·6·9·13 의 파일별 DoD 하한 기록이다(그 뒤 이슈의 DoD 는 `docs/ORB-<n>-dev-guide.md`)
 
 | 파일 | 담는 것 | 하한(DoD) |

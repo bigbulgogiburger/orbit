@@ -8,6 +8,7 @@ import { fingerprintOf, readOnlyStatus, readOnlyVerified } from "../../src/brain
 import { listAudit } from "../../src/core/audit.ts";
 import { doctorReport, doctorText } from "../../src/cli/doctor.ts";
 import { cleanupDirs, fakeCli, memApp, profile, readSeen, tmpDir } from "./helpers.ts";
+import { withoutPath } from "../helpers/env.ts";
 
 after(cleanupDirs);
 const input = (extra: Record<string, unknown> = {}) => ({ name: "win-codex", kind: "codex", ...extra });
@@ -50,7 +51,7 @@ test("ORB89: 저장·목록에 선택값을 남기고 감사에는 이전 값과
 });
 
 test("ORB89: doctor 에 격리 약함을 글자로 보이고 기본 프로필에는 붙이지 않는다", async () => {
-  const app = memApp({ PATH: "" });
+  const app = memApp(withoutPath({}));
   app.home = tmpDir();
   saveBrain(app, input({ windowsSandbox: "unelevated" }), "test");
   const report = await doctorReport(app, app.home, app.env);
