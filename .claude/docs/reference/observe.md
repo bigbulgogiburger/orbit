@@ -64,6 +64,8 @@ graph LR
 - budget 은 `refs.observe` manual run 을 예약·정산. ESTOP 은 관측의 사람 버튼도 막는다
 - 읽지 못한 읽기는 제안·원인 꼬리표로 `rounds` 에 남긴다(ORB-159). 서버가 끝까지 돌고 종료 코드로 거절한 SSH 읽기만(`checked(..., remoteRead)` 의 `serverExit`, 255 제외) 다음 읽기·라운드로 가고, 그 진단은 보류로 끝나며 거절 뒤 행동 카드를 내지 않는다. 읽은 결과가 0 이면 두뇌 요약을 올리지 않는다(ORB-162). 그 밖의 실패는 그 자리에서 보류
 - 진단 ps 는 명령(관문 허용표)을 바꾸지 않고 `withoutKernelThreads` 로 kthreadd·PPID 2 줄을 뺀 뒤 50줄 상한(kthreadd 없으면 그대로, ORB-164). 지시문은 summary·action.reason 을 한국어로 요구(ORB-165)
+- 원천 읽기 정보(ORB-167)는 `operations.ts`의 `sourceReadInfo` → `diagnosisPrompt`가 기존 자료(지시 아님) JSON 안에 넣는다. 현재 SSH 고정 로그의 종류·서비스/컨테이너/절대 파일 경로, CloudWatch 로그 그룹만 선택한다. SSH·CloudWatch에는 별도의 틀 적용/켜기 상태가 없으며 수동 진단도 같은 정보를 받는다. CLI는 기존 `enabledTemplate`이 적용된 사람 승인·권한·해시를 확인한 enabled AWS 틀의 고정 로그 그룹 하나만 추출한다(`filter-log-events`·`get-log-events`, `--log-group-name VALUE`·`--log-group-name=VALUE`). 미적용·꺼진·다른 원천의 틀, 그룹 없음·중복·모호한 값·모양 실패, Azure·GCP 등은 새 자료 없음
+- 대상 문자열은 기존 모양 검사 후 같은 `loadCredentials` 스냅샷의 `values`로 `safeLog` 가리기(추가 금고 조회 없음). 연결 주소·SSH 사용자/포트/별칭·실행/키 경로·호스트 키·자격값·프로필 값·금고 ref·필터 값·원천/틀 전체는 추가 자료에 넣지 않는다. 표시용 `slotSchema`도 시간 format·필터 max만 남기고 filter.fallback은 빼며 실행용 slots는 유지한다. 정보가 있을 때만 “원천이 평소 읽는 대상(원천 읽기 정보)부터 진단 읽기를 고른다.”를 안내하고 없으면 자료 칸과 안내 줄 모두 생략한다. 기존 읽기 허용 목록·3×3 상한·입장·ORB-162 거절 처리는 그대로다. `diagnosis-safety.test.ts`는 실제 가짜 두뇌 호출의 prompt를 확인하며 실서버 재측정은 별도 수용 조건이다
 
 ### 행동 — 적용된 카드로 한 번만
 - 행동은 전체 owner 가 정한 **고정 틀**만(`actionWords`). 적용되지 않은·낡은·신원 미확인 카드로 실행하지 않고 같은 카드로 두 번 실행하지 않는다
