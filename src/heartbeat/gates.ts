@@ -79,7 +79,7 @@ export function unattendedOf(app: App, projectId: string | null): Unattended {
 // ESTOP — 자동 일, 위임(사람이 시작한 것도 — 새 시작과 진행 중 후보 검사 직전, ORB-145), 관측·오브 제안을 막는다.
 // 사람이 직접 누른 검사(watch)·리뷰(review)의 기존 동작은 유지한다.
 registerAdmission("estop", (app, r) => {
-  if (!r.skillDraft && r.trigger !== "auto" && r.kind !== "delegate" && r.kind !== "orb-look" && !r.kind.startsWith("observe")) return { ok: true };
+  if (!r.skillDraft && r.trigger !== "auto" && r.kind !== "deploy" && r.kind !== "delegate" && r.kind !== "orb-look" /* GUARD:deploy-estop */ && !r.kind.startsWith("observe")) return { ok: true };
   const s = estopState(app.home);
   if (!s.on) return { ok: true };
   if (s.broken) return { ok: false, code: "ESTOP", reason: s.problem ?? "ESTOP 파일을 읽지 못해 멈춘 것으로 본다" };

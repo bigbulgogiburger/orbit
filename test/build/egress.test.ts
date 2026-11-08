@@ -11,6 +11,8 @@ const SRC = fileURLToPath(new URL("../../src/", import.meta.url));
 
 /** 네트워크를 쓰는 파일과 그 까닭 — 이 밖에는 없어야 한다. */
 const ALLOWED: Readonly<Record<string, string>> = {
+  "deploy/transport.ts": "사람이 고정한 Jenkins HTTPS 또는 소유한 loopback SSH 터널만",
+  "observe/deploy-tunnel.ts": "사용자가 등록한 SSH 원천의 loopback 포트 예약만",
   "brains/orbit.ts": "Orbit 두뇌 — 사람이 만든 프로필의 모델 API 로만",
   "gateway/http.ts": "알림 창구 — 사람이 켠 창구로만",
   "tracker/gitlab.ts": "GitLab 트래커 — 사람이 붙인 트래커로만",

@@ -104,3 +104,8 @@ export const CHANGE_REF_VARIANTS: readonly Variant[] = [
 - NEVER 기능 모듈(하트비트·위임·예산·기억·스킬·창구·관측…)끼리 직접 import 하지 않는다 — `core/hooks.ts` 등 등록부를 거친다(병렬 레인이 같은 파일을 고치지 않게)
 - NEVER DB 마이그레이션 단계를 고치지 않는다 — 덧붙이기만(CHECK 를 넓힐 때는 표 재작성 단계를 새로, 예: runs 4단계)
 - 사이드이펙트: `types.ts` 변경은 `validate.ts`(스펙 객체)·fixture 3건·`helpers.ts` 기준 입력에 동시에 퍼진다
+
+## 배포 모듈 (ORB-168)
+src/deploy/는 대상·금고 ref·카드·원자적 소비·표준 Jenkins REST를 담당한다. 기능 모듈 간 import 대신 core/hooks의 deploy admission(estop/budget), deployBudgetRevision, deployTunnelProvider를 사용한다. budget은 refs.deploy manual run을 SQL/TS 양쪽에서 예약·정산한다. observe/deploy-tunnel은 SSH 원천과 자격을 공급하고 runner/owned-process가 argv 프로세스를 소유한다. core의 startup recovery 등록은 daemon 자리 잠금 뒤 일반 run 회수보다 먼저 호출하며 POST를 재생하지 않는다. 웹 등록은 web/routes.ts, 복구 등록은 daemon/index.ts, doctor는 공개 대상/ref 상태만 읽는다.
+
+deployTunnelProvider의 identity는 SSH peer/실행 경로·고정 호스트 키/지문만 해시하고 자격은 제외한다. snapshot은 카드 신선도와 터널 준비를 위해 자격 판도 포함한다. deploy는 identity와 원격 loopback 포트(HTTPS는 origin)를 대상 확인·카드·소비 기록에 고정한다. 연결 전과 각 인증 요청 직전에 현재 정체를 비교하고, 달라지면 TRANSPORT_IDENTITY_CHANGED/HOLD·unknown 잠금 유지다. 자격만 교체한 같은 서버의 GET 조정은 가능하다.

@@ -21,6 +21,8 @@ import { childEnv } from "../runner/secrets.ts";
 import { runArgv } from "../runner/proc.ts";
 import { cliStatusOf, listSources } from "../observe/store.ts";
 import { listTrackers } from "../tracker/tracker.ts";
+import { targets as deployTargets } from "../deploy/store.ts";
+import { presence as deployPresence } from "../deploy/credentials.ts";
 import { VERSION } from "../version.ts";
 import { EXIT, type Io, parseArgs } from "./common.ts";
 import { registerCommand } from "./registry.ts";
@@ -195,6 +197,13 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
     else if (cli.keysRejected) add("관측 CLI", s.name, "warn", `${cli.cli} ${cli.state === "found" ? `찾음 (${cli.path})` : "확인 못 함"} · ${cli.message}`);
     else if (cli.state === "unknown") add("관측 CLI", s.name, "info", `${cli.cli} · ${cli.message}`);
     else add("관측 CLI", s.name, "ok", `${cli.cli} 찾음 (${cli.path}) — 실행해 보지는 않았다`);
+  }
+  for (const target of deployTargets(app)) {
+    const present = await deployPresence(app, target.id);
+    const state = (v: boolean | null) => v === null ? "확인 불가" : v ? "있음" : "없음";
+    const to = new URL(target.endpoint).origin;
+    add("배포", target.name, target.enabled ? "info" : "warn", `Jenkins · ${target.transport.kind} · ${to} · token ref deploy/${target.id}/token ${state(present.token)} · username ref ${state(present.username)} · ${target.enabled ? "설정 확인됨" : "설정 확인 필요"} · 실측 대기`);
+    egress.push({ what: `Jenkins 배포 ${target.name}`, to, when: "대상 확인·카드 발급은 GET, 적용된 사람 카드의 실행 요청은 많아야 한 번. 상태는 GET 조회" });
   }
   const vault = await app.vault.status();
   add("비밀 금고", "OS 금고", vault.ok ? "ok" : "warn", vault.ok ? `${vault.backend} · 사용 가능` : "사용 불가 — 환경변수 이름 방식(GitHub 은 gh 로그인)을 사용하세요");

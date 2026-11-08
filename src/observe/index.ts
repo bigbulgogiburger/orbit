@@ -1,4 +1,5 @@
 import type { App } from "../core/app.ts";
+import "./deploy-tunnel.ts";
 import { one, run, tx } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
 import { admit, registerContext, registerTickTask } from "../core/hooks.ts";

@@ -109,7 +109,10 @@ export function ApprovalPage({ id }: { id: string }) {
   // 확인창을 여는 순간의 카드(화면 해시·버전)를 얼려 그것으로만 보낸다. 열린 사이 바뀌면 막는다.
   const seenNow = () => (a.status === "open" ? seenOf(a.cardId, a.viewHash, a.version) : null);
   const applyTarget = approvalApplyTargetOf(a);
-  const applyText = approvalApplyText(a);
+  const applyText = a.kind === "deploy" && a.answer === "approve" ? {
+    title: "이 배포를 요청할까요?",
+    text: "카드의 고정 커밋·job·파라미터로 Jenkins에 한 번만 요청해요. 응답이 사라지면 다시 보내지 않고 모름으로 남겨요.",
+  } : approvalApplyText(a);
   const refresh = () => {
     q.reload();
     bumpChange();
@@ -141,6 +144,7 @@ export function ApprovalPage({ id }: { id: string }) {
         <section className="surface relative overflow-hidden p-5 sm:p-6" aria-label="결정">
           <div aria-hidden="true" className="bg-brand absolute inset-x-0 top-0 h-1" />
           <Prose text={a.body} className="text-[15px]" />
+          {a.kind === "deploy" && <DeployApproval a={a} />}
           {a.kind === "observe-action" && a.status === "applied" && a.answer === "approve" && <ActionButton className="mt-4" onAct={() => post(`/api/observe/actions/${enc(a.id)}/execute`)} after={refresh}>승인한 행동 한 번 실행·결과 확인</ActionButton>}
           {a.recommend && (
             <div className="mt-4 flex items-start gap-2.5 rounded-2xl bg-secondary px-4 py-3 text-sm text-secondary-foreground">
@@ -206,16 +210,16 @@ export function ApprovalPage({ id }: { id: string }) {
             <div className="mt-5 flex justify-end">
               <ActionButton
                 className="rounded-full px-6"
-                freeze={() => approvalApplyTargetOf(a)}
-                changed={(f) => changedSince(f, approvalApplyTargetOf(a))}
-                onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : post(`/api/approvals/${enc(f.id)}/apply`, {}))}
+                freeze={() => { const target = approvalApplyTargetOf(a); return target ? {...target,viewHash:a.viewHash} : null; }}
+                changed={(f) => { const target = approvalApplyTargetOf(a); return changedSince(f,target ? {...target,viewHash:a.viewHash} : null); }}
+                onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : a.kind === "deploy" && f.answer === "approve" ? post(`/api/deploy/cards/${enc(f.id)}/apply`, {version:f.version,seenViewHash:f.viewHash}) : post(`/api/approvals/${enc(f.id)}/apply`, {}))}
                 confirmTitle={applyText.title}
                 confirm={applyText.text}
-                confirmLabel="적용"
+                confirmLabel={a.kind === "deploy" && a.answer === "approve" ? "배포 요청" : "적용"}
                 ok="적용했어요 — 이제 효력이 있어요"
                 after={refresh}
               >
-                적용
+                {a.kind === "deploy" && a.answer === "approve" ? "적용하고 배포 요청" : "적용"}
               </ActionButton>
             </div>
           )}
@@ -235,3 +239,4 @@ export function ApprovalPage({ id }: { id: string }) {
     </div>
   );
 }
+import { DeployApproval } from "@/components/deploy";

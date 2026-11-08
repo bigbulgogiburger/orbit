@@ -263,6 +263,7 @@ export function ProjectPage({ id }: { id: string }) {
         </Section>
       </div>
 
+      <DeployPanel projectId={p.id} settings />
       {d.approvals.length > 0 && (
         <Section title="열린 승인 카드" bodyClassName="px-2 pb-2">
           <ul className="space-y-1">
@@ -326,3 +327,4 @@ export function ProjectPage({ id }: { id: string }) {
     </div>
   );
 }
+import { DeployPanel } from "@/components/deploy";

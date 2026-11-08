@@ -1,0 +1,118 @@
+import type { App } from "../core/app.ts";
+import { newId } from "../core/app.ts";
+import { one, run, tx } from "../core/db.ts";
+import { OrbitError, text } from "../core/errors.ts";
+import { admit, deployBudgetRevision } from "../core/hooks.ts";
+import { approvalViewHash, issueApproval, registerApprovalKind, type Approval } from "../approvals/approvals.ts";
+import { canApprove, getProject } from "../org/projects.ts";
+import { gitAsync, tryGit, tryGitAsync } from "../runner/git.ts";
+import { outputMasker } from "../runner/secrets.ts";
+import { credentials } from "./credentials.ts";
+import { assertTransportIdentity, ensureDeploy, fail, getTarget, hash, pinnedTransportIdentity, targetHash, only } from "./store.ts";
+import { DEPLOY_GAPS, type DeployIntent, type Target } from "./types.ts";
+const refPart = (v: unknown): string => {
+  if (typeof v !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_./-]{0,99}$/.test(v) || v.includes("..") || v.includes("//") || v.endsWith("/") || v.endsWith(".lock")) throw new OrbitError("BAD_INPUT", "배포 branch/remote 형식 오류");
+  return v;
+};
+export function approve(app: App, personId: string, projectId: string): void {
+  if (!canApprove(app, personId, projectId)) throw new OrbitError("FORBIDDEN", "이 프로젝트의 배포 결정 권한이 없어요"); // GUARD:deploy-auth
+}
+export function repoPath(app: App, i: Pick<DeployIntent, "projectId" | "root">): string {
+  const p = getProject(app, i.projectId);
+  if (p.archived) fail("PROJECT_ARCHIVED");
+  const r = p.repos.find(r => r.rootCommit === i.root); if (!r) fail("REPO_NOT_IN_PROJECT"); return r.path;
+}
+export async function gitSnapshot(app: App, i: Pick<DeployIntent, "projectId" | "root" | "branch" | "remote">): Promise<{ commit: string; tree: string }> {
+  const path = repoPath(app, i);
+  try {
+    const commit = (await gitAsync(path, ["rev-parse", "--verify", "refs/heads/" + refPart(i.branch) + "^{commit}"])).trim();
+    const tree = (await gitAsync(path, ["rev-parse", "--verify", commit + "^{tree}"])).trim();
+    if (!/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(commit) || !/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(tree)) fail("COMMIT_UNVERIFIED");
+    const remote = await tryGitAsync(path, ["merge-base", "--is-ancestor", commit, "refs/remotes/" + refPart(i.remote) + "/" + i.branch]);
+    if (remote.status !== 0) fail("COMMIT_NOT_ON_REMOTE: 원격에 올라가지 않은 커밋일 수 있어요");
+    return { commit, tree };
+  } catch (e) { if (e instanceof OrbitError) throw e; return fail("COMMIT_UNVERIFIED"); }
+}
+export function finalGit(app: App, i: DeployIntent): void {
+  const path = repoPath(app, i);
+  const r = tryGit(path, ["rev-parse", "--verify", "refs/heads/" + i.branch + "^{commit}"]);
+  if (r.status !== 0 || r.stdout.trim() !== i.commit) fail("STALE_COMMIT");
+  const remote = tryGit(path, ["merge-base", "--is-ancestor", i.commit, "refs/remotes/" + i.remote + "/" + i.branch]);
+  if (remote.status !== 0) fail("COMMIT_NOT_ON_REMOTE: 원격에 올라가지 않은 커밋일 수 있어요"); // GUARD:deploy-remote-ref
+}
+export function intentOf(app: App, a: Approval): DeployIntent {
+  const r = one<{ data: string }>(app.db, "SELECT data FROM deploy_intents WHERE id=?", String(a.payload.deploymentId));
+  if (!r || hash(JSON.parse(r.data)) !== hash(a.payload)) fail("INTENT_CHANGED");
+  return JSON.parse(r.data) as DeployIntent;
+}
+export function cardStale(app: App, a: Approval): string | null {
+  try {
+    const i = intentOf(app, a), t = getTarget(app, i.targetId);
+    if (a.kind !== "deploy" || a.projectId !== i.projectId || t.projectId !== i.projectId || !t.enabled || !t.configHash) return "TARGET_UNAVAILABLE";
+    if (approvalViewHash(a) !== a.viewHash) return "VIEW_CHANGED"; // GUARD:deploy-view
+    if (targetHash(app, t) !== i.targetHash || deployBudgetRevision(app, t.projectId) !== i.budgetRevision) return "SETTINGS_CHANGED";
+    const latest = one<{ id: string }>(app.db, "SELECT id FROM approvals WHERE card_id=? ORDER BY version DESC LIMIT 1", a.cardId);
+    if (latest?.id !== a.id || !a.expiresAt || a.expiresAt <= app.now().toISOString()) return "CARD_EXPIRED"; // GUARD:deploy-fresh
+    finalGit(app, i);
+    return null;
+  } catch (e) { return e instanceof OrbitError && e.message.startsWith("COMMIT_NOT_ON_REMOTE:") ? "COMMIT_NOT_ON_REMOTE" : "DEPLOYMENT_UNVERIFIED"; }
+}
+registerApprovalKind("deploy", {
+  label: "Jenkins 배포 요청(한 번)", expireWhenStale: true, staleReason: cardStale,
+  apply: (app, a) => {
+    if (a.identityVerified !== true || a.channel !== "web") fail("WEB_IDENTITY_REQUIRED");
+    const stale = cardStale(app, a); if (stale) fail(stale);
+    return "배포 승인 적용됨. 전용 배포 요청에서 ESTOP·예산을 다시 확인해요.";
+  },
+});
+export function admission(app: App, projectId: string, runId?: string): void {
+  const a = admit(app, { kind: "deploy", trigger: "human", projectId, agentId: null, runId });
+  if (!a.ok) fail(a.code);
+}
+export function parameters(t: Target, input: unknown): Record<string, string> {
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw new OrbitError("BAD_INPUT", "배포 파라미터 객체 필요");
+  const v = input as Record<string, unknown>; only(v, Object.keys(t.parameters));
+  const out: Record<string, string> = {};
+  for (const [name, r] of Object.entries(t.parameters).sort(([a],[b]) => a.localeCompare(b))) {
+    const x = r.kind === "fixed" ? r.value : v[name];
+    if (r.kind === "fixed" && v[name] !== undefined && v[name] !== r.value) fail("FIXED_PARAMETER_CHANGED");
+    if (typeof x !== "string" || /[\x00-\x1f]/.test(x) || x.length > 500 ||
+      r.kind === "enum" && !r.values.includes(x) || r.kind === "string" && x.length > r.max ||
+      r.kind === "integer" && (!/^-?\d+$/.test(x) || !Number.isSafeInteger(Number(x)) || Number(x) < r.min || Number(x) > r.max)) throw new OrbitError("BAD_INPUT", "배포 파라미터 값 오류");
+    out[name] = x;
+  } return out;
+}
+export async function issueCard(app: App, t: Target, input: Record<string, unknown>, personId: string): Promise<Approval> {
+  approve(app, personId, t.projectId); ensureDeploy(app); admission(app, t.projectId);
+  only(input, ["root", "branch", "remote", "parameters", "reason", "evidence"]);
+  if (!t.enabled || !t.configHash) fail("JOB_CONFIG_UNVERIFIED: Jenkins ExtendedRead 권한으로 대상 확인이 필요해요");
+  const base = { projectId: t.projectId, root: text(input.root, "저장소"), branch: refPart(input.branch), remote: refPart(input.remote ?? "origin") };
+  const git = await gitSnapshot(app, base);
+  const c = await credentials(app, t.id);
+  const identity=pinnedTransportIdentity(app,t,t.transportIdentity);
+  const i: DeployIntent = { ...base, ...git, targetId: t.id, targetHash: targetHash(app, t), transportIdentity:identity, deploymentId: newId("dpl", app.now()),
+    budgetRevision: deployBudgetRevision(app, t.projectId) ?? fail("BUDGET_UNAVAILABLE"),
+    parameters: parameters(t, input.parameters ?? {}), reason: text(input.reason, "이유", { max: 400 }), evidence: text(input.evidence ?? "검사·리뷰·머지 증거 미제공", "증거(미검증 자료)", { max: 1200 }) };
+  i.parameters.ORBIT_DEPLOYMENT_ID = i.deploymentId; i.parameters.ORBIT_COMMIT = i.commit;
+  const mask = outputMasker(c.tokenValues); // GUARD:deploy-r1-public-username
+  const hasSecretValue = (value: unknown): boolean => typeof value === "string" ? mask(value) !== value :
+    value !== null && typeof value === "object" && Object.values(value).some(hasSecretValue); // GUARD:deploy-r1-value-only
+  if (hasSecretValue(i)) fail("SECRET_IN_CARD");
+  return tx(app.db, () => {
+    if (targetHash(app, getTarget(app, t.id)) !== i.targetHash) fail("SETTINGS_CHANGED");
+    assertTransportIdentity(app,t,identity);
+    run(app.db, "INSERT INTO deploy_intents VALUES (?,?)", i.deploymentId, JSON.stringify(i));
+    const body = [
+      "프로젝트: " + getProject(app, i.projectId).name,
+      "대상: " + t.endpoint + " · job " + t.job,
+      "운반: " + t.transport.kind,
+      "고정 커밋: " + i.commit, "고정 tree: " + i.tree,
+      "\n보낼 파라미터 전문(비밀 없음):",
+      ...Object.entries(i.parameters).map(([key, value]) => key + " = " + JSON.stringify(value)),
+      "\n이유(자료): " + i.reason, "증거와 빈틈(미검증 자료): " + i.evidence,
+      "예산 판: " + hash(i.budgetRevision),
+      "\n기한 1200초 · 적용된 카드로 한 번만 요청해요. 머지 승인과 배포 승인은 별개예요.", DEPLOY_GAPS,
+    ].join("\n");
+    return issueApproval(app, { kind: "deploy", subjectKey: i.deploymentId, projectId: t.projectId, title: t.name + ": Jenkins 배포 요청", body, payload: i, ttlSec: 1200, createdBy: "person:" + personId });
+  });
+}

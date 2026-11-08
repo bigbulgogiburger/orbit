@@ -5,6 +5,7 @@ import type { Session } from "./auth.ts";
 
 export type Method = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 export type Ctx = {
+  assertSessionLive?: () => void;
   app: App;
   params: Record<string, string>;
   query: URLSearchParams;

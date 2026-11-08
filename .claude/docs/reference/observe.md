@@ -91,3 +91,8 @@ graph LR
 - NEVER 카드 적용 전 틀을 시험 실행하거나, 켜지 않은 틀을 하트비트로 실행하지 않는다
 - NEVER 진단 두뇌가 틀 본체를 바꾸게 하거나, 시험 실패·다른 해시·낡은 카드·모르는 상태를 켜기로 통과시키지 않는다
 - NEVER CLI 안내를 만들려고 CLI 를 실행·버전 확인하거나, 설치 프로그램을 받거나 실행하는 길을 만들지 않는다 — 링크는 `cli-guide.ts` 의 공식 https 문서만
+
+## 배포용 SSH 공급자 (ORB-168)
+observe/deploy-tunnel.ts는 core/hooks에 같은 프로젝트의 등록 SSH 원천 조회/일회용 터널을 등록한다. 기존 로그 읽기·행동 카드와 별개이며 AWS 관측 권한을 배포 권한으로 쓰지 않는다. 명시적 host/port/user·고정 host key·현재 자격만 사용하고 alias/포워딩 금지는 HOLD다. -N/-L·전용 known_hosts·ExitOnForwardFailure를 고정하며 읽기의 ClearAllForwardings=yes는 사용하지 않는다. Jenkins 토큰은 이 공급자가 읽지 않는다. SSH 자격은 기존 금고/ASKPASS 경계만 사용하고 이번 터널 종료와 개인 파일 정리를 확인한다.
+
+hooks identity는 sourceId·프로젝트·SSH 실행 경로·host/port/user·확인한 host key/지문을 해시하며 SSH auth/금고 판·로그 설정은 제외한다. 기존 snapshot은 자격 판도 포함해 준비 중 변경을 감지한다. confirmHost로 새 키를 승인해도 이미 소비한 배포의 identity는 그대로다. deploy는 매 인증 요청 전에 이를 비교하므로 바뀐 원천으로 Jenkins Basic을 보내지 않는다.
