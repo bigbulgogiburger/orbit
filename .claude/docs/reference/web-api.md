@@ -72,3 +72,14 @@ const ok = projectId === null ? person.role === "owner" : canManageProject(app, 
 - NEVER 화면에 외부 글꼴·CDN·`innerHTML` 을 넣지 않는다(CSP·Trusted Types 가 막는다)
 - NEVER API 핸들러 안에서 무거운 동기 git·폴더 훑기를 하지 않는다 — `*Off` 일꾼 또는 비동기 길
 - 자주 하는 실수: 화면만 고치고 `web/` 재빌드를 잊음, 새 API 파일에 권한 검사 대신 로그인 여부만 봄
+
+## 배포 API·화면 (ORB-168)
+web/api/deploy.ts에 12개 route를 추가한다: targets GET/POST, targets/:id PATCH, /verify POST, /secret PUT/DELETE, /cards POST, deployments GET, deployments/:id GET, cards/:id/apply POST, deployments/:id/reconcile POST, deployments/:id/release-lock POST. 대상/금고/verify·명시적 잠금 해제는 전체 owner, 발급/적용/GET 조정은 해당 프로젝트 canApprove다. 목록은 해당 프로젝트 구성원 또는 전체 owner만 읽는다. 새 요청의 actor/project는 저장된 카드와 세션에서 정한다.
+
+진행/불명 배포가 있으면 대상의 settingsLocked가 true이며 설정 저장은 TARGET_SETTINGS_LOCKED로 거절한다. 자격 교체는 가능하고, 조정은 소비 때의 인증 판과 무관한 jobIdentity를 확인한 뒤 현재 금고 자격으로 GET한다. release-lock은 acknowledgeUnknown=true·seenUpdatedAt·살아 있는 웹 세션을 요구하고 Jenkins I/O 없이 unknown 이력과 lockReleased(by/at), 감사만 남긴다. 해제 뒤 늦은 기록도 성공으로 바꾸거나 잠금을 되살리지 않는다.
+
+대상 목록의 transportIdentityChanged는 운반 정체 변경/검증 불가를 나타낸다. HTTPS origin 또는 SSH peer·확인한 키/지문·원격 loopback 포트가 고정 값과 다르면 연결 전·각 인증 요청 직전에 TRANSPORT_IDENTITY_CHANGED/HOLD(한국어 안내)로 거절한다. 카드 발급/대상 확인도 같은 잠금을 우회하지 못한다. unknown은 owner의 명시적 확인 해제로만 풀고, 이후 연결 설정 저장→대상 확인→새 카드 순서로 새 운반을 고정한다. Jenkins username/token·SSH auth 교체는 운반 정체에서 제외한다.
+
+적용 body는 version·seenViewHash만 받는다. Ctx.assertSessionLive가 실제 Sessions를 비동기 준비 뒤 다시 검사한다. 일반 approvals apply는 승인 기록만 적용하고 전송하지 않는다. 전용 적용은 원장을 확정한 뒤 한 번 전송하며 HTTP 200 응답의 상태도 배포 완료를 뜻하지 않는다. 진행은 trackBackground/SSE로 추적한다. 대상 변경/금고 변경은 기존 카드를 낡게 한다. 초안→금고 입력→대상 확인(config.xml/ExtendedRead) 순서다.
+
+ui/src/components/deploy.tsx를 프로젝트 설정·일감·저장소·승인 화면이 공유한다. token은 password 입력·저장 전 비우기·있음/없음/확인 불가만 보여 준다. 카드에 전문 파라미터와 고정 commit/tree를 표시하고 “적용하고 배포 요청” 확인창을 사용한다. Jenkins 빌드 성공/앱 검증 대기/미설정/실측 대기를 구별한다.

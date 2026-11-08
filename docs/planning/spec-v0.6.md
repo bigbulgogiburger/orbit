@@ -524,3 +524,19 @@ CloudWatch 는 aws logs filter-log-events 만 쓴다. 리전·그룹·필터·�
 - **적용** `PUT /api/agents/:id/look {look}` · **기본으로** `DELETE /api/agents/:id/look`. 프로젝트에 묶인 에이전트는 `canManageProject`, 묶이지 않은 에이전트는 전체 owner 만 바꾼다(상세 응답 `canManageLook`). CSRF·Origin·Host 검사를 거치고 감사에 agent.look.apply·agent.look.reset 을 남긴다. 적용하면 상세·조직도·사이드바·목록 등 오브를 그리는 모든 화면이 바뀐다.
 - **화면**: 에이전트 상세의 "오브 꾸미기" 칸 — 지금 오브·예시 칩·설명 글칸·두뇌에게 맡기기·새 오브 미리 보기("아직 적용 전")·적용·기본으로. 도구를 끌 수 없는 두뇌면 이유를 보이고 맡기기를 막는다. 바꿀 권한이 없으면 "관리할 수 있는 사람만" 안내 글만 보이고 단추는 보이지 않는다.
 - **바깥으로 나가는 것**: 꾸미기 설명 글과 부품표가 그 두뇌 CLI 를 거쳐 그 모델 제공자로 간다. 저장소·토큰·다른 자료는 주지 않는다. 공개 경계표에 이 흐름을 더할지는 사용자 확인 대상으로 남긴다(이 변경에서 경계표를 고치지 않음).
+
+## 배포 요청 (ORB-168, D-012의 2026-11-08 사용자 승인 범위)
+
+새 deploy 모듈은 사람의 웹 세션이 적용한 카드로 Jenkins의 고정 parameterized job에 POST를 많아야 한 번 보낸다. 자동 배포·셸/두뇌 배포·롤백은 없다. 프로젝트에 여러 대상을 두며 전체 owner만 대상과 OS 금고의 username/token을 설정한다. 먼저 비활성 연결 초안을 저장하고 금고를 입력한 뒤 대상 확인을 눌러 config.xml의 hash를 고정한다. Jenkins에는 ExtendedRead와 두 문자열 파라미터 ORBIT_DEPLOYMENT_ID·ORBIT_COMMIT 선언이 필요하다.
+
+승인권자는 일감/저장소에서 로컬 branch tip의 commit/tree·파라미터 전문·이유·증거의 빈틈·예산 판·TTL 1200초를 보고 답한다. 접수는 실행이 아니다. 전용 배포 적용 API가 세션 생존·현재 양쪽 사람의 권한·카드/설정/예산의 신선도를 재확인한다. 전송 전에 config.xml hash와 local branch tip·remote-tracking ref의 commit 포함을 확인한다. fetch는 하지 않으며 미포함이면 COMMIT_NOT_ON_REMOTE로 보류한다.
+
+소비와 refs.deploy manual run 예약은 synchronous=FULL, BEGIN IMMEDIATE 안에서 유일하게 확정한다. 같은 카드의 동시/두 탭/재시작은 POST를 늘리지 않는다. 소비 뒤 사망·응답 소실은 unknown/HOLD이고 다시 보내지 않는다. daemon 자리 잠금 뒤 일반 run 회수보다 먼저 배포를 복구한다. ESTOP·예산 unset/0/hard/unpriced/unsettled·필수 검사 누락은 전송 직전에도 막는다. 두뇌를 부르지 않아 비용은 관측 행동과 같은 usage 0/costUsd 0/reported이며 Jenkins·클라우드 과금은 원장 밖이다.
+
+운반은 검증을 끄지 않는 HTTPS 또는 같은 프로젝트의 등록 SSH 원천·고정 host key로 소유한 일회용 loopback 터널뿐이다. 모든 redirect·URL 자격을 거절한다. 터널은 성공/실패/중단 뒤 닫고 부모 소실·최대 수명도 감독한다. 금고 전용 OS 도구의 표준입출력은 기존 D-003 예외이고 금고 바깥 자식에는 Jenkins 토큰을 넘기지 않는다.
+
+queue Location→executable.number→그 build의 queueId/파라미터/Git 플러그인 SHA1을 대조한다. 다른 build 성공은 무관하고 SHA 자료가 없으면 빌드 커밋 미확인이다. SUCCESS는 “Jenkins 빌드 성공 · 앱 검증 대기”, 선택 artifact 미설정은 “앱 검증 미설정”이다. config.xml 밖 script/deps의 내용은 확인되지 않는다. 실제 Jenkins 회차 B는 사용자의 토큰 입력 뒤 별도이며 현재는 실측 대기다. 보호 결정/공개 경계표 변경은 오케스트레이터가 담당한다.
+
+queue 200·executable 없음은 정상 대기이며 한도 안에서 계속 조회한다. 취소는 aborted, queue 404는 같은 job의 build 탐색, 상한 초과는 unknown·잠금 유지다. GET 조정은 인증 판과 분리한 jobIdentity를 사용하므로 사용자 이름·토큰 교체 뒤에도 같은 job을 확인할 수 있다. 진행/불명 대상은 연결 설정을 바꾸지 못한다. 전체 owner는 현재 웹 세션·명시적 확인으로 결과 모름 이력과 누가 언제 풀었는지 감사를 남기고 로컬 잠금만 풀 수 있다. 이 동작은 Jenkins에 요청하지 않으며 늦은 조회도 이력을 성공으로 바꾸지 않는다.
+
+운반 정체는 대상 확인·카드·소비 기록에 별도 transportIdentity로 고정한다. HTTPS origin 또는 SSH sourceId·연결 peer/실행 경로·확인한 host key/지문·원격 loopback 포트가 대상이다. 자격은 제외한다. 연결 전·모든 인증 GET/POST 직전 비교가 다르면 TRANSPORT_IDENTITY_CHANGED/HOLD이며, unknown 잠금을 유지하고 API/화면에 조정 불가를 보인다. 관측의 키 재확인도 기존 정체를 바꾸지 않는다. owner 확인 해제 뒤 연결 설정 저장·대상 확인·새 카드로만 새 운반을 사용한다.

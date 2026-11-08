@@ -80,7 +80,7 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
   const external = externalOf(prov.data);
 
   const header = (
-    <PageHeader
+      <PageHeader
       crumbs={[
         { label: "프로젝트", href: "#/projects" },
         { label: project.name, href: `#/projects/${enc(project.id)}` },
@@ -185,6 +185,7 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
   return (
     <div className="space-y-6">
       {header}
+      <DeployPanel projectId={id} root={root} />
       <section className="surface relative overflow-hidden" aria-label="결정 카드">
         <div aria-hidden="true" className="bg-brand absolute inset-x-0 top-0 h-1" />
         <div className="space-y-5 p-5 sm:p-7">
@@ -411,3 +412,4 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
     </div>
   );
 }
+import { DeployPanel } from "@/components/deploy";

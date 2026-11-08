@@ -99,3 +99,12 @@ node -e "const r=require('child_process').spawnSync('npx',['tsx','--test','--tes
 - NEVER github-c1 실측값 수정
 - NEVER 반례 테스트 삭제 — 규칙 변경으로 기대가 바뀌면 같은 반례가 왜 이제 다른 결과인지 주석으로
 - 새 HoldReason·규칙을 넣으면 invariants(단독 깨뜨리기)와 counterexamples(공격 시나리오) 둘 다
+
+## 배포 시험 (ORB-168)
+test/deploy/admission.test.ts는 기존 budget/ESTOP 함수의 deploy human/auto를 직접 검사한다. core.test.ts는 실제 loopback 모의 Jenkins의 POST 수·queue/build·SHA·응답 소실을 검사한다. persistence.test.ts는 파일 DB와 별도 프로세스의 소비 전송 경계 사망·재시작·DB/WAL/SHM 비밀 0을 검사한다. transport/tunnel은 TLS 거절·SSH 고정 옵션/자식 경계·listener/수명 종료를 검사한다. test/web/deploy.test.ts는 별도 시험 CA로 실제 HTTPS와 실제 세션 서버를 연결한다. 모의 서버/사망 실행기는 test/deploy/fixtures에만 있다.
+
+변이 실행기는 test/deploy/mutations.probe.ts다. 기본 npm test의 test/**/*.test.ts에 포함되지 않는 이름을 유지한다. 실행 명령은 npx tsx --test --test-reporter=tap test/deploy/mutations.probe.ts이며, 다른 시험·npm test·게이트·빌드와 겹치지 않게 단독 실행한다. 제품 원본 바이트를 메모리에 보관하고 한 의미 변이씩 적용해 해당 시험의 not ok/ERR_ASSERTION·실패 종료 코드 1을 요구한 뒤 finally에서 바이트/hash를 복원한다. 강제 중단은 피하고, 중단됐다면 소스 복원 여부부터 확인한다. 타입/문법/import/실행기 오류·timeout은 RED 증거가 아니다. package-boundary는 기본 시험에서 이 실행기가 제외되는 파일명도 검사한다. 실제 tarball/source 결속은 오케스트레이터의 패키징 증거가 필요하다.
+
+review-r1.test.ts는 POST 접수 뒤 조회 실패의 unknown 잠금, queue 만료 시 build 탐색과 정상 대기의 구별, GET 조정, 토큰 원문·base64·URL 표현의 카드 저장 차단, 공개 사용자 이름과 JSON 필드명 오탐을 검사한다. review-r2.test.ts는 자격 교체 뒤 같은 job GET, 과거 원장의 검증된 job 정체 보강, 정상 대기·취소·가상 시계 상한을 확인한다. test/web/deploy-r2.test.ts는 진행 대상 설정 거절·owner의 명시적 unknown 확인 해제·감사·웹 신뢰·늦은 조회에도 이력 보존을 확인한다.
+
+review-r3.test.ts는 실제 confirmHost로 호스트 키를 교체한 뒤 조정/카드/대상 확인/최초 POST의 연결·인증 0, HTTPS origin 변경 잠금, 같은 서버의 자격 교체 조정, 준비 중·마지막 콜백·queue/build 사이의 정체 변경을 검사한다. SSH 공급자의 open만 모의 터널로 대체하고 제품 HTTP 클라이언트와 실제 loopback 모의 Jenkins를 연결한다. 5개 R3 의미 변이를 더해 총 42개 프로브를 단독 실행하며 자식별 상한은 300초(HTTPS 웹 시험 내부 자식 180초)다. 중첩 timeout은 RED가 아니며 비교 제거는 실제 연결/인증 수 단언을 빨갛게 해야 한다.

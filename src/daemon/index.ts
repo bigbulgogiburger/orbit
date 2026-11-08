@@ -4,3 +4,4 @@ import "../heartbeat/service.ts";
 import "../gateway/index.ts";
 import "../brains/readonly-probe.ts";
 import "../observe/index.ts";
+import "../deploy/service.ts";

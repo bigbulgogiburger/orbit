@@ -10,7 +10,7 @@ import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { all, one, run, tx } from "../core/db.ts";
 import { OrbitError, idOf, intIn, oneOfValue } from "../core/errors.ts";
-import { type Admission, type AdmissionRequest, onRunEnded, registerAdmission, registerTickTask } from "../core/hooks.ts";
+import { type Admission, type AdmissionRequest, onRunEnded, registerAdmission, registerTickTask, registerDeployBudget } from "../core/hooks.ts";
 import { notify } from "../notify/notify.ts";
 import { getAgent } from "../org/agents.ts";
 import { getProject, listProjects } from "../org/projects.ts";
@@ -508,11 +508,19 @@ const no = (code: string, reason: string): Admission => ({ ok: false, code, reas
  * 무제한 정책은 스스로 막지 않지만, 같은 범위의 다른 한도 정책은 그대로 본다. hardStop 이 꺼진 정책은 알림만 한다.
  */
 export function budgetAdmission(app: App, r: AdmissionRequest): Admission {
-  if (r.kind !== "delegate" && r.kind !== "review" && r.kind !== "orb-look" && !r.kind.startsWith("observe")) return { ok: true };
+  if (r.kind !== "deploy" && r.kind !== "delegate" && r.kind !== "review" && r.kind !== "orb-look" && !r.kind.startsWith("observe")) return { ok: true }; // GUARD:deploy-budget
   ensureBudget(app);
   const now = app.now();
   const pols = budgetsFor(app, r.projectId, r.agentId);
   if (pols.length === 0) return no("BUDGET_UNSET", "예산 미설정 — 한도를 정하거나 무제한을 명시하세요");
+  if (r.kind === "deploy") {
+    for (const b of pols) {
+      const u = usageOfBudget(app, b, now);
+      if (!b.unlimited && b.limit === 0) return no("BUDGET_HARD", "배포 예산 한도가 0이다");
+      if (u.unpriced > 0) return no("BUDGET_UNPRICED", "가격 모르는 기존 사용량이 있다");
+      if (unsettledRuns(app, refOf(b), { runId: r.runId }).length > 0) return no("BUDGET_UNSETTLED", "배포 전 정산 안 된 실행이 있다");
+    }
+  }
   const gating = pols.filter((b) => !b.unlimited && b.hardStop);
   const usage = new Map(gating.map((b) => [b.id, usageOfBudget(app, b, now)]));
   const label = (b: Budget) => `${scopeName(app, b)} ${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]}`;
@@ -739,3 +747,8 @@ registerTickTask("budget", (app, now) => {
   }
   rollWindows(app, now);
 });
+
+registerDeployBudget((app, projectId) => JSON.stringify(budgetsFor(app, projectId, null).map(b => ({
+  id: b.id, version: b.version, window: windowKey(b.window, app.now()), limit: b.limit,
+  unlimited: b.unlimited, hardStop: b.hardStop,
+})).sort((a, b) => a.id.localeCompare(b.id))));

@@ -11,6 +11,7 @@ import { type App, makeApp } from "../core/app.ts";
 import { ensureAudit, audit } from "../core/audit.ts";
 import { openDb } from "../core/db.ts";
 import { beginShutdown, drain, drainBackground, finishShutdown } from "../core/drain.ts";
+import { runStartupRecoveries } from "../core/hooks.ts";
 import { ensureRuns, reapRuns } from "../org/runs.ts";
 import { ensureOrg } from "../org/schema.ts";
 import { ensureNotify } from "../notify/notify.ts";
@@ -154,6 +155,7 @@ export async function startDaemon(o: { home: string; env?: NodeJS.ProcessEnv; po
   try {
     app = openApp(home, o.env);
     rmSync(join(home, STOP_FILE), { force: true });
+    runStartupRecoveries(app);
     const reaped = reapRuns(app);
     if (reaped.length > 0) log(`[orbit] 지난 실행에서 주인이 사라진 run ${reaped.length}건을 정리했다`);
     syncProjects(app);

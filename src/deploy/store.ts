@@ -1,0 +1,146 @@
+import { createHash } from "node:crypto";
+import { type App, newId } from "../core/app.ts";
+import { all, migrate, one, run, tx } from "../core/db.ts";
+import { audit } from "../core/audit.ts";
+import { OrbitError, text } from "../core/errors.ts";
+import { getPerson, getProject } from "../org/projects.ts";
+import { deployTunnelProvider } from "../core/hooks.ts";
+import type { Target, TargetSpec, Deployment, ParameterRule } from "./types.ts";
+export const hash = (v: unknown): string => "sha256:" + createHash("sha256").update(typeof v === "string" ? v : JSON.stringify(v)).digest("hex");
+export function fail(reason: string): never { throw new OrbitError("HOLD", reason); }
+export function only(v: Record<string, unknown>, keys: string[]): void {
+  if (Object.keys(v).some(k => !keys.includes(k))) throw new OrbitError("BAD_INPUT", "알 수 없는 배포 입력 칸");
+}
+export function owner(app: App, personId: string): void {
+  if (getPerson(app, personId).role !== "owner") throw new OrbitError("FORBIDDEN", "전체 owner만 배포 대상·금고를 설정해요"); // GUARD:deploy-owner
+}
+export function ensureDeploy(app: App): void {
+  migrate(app.db, "deploy", [
+    "CREATE TABLE deploy_targets (id TEXT PRIMARY KEY, data TEXT NOT NULL);" +
+    "CREATE TABLE deploy_intents (id TEXT PRIMARY KEY, data TEXT NOT NULL);" +
+    "CREATE TABLE deployments (id TEXT PRIMARY KEY, approval_id TEXT NOT NULL UNIQUE, card_id TEXT NOT NULL, version INTEGER NOT NULL, target_id TEXT NOT NULL, unresolved INTEGER NOT NULL, data TEXT NOT NULL, UNIQUE(card_id,version));" +
+    "CREATE UNIQUE INDEX deploy_one_target ON deployments(target_id) WHERE unresolved=1;"
+  ]);
+}
+export function parseSpec(input: Record<string, unknown>): TargetSpec {
+  only(input, ["name", "projectId", "endpoint", "job", "transport", "parameters", "artifact"]);
+  const endpoint = text(input.endpoint, "Jenkins 주소", { max: 1500 });
+  let u: URL; try { u = new URL(endpoint); } catch { throw new OrbitError("BAD_INPUT", "Jenkins 주소 형식 오류"); }
+  const t = input.transport as Record<string, unknown>;
+  if (!t || Array.isArray(t) || !["https", "ssh-tunnel"].includes(String(t.kind))) throw new OrbitError("BAD_INPUT", "https 또는 ssh-tunnel만 지원해요");
+  only(t, t.kind === "https" ? ["kind"] : ["kind", "sourceId"]);
+  if (u.username || u.password || u.search || u.hash || /%(?:2f|5c|2e)/i.test(u.pathname)) throw new OrbitError("BAD_INPUT", "URL 자격·쿼리·우회 경로 금지");
+  if (t.kind === "https" ? u.protocol !== "https:" : u.protocol !== "http:" || u.hostname !== "127.0.0.1" || !u.port) throw new OrbitError("BAD_INPUT", "HTTPS 또는 소유한 loopback SSH 터널만 지원해요");
+  const job = text(input.job, "job", { max: 200 });
+  if (job.split("/").some(p => !/^[A-Za-z0-9_ .-]+$/.test(p) || p === "." || p === "..")) throw new OrbitError("BAD_INPUT", "job 경로 오류");
+  const rules = input.parameters ?? {};
+  if (typeof rules !== "object" || !rules || Array.isArray(rules) || Object.keys(rules).length > 20) throw new OrbitError("BAD_INPUT", "파라미터 규칙 오류");
+  for (const [k, v] of Object.entries(rules)) {
+    if (!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(k) || k.startsWith("ORBIT_")) throw new OrbitError("BAD_INPUT", "예약/파라미터 이름 오류");
+    const r = v as ParameterRule;
+    if (!r || typeof r !== "object") throw new OrbitError("BAD_INPUT", "파라미터 규칙 오류");
+    only(r as unknown as Record<string, unknown>, r.kind === "fixed" ? ["kind", "value"] : r.kind === "enum" ? ["kind", "values"] : r.kind === "integer" ? ["kind", "min", "max"] : ["kind", "max"]);
+    if (!(r.kind === "fixed" && typeof r.value === "string" && r.value.length <= 200 ||
+      r.kind === "enum" && Array.isArray(r.values) && r.values.length > 0 && r.values.length <= 30 && r.values.every(v => typeof v === "string" && v.length <= 200) ||
+      r.kind === "string" && Number.isSafeInteger(r.max) && r.max > 0 && r.max <= 500 ||
+      r.kind === "integer" && Number.isSafeInteger(r.min) && Number.isSafeInteger(r.max) && r.min <= r.max)) throw new OrbitError("BAD_INPUT", "파라미터 규칙 오류");
+  }
+  const artifact = input.artifact == null || input.artifact === "" ? null : text(input.artifact, "artifact", { max: 200 });
+  if (artifact && artifact.split("/").some(p => !/^[A-Za-z0-9_.-]+$/.test(p) || p === ".." || p === ".")) throw new OrbitError("BAD_INPUT", "artifact 경로 오류");
+  return { name: text(input.name, "대상 이름", { max: 80 }), projectId: text(input.projectId, "프로젝트"), endpoint: u.href.replace(/\/$/, ""), job,
+    transport: t.kind === "https" ? { kind: "https" } : { kind: "ssh-tunnel", sourceId: text(t.sourceId, "SSH 원천") },
+    parameters: JSON.parse(JSON.stringify(rules)) as TargetSpec["parameters"], artifact };
+}
+export function getTarget(app: App, id: string): Target {
+  ensureDeploy(app); const r = one<{ data: string }>(app.db, "SELECT data FROM deploy_targets WHERE id=?", id);
+  if (!r) throw new OrbitError("NOT_FOUND", "배포 대상 없음");
+  return JSON.parse(r.data) as Target;
+}
+export function targets(app: App, projectId?: string): Target[] {
+  ensureDeploy(app); return all<{ data: string }>(app.db, "SELECT data FROM deploy_targets").map(r => JSON.parse(r.data) as Target).filter(t => !projectId || t.projectId === projectId);
+}
+export function saveTarget(app: App, target: Target): void {
+  tx(app.db,()=>{
+    const old = one<{data:string}>(app.db,"SELECT data FROM deploy_targets WHERE id=?",target.id);
+    if(old && settingsLocked(app,target.id)) {
+      const previous=JSON.parse(old.data) as Target;
+      const spec = ({id:_id,version:_v,credentialRevision:_c,configHash:_h,enabled:_e,transportIdentity:_p,...value}:Target) => value;
+      if(hash(spec(previous))!==hash(spec(target))) fail("TARGET_SETTINGS_LOCKED: 진행 중이거나 결과를 모르는 배포가 있어요. 사용자 이름·토큰만 바꿀 수 있어요."); // GUARD:deploy-r2-settings-lock
+      // 이전 원장도 아직 승인 당시 설정과 같다면, 자격 판을 바꾸기 전에 job 정체를 고정한다.
+      for(const row of all<{data:string}>(app.db,"SELECT data FROM deployments WHERE target_id=? AND unresolved=1",target.id)){
+        const d=JSON.parse(row.data) as Deployment;
+        if(!d.jobIdentity||!d.transportIdentity){
+          let same=false;try{same=targetHash(app,previous)===d.targetHash;}catch{/* 확인되지 않은 과거 job으로 GET하지 않는다. */}
+          if(same){d.jobIdentity??=jobIdentity(previous);d.transportIdentity??=transportIdentity(app,previous);record(app,d);}
+        }
+      }
+    }
+    run(app.db, "INSERT INTO deploy_targets VALUES (?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data", target.id, JSON.stringify(target));
+    app.bus.emit("deploy", { id: target.id, projectId: target.projectId });
+  });
+}
+export function createTarget(app: App, input: Record<string, unknown>, personId: string): Target {
+  owner(app, personId); ensureDeploy(app); const spec = parseSpec(input); getProject(app, spec.projectId);
+  const t: Target = { ...spec, id: newId("dpt", app.now()), version: 1, credentialRevision: 0, configHash: null, enabled: false };
+  saveTarget(app, t); audit(app, "person:" + personId, "deploy.target", t.id, { version: t.version }); return t;
+}
+export function targetHash(app: App, t: Target): string {
+  const tunnel = t.transport.kind === "ssh-tunnel" ? deployTunnelProvider()?.snapshot(app, t.transport.sourceId, t.projectId) : null;
+  if (t.transport.kind === "ssh-tunnel" && !tunnel) fail("SSH_SOURCE_UNVERIFIED");
+  return hash({ ...t, tunnel });
+}
+export const jobPath = (t: Target): string => new URL(t.endpoint).pathname.replace(/\/$/, "") + "/job/" + t.job.split("/").map(encodeURIComponent).join("/job/");
+export const jobIdentity = (t:Target):string => hash([t.id,t.projectId,new URL(t.endpoint).origin,jobPath(t),t.transport.kind,t.transport.kind==="ssh-tunnel"?t.transport.sourceId:null]);
+const TRANSPORT_CHANGED="TRANSPORT_IDENTITY_CHANGED: 운반 정체가 바뀌었거나 확인되지 않아 조정할 수 없어요. 전체 owner가 결과 모름을 확인하고 잠금을 풀어 주세요.";
+export function transportIdentity(app:App,t:Target):string {
+  const u=new URL(t.endpoint);
+  if(t.transport.kind==="https")return hash(["https",u.origin]);
+  const provider=deployTunnelProvider();if(!provider)fail(TRANSPORT_CHANGED);
+  return hash(["ssh-tunnel",t.transport.sourceId,provider.identity(app,t.transport.sourceId,t.projectId),Number(u.port)]);
+}
+export function assertTransportIdentity(app:App,t:Target,expected:string):void {
+  let actual:string;try{actual=transportIdentity(app,getTarget(app,t.id));}catch{return fail(TRANSPORT_CHANGED);}
+  if(actual!==expected)fail(TRANSPORT_CHANGED); // GUARD:deploy-r3-transport-bind
+}
+export function pinnedTransportIdentity(app:App,t:Target,expected?:string):string {
+  try{
+    const row=one<{data:string}>(app.db,"SELECT data FROM deployments WHERE target_id=? AND unresolved=1",t.id);
+    if(row){
+      const d=JSON.parse(row.data) as Deployment;
+      const pin=d.transportIdentity??(targetHash(app,t)===d.targetHash?transportIdentity(app,t):fail(TRANSPORT_CHANGED));
+      if(expected&&expected!==pin)fail(TRANSPORT_CHANGED);
+      expected??=pin;
+    }
+    if(expected&&t.transportIdentity&&expected!==t.transportIdentity)fail(TRANSPORT_CHANGED);
+    expected??=t.transportIdentity??transportIdentity(app,t);
+    assertTransportIdentity(app,t,expected);return expected;
+  }catch{return fail(TRANSPORT_CHANGED);}
+}
+export function transportIdentityChanged(app:App,t:Target):boolean {
+  try{pinnedTransportIdentity(app,t);return false;}catch{return true;}
+}
+export function settingsLocked(app:App,id:string):boolean {
+  ensureDeploy(app);return !!one(app.db,"SELECT 1 FROM deployments WHERE target_id=? AND unresolved=1",id);
+}
+export function deployment(app: App, id: string): Deployment {
+  ensureDeploy(app); const r = one<{ data: string }>(app.db, "SELECT data FROM deployments WHERE id=? OR approval_id=?", id, id);
+  if (!r) throw new OrbitError("NOT_FOUND", "배포 기록 없음"); return JSON.parse(r.data) as Deployment;
+}
+export function deployments(app: App, projectId?: string): Deployment[] {
+  ensureDeploy(app); return all<{ data: string }>(app.db, "SELECT data FROM deployments ORDER BY rowid DESC LIMIT 200").map(r => JSON.parse(r.data) as Deployment).filter(d => !projectId || d.projectId === projectId);
+}
+export function record(app: App, d: Deployment): void {
+  tx(app.db,()=>{
+    const current=one<{data:string}>(app.db,"SELECT data FROM deployments WHERE id=?",d.id);
+    const stored=current?JSON.parse(current.data) as Deployment:undefined;
+    const released=stored?.lockReleased;
+    d.jobIdentity=stored?.jobIdentity??d.jobIdentity; // GUARD:deploy-r2-job-pin
+    d.transportIdentity=stored?.transportIdentity??d.transportIdentity; // GUARD:deploy-r3-pin-retain
+    d.lockReleased=released??d.lockReleased;
+    if(d.lockReleased){d.status="unknown";d.reason="OWNER_ACKNOWLEDGED_UNKNOWN";d.appVerification="원격 배포 결과 미확인";} // GUARD:deploy-r2-release-terminal
+    d.updatedAt = app.now().toISOString();
+    run(app.db, "UPDATE deployments SET data=?,unresolved=? WHERE id=?", JSON.stringify(d), !d.lockReleased&&["reserved", "queued", "running", "unknown"].includes(d.status) ? 1 : 0, d.id);
+    audit(app, d.actor, "deploy.state", d.id, { status: d.status, reason: d.reason, queueId: d.queueId, buildNumber: d.buildNumber, attempts: d.attempts });
+    app.bus.emit("deploy", { id: d.id, projectId: d.projectId });
+  });
+}

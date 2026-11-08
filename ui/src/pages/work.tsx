@@ -435,6 +435,7 @@ export function WorkItemPage({ id }: { id: string }) {
       />
       {w.source !== "local" && <TrackerNote workId={w.id} />}
       {w.externalRef?.startsWith("observe:") && <ObservationNote workId={w.id} />}
+      <DeployPanel projectId={w.projectId} />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Section title="내용">
           {w.body ? <Prose text={w.body} /> : <p className="text-sm text-muted-foreground">설명 없음</p>}
@@ -508,3 +509,4 @@ export function WorkItemPage({ id }: { id: string }) {
     </div>
   );
 }
+import { DeployPanel } from "@/components/deploy";

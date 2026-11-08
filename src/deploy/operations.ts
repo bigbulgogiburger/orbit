@@ -1,0 +1,155 @@
+import type { App } from "../core/app.ts";
+import { all, inTx, one, run, tx } from "../core/db.ts";
+import { audit } from "../core/audit.ts";
+import { assertActive, shutdownSignal } from "../core/drain.ts";
+import { OrbitError } from "../core/errors.ts";
+import { applyApproval, getApproval } from "../approvals/approvals.ts";
+import { endRun, startRun } from "../org/runs.ts";
+import { approve, admission, cardStale, finalGit, gitSnapshot, intentOf, issueCard } from "./card.ts";
+import { credentials } from "./credentials.ts";
+import { assertTransportIdentity, deployment, ensureDeploy, fail, getTarget, jobIdentity, owner, pinnedTransportIdentity, record, saveTarget, targetHash } from "./store.ts";
+import { Jenkins } from "./jenkins.ts";
+import type { Target, DeploymentTransport, Deployment, DeploymentConnection } from "./types.ts";
+function safeReason(e: unknown): string {
+  const s = e instanceof OrbitError ? e.message.split(":")[0]! : "TRANSPORT_OUTCOME_UNKNOWN";
+  return /^[A-Z_]{3,60}$/.test(s) ? s : "DEPLOYMENT_UNKNOWN"; // GUARD:deploy-secret-output
+}
+async function client(app: App, t: Target, transport: DeploymentTransport, expected?:string): Promise<{ connection: DeploymentConnection; api: Jenkins; identity:string }> {
+  const identity=pinnedTransportIdentity(app,t,expected);
+  const c = await credentials(app, t.id);
+  assertTransportIdentity(app,t,identity);
+  const raw = await transport.open(app, {...t,transportIdentity:identity}, shutdownSignal(app));
+  try{assertTransportIdentity(app,t,identity);}catch(e){await raw.close();throw e;}
+  const connection:DeploymentConnection={close:()=>raw.close(),request:(method,path,auth,body,beforeSend)=>{
+    assertTransportIdentity(app,t,identity);
+    return raw.request(method,path,auth,body,()=>{beforeSend?.();assertTransportIdentity(app,t,identity);}); // GUARD:deploy-r3-send-bind
+  }};
+  return { connection, identity, api: new Jenkins(connection, t, c.authorization) };
+}
+export async function verifyTarget(app: App, id: string, version: number, personId: string, transport: DeploymentTransport): Promise<Target> {
+  owner(app, personId); const t = getTarget(app, id); if (t.version !== version) fail("SETTINGS_CHANGED");
+  const { connection, api, identity } = await client(app, t, transport);
+  try {
+    const configHash = await api.config();
+    return tx(app.db, () => {
+      owner(app, personId); const cur = getTarget(app, id);
+      if (cur.version !== t.version) fail("SETTINGS_CHANGED");
+      assertTransportIdentity(app,cur,identity);
+      cur.transportIdentity=identity;cur.configHash = configHash; cur.enabled = true; cur.version++; saveTarget(app, cur); return cur;
+    });
+  } finally { await connection.close(); }
+}
+export async function requestCard(app: App, id: string, input: Record<string, unknown>, personId: string, transport: DeploymentTransport) {
+  const t = getTarget(app, id); approve(app, personId, t.projectId);
+  admission(app, t.projectId);
+  if(!t.transportIdentity)fail("JOB_CONFIG_UNVERIFIED: 대상의 운반 정체를 먼저 확인해 주세요");
+  const { connection, api } = await client(app, t, transport);
+  try { if (await api.config() !== t.configHash) fail("STALE_JOB_CONFIG"); return await issueCard(app, t, input, personId); }
+  finally { await connection.close(); }
+}
+export async function execute(app: App, approvalId: string, personId: string, seen: { version: number; seenViewHash: string }, sessionLive: () => void, transport: DeploymentTransport, onStarted?: (d: Deployment) => void): Promise<Deployment> {
+  ensureDeploy(app); assertActive(app); const a = getApproval(app, approvalId);
+  if (!a.projectId) fail("PROJECT_REQUIRED"); approve(app, personId, a.projectId); sessionLive();
+  const had = one<{ id: string }>(app.db, "SELECT id FROM deployments WHERE approval_id=?", a.id);
+  if (had) return deployment(app, had.id);
+  const i = intentOf(app, a), t = getTarget(app, i.targetId);
+  const transportPin=pinnedTransportIdentity(app,t,i.transportIdentity);
+  const validate = (runId?: string): void => {
+    assertActive(app); sessionLive(); approve(app, personId, t.projectId);
+    assertTransportIdentity(app,t,transportPin);
+    const current = getApproval(app, a.id);
+    if (current.kind !== "deploy" || current.identityVerified !== true || current.channel !== "web" || current.answer !== "approve" || !current.answeredBy || !["answered", "applied"].includes(current.status)) fail("APPLIED_WEB_CARD_REQUIRED");
+    approve(app, current.answeredBy, t.projectId);
+    if (current.version !== seen.version || current.viewHash !== seen.seenViewHash) fail("VIEW_CHANGED");
+    const stale = cardStale(app, current); if (stale) fail(stale);
+    admission(app, t.projectId, runId);
+  };
+  validate();
+  const { connection, api, identity } = await client(app, t, transport,i.transportIdentity);
+  let d: Deployment | undefined;
+  let owned = false;
+  try {
+    if (await api.config() !== t.configHash) fail("STALE_JOB_CONFIG");
+    const git = await gitSnapshot(app, i); if (git.commit !== i.commit || git.tree !== i.tree) fail("STALE_COMMIT");
+    if (inTx(app.db)) fail("DURABLE_TRANSACTION_REQUIRED");
+    app.db.exec("PRAGMA synchronous=FULL");
+    const durable = one<{ synchronous: number }>(app.db, "PRAGMA synchronous");
+    if (durable?.synchronous !== 2) fail("DURABLE_TRANSACTION_REQUIRED");
+    d = tx(app.db, () => { // GUARD:deploy-before-io
+      const existing = one<{ id: string }>(app.db, "SELECT id FROM deployments WHERE approval_id=?", a.id);
+      if (existing) return deployment(app, existing.id);
+      validate();
+      if (one(app.db, "SELECT 1 FROM deployments WHERE target_id=? AND unresolved=1", t.id)) fail("TARGET_UNRESOLVED");
+      applyApproval(app, a.id, "person:" + personId);
+      const r = startRun(app, { kind: "manual", projectId: t.projectId, refs: { deploy: true, approvalId, deploymentId: i.deploymentId, commit: i.commit, tree: i.tree }, leaseSec: 900 });
+      const row: Deployment = { id: i.deploymentId, approvalId, projectId: t.projectId, targetId: t.id, runId: r.id, bootId: app.bootId, actor: "person:" + personId, cardId: a.cardId, version: a.version, viewHash: a.viewHash, targetHash: i.targetHash, jobIdentity: jobIdentity(t), transportIdentity:identity, attempts: 1, status: "reserved", reason: "ATTEMPT_RESERVED", queueId: null, buildNumber: null, createdAt: app.now().toISOString(), updatedAt: app.now().toISOString(), appVerification: "앱 검증 대기 · 실측 대기" };
+      run(app.db, "INSERT INTO deployments VALUES (?,?,?,?,?,1,?)", row.id, a.id, a.cardId, a.version, t.id, JSON.stringify(row));
+      owned = true;
+      audit(app, row.actor, "deploy.consume", row.id, { approvalId, cardId: a.cardId, version: a.version, viewHash: a.viewHash, targetHash: i.targetHash, attempts: 1 });
+      return row;
+    });
+    // Only this invocation's newly claimed run may dispatch. A concurrent loser returns the existing row.
+    if (!owned) return d; // GUARD:deploy-consume
+    let sending = false, accepted = false;
+    try {
+      d.queueId = await api.post(i.parameters, () => { validate(d!.runId); finalGit(app, i); sending = true; }); // GUARD:deploy-send-admit
+      accepted = true;
+      d.status = "queued"; d.reason = "QUEUED"; record(app, d);
+      onStarted?.(d);
+      await api.poll(d, i.commit, shutdownSignal(app), () => record(app, d!), i.parameters);
+    } catch (e) {
+      d.reason = safeReason(e);
+      d.status = !accepted && ["AUTH_REJECTED", "PERMISSION_DENIED_OR_TOKEN_REVOKED"].includes(d.reason) ? "failed" : sending ? "unknown" : "held"; // GUARD:deploy-r1-post-phase
+    }
+    return d;
+  } finally {
+    let cleanupFailed = false;
+    try { await connection.close(); } catch { cleanupFailed = true; }
+    if (owned && d) {
+      if (cleanupFailed) { d.status = "unknown"; d.reason = "CLEANUP_UNCONFIRMED"; }
+      record(app, d);
+      const status = (d as Deployment).status;
+      endRun(app, d.runId, { status: status === "succeeded" ? "succeeded" : status === "failed" || status === "aborted" ? "failed" : "held", outcome: "deploy-" + status, summary: d.reason, usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, costStatus: "reported" });
+    } else if (cleanupFailed) fail("CLEANUP_UNCONFIRMED");
+  }
+}
+export function recoverDeployments(app: App): number {
+  ensureDeploy(app); let n = 0;
+  for (const r of all<{ data: string }>(app.db, "SELECT data FROM deployments WHERE unresolved!=0")) {
+    const d = JSON.parse(r.data) as Deployment;
+    if (d.bootId === app.bootId) continue;
+    d.status = "unknown"; d.reason = "DAEMON_RESTARTED_NO_REPOST"; record(app, d); n++;
+    endRun(app, d.runId, { status: "held", outcome: "deploy-unknown", summary: d.reason, usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, costStatus: "reported" });
+  } return n;
+}
+export async function reconcile(app: App, id: string, personId: string, transport: DeploymentTransport): Promise<Deployment> {
+  const d = deployment(app, id); approve(app, personId, d.projectId);
+  if(d.lockReleased)return d;
+  if (d.status !== "unknown" && d.status !== "queued" && d.status !== "running") return d;
+  const i = intentOf(app, getApproval(app, d.approvalId)), t = getTarget(app, d.targetId);
+  try{pinnedTransportIdentity(app,t,d.transportIdentity);}catch(e){d.status="unknown";d.reason="TRANSPORT_IDENTITY_CHANGED";record(app,d);throw e;}
+  if (d.jobIdentity ? jobIdentity(t) !== d.jobIdentity : targetHash(app,t) !== i.targetHash) fail("JOB_IDENTITY_CHANGED"); // GUARD:deploy-r2-job-identity
+  let connection:DeploymentConnection|undefined;
+  let transportError:unknown;
+  try {
+    const opened=await client(app,t,transport,d.transportIdentity);connection=opened.connection;const api=opened.api;
+    if (d.queueId === null) await api.discover(d, i.commit);
+    await api.poll(d, i.commit, shutdownSignal(app), () => record(app, d), i.parameters);
+  }
+  catch (e) { d.status = "unknown"; d.reason = safeReason(e);if(d.reason==="TRANSPORT_IDENTITY_CHANGED")transportError=e; }
+  finally { await connection?.close(); }
+  record(app, d);if(transportError)throw transportError;return d;
+}
+export function releaseUnknown(app:App,id:string,personId:string,seenUpdatedAt:string,sessionLive:()=>void):Deployment {
+  assertActive(app);sessionLive();
+  return tx(app.db,()=>{
+    owner(app,personId);sessionLive(); // GUARD:deploy-r2-release-owner
+    const d=deployment(app,id);
+    if(d.lockReleased)return d;
+    if(d.status!=="unknown")fail("UNKNOWN_RESULT_REQUIRED: 결과를 모르는 배포만 확인하고 잠금을 풀 수 있어요.");
+    if(d.updatedAt!==seenUpdatedAt)fail("DEPLOYMENT_CHANGED: 배포 상태가 바뀌었어요. 다시 확인해 주세요.");
+    d.lockReleased={by:personId,at:app.now().toISOString()};record(app,d);
+    audit(app,"person:"+personId,"deploy.lock.release",d.id,{targetId:d.targetId,approvalId:d.approvalId,status:"unknown",at:d.lockReleased.at});
+    return d;
+  });
+}

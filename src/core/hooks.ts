@@ -7,7 +7,7 @@ import { assertActive, runForApp } from "./drain.ts";
 
 /** trigger: 사람이 직접 시킨 일(human)인지 자동으로 시작한 일(auto)인지. 관측·오브 제안·위임은 사람 버튼도 ESTOP을 확인한다. */
 export type AdmissionRequest = {
-  kind: "delegate" | "watch" | "routine" | "review" | "observe" | "observe-diagnose" | "observe-action" | "orb-look"; trigger: "human" | "auto"; skillDraft?: boolean; agentId: string | null; projectId: string | null; workItemId?: string | null; brain?: string | null;
+  kind: "deploy" | "delegate" | "watch" | "routine" | "review" | "observe" | "observe-diagnose" | "observe-action" | "orb-look"; trigger: "human" | "auto"; skillDraft?: boolean; agentId: string | null; projectId: string | null; workItemId?: string | null; brain?: string | null;
   /** 입장 전에 이미 만든 이 일의 run(있으면) — 예산이 동시 입장을 셀 때 자기 자신은 빼려고 쓴다. */
   runId?: string | null;
   /** 위임의 어느 단계에서 묻는가 — 없으면 "start"(입장). 검사 직전 재확인은 "check". */
@@ -43,6 +43,7 @@ export function registerAdmission(name: string, fn: AdmissionCheck): void {
  * estop·unattended 는 하트비트(ORB-28), budget 은 예산(ORB-29) 모듈이 등록한다.
  */
 export const REQUIRED_ADMISSIONS: Readonly<Record<AdmissionRequest["kind"], readonly string[]>> = {
+  deploy: ["estop", "budget"], // GUARD:deploy-required
   delegate: ["estop", "unattended", "budget"],
   watch: ["estop", "unattended"],
   routine: ["estop", "unattended"],
@@ -283,3 +284,30 @@ export function registerExternalHead(fn: ExternalHeadCheck): void {
 
 /** 그 저장소의 이 head(커밋 또는 같은 tree)가 사람이 받은 바깥 변경이면 그 변경, 아니면 null. 판별이 던지면 그대로 던진다(모른 채 이 PC 코드로 치지 않게). */
 export const externalHeadOf = (app: App, head: HeadRef): ExternalHead | null => (externalHeadCheck === null ? null : externalHeadCheck(app, head));
+
+// 배포는 예산·관측 기능을 직접 import하지 않고 생산용 공급자로 연결한다.
+type DeployBudget = (app: App, projectId: string) => string;
+let deployBudget: DeployBudget | undefined;
+export function registerDeployBudget(fn: DeployBudget): void {
+  if (deployBudget) throw new Error("배포 예산 공급자 중복");
+  deployBudget = fn;
+}
+export const deployBudgetRevision = (app: App, projectId: string): string | undefined => deployBudget?.(app, projectId);
+export type TunnelHandle = { origin: string; alive(): boolean; close(): Promise<void> };
+export type DeployTunnel = {
+  identity(app: App, sourceId: string, projectId: string): string;
+  snapshot(app: App, sourceId: string, projectId: string): string;
+  open(app: App, sourceId: string, projectId: string, remotePort: number, signal?: AbortSignal): Promise<TunnelHandle>;
+};
+let deployTunnel: DeployTunnel | undefined;
+export function registerDeployTunnel(provider: DeployTunnel): void {
+  if (deployTunnel) throw new Error("배포 터널 공급자 중복");
+  deployTunnel = provider;
+}
+export const deployTunnelProvider = (): DeployTunnel | undefined => deployTunnel;
+
+const startupRecoveries = new Map<string, (app: App) => unknown>();
+export function registerStartupRecovery(name: string, fn: (app: App) => unknown): void {
+  once(startupRecoveries, name, "시작 복구"); startupRecoveries.set(name, fn);
+}
+export function runStartupRecoveries(app: App): void { for (const fn of startupRecoveries.values()) fn(app); }

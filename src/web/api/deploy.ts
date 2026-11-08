@@ -1,0 +1,75 @@
+import { type Ctx, route } from "../router.ts";
+import { one, tx } from "../../core/db.ts";
+import { trackBackground } from "../../core/drain.ts";
+import { OrbitError, intIn, text } from "../../core/errors.ts";
+import { getPerson } from "../../org/projects.ts";
+import { canApprove } from "../../org/projects.ts";
+import { createTarget, getTarget, targets, saveTarget, parseSpec, owner, only, deployments, deployment, fail, settingsLocked, transportIdentityChanged } from "../../deploy/store.ts";
+import { setSecret, clearSecret, presence } from "../../deploy/credentials.ts";
+import { approve } from "../../deploy/card.ts";
+import { execute, requestCard, verifyTarget, reconcile, releaseUnknown } from "../../deploy/operations.ts";
+import { deploymentTransport } from "../../deploy/transport.ts";
+function read(c: Ctx, projectId: string): void {
+  if (getPerson(c.app,c.person.id).role!=="owner" && !one(c.app.db,"SELECT 1 FROM project_members WHERE project_id=? AND person_id=?",projectId,c.person.id)) throw new OrbitError("FORBIDDEN","이 프로젝트의 구성원이 아니에요");
+}
+route("GET","/api/deploy/targets",async c=>{
+  const projectId=c.query.get("projectId")??undefined;
+  if(!projectId&&c.person.role!=="owner")throw new OrbitError("FORBIDDEN","프로젝트를 지정해 주세요");
+  if(projectId)read(c,projectId);
+  const result=[];for(const t of targets(c.app,projectId))result.push({...t,settingsLocked:settingsLocked(c.app,t.id),transportIdentityChanged:transportIdentityChanged(c.app,t),secrets:await presence(c.app,t.id),credentialRefs:{token:"deploy/"+t.id+"/token",username:"deploy/"+t.id+"/username"}});
+  return {targets:result,canApprove:projectId?canApprove(c.app,c.person.id,projectId):false,canConfigure:c.person.role==="owner"};
+});
+route("POST","/api/deploy/targets",c=>createTarget(c.app,c.body,c.person.id));
+route("PATCH","/api/deploy/targets/:id",c=>{
+  owner(c.app,c.person.id);
+  const t=getTarget(c.app,c.params.id!);const version=intIn(c.body.version,"version",1,Number.MAX_SAFE_INTEGER);
+  return tx(c.app.db,()=>{
+    if(t.version!==version)fail("SETTINGS_CHANGED");
+    if(c.body.enabled===false){
+      only(c.body,["version","enabled"]);
+      if(settingsLocked(c.app,t.id))fail("TARGET_SETTINGS_LOCKED: 진행 중이거나 결과를 모르는 배포가 있어요. 사용자 이름·토큰만 바꿀 수 있어요."); // GUARD:deploy-r2-disable-lock
+      t.enabled=false;
+    }
+    else {
+      const {id:_id,version:_v,credentialRevision:_cr,configHash:_hash,enabled:_on,transportIdentity:_pin,...spec}=t;
+      const {version:_version,...input}=c.body;
+      if(input.projectId!==undefined&&input.projectId!==t.projectId)throw new OrbitError("BAD_INPUT","대상의 프로젝트는 바꿀 수 없어요");
+      Object.assign(t,parseSpec({...spec,...input}));t.configHash=null;t.enabled=false;
+      if(!settingsLocked(c.app,t.id))delete t.transportIdentity;
+    }
+    t.version++;saveTarget(c.app,t);return t;
+  });
+});
+route("POST","/api/deploy/targets/:id/verify",c=>{
+  only(c.body,["version"]);return verifyTarget(c.app,c.params.id!,intIn(c.body.version,"version",1,Number.MAX_SAFE_INTEGER),c.person.id,deploymentTransport);
+});
+route("PUT","/api/deploy/targets/:id/secret",async c=>{only(c.body,["field","value"]);await setSecret(c.app,c.params.id!,c.body.field,c.body.value,c.person.id);return {ok:true};});
+route("DELETE","/api/deploy/targets/:id/secret",async c=>{await clearSecret(c.app,c.params.id!,c.query.get("field"),c.person.id);return {ok:true};});
+route("POST","/api/deploy/targets/:id/cards",c=>requestCard(c.app,c.params.id!,c.body,c.person.id,deploymentTransport));
+route("GET","/api/deploy/deployments",c=>{
+  const projectId=c.query.get("projectId")??undefined;if(projectId)read(c,projectId);else if(c.person.role!=="owner")throw new OrbitError("FORBIDDEN","프로젝트 필요");
+  return {deployments:deployments(c.app,projectId)};
+});
+route("GET","/api/deploy/deployments/:id",c=>{const d=deployment(c.app,c.params.id!);read(c,d.projectId);return d;});
+route("POST","/api/deploy/cards/:id/apply",async c=>{
+  only(c.body,["version","seenViewHash"]);
+  if(!c.assertSessionLive)throw new OrbitError("FORBIDDEN","현재 웹 세션 확인 필요");
+  const seen={version:intIn(c.body.version,"version",1,Number.MAX_SAFE_INTEGER),seenViewHash:text(c.body.seenViewHash,"본 화면 hash",{max:100})};
+  let started!:(d:unknown)=>void,failed!:(e:unknown)=>void;
+  const response=new Promise((resolve,reject)=>{started=resolve;failed=reject;});
+  const live=()=>c.assertSessionLive!(); // GUARD:deploy-session
+  const done=execute(c.app,c.params.id!,c.person.id,seen,live,deploymentTransport,d=>started(d));
+  void done.then(started,failed);
+  trackBackground(c.app,"deploy",done);
+  return response;
+});
+route("POST","/api/deploy/deployments/:id/reconcile",c=>{
+  const d=deployment(c.app,c.params.id!);approve(c.app,c.person.id,d.projectId);
+  return reconcile(c.app,d.id,c.person.id,deploymentTransport);
+});
+route("POST","/api/deploy/deployments/:id/release-lock",c=>{
+  only(c.body,["acknowledgeUnknown","seenUpdatedAt"]);
+  if(c.body.acknowledgeUnknown!==true)throw new OrbitError("BAD_INPUT","결과 모름을 명시적으로 확인해 주세요"); // GUARD:deploy-r2-release-ack
+  if(!c.assertSessionLive)throw new OrbitError("FORBIDDEN","현재 웹 세션 확인 필요");
+  return releaseUnknown(c.app,c.params.id!,c.person.id,text(c.body.seenUpdatedAt,"본 배포 시각",{max:50}),()=>c.assertSessionLive!());
+});
