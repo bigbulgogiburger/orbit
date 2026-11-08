@@ -53,6 +53,18 @@ export function readWords(input: unknown, logsOnly = false): string[] {
   }
   return bad();
 }
+/**
+ * 진단 ps 결과에서 리눅스 커널 스레드(kthreadd 와 그 자식 = PPID 2)를 뺀다(ORB-164).
+ * 명령(서버 관문 허용표)은 그대로 두고, 결과 50줄 상한 안에 사용자 프로세스가 보이게 한다.
+ * kthreadd 줄이 없으면(리눅스가 아닌 서버 등) 손대지 않는다. 뺀 줄 수는 첫 줄에 적는다.
+ */
+export function withoutKernelThreads(output: string): string {
+  const lines = output.split(/\r?\n/);
+  const row = (line: string) => /^\s*(\d+)\s+(\d+)\s+(\S+)/.exec(line);
+  if (!lines.some((line) => { const m = row(line); return m?.[1] === "2" && m[3] === "kthreadd"; })) return output; // GUARD:orb164-kthreadd
+  const kept = lines.filter((line) => { const m = row(line); return !m || (m[1] !== "2" && m[2] !== "2"); });
+  return [`(커널 스레드 ${lines.length - kept.length}줄은 뺐어요)`, ...kept].join("\n"); // GUARD:orb164-note
+}
 export const quote = (s: string): string => `'${s.replace(/'/g, `'"'"'`)}'`;
 export const remote = (words: string[]): string => words.map(quote).join(" ");
 export function parseConnection(input: unknown): Connection {

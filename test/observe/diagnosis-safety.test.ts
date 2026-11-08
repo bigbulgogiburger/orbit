@@ -19,6 +19,7 @@ import { listRuns } from "../../src/org/runs.ts";
 import { getWork } from "../../src/org/work.ts";
 import { collect } from "../../src/observe/group.ts";
 import { diagnose, diagnosisPrompt } from "../../src/observe/operations.ts";
+import { withoutKernelThreads } from "../../src/observe/commands.ts";
 import { addSource, saveSource, setAction } from "../../src/observe/store.ts";
 import { injectTool } from "../../src/observe/transport.ts";
 import { cleanup, memApp } from "../web/helpers.ts";
@@ -418,6 +419,48 @@ test("ORB-162 ssh's own failure (exit 255) is not a server answer: held at once 
 test("ORB-162 prompt: the SSH read list tells the brain that a failed read was refused and not to repeat it", async () => {
   const w = await world();
   assert.match(diagnosisPrompt({}, w.source, []), /"읽지 못한 읽기" 는 서버가 거절했거나 실패한 읽기다 — 같은 읽기를 다시 내지 말고/);
+});
+
+// ORB-164: 진단 ps 결과는 리눅스 커널 스레드(kthreadd 와 PPID 2)를 뺀 뒤 50줄 상한을 적용한다 — 서버 관문이 허용하는 명령은 그대로.
+const ORB164_PS = ["    PID    PPID COMMAND         %CPU %MEM", "      1       0 systemd          0.0  1.3", "      2       0 kthreadd         0.0  0.0",
+  ...Array.from({ length: 60 }, (_, i) => `${String(3 + i).padStart(7)}       2 kworker/${i}       0.0  0.0`),
+  "    700       1 sshd             0.0  0.9", "    812       1 node             1.2 12.5"].join("\n");
+test("ORB-164 ps result drops Linux kernel threads before the 50-line cap, so the app process shows", async () => {
+  const w = await world();
+  w.source.hostKey = { key: "ssh-ed25519 ZmFrZQ==", fingerprint: "SHA256:fake" };
+  saveSource(w.app, w.source);
+  const ran: string[] = [];
+  injectTool(w.app, async (_cli, args) => {
+    ran.push(args.at(-1) ?? "");
+    return { started: true, exitCode: 0, stdout: ORB164_PS, stderr: "", timedOut: false, truncated: false, bytes: Buffer.from(ORB164_PS) };
+  });
+  const original = adapterOf("fake")!;
+  registerAdapter({ ...original, run: async (p, task, env) => original.run({ ...p, options: { ...p.options, reply: '{"reads":[{"kind":"ps"}],"summary":"프로세스를 보자","codeChange":false}',
+    replies: { "커널 스레드 61줄은 뺐어요": '{"reads":[],"summary":"앱이 떠 있다","codeChange":false}' } } }, task, env) });
+  try {
+    const out = await diagnose(w.app, w.workId, w.source.id, "human");
+    assert.deepEqual(ran, ["'ps' '-eo' 'pid,ppid,comm,pcpu,pmem'"], "the command the server gate allows is unchanged");
+    const result = out.data.rounds[0]!.result;
+    assert.equal(result.split("\n")[0], "(커널 스레드 61줄은 뺐어요)");
+    assert.match(result, /PID +PPID COMMAND/);
+    for (const name of ["systemd", "sshd", "node"]) assert.match(result, new RegExp(` ${name} `), `${name} is visible`);
+    assert.doesNotMatch(result, /kworker|kthreadd/);
+    assert.equal(out.status, "succeeded");
+    assert.equal(out.data.summary, "앱이 떠 있다", "the brain saw the filtered result in the next round");
+  } finally { registerAdapter(original); }
+});
+test("ORB-164 ps output without kthreadd (not Linux) is kept as is", () => {
+  const other = ["  PID  PPID COMMAND  %CPU %MEM", "    1     0 init      0.0  0.1", "    2     1 shell     0.0  0.1", "    5     2 worker    0.0  0.1"].join("\n");
+  assert.equal(withoutKernelThreads(other), other);
+});
+test("ORB-164 helper: kthreadd and its children are dropped, other rows and non-table lines stay in order", () => {
+  const out = withoutKernelThreads(["  PID  PPID COMMAND %CPU %MEM", "    1     0 systemd 0.0 1.0", "    2     0 kthreadd 0.0 0.0", "    3     2 rcu_gp 0.0 0.0", "  900     1 node 1.0 9.0", "stderr: warning"].join("\n"));
+  assert.equal(out, ["(커널 스레드 2줄은 뺐어요)", "  PID  PPID COMMAND %CPU %MEM", "    1     0 systemd 0.0 1.0", "  900     1 node 1.0 9.0", "stderr: warning"].join("\n"));
+});
+// ORB-165: 진단 요약·행동 이유를 화면과 같은 한국어로 — 라운드마다 언어가 바뀌지 않게.
+test("ORB-165 prompt: the brain writes summary and action reason in Korean like the screen", async () => {
+  const w = await world();
+  assert.match(diagnosisPrompt({}, w.source, []), /summary 와 action\.reason 은 화면과 같은 한국어로 쓴다/);
 });
 
 test("ORB-148 prompt: diagnosis prompt asks for JSON without code fences or explanation", async () => {
