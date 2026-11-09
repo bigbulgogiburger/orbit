@@ -558,7 +558,9 @@ export function ObservePage() {
           <div className="min-w-0 space-y-3 break-words">
             <div className="flex flex-wrap gap-2">
               <Tone tone={s.status === "ok" ? "ok" : "warn"}>
-                {s.status === "ok" ? "읽었어요" :
+                {s.status === "ok" ? (
+                  <><span aria-hidden="true">✓</span> 읽었어요</>
+                ) :
                   s.status === "unreadable" ? "못 읽음" : "아직 안 읽음"}
               </Tone>
               <span>
@@ -725,6 +727,7 @@ export function ObservationNote({ workId }: { workId: string }) {
         ))}
         <p className="text-sm">
           행동을 바꾸려면 정확한 명령을 카드에서 보고 승인·적용해야 해요.
+          적용 뒤 카드의 '한 번 실행' 을 눌러야 실행돼요.
         </p>
         <div className="flex flex-wrap gap-2">
           {d.actions.map((a) => (

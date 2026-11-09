@@ -22,7 +22,7 @@ graph LR
 
 | 파일 | 책임 |
 |------|------|
-| `commands.ts` | 칸 모양 검사(`word`·`integer`·`only`)·고정 허용 목록 명령(`readWords`·`actionWords`)·POSIX 인용(`quote`·`remote`)·`parseConnection` |
+| `commands.ts` | 칸 모양 검사(`word`·`integer`·`only` — 거절 오류에 화면 칸 이름만, 입력 값은 안 실음, ORB-182)·고정 허용 목록 명령(`readWords`·`actionWords`)·POSIX 인용(`quote`·`remote`)·`parseConnection` |
 | `transport.ts` | `sshRead`(원천별 SSH 절대 경로·`sudo -n`·`StrictHostKeyChecking`)·`cloudRead`·`scanHost`/`confirmHost`(사람의 서버 지문 확인)·`safeLog` |
 | `group.ts` | `messageLines`(원천별 메시지 경계)·`maskJournal`·`errorsIn`·`collect`(지문 묶음)·`routeAgent` |
 | `operations.ts` | `diagnose`·`proposeAction`·`executeAction`·`executionsFor` |
@@ -39,6 +39,11 @@ graph LR
 - Docker 는 전송 시각만 뗀다. tail·CloudWatch 본문은 그대로
 - JSON 구조를 읽은 뒤 문자열 값만 가린다. 로그는 가린 뒤 총 **50줄·8,000자** 조각만 남긴다
 - 도구 실패·잘림·미확인 호스트 키는 "에러 없음"이 아니라 **"못 읽음"**
+- journalctl `--since` 는 `readWords` 가 `YYYY-MM-DD HH:MM:SS UTC`(초 내림)로 바꿔 넘긴다(systemd 252 실측). docker 는 ISO 그대로, 저장되는 `since` 검사는 ISO 하나(ORB-182)
+- 가림: `SECRET_ASSIGNMENT` 는 비밀 열쇠 뒤의 인증 방식 낱말(Bearer·Basic·DPoP·Token, authorization 뒤는 아무 낱말)과 값을 한 덩어리로 가린다. 편집 값을 마스크 뒤 글에서 못 찾는 진짜 겹침은 여전히 HOLD(ORB-182)
+
+### 묶기 — 지문
+- 지문 = 정규화한 메시지 + 스택 첫 줄의 SHA256(`piecesFrom`). JSON 한 줄 로그는 `groupingText` 가 서버를 가리키는 최상위 키(`node`·`host`·`hostname`·`instance`·`server`·`pod`·`container`·`pid`·`time`·`timestamp`·`ts`·`at`·`@timestamp`·`datetime`, 대소문자 무시)를 **지문 입력에서만** 뺀다. 조각·제목·`eventKey` 는 원래 줄, 글자 로그·중첩 키·뺄 키가 없는 JSON 은 지문 그대로(ORB-182, 옛 일감 마이그레이션 없음)
 
 ### 클라우드 CLI 읽기 틀 (ORB-143, D-028 2026-10-28 개정)
 - 상태: 대화 제안 → 카드 발급(`proposed`) → 사람이 적용(`applied`, 실행 없음) → 시험 읽기 → 사람이 켜기(`enabled`). 새 버전을 켜면 이전 판은 `retired`; 틀 본체 변경은 새 버전·새 카드만
@@ -62,6 +67,7 @@ graph LR
 - 진단은 알려진 필드만 검증·보관. 공개 두뇌 출력은 기존 가림을 유지하고 진단 내부에서만 원문 콜백
 - D-024 는 진단 두뇌에 적용(격리 실행 장소 또는 적용된 무인 로컬 카드). 고정 읽기는 코드 실행 없는 변화 감지라 D-024 대상이 아니다
 - budget 은 `refs.observe` manual run 을 예약·정산. ESTOP 은 관측의 사람 버튼도 막는다
+- 점유 전 CONFLICT(이미 진단 중)는 `observe_diagnostics` 행을 남기지 않는다. 그 밖의 사전 거절 skipped 행·알림은 그대로(ORB-182)
 - 읽지 못한 읽기는 제안·원인 꼬리표로 `rounds` 에 남긴다(ORB-159). 서버가 끝까지 돌고 종료 코드로 거절한 SSH 읽기만(`checked(..., remoteRead)` 의 `serverExit`, 255 제외) 다음 읽기·라운드로 가고, 그 진단은 보류로 끝나며 거절 뒤 행동 카드를 내지 않는다. 읽은 결과가 0 이면 두뇌 요약을 올리지 않는다(ORB-162). 그 밖의 실패는 그 자리에서 보류
 - 진단 ps 는 명령(관문 허용표)을 바꾸지 않고 `withoutKernelThreads` 로 kthreadd·PPID 2 줄을 뺀 뒤 50줄 상한(kthreadd 없으면 그대로, ORB-164). 지시문은 summary·action.reason 을 한국어로 요구(ORB-165)
 - 원천 읽기 정보(ORB-167)는 `operations.ts`의 `sourceReadInfo` → `diagnosisPrompt`가 기존 자료(지시 아님) JSON 안에 넣는다. 현재 SSH 고정 로그의 종류·서비스/컨테이너/절대 파일 경로, CloudWatch 로그 그룹만 선택한다. SSH·CloudWatch에는 별도의 틀 적용/켜기 상태가 없으며 수동 진단도 같은 정보를 받는다. CLI는 기존 `enabledTemplate`이 적용된 사람 승인·권한·해시를 확인한 enabled AWS 틀의 고정 로그 그룹 하나만 추출한다(`filter-log-events`·`get-log-events`, `--log-group-name VALUE`·`--log-group-name=VALUE`). 미적용·꺼진·다른 원천의 틀, 그룹 없음·중복·모호한 값·모양 실패, Azure·GCP 등은 새 자료 없음
@@ -69,6 +75,7 @@ graph LR
 
 ### 행동 — 적용된 카드로 한 번만
 - 행동은 전체 owner 가 정한 **고정 틀**만(`actionWords`). 적용되지 않은·낡은·신원 미확인 카드로 실행하지 않고 같은 카드로 두 번 실행하지 않는다
+- **틱은 실행하지 않는다**(ORB-182). 적용만으로 서버가 바뀌지 않고, 사람이 카드의 '한 번 실행' 을 누른 `POST /api/observe/actions/:id/execute` 만 `executeAction` 을 부른다 — ESTOP 해제로 서버가 저절로 재시작되는 길이 없다
 - ESTOP·예산은 자식 시작 직전에도 다시 본다
 
 ### 연결 (모듈 간 import 없음)

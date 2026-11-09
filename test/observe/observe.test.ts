@@ -13,14 +13,15 @@ import { addPerson, createProject } from "../../src/org/projects.ts";
 import { getWork, listWork, transitionWork } from "../../src/org/work.ts";
 import { childEnv } from "../../src/runner/secrets.ts";
 import { runArgv } from "../../src/runner/proc.ts";
-import { contextFor, operationsWake } from "../../src/core/hooks.ts";
+import { contextFor, operationsWake, runTickTasks } from "../../src/core/hooks.ts";
+import { OrbitError } from "../../src/core/errors.ts";
 import { endRun, getRun, startRun } from "../../src/org/runs.ts";
 import { all, one } from "../../src/core/db.ts";
 import { setEstop } from "../../src/heartbeat/index.ts";
 import { actionsFor, addSource, configureSsh, confirmHost, diagnoses, diagnose, executeAction, getSource, incidentFor, injectTool, proposeAction, readSource, safeLog, scanHost, setAction, setSourceSecret, type Connection } from "../../src/observe/index.ts";
 import { createMemoryVault } from "../../src/vault/index.ts";
 import { parseConnection, readWords, remote } from "../../src/observe/commands.ts";
-import { collect, errorsIn, errorsInMessages } from "../../src/observe/group.ts";
+import { collect, errorsIn, errorsInMessages, hash, normalize } from "../../src/observe/group.ts";
 import { cliStatusOf, removeSource, sourcePresence } from "../../src/observe/store.ts";
 import { CLI_GUIDE, CLI_TEXT, cliGuides } from "../../src/observe/cli-guide.ts";
 import { observeSecretCommand } from "../../src/cli/observe.ts";
@@ -562,12 +563,13 @@ test("ORB-115 Authorization 머리는 방식 낱말 뒤 값까지 가리고, 그
     ['ERROR upstream msg="Authorization: Bearer fake-wrapped-tok"', 'ERROR upstream msg="Authorization: [가림]'],
     ["ERROR upstream 'Authorization: Basic dXNlcjpwYXNzMQ='", "ERROR upstream 'Authorization: [가림]"],
     ['ERROR upstream "Authorization: Basic dXNlcjpwYXNzMQ==" kept', 'ERROR upstream "Authorization: [가림]'],
-    // authorization 이 아닌 열쇠 뒤의 낱말은 방식으로 보지 않는다(과잉 가림 없음).
-    ["ERROR password: Token expired for user bob", "ERROR password: [가림] expired for user bob"],
+    // authorization 이 아닌 열쇠 뒤에서는 Bearer·Basic·DPoP·Token 만 방식 낱말로 본다(ORB-182 K3 — 뒤 낱말까지 더 가리는 쪽). 그 밖의 낱말은 과잉 가림 없음.
+    ["ERROR password: Token expired for user bob", "ERROR password: [가림] for user bob"],
+    ["ERROR password: Other expired for user bob", "ERROR password: [가림] expired for user bob"],
   ] as const) assert.equal(safeLog(line, []), want, line);
   // 출력 가림 뒤 다른 줄과 같은 글자가 된 대입도 모두 가린다(제자리 하나만 바꾸면 엉뚱한 줄을 바꿔 진짜 대입이 남았다 — Codex 델타 5).
   assert.equal(safeLog('ERROR ***="fake private value"\nERROR password="fake private value"', ["password"]), "ERROR ***=[가림]\nERROR ***=[가림]");
-  // 방식 낱말은 authorization 열쇠 뒤에서만 — 다른 열쇠 값이 방식 낱말이어도 다음 대입을 삼키지 않는다(Codex r1).
+  // 다른 열쇠 값이 방식 낱말이어도 다음 대입의 값이 새지 않는다(Codex r1, ORB-182 뒤로는 한 덩어리로 가린다).
   for (const scheme of ["basic", "Bearer", "token"]) {
     const clean = safeLog(`ERROR password=${scheme} token="fake private value" api_key=${scheme} secret='fake other value'`, []);
     for (const leaked of ["private", "value", "other"]) assert.equal(clean.includes(leaked), false, clean);
@@ -1093,4 +1095,233 @@ test("ORB-144 reject: an expired AWS SSO session is an sso problem with `aws sso
   w.fixture(JSON.stringify({ events: [] }));
   assert.equal((await readSource(w.app, s.id)).problemCode, null);
   assert.equal(cliStatusOf(w.app, getSource(w.app, s.id), childEnv(w.app.env))!.loginNeeded, false);
+});
+
+// ORB-182 — UAT41 서버 3대 결함 묶음
+const orbCode = (code: string) => (e: unknown): boolean => e instanceof OrbitError && e.code === code;
+const orbSince = "2026-11-09T07:56:06.123Z";
+
+test("ORB-182-journal journalctl gets the systemd form without T or millis; the second is rounded down", () => {
+  const words = readWords({ kind: "journalctl", service: "app", since: orbSince });
+  assert.equal(words.at(-2), "--since");
+  assert.equal(words.at(-1), "2026-11-09 07:56:06 UTC");
+  assert.equal(readWords({ kind: "journalctl", service: "app", since: "2026-11-09T07:56:06Z" }).at(-1), "2026-11-09 07:56:06 UTC");
+});
+test("ORB-182-journal docker logs keeps ISO exactly", () => {
+  assert.deepEqual(readWords({ kind: "docker-logs", container: "app", since: orbSince }), ["docker", "logs", "--timestamps", "--since", orbSince, "app"]);
+});
+test("ORB-182-journal reject: the stored since rule is unchanged, the systemd form is not accepted as input", () => {
+  for (const since of ["2026-11-09 07:56:06 UTC", "2026-11-09T07:56:06", "2026-13-40T07:56:06Z", "x", 1]) {
+    assert.throws(() => readWords({ kind: "journalctl", service: "app", since }), orbCode("BAD_INPUT"), String(since));
+    assert.throws(() => readWords({ kind: "docker-logs", container: "app", since }), orbCode("BAD_INPUT"), String(since));
+  }
+});
+test("ORB-182-journal the real read path sends the quoted systemd form to the server", async () => {
+  const w = world();
+  const s = await w.source({ connection: { ...w.connection, log: { kind: "journalctl", service: "app", since: orbSince } } });
+  assert.equal((await readSource(w.app, s.id)).status, "ok");
+  assert.match(w.calls().at(-1)!.args.at(-1)!, /'--since' '\d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC'$/);
+});
+
+const orbPassword = "fake-canary-password-182";
+const orbBearer = "fakeCanaryBearerValue0123456789abcdef";
+const orbLine = JSON.stringify({ level: "error", msg: `LEAK_CANARY password=${orbPassword} token=Bearer ${orbBearer}`, node: "web1" });
+function orbStored(w: ReturnType<typeof world>): string {
+  return JSON.stringify([listWork(w.app), all(w.app.db, "SELECT * FROM work_items"), all(w.app.db, "SELECT * FROM observe_incidents"), all(w.app.db, "SELECT * FROM observe_sources"), all(w.app.db, "SELECT * FROM audit"), all(w.app.db, "SELECT * FROM runs"), listNotifications(w.app)]);
+}
+for (const [kind, log, wrap] of [
+  ["tail", { kind: "tail", path: "/var/log/app.log", lines: 100 }, (l: string, _at: Date) => l],
+  ["docker-logs", { kind: "docker-logs", container: "app", since: orbSince }, (l: string, at: Date) => `${at.toISOString()} ${l}`],
+  ["journalctl", { kind: "journalctl", service: "app", since: orbSince }, (l: string, at: Date) => JSON.stringify({ MESSAGE: l, __REALTIME_TIMESTAMP: `${at.getTime()}000` })],
+] as const) {
+  test(`ORB-182-secret ${kind} keeps reading a secret-like JSON line, makes the incident and stores no marker`, async () => {
+    const w = world();
+    const s = await w.source({ connection: { ...w.connection, log } });
+    w.fixture(`${wrap(orbLine, w.app.now())}\n`);
+    const read = await readSource(w.app, s.id);
+    assert.equal(read.status, "ok", read.problem ?? "");
+    const items = listWork(w.app);
+    assert.equal(items.length, 1); assert.match(items[0]!.title, /LEAK_CANARY/);
+    const stored = orbStored(w);
+    assert.equal(stored.includes(orbPassword), false); assert.equal(stored.includes(orbBearer), false);
+    assert.match(stored, /\[가림\]/);
+  });
+}
+test("ORB-182-secret auth scheme words after any secret key are hidden with the value, short or long", () => {
+  for (const [raw, value] of [
+    [`token=Bearer ${orbBearer}`, orbBearer],
+    ["token=Bearer shortv", "shortv"],
+    [`password: Basic ${orbBearer}`, orbBearer],
+    ["api_key=DPoP shortw", "shortw"],
+    ["secret=Token shortx", "shortx"],
+    [`{"level":"error","msg":"token=Bearer ${orbBearer}"}`, orbBearer],
+    [`Authorization: Bearer ${orbBearer}`, orbBearer],
+  ] as const) {
+    const out = safeLog(raw, []);
+    assert.equal(out.includes(value), false, raw); assert.match(out, /\[가림\]/, raw);
+  }
+  assert.equal(safeLog("password=plainvalue next-word", []), "password=[가림] next-word");
+});
+test("ORB-182-secret reject: a real overlap between the edit and the mask stays HOLD and is unreadable", async () => {
+  const raw = `token=Bearer\n${orbBearer}`;
+  assert.throws(() => safeLog(raw, []), (e: unknown) => e instanceof OrbitError && e.code === "HOLD" && /겹쳐/.test(e.message));
+  const w = world();
+  const s = await w.source({ connection: { ...w.connection, log: { kind: "tail", path: "/var/log/app.log", lines: 100 } } });
+  w.fixture(`ERROR before\n${raw}\n`);
+  const read = await readSource(w.app, s.id);
+  assert.equal(read.status, "unreadable"); assert.match(read.problem!, /겹쳐/);
+  assert.equal(listWork(w.app).length, 0); assert.equal(orbStored(w).includes(orbBearer), false);
+});
+
+const orbJson = (node: string, extra: Record<string, unknown> = {}): string => JSON.stringify({ time: "2026-11-09T07:56:06.123Z", level: "error", node, pid: node === "web1" ? 111 : 222, msg: "db connection refused", ...extra });
+test("ORB-182-group the same error from web1 and web2 is one incident with summed count and both sources", async () => {
+  const w = world();
+  const log = { kind: "tail", path: "/var/log/app.log", lines: 100 };
+  const a = await w.source({ connection: { ...w.connection, log } });
+  const b = await w.source({ agentId: w.ops.id, connection: { ...w.connection, log } });
+  w.fixture(`${orbJson("web1")}\n`); assert.equal((await readSource(w.app, a.id)).status, "ok");
+  w.fixture(`${orbJson("web2")}\n`); assert.equal((await readSource(w.app, b.id)).status, "ok");
+  const items = listWork(w.app);
+  assert.equal(items.length, 1);
+  const inc = incidentFor(w.app, items[0]!.id)!;
+  assert.equal(inc.count, 2); assert.deepEqual([...inc.sourceIds].sort(), [a.id, b.id].sort());
+});
+test("ORB-182-group only the fingerprint input drops server keys; message, snippet and eventKey keep them", async () => {
+  const w = world(); const s = await w.source();
+  const [one1] = await errorsIn(orbJson("web1"), s); const [two] = await errorsIn(orbJson("web2"), s);
+  assert.equal(one1!.fingerprint, two!.fingerprint);
+  assert.match(one1!.message, /web1/); assert.match(one1!.snippet, /"node":"web1"/);
+  assert.notEqual(one1!.eventKey, two!.eventKey);
+  for (const key of ["node", "Host", "hostname", "instance", "server", "pod", "container", "pid", "time", "timestamp", "ts", "at", "@timestamp", "datetime"]) {
+    const line = (v: string): string => JSON.stringify({ level: "error", msg: "boom", [key]: v });
+    assert.equal((await errorsIn(line("alpha"), s))[0]!.fingerprint, (await errorsIn(line("omega"), s))[0]!.fingerprint, key);
+  }
+});
+test("ORB-182-group text logs and JSON without server keys keep the old fingerprint; other keys still split", async () => {
+  const w = world(); const s = await w.source();
+  for (const line of ["ERROR web1 request failed 42", JSON.stringify({ level: "error", msg: "boom 42" }), '["ERROR","node"]']) {
+    assert.equal((await errorsIn(line, s))[0]!.fingerprint, hash(`${normalize(line)}\n`), line);
+  }
+  const [web1] = await errorsIn("ERROR web1 request failed", s); const [web2] = await errorsIn("ERROR web2 request failed", s);
+  assert.notEqual(web1!.fingerprint, web2!.fingerprint, "K2: text logs are out of scope");
+  const [x] = await errorsIn(orbJson("web1", { msg: "disk full" }), s); const [y] = await errorsIn(orbJson("web1"), s);
+  assert.notEqual(x!.fingerprint, y!.fingerprint, "a different message is a different incident");
+  const nested = (v: string): string => JSON.stringify({ level: "error", msg: "boom", detail: { node: v } });
+  assert.notEqual((await errorsIn(nested("web1"), s))[0]!.fingerprint, (await errorsIn(nested("web2"), s))[0]!.fingerprint, "only top-level keys");
+});
+
+async function orbApplied(w: ReturnType<typeof world>) {
+  const s = await w.source(); await readSource(w.app, s.id); const work = listWork(w.app)[0]!;
+  setAction(w.app, s.id, { name: "restart-app", kind: "docker-restart", target: "app-backend" }, w.owner.id);
+  const card = proposeAction(w.app, s.id, work.id, "restart-app", "고정 행동 제안", "test");
+  receiveApproval(w.app, { id: card.id, answer: "approve", personId: w.owner.id, seenViewHash: card.viewHash, channel: "web", identityVerified: true });
+  applyApproval(w.app, card.id, "test");
+  return { s, work, card };
+}
+const orbRestarts = (w: ReturnType<typeof world>): number => w.calls().filter((c) => (c.args.at(-1) ?? "").includes("'restart'")).length;
+const orbExecutions = (w: ReturnType<typeof world>): number => one<{ n: number }>(w.app.db, "SELECT count(*) n FROM observe_executions")!.n;
+test("ORB-182-action the tick does not run an applied card", async () => {
+  const w = world(); await orbApplied(w);
+  assert.deepEqual(await runTickTasks(w.app, w.app.now()), []);
+  assert.equal(orbRestarts(w), 0); assert.equal(orbExecutions(w), 0);
+});
+test("ORB-182-action lifting ESTOP plus a tick does not restart the server", async () => {
+  const w = world(); await orbApplied(w);
+  setEstop(w.app, { on: true, by: "test" });
+  await runTickTasks(w.app, w.app.now());
+  setEstop(w.app, { on: false, by: "test" });
+  await runTickTasks(w.app, w.app.now());
+  assert.equal(orbRestarts(w), 0); assert.equal(orbExecutions(w), 0);
+});
+test("ORB-182-action the human button runs once; a second press and later ticks add nothing; ESTOP still blocks it", async () => {
+  const w = world(); const { card } = await orbApplied(w);
+  const ws = await serve(w.app); const session = await login(w.app, ws, w.owner.id);
+  const headers = { cookie: session.cookie, origin: ws.url, "x-orbit-csrf": session.csrf, "content-type": "application/json" };
+  const press = () => call(ws.port, `/api/observe/actions/${card.id}/execute`, { method: "POST", headers, body: {} });
+  setEstop(w.app, { on: true, by: "test" });
+  assert.equal((await press()).status >= 400, true);
+  assert.equal(orbRestarts(w), 0);
+  setEstop(w.app, { on: false, by: "test" });
+  assert.equal((await press()).status, 200);
+  assert.equal(orbRestarts(w), 1);
+  assert.equal((await press()).status, 200);
+  await runTickTasks(w.app, w.app.now());
+  assert.equal(orbRestarts(w), 1); assert.equal(orbExecutions(w), 1);
+});
+test("ORB-182-action card body and apply text say a person must press the button", async () => {
+  const w = world(); const { card } = await orbApplied(w);
+  assert.match(card.body, /적용한 뒤 사람이 '한 번 실행' 을 누르면 한 번만 실행합니다/);
+  const applied = one<{ apply_result: string }>(w.app.db, "SELECT apply_result FROM approvals WHERE id = ?", card.id)!;
+  assert.match(applied.apply_result, /'한 번 실행' 을 누르면/);
+});
+
+test("ORB-182-diag the 409 side of a concurrent request leaves no observe_diagnostics row", async () => {
+  const w = world(); const s = await w.source(); await readSource(w.app, s.id); const work = listWork(w.app)[0]!;
+  w.local(); w.brain({ reads: [], summary: "끝" });
+  const running = diagnose(w.app, work.id, s.id, "auto");
+  await assert.rejects(diagnose(w.app, work.id, s.id, "auto"), orbCode("CONFLICT"));
+  assert.equal((await running).status, "succeeded");
+  assert.deepEqual(all<{ status: string }>(w.app.db, "SELECT status FROM observe_diagnostics WHERE work_item_id = ?", work.id).map((r) => r.status), ["succeeded"]);
+});
+test("ORB-182-diag a non-CONFLICT refusal still records its skipped row and notice", async () => {
+  const w = world(); const s = await w.source(); await readSource(w.app, s.id); const work = listWork(w.app)[0]!;
+  assert.equal((await diagnose(w.app, work.id, s.id, "human")).status, "skipped");
+  assert.deepEqual(all<{ status: string }>(w.app.db, "SELECT status FROM observe_diagnostics WHERE work_item_id = ?", work.id).map((r) => r.status), ["skipped"]);
+  assert.ok(listNotifications(w.app).some((n) => n.kind === "observe.diagnosis"));
+});
+
+test("ORB-182-source reject: a refused field is named in the error and its value never is", async () => {
+  const poison = "poison;$(id)";
+  const direct = { host: "a.internal", port: 22, user: "op", auth: { kind: "agent" } };
+  const tail = { kind: "tail", path: "/var/log/a", lines: 10 };
+  const ssh = (over: Record<string, unknown>) => ({ kind: "ssh", target: direct, log: tail, ...over });
+  const cloud = (over: Record<string, unknown>) => ({ kind: "cloudwatch", region: "ap-northeast-2", group: "/a", pattern: "", auth: { kind: "default" }, ...over });
+  const cases: [string, unknown][] = [
+    ["서비스 이름", ssh({ log: { kind: "journalctl", service: poison, since: orbSince } })],
+    ["컨테이너 이름", ssh({ log: { kind: "docker-logs", container: poison, since: orbSince } })],
+    ["서버 파일 절대 경로", ssh({ log: { kind: "tail", path: poison, lines: 10 } })],
+    ["읽을 줄 수", ssh({ log: { kind: "tail", path: "/var/log/a", lines: 0 } })],
+    ["서버 주소", ssh({ target: { ...direct, host: poison } })],
+    ["포트", ssh({ target: { ...direct, port: 0 } })],
+    ["사용자 이름", ssh({ target: { ...direct, user: poison } })],
+    ["Host 별칭", ssh({ target: { alias: poison } })],
+    ["SSH 실행 파일", ssh({ sshPath: poison })],
+    ["키 파일 절대 경로", ssh({ target: { ...direct, auth: { kind: "key-file", path: poison, passphrase: false } } })],
+    ["AWS 리전", cloud({ region: poison })],
+    ["로그 그룹", cloud({ group: poison })],
+    ["필터 패턴", cloud({ pattern: `${poison}\u0001` })],
+    ["프로필 이름", cloud({ auth: { kind: "profile", name: poison } })],
+  ];
+  for (const [field, input] of cases) {
+    assert.throws(() => parseConnection(input), (e: unknown) => e instanceof OrbitError && e.code === "BAD_INPUT" && e.message.includes(`「${field}」`) && !e.message.includes(poison) && !JSON.stringify(e.detail).includes(poison), field);
+  }
+  const w = world();
+  await assert.rejects(addSource(w.app, { ...w.input, errorPattern: `(${poison}` }, w.owner.id), (e: unknown) => e instanceof OrbitError && e.code === "BAD_INPUT" && e.message.includes("「에러 정규식」") && !e.message.includes(poison));
+  await assert.rejects(addSource(w.app, { ...w.input, errorPattern: "x".repeat(257) }, w.owner.id), (e: unknown) => e instanceof OrbitError && e.code === "BAD_INPUT" && e.message.includes("「에러 정규식」"));
+});
+test("ORB-182-source saving the fingerprint clears only the 'confirm the fingerprint' notice", async () => {
+  const w = world(); const s = await addSource(w.app, w.input, w.owner.id);
+  const before = await readSource(w.app, s.id);
+  assert.equal(before.status, "unreadable"); assert.equal(before.problem, "못 읽음 — 서버 지문을 먼저 확인하세요");
+  await scanHost(w.app, s.id, w.owner.id);
+  const saved = confirmHost(w.app, s.id, getSource(w.app, s.id).pendingHost!.fingerprint, w.owner.id);
+  assert.equal(saved.problem, null); assert.equal(saved.status, "new"); assert.equal(saved.problemCode, null);
+  assert.equal(getSource(w.app, s.id).problem, null);
+  w.fixture("", { exitCode: 1 });
+  const other = (await readSource(w.app, s.id)).problem!;
+  assert.match(other, /연결·권한·명령/);
+  await scanHost(w.app, s.id, w.owner.id);
+  const again = confirmHost(w.app, s.id, getSource(w.app, s.id).pendingHost!.fingerprint, w.owner.id);
+  assert.equal(again.problem, other); assert.equal(again.status, "unreadable");
+});
+test("ORB-182-source the actions list of a removed source is an empty 200, a live one still lists", async () => {
+  const w = world(); const s = await w.source(); const keep = await w.source();
+  setAction(w.app, s.id, { name: "restart-app", kind: "docker-restart", target: "app-backend" }, w.owner.id);
+  setAction(w.app, keep.id, { name: "restart-app", kind: "docker-restart", target: "app-backend" }, w.owner.id);
+  await removeSource(w.app, s.id, w.owner.id);
+  const ws = await serve(w.app); const session = await login(w.app, ws, w.owner.id);
+  const gone = await call(ws.port, `/api/observe/sources/${s.id}/actions`, { headers: { cookie: session.cookie } });
+  assert.equal(gone.status, 200); assert.deepEqual(gone.json, { actions: [] });
+  const live = await call(ws.port, `/api/observe/sources/${keep.id}/actions`, { headers: { cookie: session.cookie } });
+  assert.equal(live.status, 200); assert.equal((live.json as { actions: unknown[] }).actions.length, 1);
 });

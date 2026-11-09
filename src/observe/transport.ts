@@ -44,8 +44,10 @@ const SECRET_ASSIGNMENT = new RegExp([
   `((["']?)${KEY}`,
   `\\2${SEP})`,
   // "Authorization: Bearer <값>" 처럼 인증 방식 낱말(Bearer·Basic·DPoP·ApiKey… 아무 방식) 뒤의 값까지 한 덩어리
-  // (낱말만 가리면 값이 남고, 출력 가림과 경계가 어긋나 읽기가 막힌다). authorization 열쇠 바로 뒤에서만(다른 열쇠 뒤 낱말은 과잉 가림).
+  // (낱말만 가리면 값이 남고, 출력 가림과 경계가 어긋나 읽기가 막힌다). 아무 낱말이나 방식으로 보는 건 authorization 열쇠 바로 뒤에서만(다른 열쇠 뒤에서는 아래 흔한 낱말만).
   `(?:(?<=authorization["']?${SEP})[a-z][a-z0-9._~+-]*[^\\S\\r\\n]+${VALUE}|`,
+  // 다른 비밀 열쇠 뒤에도 흔한 인증 방식 낱말이면 값까지 한 덩어리 — token=Bearer <값> 이 출력 가림과 어긋나 못 읽음이 되거나 짧은 값이 남지 않게(ORB-182).
+  `(?:bearer|basic|dpop|token)[^\\S\\r\\n]+${VALUE}|`, // GUARD:orb182-scheme
   `${VALUE})`,
 ].join(""), "gim");
 export function safeLog(raw: string, secrets: string[], onMasked?: (text: string) => void): string {
@@ -102,9 +104,10 @@ function failTag(r: ArgvResult): string {
   return r.exitCode === "unknown" ? " (종료 코드 모름)" : ` (종료 코드 ${r.exitCode})`; // GUARD:orb159-exit-tag
 }
 const sshOptions = ["-T", "-o", "StrictHostKeyChecking=yes", "-o", "ForwardAgent=no", "-o", "ForwardX11=no", "-o", "ClearAllForwardings=yes", "-o", "ConnectTimeout=10", "-o", "ConnectionAttempts=1", "-o", "NumberOfPasswordPrompts=1", "-o", "PermitLocalCommand=no", "-o", "ControlMaster=no", "-o", "ControlPath=none", "-o", "UpdateHostKeys=no"];
+const HOST_UNCONFIRMED = "못 읽음 — 서버 지문을 먼저 확인하세요";
 export async function sshRead(app: App, s: Source, words: string[], credentials: CredentialSnapshot, acceptedExit: number[] = [0], beforeLaunch?: () => void, onDisplay?: (text: string) => void): Promise<string> {
   if (s.connection.kind !== "ssh") return bad();
-  if (!s.hostKey) throw new OrbitError("HOLD", "못 읽음 — 서버 지문을 먼저 확인하세요");
+  if (!s.hostKey) throw new OrbitError("HOLD", HOST_UNCONFIRMED);
   const t = s.connection.target;
   const dir = await privateDirectory(app);
   let pass: Awaited<ReturnType<typeof askpass>> | undefined;
@@ -184,7 +187,10 @@ export function confirmHost(app: App, id: string, fingerprint: unknown, personId
   owner(app, personId);
   const s = getSource(app, id);
   if (!s.pendingHost || fingerprint !== s.pendingHost.fingerprint) throw new OrbitError("CONFLICT", "화면에서 본 서버 지문과 다르다");
-  s.hostKey = s.pendingHost; s.pendingHost = null; saveSource(app, s); return s;
+  s.hostKey = s.pendingHost; s.pendingHost = null;
+  // 지문 없어서 생긴 안내만 지운다 — 다른 못 읽음 이유는 다음 읽기가 정한다(ORB-182).
+  if (s.problem === HOST_UNCONFIRMED) { s.problem = null; s.problemCode = null; s.status = "new"; }
+  saveSource(app, s); return s;
 }
 export async function cloudRead(app: App, s: Source, credentials: CredentialSnapshot, o: { pattern?: string; start?: number; end?: number; token?: string } = {}, beforeLaunch?: () => void, onDisplay?: (text: string) => void): Promise<{ events: { eventId: string; message: string; timestamp: number }[]; nextToken?: string }> {
   const c = s.connection;

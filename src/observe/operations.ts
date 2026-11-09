@@ -3,7 +3,7 @@ import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { all, one, run, tx } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
-import { type OpsBrainReply, admit, operationsBrain, operationsWake, registerTickTask } from "../core/hooks.ts";
+import { type OpsBrainReply, admit, operationsBrain, operationsWake } from "../core/hooks.ts";
 import { notify } from "../notify/notify.ts";
 import { canWork, getAgent } from "../org/agents.ts";
 import { canApprove, getProject } from "../org/projects.ts";
@@ -39,7 +39,7 @@ export function proposeAction(app: App, sourceId: string, workId: string, name: 
   if (!action) return bad();
   const cleanReason = safeLog(reason, secretValues(app.env)).slice(0, 500);
   const payload = payloadOf(app, sourceId, workId, action, cleanReason);
-  return issueApproval(app, { kind: "observe-action", subjectKey: `${workId}:${action.id}`, projectId: s.projectId, title: `${s.name}: ${action.name} 실행할까요?`, body: `호스트: ${sourceLabel(s.connection)}\n서버 지문: ${s.hostKey!.fingerprint}\n정확한 명령: ${String(payload.command)}\n이유(자료): ${cleanReason}\n\n승인을 적용한 뒤 한 번만 실행합니다. ESTOP·예산을 다시 확인합니다. 배포 권한은 없고 AWS 는 읽기만 합니다.`, payload, createdBy: actor, ttlSec: 600 });
+  return issueApproval(app, { kind: "observe-action", subjectKey: `${workId}:${action.id}`, projectId: s.projectId, title: `${s.name}: ${action.name} 실행할까요?`, body: `호스트: ${sourceLabel(s.connection)}\n서버 지문: ${s.hostKey!.fingerprint}\n정확한 명령: ${String(payload.command)}\n이유(자료): ${cleanReason}\n\n승인을 적용한 뒤 사람이 '한 번 실행' 을 누르면 한 번만 실행합니다. ESTOP·예산을 다시 확인합니다. 배포 권한은 없고 AWS 는 읽기만 합니다.`, payload, createdBy: actor, ttlSec: 600 });
 }
 function actionStale(app: App, a: Approval): string | null {
   try {
@@ -55,7 +55,7 @@ function actionStale(app: App, a: Approval): string | null {
     return null;
   } catch { return "행동 대상을 확인하지 못했다"; }
 }
-registerApprovalKind("observe-action", { label: "서버 행동(한 번)", expireWhenStale: true, staleReason: actionStale, apply: () => "사람 승인이 적용됐어요. ESTOP·예산을 다시 보고 한 번만 실행해요." });
+registerApprovalKind("observe-action", { label: "서버 행동(한 번)", expireWhenStale: true, staleReason: actionStale, apply: () => "사람 승인이 적용됐어요. 아직 실행하지 않았어요 — 카드의 '한 번 실행' 을 누르면 ESTOP·예산을 다시 보고 한 번만 실행해요." });
 
 export async function executeAction(app: App, approvalId: string): Promise<{ status: string; result: string }> {
   ensureObserve(app);
@@ -209,6 +209,7 @@ export async function diagnose(app: App, workId: string, sourceId: string, trigg
   let notCalled = true;
   let totals: Usage | null = { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }; let usd: number | null = 0;
   let refused = 0, readOk = 0; // 서버가 거절·실패를 알린 SSH 읽기 수 · 실제로 읽은 수(ORB-162)
+  let claimed = false, rejected = false; // 점유 전에 CONFLICT 로 거절된 요청은 빈 행을 남기지 않는다(ORB-182)
   try {
     tx(app.db, () => {
       // Reap diagnostic locks only after the common run reaper has closed their run.
@@ -227,6 +228,7 @@ export async function diagnose(app: App, workId: string, sourceId: string, trigg
       d.status = "running";
       run(app.db, "INSERT INTO observe_diagnostics VALUES (?, ?, ?, ?, ?, ?)", id, workId, sourceId, d.runId, d.status, JSON.stringify(d.data));
     });
+    claimed = true;
     const tpl = s.connection.kind === "cli-template" ? enabledTemplate(app, s.id) : undefined;
     const credentials = await loadCredentials(app, s, tpl?.spec);
     for (let round = 0; round < 3; round++) {
@@ -355,7 +357,7 @@ export async function diagnose(app: App, workId: string, sourceId: string, trigg
       notify(app, { projectId: s.projectId, kind: "observe.diagnosis", severity: "warn", title: "진단을 건너뛰었어요", body: note, ref: `#/work/${workId}`, dedupeKey: `diag-skip:${workId}:${note.slice(0, 80)}` });
     } else d.status = "succeeded";
   } catch (e) {
-    if (e instanceof OrbitError && e.code === "CONFLICT") throw e;
+    if (e instanceof OrbitError && e.code === "CONFLICT") { rejected = !claimed; throw e; }
     d.status = "skipped";
     d.data.summary = e instanceof OrbitError ? e.message : "진단 답 또는 실행을 확인하지 못했다 → 보류";
     notify(app, { projectId: s.projectId, kind: "observe.diagnosis", severity: "warn", title: "진단을 건너뛰었어요", body: d.data.summary, ref: `#/work/${workId}`, dedupeKey: `diag-skip:${workId}:${d.data.summary.slice(0, 80)}` });
@@ -366,14 +368,9 @@ export async function diagnose(app: App, workId: string, sourceId: string, trigg
       endRun(app, d.runId, { status: d.status === "succeeded" ? "succeeded" : "held", outcome: notCalled ? "unavailable" : d.status === "succeeded" ? "diagnosed" : "skipped", summary: d.data.summary, usage: notCalled ? null : totals, costUsd: notCalled ? null : usd, costStatus: notCalled ? "none" : usd === null ? "unpriced" : "reported" });
     }
     if (wakeId) operationsWake()?.end(app, wakeId, d.status);
-    run(app.db, "INSERT INTO observe_diagnostics VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET status = excluded.status, data = excluded.data", id, workId, sourceId, d.runId, d.status, JSON.stringify(d.data));
+    if (!rejected) run(app.db, "INSERT INTO observe_diagnostics VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET status = excluded.status, data = excluded.data", id, workId, sourceId, d.runId, d.status, JSON.stringify(d.data));
     app.bus.emit("work", { id: workId, projectId: s.projectId });
   }
   return d;
 }
-registerTickTask("observe-actions", async (app) => {
-  ensureObserve(app);
-  for (const r of all<{ id: string }>(app.db, "SELECT a.id FROM approvals a LEFT JOIN observe_executions e ON e.approval_id = a.id WHERE a.kind = 'observe-action' AND a.status = 'applied' AND a.answer = 'approve' AND e.approval_id IS NULL LIMIT 20")) {
-    try { await executeAction(app, r.id); } catch { /* ESTOP/budget/staleness: leave unapplied work for a future tick */ }
-  }
-});
+// 적용된 행동 카드를 틱이 돌리지 않는다 — 서버를 바꾸는 길은 사람이 '한 번 실행' 을 누르는 POST /api/observe/actions/:id/execute 하나다(ORB-182). GUARD:orb182-no-auto-exec
