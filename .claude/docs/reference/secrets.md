@@ -61,8 +61,4 @@ out.GIT_NO_REPLACE_OBJECTS = "1";             // 자식 안의 git 도 replace r
 - 한계: `.npmrc` 처럼 파일에 든 토큰은 환경변수가 아니라 가릴 수 없다
 
 ## Jenkins 배포 금고 (ORB-168)
-deploy/<targetId>/username·token은 app.vault.set/get/delete로만 저장·조회한다. vault/index.ts는 변경하지 않는다. 금고 전용 OS 도구 stdin/stdout은 D-003의 기존 한정 예외이며, 이를 두뇌·검사·리뷰·SSH/ASKPASS·터널·정리 자식으로 넓히지 않는다. Jenkins Basic은 Orbit의 HTTP 헤더에서만 만들고 URL/query/쿠키/crumb fallback은 없다. 공개 오류는 고정 코드이며 request/response/Error 객체를 직렬화하지 않는다. 시험은 금고 도구/모의 Authorization 양성 대조와 DB/WAL/SHM·감사·카드·run·SSE·다른 자식의 원문/Basic 0을 구별한다.
-
-배포 카드 저장 전에는 문자열 값만 검사한다(JSON 키 제외). 토큰 원문·base64(token)·username:token·base64(username:token)와 각 URL 표현을 차단/가림 목록에 둔다. 공개 사용자 이름 자체는 카드 차단 목록에서 빼되 로그 가림에는 남긴다. root 같은 이름이나 토큰과 같은 JSON 키만으로 정상 발급을 막지 않는다.
-
-운반 정체 해시는 HTTPS origin 또는 SSH peer·고정 키/지문·원격 loopback 포트에 묶고 Jenkins username/token·SSH auth/금고 판을 넣지 않는다. 모든 인증 GET/POST는 현재 정체와 고정 값을 보내기 직전에 비교한다. 관측에서 새 키를 확인했어도 기존 배포의 고정 값이 바뀌지 않으며, 불일치는 인증 요청 없이 TRANSPORT_IDENTITY_CHANGED/HOLD로 남긴다.
+- [deploy.md](deploy.md) 로 옮겼다 — 대상·금고·카드·조정·잠금 해제·운반 정체·시험
