@@ -118,8 +118,10 @@ export async function assessFor(app: App, path: string, head?: string, base?: st
  * 다른 base 로 고른 범위(release 승격 등)와 다른 가지에만 합친 변경은 막지 않는다. 발급을 막기만 하므로 통과로 가는 길이 생기지 않는다. 모르면 막지 않는다.
  */
 async function mergedIntoDefault(ctx: RepoContext, a: Assessment): Promise<boolean> {
+  const items = loadMergeObservations(ctx.store).items;
+  if (items.length === 0) return false; // 합친 기록이 없으면 git 을 더 띄우지 않는다(warm 발급의 git 횟수 상한)
   const ref = await targetRefOf(ctx.top, undefined);
-  const merges = loadMergeObservations(ctx.store).items.filter((o) => o.targetRef === ref);
+  const merges = items.filter((o) => o.targetRef === ref);
   if (merges.length === 0) return false;
   if (a.ok && merges.some((o) => o.changeId === a.changeId)) return true;
   if (ctx.headCommit !== ctx.baseCommit || ctx.baseFallback) return false;
