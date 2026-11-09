@@ -48,7 +48,7 @@ export function requestUnattendedLocal(app: App, projectId: string, allow: boole
           "켜면 담당 에이전트가 사람 없이 이 PC 에서 저장소의 검사 명령을 돌리고 두뇌에게 일을 맡깁니다.",
           "자동 진단·위임은 가린 로그·코드 조각을 두뇌(예: claude)를 거쳐 그 모델 제공자에게 보낼 수 있습니다.", // GUARD:orb152-card
           "검사 명령은 저장소 코드(head)를 내 권한으로 실행합니다 — worktree 는 보안 샌드박스가 아닙니다.",
-          "격리 실행 장소(Docker·SSH)를 붙이면 이 허용 없이도 무인 실행이 됩니다.",
+          "격리 실행 장소(docker)를 붙이면 이 허용 없이도 무인 실행이 됩니다. ssh 는 두뇌만 원격이고 검사는 이 PC 라 격리가 아니에요.",
         ].join("\n")
       : "끄면 담당 에이전트는 변화 감지·알림까지만 하고, 코드 실행은 사람이 누를 때만 합니다.",
     recommend: allow ? "hold" : "approve",

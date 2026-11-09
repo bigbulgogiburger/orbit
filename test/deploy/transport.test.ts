@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { deploymentTransport } from "../../src/deploy/transport.ts";
 import { ensureDeploy, parseSpec, saveTarget } from "../../src/deploy/store.ts";
 import { Jenkins } from "../../src/deploy/jenkins.ts";
+import { OrbitError } from "../../src/core/errors.ts";
 import { cleanup, memApp } from "../web/helpers.ts";
 import { tmp } from "../runner/helpers.ts";
 import type { Target } from "../../src/deploy/types.ts";
@@ -42,4 +43,24 @@ test("redirects and foreign queue/build origins never get a second authenticated
  await assert.rejects(api.config(),/JOB_CONFIG_UNVERIFIED/);assert.equal(calls,1);
  assert.throws(()=>api.location("https://invalid.example.test/queue/item/3/","queue"),/ORIGIN/);
  assert.equal(api.location("https://127.0.0.1/queue/item/3/","queue"),"3");
+});
+
+const apiThat=(request:()=>Promise<{status:number;location?:string;body:string}>)=>new Jenkins({request,close:async()=>{}} as never,target("https://127.0.0.1"),"Basic fake");
+const failsWith=(api:Jenkins,message:string|RegExp)=>assert.rejects(api.config(),(e:Error)=>typeof message==="string"?e.message===message:message.test(e.message));
+test("ORB-185 connection failures are JENKINS_UNREACHABLE with no permission wording",async()=>{
+ for(const err of [new Error("connect ECONNREFUSED"),new OrbitError("HOLD","TRANSPORT_OUTCOME_UNKNOWN"),new OrbitError("HOLD","TRANSPORT_CLOSED"),new OrbitError("HOLD","HTTP_TIMEOUT")]) await failsWith(apiThat(async()=>{throw err;}),"JENKINS_UNREACHABLE");
+});
+test("ORB-185 401 and 403 keep their own codes",async()=>{
+ await failsWith(apiThat(async()=>({status:401,body:""})),"AUTH_REJECTED");
+ await failsWith(apiThat(async()=>({status:403,body:""})),"PERMISSION_DENIED_OR_TOKEN_REVOKED");
+});
+test("ORB-185 wrong job config is JOB_CONFIG_UNVERIFIED and says nothing about permissions",async()=>{
+ await failsWith(apiThat(async()=>({status:200,body:"<html></html>"})),"JOB_CONFIG_UNVERIFIED");
+ await failsWith(apiThat(async()=>({status:404,body:""})),"JOB_CONFIG_UNVERIFIED");
+});
+test("ORB-185 reject: transport identity change is not flattened into a connection failure",async()=>{
+ await failsWith(apiThat(async()=>{throw new OrbitError("HOLD","TRANSPORT_IDENTITY_CHANGED: x");}),/^TRANSPORT_IDENTITY_CHANGED:/);
+});
+test("ORB-185 reject: missing reserved parameters keep their code",async()=>{
+ await failsWith(apiThat(async()=>({status:200,body:"<project></project>"})),/^RESERVED_PARAMETER_UNDECLARED/);
 });

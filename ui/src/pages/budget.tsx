@@ -41,7 +41,7 @@ type Policy = {
   subscription: number;
   windowKey: string;
   windowEnd: string;
-  openIncident: { id: string; approvalId: string | null; approvalStatus: string | null; openedAt: string } | null;
+  openIncident: { id: string; approvalId: string | null; approvalStatus: string | null; openedAt: string; keptStoppedNote?: string | null } | null;
 };
 type Incident = { id: string; budgetId: string; windowKey: string; level: "soft" | "hard"; openedAt: string; resolvedAt: string | null; resolution: string | null; approvalId: string | null; approvalStatus: string | null; scopeName: string; metric: Metric | null; window: Win | null };
 type Overview = {
@@ -125,6 +125,8 @@ function PolicyCard({ p, canEdit, reload }: { p: Policy; canEdit: boolean; reloa
   const frozen = () => ({ id: p.id, version: p.version, limit: limit.trim() });
   const changed = (f: { id: string; version: number }) => f.version !== p.version;
   const hard = p.openIncident !== null;
+  // "계속 멈춤" 으로 적용된 뒤에는 카드가 이미 끝났으므로 카드로 가라고 하지 않고 서버가 준 문장만 보인다(R10).
+  const keptNote = p.openIncident?.keptStoppedNote ?? null;
   return (
     <article className="surface flex min-w-0 flex-col gap-3 p-5">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -168,11 +170,17 @@ function PolicyCard({ p, canEdit, reload }: { p: Policy; canEdit: boolean; reloa
       )}
       {hard && (
         <Notice tone="bad" icon={<span aria-hidden="true">■</span>}>
-          한도에 닿아 새 위임이 멈췄어요. 카드에서 한도를 올리고 재개할 수 있어요(접수만으로는 안 풀려요 — 적용해야 해요).
-          {p.openIncident?.approvalId && (
-            <a href={`#/approvals/${enc(p.openIncident.approvalId)}`} className="mt-1.5 flex items-center gap-1 font-semibold underline-offset-2 hover:underline">
-              카드로 가기 {p.openIncident.approvalStatus && <StateBadge k={p.openIncident.approvalStatus} className="h-5" />} <ArrowRight className="size-3.5" aria-hidden="true" />
-            </a>
+          {keptNote ? (
+            keptNote
+          ) : (
+            <>
+              한도에 닿아 새 위임이 멈췄어요. 카드에서 한도를 올리고 재개할 수 있어요(접수만으로는 안 풀려요 — 적용해야 해요).
+              {p.openIncident?.approvalId && (
+                <a href={`#/approvals/${enc(p.openIncident.approvalId)}`} className="mt-1.5 flex items-center gap-1 font-semibold underline-offset-2 hover:underline">
+                  카드로 가기 {p.openIncident.approvalStatus && <StateBadge k={p.openIncident.approvalStatus} className="h-5" />} <ArrowRight className="size-3.5" aria-hidden="true" />
+                </a>
+              )}
+            </>
           )}
         </Notice>
       )}

@@ -12,7 +12,7 @@ import { createAgent } from "../../src/org/agents.ts";
 import { createProject } from "../../src/org/projects.ts";
 import { ensureOrg } from "../../src/org/schema.ts";
 import { MAX_DELEGATION_DEPTH, TRANSITIONS, type WorkStatus, checkoutWork, createWork, finishCheckout, getWork, listWork, transitionWork, updateWork } from "../../src/org/work.ts";
-import { orgApp, throwsCode } from "./helpers.ts";
+import { actionsOf, orgApp, throwsCode } from "./helpers.ts";
 
 const homes: string[] = [];
 const opened: Db[] = [];
@@ -304,4 +304,47 @@ test("listWork: 우선순위 순(P1 먼저)으로, 상태·프로젝트로 거�
     ["q2", "p3", "p4"],
   );
   assert.equal(listWork(app, { limit: 1 }).length, 1);
+});
+
+function incidentWorld() {
+  const app = orgApp();
+  const p = createProject(app, { name: "관측" }, "test");
+  const make = (kind: "incident" | "task", status: "todo" | "backlog" = "todo") => createWork(app, { projectId: p.id, title: `${kind} 일감`, kind, status }, "observe");
+  return { app, make };
+}
+
+test("ORB-184 사람이 todo 인 incident 를 done 으로 옮기면 해결 시각이 찍히고 감사에 남는다", () => {
+  const { app, make } = incidentWorld();
+  const w = make("incident");
+  const done = transitionWork(app, w.id, "done", "person:psn-1");
+  assert.equal(done.status, "done");
+  assert.notEqual(done.resolvedAt, null);
+  assert.ok(actionsOf(app, w.id).includes("work.transition"));
+});
+
+test("ORB-184 전이 표는 그대로다 — 예외는 표가 아니라 그 한 줄에만 있다", () => {
+  assert.deepEqual(TRANSITIONS.todo, ["backlog", "blocked", "cancelled"]);
+});
+
+test("ORB-184 reject: 일반 일감(task)은 사람이 불러도 todo→done 이 안 된다", () => {
+  const { app, make } = incidentWorld();
+  const w = make("task");
+  throwsCode(() => transitionWork(app, w.id, "done", "person:psn-1"), "CONFLICT");
+  assert.equal(getWork(app, w.id).status, "todo");
+});
+
+test("ORB-184 reject: 사람 아닌 행위자(observe·agent·cli·system)는 incident 를 끝내지 못한다", () => {
+  const { app, make } = incidentWorld();
+  const w = make("incident");
+  for (const actor of ["observe", "agent:ag-1", "cli:me", "system"]) throwsCode(() => transitionWork(app, w.id, "done", actor), "CONFLICT", actor);
+  assert.equal(getWork(app, w.id).status, "todo");
+});
+
+test("ORB-184 reject: incident 라도 todo 가 아니면 done 으로 바로 못 간다", () => {
+  const { app, make } = incidentWorld();
+  const backlog = make("incident", "backlog");
+  throwsCode(() => transitionWork(app, backlog.id, "done", "person:psn-1"), "CONFLICT", "backlog");
+  const blocked = make("incident");
+  transitionWork(app, blocked.id, "blocked", "person:psn-1");
+  throwsCode(() => transitionWork(app, blocked.id, "done", "person:psn-1"), "CONFLICT", "blocked");
 });

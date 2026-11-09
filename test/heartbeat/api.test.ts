@@ -1,7 +1,7 @@
 // 하트비트 API·CLI — 한눈에 보기(누가 제어 중·무인 조건·최근 wake), ESTOP 켜고 끄기(감사), 정기 점검 CRUD, 사람이 깨우기 → 틱이 검사,
 // 권한(viewer 는 바꾸지 못함·프로젝트 결정 권한 없는 사람은 깨우지 못함), orbit heartbeat 명령.
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import test, { after } from "node:test";
 import { EXIT, main } from "../../src/cli/main.ts";
 import { listAudit } from "../../src/core/audit.ts";
@@ -162,4 +162,102 @@ test("orbit heartbeat: estop on|off·status·tick, 모르는 하위 명령은 64
   assert.equal(existsSync(estopPath(w.home)), false);
   assert.equal(await main(["heartbeat", "bogus"], io), EXIT.usage);
   assert.equal(await main(["heartbeat", "estop", "maybe"], io), EXIT.usage);
+});
+
+const OS_WORDS = /Unexpected|in JSON|EISDIR|EPERM|ENOTEMPTY|EACCES|ENOENT/;
+
+async function brokenEstop(content: string) {
+  const s = await web();
+  writeFileSync(estopPath(s.w.home), content);
+  return s;
+}
+
+for (const [label, content] of [["JSON 아님", "{깨진"], ["빈 파일", ""]] as const) {
+  test(`ORB-185 깨진 ESTOP(${label}): 전체 owner 가 본 뒤 seenBroken 으로 풀고 감사에 broken 이 남는다`, async () => {
+    const { w, o } = await brokenEstop(content);
+    const seen = ((await o.get("/api/heartbeat")).json as HeartbeatOverview).estop;
+    assert.deepEqual([seen.on, seen.broken, seen.at], [true, true, null]);
+    const off = await o.post("/api/heartbeat/estop", { on: false, seenAt: seen.at, seenBroken: true, seenBrokenId: seen.brokenId });
+    assert.equal(off.status, 200, off.text);
+    assert.equal(existsSync(estopPath(w.home)), false);
+    const entry = listAudit(w.app, { subject: "ESTOP" })[0];
+    assert.deepEqual([entry?.action, entry?.detail], ["heartbeat.estop.off", { broken: true }]);
+  });
+}
+
+test("ORB-185 유효한 ESTOP 을 풀면 감사에 broken 이 없다", async () => {
+  const { w, o } = await web();
+  await o.post("/api/heartbeat/estop", { on: true, reason: "점검" });
+  const seen = ((await o.get("/api/heartbeat")).json as HeartbeatOverview).estop.at;
+  assert.equal((await o.post("/api/heartbeat/estop", { on: false, seenAt: seen })).status, 200);
+  assert.deepEqual(listAudit(w.app, { subject: "ESTOP" })[0]?.detail, {});
+});
+
+test("ORB-185 깨진 ESTOP 의 파서 원문은 응답에 없다 — 고정 문구만", async () => {
+  const { w, o } = await brokenEstop("{깨진");
+  const estop = ((await o.get("/api/heartbeat")).json as HeartbeatOverview).estop;
+  assert.equal(estop.problem, "ESTOP 파일을 읽지 못해 멈춘 것으로 봐요. owner 가 '다시 돌리기' 로 지우면 풀려요");
+  assert.doesNotMatch(JSON.stringify(estop), OS_WORDS);
+  assert.equal(JSON.stringify(estop).includes(w.home), false);
+});
+
+test("ORB-185 reject: seenBroken 없이 깨진 ESTOP 을 풀면 409 — 파일과 멈춤 판단이 그대로다", async () => {
+  const { w, o } = await brokenEstop("{깨진");
+  for (const body of [{ on: false, seenAt: null }, { on: false, seenAt: null, seenBroken: false }]) {
+    assert.equal((await o.post("/api/heartbeat/estop", body)).status, 409, JSON.stringify(body));
+    assert.equal(existsSync(estopPath(w.home)), true);
+    assert.deepEqual([estopState(w.home).on, estopState(w.home).broken], [true, true], "거절 뒤 멈춤 판단이 풀렸다");
+  }
+});
+
+test("ORB-185 reject: 본 깨진 파일과 다른 깨진 파일로 바뀌었으면 409 — 새 파일을 지우지 않는다", async () => {
+  const { w, o } = await brokenEstop("{깨진-A");
+  const seen = ((await o.get("/api/heartbeat")).json as HeartbeatOverview).estop;
+  writeFileSync(estopPath(w.home), "{깨진-B");
+  const off = await o.post("/api/heartbeat/estop", { on: false, seenAt: seen.at, seenBroken: true, seenBrokenId: seen.brokenId });
+  assert.equal(off.status, 409, off.text);
+  assert.equal(existsSync(estopPath(w.home)), true, "새로 깨진 파일을 지웠다");
+});
+
+test("ORB-185 reject: 전체 owner 가 아니면 seenBroken 이 있어도 깨진 ESTOP 을 못 푼다", async () => {
+  const { w, ws, o } = await brokenEstop("{깨진");
+  const p = (await o.post("/api/people", { name: "승인자", role: "approver" })).json as Person;
+  const a = client(ws, await login(w.app, ws, p.id));
+  assert.equal((await a.post("/api/heartbeat/estop", { on: false, seenAt: null, seenBroken: true })).status, 403);
+  assert.equal(existsSync(estopPath(w.home)), true);
+});
+
+test("ORB-185 reject: 유효한 ESTOP 에 seenBroken 을 실으면 409 — 본 시각이 같아도", async () => {
+  const { w, o } = await web();
+  await o.post("/api/heartbeat/estop", { on: true, reason: "점검" });
+  const seen = ((await o.get("/api/heartbeat")).json as HeartbeatOverview).estop.at;
+  assert.equal((await o.post("/api/heartbeat/estop", { on: false, seenAt: seen, seenBroken: true })).status, 409);
+  assert.equal(existsSync(estopPath(w.home)), true);
+});
+
+test("ORB-185 reject: seenBroken 이 true·false 가 아니면 400", async () => {
+  const { w, o } = await brokenEstop("{깨진");
+  assert.equal((await o.post("/api/heartbeat/estop", { on: false, seenAt: null, seenBroken: "yes" })).status, 400);
+  assert.equal(existsSync(estopPath(w.home)), true);
+});
+
+test("ORB-185 reject: ESTOP 자리가 폴더면 지우지 않고 409 — OS 원문·경로가 없다, 켜기도 마찬가지", async () => {
+  const { w, o } = await web();
+  const f = estopPath(w.home);
+  mkdirSync(f);
+  writeFileSync(`${f}/keep.txt`, "x");
+  try {
+    const off = await o.post("/api/heartbeat/estop", { on: false, seenAt: null, seenBroken: true, seenBrokenId: "unreadable" });
+    assert.equal(off.status, 409, off.text);
+    assert.match(off.text, /직접 지워 주세요/);
+    assert.doesNotMatch(off.text, OS_WORDS);
+    assert.equal(off.text.includes(w.home), false, "경로가 나갔다");
+    assert.equal(existsSync(`${f}/keep.txt`), true, "폴더를 지웠다");
+    const on = await o.post("/api/heartbeat/estop", { on: true, reason: "점검" });
+    assert.equal(on.status, 409, on.text);
+    assert.doesNotMatch(on.text, OS_WORDS);
+    assert.equal(on.text.includes(w.home), false, "경로가 나갔다");
+  } finally {
+    rmSync(f, { recursive: true, force: true });
+  }
 });

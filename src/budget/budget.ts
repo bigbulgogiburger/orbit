@@ -301,12 +301,14 @@ export function getIncident(app: App, id: string): Incident {
 
 function raiseCardText(app: App, b: Budget, used: number, newLimit: number): { title: string; body: string } {
   const who = scopeName(app, b);
+  // raiseStaleReason 이 지표별로 실제 보는 것과 같게 — 가격은 usd, 사용량 모름은 tokens 만 본다.
+  const metricCheck = b.metric === "usd" ? " · 가격 모르는 사용량이 없는지" : b.metric === "tokens" ? " · 사용량을 모르는 run 이 없는지" : "";
   return {
     title: `${who}: 예산 한도에 닿았어요 — ${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]}`,
     body: [
       `지금 사용 ${fmtMetric(b.metric, used)} / 한도 ${fmtMetric(b.metric, b.limit)} — 새 위임이 멈춰 있어요.`,
       `승인을 적용하면 이 예산의 한도를 올리고(새 한도: ${fmtMetric(b.metric, newLimit)}) 이 예산의 멈춤만 풀어요. ESTOP·다른 예산의 멈춤은 그대로예요.`,
-      "적용 직전에 다시 봐요: 정책이 그 사이 바뀌지 않았는지 · 새 한도가 지금 사용량보다 큰지 · 정산 안 된 run 이 없는지 · 가격 모르는 사용량이 없는지. 하나라도 아니면 카드는 만료돼요.",
+      `적용 직전에 다시 봐요: 정책이 그 사이 바뀌지 않았는지 · 새 한도가 지금 사용량보다 큰지 · 정산 안 된 run 이 없는지${metricCheck}. 하나라도 아니면 카드는 만료돼요.`,
     ].join("\n"),
   };
 }
@@ -374,6 +376,20 @@ function stuckTail(b: Budget, u: ReturnType<typeof usageOfBudget>, polite: boole
   const end = windowEndText(u);
   if (b.limit > 0) return polite ? `창이 끝나는 ${end}에 풀려요` : `창이 끝나는 ${end}에 풀린다`;
   return polite ? `창이 끝나는 ${end} 뒤에 승인 카드로 한도를 올릴 수 있어요` : `창이 끝나는 ${end} 뒤에 승인 카드로 한도를 올릴 수 있다`;
+}
+
+/** 사건의 한도 올리기 카드 최신 판이 '승인 아닌 답'으로 적용됐으면 그 답 — 접수만 된 답은 치지 않는다. 이때 ensureRaiseCard 는 새 카드를 내지 않는다. */
+function keptStopped(app: App, inc: Incident): "reject" | "hold" | null {
+  ensureApprovals(app);
+  const last = one<{ status: string; answer: string | null }>(app.db, "SELECT status, answer FROM approvals WHERE card_id = ? ORDER BY version DESC LIMIT 1", cardIdFor("budget-raise", inc.id));
+  if (last === undefined || last.status !== "applied") return null;
+  return last.answer === "reject" || last.answer === "hold" ? last.answer : null;
+}
+
+/** 멈춤을 유지하기로 적용된 뒤의 안내 — 낼 카드가 없으니 카드로 보내지 않고 언제 풀리는지 말한다. */
+function keptText(kept: "reject" | "hold", b: Budget, u: ReturnType<typeof usageOfBudget>, polite: boolean): string {
+  const what = kept === "reject" ? "계속 멈춤으로" : "보류로";
+  return polite ? `${what} 정했어요 — ${stuckTail(b, u, true)}.` : `${what} 정했다 — ${stuckTail(b, u, false)}`;
 }
 
 /**
@@ -532,7 +548,8 @@ export function budgetAdmission(app: App, r: AdmissionRequest): Admission {
     const stuck = what === null ? null : `${what}을 모르는 run 이 이 창에 있어 지금은 한도를 올리는 카드도 적용되지 않는다 — ${stuckTail(b, u, false)}`;
     if (open !== null) {
       ensureRaiseCard(app, open);
-      return no("BUDGET_HARD", `예산 한도에 닿아 멈춰 있다(${label(b)}) — ${stuck ?? "승인 카드로 한도를 올리고 재개하세요"}`);
+      const kept = keptStopped(app, open);
+      return no("BUDGET_HARD", `예산 한도에 닿아 멈춰 있다(${label(b)}) — ${stuck ?? (kept === null ? "승인 카드로 한도를 올리고 재개하세요" : keptText(kept, b, u, false))}`);
     }
     if (u.used >= b.limit) {
       hardReached(app, b, u, now);
@@ -639,7 +656,7 @@ export type BudgetView = Budget & {
   unsettledRuns: number;
   subscription: number;
   subscriptionUsd: number;
-  openIncident: (Incident & { approvalStatus: string | null }) | null;
+  openIncident: (Incident & { approvalStatus: string | null; keptStoppedNote: string | null }) | null;
 };
 
 function approvalStatusOf(app: App, id: string | null): string | null {
@@ -652,6 +669,7 @@ export function budgetView(app: App, b: Budget, now: Date): BudgetView {
   const u = usageOfBudget(app, b, now);
   const pending = unsettledRuns(app, refOf(b)).length;
   const hard = openHardNow(app, b, now);
+  const kept = hard === null ? null : keptStopped(app, hard);
   const state: BudgetState = b.unlimited
     ? "unlimited"
     : hard !== null || (b.hardStop && u.used >= b.limit)
@@ -682,7 +700,7 @@ export function budgetView(app: App, b: Budget, now: Date): BudgetView {
     unsettledRuns: pending,
     subscription: u.subscription,
     subscriptionUsd: u.subscriptionUsd,
-    openIncident: hard === null ? null : { ...hard, approvalStatus: approvalStatusOf(app, hard.approvalId) },
+    openIncident: hard === null ? null : { ...hard, approvalStatus: approvalStatusOf(app, hard.approvalId), keptStoppedNote: kept === null ? null : keptText(kept, b, u, true) },
   };
 }
 

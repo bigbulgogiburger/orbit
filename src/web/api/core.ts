@@ -10,7 +10,7 @@ import { admit } from "../../core/hooks.ts";
 import { OrbitError, idOf, intIn, text } from "../../core/errors.ts";
 import { createAgent, getAgent, listAgents, orgChart, releaseAgent, setAgentLook, setAgentStatus, updateAgent } from "../../org/agents.ts";
 import { createGoal, goalTree, setGoalStatus } from "../../org/goals.ts";
-import { type Person, addPerson, addRepo, canApprove, canManageProject, createProject, getPerson, getProject, listPeople, setMember, syncProjects, updateProject } from "../../org/projects.ts";
+import { type Person, addPerson, addRepo, canApprove, canManageProject, createProject, getPerson, getProject, listMembers, listPeople, removeMember, setMember, syncProjects, updateProject } from "../../org/projects.ts";
 import { endRun, listRuns, startRun, touchRun } from "../../org/runs.ts";
 import { WORK_STATUSES } from "../../org/schema.ts";
 import { type WorkStatus, createWork, getWork, listWork, transitionWork, updateWork } from "../../org/work.ts";
@@ -81,9 +81,9 @@ route("POST", "/api/repos", ({ app, body, actor, person }) => {
   mustManage(app, person, optProject(body.projectId));
   return addRepo(app, { repoDir: text(body.path, "저장소 경로", { max: 400 }), name: body.name, projectId: body.projectId, actor });
 });
-route("GET", "/api/projects/:id", ({ app, params }) => {
+route("GET", "/api/projects/:id", ({ app, params, person }) => {
   const p = getProject(app, params.id as string);
-  return { project: p, agents: listAgents(app, { projectId: p.id }), runs: listRuns(app, { projectId: p.id, limit: 30 }), work: listWork(app, { projectId: p.id, limit: 200 }), approvals: listApprovals(app, { projectId: p.id, status: ["open", "answered"] }) };
+  return { project: p, members: listMembers(app, p.id), canManageMembers: canManageProject(app, person.id, p.id), agents: listAgents(app, { projectId: p.id }), runs: listRuns(app, { projectId: p.id, limit: 30 }), work: listWork(app, { projectId: p.id, limit: 200 }), approvals: listApprovals(app, { projectId: p.id, status: ["open", "answered"] }) };
 });
 route("PATCH", "/api/projects/:id", ({ app, params, body, actor, person }) => {
   mustManage(app, person, params.id as string);
@@ -95,7 +95,15 @@ route("POST", "/api/projects/:id/unattended", ({ app, params, body, actor, perso
 });
 route("PUT", "/api/projects/:id/members/:personId", ({ app, params, body, actor, person }) => {
   if (!canManageProject(app, person.id, params.id as string)) throw new OrbitError("FORBIDDEN", "구성원은 owner 만 바꾼다");
+  // 전체 viewer 는 변경 요청이 이 서버에서 막혀 프로젝트 결정에 답할 수 없다 — 답할 수 있는 것처럼 넣지 않는다.
+  const target = getPerson(app, params.personId as string);
+  if (target.role === "viewer" && body.role !== "viewer") throw new OrbitError("BAD_INPUT", `${target.name} 은(는) 전체 역할이 보기만이라 프로젝트 결정에 답할 수 없어요 — 사람·기록에서 역할을 먼저 바꿔 주세요`); // GUARD:orb184-viewer-member
   setMember(app, params.id as string, params.personId as string, body.role, actor);
+  return { ok: true };
+});
+route("DELETE", "/api/projects/:id/members/:personId", ({ app, params, actor, person }) => {
+  if (!canManageProject(app, person.id, params.id as string)) throw new OrbitError("FORBIDDEN", "구성원은 owner 만 바꾼다"); // GUARD:orb184-member-remove
+  removeMember(app, params.id as string, params.personId as string, actor);
   return { ok: true };
 });
 route("GET", "/api/people", ({ app }) => ({ people: listPeople(app) }));
@@ -191,7 +199,15 @@ route("GET", "/api/brains", async ({ app }) => {
   // 읽기 전용 프로필마다 마지막 확인 결과(없으면 null) — current 가 false 면 지문이 바뀌어 효력이 없다. 지문의 --version 은 이벤트 루프를 막지 않게 함께 기다린다.
   const ro = brains.filter((b) => b.permission === "read-only");
   const statuses = await Promise.all(ro.map((b) => readOnlyStatus(app, b.name)));
-  return { brains, readOnly: Object.fromEntries(ro.map((b, i) => [b.name, statuses[i] ?? null])) };
+  // 리뷰 프로필(ORB-13)은 두뇌와 다른 이름 공간 — 고르는 칸에 필요한 이름만 준다(argv·env·경로는 주지 않음). 못 읽으면 원문 없이 표시만.
+  let reviewProfiles: string[] = [];
+  let reviewProfilesError = false;
+  try {
+    reviewProfiles = [...loadAgents(app.home).byName.keys()].sort();
+  } catch {
+    reviewProfilesError = true;
+  }
+  return { brains, readOnly: Object.fromEntries(ro.map((b, i) => [b.name, statuses[i] ?? null])), reviewProfiles, ...(reviewProfilesError ? { reviewProfilesError } : {}) };
 });
 route("POST", "/api/brains", ({ app, body, actor, person }) => {
   mustOwner(person, "두뇌 설정");

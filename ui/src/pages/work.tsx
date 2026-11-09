@@ -11,7 +11,7 @@ import { useDir } from "@/hooks/use-directory";
 import { go } from "@/hooks/use-route";
 import { enc, post } from "@/lib/api";
 import { absTime } from "@/lib/format";
-import { PRIORITY, WORK, WORK_BOARD, WORK_KIND, WORK_NEXT } from "@/lib/labels";
+import { PRIORITY, WORK, WORK_BOARD, WORK_KIND, workNextOf } from "@/lib/labels";
 import { bumpChange, openCreate } from "@/lib/store";
 import type { Run, WorkDetail, WorkItem } from "@/lib/types";
 import { TrackerNote } from "@/pages/trackers";
@@ -414,7 +414,8 @@ export function WorkItemPage({ id }: { id: string }) {
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
   const w = q.data;
-  const next = WORK_NEXT[w.status] ?? [];
+  const next = workNextOf(w);
+  const closeIncident = w.kind === "incident" && w.status === "todo";
   return (
     <div className="space-y-6">
       <PageHeader
@@ -475,6 +476,7 @@ export function WorkItemPage({ id }: { id: string }) {
             <p className="text-sm text-muted-foreground">담당 에이전트가 진행 중이에요. 끝나면 검토 중으로 와요.</p>
           ) : (
             <div className="flex flex-col gap-2">
+              {closeIncident && <p className="text-xs text-pretty text-muted-foreground">사람이 끝으로 옮겨도 같은 장애가 다시 나면 같은 일감이 다시 열려요.</p>}
               {next.map((to) => (
                 <ActionButton
                   key={to}

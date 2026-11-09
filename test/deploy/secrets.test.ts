@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test,{after} from "node:test";
-import { createVault } from "../../src/vault/index.ts";
-import { setSecret } from "../../src/deploy/credentials.ts";
+import { createMemoryVault, createVault } from "../../src/vault/index.ts";
+import { credentials, setSecret } from "../../src/deploy/credentials.ts";
+import { issueCard } from "../../src/deploy/card.ts";
 import { verifyTarget,execute } from "../../src/deploy/operations.ts";
 import { getTarget } from "../../src/deploy/store.ts";
 import { all } from "../../src/core/db.ts";
@@ -37,5 +38,23 @@ test("D-003 vault tool input and Jenkins Authorization are positive controls; er
  }
  assert.equal(JSON.stringify(d).includes(TOKEN),false);
  assert.ok(("positive:"+encoded).includes(encoded));
+ }finally{await w.close();}
+});
+
+test("ORB-185 empty vault is CREDENTIALS_MISSING",async()=>{
+ const w=await world();try{
+ w.app.vault=createMemoryVault();
+ await assert.rejects(credentials(w.app,w.target.id),(e:Error)=>e.message==="CREDENTIALS_MISSING");
+ }finally{await w.close();}
+});
+test("ORB-185 reject: a vault that cannot be read is not reported as empty",async()=>{
+ const w=await world();try{
+ w.app.vault={...createMemoryVault(),get:async()=>{throw new Error("keychain locked /home/secret/path");}};
+ await assert.rejects(credentials(w.app,w.target.id),(e:Error)=>e.message==="CREDENTIALS_UNAVAILABLE");
+ }finally{await w.close();}
+});
+test("ORB-185 reject: unverified target card asks for verification and does not blame permissions",async()=>{
+ const w=await world();try{
+ await assert.rejects(issueCard(w.app,{...getTarget(w.app,w.target.id),enabled:false},{},w.owner.id),(e:Error)=>e.message==="JOB_CONFIG_UNVERIFIED: 대상 확인을 먼저 해 주세요");
  }finally{await w.close();}
 });

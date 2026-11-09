@@ -11,7 +11,7 @@ import { MOOD_TEXT, useDir } from "@/hooks/use-directory";
 import { api, del, enc, post } from "@/lib/api";
 import { ROLE } from "@/lib/labels";
 import { bumpChange, openCreate } from "@/lib/store";
-import type { Agent, Brain, OrgNode, Run } from "@/lib/types";
+import type { Agent, Brain, BrainList, OrgNode, Run } from "@/lib/types";
 import { parseOrbLook, type OrbLook } from "../../../src/core/orb-look.ts";
 
 function NodeCard({ n }: { n: OrgNode }) {
@@ -204,11 +204,85 @@ export function AgentPage({ id }: { id: string }) {
               <Prose text={a.instructions} className="mt-2 text-[13px]" />
             </details>
           )}
+          {q.data.canManageLook && a.status !== "retired" && <AgentBrainEditor key={`${a.id}:${a.version}`} agent={a} reviewBrainKnown={q.data.reviewBrainKnown} refresh={refresh} />}
         </Section>
         <Section title="최근 실행" bodyClassName="px-2 pb-2">
           <RunRows runs={runs} showAgent={false} />
         </Section>
       </div>
+    </div>
+  );
+}
+
+/** 두뇌·AI 리뷰 두뇌 바꾸기 — 관리 권한(canManageLook, 서버 PATCH 의 asAgentManager 와 같은 판정)이 있는 사람에게만 보인다. */
+function AgentBrainEditor({ agent, reviewBrainKnown, refresh }: { agent: Agent; reviewBrainKnown: boolean | null; refresh: () => void }) {
+  const list = useApi<BrainList>("/api/brains");
+  const [brain, setBrain] = useState(agent.brain);
+  const [review, setReview] = useState(agent.reviewBrain ?? "");
+  const brains = list.data?.brains ?? [];
+  const profiles = list.data?.reviewProfiles ?? [];
+  const profilesBroken = list.data?.reviewProfilesError === true;
+  const loaded = list.data !== undefined;
+  const brainOptions: [string, string][] = brains.map((b) => [b.name, `${b.name} — ${b.label}`]);
+  // 저장된 이름이 목록에 없으면 그 이름을 남겨 둔다(ORB-154 동작 유지) — 저장을 눌러도 그대로 보존된다.
+  // 두뇌 목록이 비어 있으면(내장 두뇌는 늘 있으니 제대로 못 읽은 것) 이름만 남기고 "찾지 못함" 이라 단정하지 않는다.
+  if (loaded && !brains.some((b) => b.name === agent.brain)) brainOptions.unshift([agent.brain, brains.length > 0 ? `${agent.brain} (찾지 못함)` : agent.brain]);
+  const reviewOptions: [string, string][] = [["", "안 씀 — AI 리뷰 없이 돌아요"], ...profiles.map((n): [string, string] => [n, n])];
+  // 리뷰 이름은 서버가 알려 준 reviewBrainKnown(ORB-154)을 따른다 — false 일 때만 "찾지 못함".
+  if (loaded && agent.reviewBrain && !profiles.includes(agent.reviewBrain)) reviewOptions.push([agent.reviewBrain, reviewBrainKnown === false ? `${agent.reviewBrain} (찾지 못함)` : agent.reviewBrain]);
+  const dirty = brain !== agent.brain || (!profilesBroken && review !== (agent.reviewBrain ?? ""));
+  return (
+    <div className="mt-4 space-y-3 rounded-2xl bg-muted/50 px-4 py-3" data-testid="agent-brain-editor">
+      <h3 className="text-sm font-medium">두뇌 바꾸기</h3>
+      {list.error ? (
+        <p className="text-xs text-muted-foreground">두뇌 목록을 읽지 못했어요. 다시 열어 주세요.</p>
+      ) : !loaded ? (
+        <p className="text-xs text-muted-foreground">두뇌 목록을 읽는 중이에요…</p>
+      ) : (
+        <>
+          <div className="space-y-1.5">
+            <label htmlFor="agent-brain" className="text-[13px] font-medium">
+              두뇌
+            </label>
+            <select id="agent-brain" value={brain} onChange={(e) => setBrain(e.target.value)} className="block w-full min-w-0 rounded-xl border bg-background p-2 text-sm">
+              {brainOptions.map(([v, t]) => (
+                <option key={v} value={v}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <label htmlFor="agent-review-brain" className="text-[13px] font-medium">
+              AI 리뷰 두뇌
+            </label>
+            <select id="agent-review-brain" value={review} disabled={profilesBroken} onChange={(e) => setReview(e.target.value)} className="block w-full min-w-0 rounded-xl border bg-background p-2 text-sm">
+              {reviewOptions.map(([v, t]) => (
+                <option key={v} value={v}>
+                  {t}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-muted-foreground">
+              {profilesBroken
+                ? "리뷰 프로필 목록을 읽지 못해 지금은 AI 리뷰 두뇌를 바꿀 수 없어요."
+                : review === ""
+                  ? "안 고르면 AI 리뷰 없이 돌아요 — 머지는 사람 검토 기록이 있어야 열려요."
+                  : "위임한 변경은 이 두뇌가 고정 diff 를 읽기만 해요. 지적 없음은 승인이 아니에요."}
+            </p>
+          </div>
+          <ActionButton
+            size="sm"
+            className="rounded-full"
+            disabled={!dirty}
+            onAct={() => api("PATCH", `/api/agents/${enc(agent.id)}`, { version: agent.version, brain, ...(profilesBroken ? {} : { reviewBrain: review || null }) })}
+            ok="두뇌를 바꿨어요"
+            after={refresh}
+          >
+            저장
+          </ActionButton>
+        </>
+      )}
     </div>
   );
 }

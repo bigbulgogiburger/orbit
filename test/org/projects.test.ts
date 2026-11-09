@@ -12,9 +12,11 @@ import {
   createProject,
   ensurePerson,
   getProject,
+  listMembers,
   listPeople,
   listProjects,
   projectOfRepo,
+  removeMember,
   setMember,
   setUnattendedLocal,
   syncProjects,
@@ -309,4 +311,43 @@ test("updateProject: 보관(archived)한 프로젝트는 기본 목록에서 빠
     listProjects(app, { includeArchived: true }).map((x) => x.name),
     ["P", "Q"],
   );
+});
+
+test("ORB-184 listMembers: 구성원을 이름 순으로 이름·역할과 함께 준다", () => {
+  const app = orgApp();
+  addPerson(app, { name: "주인" }, "test");
+  const na = addPerson(app, { name: "나", role: "approver" }, "test");
+  const ga = addPerson(app, { name: "가", role: "viewer" }, "test");
+  const p = createProject(app, { name: "구성원" }, "test");
+  assert.deepEqual(listMembers(app, p.id), []);
+  setMember(app, p.id, na.id, "owner", "test");
+  setMember(app, p.id, ga.id, "approver", "test");
+  assert.deepEqual(listMembers(app, p.id), [
+    { personId: ga.id, name: "가", role: "approver" },
+    { personId: na.id, name: "나", role: "owner" },
+  ]);
+});
+
+test("ORB-184 removeMember: 빼면 그 프로젝트의 결정 권한이 사라지고 감사에 남는다", () => {
+  const app = orgApp();
+  addPerson(app, { name: "주인" }, "test");
+  const a = addPerson(app, { name: "승인자", role: "approver" }, "test");
+  const p = createProject(app, { name: "구성원" }, "test");
+  setMember(app, p.id, a.id, "approver", "test");
+  assert.equal(canApprove(app, a.id, p.id), true);
+  removeMember(app, p.id, a.id, "person:x");
+  assert.equal(canApprove(app, a.id, p.id), false);
+  assert.deepEqual(listMembers(app, p.id), []);
+  assert.ok(actionsOf(app, p.id).includes("project.member.remove"));
+});
+
+test("ORB-184 reject: 구성원이 아닌 사람·없는 프로젝트를 빼면 NOT_FOUND 이고 감사가 늘지 않는다", () => {
+  const app = orgApp();
+  addPerson(app, { name: "주인" }, "test");
+  const a = addPerson(app, { name: "승인자", role: "approver" }, "test");
+  const p = createProject(app, { name: "구성원" }, "test");
+  const before = auditCount(app);
+  throwsCode(() => removeMember(app, p.id, a.id, "test"), "NOT_FOUND", "구성원 아님");
+  throwsCode(() => removeMember(app, "prj-none", a.id, "test"), "NOT_FOUND", "없는 프로젝트");
+  assert.equal(auditCount(app), before);
 });

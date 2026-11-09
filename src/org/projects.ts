@@ -247,6 +247,25 @@ export function setMember(app: App, projectId: string, personId: string, role: u
   app.bus.emit("project", { id: projectId, projectId });
 }
 
+/** 프로젝트 구성원 목록(이름 순). */
+export function listMembers(app: App, projectId: string): { personId: string; name: string; role: PersonRole }[] {
+  ensureOrg(app);
+  return all<{ person_id: string; name: string; role: string }>(app.db, "SELECT m.person_id, p.name, m.role FROM project_members m JOIN people p ON p.id = m.person_id WHERE m.project_id = ? ORDER BY p.name", projectId).map((r) => ({
+    personId: String(r.person_id),
+    name: String(r.name),
+    role: String(r.role) as PersonRole,
+  }));
+}
+
+/** 구성원에서 뺀다. 구성원이 아니면 NOT_FOUND. */
+export function removeMember(app: App, projectId: string, personId: string, actor: string): void {
+  ensureOrg(app);
+  getProject(app, projectId);
+  if (run(app.db, "DELETE FROM project_members WHERE project_id = ? AND person_id = ?", projectId, personId) !== 1) throw new OrbitError("NOT_FOUND", `이 프로젝트의 구성원이 아니다: ${personId}`);
+  audit(app, actor, "project.member.remove", projectId, { personId });
+  app.bus.emit("project", { id: projectId, projectId });
+}
+
 /** 이 사람이 프로젝트 구성원을 바꿀 수 있는가 — 전체 owner 이거나 그 프로젝트의 owner 일 때만(자기 권한을 스스로 올리지 못하게). */
 export function canManageProject(app: App, personId: string, projectId: string): boolean {
   const p = getPerson(app, personId);

@@ -6,6 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { api, del, enc, post } from "@/lib/api";
+import { deployErrorText } from "@/lib/deploy-text";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { Approval, DeployTarget, Deployment } from "@/lib/types";
 const states: Record<string,string> = {reserved:"요청 준비",queued:"대기",running:"실행 중",succeeded:"Jenkins 빌드 성공 · 앱 검증 대기",failed:"실패",aborted:"중단",unknown:"모름 · 재전송하지 않음",held:"보류"};
@@ -64,7 +65,7 @@ export function DeploymentStatus({d,reload}:{d:Deployment;reload:()=>void}) {
  const session=useStore(sessionStore),dir=useDir();
  const refresh=()=>{reload();bumpChange();};
  return <div className="space-y-2 rounded-lg border p-3 text-sm">
-  <div className="flex flex-wrap gap-2"><Tone tone={d.status==="succeeded"?"ok":d.status==="failed"?"bad":"warn"}>{states[d.status]??d.status}</Tone><span>{d.reason==="COMMIT_NOT_ON_REMOTE"?"원격에 올라가지 않은 커밋일 수 있어요":d.reason==="TRANSPORT_IDENTITY_CHANGED"?"운반 정체가 바뀌어 조정할 수 없어요. 전체 owner가 결과 모름으로 확인하고 잠금을 풀어 주세요.":d.lockReleased?"결과 모름 확인됨":d.reason}</span></div>
+  <div className="flex flex-wrap gap-2"><Tone tone={d.status==="succeeded"?"ok":d.status==="failed"?"bad":"warn"}>{states[d.status]??d.status}</Tone><span>{d.reason==="COMMIT_NOT_ON_REMOTE"?"원격에 올라가지 않은 커밋일 수 있어요":d.reason==="TRANSPORT_IDENTITY_CHANGED"?"운반 정체가 바뀌어 조정할 수 없어요. 전체 owner가 결과 모름으로 확인하고 잠금을 풀어 주세요.":d.lockReleased?"결과 모름 확인됨":deployErrorText(d.reason)}</span></div>
   <p className="break-all font-mono text-xs">{d.id} · queue {d.queueId??"미확인"} · build {d.buildNumber??"미확인"}</p><p>{d.appVerification}</p>
   {d.lockReleased?<Notice tone="warn">결과를 모른 채 사람이 잠금을 풀었어요. {dir.personName(d.lockReleased.by)} · <When iso={d.lockReleased.at}/></Notice>:d.status==="unknown"?<div className="flex flex-wrap gap-2">
    <ActionButton variant="outline" size="sm" onAct={()=>post("/api/deploy/deployments/"+enc(d.id)+"/reconcile")} after={refresh}>상태 다시 확인(GET만)</ActionButton>

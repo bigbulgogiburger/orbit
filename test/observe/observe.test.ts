@@ -1325,3 +1325,23 @@ test("ORB-182-source the actions list of a removed source is an empty 200, a liv
   const live = await call(ws.port, `/api/observe/sources/${keep.id}/actions`, { headers: { cookie: session.cookie } });
   assert.equal(live.status, 200); assert.equal((live.json as { actions: unknown[] }).actions.length, 1);
 });
+
+test("ORB-184 사람이 끝낸 관측 일감에 같은 지문이 다시 오면 같은 일감이 todo 로 다시 열린다", async () => {
+  const w = world(); const a = await w.source();
+  await readSource(w.app, a.id);
+  const id = listWork(w.app)[0]!.id;
+  assert.equal(getWork(w.app, id).kind, "incident");
+  const done = transitionWork(w.app, id, "done", `person:${w.owner.id}`);
+  assert.equal(done.status, "done"); assert.notEqual(done.resolvedAt, null);
+  w.fixture("ERROR failed request 77 from 10.9.0.1\n at service.js:98\n");
+  await readSource(w.app, a.id);
+  assert.equal(listWork(w.app).length, 1, "새 일감을 만들었다");
+  assert.equal(getWork(w.app, id).status, "todo"); assert.equal(getWork(w.app, id).resolvedAt, null);
+});
+test("ORB-184 reject: 관측(observe) 행위자는 incident 를 끝내지 못한다 — 사람만", async () => {
+  const w = world(); const a = await w.source();
+  await readSource(w.app, a.id);
+  const id = listWork(w.app)[0]!.id;
+  assert.throws(() => transitionWork(w.app, id, "done", "observe"), (e) => e instanceof OrbitError && e.code === "CONFLICT");
+  assert.equal(getWork(w.app, id).status, "todo");
+});

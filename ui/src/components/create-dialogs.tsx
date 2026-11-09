@@ -8,7 +8,7 @@ import { go } from "@/hooks/use-route";
 import { post } from "@/lib/api";
 import { MODE, ROLE, WORK_KIND, BRAIN_KIND } from "@/lib/labels";
 import { bumpChange, closeCreate, createStore_, toast, useStore, type CreateKind } from "@/lib/store";
-import type { Agent, Brain, Goal, Project } from "@/lib/types";
+import type { Agent, BrainList, Goal, Project } from "@/lib/types";
 
 export function flatGoals(roots: Goal[], indent = "· "): [string, string][] {
   const out: [string, string][] = [];
@@ -30,7 +30,7 @@ const PRIORITIES: [string, string][] = [
 
 type Spec = { fields: FieldSpec[]; submit: string; columns?: 1 | 2; onSubmit: (v: FormValues) => Promise<void> };
 
-function specOf(kind: CreateKind, preset: Record<string, string>, d: { projects: Project[]; agents: Agent[]; brains: Brain[]; goals: Goal[] }): Spec {
+function specOf(kind: CreateKind, preset: Record<string, string>, d: { projects: Project[]; agents: Agent[]; brains: BrainList["brains"]; reviewProfiles: string[]; reviewProfilesError: boolean; goals: Goal[] }): Spec {
   const projectOpts: [string, string][] = d.projects.map((p) => [p.id, p.name]);
   switch (kind) {
     case "repo":
@@ -87,6 +87,16 @@ function specOf(kind: CreateKind, preset: Record<string, string>, d: { projects:
           { name: "role", label: "역할", type: "select", options: Object.entries(ROLE), value: "lead" },
           { name: "projectId", label: "프로젝트", type: "select", options: [["", "없음(전사)"], ...projectOpts], value: preset.projectId ?? (d.projects[0]?.id ?? "") },
           { name: "brain", label: "두뇌", type: "select", options: d.brains.map((b) => [b.name, `${b.name} — ${b.label}`]), value: "fake" },
+          {
+            name: "reviewBrain",
+            label: "AI 리뷰 두뇌(선택)",
+            type: "select",
+            options: [["", "안 씀"], ...d.reviewProfiles.map((n): [string, string] => [n, n])],
+            value: "",
+            hint: d.reviewProfilesError
+              ? "리뷰 프로필 목록을 읽지 못했어요 — 지금은 안 쓰고 만든 뒤 에이전트 상세에서 고를 수 있어요"
+              : "안 고르면 AI 리뷰 없이 돌아요 — 머지는 사람 검토 기록이 있어야 열려요",
+          }, // GUARD:orb184-review-brain
           { name: "reportsTo", label: "보고 대상", type: "select", options: [["", "없음"], ...d.agents.filter((a) => a.status !== "retired").map((a): [string, string] => [a.id, a.name])] },
           { name: "title", label: "직함(선택)" },
           { name: "heartbeatSec", label: "깨우는 간격(초)", type: "number", value: "300" },
@@ -149,7 +159,7 @@ function CreateBody({ kind, preset }: { kind: CreateKind; preset: Record<string,
   const dir = useDir();
   const needBrains = kind === "agent";
   const needGoals = kind === "work" || kind === "goal";
-  const brains = useApi<{ brains: Brain[] }>(needBrains ? "/api/brains" : null);
+  const brains = useApi<BrainList>(needBrains ? "/api/brains" : null);
   const goals = useApi<{ roots: Goal[] }>(needGoals ? "/api/goals" : null);
   const ready = dir.ready && (!needBrains || brains.data !== undefined) && (!needGoals || goals.data !== undefined);
   if (!ready)
@@ -162,7 +172,7 @@ function CreateBody({ kind, preset }: { kind: CreateKind; preset: Record<string,
     );
   if (kind === "work" && dir.projects.length === 0)
     return <p className="text-sm text-muted-foreground">일감을 만들려면 먼저 프로젝트가 필요해요. 저장소를 붙이거나 프로젝트를 만들어 주세요.</p>;
-  const spec = specOf(kind, preset, { projects: dir.projects, agents: dir.agents, brains: brains.data?.brains ?? [], goals: goals.data?.roots ?? [] });
+  const spec = specOf(kind, preset, { projects: dir.projects, agents: dir.agents, brains: brains.data?.brains ?? [], reviewProfiles: brains.data?.reviewProfiles ?? [], reviewProfilesError: brains.data?.reviewProfilesError === true, goals: goals.data?.roots ?? [] });
   return (
     <SpecForm
       fields={spec.fields}
