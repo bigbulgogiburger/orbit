@@ -43,7 +43,7 @@ graph LR
 | `exec/` | 실행 장소 local·ssh·docker, `.git` 울타리 | [brains.md](brains.md) |
 | `approvals/` | git 밖 승인 카드 — viewHash 묶음·접수 ≠ 적용·적용 직전 `staleReason`·기한(`App.now`)·효력은 적용된 답만. 종류는 `registerApprovalKind`(`kinds.ts` 의 `unattended-local` 등) — `issueApproval`·`receiveApproval`·`applyApproval`·`approvedFor` | — |
 | `notify/` | 알림(커밋된 뒤에만 배송, dedupeKey 한 번만)·배송 기록 — `notify`·`registerDeliverer` | — |
-| `web/` + `ui/`→`web/` | 루프백 서버·세션·CSRF·API 147개·SSE·화면 | [web-api.md](web-api.md) |
+| `web/` + `ui/`→`web/` | 루프백 서버·세션·CSRF·API·SSE(서버) / React 화면 소스 `ui/` | [web-api.md](web-api.md) · [ui.md](../../../ui/.claude/docs/reference/ui.md) |
 | `daemon/` | `orbit up/down/status` 단일 데몬(`daemon.json`·`daemon.stop`), 시작 때 run 회수·만료 카드 정리, 서비스 목록 — `startDaemon`·`registerService` | — |
 | `vault/` (#109) | `app.vault` OS 금고(DPAPI·keychain·secret-service) | [secrets.md](secrets.md) |
 | `heartbeat/` (#28) | 틱 `reconcile`·ESTOP·무인 실행 조건·자동 착수 재시도 | 아래 |
@@ -56,6 +56,7 @@ graph LR
 | `gateway/` (#32) | 알림 창구 telegram·slack·webhook | 아래 |
 | `tracker/` (#32·#5) | 외부 트래커 GitHub·GitLab·Jira, 바깥 변경(PR·MR) | 아래 |
 | `observe/` (#52) | 서버 관측(ssh·CloudWatch) → 일감·진단·카드 | [observe.md](observe.md) |
+| `deploy/` (#168) | 적용된 배포 카드로 Jenkins job 한 번 — 대상·금고 ref·원자적 소비·unknown 조정 | [deploy.md](deploy.md) |
 
 ## 끼우는 지점(hook) — 기능 모듈은 서로 부르지 않고 여기에 등록한다
 `src/core/hooks.ts` 의 부르는 쪽 API: `admit`·`contextFor`·`emitRunEnded`·`workerOf`·`runTickTasks`.
@@ -107,6 +108,4 @@ export const CHANGE_REF_VARIANTS: readonly Variant[] = [
 - 사이드이펙트: `types.ts` 변경은 `validate.ts`(스펙 객체)·fixture 3건·`helpers.ts` 기준 입력에 동시에 퍼진다
 
 ## 배포 모듈 (ORB-168)
-src/deploy/는 대상·금고 ref·카드·원자적 소비·표준 Jenkins REST를 담당한다. 기능 모듈 간 import 대신 core/hooks의 deploy admission(estop/budget), deployBudgetRevision, deployTunnelProvider를 사용한다. budget은 refs.deploy manual run을 SQL/TS 양쪽에서 예약·정산한다. observe/deploy-tunnel은 SSH 원천과 자격을 공급하고 runner/owned-process가 argv 프로세스를 소유한다. core의 startup recovery 등록은 daemon 자리 잠금 뒤 일반 run 회수보다 먼저 호출하며 POST를 재생하지 않는다. 웹 등록은 web/routes.ts, 복구 등록은 daemon/index.ts, doctor는 공개 대상/ref 상태만 읽는다.
-
-deployTunnelProvider의 identity는 SSH peer/실행 경로·고정 호스트 키/지문만 해시하고 자격은 제외한다. snapshot은 카드 신선도와 터널 준비를 위해 자격 판도 포함한다. deploy는 identity와 원격 loopback 포트(HTTPS는 origin)를 대상 확인·카드·소비 기록에 고정한다. 연결 전과 각 인증 요청 직전에 현재 정체를 비교하고, 달라지면 TRANSPORT_IDENTITY_CHANGED/HOLD·unknown 잠금 유지다. 자격만 교체한 같은 서버의 GET 조정은 가능하다.
+- [deploy.md](deploy.md) 로 옮겼다 — 대상·금고·카드·조정·잠금 해제·운반 정체·시험

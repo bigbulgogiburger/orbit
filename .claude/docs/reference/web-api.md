@@ -1,6 +1,6 @@
 # 로컬 웹 · API · 화면
 
-> 참조 시점: `src/web/`(서버·인증·라우터·`api/*.ts`)나 `ui/`(React 화면)를 고치거나, 새 API·페이지·권한 검사를 더할 때
+> 참조 시점: `src/web/`(서버·인증·라우터·`api/*.ts`)를 고치거나, 새 API·권한 검사를 더할 때(화면 소스 `ui/` 는 `ui/.claude/docs/reference/ui.md`)
 > 갱신 트리거: 서버 보안 검사·세션·CSRF 규칙이 바뀔 때, 권한 함수(`mustApprove`·`mustManage`·`mustOwner`)의 기준이 바뀔 때, API 파일·화면 페이지가 늘 때, 화면 빌드 도장 방식이 바뀔 때
 
 ## 개요
@@ -56,31 +56,20 @@ const ok = projectId === null ? person.role === "owner" : canManageProject(app, 
 - 바깥 변경 head 는 `externalGate`(웹·CLI 공용) — 사람이 그 커밋을 믿을 때만 검사
 
 ### 화면 (`ui/` → `web/`)
-- React 19 + shadcn(radix-ui·cmdk·lucide), Tailwind 4, vite. 해시 길(`lib/route.ts`) → `pages/*.tsx`. 방향은 콘솔 + 에이전트 피드(사이드바·⌘K·홈 피드·Linear식 목록)
-- 실시간: `main.tsx` 가 `/api/events`(SSE) 하나를 열고, "무엇이 바뀌었다"만 받아 데이터 훅이 다시 읽는다(이벤트에 내용 안 실음)
-- 요청은 `lib/api.ts` 가 CSRF 머리를 붙인다
-- 빌드: `npm --prefix ui run build`(= tsc + vite build + `scripts/stamp.mjs`) → `web/.build-stamp` 가 소스·결과 해시를 묶는다. `verify` 는 다시 빌드해 같은지 대조. 화면 도장은 무시된 잡파일까지 해시하므로 깨끗한 사본에서 빌드한다
+- 화면 쪽(React·해시 길·SSE 다시 읽기·CSRF 머리·빌드 도장)은 [ui/CLAUDE.md](../../../ui/CLAUDE.md) · [ui.md](../../../ui/.claude/docs/reference/ui.md) 로 옮겼다
 
 ## 의존성 & 관계
 - 서버 → `core/bus.ts`(events 표, Last-Event-ID) · `core/drain.ts`(내려갈 때 요청 정리) · `org/`(사람·권한)
-- 화면 소스를 고치면 `web/` 도 다시 빌드해 커밋한다(`test/web/ui-bundle.test.ts` 가 `.build-stamp` 를 본다)
+- 서버가 내주는 정적 화면은 `web/`(빌드 결과) — 화면 소스·재빌드 규칙은 `ui/` 쪽 문서
 
 ## 변경 시 주의사항
 - NEVER 변경 API 를 "viewer 아님" 만으로 통과시키지 않는다 — 위 권한 표대로(`test/web/authz.test.ts`)
 - NEVER 웹·API 가 세션 밖의 길로 승인·거절을 받게 하지 않는다 — 변경 요청은 CSRF·Origin·Host 를 거친다
 - NEVER 요청 본문의 사람 이름·id 를 답한 사람으로 쓰지 않는다
 - NEVER 승인 카드·머지 게이트의 효력을 접수된 답·사람 검토 기록·AI "지적 없음"으로 만들지 않는다 — **적용된** 카드 답만
-- NEVER 화면에 외부 글꼴·CDN·`innerHTML` 을 넣지 않는다(CSP·Trusted Types 가 막는다)
+- NEVER CSP·Trusted Types·COOP/CORP 머리를 느슨하게 하지 않는다(화면 쪽 금지는 `ui/CLAUDE.md`)
 - NEVER API 핸들러 안에서 무거운 동기 git·폴더 훑기를 하지 않는다 — `*Off` 일꾼 또는 비동기 길
-- 자주 하는 실수: 화면만 고치고 `web/` 재빌드를 잊음, 새 API 파일에 권한 검사 대신 로그인 여부만 봄
+- 자주 하는 실수: 새 API 파일에 권한 검사 대신 로그인 여부만 봄
 
 ## 배포 API·화면 (ORB-168)
-web/api/deploy.ts에 12개 route를 추가한다: targets GET/POST, targets/:id PATCH, /verify POST, /secret PUT/DELETE, /cards POST, deployments GET, deployments/:id GET, cards/:id/apply POST, deployments/:id/reconcile POST, deployments/:id/release-lock POST. 대상/금고/verify·명시적 잠금 해제는 전체 owner, 발급/적용/GET 조정은 해당 프로젝트 canApprove다. 목록은 해당 프로젝트 구성원 또는 전체 owner만 읽는다. 새 요청의 actor/project는 저장된 카드와 세션에서 정한다.
-
-진행/불명 배포가 있으면 대상의 settingsLocked가 true이며 설정 저장은 TARGET_SETTINGS_LOCKED로 거절한다. 자격 교체는 가능하고, 조정은 소비 때의 인증 판과 무관한 jobIdentity를 확인한 뒤 현재 금고 자격으로 GET한다. release-lock은 acknowledgeUnknown=true·seenUpdatedAt·살아 있는 웹 세션을 요구하고 Jenkins I/O 없이 unknown 이력과 lockReleased(by/at), 감사만 남긴다. 해제 뒤 늦은 기록도 성공으로 바꾸거나 잠금을 되살리지 않는다.
-
-대상 목록의 transportIdentityChanged는 운반 정체 변경/검증 불가를 나타낸다. HTTPS origin 또는 SSH peer·확인한 키/지문·원격 loopback 포트가 고정 값과 다르면 연결 전·각 인증 요청 직전에 TRANSPORT_IDENTITY_CHANGED/HOLD(한국어 안내)로 거절한다. 카드 발급/대상 확인도 같은 잠금을 우회하지 못한다. unknown은 owner의 명시적 확인 해제로만 풀고, 이후 연결 설정 저장→대상 확인→새 카드 순서로 새 운반을 고정한다. Jenkins username/token·SSH auth 교체는 운반 정체에서 제외한다.
-
-적용 body는 version·seenViewHash만 받는다. Ctx.assertSessionLive가 실제 Sessions를 비동기 준비 뒤 다시 검사한다. 일반 approvals apply는 승인 기록만 적용하고 전송하지 않는다. 전용 적용은 원장을 확정한 뒤 한 번 전송하며 HTTP 200 응답의 상태도 배포 완료를 뜻하지 않는다. 진행은 trackBackground/SSE로 추적한다. 대상 변경/금고 변경은 기존 카드를 낡게 한다. 초안→금고 입력→대상 확인(config.xml/ExtendedRead) 순서다.
-
-ui/src/components/deploy.tsx를 프로젝트 설정·일감·저장소·승인 화면이 공유한다. token은 password 입력·저장 전 비우기·있음/없음/확인 불가만 보여 준다. 카드에 전문 파라미터와 고정 commit/tree를 표시하고 “적용하고 배포 요청” 확인창을 사용한다. Jenkins 빌드 성공/앱 검증 대기/미설정/실측 대기를 구별한다.
+- [deploy.md](deploy.md) 로 옮겼다 — 대상·금고·카드·조정·잠금 해제·운반 정체·시험

@@ -1,0 +1,84 @@
+# 화면 (`ui/` → `web/`)
+
+> 참조 시점: `ui/src/` 의 페이지·컴포넌트·훅·`lib/` 를 고치거나, 새 화면·버튼·카드 답 흐름을 더할 때, 화면 빌드 도장(`web/.build-stamp`)이 어긋날 때
+> 갱신 트리거: 해시 길(`lib/route.ts` `ROUTES`)·페이지가 늘 때, 실시간(SSE) 다시 읽기 방식이 바뀔 때, CSP 우회 장치(`csp-style-singleton`)·빌드 설정(`vite.config.ts`)이 바뀔 때
+
+## 개요
+- 스캔 경로: `ui/package.json`·`vite.config.ts`·`components.json`·`tsconfig.json`, `ui/src/{main,app}.tsx`, `pages/*.tsx`(22개), `components/*.tsx`(17개) + `components/ui/*.tsx`(shadcn 19개), `hooks/*`(4개), `lib/*.ts`(10개), `ui/scripts/stamp.mjs`, 이 화면을 읽는 시험 `../test/**`(`ui/src` 를 읽는 파일 19개)
+- 스택: React 19.3 · TypeScript 7 · vite 8 · Tailwind 4(`@tailwindcss/vite`) · shadcn 4(style `radix-maia`, `radix-ui`·`cmdk`·`lucide-react`) · 글꼴 `pretendard`(번들 안, dynamic subset). 약 12K 줄
+- 방향: 콘솔 + 에이전트 피드 — 사이드바(`app-sidebar.tsx`)·⌘K(`command-palette.tsx`)·홈 피드·Linear식 목록. 마스코트 "오브"(`mascot.tsx`)
+- 서버 쪽(세션·CSRF 검사·권한 표·API 길)은 [web-api.md](../../../../.claude/docs/reference/web-api.md)
+
+## 아키텍처
+```mermaid
+graph TD
+  main[main.tsx<br/>GET /api/session → csrf · SSE 연결] -->|401| login[pages/login.tsx]
+  main --> app[app.tsx<br/>사이드바 · 위 막대 · ErrorBoundary]
+  app --> route[hooks/use-route → lib/route.ts<br/>해시 길 #/projects/…]
+  route --> pages[pages/*.tsx 22개]
+  pages --> useApi[hooks/use-api.ts<br/>읽기 · skeleton · 조용히 다시 읽기]
+  pages --> action[components/common ActionButton<br/>변경 요청]
+  useApi & action --> api[lib/api.ts<br/>JSON + X-Orbit-CSRF]
+  sse[/api/events SSE 'change'/] -->|250ms 묶음 bumpChange| store[lib/store.ts changeStore]
+  store --> useApi
+```
+
+## 핵심 패턴
+
+### 읽기·실시간
+- `main.tsx` 가 `/api/session` 을 먼저 읽는다 — 401 이면 `LoginScreen`, 연결 실패는 `OfflineScreen`. 성공하면 `setCsrf` 뒤 `EventSource("/api/events")` 하나만 연다
+- SSE 는 "무엇이 바뀌었다"만 알린다(내용 없음). `change` 가 몰려 와도 250ms 에 한 번 `bumpChange` → `useApi` 가 같은 길을 다시 읽는다
+- `useApi(path)` — 처음엔 skeleton, 다시 읽을 땐 보던 데이터를 둔 채 바꿔 끼운다. 길이 바뀌면 그 세대 응답은 버린다(늦게 온 옛 응답이 새 화면을 덮지 않게, `test/web/use-api.test.ts`)
+- 전역 상태는 라이브러리 없이 `lib/store.ts` 의 작은 저장소(`useSyncExternalStore`) — `sessionStore`·`liveStore`·`changeStore`·테마
+
+### 바꾸는 요청
+```ts
+// ui/src/lib/api.ts — GET 이 아니면 늘 JSON 본문 + CSRF 머리, 401 이면 로그인 화면으로
+if (mutating) { headers["Content-Type"] = "application/json"; headers["X-Orbit-CSRF"] = csrf ?? ""; }
+```
+- 버튼은 `components/common.tsx` 의 `ActionButton` — 진행 중 막기·토스트(`toaster.tsx`)·포커스 되돌리기(`restoreFocus`). 직접 `fetch` 를 쓰지 않는다
+- 서버 오류는 `ApiError{status, code, detail}` — 메시지는 서버 `error.message`(한국어)를 그대로 쓴다(`ErrorState`·`ActionButton` 토스트). 분기가 필요하면 `code` 로 가른다. 카드 신선도 사유 글만 `decision.ts` `staleText` 가 code 에서 만든다
+
+### 결정·승인 카드 (`lib/decision.ts` — 순수 함수, 시험이 직접 import)
+- 답 본문은 사람이 **본** 카드에 묶는다: `gitAnswerBody`·`approvalAnswerBody` 가 `seenViewHash`(+`cardId`·`version`)를 함께 보낸다. 화면이 다시 그려져 카드가 바뀌었으면(`changedSince`) 서버가 `VIEW_CHANGED` 로 거절한다
+- 효력 표시는 `isEffective`(적용된 답)만 "승인됨". 접수만 된 답·기록만 남은 답(`isRecordOnly`)·AI "지적 없음"을 승인처럼 보이게 하지 않는다
+- 카드 상태 글(`cardStatusOf`·`cardStatusText`)과 버전 줄(`versionLine`)은 여기서만 만든다 — 페이지마다 다시 만들지 않는다
+
+### 길
+- 해시 길만 쓴다(`#/projects/:id/repos/:root` …) — 확장자 있는 id 가 서버에서 404 나지 않게. `lib/route.ts` 는 React 없는 순수 함수, 잘못 인코딩된 길은 던지지 않고 "없는 화면"(`safeDecode`)
+- 새 페이지: `ROUTES` 에 한 줄 → `app.tsx` 의 `TITLES`·분기 → `app-sidebar.tsx` 메뉴(필요 시) → ⌘K
+
+### CSP 안에서 그리기 (서버 머리: `default-src 'self'`, Trusted Types `'none'`)
+- `vite.config.ts`: `assetsInlineLimit: 0`(data: 인라인 금지 — `font-src 'self'`), `react-style-singleton` → `src/lib/csp-style-singleton.ts`(생성자 스타일시트)로 바꿔 끼움 — Radix Dialog·Sheet·Select·DropdownMenu 의 스크롤 잠금이 `<style>` 을 꽂다 막히지 않게
+- 글꼴은 `pretendard` 를 번들에 — 외부 CDN·Google Fonts 없음(폐쇄망)
+- 사람이 쓴 긴 글은 `Prose`(글자로만), HTML 문자열을 넣지 않는다
+
+### 비밀이 화면에 닿을 때
+- 토큰·비밀 입력은 password 칸, 저장 뒤 비우고 "있음/없음/확인 불가"만 보여 준다(관측 원천 `observe-secrets.tsx`, 배포 `deploy.tsx`). 로그인 링크·쿠키·CSRF 값을 화면 글자로 내지 않는다
+
+### 배포 화면 (ORB-168, 구 web-api.md)
+ui/src/components/deploy.tsx를 프로젝트 설정·일감·저장소·승인 화면이 공유한다. token은 password 입력·저장 전 비우기·있음/없음/확인 불가만 보여 준다. 카드에 전문 파라미터와 고정 commit/tree를 표시하고 “적용하고 배포 요청” 확인창을 사용한다. Jenkins 빌드 성공/앱 검증 대기/미설정/실측 대기를 구별한다.
+- 서버 쪽 흐름은 [deploy.md](../../../../.claude/docs/reference/deploy.md)
+
+## 빌드 (구 build-config.md · web-api.md)
+- `npm --prefix ui run build` = `tsc --noEmit -p tsconfig.json` + `vite build`(결과 `../web`, `emptyOutDir`) + `node scripts/stamp.mjs`
+- `web/.build-stamp` 가 소스·결과 해시를 묶는다. `npm --prefix ui run verify` 는 다시 빌드해 같은지 대조(`test/web/ui-bundle.test.ts`)
+- 화면 도장은 무시된 잡파일(`*.stackdump` 등)까지 해시한다 → 깨끗한 사본에서 빌드한다
+- 배포 꾸러미에는 `web/` 만 든다. `ui/node_modules` 는 루트 `npm ci` 와 따로 `npm --prefix ui ci`
+
+## 시험 — `ui/` 안에는 시험이 없다
+- 화면 시험은 루트 `test/` 에 있고 React 를 띄우지 않는다: ① `ui/src/lib/*.ts` 순수 함수를 직접 import(`decision.ts`·`route.ts`) ② 소스 글자를 읽어 구조를 확인(`readFileSync(new URL("../../ui/src/…", import.meta.url))` — `test/web/use-api`·`toaster`·`sidebar-focus`·`action-button`·`orb-mascot`, `test/skills/ui-source`, `test/observe/ui-structure`·`template-ui`, `test/merge/ui` 등 19개)
+- 그래서 컴포넌트 이름·파일 이름·특정 문구를 바꾸면 그 시험이 빨개질 수 있다 — 바꾸기 전에 `grep -rl "ui/src" test` 로 읽는 시험을 찾는다
+- 실제 화면 확인은 브라우저 UAT(Aside, 360px 폭·다크는 헤드리스 Edge CDP) — 스크린샷에 주소·계정이 보이지 않게 가린다
+
+## 의존성 & 관계
+- 서버 계약: 응답 모양은 `src/web/api/*.ts` 가 정본, `lib/types.ts` 는 화면이 쓰는 만큼만 옮긴 사본 — 서버 필드를 바꾸면 여기도 같이. 예외로 공용 검증기 `src/core/orb-look.ts` 하나만 서버 소스에서 직접 가져온다 — `lib/types.ts` 는 `OrbLook` 형만, `components/mascot.tsx`·`pages/org.tsx` 는 `parseOrbLook` 값까지(순수·무의존이라 번들에 서버 코드가 딸려 오지 않음). 그래서 `stamp.mjs` `sourceHash` 가 이 파일도 해시한다. 다른 서버 파일은 새로 import 하지 않는다
+- 권한은 서버가 판정한다. 화면의 버튼 숨김은 편의일 뿐 검사 대신이 아니다
+
+## 변경 시 주의사항
+- NEVER `web/` 을 손으로 고치지 않는다 — `ui/` 소스를 고치고 다시 빌드해 둘 다 커밋한다
+- NEVER 외부 글꼴·CDN·`innerHTML`·`dangerouslySetInnerHTML`·인라인 `<style>`/`data:` 자원을 넣지 않는다(CSP·Trusted Types 가 막는다)
+- NEVER `lib/api.ts` 를 거치지 않는 변경 요청을 만들지 않는다(CSRF 머리 누락 → 403)
+- NEVER 카드 답을 사람이 본 `viewHash` 없이 보내지 않는다(효력 표시는 루트 규칙 — `isEffective` 만 "승인됨")
+- NEVER 루트 `package.json` 에 화면 의존성을 넣지 않는다 — `ui/package.json` 에만(루트는 런타임 의존성 0)
+- 자주 하는 실수: 화면만 고치고 `web/` 재빌드를 잊음, 잡파일 있는 사본에서 빌드해 도장 불일치, 이름 바꾼 뒤 소스 읽는 시험을 안 돌림

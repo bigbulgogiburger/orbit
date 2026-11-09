@@ -30,9 +30,7 @@
 - `erasableSyntaxOnly`: enum·namespace·파라미터 프로퍼티 금지 — 런처가 타입 지우기만으로 돌리기 때문
 
 ## 화면 빌드 (`ui/`)
-- React 19 · vite · Tailwind 4 · shadcn(radix-ui·cmdk·lucide). `npm --prefix ui run build` = `tsc --noEmit` + `vite build` + `scripts/stamp.mjs`
-- `web/.build-stamp` 가 소스·결과 해시를 묶는다. `npm --prefix ui run verify` 는 다시 빌드해 같은지 대조(`test/web/ui-bundle.test.ts`)
-- 화면 도장은 무시된 잡파일까지 해시한다 → 깨끗한 사본에서 빌드
+- 화면 빌드·도장(`web/.build-stamp`)·`verify` 는 [ui/CLAUDE.md](../../../ui/CLAUDE.md) · [ui.md](../../../ui/.claude/docs/reference/ui.md) "빌드" 로 옮겼다
 
 ## 게이트 명령 (`.claude/harness.json` `stacks.npm`)
 | 단계 | 명령 |
