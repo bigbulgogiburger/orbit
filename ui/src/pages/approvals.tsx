@@ -1,14 +1,14 @@
 // 승인 카드(git 밖 결정 — 무인 실행 허용·예산·스킬 등). 답(접수)과 적용은 따로, 본 화면 해시로 묶는다.
-import { ArrowRight, CircleCheck, Clock, Lightbulb, Stamp } from "lucide-react";
+import { ArrowRight, Clock, Lightbulb, Stamp } from "lucide-react";
 import { cn } from "cn";
 import { ActionButton, Actor, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Prose, Section, StateBadge, Tone, When } from "@/components/common";
 import { Mascot } from "@/components/mascot";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { enc, post } from "@/lib/api";
-import { approvalAnswerBody, approvalApplyTargetOf, approvalApplyText, changedSince, seenOf } from "@/lib/decision";
-import { ANSWER } from "@/lib/labels";
-import { bumpChange } from "@/lib/store";
+import { applyToast, approvalAnswerBody, approvalApplyTargetOf, approvalApplyText, changedSince, chosenLabel, receiptToast, seenOf } from "@/lib/decision";
+import { ANSWER, VIEW_ONLY_REASON, approvalKindText } from "@/lib/labels";
+import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { Approval } from "@/lib/types";
 
 function OpenCard({ a }: { a: Approval }) {
@@ -16,18 +16,18 @@ function OpenCard({ a }: { a: Approval }) {
   const project = dir.projectOf(a.projectId);
   const lead = dir.leadOf(a.projectId);
   return (
-    <a href={`#/approvals/${enc(a.id)}`} className="surface lift group flex flex-col gap-3 p-5">
+    <a href={`#/approvals/${enc(a.id)}`} className="surface lift group flex min-w-0 flex-col gap-3 p-5">
       <div className="flex items-center gap-2">
         {lead ? <Mascot look={lead.look} seed={lead.id} mood={dir.moodOf(lead)} size={34} /> : <Mascot seed="orbit" system size={34} />}
         <div className="min-w-0 flex-1 text-xs text-muted-foreground">
-          <div className="truncate font-medium text-foreground">{project?.name ?? "전사"}</div>
+          <div className="truncate font-medium text-foreground" title={project?.name ?? "전사"}>{project?.name ?? "전사"}</div>
           <When iso={a.createdAt} />
         </div>
         <StateBadge k={a.status} />
       </div>
-      <h3 className="text-[15px] leading-snug font-semibold text-pretty">{a.title}</h3>
+      <h3 className="text-[15px] leading-snug font-semibold text-pretty break-words">{a.title}</h3>
       <div className="mt-auto flex flex-wrap items-center gap-2 text-xs">
-        <Tone tone="muted">{a.kind}</Tone>
+        <Tone tone="muted">{approvalKindText(a.kind)}</Tone>
         {a.recommend && (
           <Tone tone="brand">
             <Lightbulb className="size-3" aria-hidden="true" /> 추천 {ANSWER[a.recommend] ?? a.recommend}
@@ -84,8 +84,8 @@ export function ApprovalsPage() {
               <li key={a.id}>
                 <a href={`#/approvals/${enc(a.id)}`} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/60">
                   <StateBadge k={a.status} />
-                  <span className="min-w-0 flex-1 truncate text-sm font-medium">{a.title}</span>
-                  <span className="hidden text-xs text-muted-foreground sm:inline">{a.kind}</span>
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium" title={a.title}>{a.title}</span>
+                  <span className="hidden text-xs text-muted-foreground sm:inline">{approvalKindText(a.kind)}</span>
                   {a.answer && <span className="text-xs text-muted-foreground">답: {ANSWER[a.answer] ?? a.answer}</span>}
                   <When iso={a.appliedAt ?? a.createdAt} className="text-xs" />
                 </a>
@@ -100,6 +100,8 @@ export function ApprovalsPage() {
 
 export function ApprovalPage({ id }: { id: string }) {
   const dir = useDir();
+  const session = useStore(sessionStore);
+  const viewer = session?.person.role === "viewer";
   const q = useApi<Approval>(`/api/approvals/${enc(id)}`);
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
@@ -130,10 +132,10 @@ export function ApprovalPage({ id }: { id: string }) {
         meta={
           <>
             <StateBadge k={a.status} />
-            <Tone tone="muted">{a.kind}</Tone>
+            <Tone tone="muted">{approvalKindText(a.kind)}</Tone>
             <span className="tnum">v{a.version}</span>
             {project && (
-              <a href={`#/projects/${enc(project.id)}`} className="hover:text-foreground hover:underline">
+              <a href={`#/projects/${enc(project.id)}`} title={project.name} className="min-w-0 max-w-full truncate hover:text-foreground hover:underline">
                 {project.name}
               </a>
             )}
@@ -163,14 +165,17 @@ export function ApprovalPage({ id }: { id: string }) {
           <div className="mt-4 space-y-3">
             {a.status === "answered" && (
               <Notice tone="warn" icon={<span aria-hidden="true">▲</span>}>
-                <b>접수됨 — 아직 효력은 없어요.</b> {a.answeredByName ?? "?"} 님이 '{ANSWER[a.answer ?? ""] ?? a.answer}'(으)로 답했어요({a.channel ?? "?"}
+                <b>접수됨 — 아직 효력은 없어요.</b> {a.answeredByName ?? "?"} 님이 '{chosenLabel(a)}'(으)로 답했어요({a.channel ?? "?"}
                 {a.identityVerified ? " · 신원 확인" : " · 신원 미확인"}). 적용해야 효력이 생겨요.
               </Notice>
             )}
             {a.status === "applied" && (
-              <Notice tone="ok" icon={<CircleCheck className="size-4" />}>
-                <b>적용됨</b> — '{ANSWER[a.answer ?? ""] ?? a.answer}' · {a.applyResult ?? ""}
-              </Notice>
+              <p className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+                {a.answer === "approve" ? <StateBadge k="APPLIED" /> : <Tone tone="muted">적용됨</Tone>}
+                <span className="min-w-0 break-words">
+                  '{chosenLabel(a)}'{a.applyResult ? ` · ${a.applyResult}` : ""}
+                </span>
+              </p>
             )}
             {a.status === "expired" && (
               <Notice tone="warn" icon={<span aria-hidden="true">↻</span>}>
@@ -178,6 +183,7 @@ export function ApprovalPage({ id }: { id: string }) {
               </Notice>
             )}
           </div>
+          {isOpen && a.canAnswer !== true && <p className="mt-5 text-xs text-muted-foreground">이 카드에 답할 권한이 없어요 — 답은 권한이 있는 사람만 할 수 있어요.</p>}
           {isOpen && (
             <div className="mt-5 grid gap-3 sm:grid-cols-3">
               {a.options.map((o) => (
@@ -190,6 +196,8 @@ export function ApprovalPage({ id }: { id: string }) {
                   <ActionButton
                     variant={o.answer === "approve" ? "default" : o.answer === "reject" ? "destructive" : "outline"}
                     className="w-full rounded-full"
+                    disabled={a.canAnswer !== true || a.blockedAnswers?.[o.answer] !== undefined}
+                    title={a.canAnswer !== true ? "이 카드에 답할 권한이 없어요" : a.blockedAnswers?.[o.answer]}
                     freeze={seenNow}
                     changed={(f) => changedSince(f, seenNow())}
                     onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : post(`/api/approvals/${enc(a.id)}/answer`, approvalAnswerBody(o.answer, f)))}
@@ -197,7 +205,7 @@ export function ApprovalPage({ id }: { id: string }) {
                     confirm={`접수만으로는 효력이 없어요 — '적용'을 눌러야 생기고, 적용할 때 조건을 다시 확인해요. ${o.effect}`}
                     confirmLabel={`${o.label}(으)로 접수`}
                     danger={o.answer === "reject"}
-                    ok="접수했어요 — 적용해야 효력이 생겨요"
+                    ok={() => receiptToast(o.label)}
                     after={refresh}
                   >
                     {o.label}
@@ -210,13 +218,15 @@ export function ApprovalPage({ id }: { id: string }) {
             <div className="mt-5 flex justify-end">
               <ActionButton
                 className="rounded-full px-6"
+                disabled={viewer}
+                title={viewer ? VIEW_ONLY_REASON : undefined}
                 freeze={() => { const target = approvalApplyTargetOf(a); return target ? {...target,viewHash:a.viewHash} : null; }}
                 changed={(f) => { const target = approvalApplyTargetOf(a); return changedSince(f,target ? {...target,viewHash:a.viewHash} : null); }}
-                onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : a.kind === "deploy" && f.answer === "approve" ? post(`/api/deploy/cards/${enc(f.id)}/apply`, {version:f.version,seenViewHash:f.viewHash}) : post(`/api/approvals/${enc(f.id)}/apply`, {}))}
+                onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : a.kind === "deploy" && f.answer === "approve" ? post<{ already?: boolean }>(`/api/deploy/cards/${enc(f.id)}/apply`, {version:f.version,seenViewHash:f.viewHash}) : post<{ already?: boolean }>(`/api/approvals/${enc(f.id)}/apply`, {}))}
                 confirmTitle={applyText.title}
                 confirm={applyText.text}
                 confirmLabel={a.kind === "deploy" && a.answer === "approve" ? "배포 요청" : "적용"}
-                ok="적용했어요 — 이제 효력이 있어요"
+                ok={(r) => applyToast(a.answer, chosenLabel(a), r.already === true)}
                 after={refresh}
               >
                 {a.kind === "deploy" && a.answer === "approve" ? "적용하고 배포 요청" : "적용"}

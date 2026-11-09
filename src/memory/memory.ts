@@ -47,7 +47,7 @@ export function ensureMemory(app: App): void {
 // ── 파일(원본) ──
 
 const projectDir = (app: App, projectId: string): string => {
-  if (!isId(projectId)) throw new OrbitError("BAD_INPUT", "프로젝트 id 모양이 아니다");
+  if (!isId(projectId)) throw new OrbitError("BAD_INPUT", "프로젝트 주소가 올바르지 않아요");
   return join(app.home, "memory", projectId);
 };
 export const memoryFile = (app: App, projectId: string): string => join(projectDir(app, projectId), "memories.jsonl");
@@ -296,7 +296,7 @@ export function addMemory(app: App, i: MemoryInput, actor: string): Memory {
 
 /** 사람이 남기는 메모·사실(웹·CLI). 글 칸은 사람 입력 규칙으로 검사한다(제어·방향 문자는 거절). */
 export function addNote(app: App, i: { projectId: unknown; title: unknown; body?: unknown; kind?: unknown }, actor: string): Memory {
-  if (!isId(i.projectId)) throw new OrbitError("BAD_INPUT", "프로젝트 id 모양이 아니다");
+  if (!isId(i.projectId)) throw new OrbitError("BAD_INPUT", "프로젝트 주소가 올바르지 않아요");
   const kind = i.kind === undefined || i.kind === null || i.kind === "" ? "note" : oneOfValue(i.kind, ["note", "fact"] as const, "기억 종류");
   const title = text(i.title, "제목", { max: 200 });
   const body = i.body === undefined || i.body === null || i.body === "" ? "" : text(i.body, "본문", { max: MAX_BODY, multiline: true });
@@ -441,7 +441,7 @@ export type Handoff = { scope: HandoffScope; targetId: string; projectId: string
 
 function handoffTarget(app: App, scope: unknown, id: unknown): { scope: HandoffScope; targetId: string; projectId: string; label: string; workItemId: string | null } {
   const s = oneOfValue(scope, ["project", "work"] as const, "인계 문서 범위");
-  if (!isId(id)) throw new OrbitError("BAD_INPUT", "대상 id 모양이 아니다");
+  if (!isId(id)) throw new OrbitError("BAD_INPUT", "대상 주소가 올바르지 않아요");
   if (s === "project") {
     const p = getProject(app, id);
     return { scope: s, targetId: p.id, projectId: p.id, label: p.name, workItemId: null };
@@ -539,6 +539,16 @@ export function collectDecisions(app: App, limit = 100): number {
 const RUN_KIND_LABEL: Readonly<Record<string, string>> = { watch: "지켜보기", delegate: "위임", routine: "정기 점검", alert: "알림", manual: "직접", "skill-summary": "스킬 요약" };
 const RUN_STATUS_LABEL: Readonly<Record<string, string>> = { succeeded: "성공", failed: "실패", cancelled: "취소", held: "보류", running: "실행 중" };
 
+/** 실패 기억 제목에 넣을 일감 제목(가린 뒤 80자). 일감이 없거나 지워졌으면 빈 글. */
+function workTitleOf(app: App, workItemId: string | null): string {
+  if (workItemId === null) return "";
+  try {
+    return [...maskFor(app)(getWork(app, workItemId).title)].slice(0, 80).join(""); // GUARD:orb187-mask-then-cut — 자른 뒤 가리면 비밀 앞부분이 남는다
+  } catch {
+    return "";
+  }
+}
+
 export function recordRun(app: App, r: Run): void {
   if (r.projectId === null || r.status === "running") return;
   const head = r.summary.split("\n")[0]?.trim() || r.outcome || "";
@@ -567,12 +577,13 @@ export function recordRun(app: App, r: Run): void {
     "system",
   );
   if (r.status === "failed" || r.status === "held") {
+    const work = workTitleOf(app, r.workItemId);
     addMemory(
       app,
       {
         projectId: r.projectId,
         kind: "failure",
-        title: `${kindName} ${statusName} 원인: ${r.error ?? r.outcome ?? "알 수 없음"}`,
+        title: `${work === "" ? "" : `${work} — `}${kindName} ${statusName} 원인: ${r.error ?? r.outcome ?? "알 수 없음"}`,
         body: [`결과: ${r.outcome ?? "?"}`, r.error ? `오류: ${r.error}` : "", r.summary].filter((x) => x !== "").join("\n"),
         ref: r.id,
         workItemId: r.workItemId,

@@ -8,7 +8,7 @@ import { route } from "../router.ts";
 
 /** 이 프로젝트에 묶인 기억을 바꾸는 일은 전체 owner 이거나 그 프로젝트의 owner·approver 만. 거절하면 아무것도 바꾸지 않는다. */
 function mustApprove(app: App, person: Person, projectId: string): void {
-  if (!canApprove(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 은 이 프로젝트의 기억을 바꿀 권한이 없다`);
+  if (!canApprove(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 프로젝트의 기억을 바꿀 권한이 없어요`);
 }
 
 /** 인계 문서 대상(프로젝트 또는 일감)이 속한 프로젝트. */

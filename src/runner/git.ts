@@ -113,7 +113,12 @@ export function tryGit(cwd: string, args: string[], opts: GitOptions = {}): GitR
     maxBuffer: MAX_GIT_OUTPUT,
     windowsHide: true,
   });
-  return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? (r.error ? String(r.error) : "") };
+  return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? (r.error ? gitSpawnError(r.error) : "") };
+}
+
+/** 띄우지 못했을 때의 글 — git 이 없으면 OS 오류 원문("spawnSync git ENOENT") 대신 사람이 읽는 문장으로. */
+function gitSpawnError(e: Error): string {
+  return (e as NodeJS.ErrnoException).code === "ENOENT" ? "git 실행 파일을 찾지 못했어요" : String(e);
 }
 
 export function git(cwd: string, args: string[], opts: GitOptions = {}): string {
@@ -207,7 +212,7 @@ export function tryGitAsync(cwd: string, args: string[], opts: GitOptions = {}):
     child.stderr?.on("data", take(err));
     child.on("error", (e) => {
       spawnError = e;
-      if (child.pid === undefined) finish({ status: null, stdout: "", stderr: String(e) });
+      if (child.pid === undefined) finish({ status: null, stdout: "", stderr: gitSpawnError(e) });
     });
     child.on("close", (code) => {
       closed = true;
@@ -216,7 +221,7 @@ export function tryGitAsync(cwd: string, args: string[], opts: GitOptions = {}):
       // 자연 종료에는 취소 확인을 붙이지 않는다 — 어느 플랫폼이든 종료 코드대로 반환한다.
       const stderr = Buffer.concat(err).toString("utf8");
       if (over) finish({ status: null, stdout: "", stderr: `git 출력이 ${MAX_GIT_OUTPUT}바이트를 넘었다` });
-      else finish({ status: code, stdout: Buffer.concat(out).toString("utf8"), stderr: stderr !== "" || spawnError === null ? stderr : String(spawnError) }); // GUARD:orb79-r3-normal-exit
+      else finish({ status: code, stdout: Buffer.concat(out).toString("utf8"), stderr: stderr !== "" || spawnError === null ? stderr : gitSpawnError(spawnError) }); // GUARD:orb79-r3-normal-exit
     });
     signal?.addEventListener("abort", abort, { once: true });
     if (signal?.aborted) abort();

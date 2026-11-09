@@ -51,7 +51,7 @@ function actorOf(): string {
 /** CLI 와 시험이 같은 숨김 입력·금고 경계를 쓴다. 시험은 앱과 입력을 주입한다. */
 export async function trackerSecretCommand(app: App, op: "set" | "clear", id: string, field: "token" | "email", io: Io, readValue = () => readSecretLine(process.stdin, io.err)): Promise<number> {
   try {
-    if (!isId(id) || !id.startsWith("trk-")) throw new OrbitError("BAD_INPUT", "트래커 id 모양이 아니다");
+    if (!isId(id) || !id.startsWith("trk-")) throw new OrbitError("BAD_INPUT", "트래커 번호가 올바르지 않아요");
     const t = getTracker(app, id);
     if (t.auth !== "token") throw new OrbitError("BAD_INPUT", "토큰 입력 방식(--auth token) 트래커만 비밀을 넣는다");
     if (field === "email" && t.kind !== "jira") throw new OrbitError("BAD_INPUT", "이메일은 Jira 에만 입력한다");

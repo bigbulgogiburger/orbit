@@ -238,11 +238,11 @@ export const claudeAdapter: BrainAdapter = {
     const cli = p.cli ?? "claude";
     const at = new Date().toISOString();
     const path = which(cli, childEnv);
-    if (path === null) return { status: "fail", checks: [{ code: "NOT_INSTALLED", level: "error", message: `${cli} 를 PATH 에서 찾지 못했다 (설치: npm i -g @anthropic-ai/claude-code)` }], version: null, at };
+    if (path === null) return { status: "fail", checks: [{ code: "NOT_INSTALLED", level: "error", message: `PATH 에서 ${cli} 실행 파일을 찾지 못했어요 (설치: npm i -g @anthropic-ai/claude-code)` }], version: null, at };
     const version = await versionOfAsync(cli, childEnv, (s) => maskSecrets(s, secrets)); // 지문은 기본 원문 경로, 표시 버전은 자르기 전 가림
     // 찾기는 했는데 --version 이 실패하면 띄워도 같은 식으로 실패한다(예: 지워진 cli.js 를 부르는 낡은 .cmd 래퍼 — 2026-10-15 실측). 통과로 보지 않는다.
     if (version === null)
-      return { status: "fail", checks: [{ code: "NOT_RUNNABLE", level: "error", message: `${path} 를 찾았지만 \`--version\` 이 실패했다 — 고장 난 래퍼일 수 있다. 그 파일을 고치거나, 프로필 cli 에 claude 실행 파일의 절대 경로를 적으세요` }], version: null, at };
+      return { status: "fail", checks: [{ code: "NOT_RUNNABLE", level: "error", message: `찾은 실행 파일(${path})의 \`--version\` 이 실패했어요 — 고장 난 래퍼일 수 있다. 그 파일을 고치거나, 프로필 cli 에 claude 실행 파일의 절대 경로를 적으세요` }], version: null, at };
     return {
       status: "pass",
       checks: [

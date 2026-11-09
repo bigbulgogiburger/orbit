@@ -28,11 +28,11 @@ const INVISIBLE = /[\u00ad\u115f\u1160\u180e\u200b\u200e\u200f\u202a-\u202e\u206
 
 /** 사람이 적는 글 칸 검사 — 길이·제어 문자. 여러 줄(본문)은 multiline 으로 줄바꿈을 허용한다. */
 export function text(v: unknown, what: string, o: { min?: number; max?: number; multiline?: boolean } = {}): string {
-  if (typeof v !== "string") throw new OrbitError("BAD_INPUT", `${what} 는 글이어야 한다`);
+  if (typeof v !== "string") throw new OrbitError("BAD_INPUT", `${what}: 글로 적어 주세요`);
   const s = o.multiline === true ? v.replace(/\r\n/g, "\n") : v.trim();
   const min = o.min ?? 1;
   const max = o.max ?? 200;
-  if (s.length < min || s.length > max) throw new OrbitError("BAD_INPUT", `${what} 는 ${min}~${max}자여야 한다`);
+  if (s.length < min || s.length > max) throw new OrbitError("BAD_INPUT", `${what}: ${min}~${max}자로 적어 주세요`);
   if (CONTROL.test(s) || (o.multiline !== true && /[\r\n\t]/.test(s))) throw new OrbitError("BAD_INPUT", `${what} 에 제어 문자가 있다`);
   if (INVISIBLE.test(s)) throw new OrbitError("BAD_INPUT", `${what} 에 보이지 않는 방향·폭 문자가 있다`);
   return s;
@@ -44,25 +44,25 @@ export function optText(v: unknown, what: string, o: { max?: number; multiline?:
 }
 
 export function oneOfValue<T extends string>(v: unknown, xs: readonly T[], what: string): T {
-  if (typeof v !== "string" || !(xs as readonly string[]).includes(v)) throw new OrbitError("BAD_INPUT", `${what} 는 ${xs.join("·")} 중 하나여야 한다`);
+  if (typeof v !== "string" || !(xs as readonly string[]).includes(v)) throw new OrbitError("BAD_INPUT", `${what}: ${xs.join("·")} 중에서 골라 주세요`);
   return v as T;
 }
 
 export function intIn(v: unknown, what: string, min: number, max: number): number {
   const n = typeof v === "string" && /^-?\d+$/.test(v) ? Number(v) : v;
-  if (typeof n !== "number" || !Number.isInteger(n) || n < min || n > max) throw new OrbitError("BAD_INPUT", `${what} 는 ${min}~${max} 정수여야 한다`);
+  if (typeof n !== "number" || !Number.isInteger(n) || n < min || n > max) throw new OrbitError("BAD_INPUT", `${what}: ${min}~${max} 사이 정수로 적어 주세요`);
   return n;
 }
 
 export function numIn(v: unknown, what: string, min: number, max: number): number {
   const n = typeof v === "string" && v.trim() !== "" ? Number(v) : v;
-  if (typeof n !== "number" || !Number.isFinite(n) || n < min || n > max) throw new OrbitError("BAD_INPUT", `${what} 는 ${min}~${max} 사이 숫자여야 한다`);
+  if (typeof n !== "number" || !Number.isFinite(n) || n < min || n > max) throw new OrbitError("BAD_INPUT", `${what}: ${min}~${max} 사이 숫자로 적어 주세요`);
   return n;
 }
 
 export const isId = (v: unknown): v is string => typeof v === "string" && /^[a-z]{1,12}-[0-9a-z]{1,12}-[0-9a-f]{8}$/.test(v);
 
 export function idOf(v: unknown, what: string): string {
-  if (!isId(v)) throw new OrbitError("BAD_INPUT", `${what} id 모양이 아니다`);
+  if (!isId(v)) throw new OrbitError("BAD_INPUT", `${what} 주소가 올바르지 않아요`);
   return v;
 }

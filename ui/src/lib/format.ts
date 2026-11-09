@@ -9,7 +9,7 @@ export function ago(iso: string | null | undefined, now = Date.now()): string {
     if (f < 60) return "곧";
     if (f < 3600) return `${Math.floor(f / 60)}분 뒤`;
     if (f < 86400) return `${Math.floor(f / 3600)}시간 뒤`;
-    return `${Math.floor(f / 86400)}일 뒤`;
+    return `${Math.round(f / 86400)}일 뒤`;
   }
   if (d < 45) return "방금";
   if (d < 3600) return `${Math.max(1, Math.floor(d / 60))}분 전`;

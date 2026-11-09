@@ -77,11 +77,11 @@ function ToolCard({ tool, d }: { tool: "docker" | "ssh"; d: ToolDoctor | null })
   return (
     <li className="flex flex-col gap-1.5 rounded-2xl bg-muted/50 px-3.5 py-3">
       <div className="flex flex-wrap items-center gap-2">
-        <b className="font-mono text-sm">{tool}</b>
+        <b className="text-sm">{tool}</b>
         {d === null ? <Tone tone="muted">— 아직 검진 안 함</Tone> : <StateBadge k={d.ok ? "pass" : "fail"} />}
         {d && <When iso={d.at} className="ml-auto text-xs" />}
       </div>
-      {d?.version && <p className="truncate font-mono text-xs text-muted-foreground">{d.version}</p>}
+      {d?.version && <p className="truncate font-mono text-xs text-muted-foreground" title={d.version}>{d.version}</p>}
       {d && !d.ok && d.reason && <p className="text-xs break-words text-bad">{d.reason}</p>}
     </li>
   );
@@ -98,7 +98,7 @@ function LocationRow({ l, owner, onChange }: { l: Location; owner: boolean; onCh
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <b className="truncate font-mono text-sm">{l.name}</b>
+            <b className="min-w-0 truncate text-sm" title={l.name}>{l.name}</b>
             <span className="text-xs text-muted-foreground">{KIND_TEXT[l.kind]}</span>
             {l.builtin && <Tone tone="muted">늘 있음</Tone>}
           </div>
@@ -139,7 +139,7 @@ function LocationRow({ l, owner, onChange }: { l: Location; owner: boolean; onCh
             className="rounded-full text-bad hover:text-bad"
             onAct={() => del(`/api/exec-locations/${enc(l.id)}`)}
             confirmTitle="실행 장소를 지울까요?"
-            confirm={l.usedBy.length > 0 ? `${l.name} 을 쓰는 프로젝트가 있어 지울 수 없어요 — 먼저 그 프로젝트의 장소를 바꾸세요.` : `실행 장소 ${l.name} 을 지웁니다.`}
+            confirm={l.usedBy.length > 0 ? `${l.name} 을 쓰는 프로젝트가 있어 지울 수 없어요 — 먼저 그 프로젝트의 장소를 바꾸세요.` : `실행 장소 ${l.name} 을 지워요.`}
             confirmLabel="지우기"
             danger
             ok="지웠어요"
@@ -167,19 +167,19 @@ function ProjectLocation({ p, locations, onChange }: { p: ProjectRow; locations:
           ? "검사는 이 PC 에서 돌아요(격리 아님 — 자동 실행은 열리지 않아요). 원격에서 도는 것은 두뇌 프로필의 location 을 이 장소로 고른 두뇌예요."
           : "이 PC 에서 돌아요 — 격리가 아니라 자동 실행은 열리지 않아요(무인 로컬 실행 카드가 없으면).";
   return (
-    <li className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:gap-3">
-      <div className="min-w-0 flex-1">
-        <a href={`#/projects/${encodeURIComponent(p.id)}`} className="truncate text-sm font-semibold hover:underline">
+    <li className="flex flex-wrap items-center gap-2 px-3 py-3 sm:gap-3">
+      <div className="min-w-0 flex-[1_1_14rem]">
+        <a href={`#/projects/${encodeURIComponent(p.id)}`} title={p.name} className="block min-w-0 truncate text-sm font-semibold hover:underline">
           {p.name}
         </a>
         <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="font-mono text-muted-foreground">{p.execLocation}</span>
+          <span className="min-w-0 truncate text-muted-foreground" title={p.execLocation}>{p.execLocation}</span>
           {p.known ? <Isolation kind={p.kind} isolated={p.isolated} /> : <Tone tone="bad">모르는 장소 · 격리 아님</Tone>}
           {bridged(current) && <BridgeBadge />}
         </div>
       </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-        <NativeSelect size="sm" value={pick} onChange={(e) => setPick(e.target.value)} aria-label={`${p.name} 의 실행 장소`} className="min-w-[8rem]">
+      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
+        <NativeSelect size="sm" value={pick} onChange={(e) => setPick(e.target.value)} aria-label={`실행 장소 — ${p.name}`} className="min-w-0 max-w-full">
           {!p.known && <NativeSelectOption value={p.execLocation}>{p.execLocation} (모름)</NativeSelectOption>}
           {locations.map((l) => (
             <NativeSelectOption key={l.id} value={l.name}>

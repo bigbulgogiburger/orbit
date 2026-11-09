@@ -3,11 +3,15 @@ import { cn } from "cn"
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
+import { useHashClose } from "@/hooks/use-hash-close"
 
 function AlertDialog({
+  open,
+  onOpenChange,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Root>) {
-  return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
+  const closeEpoch = useHashClose(open, onOpenChange)
+  return <AlertDialogPrimitive.Root key={closeEpoch} data-slot="alert-dialog" open={open} onOpenChange={onOpenChange} {...props} />
 }
 
 function AlertDialogTrigger({

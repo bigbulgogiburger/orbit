@@ -11,7 +11,7 @@ import type { Priority } from "../org/work.ts";
 import { getCustomer } from "./customers.ts";
 import { SM_KINDS, ensureSism } from "./schema.ts";
 import { type SlaState, getRequest } from "./sla.ts";
-import { type TimeSummary, fmtMinutes, monthRange, timeSummary } from "./time.ts";
+import { type TimeSummary, fmtMinutes, monthRange, timeSummary, utc } from "./time.ts";
 
 export type Rate = { met: number; missed: number; pending: number; noDeadline: number; closed: number; rate: number | null };
 export type ReportItem = {
@@ -243,12 +243,11 @@ export const mdText = (s: unknown): string => esc(s).replace(/[\r\n]+/g, " ").re
 
 const KIND_TEXT: Readonly<Record<string, string>> = { incident: "장애", change: "변경", inquiry: "문의" };
 const STATUS_TEXT: Readonly<Record<string, string>> = { backlog: "백로그", todo: "할 일", in_progress: "진행 중", in_review: "검토 중", blocked: "막힘", done: "끝", cancelled: "취소" };
-const SLA_TEXT: Readonly<Record<SlaState, string>> = { none: "— 기한 없음", ok: "◯ 진행 중", warn: "▲ 임박", breach: "✕ 넘김", met: "✓ 지킴", missed: "✕ 늦음", closed: "— 취소" };
+const SLA_TEXT: Readonly<Record<SlaState, string>> = { none: "— 기한 없음", ok: "◯ 여유", warn: "▲ 임박(75%)", breach: "■ 넘김", met: "✓ 지킴", missed: "✕ 늦음", closed: "— 취소" };
 
 const pct = (r: Rate): string => (r.rate === null ? "해당 없음" : `${(r.rate * 100).toFixed(1)}%`);
 const mins = (m: number | null): string => (m === null ? "없음" : fmtMinutes(Math.round(m)));
 const usdText = (n: number): string => `$${n.toFixed(n >= 1 ? 2 : 4)}`;
-const utc = (iso: string | null): string => (iso === null ? "—" : `${iso.slice(0, 16).replace("T", " ")}`);
 
 function rateLine(r: Rate): string {
   return `지킴 ${r.met} · 놓침 ${r.missed} — 진행 중 ${r.pending}·기한 없음 ${r.noDeadline}·취소 ${r.closed} 는 분모에서 뺌`;

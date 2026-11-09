@@ -10,16 +10,16 @@ import { type Provenance, ProvenancePanel, externalConfirmText, externalOf } fro
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { enc, post } from "@/lib/api";
-import { type RepoRange, changedSince, cardStatusOf, cardStatusText, gitAnswerBody, gitApplyBody, gitApplyTargetOf, gitApplyText, needIssue, optionsVisible, otherBadgeKey, rangeUrl, repoRangeOf, seenOf, versionBadgeKey, versionLine } from "@/lib/decision";
+import { type RepoRange, aiReviewTitle, applyToast, changedSince, chosenLabel, receiptToast, cardStatusOf, cardStatusText, gitAnswerBody, gitApplyBody, gitApplyTargetOf, gitApplyText, needIssue, optionsVisible, otherBadgeKey, rangeUrl, repoRangeOf, seenOf, versionBadgeKey, versionLine } from "@/lib/decision";
 import { short } from "@/lib/format";
-import { ANSWER, STATE } from "@/lib/labels";
-import { bumpChange } from "@/lib/store";
+import { ANSWER, STATE, VIEW_ONLY_REASON } from "@/lib/labels";
+import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { CardOption, CardState, ProjectDetail } from "@/lib/types";
 
 const CONFIRM: Record<string, string> = {
-  approve: "승인으로 접수합니다. 적용할 때 변경이 그대로인지 다시 확인합니다. 머지 허용은 머지 게이트가 따로 판정합니다.",
-  reject: "거절로 접수합니다. 접수만으로는 효력이 없고, 적용해야 머지 게이트가 이 tree 를 거절로 막습니다.",
-  hold: "보류로 접수합니다. 승인도 거절도 아니라 효력이 없고, 이 카드 버전에는 더 답할 수 없습니다.",
+  approve: "승인으로 접수해요. 적용할 때 변경이 그대로인지 다시 확인해요. 머지 허용은 머지 게이트가 따로 판정해요.",
+  reject: "거절로 접수해요. 접수만으로는 효력이 없고, 적용해야 머지 게이트가 이 tree 를 거절로 막아요.",
+  hold: "보류로 접수해요. 승인도 거절도 아니라 효력이 없고, 이 카드 버전에는 더 답할 수 없어요.",
 };
 
 function Findings({ findings }: { findings: { id: string; required: boolean; text: string }[] }) {
@@ -54,6 +54,8 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
   const card = useApi<CardState>(rangeUrl(`${base}/card`, range));
   const prov = useApi<Provenance>(rangeUrl(`${base}/provenance`, range));
   const err = proj.error ?? card.error;
+  const session = useStore(sessionStore);
+  const viewer = session?.person.role === "viewer";
   const refresh = () => {
     card.reload();
     proj.reload();
@@ -100,9 +102,9 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
             onAct={(trust: string | null) => post<{ outcome: string; status?: string; receiptId?: string; message?: string }>(`${base}/check`, { ...range, ...(trust === null ? {} : { trustExternal: trust }) })}
             ok={(r) => (r.outcome === "receipt" ? { text: `검사 끝 — ${STATE[r.status ?? ""]?.text ?? r.status} (영수증 ${r.receiptId})`, tone: toastTone(STATE[r.status ?? ""]?.tone) } : { text: `검사 못 함: ${r.message}`, tone: "warn" })}
             after={refresh}
-            title="확정한 tree 를 임시 worktree 에서 내 PC 권한으로 검사합니다"
+            title="확정한 tree 를 임시 worktree 에서 내 PC 권한으로 검사해요"
             confirmTitle={external === null ? "검사를 실행할까요?" : "바깥 변경 코드를 이 PC 에서 돌릴까요?"}
-            confirm={external === null ? "이 저장소의 검사 명령(정책)을 내 PC 권한으로 실행합니다. 계속할까요?" : externalConfirmText(external, prov.data?.head)}
+            confirm={external === null ? "이 저장소의 검사 명령(정책)을 내 PC 권한으로 실행해요. 계속할까요?" : externalConfirmText(external, prov.data?.head)}
             confirmLabel={external === null ? "검사 실행" : "믿고 검사 실행"}
             danger={external !== null}
           >
@@ -114,7 +116,7 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
             onAct={() => post<{ outcome: string; state?: string; message?: string }>(`${base}/review`, { ...range })}
             ok={(r) => (r.outcome === "review" ? { text: `AI 리뷰 끝 — ${STATE[r.state ?? ""]?.text ?? r.state}`, tone: toastTone(STATE[r.state ?? ""]?.tone) } : { text: `리뷰 못 함: ${r.message}`, tone: "warn" })}
             after={refresh}
-            title="고정한 diff 만 AI 에게 읽힙니다(저장소·토큰은 주지 않습니다). 지적 없음은 승인이 아닙니다"
+            title={aiReviewTitle(c.view?.ai.state)}
           >
             <Sparkles /> AI 리뷰
           </ActionButton>
@@ -167,15 +169,16 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
     <ActionButton
       variant={o.answer === "approve" ? "default" : o.answer === "reject" ? "destructive" : "outline"}
       className="w-full rounded-full"
-      disabled={!canAnswer}
+      disabled={!canAnswer || viewer}
+      title={viewer ? VIEW_ONLY_REASON : undefined}
       freeze={seenNow}
       changed={(f) => changedSince(f, seenNow())}
       onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : post(`${base}/card/answer`, { ...gitAnswerBody(o.answer, f), ...range }))}
       confirmTitle={`'${o.label}'(으)로 접수할까요?`}
-      confirm={CONFIRM[o.answer] ?? `'${o.label}'(으)로 접수합니다. 적용해야 효력이 생깁니다.`}
+      confirm={CONFIRM[o.answer] ?? `'${o.label}'(으)로 접수해요. 적용해야 효력이 생겨요.`}
       confirmLabel={`${o.label}(으)로 접수`}
       danger={o.answer === "reject"}
-      ok="접수했어요 — 적용해야 효력이 생겨요"
+      ok={() => receiptToast(o.label)}
       after={refresh}
     >
       {o.label}
@@ -194,6 +197,8 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
               {needIssue(st) && (
                 <ActionButton
                   className="rounded-full px-5"
+                  disabled={viewer}
+                  title={viewer ? VIEW_ONLY_REASON : undefined}
                   onAct={() => post<{ kind: string; version: number }>(`${base}/card/issue`, { renew: latest !== undefined, ...range })}
                   ok={(r) => `카드 v${r.version} ${r.kind === "same" ? "(같은 근거 — 그대로)" : "발급"}`}
                   after={refresh}
@@ -204,6 +209,8 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
               {applyTarget !== null && (
                 <ActionButton
                   className="rounded-full px-6"
+                  disabled={viewer}
+                  title={viewer ? VIEW_ONLY_REASON : undefined}
                   freeze={() => gitApplyTargetOf(c.cardId, latest)}
                   changed={(f) => changedSince(f, gitApplyTargetOf(c.cardId, latest))}
                   onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : post<{ already: boolean }>(`${base}/card/apply`, { ...gitApplyBody(f), ...range }))}
@@ -211,7 +218,7 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
                   confirm={gitApplyText(applyTarget)}
                   confirmLabel="적용"
                   danger={applyTarget.answer === "reject"}
-                  ok={(r) => (r.already ? "이미 적용돼 있었어요" : "적용했어요 — 이제 효력이 있어요")}
+                  ok={(r) => applyToast(applyTarget.answer, chosenLabel({ options: v.options, answer: applyTarget.answer }), r.already)}
                   after={refresh}
                 >
                   적용
@@ -337,6 +344,7 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
             </p>
           </div>
 
+          {viewer && optionsVisible(latest) && <p className="text-xs text-muted-foreground">{VIEW_ONLY_REASON}</p>}
           {optionsVisible(latest) && (
             <div className="grid gap-3 sm:grid-cols-3">
               {v.options.map((o) => (
@@ -400,7 +408,7 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
                         {label}
                       </a>
                     )}
-                    <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{o.answer ? `답: ${ANSWER[o.answer] ?? o.answer} — 이 변경에는 효력 없음` : "답 없음"}</span>
+                    <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={o.answer ? `답: ${ANSWER[o.answer] ?? o.answer} — 이 변경에는 효력 없음` : "답 없음"}>{o.answer ? `답: ${ANSWER[o.answer] ?? o.answer} — 이 변경에는 효력 없음` : "답 없음"}</span>
                     <IdChip id={o.head} max="6rem" />
                   </li>
                 );

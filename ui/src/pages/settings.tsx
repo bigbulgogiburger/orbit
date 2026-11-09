@@ -57,10 +57,10 @@ export function SettingsPage() {
                 <PersonAvatar name={p.name} size={36} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
-                    <b className="truncate text-sm">{p.name}</b>
+                    <b className="truncate text-sm" title={p.name}>{p.name}</b>
                     {p.id === session.person.id && <Tone tone="brand">나</Tone>}
                   </div>
-                  <p className="truncate text-xs text-muted-foreground">{PERSON_ROLE[p.role] ?? p.role}</p>
+                  <p className="truncate text-xs text-muted-foreground" title={PERSON_ROLE[p.role] ?? p.role}>{PERSON_ROLE[p.role] ?? p.role}</p>
                 </div>
                 <When iso={p.createdAt} className="text-xs" />
               </li>

@@ -11,7 +11,7 @@ import { getWork } from "../../org/work.ts";
 import { route } from "../router.ts";
 
 function mustApprove(app: App, person: Person, projectId: string | null): void {
-  if (!canApprove(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 은 이 프로젝트의 결정 권한이 없다`);
+  if (!canApprove(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 프로젝트의 결정 권한이 없어요`);
 }
 
 const ROOT = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;

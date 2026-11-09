@@ -18,22 +18,22 @@ import { type Ctx, route } from "../router.ts";
 type App = Ctx["app"];
 
 function mustManage(app: App, person: Person, projectId: string): void {
-  if (!canManageProject(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 은 이 프로젝트의 트래커 설정 권한이 없다(프로젝트 owner 만)`);
+  if (!canManageProject(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 프로젝트의 트래커 설정 권한이 없어요(프로젝트 owner 만 할 수 있어요)`);
 }
 
 function mustOwnerForToken(person: Person, tokenEnv: unknown): void {
   if (tokenEnv === undefined || tokenEnv === null || tokenEnv === "") return;
-  if (person.role !== "owner") throw new OrbitError("FORBIDDEN", `${person.name} 은 토큰 환경변수를 정할 수 없다 — 데몬 환경의 비밀이라 전체 owner 만`);
+  if (person.role !== "owner") throw new OrbitError("FORBIDDEN", `${person.name} 님은 토큰 환경변수를 정할 수 없어요 — 데몬 환경의 비밀이라 전체 owner 만 할 수 있어요`);
 }
 
 /** 토큰이 걸린(또는 걸릴) 트래커의 평문 http 를 켜는 것은 전체 owner 만. */
 function mustOwnerForPlainToken(person: Person, turningOn: boolean, tokenEnv: unknown): void {
   if (!turningOn || tokenEnv === undefined || tokenEnv === null || tokenEnv === "") return;
-  if (person.role !== "owner") throw new OrbitError("FORBIDDEN", `${person.name} 은 토큰이 걸린 트래커의 평문 http 를 켤 수 없다 — 그 토큰이 암호화 없이 나가니 전체 owner 만`);
+  if (person.role !== "owner") throw new OrbitError("FORBIDDEN", `${person.name} 님은 토큰이 걸린 트래커의 평문 http 를 켤 수 없어요 — 그 토큰이 암호화 없이 나가니 전체 owner 만 할 수 있어요`);
 }
 
 function mustApprove(app: App, person: Person, projectId: string): void {
-  if (!canApprove(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 은 이 프로젝트의 결정 권한이 없다`);
+  if (!canApprove(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 프로젝트의 결정 권한이 없어요`);
 }
 
 route("GET", "/api/trackers", async ({ app, query }) => {

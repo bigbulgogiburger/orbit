@@ -8,7 +8,7 @@ import { useDir } from "@/hooks/use-directory";
 import { api, del, enc, post } from "@/lib/api";
 import { deployErrorText } from "@/lib/deploy-text";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
-import type { Approval, DeployTarget, Deployment } from "@/lib/types";
+import type { Approval, DeployTarget, Deployment, ProjectMember } from "@/lib/types";
 const states: Record<string,string> = {reserved:"요청 준비",queued:"대기",running:"실행 중",succeeded:"Jenkins 빌드 성공 · 앱 검증 대기",failed:"실패",aborted:"중단",unknown:"모름 · 재전송하지 않음",held:"보류"};
 function SecretInput({ target, field, reload }: {target:DeployTarget;field:"token"|"username";reload:()=>void}) {
  const id=useId(),[value,setValue]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
@@ -77,14 +77,21 @@ export function DeploymentStatus({d,reload}:{d:Deployment;reload:()=>void}) {
   </div>:null}
  </div>;
 }
+/** 배포 읽기는 전체 owner 이거나 그 프로젝트 구성원만 된다 — 아니면 부르지 않는다(403 콘솔 오류 없음). 권한은 서버가 정한다. */
+function useDeployReadable(projectId:string|null|undefined):boolean {
+ const session=useStore(sessionStore),owner=session?.person.role==="owner";
+ const detail=useApi<{members:ProjectMember[]}>(!owner&&projectId?"/api/projects/"+enc(projectId):null);
+ return owner||detail.data?.members.some(m=>m.personId===session?.person.id)===true;
+}
 export function DeployPanel({projectId,root,settings=false}:{projectId:string;root?:string;settings?:boolean}) {
- const q=useApi<{targets:DeployTarget[];canApprove:boolean;canConfigure:boolean}>("/api/deploy/targets?projectId="+enc(projectId));
- const d=useApi<{deployments:Deployment[]}>("/api/deploy/deployments?projectId="+enc(projectId));
+ const readable=useDeployReadable(projectId);
+ const q=useApi<{targets:DeployTarget[];canApprove:boolean;canConfigure:boolean}>(readable?"/api/deploy/targets?projectId="+enc(projectId):null);
+ const d=useApi<{deployments:Deployment[]}>(readable?"/api/deploy/deployments?projectId="+enc(projectId):null);
  const reload=()=>{q.reload();d.reload();bumpChange();};
  if(q.error)return <Notice tone="warn">배포: {q.error.message}</Notice>;
  if(!q.data)return null;
  return <Section title={settings?"배포 대상":"배포"}><div className="space-y-4">
-  <p className="text-sm text-muted-foreground">사람이 적용한 카드로 Jenkins에 한 번만 요청해요. 실제 Jenkins 측정은 실측 대기예요.</p>
+  <p className="text-sm text-muted-foreground">사람이 적용한 카드로 Jenkins에 한 번만 요청해요.</p>
   {settings&&q.data.canConfigure&&<><Notice tone="info">연결 저장 → 사용자 이름·토큰 입력 → 대상 확인 순서예요. config.xml 읽기에 Jenkins ExtendedRead 권한이 필요해요.</Notice><TargetEditor projectId={projectId} reload={reload}/></>}
   {settings&&q.data.targets.map(t=><div key={t.id} className="space-y-3 rounded-xl border p-4"><div className="flex flex-wrap gap-2"><b>{t.name}</b><Tone tone={t.enabled?"ok":"warn"}>{t.enabled?"확인됨":"설정 확인 필요"}</Tone></div><p className="break-all text-xs">{t.endpoint} · {t.job} · {t.transport.kind}</p>
    {t.transportIdentityChanged&&<Notice tone="warn">운반 정체가 바뀌어 조정할 수 없어요. {t.settingsLocked?"전체 owner가 결과 모름으로 확인하고 잠금을 풀어 주세요.":"연결 설정을 저장한 뒤 대상을 다시 확인해 주세요."}</Notice>}
@@ -96,7 +103,8 @@ export function DeployPanel({projectId,root,settings=false}:{projectId:string;ro
  </div></Section>;
 }
 export function DeployApproval({a}:{a:Approval}) {
- const q=useApi<{deployments:Deployment[]}>(a.projectId?"/api/deploy/deployments?projectId="+enc(a.projectId):null);
+ const readable=useDeployReadable(a.projectId);
+ const q=useApi<{deployments:Deployment[]}>(readable&&a.projectId?"/api/deploy/deployments?projectId="+enc(a.projectId):null);
  const d=q.data?.deployments.find(d=>d.approvalId===a.id);
- return <div className="mt-4 space-y-3">{d?<DeploymentStatus d={d} reload={q.reload}/>:a.status==="applied"&&a.answer==="approve"?<ActionButton freeze={()=>({id:a.id,version:a.version,viewHash:a.viewHash})} changed={f=>f===null||f.id!==a.id||f.version!==a.version||f.viewHash!==a.viewHash} onAct={f=>f?post("/api/deploy/cards/"+enc(f.id)+"/apply",{version:f.version,seenViewHash:f.viewHash}):Promise.reject(new Error("카드를 다시 읽어 주세요"))} after={q.reload} confirm="승인 내용을 다시 확인하고 배포 요청을 한 번 보냅니다.">승인한 배포 요청</ActionButton>:null}<p className="text-xs text-muted-foreground">실측 대기 · 머지 승인과 배포 승인은 별개예요.</p></div>;
+ return <div className="mt-4 space-y-3">{d?<DeploymentStatus d={d} reload={q.reload}/>:a.status==="applied"&&a.answer==="approve"?<ActionButton freeze={()=>({id:a.id,version:a.version,viewHash:a.viewHash})} changed={f=>f===null||f.id!==a.id||f.version!==a.version||f.viewHash!==a.viewHash} onAct={f=>f?post("/api/deploy/cards/"+enc(f.id)+"/apply",{version:f.version,seenViewHash:f.viewHash}):Promise.reject(new Error("카드를 다시 읽어 주세요"))} after={q.reload} confirm="승인 내용을 다시 확인하고 배포 요청을 한 번 보내요.">승인한 배포 요청</ActionButton>:null}<p className="text-xs text-muted-foreground">머지 승인과 배포 승인은 별개예요.</p></div>;
 }

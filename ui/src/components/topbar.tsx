@@ -128,7 +128,7 @@ export function Topbar({ title }: { title: string }) {
     <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b border-border/60 bg-background/70 px-3 backdrop-blur-xl sm:px-4 md:rounded-t-[inherit]">
       <SidebarTrigger className="rounded-full" aria-label="메뉴 열고 닫기" />
       <div className="mx-1 hidden h-5 w-px bg-border sm:block" aria-hidden="true" />
-      <div className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</div>
+      <div className="min-w-0 flex-1 truncate text-sm font-semibold" title={title}>{title}</div>
       <button
         type="button"
         onClick={() => paletteStore.set(true)}

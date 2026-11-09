@@ -302,8 +302,8 @@ export function receiveApproval(app: App, i: ReceiveInput): Approval {
     if ((i.identityVerified || i.seenViewHash !== null) && a.viewHash !== i.seenViewHash) throw new OrbitError("CONFLICT", "본 화면이 발급 화면과 다르다 — 새로 읽고 답하세요");
     if (!a.options.some((o) => o.answer === i.answer)) throw new OrbitError("BAD_INPUT", `선택지에 없는 답: ${i.answer}`);
     const person = getPerson(app, i.personId);
-    if (!canApprove(app, person.id, a.projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 은 이 결정을 할 수 있는 사람이 아니다`);
-    if (!mayManage(app, KINDS.get(a.kind), person.id, a.projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 은 이 카드에 답할 수 없다 — 설정을 바꾸는 카드라 프로젝트 owner(프로젝트가 없으면 전체 owner)만`);
+    if (!canApprove(app, person.id, a.projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 결정을 할 수 있는 사람이 아니에요`);
+    if (!mayManage(app, KINDS.get(a.kind), person.id, a.projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 카드에 답할 수 없어요 — 설정을 바꾸는 카드라 프로젝트 owner(프로젝트가 없으면 전체 owner)만 답할 수 있어요`);
     const blocked = KINDS.get(a.kind)?.answerBlock?.(app, a, person.id, i.answer) ?? null;
     if (blocked !== null) throw new OrbitError("FORBIDDEN", `${person.name}: ${blocked}`);
     const n = run(
@@ -372,6 +372,25 @@ function answererRevoked(app: App, a: Approval): string | null {
 function mayManage(app: App, kind: ApprovalKind | undefined, personId: string, projectId: string | null): boolean {
   if (kind?.answerBy !== "manage") return true;
   return projectId === null ? getPerson(app, personId).role === "owner" : canManageProject(app, personId, projectId);
+}
+
+/** 이 사람이 이 카드에 답할 수 있는가 — 화면 단추를 살릴지 정하는 값일 뿐이고, 권한은 receiveApproval 이 다시 본다. 선택지가 모두 막혀 있으면 거짓. */
+export function canAnswerApproval(app: App, personId: string, a: Approval): boolean {
+  if (getPerson(app, personId).role === "viewer") return false;
+  const kind = KINDS.get(a.kind);
+  if (!canApprove(app, personId, a.projectId) || !mayManage(app, kind, personId, a.projectId)) return false;
+  return kind?.answerBlock === undefined || a.options.some((o) => kind.answerBlock?.(app, a, personId, o.answer) === null);
+}
+
+/** 이 사람에게 막힌 선택지와 이유 — 자기 공수 승인처럼 선택지마다 다를 때 화면이 그 단추만 막게 한다. 권한은 receiveApproval 이 다시 본다. */
+export function blockedAnswers(app: App, personId: string, a: Approval): Record<string, string> {
+  const block = KINDS.get(a.kind)?.answerBlock;
+  const out: Record<string, string> = {};
+  for (const o of a.options) {
+    const why = block?.(app, a, personId, o.answer) ?? null;
+    if (why !== null) out[o.answer] = why;
+  }
+  return out;
 }
 
 /** 같은 대상의 가장 최근 "적용된 승인"이 있는가(효력은 적용된 답만). */

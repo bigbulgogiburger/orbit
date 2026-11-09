@@ -8,13 +8,13 @@ import { route } from "../router.ts";
 
 /** 한도 올리기 카드 요청은 그 범위의 결정 권한(전체 owner·approver, 프로젝트 owner·approver)이 있는 사람이 한다 — 효력은 카드 적용 뒤. */
 function mustDecide(app: App, person: Person, projectId: string | null): void {
-  if (!canApprove(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 은 이 예산을 바꿀 결정 권한이 없다`);
+  if (!canApprove(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 예산을 바꿀 결정 권한이 없어요`);
 }
 
 /** 예산 정책(한도) 만들기·고치기·지우기는 실행을 여는 설정이라 그 프로젝트 owner 만, 프로젝트에 묶이지 않은 범위는 전체 owner 만(2026-10-14 권한 규칙). */
 function mustManage(app: App, person: Person, projectId: string | null): void {
   const ok = projectId === null ? person.role === "owner" : canManageProject(app, person.id, projectId);
-  if (!ok) throw new OrbitError("FORBIDDEN", `${person.name} 은 이 예산 정책을 바꿀 권한이 없다`);
+  if (!ok) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 예산 정책을 바꿀 권한이 없어요`);
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -23,9 +23,9 @@ const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 /** 기간 끝 — 날짜만 주면 그날을 포함한다(다음 날 0시 UTC 까지). */
 function timeOf(v: string | null, what: string, end: boolean): string | null {
   if (v === null || v === "") return null;
-  if (!DATE.test(v) && !ISO.test(v)) throw new OrbitError("BAD_INPUT", `${what} 는 YYYY-MM-DD 또는 ISO 시각(UTC, Z)이어야 한다`);
+  if (!DATE.test(v) && !ISO.test(v)) throw new OrbitError("BAD_INPUT", `${what}: YYYY-MM-DD 또는 ISO 시각(UTC, Z)으로 적어 주세요`);
   const t = Date.parse(DATE.test(v) ? `${v}T00:00:00.000Z` : v);
-  if (!Number.isFinite(t)) throw new OrbitError("BAD_INPUT", `${what} 를 읽지 못했다`);
+  if (!Number.isFinite(t)) throw new OrbitError("BAD_INPUT", `${what}: 읽지 못했어요`);
   return new Date(DATE.test(v) && end ? t + 86_400_000 : t).toISOString();
 }
 

@@ -117,6 +117,10 @@ export type Approval = {
   answeredAt: string | null;
   appliedAt: string | null;
   applyResult: string | null;
+  /** 서버가 계산한 '이 사람이 이 카드에 답할 수 있는가'. 없으면 비활성(fail-closed). */
+  canAnswer?: boolean;
+  /** 이 사람에게 막힌 선택지 → 이유. 서버가 낸 값이고 권한은 서버가 다시 본다. */
+  blockedAnswers?: Record<string, string>;
   expiresAt: string | null;
   expiredReason: string | null;
   createdBy: string;

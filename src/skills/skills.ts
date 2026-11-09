@@ -79,7 +79,7 @@ const scopeKeyOf = (scope: SkillScope, projectId: string | null): string => (sco
 
 const skillsRoot = (app: App): string => checkedPath(app.home, join(app.home, "skills"));
 export const proposedPath = (app: App, id: string): string => {
-  if (!isId(id)) throw new OrbitError("BAD_INPUT", "스킬 id 모양이 아니다");
+  if (!isId(id)) throw new OrbitError("BAD_INPUT", "스킬 주소가 올바르지 않아요");
   return checkedPath(skillsRoot(app), join(skillsRoot(app), "_proposed", id));
 };
 const legacyProposedPath = (app: App, id: string): string => `${proposedPath(app, id)}.md`;
@@ -88,7 +88,7 @@ export function activePath(app: App, s: Pick<Skill, "scope" | "projectId" | "nam
   if (s.scope !== "global" && s.scope !== "project") throw new OrbitError("BAD_INPUT", "스킬 범위 모양이 아니다");
   if (!Number.isSafeInteger(s.version) || s.version < 1) throw new OrbitError("BAD_INPUT", "스킬 판 모양이 아니다");
   const scopeDir = s.scope === "global" ? ["global"] : ["project", String(s.projectId)];
-  if (s.scope === "project" && !isId(s.projectId)) throw new OrbitError("BAD_INPUT", "프로젝트 id 모양이 아니다");
+  if (s.scope === "project" && !isId(s.projectId)) throw new OrbitError("BAD_INPUT", "프로젝트 주소가 올바르지 않아요");
   return checkedPath(skillsRoot(app), join(skillsRoot(app), ...scopeDir, s.name, String(s.version), "SKILL.md"));
 }
 

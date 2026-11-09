@@ -24,6 +24,7 @@ function showLogin() {
 
 function connect() {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let sessionCheck: ReturnType<typeof setTimeout> | undefined;
   es = new EventSource("/api/events");
   es.addEventListener("open", () => liveStore.set("on"));
   es.addEventListener("change", () => {
@@ -31,7 +32,15 @@ function connect() {
     clearTimeout(timer);
     timer = setTimeout(bumpChange, 250);
   });
-  es.addEventListener("error", () => liveStore.set("off"));
+  es.addEventListener("error", () => {
+    liveStore.set("off");
+    // 세션이 끝났으면 '다시 연결 중'에 멈추지 않게 5초 뒤 한 번 확인한다. 401 은 api.ts 가 showLogin 으로 보내고, 데몬이 꺼진 네트워크 오류는 그대로 둔다.
+    if (sessionCheck !== undefined) return;
+    sessionCheck = setTimeout(() => {
+      sessionCheck = undefined;
+      if (es !== null) void get<Session>("/api/session").catch(() => {});
+    }, 5000);
+  });
 }
 
 async function start() {

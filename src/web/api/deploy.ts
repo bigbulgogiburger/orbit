@@ -1,10 +1,11 @@
 import { type Ctx, route } from "../router.ts";
 import { one, tx } from "../../core/db.ts";
 import { trackBackground } from "../../core/drain.ts";
+import { audit } from "../../core/audit.ts";
 import { OrbitError, intIn, text } from "../../core/errors.ts";
 import { getPerson } from "../../org/projects.ts";
 import { canApprove } from "../../org/projects.ts";
-import { createTarget, getTarget, targets, saveTarget, parseSpec, owner, only, deployments, deployment, fail, settingsLocked, transportIdentityChanged } from "../../deploy/store.ts";
+import { assertTunnelSource, createTarget, getTarget, targets, saveTarget, parseSpec, owner, only, deployments, deployment, fail, settingsLocked, transportIdentityChanged } from "../../deploy/store.ts";
 import { setSecret, clearSecret, presence } from "../../deploy/credentials.ts";
 import { approve } from "../../deploy/card.ts";
 import { execute, requestCard, verifyTarget, reconcile, releaseUnknown } from "../../deploy/operations.ts";
@@ -35,9 +36,12 @@ route("PATCH","/api/deploy/targets/:id",c=>{
       const {version:_version,...input}=c.body;
       if(input.projectId!==undefined&&input.projectId!==t.projectId)throw new OrbitError("BAD_INPUT","대상의 프로젝트는 바꿀 수 없어요");
       Object.assign(t,parseSpec({...spec,...input}));t.configHash=null;t.enabled=false;
+      if(!settingsLocked(c.app,t.id))assertTunnelSource(c.app,t); // 잠긴 대상은 saveTarget 이 설정 변경을 거절한다
       if(!settingsLocked(c.app,t.id))delete t.transportIdentity;
     }
-    t.version++;saveTarget(c.app,t);return t;
+    t.version++;saveTarget(c.app,t);
+    audit(c.app,c.actor,"deploy.target.update",t.id,{version:t.version,fields:Object.keys(c.body).filter(k=>k!=="version")}); // 필드 이름만 — 값은 넣지 않는다(D-003)
+    return t;
   });
 });
 route("POST","/api/deploy/targets/:id/verify",c=>{

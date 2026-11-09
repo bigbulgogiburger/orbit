@@ -253,7 +253,7 @@ export const hermesAdapter: BrainAdapter = {
     const childEnv = brainEnv(env, p);
     const cli = p.cli ?? "hermes";
     const path = which(cli, childEnv);
-    if (path === null) return { status: "fail", checks: [{ code: "NOT_INSTALLED", level: "error", message: `${cli} 를 PATH 에서 찾지 못했다 (Hermes Agent 를 설치하세요 — Python 3.10+)` }], version: null, at };
+    if (path === null) return { status: "fail", checks: [{ code: "NOT_INSTALLED", level: "error", message: `PATH 에서 ${cli} 실행 파일을 찾지 못했어요 (Hermes Agent 를 설치하세요 — Python 3.10+)` }], version: null, at };
     const version = await versionOfAsync(cli, childEnv, (s) => maskSecrets(s, secrets));
     const checks: BrainProbe["checks"] = [
       { code: "INSTALLED", level: "info", message: `${cli} 설치됨: ${path}${version === null ? "" : ` (${version})`}` },

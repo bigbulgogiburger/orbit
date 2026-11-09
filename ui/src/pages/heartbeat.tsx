@@ -11,6 +11,7 @@ import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { api, enc, post } from "@/lib/api";
 import { RUN_KIND, type StateMeta, type ToneName } from "@/lib/labels";
+import { VIEW_ONLY_REASON } from "@/lib/labels";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { Run } from "@/lib/types";
 
@@ -94,6 +95,7 @@ export function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () =
   // 풀기는 이 PC 전체의 자동 실행을 다시 켜는 일이라 owner 만(서버도 403) — 다른 사람에게는 버튼 대신 안내만.
   const session = useStore(sessionStore);
   const canRelease = session !== null && session.person.role === "owner";
+  const canStop = session !== null && session.person.role !== "viewer";
   if (estop.on)
     return (
       <section className="surface flex flex-col gap-4 bg-bad-soft/60 p-5 ring-2 ring-bad/40 sm:flex-row sm:items-center" aria-live="polite">
@@ -143,6 +145,8 @@ export function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () =
         onAct={(r: string) => post("/api/heartbeat/estop", { on: true, reason: r === "" ? undefined : r })}
         freeze={() => reason.trim()}
         changed={() => estop.on}
+        disabled={!canStop}
+        title={canStop ? undefined : VIEW_ONLY_REASON}
         confirmTitle="모두 멈출까요?"
         confirm="새 자동 실행(검사·위임·정기 점검)과 사람이 시작한 위임을 시작하지 않아요. 이미 도는 위임은 후보 검사 전에 멈추고, 그 밖에 이미 도는 실행은 끝까지 가요."
         confirmLabel="모두 멈춤"
@@ -169,7 +173,7 @@ function ControlRow({ c, onChanged }: { c: Control; onChanged: () => void }) {
   return (
     <li className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl px-3 py-3 transition-colors hover:bg-muted/50">
       <div className="min-w-0 basis-full sm:basis-48">
-        <a href={`#/projects/${enc(c.id)}`} className="block truncate text-sm font-semibold hover:underline">
+        <a href={`#/projects/${enc(c.id)}`} className="block truncate text-sm font-semibold hover:underline" title={c.name}>
           {c.name}
         </a>
         <span className="block truncate text-xs text-muted-foreground">
@@ -231,8 +235,8 @@ function WakeRow({ w }: { w: Wake }) {
         {detail && <div className="truncate text-xs text-muted-foreground" title={detail}>{detail}</div>}
         {w.outcome && w.status === "done" && <div className="text-xs text-muted-foreground">결과: {w.outcome}</div>}
       </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        {w.projectId && <span className="max-w-36 truncate">{dir.projectOf(w.projectId)?.name ?? ""}</span>}
+      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        {w.projectId && <span className="max-w-36 truncate" title={dir.projectOf(w.projectId)?.name ?? ""}>{dir.projectOf(w.projectId)?.name ?? ""}</span>}
         {w.agentId && <AgentChip id={w.agentId} size={18} className="text-xs" />}
         {w.runId && <IdChip id={w.runId} max="6rem" className="h-5" />}
         <When iso={w.at} />
@@ -252,7 +256,7 @@ function RoutineRow({ r, onChanged }: { r: Routine; onChanged: () => void }) {
           <span className="font-semibold">{KIND[r.kind] ?? r.kind}</span>
           {r.command && <code className="rounded bg-muted px-1.5 font-mono text-xs">{r.command}</code>}
           <code className="font-mono text-xs text-muted-foreground">{r.schedule}</code>
-          <span className="truncate text-xs text-muted-foreground">{dir.projectOf(r.projectId)?.name ?? ""}</span>
+          <span className="truncate text-xs text-muted-foreground" title={dir.projectOf(r.projectId)?.name ?? ""}>{dir.projectOf(r.projectId)?.name ?? ""}</span>
         </div>
         {res && (
           <div className={res.problems.length > 0 ? "truncate text-xs text-warn" : "truncate text-xs text-muted-foreground"} title={res.problems.join("\n")}>
@@ -351,6 +355,8 @@ function AddRoutine({ onChanged }: { onChanged: () => void }) {
 }
 
 export function HeartbeatPage() {
+  const session = useStore(sessionStore);
+  const viewer = session === null || session.person.role === "viewer";
   const q = useApi<Overview>("/api/heartbeat");
   const rq = useApi<{ routines: Routine[] }>("/api/routines");
   const [adding, setAdding] = useState(false);
@@ -393,7 +399,7 @@ export function HeartbeatPage() {
           </>
         }
         actions={
-          <ActionButton onAct={() => post("/api/heartbeat/tick", {})} ok="한 바퀴 돌렸어요" after={refresh} size="sm" variant="outline" className="rounded-full" disabled={o.tick.running}>
+          <ActionButton onAct={() => post("/api/heartbeat/tick", {})} ok="한 바퀴 돌렸어요" after={refresh} size="sm" variant="outline" className="rounded-full" disabled={o.tick.running || viewer} title={viewer ? VIEW_ONLY_REASON : undefined}>
             <RefreshCw /> 지금 한 바퀴
           </ActionButton>
         }

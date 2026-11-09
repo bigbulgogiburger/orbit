@@ -46,7 +46,7 @@ async function checkToolWork(app: App, tool: ExecTool, docker: Pick<DockerConfig
   const r = await runArgv(tool, args, { cwd: tmpdir(), env, timeoutSec: DOCTOR_TIMEOUT_SEC, maxBytes: 64 * 1024 });
   const text = maskedOutput(r, values);
   const no = (reason: string): ToolDoctor => ({ tool, ok: false, version: null, reason: mask(reason), at: at() });
-  if (!r.started) return no(`설치 안 됨 — ${tool} 를 PATH 에서 찾지 못했다`);
+  if (!r.started) return no(`설치 안 됨 — PATH 에서 ${tool} 실행 파일을 찾지 못했어요`);
   if (r.timedOut) return no(`${DOCTOR_TIMEOUT_SEC}초 안에 답이 없다`);
   if (tool === "docker") {
     const v = firstLine(text.stdout, values);

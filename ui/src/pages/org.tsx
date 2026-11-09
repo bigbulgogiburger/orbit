@@ -23,10 +23,10 @@ function NodeCard({ n }: { n: OrgNode }) {
       <Mascot look={n.look} seed={n.id} mood={mood} size={48} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <b className="truncate">{n.name}</b>
+          <b className="truncate" title={n.name}>{n.name}</b>
           <Tone tone={n.role === "lead" ? "brand" : "muted"}>{ROLE[n.role] ?? n.role}</Tone>
         </div>
-        <p className="truncate text-xs text-muted-foreground">
+        <p className="truncate text-xs text-muted-foreground" title={`${n.title ? `${n.title} · ` : ""}${project ? project.name : "전사"} · 두뇌 ${n.brain}`}>
           {n.title ? `${n.title} · ` : ""}
           {project ? project.name : "전사"} · 두뇌 {n.brain}
         </p>
@@ -150,7 +150,7 @@ export function AgentPage({ id }: { id: string }) {
                 className="rounded-full text-bad hover:text-bad"
                 onAct={() => post(`/api/agents/${enc(a.id)}/status`, { status: "retired" })}
                 confirmTitle="은퇴시킬까요?"
-                confirm={`${a.name} 을 은퇴시킵니다.`}
+                confirm={`${a.name} 을 은퇴시켜요.`}
                 confirmLabel="은퇴"
                 danger
                 after={refresh}
@@ -268,7 +268,7 @@ function AgentBrainEditor({ agent, reviewBrainKnown, refresh }: { agent: Agent; 
                 ? "리뷰 프로필 목록을 읽지 못해 지금은 AI 리뷰 두뇌를 바꿀 수 없어요."
                 : review === ""
                   ? "안 고르면 AI 리뷰 없이 돌아요 — 머지는 사람 검토 기록이 있어야 열려요."
-                  : "위임한 변경은 이 두뇌가 고정 diff 를 읽기만 해요. 지적 없음은 승인이 아니에요."}
+                  : "위임한 변경은 이 두뇌가 고정 diff 를 읽기만 해요."}
             </p>
           </div>
           <ActionButton

@@ -70,6 +70,7 @@ const POLICY_STATE: Record<string, StateMeta> = {
   "unknown-usage": { sym: "?", text: "사용량 모름 — 창 끝까지 못 셈", tone: "bad" },
   unsettled: { sym: "◇", text: "미정산 run — 막힘", tone: "warn" },
 };
+const COST_SYM: Record<string, string> = { reported: "✓", estimated: "≈", unpriced: "?", subscription: "↻", none: "—" };
 const COST_TONE: Record<string, ToneName> = { reported: "ok", estimated: "info", unpriced: "warn", subscription: "brand", none: "muted" };
 const INCIDENT_STATE: Record<string, StateMeta> = {
   hard: { sym: "■", text: "hard", tone: "bad" },
@@ -93,7 +94,7 @@ function ScopeLabel({ p }: { p: Pick<Policy, "scope" | "scopeId" | "scopeName"> 
       <Tone tone="muted" className="h-5 px-2 text-[11px]">
         {SCOPE[p.scope]}
       </Tone>
-      <span className="truncate">{p.scope === "global" ? "모든 프로젝트" : p.scopeName}</span>
+      <span className="truncate" title={p.scope === "global" ? "모든 프로젝트" : p.scopeName}>{p.scope === "global" ? "모든 프로젝트" : p.scopeName}</span>
     </span>
   );
 }
@@ -130,7 +131,7 @@ function PolicyCard({ p, canEdit, reload }: { p: Policy; canEdit: boolean; reloa
   return (
     <article className="surface flex min-w-0 flex-col gap-3 p-5">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-[1_1_12rem]">
           <ScopeLabel p={p} />
           <p className="mt-1 text-xs text-muted-foreground">
             {METRIC[p.metric]} · {WINDOW[p.window]}(UTC {p.windowKey}){p.hardStop ? "" : " · 알림만"}
@@ -162,10 +163,10 @@ function PolicyCard({ p, canEdit, reload }: { p: Policy; canEdit: boolean; reloa
       )}
       {(p.unpriced > 0 || p.unsettledRuns > 0 || p.unknownUsage > 0 || p.subscription > 0) && (
         <div className="flex flex-wrap gap-1.5 text-xs">
-          {p.unpriced > 0 && <Tone tone="warn">? 가격 모름 {p.unpriced}건</Tone>}
-          {p.unknownUsage > 0 && <Tone tone="warn">? 사용량 모름 {p.unknownUsage}건</Tone>}
-          {p.unsettledRuns > 0 && <Tone tone="info">◇ 정산 전 run {p.unsettledRuns}</Tone>}
-          {p.subscription > 0 && <Tone tone="brand">구독 {p.subscription}건</Tone>}
+          {p.unpriced > 0 && <Tone tone="warn"><span aria-hidden="true">?</span> 가격 모름 {p.unpriced}건</Tone>}
+          {p.unknownUsage > 0 && <Tone tone="warn"><span aria-hidden="true">?</span> 사용량 모름 {p.unknownUsage}건</Tone>}
+          {p.unsettledRuns > 0 && <Tone tone="info"><span aria-hidden="true">◇</span> 정산 전 run {p.unsettledRuns}</Tone>}
+          {p.subscription > 0 && <Tone tone="brand"><span aria-hidden="true">↻</span> 구독 {p.subscription}건</Tone>}
         </div>
       )}
       {hard && (
@@ -404,7 +405,7 @@ function Ledger() {
           {events.map((e) => (
             <li key={e.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/50">
               <Tone tone={COST_TONE[e.status] ?? "muted"} className="h-5 text-[11px]">
-                {COST_STATUS[e.status] ?? e.status}
+                <span aria-hidden="true">{COST_SYM[e.status] ?? "?"}</span> {COST_STATUS[e.status] ?? e.status}
               </Tone>
               <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
                 {e.agentId && <AgentChip id={e.agentId} size={18} className="text-xs font-medium text-foreground" />}
@@ -433,6 +434,7 @@ export function BudgetPage() {
   if (!q.data) return <PageSkeleton />;
   const o = q.data;
   const canEdit = session !== null && session.person.role !== "viewer";
+  const owner = session?.person.role === "owner";
   const stopped = o.policies.filter((p) => p.state === "hard").length;
   return (
     <div className="space-y-6">
@@ -454,7 +456,7 @@ export function BudgetPage() {
           </>
         }
       />
-      {o.unset.global && <UnsetBanner o={o} canEdit={canEdit} reload={q.reload} />}
+      {o.unset.global && <UnsetBanner o={o} canEdit={owner} reload={q.reload} />}
       {o.policies.length === 0 ? (
         <div className="surface">
           <EmptyState title="아직 예산이 없어요 💸" hint="정책이 없으면 위임이 막혀요. 아래에서 한도를 정하거나 무제한을 명시하세요." />
@@ -476,7 +478,7 @@ export function BudgetPage() {
               {o.incidents.map((i) => (
                 <li key={i.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5">
                   <StateBadge k={i.level} table={INCIDENT_STATE} />
-                  <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium" title={i.scopeName}>
                     {i.scopeName}
                     {i.metric && <span className="text-muted-foreground"> · {METRIC[i.metric]}</span>}
                   </span>

@@ -1,7 +1,8 @@
 // 스킬 꾸러미 — SKILL.md + 참고 글·코드·양식. 제안 → 카드 적용 → 활성. 파일은 자료이며 실행하지 않는다.
 // 켜기는 이 화면에 없다 — 승인 카드 화면에서 답·적용한다(적용할 때 기준 판·제안 바이트를 다시 확인).
 import { DraftLauncher, DraftList } from "./skill-draft";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { keepDefaultProject } from "@/lib/project-pick";
 import { ArrowRight, Eye, EyeOff, Power, Sparkles, Undo2, Wand2 } from "lucide-react";
 import { cn } from "cn";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -75,9 +76,9 @@ function SkillBody({ id }: { id: string }) {
           <ul className="space-y-1">
             {q.data.files.map((f) => (
               <li key={f.path} style={{ paddingLeft: `${(f.path.split("/").length - 1) * 8}px` }}>
-                <button type="button" onClick={() => setSelected(f.path)} aria-current={selected === f.path ? "true" : undefined} className={cn("w-full rounded-lg p-2 text-left text-xs break-all hover:bg-muted", selected === f.path && "bg-muted ring-1 ring-border")}>
-                  <span className="font-mono">{f.path}</span>
-                  <span className="ml-1 text-muted-foreground">{f.size}바이트</span>
+                <button type="button" onClick={() => setSelected(f.path)} aria-current={selected === f.path ? "true" : undefined} className={cn("flex w-full min-w-0 items-center gap-1 rounded-lg p-2 text-left text-xs hover:bg-muted", selected === f.path && "bg-muted ring-1 ring-border")}>
+                  <span className="min-w-0 truncate font-mono" title={f.path}>{f.path}</span>
+                  <span className="ml-1 shrink-0 whitespace-nowrap text-muted-foreground">{f.size}바이트</span>
                   {f.role === "code" && <Tone tone="warn" className="ml-1 h-5 px-1 text-[10px]">실행 코드</Tone>}
                 </button>
               </li>
@@ -107,7 +108,7 @@ function SkillRow({ s, readOnly, onChange }: { s: Skill; readOnly: boolean; onCh
           <span aria-hidden="true">{st.sym}</span>
           {st.label}
         </Tone>
-        <span className="min-w-0 truncate font-mono text-sm font-semibold">{s.name}</span>
+        <span className="min-w-0 truncate text-sm font-semibold" title={s.name}>{s.name}</span>
         <span className="tnum text-xs text-muted-foreground">v{s.version}</span>
         <Tone tone={s.scope === "global" ? "brand" : "muted"} className="h-5 px-2 text-[11px]">
           {s.scope === "global" ? "전체" : (project?.name ?? "프로젝트")}
@@ -152,7 +153,7 @@ function SkillRow({ s, readOnly, onChange }: { s: Skill; readOnly: boolean; onCh
             changed={(f) => f.status !== s.status}
             onAct={(f) => post(`/api/skills/${enc(f.id)}/retire`, { status: f.status })}
             confirmTitle={s.status === "active" ? "이 스킬을 끌까요?" : "이 제안을 거둘까요?"}
-            confirm={s.status === "active" ? `${s.name} v${s.version} 을 끕니다. 다음 두뇌 지시부터 붙지 않아요. 나중에 '되돌리기'로 다시 제안할 수 있어요.` : `${s.name} v${s.version} 제안을 거둡니다. 열린 카드는 적용할 때 낡음으로 만료돼요.`}
+            confirm={s.status === "active" ? `${s.name} v${s.version} 을 꺼요. 다음 두뇌 지시부터 붙지 않아요. 나중에 '되돌리기'로 다시 제안할 수 있어요.` : `${s.name} v${s.version} 제안을 거둬요. 열린 카드는 적용할 때 낡음으로 만료돼요.`}
             confirmLabel={s.status === "active" ? "끄기" : "거두기"}
             danger
             ok={s.status === "active" ? "껐어요" : "거뒀어요"}
@@ -193,7 +194,9 @@ function ProposeForm({ readOnly, isOwner, onDone }: { readOnly: boolean; isOwner
   const dir = useDir();
   const [target, setTarget] = useState("");
   const [text, setText] = useState(TEMPLATE);
-  const projectId = target !== "" && target !== "global" ? target : (dir.projects[0]?.id ?? "");
+  const defaultProject = useRef("");
+  defaultProject.current = keepDefaultProject(defaultProject.current, dir.projects.map((p) => p.id));
+  const projectId = target !== "" && target !== "global" ? target : defaultProject.current;
   const scope = target === "global" ? "global" : "project";
   const size = new TextEncoder().encode(text).length;
   return (

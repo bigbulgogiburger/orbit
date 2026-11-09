@@ -14,7 +14,7 @@ import { route } from "../router.ts";
 
 function mustDecide(app: App, person: Person, scope: "global" | "project", projectId: string | null): void {
   const ok = scope === "global" ? person.role === "owner" : projectId !== null && canApprove(app, person.id, projectId);
-  if (!ok) throw new OrbitError("FORBIDDEN", scope === "global" ? "전체 스킬은 전체 owner 만 다룬다" : `${person.name} 은 이 프로젝트의 스킬을 다룰 권한이 없다`);
+  if (!ok) throw new OrbitError("FORBIDDEN", scope === "global" ? "전체 스킬은 전체 owner 만 다룰 수 있어요" : `${person.name} 님은 이 프로젝트의 스킬을 다룰 권한이 없어요`);
 }
 
 const cardOf = (app: App, s: Skill): Pick<Approval, "id" | "status" | "answer" | "answeredByName" | "expiredReason" | "version"> | null => {

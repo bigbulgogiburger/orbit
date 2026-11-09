@@ -38,17 +38,17 @@ const MAX_VERSION = Number.MAX_SAFE_INTEGER;
 
 /** 고객사·SLA 정책은 이 PC 전체 설정이다 — 전체 owner 만 바꾼다. */
 function mustOwner(person: Person): void {
-  if (person.role !== "owner") throw new OrbitError("FORBIDDEN", `${person.name} 은 고객사·SLA 정책을 바꿀 수 없다 — 이 PC 의 owner 만`);
+  if (person.role !== "owner") throw new OrbitError("FORBIDDEN", `${person.name} 님은 고객사·SLA 정책을 바꿀 수 없어요 — 이 PC 의 owner 만 할 수 있어요`);
 }
 
 /** 프로젝트에 묶인 일(요청·응답·공수·확정 카드)은 그 프로젝트의 결정 권한이 있어야 한다. */
 function mustApprove(app: App, person: Person, projectId: string): void {
-  if (!canApprove(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 은 이 프로젝트의 결정 권한이 없다`);
+  if (!canApprove(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 프로젝트의 결정 권한이 없어요`);
 }
 
 /** 프로젝트 설정(고객사 잇기)·남의 공수 고치기는 그 프로젝트 관리자(전체 owner·프로젝트 owner)만. */
 function mustManage(app: App, person: Person, projectId: string, what: string): void {
-  if (!canManageProject(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 은 ${what} 수 없다 — 프로젝트 owner 만`);
+  if (!canManageProject(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 ${what} 수 없어요 — 프로젝트 owner 만 할 수 있어요`);
 }
 
 const optId = (v: string | null, what: string): string | undefined => (v === null || v === "" ? undefined : idOf(v, what));

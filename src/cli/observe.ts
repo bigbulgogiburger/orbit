@@ -19,7 +19,7 @@ const USAGE = `  orbit observe source add --config <JSON 파일>       공개 �
   orbit observe action list <source-id>
   orbit observe action set <source-id> --name <이름> --kind systemctl-restart|docker-restart --target <이름> (전체 owner)`;
 export async function observeSecretCommand(app: App, op: "set" | "clear", id: string, field: SecretField, personId: string, io: Io, readValue = () => readSecretLine(process.stdin, io.err, { pem: field === "key" })): Promise<number> {
-  if (!isId(id) || !id.startsWith("obs-")) throw new OrbitError("BAD_INPUT", "관측 원천 id 모양이 아니다");
+  if (!isId(id) || !id.startsWith("obs-")) throw new OrbitError("BAD_INPUT", "관측 원천 번호가 올바르지 않아요");
   if (io.env.ORBIT_BRAIN !== undefined || io.env.ORBIT_CHECK !== undefined) throw new OrbitError("FORBIDDEN", "관측 인증은 사람이 직접 입력하세요");
   owner(app, personId);
   if (!fieldsFor(getSource(app, id).connection).includes(field)) throw new OrbitError("BAD_INPUT", "원천의 인증 방식에 맞는 칸을 고르세요");

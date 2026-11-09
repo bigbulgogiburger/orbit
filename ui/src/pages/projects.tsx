@@ -60,7 +60,7 @@ export function ProjectsPage() {
             const waiting = (dir.attention?.items ?? []).filter((i) => i.projectId === p.id).length;
             const work = dir.work.filter((w) => w.projectId === p.id && w.status !== "done" && w.status !== "cancelled").length;
             return (
-              <a key={p.id} href={`#/projects/${enc(p.id)}`} className="surface lift group flex flex-col gap-4 p-5">
+              <a key={p.id} href={`#/projects/${enc(p.id)}`} className="surface lift group flex min-w-0 flex-col gap-4 p-5">
                 <div className="flex items-start gap-3">
                   {lead ? (
                     <Mascot look={lead.look} seed={lead.id} mood={dir.moodOf(lead)} size={48} />
@@ -70,8 +70,8 @@ export function ProjectsPage() {
                     </span>
                   )}
                   <div className="min-w-0 flex-1">
-                    <h2 className="truncate text-base font-bold">{p.name}</h2>
-                    <p className="truncate text-xs text-muted-foreground">{lead ? `${lead.name} · ${MOOD_TEXT[dir.moodOf(lead)]}` : "담당 에이전트 없음"}</p>
+                    <h2 className="truncate text-base font-bold" title={p.name}>{p.name}</h2>
+                    <p className="truncate text-xs text-muted-foreground" title={lead ? `${lead.name} · ${MOOD_TEXT[dir.moodOf(lead)]}` : undefined}>{lead ? `${lead.name} · ${MOOD_TEXT[dir.moodOf(lead)]}` : "담당 에이전트 없음"}</p>
                   </div>
                   <Tone tone="muted">{MODE[p.mode] ?? p.mode}</Tone>
                 </div>
@@ -82,7 +82,7 @@ export function ProjectsPage() {
                     p.repos.map((r) => (
                       <span key={r.rootCommit} className="inline-flex max-w-full items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-xs">
                         <GitBranch className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
-                        <span className="truncate">{r.name}</span>
+                        <span className="truncate" title={r.name}>{r.name}</span>
                       </span>
                     ))
                   )}
@@ -115,7 +115,7 @@ function MemberRow({ projectId, m, canManage, refresh }: { projectId: string; m:
   const base = `/api/projects/${enc(projectId)}/members/${enc(m.personId)}`;
   return (
     <li className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl px-3 py-2">
-      <span className="min-w-0 flex-1 truncate text-sm font-semibold">{m.name}</span>
+      <span className="min-w-0 flex-1 truncate text-sm font-semibold" title={m.name}>{m.name}</span>
       {canManage ? (
         <>
           <select aria-label={`${m.name} 역할`} value={role} onChange={(e) => setRole(e.target.value)} className="rounded-xl border bg-background p-1.5 text-sm">
@@ -239,7 +239,7 @@ export function ProjectPage({ id }: { id: string }) {
         }
       />
 
-      <section className="surface relative overflow-hidden p-5 sm:p-6" aria-labelledby="watch-h">
+      <section className="surface relative min-w-0 overflow-hidden p-5 sm:p-6" aria-labelledby="watch-h">
         <div aria-hidden="true" className="pointer-events-none absolute -top-20 -right-10 size-56 rounded-full bg-[radial-gradient(circle,rgb(124_92_255/0.16),transparent_65%)]" />
         <h2 id="watch-h" className="mb-4 text-xs font-semibold tracking-wide text-muted-foreground">
           누가 지켜보나
@@ -257,7 +257,7 @@ export function ProjectPage({ id }: { id: string }) {
             <Mascot look={lead.look} seed={lead.id} mood={leadMood} size={72} label={`${lead.name} — ${MOOD_TEXT[leadMood]}`} />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <a href={`#/agents/${enc(lead.id)}`} className="text-lg font-bold hover:underline">
+                <a href={`#/agents/${enc(lead.id)}`} title={lead.name} className="min-w-0 max-w-full truncate text-lg font-bold hover:underline">
                   {lead.name}
                 </a>
                 <StateBadge k={lead.holds.length > 0 ? "held" : lead.status} />
@@ -314,7 +314,7 @@ export function ProjectPage({ id }: { id: string }) {
                       <GitBranch className="size-4" aria-hidden="true" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold">{r.name}</span>
+                      <span className="block truncate text-sm font-semibold" title={r.name}>{r.name}</span>
                       <span className="block truncate font-mono text-[11px] text-muted-foreground" title={r.path}>
                         {r.path}
                       </span>
@@ -346,8 +346,8 @@ export function ProjectPage({ id }: { id: string }) {
                   <a href={`#/agents/${enc(a.id)}`} className="flex items-center gap-3 rounded-xl px-3 py-2 transition-colors hover:bg-muted/60">
                     <Mascot look={a.look} seed={a.id} mood={dir.moodOf(a)} size={34} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold">{a.name}</span>
-                      <span className="block truncate text-xs text-muted-foreground">
+                      <span className="block truncate text-sm font-semibold" title={a.name}>{a.name}</span>
+                      <span className="block truncate text-xs text-muted-foreground" title={`${ROLE[a.role] ?? a.role} · 두뇌 ${a.brain}`}>
                         {ROLE[a.role] ?? a.role} · 두뇌 {a.brain}
                       </span>
                     </span>
@@ -370,7 +370,7 @@ export function ProjectPage({ id }: { id: string }) {
               <li key={a.id}>
                 <a href={`#/approvals/${enc(a.id)}`} className="flex items-center gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/60">
                   <StateBadge k={a.status} />
-                  <span className="min-w-0 flex-1 truncate text-sm font-medium">{a.title}</span>
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium" title={a.title}>{a.title}</span>
                   <When iso={a.createdAt} className="text-xs" />
                 </a>
               </li>
@@ -410,7 +410,7 @@ export function ProjectPage({ id }: { id: string }) {
                     {w.priority}
                   </Tone>
                   <StateBadge k={w.status} table={WORK} />
-                  <span className="min-w-0 flex-1 truncate text-sm font-medium">{w.title}</span>
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium" title={w.title}>{w.title}</span>
                   {w.assigneeAgentId && <AgentChip id={w.assigneeAgentId} size={20} className="hidden text-xs md:inline-flex" />}
                   <When iso={w.updatedAt} className="text-xs" />
                 </a>

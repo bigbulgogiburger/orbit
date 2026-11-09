@@ -53,7 +53,7 @@ function ChangeRow({ c, onChange }: { c: HostChange; onChange: () => void }) {
   return (
     <li className="flex flex-col gap-1.5 rounded-lg px-2.5 py-2 ring-1 ring-border/70">
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-        <code className="max-w-full truncate rounded bg-secondary px-1.5 py-0.5 font-mono text-[12px]">{c.display}</code>
+        <code className="max-w-full truncate rounded bg-secondary px-1.5 py-0.5 font-mono text-[12px]" title={c.display}>{c.display}</code>
         <Tone tone={st.tone}>{st.text}</Tone>
         {c.crossRepo === true && <Tone tone="warn">다른 저장소(fork)</Tone>}
         {c.headMoved && <Tone tone="warn">head 바뀜</Tone>}

@@ -11,7 +11,7 @@ import { type Handler, route } from "../router.ts";
 
 /** 이 PC 전체 설정 — 전체 owner 만. */
 const ownerOnly = (h: Handler): Handler => (c) => {
-  if (c.person.role !== "owner") throw new OrbitError("FORBIDDEN", `${c.person.name} 은 창구를 바꿀 수 없다 — 창구는 이 PC 전체 설정이라 전체 owner 만 바꾼다`);
+  if (c.person.role !== "owner") throw new OrbitError("FORBIDDEN", `${c.person.name} 님은 창구를 바꿀 수 없어요 — 창구는 이 PC 전체 설정이라 전체 owner 만 바꿀 수 있어요`);
   return h(c);
 };
 

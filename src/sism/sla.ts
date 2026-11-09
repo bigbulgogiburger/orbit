@@ -12,6 +12,7 @@ import { PRIORITIES } from "../org/schema.ts";
 import { type Priority, type WorkItem, createWork, getWork } from "../org/work.ts";
 import { type SlaClock, type SlaPolicy, findCustomer, getSlaPolicy } from "./customers.ts";
 import { SM_KINDS, ensureSism } from "./schema.ts";
+import { utc } from "./time.ts";
 
 export type SmKind = (typeof SM_KINDS)[number];
 /** 기한 상태: none 기한 없음 · ok 여유 · warn 75% 지남 · breach 넘김(아직 안 끝남) · met 지킴 · missed 늦게 끝남 · closed 취소(판정 안 함). */
@@ -177,7 +178,7 @@ export type RequestInput = { projectId: unknown; kind: unknown; priority: unknow
  * SM 요청 접수 — 일감(kind incident·change·inquiry)을 만들고, 프로젝트의 고객사 SLA 정책으로 기한을 계산한다.
  * 고객사·정책이 없으면 기한 없이 받고 경고를 돌려준다. 계약 기간(UTC 날짜) 밖이면 받되 경고를 남긴다.
  */
-export function submitRequest(app: App, i: RequestInput, actor: string): { item: WorkItem; request: SmRequest; warnings: string[] } {
+export function submitRequest(app: App, i: RequestInput, actor: string): { item: WorkItem; request: SmRequest; warnings: string[]; slaComputed: boolean } {
   ensureSism(app);
   const kind = oneOfValue(i.kind, SM_KINDS, "요청 종류");
   const priority = oneOfValue(i.priority, PRIORITIES, "우선순위");
@@ -189,15 +190,15 @@ export function submitRequest(app: App, i: RequestInput, actor: string): { item:
     const project = getProject(app, idOf(i.projectId, "프로젝트"));
     const warnings: string[] = [];
     const customer = findCustomer(app, project.customerId);
-    if (project.customerId === null) warnings.push("프로젝트에 고객사가 없어 SLA 기한을 계산하지 않았다");
-    else if (customer === null) warnings.push("프로젝트에 이어진 고객사를 찾지 못해 SLA 기한을 계산하지 않았다");
+    if (project.customerId === null) warnings.push("프로젝트에 고객사가 없어 SLA 기한을 계산하지 않았어요");
+    else if (customer === null) warnings.push("프로젝트에 이어진 고객사를 찾지 못해 SLA 기한을 계산하지 않았어요");
     let policy: SlaPolicy | null = null;
-    if (customer !== null && customer.slaPolicyId === null) warnings.push(`${customer.name} 에 SLA 정책이 없어 기한을 계산하지 않았다`);
+    if (customer !== null && customer.slaPolicyId === null) warnings.push(`${customer.name}: SLA 정책이 없어 기한을 계산하지 않았어요`);
     if (customer?.slaPolicyId != null) policy = getSlaPolicy(app, customer.slaPolicyId);
     let contractNote: string | null = null;
     const day = receivedAt.slice(0, 10);
-    if (customer !== null && customer.contractStart !== null && day < customer.contractStart) contractNote = `계약 시작(${customer.contractStart}) 전에 받은 요청이다`;
-    if (customer !== null && customer.contractEnd !== null && day > customer.contractEnd) contractNote = `계약 기간(${customer.contractEnd}까지)이 끝난 뒤 받은 요청이다`;
+    if (customer !== null && customer.contractStart !== null && day < customer.contractStart) contractNote = `계약 시작(${customer.contractStart}) 전에 받은 요청이에요`;
+    if (customer !== null && customer.contractEnd !== null && day > customer.contractEnd) contractNote = `계약 기간(${customer.contractEnd}까지)이 끝난 뒤 받은 요청이에요`;
     if (contractNote !== null) warnings.push(`${contractNote} — 계약을 확인하세요(날짜는 UTC 기준)`);
 
     const target = policy === null ? null : policy.targets[priority];
@@ -219,7 +220,7 @@ export function submitRequest(app: App, i: RequestInput, actor: string): { item:
     if (resolveBy !== null) run(app.db, "INSERT INTO sla_events (work_item_id, kind, target, deadline, warn_at, at) VALUES (?, 'set', 'resolve', ?, ?, ?)", item.id, resolveBy, resolveWarn, receivedAt);
     audit(app, actor, "sism.request", item.id, { projectId: project.id, kind, priority, customerId: customer?.id ?? null, policyId: policy?.id ?? null, contract: contractNote === null ? "ok" : "outside" });
     app.bus.emit("sism", { id: item.id, projectId: project.id });
-    return { item, request: getRequest(app, item.id), warnings };
+    return { item, request: getRequest(app, item.id), warnings, slaComputed: respondBy !== null && resolveBy !== null };
   });
 }
 
@@ -289,7 +290,7 @@ export function slaTick(app: App, now: Date): { warned: number; breached: number
           kind: state === "warn" ? "sla.warn" : "sla.breach",
           severity: state === "warn" ? "warn" : "urgent",
           title: state === "warn" ? `SLA ${what} 기한 임박(75% 지남) — ${w.title.slice(0, 150)}` : `SLA ${what} 기한 넘김 — ${w.title.slice(0, 150)}`,
-          body: `${what} 기한: ${deadline} (UTC)\n우선순위 ${w.priority}`,
+          body: `${what} 기한: ${utc(deadline)} (UTC)\n우선순위 ${w.priority}`,
           ref: `#/work/${w.id}`,
           dedupeKey: `sla:${w.id}:${target}:${state}:${deadline}`,
         });

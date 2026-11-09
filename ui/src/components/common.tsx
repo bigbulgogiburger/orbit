@@ -47,12 +47,12 @@ export function IdChip({ id, className, max = "9rem" }: { id: string | null | un
             void copy();
           }}
           className={cn(
-            "group/id inline-flex h-6 min-w-0 items-center gap-1 rounded-md border border-border/80 bg-muted/60 px-1.5 font-mono text-[11px] leading-none text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground",
+            "group/id inline-flex h-6 max-w-full min-w-0 items-center gap-1 rounded-md border border-border/80 bg-muted/60 px-1.5 font-mono text-[11px] leading-none text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground",
             className,
           )}
           aria-label={`${id} 복사`}
         >
-          <span className="truncate" style={{ maxWidth: max }}>
+          <span className="min-w-0 truncate" style={{ maxWidth: max }}>
             {id}
           </span>
           {copied ? <Check className="size-3 text-ok" /> : <Copy className="size-3 opacity-30 transition-opacity group-hover/id:opacity-80" />}
@@ -140,7 +140,7 @@ export function PageHeader({
               ))}
             </nav>
           )}
-          <h1 className="text-2xl font-bold tracking-tight text-balance sm:text-[28px]">{title}</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-balance break-words sm:text-[28px]">{title}</h1>
           {meta && <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">{meta}</div>}
           {description && <p className="mt-1.5 max-w-2xl text-sm text-pretty text-muted-foreground">{description}</p>}
         </div>
@@ -170,8 +170,8 @@ export function Section({
   return (
     <section className={cn("surface min-w-0", className)} aria-labelledby={id}>
       {(title || action) && (
-        <div className="flex items-start justify-between gap-3 px-5 pt-4 pb-3">
-          <div className="min-w-0">
+        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-5 pt-4 pb-3">
+          <div className="min-w-0 flex-[1_1_14rem]">
             {title && (
               <h2 id={id} className="text-[15px] font-semibold">
                 {title}
@@ -179,7 +179,7 @@ export function Section({
             )}
             {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
           </div>
-          {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
+          {action && <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{action}</div>}
         </div>
       )}
       <div className={cn("px-5 pb-5", !(title || action) && "pt-5", bodyClassName)}>{children}</div>
@@ -449,7 +449,7 @@ export function Actor({ actor, size = 22, className, link = true }: { actor: str
       ) : (
         <Mascot seed="orbit" system size={size + 4} />
       )}
-      <span className="truncate">{a.name}</span>
+      <span className="truncate" title={a.name}>{a.name}</span>
     </>
   );
   const cls = cn("inline-flex min-w-0 items-center gap-1.5 align-middle", className);
@@ -472,7 +472,7 @@ export function AgentChip({ id, size = 24, className, showMood }: { id: string |
   return (
     <a href={`#/agents/${encodeURIComponent(a.id)}`} className={cn("inline-flex min-w-0 items-center gap-1.5 font-medium hover:underline", className)}>
       <Mascot look={a.look} seed={a.id} mood={mood} size={size} />
-      <span className="truncate">{a.name}</span>
+      <span className="truncate" title={a.name}>{a.name}</span>
       {showMood && <span className="text-xs font-normal text-muted-foreground">· {MOOD_TEXT[mood]}</span>}
     </a>
   );

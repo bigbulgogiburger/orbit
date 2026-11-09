@@ -34,10 +34,10 @@ export const MAX_TARGET_MIN = 60 * 24 * 60;
 
 /** "YYYY-MM-DD" 날짜(달력에 있는 날만). */
 export function dateOnly(v: unknown, what: string): string {
-  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new OrbitError("BAD_INPUT", `${what} 는 YYYY-MM-DD 날짜여야 한다`);
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new OrbitError("BAD_INPUT", `${what}: YYYY-MM-DD 날짜로 적어 주세요`);
   const [y, m, d] = v.split("-").map(Number) as [number, number, number];
   const t = new Date(Date.UTC(y, m - 1, d));
-  if (t.getUTCFullYear() !== y || t.getUTCMonth() !== m - 1 || t.getUTCDate() !== d) throw new OrbitError("BAD_INPUT", `${what} 가 달력에 없는 날이다: ${v}`);
+  if (t.getUTCFullYear() !== y || t.getUTCMonth() !== m - 1 || t.getUTCDate() !== d) throw new OrbitError("BAD_INPUT", `${what}: 달력에 없는 날이에요(${v})`);
   return v;
 }
 

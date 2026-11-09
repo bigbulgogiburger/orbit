@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { keepDefaultProject } from "@/lib/project-pick";
 import { ActionButton, EmptyState, ErrorState, Notice, PageHeader, PageSkeleton, Section, Tone } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -26,7 +27,9 @@ export function DraftLauncher({ readOnly, isOwner, targetSkillId }: { readOnly: 
   const brains = useApi<{ brains: Brain[] }>("/api/brains");
   const [brain, setBrain] = useState("");
   const [target, setTarget] = useState("");
-  const project = target || dir.projects[0]?.id || (isOwner ? "global" : "");
+  const defaultProject = useRef("");
+  defaultProject.current = keepDefaultProject(defaultProject.current, dir.projects.map((p) => p.id));
+  const project = target || defaultProject.current || (isOwner ? "global" : "");
   const chosenBrain = brain || brains.data?.brains[0]?.name || "";
   return <div className="space-y-2">
     {!targetSkillId && <NativeSelect aria-label="만들기 범위" value={project} onChange={(e) => setTarget(e.target.value)}>
