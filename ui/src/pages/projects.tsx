@@ -4,13 +4,14 @@ import { Button } from "@/components/ui/button";
 import { ActionButton, AgentChip, EmptyState, ErrorState, IdChip, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
 import { Mascot } from "@/components/mascot";
 import { RunRows } from "@/pages/runs";
+import { useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { MOOD_TEXT, useDir } from "@/hooks/use-directory";
 import { go } from "@/hooks/use-route";
-import { enc, post } from "@/lib/api";
-import { MODE, PRIORITY, ROLE, WORK } from "@/lib/labels";
+import { api, del, enc, post } from "@/lib/api";
+import { MODE, PERSON_ROLE, PRIORITY, ROLE, WORK } from "@/lib/labels";
 import { bumpChange, openCreate } from "@/lib/store";
-import type { Approval, ProjectDetail } from "@/lib/types";
+import type { Approval, Person, ProjectDetail, ProjectMember } from "@/lib/types";
 
 export function ProjectsPage() {
   const dir = useDir();
@@ -104,6 +105,102 @@ export function ProjectsPage() {
         </div>
       )}
     </div>
+  );
+}
+
+const MEMBER_ROLES = ["owner", "approver", "viewer"] as const;
+
+function MemberRow({ projectId, m, canManage, refresh }: { projectId: string; m: ProjectMember; canManage: boolean; refresh: () => void }) {
+  const [role, setRole] = useState<string>(m.role);
+  const base = `/api/projects/${enc(projectId)}/members/${enc(m.personId)}`;
+  return (
+    <li className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl px-3 py-2">
+      <span className="min-w-0 flex-1 truncate text-sm font-semibold">{m.name}</span>
+      {canManage ? (
+        <>
+          <select aria-label={`${m.name} 역할`} value={role} onChange={(e) => setRole(e.target.value)} className="rounded-xl border bg-background p-1.5 text-sm">
+            {MEMBER_ROLES.map((r) => (
+              <option key={r} value={r}>
+                {PERSON_ROLE[r]}
+              </option>
+            ))}
+          </select>
+          <ActionButton size="sm" variant="outline" className="rounded-full" disabled={role === m.role} onAct={() => api("PUT", base, { role })} ok="역할을 바꿨어요" after={refresh}>
+            바꾸기
+          </ActionButton>
+          <ActionButton
+            size="sm"
+            variant="ghost"
+            className="rounded-full text-bad hover:text-bad"
+            onAct={() => del(base)}
+            confirmTitle="구성원에서 뺄까요?"
+            confirm={`${m.name} 은(는) 이 프로젝트의 결정에 더 답할 수 없어요(전체 역할이 owner 이면 그대로예요).`}
+            confirmLabel="빼기"
+            danger
+            ok="뺐어요"
+            after={refresh}
+          >
+            빼기
+          </ActionButton>
+        </>
+      ) : (
+        <Tone tone="muted">{PERSON_ROLE[m.role] ?? m.role}</Tone>
+      )}
+    </li>
+  );
+}
+
+/** 프로젝트 구성원 — 추가·역할 변경·빼기는 전체 owner·프로젝트 owner 만(서버도 403). 그 밖의 사람은 목록만 본다. */
+function MembersSection({ projectId, members, canManage, reload }: { projectId: string; members: ProjectMember[]; canManage: boolean; reload: () => void }) {
+  const dir = useDir();
+  const [personId, setPersonId] = useState("");
+  const [role, setRole] = useState<string>("approver");
+  const refresh = () => {
+    reload();
+    bumpChange();
+  };
+  // 전체 viewer 는 답할 수 없어서 approver·owner 후보에 넣지 않는다(서버도 거절).
+  const candidates = dir.people.filter((x: Person) => !members.some((m) => m.personId === x.id) && (role === "viewer" || x.role !== "viewer"));
+  const chosen = candidates.some((x) => x.id === personId) ? personId : (candidates[0]?.id ?? "");
+  const anyLeft = dir.people.some((x: Person) => !members.some((m) => m.personId === x.id)); // 후보가 비어도 역할을 viewer 로 바꿀 길은 남긴다
+  return (
+    <Section title="구성원" description="여기서 approver 로 넣은 사람이 이 프로젝트의 결정에 답할 수 있어요. 전체 owner 는 어디서나 답해요." bodyClassName="px-2 pb-2">
+      {members.length === 0 ? <EmptyState compact title="구성원이 없어요" /> : (
+        <ul className="space-y-1">
+          {members.map((m) => (
+            <MemberRow key={`${m.personId}:${m.role}`} projectId={projectId} m={m} canManage={canManage} refresh={refresh} />
+          ))}
+        </ul>
+      )}
+      {canManage ? (
+        !anyLeft ? (
+          <p className="px-3 pt-2 text-xs text-muted-foreground">더 넣을 사람이 없어요. 설정에서 사람을 먼저 더해 주세요.</p>
+        ) : (
+          <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border/60 px-3 pt-3">
+            {candidates.length === 0 && <p className="w-full text-xs text-muted-foreground">이 역할로 넣을 사람이 없어요. 전체 역할이 viewer 인 사람은 역할을 viewer 로 골라 주세요.</p>}
+            <select aria-label="넣을 사람" value={chosen} onChange={(e) => setPersonId(e.target.value)} className="rounded-xl border bg-background p-1.5 text-sm">
+              {candidates.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </select>
+            <select aria-label="넣을 역할" value={role} onChange={(e) => setRole(e.target.value)} className="rounded-xl border bg-background p-1.5 text-sm">
+              {MEMBER_ROLES.map((r) => (
+                <option key={r} value={r}>
+                  {PERSON_ROLE[r]}
+                </option>
+              ))}
+            </select>
+            <ActionButton size="sm" className="rounded-full" disabled={chosen === ""} onAct={() => api("PUT", `/api/projects/${enc(projectId)}/members/${enc(chosen)}`, { role })} ok="구성원으로 넣었어요" after={refresh}>
+              <Plus /> 넣기
+            </ActionButton>
+          </div>
+        )
+      ) : (
+        <p className="px-3 pt-2 text-xs text-muted-foreground">구성원은 전체 owner 와 이 프로젝트의 owner 만 바꿀 수 있어요.</p>
+      )}
+    </Section>
   );
 }
 
@@ -262,6 +359,8 @@ export function ProjectPage({ id }: { id: string }) {
           )}
         </Section>
       </div>
+
+      <MembersSection projectId={p.id} members={d.members ?? []} canManage={d.canManageMembers === true} reload={q.reload} />
 
       <DeployPanel projectId={p.id} settings />
       {d.approvals.length > 0 && (

@@ -58,6 +58,11 @@ export const WORK_NEXT: Record<string, string[]> = {
   cancelled: ["backlog"],
   in_progress: [],
 };
+/** 일감 종류까지 보는 다음 상태 — 관측 장애(incident)의 할 일은 사람이 바로 끝(done)으로 옮길 수 있다(서버 예외와 같은 조건). 표(WORK_NEXT)는 그대로. */
+export function workNextOf(w: { status: string; kind: string }): string[] {
+  const base = WORK_NEXT[w.status] ?? [];
+  return w.kind === "incident" && w.status === "todo" ? ["done", ...base] : base;
+}
 export const WORK_KIND: Record<string, string> = { task: "작업", incident: "장애", change: "변경 요청", inquiry: "문의", routine: "정기 점검", alert: "알림" };
 export const PRIORITY: Record<string, { text: string; tone: ToneName }> = {
   P1: { text: "긴급", tone: "bad" },

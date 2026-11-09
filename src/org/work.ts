@@ -231,7 +231,9 @@ export function transitionWork(app: App, id: string, to: unknown, actor: string)
   return tx(app.db, () => {
     const cur = getWork(app, id);
     if (cur.status === next) return cur;
-    if (!TRANSITIONS[cur.status].includes(next)) throw new OrbitError("CONFLICT", `${cur.status} 에서 ${next} 로 바꿀 수 없다`);
+    // 사람이 관측 일감(incident)을 끝내는 길 — 표를 넓히지 않고 종류·상태·행위자 셋이 다 맞을 때만 연다(재발하면 관측이 같은 일감을 todo 로 다시 연다).
+    const humanCloseIncident = cur.status === "todo" && next === "done" && cur.kind === "incident" && actor.startsWith("person:"); // GUARD:orb184-incident-done
+    if (!humanCloseIncident && !TRANSITIONS[cur.status].includes(next)) throw new OrbitError("CONFLICT", `${cur.status} 에서 ${next} 로 바꿀 수 없다`);
     const at = app.now().toISOString();
     const resolvedAt = next === "done" || next === "cancelled" ? at : next === "todo" || next === "backlog" ? null : cur.resolvedAt;
     run(app.db, "UPDATE work_items SET status = ?, resolved_at = ?, updated_at = ?, version = version + 1 WHERE id = ?", next, resolvedAt, at, id);

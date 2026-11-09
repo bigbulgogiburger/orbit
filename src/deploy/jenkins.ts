@@ -29,7 +29,9 @@ export class Jenkins {
       for (const name of ["ORBIT_DEPLOYMENT_ID", "ORBIT_COMMIT"]) if (definitions.filter(block => new RegExp("<name>\\s*" + name + "\\s*</name>").test(block)).length !== 1) fail("RESERVED_PARAMETER_UNDECLARED");
       return hash(r.body);
     } catch (e) { if (e instanceof OrbitError && e.code==="HOLD" && e.message.startsWith("TRANSPORT_IDENTITY_CHANGED:")) throw e;
-      if (e instanceof Error && /^(AUTH_REJECTED|PERMISSION_DENIED|RESERVED_PARAMETER)/.test(e.message)) throw e; return fail("JOB_CONFIG_UNVERIFIED: Jenkins ExtendedRead 권한을 확인해 주세요"); }
+      if (e instanceof Error && /^(AUTH_REJECTED|PERMISSION_DENIED|RESERVED_PARAMETER)/.test(e.message)) throw e;
+      if (!(e instanceof OrbitError) || e.message.startsWith("TRANSPORT_") || e.message === "HTTP_TIMEOUT") return fail("JENKINS_UNREACHABLE"); // GUARD:orb185-unreachable
+      return fail("JOB_CONFIG_UNVERIFIED"); }
   }
   location(raw: string, kind: "queue" | "build", number?: number): string {
     let u: URL; try { u = new URL(raw, this.target.endpoint + "/"); } catch { return fail("LOCATION_INVALID"); }

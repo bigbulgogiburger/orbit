@@ -1,11 +1,14 @@
 // API 부르기 — 옛 web/lib.js 의 api() 를 그대로 옮겼다.
 // 바꾸는 요청은 늘 JSON 본문 + CSRF 머리(X-Orbit-CSRF). 401 이면 로그인 전 화면으로.
+import { deployErrorText } from "./deploy-text.ts";
+
 export class ApiError extends Error {
   status: number;
   code: string;
   detail: unknown;
   constructor(status: number, err?: { message?: string; code?: string; detail?: unknown }) {
-    super(err?.message ?? `요청 실패(${status})`);
+    // 배포 오류 코드는 여기서 한 번에 번역한다(토스트·ErrorState·카드 적용 오류가 모두 지난다). code 필드는 그대로.
+    super(err?.message !== undefined ? deployErrorText(err.message) : `요청 실패(${status})`);
     this.status = status;
     this.code = err?.code ?? "ERROR";
     this.detail = err?.detail;

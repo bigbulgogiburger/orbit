@@ -28,7 +28,7 @@ export async function credentials(app: App, id: string): Promise<{ authorization
     const tokenValues = [token, Buffer.from(token).toString("base64"), basic, username + ":" + token];
     const forms = [...new Set(tokenValues.flatMap(v => [v, encodeURIComponent(v)]))]; // GUARD:deploy-r1-token-forms
     return { authorization: "Basic " + basic, values: [username, ...forms], tokenValues: forms };
-  } catch { return fail("CREDENTIALS_UNAVAILABLE"); }
+  } catch (e) { if (e instanceof OrbitError && e.message === "CREDENTIALS_MISSING") throw e; return fail("CREDENTIALS_UNAVAILABLE"); }
 }
 export async function presence(app: App, id: string): Promise<{ token: boolean | null; username: boolean | null }> {
   const out: { token: boolean | null; username: boolean | null } = { token: null, username: null };

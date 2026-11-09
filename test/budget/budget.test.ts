@@ -666,3 +666,87 @@ test("reject: 한도 올리기 카드는 예산 설정 권한이 있는 사람�
   assert.throws(() => applyApproval(w.app, card.id, "test"), /낡아/, "관리 권한을 잃은 사람의 답으로 한도를 올렸다");
   assert.equal(getBudget(w.app, b.id).limit, 100);
 });
+
+const whyNot = (a: ReturnType<typeof budgetAdmission>): string => (a.ok ? "" : a.reason);
+
+function keptWorld(answer: "reject" | "hold", o: { apply?: boolean; limit?: number } = {}) {
+  const w = world();
+  const b = w.budget({ limit: o.limit ?? 1 });
+  w.finish();
+  budgetAdmission(w.app, w.req());
+  const card = w.raiseCards()[0] as Approval;
+  w.answer(card, answer);
+  if (o.apply !== false) applyApproval(w.app, card.id, "test");
+  const note = () => budgetOverview(w.app).policies.find((p) => p.id === b.id)?.openIncident?.keptStoppedNote;
+  return { w, note };
+}
+
+test("ORB-185 '계속 멈춤' 적용 뒤: 입장 거절·예산 화면이 카드로 보내지 않고 창이 끝나는 시각을 말한다", () => {
+  const { w, note } = keptWorld("reject");
+  const a = budgetAdmission(w.app, w.req());
+  assert.equal(codeOf(a), "BUDGET_HARD");
+  assert.match(whyNot(a), /계속 멈춤으로 정했다 — 창이 끝나는 2026-10-14 0시\(UTC\)에 풀린다/);
+  assert.doesNotMatch(whyNot(a), /승인 카드/);
+  assert.equal(note(), "계속 멈춤으로 정했어요 — 창이 끝나는 2026-10-14 0시(UTC)에 풀려요.");
+});
+
+test("ORB-185 '보류' 적용 뒤에도 새 카드가 없으니 카드로 보내지 않는다 — 문구는 답별로", () => {
+  const { w, note } = keptWorld("hold");
+  assert.equal(w.raiseCards().length, 0);
+  const a = budgetAdmission(w.app, w.req());
+  assert.match(whyNot(a), /보류로 정했다/);
+  assert.doesNotMatch(whyNot(a), /승인 카드/);
+  assert.match(note() ?? "", /^보류로 정했어요/);
+});
+
+test("ORB-185 한도 0 은 창이 끝나도 저절로 안 풀린다 — 창 뒤에 카드로 올린다고 말한다", () => {
+  const { w, note } = keptWorld("reject", { limit: 0 });
+  assert.match(whyNot(budgetAdmission(w.app, w.req())), /뒤에 승인 카드로 한도를 올릴 수 있다/);
+  assert.match(note() ?? "", /뒤에 승인 카드로 한도를 올릴 수 있어요/);
+});
+
+test("ORB-185 hard 알림은 사건이 처음 열릴 때 한 번 — 답을 적용해도 '카드로 올리라' 는 알림이 다시 나가지 않는다", () => {
+  const w = world();
+  w.budget({ limit: 1 });
+  w.finish();
+  budgetAdmission(w.app, w.req());
+  assert.equal(w.notes("urgent").length, 1);
+  const card = w.raiseCards()[0] as Approval;
+  w.answer(card, "reject");
+  applyApproval(w.app, card.id, "test");
+  budgetAdmission(w.app, w.req());
+  assert.equal(w.notes("urgent").length, 1, "적용 뒤 긴급 알림이 또 나갔다");
+});
+
+test("ORB-185 reject: 접수만 된 '계속 멈춤' 은 효력이 없다 — 안내가 바뀌지 않는다", () => {
+  const { w, note } = keptWorld("reject", { apply: false });
+  assert.equal(note(), null);
+  assert.match(whyNot(budgetAdmission(w.app, w.req())), /승인 카드로 한도를 올리고 재개하세요/);
+});
+
+test("ORB-185 '계속 멈춤' 전(카드 답 없음)에는 안내가 그대로다", () => {
+  const w = world();
+  const b = w.budget({ limit: 1 });
+  w.finish();
+  budgetAdmission(w.app, w.req());
+  assert.match(whyNot(budgetAdmission(w.app, w.req())), /승인 카드로 한도를 올리고 재개하세요/);
+  assert.equal(budgetOverview(w.app).policies.find((p) => p.id === b.id)?.openIncident?.keptStoppedNote, null);
+});
+
+for (const [metric, limit, price, unknown] of [
+  ["runs", 1, false, false],
+  ["wall_ms", 1, false, false],
+  ["tokens", 10, false, true],
+  ["usd", 0.01, true, false],
+] as const) {
+  test(`ORB-185 budget-raise 카드의 적용 전 확인은 지표별로 맞다 — ${metric}`, () => {
+    const w = world();
+    w.budget({ metric, limit });
+    w.finish();
+    budgetAdmission(w.app, w.req());
+    const body = (w.raiseCards()[0] as Approval).body;
+    assert.match(body, /정산 안 된 run 이 없는지/);
+    assert.equal(body.includes("가격 모르는 사용량이 없는지"), price, body);
+    assert.equal(body.includes("사용량을 모르는 run 이 없는지"), unknown, body);
+  });
+}

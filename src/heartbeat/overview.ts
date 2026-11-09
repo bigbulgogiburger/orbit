@@ -1,5 +1,6 @@
 // 하트비트 한눈에 — ESTOP·틱 상태·프로젝트별 "누가 제어 중"(담당 에이전트·지금 도는 run·마지막 깨움·막힘)·최근 wake.
 import type { App } from "../core/app.ts";
+import { one } from "../core/db.ts";
 import { leadOf } from "../org/agents.ts";
 import { listProjects } from "../org/projects.ts";
 import { type Run, listRuns } from "../org/runs.ts";
@@ -15,6 +16,8 @@ export type ProjectControl = {
   watchBranches: string[];
   lead: { id: string; name: string; status: string; holds: string[]; autoPickup: boolean; autoStart: boolean; reviewBrain: string | null } | null;
   unattended: Unattended;
+  /** 이 PC 의 docker 엔진 마지막 검진 — 됨·안 됨, 검진 전·표 없음·오류는 null(모름을 된 것으로 보이지 않게). */
+  dockerEngine: boolean | null;
   currentRun: Run | null;
   lastWakeAt: string | null;
   strikes: number;
@@ -23,8 +26,30 @@ export type ProjectControl = {
 
 export type HeartbeatOverview = { estop: EstopState; tick: TickInfo; projects: ProjectControl[]; wakes: Wake[] };
 
+/** 실행 장소 검진 표를 직접 읽는다(gates.ts 처럼 — 모듈끼리 import 하지 않는다). */
+function dockerEngineOf(app: App): boolean | null {
+  try {
+    const r = one<{ ok: number }>(app.db, "SELECT ok FROM exec_doctor WHERE tool = 'docker'");
+    return r === undefined ? null : Number(r.ok) === 1;
+  } catch {
+    return null;
+  }
+}
+
+/** 프로젝트 장소가 docker context 를 고른 곳인가 — 기본 엔진 검진은 그 엔진을 말해 주지 못한다. 못 읽으면 모르는 것으로 둔다. */
+function hasDockerContext(app: App, location: string): boolean {
+  if (location === "local") return false;
+  try {
+    const r = one<{ config: string }>(app.db, "SELECT config FROM exec_locations WHERE id = ? OR name = ? LIMIT 1", location, location);
+    return r !== undefined && (JSON.parse(r.config) as { context?: unknown }).context != null;
+  } catch {
+    return true;
+  }
+}
+
 export function heartbeatOverview(app: App, o: { limit?: number } = {}): HeartbeatOverview {
   ensureHeartbeat(app);
+  const dockerEngine = dockerEngineOf(app);
   const projects = listProjects(app).map((p): ProjectControl => {
     const lead = leadOf(app, p.id);
     const s = streakOf(app, p.id);
@@ -35,6 +60,7 @@ export function heartbeatOverview(app: App, o: { limit?: number } = {}): Heartbe
       watchBranches: p.watchBranches,
       lead: lead === null ? null : { id: lead.id, name: lead.name, status: lead.status, holds: lead.holds, autoPickup: lead.autoPickup, autoStart: lead.autoStart, reviewBrain: lead.reviewBrain },
       unattended: unattendedOf(app, p.id),
+      dockerEngine: hasDockerContext(app, p.execLocation) ? null : dockerEngine, // GUARD:orb185-engine-context
       currentRun: listRuns(app, { projectId: p.id, status: "running", limit: 1 })[0] ?? null,
       lastWakeAt: listWakes(app, { projectId: p.id, limit: 1 })[0]?.at ?? null,
       strikes: s.strikes,

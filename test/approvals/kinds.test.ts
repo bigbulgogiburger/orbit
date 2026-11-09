@@ -179,3 +179,15 @@ test("끄기 카드는 프로젝트가 보관된 뒤에도 적용된다(끄기�
   assert.equal(applyApproval(w.app, off.id, "test").status, "applied");
   assert.equal(getProject(w.app, w.project.id).allowUnattendedLocal, false);
 });
+
+test("ORB-185 무인 실행 카드 문구가 실행 장소 화면과 같다 — docker 만 격리, ssh 는 격리 아님", () => {
+  const w = world();
+  const body = requestUnattendedLocal(w.app, w.project.id, true, "test").body;
+  assert.match(body, /격리 실행 장소\(docker\)를 붙이면/);
+  assert.match(body, /ssh 는 두뇌만 원격이고 검사는 이 PC 라 격리가 아니에요/);
+});
+
+test("ORB-185 reject: 무인 실행 카드는 ssh 를 격리 실행 장소로 말하지 않는다", () => {
+  const w = world();
+  assert.doesNotMatch(requestUnattendedLocal(w.app, w.project.id, true, "test").body, /Docker·SSH/);
+});

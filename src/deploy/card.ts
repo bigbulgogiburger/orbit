@@ -85,7 +85,7 @@ export function parameters(t: Target, input: unknown): Record<string, string> {
 export async function issueCard(app: App, t: Target, input: Record<string, unknown>, personId: string): Promise<Approval> {
   approve(app, personId, t.projectId); ensureDeploy(app); admission(app, t.projectId);
   only(input, ["root", "branch", "remote", "parameters", "reason", "evidence"]);
-  if (!t.enabled || !t.configHash) fail("JOB_CONFIG_UNVERIFIED: Jenkins ExtendedRead 권한으로 대상 확인이 필요해요");
+  if (!t.enabled || !t.configHash) fail("JOB_CONFIG_UNVERIFIED: 대상 확인을 먼저 해 주세요");
   const base = { projectId: t.projectId, root: text(input.root, "저장소"), branch: refPart(input.branch), remote: refPart(input.remote ?? "origin") };
   const git = await gitSnapshot(app, base);
   const c = await credentials(app, t.id);

@@ -14,7 +14,7 @@ import { RUN_KIND, type StateMeta, type ToneName } from "@/lib/labels";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { Run } from "@/lib/types";
 
-type Estop = { on: boolean; broken: boolean; by: string | null; at: string | null; reason: string | null; problem: string | null };
+type Estop = { on: boolean; broken: boolean; by: string | null; at: string | null; reason: string | null; problem: string | null; brokenId?: string | null };
 type Unattended = { ok: boolean; isolated: boolean; allowLocal: boolean; reason: string };
 type Control = {
   id: string;
@@ -23,6 +23,8 @@ type Control = {
   watchBranches: string[];
   lead: { id: string; name: string; status: string; holds: string[]; autoPickup: boolean; autoStart: boolean; reviewBrain: string | null } | null;
   unattended: Unattended;
+  /** docker 엔진이 되는지 — true/false 는 실행 장소 확인 결과, null 은 확인 전·모름(통과로 보지 않는다). */
+  dockerEngine: boolean | null;
   currentRun: Run | null;
   lastWakeAt: string | null;
   strikes: number;
@@ -78,13 +80,16 @@ const SKIP: Record<string, string> = {
 const KIND: Record<string, string> = { deps: "의존성", secrets: "비밀 스캔", docs: "문서", custom: "정책 명령" };
 const WORK: Record<string, string> = { watch: "변경 검사", pickup: "일감 집기", routine: "정기 점검" };
 
-function unattendedTone(u: Unattended): { tone: ToneName; sym: string; text: string } {
-  if (u.isolated) return { tone: "ok", sym: "◆", text: "격리 장소에서 무인 실행" };
+export function unattendedTone(u: Unattended, dockerEngine: boolean | null | undefined): { tone: ToneName; sym: string; text: string } {
+  // 격리 배지는 docker 엔진이 되는 것이 확인됐을 때만 — 안 되면 경고, 모르면 확인 전으로 보인다(모름을 통과처럼 보이지 않는다).
+  if (u.isolated && dockerEngine === true) return { tone: "ok", sym: "◆", text: "격리 장소에서 무인 실행" };
+  if (u.isolated && dockerEngine === false) return { tone: "warn", sym: "!", text: "docker 엔진이 안 돼요 — 격리 장소에서 못 돌아요" };
+  if (u.isolated) return { tone: "muted", sym: "?", text: "격리 장소 · docker 엔진 확인 전" };
   if (u.allowLocal) return { tone: "warn", sym: "!", text: "무인 로컬 실행 허용(격리 아님)" };
   return { tone: "muted", sym: "—", text: "무인 실행 꺼짐 · 변경은 알림만" };
 }
 
-function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () => void }) {
+export function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () => void }) {
   const [reason, setReason] = useState("");
   // 풀기는 이 PC 전체의 자동 실행을 다시 켜는 일이라 owner 만(서버도 403) — 다른 사람에게는 버튼 대신 안내만.
   const session = useStore(sessionStore);
@@ -105,11 +110,11 @@ function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () => void 
         </div>
         {canRelease ? (
         <ActionButton
-          onAct={(at: string | null) => post("/api/heartbeat/estop", { on: false, seenAt: at })}
-          freeze={() => estop.at}
-          changed={(at) => at !== estop.at}
+          onAct={(f: { at: string | null; broken: boolean; brokenId?: string | null }) => post("/api/heartbeat/estop", { on: false, seenAt: f.at, ...(f.broken ? { seenBroken: true, seenBrokenId: f.brokenId } : {}) })}
+          freeze={() => ({ at: estop.at, broken: estop.broken, brokenId: estop.brokenId })}
+          changed={(f) => f.at !== estop.at || f.broken !== estop.broken || f.brokenId !== estop.brokenId}
           confirmTitle="다시 돌릴까요?"
-          confirm="ESTOP 파일을 지우면 다음 틱부터 자동 실행(검사·위임·정기 점검)과 기다리던 위임 착수가 다시 시작돼요."
+          confirm={estop.broken ? "깨진 ESTOP 파일을 지우면 다음 틱부터 자동 실행(검사·위임·정기 점검)과 기다리던 위임 착수가 다시 시작돼요. 파일 안의 내용은 읽지 못한 상태예요." : "ESTOP 파일을 지우면 다음 틱부터 자동 실행(검사·위임·정기 점검)과 기다리던 위임 착수가 다시 시작돼요."}
           confirmLabel="다시 돌리기"
           ok="다시 돌기 시작했어요"
           after={onChanged}
@@ -158,7 +163,7 @@ function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () => void 
 }
 
 function ControlRow({ c, onChanged }: { c: Control; onChanged: () => void }) {
-  const u = unattendedTone(c.unattended);
+  const u = unattendedTone(c.unattended, c.dockerEngine);
   const lead = c.lead;
   const cooling = c.cooldownUntil !== null && Date.parse(c.cooldownUntil) > Date.now();
   return (
