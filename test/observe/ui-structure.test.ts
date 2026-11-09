@@ -12,3 +12,9 @@ test("R1-6 observation UI is separate and its conditions fit readable lines", ()
   assert.ok(Math.max(...lines.map(l => l.length)) <= 120);
   assert.ok(lines.reduce((n, l) => n + l.length, 0) / lines.length <= 60);
 });
+
+test("ORB-182-ui readable badge carries a symbol and the note explains the one-time run", () => {
+  const ui = readFileSync(new URL("../../ui/src/pages/observe.tsx", import.meta.url), "utf8");
+  assert.match(ui, /<span aria-hidden="true">✓<\/span> 읽었어요/);
+  assert.match(ui, /적용 뒤 카드의 '한 번 실행' 을 눌러야 실행돼요/);
+});

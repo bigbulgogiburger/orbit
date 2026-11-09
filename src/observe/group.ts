@@ -112,6 +112,16 @@ function messageLines(raw: string, source: Source, display = false): MessageLine
   if (lines.length > 4000) throw new OrbitError("HOLD", "로그 줄 상한을 넘었다 → 못 읽음");
   return lines;
 }
+const SERVER_KEYS = new Set(["node", "host", "hostname", "instance", "server", "pod", "container", "pid",
+  "time", "timestamp", "ts", "at", "@timestamp", "datetime"]); // GUARD:orb182-server-keys
+/** 지문 입력만 — 서버를 가리키는 최상위 키를 뺀다. 조각·제목·eventKey 는 원래 줄을 쓴다(ORB-182). */
+function groupingText(line: string): string {
+  let value: unknown;
+  try { value = JSON.parse(line); } catch { return line; }
+  if (!value || typeof value !== "object" || Array.isArray(value)) return line;
+  const kept = Object.entries(value).filter(([key]) => !SERVER_KEYS.has(key.toLowerCase()));
+  return kept.length === Object.keys(value).length ? line : JSON.stringify(Object.fromEntries(kept));
+}
 function piecesFrom(lines: MessageLine[], custom: Set<number>, display?: MessageLine[]): ErrorPiece[] {
   const bodies = lines.map(line => line.body);
   const displayBodies = display?.length === lines.length ? display.map(line => line.body) : bodies;
@@ -133,7 +143,7 @@ function piecesFrom(lines: MessageLine[], custom: Set<number>, display?: Message
     const displayMessage = displayBodies[i]!;
     const displaySnippet = displayBodies.slice(Math.max(0, i - 24), Math.max(0, i - 24) + 50).join("\n").slice(0, 8000);
     found.push({
-      fingerprint: hash(`${message}\n${normalize(stack)}`),
+      fingerprint: hash(`${normalize(groupingText(line))}\n${normalize(stack)}`),
       // Keep the full precision timestamp in identity, not in grouping.
       eventKey: hash(`${lines[i]!.identity}\n${stack}`),
       message,

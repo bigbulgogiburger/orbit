@@ -1,13 +1,14 @@
 import { OrbitError } from "../core/errors.ts";
 import type { Connection, ReadCommand } from "./types.ts";
 
-export const bad = (): never => { throw new OrbitError("BAD_INPUT", "관측 설정 또는 명령의 모양이 허용 목록과 맞지 않다"); };
-export function word(v: unknown, pattern = /^[A-Za-z0-9][A-Za-z0-9_.@:-]{0,199}$/): string {
-  if (typeof v !== "string" || !pattern.test(v)) return bad();
+/** field 는 화면 칸 이름(고정 글자)만 받는다 — 입력 값은 오류에 싣지 않는다(ORB-182). */
+export const bad = (field?: string): never => { throw new OrbitError("BAD_INPUT", `관측 설정 또는 명령의 모양이 허용 목록과 맞지 않다${field ? ` — 「${field}」 칸을 확인하세요` : ""}`); };
+export function word(v: unknown, pattern = /^[A-Za-z0-9][A-Za-z0-9_.@:-]{0,199}$/, field?: string): string {
+  if (typeof v !== "string" || !pattern.test(v)) return bad(field);
   return v;
 }
-export function integer(v: unknown, min: number, max: number): number {
-  if (typeof v !== "number" || !Number.isInteger(v) || v < min || v > max) return bad();
+export function integer(v: unknown, min: number, max: number, field?: string): number {
+  if (typeof v !== "number" || !Number.isInteger(v) || v < min || v > max) return bad(field);
   return v;
 }
 export function obj(v: unknown): Record<string, unknown> {
@@ -21,7 +22,9 @@ export const iso = (v: unknown): string => {
   if (typeof v !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(v) || !Number.isFinite(Date.parse(v))) return bad();
   return v;
 };
-const path = (v: unknown): string => word(v, /^\/[A-Za-z0-9_./-]{1,399}$/);
+/** systemd 252 는 ISO 그대로를 못 읽어 읽기가 멈췄다(ORB-182). 초를 내리므로 놓치는 줄이 없고, 겹친 줄은 seen 이 거른다. */
+const journalSince = (v: unknown): string => `${iso(v).slice(0, 19).replace("T", " ")} UTC`;
+const path = (v: unknown): string => word(v, /^\/[A-Za-z0-9_./-]{1,399}$/, "서버 파일 절대 경로");
 /** AI can name a fixed operation, never a shell program or flags. All remote words are quoted, including constants. */
 const READ_KEYS: Record<string, string[]> = { journalctl: ["service", "since"], "docker-logs": ["container", "since"], tail: ["path", "lines"], "systemctl-status": ["service"], df: [], free: [], uptime: [], "docker-ps": [], ps: [] };
 /** Brain proposal objects retain only known fields; command validation still follows. */
@@ -39,12 +42,12 @@ export function readWords(input: unknown, logsOnly = false): string[] {
   switch (k) {
     case "journalctl":
       return ["journalctl", "--no-pager", "--output=json", "--all",
-        "--utc", "-u", word(c.service), "--since", iso(c.since)];
+        "--utc", "-u", word(c.service, undefined, "서비스 이름"), "--since", journalSince(c.since)];
     case "docker-logs":
       return ["docker", "logs", "--timestamps", "--since",
-        iso(c.since), word(c.container)];
-    case "tail": return ["tail", "-n", String(integer(c.lines, 1, 1000)), "--", path(c.path)];
-    case "systemctl-status": return ["systemctl", "--no-pager", "status", "--", word(c.service)];
+        iso(c.since), word(c.container, undefined, "컨테이너 이름")];
+    case "tail": return ["tail", "-n", String(integer(c.lines, 1, 1000, "읽을 줄 수")), "--", path(c.path)];
+    case "systemctl-status": return ["systemctl", "--no-pager", "status", "--", word(c.service, undefined, "서비스 이름")];
     case "df": return ["df", "-h"];
     case "free": return ["free", "-m"];
     case "uptime": return ["uptime"];
@@ -78,12 +81,12 @@ export function parseConnection(input: unknown): Connection {
   }
   if (c.kind === "ssh") {
     only(c, ["kind", "target", "log", "sshPath", "sudo"]);
-    const sshPath = c.sshPath === undefined || c.sshPath === "" ? undefined : word(c.sshPath, /^(?:[A-Za-z]:[\\/]|\/)[A-Za-z0-9_. /\\:-]{1,390}$/);
+    const sshPath = c.sshPath === undefined || c.sshPath === "" ? undefined : word(c.sshPath, /^(?:[A-Za-z]:[\\/]|\/)[A-Za-z0-9_. /\\:-]{1,390}$/, "SSH 실행 파일");
     if (c.sudo !== undefined && typeof c.sudo !== "boolean") return bad();
     const t = obj(c.target);
     readWords(c.log, true);
     let target: Extract<Connection, { kind: "ssh" }>["target"];
-    if (t.alias !== undefined) { only(t, ["alias"]); target = { alias: word(t.alias) }; }
+    if (t.alias !== undefined) { only(t, ["alias"]); target = { alias: word(t.alias, undefined, "Host 별칭") }; }
     else {
       only(t, ["host", "port", "user", "auth"]);
       const a = obj(t.auth);
@@ -91,23 +94,23 @@ export function parseConnection(input: unknown): Connection {
       if (a.kind === "agent" || a.kind === "password") { only(a, ["kind"]); }
       else if (a.kind === "key-file") {
         only(a, ["kind", "path", "passphrase"]);
-        word(a.path, /^(?:[A-Za-z]:[\\/]|\/)[A-Za-z0-9_. /\\:-]{1,390}$/);
+        word(a.path, /^(?:[A-Za-z]:[\\/]|\/)[A-Za-z0-9_. /\\:-]{1,390}$/, "키 파일 절대 경로");
         if (typeof a.passphrase !== "boolean") bad();
       } else if (a.kind === "key-content") { only(a, ["kind", "passphrase"]); if (typeof a.passphrase !== "boolean") bad(); }
       else return bad();
-      target = { host: word(t.host, /^[A-Za-z0-9][A-Za-z0-9.:-]{0,252}$/), port: integer(t.port, 1, 65535), user: word(t.user, /^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/), auth: a as unknown as import("./types.ts").SshAuth };
+      target = { host: word(t.host, /^[A-Za-z0-9][A-Za-z0-9.:-]{0,252}$/, "서버 주소"), port: integer(t.port, 1, 65535, "포트"), user: word(t.user, /^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/, "사용자 이름"), auth: a as unknown as import("./types.ts").SshAuth };
     }
     return { kind: "ssh", ...(sshPath ? { sshPath } : {}), sudo: c.sudo === true, target, log: c.log as ReadCommand as Extract<Connection, { kind: "ssh" }>["log"] };
   }
   if (c.kind === "cloudwatch") {
     only(c, ["kind", "region", "group", "pattern", "auth"]);
     const a = obj(c.auth);
-    if (a.kind === "profile") { only(a, ["kind", "name"]); word(a.name); }
+    if (a.kind === "profile") { only(a, ["kind", "name"]); word(a.name, undefined, "프로필 이름"); }
     else if (a.kind === "keys" || a.kind === "default") only(a, ["kind"]);
     else return bad();
     const pattern = c.pattern ?? "";
-    if (typeof pattern !== "string" || pattern.length > 1000 || /[\u0000-\u001f]/.test(pattern)) return bad();
-    return { kind: "cloudwatch", region: word(c.region, /^[a-z]{2}(?:-[a-z]+)+-\d$/), group: word(c.group, /^[A-Za-z0-9_/.#-]{1,512}$/), pattern, auth: a as unknown as Extract<Connection, { kind: "cloudwatch" }>["auth"] };
+    if (typeof pattern !== "string" || pattern.length > 1000 || /[\u0000-\u001f]/.test(pattern)) return bad("필터 패턴");
+    return { kind: "cloudwatch", region: word(c.region, /^[a-z]{2}(?:-[a-z]+)+-\d$/, "AWS 리전"), group: word(c.group, /^[A-Za-z0-9_/.#-]{1,512}$/, "로그 그룹"), pattern, auth: a as unknown as Extract<Connection, { kind: "cloudwatch" }>["auth"] };
   }
   throw new OrbitError("HOLD", "모르는 관측 원천 종류");
 }

@@ -25,7 +25,7 @@ route("DELETE", "/api/observe/sources/:id/secret", (c) => clearSourceSecret(c.ap
 route("POST", "/api/observe/sources/:id/scan-host", (c) => scanHost(c.app, c.params.id!, c.person.id));
 route("POST", "/api/observe/sources/:id/confirm-host", (c) => confirmHost(c.app, c.params.id!, c.body.fingerprint, c.person.id));
 route("POST", "/api/observe/sources/:id/probe", (c) => { const s = getSource(c.app, c.params.id!); approve(c, s.projectId); return readSource(c.app, s.id, true); });
-route("GET", "/api/observe/sources/:id/actions", (c) => ({ actions: actionsFor(c.app, getSource(c.app, c.params.id!).id) }));
+route("GET", "/api/observe/sources/:id/actions", (c) => ({ actions: actionsFor(c.app, c.params.id!) })); // 지운 원천은 빈 목록(ORB-182)
 route("POST", "/api/observe/sources/:id/actions", (c) => setAction(c.app, c.params.id!, c.body, c.person.id));
 route("GET", "/api/observe/work/:id", (c) => {
   const w = getWork(c.app, c.params.id!);

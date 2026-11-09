@@ -62,8 +62,8 @@ export async function addSource(app: App, input: Record<string, unknown>, person
   if (agent.projectId !== projectId || agent.status !== "active") return bad();
   const connection = parseConnection(input.connection);
   const errorPattern = input.errorPattern ?? "";
-  if (typeof errorPattern !== "string" || errorPattern.length > 256) return bad();
-  try { new RegExp(errorPattern); } catch { return bad(); }
+  if (typeof errorPattern !== "string" || errorPattern.length > 256) return bad("에러 정규식");
+  try { new RegExp(errorPattern); } catch { return bad("에러 정규식"); }
   if (input.autoDiagnose !== undefined && typeof input.autoDiagnose !== "boolean") return bad();
   if (fieldsFor(connection).length) await vaultReady(app);
   const id = newId("obs", app.now());
