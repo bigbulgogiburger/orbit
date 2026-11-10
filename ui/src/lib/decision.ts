@@ -1,6 +1,6 @@
 // 결정 카드(git 변경)·승인 카드의 답·적용·효력 규칙 — React 없는 순수 함수(test/web 이 직접 읽는다).
 // 1) 확인창을 여는 순간 본 카드를 얼려 두고 그것으로만 보낸다. 열린 사이 카드가 바뀌면 확인을 막는다.
-// 2) "효력 있음"은 적용됐고 지금도 최신(fresh)일 때만. 최신이 아니면 상태와 무관하게 "효력 없음".
+// 2) "효력 있음"은 적용됐고 지금도 최신(fresh)이고 답한 사람의 신원이 확인됐을 때만. 아니면 상태와 무관하게 "효력 없음".
 import { ANSWER } from "./labels.ts";
 
 // ── 0. 변경 범위 ──
@@ -19,6 +19,12 @@ export function repoRangeOf(head: string | null, base: string | null): RepoRange
 export function rangeUrl(url: string, r: RepoRange): string {
   if (r.head === undefined || r.base === undefined) return url;
   return `${url}${url.includes("?") ? "&" : "?"}head=${r.head}&base=${r.base}`;
+}
+
+/** 위임 후보의 카드 주소 — 그 후보 범위로 연다. 범위를 모르면 null(기본 변경을 그 카드인 척 열지 않는다). */
+export function candidateCardHref(repoHref: string, head: string | null, base: string | null): string | null {
+  const r = repoRangeOf(head, base);
+  return r.head === undefined ? null : rangeUrl(repoHref, r);
 }
 
 // ── 1. 얼리기 ──
@@ -55,6 +61,7 @@ export type VersionLike = {
   state: string;
   answer: string | null;
   answeredBy: string | null;
+  identityVerified: boolean | null;
   applied: boolean;
   fresh: boolean;
   staleReason: string | null;
@@ -78,12 +85,20 @@ export function staleText(code: string | null | undefined): string {
   return STALE_TEXT[code] ?? `변경이 바뀌었어요(${code})`;
 }
 
-type Applied = Pick<VersionLike, "state" | "applied" | "fresh" | "answer">;
+type Applied = Pick<VersionLike, "state" | "applied" | "fresh" | "answer" | "identityVerified">;
 const appliedFresh = (v: Applied | undefined): v is Applied => v !== undefined && v.state === "APPLIED" && v.applied === true && v.fresh === true;
 
-/** 효력 있음 — 승인·거절이 적용됐고, 적용 기록이 있고, 지금도 최신일 때만. 보류는 적용돼도 효력이 없다. */
+/**
+ * 효력 있음 — 머지 게이트가 효력으로 치는 조건과 같다: 적용됐고, 적용 기록이 있고, 지금도 최신이고, 거절이거나 신원이 확인된 승인.
+ * 승인은 신원 값이 없거나 모르면 효력 없음(게이트가 IDENTITY_UNVERIFIED 로 막는다). 거절은 신원과 무관하게 게이트가 막는다(막는 쪽이라 fail-closed). 보류는 적용돼도 효력이 없다.
+ */
 export function isEffective(v: Applied | undefined): boolean {
-  return appliedFresh(v) && (v.answer === "approve" || v.answer === "reject");
+  return appliedFresh(v) && (v.answer === "reject" || (v.answer === "approve" && v.identityVerified === true));
+}
+
+/** 적용됐고 최신이지만 신원을 확인하지 못한 승인. */
+function isUnverified(v: Applied | undefined): boolean {
+  return appliedFresh(v) && v.answer === "approve" && v.identityVerified !== true;
 }
 
 /** 적용됐지만 기록만 — 보류(승인도 거절도 아님)는 적용해도 효력이 없다. */
@@ -94,8 +109,9 @@ export function isRecordOnly(v: Applied | undefined): boolean {
 export type CardStatus =
   | { kind: "none" }
   | { kind: "void"; reason: string; answered: boolean }
-  | { kind: "answered"; version: number; answer: string | null; answeredBy: string | null }
-  | { kind: "effective"; version: number; answer: string | null }
+  | { kind: "answered"; version: number; answer: string | null; answeredBy: string | null; identityVerified: boolean }
+  | { kind: "effective"; version: number; answer: string | null; identityVerified: boolean }
+  | { kind: "unverified"; version: number; answer: string | null }
   | { kind: "recorded"; version: number; answer: string | null }
   | { kind: "view-changed" }
   | { kind: "open"; version: number };
@@ -107,16 +123,20 @@ export function cardStatusOf(latest: VersionLike | undefined, viewHash: string |
   if (latest.fresh !== true) return { kind: "void", reason: staleText(latest.staleReason ?? latest.expiredReason), answered };
   if (latest.state === "EXPIRED") return { kind: "void", reason: staleText(latest.expiredReason), answered };
   if (latest.state === "APPLIED") {
-    if (isEffective(latest)) return { kind: "effective", version: latest.version, answer: latest.answer };
+    if (isEffective(latest)) return { kind: "effective", version: latest.version, answer: latest.answer, identityVerified: latest.identityVerified === true };
+    if (isUnverified(latest)) return { kind: "unverified", version: latest.version, answer: latest.answer };
     if (isRecordOnly(latest)) return { kind: "recorded", version: latest.version, answer: latest.answer };
     return { kind: "void", reason: staleText(null), answered };
   }
-  if (latest.state === "ANSWERED") return { kind: "answered", version: latest.version, answer: latest.answer, answeredBy: latest.answeredBy };
+  if (latest.state === "ANSWERED") return { kind: "answered", version: latest.version, answer: latest.answer, answeredBy: latest.answeredBy, identityVerified: latest.identityVerified === true };
   if (latest.state === "OPEN") return latest.issuedViewHash === viewHash ? { kind: "open", version: latest.version } : { kind: "view-changed" };
   return { kind: "void", reason: staleText(null), answered };
 }
 
 export type StatusText = { tone: "info" | "warn" | "ok" | "brand"; title: string; detail: string };
+
+/** 신원 미확인 승인의 이유 한 줄 — 게이트가 IDENTITY_UNVERIFIED 로 막는 것과 같은 말. */
+const UNVERIFIED_APPROVE = "신원을 확인하지 못한 답이라 적용해도 머지 게이트의 입력(승인)이 되지 않아요.";
 
 const answerName = (a: string | null) => (a === null ? "?" : (ANSWER[a] ?? a));
 
@@ -127,16 +147,18 @@ export function cardStatusText(s: CardStatus): StatusText {
     case "void":
       return { tone: "warn", title: "효력 없음", detail: `${s.reason}. ${s.answered ? "예전 답은 이 변경에 쓰이지 않아요. " : ""}새 카드를 받아 다시 정해 주세요.` };
     case "answered":
-      return { tone: "warn", title: "접수됨 · 적용 대기", detail: `${s.answeredBy ?? "?"} 님이 '${answerName(s.answer)}'(으)로 답했어요. 아직 효력은 없어요 — 적용해야 생겨요.` };
+      return { tone: "warn", title: "접수됨 · 적용 대기", detail: `${s.answeredBy ?? "?"} 님이 '${answerName(s.answer)}'(으)로 답했어요. ${s.answer === "approve" && !s.identityVerified ? UNVERIFIED_APPROVE : "아직 효력은 없어요 — 적용해야 생겨요."}` };
     case "effective":
       return {
         tone: "ok",
         title: "적용됨 · 효력 있음",
         detail:
           s.answer === "reject"
-            ? `'${answerName(s.answer)}' (v${s.version}). 지금 변경·정책 그대로라 머지 게이트가 이 tree 를 거절로 막아요.`
+            ? `'${answerName(s.answer)}' (v${s.version}). 지금 변경·정책 그대로라 머지 게이트가 이 tree 를 거절로 막아요.${s.identityVerified ? "" : " 신원을 확인하지 못한 답이지만 거절은 안전을 위해 그대로 막아요."}`
             : `'${answerName(s.answer)}' (v${s.version}). 지금 변경·정책 그대로라 머지 게이트의 입력(승인)이 돼요 — 머지 허용은 게이트가 따로 판정해요.`,
       };
+    case "unverified":
+      return { tone: "warn", title: "적용됨 · 효력 없음", detail: `'${answerName(s.answer)}' (v${s.version})은 ${UNVERIFIED_APPROVE} 다시 정하려면 새 카드를 받아 화면에서 답해 주세요.` };
     case "recorded":
       return { tone: "info", title: "적용됨 · 기록만", detail: `'${answerName(s.answer)}' (v${s.version})는 승인도 거절도 아니라 효력이 없어요. 다시 정하려면 새 카드를 받으세요.` };
     case "view-changed":
@@ -154,7 +176,7 @@ export function optionsVisible(latest: VersionLike | undefined): boolean {
 
 /** 카드를 새로 받아야 하는가(없음·효력 없음·근거 바뀜·이미 적용). */
 export function needIssue(s: CardStatus): boolean {
-  return s.kind === "none" || s.kind === "void" || s.kind === "view-changed" || s.kind === "effective" || s.kind === "recorded";
+  return s.kind === "none" || s.kind === "void" || s.kind === "view-changed" || s.kind === "effective" || s.kind === "unverified" || s.kind === "recorded";
 }
 
 /** 지난 버전 줄의 이름표 키(labels STATE). 효력 있음(APPLIED)은 isEffective 일 때만. */
@@ -168,7 +190,7 @@ export function versionBadgeKey(v: VersionLike): string {
 /** 지난 버전 줄의 설명. */
 export function versionLine(v: VersionLike): string {
   const ans = v.answer !== null ? `답: ${answerName(v.answer)} · ${v.answeredBy ?? "?"}` : "답 없음";
-  const applied = !v.applied ? "" : isEffective(v) ? " · 적용됨(효력 있음)" : isRecordOnly(v) ? " · 적용됨(기록만 · 효력 없음)" : " · 적용됐지만 지금은 효력 없음";
+  const applied = !v.applied ? "" : isEffective(v) ? " · 적용됨(효력 있음)" : isRecordOnly(v) ? " · 적용됨(기록만 · 효력 없음)" : isUnverified(v) ? " · 적용됨(신원 미확인 · 효력 없음)" : " · 적용됐지만 지금은 효력 없음";
   const stale = v.fresh !== true ? ` · ${staleText(v.staleReason ?? v.expiredReason)}` : "";
   return `${ans}${applied}${stale}`;
 }
@@ -181,12 +203,12 @@ export function otherBadgeKey(state: string): string {
 // ── 3. 적용 ──
 
 /** git 카드 적용 대상 — 접수됐고 최신인 버전만. 확인창을 열 때 얼린다(카드 id 포함 — 다른 tree 의 카드로 바뀌면 다르다). */
-export type GitApplyTarget = { cardId: string; version: number; answer: string | null; answeredBy: string | null };
+export type GitApplyTarget = { cardId: string; version: number; answer: string | null; answeredBy: string | null; identityVerified: boolean };
 
 export function gitApplyTargetOf(cardId: string | null | undefined, latest: VersionLike | undefined): GitApplyTarget | null {
   if (typeof cardId !== "string" || cardId === "") return null;
   if (latest === undefined || latest.state !== "ANSWERED" || latest.applied || latest.fresh !== true) return null;
-  return { cardId, version: latest.version, answer: latest.answer, answeredBy: latest.answeredBy };
+  return { cardId, version: latest.version, answer: latest.answer, answeredBy: latest.answeredBy, identityVerified: latest.identityVerified === true };
 }
 
 /** 서버는 카드 id·버전이 지금 카드와 다르면 409. */
@@ -198,7 +220,9 @@ export function gitApplyText(t: GitApplyTarget): string {
   const who = `${t.answeredBy ?? "?"} 님이 '${answerName(t.answer)}'(으)로 접수한 v${t.version} 답을 적용해요.`;
   const what =
     t.answer === "approve"
-      ? "적용하면 이 tree 에 대한 머지 게이트의 입력(승인)이 돼요 — 머지 허용은 게이트가 따로 판정해요."
+      ? t.identityVerified
+        ? "적용하면 이 tree 에 대한 머지 게이트의 입력(승인)이 돼요 — 머지 허용은 게이트가 따로 판정해요."
+        : UNVERIFIED_APPROVE
       : t.answer === "reject"
         ? "적용하면 머지 게이트가 이 tree 를 거절로 막아요."
         : "보류는 승인도 거절도 아니라 효력 없이 기록만 남아요.";
@@ -221,6 +245,12 @@ export function applyToast(answer: string | null | undefined, label: string, alr
   return answer === "approve"
     ? { text: `'${label}' 적용했어요 — 이제 효력이 있어요`, tone: "ok" }
     : { text: `'${label}' 적용했어요 — 승인 효력은 없어요`, tone: "warn" };
+}
+
+/** git 카드 적용 알림 — 신원을 확인하지 못한 승인은 적용해도 효력이 없다고 말한다. */
+export function gitApplyToast(t: GitApplyTarget, label: string, already = false): ToastLine {
+  if (!already && t.answer === "approve" && !t.identityVerified) return { text: `'${label}' 적용했어요 — 신원을 확인하지 못한 답이라 승인 효력은 없어요`, tone: "warn" };
+  return applyToast(t.answer, label, already);
 }
 
 /** 누른 선택지 낱말('시작'·'켜기'·'확정') — 없으면 승인·거절·보류 사전. */

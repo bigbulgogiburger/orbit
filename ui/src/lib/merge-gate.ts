@@ -30,7 +30,11 @@ export type MergeGate = {
   checkedOut: { path: string; clean: boolean } | null;
   branches: string[];
   recentMerges: { targetRef: string; oldOid: string; newOid: string; mergedTree: string; at: string }[];
+  /** 서버가 찾은 "이 head 를 이 가지에 합친 기록". 없거나 모르면 null. */
+  mergedRecord?: MergedRecord | null;
 };
+
+export type MergedRecord = { targetRef: string; newOid: string; at: string };
 
 export type MergeResult = { targetRef: string; oldOid: string; newOid: string; mergedTree: string; head: string; base: string; syncedWorktree: string | null; gateHash: string };
 
@@ -58,6 +62,16 @@ export function canMerge(g: MergeGate | null | undefined): boolean {
   if (g === null || g === undefined || g.verdict !== "PASS") return false;
   if (g.blockers.length > 0 || g.targetOid === null || g.head === null || g.base === null || g.resultTree === null) return false;
   return g.checkedOut === null || g.checkedOut.clean === true;
+}
+
+/**
+ * 맨 위에 "합쳤어요"를 보일 병합 기록 — 서버가 준 이 head 의 기록과 ALREADY_MERGED 판정이 함께 있을 때만.
+ * 화면이 추측하지 않는다: 하나라도 없거나 어긋나면 null(지금처럼 보류로 보인다). 판정 값은 바꾸지 않는다.
+ */
+export function mergedStateOf(g: MergeGate | null | undefined): MergedRecord | null {
+  if (g === null || g === undefined || g.verdict === "PASS" || !g.blockers.some((b) => b.code === "ALREADY_MERGED")) return null;
+  const r = g.mergedRecord;
+  return r !== null && r !== undefined && r.targetRef === g.targetRef ? r : null;
 }
 
 /** "refs/heads/main" → "main". */

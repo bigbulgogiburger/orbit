@@ -170,6 +170,7 @@ export type CardVersion = {
   state: string;
   answer: string | null;
   answeredBy: string | null;
+  identityVerified: boolean | null;
   applied: boolean;
   expiredReason: string | null;
   fresh: boolean;

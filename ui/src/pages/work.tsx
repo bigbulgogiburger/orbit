@@ -10,6 +10,7 @@ import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { go } from "@/hooks/use-route";
 import { enc, post } from "@/lib/api";
+import { candidateCardHref } from "@/lib/decision";
 import { absTime } from "@/lib/format";
 import { PRIORITY, WORK, WORK_BOARD, WORK_KIND, workNextOf } from "@/lib/labels";
 import { bumpChange, openCreate } from "@/lib/store";
@@ -308,6 +309,7 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
   const tree = strOf(r.refs.tree);
   const root = strOf(r.refs.repoRoot);
   const cards = idsOf(r.refs.cardIds);
+  const cardHref = cards.length > 0 && root ? candidateCardHref(`#/projects/${enc(w.projectId)}/repos/${enc(root)}`, commit, strOf(r.refs.base)) : null;
   const chips: [string, string, typeof Receipt][] = [
     ...idsOf(r.refs.receiptIds).map((x): [string, string, typeof Receipt] => ["영수증", x, Receipt]),
     ...idsOf(r.refs.reviewIds).map((x): [string, string, typeof Receipt] => ["리뷰", x, ScanSearch]),
@@ -344,8 +346,8 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
             <Icon className="size-3" aria-hidden="true" /> {label} <IdChip id={x} max="6rem" className="h-5" />
           </span>
         ))}
-        {cards.length > 0 && root && (
-          <a href={`#/projects/${enc(w.projectId)}/repos/${enc(root)}`} className="font-medium text-foreground hover:underline">
+        {cardHref !== null && (
+          <a href={cardHref} className="font-medium text-foreground hover:underline">
             저장소에서 카드 보기
           </a>
         )}

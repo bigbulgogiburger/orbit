@@ -10,7 +10,7 @@ import { type Provenance, ProvenancePanel, externalConfirmText, externalOf } fro
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { enc, post } from "@/lib/api";
-import { type RepoRange, aiReviewTitle, applyToast, changedSince, chosenLabel, receiptToast, cardStatusOf, cardStatusText, gitAnswerBody, gitApplyBody, gitApplyTargetOf, gitApplyText, needIssue, optionsVisible, otherBadgeKey, rangeUrl, repoRangeOf, seenOf, versionBadgeKey, versionLine } from "@/lib/decision";
+import { type RepoRange, aiReviewTitle, gitApplyToast, changedSince, chosenLabel, receiptToast, cardStatusOf, cardStatusText, gitAnswerBody, gitApplyBody, gitApplyTargetOf, gitApplyText, needIssue, optionsVisible, otherBadgeKey, rangeUrl, repoRangeOf, seenOf, versionBadgeKey, versionLine } from "@/lib/decision";
 import { short } from "@/lib/format";
 import { ANSWER, STATE, VIEW_ONLY_REASON } from "@/lib/labels";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
@@ -218,7 +218,7 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
                   confirm={gitApplyText(applyTarget)}
                   confirmLabel="적용"
                   danger={applyTarget.answer === "reject"}
-                  ok={(r) => applyToast(applyTarget.answer, chosenLabel({ options: v.options, answer: applyTarget.answer }), r.already)}
+                  ok={(r) => gitApplyToast(applyTarget, chosenLabel({ options: v.options, answer: applyTarget.answer }), r.already)}
                   after={refresh}
                 >
                   적용

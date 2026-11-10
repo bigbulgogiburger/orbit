@@ -201,12 +201,13 @@ export function endRun(app: App, id: string, e: RunEnd): boolean {
 }
 
 /** refRoot: refs.root(카드를 낸 저장소)가 이 값인 run(refs JSON 이 깨진 행은 고르지 않는다). */
-export function listRuns(app: App, f: { projectId?: string; agentId?: string; status?: RunStatus; kind?: RunKind; refRoot?: string; limit?: number } = {}): Run[] {
+export function listRuns(app: App, f: { projectId?: string; agentId?: string; workItemId?: string; status?: RunStatus; kind?: RunKind; refRoot?: string; limit?: number } = {}): Run[] {
   ensureRuns(app);
   const where: string[] = [];
   const args: (string | number)[] = [];
   if (f.projectId !== undefined) (where.push("project_id = ?"), args.push(f.projectId));
   if (f.agentId !== undefined) (where.push("agent_id = ?"), args.push(f.agentId));
+  if (f.workItemId !== undefined) (where.push("work_item_id = ?"), args.push(f.workItemId));
   if (f.status !== undefined) (where.push("status = ?"), args.push(f.status));
   if (f.kind !== undefined) (where.push("kind = ?"), args.push(f.kind));
   if (f.refRoot !== undefined) (where.push("(CASE WHEN json_valid(refs) THEN json_extract(refs, '$.root') END) = ?"), args.push(f.refRoot));
