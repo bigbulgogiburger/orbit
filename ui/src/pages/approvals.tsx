@@ -218,8 +218,8 @@ export function ApprovalPage({ id }: { id: string }) {
             <div className="mt-5 flex justify-end">
               <ActionButton
                 className="rounded-full px-6"
-                disabled={viewer}
-                title={viewer ? VIEW_ONLY_REASON : undefined}
+                disabled={viewer || a.canApply !== true}
+                title={viewer ? VIEW_ONLY_REASON : a.canApply !== true ? "이 카드를 적용할 권한이 없어요 — 이 프로젝트의 승인자만 적용할 수 있어요" : undefined}
                 freeze={() => { const target = approvalApplyTargetOf(a); return target ? {...target,viewHash:a.viewHash} : null; }}
                 changed={(f) => { const target = approvalApplyTargetOf(a); return changedSince(f,target ? {...target,viewHash:a.viewHash} : null); }}
                 onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : a.kind === "deploy" && f.answer === "approve" ? post<{ already?: boolean }>(`/api/deploy/cards/${enc(f.id)}/apply`, {version:f.version,seenViewHash:f.viewHash}) : post<{ already?: boolean }>(`/api/approvals/${enc(f.id)}/apply`, {}))}

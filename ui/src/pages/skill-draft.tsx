@@ -157,7 +157,7 @@ function DraftWorkspace({ detail, refresh }: { detail: Detail; refresh: () => vo
       <Tabs defaultValue="draft"><TabsList><TabsTrigger value="draft">초안</TabsTrigger><TabsTrigger value="tests">시험</TabsTrigger><TabsTrigger value="grades">평가</TabsTrigger></TabsList>
         <TabsContent value="draft"><div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
           <nav aria-label="초안 파일 나무">{detail.files.map((f) => <button key={f.path} type="button" aria-current={selected === f.path ? "true" : undefined} onClick={() => setSelected(f.path)} className="block w-full rounded p-2 text-left text-xs break-all hover:bg-muted">{f.path}</button>)}</nav>
-          <div className="min-w-0">{detail.files.find((f) => f.path === selected)?.role === "code" && <Notice tone="warn">실행 코드 — Orbit 은 실행하지 않습니다</Notice>}<pre aria-label="초안 파일 미리보기" className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted p-3 text-xs">{detail.files.find((f) => f.path === selected)?.content ?? "초안을 만들면 여기에 보여요."}</pre></div>
+          <div className="min-w-0">{detail.files.find((f) => f.path === selected)?.role === "code" && <Notice tone="warn">실행 코드 — Orbit 은 실행하지 않아요</Notice>}<pre aria-label="초안 파일 미리보기" className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted p-3 text-xs">{detail.files.find((f) => f.path === selected)?.content ?? "초안을 만들면 여기에 보여요."}</pre></div>
         </div></TabsContent>
         <TabsContent value="tests" className="space-y-4">
           <EvalEditor key={detail.iteration} cases={detail.evals} disabled={disabled || old || d.iteration < 0} onSave={(evals) => post(`/api/skills/drafts/${enc(d.id)}/evals`, { evals })} />

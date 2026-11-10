@@ -75,7 +75,7 @@ export const REASON_TEXT: Readonly<Record<HoldReason, string>> = {
   MASKED_FAILURE: "가려진 실패가 있어요(종료 코드 0 인데 실패 흔적)",
   AI_NOT_APPROVAL: "AI 리뷰의 '지적 없음'은 승인이 아니에요 — 결정 카드에 사람이 승인하고 적용해야 해요",
   DIRTY_WORKTREE: "검사 중 낯선 파일이 생겼어요",
-  STALE: "기록이 오래됐어요(새 커밋·정책 변경) — 다시 검사·리뷰·결정하세요",
+  STALE: "이 변경에 맞는 기록이 아니에요(새 커밋·정책 변경 또는 다른 변경의 답) — 이 변경으로 검사·리뷰·결정을 다시 받아 주세요",
   AI_REVIEW_FAILED: "AI 리뷰가 실패·중단됐어요 — 다시 돌리거나 사람 검토 기록을 남기세요",
   REQUIRED_FINDING_OPEN: "열린 필수 지적이 있어요 — '고쳤음' 또는 '수용'으로 처리하세요",
   REJECTED: "거절된 결정이 있어요",

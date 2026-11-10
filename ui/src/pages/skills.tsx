@@ -86,7 +86,7 @@ function SkillBody({ id }: { id: string }) {
           </ul>
         </nav>
         <div className="min-w-0 space-y-2" aria-label="선택한 파일 미리보기">
-          {script && <Notice tone="warn">실행 코드 — Orbit 은 실행하지 않습니다. 내용을 읽고 사용할지는 사람이 정해요.</Notice>}
+          {script && <Notice tone="warn">실행 코드 — Orbit 은 실행하지 않아요. 내용을 읽고 사용할지는 사람이 정해요.</Notice>}
           {file && <p className="font-mono text-xs break-all">{file.path} · {file.sha256}</p>}
           <pre className="max-h-96 overflow-auto rounded-xl bg-muted/60 p-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap break-words">{file?.content ?? "(파일을 읽지 못했어요)"}</pre>
         </div>

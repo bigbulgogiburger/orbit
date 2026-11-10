@@ -266,11 +266,11 @@ route("POST", "/api/notifications/:id/read", ({ app, params }) => ({ changed: ma
 // ── 승인 카드(git 밖 결정) ──
 route("GET", "/api/approvals", ({ app, query, person }) => {
   const st = query.getAll("status") as never[];
-  return { approvals: listApprovals(app, { status: st.length > 0 ? st : undefined, projectId: query.get("projectId") ?? undefined, kind: query.get("kind") ?? undefined }).map((a) => ({ ...a, canAnswer: canAnswerApproval(app, person.id, a), blockedAnswers: blockedAnswers(app, person.id, a) })) };
+  return { approvals: listApprovals(app, { status: st.length > 0 ? st : undefined, projectId: query.get("projectId") ?? undefined, kind: query.get("kind") ?? undefined }).map((a) => ({ ...a, canAnswer: canAnswerApproval(app, person.id, a), canApply: canApprove(app, person.id, a.projectId), blockedAnswers: blockedAnswers(app, person.id, a) })) };
 });
 route("GET", "/api/approvals/:id", ({ app, params, person }) => {
   const a = getApproval(app, params.id as string);
-  return { ...a, canAnswer: canAnswerApproval(app, person.id, a), blockedAnswers: blockedAnswers(app, person.id, a) };
+  return { ...a, canAnswer: canAnswerApproval(app, person.id, a), canApply: canApprove(app, person.id, a.projectId), blockedAnswers: blockedAnswers(app, person.id, a) };
 });
 route("POST", "/api/approvals/:id/answer", ({ app, params, body, person }) =>
   receiveApproval(app, { id: params.id as string, answer: text(body.answer, "답", { max: 20 }), personId: person.id, seenViewHash: text(body.seenViewHash, "본 화면 해시", { max: 100 }), channel: "web", identityVerified: true }),

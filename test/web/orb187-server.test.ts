@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import cp from "node:child_process";
 import { readFileSync, readdirSync, statSync } from "node:fs";
+import { firstLine } from "../../src/exec/doctor.ts";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import test, { after } from "node:test";
@@ -55,6 +56,7 @@ async function people() {
     approver,
     viewer,
     project,
+    outsider: client(ws, await login(app, ws, addPerson(app, { name: "비구성원", role: "approver" }, "test").id)),
     own: client(ws, await login(app, ws, owner.id)),
     app2: client(ws, await login(app, ws, approver.id)),
     view: client(ws, await login(app, ws, viewer.id)),
@@ -366,4 +368,29 @@ test("ORB-187-server-field reject: 80자로 자르기 전에 비밀을 가린다
   const m = searchMemory(app, { projectId: p.id, q: "", kinds: ["failure"] }).results.find((x) => x.ref === run.id);
   assert.ok(m, "실패 기억이 없다");
   assert.equal(m.title.includes(secret.slice(0, 8)), false, m.title);
+});
+
+test("ORB-187-server-text ssh 의 CP949 8진 표기는 안내로 바뀌고 앞의 영어 문구는 남는다", () => {
+  const line = firstLine(String.raw`ssh: Could not resolve hostname x: \276\313\267\301 \270\370\307\321`);
+  assert.doesNotMatch(line, /\\[0-7]{3}/);
+  assert.match(line, /^ssh: Could not resolve hostname x: \(글자가 깨진 OS 메시지\)$/);
+  assert.equal(firstLine(String.raw`path C:\123 end`), String.raw`path C:\123 end`, "8진 표기 하나뿐인 경로까지 지웠다");
+});
+
+test("ORB-187-server-text 머지 게이트 STALE 안내는 이 변경으로 다시 받으라고 말한다", () => {
+  const s = readFileSync(new URL("../../src/merge/gate.ts", import.meta.url), "utf8");
+  assert.match(s, /STALE: "이 변경에 맞는 기록이 아니에요\(새 커밋·정책 변경 또는 다른 변경의 답\)/);
+});
+
+test("ORB-187-server-field canApply — 프로젝트 구성원 approver·owner 참, 비구성원 approver·viewer 거짓(목록·단건 같음)", async () => {
+  const w = await people();
+  const plain = issueApproval(w.app, { kind: "orb187-plain", subjectKey: "apply", projectId: w.project.id, title: "열까요?", body: "본문", createdBy: "test" });
+  const one = async (c: typeof w.own) => ((await c.get(`/api/approvals/${plain.id}`)).json as Approval & { canApply: boolean }).canApply;
+  const list = async (c: typeof w.own) => ((await c.get("/api/approvals")).json as { approvals: (Approval & { canApply: boolean })[] }).approvals.find((x) => x.id === plain.id)?.canApply;
+  for (const read of [one, list]) {
+    assert.equal(await read(w.own), true, "owner");
+    assert.equal(await read(w.app2), true, "구성원 approver");
+    assert.equal(await read(w.outsider), false, "비구성원 approver");
+    assert.equal(await read(w.view), false, "viewer");
+  }
 });

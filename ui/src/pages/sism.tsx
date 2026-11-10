@@ -205,6 +205,8 @@ export function SismPage({ tab }: { tab: string }) {
 
 function RequestsTab() {
   const dir = useDir();
+  const defaultProject = useRef("");
+  defaultProject.current = keepDefaultProject(defaultProject.current, dir.projects.map((p) => p.id));
   const [all, setAll] = useState(false);
   const q = useApi<{ requests: SmRequest[] }>(all ? "/api/sism/requests" : "/api/sism/requests?open=1");
   const projectOpts: [string, string][] = dir.projects.map((p) => [p.id, p.name]);
@@ -217,7 +219,7 @@ function RequestsTab() {
         submitLabel="요청 받기"
         fields={[
           { name: "title", label: "제목", required: true, wide: true, placeholder: "예: 주문 화면이 열리지 않아요" },
-          { name: "projectId", label: "프로젝트", type: "select", options: projectOpts, value: projectOpts[0]?.[0] ?? "" },
+          { name: "projectId", label: "프로젝트", type: "select", options: projectOpts, value: defaultProject.current },
           { name: "kind", label: "종류", type: "select", options: SM_KIND, value: "incident" },
           { name: "priority", label: "우선순위", type: "select", options: PRIOS.map((p): [string, string] => [p, `${p} ${PRIORITY[p]?.text ?? ""}`]), value: "P3" },
           { name: "reporter", label: "요청한 사람(선택)", placeholder: "고객사 담당자 이름" },
@@ -584,6 +586,8 @@ function SlaTab() {
 
 function TimeTab() {
   const dir = useDir();
+  const defaultProject = useRef("");
+  defaultProject.current = keepDefaultProject(defaultProject.current, dir.projects.map((p) => p.id));
   const [projectId, setProjectId] = useState("");
   const [month, setMonth] = useState(thisMonth);
   const [fixing, setFixing] = useState<TimeEntry | null>(null);
@@ -701,7 +705,7 @@ function TimeTab() {
                   <SpecForm
                     submitLabel="적기"
                     fields={[
-                      { name: "projectId", label: "프로젝트", type: "select", options: projectOpts, value: projectId || (projectOpts[0]?.[0] ?? "") },
+                      { name: "projectId", label: "프로젝트", type: "select", options: projectOpts, value: projectId || defaultProject.current },
                       { name: "minutes", label: "공수(분)", type: "number", required: true, hint: "예: 1시간 30분 = 90 · 하루 최대 1440" },
                       { name: "date", label: "날짜", value: today(), mono: true, placeholder: "YYYY-MM-DD" },
                       { name: "note", label: "메모(선택)" },

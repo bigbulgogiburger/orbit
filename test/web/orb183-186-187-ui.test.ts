@@ -348,7 +348,7 @@ test("ORB-187-role: 서버가 막은 선택지만 비활성 + 이유, 나머지�
   assert.equal(other.props.disabled, false);
 });
 test("ORB-187-role: viewer 는 적용 단추도 비활성 + 이유", () => {
-  const a = card({ status: "answered", answer: "approve", answeredByName: "나" });
+  const a = card({ status: "answered", answer: "approve", answeredByName: "나", canApply: true });
   const [v] = buttons(renderApproval(a, "viewer"));
   assert.equal(v!.props.disabled, true);
   assert.equal(v!.props.title, labels.VIEW_ONLY_REASON);
@@ -456,4 +456,22 @@ test("ORB-187-behavior: 홈은 켜진 창구가 있을 때만 오늘 비긴급 �
   assert.match(s, /channels\.data\?\.channels\.filter\(\(c\) => c\.enabled\)/);
   assert.match(s, /liveChannels\.length > 0 && \(/);
   assert.match(s, /오늘 비긴급 \{liveChannels\.reduce\(\(n, c\) => n \+ c\.today\.nonUrgentSent, 0\)\}\/\{liveChannels\.reduce\(\(n, c\) => n \+ c\.today\.cap, 0\)\}/);
+});
+
+test("ORB-187-role: 적용 권한(canApply)이 없으면 적용 단추는 비활성 + 이유, true 일 때만 살아 있다", () => {
+  const applyOf = (o: Record<string, unknown>) => buttons(renderApproval(card({ status: "answered", answer: "approve", answeredByName: "승인자", answeredAt: "2026-11-09T00:00:00.000Z", ...o }))).find((b) => b.props.confirmTitle !== undefined)!;
+  assert.equal(applyOf({ canApply: false }).props.disabled, true);
+  assert.match(String(applyOf({ canApply: false }).props.title), /적용할 권한이 없어요/);
+  assert.equal(applyOf({}).props.disabled, true, "canApply 가 없으면 비활성(fail-closed)");
+  assert.equal(applyOf({ canApply: true }).props.disabled, false);
+});
+
+test("ORB-187-behavior: 요청·공수 화면의 프로젝트 기본값도 새 프로젝트로 저절로 바뀌지 않는다", () => {
+  const s = ui("pages/sism.tsx");
+  assert.doesNotMatch(s, /projectOpts\[0\]/);
+  assert.equal(s.match(/keepDefaultProject\(defaultProject\.current/g)?.length, 3);
+});
+
+test("ORB-187-text: 스킬 화면의 실행 코드 안내는 -요 체다", () => {
+  for (const p of ["pages/skills.tsx", "pages/skill-draft.tsx"]) assert.doesNotMatch(ui(p), /습니다/, p);
 });
