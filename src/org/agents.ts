@@ -1,7 +1,8 @@
 // 담당 에이전트와 조직도 — 프로젝트마다 담당(lead) 하나, reportsTo 로 트리를 이룬다.
 // 상태는 active·paused·retired, 멈춤 사유(holds)는 집합이다(예산·사람·오류가 겹쳐도 하나를 풀었다고 다시 돌지 않게).
 // 바꿀 때는 version 을 맞춰야 한다(두 화면이 동시에 고쳐 한쪽이 조용히 덮이지 않게).
-import { type App, newId } from "../core/app.ts";
+import { type App, newId, developmentMode } from "../core/app.ts";
+import { hasBrain } from "../core/hooks.ts";
 import { audit } from "../core/audit.ts";
 import { all, jsonCol, one, run, tx } from "../core/db.ts";
 import { OrbitError, idOf, intIn, oneOfValue, optText, text } from "../core/errors.ts";
@@ -132,8 +133,10 @@ export function createAgent(app: App, input: AgentInput, actor: string): Agent {
   const role = input.role === undefined ? "lead" : oneOfValue(input.role, AGENT_ROLES, "역할");
   const projectId = input.projectId === undefined || input.projectId === null ? null : idOf(input.projectId, "프로젝트");
   const reportsTo = input.reportsTo === undefined || input.reportsTo === null || input.reportsTo === "" ? null : idOf(input.reportsTo, "보고 대상");
+  if (input.brain === undefined && !developmentMode(app)) throw new OrbitError("BAD_INPUT", "두뇌를 골라 주세요");
   const brain = input.brain === undefined ? "fake" : text(input.brain, "두뇌", { max: 40 });
   if (!BRAIN.test(brain)) throw new OrbitError("BAD_INPUT", "두뇌 이름 모양이 아니다");
+  if (!hasBrain(app, brain)) throw new OrbitError("BAD_INPUT", "있는 두뇌를 골라 주세요");
   const reviewBrain = input.reviewBrain === undefined || input.reviewBrain === null || input.reviewBrain === "" ? null : text(input.reviewBrain, "리뷰 두뇌", { max: 40 });
   assertKnownReviewBrain(app, reviewBrain); // GUARD:orb154-create
   const heartbeatSec = input.heartbeatSec === undefined ? 300 : intIn(input.heartbeatSec, "깨우는 간격(초)", 10, 86_400);
@@ -170,6 +173,7 @@ export function updateAgent(app: App, id: string, version: number, patch: AgentI
     const title = p.title === undefined ? cur.title : (optText(p.title, "직함", { max: 80 }) ?? "");
     const brain = p.brain === undefined ? cur.brain : text(p.brain, "두뇌", { max: 40 });
     if (!BRAIN.test(brain)) throw new OrbitError("BAD_INPUT", "두뇌 이름 모양이 아니다");
+    if (p.brain !== undefined && !hasBrain(app, brain)) throw new OrbitError("BAD_INPUT", "있는 두뇌를 골라 주세요");
     const reviewBrain = p.reviewBrain === undefined ? cur.reviewBrain : p.reviewBrain === null || p.reviewBrain === "" ? null : text(p.reviewBrain, "리뷰 두뇌", { max: 40 });
     // 리뷰 이름을 바꿀 때만 확인한다 — 저장된 이름의 프로필이 나중에 사라져도 다른 칸(자동 집기 끄기 같은 안전 쪽 수정)은 막지 않는다(화면은 "찾지 못함" 으로 알린다).
     if (reviewBrain !== cur.reviewBrain) assertKnownReviewBrain(app, reviewBrain); // GUARD:orb154-update

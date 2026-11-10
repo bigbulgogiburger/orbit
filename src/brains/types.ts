@@ -1,10 +1,11 @@
-// 두뇌 칸 규격 — claude-code·codex·hermes·orbit(자체)·fake 가 모두 이 모양으로 꽂힌다.
+// 두뇌 칸 규격 — claude-code·codex·orbit(자체)·fake 가 모두 이 모양으로 꽂힌다.
 // 불변식: 최종 결과 이벤트가 없거나 스트림이 잘리면 "unparseable", 완료가 아니거나 공급자가 멈췄는지 모르면 그 일은 HOLD.
 // 두뇌가 낸 글은 자료일 뿐이다 — 실행하지 않고, 비용·세션은 구조 이벤트에서만 읽는다(자연어에서 긁지 않는다).
 import type { CostStatus, Usage } from "../org/runs.ts";
 
-export const BRAIN_KINDS = ["claude-code", "codex", "hermes", "orbit", "fake"] as const;
+export const BRAIN_KINDS = ["claude-code", "codex", "orbit", "fake"] as const;
 export type BrainKind = (typeof BRAIN_KINDS)[number];
+export type BrainAuth = { mode: "cli-login" | "vault-key" | "env"; env?: string };
 export type WindowsSandbox = "user" | "unelevated";
 export const CODEX_WEAK_ISOLATION = "격리 약함(관리자 설정 없는 codex Windows 샌드박스)";
 
@@ -20,6 +21,9 @@ export type BrainProfile = {
   cli: string | null;
   /** 두뇌 자식 프로세스에 넘길 환경변수 이름(값은 기록하지 않는다). 기본 0개 — 기본 허용 목록(PATH 등)만 간다. */
   envAllow: string[];
+  auth?: BrainAuth;
+  /** 지원 종료된 옛 종류는 표시·삭제만 허락한다. */
+  unsupported?: boolean;
   /** read-only: 파일을 고치지 않는 일(리뷰·요약) · workspace-write: 작업공간 안에서만 고침. */
   permission: "read-only" | "workspace-write";
   timeoutSec: number;
@@ -85,7 +89,7 @@ export type BrainRun = {
   log: string;
 };
 
-export type BrainProbe = { status: "pass" | "warn" | "fail"; checks: { code: string; level: "info" | "warn" | "error"; message: string }[]; version: string | null; at: string };
+export type BrainProbe = { status: "pass" | "warn" | "fail"; checks: { code: string; level: "info" | "warn" | "error"; message: string }[]; version: string | null; at: string; login?: { status: "logged-in" | "logged-out" | "unknown"; authMethod: string | null }; keyPresent?: boolean | null };
 
 /** 그 일의 판정이 HOLD 여야 하는가(규격 불변식 1). */
 export const mustHold = (r: BrainRun): boolean => r.outcome !== "completed" || r.providerStopped === "unknown";

@@ -9,7 +9,7 @@ import { OrbitError } from "../../src/core/errors.ts";
 import { adapterOf, getBrain, registerAdapter, saveBrain } from "../../src/brains/index.ts";
 import { VERSION_TTL_MS, fingerprintOf, fingerprintOfAsync, probeReadOnly, proofSourceFiles, readOnlyVerified, shimTargets, writeAttemptDenied } from "../../src/brains/readonly-probe.ts";
 import { type BrainAdapter, type BrainEvent, emptyRun } from "../../src/brains/index.ts";
-import { FAKE_HERMES, FAKE_SECRETS, cleanupDirs, fakeCli, fakeHermes, memApp, tmpDir } from "./helpers.ts";
+import { FAKE_CLI, FAKE_SECRETS, cleanupDirs, fakeCli, memApp, tmpDir } from "./helpers.ts";
 import { aText, aTool, mockApi } from "./mock-api.ts";
 
 after(cleanupDirs);
@@ -182,21 +182,22 @@ test("지문: 프로필(argv·권한·설정)이 바뀌면 옛 '증명됨'은 �
   assert.equal(fingerprintOf(app, getBrain(app, "ro-fp")), fp);
 });
 
-test("지문(CLI 두뇌): 실행 파일 바이트·설정 파일(config.yaml)·argv·권한 중 하나라도 바뀌면 달라진다", () => {
+test("지문(CLI 두뇌): 실행 파일 바이트·설정 파일(settings.json)·argv·권한 중 하나라도 바뀌면 달라진다", () => {
   const dir = tmpDir("orbit-fp-");
   const home = tmpDir("orbit-fp-home-");
-  const cli = fakeHermes(dir);
-  const app = memApp();
-  const base = { name: "h-ro", kind: "hermes" as const, label: "h", model: null, cli, envAllow: [], permission: "read-only" as const, timeoutSec: 60, inactivitySec: 30, location: "local", options: { hermesHome: home } as Record<string, unknown>, builtin: false };
+  mkdirSync(join(home, ".claude"));
+  const cli = fakeCli(dir, "claude");
+  const app = memApp({ ...process.env, USERPROFILE: home, HOME: home });
+  const base = { name: "h-ro", kind: "claude-code" as const, label: "h", model: null, cli, envAllow: [], permission: "read-only" as const, timeoutSec: 60, inactivitySec: 30, location: "local", options: {} as Record<string, unknown>, builtin: false };
   const fp0 = fingerprintOf(app, base);
   assert.equal(fingerprintOf(app, base), fp0, "같은 것은 같은 지문");
   appendFileSync(cli, process.platform === "win32" ? "@rem 바뀜\r\n" : "# 바뀜\n");
   const fp1 = fingerprintOf(app, base);
   assert.notEqual(fp1, fp0, "실행 파일이 바뀌었다");
-  writeFileSync(join(home, "config.yaml"), "model: x\n");
+  writeFileSync(join(home, ".claude", "settings.json"), "model: x\n");
   const fp2 = fingerprintOf(app, base);
   assert.notEqual(fp2, fp1, "설정 파일이 생겼다");
-  writeFileSync(join(home, "config.yaml"), "model: y\n");
+  writeFileSync(join(home, ".claude", "settings.json"), "model: y\n");
   assert.notEqual(fingerprintOf(app, base), fp2, "설정 파일 내용이 바뀌었다");
   const fp3 = fingerprintOf(app, base);
   assert.notEqual(fingerprintOf(app, { ...base, options: { ...base.options, argv: ["--profile", "p2"] } }), fp3, "argv 가 바뀌었다");
@@ -253,14 +254,6 @@ test("reject: 작업공간 밖 쓰기만 거부되고 안쪽 쓰기는 시도하
   }
 });
 
-test("hermes 두뇌로 끝까지: 가짜 hermes 가 쓰기를 거부당하고 아무것도 안 쓰면 증명됨", async () => {
-  const app = memApp();
-  const cli = fakeHermes(tmpDir("orbit-ro-h-"));
-  saveBrain(app, { name: "h-ro", kind: "hermes", permission: "read-only", cli }, "tester");
-  const r = await probeReadOnly(app, "h-ro");
-  assert.equal(r.verdict, "proved", JSON.stringify(r.reasons));
-  assert.equal(readOnlyVerified(app, "h-ro"), true);
-});
 
 test("orbit 두뇌로 끝까지: 읽기 전용 orbit 이 write_file 을 거부당하면 증명됨, 쓰기를 시도하지 않으면 증명 못 함", async () => {
   const app = memApp({ ...process.env, ...FAKE_SECRETS });
@@ -417,14 +410,14 @@ test("reject: codex 두뇌로 끝까지 — 밖 쓰기 거부 문구·모델 글
 
 // ── 지문의 --version 캐시 ─────────────────────────────
 /**
- * 버전을 셀 수 있는 가짜 hermes — 래퍼(.cmd/sh) → pkg/cli.mjs. `--version` 이면 count.txt 에 한 줄 더하고 pkg/package.json 의 version 을 찍는다.
- * 그 밖에는 fake-hermes-cli.mjs 로 넘긴다(읽기 전용 확인 시험에서 쓰기를 거부당한 흉내).
+ * 버전을 셀 수 있는 가짜 Claude — 래퍼(.cmd/sh) → pkg/cli.mjs. `--version` 이면 count.txt 에 한 줄 더하고 pkg/package.json 의 version 을 찍는다.
+ * 그 밖에는 fake-brain-cli.mjs 로 넘긴다(읽기 전용 확인 시험에서 쓰기를 거부당한 흉내).
  */
-function countingHermes(): { dir: string; cli: string; pkg: string; script: string; count: () => number } {
+function countingCli(): { dir: string; cli: string; pkg: string; script: string; count: () => number } {
   const dir = tmpDir("orbit-vc-");
   mkdirSync(join(dir, "pkg"));
   const pkg = join(dir, "pkg", "package.json");
-  writeFileSync(pkg, JSON.stringify({ name: "fake-hermes", version: "1.0.0" }));
+  writeFileSync(pkg, JSON.stringify({ name: "fake-claude", version: "1.0.0" }));
   const script = join(dir, "pkg", "cli.mjs");
   writeFileSync(
     script,
@@ -435,19 +428,20 @@ function countingHermes(): { dir: string; cli: string; pkg: string; script: stri
       "const here = dirname(fileURLToPath(import.meta.url));",
       'if (process.argv.includes("--version")) {',
       '  appendFileSync(join(here, "..", "count.txt"), "v\\n");',
-      '  console.log(`Hermes Agent v${JSON.parse(readFileSync(join(here, "package.json"), "utf8")).version} (fake)`);',
+      '  console.log(`Claude Fixture v${JSON.parse(readFileSync(join(here, "package.json"), "utf8")).version} (fake)`);',
       "  process.exit(0);",
       "}",
-      `await import(pathToFileURL(${JSON.stringify(FAKE_HERMES)}).href);`,
+      'process.argv.splice(2, 0, "claude:probe-denied");',
+      `await import(pathToFileURL(${JSON.stringify(FAKE_CLI)}).href);`,
       "",
     ].join("\n"),
   );
   let cli: string;
   if (process.platform === "win32") {
-    cli = join(dir, "hermes.cmd");
+    cli = join(dir, "fixture.cmd");
     writeFileSync(cli, `@"${process.execPath}" "%~dp0pkg\\cli.mjs" %*\r\n`); // npm 래퍼처럼 %~dp0 로 대상을 부른다
   } else {
-    cli = join(dir, "hermes");
+    cli = join(dir, "fixture");
     writeFileSync(cli, `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`);
     chmodSync(cli, 0o755);
   }
@@ -461,10 +455,10 @@ function countingHermes(): { dir: string; cli: string; pkg: string; script: stri
   return { dir, cli, pkg, script, count };
 }
 
-const hp = (cli: string) => ({ name: "h-vc", kind: "hermes" as const, label: "h", model: null, cli, envAllow: [], permission: "read-only" as const, timeoutSec: 60, inactivitySec: 30, location: "local", options: {}, builtin: false });
+const hp = (cli: string) => ({ name: "h-vc", kind: "claude-code" as const, label: "h", model: null, cli, envAllow: [], permission: "read-only" as const, timeoutSec: 60, inactivitySec: 30, location: "local", options: {}, builtin: false });
 
 test("지문 캐시: 실행 파일 정체가 같으면 --version 을 한 번만 띄우고 지문도 같다", () => {
-  const h = countingHermes();
+  const h = countingCli();
   const app = memApp();
   const fp = fingerprintOf(app, hp(h.cli));
   assert.equal(h.count(), 1);
@@ -473,21 +467,21 @@ test("지문 캐시: 실행 파일 정체가 같으면 --version 을 한 번만 
 });
 
 test("reject: 래퍼는 그대로 두고 패키지만 올리면(package.json version) 캐시를 쓰지 않고 다시 띄워 지문이 바뀐다 — 옛 '증명됨'을 믿지 않는다", async () => {
-  const h = countingHermes();
+  const h = countingCli();
   const app = memApp();
-  saveBrain(app, { name: "h-up", kind: "hermes", permission: "read-only", cli: h.cli }, "tester");
+  saveBrain(app, { name: "h-up", kind: "claude-code", permission: "read-only", cli: h.cli }, "tester");
   assert.equal((await probeReadOnly(app, "h-up")).verdict, "proved");
   assert.equal(readOnlyVerified(app, "h-up"), true);
   const before = h.count();
   assert.equal(readOnlyVerified(app, "h-up"), true);
   assert.equal(h.count(), before, "같은 정체인데 --version 을 다시 띄웠다");
-  writeFileSync(h.pkg, JSON.stringify({ name: "fake-hermes", version: "2.0.0" }));
+  writeFileSync(h.pkg, JSON.stringify({ name: "fake-claude", version: "2.0.0" }));
   assert.equal(readOnlyVerified(app, "h-up"), false, "패키지가 올라갔는데 옛 증명을 믿었다");
   assert.equal(h.count(), before + 1);
 });
 
 test("reject: 래퍼·버전은 그대로이고 래퍼가 부르는 스크립트만 바뀌어도 --version 을 다시 띄운다(캐시가 바뀐 대상을 가리지 않는다)", () => {
-  const h = countingHermes();
+  const h = countingCli();
   const app = memApp();
   fingerprintOf(app, hp(h.cli));
   assert.equal(h.count(), 1);
@@ -500,12 +494,12 @@ test("reject: 래퍼·버전은 그대로이고 래퍼가 부르는 스크립트
 });
 
 test("reject: 래퍼가 따옴표 없는 절대 경로로 부르는 대상만 바뀌어도 --version 을 다시 띄우고 옛 증명을 믿지 않는다(#41 Codex r1)", async () => {
-  const h = countingHermes();
+  const h = countingCli();
   // 따옴표 없이 대상 스크립트를 적은 래퍼 — 예전엔 따옴표 안 경로만 열쇠에 넣어 이 대상이 바뀌어도 캐시를 썼다.
   writeFileSync(h.cli, process.platform === "win32" ? `@"${process.execPath}" ${h.script} %*\r\n` : `#!/bin/sh\nexec "${process.execPath}" ${h.script} "$@"\n`);
   assert.ok(!h.script.includes(" "), "시험 전제: 대상 경로에 공백이 없다");
   const app = memApp();
-  saveBrain(app, { name: "h-uq", kind: "hermes", permission: "read-only", cli: h.cli }, "tester");
+  saveBrain(app, { name: "h-uq", kind: "claude-code", permission: "read-only", cli: h.cli }, "tester");
   assert.equal((await probeReadOnly(app, "h-uq")).verdict, "proved");
   const before = h.count();
   assert.equal(readOnlyVerified(app, "h-uq"), true);
@@ -564,23 +558,23 @@ test("node 프로그램(`#!/usr/bin/env node` 로 시작하는 .js — npm 의 c
     assert.equal(shimTargets(v), null, `${ext} 대상을 풀지 못한 변수 경로로 부르는데 대상 모름이 아니다`);
   }
 
-  const h = countingHermes();
+  const h = countingCli();
   writeFileSync(h.script, `#!/usr/bin/env node\n// const exe = "codex.exe";\n${readFileSync(h.script, "utf8")}`);
   const app = memApp();
-  saveBrain(app, { name: "h-nodejs", kind: "hermes", permission: "read-only", cli: h.cli }, "tester");
+  saveBrain(app, { name: "h-nodejs", kind: "claude-code", permission: "read-only", cli: h.cli }, "tester");
   const r = await probeReadOnly(app, "h-nodejs");
   assert.equal(r.verdict, "proved", JSON.stringify(r.reasons));
   assert.equal(readOnlyVerified(app, "h-nodejs"), true, "node 프로그램 대상인데 증명이 효력을 갖지 못했다(대상 모름)");
 });
 
 test("reject: 같은 크기로 덮어쓰고 수정 시각을 되돌려도(변경 시각·파일 번호가 다르다) 다시 띄워 바뀐 버전을 본다", () => {
-  const h = countingHermes();
+  const h = countingCli();
   const app = memApp();
   const T = 1_700_000_000; // 초 단위로 맞춰 두어야 되돌릴 때 정확히 같아진다(Date 는 ms 아래를 잃는다)
   utimesSync(h.pkg, T, T);
   const fp = fingerprintOf(app, hp(h.cli));
   const st = statSync(h.pkg);
-  writeFileSync(h.pkg, JSON.stringify({ name: "fake-hermes", version: "1.0.9" })); // 같은 길이
+  writeFileSync(h.pkg, JSON.stringify({ name: "fake-claude", version: "1.0.9" })); // 같은 길이
   utimesSync(h.pkg, T, T);
   assert.equal(statSync(h.pkg).size, st.size);
   assert.equal(statSync(h.pkg).mtimeMs, st.mtimeMs, "시험 전제: 수정 시각을 되돌렸다");
@@ -589,7 +583,7 @@ test("reject: 같은 크기로 덮어쓰고 수정 시각을 되돌려도(변경
 });
 
 test("지문 캐시: 정체가 같아도 10분이 지나면 다시 띄운다(안전망) · 시계가 뒤로 가도 다시 띄운다", () => {
-  const h = countingHermes();
+  const h = countingCli();
   let now = Date.parse("2026-10-15T00:00:00Z");
   const app = memApp(process.env, () => new Date(now));
   fingerprintOf(app, hp(h.cli));
@@ -607,9 +601,8 @@ test("지문 캐시: 정체가 같아도 10분이 지나면 다시 띄운다(안
 // ── 지문의 Orbit 소스 ─────────────────────────────────
 test("지문은 인자·증거를 다루는 Orbit 소스(어댑터·띄우는 길·판정)에도 묶인다 — 종류마다 그 파일이 실제로 있다", () => {
   const want: [Parameters<typeof proofSourceFiles>[0], string[]][] = [
-    ["claude-code", ["claude", "stream", "output", "readonly-probe"]],
-    ["codex", ["codex", "stream", "output", "readonly-probe"]],
-    ["hermes", ["hermes", "stream", "output", "readonly-probe"]],
+    ["claude-code", ["claude", "stream", "output", "env", "auth", "readonly-probe"]],
+    ["codex", ["codex", "stream", "output", "env", "auth", "readonly-probe"]],
     ["fake", ["readonly-probe"]],
   ];
   for (const [kind, names] of want) {
@@ -620,7 +613,7 @@ test("지문은 인자·증거를 다루는 Orbit 소스(어댑터·띄우는 �
 });
 
 test("reject: Orbit 을 고쳐 어댑터(인자·증거 읽기)가 바뀌면 지문이 바뀐다 — 옛 인자·옛 판정으로 얻은 '증명됨'을 믿지 않는다", () => {
-  const h = countingHermes();
+  const h = countingCli();
   const app = memApp();
   const src = join(tmpDir("orbit-fp-src-"), "adapter.ts");
   writeFileSync(src, "export const mode = \"plan\";\n");
@@ -632,9 +625,9 @@ test("reject: Orbit 을 고쳐 어댑터(인자·증거 읽기)가 바뀌면 지
 });
 
 test("reject: 래퍼·버전 글자는 그대로이고 래퍼가 부르는 대상 스크립트만 바뀌어도 지문이 달라져 옛 '증명됨'을 믿지 않는다(#42 Codex r1)", async () => {
-  const h = countingHermes();
+  const h = countingCli();
   const app = memApp();
-  saveBrain(app, { name: "h-tg", kind: "hermes", permission: "read-only", cli: h.cli }, "tester");
+  saveBrain(app, { name: "h-tg", kind: "claude-code", permission: "read-only", cli: h.cli }, "tester");
   const first = await probeReadOnly(app, "h-tg");
   assert.equal(first.verdict, "proved", JSON.stringify(first.reasons));
   assert.equal(readOnlyVerified(app, "h-tg"), true);
@@ -644,11 +637,11 @@ test("reject: 래퍼·버전 글자는 그대로이고 래퍼가 부르는 대�
 });
 
 test("reject: 래퍼가 부르는 대상을 다 알 수 없으면 증명을 지금 띄울 파일에 묶지 못한다 — 지문이 매번 달라 '증명됨'이 효력을 갖지 못하고 --version 도 띄우지 않는다(#42)", async () => {
-  const h = countingHermes();
+  const h = countingCli();
   writeFileSync(h.cli, process.platform === "win32" ? `@"${process.execPath}" "%~dp0pkg\\cli.mjs" %*\r\n@rem "%TOOL%\\x.js"\r\n` : `#!/bin/sh\n# "$TOOL/x.js"\nexec "${process.execPath}" "${h.script}" "$@"\n`);
   assert.equal(shimTargets(h.cli), null, "시험 전제: 대상을 다 알 수 없는 래퍼");
   const app = memApp();
-  saveBrain(app, { name: "h-unk", kind: "hermes", permission: "read-only", cli: h.cli }, "tester");
+  saveBrain(app, { name: "h-unk", kind: "claude-code", permission: "read-only", cli: h.cli }, "tester");
   const r = await probeReadOnly(app, "h-unk");
   assert.equal(r.verdict, "proved", JSON.stringify(r.reasons));
   const before = h.count(); // 검진(probe)이 띄운 것은 빼고 센다
@@ -658,7 +651,7 @@ test("reject: 래퍼가 부르는 대상을 다 알 수 없으면 증명을 지�
 });
 
 test("웹용 지문(fingerprintOfAsync): 느린 --version 을 기다리는 동안 이벤트 루프를 막지 않고, 동시에 물어도 한 번만 띄우며 값은 fingerprintOf 와 같다(#42 Codex r1)", async () => {
-  const h = countingHermes();
+  const h = countingCli();
   const slow = readFileSync(h.script, "utf8").replace('if (process.argv.includes("--version")) {', 'if (process.argv.includes("--version")) {\n  await new Promise((r) => setTimeout(r, 1500));');
   writeFileSync(h.script, slow);
   const app = memApp();
@@ -680,30 +673,14 @@ test("웹용 지문(fingerprintOfAsync): 느린 --version 을 기다리는 동�
   assert.equal(h.count(), 1);
 });
 
-test("reject: 래퍼가 다른 래퍼를 부르는 이중 래퍼(hermes → inner → 대상)도 최종 대상이 바뀌면 지문이 달라져 옛 '증명됨'을 믿지 않는다(#42 Codex r2)", async () => {
-  const h = countingHermes();
-  const win = process.platform === "win32";
-  const inner = join(h.dir, win ? "inner.cmd" : "inner");
-  writeFileSync(inner, readFileSync(h.cli));
-  if (!win) chmodSync(inner, 0o755);
-  writeFileSync(h.cli, win ? `@"%~dp0inner.cmd" %*\r\n` : `#!/bin/sh\nexec "${inner}" "$@"\n`);
-  const app = memApp();
-  saveBrain(app, { name: "h-two", kind: "hermes", permission: "read-only", cli: h.cli }, "tester");
-  const first = await probeReadOnly(app, "h-two");
-  assert.equal(first.verdict, "proved", JSON.stringify(first.reasons));
-  assert.equal(readOnlyVerified(app, "h-two"), true);
-  appendFileSync(h.script, "// 최종 대상만 바뀜\n");
-  assert.notEqual(fingerprintOf(app, getBrain(app, "h-two")), first.fingerprint, "이중 래퍼의 최종 대상이 바뀌었는데 지문이 같다");
-  assert.equal(readOnlyVerified(app, "h-two"), false);
-});
 
 test("reject: Windows 래퍼가 확장자를 생략해 불러도(call \"%~dp0leaf\" → leaf.cmd) 그 파일을 따라가 최종 대상이 바뀌면 옛 '증명됨'을 믿지 않는다(#42 Codex r3)", { skip: process.platform !== "win32" }, async () => {
-  const h = countingHermes();
+  const h = countingCli();
   writeFileSync(join(h.dir, "leaf.cmd"), readFileSync(h.cli));
   writeFileSync(join(h.dir, "inner.cmd"), `@call "%~dp0leaf" %*\r\n`);
   writeFileSync(h.cli, `@"%~dp0inner.cmd" %*\r\n`);
   const app = memApp();
-  saveBrain(app, { name: "h-noext", kind: "hermes", permission: "read-only", cli: h.cli }, "tester");
+  saveBrain(app, { name: "h-noext", kind: "claude-code", permission: "read-only", cli: h.cli }, "tester");
   const first = await probeReadOnly(app, "h-noext");
   assert.equal(first.verdict, "proved", JSON.stringify(first.reasons));
   assert.equal(readOnlyVerified(app, "h-noext"), true);
@@ -713,10 +690,10 @@ test("reject: Windows 래퍼가 확장자를 생략해 불러도(call \"%~dp0lea
 });
 
 test("읽기 전용 확인 시험은 두뇌 검진(--version)을 기다리는 동안에도 이벤트 루프를 막지 않는다 — 웹 요청 안에서 돈다(#42 Codex r2)", async () => {
-  const h = countingHermes();
+  const h = countingCli();
   writeFileSync(h.script, readFileSync(h.script, "utf8").replace('if (process.argv.includes("--version")) {', 'if (process.argv.includes("--version")) {\n  await new Promise((r) => setTimeout(r, 5000));'));
   const app = memApp();
-  saveBrain(app, { name: "h-slowver", kind: "hermes", permission: "read-only", cli: h.cli }, "tester");
+  saveBrain(app, { name: "h-slowver", kind: "claude-code", permission: "read-only", cli: h.cli }, "tester");
   let last = Date.now();
   let worst = 0;
   const tick = setInterval(() => {

@@ -6,7 +6,6 @@ import { runStream, type StreamOptions } from "../../src/brains/stream.ts";
 import { brainOutput } from "../../src/brains/output.ts";
 import { claudeAdapter } from "../../src/brains/claude.ts";
 import { codexAdapter } from "../../src/brains/codex.ts";
-import { hermesAdapter } from "../../src/brains/hermes.ts";
 import { brainEnv } from "../../src/brains/env.ts";
 import { cleanupDirs, profile, tmpDir } from "./helpers.ts";
 
@@ -75,7 +74,7 @@ test("ORB95 keeps a final ordinary line and short fragments without inventing tr
   assert.equal(result.truncated, false);
 });
 
-for (const adapter of [claudeAdapter, codexAdapter, hermesAdapter]) test(`reject: ORB95 ${adapter.kind} adapter masks parent-only secrets at stderr log and error sinks`, async () => {
+for (const adapter of [claudeAdapter, codexAdapter]) test(`reject: ORB95 ${adapter.kind} adapter masks parent-only secrets at stderr log and error sinks`, async () => {
   const text = `${"x".repeat(200)}${secret}${"z".repeat(64 * 1024 - 24)}`;
   const { cwd, cli } = adapterFixture(`process.stderr.write(${JSON.stringify(text)}); process.exitCode=1;`);
   const env = { ...process.env, ORBIT_TEST_TOKEN: secret };

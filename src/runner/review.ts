@@ -20,7 +20,7 @@ import { workSignal } from "../core/drain.ts";
 import { type ReviewSpend, UNKNOWN_SPEND, readStructuredOutput } from "./review-output.ts";
 import { buildPrompt, instructionsFingerprint, parseReviewOutput } from "./review-parse.ts";
 import { type ReviewStatus, reviewStatusOf } from "./review-status.ts";
-import { childEnv, forwardBlockReason, outputMasker, maskTruncatedOutput, secretValues } from "./secrets.ts";
+import { childEnv, forwardBlockReason, outputMasker, maskTruncatedOutput, secretValues, subscriptionTokenAllowed } from "./secrets.ts";
 import { saveChange, saveLog, saveReview } from "./store.ts";
 
 export const DEFAULT_MAX_DIFF = 400_000;
@@ -154,7 +154,7 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
   const env = childEnv(opts.env);
   const passed: string[] = [];
   for (const name of profile.env) {
-    if (forwardBlockReason(name) !== null) continue;
+    if (forwardBlockReason(name) !== null && !subscriptionTokenAllowed(name, { cli: profile.cli })) continue;
     const key = Object.keys(opts.env).find((k) => k.toUpperCase() === name);
     const value = key === undefined ? undefined : opts.env[key];
     if (value !== undefined) {
@@ -200,7 +200,7 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
   } else if (diff.length > maxDiff) {
     status = "not-run";
     reason = `diff 가 너무 커서 리뷰하지 않았다(${diff.length}자 > ${maxDiff}자)`;
-  } else if (!(await cliExists(profile.cli, env))) {
+  } else if (!(await cliExists(profile.cli, childEnv(opts.env)))) {
     status = "not-run";
     reason = `에이전트 CLI 를 찾지 못했다: ${profile.cli}`;
   } else {

@@ -2,12 +2,13 @@
 // 권위는 마지막 `type:"result"` 이벤트다(subtype·is_error·result·usage·total_cost_usd·session_id). 2026-10-13 실측(2.1.296).
 // total_cost_usd 는 API 단가로 계산한 값이라 구독 사용자에게는 실제 지출이 아니다 → "estimated" 로 적는다.
 // 권한 거부는 2026-10-15 실측(2.1.300): 도구 호출 → `system/permission_denied`(tool_name·tool_use_id) → 도구 결과 is_error → result.permission_denials 에 모두 남는다.
-import { brainEnv } from "./env.ts";
+import { brainEnv, modelEnv } from "./env.ts";
+import { brainSecretValues } from "./auth.ts";
 import { runStream, versionOfAsync, which } from "./stream.ts";
 import { brainEvents, brainOutput, cutEvidence, publicBrainProbe, publicBrainRun } from "./output.ts";
 import type { BrainAdapter } from "./registry.ts";
 import { type BrainEvidence, type BrainEvent, type BrainProbe, type BrainRun, emptyRun } from "./types.ts";
-import { maskedShort, maskSecrets, secretValues } from "../runner/secrets.ts";
+import { childEnv as lookupEnv, maskedShort, maskSecrets, secretValues } from "../runner/secrets.ts";
 
 // 첫 글자는 영문·숫자 — `--resume --dangerously-skip-permissions` 처럼 세션 자리로 플래그가 들어오지 못하게(commander 는 --resume 값을 생략할 수 있어 다음 낱말을 플래그로 읽는다).
 const SESSION = /^[A-Za-z0-9][A-Za-z0-9-]{7,79}$/;
@@ -180,8 +181,9 @@ export const claudeAdapter: BrainAdapter = {
   kind: "claude-code",
   run: publicBrainRun(async (p, task, env): Promise<BrainRun> => {
     const cli = p.cli ?? "claude";
-    const childEnv = brainEnv(env, p);
-    const secrets = secretValues(env);
+    const childEnv = modelEnv(env, p);
+    if (childEnv === null) return emptyRun("unavailable", "이 두뇌의 금고 API 키가 준비되지 않았어요 — 두뇌 설정에서 API 키를 확인하세요");
+    const secrets = brainSecretValues(env, p);
     const mask = (s: string): string => maskSecrets(s, secrets);
     const acc: Acc = { session: null, model: p.model, final: null, lastText: "", events: 0 };
     const output = brainOutput(secrets);
@@ -237,7 +239,7 @@ export const claudeAdapter: BrainAdapter = {
     const childEnv = brainEnv(env, p);
     const cli = p.cli ?? "claude";
     const at = new Date().toISOString();
-    const path = which(cli, childEnv);
+    const path = which(cli, lookupEnv(env));
     if (path === null) return { status: "fail", checks: [{ code: "NOT_INSTALLED", level: "error", message: `PATH 에서 ${cli} 실행 파일을 찾지 못했어요 (설치: npm i -g @anthropic-ai/claude-code)` }], version: null, at };
     const version = await versionOfAsync(cli, childEnv, (s) => maskSecrets(s, secrets)); // 지문은 기본 원문 경로, 표시 버전은 자르기 전 가림
     // 찾기는 했는데 --version 이 실패하면 띄워도 같은 식으로 실패한다(예: 지워진 cli.js 를 부르는 낡은 .cmd 래퍼 — 2026-10-15 실측). 통과로 보지 않는다.
@@ -247,7 +249,7 @@ export const claudeAdapter: BrainAdapter = {
       status: "pass",
       checks: [
         { code: "INSTALLED", level: "info", message: `${cli} 설치됨: ${path} (${version})` },
-        { code: "AUTH", level: "info", message: "로그인은 claude 자체 설정(구독 또는 API 키)을 쓴다 — Orbit 은 키를 넘기지 않는다" },
+        { code: "AUTH", level: "info", message: "선택한 로그인 방식으로 실행해요 — CLI 로그인·OS 금고 API 키·허락한 환경변수 이름" },
         { code: "NETWORK", level: "warn", message: "이 두뇌는 Anthropic API 로 작업 내용을 보낸다(외부 전송)" },
       ],
       version,

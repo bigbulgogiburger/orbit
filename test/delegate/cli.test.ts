@@ -24,7 +24,7 @@ after(cleanup);
 /** 디스크 DB 가 있는 설정 폴더에 저장소·담당·일감을 만들고 닫는다(CLI 가 같은 DB 를 연다). */
 function setup(): { home: string; workId: string } {
   const home = tmp("orbit-dlg-cli-home-");
-  const app = openApp(home);
+  const app = openApp(home, { ...process.env, ORBIT_DEV: "1" });
   try {
     const owner = addPerson(app, { name: "주인" }, "test");
     const { dir } = initRepo(projectFiles(tapScript({ pass: 3 })));
@@ -41,7 +41,7 @@ async function orbit(home: string, interactive: boolean, extraEnv: Record<string
   const out: string[] = [];
   const err: string[] = [];
   // 이 시험이 orbit check(검사 자식, ORBIT_CHECK=1) 안에서 돌아도 "사람이 친 명령" 대조가 흔들리지 않게 표시를 지우고 시작한다.
-  const env: NodeJS.ProcessEnv = { ...process.env, ORBIT_HOME: home };
+  const env: NodeJS.ProcessEnv = { ...process.env, ORBIT_HOME: home, ORBIT_DEV: "1" };
   delete env.ORBIT_BRAIN;
   delete env.ORBIT_CHECK;
   const code = await main(args, { out: (s) => out.push(s), err: (s) => err.push(s), cwd: home, env: { ...env, ...extraEnv }, interactive });
@@ -97,7 +97,7 @@ test("reject: 터미널(TTY)처럼 보여도 두뇌·검사의 자식 프로세�
 
 test("heartbeat tick(CLI): 적용된 착수 카드로 시작한 위임을 DB 를 닫기 전에 끝까지 기다린다 — run 이 '실행 중'·회수(orphaned)로 남지 않는다", async () => {
   const home = tmp("orbit-dlg-tick-home-");
-  const app = openApp(home);
+  const app = openApp(home, { ...process.env, ORBIT_DEV: "1" });
   let workId: string;
   try {
     const owner = addPerson(app, { name: "주인" }, "test");
@@ -121,7 +121,7 @@ test("heartbeat tick(CLI): 적용된 착수 카드로 시작한 위임을 DB 를
   }
   const r = await orbit(home, true, {}, "heartbeat", "tick", "--json");
   assert.equal(r.code, EXIT.ok, r.err);
-  const back = openApp(home);
+  const back = openApp(home, { ...process.env, ORBIT_DEV: "1" });
   try {
     const runs = listRuns(back).filter((x) => x.kind === "delegate");
     assert.equal(runs.length, 1, "틱이 위임을 시작하지 않았다");

@@ -9,12 +9,15 @@ import { RunRows } from "@/pages/runs";
 import { useApi } from "@/hooks/use-api";
 import { MOOD_TEXT, useDir } from "@/hooks/use-directory";
 import { api, del, enc, post } from "@/lib/api";
+import { NEED_TOOL_BLOCK_BRAIN, brainGone, canBlockTools, pickableBrains, readBrains } from "@/lib/brains";
 import { ROLE } from "@/lib/labels";
 import { bumpChange, openCreate } from "@/lib/store";
 import type { Agent, Brain, BrainList, OrgNode, Run } from "@/lib/types";
 import { parseOrbLook, type OrbLook } from "../../../src/core/orb-look.ts";
 
-function NodeCard({ n }: { n: OrgNode }) {
+const RE_PICK_BRAIN = "두뇌를 다시 골라 주세요";
+
+function NodeCard({ n, brains }: { n: OrgNode; brains: BrainList | undefined }) {
   const dir = useDir();
   const mood = dir.moodOf(n);
   const project = dir.projectOf(n.projectId);
@@ -31,20 +34,21 @@ function NodeCard({ n }: { n: OrgNode }) {
           {project ? project.name : "전사"} · 두뇌 {n.brain}
         </p>
         <p className="mt-0.5 text-[11px] font-medium text-muted-foreground">{MOOD_TEXT[mood]}</p>
+        {brainGone(brains, n.brain) && <p className="mt-0.5 text-[11px] font-medium text-warn"><span aria-hidden="true">▲</span> {RE_PICK_BRAIN}</p>}
       </div>
       <StateBadge k={n.holds.length > 0 ? "held" : n.status} className="hidden sm:inline-flex" />
     </a>
   );
 }
 
-function Tree({ nodes, depth = 0 }: { nodes: OrgNode[]; depth?: number }) {
+function Tree({ nodes, brains, depth = 0 }: { nodes: OrgNode[]; brains: BrainList | undefined; depth?: number }) {
   return (
     <ul className={cn("space-y-2", depth > 0 && "mt-2 ml-5 border-l-2 border-dashed border-primary/20 pl-4 sm:ml-7 sm:pl-5")}>
       {nodes.map((n) => (
         <li key={n.id} className="relative">
           {depth > 0 && <span aria-hidden="true" className="absolute top-7 -left-4 h-0.5 w-3 bg-primary/20 sm:-left-5 sm:w-4" />}
-          <NodeCard n={n} />
-          {n.reports.length > 0 && <Tree nodes={n.reports} depth={depth + 1} />}
+          <NodeCard n={n} brains={brains} />
+          {n.reports.length > 0 && <Tree nodes={n.reports} brains={brains} depth={depth + 1} />}
         </li>
       ))}
     </ul>
@@ -53,6 +57,7 @@ function Tree({ nodes, depth = 0 }: { nodes: OrgNode[]; depth?: number }) {
 
 export function OrgPage({ presetProject }: { presetProject: string }) {
   const q = useApi<{ roots: OrgNode[] }>("/api/org");
+  const brains = useApi<BrainList>("/api/brains");
   // 옛 화면의 "#/org?project=…" 링크 — 그 프로젝트로 미리 골라 둔 만들기 창을 연다.
   useEffect(() => {
     if (presetProject) openCreate("agent", { projectId: presetProject });
@@ -85,7 +90,7 @@ export function OrgPage({ presetProject }: { presetProject: string }) {
         </div>
       ) : (
         <div className="max-w-3xl">
-          <Tree nodes={roots} />
+          <Tree nodes={roots} brains={brains.data} />
         </div>
       )}
     </div>
@@ -95,6 +100,7 @@ export function OrgPage({ presetProject }: { presetProject: string }) {
 export function AgentPage({ id }: { id: string }) {
   const dir = useDir();
   const q = useApi<{ agent: Agent; runs: Run[]; canManageLook: boolean; reviewBrainKnown: boolean | null }>(`/api/agents/${enc(id)}`);
+  const brainList = useApi<BrainList>("/api/brains");
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
   const { agent: a, runs } = q.data;
@@ -183,6 +189,7 @@ export function AgentPage({ id }: { id: string }) {
                   {a.brain}
                   {a.reviewBrain ? ` · 리뷰 ${a.reviewBrain}` : ""}
                   {a.reviewBrain && q.data.reviewBrainKnown === false ? " (찾지 못함)" : ""} {/* GUARD:orb154-missing */}
+                  {brainGone(brainList.data, a.brain) && <span className="block text-xs font-medium text-warn"><span aria-hidden="true">▲</span> {RE_PICK_BRAIN}</span>}
                 </span>,
               ],
               ["깨우는 간격", <span className="tnum">{a.heartbeatSec}초</span>],
@@ -219,13 +226,13 @@ function AgentBrainEditor({ agent, reviewBrainKnown, refresh }: { agent: Agent; 
   const list = useApi<BrainList>("/api/brains");
   const [brain, setBrain] = useState(agent.brain);
   const [review, setReview] = useState(agent.reviewBrain ?? "");
-  const brains = list.data?.brains ?? [];
+  const brains = pickableBrains(list.data);
   const profiles = list.data?.reviewProfiles ?? [];
   const profilesBroken = list.data?.reviewProfilesError === true;
   const loaded = list.data !== undefined;
   const brainOptions: [string, string][] = brains.map((b) => [b.name, `${b.name} — ${b.label}`]);
   // 저장된 이름이 목록에 없으면 그 이름을 남겨 둔다(ORB-154 동작 유지) — 저장을 눌러도 그대로 보존된다.
-  // 두뇌 목록이 비어 있으면(내장 두뇌는 늘 있으니 제대로 못 읽은 것) 이름만 남기고 "찾지 못함" 이라 단정하지 않는다.
+  // 두뇌 목록이 비어 있으면(아직 하나도 안 만들었거나 제대로 못 읽은 것) 이름만 남기고 "찾지 못함" 이라 단정하지 않는다. 다시 고르라는 안내는 에이전트 줄에서 한다.
   if (loaded && !brains.some((b) => b.name === agent.brain)) brainOptions.unshift([agent.brain, brains.length > 0 ? `${agent.brain} (찾지 못함)` : agent.brain]);
   const reviewOptions: [string, string][] = [["", "안 씀 — AI 리뷰 없이 돌아요"], ...profiles.map((n): [string, string] => [n, n])];
   // 리뷰 이름은 서버가 알려 준 reviewBrainKnown(ORB-154)을 따른다 — false 일 때만 "찾지 못함".
@@ -292,8 +299,10 @@ const LOOK_EXAMPLES = ["벚꽃색에 왕관 쓴 졸린 오브", "민트색에 �
 function OrbLookEditor({ agent, canManage, refresh }: { agent: Agent; canManage: boolean; refresh: () => void }) {
   const dir = useDir();
   const brains = useApi<{ brains: Brain[] }>("/api/brains");
-  const defaultBrain = brains.data?.brains.find(b => b.name === agent.brain);
-  const defaultBlocked = defaultBrain !== undefined && !["claude-code", "fake"].includes(defaultBrain.kind);
+  const usableBrains = pickableBrains(brains.data);
+  const defaultBrain = usableBrains.find(b => b.name === agent.brain);
+  const brainsRead = readBrains(brains.data) !== null;
+  const defaultBlocked = brainsRead && (defaultBrain === undefined || !canBlockTools(defaultBrain));
   const [prompt, setPrompt] = useState("");
   const [brain, setBrain] = useState("");
   const [proposal, setProposal] = useState<OrbLook | null>(null);
@@ -340,7 +349,7 @@ function OrbLookEditor({ agent, canManage, refresh }: { agent: Agent; canManage:
       {canManage && <>
         <div className="space-y-2"><label htmlFor="orb-prompt" className="text-sm font-medium">어떻게 꾸밀까요?</label><textarea id="orb-prompt" value={prompt} onChange={e => changePrompt(e.target.value)} maxLength={300} rows={2} disabled={busy} placeholder="벚꽃색에 왕관 쓴 졸린 오브" className="w-full min-w-0 rounded-xl border bg-background p-3 text-sm" /><p className="text-right text-xs text-muted-foreground">{prompt.length}/300</p></div>
         <div className="flex flex-wrap gap-2">{LOOK_EXAMPLES.map(example => <Button key={example} variant="outline" size="sm" disabled={busy} className="h-auto max-w-full whitespace-normal text-left" onClick={() => changePrompt(example)}>{example}</Button>)}</div>
-        <div className="space-y-2"><label htmlFor="orb-brain" className="text-sm font-medium">두뇌 고르기</label><select id="orb-brain" value={brain} onChange={e => { setBrain(e.target.value); setProposal(null); setMessage(""); }} disabled={busy} className="block w-full min-w-0 rounded-xl border bg-background p-2 text-sm"><option value="" disabled={defaultBlocked}>에이전트 두뇌 ({agent.brain}){defaultBlocked ? " (도구 차단 미확인)" : ""}</option>{(brains.data?.brains ?? []).map(b => <option key={b.name} value={b.name} disabled={!["claude-code", "fake"].includes(b.kind)}>{b.label || b.name}{b.kind === "fake" ? " (시험용)" : ""}{!["claude-code", "fake"].includes(b.kind) ? " (도구 차단 미확인)" : ""}</option>)}</select>{brains.error && <p className="text-xs text-muted-foreground">두뇌 목록을 읽지 못했어요. 에이전트 두뇌를 확인하거나 다시 읽어 주세요.</p>}</div>
+        <div className="space-y-2"><label htmlFor="orb-brain" className="text-sm font-medium">두뇌 고르기</label><select id="orb-brain" value={brain} onChange={e => { setBrain(e.target.value); setProposal(null); setMessage(""); }} disabled={busy} className="block w-full min-w-0 rounded-xl border bg-background p-2 text-sm"><option value="" disabled={defaultBlocked}>에이전트 두뇌 ({agent.brain}){defaultBlocked ? " (도구 차단 미확인)" : ""}</option>{usableBrains.map(b => <option key={b.name} value={b.name} disabled={!canBlockTools(b)}>{b.label || b.name}{b.kind === "fake" ? " (시험용)" : ""}{!canBlockTools(b) ? " (도구 차단 미확인)" : ""}</option>)}</select>{brainsRead && !usableBrains.some(canBlockTools) && <p className="text-xs text-pretty text-warn"><span aria-hidden="true">▲</span> {NEED_TOOL_BLOCK_BRAIN} <a href="#/brains" className="font-medium underline">두뇌 화면으로 가기</a></p>}{brains.error && <p className="text-xs text-muted-foreground">두뇌 목록을 읽지 못했어요. 에이전트 두뇌를 확인하거나 다시 읽어 주세요.</p>}</div>
         <div className="flex flex-wrap gap-2"><Button disabled={busy || !prompt.trim() || (!brain && defaultBlocked)} onClick={() => void act("suggest")}>{busy ? "처리 중…" : proposal ? "다시 맡기기" : "두뇌에게 맡기기"}</Button><Button variant="secondary" disabled={busy || !proposal} onClick={() => void act("apply")}>적용</Button><Button variant="outline" disabled={busy} onClick={() => void act("reset")}>기본으로</Button></div>
       </>}
       <p role="status" aria-live="polite" className="break-words text-sm text-muted-foreground">{message || "미리 보기는 저장되지 않아요. 적용하면 모든 화면에서 바뀌어요."}</p>

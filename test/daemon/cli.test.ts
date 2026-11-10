@@ -11,7 +11,8 @@ import { fileURLToPath } from "node:url";
 import { openBrowser } from "../../src/cli/daemon.ts";
 import { EXIT, main } from "../../src/cli/main.ts";
 import { runningDaemon } from "../../src/daemon/client.ts";
-import { DAEMON_FILE, type Daemon, STOP_FILE, readDaemonFile, startDaemon } from "../../src/daemon/daemon.ts";
+import { DAEMON_FILE, type Daemon, STOP_FILE, openApp, readDaemonFile, startDaemon } from "../../src/daemon/daemon.ts";
+import { seedBrains } from "../helpers/app.ts";
 import type { Agent } from "../../src/org/agents.ts";
 import type { GoalProgress } from "../../src/org/goals.ts";
 import type { Person, Project } from "../../src/org/projects.ts";
@@ -33,7 +34,7 @@ type Run = { code: number; out: string; err: string };
 async function orbit(home: string, ...args: string[]): Promise<Run> {
   const out: string[] = [];
   const err: string[] = [];
-  const code = await main(args, { out: (s) => out.push(s), err: (s) => err.push(s), cwd: home, env: { ...process.env, ORBIT_HOME: home } });
+  const code = await main(args, { out: (s) => out.push(s), err: (s) => err.push(s), cwd: home, env: { ...process.env, ORBIT_HOME: home, ORBIT_DEV: "1" } });
   return { code, out: out.join(""), err: err.join("") };
 }
 
@@ -66,6 +67,8 @@ function deadPid(): number {
 
 test("org: project·person·agent·goal·work·brain 명령으로 만들고 보고, 표 밖 전이·없는 대상·틀린 값은 1·2 로 거절한다", async () => {
   const home = tmp("orbit-cli-");
+  const fixture = openApp(home, { ...process.env, ORBIT_DEV: "1" });
+  seedBrains(fixture); fixture.db.close();
   const p = await orbit(home, "project", "add", "알파", "--mode", "si", "--json");
   assert.equal(p.code, EXIT.ok, p.err);
   const project = json<{ project: Project }>(p).project;

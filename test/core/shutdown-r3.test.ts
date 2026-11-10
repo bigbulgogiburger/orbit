@@ -174,7 +174,7 @@ test("공용 버전 확인: A의 중단이 같은 CLI를 확인 중인 B의 약�
   const b = memApp();
   a.env = { ...process.env, USERPROFILE: root, HOME: root };
   b.env = { ...a.env };
-  const p = profile({ kind: "hermes", cli });
+  const p = profile({ kind: "claude-code", cli });
   const pids = (): number[] => existsSync(marker) ? readFileSync(marker, "utf8").trim().split(/\s+/).filter(Boolean).map(Number) : [];
   const first = settled(runForApp(a, () => fingerprintOfAsync(a, p, [])));
   let second: ReturnType<typeof settled<string>> | undefined;

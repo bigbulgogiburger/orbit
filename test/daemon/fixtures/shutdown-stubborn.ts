@@ -16,7 +16,7 @@ import { commit, projectFiles, tapScript } from "../../runner/helpers.ts";
 let entered!: () => void;
 const running = new Promise<void>((r) => { entered = r; });
 registerAdapter({ ...fakeAdapter, run: async () => { entered(); return new Promise<never>(() => {}); } });
-const d = await startDaemon({ home: process.argv[2]!, port: 0, env: {}, log: () => {} });
+const d = await startDaemon({ home: process.argv[2]!, port: 0, env: { ORBIT_DEV: "1" }, log: () => {} });
 createBudget(d.app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
 const dir = join(d.app.home, "fixture-repo");
 mkdirSync(dir);

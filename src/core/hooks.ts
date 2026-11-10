@@ -5,6 +5,10 @@
 import type { App } from "./app.ts";
 import { assertActive, runForApp } from "./drain.ts";
 
+let brainLookup: ((app: App, name: string) => boolean) | undefined;
+export const registerBrainLookup = (fn: (app: App, name: string) => boolean): void => { brainLookup = fn; };
+export const hasBrain = (app: App, name: string): boolean => brainLookup?.(app, name) ?? false;
+
 /** trigger: 사람이 직접 시킨 일(human)인지 자동으로 시작한 일(auto)인지. 관측·오브 제안·위임은 사람 버튼도 ESTOP을 확인한다. */
 export type AdmissionRequest = {
   kind: "deploy" | "delegate" | "watch" | "routine" | "review" | "observe" | "observe-diagnose" | "observe-action" | "orb-look"; trigger: "human" | "auto"; skillDraft?: boolean; agentId: string | null; projectId: string | null; workItemId?: string | null; brain?: string | null;

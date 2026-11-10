@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import test, { after } from "node:test";
-import { makeApp } from "../../src/core/app.ts";
+import { makeApp } from "../helpers/app.ts";
 import { openDb } from "../../src/core/db.ts";
 import { doctorTool, lastDoctor } from "../../src/exec/doctor.ts";
 import { createLocation } from "../../src/exec/store.ts";

@@ -13,10 +13,10 @@ React 19.3 · TypeScript 7 (`moduleResolution: bundler`, `verbatimModuleSyntax`,
 | `src/main.tsx` | `/api/session` → CSRF 설정 → SSE `/api/events` 하나 → `App` (401 은 로그인 화면) |
 | `src/app.tsx` | 사이드바·위 막대·⌘K·만들기 창·`ErrorBoundary`·해시 길 → 페이지 분기 |
 | `src/pages/*.tsx` (22) | 홈·승인·프로젝트·저장소·일감·목표·조직·run·하트비트·두뇌·설정·예산·기억·스킬·SI/SM·실행 장소·창구·트래커·관측… |
-| `src/components/*.tsx` | 공용(`common.tsx` — `ActionButton`·`PageHeader`·`StateBadge`·`Prose`…)·배포·머지 게이트·출처 판·관측 비밀 |
+| `src/components/*.tsx` | 공용(`common.tsx` — `ActionButton`·`PageHeader`·`StateBadge`·`Prose`…)·배포·머지 게이트·출처 판·관측 비밀·두뇌 만들기(`brain-dialog.tsx`) |
 | `src/components/ui/` | shadcn 생성 컴포넌트(`npx shadcn add`) |
 | `src/hooks/` | `use-api`(읽기 + SSE 다시 읽기)·`use-route`·`use-directory`·`use-mobile` |
-| `src/lib/` | `api.ts`(CSRF)·`route.ts`(해시 길)·`store.ts`(작은 저장소)·`decision.ts`(카드 답·효력)·`types.ts`(서버 응답 모양 사본)·`csp-style-singleton.ts` |
+| `src/lib/` | `api.ts`(CSRF)·`route.ts`(해시 길)·`store.ts`(작은 저장소)·`decision.ts`(카드 답·효력)·`types.ts`(서버 응답 모양 사본)·`brains.ts`(두뇌 응답 읽기·표시 판정)·`csp-style-singleton.ts` |
 | `scripts/stamp.mjs` | `web/.build-stamp` 도장 · `--remember`/`--compare` 재현 확인 |
 
 ## Commands
@@ -34,6 +34,7 @@ npm test                          # (루트) 화면 시험도 루트 test/ 에 �
 - NEVER 변경 요청을 `lib/api.ts` 밖에서 보내지 않는다(CSRF 머리) · 서버 권한 검사를 버튼 숨김으로 대신하지 않는다
 - NEVER 카드 답을 사람이 본 `seenViewHash` 없이 보내지 않는다(`lib/decision.ts` 의 `*AnswerBody`)
 - 비밀 입력은 password 칸, 저장 뒤 비우기, "있음/없음/확인 불가"만 보인다(루트 비밀 규칙의 화면 쪽 방법)
+- 두뇌 응답 판정은 `lib/brains.ts` 한 곳에서만 한다 — 두뇌 이름을 박아 두지 말고 `pickableBrains`·`canBlockTools`·`pickBrain` 으로 고른다
 - NEVER 서버 소스(`../src`)를 새로 import 하지 않는다 — 지금 허용은 공용 검증기 `src/core/orb-look.ts` 하나(`parseOrbLook` 값 + `OrbLook` 형, 런타임 의존성 없는 순수 함수, 도장 `sourceHash` 에도 포함). 더 필요하면 그 파일처럼 순수·무의존인지 먼저 확인 · 화면 의존성은 이 `package.json` 에만
 
 ## 시험

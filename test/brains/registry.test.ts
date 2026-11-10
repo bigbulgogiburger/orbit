@@ -1,10 +1,11 @@
+import { TEST_BRAINS } from "../helpers/app.ts";
 // 두뇌 레지스트리 — 프로필 검사(명령줄에 끼어들 수 없게)·내장 목록·저장/삭제·건강검진.
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { listAudit } from "../../src/core/audit.ts";
 import { run } from "../../src/core/db.ts";
 import { OrbitError } from "../../src/core/errors.ts";
-import { BUILTIN_BRAINS, type BrainKind, deleteBrain, ensureBrains, getBrain, listBrains, parseProfile, probeBrain, saveBrain } from "../../src/brains/index.ts";
+import { type BrainKind, deleteBrain, ensureBrains, getBrain, listBrains, parseProfile, probeBrain, saveBrain } from "../../src/brains/index.ts";
 import { cleanupDirs, fakeCli, memApp, profile, tmpDir } from "./helpers.ts";
 
 after(cleanupDirs);
@@ -40,7 +41,7 @@ test("reject: 모르는 두뇌 종류", () => {
   for (const kind of ["gpt", "Claude-Code", "claude", "", "hermes ", undefined, null, 3]) {
     assert.throws(() => parseProfile({ name: "x1", kind }), code("BAD_INPUT"), String(kind));
   }
-  for (const kind of ["claude-code", "codex", "hermes", "orbit", "fake"]) assert.equal(parseProfile({ name: "x1", kind }).kind, kind);
+  for (const kind of ["claude-code", "codex", "orbit", "fake"]) assert.equal(parseProfile({ name: "x1", kind }).kind, kind);
 });
 
 test("reject: 안전하지 않은 실행 파일(공백·셸 메타·-로 시작·상대 경로)", () => {
@@ -127,18 +128,18 @@ test("reject: 이름·모델·권한·options·설명 모양", () => {
   for (const label of ["벨\u0007", "두\n줄", ""]) assert.throws(() => parseProfile(ok({ label })), code("BAD_INPUT"), JSON.stringify(label));
 });
 
-test("내장 두뇌 목록: claude-code·claude-review·codex·codex-review·hermes·orbit·fake", () => {
+test("시험 도우미가 명시해 만든 두뇌 목록: claude-code·claude-review·codex·codex-review·orbit·fake", () => {
   const app = memApp();
   const names = listBrains(app).map((b) => b.name);
-  assert.deepEqual(names, ["claude-code", "claude-review", "codex", "codex-review", "hermes", "orbit", "fake"]);
-  for (const b of listBrains(app)) assert.equal(b.builtin, true, b.name);
+  assert.deepEqual(names, ["claude-code", "claude-review", "codex", "codex-review", "orbit", "fake"]);
+  for (const b of listBrains(app)) assert.equal(b.builtin, false, b.name);
   assert.equal(getBrain(app, "claude-review").permission, "read-only");
   assert.equal(getBrain(app, "codex-review").permission, "read-only");
   assert.equal(getBrain(app, "fake").kind, "fake");
 });
 
 test("내장 두뇌는 토큰을 넘기지 않는다 — orbit 만 ANTHROPIC_API_KEY 하나", () => {
-  for (const b of BUILTIN_BRAINS) {
+  for (const b of TEST_BRAINS) {
     if (b.name === "orbit") assert.deepEqual(b.envAllow, ["ANTHROPIC_API_KEY"]);
     else assert.deepEqual(b.envAllow, [], b.name);
     // 내장 프로필도 사용자 검사기를 통과하는 모양이어야 한다(내장이라고 위험한 값을 들고 있지 않다).
@@ -174,10 +175,13 @@ test("reject: saveBrain 은 검사에 걸리는 프로필을 저장하지 않는
   assert.throws(() => saveBrain(app, { name: "evil", kind: "codex", builtin: true }, "tester"), code("BAD_INPUT"));
 });
 
-test("reject: deleteBrain 은 내장 두뇌를 지우지 못한다", () => {
+test("ORB-195-delete: 저장한 프로필은 모두 지울 수 있고 개발 fake 만 저장 없이 있다", () => {
   const app = memApp();
-  for (const b of BUILTIN_BRAINS) assert.throws(() => deleteBrain(app, b.name, "tester"), code("NOT_FOUND"), b.name);
-  assert.equal(listBrains(app).length, BUILTIN_BRAINS.length);
+  for (const b of TEST_BRAINS.filter((b) => b.kind !== "fake")) {
+    deleteBrain(app, b.name, "tester");
+    assert.throws(() => getBrain(app, b.name), code("NOT_FOUND"), b.name);
+  }
+  assert.deepEqual(listBrains(app).map((b) => b.name), ["fake"]);
 });
 
 test("deleteBrain: 사용자 두뇌는 지워지고, 내장 이름을 덮은 사용자 두뇌를 지우면 내장이 돌아온다", () => {
@@ -191,8 +195,8 @@ test("deleteBrain: 사용자 두뇌는 지워지고, 내장 이름을 덮은 사
   assert.equal(getBrain(app, "fake").builtin, false);
   deleteBrain(app, "fake", "tester");
   const back = getBrain(app, "fake");
-  assert.equal(back.builtin, true);
-  assert.equal(back.label, BUILTIN_BRAINS.find((b) => b.name === "fake")?.label);
+  assert.equal(back.builtin, false);
+  assert.equal(back.label, TEST_BRAINS.find((b) => b.name === "fake")?.label);
 });
 
 test("reject: DB 에 직접 들어간 위험한 프로필도 꺼낼 때 다시 거절한다", () => {
@@ -212,9 +216,9 @@ test("probe: 어댑터가 없는 종류는 fail(NO_ADAPTER)", async () => {
   assert.ok(p.checks.some((c) => c.code === "NO_ADAPTER" && c.level === "error"));
 });
 
-test("probe: hermes(실행 파일 없음)·내장 orbit(모델 이름 없음 — 하드코딩하지 않는다)은 fail", async () => {
+test("probe: Claude(실행 파일 없음)·orbit(모델 이름 없음 — 하드코딩하지 않는다)은 fail", async () => {
   const app = memApp();
-  const h = await probeBrain(app, { ...getBrain(app, "hermes"), name: "h-missing", cli: "orbit-no-such-hermes-zz9" }, true);
+  const h = await probeBrain(app, { ...getBrain(app, "claude-code"), name: "c-missing", cli: "orbit-no-such-claude-zz9" }, true);
   assert.equal(h.status, "fail");
   assert.ok(h.checks.some((c) => c.code === "NOT_INSTALLED" && c.level === "error"));
   const o = await probeBrain(app, getBrain(app, "orbit"), true);

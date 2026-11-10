@@ -22,7 +22,12 @@ export function chatTemplateDraft(app: App, id: string, message: unknown, actor:
   owner(app, personOf(actor));
   const d = getTemplateDraft(app, id); const human = draftText(message, app.env);
   if (d.busy || d.status !== "open") throw new OrbitError("CONFLICT", "대화가 진행 중이거나 이미 카드가 발급됐다");
-  const selected = getBrain(app, d.brain);
+  let selected;
+  try { selected = getBrain(app, d.brain); }
+  catch (e) {
+    if (e instanceof OrbitError && e.code === "NOT_FOUND") throw new OrbitError("HOLD", "대화의 두뇌가 없어요 — 두뇌를 다시 골라 주세요");
+    throw e;
+  }
   if (!["claude-code", "fake"].includes(selected.kind)) throw new OrbitError("HOLD", "이 두뇌는 명령 도구를 끌 수 없어 틀 제안에 쓸 수 없어요 — claude-code 두뇌를 고르세요");
   const profile = { ...selected, permission: "read-only" as const, options: { ...selected.options, allowBash: false, noTools: true, toolsets: [], allowedTools: [] } };
   if (run(app.db, "UPDATE observe_template_drafts SET busy = 'chat' WHERE id = ? AND busy IS NULL", id) !== 1) throw new OrbitError("CONFLICT", "이미 대화 중이다");

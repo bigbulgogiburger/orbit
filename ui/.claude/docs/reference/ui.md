@@ -56,6 +56,10 @@ if (mutating) { headers["Content-Type"] = "application/json"; headers["X-Orbit-C
 ### 비밀이 화면에 닿을 때
 - 토큰·비밀 입력은 password 칸, 저장 뒤 비우고 "있음/없음/확인 불가"만 보여 준다(관측 원천 `observe-secrets.tsx`, 배포 `deploy.tsx`). 로그인 링크·쿠키·CSRF 값을 화면 글자로 내지 않는다
 
+### 두뇌 응답 (ORB-195)
+- `lib/brains.ts` 가 `/api/brains`·`/api/brains/kinds`·연결 확인 응답을 읽고 표시를 정하는 유일한 곳이다. 모르는 값은 확인 불가·고를 수 없음으로 읽는다. 만들기·고치기는 `components/brain-dialog.tsx`
+- 두뇌 이름(`claude-review` 등)을 기본값·비교에 쓰지 않는다. 내장 목록이 없으니 `pickableBrains`(옛 종류 제외)·`canBlockTools`(틀 제안·오브 꾸미기 조건)·`pickBrain`(없으면 고를 수 없음)을 쓴다
+
 ### 배포 화면 (ORB-168, 구 web-api.md)
 ui/src/components/deploy.tsx를 프로젝트 설정·일감·저장소·승인 화면이 공유한다. token은 password 입력·저장 전 비우기·있음/없음/확인 불가만 보여 준다. 카드에 전문 파라미터와 고정 commit/tree를 표시하고 “적용하고 배포 요청” 확인창을 사용한다. Jenkins 빌드 성공/앱 검증 대기/미설정/실측 대기를 구별한다.
 - 서버 쪽 흐름은 [deploy.md](../../../../.claude/docs/reference/deploy.md)

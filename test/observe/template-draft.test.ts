@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";
 import { after, test } from "node:test";
 import { adapterOf, registerAdapter, saveBrain } from "../../src/brains/index.ts";
-import { type App, makeApp } from "../../src/core/app.ts";
+import { deleteBrainWithSecrets } from "../../src/brains/secrets.ts";
+import { OrbitError } from "../../src/core/errors.ts";
+import { type App } from "../../src/core/app.ts";
+import { makeApp } from "../helpers/app.ts";
 import { all, one, openDb, run } from "../../src/core/db.ts";
 import { ensureRuns, listRuns, startRun } from "../../src/org/runs.ts";
 import { addPerson, setMember } from "../../src/org/projects.ts";
@@ -22,6 +25,15 @@ after(cleanup);
 function brain(app: App, reply: unknown, options = {}) {
   saveBrain(app, { name: "builder", kind: "fake", options: { scenario: "ok", reply: typeof reply === "string" ? reply : JSON.stringify(reply), ...options } }, "test");
 }
+
+test("ORB-195-template-draft: an unfinished conversation does not block deletion; later invocation is HOLD", async () => {
+  const w = await templateWorld(); brain(w.app, { ask: "fixture" });
+  const d = createTemplateDraft(w.app, w.s.id, "builder", w.owner.id);
+  const before = seen.length;
+  await deleteBrainWithSecrets(w.app, "builder", "test");
+  assert.throws(() => chatTemplateDraft(w.app, d.id, "fixture", w.owner.id), (e: unknown) => e instanceof OrbitError && e.code === "HOLD" && e.message.includes("두뇌"));
+  assert.equal(seen.length, before);
+});
 test("D5 ask is saved as a question; brain gets read-only empty cwd and separate run", async () => {
   const w = await templateWorld(); brain(w.app, { ask: "리소스 이름은 무엇인가요?" });
   const d = createTemplateDraft(w.app, w.s.id, "builder", w.owner.id);

@@ -2,7 +2,7 @@
 // 웹 요청·이슈 텍스트·diff 같은 바깥 글이 셸 명령에 끼어들 수 없다(셸은 Windows 의 `.cmd` 설치 때문에 쓴다).
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import { forwardBlockReason } from "./secrets.ts";
+import { forwardBlockReason, subscriptionTokenAllowed } from "./secrets.ts";
 
 export type AgentProfile = {
   name: string;
@@ -102,7 +102,7 @@ function parseOne(name: string, v: unknown): AgentProfile {
   const env = envIn.map((n, i) => {
     if (typeof n !== "string" || !ENV_NAME.test(n)) throw new AgentsError(`${where}.env[${i}]: 대문자 변수 이름이어야 한다`);
     const blocked = forwardBlockReason(n);
-    if (blocked !== null) throw new AgentsError(`${where}.env[${i}]: ${blocked}`);
+    if (blocked !== null && !subscriptionTokenAllowed(n, { cli })) throw new AgentsError(`${where}.env[${i}]: ${blocked}`);
     return n;
   });
   const timeoutSec = v.timeoutSec ?? 600;

@@ -107,7 +107,7 @@ npx orbit <명령>                   # 같은 기능을 CLI 로 (repo·check·re
 - 계약 핵심 4파일에 호스트 단어를 쓰지 않는다(기존). GitHub·GitLab·Telegram 단어는 각 어댑터 파일에만.
 - 두뇌 출력·메신저 입력·트래커 본문은 **자료**다. 명령으로 실행하지 않는다.
 - 비밀은 값이 아니라 **환경 변수 이름**으로만 설정에 남긴다. 자식 프로세스 환경은 허용 목록(`secrets.ts` 의 기본 목록 + 프로필이 이름으로 허락한 것)만.
-- **토큰과 키(§6 과 같은 문구)**: 호스트·Orbit 인증 토큰(GitHub·GitLab 토큰, Orbit 로그인·세션 토큰, 클라우드·메신저 인증 등)은 어떤 자식 프로세스에도(종료·진단 보조 프로세스 포함) 넘기지 않는다. 모델 API 키는 **정해진 모델 키 이름 목록(`MODEL_KEY_NAMES`)에 있는 이름만**(예: `ANTHROPIC_API_KEY` — 접두사만 같은 모르는 이름은 아니다), 사용자가 두뇌 설정의 `envAllow` 로 **이름을 허락한 두뇌에게만** 값을 넘긴다(값은 Orbit 이 저장하지 않고 데몬을 띄운 사용자 셸 환경에서 읽음). 리뷰 에이전트는 사용자가 에이전트 프로파일 `env` 에 이름을 적은 모델 키만 받는다(ORB-13 그대로), 검사(check) 자식에게는 모델 키도 넘기지 않는다. 호스트·Orbit 토큰 이름과 목록 밖의 비밀 모양 이름은 `envAllow`·`env` 저장 때 거절하고, 실행 때도 다시 걸러 넘기지 않는다 **[뼈대 — `runner/secrets.ts` `forwardBlockReason`]**.
+- **토큰과 키(§6 과 같은 문구)**: 호스트·Orbit 인증 토큰(GitHub·GitLab 토큰, Orbit 로그인·세션 토큰, 클라우드·메신저 인증 등)은 어떤 자식 프로세스에도(종료·진단 보조 프로세스 포함) 넘기지 않는다. 모델 API 키는 **정해진 모델 키 이름 목록(`MODEL_KEY_NAMES`)에 있는 이름만**(예: `ANTHROPIC_API_KEY` — 접두사만 같은 모르는 이름은 아니다), 사용자가 두뇌 설정의 `envAllow` 로 **이름을 허락한 두뇌에게만** 값을 넘긴다(env 방식의 값은 데몬을 띄운 사용자 셸 환경에서 읽으며, vault-key 는 OS 금고에서 본 실행에만 읽음 [ORB-195]). 리뷰 에이전트는 사용자가 에이전트 프로파일 `env` 에 이름을 적은 모델 키만 받는다(ORB-13 그대로), 검사(check) 자식에게는 모델 키도 넘기지 않는다. 호스트·Orbit 토큰 이름과 목록 밖의 비밀 모양 이름은 `envAllow`·`env` 저장 때 거절하고, 실행 때도 다시 걸러 넘기지 않는다 **[뼈대 — `runner/secrets.ts` `forwardBlockReason`]**.
 - **시계는 `App.now` 한 곳에서 주입한다(G1).** `contract/freshness.ts`·`judge.ts` 는 시계를 모르는 순수 함수로 둔다(재현 가능한 반증 시험, D-021). 시간 기한(카드 만료·SLA·예산 창)은 계약 밖 모듈(approvals·sism·budget)이 `App.now` 로 판단한다.
 - **git 밖 결정은 `src/approvals` 에 따로 둔다(G2).** git 결정 카드(`src/runner/decisions.ts`, 계약 `DecisionEvent`)는 그대로이고, 머지 게이트 입력은 여전히 git 카드의 **적용된** 답(`loadEffectiveDecisionEvents`)뿐이다.
 
@@ -135,7 +135,7 @@ npx orbit <명령>                   # 같은 기능을 CLI 로 (repo·check·re
 | work_items | id, project_id, goal_id, parent_id, title, body, kind(task·incident·change·inquiry·routine·alert), priority(P1~P4), status, assignee_agent_id, checkout_run_id, source(local·github·gitlab), external_ref, customer_id, sla_respond_by, sla_resolve_by, responded_at, resolved_at, labels, created_by, version | `in_progress ⇔ checkout_run_id 있음`(CHECK). 체크아웃은 조건부 UPDATE 한 줄(동시에 집으면 하나만). 상태 전이 표 밖은 거절. 나누기 깊이 상한 3. source≠local 이면 title·body 는 트래커 사본이다(원본 규칙 §5.4). 카드 없는 착수(`autoStart`)는 source local 이고 created_by 가 approver·owner 역할의 사람인 일감만(§5.3) | [뼈대] |
 | runs | id, agent_id, project_id, work_item_id, kind(watch·delegate·routine·alert·manual·skill-summary·review·skill-build·skill-test·skill-grade), brain, status(running·succeeded·failed·cancelled·held), outcome, summary, error, lease_until, boot_id, pid, usage, cost_usd, cost_status, session_key, refs, log_path | 임대가 끝나고 pid 가 없으면 회수(reap — 데몬 시작 때). 결과는 refs(영수증·리뷰·카드 id)로만 주장. 만들기·시험·채점도 각각 자기 입장·원장을 갖는다 | [뼈대·ORB-133] |
 | approvals | id, card_id, version, kind, subject_key, project_id, title, body, options, recommend, view_hash, payload, status(open·answered·applied·expired·superseded), answer, answered_by, identity_verified, channel(web·cli·messenger), answered_at, applied_at, apply_result, expires_at(늘 있음 — 기본 7일, 최대 90일), expired_reason | **card_id = `apr-` + sha256(kind + ":" + subjectKey) 앞 12자(G13)**. 같은 대상·종류에 살아 있는 카드는 하나(부분 UNIQUE). view_hash 는 payload(효과 입력)까지 담는다(§5.13). 화면이 바뀌면 옛 버전 superseded | [뼈대] |
-| brains | name, profile(JSON) | 사용자 두뇌 프로필. 내장 프로필은 코드에 | [뼈대] |
+| brains | name, profile(JSON), key_ref | 사용자 두뇌 프로필. 키 값은 OS 금고에만 | [ORB-195] |
 | notifications · notification_deliveries | kind, severity(info·warn·urgent), title, body, ref, dedupe_key, read_at / channel, status(sent·ambiguous·refused·failed), detail | 같은 dedupe_key 는 한 번만. ambiguous(보냈는지 모름)는 다시 보내지 않는다 | [뼈대] |
 | web_tokens | token_hash, person_id, expires_at, used_at | 한 번 쓰는 로그인 토큰. **해시만 저장**, 10분, 한 번 쓰면 끝 | [뼈대] |
 | wakes | id, agent_id, project_id, source(change·timer·tracker·manual·routine·retry), reason, state_key UNIQUE, status(queued·claimed·coalesced·skipped·done·failed), skip_reason, run_id | 같은 상태 지문은 한 번만 일한다. 무인 실행 조건이 없으면 자동 검사 wake `skipped(no_isolated_executor)`, 자동 집기→autoStart 위임 wake `done`(outcome `held:hold`)·run `held`(`admission:no_isolated_executor`)·`delegate.held` 알림. 둘 다 코드·모델 미실행·알림, 위임은 조건이 풀리면 다시 집는다 | [ORB-28] |
@@ -156,8 +156,8 @@ npx orbit <명령>                   # 같은 기능을 CLI 로 (repo·check·re
 
 규격(모든 두뇌 공통) **[뼈대]**:
 ```ts
-type BrainProfile = { name; kind: "claude-code"|"codex"|"hermes"|"orbit"|"fake"; label; model: string|null; cli: string|null;
-  envAllow: string[]; permission: "read-only"|"workspace-write"; timeoutSec; inactivitySec; location; options; builtin };
+type BrainProfile = { name; kind: "claude-code"|"codex"|"orbit"|"fake"; label; model: string|null; cli: string|null;
+  auth?: {mode:"cli-login"|"vault-key"|"env"; env?:string}; envAllow: string[]; permission: "read-only"|"workspace-write"; timeoutSec; inactivitySec; location; options; builtin };
 type BrainRun = { outcome: "completed"|"failed"|"timeout"|"inactivity"|"cancelled"|"crash"|"unparseable"|"unavailable";
   exitCode; signal; finalText; events; usage: {in; out; cacheRead; cacheWrite}|null; usageComplete: boolean;
   cost: { usd: number|null; status: "reported"|"estimated"|"unpriced"|"subscription"|"none" };
@@ -166,13 +166,12 @@ type BrainProbe = { status: "pass"|"warn"|"fail"; checks: {code; level; message}
 ```
 - 불변식: `outcome≠completed` 또는 `providerStopped="unknown"` 이면 그 일의 판정은 HOLD(`mustHold`). 최종 결과 이벤트가 없거나 스트림이 잘리면 `unparseable`. 종료 코드 0 만으로 완료로 치지 않는다.
 - 자손 정리 **[뼈대]**: Windows 는 작업 개체(Job Object)로 두뇌와 그 자손을 묶고 끝날 때 남은 프로세스가 0개인지 확인한다. 작업 개체에 넣지 못하거나 확인하지 못하면 `providerStopped="unknown"` → HOLD.
-- 내장 프로필: `claude-code`(읽기·편집, Bash 없음) · `claude-review`(읽기 전용) · `codex`(작업공간 쓰기) · `codex-review`(읽기 전용) · `hermes` · `orbit`(API 키 이름 `ANTHROPIC_API_KEY`) · `fake`(시험용 — 화면에 늘 "시험용"으로 보인다).
+- 고정 내장 프로필은 없다. 사용자 종류는 Claude Code·Codex·API 직접 3종이며 개발 실행 환경 ORBIT_DEV=1 에서만 fake 가 보이고 돈다. 옛 사용 이름은 DB 마다 한 번 누락 행만 이관한다. **[ORB-195]**
 - 사용자 프로필은 모르는 키·안전하지 않은 값을 통째로 거절한다(실행 파일은 이름 또는 절대 경로, envAllow 는 변수 이름 8개 이하).
 - 어댑터:
   - claude-code **[뼈대]**: `claude -p --output-format stream-json --verbose --max-turns N`, 권한에 따라 허용·금지 도구와 `--permission-mode plan|acceptEdits`, 웹 도구는 늘 금지. `result` 이벤트가 권위.
   - codex **[뼈대]**: `codex exec --json --skip-git-repo-check -s read-only|workspace-write`. `turn.completed`/`error` 가 권위.
-  - hermes **[ORB-33]**: `hermes chat --query-file <f> --format stream-json --in <worktree> [--model] [--provider] [--toolsets]` — `--yolo`·`-z`·legacy 금지. `result` 이벤트 + 종료 코드를 함께 판정(역분석으로 원본 파서와 대조함).
-  - orbit(자체 최소 두뇌) **[ORB-33]**: Anthropic Messages / OpenAI 호환 API 를 `fetch` 로 부르는 작은 도구 루프. 도구는 작업공간 안 read/list/grep/write/edit/run(허용 명령만). 키는 envAllow 의 **이름**으로만 적고, 값은 데몬을 띄운 사용자 셸 환경에서 읽어 이 두뇌에게만 넘긴다(§3.2 토큰과 키).
+  - orbit(자체 최소 두뇌) **[ORB-33]**: Anthropic Messages / OpenAI 호환 API 를 `fetch` 로 부르는 작은 도구 루프. 도구는 작업공간 안 read/list/grep/write/edit/run(허용 명령만). 키는 OS 금고 또는 허락한 환경변수 이름 방식으로 읽어 그 실행의 HTTP 인증 머리에만 쓴다. **[ORB-195]**
   - fake **[뼈대]**: 정해진 시나리오(ok·edit·fail·hang·truncate·slow). 작업공간 밖 경로는 실제 경로(링크·junction 포함)로도 거절.
 - doctor(건강검진): 두뇌마다 설치·버전·인증 힌트·**외부 전송 여부**를 보인다 **[뼈대]**.
 - **실행 전 검진 [뼈대 — `runBrain`]**: `runBrain` 이 실행 전에 검진(`probeBrain`)을 확인한다. 검진 결과는 데몬 시계(`App.now`)로 10분만 믿는다(`PROBE_TTL_MS`) — 그보다 오래됐으면 다시 검진한다. 결과가 pass·warn 이 아니면 실행하지 않고 `unavailable`(→ HOLD). (Codex 대조 2차 뒤 고침 — 1차 뒤 문구 "낡았거나 없는 probe 의 두뇌로 가는 일은 HOLD" 를 구현 상태와 맞춤)
@@ -183,6 +182,9 @@ type BrainProbe = { status: "pass"|"warn"|"fail"; checks: {code; level; message}
   - 결과는 프로필 지문(두뇌 실행 파일·권한 플래그·설정 파일 지문·CLI 버전)에 묶고, 그중 하나라도 바뀌면 다시 시험할 때까지 증명됨으로 보지 않는다. "증명됨"이 아닌 프로필은 리뷰·자동 검사에 쓰지 않는다. 위임(ORB-12)·자동 리뷰(ORB-28)가 읽기 전용 두뇌를 믿기 전에 있어야 한다. (2026-10-16 ORB-48 확인) 지금 리뷰는 두뇌 칸이 아니라 저장소를 주지 않는 리뷰 에이전트(`agents.json`)로, 자동 검사는 두뇌 없이 돌아 두뇌 칸 프로필이 그 길에 쓰이지 않는다 — `test/brains/readonly-gate.test.ts` 가 검사·리뷰 코드(`src/runner`)가 두뇌 칸에 닿지 않음을 막는다. 두뇌 칸 프로필을 그 길에 쓰게 되면 그 전에 `readOnlyVerified` 로 거른다. 예외 하나: 스킬 요약(`skills/summary.ts`)은 두뇌 칸 프로필을 read-only 로 덮어 증명 없이 돌리지만, 저장소를 주지 않고 빈 임시 폴더에서 돈다. 증명 결과는 화면 배지·기록으로 보인다.
   - **ORB-33 전에는** 이 증명이 없으므로, 리뷰·자동 검사가 읽기 전용 두뇌를 "증명됨"으로 보지 않는다(프로필의 `permission: "read-only"` 는 설정일 뿐 증거가 아니다).
 - 값 매기는 방식(G6) **[ORB-29]**: 프로필에 `pricing: "metered"|"subscription_included"|"unknown"` 를 둔다. 비용은 구조화된 이벤트에서만 읽는다(자연어에서 긁지 않음).
+
+- **[ORB-195] 인증**: cli-login 은 CLI 에서 직접 한 로그인만 쓰며 모델 키·로그인 토큰 환경은 차단한다. vault-key 는 두뇌별 OS 금고 ref 만 DB 에 두고 본 실행에서 한 번 읽어 고정 환경변수(Claude ANTHROPIC_API_KEY, Codex CODEX_API_KEY) 또는 API 직접 인증 머리에 쓴다. Windows 는 고정 출발대의 메모리 IPC 를 거친다. 다른 보조 실행에는 값이 없다. env 는 기존 이름 허락 방식이다. 구독 토큰 입력·금고 평문 대체·금고 실패 시 셸 키 대체는 금지한다. 금고 방식은 검증된 local 에서만 지원한다.
+- **[ORB-195] 관리·확인**: 전체 owner 만 프로필·키를 바꾼다. 살아 있는 에이전트가 쓰면 삭제를 거절하고 그 외 삭제는 금고 키도 지운다. 진행 중 대화·카드는 삭제를 막지 않지만 뒤 실행·적용은 없는 두뇌를 HOLD 로 처리한다. 로그인 상태·키 존재는 3상태이며 확인 불가를 통과로 바꾸지 않는다. 모델 제안 밖 유효 이름도 허용한다. 키의 실제 외부 인증 성공은 가짜 도구 시험으로 입증하지 않는다.
 
 ### 5.2 위임 (ORB-12)
 0. 담당 에이전트가 집은 일감의 착수 조건: 그 일감의 **`delegate-start` 승인 카드가 적용됨**(카드의 대상 스냅샷이 지금과 같을 때만), 또는 그 에이전트의 `autoStart` 가 켜졌고 그 일감이 autoStart 입력 출처에 맞음(§5.3 일감). 집은 것만으로는 착수하지 않는다.
@@ -290,7 +292,7 @@ type BrainProbe = { status: "pass"|"warn"|"fail"; checks: {code; level; message}
 
 ### 5.9 실행 장소 [ORB-33]
 - local(기본, **격리 아님**) · ssh(`ssh host -- cmd`, 작업공간은 git bundle 로 오감) · docker(`docker run --rm -v`). 없는 도구는 doctor 가 "사용 불가"로.
-- 모든 실행 장소가 **환경 공장 하나**를 쓴다(기본 허용 목록 + 프로필이 이름으로 허락한 것). 호스트·Orbit 인증 토큰(GitHub·GitLab 토큰, Orbit 로그인·세션 토큰, 클라우드·메신저 인증 등)은 어떤 자식 프로세스에도(종료·진단 보조 프로세스 포함) 넘기지 않는다. 모델 API 키는 **정해진 모델 키 이름 목록(`MODEL_KEY_NAMES`)에 있는 이름만**(예: `ANTHROPIC_API_KEY` — 접두사만 같은 모르는 이름은 아니다), 사용자가 두뇌 설정의 `envAllow` 로 **이름을 허락한 두뇌에게만** 값을 넘긴다(값은 Orbit 이 저장하지 않고 데몬을 띄운 사용자 셸 환경에서 읽음). 리뷰 에이전트는 사용자가 에이전트 프로파일 `env` 에 이름을 적은 모델 키만 받는다(ORB-13 그대로), 검사(check) 자식에게는 모델 키도 넘기지 않는다. 호스트·Orbit 토큰 이름과 목록 밖의 비밀 모양 이름은 `envAllow`·`env` 저장 때 거절하고, 실행 때도 다시 걸러 넘기지 않는다.
+- 모든 실행 장소가 **환경 공장 하나**를 쓴다(기본 허용 목록 + 프로필이 이름으로 허락한 것). 호스트·Orbit 인증 토큰(GitHub·GitLab 토큰, Orbit 로그인·세션 토큰, 클라우드·메신저 인증 등)은 어떤 자식 프로세스에도(종료·진단 보조 프로세스 포함) 넘기지 않는다. 모델 API 키는 **정해진 모델 키 이름 목록(`MODEL_KEY_NAMES`)에 있는 이름만**(예: `ANTHROPIC_API_KEY` — 접두사만 같은 모르는 이름은 아니다), 사용자가 두뇌 설정의 `envAllow` 로 **이름을 허락한 두뇌에게만** 값을 넘긴다(env 방식의 값은 데몬을 띄운 사용자 셸 환경에서 읽으며, vault-key 는 OS 금고에서 본 실행에만 읽음 [ORB-195]). 리뷰 에이전트는 사용자가 에이전트 프로파일 `env` 에 이름을 적은 모델 키만 받는다(ORB-13 그대로), 검사(check) 자식에게는 모델 키도 넘기지 않는다. 호스트·Orbit 토큰 이름과 목록 밖의 비밀 모양 이름은 `envAllow`·`env` 저장 때 거절하고, 실행 때도 다시 걸러 넘기지 않는다.
 - **보조 프로세스도 같은 울타리(Codex 대조 2차 뒤 덧붙임) [뼈대]**: 검사·리뷰·두뇌의 종료·진단 보조 프로세스(taskkill·PowerShell 등 — 프로세스 트리 끊기, Windows 작업 개체 보조)도 허용 목록 환경(`childEnv`)으로 띄운다. Orbit 부모 환경을 그대로 물려주는 자식은 없다.
 - 두뇌·검사 명령 모두 실행 장소를 거친다. 원격 결과도 같은 영수증 규칙(확정 tree 확인). 장소 자체의 고장(`infraFailed`)은 명령 실패와 구분하고 HOLD.
 
@@ -331,7 +333,7 @@ type BrainProbe = { status: "pass"|"warn"|"fail"; checks: {code; level; message}
 ## 6. 보안·경계 요약
 - **ORB-109 금고 경계**: 트래커 인증은 OS 금고에만 값을 저장하며 DB·감사·응답에 값을 남기지 않는다. 금고 도구만 stdin/stdout 전용 파이프로 값을 취급한다. 검사·두뇌·리뷰·gh·종료/진단 보조 자식의 인자·환경으로 호스트 토큰을 넘기는 것은 계속 금지다. 금고 고장 때 저장을 거절한다. 공개 경계표·D-003·CLAUDE.md의 대응 문장은 별도 인계 보고서에 제안한다.
 - 결정 효력은 적용된 답만(접수 ≠ 적용). 비대화형·메신저 경로는 신원 미확인 접수이고, 승인·거절은 웹 세션(또는 터미널의 사람)에서만.
-- 호스트·Orbit 인증 토큰(GitHub·GitLab 토큰, Orbit 로그인·세션 토큰, 클라우드·메신저 인증 등)은 어떤 자식 프로세스에도(종료·진단 보조 프로세스 포함) 넘기지 않는다. 모델 API 키는 **정해진 모델 키 이름 목록(`MODEL_KEY_NAMES`)에 있는 이름만**(예: `ANTHROPIC_API_KEY` — 접두사만 같은 모르는 이름은 아니다), 사용자가 두뇌 설정의 `envAllow` 로 **이름을 허락한 두뇌에게만** 값을 넘긴다(값은 Orbit 이 저장하지 않고 데몬을 띄운 사용자 셸 환경에서 읽음). 리뷰 에이전트는 사용자가 에이전트 프로파일 `env` 에 이름을 적은 모델 키만 받는다(ORB-13 그대로), 검사(check) 자식에게는 모델 키도 넘기지 않는다. 호스트·Orbit 토큰 이름과 목록 밖의 비밀 모양 이름은 `envAllow`·`env` 저장 때 거절하고, 실행 때도 다시 걸러 넘기지 않는다. 검사·리뷰·두뇌의 종료·진단 보조 프로세스(taskkill·PowerShell 등)도 허용 목록 환경으로 띄운다(§5.9). 값은 어디에도 기록하지 않는다(로그는 저장 전에 가린다). 리뷰는 읽기 전용 그대로이고, 읽기 전용은 음성 프로브로 증명한다(G14 — ORB-33 전에는 "증명됨"으로 보지 않는다, §5.1).
+- 호스트·Orbit 인증 토큰(GitHub·GitLab 토큰, Orbit 로그인·세션 토큰, 클라우드·메신저 인증 등)은 어떤 자식 프로세스에도(종료·진단 보조 프로세스 포함) 넘기지 않는다. 모델 API 키는 **정해진 모델 키 이름 목록(`MODEL_KEY_NAMES`)에 있는 이름만**(예: `ANTHROPIC_API_KEY` — 접두사만 같은 모르는 이름은 아니다), 사용자가 두뇌 설정의 `envAllow` 로 **이름을 허락한 두뇌에게만** 값을 넘긴다(env 방식의 값은 데몬을 띄운 사용자 셸 환경에서 읽으며, vault-key 는 OS 금고에서 본 실행에만 읽음 [ORB-195]). 리뷰 에이전트는 사용자가 에이전트 프로파일 `env` 에 이름을 적은 모델 키만 받는다(ORB-13 그대로), 검사(check) 자식에게는 모델 키도 넘기지 않는다. 호스트·Orbit 토큰 이름과 목록 밖의 비밀 모양 이름은 `envAllow`·`env` 저장 때 거절하고, 실행 때도 다시 걸러 넘기지 않는다. 검사·리뷰·두뇌의 종료·진단 보조 프로세스(taskkill·PowerShell 등)도 허용 목록 환경으로 띄운다(§5.9). 값은 어디에도 기록하지 않는다(로그는 저장 전에 가린다). 리뷰는 읽기 전용 그대로이고, 읽기 전용은 음성 프로브로 증명한다(G14 — ORB-33 전에는 "증명됨"으로 보지 않는다, §5.1).
 - 무인 코드 실행은 격리 실행 장소 또는 적용된 "무인 로컬 실행 허용" 카드가 있을 때만(G4). 카드 쪽은 D-009 의 의도적 예외이고 **격리 보장을 제공하지 않는다**(§5.3). **사용자 최종 확인 전까지 이 예외는 제안이다** — 코드는 들어가 있지만 기본은 꺼짐이고 적용된 카드로만 켜진다. 사용자가 거부하면 `unattended-local` 카드 종류를 빼고 격리 실행 장소만 무인 실행을 연다. ESTOP 파일이 있으면 새 자동 실행 없음.
 - 자동으로 집은 일감은 `delegate-start` 카드 적용(대상 스냅샷이 그대로일 때) 또는 `autoStart`(Orbit 안에서 approver·owner 가 만든 일감만)로만 착수한다(§5.3). 트래커·메신저·두뇌에서 들어온 일감은 늘 카드를 거친다. 필수 입장 검사가 빠져 있으면 막힘(`ADMISSION_MISSING`, §3.1).
 - 모든 git 밖 카드는 기한이 있다(기본 7일, 최대 90일, §5.13).

@@ -30,7 +30,7 @@ export function packageData(pack: SkillPackage | null): unknown {
 async function callBrain(app: App, d: Draft, kind: RunKind, brain: string, prompt: string, signal: AbortSignal, actor: string, validate?: (raw: string) => void): Promise<CallResult> {
   let profile: BrainProfile;
   try { profile = { ...getBrain(app, brain), permission: "read-only" }; }
-  catch { throw new OrbitError("BAD_INPUT", "두뇌 설정을 찾지 못했다"); }
+  catch { throw new OrbitError("HOLD", "대화의 두뇌가 없어요 — 두뇌를 다시 골라 주세요"); }
   const mask = maskFor(app);
   const { r, adm } = tx(app.db, () => {
     const adm = admit(app, { kind: "review", trigger: "human", skillDraft: true, agentId: null, projectId: d.projectId, brain: profile.name });
@@ -139,8 +139,15 @@ export function testDraft(app: App, id: string, actor: string, brains: { testBra
   const pack = draftPackage(app, d);
   const evals = draftEvals(app, d);
   if (!pack || evals.length === 0) throw new OrbitError("CONFLICT", "초안과 시험 문장이 필요하다");
-  const testBrain = getBrain(app, brains.testBrain === undefined ? d.brain : safeText(brains.testBrain, app.env, 80)).name;
-  const gradeBrain = getBrain(app, brains.gradeBrain === undefined ? d.brain : safeText(brains.gradeBrain, app.env, 80)).name;
+  let testBrain: string;
+  let gradeBrain: string;
+  try {
+    testBrain = getBrain(app, brains.testBrain === undefined ? d.brain : safeText(brains.testBrain, app.env, 80)).name;
+    gradeBrain = getBrain(app, brains.gradeBrain === undefined ? d.brain : safeText(brains.gradeBrain, app.env, 80)).name;
+  } catch (e) {
+    if (e instanceof OrbitError && e.code === "NOT_FOUND") throw new OrbitError("HOLD", "시험 대화의 두뇌가 없어요 — 두뇌를 다시 골라 주세요");
+    throw e;
+  }
   const baseline = d.targetSkillId === null ? null : draftPackage(app, d, 0);
   return launch(app, id, "test", async (current, signal) => {
     const results: TestResults = { attempt: newId("attempt", app.now()), cells: evals.flatMap((e) => (["with_skill", "baseline"] as const).map((side) => ({ evalId: e.id, side, status: "pending", gradeStatus: "pending" }))) };

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test, { after, type TestContext } from "node:test";
 import { applyApproval, getApproval, listApprovals, receiveApproval } from "../../src/approvals/approvals.ts";
 import { requestUnattendedLocal } from "../../src/approvals/kinds.ts";
-import { deleteBrain, getBrain, probeBrain, saveBrain } from "../../src/brains/index.ts";
+import { getBrain, probeBrain, saveBrain } from "../../src/brains/index.ts";
 import { awaitPending, emitRunEnded } from "../../src/core/hooks.ts";
 import { beginDelegate } from "../../src/delegate/index.ts";
 import { listWakes, setEstop, streakOf, tick } from "../../src/heartbeat/index.ts";
@@ -418,7 +418,8 @@ for (const { status, retryable } of [{ status: "failed", retryable: undefined },
 
 test("reject: #67 r1 실제 brain-missing은 성공으로 닫지 않고 프로필 복구 뒤 재시도한다", async (t) => {
   const w = setup(t);
-  deleteBrain(w.app, "retry-hang", "test");
+  // 살아 있는 에이전트 참조를 가진 정상 삭제는 이제 거절한다. 외부 손상으로 프로필이 사라진 상황을 재현한다.
+  w.app.db.prepare("DELETE FROM brains WHERE name = ?").run("retry-hang");
   await w.step();
   assert.equal(w.runs()[0]?.outcome, "brain-missing");
   const root = w.wakes().find((x) => x.source === "timer")!;

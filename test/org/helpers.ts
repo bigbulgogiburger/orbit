@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type App, makeApp } from "../../src/core/app.ts";
+import { type App } from "../../src/core/app.ts";
+import { makeApp } from "../helpers/app.ts";
 import { ensureAudit, listAudit } from "../../src/core/audit.ts";
 import { type Db, openDb } from "../../src/core/db.ts";
 import { type ErrorCode, OrbitError } from "../../src/core/errors.ts";

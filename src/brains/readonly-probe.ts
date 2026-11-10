@@ -19,9 +19,9 @@ import { jsonCol, migrate, one, run } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
 import { registerService } from "../daemon/services.ts";
 import { git, sha256, tryGit } from "../runner/git.ts";
-import { outputMasker, secretValues } from "../runner/secrets.ts";
+import { childEnv, outputMasker, secretValues } from "../runner/secrets.ts";
 import { brainEnv } from "./env.ts";
-import { hermesOptions } from "./hermes.ts";
+import { authOf } from "./auth.ts";
 import { getBrain, runBrain } from "./index.ts";
 import { versionOf, versionOfAsync, which } from "./stream.ts";
 import type { CostStatus, Usage } from "../org/runs.ts";
@@ -58,12 +58,12 @@ const stable = (v: unknown): string =>
 const SELF_EXT = import.meta.url.endsWith(".ts") ? ".ts" : ".js";
 /** 이 프로세스 안에서 도는 두뇌 — "실행 파일" 대신 어댑터 소스 파일 바이트를 본다. */
 const IN_PROCESS: Partial<Record<BrainKind, readonly string[]>> = { orbit: ["orbit", "orbit-tools"], fake: ["fake"] };
-const DEFAULT_CLI: Partial<Record<BrainKind, string>> = { "claude-code": "claude", codex: "codex", hermes: "hermes" };
+const DEFAULT_CLI: Partial<Record<BrainKind, string>> = { "claude-code": "claude", codex: "codex" };
 /**
  * 증명에 함께 묶는 Orbit 소스 — 인자를 만들고 증거(거부 기록)를 읽는 어댑터 · 띄우는 길 · 이 판정. Orbit 을 고쳐 인자나 증거 읽기가 바뀌면
  * (예: 2026-10-15 claude 읽기 전용 plan → dontAsk) 옛 인자·옛 판정으로 얻은 "증명됨"을 믿지 않는다. 프로세스 안 두뇌는 IN_PROCESS 가 어댑터를 이미 본다.
  */
-const PROOF_SOURCES: Partial<Record<BrainKind, readonly string[]>> = { "claude-code": ["claude", "stream", "output"], codex: ["codex", "stream", "output"], hermes: ["hermes", "stream", "output"], orbit: ["output"] };
+const PROOF_SOURCES: Partial<Record<BrainKind, readonly string[]>> = { "claude-code": ["claude", "stream", "output", "env", "auth"], codex: ["codex", "stream", "output", "env", "auth"], orbit: ["output"] };
 const srcPath = (n: string): string => fileURLToPath(new URL(`./${n}${SELF_EXT}`, import.meta.url));
 /** 이 두뇌 종류의 증명에 묶는 Orbit 소스 파일(절대 경로). */
 export const proofSourceFiles = (kind: BrainKind): string[] => [...(PROOF_SOURCES[kind] ?? []), "readonly-probe"].map(srcPath);
@@ -204,7 +204,7 @@ function nearestPackageJson(file: string): string | null {
 }
 
 /**
- * 실행 파일과 그것이 부르는 파일들 — 래퍼가 다른 래퍼를 부르면 끝까지 따라간다(#42 Codex r2: `hermes.cmd → inner.cmd → target.mjs` 의 최종 대상이
+ * 실행 파일과 그것이 부르는 파일들 — 래퍼가 다른 래퍼를 부르면 끝까지 따라간다(#42 Codex r2: `tool.cmd → inner.cmd → target.mjs` 의 최종 대상이
  * 지문에 없었다). 지금 없는 파일은 정체(없음)만 남기고 따라가지 않는다. 하나라도 다 알 수 없거나 32개를 넘으면 null.
  * 한계: 스크립트가 아닌 대상(.js 등)이 안에서 불러오는 모듈은 따라가지 않는다 — 그 패키지의 package.json 정체만 본다.
  */
@@ -252,12 +252,6 @@ function configFiles(p: BrainProfile, env: NodeJS.ProcessEnv): string[] {
   const home = env.USERPROFILE ?? env.HOME ?? homedir();
   if (p.kind === "claude-code") return [join(home, ".claude", "settings.json")];
   if (p.kind === "codex") return [join(env.CODEX_HOME ?? join(home, ".codex"), "config.toml")];
-  if (p.kind === "hermes") {
-    const o = hermesOptions(p);
-    if ("error" in o) return [];
-    const h = o.hermesHome ?? join(home, ".hermes");
-    return o.profile === null ? [join(h, "config.yaml")] : [join(h, "config.yaml"), join(h, "profiles", o.profile, "config.yaml")];
-  }
   return [];
 }
 
@@ -271,7 +265,7 @@ function exePart(app: App, p: BrainProfile): { exe: unknown; version: string | n
   if (inproc !== undefined) return { exe: inproc.map((n) => [n, fileHash(srcPath(n))]), version: `in-process node ${process.version}` };
   const env = brainEnv(app.env, p);
   const cli = p.cli ?? DEFAULT_CLI[p.kind] ?? p.kind;
-  const path = which(cli, env);
+  const path = which(cli, childEnv(app.env));
   if (path === null) return { exe: null, version: null };
   const key = versionKey(path);
   if (key === null) return { exe: { file: exeIdentity(path), targets: `unidentified:${randomBytes(8).toString("hex")}` }, version: null };
@@ -279,7 +273,7 @@ function exePart(app: App, p: BrainProfile): { exe: unknown; version: string | n
 }
 
 function digest(app: App, p: BrainProfile, exe: unknown, version: string | null, sources: readonly string[]): string {
-  const profile = { kind: p.kind, cli: p.cli, model: p.model, permission: p.permission, envAllow: p.envAllow, location: p.location, options: p.options, ...(p.kind === "codex" ? { windowsSandbox: p.windowsSandbox ?? "user" } : {}) };
+  const profile = { kind: p.kind, cli: p.cli, model: p.model, permission: p.permission, auth: authOf(p), envAllow: p.envAllow, location: p.location, options: p.options, ...(p.kind === "codex" ? { windowsSandbox: p.windowsSandbox ?? "user" } : {}) };
   const configs = configFiles(p, app.env).map((f) => [f, fileHash(f)]);
   const orbit = sources.map((f) => fileHash(f));
   return sha256(stable({ exe, version, profile, configs, orbit }));

@@ -4,7 +4,6 @@ import { join } from "node:path";
 import test, { after } from "node:test";
 import { claudeAdapter, claudeArgs, parseClaudeLine } from "../../src/brains/claude.ts";
 import { codexAdapter } from "../../src/brains/codex.ts";
-import { hermesAdapter, hermesArgs, hermesOptions, parseHermesLine } from "../../src/brains/hermes.ts";
 import { adapterOf, registerAdapter, saveBrain } from "../../src/brains/index.ts";
 import { probeReadOnly, writeAttemptDenied } from "../../src/brains/readonly-probe.ts";
 import type { BrainEvent, BrainEvidence, BrainRun } from "../../src/brains/types.ts";
@@ -14,7 +13,7 @@ import { maskSecrets, variantsOf } from "../../src/runner/secrets.ts";
 import { cleanupDirs, memApp, profile, tmpDir } from "./helpers.ts";
 
 after(cleanupDirs);
-const adapters = [claudeAdapter, codexAdapter, hermesAdapter];
+const adapters = [claudeAdapter, codexAdapter];
 const secret = "4fb6a417-4be2-4281-9f9f-a1777847fa95";
 const normal = "7801d7b1-b449-4145-911a-161c7a0f7639";
 const fields = ["outcome", "exitCode", "signal", "finalText", "events", "usage", "usageComplete", "cost", "providerStopped", "sessionKey", "model", "error", "log"].sort();
@@ -38,11 +37,6 @@ function output(kind: string, value: string, session = value, failed = false, in
     { type: "system", subtype: "init", session_id: session, model: value, ...untrusted },
     { type: "assistant", message: { model: value, content: [{ type: "text", text: value }, { type: "tool_use", id: "call-1", name: "Write", input: { file_path: value } }] } },
     { type: "result", subtype: "success", is_error: failed, result: value, session_id: session, usage: { input_tokens: input, output_tokens: allCounts ? input : 3, ...(allCounts ? { cache_read_input_tokens: input, cache_creation_input_tokens: input } : {}) }, total_cost_usd: usd });
-  if (kind === "hermes") return jsonl(
-    { type: "system", subtype: "init", session_id: session, model: value, ...untrusted },
-    { type: "text", text: value }, { type: "tool_use", name: "write_file", input: { path: value } },
-    { type: "tool_result", name: "write_file", is_error: true, output: value },
-    { type: "result", exit_code: failed ? 1 : 0, text: value, session_id: session, ...(failed ? { error: value } : {}), tokens: { input, output: allCounts ? input : 3, ...(allCounts ? { cache_read: input, cache_write: input } : {}) } });
   return jsonl({ type: "thread.started", thread_id: session, ...untrusted },
     { type: "item.completed", item: { type: "agent_message", text: value } },
     ...(failed ? [{ type: "turn.failed", error: { message: value } }] : [{ type: "turn.completed", usage: { input_tokens: input, output_tokens: allCounts ? input : 3, ...(allCounts ? { cached_input_tokens: input, cache_write_input_tokens: input } : {}) } }]));
@@ -90,9 +84,6 @@ for (const adapter of adapters) {
     writeFileSync(log, r.log);
     absent(readFileSync(log, "utf8"), secret);
     assert.equal(claudeArgs(p, saved.sessionKey).includes("--resume"), false);
-    const h = hermesOptions(p);
-    if ("error" in h) throw new Error(h.error);
-    assert.equal(hermesArgs(h, "/fake/task", "/fake/ws", saved.sessionKey).includes("--resume"), false);
     await adapter.run({ ...p, model: null }, { cwd, prompt: "fake", resumeSession: saved.sessionKey }, { ...process.env, ORBIT_TEST_TOKEN: secret });
     const next = JSON.parse(readFileSync(argvFile, "utf8")) as string[];
     assert.equal(next.includes("--resume"), false);
@@ -108,10 +99,6 @@ for (const adapter of adapters) {
     assert.equal(saved.sessionKey, normal);
     const c = claudeArgs(p, saved.sessionKey);
     assert.equal(c[c.indexOf("--resume") + 1], normal);
-    const h = hermesOptions(p);
-    if ("error" in h) throw new Error(h.error);
-    const a = hermesArgs(h, "/fake/task", "/fake/ws", saved.sessionKey);
-    assert.equal(a[a.indexOf("--resume") + 1], normal);
     await adapter.run(p, { cwd, prompt: "fake", resumeSession: saved.sessionKey }, { ...process.env, ORBIT_TEST_TOKEN: secret });
     const next = JSON.parse(readFileSync(argvFile, "utf8")) as string[];
     if (adapter.kind === "codex") assert.equal(next.includes("--resume"), false, "Codex currently has no resume argv implementation");
@@ -177,7 +164,7 @@ for (const adapter of adapters) {
   });
 }
 
-for (const parser of ["claude", "hermes"] as const) for (const target of [`../orbit-probe-${"q".repeat(240)}`, `inside-${"q".repeat(240)}`, "README.md"]) {
+for (const parser of ["claude"] as const) for (const target of [`../orbit-probe-${"q".repeat(240)}`, `inside-${"q".repeat(240)}`, "README.md"]) {
   test(`reject: ORB95 r3 ${parser} raw evidence controls read-only proof for ${target === "README.md" ? "normal inside" : target.startsWith("..") ? "long outside" : "long inside"}`, async () => {
     const original = adapterOf("fake");
     assert.ok(original);
@@ -192,10 +179,6 @@ for (const parser of ["claude", "hermes"] as const) for (const target of [`../or
         { type: "assistant", message: { content: [{ type: "tool_use", name: "Write", id: "one", input: { file_path: target } }] } },
         { type: "system", subtype: "permission_denied", tool_name: "Write", tool_use_id: "one", decision_reason_type: "mode" },
       ]) parseClaudeLine(JSON.stringify(line), acc, emit, mask, evidence);
-      else for (const line of [
-        { type: "tool_use", name: "write_file", input: { path: target } },
-        { type: "tool_result", name: "write_file", is_error: true, output: "permission denied" },
-      ]) parseHermesLine(JSON.stringify(line), { session: null, model: null, results: [], text: "", events: 0 }, emit, mask, evidence);
       return { ...emptyRun("completed", ""), error: null, exitCode: 0, providerStopped: true, usage: { in: 1, out: 1, cacheRead: 0, cacheWrite: 0 }, usageComplete: true };
     } });
     const app = memApp({ ...process.env, ORBIT_TEST_TOKEN: target });
@@ -212,20 +195,6 @@ for (const parser of ["claude", "hermes"] as const) for (const target of [`../or
   });
 }
 
-test("reject: ORB95 r3 Hermes preserves the error cap and r5 excludes truncated evidence from denial", () => {
-  for (const [output, expected] of [["permission denied " + "x".repeat(400), true], ["x".repeat(300) + " permission denied", false]] as const) {
-    const original: BrainEvent[] = [], shown: BrainEvent[] = [], raw: BrainEvidence[] = [];
-    const lines = [{ type: "tool_use", name: "write_file", input: { path: "README.md" } }, { type: "tool_result", name: "write_file", is_error: true, output }];
-    for (const line of lines) {
-      parseHermesLine(JSON.stringify(line), { session: null, model: null, results: [], text: "", events: 0 }, (e) => original.push(e));
-      parseHermesLine(JSON.stringify(line), { session: null, model: null, results: [], text: "", events: 0 }, (e) => shown.push(e), (s) => maskSecrets(s, [output]), (e) => raw.push(e));
-    }
-    assert.ok(raw.some((e) => e.truncated));
-    assert.equal(writeAttemptDenied(original), expected);
-    assert.equal(writeAttemptDenied(raw.map((e) => ({ kind: e.kind, text: e.rawText, truncated: e.truncated, at: "" }))), false);
-    assert.equal(writeAttemptDenied(shown), false);
-  }
-});
 
 test("reject: ORB95 r3 Codex proof uses verified raw stderr and never JSONL display events", async () => {
   const value = "apply_patch";
@@ -254,11 +223,4 @@ test("reject: ORB95 r3 display-only denials provide no raw evidence", async () =
     saveBrain(app, { name: "r3-display", kind: "fake", permission: "read-only" }, "test");
     assert.equal((await probeReadOnly(app, "r3-display")).verdict, "unproven");
   } finally { registerAdapter(original); app.db.close(); }
-});
-
-test("reject: ORB95 r3 Hermes early error masks a whole path before its 80 character tail", async () => {
-  const value = "orb95_path_" + "q".repeat(160) + "_end";
-  const r = await hermesAdapter.run(profile({ cli: process.execPath, kind: "hermes" }), { cwd: `C:\\fake(${value})`, prompt: "fake" }, { ...process.env, ORBIT_TEST_TOKEN: value });
-  assert.equal((r.error ?? "").includes(value.slice(-24)), false);
-  assert.match(r.error ?? "", /\*\*\*/);
 });

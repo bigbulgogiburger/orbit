@@ -1,0 +1,344 @@
+// 두뇌 만들기·고치기(ORB-195) — 칸 채우는 양식이 아니라 고르는 순서대로: 종류 → 로그인 방식 → 모델 → 이름·하는 일 → (API 직접이면) 형식·주소 → 고급.
+// API 키 값은 keyDraft 에만 잠깐 있다. 보내기 직전에 지역 상수로 옮기고 바로 비우며, 알림·로그·다른 state·URL 로 보내지 않는다. 대화상자를 닫으면 이 컴포넌트째 사라진다.
+import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { Loader2, Trash2 } from "lucide-react";
+import { cn } from "cn";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { ActionButton, ErrorState, Shimmer, Tone } from "@/components/common";
+import { useApi } from "@/hooks/use-api";
+import { api, del, enc, post } from "@/lib/api";
+import {
+  MODEL_CUSTOM,
+  OWNER_ONLY_REASON,
+  apiFormatOf,
+  authChoices,
+  authModeOf,
+  baseUrlOf,
+  brainBody,
+  brainDescription,
+  brainErrorText,
+  brainFormProblem,
+  brainKeyState,
+  defaultAuthMode,
+  envNameOf,
+  initialAuthMode,
+  isUnsupported,
+  keyChip,
+  keyEditText,
+  keyEnvFor,
+  keyFailureText,
+  modelPickOf,
+  readBrainKinds,
+  readBrains,
+  resolveModel,
+  suggestBrainName,
+  type AuthChoice,
+  type BrainCatalog,
+  type BrainKindOption,
+} from "@/lib/brains";
+import { bumpChange, closeCreate, sessionStore, toast, useStore } from "@/lib/store";
+import type { Brain, BrainAuthMode } from "@/lib/types";
+
+const LEGEND = "text-[13px] font-medium";
+const HINT = "text-xs text-pretty text-muted-foreground";
+const AUTH_TITLE: Record<BrainAuthMode, string> = {
+  "cli-login": "이 PC 로그인 그대로 쓰기(구독)",
+  "vault-key": "API 키 넣기",
+  env: "환경변수로 넘기기",
+};
+
+function ChoiceCard({ name, value, checked, disabled, onSelect, title, description }: { name: string; value: string; checked: boolean; disabled?: boolean; onSelect: () => void; title: string; description?: ReactNode }) {
+  return (
+    <label
+      className={cn(
+        "relative flex min-w-0 flex-col gap-1 rounded-2xl border p-3 transition-colors has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50",
+        checked ? "border-primary bg-secondary/60" : "border-border hover:bg-muted/50",
+        disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer",
+      )}
+    >
+      <input type="radio" className="sr-only" name={name} value={value} checked={checked} disabled={disabled} onChange={onSelect} />
+      <span className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+        <span aria-hidden="true">{checked ? "◉" : "○"}</span>
+        <span className="min-w-0 break-words">{title}</span>
+      </span>
+      {description && <span className={HINT}>{description}</span>}
+    </label>
+  );
+}
+
+function BrainFormBody({ catalog, brains, stored, initialKind, owner }: { catalog: BrainCatalog; brains: Brain[]; stored: Brain | null; initialKind: BrainKindOption; owner: boolean }) {
+  const uid = useId();
+  const isEdit = stored !== null;
+  const storedMode = stored ? authModeOf(stored) : null;
+  const vault = catalog.vault;
+  const [kindName, setKindName] = useState(initialKind.kind);
+  const [mode, setMode] = useState<BrainAuthMode | null>(() => initialAuthMode(storedMode, initialKind, vault));
+  const [keyDraft, setKeyDraft] = useState("");
+  const [envName, setEnvName] = useState(() => (stored ? envNameOf(stored) : ""));
+  const [modelPick, setModelPick] = useState(() => modelPickOf(stored?.model, initialKind.models));
+  const [modelText, setModelText] = useState(() => (modelPickOf(stored?.model, initialKind.models) === MODEL_CUSTOM ? (stored?.model ?? "") : ""));
+  const [nameDraft, setNameDraft] = useState<string | null>(stored?.name ?? null);
+  const [permission, setPermission] = useState<"read-only" | "workspace-write">(stored?.permission ?? "read-only");
+  const [apiFormat, setApiFormat] = useState(() => apiFormatOf(stored));
+  const [baseUrl, setBaseUrl] = useState(() => baseUrlOf(stored));
+  const [label, setLabel] = useState(() => (stored ? brainDescription(stored) : ""));
+  const [timeout, setTimeoutText] = useState(String(stored?.timeoutSec ?? ""));
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const kind = catalog.kinds.find((k) => k.kind === kindName);
+  if (kind === undefined) return <p className="text-sm text-muted-foreground">이 종류는 지금 고를 수 없어요. 창을 닫고 다시 열어 주세요.</p>;
+
+  const taken = brains.map((b) => b.name);
+  const model = resolveModel(modelPick, modelText, kind.models);
+  const name = nameDraft ?? suggestBrainName(kind.kind, model, taken);
+  const keyEnv = keyEnvFor(kind, apiFormat);
+  const choices = authChoices(kind, vault);
+  const envChoice = choices.find((c) => c.mode === "env");
+  const storedKey = stored && storedMode === "vault-key" ? brainKeyState(stored) : null;
+
+  const pickKind = (k: BrainKindOption) => {
+    setKindName(k.kind);
+    setMode(defaultAuthMode(k, vault));
+    setKeyDraft("");
+    setEnvName("");
+    setModelPick("");
+    setModelText("");
+    setProblem(null);
+  };
+  const pickApi = (next: "anthropic" | "openai") => {
+    // 그 형식의 기본 변수 이름이 칸에 그대로 있으면 새 형식의 기본으로 따라가게 비운다. 사람이 고쳐 적은 이름은 둔다.
+    if (envName === keyEnv) setEnvName("");
+    setApiFormat(next);
+  };
+  const pickMode = (m: BrainAuthMode) => {
+    setMode(m);
+    setKeyDraft("");
+    setProblem(null);
+  };
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy || !owner) return;
+    const found = brainFormProblem({ isEdit, name, taken, mode, storedMode, vaultOk: vault.ok, keyFilled: keyDraft !== "", env: envName, keyEnv, timeout, baseUrl });
+    if (found !== null || mode === null) {
+      setProblem(found);
+      return;
+    }
+    const secret = mode === "vault-key" ? keyDraft : "";
+    setKeyDraft("");
+    setProblem(null);
+    setBusy(true);
+    try {
+      try {
+        await post("/api/brains", brainBody(stored, { name, kind: kind.kind, label, model, permission, mode, env: envName, keyEnv, timeout, api: apiFormat, baseUrl }));
+      } catch (err) {
+        setProblem(brainErrorText(err));
+        return;
+      }
+      if (secret !== "") {
+        try {
+          await api("PUT", `/api/brains/${enc(name)}/key`, { value: secret });
+        } catch (err) {
+          const why = keyFailureText(err, secret);
+          toast(why, "bad");
+          bumpChange();
+          closeCreate();
+          return;
+        }
+      }
+      toast(isEdit ? `고쳤어요: ${name}` : `만들었어요: ${name}`, "ok");
+      bumpChange();
+      closeCreate();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const authCard = (c: AuthChoice) => (
+    <ChoiceCard key={c.mode} name={`${uid}-auth`} value={c.mode} checked={mode === c.mode} disabled={c.disabled} onSelect={() => pickMode(c.mode)} title={AUTH_TITLE[c.mode]} description={c.reason ?? undefined} />
+  );
+
+  return (
+    <form onSubmit={save} autoComplete="off" className="flex min-w-0 flex-col gap-5">
+      <fieldset className="min-w-0 space-y-2">
+        <legend className={LEGEND}>종류</legend>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {catalog.kinds.map((k) => (
+            <ChoiceCard key={k.kind} name={`${uid}-kind`} value={k.kind} checked={kind.kind === k.kind} disabled={isEdit} onSelect={() => pickKind(k)} title={k.label} description={k.blurb} />
+          ))}
+        </div>
+        {isEdit && <p className={HINT}>종류는 바꿀 수 없어요 — 다른 종류는 새로 만들어 주세요.</p>}
+      </fieldset>
+
+      <fieldset className="min-w-0 space-y-2">
+        <legend className={LEGEND}>로그인 방식</legend>
+        <div className="grid gap-2 sm:grid-cols-2">{choices.filter((c) => c.mode !== "env").map(authCard)}</div>
+        {mode === "cli-login" && <p className={HINT}>Orbit 은 로그인 화면을 만들지 않고 로그인 정보를 받지 않아요. 터미널에서 이미 로그인해 둔 것을 그대로 써요.</p>}
+        {mode === "vault-key" && (
+          <div className="min-w-0 space-y-1.5">
+            <label htmlFor={`${uid}-key`} className={LEGEND}>
+              API 키
+            </label>
+            <Input id={`${uid}-key`} type="password" autoComplete="off" value={keyDraft} disabled={!vault.ok} onChange={(e) => setKeyDraft(e.target.value)} />
+            <p className={HINT}>키는 이 PC 의 금고에만 두고, 이 두뇌를 돌릴 때만 꺼내요. 저장한 뒤에는 다시 보여 주지 않아요.</p>
+            {stored && storedKey !== null && (
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <Tone tone={keyChip(storedKey).tone}>
+                  <span aria-hidden="true">{keyChip(storedKey).sym}</span> {keyChip(storedKey).text}
+                </Tone>
+                <span className={HINT}>{keyEditText(storedKey)}</span>
+                {storedKey !== "absent" && (
+                  <ActionButton
+                    size="xs"
+                    variant="ghost"
+                    className="rounded-full text-bad hover:text-bad"
+                    disabled={!owner}
+                    title={owner ? undefined : OWNER_ONLY_REASON}
+                    onAct={() => del(`/api/brains/${enc(stored.name)}/key`).catch((err: unknown) => { throw new Error(brainErrorText(err)); })}
+                    confirmTitle="키를 지울까요?"
+                    confirm="금고에서 이 두뇌의 키를 지워요. 다시 쓰려면 키를 새로 넣어야 해요."
+                    confirmLabel="키 지우기"
+                    danger
+                    ok="키를 지웠어요"
+                    after={() => bumpChange()}
+                  >
+                    <Trash2 /> 키 지우기
+                  </ActionButton>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+        {envChoice && (
+          <details className="rounded-2xl bg-muted/50 px-3 py-2" open={mode === "env"}>
+            <summary className="cursor-pointer text-[13px] font-medium">고급: 환경변수로 넘기기{mode === "env" ? " (골랐어요)" : ""}</summary>
+            <div className="mt-2 min-w-0 space-y-2">
+              {authCard(envChoice)}
+              {mode === "env" && (
+                <div className="min-w-0 space-y-1.5">
+                  <label htmlFor={`${uid}-env`} className={LEGEND}>
+                    변수 이름
+                  </label>
+                  <Input id={`${uid}-env`} value={envName} placeholder={keyEnv ?? undefined} spellCheck={false} onChange={(e) => setEnvName(e.target.value)} className="font-mono text-[13px]" />
+                  <p className={HINT}>Orbit 을 띄운 터미널의 그 변수를 이 두뇌에게만 넘겨요. 값은 저장하지 않아요.</p>
+                </div>
+              )}
+            </div>
+          </details>
+        )}
+      </fieldset>
+
+      <div className="min-w-0 space-y-1.5">
+        <label htmlFor={`${uid}-model`} className={LEGEND}>
+          모델
+        </label>
+        {kind.models.length > 0 ? (
+          <NativeSelect id={`${uid}-model`} value={modelPick} onChange={(e) => setModelPick(e.target.value)} className="w-full">
+            <NativeSelectOption value="">그 도구의 기본 모델</NativeSelectOption>
+            {kind.models.map((m) => (
+              <NativeSelectOption key={m} value={m}>
+                {m}
+              </NativeSelectOption>
+            ))}
+            <NativeSelectOption value={MODEL_CUSTOM}>직접 입력</NativeSelectOption>
+          </NativeSelect>
+        ) : (
+          <Input id={`${uid}-model`} value={modelText} placeholder="비워 두면 그 도구의 기본 모델" spellCheck={false} onChange={(e) => setModelText(e.target.value)} className="font-mono text-[13px]" />
+        )}
+        {kind.models.length > 0 && modelPick === MODEL_CUSTOM && <Input aria-label="모델 이름 직접 입력" value={modelText} spellCheck={false} onChange={(e) => setModelText(e.target.value)} className="font-mono text-[13px]" />}
+        {kind.kind === "orbit" && <p className={HINT}>API 직접 두뇌는 모델 이름이 있어야 돌아요.</p>}
+      </div>
+
+      <div className="min-w-0 space-y-1.5">
+        <label htmlFor={`${uid}-name`} className={LEGEND}>
+          이름
+        </label>
+        <Input id={`${uid}-name`} value={name} disabled={isEdit} maxLength={40} spellCheck={false} onChange={(e) => setNameDraft(e.target.value)} className="font-mono text-[13px]" />
+        <p className={HINT}>{isEdit ? "이름은 바꿀 수 없어요." : "영어 소문자로 시작해요(소문자·숫자·-·_, 40자까지). 골라 둔 종류·모델로 미리 채웠어요."}</p>
+      </div>
+
+      <fieldset className="min-w-0 space-y-2">
+        <legend className={LEGEND}>하는 일</legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <ChoiceCard name={`${uid}-perm`} value="read-only" checked={permission === "read-only"} onSelect={() => setPermission("read-only")} title="읽기만(리뷰·요약)" />
+          <ChoiceCard name={`${uid}-perm`} value="workspace-write" checked={permission === "workspace-write"} onSelect={() => setPermission("workspace-write")} title="고치기까지(작업공간 안)" />
+        </div>
+      </fieldset>
+
+      {kind.kind === "orbit" && (
+        <fieldset className="min-w-0 space-y-2">
+          <legend className={LEGEND}>API 형식</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <ChoiceCard name={`${uid}-api`} value="anthropic" checked={apiFormat === "anthropic"} onSelect={() => pickApi("anthropic")} title="Anthropic" />
+            <ChoiceCard name={`${uid}-api`} value="openai" checked={apiFormat === "openai"} onSelect={() => pickApi("openai")} title="OpenAI 호환" />
+          </div>
+          <div className="min-w-0 space-y-1.5">
+            <label htmlFor={`${uid}-base`} className={LEGEND}>
+              주소(선택)
+            </label>
+            <Input id={`${uid}-base`} value={baseUrl} placeholder="https://api.example.com" spellCheck={false} onChange={(e) => setBaseUrl(e.target.value)} className="font-mono text-[13px]" />
+          </div>
+        </fieldset>
+      )}
+
+      <details className="rounded-2xl bg-muted/50 px-3 py-2">
+        <summary className="cursor-pointer text-[13px] font-medium">고급</summary>
+        <div className="mt-2 grid min-w-0 gap-3 sm:grid-cols-2">
+          <div className="min-w-0 space-y-1.5">
+            <label htmlFor={`${uid}-label`} className={LEGEND}>
+              설명(선택)
+            </label>
+            <Input id={`${uid}-label`} value={label} onChange={(e) => setLabel(e.target.value)} />
+          </div>
+          <div className="min-w-0 space-y-1.5">
+            <label htmlFor={`${uid}-timeout`} className={LEGEND}>
+              제한 시간(초)
+            </label>
+            <Input id={`${uid}-timeout`} type="number" min={1} placeholder="비워 두면 기본값" value={timeout} onChange={(e) => setTimeoutText(e.target.value)} />
+          </div>
+        </div>
+      </details>
+
+      {problem !== null && (
+        <p role="alert" className="text-sm break-words text-bad">
+          <span aria-hidden="true">✕</span> {problem}
+        </p>
+      )}
+      {!owner && <p className={HINT}>{OWNER_ONLY_REASON}</p>}
+      <div className="flex justify-end">
+        <Button type="submit" disabled={busy || !owner} title={owner ? undefined : OWNER_ONLY_REASON} className="rounded-full px-5">
+          {busy && <Loader2 className="animate-spin" />}
+          {isEdit ? "저장" : "만들기"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function BrainForm({ editName }: { editName?: string }) {
+  const kinds = useApi<unknown>("/api/brains/kinds");
+  const list = useApi<unknown>("/api/brains");
+  const session = useStore(sessionStore);
+  const owner = session?.person.role === "owner";
+  // 다시 읽기가 잠깐 실패해도 쓰던 값을 날리지 않게, 데이터가 없을 때만 오류 화면으로 간다.
+  const failure = (kinds.data === undefined ? kinds.error : null) ?? (list.data === undefined ? list.error : null);
+  if (failure) return <ErrorState error={failure} onRetry={() => { kinds.reload(); list.reload(); }} />;
+  if (kinds.data === undefined || list.data === undefined)
+    return (
+      <div className="space-y-3 py-2" aria-busy="true">
+        <Shimmer className="h-20" />
+        <Shimmer className="h-9" />
+      </div>
+    );
+  const catalog = readBrainKinds(kinds.data);
+  const brains = readBrains(list.data);
+  if (brains === null) return <p className="text-sm text-muted-foreground">두뇌 목록을 읽지 못했어요. 창을 닫고 다시 열어 주세요.</p>;
+  const stored = editName === undefined ? null : (brains.find((b) => b.name === editName) ?? null);
+  if (editName !== undefined && (stored === null || isUnsupported(stored))) return <p className="text-sm text-muted-foreground">이 두뇌는 고칠 수 없어요 — 지워졌거나 더 지원하지 않는 종류예요.</p>;
+  const initialKind = stored ? catalog.kinds.find((k) => k.kind === stored.kind) : catalog.kinds[0];
+  if (initialKind === undefined) return <p className="text-sm text-muted-foreground">{stored ? "이 종류는 지금 고칠 수 없어요 — 서버가 고를 수 있는 종류로 알려 주지 않았어요." : "고를 수 있는 종류가 없어요 — 서버에서 종류 목록을 읽지 못했어요."}</p>;
+  return <BrainFormBody key={editName ?? "new"} catalog={catalog} brains={brains} stored={stored} initialKind={initialKind} owner={owner} />;
+}

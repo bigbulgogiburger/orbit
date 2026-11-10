@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { makeApp } from "../../src/core/app.ts";
+import { makeApp } from "../helpers/app.ts";
 import { openDb } from "../../src/core/db.ts";
 import { bootstrap } from "../../src/daemon/daemon.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";

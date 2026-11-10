@@ -45,6 +45,7 @@ function commandCli() {
   writeFileSync(script, `import {appendFileSync} from 'node:fs';
 const args=process.argv.slice(2);
 if(args.includes('--version')) console.log('fake-codex-r1 1.0');
+else if(args[0]==='login'&&args[1]==='status') console.log('Logged in using ChatGPT');
 else if(args.includes('mcp')) console.log('[]');
 else if(args.includes('features')) console.log('apps stable false');
 else { for await(const chunk of process.stdin) {} appendFileSync(${JSON.stringify(log)},JSON.stringify(args)+'\\n'); process.stdout.write(${JSON.stringify(output)}); }

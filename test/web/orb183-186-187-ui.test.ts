@@ -360,8 +360,8 @@ test("ORB-187-role: 하트비트의 모두 멈춤·지금 한 바퀴는 viewer �
   assert.match(s, /disabled=\{!canStop\}/);
   assert.match(s, /disabled=\{o\.tick\.running \|\| viewer\} title=\{viewer \? VIEW_ONLY_REASON : undefined\}/);
 });
-test("ORB-187-role: 두뇌 더하기는 owner 만 보인다", () => {
-  assert.match(ui("pages/brains.tsx"), /owner \? \(\s+<Button className="rounded-full" onClick=\{\(\) => openCreate\("brain"\)\}>/);
+test("ORB-187-role: 두뇌 더하기는 owner 만 누를 수 있다(ORB-195: 숨김 → 비활성 + 이유)", () => {
+  assert.match(ui("pages/brains.tsx"), /<Button className="rounded-full" disabled=\{!owner\} title=\{owner \? undefined : OWNER_ONLY_REASON\} onClick=\{\(\) => openCreate\("brain"\)\}>/);
   assert.match(ui("components/command-palette.tsx"), /\{owner && \(\s+<CommandItem value="동작 두뇌 더하기 brain"/);
 });
 test("ORB-187-role: 전체 무제한은 owner 만", () => {
@@ -422,8 +422,11 @@ test("ORB-187-look: 이름에는 고정폭을 쓰지 않는다", () => {
 });
 test("ORB-187-look: 두뇌 배지·예산 칩에 기호가 있다", () => {
   const b = ui("pages/brains.tsx");
-  for (const text of ["읽기 전용 확인 안 함", "읽기 전용 확인 낡음", "읽기 전용 증명됨", "기본"]) assert.match(b, new RegExp(`aria-hidden="true">[^<]+</span> ${text}`), text);
+  for (const text of ["읽기 전용 확인 안 함", "읽기 전용 확인 낡음", "읽기 전용 증명됨"]) assert.match(b, new RegExp(`aria-hidden="true">[^<]+</span> ${text}`), text);
   assert.match(b, /<span aria-hidden="true">\{b\.permission === "read-only" \? "●" : "▲"\}<\/span>/);
+  // ORB-195: '기본' 배지(내장 두뇌)가 없어지고, 그 자리의 로그인 방식·키 상태 배지도 기호와 글을 함께 쓴다.
+  assert.match(b, /<span aria-hidden="true">\{auth\.sym\}<\/span> \{auth\.text\}/);
+  assert.match(b, /<span aria-hidden="true">\{key\.sym\}<\/span> \{key\.text\}/);
   const m = ui("pages/budget.tsx");
   for (const text of ["가격 모름", "사용량 모름", "정산 전 run", "구독"]) assert.match(m, new RegExp(`aria-hidden="true">[^<]+</span> ${text} \\{p\\.`), text);
   assert.match(m, /\{COST_SYM\[e\.status\] \?\? "\?"\}/);

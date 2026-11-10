@@ -1,3 +1,4 @@
+import { TEST_BRAINS } from "../helpers/app.ts";
 // claude·codex 어댑터 — 사용량·비용·세션은 구조 이벤트(claude result · codex thread.started/turn.completed)에서만 읽는다.
 // 자연어 본문의 "cost: $5" 같은 글자, 본문 안에 든 JSON, stderr 의 가짜 결과는 읽지 않는다. 결과 이벤트가 없거나 잘리면 completed 가 아니다.
 // 실제 claude/codex 는 부르지 않는다 — fake-brain-cli.mjs 가 2026-10-13 실측 모양의 줄을 찍는다.
@@ -8,7 +9,6 @@ import { after, test } from "node:test";
 import { claudeAdapter, claudeArgs, parseClaudeLine, withModelUsage } from "../../src/brains/claude.ts";
 import { CODEX_DENY_FEATURES, codexAdapter, codexArgs, parseCodexLine, parseMcpList, readOnlyPatchDenials } from "../../src/brains/codex.ts";
 import { writeAttemptDenied } from "../../src/brains/readonly-probe.ts";
-import { BUILTIN_BRAINS } from "../../src/brains/registry.ts";
 import { assertSafeArgs } from "../../src/brains/stream.ts";
 import { type BrainEvent, type BrainRun, mustHold } from "../../src/brains/types.ts";
 import { cleanupDirs, fakeCli, profile, readSeen, tmpDir } from "./helpers.ts";
@@ -111,7 +111,7 @@ test("reject: codex 파서는 본문 안 JSON·잘린 줄로 완료·사용량�
 
 // ── 인자 ────────────────────────────────────────────
 test("claude 인자: 내장 프로필 모두 안전 인자 검사를 통과하고, 읽기 전용은 보이는 도구를 읽기+Write·Edit 로 좁히고 허용은 읽기 도구만·dontAsk·MCP 없음", () => {
-  for (const b of BUILTIN_BRAINS.filter((x) => x.kind === "claude-code")) assert.doesNotThrow(() => assertSafeArgs("claude", claudeArgs(b, null)), b.name);
+  for (const b of TEST_BRAINS.filter((x) => x.kind === "claude-code")) assert.doesNotThrow(() => assertSafeArgs("claude", claudeArgs(b, null)), b.name);
   const ro = claudeArgs({ model: null, permission: "read-only", options: {} }, null);
   const val = (flag: string): string | undefined => ro.find((a) => a.startsWith(`${flag}=`))?.slice(flag.length + 1);
   // 보이는 도구 전부(이 밖의 Bash·Task·Workflow·Cron·MCP 는 없다) — Write·Edit 는 보이지만 허용 목록 밖이라 하네스가 거부한다(시험이 그 거부를 증거로 본다).
@@ -240,7 +240,7 @@ test("reject: claude 인자에 안전하지 않은 모델·세션은 붙지 않�
 });
 
 test("codex 인자: 샌드박스는 read-only·workspace-write 뿐, 지시는 stdin(-)", () => {
-  for (const b of BUILTIN_BRAINS.filter((x) => x.kind === "codex")) assert.doesNotThrow(() => assertSafeArgs("codex", codexArgs(b)), b.name);
+  for (const b of TEST_BRAINS.filter((x) => x.kind === "codex")) assert.doesNotThrow(() => assertSafeArgs("codex", codexArgs(b)), b.name);
   const ro = codexArgs({ model: null, permission: "read-only" });
   assert.equal(ro[ro.indexOf("-s") + 1], "read-only");
   assert.equal(ro.at(-1), "-");

@@ -4,7 +4,8 @@
 import http from "node:http";
 import { syncBuiltinESMExports } from "node:module";
 import workerThreads from "node:worker_threads";
-import { type App, makeApp } from "../../src/core/app.ts";
+import { type App } from "../../src/core/app.ts";
+import { makeApp } from "../helpers/app.ts";
 import type { Vault } from "../../src/vault/index.ts";
 import { type Db, openDb } from "../../src/core/db.ts";
 import { bootstrap } from "../../src/daemon/daemon.ts";

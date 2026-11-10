@@ -1,12 +1,14 @@
 // 만들기 대화상자 — 어디서든(버튼·⌘K·새로 만들기 메뉴) 연다. 보내는 값과 성공 뒤 행동은 옛 화면과 같다.
 import { Bot, BrainCircuit, FolderGit2, FolderPlus, ListTodo, Target, UserPlus } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { BrainForm } from "@/components/brain-dialog";
 import { SpecForm, type FieldSpec, type FormValues } from "@/components/spec-form";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { go } from "@/hooks/use-route";
 import { post } from "@/lib/api";
-import { MODE, ROLE, WORK_KIND, BRAIN_KIND } from "@/lib/labels";
+import { pickableBrains } from "@/lib/brains";
+import { MODE, ROLE, WORK_KIND } from "@/lib/labels";
 import { bumpChange, closeCreate, createStore_, toast, useStore, type CreateKind } from "@/lib/store";
 import type { Agent, BrainList, Goal, Project } from "@/lib/types";
 
@@ -30,7 +32,7 @@ const PRIORITIES: [string, string][] = [
 
 type Spec = { fields: FieldSpec[]; submit: string; columns?: 1 | 2; onSubmit: (v: FormValues) => Promise<void> };
 
-function specOf(kind: CreateKind, preset: Record<string, string>, d: { projects: Project[]; agents: Agent[]; brains: BrainList["brains"]; reviewProfiles: string[]; reviewProfilesError: boolean; goals: Goal[] }): Spec {
+function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, string>, d: { projects: Project[]; agents: Agent[]; brains: BrainList["brains"]; reviewProfiles: string[]; reviewProfilesError: boolean; goals: Goal[] }): Spec {
   const projectOpts: [string, string][] = d.projects.map((p) => [p.id, p.name]);
   switch (kind) {
     case "repo":
@@ -86,7 +88,13 @@ function specOf(kind: CreateKind, preset: Record<string, string>, d: { projects:
           { name: "name", label: "이름(영어 소문자·숫자·-)", required: true, placeholder: "shop-lead", mono: true },
           { name: "role", label: "역할", type: "select", options: Object.entries(ROLE), value: "lead" },
           { name: "projectId", label: "프로젝트", type: "select", options: [["", "없음(전사)"], ...projectOpts], value: preset.projectId ?? (d.projects[0]?.id ?? "") },
-          { name: "brain", label: "두뇌", type: "select", options: d.brains.map((b) => [b.name, `${b.name} — ${b.label}`]), value: "fake" },
+          {
+            name: "brain",
+            label: "두뇌",
+            type: "select",
+            options: d.brains.length > 0 ? d.brains.map((b): [string, string] => [b.name, `${b.name} — ${b.label}`]) : [["", "고를 수 있는 두뇌가 없어요"]],
+            value: d.brains[0]?.name ?? "",
+          },
           {
             name: "reviewBrain",
             label: "AI 리뷰 두뇌(선택)",
@@ -105,6 +113,7 @@ function specOf(kind: CreateKind, preset: Record<string, string>, d: { projects:
           { name: "instructions", label: "지침(선택)", type: "textarea" },
         ],
         onSubmit: async (v) => {
+          if (v.brain === undefined) throw new Error("두뇌부터 만들어 주세요");
           const a = await post<Agent>("/api/agents", v);
           toast(`${a.name} 이(가) 합류했어요`, "ok");
           go(`#/agents/${encodeURIComponent(a.id)}`);
@@ -123,23 +132,6 @@ function specOf(kind: CreateKind, preset: Record<string, string>, d: { projects:
           toast("목표를 만들었어요", "ok");
         },
       };
-    case "brain":
-      return {
-        submit: "더하기",
-        columns: 2,
-        fields: [
-          { name: "name", label: "이름", required: true, placeholder: "claude-opus", mono: true },
-          { name: "kind", label: "종류", type: "select", options: Object.entries(BRAIN_KIND), value: "claude-code" },
-          { name: "label", label: "설명", required: true, wide: true },
-          { name: "model", label: "모델(선택)" },
-          { name: "permission", label: "권한", type: "select", options: [["read-only", "읽기만"], ["workspace-write", "작업공간 안에서 고침"]], value: "read-only" },
-          { name: "timeoutSec", label: "제한 시간(초)", type: "number", value: "900" },
-        ],
-        onSubmit: async (v) => {
-          await post("/api/brains", v);
-          toast(`더했어요: ${String(v.name)}`, "ok");
-        },
-      };
     case "person":
       return {
         submit: "더하기",
@@ -155,7 +147,7 @@ function specOf(kind: CreateKind, preset: Record<string, string>, d: { projects:
   }
 }
 
-function CreateBody({ kind, preset }: { kind: CreateKind; preset: Record<string, string> }) {
+function CreateBody({ kind, preset }: { kind: Exclude<CreateKind, "brain">; preset: Record<string, string> }) {
   const dir = useDir();
   const needBrains = kind === "agent";
   const needGoals = kind === "work" || kind === "goal";
@@ -172,18 +164,30 @@ function CreateBody({ kind, preset }: { kind: CreateKind; preset: Record<string,
     );
   if (kind === "work" && dir.projects.length === 0)
     return <p className="text-sm text-muted-foreground">일감을 만들려면 먼저 프로젝트가 필요해요. 저장소를 붙이거나 프로젝트를 만들어 주세요.</p>;
-  const spec = specOf(kind, preset, { projects: dir.projects, agents: dir.agents, brains: brains.data?.brains ?? [], reviewProfiles: brains.data?.reviewProfiles ?? [], reviewProfilesError: brains.data?.reviewProfilesError === true, goals: goals.data?.roots ?? [] });
+  const usableBrains = pickableBrains(brains.data);
+  const spec = specOf(kind, preset, { projects: dir.projects, agents: dir.agents, brains: usableBrains, reviewProfiles: brains.data?.reviewProfiles ?? [], reviewProfilesError: brains.data?.reviewProfilesError === true, goals: goals.data?.roots ?? [] });
+  const noBrain = kind === "agent" && usableBrains.length === 0;
   return (
-    <SpecForm
-      fields={spec.fields}
-      submitLabel={spec.submit}
-      columns={spec.columns}
-      onSubmit={async (v) => {
-        await spec.onSubmit(v);
-        bumpChange();
-        closeCreate();
-      }}
-    />
+    <>
+      {noBrain && (
+        <p className="text-sm text-pretty text-warn">
+          <span aria-hidden="true">▲</span> 두뇌부터 만들어 주세요.{" "}
+          <a href="#/brains" onClick={() => closeCreate()} className="font-medium underline">
+            두뇌 화면으로 가기
+          </a>
+        </p>
+      )}
+      <SpecForm
+        fields={spec.fields}
+        submitLabel={spec.submit}
+        columns={spec.columns}
+        onSubmit={async (v) => {
+          await spec.onSubmit(v);
+          bumpChange();
+          closeCreate();
+        }}
+      />
+    </>
   );
 }
 
@@ -193,13 +197,14 @@ const HEAD: Record<CreateKind, { icon: typeof Bot; title: string; description: s
   work: { icon: ListTodo, title: "일감 만들기", description: "'할 일'로 두면 담당 에이전트가 집어 위임할 수 있어요. 사람은 만들고·막고·끝내요." },
   agent: { icon: Bot, title: "에이전트 만들기", description: "프로젝트마다 담당(lead) 하나가 새 변경·일감·기한을 지켜보고, 아래 에이전트에게 맡겨요." },
   goal: { icon: Target, title: "목표 만들기", description: "목표 → 일감으로 이어져요. 진척은 아래 일감에서 세요." },
-  brain: { icon: BrainCircuit, title: "두뇌 더하기", description: "예: 같은 claude-code 를 다른 모델로, codex 를 읽기 전용으로. 실행 파일·환경변수는 허용 목록만 가요." },
+  brain: { icon: BrainCircuit, title: "두뇌 더하기", description: "두뇌는 에이전트가 생각할 때 쓰는 AI 예요. 종류와 로그인 방식, 모델을 골라요." },
   person: { icon: UserPlus, title: "사람 더하기", description: "그 사람은 이 PC 터미널에서 'npx orbit open --as 이름' 으로 로그인 링크를 받아요." },
 };
 
 export function CreateDialogs() {
   const intent = useStore(createStore_);
-  const head = intent ? HEAD[intent.kind] : null;
+  const editBrain = intent?.kind === "brain" ? intent.preset?.edit : undefined;
+  const head = intent ? (editBrain !== undefined ? { ...HEAD.brain, title: "두뇌 고치기", description: editBrain } : HEAD[intent.kind]) : null;
   const I = head?.icon ?? Bot;
   const wide = intent?.kind === "agent" || intent?.kind === "work" || intent?.kind === "brain";
   return (
@@ -216,7 +221,7 @@ export function CreateDialogs() {
                 <DialogDescription className="text-pretty">{head.description}</DialogDescription>
               </div>
             </DialogHeader>
-            <CreateBody key={JSON.stringify(intent)} kind={intent.kind} preset={intent.preset ?? {}} />
+            {intent.kind === "brain" ? <BrainForm key={JSON.stringify(intent)} editName={editBrain} /> : <CreateBody key={JSON.stringify(intent)} kind={intent.kind} preset={intent.preset ?? {}} />}
           </>
         )}
       </DialogContent>

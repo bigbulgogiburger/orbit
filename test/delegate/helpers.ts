@@ -3,8 +3,9 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { ensureApprovals } from "../../src/approvals/approvals.ts";
-import { ensureBrains, saveBrain } from "../../src/brains/index.ts";
-import { type App, makeApp } from "../../src/core/app.ts";
+import { ensureBrains, listBrains, saveBrain } from "../../src/brains/index.ts";
+import { type App } from "../../src/core/app.ts";
+import { makeApp } from "../helpers/app.ts";
 import { ensureAudit } from "../../src/core/audit.ts";
 import { type Db, openDb } from "../../src/core/db.ts";
 import { type AdmissionRequest, hasAdmission, registerAdmission } from "../../src/core/hooks.ts";
@@ -70,6 +71,7 @@ export function world(o: WorldOpts = {}): World {
   const { dir, head: base } = initRepo(projectFiles(tapScript({ pass: 3 }), undefined, { "README.md": "# 시험 저장소\n" }));
   const project = addRepo(app, { repoDir: dir, actor: "test" });
   o.reviewProfile?.(home);
+  if (o.brain !== undefined && !listBrains(app).some((b) => b.name === o.brain)) fakeBrain(app, o.brain, "ok");
   const agent = createAgent(app, { name: "lead-one", projectId: project.id, role: "lead", brain: o.brain ?? "fake", reviewBrain: o.reviewBrain ?? null, autoPickup: true, autoStart: o.autoStart === true }, "test");
   const createdBy = o.createdBy === undefined || o.createdBy === "owner" ? `person:${owner.id}` : o.createdBy;
   const work = createWork(

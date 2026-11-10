@@ -9,6 +9,7 @@ import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { go } from "@/hooks/use-route";
 import { enc, post } from "@/lib/api";
+import { NEED_BRAIN, pickBrain, pickableBrains } from "@/lib/brains";
 import { bumpChange } from "@/lib/store";
 import type { Brain } from "@/lib/types";
 
@@ -30,15 +31,17 @@ export function DraftLauncher({ readOnly, isOwner, targetSkillId }: { readOnly: 
   const defaultProject = useRef("");
   defaultProject.current = keepDefaultProject(defaultProject.current, dir.projects.map((p) => p.id));
   const project = target || defaultProject.current || (isOwner ? "global" : "");
-  const chosenBrain = brain || brains.data?.brains[0]?.name || "";
+  const usable = pickableBrains(brains.data);
+  const chosenBrain = pickBrain(brain, usable);
   return <div className="space-y-2">
     {!targetSkillId && <NativeSelect aria-label="만들기 범위" value={project} onChange={(e) => setTarget(e.target.value)}>
       {dir.projects.map((p) => <NativeSelectOption key={p.id} value={p.id}>{p.name}</NativeSelectOption>)}
       <NativeSelectOption value="global" disabled={!isOwner}>전체 — owner 만</NativeSelectOption>
     </NativeSelect>}
-    <NativeSelect aria-label="만들기 두뇌" value={chosenBrain} onChange={(e) => setBrain(e.target.value)} disabled={readOnly || brains.loading}>
-      {brains.data?.brains.map((b) => <NativeSelectOption key={b.name} value={b.name}>{b.label} · {b.name}{b.kind === "fake" ? " (시험용)" : ""}</NativeSelectOption>)}
+    <NativeSelect aria-label="만들기 두뇌" value={chosenBrain} onChange={(e) => setBrain(e.target.value)} disabled={readOnly || brains.loading || usable.length === 0}>
+      {usable.map((b) => <NativeSelectOption key={b.name} value={b.name}>{b.label} · {b.name}{b.kind === "fake" ? " (시험용)" : ""}</NativeSelectOption>)}
     </NativeSelect>
+    {brains.data !== undefined && usable.length === 0 && <p className="text-xs text-pretty text-warn"><span aria-hidden="true">▲</span> {NEED_BRAIN} <a href="#/brains" className="font-medium underline">두뇌 화면으로 가기</a></p>}
     {brains.error && <ErrorState error={brains.error} onRetry={brains.reload} />}
     <ActionButton size="sm" disabled={readOnly || !chosenBrain || (!targetSkillId && !project)} freeze={() => ({ brain: chosenBrain, ...(targetSkillId ? { targetSkillId } : { scope: project === "global" ? "global" : "project", projectId: project === "global" ? null : project }) })}
       onAct={(body) => post<Draft>("/api/skills/drafts", body)} after={(d) => { bumpChange(); go(`#/skills/drafts/${enc(d.id)}`); }}>
@@ -128,6 +131,9 @@ function DraftWorkspace({ detail, refresh }: { detail: Detail; refresh: () => vo
   const [testBrain, setTestBrain] = useState(d.brain);
   const [gradeBrain, setGradeBrain] = useState(d.brain);
   const brains = useApi<{ brains: Brain[] }>("/api/brains");
+  const usable = pickableBrains(brains.data);
+  const chosenTest = pickBrain(testBrain, usable);
+  const chosenGrade = pickBrain(gradeBrain, usable);
   const disabled = d.busy !== null || d.status === "closed";
   const old = detail.iteration !== d.iteration;
   const send = (text: string) => post<{ status: string; reason?: string }>(`/api/skills/drafts/${enc(d.id)}/turn`, { message: text });
@@ -161,8 +167,9 @@ function DraftWorkspace({ detail, refresh }: { detail: Detail; refresh: () => vo
         </div></TabsContent>
         <TabsContent value="tests" className="space-y-4">
           <EvalEditor key={detail.iteration} cases={detail.evals} disabled={disabled || old || d.iteration < 0} onSave={(evals) => post(`/api/skills/drafts/${enc(d.id)}/evals`, { evals })} />
-          <div className="grid gap-2 sm:grid-cols-2">{(["test", "grade"] as const).map((kind) => <label key={kind} className="text-sm">{kind === "test" ? "시험 두뇌" : "채점 두뇌"}<NativeSelect aria-label={kind === "test" ? "시험 두뇌" : "채점 두뇌"} value={kind === "test" ? testBrain : gradeBrain} disabled={disabled} onChange={(e) => (kind === "test" ? setTestBrain : setGradeBrain)(e.target.value)}>{brains.data?.brains.map((b) => <NativeSelectOption key={b.name} value={b.name}>{b.label} · {b.name}</NativeSelectOption>)}</NativeSelect></label>)}</div>
-          <ActionButton size="sm" disabled={disabled || old || !detail.evals.length} onAct={() => post(`/api/skills/drafts/${enc(d.id)}/test`, { testBrain, gradeBrain })} after={refresh} ok="시험이 끝났어요 — 각 칸의 상태와 채점을 확인하세요">시험 돌리기</ActionButton>
+          <div className="grid gap-2 sm:grid-cols-2">{(["test", "grade"] as const).map((kind) => <label key={kind} className="text-sm">{kind === "test" ? "시험 두뇌" : "채점 두뇌"}<NativeSelect aria-label={kind === "test" ? "시험 두뇌" : "채점 두뇌"} value={kind === "test" ? chosenTest : chosenGrade} disabled={disabled || usable.length === 0} onChange={(e) => (kind === "test" ? setTestBrain : setGradeBrain)(e.target.value)}>{usable.map((b) => <NativeSelectOption key={b.name} value={b.name}>{b.label} · {b.name}</NativeSelectOption>)}</NativeSelect></label>)}</div>
+          {brains.data !== undefined && usable.length === 0 && <p className="text-xs text-pretty text-warn"><span aria-hidden="true">▲</span> {NEED_BRAIN} <a href="#/brains" className="font-medium underline">두뇌 화면으로 가기</a></p>}
+          <ActionButton size="sm" disabled={disabled || old || !detail.evals.length || !chosenTest || !chosenGrade} onAct={() => post(`/api/skills/drafts/${enc(d.id)}/test`, { testBrain: chosenTest, gradeBrain: chosenGrade })} after={refresh} ok="시험이 끝났어요 — 각 칸의 상태와 채점을 확인하세요">시험 돌리기</ActionButton>
           <Results detail={detail} />
         </TabsContent>
         <TabsContent value="grades" className="space-y-4"><Comparison detail={detail} /><FeedbackEditor key={detail.iteration} detail={detail} disabled={disabled || detail.iteration < 0} refresh={refresh} /></TabsContent>

@@ -1,0 +1,357 @@
+// 두뇌 화면의 응답 읽기와 표시 결정(ORB-195) — React 없는 순수 함수라 루트 시험이 직접 부른다.
+// 서버 응답 모양에 기대는 곳을 여기 한 곳에 모았다. 칸이 없거나 모르는 값이면 늘 안전한 쪽(키 확인 불가·방식 모름·고를 수 없음)으로 읽는다.
+import { BRAIN_KIND, type ToneName } from "./labels.ts";
+import type { Brain, BrainAuthMode, BrainProbe } from "./types.ts";
+
+export type BrainChip = { sym: string; text: string; tone: ToneName };
+export type KeyState = "present" | "absent" | "unknown";
+/** API 직접(orbit)은 API 형식마다 변수 이름이 다르다. */
+export type BrainKeyEnv = string | { anthropic: string | null; openai: string | null } | null;
+export type BrainKindOption = { kind: string; label: string; blurb: string; authModes: BrainAuthMode[]; keyEnv: BrainKeyEnv; models: string[] };
+export type VaultState = { ok: boolean; reason: string };
+export type BrainCatalog = { kinds: BrainKindOption[]; vault: VaultState };
+export type AuthChoice = { mode: BrainAuthMode; disabled: boolean; reason: string | null };
+export type LoginView = BrainChip & { hint: string | null };
+
+export const OWNER_ONLY_REASON = "전체 owner 만 두뇌를 만들고 고치고 지울 수 있어요";
+export const NEED_BRAIN = "두뇌부터 만들어 주세요.";
+export const NEED_TOOL_BLOCK_BRAIN = "Claude Code 종류의 두뇌가 필요해요.";
+export const BRAIN_NAME_RE = /^[a-z][a-z0-9_-]{0,39}$/;
+export const MODEL_CUSTOM = "__custom__";
+const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const AUTH_MODES: readonly BrainAuthMode[] = ["cli-login", "vault-key", "env"];
+const KIND_BLURB: Record<string, string> = {
+  "claude-code": "이 PC 에 깔린 Claude Code 로 일해요",
+  codex: "이 PC 에 깔린 Codex 로 일해요",
+  orbit: "API 주소와 키로 모델을 바로 불러요(다른 회사·사내 모델도)",
+};
+const TOOL_BLOCK_KINDS: readonly string[] = ["claude-code", "fake"];
+const NAME_PREFIX: Record<string, string> = { "claude-code": "claude", codex: "codex", orbit: "api" };
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isAuthMode = (v: unknown): v is BrainAuthMode => AUTH_MODES.includes(v as BrainAuthMode);
+
+// ── 목록·상태 ──
+
+/** GET /api/brains 의 brains. 모양이 깨졌으면 null — "두뇌가 없다"로 단정하지 않는다. */
+export function readBrains(raw: unknown): Brain[] | null {
+  if (!isRecord(raw) || !Array.isArray(raw.brains)) return null;
+  return raw.brains.filter((b): b is Brain => isRecord(b) && typeof b.name === "string" && b.name !== "");
+}
+
+/** 칸이 없거나 false 면 쓸 수 있는 두뇌, 그 밖의 값은 true 가 아니어도 모르니 고를 수 없는 쪽으로 읽는다. */
+export const isUnsupported = (b: Brain): boolean => b.unsupported !== undefined && b.unsupported !== null && b.unsupported !== false;
+
+/** GET /api/brains 응답에서 고를 수 있는 두뇌. 응답이 깨졌으면 빈 목록. */
+export const pickableBrains = (raw: unknown): Brain[] => (readBrains(raw) ?? []).filter((b) => !isUnsupported(b));
+
+/** 명령 도구를 끌 수 있는 두뇌 — 서버의 틀 제안·오브 꾸미기와 같은 조건이다. 읽기 전용은 서버가 실행할 때 강제하므로 저장된 값을 보지 않는다. */
+export const canBlockTools = (b: Brain): boolean => !isUnsupported(b) && TOOL_BLOCK_KINDS.includes(b.kind);
+
+/** 지금 고른 이름이 목록에 있으면 그대로, 아니면 첫 번째, 없으면 빈 글자(고를 수 없음). 이름을 박아 두지 않는다. */
+export const pickBrain = (current: string, list: Brain[]): string => (list.some((b) => b.name === current) ? current : (list[0]?.name ?? ""));
+
+/** 에이전트의 두뇌가 쓸 수 있는 목록에 없는가 — 목록을 제대로 읽었을 때만 판단한다(아직 못 읽었거나 깨졌으면 모르니 경고하지 않는다). */
+export function brainGone(raw: unknown, name: string): boolean {
+  return readBrains(raw) !== null && !pickableBrains(raw).some((b) => b.name === name);
+}
+
+/** 설명 글. 서버는 설명이 없으면 이름을 채워 주므로, 이름과 같으면 없는 것으로 본다. */
+export const brainDescription = (b: Brain): string => (b.label === b.name ? "" : (b.label ?? ""));
+
+/** 인증·키가 바뀌면 카드를 새로 그려 지난 연결 확인 결과를 버린다. */
+export const brainCardKey = (b: Brain): string => `${b.name}:${b.windowsSandbox ?? "user"}:${authModeOf(b) ?? ""}:${keyStateOf(b.keyPresent)}`;
+
+export const brainKindText = (b: Brain): string => (isUnsupported(b) ? undefined : BRAIN_KIND[b.kind]) ?? "지원하지 않는 종류";
+
+export const authModeOf = (b: Brain): BrainAuthMode | null => (isAuthMode(b.auth?.mode) ? b.auth.mode : null);
+
+const AUTH_CHIP: Record<BrainAuthMode, BrainChip> = {
+  "cli-login": { sym: "●", text: "이 PC 로그인", tone: "muted" },
+  "vault-key": { sym: "◆", text: "API 키 · 금고", tone: "muted" },
+  env: { sym: "$", text: "환경변수", tone: "muted" },
+};
+
+export function authChip(b: Brain): BrainChip {
+  const mode = authModeOf(b);
+  return mode === null ? { sym: "?", text: "로그인 방식 확인 불가", tone: "warn" } : AUTH_CHIP[mode];
+}
+
+/** true 만 있음, false 만 없음 — 그 밖의 모든 값은 확인 불가다. */
+export const keyStateOf = (v: unknown): KeyState => (v === true ? "present" : v === false ? "absent" : "unknown");
+
+/** API 키 방식 두뇌의 키 상태. 연결 확인이 값을 주면(null 포함) 목록 값보다 앞선다. 다른 방식이면 null. */
+export function brainKeyState(b: Brain, probe?: BrainProbe | null): KeyState | null {
+  if (authModeOf(b) !== "vault-key") return null;
+  return keyStateOf(probe && "keyPresent" in probe ? probe.keyPresent : b.keyPresent);
+}
+
+const KEY_CHIP: Record<KeyState, BrainChip> = {
+  present: { sym: "✓", text: "키 있음", tone: "ok" },
+  absent: { sym: "✕", text: "키 없음", tone: "warn" },
+  unknown: { sym: "?", text: "키 확인 불가", tone: "warn" },
+};
+export const keyChip = (s: KeyState): BrainChip => KEY_CHIP[s];
+
+const KEY_EDIT_TEXT: Record<KeyState, string> = {
+  present: "저장된 키 있음 — 바꾸려면 새 키를 넣으세요",
+  absent: "저장된 키가 없어요 — 키를 넣어 주세요",
+  unknown: "키가 있는지 확인하지 못했어요 — 새 키를 넣으면 바뀌어요",
+};
+export const keyEditText = (s: KeyState): string => KEY_EDIT_TEXT[s];
+
+// ── 연결 확인 ──
+
+export function readProbe(raw: unknown): BrainProbe {
+  const o = isRecord(raw) ? raw : {};
+  const status = o.status === "pass" || o.status === "fail" ? o.status : "warn";
+  const checks = (Array.isArray(o.checks) ? o.checks : []).filter(isRecord).filter((c) => typeof c.code === "string" && typeof c.message === "string");
+  const out: BrainProbe = {
+    status,
+    checks: checks.map((c) => ({ code: String(c.code), message: String(c.message), level: c.level === "info" || c.level === "error" ? c.level : "warn" })),
+    version: typeof o.version === "string" ? o.version : null,
+    at: typeof o.at === "string" ? o.at : "",
+  };
+  if (isRecord(o.login)) {
+    const status = o.login.status === "logged-in" || o.login.status === "logged-out" ? o.login.status : "unknown";
+    const m = o.login.authMethod;
+    out.login = { status, authMethod: m === "claude.ai" || m === "api-key" || m === "chatgpt" ? m : null };
+  }
+  if ("keyPresent" in o) out.keyPresent = o.keyPresent === true ? true : o.keyPresent === false ? false : null;
+  return out;
+}
+
+const loginMethodText = (m: "claude.ai" | "api-key" | "chatgpt" | null): string | null => (m === "api-key" ? "API 키" : m === null ? null : "구독 로그인");
+
+function loggedOutHint(b: Brain): string {
+  const mode = authModeOf(b);
+  if (mode === "vault-key") return "저장한 키를 확인한 뒤 다시 눌러 주세요";
+  if (mode === "env") return "Orbit 을 띄운 터미널의 환경변수를 확인한 뒤 다시 눌러 주세요";
+  const cli = b.kind === "codex" ? "codex" : b.kind === "claude-code" ? "claude" : "그 도구";
+  return `터미널에서 ${cli} 를 열어 로그인한 뒤 다시 눌러 주세요`;
+}
+
+/** 연결 확인의 로그인 줄. 이 PC 로그인 방식인데 답이 없으면 숨기지 않고 확인 불가로 보인다. 로그인과 상관없는 방식이고 답도 없으면 null. */
+export function loginView(b: Brain, probe: BrainProbe): LoginView | null {
+  if (probe.login === undefined) {
+    const mode = authModeOf(b);
+    if (mode === "vault-key" || mode === "env") return null;
+    return { sym: "?", text: "로그인 확인 불가", tone: "warn", hint: null };
+  }
+  if (probe.login.status === "logged-in") {
+    const method = loginMethodText(probe.login.authMethod);
+    return { sym: "✓", text: method ? `로그인됨 · ${method}` : "로그인됨", tone: "ok", hint: null };
+  }
+  if (probe.login.status === "logged-out") return { sym: "✕", text: "로그인 안 됨", tone: "bad", hint: loggedOutHint(b) };
+  return { sym: "?", text: "로그인 확인 불가", tone: "warn", hint: null };
+}
+
+// ── 만들기·고치기에서 고를 것 ──
+
+const envText = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
+
+function readKeyEnv(v: unknown): BrainKeyEnv {
+  if (!isRecord(v)) return envText(v);
+  const anthropic = envText(v.anthropic);
+  const openai = envText(v.openai);
+  return anthropic === null && openai === null ? null : { anthropic, openai };
+}
+
+/** 빈칸일 때 쓸 변수 이름. API 직접은 고른 API 형식에 따라 다르다. */
+export function keyEnvFor(kind: BrainKindOption, api: "anthropic" | "openai"): string | null {
+  return kind.keyEnv !== null && typeof kind.keyEnv === "object" ? kind.keyEnv[api] : kind.keyEnv;
+}
+
+/** GET /api/brains/kinds. 못 읽었거나 깨졌으면 고를 수 있는 종류 0 — 화면이 목록을 지어내지 않는다. */
+export function readBrainKinds(raw: unknown): BrainCatalog {
+  const o = isRecord(raw) ? raw : {};
+  const v = isRecord(o.vault) ? o.vault : {};
+  const ok = v.ok === true;
+  const vault: VaultState = { ok, reason: ok ? "" : typeof v.reason === "string" && v.reason !== "" ? v.reason : "금고 상태를 확인하지 못했어요." };
+  const kinds: BrainKindOption[] = [];
+  for (const k of Array.isArray(o.kinds) ? o.kinds : []) {
+    if (!isRecord(k) || typeof k.kind !== "string" || k.kind === "") continue;
+    const authModes = (Array.isArray(k.authModes) ? k.authModes : []).filter(isAuthMode);
+    if (authModes.length === 0) continue;
+    kinds.push({
+      kind: k.kind,
+      label: typeof k.label === "string" && k.label !== "" ? k.label : (BRAIN_KIND[k.kind] ?? k.kind),
+      blurb: KIND_BLURB[k.kind] ?? "",
+      authModes,
+      keyEnv: readKeyEnv(k.keyEnv),
+      models: (Array.isArray(k.models) ? k.models : []).filter((m): m is string => typeof m === "string" && m !== ""),
+    });
+  }
+  return { kinds, vault };
+}
+
+function vaultBlockedText(kind: BrainKindOption, vault: VaultState): string {
+  // 서버 이유가 이미 환경변수를 안내하면 같은 말을 덧붙이지 않는다.
+  return kind.authModes.includes("env") && !vault.reason.includes("환경변수") ? `${vault.reason} 환경변수 방식으로 쓸 수 있어요.` : vault.reason;
+}
+
+/** vault.ok 가 true 일 때만 API 키 방식을 고를 수 있다. */
+export function authChoices(kind: BrainKindOption, vault: VaultState): AuthChoice[] {
+  return kind.authModes.map((mode) => {
+    const blocked = mode === "vault-key" && vault.ok !== true;
+    return { mode, disabled: blocked, reason: blocked ? vaultBlockedText(kind, vault) : null };
+  });
+}
+
+/** 고를 수 있는 것 가운데 첫 번째. 환경변수는 고급이라 다른 길이 없을 때만. 없으면 null. */
+export function defaultAuthMode(kind: BrainKindOption, vault: VaultState): BrainAuthMode | null {
+  const open = authChoices(kind, vault).filter((c) => !c.disabled);
+  return (open.find((c) => c.mode !== "env") ?? open[0])?.mode ?? null;
+}
+
+/** 고칠 때는 저장된 방식을 그대로 둔다 — 금고가 잠시 안 돼도 저장만으로 방식이 몰래 바뀌지 않게. */
+export function initialAuthMode(stored: BrainAuthMode | null, kind: BrainKindOption, vault: VaultState): BrainAuthMode | null {
+  return stored !== null && kind.authModes.includes(stored) ? stored : defaultAuthMode(kind, vault);
+}
+
+export const modelPickOf = (model: string | null | undefined, models: string[]): string => (!model ? "" : models.includes(model) ? model : MODEL_CUSTOM);
+
+/** 비워 두면 null = 그 도구의 기본 모델. */
+export function resolveModel(pick: string, text: string, models: string[]): string | null {
+  const v = (models.length === 0 || pick === MODEL_CUSTOM ? text : pick).trim();
+  return v === "" ? null : v;
+}
+
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/-{2,}/g, "-").replace(/^[-_]+|[-_]+$/g, "");
+const fit = (s: string, max: number) => s.slice(0, max).replace(/[-_]+$/, "");
+
+/** 종류·모델에서 이름을 지어 준다. 서버 이름 규칙을 지키고, 같은 이름을 POST 하면 고치기가 되므로 있는 이름은 피한다. */
+export function suggestBrainName(kind: string, model: string | null, taken: readonly string[]): string {
+  const raw = NAME_PREFIX[kind] ?? slug(kind);
+  const prefix = /^[a-z]/.test(raw) ? raw : "brain";
+  const m = model === null ? "" : slug(model);
+  const base = fit(m === "" ? prefix : m.startsWith(`${prefix}-`) ? m : `${prefix}-${m}`, 40);
+  if (!taken.includes(base)) return base;
+  for (let n = 2; ; n++) {
+    const suffix = `-${n}`;
+    const next = `${fit(base, 40 - suffix.length)}${suffix}`;
+    if (!taken.includes(next)) return next;
+  }
+}
+
+export type BrainFormCheck = {
+  isEdit: boolean;
+  name: string;
+  taken: readonly string[];
+  mode: BrainAuthMode | null;
+  storedMode: BrainAuthMode | null;
+  vaultOk: boolean;
+  keyFilled: boolean;
+  env: string;
+  keyEnv: string | null;
+  timeout: string;
+  baseUrl: string;
+};
+
+/** 보내기 전에 막을 까닭 하나(쉬운 말), 없으면 null. 최종 판정은 서버다. */
+export function brainFormProblem(c: BrainFormCheck): string | null {
+  if (!BRAIN_NAME_RE.test(c.name)) return "이름은 영어 소문자로 시작하고, 소문자·숫자·-·_ 로 40자까지 써요";
+  if (!c.isEdit && c.taken.includes(c.name)) return "같은 이름의 두뇌가 있어요 — 다른 이름을 써 주세요";
+  if (c.mode === null) return "로그인 방식을 골라 주세요";
+  if (c.mode === "vault-key") {
+    if (!c.vaultOk && (c.keyFilled || c.storedMode !== "vault-key")) return "금고를 쓸 수 없어요 — 다른 로그인 방식을 골라 주세요";
+    if (!c.keyFilled && c.storedMode !== "vault-key") return "API 키를 넣어 주세요";
+  }
+  if (c.mode === "env") {
+    // 이름을 비울 수 있다 — 기본 이름이 있는 종류는 그것을 쓰고, 없는 종류(개발용 fake)는 넘길 변수가 없다.
+    const name = c.env.trim() || c.keyEnv;
+    if (name && !ENV_NAME_RE.test(name)) return "환경변수 이름은 영어·숫자·_ 만 써요";
+  }
+  const t = c.timeout.trim();
+  if (t !== "" && (!/^[0-9]+$/.test(t) || Number(t) <= 0)) return "제한 시간은 1 이상의 숫자로 적어 주세요";
+  if (c.baseUrl.trim() !== "" && !/^https?:\/\/\S+$/i.test(c.baseUrl.trim())) return "주소는 http:// 또는 https:// 로 시작해야 해요";
+  return null;
+}
+
+// ── 보낼 본문 ──
+
+const DISPLAY_ONLY = ["builtin", "keyPresent", "unsupported"] as const;
+
+/** 저장된 두뇌에서 화면용 칸을 뗀 프로필 — 이 화면에 없는 칸(cli·envAllow·location·options…)을 다시 보내 잃지 않게 한다. */
+export function storedProfile(b: Brain): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...b };
+  for (const k of DISPLAY_ONLY) delete out[k];
+  return out;
+}
+
+const envAllowOf = (b: Brain | null): string[] => (Array.isArray(b?.envAllow) ? b.envAllow.filter((n) => typeof n === "string") : []);
+
+/** 환경변수 방식 두뇌의 변수 이름(서버는 envAllow 로 받는다). 다른 방식이면 빈 글자. */
+export function envNameOf(b: Brain): string {
+  if (authModeOf(b) !== "env") return "";
+  if (b.kind === "orbit") return envText(b.options?.keyEnv) ?? (apiFormatOf(b) === "openai" ? "OPENAI_API_KEY" : "ANTHROPIC_API_KEY");
+  return envText(b.auth?.env) ?? envAllowOf(b)[0] ?? "";
+}
+
+export const apiFormatOf = (b: Brain | null): "anthropic" | "openai" => (b?.options?.api === "openai" ? "openai" : "anthropic");
+export const baseUrlOf = (b: Brain | null): string => (typeof b?.options?.baseUrl === "string" ? b.options.baseUrl : "");
+
+export type BrainDraft = {
+  name: string;
+  kind: string;
+  label: string;
+  model: string | null;
+  permission: "read-only" | "workspace-write";
+  mode: BrainAuthMode;
+  env: string;
+  keyEnv: string | null;
+  timeout: string;
+  api: "anthropic" | "openai";
+  baseUrl: string;
+};
+
+/** POST /api/brains 본문. 키 값은 여기 절대 넣지 않는다(PUT …/key 로 따로). */
+export function brainBody(stored: Brain | null, d: BrainDraft): Record<string, unknown> {
+  const body: Record<string, unknown> = { ...(stored ? storedProfile(stored) : {}), name: d.name, kind: d.kind, model: d.model, permission: d.permission };
+  body.auth = { mode: d.mode };
+  // 화면에 보이던 변수 이름만 바꾸고, 화면에 없는 envAllow 이름은 그대로 둔다.
+  const shown = stored ? envNameOf(stored) : "";
+  const kept = envAllowOf(stored).filter((n) => n !== shown);
+  const env = d.env.trim() || d.keyEnv;
+  body.envAllow = d.mode === "env" && env ? [env, ...kept.filter((n) => n !== env)] : kept;
+  if (d.label.trim() !== "") body.label = d.label.trim();
+  if (d.timeout.trim() !== "") body.timeoutSec = Number(d.timeout.trim());
+  if (d.kind === "orbit") {
+    const options: Record<string, unknown> = { ...stored?.options, api: d.api };
+    if (d.mode === "env" && env) options.keyEnv = env;
+    else delete options.keyEnv;
+    if (d.baseUrl.trim() === "") delete options.baseUrl;
+    else options.baseUrl = d.baseUrl.trim();
+    body.options = options;
+  } else if (d.mode !== "env" && stored?.options) {
+    const options = { ...stored.options };
+    delete options.keyEnv;
+    body.options = options;
+  }
+  return body;
+}
+
+const GENERIC_ERROR = /^요청 실패\(\d+\)$/;
+const statusOf = (err: unknown): unknown => (typeof err === "object" && err !== null ? (err as { status?: unknown }).status : undefined);
+
+/** 서버 거절 글. 서버 문장은 그대로 보이고, 문장이 없을 때만 503(금고 불가)을 쉬운 말로 바꾼다. */
+export function brainErrorText(err: unknown): string {
+  const message = err instanceof Error ? err.message : "";
+  if (message !== "" && !GENERIC_ERROR.test(message)) return message;
+  if (statusOf(err) === 503) return "금고를 쓸 수 없어요 — 잠시 뒤 다시 해 주세요";
+  return message || "저장하지 못했어요";
+}
+
+/** 두뇌 지우기 거절. 409 는 쓰는 에이전트가 있다는 뜻이고 서버 문장(이름·남은 수)을 그대로 보인다. */
+export function brainDeleteErrorText(err: unknown): string {
+  const message = err instanceof Error ? err.message : "";
+  if (statusOf(err) === 409 && (message === "" || GENERIC_ERROR.test(message))) return "이 두뇌를 쓰는 에이전트가 있어 지울 수 없어요 — 에이전트의 두뇌를 먼저 바꿔 주세요";
+  return brainErrorText(err);
+}
+
+/** 키 저장 실패 알림. 서버 이유를 쓰되, 만에 하나 값이 섞여 있으면 이유를 통째로 버린다. */
+export function keyFailureText(err: unknown, secret: string): string {
+  const why = err instanceof Error ? brainErrorText(err) : "";
+  const safe = why !== "" && (secret === "" || !why.includes(secret));
+  return `두뇌는 저장했지만 키를 저장하지 못했어요${safe ? ` — ${why}` : ""}. 고치기에서 키를 다시 넣어 주세요.`;
+}

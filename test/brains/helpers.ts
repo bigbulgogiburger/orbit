@@ -4,12 +4,12 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type App, makeApp } from "../../src/core/app.ts";
+import { type App } from "../../src/core/app.ts";
+import { makeApp } from "../helpers/app.ts";
 import { openDb } from "../../src/core/db.ts";
 import type { BrainProfile } from "../../src/brains/types.ts";
 
 export const FAKE_CLI = fileURLToPath(new URL("./fake-brain-cli.mjs", import.meta.url));
-export const FAKE_HERMES = fileURLToPath(new URL("./fake-hermes-cli.mjs", import.meta.url));
 
 const made: string[] = [];
 
@@ -37,19 +37,6 @@ export function fakeCli(dir: string, flavor: "claude" | "codex", mode?: string):
   }
   const p = join(dir, name);
   writeFileSync(p, `#!/bin/sh\nexec "${process.execPath}" "${FAKE_CLI}" ${tag} "$@"\n`);
-  chmodSync(p, 0o755);
-  return p;
-}
-
-/** 가짜 hermes(fake-hermes-cli.mjs)를 부르는 실행 파일을 dir 에 만들고 절대 경로를 돌려준다(Windows 는 .cmd, 그 밖은 sh). */
-export function fakeHermes(dir: string): string {
-  if (process.platform === "win32") {
-    const p = join(dir, "fake-hermes.cmd");
-    writeFileSync(p, `@"${process.execPath}" "${FAKE_HERMES}" %*\r\n`);
-    return p;
-  }
-  const p = join(dir, "fake-hermes");
-  writeFileSync(p, `#!/bin/sh\nexec "${process.execPath}" "${FAKE_HERMES}" "$@"\n`);
   chmodSync(p, 0o755);
   return p;
 }

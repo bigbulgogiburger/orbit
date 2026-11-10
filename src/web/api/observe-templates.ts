@@ -17,7 +17,8 @@ function view(c: Ctx, projectId: string): void {
 }
 route("POST", "/api/observe/sources/:id/template-drafts", c => {
   owner(c.app, c.person.id);
-  const brain = getBrain(c.app, typeof c.body.brain === "string" ? c.body.brain : "claude-review");
+  if (typeof c.body.brain !== "string") throw new OrbitError("BAD_INPUT", "두뇌를 골라 주세요");
+  const brain = getBrain(c.app, c.body.brain);
   return createTemplateDraft(c.app, c.params.id!, brain.name, c.actor);
 });
 route("GET", "/api/observe/template-drafts/:id", c => {

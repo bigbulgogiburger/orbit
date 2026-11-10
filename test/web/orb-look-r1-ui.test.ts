@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
 import test from "node:test";
 import { transformSync } from "esbuild";
+import * as brainsLib from "../../ui/src/lib/brains.ts";
 
 const req = createRequire(new URL("../../ui/package.json", import.meta.url));
 const React = req("react");
@@ -14,6 +15,7 @@ const start = source.indexOf("function OrbLookEditor(");
 assert.ok(start > 0);
 const { code } = transformSync(`
 import { useState, useRef, useEffect } from 'react';
+import { NEED_TOOL_BLOCK_BRAIN, canBlockTools, pickableBrains, readBrains } from '@/lib/brains';
 const useDir = () => ({ moodOf: () => 'idle' });
 const brains = [
   {name:'codex',kind:'codex',label:'Codex'},
@@ -33,7 +35,7 @@ const api = () => {}, post = () => {}, del = () => {}, parseOrbLook = () => null
 export ${source.slice(start)}
 `, { loader: "tsx", format: "cjs", jsx: "automatic" });
 const module = { exports: {} as Record<string, unknown> };
-runInNewContext(code, { module, exports: module.exports, require: req });
+runInNewContext(code, { module, exports: module.exports, require: (name: string) => (name === "@/lib/brains" ? brainsLib : req(name)) });
 const render = (brain: string) => renderToStaticMarkup(React.createElement(module.exports.OrbLookEditor, {
   agent: { id: "fake-agent", brain, look: null }, canManage: true, refresh: () => {},
 }));

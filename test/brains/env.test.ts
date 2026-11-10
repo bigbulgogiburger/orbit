@@ -1,10 +1,10 @@
+import { TEST_BRAINS } from "../helpers/app.ts";
 // 두뇌 자식 프로세스 환경 — 토큰류는 envAllow 로 이름을 적지 않으면 넘어가지 않는다. 기본 허용(PATH 등)만.
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { claudeAdapter } from "../../src/brains/claude.ts";
 import { codexAdapter } from "../../src/brains/codex.ts";
 import { brainEnv, maskFor } from "../../src/brains/env.ts";
-import { BUILTIN_BRAINS } from "../../src/brains/registry.ts";
 import { ENV_ALLOW, isSecretName } from "../../src/runner/secrets.ts";
 import { FAKE_SECRETS, cleanupDirs, fakeCli, profile, readSeen, tmpDir } from "./helpers.ts";
 
@@ -54,7 +54,7 @@ test("envAllow 에 적었지만 부모에 없는 변수는 만들지 않는다(�
 });
 
 test("내장 두뇌마다: 받는 비밀 이름 ⊆ 그 두뇌의 envAllow (claude·codex 는 0개)", () => {
-  for (const b of BUILTIN_BRAINS) {
+  for (const b of TEST_BRAINS) {
     const env = brainEnv(PARENT, b);
     const secrets = Object.keys(env).filter(isSecretName).sort();
     assert.deepEqual(secrets, [...b.envAllow].sort(), b.name);
