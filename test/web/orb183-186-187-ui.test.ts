@@ -112,7 +112,7 @@ test("ORB-183-wiring: 승인 카드 적용 단추 — 승인만 ok, 보류는 wa
 test("ORB-183-wiring: 저장소 카드도 같은 함수를 쓴다", () => {
   const s = ui("pages/repo.tsx");
   assert.match(s, /ok=\{\(\) => receiptToast\(o\.label\)\}/);
-  assert.match(s, /applyToast\(applyTarget\.answer, chosenLabel\(\{ options: v\.options, answer: applyTarget\.answer \}\), r\.already\)/);
+  assert.match(s, /gitApplyToast\(applyTarget, chosenLabel\(\{ options: v\.options, answer: applyTarget\.answer \}\), r\.already\)/);
   assert.doesNotMatch(s, /ok="접수했어요/);
   assert.doesNotMatch(s, /"적용했어요 — 이제 효력이 있어요"/);
 });

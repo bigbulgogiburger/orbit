@@ -60,7 +60,7 @@ export type CardState = {
   head?: string;
   /** 이 변경의 base 커밋 — head 와 같으면 빈 변경(결정할 것이 없다). */
   base?: string;
-  versions?: { version: number; state: string; answer: string | null; answeredBy: string | null; applied: boolean; expiredReason: string | null; fresh: boolean; staleReason: string | null; issuedViewHash: string | null }[];
+  versions?: { version: number; state: string; answer: string | null; answeredBy: string | null; /** 답한 사람의 신원이 확인됐는가 — 답이 없거나 모르면 false. */ identityVerified: boolean; applied: boolean; expiredReason: string | null; fresh: boolean; staleReason: string | null; issuedViewHash: string | null }[];
   latest?: number;
   invalid?: string[];
   /** 같은 저장소의 다른 변경(다른 base·tree)의 카드 — 읽기만 한다. 이 변경에는 효력이 없다. */
@@ -85,6 +85,7 @@ export async function cardState(app: App, path: string, head?: string, base?: st
       state: cardStateOf(rec as CardRecord, v.version),
       answer: v.answer?.answer ?? null,
       answeredBy: v.answer?.by.name ?? null,
+      identityVerified: v.answer?.by.identityVerified === true,
       applied: v.applied !== null,
       expiredReason: v.expired?.reason ?? null,
       fresh: fr.fresh,

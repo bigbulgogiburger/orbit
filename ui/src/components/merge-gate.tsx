@@ -11,7 +11,7 @@ import { useApi } from "@/hooks/use-api";
 import { enc, post } from "@/lib/api";
 import { type RepoRange, changedSince, rangeUrl } from "@/lib/decision";
 import { short } from "@/lib/format";
-import { type MergeGate, type MergeResult, branchName, canMerge, decisionBadge, humanReviewBody, mergeBody, needsHuman, seenGateOf } from "@/lib/merge-gate";
+import { type MergeGate, type MergeResult, branchName, canMerge, decisionBadge, humanReviewBody, mergeBody, mergedStateOf, needsHuman, seenGateOf } from "@/lib/merge-gate";
 import { bumpChange } from "@/lib/store";
 
 const stale = () => Promise.reject(new Error("판정을 읽지 못했어요 — 새로 고쳐 주세요"));
@@ -49,22 +49,157 @@ export function MergeGatePanel({ base, range }: { base: string; range: RepoRange
   }
 
   const pass = g.verdict === "PASS";
+  const merged = mergedStateOf(g);
   const branch = branchName(g.targetRef);
   const ev = g.evidence;
 
+  // 판정의 근거·경고·빈틈 메우기. 이미 합친 변경이면 접어서 맨 위 상태를 가리지 않게 한다(내용과 판정은 그대로).
+  const warnings = (
+    <>
+          {ev && (
+            <div className="flex flex-wrap gap-2 text-xs">
+              <Tone tone={ev.check.state === "PASS" ? "ok" : "warn"}>검사 {STATE[ev.check.state]?.text ?? "알 수 없음"}</Tone>
+              <Tone tone={ev.ai.state === "NO_FINDINGS" ? "info" : "warn"}>AI 리뷰 {STATE[ev.ai.state]?.text ?? "알 수 없음"}</Tone>
+              <Tone tone={ev.humanReviews.some((h) => h.fresh) ? "ok" : "muted"}>사람 검토 {ev.humanReviews.length}건</Tone>
+              <Tone tone={decisionBadge(ev.decision).tone}>{decisionBadge(ev.decision).text}</Tone>
+            </div>
+          )}
+
+          {g.explain.length === 0 ? (
+            <Notice tone="ok" icon={<CircleCheck className="size-4" />}>
+              <b>막는 이유가 없어요</b> — 필수 검사 통과 · 리뷰 · 지적 처리 · 적용된 승인이 모두 이 tree·정책에서 최신이에요.
+            </Notice>
+          ) : (
+            <ul className="space-y-1.5" aria-label="보류 이유">
+              {g.explain.map((x) => (
+                <li key={`${x.code}-${x.text}`} className="flex gap-2 rounded-xl bg-warn-soft px-3 py-2 text-sm text-pretty">
+                  <span aria-hidden="true" className="text-warn">
+                    ◇
+                  </span>
+                  <span className="min-w-0 flex-1 break-words">{x.text}</span>
+                  <span className="hidden shrink-0 font-mono text-[11px] text-muted-foreground sm:inline">{x.code}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {g.notes.map((n) => (
+            <p key={n} className="text-xs text-pretty text-muted-foreground">
+              · {n}
+            </p>
+          ))}
+
+          {ev && ev.openFindings.length > 0 && (
+            <div className="space-y-2 rounded-2xl p-4 ring-1 ring-border">
+              <h3 className="flex items-center gap-2 text-sm font-semibold">
+                <ShieldAlert className="size-4 text-warn" aria-hidden="true" /> 열린 필수 지적
+              </h3>
+              <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="처리 이유(예: 다음 일감에서 고침 · 의도한 동작)" maxLength={300} aria-label="처리 이유" />
+              <ul className="space-y-2">
+                {ev.openFindings.map((f) => (
+                  <li key={`${f.reviewId}-${f.findingId}`} className="flex flex-wrap items-center gap-2 text-sm">
+                    <Tone tone="bad">필수</Tone>
+                    <span className="min-w-0 flex-1 break-words">{f.text}</span>
+                    {(["fixed", "accepted"] as const).map((kind) => (
+                      <ActionButton
+                        key={kind}
+                        size="sm"
+                        variant="outline"
+                        className="rounded-full"
+                        disabled={reason.trim() === ""}
+                        onAct={() => post(`${base}/findings/resolve`, { reviewId: f.reviewId, findingId: f.findingId, kind, reason: reason.trim() })}
+                        confirmTitle={kind === "fixed" ? "'고쳤음'으로 처리할까요?" : "'수용'으로 처리할까요?"}
+                        confirm="이 지적을 사람이 처리한 것으로 남겨요. 한 번 남기면 바꿀 수 없어요(AI 리뷰 기록은 그대로 둬요)."
+                        confirmLabel="처리"
+                        ok="처리했어요"
+                        after={() => {
+                          setReason("");
+                          refresh();
+                        }}
+                      >
+                        {kind === "fixed" ? "고쳤음" : "수용"}
+                      </ActionButton>
+                    ))}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {needsHuman(g) && (
+            <div className="space-y-2 rounded-2xl p-4 ring-1 ring-border">
+              <h3 className="flex items-center gap-2 text-sm font-semibold">
+                <UserCheck className="size-4 text-primary" aria-hidden="true" /> 사람 검토 기록
+              </h3>
+              <p className="text-xs text-pretty text-muted-foreground">AI 리뷰가 없거나 실패했으면, 직접 읽고 남긴 검토 기록이 리뷰를 대신해요. 승인은 따로 — 결정 카드에 답하고 적용해야 해요.</p>
+              <Input value={scope} onChange={(e) => setScope(e.target.value)} maxLength={200} aria-label="확인한 범위" />
+              <div className="flex flex-wrap justify-end gap-2">
+                {(["approve", "reject"] as const).map((v) => (
+                  <ActionButton
+                    key={v}
+                    size="sm"
+                    variant={v === "approve" ? "default" : "destructive"}
+                    className="rounded-full"
+                    disabled={scope.trim() === ""}
+                    freeze={seenNow}
+                    changed={changed}
+                    onAct={(f) => (f === null ? stale() : post(`${base}/human-review`, humanReviewBody(f, v, scope.trim())))}
+                    confirmTitle={v === "approve" ? "검토함(승인)으로 남길까요?" : "거절 검토로 남길까요?"}
+                    confirm={v === "approve" ? "이 tree·정책을 직접 읽었다는 사람의 검토 기록이에요(리뷰를 대신해요 — 병합 승인은 결정 카드로). 새 커밋이 오면 효력이 없어져요." : "거절 기록은 이 tree 의 병합을 막아요. 뒤집으려면 같은 사람이 더 늦게 승인해야 해요."}
+                    confirmLabel="기록"
+                    danger={v === "reject"}
+                    ok="검토 기록을 남겼어요"
+                    after={refresh}
+                  >
+                    {v === "approve" ? "검토함으로 기록" : "거절로 기록"}
+                  </ActionButton>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {ev && ev.humanReviews.length > 0 && (
+            <div>
+              <h3 className="mb-2 text-sm font-semibold">남긴 사람 검토</h3>
+              <ul className="divide-y divide-border/50">
+                {ev.humanReviews.map((h) => (
+                  <li key={h.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                    <Tone tone={h.verdict === "reject" ? "bad" : h.fresh ? "ok" : "muted"}>
+                      <span aria-hidden="true">{h.verdict === "reject" ? "✕" : "✓"}</span>
+                      {h.verdict === "reject" ? "거절" : "검토함"}
+                    </Tone>
+                    <span className="min-w-0 truncate text-sm" title={h.reviewer}>{h.reviewer}</span>
+                    {h.selfReview && <Tone tone="info">자기 변경 검토</Tone>}
+                    {!h.fresh && <Tone tone="muted">오래됨</Tone>}
+                    <When iso={h.at} className="ml-auto text-xs" />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+    </>
+  );
+
   return (
     <section className="surface relative overflow-hidden" aria-label="머지 게이트">
-      <div aria-hidden="true" className={pass ? "absolute inset-x-0 top-0 h-1 bg-ok" : "absolute inset-x-0 top-0 h-1 bg-warn"} />
+      <div aria-hidden="true" className={pass || merged ? "absolute inset-x-0 top-0 h-1 bg-ok" : "absolute inset-x-0 top-0 h-1 bg-warn"} />
       <div className="space-y-5 p-5 sm:p-7">
         <div className="flex flex-wrap items-start gap-3">
-          <Mascot seed="merge-gate" system mood={pass ? "idle" : "waiting"} size={44} />
+          <Mascot seed="merge-gate" system mood={pass || merged ? "idle" : "waiting"} size={44} />
           <div className="min-w-0 flex-[1_1_16rem]">
             <p className="text-xs font-semibold tracking-wide text-muted-foreground">머지 게이트 · 병합 직전에 다시 판정해요</p>
             <div className="mt-1 flex flex-wrap items-center gap-2">
-              <h2 className="text-lg leading-snug font-bold sm:text-xl">{pass ? "합쳐도 돼요" : "아직 합치면 안 돼요"}</h2>
-              <StateBadge k={pass ? "PASS" : "HOLD"} text={pass ? "통과" : "보류"} />
+              <h2 className="text-lg leading-snug font-bold sm:text-xl">{merged ? "합쳤어요" : pass ? "합쳐도 돼요" : "아직 합치면 안 돼요"}</h2>
+              <StateBadge k={merged ? "succeeded" : pass ? "PASS" : "HOLD"} text={merged ? "합침" : pass ? "통과" : "보류"} />
             </div>
-            <p className="mt-1 text-xs text-pretty text-muted-foreground">자동 병합은 없어요. 사람이 눌러야만 합쳐지고, 그 사이 무엇이든 바뀌면 병합하지 않아요.</p>
+            {merged ? (
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                <span>이 변경은 {branch} 에 들어갔어요 · 병합 커밋</span>
+                <IdChip id={merged.newOid} max="7rem" />
+                <When iso={merged.at} className="text-xs" />
+              </div>
+            ) : (
+              <p className="mt-1 text-xs text-pretty text-muted-foreground">자동 병합은 없어요. 사람이 눌러야만 합쳐지고, 그 사이 무엇이든 바뀌면 병합하지 않아요.</p>
+            )}
           </div>
           <label className="flex min-w-0 max-w-full items-center gap-2 text-xs text-muted-foreground">
             <GitBranch className="size-4 shrink-0" aria-hidden="true" />
@@ -90,125 +225,13 @@ export function MergeGatePanel({ base, range }: { base: string; range: RepoRange
           {g.resultTree ? <IdChip id={g.resultTree} max="7rem" /> : <Tone tone="warn">모름</Tone>}
         </div>
 
-        {ev && (
-          <div className="flex flex-wrap gap-2 text-xs">
-            <Tone tone={ev.check.state === "PASS" ? "ok" : "warn"}>검사 {STATE[ev.check.state]?.text ?? "알 수 없음"}</Tone>
-            <Tone tone={ev.ai.state === "NO_FINDINGS" ? "info" : "warn"}>AI 리뷰 {STATE[ev.ai.state]?.text ?? "알 수 없음"}</Tone>
-            <Tone tone={ev.humanReviews.some((h) => h.fresh) ? "ok" : "muted"}>사람 검토 {ev.humanReviews.length}건</Tone>
-            <Tone tone={decisionBadge(ev.decision).tone}>{decisionBadge(ev.decision).text}</Tone>
-          </div>
-        )}
-
-        {g.explain.length === 0 ? (
-          <Notice tone="ok" icon={<CircleCheck className="size-4" />}>
-            <b>막는 이유가 없어요</b> — 필수 검사 통과 · 리뷰 · 지적 처리 · 적용된 승인이 모두 이 tree·정책에서 최신이에요.
-          </Notice>
+        {merged ? (
+          <details className="rounded-2xl p-4 ring-1 ring-border">
+            <summary className="cursor-pointer text-sm font-semibold text-pretty">합친 뒤에 남은 안내 {g.explain.length}개 — 이미 합친 변경이라 다시 합칠 수 없어요</summary>
+            <div className="mt-3 space-y-5">{warnings}</div>
+          </details>
         ) : (
-          <ul className="space-y-1.5" aria-label="보류 이유">
-            {g.explain.map((x) => (
-              <li key={`${x.code}-${x.text}`} className="flex gap-2 rounded-xl bg-warn-soft px-3 py-2 text-sm text-pretty">
-                <span aria-hidden="true" className="text-warn">
-                  ◇
-                </span>
-                <span className="min-w-0 flex-1 break-words">{x.text}</span>
-                <span className="hidden shrink-0 font-mono text-[11px] text-muted-foreground sm:inline">{x.code}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {g.notes.map((n) => (
-          <p key={n} className="text-xs text-pretty text-muted-foreground">
-            · {n}
-          </p>
-        ))}
-
-        {ev && ev.openFindings.length > 0 && (
-          <div className="space-y-2 rounded-2xl p-4 ring-1 ring-border">
-            <h3 className="flex items-center gap-2 text-sm font-semibold">
-              <ShieldAlert className="size-4 text-warn" aria-hidden="true" /> 열린 필수 지적
-            </h3>
-            <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="처리 이유(예: 다음 일감에서 고침 · 의도한 동작)" maxLength={300} aria-label="처리 이유" />
-            <ul className="space-y-2">
-              {ev.openFindings.map((f) => (
-                <li key={`${f.reviewId}-${f.findingId}`} className="flex flex-wrap items-center gap-2 text-sm">
-                  <Tone tone="bad">필수</Tone>
-                  <span className="min-w-0 flex-1 break-words">{f.text}</span>
-                  {(["fixed", "accepted"] as const).map((kind) => (
-                    <ActionButton
-                      key={kind}
-                      size="sm"
-                      variant="outline"
-                      className="rounded-full"
-                      disabled={reason.trim() === ""}
-                      onAct={() => post(`${base}/findings/resolve`, { reviewId: f.reviewId, findingId: f.findingId, kind, reason: reason.trim() })}
-                      confirmTitle={kind === "fixed" ? "'고쳤음'으로 처리할까요?" : "'수용'으로 처리할까요?"}
-                      confirm="이 지적을 사람이 처리한 것으로 남겨요. 한 번 남기면 바꿀 수 없어요(AI 리뷰 기록은 그대로 둬요)."
-                      confirmLabel="처리"
-                      ok="처리했어요"
-                      after={() => {
-                        setReason("");
-                        refresh();
-                      }}
-                    >
-                      {kind === "fixed" ? "고쳤음" : "수용"}
-                    </ActionButton>
-                  ))}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {needsHuman(g) && (
-          <div className="space-y-2 rounded-2xl p-4 ring-1 ring-border">
-            <h3 className="flex items-center gap-2 text-sm font-semibold">
-              <UserCheck className="size-4 text-primary" aria-hidden="true" /> 사람 검토 기록
-            </h3>
-            <p className="text-xs text-pretty text-muted-foreground">AI 리뷰가 없거나 실패했으면, 직접 읽고 남긴 검토 기록이 리뷰를 대신해요. 승인은 따로 — 결정 카드에 답하고 적용해야 해요.</p>
-            <Input value={scope} onChange={(e) => setScope(e.target.value)} maxLength={200} aria-label="확인한 범위" />
-            <div className="flex flex-wrap justify-end gap-2">
-              {(["approve", "reject"] as const).map((v) => (
-                <ActionButton
-                  key={v}
-                  size="sm"
-                  variant={v === "approve" ? "default" : "destructive"}
-                  className="rounded-full"
-                  disabled={scope.trim() === ""}
-                  freeze={seenNow}
-                  changed={changed}
-                  onAct={(f) => (f === null ? stale() : post(`${base}/human-review`, humanReviewBody(f, v, scope.trim())))}
-                  confirmTitle={v === "approve" ? "검토함(승인)으로 남길까요?" : "거절 검토로 남길까요?"}
-                  confirm={v === "approve" ? "이 tree·정책을 직접 읽었다는 사람의 검토 기록이에요(리뷰를 대신해요 — 병합 승인은 결정 카드로). 새 커밋이 오면 효력이 없어져요." : "거절 기록은 이 tree 의 병합을 막아요. 뒤집으려면 같은 사람이 더 늦게 승인해야 해요."}
-                  confirmLabel="기록"
-                  danger={v === "reject"}
-                  ok="검토 기록을 남겼어요"
-                  after={refresh}
-                >
-                  {v === "approve" ? "검토함으로 기록" : "거절로 기록"}
-                </ActionButton>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {ev && ev.humanReviews.length > 0 && (
-          <div>
-            <h3 className="mb-2 text-sm font-semibold">남긴 사람 검토</h3>
-            <ul className="divide-y divide-border/50">
-              {ev.humanReviews.map((h) => (
-                <li key={h.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-                  <Tone tone={h.verdict === "reject" ? "bad" : h.fresh ? "ok" : "muted"}>
-                    <span aria-hidden="true">{h.verdict === "reject" ? "✕" : "✓"}</span>
-                    {h.verdict === "reject" ? "거절" : "검토함"}
-                  </Tone>
-                  <span className="min-w-0 truncate text-sm" title={h.reviewer}>{h.reviewer}</span>
-                  {h.selfReview && <Tone tone="info">자기 변경 검토</Tone>}
-                  {!h.fresh && <Tone tone="muted">오래됨</Tone>}
-                  <When iso={h.at} className="ml-auto text-xs" />
-                </li>
-              ))}
-            </ul>
-          </div>
+          warnings
         )}
 
         {g.checkedOut && (

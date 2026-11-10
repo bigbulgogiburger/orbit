@@ -600,6 +600,7 @@ const ver = (o: Partial<VersionLike>): VersionLike => ({
   state: "OPEN",
   answer: null,
   answeredBy: null,
+  identityVerified: true,
   applied: false,
   fresh: true,
   staleReason: null,

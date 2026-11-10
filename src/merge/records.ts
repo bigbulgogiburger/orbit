@@ -5,7 +5,8 @@ import { join } from "node:path";
 import type { HumanReview, MergeObservation } from "../contract/types.ts";
 import { parseHumanReview, parseMergeObservation } from "../contract/validate.ts";
 import { exclusiveWrite, isSafeName } from "../runner/fsx.ts";
-import type { Store } from "../runner/store.ts";
+import { commonDirAsync, tryGitAsync } from "../runner/git.ts";
+import { type Store, storeFor } from "../runner/store.ts";
 
 const jsonText = (v: unknown): string => `${JSON.stringify(v, null, 2)}\n`;
 const dirOf = (store: Store, name: "human-reviews" | "merges"): string => join(store.dir, name);
@@ -55,4 +56,27 @@ export function saveMergeObservation(store: Store, obs: MergeObservation): boole
 
 export function loadMergeObservations(store: Store): { items: MergeObservation[]; invalid: string[] } {
   return loadAll(dirOf(store, "merges"), parseMergeObservation);
+}
+
+const MERGED_LOOKUP = 100;
+
+/**
+ * 이 head 를 이 가지에 합친 Orbit 병합 기록 — 화면용이고 판정에는 쓰지 않는다. 못 찾거나 못 읽으면 null(화면은 보류 그대로).
+ * 기록에는 head 가 없고 변경 id 는 base 에 따라 달라지므로(병합 뒤 기본 범위의 base 는 head 자신), 병합 커밋의 부모로 잇는다: 첫째 = 병합 전 끝, 둘째 = 이 head(--no-ff).
+ */
+export async function mergedRecordOf(path: string, root: string, head: string, targetRef: string): Promise<{ targetRef: string; newOid: string; at: string } | null> {
+  try {
+    const items = loadMergeObservations(storeFor(await commonDirAsync(path)))
+      .items.filter((m) => m.repo.rootCommit === root && m.targetRef === targetRef)
+      .sort((a, b) => (a.at < b.at ? 1 : -1))
+      .slice(0, MERGED_LOOKUP);
+    if (items.length === 0) return null;
+    const r = await tryGitAsync(path, ["rev-list", "--no-walk", "--parents", ...new Set(items.map((m) => m.newOid))]);
+    if (r.status !== 0) return null;
+    const parents = new Map(r.stdout.split("\n").map((l) => l.trim().split(" ")).map(([c, ...p]) => [c, p]));
+    const m = items.find((x) => parents.get(x.newOid)?.[0] === x.oldOid && parents.get(x.newOid)?.[1] === head);
+    return m === undefined ? null : { targetRef: m.targetRef, newOid: m.newOid, at: m.at };
+  } catch {
+    return null;
+  }
 }
