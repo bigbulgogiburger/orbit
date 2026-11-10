@@ -52,7 +52,7 @@ herdr pane close <id>   # 끝나면 바로 닫는다
 - `prompt` 가 입력만 하고 제출 안 되면 `herdr agent send-keys <이름> enter`
 
 ## 결정 문서
-- `docs/planning/decisions.md` 가 결정 원본(D-001~D-028). 개정은 각 항목 머리에 "**YYYY-MM-DD 변경 (사용자 승인 — …)**" 을 덧붙이고 원문은 남긴다(같은 날 두 번이면 "변경 2")
+- `docs/planning/decisions.md` 가 결정 원본(D-001~D-029). 개정은 각 항목 머리에 "**YYYY-MM-DD 변경 (사용자 승인 — …)**" 을 덧붙이고 원문은 남긴다(같은 날 두 번이면 "변경 2")
 - 현행 명세는 `docs/planning/spec-v0.6.md`(구현 표시 [뼈대]/[ORB-n]). 기획 토론 기록은 `docs/planning/debate/`(`d<N>-r<M>-claude.md` 요청 → `-codex.json` 응답, `consensus-vX.md` 합의). 합의안 현행은 `consensus-v0.5.md`
 - 이슈 grill 결정은 상태 JSON `decisions` 에 남고, decisions.md 반영 여부는 사용자가 정한다
 

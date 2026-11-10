@@ -44,7 +44,7 @@ graph TD
 | 무엇 | 경로 |
 |------|------|
 | Orbit 자신의 검사 규칙표 | `.orbit/policy.json`(typecheck → test, TAP) |
-| 결정 원본 | `docs/planning/decisions.md` D-001~D-028(사용자 승인으로만 변경) |
+| 결정 원본 | `docs/planning/decisions.md` D-001~D-029(사용자 승인으로만 변경) |
 | 공개 경계표 | `docs/data-boundary/`(공개 repo 로 나감 — 고치면 새 태그·sha256 로 다시 고정), 린트 `test/docs/` |
 | 기획 토론·역분석 | `docs/planning/debate/`(합의안 `consensus-v0.5.md`) · `docs/research/hermes-paperclip/` |
 | 이슈 가이드 | `docs/ORB-<n>-dev-guide.md`(caseworker plan 산출물) |
