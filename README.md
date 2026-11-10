@@ -121,7 +121,7 @@ Jira 에는 **GET 읽기 요청만** 보냅니다. 사용자가 정한 사이트
 
 ## 라이선스
 
-`package.json` 의 license 칸은 MIT 입니다. 아직 비공개 저장소라 LICENSE 파일은 없습니다.
+모든 권리는 편도훈에게 있습니다(All rights reserved). 권리자의 서면 허락 없이 복제·수정·배포할 수 없습니다. 자세한 내용은 [LICENSE.md](LICENSE.md) 를 보세요.
 
 ## 서버 관측 (ORB-52)
 
