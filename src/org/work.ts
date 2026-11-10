@@ -135,7 +135,7 @@ export type WorkInput = {
 const optId = (v: unknown, what: string): string | null => (v === undefined || v === null || v === "" ? null : idOf(v, what));
 const isoOrNull = (v: unknown, what: string): string | null => {
   if (v === undefined || v === null || v === "") return null;
-  if (typeof v !== "string" || Number.isNaN(Date.parse(v))) throw new OrbitError("BAD_INPUT", `${what} 는 날짜여야 한다`);
+  if (typeof v !== "string" || Number.isNaN(Date.parse(v))) throw new OrbitError("BAD_INPUT", `${what}: 날짜로 적어 주세요`);
   return new Date(v).toISOString();
 };
 

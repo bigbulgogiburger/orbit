@@ -1,6 +1,7 @@
 // 기억 — 프로젝트마다 쌓이는 기억 서랍(원본은 파일, 검색 색인은 언제든 다시 만드는 사본). 검색·메모·인계 문서.
 // 검색은 늘 한 프로젝트 범위. 3글자 미만 낱말도 찾고(LIKE), 상한(50건·최근 5000줄)에 닿으면 "일부만 찾음"을 보인다.
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { keepDefaultProject } from "@/lib/project-pick";
 import { FileClock, NotebookPen, RefreshCw, Search } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -295,7 +296,9 @@ export function MemoryPage({ presetProject }: { presetProject: string }) {
   const readOnly = session?.person.role === "viewer";
   const [picked, setPicked] = useState(presetProject);
   const projects = dir.projects;
-  const projectId = picked !== "" && projects.some((p) => p.id === picked) ? picked : (projects[0]?.id ?? "");
+  const defaultProject = useRef("");
+  defaultProject.current = keepDefaultProject(defaultProject.current, projects.map((p) => p.id));
+  const projectId = picked !== "" && projects.some((p) => p.id === picked) ? picked : defaultProject.current;
   const [nonce, setNonce] = useState(0);
   return (
     <div className="space-y-6">

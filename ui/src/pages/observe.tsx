@@ -417,7 +417,7 @@ function AddSource({ done, vault, guides }: {
                   ["on", "새 에러를 보면 자동 진단 (격리 또는 적용된 무인 카드 필요)"],
                 ])}
                 <p className="text-xs text-muted-foreground">
-                  진단하면 가린 로그 일부가 두뇌(예: claude)를 거쳐 그 모델 제공자에게 갑니다. {/* GUARD:orb152-auto */}
+                  진단하면 가린 로그 일부가 두뇌(예: claude)를 거쳐 그 모델 제공자에게 가요. {/* GUARD:orb152-auto */}
                 </p>
                 <Notice>
                   금고가 준비되지 않았다면 비밀 인증 저장은 막혀요.
@@ -489,7 +489,7 @@ function SourceSettings({ source, reload }: {
             `/api/observe/sources/${enc(source.id)}`, { sshPath, sudo })}
           after={reload}
           confirm={sudo
-            ? "고정 명령을 sudo 로 실행합니다. 비밀번호는 받지 않습니다."
+            ? "고정 명령을 sudo 로 실행해요. 비밀번호는 받지 않아요."
             : undefined}
         >
           연결 설정 저장
@@ -691,7 +691,7 @@ export function ObservationNote({ workId }: { workId: string }) {
           {d.incident.snippet}
         </pre>
         <p className="text-xs text-muted-foreground">
-          진단하면 가린 로그 일부가 두뇌(예: claude)를 거쳐 그 모델 제공자에게 갑니다. {/* GUARD:orb152-manual */}
+          진단하면 가린 로그 일부가 두뇌(예: claude)를 거쳐 그 모델 제공자에게 가요. {/* GUARD:orb152-manual */}
         </p>
         <div className="flex flex-wrap gap-2">
           {d.sources.map((s) => (

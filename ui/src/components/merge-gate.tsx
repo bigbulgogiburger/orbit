@@ -1,5 +1,6 @@
 // 머지 게이트 칸(ORB-15) — 저장소 화면 아래. 판정(통과/보류 + 이유) → 빈틈 메우기(지적 처리·사람 검토 기록) → 병합 → 결과.
 // 자동 병합은 없다. 병합·기록은 확인창을 여는 순간 본 판정 해시를 얼려 보내고, 서버가 병합 직전에 다시 판정해 다르면 막는다.
+import { STATE } from "@/lib/labels";
 import { useState } from "react";
 import { CircleCheck, GitBranch, GitMerge, ShieldAlert, UserCheck } from "lucide-react";
 import { ActionButton, EmptyState, IdChip, Notice, Section, StateBadge, Tone, When } from "@/components/common";
@@ -57,7 +58,7 @@ export function MergeGatePanel({ base, range }: { base: string; range: RepoRange
       <div className="space-y-5 p-5 sm:p-7">
         <div className="flex flex-wrap items-start gap-3">
           <Mascot seed="merge-gate" system mood={pass ? "idle" : "waiting"} size={44} />
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-[1_1_16rem]">
             <p className="text-xs font-semibold tracking-wide text-muted-foreground">머지 게이트 · 병합 직전에 다시 판정해요</p>
             <div className="mt-1 flex flex-wrap items-center gap-2">
               <h2 className="text-lg leading-snug font-bold sm:text-xl">{pass ? "합쳐도 돼요" : "아직 합치면 안 돼요"}</h2>
@@ -65,10 +66,10 @@ export function MergeGatePanel({ base, range }: { base: string; range: RepoRange
             </div>
             <p className="mt-1 text-xs text-pretty text-muted-foreground">자동 병합은 없어요. 사람이 눌러야만 합쳐지고, 그 사이 무엇이든 바뀌면 병합하지 않아요.</p>
           </div>
-          <label className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+          <label className="flex min-w-0 max-w-full items-center gap-2 text-xs text-muted-foreground">
             <GitBranch className="size-4 shrink-0" aria-hidden="true" />
             <span className="shrink-0">대상 가지</span>
-            <NativeSelect size="sm" className="min-w-0" value={g.targetRef} onChange={(e) => setTarget(e.target.value)} aria-label="대상 가지">
+            <NativeSelect size="sm" className="min-w-0 max-w-full" value={g.targetRef} onChange={(e) => setTarget(e.target.value)} aria-label="대상 가지">
               {(g.branches.includes(g.targetRef) ? g.branches : [g.targetRef, ...g.branches]).map((b) => (
                 <NativeSelectOption key={b} value={b}>
                   {branchName(b)}
@@ -91,8 +92,8 @@ export function MergeGatePanel({ base, range }: { base: string; range: RepoRange
 
         {ev && (
           <div className="flex flex-wrap gap-2 text-xs">
-            <Tone tone={ev.check.state === "PASS" ? "ok" : "warn"}>검사 {ev.check.label}</Tone>
-            <Tone tone={ev.ai.state === "NO_FINDINGS" ? "info" : "warn"}>AI 리뷰 {ev.ai.label}</Tone>
+            <Tone tone={ev.check.state === "PASS" ? "ok" : "warn"}>검사 {STATE[ev.check.state]?.text ?? "알 수 없음"}</Tone>
+            <Tone tone={ev.ai.state === "NO_FINDINGS" ? "info" : "warn"}>AI 리뷰 {STATE[ev.ai.state]?.text ?? "알 수 없음"}</Tone>
             <Tone tone={ev.humanReviews.some((h) => h.fresh) ? "ok" : "muted"}>사람 검토 {ev.humanReviews.length}건</Tone>
             <Tone tone={decisionBadge(ev.decision).tone}>{decisionBadge(ev.decision).text}</Tone>
           </div>
@@ -200,7 +201,7 @@ export function MergeGatePanel({ base, range }: { base: string; range: RepoRange
                     <span aria-hidden="true">{h.verdict === "reject" ? "✕" : "✓"}</span>
                     {h.verdict === "reject" ? "거절" : "검토함"}
                   </Tone>
-                  <span className="min-w-0 truncate text-sm">{h.reviewer}</span>
+                  <span className="min-w-0 truncate text-sm" title={h.reviewer}>{h.reviewer}</span>
                   {h.selfReview && <Tone tone="info">자기 변경 검토</Tone>}
                   {!h.fresh && <Tone tone="muted">오래됨</Tone>}
                   <When iso={h.at} className="ml-auto text-xs" />

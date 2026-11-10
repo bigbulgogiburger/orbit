@@ -27,7 +27,7 @@ function GoalNode({ g, depth, onChange }: { g: Goal; depth: number; onChange: ()
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <b className="truncate text-[15px]">{g.title}</b>
+              <b className="truncate text-[15px]" title={g.title}>{g.title}</b>
               <StateBadge k={st.key} text={st.text} />
             </div>
             {g.body && <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{g.body}</p>}

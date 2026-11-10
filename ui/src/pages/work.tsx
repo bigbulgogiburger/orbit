@@ -54,10 +54,10 @@ export function Row({ w, projectName }: { w: WorkItem; projectName: string }) {
     <a href={`#/work/${enc(w.id)}`} className="group flex min-w-0 items-center gap-3 rounded-xl px-3 py-2 transition-colors hover:bg-muted/60">
       <PriorityChip p={w.priority} />
       <WorkIcon status={w.status} />
-      <span className="min-w-0 flex-1 truncate text-sm font-medium">{w.title}</span>
+      <span className="min-w-0 flex-1 truncate text-sm font-medium" title={w.title}>{w.title}</span>
       <SourceChip w={w} className="max-w-40 truncate text-xs" />
       <span className="hidden shrink-0 text-xs text-muted-foreground md:inline">{WORK_KIND[w.kind] ?? w.kind}</span>
-      <span className="hidden max-w-36 shrink-0 truncate rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground lg:inline">{projectName}</span>
+      <span className="hidden max-w-36 shrink-0 truncate rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground lg:inline" title={projectName}>{projectName}</span>
       {w.assigneeAgentId && <AgentChip id={w.assigneeAgentId} size={20} className="hidden max-w-32 text-xs sm:inline-flex" />}
       <When iso={w.updatedAt} className="w-14 shrink-0 text-right text-xs" />
     </a>

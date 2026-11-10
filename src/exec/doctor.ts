@@ -24,9 +24,11 @@ export const DOCTOR_TIMEOUT_SEC = 20;
 /** 두뇌가 바깥에 나가는 docker 장소의 경고 문구 — 목록·검진·CLI 가 같은 말을 쓴다. */
 export const BRIDGE_WARNING = "두뇌가 네트워크에 나감(bridge) — 두뇌 컨테이너가 바깥(모델 API·사내망·이 PC 에서 열린 포트 등)에 닿고 두뇌에게 허락한 모델 키가 안으로 간다. 격리 판정은 파일 기준이라 그대로이고, 검사는 늘 네트워크 없음";
 
-const firstLine = (s: string, values?: readonly string[]): string => {
+/** 한 줄 요약 — 한국어 Windows ssh 가 CP949 바이트를 8진 표기로 내보낸 부분은 사람이 못 읽으니 안내로 바꾼다. */
+export const firstLine = (s: string, values?: readonly string[]): string => {
   const mask = values === undefined ? (text: string): string => text : outputMasker(values);
   return mask((mask(s).split(/\r?\n/).find((l) => l.trim() !== "") ?? "")
+    .replace(/(?:\\[0-7]{3}[\s.]*){2,}/g, "(글자가 깨진 OS 메시지) ")
     .replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ")
     .trim())
     .slice(0, 200);
@@ -46,7 +48,7 @@ async function checkToolWork(app: App, tool: ExecTool, docker: Pick<DockerConfig
   const r = await runArgv(tool, args, { cwd: tmpdir(), env, timeoutSec: DOCTOR_TIMEOUT_SEC, maxBytes: 64 * 1024 });
   const text = maskedOutput(r, values);
   const no = (reason: string): ToolDoctor => ({ tool, ok: false, version: null, reason: mask(reason), at: at() });
-  if (!r.started) return no(`설치 안 됨 — ${tool} 를 PATH 에서 찾지 못했다`);
+  if (!r.started) return no(`설치 안 됨 — PATH 에서 ${tool} 실행 파일을 찾지 못했어요`);
   if (r.timedOut) return no(`${DOCTOR_TIMEOUT_SEC}초 안에 답이 없다`);
   if (tool === "docker") {
     const v = firstLine(text.stdout, values);

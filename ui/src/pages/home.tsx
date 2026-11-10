@@ -216,6 +216,8 @@ export function HomePage() {
   const dir = useDir();
   const session = useStore(sessionStore);
   const notes = useApi<{ notifications: Notification[] }>("/api/notifications?limit=30");
+  const channels = useApi<{ channels: { enabled: boolean; today: { nonUrgentSent: number; cap: number } }[] }>("/api/channels");
+  const liveChannels = channels.data?.channels.filter((c) => c.enabled) ?? [];
   const [filter, setFilter] = useState<Filter>("all");
   const att = dir.attention;
   const feed = useMemo(() => buildFeed(dir, notes.data?.notifications ?? []), [dir, notes.data]);
@@ -275,7 +277,12 @@ export function HomePage() {
             <h2 id="feed-title" className="text-lg font-bold">
               에이전트 소식
             </h2>
-            <div className="ml-auto flex items-center gap-2">
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              {liveChannels.length > 0 && (
+                <span className="tnum text-xs text-muted-foreground" title="켜진 창구를 합친 오늘 비긴급 호출 수와 상한이에요">
+                  오늘 비긴급 {liveChannels.reduce((n, c) => n + c.today.nonUrgentSent, 0)}/{liveChannels.reduce((n, c) => n + c.today.cap, 0)}
+                </span>
+              )}
               {unread > 0 && (
                 <ActionButton size="sm" variant="ghost" className="rounded-full" onAct={() => post("/api/notifications/all/read", {})} after={() => {
                   bumpChange();
@@ -333,7 +340,7 @@ export function HomePage() {
           )}
         </section>
 
-        <aside className="space-y-6" aria-label="곁가지">
+        <aside className="min-w-0 space-y-6" aria-label="곁가지">
           <section className="surface p-5" aria-labelledby="crew-title">
             <div className="mb-3 flex items-center justify-between">
               <h2 id="crew-title" className="text-[15px] font-semibold">
@@ -353,8 +360,8 @@ export function HomePage() {
                     <li key={a.id}>
                       <a href={`#/agents/${encodeURIComponent(a.id)}`} className="flex flex-col items-center gap-1 rounded-2xl bg-muted/50 px-2 py-3 text-center transition-colors hover:bg-accent">
                         <Mascot look={a.look} seed={a.id} mood={mood} size={44} />
-                        <span className="w-full truncate text-[13px] font-semibold">{a.name}</span>
-                        <span className="w-full truncate text-[11px] text-muted-foreground">{MOOD_TEXT[mood]}</span>
+                        <span className="w-full truncate text-[13px] font-semibold" title={a.name}>{a.name}</span>
+                        <span className="w-full truncate text-[11px] text-muted-foreground" title={MOOD_TEXT[mood]}>{MOOD_TEXT[mood]}</span>
                       </a>
                     </li>
                   );
@@ -383,8 +390,8 @@ export function HomePage() {
                       <a href={`#/projects/${encodeURIComponent(p.id)}`} className="flex items-center gap-2.5 rounded-xl px-2 py-2 transition-colors hover:bg-muted">
                         {lead ? <Mascot look={lead.look} seed={lead.id} mood={dir.moodOf(lead)} size={30} /> : <span className="flex size-[30px] items-center justify-center rounded-full bg-muted"><FolderGit2 className="size-4 text-muted-foreground" /></span>}
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-medium">{p.name}</span>
-                          <span className="block truncate text-[11px] text-muted-foreground">
+                          <span className="block truncate text-sm font-medium" title={p.name}>{p.name}</span>
+                          <span className="block truncate text-[11px] text-muted-foreground" title={`${MODE[p.mode] ?? p.mode} · 저장소 ${p.repos.length}`}>
                             {MODE[p.mode] ?? p.mode} · 저장소 {p.repos.length}
                           </span>
                         </span>

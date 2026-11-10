@@ -132,7 +132,7 @@ function AddChannel({ onDone }: { onDone: () => void }) {
               </span>
               <span className="min-w-0">
                 <span className="block font-semibold">{K.label}</span>
-                <span className="block truncate text-xs text-muted-foreground">{K.hint}</span>
+                <span className="block truncate text-xs text-muted-foreground" title={K.hint}>{K.hint}</span>
               </span>
             </button>
           );
@@ -164,7 +164,7 @@ function AllowList({ ch, owner, people, onChange }: { ch: ChannelView; owner: bo
               <span aria-hidden="true" className="text-muted-foreground">
                 →
               </span>
-              <span className="min-w-0 truncate font-medium">{e.personName ?? "(없는 사람)"}</span>
+              <span className="min-w-0 truncate font-medium" title={e.personName ?? "(없는 사람)"}>{e.personName ?? "(없는 사람)"}</span>
               {owner && (
                 <ActionButton
                   size="icon-sm"
@@ -223,7 +223,7 @@ function DeliveryLog({ id }: { id: string }) {
       {queued.map((r) => (
         <li key={`q-${r.notificationId}`} className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-2 text-sm">
           <StateBadge k="queued" table={DELIVERY} />
-          <span className="min-w-0 flex-1 truncate">{r.title}</span>
+          <span className="min-w-0 flex-1 truncate" title={r.title}>{r.title}</span>
           <When iso={r.queuedAt} className="text-xs" />
         </li>
       ))}
@@ -237,7 +237,7 @@ function DeliveryLog({ id }: { id: string }) {
             {r.title}
           </span>
           <When iso={r.at} className="text-xs" />
-          {r.detail && <span className="col-span-3 truncate text-xs text-muted-foreground">{r.detail}</span>}
+          {r.detail && <span className="col-span-3 truncate text-xs text-muted-foreground" title={r.detail}>{r.detail}</span>}
         </li>
       ))}
     </ul>
@@ -306,7 +306,7 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
           <I className="size-5" aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-[15px] font-semibold">{ch.name}</h2>
+          <h2 className="truncate text-[15px] font-semibold" title={ch.name}>{ch.name}</h2>
           <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
             <span>{K.label}</span>
             <IdChip id={ch.id} max="7rem" />
@@ -326,7 +326,7 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
         ) : (
           <Tone tone={ch.secretPresent ? "ok" : "bad"} title={ch.secretPresent ? "데몬 환경에 값이 있어요(값은 보이지 않아요)" : "데몬 환경에 이 이름의 값이 없어요 — 보내면 실패해요"}>
             <KeyRound className="size-3" aria-hidden="true" />
-            <span className="max-w-[12rem] truncate font-mono">{ch.secretEnv}</span>
+            <span className="max-w-[12rem] truncate font-mono" title={ch.secretEnv}>{ch.secretEnv}</span>
             {ch.secretPresent ? "있음" : "없음"}
           </Tone>
         )}
@@ -368,7 +368,7 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
             <span className="text-xs text-muted-foreground">시험 발송</span>
             <StateBadge k={ch.testStatus} table={DELIVERY} />
             <When iso={ch.testAt} className="text-xs" />
-            {ch.testStatus !== "sent" && ch.testDetail && <span className="w-full truncate text-xs text-muted-foreground">{ch.testDetail}</span>}
+            {ch.testStatus !== "sent" && ch.testDetail && <span className="w-full truncate text-xs text-muted-foreground" title={ch.testDetail}>{ch.testDetail}</span>}
           </div>
         )}
         {ch.kind === "telegram" && ch.enabled && (
@@ -408,7 +408,8 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
               className="rounded-full"
               onAct={() => post<SendResult>(`/api/channels/${enc(ch.id)}/test`, {})}
               after={(r) => {
-                toast(r.status === "sent" ? "시험 발송을 보냈어요" : `시험 발송: ${DELIVERY[r.status]?.text ?? r.status} — ${r.detail}`, r.status === "sent" ? "ok" : "bad");
+                const tone = DELIVERY[r.status]?.tone;
+                toast(r.status === "sent" ? "시험 발송을 보냈어요" : `시험 발송: ${DELIVERY[r.status]?.text ?? r.status} — ${r.detail}`, tone === "ok" || tone === "bad" ? tone : "warn");
                 onChange();
               }}
             >

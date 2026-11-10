@@ -132,7 +132,7 @@ function commandFor(app: App, p: Project, kind: RoutineKind, v: unknown): string
 
 const boolOf = (v: unknown, what: string, def: boolean): boolean => {
   if (v === undefined) return def;
-  if (typeof v !== "boolean") throw new OrbitError("BAD_INPUT", `${what} 는 true·false 다`);
+  if (typeof v !== "boolean") throw new OrbitError("BAD_INPUT", `${what}: true·false 로 적어 주세요`);
   return v;
 };
 

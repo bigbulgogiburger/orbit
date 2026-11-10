@@ -1,0 +1,477 @@
+// ORB-183·186·187 화면 시험 — 알림 색, 좁은 폭·긴 이름, 글·권한·표시·동작. 순수 함수는 직접 부르고, 배선은 소스를 읽거나 vm 에서 그려 본다.
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import test from "node:test";
+import { runInNewContext } from "node:vm";
+import { transformSync } from "esbuild";
+import * as decision from "../../ui/src/lib/decision.ts";
+import { ago } from "../../ui/src/lib/format.ts";
+import * as labels from "../../ui/src/lib/labels.ts";
+import { keepDefaultProject } from "../../ui/src/lib/project-pick.ts";
+
+const read = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
+const ui = (p: string) => read(`ui/src/${p}`);
+
+type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
+const names = new Proxy({}, { get: (_t, k) => (k === "__esModule" ? false : String(k)) });
+
+/** 승인 카드 상세를 진짜 소스로 그린다. 훅·공용 부품만 가짜다. */
+function renderApproval(a: Record<string, unknown>, role = "approver"): Node {
+  const module = { exports: {} as Record<string, any> };
+  runInNewContext(transformSync(ui("pages/approvals.tsx"), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
+    module, exports: module.exports, Fragment: "Fragment",
+    jsx: (type: unknown, props: Node["props"] | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
+    require(name: string) {
+      if (name === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
+      if (name === "@/lib/decision") return decision;
+      if (name === "@/lib/labels") return labels;
+      if (name === "@/hooks/use-api") return { useApi: () => ({ data: a, error: null, reload() {} }) };
+      if (name === "@/hooks/use-directory") return { useDir: () => ({ projectOf: () => undefined, leadOf: () => undefined, moodOf: () => "idle" }) };
+      if (name === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}) };
+      if (name === "@/lib/store") return { bumpChange() {}, sessionStore: {}, useStore: () => ({ person: { role } }) };
+      return names;
+    },
+  });
+  return module.exports.ApprovalPage({ id: "x" });
+}
+
+const nodes = (n: unknown, out: Node[] = []): Node[] => {
+  if (Array.isArray(n)) n.forEach((x) => nodes(x, out));
+  else if (n !== null && typeof n === "object" && "type" in n) { out.push(n as Node); nodes((n as Node).children, out); }
+  return out;
+};
+const textOf = (n: unknown): string => {
+  if (typeof n === "string" || typeof n === "number") return String(n);
+  if (Array.isArray(n)) return n.map(textOf).join("");
+  if (n !== null && typeof n === "object" && "children" in n) return textOf((n as Node).children);
+  return "";
+};
+const buttons = (n: Node) => nodes(n).filter((x) => x.type === "ActionButton");
+
+const card = (over: Record<string, unknown> = {}) => ({
+  id: "a1", cardId: "c1", version: 1, kind: "delegate-start", subjectKey: "s", projectId: null, title: "맡길까요", body: "본문", viewHash: "v", recommend: null,
+  options: [{ answer: "approve", label: "시작", effect: "시작해요" }, { answer: "hold", label: "보류", effect: "보류해요" }],
+  status: "open", answer: null, answeredByName: null, identityVerified: null, channel: null, answeredAt: null, appliedAt: null, applyResult: null, expiresAt: null, expiredReason: null, createdBy: "system", createdAt: "2026-11-01T00:00:00Z",
+  ...over,
+});
+
+// ── 알림 색 ──
+
+test("ORB-183-tone: 접수는 warn 이고 효력이 없다고 말한다", () => {
+  assert.equal(decision.RECEIPT_TONE, "warn");
+  const t = decision.receiptToast("시작");
+  assert.equal(t.tone, "warn");
+  assert.match(t.text, /'시작'\(으\)로 접수했어요/);
+  assert.match(t.text, /적용해야 효력이 생겨요/);
+});
+test("ORB-183-tone: 승인을 적용하면 ok 이고 효력이 있다고 말한다", () => {
+  assert.deepEqual(decision.applyToast("approve", "시작"), { text: "'시작' 적용했어요 — 이제 효력이 있어요", tone: "ok" });
+});
+test("ORB-183-tone: 보류 적용은 warn + 승인 효력 없음", () => {
+  const t = decision.applyToast("hold", "보류");
+  assert.equal(t.tone, "warn");
+  assert.match(t.text, /승인 효력은 없어요/);
+});
+test("ORB-183-tone: 거절 적용도 ok 가 아니다", () => {
+  const t = decision.applyToast("reject", "거절");
+  assert.equal(t.tone, "warn");
+  assert.doesNotMatch(t.text, /이제 효력이 있어요/);
+});
+test("ORB-183-tone: 모르는 답·null 은 ok 로 가지 않는다(fail-closed)", () => {
+  for (const a of ["maybe", "", null, undefined, "APPROVE"]) {
+    const t = decision.applyToast(a, "?");
+    assert.equal(t.tone, "warn", String(a));
+    assert.doesNotMatch(t.text, /이제 효력이 있어요/);
+  }
+});
+test("ORB-183-tone: 이미 적용된 답은 안내(info)", () => {
+  assert.deepEqual(decision.applyToast("approve", "시작", true), { text: "이미 적용돼 있었어요", tone: "info" });
+});
+test("ORB-183-tone: 고른 낱말은 선택지에서, 없으면 사전에서", () => {
+  const options = [{ answer: "approve", label: "켜기" }];
+  assert.equal(decision.chosenLabel({ options, answer: "approve" }), "켜기");
+  assert.equal(decision.chosenLabel({ options, answer: "hold" }), "보류");
+  assert.equal(decision.chosenLabel({ answer: null }), "?");
+});
+
+// ── 알림 배선 ──
+
+test("ORB-183-wiring: 승인 카드 접수 단추는 누른 낱말로 warn 알림을 낸다", () => {
+  const [start] = buttons(renderApproval(card({ canAnswer: true })));
+  assert.deepEqual(start!.props.ok(), decision.receiptToast("시작"));
+});
+test("ORB-183-wiring: 승인 카드 적용 단추 — 승인만 ok, 보류는 warn", () => {
+  const [approve] = buttons(renderApproval(card({ status: "answered", answer: "approve", answeredByName: "나" })));
+  assert.equal(approve!.props.ok({}).tone, "ok");
+  assert.match(approve!.props.ok({}).text, /'시작'/);
+  const [hold] = buttons(renderApproval(card({ status: "answered", answer: "hold", answeredByName: "나" })));
+  assert.equal(hold!.props.ok({}).tone, "warn");
+  assert.match(hold!.props.ok({}).text, /승인 효력은 없어요/);
+});
+test("ORB-183-wiring: 저장소 카드도 같은 함수를 쓴다", () => {
+  const s = ui("pages/repo.tsx");
+  assert.match(s, /ok=\{\(\) => receiptToast\(o\.label\)\}/);
+  assert.match(s, /applyToast\(applyTarget\.answer, chosenLabel\(\{ options: v\.options, answer: applyTarget\.answer \}\), r\.already\)/);
+  assert.doesNotMatch(s, /ok="접수했어요/);
+  assert.doesNotMatch(s, /"적용했어요 — 이제 효력이 있어요"/);
+});
+test("ORB-183-wiring: 요청 받기는 SLA 를 계산했을 때만 성공 문구를 낸다", () => {
+  const s = ui("pages/sism.tsx");
+  assert.match(s, /if \(r\.slaComputed === true\) toast\("요청을 받았어요 — SLA 기한을 계산했어요", "ok"\);\s+else toast\("요청을 받았어요", "info"\);/);
+  assert.doesNotMatch(s, /warnings\.(some|length|includes)/, "경고 글자로 판단하지 않는다");
+});
+test("ORB-183-wiring: 시험 발송은 실패로 확정된 것만 bad, 모름은 warn", () => {
+  const s = ui("pages/channels.tsx");
+  assert.match(s, /ambiguous: \{ sym: "\?", text: "모름 · 다시 안 보냄", tone: "warn" \}/);
+  assert.match(s, /tone === "ok" \|\| tone === "bad" \? tone : "warn"/);
+  assert.doesNotMatch(s, /r\.status === "sent" \? "ok" : "bad"/);
+});
+test("ORB-183-wiring: 이미 답이 접수된 공수 카드는 받았다고 하지 않는다", () => {
+  const s = ui("pages/sism.tsx");
+  assert.match(s, /a\.status === "open" \? "카드를 받았어요[^"]*" : \{ text: "이미 답이 접수된 카드예요[^"]*", tone: "info" \}/);
+});
+test("ORB-183-wiring: 적용됨은 초록 면이 아니라 배지 + 글이고, 승인이 아니면 초록 배지도 아니다", () => {
+  const ok = renderApproval(card({ status: "applied", answer: "approve", applyResult: "켰어요" }));
+  assert.ok(nodes(ok).some((n) => n.type === "StateBadge" && n.props.k === "APPLIED"));
+  assert.ok(!nodes(ok).some((n) => n.type === "Notice" && n.props.tone === "ok"));
+  const hold = renderApproval(card({ status: "applied", answer: "hold" }));
+  assert.ok(!nodes(hold).some((n) => n.type === "StateBadge" && n.props.k === "APPLIED"));
+  assert.ok(nodes(hold).some((n) => n.type === "Tone" && n.props.tone === "muted" && textOf(n) === "적용됨"));
+});
+test("ORB-183-wiring: 적용 결과가 없으면 끝에 빈 · 이 남지 않는다", () => {
+  const empty = textOf(renderApproval(card({ status: "applied", answer: "approve", applyResult: null })));
+  assert.match(empty, /'시작'/);
+  assert.doesNotMatch(empty, /'시작'\s*·/);
+  assert.match(textOf(renderApproval(card({ status: "applied", answer: "approve", applyResult: "켰어요" }))), /'시작' · 켰어요/);
+});
+test("ORB-183-wiring: 접수 안내는 고정 '승인' 이 아니라 고른 낱말을 쓴다", () => {
+  assert.match(textOf(renderApproval(card({ status: "answered", answer: "approve", answeredByName: "나" }))), /'시작'\(으\)로 답했어요/);
+});
+
+// ── 레이아웃 ──
+
+test("ORB-186-layout: 공통 Section 머리가 줄바꿈되고 action 이 제목 폭을 빼앗지 못한다", () => {
+  const s = ui("components/common.tsx");
+  assert.match(s, /className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-5 pt-4 pb-3"/);
+  assert.match(s, /className="min-w-0 flex-\[1_1_14rem\]"/);
+  assert.match(s, /\{action && <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">\{action\}<\/div>\}/);
+});
+test("ORB-186-layout: 머지 게이트 머리는 좁은 폭에서 세로로 쌓이지 않는다", () => {
+  const s = ui("components/merge-gate.tsx");
+  assert.match(s, /min-w-0 flex-\[1_1_16rem\]/);
+  assert.match(s, /<label className="flex min-w-0 max-w-full items-center gap-2 text-xs/);
+  assert.match(s, /<NativeSelect size="sm" className="min-w-0 max-w-full"/);
+});
+test("ORB-186-layout: 홈·프로젝트·승인 카드가 긴 이름에 늘어나지 않는다", () => {
+  assert.match(ui("pages/home.tsx"), /<aside className="min-w-0 space-y-6"/);
+  const p = ui("pages/projects.tsx");
+  assert.match(p, /surface lift group flex min-w-0 flex-col gap-4 p-5/);
+  assert.match(p, /surface relative min-w-0 overflow-hidden p-5 sm:p-6/);
+  assert.match(ui("pages/approvals.tsx"), /surface lift group flex min-w-0 flex-col gap-3 p-5/);
+});
+test("ORB-186-layout: 실행 장소 줄은 긴 이름이 고르기·바꾸기와 겹치지 않는다", () => {
+  const s = ui("pages/exec.tsx");
+  assert.match(s, /<li className="flex flex-wrap items-center gap-2 px-3 py-3 sm:gap-3">/);
+  assert.match(s, /className="min-w-0 max-w-full">/);
+  assert.doesNotMatch(s, /min-w-\[8rem\]/);
+});
+test("ORB-186-layout: 정책 카드 머리와 최근 깨움 칩이 꺾이지 않는다", () => {
+  assert.match(ui("pages/budget.tsx"), /min-w-0 flex-\[1_1_12rem\]">\n\s+<ScopeLabel/);
+  assert.match(ui("pages/heartbeat.tsx"), /flex min-w-0 max-w-full flex-wrap items-center gap-2 text-xs text-muted-foreground">\n\s+\{w\.projectId/);
+});
+test("ORB-186-layout: 승인 상세 ID 칩은 칸 폭을 넘지 않는다", () => {
+  const s = ui("components/common.tsx");
+  assert.match(s, /group\/id inline-flex h-6 max-w-full min-w-0/);
+  assert.match(s, /<span className="min-w-0 truncate" style=\{\{ maxWidth: max \}\}>/);
+});
+test("ORB-186-layout: SI/SM 탭은 줄바꿈 대신 옆으로 밀린다", () => {
+  const s = ui("pages/sism.tsx");
+  assert.match(s, /flex-nowrap justify-start overflow-x-auto/);
+  assert.match(s, /className="shrink-0 whitespace-nowrap"/);
+});
+test("ORB-186-layout: 스킬 파일 나무의 크기는 꺾이지 않고 경로만 말줄임한다", () => {
+  const s = ui("pages/skills.tsx");
+  assert.match(s, /shrink-0 whitespace-nowrap text-muted-foreground">\{f\.size\}바이트/);
+  assert.match(s, /<span className="min-w-0 truncate font-mono" title=\{f\.path\}>/);
+});
+
+// ── 말줄임 title ──
+
+/** className 에 truncate 가 있고 자식이 표현식인데 title 이 없는 태그. */
+function untitledTruncates(src: string): string[] {
+  const out: string[] = [];
+  const open = /<([a-zA-Z][\w.]*)\b((?:[^<>"'{}]|"[^"]*"|'[^']*'|\{(?:[^{}]|\{[^{}]*\})*\})*)>\s*\{(?!\/\*)/g;
+  for (const m of src.matchAll(open)) {
+    if (/className="[^"]*\btruncate\b/.test(m[2]!) && !/\btitle=/.test(m[2]!)) out.push(m[0].replace(/\s+/g, " ").slice(0, 120));
+  }
+  return out;
+}
+const walk = (d: string): string[] => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : [p]; });
+
+// 낱낱이 사유가 있는 예외 — 고정 글자·이미 Tooltip 이 전체를 보여 주는 칩·마우스로 짚을 수 없는 cmdk 줄.
+const TITLE_ALLOWED: [RegExp, RegExp][] = [
+  [/components[\\/]common\.tsx$/, /style=\{\{ maxWidth: max \}\}/], // IdChip — Tooltip 이 전체를 보인다
+  [/components[\\/]command-palette\.tsx$/, /truncate/], // ⌘K 줄 — 전체 글자는 검색어로 찾는다
+];
+test("ORB-186-title: 동적 글자를 말줄임한 곳에는 title 이 있다", () => {
+  const bad: string[] = [];
+  for (const dir of ["ui/src/pages", "ui/src/components"]) {
+    for (const f of walk(new URL(`../../${dir}`, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"))) {
+      if (!f.endsWith(".tsx") || /components[\\/]ui[\\/]/.test(f)) continue;
+      for (const hit of untitledTruncates(readFileSync(f, "utf8").replaceAll("\r\n", "\n"))) {
+        if (!TITLE_ALLOWED.some(([file, text]) => file.test(f) && text.test(hit))) bad.push(`${f.split(/[\\/]/).pop()}: ${hit}`);
+      }
+    }
+  }
+  assert.deepEqual(bad, []);
+});
+test("ORB-186-title: reject — title 없는 말줄임을 검사기가 잡는다", () => {
+  assert.equal(untitledTruncates(`<span className="min-w-0 truncate">{p.name}</span>`).length, 1);
+  assert.equal(untitledTruncates(`<a href={\`#/x/\${p.id}\`} className="truncate">\n  {p.name}\n</a>`).length, 1);
+  assert.equal(untitledTruncates(`<span className="truncate" title={p.name}>{p.name}</span>`).length, 0);
+  assert.equal(untitledTruncates(`<span className="truncate">고정 글자</span>`).length, 0);
+});
+
+// ── 대화상자 ──
+
+function hashCloseHarness(open: boolean | undefined) {
+  const module = { exports: {} as Record<string, any> };
+  const listeners = new Set<() => void>();
+  let state = 0;
+  const calls: boolean[] = [];
+  runInNewContext(transformSync(ui("hooks/use-hash-close.ts"), { loader: "ts", format: "cjs" }).code, {
+    module, exports: module.exports,
+    window: { addEventListener: (_: string, f: () => void) => listeners.add(f), removeEventListener: (_: string, f: () => void) => listeners.delete(f) },
+    require: () => ({ useState: (v: number) => [state || v, (f: (n: number) => number) => { state = f(state); }], useEffect: (f: () => void) => f() }),
+  });
+  module.exports.useHashClose(open, (v: boolean) => calls.push(v));
+  return { fire: () => [...listeners].forEach((f) => f()), calls, epoch: () => state };
+}
+test("ORB-186-dialog: 제어형이 열려 있으면 해시 이동으로 닫고 key 도 올린다", () => {
+  const h = hashCloseHarness(true);
+  h.fire();
+  assert.deepEqual(h.calls, [false]);
+  assert.equal(h.epoch(), 1);
+});
+test("ORB-186-dialog: 비제어형은 key 로 닫고, 닫힌 제어형은 부르지 않는다", () => {
+  const free = hashCloseHarness(undefined);
+  free.fire();
+  assert.deepEqual(free.calls, []);
+  assert.equal(free.epoch(), 1);
+  const shut = hashCloseHarness(false);
+  shut.fire();
+  assert.deepEqual(shut.calls, []);
+});
+test("ORB-186-dialog: Dialog·AlertDialog 루트가 훅을 쓴다", () => {
+  for (const [f, p] of [["components/ui/dialog.tsx", "DialogPrimitive"], ["components/ui/alert-dialog.tsx", "AlertDialogPrimitive"]] as const) {
+    const s = ui(f);
+    assert.match(s, /const closeEpoch = useHashClose\(open, onOpenChange\)/);
+    assert.match(s, new RegExp(`<${p}\\.Root key=\\{closeEpoch\\}[^>]*open=\\{open\\} onOpenChange=\\{onOpenChange\\}`));
+  }
+});
+
+// ── 글 ──
+
+test("ORB-187-text: 카드 종류는 모두 한국어 이름이 있고 모르는 값은 코드를 보이지 않는다", () => {
+  const kinds = ["unattended-local", "budget-raise", "delegate-start", "deploy", "heartbeat-stuck", "observe-action", "observe-template", "time-confirm", "skill-activate"];
+  for (const k of kinds) assert.ok(labels.APPROVAL_KIND[k], k);
+  assert.equal(labels.approvalKindText("secret-kind"), "다른 종류 카드");
+  assert.doesNotMatch(ui("pages/approvals.tsx"), /\{a\.kind\}/);
+});
+test("ORB-187-text: 서버가 등록한 카드 종류가 사전에 다 있다", () => {
+  const found = new Set<string>();
+  for (const f of walk(new URL("../../src", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"))) {
+    if (!f.endsWith(".ts")) continue;
+    const s = readFileSync(f, "utf8");
+    for (const m of s.matchAll(/registerApprovalKind\("([\w-]+)"/g)) found.add(m[1]!);
+  }
+  assert.ok(found.size >= 6, "등록을 찾지 못했다");
+  for (const k of found) assert.ok(labels.APPROVAL_KIND[k], k);
+});
+test("ORB-187-text: 두뇌 검진 줄에 내부 코드 접두가 없다", () => {
+  const s = ui("pages/brains.tsx");
+  assert.doesNotMatch(s, /\{c\.code\}<\/span>:|\{x\.code\}<\/span>:/);
+  assert.match(s, /key=\{c\.code\}/);
+});
+test("ORB-187-text: '실측 대기' 문장이 화면에 없다", () => {
+  assert.doesNotMatch(ui("components/deploy.tsx"), /실측 대기/);
+});
+test("ORB-187-text: 닫기 단추는 '닫기'", () => {
+  for (const f of ["components/ui/dialog.tsx", "components/ui/sheet.tsx"]) {
+    assert.doesNotMatch(ui(f), />Close</);
+    assert.match(ui(f), />닫기</);
+  }
+});
+test("ORB-187-text: 스킬 초안 화면에 탭 제목이 있다", () => {
+  assert.match(ui("app.tsx"), /skillDraft: "스킬 초안"/);
+});
+test("ORB-187-text: 7일 기한은 조금 지나도 '7일 뒤'", () => {
+  const now = Date.parse("2026-11-01T00:00:00Z");
+  assert.equal(ago(new Date(now + 7 * 86400_000 - 5000).toISOString(), now), "7일 뒤");
+  assert.equal(ago(new Date(now + 3 * 3600_000 - 5000).toISOString(), now), "2시간 뒤", "분·시 분기는 그대로");
+});
+test("ORB-187-text: '지적 없음' 문구는 실제 NO_FINDINGS 일 때만", () => {
+  assert.match(ui("pages/repo.tsx"), /title=\{aiReviewTitle\(c\.view\?\.ai\.state\)\}/);
+  assert.match(decision.aiReviewTitle("NO_FINDINGS"), /지적 없음은 승인이 아니에요/);
+  for (const s of ["FINDINGS", "UNKNOWN", null, undefined]) assert.doesNotMatch(decision.aiReviewTitle(s), /지적 없음/);
+  assert.match(ui("components/provenance.tsx"), /p\.ai\?\.state === "NO_FINDINGS" \? "[^"]*'지적 없음'도 승인이 아니에요\." : "[^"]*"/);
+  assert.doesNotMatch(ui("pages/org.tsx"), /지적 없음은 승인이 아니에요/);
+});
+test("ORB-187-text: 머지 게이트 검사 상태는 STATE 표 글자(대괄호 없음)", () => {
+  const s = ui("components/merge-gate.tsx");
+  assert.doesNotMatch(s, /ev\.(check|ai)\.label/);
+  assert.match(s, /STATE\[ev\.check\.state\]\?\.text \?\? "알 수 없음"/);
+  assert.equal(labels.STATE.STALE!.text, "오래됨");
+  assert.equal(labels.STATE.NOT_RUN!.text, "미실행");
+});
+
+// ── 권한 단추 ──
+
+test("ORB-187-role: canAnswer 가 없으면 답 단추는 비활성(fail-closed)", () => {
+  for (const b of buttons(renderApproval(card()))) assert.equal(b.props.disabled, true);
+  for (const b of buttons(renderApproval(card({ canAnswer: false })))) assert.equal(b.props.disabled, true);
+  assert.match(textOf(renderApproval(card())), /이 카드에 답할 권한이 없어요/);
+});
+test("ORB-187-role: canAnswer 가 true 일 때만 답 단추가 살아 있다", () => {
+  const bs = buttons(renderApproval(card({ canAnswer: true })));
+  assert.equal(bs.length, 2);
+  for (const b of bs) assert.equal(b.props.disabled, false);
+});
+test("ORB-187-role: 서버가 막은 선택지만 비활성 + 이유, 나머지는 살아 있다", () => {
+  const [one, two] = buttons(renderApproval(card({ canAnswer: true, blockedAnswers: { approve: "자기 공수는 다른 승인자가 확정해요" } })));
+  const byAnswer = [one!, two!];
+  const approve = byAnswer.find((b) => b.props.variant === "default")!;
+  const other = byAnswer.find((b) => b.props.variant !== "default")!;
+  assert.equal(approve.props.disabled, true);
+  assert.equal(approve.props.title, "자기 공수는 다른 승인자가 확정해요");
+  assert.equal(other.props.disabled, false);
+});
+test("ORB-187-role: viewer 는 적용 단추도 비활성 + 이유", () => {
+  const a = card({ status: "answered", answer: "approve", answeredByName: "나", canApply: true });
+  const [v] = buttons(renderApproval(a, "viewer"));
+  assert.equal(v!.props.disabled, true);
+  assert.equal(v!.props.title, labels.VIEW_ONLY_REASON);
+  assert.equal(buttons(renderApproval(a, "approver"))[0]!.props.disabled, false);
+});
+test("ORB-187-role: 하트비트의 모두 멈춤·지금 한 바퀴는 viewer 에게 비활성", () => {
+  const s = ui("pages/heartbeat.tsx");
+  assert.match(s, /const canStop = session !== null && session\.person\.role !== "viewer";/);
+  assert.match(s, /disabled=\{!canStop\}/);
+  assert.match(s, /disabled=\{o\.tick\.running \|\| viewer\} title=\{viewer \? VIEW_ONLY_REASON : undefined\}/);
+});
+test("ORB-187-role: 두뇌 더하기는 owner 만 보인다", () => {
+  assert.match(ui("pages/brains.tsx"), /owner \? \(\s+<Button className="rounded-full" onClick=\{\(\) => openCreate\("brain"\)\}>/);
+  assert.match(ui("components/command-palette.tsx"), /\{owner && \(\s+<CommandItem value="동작 두뇌 더하기 brain"/);
+});
+test("ORB-187-role: 전체 무제한은 owner 만", () => {
+  const s = ui("pages/budget.tsx");
+  assert.match(s, /<UnsetBanner o=\{o\} canEdit=\{owner\}/);
+  assert.match(s, /const owner = session\?\.person\.role === "owner";/);
+});
+test("ORB-187-role: 저장소 답·적용·카드 받기는 viewer 에게 비활성 + 이유", () => {
+  const s = ui("pages/repo.tsx");
+  assert.match(s, /disabled=\{!canAnswer \|\| viewer\}\n\s+title=\{viewer \? VIEW_ONLY_REASON : undefined\}/);
+  assert.equal(s.split("disabled={viewer}").length - 1, 2);
+});
+test("ORB-187-role: 배포 읽기는 owner·구성원일 때만 부른다(403 콘솔 오류 없음)", () => {
+  const s = ui("components/deploy.tsx");
+  assert.match(s, /useApi<\{members:ProjectMember\[\]\}>\(!owner&&projectId\?"\/api\/projects\/"\+enc\(projectId\):null\)/);
+  assert.match(s, /readable\?"\/api\/deploy\/targets\?projectId="\+enc\(projectId\):null/);
+  assert.match(s, /readable\?"\/api\/deploy\/deployments\?projectId="\+enc\(projectId\):null/);
+  assert.match(s, /readable&&a\.projectId\?"\/api\/deploy\/deployments/);
+});
+test("ORB-187-role: 트래커를 뗄 때 하위 읽기를 먼저 내린다", () => {
+  const s = ui("pages/trackers.tsx");
+  assert.match(s, /\{t\.kind !== "jira" && !leaving && <HostChanges/);
+  assert.match(s, /setLeaving\(true\); try \{ const r = await del/);
+  assert.match(s, /catch \(e\) \{ setLeaving\(false\); throw e; \}/);
+});
+
+// ── 표시 규칙 ──
+
+const lum = (hex: string) => {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+};
+const contrast = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p) as [number, number]; return (x + 0.05) / (y + 0.05); };
+const lightBlock = () => /:root \{([\s\S]*?)\n\}/.exec(ui("index.css"))![1]!;
+const token = (block: string, name: string) => new RegExp(`--${name}: (#[0-9a-f]{6});`).exec(block)![1]!;
+
+test("ORB-187-look: 라이트 배지 글자 대비가 4.5:1 이상", () => {
+  const b = lightBlock();
+  for (const t of ["ok", "warn", "bad", "info"]) assert.ok(contrast(token(b, t), token(b, `${t}-soft`)) >= 4.5, t);
+  assert.ok(contrast(token(b, "muted-foreground"), token(b, "muted")) >= 4.5, "muted");
+  assert.ok(contrast(token(b, "secondary-foreground"), token(b, "secondary")) >= 4.5, "brand");
+});
+test("ORB-187-look: 어두운 모드 토큰은 그대로다", () => {
+  const dark = /\.dark \{([\s\S]*?)\n\}/.exec(ui("index.css"))![1]!;
+  assert.match(dark, /--ok: #43dcb2;/);
+  assert.match(dark, /--warn: #ffc457;/);
+  assert.match(dark, /--bad: #ff7a93;/);
+  assert.match(dark, /--info: #6cc0ff;/);
+});
+test("ORB-187-look: 본문 text-sm 은 15px", () => {
+  assert.match(ui("index.css"), /@theme inline \{\n  --text-sm: 0\.9375rem;/);
+});
+test("ORB-187-look: 이름에는 고정폭을 쓰지 않는다", () => {
+  assert.doesNotMatch(ui("pages/brains.tsx"), /font-mono[^"]*"[^>]*>\{b\.name\}/);
+  assert.doesNotMatch(ui("pages/exec.tsx"), /font-mono[^"]*"[^>]*>\{(l\.name|p\.execLocation|tool)\}/);
+  assert.doesNotMatch(ui("pages/skills.tsx"), /font-mono[^"]*"[^>]*>\{s\.name\}/);
+  assert.doesNotMatch(ui("pages/trackers.tsx"), /font-mono[^"]*"[^>]*>\{t\.display\}/);
+});
+test("ORB-187-look: 두뇌 배지·예산 칩에 기호가 있다", () => {
+  const b = ui("pages/brains.tsx");
+  for (const text of ["읽기 전용 확인 안 함", "읽기 전용 확인 낡음", "읽기 전용 증명됨", "기본"]) assert.match(b, new RegExp(`aria-hidden="true">[^<]+</span> ${text}`), text);
+  assert.match(b, /<span aria-hidden="true">\{b\.permission === "read-only" \? "●" : "▲"\}<\/span>/);
+  const m = ui("pages/budget.tsx");
+  for (const text of ["가격 모름", "사용량 모름", "정산 전 run", "구독"]) assert.match(m, new RegExp(`aria-hidden="true">[^<]+</span> ${text} \\{p\\.`), text);
+  assert.match(m, /\{COST_SYM\[e\.status\] \?\? "\?"\}/);
+});
+
+// ── 동작 ──
+
+test("ORB-187-behavior: 세션이 끝나면 로그인으로 — SSE 오류 뒤 세션을 한 번 확인한다", () => {
+  const s = ui("main.tsx");
+  assert.match(s, /addEventListener\("error", \(\) => \{\n\s+liveStore\.set\("off"\);/);
+  assert.match(s, /if \(sessionCheck !== undefined\) return;/);
+  assert.match(s, /if \(es !== null\) void get<Session>\("\/api\/session"\)\.catch\(\(\) => \{\}\);\n\s+\}, 5000\);/);
+  assert.match(s, /setOnUnauthed\(showLogin\)/);
+});
+test("ORB-187-behavior: 기본 프로젝트는 새 프로젝트가 앞에 생겨도 안 바뀐다", () => {
+  assert.equal(keepDefaultProject("", ["a", "b"]), "a");
+  assert.equal(keepDefaultProject("a", ["new", "a", "b"]), "a");
+  assert.equal(keepDefaultProject("gone", ["x", "y"]), "x");
+  assert.equal(keepDefaultProject("a", []), "");
+});
+test("ORB-187-behavior: 네 화면이 keepDefaultProject 를 쓴다", () => {
+  for (const f of ["pages/memory.tsx", "pages/skills.tsx", "pages/skill-draft.tsx", "pages/sism.tsx"]) {
+    const s = ui(f);
+    assert.match(s, /keepDefaultProject\(defaultProject\.current,/, f);
+    assert.doesNotMatch(s, /projects\[0\]/, f);
+  }
+});
+test("ORB-187-behavior: 홈은 켜진 창구가 있을 때만 오늘 비긴급 호출 수/상한을 보인다", () => {
+  const s = ui("pages/home.tsx");
+  assert.match(s, /channels\.data\?\.channels\.filter\(\(c\) => c\.enabled\)/);
+  assert.match(s, /liveChannels\.length > 0 && \(/);
+  assert.match(s, /오늘 비긴급 \{liveChannels\.reduce\(\(n, c\) => n \+ c\.today\.nonUrgentSent, 0\)\}\/\{liveChannels\.reduce\(\(n, c\) => n \+ c\.today\.cap, 0\)\}/);
+});
+
+test("ORB-187-role: 적용 권한(canApply)이 없으면 적용 단추는 비활성 + 이유, true 일 때만 살아 있다", () => {
+  const applyOf = (o: Record<string, unknown>) => buttons(renderApproval(card({ status: "answered", answer: "approve", answeredByName: "승인자", answeredAt: "2026-11-09T00:00:00.000Z", ...o }))).find((b) => b.props.confirmTitle !== undefined)!;
+  assert.equal(applyOf({ canApply: false }).props.disabled, true);
+  assert.match(String(applyOf({ canApply: false }).props.title), /적용할 권한이 없어요/);
+  assert.equal(applyOf({}).props.disabled, true, "canApply 가 없으면 비활성(fail-closed)");
+  assert.equal(applyOf({ canApply: true }).props.disabled, false);
+});
+
+test("ORB-187-behavior: 요청·공수 화면의 프로젝트 기본값도 새 프로젝트로 저절로 바뀌지 않는다", () => {
+  const s = ui("pages/sism.tsx");
+  assert.doesNotMatch(s, /projectOpts\[0\]/);
+  assert.equal(s.match(/keepDefaultProject\(defaultProject\.current/g)?.length, 3);
+});
+
+test("ORB-187-text: 스킬 화면의 실행 코드 안내는 -요 체다", () => {
+  for (const p of ["pages/skills.tsx", "pages/skill-draft.tsx"]) assert.doesNotMatch(ui(p), /습니다/, p);
+});

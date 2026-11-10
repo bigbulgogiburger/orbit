@@ -34,6 +34,7 @@ function render(state = "none", src = source) {
       if (name === "@/components/provenance") return { ...names, externalOf: () => null };
       if (name === "@/lib/labels") return { ANSWER: {}, STATE: {} };
       if (name === "@/lib/format") return { short: (v: string) => v };
+      if (name === "@/lib/store") return { bumpChange() {}, sessionStore: {}, useStore: () => ({ person: { role: "owner" } }) };
       return names;
     },
   });

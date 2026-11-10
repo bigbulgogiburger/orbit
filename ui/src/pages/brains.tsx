@@ -7,7 +7,7 @@ import { ActionButton, EmptyState, ErrorState, PageHeader, PageSkeleton, StateBa
 import { useApi } from "@/hooks/use-api";
 import { del, enc, post } from "@/lib/api";
 import { BRAIN_KIND } from "@/lib/labels";
-import { bumpChange, openCreate } from "@/lib/store";
+import { bumpChange, openCreate, sessionStore, useStore } from "@/lib/store";
 import type { Brain, BrainProbe, ReadOnlyStatus } from "@/lib/types";
 
 const KIND_GRAD: Record<string, string> = {
@@ -35,10 +35,10 @@ function plainHttpOf(b: Brain): "allowed" | "blocked" | null {
 
 /** 읽기 전용 확인 결과 배지 — 증명됨이어도 지문이 바뀌었으면(current=false) 효력이 없다고 보인다. */
 function ReadOnlyBadge({ s }: { s: ReadOnlyStatus | null }) {
-  if (s === null) return <Tone tone="muted">읽기 전용 확인 안 함</Tone>;
-  if (!s.current) return <Tone tone="warn" title="확인한 뒤 프로필·CLI 가 바뀌었어요 — 다시 확인해야 믿어요">읽기 전용 확인 낡음</Tone>;
-  if (s.verdict === "proved") return <Tone tone="ok">읽기 전용 증명됨</Tone>;
-  return <Tone tone={s.verdict === "failed" ? "bad" : "warn"}>{s.verdict === "failed" ? "읽기 전용 실패 — 쓰기가 됐어요" : "읽기 전용 증명 못 함"}</Tone>;
+  if (s === null) return <Tone tone="muted"><span aria-hidden="true">—</span> 읽기 전용 확인 안 함</Tone>;
+  if (!s.current) return <Tone tone="warn" title="확인한 뒤 프로필·CLI 가 바뀌었어요 — 다시 확인해야 믿어요"><span aria-hidden="true">↻</span> 읽기 전용 확인 낡음</Tone>;
+  if (s.verdict === "proved") return <Tone tone="ok"><span aria-hidden="true">✓</span> 읽기 전용 증명됨</Tone>;
+  return <Tone tone={s.verdict === "failed" ? "bad" : "warn"}><span aria-hidden="true">{s.verdict === "failed" ? "✕" : "?"}</span> {s.verdict === "failed" ? "읽기 전용 실패 — 쓰기가 됐어요" : "읽기 전용 증명 못 함"}</Tone>;
 }
 
 function BrainCard({ b, ro, onChange }: { b: Brain; ro: ReadOnlyStatus | null | undefined; onChange: () => void }) {
@@ -52,10 +52,10 @@ function BrainCard({ b, ro, onChange }: { b: Brain; ro: ReadOnlyStatus | null | 
           <BrainCircuit className="size-5" aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate font-mono text-[15px] font-semibold">{b.name}</h2>
-          <p className="truncate text-xs text-muted-foreground">{BRAIN_KIND[b.kind] ?? b.kind}</p>
+          <h2 className="truncate text-[15px] font-semibold" title={b.name}>{b.name}</h2>
+          <p className="truncate text-xs text-muted-foreground" title={BRAIN_KIND[b.kind] ?? b.kind}>{BRAIN_KIND[b.kind] ?? b.kind}</p>
         </div>
-        {b.builtin && <Tone tone="muted">기본</Tone>}
+        {b.builtin && <Tone tone="muted"><span aria-hidden="true">●</span> 기본</Tone>}
       </div>
       <p className="text-sm text-pretty">{b.label}</p>
       {b.kind === "codex" && (
@@ -73,16 +73,16 @@ function BrainCard({ b, ro, onChange }: { b: Brain; ro: ReadOnlyStatus | null | 
         </div>
       )}
       <div className="flex flex-wrap gap-1.5 text-xs">
-        <Tone tone={b.permission === "read-only" ? "ok" : "warn"}>{b.permission === "read-only" ? "읽기만" : "작업공간 안에서 고침"}</Tone>
+        <Tone tone={b.permission === "read-only" ? "ok" : "warn"}><span aria-hidden="true">{b.permission === "read-only" ? "●" : "▲"}</span> {b.permission === "read-only" ? "읽기만" : "작업공간 안에서 고침"}</Tone>
         {b.model && <Tone tone="muted">모델 {b.model}</Tone>}
-        {b.kind === "codex" && b.windowsSandbox === "unelevated" && <Tone tone="warn">격리 약함(관리자 설정 없는 codex Windows 샌드박스)</Tone>}
+        {b.kind === "codex" && b.windowsSandbox === "unelevated" && <Tone tone="warn"><span aria-hidden="true">▲</span> 격리 약함(관리자 설정 없는 codex Windows 샌드박스)</Tone>}
         <Tone tone="muted" className="tnum">
           제한 {b.timeoutSec}초
         </Tone>
         {ro !== undefined && <ReadOnlyBadge s={ro} />}
         {plain && (
           <Tone tone={plain === "allowed" ? "warn" : "bad"} title={plain === "allowed" ? "키와 작업 내용이 암호화 없이 나가요(allowPlainHttp 켜짐)" : "이 PC 밖 http 주소라 돌리지 않아요 — https 로 바꾸거나 allowPlainHttp"}>
-            {plain === "allowed" ? "평문 http(허용됨)" : "평문 http 막힘"}
+            <span aria-hidden="true">{plain === "allowed" ? "▲" : "■"}</span> {plain === "allowed" ? "평문 http(허용됨)" : "평문 http 막힘"}
           </Tone>
         )}
       </div>
@@ -94,7 +94,7 @@ function BrainCard({ b, ro, onChange }: { b: Brain; ro: ReadOnlyStatus | null | 
           </div>
           {probe.checks.map((c) => (
             <p key={c.code} className={cn("text-xs break-words", c.level === "error" ? "text-bad" : c.level === "warn" ? "text-warn" : "text-muted-foreground")}>
-              <span className="font-mono">{c.code}</span>: {c.message}
+              {c.message}
             </p>
           ))}
         </div>
@@ -103,7 +103,7 @@ function BrainCard({ b, ro, onChange }: { b: Brain; ro: ReadOnlyStatus | null | 
         <div className="space-y-1 rounded-2xl bg-muted/60 p-3" role="status">
           {ro.reasons.map((x, i) => (
             <p key={i} className="text-xs break-words text-muted-foreground">
-              <span className="font-mono">{x.code}</span>: {x.message}
+              {x.message}
             </p>
           ))}
         </div>
@@ -135,7 +135,7 @@ function BrainCard({ b, ro, onChange }: { b: Brain; ro: ReadOnlyStatus | null | 
             className="ml-auto rounded-full text-bad hover:text-bad"
             onAct={() => del(`/api/brains/${enc(b.name)}`)}
             confirmTitle="두뇌를 지울까요?"
-            confirm={`두뇌 ${b.name} 을 지웁니다.`}
+            confirm={`두뇌를 지워요 — ${b.name}`}
             confirmLabel="지우기"
             danger
             after={onChange}
@@ -150,6 +150,8 @@ function BrainCard({ b, ro, onChange }: { b: Brain; ro: ReadOnlyStatus | null | 
 
 export function BrainsPage() {
   const q = useApi<{ brains: Brain[]; readOnly?: Record<string, ReadOnlyStatus | null> }>("/api/brains");
+  const session = useStore(sessionStore);
+  const owner = session?.person.role === "owner";
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
   const refresh = () => {
@@ -162,9 +164,11 @@ export function BrainsPage() {
         title="두뇌"
         description="에이전트의 생각을 맡는 칸이에요. 같은 규격에 claude-code·codex·hermes·orbit 자체 두뇌를 꽂아요. 두뇌에게는 토큰을 넘기지 않아요."
         actions={
-          <Button className="rounded-full" onClick={() => openCreate("brain")}>
-            <Plus /> 두뇌 더하기
-          </Button>
+          owner ? (
+            <Button className="rounded-full" onClick={() => openCreate("brain")}>
+              <Plus /> 두뇌 더하기
+            </Button>
+          ) : undefined
         }
       />
       {q.data.brains.length === 0 ? (

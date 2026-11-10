@@ -195,7 +195,7 @@ export function gitApplyBody(t: GitApplyTarget): { cardId: string; version: numb
 }
 
 export function gitApplyText(t: GitApplyTarget): string {
-  const who = `${t.answeredBy ?? "?"} 님이 '${answerName(t.answer)}'(으)로 접수한 v${t.version} 답을 적용합니다.`;
+  const who = `${t.answeredBy ?? "?"} 님이 '${answerName(t.answer)}'(으)로 접수한 v${t.version} 답을 적용해요.`;
   const what =
     t.answer === "approve"
       ? "적용하면 이 tree 에 대한 머지 게이트의 입력(승인)이 돼요 — 머지 허용은 게이트가 따로 판정해요."
@@ -203,6 +203,35 @@ export function gitApplyText(t: GitApplyTarget): string {
         ? "적용하면 머지 게이트가 이 tree 를 거절로 막아요."
         : "보류는 승인도 거절도 아니라 효력 없이 기록만 남아요.";
   return `${who} ${what} 적용할 때 변경·정책이 그대로인지 다시 확인해요.`;
+}
+
+// ── 4. 접수·적용 알림 — 글과 색만 정한다. 효력 판정은 위 isEffective 가 그대로 맡는다. ──
+
+/** 접수는 효력이 없어 초록으로 보이지 않는다(§5.12). */
+export const RECEIPT_TONE = "warn";
+export type ToastLine = { text: string; tone: "ok" | "warn" | "info" };
+
+export function receiptToast(label: string): ToastLine {
+  return { text: `'${label}'(으)로 접수했어요 — 적용해야 효력이 생겨요`, tone: RECEIPT_TONE };
+}
+
+/** 적용 알림 — 승인만 ok. 보류·거절·모르는 답은 초록으로 가지 않는다(fail-closed). */
+export function applyToast(answer: string | null | undefined, label: string, already = false): ToastLine {
+  if (already) return { text: "이미 적용돼 있었어요", tone: "info" };
+  return answer === "approve"
+    ? { text: `'${label}' 적용했어요 — 이제 효력이 있어요`, tone: "ok" }
+    : { text: `'${label}' 적용했어요 — 승인 효력은 없어요`, tone: "warn" };
+}
+
+/** 누른 선택지 낱말('시작'·'켜기'·'확정') — 없으면 승인·거절·보류 사전. */
+export function chosenLabel(a: { options?: readonly { answer: string; label: string }[] | null; answer: string | null }): string {
+  return a.options?.find((o) => o.answer === a.answer)?.label ?? answerName(a.answer);
+}
+
+/** AI 리뷰 단추 설명 — '지적 없음' 안내는 실제로 지적이 없을 때만 붙인다. */
+export function aiReviewTitle(state: string | null | undefined): string {
+  const base = "고정한 diff 만 AI 에게 읽혀요(저장소·토큰은 주지 않아요)";
+  return state === "NO_FINDINGS" ? `${base}. 지적 없음은 승인이 아니에요` : base;
 }
 
 /** 승인 카드 적용 대상 — 접수된 카드만. 확인창을 열 때 얼린다. */
@@ -226,7 +255,7 @@ export function approvalApplyTargetOf(a: ApprovalLike | undefined): ApprovalAppl
 
 /** 무엇이 켜지는지(무인 로컬 실행 등)와 누가 접수했는지. */
 export function approvalApplyText(a: ApprovalLike): { title: string; text: string } {
-  const who = `${a.answeredByName ?? "?"} 님이 '${answerName(a.answer)}'(으)로 접수한 답을 적용합니다.`;
+  const who = `${a.answeredByName ?? "?"} 님이 '${answerName(a.answer)}'(으)로 접수한 답을 적용해요.`;
   const tail = "적용할 때 서버가 기한·권한·최신 여부를 다시 확인해요.";
   if (a.answer !== "approve") return { title: "이 답을 적용할까요?", text: `${who} 승인이 아니라서 켜지거나 바뀌는 것 없이 기록만 남아요. ${tail}` };
   if (a.kind === "unattended-local") {

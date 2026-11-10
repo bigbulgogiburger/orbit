@@ -79,7 +79,7 @@ export function ProvenancePanel({ p }: { p: Provenance | undefined }) {
               <>
                 {p.host.changes.map((c) => (
                   <div key={c.id} className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm">
-                    <code className="max-w-full truncate rounded bg-secondary px-1.5 py-0.5 font-mono text-[12px]">{c.display}</code>
+                    <code className="max-w-full truncate rounded bg-secondary px-1.5 py-0.5 font-mono text-[12px]" title={c.display}>{c.display}</code>
                     <Tone tone={CHANGE_STATE[c.state].tone}>{CHANGE_STATE[c.state].text}</Tone>
                     {!c.current && <Tone tone="warn">옛 head</Tone>}
                     {c.status !== "ok" && <Tone tone="bad">못 읽음</Tone>}
@@ -117,7 +117,7 @@ export function ProvenancePanel({ p }: { p: Provenance | undefined }) {
             {p.self?.counts && <p className="tnum text-xs">{p.self.counts}</p>}
             {p.self && p.self.reasons.length > 0 && <p className="text-xs text-pretty text-muted-foreground">{p.self.reasons.join(", ")}</p>}
           </Column>
-          <Column icon={<Bot className="size-3.5" aria-hidden="true" />} title="AI 제안" note="로컬 AI 리뷰 — 저장소·토큰 없이 diff 만 읽어요. '지적 없음'도 승인이 아니에요.">
+          <Column icon={<Bot className="size-3.5" aria-hidden="true" />} title="AI 제안" note={p.ai?.state === "NO_FINDINGS" ? "로컬 AI 리뷰 — 저장소·토큰 없이 diff 만 읽어요. '지적 없음'도 승인이 아니에요." : "로컬 AI 리뷰 — 저장소·토큰 없이 diff 만 읽어요."}>
             {p.ai === null ? <span className="text-sm text-muted-foreground">볼 수 없음</span> : <StateBadge k={p.ai.state} />}
             {p.ai && p.ai.total > 0 && (
               <p className="tnum text-xs">
@@ -202,7 +202,7 @@ export function externalConfirmText(c: HostChangeLink, head: string | undefined)
   return (
     <>
       <span className="block rounded-xl bg-bad-soft px-3 py-2 font-semibold text-bad">
-        바깥 변경 {c.display} 의 코드예요 — 다른 사람이 쓴 코드를 내 PC 권한으로 실행합니다.
+        바깥 변경 {c.display} 의 코드예요 — 다른 사람이 쓴 코드를 내 PC 권한으로 실행해요.
       </span>
       <span className="mt-2 block text-pretty">
         제목: <span className="break-words">{c.title}</span>

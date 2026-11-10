@@ -166,7 +166,7 @@ export function limitValue(v: unknown, metric: BudgetMetric): number {
 }
 
 const boolOf = (v: unknown, what: string): boolean => {
-  if (typeof v !== "boolean") throw new OrbitError("BAD_INPUT", `${what} 는 true·false 여야 한다`);
+  if (typeof v !== "boolean") throw new OrbitError("BAD_INPUT", `${what}: true·false 로 적어 주세요`);
   return v;
 };
 

@@ -1,5 +1,5 @@
 // 뼈대 API — 세션·지금 할 일·조직(프로젝트·사람·에이전트·목표·일감)·run·두뇌·승인 카드·git 카드·감사.
-import { listApprovals, applyApproval, getApproval, receiveApproval } from "../../approvals/approvals.ts";
+import { listApprovals, applyApproval, blockedAnswers, canAnswerApproval, getApproval, receiveApproval } from "../../approvals/approvals.ts";
 import { requestUnattendedLocal } from "../../approvals/kinds.ts";
 import { brainRunInfo, deleteBrain, getBrain, listBrains, probeBrain, saveBrain } from "../../brains/index.ts";
 import { suggestOrbLook } from "../../brains/orb-look.ts";
@@ -34,7 +34,7 @@ function limitOf(query: URLSearchParams, def: number): number {
 
 /** 이 프로젝트의 결정·검사(저장소 코드 실행)는 전체 owner 이거나 프로젝트 owner·approver 만. */
 function mustApprove(app: Parameters<typeof getPerson>[0], person: Person, projectId: string | null): void {
-  if (!canApprove(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 은 이 프로젝트의 결정 권한이 없다`);
+  if (!canApprove(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 프로젝트의 결정 권한이 없어요`);
 }
 
 /**
@@ -43,12 +43,12 @@ function mustApprove(app: Parameters<typeof getPerson>[0], person: Person, proje
  */
 function mustManage(app: Parameters<typeof getPerson>[0], person: Person, projectId: string | null): void {
   const ok = projectId === null ? person.role === "owner" : canManageProject(app, person.id, projectId);
-  if (!ok) throw new OrbitError("FORBIDDEN", `${person.name} 은 이 프로젝트를 관리할 권한이 없다`);
+  if (!ok) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 프로젝트를 관리할 권한이 없어요`);
 }
 
 /** 이 PC 전체에 걸리는 설정(두뇌 = 실행할 CLI 정의)은 전체 owner 만. */
 function mustOwner(person: Person, what: string): void {
-  if (person.role !== "owner") throw new OrbitError("FORBIDDEN", `${what}은 owner 만 바꾼다`);
+  if (person.role !== "owner") throw new OrbitError("FORBIDDEN", `${what} — owner 만 할 수 있어요`);
 }
 
 const optProject = (v: unknown): string | null => (v === undefined || v === null || v === "" ? null : idOf(v, "프로젝트"));
@@ -94,21 +94,21 @@ route("POST", "/api/projects/:id/unattended", ({ app, params, body, actor, perso
   return requestUnattendedLocal(app, params.id as string, body.allow !== false, actor);
 });
 route("PUT", "/api/projects/:id/members/:personId", ({ app, params, body, actor, person }) => {
-  if (!canManageProject(app, person.id, params.id as string)) throw new OrbitError("FORBIDDEN", "구성원은 owner 만 바꾼다");
+  if (!canManageProject(app, person.id, params.id as string)) throw new OrbitError("FORBIDDEN", "구성원은 owner 만 바꿀 수 있어요");
   // 전체 viewer 는 변경 요청이 이 서버에서 막혀 프로젝트 결정에 답할 수 없다 — 답할 수 있는 것처럼 넣지 않는다.
   const target = getPerson(app, params.personId as string);
-  if (target.role === "viewer" && body.role !== "viewer") throw new OrbitError("BAD_INPUT", `${target.name} 은(는) 전체 역할이 보기만이라 프로젝트 결정에 답할 수 없어요 — 사람·기록에서 역할을 먼저 바꿔 주세요`); // GUARD:orb184-viewer-member
+  if (target.role === "viewer" && body.role !== "viewer") throw new OrbitError("BAD_INPUT", `${target.name} 님은 전체 역할이 보기만이라 프로젝트 결정에 답할 수 없어요 — 사람·기록에서 역할을 먼저 바꿔 주세요`); // GUARD:orb184-viewer-member
   setMember(app, params.id as string, params.personId as string, body.role, actor);
   return { ok: true };
 });
 route("DELETE", "/api/projects/:id/members/:personId", ({ app, params, actor, person }) => {
-  if (!canManageProject(app, person.id, params.id as string)) throw new OrbitError("FORBIDDEN", "구성원은 owner 만 바꾼다"); // GUARD:orb184-member-remove
+  if (!canManageProject(app, person.id, params.id as string)) throw new OrbitError("FORBIDDEN", "구성원은 owner 만 바꿀 수 있어요"); // GUARD:orb184-member-remove
   removeMember(app, params.id as string, params.personId as string, actor);
   return { ok: true };
 });
 route("GET", "/api/people", ({ app }) => ({ people: listPeople(app) }));
 route("POST", "/api/people", ({ app, body, actor, person }) => {
-  if (person.role !== "owner") throw new OrbitError("FORBIDDEN", "사람은 owner 만 더한다");
+  if (person.role !== "owner") throw new OrbitError("FORBIDDEN", "사람은 owner 만 더할 수 있어요");
   return addPerson(app, { name: body.name, role: body.role }, actor);
 });
 
@@ -264,11 +264,14 @@ route("GET", "/api/notifications", ({ app, query }) => ({ notifications: listNot
 route("POST", "/api/notifications/:id/read", ({ app, params }) => ({ changed: markRead(app, params.id === "all" ? "all" : idOf(params.id, "알림")) }));
 
 // ── 승인 카드(git 밖 결정) ──
-route("GET", "/api/approvals", ({ app, query }) => {
+route("GET", "/api/approvals", ({ app, query, person }) => {
   const st = query.getAll("status") as never[];
-  return { approvals: listApprovals(app, { status: st.length > 0 ? st : undefined, projectId: query.get("projectId") ?? undefined, kind: query.get("kind") ?? undefined }) };
+  return { approvals: listApprovals(app, { status: st.length > 0 ? st : undefined, projectId: query.get("projectId") ?? undefined, kind: query.get("kind") ?? undefined }).map((a) => ({ ...a, canAnswer: canAnswerApproval(app, person.id, a), canApply: canApprove(app, person.id, a.projectId), blockedAnswers: blockedAnswers(app, person.id, a) })) };
 });
-route("GET", "/api/approvals/:id", ({ app, params }) => getApproval(app, params.id as string));
+route("GET", "/api/approvals/:id", ({ app, params, person }) => {
+  const a = getApproval(app, params.id as string);
+  return { ...a, canAnswer: canAnswerApproval(app, person.id, a), canApply: canApprove(app, person.id, a.projectId), blockedAnswers: blockedAnswers(app, person.id, a) };
+});
 route("POST", "/api/approvals/:id/answer", ({ app, params, body, person }) =>
   receiveApproval(app, { id: params.id as string, answer: text(body.answer, "답", { max: 20 }), personId: person.id, seenViewHash: text(body.seenViewHash, "본 화면 해시", { max: 100 }), channel: "web", identityVerified: true }),
 );

@@ -60,6 +60,9 @@ export function monthRange(month: unknown): { month: string; fromDate: string; t
   return { month, fromDate: from.toISOString().slice(0, 10), toDate: to.toISOString().slice(0, 10), fromIso: from.toISOString(), toIso: to.toISOString() };
 }
 
+/** UTC 시각을 사람이 읽는 꼴로(YYYY-MM-DD HH:mm) — 보고서·SLA 알림이 함께 쓴다. */
+export const utc = (iso: string | null): string => (iso === null ? "—" : `${iso.slice(0, 16).replace("T", " ")}`);
+
 export const fmtMinutes = (n: number): string => {
   const h = Math.floor(n / 60);
   const m = n % 60;

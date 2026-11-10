@@ -79,8 +79,17 @@ export function saveTarget(app: App, target: Target): void {
     app.bus.emit("deploy", { id: target.id, projectId: target.projectId });
   });
 }
+/** 저장하기 전에 SSH 원천을 확인한다 — 없거나 호스트 키를 확인하지 않은 원천, 제공자가 없는 경우 모두 거절(fail-closed). */
+export function assertTunnelSource(app: App, spec: TargetSpec): void {
+  if (spec.transport.kind !== "ssh-tunnel") return;
+  let snap: string | undefined;
+  try { snap = deployTunnelProvider()?.snapshot(app, spec.transport.sourceId, spec.projectId); }
+  catch (e) { if (!(e instanceof OrbitError)) throw e; }
+  if (!snap) throw new OrbitError("BAD_INPUT", "SSH 원천을 찾지 못했거나 아직 호스트 키를 확인하지 않았어요 — 서버 관측에서 원천을 먼저 확인해 주세요");
+}
 export function createTarget(app: App, input: Record<string, unknown>, personId: string): Target {
   owner(app, personId); ensureDeploy(app); const spec = parseSpec(input); getProject(app, spec.projectId);
+  assertTunnelSource(app, spec);
   const t: Target = { ...spec, id: newId("dpt", app.now()), version: 1, credentialRevision: 0, configHash: null, enabled: false };
   saveTarget(app, t); audit(app, "person:" + personId, "deploy.target", t.id, { version: t.version }); return t;
 }

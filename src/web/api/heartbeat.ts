@@ -9,12 +9,12 @@ import { type Person, canApprove, canManageProject, getProject } from "../../org
 import { route } from "../router.ts";
 
 function mustApprove(app: App, person: Person, projectId: string | null): void {
-  if (!canApprove(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 은 ${projectId === null ? "이 결정" : "이 프로젝트의 결정"} 권한이 없다`);
+  if (!canApprove(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 ${projectId === null ? "이 결정" : "이 프로젝트의 결정"} 권한이 없어요`);
 }
 
 /** 정기 점검은 자동 실행 정의다 — 전체 owner 이거나 그 프로젝트의 owner 만 만들고 고친다. */
 function mustManage(app: App, person: Person, projectId: string): void {
-  if (!canManageProject(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 은 이 프로젝트의 정기 점검을 바꿀 수 없다(프로젝트 owner 만)`);
+  if (!canManageProject(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 프로젝트의 정기 점검을 바꿀 수 없어요(프로젝트 owner 만 할 수 있어요)`);
 }
 
 route("GET", "/api/heartbeat", ({ app }) => heartbeatOverview(app));
@@ -35,7 +35,7 @@ route("POST", "/api/heartbeat/tick", async ({ app, person }) => {
 
 route("POST", "/api/heartbeat/estop", ({ app, body, actor, person }) => {
   if (typeof body.on !== "boolean") throw new OrbitError("BAD_INPUT", "on 은 true·false 다");
-  if (!body.on && person.role !== "owner") throw new OrbitError("FORBIDDEN", `${person.name} 은 모두 멈춤을 풀 수 없다 — 이 PC 전체의 자동 실행을 다시 켜는 일이라 owner 만`);
+  if (!body.on && person.role !== "owner") throw new OrbitError("FORBIDDEN", `${person.name} 님은 모두 멈춤을 풀 수 없어요 — 이 PC 전체의 자동 실행을 다시 켜는 일이라 owner 만 할 수 있어요`);
   // 푸는 사람은 자기가 본 멈춤(언제 누가 왜)을 푼다 — 그 사이 다시 멈췄거나 깨진 파일로 바뀌었으면 풀지 않는다(본 것과 지금이 다르면 409).
   if (!body.on) {
     if (body.seenAt !== null && typeof body.seenAt !== "string") throw new OrbitError("BAD_INPUT", "seenAt 은 화면에서 본 멈춤 시각(문자열 또는 null)이다");

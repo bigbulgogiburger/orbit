@@ -188,7 +188,7 @@ export function startWeb(app: App, o: { port?: number; host?: string } = {}): Pr
     }
 
     const m = match(method, url.pathname);
-    if (m === null) return sendJson(res, 404, { error: { code: "NOT_FOUND", message: "없는 API" } });
+    if (m === null) return sendJson(res, 404, { error: { code: "NOT_FOUND", message: "없는 주소예요" } });
     if (m === "method") return sendJson(res, 405, { error: { code: "BAD_INPUT", message: "허용하지 않은 메서드" } });
     try {
       let body: Record<string, unknown> = {};
@@ -202,7 +202,7 @@ export function startWeb(app: App, o: { port?: number; host?: string } = {}): Pr
       }
       const person = getPerson(app, session.personId);
       // 보기만 하는 사람(viewer)은 아무것도 바꾸지 못한다 — 저장소 승인·에이전트·일감·답 모두.
-      if (mutating && person.role === "viewer") throw new OrbitError("FORBIDDEN", `${person.name} 은 보기만 할 수 있다(viewer)`);
+      if (mutating && person.role === "viewer") throw new OrbitError("FORBIDDEN", "보기만 할 수 있는 계정이에요");
       const assertSessionLive = (): void => {
         const live = sessions.get(session.sid);
         if (!live || live.personId !== session.personId) throw new OrbitError("FORBIDDEN", "웹 세션이 만료됐어요");

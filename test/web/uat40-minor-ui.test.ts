@@ -53,7 +53,7 @@ function screen(file: string, name: string, props: Record<string, unknown>, data
   return renderToStaticMarkup(React.createElement(module.exports[name], props));
 }
 
-const notice = /진단하면 가린 로그 일부가 두뇌\(예: claude\)를 거쳐 그 모델 제공자에게 갑니다/;
+const notice = /진단하면 가린 로그 일부가 두뇌\(예: claude\)를 거쳐 그 모델 제공자에게 가요/;
 
 test("ORB-152 manual diagnosis shows provider disclosure next to actual diagnostic action", () => {
   const html = screen("pages/observe.tsx", "ObservationNote", { workId: "work" }, {

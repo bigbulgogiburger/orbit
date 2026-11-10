@@ -178,8 +178,8 @@ export function AppSidebar() {
                     >
                       <Mascot look={a.look} seed={a.id} mood={mood} size={28} />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium">{a.name}</span>
-                        <span className="block truncate text-[11px] text-muted-foreground">{MOOD_TEXT[mood]}</span>
+                        <span className="block truncate font-medium" title={a.name}>{a.name}</span>
+                        <span className="block truncate text-[11px] text-muted-foreground" title={MOOD_TEXT[mood]}>{MOOD_TEXT[mood]}</span>
                       </span>
                     </a>
                   </li>
@@ -194,8 +194,8 @@ export function AppSidebar() {
           <div className="flex items-center gap-2.5 rounded-2xl bg-card/70 p-2 ring-1 ring-[var(--surface-ring)] group-data-[collapsible=icon]:p-0 group-data-[collapsible=icon]:ring-0">
             <PersonAvatar name={session.person.name} size={32} />
             <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
-              <div className="truncate text-sm font-semibold">{session.person.name}</div>
-              <div className="truncate text-[11px] text-muted-foreground">{PERSON_ROLE[session.person.role] ?? session.person.role}</div>
+              <div className="truncate text-sm font-semibold" title={session.person.name}>{session.person.name}</div>
+              <div className="truncate text-[11px] text-muted-foreground" title={PERSON_ROLE[session.person.role] ?? session.person.role}>{PERSON_ROLE[session.person.role] ?? session.person.role}</div>
             </div>
           </div>
         )}

@@ -197,12 +197,14 @@ function SecretEditor({ t, field, onChange }: { t: Tracker; field: "token" | "em
 }
 
 function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: string; onChange: () => void }) {
+  // 뗀 직후 하위 칸이 지워진 트래커를 다시 읽어 404 나지 않게, 지우기 전에 먼저 내린다.
+  const [leaving, setLeaving] = useState(false);
   return (
     <li className="flex flex-col gap-2 rounded-xl px-3 py-3 transition-colors hover:bg-muted/50">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <KindBadge kind={t.kind} />
-        <span className="min-w-0 max-w-full truncate font-mono text-sm font-semibold">{t.display}</span>
-        <a href={`#/work?project=${enc(t.projectId)}`} className="max-w-40 truncate rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground hover:underline">
+        <span className="min-w-0 max-w-full truncate text-sm font-semibold" title={t.display}>{t.display}</span>
+        <a href={`#/work?project=${enc(t.projectId)}`} className="max-w-40 truncate rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground hover:underline" title={projectName || "프로젝트"}>
           {projectName || "프로젝트"}
         </a>
         <span className="tnum text-xs text-muted-foreground">
@@ -217,7 +219,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
       {t.kind === "gitlab" && <ProbeView p={t.lastProbe} />}
       {t.kind === "jira" && <p className={cn("text-xs break-words text-pretty", t.lastJiraProbe?.ok === false ? "text-bad" : "text-muted-foreground")}>{t.lastJiraProbe ? `${t.lastJiraProbe.message}${t.lastJiraProbe.serverVersion ? ` · ${t.lastJiraProbe.serverVersion}` : ""}` : "연결 확인 전이에요 — 인증·서버 정보를 읽기만 해서 확인해요."}</p>}
       {t.kind === "jira" && t.config.jql && <p className="text-xs break-words text-muted-foreground">JQL: <code>{t.config.jql}</code></p>}
-      {t.kind !== "jira" && <HostChanges trackerId={t.id} kind={t.kind} onChange={onChange} />}
+      {t.kind !== "jira" && !leaving && <HostChanges trackerId={t.id} kind={t.kind} onChange={onChange} />}
       <div className="flex flex-wrap items-center gap-2">
         {t.auth === "token" && <div className="w-full min-w-0 space-y-1"><p className="text-xs text-muted-foreground">OS 금고 · 전체 owner 만 바꿀 수 있어요</p><SecretEditor t={t} field="token" onChange={onChange} />{t.kind === "jira" && <SecretEditor t={t} field="email" onChange={onChange} />}</div>}
         {t.auth === "env" && (
@@ -289,9 +291,9 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
             size="sm"
             variant="ghost"
             className="rounded-full text-bad hover:text-bad"
-            onAct={async () => { const r = await del<{ warning?: string }>(`/api/trackers/${enc(t.id)}`); if (r.warning) toast(r.warning, "bad"); return r; }}
+            onAct={async () => { setLeaving(true); try { const r = await del<{ warning?: string }>(`/api/trackers/${enc(t.id)}`); if (r.warning) toast(r.warning, "bad"); return r; } catch (e) { setLeaving(false); throw e; } }}
             confirmTitle="트래커를 뗄까요?"
-            confirm={`${t.display} 를 이 프로젝트에서 뗍니다. 이미 가져온 일감은 지우지 않고 그대로 남아요(더는 맞추지 않아요).`}
+            confirm={`${t.display} 를 이 프로젝트에서 떼어요. 이미 가져온 일감은 지우지 않고 그대로 남아요(더는 맞추지 않아요).`}
             confirmLabel="떼기"
             danger
             ok="뗐어요"
@@ -467,7 +469,7 @@ export function TrackerNote({ workId }: { workId: string }) {
           </Tone>
         )}
         {i.tracker && <KindBadge kind={i.tracker.kind} />}
-        {i.externalRef && <code className="max-w-full truncate rounded bg-secondary px-1.5 py-0.5 font-mono text-[12px]">{i.externalKey ?? i.externalRef}</code>}
+        {i.externalRef && <code className="max-w-full truncate rounded bg-secondary px-1.5 py-0.5 font-mono text-[12px]" title={i.externalKey ?? i.externalRef}>{i.externalKey ?? i.externalRef}</code>}
         {i.externalAssignee && <span className="text-xs text-muted-foreground">Jira 담당: {i.externalAssignee}</span>}
         {isWebUrl(i.url) && (
           <a href={i.url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">

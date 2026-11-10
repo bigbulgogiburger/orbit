@@ -73,9 +73,11 @@ export function CommandPalette() {
             <CommandItem value="동작 목표 만들기 goal" onSelect={run(() => openCreate("goal"))}>
               <Target /> 목표 만들기
             </CommandItem>
-            <CommandItem value="동작 두뇌 더하기 brain" onSelect={run(() => openCreate("brain"))}>
-              <BrainCircuit /> 두뇌 더하기
-            </CommandItem>
+            {owner && (
+              <CommandItem value="동작 두뇌 더하기 brain" onSelect={run(() => openCreate("brain"))}>
+                <BrainCircuit /> 두뇌 더하기
+              </CommandItem>
+            )}
             {owner && (
               <CommandItem value="동작 사람 더하기 person" onSelect={run(() => openCreate("person"))}>
                 <UserPlus /> 사람 더하기
@@ -110,7 +112,7 @@ export function CommandPalette() {
               {dir.approvals.map((a) => (
                 <CommandItem key={a.id} value={`승인 ${a.title} ${a.kind} ${a.id}`} onSelect={run(() => go(`#/approvals/${encodeURIComponent(a.id)}`))}>
                   <Stamp />
-                  <span className="truncate">{a.title}</span>
+                  <span className="truncate" title={a.title}>{a.title}</span>
                   <CommandShortcut>{STATE[a.status]?.text}</CommandShortcut>
                 </CommandItem>
               ))}
@@ -121,7 +123,7 @@ export function CommandPalette() {
               {dir.projects.flatMap((p) => [
                 <CommandItem key={p.id} value={`프로젝트 ${p.name} ${p.id}`} onSelect={run(() => go(`#/projects/${encodeURIComponent(p.id)}`))}>
                   <FolderGit2 />
-                  <span className="truncate">{p.name}</span>
+                  <span className="truncate" title={p.name}>{p.name}</span>
                   <CommandShortcut>프로젝트</CommandShortcut>
                 </CommandItem>,
                 ...p.repos.map((r) => (
@@ -145,8 +147,8 @@ export function CommandPalette() {
               {dir.agents.map((a) => (
                 <CommandItem key={a.id} value={`에이전트 ${a.name} ${a.title} ${a.id}`} onSelect={run(() => go(`#/agents/${encodeURIComponent(a.id)}`))}>
                   <Mascot look={a.look} seed={a.id} mood={dir.moodOf(a)} size={20} />
-                  <span className="truncate">{a.name}</span>
-                  {a.title && <span className="truncate text-xs text-muted-foreground">{a.title}</span>}
+                  <span className="truncate" title={a.name}>{a.name}</span>
+                  {a.title && <span className="truncate text-xs text-muted-foreground" title={a.title}>{a.title}</span>}
                   <CommandShortcut>{STATE[a.status]?.text}</CommandShortcut>
                 </CommandItem>
               ))}
@@ -157,7 +159,7 @@ export function CommandPalette() {
               {dir.work.slice(0, 200).map((w) => (
                 <CommandItem key={w.id} value={`일감 ${w.title} ${w.priority} ${w.id}`} onSelect={run(() => go(`#/work/${encodeURIComponent(w.id)}`))}>
                   <WorkIcon status={w.status} />
-                  <span className="truncate">{w.title}</span>
+                  <span className="truncate" title={w.title}>{w.title}</span>
                   <CommandShortcut>{w.priority}</CommandShortcut>
                 </CommandItem>
               ))}

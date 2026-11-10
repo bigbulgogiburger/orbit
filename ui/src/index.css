@@ -7,6 +7,8 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.4;
   --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   --font-heading: var(--font-sans);
   --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, "D2Coding", monospace;
@@ -96,13 +98,13 @@
   --sidebar-border: #e8e0d4;
   --sidebar-ring: #9c86ff;
 
-  --ok: #0c8f6f;
+  --ok: #08755a;
   --ok-soft: #dcf6ec;
-  --warn: #b26a00;
+  --warn: #945600;
   --warn-soft: #fff0d3;
-  --bad: #d4183f;
+  --bad: #b81335;
   --bad-soft: #ffe3e9;
-  --info: #1677c9;
+  --info: #1266ad;
   --info-soft: #e0f0ff;
   --peach: #ffb38a;
   --pink: #ff6fb5;

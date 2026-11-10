@@ -29,12 +29,12 @@ const HASH = /^sha256:[0-9a-f]{64}$/;
 
 /** 사람·권한·경로 확인. viewer 는 프로젝트 구성원 역할과 상관없이 막는다. 비대화형 CLI 는 사람이 친 것이라 볼 수 없다. */
 function mustBeHuman(app: App, person: Person | undefined, projectId: string, via: Via, what: string): Person {
-  if (person === undefined || person === null || typeof person.id !== "string") throw new OrbitError("FORBIDDEN", `${what}는 사람만 할 수 있다`);
-  if (via?.channel !== "web" && via?.channel !== "cli") throw new OrbitError("FORBIDDEN", `${what}는 웹 화면이나 터미널에서만 할 수 있다`);
-  if (via.channel === "cli" && via.interactive !== true) throw new OrbitError("FORBIDDEN", `NOT_INTERACTIVE: ${what}는 사람이 터미널에서 직접 해야 한다(파이프·에이전트가 돌린 명령은 받지 않는다)`);
+  if (person === undefined || person === null || typeof person.id !== "string") throw new OrbitError("FORBIDDEN", `${what} — 사람만 할 수 있어요`);
+  if (via?.channel !== "web" && via?.channel !== "cli") throw new OrbitError("FORBIDDEN", `${what} — 웹 화면이나 터미널에서만 할 수 있어요`);
+  if (via.channel === "cli" && via.interactive !== true) throw new OrbitError("FORBIDDEN", `NOT_INTERACTIVE: ${what} — 사람이 터미널에서 직접 해야 해요(파이프·에이전트가 돌린 명령은 받지 않아요)`);
   const current = getPerson(app, person.id);
-  if (current.role === "viewer") throw new OrbitError("FORBIDDEN", `${current.name} 은 보기만 하는 사람(viewer)이라 ${what}를 할 수 없다`);
-  if (!canApprove(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 은 이 프로젝트의 결정 권한이 없다`);
+  if (current.role === "viewer") throw new OrbitError("FORBIDDEN", `보기만 할 수 있는 계정이라 할 수 없어요 — ${what}`);
+  if (!canApprove(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 프로젝트의 결정 권한이 없어요`);
   return current;
 }
 
@@ -258,8 +258,8 @@ export async function resolveFinding(app: App, req: ResolveRequest): Promise<{ r
   const person = mustBeHuman(app, req.person, req.projectId, req.via, "지적 처리");
   const kind = oneOfValue(req.kind, ["fixed", "accepted"] as const, "처리");
   const reason = text(req.reason, "처리 이유", { max: 300 });
-  if (typeof req.reviewId !== "string" || !/^[A-Za-z0-9._-]{1,120}$/.test(req.reviewId)) throw new OrbitError("BAD_INPUT", "리뷰 id 모양이 아니다");
-  if (typeof req.findingId !== "string" || !/^[A-Za-z0-9._-]{1,60}$/.test(req.findingId)) throw new OrbitError("BAD_INPUT", "지적 id 모양이 아니다");
+  if (typeof req.reviewId !== "string" || !/^[A-Za-z0-9._-]{1,120}$/.test(req.reviewId)) throw new OrbitError("BAD_INPUT", "리뷰 번호가 올바르지 않아요");
+  if (typeof req.findingId !== "string" || !/^[A-Za-z0-9._-]{1,60}$/.test(req.findingId)) throw new OrbitError("BAD_INPUT", "지적 번호가 올바르지 않아요");
   // 지적 처리는 서랍만 쓴다 — 대상 가지·base 를 몰라도 된다. 이 프로젝트의 저장소인지만 확인한다.
   const read = (await readContext({ repoDir: req.path, home: app.home }));
   if (!read.ok) throw new OrbitError(read.code === "NOT_APPROVED" ? "FORBIDDEN" : "BAD_INPUT", read.message);

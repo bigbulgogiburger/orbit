@@ -1,6 +1,7 @@
 // SI/SM — 고객사 운영 묶음. 하위 탭(주소 #/sism?tab=…): 요청(SLA 기한·임박·위반) · 고객사(계약·SLA·프로젝트 잇기) · SLA 정책 · 공수(확정 카드) · 보고서(미리보기·내려받기).
 // 규칙: 서버 글은 React 텍스트로만 · 지우기는 확인창 · 공수 합계는 확정 기록만(미확정은 추정으로 따로) · 시각은 UTC 기준이라고 적는다.
-import { useState, type ComponentType, type ReactNode } from "react";
+import { useRef, useState, type ComponentType, type ReactNode } from "react";
+import { keepDefaultProject } from "@/lib/project-pick";
 import { CalendarClock, Download, FileText, Handshake, Headset, Link2, Plus, Receipt, ShieldCheck, Siren, Timer, Trash2, Wrench } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -180,11 +181,11 @@ export function SismPage({ tab }: { tab: string }) {
         description="고객사 시스템 운영 — 요청을 받으면 SLA 기한을 계산하고, 75% 가 지나면 임박·넘기면 위반을 알려요. 공수는 '공수 확정' 카드를 적용해야 합계에 들어가요."
       />
       <Tabs value={t} onValueChange={(v) => go(`#/sism?tab=${enc(v)}`)}>
-        <TabsList className="h-auto max-w-full flex-wrap justify-start">
+        <TabsList className="h-auto max-w-full flex-nowrap justify-start overflow-x-auto">
           {TABS.map((x) => {
             const I = x.icon;
             return (
-              <TabsTrigger key={x.key} value={x.key}>
+              <TabsTrigger key={x.key} value={x.key} className="shrink-0 whitespace-nowrap">
                 <I className="size-3.5" /> {x.label}
               </TabsTrigger>
             );
@@ -204,6 +205,8 @@ export function SismPage({ tab }: { tab: string }) {
 
 function RequestsTab() {
   const dir = useDir();
+  const defaultProject = useRef("");
+  defaultProject.current = keepDefaultProject(defaultProject.current, dir.projects.map((p) => p.id));
   const [all, setAll] = useState(false);
   const q = useApi<{ requests: SmRequest[] }>(all ? "/api/sism/requests" : "/api/sism/requests?open=1");
   const projectOpts: [string, string][] = dir.projects.map((p) => [p.id, p.name]);
@@ -216,15 +219,16 @@ function RequestsTab() {
         submitLabel="요청 받기"
         fields={[
           { name: "title", label: "제목", required: true, wide: true, placeholder: "예: 주문 화면이 열리지 않아요" },
-          { name: "projectId", label: "프로젝트", type: "select", options: projectOpts, value: projectOpts[0]?.[0] ?? "" },
+          { name: "projectId", label: "프로젝트", type: "select", options: projectOpts, value: defaultProject.current },
           { name: "kind", label: "종류", type: "select", options: SM_KIND, value: "incident" },
           { name: "priority", label: "우선순위", type: "select", options: PRIOS.map((p): [string, string] => [p, `${p} ${PRIORITY[p]?.text ?? ""}`]), value: "P3" },
           { name: "reporter", label: "요청한 사람(선택)", placeholder: "고객사 담당자 이름" },
           { name: "body", label: "내용", type: "textarea" },
         ]}
         onSubmit={async (v: FormValues) => {
-          const r = await post<{ item: { id: string }; warnings: string[] }>("/api/sism/requests", v);
-          toast("요청을 받았어요 — SLA 기한을 계산했어요", "ok");
+          const r = await post<{ item: { id: string }; warnings: string[]; slaComputed?: boolean }>("/api/sism/requests", v);
+          if (r.slaComputed === true) toast("요청을 받았어요 — SLA 기한을 계산했어요", "ok");
+          else toast("요청을 받았어요", "info");
           for (const w of r.warnings) toast(w, "warn");
           refresh();
         }}
@@ -271,7 +275,7 @@ function RequestRow({ r, full }: { r: ReportItem & Partial<Pick<SmRequest, "cust
       <div className="flex min-w-0 items-center gap-2">
         <PriorityChip p={r.priority} />
         <span className="shrink-0 text-xs text-muted-foreground">{WORK_KIND[r.kind] ?? r.kind}</span>
-        <a href={`#/work/${enc(r.workItemId)}`} className="min-w-0 flex-1 truncate text-sm font-medium hover:underline">
+        <a href={`#/work/${enc(r.workItemId)}`} className="min-w-0 flex-1 truncate text-sm font-medium hover:underline" title={r.title}>
           {r.title}
         </a>
         <StateBadge k={r.status} table={WORK} className="hidden sm:inline-flex" />
@@ -286,7 +290,7 @@ function RequestRow({ r, full }: { r: ReportItem & Partial<Pick<SmRequest, "cust
           <SlaBadge state={r.resolve} deadline={r.resolveBy} at={r.resolvedAt} />
         </span>
         {full && (
-          <span className="truncate text-muted-foreground">
+          <span className="truncate text-muted-foreground" title={`${r.customerName ?? "고객사 없음"} · ${r.projectName}${r.reporter ? ` · ${r.reporter}` : ""}`}>
             {r.customerName ?? "고객사 없음"} · {r.projectName}
             {r.reporter ? ` · ${r.reporter}` : ""}
           </span>
@@ -340,7 +344,7 @@ function CustomersTab() {
               <li key={c.id} className="flex min-w-0 flex-col gap-2 rounded-xl px-3 py-3">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <Mascot seed={c.id} size={28} system />
-                  <b className="min-w-0 truncate text-[15px]">{c.name}</b>
+                  <b className="min-w-0 truncate text-[15px]" title={c.name}>{c.name}</b>
                   <Tone tone={c.slaPolicyName ? "brand" : "warn"} className="h-5 px-2 text-[11px]">
                     <ShieldCheck className="size-3" aria-hidden="true" /> {c.slaPolicyName ?? "SLA 없음"}
                   </Tone>
@@ -421,7 +425,9 @@ function CustomersTab() {
 function LinkProject({ customers, projects }: { customers: Customer[]; projects: { id: string; name: string; customerId: string | null }[] }) {
   const [pid, setPid] = useState("");
   const [cid, setCid] = useState("");
-  const project = projects.find((p) => p.id === pid) ?? projects[0];
+  const defaultProject = useRef("");
+  defaultProject.current = keepDefaultProject(defaultProject.current, projects.map((p) => p.id));
+  const project = projects.find((p) => p.id === pid) ?? projects.find((p) => p.id === defaultProject.current);
   const current = customers.find((c) => c.id === project?.customerId);
   return (
     <Section title="프로젝트 잇기" description="프로젝트를 고객사에 이으면 그 프로젝트의 요청에 고객사 SLA 가 붙어요. 프로젝트 owner 만 바꿔요.">
@@ -493,7 +499,7 @@ function SlaTab() {
             {policies.map((p) => (
               <li key={p.id} className="flex min-w-0 flex-col gap-2 px-3 py-3">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <b className="min-w-0 truncate">{p.name}</b>
+                  <b className="min-w-0 truncate" title={p.name}>{p.name}</b>
                   <Tone tone={p.businessHours ? "info" : "muted"} className="h-5 px-2 text-[11px]">
                     {p.businessHours ? `업무 시간 월~금 ${p.bizStartHour}~${p.bizEndHour}시 (${offsetText(p.utcOffsetMin)})` : "24시간 계산"}
                   </Tone>
@@ -580,6 +586,8 @@ function SlaTab() {
 
 function TimeTab() {
   const dir = useDir();
+  const defaultProject = useRef("");
+  defaultProject.current = keepDefaultProject(defaultProject.current, dir.projects.map((p) => p.id));
   const [projectId, setProjectId] = useState("");
   const [month, setMonth] = useState(thisMonth);
   const [fixing, setFixing] = useState<TimeEntry | null>(null);
@@ -608,8 +616,8 @@ function TimeTab() {
           confirmTitle="공수 확정 카드를 받을까요?"
           confirm="이 프로젝트·달의 미확정 공수를 한 장의 카드로 묶어요. 카드에 보인 기록만 확정되고, 카드를 받은 뒤 기록을 고치면 카드는 낡아서 만료돼요. 확정은 승인 카드에서 답하고 적용해야 돼요."
           confirmLabel="카드 받기"
-          onAct={() => post<{ id: string }>("/api/sism/time-confirm", { projectId, month })}
-          ok="카드를 받았어요 — 승인 카드에서 답하고 적용해 주세요"
+          onAct={() => post<{ id: string; status?: string }>("/api/sism/time-confirm", { projectId, month })}
+          ok={(a) => (a.status === "open" ? "카드를 받았어요 — 승인 카드에서 답하고 적용해 주세요" : { text: "이미 답이 접수된 카드예요 — 승인 카드에서 확인해 주세요", tone: "info" })}
           after={(a) => go(`#/approvals/${enc(a.id)}`)}
         >
           <Receipt /> 확정 카드 받기
@@ -638,9 +646,9 @@ function TimeTab() {
                     <li key={e.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl px-3 py-2.5">
                       <span className="tnum w-24 shrink-0 font-mono text-xs text-muted-foreground">{e.date}</span>
                       <b className="tnum shrink-0 text-sm">{fmtMin(e.minutes)}</b>
-                      <span className="min-w-0 truncate text-sm">{e.personName}</span>
-                      <span className="hidden min-w-0 truncate text-xs text-muted-foreground md:inline">{e.projectName}</span>
-                      {e.note && <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{e.note}</span>}
+                      <span className="min-w-0 truncate text-sm" title={e.personName}>{e.personName}</span>
+                      <span className="hidden min-w-0 truncate text-xs text-muted-foreground md:inline" title={e.projectName}>{e.projectName}</span>
+                      {e.note && <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={e.note}>{e.note}</span>}
                       <span className="ml-auto flex shrink-0 items-center gap-1.5">
                         {e.corrects && (
                           <Tone tone="info" className="h-5 px-2 text-[11px]" title={`원래 기록 ${e.corrects}`}>
@@ -697,7 +705,7 @@ function TimeTab() {
                   <SpecForm
                     submitLabel="적기"
                     fields={[
-                      { name: "projectId", label: "프로젝트", type: "select", options: projectOpts, value: projectId || (projectOpts[0]?.[0] ?? "") },
+                      { name: "projectId", label: "프로젝트", type: "select", options: projectOpts, value: projectId || defaultProject.current },
                       { name: "minutes", label: "공수(분)", type: "number", required: true, hint: "예: 1시간 30분 = 90 · 하루 최대 1440" },
                       { name: "date", label: "날짜", value: today(), mono: true, placeholder: "YYYY-MM-DD" },
                       { name: "note", label: "메모(선택)" },
@@ -715,7 +723,7 @@ function TimeTab() {
                   <ul className="divide-y divide-border/60">
                     {s.byPerson.map((p) => (
                       <li key={p.personId} className="flex items-center gap-3 px-3 py-2 text-sm">
-                        <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                        <span className="min-w-0 flex-1 truncate" title={p.name}>{p.name}</span>
                         <span className="tnum">{fmtMin(p.confirmedMinutes)}</span>
                         <span className="tnum w-16 text-right text-xs text-muted-foreground">{p.mm} M/M</span>
                         {p.claimedMinutes > 0 && <span className="tnum text-xs text-warn">+{fmtMin(p.claimedMinutes)} 추정</span>}
@@ -879,7 +887,7 @@ function ReportView({ r }: { r: Report }) {
             <ul className="divide-y divide-border/60 text-sm">
               {t.byPerson.map((p) => (
                 <li key={p.personId} className="flex items-center gap-3 py-1.5">
-                  <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                  <span className="min-w-0 flex-1 truncate" title={p.name}>{p.name}</span>
                   <span className="tnum">{fmtMin(p.confirmedMinutes)}</span>
                   <span className="tnum w-16 text-right text-xs text-muted-foreground">{p.mm} M/M</span>
                   {p.claimedMinutes > 0 && <span className="tnum text-xs text-warn">+{fmtMin(p.claimedMinutes)} 추정</span>}

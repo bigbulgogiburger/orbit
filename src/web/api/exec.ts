@@ -6,7 +6,7 @@ import { type Person, canManageProject, listProjects } from "../../org/projects.
 import { route } from "../router.ts";
 
 function mustOwner(person: Person, what: string): void {
-  if (person.role !== "owner") throw new OrbitError("FORBIDDEN", `${what}은 이 PC 전체 설정이라 owner 만 한다`);
+  if (person.role !== "owner") throw new OrbitError("FORBIDDEN", `${what} — 이 PC 전체 설정이라 owner 만 할 수 있어요`);
 }
 
 /** 화면에 보일 장소 한 줄 — 어느 프로젝트가 쓰는지와 함께. */
@@ -39,7 +39,7 @@ route("POST", "/api/exec-locations/:id/doctor", async ({ app, params, actor, per
 });
 
 route("POST", "/api/projects/:id/exec-location", ({ app, params, body, actor, person }) => {
-  if (!canManageProject(app, person.id, params.id as string)) throw new OrbitError("FORBIDDEN", `${person.name} 은 이 프로젝트를 관리할 권한이 없다`);
+  if (!canManageProject(app, person.id, params.id as string)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 프로젝트를 관리할 권한이 없어요`);
   const r = setProjectLocation(app, params.id as string, body.location, actor);
   return { project: r.project, location: r.location, isolated: isolatedLocationOf(app, r.project.id) };
 });

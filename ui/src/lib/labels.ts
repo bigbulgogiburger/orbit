@@ -78,6 +78,21 @@ export const BRAIN_KIND: Record<string, string> = { "claude-code": "Claude Code"
 export const RUN_KIND: Record<string, string> = { watch: "지켜보기", delegate: "위임", routine: "정기 점검", alert: "알림", manual: "직접", "skill-summary": "스킬 요약", review: "AI 리뷰", "skill-build": "스킬 만들기", "skill-test": "스킬 시험", "skill-grade": "스킬 채점" };
 export const COST_STATUS: Record<string, string> = { reported: "보고됨", estimated: "추정", unpriced: "가격 모름", subscription: "구독", none: "비용 없음" };
 export const ANSWER: Record<string, string> = { approve: "승인", reject: "거절", hold: "보류" };
+/** 승인 카드 종류(registerApprovalKind 전부) — 모르는 값은 코드를 그대로 보이지 않는다. */
+export const APPROVAL_KIND: Record<string, string> = {
+  "unattended-local": "무인 로컬 실행 허용",
+  "budget-raise": "예산 한도 올리고 재개",
+  "delegate-start": "위임 착수",
+  deploy: "Jenkins 배포 요청",
+  "heartbeat-stuck": "막힌 담당 에이전트",
+  "observe-action": "서버 행동",
+  "observe-template": "관측 명령 틀 고정",
+  "time-confirm": "공수 확정",
+  "skill-activate": "스킬 켜기",
+};
+export const approvalKindText = (kind: string): string => APPROVAL_KIND[kind] ?? "다른 종류 카드";
+/** 권한이 없어 막힌 단추의 이유. 서버 403 은 그대로다 — 이것은 보이는 모양일 뿐이다. */
+export const VIEW_ONLY_REASON = "보기만 할 수 있는 계정이라 누를 수 없어요";
 export const SEVERITY: Record<string, StateMeta> = {
   info: { sym: "●", text: "정보", tone: "info" },
   warn: { sym: "▲", text: "주의", tone: "warn" },
