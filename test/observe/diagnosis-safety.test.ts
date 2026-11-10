@@ -38,7 +38,7 @@ async function world(kind: BrainProfile["kind"] = "fake") {
     HOME: app.home, USERPROFILE: app.home, APPDATA: app.home, LOCALAPPDATA: app.home };
   const owner = addPerson(app, { name: "시험 주인" }, "test");
   const project = createProject(app, { name: "시험 관측" }, "test");
-  const p = saveBrain(app, { name: `orb117-${++seq}`, kind, options: { scenario: "ok", reply: '{"reads":[],"summary":"done"}' } }, "test");
+  const p = saveBrain(app, { name: `orb117-${++seq}`, kind, auth: { mode: "env" }, options: { scenario: "ok", reply: '{"reads":[],"summary":"done"}' } }, "test");
   const lead = createAgent(app, { name: "lead", role: "lead", projectId: project.id }, "test");
   const agent = createAgent(app, { name: "ops", role: "ops", projectId: project.id, reportsTo: lead.id, brain: p.name }, "test");
   createBudget(app, { scope: "project", scopeId: project.id, metric: "tokens", window: "day", limit: 10000 }, "test");
@@ -90,7 +90,7 @@ test("ORB117 codex: actual codexArgs command_execution control, then diagnosis H
   } finally { registerAdapter(original); }
 });
 
-for (const kind of ["hermes", "orbit"] as const) test(`ORB117 ${kind}: legacy brain selection HOLD without a run or probe`, async () => {
+for (const kind of ["orbit"] as const) test(`ORB117 ${kind}: legacy brain selection HOLD without a run or probe`, async () => {
   const w = await world(kind);
   const original = adapterOf(kind)!;
   let calls = 0;

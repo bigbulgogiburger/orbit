@@ -10,8 +10,7 @@ import { mustHold } from "./types.ts";
 
 function diagnosisBrain(app: App, agentId: string) {
   const p = getBrain(app, getAgent(app, agentId).brain);
-  // Codex read-only/approval settings still allow commands; Hermes restores
-  // default tools for [], and Orbit does not isolate its tools.
+  // Codex read-only/approval settings still allow commands, and Orbit does not isolate its tools.
   if (!["claude-code", "fake"].includes(p.kind)) {
     throw new OrbitError("HOLD", `${p.kind} 두뇌는 진단 도구를 끌 수 없어 진단에 쓸 수 없어요 — claude-code 두뇌를 고르세요`);
   }

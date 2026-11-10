@@ -7,6 +7,14 @@ import { join } from "node:path";
 
 const [flavor, forced] = (process.argv[2] ?? "").split(":");
 const rest = process.argv.slice(3);
+if (flavor === "claude" && rest[0] === "auth" && rest[1] === "status") {
+  console.log(JSON.stringify({ loggedIn: true, authMethod: "claude.ai" }));
+  process.exit(0);
+}
+if (flavor === "codex" && rest[0] === "login" && rest[1] === "status") {
+  console.log("Logged in using ChatGPT");
+  process.exit(0);
+}
 if (rest.includes("--version")) {
   console.log(`fake-${flavor} 9.9.9`);
   process.exit(0);

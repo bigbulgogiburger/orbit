@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
+import * as brainsLib from "../../ui/src/lib/brains.ts";
 import { parseHash } from "../../ui/src/lib/route.ts";
 
 const requireUi = createRequire(new URL("../../ui/package.json", import.meta.url));
@@ -45,6 +46,7 @@ runInNewContext(code, {
   module, exports: module.exports,
   require: (name: string) => {
     if (name === "@/components/common") return parts;
+    if (name === "@/lib/brains") return brainsLib;
     if (name === "@/components/ui/native-select") return { NativeSelect: element("select"), NativeSelectOption: element("option") };
     if (name === "@/components/ui/button") return { Button };
     if (name === "@/components/ui/textarea") return { Textarea: element("textarea") };

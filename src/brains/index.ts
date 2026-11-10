@@ -2,16 +2,16 @@
 import { claudeAdapter } from "./claude.ts";
 import { codexAdapter } from "./codex.ts";
 import { fakeAdapter } from "./fake.ts";
-import { hermesAdapter } from "./hermes.ts";
 import { orbitAdapter } from "./orbit.ts";
-import { registerAdapter } from "./registry.ts";
+import { getBrain, registerAdapter } from "./registry.ts";
+import { registerBrainLookup } from "../core/hooks.ts";
 import "./operations.ts";
 
 registerAdapter(claudeAdapter);
 registerAdapter(codexAdapter);
 registerAdapter(fakeAdapter);
-registerAdapter(hermesAdapter);
 registerAdapter(orbitAdapter);
+registerBrainLookup((app, name) => { try { return !getBrain(app, name).unsupported; } catch { return false; } });
 
 export * from "./registry.ts";
 export * from "./types.ts";

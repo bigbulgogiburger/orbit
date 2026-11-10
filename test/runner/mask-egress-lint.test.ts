@@ -15,9 +15,7 @@ const allow = [
   // C: Codex display version leaves through publicBrainProbe.
   { file: "src/brains/codex.ts", line: /^\s*const version = await versionOfAsync\(cli, childEnv, \(s\) => maskSecrets\(s, secrets\)\);$/ },
   // C: Hermes run fields/events leave through publicBrainRun, including pre-cut diagnostics.
-  { file: "src/brains/hermes.ts", line: /^\s*const mask = \(s: string\): string => maskSecrets\(s, secrets\);$/ },
   // C: Hermes display version leaves through publicBrainProbe.
-  { file: "src/brains/hermes.ts", line: /^\s*const version = await versionOfAsync\(cli, childEnv, \(s\) => maskSecrets\(s, secrets\)\);$/ },
   // C: Orbit intermediates leave through publish/outputMasker; tool_result goes back to the same recipient.
   { file: "src/brains/orbit.ts", line: /^\s*const mask = \(s: string\): string => maskSecrets\(s, values\);$/ },
   // B: Scan only token shapes in file bodies; partial environment values must not create new findings.

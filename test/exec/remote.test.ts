@@ -1,15 +1,14 @@
-// 실행 장소의 남은 한계(#41) — ssh 위임 연결·hermes 를 docker·ssh 에서. PATH 의 가짜 docker·ssh(fake-exec.mjs)로 처음부터 끝까지.
+// 실행 장소의 남은 한계(#41) — ssh 위임 연결을 원격에서. PATH 의 가짜 docker·ssh(fake-exec.mjs)로 처음부터 끝까지.
 //  · ssh 위임: 두뇌 프로필의 location 이 ssh 장소면 위임이 원격 worktree 에서 두뇌를 돌리고 바뀐 것을 후보 작업공간으로 가져와 후보 커밋·이 PC 검사·카드까지 간다.
 //  · 막혀야 하는 것(reject:): 원격 고장(255)·원격 무응답·원격에 base 없음·패치 상한·두뇌 시간 초과 — 모두 HOLD + 사람이 보는 이유, 후보 커밋·영수증 없음, 원격 worktree 는 지운다.
-//  · hermes: 지시 파일(--query-file)을 docker 는 그 파일만 든 폴더를 /orbit-q 로 읽기 전용으로 붙이고, ssh 는 stdin 으로 원격 임시 파일에 쓴 뒤 끝나면 지운다.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after } from "node:test";
 import { type BrainProfile, mustHold, runBrain, saveBrain } from "../../src/brains/index.ts";
 import { createBudget } from "../../src/budget/budget.ts";
-import { type App, makeApp } from "../../src/core/app.ts";
+import { type App } from "../../src/core/app.ts";
+import { makeApp } from "../helpers/app.ts";
 import { openDb } from "../../src/core/db.ts";
 import { bootstrap } from "../../src/daemon/daemon.ts";
 import { delegate } from "../../src/delegate/index.ts";
@@ -21,7 +20,7 @@ import { createWork, getWork } from "../../src/org/work.ts";
 import { commonDir, git, gitSpawns } from "../../src/runner/git.ts";
 import { loadReceipts, storeFor } from "../../src/runner/store.ts";
 import { cleanupAll, commit, initRepo, projectFiles, tapScript, tmp } from "../runner/helpers.ts";
-import { type FakeBin, fakeBin, fakeBrainOnPath, fakeHermesOnPath } from "./helpers.ts";
+import { type FakeBin, fakeBin, fakeBrainOnPath } from "./helpers.ts";
 
 const dbs: ReturnType<typeof openDb>[] = [];
 const LIMITS = { ...SSH_LIMITS };
@@ -171,7 +170,6 @@ test("reject: ssh 위임 — 원격 변경이 패치 상한을 넘으면 잘린 
 function sshCandWorld(o: { hangOn?: string; failOn?: string; hangAfter?: string; lockAfterAdd?: boolean } = {}) {
   const bin = fakeBin(["ssh"]);
   fakeBrainOnPath(bin.dir);
-  fakeHermesOnPath(bin.dir);
   const { dir: local, head: base } = initRepo({ "a.txt": "a\n", "sub/b.txt": "b\n" });
   const remoteTop = tmp("orbit-remote-top-");
   git(remoteTop, ["clone", "-q", local, join(remoteTop, "repo")]);
@@ -253,89 +251,6 @@ test("reject: ssh — 원격 worktree 만들기가 장소 고장(시간 초과)�
   }
 });
 
-// ── hermes: ssh·docker ──────────────────────────────────
-
-const hermes = (o: Partial<BrainProfile> = {}): BrainProfile => brain({ kind: "hermes", cli: "fake-hermes", ...o });
-
-test("hermes 를 ssh 에서: 지시 파일을 이 run 만의 새 0700 폴더(mkdir -m 700) 안에 stdin 으로 쓰고(dd), 그 원격 경로를 --query-file 로 넘긴다 — 끝나면 폴더째 지우고 바뀐 것은 후보로 온다", async () => {
-  const w = sshCandWorld();
-  const prompt = "MODE=ok 원격 hermes 지시 — 한글·공백 포함";
-  const r = await runOnSsh(w.app, { location: "far", runId: "run-1", base: w.base, candidateDir: w.cand, profile: hermes(), task: { prompt } });
-  assert.equal(r.outcome, "applied", `${r.reason} ${r.brain?.error ?? ""} ${r.brain?.log.slice(-400) ?? ""}`);
-  assert.deepEqual(r.files, ["seen.json"]);
-  const seen = JSON.parse(readFileSync(join(w.cand, "seen.json"), "utf8")) as { query: string; queryFile: string; argv: string[] };
-  assert.equal(seen.query, prompt, "원격 hermes 가 지시 파일을 읽지 못했다");
-  const box = `${ROOT}/.orbit-wt/run-1.q0`;
-  const there = `${box}/task.txt`;
-  const calls = sshCalls(w.bin).map(remoteWords);
-  const mk = calls.findIndex((c) => c.join(" ") === `mkdir -m 700 ${box}`);
-  const dd = calls.findIndex((c) => c.join(" ") === `dd of=${there}`);
-  assert.ok(dd >= 0, `지시 파일을 stdin 으로 옮기지 않았다: ${JSON.stringify(calls)}`);
-  assert.ok(mk >= 0 && mk < dd, "지시 파일을 원격 umask 에 맡겼다 — 이 run 만의 0700 폴더를 먼저 만들지 않았다");
-  const brainCall = calls.find((c) => c[0] === "env") as string[];
-  assert.deepEqual(brainCall.slice(brainCall.indexOf("--query-file"), brainCall.indexOf("--query-file") + 2), ["--query-file", there], "원격 경로가 아닌 지시 파일을 넘겼다");
-  assert.ok(!brainCall.some((a) => a.includes(tmpdir())), "이 PC 임시 경로가 원격 명령에 들어갔다");
-  assert.ok(calls.some((c) => c.join(" ") === `rm -rf ${box}`), "원격 지시 파일 폴더를 지우지 않았다");
-  assert.equal(existsSync(join(w.remoteTop, "repo", ".orbit-wt", "run-1.q0")), false, "원격 지시 파일 폴더가 남았다");
-  assert.equal(r.cleaned, true);
-});
-
-test("reject: hermes 를 ssh 에서 — 지시 파일을 원격에 못 쓰면(연결 실패) 두뇌를 띄우지 않고 장소 고장 HOLD, 원격 worktree 는 지운다", async () => {
-  const w = sshCandWorld({ failOn: "dd" });
-  const r = await runOnSsh(w.app, { location: "far", runId: "run-1", base: w.base, candidateDir: w.cand, profile: hermes(), task: { prompt: "MODE=ok" } });
-  assert.equal(r.outcome, "hold");
-  assert.equal(r.infraFailed, true, JSON.stringify(r));
-  assert.match(r.brain?.error ?? "", /지시 파일을 실행 장소로 옮기지 못했다/);
-  assert.equal(sshCalls(w.bin).some((c) => remoteWords(c)[0] === "env"), false, "지시 파일 없이 hermes 를 띄웠다");
-  assert.equal(remoteWorktrees(w.remote), 1, "원격 worktree 가 남았다");
-});
-
-test("reject: hermes 를 ssh 에서 — 지시 폴더 자리가 이미 있으면(다른 것이 심어 둔 폴더·링크) 그 안에 쓰지도 지우지도 않고 HOLD, 두뇌를 띄우지 않는다", async () => {
-  const w = sshCandWorld();
-  const planted = join(w.remoteTop, "repo", ".orbit-wt", "run-1.q0");
-  mkdirSync(planted, { recursive: true });
-  writeFileSync(join(planted, "keep.txt"), "심어 둔 것");
-  const r = await runOnSsh(w.app, { location: "far", runId: "run-1", base: w.base, candidateDir: w.cand, profile: hermes(), task: { prompt: "MODE=ok" } });
-  assert.equal(r.outcome, "hold", JSON.stringify(r));
-  assert.match(r.brain?.error ?? "", /지시 파일 폴더를 새로 만들지 못했다/);
-  const calls = sshCalls(w.bin).map(remoteWords);
-  assert.equal(calls.some((c) => c[0] === "dd"), false, "이미 있던 폴더 안에 지시를 썼다");
-  assert.equal(calls.some((c) => c[0] === "env"), false, "지시 파일 없이 hermes 를 띄웠다");
-  assert.equal(readFileSync(join(planted, "keep.txt"), "utf8"), "심어 둔 것", "우리가 만들지 않은 폴더를 지웠다");
-  assert.equal(remoteWorktrees(w.remote), 1, "원격 worktree 가 남았다");
-});
-
-/** 위임 후보와 같은 모양의 작업공간 — 저장소의 worktree. */
-function brainDesk(): string {
-  const { dir } = initRepo({ "a.txt": "a\n" });
-  const d = join(tmp("orbit-remote-ws-"), "run-1");
-  git(dir, ["worktree", "add", "--detach", "--quiet", d, "HEAD"]);
-  return d;
-}
-
-test("hermes 를 docker 에서: 지시 파일만 든 새 폴더를 /orbit-q 로 읽기 전용으로 붙이고 그 안 경로를 넘긴다 — 끝나면 그 폴더를 지운다", async () => {
-  const bin = fakeBin(["docker"]);
-  fakeHermesOnPath(bin.dir);
-  const app = appWith(bin.env());
-  createLocation(app, { kind: "docker", name: "box", config: { image: "python:3.12-slim" } }, "test");
-  const work = brainDesk();
-  const prompt = "MODE=ok 컨테이너 hermes 지시";
-  const r = await runBrain(app, hermes({ location: "box" }), { prompt, cwd: work });
-  assert.equal(r.outcome, "completed", `${r.error} ${r.log.slice(-400)}`);
-  assert.equal(r.providerStopped, true);
-  const run = bin.calls().find((c) => c.tool === "docker" && c.argv[2] === "run") as { argv: string[] };
-  const argv = run.argv;
-  const qi = argv.findIndex((a) => a.endsWith(":/orbit-q:ro"));
-  assert.ok(qi > 0 && argv[qi - 1] === "-v", `지시 폴더를 읽기 전용으로 붙이지 않았다: ${JSON.stringify(argv)}`);
-  const qdir = (argv[qi] as string).slice(0, -":/orbit-q:ro".length);
-  assert.match(qdir, /orbit-q-/);
-  const inner = argv.slice(argv.indexOf("python:3.12-slim") + 1);
-  assert.deepEqual(inner.slice(inner.indexOf("--query-file"), inner.indexOf("--query-file") + 2), ["--query-file", "/orbit-q/0-task.txt"]);
-  assert.ok(inner.includes("/w"), "작업공간을 컨테이너 안 경로로 넘기지 않았다");
-  assert.ok(!inner.some((a) => a.includes(tmpdir())), "이 PC 임시 경로가 컨테이너 명령에 들어갔다");
-  assert.equal((JSON.parse(readFileSync(join(work, "seen.json"), "utf8")) as { query: string }).query, prompt, "컨테이너 안 hermes 가 지시를 읽지 못했다");
-  assert.equal(existsSync(qdir), false, "지시 폴더가 남았다");
-});
 
 test("reject: ssh — 작업 폴더가 저장소 맨 위가 아니면(하위 폴더) 원격에 손대지 않고 HOLD — 바깥 저장소의 변경·경로가 섞이지 않게", async () => {
   const w = sshCandWorld();

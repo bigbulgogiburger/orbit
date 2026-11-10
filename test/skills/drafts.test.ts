@@ -4,8 +4,11 @@ import { join } from "node:path";
 import test, { after } from "node:test";
 import { applyApproval, receiveApproval } from "../../src/approvals/approvals.ts";
 import { adapterOf, registerAdapter, saveBrain } from "../../src/brains/index.ts";
+import { deleteBrainWithSecrets } from "../../src/brains/secrets.ts";
+import { OrbitError } from "../../src/core/errors.ts";
 import { createBudget } from "../../src/budget/budget.ts";
-import { type App, makeApp } from "../../src/core/app.ts";
+import { type App } from "../../src/core/app.ts";
+import { makeApp } from "../helpers/app.ts";
 import { all, openDb, run } from "../../src/core/db.ts";
 import { beginShutdown } from "../../src/core/drain.ts";
 import { bootstrap } from "../../src/daemon/daemon.ts";
@@ -54,6 +57,15 @@ async function built(o: Parameters<typeof world>[0] = {}) {
   assert.equal(r.status, "done", r.reason ?? "");
   return { ...w, draft: getDraft(w.app, w.draft.id) };
 }
+
+test("ORB-195-skill-draft: deleting an unfinished draft brain is allowed; later build holds without another brain", async () => {
+  const w = world();
+  const before = seen.length;
+  await deleteBrainWithSecrets(w.app, "builder", "test");
+  await assert.rejects(buildTurn(w.app, w.draft.id, "fixture", w.actor), (e: unknown) => e instanceof OrbitError && e.code === "HOLD" && e.message.includes("두뇌"));
+  assert.equal(seen.length, before);
+  assert.equal(getDraft(w.app, w.draft.id).busy, null);
+});
 
 test("대화 메타데이터와 파일 원본 · 빈 읽기 전용 폴더 · 별도 build run과 자기 원장", async () => {
   const w = await built();

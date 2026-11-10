@@ -3,8 +3,9 @@
 // item 의 error 는 설정 경고 같은 비치명 알림이다 — 실패는 turn.failed·최상위 error 로만 본다. 비용 필드가 없어 "unpriced".
 // 명령 실행 항목(command_execution)의 실패·출력은 모델이 고른 명령이 만든 글이라 읽기 전용 거부의 증거로 쓰지 않는다(readOnlyPatchDenials 만).
 // 사용자 설정의 MCP 서버·앱(ChatGPT 에 연결한 계정)·플러그인·브라우저·컴퓨터 제어는 두뇌에 싣지 않는다(codexIsolation) — 샌드박스 밖에서 사용자 계정으로 돈다(#41).
-import { brainEnv } from "./env.ts";
-import { maskSecrets, secretValues } from "../runner/secrets.ts";
+import { brainEnv, modelEnv } from "./env.ts";
+import { brainSecretValues } from "./auth.ts";
+import { childEnv as lookupEnv, maskSecrets, secretValues } from "../runner/secrets.ts";
 import { runStream, versionOfAsync, which } from "./stream.ts";
 import { brainEvents, brainOutput, publicBrainProbe, publicBrainRun } from "./output.ts";
 import type { BrainAdapter } from "./registry.ts";
@@ -207,7 +208,9 @@ export const codexAdapter: BrainAdapter = {
   kind: "codex",
   run: publicBrainRun(async (p, task, env): Promise<BrainRun> => {
     const cli = p.cli ?? "codex";
-    const secrets = secretValues(env);
+    const mainEnv = modelEnv(env, p);
+    if (mainEnv === null) return emptyRun("unavailable", "이 두뇌의 금고 API 키가 준비되지 않았어요 — 두뇌 설정에서 API 키를 확인하세요");
+    const secrets = brainSecretValues(env, p);
     const mask = (s: string): string => maskSecrets(s, secrets);
     const childEnv = brainEnv(env, p);
     const iso = await codexIsolation(cli, task.cwd, childEnv, task.signal);
@@ -218,7 +221,7 @@ export const codexAdapter: BrainAdapter = {
       cli,
       args: [...iso.args, ...codexArgs(p)],
       cwd: task.cwd,
-      env: childEnv,
+      env: mainEnv,
       stdin: task.prompt,
       timeoutSec: p.timeoutSec,
       inactivitySec: p.inactivitySec,
@@ -269,7 +272,7 @@ export const codexAdapter: BrainAdapter = {
     const childEnv = brainEnv(env, p);
     const cli = p.cli ?? "codex";
     const at = new Date().toISOString();
-    const path = which(cli, childEnv);
+    const path = which(cli, lookupEnv(env));
     if (path === null) return { status: "fail", checks: [{ code: "NOT_INSTALLED", level: "error", message: `PATH 에서 ${cli} 실행 파일을 찾지 못했어요 (설치: npm i -g @openai/codex)` }], version: null, at };
     const version = await versionOfAsync(cli, childEnv, (s) => maskSecrets(s, secrets));
     // 찾기는 했는데 --version 이 실패하면 띄워도 같은 식으로 실패한다(예: 지워진 cli.js 를 부르는 낡은 .cmd 래퍼 — 2026-10-15 실측). 통과로 보지 않는다.

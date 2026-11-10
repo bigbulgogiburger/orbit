@@ -1,12 +1,13 @@
 // Orbit 자체 최소 두뇌 — Anthropic Messages(`/v1/messages`) 또는 OpenAI 호환(`/v1/chat/completions`) API 를 node `fetch` 로 부르는 작은 도구 루프.
 // 도구는 작업공간 안 read_file·list_dir·grep·write_file·edit_file 과 허용 명령만 띄우는 run(orbit-tools.ts). 모델 이름은 프로필에 사람이 적는다(하드코딩 없음).
-// 키는 envAllow 에 이름이 있고 모델 키 이름 목록(MODEL_KEY_NAMES)에 있는 환경변수 하나에서만 읽고, 로그·이벤트·오류 어디에도 남기지 않는다.
+// 키는 허락한 환경변수 또는 이 실행의 금고 스냅샷에서 읽어 HTTP 인증 머리로만 보내고, 로그·이벤트·오류 어디에도 남기지 않는다.
 // 판정: 도구 호출 없이 최종 텍스트가 오면 completed. 둘 다 없거나 길이 상한에서 잘리면 unparseable. 같은 도구·같은 인자 3번 연속·maxTurns 넘김은 failed.
 // API 오류 4xx → failed(auth·bad_request), 5xx·429·연결 오류 → failed(transient). 중단(AbortSignal) → cancelled — 우리 프로세스 안이라 멈춤을 확인할 수 있다.
 // 주소: https 기본. 이 PC 밖 평문 http 는 options.allowPlainHttp: true 가 있어야 부른다(core/url.ts — 키·작업 내용이 암호화 없이 나간다). 프로필은 전체 owner 만 저장한다.
 import { PLAIN_HTTP_WARNING, type PlainHttp, isLoopbackHost, plainHttpOf } from "../core/url.ts";
-import { MODEL_KEY_NAMES, maskSecrets, outputMasker, secretValues } from "../runner/secrets.ts";
+import { MODEL_KEY_NAMES, SUBSCRIPTION_TOKEN_NAMES, maskSecrets, outputMasker, secretValues } from "../runner/secrets.ts";
 import { brainEnv } from "./env.ts";
+import { authOf, brainKey, brainSecretValues } from "./auth.ts";
 import { type ToolContext, type ToolSpec, callTool, toolSpecs } from "./orbit-tools.ts";
 import type { BrainAdapter } from "./registry.ts";
 import { cutEvidence, publicBrainProbe } from "./output.ts";
@@ -42,7 +43,7 @@ const isInt = (v: unknown, min: number, max: number): v is number => typeof v ==
 const isRate = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
 
 /** 프로필을 엄격히 읽는다. 모르는 모양이면 오류(돌리지 않는다). code 는 검진에 보일 이유 갈래(PLAIN_HTTP 등). */
-export function orbitConfig(p: Pick<BrainProfile, "model" | "envAllow" | "options">): OrbitConfig | { error: string; code?: string } {
+export function orbitConfig(p: Pick<BrainProfile, "model" | "envAllow" | "options" | "auth">): OrbitConfig | { error: string; code?: string } {
   const o = p.options;
   const api = o.api ?? "anthropic";
   if (api !== "anthropic" && api !== "openai") return { error: "api 는 anthropic·openai 중 하나" };
@@ -63,9 +64,9 @@ export function orbitConfig(p: Pick<BrainProfile, "model" | "envAllow" | "option
   const url = `${u.origin}${prefix.endsWith("/v1") ? prefix : `${prefix}/v1`}${api === "anthropic" ? "/messages" : "/chat/completions"}`;
   const model = o.model ?? p.model;
   if (typeof model !== "string" || !MODEL.test(model)) return { error: "모델 이름이 없다 — 프로필 model(또는 options.model)에 사람이 적는다" };
-  const keyEnv = o.keyEnv ?? (api === "anthropic" ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY");
-  if (typeof keyEnv !== "string" || !MODEL_KEY_NAMES.has(keyEnv)) return { error: "keyEnv 는 모델 제공자 키 이름(예: ANTHROPIC_API_KEY)이어야 한다" };
-  if (!p.envAllow.includes(keyEnv)) return { error: `keyEnv ${keyEnv} 가 envAllow 에 없다 — 이 두뇌에게 그 키를 허락하세요` };
+  const keyEnv = p.auth?.mode === "vault-key" ? (api === "anthropic" ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY") : o.keyEnv ?? (api === "anthropic" ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY");
+  if (typeof keyEnv !== "string" || !MODEL_KEY_NAMES.has(keyEnv) || SUBSCRIPTION_TOKEN_NAMES.has(keyEnv)) return { error: "keyEnv 는 구독 토큰을 제외한 모델 제공자 키 이름(예: ANTHROPIC_API_KEY)이어야 한다" };
+  if (p.auth?.mode !== "vault-key" && !p.envAllow.includes(keyEnv)) return { error: `keyEnv ${keyEnv} 가 envAllow 에 없다 — 이 두뇌에게 그 키를 허락하세요` };
   if (o.maxTurns !== undefined && !isInt(o.maxTurns, 1, 200)) return { error: "maxTurns 는 1~200 정수" };
   if (o.maxTokens !== undefined && !isInt(o.maxTokens, 1, 128_000)) return { error: "maxTokens 는 1~128000 정수" };
   if (o.runTimeoutSec !== undefined && !isInt(o.runTimeoutSec, 1, 600)) return { error: "runTimeoutSec 는 1~600 정수" };
@@ -291,9 +292,9 @@ export const orbitAdapter: BrainAdapter = {
     let usageComplete = true;
     let orphan = false;
     const c = orbitConfig(p);
-    const key = "error" in c ? undefined : env[c.keyEnv];
+    const key = "error" in c ? undefined : authOf(p).mode === "vault-key" ? brainKey(p) ?? undefined : env[c.keyEnv];
     // 키 이름이 비밀 모양이 아니어도(예: 목록의 HF_TOKEN 은 걸리지만 다른 이름이 들어와도) 그 값은 늘 가린다.
-    const values = [...secretValues(env), ...(key === undefined || key.length < 4 ? [] : [key])];
+    const values = [...brainSecretValues(env, p), ...(key === undefined || key.length < 4 ? [] : [key])];
     const mask = (s: string): string => maskSecrets(s, values);
     const publish = outputMasker(values);
     const emit = (kind: BrainEvent["kind"], text: string, max = Infinity, raw = cutEvidence(text, max)): void => {
@@ -329,6 +330,7 @@ export const orbitAdapter: BrainAdapter = {
     const conv = c.api === "anthropic" ? anthropicConv(c, task.prompt, tools) : openaiConv(c, task.prompt, tools);
     const headers: Record<string, string> =
       c.api === "anthropic" ? { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" } : { "content-type": "application/json", authorization: `Bearer ${key}` };
+    const containsVaultKey = (s: string): boolean => authOf(p).mode === "vault-key" && (s.includes(key) || s.includes(JSON.stringify(key).slice(1, -1)));
     const ctx: ToolContext = {
       cwd: task.cwd,
       readOnly: p.permission === "read-only",
@@ -356,8 +358,10 @@ export const orbitAdapter: BrainAdapter = {
       // 앞 턴 사용량만으로 "다 앎"이 되어 예산을 통과시키지 않게(#42 Codex r1). 공급자가 거절한 응답(4xx·5xx)은 이 턴을 처리하지 않은 것으로 본다.
       const completeBefore: boolean = usageComplete;
       usageComplete = false;
+      const requestBody = JSON.stringify(conv.body());
+      if (containsVaultKey(requestBody)) return end("unavailable", "모델 API 키가 요청 내용에 들어 있어 실행을 멈췄어요");
       try {
-        const res = await fetch(c.url, { method: "POST", headers, body: JSON.stringify(conv.body()), signal, redirect: "error" });
+        const res = await fetch(c.url, { method: "POST", headers, body: requestBody, signal, redirect: "error" });
         status = res.status;
         if (status >= 400) usageComplete = completeBefore; // 거절한 턴 — 본문이 너무 커서 아래에서 끝나도 앞 턴 상태 그대로
         const body = await readCapped(res);
@@ -404,6 +408,7 @@ export const orbitAdapter: BrainAdapter = {
       }
       const results: { id: string; output: string; ok: boolean }[] = [];
       for (const call of reply.calls) {
+        if (containsVaultKey(JSON.stringify(call.input))) return end("failed", "모델 API 키가 도구 입력에 들어 있어 실행을 멈췄어요");
         const k = `${call.name}\0${stable(call.input)}`;
         streak = k === lastKey ? streak + 1 : 1;
         lastKey = k;
@@ -426,10 +431,10 @@ export const orbitAdapter: BrainAdapter = {
     const c = orbitConfig(p);
     if ("error" in c) return { status: "fail", checks: [{ code: c.code ?? "CONFIG", level: "error", message: `orbit 두뇌 설정이 틀렸다: ${c.error}` }], version: null, at };
     const key = env[c.keyEnv];
-    if (key === undefined || key === "") return { status: "fail", checks: [{ code: "NO_KEY", level: "error", message: `${c.keyEnv} 환경변수가 비어 있다 — 데몬을 띄우는 셸에 키를 두세요` }], version: null, at };
+    if (authOf(p).mode !== "vault-key" && (key === undefined || key === "")) return { status: "fail", checks: [{ code: "NO_KEY", level: "error", message: `${c.keyEnv} 환경변수가 비어 있다 — 데몬을 띄우는 셸에 키를 두세요` }], version: null, at };
     const checks: BrainProbe["checks"] = [
       { code: "CONFIG", level: "info", message: `${c.api === "anthropic" ? "Anthropic Messages" : "OpenAI 호환"} · 모델 ${c.model} · 최대 ${c.maxTurns}턴` },
-      { code: "KEY", level: "info", message: `키는 ${c.keyEnv} 에서 읽는다(값은 저장·기록하지 않는다)` },
+      { code: "KEY", level: "info", message: authOf(p).mode === "vault-key" ? "키는 실행할 때 OS 금고에서 읽어 HTTP 인증 머리로만 보낸다" : `키는 ${c.keyEnv} 에서 읽는다(값은 저장·기록하지 않는다)` },
       c.local
         ? { code: "NETWORK", level: "info", message: `이 PC 안 서버(${c.host})로 보낸다` }
         : { code: "NETWORK", level: "warn", message: `이 두뇌는 ${c.host} 로 작업 내용을 보낸다(외부 전송)` },

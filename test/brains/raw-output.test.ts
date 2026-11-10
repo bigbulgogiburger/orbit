@@ -4,7 +4,6 @@ import { join } from "node:path";
 import test, { after } from "node:test";
 import { claudeAdapter, parseClaudeLine } from "../../src/brains/claude.ts";
 import { codexAdapter, parseCodexLine, readOnlyPatchDenials } from "../../src/brains/codex.ts";
-import { hermesAdapter, parseHermesLine } from "../../src/brains/hermes.ts";
 import { brainOutput } from "../../src/brains/output.ts";
 import { brainEnv } from "../../src/brains/env.ts";
 import { runStream, type StreamResult } from "../../src/brains/stream.ts";
@@ -61,12 +60,11 @@ test("reject: ORB95 r1 multiline secret cannot change sandbox failure classifica
   assert.equal(r.log.includes("orb95_fake_before"), false);
 });
 
-for (const adapter of [claudeAdapter, hermesAdapter, codexAdapter]) test(`reject: ORB95 r1 ${adapter.kind} masks event text before its 2000 character cut`, async () => {
+for (const adapter of [claudeAdapter, codexAdapter]) test(`reject: ORB95 r1 ${adapter.kind} masks event text before its 2000 character cut`, async () => {
   const secret = "orb95_FAKE_ABCDEFGHIJKLMNOPQRSTUVWXYZ";
   const text = "x".repeat(1990) + secret;
   const event = adapter === claudeAdapter ? { type: "assistant", message: { content: [{ type: "text", text }] } }
-    : adapter === hermesAdapter ? { type: "text", text }
-      : { type: "item.completed", item: { type: "agent_message", text } };
+    : { type: "item.completed", item: { type: "agent_message", text } };
   const { cwd, cli } = fixture(jsonl(event));
   const events: string[] = [];
   const r = await adapter.run(profile({ cli, kind: adapter.kind }), { cwd, prompt: "fake", onEvent: (e) => events.push(e.text) }, { ...process.env, ORBIT_TEST_TOKEN: secret });
@@ -83,14 +81,10 @@ test("reject: ORB95 tool, warning and error display limits mask before cutting e
   const emit = (e: { text: string }) => events.push(e.text);
   const c = { session: null, model: null, final: null, lastText: "", events: 0 };
   parseClaudeLine(JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", name: "x".repeat(50) + secret, input: { file_path: "x".repeat(190) + secret } }] } }), c, emit, mask);
-  const h = { session: null, model: null, results: [], text: "", events: 0 };
-  parseHermesLine(JSON.stringify({ type: "tool_use", name: "x".repeat(50) + secret, input: "x".repeat(189) + secret }), h, emit, mask);
-  parseHermesLine(JSON.stringify({ type: "tool_result", is_error: true, output: "x".repeat(290) + secret }), h, emit, mask);
-  parseHermesLine(JSON.stringify({ type: "system", subtype: "x".repeat(30) + secret }), h, emit, mask);
   const d = { session: null, lastText: "", completed: false, failed: null, usage: null, events: 0 };
   parseCodexLine(JSON.stringify({ type: "item.completed", item: { type: "error", message: "x".repeat(290) + secret } }), d, emit, mask);
   for (const type of ["turn.failed", "error"]) parseCodexLine(JSON.stringify({ type, message: "x".repeat(490) + secret, error: { message: "x".repeat(490) + secret } }), d, emit, mask);
-  assert.equal(events.length, 7);
+  assert.equal(events.length, 4); // Hermes 전용 세 이벤트를 제외한 Claude·Codex 네 이벤트는 모두 유지한다.
   for (const text of events) {
     assert.equal(text.includes(secret.slice(0, 10)), false);
     assert.match(text, /\*\*\*/);

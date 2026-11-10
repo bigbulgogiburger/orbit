@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { makeApp } from "../../src/core/app.ts";
+import { makeApp } from "../helpers/app.ts";
 import { openDb, run } from "../../src/core/db.ts";
 import { ensureOrg } from "../../src/org/schema.ts";
 import { type Agent, canWork, createAgent, getAgent, holdAgent, leadOf, listAgents, orgChart, releaseAgent, setAgentStatus, updateAgent } from "../../src/org/agents.ts";

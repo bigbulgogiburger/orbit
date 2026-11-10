@@ -6,6 +6,7 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import { ApiError } from "../../ui/src/lib/api.ts";
+import * as brainsLib from "../../ui/src/lib/brains.ts";
 import { deployErrorText } from "../../ui/src/lib/deploy-text.ts";
 import * as format from "../../ui/src/lib/format.ts";
 import { WORK_NEXT, workNextOf } from "../../ui/src/lib/labels.ts";
@@ -87,6 +88,7 @@ function agentFields(brainList: Record<string, unknown>) {
     "@/hooks/use-api": apiOf({ "/api/brains": brainList }),
     "@/hooks/use-directory": { useDir: () => dirOf({ projects: [{ id: "p1", name: "프로젝트" }] }) },
     "@/lib/labels": { MODE: {}, ROLE: { lead: "담당" }, WORK_KIND: {}, BRAIN_KIND: {} },
+    "@/lib/brains": brainsLib,
     "@/lib/store": sessionOf("owner"),
   });
   const tree = mod.CreateBody({ kind: "agent", preset: {} });
@@ -127,6 +129,7 @@ function agentPage(canManageLook: boolean, over: Record<string, unknown> = {}) {
     "@/hooks/use-directory": { useDir: () => dirOf(), MOOD_TEXT: { idle: "대기" } },
     "@/components/mascot": { Mascot: "Mascot", paletteOf: () => ({ deep: "blue" }) },
     "@/lib/labels": { ROLE: { lead: "담당" } },
+    "@/lib/brains": brainsLib,
     "@/lib/store": sessionOf("owner"),
   });
   return mod.AgentPage({ id: "a1" });
@@ -154,6 +157,7 @@ function editorOf(a: Record<string, unknown>, list: Record<string, unknown>, sta
     "@/hooks/use-api": apiOf({ "/api/brains": list }),
     "@/hooks/use-directory": { useDir: () => dirOf(), MOOD_TEXT: {} },
     "@/lib/labels": { ROLE: {} },
+    "@/lib/brains": brainsLib,
     "@/lib/store": sessionOf("owner"),
   }, states);
   return mod.AgentBrainEditor({ agent: agent(a), reviewBrainKnown, refresh: () => {} });

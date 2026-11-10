@@ -33,7 +33,7 @@ test("ORB89: 리터럴 두 값만 받고 다른 두뇌에는 user 도 거절한�
   for (const windowsSandbox of [null, "", "elevated", "danger-full-access", "unelevated -s danger-full-access", true, 0, [], {}]) {
     assert.throws(() => parseProfile(input({ windowsSandbox })), /Windows 샌드박스/);
   }
-  for (const kind of ["claude-code", "hermes", "orbit", "fake"]) {
+  for (const kind of ["claude-code", "orbit", "fake"]) {
     for (const windowsSandbox of ["user", "unelevated"]) assert.throws(() => parseProfile(input({ kind, windowsSandbox })), /codex/);
   }
 });

@@ -175,6 +175,6 @@ test("오브 공급자 실패·잘린 답·도구 차단 미확인 두뇌는 HOL
     assert.equal(getAgent(w.app, w.agent.id).look, null);
   }
   const before = listRuns(w.app, { agentId: w.agent.id }).length;
-  for (const brain of ["hermes", "orbit"]) assert.equal((await w.o.post(`${w.base}/suggest`, { prompt: "꽃", brain })).status, 409);
+  for (const brain of ["orbit"]) assert.equal((await w.o.post(`${w.base}/suggest`, { prompt: "꽃", brain })).status, 409);
   assert.equal(listRuns(w.app, { agentId: w.agent.id }).length, before);
 });

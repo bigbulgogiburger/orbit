@@ -26,6 +26,7 @@ function fixture(write = true) {
   writeFileSync(script, `import {appendFileSync} from 'node:fs';
 const a=process.argv.slice(2);
 if(a.includes('--version')) console.log('codex-cli 0.162.1');
+else if(a.includes('login') && a.includes('status')) console.log('Logged in using ChatGPT');
 else if(a.includes('features')) console.log('apps stable false');
 else if(a.includes('mcp')) console.log('[]');
 else {

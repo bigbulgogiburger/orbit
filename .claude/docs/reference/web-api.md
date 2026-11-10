@@ -73,3 +73,12 @@ const ok = projectId === null ? person.role === "owner" : canManageProject(app, 
 
 ## 배포 API·화면 (ORB-168)
 - [deploy.md](deploy.md) 로 옮겼다 — 대상·금고·카드·조정·잠금 해제·운반 정체·시험
+
+
+## ORB-195 두뇌 API
+- GET /api/brains 는 brains 각 행에 auth {mode, env?}, keyPresent(true/false/null), builtin:false 를 더한다. unsupported:true 는 지원 종료 종류다. readOnly·reviewProfiles 는 유지한다. 금고 방식 외 keyPresent 는 null 이다.
+- GET /api/brains/kinds 는 kinds[{kind,label,authModes,keyEnv,models}] 와 vault:{ok,reason} 을 준다. orbit 의 keyEnv 는 {anthropic,openai}, 나머지는 고정 이름 또는 null. 개발 모드만 fake 가 있다. 모델 목록은 제안이고 다른 유효 이름도 받는다.
+- POST /api/brains는 생성·같은 이름 수정. DELETE /api/brains/:name은 살아 있는 에이전트 참조를 확인하고 키까지 정리한다. 키 목적지의 일곱 칸(kind·auth.mode·keyEnvOf의 고정 이름·cli·location·options.api·options.baseUrl)이 바뀌면 캡처한 ref를 선행 삭제하고 같은 프로필 UPDATE에서 key_ref를 NULL로 만든다. 경쟁 중 추가로 분리된 ref도 그 이름만 사후 정리한다. orbit의 생략 api는 anthropic, 다른 종류의 api·baseUrl은 null로 비교한다.
+- PUT /api/brains/:name/key 의 본문은 {value}; DELETE 같은 길은 키 지우기. 응답은 {present:true|false} 뿐이다. 프로필·키의 모든 변경은 전체 owner. 기존 CSRF·Origin·Host 검사 그대로다. 본문을 감사·오류·로그에 쓰지 않는다.
+- POST /api/brains/:name/probe 는 기존 결과에 login:{status:logged-in|logged-out|unknown,authMethod} 또는 keyPresent 를 더한다. 로그아웃·키 없음은 fail, 확인 불가는 warn. 개인 정보·원문·키 값은 없다.
+- CLI: brain add|edit <이름> --kind ... --auth ... [--model ...] [--env 이름,이름], brain rm <이름>, brain key set|clear <이름>. 키 값은 인자로 받지 않고 기존 트래커 숨김 입력·표준 입력 한 줄을 재사용한다.

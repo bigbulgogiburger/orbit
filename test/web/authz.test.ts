@@ -98,6 +98,21 @@ test("목표는 전체 owner·approver 가 만든다(프로젝트에 묶이지 �
   assert.equal((await b.post("/api/goals", { title: "올해 목표" })).status, 200);
 });
 
+test("ORB-195-authz: model key set/clear and profile edits require global owner; viewer and project owner receive 403", async () => {
+  const { app, o, a } = await world();
+  const viewer = addPerson(app, { name: "키 보기만", role: "viewer" }, "test");
+  const ws = await serve(app);
+  const v = client(ws, await login(app, ws, viewer.id));
+  const input = { name: "keyed", kind: "claude-code", auth: { mode: "vault-key" } };
+  assert.equal((await o.post("/api/brains", input)).status, 200);
+  for (const c of [a, v]) {
+    assert.equal((await c.post("/api/brains", input)).status, 403);
+    assert.equal((await c.put("/api/brains/keyed/key", { value: "sk-test-orb195-authz-only" })).status, 403);
+    assert.equal((await c.del("/api/brains/keyed/key")).status, 403);
+    assert.equal((await c.del("/api/brains/keyed")).status, 403);
+  }
+});
+
 test("reject: 무인 로컬 실행 허용 카드는 그 프로젝트 owner 만 내고 답한다 — approver 가 내거나 답하면 403, 무인 허용은 그대로(Codex r1)", async () => {
   const { app, a, c, b, alpha } = await world();
   assert.equal((await c.post(`/api/projects/${alpha.id}/unattended`, {})).status, 403, "프로젝트 approver 가 무인 실행 카드를 냈다");

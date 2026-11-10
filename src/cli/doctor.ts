@@ -45,7 +45,7 @@ const hostOf = (url: string | undefined): string => {
 };
 
 /** 실행 파일을 띄우는 두뇌 종류의 기본 실행 파일 — doctor 는 이것들을 실행하지 않고 찾기만 한다. 여기 없는 종류는 검진(probeBrain)이 실행 없이 끝나는 것만 둔다. */
-const CLI_OF: Readonly<Record<string, string>> = { "claude-code": "claude", codex: "codex", hermes: "hermes" };
+const CLI_OF: Readonly<Record<string, string>> = { "claude-code": "claude", codex: "codex" };
 const NO_EXEC_PROBE: ReadonlySet<string> = new Set(["orbit", "fake"]);
 const cliOf = (b: BrainProfile): string => b.cli ?? CLI_OF[b.kind] ?? b.kind;
 
@@ -103,6 +103,7 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
     ? "사용자 Codex trust 항목을 확인하지 못했다(설정 읽기 실패 또는 크기 상한 초과) — 자동 수정하지 않는다"
     : `알아본 표 기준, Orbit 시험·위임 저장소로 보이는 trusted 항목 ${paths.length}개(경로 이름으로 추정, Orbit이 만들었다는 증거는 아님). ${paths.join(" · ")} · ${trust.file}에서 사용자가 검토한다. 자동 삭제하지 않는다`);
   for (const b of listBrains(app)) {
+    if (b.unsupported) continue;
     if (b.kind === "codex" && b.windowsSandbox === "unelevated") add("두뇌", `${b.name} Windows 샌드박스`, "warn", CODEX_WEAK_ISOLATION);
     if (!NO_EXEC_PROBE.has(b.kind)) {
       // CLI 두뇌: 실행하지 않고 찾기만(허용 목록 환경 — 모델 키·토큰 없이). 버전·로그인 확인은 화면의 두뇌 검진이 그 CLI 를 실행해 한다.

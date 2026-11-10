@@ -1,7 +1,10 @@
 // 뼈대 API — 세션·지금 할 일·조직(프로젝트·사람·에이전트·목표·일감)·run·두뇌·승인 카드·git 카드·감사.
 import { listApprovals, applyApproval, blockedAnswers, canAnswerApproval, getApproval, receiveApproval } from "../../approvals/approvals.ts";
 import { requestUnattendedLocal } from "../../approvals/kinds.ts";
-import { brainRunInfo, deleteBrain, getBrain, listBrains, probeBrain, saveBrain } from "../../brains/index.ts";
+import { brainRunInfo, getBrain, listBrains, probeBrain } from "../../brains/index.ts";
+import { authOf, keyEnvOf, MODEL_SUGGESTIONS } from "../../brains/auth.ts";
+import { brainKeyPresence, clearBrainKey, deleteBrainWithSecrets, saveBrainWithSecrets, setBrainKey } from "../../brains/secrets.ts";
+import { developmentMode } from "../../core/app.ts";
 import { suggestOrbLook } from "../../brains/orb-look.ts";
 import { probeReadOnly, readOnlyStatus, withProbeSlot } from "../../brains/readonly-probe.ts";
 import { audit, listAudit } from "../../core/audit.ts";
@@ -195,9 +198,9 @@ route("GET", "/api/runs", ({ app, query }) => ({ runs: listRuns(app, { projectId
 
 // ── 두뇌 ──
 route("GET", "/api/brains", async ({ app }) => {
-  const brains = listBrains(app);
+  const brains = await Promise.all(listBrains(app).map(async (b) => ({ ...b, auth: authOf(b), keyPresent: authOf(b).mode === "vault-key" ? await brainKeyPresence(app, b.name) : null })));
   // 읽기 전용 프로필마다 마지막 확인 결과(없으면 null) — current 가 false 면 지문이 바뀌어 효력이 없다. 지문의 --version 은 이벤트 루프를 막지 않게 함께 기다린다.
-  const ro = brains.filter((b) => b.permission === "read-only");
+  const ro = brains.filter((b) => b.permission === "read-only" && !b.unsupported);
   const statuses = await Promise.all(ro.map((b) => readOnlyStatus(app, b.name)));
   // 리뷰 프로필(ORB-13)은 두뇌와 다른 이름 공간 — 고르는 칸에 필요한 이름만 준다(argv·env·경로는 주지 않음). 못 읽으면 원문 없이 표시만.
   let reviewProfiles: string[] = [];
@@ -209,14 +212,28 @@ route("GET", "/api/brains", async ({ app }) => {
   }
   return { brains, readOnly: Object.fromEntries(ro.map((b, i) => [b.name, statuses[i] ?? null])), reviewProfiles, ...(reviewProfilesError ? { reviewProfilesError } : {}) };
 });
+route("GET", "/api/brains/kinds", async ({ app }) => {
+  let usable = false;
+  try { usable = (await app.vault.status()).ok; } catch { /* 금고 원문은 반환하지 않는다 */ }
+  const kinds = (["claude-code", "codex", "orbit", ...(developmentMode(app) ? ["fake"] : [])]).map((kind) => ({ kind, label: kind === "orbit" ? "API 직접" : kind === "claude-code" ? "Claude Code" : kind === "codex" ? "Codex" : "시험용", authModes: kind === "fake" ? ["env"] : kind === "orbit" ? ["vault-key", "env"] : ["cli-login", "vault-key", "env"], keyEnv: kind === "orbit" ? { anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY" } : keyEnvOf({ kind: kind as "claude-code" | "codex" | "orbit" | "fake", options: {} }), models: MODEL_SUGGESTIONS[kind as keyof typeof MODEL_SUGGESTIONS] }));
+  return { kinds, vault: { ok: usable, reason: usable ? null : "OS 금고를 쓸 수 없어요 — 환경변수 이름 방식을 사용하세요" } };
+});
 route("POST", "/api/brains", ({ app, body, actor, person }) => {
   mustOwner(person, "두뇌 설정");
-  return saveBrain(app, body, actor);
+  return saveBrainWithSecrets(app, body, actor);
 });
-route("DELETE", "/api/brains/:name", ({ app, params, actor, person }) => {
+route("DELETE", "/api/brains/:name", async ({ app, params, actor, person }) => {
   mustOwner(person, "두뇌 설정");
-  deleteBrain(app, params.name as string, actor);
+  await deleteBrainWithSecrets(app, params.name as string, actor);
   return { ok: true };
+});
+route("PUT", "/api/brains/:name/key", async ({ app, params, body, actor, person }) => {
+  mustOwner(person, "모델 API 키");
+  return setBrainKey(app, params.name!, body.value, actor);
+});
+route("DELETE", "/api/brains/:name/key", async ({ app, params, actor, person }) => {
+  mustOwner(person, "모델 API 키");
+  return clearBrainKey(app, params.name!, actor);
 });
 route("POST", "/api/brains/:name/probe", async ({ app, params, person }) => {
   mustApprove(app, person, null);

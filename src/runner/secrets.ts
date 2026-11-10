@@ -41,16 +41,23 @@ export const isSecretName = (name: string): boolean => SECRET_NAME.test(name);
 // 비밀 모양 이름은 모델 제공자 키(ANTHROPIC_API_KEY 등)만 허락한다 — 모르는 비밀 이름은 막는다(fail-closed).
 const HOST_OR_ORBIT =
   /^(?:ORBIT|GH|GITHUB|GITLAB|GL|CI|BITBUCKET|AZURE_DEVOPS|SYSTEM_ACCESSTOKEN|NPM|NODE_AUTH|YARN|GIT|SSH|AWS|GCP|GOOGLE_APPLICATION|AZURE_CLIENT|AZURE_TENANT|DOCKER|KUBE|VAULT|JIRA|ATLASSIAN|SLACK|TELEGRAM|DISCORD|MATTERMOST)(?:_|$)/;
-/** 비밀 모양이어도 넘길 수 있는 모델 제공자 키 — 이름을 하나하나 적는다(접두사만 맞는 모르는 이름은 막는다). */
+/** 모델 인증 이름 — 하나씩 인식하고, 구독 토큰은 허락한 Claude Code 자식에만 전달한다. */
 export const MODEL_KEY_NAMES: ReadonlySet<string> = new Set([
   "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_OAUTH_TOKEN",
-  "OPENAI_API_KEY", "OPENAI_BASE_URL", "AZURE_OPENAI_API_KEY",
+  "OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL", "AZURE_OPENAI_API_KEY",
   "GEMINI_API_KEY", "GOOGLE_API_KEY", "MISTRAL_API_KEY", "DEEPSEEK_API_KEY", "OPENROUTER_API_KEY", "XAI_API_KEY",
   "GROQ_API_KEY", "TOGETHER_API_KEY", "FIREWORKS_API_KEY", "COHERE_API_KEY", "NOUS_API_KEY", "HF_TOKEN",
   "PERPLEXITY_API_KEY", "MOONSHOT_API_KEY", "DASHSCOPE_API_KEY",
 ]);
+/** 일반 관문에서는 닫고, 사용자가 이름을 적은 Claude Code 자식에만 허용한다. */
+export const SUBSCRIPTION_TOKEN_NAMES: ReadonlySet<string> = new Set(["CLAUDE_CODE_OAUTH_TOKEN"]);
+export function subscriptionTokenAllowed(name: string, receiver: { kind: string; mode: string } | { cli: string }): boolean {
+  if (!SUBSCRIPTION_TOKEN_NAMES.has(name.toUpperCase())) return false;
+  return "kind" in receiver ? receiver.kind === "claude-code" && receiver.mode === "env" : /^claude(?:\.exe|\.cmd)?$/i.test(receiver.cli.split(/[\\/]/).at(-1) ?? "");
+}
 export function forwardBlockReason(name: string): string | null {
   const n = name.toUpperCase();
+  if (SUBSCRIPTION_TOKEN_NAMES.has(n)) return "구독 로그인 토큰은 Claude Code 두뇌·리뷰 에이전트에만 넘길 수 있어요";
   if (HOST_OR_ORBIT.test(n)) return `${name}: 호스트·Orbit·클라우드·메신저 인증 변수는 어떤 자식에도 넘기지 않는다`;
   if (isSecretName(n) && !MODEL_KEY_NAMES.has(n)) return `${name}: 비밀 모양 이름은 모델 제공자 키(예: ANTHROPIC_API_KEY)만 넘길 수 있다`;
   return null;

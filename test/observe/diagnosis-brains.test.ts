@@ -13,13 +13,14 @@ import { cleanup, memApp } from "../web/helpers.ts";
 
 after(cleanup);
 const shim = fileURLToPath(new URL("./diagnosis-cli.mjs", import.meta.url));
-for (const kind of ["claude-code", "codex", "hermes", "orbit", "fake"] as const) {
+for (const kind of ["claude-code", "codex", "orbit", "fake"] as const) {
   test(`R1-1 diagnosis forces ${kind} capability limits`, async (t) => {
     const app = memApp();
     app.env = { ...childEnv(process.env), HOME: app.home,
       USERPROFILE: app.home, APPDATA: app.home, LOCALAPPDATA: app.home };
     app.env.GH_TOKEN = "reads";
     const p = saveBrain(app, { name: `diag-${kind}`, kind,
+      auth: { mode: "env" }, // 이 fixture 는 능력 차단만 검증하며 사용자 CLI 로그인 상태는 읽지 않는다.
       permission: "workspace-write", options: { allowBash: true,
         toolsets: ["terminal"], noTools: false, diagnosis: false,
         allowedTools: ["Bash"], scenario: "ok",
@@ -40,8 +41,8 @@ for (const kind of ["claude-code", "codex", "hermes", "orbit", "fake"] as const)
       } });
     try {
       // read-only/never cannot disable Codex command execution. Reject it before
-      // admission as well as at the direct runner boundary, like Hermes/Orbit.
-      if (kind === "codex" || kind === "hermes" || kind === "orbit") {
+      // admission as well as at the direct runner boundary, like Orbit.
+      if (kind === "codex" || kind === "orbit") {
         assert.throws(() => operationsBrain()!.check(app, agent.id), /도구.*끌 수 없어.*claude-code/);
         await assert.rejects(operationsBrain()!.run(app, { agentId: agent.id,
           runId: "synthetic", prompt: "untrusted log" }), /도구.*끌 수 없어.*claude-code/);

@@ -2,6 +2,7 @@ import { maskLeadingTruncatedOutput, outputMasker, maskTruncatedOutput, secretVa
 import type { StreamResult } from "./stream.ts";
 import type { BrainAdapter } from "./registry.ts";
 import type { BrainEvidence, BrainEvent } from "./types.ts";
+import { brainKey, brainSecretValues } from "./auth.ts";
 
 /** 판정용 글을 자르는 유일한 곳. 잘렸다는 사실을 글과 함께 전달한다. */
 export function cutEvidence(rawText: string, max: number): Pick<BrainEvidence, "rawText" | "truncated"> {
@@ -11,12 +12,14 @@ export function cutEvidence(rawText: string, max: number): Pick<BrainEvidence, "
 
 /** 공개 반환값의 문자열 출구. 이어 하기 키는 치환하면 다른 세션이 되므로 버린다. */
 export const publicBrainRun = (run: BrainAdapter["run"]): BrainAdapter["run"] => async (p, task, env) => {
-  const values = secretValues(env);
+  const values = brainSecretValues(env, p);
   const mask = outputMasker(values);
+  const key = brainKey(p);
+  const finalText = key === null ? (s: string): string => s : outputMasker([key]);
   let finalSeen = false;
-  const onFinalText = task.onFinalText === undefined ? undefined : (raw: string): void => { finalSeen = true; task.onFinalText?.(raw); };
+  const onFinalText = task.onFinalText === undefined ? undefined : (raw: string): void => { finalSeen = true; task.onFinalText?.(finalText(raw)); };
   const r = await run(p, { ...task, onFinalText, onEvent: task.onEvent === undefined ? undefined : (e) => task.onEvent?.({ ...e, text: mask(e.text) }) }, env);
-  if (!finalSeen) task.onFinalText?.(r.finalText);
+  if (!finalSeen) task.onFinalText?.(finalText(r.finalText));
   return { ...r, finalText: mask(r.finalText), log: mask(r.log), error: r.error === null ? null : mask(r.error),
     sessionKey: r.sessionKey !== null && mask(r.sessionKey) === r.sessionKey ? r.sessionKey : null,
     model: r.model === null ? null : mask(r.model) };

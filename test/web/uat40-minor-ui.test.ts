@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test, { after } from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
+import * as brainsLib from "../../ui/src/lib/brains.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
 import type { Agent } from "../../src/org/agents.ts";
 import { cleanup, client, login, memApp, serve } from "./helpers.ts";
@@ -41,6 +42,7 @@ function screen(file: string, name: string, props: Record<string, unknown>, data
       if (key === "@/hooks/use-api") return { useApi: (path: string) => ({ data: data[path] ?? (path === "/api/brains" ? { brains: [] } : undefined), reload: noOp }) };
       if (key === "@/lib/store") return { useStore: () => ({ person: { role: "owner" } }), sessionStore: {}, bumpChange: noOp };
       if (key === "@/lib/api") return { enc: encodeURIComponent };
+      if (key === "@/lib/brains") return brainsLib;
       if (key === "@/lib/labels") return { ROLE: {}, MODE: {}, WORK_KIND: {}, BRAIN_KIND: {} };
       if (key === "cn") return { cn: () => "" };
       if (key === "lucide-react") return new Proxy({}, { get: () => () => null });

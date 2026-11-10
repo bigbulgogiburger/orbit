@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import test, { after } from "node:test";
+import { brainKeyPresence } from "../../src/brains/secrets.ts";
+import { all } from "../../src/core/db.ts";
+import { addPerson } from "../../src/org/projects.ts";
+import { productionApp, modelFixture, FAKE_KEY } from "../brains/orb195-helpers.ts";
+import { cleanupDirs } from "../brains/helpers.ts";
+import { call, cleanup, client, login, serve, sse } from "./helpers.ts";
+
+after(async () => { await cleanup(); cleanupDirs(); });
+
+test("ORB-195-api: production kinds, auth/presence, exact key response, CSRF/Origin and all response/event/DB byte sinks", async () => {
+  const app = productionApp();
+  const owner = addPerson(app, { name: "owner" }, "test");
+  const ws = await serve(app);
+  const session = await login(app, ws, owner.id);
+  const c = client(ws, session);
+  const events = await sse(ws.port, { cookie: session.cookie });
+  try {
+    const kinds = await c.get("/api/brains/kinds");
+    assert.equal(kinds.status, 200);
+    const catalog = kinds.json as { kinds: { kind: string; authModes: string[]; keyEnv: unknown; models: string[] }[]; vault: { ok: boolean } };
+    assert.deepEqual(catalog.kinds.map((k) => k.kind), ["claude-code", "codex", "orbit"]);
+    assert.equal(catalog.vault.ok, true);
+    assert.equal(catalog.kinds[1]?.keyEnv, "CODEX_API_KEY");
+    assert.ok(catalog.kinds[0]?.models.includes("claude-fable-5-2"));
+    assert.equal((await call(ws.port, "/api/brains/kinds")).status, 401);
+    assert.deepEqual((await c.get("/api/brains")).json && ((await c.get("/api/brains")).json as { brains: unknown[] }).brains, []);
+    const cli = modelFixture("claude-code");
+    const saved = await c.post("/api/brains", { name: "api-model", kind: "claude-code", cli: cli.cli, auth: { mode: "vault-key" }, model: "outside-suggestions-is-valid" });
+    assert.equal(saved.status, 200);
+    assert.deepEqual((saved.json as { auth: unknown }).auth, { mode: "vault-key", env: "ANTHROPIC_API_KEY" });
+    const missingCsrf = await call(ws.port, "/api/brains/api-model/key", { method: "PUT", headers: { cookie: session.cookie, "content-type": "application/json" }, body: { value: FAKE_KEY } });
+    assert.equal(missingCsrf.status, 403);
+    const origin = await call(ws.port, "/api/brains/api-model/key", { method: "PUT", headers: { cookie: session.cookie, "content-type": "application/json", "x-orbit-csrf": session.csrf, origin: "http://other.invalid" }, body: { value: FAKE_KEY } });
+    assert.equal(origin.status, 403);
+    const set = await c.put("/api/brains/api-model/key", { value: FAKE_KEY });
+    assert.equal(set.status, 200);
+    assert.deepEqual(set.json, { present: true });
+    await events.waitFor((rows) => rows.some((e) => e.data.topic === "brain"));
+    const listed = await c.get("/api/brains");
+    assert.equal((listed.json as { brains: { keyPresent: unknown; builtin: boolean }[] }).brains[0]?.keyPresent, true);
+    assert.equal((listed.json as { brains: { builtin: boolean }[] }).brains[0]?.builtin, false);
+    assert.ok(Object.hasOwn(listed.json as object, "readOnly"));
+    assert.ok(Object.hasOwn(listed.json as object, "reviewProfiles"));
+    const probe = await c.post("/api/brains/api-model/probe");
+    assert.equal(probe.status, 200);
+    assert.equal((probe.json as { keyPresent: boolean }).keyPresent, true);
+    const bad = await c.put("/api/brains/api-model/key", { value: "sk-ant-oat-fixture-only" });
+    assert.equal(bad.status, 400);
+    const cleared = await c.del("/api/brains/api-model/key");
+    assert.deepEqual(cleared.json, { present: false });
+    app.vault = { ...app.vault, status: async () => { throw new Error(FAKE_KEY); } };
+    const failed = await c.put("/api/brains/api-model/key", { value: FAKE_KEY });
+    assert.equal(failed.status, 503);
+    assert.equal(await brainKeyPresence(app, "api-model"), false);
+    const errorKinds = await c.get("/api/brains/kinds");
+    assert.equal((errorKinds.json as { vault: { ok: boolean } }).vault.ok, false);
+    const publicText = JSON.stringify([kinds.json, saved.json, set.json, listed.json, probe.json, bad.json, failed.json, errorKinds.json, events.raw()]);
+    assert.ok(!publicText.includes(FAKE_KEY));
+    assert.ok(!publicText.includes("sk-ant-oat-fixture-only"));
+    for (const { name } of all<{ name: string }>(app.db, "SELECT name FROM sqlite_master WHERE type='table'")) assert.ok(!JSON.stringify(app.db.prepare(`SELECT * FROM "${name}"`).all()).includes(FAKE_KEY));
+  } finally { events.close(); await ws.close(); app.db.close(); }
+});

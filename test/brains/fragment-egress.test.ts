@@ -4,7 +4,6 @@ import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { claudeAdapter } from "../../src/brains/claude.ts";
 import { codexAdapter } from "../../src/brains/codex.ts";
-import { hermesAdapter, parseHermesLine } from "../../src/brains/hermes.ts";
 import { adapterOf, registerAdapter, runBrain, saveBrain } from "../../src/brains/index.ts";
 import { orbitAdapter } from "../../src/brains/orbit.ts";
 import { brainOutput, publicBrainRun, publicBrainProbe } from "../../src/brains/output.ts";
@@ -19,16 +18,6 @@ after(cleanupDirs);
 const taskProfile = (url: string) => profile({ kind: "orbit", permission: "read-only", envAllow: ["ANTHROPIC_API_KEY"], options: { api: "anthropic", baseUrl: url, model: "mock" } });
 const evidenceEvents = (raw: BrainEvidence[]) => raw.map((e) => ({ kind: e.kind, text: e.rawText, truncated: e.truncated, at: "" }));
 
-test("reject: ORB95 r5 B a capped quoted Hermes error cannot manufacture denial", () => {
-  const output = "'permission denied " + "q".repeat(400) + "'";
-  const raw: BrainEvidence[] = [];
-  for (const line of [{ type: "tool_use", name: "Write", input: { path: "README.md" } }, { type: "tool_result", name: "Write", is_error: true, output }]) {
-    parseHermesLine(JSON.stringify(line), { session: null, model: null, results: [], text: "", events: 0 }, () => {}, (s) => s, (e) => raw.push(e));
-  }
-  assert.equal(writeAttemptDenied([{ kind: "tool", text: "Write README.md", at: "" }, { kind: "error", text: output, at: "" }]), false);
-  assert.equal(raw.at(-1)?.truncated, true);
-  assert.equal(writeAttemptDenied(evidenceEvents(raw)), false);
-});
 
 test("reject: ORB95 r5 B truncated events never bridge two proof events", () => {
   const raw: BrainEvidence[] = [
@@ -81,15 +70,12 @@ test("reject: ORB95 r5 D shared brain exits mask partial result fields and displ
   assert.equal(JSON.stringify(await probe(profile(), env)).includes(part), false);
 });
 
-for (const adapter of [claudeAdapter, codexAdapter, hermesAdapter]) test(`reject: ORB95 r5 D ${adapter.kind} direct CLI exits mask pre-cut fields and events`, async () => {
+for (const adapter of [claudeAdapter, codexAdapter]) test(`reject: ORB95 r5 D ${adapter.kind} direct CLI exits mask pre-cut fields and events`, async () => {
   const secret = "prefix-0123456789abcdefghijklmnopqrstuvwxyz-suffix", part = secret.slice(9, 31);
   const items = adapter.kind === "claude-code" ? [
     { type: "system", subtype: "init", session_id: part, model: part },
     { type: "assistant", message: { content: [{ type: "text", text: part }] } },
     { type: "result", subtype: "success", is_error: false, result: part, session_id: part, usage: { input_tokens: 17, output_tokens: 3 } },
-  ] : adapter.kind === "hermes" ? [
-    { type: "system", subtype: "init", session_id: part, model: part }, { type: "text", text: part },
-    { type: "result", exit_code: 0, text: part, session_id: part, tokens: { input: 17, output: 3 } },
   ] : [
     { type: "thread.started", thread_id: part }, { type: "item.completed", item: { type: "agent_message", text: part } },
     { type: "turn.completed", usage: { input_tokens: 17, output_tokens: 3 } },

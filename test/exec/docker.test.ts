@@ -4,17 +4,22 @@
 //  · context: 엔진을 늘 --context 로 못 박는다(없으면 default). 설정한 context 가 원격 엔진이면 두뇌·검사 모두 HOLD(이 PC 작업공간을 붙일 수 없다).
 //  · 검진: bridge 는 "두뇌가 네트워크에 나감" 경고, 데몬 환경의 DOCKER_HOST 는 넘기지 않는다고 알림, 원격 context 는 사용 불가. ssh 검진은 원격에 실제로 닿는지 본다.
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { after } from "node:test";
 import { type BrainProfile, mustHold, runBrain } from "../../src/brains/index.ts";
-import { type App, makeApp } from "../../src/core/app.ts";
+import { type App } from "../../src/core/app.ts";
+import { makeApp } from "../helpers/app.ts";
 import { openDb } from "../../src/core/db.ts";
 import { checkWrapperFor } from "../../src/core/hooks.ts";
 import { bootstrap } from "../../src/daemon/daemon.ts";
 import { BRIDGE_WARNING, type ExecLocation, createLocation, dockerCheckWrap, doctorLocation, engineProblem, localEngine, setProjectLocation } from "../../src/exec/index.ts";
 import { addRepo } from "../../src/org/projects.ts";
 import { runCheck } from "../../src/runner/check.ts";
+import { childEnv } from "../../src/runner/secrets.ts";
+import { runArgv } from "../../src/runner/proc.ts";
+import { modelFixture } from "../brains/orb195-helpers.ts";
+import { cleanupDirs } from "../brains/helpers.ts";
 import { git } from "../../src/runner/git.ts";
 import { checkNow } from "../../src/web/gitcards.ts";
 import { cleanupAll, commit, initRepo, projectFiles, tapScript, tmp } from "../runner/helpers.ts";
@@ -24,6 +29,7 @@ const dbs: ReturnType<typeof openDb>[] = [];
 after(() => {
   for (const d of dbs.splice(0)) d.close();
   cleanupAll();
+  cleanupDirs();
 });
 
 function appWith(env: NodeJS.ProcessEnv, home = tmp("orbit-docker-home-")): App {
@@ -113,6 +119,7 @@ test("두뇌 네트워크: 기본 none·키 없음, bridge 면 두뇌만 --netwo
   const br = dockerRuns(bin).at(-1) as string[];
   assert.equal(br[br.indexOf("--network") + 1], "bridge");
   assert.ok(br.join(" ").includes("-e ANTHROPIC_API_KEY"), "허락한 모델 키 이름을 넘기지 않았다");
+  assert.equal(br.includes("CLAUDE_CODE_OAUTH_TOKEN"), true, "Claude Code의 명시적 구독 전달에 쓰는 이름은 bridge 목록에 있어야 한다");
   assert.equal(br.some((a) => a.includes(KEY)), false, "키 값이 명령줄에 들어갔다");
   assert.deepEqual((JSON.parse(readFileSync(saw, "utf8")) as { present: Record<string, boolean> }).present.ANTHROPIC_API_KEY, true);
 
@@ -130,6 +137,26 @@ test("두뇌 네트워크: 기본 none·키 없음, bridge 면 두뇌만 --netwo
   const w = await wrap({ run: "node tap.mjs", cwd: desk });
   assert.equal(w.args[w.args.indexOf("--network") + 1], "none", "검사가 네트워크에 나갔다");
   assert.equal(w.args.includes("-e"), false, "검사에 모델 키 이름을 넘겼다");
+});
+
+test("ORB-195-docker-subscription: declared Claude env reaches bridge; Codex and check containers have no token value", async () => {
+  const token = "CLAUDE_CODE_OAUTH_TOKEN"; const bin = fakeBin(["docker"]); fakeBrainOnPath(bin.dir);
+  const app = appWith(bin.env({ ...childEnv(process.env), [token]: "fixture-subscription-not-real-0123456789" }));
+  const loc = createLocation(app, { kind: "docker", name: "net", config: { image: "node:22-bookworm", brainNetwork: "bridge" } }, "test");
+  const saw = join(tmp("orbit-docker-token-"), "env.json"); bin.set({ docker: { sawEnv: saw } });
+  const seen = () => JSON.parse(readFileSync(saw, "utf8")) as { names: string[]; present: Record<string, boolean> };
+  assert.equal((await runBrain(app, brain({ location: "net", auth: { mode: "env" }, envAllow: [token] }), { prompt: "MODE=ok", cwd: brainDesk() })).outcome, "completed");
+  assert.ok(dockerRuns(bin).at(-1)?.includes(token)); assert.equal(seen().present[token], true);
+  const codex = modelFixture("codex");
+  assert.equal((await runBrain(app, brain({ kind: "codex", cli: codex.cli, location: "net", auth: { mode: "env" }, envAllow: [token] }), { prompt: "fixture", cwd: brainDesk() })).outcome, "completed");
+  assert.equal(seen().present[token], false);
+  const dir = brainDesk(); writeFileSync(join(dir, "tap.mjs"), tapScript({ pass: 1 }));
+  const env = childEnv(app.env); const wrap = dockerCheckWrap(loc as Extract<ExecLocation, { kind: "docker" }>, env, join(bin.dir, process.platform === "win32" ? "docker.exe" : "docker"));
+  const command = await wrap({ run: "node tap.mjs", cwd: dir });
+  assert.equal(command.args.includes(token), false); assert.equal(env[token], undefined);
+  const result = await runArgv(command.cli, command.args, { cwd: dir, env, timeoutSec: 30, maxBytes: 65536 });
+  assert.equal(result.exitCode, 0); assert.deepEqual(seen().names, []); assert.equal(seen().present[token], undefined);
+  await command.after?.();
 });
 
 // ── context ──

@@ -3,6 +3,7 @@ import { cpSync, existsSync } from "node:fs";
 import { applyApproval, receiveApproval } from "../../src/approvals/approvals.ts";
 import { requestUnattendedLocal } from "../../src/approvals/kinds.ts";
 import { createBudget } from "../../src/budget/budget.ts";
+import { listBrains, saveBrain } from "../../src/brains/index.ts";
 import type { App } from "../../src/core/app.ts";
 import "../../src/heartbeat/index.ts";
 import { type Agent, createAgent } from "../../src/org/agents.ts";
@@ -32,6 +33,8 @@ export function world(o: { now?: () => Date; agent?: Record<string, unknown>; fi
   const project = addRepo(app, { repoDir: dir, actor: "test" });
   const root = (project.repos[0] as Project["repos"][number]).rootCommit;
   o.reviewProfile?.(home);
+  const requested = o.agent?.brain;
+  if (typeof requested === "string" && !listBrains(app).some((b) => b.name === requested)) saveBrain(app, { name: requested, kind: "fake", permission: "workspace-write", options: { scenario: "ok" } }, "test");
   const lead = createAgent(app, { name: `lead-${++n}`, projectId: project.id, role: "lead", ...(o.agent ?? {}) }, "test");
   // 예산 미설정은 통과가 아니다(D-025, ORB-29 입장 검사) — 하트비트 시험은 "무제한" 을 명시한 전체 예산 위에서 시작한다.
   const budget = createBudget(app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");

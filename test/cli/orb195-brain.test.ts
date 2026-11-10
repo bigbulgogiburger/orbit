@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+import { main } from "../../src/cli/main.ts";
+import { brainKeyCommand } from "../../src/cli/org.ts";
+import { saveBrain } from "../../src/brains/index.ts";
+import { cleanupDirs, tmpDir } from "../brains/helpers.ts";
+import { FAKE_KEY, productionApp } from "../brains/orb195-helpers.ts";
+
+after(cleanupDirs);
+function terminal(home: string) {
+  const out: string[] = [], err: string[] = [];
+  const io = { out: (s: string) => out.push(s), err: (s: string) => err.push(s), cwd: home, env: { ...process.env, ORBIT_HOME: home, ORBIT_DEV: "" } };
+  const invoke = async (...args: string[]) => {
+    out.length = 0; err.length = 0;
+    const code = await main(args, io);
+    return { code, out: out.join(""), err: err.join("") };
+  };
+  return { io, out, err, invoke };
+}
+
+test("ORB-195-cli: add/edit/list/rm and auth fields; no fixed builtin or fake in production", async () => {
+  const term = terminal(tmpDir("orbit-195-cli-"));
+  assert.equal((await term.invoke("project", "list", "--auth", "vault-key")).code, 64, "brain flags must not widen other CLI commands");
+  assert.deepEqual(JSON.parse((await term.invoke("brain", "list", "--json")).out).brains, []);
+  const add = await term.invoke("brain", "add", "custom", "--kind", "claude-code", "--auth", "vault-key", "--model", "custom-model", "--json");
+  assert.equal(add.code, 0);
+  assert.equal(JSON.parse(add.out).brain.auth.mode, "vault-key");
+  assert.match((await term.invoke("brain", "list")).out, /vault-key.*키 없음/);
+  const edit = await term.invoke("brain", "edit", "custom", "--auth", "cli-login", "--label", "edited", "--json");
+  assert.equal(edit.code, 0);
+  assert.equal(JSON.parse(edit.out).brain.label, "edited");
+  assert.equal((await term.invoke("brain", "add", "custom", "--kind", "codex")).code, 1);
+  assert.equal((await term.invoke("brain", "add", "dummy", "--kind", "fake")).code, 2);
+  assert.equal((await term.invoke("brain", "rm", "custom")).code, 0);
+  assert.deepEqual(JSON.parse((await term.invoke("brain", "list", "--json")).out).brains, []);
+});
+
+test("ORB-195-cli-key: injected hidden input only; argument misuse never reflects the value", async () => {
+  const term = terminal(tmpDir("orbit-195-cli-key-"));
+  const misuse = await term.invoke("brain", "key", "set", "model", FAKE_KEY);
+  assert.equal(misuse.code, 64);
+  assert.ok(!misuse.err.includes(FAKE_KEY));
+  const app = productionApp();
+  saveBrain(app, { name: "model", kind: "claude-code", auth: { mode: "vault-key" } }, "test");
+  try {
+    assert.equal(await brainKeyCommand(app, "set", "model", term.io, async () => FAKE_KEY), 0);
+    assert.match(term.out.join(""), /키: 있음/);
+    assert.equal(await brainKeyCommand(app, "clear", "model", term.io), 0);
+    assert.match(term.out.join(""), /키: 없음/);
+    assert.ok(!JSON.stringify([term.out, term.err]).includes(FAKE_KEY));
+  } finally { app.db.close(); }
+});

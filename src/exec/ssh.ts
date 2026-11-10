@@ -2,7 +2,7 @@
 // 그래서 두뇌 프로필의 location 이 ssh 장소면 위임(delegate)이 따로 알 것 없이 이 길로 간다(#41).
 //  ① 준비(start): 작업 폴더가 커밋(base) 위의 깨끗한 git 작업 폴더인지, 원격 저장소(<remoteRoot>)에 같은 base 가 있는지(`git cat-file -t`) 보고
 //     run 전용 원격 worktree(<remoteRoot>/.orbit-wt/<이름>, base 에서 detach)를 만든다(원격 저장소 훅은 끈다)
-//  ② 지시 파일(stage): 두뇌가 명령줄로 받는 이 PC 파일(hermes 의 --query-file)을 ssh stdin 으로 원격 임시 파일에 쓴다
+//  ② 지시 파일(stage): 두뇌가 명령줄로 받는 이 PC 파일(파일 입력 CLI 의 --query-file)을 ssh stdin 으로 원격 임시 파일에 쓴다
 //     (이 run 만의 새 0700 폴더 `mkdir -m 700` 안에 `dd of=<경로>` — 셸 없이, 원격 umask 와 무관하게 다른 사용자가 못 읽게)
 //  ③ 두뇌: 명령을 `ssh … -- env -C <원격 worktree> <cli> …` 로 감싼다(wrap.ts)
 //  ④ 끝(finish): 두뇌가 완료면 원격에서 `git add -A` 뒤 `git diff --cached --binary <base>` 를 바이트 그대로 받아 작업 폴더에 `git apply --index` 로 옮긴다.

@@ -13,7 +13,7 @@
 |------|------|--------|--------|
 | `runner/` | 47 | 검사·AI 리뷰·결정 카드·git·비동기 git(#55) | `helpers.ts`(`initRepo`·`commit`·`cardScenario`), `fake-agent*.mjs` |
 | `web/` | 28 | 서버 보안·권한(`authz.test.ts`)·API·화면 소스·`ui-bundle`(빌드 도장) | `helpers.ts` |
-| `brains/` | 21 | 어댑터·격리 인자·env·스트림 가림·작업 개체·읽기 전용 확인 | `helpers.ts`, `fake-brain-cli.mjs`·`fake-hermes-cli.mjs` |
+| `brains/` | 21 | 어댑터·격리 인자·env·스트림 가림·작업 개체·읽기 전용 확인 | `helpers.ts`, `fake-brain-cli.mjs` |
 | `tracker/` | 12 | GitHub·GitLab·Jira·바깥 변경 | `helpers.ts`, `fake-gh.mjs` |
 | `heartbeat/` | 9 | 틱·재시도·감시·루틴 | `helpers.ts` |
 | `skills/` | 9 | 꾸러미 규격·카드·주입·만들기 대화·채점 근거·화면 소스 | — |

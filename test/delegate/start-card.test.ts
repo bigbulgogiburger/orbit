@@ -64,6 +64,21 @@ test("autoStart 끔: 일꾼은 카드만 낸다(outcome proposed) — 스냅샷 
   assert.equal(getWork(w.app, w.work.id).status, "todo");
 });
 
+test("ORB-195-start-card: a missing persisted brain makes the pending card stale and cannot enqueue execution", async () => {
+  const w = world();
+  okBrain(w);
+  await pick(w);
+  const card = startCards(w)[0]!;
+  assert.ok(card);
+  answer(w, card);
+  // 외부 손상/옛 DB 를 재현한다. 정상 삭제는 살아 있는 에이전트 참조로 거절된다.
+  w.app.db.prepare("DELETE FROM brains WHERE name = ?").run("fake-ok");
+  assert.throws(() => applyApproval(w.app, card.id, `person:${w.owner.id}`), (e: unknown) => e instanceof OrbitError && e.code === "CONFLICT");
+  assert.equal(getApproval(w.app, card.id).status, "expired");
+  assert.match(getApproval(w.app, card.id).expiredReason ?? "", /두뇌/);
+  assert.equal(listQueue(w.app).length, 0);
+});
+
 test("reject: 접수만 된 카드로는 시작하지 않는다 → 적용하면 대기열 한 줄 → 틱이 trigger human·스냅샷 base 로 한 번만 시작", async () => {
   const w = world();
   okBrain(w);

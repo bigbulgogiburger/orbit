@@ -4,7 +4,6 @@ import { join } from "node:path";
 import test, { after } from "node:test";
 import { claudeAdapter } from "../../src/brains/claude.ts";
 import { codexAdapter } from "../../src/brains/codex.ts";
-import { hermesAdapter } from "../../src/brains/hermes.ts";
 import { orbitAdapter } from "../../src/brains/orbit.ts";
 import { publicBrainRun } from "../../src/brains/output.ts";
 import { emptyRun } from "../../src/brains/types.ts";
@@ -17,7 +16,7 @@ const answer = `---json\n{"name":"r6-final","description":"normal"}\n---\n${secr
 const env = { ...process.env, ORBIT_TEST_TOKEN: secret };
 const jsonl = (...v: unknown[]) => v.map((x) => JSON.stringify(x)).join("\n") + "\n";
 
-for (const adapter of [claudeAdapter, codexAdapter, hermesAdapter]) test(`reject: ORB95 r6 raw final ${adapter.kind} validates before redaction without a public raw field`, async () => {
+for (const adapter of [claudeAdapter, codexAdapter]) test(`reject: ORB95 r6 raw final ${adapter.kind} validates before redaction without a public raw field`, async () => {
   const cwd = tmpDir();
   const output = adapter.kind === "claude-code"
     ? jsonl({ type: "result", subtype: "success", is_error: false, result: answer })
