@@ -7,17 +7,19 @@ import { localPerson } from "../daemon/client.ts";
 import { openApp } from "../daemon/daemon.ts";
 import { type GateResult, mergeGate } from "../merge/gate.ts";
 import { mergeNow, recordHumanReview, resolveFinding } from "../merge/merge.ts";
+import { PUSH_HOOKS_NOTE, previewPush, pushNow } from "../merge/push.ts";
 import { projectOfRepo, syncProjects } from "../org/projects.ts";
 import { readContext } from "../runner/context.ts";
 import { EXIT, type Io, UsageError, humanAtTerminal, oneLine, parseArgs, short, str } from "./common.ts";
 import { registerCommand } from "./registry.ts";
 
-const SUBS = ["gate", "run", "review", "resolve"] as const;
+const SUBS = ["gate", "run", "review", "resolve", "push"] as const;
 
 export const MERGE_USAGE = `  orbit merge gate [--repo 경로] [--head rev] [--base rev] [--target 가지] [--agent 이름] [--json]   머지 게이트 판정(0 통과 · 1 보류)
   orbit merge run --gate <판정 해시> [--repo …] [--head …] [--base …] [--target …] [--by 이름]       병합 — 터미널에서 사람이 직접(gate 가 보인 해시를 다시)
   orbit merge review approve|reject --gate <판정 해시> --scope <확인한 범위> [--repo …] [--by 이름]   사람 검토 기록
-  orbit merge resolve <리뷰 id> <지적 id> fixed|accepted --reason <이유> [--repo …] [--by 이름]       AI 지적을 고쳤음·수용으로 처리`;
+  orbit merge resolve <리뷰 id> <지적 id> fixed|accepted --reason <이유> [--repo …] [--by 이름]       AI 지적을 고쳤음·수용으로 처리
+  orbit merge push [--view <미리 보기 지문>] [--repo …] [--by 이름]                                  병합 결과를 원격으로 push — 없으면 미리 보기, 있으면 터미널에서 사람이 직접 push`;
 
 function render(g: GateResult): string {
   const lines = [
@@ -41,7 +43,7 @@ export async function mergeMain(sub: string | undefined, rest: readonly string[]
   if (sub === undefined || !(SUBS as readonly string[]).includes(sub)) throw new UsageError(`모르는 명령: merge ${sub ?? ""}`.trim());
   const common = ["repo", "head", "base", "target", "agent", "by"];
   const p = parseArgs(rest, {
-    values: sub === "run" ? [...common, "gate"] : sub === "review" ? [...common, "gate", "scope"] : sub === "resolve" ? ["repo", "by", "reason"] : common,
+    values: sub === "run" ? [...common, "gate"] : sub === "review" ? [...common, "gate", "scope"] : sub === "resolve" ? ["repo", "by", "reason"] : sub === "push" ? ["repo", "by", "view"] : common,
     bools: ["json"],
     maxPos: sub === "review" ? 1 : sub === "resolve" ? 3 : 0,
   });
@@ -84,6 +86,25 @@ export async function mergeMain(sub: string | undefined, rest: readonly string[]
         if (!via.interactive) return refuse("거절됨(NOT_INTERACTIVE): 사람 검토 기록은 사람이 터미널에서 직접 남겨야 합니다");
         const h = (await recordHumanReview(app, { ...range, person: who(), seenGateHash: str(p.flags.gate), verdict: p.pos[0], checkedScope: str(p.flags.scope), via }));
         show(h, `사람 검토를 남겼다: ${h.id} [${h.verdict}] tree ${short(h.subject.tree)}`);
+        return EXIT.ok;
+      }
+      case "push": {
+        // 미리 보기도 원격을 읽으므로 사람이 터미널에서 칠 때만. push 는 미리 보기가 보인 지문(--view)을 다시 줘야 한다.
+        if (!via.interactive) return refuse("거절됨(NOT_INTERACTIVE): 원격 push 는 사람이 터미널에서 직접 해야 합니다(파이프·에이전트·자동 실행은 받지 않습니다)");
+        const view = str(p.flags.view);
+        if (view === undefined) {
+          const v = (await previewPush(app, { projectId: project.id, path: read.ctx.top, person: who(), via }));
+          const text = v.state === "refused"
+            ? `[거절] ${v.code}: ${oneLine(v.reason ?? "", 300)}`
+            : `[${v.state === "ready" ? "올릴 수 있음" : "이미 올라가 있음"}] ${v.localBranch === null ? "" : `${v.localBranch.slice(11)} `}commit ${short(v.sha ?? "")} → 원격 ${v.remote} (${v.url}) ${v.branch}
+  ${PUSH_HOOKS_NOTE}
+  미리 보기 지문: ${v.viewHash}
+  올리려면: orbit merge push --view ${v.viewHash}`;
+          show(v, text);
+          return v.state === "ready" ? EXIT.ok : EXIT.notPass;
+        }
+        const r = (await pushNow(app, { projectId: project.id, path: read.ctx.top, person: who(), via, viewHash: view }));
+        show(r, r.state === "pushed" ? `올렸다: commit ${short(r.sha)} → ${r.remote} ${r.branch}` : `이미 올라가 있다: ${r.remote} ${r.branch} = ${short(r.sha)}`);
         return EXIT.ok;
       }
       case "resolve": {

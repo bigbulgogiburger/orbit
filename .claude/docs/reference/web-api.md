@@ -4,7 +4,7 @@
 > 갱신 트리거: 서버 보안 검사·세션·CSRF 규칙이 바뀔 때, 권한 함수(`mustApprove`·`mustManage`·`mustOwner`)의 기준이 바뀔 때, API 파일·화면 페이지가 늘 때, 화면 빌드 도장 방식이 바뀔 때
 
 ## 개요
-- 스캔 경로: `src/web/*.ts`, `src/web/api/*.ts`(12개, 라우트 147개), `src/org/projects.ts`(`canApprove`·`canManageProject`), `ui/src/{app,main}.tsx`·`lib/api.ts`·`pages/*.tsx`(21개)·`components/*.tsx`, `ui/package.json`, `test/web/`(28개)
+- 스캔 경로: `src/web/*.ts`, `src/web/api/*.ts`(12개, 라우트 149개), `src/org/projects.ts`(`canApprove`·`canManageProject`), `ui/src/{app,main}.tsx`·`lib/api.ts`·`pages/*.tsx`(21개)·`components/*.tsx`, `ui/package.json`, `test/web/`(28개)
 - `orbit up` 데몬이 127.0.0.1 에만 웹을 띄운다. 정적 화면(`web/`)은 데이터가 없어 세션 없이, 데이터는 전부 `/api` 로 세션을 거친다
 - 로그인: 터미널에만 나오는 한 번 쓰는 링크(`mintLoginToken` ttl 600초, DB 에는 해시만) → 메모리 세션(`Sessions`)
 
@@ -46,7 +46,7 @@ const ok = projectId === null ? person.role === "owner" : canManageProject(app, 
 - 답한 사람은 **세션의 사람**(`c.person`) — 요청 본문의 이름을 믿지 않는다. 메신저 같은 신원 미확인 경로는 "보류"만(`receiveApproval`)
 
 ### API 파일 (라우트 수)
-`core.ts` 48(조직·프로젝트·두뇌·승인·저장소·git 카드) · `sism.ts` 20 · `tracker.ts` 19 · `observe.ts` 15 · `skills.ts` 10(+만들기 동작 8개 루프) · `heartbeat.ts` 7 · `budget.ts` 6 · `exec.ts` 5 · `memory.ts` 5 · `delegate.ts` 4 · `gateway.ts` 4 · `merge.ts` 4
+`core.ts` 48(조직·프로젝트·두뇌·승인·저장소·git 카드) · `sism.ts` 20 · `tracker.ts` 19 · `observe.ts` 15 · `skills.ts` 10(+만들기 동작 8개 루프) · `heartbeat.ts` 7 · `budget.ts` 6 · `exec.ts` 5 · `memory.ts` 5 · `delegate.ts` 4 · `gateway.ts` 4 · `merge.ts` 6
 - 등록: 모듈이 `route(method, pattern, handler)` 를 import 시점에 부르고 `src/web/routes.ts` 에 import 한 줄. 고정 길(`/api/skills/drafts`)은 `:id` 보다 먼저 등록
 
 ### 무거운 읽기는 일꾼 스레드로 (`offload.ts`)
@@ -74,6 +74,10 @@ const ok = projectId === null ? person.role === "owner" : canManageProject(app, 
 ## 배포 API·화면 (ORB-168)
 - [deploy.md](deploy.md) 로 옮겼다 — 대상·금고·카드·조정·잠금 해제·운반 정체·시험
 
+
+## ORB-199 원격 push API
+- `GET /api/projects/:id/repos/:root/push` 미리 보기 `{ok,state:"ready"|"up-to-date"|"refused",code,reason,remote,url(자격 정보 지움),branch,localBranch,sha,remoteOid,viewHash}` — 원격을 읽으므로(ls-remote) 병합 버튼과 같은 `mustBeHuman`(viewer 아님 + `canApprove`)
+- `POST` 같은 길 `{viewHash}` 만 읽는다(원격·브랜치·force 등 다른 칸은 무시). CSRF·Origin·Host 는 서버 공통. 거절은 409(`REMOTE_AHEAD`·`BRANCH_MOVED`·`VIEW_CHANGED`·`PUSH_IN_PROGRESS`·보류 코드)·503(원격 못 읽음·인증 실패). ESTOP 은 사람 병합처럼 막지 않는다. `merge.ts` 라우트 6개
 
 ## ORB-195 두뇌 API
 - GET /api/brains 는 brains 각 행에 auth {mode, env?}, keyPresent(true/false/null), builtin:false 를 더한다. unsupported:true 는 지원 종료 종류다. readOnly·reviewProfiles 는 유지한다. 금고 방식 외 keyPresent 는 null 이다.
