@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { DirectoryProvider } from "@/hooks/use-directory";
 import { useRoute, type RouteMatch } from "@/hooks/use-route";
 import { repoRangeOf } from "@/lib/decision";
+import { runFocusOf } from "@/lib/route";
 import { HomePage } from "@/pages/home";
 import { ApprovalPage, ApprovalsPage } from "@/pages/approvals";
 import { ProjectPage, ProjectsPage } from "@/pages/projects";
@@ -95,7 +96,7 @@ function pageOf(r: RouteMatch): ReactNode {
     case "agent":
       return <AgentPage id={p.id!} />;
     case "runs":
-      return <RunsPage />;
+      return <RunsPage focus={runFocusOf(r.query)} />;
     case "heartbeat":
       return <HeartbeatPage />;
     case "brains":

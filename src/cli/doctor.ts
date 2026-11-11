@@ -20,6 +20,8 @@ import { loadAgents, usesUnelevatedSandbox } from "../runner/agents.ts";
 import { childEnv } from "../runner/secrets.ts";
 import { runArgv } from "../runner/proc.ts";
 import { cliStatusOf, listSources } from "../observe/store.ts";
+import { listProjects } from "../org/projects.ts";
+import { readConfig } from "../runner/repos.ts";
 import { listTrackers } from "../tracker/tracker.ts";
 import { targets as deployTargets } from "../deploy/store.ts";
 import { presence as deployPresence } from "../deploy/credentials.ts";
@@ -162,6 +164,20 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
     const to = t.kind === "github" ? t.auth === "token" ? "api.github.com" : "gh CLI 가 설정한 GitHub 호스트" : hostOf(t.config.baseUrl);
     add("트래커", t.display, "info", `${t.kind} → ${to} · ${t.intervalMin}분마다${t.tokenEnv === null ? "" : ` · 토큰 ${t.tokenEnv} ${t.tokenPresent ? "있음" : "없음"}`}${t.emailEnv === null ? "" : ` · 이메일 ${t.emailEnv} ${t.emailPresent ? "있음" : "없음"}`}`);
     egress.push({ what: `트래커 ${t.display}(${t.kind})`, to, when: t.kind === "jira" ? `인증·서버 정보 확인 또는 일감을 가져올 때(${t.intervalMin}분마다, 읽기만)` : `일감을 가져올 때(${t.intervalMin}분마다)·댓글을 남길 때` });
+  }
+
+  // ── 병합 결과 올리기(ORB-199) — 승인된 저장소가 있으면 통틀어 한 줄. 여기서 git 을 띄우지 않고 원격 주소도 읽지 않는다(주소에 자격 정보가 들어 있을 수 있다).
+  // 승인 저장소는 설정 파일(`orbit repo add`·`repo list` 와 같은 readConfig — 프로젝트로 옮기기 전에도 있다) 또는 프로젝트의 저장소. 읽기만 한다(syncProjects 안 부름).
+  // 읽지 못하면 모르는 것이라 줄을 낸다(빠뜨리지 않는 쪽).
+  const anyRepo = (read: () => boolean): boolean => {
+    try {
+      return read();
+    } catch {
+      return true;
+    }
+  };
+  if (anyRepo(() => readConfig(home).repos.length > 0) || anyRepo(() => listProjects(app, { includeArchived: true }).some((p) => p.repos.length > 0))) {
+    egress.push({ what: "git push(병합 결과 올리기)", to: "각 저장소에 git 으로 정해 둔 원격", when: "사람이 병합 뒤 push 를 누를 때만 — 미리 보기 때 원격 브랜치 끝을 읽고(ls-remote), 확인하면 그 commit 을 올린다. 강제·삭제·태그 없음" });
   }
 
   const sources = listSources(app);

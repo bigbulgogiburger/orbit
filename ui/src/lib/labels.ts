@@ -89,6 +89,7 @@ export const APPROVAL_KIND: Record<string, string> = {
   "observe-template": "관측 명령 틀 고정",
   "time-confirm": "공수 확정",
   "skill-activate": "스킬 켜기",
+  "brain-permission": "권한 넓히기",
 };
 export const approvalKindText = (kind: string): string => APPROVAL_KIND[kind] ?? "다른 종류 카드";
 /** 권한이 없어 막힌 단추의 이유. 서버 403 은 그대로다 — 이것은 보이는 모양일 뿐이다. */

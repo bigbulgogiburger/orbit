@@ -1,0 +1,110 @@
+// 되묻기 대화 창(ORB-197) — 목적과 무관하다(#198 일감 대화도 같은 창을 쓴다). 대화 줄·질문 보기·입력·[지금 초안 만들기]만 그린다.
+// 글은 모두 Prose(글자 그대로)로 — HTML 로 넣지 않는다. 질문 수·상한·빈 칸은 서버 값을 그대로 보인다.
+import { useState } from "react";
+import { Loader2, Send, Sparkles } from "lucide-react";
+import { cn } from "cn";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Notice, Prose } from "@/components/common";
+import { type ClarifySession, missingText, openQuestionIndex, progressText, turnsText } from "@/lib/clarify";
+import { toast } from "@/lib/store";
+
+export function ClarifyChat({
+  session,
+  onSend,
+  onDraftNow,
+  draftLabel = "지금 초안 만들기",
+  readOnly = false,
+}: {
+  session: ClarifySession;
+  onSend: (text: string) => Promise<void>;
+  onDraftNow?: () => Promise<void>;
+  draftLabel?: string;
+  /** 읽기만(권한 없음·지난 대화) — 입력·보기 버튼을 그리지 않는다. */
+  readOnly?: boolean;
+}) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const open = session.status === "open" && !readOnly;
+  const waiting = busy || session.busy !== null;
+  const act = async (f: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await f();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), "bad");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const send = (t: string) => act(async () => {
+    await onSend(t);
+    setText("");
+  });
+  const last = session.chat.at(-1);
+  // 보기는 아직 답하지 않은 가장 최근 질문에 — 5번마다 붙는 요약 줄이 뒤에 있어도(R1).
+  const pending = readOnly ? -1 : openQuestionIndex(session);
+  return (
+    <div className="flex flex-col gap-3" data-testid="clarify-chat">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+        <span className="tnum font-medium" data-testid="clarify-progress">
+          {progressText(session)}
+          {turnsText(session) !== null && <span className="ml-2 font-normal">· {turnsText(session)}</span>}
+        </span>
+        {open && session.missing.length > 0 && <span>아직 정할 것: {missingText(session)}</span>}
+      </div>
+      <ol className="flex max-h-[45dvh] flex-col gap-2 overflow-y-auto rounded-2xl bg-muted/40 p-3" aria-live="polite">
+        {session.chat.map((c, i) => (
+          <li key={i} className={cn("max-w-[92%] rounded-2xl px-3 py-2 text-sm", c.role === "human" ? "self-end bg-primary text-primary-foreground" : c.summary ? "self-stretch border bg-background" : "self-start bg-background", c.held && "border border-warn")}>
+            {c.summary && <p className="mb-1 text-xs font-medium text-muted-foreground">지금까지 정한 내용</p>}
+            {c.fallback && <p className="mb-1 text-xs text-muted-foreground">Orbit 이 대신 묻는 질문</p>}
+            <Prose text={c.summary ? c.text.split("\n").slice(1).join("\n") : c.text} className="text-sm" />
+            {c.question && i === pending && (
+              <div className="mt-2 flex flex-col gap-1.5">
+                {c.question.options.map((o, k) => (
+                  <Button key={k} type="button" size="sm" variant={k === c.question!.recommended ? "default" : "outline"} className="h-auto justify-start whitespace-normal rounded-xl py-1.5 text-left" disabled={waiting} onClick={() => send(o.label)}>
+                    <span className="min-w-0">
+                      <span className="font-medium">{o.label}</span>
+                      {k === c.question!.recommended && <span className="ml-1.5 text-xs opacity-80">(권장)</span>}
+                      <span className="block text-xs opacity-80">{o.description}</span>
+                    </span>
+                  </Button>
+                ))}
+              </div>
+            )}
+          </li>
+        ))}
+        {waiting && (
+          <li className="self-start rounded-2xl bg-background px-3 py-2 text-sm text-muted-foreground">
+            <Loader2 className="mr-1.5 inline size-4 animate-spin" aria-hidden="true" />
+            답을 기다리는 중이에요…
+          </li>
+        )}
+      </ol>
+      {last?.held && <Notice tone="warn">{last.text}</Notice>}
+      {open && (
+        <form
+          className="flex flex-col gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (text.trim() !== "") void send(text);
+          }}
+        >
+          <Textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="답을 적어 주세요(비밀번호·토큰은 적지 마세요)" disabled={waiting} aria-label="답" />
+          <div className="flex flex-wrap justify-end gap-2">
+            {onDraftNow && (
+              <Button type="button" variant="outline" size="sm" className="rounded-full" disabled={waiting} onClick={() => act(onDraftNow)}>
+                <Sparkles aria-hidden="true" />
+                {draftLabel}
+              </Button>
+            )}
+            <Button type="submit" size="sm" className="rounded-full" disabled={waiting || text.trim() === ""}>
+              <Send aria-hidden="true" />
+              보내기
+            </Button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}

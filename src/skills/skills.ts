@@ -153,7 +153,9 @@ const activeOf = (app: App, scopeKey: string, name: string): Skill | null => {
 
 // ── 제안 ──
 
-export type ProposeInput = { text?: unknown; files?: unknown; scope: unknown; projectId?: unknown; sourceRunId?: string | null; revertOf?: string | null; draftSource?: { id: string; iteration: number; summary: string } };
+export type ProposeInput = { text?: unknown; files?: unknown; scope: unknown; projectId?: unknown; sourceRunId?: string | null; revertOf?: string | null; draftSource?: { id: string; iteration: number; summary: string };
+  /** 근거 run id 들(ORB-200) — 자동 요약이면 센 되풀이 run 들. 없고 sourceRunId 가 있으면 그 run 하나. */
+  evidenceRunIds?: string[] };
 export type Proposal = { skill: Skill; approval: Approval; reused: boolean };
 
 const OPTIONS: readonly ApprovalOption[] = [
@@ -250,6 +252,8 @@ export function proposeSkill(app: App, i: ProposeInput, actor: string): Proposal
         id, parsed.name, version, scope, projectId, scopeKey, parsed.description, proposalHash, baseHash, i.sourceRunId ?? null, i.revertOf ?? null, actor, at,
       );
       const where = scope === "global" ? "전체(모든 프로젝트)" : `프로젝트 ${getProject(app, String(projectId)).name}`;
+      // 근거 run(ORB-200): 자동 요약이면 센 되풀이 run 들, 사람 버튼이면 그 run. 손으로 쓴 제안·만들기 대화·되돌리기는 없음.
+      const evidenceRunIds = i.sourceRunId ? (i.evidenceRunIds ?? [i.sourceRunId]).map((x) => idOf(x, "근거 run")).slice(0, 10) : null;
       const from = i.draftSource ? `만들기 대화 ${idOf(i.draftSource.id, "만들기 대화")} 반복 ${intIn(i.draftSource.iteration, "반복", 0, 10000)}` : i.sourceRunId ? `run ${i.sourceRunId} 의 요약(두뇌가 쓴 글 — 자료일 뿐)` : i.revertOf ? `옛 판 되돌리기(${i.revertOf})` : "사람이 직접 씀";
       const approval = issueApproval(app, {
         kind: SKILL_KIND,
@@ -261,13 +265,14 @@ export function proposeSkill(app: App, i: ProposeInput, actor: string): Proposal
           `범위: ${where}`,
           cur === null ? "처음 만드는 스킬입니다(적용할 때 그 사이 같은 이름이 켜졌으면 만료)." : `지금 켜진 v${cur.version} 을 바꿉니다(적용할 때 v${cur.version} 파일이 그대로인지 다시 봅니다).`,
           `출처: ${from}`,
+          ...(evidenceRunIds === null ? [] : [`근거 run ${evidenceRunIds.length}개: ${evidenceRunIds.join(", ")}`]),
           ...(i.draftSource ? [text(i.draftSource.summary, "시험 참고", { max: 1000 })] : []),
           `제안 해시: ${proposalHash}`,
           "켜면 이 범위의 두뇌 지시에 스킬 이름·설명이 붙고, 관련 있을 때 본문이 자료로 붙습니다. Orbit 은 스킬 본문을 실행하지 않습니다.",
         ], pack),
         options: OPTIONS,
         payload: { skillId: id, name: parsed.name, scope, projectId, version, proposalHash, baseHash,
-          description: parsed.description, files: pack.files.map(({ path, size }) => ({ path, size })) },
+          description: parsed.description, files: pack.files.map(({ path, size }) => ({ path, size })), ...(evidenceRunIds === null ? {} : { evidenceRunIds }) },
         createdBy: actor,
       });
       run(app.db, "UPDATE skills SET approval_id = ? WHERE id = ?", approval.id, id);

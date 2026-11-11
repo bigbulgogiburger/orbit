@@ -18,6 +18,11 @@ export type AdmissionRequest = {
   stage?: "start" | "check";
   /** 적용된 착수 카드(delegate-start)로 시작한 위임인가 — delegate.ts 가 approvalId 유무로 채운다. */
   startCard?: boolean;
+  /**
+   * 되묻기 대화의 턴(ORB-197) — src/clarify 엔진이 자기 표의 charged_run 을 같은 tx 에서 읽어 채운다(요청 본문 값이 아니다).
+   * 예산은 그 run 을 원장에서 다시 확인했을 때만 실행 횟수 "+1" 을 뺀다(ledger.conversationContinues). 다른 검사는 그대로.
+   */
+  clarify?: { id: string; chargedRun: string | null };
 };
 export type Admission = { ok: true } | { ok: false; code: string; reason: string };
 type AdmissionCheck = (app: App, r: AdmissionRequest) => Admission;

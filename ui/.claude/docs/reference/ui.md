@@ -60,6 +60,29 @@ if (mutating) { headers["Content-Type"] = "application/json"; headers["X-Orbit-C
 - `lib/brains.ts` 가 `/api/brains`·`/api/brains/kinds`·연결 확인 응답을 읽고 표시를 정하는 유일한 곳이다. 모르는 값은 확인 불가·고를 수 없음으로 읽는다. 만들기·고치기는 `components/brain-dialog.tsx`
 - 두뇌 이름(`claude-review` 등)을 기본값·비교에 쓰지 않는다. 내장 목록이 없으니 `pickableBrains`(옛 종류 제외)·`canBlockTools`(틀 제안·오브 꾸미기 조건)·`pickBrain`(없으면 고를 수 없음)을 쓴다
 
+### 첫 세팅 (ORB-196)
+- 에이전트가 하나도 없을 때(은퇴 포함 0명, `showFirstSetup`) 홈에 `components/first-setup.tsx` 카드가 뜬다 — ① 두뇌 연결 ② 예산 ③ 첫 프로젝트·저장소 ④ 첫 에이전트. 서버·브라우저에 "끝냈다" 표시를 두지 않고 지금 데이터로 계산한다(`lib/setup.ts`, 못 읽으면 "확인 필요" — 됨 아님)
+- 감지(`/api/brains/detect`)는 열릴 때 한 번과 "다시 찾기"만(SSE 다시 읽기 안 함), 연결 확인(probe)은 사람이 누를 때·"이걸로 연결" 직후만. 예산 칸의 30 은 채워 둘 뿐 "정하기"를 눌러야 정책이 생긴다. 저장소 붙이기는 `openCreate("repo", {stay:"1"})` 로 홈에 머문다. 전체 owner 가 아니면 상태와 이유만
+- 예산 미설정 보류(`isBudgetUnset`)는 일감 실행 줄·맡기기 직후에 이유와 "지금 정하기"(`#/budget`)
+
+### 에이전트 만들기 대화 (ORB-197)
+- 만들기 창의 에이전트는 [설명해서 만들기]·[양식으로 직접] 두 길(`create-dialogs.tsx` `AgentCreate`). 설명해서 만들기(`components/agent-builder.tsx`)는 되묻기 두뇌(`lib/clarify.ts` `clarifyBrains` — 도구를 끌 수 있는 종류만, 칸 글은 종류·로그인·모델)와 프로젝트를 고르고 `/api/clarify` 만 부른다 — 에이전트를 만들지 않는다
+- 두뇌가 없으면 "이 두뇌로는 도구를 끈 대화를 보장하지 못해요" + 이 PC 에서 찾기 → "이걸로 연결"(#196 R1·R2 길 그대로: 누를 때 목록 다시 읽기, `connectBody` createOnly, CONFLICT 는 `NAME_TAKEN`) · API 키 두뇌 창(`openCreate("brain")`) · 양식으로 직접
+- 대화 창 `components/clarify-chat.tsx` 는 목적 중립(#198 도 씀) — 요청을 직접 보내지 않고 `onSend`·`onDraftNow` 로만, 글은 `Prose`, 진행은 서버 값 `질문 n/20`, 질문 보기는 버튼(권장 표시)
+- 초안이 나오면 `draftPreset` 으로 이름·직함·역할·지침만 양식 기본값에 넣는다. 두뇌·리뷰 두뇌·보고 대상·깨우는 간격은 양식 기본값, 스스로 집기·바로 시작은 늘 꺼진 채 시작(`agentFields`). [만들기]는 기존 `POST /api/agents` 하나, 그 뒤 `PUT /api/clarify/:id/saved`
+- `SpecForm` 의 `advanced` 칸은 "고급 설정" 접힘 안에 그릴 뿐 값은 같이 보낸다
+- 에이전트 상세의 지침 고치기(`pages/org.tsx` `InstructionsEditor`, 관리 권한일 때만): `PATCH {instructions, version}`, 남은 글자, 성공 뒤 다시 읽기(미리 바꾸지 않음), `code === "CONFLICT"` 만 "다른 곳에서 바뀌었어요 — 새로 읽기"(HOLD 도 409 라 status 로 가르지 않는다)
+- run 줄 종류 글은 `runKindText` — `refs.clarify` 가 있는 manual run 은 "에이전트 만들기 대화"(목적 work 면 "일감 대화")
+
+### 에이전트와 채팅해서 일감 맡기기 (ORB-198)
+- 에이전트 상세(`pages/org.tsx` `AgentPage`, 프로젝트가 있고 은퇴 전)의 "대화" 칸 = `components/work-chat.tsx` `AgentWorkChat`. `GET /api/clarify?purpose=work&agentId=` 의 열린 대화(`openWorkSession`) 하나를 잇거나 새로 시작, [새 대화]는 지금 대화를 닫은 뒤. 지난 대화는 접힘 안에 읽기 전용(`ClarifyChat readOnly`) + 이어진 일감 링크
+- 입력·[지금 초안 만들기]·[맡기기]는 `canChat`(결정 권한)일 때만 그린다 — 권한 검사는 서버가 한다. viewer 는 읽기만
+- 위에 안내: 다른 두뇌로 하는 대화면 `brainNote`, 코드 읽기는 `readNotice`("코드를 읽지 않고 진행해요(이유)" 또는 "코드를 읽으며 진행해요"), 두뇌 턴 상한이면 "새 대화를 시작하세요". 진행 줄은 `질문 n/20 · 두뇌 턴 n/40`
+- 초안 카드 `components/work-draft-card.tsx` 는 제목·본문·종류·우선순위를 서버 초안으로 채우고 사람이 고친다. 요청을 직접 보내지 않고 [맡기기] 때 `onCommit(commitBody(form))` 한 번 — 네 칸만, 담당·자동 시작 칸 없음. 모델 글(`notes`)은 `Prose`
+- 맡긴 뒤 `WorkResult` 가 기존 `GET /api/work/:id/runs` 로 실행 상태·착수 카드(승인 요청) 링크를 그린다. 보류면 `commitText` "일감은 만들었고 맡기기는 보류됐어요: 이유"
+- 대화할 두뇌가 없으면(HOLD `noChatBrain`) "일감을 직접 만들어 맡기기"(`openCreate("work")`)
+- 일감 상세(`pages/work.tsx` `MadeByChat`)에 "이 일감을 만든 대화" 접힘 — `GET /api/clarify?purpose=work&workItemId=`, 읽기 전용
+
 ### 배포 화면 (ORB-168, 구 web-api.md)
 ui/src/components/deploy.tsx를 프로젝트 설정·일감·저장소·승인 화면이 공유한다. token은 password 입력·저장 전 비우기·있음/없음/확인 불가만 보여 준다. 카드에 전문 파라미터와 고정 commit/tree를 표시하고 “적용하고 배포 요청” 확인창을 사용한다. Jenkins 빌드 성공/앱 검증 대기/미설정/실측 대기를 구별한다.
 - 서버 쪽 흐름은 [deploy.md](../../../../.claude/docs/reference/deploy.md)
@@ -79,6 +102,9 @@ ui/src/components/deploy.tsx를 프로젝트 설정·일감·저장소·승인 �
 - 서버 계약: 응답 모양은 `src/web/api/*.ts` 가 정본, `lib/types.ts` 는 화면이 쓰는 만큼만 옮긴 사본 — 서버 필드를 바꾸면 여기도 같이. 예외로 공용 검증기 `src/core/orb-look.ts` 하나만 서버 소스에서 직접 가져온다 — `lib/types.ts` 는 `OrbLook` 형만, `components/mascot.tsx`·`pages/org.tsx` 는 `parseOrbLook` 값까지(순수·무의존이라 번들에 서버 코드가 딸려 오지 않음). 그래서 `stamp.mjs` `sourceHash` 가 이 파일도 해시한다. 다른 서버 파일은 새로 import 하지 않는다
 - 권한은 서버가 판정한다. 화면의 버튼 숨김은 편의일 뿐 검사 대신이 아니다
 
+## 병합 뒤 원격 push (ORB-199)
+- `merge-gate.tsx` 의 `PushBox` — `canShowPush(g, last)`(서버 병합 기록 또는 방금 받은 병합 결과)일 때만 그린다. "원격으로 push" 를 누르면 `GET …/push` 미리 보기를 읽고(저절로 다시 읽지 않는다 — 원격 접속이라서), ready 일 때만 확인창에 원격·가린 주소·브랜치·commit 7자를 보이고 `pushBody`(viewHash 하나)로 보낸다. 결과는 서버 응답(`pushResultText`)으로만, 거절은 이유·코드를 보인다. 시험 `test/merge/push-ui.test.ts`
+
 ## 변경 시 주의사항
 - NEVER `web/` 을 손으로 고치지 않는다 — `ui/` 소스를 고치고 다시 빌드해 둘 다 커밋한다
 - NEVER 외부 글꼴·CDN·`innerHTML`·`dangerouslySetInnerHTML`·인라인 `<style>`/`data:` 자원을 넣지 않는다(CSP·Trusted Types 가 막는다)
@@ -86,3 +112,8 @@ ui/src/components/deploy.tsx를 프로젝트 설정·일감·저장소·승인 �
 - NEVER 카드 답을 사람이 본 `viewHash` 없이 보내지 않는다(효력 표시는 루트 규칙 — `isEffective` 만 "승인됨")
 - NEVER 루트 `package.json` 에 화면 의존성을 넣지 않는다 — `ui/package.json` 에만(루트는 런타임 의존성 0)
 - 자주 하는 실수: 화면만 고치고 `web/` 재빌드를 잊음, 잡파일 있는 사본에서 빌드해 도장 불일치, 이름 바꾼 뒤 소스 읽는 시험을 안 돌림
+
+## ORB-200 권한 넓히기·근거 run
+- 승인 종류 이름표 `brain-permission` → "권한 넓히기"(`lib/labels.ts`). 본문은 서버가 쓴 사실(`Prose`)이고 권장 표시는 없다.
+- 승인 상세의 `EvidenceRuns`(`pages/approvals.tsx`) — 권한 넓히기는 `payload.evidenceRunId`, 스킬 켜기는 `payload.evidenceRunIds` 의 run id 만(모양 `run-…` 검사·10개 상한) `IdChip` + "실행 목록에서 보기"(`#/runs?run=`). run 상세 화면은 없다.
+- 실행 화면은 `#/runs?run=<id>` 를 받는다(R1): `lib/route.ts` `runFocusOf`(모양 `RUN_ID_RE` — 근거 run 표시와 같은 검사)로 읽어 `App` 이 `RunsPage focus` 로 넘기고, 맞는 모양이면 `GET /api/runs/:id` 로 그 run 하나를 따로 읽어 목록 맨 위 "가리킨 실행"에 그린다(최근 100건 밖이어도). 모양이 틀리면 요청 없이, 못 읽으면(404·권한 없음) "그 실행을 찾지 못했어요".

@@ -23,8 +23,13 @@
       "compile": "npm run typecheck",
       "lint": null,
       "build": null,
-      "test": "npm run test",
-      "extra": []
+      "test": "npm run test:shards-check && npm run test:s1",
+      "extra": [
+        "npm run test:s2",
+        "npm run test:s3",
+        "npm run test:s4",
+        "npm run test:s5"
+      ]
     }
   },
   "docs_only_paths": [

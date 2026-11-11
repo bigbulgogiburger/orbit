@@ -28,7 +28,7 @@ const ORBIT_IDENTITY = ["user.name=Orbit", "user.email=orbit@localhost", "commit
 const HASH = /^sha256:[0-9a-f]{64}$/;
 
 /** 사람·권한·경로 확인. viewer 는 프로젝트 구성원 역할과 상관없이 막는다. 비대화형 CLI 는 사람이 친 것이라 볼 수 없다. */
-function mustBeHuman(app: App, person: Person | undefined, projectId: string, via: Via, what: string): Person {
+export function mustBeHuman(app: App, person: Person | undefined, projectId: string, via: Via, what: string): Person {
   if (person === undefined || person === null || typeof person.id !== "string") throw new OrbitError("FORBIDDEN", `${what} — 사람만 할 수 있어요`);
   if (via?.channel !== "web" && via?.channel !== "cli") throw new OrbitError("FORBIDDEN", `${what} — 웹 화면이나 터미널에서만 할 수 있어요`);
   if (via.channel === "cli" && via.interactive !== true) throw new OrbitError("FORBIDDEN", `NOT_INTERACTIVE: ${what} — 사람이 터미널에서 직접 해야 해요(파이프·에이전트가 돌린 명령은 받지 않아요)`);

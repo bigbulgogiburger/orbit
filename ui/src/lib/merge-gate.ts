@@ -94,3 +94,44 @@ export function decisionBadge(d: { answer: string | null; effective: boolean }):
   if (d.answer === "reject") return { tone: "bad", text: "카드 거절 · 막음" };
   return { tone: "warn", text: `적용된 카드 답 ${name} · 효력 없음` };
 }
+
+// ── 병합 뒤 원격 push(ORB-199) ──
+// 3) 원격 push 버튼은 병합을 끝낸 상태(서버가 준 병합 기록 또는 방금 받은 병합 결과)에서만 그린다. 원격·브랜치는 서버가 정하고,
+//    보내는 본문은 사람이 본 미리 보기의 viewHash 하나뿐이다. 결과는 서버 응답으로만 판단한다(낙관적 표시 없음).
+
+/** GET …/push 응답 사본(src/merge/push.ts PushPreview). */
+export type PushPreview = {
+  ok: boolean;
+  state: "ready" | "up-to-date" | "refused";
+  code: string | null;
+  reason: string | null;
+  remote: string | null;
+  url: string | null;
+  branch: string | null;
+  localBranch: string | null;
+  sha: string | null;
+  remoteOid: string | null;
+  viewHash: string | null;
+};
+
+export type PushResult = { state: "pushed" | "up-to-date"; remote: string; url: string; branch: string; sha: string; viewHash: string };
+
+/** "원격으로 push" 버튼을 그릴까 — 병합을 끝낸 상태일 때만(병합 전·게이트 보류에는 그리지 않는다). */
+export function canShowPush(g: MergeGate | null | undefined, last: MergeResult | null): boolean {
+  return last !== null || mergedStateOf(g) !== null;
+}
+
+/** 확인창의 [push] 를 켤까 — 서버 미리 보기가 ready 이고 보일 것을 다 알 때만. */
+export function canPush(p: PushPreview | null | undefined): boolean {
+  return p !== null && p !== undefined && p.ok === true && p.state === "ready" && typeof p.viewHash === "string" && p.viewHash !== "" && p.remote !== null && p.branch !== null && p.sha !== null;
+}
+
+/** push 요청 본문 — 미리 보기 지문 하나만(원격·브랜치·강제 옵션은 보내지 않는다). 보낼 수 없으면 null. */
+export function pushBody(p: PushPreview | null | undefined): { viewHash: string } | null {
+  return canPush(p) ? { viewHash: (p as PushPreview).viewHash as string } : null;
+}
+
+/** 서버 결과 → 보일 글. */
+export function pushResultText(r: PushResult): string {
+  return r.state === "pushed" ? `push 했어요 — ${r.remote} ${branchName(r.branch)} ← ${r.sha.slice(0, 7)}` : `이미 올라가 있어요 — ${r.remote} ${branchName(r.branch)} = ${r.sha.slice(0, 7)}`;
+}

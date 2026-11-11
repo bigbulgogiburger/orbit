@@ -4,6 +4,7 @@ import { requestUnattendedLocal } from "../../approvals/kinds.ts";
 import { brainRunInfo, getBrain, listBrains, probeBrain } from "../../brains/index.ts";
 import { authOf, keyEnvOf, MODEL_SUGGESTIONS } from "../../brains/auth.ts";
 import { brainKeyPresence, clearBrainKey, deleteBrainWithSecrets, saveBrainWithSecrets, setBrainKey } from "../../brains/secrets.ts";
+import { detectBrains } from "../../brains/detect.ts";
 import { developmentMode } from "../../core/app.ts";
 import { suggestOrbLook } from "../../brains/orb-look.ts";
 import { probeReadOnly, readOnlyStatus, withProbeSlot } from "../../brains/readonly-probe.ts";
@@ -218,9 +219,19 @@ route("GET", "/api/brains/kinds", async ({ app }) => {
   const kinds = (["claude-code", "codex", "orbit", ...(developmentMode(app) ? ["fake"] : [])]).map((kind) => ({ kind, label: kind === "orbit" ? "API 직접" : kind === "claude-code" ? "Claude Code" : kind === "codex" ? "Codex" : "시험용", authModes: kind === "fake" ? ["env"] : kind === "orbit" ? ["vault-key", "env"] : ["cli-login", "vault-key", "env"], keyEnv: kind === "orbit" ? { anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY" } : keyEnvOf({ kind: kind as "claude-code" | "codex" | "orbit" | "fake", options: {} }), models: MODEL_SUGGESTIONS[kind as keyof typeof MODEL_SUGGESTIONS] }));
   return { kinds, vault: { ok: usable, reason: usable ? null : "OS 금고를 쓸 수 없어요 — 환경변수 이름 방식을 사용하세요" } };
 });
+// 첫 세팅(ORB-196) — 두뇌를 만들기 전에 이 PC 의 Claude Code·Codex CLI 와 로그인 상태만 읽는다. 저장·감사 없음, 모델 호출 없음.
+// 이 PC 전체 설정을 위한 정보라 전체 owner 만. 응답은 종류·찾음·로그인 상태·방식뿐.
+route("GET", "/api/brains/detect", async ({ app, person }) => {
+  mustOwner(person, "두뇌 찾기");
+  const found = await detectBrains(app);
+  return { brains: found.map((b) => ({ kind: b.kind, found: b.found, login: b.login === null ? null : { status: b.login.status, authMethod: b.login.authMethod } })) };
+});
 route("POST", "/api/brains", ({ app, body, actor, person }) => {
   mustOwner(person, "두뇌 설정");
-  return saveBrainWithSecrets(app, body, actor);
+  // createOnly(ORB-196 R2): true 면 같은 이름이 없을 때만 만든다(있으면 409, 기존 행 그대로). 없거나 false 면 #195 계약 그대로(같은 이름 = 고치기).
+  const { createOnly, ...profile } = body;
+  if (createOnly !== undefined && typeof createOnly !== "boolean") throw new OrbitError("BAD_INPUT", "createOnly 는 true·false 만 받아요");
+  return saveBrainWithSecrets(app, profile, actor, { createOnly: createOnly === true });
 });
 route("DELETE", "/api/brains/:name", async ({ app, params, actor, person }) => {
   mustOwner(person, "두뇌 설정");

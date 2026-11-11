@@ -1,7 +1,8 @@
 import { maskLeadingTruncatedOutput, outputMasker, maskTruncatedOutput, secretValues } from "../runner/secrets.ts";
 import type { StreamResult } from "./stream.ts";
 import type { BrainAdapter } from "./registry.ts";
-import type { BrainEvidence, BrainEvent } from "./types.ts";
+import type { BrainDenial, BrainEvidence, BrainEvent } from "./types.ts";
+import { OTHER_TOOL } from "./denials.ts";
 import { brainKey, brainSecretValues } from "./auth.ts";
 
 /** 판정용 글을 자르는 유일한 곳. 잘렸다는 사실을 글과 함께 전달한다. */
@@ -22,8 +23,19 @@ export const publicBrainRun = (run: BrainAdapter["run"]): BrainAdapter["run"] =>
   if (!finalSeen) task.onFinalText?.(finalText(r.finalText));
   return { ...r, finalText: mask(r.finalText), log: mask(r.log), error: r.error === null ? null : mask(r.error),
     sessionKey: r.sessionKey !== null && mask(r.sessionKey) === r.sessionKey ? r.sessionKey : null,
-    model: r.model === null ? null : mask(r.model) };
+    model: r.model === null ? null : mask(r.model),
+    ...(r.denials === undefined ? {} : { denials: publicDenials(r.denials, mask) }) };
 };
+
+/** 거부 도구 이름(ORB-200)도 공개 출구를 지난다 — 고정 목록 이름이라도 비밀 값과 겹치면 "기타"로 합친다(어떤 칸에도 비밀 글자를 남기지 않는다). */
+function publicDenials(ds: BrainDenial[], mask: (s: string) => string): BrainDenial[] {
+  const m = new Map<string, number>();
+  for (const d of ds) {
+    const tool = mask(d.tool) === d.tool ? d.tool : OTHER_TOOL;
+    m.set(tool, Math.min((m.get(tool) ?? 0) + d.count, 999));
+  }
+  return [...m].map(([tool, count]) => ({ tool, count }));
+}
 
 export const publicBrainProbe = (probe: BrainAdapter["probe"]): BrainAdapter["probe"] => async (p, env) => {
   const values = secretValues(env);

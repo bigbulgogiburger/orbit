@@ -4,13 +4,16 @@
 //  · 두뇌 호출은 비동기라 run 끝 리스너 안에서 하지 않는다 — 리스너는 요청 줄만 남기고(queued), 틱 작업이 하나씩 집어 시작한다(auto).
 //    사람이 화면·CLI 에서 "이 run 에서 스킬 제안"을 누르면 바로 시작한다(human).
 //  · 두뇌에게는 저장소를 주지 않는다 — 빈 임시 폴더 + 기록(자료)만, 읽기 전용 권한. 두뇌 답은 자료다: 파싱 실패·이름 모양·비밀 포함은 거절.
+//  · 자동 요청은 "되풀이"가 근거일 때만(ORB-200): 같은 프로젝트·같은 에이전트의 대상 위임 run 이 이번 것 포함 2개 이상이어야 줄을 남긴다.
+//    센 run id 들을 줄에 남기지만 참고일 뿐 — 요약을 시작할 때 DB 에서 다시 세어(통과 영수증까지) 2개 미만이면 두뇌를 부르지 않는다.
+//    사람 요청(줄의 trigger 가 human)만 run 하나가 근거. trigger 가 모르는 값이면 자동으로 본다(R1 — 업그레이드 전 줄은 목록이 NULL).
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type BrainProfile, brainRunInfo, getBrain, mustHold, runBrain } from "../brains/index.ts";
 import type { App } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
-import { all, migrate, one, run, tx } from "../core/db.ts";
+import { all, jsonCol, migrate, one, run, tx } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
 import { admit, onRunEnded, registerPending, registerTickTask } from "../core/hooks.ts";
 import { runForApp, shutdownSignal, shuttingDown } from "../core/drain.ts";
@@ -25,7 +28,7 @@ import { extractSkillMd, parseSkillMd, proposeSkill } from "./skills.ts";
 
 export const REQUEST_STATUSES = ["queued", "running", "done", "held", "failed"] as const;
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
-export type SkillRequest = { runId: string; projectId: string | null; status: RequestStatus; trigger: "human" | "auto"; summaryRunId: string | null; skillId: string | null; reason: string | null; attempts: number; requestedBy: string; at: string; updatedAt: string };
+export type SkillRequest = { runId: string; projectId: string | null; status: RequestStatus; trigger: "human" | "auto"; summaryRunId: string | null; skillId: string | null; reason: string | null; attempts: number; requestedBy: string; at: string; updatedAt: string; evidenceRunIds: string[] };
 
 export type SummaryResult = { outcome: "proposed" | "held" | "failed" | "refused"; runId: string | null; skillId?: string; approvalId?: string; reason?: string };
 
@@ -37,6 +40,8 @@ export function ensureSkillRequests(app: App): void {
        trigger TEXT NOT NULL CHECK (trigger IN ('human', 'auto')), summary_run_id TEXT, skill_id TEXT, reason TEXT,
        attempts INTEGER NOT NULL DEFAULT 0, requested_by TEXT NOT NULL, at TEXT NOT NULL, updated_at TEXT NOT NULL);
      CREATE INDEX skill_requests_status ON skill_requests(status, at);`,
+    // ORB-200: 자동 요청이 센 되풀이 근거 run id 들(JSON 목록). 사람 요청은 비워 둔다.
+    `ALTER TABLE skill_requests ADD COLUMN evidence_run_ids TEXT`,
   ]);
 }
 
@@ -53,6 +58,7 @@ const toRequest = (r: Record<string, unknown>): SkillRequest => ({
   requestedBy: String(r.requested_by),
   at: String(r.at),
   updatedAt: String(r.updated_at),
+  evidenceRunIds: ((v) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []))(jsonCol<unknown>(r.evidence_run_ids, [])),
 });
 
 export function getSkillRequest(app: App, runId: string): SkillRequest | null {
@@ -89,6 +95,43 @@ export function hasPassedReceipt(app: App, r: Run): boolean {
     if (receipts.some((x) => ids.has(x.id) && x.result === "passed" && (tree === null || x.subject.tree === tree))) return true;
   }
   return false;
+}
+
+/** 자동 요약에 필요한 되풀이 수 — 같은 프로젝트·같은 에이전트의 대상 위임 run(이번 것 포함). */
+export const REPEAT_MIN = 2;
+/** 근거 목록 상한 — 통과(또는 가벼운 조건)를 확인한 뒤에 자른다(R2: 먼저 자르면 영수증 없는 최근 후보에 통과 run 이 밀려났다). */
+export const EVIDENCE_MAX = 10;
+/** 근거를 찾으려 훑는 최근 후보 수 상한 — 영수증 서랍 읽기가 끝없이 늘지 않게. */
+export const EVIDENCE_SCAN_MAX = 200;
+
+/**
+ * 이 run 과 같은 프로젝트·같은 에이전트의 대상 위임 run id(이 run 먼저, 그다음 최근 것부터). 에이전트가 없으면 이 run 하나뿐.
+ * `passed` 가 있으면 그것을 **먼저** 통과한 run 만 모으고, 모은 것이 EVIDENCE_MAX 개가 되면 멈춘다(훑는 양은 EVIDENCE_SCAN_MAX 개까지).
+ * 리스너는 `passed` 없이(가벼운 조건만) 부르고, 판정은 요약 시작 때 통과 영수증으로 다시 센다.
+ */
+function repeatEvidence(app: App, r: Run, passed?: (x: Run) => boolean): string[] {
+  const ok = (x: Run): boolean => {
+    try {
+      return passed === undefined || passed(x);
+    } catch {
+      return false;
+    }
+  };
+  if (!ok(r)) return [];
+  const out = [r.id];
+  if (r.agentId === null || r.projectId === null) return out;
+  const rows = all<{ id: string }>(app.db, "SELECT id FROM runs WHERE kind = 'delegate' AND status = 'succeeded' AND project_id = ? AND agent_id = ? AND id <> ? ORDER BY started_at DESC LIMIT ?", r.projectId, r.agentId, r.id, EVIDENCE_SCAN_MAX);
+  for (const { id } of rows) {
+    if (out.length >= EVIDENCE_MAX) break;
+    let x: Run;
+    try {
+      x = getRun(app, id);
+    } catch {
+      continue;
+    }
+    if (notEligible(x) === null && ok(x)) out.push(x.id);
+  }
+  return out;
 }
 
 /** 요약 대상이 아니면 그 이유(가벼운 것만 — 영수증 서랍은 시작할 때 본다). */
@@ -169,6 +212,21 @@ async function summarize(app: App, sourceRunId: string, trigger: "human" | "auto
     settle(app, sourceRunId, "failed", { reason: why });
     return { outcome: "refused", runId: null, reason: why };
   }
+  // 근거 run(ORB-200): 사람 요청은 이 run 하나. 그 밖(자동·모르는 값)은 줄에 무엇이 적혀 있든 DB 에서 되풀이를 다시 센다 —
+  // 같은 프로젝트·같은 에이전트의 대상 위임 run 중 통과 영수증이 있는 것이 이번 것 포함 2개 이상일 때만(R1: 옛 줄의 NULL 목록이 검사를 건너뛰던 것).
+  // 사람인지는 줄의 trigger 칸으로만 가른다(호출 인자가 아니라).
+  let evidenceRunIds = [sourceRunId];
+  const rowTrigger = one<{ trigger: unknown }>(app.db, "SELECT trigger FROM skill_requests WHERE run_id = ?", sourceRunId)?.trigger;
+  if (rowTrigger !== "human") {
+    // 통과 영수증을 먼저 보고 모은 뒤에 상한을 적용한다(R2). 같은 프로젝트·같은 에이전트는 SQL 이 고른다.
+    const counted = repeatEvidence(app, src, (x) => hasPassedReceipt(app, x));
+    if (!counted.includes(sourceRunId) || counted.length < REPEAT_MIN) {
+      const reason = `되풀이 근거가 모자란다 — 같은 에이전트의 통과한 위임 run 이 ${REPEAT_MIN}개 이상이어야 자동으로 요약한다(지금 ${counted.length}개)`;
+      settle(app, sourceRunId, "failed", { reason });
+      return { outcome: "refused", runId: null, reason };
+    }
+    evidenceRunIds = counted;
+  }
   let profile: BrainProfile;
   try {
     // 요약은 고치는 일이 아니다 — 같은 두뇌를 읽기 전용으로 부른다.
@@ -208,7 +266,7 @@ async function summarize(app: App, sourceRunId: string, trigger: "human" | "auto
     let p;
     try {
       if (invalidFinal) throw new OrbitError("BAD_INPUT", "두뇌 원문이 스킬 형식·비밀 규칙에 맞지 않았다");
-      p = proposeSkill(app, { text: extractSkillMd(res.finalText), scope: "project", projectId: src.projectId, sourceRunId }, src.agentId === null ? "system" : `agent:${src.agentId}`);
+      p = proposeSkill(app, { text: extractSkillMd(res.finalText), scope: "project", projectId: src.projectId, sourceRunId, evidenceRunIds }, src.agentId === null ? "system" : `agent:${src.agentId}`);
     } catch (e) {
       const reason = `두뇌가 낸 SKILL.md 를 받지 않았다: ${(e as Error).message}`;
       endRun(app, r.id, { status: "failed", outcome: "skill-rejected", error: reason, summary: "두뇌 답이 스킬 형식·규칙에 맞지 않았다", ...cost });
@@ -332,13 +390,15 @@ export function skillCandidates(app: App, projectId?: string): { run: Run; reque
     .map((r) => ({ run: r, request: getSkillRequest(app, r.id) }));
 }
 
-// 끝난 위임 run 이 요약 대상이면 요청 줄만 남긴다(두뇌 호출은 여기서 하지 않는다).
+// 끝난 위임 run 이 요약 대상이고 같은 에이전트·같은 프로젝트에서 되풀이됐으면(이번 것 포함 2개 이상) 요청 줄만 남긴다(두뇌 호출은 여기서 하지 않는다).
 onRunEnded("skills", (app, e) => {
   const r = getRun(app, e.runId);
   if (notEligible(r) !== null) return;
+  const evidence = repeatEvidence(app, r);
+  if (evidence.length < REPEAT_MIN) return;
   ensureSkillRequests(app);
   const at = app.now().toISOString();
-  run(app.db, "INSERT OR IGNORE INTO skill_requests (run_id, project_id, status, trigger, requested_by, at, updated_at) VALUES (?, ?, 'queued', 'auto', 'system', ?, ?)", r.id, r.projectId, at, at);
+  run(app.db, "INSERT OR IGNORE INTO skill_requests (run_id, project_id, status, trigger, requested_by, at, updated_at, evidence_run_ids) VALUES (?, ?, 'queued', 'auto', 'system', ?, ?, ?)", r.id, r.projectId, at, at, JSON.stringify(evidence));
 });
 
 registerTickTask("skills", (app) => {

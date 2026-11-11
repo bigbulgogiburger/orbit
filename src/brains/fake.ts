@@ -95,7 +95,9 @@ export const fakeAdapter: BrainAdapter = {
       }
       const text = `시험용 두뇌: 쓰기 ${targets.length}번이 거부됐다`;
       task.onEvent?.({ kind: "text", text, at: now() });
-      return { ...emptyRun("completed", ""), error: null, exitCode: 0, finalText: text, events: 2 + 2 * targets.length, providerStopped: true, model: "fake", log: `fake scenario=deny\n${text}\n`, usage: { in: 120, out: 30, cacheRead: 0, cacheWrite: 0 }, usageComplete: true, cost: { usd, status: "estimated" } };
+      // ORB-200: 읽기 전용일 때만 거부를 근거로 싣는다(fake 는 개발 모드에서만 돈다).
+      const denials = readOnly ? [{ tool: "write", count: targets.length }] : [];
+      return { ...emptyRun("completed", ""), error: null, exitCode: 0, finalText: text, events: 2 + 2 * targets.length, providerStopped: true, model: "fake", log: `fake scenario=deny\n${text}\n`, usage: { in: 120, out: 30, cacheRead: 0, cacheWrite: 0 }, usageComplete: true, cost: { usd, status: "estimated" }, ...(denials.length > 0 && targets.length > 0 ? { denials } : {}) };
     }
     const changed: string[] = [];
     // 읽기 전용 프로필은 쓰지 않는다 — 쓰라는 시나리오면 완료로 치지 않는다(fail-closed).

@@ -1,9 +1,12 @@
 // 실행 기록 — 에이전트가 깨어나 한 일(지켜보기·위임·정기 점검·알림). 비용은 구조 이벤트에서만 읽는다.
 import { Coins } from "lucide-react";
-import { AgentChip, EmptyState, ErrorState, IdChip, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
+import { AgentChip, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
 import { useApi } from "@/hooks/use-api";
+import { enc } from "@/lib/api";
+import type { RunFocus } from "@/lib/route";
 import { num, usd } from "@/lib/format";
 import { COST_STATUS, RUN_KIND } from "@/lib/labels";
+import { runKindText } from "@/lib/clarify";
 import type { Run } from "@/lib/types";
 
 /** 실행 줄 — 넓은 화면에서는 한 줄, 좁으면 두 줄로 접힌다(가로 스크롤 없음). */
@@ -20,7 +23,7 @@ export function RunRows({ runs, showAgent = true }: { runs: Run[]; showAgent?: b
             <StateBadge k={r.status} />
             <div className="min-w-0">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="shrink-0 text-sm font-semibold">{RUN_KIND[r.kind] ?? r.kind}</span>
+                <span className="shrink-0 text-sm font-semibold">{runKindText(r, RUN_KIND)}</span>
                 <span className="truncate text-sm text-muted-foreground" title={summary}>
                   {summary}
                 </span>
@@ -51,7 +54,19 @@ export function RunRows({ runs, showAgent = true }: { runs: Run[]; showAgent?: b
   );
 }
 
-export function RunsPage() {
+/** 주소가 가리킨 실행 하나(#/runs?run=<id>) — 최근 목록 밖이어도 따로 읽어 맨 위에 보인다. 모양이 틀리거나 못 읽으면(404·권한 없음) 안내. */
+function FocusedRun({ focus }: { focus: RunFocus }) {
+  const one = useApi<{ run: Run }>(focus.id === null ? null : `/api/runs/${enc(focus.id)}`);
+  if (focus.id === null || one.error) return <Notice tone="warn">그 실행을 찾지 못했어요{focus.id === null ? "" : ` (${focus.id})`}.</Notice>;
+  if (!one.data) return <PageSkeleton />;
+  return (
+    <Section title="가리킨 실행" bodyClassName="px-2 pb-2">
+      <RunRows runs={[one.data.run]} />
+    </Section>
+  );
+}
+
+export function RunsPage({ focus = { asked: false, id: null } }: { focus?: RunFocus }) {
   const q = useApi<{ runs: Run[] }>("/api/runs?limit=100");
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
@@ -74,6 +89,7 @@ export function RunsPage() {
           </>
         }
       />
+      {focus.asked && <FocusedRun focus={focus} />}
       <Section title={`최근 ${runs.length}건`} bodyClassName="px-2 pb-2">
         <RunRows runs={runs} />
       </Section>

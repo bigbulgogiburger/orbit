@@ -37,6 +37,8 @@ export type CostEvent = {
   usd: number | null;
   status: LedgerStatus;
   usageKnown: boolean;
+  /** 실행 횟수(runs) 지표에 1번으로 세는가(ORB-197). 되묻기 대화의 두 번째 턴부터 0 — 대화 하나 = 1번. 다른 지표(토큰·시간·금액)는 줄마다 그대로 센다. */
+  countsRun: boolean;
   idempotencyKey: string;
   at: string;
 };
@@ -80,6 +82,8 @@ export function ensureBudget(app: App): void {
        opened_at TEXT NOT NULL, resolved_at TEXT, resolved_by TEXT, resolution TEXT, approval_id TEXT);
      CREATE UNIQUE INDEX budget_incidents_one_open ON budget_incidents(budget_id, window_key, level) WHERE resolved_at IS NULL;
      CREATE INDEX budget_incidents_budget ON budget_incidents(budget_id, opened_at);`,
+    // ORB-197: 실행 횟수 지표만 되묻기 대화 하나를 1번으로 센다. 기존 줄은 기본값 1 — 과거 집계가 바뀌지 않는다(ADD COLUMN 은 UPDATE 가 아니라 추가만 트리거에 걸리지 않는다).
+    `ALTER TABLE cost_events ADD COLUMN counts_run INTEGER NOT NULL DEFAULT 1 CHECK (counts_run IN (0, 1))`,
   ]);
 }
 
@@ -118,6 +122,7 @@ const toEvent = (r: Record<string, unknown>): CostEvent => ({
   wallMs: Number(r.wall_ms),
   usd: nv(r.usd),
   status: String(r.status) as LedgerStatus,
+  countsRun: r.counts_run === undefined || r.counts_run === null ? true : Number(r.counts_run) === 1,
   usageKnown: Number(r.usage_known) === 1,
   idempotencyKey: String(r.idempotency_key),
   at: String(r.at),
@@ -147,7 +152,7 @@ const tok = (v: unknown): number | null => (typeof v === "number" && Number.isIn
 const brainNotCalled = (r: Run): boolean => r.usage === null && ((r.status === "held" && r.costStatus === "none") || r.outcome === "unavailable");
 
 /** run 하나의 원장 줄 내용을 정한다(쓰지 않는다). */
-export function costOf(app: App, r: Run): Omit<CostEvent, "id" | "idempotencyKey" | "at" | "runId" | "agentId" | "projectId" | "brain"> {
+export function costOf(app: App, r: Run): Omit<CostEvent, "id" | "idempotencyKey" | "at" | "runId" | "agentId" | "projectId" | "brain" | "countsRun"> {
   const { pricing, model } = pricingOf(app, r.brain);
   const wallMs = r.endedAt === null ? 0 : Math.max(0, Date.parse(r.endedAt) - Date.parse(r.startedAt)) || 0;
   if (brainNotCalled(r)) {
@@ -174,6 +179,40 @@ export function costOf(app: App, r: Run): Omit<CostEvent, "id" | "idempotencyKey
 
 export const runCostKey = (runId: string): string => `run:${runId}`;
 
+/** run 이 속한 되묻기 대화 id — 서버가 startRun 때만 적는 refs.clarify.id(요청 본문에서 오지 않는다). 아니면 null. */
+export function conversationOf(r: Pick<Run, "refs">): string | null {
+  const c = r.refs?.clarify;
+  if (typeof c !== "object" || c === null) return null;
+  const id = (c as { id?: unknown }).id;
+  return typeof id === "string" && id !== "" ? id : null;
+}
+
+/** 그 대화의 다른 run 이 이미 실행 1번으로 정산됐나 — 원장에 counts_run=1 이고 두뇌를 부른(status != none) 줄이 있을 때만. */
+export function conversationCharged(app: App, conversationId: string, exceptRunId: string | null = null): boolean {
+  ensureBudget(app);
+  return one(
+    app.db,
+    `SELECT 1 FROM cost_events c JOIN runs r ON r.id = c.run_id
+      WHERE c.counts_run = 1 AND c.status != 'none' AND r.id != ?
+        AND (CASE WHEN json_valid(r.refs) THEN json_extract(r.refs, '$.clarify.id') END) = ? LIMIT 1`,
+    exceptRunId ?? "", conversationId,
+  ) !== undefined;
+}
+
+/**
+ * 입장에서 runs 지표의 "+1" 을 빼도 되나(ORB-197) — 호출하는 쪽이 넘긴 chargedRun 을 원장에서 다시 확인한다:
+ * 그 run 이 같은 대화(refs.clarify.id)이고, 원장에 실행 1번(counts_run=1)으로 두뇌를 부른 줄(status != none)이 있어야 한다. 하나라도 아니면 false(더 센다).
+ */
+export function conversationContinues(app: App, c: { id: string; chargedRun: string | null } | undefined): boolean {
+  if (c === undefined || c.chargedRun === null || typeof c.id !== "string" || c.id === "") return false;
+  ensureBudget(app);
+  let r: Run;
+  try { r = getRun(app, c.chargedRun); } catch { return false; }
+  if (conversationOf(r) !== c.id) return false;
+  const ev = costOfRun(app, c.chargedRun);
+  return ev !== null && ev.countsRun && ev.status !== "none";
+}
+
 export function costOfRun(app: App, runId: string): CostEvent | null {
   ensureBudget(app);
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM cost_events WHERE idempotency_key = ?", runCostKey(runId));
@@ -191,11 +230,15 @@ export function recordRunCost(app: App, runId: string): { event: CostEvent; crea
   const r = getRun(app, runId);
   if (r.status === "running" || !isBudgetedRun(r)) return null;
   const c = costOf(app, r);
+  // 되묻기 대화(refs.clarify.id)의 턴은 같은 대화의 다른 run 이 이미 1번으로 정산됐으면 0 — 대화 하나 = 실행 1번(ORB-197).
+  // 앞선 run 이 두뇌를 부르지 못하고 끝났으면(status none — 세지 않음) 이 run 이 1번을 맡는다. 대화가 아닌 run 은 늘 1.
+  const conv = conversationOf(r);
+  const countsRun = conv === null || !conversationCharged(app, conv, r.id);
   const n = run(
     app.db,
-    `INSERT INTO cost_events (run_id, agent_id, project_id, brain, model, in_tok, out_tok, cache_read, cache_write, wall_ms, usd, status, usage_known, idempotency_key, at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(idempotency_key) DO NOTHING`,
-    r.id, r.agentId, r.projectId, r.brain, c.model, c.inTok, c.outTok, c.cacheRead, c.cacheWrite, c.wallMs, c.usd, c.status, c.usageKnown ? 1 : 0, runCostKey(r.id), r.endedAt ?? app.now().toISOString(),
+    `INSERT INTO cost_events (run_id, agent_id, project_id, brain, model, in_tok, out_tok, cache_read, cache_write, wall_ms, usd, status, usage_known, counts_run, idempotency_key, at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(idempotency_key) DO NOTHING`,
+    r.id, r.agentId, r.projectId, r.brain, c.model, c.inTok, c.outTok, c.cacheRead, c.cacheWrite, c.wallMs, c.usd, c.status, c.usageKnown ? 1 : 0, countsRun ? 1 : 0, runCostKey(r.id), r.endedAt ?? app.now().toISOString(),
   );
   const ev = costOfRun(app, runId);
   if (ev === null) return null;
@@ -239,7 +282,7 @@ export type UsageSum = {
   events: number;
 };
 
-const SUM_COLS = `COUNT(CASE WHEN status != 'none' THEN 1 END) AS runs,
+const SUM_COLS = `COUNT(CASE WHEN status != 'none' AND counts_run = 1 THEN 1 END) AS runs,
   COALESCE(SUM(COALESCE(in_tok, 0) + COALESCE(out_tok, 0) + COALESCE(cache_read, 0) + COALESCE(cache_write, 0)), 0) AS tokens,
   COALESCE(SUM(wall_ms), 0) AS wall_ms,
   COALESCE(SUM(CASE WHEN status IN ('reported', 'estimated') THEN usd END), 0) AS usd,

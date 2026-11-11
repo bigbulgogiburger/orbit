@@ -1,0 +1,122 @@
+// ORB-198 화면 — 에이전트 대화창·일감 초안 카드·맡기기·결과 표시. 진짜 소스를 esbuild 로 바꿔 vm 에서 그린다(React 없음) + 소스 글자 검사.
+// 막혀야 하는 것: [맡기기] 전에 요청을 보내는 것, 담당·자동 시작 같은 칸을 보내는 것, 초안 값을 사람이 고친 값 대신 보내는 것, 모델 글을 HTML 로 그리는 것.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
+import { transformSync } from "esbuild";
+import * as clarify from "../../ui/src/lib/clarify.ts";
+
+const uiDir = fileURLToPath(new URL("../../ui/src/", import.meta.url));
+const ui = (p: string) => readFileSync(join(uiDir, p), "utf8").replaceAll("\r\n", "\n");
+const code = (p: string) => ui(p).replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
+
+type VNode = { type: unknown; props: Record<string, any>; children: unknown[] };
+/** 컴포넌트 하나를 그린다 — useState 는 다시 그려도 값이 남는다(호출 순서 고정). */
+function mount(file: string, name: string, props: Record<string, unknown>, extra: Record<string, unknown> = {}) {
+  const module = { exports: {} as Record<string, any> };
+  const state: unknown[] = [];
+  let i = 0;
+  const react = { useState: (init: unknown) => { const k = i++; if (!(k in state)) state[k] = init; return [state[k], (v: unknown) => { state[k] = v; }]; } };
+  const loose = new Proxy({}, { get: (_t, k) => (k === "__esModule" ? false : String(k)) });
+  const src = transformSync(ui(file), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code;
+  runInNewContext(src, {
+    module, exports: module.exports, Promise, Error, Fragment: "Fragment",
+    jsx: (type: unknown, p: VNode["props"] | null, ...children: unknown[]) => ({ type, props: p ?? {}, children }),
+    require: (n: string) => (n === "react" ? react : n === "cn" ? { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") } : n === "@/lib/clarify" ? clarify : n in extra ? extra[n] : n === "@/lib/store" ? { toast() {} } : loose),
+  });
+  const render = (): VNode[] => {
+    i = 0;
+    const out: VNode[] = [];
+    const walk = (n: unknown) => {
+      if (Array.isArray(n)) return n.forEach(walk);
+      if (typeof n !== "object" || n === null || !("children" in n)) return;
+      const v = n as VNode;
+      if (typeof v.type === "function") return walk((v.type as (p: unknown) => unknown)({ ...v.props, children: v.children }));
+      out.push(v);
+      v.children.forEach(walk);
+    };
+    walk(module.exports[name](props));
+    return out;
+  };
+  return render;
+}
+const textOf = (n: unknown): string => (Array.isArray(n) ? n.map(textOf).join("") : typeof n === "object" && n !== null && "children" in n ? textOf((n as VNode).children) : n === null || n === undefined || typeof n === "boolean" ? "" : String(n));
+
+const DRAFT = { title: "설치 안내 쓰기", body: "## 목표\nREADME 에 설치 방법\n\n## 확인 필요\n- 완료 기준", kind: "task", priority: "P3", openQuestions: [], missing: ["done"], notes: "<b>모델 글</b>" };
+
+test("ORB-198-ui 초안 카드 — 서버 초안으로 채우고, 고친 값만 [맡기기]로 보낸다(네 칸), 누르기 전에는 아무것도 보내지 않는다", async () => {
+  const sent: unknown[] = [];
+  const render = mount("components/work-draft-card.tsx", "WorkDraftCard", { draft: DRAFT, slotLabels: { done: "완료 기준" }, onCommit: async (b: unknown) => void sent.push(b) });
+  let tree = render();
+  const field = (label: string) => tree.find((n) => n.props["aria-label"] === label)!;
+  assert.equal(field("제목").props.value, DRAFT.title);
+  assert.equal(field("본문").props.value, DRAFT.body);
+  assert.match(textOf(tree), /확인 필요: 완료 기준/);
+  field("제목").props.onChange({ target: { value: "사람이 고친 제목" } });
+  tree = render();
+  field("우선순위").props.onChange({ target: { value: "P1" } });
+  tree = render();
+  assert.equal(sent.length, 0, "[맡기기] 전에 보냈다");
+  const btn = tree.find((n) => n.props["data-testid"] === "work-commit")!;
+  await btn.props.onClick();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(sent, [{ title: "사람이 고친 제목", body: DRAFT.body, kind: "task", priority: "P1" }]);
+  // 모델 글은 글자 그대로(Prose) — HTML 로 넣지 않는다
+  const card = code("components/work-draft-card.tsx");
+  assert.equal(/\bpost\b|\bapi\(|fetch\(|innerHTML|dangerouslySetInnerHTML/.test(card), false, "초안 카드가 직접 요청을 보내거나 HTML 을 넣는다");
+  assert.match(card, /<Prose text=\{draft\.notes\}/);
+});
+
+test("ORB-198-ui commitBody 는 네 칸만 — 담당·자동 시작 같은 칸이 섞여 와도 빠진다", () => {
+  const out = clarify.commitBody({ ...{ title: "t", body: "b", kind: "task", priority: "P2" }, ...({ assigneeAgentId: "x", autoStart: true } as object) } as clarify.WorkCommitBody);
+  assert.deepEqual(Object.keys(out).sort(), ["body", "kind", "priority", "title"]);
+});
+
+test("ORB-198-ui 대화창 읽기 전용 — 입력·보기 버튼·[지금 초안 만들기]가 없고, 진행은 '질문 n/20 · 두뇌 턴 n/40'", () => {
+  const session = { id: "c", purpose: "work", projectId: "p", agentId: "a", brain: "b", status: "open", asked: 2, maxAsk: 20, turns: 4, maxTurns: 40, busy: null, chat: [{ role: "assistant", text: "질문", question: { text: "질문", options: [{ label: "가", description: "" }, { label: "나", description: "" }], recommended: 0 } }], draft: null, missing: [], slotLabels: {} };
+  const ro = mount("components/clarify-chat.tsx", "ClarifyChat", { session, readOnly: true, onSend: async () => {}, onDraftNow: async () => {} })();
+  assert.equal(ro.some((n) => n.type === "form"), false, "읽기 전용에 입력이 있다");
+  assert.equal(ro.some((n) => n.type === "Button"), false, "읽기 전용에 버튼이 있다");
+  assert.match(textOf(ro), /질문 2\/20/);
+  assert.match(textOf(ro), /두뇌 턴 4\/40/);
+  const rw = mount("components/clarify-chat.tsx", "ClarifyChat", { session, onSend: async () => {}, onDraftNow: async () => {} })();
+  assert.ok(rw.some((n) => n.type === "Button" && /지금 초안 만들기/.test(textOf(n))), "[지금 초안 만들기]가 없다");
+});
+
+test("ORB-198-ui 화면 판정 함수 — 코드 읽기 안내·열린 대화·맡기기 결과·run 종류 글·답 턴 알림", () => {
+  assert.deepEqual(clarify.readNotice({ purpose: "work", repo: { read: false, reason: "저장소가 여럿이에요" } }), { text: "코드를 읽지 않고 진행해요(저장소가 여럿이에요)", tone: "warn" });
+  assert.equal(clarify.readNotice({ purpose: "work", repo: { read: true, reason: null } })?.tone, "info");
+  assert.equal(clarify.readNotice({ purpose: "agent", repo: null }), null);
+  const s = (status: string) => ({ status }) as clarify.ClarifySession;
+  assert.equal(clarify.openWorkSession([s("saved"), s("drafted"), s("closed")])?.status, "drafted");
+  assert.equal(clarify.openWorkSession([s("saved")]), null);
+  assert.equal(clarify.commitText({ workItemId: "w", delegate: { runId: "r", status: "running", hold: null } }).tone, "ok");
+  assert.match(clarify.commitText({ workItemId: "w", delegate: { runId: null, status: "not-started", hold: "ESTOP" } }).text, /일감은 만들었고 맡기기는 보류됐어요: ESTOP/);
+  assert.equal(clarify.runKindText({ kind: "manual", refs: { clarify: { purpose: "work" } } }, {}), "일감 대화");
+  assert.equal(clarify.runKindText({ kind: "manual", refs: { clarify: { purpose: "agent" } } }, {}), "에이전트 만들기 대화");
+  assert.equal(clarify.turnNotice("answered"), null);
+  assert.equal(clarify.workDraftOf({ name: "x", instructions: "y" }), null, "에이전트 초안을 일감 초안으로 읽었다");
+  assert.equal(clarify.turnsFull({ turns: 40, maxTurns: 40 }), true);
+  assert.equal(clarify.noChatBrain("이 에이전트와 대화할 수 있는 두뇌가 없어요 — …"), true);
+});
+
+test("ORB-198-ui 에이전트 대화창 소스 — 요청은 /api/clarify(시작·턴·초안·닫기·맡기기)뿐, 결과는 기존 /api/work/:id/runs 읽기, 두뇌 없음엔 '일감을 직접 만들어 맡기기'", () => {
+  const c = code("components/work-chat.tsx");
+  const posts = [...c.matchAll(/post(?:<[^>]+>)?\(\s*`?"?([^`",)]+)/g)].map((m) => m[1]);
+  assert.ok(posts.length >= 5, posts.join(" "));
+  for (const p of posts) assert.match(p!, /^\/api\/clarify/, `대화창이 /api/clarify 밖으로 보낸다: ${p}`);
+  assert.match(c, /\/commit`, body\)/, "맡기기는 카드가 준 본문 그대로");
+  assert.match(c, /useApi<RunsView>\(`\/api\/work\/\$\{enc\(workItemId\)\}\/runs`\)/);
+  assert.match(c, /CREATE_WORK_INSTEAD/);
+  assert.match(c, /resultId = result\?\.workItemId \?\? \(current === null \? \(past\.find\(\(s\) => s\.status === "saved" && s\.workItemId\)/, "새로 고친 뒤에도 가장 최근에 맡긴 일감의 실행 상태를 그려야 한다");
+  assert.match(c, /openCreate\("work"\)/);
+  assert.match(c, /readOnly=\{!can\}/);
+  assert.equal(/innerHTML|dangerouslySetInnerHTML/.test(c), false);
+  assert.match(ui("pages/org.tsx"), /<AgentWorkChat key=\{a\.id\} agentId=\{a\.id\} \/>/);
+  const work = ui("pages/work.tsx");
+  assert.match(work, /이 일감을 만든 대화/);
+  assert.match(work, /<ClarifyChat session=\{s\} readOnly /);
+});

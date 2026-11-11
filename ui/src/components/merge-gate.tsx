@@ -2,16 +2,16 @@
 // 자동 병합은 없다. 병합·기록은 확인창을 여는 순간 본 판정 해시를 얼려 보내고, 서버가 병합 직전에 다시 판정해 다르면 막는다.
 import { STATE } from "@/lib/labels";
 import { useState } from "react";
-import { CircleCheck, GitBranch, GitMerge, ShieldAlert, UserCheck } from "lucide-react";
+import { CircleCheck, GitBranch, GitMerge, ShieldAlert, Upload, UserCheck } from "lucide-react";
 import { ActionButton, EmptyState, IdChip, Notice, Section, StateBadge, Tone, When } from "@/components/common";
 import { Mascot } from "@/components/mascot";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useApi } from "@/hooks/use-api";
-import { enc, post } from "@/lib/api";
+import { enc, get, post } from "@/lib/api";
 import { type RepoRange, changedSince, rangeUrl } from "@/lib/decision";
 import { short } from "@/lib/format";
-import { type MergeGate, type MergeResult, branchName, canMerge, decisionBadge, humanReviewBody, mergeBody, mergedStateOf, needsHuman, seenGateOf } from "@/lib/merge-gate";
+import { type MergeGate, type MergeResult, type PushPreview, type PushResult, branchName, canMerge, canPush, canShowPush, decisionBadge, humanReviewBody, mergeBody, mergedStateOf, needsHuman, pushBody, pushResultText, seenGateOf } from "@/lib/merge-gate";
 import { bumpChange } from "@/lib/store";
 
 const stale = () => Promise.reject(new Error("판정을 읽지 못했어요 — 새로 고쳐 주세요"));
@@ -282,6 +282,8 @@ export function MergeGatePanel({ base, range }: { base: string; range: RepoRange
           </Notice>
         )}
 
+        {canShowPush(g, last) && <PushBox base={base} />}
+
         <div>
           <h3 className="mb-2 text-sm font-semibold">최근 병합</h3>
           {g.recentMerges.length === 0 ? (
@@ -301,5 +303,90 @@ export function MergeGatePanel({ base, range }: { base: string; range: RepoRange
         </div>
       </div>
     </section>
+  );
+}
+
+// 병합 뒤 원격 push(ORB-199) — 병합을 끝낸 상태에서만 그린다. 누르면 서버 미리 보기(원격·주소·브랜치·commit)를 읽고,
+// 확인창에서 [push] 를 눌러야 그 미리 보기의 지문(viewHash)으로만 보낸다. 미리 보기는 원격을 읽으므로 화면이 저절로 다시 읽지 않는다.
+function PushBox({ base }: { base: string }) {
+  const [preview, setPreview] = useState<PushPreview | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<PushResult | null>(null);
+  const load = () => {
+    setLoading(true);
+    setError(null);
+    setResult(null);
+    get<PushPreview>(`${base}/push`)
+      .then(setPreview, (e: Error) => setError(e.message))
+      .finally(() => setLoading(false));
+  };
+  const p = preview;
+  return (
+    <div className="space-y-3 rounded-2xl p-4 ring-1 ring-border" aria-label="원격 push">
+      <div className="flex flex-wrap items-center gap-3">
+        <h3 className="mr-auto flex items-center gap-2 text-sm font-semibold">
+          <Upload className="size-4 text-primary" aria-hidden="true" /> 원격으로 push
+        </h3>
+        <ActionButton size="sm" variant="outline" className="rounded-full" disabled={loading} onAct={async () => load()}>
+          {p ? "미리 보기 다시 읽기" : "원격으로 push"}
+        </ActionButton>
+      </div>
+      <p className="text-xs text-pretty text-muted-foreground">자동으로 올리지 않아요. 강제 push 는 하지 않고, 원격이 앞서 있으면 올리지 않아요. 인증은 이 PC 의 git 설정을 그대로 써요. 저장소의 pre-push 훅은 실행하지 않아요. git-lfs·사용자 정의 전송·저장소별 ssh 명령을 쓰는 저장소는 터미널에서 올려 주세요.</p>
+      {error && (
+        <Notice tone="warn" icon={<ShieldAlert className="size-4" />}>
+          미리 보기를 읽지 못했어요 — {error}
+        </Notice>
+      )}
+      {p && p.state === "refused" && (
+        <Notice tone="warn" icon={<ShieldAlert className="size-4" />}>
+          <b>push 할 수 없어요</b> — {p.reason}
+          {p.code && <span className="ml-2 font-mono text-[11px] text-muted-foreground">{p.code}</span>}
+        </Notice>
+      )}
+      {p && p.state !== "refused" && (
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+          <dt className="text-muted-foreground">원격</dt>
+          <dd className="min-w-0 truncate font-mono" title={p.url ?? ""}>{p.remote} · {p.url}</dd>
+          <dt className="text-muted-foreground">브랜치</dt>
+          <dd className="font-mono">{p.branch ? branchName(p.branch) : "?"}</dd>
+          <dt className="text-muted-foreground">commit</dt>
+          <dd className="font-mono">{short(p.sha, 7)}</dd>
+        </dl>
+      )}
+      {p && p.state === "up-to-date" && (
+        <Notice tone="ok" icon={<CircleCheck className="size-4" />}>
+          이미 올라가 있어요 — 원격 {p.branch ? branchName(p.branch) : ""} 가 이 commit 이에요.
+        </Notice>
+      )}
+      {p && p.state === "ready" && (
+        <div className="flex justify-end">
+          <ActionButton
+            className="rounded-full px-6"
+            disabled={!canPush(p)}
+            freeze={() => p}
+            onAct={(f) => {
+              const body = pushBody(f);
+              return body === null ? Promise.reject(new Error("미리 보기를 다시 읽어 주세요")) : post<PushResult>(`${base}/push`, body);
+            }}
+            confirmTitle={`원격 ${p.remote} 로 push 할까요?`}
+            confirm={`commit ${short(p.sha, 7)} 를 원격 ${p.remote}(${p.url}) 의 ${p.branch ? branchName(p.branch) : ""} 브랜치로 push 해요. 누르면 서버가 원격을 다시 읽고, 미리 보기와 달라졌거나 원격이 앞서 있으면 push 하지 않아요.`}
+            confirmLabel="push"
+            ok={(r) => pushResultText(r)}
+            after={(r) => {
+              setResult(r);
+              setPreview(null);
+            }}
+          >
+            <Upload /> push
+          </ActionButton>
+        </div>
+      )}
+      {result && (
+        <Notice tone="ok" icon={<CircleCheck className="size-4" />}>
+          {pushResultText(result)}
+        </Notice>
+      )}
+    </div>
   );
 }

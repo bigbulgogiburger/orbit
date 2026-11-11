@@ -183,6 +183,11 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
   const runs = listRuns(app, { limit: 200 });
   for (const r of runs) {
     if ((r.status === "failed" || r.status === "held") && (r.endedAt ?? r.startedAt) >= dayAgo) {
+      // 예산 미설정으로 막힌 실행은 이유(예산 미설정)를 보이고 예산 화면으로 데려간다 — 거기서 바로 정한다(ORB-196).
+      if (r.status === "held" && r.outcome === "admission:BUDGET_UNSET") {
+        push("alert", { title: `run ${r.kind}${r.brain === null ? "" : ` · ${r.brain}`}`, why: `보류: ${r.error || "예산 미설정"} — 예산 화면에서 지금 정하세요`, projectId: r.projectId, href: "#/budget", at: r.endedAt ?? r.startedAt });
+        continue;
+      }
       push("alert", { title: `run ${r.kind}${r.brain === null ? "" : ` · ${r.brain}`}`, why: `${r.status === "failed" ? "실패" : "보류"}: ${r.summary || r.outcome || r.error || "?"}`, projectId: r.projectId, href: r.agentId === null ? "#/runs" : `#/agents/${r.agentId}`, at: r.endedAt ?? r.startedAt });
     }
   }

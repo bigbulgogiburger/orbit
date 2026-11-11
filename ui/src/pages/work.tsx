@@ -13,6 +13,7 @@ import { enc, post } from "@/lib/api";
 import { candidateCardHref } from "@/lib/decision";
 import { absTime } from "@/lib/format";
 import { PRIORITY, WORK, WORK_BOARD, WORK_KIND, workNextOf } from "@/lib/labels";
+import { isBudgetUnset } from "@/lib/setup";
 import { bumpChange, openCreate } from "@/lib/store";
 import type { Run, WorkDetail, WorkItem } from "@/lib/types";
 import { TrackerNote } from "@/pages/trackers";
@@ -245,6 +246,7 @@ const OUTCOME: Record<string, string> = {
 
 function outcomeText(o: string | null): string {
   if (!o) return "진행 중";
+  if (isBudgetUnset(o)) return "예산이 정해지지 않아 막혔어요";
   if (o.startsWith("admission:")) return `입장 검사에서 막혔어요 (${o.slice("admission:".length)})`;
   if (o.startsWith("brain:")) return `두뇌가 일을 마치지 못했어요 (${o.slice("brain:".length)})`;
   return OUTCOME[o] ?? o;
@@ -253,7 +255,20 @@ function outcomeText(o: string | null): string {
 const idsOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 const strOf = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
 
+/** 예산 미설정으로 막혔을 때 — 이유와 예산 화면으로 가는 "지금 정하기"(ORB-196). 예산 유무를 화면에서 다시 계산하지 않고 서버가 준 보류 이유만 본다. */
+function BudgetUnsetNote() {
+  return (
+    <Notice tone="warn">
+      예산이 정해지지 않아 맡기기가 막혔어요 — 한도를 정하거나 무제한을 명시하면 다시 맡길 수 있어요.{" "}
+      <a href="#/budget" className="font-medium underline">
+        지금 정하기
+      </a>
+    </Notice>
+  );
+}
+
 function DelegateBox({ w, onDone }: { w: WorkDetail; onDone: () => void }) {
+  const [lastHold, setLastHold] = useState<string | null>(null);
   const dir = useDir();
   const project = dir.projectOf(w.projectId);
   const agent = dir.agentOf(w.assigneeAgentId ?? dir.leadOf(w.projectId)?.id ?? null);
@@ -291,13 +306,15 @@ function DelegateBox({ w, onDone }: { w: WorkDetail; onDone: () => void }) {
           confirmLabel="맡기기"
           onAct={(f) => post<{ runId: string; status: string; hold: string | null }>(`/api/work/${enc(w.id)}/delegate`, { version: f.version })}
           ok={(r) => (r.status === "running" ? "맡겼어요 — 두뇌가 일하는 중이에요" : { text: `보류됐어요: ${r.hold ?? ""}`, tone: "warn" })}
-          after={() => {
+          after={(r) => {
+            setLastHold(r.status === "held" ? r.hold : null);
             onDone();
             bumpChange();
           }}
         >
           <Bot /> 담당에게 맡기기
         </ActionButton>
+        {isBudgetUnset(lastHold) && <BudgetUnsetNote />}
         {why && <p className="text-xs text-pretty text-muted-foreground">{why}</p>}
       </div>
     </Section>
@@ -325,6 +342,7 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
         <When iso={r.startedAt} className="text-xs" />
       </div>
       {(r.error || r.summary) && <p className="text-xs break-words text-pretty text-muted-foreground">{r.error ?? r.summary}</p>}
+      {r.status === "held" && isBudgetUnset(r.outcome) && <BudgetUnsetNote />}
       <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
         {r.agentId && <AgentChip id={r.agentId} size={18} className="text-xs" />}
         {r.brain && <span>두뇌 {r.brain}</span>}
@@ -437,6 +455,7 @@ export function WorkItemPage({ id }: { id: string }) {
         }
       />
       {w.source !== "local" && <TrackerNote workId={w.id} />}
+      <MadeByChat workId={w.id} />
       {w.externalRef?.startsWith("observe:") && <ObservationNote workId={w.id} />}
       <DeployPanel projectId={w.projectId} />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -514,3 +533,25 @@ export function WorkItemPage({ id }: { id: string }) {
   );
 }
 import { DeployPanel } from "@/components/deploy";
+
+/** 이 일감을 만든 대화(ORB-198) — 읽기 전용. 대화에서 맡긴 일감에만 보인다. */
+function MadeByChat({ workId }: { workId: string }) {
+  const q = useApi<{ sessions: unknown[] }>(`/api/clarify?purpose=work&workItemId=${enc(workId)}`);
+  const s = (q.data?.sessions ?? []).map(readSession).find((x) => x !== null) ?? null;
+  if (s === null) return null;
+  return (
+    <details className="rounded-2xl bg-muted/40 px-4 py-3" data-testid="made-by-chat">
+      <summary className="cursor-pointer text-sm font-medium">이 일감을 만든 대화</summary>
+      <div className="mt-2 space-y-2">
+        {s.agentId && (
+          <a href={`#/agents/${enc(s.agentId)}`} className="text-xs text-primary hover:underline">
+            그 에이전트 보기
+          </a>
+        )}
+        <ClarifyChat session={s} readOnly onSend={async () => {}} />
+      </div>
+    </details>
+  );
+}
+import { ClarifyChat } from "@/components/clarify-chat";
+import { readSession } from "@/lib/clarify";

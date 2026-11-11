@@ -1,13 +1,17 @@
 // 만들기 대화상자 — 어디서든(버튼·⌘K·새로 만들기 메뉴) 연다. 보내는 값과 성공 뒤 행동은 옛 화면과 같다.
 import { Bot, BrainCircuit, FolderGit2, FolderPlus, ListTodo, Target, UserPlus } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useState } from "react";
+import { AgentBuilder } from "@/components/agent-builder";
 import { BrainForm } from "@/components/brain-dialog";
 import { SpecForm, type FieldSpec, type FormValues } from "@/components/spec-form";
+import { Button } from "@/components/ui/button";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { go } from "@/hooks/use-route";
-import { post } from "@/lib/api";
+import { enc, post, put } from "@/lib/api";
 import { pickableBrains } from "@/lib/brains";
+import { draftPreset } from "@/lib/clarify";
 import { MODE, ROLE, WORK_KIND } from "@/lib/labels";
 import { bumpChange, closeCreate, createStore_, toast, useStore, type CreateKind } from "@/lib/store";
 import type { Agent, BrainList, Goal, Project } from "@/lib/types";
@@ -46,7 +50,8 @@ function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, strin
         onSubmit: async (v) => {
           const p = await post<Project>("/api/repos", v);
           toast(`붙였어요: ${p.name}`, "ok");
-          go(`#/projects/${encodeURIComponent(p.id)}`);
+          // 첫 세팅(ORB-196)에서 연 창은 홈에 머문다(stay) — 다음 단계가 홈 카드에 있다.
+          if (preset.stay !== "1") go(`#/projects/${encodeURIComponent(p.id)}`);
         },
       };
     case "project":
@@ -84,38 +89,13 @@ function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, strin
       return {
         submit: "만들기",
         columns: 2,
-        fields: [
-          { name: "name", label: "이름(영어 소문자·숫자·-)", required: true, placeholder: "shop-lead", mono: true },
-          { name: "role", label: "역할", type: "select", options: Object.entries(ROLE), value: "lead" },
-          { name: "projectId", label: "프로젝트", type: "select", options: [["", "없음(전사)"], ...projectOpts], value: preset.projectId ?? (d.projects[0]?.id ?? "") },
-          {
-            name: "brain",
-            label: "두뇌",
-            type: "select",
-            options: d.brains.length > 0 ? d.brains.map((b): [string, string] => [b.name, `${b.name} — ${b.label}`]) : [["", "고를 수 있는 두뇌가 없어요"]],
-            value: d.brains[0]?.name ?? "",
-          },
-          {
-            name: "reviewBrain",
-            label: "AI 리뷰 두뇌(선택)",
-            type: "select",
-            options: [["", "안 씀"], ...d.reviewProfiles.map((n): [string, string] => [n, n])],
-            value: "",
-            hint: d.reviewProfilesError
-              ? "리뷰 프로필 목록을 읽지 못했어요 — 지금은 안 쓰고 만든 뒤 에이전트 상세에서 고를 수 있어요"
-              : "안 고르면 AI 리뷰 없이 돌아요 — 머지는 사람 검토 기록이 있어야 열려요",
-          }, // GUARD:orb184-review-brain
-          { name: "reportsTo", label: "보고 대상", type: "select", options: [["", "없음"], ...d.agents.filter((a) => a.status !== "retired").map((a): [string, string] => [a.id, a.name])] },
-          { name: "title", label: "직함(선택)" },
-          { name: "heartbeatSec", label: "깨우는 간격(초)", type: "number", value: "300" },
-          { name: "autoPickup", label: "프로젝트 리드만: 할 일을 스스로 집기(착수는 카드로 묻기)", type: "checkbox", value: false }, // GUARD:orb153-pickup-label
-          { name: "autoStart", label: "프로젝트 리드만: 집은 일을 카드 없이 바로 시작(무인 실행 조건·예산은 그대로)", type: "checkbox", value: false }, // GUARD:orb153-start-label
-          { name: "instructions", label: "지침(선택)", type: "textarea" },
-        ],
+        fields: agentFields(preset, d, projectOpts),
         onSubmit: async (v) => {
           if (v.brain === undefined) throw new Error("두뇌부터 만들어 주세요");
           const a = await post<Agent>("/api/agents", v);
           toast(`${a.name} 이(가) 합류했어요`, "ok");
+          // 설명해서 만든 초안이면 대화에 저장 연결만 적는다(에이전트는 바로 위 기존 API 로 이미 만들었다). 실패해도 에이전트는 그대로다.
+          if (preset.clarifyId) await put(`/api/clarify/${enc(preset.clarifyId)}/saved`, { agentId: a.id }).catch(() => toast("대화에 저장 연결을 적지 못했어요 — 에이전트는 만들어졌어요", "warn"));
           go(`#/agents/${encodeURIComponent(a.id)}`);
         },
       };
@@ -145,6 +125,75 @@ function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, strin
         },
       };
   }
+}
+
+type Directory = { projects: Project[]; agents: Agent[]; brains: BrainList["brains"]; reviewProfiles: string[]; reviewProfilesError: boolean };
+
+/**
+ * 에이전트 양식 칸. 설명해서 만든 초안(ORB-197)은 이름·직함·역할·지침만 기본값으로 채운다(draftPreset) —
+ * 두뇌·AI 리뷰 두뇌·보고 대상·깨우는 간격은 양식 기본값이고, 스스로 집기·바로 시작 스위치는 preset 과 무관하게 늘 꺼진 채로 시작한다(사람이 직접 켠다).
+ */
+export function agentFields(preset: Record<string, string>, d: Directory, projectOpts: [string, string][] = d.projects.map((p): [string, string] => [p.id, p.name])): FieldSpec[] {
+  const role = preset.role !== undefined && Object.hasOwn(ROLE, preset.role) ? preset.role : "lead";
+  return [
+          { name: "name", label: "이름(영어 소문자·숫자·-)", required: true, placeholder: "shop-lead", mono: true, value: preset.name ?? "" },
+          { name: "role", label: "역할", type: "select", options: Object.entries(ROLE), value: role },
+          { name: "projectId", label: "프로젝트", type: "select", options: [["", "없음(전사)"], ...projectOpts], value: preset.projectId ?? (d.projects[0]?.id ?? "") },
+          {
+            name: "brain",
+            label: "두뇌",
+            type: "select",
+            options: d.brains.length > 0 ? d.brains.map((b): [string, string] => [b.name, `${b.name} — ${b.label}`]) : [["", "고를 수 있는 두뇌가 없어요"]],
+            value: d.brains[0]?.name ?? "",
+          },
+          {
+            name: "reviewBrain",
+            label: "AI 리뷰 두뇌(선택)",
+            type: "select",
+            options: [["", "안 씀"], ...d.reviewProfiles.map((n): [string, string] => [n, n])],
+            value: "",
+            hint: d.reviewProfilesError
+              ? "리뷰 프로필 목록을 읽지 못했어요 — 지금은 안 쓰고 만든 뒤 에이전트 상세에서 고를 수 있어요"
+              : "안 고르면 AI 리뷰 없이 돌아요 — 머지는 사람 검토 기록이 있어야 열려요",
+            advanced: true,
+          }, // GUARD:orb184-review-brain
+          { name: "reportsTo", label: "보고 대상", type: "select", options: [["", "없음"], ...d.agents.filter((a) => a.status !== "retired").map((a): [string, string] => [a.id, a.name])], advanced: true },
+          { name: "title", label: "직함(선택)", value: preset.title ?? "" },
+          { name: "heartbeatSec", label: "깨우는 간격(초)", type: "number", value: "300", advanced: true },
+          { name: "autoPickup", label: "프로젝트 리드만: 할 일을 스스로 집기(착수는 카드로 묻기)", type: "checkbox", value: false }, // GUARD:orb153-pickup-label
+          { name: "autoStart", label: "프로젝트 리드만: 집은 일을 카드 없이 바로 시작(무인 실행 조건·예산은 그대로)", type: "checkbox", value: false }, // GUARD:orb153-start-label
+          { name: "instructions", label: "지침(선택)", type: "textarea", value: preset.instructions ?? "" },
+  ];
+}
+
+/** 에이전트 만들기 — 설명해서 만들기(되묻기 대화, ORB-197)와 양식으로 직접. 초안은 양식을 채울 뿐이고 저장은 양식의 [만들기]만. */
+function AgentCreate({ preset }: { preset: Record<string, string> }) {
+  const [mode, setMode] = useState<"describe" | "form">(preset.mode === "form" ? "form" : "describe");
+  const [filled, setFilled] = useState<Record<string, string>>(preset);
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex gap-1 rounded-full bg-muted p-1 text-sm" role="tablist" aria-label="만드는 방법">
+        {(["describe", "form"] as const).map((m) => (
+          <Button key={m} type="button" role="tab" aria-selected={mode === m} size="sm" variant={mode === m ? "default" : "ghost"} className="flex-1 rounded-full" onClick={() => setMode(m)}>
+            {m === "describe" ? "설명해서 만들기" : "양식으로 직접"}
+          </Button>
+        ))}
+      </div>
+      {mode === "describe" ? (
+        <AgentBuilder
+          projectId={preset.projectId ?? ""}
+          onFormInstead={() => setMode("form")}
+          onDraft={(s) => {
+            if (s.draft === null) return;
+            setFilled({ ...preset, ...draftPreset(s.draft), projectId: s.projectId ?? "", clarifyId: s.id });
+            setMode("form");
+          }}
+        />
+      ) : (
+        <CreateBody key={JSON.stringify(filled)} kind="agent" preset={filled} />
+      )}
+    </div>
+  );
 }
 
 function CreateBody({ kind, preset }: { kind: Exclude<CreateKind, "brain">; preset: Record<string, string> }) {
@@ -221,7 +270,13 @@ export function CreateDialogs() {
                 <DialogDescription className="text-pretty">{head.description}</DialogDescription>
               </div>
             </DialogHeader>
-            {intent.kind === "brain" ? <BrainForm key={JSON.stringify(intent)} editName={editBrain} /> : <CreateBody key={JSON.stringify(intent)} kind={intent.kind} preset={intent.preset ?? {}} />}
+            {intent.kind === "brain" ? (
+              <BrainForm key={JSON.stringify(intent)} editName={editBrain} />
+            ) : intent.kind === "agent" ? (
+              <AgentCreate key={JSON.stringify(intent)} preset={intent.preset ?? {}} />
+            ) : (
+              <CreateBody key={JSON.stringify(intent)} kind={intent.kind} preset={intent.preset ?? {}} />
+            )}
           </>
         )}
       </DialogContent>

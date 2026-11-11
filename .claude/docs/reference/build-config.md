@@ -36,8 +36,13 @@
 | 단계 | 명령 |
 |------|------|
 | compile | `npm run typecheck` (= `tsc`) |
-| test | `npm run test` (= `tsx --test --test-concurrency=4 "test/**/*.test.ts"`) |
+| test | `npm run test:shards-check && npm run test:s1` |
+| extra | `npm run test:s2` · `test:s3` · `test:s4` · `test:s5` |
 | lint·build | 없음(SKIPPED) |
+
+- 게이트는 시험을 5조각(`package.json` 의 `test:s1`~`test:s5`, top-level 폴더 단위)으로 나눠 명령마다 따로 제한 시간을 받는다. 사람이 한 번에 돌릴 때는 그대로 `npm test`.
+- 새 top-level 시험 폴더(`test/<새 폴더>/`)를 만들면 어느 `test:sN` 에 패턴을 넣어야 한다 — 안 넣으면 `scripts/check-test-shards.mjs` 가 빠짐으로 잡아 게이트 첫 조각이 FAIL 한다(`test/build/test-shards.test.ts` 도 실패).
+- `test` 를 `null` 로 비우지 않는다 — 게이트는 명령 없는 단계를 SKIPPED(통과)로 친다.
 
 ## 함정 (실측)
 - TS 7 은 `types` 기본값이 비어 있다 → `"types": ["node"]` 없으면 `node:test` 등 타입을 못 찾는다

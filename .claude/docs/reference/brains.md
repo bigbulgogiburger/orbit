@@ -131,3 +131,11 @@ for (const name of p.envAllow) {
 - Windows 에서는 Orbit 자신의 출발대 프로세스 메모리(IPC 메시지)를 거쳐 그 두뇌 CLI 의 환경변수로 간다. 출발대 초기 환경에는 키가 없고 Job Object 순서와 실행 코드는 바꾸지 않았다. macOS·Linux 는 모델 자식을 바로 띄운다. 금고 방식은 local 에서만 저장·실행 허용한다(docker·ssh 는 값 전달 경계를 검증하지 않아 거절).
 - 삭제를 막는 것은 살아 있는 agents.brain 뿐(retired 제외). review_brain 은 agents.json 의 별도 리뷰 프로필 이름 공간이다. 이력·끝난 대화·진행 중 대화·착수 카드가 삭제를 막지는 않는다. 나중 실행은 없는 두뇌를 HOLD 로 처리하고 착수 카드는 재조회 때 거절한다.
 - 이관은 DB 당 한 번: 살아 있는 agents.brain + 끝나지 않은 skill_drafts·observe_template_drafts 의 옛 이름 가운데 누락 행만 원래 프로필로 만든다. fake·지원 종료 종류·안 쓰는 이름은 만들지 않고 사용자 행은 덮어쓰지 않는다. brain.migrate 에 옮긴 이름만 남긴다.
+
+## ORB-200 — 권한 거부 세기 · 권한 넓히기 승인 요청
+- `BrainRun.denials?: {tool, count}[]` — 어댑터가 **이미 있는 구조 거부 경로에서만** 센다(`src/brains/denials.ts` `denialTally`): claude `system/permission_denied`·`result.permission_denials` 의 확인된 호출(같은 호출은 한 번) · codex 정확한 읽기 전용 샌드박스 stderr 줄(`apply_patch`) · orbit 도구 결과 `{denied:true}` · fake deny 시나리오(`write`). 모델 글·최종 답·stderr 일반 문장은 세지 않는다.
+- **읽기 전용 프로필 실행에서만** 싣는다(쓰기 권한 실행의 거부는 근거가 아니다). 도구 이름은 고정 목록(`DENIAL_TOOLS`, `Set`)에 있을 때만 그대로, 밖이면 `기타`. 종류별 횟수 상한 999, 순서는 코드 포인트.
+- 위임은 `runBrain` 바로 뒤(보류 갈래보다 앞)에 `refs.brainFingerprint`(그때 프로필 지문)와 거부가 있으면 `refs.permissionDenials` 를 run 에 남긴다. `brainFingerprint` 정의는 `registry.ts`(delegate 가 다시 내보냄).
+- 권한 넓히기 요청(`src/approvals/brain-permission.ts`, 종류 `brain-permission`, 이름 "권한 넓히기")은 이 두 값만 근거로 본다 — `read-only → workspace-write` 하나만, `allowBash`·`allowCommands` 는 안 바꾸고 넓히면 그것들이 같이 열리는 프로필에는 내지 않는다. 상세는 `docs/ORB-200-dev-guide.md`.
+- 본문은 늘 8000자 안(R1): 에이전트는 앞 20명(`BODY_AGENTS_MAX`)만 이름으로 적고 "외 M명 — 전부 N명이 이 두뇌를 씁니다"(정확한 총수), 이름·프로젝트 이름은 칸마다 자른다. payload `agentIds` 는 전부(적용 직전 집합 비교), payload JSON 이 64KiB(`PAYLOAD_MAX`)를 넘으면 내지 않는다. 발급이 예외로 실패하면 run 끝 리스너가 감사 `brain.permission.proposal.failed`(대상 = 프로필 이름, detail `{evidenceRunId, code}` — 오류 글 없음)를 남기고 예외는 밖으로 던지지 않는다.
+- 어댑터 4개를 고쳤으므로 읽기 전용 확인 지문이 바뀐다 — 기존 확인(proved)은 다시 받아야 한다.
