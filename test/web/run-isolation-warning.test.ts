@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
+import * as clarifyLib from "../../ui/src/lib/clarify.ts";
+import * as setupLib from "../../ui/src/lib/setup.ts";
 
 type Node = { type: string; props: Record<string, unknown>; children: unknown[] };
 
@@ -18,6 +20,9 @@ function warningText(page: "runs" | "work", refs: Record<string, unknown>) {
     require(name: string) {
       if (name === "@/lib/format") return { usd: String, num: String };
       if (name === "@/lib/labels") return { COST_STATUS: {}, RUN_KIND: {} };
+      // 화면이 부르는 순수 판정 함수는 진짜 모듈로 준다 — 가짜(글자)로 주면 함수 호출에서 깨진다.
+      if (name === "@/lib/clarify") return clarifyLib;
+      if (name === "@/lib/setup") return setupLib;
       return new Proxy({}, { get: (_, key) => String(key) });
     },
   });
