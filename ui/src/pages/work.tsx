@@ -455,6 +455,7 @@ export function WorkItemPage({ id }: { id: string }) {
         }
       />
       {w.source !== "local" && <TrackerNote workId={w.id} />}
+      <MadeByChat workId={w.id} />
       {w.externalRef?.startsWith("observe:") && <ObservationNote workId={w.id} />}
       <DeployPanel projectId={w.projectId} />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -532,3 +533,25 @@ export function WorkItemPage({ id }: { id: string }) {
   );
 }
 import { DeployPanel } from "@/components/deploy";
+
+/** 이 일감을 만든 대화(ORB-198) — 읽기 전용. 대화에서 맡긴 일감에만 보인다. */
+function MadeByChat({ workId }: { workId: string }) {
+  const q = useApi<{ sessions: unknown[] }>(`/api/clarify?purpose=work&workItemId=${enc(workId)}`);
+  const s = (q.data?.sessions ?? []).map(readSession).find((x) => x !== null) ?? null;
+  if (s === null) return null;
+  return (
+    <details className="rounded-2xl bg-muted/40 px-4 py-3" data-testid="made-by-chat">
+      <summary className="cursor-pointer text-sm font-medium">이 일감을 만든 대화</summary>
+      <div className="mt-2 space-y-2">
+        {s.agentId && (
+          <a href={`#/agents/${enc(s.agentId)}`} className="text-xs text-primary hover:underline">
+            그 에이전트 보기
+          </a>
+        )}
+        <ClarifyChat session={s} readOnly onSend={async () => {}} />
+      </div>
+    </details>
+  );
+}
+import { ClarifyChat } from "@/components/clarify-chat";
+import { readSession } from "@/lib/clarify";

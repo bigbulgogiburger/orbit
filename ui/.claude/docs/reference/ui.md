@@ -72,7 +72,16 @@ if (mutating) { headers["Content-Type"] = "application/json"; headers["X-Orbit-C
 - 초안이 나오면 `draftPreset` 으로 이름·직함·역할·지침만 양식 기본값에 넣는다. 두뇌·리뷰 두뇌·보고 대상·깨우는 간격은 양식 기본값, 스스로 집기·바로 시작은 늘 꺼진 채 시작(`agentFields`). [만들기]는 기존 `POST /api/agents` 하나, 그 뒤 `PUT /api/clarify/:id/saved`
 - `SpecForm` 의 `advanced` 칸은 "고급 설정" 접힘 안에 그릴 뿐 값은 같이 보낸다
 - 에이전트 상세의 지침 고치기(`pages/org.tsx` `InstructionsEditor`, 관리 권한일 때만): `PATCH {instructions, version}`, 남은 글자, 성공 뒤 다시 읽기(미리 바꾸지 않음), `code === "CONFLICT"` 만 "다른 곳에서 바뀌었어요 — 새로 읽기"(HOLD 도 409 라 status 로 가르지 않는다)
-- run 줄 종류 글은 `runKindText` — `refs.clarify` 가 있는 manual run 은 "에이전트 만들기 대화"
+- run 줄 종류 글은 `runKindText` — `refs.clarify` 가 있는 manual run 은 "에이전트 만들기 대화"(목적 work 면 "일감 대화")
+
+### 에이전트와 채팅해서 일감 맡기기 (ORB-198)
+- 에이전트 상세(`pages/org.tsx` `AgentPage`, 프로젝트가 있고 은퇴 전)의 "대화" 칸 = `components/work-chat.tsx` `AgentWorkChat`. `GET /api/clarify?purpose=work&agentId=` 의 열린 대화(`openWorkSession`) 하나를 잇거나 새로 시작, [새 대화]는 지금 대화를 닫은 뒤. 지난 대화는 접힘 안에 읽기 전용(`ClarifyChat readOnly`) + 이어진 일감 링크
+- 입력·[지금 초안 만들기]·[맡기기]는 `canChat`(결정 권한)일 때만 그린다 — 권한 검사는 서버가 한다. viewer 는 읽기만
+- 위에 안내: 다른 두뇌로 하는 대화면 `brainNote`, 코드 읽기는 `readNotice`("코드를 읽지 않고 진행해요(이유)" 또는 "코드를 읽으며 진행해요"), 두뇌 턴 상한이면 "새 대화를 시작하세요". 진행 줄은 `질문 n/20 · 두뇌 턴 n/40`
+- 초안 카드 `components/work-draft-card.tsx` 는 제목·본문·종류·우선순위를 서버 초안으로 채우고 사람이 고친다. 요청을 직접 보내지 않고 [맡기기] 때 `onCommit(commitBody(form))` 한 번 — 네 칸만, 담당·자동 시작 칸 없음. 모델 글(`notes`)은 `Prose`
+- 맡긴 뒤 `WorkResult` 가 기존 `GET /api/work/:id/runs` 로 실행 상태·착수 카드(승인 요청) 링크를 그린다. 보류면 `commitText` "일감은 만들었고 맡기기는 보류됐어요: 이유"
+- 대화할 두뇌가 없으면(HOLD `noChatBrain`) "일감을 직접 만들어 맡기기"(`openCreate("work")`)
+- 일감 상세(`pages/work.tsx` `MadeByChat`)에 "이 일감을 만든 대화" 접힘 — `GET /api/clarify?purpose=work&workItemId=`, 읽기 전용
 
 ### 배포 화면 (ORB-168, 구 web-api.md)
 ui/src/components/deploy.tsx를 프로젝트 설정·일감·저장소·승인 화면이 공유한다. token은 password 입력·저장 전 비우기·있음/없음/확인 불가만 보여 준다. 카드에 전문 파라미터와 고정 commit/tree를 표시하고 “적용하고 배포 요청” 확인창을 사용한다. Jenkins 빌드 성공/앱 검증 대기/미설정/실측 대기를 구별한다.

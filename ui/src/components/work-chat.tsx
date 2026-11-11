@@ -1,0 +1,170 @@
+// 에이전트와 채팅해서 일감 만들기(ORB-198) — 에이전트 상세 화면의 대화창. 그 에이전트의 열린 대화 하나를 잇거나 새로 시작한다.
+// 묻는 말엔 바로 답, 시키는 말엔 되묻기(질문 n/20) → 일감 초안 → 사람이 고친 값으로 [맡기기](POST /api/clarify/:id/commit) 하나.
+// 이 창은 일감을 만들지 않는다 — 만들기·맡기기는 서버 commit 이 기존 길(createWork·beginDelegate)로 한다. 맡긴 뒤 결과는 기존 GET /api/work/:id/runs 로 그린다.
+// 입력·[맡기기]는 결정 권한이 있는 사람에게만 보이지만, 권한 검사는 서버가 한다(버튼 숨김이 검사가 아니다).
+import { useState } from "react";
+import { MessageSquarePlus } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { ActionButton, Notice, StateBadge } from "@/components/common";
+import { ClarifyChat } from "@/components/clarify-chat";
+import { WorkDraftCard } from "@/components/work-draft-card";
+import { useApi } from "@/hooks/use-api";
+import { enc, post } from "@/lib/api";
+import { CREATE_WORK_INSTEAD, type ClarifySession, type CommitResult, NEW_CHAT_HINT, commitText, noChatBrain, openWorkSession, readNotice, readSession, turnNotice, turnsFull, type TurnResult, workDraftOf } from "@/lib/clarify";
+import { bumpChange, openCreate, toast } from "@/lib/store";
+
+type TurnReply = { session: unknown; result: TurnResult };
+type RunsView = { runs: { id: string; status: string; outcome?: string | null }[]; startCards: { id: string; status: string; title: string }[] };
+
+/** 맡긴 뒤 — 기존 위임 기록(실행 상태·착수 카드 링크)을 그대로 읽는다. 새로 저장하지 않는다. */
+export function WorkResult({ workItemId }: { workItemId: string }) {
+  const q = useApi<RunsView>(`/api/work/${enc(workItemId)}/runs`);
+  const cards = (q.data?.startCards ?? []).filter((c) => c.status === "open" || c.status === "answered");
+  return (
+    <div className="space-y-2 rounded-2xl border p-3 text-sm" data-testid="work-result">
+      <a href={`#/work/${enc(workItemId)}`} className="font-medium hover:underline">
+        맡긴 일감 보기
+      </a>
+      {(q.data?.runs ?? []).map((r) => (
+        <p key={r.id} className="flex flex-wrap items-center gap-2">
+          <StateBadge k={r.status} />
+          <a href={`#/runs?run=${enc(r.id)}`} className="text-xs text-primary hover:underline">
+            실행 기록 {r.id}
+          </a>
+        </p>
+      ))}
+      {cards.map((c) => (
+        <Notice key={c.id} tone="info">
+          승인 요청이 기다려요 —{" "}
+          <a href={`#/approvals/${enc(c.id)}`} className="font-semibold hover:underline">
+            {c.title}
+          </a>
+        </Notice>
+      ))}
+      {q.data && q.data.runs.length === 0 && cards.length === 0 && <p className="text-xs text-muted-foreground">아직 실행이 없어요 — 일감 화면에서 맡기기를 다시 할 수 있어요.</p>}
+    </div>
+  );
+}
+
+export function AgentWorkChat({ agentId }: { agentId: string }) {
+  const list = useApi<{ sessions: unknown[]; canChat: boolean }>(`/api/clarify?purpose=work&agentId=${enc(agentId)}`);
+  const [text, setText] = useState("");
+  const [noBrain, setNoBrain] = useState<string | null>(null);
+  const [result, setResult] = useState<CommitResult | null>(null);
+  const sessions = (list.data?.sessions ?? []).map(readSession).filter((x): x is ClarifySession => x !== null);
+  const can = list.data?.canChat === true;
+  const current = openWorkSession(sessions);
+  const past = sessions.filter((s) => s !== current);
+  const resultId = result?.workItemId ?? (current === null ? (past.find((s) => s.status === "saved" && s.workItemId)?.workItemId ?? null) : null);
+  const refresh = () => {
+    list.reload();
+    bumpChange();
+  };
+  const take = (r: TurnReply) => {
+    if (readSession(r.session) === null) throw new Error("대화 응답을 읽지 못했어요 — 다시 열어 주세요");
+    const n = turnNotice(r.result);
+    if (n) toast(n.text, n.tone);
+    refresh();
+  };
+  const start = async () => {
+    try {
+      take(await post<TurnReply>("/api/clarify", { purpose: "work", agentId, text }));
+      setText("");
+      setResult(null);
+    } catch (e) {
+      const m = e instanceof Error ? e.message : String(e);
+      if (noChatBrain(m)) setNoBrain(m);
+      else throw e;
+    }
+  };
+
+  if (list.data === undefined && list.error === null) return <div className="shimmer h-24 rounded-2xl" aria-busy="true" />;
+  if (list.error) return <Notice tone="bad">{list.error.message}</Notice>;
+
+  const notice = current ? readNotice(current) : null;
+  const draft = current?.status === "drafted" ? workDraftOf(current.draft) : null;
+  return (
+    <div className="flex flex-col gap-3" data-testid="agent-work-chat">
+      {current?.brainNote && <Notice tone="info">{current.brainNote}</Notice>}
+      {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
+      {current ? (
+        <>
+          <ClarifyChat
+            session={current}
+            readOnly={!can}
+            onSend={async (t) => take(await post<TurnReply>(`/api/clarify/${enc(current.id)}/turn`, { text: t }))}
+            onDraftNow={can ? async () => take(await post<TurnReply>(`/api/clarify/${enc(current.id)}/draft`, {})) : undefined}
+          />
+          {turnsFull(current) && <Notice tone="warn">{NEW_CHAT_HINT} — 이 대화는 두뇌 턴 상한에 닿았어요.</Notice>}
+          {draft && can && (
+            <WorkDraftCard
+              key={current.id}
+              draft={draft}
+              slotLabels={current.slotLabels}
+              onCommit={async (body) => {
+                const r = await post<CommitResult>(`/api/clarify/${enc(current.id)}/commit`, body);
+                setResult(r);
+                const t = commitText(r);
+                toast(t.text, t.tone);
+                refresh();
+              }}
+            />
+          )}
+          {can && (
+            <ActionButton variant="ghost" size="sm" className="self-start rounded-full" onAct={() => post(`/api/clarify/${enc(current.id)}/close`, {})} after={refresh} confirmTitle="새 대화를 시작할까요?" confirm="지금 대화를 닫고 새로 시작해요. 닫은 대화는 아래 목록에 남아요." confirmLabel="닫기">
+              <MessageSquarePlus /> 새 대화
+            </ActionButton>
+          )}
+        </>
+      ) : can ? (
+        <form
+          className="flex flex-col gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (text.trim() !== "") void start().catch((err: unknown) => toast(err instanceof Error ? err.message : String(err), "bad"));
+          }}
+        >
+          <Textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="무엇을 물어보거나 맡길까요? (비밀번호·토큰은 적지 마세요)" aria-label="첫 말" />
+          <Button type="submit" size="sm" className="self-end rounded-full" disabled={text.trim() === ""}>
+            대화 시작
+          </Button>
+        </form>
+      ) : (
+        <p className="text-sm text-muted-foreground">대화는 이 프로젝트의 결정 권한(owner·approver)이 있는 사람만 할 수 있어요. 지난 대화는 아래에서 볼 수 있어요.</p>
+      )}
+      {noBrain && (
+        <Notice tone="warn">
+          {noBrain}{" "}
+          <button type="button" className="font-semibold underline" onClick={() => openCreate("work")}>
+            {CREATE_WORK_INSTEAD}
+          </button>
+        </Notice>
+      )}
+      {/* 맡긴 뒤 결과 — 방금 맡긴 것, 아니면(새로 고침 뒤) 가장 최근에 맡긴 대화의 일감. 기존 위임 기록을 읽기만 한다. */}
+      {resultId !== null && <WorkResult key={resultId} workItemId={resultId} />}
+      {past.length > 0 && (
+        <details className="rounded-2xl bg-muted/40 px-3 py-2">
+          <summary className="cursor-pointer text-sm font-medium">지난 대화 {past.length}개</summary>
+          <ul className="mt-2 space-y-3">
+            {past.map((s) => (
+              <li key={s.id} className="space-y-1">
+                <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <StateBadge k={s.status === "saved" ? "done" : "cancelled"} text={s.status === "saved" ? "맡김" : "닫힘"} />
+                  {s.workItemId ? (
+                    <a href={`#/work/${enc(s.workItemId)}`} className="font-medium text-primary hover:underline">
+                      이어진 일감
+                    </a>
+                  ) : (
+                    "일감 없음"
+                  )}
+                </p>
+                <ClarifyChat session={s} readOnly onSend={async () => {}} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}

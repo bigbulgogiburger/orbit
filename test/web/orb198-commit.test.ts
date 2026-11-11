@@ -1,0 +1,175 @@
+// ORB-198 일감 대화 → 맡기기(commit) — 진짜 makeApp + bootstrap(memApp) + 웹 서버. 시험용 두뇌(fake)로 채팅 → 초안 → commit → 일감 + 위임 run.
+// 막혀야 하는 것: 맡기기 전 일감·위임 run, viewer·결정 권한 없는 사람의 시작·턴·맡기기(403), CSRF 없는 요청, 두 번째 맡기기·초안 전 맡기기(409),
+// 본문에 담당·자동 시작 같은 칸(400), 비밀 원문이 DB·감사·run·일감 본문에 남는 것.
+import assert from "node:assert/strict";
+import test, { after } from "node:test";
+import { createBudget, usageOfBudget } from "../../src/budget/budget.ts";
+import { all, one } from "../../src/core/db.ts";
+import { ensureClarify } from "../../src/clarify/store.ts";
+import { delegationDone } from "../../src/delegate/index.ts";
+import { addPerson } from "../../src/org/projects.ts";
+import { listRuns } from "../../src/org/runs.ts";
+import { getWork } from "../../src/org/work.ts";
+import { ask } from "../clarify/helpers.ts";
+import { GOOD_FILL, answer, workDraft, workWorld } from "../clarify/work-helpers.ts";
+import { call, cleanup, client, login, serve } from "./helpers.ts";
+
+after(cleanup);
+
+type View = { id: string; status: string; asked: number; turns: number; draft: { title: string; body: string; kind: string; priority: string } | null; workItemId: string | null; repo: { read: boolean; reason: string | null } | null };
+type Turn = { session: View; result: string };
+type Commit = { session: View; workItemId: string; delegate: { runId: string | null; status: string; hold: string | null } };
+
+async function web(o: Parameters<typeof workWorld>[0] = {}) {
+  const w = await workWorld(o);
+  const ws = await serve(w.app);
+  const as = async (id: string) => client(ws, await login(w.app, ws, id));
+  return { ...w, ws, o: await as(w.owner.id), as };
+}
+const settle = async (runId: string | null) => { if (runId) { const d = delegationDone(runId); if (d !== null) await d; } };
+const counts = (app: Awaited<ReturnType<typeof web>>["app"]) => ({ work: all(app.db, "SELECT 1 FROM work_items").length, delegate: listRuns(app, { kind: "delegate", limit: 50 }).length });
+
+for (const [label, replies, msgs, expectAsked] of [
+  ["작은 일(질문 0번)", { "작은 일": workDraft({ title: "README 설치 절" }, GOOD_FILL) }, ["작은 일: README 에 설치 방법, 끝은 설치 절이 있을 때"], 0],
+  ["큰 일(질문 3번 + 답 2번)", {
+    "H6 정리": workDraft({ title: "설치 안내 쓰기", kind: "change", priority: "P2" }, { done: "README 에 설치 절이 있다" }),
+    "H5 더": answer("두 번째 답"),
+    "H4 물음": answer("첫 번째 답"),
+    "H3 셋": ask("세 번째 질문"),
+    "H2 둘": ask("두 번째 질문"),
+    "H1 큰": ask("첫 번째 질문", { goal: "README 에 설치 방법을 적는다" }),
+  }, ["H1 큰", "H2 둘", "H3 셋", "H4 물음", "H5 더", "H6 정리"], 3],
+] as const) {
+  test(`ORB-198-accept ${label} — 채팅 → 초안 → commit → 일감(담당 = 그 에이전트, 만든 사람 = 누른 사람) + 위임 run running`, async () => {
+    const w = await web({ replies });
+    let r = (await w.o.post("/api/clarify", { purpose: "work", agentId: w.agent.id, text: msgs[0] })).json as Turn;
+    for (const m of msgs.slice(1)) r = (await w.o.post(`/api/clarify/${r.session.id}/turn`, { text: m })).json as Turn;
+    assert.equal(r.session.status, "drafted", JSON.stringify(r));
+    assert.equal(r.session.asked, expectAsked);
+    assert.deepEqual(counts(w.app), { work: 0, delegate: 0 }, "맡기기 전에 일감·위임 run 이 생겼다");
+    // 사람이 화면에서 고친 최종 값으로 맡긴다 — 초안 값이 아니라
+    const d = r.session.draft!;
+    const c = await w.o.post(`/api/clarify/${r.session.id}/commit`, { title: `${d.title} (사람이 고침)`, body: `${d.body}\n\n사람이 덧붙임`, kind: d.kind, priority: d.priority });
+    assert.equal(c.status, 200, c.text);
+    const out = c.json as Commit;
+    const work = getWork(w.app, out.workItemId);
+    assert.equal(work.title, `${d.title} (사람이 고침)`);
+    assert.match(work.body, /사람이 덧붙임$/);
+    assert.equal(work.assigneeAgentId, w.agent.id);
+    assert.equal(work.source, "local");
+    assert.equal(work.createdBy, `person:${w.owner.id}`);
+    assert.equal(out.delegate.status, "running", JSON.stringify(out.delegate));
+    assert.equal(out.delegate.hold, null);
+    assert.equal(out.session.status, "saved");
+    assert.equal(out.session.workItemId, work.id);
+    // 결과가 대화창에도 — 기존 GET /api/work/:id/runs
+    const runs = (await w.o.get(`/api/work/${work.id}/runs`)).json as { runs: { id: string }[] };
+    assert.deepEqual(runs.runs.map((x) => x.id), [out.delegate.runId]);
+    // 일감 상세의 "이 일감을 만든 대화"
+    const by = (await w.o.get(`/api/clarify?purpose=work&workItemId=${work.id}`)).json as { sessions: View[] };
+    assert.deepEqual(by.sessions.map((s) => s.id), [r.session.id]);
+    await settle(out.delegate.runId);
+  });
+}
+
+test("ORB-198-commit 두 번째 commit 409 · drafted 가 아니면 409 · 담당·자동 시작 같은 칸은 400 — 어느 경우든 일감이 더 생기지 않는다", async () => {
+  const w = await web({ reply: ask("무엇을?") });
+  const open = (await w.o.post("/api/clarify", { purpose: "work", agentId: w.agent.id, text: "일감" })).json as Turn;
+  assert.equal(open.session.status, "open");
+  assert.equal((await w.o.post(`/api/clarify/${open.session.id}/commit`, { title: "t" })).status, 409, "초안 전 맡기기");
+  const drafted = (await w.o.post(`/api/clarify/${open.session.id}/draft`, {})).json as Turn;
+  assert.equal(drafted.session.status, "drafted");
+  for (const extra of [{ assigneeAgentId: "agent-x" }, { autoStart: true }, { projectId: "p" }, { brain: "codex" }]) {
+    const bad = await w.o.post(`/api/clarify/${open.session.id}/commit`, { title: "t", ...extra });
+    assert.equal(bad.status, 400, `${JSON.stringify(extra)} ${bad.text}`);
+  }
+  assert.equal(counts(w.app).work, 0);
+  const first = await w.o.post(`/api/clarify/${open.session.id}/commit`, { title: "한 번만" });
+  assert.equal(first.status, 200, first.text);
+  const second = await w.o.post(`/api/clarify/${open.session.id}/commit`, { title: "두 번째" });
+  assert.equal(second.status, 409, second.text);
+  assert.equal(counts(w.app).work, 1);
+  await settle((first.json as Commit).delegate.runId);
+});
+
+test("ORB-198-commit 맡기기 전 work_items·delegate run 0행(직접 SELECT), 맡기기가 보류되면 일감은 남고 이유를 보인다", async () => {
+  const w = await web({ reply: workDraft({ title: "보류될 일" }, GOOD_FILL) });
+  const r = (await w.o.post("/api/clarify", { purpose: "work", agentId: w.agent.id, text: "일감" })).json as Turn;
+  assert.equal(r.session.status, "drafted");
+  assert.equal(one<{ n: number }>(w.app.db, "SELECT COUNT(*) AS n FROM work_items")!.n, 0);
+  assert.equal(one<{ n: number }>(w.app.db, "SELECT COUNT(*) AS n FROM runs WHERE kind = 'delegate'")!.n, 0);
+  // 모두 멈춤(ESTOP) — 사람이 일감을 만들고 맡기기를 눌렀을 때와 같은 결과
+  assert.equal((await w.o.post("/api/heartbeat/estop", { on: true, reason: "시험" })).status < 300, true);
+  const c = (await w.o.post(`/api/clarify/${r.session.id}/commit`, { title: "보류될 일" })).json as Commit;
+  assert.equal(c.session.status, "saved");
+  assert.notEqual(c.delegate.status, "running");
+  assert.ok(c.delegate.hold, JSON.stringify(c.delegate));
+  assert.equal(getWork(w.app, c.workItemId).status, "todo");
+});
+
+test("ORB-198-authz 일감 대화는 approver 이상만 시작·턴·초안·맡기기, viewer·구성원 아닌 approver 는 403(대화·일감 0), viewer 는 읽기만, CSRF 없으면 거절", async () => {
+  const w = await web({ reply: workDraft({ title: "t" }, GOOD_FILL) });
+  const viewer = addPerson(w.app, { name: "보는이", role: "viewer" }, "test");
+  const stranger = addPerson(w.app, { name: "남의승인자", role: "approver" }, "test");
+  for (const p of [viewer, stranger]) {
+    const c = await w.as(p.id);
+    assert.equal((await c.post("/api/clarify", { purpose: "work", agentId: w.agent.id, text: "일감" })).status, 403, p.name);
+  }
+  ensureClarify(w.app);
+  assert.equal(all(w.app.db, "SELECT 1 FROM clarify_sessions").length, 0);
+  const r = (await w.o.post("/api/clarify", { purpose: "work", agentId: w.agent.id, text: "일감" })).json as Turn;
+  for (const p of [viewer, stranger]) {
+    const c = await w.as(p.id);
+    assert.equal((await c.post(`/api/clarify/${r.session.id}/commit`, { title: "t" })).status, 403, p.name);
+    assert.equal((await c.post(`/api/clarify/${r.session.id}/close`, {})).status, 403, p.name);
+    assert.equal((await c.get(`/api/clarify/${r.session.id}`)).status, 200, `${p.name} 읽기`);
+    assert.equal((await c.get(`/api/clarify?purpose=work&agentId=${w.agent.id}`)).status, 200, `${p.name} 목록`);
+  }
+  // CSRF 머리 없이 — 거절, 일감 0
+  const s = await login(w.app, w.ws, w.owner.id);
+  const noCsrf = await call(w.ws.port, `/api/clarify/${r.session.id}/commit`, { method: "POST", headers: { cookie: s.cookie, "content-type": "application/json" }, body: { title: "t" } });
+  assert.equal(noCsrf.status, 403, noCsrf.text);
+  assert.equal(counts(w.app).work, 0);
+  // 일감 대화는 /saved 로 저장 우회가 안 된다
+  assert.equal((await w.o.put(`/api/clarify/${r.session.id}/saved`, { agentId: w.agent.id })).status, 400);
+});
+
+test("ORB-198-budget 대화(질문 3 + 답 2 + 초안) = 실행 횟수 1, 그 뒤 맡기기로 생긴 위임 run 은 따로 +1", async () => {
+  const w = await web({
+    replies: {
+      "H6 정리": workDraft({ title: "t" }, { done: "끝" }),
+      "H5 더": answer("답2"),
+      "H4 물음": answer("답1"),
+      "H3 셋": ask("q3"),
+      "H2 둘": ask("q2"),
+      "H1 큰": ask("q1", { goal: "목표" }),
+    },
+    budget: false,
+  });
+  const runs = createBudget(w.app, { scope: "global", metric: "runs", window: "day", limit: 1000 }, "test");
+  const used = () => usageOfBudget(w.app, runs, w.app.now()).used;
+  let r = (await w.o.post("/api/clarify", { purpose: "work", agentId: w.agent.id, text: "H1 큰" })).json as Turn;
+  for (const m of ["H2 둘", "H3 셋", "H4 물음", "H5 더", "H6 정리"]) r = (await w.o.post(`/api/clarify/${r.session.id}/turn`, { text: m })).json as Turn;
+  assert.equal(r.session.status, "drafted");
+  assert.equal(r.session.turns, 6);
+  assert.equal(used(), 1, "대화 하나가 실행 1번이 아니다");
+  const c = (await w.o.post(`/api/clarify/${r.session.id}/commit`, { title: "t" })).json as Commit;
+  assert.equal(c.delegate.status, "running");
+  await settle(c.delegate.runId);
+  assert.equal(used(), 2, "위임 run 이 따로 1번으로 세지지 않았다");
+});
+
+test("ORB-198-secrets 사람 글·맡기기 본문의 비밀은 DB·감사·run·일감 본문에 원문으로 없다", async () => {
+  const token = "sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUVWXYZ012345";
+  const w = await web({ reply: workDraft({ title: "t" }, GOOD_FILL) });
+  const r = (await w.o.post("/api/clarify", { purpose: "work", agentId: w.agent.id, text: `토큰은 ${token} 이야` })).json as Turn;
+  const c = (await w.o.post(`/api/clarify/${r.session.id}/commit`, { title: `제목 ${token}`, body: `본문 ${token}` })).json as Commit;
+  await settle(c.delegate.runId);
+  const dump = [
+    ...all<{ data: string }>(w.app.db, "SELECT data FROM clarify_sessions").map((x) => x.data),
+    ...all<{ detail: string }>(w.app.db, "SELECT detail FROM audit").map((x) => x.detail),
+    ...all<Record<string, unknown>>(w.app.db, "SELECT * FROM runs").map((x) => JSON.stringify(x)),
+    ...all<{ title: string; body: string }>(w.app.db, "SELECT title, body FROM work_items").map((x) => x.title + x.body),
+  ].join("\n");
+  assert.equal(dump.includes(token), false, "비밀 원문이 남았다");
+});

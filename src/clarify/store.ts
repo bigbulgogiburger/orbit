@@ -2,7 +2,7 @@
 // 질문 수(asked)·예산 1번을 맡은 run(charged_run)·점유(busy)는 서버만 쓰는 칸이다(요청 본문 값을 받지 않는다).
 import { randomUUID } from "node:crypto";
 import { type App, newId } from "../core/app.ts";
-import { all, migrate, one, run } from "../core/db.ts";
+import { all, migrate, one, run, tx } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
 import { pidAlive } from "../org/runs.ts";
 import type { Question } from "./format.ts";
@@ -10,6 +10,8 @@ import type { Draft, Slots } from "./purposes.ts";
 
 export const MAX_ASK = 20;
 export const SUMMARY_EVERY = 5;
+/** 대화 하나의 두뇌 턴 총수 상한(ORB-198) — 답(answer) 턴도 센다. 실행 1번으로 세는 대화가 끝없이 이어지지 않게. */
+export const MAX_TURNS = 40;
 export type ClarifyStatus = "open" | "drafted" | "saved" | "closed";
 export type ChatLine = {
   role: "human" | "assistant";
@@ -39,11 +41,17 @@ export type Session = {
   chat: ChatLine[];
   slots: Slots;
   draft: Draft | null;
+  /** 두뇌를 부른 턴 수(답·형식 오류 포함, ORB-198). */
+  turns: number;
+  /** 마지막 턴의 코드 읽기 — read 면 읽기 도구를 줬고, 아니면 reason 이 이유(ORB-198). */
+  repo: { read: boolean; reason: string | null } | null;
+  /** 에이전트 두뇌 대신 다른 되묻기 두뇌로 하는 대화면 그 안내(ORB-198). */
+  brainNote: string | null;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
 };
-type Data = { chat: ChatLine[]; slots: Slots; draft: Draft | null };
+type Data = { chat: ChatLine[]; slots: Slots; draft: Draft | null; turns?: number; repo?: Session["repo"]; brainNote?: string | null };
 
 export function ensureClarify(app: App): void {
   migrate(app.db, "clarify", [
@@ -78,6 +86,9 @@ function toSession(r: Record<string, unknown>): Session {
     chat: d.chat,
     slots: d.slots,
     draft: d.draft,
+    turns: d.turns ?? 0,
+    repo: d.repo ?? null,
+    brainNote: d.brainNote ?? null,
     createdBy: String(r.created_by),
     createdAt: String(r.created_at),
     updatedAt: String(r.updated_at),
@@ -97,21 +108,29 @@ export function getSession(app: App, id: string): Session {
   return toSession(r);
 }
 
-export function listSessions(app: App, f: { purpose?: string; projectId?: string | null }): Session[] {
+export function listSessions(app: App, f: { purpose?: string; projectId?: string | null; agentId?: string; workItemId?: string }): Session[] {
   ensureClarify(app);
   const where: string[] = [];
   const args: (string | null)[] = [];
   if (f.purpose !== undefined) (where.push("purpose = ?"), args.push(f.purpose));
+  if (f.agentId !== undefined) (where.push("agent_id = ?"), args.push(f.agentId));
+  if (f.workItemId !== undefined) (where.push("work_item_id = ?"), args.push(f.workItemId));
   if (f.projectId !== undefined) f.projectId === null ? where.push("project_id IS NULL") : (where.push("project_id = ?"), args.push(f.projectId));
   return all<Record<string, unknown>>(app.db, `SELECT * FROM clarify_sessions${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY updated_at DESC LIMIT 50`, ...args).map(toSession);
 }
 
-export function createSession(app: App, o: { purpose: Session["purpose"]; projectId: string | null; brain: string }, actor: string): Session {
+export function createSession(app: App, o: { purpose: Session["purpose"]; projectId: string | null; brain: string; agentId?: string | null; brainNote?: string | null }, actor: string): Session {
   ensureClarify(app);
   const at = app.now().toISOString();
   const id = newId("clr", app.now());
-  const data: Data = { chat: [], slots: {}, draft: null };
-  run(app.db, "INSERT INTO clarify_sessions (id, purpose, project_id, brain, status, asked, data, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, 'open', 0, ?, ?, ?, ?)", id, o.purpose, o.projectId, o.brain, JSON.stringify(data), actor, at, at);
+  const data: Data = { chat: [], slots: {}, draft: null, turns: 0, repo: null, brainNote: o.brainNote ?? null };
+  tx(app.db, () => {
+    // 일감 대화는 에이전트마다 열린 대화 하나(ORB-198) — 같은 덩어리 안에서 보고 넣는다.
+    if (o.purpose === "work" && one(app.db, "SELECT 1 FROM clarify_sessions WHERE purpose = 'work' AND agent_id = ? AND status IN ('open', 'drafted')", o.agentId ?? null) !== undefined) {
+      throw new OrbitError("CONFLICT", "이 에이전트와 열린 대화가 있어요 — 이어 가거나 닫은 뒤 새로 시작하세요");
+    }
+    run(app.db, "INSERT INTO clarify_sessions (id, purpose, project_id, agent_id, brain, status, asked, data, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'open', 0, ?, ?, ?, ?)", id, o.purpose, o.projectId, o.agentId ?? null, o.brain, JSON.stringify(data), actor, at, at);
+  });
   return getSession(app, id);
 }
 
@@ -119,8 +138,8 @@ export function createSession(app: App, o: { purpose: Session["purpose"]; projec
  * 대화 내용·상태 저장(서버만). charged_run·busy 는 따로 쓴다.
  * owner 가 있으면 그 토큰이 아직 점유 주인일 때만, null 이면 아무도 점유하지 않았을 때만 쓴다(ORB-197 R1). 썼으면 true.
  */
-export function saveSession(app: App, s: Pick<Session, "id" | "status" | "asked" | "chat" | "slots" | "draft" | "agentId" | "projectId">, owner: string | null): boolean {
-  const data: Data = { chat: s.chat, slots: s.slots, draft: s.draft };
+export function saveSession(app: App, s: Pick<Session, "id" | "status" | "asked" | "chat" | "slots" | "draft" | "agentId" | "projectId" | "turns" | "repo" | "brainNote">, owner: string | null): boolean {
+  const data: Data = { chat: s.chat, slots: s.slots, draft: s.draft, turns: s.turns, repo: s.repo, brainNote: s.brainNote };
   const n = run(app.db, `UPDATE clarify_sessions SET status = ?, asked = ?, data = ?, agent_id = ?, updated_at = ? WHERE id = ? AND ${owner === null ? "busy IS NULL" : "busy = ?"}`, s.status, s.asked, JSON.stringify(data), s.agentId, app.now().toISOString(), s.id, ...(owner === null ? [] : [owner]));
   if (n === 1) app.bus.emit("clarify", { id: s.id, projectId: s.projectId ?? undefined });
   return n === 1;
@@ -155,4 +174,9 @@ export function noteCharge(app: App, id: string, runId: string): void {
 /** 저장 연결 — 아무도 점유하지 않았고 아직 저장·닫기 전일 때만. 적었으면 true. */
 export function linkAgent(app: App, id: string, agentId: string): boolean {
   return run(app.db, "UPDATE clarify_sessions SET status = 'saved', agent_id = ?, updated_at = ? WHERE id = ? AND busy IS NULL AND status IN ('open', 'drafted')", agentId, app.now().toISOString(), id) === 1;
+}
+
+/** 맡기기 연결(ORB-198) — commit 점유의 주인이고 초안이 나온(drafted) 대화일 때만 saved + work_item_id. 적었으면 true. */
+export function linkWork(app: App, id: string, owner: string, workItemId: string): boolean {
+  return run(app.db, "UPDATE clarify_sessions SET status = 'saved', work_item_id = ?, updated_at = ? WHERE id = ? AND busy = ? AND status = 'drafted'", workItemId, app.now().toISOString(), id, owner) === 1;
 }

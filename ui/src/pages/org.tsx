@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { CONFLICT_TEXT, instructionsErrorText, isConflict, remainingChars } from "@/lib/clarify";
 import { Mascot, paletteOf } from "@/components/mascot";
 import { RunRows } from "@/pages/runs";
+import { AgentWorkChat } from "@/components/work-chat";
 import { useApi } from "@/hooks/use-api";
 import { MOOD_TEXT, useDir } from "@/hooks/use-directory";
 import { api, del, enc, post } from "@/lib/api";
@@ -217,9 +218,16 @@ export function AgentPage({ id }: { id: string }) {
           )}
           {q.data.canManageLook && a.status !== "retired" && <AgentBrainEditor key={`${a.id}:${a.version}`} agent={a} reviewBrainKnown={q.data.reviewBrainKnown} refresh={refresh} />}
         </Section>
-        <Section title="최근 실행" bodyClassName="px-2 pb-2">
-          <RunRows runs={runs} showAgent={false} />
-        </Section>
+        <div className="min-w-0 space-y-6">
+          {a.projectId && a.status !== "retired" && (
+            <Section title="대화" description="묻는 말엔 바로 답하고, 시키는 일은 되물어 일감 초안을 만들어요. 맡기기는 사람이 눌러요.">
+              <AgentWorkChat key={a.id} agentId={a.id} />
+            </Section>
+          )}
+          <Section title="최근 실행" bodyClassName="px-2 pb-2">
+            <RunRows runs={runs} showAgent={false} />
+          </Section>
+        </div>
       </div>
     </div>
   );

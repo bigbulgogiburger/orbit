@@ -97,7 +97,7 @@ function denial(c: Calls, id: unknown, tool: unknown, reason: unknown, emit: Ret
   c.lastTool = null;
 }
 
-export function parseClaudeLine(line: string, acc: Acc, emit: (e: BrainEvent) => void, mask: (s: string) => string = (s) => s, evidence?: (e: BrainEvidence) => void): void {
+export function parseClaudeLine(line: string, acc: Acc, emit: (e: BrainEvent) => void, mask: (s: string) => string = (s) => s, evidence?: (e: BrainEvidence) => void, toolUse?: (t: { name: string; input: unknown }) => void): void {
   const publish = brainEvents(emit, mask, evidence);
   emit = publish;
   const o = JSON.parse(line) as Record<string, unknown>;
@@ -131,6 +131,8 @@ export function parseClaudeLine(line: string, acc: Acc, emit: (e: BrainEvent) =>
           c.tools.set(part.id, { name, text, rawText, truncated });
           c.lastTool = part.id;
         } else c.lastTool = null;
+        // 판정 전용 구조 원문(ORB-198 R1) — 표시용 글(text)은 잘리므로 경로 판정에 쓰지 않는다. 표시 이벤트보다 먼저 낸다.
+        toolUse?.({ name, input: part.input });
         publish({ kind: "tool", text, at }, { rawText, truncated });
       }
     }
@@ -200,7 +202,7 @@ export const claudeAdapter: BrainAdapter = {
       onOutput: output.onOutput,
       onLine: (l) => {
         // 이벤트(화면·실행 기록으로 간다)에도 비밀 값을 가린다 — 도구 대상 경로·본문에 키가 실려 올 수 있다.
-        parseClaudeLine(l, acc, (e) => task.onEvent?.(e), mask, task.onEvidence);
+        parseClaudeLine(l, acc, (e) => task.onEvent?.(e), mask, task.onEvidence, task.onToolUse);
       },
     });
     const log = output.log(r);

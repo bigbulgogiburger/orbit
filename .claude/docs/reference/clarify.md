@@ -1,4 +1,4 @@
-# 되묻기 대화 (`src/clarify/`, ORB-197)
+# 되묻기 대화 (`src/clarify/`, ORB-197·198)
 
 > 참조 시점: 되묻기 대화(에이전트 만들기 대화 · #198 일감 대화)를 고치거나 목적을 더할 때. API 는 [web-api.md](web-api.md), 화면은 [ui.md](../../../ui/.claude/docs/reference/ui.md), 두뇌 실행은 [brains.md](brains.md).
 
@@ -8,9 +8,10 @@
 | 파일 | 하는 일 |
 |------|--------|
 | `format.ts` | 사람 글(`humanText` — 모양·크기 확인 뒤 비밀 가림), 두뇌 글(`brainText` — 비밀·`***` 가 섞이면 거절), JSON 한 덩어리·모르는 키 금지(`object`)·질문(`parseQuestion` 보기 2~4·권장 번호)·`dataBlock`(자료 울타리) |
-| `purposes.ts` | 목적 설정. `agent`: 칸 name(필수, 에이전트 이름 규칙)·does·doesNot·report(필수)·role·title, 지침 묶기(`## 할 일/하지 말 일/보고 방식`, 8000자), 초안 키는 name·title·role·does·doesNot·report·look 만, 대체 초안. `work` 는 HOLD(#198) |
-| `store.ts` | 표 `clarify_sessions`(대화 하나 = 행 하나: asked 0~20 CHECK·charged_run·busy/busy_pid·data JSON), 점유·풀기(죽은 pid 면 읽을 때 푼다), `noteCharge`(원장을 SQL 로 읽어 charged_run 적기) |
-| `engine.ts` | 턴(시작·이어 쓰기·[지금 초안 만들기])·닫기·저장 연결(`markSaved`)·되묻기 두뇌 고르기 |
+| `purposes.ts` | 목적 설정. `agent`: 칸 name(필수, 에이전트 이름 규칙)·does·doesNot·report(필수)·role·title, 지침 묶기(`## 할 일/하지 말 일/보고 방식`, 8000자), 초안 키는 name·title·role·does·doesNot·report·look 만, 대체 초안. `work`(ORB-198): 칸 goal·done(필수)·scope·constraints·priority, `mayAnswer:true`, `tools:"repo-read"`, 초안 `{title, body, kind, priority, openQuestions}`(본문은 칸 머리 + 메모 + "확인 필요" 절) |
+| `store.ts` | 표 `clarify_sessions`(대화 하나 = 행 하나: asked 0~20 CHECK·charged_run·busy/busy_pid·data JSON — data 에 두뇌 턴 수 `turns`·코드 읽기 `repo`·다른 두뇌 안내 `brainNote`), 일감 대화는 에이전트마다 열린(open·drafted) 대화 하나(`createSession` 이 같은 tx 에서 확인), `linkWork`(commit 점유 주인 + drafted 일 때만 saved·work_item_id), 점유·풀기(죽은 pid 면 읽을 때 푼다), `noteCharge`(원장을 SQL 로 읽어 charged_run 적기) |
+| `engine.ts` | 턴(시작·이어 쓰기·[지금 초안 만들기])·닫기·저장 연결(`markSaved`, 에이전트 대화만)·되묻기 두뇌 고르기, 일감 대화 시작(`startWorkClarify`·`workBrain`)·코드 읽기 조건(`readPlan`)·읽기 도구 판정(`readTool`) |
+| `src/runner/tree-copy.ts` | (러너 쪽) 확정 commit 의 tree 를 임시 폴더에 푸는 읽기 전용 사본 — `ls-tree` + `cat-file --batch`(같은 `invocation` 규칙), 원본 `.git` 에 쓰지 않는다 |
 
 ## 턴 하나
 1. 점유(`busy`) — 같은 대화의 턴이 겹치면 CONFLICT. 대화가 `open` 이 아니면 CONFLICT.
@@ -33,3 +34,21 @@
 - 감사(`clarify.start|turn|draft|result|close|saved`)에는 id·목적·턴 번호·결과·run id·사람만. 사람·두뇌 원문을 넣지 않는다. run `error` 는 고정 문구.
 - 글 검사는 `src/skills/draft-format.ts`·`src/observe/template-draft-format.ts` 와 같은 규칙의 **자기 복사본**이다(기능 모듈끼리 import 금지). 한쪽 규칙을 바꾸면 셋을 같이 본다.
 - 표 `clarify_sessions` 는 마이그레이션 단계 덧붙이기만. #198 은 `work_item_id`·`agent_id` 칸, `mayAnswer`·`{answer}` 형식, 목적 중립 화면 `clarify-chat.tsx` 를 쓴다.
+
+## 일감 대화 (목적 `work`, ORB-198)
+에이전트 상세 화면에서 그 에이전트와 채팅한다. 묻는 말엔 바로 답(`{"answer"}`), 시키는 일은 되물어(`{fill, ask}`) 일감 초안(`{fill, draft}`)을 낸다. **일감을 만들고 맡기는 길은 이 모듈에 없다** — 웹 API 층의 `POST /api/clarify/:id/commit`(`src/web/api/clarify.ts`)만 기존 `createWork`·`beginDelegate` 를 부른다.
+- **시작**: `startWorkClarify({agentId})` — 프로젝트는 에이전트의 것(본문 값 아님), 프로젝트 없는 에이전트는 BAD_INPUT. 옛 `startClarify` 로 `work` 를 열면 HOLD.
+- **두뇌**(`workBrain`): 에이전트 두뇌가 `clarifyKind` 면 그것, 아니면 고를 수 있는 다른 되묻기 두뇌 하나 + `brainNote` "이 대화는 <라벨> 로 해요", 없으면 HOLD `NO_WORK_BRAIN`(화면은 "일감을 직접 만들어 맡기기"). 에이전트 이름·직함·역할·지침은 지시문에 `dataBlock` 자료로.
+- **답 턴**: `{"answer"}` 는 혼자만(다른 키와 섞이면 형식 오류), 질문 단계에서만. `asked` 를 올리지 않는다. `agent` 목적에서는 계속 형식 오류.
+- **40턴 상한**(`MAX_TURNS`): 두뇌를 부른 턴(답·형식 오류·무효 포함)을 `data.turns` 로 센다. 40 이면 말하기는 입장·run 전에 HOLD "새 대화를 시작하세요". [지금 초안 만들기]는 두뇌를 부르지 않고 서버 대체 초안(`limitDraft`, 감사 `code:"turn-limit"`, run·예산 변화 없음, R1 보충 A). 질문 20번 상한·5번마다 요약·형식 오류 대체는 #197 그대로.
+- **코드 읽기(`repo-read`)** — 아래를 **전부** 만족할 때만 저장된 프로필 그대로(읽기 전용 → `--allowedTools=Read,Grep,Glob`) + cwd = 사본. 하나라도 아니면 `noToolProfile`(도구 0개)·빈 폴더로 계속하고 `data.repo = {read:false, reason}` 을 화면이 "코드를 읽지 않고 진행해요(이유)" 로 보인다.
+  1. 두뇌가 claude-code(개발 모드 fake)
+  2. `readOnlyStatus(app, 두뇌)` 가 `verdict === "proved"` **그리고** `current`(지금 지문) — 비동기 지문(`fingerprintOfAsync`). 쓰기 프로필이면 null → 0개
+  3. 프로젝트 저장소가 정확히 하나
+  4. 기본 브랜치(`watchBranches[0] ?? "main"`) 끝 commit 을 `copyTree` 로 풀었다 — 추적 파일만(작업 폴더의 `.env`·추적 안 된 파일 없음), `.git` 없음, 심볼릭 링크·하위 모듈·위험한 경로 건너뜀, 상한 3000개·30MB 를 **풀기 전에** 판정(넘으면 0개)
+  - 저장된 프로필은 cwd 말고 바꾸지 않는다(바꾸면 증명한 지문과 달라진다). 지시문에 원본 저장소 경로를 넣지 않는다.
+  - 도구 판정(R1): 표시용 이벤트 글(200자에서 잘림)이 아니라 **도구 입력 구조 원문**(`BrainTask.onToolUse` — claude 어댑터가 stream-json `tool_use` 입력을 자르지 않고 낸다, 판정 뒤 버림)으로 `readToolCall` 이 본다. 아는 도구·칸만: Read `file_path`(+offset·limit·pages) / Grep `pattern`·`path`·`glob`(+옵션 칸) / Glob `pattern`·`path`. 경로는 사본 기준으로 풀고 실제 경로까지 맞춰 사본 안일 때만, `~`·UNC 거절. glob 칸은 절대 경로·드라이브·`..` 조각이면 거절. 모르는 도구·칸·형, 구조 값 없는 도구 이벤트(표시 이벤트가 구조 호출보다 많음)는 턴 무효(감사 `clarify.result` 의 `code:"tool"` — 입력 원문은 남기지 않는다). 턴 뒤 사본 지문(`treeCopyDigest`)이 바뀌었으면 무효(`code:"copy-changed"`). 사본은 finally 에서 지운다.
+- **맡기기 전**: `work_items`·위임 run 은 0행이다(대화는 초안 자료만 남긴다).
+
+## 맡기기 (`POST /api/clarify/:id/commit`, 웹 API 층)
+`mustApprove`(일감 만들기·맡기기와 같은 권한) → 본문 칸은 `title·body·kind·priority` 만(그 밖은 400) → 대화가 `drafted` 가 아니면 409 → 사람 글 비밀 가리기(`humanText`) → `claim(commit)` → `createWork`(담당 = 대화의 에이전트, 출처 local, 만든 이 = 누른 사람 `person:<id>`) → `linkWork`(saved + work_item_id, **맡기기 전에** 적어 두 번째 commit 이 409) → 점유 풀기 → `beginDelegate`(웹 맡기기와 같은 `beforeStart` 권한 재확인). 맡기기가 던지거나 보류되면 일감은 남고 `delegate.hold` 에 이유. 초안 값을 서버가 몰래 쓰지 않는다 — 본문은 사람이 화면에서 본 값.

@@ -1,4 +1,5 @@
 // ORB-197 되묻기 대화의 턴 — 질문·초안·형식 오류 대체·20번 상한·도구 0개·두뇌 종류·점유 풀기.
+import type { AgentDraft } from "../../src/clarify/purposes.ts";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { after, test } from "node:test";
@@ -46,7 +47,7 @@ test("ORB-197-engine 초안 — 빈 필수 칸 0 이면 mode=draft, 초안에는
   assert.match(seen.at(-1)!.prompt, /mode=draft/);
   assert.equal(b.result, "drafted");
   assert.equal(b.session.status, "drafted");
-  const d = b.session.draft!;
+  const d = b.session.draft as AgentDraft;
   assert.deepEqual(Object.keys(d).sort(), ["instructions", "look", "missing", "name", "notes", "role", "title"]);
   assert.match(d.instructions, /## 할 일\n주문 문의 정리/);
   assert.match(d.instructions, /## 보고 방식\n하루 요약/);
@@ -55,7 +56,7 @@ test("ORB-197-engine 초안 — 빈 필수 칸 0 이면 mode=draft, 초안에는
 test("ORB-197-engine [지금 초안 만들기] — 빈 필수 칸은 missing 과 '확인 필요'", async () => {
   const w = world({ reply: draft({ name: "shop-lead" }) });
   const c = await startClarify(w.app, { purpose: "agent", projectId: w.p.id, brain: "builder", text: "x" }, w.actor);
-  const dd = c.session.status === "drafted" ? c.session.draft! : (await clarifyDraft(w.app, c.session.id, w.actor)).session.draft!;
+  const dd = c.session.status === "drafted" ? c.session.draft as AgentDraft : (await clarifyDraft(w.app, c.session.id, w.actor)).session.draft as AgentDraft;
   assert.ok(dd.missing.includes("does"));
   assert.match(dd.instructions, /## 할 일\n확인 필요/);
   assert.equal(dd.name, "shop-lead");
@@ -92,7 +93,7 @@ test("ORB-197-engine 서버 대체 질문의 사람 답은 칸 검사를 통과�
   assert.equal(r.result, "fallback-draft");
   assert.equal(r.session.asked, 4);
   assert.deepEqual(r.session.missing, []);
-  assert.equal(r.session.draft!.name, "shop-lead");
+  assert.equal((r.session.draft as AgentDraft).name, "shop-lead");
 });
 
 test("ORB-197-engine 도구 이벤트가 하나라도 있으면 맞는 JSON 이어도 그 턴을 버린다(rejected → 서버 대체 질문)", async () => {

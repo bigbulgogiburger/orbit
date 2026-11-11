@@ -6,7 +6,7 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Notice, Prose } from "@/components/common";
-import { type ClarifySession, missingText, openQuestionIndex, progressText } from "@/lib/clarify";
+import { type ClarifySession, missingText, openQuestionIndex, progressText, turnsText } from "@/lib/clarify";
 import { toast } from "@/lib/store";
 
 export function ClarifyChat({
@@ -14,15 +14,18 @@ export function ClarifyChat({
   onSend,
   onDraftNow,
   draftLabel = "지금 초안 만들기",
+  readOnly = false,
 }: {
   session: ClarifySession;
   onSend: (text: string) => Promise<void>;
   onDraftNow?: () => Promise<void>;
   draftLabel?: string;
+  /** 읽기만(권한 없음·지난 대화) — 입력·보기 버튼을 그리지 않는다. */
+  readOnly?: boolean;
 }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const open = session.status === "open";
+  const open = session.status === "open" && !readOnly;
   const waiting = busy || session.busy !== null;
   const act = async (f: () => Promise<void>) => {
     setBusy(true);
@@ -40,12 +43,13 @@ export function ClarifyChat({
   });
   const last = session.chat.at(-1);
   // 보기는 아직 답하지 않은 가장 최근 질문에 — 5번마다 붙는 요약 줄이 뒤에 있어도(R1).
-  const pending = openQuestionIndex(session);
+  const pending = readOnly ? -1 : openQuestionIndex(session);
   return (
     <div className="flex flex-col gap-3" data-testid="clarify-chat">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="tnum font-medium" data-testid="clarify-progress">
           {progressText(session)}
+          {turnsText(session) !== null && <span className="ml-2 font-normal">· {turnsText(session)}</span>}
         </span>
         {open && session.missing.length > 0 && <span>아직 정할 것: {missingText(session)}</span>}
       </div>

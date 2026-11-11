@@ -26,10 +26,12 @@ export function brainText(v: unknown, env: NodeJS.ProcessEnv, max: number): stri
   return s;
 }
 
-/** 모르는 키가 있으면 형식 오류. */
+/** 모르는 키가 있으면 형식 오류. 자기 키만 담은 원형 없는 사본을 돌려준다 — 읽는 쪽이 상속 속성(constructor 등)을 값으로 보지 않는다(R2). */
 export function object(v: unknown, keys: readonly string[]): Record<string, unknown> {
   if (typeof v !== "object" || v === null || Array.isArray(v) || Object.keys(v).some((k) => !keys.includes(k))) bad("JSON 객체의 항목이 틀리다");
-  return v as Record<string, unknown>;
+  const out: Record<string, unknown> = Object.create(null);
+  for (const k of Object.keys(v)) out[k] = (v as Record<string, unknown>)[k];
+  return out;
 }
 
 /** JSON 한 덩어리(코드 울타리 하나는 허용). */

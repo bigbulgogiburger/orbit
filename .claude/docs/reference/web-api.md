@@ -94,3 +94,11 @@ const ok = projectId === null ? person.role === "owner" : canManageProject(app, 
 - `POST /api/clarify/:id/turn` {text} · `POST …/draft`([지금 초안 만들기]) · `POST …/close` → {session, result}. result: asked·drafted·fallback-ask·fallback-draft·held·failed — 두뇌 출력으로는 500 이 나지 않는다. 겹치는 턴·닫힌 대화는 409 CONFLICT, 되묻기 두뇌가 claude-code(개발 모드 fake)가 아니면 409 HOLD.
 - `PUT /api/clarify/:id/saved` {agentId} — 저장 연결만 적는다(에이전트는 화면이 기존 `POST /api/agents` 로 만든다). 그 에이전트가 있고(없으면 404) 요청자가 그 에이전트 프로젝트도 관리하고 대화와 같은 프로젝트일 때만(다르면 400). 두 번째는 409.
 - 응답의 session 에는 `chargedRun` 이 없다. 요청 본문의 asked·charged_run·counts_run 같은 값은 읽지 않는다. 대화 run 은 kind `manual` + `refs.clarify`.
+
+## ORB-198 일감 대화·맡기기 (`src/web/api/clarify.ts`)
+- 목적 `work` 의 대화를 바꾸는 길(시작·턴·초안·닫기·맡기기)은 그 프로젝트의 결정 권한(`canApprove` — 전체 owner·프로젝트 owner·approver, 일감 만들기·맡기기와 같은 권한). viewer·구성원 아닌 approver 는 403. 읽기(`GET /api/clarify/:id`, 목록)는 로그인한 사람 누구나.
+- `POST /api/clarify` {purpose:"work", agentId, text, brain?} → {session, result}. 프로젝트는 에이전트의 것. 에이전트마다 열린 대화 하나(두 번째 시작은 409, 닫은 뒤 새로). 대화할 두뇌가 없으면 409 HOLD.
+- `GET /api/clarify?purpose=work&agentId=`(또는 `&workItemId=` — 일감 상세의 "이 일감을 만든 대화") → {sessions, canChat}. canChat 은 표시용이고 서버가 매번 다시 검사한다.
+- result 에 `answered`(묻는 말에 바로 답 — 질문 수 그대로)가 더해진다. 두뇌 턴 40번이면 턴·초안은 409 HOLD "새 대화를 시작하세요".
+- `POST /api/clarify/:id/commit` {title, body?, kind?, priority?} — `mustApprove`, CSRF. 그 밖의 칸(assigneeAgentId·autoStart·projectId·brain…)은 400. `drafted` 가 아니면·두 번째면 409. 기존 `createWork`(담당 = 대화의 에이전트, 출처 local, 만든 이 = 누른 사람) → 대화 saved + work_item_id → 기존 `beginDelegate`(같은 `beforeStart` 권한 재확인). 응답 {session, workItemId, delegate:{runId, status, hold, error?}, note}. 맡기기가 보류·거절이면 일감은 남고 hold 에 이유. 결과 화면은 새 API 없이 기존 `GET /api/work/:id/runs`.
+- `PUT /api/clarify/:id/saved` 는 에이전트 대화 전용 — 일감 대화는 400(맡기기 우회 금지).

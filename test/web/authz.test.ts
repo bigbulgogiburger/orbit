@@ -171,3 +171,40 @@ test("ORB-197-authz: 에이전트 만들기 대화(/api/clarify)는 그 프로�
   assert.equal((await a.get(`/api/clarify/${id}`)).json && ((await a.get(`/api/clarify/${id}`)).json as { status: string }).status, "open", "거절된 요청이 대화를 바꿨다");
   assert.equal((await a.post(`/api/clarify/${id}/close`, {})).status, 200, "프로젝트 owner 가 자기 대화를 닫지 못했다");
 });
+
+test("ORB-198-authz: 일감 대화(/api/clarify purpose work)는 그 프로젝트의 결정 권한(전체 owner·프로젝트 owner·approver)만 시작·턴·초안·닫기·맡기기 — viewer·구성원 아닌 approver 는 403, viewer 는 읽기만, CSRF 없으면 403", async () => {
+  const { app, o, a, c, b, alpha } = await world();
+  const { saveBrain } = await import("../../src/brains/index.ts");
+  const { createBudget } = await import("../../src/budget/budget.ts");
+  saveBrain(app, { name: "builder", kind: "fake", options: { scenario: "ok", reply: JSON.stringify({ fill: { goal: "목표", done: "끝" }, draft: { title: "알파 일감" }, notes: "초안" }) } }, "test");
+  createBudget(app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
+  const viewer = addPerson(app, { name: "일감 대화 보기만", role: "viewer" }, "test");
+  const ws = await serve(app);
+  const v = client(ws, await login(app, ws, viewer.id));
+  const agentId = ((await a.post("/api/agents", { name: "alpha-chat", projectId: alpha.id, brain: "builder" })).json as Agent).id;
+  for (const [who, cl] of [["viewer", v], ["구성원 아님", b]] as const) {
+    assert.equal((await cl.post("/api/clarify", { purpose: "work", agentId, text: "x" })).status, 403, `${who} 대화 시작`);
+  }
+  // approver(캐럴)는 시작할 수 있다 — 일감 만들기·맡기기와 같은 권한
+  const started = await c.post("/api/clarify", { purpose: "work", agentId, text: "알파 일" });
+  assert.equal(started.status, 200, started.text);
+  const id = (started.json as { session: { id: string; status: string } }).session.id;
+  for (const [who, cl] of [["viewer", v], ["구성원 아님", b]] as const) {
+    assert.equal((await cl.get(`/api/clarify/${id}`)).status, 200, `${who} 보기(읽기는 된다)`);
+    assert.equal((await cl.get(`/api/clarify?purpose=work&agentId=${agentId}`)).status, 200, `${who} 목록(읽기는 된다)`);
+    assert.equal((await cl.post(`/api/clarify/${id}/turn`, { text: "x" })).status, 403, `${who} 턴`);
+    assert.equal((await cl.post(`/api/clarify/${id}/draft`, {})).status, 403, `${who} 초안`);
+    assert.equal((await cl.post(`/api/clarify/${id}/close`, {})).status, 403, `${who} 닫기`);
+    assert.equal((await cl.post(`/api/clarify/${id}/commit`, { title: "t" })).status, 403, `${who} 맡기기`);
+  }
+  const { listPeople } = await import("../../src/org/projects.ts");
+  const carol = listPeople(app).find((x) => x.name === "캐럴")!;
+  const s2 = await login(app, ws, carol.id);
+  assert.equal((await call(ws.port, `/api/clarify/${id}/commit`, { method: "POST", headers: { cookie: s2.cookie, "content-type": "application/json" }, body: { title: "t" } })).status, 403, "CSRF 없는 맡기기");
+  const { all } = await import("../../src/core/db.ts");
+  assert.equal(all(app.db, "SELECT 1 FROM work_items").length, 0, "거절된 요청이 일감을 만들었다");
+  const ok = await c.post(`/api/clarify/${id}/commit`, { title: "알파 일감" });
+  assert.equal(ok.status, 200, ok.text);
+  assert.equal(all(app.db, "SELECT 1 FROM work_items").length, 1);
+  void o;
+});

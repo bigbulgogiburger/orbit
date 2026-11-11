@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { all } from "../../src/core/db.ts";
 import { clarifyDraft, clarifyTurn, parseReply, startClarify } from "../../src/clarify/engine.ts";
-import { AGENT_PURPOSE } from "../../src/clarify/purposes.ts";
+import { AGENT_PURPOSE, type AgentDraft } from "../../src/clarify/purposes.ts";
 import { listRuns } from "../../src/org/runs.ts";
 import { cleanup } from "../web/helpers.ts";
 import { GOOD, ask, draft, seen, world } from "./helpers.ts";
@@ -74,7 +74,7 @@ test("ORB-197-safety 오브 모양이 parseOrbLook 을 통과하지 못하면 �
   const out = parseReply(draft({ ...GOOD, look: { v: 1, base: "red" } }), AGENT_PURPOSE, {}, "draft", {});
   assert.equal(out.kind, "draft");
   if (out.kind !== "draft") return;
-  assert.equal(out.draft.look, null);
+  assert.equal((out.draft as AgentDraft).look, null);
   assert.match(out.draft.notes, /오브 꾸미기/);
 });
 

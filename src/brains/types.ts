@@ -57,6 +57,8 @@ export type BrainTask = {
   onEvent?: (e: BrainEvent) => void;
   /** 판정 전용 원문. 저장·표시하지 않고 판정 뒤 버린다. 표시 이벤트는 증거로 쓰지 않는다. */
   onEvidence?: (e: BrainEvidence) => void;
+  /** 도구 호출의 구조 원문(이름 + 자르지 않은 입력, ORB-198 R1). 판정 전용 — 저장·표시·감사하지 않고 판정 뒤 버린다. 지금은 claude 만 낸다. */
+  onToolUse?: (t: { name: string; input: unknown }) => void;
   /** 최종 답의 판정 전용 원문. 저장·표시하지 않고 형식·비밀 검증 뒤 버린다. */
   onFinalText?: (rawText: string) => void;
   /** 자식 pid 를 알게 되면 부른다. */
