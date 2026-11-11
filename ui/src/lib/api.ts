@@ -15,6 +15,12 @@ export class ApiError extends Error {
   }
 }
 
+export const NETWORK_ERROR_TEXT = "Orbit 에 연결하지 못했어요 — 다시 연결되면 한 번 더 해 주세요";
+/** fetch 가 응답 없이 던진 오류(브라우저의 TypeError "Failed to fetch" 등)를 사람이 읽을 글로(ORB-208). 다른 오류는 그대로. */
+export function networkErrorOf(e: unknown): unknown {
+  return e instanceof TypeError ? new Error(NETWORK_ERROR_TEXT) : e;
+}
+
 let csrf: string | null = null;
 export const setCsrf = (t: string) => {
   csrf = t;
@@ -31,7 +37,12 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
     headers["Content-Type"] = "application/json";
     headers["X-Orbit-CSRF"] = csrf ?? "";
   }
-  const r = await fetch(path, { method, headers, credentials: "same-origin", body: mutating ? JSON.stringify(body ?? {}) : undefined });
+  let r: Response;
+  try {
+    r = await fetch(path, { method, headers, credentials: "same-origin", body: mutating ? JSON.stringify(body ?? {}) : undefined });
+  } catch (e) {
+    throw networkErrorOf(e);
+  }
   let v: { error?: { message?: string; code?: string; detail?: unknown } } | null = null;
   try {
     v = await r.json();

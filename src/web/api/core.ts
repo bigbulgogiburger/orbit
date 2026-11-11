@@ -1,7 +1,7 @@
 // 뼈대 API — 세션·지금 할 일·조직(프로젝트·사람·에이전트·목표·일감)·run·두뇌·승인 카드·git 카드·감사.
 import { listApprovals, applyApproval, blockedAnswers, canAnswerApproval, getApproval, receiveApproval } from "../../approvals/approvals.ts";
 import { requestUnattendedLocal } from "../../approvals/kinds.ts";
-import { brainRunInfo, getBrain, listBrains, probeBrain } from "../../brains/index.ts";
+import { brainRetired, brainRunInfo, getBrain, listBrains, probeBrain } from "../../brains/index.ts";
 import { authOf, keyEnvOf, MODEL_SUGGESTIONS } from "../../brains/auth.ts";
 import { brainKeyPresence, clearBrainKey, deleteBrainWithSecrets, saveBrainWithSecrets, setBrainKey } from "../../brains/secrets.ts";
 import { detectBrains } from "../../brains/detect.ts";
@@ -150,7 +150,8 @@ route("GET", "/api/agents/:id", ({ app, params, person }) => {
     try { reviewBrainKnown = loadAgents(app.home).byName.has(agent.reviewBrain); } // GUARD:orb154-presence
     catch { reviewBrainKnown = false; } // GUARD:orb154-presence-error
   }
-  return { agent, reviewBrainKnown, canManageLook, runs: listRuns(app, { agentId: agent.id, limit: 30 }) };
+  // brainRetired(ORB-208): 두뇌가 등록부에 없는 옛 내장 이름이면 true — 화면이 "못 찾음" 대신 "더 지원하지 않는 종류"로 보인다.
+  return { agent, reviewBrainKnown, brainRetired: brainRetired(app, agent.brain), canManageLook, runs: listRuns(app, { agentId: agent.id, limit: 30 }) };
 });
 route("POST", "/api/agents/:id/look/suggest", asAgentManager(({ app, params, body }) => suggestOrbLook(app, params.id as string, body)));
 route("PUT", "/api/agents/:id/look", asAgentManager(({ app, params, body, actor }) => {

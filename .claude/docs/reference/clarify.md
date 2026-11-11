@@ -15,7 +15,7 @@
 
 ## 턴 하나
 1. 점유(`busy`) — 같은 대화의 턴이 겹치면 CONFLICT. 대화가 `open` 이 아니면 CONFLICT.
-2. tx 안에서: `charged_run` 읽기 → `admit({kind:"review", trigger:"human", skillDraft:true, clarify:{id, chargedRun}})` → `startRun(kind:"manual", refs.clarify:{id, purpose, turn})` → 감사 `clarify.turn|draft`. 막히면 run `held`, 질문 수 그대로, 대체 질문 없음.
+2. tx 안에서: `charged_run` 읽기 → `admit({kind:"review", trigger:"human", skillDraft:true, clarify:{id, chargedRun}})` → `startRun(kind:"manual", refs.clarify:{id, purpose, turn})` → 감사 `clarify.turn|draft`. 막히면 run `held`, 질문 수 그대로, 대체 질문 없음. 막힌 대화 줄에는 거절 코드 `code`(대문자·밑줄만, `HOLD_CODE`)와 코드별 글(`heldText` — BUDGET_UNSET·ESTOP·BUDGET_HARD·BUDGET_UNSETTLED, 그 밖은 일반 글)을 싣는다(ORB-206). 옛 줄(code 없음)은 그대로 읽히고, 모양이 틀린 code 는 읽을 때 버린다.
 3. 빈 임시 폴더 + 프로필 덮기(`read-only`, `noTools:true`, `allowBash:false`, `toolsets:[]`, `allowedTools:[]`) → 두뇌 직전 입장 → `runBrain` → 끝난 뒤 입장(막히면 답을 버리고 held).
 4. 도구 이벤트가 하나라도 있었거나·`mustHold`·형식 오류(모르는 키·모드와 다른 답·비밀)면 run `rejected` → **서버 대체**: 질문 단계면 첫 빈 필수 칸의 미리 적은 질문(asked+1, 줄에 `fallback`·`slot`), 아니면 칸 값으로 대체 초안. 대체 질문에 사람이 답하면 칸 검사를 통과할 때만 서버가 그 칸에 넣는다.
 5. 5·10·15번째 질문 뒤 서버가 칸 값으로 만든 요약 줄. 끝: 빈 필수 칸 0 이거나 [지금 초안 만들기] 거나 asked=20 이면 지시문 단계가 `mode=draft`.

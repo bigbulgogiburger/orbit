@@ -114,6 +114,14 @@ export function listBrains(app: App): BrainProfile[] {
   return developmentMode(app) && !custom.some((p) => p.name === "fake") ? [...custom, developmentBrain()] : custom;
 }
 
+/** 더 지원하지 않는 옛 내장 두뇌 이름(ORB-208) — 옛 판의 기본 두뇌였고 새 판으로 이관되지 않아 등록부에 줄이 없다. */
+const RETIRED_BRAIN_NAMES: ReadonlySet<string> = new Set(["hermes"]);
+export const retiredBrainName = (name: string): boolean => RETIRED_BRAIN_NAMES.has(name);
+/** 에이전트가 가리키는 두뇌가 등록부에 없고 옛 내장 이름인가 — 화면 표시용(실행·건강검진은 그대로 막힌다). */
+export function brainRetired(app: App, name: string): boolean {
+  return retiredBrainName(name) && !listBrains(app).some((p) => p.name === name);
+}
+
 export function getBrain(app: App, name: string): BrainProfile {
   ensureBrains(app);
   const p = listBrains(app).find((p) => p.name === name);

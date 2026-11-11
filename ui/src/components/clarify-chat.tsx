@@ -6,7 +6,7 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Notice, Prose } from "@/components/common";
-import { type ClarifySession, missingText, openQuestionIndex, progressText, turnsText } from "@/lib/clarify";
+import { type ClarifySession, ENTER_HINT, budgetLink, enterAction, missingText, openQuestionIndex, progressText, turnsText } from "@/lib/clarify";
 import { toast } from "@/lib/store";
 
 export function ClarifyChat({
@@ -41,9 +41,10 @@ export function ClarifyChat({
     await onSend(t);
     setText("");
   });
-  const last = session.chat.at(-1);
   // 보기는 아직 답하지 않은 가장 최근 질문에 — 5번마다 붙는 요약 줄이 뒤에 있어도(R1).
   const pending = readOnly ? -1 : openQuestionIndex(session);
+  // 마지막 줄이 막힘이면 스크롤 목록 밖(입력 칸 바로 위)에 띠로 — 위쪽을 보던 사람도 이유와 다음 길을 본다(ORB-206). 말풍선은 기록으로만 남는다.
+  const last = session.chat.at(-1);
   return (
     <div className="flex flex-col gap-3" data-testid="clarify-chat">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
@@ -81,7 +82,19 @@ export function ClarifyChat({
           </li>
         )}
       </ol>
-      {last?.held && <Notice tone="warn">{last.text}</Notice>}
+      {last?.held && (
+        <Notice tone="warn">
+          {last.text}
+          {budgetLink(last) && (
+            <>
+              {" "}
+              <a href="#/budget" className="font-medium underline" data-testid="clarify-budget-link">
+                지금 정하기
+              </a>
+            </>
+          )}
+        </Notice>
+      )}
       {open && (
         <form
           className="flex flex-col gap-2"
@@ -90,7 +103,20 @@ export function ClarifyChat({
             if (text.trim() !== "") void send(text);
           }}
         >
-          <Textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="답을 적어 주세요(비밀번호·토큰은 적지 마세요)" disabled={waiting} aria-label="답" />
+          <Textarea
+            rows={2}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              const a = enterAction({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode, repeat: e.repeat }, !waiting && text.trim() !== "");
+              if (a !== "pass") e.preventDefault();
+              if (a === "send") void send(text);
+            }}
+            placeholder="답을 적어 주세요(비밀번호·토큰은 적지 마세요)"
+            disabled={waiting}
+            aria-label="답"
+          />
+          <p className="text-xs text-muted-foreground">{ENTER_HINT}</p>
           <div className="flex flex-wrap justify-end gap-2">
             {onDraftNow && (
               <Button type="button" variant="outline" size="sm" className="rounded-full" disabled={waiting} onClick={() => act(onDraftNow)}>

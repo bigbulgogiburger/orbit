@@ -28,7 +28,8 @@ graph TD
 ### 읽기·실시간
 - `main.tsx` 가 `/api/session` 을 먼저 읽는다 — 401 이면 `LoginScreen`, 연결 실패는 `OfflineScreen`. 성공하면 `setCsrf` 뒤 `EventSource("/api/events")` 하나만 연다
 - SSE 는 "무엇이 바뀌었다"만 알린다(내용 없음). `change` 가 몰려 와도 250ms 에 한 번 `bumpChange` → `useApi` 가 같은 길을 다시 읽는다
-- `useApi(path)` — 처음엔 skeleton, 다시 읽을 땐 보던 데이터를 둔 채 바꿔 끼운다. 길이 바뀌면 그 세대 응답은 버린다(늦게 온 옛 응답이 새 화면을 덮지 않게, `test/web/use-api.test.ts`)
+- `useApi(path)` — 처음엔 skeleton, 다시 읽을 땐 보던 데이터를 둔 채 바꿔 끼운다. 길이 바뀌면 그 세대 응답은 버린다(늦게 온 옛 응답이 새 화면을 덮지 않게, `test/web/use-api.test.ts`). 다시 읽는 동안은 `refreshing: true`(머지 게이트 머리 "다시 확인 중…", ORB-208)
+- `lib/api.ts` — fetch 가 응답 없이 던지면(TypeError) "Orbit 에 연결하지 못했어요 — 다시 연결되면 한 번 더 해 주세요"(`networkErrorOf`). HTTP 오류 응답의 글은 그대로
 - 전역 상태는 라이브러리 없이 `lib/store.ts` 의 작은 저장소(`useSyncExternalStore`) — `sessionStore`·`liveStore`·`changeStore`·테마
 
 ### 바꾸는 요청
@@ -76,7 +77,11 @@ if (mutating) { headers["Content-Type"] = "application/json"; headers["X-Orbit-C
 
 ### 에이전트와 채팅해서 일감 맡기기 (ORB-198)
 - 에이전트 상세(`pages/org.tsx` `AgentPage`, 프로젝트가 있고 은퇴 전)의 "대화" 칸 = `components/work-chat.tsx` `AgentWorkChat`. `GET /api/clarify?purpose=work&agentId=` 의 열린 대화(`openWorkSession`) 하나를 잇거나 새로 시작, [새 대화]는 지금 대화를 닫은 뒤. 지난 대화는 접힘 안에 읽기 전용(`ClarifyChat readOnly`) + 이어진 일감 링크
-- 입력·[지금 초안 만들기]·[맡기기]는 `canChat`(결정 권한)일 때만 그린다 — 권한 검사는 서버가 한다. viewer 는 읽기만
+- 입력·[지금 초안 만들기]·[맡기기]는 `canChat`(결정 권한)일 때만 그린다 — 권한 검사는 서버가 한다. viewer 는 읽기만, 그 자리에 `VIEWER_CHAT_NOTE`(ORB-208)
+- 대화 입력(`clarify-chat`·`work-chat`)은 Enter = 보내기, Shift+Enter = 줄바꿈, 한글 조합 중(`isComposing`·keyCode 229)은 안 보냄, 보내기가 꺼져 있으면 아무 일도 안 함(`enterAction`, ORB-208)
+- 막힌 대화 줄은 말풍선(기록, 글만)으로 남고, **마지막 줄이 막힘이면** 스크롤 목록 밖(입력 칸 바로 위)에 같은 글의 띠(`Notice`)를 보인다 — 긴 대화에서 위를 보던 사람도 본다. 그 줄의 `code` 가 `BUDGET_UNSET` 이면 띠 안에 "지금 정하기"(#/budget, `budgetLink`) 하나. 다시 보내 이어지면 띠는 사라진다. code 가 있으면 `turnNotice` 가 일반 막힘 알림(토스트)을 띄우지 않는다(ORB-206)
+- 역할로 끄는 버튼(표시용, 서버 403 은 그대로, ORB-208): 머지 게이트 `PushBox` 는 `canDecideProject`(전체 owner·프로젝트 owner·구성원 approver, 구성원을 못 읽으면 모름=끔), 승인 요청 상세의 권한 넓히기 '적용'은 `applyRoleBlock`(전체 owner 만) — 둘 다 `lib/decision.ts`
+- 일감 위임 기록 줄: 서버 `writeDenied` 면 "쓰기가 거부됐어요 — 이 두뇌 연결은 읽기 전용이에요." + 열린 요청이 있으면 "권한 넓히기 요청 보기"(#/approvals/<id>), 없으면 두뇌 화면 안내(`lib/setup.ts` `writeDeniedNote`, ORB-207)
 - 위에 안내: 다른 두뇌로 하는 대화면 `brainNote`, 코드 읽기는 `readNotice`("코드를 읽지 않고 진행해요(이유)" 또는 "코드를 읽으며 진행해요"), 두뇌 턴 상한이면 "새 대화를 시작하세요". 진행 줄은 `질문 n/20 · 두뇌 턴 n/40`
 - 초안 카드 `components/work-draft-card.tsx` 는 제목·본문·종류·우선순위를 서버 초안으로 채우고 사람이 고친다. 요청을 직접 보내지 않고 [맡기기] 때 `onCommit(commitBody(form))` 한 번 — 네 칸만, 담당·자동 시작 칸 없음. 모델 글(`notes`)은 `Prose`
 - 맡긴 뒤 `WorkResult` 가 기존 `GET /api/work/:id/runs` 로 실행 상태·착수 카드(승인 요청) 링크를 그린다. 보류면 `commitText` "일감은 만들었고 맡기기는 보류됐어요: 이유"

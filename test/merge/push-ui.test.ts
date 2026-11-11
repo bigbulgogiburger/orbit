@@ -27,7 +27,7 @@ test("ORB-199-화면: 병합 전(보류·통과)에는 push 버튼이 없고, �
   assert.equal(canShowPush(gate({ blockers: [{ code: "ALREADY_MERGED", message: "x" }], mergedRecord: { targetRef: "refs/heads/main", newOid: H("e"), at: "t" } }), null), true);
   assert.equal(canShowPush(gate(), merged), true);
   assert.equal(canShowPush(undefined, null), false);
-  assert.match(SRC, /\{canShowPush\(g, last\) && <PushBox base=\{base\} \/>\}/);
+  assert.match(SRC, /\{canShowPush\(g, last\) && <PushBox base=\{base\} projectId=\{g\.projectId\} \/>\}/);
 });
 
 test("ORB-199-화면: [push] 는 서버 미리 보기가 ready 일 때만, 본문은 viewHash 하나 — 거절·이미 올라감·모름은 못 보낸다", () => {

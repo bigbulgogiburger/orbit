@@ -35,7 +35,7 @@ export function AgentBuilder({ projectId: preset, onDraft, onFormInstead }: { pr
     const s = readSession(r.session);
     if (s === null) throw new Error("대화 응답을 읽지 못했어요 — 다시 열어 주세요");
     setSession(s);
-    const n = turnNotice(r.result);
+    const n = turnNotice(r.result, s.chat.at(-1));
     if (n) toast(n.text, n.tone);
     return s;
   };

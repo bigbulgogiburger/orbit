@@ -54,8 +54,8 @@ function widenBlock(app: App, p: BrainProfile): string | null {
   return null;
 }
 
-/** 근거 run 에서 셀 수 있는 쓰기 거부 — 넓히면 열리는 도구의 거부만. 저장 모양이 틀리면 0. */
-const writeDenials = (r: Run): BrainDenial[] => parseDenials(r.refs.permissionDenials).filter((d) => WRITE_DENIAL_TOOLS.has(d.tool));
+/** 근거 run 에서 셀 수 있는 쓰기 거부 — 넓히면 열리는 도구의 거부만. 저장 모양이 틀리면 0. 일감 화면의 "쓰기가 거부됐어요" 표시도 이 판정을 쓴다(ORB-207). */
+export const writeDenials = (r: Pick<Run, "refs">): BrainDenial[] => parseDenials(r.refs.permissionDenials).filter((d) => WRITE_DENIAL_TOOLS.has(d.tool));
 
 const OPENS: Record<string, string> = {
   "claude-code": "작업공간 안 파일 고치기·만들기(Edit·Write·MultiEdit)",
@@ -168,6 +168,20 @@ export function proposeBrainPermission(app: App, runId: string): Approval | stri
     payload,
     createdBy: "system",
   });
+}
+
+/**
+ * 근거 run id → 그 run 을 근거로 한 열린(open·answered) 권한 넓히기 요청 id(ORB-207, 일감 화면 표시용).
+ * 닫힌(적용·거절·만료·대체) 요청은 넣지 않는다. 읽기만 한다.
+ */
+export function openPermissionRequestsByRun(app: App): Map<string, string> {
+  ensureApprovals(app);
+  const out = new Map<string, string>();
+  for (const x of all<{ id: string; payload: string }>(app.db, "SELECT id, payload FROM approvals WHERE kind = ? AND status IN ('open', 'answered') ORDER BY created_at DESC", BRAIN_PERMISSION_KIND)) {
+    const ev = jsonCol<Record<string, unknown>>(x.payload, {}).evidenceRunId;
+    if (typeof ev === "string" && !out.has(ev)) out.set(ev, x.id);
+  }
+  return out;
 }
 
 const payloadOf = (a: Approval): Payload => a.payload as unknown as Payload;

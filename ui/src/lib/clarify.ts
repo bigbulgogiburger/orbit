@@ -4,7 +4,8 @@ import { canBlockTools, pickableBrains } from "./brains.ts";
 import type { Brain } from "./types.ts";
 
 export type ClarifyQuestion = { text: string; options: { label: string; description: string }[]; recommended: number };
-export type ClarifyLine = { role: "human" | "assistant"; text: string; question?: ClarifyQuestion; fallback?: boolean; summary?: boolean; held?: boolean; runId?: string };
+/** code: 입장에서 막힌 줄의 거절 코드(ORB-206, 옛 줄에는 없다). */
+export type ClarifyLine = { role: "human" | "assistant"; text: string; question?: ClarifyQuestion; fallback?: boolean; summary?: boolean; held?: boolean; code?: string; runId?: string };
 export type AgentDraftView = { name: string | null; title: string | null; role: string | null; instructions: string; look: unknown; missing: string[]; notes: string };
 /** 일감 초안(ORB-198) — 담당·자동 시작·권한·두뇌 칸은 없다. */
 export type WorkDraftView = { title: string; body: string; kind: string; priority: string; openQuestions: string[]; missing: string[]; notes: string };
@@ -85,8 +86,15 @@ export function draftPreset(d: AgentDraftView): Record<string, string> {
 /** 빈 필수 칸 이름(서버가 정한 목록)을 사람 말로. */
 export const missingText = (s: Pick<ClarifySession, "missing" | "slotLabels">, keys: readonly string[] = s.missing): string => keys.map((k) => s.slotLabels[k] ?? k).join(", ");
 
-/** 턴 결과 알림 — 막힘·실패는 다시 보내도 된다는 뜻만. */
-export function turnNotice(r: TurnResult): { text: string; tone: "ok" | "warn" | "bad" | "info" } | null {
+/** 막힌 줄이 예산 미설정이면 그 자리에 '지금 정하기'(#/budget) 링크를 그린다(ORB-206) — 코드가 BUDGET_UNSET 일 때만. */
+export const budgetLink = (c: Pick<ClarifyLine, "held" | "code">): boolean => c.held === true && c.code === "BUDGET_UNSET";
+
+/**
+ * 턴 결과 알림 — 막힘·실패는 다시 보내도 된다는 뜻만.
+ * 막힌 줄에 거절 코드가 있으면(ORB-206) 그 줄이 대화에 이유를 이미 보이므로 일반 글을 다시 띄우지 않는다.
+ */
+export function turnNotice(r: TurnResult, last?: Pick<ClarifyLine, "held" | "code">): { text: string; tone: "ok" | "warn" | "bad" | "info" } | null {
+  if (r === "held" && last?.held === true && typeof last.code === "string") return null;
   if (r === "held") return { text: "멈췄어요 — 모두 멈춤(ESTOP)·예산을 확인한 뒤 다시 보내 주세요", tone: "warn" };
   if (r === "failed") return { text: "대화를 이어 가지 못했어요 — 다시 보내 주세요", tone: "bad" };
   if (r === "fallback-ask" || r === "fallback-draft") return { text: "두뇌 답을 받지 못해 Orbit 이 대신 물었어요", tone: "info" };
@@ -150,3 +158,20 @@ export function commitText(r: CommitResult): { text: string; tone: "ok" | "warn"
 
 /** HOLD 로 대화를 못 연 이유가 "대화할 두뇌 없음" 이면 일감을 직접 만드는 길을 보인다. */
 export const noChatBrain = (message: string): boolean => /대화할 수 있는 두뇌가 없어요/.test(message);
+
+// ── 대화 입력(ORB-208) ──
+
+export const VIEWER_CHAT_NOTE = "결정 권한이 있는 사람만 대화하고 맡길 수 있어요 — 지난 대화는 읽을 수 있어요";
+export const ENTER_HINT = "Enter 로 보내고 Shift+Enter 로 줄을 바꿔요";
+export type EnterKey = { key: string; shiftKey: boolean; isComposing?: boolean; keyCode?: number; repeat?: boolean };
+/**
+ * 입력 칸의 키 — Enter = 보내기(send), Shift+Enter = 줄바꿈(pass, 기본 동작).
+ * 한글 조합 중(isComposing 또는 keyCode 229)의 Enter 는 조합을 끝내는 키라 보내지 않는다(pass).
+ * 보내기가 꺼져 있으면(빈 글·기다리는 중) Enter 는 아무 일도 하지 않는다(block — 줄바꿈도 막는다).
+ * 길게 눌러 반복되는 Enter(repeat)도 보내지 않는다 — 같은 글이 여러 번 나가지 않게.
+ */
+export function enterAction(e: EnterKey, canSend: boolean): "send" | "block" | "pass" {
+  if (e.key !== "Enter" || e.shiftKey) return "pass";
+  if (e.isComposing === true || e.keyCode === 229) return "pass";
+  return canSend && e.repeat !== true ? "send" : "block";
+}

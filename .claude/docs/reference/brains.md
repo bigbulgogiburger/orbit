@@ -122,6 +122,7 @@ for (const name of p.envAllow) {
 
 - 실제 사용자 종류는 Claude Code(`claude-code`)·Codex(`codex`)·API 직접(`orbit`). 코드의 고정 내장 프로필 목록은 없다. 모두 brains 표의 사용자 행이고 builtin 은 false 다.
 - 개발 모드는 실행 환경 `ORBIT_DEV=1`로만 켠다(기본 꺼짐). 이때만 저장 없는 fake 및 사용자 fake 프로필을 보고·고르고·실행한다. 웹·API·DB 로 켜지 않는다. 지원 종료된 옛 종류는 목록에서 unsupported=true 로 표시하고 실행은 unavailable(HOLD).
+- (ORB-208) 옛 판의 내장 두뇌 이름(지금은 hermes 하나, `registry.ts` `retiredBrainName`)은 이관되지 않아 등록부에 줄이 없다 — 에이전트가 그 이름을 가리키고 같은 이름의 줄이 없으면 `GET /api/agents/:id` 가 `brainRetired: true` 를 싣고(`brainRetired(app, name)`), 화면은 "못 찾음" 대신 "더 지원하지 않는 종류의 두뇌예요"를 보인다. 실행·건강검진은 그대로 막힌다.
 - auth.mode: cli-login(Claude·Codex만), vault-key(세 종류), env(옛 이름 허락). 옛 행은 envAllow 에 모델 이름이 있으면 env, 없으면 CLI 종류는 cli-login, API 직접은 env 로 읽는다.
 - cli-login 은 저장 시 envAllow 의 모델 키·로그인 토큰 이름을 거절하고 실행 때도 뺀다. 로그인은 해당 CLI 에서 사용자가 직접 한다. 상태 읽기는 키 없는 비동기 명령과 3초 상한으로 세 상태만 반환하고 개인 정보·원문은 남기지 않는다. 기존 검진 캐시는 앱·프로필별 10분이며 키 존재는 캐시하지 않는다.
 - vault-key: Claude 는 ANTHROPIC_API_KEY, Codex 는 CODEX_API_KEY, API 직접은 api 에 따라 ANTHROPIC_API_KEY 또는 OPENAI_API_KEY. 사용자가 이름을 바꿀 수 없고 구독 토큰 이름은 거절한다.

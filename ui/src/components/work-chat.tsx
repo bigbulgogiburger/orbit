@@ -11,7 +11,7 @@ import { ClarifyChat } from "@/components/clarify-chat";
 import { WorkDraftCard } from "@/components/work-draft-card";
 import { useApi } from "@/hooks/use-api";
 import { enc, post } from "@/lib/api";
-import { CREATE_WORK_INSTEAD, type ClarifySession, type CommitResult, NEW_CHAT_HINT, commitText, noChatBrain, openWorkSession, readNotice, readSession, turnNotice, turnsFull, type TurnResult, workDraftOf } from "@/lib/clarify";
+import { CREATE_WORK_INSTEAD, type ClarifySession, type CommitResult, ENTER_HINT, NEW_CHAT_HINT, VIEWER_CHAT_NOTE, commitText, enterAction, noChatBrain, openWorkSession, readNotice, readSession, turnNotice, turnsFull, type TurnResult, workDraftOf } from "@/lib/clarify";
 import { bumpChange, openCreate, toast } from "@/lib/store";
 
 type TurnReply = { session: unknown; result: TurnResult };
@@ -62,8 +62,9 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
     bumpChange();
   };
   const take = (r: TurnReply) => {
-    if (readSession(r.session) === null) throw new Error("대화 응답을 읽지 못했어요 — 다시 열어 주세요");
-    const n = turnNotice(r.result);
+    const s = readSession(r.session);
+    if (s === null) throw new Error("대화 응답을 읽지 못했어요 — 다시 열어 주세요");
+    const n = turnNotice(r.result, s.chat.at(-1));
     if (n) toast(n.text, n.tone);
     refresh();
   };
@@ -96,6 +97,7 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
             onSend={async (t) => take(await post<TurnReply>(`/api/clarify/${enc(current.id)}/turn`, { text: t }))}
             onDraftNow={can ? async () => take(await post<TurnReply>(`/api/clarify/${enc(current.id)}/draft`, {})) : undefined}
           />
+          {!can && <p className="text-sm text-muted-foreground">{VIEWER_CHAT_NOTE}</p>}
           {turnsFull(current) && <Notice tone="warn">{NEW_CHAT_HINT} — 이 대화는 두뇌 턴 상한에 닿았어요.</Notice>}
           {draft && can && (
             <WorkDraftCard
@@ -125,13 +127,25 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
             if (text.trim() !== "") void start().catch((err: unknown) => toast(err instanceof Error ? err.message : String(err), "bad"));
           }}
         >
-          <Textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="무엇을 물어보거나 맡길까요? (비밀번호·토큰은 적지 마세요)" aria-label="첫 말" />
+          <Textarea
+            rows={3}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              const a = enterAction({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode, repeat: e.repeat }, text.trim() !== "");
+              if (a !== "pass") e.preventDefault();
+              if (a === "send") void start().catch((err: unknown) => toast(err instanceof Error ? err.message : String(err), "bad"));
+            }}
+            placeholder="무엇을 물어보거나 맡길까요? (비밀번호·토큰은 적지 마세요)"
+            aria-label="첫 말"
+          />
+          <p className="text-xs text-muted-foreground">{ENTER_HINT}</p>
           <Button type="submit" size="sm" className="self-end rounded-full" disabled={text.trim() === ""}>
             대화 시작
           </Button>
         </form>
       ) : (
-        <p className="text-sm text-muted-foreground">대화는 이 프로젝트의 결정 권한(owner·approver)이 있는 사람만 할 수 있어요. 지난 대화는 아래에서 볼 수 있어요.</p>
+        <p className="text-sm text-muted-foreground">{VIEWER_CHAT_NOTE}</p>
       )}
       {noBrain && (
         <Notice tone="warn">

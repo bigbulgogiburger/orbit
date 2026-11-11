@@ -1,6 +1,7 @@
 // 위임 API(ORB-12) — 일감을 담당에게 맡기기·위임 멈추기·run 한 건 보기·일감의 위임 기록.
 // 맡기기·멈추기는 저장소 코드·두뇌를 내 권한으로 돌리는 일이라 이 프로젝트의 결정 권한(owner·approver)이 있는 사람만.
 import { cardIdFor, getApproval, sweepExpired } from "../../approvals/approvals.ts";
+import { openPermissionRequestsByRun, writeDenials } from "../../approvals/brain-permission.ts";
 import type { App } from "../../core/app.ts";
 import { all } from "../../core/db.ts";
 import { OrbitError, idOf, intIn } from "../../core/errors.ts";
@@ -44,9 +45,11 @@ route("GET", "/api/runs/:id", ({ app, params }) => {
 
 route("GET", "/api/work/:id/runs", ({ app, params }) => {
   const id = idOf(params.id, "일감");
-  const runs = delegateRunsOf(app, id).map((r) => ({ ...r, live: isLive(r.id) }));
   // 이 일감의 착수 카드(같은 대상 = 같은 card_id) 최근 5개 — 다른 일감의 카드가 많아도 빠지지 않게 card_id 로 바로 찾는다.
   sweepExpired(app);
+  // ORB-207 표시용 두 값 — 쓰기 도구 거부(요청 발급과 같은 판정, 구조 신호만)와 그 run 을 근거로 한 열린 권한 넓히기 요청 id.
+  const requests = openPermissionRequestsByRun(app);
+  const runs = delegateRunsOf(app, id).map((r) => ({ ...r, live: isLive(r.id), writeDenied: writeDenials(r).length > 0, permissionRequestId: requests.get(r.id) ?? null }));
   const cards = all<{ id: string }>(app.db, "SELECT id FROM approvals WHERE card_id = ? ORDER BY version DESC LIMIT 5", cardIdFor(DELEGATE_START, id)).map((r) => getApproval(app, r.id));
   return { runs, startCards: cards, queue: listQueue(app, { workItemId: id, limit: 10 }), note: SANDBOX_NOTE };
 });

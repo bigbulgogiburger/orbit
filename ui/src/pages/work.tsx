@@ -13,7 +13,7 @@ import { enc, post } from "@/lib/api";
 import { candidateCardHref } from "@/lib/decision";
 import { absTime } from "@/lib/format";
 import { PRIORITY, WORK, WORK_BOARD, WORK_KIND, workNextOf } from "@/lib/labels";
-import { isBudgetUnset } from "@/lib/setup";
+import { PERMISSION_REQUEST_LINK, isBudgetUnset, writeDeniedNote } from "@/lib/setup";
 import { bumpChange, openCreate } from "@/lib/store";
 import type { Run, WorkDetail, WorkItem } from "@/lib/types";
 import { TrackerNote } from "@/pages/trackers";
@@ -220,7 +220,8 @@ export function WorkPage({ projectId }: { projectId: string }) {
 
 // ── 위임(ORB-12): 담당에게 맡기기 + 위임 기록. 판정은 영수증·리뷰·카드 id 로만 보인다. ──
 
-type DelegateRun = Run & { refs: Record<string, unknown>; live?: boolean };
+/** writeDenied·permissionRequestId: 서버가 붙인 표시용 값(ORB-207). */
+type DelegateRun = Run & { refs: Record<string, unknown>; live?: boolean; writeDenied?: boolean; permissionRequestId?: string | null };
 /** 서버(src/delegate/start-card.ts ESTOP_WAIT)가 ESTOP 중 착수를 기다리게 할 때 대기 줄 result 에 남기는 고정 문구. */
 const ESTOP_WAIT = "ESTOP 중 대기 — 모두 멈춤을 풀면 다음 틱에 시작";
 
@@ -277,7 +278,7 @@ function DelegateBox({ w, onDone }: { w: WorkDetail; onDone: () => void }) {
     w.status !== "todo"
       ? "할 일(todo) 상태일 때만 맡길 수 있어요."
       : !agent
-        ? "맡을 담당 에이전트가 없어요 — 프로젝트 담당을 먼저 정하세요."
+        ? "맡을 담당 에이전트가 없어요 — 프로젝트 담당을 먼저 정하세요. 에이전트 대화창에서 일을 말하고 '맡기기'를 눌러도 돼요."
         : dir.ready && repos === 0
           ? "저장소가 없는 프로젝트예요 — 위임할 코드가 없어요."
           : repos > 1
@@ -326,6 +327,7 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
   const tree = strOf(r.refs.tree);
   const root = strOf(r.refs.repoRoot);
   const cards = idsOf(r.refs.cardIds);
+  const denied = writeDeniedNote(r);
   const cardHref = cards.length > 0 && root ? candidateCardHref(`#/projects/${enc(w.projectId)}/repos/${enc(root)}`, commit, strOf(r.refs.base)) : null;
   const chips: [string, string, typeof Receipt][] = [
     ...idsOf(r.refs.receiptIds).map((x): [string, string, typeof Receipt] => ["영수증", x, Receipt]),
@@ -343,6 +345,18 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
       </div>
       {(r.error || r.summary) && <p className="text-xs break-words text-pretty text-muted-foreground">{r.error ?? r.summary}</p>}
       {r.status === "held" && isBudgetUnset(r.outcome) && <BudgetUnsetNote />}
+      {denied && (
+        <Notice tone="warn">
+          {denied.text}{" "}
+          {denied.href !== null ? (
+            <a href={denied.href} className="font-medium underline">
+              {PERMISSION_REQUEST_LINK}
+            </a>
+          ) : (
+            denied.hint
+          )}
+        </Notice>
+      )}
       <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
         {r.agentId && <AgentChip id={r.agentId} size={18} className="text-xs" />}
         {r.brain && <span>두뇌 {r.brain}</span>}
