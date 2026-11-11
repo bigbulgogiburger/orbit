@@ -23,7 +23,13 @@
     "build:ui": "npm --prefix ui run build",
     "prepack": "npm run build",
     "typecheck": "tsc",
-    "test": "tsx --test --test-concurrency=4 \"test/**/*.test.ts\""
+    "test": "tsx --test --test-concurrency=4 \"test/**/*.test.ts\"",
+    "test:shards-check": "node scripts/check-test-shards.mjs",
+    "test:s1": "tsx --test --test-concurrency=4 \"test/runner/**/*.test.ts\"",
+    "test:s2": "tsx --test --test-concurrency=4 \"test/merge/**/*.test.ts\" \"test/deploy/**/*.test.ts\" \"test/observe/**/*.test.ts\"",
+    "test:s3": "tsx --test --test-concurrency=4 \"test/delegate/**/*.test.ts\" \"test/heartbeat/**/*.test.ts\" \"test/exec/**/*.test.ts\" \"test/tracker/**/*.test.ts\" \"test/vault/**/*.test.ts\"",
+    "test:s4": "tsx --test --test-concurrency=4 \"test/web/**/*.test.ts\"",
+    "test:s5": "tsx --test --test-concurrency=4 \"test/*.test.ts\" \"test/approvals/**/*.test.ts\" \"test/brains/**/*.test.ts\" \"test/budget/**/*.test.ts\" \"test/build/**/*.test.ts\" \"test/cli/**/*.test.ts\" \"test/contract/**/*.test.ts\" \"test/core/**/*.test.ts\" \"test/daemon/**/*.test.ts\" \"test/docs/**/*.test.ts\" \"test/doctor/**/*.test.ts\" \"test/gateway/**/*.test.ts\" \"test/helpers/**/*.test.ts\" \"test/memory/**/*.test.ts\" \"test/notify/**/*.test.ts\" \"test/org/**/*.test.ts\" \"test/sism/**/*.test.ts\" \"test/skills/**/*.test.ts\""
   },
   "devDependencies": {
     "@types/node": "^26.6.3",

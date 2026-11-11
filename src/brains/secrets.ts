@@ -122,9 +122,13 @@ export async function clearBrainKey(app: App, name: string, actor: string): Prom
   });
 }
 /** 선행 금고 삭제 실패는 저장을 막고, 경쟁으로 생긴 참조는 쓰기 트랜잭션에서 분리한다. */
-export async function saveBrainWithSecrets(app: App, input: unknown, actor: string): Promise<BrainProfile> {
+export async function saveBrainWithSecrets(app: App, input: unknown, actor: string, opts: { createOnly?: boolean } = {}): Promise<BrainProfile> {
   const p = parseProfile(input);
   if (p.kind === "fake" && !developmentMode(app)) throw new OrbitError("BAD_INPUT", "시험용 두뇌는 개발 모드에서만 쓸 수 있어요");
+  // 만들기만(createOnly, ORB-196 R2·R3): 키 정리 분기를 아예 타지 않는다 — 새 행에는 키가 없어 정리할 것이 없다. 기존 행 조회(before)·eraseKey·ref 갱신을
+  // 부르지 않고 곧장 saveBrain 의 tx 안 원자적 만들기(존재 확인 + INSERT … ON CONFLICT DO NOTHING, 아니면 409)로 간다. 그래서 다른 프로세스가 사이에
+  // 같은 이름 vault-key 두뇌와 키를 저장해도 그 키를 지우지 않는다 — 성공이든 409 든 금고 호출은 0번이다. 미리 검사에 기대는 분기는 두지 않는다.
+  if (opts.createOnly) return withBrainSecrets(app, p.name, async () => saveBrain(app, input, actor, undefined, { createOnly: true }));
   return withBrainSecrets(app, p.name, async () => {
     const before = tx(app.db, () => {
       try { return { p: getBrain(app, p.name), row: keyRow(app, p.name) }; }
@@ -135,7 +139,7 @@ export async function saveBrainWithSecrets(app: App, input: unknown, actor: stri
       deleted = before.row.key_ref; await eraseKey(app, p.name, deleted, actor, true);
     }
     let detached: string | null = null;
-    const saved = saveBrain(app, input, actor, ref => { detached = ref; });
+    const saved = saveBrain(app, input, actor, ref => { detached = ref; }, opts);
     if (detached !== null && detached !== deleted) await eraseKey(app, p.name, detached, actor, false);
     return saved;
   });

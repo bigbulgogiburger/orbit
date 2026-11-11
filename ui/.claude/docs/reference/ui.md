@@ -60,6 +60,11 @@ if (mutating) { headers["Content-Type"] = "application/json"; headers["X-Orbit-C
 - `lib/brains.ts` 가 `/api/brains`·`/api/brains/kinds`·연결 확인 응답을 읽고 표시를 정하는 유일한 곳이다. 모르는 값은 확인 불가·고를 수 없음으로 읽는다. 만들기·고치기는 `components/brain-dialog.tsx`
 - 두뇌 이름(`claude-review` 등)을 기본값·비교에 쓰지 않는다. 내장 목록이 없으니 `pickableBrains`(옛 종류 제외)·`canBlockTools`(틀 제안·오브 꾸미기 조건)·`pickBrain`(없으면 고를 수 없음)을 쓴다
 
+### 첫 세팅 (ORB-196)
+- 에이전트가 하나도 없을 때(은퇴 포함 0명, `showFirstSetup`) 홈에 `components/first-setup.tsx` 카드가 뜬다 — ① 두뇌 연결 ② 예산 ③ 첫 프로젝트·저장소 ④ 첫 에이전트. 서버·브라우저에 "끝냈다" 표시를 두지 않고 지금 데이터로 계산한다(`lib/setup.ts`, 못 읽으면 "확인 필요" — 됨 아님)
+- 감지(`/api/brains/detect`)는 열릴 때 한 번과 "다시 찾기"만(SSE 다시 읽기 안 함), 연결 확인(probe)은 사람이 누를 때·"이걸로 연결" 직후만. 예산 칸의 30 은 채워 둘 뿐 "정하기"를 눌러야 정책이 생긴다. 저장소 붙이기는 `openCreate("repo", {stay:"1"})` 로 홈에 머문다. 전체 owner 가 아니면 상태와 이유만
+- 예산 미설정 보류(`isBudgetUnset`)는 일감 실행 줄·맡기기 직후에 이유와 "지금 정하기"(`#/budget`)
+
 ### 배포 화면 (ORB-168, 구 web-api.md)
 ui/src/components/deploy.tsx를 프로젝트 설정·일감·저장소·승인 화면이 공유한다. token은 password 입력·저장 전 비우기·있음/없음/확인 불가만 보여 준다. 카드에 전문 파라미터와 고정 commit/tree를 표시하고 “적용하고 배포 요청” 확인창을 사용한다. Jenkins 빌드 성공/앱 검증 대기/미설정/실측 대기를 구별한다.
 - 서버 쪽 흐름은 [deploy.md](../../../../.claude/docs/reference/deploy.md)

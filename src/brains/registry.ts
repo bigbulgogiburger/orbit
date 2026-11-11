@@ -126,13 +126,30 @@ export function nextBrainTimestamp(app: App, previous?: string): string {
   return new Date(Math.max(app.now().getTime(), Number.isFinite(before) ? before + 1 : -Infinity)).toISOString();
 }
 
-export function saveBrain(app: App, input: unknown, actor: string, detachedKey?: (ref: string) => void): BrainProfile {
+export const BRAIN_EXISTS = "이미 같은 이름의 두뇌가 있어요";
+/** 그 이름의 두뇌가 있는가 — 저장된 것이든 기본 제공이든(만들기만 길이 기본 두뇌를 가리지 않게). */
+export function brainExists(app: App, name: string): boolean {
+  try { getBrain(app, name); return true; }
+  catch (e) { if (e instanceof OrbitError && e.code === "NOT_FOUND") return false; throw e; }
+}
+
+/** opts.createOnly(ORB-196 R2): 같은 이름이 있으면 409 — 이 tx 안에서 존재 확인과 INSERT … DO NOTHING 을 함께 해 사이에 끼어들 틈이 없다. 감사·키 정리도 없다. */
+export function saveBrain(app: App, input: unknown, actor: string, detachedKey?: (ref: string) => void, opts: { createOnly?: boolean } = {}): BrainProfile {
   ensureBrains(app);
   const p = parseProfile(input);
   if (p.kind === "fake" && !developmentMode(app)) throw new OrbitError("BAD_INPUT", "시험용 두뇌는 개발 모드에서만 쓸 수 있어요");
   let removed: string | null = null;
   const saved = tx(app.db, () => {
     const row = one<{ profile: string; key_ref: string | null; updated_at: string }>(app.db, "SELECT profile, key_ref, updated_at FROM brains WHERE name = ?", p.name);
+    if (opts.createOnly) {
+      if (row || brainExists(app, p.name)) throw new OrbitError("CONFLICT", BRAIN_EXISTS);
+      const at = nextBrainTimestamp(app, undefined);
+      const { builtin: _b, ...stored } = p;
+      if (run(app.db, "INSERT INTO brains (name, profile, created_at, updated_at, key_ref) VALUES (?, ?, ?, ?, NULL) ON CONFLICT(name) DO NOTHING", p.name, JSON.stringify(stored), at, at) !== 1) throw new OrbitError("CONFLICT", BRAIN_EXISTS);
+      audit(app, actor, "brain.save", p.name, { kind: p.kind, envAllow: p.envAllow, location: p.location, created: true, ...(p.options.allowPlainHttp === true ? { plainHttp: true } : {}), ...(p.kind === "codex" ? { windowsSandbox: { before: null, after: p.windowsSandbox ?? "user" } } : {}) });
+      app.bus.emit("brain", { id: p.name });
+      return getBrain(app, p.name);
+    }
     const before = row ? storedProfile(row.profile, p.name) : undefined;
     const clear = !!row?.key_ref && (authOf(p).mode !== "vault-key" || !before || keyDestination(before) !== keyDestination(p));
     if (clear && !detachedKey) throw new OrbitError("CONFLICT", "금고 키를 정리하는 두뇌 저장 경로를 사용해 주세요");

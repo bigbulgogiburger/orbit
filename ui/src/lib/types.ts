@@ -148,6 +148,8 @@ export type BrainAuthMode = "cli-login" | "vault-key" | "env";
 /** keyPresent: null = 금고를 읽지 못해 확인 불가(vault-key 일 때만 뜻이 있음). unsupported: 더 지원하지 않는 종류 — 표시하고 지우기만. 응답 읽기는 lib/brains.ts. */
 export type Brain = { name: string; kind: string; label: string; model: string | null; permission: "read-only" | "workspace-write"; timeoutSec: number; builtin?: boolean; windowsSandbox?: "user" | "unelevated"; auth?: { mode: BrainAuthMode; env?: string }; keyPresent?: boolean | null; unsupported?: boolean; envAllow?: string[]; options?: Record<string, unknown> };
 export type BrainProbe = { status: "pass" | "warn" | "fail"; checks: { code: string; level: "info" | "warn" | "error"; message: string }[]; version: string | null; at: string; login?: { status: "logged-in" | "logged-out" | "unknown"; authMethod: "claude.ai" | "api-key" | "chatgpt" | null }; keyPresent?: boolean | null };
+/** GET /api/brains/detect(ORB-196) — 만들기 전에 이 PC 에서 찾은 CLI. 찾지 못했으면 login 은 null. */
+export type DetectedBrain = { kind: "claude-code" | "codex"; found: boolean; login: { status: "logged-in" | "logged-out" | "unknown"; authMethod: string | null } | null };
 /** 읽기 전용 확인 시험의 마지막 결과 — current 가 false 면 그 뒤 프로필·CLI 가 바뀌어 효력이 없다. */
 export type ReadOnlyStatus = { verdict: "proved" | "failed" | "unproven"; reasons: { code: string; message: string }[]; at: string; current: boolean };
 

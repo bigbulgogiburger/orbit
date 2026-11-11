@@ -46,7 +46,8 @@ function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, strin
         onSubmit: async (v) => {
           const p = await post<Project>("/api/repos", v);
           toast(`붙였어요: ${p.name}`, "ok");
-          go(`#/projects/${encodeURIComponent(p.id)}`);
+          // 첫 세팅(ORB-196)에서 연 창은 홈에 머문다(stay) — 다음 단계가 홈 카드에 있다.
+          if (preset.stay !== "1") go(`#/projects/${encodeURIComponent(p.id)}`);
         },
       };
     case "project":

@@ -78,7 +78,12 @@ const ok = projectId === null ? person.role === "owner" : canManageProject(app, 
 ## ORB-195 두뇌 API
 - GET /api/brains 는 brains 각 행에 auth {mode, env?}, keyPresent(true/false/null), builtin:false 를 더한다. unsupported:true 는 지원 종료 종류다. readOnly·reviewProfiles 는 유지한다. 금고 방식 외 keyPresent 는 null 이다.
 - GET /api/brains/kinds 는 kinds[{kind,label,authModes,keyEnv,models}] 와 vault:{ok,reason} 을 준다. orbit 의 keyEnv 는 {anthropic,openai}, 나머지는 고정 이름 또는 null. 개발 모드만 fake 가 있다. 모델 목록은 제안이고 다른 유효 이름도 받는다.
+- POST /api/brains 의 선택 칸 `createOnly`(불리언만, 다른 값 400 — ORB-196 R2): true 면 같은 이름(저장된 것·기본 제공)이 없을 때만 만든다. 있으면 409 CONFLICT "이미 같은 이름의 두뇌가 있어요" — 키 정리 전에 멈추고 tx 안에서 존재 확인 + `INSERT … ON CONFLICT DO NOTHING` 이라 기존 행·키 ref·감사가 그대로다. 첫 세팅 "이걸로 연결"은 늘 createOnly. 없거나 false 면 아래 #195 계약 그대로.
 - POST /api/brains는 생성·같은 이름 수정. DELETE /api/brains/:name은 살아 있는 에이전트 참조를 확인하고 키까지 정리한다. 키 목적지의 일곱 칸(kind·auth.mode·keyEnvOf의 고정 이름·cli·location·options.api·options.baseUrl)이 바뀌면 캡처한 ref를 선행 삭제하고 같은 프로필 UPDATE에서 key_ref를 NULL로 만든다. 경쟁 중 추가로 분리된 ref도 그 이름만 사후 정리한다. orbit의 생략 api는 anthropic, 다른 종류의 api·baseUrl은 null로 비교한다.
 - PUT /api/brains/:name/key 의 본문은 {value}; DELETE 같은 길은 키 지우기. 응답은 {present:true|false} 뿐이다. 프로필·키의 모든 변경은 전체 owner. 기존 CSRF·Origin·Host 검사 그대로다. 본문을 감사·오류·로그에 쓰지 않는다.
 - POST /api/brains/:name/probe 는 기존 결과에 login:{status:logged-in|logged-out|unknown,authMethod} 또는 keyPresent 를 더한다. 로그아웃·키 없음은 fail, 확인 불가는 warn. 개인 정보·원문·키 값은 없다.
 - CLI: brain add|edit <이름> --kind ... --auth ... [--model ...] [--env 이름,이름], brain rm <이름>, brain key set|clear <이름>. 키 값은 인자로 받지 않고 기존 트래커 숨김 입력·표준 입력 한 줄을 재사용한다.
+
+## ORB-196 첫 세팅
+- GET /api/brains/detect(전체 owner) → `{brains:[{kind:"claude-code"|"codex", found, login:{status,authMethod}|null}]}`. 만들기 전에 PATH 의 CLI 와 로그인 상태만 읽는다(`src/brains/detect.ts`). 저장·감사 없음, 모델 호출 없음, 자식 환경은 `childEnv` 뿐(구독 토큰·모델 키 없음), 진행 중 호출은 하나로 합친다. 응답에 경로·버전 원문·계정 정보 없음.
+- 첫 세팅의 나머지 단계는 새 API 없이 기존 두뇌·예산·저장소·에이전트 API 를 그대로 부른다. `attention.ts` 는 `admission:BUDGET_UNSET` 보류 run 을 이유와 함께 `#/budget` 으로 보낸다.

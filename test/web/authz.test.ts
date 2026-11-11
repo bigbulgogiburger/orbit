@@ -10,7 +10,7 @@ import type { Approval } from "../../src/approvals/approvals.ts";
 import type { Agent } from "../../src/org/agents.ts";
 import { type Project, addPerson, getProject, listProjects } from "../../src/org/projects.ts";
 import type { WorkItem } from "../../src/org/work.ts";
-import { cleanup, client, login, memApp, serve } from "./helpers.ts";
+import { call, cleanup, client, login, memApp, serve } from "./helpers.ts";
 
 after(cleanup);
 
@@ -111,6 +111,15 @@ test("ORB-195-authz: model key set/clear and profile edits require global owner;
     assert.equal((await c.del("/api/brains/keyed/key")).status, 403);
     assert.equal((await c.del("/api/brains/keyed")).status, 403);
   }
+});
+
+test("ORB-196-authz: 두뇌 찾기(GET /api/brains/detect)는 전체 owner 만 — 프로젝트 owner·viewer 는 403, 로그인 없으면 401", async () => {
+  const { app, a } = await world();
+  const viewer = addPerson(app, { name: "찾기 보기만", role: "viewer" }, "test");
+  const ws = await serve(app);
+  const v = client(ws, await login(app, ws, viewer.id));
+  for (const c of [a, v]) assert.equal((await c.get("/api/brains/detect")).status, 403);
+  assert.equal((await call(ws.port, "/api/brains/detect")).status, 401);
 });
 
 test("reject: 무인 로컬 실행 허용 카드는 그 프로젝트 owner 만 내고 답한다 — approver 가 내거나 답하면 403, 무인 허용은 그대로(Codex r1)", async () => {

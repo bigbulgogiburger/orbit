@@ -58,14 +58,26 @@ Windows에서는 tgz가 있는 폴더에서 `./orbit-0.1.0.tgz` 상대 경로로
 
 ## 처음 해 볼 것
 
+### 화면으로 시작
+
+`orbit up` 으로 데몬과 화면을 띄우고 터미널에 찍힌 로그인 링크를 엽니다. 에이전트가 하나도 없으면 홈에 **기본 세팅** 카드가 뜹니다 — ① 두뇌 연결(이 PC 에서 찾은 Claude Code·Codex 를 제안, 없으면 API 키로) ② 예산(하루 30번이 칸에 채워져 있고, **정하기**를 눌러야 정해집니다 — 정하지 않으면 맡기기가 막힙니다) ③ 저장소 붙이기 ④ 에이전트 만들기. 에이전트가 생기면 카드는 사라지고, 같은 설정은 각 화면에서 바꿉니다. 그다음 프로젝트에서 일감을 만들고 **담당에게 맡기기**를 누릅니다.
+
+### 터미널로 변경 하나를 끝까지
+
+변경을 커밋한 저장소에서(검사 규칙 `.orbit/policy.json` 이 base 커밋에 있어야 합니다):
+
 ```bash
 orbit repo add .                 # 이 저장소를 승인(승인한 저장소에서만 검사 명령을 돌립니다)
 orbit check run                  # 확정한 변경을 임시 작업공간에서 검사하고 영수증을 남김
+orbit merge gate                 # 아직 [보류] — 리뷰·승인이 없습니다. 출력의 판정 해시를 복사
+orbit merge review approve --gate <판정 해시> --scope "diff 전체를 읽음"   # 사람 검토 기록(터미널에서 직접)
 orbit card issue                 # 결정 카드 발급
 orbit card answer approve        # 사람이 터미널에서 직접 답(파이프·에이전트가 돌린 명령은 받지 않음)
 orbit card apply                 # 최신성을 다시 확인하고 적용
-orbit merge gate                 # 머지 게이트 판정(0 통과 · 1 보류)
+orbit merge gate                 # [통과](0) — 병합은 orbit merge run --gate <판정 해시> 로 사람이 직접
 ```
+
+사람 검토 대신 AI 에게 읽힐 수도 있습니다: `orbit merge review …` 자리에 `orbit review run --agent <리뷰 프로필>`. AI 의 "지적 없음"은 승인이 아니고, 승인은 적용한 카드 답만입니다.
 
 검사 규칙은 `orbit policy pin` 으로 고정한 것이 있으면 그것을, 없으면 저장소의 `.orbit/policy.json` 을 **base 커밋**에서 읽어 씁니다. 바뀐 쪽(head)의 규칙은 읽지 않습니다.
 
