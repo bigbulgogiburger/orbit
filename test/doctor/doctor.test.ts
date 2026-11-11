@@ -11,12 +11,13 @@ import { main } from "../../src/cli/main.ts";
 import { doctorReport, doctorText, registryOf } from "../../src/cli/doctor.ts";
 import { createLocation } from "../../src/exec/index.ts";
 import { createChannel, updateChannel } from "../../src/gateway/store.ts";
-import { addPerson, createProject } from "../../src/org/projects.ts";
+import { addPerson, addRepo, createProject, listProjects } from "../../src/org/projects.ts";
+import { approveRepo } from "../../src/runner/repos.ts";
 import { createAgent } from "../../src/org/agents.ts";
 import { addSource, getSource, saveSource } from "../../src/observe/store.ts";
 import { CLI_GUIDE } from "../../src/observe/cli-guide.ts";
 import { addTracker } from "../../src/tracker/tracker.ts";
-import { cleanupAll, tmp } from "../runner/helpers.ts";
+import { cleanupAll, initRepo, projectFiles, tapScript, tmp } from "../runner/helpers.ts";
 import { cleanup, memApp } from "../web/helpers.ts";
 
 after(() => {
@@ -43,6 +44,65 @@ test("빈 설정: Node·git·쓰기 ✓, 바깥으로 보내는 곳에 창구·�
   assert.equal(r.telemetry, "none");
   assert.deepEqual(r.egress.filter((e) => /창구|트래커|Orbit 두뇌|ssh/.test(e.what)), []);
   assert.match(doctorText(r), /\[텔레메트리\] 없음/);
+});
+
+// ORB-199 R6: 병합 결과 push 는 승인된 저장소가 있을 때만 바깥 목록에 — 저장소가 몇 개든 한 줄, 원격 주소·호스트는 적지 않는다(읽지도 않는다).
+const GIT_PUSH = { what: "git push(병합 결과 올리기)", to: "각 저장소에 git 으로 정해 둔 원격", when: "사람이 병합 뒤 push 를 누를 때만 — 미리 보기 때 원격 브랜치 끝을 읽고(ls-remote), 확인하면 그 commit 을 올린다. 강제·삭제·태그 없음" };
+
+test("git push(ORB-199): 승인된 저장소가 없으면 바깥 목록에 그 줄이 없다", async () => {
+  const home = tmp("orbit-doctor-");
+  const app = memApp({ home });
+  createProject(app, { name: "저장소 없는 프로젝트" }, "test");
+  const r = await doctorReport(app, home, bareEnv());
+  assert.deepEqual(r.egress.filter((e) => /git push/.test(e.what)), []);
+});
+
+test("git push(ORB-199): 승인된 저장소가 있으면 정확히 한 줄(저장소가 둘이어도) — to·when 에 주소·호스트 글자가 없다", async () => {
+  const home = tmp("orbit-doctor-");
+  const app = memApp({ home });
+  for (const name of ["a", "b"]) {
+    const { dir } = initRepo(projectFiles(tapScript({ pass: 1 }), undefined, { "README.md": `# ${name}\n` }));
+    addRepo(app, { repoDir: dir, actor: "test" });
+  }
+  const r = await doctorReport(app, home, bareEnv());
+  const rows = r.egress.filter((e) => /git push/.test(e.what));
+  assert.deepEqual(rows, [GIT_PUSH]);
+  for (const s of [rows[0]!.to, rows[0]!.when]) {
+    assert.doesNotMatch(s, /:\/\/|@|\b[a-z0-9-]+(?:\.[a-z0-9-]+)+\b/i, `주소·호스트 글자가 있다: ${s}`);
+  }
+  assert.match(doctorText(r), /git push\(병합 결과 올리기\) → 각 저장소에 git 으로 정해 둔 원격/);
+});
+
+test("git push(ORB-199 R6d): `orbit repo add` 만 한 상태(설정에 승인 저장소, 프로젝트 0개)도 그 줄 정확히 1개 — doctor 는 프로젝트를 만들지 않는다", async () => {
+  const home = tmp("orbit-doctor-");
+  const { dir } = initRepo(projectFiles(tapScript({ pass: 1 }), undefined, { "README.md": "# only-approved\n" }));
+  approveRepo({ home, repoDir: dir, now: new Date() });
+  const app = memApp({ home });
+  assert.deepEqual(listProjects(app, { includeArchived: true }), [], "시험 전제: 프로젝트가 없다");
+  const r = await doctorReport(app, home, bareEnv());
+  assert.deepEqual(r.egress.filter((e) => /git push/.test(e.what)), [GIT_PUSH]);
+  assert.deepEqual(listProjects(app, { includeArchived: true }), [], "doctor 가 프로젝트를 만들었다(syncProjects)");
+});
+
+test("git push(ORB-199 R6d): 리뷰 재현과 같은 길 — 임시 홈에서 CLI `repo add` → `doctor --json` 에 그 줄 정확히 1개", async () => {
+  const home = tmp("orbit-doctor-");
+  const { dir } = initRepo(projectFiles(tapScript({ pass: 1 }), undefined, { "README.md": "# cli-path\n" }));
+  const out: string[] = [];
+  const err: string[] = [];
+  const io = { out: (s: string) => out.push(s), err: (s: string) => err.push(s), cwd: dir, env: { ...bareEnv(), ORBIT_HOME: home } };
+  assert.equal(await main(["repo", "add", dir], io), 0, err.join(""));
+  out.length = 0;
+  assert.equal(await main(["doctor", "--json"], io), 0, err.join(""));
+  const r = JSON.parse(out.join("")) as { egress: { what: string; to: string; when: string }[] };
+  assert.deepEqual(r.egress.filter((e) => /git push/.test(e.what)), [GIT_PUSH]);
+});
+
+test("git push(ORB-199 R6d): 설정 파일을 읽지 못하면(모름) 줄을 낸다 — 빠뜨리지 않는 쪽", async () => {
+  const home = tmp("orbit-doctor-");
+  writeFileSync(join(home, "config.json"), "{ 깨진 설정");
+  const app = memApp({ home });
+  const r = await doctorReport(app, home, bareEnv());
+  assert.deepEqual(r.egress.filter((e) => /git push/.test(e.what)), [GIT_PUSH]);
 });
 
 test("사람이 켠 것만 목록에: 켠 webhook·GitLab 트래커·Orbit 두뇌·ssh 장소는 호스트와 함께, 꺼진 창구는 없음 — 비밀 값은 보고서에 없고 이름만", async () => {
