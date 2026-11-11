@@ -22,6 +22,8 @@ export type FieldSpec = {
   mono?: boolean;
   /** 두 칸 너비로 그린다(넓은 화면). */
   wide?: boolean;
+  /** "고급 설정" 접힘 안에 그린다 — 값은 다른 칸과 똑같이 보낸다(ORB-197). */
+  advanced?: boolean;
 };
 
 export type FormValues = Record<string, string | number | boolean | undefined>;
@@ -74,8 +76,11 @@ export function SpecForm({
 
   return (
     <form onSubmit={submit} autoComplete="off" className={cn("flex flex-col gap-4", className)}>
+      {[fields.filter((f) => !f.advanced), fields.filter((f) => f.advanced)].map((group, gi) => {
+        if (group.length === 0) return null;
+        const grid = (
       <div className={cn("grid gap-4", columns === 2 && "sm:grid-cols-2")}>
-        {fields.map((f) => {
+        {group.map((f) => {
           const id = `${uid}-${f.name}`;
           if (f.type === "checkbox")
             return (
@@ -121,6 +126,16 @@ export function SpecForm({
           );
         })}
       </div>
+        );
+        return gi === 0 ? (
+          <div key="main">{grid}</div>
+        ) : (
+          <details key="advanced" className="rounded-2xl bg-muted/30 px-3 py-2">
+            <summary className="cursor-pointer text-sm font-medium">고급 설정</summary>
+            <div className="mt-3">{grid}</div>
+          </details>
+        );
+      })}
       <div className="flex flex-wrap items-center justify-end gap-2">
         {footer}
         <Button type="submit" disabled={busy} className="rounded-full px-5">

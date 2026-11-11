@@ -87,3 +87,10 @@ const ok = projectId === null ? person.role === "owner" : canManageProject(app, 
 ## ORB-196 첫 세팅
 - GET /api/brains/detect(전체 owner) → `{brains:[{kind:"claude-code"|"codex", found, login:{status,authMethod}|null}]}`. 만들기 전에 PATH 의 CLI 와 로그인 상태만 읽는다(`src/brains/detect.ts`). 저장·감사 없음, 모델 호출 없음, 자식 환경은 `childEnv` 뿐(구독 토큰·모델 키 없음), 진행 중 호출은 하나로 합친다. 응답에 경로·버전 원문·계정 정보 없음.
 - 첫 세팅의 나머지 단계는 새 API 없이 기존 두뇌·예산·저장소·에이전트 API 를 그대로 부른다. `attention.ts` 는 `admission:BUDGET_UNSET` 보류 run 을 이유와 함께 `#/budget` 으로 보낸다.
+
+## ORB-197 되묻기 대화 API (`src/web/api/clarify.ts`)
+- 모든 길은 대화의 프로젝트를 관리하는 사람(`canManageProject`, 프로젝트 없는 대화는 전체 owner) — viewer·approver·다른 프로젝트 owner 는 403. 변경은 기존 CSRF·Origin·Host 검사.
+- `POST /api/clarify` {purpose:"agent", projectId?, brain?, text} → {session, result}. `GET /api/clarify?purpose=agent&projectId=` 목록(최근 50), `GET /api/clarify/:id`.
+- `POST /api/clarify/:id/turn` {text} · `POST …/draft`([지금 초안 만들기]) · `POST …/close` → {session, result}. result: asked·drafted·fallback-ask·fallback-draft·held·failed — 두뇌 출력으로는 500 이 나지 않는다. 겹치는 턴·닫힌 대화는 409 CONFLICT, 되묻기 두뇌가 claude-code(개발 모드 fake)가 아니면 409 HOLD.
+- `PUT /api/clarify/:id/saved` {agentId} — 저장 연결만 적는다(에이전트는 화면이 기존 `POST /api/agents` 로 만든다). 그 에이전트가 있고(없으면 404) 요청자가 그 에이전트 프로젝트도 관리하고 대화와 같은 프로젝트일 때만(다르면 400). 두 번째는 409.
+- 응답의 session 에는 `chargedRun` 이 없다. 요청 본문의 asked·charged_run·counts_run 같은 값은 읽지 않는다. 대화 run 은 kind `manual` + `refs.clarify`.

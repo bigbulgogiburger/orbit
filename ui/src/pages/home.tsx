@@ -17,6 +17,7 @@ import { greeting } from "@/lib/format";
 import { showFirstSetup } from "@/lib/setup";
 import { agentIdOfHref, inAppHref } from "@/lib/route";
 import { ANSWER, ATTENTION, MODE, RUN_KIND, SEVERITY, type ToneName } from "@/lib/labels";
+import { runKindText } from "@/lib/clarify";
 import { bumpChange, openCreate, sessionStore, useStore } from "@/lib/store";
 import type { Agent, AttentionItem, Notification, Run } from "@/lib/types";
 
@@ -98,7 +99,7 @@ function buildFeed(dir: Directory, notes: Notification[]): FeedItem[] {
     // 하루 안에 실패·보류한 실행은 이미 "나를 기다리는 것"(경보)에 있다.
     if ((r.status === "failed" || r.status === "held") && now - Date.parse(r.endedAt ?? r.startedAt) < DAY) continue;
     const agent = dir.agentOf(r.agentId);
-    const what = RUN_KIND[r.kind] ?? r.kind;
+    const what = runKindText(r, RUN_KIND);
     items.push({
       key: `r-${r.id}`,
       group: "news",

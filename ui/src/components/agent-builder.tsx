@@ -1,0 +1,182 @@
+// 설명해서 에이전트 만들기(ORB-197) — 두뇌·프로젝트를 고르고 설명을 적으면 되묻기 대화로 이름·할 일·하지 말 일·보고 방식을 정한다.
+// 이 창은 에이전트를 만들지 않는다: 초안이 나오면 onDraft 로 양식을 채우고, 저장은 사람이 양식에서 기존 POST /api/agents 를 누를 때만.
+// 되묻기 두뇌는 도구를 끌 수 있는 종류(Claude Code)만 — 없으면 이 PC 에서 찾아 "이걸로 연결"(#196 의 createOnly 길) 또는 API 키 두뇌 만들기, 아니면 양식으로 직접.
+import { useState } from "react";
+import { MessageCircleQuestion, Search } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Textarea } from "@/components/ui/textarea";
+import { ActionButton, Notice } from "@/components/common";
+import { ClarifyChat } from "@/components/clarify-chat";
+import { useApi } from "@/hooks/use-api";
+import { useDir } from "@/hooks/use-directory";
+import { enc, get, post } from "@/lib/api";
+import { authChip, brainKindText, pickBrain } from "@/lib/brains";
+import { type ClarifySession, FORM_INSTEAD, NO_TOOL_GUARANTEE, clarifyBrainText, clarifyBrains, readSession, turnNotice, type TurnResult } from "@/lib/clarify";
+import { NAME_TAKEN, brainNames, connectBody, detectView, readDetected } from "@/lib/setup";
+import { openCreate, sessionStore, toast, useStore } from "@/lib/store";
+import type { DetectedBrain } from "@/lib/types";
+
+type TurnReply = { session: unknown; result: TurnResult };
+
+export function AgentBuilder({ projectId: preset, onDraft, onFormInstead }: { projectId: string; onDraft: (s: ClarifySession) => void; onFormInstead: () => void }) {
+  const dir = useDir();
+  const owner = useStore(sessionStore)?.person.role === "owner";
+  const list = useApi<unknown>("/api/brains");
+  const usable = clarifyBrains(list.data);
+  const [brain, setBrain] = useState("");
+  const [projectId, setProjectId] = useState(preset);
+  const [text, setText] = useState("");
+  const [session, setSession] = useState<ClarifySession | null>(null);
+  const [detected, setDetected] = useState<DetectedBrain[] | null>(null);
+  const picked = pickBrain(brain, usable);
+
+  const take = (r: TurnReply) => {
+    const s = readSession(r.session);
+    if (s === null) throw new Error("대화 응답을 읽지 못했어요 — 다시 열어 주세요");
+    setSession(s);
+    const n = turnNotice(r.result);
+    if (n) toast(n.text, n.tone);
+    return s;
+  };
+
+  if (session !== null)
+    return (
+      <div className="flex flex-col gap-3">
+        <ClarifyChat
+          session={session}
+          onSend={async (t) => void take(await post<TurnReply>(`/api/clarify/${enc(session.id)}/turn`, { text: t }))}
+          onDraftNow={async () => void take(await post<TurnReply>(`/api/clarify/${enc(session.id)}/draft`, {}))}
+        />
+        {session.status === "drafted" && session.draft && (
+          <div className="space-y-2 rounded-2xl border p-3" data-testid="agent-draft">
+            <p className="text-sm font-medium">초안이 나왔어요 — 양식에서 확인하고 고친 뒤 저장해 주세요.</p>
+            {session.draft.missing.length > 0 && <Notice tone="warn">확인 필요: {session.draft.missing.map((k) => session.slotLabels[k] ?? k).join(", ")}</Notice>}
+            <Button type="button" className="rounded-full" onClick={() => onDraft(session)}>
+              이 초안으로 양식 채우기
+            </Button>
+          </div>
+        )}
+        <Button type="button" variant="ghost" size="sm" className="self-start rounded-full" onClick={onFormInstead}>
+          {FORM_INSTEAD}
+        </Button>
+      </div>
+    );
+
+  if (list.data === undefined && list.error === null) return <div className="shimmer h-24 rounded-2xl" aria-busy="true" />;
+
+  if (usable.length === 0) {
+    const taken = brainNames(list.data, list.error !== null);
+    const claude = detected?.find((d) => d.kind === "claude-code");
+    return (
+      <div className="flex flex-col gap-3" data-testid="agent-builder-no-brain">
+        <Notice tone="warn">{NO_TOOL_GUARANTEE} — 설명해서 만들기에는 Claude Code 두뇌가 필요해요.</Notice>
+        {owner ? (
+          <div className="flex flex-wrap gap-2">
+            <ActionButton
+              size="sm"
+              variant="outline"
+              className="rounded-full"
+              onAct={async () => {
+                const r = readDetected(await get<unknown>("/api/brains/detect"));
+                if (r === null) throw new Error("이 PC 에서 찾지 못했어요 — 다시 시도해 주세요");
+                setDetected(r);
+              }}
+            >
+              <Search aria-hidden="true" />이 PC 에서 찾기
+            </ActionButton>
+            {claude && detectView(claude) === "ready" && (
+              <ActionButton
+                size="sm"
+                className="rounded-full"
+                onAct={async () => {
+                  // #196 R1·R2: 누르는 순간 목록을 다시 읽고, createOnly 로 만든다 — 같은 이름이면 서버가 409 로 거절하고 기존 두뇌는 그대로.
+                  const fresh = await get<unknown>("/api/brains").catch(() => null);
+                  const plan = connectBody("claude-code", taken, fresh);
+                  if ("error" in plan) throw new Error(plan.error);
+                  try {
+                    await post("/api/brains", plan.body);
+                  } catch (e) {
+                    if ((e as { code?: unknown } | null)?.code === "CONFLICT") {
+                      list.reload();
+                      throw new Error(NAME_TAKEN);
+                    }
+                    throw e;
+                  }
+                  list.reload();
+                }}
+                ok="Claude Code 를 연결했어요"
+              >
+                이걸로 연결
+              </ActionButton>
+            )}
+            <Button type="button" size="sm" variant="ghost" className="rounded-full" onClick={() => openCreate("brain")}>
+              API 키로 두뇌 만들기
+            </Button>
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">두뇌는 전체 owner 가 연결해요.</p>
+        )}
+        {detected !== null && claude !== undefined && detectView(claude) !== "ready" && (
+          <p className="text-xs text-muted-foreground">{claude.found ? "Claude Code 는 찾았지만 로그인이 확인되지 않았어요 — 터미널에서 claude 로 로그인해 주세요." : "이 PC 에서 Claude Code 를 찾지 못했어요."}</p>
+        )}
+        <Button type="button" className="self-start rounded-full" onClick={onFormInstead}>
+          {FORM_INSTEAD}
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <form
+      className="flex flex-col gap-3"
+      data-testid="agent-builder"
+      onSubmit={(e) => e.preventDefault()}
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <label htmlFor="builder-brain" className="text-[13px] font-medium">
+            대화할 두뇌
+          </label>
+          <NativeSelect id="builder-brain" value={picked} onChange={(e) => setBrain(e.target.value)} className="w-full">
+            {usable.map((b) => (
+              <NativeSelectOption key={b.name} value={b.name}>
+                {clarifyBrainText(b, brainKindText, (x) => authChip(x).text)}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+          <p className="text-xs text-muted-foreground">도구를 끄고 대화만 해요. 에이전트가 일할 두뇌는 저장할 때 따로 골라요.</p>
+        </div>
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <label htmlFor="builder-project" className="text-[13px] font-medium">
+            프로젝트
+          </label>
+          <NativeSelect id="builder-project" value={projectId} onChange={(e) => setProjectId(e.target.value)} className="w-full">
+            <NativeSelectOption value="">없음(전사)</NativeSelectOption>
+            {dir.projects.map((p) => (
+              <NativeSelectOption key={p.id} value={p.id}>
+                {p.name}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </div>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="builder-text" className="text-[13px] font-medium">
+          어떤 에이전트가 필요한가요?
+        </label>
+        <Textarea id="builder-text" rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="예: 가게 주문 문의를 정리하고, 환불은 직접 하지 않고, 하루에 한 번 요약해 주는 에이전트" />
+        <p className="text-xs text-muted-foreground">필요한 것만 되물어요(최대 20번). 비밀번호·토큰은 적지 마세요 — 적어도 가려서 저장해요.</p>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button type="button" variant="ghost" size="sm" className="rounded-full" onClick={onFormInstead}>
+          {FORM_INSTEAD}
+        </Button>
+        <ActionButton className="rounded-full px-5" disabled={text.trim() === "" || picked === ""} onAct={async () => take(await post<TurnReply>("/api/clarify", { purpose: "agent", projectId: projectId || null, brain: picked, text }))}>
+          <MessageCircleQuestion aria-hidden="true" />
+          대화 시작
+        </ActionButton>
+      </div>
+    </form>
+  );
+}

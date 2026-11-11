@@ -65,6 +65,15 @@ if (mutating) { headers["Content-Type"] = "application/json"; headers["X-Orbit-C
 - 감지(`/api/brains/detect`)는 열릴 때 한 번과 "다시 찾기"만(SSE 다시 읽기 안 함), 연결 확인(probe)은 사람이 누를 때·"이걸로 연결" 직후만. 예산 칸의 30 은 채워 둘 뿐 "정하기"를 눌러야 정책이 생긴다. 저장소 붙이기는 `openCreate("repo", {stay:"1"})` 로 홈에 머문다. 전체 owner 가 아니면 상태와 이유만
 - 예산 미설정 보류(`isBudgetUnset`)는 일감 실행 줄·맡기기 직후에 이유와 "지금 정하기"(`#/budget`)
 
+### 에이전트 만들기 대화 (ORB-197)
+- 만들기 창의 에이전트는 [설명해서 만들기]·[양식으로 직접] 두 길(`create-dialogs.tsx` `AgentCreate`). 설명해서 만들기(`components/agent-builder.tsx`)는 되묻기 두뇌(`lib/clarify.ts` `clarifyBrains` — 도구를 끌 수 있는 종류만, 칸 글은 종류·로그인·모델)와 프로젝트를 고르고 `/api/clarify` 만 부른다 — 에이전트를 만들지 않는다
+- 두뇌가 없으면 "이 두뇌로는 도구를 끈 대화를 보장하지 못해요" + 이 PC 에서 찾기 → "이걸로 연결"(#196 R1·R2 길 그대로: 누를 때 목록 다시 읽기, `connectBody` createOnly, CONFLICT 는 `NAME_TAKEN`) · API 키 두뇌 창(`openCreate("brain")`) · 양식으로 직접
+- 대화 창 `components/clarify-chat.tsx` 는 목적 중립(#198 도 씀) — 요청을 직접 보내지 않고 `onSend`·`onDraftNow` 로만, 글은 `Prose`, 진행은 서버 값 `질문 n/20`, 질문 보기는 버튼(권장 표시)
+- 초안이 나오면 `draftPreset` 으로 이름·직함·역할·지침만 양식 기본값에 넣는다. 두뇌·리뷰 두뇌·보고 대상·깨우는 간격은 양식 기본값, 스스로 집기·바로 시작은 늘 꺼진 채 시작(`agentFields`). [만들기]는 기존 `POST /api/agents` 하나, 그 뒤 `PUT /api/clarify/:id/saved`
+- `SpecForm` 의 `advanced` 칸은 "고급 설정" 접힘 안에 그릴 뿐 값은 같이 보낸다
+- 에이전트 상세의 지침 고치기(`pages/org.tsx` `InstructionsEditor`, 관리 권한일 때만): `PATCH {instructions, version}`, 남은 글자, 성공 뒤 다시 읽기(미리 바꾸지 않음), `code === "CONFLICT"` 만 "다른 곳에서 바뀌었어요 — 새로 읽기"(HOLD 도 409 라 status 로 가르지 않는다)
+- run 줄 종류 글은 `runKindText` — `refs.clarify` 가 있는 manual run 은 "에이전트 만들기 대화"
+
 ### 배포 화면 (ORB-168, 구 web-api.md)
 ui/src/components/deploy.tsx를 프로젝트 설정·일감·저장소·승인 화면이 공유한다. token은 password 입력·저장 전 비우기·있음/없음/확인 불가만 보여 준다. 카드에 전문 파라미터와 고정 commit/tree를 표시하고 “적용하고 배포 요청” 확인창을 사용한다. Jenkins 빌드 성공/앱 검증 대기/미설정/실측 대기를 구별한다.
 - 서버 쪽 흐름은 [deploy.md](../../../../.claude/docs/reference/deploy.md)

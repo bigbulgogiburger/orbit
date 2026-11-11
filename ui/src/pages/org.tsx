@@ -3,7 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { Bot, Pause, Play, Plus, Unlock, UserX } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { ActionButton, AgentChip, EmptyState, ErrorState, IdChip, KV, PageHeader, PageSkeleton, Prose, Section, StateBadge, Tone, When } from "@/components/common";
+import { ActionButton, AgentChip, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Prose, Section, StateBadge, Tone, When } from "@/components/common";
+import { Textarea } from "@/components/ui/textarea";
+import { CONFLICT_TEXT, instructionsErrorText, isConflict, remainingChars } from "@/lib/clarify";
 import { Mascot, paletteOf } from "@/components/mascot";
 import { RunRows } from "@/pages/runs";
 import { useApi } from "@/hooks/use-api";
@@ -205,7 +207,9 @@ export function AgentPage({ id }: { id: string }) {
               ["id", <IdChip id={a.id} />],
             ]}
           />
-          {a.instructions && (
+          {q.data.canManageLook && a.status !== "retired" ? (
+            <InstructionsEditor key={`${a.id}:${a.version}`} agent={a} refresh={refresh} />
+          ) : a.instructions && (
             <details className="group mt-4 rounded-2xl bg-muted/50 px-4 py-3">
               <summary className="cursor-pointer text-sm font-medium">지침</summary>
               <Prose text={a.instructions} className="mt-2 text-[13px]" />
@@ -217,6 +221,51 @@ export function AgentPage({ id }: { id: string }) {
           <RunRows runs={runs} showAgent={false} />
         </Section>
       </div>
+    </div>
+  );
+}
+
+/**
+ * 지침 고치기(ORB-197) — 관리 권한이 있는 사람에게만. 판(version)을 같이 보내고, 저장이 끝난 뒤 서버 값을 다시 읽는다(미리 바꿔 보이지 않는다).
+ * 다른 곳에서 먼저 바뀌었으면(CONFLICT) "새로 읽기" — 같은 409 인 HOLD 등은 서버 글 그대로 보인다(code 로 가른다).
+ */
+function InstructionsEditor({ agent, refresh }: { agent: Agent; refresh: () => void }) {
+  const [text, setText] = useState(agent.instructions ?? "");
+  const [conflict, setConflict] = useState(false);
+  const left = remainingChars(text);
+  const dirty = text !== (agent.instructions ?? "");
+  return (
+    <div className="mt-4 space-y-2 rounded-2xl bg-muted/50 px-4 py-3" data-testid="instructions-editor">
+      <label htmlFor="agent-instructions" className="text-sm font-medium">
+        지침
+      </label>
+      <Textarea id="agent-instructions" rows={8} value={text} onChange={(e) => setText(e.target.value)} className="text-[13px]" />
+      <p className={cn("tnum text-xs", left < 0 ? "text-bad" : "text-muted-foreground")}>{left < 0 ? `${-left}자 넘었어요` : `${left}자 남음`}</p>
+      {conflict && (
+        <Notice tone="warn">
+          {CONFLICT_TEXT}{" "}
+          <Button type="button" size="sm" variant="outline" className="ml-1 rounded-full" onClick={() => refresh()}>
+            새로 읽기
+          </Button>
+        </Notice>
+      )}
+      <ActionButton
+        size="sm"
+        className="rounded-full"
+        disabled={!dirty || left < 0}
+        onAct={async () => {
+          try {
+            return await api("PATCH", `/api/agents/${enc(agent.id)}`, { version: agent.version, instructions: text });
+          } catch (e) {
+            if (isConflict(e)) setConflict(true);
+            throw new Error(instructionsErrorText(e));
+          }
+        }}
+        ok="지침을 저장했어요"
+        after={refresh}
+      >
+        지침 저장
+      </ActionButton>
     </div>
   );
 }

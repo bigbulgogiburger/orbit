@@ -24,6 +24,7 @@ import {
   type CostEvent,
   type ScopeRef,
   type UsageSum,
+  conversationContinues,
   ensureBudget,
   metricValue,
   missingCostRuns,
@@ -571,11 +572,14 @@ export function budgetAdmission(app: App, r: AdmissionRequest): Admission {
     }
   }
   const exclude = { runId: r.runId ?? null, workItemId: r.kind === "delegate" ? (r.workItemId ?? null) : null };
+  // 되묻기 대화의 이어지는 턴(ORB-197): 그 대화가 이미 실행 1번으로 정산됐으면(원장에서 다시 확인) runs 의 "+1" 만 뺀다. 위의 미설정·hard(사용 ≥ 한도)·가격·사용량 모름과
+  // 아래 미정산 검사는 그대로 받는다.
+  const thisRun = conversationContinues(app, r.clarify) ? 0 : 1;
   for (const b of gating) {
     const u = usage.get(b.id) as ReturnType<typeof usageOfBudget>;
     const pending = unsettledRuns(app, refOf(b), exclude).length;
     if (b.metric === "runs") {
-      if (u.used + pending + 1 > b.limit) return no("BUDGET_RESERVED", `도는 run 까지 세면 실행 횟수 한도가 찬다(${label(b)}: 사용 ${u.used} + 도는 ${pending} + 이번 1 > ${b.limit})`);
+      if (u.used + pending + thisRun > b.limit) return no("BUDGET_RESERVED", `도는 run 까지 세면 실행 횟수 한도가 찬다(${label(b)}: 사용 ${u.used} + 도는 ${pending} + 이번 ${thisRun} > ${b.limit})`);
     } else if (pending > 0) {
       return no("BUDGET_UNSETTLED", `정산 안 된 run 이 있어 ${METRIC_LABEL[b.metric]} 사용량을 모른다(${label(b)}) — 끝나 원장에 들어간 뒤 다시 시도하세요`);
     }

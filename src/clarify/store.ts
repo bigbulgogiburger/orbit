@@ -1,0 +1,158 @@
+// 되묻기 대화 표(ORB-197) — 대화 하나 = 행 하나. 대화 글·칸 값·초안은 비밀을 가린 뒤 data(JSON) 한 칸에 둔다.
+// 질문 수(asked)·예산 1번을 맡은 run(charged_run)·점유(busy)는 서버만 쓰는 칸이다(요청 본문 값을 받지 않는다).
+import { randomUUID } from "node:crypto";
+import { type App, newId } from "../core/app.ts";
+import { all, migrate, one, run } from "../core/db.ts";
+import { OrbitError } from "../core/errors.ts";
+import { pidAlive } from "../org/runs.ts";
+import type { Question } from "./format.ts";
+import type { Draft, Slots } from "./purposes.ts";
+
+export const MAX_ASK = 20;
+export const SUMMARY_EVERY = 5;
+export type ClarifyStatus = "open" | "drafted" | "saved" | "closed";
+export type ChatLine = {
+  role: "human" | "assistant";
+  text: string;
+  question?: Question;
+  /** 서버가 대신 낸 질문·초안(두뇌 답을 받지 못함). */
+  fallback?: boolean;
+  /** 서버가 대신 낸 질문이 묻는 칸 — 사람 답을 서버가 그 칸에 넣는다. */
+  slot?: string;
+  /** 서버가 칸 값으로 만든 요약(5번마다). */
+  summary?: boolean;
+  /** 입장(ESTOP·예산)에서 막혔거나 두뇌 답을 버렸다. */
+  held?: boolean;
+  runId?: string;
+};
+export type Session = {
+  id: string;
+  purpose: "agent" | "work";
+  projectId: string | null;
+  agentId: string | null;
+  workItemId: string | null;
+  brain: string;
+  status: ClarifyStatus;
+  asked: number;
+  chargedRun: string | null;
+  busy: string | null;
+  chat: ChatLine[];
+  slots: Slots;
+  draft: Draft | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+};
+type Data = { chat: ChatLine[]; slots: Slots; draft: Draft | null };
+
+export function ensureClarify(app: App): void {
+  migrate(app.db, "clarify", [
+    `CREATE TABLE clarify_sessions (
+       id TEXT PRIMARY KEY,
+       purpose TEXT NOT NULL CHECK (purpose IN ('agent', 'work')),
+       project_id TEXT, agent_id TEXT, work_item_id TEXT,
+       brain TEXT NOT NULL,
+       status TEXT NOT NULL CHECK (status IN ('open', 'drafted', 'saved', 'closed')),
+       asked INTEGER NOT NULL DEFAULT 0 CHECK (asked BETWEEN 0 AND ${MAX_ASK}),
+       charged_run TEXT,
+       busy TEXT, busy_pid INTEGER,
+       data TEXT NOT NULL,
+       created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+     CREATE INDEX clarify_sessions_project ON clarify_sessions(purpose, project_id, updated_at);`,
+  ]);
+}
+
+function toSession(r: Record<string, unknown>): Session {
+  const d = JSON.parse(String(r.data)) as Data;
+  return {
+    id: String(r.id),
+    purpose: String(r.purpose) as Session["purpose"],
+    projectId: r.project_id === null ? null : String(r.project_id),
+    agentId: r.agent_id === null ? null : String(r.agent_id),
+    workItemId: r.work_item_id === null ? null : String(r.work_item_id),
+    brain: String(r.brain),
+    status: String(r.status) as ClarifyStatus,
+    asked: Number(r.asked),
+    chargedRun: r.charged_run === null ? null : String(r.charged_run),
+    busy: r.busy === null ? null : String(r.busy),
+    chat: d.chat,
+    slots: d.slots,
+    draft: d.draft,
+    createdBy: String(r.created_by),
+    createdAt: String(r.created_at),
+    updatedAt: String(r.updated_at),
+  };
+}
+
+/** 대화 하나. 점유한 프로세스가 사라졌으면(데몬이 죽음) 점유를 풀어 다시 이어갈 수 있게 한다. */
+export function getSession(app: App, id: string): Session {
+  ensureClarify(app);
+  const r = one<Record<string, unknown>>(app.db, "SELECT * FROM clarify_sessions WHERE id = ?", id);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", "대화가 없어요");
+  if (r.busy !== null && !pidAlive(r.busy_pid === null ? null : Number(r.busy_pid))) {
+    // 본 그 점유만 푼다 — 그사이 새로 잡힌 점유는 건드리지 않는다.
+    if (run(app.db, "UPDATE clarify_sessions SET busy = NULL, busy_pid = NULL WHERE id = ? AND busy = ?", id, String(r.busy)) === 1) r.busy = null;
+    else return getSession(app, id);
+  }
+  return toSession(r);
+}
+
+export function listSessions(app: App, f: { purpose?: string; projectId?: string | null }): Session[] {
+  ensureClarify(app);
+  const where: string[] = [];
+  const args: (string | null)[] = [];
+  if (f.purpose !== undefined) (where.push("purpose = ?"), args.push(f.purpose));
+  if (f.projectId !== undefined) f.projectId === null ? where.push("project_id IS NULL") : (where.push("project_id = ?"), args.push(f.projectId));
+  return all<Record<string, unknown>>(app.db, `SELECT * FROM clarify_sessions${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY updated_at DESC LIMIT 50`, ...args).map(toSession);
+}
+
+export function createSession(app: App, o: { purpose: Session["purpose"]; projectId: string | null; brain: string }, actor: string): Session {
+  ensureClarify(app);
+  const at = app.now().toISOString();
+  const id = newId("clr", app.now());
+  const data: Data = { chat: [], slots: {}, draft: null };
+  run(app.db, "INSERT INTO clarify_sessions (id, purpose, project_id, brain, status, asked, data, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, 'open', 0, ?, ?, ?, ?)", id, o.purpose, o.projectId, o.brain, JSON.stringify(data), actor, at, at);
+  return getSession(app, id);
+}
+
+/**
+ * 대화 내용·상태 저장(서버만). charged_run·busy 는 따로 쓴다.
+ * owner 가 있으면 그 토큰이 아직 점유 주인일 때만, null 이면 아무도 점유하지 않았을 때만 쓴다(ORB-197 R1). 썼으면 true.
+ */
+export function saveSession(app: App, s: Pick<Session, "id" | "status" | "asked" | "chat" | "slots" | "draft" | "agentId" | "projectId">, owner: string | null): boolean {
+  const data: Data = { chat: s.chat, slots: s.slots, draft: s.draft };
+  const n = run(app.db, `UPDATE clarify_sessions SET status = ?, asked = ?, data = ?, agent_id = ?, updated_at = ? WHERE id = ? AND ${owner === null ? "busy IS NULL" : "busy = ?"}`, s.status, s.asked, JSON.stringify(data), s.agentId, app.now().toISOString(), s.id, ...(owner === null ? [] : [owner]));
+  if (n === 1) app.bus.emit("clarify", { id: s.id, projectId: s.projectId ?? undefined });
+  return n === 1;
+}
+
+/** 점유 — 같은 대화의 턴이 겹치지 않게. 잡으면 이 턴만의 토큰("turn:<uuid>"), 이미 점유됐거나 열린 대화가 아니면 null. */
+export function claim(app: App, id: string, what: string, statuses: readonly ClarifyStatus[]): string | null {
+  const token = `${what}:${randomUUID()}`;
+  return run(app.db, `UPDATE clarify_sessions SET busy = ?, busy_pid = ? WHERE id = ? AND busy IS NULL AND status IN (${statuses.map(() => "?").join(",")})`, token, process.pid, id, ...statuses) === 1 ? token : null;
+}
+/** 점유 풀기 — 내 토큰일 때만. 몇 번 불려도 남의 점유는 지우지 않는다. */
+export function release(app: App, id: string, owner: string): void {
+  run(app.db, "UPDATE clarify_sessions SET busy = NULL, busy_pid = NULL WHERE id = ? AND busy = ?", id, owner);
+}
+
+export function chargedRunOf(app: App, id: string): string | null {
+  const r = one<{ charged_run: string | null }>(app.db, "SELECT charged_run FROM clarify_sessions WHERE id = ?", id);
+  return r?.charged_run ?? null;
+}
+
+/**
+ * 끝난 턴의 run 이 원장에 "실행 1번"(counts_run=1, 두뇌를 부름)으로 적혔으면 그 run 을 대화의 charged_run 으로 적는다(비어 있을 때만).
+ * 원장(cost_events)은 예산 모듈의 표다 — 그 모듈을 import 하지 않고 SQL 로 읽는다(sism 보고서와 같은 방식). 표가 없으면 적지 않는다.
+ */
+export function noteCharge(app: App, id: string, runId: string): void {
+  if (one(app.db, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'cost_events'") === undefined) return;
+  const ev = one<{ counts_run: number; status: string }>(app.db, "SELECT counts_run, status FROM cost_events WHERE idempotency_key = ?", `run:${runId}`);
+  if (ev === undefined || Number(ev.counts_run) !== 1 || ev.status === "none") return;
+  run(app.db, "UPDATE clarify_sessions SET charged_run = ? WHERE id = ? AND charged_run IS NULL", runId, id);
+}
+
+/** 저장 연결 — 아무도 점유하지 않았고 아직 저장·닫기 전일 때만. 적었으면 true. */
+export function linkAgent(app: App, id: string, agentId: string): boolean {
+  return run(app.db, "UPDATE clarify_sessions SET status = 'saved', agent_id = ?, updated_at = ? WHERE id = ? AND busy IS NULL AND status IN ('open', 'drafted')", agentId, app.now().toISOString(), id) === 1;
+}

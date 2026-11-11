@@ -4,6 +4,7 @@ import { AgentChip, EmptyState, ErrorState, IdChip, PageHeader, PageSkeleton, Se
 import { useApi } from "@/hooks/use-api";
 import { num, usd } from "@/lib/format";
 import { COST_STATUS, RUN_KIND } from "@/lib/labels";
+import { runKindText } from "@/lib/clarify";
 import type { Run } from "@/lib/types";
 
 /** 실행 줄 — 넓은 화면에서는 한 줄, 좁으면 두 줄로 접힌다(가로 스크롤 없음). */
@@ -20,7 +21,7 @@ export function RunRows({ runs, showAgent = true }: { runs: Run[]; showAgent?: b
             <StateBadge k={r.status} />
             <div className="min-w-0">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="shrink-0 text-sm font-semibold">{RUN_KIND[r.kind] ?? r.kind}</span>
+                <span className="shrink-0 text-sm font-semibold">{runKindText(r, RUN_KIND)}</span>
                 <span className="truncate text-sm text-muted-foreground" title={summary}>
                   {summary}
                 </span>

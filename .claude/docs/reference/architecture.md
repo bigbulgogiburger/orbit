@@ -51,6 +51,7 @@ graph LR
 | `delegate/` (#12) | 위임: 후보 worktree → 두뇌 → 후보 커밋 → 검사·리뷰·결정 카드 | 아래 |
 | `memory/` (#30) | 기억(FTS·결정 기억·인계 문서, 비밀 가리기 먼저) | 아래 |
 | `skills/` (#30·132·133·136) | 스킬 꾸러미·승인 카드·주입·만들기 대화(시험·채점) | [skills.md](skills.md) |
+| `clarify/` (#197) | 되묻기 대화(에이전트 만들기 — 도구 0개 두뇌가 최대 20번 되묻고 초안, 저장은 화면의 기존 `POST /api/agents`)·표 `clarify_sessions` | [clarify.md](clarify.md) |
 | `merge/` (#15) | 로컬 머지 게이트 | [runner.md](runner.md) "연결" |
 | `sism/` (#31) | SI/SM: 고객사·SLA(틱 알림)·요청·공수(확정 카드 `time-confirm`, 자기 공수는 자기가 확정하지 않음)·월간 보고서 | — |
 | `gateway/` (#32) | 알림 창구 telegram·slack·webhook | 아래 |
