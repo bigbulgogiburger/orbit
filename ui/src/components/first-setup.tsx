@@ -178,7 +178,7 @@ export function FirstSetup() {
                             disabled={taken === null}
                             title={taken === null ? LIST_UNREAD : undefined}
                             onAct={() => connect(d.kind)}
-                            ok={(p) => (p.status === "fail" ? { text: "두뇌를 만들었지만 연결 확인을 통과하지 못했어요", tone: "warn" } : "두뇌를 연결했어요")}
+                            ok={(p) => (p?.status === "pass" ? "두뇌를 연결했어요" : p?.status === "warn" ? { text: "두뇌를 연결했지만 확인 일부를 하지 못했어요", tone: "warn" } : { text: "두뇌를 만들었지만 연결 확인을 통과하지 못했어요", tone: "bad" })}
                             after={() => bumpChange()}
                           >
                             이걸로 연결

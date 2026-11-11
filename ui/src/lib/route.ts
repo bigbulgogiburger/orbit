@@ -68,6 +68,15 @@ export function parseHash(hash: string): RouteMatch {
   return { name: "notFound", params: {}, query, path };
 }
 
+/** run id 모양 — 승인 요청의 근거 run 링크와 실행 화면이 같은 검사를 쓴다. */
+export const RUN_ID_RE = /^run-[A-Za-z0-9-]{1,80}$/;
+/** 실행 화면이 가리킬 run(#/runs?run=<id>, ORB-200 R1). asked = 주소에 run 이 있음, id = 모양이 맞을 때만(틀리면 null — 서버에 묻지 않는다). */
+export type RunFocus = { asked: boolean; id: string | null };
+export function runFocusOf(query: URLSearchParams): RunFocus {
+  const v = query.get("run");
+  return { asked: v !== null, id: v !== null && RUN_ID_RE.test(v) ? v : null };
+}
+
 /** 바깥에서 온 링크(알림 ref·주의 항목) → 앱 안 링크. "#/" 로 시작하고 아는 길로 읽히는 것만, 아니면 null. */
 export function inAppHref(ref: string | null | undefined): string | null {
   if (typeof ref !== "string" || !ref.startsWith("#/")) return null;

@@ -1,0 +1,108 @@
+// ORB-200 화면 — 권한 넓히기 승인 요청의 이름표와 근거 run 표시. 근거 run 은 id 와 실행 목록 링크만(run 상세 화면은 없다), 두뇌 글·권장은 그리지 않는다.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
+import { transformSync } from "esbuild";
+import * as clarify from "../../ui/src/lib/clarify.ts";
+import * as labels from "../../ui/src/lib/labels.ts";
+import { RUN_ID_RE, type RunFocus, parseHash, runFocusOf } from "../../ui/src/lib/route.ts";
+
+const uiDir = fileURLToPath(new URL("../../ui/src/", import.meta.url));
+const ui = (p: string) => readFileSync(join(uiDir, p), "utf8").replaceAll("\r\n", "\n");
+
+test("ORB-200-ui 승인 요청 종류 이름 — brain-permission 은 '권한 넓히기'", () => {
+  assert.equal(labels.approvalKindText("brain-permission"), "권한 넓히기");
+});
+
+test("ORB-200-ui 근거 run — 서버 payload 의 run id 만(모양 검사·10개 상한), 실행 목록 링크, 본문·두뇌 글을 따로 그리지 않는다", () => {
+  const s = ui("pages/approvals.tsx");
+  const fn = s.slice(s.indexOf("function EvidenceRuns"), s.indexOf("\n}\n", s.indexOf("function EvidenceRuns")));
+  assert.ok(fn.length > 0, "근거 run 블록이 없다");
+  assert.match(s, /\{\(a\.kind === "brain-permission" \|\| a\.kind === "skill-activate"\) && <EvidenceRuns a=\{a\} \/>\}/);
+  assert.match(fn, /a\.kind === "brain-permission" \? \[p\.evidenceRunId\] : Array\.isArray\(p\.evidenceRunIds\)/);
+  assert.match(fn, /RUN_ID_RE\.test\(x\)/);
+  assert.equal(String(RUN_ID_RE), String(/^run-[A-Za-z0-9-]{1,80}$/));
+  assert.match(fn, /\.slice\(0, 10\)/);
+  assert.match(fn, /href=\{`#\/runs\?run=\$\{enc\(id\)\}`\}/);
+  assert.doesNotMatch(fn, /a\.body|dangerouslySetInnerHTML|recommend/);
+});
+
+// ── R1(Codex MINOR): 근거 run 링크(#/runs?run=<id>)가 실제로 그 run 을 보여 준다 ──
+
+type VNode = { type: unknown; props: Record<string, unknown>; children: unknown[] };
+function expand(n: unknown): unknown {
+  if (Array.isArray(n)) return n.map(expand);
+  if (n === null || typeof n !== "object") return n;
+  const v = n as VNode;
+  if (typeof v.type === "function") return expand((v.type as (p: unknown) => unknown)({ ...v.props, children: v.children }));
+  return { ...v, children: v.children.map(expand) };
+}
+function flat(n: unknown, out: VNode[] = []): VNode[] {
+  if (Array.isArray(n)) for (const x of n) flat(x, out);
+  else if (n !== null && typeof n === "object") { out.push(n as VNode); for (const c of (n as VNode).children) flat(c, out); }
+  return out;
+}
+function text(n: unknown): string {
+  if (n === null || n === undefined || typeof n === "boolean") return "";
+  if (Array.isArray(n)) return n.map(text).join("");
+  if (typeof n === "object") return text((n as VNode).children);
+  return String(n);
+}
+/** 실제 runs.tsx 를 vm 에서 그린다 — useApi 는 부른 길을 적고 미리 준 응답을 돌려준다. */
+function renderRuns(focus: RunFocus, responses: Record<string, { data?: unknown; error?: Error }>) {
+  const calls: (string | null)[] = [];
+  const module = { exports: {} as Record<string, (p: unknown) => unknown> };
+  runInNewContext(transformSync(ui("pages/runs.tsx"), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
+    module, exports: module.exports, Fragment: "Fragment",
+    jsx(type: unknown, props: Record<string, unknown> | null, ...children: unknown[]) { return { type, props: props ?? {}, children }; },
+    require(name: string) {
+      if (name === "@/hooks/use-api") return { useApi: (p: string | null) => { calls.push(p); const r = p === null ? {} : responses[p] ?? {}; return { data: r.data, error: r.error ?? null, loading: false, reload() {} }; } };
+      if (name === "@/lib/api") return { enc: encodeURIComponent };
+      if (name === "@/lib/clarify") return clarify;
+      if (name === "@/lib/format") return { usd: String, num: String };
+      if (name === "@/lib/labels") return { COST_STATUS: {}, RUN_KIND: {} };
+      return new Proxy({}, { get: (_, key) => String(key) });
+    },
+  });
+  const tree = expand(module.exports.RunsPage!({ focus }));
+  return { calls, tree, nodes: flat(tree), text: text(tree) };
+}
+const LIST = { "/api/runs?limit=100": { data: { runs: [] } } };
+const oldRun = { id: "run-old-1", kind: "delegate", status: "held", summary: "근거", error: null, outcome: "no-change", costUsd: null, costStatus: "none", refs: {}, startedAt: "2026-10-01T00:00:00Z", agentId: null, brain: "ro", usage: null };
+
+test("ORB-200-R1 해시 길 — #/runs?run=<id> 를 실행 화면 길로 읽고 run 을 넘긴다(모양이 틀리면 id 없음) · App 이 RunsPage 에 넘긴다", () => {
+  const r = parseHash("#/runs?run=run-old-1");
+  assert.equal(r.name, "runs");
+  assert.deepEqual(runFocusOf(r.query), { asked: true, id: "run-old-1" });
+  assert.deepEqual(runFocusOf(parseHash("#/runs?run=..%2Fapprovals").query), { asked: true, id: null });
+  assert.deepEqual(runFocusOf(parseHash("#/runs?run=").query), { asked: true, id: null });
+  assert.deepEqual(runFocusOf(parseHash("#/runs").query), { asked: false, id: null });
+  assert.match(ui("app.tsx"), /case "runs":\s*\n\s*return <RunsPage focus=\{runFocusOf\(r\.query\)\} \/>;/);
+});
+
+test("ORB-200-R1 실행 화면 — run 이 있으면 /api/runs/<id> 로 그 run 하나를 따로 읽어 목록 맨 위 '가리킨 실행'에 그린다(최근 100건 밖이어도)", () => {
+  const out = renderRuns({ asked: true, id: "run-old-1" }, { ...LIST, "/api/runs/run-old-1": { data: { run: oldRun } } });
+  assert.deepEqual(out.calls, ["/api/runs?limit=100", "/api/runs/run-old-1"]);
+  const sections = out.nodes.filter((n) => n.type === "Section").map((n) => n.props.title);
+  assert.deepEqual(sections, ["가리킨 실행", "최근 0건"], "가리킨 실행이 맨 위가 아니다");
+  const focused = out.nodes.find((n) => n.type === "Section" && n.props.title === "가리킨 실행")!;
+  assert.ok(flat(focused).some((n) => n.type === "IdChip" && n.props.id === "run-old-1"), "가리킨 run 을 그리지 않았다");
+});
+
+test("ORB-200-R1 실행 화면 — 못 읽으면(404·권한 없음) '그 실행을 찾지 못했어요', 조용한 빈 화면이 아니다", () => {
+  const out = renderRuns({ asked: true, id: "run-gone-1" }, { ...LIST, "/api/runs/run-gone-1": { error: new Error("없음") } });
+  assert.match(out.text, /그 실행을 찾지 못했어요/);
+  assert.equal(out.nodes.some((n) => n.type === "Section" && n.props.title === "가리킨 실행"), false);
+});
+
+test("ORB-200-R1 실행 화면 — run 값 모양이 틀리면 서버에 묻지 않고(요청 0건) 안내만 · run 이 없으면 지금처럼 목록만", () => {
+  const bad = renderRuns(runFocusOf(new URLSearchParams("run=<script>")), LIST);
+  assert.deepEqual(bad.calls.filter((p) => p !== null && p.startsWith("/api/runs/")), []);
+  assert.match(bad.text, /그 실행을 찾지 못했어요/);
+  const none = renderRuns({ asked: false, id: null }, LIST);
+  assert.deepEqual(none.calls, ["/api/runs?limit=100"]);
+  assert.doesNotMatch(none.text, /찾지 못했어요|가리킨 실행/);
+});

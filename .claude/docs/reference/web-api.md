@@ -102,3 +102,8 @@ const ok = projectId === null ? person.role === "owner" : canManageProject(app, 
 - result 에 `answered`(묻는 말에 바로 답 — 질문 수 그대로)가 더해진다. 두뇌 턴 40번이면 턴·초안은 409 HOLD "새 대화를 시작하세요".
 - `POST /api/clarify/:id/commit` {title, body?, kind?, priority?} — `mustApprove`, CSRF. 그 밖의 칸(assigneeAgentId·autoStart·projectId·brain…)은 400. `drafted` 가 아니면·두 번째면 409. 기존 `createWork`(담당 = 대화의 에이전트, 출처 local, 만든 이 = 누른 사람) → 대화 saved + work_item_id → 기존 `beginDelegate`(같은 `beforeStart` 권한 재확인). 응답 {session, workItemId, delegate:{runId, status, hold, error?}, note}. 맡기기가 보류·거절이면 일감은 남고 hold 에 이유. 결과 화면은 새 API 없이 기존 `GET /api/work/:id/runs`.
 - `PUT /api/clarify/:id/saved` 는 에이전트 대화 전용 — 일감 대화는 400(맡기기 우회 금지).
+
+## ORB-200 권한 넓히기 승인 요청 (`brain-permission`)
+- 새 API 없음 — 위임 run 이 끝날 때 서버가 자동으로 낸다(사람 버튼 없음). 기존 `GET /api/approvals?kind=brain-permission`·`POST /api/approvals/:id/answer`·`…/apply` 를 쓴다.
+- 요청의 `projectId` 는 `null`, `answerBy: "manage"` → **답은 전체 owner 만**(프로젝트 owner·approver 403). 적용 길(`mustApprove(null)`)은 전체 approver 도 통과시키므로 종류의 `apply` 가 적용하는 사람도 전체 owner 인지 본다(아니면 403, 답은 접수 상태로 남음). 메신저는 보류만.
+- payload: `brain`·`brainKind`·`location`·`from`·`to`·`profileFingerprint`·`agentIds`·`evidenceRunId`·`projectId`(근거 run 의 프로젝트)·`denials`. 적용 직전에 모두 다시 본다(`staleReason`).

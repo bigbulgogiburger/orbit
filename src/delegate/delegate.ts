@@ -2,12 +2,11 @@
 // 흐름: 입장 검사·run·체크아웃(한 덩어리) → 두뇌 검진 → 기본 브랜치 커밋(base)에서 후보 worktree → 두뇌 실행(지시는 stdin, 일감은 자료로)
 //      → Orbit 이 후보를 커밋 → 후보 commit/tree 고정 → 검사 → (리뷰) → git 결정 카드 → 검토 대기.
 // 판정은 영수증·리뷰·카드 id 로만 한다 — 두뇌의 "다 했다"는 진척이 아니다. worktree 는 보안 샌드박스가 아니다(두뇌는 내 권한으로 돈다).
-import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { type BrainProfile, type BrainRun, brainRunInfo, getBrain, mustHold, probeBrain, runBrain } from "../brains/index.ts";
+import { type BrainProfile, type BrainRun, brainFingerprint, brainRunInfo, getBrain, mustHold, probeBrain, runBrain } from "../brains/index.ts";
 import { recordCodexTrust } from "../brains/codex-trust.ts";
 import type { App } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
@@ -44,10 +43,8 @@ export function ensureDelegate(app: App): void {
   ]);
 }
 
-const sha256 = (s: string): string => createHash("sha256").update(s).digest("hex");
-
-/** 두뇌 프로필 지문 — 카드가 묶는 "어떤 두뇌로" 의 값. 프로필이 바뀌면 달라진다. */
-export const brainFingerprint = (p: BrainProfile): string => `sha256:${sha256(JSON.stringify(p))}`;
+/** 두뇌 프로필 지문 — 정의는 두뇌 등록부(ORB-200), 기존 import 자리를 위해 다시 내보낸다. */
+export { brainFingerprint };
 
 /** 알림·요약에 넣을 한 줄 — 제어·보이지 않는 글자를 공백으로 바꾸고 자른다(git·두뇌 오류에 이스케이프가 섞여도 기록이 깨지지 않게). */
 export function clean(s: string, max = 400): string {
@@ -353,6 +350,11 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     // 5·6. 지시(stdin) → 두뇌.
     const prompt = promptFor(app, w, c.agent);
     br = await runBrain(app, profile, { prompt, cwd: wt, signal: c.signal, runId: c.runId });
+    // ORB-200: 그때의 프로필 지문과 읽기 전용 거부(어댑터의 구조 신호)를 run 에 남긴다 — 보류 갈래보다 앞(거부당한 위임은 보통 no-change 로 끝난다).
+    // 권한 넓히기 요청은 이 두 값만 근거로 본다(모델 글·로그는 안 봄).
+    const brainRefs = { brainFingerprint: brainFingerprint(profile), ...(br.denials !== undefined && br.denials.length > 0 ? { permissionDenials: br.denials } : {}) };
+    Object.assign(refs, brainRefs);
+    touchRun(app, c.runId, { refs: brainRefs });
     try {
       if (br.log !== "") touchRun(app, c.runId, { logPath: saveLog(storeFor(commonDir(c.repo.path)), `delegate-${c.runId}`, br.log) });
     } catch {

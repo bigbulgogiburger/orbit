@@ -89,7 +89,13 @@ export type BrainRun = {
   errorFamily?: "auth" | "bad_request" | "transient" | null;
   /** 가린(비밀 제거) 원문 로그 — 영수증 옆에 남긴다. */
   log: string;
+  /**
+   * 권한 거부(ORB-200) — 읽기 전용 프로필 실행에서 어댑터가 구조 거부 경로로만 센 도구별 횟수(denials.ts). 모델 글은 세지 않는다.
+   * 없거나 빈 목록이면 거부 근거 없음. 쓰기 권한 실행의 거부는 싣지 않는다.
+   */
+  denials?: BrainDenial[];
 };
+export type BrainDenial = { tool: string; count: number };
 
 export type BrainProbe = { status: "pass" | "warn" | "fail"; checks: { code: string; level: "info" | "warn" | "error"; message: string }[]; version: string | null; at: string; login?: { status: "logged-in" | "logged-out" | "unknown"; authMethod: string | null }; keyPresent?: boolean | null };
 

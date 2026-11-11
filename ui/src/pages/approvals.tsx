@@ -6,6 +6,7 @@ import { Mascot } from "@/components/mascot";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { enc, post } from "@/lib/api";
+import { RUN_ID_RE } from "@/lib/route";
 import { applyToast, approvalAnswerBody, approvalApplyTargetOf, approvalApplyText, changedSince, chosenLabel, receiptToast, seenOf } from "@/lib/decision";
 import { ANSWER, VIEW_ONLY_REASON, approvalKindText } from "@/lib/labels";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
@@ -147,6 +148,7 @@ export function ApprovalPage({ id }: { id: string }) {
           <div aria-hidden="true" className="bg-brand absolute inset-x-0 top-0 h-1" />
           <Prose text={a.body} className="text-[15px]" />
           {a.kind === "deploy" && <DeployApproval a={a} />}
+          {(a.kind === "brain-permission" || a.kind === "skill-activate") && <EvidenceRuns a={a} />}
           {a.kind === "observe-action" && a.status === "applied" && a.answer === "approve" && <ActionButton className="mt-4" onAct={() => post(`/api/observe/actions/${enc(a.id)}/execute`)} after={refresh}>승인한 행동 한 번 실행·결과 확인</ActionButton>}
           {a.recommend && (
             <div className="mt-4 flex items-start gap-2.5 rounded-2xl bg-secondary px-4 py-3 text-sm text-secondary-foreground">
@@ -250,3 +252,25 @@ export function ApprovalPage({ id }: { id: string }) {
   );
 }
 import { DeployApproval } from "@/components/deploy";
+
+/** 근거 run(ORB-200) — 서버가 승인 요청에 실은 run id 만 보인다(run 상세 화면은 없다 — 실행 목록으로 간다). 두뇌 글은 싣지 않는다. */
+function EvidenceRuns({ a }: { a: Approval }) {
+  const p = a.payload ?? {};
+  const ids = (a.kind === "brain-permission" ? [p.evidenceRunId] : Array.isArray(p.evidenceRunIds) ? p.evidenceRunIds : [])
+    .filter((x): x is string => typeof x === "string" && RUN_ID_RE.test(x))
+    .slice(0, 10);
+  if (ids.length === 0) return null;
+  return (
+    <div className="mt-4 rounded-2xl border px-4 py-3 text-sm" aria-label="근거 run">
+      <p className="font-medium">근거 run {ids.length}개</p>
+      <ul className="mt-2 space-y-1.5">
+        {ids.map((id) => (
+          <li key={id} className="flex min-w-0 flex-wrap items-center gap-2">
+            <IdChip id={id} max="16rem" />
+            <a href={`#/runs?run=${enc(id)}`} className="text-xs text-primary hover:underline">실행 목록에서 보기</a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

@@ -109,3 +109,8 @@ ui/src/components/deploy.tsx를 프로젝트 설정·일감·저장소·승인 �
 - NEVER 카드 답을 사람이 본 `viewHash` 없이 보내지 않는다(효력 표시는 루트 규칙 — `isEffective` 만 "승인됨")
 - NEVER 루트 `package.json` 에 화면 의존성을 넣지 않는다 — `ui/package.json` 에만(루트는 런타임 의존성 0)
 - 자주 하는 실수: 화면만 고치고 `web/` 재빌드를 잊음, 잡파일 있는 사본에서 빌드해 도장 불일치, 이름 바꾼 뒤 소스 읽는 시험을 안 돌림
+
+## ORB-200 권한 넓히기·근거 run
+- 승인 종류 이름표 `brain-permission` → "권한 넓히기"(`lib/labels.ts`). 본문은 서버가 쓴 사실(`Prose`)이고 권장 표시는 없다.
+- 승인 상세의 `EvidenceRuns`(`pages/approvals.tsx`) — 권한 넓히기는 `payload.evidenceRunId`, 스킬 켜기는 `payload.evidenceRunIds` 의 run id 만(모양 `run-…` 검사·10개 상한) `IdChip` + "실행 목록에서 보기"(`#/runs?run=`). run 상세 화면은 없다.
+- 실행 화면은 `#/runs?run=<id>` 를 받는다(R1): `lib/route.ts` `runFocusOf`(모양 `RUN_ID_RE` — 근거 run 표시와 같은 검사)로 읽어 `App` 이 `RunsPage focus` 로 넘기고, 맞는 모양이면 `GET /api/runs/:id` 로 그 run 하나를 따로 읽어 목록 맨 위 "가리킨 실행"에 그린다(최근 100건 밖이어도). 모양이 틀리면 요청 없이, 못 읽으면(404·권한 없음) "그 실행을 찾지 못했어요".

@@ -1,6 +1,7 @@
 // 사용자 두뇌 프로필(DB brains 표)과 종류별 어댑터. 개발 모드만 저장 없는 fake 를 제공한다.
 // 프로필은 화이트리스트 검사. 비밀 값은 OS 금고에만, env 방식은 이름만 저장한다.
 import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash } from "node:crypto";
 import { type App, developmentMode } from "../core/app.ts";
 import { assertActive, cleanupForApp, runForApp, shutdownSignal } from "../core/drain.ts";
 import { audit } from "../core/audit.ts";
@@ -125,6 +126,9 @@ export function nextBrainTimestamp(app: App, previous?: string): string {
   const before = Date.parse(previous ?? "");
   return new Date(Math.max(app.now().getTime(), Number.isFinite(before) ? before + 1 : -Infinity)).toISOString();
 }
+
+/** 두뇌 프로필 지문 — 카드가 묶는 "어떤 두뇌로" 의 값. 프로필이 바뀌면 달라진다(위임 착수 카드·권한 넓히기 요청이 같이 쓴다, ORB-200 에서 delegate 에서 옮김). */
+export const brainFingerprint = (p: BrainProfile): string => `sha256:${createHash("sha256").update(JSON.stringify(p)).digest("hex")}`;
 
 export const BRAIN_EXISTS = "이미 같은 이름의 두뇌가 있어요";
 /** 그 이름의 두뇌가 있는가 — 저장된 것이든 기본 제공이든(만들기만 길이 기본 두뇌를 가리지 않게). */

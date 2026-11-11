@@ -10,6 +10,7 @@ import { runStream, versionOfAsync, which } from "./stream.ts";
 import { brainEvents, brainOutput, publicBrainProbe, publicBrainRun } from "./output.ts";
 import type { BrainAdapter } from "./registry.ts";
 import { type BrainEvent, type BrainProbe, type BrainRun, type WindowsSandbox, emptyRun } from "./types.ts";
+import { denialTally } from "./denials.ts";
 
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,63}$/;
 
@@ -237,7 +238,11 @@ export const codexAdapter: BrainAdapter = {
     if (!r.started) return emptyRun("unavailable", mask(`codex 를 실행하지 못했다: ${stderr}`).slice(0, 340), log);
     // 샌드박스가 막은 패치는 JSONL 에 없으니 끝난 뒤 stderr 로그에서 찾아 도구·오류 이벤트 한 쌍씩 낸다(오류 문장은 Orbit 이 쓴다).
     const denied = brainEvents(task.onEvent, mask, task.onEvidence);
-    for (let i = r.stderrTruncated ? 0 : readOnlyPatchDenials(r.stderr); i > 0; i--) {
+    const patchDenials = r.stderrTruncated ? 0 : readOnlyPatchDenials(r.stderr);
+    // ORB-200: 읽기 전용 샌드박스가 막은 패치만 근거로 센다(정확한 stderr 줄 — 모델 글·명령 출력은 아니다).
+    const tally = denialTally();
+    if (p.permission === "read-only") for (let i = 0; i < patchDenials; i++) tally.add("apply_patch");
+    for (let i = patchDenials; i > 0; i--) {
       const at = new Date().toISOString();
       denied({ kind: "tool", text: "apply_patch", at });
       denied({ kind: "error", text: "apply_patch: 거부 — codex 읽기 전용 샌드박스가 패치를 막았다(writing is blocked by read-only sandbox)", at });
@@ -265,6 +270,7 @@ export const codexAdapter: BrainAdapter = {
       model: p.model,
       error: outcome === "completed" ? null : mask(acc.failed ?? acc.sandboxFailure ?? (stderr.slice(-500) || `끝남: ${r.ended}`)).slice(0, 500),
       log,
+      ...(tally.list().length > 0 ? { denials: tally.list() } : {}),
     };
   }),
   probe: publicBrainProbe(async (p, env): Promise<BrainProbe> => {

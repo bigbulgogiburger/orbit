@@ -72,3 +72,11 @@ return pack === null ? "(스킬 없음)" : { name: pack.parsed.name, files: pack
 - NEVER 채점 통과를 승인으로 치지 않는다 — 카드 적용만 active 로 간다
 - NEVER `allowed-tools` 를 권한으로 해석하지 않는다 — 글로 보관만
 - 자주 하는 실수: 두뇌 지시문에 "시험"을 드러냄, 근거 검사를 `output.includes(evidence)` 하나로 되돌림(구조·개수·없음 기준이 늘 채점 못 함), 꾸러미 테스트 fixture 의 설명 길이·경로 조각 64자 경계
+
+## ORB-200 — 자동 요약은 되풀이가 근거일 때만
+- run 끝 리스너는 **같은 프로젝트·같은 에이전트의 대상 위임 run 이 이번 것 포함 2개 이상**(`REPEAT_MIN`)일 때만 요청 줄을 남긴다(1개면 줄 없음, 담당 없는 run 은 세지 않음). 센 run id(최대 10개)를 `skill_requests.evidence_run_ids` 에 남긴다(마이그레이션 덧붙임).
+- 요약을 시작할 때 **줄에 적힌 목록과 상관없이 DB 에서 다시 센다**(R1 — 업그레이드 전 줄은 목록이 NULL 이라 검사를 건너뛰었다). 같은 프로젝트·같은 에이전트이고 **통과 영수증이 있는** 것만, 2개 미만이면 두뇌를 부르지 않고 `refused`(이유 "되풀이 근거가 모자란다"). 줄의 목록은 참고일 뿐. 리스너는 영수증 서랍을 읽지 않는다(가벼운 조건만 — 후보 ≥ 2 면 줄을 넣고 판정은 시작 때).
+- 다시 셀 때는 **통과 영수증을 먼저 보고 모은 뒤에** 근거 상한(`EVIDENCE_MAX` 10개 — 이번 것 먼저, 그다음 최근 것부터)을 적용한다(R2 — 먼저 자르면 영수증 없는 최근 후보가 통과 run 을 밀어냈다). 훑는 양은 최근 후보 `EVIDENCE_SCAN_MAX`(200)개까지, 10개를 찾으면 멈춘다.
+- 사람인지는 **줄의 `trigger` 칸으로만** 가른다 — `human` 이면 run 하나가 근거(사람 버튼 `POST /api/runs/:id/skill-proposal`), 그 밖(`auto`·모르는 값)은 되풀이를 다시 센다. 비대화형 CLI 의 `auto` 직접 요청도 run 1개면 거절.
+- 스킬 켜기 승인 요청의 payload `evidenceRunIds` 와 본문 "근거 run N개: …" — 자동이면 센 run 들, 사람 버튼이면 그 run.
+- 손으로 쓴 스킬 제안(`POST /api/skills`·`orbit skill add`)·만들기 대화·되돌리기는 대상 밖(근거 run 없이 지금처럼, payload 에 `evidenceRunIds` 없음).

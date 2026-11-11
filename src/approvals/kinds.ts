@@ -2,6 +2,7 @@
 import type { App } from "../core/app.ts";
 import { getProject, setUnattendedLocal } from "../org/projects.ts";
 import { type Approval, issueApproval, registerApprovalKind } from "./approvals.ts";
+import "./brain-permission.ts"; // 권한 넓히기(ORB-200) — 뼈대 승인 종류와 같이 싣는다
 
 // 무인 로컬 실행 허용 — 하트비트가 사람 없이 이 PC 에서 검사(=저장소 코드 실행)·위임을 돌려도 되는가.
 // 격리 실행 장소가 없을 때 이 카드가 적용돼야만 무인 실행이 열린다(G4: 자동 검사는 사실상 원격 코드 실행).

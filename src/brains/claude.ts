@@ -8,6 +8,7 @@ import { runStream, versionOfAsync, which } from "./stream.ts";
 import { brainEvents, brainOutput, cutEvidence, publicBrainProbe, publicBrainRun } from "./output.ts";
 import type { BrainAdapter } from "./registry.ts";
 import { type BrainEvidence, type BrainEvent, type BrainProbe, type BrainRun, emptyRun } from "./types.ts";
+import { denialTally } from "./denials.ts";
 import { childEnv as lookupEnv, maskedShort, maskSecrets, secretValues } from "../runner/secrets.ts";
 
 // 첫 글자는 영문·숫자 — `--resume --dangerously-skip-permissions` 처럼 세션 자리로 플래그가 들어오지 못하게(commander 는 --resume 값을 생략할 수 있어 다음 낱말을 플래그로 읽는다).
@@ -60,7 +61,7 @@ export function claudeArgs(p: { model: string | null; permission: string; option
 }
 
 /** 이번 실행에서 본 도구 호출(id → 이름·대상 경로)과 이미 거부로 알린 호출. lastTool 은 마지막으로 낸 도구 이벤트의 id(그 뒤 오류 이벤트가 나오면 비운다). */
-type Calls = { tools: Map<string, { name: string; text: string; rawText: string; truncated: boolean }>; denied: Set<string>; lastTool: string | null };
+type Calls = { tools: Map<string, { name: string; text: string; rawText: string; truncated: boolean }>; denied: Set<string>; lastTool: string | null; tally?: ReturnType<typeof denialTally> };
 type Acc = { session: string | null; model: string | null; final: Record<string, unknown> | null; lastText: string; events: number; calls?: Calls };
 
 const REASON = /^[A-Za-z_]{1,24}$/;
@@ -91,6 +92,8 @@ function denial(c: Calls, id: unknown, tool: unknown, reason: unknown, emit: Ret
   const call = c.tools.get(id);
   if (call === undefined || call.name !== tool || !TOOL_NAME.test(call.name)) return;
   c.denied.add(id);
+  // ORB-200: 확인된 거부만 도구별로 센다(같은 호출은 한 번) — 모델 글은 세지 않는다.
+  (c.tally ??= denialTally()).add(call.name);
   if (c.lastTool !== id) emit({ kind: "tool", text: call.text, at }, { rawText: call.rawText, truncated: call.truncated });
   const why = typeof reason === "string" && REASON.test(reason) ? `(${reason})` : "";
   emit({ kind: "error", text: `${call.name}: 거부(permission denied) — Claude Code 가 이 도구 호출의 권한을 거부했다${why}`, at });
@@ -234,6 +237,8 @@ export const claudeAdapter: BrainAdapter = {
       model: acc.model,
       error: outcome === "completed" ? null : f !== null && typeof f.subtype === "string" ? finalError(f, r.exitCode, mask) : stderr.slice(-500) || `끝남: ${ended}`,
       log,
+      // ORB-200: 읽기 전용 실행의 거부만 근거로 싣는다(쓰기 모드 거부는 싣지 않는다).
+      ...(p.permission === "read-only" && p.options.noTools !== true && (acc.calls?.tally?.list().length ?? 0) > 0 ? { denials: acc.calls!.tally!.list() } : {}),
     };
   }),
   probe: publicBrainProbe(async (p, env): Promise<BrainProbe> => {

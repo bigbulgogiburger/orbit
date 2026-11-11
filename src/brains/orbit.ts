@@ -9,6 +9,7 @@ import { MODEL_KEY_NAMES, SUBSCRIPTION_TOKEN_NAMES, maskSecrets, outputMasker, s
 import { brainEnv } from "./env.ts";
 import { authOf, brainKey, brainSecretValues } from "./auth.ts";
 import { type ToolContext, type ToolSpec, callTool, toolSpecs } from "./orbit-tools.ts";
+import { denialTally } from "./denials.ts";
 import type { BrainAdapter } from "./registry.ts";
 import { cutEvidence, publicBrainProbe } from "./output.ts";
 import { BARE_COMMAND } from "./stream.ts";
@@ -291,6 +292,8 @@ export const orbitAdapter: BrainAdapter = {
     let usage: Usage | null = null;
     let usageComplete = true;
     let orphan = false;
+    // ORB-200: 읽기 전용이라 Orbit 도구가 거부한 호출({denied:true})만 센다 — 도구 이름은 모델이 고른 글자라 고정 목록 밖이면 "기타".
+    const tally = denialTally();
     const c = orbitConfig(p);
     const key = "error" in c ? undefined : authOf(p).mode === "vault-key" ? brainKey(p) ?? undefined : env[c.keyEnv];
     // 키 이름이 비밀 모양이 아니어도(예: 목록의 HF_TOKEN 은 걸리지만 다른 이름이 들어와도) 그 값은 늘 가린다.
@@ -322,6 +325,7 @@ export const orbitAdapter: BrainAdapter = {
       error: error === null ? null : publish(error),
       ...(o.errorFamily === undefined ? {} : { errorFamily: o.errorFamily }),
       log: publish(`${evs.join("\n")}\n`),
+      ...(p.permission === "read-only" && tally.list().length > 0 ? { denials: tally.list() } : {}),
     });
     if ("error" in c) return end("unavailable", `orbit 두뇌 설정이 틀렸다: ${c.error}`);
     if (key === undefined || key === "") return end("unavailable", `${c.keyEnv} 환경변수가 비어 있다 — 데몬을 띄우는 셸에 키를 두세요`);
@@ -416,6 +420,7 @@ export const orbitAdapter: BrainAdapter = {
         emit("tool", summary(shownName(call.name), call.input), 200);
         const r = await callTool(ctx, call.name, call.input);
         if (r.orphan === true) orphan = true;
+        if (r.denied === true) tally.add(call.name);
         if (!r.ok) {
           const raw = cutEvidence(r.output, 300);
           emit("error", `${shownName(call.name)}: ${r.output}`, shownName(call.name).length + 302, { ...raw, rawText: `${shownName(call.name)}: ${raw.rawText}` });

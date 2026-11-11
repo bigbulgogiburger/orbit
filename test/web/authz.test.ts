@@ -7,6 +7,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after } from "node:test";
 import type { Approval } from "../../src/approvals/approvals.ts";
+import { brainFingerprint, getBrain, saveBrain } from "../../src/brains/index.ts";
+import { one } from "../../src/core/db.ts";
+import { endRun, startRun } from "../../src/org/runs.ts";
 import type { Agent } from "../../src/org/agents.ts";
 import { type Project, addPerson, getProject, listProjects } from "../../src/org/projects.ts";
 import type { WorkItem } from "../../src/org/work.ts";
@@ -133,6 +136,28 @@ test("reject: 무인 로컬 실행 허용 카드는 그 프로젝트 owner 만 �
   assert.equal((await a.post(`/api/approvals/${card.id}/answer`, { answer: "approve", seenViewHash: card.viewHash })).status, 200, "프로젝트 owner 가 답하지 못했다");
   assert.equal((await a.post(`/api/approvals/${card.id}/apply`, {})).status, 200);
   assert.equal(getProject(app, alpha.id).allowUnattendedLocal, true);
+});
+
+test("ORB-200-authz: 권한 넓히기 승인 요청(brain-permission)의 접수·적용은 전체 owner 만 — 프로젝트 owner·approver·구성원 아닌 사람은 403, 두뇌 권한은 그대로", async () => {
+  const { app, o, a, c, b, alpha } = await world();
+  saveBrain(app, { name: "ro200", kind: "fake", permission: "read-only", options: { scenario: "deny" } }, "test");
+  const r = startRun(app, { kind: "delegate", projectId: alpha.id, brain: "ro200" });
+  endRun(app, r.id, { status: "held", outcome: "no-change", refs: { brainFingerprint: brainFingerprint(getBrain(app, "ro200")), permissionDenials: [{ tool: "write", count: 1 }] } });
+  const listed = (await o.get("/api/approvals?kind=brain-permission")).json as { approvals: (Approval & { canAnswer: boolean })[] };
+  assert.equal(listed.approvals.length, 1);
+  const card = listed.approvals[0]!;
+  assert.equal(card.projectId, null);
+  const perm = (): string => JSON.parse(one<{ profile: string }>(app.db, "SELECT profile FROM brains WHERE name = 'ro200'")!.profile).permission;
+  for (const [who, x] of [["프로젝트 owner", a], ["프로젝트 approver", c], ["구성원 아닌 approver", b]] as const) {
+    assert.equal((await x.post(`/api/approvals/${card.id}/answer`, { answer: "approve", seenViewHash: card.viewHash })).status, 403, `${who} 가 권한 넓히기에 답했다`);
+  }
+  assert.equal((await o.post(`/api/approvals/${card.id}/answer`, { answer: "approve", seenViewHash: card.viewHash })).status, 200);
+  for (const [who, x] of [["프로젝트 owner", a], ["프로젝트 approver", c], ["구성원 아닌 approver", b]] as const) {
+    assert.equal((await x.post(`/api/approvals/${card.id}/apply`, {})).status, 403, `${who} 가 권한 넓히기를 적용했다`);
+    assert.equal(perm(), "read-only");
+  }
+  assert.equal((await o.post(`/api/approvals/${card.id}/apply`, {})).status, 200);
+  assert.equal(perm(), "workspace-write");
 });
 
 test("ORB-197-authz: 에이전트 만들기 대화(/api/clarify)는 그 프로젝트 관리자(프로젝트 owner·전체 owner)만 — viewer·approver·다른 프로젝트 owner 는 모든 길에서 403, CSRF 없으면 403", async () => {
