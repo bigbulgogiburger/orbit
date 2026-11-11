@@ -8,7 +8,9 @@ import { join } from "node:path";
 import test, { after } from "node:test";
 import type { Approval } from "../../src/approvals/approvals.ts";
 import type { Agent } from "../../src/org/agents.ts";
-import { type Project, addPerson, getProject, listProjects } from "../../src/org/projects.ts";
+import { type Project, addPerson, createProject, getProject, listProjects, setMember } from "../../src/org/projects.ts";
+import { pushSpawns } from "../../src/merge/push.ts";
+import { mergeWorld } from "../merge/helpers.ts";
 import type { WorkItem } from "../../src/org/work.ts";
 import { cleanup, client, login, memApp, serve } from "./helpers.ts";
 
@@ -124,4 +126,29 @@ test("reject: 무인 로컬 실행 허용 카드는 그 프로젝트 owner 만 �
   assert.equal((await a.post(`/api/approvals/${card.id}/answer`, { answer: "approve", seenViewHash: card.viewHash })).status, 200, "프로젝트 owner 가 답하지 못했다");
   assert.equal((await a.post(`/api/approvals/${card.id}/apply`, {})).status, 200);
   assert.equal(getProject(app, alpha.id).allowUnattendedLocal, true);
+});
+
+test("ORB-199-authz: 원격 push 미리 보기·push 는 병합 버튼과 같은 사람만 — 프로젝트 approver 는 통과, viewer·구성원 아닌 approver·다른 프로젝트 owner 는 403 이고 원격을 읽지 않는다", async () => {
+  const w = await mergeWorld();
+  const ws = await serve(w.app);
+  const root = w.project.repos[0]?.rootCommit as string;
+  const base = `/api/projects/${w.projectId}/repos/${root}`;
+  const viewer = addPerson(w.app, { name: "보는이", role: "viewer" }, "test");
+  const stranger = addPerson(w.app, { name: "남", role: "approver" }, "test");
+  const otherOwner = addPerson(w.app, { name: "옆집 주인", role: "approver" }, "test");
+  const member = addPerson(w.app, { name: "구성원", role: "approver" }, "test");
+  setMember(w.app, createProject(w.app, { name: "옆집" }, "test").id, otherOwner.id, "owner", "test");
+  setMember(w.app, w.projectId, member.id, "approver", "test");
+  pushSpawns.calls = [];
+  for (const p of [viewer, stranger, otherOwner]) {
+    const c = client(ws, await login(w.app, ws, p.id));
+    assert.equal((await c.get(`${base}/push`)).status, 403, `${p.name} 의 미리 보기`);
+    assert.equal((await c.post(`${base}/push`, { viewHash: `sha256:${"d".repeat(64)}` })).status, 403, `${p.name} 의 push`);
+  }
+  assert.equal(pushSpawns.calls.length, 0, "권한 없는 요청이 원격을 읽었다");
+  const ok = client(ws, await login(w.app, ws, member.id));
+  const v = await ok.get(`${base}/push`);
+  assert.equal(v.status, 200, v.text);
+  assert.equal((v.json as { code: string }).code, "NO_MERGE_RECORD");
+  pushSpawns.calls = null;
 });

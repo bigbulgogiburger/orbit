@@ -79,6 +79,9 @@ ui/src/components/deploy.tsx를 프로젝트 설정·일감·저장소·승인 �
 - 서버 계약: 응답 모양은 `src/web/api/*.ts` 가 정본, `lib/types.ts` 는 화면이 쓰는 만큼만 옮긴 사본 — 서버 필드를 바꾸면 여기도 같이. 예외로 공용 검증기 `src/core/orb-look.ts` 하나만 서버 소스에서 직접 가져온다 — `lib/types.ts` 는 `OrbLook` 형만, `components/mascot.tsx`·`pages/org.tsx` 는 `parseOrbLook` 값까지(순수·무의존이라 번들에 서버 코드가 딸려 오지 않음). 그래서 `stamp.mjs` `sourceHash` 가 이 파일도 해시한다. 다른 서버 파일은 새로 import 하지 않는다
 - 권한은 서버가 판정한다. 화면의 버튼 숨김은 편의일 뿐 검사 대신이 아니다
 
+## 병합 뒤 원격 push (ORB-199)
+- `merge-gate.tsx` 의 `PushBox` — `canShowPush(g, last)`(서버 병합 기록 또는 방금 받은 병합 결과)일 때만 그린다. "원격으로 push" 를 누르면 `GET …/push` 미리 보기를 읽고(저절로 다시 읽지 않는다 — 원격 접속이라서), ready 일 때만 확인창에 원격·가린 주소·브랜치·commit 7자를 보이고 `pushBody`(viewHash 하나)로 보낸다. 결과는 서버 응답(`pushResultText`)으로만, 거절은 이유·코드를 보인다. 시험 `test/merge/push-ui.test.ts`
+
 ## 변경 시 주의사항
 - NEVER `web/` 을 손으로 고치지 않는다 — `ui/` 소스를 고치고 다시 빌드해 둘 다 커밋한다
 - NEVER 외부 글꼴·CDN·`innerHTML`·`dangerouslySetInnerHTML`·인라인 `<style>`/`data:` 자원을 넣지 않는다(CSP·Trusted Types 가 막는다)

@@ -65,6 +65,7 @@ orbit card issue                 # 결정 카드 발급
 orbit card answer approve        # 사람이 터미널에서 직접 답(파이프·에이전트가 돌린 명령은 받지 않음)
 orbit card apply                 # 최신성을 다시 확인하고 적용
 orbit merge gate                 # 머지 게이트 판정(0 통과 · 1 보류)
+orbit merge push                 # 병합 뒤 원격으로 push — 미리 보기 후 --view 로 사람이 직접(강제 push 없음, 인증은 내 전역 git 설정 · 저장소별 git 설정은 쓰지 않음 — LFS·얕은 복제·저장소별 ssh 명령·사용자 정의 전송을 쓰는 저장소는 터미널에서)
 ```
 
 검사 규칙은 `orbit policy pin` 으로 고정한 것이 있으면 그것을, 없으면 저장소의 `.orbit/policy.json` 을 **base 커밋**에서 읽어 씁니다. 바뀐 쪽(head)의 규칙은 읽지 않습니다.

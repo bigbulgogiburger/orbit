@@ -21,6 +21,21 @@ export function audit(app: App, actor: string, action: string, subject: string, 
   run(app.db, "INSERT INTO audit (at, actor, action, subject, detail) VALUES (?, ?, ?, ?, ?)", app.now().toISOString(), actor, action, subject, JSON.stringify(detail));
 }
 
+const DETAIL_KEY = /^[A-Za-z][A-Za-z0-9_]{0,40}$/;
+
+/**
+ * 조건에 맞는 감사 줄이 하나라도 있는가 — 최근 N건 창이 아니라 SQL 조건으로 직접 찾는다(감사가 아무리 쌓여도 결과가 같다).
+ * detail: 그 키의 값이 정확히 이 글이어야 한다. detailString: 그 키가 글 값으로 있어야 한다. 키 이름은 안전한 모양만.
+ */
+export function hasAudit(app: App, q: { subject: string; action: string; detail: Record<string, string>; detailString?: string }): boolean {
+  ensureAudit(app);
+  const keys = Object.keys(q.detail);
+  if (![...keys, ...(q.detailString === undefined ? [] : [q.detailString])].every((k) => DETAIL_KEY.test(k))) throw new Error("감사 조회 키 모양이 아니다");
+  const where = ["subject = ?", "action = ?", ...keys.map((k) => `json_extract(detail, '$.${k}') = ?`), ...(q.detailString === undefined ? [] : [`json_type(detail, '$.${q.detailString}') = 'text'`])];
+  const row = all<{ id: number }>(app.db, `SELECT id FROM audit WHERE ${where.join(" AND ")} LIMIT 1`, q.subject, q.action, ...keys.map((k) => q.detail[k] as string));
+  return row.length > 0;
+}
+
 export function listAudit(app: App, o: { subject?: string; limit?: number } = {}): AuditEntry[] {
   ensureAudit(app);
   const limit = Math.min(Math.max(o.limit ?? 100, 1), 1000);

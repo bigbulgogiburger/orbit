@@ -2,6 +2,7 @@
 // 병합 요청은 화면에 보인 판정 해시(seenGateHash)를 다시 보내야 한다 — 그 사이 판정이 바뀌었으면 409.
 import { OrbitError } from "../../core/errors.ts";
 import { mergeNow, recordHumanReview, resolveFinding } from "../../merge/merge.ts";
+import { previewPush, pushNow } from "../../merge/push.ts";
 import { mergedRecordOf } from "../../merge/records.ts";
 import { repoOf, safeRev } from "../gitcards.ts";
 import { mergeGateOff } from "../offload.ts";
@@ -52,4 +53,13 @@ route("POST", "/api/projects/:id/repos/:root/human-review", async ({ app, params
 
 route("POST", "/api/projects/:id/repos/:root/findings/resolve", async ({ app, params, body, person }) =>
   (await resolveFinding(app, { projectId: params.id as string, path: pathOf(app, params), person, reviewId: body.reviewId, findingId: body.findingId, kind: body.kind, reason: body.reason, via: { channel: "web" } })),
+);
+
+// 병합 뒤 원격 push(ORB-199) — 미리 보기도 원격을 읽으므로(ls-remote) 병합 버튼과 같은 사람만. 요청 본문에서는 viewHash 하나만 읽는다(원격·브랜치·옵션은 서버가 계산).
+route("GET", "/api/projects/:id/repos/:root/push", async ({ app, params, person }) =>
+  (await previewPush(app, { projectId: params.id as string, path: pathOf(app, params), person, via: { channel: "web" } })),
+);
+
+route("POST", "/api/projects/:id/repos/:root/push", async ({ app, params, body, person }) =>
+  (await pushNow(app, { projectId: params.id as string, path: pathOf(app, params), person, via: { channel: "web" }, viewHash: body.viewHash })),
 );

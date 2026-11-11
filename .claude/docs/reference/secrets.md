@@ -22,6 +22,7 @@
 - 비밀 넣기·바꾸기·지우기는 **전체 owner 만**. 트래커·관측 원천을 떼면 금고 항목도 지운다(실패는 감사·경고)
 - 설정 요청과 비밀 요청은 분리한다(관측). 작업마다 자격값을 한 번 읽어 인증과 가림에 같이 쓴다
 - 클라우드 CLI 틀 원천(ORB-143)은 한정 예외: `childEnv` 뒤 그 읽기 자식에만 CLI별 허용 목록 이름으로 금고 값을 대입하거나 CLI 로그인 설정 위치를 전달한다. `HOST_OR_ORBIT`·`forwardBlockReason`·`childEnv` 는 바꾸지 않는다. Azure·GCP 는 CLI 로그인만, 값은 제안·카드·DB·오류·화면에 남기지 않는다.
+- 병합 뒤 원격 push(ORB-199)도 한정 예외: `src/merge/push.ts` 의 `ls-remote`·`push` 두 자식에만 부모의 `SSH_AUTH_SOCK`(ssh 에이전트 소켓 경로, 비밀 값 아님)을 있을 때 그대로 더한다 — 없으면 macOS·Linux ssh-agent 로그인이 늘 실패한다. `childEnv` 허용 목록은 넓히지 않고, `GIT_ASKPASS`·`SSH_ASKPASS`·`GIT_SSH_COMMAND`·모델 키·구독 토큰은 넘기지 않는다. 값은 로그·감사·응답에 쓰지 않는다
 
 ## 핵심 패턴
 
