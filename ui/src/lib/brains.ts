@@ -56,6 +56,16 @@ export function brainGone(raw: unknown, name: string): boolean {
   return readBrains(raw) !== null && !pickableBrains(raw).some((b) => b.name === name);
 }
 
+export const UNSUPPORTED_BRAIN = "더 지원하지 않는 종류의 두뇌예요 — 두뇌를 다시 골라 주세요";
+/** 에이전트의 두뇌가 목록에 지원 끝남(unsupported)으로 왔는가(ORB-208) — 목록에 그 이름이 아예 없으면(못 찾음) false. */
+export function brainUnsupported(raw: unknown, name: string): boolean {
+  const b = (readBrains(raw) ?? []).find((x) => x.name === name);
+  return b !== undefined && isUnsupported(b);
+}
+
+/** 지원 끝난 두뇌로 보일까 — 목록에 unsupported 로 왔거나, 서버가 등록부에 없는 옛 내장 이름이라고 알려 줬을 때(brainRetired, ORB-208). */
+export const brainNotSupported = (raw: unknown, name: string, retired: unknown): boolean => retired === true || brainUnsupported(raw, name);
+
 /** 설명 글. 서버는 설명이 없으면 이름을 채워 주므로, 이름과 같으면 없는 것으로 본다. */
 export const brainDescription = (b: Brain): string => (b.label === b.name ? "" : (b.label ?? ""));
 

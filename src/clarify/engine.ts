@@ -24,7 +24,7 @@ import { endRun, startRun, touchRun } from "../org/runs.ts";
 import { outputMasker, secretValues } from "../runner/secrets.ts";
 import { brainText, dataBlock, humanText, jsonAnswer, object, parseQuestion, type Question } from "./format.ts";
 import { acceptFill, type ClarifyPurpose, type Draft, missingRequired, purposeOf, type Slots, summaryOf } from "./purposes.ts";
-import { MAX_ASK, MAX_TURNS, SUMMARY_EVERY, type Session, chargedRunOf, claim, createSession, getSession, linkAgent, noteCharge, release, saveSession } from "./store.ts";
+import { HOLD_CODE, MAX_ASK, MAX_TURNS, SUMMARY_EVERY, type Session, chargedRunOf, claim, createSession, getSession, linkAgent, noteCharge, release, saveSession } from "./store.ts";
 
 export const NO_TOOL_GUARANTEE = "이 두뇌로는 도구를 끈 대화를 보장하지 못해요 — Claude Code 두뇌를 고르거나 양식으로 직접 만들어 주세요";
 
@@ -142,6 +142,27 @@ export function readToolCall(name: unknown, input: unknown, dir: string): boolea
   }
 }
 
+/** 입장 거절 코드별 대화 글(ORB-206) — 모르는 코드는 일반 글. 막힘은 그대로이고 글만 다르다. */
+export function heldText(code: string): string {
+  switch (code) {
+    case "BUDGET_UNSET": return "예산을 아직 정하지 않아 멈췄어요 — 예산을 정한 뒤 다시 보내 주세요";
+    case "ESTOP": return "모두 멈춤(ESTOP)이 켜져 있어 멈췄어요 — 끈 뒤 다시 보내 주세요";
+    case "BUDGET_HARD": return "예산 한도에 닿아 멈췄어요 — 한도를 올리거나 다음 기간에 다시 보내 주세요";
+    case "BUDGET_UNSETTLED": return "정산이 안 끝난 실행이 있어 멈췄어요 — 잠시 뒤 다시 보내 주세요";
+    default: return `멈췄어요(${code}) — 모두 멈춤(ESTOP)·예산을 확인한 뒤 다시 보내 주세요`;
+  }
+}
+/** 같은 막힘의 run error 글(ORB-206). */
+export function heldRunError(code: string): string {
+  switch (code) {
+    case "BUDGET_UNSET": return "되묻기 대화가 예산 미설정으로 멈췄다 — 예산을 정하세요";
+    case "ESTOP": return "되묻기 대화가 모두 멈춤(ESTOP)으로 멈췄다";
+    case "BUDGET_HARD": return "되묻기 대화가 예산 한도에 닿아 멈췄다";
+    case "BUDGET_UNSETTLED": return "되묻기 대화가 정산 안 된 실행 때문에 멈췄다";
+    default: return "되묻기 대화의 ESTOP·예산 조건을 확인하세요";
+  }
+}
+
 export type TurnResult ="asked" | "answered" | "drafted" | "fallback-ask" | "fallback-draft" | "held" | "failed";
 export type SessionView = Omit<Session, "chargedRun"> & { maxAsk: number; maxTurns: number; required: string[]; missing: string[]; slotLabels: Record<string, string> };
 
@@ -249,8 +270,8 @@ async function turn(app: App, id: string, text: string | null, draftNow: boolean
     let code: string | undefined;
     const req = () => ({ kind: "review" as const, trigger: "human" as const, skillDraft: true, agentId: null, projectId: s.projectId, brain: profile.name, clarify: { id, chargedRun: chargedRunOf(app, id) }, ...(runId === null ? {} : { runId }) });
     const held = (adm: Admission & { ok: false }, cost?: Record<string, unknown>) => {
-      if (runId !== null) endRun(app, runId, { status: "held", outcome: adm.code, error: "되묻기 대화의 ESTOP·예산 조건을 확인하세요", ...cost });
-      s.chat.push({ role: "assistant", text: `멈췄어요(${adm.code}) — 모두 멈춤(ESTOP)·예산을 확인한 뒤 다시 보내 주세요`, held: true, ...(runId ? { runId } : {}) });
+      if (runId !== null) endRun(app, runId, { status: "held", outcome: adm.code, error: heldRunError(adm.code), ...cost });
+      s.chat.push({ role: "assistant", text: heldText(adm.code), held: true, ...(HOLD_CODE.test(adm.code) ? { code: adm.code } : {}), ...(runId ? { runId } : {}) });
       result = "held";
     };
     try {

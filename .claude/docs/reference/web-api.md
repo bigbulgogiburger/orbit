@@ -111,3 +111,4 @@ const ok = projectId === null ? person.role === "owner" : canManageProject(app, 
 - 새 API 없음 — 위임 run 이 끝날 때 서버가 자동으로 낸다(사람 버튼 없음). 기존 `GET /api/approvals?kind=brain-permission`·`POST /api/approvals/:id/answer`·`…/apply` 를 쓴다.
 - 요청의 `projectId` 는 `null`, `answerBy: "manage"` → **답은 전체 owner 만**(프로젝트 owner·approver 403). 적용 길(`mustApprove(null)`)은 전체 approver 도 통과시키므로 종류의 `apply` 가 적용하는 사람도 전체 owner 인지 본다(아니면 403, 답은 접수 상태로 남음). 메신저는 보류만.
 - payload: `brain`·`brainKind`·`location`·`from`·`to`·`profileFingerprint`·`agentIds`·`evidenceRunId`·`projectId`(근거 run 의 프로젝트)·`denials`. 적용 직전에 모두 다시 본다(`staleReason`).
+- (ORB-207) `GET /api/work/:id/runs` 의 run 마다 표시용 두 값 — `writeDenied`(refs 에 쓰기 도구 거부, 발급과 같은 `writeDenials` 판정)·`permissionRequestId`(그 run 을 `evidenceRunId` 로 한 **열린**(open·answered) 요청 id, 닫혔으면 `null`, `openPermissionRequestsByRun`). 새 길 없음, 모델 글·로그는 안 읽는다.

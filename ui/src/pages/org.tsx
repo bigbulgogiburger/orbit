@@ -12,7 +12,7 @@ import { AgentWorkChat } from "@/components/work-chat";
 import { useApi } from "@/hooks/use-api";
 import { MOOD_TEXT, useDir } from "@/hooks/use-directory";
 import { api, del, enc, post } from "@/lib/api";
-import { NEED_TOOL_BLOCK_BRAIN, brainGone, canBlockTools, pickableBrains, readBrains } from "@/lib/brains";
+import { NEED_TOOL_BLOCK_BRAIN, UNSUPPORTED_BRAIN, brainGone, brainNotSupported, canBlockTools, pickableBrains, readBrains } from "@/lib/brains";
 import { ROLE } from "@/lib/labels";
 import { bumpChange, openCreate } from "@/lib/store";
 import type { Agent, Brain, BrainList, OrgNode, Run } from "@/lib/types";
@@ -102,7 +102,7 @@ export function OrgPage({ presetProject }: { presetProject: string }) {
 
 export function AgentPage({ id }: { id: string }) {
   const dir = useDir();
-  const q = useApi<{ agent: Agent; runs: Run[]; canManageLook: boolean; reviewBrainKnown: boolean | null }>(`/api/agents/${enc(id)}`);
+  const q = useApi<{ agent: Agent; runs: Run[]; canManageLook: boolean; reviewBrainKnown: boolean | null; brainRetired?: boolean }>(`/api/agents/${enc(id)}`);
   const brainList = useApi<BrainList>("/api/brains");
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
@@ -192,7 +192,7 @@ export function AgentPage({ id }: { id: string }) {
                   {a.brain}
                   {a.reviewBrain ? ` · 리뷰 ${a.reviewBrain}` : ""}
                   {a.reviewBrain && q.data.reviewBrainKnown === false ? " (찾지 못함)" : ""} {/* GUARD:orb154-missing */}
-                  {brainGone(brainList.data, a.brain) && <span className="block text-xs font-medium text-warn"><span aria-hidden="true">▲</span> {RE_PICK_BRAIN}</span>}
+                  {brainGone(brainList.data, a.brain) && <span className="block text-xs font-medium text-warn"><span aria-hidden="true">▲</span> {brainNotSupported(brainList.data, a.brain, q.data.brainRetired) ? UNSUPPORTED_BRAIN : RE_PICK_BRAIN}</span>}
                 </span>,
               ],
               ["깨우는 간격", <span className="tnum">{a.heartbeatSec}초</span>],

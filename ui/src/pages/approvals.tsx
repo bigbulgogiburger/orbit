@@ -7,7 +7,7 @@ import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { enc, post } from "@/lib/api";
 import { RUN_ID_RE } from "@/lib/route";
-import { applyToast, approvalAnswerBody, approvalApplyTargetOf, approvalApplyText, changedSince, chosenLabel, receiptToast, seenOf } from "@/lib/decision";
+import { applyRoleBlock, applyToast, approvalAnswerBody, approvalApplyTargetOf, approvalApplyText, changedSince, chosenLabel, receiptToast, seenOf } from "@/lib/decision";
 import { ANSWER, VIEW_ONLY_REASON, approvalKindText } from "@/lib/labels";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { Approval } from "@/lib/types";
@@ -112,6 +112,7 @@ export function ApprovalPage({ id }: { id: string }) {
   // 확인창을 여는 순간의 카드(화면 해시·버전)를 얼려 그것으로만 보낸다. 열린 사이 바뀌면 막는다.
   const seenNow = () => (a.status === "open" ? seenOf(a.cardId, a.viewHash, a.version) : null);
   const applyTarget = approvalApplyTargetOf(a);
+  const roleBlock = applyRoleBlock(a.kind, session?.person.role);
   const applyText = a.kind === "deploy" && a.answer === "approve" ? {
     title: "이 배포를 요청할까요?",
     text: "카드의 고정 커밋·job·파라미터로 Jenkins에 한 번만 요청해요. 응답이 사라지면 다시 보내지 않고 모름으로 남겨요.",
@@ -217,11 +218,11 @@ export function ApprovalPage({ id }: { id: string }) {
             </div>
           )}
           {applyTarget !== null && (
-            <div className="mt-5 flex justify-end">
+            <div className="mt-5 flex flex-col items-end gap-1.5">
               <ActionButton
                 className="rounded-full px-6"
-                disabled={viewer || a.canApply !== true}
-                title={viewer ? VIEW_ONLY_REASON : a.canApply !== true ? "이 카드를 적용할 권한이 없어요 — 이 프로젝트의 승인자만 적용할 수 있어요" : undefined}
+                disabled={viewer || a.canApply !== true || roleBlock !== null}
+                title={viewer ? VIEW_ONLY_REASON : roleBlock !== null ? roleBlock : a.canApply !== true ? "이 카드를 적용할 권한이 없어요 — 이 프로젝트의 승인자만 적용할 수 있어요" : undefined}
                 freeze={() => { const target = approvalApplyTargetOf(a); return target ? {...target,viewHash:a.viewHash} : null; }}
                 changed={(f) => { const target = approvalApplyTargetOf(a); return changedSince(f,target ? {...target,viewHash:a.viewHash} : null); }}
                 onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : a.kind === "deploy" && f.answer === "approve" ? post<{ already?: boolean }>(`/api/deploy/cards/${enc(f.id)}/apply`, {version:f.version,seenViewHash:f.viewHash}) : post<{ already?: boolean }>(`/api/approvals/${enc(f.id)}/apply`, {}))}
@@ -233,6 +234,7 @@ export function ApprovalPage({ id }: { id: string }) {
               >
                 {a.kind === "deploy" && a.answer === "approve" ? "적용하고 배포 요청" : "적용"}
               </ActionButton>
+              {roleBlock !== null && <p className="text-xs text-muted-foreground">{roleBlock}</p>}
             </div>
           )}
         </section>

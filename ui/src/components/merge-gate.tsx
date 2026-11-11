@@ -9,10 +9,11 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useApi } from "@/hooks/use-api";
 import { enc, get, post } from "@/lib/api";
-import { type RepoRange, changedSince, rangeUrl } from "@/lib/decision";
+import { NO_DECIDE_PUSH, type RepoRange, canDecideProject, changedSince, rangeUrl } from "@/lib/decision";
 import { short } from "@/lib/format";
 import { type MergeGate, type MergeResult, type PushPreview, type PushResult, branchName, canMerge, canPush, canShowPush, decisionBadge, humanReviewBody, mergeBody, mergedStateOf, needsHuman, pushBody, pushResultText, seenGateOf } from "@/lib/merge-gate";
-import { bumpChange } from "@/lib/store";
+import { bumpChange, sessionStore, useStore } from "@/lib/store";
+import type { ProjectMember } from "@/lib/types";
 
 const stale = () => Promise.reject(new Error("판정을 읽지 못했어요 — 새로 고쳐 주세요"));
 
@@ -186,7 +187,14 @@ export function MergeGatePanel({ base, range }: { base: string; range: RepoRange
         <div className="flex flex-wrap items-start gap-3">
           <Mascot seed="merge-gate" system mood={pass || merged ? "idle" : "waiting"} size={44} />
           <div className="min-w-0 flex-[1_1_16rem]">
-            <p className="text-xs font-semibold tracking-wide text-muted-foreground">머지 게이트 · 병합 직전에 다시 판정해요</p>
+            <p className="text-xs font-semibold tracking-wide text-muted-foreground">
+              머지 게이트 · 병합 직전에 다시 판정해요
+              {gate.refreshing && (
+                <span className="ml-2 font-normal" role="status" data-testid="gate-refreshing">
+                  다시 확인 중…
+                </span>
+              )}
+            </p>
             <div className="mt-1 flex flex-wrap items-center gap-2">
               <h2 className="text-lg leading-snug font-bold sm:text-xl">{merged ? "합쳤어요" : pass ? "합쳐도 돼요" : "아직 합치면 안 돼요"}</h2>
               <StateBadge k={merged ? "succeeded" : pass ? "PASS" : "HOLD"} text={merged ? "합침" : pass ? "통과" : "보류"} />
@@ -282,7 +290,7 @@ export function MergeGatePanel({ base, range }: { base: string; range: RepoRange
           </Notice>
         )}
 
-        {canShowPush(g, last) && <PushBox base={base} />}
+        {canShowPush(g, last) && <PushBox base={base} projectId={g.projectId} />}
 
         <div>
           <h3 className="mb-2 text-sm font-semibold">최근 병합</h3>
@@ -308,7 +316,12 @@ export function MergeGatePanel({ base, range }: { base: string; range: RepoRange
 
 // 병합 뒤 원격 push(ORB-199) — 병합을 끝낸 상태에서만 그린다. 누르면 서버 미리 보기(원격·주소·브랜치·commit)를 읽고,
 // 확인창에서 [push] 를 눌러야 그 미리 보기의 지문(viewHash)으로만 보낸다. 미리 보기는 원격을 읽으므로 화면이 저절로 다시 읽지 않는다.
-function PushBox({ base }: { base: string }) {
+// 결정 권한(전체 owner·프로젝트 owner·approver)이 없으면 버튼을 끄고 이유를 보인다(ORB-208, 표시용 — 서버가 다시 검사한다).
+function PushBox({ base, projectId }: { base: string; projectId: string }) {
+  const session = useStore(sessionStore);
+  const owner = session?.person.role === "owner";
+  const members = useApi<{ members: ProjectMember[] }>(session && !owner ? `/api/projects/${enc(projectId)}` : null);
+  const decide = canDecideProject(session?.person ?? null, members.data?.members);
   const [preview, setPreview] = useState<PushPreview | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -328,10 +341,11 @@ function PushBox({ base }: { base: string }) {
         <h3 className="mr-auto flex items-center gap-2 text-sm font-semibold">
           <Upload className="size-4 text-primary" aria-hidden="true" /> 원격으로 push
         </h3>
-        <ActionButton size="sm" variant="outline" className="rounded-full" disabled={loading} onAct={async () => load()}>
+        <ActionButton size="sm" variant="outline" className="rounded-full" disabled={loading || decide !== true} title={decide === false ? NO_DECIDE_PUSH : undefined} onAct={async () => load()}>
           {p ? "미리 보기 다시 읽기" : "원격으로 push"}
         </ActionButton>
       </div>
+      {(decide === false || members.error) && <p className="text-xs text-muted-foreground">{NO_DECIDE_PUSH}</p>}
       <p className="text-xs text-pretty text-muted-foreground">자동으로 올리지 않아요. 강제 push 는 하지 않고, 원격이 앞서 있으면 올리지 않아요. 인증은 이 PC 의 git 설정을 그대로 써요. 저장소의 pre-push 훅은 실행하지 않아요. git-lfs·사용자 정의 전송·저장소별 ssh 명령을 쓰는 저장소는 터미널에서 올려 주세요.</p>
       {error && (
         <Notice tone="warn" icon={<ShieldAlert className="size-4" />}>
@@ -363,7 +377,7 @@ function PushBox({ base }: { base: string }) {
         <div className="flex justify-end">
           <ActionButton
             className="rounded-full px-6"
-            disabled={!canPush(p)}
+            disabled={!canPush(p) || decide !== true}
             freeze={() => p}
             onAct={(f) => {
               const body = pushBody(f);

@@ -83,6 +83,10 @@ export const canMakeAgent = (raw: unknown): boolean => pickableBrains(raw).lengt
 export const BUDGET_PRESET = { scope: "global", metric: "runs", window: "day" } as const;
 export const BUDGET_DEFAULT_LIMIT = "30";
 
+export const BUDGET_LIMIT_HINT = "0 이상의 정수를 적어 주세요";
+/** 예산 칸 아래 안내를 보일까(ORB-208) — 값이 있는데 정수 모양이 아닐 때만. 비어 있으면 보이지 않는다. */
+export const budgetLimitInvalid = (limitText: string): boolean => limitText.trim() !== "" && budgetBody(limitText, false) === null;
+
 /** POST /api/budgets 본문. 한도는 0 이상의 정수만(0 은 무제한이 아니라 0). 모양이 아니면 null — 보내지 않는다. */
 export function budgetBody(limitText: string, unlimited: boolean): Record<string, unknown> | null {
   if (unlimited) return { ...BUDGET_PRESET, unlimited: true };
@@ -94,6 +98,19 @@ export function budgetBody(limitText: string, unlimited: boolean): Record<string
 /** 위임 run 의 outcome(`admission:BUDGET_UNSET`) 또는 맡기기 응답의 hold(`BUDGET_UNSET: …`)가 예산 미설정 막힘인가. */
 export function isBudgetUnset(v: string | null | undefined): boolean {
   return typeof v === "string" && (v === "admission:BUDGET_UNSET" || v.startsWith("BUDGET_UNSET:"));
+}
+
+export const WRITE_DENIED_TEXT = "쓰기가 거부됐어요 — 이 두뇌 연결은 읽기 전용이에요.";
+export const PERMISSION_REQUEST_LINK = "권한 넓히기 요청 보기";
+export const WIDEN_IN_BRAINS = "권한을 넓히려면 두뇌 화면에서 고쳐 주세요";
+/**
+ * 위임 run 줄의 쓰기 거부 띠(ORB-207) — 서버가 준 두 값(writeDenied·permissionRequestId)만 본다. 화면이 refs 를 다시 세지 않는다.
+ * 거부가 없으면 null(그 줄은 지금 그대로). 열린 요청이 있으면 그 승인 요청으로 가는 길, 없으면 두뇌 화면 안내.
+ */
+export function writeDeniedNote(r: { writeDenied?: unknown; permissionRequestId?: unknown }): { text: string; href: string | null; hint: string | null } | null {
+  if (r.writeDenied !== true) return null;
+  const id = typeof r.permissionRequestId === "string" && r.permissionRequestId !== "" ? r.permissionRequestId : null;
+  return { text: WRITE_DENIED_TEXT, href: id === null ? null : `#/approvals/${encodeURIComponent(id)}`, hint: id === null ? WIDEN_IN_BRAINS : null };
 }
 
 // ── 두뇌 ──

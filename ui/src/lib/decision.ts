@@ -299,3 +299,27 @@ export function approvalApplyText(a: ApprovalLike): { title: string; text: strin
   }
   return { title: "이 승인을 적용할까요?", text: `${who} 적용하면 '${a.title}' 결정의 효과가 지금 생겨요. ${tail}` };
 }
+
+// ── 역할로 끄는 버튼(ORB-208) — 표시용. 권한 검사는 서버가 한다(버튼을 꺼도 서버의 403 은 그대로). ──
+
+export type RolePerson = { id: string; role: string };
+export type RoleMember = { personId: string; role: string };
+export const NO_DECIDE_PUSH = "결정 권한이 있는 사람만 올릴 수 있어요";
+export const OWNER_ONLY_APPLY = "전체 owner 만 적용할 수 있어요";
+
+/**
+ * 이 프로젝트의 결정 권한(서버 canApprove 와 같은 뜻): 전체 owner, 또는 그 프로젝트의 owner·approver 구성원.
+ * 구성원 목록을 아직 못 읽었으면(전체 owner 가 아닐 때) null — 모름은 켜지 않는다.
+ */
+export function canDecideProject(person: RolePerson | null | undefined, members: readonly RoleMember[] | null | undefined): boolean | null {
+  if (person === null || person === undefined) return false;
+  if (person.role === "owner") return true;
+  if (members === null || members === undefined) return null;
+  const m = members.find((x) => x.personId === person.id);
+  return m !== undefined && (m.role === "owner" || m.role === "approver");
+}
+
+/** 승인 요청 상세의 '적용'을 역할로 끌 이유 — 권한 넓히기(brain-permission)는 전체 owner 만. 다른 종류는 null(지금 규칙 그대로). */
+export function applyRoleBlock(kind: string, role: string | null | undefined): string | null {
+  return kind === "brain-permission" && role !== "owner" ? OWNER_ONLY_APPLY : null;
+}

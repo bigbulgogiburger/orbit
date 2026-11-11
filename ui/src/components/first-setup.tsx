@@ -14,7 +14,7 @@ import { useDir } from "@/hooks/use-directory";
 import { enc, get, post } from "@/lib/api";
 import { NEED_BRAIN, readProbe } from "@/lib/brains";
 import type { ToneName } from "@/lib/labels";
-import { BUDGET_DEFAULT_LIMIT, CLI_NAME, DETECT_LABEL, LIST_UNREAD, NAME_TAKEN, authPrint, brainNames, brainStep, budgetBody, budgetStep, canMakeAgent, connectBody, detectView, firstProjectId, probeFor, readDetected, repoStep, type SeenProbe, type StepState } from "@/lib/setup";
+import { BUDGET_DEFAULT_LIMIT, BUDGET_LIMIT_HINT, CLI_NAME, DETECT_LABEL, LIST_UNREAD, NAME_TAKEN, authPrint, brainNames, brainStep, budgetBody, budgetLimitInvalid, budgetStep, canMakeAgent, connectBody, detectView, firstProjectId, probeFor, readDetected, repoStep, type SeenProbe, type StepState } from "@/lib/setup";
 import { bumpChange, openCreate, sessionStore, useStore } from "@/lib/store";
 import type { Brain, DetectedBrain } from "@/lib/types";
 
@@ -227,12 +227,13 @@ export function FirstSetup() {
                 <Input type="number" min={0} step="1" value={limit} onChange={(e) => setLimit(e.target.value)} aria-label="하루 두뇌 실행 한도" className="h-8 w-24" />
                 번까지
               </label>
+              {budgetLimitInvalid(limit) && <p className="text-xs text-warn">{BUDGET_LIMIT_HINT}</p>}
               <div className="flex flex-wrap gap-2">
                 <ActionButton
                   size="sm"
                   className="rounded-full"
                   disabled={body === null}
-                  title={body === null ? "0 이상의 정수를 적어 주세요" : undefined}
+                  title={body === null ? BUDGET_LIMIT_HINT : undefined}
                   onAct={() => post("/api/budgets", budgetBody(limit, false))}
                   ok="예산을 정했어요"
                   after={() => {

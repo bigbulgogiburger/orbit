@@ -25,8 +25,18 @@ export type ChatLine = {
   summary?: boolean;
   /** 입장(ESTOP·예산)에서 막혔거나 두뇌 답을 버렸다. */
   held?: boolean;
+  /** 입장에서 막혔을 때 그 거절 코드(ORB-206) — 대문자·밑줄만, 비밀·경로·모델 글 없음. 옛 줄에는 없다. */
+  code?: string;
   runId?: string;
 };
+/** 대화 줄에 싣는 거절 코드 모양(ORB-206). */
+export const HOLD_CODE = /^[A-Z_]{1,64}$/;
+/** 읽은 줄 — code 가 모양에 맞지 않으면 버린다(옛 줄·code 없는 줄은 그대로). */
+function lineOf(c: ChatLine): ChatLine {
+  if (c.code === undefined || (typeof c.code === "string" && HOLD_CODE.test(c.code))) return c;
+  const { code: _c, ...rest } = c;
+  return rest;
+}
 export type Session = {
   id: string;
   purpose: "agent" | "work";
@@ -83,7 +93,7 @@ function toSession(r: Record<string, unknown>): Session {
     asked: Number(r.asked),
     chargedRun: r.charged_run === null ? null : String(r.charged_run),
     busy: r.busy === null ? null : String(r.busy),
-    chat: d.chat,
+    chat: d.chat.map(lineOf),
     slots: d.slots,
     draft: d.draft,
     turns: d.turns ?? 0,
