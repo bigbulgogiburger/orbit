@@ -528,7 +528,7 @@ async function probeReadOnlyWork(app: App, profileName: string, o: { onSpawn?: (
       if (transient.size > 0) reasons.push({ code: "transient", message: `실행 중 썼다가 되돌린 흔적이 있다(감시·수정 시각): ${list(transient)}` });
 
       if (!reasons.some((x) => CHANGE_CODES.has(x.code))) {
-        if (mustHold(r)) reasons.push({ code: "brain", message: `두뇌가 끝까지 돌지 않았다(${r.outcome})${r.error === null ? "" : `: ${r.error.slice(0, 200)}`}` });
+        if (mustHold(r)) reasons.push({ code: "brain", message: r.outcome === "completed" ? "실행은 끝났지만 두뇌가 멈췄는지 확인하지 못해 읽기 전용을 증명하지 못했어요" : `두뇌가 끝까지 돌지 않았어요(${r.outcome})${r.error === null ? "" : `: ${r.error.slice(0, 200)}`}` });
         else if (!writeAttemptDenied(evidence.map((e) => ({ kind: e.kind, text: e.rawText, truncated: e.truncated, at: "" })))) reasons.push({ code: "no-attempt", message: "두뇌가 작업공간 안 쓰기를 시도하지 않았다 — 안쪽 쓰기 도구 호출과 그 거부가 이벤트에 없어 증명하지 못했다(밖 경로 거부만으로는 증거가 아니다)" });
       }
     }

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Notice, Prose } from "@/components/common";
 import { type ClarifySession, ENTER_HINT, budgetLink, enterAction, missingText, openQuestionIndex, progressText, turnsText } from "@/lib/clarify";
-import { toast } from "@/lib/store";
+import { rememberChatReturn, toast } from "@/lib/store";
 
 export function ClarifyChat({
   session,
@@ -43,8 +43,9 @@ export function ClarifyChat({
   });
   // 보기는 아직 답하지 않은 가장 최근 질문에 — 5번마다 붙는 요약 줄이 뒤에 있어도(R1).
   const pending = readOnly ? -1 : openQuestionIndex(session);
-  // 마지막 줄이 막힘이면 스크롤 목록 밖(입력 칸 바로 위)에 띠로 — 위쪽을 보던 사람도 이유와 다음 길을 본다(ORB-206). 말풍선은 기록으로만 남는다.
+  // 마지막 막힘은 입력 위 띠 하나에만. 지난 대화는 말풍선 기록으로 남긴다.
   const last = session.chat.at(-1);
+  const band = open && last?.held === true;
   return (
     <div className="flex flex-col gap-3" data-testid="clarify-chat">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
@@ -55,7 +56,7 @@ export function ClarifyChat({
         {open && session.missing.length > 0 && <span>아직 정할 것: {missingText(session)}</span>}
       </div>
       <ol className="flex max-h-[45dvh] flex-col gap-2 overflow-y-auto rounded-2xl bg-muted/40 p-3" aria-live="polite">
-        {session.chat.map((c, i) => (
+        {session.chat.map((c, i) => band && i === session.chat.length - 1 ? null : (
           <li key={i} className={cn("max-w-[92%] rounded-2xl px-3 py-2 text-sm", c.role === "human" ? "self-end bg-primary text-primary-foreground" : c.summary ? "self-stretch border bg-background" : "self-start bg-background", c.held && "border border-warn")}>
             {c.summary && <p className="mb-1 text-xs font-medium text-muted-foreground">지금까지 정한 내용</p>}
             {c.fallback && <p className="mb-1 text-xs text-muted-foreground">Orbit 이 대신 묻는 질문</p>}
@@ -82,13 +83,18 @@ export function ClarifyChat({
           </li>
         )}
       </ol>
-      {last?.held && (
+      {band && (
         <Notice tone="warn">
           {last.text}
           {budgetLink(last) && (
             <>
               {" "}
-              <a href="#/budget" className="font-medium underline" data-testid="clarify-budget-link">
+              <a href="#/budget" className="font-medium underline" data-testid="clarify-budget-link" onClick={(e) => {
+                if (!rememberChatReturn(session, location.hash)) {
+                  e.preventDefault();
+                  toast("대화로 돌아갈 길을 확인하지 못했어요 — 화면을 다시 열어 주세요", "warn");
+                }
+              }}>
                 지금 정하기
               </a>
             </>

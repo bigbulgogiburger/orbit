@@ -2,7 +2,7 @@
 // 묻는 말엔 바로 답, 시키는 말엔 되묻기(질문 n/20) → 일감 초안 → 사람이 고친 값으로 [맡기기](POST /api/clarify/:id/commit) 하나.
 // 이 창은 일감을 만들지 않는다 — 만들기·맡기기는 서버 commit 이 기존 길(createWork·beginDelegate)로 한다. 맡긴 뒤 결과는 기존 GET /api/work/:id/runs 로 그린다.
 // 입력·[맡기기]는 결정 권한이 있는 사람에게만 보이지만, 권한 검사는 서버가 한다(버튼 숨김이 검사가 아니다).
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { MessageSquarePlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -12,7 +12,7 @@ import { WorkDraftCard } from "@/components/work-draft-card";
 import { useApi } from "@/hooks/use-api";
 import { enc, post } from "@/lib/api";
 import { CREATE_WORK_INSTEAD, type ClarifySession, type CommitResult, ENTER_HINT, NEW_CHAT_HINT, VIEWER_CHAT_NOTE, commitText, enterAction, noChatBrain, openWorkSession, readNotice, readSession, turnNotice, turnsFull, type TurnResult, workDraftOf } from "@/lib/clarify";
-import { bumpChange, openCreate, toast } from "@/lib/store";
+import { chatReturnStore, clearChatReturn, useStore, bumpChange, openCreate, toast } from "@/lib/store";
 
 type TurnReply = { session: unknown; result: TurnResult };
 type RunsView = { runs: { id: string; status: string; outcome?: string | null }[]; startCards: { id: string; status: string; title: string }[] };
@@ -54,7 +54,17 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
   const [result, setResult] = useState<CommitResult | null>(null);
   const sessions = (list.data?.sessions ?? []).map(readSession).filter((x): x is ClarifySession => x !== null);
   const can = list.data?.canChat === true;
-  const current = openWorkSession(sessions);
+  const back = useStore(chatReturnStore);
+  const [resumeId, setResumeId] = useState<string | null>(null);
+  const returning = back?.returning && back.purpose === "work" && back.agentId === agentId ? back : null;
+  const wanted = resumeId ?? returning?.sessionId;
+  const current = wanted ? sessions.find((s) => s.id === wanted) ?? null : openWorkSession(sessions);
+  useEffect(() => {
+    if (!returning || (list.data === undefined && list.error === null)) return;
+    setResumeId(returning.sessionId);
+    if (!sessions.some((s) => s.id === returning.sessionId)) toast("원래 대화를 읽지 못했어요 — 권한과 대화 상태를 확인해 주세요", "warn");
+    clearChatReturn();
+  }, [returning, list.data, list.error]);
   const past = sessions.filter((s) => s !== current);
   const resultId = result?.workItemId ?? (current === null ? (past.find((s) => s.status === "saved" && s.workItemId)?.workItemId ?? null) : null);
   const refresh = () => {
@@ -69,6 +79,8 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
     refresh();
   };
   const start = async () => {
+    clearChatReturn();
+    setResumeId(null);
     try {
       take(await post<TurnReply>("/api/clarify", { purpose: "work", agentId, text }));
       setText("");
@@ -114,7 +126,7 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
             />
           )}
           {can && (
-            <ActionButton variant="ghost" size="sm" className="self-start rounded-full" onAct={() => post(`/api/clarify/${enc(current.id)}/close`, {})} after={refresh} confirmTitle="새 대화를 시작할까요?" confirm="지금 대화를 닫고 새로 시작해요. 닫은 대화는 아래 목록에 남아요." confirmLabel="닫기">
+            <ActionButton variant="ghost" size="sm" className="self-start rounded-full" onAct={() => { clearChatReturn(); setResumeId(null); return current.status === "closed" || current.status === "saved" ? Promise.resolve({}) : post(`/api/clarify/${enc(current.id)}/close`, {}); }} after={refresh} confirmTitle="새 대화를 시작할까요?" confirm="지금 대화를 닫고 새로 시작해요. 닫은 대화는 아래 목록에 남아요." confirmLabel="닫기">
               <MessageSquarePlus /> 새 대화
             </ActionButton>
           )}

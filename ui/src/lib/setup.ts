@@ -104,13 +104,32 @@ export const WRITE_DENIED_TEXT = "쓰기가 거부됐어요 — 이 두뇌 연�
 export const PERMISSION_REQUEST_LINK = "권한 넓히기 요청 보기";
 export const WIDEN_IN_BRAINS = "권한을 넓히려면 두뇌 화면에서 고쳐 주세요";
 /**
- * 위임 run 줄의 쓰기 거부 띠(ORB-207) — 서버가 준 두 값(writeDenied·permissionRequestId)만 본다. 화면이 refs 를 다시 세지 않는다.
- * 거부가 없으면 null(그 줄은 지금 그대로). 열린 요청이 있으면 그 승인 요청으로 가는 길, 없으면 두뇌 화면 안내.
+ * 쓰기 거부와 같은 근거 실행의 요청 상태만 읽는다. refs·모델 글을 다시 판정하지 않는다.
+ * 옛 응답은 기존 열린 요청 링크·두뇌 화면 안내를 유지한다.
  */
-export function writeDeniedNote(r: { writeDenied?: unknown; permissionRequestId?: unknown }): { text: string; href: string | null; hint: string | null } | null {
+export function writeDeniedNote(r: { writeDenied?: unknown; permissionRequestId?: unknown; permissionRequest?: unknown }): { text: string; href: string | null; hint: string | null } | null {
   if (r.writeDenied !== true) return null;
   const id = typeof r.permissionRequestId === "string" && r.permissionRequestId !== "" ? r.permissionRequestId : null;
-  return { text: WRITE_DENIED_TEXT, href: id === null ? null : `#/approvals/${encodeURIComponent(id)}`, hint: id === null ? WIDEN_IN_BRAINS : null };
+  const fallback = { text: WRITE_DENIED_TEXT, href: id === null ? null : `#/approvals/${encodeURIComponent(id)}`, hint: id === null ? WIDEN_IN_BRAINS : null };
+  const p = r.permissionRequest;
+  if (typeof p !== "object" || p === null) return fallback;
+  const { id: requestId, status, answer, appliedAt, effectLive } = p as Record<string, unknown>;
+  if (typeof requestId !== "string" || requestId === "" || typeof status !== "string") return fallback;
+  let state: string;
+  let hint: string | null = null;
+  if (status === "open") state = "권한 넓히기 요청이 기다리고 있어요.";
+  else if (status === "answered" && ["approve", "reject", "hold"].includes(String(answer))) state = "답이 접수됐고 아직 적용 전이에요.";
+  else if (status === "applied" && typeof appliedAt === "string" && appliedAt !== "") {
+    if (answer === "approve") {
+      state = "권한 넓히기를 승인해 적용했어요.";
+      if (effectLive !== true) hint = "현재 권한은 두뇌 화면에서 확인해 주세요.";
+    } else if (answer === "reject") state = "권한 넓히기를 거절했어요.";
+    else if (answer === "hold") state = "보류로 닫혔어요. 권한은 넓히지 않았어요.";
+    else return fallback;
+  } else if (status === "expired") state = "권한 넓히기 요청이 만료됐어요.";
+  else if (status === "superseded") state = "다른 권한 넓히기 요청으로 바뀌었어요.";
+  else return fallback;
+  return { text: `이 실행에서 쓰기가 거부됐어요. ${state}`, href: `#/approvals/${encodeURIComponent(requestId)}`, hint };
 }
 
 // ── 두뇌 ──
@@ -164,6 +183,16 @@ export function connectBody(kind: "claude-code" | "codex", taken: readonly strin
   // createOnly: 막는 것은 서버다(R2) — 같은 이름이 그사이 생겨도 서버가 409 로 거절하고 기존 두뇌를 고치지 않는다. 위 미리 읽기는 안내용.
   const body: Record<string, unknown> = { ...firstBrainBody(kind, taken), createOnly: true };
   return now.includes(String(body.name)) ? { error: NAME_TAKEN } : { body };
+}
+
+/** 첫 세팅에서만 같은 종류 연결을 재사용한다. 만들기 대화의 연결 정책은 그대로다. */
+export function setupConnectBody(kind: "claude-code" | "codex", taken: readonly string[] | null, fresh: unknown): ReturnType<typeof connectBody> {
+  const list = readBrains(fresh);
+  if (list === null) return { error: LIST_UNREAD };
+  const plan = connectBody(kind, taken, fresh);
+  if ("error" in plan) return plan;
+  if (list.some((b) => b.kind === kind)) return { error: "이미 같은 종류의 연결이 있어요 — 기존 연결을 확인해 주세요." };
+  return plan;
 }
 
 /** "이걸로 연결" — 찾은 CLI 를 이 PC 로그인 방식·고치기까지 권한으로 만드는 POST /api/brains 본문. 키 값은 없다. */

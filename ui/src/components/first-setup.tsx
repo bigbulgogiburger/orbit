@@ -14,7 +14,7 @@ import { useDir } from "@/hooks/use-directory";
 import { enc, get, post } from "@/lib/api";
 import { NEED_BRAIN, readProbe } from "@/lib/brains";
 import type { ToneName } from "@/lib/labels";
-import { BUDGET_DEFAULT_LIMIT, BUDGET_LIMIT_HINT, CLI_NAME, DETECT_LABEL, LIST_UNREAD, NAME_TAKEN, authPrint, brainNames, brainStep, budgetBody, budgetLimitInvalid, budgetStep, canMakeAgent, connectBody, detectView, firstProjectId, probeFor, readDetected, repoStep, type SeenProbe, type StepState } from "@/lib/setup";
+import { BUDGET_DEFAULT_LIMIT, BUDGET_LIMIT_HINT, CLI_NAME, DETECT_LABEL, LIST_UNREAD, NAME_TAKEN, authPrint, brainNames, brainStep, budgetBody, budgetLimitInvalid, budgetStep, canMakeAgent, setupConnectBody, detectView, firstProjectId, probeFor, readDetected, repoStep, type SeenProbe, type StepState } from "@/lib/setup";
 import { bumpChange, openCreate, sessionStore, useStore } from "@/lib/store";
 import type { Brain, DetectedBrain } from "@/lib/types";
 
@@ -91,8 +91,8 @@ export function FirstSetup() {
   const connect = async (kind: DetectedBrain["kind"]) => {
     // 누르는 순간 목록을 다시 읽는다 — 화면이 읽은 뒤 다른 창에서 같은 이름을 만들었으면 만들지 않는다. 다시 읽기 실패도 만들지 않는다.
     const fresh = await get<unknown>("/api/brains").catch(() => null);
-    const plan = connectBody(kind, taken, fresh);
-    if ("error" in plan) throw new Error(plan.error);
+    const plan = setupConnectBody(kind, taken, fresh);
+    if ("error" in plan) { brains.reload(); throw new Error(plan.error); }
     let made: { name: string };
     try {
       made = await post<{ name: string }>("/api/brains", plan.body);
@@ -161,6 +161,7 @@ export function FirstSetup() {
                   {detect.list.map((d) => {
                     const v = detectView(d);
                     const label = DETECT_LABEL[d.kind];
+                    const existing = brain.brains.filter((b) => b.kind === d.kind);
                     return (
                       <li key={d.kind} className="flex flex-wrap items-center gap-2 text-sm">
                         <span className="font-medium">{label}</span>
@@ -168,7 +169,8 @@ export function FirstSetup() {
                         {v === "login" && <Tone tone="warn">찾음 · 로그인 안 됨</Tone>}
                         {v === "unknown" && <Tone tone="muted">찾음 · 로그인 확인 불가</Tone>}
                         {v === "missing" && <Tone tone="muted">이 PC 에 없음</Tone>}
-                        {(v === "ready" || v === "unknown") && (
+                        {existing.length > 0 && <span className="text-xs text-muted-foreground">기존 연결 {existing.map((b) => b.name).join(" · ")}의 연결 확인을 눌러 주세요. 고치려면 <a href="#/brains" className="underline">두뇌 화면</a>으로 가요.</span>}
+                        {existing.length === 0 && (v === "ready" || v === "unknown") && (
                           <ActionButton
                             size="sm"
                             className="rounded-full"

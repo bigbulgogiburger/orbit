@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ArrowRight, Bot, ChevronDown, CircleCheck, FlaskConical, GitCommitHorizontal, Lightbulb, ScanEye, ShieldAlert, Sparkles } from "lucide-react";
 import { cn } from "cn";
-import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, toastTone } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, toastTone } from "@/components/common";
 import { Mascot } from "@/components/mascot";
 import { MergeGatePanel } from "@/components/merge-gate";
 import { type Provenance, ProvenancePanel, externalConfirmText, externalOf } from "@/components/provenance";
@@ -11,6 +11,7 @@ import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { enc, post } from "@/lib/api";
 import { type RepoRange, aiReviewTitle, gitApplyToast, changedSince, chosenLabel, receiptToast, cardStatusOf, cardStatusText, gitAnswerBody, gitApplyBody, gitApplyTargetOf, gitApplyText, needIssue, optionsVisible, otherBadgeKey, rangeUrl, repoRangeOf, seenOf, versionBadgeKey, versionLine } from "@/lib/decision";
+import { type MergeGate, mergedCardState } from "@/lib/merge-gate";
 import { short } from "@/lib/format";
 import { ANSWER, STATE, VIEW_ONLY_REASON } from "@/lib/labels";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
@@ -51,7 +52,9 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
   const base = `/api/projects/${enc(id)}/repos/${enc(root)}`;
   const page = `#/projects/${enc(id)}/repos/${enc(root)}`;
   const proj = useApi<ProjectDetail>(`/api/projects/${enc(id)}`);
+  const [target, setTarget] = useState("");
   const card = useApi<CardState>(rangeUrl(`${base}/card`, range));
+  const gate = useApi<MergeGate>(card.data?.available && card.data.view ? rangeUrl(target === "" ? `${base}/merge-gate` : `${base}/merge-gate?target=${enc(target)}`, range) : null);
   const prov = useApi<Provenance>(rangeUrl(`${base}/provenance`, range));
   const err = proj.error ?? card.error;
   const session = useStore(sessionStore);
@@ -146,6 +149,7 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
   }
 
   const v = c.view;
+  const merged = mergedCardState(gate.data, v, gate.error !== null);
   const versions = c.versions ?? [];
   const latest = versions.find((x) => x.version === c.latest);
   const st = cardStatusOf(latest, c.viewHash);
@@ -230,8 +234,9 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
           <div className="flex items-start gap-3">
             {lead ? <Mascot look={lead.look} seed={lead.id} mood={dir.moodOf(lead)} size={44} /> : <Mascot seed="orbit" system size={44} />}
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-semibold tracking-wide text-muted-foreground">왜 지금 · {lead ? `${lead.name} 이(가) 물어요` : "Orbit 이 물어요"}</p>
-              <p className="mt-1 text-lg leading-snug font-bold text-pretty sm:text-xl">{v.question}</p>
+              <p className="text-xs font-semibold tracking-wide text-muted-foreground">{merged ? "병합 결과" : `왜 지금 · ${lead ? `${lead.name} 이(가) 물어요` : "Orbit 이 물어요"}`}</p>
+              <p className="mt-1 text-lg leading-snug font-bold text-pretty sm:text-xl">{merged ? "병합됨" : v.question}</p>
+              {merged && <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><IdChip id={merged.newOid} max="7rem" /><When iso={merged.at} /> 아래 추천과 빈틈은 이 카드의 판단 근거예요.</p>}
             </div>
           </div>
 
@@ -364,7 +369,7 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
 
       <ProvenancePanel p={prov.data} />
 
-      <MergeGatePanel base={base} range={range} />
+      <MergeGatePanel base={base} gate={gate} setTarget={setTarget} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Section title="카드 버전" bodyClassName="px-2 pb-2">

@@ -1,7 +1,7 @@
 // 설명해서 에이전트 만들기(ORB-197) — 두뇌·프로젝트를 고르고 설명을 적으면 되묻기 대화로 이름·할 일·하지 말 일·보고 방식을 정한다.
 // 이 창은 에이전트를 만들지 않는다: 초안이 나오면 onDraft 로 양식을 채우고, 저장은 사람이 양식에서 기존 POST /api/agents 를 누를 때만.
 // 되묻기 두뇌는 도구를 끌 수 있는 종류(Claude Code)만 — 없으면 이 PC 에서 찾아 "이걸로 연결"(#196 의 createOnly 길) 또는 API 키 두뇌 만들기, 아니면 양식으로 직접.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { MessageCircleQuestion, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -14,12 +14,12 @@ import { enc, get, post } from "@/lib/api";
 import { authChip, brainKindText, pickBrain } from "@/lib/brains";
 import { type ClarifySession, FORM_INSTEAD, NO_TOOL_GUARANTEE, clarifyBrainText, clarifyBrains, readSession, turnNotice, type TurnResult } from "@/lib/clarify";
 import { NAME_TAKEN, brainNames, connectBody, detectView, readDetected } from "@/lib/setup";
-import { openCreate, sessionStore, toast, useStore } from "@/lib/store";
+import { clearChatReturn, openCreate, sessionStore, toast, useStore } from "@/lib/store";
 import type { DetectedBrain } from "@/lib/types";
 
 type TurnReply = { session: unknown; result: TurnResult };
 
-export function AgentBuilder({ projectId: preset, onDraft, onFormInstead }: { projectId: string; onDraft: (s: ClarifySession) => void; onFormInstead: () => void }) {
+export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft, onFormInstead }: { projectId: string; resumeClarifyId?: string | undefined; onDraft: (s: ClarifySession) => void; onFormInstead: () => void }) {
   const dir = useDir();
   const owner = useStore(sessionStore)?.person.role === "owner";
   const list = useApi<unknown>("/api/brains");
@@ -30,6 +30,17 @@ export function AgentBuilder({ projectId: preset, onDraft, onFormInstead }: { pr
   const [session, setSession] = useState<ClarifySession | null>(null);
   const [detected, setDetected] = useState<DetectedBrain[] | null>(null);
   const picked = pickBrain(brain, usable);
+  const resume = useApi<unknown>(resumeClarifyId && session === null ? `/api/clarify/${enc(resumeClarifyId)}` : null);
+  const [resumeError, setResumeError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!resumeClarifyId || resume.data === undefined) return;
+    const s = readSession(resume.data);
+    if (s === null || s.id !== resumeClarifyId || s.purpose !== "agent" || s.projectId !== (preset || null)) {
+      setResumeError("돌아갈 대화를 확인하지 못했어요 — 창을 다시 열어 주세요");
+      return;
+    }
+    setSession(s);
+  }, [resumeClarifyId, resume.data, preset]);
 
   const take = (r: TurnReply) => {
     const s = readSession(r.session);
@@ -40,13 +51,16 @@ export function AgentBuilder({ projectId: preset, onDraft, onFormInstead }: { pr
     return s;
   };
 
+  if (resumeClarifyId && session === null) return <Notice tone={resume.error || resumeError ? "warn" : "info"}>{resume.error?.message ?? resumeError ?? "원래 대화를 다시 읽고 있어요…"}</Notice>;
+
   if (session !== null)
     return (
       <div className="flex flex-col gap-3">
         <ClarifyChat
           session={session}
+          readOnly={session.status !== "open"}
           onSend={async (t) => void take(await post<TurnReply>(`/api/clarify/${enc(session.id)}/turn`, { text: t }))}
-          onDraftNow={async () => void take(await post<TurnReply>(`/api/clarify/${enc(session.id)}/draft`, {}))}
+          onDraftNow={session.status === "open" ? async () => void take(await post<TurnReply>(`/api/clarify/${enc(session.id)}/draft`, {})) : undefined}
         />
         {session.status === "drafted" && session.draft && (
           <div className="space-y-2 rounded-2xl border p-3" data-testid="agent-draft">
@@ -172,7 +186,7 @@ export function AgentBuilder({ projectId: preset, onDraft, onFormInstead }: { pr
         <Button type="button" variant="ghost" size="sm" className="rounded-full" onClick={onFormInstead}>
           {FORM_INSTEAD}
         </Button>
-        <ActionButton className="rounded-full px-5" disabled={text.trim() === "" || picked === ""} onAct={async () => take(await post<TurnReply>("/api/clarify", { purpose: "agent", projectId: projectId || null, brain: picked, text }))}>
+        <ActionButton className="rounded-full px-5" disabled={text.trim() === "" || picked === ""} onAct={async () => { clearChatReturn(); return take(await post<TurnReply>("/api/clarify", { purpose: "agent", projectId: projectId || null, brain: picked, text })); }}>
           <MessageCircleQuestion aria-hidden="true" />
           대화 시작
         </ActionButton>

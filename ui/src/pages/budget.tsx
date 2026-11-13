@@ -9,12 +9,14 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Progress } from "@/components/ui/progress";
+import { Button } from "@/components/ui/button";
+import { go } from "@/hooks/use-route";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { api, del, enc, post } from "@/lib/api";
 import { num, usd } from "@/lib/format";
 import { COST_STATUS, type StateMeta, type ToneName } from "@/lib/labels";
-import { bumpChange, sessionStore, useStore } from "@/lib/store";
+import { beginChatReturn, bumpChange, chatReturnStore, restoreAgentChat, sessionStore, useStore } from "@/lib/store";
 
 type Metric = "runs" | "tokens" | "wall_ms" | "usd";
 type Win = "day" | "month";
@@ -429,6 +431,7 @@ function Ledger() {
 
 export function BudgetPage() {
   const session = useStore(sessionStore);
+  const back = useStore(chatReturnStore);
   const q = useApi<Overview>("/api/budget");
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
@@ -440,6 +443,11 @@ export function BudgetPage() {
     <div className="space-y-6">
       <PageHeader
         title="예산"
+        actions={back && <Button variant="outline" className="rounded-full" onClick={() => {
+          const href = beginChatReturn();
+          if (href === location.hash) restoreAgentChat(href);
+          else if (href) go(href);
+        }}>대화로 돌아가기</Button>}
         icon={
           <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-secondary text-secondary-foreground">
             <Wallet className="size-5" aria-hidden="true" />

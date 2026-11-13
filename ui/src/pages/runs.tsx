@@ -5,9 +5,11 @@ import { useApi } from "@/hooks/use-api";
 import { enc } from "@/lib/api";
 import type { RunFocus } from "@/lib/route";
 import { num, usd } from "@/lib/format";
-import { COST_STATUS, RUN_KIND } from "@/lib/labels";
+import { COST_STATUS, RUN_KIND as RUN_KIND_BASE } from "@/lib/labels";
 import { runKindText } from "@/lib/clarify";
 import type { Run } from "@/lib/types";
+
+const RUN_KIND = { ...RUN_KIND_BASE, delegate: "맡기기" };
 
 /** 실행 줄 — 넓은 화면에서는 한 줄, 좁으면 두 줄로 접힌다(가로 스크롤 없음). */
 export function RunRows({ runs, showAgent = true }: { runs: Run[]; showAgent?: boolean }) {
@@ -78,7 +80,7 @@ export function RunsPage({ focus = { asked: false, id: null } }: { focus?: RunFo
     <div className="space-y-6">
       <PageHeader
         title="실행 기록"
-        description="에이전트가 깨어나 한 일(지켜보기·위임·정기 점검·알림)의 기록이에요. 비용은 구조 이벤트에서만 읽어요."
+        description="에이전트가 깨어나 한 일(지켜보기·맡기기·정기 점검·알림)의 기록이에요. 비용은 구조 이벤트에서만 읽어요."
         meta={
           <>
             {running > 0 && <Tone tone="info">● 실행 중 {running}</Tone>}

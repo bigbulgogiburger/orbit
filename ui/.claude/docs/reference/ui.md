@@ -52,7 +52,7 @@ if (mutating) { headers["Content-Type"] = "application/json"; headers["X-Orbit-C
 ### CSP 안에서 그리기 (서버 머리: `default-src 'self'`, Trusted Types `'none'`)
 - `vite.config.ts`: `assetsInlineLimit: 0`(data: 인라인 금지 — `font-src 'self'`), `react-style-singleton` → `src/lib/csp-style-singleton.ts`(생성자 스타일시트)로 바꿔 끼움 — Radix Dialog·Sheet·Select·DropdownMenu 의 스크롤 잠금이 `<style>` 을 꽂다 막히지 않게
 - 글꼴은 `pretendard` 를 번들에 — 외부 CDN·Google Fonts 없음(폐쇄망)
-- 사람이 쓴 긴 글은 `Prose`(글자로만), HTML 문자열을 넣지 않는다
+- 긴 글은 `Prose`(글자로만). 승인 본문과 일감 내용 두 곳만 `Markdown`(`lib/markdown.ts`)으로 머리글·문단·중첩 목록을 그린다. HTML·링크·이미지는 글자 그대로이며 저장 본문은 바꾸지 않는다
 
 ### 비밀이 화면에 닿을 때
 - 토큰·비밀 입력은 password 칸, 저장 뒤 비우고 "있음/없음/확인 불가"만 보여 준다(관측 원천 `observe-secrets.tsx`, 배포 `deploy.tsx`). 로그인 링크·쿠키·CSRF 값을 화면 글자로 내지 않는다
@@ -79,9 +79,9 @@ if (mutating) { headers["Content-Type"] = "application/json"; headers["X-Orbit-C
 - 에이전트 상세(`pages/org.tsx` `AgentPage`, 프로젝트가 있고 은퇴 전)의 "대화" 칸 = `components/work-chat.tsx` `AgentWorkChat`. `GET /api/clarify?purpose=work&agentId=` 의 열린 대화(`openWorkSession`) 하나를 잇거나 새로 시작, [새 대화]는 지금 대화를 닫은 뒤. 지난 대화는 접힘 안에 읽기 전용(`ClarifyChat readOnly`) + 이어진 일감 링크
 - 입력·[지금 초안 만들기]·[맡기기]는 `canChat`(결정 권한)일 때만 그린다 — 권한 검사는 서버가 한다. viewer 는 읽기만, 그 자리에 `VIEWER_CHAT_NOTE`(ORB-208)
 - 대화 입력(`clarify-chat`·`work-chat`)은 Enter = 보내기, Shift+Enter = 줄바꿈, 한글 조합 중(`isComposing`·keyCode 229)은 안 보냄, 보내기가 꺼져 있으면 아무 일도 안 함(`enterAction`, ORB-208)
-- 막힌 대화 줄은 말풍선(기록, 글만)으로 남고, **마지막 줄이 막힘이면** 스크롤 목록 밖(입력 칸 바로 위)에 같은 글의 띠(`Notice`)를 보인다 — 긴 대화에서 위를 보던 사람도 본다. 그 줄의 `code` 가 `BUDGET_UNSET` 이면 띠 안에 "지금 정하기"(#/budget, `budgetLink`) 하나. 다시 보내 이어지면 띠는 사라진다. code 가 있으면 `turnNotice` 가 일반 막힘 알림(토스트)을 띄우지 않는다(ORB-206)
+- 열린 대화의 **마지막 막힘 줄은** 스크롤 목록 밖(입력 칸 바로 위) 띠(`Notice`) 하나에만 보인다. 지난 줄·읽기 전용 대화는 말풍선 기록으로 남긴다. 그 줄의 `code` 가 `BUDGET_UNSET` 이면 띠 안에 "지금 정하기"(#/budget, `budgetLink`) 하나. 다시 보내 이어지면 띠는 사라진다. code 가 있으면 `turnNotice` 가 일반 막힘 알림(토스트)을 띄우지 않는다(ORB-206)
 - 역할로 끄는 버튼(표시용, 서버 403 은 그대로, ORB-208): 머지 게이트 `PushBox` 는 `canDecideProject`(전체 owner·프로젝트 owner·구성원 approver, 구성원을 못 읽으면 모름=끔), 승인 요청 상세의 권한 넓히기 '적용'은 `applyRoleBlock`(전체 owner 만) — 둘 다 `lib/decision.ts`
-- 일감 위임 기록 줄: 서버 `writeDenied` 면 "쓰기가 거부됐어요 — 이 두뇌 연결은 읽기 전용이에요." + 열린 요청이 있으면 "권한 넓히기 요청 보기"(#/approvals/<id>), 없으면 두뇌 화면 안내(`lib/setup.ts` `writeDeniedNote`, ORB-207)
+- 일감의 맡기기 기록 줄: `writeDenied`와 `permissionRequest`로 같은 근거 실행의 열림·접수·승인 적용·거절·보류·만료·대체를 구분한다(`lib/setup.ts` `writeDeniedNote`). 접수는 적용이 아니다. 과거 거부와 현재 효과는 구분하고 `effectLive`가 아니면 현재 권한 확인을 안내한다. 옛 응답은 기존 `permissionRequestId` 링크·두뇌 안내를 유지한다.
 - 위에 안내: 다른 두뇌로 하는 대화면 `brainNote`, 코드 읽기는 `readNotice`("코드를 읽지 않고 진행해요(이유)" 또는 "코드를 읽으며 진행해요"), 두뇌 턴 상한이면 "새 대화를 시작하세요". 진행 줄은 `질문 n/20 · 두뇌 턴 n/40`
 - 초안 카드 `components/work-draft-card.tsx` 는 제목·본문·종류·우선순위를 서버 초안으로 채우고 사람이 고친다. 요청을 직접 보내지 않고 [맡기기] 때 `onCommit(commitBody(form))` 한 번 — 네 칸만, 담당·자동 시작 칸 없음. 모델 글(`notes`)은 `Prose`
 - 맡긴 뒤 `WorkResult` 가 기존 `GET /api/work/:id/runs` 로 실행 상태·착수 카드(승인 요청) 링크를 그린다. 보류면 `commitText` "일감은 만들었고 맡기기는 보류됐어요: 이유"
@@ -119,6 +119,12 @@ ui/src/components/deploy.tsx를 프로젝트 설정·일감·저장소·승인 �
 - 자주 하는 실수: 화면만 고치고 `web/` 재빌드를 잊음, 잡파일 있는 사본에서 빌드해 도장 불일치, 이름 바꾼 뒤 소스 읽는 시험을 안 돌림
 
 ## ORB-200 권한 넓히기·근거 run
-- 승인 종류 이름표 `brain-permission` → "권한 넓히기"(`lib/labels.ts`). 본문은 서버가 쓴 사실(`Prose`)이고 권장 표시는 없다.
+- 승인 종류 이름표 `brain-permission` → "권한 넓히기"(`lib/labels.ts`). 본문은 서버가 쓴 사실(`Markdown`)이고 권장 표시는 없다. 새 본문만 해요체로 발급하며, 이미 발급된 글자는 바꾸지 않는다. 답·적용 단추는 본문 위, approve는 표시 사본에서 마지막에 둔다(`lib/approvals.ts`).
 - 승인 상세의 `EvidenceRuns`(`pages/approvals.tsx`) — 권한 넓히기는 `payload.evidenceRunId`, 스킬 켜기는 `payload.evidenceRunIds` 의 run id 만(모양 `run-…` 검사·10개 상한) `IdChip` + "실행 목록에서 보기"(`#/runs?run=`). run 상세 화면은 없다.
 - 실행 화면은 `#/runs?run=<id>` 를 받는다(R1): `lib/route.ts` `runFocusOf`(모양 `RUN_ID_RE` — 근거 run 표시와 같은 검사)로 읽어 `App` 이 `RunsPage focus` 로 넘기고, 맞는 모양이면 `GET /api/runs/:id` 로 그 run 하나를 따로 읽어 목록 맨 위 "가리킨 실행"에 그린다(최근 100건 밖이어도). 모양이 틀리면 요청 없이, 못 읽으면(404·권한 없음) "그 실행을 찾지 못했어요".
+
+## ORB-208 예산 복귀·병합 표시·움직임
+- 예산 링크는 `chatReturnStore`에 출발 주소·대화 id·목적·프로젝트·에이전트·로그인한 사람/bootId만 메모리로 보관한다. 예산의 ‘대화로 돌아가기’는 자동 전송 없이 같은 대화를 읽는다. 만들기 창은 해시 이동 청취기가 끝난 뒤 열고, 기존 `GET /api/clarify/:id`로 다시 읽는다. 복귀 완료·새 대화·로그인 변경 때 비우며 새로고침 복원은 없다.
+- `RepoPage`가 게이트 읽기 하나와 대상 선택을 가지고 `MergeGatePanel`과 공유한다. `mergedCardState`는 현재 카드의 head/base와 맞는 `mergedStateOf` 기록이 있을 때만 ‘병합됨’을 표시한다. 오류·모름이면 원래 질문, HOLD·효력 계산은 그대로다.
+- 첫 세팅은 같은 종류 연결을 다시 만들지 않고 기존 연결 확인을 안내한다. 클릭 직전 같은 종류가 생겨도 새 POST 없이 다시 읽는다(`setupConnectBody`). createOnly·이름 충돌 방어는 유지한다.
+- `App`은 문서의 data-page/data-page-hidden을 초기와 탭 변경 때 갱신한다. 홈의 장식·쉬는 표정은 정지, 숨긴 탭은 의사 요소까지 일시 정지한다. 실제 작업 표정·진행 글과 움직임 줄이기 설정은 유지한다.

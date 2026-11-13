@@ -74,6 +74,13 @@ export function mergedStateOf(g: MergeGate | null | undefined): MergedRecord | n
   return r !== null && r !== undefined && r.targetRef === g.targetRef ? r : null;
 }
 
+/** 다른 범위의 기록이나 오류 뒤 남은 데이터로 카드 머리를 바꾸지 않는다. */
+export function mergedCardState(g: MergeGate | null | undefined, card: { head: string; base: string }, error = false): MergedRecord | null {
+  if (error || !g || g.head !== card.head || g.base !== card.base) return null;
+  const r = mergedStateOf(g);
+  return r && typeof r.newOid === "string" && r.newOid !== "" && typeof r.at === "string" && r.at !== "" ? r : null;
+}
+
 /** "refs/heads/main" → "main". */
 export const branchName = (ref: string): string => (ref.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : ref);
 

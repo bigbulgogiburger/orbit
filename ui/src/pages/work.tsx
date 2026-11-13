@@ -4,7 +4,8 @@ import { Bot, ChevronDown, CircleStop, Columns3, GitCommitHorizontal, Plus, Rece
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { ActionButton, Actor, AgentChip, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Prose, Section, StateBadge, Tone, When } from "@/components/common";
+import { Markdown } from "@/components/markdown";
+import { ActionButton, Actor, AgentChip, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
 import { WorkIcon } from "@/components/status-icon";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -83,7 +84,7 @@ export function WorkPage({ projectId }: { projectId: string }) {
   const header = (
     <PageHeader
       title="일감"
-      description="담당 에이전트가 '할 일'을 집어 위임해요. 사람은 만들고·막고·끝내요."
+      description="담당 에이전트가 '할 일'을 집어 맡아요. 사람은 만들고·막고·끝내요."
       actions={
         <>
           <NativeSelect
@@ -221,7 +222,7 @@ export function WorkPage({ projectId }: { projectId: string }) {
 // ── 위임(ORB-12): 담당에게 맡기기 + 위임 기록. 판정은 영수증·리뷰·카드 id 로만 보인다. ──
 
 /** writeDenied·permissionRequestId: 서버가 붙인 표시용 값(ORB-207). */
-type DelegateRun = Run & { refs: Record<string, unknown>; live?: boolean; writeDenied?: boolean; permissionRequestId?: string | null };
+type DelegateRun = Run & { refs: Record<string, unknown>; live?: boolean; writeDenied?: boolean; permissionRequestId?: string | null; permissionRequest?: unknown };
 /** 서버(src/delegate/start-card.ts ESTOP_WAIT)가 ESTOP 중 착수를 기다리게 할 때 대기 줄 result 에 남기는 고정 문구. */
 const ESTOP_WAIT = "ESTOP 중 대기 — 모두 멈춤을 풀면 다음 틱에 시작";
 
@@ -280,7 +281,7 @@ function DelegateBox({ w, onDone }: { w: WorkDetail; onDone: () => void }) {
       : !agent
         ? "맡을 담당 에이전트가 없어요 — 프로젝트 담당을 먼저 정하세요. 에이전트 대화창에서 일을 말하고 '맡기기'를 눌러도 돼요."
         : dir.ready && repos === 0
-          ? "저장소가 없는 프로젝트예요 — 위임할 코드가 없어요."
+          ? "저장소가 없는 프로젝트예요 — 맡길 코드가 없어요."
           : repos > 1
             ? "저장소가 여럿이에요 — 지금은 CLI(orbit work delegate --repo)로 골라 맡겨 주세요."
             : null;
@@ -352,9 +353,8 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
             <a href={denied.href} className="font-medium underline">
               {PERMISSION_REQUEST_LINK}
             </a>
-          ) : (
-            denied.hint
-          )}
+          ) : null}
+          {denied.hint && <span className="ml-1">{denied.hint}</span>}
         </Notice>
       )}
       <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
@@ -385,7 +385,7 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
         )}
         <IdChip id={r.id} max="6rem" className="h-5" />
       </div>
-      {r.status === "running" && r.live !== true && <p className="text-xs text-pretty text-muted-foreground">이 데몬이 돌리는 위임이 아니에요(터미널에서 시작했거나 데몬이 다시 떴어요) — 여기서는 멈출 수 없어요.</p>}
+      {r.status === "running" && r.live !== true && <p className="text-xs text-pretty text-muted-foreground">이 데몬이 돌리는 맡기기가 아니에요(터미널에서 시작했거나 데몬이 다시 떴어요) — 여기서는 멈출 수 없어요.</p>}
       {r.status === "running" && r.live === true && (
         <ActionButton
           size="sm"
@@ -394,7 +394,7 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
           className="rounded-full"
           freeze={() => ({ id: r.id })}
           changed={() => r.status !== "running" || r.live !== true}
-          confirmTitle="위임을 멈출까요?"
+          confirmTitle="맡기기를 멈출까요?"
           confirm="두뇌에게 멈춤 신호를 보내고 자식 프로세스까지 끝났는지 확인해요. 확인하지 못하면 보류로 남아요. 멈추면 일감은 할 일로 돌아가요."
           confirmLabel="멈추기"
           onAct={(f) => post(`/api/runs/${enc(f.id)}/cancel`, {})}
@@ -416,7 +416,7 @@ function DelegateRuns({ w, v, reload, className }: { w: WorkDetail; v: DelegateV
   const waiting = v.queue.filter((x) => x.claimedAt === null);
   if (v.runs.length === 0 && cards.length === 0 && waiting.length === 0) return null;
   return (
-    <Section className={className} title="위임 기록" description="결과는 영수증·리뷰·카드 id 로만 주장해요. 두뇌의 '다 했다'는 진척이 아니에요." bodyClassName="space-y-2 px-2 pb-2">
+    <Section className={className} title="맡기기 기록" description="결과는 영수증·리뷰·카드 id 로만 주장해요. 두뇌의 '다 했다'는 진척이 아니에요." bodyClassName="space-y-2 px-2 pb-2">
       {cards.map((c) => (
         <Notice key={c.id} tone="info" icon={<Stamp className="size-4" aria-hidden="true" />}>
           착수 카드가 결정을 기다려요 —{" "}
@@ -474,7 +474,7 @@ export function WorkItemPage({ id }: { id: string }) {
       <DeployPanel projectId={w.projectId} />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Section title="내용">
-          {w.body ? <Prose text={w.body} /> : <p className="text-sm text-muted-foreground">설명 없음</p>}
+          {w.body ? <Markdown text={w.body} /> : <p className="text-sm text-muted-foreground">설명 없음</p>}
           <div className="mt-5 border-t border-border/60 pt-4">
             <KV
               rows={[

@@ -59,7 +59,7 @@ test("ORB-200-① 바탕: 쓰기 거부가 있는 위임 run 이 끝나면 권�
   assert.equal(a.title, "권한 넓히기: 두뇌 ro — 읽기 전용 → 작업공간 쓰기");
   assert.equal(a.subjectKey, "brain:ro:workspace-write");
   for (const s of ["두뇌 프로필 ro(fake, 실행 장소 local)", "읽기 전용(read-only) → 새 권한: 작업공간 쓰기(workspace-write)", "에이전트 1명", "lead-one · 프로젝트", "자동 집기 켬 · 자동 시작 끔",
-    `run ${runId}`, "일감 README 에 한 줄 더하기", "write 2번", "## 바뀌지 않는 것", "'읽기 전용 확인' 표시가 사라집니다"]) {
+    `run ${runId}`, "일감 README 에 한 줄 더하기", "write 2번", "## 바뀌지 않는 것", "'읽기 전용 확인' 표시가 사라져요"]) {
     assert.ok(a.body.includes(s), `본문에 없음: ${s}\n${a.body}`);
   }
   assert.deepEqual(a.payload, {
@@ -280,7 +280,7 @@ test("ORB-200-R1 에이전트 55명 + 80자 프로젝트 이름 → 요청 1장,
   const a = cs[0]!;
   assert.ok(a.body.length <= 8000, `본문 ${a.body.length}자`);
   assert.match(a.body, /이 프로필을 쓰는 에이전트 55명/);
-  assert.match(a.body, /외 35명 — 전부 55명이 이 두뇌를 씁니다/);
+  assert.match(a.body, /외 35명 — 전부 55명이 이 두뇌를 써요/);
   assert.equal((a.body.match(/^ {2}- (lead-one|builder-\d{3}) · /gm) ?? []).length, 20, "이름을 적은 에이전트가 20명이 아니다");
   assert.equal(a.body.includes(MANY_PROJECT), false, "긴 프로젝트 이름을 자르지 않았다");
   assert.equal((a.payload.agentIds as string[]).length, 55);

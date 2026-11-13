@@ -1,6 +1,7 @@
 // 화면 전역 상태 — 작은 저장소 몇 개(useSyncExternalStore). 라이브러리 없이.
 import { useSyncExternalStore } from "react";
 import type { Session } from "./types";
+import { agentIdOfHref, inAppHref } from "./route";
 
 function createStore<T>(initial: T) {
   let value = initial;
@@ -84,3 +85,39 @@ export const closeCreate = () => createStore_.set(null);
 
 // ── 명령 팔레트 ──
 export const paletteStore = createStore(false);
+
+// 이번 예산 왕복에만 쓴다. 페이지를 새로 읽으면 사라진다.
+export type ChatReturn = { href: string; sessionId: string; purpose: "agent" | "work"; projectId: string | null; agentId: string | null; personId: string; bootId: string; returning: boolean };
+export const chatReturnStore = createStore<ChatReturn | null>(null);
+export const clearChatReturn = () => chatReturnStore.set(null);
+sessionStore.subscribe(() => {
+  const saved = chatReturnStore.get();
+  const current = sessionStore.get();
+  if (saved && (saved.personId !== current?.person.id || saved.bootId !== current?.bootId)) clearChatReturn();
+});
+
+export function rememberChatReturn(s: { id: string; purpose: string; projectId: string | null; agentId: string | null; status: string }, href: string): boolean {
+  const current = sessionStore.get();
+  const path = inAppHref(href === "" ? "#/" : href);
+  if (!current || !path || !["open", "drafted"].includes(s.status) || (s.purpose !== "agent" && s.purpose !== "work")) return false;
+  if (s.purpose === "work" && (!s.agentId || agentIdOfHref(path) !== s.agentId)) return false;
+  chatReturnStore.set({ href: path, sessionId: s.id, purpose: s.purpose, projectId: s.projectId, agentId: s.agentId, personId: current.person.id, bootId: current.bootId, returning: false });
+  closeCreate();
+  return true;
+}
+
+export function beginChatReturn(): string | null {
+  const saved = chatReturnStore.get();
+  if (!saved) return null;
+  chatReturnStore.set({ ...saved, returning: true });
+  return saved.href;
+}
+
+/** hashchange 처리가 끝난 뒤(같은 주소면 즉시) 불러 Dialog 닫힘과 겹치지 않게 한다. */
+export function restoreAgentChat(href: string): boolean {
+  const saved = chatReturnStore.get();
+  if (!saved?.returning || saved.purpose !== "agent" || saved.href !== href) return false;
+  openCreate("agent", { projectId: saved.projectId ?? "", resumeClarifyId: saved.sessionId });
+  clearChatReturn();
+  return true;
+}
