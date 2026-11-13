@@ -1,7 +1,7 @@
 // 스킬 꾸러미의 형식·해시·파일 경계. 자료를 읽고 보관할 뿐 실행하지 않는다(ORB-132).
 import { createHash, randomBytes } from "node:crypto";
-import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { OrbitError, text } from "../core/errors.ts";
 import { maskSecrets, secretValues } from "../runner/secrets.ts";
 
@@ -207,6 +207,8 @@ export function diskExists(path: string): boolean {
 }
 
 export function readSkillPackage(path: string, env: NodeJS.ProcessEnv): SkillPackage {
+  // 상위 폴더의 별칭은 풀되, 꾸러미 자체와 안쪽 링크는 lstat 로 계속 거절한다.
+  path = join(realpathSync(dirname(resolve(path))), basename(resolve(path)));
   const entries: { path: string; content: string }[] = [];
   let total = 0;
   const read = (file: string, rel: string): void => {
@@ -234,7 +236,7 @@ export function readSkillPackage(path: string, env: NodeJS.ProcessEnv): SkillPac
       if (st.isDirectory()) walk(file, rel); else read(file, rel);
     }
   };
-  checkedPath(parse(resolve(path)).root, path);
+  checkedPath(dirname(path), path);
   if (lstatSync(path).isDirectory()) walk(path, ""); else read(path, "SKILL.md");
   return parseSkillPackage({ files: entries }, env);
 }

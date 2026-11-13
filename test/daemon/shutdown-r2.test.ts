@@ -19,6 +19,8 @@ import { getRun } from "../../src/org/runs.ts";
 import { createWork } from "../../src/org/work.ts";
 import { addTracker, syncTracker } from "../../src/tracker/tracker.ts";
 import { childEnv } from "../../src/runner/secrets.ts";
+import { git } from "../../src/runner/git.ts";
+import { normalizePath } from "../../src/runner/repos.ts";
 import { cleanupAll, initRepo, projectFiles, tapScript, tmp } from "../runner/helpers.ts";
 import { closeMocks, json, mockServer } from "../gateway/helpers.ts";
 
@@ -175,8 +177,20 @@ test("상한 초과: 신호를 무시한 위임은 같은 home 재기동 때 orp
     assert.equal(run.outcome, "orphaned");
     const work = d.app.db.prepare("SELECT status, checkout_run_id FROM work_items WHERE id = ?").get(saved.workId)!;
     assert.deepEqual({ ...work }, { status: "todo", checkout_run_id: null });
+    const target = normalizePath(saved.worktree);
+    const registrations = () => git(home + "/fixture-repo", ["worktree", "list", "--porcelain"]).split(/\r?\n/)
+      .filter((line) => line.startsWith("worktree ") && normalizePath(line.slice(9)) === target).length;
     await runTickTasks(d.app, d.app.now());
-    assert.equal(existsSync(saved.worktree), false);
+    assert.equal(existsSync(saved.worktree), process.platform !== "win32");
+    assert.equal(registrations(), process.platform === "win32" ? 0 : 1);
+    const audits = () => d.app.db.prepare("SELECT detail FROM audit WHERE action = 'delegate.cleanup' AND subject = ?").all(saved.runId)
+      .map((row) => JSON.parse(String(row.detail)) as { removed: boolean; why: string });
+    assert.equal(audits().length, 1);
+    assert.equal(audits()[0]!.removed, process.platform === "win32");
+    if (process.platform !== "win32") assert.match(audits()[0]!.why, /확인할 길이 없어 지우지 않는다/);
+    const beforeAudit = audits();
+    await runTickTasks(d.app, d.app.now());
+    assert.deepEqual(audits(), beforeAudit, "같은 미확인 작업공간을 거짓 정리 완료로 기록했다");
   } finally { await d.stop("정리"); }
 });
 

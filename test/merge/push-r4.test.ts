@@ -1,11 +1,13 @@
 // 원격 push 리뷰 델타 3(ORB-199 R4) — 실제 저장소에서 돌 때와 깨끗한 임시 저장소에서 돌 때 달라지는 것(주소·객체 형식·확장)과 LFS 판정의 기준.
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import fs, { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { dirname, join, resolve, win32 } from "node:path";
 import test, { after, afterEach } from "node:test";
 import { mergeNow } from "../../src/merge/merge.ts";
 import { isLfsPointer, isLocalPath, lfsInUseFor, pinLocalPath, previewPush, probeCleanRepo, pushNow, pushSpawns } from "../../src/merge/push.ts";
-import { git } from "../../src/runner/git.ts";
+import { commonDir, git } from "../../src/runner/git.ts";
+import { storeFor } from "../../src/runner/store.ts";
 import { tmp } from "../runner/helpers.ts";
 import { cleanup } from "../web/helpers.ts";
 import { IDENTITY, decide, gateOf, mergeWorld, type World, web } from "./helpers.ts";
@@ -15,7 +17,7 @@ afterEach(() => {
   pushSpawns.calls = null;
 });
 
-const fwd = (p: string): string => p.replace(/\\/g, "/").toLowerCase();
+const fwd = (p: string): string => p.replace(/\\/g, "/");
 const req = (w: World) => ({ projectId: w.projectId, path: w.path, person: w.owner, via: web });
 const tipOf = (remote: string, branch = "main"): string => git(remote, ["for-each-ref", "--format=%(objectname)", `refs/heads/${branch}`]).trim();
 const POINTER = `version https://git-lfs.github.com/spec/v1\noid sha256:${"b".repeat(64)}\nsize 1048576\n`;
@@ -79,14 +81,54 @@ test("ORB-199-R4 F1 포인터 모양: 1024 바이트 초과·oid 줄 없음·규
 
 test("ORB-199-R4 F2 리뷰 재현: origin=../relative-remote.git(상대 로컬 경로) — 미리 보기 주소가 실제 저장소 기준 절대 경로이고, 그곳으로 올라간다", async () => {
   const { w, newOid } = await mergedWorld();
-  const target = join(dirname(w.path), "relative-remote.git");
+  const target = join(dirname(w.path), "MiXeD-remote.git");
   git(tmp("orbit-push-cwd-"), ["init", "--bare", "-q", target]);
-  git(w.path, ["remote", "add", "origin", "../relative-remote.git"]);
+  git(w.path, ["remote", "add", "origin", "../MiXeD-remote.git"]);
   const v = await previewPush(w.app, req(w));
   assert.equal(v.state, "ready", v.reason ?? "");
-  assert.equal(fwd(v.url ?? ""), fwd(resolve(w.path, "../relative-remote.git")), "미리 보기 주소가 절대 경로가 아니다");
+  assert.equal(fwd(realpathSync(v.url ?? "")), fwd(realpathSync(target)), "미리 보기 주소가 실제 원격 경로와 다르다");
+  assert.ok(v.url?.endsWith("MiXeD-remote.git"), "목적지 대소문자를 접었다");
   assert.equal((await pushNow(w.app, { ...req(w), viewHash: v.viewHash })).state, "pushed");
   assert.equal(tipOf(target), newOid);
+});
+
+test("reject: ORB212 C: 같은 실제 저장소의 별칭으로도 동시 push를 거절한다", async () => {
+  const { w } = await mergedWorld();
+  const remote = tmp("orbit-push-alias-remote-");
+  git(remote, ["init", "--bare", "-q"]);
+  git(w.path, ["remote", "add", "origin", remote]);
+  const alias = join(tmp("orbit-push-alias-"), "repo");
+  symlinkSync(w.path, alias, process.platform === "win32" ? "junction" : "dir");
+  const v = await previewPush(w.app, req(w));
+  const rs = await Promise.allSettled([pushNow(w.app, { ...req(w), viewHash: v.viewHash }), pushNow(w.app, { ...req(w), path: alias, viewHash: v.viewHash })]);
+  const errors = rs.filter((r) => r.status === "rejected");
+  assert.equal(errors.length, 1);
+  assert.match(String((errors[0] as PromiseRejectedResult).reason), /PUSH_IN_PROGRESS/);
+});
+
+test("ORB212 C: 실제 저장 경로가 대소문자로 다르면 Windows만 같은 push 잠금이다", async (t) => {
+  const { w } = await mergedWorld();
+  const remote = tmp("orbit-push-case-remote-");
+  git(remote, ["init", "--bare", "-q"]);
+  git(w.path, ["remote", "add", "origin", remote]);
+  const v = await previewPush(w.app, req(w));
+  const store = storeFor(commonDir(w.path)).dir;
+  const original = fs.realpathSync;
+  let keys = 0;
+  // 대소문자 구분 볼륨의 두 실제 저장 경로를 흉내 낸다. 파일·git 동작은 실제 fixture를 쓴다.
+  const lookup = Object.assign(((path: fs.PathLike, ...opts: unknown[]) => {
+    if (String(path) === store) return join(dirname(store), ++keys === 1 ? "Repo" : "repo");
+    return (original as (...args: unknown[]) => string)(path, ...opts);
+  }), { native: original.native }) as typeof fs.realpathSync;
+  t.mock.method(fs, "realpathSync", lookup);
+  syncBuiltinESMExports();
+  try {
+    const rs = await Promise.allSettled([pushNow(w.app, { ...req(w), viewHash: v.viewHash }), pushNow(w.app, { ...req(w), viewHash: v.viewHash })]);
+    const busy = rs.filter((r) => r.status === "rejected" && /PUSH_IN_PROGRESS/.test(String(r.reason)));
+    assert.equal(busy.length, process.platform === "win32" ? 1 : 0);
+    assert.equal(keys, 2, "실제 저장 경로를 두 번 확인하지 않았다");
+    assert.ok(rs.some((r) => r.status === "fulfilled"));
+  } finally { t.mock.restoreAll(); syncBuiltinESMExports(); }
 });
 
 test("ORB-199-R4 F2 로컬 경로 가리기(R5 — 플랫폼을 밝힘): Windows 는 드라이브 경로·./x·../x·x 가 로컬, 양쪽 모두 scp 꼴·스킴 주소는 원격 · 상대 로컬만 절대 경로로", () => {

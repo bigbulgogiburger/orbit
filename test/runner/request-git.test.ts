@@ -1,8 +1,8 @@
 // ORB-79: 한 계산 안의 git 중복만 줄인다. 다음 계산의 ref·정책·리뷰·승인 설정은 다시 읽어야 한다.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import test, { after } from "node:test";
 import { loadAgents, pickAgent } from "../../src/runner/agents.ts";
 import { assessCard } from "../../src/runner/card.ts";
@@ -153,8 +153,8 @@ test("ORB-79: 하위 폴더에서도 top·공통 git 폴더는 같고 diff 보�
   const plain = (await readContext({ repoDir: sub, home: s.home }));
   const shared = (await readContext({ repoDir: sub, home: s.home, includeDiff: true }));
   assert.ok(plain.ok && shared.ok);
-  assert.equal(plain.ctx.top, s.dir);
-  assert.equal(shared.ctx.store.dir, join(s.dir, ".git", "orbit"));
+  assert.equal(realpathSync(plain.ctx.top), realpathSync(s.dir));
+  assert.equal(join(realpathSync(dirname(shared.ctx.store.dir)), basename(shared.ctx.store.dir)), join(realpathSync(s.dir), ".git", "orbit"));
   assert.equal(plain.ctx.diff, undefined, "검사·재검증 문맥에 불필요하게 diff를 보관했다");
   assert.match(shared.ctx.diff ?? "", /feature\.txt/);
 });

@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import cp from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
-import { resolve } from "node:path";
 import test, { after } from "node:test";
 import { beginShutdown, runForApp } from "../../src/core/drain.ts";
 import { mergeNow } from "../../src/merge/merge.ts";
 import { loadMergeObservations } from "../../src/merge/records.ts";
 import { commonDir, git, gitSpawns } from "../../src/runner/git.ts";
+import { normalizePath } from "../../src/runner/repos.ts";
 import { storeFor } from "../../src/runner/store.ts";
 import { cleanup } from "../web/helpers.ts";
+import { cardScenario } from "../runner/helpers.ts";
 import { decide, gateOf, IDENTITY, mergeWorld, moveMain, oidOf, throwsCode, web } from "./helpers.ts";
 
 after(cleanup);
@@ -23,10 +24,11 @@ async function attempt(mode: Mode, checkedOut = false) {
   assert.equal(gate.verdict, "PASS");
   const third = mode === "unknown-other" ? git(w.path, ["commit-tree", `${w.s.base}^{tree}`, "-p", w.s.base, "-m", "third"], { configs: IDENTITY }).trim() : "";
   const original = cp.spawnSync;
-  let injected = false;
+  const other = await cardScenario({ check: "none" });
+  let injected = 0;
   cp.spawnSync = ((file: string, args: string[], opts: cp.SpawnSyncOptions) => {
     const at = args.indexOf("update-ref");
-    const selected = file === "git" && resolve(String(opts.cwd)) === resolve(w.path) && (at !== -1 || (checkedOut && args.includes("--ff-only")));
+    const selected = file === "git" && normalizePath(String(opts.cwd)) === normalizePath(w.path) && (at !== -1 || (checkedOut && args.includes("--ff-only")));
     const argv = [...args];
     if (selected && at !== -1) {
       if (mode === "unknown-old") argv[at + 4] = argv[at + 5]!;
@@ -34,7 +36,7 @@ async function attempt(mode: Mode, checkedOut = false) {
     }
     const result = original(file, argv, opts);
     if (selected && mode !== "normal") {
-      assert.equal(result.status, 0); injected = true;
+      assert.equal(result.status, 0); injected++;
       if (mode === "cancel") beginShutdown(w.app);
       else return { ...result, status: null };
     }
@@ -44,10 +46,15 @@ async function attempt(mode: Mode, checkedOut = false) {
   const calls: string[][] = [];
   gitSpawns.calls = calls;
   let value: Awaited<ReturnType<typeof mergeNow>> | null = null, error: unknown = null;
-  try { value = await runForApp(w.app, () => mergeNow(w.app, { ...req, person: w.owner, seenGateHash: gate.gateHash, via: web })); }
+  try {
+    git(other.dir, ["update-ref", "refs/heads/unrelated", other.head]);
+    assert.equal(injected, 0, "다른 저장소의 쓰기에 주입했다");
+    assert.equal(oidOf(other.dir, "refs/heads/unrelated"), other.head);
+    value = await runForApp(w.app, () => mergeNow(w.app, { ...req, person: w.owner, seenGateHash: gate.gateHash, via: web }));
+  }
   catch (e) { error = e; }
   finally { cp.spawnSync = original; syncBuiltinESMExports(); gitSpawns.calls = null; }
-  assert.equal(injected, mode !== "normal");
+  assert.equal(injected, mode === "normal" ? 0 : 1);
   return { w, value, error, calls: calls.length, tip: oidOf(w.path, "refs/heads/main"), observations: loadMergeObservations(storeFor(commonDir(w.path))).items, third };
 }
 

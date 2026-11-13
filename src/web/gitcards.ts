@@ -20,6 +20,7 @@ import { type ReviewExecution, type ReviewOptions, reviewRunInfo, runReview } fr
 import { type ReviewSpend, UNKNOWN_SPEND } from "../runner/review-output.ts";
 import { isAncestor, targetRefOf } from "../merge/gate.ts";
 import { resolveCommitAsync } from "../runner/git.ts";
+import { normalizePath } from "../runner/repos.ts";
 import { assessOff, readContextOff } from "./offload.ts";
 
 const REV = /^[A-Za-z0-9._/-]{1,100}$/;
@@ -263,10 +264,13 @@ export function externalGate(app: App, actor: string, trust: string | null, wher
 export async function checkNow(app: App, path: string, actor: string, o: { head?: string; base?: string; trustExternal?: string | null } = {}): Promise<{ outcome: string; status?: string; receiptId?: string; message?: string; code?: string }> {
   assertActive(app);
   ensureOrg(app);
-  const owner = one<{ project_id: string }>(app.db, "SELECT project_id FROM project_repos WHERE path = ?", path);
-  const wrap = owner === undefined ? undefined : checkWrapperFor(app, owner.project_id);
+  const ctx = await runForApp(app, () => ctxOf(app, path, o.head, o.base));
+  const key = normalizePath(ctx.top);
+  const owner = one<{ project_id: string; path: string }>(app.db, "SELECT project_id, path FROM project_repos WHERE root_commit = ?", ctx.repo.rootCommit);
+  if (owner === undefined || normalizePath(owner.path) !== key) throw new OrbitError("HOLD", "검사할 저장소의 프로젝트를 하나로 확인하지 못했다 — 실행하지 않는다");
+  const wrap = checkWrapperFor(app, owner.project_id);
   await runForApp(app, () => wrap?.prepare?.());
-  const r = await runForApp(app, () => runCheck({ repoDir: path, home: app.home, env: app.env, head: o.head, base: o.base, now: app.now, wrap, admit: externalGate(app, actor, o.trustExternal ?? null, "web"), readContext: (c) => readContextOff(app, c) }));
+  const r = await runForApp(app, () => runCheck({ repoDir: ctx.top, home: app.home, env: app.env, head: o.head, base: o.base, now: app.now, wrap, admit: externalGate(app, actor, o.trustExternal ?? null, "web"), readContext: (c) => readContextOff(app, c) }));
   audit(app, actor, "check.run", path, { outcome: r.kind });
   app.bus.emit("receipt", {});
   if (r.kind === "refused") return { outcome: "refused", code: r.code, message: `${r.code}: ${r.message}` };

@@ -230,3 +230,30 @@ test("reject: 심볼릭 링크·Windows 정션 — 읽기·쓰기 모두 따라�
   assert.equal(existsSync(join(outside, "target")), false);
   assert.equal(readFileSync(join(outside, "private.txt"), "utf8"), "바깥 자료");
 });
+
+test("ORB212 A: 부모 별칭 아래 폴더·한 장 꾸러미는 같은 바이트, 꾸러미 자체와 내부 링크는 거절한다", () => {
+  const root = tmp("orbit-package-alias-");
+  const parent = join(root, "parent");
+  mkdirSync(parent);
+  const alias = join(root, "alias");
+  const link = (target: string, path: string) => symlinkSync(target, path, process.platform === "win32" ? "junction" : "dir");
+  link(parent, alias);
+  mkdirSync(join(parent, "skills"));
+  const storage = join(alias, "skills");
+  const p = pack(file("references/doc.md", "자료\n"));
+  writeSkillPackage(storage, join(storage, "pack"), p);
+  assert.deepEqual(readSkillPackage(join(storage, "pack"), ENV), p);
+  writeFileSync(join(parent, "single.md"), md);
+  assert.deepEqual(readSkillPackage(join(alias, "single.md"), ENV), parseSkillPackage({ text: md }, ENV));
+  link(join(parent, "skills", "pack"), join(parent, "linked-pack"));
+  rejects(() => readSkillPackage(join(alias, "linked-pack"), ENV));
+  link(join(parent, "missing"), join(parent, "dangling"));
+  rejects(() => readSkillPackage(join(alias, "dangling"), ENV));
+  const outside = tmp("orbit-package-private-");
+  writeFileSync(join(outside, "private.txt"), "원본");
+  link(outside, join(parent, "skills", "pack", "linked"));
+  rejects(() => readSkillPackage(join(storage, "pack"), ENV));
+  rejects(() => writeSkillPackage(storage, join(storage, "pack", "linked", "new"), p));
+  assert.equal(readFileSync(join(outside, "private.txt"), "utf8"), "원본");
+  assert.equal(existsSync(join(outside, "new")), false);
+});

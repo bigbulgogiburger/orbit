@@ -7,7 +7,8 @@ import test, { after } from "node:test";
 import { delegate } from "../../src/delegate/index.ts";
 import { removeWorktreeDir } from "../../src/delegate/delegate.ts";
 import { git } from "../../src/runner/git.ts";
-import { tmp } from "../runner/helpers.ts";
+import { normalizePath } from "../../src/runner/repos.ts";
+import { initRepo, tmp } from "../runner/helpers.ts";
 import { terminateOffload } from "../../src/web/offload.ts";
 import { cleanup, leftoverWorktrees, refOf, runOf, stubAdmissions, world } from "./helpers.ts";
 
@@ -16,20 +17,27 @@ after(async () => { await terminateOffload(); cleanup(); });
 
 test("ORB79-R2 delegate: 브랜치 쓰기 결과가 모름이어도 실제 ref가 후보이면 정상 후보로 남긴다", async () => {
   const w = world();
+  const other = initRepo({ "other.txt": "other\n" });
   const original = cp.spawnSync;
-  let injected = false;
+  let injected = 0;
   cp.spawnSync = ((file: string, args: string[], opts: cp.SpawnSyncOptions) => {
     const result = original(file, args, opts);
-    if (file === "git" && opts.cwd === w.dir && args.includes("update-ref")) {
-      assert.equal(result.status, 0); injected = true; return { ...result, status: null };
+    if (file === "git" && normalizePath(String(opts.cwd)) === normalizePath(w.dir) && args.includes("update-ref")) {
+      assert.equal(result.status, 0); injected++; return { ...result, status: null };
     }
     return result;
   }) as typeof cp.spawnSync;
   syncBuiltinESMExports();
   let result;
-  try { result = await delegate(w.app, { workItemId: w.work.id, actor: "person:test", trigger: "human" }); }
+  try {
+    git(other.dir, ["update-ref", "refs/heads/unrelated", other.head]);
+    assert.equal(injected, 0, "다른 저장소의 쓰기에 주입했다");
+    assert.equal(refOf(other.dir, "refs/heads/unrelated"), other.head);
+    result = await delegate(w.app, { workItemId: w.work.id, actor: "person:test", trigger: "human" });
+  }
   finally { cp.spawnSync = original; syncBuiltinESMExports(); }
   assert.ok(injected);
+  assert.equal(injected, 1);
   assert.equal(result.status, "succeeded", result.outcome);
   const run = runOf(w.app, result.runId);
   assert.equal(refOf(w.dir, `refs/heads/${String(run.refs.branch)}`), run.refs.commit);

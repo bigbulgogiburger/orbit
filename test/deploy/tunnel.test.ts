@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import test, {after} from "node:test";
 import net from "node:net";
-import { execFile } from "node:child_process";
-import { createRequire } from "node:module";
-import { readFileSync } from "node:fs";
+import cp, { execFile, spawnSync } from "node:child_process";
+import { createRequire, syncBuiltinESMExports } from "node:module";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
+import { PassThrough } from "node:stream";
 import { addSource, saveSource } from "../../src/observe/store.ts";
 import { createAgent } from "../../src/org/agents.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
@@ -58,4 +59,46 @@ test("owned argv process closes and its own supervisor enforces lifetime",async(
  const app=memApp();const c=await startOwnedProcess(process.execPath,["-e","process.stderr.write('ready');setInterval(()=>{},1000)"],{cwd:app.home,env:childEnv(process.env),lifeMs:300});
  const until=Date.now()+8000;while(c.alive()&&Date.now()<until)await new Promise(r=>setTimeout(r,50));
  assert.equal(c.alive(),false);await c.close();
+});
+
+test("ORB212 D3: 감독 exit만 와도 close는 끝나고, 종료 응답이 없으면 HOLD", async (t) => {
+ const platform=Object.getOwnPropertyDescriptor(process,"platform")!;
+ Object.defineProperty(process,"platform",{...platform,value:"linux"});
+ t.mock.timers.enable({apis:["setTimeout"]});
+ let emitsExit=true;
+ const fake=()=>{const events=new EventEmitter();return Object.assign(events,{pid:123456,connected:true,stdout:new PassThrough(),stderr:new PassThrough(),
+  send(_m:unknown,done:(e:null)=>void){done(null);},
+  disconnect(){this.connected=false;if(emitsExit)queueMicrotask(()=>events.emit("exit",0));},kill(){return true;}});};
+ t.mock.method(cp,"spawn",fake);syncBuiltinESMExports();
+ try {
+  const c=await startOwnedProcess("fixture",[],{cwd:process.cwd(),env:{},lifeMs:60000});
+  const closing=c.close();assert.equal(c.close(),closing);
+  const ended=await Promise.race([closing.then(()=>true),new Promise<boolean>(r=>setImmediate(()=>r(false)))]);
+  t.mock.timers.tick(3000);await closing;
+  assert.equal(ended,true,"exit가 왔는데 파이프 close/상한까지 기다렸다");
+  assert.equal(c.alive(),false);
+  emitsExit=false;
+  const unknown=await startOwnedProcess("fixture",[],{cwd:process.cwd(),env:{},lifeMs:60000});
+  const rejected=assert.rejects(unknown.close(),/CLEANUP_UNCONFIRMED/);
+  t.mock.timers.tick(3000);await rejected;
+  assert.equal(unknown.alive(),true,"확인 못 한 프로세스를 끝났다고 표시했다");
+ } finally {Object.defineProperty(process,"platform",platform);t.mock.restoreAll();t.mock.timers.reset();syncBuiltinESMExports();}
+});
+
+test("reject: ORB212 D3: 시작 실패는 거절하고 TERM을 무시하는 자식·손주도 KILL로 끝낸다",async()=>{
+ const app=memApp();
+ await assert.rejects(startOwnedProcess(process.execPath,[],{cwd:join(app.home,"absent"),env:childEnv(process.env),lifeMs:60000}),/PROCESS_START_FAILED/);
+ const ready=join(app.home,"grand-ready");
+ const grand=`process.on('SIGTERM',()=>{});require('node:fs').writeFileSync(${JSON.stringify(ready)},'ready');setInterval(()=>{},1000);`;
+ const code=`const g=require('node:child_process').spawn(process.execPath,['-e',${JSON.stringify(grand)}],{stdio:'ignore'});process.on('SIGTERM',()=>{});process.stderr.write(JSON.stringify([process.pid,g.pid]));setInterval(()=>{},1000);`;
+ const c=await startOwnedProcess(process.execPath,["-e",code],{cwd:app.home,env:childEnv(process.env),lifeMs:60000});
+ let pids:number[]=[];
+ const alive=(pid:number)=>{try{process.kill(pid,0);}catch(e){return(e as NodeJS.ErrnoException).code!=="ESRCH";}if(process.platform==="win32")return true;const r=spawnSync("ps",["-o","stat=","-p",String(pid)],{encoding:"utf8"});return r.status!==0||!/^Z\S*$/.test(r.stdout.trim());};
+ try {
+  const until=Date.now()+5000;while(!existsSync(ready)&&Date.now()<until)await new Promise(r=>setTimeout(r,20));
+  assert.equal(existsSync(ready),true);pids=JSON.parse(c.stderr()) as number[];assert.equal(pids.length,2);assert.ok(pids.every(alive));
+  const at=Date.now();await c.close();assert.ok(Date.now()-at<5000);assert.equal(c.alive(),false);
+  const stopped=Date.now()+3000;while(pids.some(alive)&&Date.now()<stopped)await new Promise(r=>setTimeout(r,20));
+  assert.deepEqual(pids.filter(alive),[]);
+ } finally {await c.close();for(const pid of pids)if(alive(pid))try{process.kill(pid,"SIGKILL");}catch{ /* 소유한 fixture만 */ }}
 });

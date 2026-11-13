@@ -4,7 +4,7 @@
 //  · context: 엔진을 늘 --context 로 못 박는다(없으면 default). 설정한 context 가 원격 엔진이면 두뇌·검사 모두 HOLD(이 PC 작업공간을 붙일 수 없다).
 //  · 검진: bridge 는 "두뇌가 네트워크에 나감" 경고, 데몬 환경의 DOCKER_HOST 는 넘기지 않는다고 알림, 원격 context 는 사용 불가. ssh 검진은 원격에 실제로 닿는지 본다.
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { after } from "node:test";
 import { type BrainProfile, mustHold, runBrain } from "../../src/brains/index.ts";
@@ -21,6 +21,7 @@ import { runArgv } from "../../src/runner/proc.ts";
 import { modelFixture } from "../brains/orb195-helpers.ts";
 import { cleanupDirs } from "../brains/helpers.ts";
 import { git } from "../../src/runner/git.ts";
+import { approveRepo } from "../../src/runner/repos.ts";
 import { checkNow } from "../../src/web/gitcards.ts";
 import { cleanupAll, commit, initRepo, projectFiles, tapScript, tmp } from "../runner/helpers.ts";
 import { type FakeBin, fakeBin, fakeBrainOnPath } from "./helpers.ts";
@@ -200,12 +201,35 @@ test("reject: 원격 엔진 context(ssh://·tcp://·다른 PC 의 이름 있는 
   await assert.rejects(checkWrapperFor(app, project.id)?.({ run: "node tap.mjs", cwd: brainDesk() }) ?? Promise.resolve(), /원격 docker 엔진/);
   await assert.rejects(runCheck({ repoDir: dir, home: app.home, env: app.env, base, head, wrap: checkWrapperFor(app, project.id) }), /원격 docker 엔진/);
   await assert.rejects(checkNow(app, dir, "test", { base, head }), /원격 docker 엔진/);
+  const alias = join(tmp("orbit-docker-alias-"), "repo");
+  symlinkSync(dir, alias, process.platform === "win32" ? "junction" : "dir");
+  mkdirSync(join(dir, "sub"));
+  for (const path of [realpathSync(dir), alias, join(alias, "sub")]) {
+    await assert.rejects(checkNow(app, path, "test", { base, head }), /원격 docker 엔진/);
+  }
   assert.equal(dockerRuns(bin).length, 0, "원격 엔진에서 검사 컨테이너를 띄웠다");
   // 대조: 이 PC 엔진 장소로 바꾸면 감싸고 검사한다.
   createLocation(app, { kind: "docker", name: "home-box", config: { image: "node:22-bookworm" } }, "test");
   setProjectLocation(app, project.id, "home-box", "test");
   const ok = await runCheck({ repoDir: dir, home: app.home, env: app.env, base, head, wrap: checkWrapperFor(app, project.id) });
   assert.ok(ok.kind === "receipt" && ok.receipt.result === "passed", JSON.stringify(ok.kind === "receipt" ? ok.notes : ok));
+  assert.equal((await checkNow(app, alias, "test", { base, head })).status, "PASS");
+});
+
+test("reject: ORB212 F3: 등록 없는 다른 저장소를 로컬 검사로 넘기지 않는다", async () => {
+  const app = appWith(childEnv(process.env));
+  const marker = join(app.home, "policy-ran");
+  const { dir, head: base } = initRepo(projectFiles(tapScript({ pass: 3 }, 0, `import{writeFileSync}from'node:fs';writeFileSync(${JSON.stringify(marker)},'ran');`)));
+  git(dir, ["checkout", "-q", "-b", "feat"]);
+  const head = commit(dir, { "other.txt": "other\n" });
+  approveRepo({ home: app.home, repoDir: dir, now: app.now() });
+  await assert.rejects(checkNow(app, dir, "test", { base, head }), /프로젝트를 하나로 확인하지 못했다/);
+  assert.equal(existsSync(marker), false);
+  const known = initRepo({ "known.txt": "등록된 다른 저장소\n" });
+  const project = addRepo(app, { repoDir: known.dir, actor: "test" });
+  app.db.prepare("UPDATE project_repos SET path = ? WHERE project_id = ?").run(realpathSync(dir), project.id);
+  await assert.rejects(checkNow(app, dir, "test", { base, head }), /프로젝트를 하나로 확인하지 못했다/);
+  assert.equal(existsSync(marker), false, "등록 경로를 다른 저장소로 바꾸자 실행됐다");
 });
 
 test("검사 감싸개의 context 엔진 확인은 데몬 스레드를 막지 않는다 — 고르는 순간(트랜잭션 안)엔 docker 를 부르지 않고, prepare 가 느린 docker 를 기다리는 동안에도 타이머가 돈다 · 한 번만 묻는다(#59)", async () => {

@@ -23,8 +23,12 @@ export const startOwnedProcess: ProcessLauncher = async (file, args, o) => {
   }
   const child = spawn(process.execPath, ["-e", SUPERVISOR], { cwd: o.cwd, env: launcherEnv(), windowsHide: true, stdio: ["ignore", "pipe", "pipe", "ipc"] });
   let dead = false, error = "", closing: Promise<void> | undefined;
-  child.once("exit", () => { dead = true; });
-  const ended = new Promise<void>(r => { child.once("close", () => { dead = true; r(); }); child.once("error", () => { dead = true; r(); }); });
+  const ended = new Promise<void>(r => {
+    const stopped = () => { dead = true; r(); };
+    child.once("exit", stopped);
+    child.once("close", stopped);
+    child.once("error", () => { if (child.pid === undefined) stopped(); });
+  });
   child.stdout?.on("data", () => {});
   child.stderr?.on("data", b => { error = (error + String(b)).slice(-32_000); });
   const close = (): Promise<void> => closing ??= (async () => {
@@ -32,7 +36,7 @@ export const startOwnedProcess: ProcessLauncher = async (file, args, o) => {
     if (child.connected) child.disconnect();
     if (box) await box.kill();
     let guard: NodeJS.Timeout | undefined;
-    await Promise.race([ended, new Promise<void>(r => { guard = setTimeout(() => { child.kill("SIGKILL"); r(); }, 3000); guard.unref(); })]);
+    await Promise.race([ended, new Promise<void>(r => { guard = setTimeout(() => { child.kill("SIGKILL"); r(); }, 3000); })]);
     clearTimeout(guard);
     const stopped = box ? await box.settle() : dead;
     if (box) { await box.close(); if (!stopped) await box.abandon(); }
