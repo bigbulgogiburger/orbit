@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import cp, { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
@@ -13,7 +13,31 @@ import { cleanup, memApp } from "./helpers.ts";
 
 after(async () => { await terminateOffload(); await cleanup(); });
 const delay = (ms: number) => new Promise(r => setTimeout(r, ms));
-const alive = (pid: number): boolean => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const alive = (pid: number): boolean => {
+  try { process.kill(pid, 0); } catch (e) { return (e as NodeJS.ErrnoException).code !== "ESRCH"; }
+  if (process.platform === "win32") return true;
+  const r = spawnSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" });
+  // 조회 실패는 모름. Z만 실행 불가능한 종료 상태로 확인한다.
+  return r.status !== 0 || !/^Z\S*$/.test(r.stdout.trim());
+};
+
+test("ORB212 D5: 생존 PID는 살아 있고 상태 조회 실패·빈 답은 종료로 치지 않는다", (t) => {
+  assert.equal(alive(process.pid), true);
+  const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+  let status = 0, stdout = "Z";
+  t.mock.method(cp, "spawnSync", () => ({ status, stdout }));
+  syncBuiltinESMExports();
+  Object.defineProperty(process, "platform", { ...platform, value: "linux" });
+  try {
+    assert.equal(alive(process.pid), false, "Z는 실행 불가능한 종료 상태");
+    stdout = "S";
+    assert.equal(alive(process.pid), true);
+    stdout = "";
+    assert.equal(alive(process.pid), true);
+    status = 1; stdout = "Z";
+    assert.equal(alive(process.pid), true, "조회 실패를 종료로 보았다");
+  } finally { Object.defineProperty(process, "platform", platform); t.mock.restoreAll(); syncBuiltinESMExports(); }
+});
 async function until(fn: () => boolean, ms = 20_000): Promise<void> {
   const end = Date.now() + ms;
   while (!fn()) { assert.ok(Date.now() < end, "가짜 Git 장벽/프로세스 정리 시간 초과"); await delay(20); }

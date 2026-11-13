@@ -3,11 +3,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, relative, sep } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { type Loader, transformSync } from "esbuild";
 import {
   approvalAnswerBody,
@@ -466,6 +466,20 @@ test("reject: 번들 js·index.html·글꼴을 바꾼 web/ 사본, 소스를 바
   assert.throws(() => readStamp(JSON.stringify({ source: stamp.source })));
 });
 
+test("ORB212 R1: 표준 입력에서 빌드 도장을 import하면 실행하지 않는다", () => {
+  const top = mkdtempSync(join(tmpdir(), "orbit-stamp-stdin-"));
+  try {
+    const dir = join(top, "ui", "scripts");
+    mkdirSync(dir, { recursive: true });
+    const script = join(dir, "stamp.mjs");
+    writeFileSync(script, readFileSync(join(UI, "scripts", "stamp.mjs")));
+    const r = spawnSync(process.execPath, ["--input-type=module", "-"], { cwd: top, input: `await import(${JSON.stringify(pathToFileURL(script).href)})`, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, "");
+    assert.equal(existsSync(join(top, "web", ".build-stamp")), false);
+  } finally { rmSync(top, { recursive: true, force: true }); }
+});
+
 test("reject: ui/ 에 git 이 추적하지 않는 파일(무시된 잡파일 포함)이 있으면 stamp.mjs 가 도장을 쓰지 않고 그 이름을 알린다 — 없으면 이 시험과 같은 규칙의 도장을 쓴다(#59)", () => {
   // 임시 저장소에 ui/scripts/stamp.mjs 만 복사한다 — 스크립트는 자기 위치에서 ui/·web/ 를 찾는다.
   const top = mkdtempSync(join(tmpdir(), "orbit-stamp-"));
@@ -483,11 +497,25 @@ test("reject: ui/ 에 git 이 추적하지 않는 파일(무시된 잡파일 포
     assert.equal(g("add", "-A").status, 0);
     assert.equal(g("commit", "-q", "-m", "init").status, 0);
     const stampFile = join(top, "web", ".build-stamp");
-    const run = () => spawnSync(process.execPath, [join(top, "ui", "scripts", "stamp.mjs")], { cwd: top, encoding: "utf8", windowsHide: true });
+    const alias = join(top, "alias");
+    symlinkSync(top, alias, process.platform === "win32" ? "junction" : "dir");
+    const run = (base = alias, mode?: string) => spawnSync(process.execPath, [join(base, "ui", "scripts", "stamp.mjs"), ...(mode ? [mode] : [])], { cwd: top, encoding: "utf8", windowsHide: true });
+    const imported = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(pathToFileURL(join(alias, "ui", "scripts", "stamp.mjs")).href)})`], { cwd: top, encoding: "utf8" });
+    assert.equal(imported.status, 0, imported.stderr);
+    assert.equal(existsSync(stampFile), false, "import만 했는데 도장을 썼다");
     const clean = run();
     assert.equal(clean.status, 0, clean.stderr);
     assert.equal(readStamp(readFileSync(stampFile, "utf8")).source, sourceHash(entriesOf(join(top, "ui"), noHidden)), "도장의 source 규칙이 시험과 다르다");
     const before = readFileSync(stampFile, "utf8");
+    assert.equal(run(realpathSync(top)).status, 0);
+    assert.equal(readFileSync(stampFile, "utf8"), before);
+    mkdirSync(join(top, "ui", "node_modules"));
+    assert.equal(run(alias, "--remember").status, 0);
+    assert.equal(run(alias, "--compare").status, 0);
+    assert.equal(run(alias, "--remember").status, 0);
+    writeFileSync(stampFile, "changed\n");
+    assert.equal(run(alias, "--compare").status, 1, "달라진 도장을 같다고 했다");
+    writeFileSync(stampFile, before);
     // Git bash 충돌 기록(무시됨)과 아직 git 에 안 더한 새 파일 — 둘 다 이름을 알리고 도장을 그대로 둔다.
     put("ui/src/bash.exe.stackdump", "Stack trace:\n");
     put("ui/src/new.ts", "export const x = 1;\n");

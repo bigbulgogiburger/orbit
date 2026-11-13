@@ -224,10 +224,16 @@ export function startWeb(app: App, o: { port?: number; host?: string } = {}): Pr
         res.writeHead(503, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", Connection: "close" }).end("Orbit 종료 중입니다. 잠시 뒤 다시 시도하세요.");
         return;
       }
-      const done = runForApp(app, () => handler(req, res)).catch((e) => {
+      const sent = new Promise<void>((done) => {
+        res.once("finish", done);
+        res.once("close", done);
+      });
+      const handled = runForApp(app, () => handler(req, res)).catch((e) => {
         process.stderr.write(`[orbit web] ${(e as Error).stack ?? String(e)}\n`);
         if (!res.headersSent) res.writeHead(500).end();
       });
+      // 클라이언트가 끊겨도 handler는 끝까지, handler가 끝나도 응답은 전송 끝까지 기다린다.
+      const done = Promise.all([handled, sent]).then(() => {});
       let path = "/";
       try { path = new URL(req.url ?? "/", "http://127.0.0.1").pathname; } catch { /* 잘못된 URL 은 handler 가 거절한다 */ }
       pending.set(done, path);
@@ -243,16 +249,19 @@ export function startWeb(app: App, o: { port?: number; host?: string } = {}): Pr
         port,
         url,
         sessions,
-        close: (testWaitMs) => {
+        close: (testWaitMs = 5_000) => {
           if (closed !== undefined) return closed;
+          const deadline = performance.now() + testWaitMs;
           closing = true;
           for (const stop of streams) stop();
           streams.clear();
           closed = (async () => {
             await drain(pending, "web", testWaitMs);
             await new Promise<void>((done) => {
-              server.close(() => done());
-              server.closeAllConnections();
+              // 요청 콜백 전의 헤더 미완성 연결도 같은 종료 상한에 묶는다.
+              const timer = setTimeout(() => server.closeAllConnections(), Math.max(0, deadline - performance.now()));
+              server.close(() => { clearTimeout(timer); done(); });
+              if (pending.size > 0) server.closeAllConnections();
             });
           })();
           return closed;

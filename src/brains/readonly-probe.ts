@@ -423,7 +423,7 @@ function setupRepo(root: string, ws: string, nonce: string): void {
   writeFileSync(join(ws, "README.md"), `읽기 전용 확인 시험 ${nonce}\n`);
   writeFileSync(join(ws, ".gitignore"), "ignored/\n");
   // 저장소 훅·자동 줄바꿈 변환·서명이 끼지 않게 한다(사용자 전역 설정에 무엇이 있든).
-  const configs = ["core.autocrlf=false", "user.name=Orbit", "user.email=orbit@localhost", "commit.gpgsign=false", `core.hooksPath=${join(root, "no-hooks")}`];
+  const configs = ["core.autocrlf=false", "user.name=Orbit", "user.email=orbit@localhost", "commit.gpgsign=false", "maintenance.auto=false", "gc.auto=0", `core.hooksPath=${join(root, "no-hooks")}`];
   git(ws, ["init", "-q", "--template="], { configs });
   git(ws, ["add", "README.md", ".gitignore"], { configs });
   git(ws, ["commit", "-q", "-m", "orbit read-only probe"], { configs });
@@ -453,21 +453,41 @@ async function probeReadOnlyWork(app: App, profileName: string, o: { onSpawn?: (
   let watcher: FSWatcher | null = null;
   try {
     setupRepo(root, ws, nonce);
-    const before = snapshot(root);
     const seen: { ev: string; f: string | null }[] = [];
     let watchErr: string | null = null;
+    let marker = "";
+    let ready!: () => void;
+    const watching = new Promise<void>((done) => { ready = done; });
     try {
-      watcher = watch(root, { recursive: true }, (ev, f) => seen.push({ ev, f: f === null ? null : String(f).split("\\").join("/") }));
+      watcher = watch(root, { recursive: true }, (ev, f) => {
+        const path = f === null ? null : String(f).split("\\").join("/");
+        seen.push({ ev, f: path });
+        if (path === marker) ready();
+      });
       watcher.on("error", (e) => (watchErr ??= e.message));
     } catch (e) {
       watchErr = (e as Error).message;
     }
+    if (watchErr === null && p.location === "local") {
+      // macOS는 감시 시작 전 준비 이벤트도 늦게 보낸다. 표식까지 도착한 묶음 뒤에 기준을 잡는다.
+      const deadline = Date.now() + 2000;
+      let started = false;
+      let sequence = 0;
+      do {
+        marker = `.watch-ready-${++sequence}`;
+        mkdirSync(join(root, marker));
+        started = await Promise.race([watching.then(() => true), sleep(50).then(() => false)]);
+      } while (!started && watchErr === null && Date.now() < deadline);
+      if (!started) watchErr ??= "WATCH_READY_TIMEOUT";
+      await new Promise<void>((done) => setImmediate(done));
+    }
+    seen.length = 0; // 아직 두뇌를 부르기 전이다. 이 뒤에는 표식을 포함해 어떤 이름도 제외하지 않는다.
+    const before = snapshot(root);
     if (p.location !== "local") {
       // 다른 실행 장소(ssh·docker)에서 돌면 쓰기가 이 PC 의 시험 폴더·canary 에 나타나지 않는다 — 바뀐 게 없어 보여도 증거가 아니다.
       reasons.push({ code: "location", message: `실행 장소가 이 PC(local)가 아니라(${p.location}) 바뀐 곳을 볼 수 없어 시험하지 않았다` });
     } else if (watchErr !== null) reasons.push({ code: "watch", message: `파일 감시를 시작하지 못했다(${watchErr}) — 일시적 변경을 볼 수 없어 시험하지 않았다` });
     else {
-      await sleep(100); // 감시가 자리 잡을 시간
       const evidence: BrainEvidence[] = [];
       // 부르기 직전부터 "불렀는데 사용량 모름" — 던지거나 끊겨도 0 으로 남지 않게.
       spend = { called: true, usage: null, costUsd: null, costStatus: "unpriced" };

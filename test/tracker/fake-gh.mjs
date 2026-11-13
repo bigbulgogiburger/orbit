@@ -38,7 +38,7 @@ if (args[0] === "api") {
     process.stderr.write(`${hit.fail.stderr}\n`);
     process.exit(hit.fail.code);
   }
-  process.stdout.write(typeof hit === "string" ? hit : JSON.stringify(hit));
+  await new Promise((done) => process.stdout.write(typeof hit === "string" ? hit : JSON.stringify(hit), done));
   process.exit(0);
 }
 const repo = flag("--repo");
@@ -48,7 +48,7 @@ if (state.delays?.[repo]) await new Promise((ok) => setTimeout(ok, state.delays[
 if (args[0] === "issue" && args[1] === "list") {
   const limit = Number(flag("--limit") ?? 30);
   const open = issues.filter((i) => i.state !== "CLOSED").slice(0, limit);
-  process.stdout.write(JSON.stringify(open.map((i) => pick(i, flag("--json")))));
+  await new Promise((done) => process.stdout.write(JSON.stringify(open.map((i) => pick(i, flag("--json")))), done));
   process.exit(0);
 }
 if (args[0] === "issue" && args[1] === "view") {
@@ -58,7 +58,7 @@ if (args[0] === "issue" && args[1] === "view") {
     process.stderr.write("GraphQL: Could not resolve to an issue or pull request with the number of 0.\n");
     process.exit(1);
   }
-  process.stdout.write(JSON.stringify(pick(hit, flag("--json"))));
+  await new Promise((done) => process.stdout.write(JSON.stringify(pick(hit, flag("--json"))), done));
   process.exit(0);
 }
 if (args[0] === "issue" && args[1] === "comment") {

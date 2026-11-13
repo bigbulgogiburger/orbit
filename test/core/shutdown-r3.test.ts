@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import test, { after } from "node:test";
@@ -12,7 +12,7 @@ import { runCheck } from "../../src/runner/check.ts";
 import { readContext } from "../../src/runner/context.ts";
 import { git } from "../../src/runner/git.ts";
 import { pinPolicy } from "../../src/runner/policy.ts";
-import { approveRepo } from "../../src/runner/repos.ts";
+import { approveRepo, normalizePath } from "../../src/runner/repos.ts";
 import { readContextOff, terminateOffload } from "../../src/web/offload.ts";
 import { profile } from "../brains/helpers.ts";
 import { cleanupAll, initRepo, policyText, tmp } from "../runner/helpers.ts";
@@ -41,22 +41,35 @@ function world() {
   pinPolicy(home, approved.rootCommit, policy);
   return { ...repo, home, marker, app, approved };
 }
+const temp = resolve(tmpdir()), realTemp = realpathSync(temp);
+// 정리 뒤 없는 자식 경로도, 존재할 때 확정한 임시 뿌리 기준으로 비교한다.
+function tempPath(path: string): string {
+  const rel = relative(temp, resolve(path));
+  return normalizePath(!isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`) ? join(realTemp, rel) : path);
+}
 function left(repo: string, wt: string): { folder: boolean; registrations: number } {
-  const target = resolve(wt).toLowerCase();
+  const target = tempPath(wt);
   const registrations = git(repo, ["worktree", "list", "--porcelain"]).split(/\r?\n/)
-    .filter((line) => line.startsWith("worktree ") && resolve(line.slice(9)).toLowerCase() === target).length;
+    .filter((line) => line.startsWith("worktree ") && tempPath(line.slice(9)) === target).length;
   return { folder: existsSync(dirname(wt)), registrations };
 }
 function tidy(w: ReturnType<typeof world>, wt: string | undefined): void {
   if (wt === undefined) return;
-  const work = resolve(dirname(wt));
-  const rel = relative(resolve(tmpdir()), work);
+  const work = tempPath(dirname(wt));
+  const rel = relative(normalizePath(realTemp), work);
   assert.ok(rel !== "" && !rel.startsWith("..") && !isAbsolute(rel));
   assert.ok(/^orbit-(?:routine|check)-/.test(basename(work)) && basename(wt) === "w");
   try { cleanupForApp(w.app, () => git(w.dir, ["worktree", "remove", "--force", wt])); } catch { /* 남은 것은 소유한 임시 폴더뿐이다 */ }
   rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   cleanupForApp(w.app, () => git(w.dir, ["worktree", "prune"]));
 }
+
+test("reject: ORB212 D1: 임시 뿌리 밖·틀린 자리 이름은 정리하지 않는다", () => {
+  const w = world();
+  for (const path of [join(temp, "..", "orbit-check-outside", "w"), join(temp, "unowned", "w"), join(temp, "orbit-check-owned", "other")]) {
+    assert.throws(() => tidy(w, path), { name: "AssertionError" });
+  }
+});
 
 test("r2 재현: 정기 점검 중 종료해도 임시 폴더와 git worktree 등록을 모두 정리한다", async (t) => {
   const w = world();

@@ -1,11 +1,14 @@
 // 트래커(GitHub Issues) 시험 — PATH 앞에 둔 가짜 gh(.cmd/.sh, JSON 출력)로 가져오기·멱등·갱신·외부 닫힘·gh 없음·외부 본문·원본 규칙·댓글·틱.
 // 막혀야 하는 것: 확인 못 한 이슈를 닫힘으로 적기, Orbit 에서 트래커 사본 고치기, 셸 메타문자 저장소 이름, gh 자식에게 토큰, 검토 전 댓글.
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import test, { after } from "node:test";
 import { runTickTasks } from "../../src/core/hooks.ts";
 import { all, run } from "../../src/core/db.ts";
 import { listAudit } from "../../src/core/audit.ts";
 import { listNotifications } from "../../src/notify/notify.ts";
+import { childEnv } from "../../src/runner/secrets.ts";
 import { createWork, getWork, listWork, updateWork } from "../../src/org/work.ts";
 import { BODY_MAX_BYTES, VIEW_LIMIT, addTracker, cleanBody, cleanTitle, commentOnWork, getTracker, removeTracker, syncTracker, tickTracker, trackerInfoOfWork } from "../../src/tracker/tracker.ts";
 import { throwsCode } from "../org/helpers.ts";
@@ -13,6 +16,30 @@ import { cleanupAll, tmp } from "../runner/helpers.ts";
 import { fakeGh, ghIssue, project, trackerApp, withPath } from "./helpers.ts";
 
 after(cleanupAll);
+
+test("ORB212 F2: 가짜 gh list/view/api는 64KiB 넘는 UTF-8 JSON을 전부 내보낸다", async () => {
+  const gh = fakeGh();
+  const issue = ghIssue(1, "큰 본문", { body: "가".repeat(30_000) });
+  gh.setIssues("o/n", [issue]);
+  gh.setApi("repos/o/n/issues/1", issue);
+  const fields = "number,title,body";
+  const selected = { number: issue.number, title: issue.title, body: issue.body };
+  const cases: [string[], unknown][] = [
+    [["issue", "list", "--repo", "o/n", "--json", fields], [selected]],
+    [["issue", "view", "1", "--repo", "o/n", "--json", fields], selected],
+    [["api", "--method", "GET", "repos/o/n/issues/1"], issue],
+  ];
+  for (const [args, expected] of cases) {
+    const child = spawn(process.execPath, [fileURLToPath(new URL("./fake-gh.mjs", import.meta.url)), gh.dir, ...args], { env: childEnv(process.env), stdio: ["ignore", "pipe", "pipe"] });
+    const chunks: Buffer[] = [];
+    child.stdout.on("data", (b: Buffer) => chunks.push(b));
+    const code = await new Promise<number | null>((resolve, reject) => { child.once("error", reject); child.once("close", resolve); });
+    assert.equal(code, 0);
+    const body = Buffer.concat(chunks);
+    assert.equal(body.length, Buffer.byteLength(JSON.stringify(expected)));
+    assert.deepEqual(JSON.parse(body.toString("utf8")), expected);
+  }
+});
 
 function world(extraEnv: Record<string, string> = {}) {
   const gh = fakeGh(extraEnv);

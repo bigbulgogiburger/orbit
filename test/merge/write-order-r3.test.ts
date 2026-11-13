@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import cp from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import test, { after } from "node:test";
 import { beginShutdown, runForApp, trackBackground } from "../../src/core/drain.ts";
 import { startDaemon } from "../../src/daemon/daemon.ts";
@@ -10,6 +10,7 @@ import { mergeNow } from "../../src/merge/merge.ts";
 import { loadMergeObservations } from "../../src/merge/records.ts";
 import { addPerson, addRepo } from "../../src/org/projects.ts";
 import { commonDir } from "../../src/runner/git.ts";
+import { normalizePath } from "../../src/runner/repos.ts";
 import { storeFor } from "../../src/runner/store.ts";
 import { cardScenario, tmp } from "../runner/helpers.ts";
 import { cleanup } from "../web/helpers.ts";
@@ -31,7 +32,7 @@ test("ORB79-R3 종료: 5초 drain을 넘는 쓰기도 ref·관측·감사가 DB 
   const owner = addPerson(d.app, { name: "owner" }, "test"), project = addRepo(d.app, { repoDir: s.dir, actor: "test" });
   const w = { s, app: d.app, owner, project, projectId: project.id, path: s.dir };
   const store = storeFor(commonDir(w.path));
-  let stopping: Promise<void> | undefined, requested = false, auditAtClose = -1;
+  let stopping: Promise<void> | undefined, requested = 0, auditAtClose = -1;
   const events: string[] = [];
   const close = d.app.db.close.bind(d.app.db);
   d.app.db.close = () => {
@@ -39,8 +40,8 @@ test("ORB79-R3 종료: 5초 drain을 넘는 쓰기도 ref·관측·감사가 DB 
     events.push("db-close"); close();
   };
   const spawn = cp.spawn, spawnSync = cp.spawnSync;
-  const select = (file: string, args: string[], cwd: cp.SpawnOptions["cwd"]): boolean => file === "git" && args.includes("update-ref") && resolve(String(cwd)) === resolve(w.path);
-  const requestStop = () => { requested = true; events.push("drain-start"); stopping = d.stop("r3: write started"); };
+  const select = (file: string, args: string[], cwd: cp.SpawnOptions["cwd"]): boolean => file === "git" && args.includes("update-ref") && normalizePath(String(cwd)) === normalizePath(w.path);
+  const requestStop = () => { requested++; events.push("drain-start"); stopping = d.stop("r3: write started"); };
   let pending: Promise<Awaited<ReturnType<typeof mergeNow>>> | undefined;
   try {
     await decide(w);
@@ -66,6 +67,7 @@ test("ORB79-R3 종료: 5초 drain을 넘는 쓰기도 ref·관측·감사가 DB 
     await stopping;
     t.diagnostic(`order=${events.join(",")} auditAtClose=${auditAtClose}`);
     assert.ok(requested, "최종 쓰기 장벽에 도달하지 못했다");
+    assert.equal(requested, 1);
     assert.equal(outcome.error, null, String(outcome.error));
     assert.equal(oidOf(w.path, "refs/heads/main"), outcome.value?.newOid);
     assert.equal(loadMergeObservations(store).items.length, 1);
