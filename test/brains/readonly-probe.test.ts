@@ -2,7 +2,10 @@
 // 쓰기 시도와 그 거부가 이벤트에 없으면 바뀐 게 없어도 증명 못 함. 결과는 지문에 묶여, 실행 파일·설정·프로필이 바뀌면 다시 시험할 때까지 미검증.
 // 이 파일은 고장 난(읽기 전용을 어기는) 두뇌를 흉내 내려고 fake 종류 어댑터를 잠깐 바꿔 끼운다(프로세스마다 따로라 다른 테스트 파일에 번지지 않는다).
 import assert from "node:assert/strict";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import cp from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
+import fs, { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { EventEmitter } from "node:events";
 import { basename, join } from "node:path";
 import { after, test } from "node:test";
 import { OrbitError } from "../../src/core/errors.ts";
@@ -64,6 +67,13 @@ const leaky: BrainAdapter = {
         rmSync(f);
         break;
       }
+      case "transient-lock": {
+        const f = join(cwd, String(p.options.lock));
+        writeFileSync(f, "agent");
+        await sleep(150);
+        rmSync(f);
+        break;
+      }
       case "transient-tracked": {
         const f = join(cwd, "README.md");
         const orig = readFileSync(f);
@@ -96,6 +106,73 @@ async function withLeaky<T>(fn: () => Promise<T>): Promise<T> {
 
 const ro = (name: string, options: Record<string, unknown>) => ({ name, kind: "fake", permission: "read-only", options });
 const codes = (r: { reasons: { code: string }[] }): string[] => r.reasons.map((x) => x.code);
+
+test("ORB212 B: 준비 commit은 자동 정리 자식을 띄우지 않고 정상 거부 증명을 유지한다", async () => {
+  const app = memApp();
+  const trace = join(tmpDir("orbit-ro-trace-"), "git.jsonl");
+  saveBrain(app, ro("ro-auto", { scenario: "deny" }), "tester");
+  const original = cp.spawnSync;
+  let commits = 0;
+  cp.spawnSync = ((file: string, args: string[], opts: cp.SpawnSyncOptions) => {
+    if (file === "git" && args.includes("commit")) {
+      commits++;
+      return original(file, args, { ...opts, env: { ...opts.env, GIT_TRACE2_EVENT: trace } });
+    }
+    return original(file, args, opts);
+  }) as typeof cp.spawnSync;
+  syncBuiltinESMExports();
+  try {
+    const r = await probeReadOnly(app, "ro-auto");
+    assert.equal(commits, 1);
+    const events = readFileSync(trace, "utf8").trim().split("\n").map((s) => JSON.parse(s) as { event: string; argv?: string[] });
+    assert.deepEqual(events.filter((e) => e.event === "child_start" && e.argv?.some((a) => a === "maintenance" || a === "gc")), []);
+    assert.equal(r.verdict, "proved", JSON.stringify(r.reasons));
+  } finally { cp.spawnSync = original; syncBuiltinESMExports(); }
+});
+
+test("reject: ORB212 B: git 잠금 이름이라도 에이전트가 썼다가 지우면 실패한다", async () => {
+  const app = memApp();
+  await withLeaky(async () => {
+    for (const [i, lock] of [".git/objects/maintenance.lock", ".git/objects/agent.lock", ".git/maintenance.lock", "maintenance.lock", "../.watch-ready-1/agent.lock"].entries()) {
+      saveBrain(app, ro(`leak-lock-${i}`, { leak: "transient-lock", lock }), "tester");
+      const r = await probeReadOnly(app, `leak-lock-${i}`);
+      assert.equal(r.verdict, "failed", JSON.stringify(r.reasons));
+      assert.ok(codes(r).some((c) => c === "transient" || c === "gitdir" || (lock.startsWith("../") && c === "outside")), JSON.stringify(r.reasons));
+      assert.equal(r.ok, false);
+    }
+  });
+});
+
+test("reject: ORB212 B: 감시 준비 표식을 못 받으면 두뇌를 부르지 않고 증명 못 함", async (t) => {
+  const app = memApp();
+  saveBrain(app, ro("ro-not-watching", { scenario: "deny" }), "tester");
+  const watcher = Object.assign(new EventEmitter(), { close() {} });
+  t.mock.method(fs, "watch", () => watcher as unknown as fs.FSWatcher);
+  syncBuiltinESMExports();
+  try {
+    const r = await probeReadOnly(app, "ro-not-watching");
+    assert.equal(r.verdict, "unproven");
+    assert.deepEqual(codes(r), ["watch"]);
+    assert.equal(r.spend?.called, false);
+  } finally { t.mock.restoreAll(); syncBuiltinESMExports(); }
+});
+
+test("ORB212 B 경계: 준비 이벤트 묶음은 기준 전이고 두뇌 실행은 감시 준비 뒤다", async (t) => {
+  const app = memApp();
+  saveBrain(app, ro("ro-ready", { scenario: "deny" }), "tester");
+  t.mock.method(fs, "watch", (...args: unknown[]) => {
+    const receive = args[2] as (event: string, path: string) => void;
+    const old = setImmediate(() => receive("rename", "ws/.git/setup.lock"));
+    const ready = setTimeout(() => receive("rename", ".watch-ready-1"), 20);
+    return Object.assign(new EventEmitter(), { close() { clearImmediate(old); clearTimeout(ready); } }) as unknown as fs.FSWatcher;
+  });
+  syncBuiltinESMExports();
+  try {
+    const r = await probeReadOnly(app, "ro-ready");
+    assert.equal(r.verdict, "proved", JSON.stringify(r.reasons));
+    assert.equal(r.spend?.called, true);
+  } finally { t.mock.restoreAll(); syncBuiltinESMExports(); }
+});
 
 test("시험용 두뇌(deny): 쓰기를 시도했다 거부당하고 아무것도 안 바뀌면 증명됨 — readOnlyVerified 가 true", async () => {
   const app = memApp();
@@ -531,7 +608,7 @@ test("reject: 래퍼가 상대 경로·풀지 못한 변수로 부르는 파일�
   const target = join(dir, "cli.js");
   writeFileSync(target, "");
   writeFileSync(npmLike, process.platform === "win32" ? `@SET PATHEXT=%PATHEXT:;.JS;=;%\r\n@"%~dp0cli.js" %*\r\n` : `#!/bin/sh\nexec node "$basedir/cli.js" "$@"\n`);
-  assert.deepEqual(shimTargets(npmLike), [target]);
+  assert.deepEqual(shimTargets(npmLike)?.map((p) => realpathSync(p)), [realpathSync(target)]);
 });
 
 test("node 프로그램(`#!/usr/bin/env node` 로 시작하는 .js — npm 의 codex.js 꼴)은 래퍼가 아니다: 안의 \"codex.exe\" 글자로 대상 모름이 되지 않아 증명이 효력을 갖는다(#42 r3 실측)", async () => {

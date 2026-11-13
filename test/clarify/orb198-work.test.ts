@@ -1,7 +1,7 @@
 // ORB-198 일감 대화(목적 work)의 턴 — 답 턴·40턴 상한·20번 상한·요약·형식 오류, 코드 읽기(repo-read) 조건과 사본, 도구 이벤트·사본 변경 무효.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +15,7 @@ import { MAX_TURNS } from "../../src/clarify/store.ts";
 import { listRuns } from "../../src/org/runs.ts";
 import { git } from "../../src/runner/git.ts";
 import { cleanup } from "../web/helpers.ts";
+import { tmp } from "../runner/helpers.ts";
 import { ask, files, seen } from "./helpers.ts";
 import { ENV_SECRET, GOOD_FILL, answer, workDraft, workWorld } from "./work-helpers.ts";
 
@@ -207,8 +208,9 @@ test("ORB-198-read proved + 저장소 하나 → 저장 프로필 그대로(Read
 });
 
 test("ORB-198-read 읽기 3종 밖 도구(Write·Bash)·사본 밖 절대 경로 Read → 그 턴은 무효(rejected → 서버 대체 질문), 감사에는 code 만", async () => {
-  for (const c of [{ name: "Write", input: { file_path: "README.md", content: "x" } }, { name: "Bash", input: { command: "ls" } }, { name: "Read", input: { file_path: "C:/Windows/win.ini" } }]) {
+  for (const c of [{ name: "Write", input: { file_path: "README.md", content: "x" } }, { name: "Bash", input: { command: "ls" } }, { name: "Read", input: { file_path: join(tmp("orbit-clarify-outside-"), "private.txt") } }]) {
     const w = await workWorld({ proved: true, reply: ask("무엇을?"), options: { toolCalls: [c] } });
+    if (c.name === "Read") assert.equal(readToolCall("Read", c.input, realpathSync(w.dir)), false, "시험 전제: 저장소 밖 절대 경로");
     const r = await start(w);
     assert.equal(r.result, "fallback-ask", c.name);
     const run = listRuns(w.app, { kind: "manual", limit: 5 })[0]!;
@@ -287,6 +289,18 @@ test("ORB-198-R1 readToolCall — 단위", () => {
   assert.equal(readToolCall("Read", {}, d), false, "필수 칸 없음");
   assert.equal(readToolCall("Read", null, d), false);
   for (const n of ["Write", "Edit", "Bash", "Task", "WebFetch", "command_execution"]) assert.equal(readToolCall(n, { file_path: "a" }, d), false, n);
+});
+
+test("reject: ORB212 F4: 사본 안 Read만 허용하고 밖 절대 경로·밖을 가리키는 링크는 막는다", () => {
+  const copy = realpathSync(tmp("orbit-clarify-copy-"));
+  const outside = realpathSync(tmp("orbit-clarify-private-"));
+  writeFileSync(join(copy, "inside.md"), "자료");
+  writeFileSync(join(outside, "private.md"), "바깥");
+  symlinkSync(outside, join(copy, "linked"), process.platform === "win32" ? "junction" : "dir");
+  assert.equal(readToolCall("Read", { file_path: join(copy, "inside.md") }, copy), true);
+  for (const path of [join(outside, "private.md"), join(copy, "..", "outside.md"), join(copy, "linked", "private.md")]) {
+    assert.equal(readToolCall("Read", { file_path: path }, copy), false, path);
+  }
 });
 
 // ── R2: 허용 목록은 자기 속성만 — 상속 이름(constructor·toString·__proto__)을 인정하지 않고, 판정은 예외를 밖으로 내지 않는다 ──

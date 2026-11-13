@@ -8,7 +8,7 @@
 //   node scripts/stamp.mjs --compare  다시 빌드한 도장이 적어 둔 것과 같은지 본다(verify 끝 단계, 다르면 종료 코드 1)
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -67,7 +67,13 @@ export function outputHash() {
 
 const stampText = () => `${JSON.stringify({ source: sourceHash(), output: outputHash() })}\n`;
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+let isMain = false;
+try {
+  const entry = process.argv[1];
+  isMain = entry !== undefined && statSync(entry).isFile() && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(entry);
+} catch { /* 표준 입력처럼 실제 파일이 아닌 호출은 import로 본다. */ }
+
+if (isMain) {
   const mode = process.argv[2];
   if (mode === "--remember") {
     writeFileSync(BEFORE, existsSync(STAMP) ? readFileSync(STAMP, "utf8") : "");

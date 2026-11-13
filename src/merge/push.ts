@@ -14,6 +14,7 @@ import { type Person, getProject } from "../org/projects.ts";
 import { contextApproved, readContext } from "../runner/context.ts";
 import { invocation, sha256, tryGitAsync as tryGit } from "../runner/git.ts";
 import { runArgv } from "../runner/proc.ts";
+import { normalizePath } from "../runner/repos.ts";
 import { outputMasker, maskedShort, secretValues } from "../runner/secrets.ts";
 import { isAncestor, targetRefOf } from "./gate.ts";
 import { type Via, mustBeHuman } from "./merge.ts";
@@ -629,7 +630,7 @@ export async function pushNow(app: App, req: { projectId: string; path: string; 
     audit(app, `person:${person.id}`, "merge.push.refused", subject, { projectId: req.projectId, code, channel: req.via.channel, ...extra });
     throw new OrbitError(errCode(code), `${code}: ${reason}`);
   };
-  const key = ctx0.store.dir.toLowerCase();
+  const key = normalizePath(ctx0.store.dir);
   if (inFlight.has(key)) return refuse("PUSH_IN_PROGRESS", "이 저장소에 push 가 이미 진행 중이에요 — 끝난 뒤 다시 보세요");
   inFlight.add(key);
   try {

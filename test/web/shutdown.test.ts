@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import http from "node:http";
+import net from "node:net";
+import { once } from "node:events";
 import type { App } from "../../src/core/app.ts";
 import { openDb } from "../../src/core/db.ts";
 import { startDaemon } from "../../src/daemon/daemon.ts";
@@ -218,7 +220,17 @@ test("종료: 큰 응답도 끝까지 전달한 뒤 연결을 닫는다", async 
   const payload = "x".repeat(4 * 1024 * 1024);
   handlers.set(d.app, async () => { entered.resolve(); await release.promise; return { payload }; });
   try {
-    const response = call(d.web.port, "/api/orb93-slow", { headers });
+    const response = new Promise<{ status: number; json: unknown }>((resolve, reject) => {
+      const req = http.get({ host: "127.0.0.1", port: d.web.port, path: "/api/orb93-slow", headers, agent: false }, (res) => {
+        res.pause();
+        const resume = setTimeout(() => res.resume(), 100);
+        const chunks: Buffer[] = [];
+        res.on("data", (b: Buffer) => chunks.push(b));
+        res.on("error", reject);
+        res.on("end", () => { clearTimeout(resume); resolve({ status: res.statusCode ?? 0, json: JSON.parse(Buffer.concat(chunks).toString("utf8")) }); });
+      });
+      req.on("error", reject);
+    });
     await entered.promise;
     const stopping = d.stop("시험");
     release.resolve();
@@ -230,4 +242,50 @@ test("종료: 큰 응답도 끝까지 전달한 뒤 연결을 닫는다", async 
     release.resolve();
     await d.stop("시험 정리");
   }
+});
+
+test("reject: ORB212 D4: 응답을 읽지 않는 클라이언트도 종료 상한 뒤 끊는다", async () => {
+  const { d, headers } = await world();
+  handlers.set(d.app, async () => ({ payload: "x".repeat(8 * 1024 * 1024) }));
+  let request: http.ClientRequest | undefined;
+  const response = await new Promise<http.IncomingMessage>((resolve, reject) => {
+    request = http.get({ host: "127.0.0.1", port: d.web.port, path: "/api/orb93-slow", headers, agent: false }, (res) => {
+      res.pause(); res.on("error", () => {}); resolve(res);
+    });
+    request.on("error", reject);
+  });
+  try {
+    assert.equal(response.complete, false, "시험 전제: 전송이 아직 남았다");
+    const at = Date.now();
+    await d.web.close(40);
+    assert.ok(Date.now() - at < 750, "느린 수신 때문에 종료 상한을 넘겼다");
+    await d.stop("시험");
+    assert.throws(() => d.app.db.prepare("SELECT 1"), /database is not open/);
+  } finally { response.destroy(); request?.destroy(); await d.stop("정리"); }
+});
+
+test("ORB212 R1: 헤더 미완성 TCP 연결도 종료 상한 뒤 끊는다", async () => {
+  const ws = await startWeb(memApp());
+  const accepted = once(ws.server, "connection");
+  const socket = net.createConnection({ host: "127.0.0.1", port: ws.port });
+  socket.on("error", () => {});
+  const disconnected = new Promise<void>((resolve) => socket.once("close", () => resolve()));
+  let requests = 0;
+  ws.server.on("request", () => { requests++; });
+  let watchdog: NodeJS.Timeout | undefined;
+  try {
+    await Promise.all([once(socket, "connect"), accepted]);
+    await new Promise<void>((resolve) => socket.write(`GET /healthz HTTP/1.1\r\nHost: 127.0.0.1:${ws.port}\r\nX-Pending: `, () => resolve()));
+    const connections = await new Promise<number>((resolve, reject) => ws.server.getConnections((err, count) => err ? reject(err) : resolve(count)));
+    assert.equal(connections, 1, "시험 전제: 서버가 TCP 연결을 받았다");
+    assert.equal(requests, 0, "시험 전제: 아직 요청 콜백 전이다");
+    const at = performance.now();
+    const finished = await Promise.race([
+      Promise.all([ws.close(40), disconnected]).then(() => true),
+      new Promise<boolean>((resolve) => { watchdog = setTimeout(() => resolve(false), 500); }),
+    ]);
+    assert.equal(finished, true, "헤더 미완성 연결이 종료 상한을 무력화했다");
+    assert.ok(performance.now() - at >= 25, "상한 전에 연결을 강제로 끊었다");
+    assert.equal(requests, 0);
+  } finally { clearTimeout(watchdog); socket.destroy(); await ws.close(); }
 });
