@@ -79,6 +79,7 @@ npm run build                                       # 배포용 dist/ (npm pack 
 
 ## Environment
 - Windows 11 + Git Bash. git autocrlf — 작업 사본 CRLF, 스크립트는 읽을 때 CRLF 정규화
+- 맥(macOS · zsh · LF)에서도 개발한다 — PC 를 옮기면 `docs/next-steps.md` 2절부터. 맥은 `/var`·`/tmp` 가 바로가기라 경로는 실제 경로로 비교한다(#212)
 - Herdr 작업공간은 label `orbit` 으로 찾는다(ID 는 바뀜). 내가 띄운 pane 은 끝나면 바로 닫는다
 - 토큰·자격증명은 Claude 가 만들거나 입력하지 않는다(`gh auth refresh` 등은 사용자가 바깥 PowerShell 에서)
 
