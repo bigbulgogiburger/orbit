@@ -121,7 +121,7 @@ export function runKindText(r: { kind: string; refs?: Record<string, unknown> | 
 
 export const WORK_CHAT_RUN_LABEL = "일감 대화";
 export const CREATE_WORK_INSTEAD = "일감을 직접 만들어 맡기기";
-export const NEW_CHAT_HINT = "새 대화를 시작하세요";
+export const NEW_CHAT_HINT = "새 대화를 시작해 주세요";
 export const WORK_DRAFT_KEYS = ["title", "body", "kind", "priority"] as const;
 export type WorkCommitBody = { title: string; body: string; kind: string; priority: string };
 

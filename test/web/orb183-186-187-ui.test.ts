@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
+import * as approvals from "../../ui/src/lib/approvals.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
 import { ago } from "../../ui/src/lib/format.ts";
 import * as labels from "../../ui/src/lib/labels.ts";
@@ -25,6 +26,7 @@ function renderApproval(a: Record<string, unknown>, role = "approver"): Node {
     require(name: string) {
       if (name === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
       if (name === "@/lib/decision") return decision;
+      if (name === "@/lib/approvals") return approvals;
       if (name === "@/lib/labels") return labels;
       if (name === "@/hooks/use-api") return { useApi: () => ({ data: a, error: null, reload() {} }) };
       if (name === "@/hooks/use-directory") return { useDir: () => ({ projectOf: () => undefined, leadOf: () => undefined, moodOf: () => "idle" }) };
@@ -98,7 +100,9 @@ test("ORB-183-tone: 고른 낱말은 선택지에서, 없으면 사전에서", (
 // ── 알림 배선 ──
 
 test("ORB-183-wiring: 승인 카드 접수 단추는 누른 낱말로 warn 알림을 낸다", () => {
-  const [start] = buttons(renderApproval(card({ canAnswer: true })));
+  // 답의 표시 순서와 독립적으로 시작 단추를 검사한다.
+  const start = buttons(renderApproval(card({ canAnswer: true }))).find((b) => b.props.variant === "default");
+  assert.ok(start);
   assert.deepEqual(start!.props.ok(), decision.receiptToast("시작"));
 });
 test("ORB-183-wiring: 승인 카드 적용 단추 — 승인만 ok, 보류는 warn", () => {

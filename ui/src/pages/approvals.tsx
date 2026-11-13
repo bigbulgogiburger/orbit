@@ -1,7 +1,9 @@
 // 승인 카드(git 밖 결정 — 무인 실행 허용·예산·스킬 등). 답(접수)과 적용은 따로, 본 화면 해시로 묶는다.
 import { ArrowRight, Clock, Lightbulb, Stamp } from "lucide-react";
 import { cn } from "cn";
-import { ActionButton, Actor, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Prose, Section, StateBadge, Tone, When } from "@/components/common";
+import { ActionButton, Actor, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
+import { Markdown } from "@/components/markdown";
+import { approveLast } from "@/lib/approvals";
 import { Mascot } from "@/components/mascot";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -147,49 +149,10 @@ export function ApprovalPage({ id }: { id: string }) {
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <section className="surface relative overflow-hidden p-5 sm:p-6" aria-label="결정">
           <div aria-hidden="true" className="bg-brand absolute inset-x-0 top-0 h-1" />
-          <Prose text={a.body} className="text-[15px]" />
-          {a.kind === "deploy" && <DeployApproval a={a} />}
-          {(a.kind === "brain-permission" || a.kind === "skill-activate") && <EvidenceRuns a={a} />}
-          {a.kind === "observe-action" && a.status === "applied" && a.answer === "approve" && <ActionButton className="mt-4" onAct={() => post(`/api/observe/actions/${enc(a.id)}/execute`)} after={refresh}>승인한 행동 한 번 실행·결과 확인</ActionButton>}
-          {a.recommend && (
-            <div className="mt-4 flex items-start gap-2.5 rounded-2xl bg-secondary px-4 py-3 text-sm text-secondary-foreground">
-              <Lightbulb className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              <span>
-                <b>추천: </b>
-                {ANSWER[a.recommend] ?? a.recommend}
-              </span>
-            </div>
-          )}
-          {a.expiresAt && (
-            <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Clock className="size-3.5" aria-hidden="true" /> 기한: <When iso={a.expiresAt} />
-            </p>
-          )}
-          <div className="mt-4 space-y-3">
-            {a.status === "answered" && (
-              <Notice tone="warn" icon={<span aria-hidden="true">▲</span>}>
-                <b>접수됨 — 아직 효력은 없어요.</b> {a.answeredByName ?? "?"} 님이 '{chosenLabel(a)}'(으)로 답했어요({a.channel ?? "?"}
-                {a.identityVerified ? " · 신원 확인" : " · 신원 미확인"}). 적용해야 효력이 생겨요.
-              </Notice>
-            )}
-            {a.status === "applied" && (
-              <p className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
-                {a.answer === "approve" ? <StateBadge k="APPLIED" /> : <Tone tone="muted">적용됨</Tone>}
-                <span className="min-w-0 break-words">
-                  '{chosenLabel(a)}'{a.applyResult ? ` · ${a.applyResult}` : ""}
-                </span>
-              </p>
-            )}
-            {a.status === "expired" && (
-              <Notice tone="warn" icon={<span aria-hidden="true">↻</span>}>
-                <b>만료</b> — {a.expiredReason ?? ""}
-              </Notice>
-            )}
-          </div>
           {isOpen && a.canAnswer !== true && <p className="mt-5 text-xs text-muted-foreground">이 카드에 답할 권한이 없어요 — 답은 권한이 있는 사람만 할 수 있어요.</p>}
           {isOpen && (
-            <div className="mt-5 grid gap-3 sm:grid-cols-3">
-              {a.options.map((o) => (
+            <div className="mt-5 grid gap-3 sm:grid-flow-col sm:auto-cols-fr">
+              {approveLast(a.options).map((o) => (
                 <div key={o.answer} className={cn("flex flex-col gap-3 rounded-2xl p-4 ring-1 ring-border", a.recommend === o.answer && "ring-2 ring-primary/50")}>
                   <div className="flex items-center gap-2">
                     <b className="text-[15px]">{o.label}</b>
@@ -237,6 +200,46 @@ export function ApprovalPage({ id }: { id: string }) {
               {roleBlock !== null && <p className="text-xs text-muted-foreground">{roleBlock}</p>}
             </div>
           )}
+          <Markdown text={a.body} className="mt-5 text-[15px]" />
+          {a.kind === "deploy" && <DeployApproval a={a} />}
+          {(a.kind === "brain-permission" || a.kind === "skill-activate") && <EvidenceRuns a={a} />}
+          {a.kind === "observe-action" && a.status === "applied" && a.answer === "approve" && <ActionButton className="mt-4" onAct={() => post(`/api/observe/actions/${enc(a.id)}/execute`)} after={refresh}>승인한 행동 한 번 실행·결과 확인</ActionButton>}
+          {a.recommend && (
+            <div className="mt-4 flex items-start gap-2.5 rounded-2xl bg-secondary px-4 py-3 text-sm text-secondary-foreground">
+              <Lightbulb className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <span>
+                <b>추천: </b>
+                {ANSWER[a.recommend] ?? a.recommend}
+              </span>
+            </div>
+          )}
+          {a.expiresAt && (
+            <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Clock className="size-3.5" aria-hidden="true" /> 기한: <When iso={a.expiresAt} />
+            </p>
+          )}
+          <div className="mt-4 space-y-3">
+            {a.status === "answered" && (
+              <Notice tone="warn" icon={<span aria-hidden="true">▲</span>}>
+                <b>접수됨 — 아직 효력은 없어요.</b> {a.answeredByName ?? "?"} 님이 '{chosenLabel(a)}'(으)로 답했어요({a.channel ?? "?"}
+                {a.identityVerified ? " · 신원 확인" : " · 신원 미확인"}). 적용해야 효력이 생겨요.
+              </Notice>
+            )}
+            {a.status === "applied" && (
+              <p className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+                {a.answer === "approve" ? <StateBadge k="APPLIED" /> : <Tone tone="muted">적용됨</Tone>}
+                <span className="min-w-0 break-words">
+                  '{chosenLabel(a)}'{a.applyResult ? ` · ${a.applyResult}` : ""}
+                </span>
+              </p>
+            )}
+            {a.status === "expired" && (
+              <Notice tone="warn" icon={<span aria-hidden="true">↻</span>}>
+                <b>만료</b> — {a.expiredReason ?? ""}
+              </Notice>
+            )}
+          </div>
+
         </section>
         <Section title="기록">
           <KV

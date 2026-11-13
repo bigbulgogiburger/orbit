@@ -182,6 +182,7 @@ function AgentCreate({ preset }: { preset: Record<string, string> }) {
       {mode === "describe" ? (
         <AgentBuilder
           projectId={preset.projectId ?? ""}
+          resumeClarifyId={preset.resumeClarifyId}
           onFormInstead={() => setMode("form")}
           onDraft={(s) => {
             if (s.draft === null) return;

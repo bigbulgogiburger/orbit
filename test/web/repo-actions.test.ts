@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
+import * as mergeGate from "../../ui/src/lib/merge-gate.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
 
 const source = readFileSync(new URL("../../ui/src/pages/repo.tsx", import.meta.url), "utf8");
@@ -28,6 +29,7 @@ function render(state = "none", src = source) {
       if (name === "react") return { useState: (v: unknown) => [v, () => {}] };
       if (name === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
       if (name === "@/lib/decision") return decision;
+      if (name === "@/lib/merge-gate") return mergeGate;
       if (name === "@/hooks/use-api") return { useApi: (path: string) => ({ error: null, reload() {}, data: path.endsWith("/card") ? card : path.endsWith("/provenance") ? null : { project: { id: "project", name: "프로젝트", repos: [] } } }) };
       if (name === "@/hooks/use-directory") return { useDir: () => ({ leadOf: () => null }) };
       if (name === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}) };

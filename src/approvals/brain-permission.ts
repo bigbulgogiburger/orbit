@@ -19,7 +19,7 @@ import { type Agent, listAgents } from "../org/agents.ts";
 import { getPerson, getProject } from "../org/projects.ts";
 import { type Run, getRun } from "../org/runs.ts";
 import { getWork } from "../org/work.ts";
-import { type Approval, cardIdFor, ensureApprovals, issueApproval, registerApprovalKind } from "./approvals.ts";
+import { type Approval, approvalEffectLive, getApproval, cardIdFor, ensureApprovals, issueApproval, registerApprovalKind } from "./approvals.ts";
 
 export const BRAIN_PERMISSION_KIND = "brain-permission";
 const FROM = "read-only";
@@ -93,25 +93,25 @@ function bodyOf(app: App, p: BrainProfile, r: Run, agents: Agent[], denials: Bra
   const shown = agents.slice(0, BODY_AGENTS_MAX);
   const rest = agents.length - shown.length;
   return [
-    `두뇌 프로필 ${line(p.name, 80)}(${p.kind}, 실행 장소 ${line(p.location, 80)})의 권한을 넓히는 요청입니다.`,
+    `두뇌 프로필 ${line(p.name, 80)}(${p.kind}, 실행 장소 ${line(p.location, 80)})의 권한을 넓히는 요청이에요.`,
     "",
     "## 넓어지는 범위",
     `- 지금 권한: 읽기 전용(${FROM}) → 새 권한: 작업공간 쓰기(${TO})`,
     `- 새로 가능해지는 것: ${OPENS[p.kind] ?? "작업공간 안 파일 쓰기"}`,
-    `- 이 프로필을 쓰는 에이전트 ${agents.length}명 — 모두 같이 넓어집니다:`,
+    `- 이 프로필을 쓰는 에이전트 ${agents.length}명 — 모두 같이 넓어져요:`,
     ...shown.map((a) => `  - ${line(a.name, 60)} · 프로젝트 ${projectName(a.projectId)} · 자동 집기 ${onOff(a.autoPickup)} · 자동 시작 ${onOff(a.autoStart)}`),
-    ...(rest > 0 ? [`  - 외 ${rest}명 — 전부 ${agents.length}명이 이 두뇌를 씁니다(목록은 조직 화면에서)`] : []),
-    "- 넓히면 이 프로필의 '읽기 전용 확인' 표시가 사라집니다.",
+    ...(rest > 0 ? [`  - 외 ${rest}명 — 전부 ${agents.length}명이 이 두뇌를 써요(목록은 조직 화면에서)`] : []),
+    "- 넓히면 이 프로필의 '읽기 전용 확인' 표시가 사라져요.",
     "",
     "## 근거 run",
     `- run ${r.id} · 에이전트 ${runAgent} · 일감 ${workTitle} · 끝난 시각 ${r.endedAt ?? "?"}`,
     `- 거부된 도구(Orbit 이 센 구조 신호): ${denials.map((d) => `${d.tool} ${d.count}번`).join(", ")}`,
     "",
     "## 바뀌지 않는 것",
-    "- 셸 명령(allowBash)·허용 명령(allowCommands)·모델·로그인 방식·실행 장소는 그대로입니다.",
-    "- 커밋과 검사는 Orbit 만 합니다. 격리·무인 실행 조건·예산·ESTOP 은 따로 봅니다.",
+    "- 셸 명령(allowBash)·허용 명령(allowCommands)·모델·로그인 방식·실행 장소는 그대로예요.",
+    "- 커밋과 검사는 Orbit 만 해요. 격리·무인 실행 조건·예산·ESTOP 은 따로 봐요.",
     "",
-    "적용할 때 프로필·에이전트 목록·근거 run·답한 사람(전체 owner)이 이 요청을 낸 때와 같은지 다시 확인합니다. 하나라도 다르면 적용하지 않습니다.",
+    "적용할 때 프로필·에이전트 목록·근거 run·답한 사람(전체 owner)이 이 요청을 낸 때와 같은지 다시 확인해요. 하나라도 다르면 적용하지 않아요.",
   ].join("\n");
 }
 
@@ -170,16 +170,16 @@ export function proposeBrainPermission(app: App, runId: string): Approval | stri
   });
 }
 
-/**
- * 근거 run id → 그 run 을 근거로 한 열린(open·answered) 권한 넓히기 요청 id(ORB-207, 일감 화면 표시용).
- * 닫힌(적용·거절·만료·대체) 요청은 넣지 않는다. 읽기만 한다.
- */
-export function openPermissionRequestsByRun(app: App): Map<string, string> {
+/** 일감 표시용 사실만 준다. 닫힌 요청도 그 근거 실행에만 붙인다. */
+export type PermissionRequestState = { id: string; status: string; answer: string | null; appliedAt: string | null; effectLive: boolean };
+export function permissionRequestsByRun(app: App): Map<string, PermissionRequestState> {
   ensureApprovals(app);
-  const out = new Map<string, string>();
-  for (const x of all<{ id: string; payload: string }>(app.db, "SELECT id, payload FROM approvals WHERE kind = ? AND status IN ('open', 'answered') ORDER BY created_at DESC", BRAIN_PERMISSION_KIND)) {
+  const out = new Map<string, PermissionRequestState>();
+  for (const x of all<{ id: string; payload: string }>(app.db, "SELECT id, payload FROM approvals WHERE kind = ? ORDER BY created_at DESC, version DESC", BRAIN_PERMISSION_KIND)) {
     const ev = jsonCol<Record<string, unknown>>(x.payload, {}).evidenceRunId;
-    if (typeof ev === "string" && !out.has(ev)) out.set(ev, x.id);
+    if (typeof ev !== "string" || out.has(ev)) continue;
+    const a = getApproval(app, x.id);
+    out.set(ev, { id: a.id, status: a.status, answer: a.answer, appliedAt: a.appliedAt, effectLive: a.status === "applied" && a.answer === "approve" && a.appliedAt !== null && approvalEffectLive(app, a) });
   }
   return out;
 }

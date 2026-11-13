@@ -84,10 +84,9 @@ test("ORB-206-ui 마지막 줄이 BUDGET_UNSET 막힘 — 스크롤 목록 밖 �
   assert.equal(textOf(links[0]), "지금 정하기");
   assert.equal(inside.has(links[0]!), false, "링크가 말풍선(목록) 안에 있다");
   assert.equal(links[0]!.props["data-testid"], "clarify-budget-link");
-  // 말풍선은 기록으로 남는다(글만).
+  // 마지막 막힘은 띠 하나에만 보인다. 지난 줄 기록은 다음 시험에서 확인한다.
   const bubble = tree.filter((n) => n.type === "Prose" && n.props.text === UNSET_TEXT);
-  assert.equal(bubble.length, 1);
-  assert.equal(inside.has(bubble[0]!), true);
+  assert.equal(bubble.length, 0, "마지막 막힘을 말풍선으로도 그렸다");
 });
 
 test("ORB-206-ui 마지막 줄이 다른 코드·code 없는 막힘 — 띠는 있고 '지금 정하기'는 없다", () => {
@@ -105,4 +104,5 @@ test("ORB-206-ui 막힘 줄이 마지막이 아니면(다시 보내 이어짐) �
   const tree = renderChat(sessionWith([{ role: "assistant", text: UNSET_TEXT, held: true, code: "BUDGET_UNSET" }, { role: "human", text: "다시" }, { role: "assistant", text: "무엇을 맡길까요?" }]));
   assert.equal(tree.filter((n) => n.type === "Notice").length, 0, "지난 막힘에 띠가 남았다");
   assert.equal(budgetLinks(tree).length, 0, "지난 막힘 줄에 링크가 남았다");
+  assert.equal(tree.filter((n) => n.type === "Prose" && n.props.text === UNSET_TEXT).length, 1, "지난 막힘 기록을 지웠다");
 });

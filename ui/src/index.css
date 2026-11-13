@@ -540,6 +540,24 @@
   scrollbar-color: color-mix(in oklab, var(--muted-foreground), transparent 70%) transparent;
 }
 
+/* 홈의 장식·쉬는 표정은 정지한다. 실제 진행 표시는 남긴다. */
+html[data-page="home"] .orbit-track,
+html[data-page="home"] .orbit-upright,
+html[data-page="home"] .orbit-core,
+html[data-page="home"] .twinkle,
+html[data-page="home"] .live-ping,
+html[data-page="home"] .mascot[data-mood="idle"] *,
+html[data-page="home"] .mascot[data-mood="sleeping"] *,
+html[data-page="home"] .mascot[data-mood="retired"] * {
+  animation: none !important;
+}
+
+html[data-page-hidden="true"] *,
+html[data-page-hidden="true"] *::before,
+html[data-page-hidden="true"] *::after {
+  animation-play-state: paused !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

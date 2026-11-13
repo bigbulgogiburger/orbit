@@ -14,6 +14,7 @@ import { DirectoryProvider } from "@/hooks/use-directory";
 import { useRoute, type RouteMatch } from "@/hooks/use-route";
 import { repoRangeOf } from "@/lib/decision";
 import { runFocusOf } from "@/lib/route";
+import { restoreAgentChat } from "@/lib/store";
 import { HomePage } from "@/pages/home";
 import { ApprovalPage, ApprovalsPage } from "@/pages/approvals";
 import { ProjectPage, ProjectsPage } from "@/pages/projects";
@@ -127,6 +128,28 @@ function pageOf(r: RouteMatch): ReactNode {
 export function App() {
   const route = useRoute();
   const title = titleOf(route);
+  useEffect(() => {
+    let active = true;
+    // 주소 값이 아니라 실제 hashchange를 기다린다. Dialog 닫힘 청취기 뒤에 연다.
+    const changed = () => { void Promise.resolve().then(() => { if (active) restoreAgentChat(location.hash); }); };
+    window.addEventListener("hashchange", changed);
+    return () => {
+      active = false;
+      window.removeEventListener("hashchange", changed);
+    };
+  }, []);
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.page = route.name;
+    const visibility = () => { root.dataset.pageHidden = String(document.hidden); };
+    visibility();
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      document.removeEventListener("visibilitychange", visibility);
+      delete root.dataset.page;
+      delete root.dataset.pageHidden;
+    };
+  }, [route.name]);
   useEffect(() => {
     document.title = title ? `${title} · Orbit` : "Orbit";
   }, [title]);

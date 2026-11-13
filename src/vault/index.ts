@@ -16,7 +16,7 @@ export type Vault = {
   delete(ref: string): Promise<void>;
 };
 export const VAULT_MAX_BYTES = 64 * 1024;
-const unavailable = (): OrbitError => new OrbitError("UNAVAILABLE", "OS 비밀 금고를 쓸 수 없다 — 환경변수 이름 방식(GitHub 은 gh 로그인)을 사용하세요");
+const unavailable = (missing = false): OrbitError => new OrbitError("UNAVAILABLE", missing ? "OS 비밀 금고 도구를 찾지 못했어요 — 도구를 설치하거나 환경변수 이름 방식(GitHub 은 gh 로그인)을 써 주세요" : "OS 비밀 금고의 응답이 늦거나 잠겨 있어 지금 작업을 마치지 못했어요. 잠시 뒤 다시 시도해 주세요");
 export function validateRef(ref: string): void {
   if (typeof ref !== "string" || ref.length > 160 || !/^[a-z0-9_-]+(?:\/[a-z0-9_-]+)*$/.test(ref))
     throw new OrbitError("BAD_INPUT", "금고 ref 는 160자 이하 소문자·숫자·/_- 이름이어야 한다");
@@ -135,7 +135,7 @@ export function createVault(o: { home: string; env?: NodeJS.ProcessEnv; platform
   let ready = false;
   const holding = () => failedAt !== null && now() - failedAt < VAULT_FAIL_HOLD_MS;
   const invokeNow = async (op: string, ref = "", value?: string): Promise<{ code: number; stdout: string; stderr: string }> => {
-    if (file === null) throw unavailable();
+    if (file === null) throw unavailable(true);
     if (backend === "dpapi") {
       const root = join(resolve(o.home), "vault-tmp");
       await mkdir(root, { recursive: true, mode: 0o700 });
@@ -174,7 +174,7 @@ export function createVault(o: { home: string; env?: NodeJS.ProcessEnv; platform
     return next;
   };
   const status = async (): Promise<VaultStatus> => {
-    if (file === null) return { ok: false, reason: unavailable().message };
+    if (file === null) return { ok: false, reason: unavailable(true).message };
     if (failedAt !== null) {
       if (holding()) return { ok: false, reason: unavailable().message };
       failedAt = null;
@@ -191,7 +191,8 @@ export function createVault(o: { home: string; env?: NodeJS.ProcessEnv; platform
   const action = async (op: string, ref: string, value?: string): Promise<string | null> => {
     validateRef(ref);
     if (value !== undefined) validateValue(value);
-    if (!(await status()).ok) throw unavailable();
+    const current = await status();
+    if (!current.ok) throw new OrbitError("UNAVAILABLE", current.reason);
     try {
       const r = await invoke(op, ref, value);
       const missing = backend === "dpapi" ? r.code === 3 : backend === "keychain" ? r.code === 44 : r.code === 1 && r.stderr.trim() === "";
