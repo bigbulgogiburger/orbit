@@ -13,6 +13,9 @@ const PARENT: NodeJS.ProcessEnv = {
   SSH_AUTH_SOCK: "/tmp/agent.1",
   EDITOR: "vim",
   NODE_OPTIONS: "--require ./evil.js",
+  USER: "alice",
+  LOGNAME: "alice",
+  USER_TOKEN: "usertoken12345678",
 };
 
 test("자식 환경은 허용 목록만 받는다(대소문자 무시)", () => {
@@ -28,6 +31,16 @@ test("자식 환경은 허용 목록만 받는다(대소문자 무시)", () => {
 test("reject: 비밀 이름 환경변수는 자식에게 가지 않는다", () => {
   const e = childEnv(PARENT);
   for (const k of ["GITHUB_TOKEN", "GH_TOKEN", "MY_API_KEY", "AWS_SECRET_ACCESS_KEY"]) assert.equal(k in e, false, k);
+});
+
+test("ORB-216: 자식 환경에 USER(사용자 이름)가 간다 — 맥 키체인 로그인 찾기용", () => {
+  assert.equal(ENV_ALLOW.includes("USER"), true);
+  assert.equal(childEnv(PARENT).USER, "alice");
+});
+
+test("reject: ORB-216 — USER 를 넘겨도 비밀 모양 이름·LOGNAME 은 안 간다", () => {
+  const e = childEnv(PARENT);
+  for (const k of ["GITHUB_TOKEN", "GH_TOKEN", "MY_API_KEY", "AWS_SECRET_ACCESS_KEY", "USER_TOKEN", "LOGNAME"]) assert.equal(k in e, false, k);
 });
 
 test("reject: 허용 목록에 있어도 비밀 이름 모양이면 뺀다", () => {
