@@ -1,7 +1,8 @@
 // 홈 — 인사·오늘 요약·궤도 그림, 그 아래 담당 에이전트들이 올리는 소식 피드.
 // 피드 맨 위는 "나를 기다리는 것"(결정·적용 대기·빈틈·막힘·경보 — /api/attention), 그 아래는 알림·실행 소식이 시간순.
 // 결정 자체는 카드를 끝까지 본 화면에서만 한다(본 화면 해시) — 피드 카드는 그 화면으로 데려간다.
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
+import { useQueryState } from "@/hooks/use-route";
 import { ArrowRight, Bell, CheckCheck, CircleAlert, FolderGit2, Gavel, Sparkles, TriangleAlert, Zap } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -217,7 +218,8 @@ function SummaryPill({ icon: I, n, label, tone, active, onClick }: { icon: typeo
   );
 }
 
-type Filter = "all" | "decide" | "alert" | "run" | "notice";
+const FILTERS = ["all", "decide", "alert", "run", "notice"] as const;
+type Filter = (typeof FILTERS)[number];
 
 export function HomePage() {
   const dir = useDir();
@@ -226,7 +228,10 @@ export function HomePage() {
   const notes = useApi<{ notifications: Notification[] }>("/api/notifications?limit=30");
   const channels = useApi<{ channels: { enabled: boolean; today: { nonUrgentSent: number; cap: number } }[] }>("/api/channels");
   const liveChannels = channels.data?.channels.filter((c) => c.enabled) ?? [];
-  const [filter, setFilter] = useState<Filter>("all");
+  // 고른 탭은 주소(?feed=)에 남긴다 — 「열어 보기」 뒤 뒤로가기로 돌아와도 같은 탭(ORB-262).
+  const [feedRaw, setFeed] = useQueryState("feed", "all");
+  const filter: Filter = (FILTERS as readonly string[]).includes(feedRaw) ? (feedRaw as Filter) : "all";
+  const setFilter = (f: Filter) => setFeed(f);
   const att = dir.attention;
   const feed = useMemo(() => buildFeed(dir, notes.data?.notifications ?? []), [dir, notes.data]);
   const shown = filter === "all" ? feed : feed.filter((f) => f.filter === filter);

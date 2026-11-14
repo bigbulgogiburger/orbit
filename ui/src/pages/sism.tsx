@@ -14,7 +14,7 @@ import { Mascot } from "@/components/mascot";
 import { SpecForm, type FormValues } from "@/components/spec-form";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
-import { go } from "@/hooks/use-route";
+import { go, useQueryState } from "@/hooks/use-route";
 import { api, enc, get, post } from "@/lib/api";
 import { PRIORITY, WORK, WORK_KIND, type ToneName } from "@/lib/labels";
 import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
@@ -593,8 +593,9 @@ function TimeTab() {
   const dir = useDir();
   const defaultProject = useRef("");
   defaultProject.current = keepDefaultProject(defaultProject.current, dir.projects.map((p) => p.id));
-  const [projectId, setProjectId] = useState("");
-  const [month, setMonth] = useState(thisMonth);
+  // 고른 프로젝트·달은 주소에 남긴다 — 다른 탭에 갔다가 뒤로가기로 돌아와도 그대로(ORB-262).
+  const [projectId, setProjectId] = useQueryState("project", "");
+  const [month, setMonth] = useQueryState("month", thisMonth());
   const [fixing, setFixing] = useState<TimeEntry | null>(null);
   const validMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
   const path = validMonth ? `/api/time-entries?month=${enc(month)}${projectId ? `&projectId=${enc(projectId)}` : ""}` : null;

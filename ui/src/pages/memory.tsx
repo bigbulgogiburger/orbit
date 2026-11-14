@@ -12,6 +12,7 @@ import { ActionButton, EmptyState, ErrorState, IdChip, NeedButtons, Notice, Page
 import { NEED_PROJECT } from "@/lib/empty";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
+import { useQueryState } from "@/hooks/use-route";
 import { api, enc, post } from "@/lib/api";
 import type { ToneName } from "@/lib/labels";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
@@ -81,9 +82,12 @@ function ResultRow({ m }: { m: Memory }) {
 }
 
 function SearchPanel({ projectId }: { projectId: string }) {
-  const [draft, setDraft] = useState("");
-  const [q, setQ] = useState("");
-  const [kind, setKind] = useState<MemoryKind | "">("");
+  // 검색어·종류는 주소에 남긴다 — 결과의 「일감 보기」 뒤 뒤로가기로 돌아와도 같은 결과(ORB-262).
+  const [q, setQ] = useQueryState("q", "");
+  const [draft, setDraft] = useState(q);
+  const [kindRaw, setKindRaw] = useQueryState("kind", "");
+  const kind: MemoryKind | "" = (KIND_ORDER as readonly string[]).includes(kindRaw) ? (kindRaw as MemoryKind) : "";
+  const setKind = (k: MemoryKind | "") => setKindRaw(k);
   const res = useApi<SearchResult>(`/api/memory?projectId=${enc(projectId)}&q=${enc(q)}${kind === "" ? "" : `&kind=${enc(kind)}`}`);
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -295,7 +299,9 @@ export function MemoryPage({ presetProject }: { presetProject: string }) {
   const dir = useDir();
   const session = useStore(sessionStore);
   const readOnly = session?.person.role === "viewer";
-  const [picked, setPicked] = useState(presetProject);
+  // 고른 프로젝트는 주소(?project=)에 남긴다 — 뒤로가기로 돌아와도 같은 서랍(ORB-262).
+  const [pickedRaw, setPicked] = useQueryState("project", "");
+  const picked = pickedRaw || presetProject;
   const projects = dir.projects;
   const defaultProject = useRef("");
   defaultProject.current = keepDefaultProject(defaultProject.current, projects.map((p) => p.id));
