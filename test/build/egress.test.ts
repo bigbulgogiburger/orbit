@@ -174,11 +174,20 @@ const SPEC_HOSTS: Readonly<Record<string, string>> = {
   "hawser.github.com": "git-lfs 옛 판(hawser) 포인터 규격 줄 글자(식별자) — 접속하지 않는다",
 };
 const SPEC_HOST_FILE = "merge/push.ts";
+/**
+ * 트래커 일감의 웹 링크 호스트(ORB-236) — 만든 이슈의 주소를 보이고 gh 가 찍은 주소를 알아보려고 적는다. 접속하지 않는다(사람이 눌러 연다).
+ * 그 한 파일(WEB_LINK_FILE)에서만 빼 주고, 그 파일은 네트워크·자식 프로세스를 쓰지 않아야 한다.
+ */
+const WEB_LINK_HOSTS: Readonly<Record<string, string>> = {
+  "github.com": "GitHub 이슈 웹 주소(만든 이슈 링크·gh 출력 모양) — 접속하지 않는다",
+};
+const WEB_LINK_FILE = "tracker/web-links.ts";
 /** 파일 하나의 모르는 주소 호스트(순수 함수) — 문서 링크·규격 식별자는 각자 정해 둔 한 파일에서만 뺀다. */
 const hostViolations = (file: string, text: string): string[] =>
   unknownHosts(text)
     .filter((h) => !(file === DOC_LINK_FILE && Object.hasOwn(DOC_LINK_HOSTS, h)))
     .filter((h) => !(file === SPEC_HOST_FILE && Object.hasOwn(SPEC_HOSTS, h)))
+    .filter((h) => !(file === WEB_LINK_FILE && Object.hasOwn(WEB_LINK_HOSTS, h)))
     .map((h) => `${file}: ${h}`);
 /** 모든 fetch 호출이 `http://127.0.0.1:` 로 시작하는 주소 글자인가 — 평범한 문자열·변수로 부르면 아니다. */
 const loopbackOnly = (text: string): boolean => {
@@ -330,6 +339,18 @@ test("문서 링크 호스트(DOC_LINK_HOSTS)는 관측 CLI 안내 한 곳에만
   const elsewhere = files(SRC).filter((f) => rel(f) !== DOC_LINK_FILE)
     .flatMap((f) => { const t = readFileSync(f, "utf8").toLowerCase(); return Object.keys(DOC_LINK_HOSTS).filter((h) => t.includes(h)).map((h) => `${rel(f)}: ${h}`); });
   assert.deepEqual(elsewhere, []);
+});
+
+test("트래커 웹 링크 호스트(WEB_LINK_HOSTS)는 web-links 한 곳에만 있고, 그 파일은 네트워크·자식 프로세스를 쓰지 않는다(ORB-236)", () => {
+  const links = readFileSync(join(SRC, ...WEB_LINK_FILE.split("/")), "utf8");
+  assert.deepEqual([...new Set(urlHosts(links))].sort(), Object.keys(WEB_LINK_HOSTS).sort(), "링크 파일의 호스트가 표와 다르다");
+  assert.equal(usesNetwork(links), false, "링크 파일이 네트워크를 쓴다");
+  assert.equal(Object.hasOwn(ALLOWED, WEB_LINK_FILE), false, "링크 파일이 네트워크 파일 표에 있다");
+  assert.equal(/["'](?:node:)?child_process["']/.test(links), false, "링크 파일이 child_process 를 쓴다");
+  assert.equal(/^\s*import\b/m.test(links), false, "링크 파일이 다른 모듈을 불러온다(글자만 두는 파일)");
+  for (const h of Object.keys(WEB_LINK_HOSTS)) assert.equal(Object.hasOwn(KNOWN_HOSTS, h), false, `${h} 는 바깥 길 표가 아니라 링크 표에만`);
+  assert.deepEqual(hostViolations("tracker/github.ts", "const u = `https://github.com/${r}`;"), ["tracker/github.ts: github.com"], "링크 파일 밖에서는 모르는 호스트다");
+  assert.deepEqual(hostViolations(WEB_LINK_FILE, 'export const T = "https://telemetry.example.test";'), [`${WEB_LINK_FILE}: telemetry.example.test`], "링크 파일이라도 표 밖 주소는 잡는다");
 });
 
 test("reject: 문서 링크 호스트를 다른 파일에 적거나 안내 파일이 fetch 하면 잡는다(ORB-144)", () => {

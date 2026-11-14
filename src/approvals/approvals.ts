@@ -374,6 +374,11 @@ function mayManage(app: App, kind: ApprovalKind | undefined, personId: string, p
   return projectId === null ? getPerson(app, personId).role === "owner" : canManageProject(app, personId, projectId);
 }
 
+/** 이 종류의 카드에 누가 답하나 — 화면이 "답할 수 있는 사람"을 카드에 보이는 데 쓴다(ORB-244). 모르는 종류는 approve(결정 권한). */
+export function answerByOf(kind: string): "approve" | "manage" {
+  return KINDS.get(kind)?.answerBy === "manage" ? "manage" : "approve";
+}
+
 /** 이 사람이 이 카드에 답할 수 있는가 — 화면 단추를 살릴지 정하는 값일 뿐이고, 권한은 receiveApproval 이 다시 본다. 선택지가 모두 막혀 있으면 거짓. */
 export function canAnswerApproval(app: App, personId: string, a: Approval): boolean {
   if (getPerson(app, personId).role === "viewer") return false;

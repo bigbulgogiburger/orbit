@@ -9,6 +9,7 @@ import { assertSafeArgs, killTree } from "../brains/stream.ts";
 import { workSignal } from "../core/drain.ts";
 import { childEnv } from "../runner/secrets.ts";
 import type { ExtIssue, FetchOutcome } from "./types.ts";
+import { githubIssueUrl, githubIssueUrlPattern } from "./web-links.ts";
 
 /** owner/name — GitHub 이름 규칙 안(사용자·조직 39자, 저장소 100자). 셸·경로 메타문자가 끼어들 수 없다. */
 export const GITHUB_REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
@@ -209,4 +210,16 @@ export async function commentIssue(parent: NodeJS.ProcessEnv, repo: string, n: n
   if (gh === null) return { ok: false, unavailable: true, message: "gh(GitHub CLI)가 이 PC 에 없다" };
   const r = await runGh(gh, ["issue", "comment", String(n), "--repo", repo, "--body-file", "-"], ghEnv(parent), { stdin: body });
   return r.code === 0 ? { ok: true } : { ok: false, unavailable: !r.started, message: whyFailed(r) };
+}
+
+/** gh 로그인 방식으로 새 이슈 하나(ORB-236) — gh issue create 가 찍는 이슈 주소에서 번호를 읽는다. 본문은 stdin 으로(인자·로그에 남지 않게). */
+export async function createIssueGh(parent: NodeJS.ProcessEnv, repo: string, title: string, body: string): Promise<import("./types.ts").WriteOutcome> {
+  if (!isRepo(repo)) return { ok: false, sent: false, message: "GitHub 저장소 모양을 확인하세요" };
+  const gh = findGh(parent);
+  if (gh === null) return { ok: false, sent: false, message: "gh(GitHub CLI)가 이 PC 에 없다" };
+  const r = await runGh(gh, ["issue", "create", "--repo", repo, "--title", title, "--body-file", "-"], ghEnv(parent), { stdin: body });
+  if (r.code !== 0) return { ok: false, sent: r.started, message: whyFailed(r) };
+  const m = githubIssueUrlPattern(repo).exec(r.stdout.trim().split(/\r?\n/).pop() ?? "");
+  if (m === null) return { ok: false, sent: true, message: "gh 가 만든 이슈 주소를 읽지 못했다 — GitHub 에서 확인하세요" };
+  return { ok: true, number: Number(m[1]), key: `#${m[1]}`, url: githubIssueUrl(repo, m[1]!) };
 }

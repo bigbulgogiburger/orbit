@@ -7,7 +7,7 @@ import { applyApproval, getApproval } from "../approvals/approvals.ts";
 import { endRun, startRun } from "../org/runs.ts";
 import { approve, admission, cardStale, finalGit, gitSnapshot, intentOf, issueCard } from "./card.ts";
 import { credentials, secretRef, serialTarget } from "./credentials.ts";
-import { assertTransportIdentity, deployment, ensureDeploy, targetUsed, fail, getTarget, jobIdentity, owner, pinnedTransportIdentity, record, saveTarget, targetHash } from "./store.ts";
+import { assertTransportIdentity, deployment, dropDefault, ensureDeploy, targetUsed, fail, getTarget, jobIdentity, owner, pinnedTransportIdentity, record, saveTarget, targetHash } from "./store.ts";
 import { Jenkins } from "./jenkins.ts";
 import type { Target, DeploymentTransport, Deployment, DeploymentConnection, JobCheck } from "./types.ts";
 function safeReason(e: unknown): string {
@@ -178,6 +178,7 @@ export function deleteTarget(app: App, id: string, version: number, personId: st
     tx(app.db, () => {
       const cur = getTarget(app, id);
       if (!cur.deleting || cur.version !== marked.version || targetUsed(app, id)) fail("SETTINGS_CHANGED");
+      dropDefault(app, cur, "person:" + personId, "deleted");
       run(app.db, "DELETE FROM deploy_targets WHERE id=?", id);
       audit(app, "person:" + personId, "deploy.target.delete", id, { name: cur.name, projectId: cur.projectId });
       app.bus.emit("deploy", { id, projectId: cur.projectId });

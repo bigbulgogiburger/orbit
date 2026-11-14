@@ -2,7 +2,7 @@
 // React 가 폼 입력 상태를 따로 들고 있으므로, 다시 읽어도 쓰던 글은 지워지지 않는다.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, get } from "@/lib/api";
-import { changeStore, useStore } from "@/lib/store";
+import { changeStore, sessionChangeStore, useStore } from "@/lib/store";
 
 /** refreshing: 보던 데이터를 둔 채 다시 읽는 중(ORB-208) — 처음 읽기(loading)와 따로. */
 export type ApiState<T> = { data: T | undefined; error: ApiError | Error | null; loading: boolean; refreshing: boolean; reload: () => void };
@@ -35,8 +35,10 @@ export function useApi<T>(path: string | null): ApiState<T> {
       setInflight({ path, started: scope.started, settled: scope.settled });
     };
     // 뒤 요청이 대기 중이어도 지금까지 적용한 응답보다 새로우면 바로 보여 준다.
+    // 다른 탭에서 로그인이 바뀐 옛 탭(띠가 뜬 동안)은 새 결과를 넣지 않고 마지막에 본 값을 그대로 둔다(묶음 1) —
+    // 그 읽기는 새 쿠키(다른 사람)로 나가서, 권한 값이 바뀌어 열린 폼이 사라지면 적던 값을 잃는다. 바꾸는 요청은 api.ts 가 막는다.
     const apply = () => {
-      if (requests.current !== scope || started <= scope.applied) return false;
+      if (requests.current !== scope || started <= scope.applied || sessionChangeStore.get() !== null) return false;
       scope.applied = started;
       return true;
     };

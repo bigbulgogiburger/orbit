@@ -23,7 +23,7 @@ test("ORB-222 대상마다 '끄기'(전체 owner·잠금이면 못 누름), 꺼�
   const block = src.slice(src.indexOf("q.data!.canConfigure&&<>"), src.indexOf("꺼진 대상 {"));
   assert.match(block, /archived:true/);
   // 배포 카드 받기는 켜지고 확인된 대상만.
-  assert.match(src, /const usable=targets\.filter\(t=>t\.enabled&&!t\.archived\)/);
+  assert.match(src, /const usable=targets\.filter\(t=>t\.enabled&&!t\.archived&&!t\.deleting\);/);
 });
 
 test("ORB-221 배포 대상 추가 창에만 Jenkins 준비 안내 — 필요한 것·토큰·Freestyle·Pipeline 예시(복사)·첫 빌드 함정", () => {

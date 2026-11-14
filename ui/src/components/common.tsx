@@ -21,7 +21,8 @@ import { MOOD_TEXT, useDir } from "@/hooks/use-directory";
 import { absTime, ago } from "@/lib/format";
 import { STATE, TONE_CLASS, WORK, type StateMeta, type ToneName } from "@/lib/labels";
 import { WorkIcon } from "@/components/status-icon";
-import { toast, type Tone as ToastTone } from "@/lib/store";
+import { SESSION_CHANGED_REASON } from "@/lib/session-change";
+import { sessionChangeStore, toast, useStore, type Tone as ToastTone } from "@/lib/store";
 
 /** 긴 id — 고정폭 칩, 말줄임, 마우스를 올리면 전체, 누르면 복사. */
 export function IdChip({ id, className, max = "9rem" }: { id: string | null | undefined; className?: string; max?: string }) {
@@ -336,6 +337,9 @@ export function ActionButton<T, F = undefined>({
   danger?: boolean;
 }) {
   installActionInput();
+  // 다른 탭에서 로그인이 바뀐 옛 탭(ORB-245)이면 어떤 실행 단추도 — 이미 열린 확인창의 실행까지 — 끈다(화면 fail-closed, api 도 막는다).
+  const sessionChanged = useStore(sessionChangeStore) !== null;
+  const off = disabled === true || sessionChanged;
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [frozen, setFrozen] = useState<{ v: F } | null>(null);
@@ -372,13 +376,13 @@ export function ActionButton<T, F = undefined>({
         type="button"
         variant={variant}
         size={size}
-        disabled={disabled}
+        disabled={off}
         aria-disabled={busy || undefined}
-        title={title}
+        title={sessionChanged ? SESSION_CHANGED_REASON : title}
         className={cn("aria-disabled:pointer-events-none aria-disabled:opacity-50", className)}
         aria-busy={busy || undefined}
         onClick={(e) => {
-          if (busy || disabled) return;
+          if (busy || off) return;
           returnFocus.current = actionFocusReturn(e.currentTarget, ++actionSequence, inputSeq);
           if (!confirm) return void run(take());
           setFrozen({ v: take() });
@@ -413,9 +417,9 @@ export function ActionButton<T, F = undefined>({
               <AlertDialogCancel>{stale ? "닫기" : "취소"}</AlertDialogCancel>
               <AlertDialogAction
                 variant={danger ? "destructive" : "default"}
-                disabled={stale || frozen === null}
+                disabled={stale || frozen === null || off}
                 onClick={(e) => {
-                  if (stale || frozen === null) {
+                  if (stale || frozen === null || off) {
                     e.preventDefault();
                     return;
                   }
@@ -498,6 +502,12 @@ export function KV({ rows, className }: { rows: ([ReactNode, ReactNode] | null |
 /** 사람이 쓴 긴 글(줄바꿈 유지, HTML 아님). */
 export function Prose({ text, className }: { text: string; className?: string }) {
   return <div className={cn("text-sm leading-relaxed whitespace-pre-wrap break-words", className)}>{text}</div>;
+}
+
+/** 꺼진 단추 옆에 눈에 보이는 이유 한 줄(ORB-244) — title(마우스 올림)만으로 두지 않는다. 이유가 없으면 아무것도 그리지 않는다. */
+export function Why({ why, className }: { why: string | null | undefined; className?: string }) {
+  if (!why) return null;
+  return <p className={cn("text-xs text-pretty text-muted-foreground", className)}>{why}</p>;
 }
 
 export function Notice({ tone = "info", children, icon }: { tone?: ToneName; children: ReactNode; icon?: ReactNode }) {

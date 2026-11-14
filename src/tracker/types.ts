@@ -7,3 +7,6 @@ export type ExtIssue = { number: number; key?: string; assignee?: string | null;
 export type FetchOutcome =
   | { ok: true; issues: ExtIssue[]; cursor: string | null; truncated: boolean; skipped: number; note?: string }
   | { ok: false; status: "unavailable" | "failed"; code: string; message: string };
+
+/** 바깥 트래커에 이슈 하나 만들기(ORB-236). sent=false 면 분명히 안 만들어졌고, true 면 만들어졌는지 모른다(다시 보내면 중복이 날 수 있음). 글은 비밀 값을 담지 않는다. */
+export type WriteOutcome = { ok: true; number: number; key: string; url: string | null } | { ok: false; sent: boolean; message: string };

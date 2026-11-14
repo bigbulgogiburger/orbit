@@ -133,6 +133,8 @@ export type Approval = {
   canApply?: boolean;
   /** 이 사람에게 막힌 선택지 → 이유. 서버가 낸 값이고 권한은 서버가 다시 본다. */
   blockedAnswers?: Record<string, string>;
+  /** 이 종류에 누가 답하나(ORB-244) — manage: 프로젝트 owner·전체 owner(프로젝트 없으면 전체 owner), approve: 결정 권한. */
+  answerBy?: "approve" | "manage";
   expiresAt: string | null;
   expiredReason: string | null;
   createdBy: string;

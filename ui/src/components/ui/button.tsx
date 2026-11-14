@@ -2,6 +2,8 @@ import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 import { Slot } from "radix-ui"
+import { SESSION_CHANGED_REASON } from "@/lib/session-change"
+import { sessionChangeStore, useStore } from "@/lib/store"
 
 const buttonVariants = cva(
   "group/button inline-flex shrink-0 items-center justify-center rounded-4xl border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -43,12 +45,20 @@ function Button({
   variant = "default",
   size = "default",
   asChild = false,
+  keepOnSessionChange = false,
   ...props
 }: React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean
+    /** 읽기만 하는 폼(찾기 등)의 제출 단추 — 다른 탭에서 로그인이 바뀌어도 끄지 않는다. */
+    keepOnSessionChange?: boolean
   }) {
   const Comp = asChild ? Slot.Root : "button"
+  // 다른 탭에서 로그인이 바뀐 옛 탭(ORB-245)이면 폼 제출 단추는 끄고 이유를 보인다(묶음 1 — 화면 fail-closed, 요청도 api 가 막는다).
+  const sessionChanged = useStore(sessionChangeStore) !== null
+  if (sessionChanged && props.type === "submit" && !keepOnSessionChange) {
+    props = { ...props, disabled: true, title: SESSION_CHANGED_REASON }
+  }
 
   return (
     <Comp

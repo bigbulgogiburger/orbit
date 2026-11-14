@@ -3,17 +3,17 @@
 import { useState } from "react";
 import { ArrowRight, Bot, ChevronDown, CircleCheck, FlaskConical, GitCommitHorizontal, Lightbulb, ScanEye, ShieldAlert, Sparkles } from "lucide-react";
 import { cn } from "cn";
-import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, toastTone } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why, toastTone } from "@/components/common";
 import { Mascot } from "@/components/mascot";
 import { MergeGatePanel } from "@/components/merge-gate";
 import { type Provenance, ProvenancePanel, externalConfirmText, externalOf } from "@/components/provenance";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { enc, post } from "@/lib/api";
-import { type RepoRange, aiReviewTitle, gitApplyToast, changedSince, chosenLabel, receiptToast, cardStatusOf, cardStatusText, gitAnswerBody, gitApplyBody, gitApplyTargetOf, gitApplyText, needIssue, optionsVisible, otherBadgeKey, rangeUrl, repoRangeOf, seenOf, versionBadgeKey, versionLine } from "@/lib/decision";
+import { type RepoRange, aiReviewTitle, decideWhy, gitApplyToast, changedSince, chosenLabel, receiptToast, cardStatusOf, cardStatusText, gitAnswerBody, gitApplyBody, gitApplyTargetOf, gitApplyText, needIssue, optionsVisible, otherBadgeKey, rangeUrl, repoRangeOf, seenOf, versionBadgeKey, versionLine } from "@/lib/decision";
 import { type MergeGate, mergedCardState } from "@/lib/merge-gate";
 import { short } from "@/lib/format";
-import { ANSWER, STATE, VIEW_ONLY_REASON } from "@/lib/labels";
+import { ANSWER, STATE } from "@/lib/labels";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { CardOption, CardState, ProjectDetail } from "@/lib/types";
 
@@ -58,7 +58,8 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
   const prov = useApi<Provenance>(rangeUrl(`${base}/provenance`, range));
   const err = proj.error ?? card.error;
   const session = useStore(sessionStore);
-  const viewer = session?.person.role === "viewer";
+  // 검사·AI 리뷰·카드 받기·답·적용은 이 프로젝트의 결정 권한(서버 asApprover)이 있는 사람만 — 꺼짐 + 이유 한 줄(ORB-244).
+  const why = decideWhy(session?.person ?? null, proj.data?.members);
   const refresh = () => {
     card.reload();
     proj.reload();
@@ -105,7 +106,8 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
             onAct={(trust: string | null) => post<{ outcome: string; status?: string; receiptId?: string; message?: string }>(`${base}/check`, { ...range, ...(trust === null ? {} : { trustExternal: trust }) })}
             ok={(r) => (r.outcome === "receipt" ? { text: `검사 끝 — ${STATE[r.status ?? ""]?.text ?? r.status} (영수증 ${r.receiptId})`, tone: toastTone(STATE[r.status ?? ""]?.tone) } : { text: `검사 못 함: ${r.message}`, tone: "warn" })}
             after={refresh}
-            title="확정한 tree 를 임시 worktree 에서 내 PC 권한으로 검사해요"
+            disabled={why !== null}
+            title={why ?? "확정한 tree 를 임시 worktree 에서 내 PC 권한으로 검사해요"}
             confirmTitle={external === null ? "검사를 실행할까요?" : "바깥 변경 코드를 이 PC 에서 돌릴까요?"}
             confirm={external === null ? "이 저장소의 검사 명령(정책)을 내 PC 권한으로 실행해요. 계속할까요?" : externalConfirmText(external, prov.data?.head)}
             confirmLabel={external === null ? "검사 실행" : "믿고 검사 실행"}
@@ -119,10 +121,12 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
             onAct={() => post<{ outcome: string; state?: string; message?: string }>(`${base}/review`, { ...range })}
             ok={(r) => (r.outcome === "review" ? { text: `AI 리뷰 끝 — ${STATE[r.state ?? ""]?.text ?? r.state}`, tone: toastTone(STATE[r.state ?? ""]?.tone) } : { text: `리뷰 못 함: ${r.message}`, tone: "warn" })}
             after={refresh}
-            title={aiReviewTitle(c.view?.ai.state)}
+            disabled={why !== null}
+            title={why ?? aiReviewTitle(c.view?.ai.state)}
           >
             <Sparkles /> AI 리뷰
           </ActionButton>
+          <Why why={why} className="basis-full sm:text-right" />
         </>
       }
     />
@@ -173,8 +177,8 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
     <ActionButton
       variant={o.answer === "approve" ? "default" : o.answer === "reject" ? "destructive" : "outline"}
       className="w-full rounded-full"
-      disabled={!canAnswer || viewer}
-      title={viewer ? VIEW_ONLY_REASON : undefined}
+      disabled={!canAnswer || why !== null}
+      title={why ?? undefined}
       freeze={seenNow}
       changed={(f) => changedSince(f, seenNow())}
       onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : post(`${base}/card/answer`, { ...gitAnswerBody(o.answer, f), ...range }))}
@@ -201,8 +205,8 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
               {needIssue(st) && (
                 <ActionButton
                   className="rounded-full px-5"
-                  disabled={viewer}
-                  title={viewer ? VIEW_ONLY_REASON : undefined}
+                  disabled={why !== null}
+                  title={why ?? undefined}
                   onAct={() => post<{ kind: string; version: number }>(`${base}/card/issue`, { renew: latest !== undefined, ...range })}
                   ok={(r) => `카드 v${r.version} ${r.kind === "same" ? "(같은 근거 — 그대로)" : "발급"}`}
                   after={refresh}
@@ -213,8 +217,8 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
               {applyTarget !== null && (
                 <ActionButton
                   className="rounded-full px-6"
-                  disabled={viewer}
-                  title={viewer ? VIEW_ONLY_REASON : undefined}
+                  disabled={why !== null}
+                  title={why ?? undefined}
                   freeze={() => gitApplyTargetOf(c.cardId, latest)}
                   changed={(f) => changedSince(f, gitApplyTargetOf(c.cardId, latest))}
                   onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : post<{ already: boolean }>(`${base}/card/apply`, { ...gitApplyBody(f), ...range }))}
@@ -228,6 +232,7 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
                   적용
                 </ActionButton>
               )}
+              <Why why={why} />
             </div>
           )}
 
@@ -349,7 +354,7 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
             </p>
           </div>
 
-          {viewer && optionsVisible(latest) && <p className="text-xs text-muted-foreground">{VIEW_ONLY_REASON}</p>}
+          {why !== null && optionsVisible(latest) && <Why why={why} />}
           {optionsVisible(latest) && (
             <div className="grid gap-3 sm:grid-cols-3">
               {v.options.map((o) => (
@@ -369,7 +374,7 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
 
       <ProvenancePanel p={prov.data} />
 
-      <MergeGatePanel base={base} gate={gate} setTarget={setTarget} />
+      <MergeGatePanel base={base} gate={gate} setTarget={setTarget} why={why} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Section title="카드 버전" bodyClassName="px-2 pb-2">

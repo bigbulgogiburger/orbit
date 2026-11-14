@@ -88,6 +88,7 @@ function harness() {
       if (name === "@/components/common") return common.exports;
       if (name === "@/hooks/use-mobile") return { useIsMobile: () => isMobile, useIsNarrow: () => true };
       if (name === "cn") return { cn: () => "" };
+      if (name === "@/lib/store") return { toast() {}, sessionChangeStore: {}, useStore: () => null }; // 세션 변경 띠 없음
       if (name === "class-variance-authority") return { cva: () => () => "" };
       return new Proxy({}, { get: (_, key) => String(key) });
     },

@@ -12,13 +12,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { SpecForm, type FieldSpec } from "@/components/spec-form";
-import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Tone, When, toastTone } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Tone, When, Why, toastTone } from "@/components/common";
 import { HostChanges } from "@/components/host-changes";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
+import { usePermit } from "@/hooks/use-permit";
 import { api, del, enc, post } from "@/lib/api";
 import type { ToneName } from "@/lib/labels";
 import { bumpChange, toast } from "@/lib/store";
+import { EXPORT_SWITCH_CONFIRM, EXPORT_SWITCH_HELP, exportLine, type WorkExport } from "@/lib/tracker-export";
 
 type SyncResult = {
   trackerId: string;
@@ -73,6 +75,8 @@ type Tracker = {
   version: number;
   /** GitLab 주소의 평문 http 상태(서버 판정) — allowed: 허용해서 암호화 없이 나감 · blocked: 허용 안 해 가져오지 않음. */
   plainHttp: "https" | "loopback" | "allowed" | "blocked" | null;
+  /** 새 일감을 이 트래커에도 만들기(ORB-236, 기본 꺼짐·전체 owner). */
+  exportNew: boolean;
 };
 
 export type WorkTrackerInfo = {
@@ -86,6 +90,7 @@ export type WorkTrackerInfo = {
   externalKey: string | null;
   externalAssignee: string | null;
   commentable: boolean;
+  exports: WorkExport[];
 };
 
 const KIND_TEXT: Record<string, string> = { github: "GitHub", gitlab: "GitLab", jira: "Jira" };
@@ -196,6 +201,56 @@ function SecretEditor({ t, field, onChange }: { t: Tracker; field: "token" | "em
   </div>;
 }
 
+/** 새 일감을 이 트래커에도 만들기(ORB-236) — 켜고 끄기는 전체 owner(서버가 403 으로 막는다). JQL 로만 붙인 Jira 는 어느 프로젝트에 만들지 몰라 못 켠다. */
+function ExportSwitch({ t, onChange }: { t: Tracker; onChange: () => void }) {
+  const jqlOnly = t.kind === "jira" && !t.config.projectKey;
+  // 켜고 끄기는 전체 owner 만(서버 403) — 화면도 같은 판단(ORB-244)으로 끄고 이유를 보인다.
+  const ownerWhy = usePermit().why("owner");
+  return (
+    <span className="inline-flex w-full flex-wrap items-center gap-1.5">
+      <Tone tone={t.exportNew ? "ok" : "muted"}>{t.exportNew ? "새 일감을 이 트래커에도 만들어요" : "새 일감은 Orbit 에만"}</Tone>
+      {t.exportNew ? (
+        <ActionButton size="xs" variant="ghost" className="rounded-full" disabled={ownerWhy !== null} title={ownerWhy ?? undefined} onAct={() => api("PATCH", `/api/trackers/${enc(t.id)}`, { version: t.version, exportNew: false })} ok="트래커에 만들기를 껐어요" after={onChange}>
+          끄기
+        </ActionButton>
+      ) : (
+        <ActionButton size="xs" variant="ghost" className="rounded-full" disabled={jqlOnly || ownerWhy !== null} title={ownerWhy ?? (jqlOnly ? "JQL 로 붙인 Jira 는 어느 프로젝트에 만들지 몰라요 — 프로젝트 키로 붙여 주세요" : undefined)}
+          onAct={() => api("PATCH", `/api/trackers/${enc(t.id)}`, { version: t.version, exportNew: true })} confirmTitle="새 일감을 트래커에도 만들까요?" confirm={EXPORT_SWITCH_CONFIRM} confirmLabel="켜기" ok="새 일감을 트래커에도 만들어요" after={onChange}>
+          켜기(전체 owner)
+        </ActionButton>
+      )}
+      <Why why={ownerWhy} className="w-full" />
+      <span className="w-full text-xs text-pretty text-muted-foreground">{EXPORT_SWITCH_HELP}</span>
+    </span>
+  );
+}
+
+/** Orbit 일감을 트래커에 만든 결과(ORB-236) — 만듦(키·링크)·못 만듦(이유)·모름·보내는 중. 기록이 없으면 그리지 않는다. */
+export function TrackerExports({ workId }: { workId: string }) {
+  const q = useApi<WorkTrackerInfo>(`/api/work/${enc(workId)}/tracker`);
+  const xs = q.data?.exports ?? [];
+  if (xs.length === 0) return null;
+  return (
+    <section className="surface space-y-2 px-5 py-4" aria-label="트래커에 만든 이슈">
+      {xs.map((e) => {
+        const line = exportLine(e);
+        return (
+          <div key={e.trackerId} className="flex min-w-0 flex-wrap items-center gap-2">
+            <KindBadge kind={e.kind} />
+            <Tone tone={line.tone}>{line.text}</Tone>
+            {e.status === "created" && isWebUrl(e.url) && (
+              <a href={e.url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                <ExternalLink className="size-3.5" aria-hidden="true" /> 트래커에서 보기
+              </a>
+            )}
+            <When iso={e.at} className="ml-auto text-xs" />
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
 function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: string; onChange: () => void }) {
   // 뗀 직후 하위 칸이 지워진 트래커를 다시 읽어 404 나지 않게, 지우기 전에 먼저 내린다.
   const [leaving, setLeaving] = useState(false);
@@ -257,6 +312,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
             )}
           </span>
         )}
+        <ExportSwitch t={t} onChange={onChange} />
         <span className="text-xs text-muted-foreground">{t.intervalMin}분마다(하트비트가 돌 때)</span>
         <IdChip id={t.id} />
         <span className="ml-auto flex flex-wrap gap-2">

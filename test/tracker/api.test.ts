@@ -177,3 +177,18 @@ test("reject: 평문 http 허용 — 토큰 없는 트래커는 프로젝트 own
   // 토큰을 함께 다는 붙이기도 전체 owner 만(토큰 이름 규칙과 같다).
   assert.equal((await w.ob.post("/api/trackers", { projectId: w.b.id, ...http, projectPath: "x/z", tokenEnv: "ORBIT_GITLAB_TOKEN", allowPlainHttp: true })).status, 403);
 });
+
+test("ORB-236 reject: '새 일감을 트래커에도 만들기'는 전체 owner 만 켜고 끈다 — 프로젝트 owner·승인자는 403, 다른 칸 고치기는 그대로", async () => {
+  const { b, o, ob } = await world();
+  const add = await o.post("/api/trackers", { projectId: b.id, kind: "github", repo: "o/b" });
+  assert.equal(add.status, 200, add.text);
+  const t = add.json as Tracker;
+  assert.equal(t.exportNew, false);
+  const denied = await ob.patch(`/api/trackers/${t.id}`, { version: t.version, exportNew: true });
+  assert.equal(denied.status, 403, "프로젝트 owner 가 바깥으로 글이 나가는 스위치를 켰다");
+  const interval = await ob.patch(`/api/trackers/${t.id}`, { version: t.version, intervalMin: 30 });
+  assert.equal(interval.status, 200, interval.text);
+  const on = await o.patch(`/api/trackers/${t.id}`, { version: (interval.json as Tracker).version, exportNew: true });
+  assert.equal(on.status, 200, on.text);
+  assert.equal((on.json as Tracker).exportNew, true);
+});

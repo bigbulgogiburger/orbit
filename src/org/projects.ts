@@ -285,3 +285,11 @@ export function canApprove(app: App, personId: string, projectId: string | null)
   const m = one<{ role: string }>(app.db, "SELECT role FROM project_members WHERE project_id = ? AND person_id = ?", projectId, personId);
   return m !== undefined && (m.role === "owner" || m.role === "approver");
 }
+
+/** 이 사람 자신의 프로젝트 구성원 역할(projectId → 역할) — 화면이 단추를 미리 끄는 데 쓴다(ORB-244, 표시용 · 서버 검사는 그대로). */
+export function myRolesOf(app: App, personId: string): Record<string, string> {
+  ensureOrg(app);
+  const out: Record<string, string> = {};
+  for (const r of all<{ project_id: string; role: string }>(app.db, "SELECT project_id, role FROM project_members WHERE person_id = ?", personId)) out[r.project_id] = r.role;
+  return out;
+}

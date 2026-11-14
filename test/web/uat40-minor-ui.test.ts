@@ -6,6 +6,7 @@ import test, { after } from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as brainsLib from "../../ui/src/lib/brains.ts";
+import { permissions, permitMock } from "../helpers/permit-mock.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
 import type { Agent } from "../../src/org/agents.ts";
 import { cleanup, client, login, memApp, serve } from "./helpers.ts";
@@ -41,6 +42,8 @@ function screen(file: string, name: string, props: Record<string, unknown>, data
       if (key === "@/hooks/use-directory") return { useDir: () => dir, MOOD_TEXT: { idle: "대기" } };
       if (key === "@/hooks/use-api") return { useApi: (path: string) => ({ data: data[path] ?? (path === "/api/brains" ? { brains: [] } : undefined), reload: noOp }) };
       if (key === "@/lib/store") return { useStore: () => ({ person: { role: "owner" } }), sessionStore: {}, bumpChange: noOp };
+      if (key === "@/lib/permissions") return permissions;
+      if (key === "@/hooks/use-permit") return permitMock({ useStore: () => ({ person: { role: "owner" } }) }, { useDir: () => dir });
       if (key === "@/lib/api") return { enc: encodeURIComponent };
       if (key === "@/lib/brains") return brainsLib;
       if (key === "@/lib/labels") return { ROLE: {}, MODE: {}, WORK_KIND: {}, BRAIN_KIND: {} };

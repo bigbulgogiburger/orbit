@@ -10,6 +10,7 @@ import { ActionButton, Notice } from "@/components/common";
 import { ClarifyChat } from "@/components/clarify-chat";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
+import { usePermit } from "@/hooks/use-permit";
 import { enc, get, post } from "@/lib/api";
 import { authChip, brainKindText, pickBrain } from "@/lib/brains";
 import { type ClarifySession, FORM_INSTEAD, NO_TOOL_GUARANTEE, clarifyBrainNote, clarifyBrainText, clarifyBrains, detectLines, readSession, turnNotice, type TurnResult } from "@/lib/clarify";
@@ -25,7 +26,10 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft, onFo
   const list = useApi<unknown>("/api/brains");
   const usable = clarifyBrains(list.data);
   const [brain, setBrain] = useState("");
-  const [projectId, setProjectId] = useState(preset);
+  // 프로젝트 칸은 이 사람이 관리하는 프로젝트만, 없음(전사)은 전체 owner 만(서버 /api/clarify 의 mustManage, ORB-244).
+  const manageable = new Set(usePermit().projectsFor("manage"));
+  const projects = dir.projects.filter((p) => manageable.has(p.id));
+  const [projectId, setProjectId] = useState(preset || (owner ? "" : (projects[0]?.id ?? "")));
   const [text, setText] = useState("");
   const [session, setSession] = useState<ClarifySession | null>(null);
   const [detected, setDetected] = useState<DetectedBrain[] | null>(null);
@@ -168,8 +172,8 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft, onFo
             프로젝트
           </label>
           <NativeSelect id="builder-project" value={projectId} onChange={(e) => setProjectId(e.target.value)} className="w-full">
-            <NativeSelectOption value="">없음(전사)</NativeSelectOption>
-            {dir.projects.map((p) => (
+            {owner && <NativeSelectOption value="">없음(전사)</NativeSelectOption>}
+            {projects.map((p) => (
               <NativeSelectOption key={p.id} value={p.id}>
                 {p.name}
               </NativeSelectOption>

@@ -315,6 +315,17 @@ export function registerDeployTunnel(provider: DeployTunnel): void {
 }
 export const deployTunnelProvider = (): DeployTunnel | undefined => deployTunnel;
 
+// ── 새 일감을 연결된 트래커에도 만들기(ORB-236) — 트래커 모듈이 등록하고, 관측·만들기 대화가 일감을 만든 덩어리 안에서 부른다.
+// 내보내는 쪽은 그 자리에서 "보낼 것"만 적고, 바깥 요청은 덩어리가 커밋된 뒤 따로 한다. 등록이 없으면(트래커 모듈을 안 읽은 CLI 등) 아무것도 안 한다. ──
+export type WorkExportOrigin = "observe" | "chat";
+type WorkExporter = (app: App, workId: string, origin: WorkExportOrigin) => void;
+let workExporter: WorkExporter | undefined;
+export function registerWorkExporter(fn: WorkExporter): void {
+  if (workExporter) throw new Error("일감 내보내기 중복");
+  workExporter = fn;
+}
+export const exportNewWork = (app: App, workId: string, origin: WorkExportOrigin): void => workExporter?.(app, workId, origin);
+
 const startupRecoveries = new Map<string, (app: App) => unknown>();
 export function registerStartupRecovery(name: string, fn: (app: App) => unknown): void {
   once(startupRecoveries, name, "시작 복구"); startupRecoveries.set(name, fn);

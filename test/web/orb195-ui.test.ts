@@ -9,6 +9,7 @@ import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as brains from "../../ui/src/lib/brains.ts";
 import * as labels from "../../ui/src/lib/labels.ts";
+import { permissions, permitMock } from "../helpers/permit-mock.ts";
 import type { Brain, BrainProbe } from "../../ui/src/lib/types.ts";
 import { parseProfile } from "../../src/brains/registry.ts";
 import { orbitConfig } from "../../src/brains/orbit.ts";
@@ -424,6 +425,8 @@ function loadUi(file: string, extra: string, mocks: Record<string, unknown>) {
     require(name: string) {
       if (name === "react") return react;
       if (name === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
+      if (name === "@/lib/permissions") return permissions;
+      if (name === "@/hooks/use-permit" && !(name in mocks)) return permitMock(mocks["@/lib/store"], mocks["@/hooks/use-directory"]);
       if (name in mocks) return mocks[name];
       return loose;
     },
@@ -690,7 +693,10 @@ test("ORB-195-UI reject: owner 가 아니면 만들기·고치기·지우기가 
       assert.equal(b.props.title, brains.OWNER_ONLY_REASON);
     }
     assert.ok(p.html.includes(brains.OWNER_ONLY_REASON));
-    assert.notEqual(p.press(/연결 확인/)!.props.disabled, true, "연결 확인은 읽기라 막지 않는다");
+    // ORB-244(B-45): 연결 확인은 서버가 전체 owner·approver 만 받는다(mustApprove(null)) — viewer·로그인 없음은 꺼짐 + 이유, approver 는 켜짐.
+    const probe = p.press(/연결 확인/)!;
+    if (role === "approver") assert.notEqual(probe.props.disabled, true, "approver 의 연결 확인은 막지 않는다");
+    else { assert.equal(probe.props.disabled, true, `${role}: 연결 확인이 켜져 있다`); assert.ok(probe.props.title, "꺼진 이유가 없다"); }
   }
 });
 
@@ -757,7 +763,8 @@ function agentFormOf(list: Record<string, unknown>) {
     "@/lib/labels": { MODE: {}, ROLE: { lead: "담당" }, WORK_KIND: {} },
     "@/lib/brains": brains,
     "@/lib/api": { post: async () => ({}) },
-    "@/lib/store": { bumpChange() {}, closeCreate() {}, createStore_: {}, toast() {}, useStore: () => null },
+    // 만들기 양식은 로그인한, 그 일을 할 수 있는 사람에게만 그려진다(ORB-244) — 여기서는 전체 owner.
+    "@/lib/store": { bumpChange() {}, closeCreate() {}, createStore_: {}, toast() {}, useStore: () => ({ person: { id: "me", role: "owner" } }) },
   });
   const tree = mod.exports.CreateBody({ kind: "agent", preset: {} }) as Node;
   const form = nodes(tree).find((n) => n.type === "SpecForm")!;

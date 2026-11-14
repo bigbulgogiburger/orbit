@@ -17,7 +17,7 @@ import { PRIORITY, WORK, WORK_BOARD, WORK_KIND, workNextOf } from "@/lib/labels"
 import { PERMISSION_REQUEST_LINK, isBudgetUnset, writeDeniedNote } from "@/lib/setup";
 import { bumpChange, openCreate } from "@/lib/store";
 import type { Run, WorkDetail, WorkItem } from "@/lib/types";
-import { TrackerNote } from "@/pages/trackers";
+import { TrackerExports, TrackerNote } from "@/pages/trackers";
 import { ObservationNote } from "@/pages/observe";
 
 type View = "list" | "board";
@@ -468,7 +468,7 @@ export function WorkItemPage({ id }: { id: string }) {
           </>
         }
       />
-      {w.source !== "local" && <TrackerNote workId={w.id} />}
+      {w.source !== "local" ? <TrackerNote workId={w.id} /> : <TrackerExports workId={w.id} />}
       <MadeByChat workId={w.id} />
       {w.externalRef?.startsWith("observe:") && <ObservationNote workId={w.id} />}
       <DeployPanel projectId={w.projectId} />

@@ -1,5 +1,5 @@
 // 위쪽 막대 — 사이드바 접기 · 지금 화면 이름 · ⌘K 찾기 · 실시간 연결 · 새로 만들기 · 테마.
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Bot, FolderGit2, FolderPlus, ListTodo, Monitor, Moon, Plus, Search, Sun, Target } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Kbd } from "@/components/ui/kbd";
 import { SidebarTrigger } from "@/components/ui/sidebar";
+import { usePermit } from "@/hooks/use-permit";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { changeStore, liveStore, openCreate, paletteStore, setTheme, themeStore, useStore, type Theme } from "@/lib/store";
 
@@ -92,7 +93,19 @@ function ThemeMenu() {
   );
 }
 
+// 할 수 없는 만들기는 메뉴에서 숨긴다(ORB-244, lib/permissions — ⌘K·만들기 창과 같은 판단). 하나도 없으면 단추도 숨긴다.
+const NEW_ITEMS: { what: "work" | "repo" | "project" | "agent" | "goal"; label: string; icon: typeof Plus; sep?: boolean }[] = [
+  { what: "work", label: "일감", icon: ListTodo },
+  { what: "repo", label: "저장소 붙이기", icon: FolderGit2 },
+  { what: "project", label: "프로젝트", icon: FolderPlus },
+  { what: "agent", label: "에이전트", icon: Bot, sep: true },
+  { what: "goal", label: "목표", icon: Target },
+];
+
 function NewMenu() {
+  const permit = usePermit();
+  const items = NEW_ITEMS.filter((it) => permit.canCreate(it.what));
+  if (items.length === 0) return null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -102,22 +115,14 @@ function NewMenu() {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
-        <DropdownMenuItem onSelect={() => openCreate("work")}>
-          <ListTodo /> 일감
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => openCreate("repo")}>
-          <FolderGit2 /> 저장소 붙이기
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => openCreate("project")}>
-          <FolderPlus /> 프로젝트
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => openCreate("agent")}>
-          <Bot /> 에이전트
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => openCreate("goal")}>
-          <Target /> 목표
-        </DropdownMenuItem>
+        {items.map(({ what, label, icon: I, sep }, i) => (
+          <Fragment key={what}>
+            {sep && i > 0 && <DropdownMenuSeparator />}
+            <DropdownMenuItem onSelect={() => openCreate(what)}>
+              <I /> {label}
+            </DropdownMenuItem>
+          </Fragment>
+        ))}
       </DropdownMenuContent>
     </DropdownMenu>
   );

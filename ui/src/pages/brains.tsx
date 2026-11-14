@@ -3,7 +3,8 @@ import { useState } from "react";
 import { BrainCircuit, Pencil, Plus, ShieldCheck, Stethoscope, Trash2 } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { ActionButton, EmptyState, ErrorState, PageHeader, PageSkeleton, StateBadge, Tone } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, PageHeader, PageSkeleton, StateBadge, Tone, Why } from "@/components/common";
+import { whyNot } from "@/lib/permissions";
 import { useApi } from "@/hooks/use-api";
 import { del, enc, post } from "@/lib/api";
 import { OWNER_ONLY_REASON, authChip, brainCardKey, brainDeleteErrorText, brainDescription, brainKeyState, brainKindText, isUnsupported, keyChip, loginView, readBrains, readProbe, storedProfile } from "@/lib/brains";
@@ -40,6 +41,8 @@ function ReadOnlyBadge({ s }: { s: ReadOnlyStatus | null }) {
   return <Tone tone={s.verdict === "failed" ? "bad" : "warn"}><span aria-hidden="true">{s.verdict === "failed" ? "✕" : "?"}</span> {s.verdict === "failed" ? "읽기 전용 실패 — 쓰기가 됐어요" : "읽기 전용 증명 못 함"}</Tone>;
 }
 
+const READONLY_PROBE_OWNER = "읽기 전용 확인은 전체 owner 만 할 수 있어요 — owner 에게 부탁해 주세요";
+
 function DeleteBrain({ b, owner, onChange }: { b: Brain; owner: boolean; onChange: () => void }) {
   return (
     <ActionButton
@@ -60,7 +63,7 @@ function DeleteBrain({ b, owner, onChange }: { b: Brain; owner: boolean; onChang
   );
 }
 
-function BrainCard({ b, ro, owner, onChange }: { b: Brain; ro: ReadOnlyStatus | null | undefined; owner: boolean; onChange: () => void }) {
+function BrainCard({ b, ro, owner, probeWhy, onChange }: { b: Brain; ro: ReadOnlyStatus | null | undefined; owner: boolean; probeWhy: string | null; onChange: () => void }) {
   const [probe, setProbe] = useState<BrainProbe | null>(null);
   const [windowsSandbox, setWindowsSandbox] = useState<"user" | "unelevated">(b.windowsSandbox ?? "user");
   const plain = plainHttpOf(b);
@@ -146,7 +149,7 @@ function BrainCard({ b, ro, owner, onChange }: { b: Brain; ro: ReadOnlyStatus | 
         </div>
       )}
       <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
-        <ActionButton size="sm" variant="secondary" className="rounded-full" onAct={() => post<unknown>(`/api/brains/${enc(b.name)}/probe`, {})} after={(r) => setProbe(readProbe(r))}>
+        <ActionButton size="sm" variant="secondary" className="rounded-full" disabled={probeWhy !== null} title={probeWhy ?? undefined} onAct={() => post<unknown>(`/api/brains/${enc(b.name)}/probe`, {})} after={(r) => setProbe(readProbe(r))}>
           <Stethoscope /> {probe ? "다시 확인" : "연결 확인"}
         </ActionButton>
         {!probe && <span className="text-xs text-muted-foreground">아직 안 함</span>}
@@ -155,6 +158,8 @@ function BrainCard({ b, ro, owner, onChange }: { b: Brain; ro: ReadOnlyStatus | 
             size="sm"
             variant="secondary"
             className="rounded-full"
+            disabled={!owner}
+            title={owner ? undefined : READONLY_PROBE_OWNER}
             onAct={() => post<{ verdict: string }>(`/api/brains/${enc(b.name)}/readonly-probe`, {})}
             confirmTitle="읽기 전용인지 확인할까요?"
             confirm="두뇌를 한 번 불러 빈 시험 폴더에서 일부러 파일을 쓰게 해 보고, 정말 막혔는지 봐요. 모델 토큰을 쓰고 예산에 잡혀요(1~3분)."
@@ -168,6 +173,8 @@ function BrainCard({ b, ro, owner, onChange }: { b: Brain; ro: ReadOnlyStatus | 
         <Button size="sm" variant="ghost" className="rounded-full" disabled={!owner} title={owner ? undefined : OWNER_ONLY_REASON} onClick={() => openCreate("brain", { edit: b.name })}>
           <Pencil /> 고치기
         </Button>
+        {/* 끈 단추의 이유를 눈에 보이게(ORB-244) — 연결 확인은 전체 owner·approver, 읽기 전용 확인은 전체 owner(서버 mustApprove(null)·mustOwner). */}
+        <Why why={probeWhy ?? (ro !== undefined && !owner ? READONLY_PROBE_OWNER : null)} className="basis-full" />
         <DeleteBrain b={b} owner={owner} onChange={onChange} />
       </div>
     </article>
@@ -178,6 +185,7 @@ export function BrainsPage() {
   const q = useApi<{ brains: Brain[]; readOnly?: Record<string, ReadOnlyStatus | null> }>("/api/brains");
   const session = useStore(sessionStore);
   const owner = session?.person.role === "owner";
+  const probeWhy = whyNot("decide", session?.person ?? null, null, null);
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
   const brains = readBrains(q.data);
@@ -213,7 +221,7 @@ export function BrainsPage() {
       ) : (
         <div className="stagger grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {brains.map((b) => (
-            <BrainCard key={brainCardKey(b)} b={b} ro={b.permission === "read-only" ? (q.data?.readOnly?.[b.name] ?? null) : undefined} owner={owner} onChange={refresh} />
+            <BrainCard key={brainCardKey(b)} b={b} ro={b.permission === "read-only" ? (q.data?.readOnly?.[b.name] ?? null) : undefined} owner={owner} probeWhy={probeWhy} onChange={refresh} />
           ))}
         </div>
       )}

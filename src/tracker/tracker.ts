@@ -11,7 +11,7 @@ import { audit, ensureAudit } from "../core/audit.ts";
 import { all, jsonCol, migrate, one, run, tx } from "../core/db.ts";
 import { OrbitError, idOf, intIn, oneOfValue, text } from "../core/errors.ts";
 import { type PlainHttp, plainHttpOfText } from "../core/url.ts";
-import { registerTickTask } from "../core/hooks.ts";
+import { registerStartupRecovery, registerTickTask, registerWorkExporter } from "../core/hooks.ts";
 import { assertActive, runForApp, shuttingDown, trackBackground } from "../core/drain.ts";
 import { ensureNotify, notify } from "../notify/notify.ts";
 import { getProject } from "../org/projects.ts";
@@ -25,6 +25,7 @@ import { type JiraAuth, type JiraProbe, PROJECT_KEY, fetchJiraIssues, normalizeJ
 import type { ExtIssue, FetchOutcome } from "./types.ts";
 import { storedSecret, secretRef, withTrackerSecrets } from "./secrets.ts";
 import { githubComment, githubList, githubView, githubRequest } from "./github-rest.ts";
+import { OFF_REASON, type WorkExport, exportsOfWork, isExported, queueExport, recoverExports } from "./export.ts";
 
 export const TRACKER_KINDS = ["github", "gitlab", "jira"] as const;
 export type TrackerKind = (typeof TRACKER_KINDS)[number];
@@ -78,6 +79,8 @@ export type Tracker = {
   lastProbe: GitLabProbe | null;
   lastJiraProbe: JiraProbe | null;
   counts: { open: number; closed: number };
+  /** 새 일감(관측 에러·만들기 대화)을 이 트래커에도 이슈로 만드는가(ORB-236, 기본 꺼짐, 전체 owner 가 켠다). */
+  exportNew: boolean;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
@@ -130,6 +133,15 @@ export function ensureTracker(app: App): void {
      ALTER TABLE trackers ADD COLUMN token_ref TEXT;
      ALTER TABLE trackers ADD COLUMN email_ref TEXT;
      UPDATE trackers SET auth = CASE WHEN kind = 'github' THEN 'gh' WHEN token_env IS NOT NULL AND token_env <> '' THEN 'env' ELSE 'none' END;`,
+    // ORB-236 새 일감을 이 트래커에도 만들기(기본 꺼짐) · 내보낸 기록 — 일감·트래커마다 한 줄. 내보낸 이슈는 가져오기에서 다시 들이지 않는다.
+    `ALTER TABLE trackers ADD COLUMN export_new INTEGER NOT NULL DEFAULT 0;
+     CREATE TABLE tracker_exports (
+       work_item_id TEXT NOT NULL REFERENCES work_items(id), tracker_id TEXT NOT NULL, kind TEXT NOT NULL, target_key TEXT NOT NULL, display TEXT NOT NULL,
+       origin TEXT NOT NULL CHECK (origin IN ('observe','chat')),
+       status TEXT NOT NULL CHECK (status IN ('pending','sending','created','failed','unknown')),
+       external_number INTEGER, external_key TEXT, url TEXT, reason TEXT, at TEXT NOT NULL,
+       PRIMARY KEY (work_item_id, tracker_id));
+     CREATE INDEX tracker_exports_external ON tracker_exports(target_key, external_number);`,
   ]);
 }
 
@@ -215,7 +227,7 @@ export function safeUrl(u: string | null): string | null {
 // ── 트래커 표 ──────────────────────────────────────────
 
 const s = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
-const displayOfSource = (kind: string, key: string): string => {
+export const displayOfSource = (kind: string, key: string): string => {
   const display = key.slice(kind.length + 1);
   return kind === "jira" ? display.replace(/\/jql-[a-f0-9]{64}$/, "/JQL") : display;
 };
@@ -250,6 +262,7 @@ function toTracker(app: App, r: Record<string, unknown>): Tracker {
     lastProbe: kind === "gitlab" ? jsonCol<GitLabProbe | null>(one<{ result: string }>(app.db, "SELECT result FROM tracker_probes WHERE tracker_id = ?", id)?.result, null) : null,
     lastJiraProbe: kind === "jira" ? jsonCol<JiraProbe | null>(one<{ result: string }>(app.db, "SELECT result FROM tracker_probes WHERE tracker_id = ?", id)?.result, null) : null,
     counts,
+    exportNew: Number(r.export_new) === 1,
     createdBy: String(r.created_by),
     createdAt: String(r.created_at),
     updatedAt: String(r.updated_at),
@@ -365,7 +378,7 @@ export function updateTracker(app: App, id: string, version: number, patch: Reco
   return tx(app.db, () => {
     const cur = getTracker(app, id);
     if (cur.version !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤다 — 새로 읽고 다시 하세요", { version: cur.version });
-    for (const k of Object.keys(patch)) if (!["version", "tokenEnv", "emailEnv", "intervalMin", "allowPlainHttp"].includes(k)) throw new OrbitError("BAD_INPUT", `고칠 수 없는 칸이다: ${k}`);
+    for (const k of Object.keys(patch)) if (!["version", "tokenEnv", "emailEnv", "intervalMin", "allowPlainHttp", "exportNew"].includes(k)) throw new OrbitError("BAD_INPUT", `고칠 수 없는 칸이다: ${k}`);
     if (cur.auth === "token" && (patch.tokenEnv !== undefined || patch.emailEnv !== undefined)) throw new OrbitError("BAD_INPUT", "토큰 입력 트래커의 인증은 비밀 바꾸기·지우기로 관리하세요");
     if (patch.tokenEnv !== undefined && cur.kind === "github" && !absent(patch.tokenEnv)) throw new OrbitError("BAD_INPUT", "GitHub 은 gh 자체 로그인을 쓴다 — 토큰 이름을 적지 않는다");
     const tokenEnv = patch.tokenEnv === undefined ? cur.tokenEnv : tokenEnvOf(patch.tokenEnv);
@@ -375,15 +388,20 @@ export function updateTracker(app: App, id: string, version: number, patch: Reco
     const intervalMin = patch.intervalMin === undefined ? cur.intervalMin : intIn(patch.intervalMin, "가져오기 간격(분)", 5, 1440);
     const plain = patch.allowPlainHttp === undefined ? cur.config.allowPlainHttp === true : plainFlagOf(patch.allowPlainHttp);
     if (plain && cur.kind !== "gitlab") throw new OrbitError("BAD_INPUT", "GitHub 은 gh 를 쓴다 — 평문 http 허용은 GitLab 주소에만 둔다");
+    if (patch.exportNew !== undefined && typeof patch.exportNew !== "boolean") throw new OrbitError("BAD_INPUT", "exportNew 는 true·false 로 적는다");
+    const exportNew = patch.exportNew === undefined ? cur.exportNew : patch.exportNew === true;
+    if (exportNew && cur.kind === "jira" && cur.config.projectKey === undefined) throw new OrbitError("BAD_INPUT", "JQL 로 연결한 Jira 는 어느 프로젝트에 만들지 몰라 켤 수 없다 — 프로젝트 키로 연결해 주세요");
     const { allowPlainHttp: _old, ...rest } = cur.config;
     const config = { ...rest, ...(plain ? { allowPlainHttp: true } : {}) };
     const n = run(
       app.db,
-      "UPDATE trackers SET auth = ?, token_env = ?, email_env = ?, interval_min = ?, config = ?, updated_at = ?, version = version + 1 WHERE id = ? AND version = ?",
-      cur.auth === "token" || cur.kind !== "gitlab" ? cur.auth : tokenEnv === null ? "none" : "env", tokenEnv, emailEnv, intervalMin, JSON.stringify(config), app.now().toISOString(), id, version,
+      "UPDATE trackers SET auth = ?, token_env = ?, email_env = ?, interval_min = ?, config = ?, export_new = ?, updated_at = ?, version = version + 1 WHERE id = ? AND version = ?",
+      cur.auth === "token" || cur.kind !== "gitlab" ? cur.auth : tokenEnv === null ? "none" : "env", tokenEnv, emailEnv, intervalMin, JSON.stringify(config), exportNew ? 1 : 0, app.now().toISOString(), id, version,
     );
     if (n !== 1) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤다");
-    audit(app, actor, "tracker.update", id, { tokenEnv, ...(emailEnv === null ? {} : { emailEnv }), intervalMin, ...(plain ? { plainHttp: true } : {}) });
+    // 끄면 아직 보내지 않은 것은 보내지 않는다(Codex r1).
+    if (cur.exportNew && !exportNew) run(app.db, "UPDATE tracker_exports SET status = 'failed', reason = ?, at = ? WHERE tracker_id = ? AND status = 'pending'", OFF_REASON, app.now().toISOString(), id);
+    audit(app, actor, "tracker.update", id, { tokenEnv, ...(emailEnv === null ? {} : { emailEnv }), intervalMin, ...(plain ? { plainHttp: true } : {}), ...(exportNew !== cur.exportNew ? { exportNew } : {}) });
     app.bus.emit("tracker", { id, projectId: cur.projectId });
     return getTracker(app, id);
   });
@@ -411,6 +429,8 @@ function removeTrackerRows(app: App, id: string, actor: string): void {
     const cur = getTracker(app, id);
     run(app.db, "DELETE FROM tracker_items WHERE tracker_id = ?", id);
     run(app.db, "DELETE FROM tracker_probes WHERE tracker_id = ?", id);
+    // 내보낸 기록은 남긴다(일감에 바깥 키·주소가 보이게) — 아직 안 보낸 것만 못 보냄으로(ORB-236).
+    run(app.db, "UPDATE tracker_exports SET status = 'failed', reason = '보내기 전에 트래커를 떼어 냈다' WHERE tracker_id = ? AND status = 'pending'", id);
     run(app.db, "DELETE FROM host_change_heads WHERE change_id IN (SELECT id FROM host_changes WHERE tracker_id = ?)", id);
     run(app.db, "DELETE FROM host_changes WHERE tracker_id = ?", id);
     run(app.db, "DELETE FROM trackers WHERE id = ?", id);
@@ -604,6 +624,8 @@ type Counts = Pick<SyncResult, "created" | "updated" | "closed" | "reopened" | "
 
 /** 이슈 하나를 일감 사본에 맞춘다(덩어리 안에서 부른다). 닫힌 이슈는 새로 가져오지 않는다. */
 function applyIssue(app: App, t: Tracker, i: ExtIssue, actor: string, at: string, c: Counts): void {
+  // Orbit 이 이 트래커에 만든 이슈(ORB-236)는 이미 Orbit 일감이 있다 — 다시 들여오면 같은 일이 둘이 된다.
+  if (isExported(app, t, i.number, i.body)) { c.unchanged++; return; } // GUARD:orb236-no-reimport
   const ref = `${t.sourceKey}#${i.key ?? i.number}`;
   const title = cleanTitle(i.title);
   const body = cleanBody(i.body);
@@ -805,6 +827,8 @@ export type WorkTrackerInfo = {
   externalAssignee: string | null;
   /** 외부 이슈에 댓글을 남길 수 있는 상태인가(검토 중·완료 + 연결된 트래커 있음). */
   commentable: boolean;
+  /** 이 일감을 트래커에 만든 기록(ORB-236) — 만듦(키·주소) · 못 만듦(이유) · 모름 · 보내는 중. */
+  exports: WorkExport[];
 };
 
 export function trackerInfoOfWork(app: App, workId: string): WorkTrackerInfo {
@@ -824,6 +848,7 @@ export function trackerInfoOfWork(app: App, workId: string): WorkTrackerInfo {
     externalKey: m === undefined ? null : s(m.external_key),
     externalAssignee: m === undefined ? null : s(m.external_assignee),
     commentable: tracker !== null && tracker.kind !== "jira" && (w.status === "in_review" || w.status === "done"),
+    exports: exportsOfWork(app, w.id),
   };
 }
 
@@ -853,3 +878,6 @@ export async function commentOnWork(app: App, workId: string, body: unknown, act
   app.bus.emit("work", { id: w.id, projectId: w.projectId });
   return { ok: true, externalRef: w.externalRef };
 }
+
+registerWorkExporter(queueExport);
+registerStartupRecovery("tracker-export", recoverExports);

@@ -1,7 +1,7 @@
 // Jira Cloud — 사용자가 붙인 사이트에 GET 만 보낸다. 인증 값은 머리에만, 넘김은 따라가지 않는다.
 import { workSignal } from "../core/drain.ts";
 import { isLoopbackHost } from "../core/url.ts";
-import type { ExtIssue, FetchOutcome } from "./types.ts";
+import type { ExtIssue, FetchOutcome, WriteOutcome } from "./types.ts";
 
 export const PROJECT_KEY = /^[A-Z][A-Z0-9_]{0,49}$/;
 const ISSUE_KEY = /^[A-Z][A-Z0-9_]{0,49}-[1-9][0-9]{0,14}$/;
@@ -25,12 +25,15 @@ export function normalizeJiraUrl(v: string): string | null {
 }
 
 export type JiraAuth = { email: string; token: string };
+/** 쓰기 경로는 이것 하나(ORB-236 — 새 일감 이슈 만들기). 댓글·상태 바꾸기는 보내지 않는다. */
+const CREATE_PATH = "/rest/api/3/issue";
 type Reply = { ok: true; value: unknown } | { ok: false; code: string; message: string };
 
-/** 경로도 고정된 읽기 목록만 — 잘못 연결한 댓글·변경 호출은 네트워크 전에 막는다. */
-export async function jiraRequest(baseUrl: string, path: string, auth: JiraAuth, o: { method?: string } = {}): Promise<Reply> {
-  if ((o.method ?? "GET") !== "GET" || !/^\/rest\/api\/3\/(?:(?:myself|serverInfo|search\/jql)(?:\?|$)|project\/[A-Z][A-Z0-9_]{0,49}$)/.test(path))
-    return { ok: false, code: "READ_ONLY", message: "Jira 는 정해진 읽기 요청만 보낸다" };
+/** 경로도 고정된 읽기 목록과 쓰기 하나(새 이슈 만들기 POST /rest/api/3/issue, ORB-236)만 — 잘못 연결한 댓글·상태 변경 호출은 네트워크 전에 막는다. */
+export async function jiraRequest(baseUrl: string, path: string, auth: JiraAuth, o: { method?: string; json?: unknown } = {}): Promise<Reply> {
+  const write = o.method === "POST";
+  if (write ? path !== CREATE_PATH || o.json === undefined : (o.method ?? "GET") !== "GET" || !/^\/rest\/api\/3\/(?:(?:myself|serverInfo|search\/jql)(?:\?|$)|project\/[A-Z][A-Z0-9_]{0,49}$)/.test(path))
+    return { ok: false, code: "READ_ONLY", message: "Jira 는 정해진 읽기 요청과 새 이슈 만들기만 보낸다" };
   if (normalizeJiraUrl(baseUrl) !== baseUrl) return { ok: false, code: "SITE", message: "Jira Cloud 사이트 주소를 확인하세요" };
   const stop = workSignal();
   if (stop?.aborted) return { ok: false, code: "ABORTED", message: "종료 중이라 Jira 요청을 시작하지 않았다" };
@@ -38,22 +41,24 @@ export async function jiraRequest(baseUrl: string, path: string, auth: JiraAuth,
     const timeout = AbortSignal.timeout(20_000);
     const res = await fetch(`${baseUrl}${path}`, {
       method: o.method ?? "GET",
-      headers: { accept: "application/json", authorization: `Basic ${Buffer.from(`${auth.email}:${auth.token}`).toString("base64")}` },
+      headers: { accept: "application/json", authorization: `Basic ${Buffer.from(`${auth.email}:${auth.token}`).toString("base64")}`, ...(write ? { "content-type": "application/json" } : {}) },
+      ...(write ? { body: JSON.stringify(o.json) } : {}),
       redirect: "manual",
       signal: stop === undefined ? timeout : AbortSignal.any([timeout, stop]),
     });
-    if (res.status !== 200) {
+    if (res.status !== (write ? 201 : 200)) {
       await res.body?.cancel().catch(() => {});
       const code = String(res.status);
       const retry = res.headers.get("retry-after");
       // 서버가 준 오류 본문·상태 문구·머리를 그대로 돌려주지 않는다.
       const wait = retry !== null && /^\d{1,9}$/.test(retry) ? ` — Retry-After ${Number(retry)}초 뒤 다시 시도하세요` : retry !== null && Number.isFinite(Date.parse(retry)) ? " — Retry-After 에 지정된 시각 뒤 다시 시도하세요" : "";
       const message = res.status === 401 ? "Jira 인증 실패(401) — 이메일·API 토큰 환경변수를 확인하세요"
-        : res.status === 403 ? "Jira 권한 없음(403) — 계정의 이슈 읽기 권한을 확인하세요"
+        : res.status === 403 ? `Jira 권한 없음(403) — 계정의 이슈 ${write ? "만들기" : "읽기"} 권한을 확인하세요`
         : res.status === 404 ? "Jira 사이트 또는 API 경로를 찾지 못했다(404) — 사이트 주소를 확인하세요"
         : res.status === 429 ? `Jira 속도 제한(429)${wait}`
         : res.status >= 300 && res.status < 400 ? "Jira 가 다른 주소로 넘기려 했다 — 인증 값이 새지 않게 따라가지 않는다"
         : res.status >= 500 ? `Jira 서버 오류(${res.status}) — 나중에 다시 시도하세요`
+        : write ? `Jira 가 이슈 만들기를 거절했다(${res.status}) — 프로젝트 키와 이슈 종류(Task)를 확인하세요`
         : `Jira 요청 거절(${res.status}) — 프로젝트 키·JQL 을 확인하세요`;
       return { ok: false, code, message };
     }
@@ -191,4 +196,21 @@ export async function probeJira(o: { baseUrl: string; auth: JiraAuth; now: () =>
     if (!project.ok) return result(false, project.code, project.message, server.value.version);
   }
   return result(true, "OK", `Jira Cloud 인증·서버 정보${o.projectKey === undefined ? "" : "·프로젝트"} 확인 완료(읽기만)`, server.value.version);
+}
+
+/** 새 이슈 하나 만들기(ORB-236). 본문은 글자 문단만(ADF). 결과: created(키·주소) · failed(분명히 안 만들어짐 — 4xx·보내기 전 거절) · unknown(보냈는지·만들어졌는지 모름 — 연결 끊김·5xx·응답 모양). */
+export async function createJiraIssue(o: { baseUrl: string; auth: JiraAuth; projectKey: string; summary: string; text: string; link?: string | null }): Promise<WriteOutcome> {
+  if (!PROJECT_KEY.test(o.projectKey)) return { ok: false, sent: false, message: "Jira 프로젝트 키 모양이 아니다" };
+  // 줄마다 문단. Orbit 링크가 든 줄은 그 주소 부분만 눌러지는 링크(link mark)로 — 글자 주소는 ADF 에서 링크가 되지 않는다.
+  const para = (l: string) => {
+    const at = o.link ? l.indexOf(o.link) : -1;
+    if (o.link == null || at < 0) return { type: "paragraph", content: [{ type: "text", text: l }] };
+    return { type: "paragraph", content: [...(at > 0 ? [{ type: "text", text: l.slice(0, at) }] : []), { type: "text", text: o.link, marks: [{ type: "link", attrs: { href: o.link } }] }] };
+  };
+  const doc = { type: "doc", version: 1, content: o.text.split("\n").filter((l) => l !== "").map(para) };
+  const r = await jiraRequest(o.baseUrl, CREATE_PATH, o.auth, { method: "POST", json: { fields: { project: { key: o.projectKey }, summary: o.summary, description: doc, issuetype: { name: "Task" } } } });
+  if (!r.ok) return { ok: false, sent: ["NETWORK", "BAD_JSON", "TOO_BIG"].includes(r.code) || /^5\d\d$/.test(r.code), message: r.message };
+  const v = r.value;
+  if (!isObj(v) || typeof v.key !== "string" || !ISSUE_KEY.test(v.key) || typeof v.id !== "string" || !/^[1-9][0-9]{0,15}$/.test(v.id)) return { ok: false, sent: true, message: "Jira 가 만든 이슈의 키를 읽지 못했다 — Jira 에서 확인하세요" };
+  return { ok: true, number: Number(v.id), key: v.key, url: `${o.baseUrl}/browse/${v.key}` };
 }
