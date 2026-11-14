@@ -184,7 +184,7 @@ function AllowList({ ch, owner, people, onChange }: { ch: ChannelView; owner: bo
       )}
       {owner && (
         <div className="flex flex-wrap items-center gap-2">
-          <Input value={uid} onChange={(e) => setUid(e.target.value.trim())} inputMode="numeric" placeholder="메신저 사용자 id(숫자)" aria-label="메신저 사용자 id" className="h-8 w-44 font-mono text-[13px]" />
+          <Input value={uid} onChange={(e) => setUid(e.target.value.trim())} inputMode="numeric" placeholder="사용자 id(숫자)" aria-label="메신저 사용자 id(숫자)" className="h-8 w-44 font-mono text-[13px]" />
           <NativeSelect value={target} onChange={(e) => setPid(e.target.value)} aria-label="Orbit 사람" className="h-8 min-w-0">
             {people.map((p) => (
               <NativeSelectOption key={p.id} value={p.id}>

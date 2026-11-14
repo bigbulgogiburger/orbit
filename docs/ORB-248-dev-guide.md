@@ -24,3 +24,10 @@ UAT43(맥, d84dbcb) 디자인·좁은 화면 레인에서 나온 배치 결함 �
 - 스크립트 scratchpad `ui248/check.mjs`·`seed.sh`(긴 AI 지적 가짜 리뷰·깊은 폴더·관측 금고 쓰기는 가짜 503). 결과: 홈·SI/SM·변경 카드·머지 게이트·배포 카드 받기(띄어쓰기 없는 308자)·관측 경고·폴더 찾기·에이전트 만들기 — 넘침 0, 탭 막대 밖 0, 칩 갈라짐 0, 폴더 끝 이름 보임, '양식으로 직접' 1개, 관측 경고는 header 밖·제목 한 줄.
 - 회귀 확인: textarea 고침만 되돌리면 배포 이유 칸이 main 2811px(360)·2656px(1280)로 넘침 — UAT43 증상 재현, 고치면 0.
 - 스크린샷: `/private/tmp/claude-501/-Users-pyeondohun-development-orbit/781e098d-c558-4e82-873f-ccc0c8baa87e/scratchpad/ui248/after/*.png`(40장), 되돌린 비교 `…/ui248/before-textarea/deploy-reason-*.png`.
+
+## 넓힌 범위 — UAT43 감사 S028·S123(이슈 댓글, 같은 가지 두 번째 커밋)
+
+- **360px 일감 목록**: 출처 칩(줄지 않는 Tone, 최대 160px)이 제목을 「관…」 한 글자로 밀어 두 관측 일감을 구별할 수 없었다 → 좁은 폭(<640px)에서는 제목을 두 줄까지(`line-clamp-2`, 긴 호스트 이름은 아무 데서나 줄바꿈) 보이고 출처 칩은 숨긴다(넓은 폭에서는 그대로 한 줄 + 칩). 제목이 출처를 말하는 관측 일감은 칩 없이도 구별된다.
+- **Telegram 허용 목록 자리글**: '메신저 사용자 id(숫자)'가 176px 칸에서 잘렸다 → 자리글 "사용자 id(숫자)", 뜻은 보조 이름 "메신저 사용자 id(숫자)"에 그대로.
+- 시험 `orb248-layout` 에 1건 추가(모두 12건).
+- 실제 화면(임시 홈에 관측 일감 2개·Telegram 창구 심음, 360 밝게·어둡게·1280): 360 에서 제목 두 줄 "관측 경보 — build-a.example.invalid…" / "…build-b.example.invalid 응…" 로 구별, 칩 없음, 1280 은 한 줄 + 칩 160px · 자리글 필요 폭 95px < 칸 126px, 넘침 0. 스크린샷 `/private/tmp/claude-501/-Users-pyeondohun-development-orbit/781e098d-c558-4e82-873f-ccc0c8baa87e/scratchpad/ui248/shots-audit/*.png`(6장).

@@ -143,3 +143,16 @@ test("ORB-248 서버: 머지 게이트의 열린 필수 지적 글도 원문 상
   assert.ok(f !== undefined, JSON.stringify(g.explain));
   assert.equal(f.text, LONG_FINDING.trim());
 });
+
+test("ORB-248 감사 S028·S123: 360px 일감 줄은 제목이 먼저(두 줄까지) · 출처 칩은 넓은 폭에서만 · Telegram 허용 목록 자리글은 칸 안에 들어간다", () => {
+  const w = ui("pages/work.tsx");
+  const row = w.slice(w.indexOf("export function Row"), w.indexOf("export function WorkPage"));
+  assert.match(row, /<span className="line-clamp-2 min-w-0 flex-1 text-sm font-medium \[overflow-wrap:anywhere\] sm:truncate" title=\{w\.title\}>/, "좁은 폭에서 제목이 한 줄로 잘린다 — 비슷한 관측 일감을 구별할 수 없다");
+  assert.match(row, /<SourceChip w=\{w\} className="hidden max-w-40 truncate text-xs sm:inline-flex" \/>/, "좁은 폭에서 출처 칩이 제목 자리를 먹는다");
+  const c = ui("pages/channels.tsx");
+  const at = c.indexOf("<Input value={uid}");
+  const input = at < 0 ? "" : c.slice(at, c.indexOf("/>", at));
+  assert.match(input, /placeholder="사용자 id\(숫자\)"/);
+  assert.match(input, /aria-label="메신저 사용자 id\(숫자\)"/, "줄인 자리글의 뜻(메신저·숫자)이 보조 이름에서 빠졌다");
+  assert.match(input, /\bw-44\b/);
+});
