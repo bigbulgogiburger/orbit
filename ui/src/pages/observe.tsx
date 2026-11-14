@@ -15,6 +15,7 @@ import {
   PageSkeleton, Section, StateBadge, Tone, When,
 } from "@/components/common";
 import { observeNeed } from "@/lib/empty";
+import { sshPathExample } from "@/lib/folders";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import {
@@ -105,6 +106,7 @@ function AddSource({ done, vault, guides, onNotice }: {
   onNotice: (text: string) => void;
 }) {
   const dir = useDir();
+  const session = useStore(sessionStore);
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState(1);
   const [f, setF] = useState(defaults);
@@ -361,7 +363,7 @@ function AddSource({ done, vault, guides, onNotice }: {
                   </>
                 )}
                 {input("sshPath", "SSH 실행 파일 (비우면 PATH 의 ssh)",
-                  "text", "C:\\Program Files\\Git\\usr\\bin\\ssh.exe")}
+                  "text", sshPathExample(session?.platform))}
                 {choice("sudo", "sudo -n 으로 실행", [
                   ["off", "끔 (기본)"], ["on", "켬 (NOPASSWD 만)"],
                 ])}

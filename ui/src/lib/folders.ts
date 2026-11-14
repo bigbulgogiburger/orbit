@@ -5,6 +5,12 @@ export function repoPathExample(platform: string | undefined): string {
   return "/home/me/work/my-repo";
 }
 
+/** SSH 실행 파일 예시도 이 PC 운영체제에 맞춘다(ORB-241 후속 S030·S103 — 맥에서 Windows 경로가 보였다). */
+export function sshPathExample(platform: string | undefined): string {
+  if (platform === "win32") return "C:\\Program Files\\Git\\usr\\bin\\ssh.exe";
+  return "/usr/bin/ssh";
+}
+
 /** 폴더 찾기 API 주소 — 경로 없으면 서버가 홈부터 읽는다. */
 export function foldersUrl(path: string | null, hidden: boolean): string {
   const q = new URLSearchParams();
