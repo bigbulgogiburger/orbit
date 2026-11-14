@@ -61,6 +61,13 @@ export function setGoalStatus(app: App, id: string, status: unknown, actor: stri
   return getGoal(app, id);
 }
 
+/** 그 목표와 모든 하위 목표의 id(ORB-257 — 일감 목록의 목표 거르기가 진척 숫자와 같은 범위를 보게). 없는 목표면 그 id 하나. */
+export function goalSubtreeIds(app: App, id: string): string[] {
+  ensureOrg(app);
+  const rows = all<{ id: string }>(app.db, "WITH RECURSIVE t(id) AS (SELECT ? UNION SELECT g.id FROM goals g JOIN t ON g.parent_id = t.id) SELECT id FROM t", id);
+  return rows.map((r) => r.id);
+}
+
 /** 목표 트리와 진척(하위 목표의 일감까지 합친 완료/전체/막힘). 취소된 일감은 세지 않는다. */
 export function goalTree(app: App): GoalProgress[] {
   ensureOrg(app);

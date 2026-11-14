@@ -83,7 +83,8 @@ export function getWork(app: App, id: string): WorkItem {
   return toWork(r);
 }
 
-export type WorkFilter = { projectId?: string; status?: WorkStatus | WorkStatus[]; assigneeAgentId?: string; goalId?: string; kind?: WorkKind; limit?: number };
+/** goalIds — 여러 목표 중 하나(하위 목표 포함 거르기, ORB-257). goalId 와 함께 주면 둘 다 맞아야 한다. */
+export type WorkFilter = { projectId?: string; status?: WorkStatus | WorkStatus[]; assigneeAgentId?: string; goalId?: string; goalIds?: string[]; kind?: WorkKind; limit?: number };
 
 const PRIORITY_ORDER = "CASE priority WHEN 'P1' THEN 1 WHEN 'P2' THEN 2 WHEN 'P3' THEN 3 ELSE 4 END";
 
@@ -100,6 +101,14 @@ export function listWork(app: App, f: WorkFilter = {}): WorkItem[] {
   eq("assignee_agent_id", f.assigneeAgentId);
   eq("goal_id", f.goalId);
   eq("kind", f.kind);
+  if (f.goalIds !== undefined) {
+    // 빈 목록은 "아무 목표도 아님" — 거르기를 빼먹어 전부 보이는 쪽으로 가지 않는다
+    if (f.goalIds.length === 0) where.push("0");
+    else {
+      where.push(`goal_id IN (${f.goalIds.map(() => "?").join(",")})`);
+      args.push(...f.goalIds);
+    }
+  }
   if (f.status !== undefined) {
     const st = Array.isArray(f.status) ? f.status : [f.status];
     where.push(`status IN (${st.map(() => "?").join(",")})`);

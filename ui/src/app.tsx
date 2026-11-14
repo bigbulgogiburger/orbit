@@ -21,6 +21,7 @@ import { ApprovalPage, ApprovalsPage } from "@/pages/approvals";
 import { ProjectPage, ProjectsPage } from "@/pages/projects";
 import { RepoPage } from "@/pages/repo";
 import { WorkItemPage, WorkPage } from "@/pages/work";
+import { workFilterOf } from "@/lib/goal-work";
 import { GoalsPage } from "@/pages/goals";
 import { AgentPage, OrgPage } from "@/pages/org";
 import { RunsPage } from "@/pages/runs";
@@ -88,7 +89,7 @@ function pageOf(r: RouteMatch): ReactNode {
     case "repo":
       return <RepoPage id={p.id!} root={p.root!} range={repoRangeOf(r.query.get("head"), r.query.get("base"))} rangeProblem={rangeProblemOf(r.query.get("head"), r.query.get("base"))} />;
     case "work":
-      return <WorkPage projectId={r.query.get("project") ?? ""} />;
+      return <WorkPage {...workFilterOf(r.query)} />;
     case "workItem":
       return <WorkItemPage id={p.id!} />;
     case "goals":

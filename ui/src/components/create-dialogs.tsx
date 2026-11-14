@@ -94,7 +94,7 @@ function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, strin
           { name: "projectId", label: "프로젝트", type: "select", options: projectOpts, value: preset.projectId || (d.projects[0]?.id ?? "") },
           { name: "kind", label: "종류", type: "select", options: Object.entries(WORK_KIND), value: "task" },
           { name: "priority", label: "우선순위", type: "select", options: PRIORITIES, value: "P3" },
-          { name: "goalId", label: "목표(선택)", type: "select", options: [["", "없음"], ...flatGoals(d.goals, "  ")] },
+          { name: "goalId", label: "목표(선택)", type: "select", options: [["", "없음"], ...flatGoals(d.goals, "  ")], value: preset.goalId ?? "" },
           { name: "status", label: "처음 상태", type: "select", options: [["todo", "할 일 — 담당이 집을 수 있음"], ["backlog", "백로그"]], value: "todo", wide: true },
           { name: "body", label: "설명", type: "textarea" },
         ],
