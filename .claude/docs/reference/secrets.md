@@ -35,6 +35,7 @@ out.GIT_NO_REPLACE_OBJECTS = "1";             // 자식 안의 git 도 replace r
 ```
 - `SECRET_NAME`: TOKEN·SECRET·PASSW·PASSPHRASE·CREDENTIAL·API_KEY·PRIVATE_KEY·ACCESS_KEY·`AUTH`(단 `GIT_AUTHOR_*` 제외, `AUTHORIZATION` 은 잡음)·CONNECTION_STRING·`*_URL`·`*_URI`·`*_DSN`·`*_PW`
 - `forwardBlockReason(name)`: `HOST_OR_ORBIT` 접두(ORBIT·GH·GITHUB·GITLAB·CI·NPM·GIT·SSH·AWS·DOCKER·VAULT·JIRA·SLACK·TELEGRAM…)는 **어떤 자식에도** 안 넘김. 구독 토큰도 일반 관문에서는 막고, `subscriptionTokenAllowed`로 받는 쪽을 확인한 Claude Code 두뇌·리뷰만 예외다. 나머지 비밀 이름은 `MODEL_KEY_NAMES` 명시 목록만
+- `USER`(사용자 이름, 비밀 아님)도 넘긴다 — 맥 Claude Code 가 키체인 로그인을 계정 이름으로 찾아서, 없으면 로그인돼 있어도 "로그인 안 됨"이 된다(ORB-216). `LOGNAME` 은 실측상 필요 없어 넘기지 않는다
 - 정책 검사 러너(`orbit check`)의 자식·검사 컨테이너에는 모델 키도 넘기지 않는다. 러너의 git 호출도 같은 허용 목록 환경
 
 ### 금고 (`src/vault/index.ts`, #109)

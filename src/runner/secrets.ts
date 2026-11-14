@@ -13,6 +13,8 @@ export const ENV_ALLOW: readonly string[] = [
   "TMP",
   "TMPDIR",
   "HOME",
+  // 맥 Claude Code 는 키체인 로그인을 계정 이름(USER)으로 찾는다 — 없으면 "로그인 안 됨"(ORB-216). 비밀 아님.
+  "USER",
   "USERPROFILE",
   "HOMEDRIVE",
   "HOMEPATH",

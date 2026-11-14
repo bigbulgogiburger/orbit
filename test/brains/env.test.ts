@@ -20,6 +20,7 @@ const PARENT: NodeJS.ProcessEnv = {
   EDITOR: "vim",
   SSH_AUTH_SOCK: "/tmp/agent.1",
   ORBIT_TEST_NOT_ALLOWED: "x",
+  USER: "alice",
 };
 const MARKERS = new Set(["NoDefaultCurrentDirectoryInExePath", "NO_COLOR", "ORBIT_BRAIN", "GIT_NO_REPLACE_OBJECTS"]);
 const allowedUpper = new Set(ENV_ALLOW.map((n) => n.toUpperCase()));
@@ -110,4 +111,14 @@ test("reject: 프로필에 호스트·Orbit 토큰 이름이 들어 있어도(�
   assert.equal(env.GITHUB_TOKEN, undefined);
   assert.equal(env.ORBIT_SESSION, undefined);
   assert.equal(env.ANTHROPIC_API_KEY, "sk-ant-model-key-123456");
+});
+
+test("ORB-216: brainEnv 에 USER 가 간다(맥 키체인 로그인 찾기용)", () => {
+  assert.equal(brainEnv(PARENT, profile()).USER, "alice");
+});
+
+test("ORB-216: 로그인 확인 환경(cli-login, envAllow 비움)에도 USER 가 가고 토큰은 안 간다", () => {
+  const env = brainEnv(PARENT, profile({ envAllow: [], auth: { mode: "cli-login" } }));
+  assert.equal(env.USER, "alice");
+  for (const k of Object.keys(FAKE_SECRETS)) assert.equal(k in env, false, k);
 });
