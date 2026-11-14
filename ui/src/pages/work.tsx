@@ -14,7 +14,7 @@ import { enc, post } from "@/lib/api";
 import { candidateCardHref } from "@/lib/decision";
 import { absTime } from "@/lib/format";
 import { PRIORITY, WORK, WORK_BOARD, WORK_KIND, workNextOf } from "@/lib/labels";
-import { PERMISSION_REQUEST_LINK, isBudgetUnset, writeDeniedNote } from "@/lib/setup";
+import { PERMISSION_REQUEST_LINK, WATCH_HOLD_LINK, isBudgetUnset, watchHoldHref, writeDeniedNote } from "@/lib/setup";
 import { bumpChange, openCreate } from "@/lib/store";
 import type { Run, WorkDetail, WorkItem } from "@/lib/types";
 import { TrackerExports, TrackerNote } from "@/pages/trackers";
@@ -318,6 +318,13 @@ function DelegateBox({ w, onDone }: { w: WorkDetail; onDone: () => void }) {
           <Bot /> 담당에게 맡기기
         </ActionButton>
         {isBudgetUnset(lastHold) && <BudgetUnsetNote />}
+        {watchHoldHref(lastHold, w.projectId) && (
+          <Notice tone="warn">
+            <a href={watchHoldHref(lastHold, w.projectId) ?? undefined} className="font-medium underline">
+              {WATCH_HOLD_LINK}
+            </a>
+          </Notice>
+        )}
         {why && <p className="text-xs text-pretty text-muted-foreground">{why}</p>}
       </div>
     </Section>

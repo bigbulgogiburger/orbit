@@ -100,6 +100,15 @@ export function isBudgetUnset(v: string | null | undefined): boolean {
   return typeof v === "string" && (v === "admission:BUDGET_UNSET" || v.startsWith("BUDGET_UNSET:"));
 }
 
+/** 지켜볼 가지에서 커밋을 못 찾은 맡기기 보류(서버 src/delegate/delegate.ts `baseOf`)면 프로젝트 화면으로 가는 길(#243). */
+export function watchHoldHref(hold: string | null | undefined, projectId: string | null | undefined): string | null {
+  return typeof hold === "string" && hold.includes("지켜볼 가지를 바꿔") && typeof projectId === "string" && projectId !== "" ? `#/projects/${encodeURIComponent(projectId)}` : null;
+}
+export const WATCH_HOLD_LINK = "프로젝트 화면에서 지켜볼 가지 바꾸기";
+
+/** 지켜볼 가지 입력(쉼표로 나눔) → 목록. 빈 칸은 뺀다. */
+export const parseWatchBranches = (text: string): string[] => text.split(",").map((s) => s.trim()).filter((s) => s !== "");
+
 export const WRITE_DENIED_TEXT = "쓰기가 거부됐어요 — 이 두뇌 연결은 읽기 전용이에요.";
 export const PERMISSION_REQUEST_LINK = "권한 넓히기 요청 보기";
 export const WIDEN_IN_BRAINS = "권한을 넓히려면 두뇌 화면에서 고쳐 주세요";

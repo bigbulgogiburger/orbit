@@ -6,7 +6,7 @@ import { run } from "../core/db.ts";
 import { runForApp, shutdownSignal } from "../core/drain.ts";
 import { OrbitError } from "../core/errors.ts";
 import { admit, registerPending } from "../core/hooks.ts";
-import { brainRunInfo, getBrain, mustHold, runBrain } from "../brains/index.ts";
+import { brainRunInfo, getBrain, mustHold, noToolChat, noToolChatRefusal, runBrain } from "../brains/index.ts";
 import { endRun, startRun, touchRun } from "../org/runs.ts";
 import { outputMasker } from "../runner/secrets.ts";
 import { getSource, owner } from "./store.ts";
@@ -28,7 +28,8 @@ export function chatTemplateDraft(app: App, id: string, message: unknown, actor:
     if (e instanceof OrbitError && e.code === "NOT_FOUND") throw new OrbitError("HOLD", "대화의 두뇌가 없어요 — 두뇌를 다시 골라 주세요");
     throw e;
   }
-  if (!["claude-code", "fake"].includes(selected.kind)) throw new OrbitError("HOLD", "이 두뇌는 명령 도구를 끌 수 없어 틀 제안에 쓸 수 없어요 — claude-code 두뇌를 고르세요");
+  // ORB-234: 증명 대신 "바꿀 수 없게" — 읽기 전용·noTools·빈 폴더로 돌리고, 도구 흔적이 오면 그 턴을 버린다.
+  if (!noToolChat(selected)) throw new OrbitError("HOLD", noToolChatRefusal("명령 틀 제안"));
   const profile = { ...selected, permission: "read-only" as const, options: { ...selected.options, allowBash: false, noTools: true, toolsets: [], allowedTools: [] } };
   if (run(app.db, "UPDATE observe_template_drafts SET busy = 'chat' WHERE id = ? AND busy IS NULL", id) !== 1) throw new OrbitError("CONFLICT", "이미 대화 중이다");
   const done = runForApp(app, async () => {

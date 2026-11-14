@@ -15,7 +15,7 @@ const probes: Probe[] = [
  {"tag":"deploy-auth","path":"deploy/card.ts","from":"if (!canApprove(app, personId, projectId))","to":"if (false)","test":"core","pattern":"revoked permission"},
  {"tag":"deploy-view","path":"deploy/card.ts","from":"if (approvalViewHash(a) !== a.viewHash)","to":"if (false)","test":"cards","pattern":"tampered visible"},
  {"tag":"deploy-fresh","path":"deploy/card.ts","from":"a.expiresAt <= app.now().toISOString()","to":"false","test":"cards","pattern":"already applied"},
- {tag:"deploy-remote-ref",path:"deploy/card.ts",from:'if (remote.status !== 0) fail("COMMIT_NOT_ON_REMOTE: 원격에 올라가지 않은 커밋일 수 있어요"); // GUARD:deploy-remote-ref',to:'/* weak: final remote tracking check omitted */',test:"git",pattern:"remote tracking"},
+ {tag:"deploy-remote-ref",path:"deploy/card.ts",from:'if (remote.status !== 0) fail(notOnRemote(i.remote)); // GUARD:deploy-remote-ref',to:'/* weak: final remote tracking check omitted */',test:"git",pattern:"remote tracking"},
  {"tag":"deploy-before-io","path":"deploy/operations.ts","from":"d = tx(app.db, () => {","to":"await api.post(i.parameters, () => {}); d = tx(app.db, () => {","test":"core","pattern":"token positive"},
  {"tag":"deploy-no-repost","path":"deploy/jenkins.ts","from":"const r = await this.connection.request(method, path, this.auth, body, beforeSend);","to":"let r; try { r = await this.connection.request(method, path, this.auth, body, beforeSend); } catch { r = await this.connection.request(method, path, this.auth, body, beforeSend); }","test":"core","pattern":"response loss"},
  {"tag":"deploy-origin","path":"deploy/jenkins.ts","from":"u.origin !== base.origin","to":"false","test":"transport","pattern":"foreign queue"},

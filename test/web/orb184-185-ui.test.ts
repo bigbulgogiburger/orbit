@@ -11,6 +11,7 @@ import { deployErrorText } from "../../ui/src/lib/deploy-text.ts";
 import * as format from "../../ui/src/lib/format.ts";
 import { permissions, permitMock } from "../helpers/permit-mock.ts";
 import { WORK_NEXT, workNextOf } from "../../ui/src/lib/labels.ts";
+import * as setupLib from "../../ui/src/lib/setup.ts";
 
 // vm 안에서 만든 배열·객체는 다른 realm 이라 deepStrictEqual 이 프로토타입 때문에 어긋난다 — JSON 으로 풀어 비교한다.
 const eq = (actual: unknown, expected: unknown) => assert.deepStrictEqual(actual === undefined ? undefined : JSON.parse(JSON.stringify(actual)), expected);
@@ -225,6 +226,48 @@ test("ORB-184 구성원 칸: 남은 사람이 전체 viewer 뿐이어도 역할 
   assert.ok(byType(tree, "select").some((s) => s.props["aria-label"] === "넣을 역할"), "역할 선택이 있어야 한다");
   const pick = byType(tree, "select").find((s) => s.props["aria-label"] === "넣을 사람")!;
   eq(kids(pick).length, 0);
+});
+
+// ───────────── ORB-243 지켜볼 가지 ─────────────
+
+function watch(canManage: boolean, states: unknown[] = []) {
+  const mod = load("pages/projects.tsx", "\nexport { WatchBranches };", {
+    "@/hooks/use-directory": { useDir: () => dirOf(), MOOD_TEXT: {} },
+    "@/lib/labels": { MODE: {}, PRIORITY: {}, ROLE: {}, WORK: {}, PERSON_ROLE: {} },
+    "@/lib/setup": setupLib,
+    "@/lib/store": sessionOf("owner"),
+  }, states);
+  return mod.WatchBranches({ p: { id: "p 1", watchBranches: ["main"] }, canManage, reload: () => {} });
+}
+
+test("ORB-243 프로젝트 화면 지켜볼 가지: 관리자는 쉼표로 여럿 바꾸고 PATCH 로 보낸다 — 그대로·빈 값이면 단추 꺼짐", async () => {
+  calls.length = 0;
+  const same = watch(true);
+  assert.equal(byType(same, "Input")[0]!.props.disabled, false);
+  assert.equal(buttons(same)[0]!.props.disabled, true, "바뀐 게 없는데 단추가 켜졌다");
+  assert.equal(buttons(watch(true, [" , "]))[0]!.props.disabled, true, "빈 목록을 보낼 수 있다");
+  const b = buttons(watch(true, ["master, develop "]))[0]!;
+  assert.equal(b.props.disabled, false);
+  await b.props.onAct();
+  eq(calls.at(-1), { method: "PATCH", path: "/api/projects/p%201", body: { watchBranches: ["master", "develop"] } });
+});
+
+test("ORB-243 reject: 관리 권한이 없으면 지켜볼 가지 칸·단추가 꺼지고 이유가 보인다", () => {
+  const tree = watch(false, ["master"]);
+  assert.equal(byType(tree, "Input")[0]!.props.disabled, true);
+  assert.equal(buttons(tree)[0]!.props.disabled, true);
+  assert.match(text(tree), /지켜볼 가지는 전체 owner 와 이 프로젝트의 owner 만 바꿀 수 있어요/);
+});
+
+test("ORB-243 맡기기 보류가 지켜볼 가지 때문이면 프로젝트 화면 길 — 다른 보류·프로젝트 모름은 길 없음", () => {
+  const hold = "기본 브랜치(main)에서 커밋을 찾지 못했어요 — 저장소에 그 가지가 없다면 프로젝트 화면에서 지켜볼 가지를 바꿔 주세요";
+  assert.equal(setupLib.watchHoldHref(hold, "p 1"), "#/projects/p%201");
+  assert.equal(setupLib.watchHoldHref("ESTOP", "p1"), null);
+  assert.equal(setupLib.watchHoldHref(hold, null), null);
+  eq(setupLib.parseWatchBranches(" main, ,develop"), ["main", "develop"]);
+  // 맡기기 두 곳(일감 화면·일감 대화)이 같은 판정으로 길을 붙이고, 붙이기 알림은 지켜볼 가지를 보인다
+  for (const f of ["pages/work.tsx", "components/work-chat.tsx"]) assert.match(readFileSync(new URL(`../../ui/src/${f}`, import.meta.url), "utf8"), /watchHoldHref\(/, f);
+  assert.match(readFileSync(new URL("../../ui/src/components/create-dialogs.tsx", import.meta.url), "utf8"), /붙였어요: \$\{p\.name\} — 지켜볼 가지/);
 });
 
 test("ORB-185 reject: 터널 실패·시간 초과는 내부 코드 대신 연결 안내로 보인다", () => {

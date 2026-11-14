@@ -4,6 +4,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { workSignal } from "../core/drain.ts";
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { childEnv } from "./secrets.ts";
 import { killTree } from "./proc.ts";
@@ -113,12 +114,16 @@ export function tryGit(cwd: string, args: string[], opts: GitOptions = {}): GitR
     maxBuffer: MAX_GIT_OUTPUT,
     windowsHide: true,
   });
-  return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? (r.error ? gitSpawnError(r.error) : "") };
+  return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? (r.error ? gitSpawnError(r.error, cwd) : "") };
 }
 
-/** 띄우지 못했을 때의 글 — git 이 없으면 OS 오류 원문("spawnSync git ENOENT") 대신 사람이 읽는 문장으로. */
-function gitSpawnError(e: Error): string {
-  return (e as NodeJS.ErrnoException).code === "ENOENT" ? "git 실행 파일을 찾지 못했어요" : String(e);
+/**
+ * 띄우지 못했을 때의 글 — OS 오류 원문("spawnSync git ENOENT") 대신 사람이 읽는 문장으로.
+ * 없는 폴더에서 띄워도 ENOENT 라서(#246), 작업 폴더가 있을 때만 "git 을 못 찾았다"로 본다.
+ */
+function gitSpawnError(e: Error, cwd: string): string {
+  if ((e as NodeJS.ErrnoException).code !== "ENOENT") return String(e);
+  return existsSync(cwd) ? "git 실행 파일을 찾지 못했어요" : `작업 폴더가 없어요: ${cwd}`;
 }
 
 export function git(cwd: string, args: string[], opts: GitOptions = {}): string {
@@ -212,7 +217,7 @@ export function tryGitAsync(cwd: string, args: string[], opts: GitOptions = {}):
     child.stderr?.on("data", take(err));
     child.on("error", (e) => {
       spawnError = e;
-      if (child.pid === undefined) finish({ status: null, stdout: "", stderr: gitSpawnError(e) });
+      if (child.pid === undefined) finish({ status: null, stdout: "", stderr: gitSpawnError(e, cwd) });
     });
     child.on("close", (code) => {
       closed = true;
@@ -221,7 +226,7 @@ export function tryGitAsync(cwd: string, args: string[], opts: GitOptions = {}):
       // 자연 종료에는 취소 확인을 붙이지 않는다 — 어느 플랫폼이든 종료 코드대로 반환한다.
       const stderr = Buffer.concat(err).toString("utf8");
       if (over) finish({ status: null, stdout: "", stderr: `git 출력이 ${MAX_GIT_OUTPUT}바이트를 넘었다` });
-      else finish({ status: code, stdout: Buffer.concat(out).toString("utf8"), stderr: stderr !== "" || spawnError === null ? stderr : gitSpawnError(spawnError) }); // GUARD:orb79-r3-normal-exit
+      else finish({ status: code, stdout: Buffer.concat(out).toString("utf8"), stderr: stderr !== "" || spawnError === null ? stderr : gitSpawnError(spawnError, cwd) }); // GUARD:orb79-r3-normal-exit
     });
     signal?.addEventListener("abort", abort, { once: true });
     if (signal?.aborted) abort();
@@ -321,6 +326,19 @@ export function remoteUrl(cwd: string): string | null {
   const url = r.status === 0 ? one(r.stdout) : "";
   if (url === "") return null;
   return url.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/@]*@/i, "$1");
+}
+
+/**
+ * 프로젝트가 지켜볼 가지 후보(#243) — 저장소의 지금 가지(HEAD 가 가리키는 가지, 그 가지에 커밋이 있을 때),
+ * 없으면 main → master 순으로 있는 것. 셋 다 없으면 null(부르는 쪽이 기본값을 그대로 둔다).
+ */
+export function watchBranchOf(cwd: string): string | null {
+  // --short 는 같은 이름 태그가 있으면 "heads/<가지>" 로 줄여 준다 — 전체 ref 를 받아 refs/heads/ 만 뗀다.
+  const sym = tryGit(cwd, ["symbolic-ref", "--quiet", "HEAD"]);
+  const ref = sym.status === 0 ? one(sym.stdout) : "";
+  const head = ref.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : "";
+  for (const b of [head, "main", "master"]) if (b !== "" && resolveCommit(cwd, `refs/heads/${b}`) !== null) return b;
+  return null;
 }
 
 /** 기본 base: origin/HEAD → main → master 순서로 찾아 head 와의 merge-base. 못 찾으면 null. */

@@ -1,6 +1,7 @@
 // 프로젝트·사람(org/projects) — 첫 사람 owner, 같은 이름 거절, 결정 권한 행렬(canApprove), 실제 임시 git 저장소로 addRepo·syncProjects,
 // 무인 로컬 실행 허용은 updateProject 로 못 바꾸고 setUnattendedLocal(카드 적용)로만.
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { after } from "node:test";
 import { listAudit } from "../../src/core/audit.ts";
@@ -22,9 +23,11 @@ import {
   syncProjects,
   updateProject,
 } from "../../src/org/projects.ts";
+import { OrbitError } from "../../src/core/errors.ts";
+import { baseOf, repoFor } from "../../src/delegate/delegate.ts";
 import { git } from "../../src/runner/git.ts";
 import { approveRepo, readConfig } from "../../src/runner/repos.ts";
-import { cleanupAll, initRepo, tmp } from "../runner/helpers.ts";
+import { cleanupAll, commit, initRepo, tmp } from "../runner/helpers.ts";
 import { actionsOf, auditCount, orgApp, throwsCode } from "./helpers.ts";
 
 after(cleanupAll);
@@ -184,6 +187,93 @@ test("addRepo: 저장소 이름이 이미 프로젝트 이름으로 쓰이면 -2
   const p = addRepo(app, { repoDir: dir, name: "svc", actor: "x" });
   assert.equal(p.name, "svc-2");
   assert.equal(projectCount(app), 2);
+});
+
+/** `git init` 기본 가지가 master 인 저장소(#243) — initRepo 는 늘 main 이라 따로 만든다. */
+function masterRepo(seed = "a"): string {
+  const dir = tmp();
+  git(dir, ["init", "-q", "-b", "master"]);
+  commit(dir, { "a.txt": `${seed}\n` }, "init"); // 내용이 같으면 루트 커밋이 같아 같은 저장소로 본다
+  return dir;
+}
+
+test("ORB-243 master 만 있는 저장소를 붙이면 지켜볼 가지가 master 이고 맡기기가 보류되지 않는다 — 감사 기록", () => {
+  const app = orgApp({ home: tmp("orbit-org-home-") });
+  const p = addRepo(app, { repoDir: masterRepo(), actor: "person:alice" });
+  assert.deepEqual(p.watchBranches, ["master"]);
+  const repo = repoFor(app, p.id);
+  assert.equal(repo.branch, "master");
+  assert.match(baseOf(repo), /^[0-9a-f]{40}$/, "master 의 커밋을 base 로 잡아야 한다");
+  const a = listAudit(app, { subject: p.id }).find((x) => x.action === "project.watch");
+  assert.deepEqual((a?.detail as { to?: unknown } | undefined)?.to, ["master"]);
+  // main 저장소는 그대로 main — 감사도 남기지 않는다
+  const m = addRepo(app, { repoDir: initRepo({ "b.txt": "b\n" }).dir, actor: "x" });
+  assert.deepEqual(m.watchBranches, ["main"]);
+  assert.equal(listAudit(app, { subject: m.id }).some((x) => x.action === "project.watch"), false);
+});
+
+test("ORB-243 지금 가지(HEAD)가 develop 이면 develop — 가지가 아닌 HEAD(detached)면 main→master 순", () => {
+  const app = orgApp({ home: tmp("orbit-org-home-") });
+  const dev = masterRepo("dev");
+  git(dev, ["checkout", "-q", "-b", "develop"]);
+  assert.deepEqual(addRepo(app, { repoDir: dev, actor: "x" }).watchBranches, ["develop"]);
+  const tagged = masterRepo("tagged");
+  git(tagged, ["checkout", "-q", "-b", "develop"]);
+  git(tagged, ["tag", "develop"]); // 같은 이름 태그 — 줄인 이름이 heads/develop 이 되던 경우(Codex 리뷰)
+  assert.deepEqual(addRepo(app, { repoDir: tagged, actor: "x" }).watchBranches, ["develop"]);
+  const detached = masterRepo("detached");
+  git(detached, ["checkout", "-q", "--detach"]);
+  assert.deepEqual(addRepo(app, { repoDir: detached, actor: "x" }).watchBranches, ["master"]);
+});
+
+test("ORB-243 사람이 바꾼 지켜볼 가지·이미 저장소가 있는 프로젝트는 붙이기가 건드리지 않는다", () => {
+  const app = orgApp({ home: tmp("orbit-org-home-") });
+  const Q = createProject(app, { name: "Q" }, "x");
+  updateProject(app, Q.id, { watchBranches: ["release"] }, "x");
+  assert.deepEqual(addRepo(app, { repoDir: masterRepo("q"), projectId: Q.id, actor: "x" }).watchBranches, ["release"]);
+  const R = createProject(app, { name: "R" }, "x");
+  addRepo(app, { repoDir: initRepo({ "a.txt": "a\n" }).dir, projectId: R.id, actor: "x" });
+  assert.deepEqual(addRepo(app, { repoDir: masterRepo("r"), projectId: R.id, actor: "x" }).watchBranches, ["main"], "둘째 저장소가 첫째의 가지를 바꿨다");
+});
+
+test("ORB-243 지켜볼 가지에서 커밋을 못 찾으면 해요체 보류와 바꾸는 곳 안내", () => {
+  const app = orgApp({ home: tmp("orbit-org-home-") });
+  const p = addRepo(app, { repoDir: masterRepo(), actor: "x" });
+  updateProject(app, p.id, { watchBranches: ["main"] }, "x");
+  assert.throws(
+    () => baseOf(repoFor(app, p.id)),
+    (e: unknown) => e instanceof OrbitError && e.code === "HOLD" && /커밋을 찾지 못했어요/.test(e.message) && /프로젝트 화면에서 지켜볼 가지를 바꿔 주세요/.test(e.message),
+  );
+});
+
+test("ORB-246 붙이기 경로가 틀리면 무엇이 틀렸는지 해요체로 — git 원문·명령 이름 없음, 프로젝트·승인 안 생김", () => {
+  const home = tmp("orbit-org-home-");
+  const app = orgApp({ home });
+  const plain = tmp("orbit-org-plain-");
+  const file = join(plain, "a.txt");
+  writeFileSync(file, "a");
+  const empty = tmp();
+  git(empty, ["init", "-q", "-b", "main"]);
+  const cases: [string, RegExp][] = [
+    [join(plain, "nope", "uat43"), /^그 경로에 폴더가 없어요/],
+    [file, /^폴더가 아니라 파일이에요/],
+    [plain, /^git 저장소가 아니에요 — 폴더에서 `git init` 하거나 저장소 폴더를 골라 주세요$/],
+    [empty, /^커밋이 하나도 없어요 — 첫 커밋 뒤 붙여 주세요$/],
+  ];
+  for (const [dir, want] of cases) {
+    assert.throws(
+      () => addRepo(app, { repoDir: dir, actor: "x" }),
+      (e: unknown) => {
+        assert.ok(e instanceof OrbitError && e.code === "BAD_INPUT", String(e));
+        assert.match(e.message, want);
+        assert.doesNotMatch(e.message, /fatal|rev-parse|git 실행 파일/);
+        return true;
+      },
+      dir,
+    );
+  }
+  assert.equal(projectCount(app), 0);
+  assert.equal(readConfig(home).repos.length, 0);
 });
 
 test("reject: git 저장소가 아닌 폴더는 BAD_INPUT 이고 프로젝트도 승인도 생기지 않는다", () => {

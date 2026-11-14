@@ -1,13 +1,14 @@
 // 병합 뒤 원격 push(ORB-199) — 실제 git + 임시 bare 원격. 사람이 미리 보기(viewHash)를 본 뒤에만, Orbit 병합 기록의 결과 commit 을,
 // upstream 또는 하나뿐인 원격으로, 강제 없이 올린다. 못 하면 git push 자식을 띄우지 않고 이유를 보인다.
 import assert from "node:assert/strict";
-import { chmodSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { after, afterEach } from "node:test";
 import { listAudit } from "../../src/core/audit.ts";
 import { mergeNow } from "../../src/merge/merge.ts";
 import { credentialsOf, previewPush, pushNow, pushSpawns, stripUrlCredentials } from "../../src/merge/push.ts";
-import { addPerson, addRepo } from "../../src/org/projects.ts";
+import { gitSnapshot } from "../../src/deploy/card.ts";
+import { addPerson, addRepo, getProject } from "../../src/org/projects.ts";
 import { git, invocation } from "../../src/runner/git.ts";
 import { tmp } from "../runner/helpers.ts";
 import { cleanup, memApp } from "../web/helpers.ts";
@@ -294,4 +295,105 @@ test("ORB-199-사람만: 비대화형 CLI·사람 없음은 미리 보기·push 
   await throwsCode(() => pushNow(w.app, { ...req(w), person: undefined as never, viewHash: `sha256:${"5".repeat(64)}` }), "FORBIDDEN");
   assert.equal((pushSpawns.calls ?? []).length, 0);
   assert.equal(oidOf(w.path, "refs/heads/main") !== w.s.base, true);
+});
+
+// ── ORB-242 원격 추적 가지 ──
+
+test("ORB-242 Orbit 으로 push 한 직후 원격 추적 가지가 올린 commit 이고, 배포 쪽 원격 확인(COMMIT_NOT_ON_REMOTE)에 걸리지 않는다 — 감사 tracking", async () => {
+  const { w, newOid } = await mergedWorld();
+  const remote = bare();
+  git(w.path, ["push", "-q", remote, `${w.s.base}:refs/heads/main`]);
+  git(w.path, ["remote", "add", "origin", remote]);
+  git(w.path, ["fetch", "-q", "origin"]);
+  assert.equal(git(w.path, ["rev-parse", "refs/remotes/origin/main"]).trim(), w.s.base);
+  const root = getProject(w.app, w.projectId).repos[0]?.rootCommit as string;
+  await assert.rejects(gitSnapshot(w.app, { projectId: w.projectId, root, branch: "main", remote: "origin" }), (e: unknown) => e instanceof Error && /^COMMIT_NOT_ON_REMOTE: .*터미널에서 `git fetch origin` 한 뒤 다시 해 주세요$/.test(e.message));
+  const v = await previewPush(w.app, req(w));
+  const r = await pushNow(w.app, { ...req(w), viewHash: v.viewHash });
+  assert.equal(r.state, "pushed");
+  assert.equal(git(w.path, ["rev-parse", "refs/remotes/origin/main"]).trim(), newOid, "원격 추적 가지가 그대로다");
+  assert.equal((await gitSnapshot(w.app, { projectId: w.projectId, root, branch: "main", remote: "origin" })).commit, newOid);
+  const row = listAudit(w.app, { limit: 20 }).find((a) => a.action === "merge.push");
+  assert.equal((row?.detail as { tracking?: string }).tracking, "updated");
+});
+
+test("ORB-242 push 하는 동안 사람이 원격 추적 가지를 바꿨으면 덮지 않는다(moved) · 이미 같으면 unchanged · fetch 규칙이 기본 꼴이 아니면 건드리지 않는다", async () => {
+  const { w, newOid } = await mergedWorld();
+  const remote = bare();
+  git(w.path, ["push", "-q", remote, `${w.s.base}:refs/heads/main`]);
+  git(w.path, ["remote", "add", "origin", remote]);
+  git(w.path, ["fetch", "-q", "origin"]);
+  // 원격의 pre-receive 훅이 push 도중 사용자 저장소의 원격 추적 가지를 다른 commit 으로 옮긴다(사람이 그 사이 fetch 한 것처럼).
+  const other = git(w.path, ["commit-tree", "-m", "other", `${w.s.base}^{tree}`, "-p", w.s.base], { configs: IDENTITY }).trim();
+  const hook = join(remote, "hooks", "pre-receive");
+  writeFileSync(hook, `#!/bin/sh\nunset GIT_DIR GIT_QUARANTINE_PATH GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES\ngit -C "${w.path}" update-ref refs/remotes/origin/main ${other}\ncat >/dev/null\nexit 0\n`);
+  chmodSync(hook, 0o755);
+  const v = await previewPush(w.app, req(w));
+  assert.equal((await pushNow(w.app, { ...req(w), viewHash: v.viewHash })).state, "pushed");
+  assert.equal(git(w.path, ["rev-parse", "refs/remotes/origin/main"]).trim(), other, "사람이 바꾼 값을 덮었다");
+  const tracking = () => (listAudit(w.app, { limit: 50 }).find((a) => a.action === "merge.push")?.detail as { tracking?: string }).tracking;
+  assert.equal(tracking(), "moved");
+  // 다시 보면 이미 올라가 있음 — 원격 끝이 newOid 임을 방금 읽었으니 git push 처럼 그 값으로 맞춘다
+  const v2 = await previewPush(w.app, req(w));
+  assert.equal((await pushNow(w.app, { ...req(w), viewHash: v2.viewHash })).state, "up-to-date");
+  assert.equal(git(w.path, ["rev-parse", "refs/remotes/origin/main"]).trim(), newOid);
+  assert.equal(tracking(), "updated");
+  const v3 = await previewPush(w.app, req(w));
+  await pushNow(w.app, { ...req(w), viewHash: v3.viewHash });
+  assert.equal(tracking(), "unchanged");
+  // fetch 규칙을 바꾸면 git push 도 그 ref 를 갱신하지 않는다 — Orbit 도 건드리지 않는다
+  git(w.path, ["update-ref", "refs/remotes/origin/main", w.s.base]);
+  git(w.path, ["config", "--replace-all", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/only-main"]);
+  const v4 = await previewPush(w.app, req(w));
+  await pushNow(w.app, { ...req(w), viewHash: v4.viewHash });
+  assert.equal(tracking(), "skipped:fetch-refspec");
+  assert.equal(git(w.path, ["rev-parse", "refs/remotes/origin/main"]).trim(), w.s.base);
+});
+
+test("ORB-242 push 하는 동안 원격 추적 가지가 심볼릭 ref 로 바뀌면 덮지 않는다(moved, 묶음 리뷰)", async () => {
+  const { w } = await mergedWorld();
+  const remote = bare();
+  git(w.path, ["push", "-q", remote, `${w.s.base}:refs/heads/main`]);
+  git(w.path, ["remote", "add", "origin", remote]);
+  git(w.path, ["fetch", "-q", "origin"]);
+  git(w.path, ["branch", "victim", w.s.base]);
+  // 옛값과 같은 commit 을 가리키는 로컬 가지로 심볼릭 — 옛값 비교만으로는 통과한다
+  const hook = join(remote, "hooks", "pre-receive");
+  writeFileSync(hook, `#!/bin/sh\nunset GIT_DIR GIT_QUARANTINE_PATH GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES\ngit -C "${w.path}" symbolic-ref refs/remotes/origin/main refs/heads/victim\ncat >/dev/null\nexit 0\n`);
+  chmodSync(hook, 0o755);
+  const v = await previewPush(w.app, req(w));
+  assert.equal((await pushNow(w.app, { ...req(w), viewHash: v.viewHash })).state, "pushed");
+  assert.equal(git(w.path, ["symbolic-ref", "refs/remotes/origin/main"]).trim(), "refs/heads/victim", "사람이 바꾼 심볼릭 ref 를 덮었다");
+  assert.equal(git(w.path, ["rev-parse", "refs/heads/victim"]).trim(), w.s.base);
+  assert.equal((listAudit(w.app, { limit: 50 }).find((a) => a.action === "merge.push")?.detail as { tracking?: string }).tracking, "moved");
+});
+
+test("ORB-242 원격 추적 가지를 쓸 때 저장소의 reference-transaction 훅이 돌지 않는다 · 심볼릭 ref 면 가리키는 로컬 가지를 바꾸지 않는다(Codex 리뷰)", async () => {
+  const { w, newOid } = await mergedWorld();
+  const remote = bare();
+  git(w.path, ["push", "-q", remote, `${w.s.base}:refs/heads/main`]);
+  git(w.path, ["remote", "add", "origin", remote]);
+  git(w.path, ["fetch", "-q", "origin"]);
+  const mark = join(tmp("orbit-push-hookmark-"), "ran");
+  const hook = join(git(w.path, ["rev-parse", "--path-format=absolute", "--git-common-dir"]).trim(), "hooks", "reference-transaction");
+  writeFileSync(hook, `#!/bin/sh\necho ran >> "${mark}"\ncat >/dev/null\nexit 0\n`);
+  chmodSync(hook, 0o755);
+  const v = await previewPush(w.app, req(w));
+  assert.equal((await pushNow(w.app, { ...req(w), viewHash: v.viewHash })).state, "pushed");
+  assert.equal(git(w.path, ["rev-parse", "refs/remotes/origin/main"]).trim(), newOid);
+  assert.equal(existsSync(mark), false, "저장소 훅이 Orbit 권한으로 돌았다");
+
+  // 원격 추적 가지를 로컬 가지(victim)를 가리키는 심볼릭 ref 로 — 따라가 쓰면 victim 이 push commit 으로 바뀐다
+  const m = await mergedWorld();
+  const r2 = bare();
+  git(m.w.path, ["push", "-q", r2, `${m.w.s.base}:refs/heads/main`]);
+  git(m.w.path, ["remote", "add", "origin", r2]);
+  git(m.w.path, ["branch", "victim", m.w.s.base]);
+  git(m.w.path, ["symbolic-ref", "refs/remotes/origin/main", "refs/heads/victim"]);
+  const v2 = await previewPush(m.w.app, req(m.w));
+  assert.equal((await pushNow(m.w.app, { ...req(m.w), viewHash: v2.viewHash })).state, "pushed");
+  assert.equal(git(m.w.path, ["rev-parse", "refs/heads/victim"]).trim(), m.w.s.base, "심볼릭을 따라가 로컬 가지를 바꿨다");
+  assert.equal(git(m.w.path, ["symbolic-ref", "refs/remotes/origin/main"]).trim(), "refs/heads/victim");
+  assert.equal((listAudit(m.w.app, { limit: 20 }).find((a) => a.action === "merge.push")?.detail as { tracking?: string }).tracking, "skipped:symbolic");
+  assert.notEqual(m.newOid, m.w.s.base);
 });

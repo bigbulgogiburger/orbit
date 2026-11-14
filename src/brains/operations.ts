@@ -6,14 +6,12 @@ import { registerOpsBrain } from "../core/hooks.ts";
 import { OrbitError } from "../core/errors.ts";
 import { getAgent } from "../org/agents.ts";
 import { getBrain, runBrain } from "./registry.ts";
-import { mustHold } from "./types.ts";
+import { mustHold, noToolChat, noToolChatRefusal } from "./types.ts";
 
 function diagnosisBrain(app: App, agentId: string) {
   const p = getBrain(app, getAgent(app, agentId).brain);
-  // Codex read-only/approval settings still allow commands, and Orbit does not isolate its tools.
-  if (!["claude-code", "fake"].includes(p.kind)) {
-    throw new OrbitError("HOLD", `${p.kind} 두뇌는 진단 도구를 끌 수 없어 진단에 쓸 수 없어요 — claude-code 두뇌를 고르세요`);
-  }
+  // ORB-234: 증명 대신 "바꿀 수 없게" — 읽기 전용·noTools·빈 임시 폴더로 돌리고, 도구 흔적이 오면 결과를 버린다(아래 usedTools).
+  if (!noToolChat(p)) throw new OrbitError("HOLD", noToolChatRefusal("진단"));
   return p;
 }
 

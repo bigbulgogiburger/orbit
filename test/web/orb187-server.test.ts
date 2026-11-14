@@ -5,6 +5,7 @@ import cp from "node:child_process";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { firstLine } from "../../src/exec/doctor.ts";
 import { syncBuiltinESMExports } from "node:module";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after } from "node:test";
 import { type Approval, issueApproval, registerApprovalKind } from "../../src/approvals/approvals.ts";
@@ -135,6 +136,14 @@ test("ORB-187-server-text 비동기 git 도 띄우지 못하면(ENOENT) OS 오�
     process.env.PATH = keep.PATH;
     if (keep.Path !== undefined) process.env.Path = keep.Path;
   }
+});
+
+test("ORB-246 없는 작업 폴더에서 띄운 git 의 ENOENT 는 'git 을 못 찾았다'가 아니라 '작업 폴더가 없어요'(동기·비동기)", async () => {
+  const gone = join(tmpdir(), `orbit-orb246-${process.pid}-nope`, "uat43");
+  assert.equal(tryGit(gone, ["status"]).stderr, `작업 폴더가 없어요: ${gone}`);
+  const r = await tryGitAsync(gone, ["status"]);
+  assert.equal(r.status, null);
+  assert.equal(r.stderr, `작업 폴더가 없어요: ${gone}`);
 });
 
 test("ORB-187-server-refuse 쓰기 직전 재확인 뒤에는 await 가 없다 — 그 사이 권한이 바뀌어도 카드가 나가지 않게", () => {

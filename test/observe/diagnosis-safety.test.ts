@@ -61,49 +61,52 @@ function cliFor(app: ReturnType<typeof memApp>, kind: string) {
   return { run, seen };
 }
 
-test("ORB117 codex: actual codexArgs command_execution control, then diagnosis HOLD before admission/run/CLI", async (t) => {
+test("ORB-234 codex: 진단이 읽기 전용·-a never·도구 없이 빈 폴더에서 돌고, 도구 흔적이 없으면 결과를 쓴다", async (t) => {
   const w = await world("codex");
-  const cli = cliFor(w.app, "codex-tool");
+  const cli = cliFor(w.app, "codex");
   const original = adapterOf("codex")!;
-  let invoked = 0;
   registerAdapter({ ...original, probe: () => ({ status: "pass", checks: [], version: "test", at: w.app.now().toISOString() }),
-    run: (...args) => { invoked++; return cli.run(() => original.run(...args)); } });
+    run: (...args) => cli.run(() => original.run(...args)) });
   try {
-    const events: BrainEvent[] = [];
-    const control = await runBrain(w.app, hardened(w.p), { cwd: w.app.home, prompt: "fake log", onEvent: e => events.push(e) });
-    assert.equal(control.outcome, "completed", control.error ?? "");
-    assert.ok(events.some(e => e.kind === "tool" && e.text === "command_execution"));
-    assert.equal(JSON.parse(control.finalText).summary, "ORB117_PRIVATE_REPLY");
-    const expectedArgs = codexArgs(hardened(w.p));
-    assert.deepEqual(cli.seen().at(-1)!.slice(-expectedArgs.length), expectedArgs);
-    const before = cli.seen().length;
     const result = await diagnose(w.app, w.workId, w.source.id, "human");
-    t.diagnostic(`Codex control: outcome=${control.outcome}; diagnosis=${result.status}; CLI calls=${cli.seen().length - before}`);
-    assert.equal(result.status, "skipped", "unsafe codex diagnosis must HOLD");
-    assert.match(result.data.summary, /codex.*도구.*끌 수 없어.*claude-code/);
-    assert.equal(result.runId, null);
-    assert.equal(invoked, 1, "diagnosis must not invoke the adapter");
-    assert.equal(cli.seen().length, before);
-    assert.equal(listRuns(w.app).length, 0);
-    assert.equal(all(w.app.db, "SELECT * FROM cost_events").length, 0);
+    t.diagnostic(`codex diagnosis=${result.status}; CLI calls=${cli.seen().length}`);
+    assert.notEqual(result.status, "skipped", JSON.stringify(result.data.summary));
+    assert.notEqual(result.runId, null);
+    const expectedArgs = codexArgs(hardened(w.p));
+    assert.deepEqual(cli.seen().at(-1)!.slice(-expectedArgs.length), expectedArgs, "진단이 실제 codex 인자(읽기 전용·-a never)로 불렀다");
+    assert.equal(expectedArgs[expectedArgs.indexOf("-s") + 1], "read-only");
+    assert.ok(expectedArgs.includes("never"));
     assert.deepEqual(w.admission(), { ok: true });
   } finally { registerAdapter(original); }
 });
 
-for (const kind of ["orbit"] as const) test(`ORB117 ${kind}: legacy brain selection HOLD without a run or probe`, async () => {
-  const w = await world(kind);
-  const original = adapterOf(kind)!;
-  let calls = 0;
-  registerAdapter({ ...original, probe: () => { calls++; throw Error("must not probe"); }, run: async () => { calls++; throw Error("must not run"); } });
+test("ORB-234 orbit: 진단에 쓸 수 있다 — 두뇌에 넘기는 프로필은 읽기 전용·noTools·빈 도구", async () => {
+  const w = await world("orbit");
+  const original = adapterOf("orbit")!;
+  const fake = adapterOf("fake")!;
+  let seenProfile: BrainProfile | null = null;
+  registerAdapter({ ...original, probe: () => ({ status: "pass", checks: [], version: "test", at: w.app.now().toISOString() }),
+    run: (p, task, env) => { seenProfile = p; return fake.run(p, task, env); } });
   try {
     const result = await diagnose(w.app, w.workId, w.source.id, "auto");
-    assert.equal(result.status, "skipped");
-    assert.match(result.data.summary, new RegExp(`${kind}.*도구.*끌 수 없어.*claude-code`));
-    assert.equal(result.runId, null);
-    assert.equal(calls, 0);
-    assert.equal(listRuns(w.app).length, 0);
-    assert.deepEqual(w.admission(), { ok: true });
+    assert.doesNotMatch(result.data.summary ?? "", /지원하지 않는/);
+    const sp = seenProfile as BrainProfile | null;
+    assert.ok(sp !== null, "orbit 두뇌를 부르지 않았다");
+    assert.equal(sp.permission, "read-only");
+    assert.equal(sp.options.noTools, true);
+    assert.deepEqual(sp.options.toolsets, []);
   } finally { registerAdapter(original); }
+});
+
+test("ORB-234 reject: 더 지원하지 않는 종류의 두뇌는 진단 전에 쉬운 말로 거절 — run·호출 0", async () => {
+  const w = await world();
+  run(w.app.db, "INSERT INTO brains (name, profile, created_at, updated_at) VALUES ('oldie', ?, 't', 't')", JSON.stringify({ kind: "hermes", permission: "read-only" }));
+  run(w.app.db, "UPDATE agents SET brain = 'oldie' WHERE id = ?", w.agent.id);
+  const result = await diagnose(w.app, w.workId, w.source.id, "auto");
+  assert.equal(result.status, "skipped");
+  assert.match(result.data.summary, /더 지원하지 않는 종류라 진단에 쓸 수 없어요 — Claude Code·Codex·API 두뇌를 골라 주세요/);
+  assert.equal(result.runId, null);
+  assert.equal(listRuns(w.app).length, 0);
 });
 
 // Search every user table and owned home file, including audit/notifications and any future log file.
@@ -116,12 +119,13 @@ function persisted(app: ReturnType<typeof memApp>): string {
   return JSON.stringify([tables.map(({ name }) => all(app.db, `SELECT * FROM "${name.replaceAll('"', '""')}"`)), files(app.home)]);
 }
 
-for (const kind of ["fake", "claude-code"] as const) test(`ORB117 tool-event ${kind}: normal reply rejected without raw persistence; actual usage retained`, async () => {
+// ORB-234: codex 두뇌 자체도 — 도구 흔적이 오면 정상 답이어도 결과를 버린다(막는 대신 버린다).
+for (const kind of ["fake", "claude-code", "codex"] as const) test(`ORB117 tool-event ${kind}: normal reply rejected without raw persistence; actual usage retained`, async () => {
   const w = await world(kind);
-  const cli = cliFor(w.app, kind === "fake" ? "codex-tool" : "claude-code-tool");
+  const cli = cliFor(w.app, kind === "claude-code" ? "claude-code-tool" : "codex-tool");
   const original = adapterOf(kind)!;
   registerAdapter({ ...original, probe: () => ({ status: "pass", checks: [], version: "test", at: w.app.now().toISOString() }),
-    run: (p, task, env) => cli.run(() => (kind === "fake" ? codexAdapter : original).run(p, task, env)) });
+    run: (p, task, env) => cli.run(() => (kind === "claude-code" ? original : codexAdapter).run(p, task, env)) });
   try {
     const result = await diagnose(w.app, w.workId, w.source.id, "human");
     assert.ok(cli.seen().length > 0, "real adapter parses a substitute CLI stream");

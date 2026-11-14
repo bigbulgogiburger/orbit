@@ -5,6 +5,7 @@ import { audit } from "../core/audit.ts";
 import { all, jsonCol, one, run, tx } from "../core/db.ts";
 import { OrbitError, idOf, oneOfValue, optText, text } from "../core/errors.ts";
 import { locationProblem } from "../core/hooks.ts";
+import { watchBranchOf } from "../runner/git.ts";
 import { type ApprovedRepo, approveRepo, readConfig } from "../runner/repos.ts";
 import { PERSON_ROLES, PROJECT_MODES, ensureOrg } from "./schema.ts";
 
@@ -105,6 +106,27 @@ export function createProject(app: App, input: { name: unknown; mode?: unknown; 
   });
 }
 
+const DEFAULT_WATCH = '["main"]';
+
+/**
+ * 프로젝트에 처음 붙는 저장소면 지켜볼 가지를 그 저장소의 지금 가지로 맞춘다(#243) — `git init` 기본이 master 인 저장소가
+ * 늘 ["main"] 으로 붙어 맡기기가 "기본 브랜치 커밋 없음"으로 막혔다. 사람이 이미 바꾼 값(기본값이 아님)은 건드리지 않는다.
+ */
+function watchFirstRepo(app: App, projectId: string, repo: ApprovedRepo, actor: string): void {
+  const p = one<{ watch_branches: string; n: number }>(app.db, "SELECT watch_branches, (SELECT COUNT(*) FROM project_repos WHERE project_id = ?) AS n FROM projects WHERE id = ?", projectId, projectId);
+  if (p === undefined || Number(p.n) !== 0 || p.watch_branches !== DEFAULT_WATCH) return;
+  const b = watchBranchOf(repo.path);
+  if (b === null || b === "main") return;
+  let watch: string[];
+  try {
+    watch = validBranches([b]);
+  } catch {
+    return; // 안전한 이름이 아니면 기본값 그대로 — 사람이 프로젝트 화면에서 고친다
+  }
+  run(app.db, "UPDATE projects SET watch_branches = ?, updated_at = ? WHERE id = ?", JSON.stringify(watch), app.now().toISOString(), projectId);
+  audit(app, actor, "project.watch", projectId, { from: ["main"], to: watch, reason: "first-repo" });
+}
+
 /** 승인한 저장소를 프로젝트에 붙인다. 이미 다른 프로젝트에 붙어 있으면 거절한다(한 저장소 = 한 프로젝트). */
 export function linkRepo(app: App, projectId: string, repo: ApprovedRepo, actor: string): Project {
   ensureOrg(app);
@@ -112,8 +134,10 @@ export function linkRepo(app: App, projectId: string, repo: ApprovedRepo, actor:
     getProject(app, projectId);
     const cur = one<{ project_id: string }>(app.db, "SELECT project_id FROM project_repos WHERE root_commit = ?", repo.rootCommit);
     if (cur !== undefined && cur.project_id !== projectId) throw new OrbitError("CONFLICT", "이 저장소는 이미 다른 프로젝트에 붙어 있다");
-    if (cur === undefined) run(app.db, "INSERT INTO project_repos (root_commit, project_id, path, name, added_at) VALUES (?, ?, ?, ?, ?)", repo.rootCommit, projectId, repo.path, repo.localName, app.now().toISOString());
-    else run(app.db, "UPDATE project_repos SET path = ?, name = ? WHERE root_commit = ?", repo.path, repo.localName, repo.rootCommit);
+    if (cur === undefined) {
+      watchFirstRepo(app, projectId, repo, actor);
+      run(app.db, "INSERT INTO project_repos (root_commit, project_id, path, name, added_at) VALUES (?, ?, ?, ?, ?)", repo.rootCommit, projectId, repo.path, repo.localName, app.now().toISOString());
+    } else run(app.db, "UPDATE project_repos SET path = ?, name = ? WHERE root_commit = ?", repo.path, repo.localName, repo.rootCommit);
     audit(app, actor, "project.repo", projectId, { rootCommit: repo.rootCommit });
     app.bus.emit("project", { id: projectId, projectId });
     return getProject(app, projectId);

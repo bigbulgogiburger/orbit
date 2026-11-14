@@ -281,6 +281,31 @@ test("reject: grep 은 하드 링크 파일(밖의 파일과 내용을 나눠 �
   assert.equal((await callTool(tctx(cwd), "read_file", { path: "hl.txt" })).ok, false);
 });
 
+test("ORB-234 orbit 도구 없는 대화(noTools): 요청에 tools 칸이 없고, 공급자가 그래도 도구를 부르면 실행·결과 전송 없이 failed(HOLD)", async () => {
+  for (const api of ["anthropic", "openai"] as const) {
+    const cwd = tmpDir("orbit-ob-notools-");
+    writeFileSync(join(cwd, "secret.txt"), "LOCAL_SENTINEL_ORB234");
+    const call = [{ name: "read_file", input: { path: "secret.txt" } }];
+    const o: Partial<BrainProfile> = api === "openai" ? { envAllow: ["OPENAI_API_KEY"], permission: "read-only" } : { permission: "read-only" };
+    const opts: Record<string, unknown> = api === "openai" ? { api: "openai", noTools: true } : { noTools: true };
+    const { r, api: m, ev } = await go(() => ({ json: api === "openai" ? oTool(call) : aTool(call) }), o, opts, cwd);
+    assert.equal(m.calls.length, 1, `${api}: 도구 결과를 담은 두 번째 요청이 없다`);
+    assert.equal(Object.hasOwn(m.calls[0]!.body, "tools"), false, `${api}: tools 칸을 아예 보내지 않는다`);
+    assert.equal(r.outcome, "failed", api);
+    assert.equal(mustHold(r), true);
+    assert.ok(ev.some((e) => e.kind === "tool" && e.text === "read_file"), `${api}: 도구 흔적은 남겨 호출측이 결과를 버리게 한다`);
+    assert.equal(JSON.stringify(m.calls).includes("LOCAL_SENTINEL_ORB234"), false, `${api}: 파일 내용이 밖으로 나가지 않는다`);
+    assert.equal(r.finalText, "");
+  }
+});
+
+test("ORB-234 orbit noTools 가 아니면 예전처럼 도구를 보내고 실행한다", async () => {
+  const { r, api } = await go((_b, n) => (n === 1 ? { json: aTool([{ name: "list_dir", input: { path: "." } }]) } : { json: aText("끝") }));
+  assert.equal(r.outcome, "completed", r.error ?? "");
+  assert.equal(api.calls.length, 2);
+  assert.ok(Array.isArray(api.calls[0]!.body.tools));
+});
+
 test("reject: 길이 상한에서 잘린 응답의 도구 호출은 실행하지 않는다(unparseable) — 반만 온 내용을 쓰지 않는다", async () => {
   const cutA = { ...aTool([{ name: "write_file", input: { path: "half.txt", content: "반만 온" } }]), stop_reason: "max_tokens" };
   const a = await go(() => ({ json: cutA }));

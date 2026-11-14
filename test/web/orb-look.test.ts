@@ -6,7 +6,7 @@ import { brainEnv } from "../../src/brains/env.ts";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { listAudit } from "../../src/core/audit.ts";
-import { all, one } from "../../src/core/db.ts";
+import { all, one, run } from "../../src/core/db.ts";
 import { setEstop } from "../../src/heartbeat/estop.ts";
 import { createAgent, getAgent } from "../../src/org/agents.ts";
 import { addPerson, createProject, setMember } from "../../src/org/projects.ts";
@@ -167,7 +167,20 @@ test("오브 두뇌 경로: 빈 폴더·읽기 전용·도구 차단·envAllow, 
   } finally { registerAdapter(original); }
 });
 
-test("오브 공급자 실패·잘린 답·도구 차단 미확인 두뇌는 HOLD", async () => {
+test("ORB-234 오브 프롬프트는 검사기가 요구하는 일곱 키를 모두 필수로 적는다(Codex 가 '다른 키 금지'를 글자 그대로 읽어 빼먹던 실측)", async () => {
+  const w = await world();
+  const original = adapterOf("fake")!;
+  let prompt = "";
+  registerAdapter({ ...original, run: (p, task, env) => { prompt = task.prompt; return original.run(p, task, env); } });
+  try {
+    assert.equal((await w.o.post(`${w.base}/suggest`, { prompt: "꽃" })).status, 200);
+  } finally { registerAdapter(original); }
+  const line = prompt.split("\n").find((l) => l.startsWith("필수 키"));
+  assert.ok(line, prompt);
+  for (const key of Object.keys(look)) assert.ok(line.includes(key), `필수 키 줄에 ${key} 가 있다`);
+});
+
+test("오브 공급자 실패·잘린 답·지원 끝난 종류의 두뇌는 HOLD", async () => {
   const w = await world();
   for (const scenario of ["fail", "truncate"]) {
     saveBrain(w.app, { name: "look-fake", kind: "fake", options: { scenario, reply: JSON.stringify(look) } }, "test");
@@ -175,6 +188,10 @@ test("오브 공급자 실패·잘린 답·도구 차단 미확인 두뇌는 HOL
     assert.equal(getAgent(w.app, w.agent.id).look, null);
   }
   const before = listRuns(w.app, { agentId: w.agent.id }).length;
-  for (const brain of ["orbit"]) assert.equal((await w.o.post(`${w.base}/suggest`, { prompt: "꽃", brain })).status, 409);
+  // ORB-234: Codex·API(orbit) 두뇌는 이제 쓸 수 있다 — 막히는 것은 지원이 끝난 종류(hermes)
+  run(w.app.db, "INSERT INTO brains (name, profile, created_at, updated_at) VALUES ('oldie', ?, 't', 't')", JSON.stringify({ kind: "hermes", permission: "read-only" }));
+  const refused = await w.o.post(`${w.base}/suggest`, { prompt: "꽃", brain: "oldie" });
+  assert.equal(refused.status, 409, refused.text);
+  assert.match(refused.text, /지원하지 않는 종류/);
   assert.equal(listRuns(w.app, { agentId: w.agent.id }).length, before);
 });

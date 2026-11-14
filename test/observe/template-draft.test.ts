@@ -75,9 +75,37 @@ test("D5 ESTOP blocks a human draft brain before invocation", async () => {
   setEstop(w.app, { on: true, by: w.owner.id, reason: "시험 멈춤" }); await chatTemplateDraft(w.app, d.id, "틀을 만들어 주세요", w.owner.id);
   assert.equal(seen.length, before); assert.equal(listRuns(w.app, { kind: "observe-template" })[0]!.status, "held");
 });
-test("D5 capability check blocks Codex draft before any call", async () => {
-  const w = await templateWorld(); const d = createTemplateDraft(w.app, w.s.id, "codex-review", w.owner.id); const before = seen.length;
-  assert.throws(() => chatTemplateDraft(w.app, d.id, "틀 만들기", w.owner.id), /명령 도구를 끌 수 없어/); assert.equal(seen.length, before);
+// ORB-234: codex 두뇌도 틀 제안에 — 진짜 codex 없이, 같은 기록을 남기는 codex 칸(이 파일 프로세스 안에서만).
+function recordingCodex(): void {
+  registerAdapter({ kind: "codex", probe: fake.probe, run: async (p, task, env) => {
+    seen.push({ prompt: task.prompt, cwd: task.cwd, permission: p.permission, empty: readdirSync(task.cwd).length === 0, noTools: p.options.noTools });
+    if (p.options.emitTool) task.onEvent?.({ kind: "tool", text: "command_execution", at: new Date().toISOString() });
+    return fake.run(p, task, env);
+  } });
+}
+test("ORB-234 Codex 두뇌로도 틀 제안 대화 — 읽기 전용·noTools·빈 임시 폴더(끝나면 지움), 실행 0", async () => {
+  recordingCodex();
+  const w = await templateWorld();
+  saveBrain(w.app, { name: "cx", kind: "codex", permission: "workspace-write", options: { scenario: "ok", reply: JSON.stringify({ ask: "리전은요?" }) } }, "test");
+  const d = createTemplateDraft(w.app, w.s.id, "cx", w.owner.id); const before = seen.length;
+  const result = await chatTemplateDraft(w.app, d.id, "틀 만들기", w.owner.id);
+  assert.equal(seen.length, before + 1, "codex 두뇌를 부르지 않았다");
+  assert.equal(result.chat.at(-1)!.question, true);
+  assert.equal(seen.at(-1)!.permission, "read-only"); assert.equal(seen.at(-1)!.empty, true); assert.equal(seen.at(-1)!.noTools, true); assert.equal(existsSync(seen.at(-1)!.cwd), false);
+  assert.equal(listRuns(w.app, { kind: "observe-template" })[0]!.status, "succeeded"); assert.equal(w.calls().length, 0);
+});
+test("ORB-234 Codex 틀 제안 턴에 도구 흔적이 오면 정상 답이어도 버린다(rejected)", async () => {
+  recordingCodex();
+  const w = await templateWorld();
+  saveBrain(w.app, { name: "cx", kind: "codex", options: { scenario: "ok", reply: JSON.stringify({ ask: "리전은요?" }), emitTool: true } }, "test");
+  const d = createTemplateDraft(w.app, w.s.id, "cx", w.owner.id); await chatTemplateDraft(w.app, d.id, "틀을 만들어 주세요", w.owner.id);
+  assert.equal(listRuns(w.app, { kind: "observe-template" })[0]!.outcome, "rejected");
+});
+test("ORB-234 reject: 더 지원하지 않는 종류의 두뇌는 틀 제안 전에 쉬운 말로 거절 — 호출 0", async () => {
+  const w = await templateWorld(); brain(w.app, { ask: "리전은요?" });
+  const d = createTemplateDraft(w.app, w.s.id, "builder", w.owner.id); const before = seen.length;
+  run(w.app.db, "UPDATE brains SET profile = ? WHERE name = 'builder'", JSON.stringify({ kind: "hermes", permission: "read-only" }));
+  assert.throws(() => chatTemplateDraft(w.app, d.id, "틀 만들기", w.owner.id), /더 지원하지 않는 종류라 명령 틀 제안에 쓸 수 없어요 — Claude Code·Codex·API 두뇌를 골라 주세요/); assert.equal(seen.length, before);
 });
 test("D5 real HTTP mutations enforce owner/approver and existing session CSRF gates", async () => {
   const w = await templateWorld(); brain(w.app, { proposal: w.spec, notes: "고정할 틀" });

@@ -187,7 +187,8 @@ test("실제 대화 응답의 질문을 눈에 띄게 그리고 제안·카드 A
   assert.match(html, /로그 그룹은 무엇인가요/);
   assert.equal(action("카드 발급").disabled, false);
   assert.equal(action("새 만들기 대화").disabled, false);
-  assert.match(html, /value="codex" disabled=""/);
+  assert.match(html, /value="codex"/);
+  assert.doesNotMatch(html, /value="codex" disabled=""/, "ORB-234: Codex 도 틀 제안 두뇌로 고를 수 있다");
   await action("카드 발급").onAct();
   assert.equal(calls.at(-1)?.path, "/api/observe/template-drafts/draft-1/propose");
   await action("새 만들기 대화").onAct();
