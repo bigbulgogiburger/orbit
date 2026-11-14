@@ -1,7 +1,7 @@
 // 예산 — 한도별 사용(막대·soft 선·상태 기호), 미설정 경고와 "무제한으로 두기", 사건과 카드로 가는 길, 비용 원장(보고·추정·가격 모름·구독 구분).
 // 창(하루·한 달)은 UTC 로 자른다. 정책 없는 범위의 위임은 막힌다(예산 미설정 ≠ 통과). 한도 0 은 0 이다.
 import { useState } from "react";
-import { ArrowRight, Coins, Gauge, Infinity as InfinityIcon, Plus, Trash2, Wallet } from "lucide-react";
+import { ArrowRight, Coins, Gauge, Infinity as InfinityIcon, Plus, Trash2 } from "lucide-react";
 import { cn } from "cn";
 import { ActionButton, AgentChip, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Shimmer, StateBadge, Tone, When } from "@/components/common";
 import { Mascot } from "@/components/mascot";
@@ -67,7 +67,7 @@ const POLICY_STATE: Record<string, StateMeta> = {
   unlimited: { sym: "∞", text: "무제한", tone: "muted" },
   ok: { sym: "●", text: "여유", tone: "ok" },
   soft: { sym: "▲", text: "soft 도달", tone: "warn" },
-  hard: { sym: "■", text: "한도 — 위임 멈춤", tone: "bad" },
+  hard: { sym: "■", text: "한도 — 맡기기 멈춤", tone: "bad" },
   over: { sym: "▲", text: "한도 넘음(알림만)", tone: "warn" },
   unpriced: { sym: "?", text: "가격 모름 — 막힘", tone: "bad" },
   "unknown-usage": { sym: "?", text: "사용량 모름 — 창 끝까지 못 셈", tone: "bad" },
@@ -178,7 +178,7 @@ function PolicyCard({ p, canEdit, reload }: { p: Policy; canEdit: boolean; reloa
             keptNote
           ) : (
             <>
-              한도에 닿아 새 위임이 멈췄어요. 카드에서 한도를 올리고 재개할 수 있어요(접수만으로는 안 풀려요 — 적용해야 해요).
+              한도에 닿아 새 맡기기가 멈췄어요. 카드에서 한도를 올리고 재개할 수 있어요(접수만으로는 안 풀려요 — 적용해야 해요).
               {p.openIncident?.approvalId && (
                 <a href={`#/approvals/${enc(p.openIncident.approvalId)}`} className="mt-1.5 flex items-center gap-1 font-semibold underline-offset-2 hover:underline">
                   카드로 가기 {p.openIncident.approvalStatus && <StateBadge k={p.openIncident.approvalStatus} className="h-5" />} <ArrowRight className="size-3.5" aria-hidden="true" />
@@ -223,7 +223,7 @@ function PolicyCard({ p, canEdit, reload }: { p: Policy; canEdit: boolean; reloa
             freeze={frozen}
             changed={changed}
             confirmTitle="이 예산 정책을 지울까요?"
-            confirm="지우면 이 범위에 다른 정책이 없을 때 위임이 '예산 미설정'으로 막혀요."
+            confirm="지우면 이 범위에 다른 정책이 없을 때 맡기기가 '예산 미설정'으로 막혀요."
             confirmLabel="지우기"
             onAct={(f) => del(`/api/budgets/${enc(f.id)}`)}
             ok="지웠어요"
@@ -307,7 +307,7 @@ function NewPolicy({ reload }: { reload: () => void }) {
         </label>
         <label className="flex cursor-pointer items-start gap-2.5 rounded-xl bg-muted/50 px-3 py-2.5 text-sm">
           <Checkbox checked={d.hardStop} disabled={d.unlimited} onCheckedChange={(c) => set("hardStop", c === true)} className="mt-0.5" />
-          <span className="text-pretty">한도에 닿으면 새 위임을 멈춤(끄면 알림만)</span>
+          <span className="text-pretty">한도에 닿으면 새 맡기기를 멈춤(끄면 알림만)</span>
         </label>
       </div>
       <div className="mt-4 flex justify-end">
@@ -317,7 +317,7 @@ function NewPolicy({ reload }: { reload: () => void }) {
           freeze={() => d}
           changed={(f) => f !== d}
           confirmTitle="이 예산을 만들까요?"
-          confirm={`${SCOPE[d.scope]} ${targetName} · ${METRIC[d.metric]} · ${WINDOW[d.window]}: ${d.unlimited ? "무제한(막지 않음)" : `한도 ${d.limit}${d.hardStop ? " — 닿으면 새 위임을 멈춰요" : " — 알림만"}`}`}
+          confirm={`${SCOPE[d.scope]} ${targetName} · ${METRIC[d.metric]} · ${WINDOW[d.window]}: ${d.unlimited ? "무제한(막지 않음)" : `한도 ${d.limit}${d.hardStop ? " — 닿으면 새 맡기기를 멈춰요" : " — 알림만"}`}`}
           onAct={(f) =>
             post("/api/budgets", {
               scope: f.scope,
@@ -348,10 +348,10 @@ function UnsetBanner({ o, canEdit, reload }: { o: Overview; canEdit: boolean; re
       <Mascot seed="budget-unset" mood="waiting" size={64} />
       <div className="min-w-0 flex-1">
         <h2 id="unset-h" className="flex items-center gap-2 text-lg font-bold">
-          <span aria-hidden="true">▲</span> 예산 미설정(위임 막힘)
+          <span aria-hidden="true">▲</span> 예산 미설정(맡기기 막힘)
         </h2>
         <p className="mt-1 text-sm text-pretty text-muted-foreground">
-          전체 예산 정책이 없어요. 정책이 없는 범위의 위임·리뷰는 통과가 아니라 막혀요 — 한도를 정하거나 무제한을 명시해 주세요.
+          전체 예산 정책이 없어요. 정책이 없는 범위의 맡기기·리뷰는 통과가 아니라 막혀요 — 한도를 정하거나 무제한을 명시해 주세요.
         </p>
         {o.unset.projects.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -367,7 +367,7 @@ function UnsetBanner({ o, canEdit, reload }: { o: Overview; canEdit: boolean; re
         <ActionButton
           className="rounded-full"
           confirmTitle="전체를 무제한으로 둘까요?"
-          confirm="모든 프로젝트의 위임이 예산으로는 막히지 않아요(실행 횟수·한 달·무제한). 다른 한도 정책을 만들면 그 정책은 그대로 지켜요."
+          confirm="모든 프로젝트의 맡기기가 예산으로는 막히지 않아요(실행 횟수·한 달·무제한). 다른 한도 정책을 만들면 그 정책은 그대로 지켜요."
           onAct={() => post("/api/budgets", { scope: "global", metric: "runs", window: "month", unlimited: true })}
           ok="전체를 무제한으로 뒀어요"
           after={() => {
@@ -449,12 +449,7 @@ export function BudgetPage() {
           if (href === location.hash) restoreAgentChat(href);
           else if (href) go(href);
         }}>대화로 돌아가기</Button>}
-        icon={
-          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-secondary text-secondary-foreground">
-            <Wallet className="size-5" aria-hidden="true" />
-          </span>
-        }
-        description="두뇌를 부르는 일(위임·리뷰)은 예산 안에서만 시작해요. 한도에 닿으면 멈추고, 카드를 '적용'해야 다시 돌아요."
+        description="두뇌를 부르는 일(맡기기·리뷰)은 예산 안에서만 시작해요. 한도에 닿으면 멈추고, 카드를 '적용'해야 다시 돌아요."
         meta={
           <>
             {stopped > 0 && <Tone tone="bad">■ 멈춘 예산 {stopped}</Tone>}
@@ -469,7 +464,7 @@ export function BudgetPage() {
       {o.unset.global && <UnsetBanner o={o} canEdit={owner} reload={q.reload} />}
       {o.policies.length === 0 ? (
         <div className="surface">
-          <EmptyState title="아직 예산이 없어요" hint="정책이 없으면 위임이 막혀요. 아래에서 한도를 정하거나 무제한을 명시하세요." />
+          <EmptyState title="아직 예산이 없어요" hint="정책이 없으면 맡기기가 막혀요. 아래에서 한도를 정하거나 무제한을 명시하세요." />
         </div>
       ) : (
         <div className="stagger grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -480,7 +475,7 @@ export function BudgetPage() {
       )}
       {canEdit && <NewPolicy reload={q.reload} />}
       <div className="grid items-start gap-6 lg:grid-cols-2">
-        <Section title="사건" description="soft 는 알림, hard 는 새 위임을 멈춰요. hard 는 카드 적용이나 창 넘김으로만 풀려요." bodyClassName="px-2 pb-2">
+        <Section title="사건" description="soft 는 알림, hard 는 새 맡기기를 멈춰요. hard 는 카드 적용이나 창 넘김으로만 풀려요." bodyClassName="px-2 pb-2">
           {o.incidents.length === 0 ? (
             <EmptyState compact title="조용해요" hint="한도에 가까워지면 여기에 남아요." />
           ) : (

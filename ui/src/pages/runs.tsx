@@ -1,15 +1,14 @@
-// 실행 기록 — 에이전트가 깨어나 한 일(지켜보기·위임·정기 점검·알림). 비용은 구조 이벤트에서만 읽는다.
+// 실행 기록 — 에이전트가 깨어나 한 일(지켜보기·맡기기·정기 점검·알림·배포·관측). 비용은 구조 이벤트에서만 읽는다.
+// 결과·사유 코드는 run-text 표로 한국어 문장이 되고, 원래 코드는 작은 보조 표지(CodeHint)로만 보인다(ORB-255).
 import { Coins } from "lucide-react";
-import { AgentChip, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
+import { AgentChip, CodeHint, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
 import { useApi } from "@/hooks/use-api";
 import { enc } from "@/lib/api";
 import type { RunFocus } from "@/lib/route";
 import { num, usd } from "@/lib/format";
-import { COST_STATUS, RUN_KIND as RUN_KIND_BASE } from "@/lib/labels";
-import { runKindText } from "@/lib/clarify";
+import { COST_STATUS } from "@/lib/labels";
+import { runKindLabel, runLine } from "@/lib/run-text";
 import type { Run } from "@/lib/types";
-
-const RUN_KIND = { ...RUN_KIND_BASE, delegate: "맡기기" };
 
 /** 실행 줄 — 넓은 화면에서는 한 줄, 좁으면 두 줄로 접힌다(가로 스크롤 없음). */
 export function RunRows({ runs, showAgent = true }: { runs: Run[]; showAgent?: boolean }) {
@@ -18,19 +17,23 @@ export function RunRows({ runs, showAgent = true }: { runs: Run[]; showAgent?: b
     <ul className="divide-y divide-border/50">
       {runs.map((r) => {
         const cost = r.costUsd !== null ? usd(r.costUsd) : (COST_STATUS[r.costStatus] ?? r.costStatus);
-        const reason = r.status === "failed" || r.status === "cancelled" || r.status === "held" ? r.error : null;
-        const summary = r.summary || r.outcome || (reason ? "" : r.error) || "";
+        const line = runLine(r);
         return (
           <li key={r.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/50">
             <StateBadge k={r.status} />
             <div className="min-w-0">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="shrink-0 text-sm font-semibold">{runKindText(r, RUN_KIND)}</span>
-                <span className="truncate text-sm text-muted-foreground" title={summary}>
-                  {summary}
+                <span className="shrink-0 text-sm font-semibold">{runKindLabel(r)}</span>
+                <span className="truncate text-sm text-muted-foreground" title={line.text}>
+                  {line.text}
                 </span>
+                <CodeHint code={line.code} />
               </div>
-              {reason && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-destructive [overflow-wrap:anywhere]">{reason}</p>}
+              {line.reason && (
+                <p className="mt-1 whitespace-pre-wrap break-words text-sm text-destructive [overflow-wrap:anywhere]">
+                  {line.reason} <CodeHint code={line.reasonCode} />
+                </p>
+              )}
               <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
                 {showAgent && r.agentId && <AgentChip id={r.agentId} size={18} className="text-xs font-medium text-foreground" />}
                 {r.brain && <span>두뇌 {r.brain}</span>}

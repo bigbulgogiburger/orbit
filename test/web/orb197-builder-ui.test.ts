@@ -92,8 +92,10 @@ test("ORB-197-ui 고급 설정 접힘 — SpecForm 의 advanced 칸도 같은 �
 });
 
 test("ORB-197-ui run 줄의 종류 글 — 되묻기 대화 run 은 '에이전트 만들기 대화'(runKindText)", () => {
-  assert.match(ui("pages/runs.tsx"), /runKindText\(r, RUN_KIND\)/);
-  assert.match(ui("pages/home.tsx"), /runKindText\(r, RUN_KIND\)/);
+  // ORB-255: 두 화면이 runKindLabel(run-text)을 부르고, 그 함수가 되묻기 대화 이름을 runKindText 에 맡긴다
+  assert.match(ui("pages/runs.tsx"), /runKindLabel\(r\)/);
+  assert.match(ui("pages/home.tsx"), /runKindLabel\(r\)/);
+  assert.match(ui("lib/run-text.ts"), /return runKindText\(r, RUN_KIND\);/);
 });
 
 // ── R1: 요약 줄 뒤의 질문 보기 — 진짜 소스(clarify-chat.tsx)를 esbuild 로 바꿔 vm 에서 그린다(React 없음) ──

@@ -282,7 +282,7 @@ function createBlock(kind: Exclude<CreateKind, "brain">, preset: Record<string, 
 const HEAD: Record<CreateKind, { icon: typeof Bot; title: string; description: string }> = {
   repo: { icon: FolderGit2, title: "저장소 붙이기", description: "이 PC 의 git 저장소 경로예요. 승인한 저장소에서만 검사·리뷰를 돌려요." },
   project: { icon: FolderPlus, title: "프로젝트 만들기", description: "프로젝트는 저장소 0~N개와 담당 에이전트를 가져요. 저장소 없는 운영(SM) 프로젝트도 돼요." },
-  work: { icon: ListTodo, title: "일감 만들기", description: "'할 일'로 두면 담당 에이전트가 집어 위임할 수 있어요. 사람은 만들고·막고·끝내요." },
+  work: { icon: ListTodo, title: "일감 만들기", description: "'할 일'로 두면 담당 에이전트가 집어 맡길 수 있어요. 사람은 만들고·막고·끝내요." },
   agent: { icon: Bot, title: "에이전트 만들기", description: "프로젝트마다 담당(lead) 하나가 새 변경·일감·기한을 지켜보고, 아래 에이전트에게 맡겨요." },
   goal: { icon: Target, title: "목표 만들기", description: "목표 → 일감으로 이어져요. 진척은 아래 일감에서 세요." },
   brain: { icon: BrainCircuit, title: "두뇌 더하기", description: "두뇌는 에이전트가 생각할 때 쓰는 AI 예요. 종류와 로그인 방식, 모델을 골라요." },

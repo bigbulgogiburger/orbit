@@ -479,7 +479,7 @@ export function WorkItemPage({ id }: { id: string }) {
       {w.source !== "local" ? <TrackerNote workId={w.id} /> : <TrackerExports workId={w.id} />}
       <MadeByChat workId={w.id} />
       {w.externalRef?.startsWith("observe:") && <ObservationNote workId={w.id} />}
-      <DeployPanel projectId={w.projectId} />
+      <DeployPanel projectId={w.projectId} history={false} />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Section title="내용">
           {w.body ? <Markdown text={w.body} /> : <p className="text-sm text-muted-foreground">설명 없음</p>}

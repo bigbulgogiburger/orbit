@@ -6,12 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { ActionButton, Actor, AgentChip, EmptyState, ErrorState, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
+import { ActionButton, Actor, AgentChip, CodeHint, EmptyState, ErrorState, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
 import { NEED_PROJECT } from "@/lib/empty";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { api, enc, post } from "@/lib/api";
-import { RUN_KIND, type StateMeta, type ToneName } from "@/lib/labels";
+import type { StateMeta, ToneName } from "@/lib/labels";
+import { isCode, outcomeLabel, runKindLabel } from "@/lib/run-text";
 import { VIEW_ONLY_REASON } from "@/lib/labels";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { Run } from "@/lib/types";
@@ -69,7 +70,7 @@ const SKIP: Record<string, string> = {
   ESTOP: "모두 멈춤 중이라 건너뛰었어요",
   superseded: "더 새 변경이 와서 건너뛰었어요",
   stale: "그 사이 일감이 바뀌었어요",
-  "no-worker": "맡길 일꾼(위임)이 아직 없어요",
+  "no-worker": "맡길 일꾼이 아직 없어요",
   agent_unavailable: "담당 에이전트가 쉬는 중이에요",
   auto_pickup_off: "일감 집기가 꺼졌어요",
   routine_off: "정기 점검이 꺼졌어요",
@@ -103,7 +104,7 @@ export function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () =
         <OctagonPause className="size-10 shrink-0 text-bad" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <h2 className="text-lg font-bold text-bad">모두 멈춤(ESTOP) 중</h2>
-          <p className="mt-1 text-sm text-pretty">새 자동 실행(검사·위임·정기 점검)을 시작하지 않아요. 사람이 시작한 위임도 새로 시작하지 않고, 돌고 있으면 후보 검사 전에 멈춰요. 사람이 직접 누르는 검사·리뷰는 그대로 돼요.</p>
+          <p className="mt-1 text-sm text-pretty">새 자동 실행(검사·맡기기·정기 점검)을 시작하지 않아요. 사람이 시작한 맡기기도 새로 시작하지 않고, 돌고 있으면 후보 검사 전에 멈춰요. 사람이 직접 누르는 검사·리뷰는 그대로 돼요.</p>
           {estop.broken && <p className="mt-1 text-sm text-bad">{estop.problem ?? "ESTOP 파일을 읽지 못해 멈춘 것으로 봐요."}</p>}
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
             {estop.reason && <span className="min-w-0 break-words">이유: {estop.reason}</span>}
@@ -117,7 +118,7 @@ export function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () =
           freeze={() => ({ at: estop.at, broken: estop.broken, brokenId: estop.brokenId })}
           changed={(f) => f.at !== estop.at || f.broken !== estop.broken || f.brokenId !== estop.brokenId}
           confirmTitle="다시 돌릴까요?"
-          confirm={estop.broken ? "깨진 ESTOP 파일을 지우면 다음 틱부터 자동 실행(검사·위임·정기 점검)과 기다리던 위임 착수가 다시 시작돼요. 파일 안의 내용은 읽지 못한 상태예요." : "ESTOP 파일을 지우면 다음 틱부터 자동 실행(검사·위임·정기 점검)과 기다리던 위임 착수가 다시 시작돼요."}
+          confirm={estop.broken ? "깨진 ESTOP 파일을 지우면 다음 틱부터 자동 실행(검사·맡기기·정기 점검)과 기다리던 맡기기 착수가 다시 시작돼요. 파일 안의 내용은 읽지 못한 상태예요." : "ESTOP 파일을 지우면 다음 틱부터 자동 실행(검사·맡기기·정기 점검)과 기다리던 맡기기 착수가 다시 시작돼요."}
           confirmLabel="다시 돌리기"
           ok="다시 돌기 시작했어요"
           after={onChanged}
@@ -136,7 +137,7 @@ export function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () =
         <h2 className="flex items-center gap-2 text-[15px] font-semibold">
           <Power className="size-4 text-muted-foreground" aria-hidden="true" /> 비상 정지
         </h2>
-        <p className="mt-1 text-sm text-pretty text-muted-foreground">누르면 설정 폴더에 ESTOP 파일이 생기고 새 자동 실행과 위임(사람이 시작한 것도)이 바로 멈춰요. 지우면 다시 돌아요.</p>
+        <p className="mt-1 text-sm text-pretty text-muted-foreground">누르면 설정 폴더에 ESTOP 파일이 생기고 새 자동 실행과 맡기기(사람이 시작한 것도)가 바로 멈춰요. 지우면 다시 돌아요.</p>
         <Label htmlFor="estop-reason" className="mt-3 mb-1.5 block text-xs text-muted-foreground">
           멈추는 이유(선택)
         </Label>
@@ -149,7 +150,7 @@ export function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () =
         disabled={!canStop}
         title={canStop ? undefined : VIEW_ONLY_REASON}
         confirmTitle="모두 멈출까요?"
-        confirm="새 자동 실행(검사·위임·정기 점검)과 사람이 시작한 위임을 시작하지 않아요. 이미 도는 위임은 후보 검사 전에 멈추고, 그 밖에 이미 도는 실행은 끝까지 가요."
+        confirm="새 자동 실행(검사·맡기기·정기 점검)과 사람이 시작한 맡기기를 시작하지 않아요. 이미 도는 맡기기는 후보 검사 전에 멈추고, 그 밖에 이미 도는 실행은 끝까지 가요."
         confirmLabel="모두 멈춤"
         danger
         variant="destructive"
@@ -187,7 +188,7 @@ function ControlRow({ c, onChanged }: { c: Control; onChanged: () => void }) {
           <span aria-hidden="true">{u.sym}</span>
           {u.text}
         </Tone>
-        {c.currentRun && <StateBadge k={c.currentRun.status} text={`${RUN_KIND[c.currentRun.kind] ?? c.currentRun.kind} 도는 중`} />}
+        {c.currentRun && <StateBadge k={c.currentRun.status} text={`${runKindLabel(c.currentRun)} 도는 중`} />}
         {c.strikes > 0 && (
           <Tone tone="bad" title={c.cooldownUntil ?? undefined}>
             <span aria-hidden="true">✕</span>연속 실패 {c.strikes}
@@ -234,7 +235,7 @@ function WakeRow({ w }: { w: Wake }) {
           </div>
         )}
         {detail && <div className="truncate text-xs text-muted-foreground" title={detail}>{detail}</div>}
-        {w.outcome && w.status === "done" && <div className="text-xs text-muted-foreground">결과: {w.outcome}</div>}
+        {w.outcome && w.status === "done" && <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">결과: {outcomeLabel(w.outcome)} {isCode(w.outcome) && <CodeHint code={w.outcome} />}</div>}
       </div>
       <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-xs text-muted-foreground">
         {w.projectId && <span className="max-w-36 truncate" title={dir.projectOf(w.projectId)?.name ?? ""}>{dir.projectOf(w.projectId)?.name ?? ""}</span>}
@@ -386,11 +387,6 @@ export function HeartbeatPage() {
       <PageHeader
         title="하트비트"
         description="담당 에이전트가 정해진 간격으로 깨어나 새 변경·할 일·정기 점검을 살펴요. 사람 없이 코드를 돌리는 일은 격리 실행 장소나 적용된 허용 카드가 있을 때만 해요."
-        icon={
-          <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary">
-            <HeartPulse className="size-6" aria-hidden="true" />
-          </span>
-        }
         meta={
           <>
             {o.tick.running ? <Tone tone="info">● 도는 중</Tone> : <Tone tone="muted">○ 쉬는 중</Tone>}

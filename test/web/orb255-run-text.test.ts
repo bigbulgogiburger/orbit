@@ -1,0 +1,200 @@
+// ORB-255 — 실행 기록·배포 기록의 원문 코드·종류·기호. 서버 코드(JENKINS_FAILURE·unreadable…)는 본문이 아니라 작은 보조 표지(CodeHint)로만,
+// 실행 종류는 배포·관측 읽기 등 이름으로, 상태 표지는 기호 + 글자, 화면 글은 '맡기기' 한 낱말.
+// 순수 판정(ui/src/lib/run-text.ts)은 직접 부르고, 실행 줄은 runs.tsx 를 실제로 그려 본다(React 없이 — run-error.test.ts 와 같은 방식).
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import test from "node:test";
+import { runInNewContext } from "node:vm";
+import { transformSync } from "esbuild";
+import * as clarify from "../../ui/src/lib/clarify.ts";
+import { DEPLOY_STATE, STATE, TARGET_STATE } from "../../ui/src/lib/labels.ts";
+import * as runText from "../../ui/src/lib/run-text.ts";
+
+const { deployReasonLine, deployRetryable, isCode, outcomeLabel, runKindLabel, runLine } = runText;
+const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8");
+/** 사람에게 보이는 본문에 남으면 안 되는 영어 코드 모양 — 대문자_대문자, 또는 띄어쓰기 없는 소문자 결과 코드. */
+const ENGLISH_CODE = /\b[A-Z]{2,}_[A-Z_]+\b|\b(unreadable|deploy-[a-z]+|observe-[a-z]+|lease-expired|check-refused|weird_thing)\b/;
+
+const deployRun = (status: string, outcome: string, summary: string) => ({ kind: "manual", status, outcome, summary, error: null, refs: { deploy: true, deploymentId: "dep-1" } });
+const FIXED = [
+  deployRun("failed", "deploy-failed", "JENKINS_FAILURE"),
+  deployRun("succeeded", "deploy-succeeded", "JENKINS_SUCCESS_APP_PENDING"),
+  deployRun("held", "deploy-unknown", "TRANSPORT_OUTCOME_UNKNOWN"),
+  { kind: "manual", status: "failed", outcome: "unreadable", summary: "", error: "SSH 연결이 끊겼다", refs: { observe: true, sourceId: "s1", operation: "read" } },
+  { kind: "review", status: "held", outcome: "refused", summary: "", error: "BUDGET_UNSET", refs: {} },
+  { kind: "review", status: "succeeded", outcome: "weird_thing", summary: "", error: null, refs: {} },
+  { kind: "delegate", status: "failed", outcome: "lease-expired", summary: "", error: "실행이 끝을 알리지 못하고 사라졌다", refs: {} },
+];
+
+test("ORB-255 runLine: 고정 run 의 본문(text·reason)에 영어 사유 코드가 없고, 원래 코드는 code·reasonCode 로만", () => {
+  for (const r of FIXED) {
+    const l = runLine(r);
+    assert.doesNotMatch(l.text, ENGLISH_CODE, `${r.outcome}: ${l.text}`);
+    assert.doesNotMatch(l.reason ?? "", ENGLISH_CODE, `${r.outcome}: ${l.reason}`);
+    assert.ok(l.text.length > 0);
+  }
+  assert.equal(runLine(FIXED[0]!).code, "JENKINS_FAILURE");
+  assert.match(runLine(FIXED[0]!).text, /^실패$|Jenkins 빌드가 실패/);
+  assert.match(runLine(FIXED[1]!).text, /Jenkins 빌드 성공|Jenkins 빌드가 성공/);
+  assert.deepEqual(runLine(FIXED[3]!), { text: "서버를 읽지 못했어요", code: "unreadable", reason: "SSH 연결이 끊겼다", reasonCode: null });
+  const budget = runLine(FIXED[4]!);
+  assert.equal(budget.reasonCode, "BUDGET_UNSET");
+  assert.match(budget.reason ?? "", /예산이 정해지지 않아 시작하지 않았어요/);
+  assert.doesNotMatch(budget.reason ?? "", /배포/, "배포가 아닌 실행에 배포 문장을 빌려 썼다");
+  // 배포 run 의 입장 막힘은 배포 문장(deployErrorText) 그대로
+  assert.match(runLine({ kind: "manual", status: "held", outcome: "deploy-held", summary: "ESTOP", error: null, refs: { deploy: true } }).text, /배포하지 않았어요/);
+  assert.deepEqual(runLine(FIXED[5]!), { text: "끝났어요", code: "weird_thing", reason: null, reasonCode: null }, "모르는 코드는 상태 문장 + 코드 표지");
+  // 사람이 쓴 문장 요약은 그대로(코드 표지 없음)
+  assert.deepEqual(runLine({ kind: "watch", status: "succeeded", outcome: "ok", summary: "새 변경 2개를 봤다", error: null }), { text: "새 변경 2개를 봤다", code: null, reason: null, reasonCode: null });
+});
+
+type Node = { type: unknown; props: Record<string, unknown>; children: unknown[] };
+function renderRuns(runs: unknown[]): { body: string; hints: string[] } {
+  const module = { exports: {} as Record<string, any> };
+  runInNewContext(transformSync(ui("pages/runs.tsx"), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx" }).code, {
+    module, exports: module.exports,
+    jsx(type: unknown, props: Node["props"] | null, ...children: unknown[]) { return { type, props: props ?? {}, children }; },
+    require(name: string) {
+      if (name === "@/lib/run-text") return runText;
+      if (name === "@/lib/clarify") return clarify;
+      if (name === "@/lib/format") return { usd: String, num: String };
+      if (name === "@/lib/labels") return { COST_STATUS: {} };
+      if (name === "@/components/common") return new Proxy({}, { get: (_, key) => String(key) });
+      return new Proxy({}, { get: (_, key) => String(key) });
+    },
+  });
+  const tree = module.exports.RunRows({ runs: runs.map((r, i) => ({ id: `run-${i}`, agentId: null, brain: null, usage: null, costUsd: 0, costStatus: "reported", startedAt: "2026-11-15T00:00:00Z", ...(r as object) })) });
+  const hints: string[] = [];
+  const text = (node: unknown): string => {
+    if (node === null || node === undefined || typeof node === "boolean") return "";
+    if (Array.isArray(node)) return node.map(text).join("");
+    if (typeof node === "object") {
+      const n = node as Node;
+      if (n.type === "CodeHint") { if (typeof n.props.code === "string") hints.push(n.props.code); return ""; }
+      if (n.type === "IdChip" || n.type === "When" || n.type === "StateBadge") return ""; // id·시각·상태 표지는 본문이 아니다
+      return n.children.map(text).join(" ");
+    }
+    return String(node);
+  };
+  return { body: text(tree), hints };
+}
+
+test("ORB-255 실행 기록 화면(고정 run 을 실제로 그림): 본문에 영어 사유 코드가 없고 종류는 배포·관측 읽기, 코드는 보조 표지에만", () => {
+  const r = renderRuns(FIXED);
+  assert.doesNotMatch(r.body, ENGLISH_CODE, r.body);
+  assert.doesNotMatch(r.body, /직접/, "배포·관측 실행이 '직접'으로 보인다");
+  assert.match(r.body, /배포/);
+  assert.match(r.body, /관측 읽기/);
+  assert.match(r.body, /맡기기/);
+  for (const c of ["JENKINS_FAILURE", "JENKINS_SUCCESS_APP_PENDING", "unreadable", "BUDGET_UNSET", "weird_thing"]) assert.ok(r.hints.includes(c), `보조 표지에 ${c} 없음`);
+});
+
+test("ORB-255 runKindLabel: 'manual' 을 refs 로 나눈다 — 배포·관측 읽기·연결 확인·장애 진단·명령 틀 시험·서버 행동, 되묻기 대화, 맡기기", () => {
+  assert.equal(runKindLabel({ kind: "manual", refs: { deploy: true } }), "배포");
+  assert.equal(runKindLabel({ kind: "manual", refs: { observe: true, operation: "read" } }), "관측 읽기");
+  assert.equal(runKindLabel({ kind: "manual", refs: { observe: true, operation: "probe" } }), "연결 확인");
+  assert.equal(runKindLabel({ kind: "manual", refs: { observe: true, operation: "diagnosis" } }), "장애 진단");
+  assert.equal(runKindLabel({ kind: "manual", refs: { observe: true, operation: "template-test" } }), "명령 틀 시험");
+  assert.equal(runKindLabel({ kind: "manual", refs: { observe: true, approvalId: "a1" } }), "서버 행동");
+  assert.equal(runKindLabel({ kind: "manual", refs: { clarify: { id: "c", purpose: "work" } } }), "일감 대화");
+  assert.equal(runKindLabel({ kind: "manual", refs: { clarify: { id: "c" } } }), "에이전트 만들기 대화");
+  assert.equal(runKindLabel({ kind: "delegate", refs: {} }), "맡기기");
+  assert.equal(runKindLabel({ kind: "observe-template" }), "명령 틀 만들기");
+  assert.equal(runKindLabel({ kind: "manual", refs: {} }), "직접");
+  // 서버가 남기는 관측 run 의 operation 이 표와 맞는지(서버 소스 글자)
+  const obs = readFileSync(new URL("../../src/observe/index.ts", import.meta.url), "utf8");
+  assert.match(obs, /refs: \{ observe: true, sourceId: id, operation: probe \? "probe" : "read"/);
+  assert.match(readFileSync(new URL("../../src/deploy/operations.ts", import.meta.url), "utf8"), /startRun\(app, \{ kind: "manual",[^\n]*refs: \{ deploy: true/);
+});
+
+test("ORB-255 배포 기록: 상태 표지는 기호 + 글자, 이유는 문장 + 코드 표지, 실패·중단은 새 카드 받으러 가는 길", () => {
+  for (const t of [DEPLOY_STATE, TARGET_STATE]) for (const [k, s] of Object.entries(t)) assert.ok(s.sym.trim() !== "" && s.text !== "", k);
+  assert.deepEqual(Object.keys(DEPLOY_STATE).sort(), ["aborted", "failed", "held", "queued", "reserved", "running", "succeeded", "unknown"]);
+  assert.equal(DEPLOY_STATE.failed!.sym, "✕");
+  const fail = deployReasonLine({ status: "failed", reason: "JENKINS_FAILURE" });
+  assert.equal(fail.code, "JENKINS_FAILURE");
+  assert.doesNotMatch(fail.text, ENGLISH_CODE);
+  assert.match(deployReasonLine({ status: "held", reason: "ESTOP" }).text, /모두 멈춤/);
+  assert.deepEqual(deployReasonLine({ status: "failed", reason: "Jenkins 가 404 로 답했다" }), { text: "Jenkins 가 404 로 답했다", code: null });
+  assert.match(deployReasonLine({ status: "unknown", reason: "OWNER_ACKNOWLEDGED_UNKNOWN", lockReleased: { by: "p", at: "t" } }).text, /잠금을 풀었어요/);
+  assert.equal(deployRetryable("failed"), true);
+  assert.equal(deployRetryable("aborted"), true);
+  assert.equal(deployRetryable("unknown"), false, "결과 모름은 다시 받으면 겹칠 수 있다 — 상태 다시 확인이 먼저");
+  const d = ui("components/deploy.tsx");
+  assert.equal(/const states: Record/.test(d), false);
+  assert.match(d, /<StateBadge k=\{d\.status\} table=\{DEPLOY_STATE\}\/>/);
+  assert.match(d, /<CodeHint code=\{why\.code\}\/>/);
+  assert.match(d, /deployRetryable\(d\.status\)&&[^\n]*href=\{"#\/projects\/"\+enc\(d\.projectId\)\}>새 배포 카드 받으러 가기<\/a>/);
+  assert.match(d, /<StateBadge k=\{t\.enabled\?"enabled":"unverified"\} table=\{TARGET_STATE\}\/>/);
+  assert.match(d, /<StateBadge k="archived" table=\{TARGET_STATE\}\/>/);
+  assert.match(d, /sym=\{ok:"✓",bad:"✕",warn:"!",muted:"—"\}/, "대상 확인 체크리스트 표지에 기호가 없다");
+});
+
+test("ORB-255 일감 상세의 배포 칸은 지난 배포 기록을 그리지 않는다(일감과 이어진 기록이 없다) — 프로젝트 화면으로 가는 링크", () => {
+  assert.match(ui("pages/work.tsx"), /<DeployPanel projectId=\{w\.projectId\} history=\{false\} \/>/);
+  const d = ui("components/deploy.tsx");
+  assert.match(d, /readable&&history\?"\/api\/deploy\/deployments/);
+  assert.match(d, /!history&&<p[^\n]*프로젝트 화면<\/a>에서 봐요/);
+  assert.equal(/history=\{false\}/.test(ui("pages/repo.tsx")) || /history=\{false\}/.test(ui("pages/projects.tsx")), false);
+});
+
+test("ORB-255 상태 표지: 표에 없는 키는 '?' 없이 글자만 · 지난 대화 '맡김'은 일감 상태표(✓) · 게이트 코드는 같은 보조 표지", () => {
+  const c = ui("components/common.tsx");
+  assert.match(c, /const s = table\[k\] \?\? \{ sym: "", text: k, tone: "muted" as const \};/);
+  assert.match(c, /s\.sym !== "" && <span aria-hidden="true">\{s\.sym\}<\/span>/);
+  assert.match(ui("components/work-chat.tsx"), /<StateBadge k=\{s\.status === "saved" \? "done" : "cancelled"\} table=\{WORK\}/);
+  assert.equal(STATE.done, undefined, "STATE 에 done 을 더한 게 아니라 WORK 표를 쓴다");
+  const g = ui("components/merge-gate.tsx");
+  assert.match(g, /<CodeHint code=\{x\.code\} className="hidden sm:inline" \/>/);
+  assert.equal(/font-mono text-\[11px\] text-muted-foreground[^\n]*\{x\.code\}/.test(g), false);
+  // 하트비트 깨우기 결과도 문장 + 코드 표지
+  assert.equal(outcomeLabel("no-repo"), "점검할 저장소·브랜치가 없었어요");
+  assert.equal(outcomeLabel("zzz_unknown"), "다른 결과");
+  assert.equal(outcomeLabel("사람이 쓴 결과"), "사람이 쓴 결과");
+  assert.equal(isCode("사람이 쓴 결과"), false);
+  assert.match(ui("pages/heartbeat.tsx"), /결과: \{outcomeLabel\(w\.outcome\)\}/);
+});
+
+/** ui/src 의 .ts·.tsx 전부(주석을 뺀 글자). */
+function uiSourcesWithoutComments(): { file: string; text: string }[] {
+  const root = new URL("../../ui/src/", import.meta.url);
+  const out: { file: string; text: string }[] = [];
+  const walk = (rel: string) => {
+    for (const e of readdirSync(new URL(rel, root), { withFileTypes: true })) {
+      const p = rel + e.name;
+      if (e.isDirectory()) walk(p + "/");
+      else if (/\.(ts|tsx)$/.test(e.name)) {
+        const src = readFileSync(new URL(p, root), "utf8")
+          .replace(/\{\/\*[\s\S]*?\*\/\}/g, "")
+          .replace(/\/\*[\s\S]*?\*\//g, "")
+          .replace(/(^|[^:"'`])\/\/[^\n]*/g, "$1");
+        out.push({ file: p, text: src });
+      }
+    }
+  };
+  walk("");
+  return out;
+}
+
+test("ORB-255 화면 글은 '맡기기' 한 낱말 — '위임'·한국어 문장 속 'delegate' 없음(CLI 명령 'orbit work delegate' 는 명령이라 그대로)", () => {
+  const files = uiSourcesWithoutComments();
+  assert.ok(files.length > 30);
+  for (const { file, text } of files) {
+    assert.equal(text.includes("위임"), false, `${file}: '위임'`);
+    for (const m of text.matchAll(/"[^"\n]*"|`[^`]*`|>[^<>{}\n]*</g)) {
+      const s = m[0].replace(/orbit work delegate/g, "").replace(/\$\{[^}]*\}/g, ""); // 끼워 넣는 코드 식(${r.delegate…})은 글이 아니다
+      if (/[가-힣]/.test(s)) assert.equal(/delegate/.test(s), false, `${file}: ${s.slice(0, 80)}`);
+    }
+  }
+  assert.match(ui("pages/projects.tsx"), /● 지금 \{runKindLabel\(running\)\} 실행 중/, "프로젝트 상세가 'delegate' 원문을 보인다");
+  assert.match(ui("pages/heartbeat.tsx"), /text=\{`\$\{runKindLabel\(c\.currentRun\)\} 도는 중`\}/);
+});
+
+test("ORB-255 목록 화면 머리는 같은 모양 — 하트비트·예산·SI/SM 의 아이콘 상자를 뺐다(상세 화면의 정체 표시는 그대로)", () => {
+  for (const p of ["pages/heartbeat.tsx", "pages/budget.tsx", "pages/sism.tsx"]) {
+    const s = ui(p);
+    const header = s.slice(s.indexOf("<PageHeader"), s.indexOf("/>", s.indexOf("<PageHeader")) + 2);
+    assert.equal(/\bicon=\{/.test(header), false, `${p} 머리에 아이콘 상자`);
+  }
+  assert.match(ui("pages/approvals.tsx"), /icon=\{/);
+});

@@ -23,6 +23,7 @@ import { ANSWER, ATTENTION, MODE, RUN_KIND, SEVERITY, type ToneName } from "@/li
 import { runKindText } from "@/lib/clarify";
 import { bumpChange, openCreate, sessionChangeStore, sessionStore, useStore } from "@/lib/store";
 import { IDENTITY_CHECK } from "@/lib/session-change";
+import { runKindLabel, runLine } from "@/lib/run-text";
 import type { Agent, AttentionItem, Notification, Run } from "@/lib/types";
 
 type Author = { kind: "agent"; agent: Agent } | { kind: "system" };
@@ -103,7 +104,8 @@ function buildFeed(dir: Directory, notes: Notification[]): FeedItem[] {
     // 하루 안에 실패·보류한 실행은 이미 "나를 기다리는 것"(경보)에 있다.
     if ((r.status === "failed" || r.status === "held") && now - Date.parse(r.endedAt ?? r.startedAt) < DAY) continue;
     const agent = dir.agentOf(r.agentId);
-    const what = runKindText(r, RUN_KIND);
+    const what = runKindLabel(r);
+    const line = runLine(r); // 결과 코드(unreadable·JENKINS_FAILURE…)를 본문에 그대로 두지 않는다(ORB-255)
     items.push({
       key: `r-${r.id}`,
       group: "news",
@@ -114,7 +116,7 @@ function buildFeed(dir: Directory, notes: Notification[]): FeedItem[] {
       author: agent ? { kind: "agent", agent } : { kind: "system" },
       projectId: r.projectId,
       title: r.status === "running" ? `${what} 실행을 하고 있어요` : `${what} 실행을 마쳤어요`,
-      body: r.summary || r.outcome || r.error || "",
+      body: line.reason ? `${line.text} — ${line.reason}` : line.text,
       href: r.agentId ? `#/agents/${encodeURIComponent(r.agentId)}` : "#/runs",
       verb: r.agentId ? "에이전트 보기" : "실행 기록",
       run: r,

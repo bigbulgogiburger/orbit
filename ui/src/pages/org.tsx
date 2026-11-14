@@ -422,7 +422,7 @@ function AgentBrainEditor({ agent, reviewBrainKnown, refresh }: { agent: Agent; 
                 ? "리뷰 프로필 목록을 읽지 못해 지금은 AI 리뷰 두뇌를 바꿀 수 없어요."
                 : review === ""
                   ? "안 고르면 AI 리뷰 없이 돌아요 — 머지는 사람 검토 기록이 있어야 열려요."
-                  : "위임한 변경은 이 두뇌가 고정 diff 를 읽기만 해요."}
+                  : "맡긴 변경은 이 두뇌가 고정 diff 를 읽기만 해요."}
             </p>
           </div>
           <ActionButton
