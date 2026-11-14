@@ -24,6 +24,8 @@ export type FieldSpec = {
   wide?: boolean;
   /** "고급 설정" 접힘 안에 그린다 — 값은 다른 칸과 똑같이 보낸다(ORB-197). */
   advanced?: boolean;
+  /** 칸 아래에 붙는 고르기 도구(예: 폴더 찾기, ORB-217) — 고른 값은 칸에 그대로 넣는다. */
+  pick?: (value: string, set: (v: string) => void) => ReactNode;
 };
 
 export type FormValues = Record<string, string | number | boolean | undefined>;
@@ -121,6 +123,7 @@ export function SpecForm({
                   className={cn(f.mono && "font-mono text-[13px]")}
                 />
               )}
+              {f.pick?.(String(vals[f.name] ?? ""), (v) => set(f.name, v))}
               {f.hint && <p className="text-xs text-muted-foreground">{f.hint}</p>}
             </div>
           );

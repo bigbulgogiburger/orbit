@@ -3,6 +3,7 @@ import { Bot, BrainCircuit, FolderGit2, FolderPlus, ListTodo, Target, UserPlus }
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useState } from "react";
 import { AgentBuilder } from "@/components/agent-builder";
+import { FolderPicker } from "@/components/folder-picker";
 import { BrainForm } from "@/components/brain-dialog";
 import { SpecForm, type FieldSpec, type FormValues } from "@/components/spec-form";
 import { Button } from "@/components/ui/button";
@@ -12,8 +13,9 @@ import { go } from "@/hooks/use-route";
 import { enc, post, put } from "@/lib/api";
 import { pickableBrains } from "@/lib/brains";
 import { draftPreset } from "@/lib/clarify";
+import { repoPathExample } from "@/lib/folders";
 import { MODE, ROLE, WORK_KIND } from "@/lib/labels";
-import { bumpChange, closeCreate, createStore_, toast, useStore, type CreateKind } from "@/lib/store";
+import { bumpChange, closeCreate, createStore_, sessionStore, toast, useStore, type CreateKind } from "@/lib/store";
 import type { Agent, BrainList, Goal, Project } from "@/lib/types";
 
 export function flatGoals(roots: Goal[], indent = "· "): [string, string][] {
@@ -39,11 +41,18 @@ type Spec = { fields: FieldSpec[]; submit: string; columns?: 1 | 2; onSubmit: (v
 function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, string>, d: { projects: Project[]; agents: Agent[]; brains: BrainList["brains"]; reviewProfiles: string[]; reviewProfilesError: boolean; goals: Goal[] }): Spec {
   const projectOpts: [string, string][] = d.projects.map((p) => [p.id, p.name]);
   switch (kind) {
-    case "repo":
+    case "repo": {
+      // 예시는 Orbit 이 도는 PC 의 운영체제를 따르고, 폴더 찾기는 전체 owner 만(서버도 403) — ORB-217. 첫 세팅·새로 만들기가 이 양식 하나를 쓴다.
+      const session = sessionStore.get();
+      const owner = session?.person.role === "owner";
       return {
         submit: "승인하고 붙이기",
         fields: [
-          { name: "path", label: "저장소 경로", placeholder: "D:\\work\\my-repo", required: true, mono: true },
+          {
+            name: "path", label: "저장소 경로", placeholder: repoPathExample(session?.platform), required: true, mono: true,
+            ...(owner ? { pick: (value: string, set: (v: string) => void) => <FolderPicker value={value} onPick={set} /> } : {}),
+            hint: owner ? "경로를 모르면 [폴더 찾기]로 이 PC 의 폴더를 열어 골라요." : undefined,
+          },
           { name: "name", label: "이름(선택)" },
           { name: "projectId", label: "붙일 프로젝트", type: "select", options: [["", "새 프로젝트로 만들기"], ...projectOpts], value: preset.projectId ?? "" },
         ],
@@ -54,6 +63,7 @@ function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, strin
           if (preset.stay !== "1") go(`#/projects/${encodeURIComponent(p.id)}`);
         },
       };
+    }
     case "project":
       return {
         submit: "만들기",

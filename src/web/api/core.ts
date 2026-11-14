@@ -73,7 +73,7 @@ function nameOfActor(app: Parameters<typeof getPerson>[0], actor: string): strin
   }
 }
 
-route("GET", "/api/session", ({ app, person, session }) => ({ person, csrf: session.csrf, version: VERSION, bootId: app.bootId, now: app.now().toISOString() }));
+route("GET", "/api/session", ({ app, person, session }) => ({ person, csrf: session.csrf, version: VERSION, bootId: app.bootId, now: app.now().toISOString(), platform: process.platform }));
 route("GET", "/api/attention", ({ app, person }) => attentionAsync(app, person));
 route("GET", "/api/audit", ({ app, query }) => ({ entries: listAudit(app, { subject: query.get("subject") ?? undefined, limit: limitOf(query, 100) }) }));
 

@@ -1,7 +1,18 @@
 // 서버가 돌려주는 모양(src/org·src/approvals·src/web 의 타입을 화면에 필요한 만큼만 옮겼다).
 import type { OrbLook } from "../../../src/core/orb-look.ts";
 export type Person = { id: string; name: string; role: "owner" | "approver" | "viewer"; createdAt: string };
-export type Session = { person: Person; csrf: string; version: string; bootId: string; now: string };
+export type Session = { person: Person; csrf: string; version: string; bootId: string; now: string; platform?: string };
+/** 저장소 붙이기의 폴더 찾기(ORB-217) — src/web/folders.ts 의 FolderList. */
+export type FolderList = {
+  platform: string;
+  home: string;
+  path: string;
+  parent: string | null;
+  isRepo: boolean;
+  roots: string[];
+  entries: { name: string; path: string; repo: boolean }[];
+  truncated: boolean;
+};
 
 export type Repo = { rootCommit: string; path: string; name: string; addedAt: string };
 export type Project = {
