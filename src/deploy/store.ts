@@ -87,11 +87,19 @@ export function assertTunnelSource(app: App, spec: TargetSpec): void {
   catch (e) { if (!(e instanceof OrbitError)) throw e; }
   if (!snap) throw new OrbitError("BAD_INPUT", "SSH 원천을 찾지 못했거나 아직 호스트 키를 확인하지 않았어요 — 서버 관측에서 원천을 먼저 확인해 주세요");
 }
+const nameKey = (name: string): string => name.trim().normalize("NFC").toLowerCase();
+/** 같은 프로젝트 안 같은 이름(앞뒤 공백·대소문자 무시, 꺼진 대상 포함)이 있으면 거절한다(ORB-222). exceptId 는 이름을 바꾸는 대상 자신. */
+export function assertNameFree(app: App, projectId: string, name: string, exceptId?: string): void {
+  const taken = targets(app, projectId).find(t => t.id !== exceptId && nameKey(t.name) === nameKey(name));
+  if (taken) throw new OrbitError("CONFLICT", `이 프로젝트에 '${taken.name}' 이름의 배포 대상이 이미 있어요${taken.archived ? "(꺼진 대상)" : ""} — 그 대상을 쓰거나 다른 이름을 정해 주세요`);
+}
 export function createTarget(app: App, input: Record<string, unknown>, personId: string): Target {
   owner(app, personId); ensureDeploy(app); const spec = parseSpec(input); getProject(app, spec.projectId);
   assertTunnelSource(app, spec);
   const t: Target = { ...spec, id: newId("dpt", app.now()), version: 1, credentialRevision: 0, configHash: null, enabled: false };
-  saveTarget(app, t); audit(app, "person:" + personId, "deploy.target", t.id, { version: t.version }); return t;
+  // 이름 확인과 저장을 한 덩어리로 — 저장을 두 번 눌러도 둘째는 CONFLICT(ORB-222).
+  tx(app.db, () => { assertNameFree(app, spec.projectId, spec.name); saveTarget(app, t); });
+  audit(app, "person:" + personId, "deploy.target", t.id, { version: t.version }); return t;
 }
 export function targetHash(app: App, t: Target): string {
   const tunnel = t.transport.kind === "ssh-tunnel" ? deployTunnelProvider()?.snapshot(app, t.transport.sourceId, t.projectId) : null;
@@ -127,6 +135,11 @@ export function pinnedTransportIdentity(app:App,t:Target,expected?:string):strin
 }
 export function transportIdentityChanged(app:App,t:Target):boolean {
   try{pinnedTransportIdentity(app,t);return false;}catch{return true;}
+}
+/** 이 대상으로 배포 카드를 발급했거나(deploy_intents) 배포 기록이 있으면 쓰인 대상이다(ORB-222 — 지우지 않고 끄기만). */
+export function targetUsed(app: App, id: string): boolean {
+  ensureDeploy(app);
+  return !!one(app.db, "SELECT 1 FROM deployments WHERE target_id=?", id) || !!one(app.db, "SELECT 1 FROM deploy_intents WHERE json_extract(data,'$.targetId')=?", id);
 }
 export function settingsLocked(app:App,id:string):boolean {
   ensureDeploy(app);return !!one(app.db,"SELECT 1 FROM deployments WHERE target_id=? AND unresolved=1",id);

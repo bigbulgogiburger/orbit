@@ -5,10 +5,10 @@ import { audit } from "../../core/audit.ts";
 import { OrbitError, intIn, text } from "../../core/errors.ts";
 import { getPerson } from "../../org/projects.ts";
 import { canApprove } from "../../org/projects.ts";
-import { assertTunnelSource, createTarget, getTarget, targets, saveTarget, parseSpec, owner, only, deployments, deployment, fail, settingsLocked, transportIdentityChanged } from "../../deploy/store.ts";
+import { assertNameFree, assertTunnelSource, createTarget, getTarget, targets, saveTarget, parseSpec, owner, only, deployments, deployment, fail, settingsLocked, targetUsed, transportIdentityChanged } from "../../deploy/store.ts";
 import { setSecret, clearSecret, presence } from "../../deploy/credentials.ts";
 import { approve } from "../../deploy/card.ts";
-import { execute, requestCard, verifyTarget, reconcile, releaseUnknown } from "../../deploy/operations.ts";
+import { execute, requestCard, verifyTarget, reconcile, releaseUnknown, deleteTarget } from "../../deploy/operations.ts";
 import { deploymentTransport } from "../../deploy/transport.ts";
 function read(c: Ctx, projectId: string): void {
   if (getPerson(c.app,c.person.id).role!=="owner" && !one(c.app.db,"SELECT 1 FROM project_members WHERE project_id=? AND person_id=?",projectId,c.person.id)) throw new OrbitError("FORBIDDEN","이 프로젝트의 구성원이 아니에요");
@@ -17,7 +17,7 @@ route("GET","/api/deploy/targets",async c=>{
   const projectId=c.query.get("projectId")??undefined;
   if(!projectId&&c.person.role!=="owner")throw new OrbitError("FORBIDDEN","프로젝트를 지정해 주세요");
   if(projectId)read(c,projectId);
-  const result=[];for(const t of targets(c.app,projectId))result.push({...t,settingsLocked:settingsLocked(c.app,t.id),transportIdentityChanged:transportIdentityChanged(c.app,t),secrets:await presence(c.app,t.id),credentialRefs:{token:"deploy/"+t.id+"/token",username:"deploy/"+t.id+"/username"}});
+  const result=[];for(const t of targets(c.app,projectId))result.push({...t,settingsLocked:settingsLocked(c.app,t.id),used:targetUsed(c.app,t.id),transportIdentityChanged:transportIdentityChanged(c.app,t),secrets:await presence(c.app,t.id),credentialRefs:{token:"deploy/"+t.id+"/token",username:"deploy/"+t.id+"/username"}});
   return {targets:result,canApprove:projectId?canApprove(c.app,c.person.id,projectId):false,canConfigure:c.person.role==="owner"};
 });
 route("POST","/api/deploy/targets",c=>createTarget(c.app,c.body,c.person.id));
@@ -26,15 +26,24 @@ route("PATCH","/api/deploy/targets/:id",c=>{
   const t=getTarget(c.app,c.params.id!);const version=intIn(c.body.version,"version",1,Number.MAX_SAFE_INTEGER);
   return tx(c.app.db,()=>{
     if(t.version!==version)fail("SETTINGS_CHANGED");
+    if(t.deleting)fail("TARGET_DELETING"); // 지우는 중인 대상은 다시 지우기만
     if(c.body.enabled===false){
       only(c.body,["version","enabled"]);
       if(settingsLocked(c.app,t.id))fail("TARGET_SETTINGS_LOCKED: 진행 중이거나 결과를 모르는 배포가 있어요. 사용자 이름·토큰만 바꿀 수 있어요."); // GUARD:deploy-r2-disable-lock
       t.enabled=false;
     }
+    else if(typeof c.body.archived==="boolean"){
+      // 끄기·다시 켜기(ORB-222) — 지우지 않는다. 끄면 확인·카드 발급을 받지 않고, 다시 켜도 대상 확인을 새로 해야 쓸 수 있다.
+      only(c.body,["version","archived"]);
+      if(settingsLocked(c.app,t.id))fail("TARGET_SETTINGS_LOCKED: 진행 중이거나 결과를 모르는 배포가 있어요. 끝나거나 결과 모름을 확인한 뒤 꺼 주세요.");
+      if(c.body.archived)t.archived=true;else delete t.archived;
+      t.enabled=false;
+    }
     else {
-      const {id:_id,version:_v,credentialRevision:_cr,configHash:_hash,enabled:_on,transportIdentity:_pin,...spec}=t;
+      const {id:_id,version:_v,credentialRevision:_cr,configHash:_hash,enabled:_on,transportIdentity:_pin,archived:_off,deleting:_del,...spec}=t;
       const {version:_version,...input}=c.body;
       if(input.projectId!==undefined&&input.projectId!==t.projectId)throw new OrbitError("BAD_INPUT","대상의 프로젝트는 바꿀 수 없어요");
+      if(typeof input.name==="string"&&input.name.trim()!==t.name.trim())assertNameFree(c.app,t.projectId,input.name,t.id);
       Object.assign(t,parseSpec({...spec,...input}));t.configHash=null;t.enabled=false;
       if(!settingsLocked(c.app,t.id))assertTunnelSource(c.app,t); // 잠긴 대상은 saveTarget 이 설정 변경을 거절한다
       if(!settingsLocked(c.app,t.id))delete t.transportIdentity;
@@ -44,6 +53,7 @@ route("PATCH","/api/deploy/targets/:id",c=>{
     return t;
   });
 });
+route("DELETE","/api/deploy/targets/:id",c=>deleteTarget(c.app,c.params.id!,intIn(Number(c.query.get("version")),"version",1,Number.MAX_SAFE_INTEGER),c.person.id));
 route("POST","/api/deploy/targets/:id/verify",c=>{
   only(c.body,["version"]);return verifyTarget(c.app,c.params.id!,intIn(c.body.version,"version",1,Number.MAX_SAFE_INTEGER),c.person.id,deploymentTransport);
 });

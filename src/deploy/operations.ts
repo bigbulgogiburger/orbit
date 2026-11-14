@@ -6,10 +6,10 @@ import { OrbitError } from "../core/errors.ts";
 import { applyApproval, getApproval } from "../approvals/approvals.ts";
 import { endRun, startRun } from "../org/runs.ts";
 import { approve, admission, cardStale, finalGit, gitSnapshot, intentOf, issueCard } from "./card.ts";
-import { credentials } from "./credentials.ts";
-import { assertTransportIdentity, deployment, ensureDeploy, fail, getTarget, jobIdentity, owner, pinnedTransportIdentity, record, saveTarget, targetHash } from "./store.ts";
+import { credentials, secretRef, serialTarget } from "./credentials.ts";
+import { assertTransportIdentity, deployment, ensureDeploy, targetUsed, fail, getTarget, jobIdentity, owner, pinnedTransportIdentity, record, saveTarget, targetHash } from "./store.ts";
 import { Jenkins } from "./jenkins.ts";
-import type { Target, DeploymentTransport, Deployment, DeploymentConnection } from "./types.ts";
+import type { Target, DeploymentTransport, Deployment, DeploymentConnection, JobCheck } from "./types.ts";
 function safeReason(e: unknown): string {
   const s = e instanceof OrbitError ? e.message.split(":")[0]! : "TRANSPORT_OUTCOME_UNKNOWN";
   return /^[A-Z_]{3,60}$/.test(s) ? s : "DEPLOYMENT_UNKNOWN"; // GUARD:deploy-secret-output
@@ -26,17 +26,22 @@ async function client(app: App, t: Target, transport: DeploymentTransport, expec
   }};
   return { connection, identity, api: new Jenkins(connection, t, c.authorization) };
 }
-export async function verifyTarget(app: App, id: string, version: number, personId: string, transport: DeploymentTransport): Promise<Target> {
+export async function verifyTarget(app: App, id: string, version: number, personId: string, transport: DeploymentTransport): Promise<Target & { checks: JobCheck[] }> {
   owner(app, personId); const t = getTarget(app, id); if (t.version !== version) fail("SETTINGS_CHANGED");
+  if (t.archived) fail("TARGET_ARCHIVED");
+  if (t.deleting) fail("TARGET_DELETING");
   const { connection, api, identity } = await client(app, t, transport);
   try {
-    const configHash = await api.config();
-    return tx(app.db, () => {
+    const { hash: configHash, checks } = await api.inspect();
+    const saved = tx(app.db, () => {
       owner(app, personId); const cur = getTarget(app, id);
       if (cur.version !== t.version) fail("SETTINGS_CHANGED");
+      if (cur.archived) fail("TARGET_ARCHIVED");
+      if (cur.deleting) fail("TARGET_DELETING");
       assertTransportIdentity(app,cur,identity);
       cur.transportIdentity=identity;cur.configHash = configHash; cur.enabled = true; cur.version++; saveTarget(app, cur); return cur;
     });
+    return { ...saved, checks };
   } finally { await connection.close(); }
 }
 export async function requestCard(app: App, id: string, input: Record<string, unknown>, personId: string, transport: DeploymentTransport) {
@@ -153,3 +158,31 @@ export function releaseUnknown(app:App,id:string,personId:string,seenUpdatedAt:s
     return d;
   });
 }
+/** 한 번도 쓰이지 않은 대상(카드·배포 기록 0)만 완전히 지운다(ORB-222 덧붙임). 쓰인 대상은 이력 보존을 위해 끄기만.
+ * ① 트랜잭션 안에서 판·쓰임을 확인하고 "지우는 중"으로 표시(판 올림·사용 끔) — 이때부터 진행 중이던 카드 발급(대상 해시가 바뀜)·확인·설정 변경이 막힌다.
+ * ② 금고의 사용자 이름·토큰을 지운다(같은 대상의 금고 쓰기와 한 줄). 실패하면 "지우는 중"으로 남고 다시 지우기로 이어 간다.
+ * ③ 줄을 지운다. 감사에는 id·이름·프로젝트만. */
+export function deleteTarget(app: App, id: string, version: number, personId: string): Promise<{ ok: true }> {
+  return serialTarget(id, async () => {
+    const marked = tx(app.db, () => {
+      owner(app, personId); const t = getTarget(app, id);
+      if (t.version !== version) fail("SETTINGS_CHANGED");
+      if (targetUsed(app, id)) fail(TARGET_USED); // GUARD:deploy-delete-unused
+      if (!t.deleting) {
+        t.deleting = true; t.enabled = false; t.version++; saveTarget(app, t);
+        audit(app, "person:" + personId, "deploy.target.deleting", id, { name: t.name, projectId: t.projectId });
+      }
+      return t;
+    });
+    try { for (const f of ["username", "token"] as const) await app.vault.delete(secretRef(id, f)); } catch { fail("VAULT_UNAVAILABLE: 금고를 쓸 수 없어 대상을 '지우는 중'으로 두었어요. 금고 상태를 확인한 뒤 다시 지워 주세요."); }
+    tx(app.db, () => {
+      const cur = getTarget(app, id);
+      if (!cur.deleting || cur.version !== marked.version || targetUsed(app, id)) fail("SETTINGS_CHANGED");
+      run(app.db, "DELETE FROM deploy_targets WHERE id=?", id);
+      audit(app, "person:" + personId, "deploy.target.delete", id, { name: cur.name, projectId: cur.projectId });
+      app.bus.emit("deploy", { id, projectId: cur.projectId });
+    });
+    return { ok: true as const };
+  });
+}
+const TARGET_USED = "TARGET_USED: 배포 카드나 배포 기록이 있는 대상은 지울 수 없어요 — 이력을 남기려고 끄기만 할 수 있어요.";

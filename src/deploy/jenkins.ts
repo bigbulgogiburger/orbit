@@ -1,7 +1,40 @@
-import type { DeploymentConnection, Target, Deployment } from "./types.ts";
+import type { DeploymentConnection, Target, Deployment, JobCheck } from "./types.ts";
 import { fail, hash, jobPath } from "./store.ts";
 import { OrbitError } from "../core/errors.ts";
 const json = (s: string): Record<string, unknown> => { try { const v: unknown = JSON.parse(s); if (v && typeof v === "object" && !Array.isArray(v)) return v as Record<string, unknown>; } catch { /* fixed error */ } return fail("JENKINS_RESPONSE_INVALID"); };
+const STRING_PARAM = /<hudson\.model\.StringParameterDefinition(?:\s[^>]*)?>([\s\S]*?)<\/hudson\.model\.StringParameterDefinition>/g;
+/**
+ * job 설정(config.xml)에서 Orbit 조건을 본다(ORB-221) — 필수: 문자열 파라미터 ORBIT_DEPLOYMENT_ID·ORBIT_COMMIT 이 각각 하나.
+ * 권장(확인 실패로 만들지 않음): 빌드가 ORBIT_COMMIT 을 쓰는지(Git 체크아웃) · artifact 를 정했으면 보관 단계가 있는지.
+ * 권장은 XML 구조로만 판정한다 — Freestyle 의 Git Branch Specifier·Archive the artifacts 목록. Pipeline 스크립트(job 안이든 저장소 Jenkinsfile 이든)는
+ * 해석하지 않으므로 "모름"으로 둔다: 글자 검색은 파라미터 선언·주석을 사용으로 착각해 거짓 "됨"을 낸다(Codex 1차).
+ */
+export function jobChecks(body: string, target: Pick<Target, "artifact">): JobCheck[] {
+  const clean = body.replace(/<!--[\s\S]*?-->/g, "");
+  const definitions = [...clean.matchAll(STRING_PARAM)].map(m => m[1]!);
+  const param = (name: "ORBIT_DEPLOYMENT_ID" | "ORBIT_COMMIT"): JobCheck => ({ id: `param:${name}`, required: true,
+    status: definitions.filter(block => new RegExp("<name>\\s*" + name + "\\s*</name>").test(block)).length === 1 ? "ok" : "missing" });
+  const pipeline = /^\s*(?:<\?xml[^>]*>\s*)?<flow-definition[\s>]/.test(clean);
+  const texts = (outer: string, inner: string): string[] =>
+    [...clean.matchAll(new RegExp(`<${outer}(?:\\s[^>]*)?>([\\s\\S]*?)</${outer}>`, "g"))].flatMap(m => [...m[1]!.matchAll(new RegExp(`<${inner}>([^<]*)</${inner}>`, "g"))].map(x => x[1]!.trim()));
+  const git = (): JobCheck["status"] => {
+    if (pipeline) return "unknown";
+    return texts("hudson\\.plugins\\.git\\.BranchSpec", "name").some(n => /^\$(?:\{ORBIT_COMMIT\}|ORBIT_COMMIT)$/.test(n)) ? "ok" : "missing";
+  };
+  const artifact = (path: string): JobCheck["status"] => {
+    if (pipeline) return "unknown";
+    const listed = texts("hudson\\.tasks\\.ArtifactArchiver", "artifacts").flatMap(a => a.split(",").map(x => x.trim()).filter(Boolean));
+    // 제외 규칙(excludes)은 해석하지 않는다 — 있으면 "모름"(포함 목록에 있어도 제외될 수 있다).
+    const excluded = texts("hudson\\.tasks\\.ArtifactArchiver", "excludes").some(Boolean);
+    return listed.includes(path) ? (excluded ? "unknown" : "ok") : listed.some(x => /[*?]/.test(x)) ? "unknown" : "missing";
+  };
+  return [
+    param("ORBIT_DEPLOYMENT_ID"),
+    param("ORBIT_COMMIT"),
+    { id: "git:ORBIT_COMMIT", required: false, status: git() },
+    { id: "artifact", required: false, status: target.artifact ? artifact(target.artifact) : "off" },
+  ];
+}
 export class Jenkins {
   private gets = 0;
   private started = Date.now();
@@ -18,16 +51,17 @@ export class Jenkins {
     if (r.status >= 300 && r.status < 400) fail("REDIRECT_REJECTED");
     return r;
   }
-  async config(): Promise<string> {
+  async config(): Promise<string> { return (await this.inspect()).hash; }
+  /** job 설정을 읽어 해시와 조건 목록을 낸다(ORB-221). 빠진 필수 조건은 한 번에 다 모아 RESERVED_PARAMETER_UNDECLARED 의 detail.checks 로 낸다. */
+  async inspect(): Promise<{ hash: string; checks: JobCheck[] }> {
     try {
       const r = await this.request("GET", jobPath(this.target) + "/config.xml");
       const root = /^\s*(?:<\?xml[^>]*>\s*)?<(project|flow-definition|maven2-moduleset|org[.\w-]+)[\s>]/.exec(r.body)?.[1];
       if (r.status !== 200 || !root || !r.body.trimEnd().endsWith("</" + root + ">")) fail("JOB_CONFIG_UNVERIFIED");
       if (/<!DOCTYPE|<!ENTITY/i.test(r.body)) fail("JOB_CONFIG_UNVERIFIED");
-      const clean = r.body.replace(/<!--[\s\S]*?-->/g, "");
-      const definitions = [...clean.matchAll(/<hudson\.model\.StringParameterDefinition(?:\s[^>]*)?>([\s\S]*?)<\/hudson\.model\.StringParameterDefinition>/g)].map(m => m[1]!);
-      for (const name of ["ORBIT_DEPLOYMENT_ID", "ORBIT_COMMIT"]) if (definitions.filter(block => new RegExp("<name>\\s*" + name + "\\s*</name>").test(block)).length !== 1) fail("RESERVED_PARAMETER_UNDECLARED");
-      return hash(r.body);
+      const checks = jobChecks(r.body, this.target);
+      if (checks.some(c => c.required && c.status !== "ok")) throw new OrbitError("HOLD", "RESERVED_PARAMETER_UNDECLARED", { checks });
+      return { hash: hash(r.body), checks };
     } catch (e) { if (e instanceof OrbitError && e.code==="HOLD" && e.message.startsWith("TRANSPORT_IDENTITY_CHANGED:")) throw e;
       if (e instanceof Error && /^(AUTH_REJECTED|PERMISSION_DENIED|RESERVED_PARAMETER)/.test(e.message)) throw e;
       if (!(e instanceof OrbitError) || e.message.startsWith("TRANSPORT_") || e.message === "HTTP_TIMEOUT") return fail("JENKINS_UNREACHABLE"); // GUARD:orb185-unreachable

@@ -7,8 +7,9 @@ import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { api, del, enc, post } from "@/lib/api";
 import { budgetHoldText, deployErrorText } from "@/lib/deploy-text";
+import { ARTIFACT_HINT, FREESTYLE_STEPS, JENKINSFILE_EXAMPLE, JENKINS_NEEDS, PIPELINE_FIRST_RUN, TARGET_DELETE_CONFIRM, TARGET_DELETING_NOTE, TARGET_KEEP_NOTE, TOKEN_HOW, checkLines, checksOf } from "@/lib/deploy-guide";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
-import type { Approval, DeployTarget, Deployment, ProjectMember } from "@/lib/types";
+import type { Approval, DeployTarget, Deployment, JobCheck, ProjectMember } from "@/lib/types";
 const states: Record<string,string> = {reserved:"요청 준비",queued:"대기",running:"실행 중",succeeded:"Jenkins 빌드 성공 · 앱 검증 대기",failed:"실패",aborted:"중단",unknown:"모름 · 재전송하지 않음",held:"보류"};
 function SecretInput({ target, field, reload }: {target:DeployTarget;field:"token"|"username";reload:()=>void}) {
  const id=useId(),[value,setValue]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
@@ -20,7 +21,34 @@ function SecretInput({ target, field, reload }: {target:DeployTarget;field:"toke
   </div>{error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
  </form>;
 }
-function TargetEditor({projectId,target,reload}:{projectId:string;target?:DeployTarget;reload:()=>void}) {
+/** 처음 연결하는 사람용 Jenkins job 준비 안내(ORB-221) — 필요한 것·토큰·Freestyle 순서·Pipeline 예시(복사). */
+function JenkinsGuide() {
+ const [copied,setCopied]=useState("");
+ return <details className="rounded-md border bg-muted/30 p-3 text-sm"><summary className="cursor-pointer font-medium">Jenkins 준비하기 — 처음 연결하면 먼저 읽어 주세요</summary>
+  <div className="mt-2 space-y-3">
+   <div><p className="font-medium">job 에 필요한 것</p><ul className="list-disc space-y-1 pl-5">{JENKINS_NEEDS.map(x=><li key={x}>{x}</li>)}</ul></div>
+   <p>{TOKEN_HOW}</p>
+   <div><p className="font-medium">Freestyle job 이면</p><ol className="list-decimal space-y-1 pl-5">{FREESTYLE_STEPS.map(x=><li key={x}>{x}</li>)}</ol></div>
+   <div><div className="flex items-center gap-2"><p className="font-medium">Pipeline job 이면 — 스크립트 예시</p><Button type="button" size="xs" variant="outline" onClick={()=>{navigator.clipboard?.writeText(JENKINSFILE_EXAMPLE).then(()=>setCopied("복사했어요"),()=>setCopied("복사하지 못했어요 — 직접 골라 복사해 주세요"));}}>복사</Button>{copied&&<span role="status" className="text-xs text-muted-foreground">{copied}</span>}</div>
+    <pre className="mt-1 max-h-72 overflow-auto rounded-md border bg-background p-2 text-xs">{JENKINSFILE_EXAMPLE}</pre>
+    <p className="mt-1 text-xs text-muted-foreground">{PIPELINE_FIRST_RUN}</p></div>
+  </div></details>;
+}
+/** 대상 확인 결과 체크리스트(ORB-221) — 된 것 / 빠진 것 / 고치는 법을 한 번에. */
+export function CheckList({checks}:{checks:readonly JobCheck[]}) {
+ const tone={ok:"ok",bad:"bad",warn:"warn",muted:"muted"} as const;
+ return <ul aria-label="대상 확인 결과" className="space-y-1 text-sm">{checkLines(checks).map(c=><li key={c.id}><div className="flex flex-wrap items-center gap-2"><Tone tone={tone[c.tone]}>{c.state}</Tone><span>{c.label}{c.required?"":" (권장)"}</span></div>{c.fix&&<p className="pl-2 text-xs text-muted-foreground">{c.fix}</p>}</li>)}</ul>;
+}
+/** 완전히 지우기 — 한 번도 쓰이지 않은 대상만(서버도 다시 확인). 쓰인 대상은 왜 못 지우는지만 보인다. */
+function DeleteTarget({t,reload}:{t:DeployTarget;reload:()=>void}){
+ if(t.used)return <span className="text-xs text-muted-foreground">{TARGET_KEEP_NOTE}</span>;
+ return <>{t.deleting&&<span className="text-xs text-destructive">{TARGET_DELETING_NOTE}</span>}<ActionButton variant="ghost" size="sm" disabled={t.settingsLocked} confirm={TARGET_DELETE_CONFIRM} confirmLabel="완전히 지우기" onAct={()=>del("/api/deploy/targets/"+enc(t.id)+"?version="+t.version)} after={reload}>완전히 지우기</ActionButton></>;
+}
+function VerifyTarget({t,reload}:{t:DeployTarget;reload:()=>void}) {
+ const [checks,setChecks]=useState<JobCheck[]|null>(null);
+ return <div className="space-y-2"><ActionButton variant="outline" size="sm" disabled={t.transportIdentityChanged} onAct={async()=>{try{return await post<DeployTarget&{checks?:JobCheck[]}>("/api/deploy/targets/"+enc(t.id)+"/verify",{version:t.version});}catch(e){setChecks(checksOf(e));throw e;}}} after={r=>{setChecks(checksOf(r));reload();}}>대상 확인·사용</ActionButton>{checks&&<CheckList checks={checks}/>}</div>;
+}
+function TargetEditor({projectId,target,reload,onSaved}:{projectId:string;target?:DeployTarget;reload:()=>void;onSaved?:()=>void}) {
  const id=useId(),[name,setName]=useState(target?.name??""),[endpoint,setEndpoint]=useState(target?.endpoint??""),
  [job,setJob]=useState(target?.job??""),[kind,setKind]=useState(target?.transport.kind??"https"),
  [source,setSource]=useState(target?.transport.kind==="ssh-tunnel"?target.transport.sourceId:""),
@@ -29,8 +57,9 @@ function TargetEditor({projectId,target,reload}:{projectId:string;target?:Deploy
  const sources=useApi<{sources:{id:string;name:string;connection:{kind:string}}[]}>(kind==="ssh-tunnel"?"/api/observe/sources?projectId="+enc(projectId):null);
  return <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">{target?"연결 설정 바꾸기":"배포 대상 추가"}</summary>
  <form className="mt-3 grid gap-3" onSubmit={async e=>{e.preventDefault();setError("");setBusy(true);try{
-   const parameters:unknown=JSON.parse(rules);await api(target?"PATCH":"POST",target?"/api/deploy/targets/"+enc(target.id):"/api/deploy/targets",{name,projectId,endpoint,job,transport:kind==="https"?{kind}:{kind,sourceId:source},parameters,artifact:artifact||null,...(target?{version:target.version}:{})});reload();
+   const parameters:unknown=JSON.parse(rules);await api(target?"PATCH":"POST",target?"/api/deploy/targets/"+enc(target.id):"/api/deploy/targets",{name,projectId,endpoint,job,transport:kind==="https"?{kind}:{kind,sourceId:source},parameters,artifact:artifact||null,...(target?{version:target.version}:{})});onSaved?.();reload();
   }catch(e){setError(e instanceof SyntaxError?"파라미터 규칙 JSON을 확인해 주세요":e instanceof Error?e.message:"저장 실패");}finally{setBusy(false);}}}>
+  {!target&&<JenkinsGuide/>}
   <label htmlFor={id+"name"}>대상 이름<Input id={id+"name"} required value={name} onChange={e=>setName(e.target.value)}/></label>
   <label htmlFor={id+"kind"}>운반<select className="block w-full rounded-md border p-2 text-sm" id={id+"kind"} value={kind} onChange={e=>setKind(e.target.value as "https"|"ssh-tunnel")}><option value="https">HTTPS</option><option value="ssh-tunnel">등록 SSH 원천의 터널</option></select></label>
   {kind==="ssh-tunnel"&&<label htmlFor={id+"source"}>SSH 원천<select id={id+"source"} className="block w-full rounded-md border p-2 text-sm" required value={source} onChange={e=>setSource(e.target.value)}><option value="">원천 선택</option>{sources.data?.sources.filter(s=>s.connection.kind==="ssh").map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
@@ -38,20 +67,21 @@ function TargetEditor({projectId,target,reload}:{projectId:string;target?:Deploy
   <label htmlFor={id+"job"}>고정 job<Input id={id+"job"} required value={job} onChange={e=>setJob(e.target.value)}/></label>
   <label htmlFor={id+"rules"}>허용 파라미터 규칙(JSON)<Textarea id={id+"rules"} value={rules} onChange={e=>setRules(e.target.value)}/></label>
   <p className="text-xs text-muted-foreground">규칙: fixed(value), enum(values), string(max), integer(min/max). ORBIT_DEPLOYMENT_ID·ORBIT_COMMIT은 자동으로 붙어요.</p>
-  <label htmlFor={id+"artifact"}>앱 검증 artifact 경로(선택)<Input id={id+"artifact"} value={artifact} onChange={e=>setArtifact(e.target.value)}/></label>
+  <label htmlFor={id+"artifact"}>앱 검증 artifact 경로(선택)<Input id={id+"artifact"} aria-describedby={id+"artifact-hint"} value={artifact} onChange={e=>setArtifact(e.target.value)} placeholder="orbit-deploy.json"/></label>
+  <p id={id+"artifact-hint"} className="text-xs text-muted-foreground">{ARTIFACT_HINT}</p>
   <Button type="submit" disabled={busy}>연결 정보 저장</Button>{error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
  </form></details>;
 }
 function RequestCard({projectId,targets,root}:{projectId:string;targets:DeployTarget[];root?:string}) {
  const dir=useDir(),id=useId(),[selected,setSelected]=useState(""),[repo,setRepo]=useState(root??""),[branch,setBranch]=useState("main"),[remote,setRemote]=useState("origin"),[reason,setReason]=useState(""),[evidence,setEvidence]=useState(""),[values,setValues]=useState<Record<string,string>>({}),[error,setError]=useState(""),[busy,setBusy]=useState(false);
- const target=targets.find(t=>t.id===selected)??targets.find(t=>t.enabled);
+ const usable=targets.filter(t=>t.enabled&&!t.archived),target=usable.find(t=>t.id===selected)??usable[0];
  const project=dir.projectOf(projectId),rootCommit=repo||project?.repos[0]?.rootCommit;
  return <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">배포 카드 받기</summary>
  <form className="mt-3 grid gap-3" onSubmit={async e=>{e.preventDefault();if(!target)return;setBusy(true);setError("");try{
   const parameters=Object.fromEntries(Object.entries(target.parameters).map(([name,r])=>[name,r.kind==="fixed"?r.value:values[name]??(r.kind==="enum"?r.values[0]:"")]));
   const a=await post<Approval>("/api/deploy/targets/"+enc(target.id)+"/cards",{root:rootCommit,branch,remote,reason,evidence:evidence||"검사·리뷰·머지 증거 미제공",parameters});location.hash="#/approvals/"+enc(a.id);bumpChange();
  }catch(e){setError(e instanceof Error?e.message:"카드 발급 실패");}finally{setBusy(false);}}}>
-  <label htmlFor={id+"target"}>배포 대상<select id={id+"target"} className="block w-full rounded-md border p-2 text-sm" value={target?.id??""} onChange={e=>{setSelected(e.target.value);setValues({});}}><option value="">대상 선택</option>{targets.filter(t=>t.enabled).map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+  <label htmlFor={id+"target"}>배포 대상<select id={id+"target"} className="block w-full rounded-md border p-2 text-sm" value={target?.id??""} onChange={e=>{setSelected(e.target.value);setValues({});}}><option value="">대상 선택</option>{usable.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
   <label htmlFor={id+"repo"}>저장소<select id={id+"repo"} className="block w-full rounded-md border p-2 text-sm" required value={rootCommit??""} onChange={e=>setRepo(e.target.value)}>{project?.repos.map(r=><option key={r.rootCommit} value={r.rootCommit}>{r.name}</option>)}</select></label>
   <div className="grid gap-3 sm:grid-cols-2"><label htmlFor={id+"branch"}>배포 가지<Input id={id+"branch"} required value={branch} onChange={e=>setBranch(e.target.value)}/></label><label htmlFor={id+"remote"}>원격 추적 이름<Input id={id+"remote"} required value={remote} onChange={e=>setRemote(e.target.value)}/></label></div>
   {target&&Object.entries(target.parameters).map(([name,r])=><label key={name} htmlFor={id+name}>{name}{r.kind==="enum"?<select id={id+name} className="block w-full rounded-md border p-2 text-sm" value={values[name]??r.values[0]} onChange={e=>setValues(v=>({...v,[name]:e.target.value}))}>{r.values.map(v=><option key={v}>{v}</option>)}</select>:<Input id={id+name} required readOnly={r.kind==="fixed"} value={r.kind==="fixed"?r.value:values[name]??""} onChange={e=>setValues(v=>({...v,[name]:e.target.value}))}/>}</label>)}
@@ -84,7 +114,7 @@ function useDeployReadable(projectId:string|null|undefined):boolean {
  return owner||detail.data?.members.some(m=>m.personId===session?.person.id)===true;
 }
 export function DeployPanel({projectId,root,settings=false}:{projectId:string;root?:string;settings?:boolean}) {
- const readable=useDeployReadable(projectId);
+ const readable=useDeployReadable(projectId),[fresh,setFresh]=useState(0);
  const q=useApi<{targets:DeployTarget[];canApprove:boolean;canConfigure:boolean}>(readable?"/api/deploy/targets?projectId="+enc(projectId):null);
  const d=useApi<{deployments:Deployment[]}>(readable?"/api/deploy/deployments?projectId="+enc(projectId):null);
  const reload=()=>{q.reload();d.reload();bumpChange();};
@@ -92,11 +122,12 @@ export function DeployPanel({projectId,root,settings=false}:{projectId:string;ro
  if(!q.data)return null;
  return <Section title={settings?"배포 대상":"배포"}><div className="space-y-4">
   <p className="text-sm text-muted-foreground">사람이 적용한 카드로 Jenkins에 한 번만 요청해요.</p>
-  {settings&&q.data.canConfigure&&<><Notice tone="info">연결 저장 → 사용자 이름·토큰 입력 → 대상 확인 순서예요. config.xml 읽기에 Jenkins ExtendedRead 권한이 필요해요.</Notice><TargetEditor projectId={projectId} reload={reload}/></>}
-  {settings&&q.data.targets.map(t=><div key={t.id} className="space-y-3 rounded-xl border p-4"><div className="flex flex-wrap gap-2"><b>{t.name}</b><Tone tone={t.enabled?"ok":"warn"}>{t.enabled?"확인됨":"설정 확인 필요"}</Tone></div><p className="break-all text-xs">{t.endpoint} · {t.job} · {t.transport.kind}</p>
+  {settings&&q.data.canConfigure&&<><Notice tone="info">연결 저장 → 사용자 이름·토큰 입력 → 대상 확인 순서예요. config.xml 읽기에 Jenkins ExtendedRead 권한이 필요해요.</Notice><TargetEditor key={"new:"+fresh} projectId={projectId} reload={reload} onSaved={()=>setFresh(n=>n+1)}/></>}
+  {settings&&q.data.targets.filter(t=>!t.archived).map(t=><div key={t.id} className="space-y-3 rounded-xl border p-4"><div className="flex flex-wrap gap-2"><b>{t.name}</b><Tone tone={t.enabled?"ok":"warn"}>{t.enabled?"확인됨":"설정 확인 필요"}</Tone></div><p className="break-all text-xs">{t.endpoint} · {t.job} · {t.transport.kind}</p>
    {t.transportIdentityChanged&&<Notice tone="warn">운반 정체가 바뀌어 조정할 수 없어요. {t.settingsLocked?"전체 owner가 결과 모름으로 확인하고 잠금을 풀어 주세요.":"연결 설정을 저장한 뒤 대상을 다시 확인해 주세요."}</Notice>}
-   {q.data!.canConfigure&&<>{t.settingsLocked?<Notice tone="warn">진행 중이거나 결과를 모르는 배포가 있어 연결 설정은 잠겨 있어요. 운반 정체가 같으면 사용자 이름·토큰을 바꾸고 상태를 다시 확인할 수 있어요.</Notice>:<TargetEditor key={t.id+":"+t.version} projectId={projectId} target={t} reload={reload}/>}<SecretInput target={t} field="username" reload={reload}/><SecretInput target={t} field="token" reload={reload}/><div className="flex gap-2"><ActionButton variant="outline" size="sm" disabled={t.transportIdentityChanged} onAct={()=>post("/api/deploy/targets/"+enc(t.id)+"/verify",{version:t.version})} after={reload}>대상 확인·사용</ActionButton><ActionButton variant="ghost" size="sm" disabled={t.settingsLocked} onAct={()=>api("PATCH","/api/deploy/targets/"+enc(t.id),{version:t.version,enabled:false})} after={reload}>사용 중지</ActionButton></div></>}
+   {q.data!.canConfigure&&<>{t.settingsLocked?<Notice tone="warn">진행 중이거나 결과를 모르는 배포가 있어 연결 설정은 잠겨 있어요. 운반 정체가 같으면 사용자 이름·토큰을 바꾸고 상태를 다시 확인할 수 있어요.</Notice>:<TargetEditor key={t.id+":"+t.version} projectId={projectId} target={t} reload={reload}/>}<SecretInput target={t} field="username" reload={reload}/><SecretInput target={t} field="token" reload={reload}/><div className="flex flex-wrap items-start gap-2"><VerifyTarget t={t} reload={reload}/><ActionButton variant="ghost" size="sm" disabled={t.settingsLocked} title={t.settingsLocked?"진행 중이거나 결과를 모르는 배포가 있어 끌 수 없어요":undefined} confirm="끈 대상은 확인·배포 카드를 받지 않고 '꺼진 대상'으로 접혀요. 지우지는 않아요(배포 기록 보존). 다시 켜면 대상 확인을 새로 해야 해요." confirmLabel="끄기" onAct={()=>api("PATCH","/api/deploy/targets/"+enc(t.id),{version:t.version,archived:true})} after={reload}>끄기</ActionButton><DeleteTarget t={t} reload={reload}/></div></>}
   </div>)}
+  {settings&&q.data.targets.some(t=>t.archived)&&<details className="rounded-xl border p-3"><summary className="cursor-pointer text-sm font-medium">꺼진 대상 {q.data.targets.filter(t=>t.archived).length}개</summary><ul className="mt-2 space-y-2">{q.data.targets.filter(t=>t.archived).map(t=><li key={t.id} className="flex flex-wrap items-center gap-2 text-sm"><b>{t.name}</b><Tone tone="muted">꺼짐</Tone><span className="break-all text-xs text-muted-foreground">{t.endpoint} · {t.job}</span>{q.data!.canConfigure&&<ActionButton variant="outline" size="sm" disabled={t.settingsLocked} onAct={()=>api("PATCH","/api/deploy/targets/"+enc(t.id),{version:t.version,archived:false})} after={reload}>다시 켜기</ActionButton>}{q.data!.canConfigure&&<DeleteTarget t={t} reload={reload}/>}</li>)}</ul></details>}
   {q.data.canApprove&&<RequestCard projectId={projectId} targets={q.data.targets} root={root}/>}
   {d.error&&<ErrorState error={d.error}/>}
   {d.data?.deployments.slice(0,10).map(row=><DeploymentStatus key={row.id} d={row} reload={reload}/>)}

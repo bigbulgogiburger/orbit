@@ -21,6 +21,9 @@ const DEPLOY_ERROR_TEXT: Record<string, string> = {
   CREDENTIALS_UNAVAILABLE: "금고에서 Jenkins 사용자 이름·토큰을 읽지 못했어요. 이 PC 금고 상태를 확인해 주세요.",
   VAULT_UNAVAILABLE: "금고를 쓸 수 없어요. 이 PC 금고 상태를 확인해 주세요.",
   RESERVED_PARAMETER_UNDECLARED: "Jenkins job 에 ORBIT_DEPLOYMENT_ID·ORBIT_COMMIT 파라미터가 선언돼 있지 않아요.",
+  TARGET_USED: "배포 카드나 배포 기록이 있는 대상은 지울 수 없어요. 이력을 남기려고 끄기만 할 수 있어요.",
+  TARGET_DELETING: "지우는 중인 배포 대상이에요(금고 정리가 끝나지 않음). '완전히 지우기'를 다시 눌러 마무리해 주세요.",
+  TARGET_ARCHIVED: "꺼진 배포 대상이에요. '꺼진 대상'에서 다시 켠 뒤 대상 확인을 해 주세요.",
   TRANSPORT_OUTCOME_UNKNOWN: "요청이 Jenkins 에 닿았는지 알 수 없어요. 다시 보내지 않았으니 '상태 다시 확인'으로 알아봐 주세요.",
   // 배포 입장 검사(ESTOP·예산)에서 막힌 코드(ORB-223). 서버는 코드만 보낸다.
   ESTOP: "모두 멈춤(ESTOP) 중이라 배포하지 않았어요. 하트비트 화면에서 모두 멈춤을 푼 뒤 다시 해 주세요.",
