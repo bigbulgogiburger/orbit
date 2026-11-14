@@ -52,6 +52,8 @@ type GitLabProbe = {
 };
 
 type JiraProbe = { at: string; ok: boolean; code: string; message: string; serverVersion: string | null; readOnly: true };
+/** GitHub 연결 확인 결과(ORB-269, 서버 src/tracker/tracker.ts GithubProbe) — 원인별 문장, 값·토큰 없음. */
+type GithubProbe = { at: string; ok: boolean; cause: string; message: string; readOnly: true };
 
 type Tracker = {
   id: string;
@@ -71,6 +73,7 @@ type Tracker = {
   lastResult: SyncResult | null;
   lastProbe: GitLabProbe | null;
   lastJiraProbe: JiraProbe | null;
+  lastGithubProbe: GithubProbe | null;
   counts: { open: number; closed: number };
   createdAt: string;
   version: number;
@@ -280,6 +283,18 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
       {t.lastResult && t.lastResult.message !== "" && <p className={cn("text-xs break-words text-pretty", t.lastResult.status === "ok" ? "text-muted-foreground" : "text-bad")}>{t.lastResult.message}</p>}
       {t.kind === "gitlab" && <ProbeView p={t.lastProbe} />}
       {t.kind === "jira" && <p className={cn("text-xs break-words text-pretty", t.lastJiraProbe?.ok === false ? "text-bad" : "text-muted-foreground")}>{t.lastJiraProbe ? `${t.lastJiraProbe.message}${t.lastJiraProbe.serverVersion ? ` · ${t.lastJiraProbe.serverVersion}` : ""}` : "연결 확인 전이에요 — 인증·서버 정보를 읽기만 해서 확인해요."}</p>}
+      {t.kind === "github" && (
+        <p className={cn("text-xs break-words text-pretty", t.lastGithubProbe?.ok === false ? "text-bad" : "text-muted-foreground")}>
+          {t.lastGithubProbe ? (
+            <>
+              <span aria-hidden="true">{t.lastGithubProbe.ok ? "✓ " : "✕ "}</span>
+              {t.lastGithubProbe.message} · <When iso={t.lastGithubProbe.at} prefix="확인 " className="text-xs" />
+            </>
+          ) : (
+            "연결 확인 전이에요 — 저장소를 읽기만 해서 확인해요."
+          )}
+        </p>
+      )}
       {t.kind === "jira" && t.config.jql && <p className="text-xs break-words text-muted-foreground">JQL: <code>{t.config.jql}</code></p>}
       {t.kind !== "jira" && !leaving && <HostChanges trackerId={t.id} kind={t.kind} onChange={onChange} />}
       <div className="flex flex-wrap items-center gap-2">
@@ -463,6 +478,7 @@ function AddTracker({ onAdded }: { onAdded: () => void }) {
               label: "평문 http 허용(꼭 필요할 때만)",
               type: "checkbox",
               hint: "폐쇄망의 옛 GitLab 처럼 https 를 쓸 수 없을 때만 켜요 — 토큰·이슈 내용이 암호화 없이 나가요. https 나 이 PC 안 주소면 켜지 않아도 돼요.",
+              warnWhenChecked: "⚠ 켰어요 — 이 PC 밖 http 주소면 토큰과 이슈 내용이 암호화 없이 나가요.",
             },
           ]}
         />

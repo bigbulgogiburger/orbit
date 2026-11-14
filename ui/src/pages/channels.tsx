@@ -68,6 +68,7 @@ const PLAIN_FIELD: FieldSpec = {
   label: "평문 http 허용(꼭 필요할 때만)",
   type: "checkbox",
   hint: "켜면 이 PC 밖 http 주소로도 보내요 — 토큰·알림 내용이 암호화 없이 나가요. https 나 이 PC 안(127.0.0.1·localhost) 주소면 켜지 않아도 돼요.",
+  warnWhenChecked: "⚠ 켰어요 — 이 PC 밖 http 주소면 토큰과 알림 내용이 암호화 없이 나가요.",
 };
 
 function fieldsFor(kind: Kind): FieldSpec[] {
@@ -212,14 +213,27 @@ function AllowList({ ch, owner, people, onChange }: { ch: ChannelView; owner: bo
   );
 }
 
-function DeliveryLog({ id }: { id: string }) {
-  const q = useApi<{ deliveries: DeliveryRow[]; queued: QueuedRow[] }>(`/api/channels/${enc(id)}/deliveries`);
+/** 시험 발송도 배송 기록에 '시험' 표지로 한 줄(ORB-269) — 서버는 마지막 시험 결과만 카드에 둔다(알림 배송 줄과는 따로). */
+function DeliveryLog({ ch }: { ch: ChannelView }) {
+  const q = useApi<{ deliveries: DeliveryRow[]; queued: QueuedRow[] }>(`/api/channels/${enc(ch.id)}/deliveries`);
   if (q.error) return <p className="text-xs text-bad">{q.error.message}</p>;
   if (!q.data) return <p className="text-xs text-muted-foreground">읽는 중…</p>;
   const { deliveries, queued } = q.data;
-  if (deliveries.length === 0 && queued.length === 0) return <EmptyState compact title="아직 보낸 알림이 없어요" />;
+  const test = ch.testAt && ch.testStatus ? { at: ch.testAt, status: ch.testStatus, detail: ch.testDetail } : null;
+  if (deliveries.length === 0 && queued.length === 0 && test === null) return <EmptyState compact title="아직 보낸 알림이 없어요" />;
   return (
     <ul className="divide-y divide-border/50 rounded-2xl bg-muted/40">
+      {test && (
+        <li className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-3 py-2 text-sm">
+          <StateBadge k={test.status} table={DELIVERY} />
+          <span className="flex min-w-0 items-center gap-1.5">
+            <Tone tone="info">시험</Tone>
+            <span className="truncate">시험 발송(마지막 한 번)</span>
+          </span>
+          <When iso={test.at} className="text-xs" />
+          {test.status !== "sent" && test.detail && <span className="col-span-3 truncate text-xs text-muted-foreground" title={test.detail}>{test.detail}</span>}
+        </li>
+      )}
       {queued.map((r) => (
         <li key={`q-${r.notificationId}`} className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-2 text-sm">
           <StateBadge k="queued" table={DELIVERY} />
@@ -250,7 +264,8 @@ function CapEditor({ ch, onChange }: { ch: ChannelView; onChange: () => void }) 
   const ok = cap !== "" && Number.isInteger(n) && n >= 0 && n <= 1000 && n !== ch.config.dailyCap;
   return (
     <div className="flex items-center gap-1.5">
-      <Input value={cap} onChange={(e) => setCap(e.target.value)} inputMode="numeric" aria-label="하루 비긴급 상한" className="h-7 w-16 text-center text-[13px] tnum" />
+      <label htmlFor={`cap-${ch.id}`} className="text-xs text-muted-foreground">하루 비긴급 상한</label>
+      <Input id={`cap-${ch.id}`} value={cap} onChange={(e) => setCap(e.target.value)} inputMode="numeric" className="h-7 w-16 text-center text-[13px] tnum" />
       <ActionButton size="xs" variant="ghost" className="rounded-full" disabled={!ok} onAct={() => patch<ChannelView>(`/api/channels/${enc(ch.id)}`, { config: { dailyCap: n } })} ok="상한을 바꿨어요" after={onChange}>
         저장
       </ActionButton>
@@ -330,6 +345,7 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
             {ch.secretPresent ? "있음" : "없음"}
           </Tone>
         )}
+        {ch.secretEnv !== null && !ch.secretPresent && <span className="w-full text-xs text-bad">데몬 환경에 이 이름의 값이 없어요 — 지금 보내면 실패해요. 'orbit up' 을 띄운 셸에 값을 넣고 다시 띄워 주세요.</span>}
         <Tone tone={full ? "warn" : "info"} className="tnum" title="오늘(UTC) 보낸 비긴급 알림 / 상한">
           <BellRing className="size-3" aria-hidden="true" /> 오늘 {t.nonUrgentSent}/{t.cap}
         </Tone>
@@ -360,7 +376,7 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
               <When iso={ch.last.at} className="text-xs" />
             </>
           ) : (
-            <span className="text-xs text-muted-foreground">아직 없어요</span>
+            <span className="text-xs text-muted-foreground">아직 없어요{ch.testAt ? " (시험 발송은 아래 따로 · 배송 기록에 '시험'으로)" : ""}</span>
           )}
         </div>
         {ch.testAt && ch.testStatus && (
@@ -437,7 +453,7 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
           </ActionButton>
         )}
       </div>
-      {open && <DeliveryLog id={ch.id} />}
+      {open && <DeliveryLog ch={ch} />}
     </article>
   );
 }

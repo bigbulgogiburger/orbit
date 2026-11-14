@@ -78,6 +78,7 @@ export type Tracker = {
   /** GitLab 기능 확인의 마지막 결과(ORB-16, 사람이 누를 때만) — 없으면 null. GitHub 은 늘 null. */
   lastProbe: GitLabProbe | null;
   lastJiraProbe: JiraProbe | null;
+  lastGithubProbe: GithubProbe | null;
   counts: { open: number; closed: number };
   /** 새 일감(관측 에러·만들기 대화)을 이 트래커에도 이슈로 만드는가(ORB-236, 기본 꺼짐, 전체 owner 가 켠다). */
   exportNew: boolean;
@@ -260,6 +261,7 @@ function toTracker(app: App, r: Record<string, unknown>): Tracker {
     lastAttemptAt: s(r.last_attempt_at),
     lastResult: jsonCol<SyncResult | null>(r.last_result, null),
     lastProbe: kind === "gitlab" ? jsonCol<GitLabProbe | null>(one<{ result: string }>(app.db, "SELECT result FROM tracker_probes WHERE tracker_id = ?", id)?.result, null) : null,
+    lastGithubProbe: kind === "github" ? jsonCol<GithubProbe | null>(one<{ result: string }>(app.db, "SELECT result FROM tracker_probes WHERE tracker_id = ?", id)?.result, null) : null,
     lastJiraProbe: kind === "jira" ? jsonCol<JiraProbe | null>(one<{ result: string }>(app.db, "SELECT result FROM tracker_probes WHERE tracker_id = ?", id)?.result, null) : null,
     counts,
     exportNew: Number(r.export_new) === 1,
@@ -303,6 +305,7 @@ function tokenEnvOf(v: unknown): string | null {
   return v;
 }
 
+const KIND_NAME: Record<TrackerKind, string> = { github: "GitHub", gitlab: "GitLab", jira: "Jira" };
 /**
  * 트래커를 붙인다(프로젝트 설정 — 권한은 부르는 쪽이 canManageProject 로 본다. 토큰 이름은 전체 owner). 같은 프로젝트에 같은 원본은 한 번만.
  * GitLab 기준 주소가 이 PC 밖 평문 http 면 allowPlainHttp: true 를 함께 줘야 붙는다(폐쇄망 옛 GitLab — 막아 버리지 않되 명시로만).
@@ -357,7 +360,7 @@ export function addTracker(app: App, input: TrackerInput, actor: string): Tracke
   const id = newId("trk", app.now());
   const at = app.now().toISOString();
   return tx(app.db, () => {
-    if (one(app.db, "SELECT 1 FROM trackers WHERE project_id = ? AND source_key = ?", projectId, sourceKey) !== undefined) throw new OrbitError("CONFLICT", `이 프로젝트에 이미 붙은 트래커다: ${sourceKey}`);
+    if (one(app.db, "SELECT 1 FROM trackers WHERE project_id = ? AND source_key = ?", projectId, sourceKey) !== undefined) throw new OrbitError("CONFLICT", `이 프로젝트에는 같은 ${KIND_NAME[kind]} 트래커(${sourceKey.slice(sourceKey.indexOf(":") + 1)})가 이미 붙어 있어요 — 트래커 목록의 그 줄을 써 주세요`);
     run(
       app.db,
       "INSERT INTO trackers (id, project_id, kind, auth, source_key, config, token_env, email_env, interval_min, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -441,14 +444,46 @@ function removeTrackerRows(app: App, id: string, actor: string): void {
 
 // ── GitLab 기능 확인(ORB-16) ─────────────────────────────
 
-export async function probeGithubTracker(app: App, id: string, actor: string): Promise<{ ok: boolean; message: string }> {
+/** GitHub 연결 확인 결과(ORB-269) — 원인별 해요체 한 줄 + 다음 길(cause), 마지막 결과는 줄에 남는다. 값·토큰은 담지 않는다. */
+export type GithubProbeCause = "ok" | "token-rejected" | "not-found" | "no-secret" | "env-empty" | "vault" | "gh-missing" | "gh-failed" | "network" | "refused";
+export type GithubProbe = { at: string; ok: boolean; cause: GithubProbeCause; message: string; readOnly: true };
+
+type ProbeReply = { ok: true } | { ok: false; status?: number | string; code?: string };
+/** 순수 함수 — 인증 읽기 결과와 GitHub 응답(REST 상태 코드 또는 gh 결과 코드)으로 문장을 고른다. 서버가 준 글은 쓰지 않는다. */
+export function githubProbeOf(repo: string, auth: Tracker["auth"], tok: { ok: true } | { ok: false; code?: string; message: string }, r: ProbeReply | null, at: string): GithubProbe {
+  const out = (ok: boolean, cause: GithubProbeCause, message: string): GithubProbe => ({ at, ok, cause, message, readOnly: true });
+  if (!tok.ok) {
+    if (tok.code === "NO_SECRET") return out(false, "no-secret", "금고에 토큰이 없어요 — 「넣기」로 GitHub 토큰을 먼저 넣어 주세요");
+    if (tok.code === "ENV_EMPTY") return out(false, "env-empty", "토큰 환경변수가 비어 있어요 — 'orbit up' 을 띄운 셸에 값을 넣고 다시 띄워 주세요");
+    return out(false, "vault", "금고 값을 읽지 못했어요 — 이 PC 의 OS 금고 상태를 확인해 주세요");
+  }
+  if (r === null || r.ok) return out(true, "ok", `읽기만 했어요 — GitHub 저장소 ${repo} 에 연결됐어요`);
+  const status = typeof r.status === "number" ? r.status : null;
+  if (status === 401 || status === 403)
+    return out(false, "token-rejected", `GitHub 이 토큰을 받아들이지 않았어요(HTTP ${status}) — 「바꾸기」로 새 토큰을 넣어 주세요`);
+  if (status === 404)
+    return out(false, "not-found", `저장소 ${repo} 를 찾지 못했어요(HTTP 404) — 저장소 이름과 토큰의 저장소 접근 권한을 확인해 주세요`);
+  if (status !== null) return out(false, "refused", `GitHub 이 요청을 받지 않았어요(HTTP ${status}) — 잠시 뒤 다시 확인해 주세요`);
+  if (auth === "gh") {
+    if (r.code === "NO_GH") return out(false, "gh-missing", "이 PC 에 gh(GitHub CLI)가 없어요 — 설치하고 터미널에서 gh auth login 으로 로그인해 주세요");
+    if (r.code !== undefined) return out(false, "gh-failed", `gh 로 저장소 ${repo} 를 읽지 못했어요 — 터미널에서 gh auth status 로 로그인과 저장소 접근을 확인해 주세요`);
+  }
+  return out(false, "network", "GitHub 에 닿지 못했어요 — 이 PC 의 네트워크를 확인해 주세요");
+}
+
+export async function probeGithubTracker(app: App, id: string, actor: string): Promise<GithubProbe> {
   assertActive(app);
   const t = getTracker(app, id);
   if (t.kind !== "github") throw new OrbitError("BAD_INPUT", "GitHub 트래커만 확인할 수 있다");
   const tok = await readTrackerAuth(app, t);
-  const r = !tok.ok ? { ok: false, message: tok.message } : await runForApp(app, () => t.auth === "token" ? githubRequest(`repos/${t.config.repo}`, tok.token as string) : listOpenIssues(app.env, t.config.repo as string));
-  const clean = { ok: r.ok, message: r.ok ? "GitHub 연결을 확인했다" : "GitHub 연결 실패 — 인증·저장소·금고 상태를 확인하세요" };
-  audit(app, actor, "tracker.probe", id, { kind: "github", ok: clean.ok });
+  const r: ProbeReply | null = !tok.ok ? null : await runForApp(app, () => t.auth === "token" ? githubRequest(`repos/${t.config.repo}`, tok.token as string) : listOpenIssues(app.env, t.config.repo as string));
+  const clean = githubProbeOf(String(t.config.repo), t.auth, tok.ok ? { ok: true } : tok, r, app.now().toISOString());
+  tx(app.db, () => {
+    getTracker(app, id); // 그사이 떼어졌으면 남기지 않는다
+    run(app.db, "INSERT INTO tracker_probes (tracker_id, at, result) VALUES (?, ?, ?) ON CONFLICT(tracker_id) DO UPDATE SET at = excluded.at, result = excluded.result", id, clean.at, JSON.stringify(clean));
+    audit(app, actor, "tracker.probe", id, { kind: "github", ok: clean.ok, cause: clean.cause });
+  });
+  app.bus.emit("tracker", { id, projectId: t.projectId });
   return clean;
 }
 
@@ -504,7 +539,7 @@ export async function probeJiraTracker(app: App, id: string, actor: string): Pro
 
 export type TrackerAuthSnapshot = { values: string[] } & (
   | { ok: true; token: string | null; auth: JiraAuth | null }
-  | { ok: false; message: string }
+  | { ok: false; message: string; code?: "NO_SECRET" | "ENV_EMPTY" | "VAULT_READ" }
 );
 
 /** 작업마다 한 번 읽고 요청·응답 가림에 함께 쓴다. 다른 App 이 금고를 바꿔도 다시 읽지 않는다. */
@@ -528,11 +563,11 @@ export async function readTrackerAuth(app: App, t: Tracker): Promise<TrackerAuth
         return { ok: false, values, message: vault ? "금고에 든 Jira 이메일·API 토큰 값의 형식을 확인하세요 — 트래커 화면에서 다시 넣어 주세요" : "Jira 이메일·API 토큰 환경변수 값의 형식을 확인하세요" };
       return { ok: true, values, token, auth: { email, token } };
     }
-    if (t.auth === "token" && token === null) return { ok: false, values, message: "금고에 토큰이 없다 — 비밀 값을 먼저 넣어 주세요" };
-    if (t.tokenEnv !== null && token === null) return { ok: false, values, message: `토큰 환경변수 ${t.tokenEnv} 가 비어 있다 — 데몬을 띄운 셸에 넣어 주세요` };
+    if (t.auth === "token" && token === null) return { ok: false, values, code: "NO_SECRET", message: "금고에 토큰이 없다 — 비밀 값을 먼저 넣어 주세요" };
+    if (t.tokenEnv !== null && token === null) return { ok: false, values, code: "ENV_EMPTY", message: `토큰 환경변수 ${t.tokenEnv} 가 비어 있다 — 데몬을 띄운 셸에 넣어 주세요` };
     return { ok: true, values, token, auth: null };
   } catch {
-    return { ok: false, values, message: "금고 값을 읽지 못했다 — OS 금고 상태를 확인하세요" };
+    return { ok: false, values, code: "VAULT_READ", message: "금고 값을 읽지 못했다 — OS 금고 상태를 확인하세요" };
   }
 }
 

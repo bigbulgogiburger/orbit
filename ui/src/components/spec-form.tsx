@@ -19,6 +19,8 @@ export type FieldSpec = {
   placeholder?: string;
   value?: string | boolean;
   hint?: string;
+  /** 체크박스를 켜면 바로 보이는 경고(ORB-269 — 평문 http 처럼 켜는 순간 알아야 하는 것). */
+  warnWhenChecked?: string;
   mono?: boolean;
   /** 두 칸 너비로 그린다(넓은 화면). */
   wide?: boolean;
@@ -93,7 +95,15 @@ export function SpecForm({
             return (
               <label key={f.name} htmlFor={id} className={cn("flex cursor-pointer items-start gap-2.5 rounded-xl bg-muted/50 px-3 py-2.5 text-sm", columns === 2 && "sm:col-span-2")}>
                 <Checkbox id={id} checked={vals[f.name] === true} onCheckedChange={(c) => set(f.name, c === true)} className="mt-0.5" />
-                <span className="text-pretty">{f.label}</span>
+                <span className="min-w-0 space-y-1 text-pretty">
+                  <span className="block">{f.label}</span>
+                  {f.hint && <span className="block text-xs text-muted-foreground">{f.hint}</span>}
+                  {f.warnWhenChecked && vals[f.name] === true && (
+                    <span role="alert" className="block text-xs font-medium text-warn">
+                      {f.warnWhenChecked}
+                    </span>
+                  )}
+                </span>
               </label>
             );
           return (
