@@ -67,7 +67,7 @@ export const progressText =(s: Pick<ClarifySession, "asked" | "maxAsk">): string
 
 /** 되묻기 대화를 맡길 수 있는 종류 — 서버 src/clarify/engine.ts 의 clarifyKind 와 같다(ORB-219: codex 는 바꿀 수 없게 돌린다). */
 const CLARIFY_KINDS: readonly string[] = ["claude-code", "codex", "fake"];
-/** 되묻기 대화를 맡길 수 있는 두뇌(서버 조건과 같다). 오브 꾸미기·관측 틀의 canBlockTools 와는 따로 둔다. */
+/** 되묻기 대화를 맡길 수 있는 두뇌(서버 조건과 같다). 오브 꾸미기·관측 진단·틀 제안의 canChatWithoutTools(ORB-234)와는 따로 둔다. */
 export const clarifyBrains = (raw: unknown): Brain[] => pickableBrains(raw).filter((b) => !isUnsupported(b) && CLARIFY_KINDS.includes(b.kind));
 
 /** 대화할 두뇌 칸 아래 한 줄 — codex 면 "아무것도 바꾸지 못해요"(ORB-219), 아니면 없음. */
