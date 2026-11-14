@@ -15,7 +15,7 @@ import { MOOD_TEXT, useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { WHY_MANAGE, WHY_NO_PROJECT_MANAGE } from "@/lib/permissions";
 import { api, del, enc, post } from "@/lib/api";
-import { NEED_TOOL_BLOCK_BRAIN, UNSUPPORTED_BRAIN, brainGone, brainNotSupported, canBlockTools, pickableBrains, readBrains } from "@/lib/brains";
+import { NEED_TOOL_BLOCK_BRAIN, UNSUPPORTED_BRAIN, brainGone, brainNotSupported, canChatWithoutTools, pickableBrains, readBrains } from "@/lib/brains";
 import { ROLE } from "@/lib/labels";
 import { bumpChange, openCreate, toast } from "@/lib/store";
 import type { Agent, Brain, BrainList, OrgNode, Run } from "@/lib/types";
@@ -446,7 +446,7 @@ function OrbLookEditor({ agent, canManage, refresh }: { agent: Agent; canManage:
   const usableBrains = pickableBrains(brains.data);
   const defaultBrain = usableBrains.find(b => b.name === agent.brain);
   const brainsRead = readBrains(brains.data) !== null;
-  const defaultBlocked = brainsRead && (defaultBrain === undefined || !canBlockTools(defaultBrain));
+  const defaultBlocked = brainsRead && (defaultBrain === undefined || !canChatWithoutTools(defaultBrain));
   const [prompt, setPrompt] = useState("");
   const [brain, setBrain] = useState("");
   const [proposal, setProposal] = useState<OrbLook | null>(null);
@@ -493,7 +493,7 @@ function OrbLookEditor({ agent, canManage, refresh }: { agent: Agent; canManage:
       {canManage && <>
         <div className="space-y-2"><label htmlFor="orb-prompt" className="text-sm font-medium">어떻게 꾸밀까요?</label><textarea id="orb-prompt" value={prompt} onChange={e => changePrompt(e.target.value)} maxLength={300} rows={2} disabled={busy} placeholder="벚꽃색에 왕관 쓴 졸린 오브" className="w-full min-w-0 rounded-xl border bg-background p-3 text-sm" /><p className="text-right text-xs text-muted-foreground">{prompt.length}/300</p></div>
         <div className="flex flex-wrap gap-2">{LOOK_EXAMPLES.map(example => <Button key={example} variant="outline" size="sm" disabled={busy} className="h-auto max-w-full whitespace-normal text-left" onClick={() => changePrompt(example)}>{example}</Button>)}</div>
-        <div className="space-y-2"><label htmlFor="orb-brain" className="text-sm font-medium">두뇌 고르기</label><select id="orb-brain" value={brain} onChange={e => { setBrain(e.target.value); setProposal(null); setMessage(""); }} disabled={busy} className="block w-full min-w-0 rounded-xl border bg-background p-2 text-sm"><option value="" disabled={defaultBlocked}>에이전트 두뇌 ({agent.brain}){defaultBlocked ? " (도구 차단 미확인)" : ""}</option>{usableBrains.map(b => <option key={b.name} value={b.name} disabled={!canBlockTools(b)}>{b.label || b.name}{b.kind === "fake" ? " (시험용)" : ""}{!canBlockTools(b) ? " (도구 차단 미확인)" : ""}</option>)}</select>{brainsRead && !usableBrains.some(canBlockTools) && <p className="text-xs text-pretty text-warn"><span aria-hidden="true">▲</span> {NEED_TOOL_BLOCK_BRAIN} <a href="#/brains" className="font-medium underline">두뇌 화면으로 가기</a></p>}{brains.error && <p className="text-xs text-muted-foreground">두뇌 목록을 읽지 못했어요. 에이전트 두뇌를 확인하거나 다시 읽어 주세요.</p>}</div>
+        <div className="space-y-2"><label htmlFor="orb-brain" className="text-sm font-medium">두뇌 고르기</label><select id="orb-brain" value={brain} onChange={e => { setBrain(e.target.value); setProposal(null); setMessage(""); }} disabled={busy} className="block w-full min-w-0 rounded-xl border bg-background p-2 text-sm"><option value="" disabled={defaultBlocked}>에이전트 두뇌 ({agent.brain}){defaultBlocked ? " (쓸 수 없는 종류)" : ""}</option>{usableBrains.map(b => <option key={b.name} value={b.name} disabled={!canChatWithoutTools(b)}>{b.label || b.name}{b.kind === "fake" ? " (시험용)" : ""}{!canChatWithoutTools(b) ? " (쓸 수 없는 종류)" : ""}</option>)}</select>{brainsRead && !usableBrains.some(canChatWithoutTools) && <p className="text-xs text-pretty text-warn"><span aria-hidden="true">▲</span> {NEED_TOOL_BLOCK_BRAIN} <a href="#/brains" className="font-medium underline">두뇌 화면으로 가기</a></p>}{brains.error && <p className="text-xs text-muted-foreground">두뇌 목록을 읽지 못했어요. 에이전트 두뇌를 확인하거나 다시 읽어 주세요.</p>}</div>
         <div className="flex flex-wrap gap-2"><Button disabled={busy || !prompt.trim() || (!brain && defaultBlocked)} onClick={() => void act("suggest")}>{busy ? "처리 중…" : proposal ? "다시 맡기기" : "두뇌에게 맡기기"}</Button><Button variant="secondary" disabled={busy || !proposal} onClick={() => void act("apply")}>적용</Button><Button variant="outline" disabled={busy} onClick={() => void act("reset")}>기본으로</Button></div>
       </>}
       <p role="status" aria-live="polite" className="break-words text-sm text-muted-foreground">{message || "미리 보기는 저장되지 않아요. 적용하면 모든 화면에서 바뀌어요."}</p>

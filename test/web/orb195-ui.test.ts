@@ -822,7 +822,7 @@ function observeLauncher(data: unknown, isOwner = true) {
 }
 
 test("ORB-195-UI 틀 제안: 조건에 맞는 첫 두뇌가 기본이고 이름에 기대지 않으며 고른 이름을 늘 보낸다", async () => {
-  const f = observeLauncher({ brains: [brain({ name: "claude-review", kind: "codex" }), brain({ name: "mine", kind: "claude-code" }), brain({ name: "two", kind: "claude-code" })] });
+  const f = observeLauncher({ brains: [brain({ name: "claude-review", kind: "hermes" }), brain({ name: "mine", kind: "claude-code" }), brain({ name: "two", kind: "claude-code" })] });
   assert.equal(f.select().props.value, "mine", "이름이 claude-review 여도 종류가 안 맞으면 고르지 않는다");
   await f.start().props.onAct();
   assert.deepEqual(f.sent, [{ brain: "mine" }]);
@@ -832,22 +832,25 @@ test("ORB-195-UI 틀 제안: 조건에 맞는 첫 두뇌가 기본이고 이름�
 });
 
 test("ORB-195-UI reject: 틀 제안에 맞는 두뇌가 없으면 고를 수 없고 무엇이 필요한지 보인다", () => {
-  for (const list of [[], [brain({ kind: "codex" })], [brain({ kind: "claude-code", unsupported: true })]]) {
+  for (const list of [[], [brain({ kind: "hermes" })], [brain({ kind: "claude-code", unsupported: true })]]) {
     const f = observeLauncher({ brains: list });
     assert.equal(f.select().props.disabled, true);
     assert.equal(f.select().props.value, "");
     assert.equal(f.start().props.disabled, true, "요청을 보낼 수 없다");
-    assert.match(text(f.render()), /Claude Code 종류의 두뇌가 필요해요/);
+    assert.match(text(f.render()), /쓸 수 있는 두뇌가 없어요 — Claude Code·Codex·API 두뇌/);
     assert.equal(nodes(f.render()).find((n) => n.type === "a")?.props.href, "#/brains");
   }
 });
 
 test("ORB-195-UI 틀 제안: 옛 종류는 목록에 없고, 조건이 안 맞는 두뇌는 이유와 함께 막힌다", () => {
-  const f = observeLauncher({ brains: [brain({ name: "old", kind: "claude-code", unsupported: true }), brain({ name: "cx", kind: "codex", label: "C" }), brain({ name: "ok", kind: "claude-code", label: "K" })] });
-  assert.deepEqual(f.options().map((o) => o.props.value), ["cx", "ok"]);
+  const f = observeLauncher({ brains: [brain({ name: "old", kind: "claude-code", unsupported: true }), brain({ name: "hx", kind: "hermes", label: "H" }), brain({ name: "ok", kind: "claude-code", label: "K" }), brain({ name: "cx", kind: "codex", label: "C" }), brain({ name: "api", kind: "orbit", label: "A" })] });
+  assert.deepEqual(f.options().map((o) => o.props.value), ["hx", "ok", "cx", "api"]);
   assert.equal(f.options()[0]!.props.disabled, true);
-  assert.match(text(f.options()[0]), /도구 차단 미확인/);
-  assert.equal(f.options()[1]!.props.disabled, false);
+  assert.match(text(f.options()[0]), /쓸 수 없는 종류/);
+  for (const o of f.options().slice(1)) {
+    assert.equal(o.props.disabled, false, `ORB-234: ${o.props.value} 는 도구 없이 대화할 수 있다`);
+    assert.doesNotMatch(text(o), /쓸 수 없는 종류/);
+  }
 });
 
 test("ORB-195-UI 틀 제안: 아직 못 읽었을 때는 없다고 단정하지 않는다", () => {
@@ -915,10 +918,10 @@ function orbLook(data: unknown, agentBrain: string) {
 test("ORB-195-UI 오브 꾸미기: 옛 종류는 고를 수 없고, 맞는 두뇌가 없으면 틀 제안과 같은 말로 안내한다", () => {
   const some = orbLook({ brains: [brain({ name: "old", kind: "claude-code", unsupported: true }), brain({ name: "ok", kind: "claude-code", label: "K" })] }, "ok");
   assert.deepEqual(some.options.map((o) => o.props.value), ["", "ok"]);
-  assert.doesNotMatch(text(some.tree), /Claude Code 종류의 두뇌가 필요해요/);
-  for (const list of [[], [brain({ name: "cx", kind: "codex" })]]) {
+  assert.doesNotMatch(text(some.tree), /쓸 수 있는 두뇌가 없어요/);
+  for (const list of [[], [brain({ name: "cx", kind: "hermes" })]]) {
     const none = orbLook({ brains: list }, "cx");
-    assert.match(text(none.tree), /Claude Code 종류의 두뇌가 필요해요/);
+    assert.match(text(none.tree), /쓸 수 있는 두뇌가 없어요 — Claude Code·Codex·API 두뇌/);
     assert.equal(nodes(none.tree).find((n) => n.type === "a")?.props.href, "#/brains");
   }
 });
@@ -935,6 +938,10 @@ test("ORB-195-UI canBlockTools·pickBrain", () => {
   assert.equal(brains.canBlockTools(brain({ kind: "fake" })), true);
   for (const kind of ["codex", "orbit", "모름"]) assert.equal(brains.canBlockTools(brain({ kind })), false, kind);
   assert.equal(brains.canBlockTools(brain({ kind: "claude-code", unsupported: true })), false);
+  // ORB-234: 도구 없이 대화(틀 제안·진단·오브 꾸미기) 판정은 canChatWithoutTools — Codex·API 두뇌도 쓸 수 있다
+  for (const kind of ["claude-code", "codex", "orbit", "fake"]) assert.equal(brains.canChatWithoutTools(brain({ kind })), true, kind);
+  for (const kind of ["hermes", "모름"]) assert.equal(brains.canChatWithoutTools(brain({ kind })), false, kind);
+  assert.equal(brains.canChatWithoutTools(brain({ kind: "codex", unsupported: true })), false);
   const list = [brain({ name: "a" }), brain({ name: "b" })];
   assert.equal(brains.pickBrain("b", list), "b");
   assert.equal(brains.pickBrain("", list), "a");

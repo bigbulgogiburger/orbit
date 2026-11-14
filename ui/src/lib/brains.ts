@@ -15,7 +15,7 @@ export type LoginView = BrainChip & { hint: string | null };
 
 export const OWNER_ONLY_REASON = "전체 owner 만 두뇌를 만들고 고치고 지울 수 있어요";
 export const NEED_BRAIN = "두뇌부터 만들어 주세요.";
-export const NEED_TOOL_BLOCK_BRAIN = "Claude Code 종류의 두뇌가 필요해요.";
+export const NEED_TOOL_BLOCK_BRAIN = "쓸 수 있는 두뇌가 없어요 — Claude Code·Codex·API 두뇌 중 하나를 연결해 주세요.";
 export const BRAIN_NAME_RE = /^[a-z][a-z0-9_-]{0,39}$/;
 export const MODEL_CUSTOM = "__custom__";
 const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -26,6 +26,8 @@ const KIND_BLURB: Record<string, string> = {
   orbit: "API 주소와 키로 모델을 바로 불러요(다른 회사·사내 모델도)",
 };
 const TOOL_BLOCK_KINDS: readonly string[] = ["claude-code", "fake"];
+/** 도구 없는 대화(관측 진단·오브 꾸미기·명령 틀 제안)에 쓸 수 있는 종류(ORB-234) — 서버 src/brains/types.ts 의 NO_TOOL_CHAT_KINDS 와 같다. */
+const CHAT_KINDS: readonly string[] = ["claude-code", "codex", "orbit", "fake"];
 const NAME_PREFIX: Record<string, string> = { "claude-code": "claude", codex: "codex", orbit: "api" };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -45,8 +47,11 @@ export const isUnsupported = (b: Brain): boolean => b.unsupported !== undefined 
 /** GET /api/brains 응답에서 고를 수 있는 두뇌. 응답이 깨졌으면 빈 목록. */
 export const pickableBrains = (raw: unknown): Brain[] => (readBrains(raw) ?? []).filter((b) => !isUnsupported(b));
 
-/** 명령 도구를 끌 수 있는 두뇌 — 서버의 틀 제안·오브 꾸미기와 같은 조건이다. 읽기 전용은 서버가 실행할 때 강제하므로 저장된 값을 보지 않는다. */
+/** 명령 도구를 끌 수 있는 두뇌 — 서버의 되묻기 대화와 같은 조건이다(틀 제안·오브 꾸미기는 ORB-234 부터 canChatWithoutTools). 읽기 전용은 서버가 실행할 때 강제하므로 저장된 값을 보지 않는다. */
 export const canBlockTools = (b: Brain): boolean => !isUnsupported(b) && TOOL_BLOCK_KINDS.includes(b.kind);
+
+/** 오브 꾸미기·명령 틀 제안에 고를 수 있는 두뇌(ORB-234) — 서버가 읽기 전용·도구 없이 돌리고 도구 흔적이면 결과를 버린다. 지원 끝난 종류만 빠진다. */
+export const canChatWithoutTools = (b: Brain): boolean => !isUnsupported(b) && CHAT_KINDS.includes(b.kind);
 
 /** 지금 고른 이름이 목록에 있으면 그대로, 아니면 첫 번째, 없으면 빈 글자(고를 수 없음). 이름을 박아 두지 않는다. */
 export const pickBrain = (current: string, list: Brain[]): string => (list.some((b) => b.name === current) ? current : (list[0]?.name ?? ""));

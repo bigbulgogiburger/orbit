@@ -59,7 +59,7 @@ else { for await(const chunk of process.stdin) {} appendFileSync(${JSON.stringif
 
 const hardened = (p: BrainProfile): BrainProfile => ({ ...p, permission: "read-only", options: { ...p.options, noTools: true, allowBash: false, diagnosis: true, allowedTools: [], toolsets: [] } });
 
-test("r1 codex: 실제 codexArgs 대역 CLI의 command_execution 대조 후 같은 두뇌의 오브 제안은 실행 전 HOLD", async () => {
+test("r1 codex(ORB-234): 실제 codexArgs 대역 CLI의 command_execution 대조 후 같은 두뇌의 오브 제안은 실행하되 도구 흔적이 있으면 결과를 버리고 HOLD", async () => {
   const w = await world();
   const fixture = commandCli();
   const p = saveBrain(w.app, { name: "r1-codex", kind: "codex", cli: fixture.cli, timeoutSec: 30 }, "test");
@@ -72,9 +72,11 @@ test("r1 codex: 실제 codexArgs 대역 CLI의 command_execution 대조 후 같�
   assert.equal(fixture.seen().length, 1);
   const response = await w.c.post(w.url, { prompt: "가짜 왕관", brain: p.name });
   assert.equal(response.status, 409, response.text);
-  assert.equal(fixture.seen().length, 1, "오브 제안은 이 CLI를 실행하지 않는다");
-  assert.match(response.text, /도구 차단/);
-  assert.equal(listRuns(w.app, { agentId: w.agent.id }).length, 0);
+  assert.equal(fixture.seen().length, 2, "ORB-234: Codex 도 오브 제안에 쓴다 — CLI 를 한 번 실행한다");
+  assert.deepEqual(fixture.seen()[1]!.slice(-codexArgs(hardened(p)).length), codexArgs(hardened(p)), "같은 잠금 인자로 부른다");
+  const runs = listRuns(w.app, { agentId: w.agent.id });
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0]!.status, "held", "명령 흔적이 있으면 정상 JSON 이어도 결과를 버린다");
   assert.equal(getAgent(w.app, w.agent.id).look, null);
 });
 

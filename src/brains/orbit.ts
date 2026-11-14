@@ -146,7 +146,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 function anthropicConv(c: OrbitConfig, prompt: string, tools: ToolSpec[]): Conv {
   const messages: unknown[] = [{ role: "user", content: prompt }];
   return {
-    body: () => ({ model: c.model, max_tokens: c.maxTokens, system: SYSTEM, messages, tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.schema })) }),
+    body: () => ({ model: c.model, max_tokens: c.maxTokens, system: SYSTEM, messages, ...(tools.length === 0 ? {} : { tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.schema })) }) }),
     parse(d) {
       if (!isObj(d) || !Array.isArray(d.content)) return null;
       const calls: Call[] = [];
@@ -185,7 +185,7 @@ function openaiConv(c: OrbitConfig, prompt: string, tools: ToolSpec[]): Conv {
   ];
   let effort = c.reasoningEffort;
   return {
-    body: () => ({ model: c.model, [c.tokenField]: c.maxTokens, ...(effort === null ? {} : { reasoning_effort: effort }), messages, tools: tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.schema } })) }),
+    body: () => ({ model: c.model, [c.tokenField]: c.maxTokens, ...(effort === null ? {} : { reasoning_effort: effort }), messages, ...(tools.length === 0 ? {} : { tools: tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.schema } })) }) }),
     // 추론 모델의 기본 reasoning_effort 로는 chat/completions 에서 도구를 못 쓴다고 거절하는 판이 있다(2026-10-15 실측 gpt-6-luna:
     // "Function tools with reasoning_effort are not supported … set reasoning_effort to 'none'", param reasoning_effort).
     // 사람이 값을 적지 않았을 때만, 공급자가 그 칸을 짚어 거절하면 "none" 으로 한 번 다시 보낸다 — 적은 값은 바꾸지 않는다.
@@ -330,7 +330,8 @@ export const orbitAdapter: BrainAdapter = {
     if ("error" in c) return end("unavailable", `orbit 두뇌 설정이 틀렸다: ${c.error}`);
     if (key === undefined || key === "") return end("unavailable", `${c.keyEnv} 환경변수가 비어 있다 — 데몬을 띄우는 셸에 키를 두세요`);
     const deadline = started + p.timeoutSec * 1000;
-    const tools = toolSpecs(c.allowCommands.length > 0);
+    // 도구 없는 대화(noTools — 진단·오브 꾸미기·틀 제안)에는 도구를 아예 보내지 않는다(ORB-234). 빈 목록은 칸째 뺀다(공급자가 빈 tools 를 거절하는 판이 있다).
+    const tools = p.options.noTools === true ? [] : toolSpecs(c.allowCommands.length > 0);
     const conv = c.api === "anthropic" ? anthropicConv(c, task.prompt, tools) : openaiConv(c, task.prompt, tools);
     const headers: Record<string, string> =
       c.api === "anthropic" ? { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" } : { "content-type": "application/json", authorization: `Bearer ${key}` };
@@ -409,6 +410,11 @@ export const orbitAdapter: BrainAdapter = {
         if (reply.text.trim() === "") return end("unparseable", "응답에 도구 호출도 최종 답도 없다");
         task.onFinalText?.(reply.text);
         return end("completed", null, { finalText: reply.text });
+      }
+      // 도구를 보내지 않은 대화(noTools)인데 공급자가 도구 호출을 돌려주면 실행하지 않고 멈춘다 — 파일을 읽어 그 결과를 다음 요청으로 내보내기 전에(ORB-234 Codex 리뷰).
+      if (p.options.noTools === true) {
+        for (const call of reply.calls) emit("tool", shownName(call.name));
+        return end("failed", "도구 없는 대화인데 모델이 도구를 불렀다 — 실행하지 않았다");
       }
       const results: { id: string; output: string; ok: boolean }[] = [];
       for (const call of reply.calls) {

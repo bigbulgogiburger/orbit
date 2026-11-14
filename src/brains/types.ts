@@ -5,6 +5,14 @@ import type { CostStatus, Usage } from "../org/runs.ts";
 
 export const BRAIN_KINDS = ["claude-code", "codex", "orbit", "fake"] as const;
 export type BrainKind = (typeof BRAIN_KINDS)[number];
+/**
+ * 도구 없는 대화(관측 진단·오브 꾸미기·명령 틀 제안)에 쓸 수 있는 종류(ORB-234). 증명 대신 "바꿀 수 없게": 그 세 기능은 읽기 전용·noTools·빈 임시 폴더로
+ * 돌리고 도구 흔적이 오면 결과를 버린다. codex 는 읽기 전용 샌드박스, orbit 은 noTools 면 도구를 보내지 않는다. 지원 끝난 종류는 거절.
+ * 화면 ui/src/lib/brains.ts 의 CHAT_KINDS 와 같아야 한다.
+ */
+export const NO_TOOL_CHAT_KINDS: readonly string[] = ["claude-code", "codex", "orbit", "fake"];
+export const noToolChat = (p: { kind: string; unsupported?: boolean }): boolean => p.unsupported !== true && NO_TOOL_CHAT_KINDS.includes(p.kind);
+export const noToolChatRefusal = (what: string): string => `이 두뇌는 더 지원하지 않는 종류라 ${what}에 쓸 수 없어요 — Claude Code·Codex·API 두뇌를 골라 주세요`;
 export type BrainAuth = { mode: "cli-login" | "vault-key" | "env"; env?: string };
 export type WindowsSandbox = "user" | "unelevated";
 export const CODEX_WEAK_ISOLATION = "격리 약함(관리자 설정 없는 codex Windows 샌드박스)";

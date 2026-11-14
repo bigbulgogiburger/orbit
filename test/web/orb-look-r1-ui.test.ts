@@ -15,7 +15,7 @@ const start = source.indexOf("function OrbLookEditor(");
 assert.ok(start > 0);
 const { code } = transformSync(`
 import { useState, useRef, useEffect } from 'react';
-import { NEED_TOOL_BLOCK_BRAIN, canBlockTools, pickableBrains, readBrains } from '@/lib/brains';
+import { NEED_TOOL_BLOCK_BRAIN, canChatWithoutTools, pickableBrains, readBrains } from '@/lib/brains';
 const useDir = () => ({ moodOf: () => 'idle' });
 const brains = [
   {name:'codex',kind:'codex',label:'Codex'},
@@ -43,22 +43,21 @@ const optionsOf = (html: string) => new Map([...html.matchAll(/<option([^>]*)>([
   /value="([^"]*)"/.exec(m[1]!)![1]!, { disabled: /\bdisabled=""/.test(m[1]!), text: m[2]! },
 ]));
 
-test("r1 UI: Codex·사용자 Codex·Hermes·Orbit 선택은 이유와 함께 비활성화, 기본 두뇌에도 같은 이유", () => {
-  for (const current of ["codex", "custom-codex", "hermes", "orbit"]) {
-    const options = optionsOf(render(current));
-    for (const name of ["", "codex", "custom-codex", "hermes", "orbit"]) {
-      assert.equal(options.get(name)!.disabled, true, `${current}: ${name}`);
-      assert.match(options.get(name)!.text, /도구 차단 미확인/);
-    }
+test("r1 UI(ORB-234): 지원하지 않는 Hermes 선택은 이유와 함께 비활성화, 기본 두뇌에도 같은 이유", () => {
+  const options = optionsOf(render("hermes"));
+  for (const name of ["", "hermes"]) {
+    assert.equal(options.get(name)!.disabled, true, name);
+    assert.match(options.get(name)!.text, /쓸 수 없는 종류/);
   }
+  assert.equal(optionsOf(render("codex")).get("hermes")!.disabled, true);
 });
 
-test("r1 UI: 도구 차단을 확인할 수 있는 Claude·시험용 두뇌와 그 기본 선택은 활성화", () => {
-  for (const current of ["claude-code", "fake"]) {
+test("r1 UI(ORB-234): Claude·Codex·사용자 Codex·API(orbit)·시험용 두뇌와 그 기본 선택은 활성화", () => {
+  for (const current of ["claude-code", "fake", "codex", "custom-codex", "orbit"]) {
     const options = optionsOf(render(current));
-    for (const name of ["", "claude-code", "fake"]) {
-      assert.equal(options.get(name)!.disabled, false);
-      assert.doesNotMatch(options.get(name)!.text, /도구 차단 미확인/);
+    for (const name of ["", "claude-code", "fake", "codex", "custom-codex", "orbit"]) {
+      assert.equal(options.get(name)!.disabled, false, `${current}: ${name}`);
+      assert.doesNotMatch(options.get(name)!.text, /쓸 수 없는 종류|도구 차단 미확인/);
     }
   }
 });

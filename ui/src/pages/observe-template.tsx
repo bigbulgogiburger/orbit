@@ -6,7 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useApi } from "@/hooks/use-api";
 import { go } from "@/hooks/use-route";
 import { enc, post } from "@/lib/api";
-import { NEED_TOOL_BLOCK_BRAIN, canBlockTools, pickBrain, pickableBrains } from "@/lib/brains";
+import { NEED_TOOL_BLOCK_BRAIN, canChatWithoutTools, pickBrain, pickableBrains } from "@/lib/brains";
 import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
 import type { Approval, Brain } from "@/lib/types";
 import type { Source } from "@/pages/observe";
@@ -189,14 +189,14 @@ function DraftLauncher({ sourceId, isOwner }: { sourceId: string; isOwner: boole
   const brains = useApi<{ brains: Brain[] }>("/api/brains");
   const [brain, setBrain] = useState("");
   const listed = pickableBrains(brains.data);
-  const usable = listed.filter(canBlockTools);
+  const usable = listed.filter(canChatWithoutTools);
   const chosen = pickBrain(brain, usable);
   return <Section title="명령 틀 만들기" description="AI 는 질문하거나 읽기 틀을 제안해요. 명령을 실행하거나 자격에 접근하지 않아요.">
     <div className="space-y-3">
       {brains.error && <ErrorState error={brains.error} onRetry={brains.reload} />}
       <NativeSelect aria-label="틀 제안 두뇌" disabled={!isOwner || brains.loading || usable.length === 0} value={chosen} onChange={(e) => setBrain(e.target.value)}>
         <NativeSelectOption value="">두뇌를 고르세요</NativeSelectOption>
-        {listed.map((b) => <NativeSelectOption key={b.name} value={b.name} disabled={!canBlockTools(b)}>{b.label} · {b.name}{!canBlockTools(b) ? " · 도구 차단 미확인" : ""}</NativeSelectOption>)}
+        {listed.map((b) => <NativeSelectOption key={b.name} value={b.name} disabled={!canChatWithoutTools(b)}>{b.label} · {b.name}{!canChatWithoutTools(b) ? " · 쓸 수 없는 종류" : ""}</NativeSelectOption>)}
       </NativeSelect>
       {brains.data !== undefined && usable.length === 0 && <p className="text-xs text-pretty text-warn"><span aria-hidden="true">▲</span> {NEED_TOOL_BLOCK_BRAIN} <a href="#/brains" className="font-medium underline">두뇌 화면으로 가기</a></p>}
       <ActionButton disabled={!isOwner || !chosen} onAct={() => post<Draft>(`/api/observe/sources/${enc(sourceId)}/template-drafts`, { brain: chosen })} after={(d) => { bumpChange(); go(`#/observe?source=${enc(sourceId)}&draft=${enc(d.id)}`); }}>새 만들기 대화</ActionButton>
