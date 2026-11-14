@@ -14,3 +14,4 @@ import "./api/observe.ts";
 import "./api/observe-templates.ts";
 import "./api/deploy.ts";
 import "./api/clarify.ts";
+import "./api/folders.ts";
