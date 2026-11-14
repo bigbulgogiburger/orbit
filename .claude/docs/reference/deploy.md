@@ -24,6 +24,8 @@ graph LR
 ```
 - 입장 검사: `REQUIRED_ADMISSIONS.deploy = ["estop", "budget"]`(GUARD:deploy-required). 예산은 `refs.deploy` manual run 을 SQL/TS 양쪽에서 예약·정산
 - 대상 변경·금고 변경은 기존 카드를 낡게 한다(`cardStale`). 적용 직전 `finalGit` 으로 commit/tree 를 다시 본다
+- 대상 확인(`verifyTarget` → `Jenkins.inspect` → `jobChecks`)은 조건 목록(`JobCheck` — 필수: 문자열 파라미터 2개, 권장: Git 이 `ORBIT_COMMIT` 사용·artifact 보관)을 낸다. 필수가 빠지면 `RESERVED_PARAMETER_UNDECLARED` 의 `detail.checks` 에 **빠진 것 전부**, 권장은 확인 실패로 만들지 않고 XML 구조(Freestyle Branch Specifier·Archive 목록)로만 본다 — Pipeline 스크립트는 해석하지 않아 `unknown`(ORB-221). 화면 문장·Jenkins 준비 안내는 `ui/src/lib/deploy-guide.ts`
+- 대상 이름은 같은 프로젝트 안에서 유일(공백·대소문자 무시, 꺼진 대상 포함 — 만들기·이름 바꾸기에서 `CONFLICT`). "끄기"는 `PATCH {archived:true|false}`(전체 owner, 진행 중·결과 모름 배포 잠금 그대로) — 꺼진 대상은 확인(`TARGET_ARCHIVED`)·카드를 받지 않고 지우지 않는다. 켜진 대상엔 `archived` 칸이 없다(옛 대상 정체 해시 보존, ORB-222)
 
 ## 모듈 경계 (구 architecture.md)
 src/deploy/는 대상·금고 ref·카드·원자적 소비·표준 Jenkins REST를 담당한다. 기능 모듈 간 import 대신 core/hooks의 deploy admission(estop/budget), deployBudgetRevision, deployTunnelProvider를 사용한다. budget은 refs.deploy manual run을 SQL/TS 양쪽에서 예약·정산한다. observe/deploy-tunnel은 SSH 원천과 자격을 공급하고 runner/owned-process가 argv 프로세스를 소유한다. core의 startup recovery 등록은 daemon 자리 잠금 뒤 일반 run 회수보다 먼저 호출하며 POST를 재생하지 않는다. 웹 등록은 web/routes.ts, 복구 등록은 daemon/index.ts, doctor는 공개 대상/ref 상태만 읽는다.

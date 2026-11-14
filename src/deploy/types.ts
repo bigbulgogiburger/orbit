@@ -5,7 +5,10 @@ export type TargetSpec = {
   transport: { kind: "https" } | { kind: "ssh-tunnel"; sourceId: string };
   parameters: Record<string, ParameterRule>; artifact: string | null;
 };
-export type Target = TargetSpec & { id: string; version: number; credentialRevision: number; configHash: string | null; enabled: boolean; transportIdentity?: string };
+/** archived: 화면에서 "끈" 대상(ORB-222) — 확인·카드 발급을 받지 않고 목록에서 접힌다. 지우지 않는다(이력 보존). 켜져 있으면 칸이 없다(옛 대상의 정체 해시가 바뀌지 않게). */
+export type Target = TargetSpec & { id: string; version: number; credentialRevision: number; configHash: string | null; enabled: boolean; transportIdentity?: string; archived?: true };
+/** 대상 확인에서 본 job 조건 하나(ORB-221). 서버는 id·상태만 보내고 문장은 화면이 정한다. required 가 아닌 것은 권장 — 확인 실패로 만들지 않는다. */
+export type JobCheck = { id: "param:ORBIT_DEPLOYMENT_ID" | "param:ORBIT_COMMIT" | "git:ORBIT_COMMIT" | "artifact"; status: "ok" | "missing" | "unknown" | "off"; required: boolean };
 export type HttpReply = { status: number; location?: string; body: string };
 export type DeploymentConnection = {
   request(method: "GET" | "POST", path: string, authorization: string, body?: string, beforeSend?: () => void): Promise<HttpReply>;

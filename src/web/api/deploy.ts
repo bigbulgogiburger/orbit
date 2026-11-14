@@ -5,7 +5,7 @@ import { audit } from "../../core/audit.ts";
 import { OrbitError, intIn, text } from "../../core/errors.ts";
 import { getPerson } from "../../org/projects.ts";
 import { canApprove } from "../../org/projects.ts";
-import { assertTunnelSource, createTarget, getTarget, targets, saveTarget, parseSpec, owner, only, deployments, deployment, fail, settingsLocked, transportIdentityChanged } from "../../deploy/store.ts";
+import { assertNameFree, assertTunnelSource, createTarget, getTarget, targets, saveTarget, parseSpec, owner, only, deployments, deployment, fail, settingsLocked, transportIdentityChanged } from "../../deploy/store.ts";
 import { setSecret, clearSecret, presence } from "../../deploy/credentials.ts";
 import { approve } from "../../deploy/card.ts";
 import { execute, requestCard, verifyTarget, reconcile, releaseUnknown } from "../../deploy/operations.ts";
@@ -31,10 +31,18 @@ route("PATCH","/api/deploy/targets/:id",c=>{
       if(settingsLocked(c.app,t.id))fail("TARGET_SETTINGS_LOCKED: 진행 중이거나 결과를 모르는 배포가 있어요. 사용자 이름·토큰만 바꿀 수 있어요."); // GUARD:deploy-r2-disable-lock
       t.enabled=false;
     }
+    else if(typeof c.body.archived==="boolean"){
+      // 끄기·다시 켜기(ORB-222) — 지우지 않는다. 끄면 확인·카드 발급을 받지 않고, 다시 켜도 대상 확인을 새로 해야 쓸 수 있다.
+      only(c.body,["version","archived"]);
+      if(settingsLocked(c.app,t.id))fail("TARGET_SETTINGS_LOCKED: 진행 중이거나 결과를 모르는 배포가 있어요. 끝나거나 결과 모름을 확인한 뒤 꺼 주세요.");
+      if(c.body.archived)t.archived=true;else delete t.archived;
+      t.enabled=false;
+    }
     else {
-      const {id:_id,version:_v,credentialRevision:_cr,configHash:_hash,enabled:_on,transportIdentity:_pin,...spec}=t;
+      const {id:_id,version:_v,credentialRevision:_cr,configHash:_hash,enabled:_on,transportIdentity:_pin,archived:_off,...spec}=t;
       const {version:_version,...input}=c.body;
       if(input.projectId!==undefined&&input.projectId!==t.projectId)throw new OrbitError("BAD_INPUT","대상의 프로젝트는 바꿀 수 없어요");
+      if(typeof input.name==="string"&&input.name.trim()!==t.name.trim())assertNameFree(c.app,t.projectId,input.name,t.id);
       Object.assign(t,parseSpec({...spec,...input}));t.configHash=null;t.enabled=false;
       if(!settingsLocked(c.app,t.id))assertTunnelSource(c.app,t); // 잠긴 대상은 saveTarget 이 설정 변경을 거절한다
       if(!settingsLocked(c.app,t.id))delete t.transportIdentity;

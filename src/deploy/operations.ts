@@ -9,7 +9,7 @@ import { approve, admission, cardStale, finalGit, gitSnapshot, intentOf, issueCa
 import { credentials } from "./credentials.ts";
 import { assertTransportIdentity, deployment, ensureDeploy, fail, getTarget, jobIdentity, owner, pinnedTransportIdentity, record, saveTarget, targetHash } from "./store.ts";
 import { Jenkins } from "./jenkins.ts";
-import type { Target, DeploymentTransport, Deployment, DeploymentConnection } from "./types.ts";
+import type { Target, DeploymentTransport, Deployment, DeploymentConnection, JobCheck } from "./types.ts";
 function safeReason(e: unknown): string {
   const s = e instanceof OrbitError ? e.message.split(":")[0]! : "TRANSPORT_OUTCOME_UNKNOWN";
   return /^[A-Z_]{3,60}$/.test(s) ? s : "DEPLOYMENT_UNKNOWN"; // GUARD:deploy-secret-output
@@ -26,17 +26,20 @@ async function client(app: App, t: Target, transport: DeploymentTransport, expec
   }};
   return { connection, identity, api: new Jenkins(connection, t, c.authorization) };
 }
-export async function verifyTarget(app: App, id: string, version: number, personId: string, transport: DeploymentTransport): Promise<Target> {
+export async function verifyTarget(app: App, id: string, version: number, personId: string, transport: DeploymentTransport): Promise<Target & { checks: JobCheck[] }> {
   owner(app, personId); const t = getTarget(app, id); if (t.version !== version) fail("SETTINGS_CHANGED");
+  if (t.archived) fail("TARGET_ARCHIVED");
   const { connection, api, identity } = await client(app, t, transport);
   try {
-    const configHash = await api.config();
-    return tx(app.db, () => {
+    const { hash: configHash, checks } = await api.inspect();
+    const saved = tx(app.db, () => {
       owner(app, personId); const cur = getTarget(app, id);
       if (cur.version !== t.version) fail("SETTINGS_CHANGED");
+      if (cur.archived) fail("TARGET_ARCHIVED");
       assertTransportIdentity(app,cur,identity);
       cur.transportIdentity=identity;cur.configHash = configHash; cur.enabled = true; cur.version++; saveTarget(app, cur); return cur;
     });
+    return { ...saved, checks };
   } finally { await connection.close(); }
 }
 export async function requestCard(app: App, id: string, input: Record<string, unknown>, personId: string, transport: DeploymentTransport) {

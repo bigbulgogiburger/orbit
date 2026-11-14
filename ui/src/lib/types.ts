@@ -213,3 +213,4 @@ export type ProjectDetail = { project: Project; agents: Agent[]; runs: Run[]; wo
 export type BrainList = { brains: Brain[]; reviewProfiles?: string[]; reviewProfilesError?: boolean };
 export type DeployTarget = import("../../../src/deploy/types.ts").Target & {settingsLocked:boolean;transportIdentityChanged:boolean;secrets:{token:boolean|null;username:boolean|null}};
 export type Deployment = import("../../../src/deploy/types.ts").Deployment;
+export type JobCheck = import("../../../src/deploy/types.ts").JobCheck;
