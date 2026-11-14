@@ -705,3 +705,66 @@ test("ORB-251 감사(J-33) 할 수 없는 일의 확인창은 실행 단추 없�
   const brains = readFileSync(new URL("../../ui/src/pages/brains.tsx", import.meta.url), "utf8");
   assert.match(brains, /blocked=\{ask\.users\.length > 0\}/);
 });
+// ── ORB-261 — 같은 순간 두 번 누르기(빠른 두 번 클릭·엔터+클릭)는 요청 한 번 ──
+test("ORB-261 ActionButton: 다시 그리기 전에 두 번 눌러도 onAct 는 한 번 — 확인창 없이·확인 단추 두 번 모두", async () => {
+  const h = harness(); h.props.confirm = ""; h.render();
+  const onClick = h.find("Button")!.props.onClick; // 같은 렌더의 같은 처리기 — 상태가 아직 안 바뀐 순간
+  h.opener.focus(); onClick({ currentTarget: h.opener }); onClick({ currentTarget: h.opener });
+  assert.equal(h.calls, 1, "같은 순간 두 번 눌러 요청이 두 번 갔다");
+  await h.finish();
+  h.click(); assert.equal(h.calls, 2, "끝난 뒤에는 다시 누를 수 있다");
+  await h.finish();
+  const c = harness(); c.click();
+  const act = c.find("AlertDialogAction")!.props.onClick;
+  act({ preventDefault() {} }); act({ preventDefault() {} });
+  assert.equal(c.calls, 1, "확인 단추를 같은 순간 두 번 눌러도 한 번");
+  await c.finish();
+});
+
+/** 진짜 spec-form.tsx 를 돌린다 — 상태 바꾸기는 다시 그리지 않는다(빠른 두 번 클릭의 그 순간). */
+function specForm(onSubmit: (v: unknown) => Promise<void>) {
+  const module = { exports: {} as Record<string, any> };
+  const slots: unknown[] = []; let slot = 0;
+  const react = {
+    useState: (init: unknown) => { const i = slot++; if (!(i in slots)) slots[i] = typeof init === "function" ? (init as () => unknown)() : init; return [slots[i], (v: unknown) => { slots[i] = typeof v === "function" ? (v as (x: unknown) => unknown)(slots[i]) : v; }]; },
+    useRef: (v: unknown) => { const i = slot++; if (!(i in slots)) slots[i] = { current: v }; return slots[i]; },
+    useId: () => "id",
+  };
+  const toasts: unknown[] = [];
+  runInNewContext(transformSync(readFileSync(new URL("../../ui/src/components/spec-form.tsx", import.meta.url), "utf8"), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
+    module, exports: module.exports, Error, Fragment: "Fragment",
+    jsx: (type: unknown, props: Record<string, any> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
+    require(name: string) {
+      if (name === "react") return react;
+      if (name === "cn") return { cn: (...xs: unknown[]) => xs.filter(Boolean).join(" ") };
+      if (name === "@/lib/store") return { toast: (...a: unknown[]) => toasts.push(a) };
+      return new Proxy({}, { get: (_, k) => String(k) });
+    },
+  });
+  const render = () => { slot = 0; return module.exports.SpecForm({ fields: [{ name: "title", label: "제목", value: "같은 일감" }], submitLabel: "만들기", onSubmit }) as { props: Record<string, any> }; };
+  return { render, toasts };
+}
+test("ORB-261 만들기 양식(SpecForm): 다시 그리기 전에 두 번 제출해도 요청은 한 번, 끝나면 다시 제출할 수 있다", async () => {
+  const sent: unknown[] = []; let finish!: () => void;
+  const f = specForm((v) => { sent.push(v); return new Promise<void>((r) => { finish = r; }); });
+  const submit = f.render().props.onSubmit; // 같은 렌더의 제출 처리기
+  const first = submit({ preventDefault() {} }); const second = submit({ preventDefault() {} });
+  assert.equal(sent.length, 1, "같은 일감이 두 번 만들어진다");
+  assert.equal(JSON.stringify(sent[0]), JSON.stringify({ title: "같은 일감" }));
+  finish(); await first; await second;
+  const again = f.render().props.onSubmit({ preventDefault() {} });
+  assert.equal(sent.length, 2, "끝난 뒤에는 다시 만들 수 있다"); finish(); await again;
+  // 실패해도 잠금은 풀린다 — 같은 양식에서 첫 제출이 실패하면 다음 제출이 실제로 간다(Codex r1).
+  let n = 0;
+  const g = specForm(async () => { n++; if (n === 1) throw new Error("서버 거절"); });
+  await g.render().props.onSubmit({ preventDefault() {} });
+  assert.equal(JSON.stringify(g.toasts), JSON.stringify([["서버 거절", "bad"]]));
+  await g.render().props.onSubmit({ preventDefault() {} });
+  assert.equal(n, 2, "실패한 뒤 양식이 잠긴 채로 남았다");
+});
+test("ORB-261 두뇌 만들기 양식도 그 자리에서 잠근다", () => {
+  const src = readFileSync(new URL("../../ui/src/components/brain-dialog.tsx", import.meta.url), "utf8");
+  assert.match(src, /if \(busy \|\| pending\.current \|\| !owner\) return;/);
+  assert.match(src, /pending\.current = true;\s*setBusy\(true\);/);
+  assert.match(src, /\} finally \{\s*pending\.current = false;\s*setBusy\(false\);/);
+});

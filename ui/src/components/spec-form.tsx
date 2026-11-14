@@ -1,6 +1,6 @@
 // 간단한 폼 — fields 표로 그리고, 보낼 값은 옛 화면과 같은 규칙으로 만든다:
 // 글자는 앞뒤 공백을 지우고 비면 보내지 않는다 · 숫자 칸은 Number · 체크는 true/false.
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -49,10 +49,13 @@ export function SpecForm({
   const init = () => Object.fromEntries(fields.map((f) => [f.name, f.value ?? (f.type === "checkbox" ? false : "")])) as Record<string, string | boolean>;
   const [vals, setVals] = useState<Record<string, string | boolean>>(init);
   const [busy, setBusy] = useState(false);
+  // 같은 순간 두 번 제출(빠른 두 번 클릭·엔터+클릭)을 그 자리에서 막는다 — busy 는 다시 그린 뒤에야 단추를 끈다(ORB-261).
+  const pending = useRef(false);
   const set = (k: string, v: string | boolean) => setVals((s) => ({ ...s, [k]: v }));
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (pending.current) return;
     const out: FormValues = {};
     for (const f of fields) {
       let v = vals[f.name];
@@ -65,6 +68,7 @@ export function SpecForm({
         out[f.name] = t === "" ? undefined : t;
       }
     }
+    pending.current = true;
     setBusy(true);
     try {
       await onSubmit(out);
@@ -72,6 +76,7 @@ export function SpecForm({
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), "bad");
     } finally {
+      pending.current = false;
       setBusy(false);
     }
   };

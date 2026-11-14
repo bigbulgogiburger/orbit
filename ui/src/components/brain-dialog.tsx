@@ -1,6 +1,6 @@
 // 두뇌 만들기·고치기(ORB-195) — 칸 채우는 양식이 아니라 고르는 순서대로: 종류 → 로그인 방식 → 모델 → 이름·하는 일 → (API 직접이면) 형식·주소 → 고급.
 // API 키 값은 keyDraft 에만 잠깐 있다. 보내기 직전에 지역 상수로 옮기고 바로 비우며, 알림·로그·다른 state·URL 로 보내지 않는다. 대화상자를 닫으면 이 컴포넌트째 사라진다.
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Loader2, Trash2 } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -87,6 +87,8 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner }: { catalo
   const [label, setLabel] = useState(() => (stored ? brainDescription(stored) : ""));
   const [timeout, setTimeoutText] = useState(String(stored?.timeoutSec ?? ""));
   const [busy, setBusy] = useState(false);
+  // 같은 순간 두 번 저장을 그 자리에서 막는다(ORB-261) — busy 는 다시 그린 뒤에야 단추를 끈다.
+  const pending = useRef(false);
   const [problem, setProblem] = useState<string | null>(null);
 
   const kind = catalog.kinds.find((k) => k.kind === kindName);
@@ -122,7 +124,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner }: { catalo
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
-    if (busy || !owner) return;
+    if (busy || pending.current || !owner) return;
     const found = brainFormProblem({ isEdit, name, taken, mode, storedMode, vaultOk: vault.ok, keyFilled: keyDraft !== "", env: envName, keyEnv, timeout, baseUrl });
     if (found !== null || mode === null) {
       setProblem(found);
@@ -131,6 +133,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner }: { catalo
     const secret = mode === "vault-key" ? keyDraft : "";
     setKeyDraft("");
     setProblem(null);
+    pending.current = true;
     setBusy(true);
     try {
       try {
@@ -154,6 +157,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner }: { catalo
       bumpChange();
       closeCreate();
     } finally {
+      pending.current = false;
       setBusy(false);
     }
   };

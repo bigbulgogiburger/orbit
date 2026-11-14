@@ -397,6 +397,8 @@ export function ActionButton<T, F = undefined>({
   const [asking, setAsking] = useState(false);
   const [frozen, setFrozen] = useState<{ v: F } | null>(null);
   const returnFocus = useRef<ReturnType<typeof actionFocusReturn> | null>(null);
+  // 같은 순간 두 번 누르기를 그 자리에서 막는다 — busy 는 다시 그린 뒤에야 단추를 끈다(ORB-261).
+  const running = useRef(false);
   useLayoutEffect(() => () => {
     const restore = returnFocus.current;
     returnFocus.current = null;
@@ -405,6 +407,8 @@ export function ActionButton<T, F = undefined>({
   const take = (): F => (freeze ? freeze() : (undefined as F));
   const stale = frozen !== null && changed !== undefined && changed(frozen.v);
   const run = async (v: F) => {
+    if (running.current) return;
+    running.current = true;
     const restore = returnFocus.current;
     setBusy(true);
     try {
@@ -418,6 +422,7 @@ export function ActionButton<T, F = undefined>({
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), "bad");
     } finally {
+      running.current = false;
       setBusy(false);
       // after 의 화면 갱신이 반영된 다음 프레임에 복원한다(숫자 지연 없음).
       if (restore) requestAnimationFrame(() => restore());
@@ -435,7 +440,7 @@ export function ActionButton<T, F = undefined>({
         className={cn("aria-disabled:pointer-events-none aria-disabled:opacity-50", className)}
         aria-busy={busy || undefined}
         onClick={(e) => {
-          if (busy || off) return;
+          if (busy || running.current || off) return;
           returnFocus.current = actionFocusReturn(e.currentTarget, ++actionSequence, inputSeq);
           if (!confirm) return void run(take());
           setFrozen({ v: take() });
