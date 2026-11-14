@@ -96,7 +96,7 @@ export function FolderPicker({ value, onPick }: { value: string; onPick: (path: 
                 onClick={() => void load(e.path)}
               >
                 {e.repo ? <FolderGit2 className="size-4 shrink-0 text-ok" aria-hidden="true" /> : <Folder className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
-                <span className="min-w-0 truncate">{e.name}</span>
+                <span className="min-w-0 truncate" title={e.name}>{e.name}</span>
                 {e.repo && <span className="sr-only">(git 저장소)</span>}
               </button>
               {e.repo && (
