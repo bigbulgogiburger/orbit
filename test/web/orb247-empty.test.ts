@@ -77,9 +77,9 @@ test("ORB-247 빈 상태 안의 단추: 창구·실행 장소·하트비트·SI/
   assert.equal(/오른쪽에서 고객사를/.test(ui("pages/sism.tsx")), false, "좁은 폭에선 양식이 아래인데 '오른쪽'이라 한다");
   const p = ui("pages/projects.tsx");
   assert.match(p, /title="저장소가 없어요"[\s\S]{0,300}openCreate\("repo", \{ projectId: p\.id \}\)/);
-  assert.match(p, /<AgentEmpty projectId=\{p\.id\} \/>/);
+  assert.match(p, /<AgentEmpty projectId=\{p\.id\} why=\{manageWhy\} \/>/);
   assert.match(ui("pages/memory.tsx"), /action=\{<NeedButtons actions=\{NEED_PROJECT\.actions\} size="default" \/>\}/);
-  assert.match(ui("pages/home.tsx"), /<AgentEmpty \/>/);
+  assert.match(ui("pages/home.tsx"), /<AgentEmpty why=\{permit\.whyCreate\("agent"\)\} \/>/);
   assert.match(ui("pages/home.tsx"), /\? quietLead\(dir\.agents\.length\)/);
   assert.match(ui("pages/org.tsx"), /<AgentEmpty compact=\{false\}/);
   const common = ui("components/common.tsx");

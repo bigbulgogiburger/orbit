@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Pause, Play, Plus, Unlock, UserX } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { ActionButton, AgentChip, AgentEmpty, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Prose, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { ActionButton, AgentChip, AgentEmpty, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Prose, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { CONFLICT_TEXT, instructionsErrorText, isConflict, remainingChars, syncInstructions } from "@/lib/clarify";
@@ -90,7 +90,8 @@ export function OrgPage({ presetProject }: { presetProject: string }) {
       />
       {roots.length === 0 ? (
         <div className="surface">
-          <AgentEmpty compact={false} why={agentWhy} hint="담당 에이전트를 만들면 프로젝트 주위를 돌며 대신 지켜봐요." />
+          {/* 만들 수 없는 이유는 머리(PageHeader)에 이미 있다 — 빈 상태에는 단추만 숨긴다(빈 이유 "" 는 그리지 않음) */}
+          <AgentEmpty compact={false} why={agentWhy === null ? null : ""} hint="담당 에이전트를 만들면 프로젝트 주위를 돌며 대신 지켜봐요." />
         </div>
       ) : (
         <div className="max-w-3xl">
