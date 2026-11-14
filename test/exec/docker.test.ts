@@ -310,5 +310,5 @@ test("검진: bridge 장소는 '두뇌가 네트워크에 나감' 경고, 데몬
   bin.set({ ssh: { fail: true } });
   const down = await doctorLocation(app, "far", "test");
   assert.equal(down.ok, false, "원격에 닿지 못하는데 사용 가능으로 보였다");
-  assert.match(down.reason ?? "", /닿지 못했다/);
+  assert.match(down.reason ?? "", /닿지 못했어요/);
 });

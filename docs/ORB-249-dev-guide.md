@@ -19,3 +19,11 @@ UAT43(맥, work 레인): 터미널 `docker` 는 되는데(context `desktop-linux
 
 - context 비운 장소 `box` 검진: ✕ 사용 불가 + 한국어 요약 + 자세히 원문(`failed to connect to the docker API at unix:///var/run/docker.sock; … no such file or directory`, 잘림 없음) + "이 PC 의 docker 는 desktop-linux 를 써요" + 「이 엔진으로 바꾸기」 → 확인창 → 바꾼 뒤 다시 검진 **✓ 사용 가능**, 목록 `context desktop-linux`. 360 어둡게도 넘침 0.
 - 스크린샷: `/private/tmp/claude-501/-Users-pyeondohun-development-orbit/781e098d-c558-4e82-873f-ccc0c8baa87e/scratchpad/ui249/shots/*.png`. 사용자 docker context(`desktop-linux`)는 건드리지 않았다(Orbit 장소 설정만).
+
+## 넓힌 범위 — UAT43 감사 J-32(이슈 댓글, 같은 가지 두 번째 커밋)
+
+- **ssh 장소 검진도 해요체 + 다음 길**: 원격에 닿지 못하면(종료 코드 255) `sshProblem`(`src/exec/doctor.ts`)이 ssh 원문을 보고 한 줄로 — 호스트 이름 못 찾음 → "호스트 이름(또는 ~/.ssh/config 별칭)이 맞는지", 지문 확인 실패 → "터미널에서 한 번 ssh 로 접속해 지문 등록", Permission denied → "ssh 키가 원격 계정에 등록돼 있는지", 거절·시간 초과·경로 없음 → "서버가 켜져 있는지, 포트·방화벽", 모름 → "'자세히'에서 ssh 가 남긴 말". 원격 저장소 없음·시간 초과도 해요체 + 할 일. **ssh 원문은 `detail`**(화면의 접힌 '자세히(도구가 낸 원문)', 가린 뒤)로만 간다. ssh 장소 경고 '…이 PC 에서 돈다'도 해요체.
+- **표지 글 나누기**: 도구 검진 카드는 "ssh 프로그램 · ✓ 이 PC 에 있음"(프로그램이 있는지만), 장소 줄은 "✓ 원격 연결 됨 / ✕ 원격 검진 실패"(docker 는 "엔진 연결 됨 / 엔진 검진 실패" — 닿았는데 원격 저장소만 없을 때 '닿지 못함'이라 하지 않게, 이유는 아래 줄이 말한다, Codex r2 MINOR 확정·수정) — 같은 화면의 'ssh ✓ 사용 가능'과 원격 실패가 엇갈려 보이던 것.
+- 실행 경로(run 중 ssh 실패, `src/exec/ssh.ts`)의 이유 글은 기록·판정에 쓰여 이번에 바꾸지 않았다.
+- 시험 `test/exec/orb249-ssh-doctor.test.ts`(3건) — ssh 원문 8가지의 요약이 해요체·다음 길·영어 없음 · 가짜 ssh 로 닿지 못함/저장소 없음 → reason 한국어, 원문은 detail · 화면 표지 글. 기존 `docker.test.ts` 의 문구 단언 `/닿지 못했다/` → `/닿지 못했어요/`(같은 세기).
+- 실제 화면(임시 홈, 진짜 ssh 로 `build.example.invalid` 검진, 1280/360 밝게·어둡게): "✕ 원격 검진 실패 · 원격 호스트 이름을 찾지 못했어요 — …확인해 주세요", 원문 'Could not resolve hostname…'은 '자세히' 안에만, 도구 표 "ssh 프로그램 ✓ 이 PC 에 있음", 넘침 0. 스크린샷 `/private/tmp/claude-501/-Users-pyeondohun-development-orbit/781e098d-c558-4e82-873f-ccc0c8baa87e/scratchpad/ui249/shots-ssh/*.png`(8장).

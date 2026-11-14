@@ -1,0 +1,81 @@
+// ORB-249 감사(J-32) — ssh 실행 장소 검진이 '원격에 닿지 못했다 — ssh: Could not resolve hostname …'(반말+영어 원문)만 보이던 것:
+// 요약은 해요체 한국어 + 무엇을 확인할지(다음 길), ssh 원문은 detail(화면의 접힌 '자세히')로. 도구 표 'ssh ✓ 사용 가능'과 원격 실패가 헷갈리지 않게 표지 글을 나눈다.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import test, { after } from "node:test";
+import { openDb } from "../../src/core/db.ts";
+import { bootstrap } from "../../src/daemon/daemon.ts";
+import { createLocation, doctorLocation } from "../../src/exec/index.ts";
+import { sshProblem } from "../../src/exec/doctor.ts";
+import { makeApp } from "../helpers/app.ts";
+import { git } from "../../src/runner/git.ts";
+import { cleanupAll, initRepo, tmp } from "../runner/helpers.ts";
+import { fakeBin } from "./helpers.ts";
+
+const dbs: ReturnType<typeof openDb>[] = [];
+after(() => { for (const d of dbs) d.close(); });
+after(cleanupAll);
+
+const ENGLISH = /[A-Za-z]{4,}/;
+const plain = (s: string): string => s.replace(/~\/\.ssh\/config|ssh/g, "");
+
+test("ORB-249 sshProblem: ssh 원문마다 해요체 한 줄 + 다음 길 — 영어 원문은 요약에 없다", () => {
+  const cases: [string, RegExp][] = [
+    ["ssh: Could not resolve hostname build.example.invalid: nodename nor servname provided, or not known", /호스트 이름을 찾지 못했어요 — .*호스트 이름.*확인해 주세요/],
+    ["ssh: Could not resolve hostname x: Name or service not known", /호스트 이름을 찾지 못했어요/],
+    ["dev@build: Permission denied (publickey).", /접속을 거절했어요 — .*키가 원격 계정에 등록돼 있는지/],
+    ["ssh: connect to host b port 22: Connection refused", /ssh 포트에 닿지 못했어요 — .*포트·방화벽/],
+    ["ssh: connect to host b port 22: Operation timed out", /ssh 포트에 닿지 못했어요/],
+    ["Host key verification failed.", /지문을 확인하지 못했어요 — .*터미널에서 한 번 ssh 로 접속/],
+    ["kex_exchange_identification: read: Connection reset by peer", /원격에 닿지 못했어요 — '자세히'에서/],
+    ["", /원격에 닿지 못했어요/],
+  ];
+  for (const [stderr, want] of cases) {
+    const s = sshProblem(stderr);
+    assert.match(s, want, stderr);
+    assert.match(s, /요 — /, `해요체 + 다음 길이 아니다: ${s}`);
+    assert.doesNotMatch(s, /했다|못했다|없다/, `반말: ${s}`);
+    assert.doesNotMatch(plain(s), ENGLISH, `요약에 영어 원문: ${s}`);
+  }
+});
+
+test("ORB-249 doctorLocation(ssh): 닿지 못함·원격 저장소 없음 — reason 은 한국어 다음 길, ssh 원문은 detail 에만", async () => {
+  const bin = fakeBin(["ssh"]);
+  const db = openDb(":memory:");
+  dbs.push(db);
+  const app = makeApp({ home: tmp("orbit-orb249-ssh-home-"), db, env: bin.env({ ...process.env }) });
+  bootstrap(app);
+  const remoteTop = tmp("orbit-orb249-remote-");
+  const { dir } = initRepo({ "a.txt": "a\n" });
+  git(remoteTop, ["clone", "-q", dir, join(remoteTop, "repo")]);
+  bin.set({ ssh: { map: [["/srv/r", remoteTop]] } });
+  createLocation(app, { kind: "ssh", name: "far", config: { host: "build.example.invalid", remoteRoot: "/srv/r/repo" } }, "test");
+  createLocation(app, { kind: "ssh", name: "nowhere", config: { host: "build.example.invalid", remoteRoot: "/srv/r/missing" } }, "test");
+  const ok = await doctorLocation(app, "far", "test");
+  assert.equal(ok.ok, true, ok.reason ?? "");
+  assert.equal(ok.detail ?? null, null);
+  assert.ok(ok.warnings.includes("격리 아님 — 두뇌만 원격에서 돌고 검사는 이 PC 에서 돌아요"), JSON.stringify(ok.warnings));
+
+  const missing = await doctorLocation(app, "nowhere", "test");
+  assert.equal(missing.ok, false);
+  assert.match(missing.reason ?? "", /원격 저장소\(\/srv\/r\/missing\)를 찾지 못했어요 — .*원격 경로가 맞는지/);
+  assert.ok((missing.detail ?? "").length > 0, "원격 저장소가 없는데 원문(자세히)이 없다");
+
+  bin.set({ ssh: { fail: true } });
+  const down = await doctorLocation(app, "far", "test");
+  assert.equal(down.ok, false);
+  assert.match(down.reason ?? "", /ssh 포트에 닿지 못했어요 — /);
+  assert.doesNotMatch(down.reason ?? "", /Connection refused/, "요약에 ssh 원문이 그대로 있다");
+  assert.match(down.detail ?? "", /Connection refused/, "ssh 원문이 '자세히'에 없다");
+});
+
+test("ORB-249 화면: 도구 표는 'ssh 프로그램 · 이 PC 에 있음', 장소 표지는 '원격 연결 됨/원격 검진 실패' — 둘 다 '사용 가능'이 아니다", () => {
+  const src = readFileSync(new URL("../../ui/src/pages/exec.tsx", import.meta.url), "utf8");
+  assert.match(src, /<b className="text-sm">\{tool\} 프로그램<\/b>/);
+  assert.match(src, /<StateBadge k=\{d\.ok \? "pass" : "fail"\} text=\{d\.ok \? "이 PC 에 있음" : "쓸 수 없음"\} \/>/);
+  assert.match(src, /\{doc && <StateBadge k=\{doc\.ok \? "pass" : "fail"\} text=\{locationVerdict\(l\.kind, doc\.ok\)\} \/>\}/);
+  assert.match(src, /kind === "ssh" \? \(ok \? "원격 연결 됨" : "원격 검진 실패"\)/, "닿았는데 저장소만 없을 때도 '닿지 못함'이라 한다");
+  assert.doesNotMatch(src, /"원격에 닿지 못함"|"엔진에 닿지 못함"/);
+  assert.match(src, /\{doc && !doc\.ok && <DoctorDetail text=\{doc\.detail\} \/>\}/, "장소 검진 원문(자세히)이 화면에 없다");
+});

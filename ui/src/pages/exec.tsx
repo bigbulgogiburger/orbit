@@ -115,12 +115,18 @@ function SuggestContext({ l, context, onDone }: { l: Location; context: string; 
   );
 }
 
+/** 장소 검진 결과 표지 글 — 무엇에 닿았는지(원격·엔진)를 말한다. 도구 표의 '이 PC 에 있음'과 헷갈리지 않게. */
+const locationVerdict = (kind: Kind, ok: boolean): string =>
+  // 실패는 '검진 실패'까지만 — 닿았는데 원격 저장소가 없는 것처럼 왜 실패했는지는 아래 이유 줄이 말한다(Codex 249 r2)
+  kind === "ssh" ? (ok ? "원격 연결 됨" : "원격 검진 실패") : kind === "docker" ? (ok ? "엔진 연결 됨" : "엔진 검진 실패") : ok ? "쓸 수 있음" : "쓸 수 없음";
+
 function ToolCard({ tool, d }: { tool: "docker" | "ssh"; d: ToolDoctor | null }) {
   return (
     <li className="flex flex-col gap-1.5 rounded-2xl bg-muted/50 px-3.5 py-3">
       <div className="flex flex-wrap items-center gap-2">
-        <b className="text-sm">{tool}</b>
-        {d === null ? <Tone tone="muted">— 아직 검진 안 함</Tone> : <StateBadge k={d.ok ? "pass" : "fail"} />}
+        <b className="text-sm">{tool} 프로그램</b>
+        {/* 프로그램이 이 PC 에 있는지만 — 원격·엔진에 닿는지는 아래 장소 검진(ORB-249 감사 J-32: 'ssh ✓ 사용 가능'과 원격 실패가 함께 보여 헷갈렸다) */}
+        {d === null ? <Tone tone="muted">— 아직 검진 안 함</Tone> : <StateBadge k={d.ok ? "pass" : "fail"} text={d.ok ? "이 PC 에 있음" : "쓸 수 없음"} />}
         {d && <When iso={d.at} className="ml-auto text-xs" />}
       </div>
       {d?.version && <p className="truncate font-mono text-xs text-muted-foreground" title={d.version}>{d.version}</p>}
@@ -157,7 +163,7 @@ function LocationRow({ l, owner, onChange }: { l: Location; owner: boolean; onCh
               !l.builtin && <span className="text-muted-foreground">아직 고른 프로젝트 없음</span>
             )}
             {!l.builtin && <IdChip id={l.id} max="7rem" />}
-            {doc && <StateBadge k={doc.ok ? "pass" : "fail"} />}
+            {doc && <StateBadge k={doc.ok ? "pass" : "fail"} text={locationVerdict(l.kind, doc.ok)} />}
             {doc && !doc.ok && doc.reason && <span className="break-words text-bad">{doc.reason}</span>}
           </div>
           {doc && !doc.ok && <DoctorDetail text={doc.detail} />}
