@@ -144,6 +144,23 @@ export function createLocation(app: App, input: unknown, actor: string): ExecLoc
   });
 }
 
+/**
+ * docker 장소의 엔진(context)만 바꾼다(ORB-249) — 이미지·네트워크는 그대로. 이름 규칙은 만들 때와 같다(parseDockerConfig).
+ * 이 PC 엔진인지는 부르는 쪽(switchDockerContext)이 바꾸기 직전에 본다 — 실행 때도 같은 확인으로 원격이면 HOLD.
+ */
+export function setDockerContext(app: App, key: string, context: string, actor: string): ExecLocation {
+  ensureExec(app);
+  return tx(app.db, () => {
+    const loc = getLocation(app, key);
+    if (loc.kind !== "docker") throw new OrbitError("BAD_INPUT", "docker 장소만 엔진(context)을 바꿀 수 있어요");
+    const config = parseDockerConfig({ ...loc.config, context });
+    run(app.db, "UPDATE exec_locations SET config = ? WHERE id = ? AND kind = 'docker'", JSON.stringify(config), loc.id);
+    audit(app, actor, "exec.context", loc.id, { from: loc.config.context, to: config.context });
+    app.bus.emit("exec", { id: loc.id });
+    return getLocation(app, loc.id);
+  });
+}
+
 /** 지운다. local 은 못 지우고, 프로젝트가 쓰는 장소도 못 지운다(그 사이 프로젝트의 장소가 다른 것으로 바뀌지 않게). */
 export function deleteLocation(app: App, key: string, actor: string): void {
   ensureExec(app);

@@ -1,7 +1,7 @@
 // 실행 장소 API(ORB-33) — 목록·만들기·지우기·검진은 이 PC 전체 설정이라 전체 owner 만, 프로젝트에 장소 고르기는 그 프로젝트의 관리자(canManageProject)만.
 // 장소를 고르는 것은 무인 실행을 여는 일(docker = 격리)이라 "viewer 아님" 만으로 통과시키지 않는다.
 import { OrbitError } from "../../core/errors.ts";
-import { type ExecLocation, createLocation, deleteLocation, doctorLocation, getLocation, isolatedLocationOf, lastDoctor, listLocations, projectsUsing, setProjectLocation } from "../../exec/index.ts";
+import { type ExecLocation, createLocation, deleteLocation, doctorLocation, getLocation, isolatedLocationOf, lastDoctor, listLocations, projectsUsing, setProjectLocation, switchDockerContext } from "../../exec/index.ts";
 import { type Person, canManageProject, listProjects } from "../../org/projects.ts";
 import { route } from "../router.ts";
 
@@ -36,6 +36,12 @@ route("POST", "/api/exec-locations/:id/doctor", async ({ app, params, actor, per
   mustOwner(person, "실행 장소 검진");
   getLocation(app, params.id as string);
   return doctorLocation(app, params.id as string, actor);
+});
+
+// 검진이 제안한 이 PC 엔진 context 로 바꾸기(ORB-249) — 이 PC 전체 설정이라 owner 만. 서버가 바꾸기 직전 엔진이 이 PC 인지 다시 본다(원격이면 HOLD).
+route("POST", "/api/exec-locations/:id/context", async ({ app, params, body, actor, person }) => {
+  mustOwner(person, "실행 장소 엔진 바꾸기");
+  return view(app, await switchDockerContext(app, params.id as string, body.context, actor));
 });
 
 route("POST", "/api/projects/:id/exec-location", ({ app, params, body, actor, person }) => {

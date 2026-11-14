@@ -24,10 +24,10 @@ type Location = {
   builtin: boolean;
   usedBy: { id: string; name: string }[];
 };
-type ToolDoctor = { tool: "docker" | "ssh"; ok: boolean; version: string | null; reason: string | null; at: string };
+type ToolDoctor = { tool: "docker" | "ssh"; ok: boolean; version: string | null; reason: string | null; at: string; detail?: string | null };
 type ProjectRow = { id: string; name: string; execLocation: string; kind: Kind | null; isolated: boolean; known: boolean };
 type Overview = { locations: Location[]; doctor: { docker: ToolDoctor | null; ssh: ToolDoctor | null }; projects: ProjectRow[] };
-type LocationDoctor = { location: string; kind: Kind; ok: boolean; reason: string | null; warnings?: string[] };
+type LocationDoctor = { location: string; kind: Kind; ok: boolean; reason: string | null; warnings?: string[]; suggestContext?: string | null; detail?: string | null };
 
 const KIND_TEXT: Record<Kind, string> = { local: "이 PC", docker: "컨테이너(docker)", ssh: "원격(ssh)" };
 const KIND_ICON: Record<Kind, typeof Laptop> = { local: Laptop, docker: Container, ssh: Server };
@@ -73,6 +73,48 @@ function Isolation({ kind, isolated }: { kind: Kind | null; isolated: boolean })
   );
 }
 
+/** 검진 실패 원문(docker·ssh 가 낸 글) — 요약은 위에 한국어로, 원문은 접어서 끝까지(ORB-249). */
+function DoctorDetail({ text }: { text: string | null | undefined }) {
+  if (!text) return null;
+  return (
+    <details className="text-xs text-muted-foreground">
+      <summary className="cursor-pointer">자세히(도구가 낸 원문)</summary>
+      <pre className="mt-1 font-mono whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</pre>
+    </details>
+  );
+}
+
+/**
+ * context 를 비운 docker 장소가 기본 엔진에 못 닿았을 때 — 검진이 찾은 이 PC 엔진 context 로 바꾸기(ORB-249, 맥 Docker Desktop = desktop-linux).
+ * 검진 단추가 전체 owner 에게만 있어 이 칸도 owner 에게만 보인다. 서버가 바꾸기 직전에 이 PC 엔진인지 다시 본다(원격이면 거절). 바꾼 뒤 바로 다시 검진한다.
+ */
+function SuggestContext({ l, context, onDone }: { l: Location; context: string; onDone: (d: LocationDoctor) => void }) {
+  return (
+    <div className="mt-2">
+      <Notice tone="info">
+        이 PC 의 docker 는 <b className="font-mono">{context}</b> 를 써요. 이 장소는 엔진(context)이 비어 있어 기본 엔진(default)을 찾다가 못 닿았어요.
+        <span className="mt-2 flex flex-wrap gap-2">
+          <ActionButton
+            size="sm"
+            className="rounded-full"
+            confirmTitle="이 엔진으로 바꿀까요?"
+            confirm={`실행 장소 ${l.name} 의 docker 엔진을 '${context}' 로 바꿔요. 이미지·네트워크 설정은 그대로예요. 이 PC 의 엔진인지 바꾸기 직전에 다시 확인해요.`}
+            confirmLabel="바꾸기"
+            ok="엔진을 바꿨어요 — 다시 검진했어요"
+            onAct={async () => {
+              await post(`/api/exec-locations/${enc(l.id)}/context`, { context });
+              return post<LocationDoctor>(`/api/exec-locations/${enc(l.id)}/doctor`, {});
+            }}
+            after={(d) => { onDone(d); bumpChange(); }}
+          >
+            이 엔진으로 바꾸기
+          </ActionButton>
+        </span>
+      </Notice>
+    </div>
+  );
+}
+
 function ToolCard({ tool, d }: { tool: "docker" | "ssh"; d: ToolDoctor | null }) {
   return (
     <li className="flex flex-col gap-1.5 rounded-2xl bg-muted/50 px-3.5 py-3">
@@ -83,6 +125,7 @@ function ToolCard({ tool, d }: { tool: "docker" | "ssh"; d: ToolDoctor | null })
       </div>
       {d?.version && <p className="truncate font-mono text-xs text-muted-foreground" title={d.version}>{d.version}</p>}
       {d && !d.ok && d.reason && <p className="text-xs break-words text-bad">{d.reason}</p>}
+      {d && !d.ok && <DoctorDetail text={d.detail} />}
     </li>
   );
 }
@@ -117,6 +160,8 @@ function LocationRow({ l, owner, onChange }: { l: Location; owner: boolean; onCh
             {doc && <StateBadge k={doc.ok ? "pass" : "fail"} />}
             {doc && !doc.ok && doc.reason && <span className="break-words text-bad">{doc.reason}</span>}
           </div>
+          {doc && !doc.ok && <DoctorDetail text={doc.detail} />}
+          {doc && !doc.ok && doc.suggestContext && <SuggestContext l={l} context={doc.suggestContext} onDone={setDoc} />}
           {doc && (doc.warnings ?? []).length > 0 && (
             <ul className="mt-1 space-y-0.5 text-xs text-warn">
               {(doc.warnings ?? []).map((w) => (

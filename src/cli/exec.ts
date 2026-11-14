@@ -81,7 +81,7 @@ async function execMain(sub: string | undefined, rest: readonly string[], io: Io
         const keys = p.pos[0] === undefined ? listLocations(app).filter((l) => l.kind !== "local").map((l) => l.name) : [p.pos[0]];
         const out = [];
         for (const k of keys) out.push(await doctorLocation(app, k, actorOf()));
-        show({ results: out }, out.length === 0 ? "검진할 장소가 없다(local 은 늘 이 PC)" : out.map((d) => `${d.location} [${d.kind}] ${d.ok ? `사용 가능${d.tool?.version ? ` (${d.tool.version})` : ""}` : `사용 불가 — ${d.reason ?? ""}`}${d.warnings.map((w) => `\n  주의: ${w}`).join("")}`).join("\n"));
+        show({ results: out }, out.length === 0 ? "검진할 장소가 없다(local 은 늘 이 PC)" : out.map((d) => `${d.location} [${d.kind}] ${d.ok ? `사용 가능${d.tool?.version ? ` (${d.tool.version})` : ""}` : `사용 불가 — ${d.reason ?? ""}`}${d.warnings.map((w) => `\n  주의: ${w}`).join("")}${d.suggestContext === null ? "" : `\n  이 PC 의 docker 는 '${d.suggestContext}' 를 써요 — 웹 실행 장소 화면에서 「이 엔진으로 바꾸기」(전체 owner)`}${d.detail === null ? "" : `\n  자세히: ${d.detail}`}`).join("\n"));
         return out.every((d) => d.ok) ? EXIT.ok : EXIT.notPass;
       }
       case "use": {
