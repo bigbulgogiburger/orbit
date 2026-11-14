@@ -1,11 +1,12 @@
 // 저장소 변경 화면 — 결정 카드(계약 v0)를 결정 렌즈 순서로: 다음 행동 → 왜 지금 → 추천 → 확인된 범위 → 빈틈 → 효력.
 // 답은 "접수"일 뿐이고 "적용"해야 효력이 생긴다. 화면을 그린 뒤 변경이 바뀌면 서버가 본 화면 해시로 거절한다.
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Bot, ChevronDown, CircleCheck, FlaskConical, GitCommitHorizontal, Lightbulb, ScanEye, ShieldAlert, Sparkles } from "lucide-react";
+import { ArrowRight, Bot, ChevronDown, CircleCheck, FlaskConical, GitCommitHorizontal, ScanEye, ShieldAlert, Sparkles } from "lucide-react";
 import { cn } from "cn";
 import { ActionButton, EmptyState, ErrorState, IdChip, Labeled, LongText, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why, toastTone } from "@/components/common";
 import { Mascot } from "@/components/mascot";
 import { NoPolicyHelp } from "@/components/check-help";
+import { ApplyRow, CardRecommend, answerOptions } from "@/components/card-answers";
 import { MergeGatePanel } from "@/components/merge-gate";
 import { type Provenance, ProvenancePanel, externalConfirmText, externalOf } from "@/components/provenance";
 import { useApi } from "@/hooks/use-api";
@@ -210,7 +211,6 @@ export function RepoPage({ id, root, range, rangeProblem = null }: { id: string;
   const stText = cardStatusText(st);
   const canAnswer = st.kind === "open" && noDecision === null;
   const prior = st.kind === "none" ? priorAnswerNote(c.others) : null;
-  const recKey = v.recommend.answer === "approve" ? "PASS" : v.recommend.answer === "reject" ? "FAILED" : "HOLD";
   const status = noDecision !== null ? (
     <Notice tone="info" icon={<CircleCheck className="size-4" />}>
       <b>{NO_DECISION_TEXT[noDecision].title}</b> — {NO_DECISION_TEXT[noDecision].detail}
@@ -266,7 +266,7 @@ export function RepoPage({ id, root, range, rangeProblem = null }: { id: string;
         <div aria-hidden="true" className="bg-brand absolute inset-x-0 top-0 h-1" />
         <div className="space-y-5 p-5 sm:p-7">
           {((noDecision === null && needIssue(st)) || applyTarget !== null) && (
-            <div className="flex items-center justify-start gap-2">
+            <ApplyRow>
               {noDecision === null && needIssue(st) && (
                 <ActionButton
                   className="rounded-full px-5"
@@ -298,7 +298,7 @@ export function RepoPage({ id, root, range, rangeProblem = null }: { id: string;
                 </ActionButton>
               )}
               <Why why={why} />
-            </div>
+            </ApplyRow>
           )}
 
           <div className="flex items-start gap-3">
@@ -331,16 +331,7 @@ export function RepoPage({ id, root, range, rangeProblem = null }: { id: string;
 
           {status}
 
-          {noDecision === null && recommendVisible(st) && <div className="flex items-start gap-3 rounded-2xl bg-secondary/70 p-4">
-            <Lightbulb className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
-            <div className="min-w-0 text-sm">
-              <div className="flex flex-wrap items-center gap-2">
-                <b>추천</b>
-                <StateBadge k={recKey} text={ANSWER[v.recommend.answer] ?? v.recommend.answer} />
-              </div>
-              <p className="mt-1 text-pretty text-secondary-foreground">{v.recommend.reason}</p>
-            </div>
-          </div>}
+          {noDecision === null && recommendVisible(st) && <CardRecommend answer={v.recommend.answer} label={ANSWER[v.recommend.answer] ?? v.recommend.answer} reason={v.recommend.reason} />}
 
           <div>
             <h3 className="mb-2 text-sm font-semibold">확인된 범위</h3>
@@ -429,20 +420,7 @@ export function RepoPage({ id, root, range, rangeProblem = null }: { id: string;
           </div>
 
           {why !== null && noDecision === null && optionsVisible(latest) && <Why why={why} />}
-          {noDecision === null && optionsVisible(latest) && (
-            <div className="grid gap-3 sm:grid-cols-3">
-              {v.options.map((o) => (
-                <div key={o.answer} className={cn("flex flex-col gap-3 rounded-2xl p-4 ring-1 ring-border", v.recommend.answer === o.answer && "ring-2 ring-primary/50")}>
-                  <div className="flex items-center gap-2">
-                    <b className="text-[15px]">{o.label}</b>
-                    {v.recommend.answer === o.answer && <Tone tone="brand">추천</Tone>}
-                  </div>
-                  <p className="flex-1 text-xs text-pretty text-muted-foreground">{o.effect}</p>
-                  {answerButton(o)}
-                </div>
-              ))}
-            </div>
-          )}
+          {noDecision === null && optionsVisible(latest) && answerOptions(v.options, v.recommend.answer, answerButton)}
         </div>
       </section>
 

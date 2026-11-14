@@ -1,4 +1,5 @@
 // 실제 저장소 화면을 esbuild 로 실행해 행동 줄이 가변 목록보다 앞에 있는지 확인한다.
+import { cardAnswers, cardText } from "../helpers/card-answers-mock.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -32,6 +33,8 @@ function render(state = "none", src = source) {
       if (name === "@/lib/decision") return decision;
       if (name === "@/lib/merge-gate") return mergeGate;
       if (name === "@/lib/check-help") return checkHelp;
+      if (name === "@/lib/card-text") return cardText;
+      if (name === "@/components/card-answers") return cardAnswers((type: unknown, props: any, ...children: unknown[]) => ({ type, props: props ?? {}, children }));
       if (name === "@/hooks/use-api") return { useApi: (path: string) => ({ error: null, reload() {}, data: path.endsWith("/card") ? card : path.endsWith("/provenance") ? null : { project: { id: "project", name: "프로젝트", repos: [] } } }) };
       if (name === "@/hooks/use-directory") return { useDir: () => ({ leadOf: () => null }) };
       if (name === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}) };

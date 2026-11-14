@@ -72,6 +72,14 @@ export const PAYLOAD_MAX = 64 * 1024;
 /** 한 줄 글 — 줄바꿈·제어 문자를 공백으로, 길이 상한. 사람·트래커가 쓴 일감 제목처럼 서버가 고르지 않은 글에만. */
 const line = (s: string, max: number): string => s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 
+/** 본문에 적는 시각 — ISO 원문 대신 이 PC 시간대의 'YYYY-MM-DD HH:mm'(ORB-254). 모르면 '모름'. */
+export function whenText(iso: string | null | undefined): string {
+  const d = iso ? new Date(iso) : null;
+  if (d === null || Number.isNaN(d.getTime())) return "모름";
+  const p = (n: number): string => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
 function bodyOf(app: App, p: BrainProfile, r: Run, agents: Agent[], denials: BrainDenial[]): string {
   const projectName = (id: string | null): string => {
     if (id === null) return "없음";
@@ -103,8 +111,8 @@ function bodyOf(app: App, p: BrainProfile, r: Run, agents: Agent[], denials: Bra
     ...(rest > 0 ? [`  - 외 ${rest}명 — 전부 ${agents.length}명이 이 두뇌를 써요(목록은 조직 화면에서)`] : []),
     "- 넓히면 이 프로필의 '읽기 전용 확인' 표시가 사라져요.",
     "",
-    "## 근거 run",
-    `- run ${r.id} · 에이전트 ${runAgent} · 일감 ${workTitle} · 끝난 시각 ${r.endedAt ?? "?"}`,
+    "## 근거 실행 기록",
+    `- 실행 ${r.id} · 에이전트 ${runAgent} · 일감 ${workTitle} · 끝난 때 ${whenText(r.endedAt)}`,
     `- 거부된 도구(Orbit 이 센 구조 신호): ${denials.map((d) => `${d.tool} ${d.count}번`).join(", ")}`,
     "",
     "## 바뀌지 않는 것",

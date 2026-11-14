@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { cardAnswers, cardText } from "../helpers/card-answers-mock.ts";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
@@ -34,7 +35,7 @@ import * as decision from "../../ui/src/lib/decision.ts";
 const opts = [{ answer: "approve", label: "승인", effect: "넓혀요" }, { answer: "reject", label: "거절", effect: "거절해요" }, { answer: "hold", label: "보류", effect: "기다려요" }];
 function page(fields: Record<string, unknown> = {}, role = "owner") {
  const sent: any[] = []; const a = { id: "a", cardId: "c", viewHash: "hash", version: 1, status: "open", title: "제목", body: "## 옛 요청입니다\n- 그대로입니다", options: opts, canAnswer: true, canApply: true, kind: "brain-permission", payload: {}, ...fields };
- const h = load("pages/approvals.tsx", { "@/lib/approvals": { approveLast }, "@/lib/labels": labels, "@/lib/decision": decision, "@/hooks/use-directory": { useDir: () => ({ projectOf: () => null }) }, "@/hooks/use-api": { useApi: () => ({ data: a, reload() {} }) }, "@/lib/store": { useStore: () => ({ person: { role } }), bumpChange() {}, sessionStore: {} }, "@/lib/api": { enc: encodeURIComponent, post: (...args: any[]) => { sent.push(args); return Promise.resolve({}); } } });
+ const h = load("pages/approvals.tsx", { "@/lib/approvals": { approveLast }, "@/lib/card-text": cardText, "@/components/card-answers": cardAnswers((type: unknown, props: any, ...children: unknown[]) => ({ type, props: props ?? {}, children })), "@/lib/labels": labels, "@/lib/decision": decision, "@/hooks/use-directory": { useDir: () => ({ projectOf: () => null }) }, "@/hooks/use-api": { useApi: () => ({ data: a, reload() {} }) }, "@/lib/store": { useStore: () => ({ person: { role } }), bumpChange() {}, sessionStore: {} }, "@/lib/api": { enc: encodeURIComponent, post: (...args: any[]) => { sent.push(args); return Promise.resolve({}); } } });
  return { tree: nodes(h.render("ApprovalPage", { id: "a" })), a, sent };
 }
 const answers = (r: VNode[]) => r.filter(n => n.type === "ActionButton" && n.props.confirmLabel?.endsWith("(으)로 접수"));

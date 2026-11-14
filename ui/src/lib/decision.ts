@@ -329,6 +329,7 @@ export type ApprovalLike = {
   answeredByName: string | null;
   answeredAt: string | null;
   payload?: Record<string, unknown> | null;
+  options?: readonly { answer: string; label: string }[] | null;
 };
 export type ApprovalApplyTarget = { id: string; version: number; answer: string | null; answeredByName: string | null; answeredAt: string | null };
 
@@ -339,7 +340,7 @@ export function approvalApplyTargetOf(a: ApprovalLike | undefined): ApprovalAppl
 
 /** 무엇이 켜지는지(무인 로컬 실행 등)와 누가 접수했는지. */
 export function approvalApplyText(a: ApprovalLike): { title: string; text: string } {
-  const who = `${a.answeredByName ?? "?"} 님이 '${answerName(a.answer)}'(으)로 접수한 답을 적용해요.`;
+  const who = `${a.answeredByName ?? "?"} 님이 '${chosenLabel(a)}'(으)로 접수한 답을 적용해요.`; // 누른 선택지 낱말(한도 올리고 재개·확정·켜기 …)
   const tail = "적용할 때 서버가 기한·권한·최신 여부를 다시 확인해요.";
   if (a.answer !== "approve") return { title: "이 답을 적용할까요?", text: `${who} 승인이 아니라서 켜지거나 바뀌는 것 없이 기록만 남아요. ${tail}` };
   if (a.kind === "unattended-local") {

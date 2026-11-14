@@ -1,16 +1,16 @@
 // 승인 카드(git 밖 결정 — 무인 실행 허용·예산·스킬 등). 답(접수)과 적용은 따로, 본 화면 해시로 묶는다.
 import { ArrowRight, Clock, Lightbulb, Stamp } from "lucide-react";
-import { cn } from "cn";
 import { ActionButton, Actor, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { Markdown } from "@/components/markdown";
-import { approveLast } from "@/lib/approvals";
+import { ApplyRow, CardRecommend, answerOptions } from "@/components/card-answers";
+import { APPLIED_BODY_NOTE, effectText, kindLabel } from "@/lib/card-text";
 import { Mascot } from "@/components/mascot";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { enc, post } from "@/lib/api";
 import { RUN_ID_RE } from "@/lib/route";
 import { applyRoleBlock, applyToast, approvalAnswerBody, approvalApplyTargetOf, approvalApplyText, changedSince, chosenLabel, receiptToast, seenOf } from "@/lib/decision";
-import { ACTION_RUN, ANSWER, VIEW_ONLY_REASON, actionRunToast, approvalKindText } from "@/lib/labels";
+import { ACTION_RUN, ANSWER, APPROVAL_KIND, VIEW_ONLY_REASON, actionRunToast } from "@/lib/labels";
 import { answererText, applierText } from "@/lib/permissions";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { Approval, ObserveExecution } from "@/lib/types";
@@ -31,7 +31,7 @@ function OpenCard({ a }: { a: Approval }) {
       </div>
       <h3 className="text-[15px] leading-snug font-semibold text-pretty break-words">{a.title}</h3>
       <div className="mt-auto flex flex-wrap items-center gap-2 text-xs">
-        <Tone tone="muted">{approvalKindText(a.kind)}</Tone>
+        <Tone tone="muted">{kindLabel(a.kind, a.payload, APPROVAL_KIND)}</Tone>
         {a.recommend && (
           <Tone tone="brand">
             <Lightbulb className="size-3" aria-hidden="true" /> 추천 {ANSWER[a.recommend] ?? a.recommend}
@@ -89,7 +89,7 @@ export function ApprovalsPage() {
                 <a href={`#/approvals/${enc(a.id)}`} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/60">
                   <StateBadge k={a.status} />
                   <span className="min-w-0 flex-1 truncate text-sm font-medium" title={a.title}>{a.title}</span>
-                  <span className="hidden text-xs text-muted-foreground sm:inline">{approvalKindText(a.kind)}</span>
+                  <span className="hidden text-xs text-muted-foreground sm:inline">{kindLabel(a.kind, a.payload, APPROVAL_KIND)}</span>
                   {a.answer && <span className="text-xs text-muted-foreground">답: {ANSWER[a.answer] ?? a.answer}</span>}
                   <When iso={a.appliedAt ?? a.createdAt} className="text-xs" />
                 </a>
@@ -142,7 +142,7 @@ export function ApprovalPage({ id }: { id: string }) {
         meta={
           <>
             <StateBadge k={a.status} />
-            <Tone tone="muted">{approvalKindText(a.kind)}</Tone>
+            <Tone tone="muted">{kindLabel(a.kind, a.payload, APPROVAL_KIND)}</Tone>
             <span className="tnum">v{a.version}</span>
             {project && (
               <a href={`#/projects/${enc(project.id)}`} title={project.name} className="min-w-0 max-w-full truncate hover:text-foreground hover:underline">
@@ -155,45 +155,8 @@ export function ApprovalPage({ id }: { id: string }) {
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <section className="surface relative overflow-hidden p-5 sm:p-6" aria-label="결정">
           <div aria-hidden="true" className="bg-brand absolute inset-x-0 top-0 h-1" />
-          {/* 누가 답하는지 카드에 늘 보인다(ORB-244). 답할 수 없으면 그 사람에게 부탁하라고 — '권한이 있는 사람만'으로 두지 않는다. */}
-          {isOpen && (
-            <p className="mt-5 text-xs text-pretty text-muted-foreground">
-              답할 수 있는 사람: {answererText(a.answerBy, a.projectId)}
-              {a.canAnswer !== true && ` — 나는 이 카드에 답할 권한이 없어요. ${answererText(a.answerBy, a.projectId)}에게 부탁해 주세요.`}
-            </p>
-          )}
-          {isOpen && (
-            <div className="mt-5 grid gap-3 sm:grid-flow-col sm:auto-cols-fr">
-              {approveLast(a.options).map((o) => (
-                <div key={o.answer} className={cn("flex flex-col gap-3 rounded-2xl p-4 ring-1 ring-border", a.recommend === o.answer && "ring-2 ring-primary/50")}>
-                  <div className="flex items-center gap-2">
-                    <b className="text-[15px]">{o.label}</b>
-                    {a.recommend === o.answer && <Tone tone="brand">추천</Tone>}
-                  </div>
-                  <p className="flex-1 text-xs text-pretty text-muted-foreground">{o.effect}</p>
-                  <ActionButton
-                    variant={o.answer === "approve" ? "default" : o.answer === "reject" ? "destructive" : "outline"}
-                    className="w-full rounded-full"
-                    disabled={a.canAnswer !== true || a.blockedAnswers?.[o.answer] !== undefined}
-                    title={a.canAnswer !== true ? "이 카드에 답할 권한이 없어요" : a.blockedAnswers?.[o.answer]}
-                    freeze={seenNow}
-                    changed={(f) => changedSince(f, seenNow())}
-                    onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : post(`/api/approvals/${enc(a.id)}/answer`, approvalAnswerBody(o.answer, f)))}
-                    confirmTitle={`'${o.label}'(으)로 접수할까요?`}
-                    confirm={`접수만으로는 효력이 없어요 — '적용'을 눌러야 생기고, 적용할 때 조건을 다시 확인해요. ${o.effect}`}
-                    confirmLabel={`${o.label}(으)로 접수`}
-                    danger={o.answer === "reject"}
-                    ok={() => receiptToast(o.label)}
-                    after={refresh}
-                  >
-                    {o.label}
-                  </ActionButton>
-                </div>
-              ))}
-            </div>
-          )}
           {applyTarget !== null && (
-            <div className="mt-5 flex flex-col items-end gap-1.5">
+            <ApplyRow>
               <ActionButton
                 className="rounded-full px-6"
                 disabled={viewer || a.canApply !== true || roleBlock !== null}
@@ -209,23 +172,50 @@ export function ApprovalPage({ id }: { id: string }) {
               >
                 {a.kind === "deploy" && a.answer === "approve" ? "적용하고 배포 요청" : "적용"}
               </ActionButton>
-              {roleBlock !== null && <p className="text-xs text-muted-foreground">{roleBlock}</p>}
-              <Why why={roleBlock === null ? applyWhy : null} className="text-right" />
+              {roleBlock !== null && <p className="basis-full text-right text-xs text-muted-foreground">{roleBlock}</p>}
+              <Why why={roleBlock === null ? applyWhy : null} className="basis-full text-right" />
+            </ApplyRow>
+          )}
+          {a.recommend && (
+            <div className="mt-5">
+              <CardRecommend answer={a.recommend} label={a.options.find((o) => o.answer === a.recommend)?.label ?? ANSWER[a.recommend] ?? a.recommend} />
             </div>
           )}
+          {/* 누가 답하는지 카드에 늘 보인다(ORB-244). 답할 수 없으면 그 사람에게 부탁하라고 — '권한이 있는 사람만'으로 두지 않는다. */}
+          {isOpen && (
+            <p className="mt-5 text-xs text-pretty text-muted-foreground">
+              답할 수 있는 사람: {answererText(a.answerBy, a.projectId)}
+              {a.canAnswer !== true && ` — 나는 이 카드에 답할 권한이 없어요. ${answererText(a.answerBy, a.projectId)}에게 부탁해 주세요.`}
+            </p>
+          )}
+          {isOpen && (
+            <div className="mt-5">
+              {answerOptions(a.options, a.recommend, (o) => (
+                  <ActionButton
+                    variant={o.answer === "approve" ? "default" : o.answer === "reject" ? "destructive" : "outline"}
+                    className="w-full rounded-full"
+                    disabled={a.canAnswer !== true || a.blockedAnswers?.[o.answer] !== undefined}
+                    title={a.canAnswer !== true ? "이 카드에 답할 권한이 없어요" : a.blockedAnswers?.[o.answer]}
+                    freeze={seenNow}
+                    changed={(f) => changedSince(f, seenNow())}
+                    onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : post(`/api/approvals/${enc(a.id)}/answer`, approvalAnswerBody(o.answer, f)))}
+                    confirmTitle={`'${o.label}'(으)로 접수할까요?`}
+                    confirm={`접수만으로는 효력이 없어요 — '적용'을 눌러야 생기고, 적용할 때 조건을 다시 확인해요. ${effectText(o.effect)}`}
+                    confirmLabel={`${o.label}(으)로 접수`}
+                    danger={o.answer === "reject"}
+                    ok={() => receiptToast(o.label)}
+                    after={refresh}
+                  >
+                    {o.label}
+                  </ActionButton>
+              ))}
+            </div>
+          )}
+          {a.status === "applied" && <p className="mt-5 text-xs text-pretty text-muted-foreground">{APPLIED_BODY_NOTE}</p>}
           <Markdown text={a.body} className="mt-5 text-[15px]" />
           {a.kind === "deploy" && <DeployApproval a={a} />}
           {(a.kind === "brain-permission" || a.kind === "skill-activate") && <EvidenceRuns a={a} />}
           {a.kind === "observe-action" && <ObserveRun a={a} exec={exec.data?.execution} failed={exec.error !== null} refresh={() => { exec.reload(); refresh(); }} />}
-          {a.recommend && (
-            <div className="mt-4 flex items-start gap-2.5 rounded-2xl bg-secondary px-4 py-3 text-sm text-secondary-foreground">
-              <Lightbulb className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              <span>
-                <b>추천: </b>
-                {ANSWER[a.recommend] ?? a.recommend}
-              </span>
-            </div>
-          )}
           {a.expiresAt && (
             <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
               <Clock className="size-3.5" aria-hidden="true" /> 기한: <When iso={a.expiresAt} />
