@@ -67,6 +67,7 @@ graph LR
 - 진단은 알려진 필드만 검증·보관. 공개 두뇌 출력은 기존 가림을 유지하고 진단 내부에서만 원문 콜백
 - D-024 는 진단 두뇌에 적용(격리 실행 장소 또는 적용된 무인 로컬 카드). 고정 읽기는 코드 실행 없는 변화 감지라 D-024 대상이 아니다
 - budget 은 `refs.observe` manual run 을 예약·정산. ESTOP 은 관측의 사람 버튼도 막는다
+- 두뇌 없는 관측 run(고정 읽기·probe·명령 틀 시험·카드 실행 — `isBrainlessObserveRun`)은 입장 검사는 받되 원장 실행 횟수에 들지 않는다(counts_run 0). SSH 는 실패해도 none(쓴 것 없음), CloudWatch·명령 틀 읽기는 클라우드 요금을 몰라 unpriced 그대로(D-025). 옛 줄은 `cost_event_fixes` 보정 + 보기 `cost_ledger`(ORB-223)
 - 점유 전 CONFLICT(이미 진단 중)는 `observe_diagnostics` 행을 남기지 않는다. 그 밖의 사전 거절 skipped 행·알림은 그대로(ORB-182)
 - 읽지 못한 읽기는 제안·원인 꼬리표로 `rounds` 에 남긴다(ORB-159). 서버가 끝까지 돌고 종료 코드로 거절한 SSH 읽기만(`checked(..., remoteRead)` 의 `serverExit`, 255 제외) 다음 읽기·라운드로 가고, 그 진단은 보류로 끝나며 거절 뒤 행동 카드를 내지 않는다. 읽은 결과가 0 이면 두뇌 요약을 올리지 않는다(ORB-162). 그 밖의 실패는 그 자리에서 보류
 - 진단 ps 는 명령(관문 허용표)을 바꾸지 않고 `withoutKernelThreads` 로 kthreadd·PPID 2 줄을 뺀 뒤 50줄 상한(kthreadd 없으면 그대로, ORB-164). 지시문은 summary·action.reason 을 한국어로 요구(ORB-165)

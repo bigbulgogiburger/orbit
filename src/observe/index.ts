@@ -35,6 +35,8 @@ function unreadable(app: App, s: Source, message: string, code: CliProblemCode |
   notify(app, { projectId: s.projectId, kind: "observe.unreadable", severity: "warn", title: `${s.name}: 못 읽음`, body: message, ref: "#/observe", dedupeKey: `observe:${s.id}:${hash(message)}:${s.lastReadAt ?? "new"}` });
   return current;
 }
+/** 두뇌 없는 읽기의 비용 상태(ORB-223) — SSH 는 쓴 것 없음(0 이 확실), 클라우드 읽기는 클라우드 쪽 요금을 모른다(D-025). 실패해도 같다. */
+const priceOf = (s: Source): "none" | "unpriced" => (s.connection.kind === "ssh" ? "none" : "unpriced");
 export async function readSource(app: App, id: string, probe = false): Promise<Source> {
   const s = getSource(app, id);
   let runId: string | null = null;
@@ -47,7 +49,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
       if (getProject(app, s.projectId).archived || !canWork(getAgent(app, s.agentId))) throw new OrbitError("HOLD", "프로젝트 또는 관측 에이전트가 멈춰 있다");
       const admission = admit(app, { kind: "observe", trigger: "auto", agentId: s.agentId, projectId: s.projectId });
       if (!admission.ok) throw new OrbitError("HOLD", `${admission.code}: ${admission.reason}`);
-      const r = startRun(app, { kind: "manual", agentId: s.agentId, projectId: s.projectId, refs: { observe: true, sourceId: id, operation: probe ? "probe" : "read" }, leaseSec: 120 });
+      const r = startRun(app, { kind: "manual", agentId: s.agentId, projectId: s.projectId, refs: { observe: true, sourceId: id, operation: probe ? "probe" : "read", connection: s.connection.kind }, leaseSec: 120 });
       runId = r.id;
       run(app.db, "UPDATE observe_sources SET busy_run = ? WHERE id = ?", r.id, id);
     });
@@ -157,7 +159,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
       for (const e of pending) { const c = collect(app, s, e.piece, e.at, credentials.values); if (c.created || c.reopened) created.push({ workId: c.incident.workItemId, count: c.incident.count }); }
       saveSource(app, current);
     });
-    endRun(app, runId!, { status: "succeeded", outcome: probe ? "observe-probed" : "observed", summary: "고정 읽기 명령 완료", usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: s.connection.kind === "ssh" ? 0 : null, costStatus: s.connection.kind === "ssh" ? "reported" : "unpriced" });
+    endRun(app, runId!, { status: "succeeded", outcome: probe ? "observe-probed" : "observed", summary: "고정 읽기 명령 완료", usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costStatus: priceOf(s) });
     for (const { workId, count } of created) {
       notify(app, { projectId: s.projectId, kind: "observe.incident", severity: "warn", title: `${s.name}: 에러 일감`, body: "가린 로그 조각과 담당 선택 근거를 일감에서 보세요.", ref: `#/work/${workId}`, dedupeKey: `observe-work:${workId}:${count}` });
       if (s.autoDiagnose) await diagnose(app, workId, id, "auto");
@@ -167,7 +169,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
     if (e instanceof OrbitError && e.code === "CONFLICT" && runId === null) return getSource(app, id);
     // Only fixed, trusted errors can be persisted. Never persist subprocess/vault exception text.
     const message = e instanceof OrbitError ? e.message : "못 읽음 — 원천 또는 인증 처리 실패";
-    if (runId !== null) endRun(app, runId, { status: "failed", outcome: "unreadable", error: message, usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costStatus: "unpriced" });
+    if (runId !== null) endRun(app, runId, { status: "failed", outcome: "unreadable", error: message, usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costStatus: priceOf(s) });
     const code = e instanceof CliProblemError ? e.problem : e instanceof TemplateReadError ? e.problem ?? null : null;
     // A failure after the CLI answered (cursor, overlap cap, ESTOP) still proves the CLI ran and authenticated.
     const outcome = runOutcomeOf(e) ?? (cliAnswered ? "ran" : null);

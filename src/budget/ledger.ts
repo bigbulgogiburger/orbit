@@ -2,8 +2,10 @@
 // 비용은 두뇌가 낸 구조 이벤트(run 의 usage·costUsd·costStatus)에서만 읽는다 — 자연어에서 긁지 않는다(D-025).
 // 모르는 값은 0 이 아니다: 가격을 모르면 unpriced, 구독 CLI 는 subscription(금액 합계와 따로), 사용량을 모르면 usage_known=0.
 // 두뇌를 부르지 않고 보류로 끝난 run(입장에서 막힘 등)은 none — 정산은 됐지만 쓴 것이 없다. 사용량 없이 성공·실패·취소·회수된 run 은 none 이 아니라 모름.
+// 예외: 두뇌 없는 관측 run(고정 읽기·probe 등)은 실패해도 none — 두뇌를 부를 길이 없다(ORB-223). 잘못 들어간 옛 줄은 보정 표로 덧붙여 바로잡는다.
 import type { App } from "../core/app.ts";
-import { all, migrate, one, run } from "../core/db.ts";
+import { audit } from "../core/audit.ts";
+import { all, inTx, migrate, one, run, tx } from "../core/db.ts";
 import { getBrain } from "../brains/registry.ts";
 import { type Run, ensureRuns, getRun } from "../org/runs.ts";
 
@@ -44,6 +46,14 @@ export type CostEvent = {
 };
 
 const list = (xs: readonly string[]): string => xs.map((x) => `'${x}'`).join(",");
+/**
+ * 두뇌를 부르지 않는 관측 run(ORB-223) — 고정 읽기·probe·명령 틀 시험·카드 실행. 두뇌 이름이 없고, 두뇌를 부르는 종류가 아니고, 진단이 아니다.
+ * 두뇌 실행 횟수에 들지 않고, 실패해도 두뇌 때문에 "가격 모름"이 되지 않는다(SSH 는 none). 클라우드 읽기의 요금 모름만 unpriced 로 남는다. 예산 입장 검사는 그대로(D-028).
+ */
+export const isBrainlessObserveRun = (r: Pick<Run, "brain" | "kind" | "refs">): boolean =>
+  r.brain === null && r.refs?.observe === true && r.refs?.operation !== "diagnosis" && !(BUDGETED_RUN_KINDS as readonly string[]).includes(r.kind);
+const BRAINLESS_OBSERVE_SQL = `r.brain IS NULL AND (CASE WHEN json_valid(r.refs) THEN json_extract(r.refs, '$.observe') END) = 1 AND COALESCE((CASE WHEN json_valid(r.refs) THEN json_extract(r.refs, '$.operation') END), '') != 'diagnosis' AND r.kind NOT IN (${list(BUDGETED_RUN_KINDS)})`;
+const BRAINLESS_FIX = "ORB-223 두뇌 없는 관측 run — 쓴 것 없음(none), 실행 횟수 아님";
 const BUDGETED_SQL = `(r.brain IS NOT NULL OR r.kind IN (${list(BUDGETED_RUN_KINDS)}) OR (CASE WHEN json_valid(r.refs) THEN json_extract(r.refs, '$.observe') END) = 1 OR (CASE WHEN json_valid(r.refs) THEN json_extract(r.refs, '$.deploy') END) = 1)`; // GUARD:deploy-budgeted
 
 /** 예산 모듈의 표(정책·원장·사건). 함수 입구에서 부른다. */
@@ -84,7 +94,73 @@ export function ensureBudget(app: App): void {
      CREATE INDEX budget_incidents_budget ON budget_incidents(budget_id, opened_at);`,
     // ORB-197: 실행 횟수 지표만 되묻기 대화 하나를 1번으로 센다. 기존 줄은 기본값 1 — 과거 집계가 바뀌지 않는다(ADD COLUMN 은 UPDATE 가 아니라 추가만 트리거에 걸리지 않는다).
     `ALTER TABLE cost_events ADD COLUMN counts_run INTEGER NOT NULL DEFAULT 1 CHECK (counts_run IN (0, 1))`,
+    // ORB-223: 원장 줄은 고치지 않고 보정을 덧붙인다 — 읽기는 보정이 있으면 그 값을 쓰는 보기(cost_ledger)로 한다.
+    // 되돌리기: cost_event_fixes 의 그 줄을 지우면 원래 값으로 읽힌다(원장 줄은 그대로다). 옛 줄 보정은 repairLedger 가 한다.
+    `CREATE TABLE cost_event_fixes (
+       event_id INTEGER PRIMARY KEY REFERENCES cost_events(id),
+       status TEXT NOT NULL CHECK (status IN (${list(COST_STATUSES)})),
+       counts_run INTEGER NOT NULL CHECK (counts_run IN (0, 1)),
+       usage_known INTEGER CHECK (usage_known IS NULL OR usage_known = 1),
+       reason TEXT NOT NULL, at TEXT NOT NULL);
+     CREATE VIEW cost_ledger AS
+       SELECT c.id, c.run_id, c.agent_id, c.project_id, c.brain, c.model,
+              CASE WHEN f.usage_known = 1 THEN COALESCE(c.in_tok, 0) ELSE c.in_tok END AS in_tok,
+              CASE WHEN f.usage_known = 1 THEN COALESCE(c.out_tok, 0) ELSE c.out_tok END AS out_tok,
+              CASE WHEN f.usage_known = 1 THEN COALESCE(c.cache_read, 0) ELSE c.cache_read END AS cache_read,
+              CASE WHEN f.usage_known = 1 THEN COALESCE(c.cache_write, 0) ELSE c.cache_write END AS cache_write,
+              c.wall_ms, c.usd, COALESCE(f.status, c.status) AS status, COALESCE(f.usage_known, c.usage_known) AS usage_known,
+              c.idempotency_key, c.at, COALESCE(f.counts_run, c.counts_run) AS counts_run
+         FROM cost_events c LEFT JOIN cost_event_fixes f ON f.event_id = c.id;`,
   ]);
+  repairOnce(app);
+}
+
+const repaired = new WeakSet<object>();
+const repairListeners: ((app: App) => void)[] = [];
+/** 옛 줄을 바로잡은 직후(같은 덩어리 안) 부를 일 — 예산 정책 쪽이 열린 hard 사건을 다시 보려고 등록한다. */
+export function onLedgerRepaired(fn: (app: App) => void): void {
+  repairListeners.push(fn);
+}
+
+/**
+ * ORB-223 이전에 잘못 들어간 원장 줄을 보정 표에 덧붙여 바로잡는다(원장 줄은 그대로). 두뇌 없는 관측 run 의 줄이 대상이다:
+ * 실행 횟수에서 빼고(counts_run 0), 두뇌 사용량 모름(usage_known 0)은 0 으로(두뇌가 없다), 금액 0 이 확실한 줄(보고 $0 — SSH 읽기·카드 실행, 또는 SSH 원천의 가격 모름 — 읽기·probe 실패)은 none 으로.
+ * 클라우드(CloudWatch·명령 틀) 읽기의 가격 모름은 클라우드 쪽 요금을 정말 모르므로 그대로 둔다(D-025 — 모름을 0 으로 치지 않는다).
+ * 이미 맞는 줄은 건드리지 않아 몇 번 불러도 같다. 바로잡은 줄이 있으면 감사에 남긴다. 관측 원천 표는 관측 모듈 것이라 import 하지 않고 있을 때만 SQL 로 읽는다.
+ */
+export function repairLedger(app: App): number {
+  ensureBudget(app);
+  const hasSources = one(app.db, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'observe_sources'") !== undefined;
+  const sshSource = hasSources
+    ? `EXISTS (SELECT 1 FROM observe_sources s WHERE s.id = (CASE WHEN json_valid(r.refs) THEN json_extract(r.refs, '$.sourceId') END)
+         AND (CASE WHEN json_valid(s.data) THEN json_extract(s.data, '$.connection.kind') END) = 'ssh')`
+    : "0";
+  const rows = all<{ id: number; status: string; next: string }>(
+    app.db,
+    `SELECT c.id, c.status, CASE WHEN c.status = 'reported' AND COALESCE(c.usd, 0) = 0 THEN 'none'
+                                 WHEN c.status = 'unpriced' AND ${sshSource} THEN 'none' ELSE c.status END AS next
+       FROM cost_events c JOIN runs r ON r.id = c.run_id
+      WHERE ${BRAINLESS_OBSERVE_SQL} AND NOT EXISTS (SELECT 1 FROM cost_event_fixes f WHERE f.event_id = c.id)
+        AND (c.counts_run = 1 OR c.usage_known = 0 OR (c.status = 'reported' AND COALESCE(c.usd, 0) = 0) OR (c.status = 'unpriced' AND ${sshSource}))`,
+  ); // 상한 없음 — 한 번에 다 바로잡는다(일부만 고치고 "끝남"으로 기억하면 남은 줄이 계속 예산을 먹는다)
+  if (rows.length === 0) return 0;
+  const at = app.now().toISOString();
+  tx(app.db, () => {
+    // 두뇌 없는 run 의 두뇌 사용량은 0 이 확실하다 — 사용량 모름(usage_known 0)도 함께 바로잡는다.
+    for (const x of rows) run(app.db, "INSERT INTO cost_event_fixes (event_id, status, counts_run, usage_known, reason, at) VALUES (?, ?, 0, 1, ?, ?)", x.id, x.next, BRAINLESS_FIX, at);
+    audit(app, "system", "budget.ledger.fix", "cost_events", { reason: BRAINLESS_FIX, fixed: rows.length, toNone: rows.filter((x) => x.next !== x.status).length, eventIds: rows.slice(0, 200).map((x) => x.id) });
+    // 잘못 센 사용량으로 열린 사건을 다시 본다(정책·사건은 budget.ts 몫이라 거기서 등록한다).
+    for (const fn of repairListeners) fn(app);
+  });
+  app.bus.emit("budget", {});
+  return rows.length;
+}
+
+/** 프로세스마다 DB 하나에 한 번 — 바깥 덩어리 밖에서 예산 모듈을 처음 쓸 때 옛 줄을 바로잡는다(덩어리 안이면 되돌려질 수 있어 다음 기회로 미룬다). */
+function repairOnce(app: App): void {
+  if (repaired.has(app.db) || inTx(app.db)) return;
+  repaired.add(app.db);
+  repairLedger(app);
 }
 
 // ── 창(window) — 하루·한 달은 로컬 자정이 아니라 UTC 로 자른다. ──
@@ -158,6 +234,11 @@ export function costOf(app: App, r: Run): Omit<CostEvent, "id" | "idempotencyKey
   if (brainNotCalled(r)) {
     return { model, inTok: 0, outTok: 0, cacheRead: 0, cacheWrite: 0, wallMs, usd: null, status: "none", usageKnown: true };
   }
+  // 두뇌 없는 관측 run(ORB-223): 두뇌 사용량은 0 이 확실하다. 금액은 서버가 startRun 때 적은 연결 종류로만 정한다 — SSH 는 0(none),
+  // 그 밖(CloudWatch·명령 틀, 연결 종류를 모르는 옛 run)은 클라우드 요금을 모른다(unpriced, D-025). 끝낸 쪽의 costStatus 는 보지 않는다(회수된 run 은 기본값 none 이다).
+  if (isBrainlessObserveRun(r)) {
+    return { model, inTok: 0, outTok: 0, cacheRead: 0, cacheWrite: 0, wallMs, usd: null, status: r.refs?.connection === "ssh" ? "none" : "unpriced", usageKnown: true };
+  }
   const u = r.usage;
   // 네 칸 중 하나라도 모르거나 이상하면 사용량 전체를 모름으로 둔다(일부만 0 으로 채우지 않는다).
   const parts = u === null ? [null] : [tok(u.in), tok(u.out), tok(u.cacheRead), tok(u.cacheWrite)];
@@ -192,7 +273,7 @@ export function conversationCharged(app: App, conversationId: string, exceptRunI
   ensureBudget(app);
   return one(
     app.db,
-    `SELECT 1 FROM cost_events c JOIN runs r ON r.id = c.run_id
+    `SELECT 1 FROM cost_ledger c JOIN runs r ON r.id = c.run_id
       WHERE c.counts_run = 1 AND c.status != 'none' AND r.id != ?
         AND (CASE WHEN json_valid(r.refs) THEN json_extract(r.refs, '$.clarify.id') END) = ? LIMIT 1`,
     exceptRunId ?? "", conversationId,
@@ -215,7 +296,7 @@ export function conversationContinues(app: App, c: { id: string; chargedRun: str
 
 export function costOfRun(app: App, runId: string): CostEvent | null {
   ensureBudget(app);
-  const r = one<Record<string, unknown>>(app.db, "SELECT * FROM cost_events WHERE idempotency_key = ?", runCostKey(runId));
+  const r = one<Record<string, unknown>>(app.db, "SELECT * FROM cost_ledger WHERE idempotency_key = ?", runCostKey(runId));
   return r === undefined ? null : toEvent(r);
 }
 
@@ -233,7 +314,8 @@ export function recordRunCost(app: App, runId: string): { event: CostEvent; crea
   // 되묻기 대화(refs.clarify.id)의 턴은 같은 대화의 다른 run 이 이미 1번으로 정산됐으면 0 — 대화 하나 = 실행 1번(ORB-197).
   // 앞선 run 이 두뇌를 부르지 못하고 끝났으면(status none — 세지 않음) 이 run 이 1번을 맡는다. 대화가 아닌 run 은 늘 1.
   const conv = conversationOf(r);
-  const countsRun = conv === null || !conversationCharged(app, conv, r.id);
+  // 두뇌 없는 관측 run 은 두뇌 실행 횟수에 들지 않는다(ORB-223) — 입장 검사는 그대로 받는다(D-028).
+  const countsRun = !isBrainlessObserveRun(r) && (conv === null || !conversationCharged(app, conv, r.id));
   const n = run(
     app.db,
     `INSERT INTO cost_events (run_id, agent_id, project_id, brain, model, in_tok, out_tok, cache_read, cache_write, wall_ms, usd, status, usage_known, counts_run, idempotency_key, at)
@@ -309,7 +391,7 @@ const toSum = (r: Record<string, unknown> | undefined): UsageSum => ({
 export function usageSum(app: App, s: ScopeRef, from: string, to: string): UsageSum {
   ensureBudget(app);
   const w = scopeSql(s);
-  return toSum(one<Record<string, unknown>>(app.db, `SELECT ${SUM_COLS} FROM cost_events WHERE at >= ? AND at < ?${w.sql}`, from, to, ...w.args));
+  return toSum(one<Record<string, unknown>>(app.db, `SELECT ${SUM_COLS} FROM cost_ledger WHERE at >= ? AND at < ?${w.sql}`, from, to, ...w.args));
 }
 
 export const metricValue = (u: UsageSum, metric: BudgetMetric): number => (metric === "runs" ? u.runs : metric === "tokens" ? u.tokens : metric === "wall_ms" ? u.wallMs : u.usd);
@@ -318,7 +400,7 @@ export const metricValue = (u: UsageSum, metric: BudgetMetric): number => (metri
 export function usageBy(app: App, by: "brain" | "project_id", from: string, to: string): (UsageSum & { key: string | null })[] {
   ensureBudget(app);
   const col = by === "brain" ? "brain" : "project_id";
-  return all<Record<string, unknown>>(app.db, `SELECT ${col} AS k, ${SUM_COLS} FROM cost_events WHERE at >= ? AND at < ? GROUP BY ${col} ORDER BY events DESC LIMIT 200`, from, to).map((r) => ({
+  return all<Record<string, unknown>>(app.db, `SELECT ${col} AS k, ${SUM_COLS} FROM cost_ledger WHERE at >= ? AND at < ? GROUP BY ${col} ORDER BY events DESC LIMIT 200`, from, to).map((r) => ({
     key: sv(r.k),
     ...toSum(r),
   }));
@@ -359,7 +441,7 @@ export function listCosts(app: App, f: CostFilter): { events: CostEvent[]; total
   if (f.agentId !== undefined) (where.push("agent_id = ?"), args.push(f.agentId));
   const limit = Math.min(Math.max(f.limit ?? 200, 1), 1000);
   const cond = where.join(" AND ");
-  const events = all<Record<string, unknown>>(app.db, `SELECT * FROM cost_events WHERE ${cond} ORDER BY at DESC, id DESC LIMIT ?`, ...args, limit).map(toEvent);
-  const totals = toSum(one<Record<string, unknown>>(app.db, `SELECT ${SUM_COLS} FROM cost_events WHERE ${cond}`, ...args));
+  const events = all<Record<string, unknown>>(app.db, `SELECT * FROM cost_ledger WHERE ${cond} ORDER BY at DESC, id DESC LIMIT ?`, ...args, limit).map(toEvent);
+  const totals = toSum(one<Record<string, unknown>>(app.db, `SELECT ${SUM_COLS} FROM cost_ledger WHERE ${cond}`, ...args));
   return { events, totals };
 }

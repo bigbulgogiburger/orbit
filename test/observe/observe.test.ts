@@ -285,12 +285,19 @@ test("Windows temporary key ACL and actual loopback SSH with a fake key have no 
     assert.equal(ssh.started, true); assert.doesNotMatch(ssh.stderr, /bad permissions|UNPROTECTED PRIVATE KEY FILE/i);
   } finally { await removePrivate(w.app, dir, w.project.id); }
 });
-test("observations are charged to agent/global budget and CloudWatch unknown price blocks a subsequent USD admission", async () => {
+test("observations are settled on the agent ledger without spending brain runs (ORB-223), admission still gates them, and CloudWatch unknown price blocks a subsequent USD admission", async () => {
   const w = world(); const s = await w.source();
   createBudget(w.app, { scope: "agent", scopeId: w.watcher.id, metric: "runs", window: "day", limit: 1 }, "test");
-  await readSource(w.app, s.id); const count = w.calls().length;
-  assert.match((await readSource(w.app, s.id)).problem!, /BUDGET_HARD/); assert.equal(w.calls().length, count);
-  assert.equal(all(w.app.db, "SELECT * FROM cost_events WHERE agent_id = ?", w.watcher.id).length, 1);
+  await readSource(w.app, s.id);
+  // ORB-223: 두뇌 없는 SSH 읽기는 실행 횟수에 들지 않는다 — 한도 1 이어도 두 번째 읽기가 막히지 않는다.
+  assert.equal((await readSource(w.app, s.id)).status, "ok");
+  const rows = all<{ status: string; counts_run: number }>(w.app.db, "SELECT status, counts_run FROM cost_events WHERE agent_id = ?", w.watcher.id);
+  assert.deepEqual(rows.map((r) => [r.status, r.counts_run]), [["none", 0], ["none", 0]]);
+  // 입장 검사는 그대로 받는다(D-028): 한도 0 이면 읽기 전에 막히고 명령을 부르지 않는다.
+  const zero = world(); const z = await zero.source();
+  createBudget(zero.app, { scope: "agent", scopeId: zero.watcher.id, metric: "runs", window: "day", limit: 0 }, "test");
+  const before = zero.calls().length;
+  assert.match((await readSource(zero.app, z.id)).problem!, /BUDGET_HARD/); assert.equal(zero.calls().length, before);
   const other = world();
   createBudget(other.app, { scope: "global", metric: "usd", window: "day", limit: 10 }, "test");
   const aws = await addSource(other.app, { ...other.input, connection: { kind: "cloudwatch", region: "ap-northeast-2", group: "/fake/app", pattern: "", auth: { kind: "default" } } }, other.owner.id);

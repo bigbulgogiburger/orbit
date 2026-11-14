@@ -26,6 +26,7 @@ import {
   type UsageSum,
   conversationContinues,
   ensureBudget,
+  onLedgerRepaired,
   metricValue,
   missingCostRuns,
   recordRunCost,
@@ -486,6 +487,37 @@ export function settleRun(app: App, runId: string): CostEvent | null {
   if (r.created) evaluateFor(app, r.event, app.now());
   return r.event;
 }
+
+/**
+ * 원장 보정(ORB-223) 뒤 지금 창의 열린 hard 사건을 다시 본다 — 잘못 센 사용량(두뇌 없는 관측 run)으로 열린 사건이 보정 뒤에도 막지 않게.
+ * 고친 사용량이 한도 아래이고 모르는 값이 없을 때만 'ledger-fix' 로 푼다. 사람이 카드로 계속 멈춤·보류를 정한 사건은 그대로 둔다.
+ */
+export function resolveAfterRepair(app: App, now: Date): number {
+  let n = 0;
+  for (const inc of all<Record<string, unknown>>(app.db, "SELECT * FROM budget_incidents WHERE level = 'hard' AND resolved_at IS NULL").map(toIncident)) {
+    const br = one<Record<string, unknown>>(app.db, "SELECT * FROM budgets WHERE id = ?", inc.budgetId);
+    if (br === undefined) continue;
+    const b = toBudget(br);
+    if (inc.windowKey !== windowKey(b.window, now) || keptStopped(app, inc) !== null) continue;
+    const u = usageOfBudget(app, b, now);
+    if (!b.unlimited && (u.used >= b.limit || unknownInWindow(b, u) !== null)) continue;
+    if (run(app.db, "UPDATE budget_incidents SET resolved_at = ?, resolved_by = 'system', resolution = 'ledger-fix' WHERE id = ? AND resolved_at IS NULL", now.toISOString(), inc.id) !== 1) continue;
+    n++;
+    audit(app, "system", "budget.resolve", inc.budgetId, { incidentId: inc.id, why: "ledger-fix" });
+    notify(app, {
+      projectId: scopeProjectId(app, b),
+      kind: "budget",
+      severity: "info",
+      title: `${scopeName(app, b)}: 원장을 바로잡아 예산 멈춤이 풀렸어요`,
+      body: `두뇌를 쓰지 않은 관측 읽기가 실행 횟수로 잘못 세어져 있었어요. 바로잡은 사용량은 ${fmtMetric(b.metric, u.used)} / 한도 ${fmtMetric(b.metric, b.limit)} 이에요.`,
+      ref: "#/budget",
+      dedupeKey: `budget:${b.id}:${inc.windowKey}:ledger-fix:${inc.id}`,
+    });
+    app.bus.emit("budget", { id: inc.budgetId });
+  }
+  return n;
+}
+onLedgerRepaired((app) => { resolveAfterRepair(app, app.now()); });
 
 /** 창이 지난 열린 사건을 푼다(정책이 지워졌으면 그 사건도). hard 가 풀리면 알린다. */
 export function rollWindows(app: App, now: Date): number {
