@@ -1,9 +1,10 @@
 // 결정 카드 — 검사 영수증·AI 리뷰·신선도로 그때그때 만드는 한 장짜리 화면. 같은 정보가 늘 같은 순서로 나온다:
 // 해야 할 행동 → 대상·최신성 → 실패·미실행 → AI 지적 → 확인 범위·빈틈 → 결정 효력. 어느 호스트 서비스도 모른다.
 import { createHash } from "node:crypto";
-import { sameRepo } from "../contract/freshness.ts";
+import { freshnessOf, sameRepo } from "../contract/freshness.ts";
 import type { Current, DecisionTarget, Policy, StaleReason } from "../contract/types.ts";
 import { loadAgents } from "./agents.ts";
+import { loadHumanReviews } from "./human-reviews.ts";
 import { changeOf } from "./change.ts";
 import { type RepoContext, buildCurrent, resolvePolicyFor } from "./context.ts";
 import { currentForDiff } from "./review.ts";
@@ -33,6 +34,8 @@ export type CardView = {
   policy: { source: string; fingerprint: string };
   checks: { state: StatusState; label: string; receiptId: string | null; reasons: string[]; staleReason: string | null; counts: string | null };
   ai: { state: ReviewState | "UNKNOWN"; label: string; reviewId: string | null; total: number; requiredOpen: number; staleReason: string | null; reason: string | null; findings: { id: string; required: boolean; text: string }[] };
+  /** 이 변경의 지금 값과 맞는 사람 검토 기록(ORB-252) — 있을 때만 싣는다(없으면 칸이 없어 옛 카드 화면 해시가 그대로다). */
+  humans?: { verdict: "approve" | "reject"; reviewer: string; checkedScope: string; identityVerified: boolean; at: string }[];
   checkedScope: string[];
   gaps: string[];
   options: CardOption[];
@@ -118,7 +121,23 @@ function assessPrepared(ctx: RepoContext, home: string, contract: Policy, change
     // 위 기본값(알 수 없음)을 그대로 쓴다 — 빈틈으로 보인다.
   }
 
-  const invalidFiles = [...receipts.invalid, ...reviews.invalid, ...resolutions.invalid.map((n) => `resolutions/${n}`)];
+  // 사람 검토 기록 — 머지 게이트와 같은 기준(계약 judge): 이 변경·같은 저장소·지금 값과 맞는 것만. 승인 검토는 이 변경의 검사 영수증을 가리킬 때만
+  // AI 리뷰를 대신하고, 거절 검토는 같은 사람의 더 늦은 신원 확인된 승인 검토가 없으면 막는다. 승인(머지 허용)은 아니다 — 승인은 이 카드의 적용된 답뿐이다.
+  const humans = loadHumanReviews(ctx.store);
+  const changeCheckIds = new Set(receipts.receipts.filter((r) => r.changeId === changeId).map((r) => r.id));
+  const liveHumans = humans.reviews
+    .filter((h) => h.changeId === changeId && sameRepo(h.subject.repo, ctx.repo) && freshnessOf(h, current).fresh)
+    .sort((a, b) => (a.at < b.at ? 1 : -1));
+  // 리뷰를 한 기록: 이 변경의 검사 영수증을 가리키는 검토(승인·거절 모두 — 계약 judge 의 reviewHumans).
+  const humanReviewed = liveHumans.filter((h) => h.checkReceiptIds.length > 0 && h.checkReceiptIds.every((id) => changeCheckIds.has(id)));
+  // 거절은 같은 사람의 더 늦은 신원 확인 **승인 검토**로만 뒤집힌 것으로 본다. 이 카드 자신의 답은 보지 않는다 —
+  // 카드 화면이 제 답에 기대면 새 버전 발급이 화면 해시를 바꿔 방금 받은 카드가 '근거가 바뀌었어요' 가 된다(순환). 이미 답한 카드의 추천은 화면이 숨긴다.
+  const overturned = (h: (typeof liveHumans)[number]) =>
+    humanReviewed.some((a) => a.verdict === "approve" && a.reviewer.name === h.reviewer.name && a.reviewer.identityVerified === true && Date.parse(a.at) > Date.parse(h.at));
+  const humanRejects = liveHumans.filter((h) => h.verdict === "reject" && !overturned(h));
+  const humanVerified = humanReviewed.some((h) => h.reviewer.identityVerified === true);
+
+  const invalidFiles = [...receipts.invalid, ...reviews.invalid, ...resolutions.invalid.map((n) => `resolutions/${n}`), ...humans.invalid.map((n) => `human-reviews/${n}`)];
   const gaps: string[] = [];
   switch (checks.state) {
     case "PASS":
@@ -138,7 +157,9 @@ function assessPrepared(ctx: RepoContext, home: string, contract: Policy, change
       gaps.push(`검사 영수증이 오래됐다(${checks.staleReason ?? "?"}) — 'orbit check run' 을 다시 해야 한다`);
       break;
   }
-  switch (aiView.state) {
+  // AI 리뷰 빈틈은 사람 검토 기록(신원 확인됨)이 리뷰를 대신하면 비운다 — 게이트도 그때는 리뷰를 요구하지 않는다.
+  if (humanReviewed.length > 0 && !humanVerified && aiView.state !== "NO_FINDINGS" && aiView.state !== "FINDINGS") gaps.push("사람 검토 기록의 신원이 확인되지 않았어요 — 리뷰로 쓸 수 없어요");
+  if (!humanVerified) switch (aiView.state) {
     case "NOT_RUN":
       gaps.push("AI 리뷰가 없다 — 머지 게이트는 AI 리뷰나 사람 검토 기록을 요구한다");
       break;
@@ -158,11 +179,11 @@ function assessPrepared(ctx: RepoContext, home: string, contract: Policy, change
   if (invalidFiles.length > 0) gaps.push(`읽지 못한 기록 ${invalidFiles.length}건: ${invalidFiles.slice(0, 5).join(", ")}`);
 
   const recommend: CardView["recommend"] =
-    checks.state === "FAILED" || aiView.requiredOpen > 0
-      ? { answer: "reject", reason: checks.state === "FAILED" ? "검사가 실패했다" : `열린 필수 지적이 ${aiView.requiredOpen}건 있다` }
+    checks.state === "FAILED" || aiView.requiredOpen > 0 || humanRejects.length > 0
+      ? { answer: "reject", reason: checks.state === "FAILED" ? "검사가 실패했다" : aiView.requiredOpen > 0 ? `열린 필수 지적이 ${aiView.requiredOpen}건 있다` : `${humanRejects[0]!.reviewer.name} 님이 사람 검토에서 거절했어요` }
       : gaps.length > 0
         ? { answer: "hold", reason: `빈틈이 ${gaps.length}개 있다 — 먼저 메우세요` }
-        : { answer: "approve", reason: "검사 통과·빈틈 없음. 단 AI 지적 없음은 승인 근거가 아니니 내용을 직접 보고 정하세요" };
+        : { answer: "approve", reason: humanVerified && aiView.state !== "NO_FINDINGS" && aiView.state !== "FINDINGS" ? "검사 통과·사람 검토 기록 있음·빈틈 없음. 그래도 내용을 직접 보고 정하세요" : "검사 통과·빈틈 없음. 단 AI 지적 없음은 승인 근거가 아니니 내용을 직접 보고 정하세요" };
 
   const view: CardView = {
     schemaVersion: 0,
@@ -177,6 +198,7 @@ function assessPrepared(ctx: RepoContext, home: string, contract: Policy, change
     policy: { source: contract.source, fingerprint: contract.fingerprint },
     checks: { state: checks.state, label: checks.label, receiptId: checks.receiptId, reasons: [...checks.reasons], staleReason: checks.staleReason, counts },
     ai: aiView,
+    ...(liveHumans.length > 0 ? { humans: liveHumans.slice(0, 10).map((h) => ({ verdict: h.verdict, reviewer: clean(h.reviewer.name, 80), checkedScope: clean(h.checkedScope, 200), identityVerified: h.reviewer.identityVerified === true, at: h.at })) } : {}),
     checkedScope,
     gaps,
     options: OPTIONS.map((o) => ({ ...o })),
@@ -214,6 +236,7 @@ export function renderCard(view: CardView, p: CardProgress): string {
   L.push(`   ${view.ai.label}${view.ai.state === "NO_FINDINGS" ? " — 지적 없음은 승인이나 통과가 아닙니다" : ""}${view.ai.reason !== null ? ` — ${view.ai.reason}` : ""}${view.ai.staleReason !== null ? ` — 오래된 이유 ${view.ai.staleReason}` : ""}`);
   if (view.ai.total > 0) L.push(`   지적 ${view.ai.total}개 (필수 ${view.ai.requiredOpen}개 열림)`);
   for (const f of view.ai.findings) L.push(`   - ${f.id} ${f.required ? "[필수]" : "[제안]"} ${f.text}`);
+  for (const h of view.humans ?? []) L.push(`   사람 검토: ${h.verdict === "approve" ? "검토함" : "거절"} · ${h.reviewer}(신원 ${h.identityVerified ? "확인됨" : "확인 안 됨"}) · ${h.checkedScope} · ${h.at}`);
   L.push("5) 확인 범위·빈틈");
   L.push(`   확인한 것: ${view.checkedScope.length > 0 ? view.checkedScope.join(", ") : "없음"}`);
   if (view.gaps.length === 0) L.push("   빈틈: 없음(그래도 이 카드는 사람이 코드를 읽었는지·의도에 맞는지는 확인하지 않았습니다)");

@@ -200,8 +200,25 @@ export async function readRange(app: App, req: GateRequest): Promise<{ range: Ra
 
 const hashOf = (v: unknown): string => `sha256:${sha256(JSON.stringify(v))}`;
 
-function explainOf(reasons: readonly HoldReason[], blockers: readonly GateBlocker[]): { code: string; text: string }[] {
-  return [...blockers.map((b) => ({ code: b.code, text: b.message })), ...reasons.map((r) => ({ code: r, text: REASON_TEXT[r] }))];
+/** 이유 문구를 실제 상태에 맞게 고르는 데 쓰는 사실 — 판정에는 쓰지 않는다(문구만). 모르면 기본 문구. */
+/** anyAnswer: 저장소 어디든 승인 답이 있는가 — 계약이 STALE 로 보는 "효력 잃은 승인 답" 의 전제와 같다. */
+export type ExplainFacts = { aiFindings: boolean; cardApproved: boolean; anyAnswer: boolean };
+
+/**
+ * 판정 이유 → 화면 문구. 같은 이유 코드라도 실제 상태에 맞지 않는 말은 하지 않는다(ORB-252):
+ * AI 리뷰에 지적이 있으면 "'지적 없음'" 이라 하지 않고, 효력 있는 승인이 없으면 "승인은 살아 있지만", 답이 하나도 없으면 "다른 변경의 답" 이라 하지 않는다.
+ */
+export function reasonText(r: HoldReason, facts: ExplainFacts | null): string {
+  if (facts !== null) {
+    if (r === "AI_NOT_APPROVAL" && facts.aiFindings) return "AI 리뷰가 끝났어요(지적 있음) — AI 리뷰는 승인이 아니에요. 결정 카드에 사람이 승인하고 적용해야 해요";
+    if (r === "RECHECK_REQUIRED" && !facts.cardApproved) return "합친 결과가 검사한 tree 와 달라져 다시 검사해야 해요";
+    if (r === "STALE" && !facts.anyAnswer) return "이 변경에 맞는 기록이 아니에요(새 커밋·정책 변경) — 이 변경으로 검사·리뷰를 다시 받아 주세요";
+  }
+  return REASON_TEXT[r];
+}
+
+function explainOf(reasons: readonly HoldReason[], blockers: readonly GateBlocker[], facts: ExplainFacts | null = null): { code: string; text: string }[] {
+  return [...blockers.map((b) => ({ code: b.code, text: b.message })), ...reasons.map((r) => ({ code: r, text: reasonText(r, facts) }))];
 }
 
 /** 판정 하나. 어떤 경우에도 던지지 않고(입력 모양·권한 오류 제외) HOLD 와 이유로 돌려준다. */
@@ -374,6 +391,7 @@ export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: Gat
     .slice(0, 10)
     .map((h) => ({ id: h.id, verdict: h.verdict, reviewer: h.reviewer.name, selfReview: h.reviewer.selfReview === true, identityVerified: h.reviewer.identityVerified === true, fresh: freshnessOf(h, current).fresh, at: h.at }));
   const cardId = cardIdOf(change.id);
+  const facts: ExplainFacts = { aiFindings: ai.state === "FINDINGS", cardApproved, anyAnswer: decisions.events.some((e) => e.type === "answer-received" && e.answer === "approve") };
   const lastApplied = decisions.events.filter((e): e is Extract<DecisionEvent, { type: "answer-received" }> => e.type === "answer-received" && e.cardId === cardId).sort((a, b) => (a.at < b.at ? 1 : -1))[0];
   const evidence: GateEvidence = {
     check: { state: chk.state, label: chk.label, receiptId: chk.receiptId },
@@ -420,7 +438,7 @@ export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: Gat
     verdict,
     reasons: judged.reasons,
     blockers,
-    explain: explainOf(judged.reasons, blockers),
+    explain: explainOf(judged.reasons, blockers, facts),
     notes,
     gateHash,
     projectId: req.projectId,
@@ -444,7 +462,7 @@ export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: Gat
   if (afterRecords !== beforeRecords || agentsStamp() !== beforeAgents || !policySame) {
     gate.verdict = "HOLD";
     gate.blockers.push({ code: "EVIDENCE_CHANGED", message: "판정 준비 중 정책·리뷰·결정 근거가 바뀌었다 — 다시 판정하세요" });
-    gate.explain = explainOf(gate.reasons, gate.blockers);
+    gate.explain = explainOf(gate.reasons, gate.blockers, facts);
     gate.gateHash = hashOf({ previous: gate.gateHash, changed: true });
   }
   return { gate, range: rr.range };

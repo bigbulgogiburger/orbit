@@ -1,0 +1,311 @@
+// ORB-252 변경 화면의 게이트·결정 카드가 실제 판정과 엇갈리던 곳 — 화면 표시도 모르면 보류(fail-closed).
+// 서버: 이유 문구를 실제 상태별로(지적 있음·승인 없음·답 없음) 가르고, 결정 카드가 사람 검토 기록을 게이트와 같은 기준으로 본다.
+// 화면: 병합·사람 검토가 판정 변경으로 거절되면 곧바로 보류로 보이고 다시 읽으며, 빈 변경·병합된 변경엔 카드 받기가 없다.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test, { after } from "node:test";
+import { runInNewContext } from "node:vm";
+import { transformSync } from "esbuild";
+import { REASON_TEXT, reasonText } from "../../src/merge/gate.ts";
+import { recordHumanReview } from "../../src/merge/merge.ts";
+import { cardState, issueGitCard } from "../../src/web/gitcards.ts";
+import * as decision from "../../ui/src/lib/decision.ts";
+import * as mergeGate from "../../ui/src/lib/merge-gate.ts";
+import { type MergeGate, activeRefusal, canMerge, refusalText, shownGate } from "../../ui/src/lib/merge-gate.ts";
+import { cleanup } from "./helpers.ts";
+import { decide, gateOf, mergeWorld, web } from "../merge/helpers.ts";
+
+after(cleanup);
+
+const ui = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
+
+// ── 서버: 이유 문구 갈래 ──
+
+test("ORB-252 이유 문구: AI 리뷰에 지적이 있으면 \"'지적 없음'\" 이라 하지 않는다 — 실제 게이트", async () => {
+  const w = await mergeWorld({ check: "pass", review: "findings" });
+  const g = await gateOf(w);
+  assert.equal(g.verdict, "HOLD");
+  assert.equal(g.evidence?.ai.state, "FINDINGS");
+  const ai = g.explain.find((x) => x.code === "AI_NOT_APPROVAL");
+  assert.ok(ai, JSON.stringify(g.explain));
+  assert.doesNotMatch(ai.text, /지적 없음/, "지적이 있는데 '지적 없음' 이라 했다");
+  assert.match(ai.text, /지적 있음/);
+  // 지적 없는 리뷰면 원래 문구 그대로
+  const clean = await gateOf(await mergeWorld({ check: "pass", review: "clean" }));
+  assert.equal(clean.explain.find((x) => x.code === "AI_NOT_APPROVAL")?.text, REASON_TEXT.AI_NOT_APPROVAL);
+});
+
+test("ORB-252 이유 문구: 승인이 없으면 '승인은 살아 있지만'·'다른 변경의 답' 을 말하지 않는다", () => {
+  const none = { aiFindings: false, cardApproved: false, anyAnswer: false };
+  assert.doesNotMatch(reasonText("RECHECK_REQUIRED", none), /승인은 살아 있지만/);
+  assert.match(reasonText("RECHECK_REQUIRED", none), /다시 검사/);
+  assert.doesNotMatch(reasonText("STALE", none), /다른 변경의 답|결정/);
+  assert.match(reasonText("STALE", none), /새 커밋·정책 변경/);
+  // 승인·답이 있으면 원래 문구(그 말이 맞다)
+  const live = { aiFindings: false, cardApproved: true, anyAnswer: true };
+  assert.equal(reasonText("RECHECK_REQUIRED", live), REASON_TEXT.RECHECK_REQUIRED);
+  assert.equal(reasonText("STALE", live), REASON_TEXT.STALE);
+  // 모르면(사실 없음) 원래 문구
+  for (const r of Object.keys(REASON_TEXT) as (keyof typeof REASON_TEXT)[]) assert.equal(reasonText(r, null), REASON_TEXT[r]);
+});
+
+// ── 서버: 결정 카드가 사람 검토 기록을 안다 ──
+
+test("ORB-252 카드: 사람 검토 기록 뒤 추천이 게이트와 같다 — AI 리뷰 빈틈이 사라지고, 거절 기록이면 추천도 거절", async () => {
+  const w = await mergeWorld({ check: "pass", review: "none" });
+  const before = await cardState(w.app, w.path, w.s.head, w.s.base);
+  assert.equal(before.view?.recommend.answer, "hold");
+  assert.ok(before.view?.gaps.some((x) => /AI 리뷰가 없다/.test(x)), JSON.stringify(before.view?.gaps));
+  const g = await gateOf(w);
+  await recordHumanReview(w.app, { projectId: w.projectId, path: w.path, person: w.owner, via: web, seenGateHash: g.gateHash, verdict: "approve", checkedScope: "diff 전체를 읽었어요" });
+  const gh = await gateOf(w);
+  assert.deepEqual(gh.reasons, [], "게이트는 리뷰 칸을 사람 검토 기록으로 채운다");
+  const after1 = await cardState(w.app, w.path, w.s.head, w.s.base);
+  assert.deepEqual(after1.view?.gaps, [], "게이트는 리뷰가 채워졌다는데 카드는 빈틈이 남았다");
+  assert.equal(after1.view?.recommend.answer, "approve");
+  assert.match(after1.view?.recommend.reason ?? "", /사람 검토 기록 있음/);
+  assert.equal(after1.view?.humans?.[0]?.verdict, "approve");
+  assert.notEqual(after1.viewHash, before.viewHash, "사람 검토가 카드 화면 해시에 들어가지 않았다");
+
+  const g2 = await gateOf(w);
+  await recordHumanReview(w.app, { projectId: w.projectId, path: w.path, person: w.owner, via: web, seenGateHash: g2.gateHash, verdict: "reject", checkedScope: "다시 보니 문제" });
+  assert.ok((await gateOf(w)).reasons.includes("REJECTED"));
+  const rejected = await cardState(w.app, w.path, w.s.head, w.s.base);
+  assert.equal(rejected.view?.recommend.answer, "reject", "게이트는 거절로 막는데 카드는 거절을 추천하지 않았다");
+  assert.match(rejected.view?.recommend.reason ?? "", /사람 검토에서 거절했어요/);
+});
+
+test("ORB-252 카드(Codex R3): 검사 영수증을 가리키는 거절 검토도 리뷰를 한 기록 — AI 리뷰 빈틈이 없고 추천은 거절", async () => {
+  const w = await mergeWorld({ check: "pass", review: "none" });
+  const g = await gateOf(w);
+  await recordHumanReview(w.app, { projectId: w.projectId, path: w.path, person: w.owner, via: web, seenGateHash: g.gateHash, verdict: "reject", checkedScope: "문제가 있어요" });
+  const gate = await gateOf(w);
+  assert.ok(!gate.reasons.includes("NO_REVIEW"), "게이트는 거절 검토를 리뷰로 친다");
+  const st = await cardState(w.app, w.path, w.s.head, w.s.base);
+  assert.equal(st.view?.gaps.some((x) => /AI 리뷰/.test(x)), false, JSON.stringify(st.view?.gaps));
+  assert.equal(st.view?.recommend.answer, "reject");
+});
+
+test("ORB-252 카드(Codex R3): 카드 화면은 제 답을 보지 않는다 — 답·적용·새 버전 발급에도 화면 해시가 그대로라 방금 받은 카드에 바로 답할 수 있다", async () => {
+  const w = await mergeWorld({ check: "pass", review: "clean" });
+  const g = await gateOf(w);
+  await recordHumanReview(w.app, { projectId: w.projectId, path: w.path, person: w.owner, via: web, seenGateHash: g.gateHash, verdict: "reject", checkedScope: "처음엔 문제로 봤어요" });
+  const before = await cardState(w.app, w.path, w.s.head, w.s.base);
+  await new Promise((r) => setTimeout(r, 5));
+  await decide(w); // 같은 사람이 카드로 승인·적용 — 게이트는 거절이 뒤집혀 통과
+  assert.equal((await gateOf(w)).verdict, "PASS");
+  const applied = await cardState(w.app, w.path, w.s.head, w.s.base);
+  assert.equal(applied.viewHash, before.viewHash, "제 답을 보고 화면이 바뀌었다(순환)");
+  const renewed = await issueGitCard(w.app, w.path, "test", { head: w.s.head, base: w.s.base, renew: true });
+  const st = await cardState(w.app, w.path, w.s.head, w.s.base);
+  const latest = st.versions?.find((v) => v.version === renewed.version);
+  assert.equal(decision.cardStatusOf(latest, st.viewHash).kind, "open", "방금 받은 새 버전이 '근거가 바뀌었어요' 다");
+  // 이미 답·적용된 카드에서는 화면이 추천을 숨긴다 — 게이트와 엇갈린 추천을 보이지 않게
+  for (const kind of ["effective", "answered", "unverified", "recorded"] as const) assert.equal(decision.recommendVisible({ kind } as decision.CardStatus), false, kind);
+  for (const kind of ["none", "open", "view-changed"] as const) assert.equal(decision.recommendVisible({ kind } as decision.CardStatus), true, kind);
+  assert.match(ui("pages/repo.tsx"), /\{noDecision === null && recommendVisible\(st\) && <div/);
+});
+
+test("ORB-252 카드(Codex R2): 사람 검토 기록이 없는 카드는 화면이 옛 판과 같다 — 칸도 문구도 그대로라 열린 카드의 화면 해시가 바뀌지 않는다", async () => {
+  // 화면 해시는 view 전체(문구 포함)의 지문이다. 옛 판이 내던 칸·글자를 그대로 못 박아, 말투만 바꿔도 열린 카드가 '근거가 바뀌었어요' 로 막히는 회귀를 잡는다.
+  const OLD_KEYS = ["schemaVersion", "cardId", "changeId", "question", "repo", "base", "head", "tree", "patchId", "policy", "checks", "ai", "checkedScope", "gaps", "options", "recommend"];
+  const n = await mergeWorld({ check: "pass", review: "none" });
+  const none = (await cardState(n.app, n.path, n.s.head, n.s.base)).view;
+  assert.deepEqual(Object.keys(none ?? {}), OLD_KEYS);
+  assert.deepEqual(none?.gaps, ["AI 리뷰가 없다 — 머지 게이트는 AI 리뷰나 사람 검토 기록을 요구한다"]);
+  assert.deepEqual(none?.recommend, { answer: "hold", reason: "빈틈이 1개 있다 — 먼저 메우세요" });
+  const w = await mergeWorld({ check: "pass", review: "clean" });
+  const clean = (await cardState(w.app, w.path, w.s.head, w.s.base)).view;
+  assert.deepEqual(Object.keys(clean ?? {}), OLD_KEYS);
+  assert.deepEqual(clean?.recommend, { answer: "approve", reason: "검사 통과·빈틈 없음. 단 AI 지적 없음은 승인 근거가 아니니 내용을 직접 보고 정하세요" });
+});
+
+// ── 화면: 거절 뒤 보류로 바뀌고 병합이 꺼진다 ──
+
+const PASS: MergeGate = {
+  verdict: "PASS", reasons: [], blockers: [], explain: [], notes: [], gateHash: `sha256:${"a".repeat(64)}`, projectId: "p", targetRef: "refs/heads/main",
+  targetOid: "1".repeat(40), head: "2".repeat(40), base: "3".repeat(40), headTree: "4".repeat(40), resultTree: "5".repeat(40), changeId: "c", policy: null, requiredScopes: [],
+  evidence: null, checkedOut: null, branches: ["refs/heads/main"], recentMerges: [], mergedRecord: null,
+};
+
+test("ORB-252 거절 판단: GATE_CHANGED·TARGET_MOVED 는 코드 접두 없는 한국어, 보낸 판정이 그대로면 보류로 보이고 병합이 꺼진다 — 새 판정이 오면 풀린다", () => {
+  const t = refusalText("GATE_CHANGED: 화면에서 본 뒤 판정이 바뀌었다 — 새로 고쳐 다시 확인하세요");
+  assert.doesNotMatch(t, /GATE_CHANGED|바뀌었다/);
+  assert.match(t, /판정이 바뀌었어요/);
+  assert.doesNotMatch(refusalText("TARGET_MOVED: refs/heads/main 가 그 사이 움직였다 — 바꾸지 않았다. 새로 고쳐 다시 판정하세요"), /TARGET_MOVED/);
+  assert.doesNotMatch(refusalText("RECHECK_REQUIRED: 합친 결과 tree 가 판정 때와 다르다"), /RECHECK_REQUIRED/);
+  assert.match(refusalText("머지 게이트가 보류다: NO_REVIEW"), /보류예요/);
+  assert.match(refusalText("모르는 거절"), /^모르는 거절 — 판정을 다시 읽었어요$/);
+
+  const r = { hash: PASS.gateHash, text: t };
+  assert.equal(canMerge(PASS), true);
+  const held = shownGate(PASS, r)!;
+  assert.equal(held.verdict, "HOLD", "거절된 판정을 통과로 보였다");
+  assert.equal(canMerge(held), false, "거절 뒤에도 병합 단추가 켜져 있다");
+  assert.equal(PASS.verdict, "PASS", "서버 판정 값 자체를 바꿨다");
+  const moved = { ...PASS, gateHash: `sha256:${"b".repeat(64)}`, verdict: "HOLD" as const, reasons: ["TARGET_MOVED"] };
+  assert.equal(activeRefusal(moved, r), null, "새 판정이 왔는데 거절이 남았다");
+  assert.equal(shownGate(moved, r), moved);
+  assert.equal(shownGate(PASS, null), PASS);
+});
+
+/** 머지 게이트 칸을 진짜 소스로 그린다(React 없이 — jsx 를 객체로). useState 는 순서대로 미리 준 값. */
+function renderPanel(gate: MergeGate, states: unknown[], post: (path: string, body: unknown) => Promise<unknown>) {
+  const module = { exports: {} as Record<string, any> };
+  const sets: unknown[][] = Array.from({ length: 8 }, () => []);
+  let i = 0;
+  const reloads: number[] = [];
+  const names = new Proxy({}, { get: (_t, k) => (k === "__esModule" ? false : String(k)) });
+  runInNewContext(transformSync(ui("components/merge-gate.tsx"), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
+    module, exports: module.exports, Fragment: "Fragment",
+    jsx: (type: unknown, props: Record<string, any> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
+    require(name: string) {
+      if (name === "react") return { useState: (v: unknown) => { const k = i++; return [k < states.length && states[k] !== undefined ? states[k] : v, (x: unknown) => sets[k]?.push(x)]; } };
+      if (name === "@/lib/merge-gate") return mergeGate;
+      if (name === "@/lib/decision") return { ...decision, canDecideProject: () => true };
+      if (name === "@/lib/api") return { enc: encodeURIComponent, get: async () => ({}), post };
+      if (name === "@/lib/format") return { short: (v: string | null) => String(v ?? "").slice(0, 10) };
+      if (name === "@/lib/labels") return { STATE: {} };
+      if (name === "@/lib/store") return { bumpChange() {}, sessionStore: {}, useStore: () => ({ person: { role: "owner" } }) };
+      if (name === "@/hooks/use-api") return { useApi: () => ({ data: null, error: null, reload() {} }) };
+      return names;
+    },
+  });
+  const tree = module.exports.MergeGatePanel({ base: "/api/x", gate: { data: gate, error: null, refreshing: false, reload: () => reloads.push(1) }, setTarget() {} });
+  return { tree, sets, reloads };
+}
+const flat = (n: any): any[] => (Array.isArray(n) ? n.flatMap(flat) : n === null || typeof n !== "object" ? [] : [n, ...(n.children ?? []).flatMap(flat)]);
+const textOf = (n: any): string => (Array.isArray(n) ? n.map(textOf).join("") : n === null || n === undefined || typeof n === "boolean" ? "" : typeof n !== "object" ? String(n) : (n.children ?? []).map(textOf).join(""));
+const mergeButton = (tree: any) => flat(tree).find((n) => n.type === "ActionButton" && n.props.confirmLabel === "병합");
+// MergeGatePanel 의 useState 순서: scope, reason, last, refusal
+const REFUSAL_SLOT = 3;
+
+test("ORB-252 화면: 「병합」이 GATE_CHANGED 로 거절되면 그 판정으로 거절을 기억하고 곧바로 다시 읽는다 — 알림은 한국어 이유만", async () => {
+  const { tree, sets, reloads } = renderPanel(PASS, [], async () => {
+    throw new Error("GATE_CHANGED: 화면에서 본 뒤 판정이 바뀌었다 — 새로 고쳐 다시 확인하세요");
+  });
+  const btn = mergeButton(tree);
+  assert.equal(btn.props.disabled, false, "통과 판정인데 병합이 꺼져 있다");
+  const frozen = btn.props.freeze();
+  await assert.rejects(btn.props.onAct(frozen), (e: Error) => !/GATE_CHANGED|바뀌었다/.test(e.message) && /판정이 바뀌었어요/.test(e.message));
+  assert.equal(reloads.length, 1, "거절 뒤 판정을 다시 읽지 않았다");
+  assert.equal(JSON.stringify(sets[REFUSAL_SLOT]), JSON.stringify([{ hash: PASS.gateHash, text: refusalText("GATE_CHANGED: x") }]), "거절을 그 판정 해시로 기억하지 않았다");
+});
+
+test("ORB-252 화면: 거절이 걸린 동안(같은 판정 해시) 칸은 보류·병합 꺼짐·이유와 「판정 다시 읽기」 — 새 판정이면 원래대로", () => {
+  const refusal = { hash: PASS.gateHash, text: refusalText("GATE_CHANGED: x") };
+  const held = renderPanel(PASS, [undefined, undefined, undefined, refusal], async () => ({}));
+  const all = textOf(held.tree);
+  assert.match(all, /아직 합치면 안 돼요/);
+  assert.doesNotMatch(all, /합쳐도 돼요/);
+  assert.equal(mergeButton(held.tree).props.disabled, true, "거절 뒤에도 병합이 켜져 있다");
+  assert.match(all, /판정을 다시 확인해야 해요/);
+  const again = flat(held.tree).find((n) => n.type === "Button" && /판정 다시 읽기/.test(textOf(n)));
+  assert.ok(again, "다시 읽기 단추가 없다");
+  again.props.onClick();
+  assert.equal(held.reloads.length, 1);
+  assert.deepEqual(held.sets[REFUSAL_SLOT], [null]);
+
+  const fresh = renderPanel({ ...PASS, gateHash: `sha256:${"c".repeat(64)}` }, [undefined, undefined, undefined, refusal], async () => ({}));
+  assert.match(textOf(fresh.tree), /합쳐도 돼요/);
+  assert.equal(mergeButton(fresh.tree).props.disabled, false);
+});
+
+test("ORB-252 화면: 사람 검토 기록 요청도 같은 거절 처리, 병합 뒤엔 '빨리 감기로 맞춰요' 안내를 보이지 않고 조사는 '가지가'", () => {
+  const s = ui("components/merge-gate.tsx");
+  assert.match(s, /guard\(f, post\(`\$\{base\}\/human-review`/);
+  assert.match(s, /guard\(f, post<MergeResult>\(`\$\{base\}\/merge`/);
+  assert.match(s, /\{g\.checkedOut && !merged && \(/);
+  assert.doesNotMatch(s, /\{branch\}<\/b> 가 |\) \} 가 /);
+  const merged = renderPanel({ ...PASS, verdict: "HOLD", blockers: [{ code: "ALREADY_MERGED", message: "x" }], checkedOut: { path: "/w", clean: true }, mergedRecord: { targetRef: "refs/heads/main", newOid: "9".repeat(40), at: "2026-11-15T00:00:00Z" } }, [], async () => ({}));
+  assert.doesNotMatch(textOf(merged.tree), /병합하면 그 폴더도/);
+});
+
+// ── 화면: 결정 카드 ──
+
+test("ORB-252 결정할 변경 없음: 병합된 변경·빈 변경(base = head)", () => {
+  assert.equal(decision.noDecisionOf({ head: "a", base: "b" }, true), "merged");
+  assert.equal(decision.noDecisionOf({ head: "a", base: "a" }, false), "empty");
+  assert.equal(decision.noDecisionOf({ head: "a", base: "b" }, false), null);
+  assert.match(decision.NO_DECISION_TEXT.empty.title, /결정할 변경이 없어요/);
+});
+
+/** 저장소 화면을 진짜 소스로 그린다(repo-actions.test.ts 와 같은 방식). */
+function renderRepo(view: Record<string, unknown>, extra: Record<string, unknown> = {}, rangeProblem: string | null = null) {
+  const card = { available: true, cardId: "card", viewHash: "view", view, latest: null, versions: [], ...extra };
+  const module = { exports: {} as Record<string, any> };
+  const names = new Proxy({}, { get: (_t, k) => (k === "__esModule" ? false : String(k)) });
+  runInNewContext(transformSync(ui("pages/repo.tsx"), { loader: "tsx", format: "cjs", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
+    module, exports: module.exports, Fragment: "Fragment",
+    jsx: (type: unknown, props: Record<string, unknown> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
+    require(name: string) {
+      if (name === "react") return { useState: (v: unknown) => [v, () => {}], useRef: (v: unknown) => ({ current: v }), useEffect: () => {} };
+      if (name === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
+      if (name === "@/lib/decision") return decision;
+      if (name === "@/lib/merge-gate") return mergeGate;
+      if (name === "@/hooks/use-api") return { useApi: (path: string | null) => ({ error: null, reload() {}, data: path === null ? undefined : path.endsWith("/card") ? card : path.endsWith("/provenance") ? null : path.includes("merge-gate") ? undefined : { project: { id: "project", name: "프로젝트", repos: [] } } }) };
+      if (name === "@/hooks/use-directory") return { useDir: () => ({ leadOf: () => null }) };
+      if (name === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}) };
+      if (name === "@/components/provenance") return { ...names, externalOf: () => null };
+      if (name === "@/lib/labels") return { ANSWER: {}, STATE: {} };
+      if (name === "@/lib/format") return { short: (v: string) => v };
+      if (name === "@/lib/store") return { bumpChange() {}, toast() {}, sessionStore: {}, useStore: () => ({ person: { role: "owner" } }) };
+      return names;
+    },
+  });
+  return module.exports.RepoPage({ id: "project", root: "root", range: {}, rangeProblem });
+}
+const VIEW = {
+  question: "이 변경을 머지해도 되는지 정해 주세요", base: "a".repeat(40), head: "b".repeat(40), tree: "c", policy: { source: "base", fingerprint: "p" },
+  recommend: { answer: "hold", reason: "빈틈이 1개 있어요 — 먼저 메워 주세요" }, checks: { state: "PASS", reasons: [] }, ai: { state: "NOT_RUN", findings: [], total: 0 },
+  checkedScope: [], gaps: ["AI 리뷰가 없어요"], options: [{ answer: "approve", label: "승인", effect: "x" }],
+};
+
+test("ORB-252 화면: 빈 변경(base = head)엔 「결정 카드 받기」·추천·빈틈이 없고 '결정할 변경이 없어요'", () => {
+  const normal = textOf(renderRepo(VIEW));
+  assert.match(normal, /결정 카드 받기/);
+  const empty = textOf(renderRepo({ ...VIEW, base: VIEW.head }));
+  assert.doesNotMatch(empty, /결정 카드 받기|새 카드 받기/, "빈 변경에 카드 받기가 있다");
+  assert.doesNotMatch(empty, /이 변경을 머지해도 되는지/);
+  assert.doesNotMatch(empty, /먼저 메워 주세요/);
+  assert.match(empty, /결정할 변경이 없어요/);
+});
+
+test("ORB-252 E-09: 새 커밋으로 옛 답이 효력을 잃었으면 카드가 없다는 말 옆에 그 이유 한 줄", () => {
+  assert.equal(decision.priorAnswerNote([]), null);
+  assert.equal(decision.priorAnswerNote([{ answer: null, state: "OPEN" }]), null);
+  const note = decision.priorAnswerNote([{ answer: null, state: "OPEN" }, { answer: "approve", state: "APPLIED" }]);
+  assert.match(note ?? "", /새 커밋으로 변경 내용\(tree\)이 바뀌어 그 답은 이 변경에 쓰이지 않아요/);
+  const t = textOf(renderRepo(VIEW, { others: [{ cardId: "old", version: 1, state: "APPLIED", answer: "approve", tree: "t", head: "h".repeat(40), base: "a".repeat(40), at: "2026-11-15T00:00:00Z" }] }));
+  assert.match(t, /아직 결정 카드가 없어요/);
+  assert.match(t, /그 답은 이 변경에 쓰이지 않아요/);
+});
+
+test("ORB-252 E-10: 열린 카드가 내가 보내지 않은 사이 답해지면 '다른 곳에서 먼저 답했어요' — 내가 보낸 답·다른 카드는 아님", () => {
+  const open = { cardId: "c", version: 1, answered: false };
+  const answered = { cardId: "c", version: 1, answered: true };
+  assert.equal(decision.answeredElsewhere(open, answered, false), true);
+  assert.equal(decision.answeredElsewhere(open, answered, true), false, "내 답을 남의 답이라 했다");
+  assert.equal(decision.answeredElsewhere(open, { cardId: "d", version: 1, answered: true }, false), false);
+  assert.equal(decision.answeredElsewhere(open, { cardId: "c", version: 2, answered: true }, false), false, "새 버전을 답이라 했다");
+  assert.equal(decision.answeredElsewhere(null, answered, false), false);
+  assert.equal(decision.answeredElsewhere(answered, answered, false), false);
+  // (Codex R1) 답 없이 근거만 바뀌어(화면 해시 — view-changed) 열림이 아니게 돼도 답이 아니다: 표시는 답의 유무로만 정한다
+  assert.equal(decision.answeredElsewhere(open, { cardId: "c", version: 1, answered: false }, false), false);
+  assert.match(decision.ANSWERED_ELSEWHERE, /다른 곳에서 먼저 답했어요/);
+  const s = ui("pages/repo.tsx");
+  assert.match(s, /if \(answeredElsewhere\(lastMark\.current, nowMark, sentByMe\.current\)\) toast\(ANSWERED_ELSEWHERE, "warn"\);/);
+  assert.match(s, /answered: nowLatest !== undefined && nowLatest\.answer !== null/, "알림을 답이 아닌 카드 상태(열림)로 정한다");
+  assert.match(s, /sentByMe\.current = true;\n\s+return post\(`\$\{base\}\/card\/answer`/);
+});
+
+test("ORB-252 C-14: 주소의 base 가 커밋 id 가 아니면(base=main) 말없이 버리지 않고 안내 — 범위는 기본으로", () => {
+  const h = "b".repeat(40);
+  assert.deepEqual(decision.repoRangeOf(h, "main"), {});
+  assert.match(decision.rangeProblemOf(h, "main") ?? "", /주소의 base 를 읽지 못했어요/);
+  assert.match(decision.rangeProblemOf(null, "main") ?? "", /head·base/);
+  assert.equal(decision.rangeProblemOf(h, "a".repeat(40)), null);
+  assert.equal(decision.rangeProblemOf(null, null), null);
+  assert.match(ui("app.tsx"), /rangeProblem=\{rangeProblemOf\(r\.query\.get\("head"\), r\.query\.get\("base"\)\)\}/);
+  assert.match(textOf(renderRepo(VIEW, {}, "주소의 base 를 읽지 못했어요 — x")), /주소의 base 를 읽지 못했어요/);
+});

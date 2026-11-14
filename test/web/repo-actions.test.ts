@@ -26,7 +26,7 @@ function render(state = "none", src = source) {
     module, exports: module.exports, Fragment: "Fragment",
     jsx: (type: string, props: Record<string, unknown> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     require(name: string) {
-      if (name === "react") return { useState: (v: unknown) => [v, () => {}] };
+      if (name === "react") return { useState: (v: unknown) => [v, () => {}], useRef: (v: unknown) => ({ current: v }), useEffect: () => {} };
       if (name === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
       if (name === "@/lib/decision") return decision;
       if (name === "@/lib/merge-gate") return mergeGate;
@@ -61,7 +61,7 @@ function assertFirst(src = source) {
 }
 test("저장소 카드의 첫 줄에 다음 행동이 있다", () => assertFirst());
 test("reject: 행동 줄을 빈틈 뒤로 돌린 원본 밖 사본은 구조 시험에 실패한다", () => {
-  const start = source.indexOf("          {(needIssue(st) || applyTarget !== null) && (");
+  const start = source.indexOf("          {((noDecision === null && needIssue(st)) || applyTarget !== null) && (");
   const end = source.indexOf("\n          <div className=\"flex items-start gap-3\">", start);
   assert.ok(start >= 0 && end > start);
   const block = source.slice(start, end);

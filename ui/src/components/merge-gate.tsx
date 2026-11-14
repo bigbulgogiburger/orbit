@@ -5,13 +5,14 @@ import { useState } from "react";
 import { CircleCheck, GitBranch, GitMerge, ShieldAlert, Upload, UserCheck } from "lucide-react";
 import { ActionButton, EmptyState, IdChip, Labeled, LongText, Notice, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { Mascot } from "@/components/mascot";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useApi, type ApiState } from "@/hooks/use-api";
 import { enc, get, post } from "@/lib/api";
 import { NO_DECIDE_PUSH, canDecideProject, changedSince } from "@/lib/decision";
 import { short } from "@/lib/format";
-import { type MergeGate, type MergeResult, type PushPreview, type PushResult, branchName, canMerge, canPush, canShowPush, decisionBadge, humanReviewBody, mergeBody, mergedStateOf, needsHuman, pushBody, pushResultText, seenGateOf } from "@/lib/merge-gate";
+import { type GateRefusal, type MergeGate, type MergeResult, type PushPreview, type PushResult, type SeenGate, activeRefusal, branchName, canMerge, canPush, canShowPush, decisionBadge, humanReviewBody, mergeBody, mergedStateOf, needsHuman, pushBody, pushResultText, refusalText, seenGateOf, shownGate } from "@/lib/merge-gate";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { ProjectMember } from "@/lib/types";
 
@@ -24,12 +25,23 @@ export function MergeGatePanel({ base, gate, setTarget, why = null }: { base: st
   const [scope, setScope] = useState("변경 전체(diff)를 직접 읽었어요");
   const [reason, setReason] = useState("");
   const [last, setLast] = useState<MergeResult | null>(null);
+  const [refusal, setRefusal] = useState<GateRefusal | null>(null);
   // 병합·사람 검토 본문은 얼린 판정의 head·base 로 간다(mergeBody) — 판정을 읽을 때만 범위를 붙이면 된다.
-  const g = gate.data;
+  // 거절되면(ORB-252) 그 판정을 더는 믿지 않는다: 보류로 보이고(shownGate) 곧바로 다시 읽는다. 새 판정이 오면 풀린다.
+  const refused = activeRefusal(gate.data, refusal);
+  const g = shownGate(gate.data, refusal);
   const refresh = () => {
     gate.reload();
     bumpChange();
   };
+  const guard = <T,>(f: SeenGate, p: Promise<T>): Promise<T> =>
+    p.catch((e: unknown) => {
+      const m = (e as { message?: unknown } | null)?.message;
+      const text = refusalText(typeof m === "string" ? m : String(e));
+      setRefusal({ hash: f.gateHash, text });
+      refresh();
+      throw new Error(text);
+    });
   const seenNow = () => seenGateOf(g);
   const changed = (f: ReturnType<typeof seenNow>) => changedSince(f, seenNow());
 
@@ -144,7 +156,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null }: { base: st
                     disabled={scope.trim() === "" || why !== null}
                     freeze={seenNow}
                     changed={changed}
-                    onAct={(f) => (f === null ? stale() : post(`${base}/human-review`, humanReviewBody(f, v, scope.trim())))}
+                    onAct={(f) => (f === null ? stale() : guard(f, post(`${base}/human-review`, humanReviewBody(f, v, scope.trim()))))}
                     confirmTitle={v === "approve" ? "검토함(승인)으로 남길까요?" : "거절 검토로 남길까요?"}
                     confirm={v === "approve" ? "이 tree·정책을 직접 읽었다는 사람의 검토 기록이에요(리뷰를 대신해요 — 병합 승인은 결정 카드로). 새 커밋이 오면 효력이 없어져요." : "거절 기록은 이 tree 의 병합을 막아요. 뒤집으려면 같은 사람이 더 늦게 승인해야 해요."}
                     confirmLabel="기록"
@@ -240,15 +252,26 @@ export function MergeGatePanel({ base, gate, setTarget, why = null }: { base: st
           warnings
         )}
 
-        {g.checkedOut && (
+        {refused && (
+          <Notice tone="warn" icon={<ShieldAlert className="size-4" />}>
+            <b>판정을 다시 확인해야 해요</b> — {refused.text}
+            <span className="mt-2 block">
+              <Button type="button" size="sm" variant="outline" className="rounded-full" disabled={gate.refreshing} onClick={() => { setRefusal(null); refresh(); }}>
+                판정 다시 읽기
+              </Button>
+            </span>
+          </Notice>
+        )}
+
+        {g.checkedOut && !merged && (
           <Notice tone={g.checkedOut.clean ? "info" : "warn"} icon={<span aria-hidden="true">{g.checkedOut.clean ? "↻" : "▲"}</span>}>
             {g.checkedOut.clean ? (
               <>
-                <b>{branch}</b> 가 다른 작업 폴더에 체크아웃돼 있어요 — 병합하면 그 폴더도 빨리 감기로 맞춰요.
+                <b>{branch}</b> 가지가 다른 작업 폴더에 체크아웃돼 있어요 — 병합하면 그 폴더도 빨리 감기로 맞춰요.
               </>
             ) : (
               <>
-                <b>{branch}</b> 를 체크아웃한 작업 폴더에 커밋 안 한 변경이 있어요 — 정리하기 전에는 병합하지 않아요(작업 트리는 건드리지 않아요).
+                <b>{branch}</b> 가지를 체크아웃한 작업 폴더에 커밋 안 한 변경이 있어요 — 정리하기 전에는 병합하지 않아요(작업 트리는 건드리지 않아요).
               </>
             )}
             <span className="mt-1 block truncate font-mono text-xs" title={g.checkedOut.path}>
@@ -268,7 +291,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null }: { base: st
             disabled={!canMerge(g)}
             freeze={seenNow}
             changed={changed}
-            onAct={(f) => (f === null ? stale() : post<MergeResult>(`${base}/merge`, mergeBody(f)))}
+            onAct={(f) => (f === null ? stale() : guard(f, post<MergeResult>(`${base}/merge`, mergeBody(f))))}
             confirmTitle={`${branch} 에 합칠까요?`}
             confirm={`head ${short(g.head, 10)} 를 ${branch} 에 합쳐요(병합 커밋을 새로 만들어요). 누르면 서버가 판정을 다시 하고, 그 사이 바뀌었으면 합치지 않아요.`}
             confirmLabel="병합"
@@ -287,7 +310,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null }: { base: st
 
         {last && (
           <Notice tone="ok" icon={<CircleCheck className="size-4" />}>
-            <b>병합했어요</b> — {branchName(last.targetRef)} 가 <span className="font-mono">{short(last.oldOid, 10)}</span> → <span className="font-mono">{short(last.newOid, 10)}</span> 로 바뀌었어요.
+            <b>병합했어요</b> — {branchName(last.targetRef)} 가지가 <span className="font-mono">{short(last.oldOid, 10)}</span> → <span className="font-mono">{short(last.newOid, 10)}</span> 로 바뀌었어요.
             {last.syncedWorktree && <span className="block text-xs">작업 폴더도 맞췄어요: {last.syncedWorktree}</span>}
           </Notice>
         )}
@@ -372,7 +395,7 @@ function PushBox({ base, projectId }: { base: string; projectId: string }) {
       )}
       {p && p.state === "up-to-date" && (
         <Notice tone="ok" icon={<CircleCheck className="size-4" />}>
-          이미 올라가 있어요 — 원격 {p.branch ? branchName(p.branch) : ""} 가 이 commit 이에요.
+          이미 올라가 있어요 — 원격 {p.branch ? branchName(p.branch) : ""} 가지가 이 commit 이에요.
         </Notice>
       )}
       {p && p.state === "ready" && (

@@ -177,6 +177,8 @@ export type CardView = {
   policy: { source: string; fingerprint: string };
   checks: { state: string; label: string; receiptId: string | null; reasons: string[]; counts: string | null };
   ai: { state: string; label: string; total: number; requiredOpen: number; reason: string | null; findings: { id: string; required: boolean; text: string }[] };
+  /** 이 변경의 지금 값과 맞는 사람 검토 기록(ORB-252) — 없으면 칸이 없다. */
+  humans?: { verdict: "approve" | "reject"; reviewer: string; checkedScope: string; identityVerified: boolean; at: string }[];
   checkedScope: string[];
   gaps: string[];
   options: CardOption[];

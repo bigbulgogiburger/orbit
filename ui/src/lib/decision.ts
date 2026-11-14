@@ -16,6 +16,17 @@ export function repoRangeOf(head: string | null, base: string | null): RepoRange
   return head !== null && base !== null && REV.test(head) && REV.test(base) ? { head, base } : {};
 }
 
+/**
+ * 주소의 범위를 쓰지 못한 이유(ORB-252) — head·base 중 하나라도 적혔는데 커밋 id(40·64자)가 아니거나 하나만 있으면 한 줄. 없으면 null.
+ * 그때 화면은 기본 범위를 보이므로, 주소와 다르다는 것을 말없이 넘기지 않는다(가지 이름은 풀지 않는다 — 움직이는 이름으로 결정하지 않게).
+ */
+export function rangeProblemOf(head: string | null, base: string | null): string | null {
+  if (head === null && base === null) return null;
+  const bad = [["head", head], ["base", base]].filter(([, v]) => v === null || !REV.test(v as string)).map(([k]) => k);
+  if (bad.length === 0) return null;
+  return `주소의 ${bad.join("·")} 를 읽지 못했어요 — 커밋 id(40자)여야 해요. 가지 이름은 쓸 수 없어요. 지금은 기본 범위(지금 HEAD)를 보여요`;
+}
+
 /** 읽기 주소에 범위를 붙인다(이미 ? 가 있으면 &). */
 export function rangeUrl(url: string, r: RepoRange): string {
   if (r.head === undefined || r.base === undefined) return url;
@@ -175,6 +186,14 @@ export function optionsVisible(latest: VersionLike | undefined): boolean {
   return latest !== undefined && latest.state === "OPEN";
 }
 
+/**
+ * 추천을 보일까(ORB-252) — 아직 정할 것이 있을 때만(카드 없음·열림·효력 없음·근거 바뀜). 이미 답·적용된 카드에서는 숨긴다:
+ * 카드 화면은 제 답을 보지 않으므로(순환 방지) 답한 뒤의 추천은 게이트와 엇갈려 보일 수 있다.
+ */
+export function recommendVisible(s: CardStatus): boolean {
+  return s.kind === "none" || s.kind === "open" || s.kind === "void" || s.kind === "view-changed";
+}
+
 /** 카드를 새로 받아야 하는가(없음·효력 없음·근거 바뀜·이미 적용). */
 export function needIssue(s: CardStatus): boolean {
   return s.kind === "none" || s.kind === "void" || s.kind === "view-changed" || s.kind === "effective" || s.kind === "unverified" || s.kind === "recorded";
@@ -195,6 +214,40 @@ export function versionLine(v: VersionLike): string {
   const stale = v.fresh !== true ? ` · ${staleText(v.staleReason ?? v.expiredReason)}` : "";
   return `${ans}${applied}${stale}`;
 }
+
+/**
+ * 이 변경에 카드가 아직 없을 때, 바로 앞 변경(다른 tree)에 답한 카드가 있으면 그 답이 왜 여기 쓰이지 않는지 한 줄(ORB-252 E-09). 없으면 null.
+ * others 는 서버가 최신 발급 순으로 준다.
+ */
+export function priorAnswerNote(others: readonly { answer: string | null; state: string }[] | undefined): string | null {
+  const o = (others ?? []).find((x) => x.answer !== null);
+  if (o === undefined) return null;
+  return `이전 변경에 '${answerName(o.answer)}'(으)로 답한 카드가 있지만, 그 뒤 새 커밋으로 변경 내용(tree)이 바뀌어 그 답은 이 변경에 쓰이지 않아요. 이 변경으로 카드를 받아 다시 정해 주세요.`;
+}
+
+/**
+ * 결정할 변경이 없는가(ORB-252) — 이미 합친 변경이거나 base 와 head 가 같은 빈 변경. 그때는 카드 받기·답·적용을 보이지 않는다.
+ * 모르면(병합 기록을 못 읽음) 결정할 변경이 있다고 본다 — 단추가 남을 뿐 서버가 다시 막는다.
+ */
+export function noDecisionOf(card: { head: string; base: string }, merged: boolean): "merged" | "empty" | null {
+  if (merged) return "merged";
+  return card.head === card.base ? "empty" : null;
+}
+
+export const NO_DECISION_TEXT: Record<"merged" | "empty", { title: string; detail: string }> = {
+  merged: { title: "결정할 변경이 없어요", detail: "이미 합친 변경이에요. 새 커밋이 오면 그 변경으로 다시 물어요." },
+  empty: { title: "결정할 변경이 없어요", detail: "base 와 head 가 같아서 바뀐 것이 없어요. 새 커밋이 오면 그 변경으로 물어요." },
+};
+
+/**
+ * 다른 곳(다른 탭·터미널)에서 먼저 답했는가(ORB-252 E-10) — 답이 없던 같은 카드 버전에 내가 보내지 않은 답이 생겼으면 true.
+ * 그때 열려 있던 확인창이 말없이 닫히므로 알림 한 줄을 띄운다. 답 없이 근거만 바뀐 것(화면 해시)·새 버전·다른 카드는 답이 아니다.
+ */
+export type AnswerMark = { cardId: string | null; version: number | null; answered: boolean };
+export function answeredElsewhere(prev: AnswerMark | null, now: AnswerMark, sentByMe: boolean): boolean {
+  return prev !== null && prev.version !== null && !prev.answered && now.answered && !sentByMe && prev.cardId === now.cardId && prev.version === now.version;
+}
+export const ANSWERED_ELSEWHERE = "다른 곳에서 먼저 답했어요 — 카드를 새로 읽었어요";
 
 /** 같은 저장소의 다른 변경(다른 tree) 카드 — 이 변경에는 효력이 없으니 '적용됨'으로 보이지 않는다. */
 export function otherBadgeKey(state: string): string {
