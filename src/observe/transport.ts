@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { App } from "../core/app.ts";
+import { audit } from "../core/audit.ts";
 import { OrbitError } from "../core/errors.ts";
 import { type ArgvResult, runArgv } from "../runner/proc.ts";
 import { childEnv, outputMasker } from "../runner/secrets.ts";
@@ -164,8 +165,21 @@ export async function sshRead(app: App, s: Source, words: string[], credentials:
     await removePrivate(app, dir, s.projectId);
   }
 }
-export async function scanHost(app: App, id: string, personId: string): Promise<Source> {
+/** 사람이 넣은 지문을 `SHA256:<43자>` 꼴로 맞춘다 — 앞 `SHA256:` 생략·끝 `=`·앞뒤 공백만 봐준다(ORB-220). */
+export function normalizeFingerprint(value: unknown): string {
+  if (typeof value !== "string") return bad("서버 지문");
+  const body = value.trim().replace(/^SHA256:/i, "").replace(/=+$/, "");
+  if (!/^[A-Za-z0-9+/]{43}$/.test(body)) return bad("서버 지문(SHA256:… 43자)");
+  return `SHA256:${body}`;
+}
+/**
+ * 서버 지문을 받는다. `expected`(사람이 서버 관리자 등에게서 받아 넣은 지문)가 있으면 기계가 대조해
+ * 같을 때만 확인된 지문으로 바로 저장하고, 다르면 아무것도 저장하지 않고 HOLD 한다(ORB-220).
+ * 없으면 지금처럼 받은 지문을 보여 주기만 하고(pendingHost), 사람이 confirmHost 로 확인해야 저장된다.
+ */
+export async function scanHost(app: App, id: string, personId: string, expected?: unknown): Promise<Source> {
   owner(app, personId);
+  const want = expected === undefined || expected === null || expected === "" ? null : normalizeFingerprint(expected);
   const s = getSource(app, id);
   if (s.connection.kind !== "ssh") return bad();
   const t = s.connection.target;
@@ -181,15 +195,27 @@ export async function scanHost(app: App, id: string, personId: string): Promise<
   const key = keys[0]!;
   const fingerprint = `SHA256:${createHash("sha256").update(Buffer.from(key.split(" ")[1]!, "base64")).digest("base64").replace(/=+$/, "")}`;
   const fresh = getSource(app, id);
+  if (want !== null) {
+    if (fingerprint !== want) { // GUARD:orb220-compare
+      audit(app, `person:${personId}`, "observe.host.mismatch", id, { expected: want, received: fingerprint });
+      throw new OrbitError("HOLD", `받은 서버 지문(${fingerprint})이 넣은 지문(${want})과 달라 저장하지 않았다 — 주소가 맞는지, 지문을 어디서 받았는지 다시 확인하세요`);
+    }
+    trustHost(fresh, { key, fingerprint });
+    audit(app, `person:${personId}`, "observe.host.confirm", id, { fingerprint, how: "expected" });
+    saveSource(app, fresh); return fresh;
+  }
   fresh.pendingHost = { key, fingerprint }; saveSource(app, fresh); return fresh;
+}
+function trustHost(s: Source, host: { key: string; fingerprint: string }): void {
+  s.hostKey = host; s.pendingHost = null;
+  // 지문 없어서 생긴 안내만 지운다 — 다른 못 읽음 이유는 다음 읽기가 정한다(ORB-182).
+  if (s.problem === HOST_UNCONFIRMED) { s.problem = null; s.problemCode = null; s.status = "new"; }
 }
 export function confirmHost(app: App, id: string, fingerprint: unknown, personId: string): Source {
   owner(app, personId);
   const s = getSource(app, id);
   if (!s.pendingHost || fingerprint !== s.pendingHost.fingerprint) throw new OrbitError("CONFLICT", "화면에서 본 서버 지문과 다르다");
-  s.hostKey = s.pendingHost; s.pendingHost = null;
-  // 지문 없어서 생긴 안내만 지운다 — 다른 못 읽음 이유는 다음 읽기가 정한다(ORB-182).
-  if (s.problem === HOST_UNCONFIRMED) { s.problem = null; s.problemCode = null; s.status = "new"; }
+  trustHost(s, s.pendingHost);
   saveSource(app, s); return s;
 }
 export async function cloudRead(app: App, s: Source, credentials: CredentialSnapshot, o: { pattern?: string; start?: number; end?: number; token?: string } = {}, beforeLaunch?: () => void, onDisplay?: (text: string) => void): Promise<{ events: { eventId: string; message: string; timestamp: number }[]; nextToken?: string }> {

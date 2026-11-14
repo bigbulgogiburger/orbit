@@ -22,7 +22,10 @@ route("PUT", "/api/observe/sources/:id/secret", (c) => {
   return setSourceSecret(c.app, c.params.id!, c.body.field, c.body.value, c.person.id);
 });
 route("DELETE", "/api/observe/sources/:id/secret", (c) => clearSourceSecret(c.app, c.params.id!, c.query.get("field"), c.person.id));
-route("POST", "/api/observe/sources/:id/scan-host", (c) => scanHost(c.app, c.params.id!, c.person.id));
+route("POST", "/api/observe/sources/:id/scan-host", (c) => {
+  if (Object.keys(c.body).some((key) => key !== "expectedFingerprint")) throw new OrbitError("BAD_INPUT", "지문 받기에는 알고 있는 지문(expectedFingerprint)만 넣을 수 있어요");
+  return scanHost(c.app, c.params.id!, c.person.id, c.body.expectedFingerprint);
+});
 route("POST", "/api/observe/sources/:id/confirm-host", (c) => confirmHost(c.app, c.params.id!, c.body.fingerprint, c.person.id));
 route("POST", "/api/observe/sources/:id/probe", (c) => { const s = getSource(c.app, c.params.id!); approve(c, s.projectId); return readSource(c.app, s.id, true); });
 route("GET", "/api/observe/sources/:id/actions", (c) => ({ actions: actionsFor(c.app, c.params.id!) })); // 지운 원천은 빈 목록(ORB-182)

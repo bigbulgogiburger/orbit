@@ -76,8 +76,12 @@ const defaults = (): Form => ({
   awsAuth: "profile", profile: "", region: "ap-northeast-2",
   group: "", pattern: "", access: "", secret: "",
   sshPath: "", sudo: "off", auto: "off", regex: "",
-  cloud: "aws", templateAuth: "cli-login",
+  cloud: "aws", templateAuth: "cli-login", fingerprint: "",
 });
+// 대조할 지문을 어디서 구하는지(ORB-220).
+const HOST_HINT = "서버 관리자에게 받거나, 서버에서 " +
+  "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub 로 확인하세요. " +
+  "클라우드 서버는 콘솔의 시스템 로그에도 나와요.";
 
 function AddSource({ done, vault, guides }: {
   done: () => void;
@@ -112,7 +116,9 @@ function AddSource({ done, vault, guides }: {
   ) => (
     <Field label={label}>
       <Input
-        required={!["sshPath", "pattern", "regex", "passphrase"].includes(key)}
+        required={![
+          "sshPath", "pattern", "regex", "passphrase", "fingerprint",
+        ].includes(key)}
         value={f[key]}
         onChange={(e) => change(key, e.target.value)}
         type={type}
@@ -144,6 +150,8 @@ function AddSource({ done, vault, guides }: {
     setBusy(true);
     setError("");
     let created = false;
+    let hostStep = false;
+    const expected = f.kind === "ssh" ? f.fingerprint!.trim() : "";
     try {
       const secrets: Record<string, string> = {};
       let connection: unknown;
@@ -211,6 +219,12 @@ function AddSource({ done, vault, guides }: {
         await api("PUT", `/api/observe/sources/${enc(source.id)}/secret`,
           { field, value });
       }
+      if (f.kind === "ssh") {
+        // 저장 직후 지문을 받는다 — 넣은 지문이 있으면 서버가 대조해 같을 때만 저장(ORB-220).
+        hostStep = true;
+        await post(`/api/observe/sources/${enc(source.id)}/scan-host`,
+          expected ? { expectedFingerprint: expected } : {});
+      }
       setBusy(false);
       setOpen(false);
       setF(defaults());
@@ -228,8 +242,15 @@ function AddSource({ done, vault, guides }: {
         done();
         bumpChange();
         setStep(1);
-        setError(`원천은 만들었어요. 인증 저장 실패: ${message}. ` +
-          "닫은 뒤 원천의 금고 칸에서 인증을 넣으세요.");
+        if (!hostStep) {
+          setError(`원천은 만들었어요. 인증 저장 실패: ${message}. ` +
+            "닫은 뒤 원천의 금고 칸에서 인증을 넣으세요.");
+        } else if (expected) {
+          setError(`원천은 만들었어요. 서버 지문은 저장하지 않았어요: ${message}`);
+        } else {
+          setError(`원천은 만들었어요. 서버 지문을 받지 못했어요: ${message}. ` +
+            "원천의 \"서버 지문 보기\"로 다시 받으세요.");
+        }
       } else setError(message);
       setBusy(false);
     }
@@ -351,6 +372,17 @@ function AddSource({ done, vault, guides }: {
                     Host 별칭의 키·agent 설정을 사용해요.
                     첫 연결 전 서버 지문 확인이 필요해요.
                   </Notice>
+                )}
+                {f.kind === "ssh" && (
+                  <>
+                    {input("fingerprint", "알고 있는 서버 지문 (선택)",
+                      "text", "SHA256:…")}
+                    <p className="text-xs text-muted-foreground">
+                      넣으면 Orbit 이 받은 지문과 비교해 같을 때만 바로 저장하고,
+                      다르면 저장하지 않아요. 비우면 저장한 뒤 받은 지문을 보여
+                      드리니 직접 대조해 확인하세요. {HOST_HINT}
+                    </p>
+                  </>
                 )}
                 {f.kind === "ssh" && f.mode !== "alias" && (
                   <>
@@ -618,6 +650,7 @@ export function ObservePage() {
                   받은 지문: {s.pendingHost.fingerprint}
                 </p>
                 <p>서버 관리자가 알려준 지문과 대조한 뒤 확인하세요.</p>
+                <p className="text-xs">{HOST_HINT}</p>
                 {isOwner && (
                   <ActionButton variant="outline" className="mt-2"
                     confirm={`이 서버 지문을 믿고 저장할까요? ${s.pendingHost.fingerprint}`}
