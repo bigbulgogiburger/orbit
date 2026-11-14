@@ -1,26 +1,27 @@
 // 진입점 — 세션을 읽고(401 이면 로그인 전 화면), 실시간 연결(/api/events SSE)을 열고, 화면을 그린다.
+// /login 으로 왔으면 서버가 쓴(틀린) 로그인 링크에 이 앱을 401 로 돌려준 것 — 링크 값을 주소에서 지우고 '이미 쓴 링크' 화면(ORB-258).
 import { StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import "./index.css";
 import { App } from "./app";
-import { LoginScreen, OfflineScreen } from "./pages/login";
+import { LoginScreen, OfflineScreen, UsedLinkScreen } from "./pages/login";
+import { isLoginPath } from "./lib/login-text";
 import { ApiError, get, setCsrf, setMutationBlock, setOnSessionChanged, setOnUnauthed } from "./lib/api";
 import { SESSION_CHANGED_REASON, checkSessionChange, submitBlocked } from "./lib/session-change";
 import { applyTheme, bumpChange, liveStore, sessionChangeStore, sessionStore, toast } from "./lib/store";
 import type { Session } from "./lib/types";
 
 applyTheme();
+const usedLink = isLoginPath(location.pathname);
+// 쓴 링크 값(?t=…)을 주소창·방문 기록 화면에 남기지 않는다. 새로 고침하면 서버가 같은 안내를 다시 준다.
+if (usedLink) history.replaceState(null, "", "/login");
 const root: Root = createRoot(document.getElementById("root") as HTMLElement);
 let es: EventSource | null = null;
 
 function showLogin() {
   es?.close();
   es = null;
-  root.render(
-    <StrictMode>
-      <LoginScreen />
-    </StrictMode>,
-  );
+  root.render(<StrictMode>{usedLink ? <UsedLinkScreen signedIn={false} /> : <LoginScreen />}</StrictMode>);
 }
 
 function connect() {
@@ -73,6 +74,15 @@ async function start() {
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) return;
     root.render(<OfflineScreen message={e instanceof Error ? e.message : String(e)} />);
+    return;
+  }
+  if (usedLink) {
+    // 이미 로그인된 브라우저 — 다시 로그인시키지 않고 홈으로 가는 길만(세션·실시간 연결은 홈에서 연다)
+    root.render(
+      <StrictMode>
+        <UsedLinkScreen signedIn />
+      </StrictMode>,
+    );
     return;
   }
   setCsrf(s.csrf);
