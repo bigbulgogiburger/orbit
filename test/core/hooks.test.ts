@@ -46,9 +46,9 @@ test("reject: 일 종류의 필수 입장 검사(estop·unattended·budget)가 �
   assert.equal(admit(app, { kind: "review", trigger: "human", agentId: null, projectId: null }).ok, false);
   assert.deepEqual(admit(app, { kind: "watch", trigger: "auto", agentId: null, projectId: null }), { ok: true });
   assert.equal(hasAdmission("budget"), false);
-  const deploy = admit(app, { kind: "deploy", trigger: "human", agentId: null, projectId: null });
-  assert.equal(deploy.ok, false);
-  if (!deploy.ok) assert.equal(deploy.code, "ADMISSION_MISSING");
+  // 배포는 두뇌를 부르지 않는다 — 예산 검사 없이 ESTOP 만 필수다(ORB-235, D-012 2026-11-15 변경).
+  assert.deepEqual(admit(app, { kind: "deploy", trigger: "human", agentId: null, projectId: null }), { ok: true });
+  assert.deepEqual(REQUIRED_ADMISSIONS.deploy, ["estop"]);
   registerAdmission("budget", () => ({ ok: true }));
   assert.equal(hasAdmission("budget"), true);
   assert.deepEqual(admit(app, { kind: "delegate", trigger: "auto", agentId: null, projectId: null }), { ok: true });

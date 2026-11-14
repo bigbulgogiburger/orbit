@@ -1,4 +1,5 @@
-import type { DeploymentConnection, Target, Deployment, JobCheck } from "./types.ts";
+import type { DeploymentConnection, Target, Deployment, HttpReply, JobCheck } from "./types.ts";
+import { jobDefinition, type JobConfig } from "./job-config.ts";
 import { fail, hash, jobPath } from "./store.ts";
 import { OrbitError } from "../core/errors.ts";
 const json = (s: string): Record<string, unknown> => { try { const v: unknown = JSON.parse(s); if (v && typeof v === "object" && !Array.isArray(v)) return v as Record<string, unknown>; } catch { /* fixed error */ } return fail("JENKINS_RESPONSE_INVALID"); };
@@ -51,21 +52,43 @@ export class Jenkins {
     if (r.status >= 300 && r.status < 400) fail("REDIRECT_REJECTED");
     return r;
   }
-  async config(): Promise<string> { return (await this.inspect()).hash; }
-  /** job 설정을 읽어 해시와 조건 목록을 낸다(ORB-221). 빠진 필수 조건은 한 번에 다 모아 RESERVED_PARAMETER_UNDECLARED 의 detail.checks 로 낸다. */
-  async inspect(): Promise<{ hash: string; checks: JobCheck[] }> {
+  async config(): Promise<JobConfig> { return (await this.inspect()).config; }
+  /**
+   * job 설정을 읽어 정의 지문(ORB-232)과 조건 목록(ORB-221)을 낸다. 빠진 필수 조건은 한 번에 다 모아 RESERVED_PARAMETER_UNDECLARED 의 detail.checks 로 낸다.
+   * config.xml 을 못 읽으면(403 — Jenkins ExtendedRead 권한 없음) 막지 않고, Read 권한만으로 되는 api/json 의 파라미터 이름으로
+   * 예약 파라미터만 확인한 뒤 unread 로 진행한다(ORB-235) — 그 사실은 카드 본문·화면에 보인다.
+   */
+  async inspect(): Promise<{ config: JobConfig; checks: JobCheck[] }> {
     try {
-      const r = await this.request("GET", jobPath(this.target) + "/config.xml");
+      let r: HttpReply;
+      try { r = await this.request("GET", jobPath(this.target) + "/config.xml"); }
+      catch (e) { if (e instanceof Error && e.message === "PERMISSION_DENIED_OR_TOKEN_REVOKED") return await this.parameterNames(); throw e; } // GUARD:orb235-unread
       const root = /^\s*(?:<\?xml[^>]*>\s*)?<(project|flow-definition|maven2-moduleset|org[.\w-]+)[\s>]/.exec(r.body)?.[1];
       if (r.status !== 200 || !root || !r.body.trimEnd().endsWith("</" + root + ">")) fail("JOB_CONFIG_UNVERIFIED");
       if (/<!DOCTYPE|<!ENTITY/i.test(r.body)) fail("JOB_CONFIG_UNVERIFIED");
       const checks = jobChecks(r.body, this.target);
       if (checks.some(c => c.required && c.status !== "ok")) throw new OrbitError("HOLD", "RESERVED_PARAMETER_UNDECLARED", { checks });
-      return { hash: hash(r.body), checks };
+      return { config: jobDefinition(r.body, root) ?? fail("JOB_CONFIG_UNVERIFIED"), checks };
     } catch (e) { if (e instanceof OrbitError && e.code==="HOLD" && e.message.startsWith("TRANSPORT_IDENTITY_CHANGED:")) throw e;
       if (e instanceof Error && /^(AUTH_REJECTED|PERMISSION_DENIED|RESERVED_PARAMETER)/.test(e.message)) throw e;
       if (!(e instanceof OrbitError) || e.message.startsWith("TRANSPORT_") || e.message === "HTTP_TIMEOUT") return fail("JENKINS_UNREACHABLE"); // GUARD:orb185-unreachable
       return fail("JOB_CONFIG_UNVERIFIED"); }
+  }
+  /**
+   * config.xml 을 못 읽을 때 — 파라미터 이름만(Job/Read). 예약 파라미터가 꼭 하나씩 있어야 한다. 지문은 파라미터 이름 목록.
+   * 조건 목록(ORB-221)은 이름으로 알 수 있는 필수 둘만 ok/missing, 설정을 읽어야 아는 권장(Git 체크아웃·artifact)은 "모름".
+   */
+  private async parameterNames(): Promise<{ config: JobConfig; checks: JobCheck[] }> {
+    const r = await this.request("GET", jobPath(this.target) + "/api/json?" + new URLSearchParams({ tree: "property[parameterDefinitions[name]]" }));
+    if (r.status !== 200) fail("JOB_CONFIG_UNVERIFIED");
+    const props = json(r.body).property;
+    if (!Array.isArray(props) || props.length > 100) fail("JOB_CONFIG_UNVERIFIED");
+    const names = props.flatMap(p => p && Array.isArray(p.parameterDefinitions) ? p.parameterDefinitions : []).map(d => d && typeof d.name === "string" ? d.name : null);
+    if (names.length > 200 || names.includes(null)) fail("JOB_CONFIG_UNVERIFIED");
+    const param = (name: "ORBIT_DEPLOYMENT_ID" | "ORBIT_COMMIT"): JobCheck => ({ id: `param:${name}`, required: true, status: names.filter(n => n === name).length === 1 ? "ok" : "missing" });
+    const checks: JobCheck[] = [param("ORBIT_DEPLOYMENT_ID"), param("ORBIT_COMMIT"), { id: "git:ORBIT_COMMIT", required: false, status: "unknown" }, { id: "artifact", required: false, status: this.target.artifact ? "unknown" : "off" }];
+    if (checks.some(c => c.required && c.status !== "ok")) throw new OrbitError("HOLD", "RESERVED_PARAMETER_UNDECLARED", { checks });
+    return { config: { hash: hash(["unread", [...names as string[]].sort()]), parts: {}, unread: true }, checks };
   }
   location(raw: string, kind: "queue" | "build", number?: number): string {
     let u: URL; try { u = new URL(raw, this.target.endpoint + "/"); } catch { return fail("LOCATION_INVALID"); }

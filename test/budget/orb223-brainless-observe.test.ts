@@ -75,7 +75,7 @@ test("ORB-223 ② 관측 정기 읽기 100번 뒤에도 실행 횟수 사용량�
   if (!zr.ok) assert.equal(zr.code, "BUDGET_HARD");
 });
 
-test("ORB-223 ③ 위반 주입 — 진짜 두뇌 run·진단·클라우드 읽기의 가격 모름은 지금처럼 배포를 막는다", () => {
+test("ORB-223 ③ 위반 주입 — 진짜 두뇌 run·진단·클라우드 읽기의 가격 모름은 0 이 되지 않고 금액 예산의 두뇌 입장을 막는다(배포는 ORB-235 로 예산 밖)", () => {
   const cases: { name: string; make: (w: ReturnType<typeof world>) => string; counts: number }[] = [
     { name: "두뇌 run", counts: 1, make: (w) => { const r = startRun(w.app, { kind: "manual", agentId: w.watcher.id, projectId: w.project.id, brain: "fake-unknown" }); endRun(w.app, r.id, { status: "succeeded", outcome: "completed", usage: { in: 10, out: 5, cacheRead: 0, cacheWrite: 0 }, costStatus: "unpriced" }); return r.id; } },
     { name: "두뇌 이름 없는 위임", counts: 1, make: (w) => { const r = startRun(w.app, { kind: "delegate", agentId: w.watcher.id, projectId: w.project.id, refs: { observe: true } }); endRun(w.app, r.id, { status: "failed", outcome: "failed", usage: zero, costStatus: "unpriced" }); return r.id; } },
@@ -86,14 +86,16 @@ test("ORB-223 ③ 위반 주입 — 진짜 두뇌 run·진단·클라우드 읽�
   ];
   for (const c of cases) {
     const w = world();
-    createBudget(w.app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
+    createBudget(w.app, { scope: "global", metric: "usd", window: "day", limit: 100 }, "test");
     const id = c.make(w);
     const ev = costOfRun(w.app, id);
     assert.equal(ev?.status, "unpriced", `${c.name}: 가격 모름이 사라졌다`);
     assert.equal(ev?.countsRun, c.counts === 1, `${c.name}: 실행 횟수`);
-    const r = budgetAdmission(w.app, deployReq(w.project.id));
+    const r = budgetAdmission(w.app, { kind: "delegate", trigger: "human", projectId: w.project.id, agentId: null });
     assert.equal(r.ok, false, `${c.name}: 가격 모름을 통과시켰다`);
     if (!r.ok) assert.equal(r.code, "BUDGET_UNPRICED", c.name);
+    // 배포는 두뇌 예산을 받지 않는다(ORB-235·#229) — 같은 가격 모름이 배포를 막지 않는다.
+    assert.deepEqual(budgetAdmission(w.app, deployReq(w.project.id)), { ok: true }, `${c.name}: 가격 모름이 배포를 막았다`);
   }
 });
 

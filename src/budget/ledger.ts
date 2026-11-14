@@ -54,7 +54,9 @@ export const isBrainlessObserveRun = (r: Pick<Run, "brain" | "kind" | "refs">): 
   r.brain === null && r.refs?.observe === true && r.refs?.operation !== "diagnosis" && !(BUDGETED_RUN_KINDS as readonly string[]).includes(r.kind);
 const BRAINLESS_OBSERVE_SQL = `r.brain IS NULL AND (CASE WHEN json_valid(r.refs) THEN json_extract(r.refs, '$.observe') END) = 1 AND COALESCE((CASE WHEN json_valid(r.refs) THEN json_extract(r.refs, '$.operation') END), '') != 'diagnosis' AND r.kind NOT IN (${list(BUDGETED_RUN_KINDS)})`;
 const BRAINLESS_FIX = "ORB-223 두뇌 없는 관측 run — 쓴 것 없음(none), 실행 횟수 아님";
-const BUDGETED_SQL = `(r.brain IS NOT NULL OR r.kind IN (${list(BUDGETED_RUN_KINDS)}) OR (CASE WHEN json_valid(r.refs) THEN json_extract(r.refs, '$.observe') END) = 1 OR (CASE WHEN json_valid(r.refs) THEN json_extract(r.refs, '$.deploy') END) = 1)`; // GUARD:deploy-budgeted
+const DEPLOY_FIX = "ORB-235 배포 run — 두뇌 실행이 아님, 쓴 것 없음(none)·실행 횟수 아님";
+const DEPLOY_RUN_SQL = `r.brain IS NULL AND (CASE WHEN json_valid(r.refs) THEN json_extract(r.refs, '$.deploy') END) = 1 AND r.kind NOT IN (${list(BUDGETED_RUN_KINDS)})`;
+const BUDGETED_SQL = `(r.brain IS NOT NULL OR r.kind IN (${list(BUDGETED_RUN_KINDS)}) OR (CASE WHEN json_valid(r.refs) THEN json_extract(r.refs, '$.observe') END) = 1)`; // GUARD:deploy-budgeted — 배포 run(refs.deploy)은 두뇌를 부르지 않아 원장·미정산에 넣지 않는다(ORB-235)
 
 /** 예산 모듈의 표(정책·원장·사건). 함수 입구에서 부른다. */
 export function ensureBudget(app: App): void {
@@ -143,17 +145,25 @@ export function repairLedger(app: App): number {
       WHERE ${BRAINLESS_OBSERVE_SQL} AND NOT EXISTS (SELECT 1 FROM cost_event_fixes f WHERE f.event_id = c.id)
         AND (c.counts_run = 1 OR c.usage_known = 0 OR (c.status = 'reported' AND COALESCE(c.usd, 0) = 0) OR (c.status = 'unpriced' AND ${sshSource}))`,
   ); // 상한 없음 — 한 번에 다 바로잡는다(일부만 고치고 "끝남"으로 기억하면 남은 줄이 계속 예산을 먹는다)
-  if (rows.length === 0) return 0;
+  // ORB-235 이전의 배포 run 줄 — 배포는 두뇌를 부르지 않는다(원장에 새로 들지 않는다). 옛 줄도 실행 횟수에서 빼고 쓴 것 없음(none)으로.
+  const deploys = all<{ id: number; status: string }>(
+    app.db,
+    `SELECT c.id, c.status FROM cost_events c JOIN runs r ON r.id = c.run_id
+      WHERE ${DEPLOY_RUN_SQL} AND NOT EXISTS (SELECT 1 FROM cost_event_fixes f WHERE f.event_id = c.id)`,
+  ); // GUARD:orb235-old-deploy-rows
+  if (rows.length === 0 && deploys.length === 0) return 0;
   const at = app.now().toISOString();
   tx(app.db, () => {
     // 두뇌 없는 run 의 두뇌 사용량은 0 이 확실하다 — 사용량 모름(usage_known 0)도 함께 바로잡는다.
     for (const x of rows) run(app.db, "INSERT INTO cost_event_fixes (event_id, status, counts_run, usage_known, reason, at) VALUES (?, ?, 0, 1, ?, ?)", x.id, x.next, BRAINLESS_FIX, at);
-    audit(app, "system", "budget.ledger.fix", "cost_events", { reason: BRAINLESS_FIX, fixed: rows.length, toNone: rows.filter((x) => x.next !== x.status).length, eventIds: rows.slice(0, 200).map((x) => x.id) });
+    if (rows.length > 0) audit(app, "system", "budget.ledger.fix", "cost_events", { reason: BRAINLESS_FIX, fixed: rows.length, toNone: rows.filter((x) => x.next !== x.status).length, eventIds: rows.slice(0, 200).map((x) => x.id) });
+    for (const x of deploys) run(app.db, "INSERT INTO cost_event_fixes (event_id, status, counts_run, usage_known, reason, at) VALUES (?, 'none', 0, 1, ?, ?)", x.id, DEPLOY_FIX, at);
+    if (deploys.length > 0) audit(app, "system", "budget.ledger.fix", "cost_events", { reason: DEPLOY_FIX, fixed: deploys.length, toNone: deploys.filter((x) => x.status !== "none").length, eventIds: deploys.slice(0, 200).map((x) => x.id) });
     // 잘못 센 사용량으로 열린 사건을 다시 본다(정책·사건은 budget.ts 몫이라 거기서 등록한다).
     for (const fn of repairListeners) fn(app);
   });
   app.bus.emit("budget", {});
-  return rows.length;
+  return rows.length + deploys.length;
 }
 
 /** 프로세스마다 DB 하나에 한 번 — 바깥 덩어리 밖에서 예산 모듈을 처음 쓸 때 옛 줄을 바로잡는다(덩어리 안이면 되돌려질 수 있어 다음 기회로 미룬다). */
@@ -204,7 +214,7 @@ const toEvent = (r: Record<string, unknown>): CostEvent => ({
   at: String(r.at),
 });
 
-export const isBudgetedRun = (r: Pick<Run, "brain" | "kind"> & { refs?: Run["refs"] }): boolean => r.brain !== null || r.refs?.observe === true || r.refs?.deploy === true || (BUDGETED_RUN_KINDS as readonly string[]).includes(r.kind);
+export const isBudgetedRun = (r: Pick<Run, "brain" | "kind"> & { refs?: Run["refs"] }): boolean => r.brain !== null || r.refs?.observe === true || (BUDGETED_RUN_KINDS as readonly string[]).includes(r.kind);
 
 /** 두뇌 프로필의 값 매기는 방식(options.pricing). 없거나 모르는 값·두뇌가 지워졌으면 unknown. */
 export function pricingOf(app: App, brain: string | null): { pricing: Pricing; model: string | null } {
