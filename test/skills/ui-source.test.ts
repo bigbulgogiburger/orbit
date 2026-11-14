@@ -76,3 +76,23 @@ test("reject: ORB133-fix1 잘림 경고와 채점 제외·별도 건수를 화�
   assert.ok(visible(src));
   for (const piece of ['cell.outputTruncated && <Notice', '잘림 —', '채점에서 제외', '잘림 {s.truncated}칸']) assert.equal(visible(src.replaceAll(piece, "")), false, piece);
 });
+
+// ── ORB-263 — 거절을 적용한 제안은 '거절됨'·꺼짐 탭, 카드 표지는 답과 함께 ──
+import { cardBadge, rejectedSkill, skillStateOf, skillTabOf } from "../../ui/src/lib/skills.ts";
+test("ORB-263 거절 적용 → '✕ 거절됨'·꺼짐 탭(옛 '제안' 줄도) · 카드 표지는 '적용됨 · 거절'(초록 아님) · 거두기 없음", () => {
+  const card = (answer: string | null, status = "applied") => ({ status, answer });
+  const now = { status: "retired" as const, activatedAt: null, card: card("reject") };
+  const legacy = { status: "proposed" as const, activatedAt: null, card: card("reject") };
+  for (const s of [now, legacy]) { assert.equal(skillStateOf(s), "rejected"); assert.equal(skillTabOf(s), "retired"); }
+  assert.equal(rejectedSkill({ status: "proposed", activatedAt: null, card: card("reject", "answered") }), false, "접수만 된 거절은 아직 제안");
+  assert.equal(skillStateOf({ status: "retired", activatedAt: "2026-11-15T00:00:00Z", card: card("approve") }), "retired", "켜졌다가 끈 판은 꺼짐");
+  assert.equal(skillTabOf({ status: "proposed", activatedAt: null, card: null }), "proposed");
+  assert.deepEqual(cardBadge(card("reject")), { sym: "✕", text: "적용됨 · 거절", tone: "warn" });
+  assert.deepEqual(cardBadge(card("approve")), { sym: "✓", text: "적용됨 · 승인", tone: "ok" });
+  assert.equal(cardBadge(card(null, "open")), null);
+  const page = read("ui/src/pages/skills.tsx");
+  assert.match(page, /const by = \(st: SkillStatus\) => q\.data\?\.skills\.filter\(\(s\) => skillTabOf\(s\) === st\)/);
+  assert.match(page, /\{state === "rejected" && \(/); assert.match(page, /\{REJECTED_NOTE\}/);
+  assert.match(page, /s\.status !== "retired" && state !== "rejected" && \(/, "거절된 옛 제안에 거두기 단추");
+  assert.match(page, /\{badge \? \(/);
+});

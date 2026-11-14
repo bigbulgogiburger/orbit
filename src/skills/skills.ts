@@ -363,6 +363,16 @@ registerApprovalKind(SKILL_KIND, {
     "파일 목록(바이트):",
     ...(Array.isArray(a.payload.files) ? a.payload.files : []).map((f) => `${f.path} · ${f.size}바이트`),
   ].join("\n"),
+  // 거절을 적용하면 그 제안을 닫는다(ORB-263) — 꺼짐(retired)으로, 켜진 적 없음(activatedAt 없음). 같은 글을 다시 제안하면 새 판이 된다.
+  applyDecline: (app, a, actor) => {
+    if (a.answer !== "reject") return null;
+    const s = getSkill(app, String(a.payload.skillId));
+    if (s.status !== "proposed") return null;
+    run(app.db, "UPDATE skills SET status = 'retired', retired_at = ? WHERE id = ? AND status = 'proposed'", app.now().toISOString(), s.id);
+    audit(app, actor, "skill.reject", s.id, { name: s.name, version: s.version, approvalId: a.id });
+    app.bus.emit("skill", { id: s.id, projectId: s.projectId ?? undefined });
+    return `스킬 ${s.name} v${s.version} 제안을 거절로 닫았어요 — 다시 켜려면 새로 제안해 주세요`;
+  },
   // 켠 판을 끄거나 새 판으로 바꾸면(은퇴) 그 카드의 결정은 효력이 없다 — 결정 기억으로 옛 원문이 두뇌 지시에 붙지 않게.
   effectLive: (app, a) => getSkill(app, String(a.payload.skillId)).status === "active",
   apply: (app, a, actor) => {

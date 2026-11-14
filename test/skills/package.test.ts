@@ -257,3 +257,19 @@ test("ORB212 A: 부모 별칭 아래 폴더·한 장 꾸러미는 같은 바이�
   assert.equal(readFileSync(join(outside, "private.txt"), "utf8"), "원본");
   assert.equal(existsSync(join(outside, "new")), false);
 });
+
+// ── ORB-263 — 모르는 머리말 키는 그 키 이름을 짚어 해요체로(값·비밀은 안 보임) ──
+test("ORB-263 머리말에 받지 않는 키가 있으면 그 키 이름을 짚는다 · 두 번 나온 키 · 토큰 모양 키는 가림", () => {
+  const msg = (head: string): string => { try { parseSkillMd(`---\nname: package-check\ndescription: 설명\n${head}\n---\n본문\n`, ENV); } catch (e) { return (e as Error).message; } return ""; };
+  assert.equal(msg("color: red"), "머리말에 받지 않는 키가 있어요: color — 받는 키는 name·description·license·compatibility·allowed-tools·metadata 예요");
+  assert.doesNotMatch(msg("color: red"), /red/, "값은 문구에 넣지 않는다");
+  assert.match(msg("Color: red"), /받지 않는 키가 있어요: Color/);
+  assert.match(msg(`${"a".repeat(41)}: red`), new RegExp(`받지 않는 키가 있어요: ${"a".repeat(40)}… — `), "긴 키도 이름을 짚고 보일 때만 자른다");
+  assert.match(msg("name: again"), /같은 키가 두 번 있어요: name/);
+  const token = "ghp_" + "a".repeat(36);
+  const m = msg(`${token}: x`); assert.ok(m !== "" && !m.includes(token), m);
+  // 옛 ---json 머리말도 같은 문구로 키 이름을 짚는다(값·토큰 모양 키는 안 보임).
+  const json = (head: string): string => { try { parseSkillMd(`---json\n${head}\n---\n본문\n`, ENV); } catch (e) { return (e as Error).message; } return ""; };
+  assert.equal(json('{"name":"package-check","description":"설명","color":"red"}'), msg("color: red"));
+  const j = json(`{"name":"package-check","description":"설명","${token}":"x"}`); assert.ok(j !== "" && !j.includes(token), j); // 문서 전체 비밀 검사나 키 가림 — 어느 쪽이든 토큰은 안 보임
+});

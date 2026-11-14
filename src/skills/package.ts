@@ -50,6 +50,17 @@ function yamlScalar(raw: string): string {
   return value;
 }
 
+/**
+ * 틀린 머리말 키 이름을 짚는다(ORB-263, K-14, YAML·JSON 공통) — 키 이름만 보이고 값은 넣지 않는다.
+ * 토큰처럼 생긴 키 이름은 같은 비밀 판정(noSecrets)으로 가린다(비밀이 오류 문구로 새지 않게).
+ */
+function unknownHeadKey(name: string): never {
+  const raw = (name.length > 40 ? `${name.slice(0, 40)}…` : name).replace(/[^\p{L}\p{N}_.…-]/gu, "?");
+  let key = raw;
+  try { noSecrets(raw, {}, ""); } catch { key = "(비밀처럼 보여 이름은 가렸어요)"; }
+  bad(`머리말에 받지 않는 키가 있어요: ${key} — 받는 키는 name·description·license·compatibility·allowed-tools·metadata 예요`);
+}
+
 /** 1줄 문자열 값 + metadata(같은 깊이로 들여 쓴 '키: 값' 한 단)만인 YAML 부분집합. JSON 인용 또는 YAML 작은따옴표, 평문만 받는다. */
 function yamlHead(raw: string): Record<string, string | Record<string, string>> {
   const out: Record<string, string | Record<string, string>> = Object.create(null);
@@ -58,7 +69,10 @@ function yamlHead(raw: string): Record<string, string | Record<string, string>> 
     const line = lines[i]!;
     if (line.trim() === "" || /^#/.test(line)) continue;
     const m = /^([a-z-]+):[ \t]*(.*)$/.exec(line);
-    if (m === null || !HEAD_KEYS.includes(m[1]!) || Object.hasOwn(out, m[1]!)) bad("YAML 머리말은 name·description·license·compatibility·allowed-tools 의 한 줄 값과 metadata 묶음만, 키마다 한 번 받는다");
+    const key = /^([^:\s]+):/.exec(line)?.[1] ?? "";
+    if (m === null && key === "") bad("머리말 줄은 '키: 값' 모양이어야 해요 — 받는 키는 name·description·license·compatibility·allowed-tools·metadata 예요");
+    if (m === null || !HEAD_KEYS.includes(m[1]!)) unknownHeadKey(key);
+    if (Object.hasOwn(out, m[1]!)) bad(`머리말에 같은 키가 두 번 있어요: ${m[1]} — 키마다 한 번만 적어 주세요`);
     if (m[1] !== "metadata") { out[m[1]!] = yamlScalar(m[2]!); continue; }
     if (m[2]!.trim() !== "") bad("metadata 는 다음 줄부터 들여 쓴 '키: 값' 묶음이어야 한다");
     const map: Record<string, string> = Object.create(null);
@@ -98,7 +112,7 @@ export function parseSkillMd(raw: string, env: NodeJS.ProcessEnv): ParsedSkill {
   } else head = yamlHead(t.slice(start, close));
   if (typeof head !== "object" || head === null || Array.isArray(head)) bad("머리말은 객체여야 한다");
   const h = head as Record<string, unknown>;
-  for (const k of Object.keys(h)) if (!HEAD_KEYS.includes(k)) bad("머리말에 모르는 키가 있다");
+  for (const k of Object.keys(h)) if (!HEAD_KEYS.includes(k)) unknownHeadKey(k);
   for (const value of Object.values(h)) if (typeof value === "string") noSecrets(value, env, "SKILL.md: 머리말 값에 비밀이 들어 있다");
   if (typeof h.name !== "string" || !SKILL_NAME.test(h.name)) bad("스킬 이름은 영어 소문자·숫자·- 로 1~64자여야 한다");
   const description = text(h.description, "스킬 설명", { max: 1024 });

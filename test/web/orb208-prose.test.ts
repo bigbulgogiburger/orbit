@@ -27,10 +27,11 @@ function text(n: any): string {
   if (Array.isArray(n)) return n.map(text).join("");
   return typeof n === "object" ? text(n.children) : String(n);
 }
-import { parseMarkdown } from "../../ui/src/lib/markdown.ts";
-const render = (text: string) => nodes(load("components/markdown.tsx", { "@/lib/markdown": { parseMarkdown } }).render("Markdown", { text }));
+import { inlineParts, parseMarkdown } from "../../ui/src/lib/markdown.ts";
+const render = (text: string) => nodes(load("components/markdown.tsx", { "@/lib/markdown": { parseMarkdown, inlineParts } }).render("Markdown", { text }));
 test("빈 본문은 빈 블록", () => assert.deepEqual(parseMarkdown(""), []));
-test("여섯 단계 머리글은 해당 요소로", () => { for (let n = 1; n <= 6; n++) assert.ok(render(`${"#".repeat(n)} 목표`).some(x => x.type === `h${n}` && text(x) === "목표")); });
+// 본문 머리글은 화면 제목(h1) 아래로 한 단 내린다(ORB-263 — 한 화면에 h1 이 둘이 되지 않게). # → h2 … ###### → h6.
+test("여섯 단계 머리글은 한 단 내린 요소로 — 본문에 h1 없음", () => { for (let n = 1; n <= 6; n++) { const r = render(`${"#".repeat(n)} 목표`); assert.ok(r.some(x => x.type === `h${Math.min(6, n + 1)}` && text(x) === "목표")); assert.equal(r.some(x => x.type === "h1"), false); } });
 test("문단 줄바꿈을 보존", () => assert.ok(render("첫 줄\n둘째 줄").some(x => x.type === "p" && text(x) === "첫 줄\n둘째 줄")));
 for (const mark of ["-", "*", "+"]) test(`목록 ${mark}는 li로`, () => assert.equal(render(`${mark} 첫째\n${mark} 둘째`).filter(x => x.type === "li").length, 2));
 test("번호 목록은 시작 번호 보존", () => assert.equal(render("3. 셋\n4. 넷").find(x => x.type === "ol")?.props.start, 3));
@@ -38,3 +39,32 @@ test("두 칸 중첩은 부모 li 안 목록", () => { const r = render("- 에�
 test("HTML은 요소가 아닌 문자", () => { const r = render("<script>alert(1)</script>"); assert.equal(r.some(x => x.type === "script"), false); assert.ok(r.some(x => x.type === "p" && text(x).includes("<script>"))); });
 test("링크·이미지는 바깥 요청 없이 문자", () => { const r = render("[링크](https://example.invalid) ![그림](https://example.invalid/a)"); assert.equal(r.some(x => x.type === "a" || x.type === "img"), false); assert.ok(text(r).includes("https://example.invalid")); });
 test("두 대상만 Markdown, 대화의 Prose는 유지", () => { for (const p of ["pages/approvals.tsx", "pages/work.tsx"]) assert.match(ui(p), /<Markdown text=\{(?:a|w)\.body\}/); assert.match(ui("components/clarify-chat.tsx"), /<Prose/); assert.doesNotMatch(ui("components/markdown.tsx"), /dangerouslySetInnerHTML|innerHTML|<style/); });
+
+// ── ORB-263 — 스킬 카드 미리보기: 굵게·머리말 원문을 그대로 내지 않는다 ──
+test("ORB-263 굵게(**)는 strong 으로, 짝 없는 별표는 글자 그대로", () => {
+  const r = render("1. **범위와 성공 조건을 정한다.** 그다음");
+  assert.ok(r.some(x => x.type === "strong" && text(x) === "범위와 성공 조건을 정한다."));
+  assert.equal(text(r).includes("**"), false);
+  assert.deepEqual(inlineParts("a * b ** c"), [{ text: "a * b ** c", bold: false }]);
+  assert.deepEqual(inlineParts("**굵게**"), [{ text: "굵게", bold: true }]);
+});
+test("ORB-263 머리말(--- · ---json)은 접힌 '머리말' 로 — 원문 줄이 문단에 섞이지 않는다", () => {
+  for (const src of ["---\nname: my-skill\ndescription: 한 줄\n---\n1. 첫 단계", '---json\n{"name":"my-skill"}\n---\n본문']) {
+    const blocks = parseMarkdown(src);
+    assert.equal(blocks[0]?.kind, "frontmatter");
+    const r = render(src);
+    assert.ok(r.some(x => x.type === "details" && text(x).startsWith("머리말")));
+    assert.equal(r.some(x => (x.type === "p" || x.type === "li") && /^---/.test(text(x))), false);
+  }
+  // 스킬 카드 본문처럼 앞 문단 바로 다음 줄에 와도 머리말이다.
+  const card = parseMarkdown("── SKILL.md 미리보기 ──\n---\nname: uat-keep\ndescription: 리뷰 순서\n---\n# 리뷰 절차");
+  assert.deepEqual(card.map(b => b.kind), ["paragraph", "frontmatter", "heading"]);
+  // 서버(yamlHead)처럼 첫 줄의 빈 줄·# 주석은 건너뛰고 본다 — 주석이 머리글로 새지 않는다.
+  const commented = parseMarkdown("---\n# comment\n\nname: demo\ndescription: demo\n---\n# body\n");
+  assert.deepEqual(commented.map(b => b.kind), ["frontmatter", "heading"]);
+  assert.equal(commented[0]?.kind === "frontmatter" && commented[0].text.includes("# comment"), true);
+  assert.equal(parseMarkdown("---\n# 제목\n---").some(b => b.kind === "frontmatter"), false);
+  // 머리말 모양이 아닌 --- 는 그대로(가로줄·닫힘 없음).
+  assert.equal(parseMarkdown("---\n그냥 글").some(b => b.kind === "frontmatter"), false);
+  assert.equal(parseMarkdown("---\nname: x").some(b => b.kind === "frontmatter"), false);
+});
