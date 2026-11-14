@@ -21,6 +21,31 @@ export function sessionChangeText(c: SessionChange): string {
   return `${head} — 이 탭은 옛 로그인이라 바꾸는 일이 막혀요. 「새로 고침」을 누르면 새 로그인으로 다시 열려요(적던 글은 먼저 옮겨 두세요).`;
 }
 
+/** 띠가 뜬 동안 꺼진 단추·막힌 요청의 이유(묶음 1 — 옛 탭에서는 바꾸는 일을 화면도 모두 막는다). */
+export const SESSION_CHANGED_REASON = "다른 탭에서 로그인이 바뀌었어요 — 새로 고침해 주세요";
+
+/**
+ * 내 프로젝트 역할은 **이 탭의 사람 것일 때만** 받는다(묶음 1) — 서버가 응답에 주인(rolesFor)을 싣는다.
+ * 같은 브라우저의 다른 탭이 다시 로그인하면 이 탭의 읽기는 새 쿠키(새 사람)로 나간다. 그 응답은 주인이 달라 버리고 이전 값을 그대로 쓴다 —
+ * 띠가 뜨기 전이든 뒤든(응답 순서에 기대지 않음) 옛 사람 + 새 역할이 섞이지 않고, 권한 판단이 갑자기 바뀌어 열린 창의 적던 값이 사라지지도 않는다.
+ * foreign: 주인이 다른 응답을 받았다 — 로그인이 바뀐 신호이니 세션을 다시 확인한다. 주인을 모르는 응답(옛 서버)도 받지 않는다(fail-closed).
+ */
+export function rolesForMe<T>(me: string | null, resp: { rolesFor?: unknown; myRoles?: T } | undefined, held: { current: T | null }): { roles: T | null; foreign: boolean } {
+  if (resp === undefined) return { roles: held.current, foreign: false };
+  if (me !== null && resp.rolesFor === me && resp.myRoles !== undefined) {
+    held.current = resp.myRoles;
+    return { roles: held.current, foreign: false };
+  }
+  return { roles: held.current, foreign: me !== null && typeof resp.rolesFor === "string" && resp.rolesFor !== me };
+}
+
+/** 옛 탭에서 이 폼 제출을 막을까 — 띠가 떴고, 읽기만 하는 찾기 폼(role="search")이 아니면 막는다. */
+export function submitBlocked(changed: boolean, target: unknown): boolean {
+  if (!changed) return false;
+  const form = target as { matches?: (sel: string) => boolean } | null;
+  return !(form !== null && typeof form === "object" && typeof form.matches === "function" && form.matches('[role="search"]'));
+}
+
 /** 띠가 뜬 동안 신원 자리에 보일 글 — 옛 이름·역할을 계속 보이지 않는다. */
 export const IDENTITY_CHECK = "확인 필요";
 

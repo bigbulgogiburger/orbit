@@ -179,7 +179,7 @@ function apiHarness() {
     require(name: string) {
       if (name === "react") return react;
       if (name === "@/lib/api") return { ApiError, get: () => new Promise((resolve, reject) => requests.push({ resolve, reject })) };
-      if (name === "@/lib/store") return { changeStore: {}, useStore: () => tick };
+      if (name === "@/lib/store") return { changeStore: {}, sessionChangeStore: { get: () => null }, useStore: () => tick };
       throw new Error(`Unexpected import: ${name}`);
     },
   });

@@ -20,7 +20,7 @@ test("ORB-236 결과 한 줄: 만듦만 초록·키, 못 만듦은 빨강·이�
 test("ORB-236 스위치: 켜기는 확인 창, JQL 만 붙인 Jira 는 잠김, 설명에 '요약과 Orbit 링크만'", () => {
   const fn = trackers.slice(trackers.indexOf("function ExportSwitch("), trackers.indexOf("export function TrackerExports("));
   assert.match(fn, /const jqlOnly = t\.kind === "jira" && !t\.config\.projectKey;/);
-  assert.match(fn, /disabled=\{jqlOnly\}/);
+  assert.match(fn, /disabled=\{jqlOnly \|\| ownerWhy !== null\}/);
   assert.match(fn, /\{ version: t\.version, exportNew: true \}\)\} confirmTitle=/);
   assert.match(fn, /\{ version: t\.version, exportNew: false \}/);
   assert.match(trackers, /<ExportSwitch t=\{t\} onChange=\{onChange\} \/>/);

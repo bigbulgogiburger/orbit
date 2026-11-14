@@ -12,10 +12,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { SpecForm, type FieldSpec } from "@/components/spec-form";
-import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Tone, When, toastTone } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Tone, When, Why, toastTone } from "@/components/common";
 import { HostChanges } from "@/components/host-changes";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
+import { usePermit } from "@/hooks/use-permit";
 import { api, del, enc, post } from "@/lib/api";
 import type { ToneName } from "@/lib/labels";
 import { bumpChange, toast } from "@/lib/store";
@@ -203,19 +204,22 @@ function SecretEditor({ t, field, onChange }: { t: Tracker; field: "token" | "em
 /** 새 일감을 이 트래커에도 만들기(ORB-236) — 켜고 끄기는 전체 owner(서버가 403 으로 막는다). JQL 로만 붙인 Jira 는 어느 프로젝트에 만들지 몰라 못 켠다. */
 function ExportSwitch({ t, onChange }: { t: Tracker; onChange: () => void }) {
   const jqlOnly = t.kind === "jira" && !t.config.projectKey;
+  // 켜고 끄기는 전체 owner 만(서버 403) — 화면도 같은 판단(ORB-244)으로 끄고 이유를 보인다.
+  const ownerWhy = usePermit().why("owner");
   return (
     <span className="inline-flex w-full flex-wrap items-center gap-1.5">
       <Tone tone={t.exportNew ? "ok" : "muted"}>{t.exportNew ? "새 일감을 이 트래커에도 만들어요" : "새 일감은 Orbit 에만"}</Tone>
       {t.exportNew ? (
-        <ActionButton size="xs" variant="ghost" className="rounded-full" onAct={() => api("PATCH", `/api/trackers/${enc(t.id)}`, { version: t.version, exportNew: false })} ok="트래커에 만들기를 껐어요" after={onChange}>
+        <ActionButton size="xs" variant="ghost" className="rounded-full" disabled={ownerWhy !== null} title={ownerWhy ?? undefined} onAct={() => api("PATCH", `/api/trackers/${enc(t.id)}`, { version: t.version, exportNew: false })} ok="트래커에 만들기를 껐어요" after={onChange}>
           끄기
         </ActionButton>
       ) : (
-        <ActionButton size="xs" variant="ghost" className="rounded-full" disabled={jqlOnly} title={jqlOnly ? "JQL 로 붙인 Jira 는 어느 프로젝트에 만들지 몰라요 — 프로젝트 키로 붙여 주세요" : undefined}
+        <ActionButton size="xs" variant="ghost" className="rounded-full" disabled={jqlOnly || ownerWhy !== null} title={ownerWhy ?? (jqlOnly ? "JQL 로 붙인 Jira 는 어느 프로젝트에 만들지 몰라요 — 프로젝트 키로 붙여 주세요" : undefined)}
           onAct={() => api("PATCH", `/api/trackers/${enc(t.id)}`, { version: t.version, exportNew: true })} confirmTitle="새 일감을 트래커에도 만들까요?" confirm={EXPORT_SWITCH_CONFIRM} confirmLabel="켜기" ok="새 일감을 트래커에도 만들어요" after={onChange}>
           켜기(전체 owner)
         </ActionButton>
       )}
+      <Why why={ownerWhy} className="w-full" />
       <span className="w-full text-xs text-pretty text-muted-foreground">{EXPORT_SWITCH_HELP}</span>
     </span>
   );

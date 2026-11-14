@@ -82,7 +82,8 @@ route("GET", "/api/audit", ({ app, query }) => ({ entries: listAudit(app, { subj
 
 // ── 프로젝트·사람 ──
 // myRoles(ORB-244): 로그인한 사람 자신의 구성원 역할만 — 화면이 할 수 없는 단추를 미리 끈다(서버 검사는 그대로).
-route("GET", "/api/projects", ({ app, person }) => ({ projects: syncProjects(app), myRoles: myRolesOf(app, person.id) }));
+// rolesFor(묶음 1): 그 역할이 누구의 것인지 — 다른 탭에서 로그인이 바뀐 옛 탭이 새 사람의 역할을 제 것으로 쓰지 않게(응답 순서에 기대지 않음).
+route("GET", "/api/projects", ({ app, person }) => ({ projects: syncProjects(app), myRoles: myRolesOf(app, person.id), rolesFor: person.id }));
 route("POST", "/api/projects", ({ app, body, actor }) => createProject(app, { name: body.name, mode: body.mode, customerId: body.customerId }, actor));
 // 저장소 승인 = 이 PC 에서 그 저장소의 검사 명령을 돌려도 된다는 뜻 — 붙일 프로젝트의 관리자만, 프로젝트를 정하지 않으면 전체 owner 만.
 route("POST", "/api/repos", ({ app, body, actor, person }) => {

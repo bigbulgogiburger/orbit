@@ -31,12 +31,24 @@ let onSessionChanged = () => {};
 export const setOnSessionChanged = (f: () => void) => {
   onSessionChanged = f;
 };
+/** 읽은 응답이 다른 사람 것이었다 — 로그인이 바뀌었는지 다시 확인한다(띠는 main.tsx 가 판정). */
+export const recheckSession = () => onSessionChanged();
+let mutationBlock: () => string | null = () => null;
+/**
+ * 바꾸는 요청을 보내기 전에 막을 이유(묶음 1) — main.tsx 가 "다른 탭에서 로그인이 바뀌었으면 막는다" 로 정한다.
+ * 화면 단추 하나하나가 놓쳐도(이미 열린 확인창·서버 권한 값으로 켠 단추) 옛 탭의 바꾸는 요청은 여기서 보내지 않는다. 읽기는 막지 않는다.
+ */
+export const setMutationBlock = (f: () => string | null) => {
+  mutationBlock = f;
+};
 export const setOnUnauthed = (f: () => void) => {
   onUnauthed = f;
 };
 
 export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
   const mutating = method !== "GET";
+  const blocked = mutating ? mutationBlock() : null;
+  if (blocked !== null) throw new ApiError(403, { code: "SESSION_CHANGED", message: blocked });
   const headers: Record<string, string> = { Accept: "application/json" };
   if (mutating) {
     headers["Content-Type"] = "application/json";

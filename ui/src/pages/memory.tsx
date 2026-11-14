@@ -97,7 +97,7 @@ function SearchPanel({ projectId }: { projectId: string }) {
     >
       <form onSubmit={submit} className="flex min-w-0 gap-2" role="search">
         <Input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="예: 결제 실패" aria-label="찾을 낱말" className="min-w-0 flex-1" maxLength={400} />
-        <Button type="submit" className="shrink-0 rounded-full">
+        <Button type="submit" keepOnSessionChange className="shrink-0 rounded-full">
           <Search /> 찾기
         </Button>
       </form>

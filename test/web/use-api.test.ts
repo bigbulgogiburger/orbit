@@ -15,6 +15,7 @@ function harness(src = source) {
   let slot = 0;
   let effect = 0;
   let tick = 0;
+  const changed = { current: null as unknown };
   class ApiError extends Error {
     status: number;
     constructor(status: number) { super(String(status)); this.status = status; }
@@ -50,13 +51,13 @@ function harness(src = source) {
     require(name: string) {
       if (name === "react") return react;
       if (name === "@/lib/api") return api;
-      if (name === "@/lib/store") return { changeStore: {}, useStore: () => tick };
+      if (name === "@/lib/store") return { changeStore: {}, sessionChangeStore: { get: () => changed.current }, useStore: () => tick };
       throw new Error(`Unexpected import: ${name}`);
     },
   });
   const useApi = module.exports.useApi as (path: string | null) => { data: unknown; error: Error | null; loading: boolean; reload: () => void };
   return {
-    requests, ApiError,
+    requests, ApiError, changed,
     render(path: string | null = "/card", nextTick = tick) {
       slot = 0; effect = 0; tick = nextTick;
       const result = useApi(path);
@@ -195,4 +196,20 @@ test("401 은 기존처럼 화면 오류로 적용하지 않는다", async () =>
   h.render(); h.requests[0]!.reject(new h.ApiError(401)); await settle();
   assert.equal(h.render().error, null);
   assert.equal(h.render().data, undefined);
+});
+
+test("묶음 1 옛 탭: 다른 탭에서 로그인이 바뀐 띠가 뜬 동안은 다시 읽은 결과(권한이 다른 새 사람의 값·403)를 넣지 않고 마지막 값을 그대로 둔다", async () => {
+  const h = harness();
+  h.render(); h.requests[0]!.resolve({ canConfigure: true }); await settle();
+  assert.deepEqual(h.render().data, { canConfigure: true });
+  h.changed.current = { name: "결재자", samePerson: false }; // 띠가 떴다
+  h.render("/card", 1); h.requests[1]!.resolve({ canConfigure: false }); await settle();
+  assert.deepEqual(h.render("/card", 1).data, { canConfigure: true }, "옛 탭이 새 사람의 권한 값으로 바뀌어 폼이 사라진다");
+  h.render("/card", 2); h.requests[2]!.reject(new h.ApiError(403)); await settle();
+  const after = h.render("/card", 2);
+  assert.equal(after.error, null, "새 쿠키의 403 이 옛 탭 화면을 오류로 덮었다");
+  assert.deepEqual(after.data, { canConfigure: true });
+  h.changed.current = null; // 띠가 없으면 평소처럼 바꿔 끼운다
+  h.render("/card", 3); h.requests[3]!.resolve({ canConfigure: false }); await settle();
+  assert.deepEqual(h.render("/card", 3).data, { canConfigure: false });
 });

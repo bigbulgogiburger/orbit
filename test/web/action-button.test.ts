@@ -112,6 +112,8 @@ function harness(shared?: any) {
   let closeAnimation: (() => void) | null = null;
   let finish!: () => void;
   let calls = 0;
+  let sessionChanged: unknown = null; // 다른 탭에서 로그인이 바뀐 띠(묶음 1)
+  const SESSION_CHANGE_STORE = { name: "sessionChangeStore" };
   let value = "before";
   let received: unknown;
   const props = {
@@ -149,7 +151,8 @@ function harness(shared?: any) {
     require(name: string) {
       if (name === "react") return new Proxy({}, { get: (_, key) => runtime.hooks[key] });
       if (name === "cn") return { cn: (...xs: unknown[]) => xs.filter(Boolean).join(" ") };
-      if (name === "@/lib/store") return { toast: (...args: unknown[]) => messages.push(args) };
+      if (name === "@/lib/store") return { toast: (...args: unknown[]) => messages.push(args), sessionChangeStore: SESSION_CHANGE_STORE, useStore: (st: unknown) => (st === SESSION_CHANGE_STORE ? sessionChanged : null) };
+      if (name === "@/lib/session-change") return { SESSION_CHANGED_REASON: "다른 탭에서 로그인이 바뀌었어요 — 새로 고침해 주세요" };
       return new Proxy({}, { get: (_, key) => String(key) });
     },
   });
@@ -216,6 +219,7 @@ function harness(shared?: any) {
     get listenerCount() { return [...document.listeners.values()].reduce((n: number, xs: Set<unknown>) => n + xs.size, 0); },
     addCardButton() { return new Element("BUTTON", card); },
     setValue(v: string) { value = v; render(); },
+    setSessionChanged(v: unknown) { sessionChanged = v; render(); },
     get calls() { return calls; }, get received() { return received; },
     async finish() { finish(); await new Promise(setImmediate); render(); flush(); },
   };
@@ -447,6 +451,21 @@ test("호출자가 준 disabled 는 실제 disabled 로 유지하고 실행하�
   h.click();
   assert.equal(h.calls, 0);
   assert.equal(h.find("AlertDialog")!.props.open, false);
+});
+
+test("묶음 1: 다른 탭에서 로그인이 바뀌면 단추와 이미 열린 확인창의 실행이 모두 꺼지고 실행하지 않는다", () => {
+  const h = harness(); h.click();
+  assert.equal(h.find("AlertDialog")!.props.open, true);
+  h.setSessionChanged({ name: "주인", samePerson: false });
+  assert.equal(h.opener.disabled, true, "바깥 단추가 켜져 있다");
+  assert.match(String(h.find("Button")!.props.title), /다른 탭에서 로그인이 바뀌었어요/);
+  assert.equal(h.find("AlertDialogAction")!.props.disabled, true, "열린 확인창의 실행이 켜져 있다");
+  let prevented = false;
+  h.find("AlertDialogAction")!.props.onClick({ preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(h.calls, 0, "옛 탭에서 실행했다");
+  h.setSessionChanged(null);
+  assert.equal(h.find("AlertDialogAction")!.props.disabled, false, "띠가 없으면 원래대로");
 });
 
 test("제목 대체 초점의 tabindex 는 blur 때 원래 값으로 돌아간다", () => {
