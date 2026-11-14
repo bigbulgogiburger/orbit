@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/dialog";
 import {
   ActionButton, EmptyState, ErrorState, NeedBox, Notice, PageHeader,
-  PageSkeleton, Section, Tone, When,
+  PageSkeleton, Section, StateBadge, Tone, When,
 } from "@/components/common";
 import { observeNeed } from "@/lib/empty";
 import { useApi } from "@/hooks/use-api";
@@ -19,7 +19,8 @@ import {
 } from "@/components/observe-secrets";
 import { api, del, enc, post } from "@/lib/api";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
-import type { Approval } from "@/lib/types";
+import { ACTION_RUN } from "@/lib/labels";
+import type { Approval, ObserveExecution } from "@/lib/types";
 import {
   CLOUD_CLI, CLOUD_NAMES, CliNotice, ReadOnlyCloudHelp, TemplateSourceSummary,
   type CliGuides, type CliStatus,
@@ -713,11 +714,7 @@ type WorkObservation = {
     };
   }[];
   actions: Action[];
-  executions: {
-    approval_id: string;
-    status: string;
-    result: string | null;
-  }[];
+  executions: ObserveExecution[];
 };
 
 export function ObservationNote({ workId }: { workId: string }) {
@@ -797,11 +794,14 @@ export function ObservationNote({ workId }: { workId: string }) {
           ))}
         </div>
         {d.executions.map((e) => (
-          <div key={e.approval_id}>
-            <p className="text-sm">행동 결과: {e.status}</p>
-            <pre className="whitespace-pre-wrap break-all text-xs">
-              {e.result ?? "결과 모름 — 같은 카드로 다시 실행하지 않아요"}
-            </pre>
+          <div key={e.approvalId}>
+            <p className="flex flex-wrap items-center gap-2 text-sm">
+              행동 결과 <StateBadge k={e.status} table={ACTION_RUN} />
+              <a href={`#/approvals/${enc(e.approvalId)}`} className="text-xs text-primary hover:underline">
+                카드 보기
+              </a>
+            </p>
+            <pre className="whitespace-pre-wrap break-all text-xs">{e.result ?? "아직 실행 중이에요"}</pre>
           </div>
         ))}
       </div>

@@ -1,7 +1,7 @@
 import { OrbitError } from "../../core/errors.ts";
 import { canApprove } from "../../org/projects.ts";
 import { getWork } from "../../org/work.ts";
-import { actionsFor, addSource, cliGuides, clearSourceSecret, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionsFor, getSource, incidentFor, listSources, proposeAction, readSource, removeSource, scanHost, setAction, setSourceSecret, sourcePresence } from "../../observe/index.ts";
+import { actionsFor, addSource, cliGuides, clearSourceSecret, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionOf, executionsFor, getSource, incidentFor, listSources, proposeAction, readSource, removeSource, scanHost, setAction, setSourceSecret, sourcePresence } from "../../observe/index.ts";
 import { type Ctx, route } from "../router.ts";
 
 function approve(c: Ctx, projectId: string): void {
@@ -43,6 +43,13 @@ route("POST", "/api/observe/work/:id/diagnose", (c) => {
 route("POST", "/api/observe/work/:id/action", (c) => {
   const w = getWork(c.app, c.params.id!); approve(c, w.projectId);
   return proposeAction(c.app, String(c.body.sourceId), w.id, c.body.name, typeof c.body.reason === "string" ? c.body.reason : "사람 제안", c.actor);
+});
+// 카드의 실행 기록 — 카드를 볼 수 있는 사람(GET /api/approvals/:id 와 같은 범위)이 읽는다. 쓰기 없음(ORB-250).
+route("GET", "/api/observe/actions/:id/execution", async (c) => {
+  const { getApproval } = await import("../../approvals/approvals.ts");
+  const a = getApproval(c.app, c.params.id!);
+  if (a.kind !== "observe-action") throw new OrbitError("NOT_FOUND", "서버 행동 카드가 아니에요");
+  return { execution: executionOf(c.app, a.id) };
 });
 route("POST", "/api/observe/actions/:id/execute", async (c) => {
   const { getApproval } = await import("../../approvals/approvals.ts");

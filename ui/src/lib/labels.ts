@@ -38,6 +38,20 @@ export const STATE: Record<string, StateMeta> = {
   fail: { sym: "✕", text: "사용 불가", tone: "bad" },
 };
 
+/** 서버 행동 실행 결과(ORB-250) — 서버 src/observe/operations.ts `outcomeOf` 의 값. 원값(failed 등)을 그대로 보이지 않는다. */
+export const ACTION_RUN: Record<string, StateMeta> = {
+  running: { sym: "●", text: "실행 중", tone: "info" },
+  succeeded: { sym: "✓", text: "실행함 · 성공", tone: "ok" },
+  failed: { sym: "✕", text: "실행했지만 실패", tone: "bad" },
+  "not-run": { sym: "—", text: "실행 안 함", tone: "warn" },
+  unknown: { sym: "?", text: "결과 모름", tone: "warn" },
+};
+/** 실행을 누른 직후 알림 글 — 표지 글자 + 서버가 준 결과(이미 가린 것). */
+export function actionRunToast(r: { status: string; result: string }): { text: string; tone: "ok" | "bad" | "warn" } {
+  const m = ACTION_RUN[r.status];
+  return { text: `${m?.text ?? "결과 모름"} — ${r.result}`.slice(0, 300), tone: r.status === "succeeded" ? "ok" : r.status === "failed" ? "bad" : "warn" };
+}
+
 export const WORK: Record<string, StateMeta> = {
   backlog: { sym: "○", text: "백로그", tone: "muted" },
   todo: { sym: "◯", text: "할 일", tone: "info" },
