@@ -271,3 +271,23 @@ test("ORB-255 Z-24 배포 '빌드 성공 · 앱 검증 대기'는 아직 대기 
   assert.equal(DEPLOY_STATE.succeeded!.sym, "◷");
   assert.equal(DEPLOY_STATE.succeeded!.text, "Jenkins 빌드 성공 · 앱 검증 대기");
 });
+
+test("ORB-255 상속 이름(__proto__·constructor·toString)이 사유·결과로 와도 글은 늘 문자열(Codex C3 r1 MAJOR)", () => {
+  const names = ["__proto__", "constructor", "toString", "hasOwnProperty", "valueOf"];
+  const codes = names.flatMap((n) => [n, `admission:${n}`, `deploy-${n}`]);
+  for (const c of codes) {
+    for (const r of [
+      { kind: "manual", status: "succeeded", outcome: "diagnosed", summary: c },
+      { kind: "delegate", status: "held", outcome: c, summary: "" },
+      { kind: "manual", status: "failed", outcome: "", summary: "", error: c },
+      { kind: "manual", status: c, outcome: "", summary: "" },
+      { kind: "manual", status: "succeeded", outcome: "", summary: "", refs: { observe: true, operation: c } },
+    ]) {
+      const l = runText.runLine(r as Parameters<typeof runText.runLine>[0]);
+      assert.equal(typeof l.text, "string", `${JSON.stringify(r)} → ${String(l.text)}`);
+      if (l.reason !== null) assert.equal(typeof l.reason, "string");
+      assert.equal(typeof runText.runKindLabel(r), "string");
+    }
+    assert.equal(typeof runText.outcomeLabel(c), "string", c);
+  }
+});

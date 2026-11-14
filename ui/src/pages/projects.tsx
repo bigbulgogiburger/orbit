@@ -11,7 +11,7 @@ import { MOOD_TEXT, useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { go } from "@/hooks/use-route";
 import { api, del, enc, post } from "@/lib/api";
-import { MEMBER_ROLE, MODE, PERSON_ROLE, PRIORITY, ROLE, WORK } from "@/lib/labels";
+import { MEMBER_ROLE, MODE, PRIORITY, ROLE, WORK } from "@/lib/labels";
 import { parseWatchBranches } from "@/lib/setup";
 import { runKindLabel } from "@/lib/run-text";
 import { bumpChange, openCreate } from "@/lib/store";

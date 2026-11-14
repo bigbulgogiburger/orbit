@@ -16,7 +16,7 @@ export function runKindLabel(r: { kind: string; refs?: Record<string, unknown> |
   const refs = r.refs ?? {};
   if (r.kind === "manual" && !isRecord(refs.clarify)) {
     if (refs.deploy === true) return "배포";
-    if (refs.observe === true) return typeof refs.operation === "string" ? (OBSERVE_OP[refs.operation] ?? "관측") : "서버 행동";
+    if (refs.observe === true) return typeof refs.operation === "string" ? (own(OBSERVE_OP, refs.operation) ?? "관측") : "서버 행동";
   }
   return runKindText(r, RUN_KIND); // 되묻기 대화(refs.clarify) 이름은 clarify.ts 한 곳
 }
@@ -78,22 +78,27 @@ const ADMISSION: Record<string, string> = {
 
 const BY_STATUS: Record<string, string> = { running: "도는 중이에요", succeeded: "끝났어요", failed: "실패했어요", cancelled: "취소됐어요", held: "보류됐어요" };
 
+/** 표에서 자기 칸만 찾는다 — 두뇌·서버 글이 "__proto__"·"constructor" 같은 상속 이름이어도 글 대신 객체가 나오지 않게(Codex C3 r1 MAJOR). */
+const own = <T,>(table: Readonly<Record<string, T>>, key: string): T | undefined => (Object.hasOwn(table, key) ? table[key] : undefined);
+
 /** 띄어쓰기 없는 영어 낱말 하나(JENKINS_FAILURE·unreadable·deploy-failed·transient:hold) — 사람에게 보일 문장이 아니라 코드다. */
 export const isCode = (s: string): boolean => /^[A-Za-z][A-Za-z0-9_.:-]{1,79}$/.test(s);
 
 /** 코드 하나 → 문장. 배포 run 의 사유(대문자 코드)는 deployErrorText 표를, 다른 run 의 입장 막힘은 ADMISSION 을 먼저 본다. 못 찾으면 null. */
 function codeText(code: string, deploy = false): string | null {
-  if (OUTCOME[code] !== undefined) return OUTCOME[code];
-  if (!deploy && ADMISSION[code] !== undefined) return ADMISSION[code];
+  const outcome = own(OUTCOME, code);
+  if (outcome !== undefined) return outcome;
+  const admission = deploy ? undefined : own(ADMISSION, code);
+  if (admission !== undefined) return admission;
   // 맡기기 입장 막힘은 outcome 이 "admission:BUDGET_HARD" 꼴(src/delegate/delegate.ts)
-  if (code.startsWith("admission:")) return ADMISSION[code.slice("admission:".length)] ?? "입장 검사에서 막혀 시작하지 않았어요";
+  if (code.startsWith("admission:")) return own(ADMISSION, code.slice("admission:".length)) ?? "입장 검사에서 막혀 시작하지 않았어요";
   if (code.startsWith("deploy-")) {
-    const s = DEPLOY_STATE[code.slice("deploy-".length)];
+    const s = own(DEPLOY_STATE, code.slice("deploy-".length));
     if (s) return s.text; // 종류 칸이 이미 '배포'
   }
   const sentence = deployErrorText(code);
   if (sentence !== code) return sentence;
-  const state = STATE[code];
+  const state = own(STATE, code);
   return state ? state.text : null;
 }
 
@@ -116,12 +121,12 @@ export function runLine(r: R): RunLine {
   else {
     // 배포 run 은 summary 에 Jenkins 사유 코드, outcome 에 deploy-<상태> 가 있다 — 사유 문장을 먼저, 없으면 상태 문장.
     code = summary !== "" ? summary : outcome !== "" ? outcome : null;
-    text = (summary !== "" ? say(summary) : null) ?? (outcome !== "" ? say(outcome) : null) ?? BY_STATUS[r.status] ?? "결과를 모르는 실행이에요";
+    text = (summary !== "" ? say(summary) : null) ?? (outcome !== "" ? say(outcome) : null) ?? own(BY_STATUS, r.status) ?? "결과를 모르는 실행이에요";
   }
   // 성공 줄에서 오류 글을 요약 대신 쓰던 자리(예전 runs.tsx) — 요약도 결과도 없을 때만.
   if (!failedish && summary === "" && outcome === "" && (r.error ?? "").trim() !== "") {
     const e = (r.error ?? "").trim();
-    return isCode(e) ? { text: say(e) ?? BY_STATUS[r.status] ?? "결과를 모르는 실행이에요", code: e, reason: null, reasonCode: null } : { text: e, code: null, reason: null, reasonCode: null };
+    return isCode(e) ? { text: say(e) ?? own(BY_STATUS, r.status) ?? "결과를 모르는 실행이에요", code: e, reason: null, reasonCode: null } : { text: e, code: null, reason: null, reasonCode: null };
   }
   if (rawReason === "") return { text, code, reason: null, reasonCode: null };
   // 서버가 "ESTOP: 모두 멈춤 중이다"·"CHECK_REFUSED: …" 꼴로 남긴 이유 — 앞머리 코드는 보조 표지로, 본문은 이유만(Codex Z-24 r1)
