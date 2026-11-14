@@ -49,3 +49,22 @@ test("ORB-221 대상 확인 버튼은 성공·실패 모두 조건 목록을 체
   assert.match(src, /after=\{r=>\{setChecks\(checksOf\(r\)\);reload\(\);\}\}/);
   assert.match(src, /\{checks&&<CheckList checks=\{checks\}\/>\}/);
 });
+
+test("ORB-222 한 번도 쓰이지 않은 대상만 '완전히 지우기'(확인 창, 판 번호 함께) — 쓰인 대상은 왜 못 지우는지 보인다", async () => {
+  const { TARGET_DELETE_CONFIRM, TARGET_DELETING_NOTE, TARGET_KEEP_NOTE } = await import("../../ui/src/lib/deploy-guide.ts");
+  const { deployErrorText } = await import("../../ui/src/lib/deploy-text.ts");
+  const fn = src.slice(src.indexOf("function DeleteTarget("), src.indexOf("function VerifyTarget("));
+  assert.match(fn, /if\(t\.used\)return <span[^>]*>\{TARGET_KEEP_NOTE\}<\/span>;/, "쓰인 대상에 지우기 버튼을 보인다");
+  assert.match(fn, /disabled=\{t\.settingsLocked\} confirm=\{TARGET_DELETE_CONFIRM\} confirmLabel="완전히 지우기" onAct=\{\(\)=>del\("\/api\/deploy\/targets\/"\+enc\(t\.id\)\+"\?version="\+t\.version\)\}/);
+  // 켜진 대상 목록(설정 권한 블록 안)과 꺼진 대상 접힘 둘 다에 있다.
+  const block = src.slice(src.indexOf("q.data!.canConfigure&&<>"), src.indexOf("꺼진 대상 {"));
+  assert.match(block, /<DeleteTarget t=\{t\} reload=\{reload\}\/>/);
+  assert.match(src, /다시 켜기<\/ActionButton>\}\{q\.data!\.canConfigure&&<DeleteTarget t=\{t\} reload=\{reload\}\/>\}/);
+  for (const must of ["사용자 이름·토큰도 함께 지워져요", "되돌릴 수 없어요", "배포 카드나 배포 기록이 없는 대상만"]) assert.ok(TARGET_DELETE_CONFIRM.includes(must), must);
+  assert.match(TARGET_KEEP_NOTE, /이력 보존/);
+  assert.match(deployErrorText("TARGET_USED"), /끄기만/);
+  // 금고 정리가 중간에 실패한 "지우는 중" 대상은 그 사실과 다시 누르라는 안내를 보인다.
+  assert.match(fn, /\{t\.deleting&&<span[^>]*>\{TARGET_DELETING_NOTE\}<\/span>\}/);
+  assert.match(TARGET_DELETING_NOTE, /다시 눌러/);
+  assert.match(deployErrorText("TARGET_DELETING"), /다시 눌러/);
+});

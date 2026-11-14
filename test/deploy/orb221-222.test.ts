@@ -1,18 +1,20 @@
 // ORB-221 — 처음 연결하는 사람용 Jenkins 안내의 예시가 Orbit 의 job 확인을 통과하고, 빠진 조건은 한 번에 다 보인다.
 // ORB-222 — 같은 프로젝트 같은 이름의 대상은 거절, 대상 끄기(archived)·다시 켜기, 진행 중 배포 잠금은 그대로.
+// ORB-222 덧붙임 — 한 번도 쓰이지 않은 대상만 완전 삭제(금고 ref 도), 쓰인 대상은 끄기만.
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { OrbitError } from "../../src/core/errors.ts";
 import { createTarget, getTarget, targets } from "../../src/deploy/index.ts";
 import { Jenkins, jobChecks } from "../../src/deploy/jenkins.ts";
-import { verifyTarget } from "../../src/deploy/operations.ts";
+import { deleteTarget, verifyTarget } from "../../src/deploy/operations.ts";
+import { setSecret } from "../../src/deploy/credentials.ts";
 import type { DeploymentConnection, Target } from "../../src/deploy/types.ts";
-import { run } from "../../src/core/db.ts";
-import { addPerson, createProject } from "../../src/org/projects.ts";
+import { all, run } from "../../src/core/db.ts";
+import { addPerson, createProject, setMember } from "../../src/org/projects.ts";
 import { createMemoryVault } from "../../src/vault/index.ts";
 import { checkLines, checksOf, FREESTYLE_STEPS, JENKINSFILE_EXAMPLE } from "../../ui/src/lib/deploy-guide.ts";
 import { cleanup, client, login, memApp, serve } from "../web/helpers.ts";
-import { world } from "./helpers.ts";
+import { TOKEN, world } from "./helpers.ts";
 
 after(cleanup);
 
@@ -171,5 +173,160 @@ test("ORB-221 대상 확인 응답에 조건 목록이 붙는다", async () => {
     const t = getTarget(w.app, w.target.id);
     const r = await verifyTarget(w.app, t.id, t.version, w.owner.id, w.transport);
     assert.deepEqual(r.checks.slice(0, 2).map((c) => c.status), ["ok", "ok"]);
+  } finally { await w.close(); }
+});
+
+const errMessage = (r: { json: unknown }) => String((r.json as { error: { message: string } }).error.message);
+
+test("ORB-222 한 번도 쓰이지 않은 대상은 완전히 지운다 — 금고의 사용자 이름·토큰도 지우고, 감사에는 id·이름만", async () => {
+  const w = await world();
+  try {
+    const ws = await serve(w.app);
+    const api = client(ws, await login(w.app, ws, w.owner.id));
+    const t = getTarget(w.app, w.target.id);
+    assert.equal(await w.app.vault.get(`deploy/${t.id}/token`), TOKEN, "시험 준비: 금고에 토큰이 있어야 한다");
+    const listed = await api.get(`/api/deploy/targets?projectId=${w.project.id}`);
+    assert.equal((listed.json as { targets: { id: string; used: boolean }[] }).targets.find((x) => x.id === t.id)?.used, false);
+    const r = await api.del(`/api/deploy/targets/${t.id}?version=${t.version}`);
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.throws(() => getTarget(w.app, t.id), (e: unknown) => e instanceof OrbitError && e.code === "NOT_FOUND");
+    assert.equal(await w.app.vault.get(`deploy/${t.id}/token`), null, "금고에 토큰이 남았다");
+    assert.equal(await w.app.vault.get(`deploy/${t.id}/username`), null, "금고에 사용자 이름이 남았다");
+    const rows = all<{ actor: string; detail: string }>(w.app.db, "SELECT actor, detail FROM audit WHERE action='deploy.target.delete' AND subject=?", t.id);
+    assert.equal(rows.length, 1);
+    assert.deepEqual(JSON.parse(rows[0]!.detail), { name: t.name, projectId: t.projectId });
+    const dump = JSON.stringify(all(w.app.db, "SELECT * FROM audit"));
+    assert.ok(!dump.includes(TOKEN) && !dump.includes("jenkins-user"), "감사에 비밀 값이 들어갔다");
+    // 지운 대상의 이름은 다시 쓸 수 있다.
+    const again = await api.post("/api/deploy/targets", { name: t.name, projectId: w.project.id, endpoint: "https://jenkins.example.com", job: "release", transport: { kind: "https" }, parameters: {}, artifact: null });
+    assert.equal(again.status, 200);
+  } finally { await w.close(); }
+});
+
+test("ORB-222 reject: 배포 카드를 받은 대상·배포 기록이 있는 대상은 지우지 않는다(끄기만) — 금고도 그대로", async () => {
+  const w = await world();
+  try {
+    const ws = await serve(w.app);
+    const api = client(ws, await login(w.app, ws, w.owner.id));
+    await w.card(); // 카드만 받고 답하지 않음 — 이것도 이력이다
+    let t = getTarget(w.app, w.target.id);
+    const r = await api.del(`/api/deploy/targets/${t.id}?version=${t.version}`);
+    assert.equal(r.status, 409);
+    assert.match(errMessage(r), /TARGET_USED/);
+    assert.equal(getTarget(w.app, t.id).id, t.id);
+    assert.equal(await w.app.vault.get(`deploy/${t.id}/token`), TOKEN, "거절했는데 금고 토큰을 지웠다");
+    const listed = await api.get(`/api/deploy/targets?projectId=${w.project.id}`);
+    assert.equal((listed.json as { targets: { id: string; used: boolean }[] }).targets.find((x) => x.id === t.id)?.used, true);
+    // 끝난 배포 기록만 있는 대상(카드 원장 없이)도, 진행 중 배포가 있는 대상도 거절.
+    const other = createTarget(w.app, { name: "other", projectId: w.project.id, endpoint: "https://jenkins.example.com", job: "release", transport: { kind: "https" }, parameters: {} }, w.owner.id);
+    for (const unresolved of [0, 1]) {
+      run(w.app.db, "DELETE FROM deployments WHERE target_id=?", other.id);
+      run(w.app.db, "INSERT INTO deployments (id, approval_id, card_id, version, target_id, unresolved, data) VALUES (?, ?, 'card-y', ?, ?, ?, '{}')", "dep-y" + unresolved, "apr-y" + unresolved, 1 + unresolved, other.id, unresolved);
+      t = getTarget(w.app, other.id);
+      const x = await api.del(`/api/deploy/targets/${t.id}?version=${t.version}`);
+      assert.equal(x.status, 409, "unresolved=" + unresolved);
+      assert.match(errMessage(x), /TARGET_USED/);
+    }
+    assert.equal(getTarget(w.app, other.id).id, other.id);
+  } finally { await w.close(); }
+});
+
+test("ORB-222 reject: 지우기는 전체 owner 만, 본 판(version)이 다르거나 없으면 거절, 금고를 못 쓰면 대상은 그대로", async () => {
+  const w = await world();
+  try {
+    const ws = await serve(w.app);
+    const t = getTarget(w.app, w.target.id);
+    // 이 프로젝트의 승인자(바꾸기 권한은 있지만 전체 owner 아님)도 못 지운다.
+    const approver = addPerson(w.app, { name: "approver", role: "approver" }, "test");
+    setMember(w.app, w.project.id, approver.id, "approver", "test");
+    const other = client(ws, await login(w.app, ws, approver.id));
+    const denied = await other.del(`/api/deploy/targets/${t.id}?version=${t.version}`);
+    assert.equal(denied.status, 403);
+    assert.match(errMessage(denied), /전체 owner/);
+    assert.equal(await w.app.vault.get(`deploy/${t.id}/token`), TOKEN, "권한 없는 요청이 금고를 지웠다");
+    const api = client(ws, await login(w.app, ws, w.owner.id));
+    const stale = await api.del(`/api/deploy/targets/${t.id}?version=${t.version - 1}`);
+    assert.equal(stale.status, 409);
+    assert.match(errMessage(stale), /SETTINGS_CHANGED/);
+    assert.equal((await api.del(`/api/deploy/targets/${t.id}`)).status, 400);
+  } finally { await w.close(); }
+});
+
+test("ORB-222 reject: 금고 정리가 중간에 실패하면 대상은 '지우는 중'으로 남아 쓸 수 없고, 다시 지우면 이어서 끝난다", async () => {
+  const w = await world();
+  try {
+    const ws = await serve(w.app);
+    const api = client(ws, await login(w.app, ws, w.owner.id));
+    const t = getTarget(w.app, w.target.id);
+    const vault = w.app.vault;
+    // 사용자 이름은 지워지고 토큰에서 실패 — 부분 실패.
+    w.app.vault = { ...vault, delete: async (ref: string) => { if (ref.endsWith("/token")) throw new Error("locked"); await vault.delete(ref); } };
+    const down = await api.del(`/api/deploy/targets/${t.id}?version=${t.version}`);
+    assert.equal(down.status, 409);
+    assert.match(errMessage(down), /VAULT_UNAVAILABLE/);
+    w.app.vault = vault;
+    const half = getTarget(w.app, t.id);
+    assert.equal(half.deleting, true);
+    assert.equal(half.enabled, false, "지우는 중인 대상이 켜져 있다");
+    // 지우는 중에는 확인·설정 변경·금고 넣기·카드 모두 거절.
+    await assert.rejects(verifyTarget(w.app, t.id, half.version, w.owner.id, w.transport), /TARGET_DELETING/);
+    await assert.rejects(setSecret(w.app, t.id, "username", "again", w.owner.id), /TARGET_DELETING/);
+    assert.equal(await vault.get(`deploy/${t.id}/username`), null, "지우는 중에 금고에 값을 넣었다");
+    const patch = await api.patch(`/api/deploy/targets/${t.id}`, { version: half.version, archived: true });
+    assert.match(errMessage(patch), /TARGET_DELETING/);
+    await assert.rejects(w.card(), /JOB_CONFIG_UNVERIFIED|CREDENTIALS_MISSING/);
+    const listed = await api.get(`/api/deploy/targets?projectId=${w.project.id}`);
+    assert.equal((listed.json as { targets: { id: string; deleting?: boolean; used: boolean }[] }).targets.find((x) => x.id === t.id)?.deleting, true);
+    // 다시 지우기 — 이어서 끝난다.
+    const again = await api.del(`/api/deploy/targets/${t.id}?version=${half.version}`);
+    assert.equal(again.status, 200, JSON.stringify(again.json));
+    assert.throws(() => getTarget(w.app, t.id), /배포 대상 없음/);
+    assert.equal(await vault.get(`deploy/${t.id}/token`), null);
+    assert.equal(all(w.app.db, "SELECT 1 FROM audit WHERE action='deploy.target.delete' AND subject=?", t.id).length, 1);
+  } finally { await w.close(); }
+});
+
+test("ORB-222 reject: 금고를 지우는 사이 들어온 카드 발급·금고 넣기는 거절되고, 삭제는 끝난다(자격만 사라지고 대상이 남지 않는다)", async () => {
+  const w = await world();
+  try {
+    const t = getTarget(w.app, w.target.id);
+    const vault = w.app.vault;
+    let release!: () => void; const paused = new Promise<void>((r) => { release = r; });
+    let entered!: () => void; const inVault = new Promise<void>((r) => { entered = r; });
+    w.app.vault = { ...vault, delete: async (ref: string) => { if (ref.endsWith("/username")) { entered(); await paused; } await vault.delete(ref); } };
+    const deleting = deleteTarget(w.app, t.id, t.version, w.owner.id);
+    await inVault;
+    const card = w.card().then(() => "issued", (e: unknown) => String((e as Error).message));
+    const put = setSecret(w.app, t.id, "token", "new-token-value", w.owner.id).then(() => "set", (e: unknown) => String((e as Error).message));
+    const cardResult = await card; // 금고가 멈춘 동안 카드 발급은 끝까지 간다 — 그리고 거절돼야 한다
+    release();
+    assert.deepEqual(await deleting, { ok: true });
+    assert.match(cardResult, /JOB_CONFIG_UNVERIFIED|SETTINGS_CHANGED/, "지우는 중인 대상으로 카드가 나갔다: " + cardResult);
+    assert.match(await put, /배포 대상 없음|TARGET_DELETING/);
+    w.app.vault = vault;
+    assert.throws(() => getTarget(w.app, t.id), /배포 대상 없음/);
+    assert.equal(await vault.get(`deploy/${t.id}/token`), null, "삭제 도중 넣은 토큰이 금고에 홀로 남았다");
+    assert.equal(all(w.app.db, "SELECT 1 FROM deploy_intents").length, 0);
+  } finally { await w.close(); }
+});
+
+test("ORB-222 reject: 금고 넣기가 먼저 시작돼 멈춘 사이 들어온 삭제는 그 뒤로 줄을 선다 — 넣은 값이 금고에 홀로 남지 않는다", async () => {
+  const w = await world();
+  try {
+    const t = getTarget(w.app, w.target.id);
+    const vault = w.app.vault;
+    let release!: () => void; const paused = new Promise<void>((r) => { release = r; });
+    let entered!: () => void; const inVault = new Promise<void>((r) => { entered = r; });
+    w.app.vault = { ...vault, set: async (ref: string, value: string) => { entered(); await paused; await vault.set(ref, value); } };
+    const put = setSecret(w.app, t.id, "token", "new-token-value", w.owner.id);
+    await inVault;
+    const deleting = deleteTarget(w.app, t.id, t.version, w.owner.id).then(() => "deleted", (e: unknown) => String((e as Error).message));
+    release();
+    await put;
+    // 넣기가 판을 올렸으니 예전 판으로 낸 삭제는 거절 — 대상과 새 토큰이 함께 남는다(따로 놀지 않는다).
+    assert.match(await deleting, /SETTINGS_CHANGED/);
+    w.app.vault = vault;
+    assert.equal(getTarget(w.app, t.id).deleting, undefined);
+    assert.equal(await vault.get(`deploy/${t.id}/token`), "new-token-value");
   } finally { await w.close(); }
 });

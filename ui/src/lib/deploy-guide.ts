@@ -54,6 +54,11 @@ export const PIPELINE_FIRST_RUN = "Pipeline 은 Jenkinsfile 의 parameters 가 �
 
 export const ARTIFACT_HINT = "앱이 정말 그 커밋으로 도는지 보는 칸이에요. 빌드가 끝나면 이 경로의 artifact 를 읽어 {\"commit\":\"<40자>\"} 가 배포한 커밋과 같은지 봐요. 비우면 'Jenkins 빌드 성공 · 앱 검증 미설정' — 빌드는 그 커밋으로 됐지만 앱이 그 커밋으로 도는지는 모른다는 뜻이에요. 예: orbit-deploy.json";
 
+/** 완전 삭제(ORB-222 덧붙임) — 한 번도 쓰이지 않은 대상만. 쓰인 대상은 이력 보존을 위해 끄기만. */
+export const TARGET_DELETE_CONFIRM = "이 대상을 완전히 지워요. 금고에 넣은 Jenkins 사용자 이름·토큰도 함께 지워져요. 아직 배포 카드나 배포 기록이 없는 대상만 지울 수 있고, 되돌릴 수 없어요.";
+export const TARGET_DELETING_NOTE = "지우는 중이에요 — 금고 정리가 끝나지 않았어요. 금고 상태를 확인하고 다시 눌러 마무리해 주세요.";
+export const TARGET_KEEP_NOTE = "배포 카드·기록이 있어 지우지 않고 보관해요(이력 보존).";
+
 const CHECK_TEXT: Record<JobCheck["id"], { label: string; fix: string }> = {
   "param:ORBIT_DEPLOYMENT_ID": { label: "문자열 파라미터 ORBIT_DEPLOYMENT_ID", fix: "job 설정 '이 빌드는 매개변수가 있습니다'에 문자열 매개변수 ORBIT_DEPLOYMENT_ID 를 하나 추가해 주세요. Pipeline 이면 Jenkinsfile 에 넣고 한 번 빌드해 주세요." },
   "param:ORBIT_COMMIT": { label: "문자열 파라미터 ORBIT_COMMIT", fix: "job 설정 '이 빌드는 매개변수가 있습니다'에 문자열 매개변수 ORBIT_COMMIT 을 하나 추가해 주세요. Pipeline 이면 Jenkinsfile 에 넣고 한 번 빌드해 주세요." },

@@ -136,6 +136,11 @@ export function pinnedTransportIdentity(app:App,t:Target,expected?:string):strin
 export function transportIdentityChanged(app:App,t:Target):boolean {
   try{pinnedTransportIdentity(app,t);return false;}catch{return true;}
 }
+/** 이 대상으로 배포 카드를 발급했거나(deploy_intents) 배포 기록이 있으면 쓰인 대상이다(ORB-222 — 지우지 않고 끄기만). */
+export function targetUsed(app: App, id: string): boolean {
+  ensureDeploy(app);
+  return !!one(app.db, "SELECT 1 FROM deployments WHERE target_id=?", id) || !!one(app.db, "SELECT 1 FROM deploy_intents WHERE json_extract(data,'$.targetId')=?", id);
+}
 export function settingsLocked(app:App,id:string):boolean {
   ensureDeploy(app);return !!one(app.db,"SELECT 1 FROM deployments WHERE target_id=? AND unresolved=1",id);
 }

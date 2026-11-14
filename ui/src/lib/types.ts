@@ -211,6 +211,6 @@ export type ProjectMember = { personId: string; name: string; role: "owner" | "a
 export type ProjectDetail = { project: Project; agents: Agent[]; runs: Run[]; work: WorkItem[]; approvals: Approval[]; members: ProjectMember[]; canManageMembers: boolean };
 /** GET /api/brains — reviewProfiles 는 AI 리뷰 프로필 이름만(argv·env 없음), 못 읽으면 [] + reviewProfilesError. */
 export type BrainList = { brains: Brain[]; reviewProfiles?: string[]; reviewProfilesError?: boolean };
-export type DeployTarget = import("../../../src/deploy/types.ts").Target & {settingsLocked:boolean;transportIdentityChanged:boolean;secrets:{token:boolean|null;username:boolean|null}};
+export type DeployTarget = import("../../../src/deploy/types.ts").Target & {settingsLocked:boolean;used:boolean;transportIdentityChanged:boolean;secrets:{token:boolean|null;username:boolean|null}};
 export type Deployment = import("../../../src/deploy/types.ts").Deployment;
 export type JobCheck = import("../../../src/deploy/types.ts").JobCheck;
