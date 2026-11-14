@@ -104,7 +104,9 @@ const tableExists = (app: App, name: string): boolean => one(app.db, "SELECT 1 F
 function costOf(app: App, projectIds: string[], fromIso: string, toIso: string): CostSummary {
   const none = (note: string): CostSummary => ({ available: false, note, knownUsd: 0, reported: { count: 0, usd: 0 }, estimated: { count: 0, usd: 0 }, unpriced: { count: 0 }, subscription: { count: 0 }, tokens: null, tokensUnknown: 0 });
   if (!tableExists(app, "cost_events")) return none("비용 원장 없음 — 예산 기능을 켜면 비용이 여기에 모입니다");
-  const cols = new Set(all<{ name: string }>(app.db, "PRAGMA table_info(cost_events)").map((c) => String(c.name)));
+  // 보정 보기(ORB-223)가 있으면 그것을 읽는다 — 덧붙인 보정(두뇌 없는 관측 run → none)이 반영된 값이다.
+  const ledger = one(app.db, "SELECT 1 FROM sqlite_master WHERE type = 'view' AND name = 'cost_ledger'") !== undefined ? "cost_ledger" : "cost_events";
+  const cols = new Set(all<{ name: string }>(app.db, `PRAGMA table_info(${ledger})`).map((c) => String(c.name)));
   if (!["project_id", "usd", "status", "at"].every((c) => cols.has(c))) return none("비용 원장의 모양을 읽지 못했다 — 비용을 싣지 않았다");
   const out: CostSummary = { available: true, note: "구독 사용은 금액 합계에 넣지 않고, 가격을 모르는 사용은 0 이 아니라 '모름'으로 따로 셉니다", knownUsd: 0, reported: { count: 0, usd: 0 }, estimated: { count: 0, usd: 0 }, unpriced: { count: 0 }, subscription: { count: 0 }, tokens: null, tokensUnknown: 0 };
   if (projectIds.length === 0) return out;
@@ -114,7 +116,7 @@ function costOf(app: App, projectIds: string[], fromIso: string, toIso: string):
   const tokUnknown = hasTok ? "SUM(CASE WHEN in_tok IS NULL OR out_tok IS NULL THEN 1 ELSE 0 END)" : "0";
   const rows = all<{ status: string; n: number; usd: number | null; tok: number | null; tu: number | null }>(
     app.db,
-    `SELECT status, COUNT(*) AS n, SUM(usd) AS usd, ${tokens} AS tok, ${tokUnknown} AS tu FROM cost_events
+    `SELECT status, COUNT(*) AS n, SUM(usd) AS usd, ${tokens} AS tok, ${tokUnknown} AS tu FROM ${ledger}
      WHERE project_id IN (${projectIds.map(() => "?").join(",")}) AND at >= ? AND at < ? GROUP BY status`,
     ...projectIds,
     fromIso,

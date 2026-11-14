@@ -72,7 +72,7 @@ export async function executeAction(app: App, approvalId: string): Promise<{ sta
     action = actionsFor(app, source.id).find((x) => x.id === a.payload.actionId)!;
     const check = admit(app, { kind: "observe-action", trigger: "auto", projectId: source.projectId, agentId: source.agentId });
     if (!check.ok) throw new OrbitError("HOLD", `${check.code}: ${check.reason}`);
-    runId = startRun(app, { kind: "manual", projectId: source.projectId, agentId: source.agentId, workItemId: String(a.payload.workId), refs: { observe: true, approvalId }, leaseSec: 120 }).id;
+    runId = startRun(app, { kind: "manual", projectId: source.projectId, agentId: source.agentId, workItemId: String(a.payload.workId), refs: { observe: true, approvalId, connection: "ssh" }, leaseSec: 120 }).id;
     // Claim before I/O; a crash after this point is ambiguous and is never automatically retried.
     run(app.db, "INSERT INTO observe_executions VALUES (?, ?, 'running', NULL)", approvalId, runId);
     return null;
@@ -94,7 +94,7 @@ export async function executeAction(app: App, approvalId: string): Promise<{ sta
   } catch { /* outcome remains ambiguous; do not retry */ }
   run(app.db, "UPDATE observe_executions SET status = ?, result = ? WHERE approval_id = ?", status, result, approvalId);
   audit(app, "observe", "observe.action-result", approvalId, { status, runId });
-  endRun(app, runId, { status: status === "succeeded" ? "succeeded" : "failed", outcome: "observe-action", summary: result, usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, costStatus: "reported" });
+  endRun(app, runId, { status: status === "succeeded" ? "succeeded" : "failed", outcome: "observe-action", summary: result, usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costStatus: "none" });
   app.bus.emit("work", { id: String(getApproval(app, approvalId).payload.workId), projectId: source.projectId });
   return { status, result };
 }

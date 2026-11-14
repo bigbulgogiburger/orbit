@@ -1,5 +1,15 @@
 // 배포 오류 코드 → 화면 문장. 서버는 코드 문자열을 그대로 두고(기록·판정에 쓴다), 화면이 여기서 번역한다.
 // 표에 없는 글자는 원문 그대로 보인다. 권한을 말하는 문장은 PERMISSION_DENIED_OR_TOKEN_REVOKED 하나뿐이다.
+// 예산 입장 코드 → 문장. 이 문장이 보이면 화면이 예산 화면 링크를 같이 그린다(budgetHoldText).
+const BUDGET_TEXT: Record<string, string> = {
+  BUDGET_UNSET: "예산이 정해지지 않아 배포하지 않았어요. 예산 화면에서 한도를 정하거나 '무제한'을 골라 주세요.",
+  BUDGET_HARD: "예산 한도에 닿아 배포하지 않았어요. 예산 화면에서 사용량을 보고, 한도를 올리는 카드로 다시 열어 주세요.",
+  BUDGET_UNPRICED: "가격을 모르는 사용량이 지금 예산 창(하루·한 달, UTC 기준)에 있어 배포하지 않았어요 — 모르는 금액을 0원으로 치지 않아요. 예산 화면에서 어떤 실행인지 확인해 주세요.",
+  BUDGET_UNSETTLED: "아직 끝나지 않았거나 정산되지 않은 실행이 있어 배포하지 않았어요. 그 실행이 끝난 뒤 다시 해 주세요(예산 화면에서 볼 수 있어요).",
+  BUDGET_RESERVED: "지금 도는 실행까지 세면 실행 횟수 한도가 차서 배포하지 않았어요. 예산 화면에서 한도를 확인해 주세요.",
+  BUDGET_UNKNOWN_USAGE: "사용량을 모르는 실행이 이 예산 창에 있어 배포하지 않았어요. 예산 화면에서 확인해 주세요.",
+};
+
 const DEPLOY_ERROR_TEXT: Record<string, string> = {
   JENKINS_UNREACHABLE: "Jenkins 에 연결하지 못했어요. 주소와 네트워크(또는 SSH 터널)를 확인한 뒤 대상 확인을 다시 해 주세요.",
   TUNNEL_UNAVAILABLE: "SSH 터널을 열지 못해 Jenkins 에 연결하지 못했어요. 터널 원천의 연결 상태를 확인한 뒤 대상 확인을 다시 해 주세요.",
@@ -12,6 +22,9 @@ const DEPLOY_ERROR_TEXT: Record<string, string> = {
   VAULT_UNAVAILABLE: "금고를 쓸 수 없어요. 이 PC 금고 상태를 확인해 주세요.",
   RESERVED_PARAMETER_UNDECLARED: "Jenkins job 에 ORBIT_DEPLOYMENT_ID·ORBIT_COMMIT 파라미터가 선언돼 있지 않아요.",
   TRANSPORT_OUTCOME_UNKNOWN: "요청이 Jenkins 에 닿았는지 알 수 없어요. 다시 보내지 않았으니 '상태 다시 확인'으로 알아봐 주세요.",
+  // 배포 입장 검사(ESTOP·예산)에서 막힌 코드(ORB-223). 서버는 코드만 보낸다.
+  ESTOP: "모두 멈춤(ESTOP) 중이라 배포하지 않았어요. 하트비트 화면에서 모두 멈춤을 푼 뒤 다시 해 주세요.",
+  ...BUDGET_TEXT,
 };
 
 /** `CODE` → 표 문장, `CODE: 설명` → 설명만(표에 있는 코드일 때), 그 밖에는 원문 그대로. */
@@ -23,3 +36,7 @@ export function deployErrorText(message: string): string {
   const detail = m[2]?.trim();
   return detail ? detail : sentence;
 }
+
+const BUDGET_SENTENCES = new Set(Object.values(BUDGET_TEXT));
+/** 번역된 문장이 예산 입장 막힘이면 true — 그 자리에 예산 화면(#/budget) 링크를 그린다. */
+export const budgetHoldText = (text: string): boolean => BUDGET_SENTENCES.has(text);

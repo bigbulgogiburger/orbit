@@ -6,7 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { api, del, enc, post } from "@/lib/api";
-import { deployErrorText } from "@/lib/deploy-text";
+import { budgetHoldText, deployErrorText } from "@/lib/deploy-text";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { Approval, DeployTarget, Deployment, ProjectMember } from "@/lib/types";
 const states: Record<string,string> = {reserved:"요청 준비",queued:"대기",running:"실행 중",succeeded:"Jenkins 빌드 성공 · 앱 검증 대기",failed:"실패",aborted:"중단",unknown:"모름 · 재전송하지 않음",held:"보류"};
@@ -58,7 +58,7 @@ function RequestCard({projectId,targets,root}:{projectId:string;targets:DeployTa
   <label htmlFor={id+"reason"}>배포 이유<Textarea id={id+"reason"} required value={reason} onChange={e=>setReason(e.target.value)}/></label>
   <label htmlFor={id+"evidence"}>검사·리뷰·머지 증거와 빈틈<Textarea id={id+"evidence"} value={evidence} onChange={e=>setEvidence(e.target.value)}/></label>
   <Button disabled={busy||!target||!rootCommit} type="submit">내용을 고정하고 카드 받기</Button>
-  {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
+  {error&&<p role="alert" className="text-sm text-destructive">{error}{budgetHoldText(error)&&<> <a className="underline" href="#/budget">예산 화면 열기</a></>}</p>}
  </form></details>;
 }
 export function DeploymentStatus({d,reload}:{d:Deployment;reload:()=>void}) {
