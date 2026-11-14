@@ -17,7 +17,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { usePermit } from "@/hooks/use-permit";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { changeStore, liveStore, openCreate, paletteStore, setTheme, themeStore, useStore, type Theme } from "@/lib/store";
+import { changeStore, liveStore, openCreate, setPalette, setTheme, themeStore, useStore, type Theme } from "@/lib/store";
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -136,7 +136,7 @@ export function Topbar({ title }: { title: string }) {
       <div className="min-w-0 flex-1 truncate text-sm font-semibold" title={title}>{title}</div>
       <button
         type="button"
-        onClick={() => paletteStore.set(true)}
+        onClick={() => setPalette(true)}
         className="hidden h-9 w-64 items-center gap-2 rounded-full border border-border bg-card/80 px-3.5 text-sm text-muted-foreground shadow-xs transition-colors hover:border-primary/40 hover:text-foreground md:flex lg:w-80"
         aria-label="찾기와 명령 열기"
       >
@@ -144,7 +144,7 @@ export function Topbar({ title }: { title: string }) {
         <span className="min-w-0 flex-1 truncate text-left">찾기 · 이동 · 명령</span>
         <Kbd>{isMac ? "⌘" : "Ctrl"} K</Kbd>
       </button>
-      <Button variant="ghost" size="icon-sm" className="rounded-full md:hidden" aria-label="찾기와 명령 열기" onClick={() => paletteStore.set(true)}>
+      <Button variant="ghost" size="icon-sm" className="rounded-full md:hidden" aria-label="찾기와 명령 열기" onClick={() => setPalette(true)}>
         <Search />
       </Button>
       <LivePill />

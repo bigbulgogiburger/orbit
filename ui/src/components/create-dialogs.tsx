@@ -20,7 +20,8 @@ import { workNeed } from "@/lib/empty";
 import { repoPathExample } from "@/lib/folders";
 import { MODE, ROLE, WORK_KIND } from "@/lib/labels";
 import { CLOSE_CHAT_CONFIRM, closeAsk, type CloseEvent } from "@/lib/confirm";
-import { bumpChange, closeCreate, createDirtyStore, createStore_, sessionStore, toast, useStore, type CreateKind } from "@/lib/store";
+import { bumpChange, closeCreate, createDirtyStore, createReturnTo, createStore_, sessionStore, toast, useStore, type CreateKind } from "@/lib/store";
+import { focusBack } from "@/lib/focus-return";
 import type { Agent, BrainList, Goal, Project } from "@/lib/types";
 import { Notice } from "@/components/common";
 
@@ -312,7 +313,7 @@ export function CreateDialogs() {
   };
   return (
     <Dialog open={intent !== null} onOpenChange={onOpenChange}>
-      <DialogContent className={wide ? "max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl" : "max-h-[calc(100dvh-2rem)] overflow-y-auto"}>
+      <DialogContent className={wide ? "max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl" : "max-h-[calc(100dvh-2rem)] overflow-y-auto"} onCloseAutoFocus={(e) => { if (focusBack(createReturnTo(), document)) e.preventDefault(); }}>
         {intent && head && (
           <>
             <DialogHeader className="flex-row items-start gap-3 text-left">

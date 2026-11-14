@@ -51,6 +51,8 @@ const AUTH_TITLE: Record<BrainAuthMode, string> = {
 };
 
 function ChoiceCard({ name, value, checked, disabled, onSelect, title, description }: { name: string; value: string; checked: boolean; disabled?: boolean; onSelect: () => void; title: string; description?: ReactNode }) {
+  // 접근성 이름은 제목만, 설명은 따로(ORB-267) — 장식 기호(◉/○)·설명이 이름에 섞여 읽히지 않게
+  const id = useId();
   return (
     <label
       className={cn(
@@ -59,12 +61,12 @@ function ChoiceCard({ name, value, checked, disabled, onSelect, title, descripti
         disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer",
       )}
     >
-      <input type="radio" className="sr-only" name={name} value={value} checked={checked} disabled={disabled} onChange={onSelect} />
+      <input type="radio" className="sr-only" name={name} value={value} checked={checked} disabled={disabled} onChange={onSelect} aria-labelledby={`${id}-t`} aria-describedby={description ? `${id}-d` : undefined} />
       <span className="flex min-w-0 items-center gap-2 text-sm font-semibold">
         <span aria-hidden="true">{checked ? "◉" : "○"}</span>
-        <span className="min-w-0 break-words">{title}</span>
+        <span id={`${id}-t`} className="min-w-0 break-words">{title}</span>
       </span>
-      {description && <span className={HINT}>{description}</span>}
+      {description && <span id={`${id}-d`} className={HINT}>{description}</span>}
     </label>
   );
 }
