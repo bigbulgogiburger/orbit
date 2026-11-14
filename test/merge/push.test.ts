@@ -350,6 +350,24 @@ test("ORB-242 push 하는 동안 사람이 원격 추적 가지를 바꿨으면 
   assert.equal(git(w.path, ["rev-parse", "refs/remotes/origin/main"]).trim(), w.s.base);
 });
 
+test("ORB-242 push 하는 동안 원격 추적 가지가 심볼릭 ref 로 바뀌면 덮지 않는다(moved, 묶음 리뷰)", async () => {
+  const { w } = await mergedWorld();
+  const remote = bare();
+  git(w.path, ["push", "-q", remote, `${w.s.base}:refs/heads/main`]);
+  git(w.path, ["remote", "add", "origin", remote]);
+  git(w.path, ["fetch", "-q", "origin"]);
+  git(w.path, ["branch", "victim", w.s.base]);
+  // 옛값과 같은 commit 을 가리키는 로컬 가지로 심볼릭 — 옛값 비교만으로는 통과한다
+  const hook = join(remote, "hooks", "pre-receive");
+  writeFileSync(hook, `#!/bin/sh\nunset GIT_DIR GIT_QUARANTINE_PATH GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES\ngit -C "${w.path}" symbolic-ref refs/remotes/origin/main refs/heads/victim\ncat >/dev/null\nexit 0\n`);
+  chmodSync(hook, 0o755);
+  const v = await previewPush(w.app, req(w));
+  assert.equal((await pushNow(w.app, { ...req(w), viewHash: v.viewHash })).state, "pushed");
+  assert.equal(git(w.path, ["symbolic-ref", "refs/remotes/origin/main"]).trim(), "refs/heads/victim", "사람이 바꾼 심볼릭 ref 를 덮었다");
+  assert.equal(git(w.path, ["rev-parse", "refs/heads/victim"]).trim(), w.s.base);
+  assert.equal((listAudit(w.app, { limit: 50 }).find((a) => a.action === "merge.push")?.detail as { tracking?: string }).tracking, "moved");
+});
+
 test("ORB-242 원격 추적 가지를 쓸 때 저장소의 reference-transaction 훅이 돌지 않는다 · 심볼릭 ref 면 가리키는 로컬 가지를 바꾸지 않는다(Codex 리뷰)", async () => {
   const { w, newOid } = await mergedWorld();
   const remote = bare();

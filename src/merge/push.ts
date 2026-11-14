@@ -632,6 +632,8 @@ function trackingBefore(top: string, remote: string, dstRef: string, oidLen: num
 function updateTracking(top: string, t: Tracking, sha: string): string {
   if (t.ref === null) return `skipped:${t.why}`;
   if (t.before === sha) return "unchanged";
+  // push 하는 사이 심볼릭으로 바뀌었으면 옛값 비교가 가리키는 commit 으로 통과해 심볼릭 ref 를 일반 ref 로 덮는다 — 쓰기 직전 다시 본다(Codex 리뷰).
+  if (tryGitSync(top, ["symbolic-ref", "--quiet", t.ref]).status === 0) return "moved";
   // 저장소에 심긴 reference-transaction 훅이 내 권한으로 돌지 않게 빈 훅 폴더를 준다(머지 게이트와 같은 방법). --no-deref: 그 사이
   // 심볼릭으로 바뀌었어도 가리키는 가지는 건드리지 않는다.
   const noHooks = mkdtempSync(join(tmpdir(), "orbit-push-nohooks-"));
