@@ -3,7 +3,7 @@
 import { STATE } from "@/lib/labels";
 import { useState } from "react";
 import { CircleCheck, GitBranch, GitMerge, ShieldAlert, Upload, UserCheck } from "lucide-react";
-import { ActionButton, EmptyState, IdChip, Notice, Section, StateBadge, Tone, When } from "@/components/common";
+import { ActionButton, EmptyState, IdChip, Notice, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { Mascot } from "@/components/mascot";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -17,7 +17,10 @@ import type { ProjectMember } from "@/lib/types";
 
 const stale = () => Promise.reject(new Error("판정을 읽지 못했어요 — 새로 고쳐 주세요"));
 
-export function MergeGatePanel({ base, gate, setTarget }: { base: string; gate: ApiState<MergeGate>; setTarget: (target: string) => void }) {
+// why(ORB-244): 이 프로젝트의 결정 권한이 없을 때 이유(저장소 화면의 decideWhy) — 지적 처리·사람 검토·병합을 끄고 이유를 보인다(서버가 다시 검사한다).
+const MERGE_NOT_YET = "판정이 통과일 때만 병합할 수 있어요 — 위의 빈틈을 먼저 메워 주세요";
+
+export function MergeGatePanel({ base, gate, setTarget, why = null }: { base: string; gate: ApiState<MergeGate>; setTarget: (target: string) => void; why?: string | null }) {
   const [scope, setScope] = useState("변경 전체(diff)를 직접 읽었어요");
   const [reason, setReason] = useState("");
   const [last, setLast] = useState<MergeResult | null>(null);
@@ -104,7 +107,7 @@ export function MergeGatePanel({ base, gate, setTarget }: { base: string; gate: 
                         size="sm"
                         variant="outline"
                         className="rounded-full"
-                        disabled={reason.trim() === ""}
+                        disabled={reason.trim() === "" || why !== null}
                         onAct={() => post(`${base}/findings/resolve`, { reviewId: f.reviewId, findingId: f.findingId, kind, reason: reason.trim() })}
                         confirmTitle={kind === "fixed" ? "'고쳤음'으로 처리할까요?" : "'수용'으로 처리할까요?"}
                         confirm="이 지적을 사람이 처리한 것으로 남겨요. 한 번 남기면 바꿀 수 없어요(AI 리뷰 기록은 그대로 둬요)."
@@ -138,7 +141,7 @@ export function MergeGatePanel({ base, gate, setTarget }: { base: string; gate: 
                     size="sm"
                     variant={v === "approve" ? "default" : "destructive"}
                     className="rounded-full"
-                    disabled={scope.trim() === ""}
+                    disabled={scope.trim() === "" || why !== null}
                     freeze={seenNow}
                     changed={changed}
                     onAct={(f) => (f === null ? stale() : post(`${base}/human-review`, humanReviewBody(f, v, scope.trim())))}
@@ -153,6 +156,7 @@ export function MergeGatePanel({ base, gate, setTarget }: { base: string; gate: 
                   </ActionButton>
                 ))}
               </div>
+              <Why why={why} className="text-right" />
             </div>
           )}
 
@@ -261,6 +265,8 @@ export function MergeGatePanel({ base, gate, setTarget }: { base: string; gate: 
           <span className="mr-auto text-xs text-muted-foreground">
             판정 <span className="font-mono">{short(g.gateHash.replace("sha256:", ""), 12)}</span>
           </span>
+          {/* 결정 권한이 없으면 병합 단추를 숨기고 이유 한 줄(ORB-244) — 판정 조건(canMerge)은 그대로. */}
+          {why === null && (
           <ActionButton
             className="rounded-full px-6"
             disabled={!canMerge(g)}
@@ -275,10 +281,12 @@ export function MergeGatePanel({ base, gate, setTarget }: { base: string; gate: 
               setLast(r);
               refresh();
             }}
-            title={canMerge(g) ? "판정 통과 — 사람이 눌러야 합쳐져요" : "판정이 통과일 때만 누를 수 있어요"}
+            title={canMerge(g) ? "판정 통과 — 사람이 눌러야 합쳐져요" : MERGE_NOT_YET}
           >
             <GitMerge /> 병합
           </ActionButton>
+          )}
+          <Why why={why ?? (canMerge(g) ? null : MERGE_NOT_YET)} className="basis-full text-right" />
         </div>
 
         {last && (

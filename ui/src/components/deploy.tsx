@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { ActionButton, ErrorState, Notice, Section, Tone, When } from "@/components/common";
+import { ActionButton, ErrorState, Notice, Section, Tone, When, Why } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -144,5 +144,15 @@ export function DeployApproval({a}:{a:Approval}) {
  const readable=useDeployReadable(a.projectId);
  const q=useApi<{deployments:Deployment[]}>(readable&&a.projectId?"/api/deploy/deployments?projectId="+enc(a.projectId):null);
  const d=q.data?.deployments.find(d=>d.approvalId===a.id);
- return <div className="mt-4 space-y-3">{d?<DeploymentStatus d={d} reload={q.reload}/>:a.status==="applied"&&a.answer==="approve"?<ActionButton freeze={()=>({id:a.id,version:a.version,viewHash:a.viewHash})} changed={f=>f===null||f.id!==a.id||f.version!==a.version||f.viewHash!==a.viewHash} onAct={f=>f?post("/api/deploy/cards/"+enc(f.id)+"/apply",{version:f.version,seenViewHash:f.viewHash}):Promise.reject(new Error("카드를 다시 읽어 주세요"))} after={q.reload} confirm="승인 내용을 다시 확인하고 배포 요청을 한 번 보내요.">승인한 배포 요청</ActionButton>:null}<p className="text-xs text-muted-foreground">머지 승인과 배포 승인은 별개예요.</p></div>;
+ // ORB-244: 배포 기록을 읽어 이 카드의 배포가 아직 없을 때만, 그리고 결정 권한이 있을 때만 요청 단추를 그린다.
+ // 기록을 못 읽는 사람(구성원 아님)·읽는 중에는 단추 대신 상태 글 — 이미 보낸 배포를 안 보낸 것처럼 보이지 않게.
+ const approved=a.status==="applied"&&a.answer==="approve";
+ const status=d?<DeploymentStatus d={d} reload={q.reload}/>
+  :!approved?null
+  :!readable?<p className="text-xs text-muted-foreground">배포 상태는 이 프로젝트 구성원·전체 owner 만 볼 수 있어요 — 구성원에게 물어봐 주세요.</p>
+  :q.error?<ErrorState error={q.error} onRetry={q.reload}/>
+  :q.data===undefined?<p className="text-xs text-muted-foreground">배포 기록을 읽는 중이에요…</p>
+  :a.canApply!==true?<Why why="아직 배포 요청을 보내지 않았어요. 요청은 이 프로젝트의 결정 권한(프로젝트 owner·approver, 전체 owner)이 있는 사람이 보내요 — 그분께 부탁해 주세요."/>
+  :<ActionButton freeze={()=>({id:a.id,version:a.version,viewHash:a.viewHash})} changed={f=>f===null||f.id!==a.id||f.version!==a.version||f.viewHash!==a.viewHash} onAct={f=>f?post("/api/deploy/cards/"+enc(f.id)+"/apply",{version:f.version,seenViewHash:f.viewHash}):Promise.reject(new Error("카드를 다시 읽어 주세요"))} after={q.reload} confirm="승인 내용을 다시 확인하고 배포 요청을 한 번 보내요.">승인한 배포 요청</ActionButton>;
+ return <div className="mt-4 space-y-3">{status}<p className="text-xs text-muted-foreground">머지 승인과 배포 승인은 별개예요.</p></div>;
 }

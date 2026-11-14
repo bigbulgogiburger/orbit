@@ -19,6 +19,8 @@ export type Directory = {
   people: Person[];
   agents: Agent[];
   projects: Project[];
+  /** 로그인한 사람 자신의 프로젝트 구성원 역할(ORB-244). 아직 못 읽었으면 null. */
+  myRoles: Record<string, string> | null;
   attention: Attention | undefined;
   runs: Run[];
   approvals: Approval[];
@@ -39,7 +41,7 @@ const ERRORISH = /err|fail|crash|오류|실패/i;
 export function DirectoryProvider({ children }: { children: ReactNode }) {
   const people = useApi<{ people: Person[] }>("/api/people");
   const agents = useApi<{ agents: Agent[] }>("/api/agents?all=1");
-  const projects = useApi<{ projects: Project[] }>("/api/projects");
+  const projects = useApi<{ projects: Project[]; myRoles?: Record<string, string> }>("/api/projects");
   const attention = useApi<Attention>("/api/attention");
   const runs = useApi<{ runs: Run[] }>("/api/runs?limit=60");
   const approvals = useApi<{ approvals: Approval[] }>("/api/approvals?status=open&status=answered");
@@ -71,6 +73,7 @@ export function DirectoryProvider({ children }: { children: ReactNode }) {
       people: ps,
       agents: as,
       projects: prs,
+      myRoles: projects.data?.myRoles ?? null,
       attention: att,
       runs: rs,
       approvals: approvals.data?.approvals ?? [],

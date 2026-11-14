@@ -9,6 +9,7 @@ import { ApiError } from "../../ui/src/lib/api.ts";
 import * as brainsLib from "../../ui/src/lib/brains.ts";
 import { deployErrorText } from "../../ui/src/lib/deploy-text.ts";
 import * as format from "../../ui/src/lib/format.ts";
+import { permissions, permitMock } from "../helpers/permit-mock.ts";
 import { WORK_NEXT, workNextOf } from "../../ui/src/lib/labels.ts";
 
 // vm 안에서 만든 배열·객체는 다른 realm 이라 deepStrictEqual 이 프로토타입 때문에 어긋난다 — JSON 으로 풀어 비교한다.
@@ -41,6 +42,8 @@ function load(file: string, extra: string, mocks: Mocks = {}, states: unknown[] 
     require(name: string) {
       if (name === "react") return react;
       if (name in mocks) return mocks[name];
+      if (name === "@/lib/permissions") return permissions;
+      if (name === "@/hooks/use-permit") return permitMock(mocks["@/lib/store"], mocks["@/hooks/use-directory"]);
       if (name === "@/lib/api") return fakeApi;
       if (name === "cn") return { cn: () => "" };
       return loose(name);
@@ -204,7 +207,7 @@ const MEMBERS = [{ personId: "pe1", name: "주인", role: "owner" }, { personId:
 function members(canManage: boolean, list = MEMBERS, states: unknown[] = []) {
   const mod = load("pages/projects.tsx", "\nexport { MembersSection };", {
     "@/hooks/use-directory": { useDir: () => dirOf({ people: PEOPLE }), MOOD_TEXT: {} },
-    "@/lib/labels": { MODE: {}, PRIORITY: {}, ROLE: {}, WORK: {}, PERSON_ROLE: { owner: "owner(전체)", approver: "approver(결정 가능)", viewer: "viewer(보기만)" } },
+    "@/lib/labels": { MODE: {}, PRIORITY: {}, ROLE: {}, WORK: {}, PERSON_ROLE: { owner: "owner(전체)", approver: "approver(결정 가능)", viewer: "viewer(보기만)" }, MEMBER_ROLE: { owner: "프로젝트 owner(관리)", approver: "approver(결정 가능)", viewer: "viewer(보기만)" } },
     "@/lib/store": sessionOf("owner"),
   }, states);
   return mod.MembersSection({ projectId: "p 1", members: list, canManage, reload: () => {} });

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Bot, Pause, Play, Plus, Unlock, UserX } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { ActionButton, AgentChip, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Prose, Section, StateBadge, Tone, When } from "@/components/common";
+import { ActionButton, AgentChip, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Prose, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { Textarea } from "@/components/ui/textarea";
 import { CONFLICT_TEXT, instructionsErrorText, isConflict, remainingChars } from "@/lib/clarify";
 import { Mascot, paletteOf } from "@/components/mascot";
@@ -11,6 +11,8 @@ import { RunRows } from "@/pages/runs";
 import { AgentWorkChat } from "@/components/work-chat";
 import { useApi } from "@/hooks/use-api";
 import { MOOD_TEXT, useDir } from "@/hooks/use-directory";
+import { usePermit } from "@/hooks/use-permit";
+import { WHY_MANAGE, WHY_NO_PROJECT_MANAGE } from "@/lib/permissions";
 import { api, del, enc, post } from "@/lib/api";
 import { NEED_TOOL_BLOCK_BRAIN, UNSUPPORTED_BRAIN, brainGone, brainNotSupported, canBlockTools, pickableBrains, readBrains } from "@/lib/brains";
 import { ROLE } from "@/lib/labels";
@@ -61,6 +63,8 @@ function Tree({ nodes, brains, depth = 0 }: { nodes: OrgNode[]; brains: BrainLis
 export function OrgPage({ presetProject }: { presetProject: string }) {
   const q = useApi<{ roots: OrgNode[] }>("/api/org");
   const brains = useApi<BrainList>("/api/brains");
+  const permit = usePermit();
+  const agentWhy = permit.whyCreate("agent"); // ORB-244 — 위 막대·⌘K 와 같은 판단
   // 옛 화면의 "#/org?project=…" 링크 — 그 프로젝트로 미리 골라 둔 만들기 창을 연다.
   useEffect(() => {
     if (presetProject) openCreate("agent", { projectId: presetProject });
@@ -74,9 +78,13 @@ export function OrgPage({ presetProject }: { presetProject: string }) {
         title="에이전트·조직도"
         description="프로젝트마다 담당(lead) 에이전트 하나가 새 변경·일감·기한을 지켜보고, 아래 에이전트에게 맡겨요."
         actions={
-          <Button className="rounded-full" onClick={() => openCreate("agent", presetProject ? { projectId: presetProject } : undefined)}>
-            <Plus /> 에이전트 만들기
-          </Button>
+          agentWhy === null ? (
+            <Button className="rounded-full" onClick={() => openCreate("agent", presetProject ? { projectId: presetProject } : undefined)}>
+              <Plus /> 에이전트 만들기
+            </Button>
+          ) : (
+            <Why why={agentWhy} className="max-w-xs" />
+          )
         }
       />
       {roots.length === 0 ? (
@@ -85,9 +93,11 @@ export function OrgPage({ presetProject }: { presetProject: string }) {
             title="아직 에이전트가 없어요"
             hint="담당 에이전트를 만들면 프로젝트 주위를 돌며 대신 지켜봐요."
             action={
-              <Button className="rounded-full" onClick={() => openCreate("agent")}>
-                <Bot /> 에이전트 만들기
-              </Button>
+              agentWhy === null && (
+                <Button className="rounded-full" onClick={() => openCreate("agent")}>
+                  <Bot /> 에이전트 만들기
+                </Button>
+              )
             }
           />
         </div>
@@ -102,6 +112,7 @@ export function OrgPage({ presetProject }: { presetProject: string }) {
 
 export function AgentPage({ id }: { id: string }) {
   const dir = useDir();
+  const permit = usePermit();
   const q = useApi<{ agent: Agent; runs: Run[]; canManageLook: boolean; reviewBrainKnown: boolean | null; brainRetired?: boolean }>(`/api/agents/${enc(id)}`);
   const brainList = useApi<BrainList>("/api/brains");
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
@@ -137,7 +148,10 @@ export function AgentPage({ id }: { id: string }) {
           </>
         }
         actions={
-          <>
+          // 멈추기·다시 시작·멈춤 풀기·은퇴는 그 에이전트의 프로젝트를 관리하는 사람만(서버 asAgentManager = canManageLook) — 아니면 숨기고 이유 한 줄(ORB-244).
+          !q.data.canManageLook ? (
+            <Why why={permit.why("manage", a.projectId) ?? (a.projectId === null ? WHY_NO_PROJECT_MANAGE : WHY_MANAGE)} className="max-w-xs" />
+          ) : <>
             {a.status === "active" && (
               <ActionButton variant="outline" className="rounded-full" onAct={() => post(`/api/agents/${enc(a.id)}/status`, { status: "paused" })} after={refresh}>
                 <Pause /> 멈추기

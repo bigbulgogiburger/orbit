@@ -1,7 +1,7 @@
 // 승인 카드(git 밖 결정 — 무인 실행 허용·예산·스킬 등). 답(접수)과 적용은 따로, 본 화면 해시로 묶는다.
 import { ArrowRight, Clock, Lightbulb, Stamp } from "lucide-react";
 import { cn } from "cn";
-import { ActionButton, Actor, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
+import { ActionButton, Actor, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { Markdown } from "@/components/markdown";
 import { approveLast } from "@/lib/approvals";
 import { Mascot } from "@/components/mascot";
@@ -11,6 +11,7 @@ import { enc, post } from "@/lib/api";
 import { RUN_ID_RE } from "@/lib/route";
 import { applyRoleBlock, applyToast, approvalAnswerBody, approvalApplyTargetOf, approvalApplyText, changedSince, chosenLabel, receiptToast, seenOf } from "@/lib/decision";
 import { ANSWER, VIEW_ONLY_REASON, approvalKindText } from "@/lib/labels";
+import { answererText, applierText } from "@/lib/permissions";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { Approval } from "@/lib/types";
 
@@ -115,6 +116,9 @@ export function ApprovalPage({ id }: { id: string }) {
   const seenNow = () => (a.status === "open" ? seenOf(a.cardId, a.viewHash, a.version) : null);
   const applyTarget = approvalApplyTargetOf(a);
   const roleBlock = applyRoleBlock(a.kind, session?.person.role);
+  // 적용을 못 하는 이유는 title 만이 아니라 단추 아래 한 줄로(ORB-244) — 누구에게 부탁할지까지.
+  const applyWho = applierText(a.kind, a.projectId);
+  const applyWhy = viewer ? `${VIEW_ONLY_REASON} — 적용은 ${applyWho}에게 부탁해 주세요` : roleBlock !== null ? roleBlock : a.canApply !== true ? `이 카드를 적용할 권한이 없어요 — ${applyWho}에게 부탁해 주세요` : null;
   const applyText = a.kind === "deploy" && a.answer === "approve" ? {
     title: "이 배포를 요청할까요?",
     text: "카드의 고정 커밋·job·파라미터로 Jenkins에 한 번만 요청해요. 응답이 사라지면 다시 보내지 않고 모름으로 남겨요.",
@@ -149,7 +153,13 @@ export function ApprovalPage({ id }: { id: string }) {
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <section className="surface relative overflow-hidden p-5 sm:p-6" aria-label="결정">
           <div aria-hidden="true" className="bg-brand absolute inset-x-0 top-0 h-1" />
-          {isOpen && a.canAnswer !== true && <p className="mt-5 text-xs text-muted-foreground">이 카드에 답할 권한이 없어요 — 답은 권한이 있는 사람만 할 수 있어요.</p>}
+          {/* 누가 답하는지 카드에 늘 보인다(ORB-244). 답할 수 없으면 그 사람에게 부탁하라고 — '권한이 있는 사람만'으로 두지 않는다. */}
+          {isOpen && (
+            <p className="mt-5 text-xs text-pretty text-muted-foreground">
+              답할 수 있는 사람: {answererText(a.answerBy, a.projectId)}
+              {a.canAnswer !== true && ` — 나는 이 카드에 답할 권한이 없어요. ${answererText(a.answerBy, a.projectId)}에게 부탁해 주세요.`}
+            </p>
+          )}
           {isOpen && (
             <div className="mt-5 grid gap-3 sm:grid-flow-col sm:auto-cols-fr">
               {approveLast(a.options).map((o) => (
@@ -185,7 +195,7 @@ export function ApprovalPage({ id }: { id: string }) {
               <ActionButton
                 className="rounded-full px-6"
                 disabled={viewer || a.canApply !== true || roleBlock !== null}
-                title={viewer ? VIEW_ONLY_REASON : roleBlock !== null ? roleBlock : a.canApply !== true ? "이 카드를 적용할 권한이 없어요 — 이 프로젝트의 승인자만 적용할 수 있어요" : undefined}
+                title={applyWhy ?? undefined}
                 freeze={() => { const target = approvalApplyTargetOf(a); return target ? {...target,viewHash:a.viewHash} : null; }}
                 changed={(f) => { const target = approvalApplyTargetOf(a); return changedSince(f,target ? {...target,viewHash:a.viewHash} : null); }}
                 onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : a.kind === "deploy" && f.answer === "approve" ? post<{ already?: boolean }>(`/api/deploy/cards/${enc(f.id)}/apply`, {version:f.version,seenViewHash:f.viewHash}) : post<{ already?: boolean }>(`/api/approvals/${enc(f.id)}/apply`, {}))}
@@ -198,6 +208,7 @@ export function ApprovalPage({ id }: { id: string }) {
                 {a.kind === "deploy" && a.answer === "approve" ? "적용하고 배포 요청" : "적용"}
               </ActionButton>
               {roleBlock !== null && <p className="text-xs text-muted-foreground">{roleBlock}</p>}
+              <Why why={roleBlock === null ? applyWhy : null} className="text-right" />
             </div>
           )}
           <Markdown text={a.body} className="mt-5 text-[15px]" />

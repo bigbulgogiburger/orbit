@@ -1,20 +1,26 @@
 // 프로젝트 — 목록(카드)과 상세(담당 에이전트가 "누가 지켜보나"를 머리에).
 import { ArrowRight, Bot, FolderGit2, FolderPlus, GitBranch, ListTodo, Plus, ShieldCheck, ShieldOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ActionButton, AgentChip, EmptyState, ErrorState, IdChip, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
+import { ActionButton, AgentChip, EmptyState, ErrorState, IdChip, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { Mascot } from "@/components/mascot";
 import { RunRows } from "@/pages/runs";
 import { useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { MOOD_TEXT, useDir } from "@/hooks/use-directory";
+import { usePermit } from "@/hooks/use-permit";
 import { go } from "@/hooks/use-route";
 import { api, del, enc, post } from "@/lib/api";
-import { MODE, PERSON_ROLE, PRIORITY, ROLE, WORK } from "@/lib/labels";
+import { MEMBER_ROLE, MODE, PRIORITY, ROLE, WORK } from "@/lib/labels";
 import { bumpChange, openCreate } from "@/lib/store";
 import type { Approval, Person, ProjectDetail, ProjectMember } from "@/lib/types";
 
 export function ProjectsPage() {
   const dir = useDir();
+  // 할 수 없는 만들기는 숨기고 이유 한 줄(ORB-244 — 위 막대·⌘K·만들기 창과 같은 판단).
+  const permit = usePermit();
+  const canProject = permit.canCreate("project");
+  const canRepo = permit.canCreate("repo");
+  const createWhy = permit.whyCreate("repo");
   const q = useApi<{ projects: ProjectDetail["project"][] }>("/api/projects");
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
@@ -26,12 +32,17 @@ export function ProjectsPage() {
         description="프로젝트는 저장소 0~N개와 담당 에이전트를 가져요. 저장소 없는 운영(SM) 프로젝트도 돼요."
         actions={
           <>
-            <Button variant="outline" className="rounded-full" onClick={() => openCreate("project")}>
-              <FolderPlus /> 새 프로젝트
-            </Button>
-            <Button className="rounded-full" onClick={() => openCreate("repo")}>
-              <FolderGit2 /> 저장소 붙이기
-            </Button>
+            {canProject && (
+              <Button variant="outline" className="rounded-full" onClick={() => openCreate("project")}>
+                <FolderPlus /> 새 프로젝트
+              </Button>
+            )}
+            {canRepo && (
+              <Button className="rounded-full" onClick={() => openCreate("repo")}>
+                <FolderGit2 /> 저장소 붙이기
+              </Button>
+            )}
+            <Why why={createWhy} className="max-w-xs" />
           </>
         }
       />
@@ -42,12 +53,17 @@ export function ProjectsPage() {
             hint="이 PC 의 git 저장소를 붙이면 프로젝트가 생기고, 담당 에이전트가 지켜보기 시작해요."
             action={
               <>
-                <Button className="rounded-full" onClick={() => openCreate("repo")}>
-                  <FolderGit2 /> 저장소 붙이기
-                </Button>
-                <Button variant="outline" className="rounded-full" onClick={() => openCreate("project")}>
-                  <FolderPlus /> 빈 프로젝트
-                </Button>
+                {canRepo && (
+                  <Button className="rounded-full" onClick={() => openCreate("repo")}>
+                    <FolderGit2 /> 저장소 붙이기
+                  </Button>
+                )}
+                {canProject && (
+                  <Button variant="outline" className="rounded-full" onClick={() => openCreate("project")}>
+                    <FolderPlus /> 빈 프로젝트
+                  </Button>
+                )}
+                <Why why={createWhy} className="max-w-xs" />
               </>
             }
           />
@@ -121,7 +137,7 @@ function MemberRow({ projectId, m, canManage, refresh }: { projectId: string; m:
           <select aria-label={`${m.name} 역할`} value={role} onChange={(e) => setRole(e.target.value)} className="rounded-xl border bg-background p-1.5 text-sm">
             {MEMBER_ROLES.map((r) => (
               <option key={r} value={r}>
-                {PERSON_ROLE[r]}
+                {MEMBER_ROLE[r]}
               </option>
             ))}
           </select>
@@ -144,7 +160,7 @@ function MemberRow({ projectId, m, canManage, refresh }: { projectId: string; m:
           </ActionButton>
         </>
       ) : (
-        <Tone tone="muted">{PERSON_ROLE[m.role] ?? m.role}</Tone>
+        <Tone tone="muted">{MEMBER_ROLE[m.role] ?? m.role}</Tone>
       )}
     </li>
   );
@@ -188,7 +204,7 @@ function MembersSection({ projectId, members, canManage, reload }: { projectId: 
             <select aria-label="넣을 역할" value={role} onChange={(e) => setRole(e.target.value)} className="rounded-xl border bg-background p-1.5 text-sm">
               {MEMBER_ROLES.map((r) => (
                 <option key={r} value={r}>
-                  {PERSON_ROLE[r]}
+                  {MEMBER_ROLE[r]}
                 </option>
               ))}
             </select>
@@ -206,6 +222,7 @@ function MembersSection({ projectId, members, canManage, reload }: { projectId: 
 
 export function ProjectPage({ id }: { id: string }) {
   const dir = useDir();
+  const permit = usePermit();
   const q = useApi<ProjectDetail>(`/api/projects/${enc(id)}`);
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
@@ -214,6 +231,9 @@ export function ProjectPage({ id }: { id: string }) {
   const lead = d.agents.find((a) => a.role === "lead");
   const running = d.runs.find((r) => r.status === "running");
   const leadMood = lead ? dir.moodOf(lead) : "idle";
+  // 저장소·에이전트는 관리 권한, 일감은 결정 권한(서버 mustManage·mustApprove 와 같은 판단, ORB-244).
+  const manageWhy = permit.why("manage", p.id);
+  const decideWhy = permit.why("decide", p.id);
   return (
     <div className="space-y-6">
       <PageHeader
@@ -229,12 +249,17 @@ export function ProjectPage({ id }: { id: string }) {
         }
         actions={
           <>
-            <Button variant="outline" className="rounded-full" onClick={() => openCreate("repo", { projectId: p.id })}>
-              <FolderGit2 /> 저장소 붙이기
-            </Button>
-            <Button className="rounded-full" onClick={() => openCreate("work", { projectId: p.id })}>
-              <Plus /> 일감
-            </Button>
+            {manageWhy === null && (
+              <Button variant="outline" className="rounded-full" onClick={() => openCreate("repo", { projectId: p.id })}>
+                <FolderGit2 /> 저장소 붙이기
+              </Button>
+            )}
+            {decideWhy === null && (
+              <Button className="rounded-full" onClick={() => openCreate("work", { projectId: p.id })}>
+                <Plus /> 일감
+              </Button>
+            )}
+            <Why why={decideWhy ?? manageWhy} className="max-w-xs" />
           </>
         }
       />
@@ -248,9 +273,13 @@ export function ProjectPage({ id }: { id: string }) {
           <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
             <Mascot seed={`${p.id}-ghost`} mood="sleeping" size={56} />
             <p className="flex-1 text-sm text-pretty">담당(lead) 에이전트가 없어요. 담당을 정하면 새 변경을 지켜보고 일감을 집어요.</p>
-            <Button className="rounded-full" onClick={() => openCreate("agent", { projectId: p.id })}>
-              <Bot /> 담당 에이전트 만들기
-            </Button>
+            {manageWhy === null ? (
+              <Button className="rounded-full" onClick={() => openCreate("agent", { projectId: p.id })}>
+                <Bot /> 담당 에이전트 만들기
+              </Button>
+            ) : (
+              <Why why={manageWhy} className="max-w-xs" />
+            )}
           </div>
         ) : (
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
@@ -281,6 +310,7 @@ export function ProjectPage({ id }: { id: string }) {
             variant="outline"
             size="sm"
             className="rounded-full"
+            disabled={manageWhy !== null}
             onAct={() => post<Approval>(`/api/projects/${enc(p.id)}/unattended`, { allow: !p.allowUnattendedLocal })}
             ok={(a) => `승인 카드를 만들었어요 — 답하고 적용해야 효력이 생겨요 (${a.id})`}
             after={(a) => {
@@ -290,6 +320,7 @@ export function ProjectPage({ id }: { id: string }) {
           >
             {p.allowUnattendedLocal ? "무인 실행 끄기 요청" : "이 PC 무인 실행 허용 요청"}
           </ActionButton>
+          <Why why={manageWhy} className="sm:max-w-56" />
         </div>
       </section>
 
@@ -297,9 +328,11 @@ export function ProjectPage({ id }: { id: string }) {
         <Section
           title="저장소"
           action={
-            <Button variant="ghost" size="sm" className="rounded-full" onClick={() => openCreate("repo", { projectId: p.id })}>
-              <Plus /> 더 붙이기
-            </Button>
+            manageWhy === null && (
+              <Button variant="ghost" size="sm" className="rounded-full" onClick={() => openCreate("repo", { projectId: p.id })}>
+                <Plus /> 더 붙이기
+              </Button>
+            )
           }
           bodyClassName="px-2 pb-2"
         >
@@ -331,9 +364,11 @@ export function ProjectPage({ id }: { id: string }) {
         <Section
           title="에이전트"
           action={
-            <Button variant="ghost" size="sm" className="rounded-full" onClick={() => openCreate("agent", { projectId: p.id })}>
-              <Plus /> 만들기
-            </Button>
+            manageWhy === null && (
+              <Button variant="ghost" size="sm" className="rounded-full" onClick={() => openCreate("agent", { projectId: p.id })}>
+                <Plus /> 만들기
+              </Button>
+            )
           }
           bodyClassName="px-2 pb-2"
         >
@@ -396,9 +431,13 @@ export function ProjectPage({ id }: { id: string }) {
             compact
             title="일감이 없어요"
             action={
-              <Button size="sm" className="rounded-full" onClick={() => openCreate("work", { projectId: p.id })}>
-                <Plus /> 일감 만들기
-              </Button>
+              decideWhy === null ? (
+                <Button size="sm" className="rounded-full" onClick={() => openCreate("work", { projectId: p.id })}>
+                  <Plus /> 일감 만들기
+                </Button>
+              ) : (
+                <Why why={decideWhy} />
+              )
             }
           />
         ) : (

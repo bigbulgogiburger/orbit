@@ -2,6 +2,7 @@
 // 1) 확인창을 여는 순간 본 카드를 얼려 두고 그것으로만 보낸다. 열린 사이 카드가 바뀌면 확인을 막는다.
 // 2) "효력 있음"은 적용됐고 지금도 최신(fresh)이고 답한 사람의 신원이 확인됐을 때만. 아니면 상태와 무관하게 "효력 없음".
 import { ANSWER } from "./labels.ts";
+import { WHY_DECIDE, WHY_UNKNOWN, WHY_VIEWER } from "./permissions.ts";
 
 // ── 0. 변경 범위 ──
 
@@ -317,6 +318,13 @@ export function canDecideProject(person: RolePerson | null | undefined, members:
   if (members === null || members === undefined) return null;
   const m = members.find((x) => x.personId === person.id);
   return m !== undefined && (m.role === "owner" || m.role === "approver");
+}
+
+/** 이 프로젝트에서 결정·검사·리뷰·카드 단추를 못 누르는 이유(ORB-244) — 할 수 있으면 null. 구성원 목록을 모르면 '확인 중'(켜지 않음). */
+export function decideWhy(person: RolePerson | null | undefined, members: readonly RoleMember[] | null | undefined): string | null {
+  if (person?.role === "viewer") return WHY_VIEWER;
+  const ok = canDecideProject(person, members);
+  return ok === true ? null : ok === null ? WHY_UNKNOWN : WHY_DECIDE;
 }
 
 /** 승인 요청 상세의 '적용'을 역할로 끌 이유 — 권한 넓히기(brain-permission)는 전체 owner 만. 다른 종류는 null(지금 규칙 그대로). */

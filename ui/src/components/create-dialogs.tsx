@@ -9,6 +9,7 @@ import { SpecForm, type FieldSpec, type FormValues } from "@/components/spec-for
 import { Button } from "@/components/ui/button";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
+import { usePermit } from "@/hooks/use-permit";
 import { go } from "@/hooks/use-route";
 import { enc, post, put } from "@/lib/api";
 import { pickableBrains } from "@/lib/brains";
@@ -17,6 +18,7 @@ import { repoPathExample } from "@/lib/folders";
 import { MODE, ROLE, WORK_KIND } from "@/lib/labels";
 import { bumpChange, closeCreate, createStore_, sessionStore, toast, useStore, type CreateKind } from "@/lib/store";
 import type { Agent, BrainList, Goal, Project } from "@/lib/types";
+import { Notice } from "@/components/common";
 
 export function flatGoals(roots: Goal[], indent = "· "): [string, string][] {
   const out: [string, string][] = [];
@@ -38,7 +40,7 @@ const PRIORITIES: [string, string][] = [
 
 type Spec = { fields: FieldSpec[]; submit: string; columns?: 1 | 2; onSubmit: (v: FormValues) => Promise<void> };
 
-function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, string>, d: { projects: Project[]; agents: Agent[]; brains: BrainList["brains"]; reviewProfiles: string[]; reviewProfilesError: boolean; goals: Goal[] }): Spec {
+function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, string>, d: Directory & { goals: Goal[] }): Spec {
   const projectOpts: [string, string][] = d.projects.map((p) => [p.id, p.name]);
   switch (kind) {
     case "repo": {
@@ -54,7 +56,8 @@ function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, strin
             hint: owner ? "경로를 모르면 [폴더 찾기]로 이 PC 의 폴더를 열어 골라요." : undefined,
           },
           { name: "name", label: "이름(선택)" },
-          { name: "projectId", label: "붙일 프로젝트", type: "select", options: [["", "새 프로젝트로 만들기"], ...projectOpts], value: preset.projectId ?? "" },
+          // 새 프로젝트로 붙이기(프로젝트 없음)는 전체 owner 만(서버 mustManage) — 아니면 관리하는 프로젝트만 보인다(ORB-244).
+          { name: "projectId", label: "붙일 프로젝트", type: "select", options: [...(owner ? [["", "새 프로젝트로 만들기"] as [string, string]] : []), ...projectOpts], value: preset.projectId ?? (owner ? "" : (projectOpts[0]?.[0] ?? "")) },
         ],
         onSubmit: async (v) => {
           const p = await post<Project>("/api/repos", v);
@@ -137,7 +140,7 @@ function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, strin
   }
 }
 
-type Directory = { projects: Project[]; agents: Agent[]; brains: BrainList["brains"]; reviewProfiles: string[]; reviewProfilesError: boolean };
+type Directory = { projects: Project[]; agents: Agent[]; brains: BrainList["brains"]; reviewProfiles: string[]; reviewProfilesError: boolean; /** 전체 owner 인가 — 프로젝트 없는 에이전트(전사)는 전체 owner 만(ORB-244). */ owner?: boolean };
 
 /**
  * 에이전트 양식 칸. 설명해서 만든 초안(ORB-197)은 이름·직함·역할·지침만 기본값으로 채운다(draftPreset) —
@@ -148,7 +151,8 @@ export function agentFields(preset: Record<string, string>, d: Directory, projec
   return [
           { name: "name", label: "이름(영어 소문자·숫자·-)", required: true, placeholder: "shop-lead", mono: true, value: preset.name ?? "" },
           { name: "role", label: "역할", type: "select", options: Object.entries(ROLE), value: role },
-          { name: "projectId", label: "프로젝트", type: "select", options: [["", "없음(전사)"], ...projectOpts], value: preset.projectId ?? (d.projects[0]?.id ?? "") },
+          // 프로젝트 없는 에이전트는 전체 owner 만(서버 mustManage) — 아니면 관리하는 프로젝트만(ORB-244).
+          { name: "projectId", label: "프로젝트", type: "select", options: [...(d.owner === true ? [["", "없음(전사)"] as [string, string]] : []), ...projectOpts], value: preset.projectId ?? (projectOpts[0]?.[0] ?? "") },
           {
             name: "brain",
             label: "두뇌",
@@ -180,6 +184,9 @@ export function agentFields(preset: Record<string, string>, d: Directory, projec
 function AgentCreate({ preset }: { preset: Record<string, string> }) {
   const [mode, setMode] = useState<"describe" | "form">(preset.mode === "form" ? "form" : "describe");
   const [filled, setFilled] = useState<Record<string, string>>(preset);
+  const permit = usePermit();
+  const blocked = useDir().ready ? createBlock("agent", preset, permit) : null;
+  if (blocked !== null) return <Notice tone="warn">{blocked}</Notice>;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex gap-1 rounded-full bg-muted p-1 text-sm" role="tablist" aria-label="만드는 방법">
@@ -209,6 +216,7 @@ function AgentCreate({ preset }: { preset: Record<string, string> }) {
 
 function CreateBody({ kind, preset }: { kind: Exclude<CreateKind, "brain">; preset: Record<string, string> }) {
   const dir = useDir();
+  const permit = usePermit();
   const needBrains = kind === "agent";
   const needGoals = kind === "work" || kind === "goal";
   const brains = useApi<BrainList>(needBrains ? "/api/brains" : null);
@@ -224,8 +232,12 @@ function CreateBody({ kind, preset }: { kind: Exclude<CreateKind, "brain">; pres
     );
   if (kind === "work" && dir.projects.length === 0)
     return <p className="text-sm text-muted-foreground">일감을 만들려면 먼저 프로젝트가 필요해요. 저장소를 붙이거나 프로젝트를 만들어 주세요.</p>;
+  // 권한(ORB-244): 할 수 없는 사람에게는 양식 대신 이유 한 줄 — 프로젝트 칸은 그 사람이 할 수 있는 프로젝트만.
+  const blocked = createBlock(kind, preset, permit);
+  if (blocked !== null) return <Notice tone="warn">{blocked}</Notice>;
+  const scoped = kind === "work" || kind === "repo" || kind === "agent" ? new Set(permit.projectsFor(kind === "work" ? "decide" : "manage")) : null;
   const usableBrains = pickableBrains(brains.data);
-  const spec = specOf(kind, preset, { projects: dir.projects, agents: dir.agents, brains: usableBrains, reviewProfiles: brains.data?.reviewProfiles ?? [], reviewProfilesError: brains.data?.reviewProfilesError === true, goals: goals.data?.roots ?? [] });
+  const spec = specOf(kind, preset, { projects: scoped === null ? dir.projects : dir.projects.filter((p) => scoped.has(p.id)), agents: dir.agents, brains: usableBrains, reviewProfiles: brains.data?.reviewProfiles ?? [], reviewProfilesError: brains.data?.reviewProfilesError === true, goals: goals.data?.roots ?? [], owner: permit.person?.role === "owner" });
   const noBrain = kind === "agent" && usableBrains.length === 0;
   return (
     <>
@@ -249,6 +261,16 @@ function CreateBody({ kind, preset }: { kind: Exclude<CreateKind, "brain">; pres
       />
     </>
   );
+}
+
+/** 만들기 창을 열어도 할 수 없는 경우의 이유(위 막대·⌘K·각 화면 단추가 같은 판단을 쓴다). 할 수 있으면 null. */
+function createBlock(kind: Exclude<CreateKind, "brain">, preset: Record<string, string>, permit: ReturnType<typeof usePermit>): string | null {
+  const pid = preset.projectId ? preset.projectId : null;
+  if (kind === "work") return pid !== null ? permit.why("decide", pid) : permit.whyCreate("work");
+  if (kind === "repo" || kind === "agent") return pid !== null ? permit.why("manage", pid) : permit.whyCreate(kind);
+  if (kind === "project") return permit.why("createProject");
+  if (kind === "goal") return permit.why("decide", null);
+  return permit.why("owner");
 }
 
 const HEAD: Record<CreateKind, { icon: typeof Bot; title: string; description: string }> = {

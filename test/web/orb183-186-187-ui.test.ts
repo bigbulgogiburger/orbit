@@ -9,6 +9,7 @@ import * as approvals from "../../ui/src/lib/approvals.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
 import { ago } from "../../ui/src/lib/format.ts";
 import * as labels from "../../ui/src/lib/labels.ts";
+import { permissions, permitMock } from "../helpers/permit-mock.ts";
 import { keepDefaultProject } from "../../ui/src/lib/project-pick.ts";
 
 const read = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
@@ -31,6 +32,8 @@ function renderApproval(a: Record<string, unknown>, role = "approver"): Node {
       if (name === "@/hooks/use-api") return { useApi: () => ({ data: a, error: null, reload() {} }) };
       if (name === "@/hooks/use-directory") return { useDir: () => ({ projectOf: () => undefined, leadOf: () => undefined, moodOf: () => "idle" }) };
       if (name === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}) };
+      if (name === "@/lib/permissions") return permissions;
+      if (name === "@/hooks/use-permit") return permitMock({ useStore: () => ({ person: { role } }) });
       if (name === "@/lib/store") return { bumpChange() {}, sessionStore: {}, useStore: () => ({ person: { role } }) };
       return names;
     },
@@ -316,7 +319,8 @@ test("ORB-187-text: 7일 기한은 조금 지나도 '7일 뒤'", () => {
   assert.equal(ago(new Date(now + 3 * 3600_000 - 5000).toISOString(), now), "2시간 뒤", "분·시 분기는 그대로");
 });
 test("ORB-187-text: '지적 없음' 문구는 실제 NO_FINDINGS 일 때만", () => {
-  assert.match(ui("pages/repo.tsx"), /title=\{aiReviewTitle\(c\.view\?\.ai\.state\)\}/);
+  // ORB-244: 결정 권한이 없으면 그 이유가 먼저, 아니면 지금처럼 AI 리뷰 상태 글.
+  assert.match(ui("pages/repo.tsx"), /title=\{why \?\? aiReviewTitle\(c\.view\?\.ai\.state\)\}/);
   assert.match(decision.aiReviewTitle("NO_FINDINGS"), /지적 없음은 승인이 아니에요/);
   for (const s of ["FINDINGS", "UNKNOWN", null, undefined]) assert.doesNotMatch(decision.aiReviewTitle(s), /지적 없음/);
   assert.match(ui("components/provenance.tsx"), /p\.ai\?\.state === "NO_FINDINGS" \? "[^"]*'지적 없음'도 승인이 아니에요\." : "[^"]*"/);
@@ -355,7 +359,9 @@ test("ORB-187-role: viewer 는 적용 단추도 비활성 + 이유", () => {
   const a = card({ status: "answered", answer: "approve", answeredByName: "나", canApply: true });
   const [v] = buttons(renderApproval(a, "viewer"));
   assert.equal(v!.props.disabled, true);
-  assert.equal(v!.props.title, labels.VIEW_ONLY_REASON);
+  // ORB-244: 이유 뒤에 누구에게 부탁할지가 붙는다(앞은 그대로 보기만 계정 이유).
+  assert.ok(String(v!.props.title).startsWith(labels.VIEW_ONLY_REASON), String(v!.props.title));
+  assert.match(String(v!.props.title), /에게 부탁해 주세요/);
   assert.equal(buttons(renderApproval(a, "approver"))[0]!.props.disabled, false);
 });
 test("ORB-187-role: 하트비트의 모두 멈춤·지금 한 바퀴는 viewer 에게 비활성", () => {
@@ -366,7 +372,10 @@ test("ORB-187-role: 하트비트의 모두 멈춤·지금 한 바퀴는 viewer �
 });
 test("ORB-187-role: 두뇌 더하기는 owner 만 누를 수 있다(ORB-195: 숨김 → 비활성 + 이유)", () => {
   assert.match(ui("pages/brains.tsx"), /<Button className="rounded-full" disabled=\{!owner\} title=\{owner \? undefined : OWNER_ONLY_REASON\} onClick=\{\(\) => openCreate\("brain"\)\}>/);
-  assert.match(ui("components/command-palette.tsx"), /\{owner && \(\s+<CommandItem value="동작 두뇌 더하기 brain"/);
+  // ORB-244: ⌘K 는 공통 판단(canCreate("brain") — 전체 owner 만)으로 보인다.
+  assert.match(ui("components/command-palette.tsx"), /\{can\("brain"\) && \(\s+<CommandItem value="동작 두뇌 더하기 brain"/);
+  for (const role of ["approver", "viewer"]) assert.equal(permissions.canCreate("brain", { id: "x", role }, {}, []), false, role);
+  assert.equal(permissions.canCreate("brain", { id: "x", role: "owner" }, {}, []), true);
 });
 test("ORB-187-role: 전체 무제한은 owner 만", () => {
   const s = ui("pages/budget.tsx");
@@ -374,9 +383,12 @@ test("ORB-187-role: 전체 무제한은 owner 만", () => {
   assert.match(s, /const owner = session\?\.person\.role === "owner";/);
 });
 test("ORB-187-role: 저장소 답·적용·카드 받기는 viewer 에게 비활성 + 이유", () => {
+  // ORB-244: viewer 만이 아니라 결정 권한(decideWhy — viewer 는 WHY_VIEWER)으로 끄고, 이유는 title 과 눈에 보이는 줄(Why) 둘 다.
   const s = ui("pages/repo.tsx");
-  assert.match(s, /disabled=\{!canAnswer \|\| viewer\}\n\s+title=\{viewer \? VIEW_ONLY_REASON : undefined\}/);
-  assert.equal(s.split("disabled={viewer}").length - 1, 2);
+  assert.match(s, /const why = decideWhy\(session\?\.person \?\? null, proj\.data\?\.members\);/);
+  assert.match(s, /disabled=\{!canAnswer \|\| why !== null\}\n\s+title=\{why \?\? undefined\}/);
+  assert.equal(s.split("disabled={why !== null}").length - 1, 4, "검사·AI 리뷰·카드 받기·적용");
+  assert.ok(s.split("<Why why={why}").length - 1 >= 3, "꺼진 이유가 눈에 보이는 줄로 없다");
 });
 test("ORB-187-role: 배포 읽기는 owner·구성원일 때만 부른다(403 콘솔 오류 없음)", () => {
   const s = ui("components/deploy.tsx");

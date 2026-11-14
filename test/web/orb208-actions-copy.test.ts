@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
+import { permissions, permitMock } from "../helpers/permit-mock.ts";
 const ui = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 type VNode = { type: any; props: Record<string, any>; children: any[] };
 const loose = new Proxy({}, { get: (_, k) => k === "__esModule" ? false : String(k) });
@@ -12,7 +13,7 @@ function load(file: string, mocks: Record<string, unknown> = {}, extra = "") {
   const react = { useState(v: any) { const k = index++; if (!(k in state)) state[k] = typeof v === "function" ? v() : v; return [state[k], (x: any) => state[k] = typeof x === "function" ? x(state[k]) : x]; }, useEffect() {}, useRef: (v: unknown) => ({ current: v }), useCallback: (v: unknown) => v };
   runInNewContext(transformSync(ui(file) + extra, { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
     module, exports: module.exports, Promise, Error, URLSearchParams, Fragment: "Fragment", jsx: (type: unknown, props: any, ...children: any[]) => ({ type, props: props ?? {}, children }),
-    require: (n: string) => n in mocks ? mocks[n] : n === "react" ? react : n === "cn" ? { cn: (...xs: any[]) => xs.filter(Boolean).join(" ") } : loose,
+    require: (n: string) => n in mocks ? mocks[n] : n === "@/lib/permissions" ? permissions : n === "@/hooks/use-permit" ? permitMock(mocks["@/lib/store"], mocks["@/hooks/use-directory"]) : n === "react" ? react : n === "cn" ? { cn: (...xs: any[]) => xs.filter(Boolean).join(" ") } : loose,
   });
   return { exports: module.exports, render(name: string, props: any) { index = 0; return module.exports[name](props); } };
 }

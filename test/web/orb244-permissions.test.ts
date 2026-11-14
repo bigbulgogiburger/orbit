@@ -1,0 +1,157 @@
+// ORB-244 권한별 단추 — 화면의 공통 판단(ui/src/lib/permissions.ts)이 서버 규칙(viewer 막기·mustOwner·mustApprove·mustManage)과 같은 표인지,
+// 입구들(위 막대·⌘K·만들기 창·각 화면)이 그 판단 하나를 쓰는지, 서버가 화면에 필요한 값(myRoles·answerBy)을 주고 403 은 그대로인지.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test, { after } from "node:test";
+import { issueApproval, registerApprovalKind } from "../../src/approvals/approvals.ts";
+import { addPerson, createProject, setMember } from "../../src/org/projects.ts";
+import { decideWhy } from "../../ui/src/lib/decision.ts";
+import { MEMBER_ROLE } from "../../ui/src/lib/labels.ts";
+import { WHY_DECIDE, WHY_MANAGE, WHY_NO_PROJECT_MANAGE, WHY_OWNER, WHY_CREATE_SCOPED, WHY_UNKNOWN, WHY_VIEWER, allowedProjects, answererText, applierText, canCreate, whyNot, whyNotCreate } from "../../ui/src/lib/permissions.ts";
+import { cleanup, client, login, memApp, serve } from "./helpers.ts";
+
+after(cleanup);
+
+const ui = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
+const owner = { id: "o", role: "owner" };
+const approver = { id: "a", role: "approver" };
+const viewer = { id: "v", role: "viewer" };
+
+test("ORB-244 판단 표: 전체 owner 는 모두, viewer 는 아무것도(누구에게 부탁할지 이유)", () => {
+  for (const a of ["change", "owner", "createProject", "decide", "manage"] as const) {
+    assert.equal(whyNot(a, owner, null, "p1"), null, a);
+    assert.equal(whyNot(a, owner, null, null), null, a);
+    assert.equal(whyNot(a, viewer, { p1: "owner" }, "p1"), WHY_VIEWER, a);
+  }
+  assert.match(WHY_VIEWER, /owner 에게/);
+  assert.match(WHY_OWNER, /owner 에게 부탁해 주세요/);
+});
+
+test("ORB-244 판단 표: 전체 approver — 결정은 구성원 owner·approver 만, 관리는 구성원 owner 만, 프로젝트 없는 관리는 못 함", () => {
+  const roles = { p1: "owner", p2: "approver", p3: "viewer" };
+  assert.equal(whyNot("decide", approver, roles, "p1"), null);
+  assert.equal(whyNot("decide", approver, roles, "p2"), null);
+  assert.equal(whyNot("decide", approver, roles, "p3"), WHY_DECIDE);
+  assert.equal(whyNot("decide", approver, roles, "p4"), WHY_DECIDE, "구성원 아님");
+  assert.equal(whyNot("decide", approver, roles, null), null, "프로젝트 없는 결정(목표·두뇌 연결 확인)은 전체 approver 도");
+  assert.equal(whyNot("manage", approver, roles, "p1"), null);
+  assert.equal(whyNot("manage", approver, roles, "p2"), WHY_MANAGE);
+  assert.equal(whyNot("manage", approver, roles, null), WHY_NO_PROJECT_MANAGE);
+  assert.equal(whyNot("owner", approver, roles), WHY_OWNER);
+  assert.equal(whyNot("createProject", approver, roles), null, "서버 POST /api/projects 는 viewer 만 막는다");
+  for (const w of [WHY_DECIDE, WHY_MANAGE, WHY_NO_PROJECT_MANAGE]) assert.match(w, /부탁해 주세요$/);
+});
+
+test("ORB-244 reject: 내 역할을 아직 못 읽었거나 사람을 모르면 켜지 않는다(fail-closed)", () => {
+  assert.equal(whyNot("decide", approver, null, "p1"), WHY_UNKNOWN);
+  assert.equal(whyNot("manage", approver, undefined, "p1"), WHY_UNKNOWN);
+  assert.notEqual(whyNot("change", null, {}), null);
+  assert.notEqual(whyNot("change", { id: "x", role: "이상한역할" }, {}), null);
+  assert.equal(decideWhy(approver, undefined), WHY_UNKNOWN);
+  assert.equal(decideWhy(viewer, [{ personId: "v", role: "owner" }]), WHY_VIEWER);
+  assert.equal(decideWhy(approver, [{ personId: "a", role: "viewer" }]), WHY_DECIDE);
+  assert.equal(decideWhy(approver, [{ personId: "a", role: "approver" }]), null);
+});
+
+test("ORB-244 메뉴: 만들기 항목은 어디서든 할 수 있을 때만 — approver 는 관리하는 프로젝트가 있어야 저장소·에이전트", () => {
+  const ids = ["p1", "p2"];
+  const show = (p: typeof owner | null, roles: Record<string, string> | null) => (["work", "repo", "project", "agent", "goal", "brain", "person"] as const).filter((w) => canCreate(w, p, roles, ids));
+  assert.deepEqual(show(owner, {}), ["work", "repo", "project", "agent", "goal", "brain", "person"]);
+  assert.deepEqual(show(viewer, { p1: "owner" }), []);
+  assert.deepEqual(show(approver, {}), ["project", "goal"], "구성원이 아닌 approver");
+  assert.deepEqual(show(approver, { p2: "approver" }), ["work", "project", "goal"]);
+  assert.deepEqual(show(approver, { p1: "owner" }), ["work", "repo", "project", "agent", "goal"]);
+  assert.deepEqual(show(approver, null), ["project", "goal"], "역할 모름은 프로젝트 일을 열지 않는다");
+  assert.equal(whyNotCreate("agent", approver, {}, ids), WHY_CREATE_SCOPED);
+  assert.equal(whyNotCreate("repo", approver, null, ids), WHY_UNKNOWN);
+  assert.equal(whyNotCreate("repo", viewer, {}, ids), WHY_VIEWER);
+  assert.equal(whyNotCreate("project", approver, {}, ids), null);
+  assert.deepEqual(allowedProjects("manage", approver, { p1: "owner", p2: "approver" }, ids), ["p1"]);
+  assert.deepEqual(allowedProjects("decide", approver, { p1: "owner", p2: "approver" }, ids), ["p1", "p2"]);
+});
+
+test("ORB-244 카드: 답할 사람·적용할 사람을 글로 — 관리 카드(무인 실행)는 프로젝트 owner·전체 owner", () => {
+  assert.equal(answererText("manage", "p1"), "이 프로젝트의 프로젝트 owner·전체 owner");
+  assert.equal(answererText("manage", null), "전체 owner");
+  assert.match(answererText("approve", "p1"), /approver/);
+  assert.match(answererText(undefined, "p1"), /approver/, "모르는 종류는 결정 권한으로");
+  assert.equal(applierText("brain-permission", null), "전체 owner");
+  assert.match(MEMBER_ROLE.owner!, /^프로젝트 owner/, "구성원 역할 이름이 전체 owner 로 오해되지 않게");
+});
+
+test("ORB-244 같은 판단: 위 막대·⌘K·홈 피드·프로젝트·조직도·만들기 창이 usePermit 하나를 쓴다", () => {
+  for (const f of ["components/topbar.tsx", "components/command-palette.tsx", "components/create-dialogs.tsx", "pages/home.tsx", "pages/projects.tsx", "pages/org.tsx"]) assert.match(ui(f), /usePermit\(\)/, f);
+  const topbar = ui("components/topbar.tsx");
+  assert.match(topbar, /NEW_ITEMS\.filter\(\(it\) => permit\.canCreate\(it\.what\)\)/);
+  assert.match(topbar, /if \(items\.length === 0\) return null;/);
+  for (const w of ["work", "repo", "project", "agent", "goal", "brain", "person"]) assert.match(ui("components/command-palette.tsx"), new RegExp(`\\{can\\("${w}"\\) && \\(`), w);
+  const home = ui("pages/home.tsx");
+  assert.match(home, /permit\.canCreate\("repo"\) \?/);
+  assert.match(home, /permit\.canCreate\("agent"\) \?/);
+  // 만들기 창: 열려도 할 수 없으면 양식 대신 이유, 프로젝트 칸은 할 수 있는 곳만
+  const dlg = ui("components/create-dialogs.tsx");
+  assert.match(dlg, /const blocked = createBlock\(kind, preset, permit\);\n\s+if \(blocked !== null\) return <Notice tone="warn">\{blocked\}<\/Notice>;/);
+  assert.match(dlg, /permit\.projectsFor\(kind === "work" \? "decide" : "manage"\)/);
+  assert.match(dlg, /\.\.\.\(owner \? \[\["", "새 프로젝트로 만들기"\]/);
+});
+
+test("ORB-244 화면: 꺼진 단추 이유가 눈에 보이는 줄(Why)로 — 변경·두뇌·승인·머지·배포", () => {
+  const repo = ui("pages/repo.tsx");
+  assert.match(repo, /const why = decideWhy\(/);
+  assert.match(repo, /<MergeGatePanel [^>]*why=\{why\}/);
+  const gate = ui("components/merge-gate.tsx");
+  assert.match(gate, /disabled=\{scope\.trim\(\) === "" \|\| why !== null\}/, "사람 검토 기록");
+  assert.match(gate, /\{why === null && \(\n\s+<ActionButton\n\s+className="rounded-full px-6"\n\s+disabled=\{!canMerge\(g\)\}/, "병합");
+  assert.match(gate, /<Why why=\{why \?\? \(canMerge\(g\) \? null : MERGE_NOT_YET\)\}/, "병합 못 하는 이유가 title 만");
+  const brains = ui("pages/brains.tsx");
+  assert.match(brains, /disabled=\{probeWhy !== null\}/, "연결 확인");
+  assert.match(brains, /disabled=\{!owner\}\n\s+title=\{owner \? undefined : READONLY_PROBE_OWNER\}/, "읽기 전용 확인");
+  const appr = ui("pages/approvals.tsx");
+  assert.match(appr, /답할 수 있는 사람: \{answererText\(a\.answerBy, a\.projectId\)\}/);
+  assert.match(appr, /<Why why=\{roleBlock === null \? applyWhy : null\}/);
+  const org = ui("pages/org.tsx");
+  assert.match(org, /!q\.data\.canManageLook \? \(\n\s+<Why /, "멈추기·은퇴는 관리 권한 없으면 숨김 + 이유");
+  // 이미 배포된(또는 기록을 못 읽는) 카드에 요청 단추를 그리지 않는다
+  const deploy = ui("components/deploy.tsx");
+  const da = deploy.slice(deploy.indexOf("export function DeployApproval"));
+  assert.ok(da.indexOf("d?<DeploymentStatus") < da.indexOf("승인한 배포 요청"));
+  assert.match(da, /:!readable\?<p/);
+  assert.match(da, /:q\.data===undefined\?<p/);
+  assert.match(da, /:a\.canApply!==true\?<Why/);
+  assert.match(da, /:q\.error\?<ErrorState error=\{q\.error\} onRetry=\{q\.reload\}\/>/, "기록 읽기 실패가 '읽는 중'에 멈춘다(Codex R1)");
+  // 설명해서 만들기(기본 경로)도 같은 판단 — 관리하는 프로젝트만, 없음(전사)은 전체 owner 만(Codex R1)
+  const builder = ui("components/agent-builder.tsx");
+  assert.match(builder, /new Set\(usePermit\(\)\.projectsFor\("manage"\)\)/);
+  assert.match(builder, /\{owner && <NativeSelectOption value="">없음\(전사\)<\/NativeSelectOption>\}/);
+  assert.match(builder, /useState\(preset \|\| \(owner \? "" : \(projects\[0\]\?\.id \?\? ""\)\)\)/);
+});
+
+registerApprovalKind("orb244-manage", { label: "관리 카드", answerBy: "manage", apply: () => null });
+
+test("ORB-244 서버: 목록에 내 역할(myRoles)만, 카드에 answerBy — 403 은 그대로", async () => {
+  const app = memApp();
+  const own = addPerson(app, { name: "주인" }, "test");
+  const appr = addPerson(app, { name: "승인자", role: "approver" }, "test");
+  const other = addPerson(app, { name: "다른이", role: "approver" }, "test");
+  const p1 = createProject(app, { name: "하나" }, "test");
+  const p2 = createProject(app, { name: "둘" }, "test");
+  setMember(app, p1.id, appr.id, "approver", "test");
+  setMember(app, p2.id, other.id, "owner", "test");
+  const ws = await serve(app);
+  const a = client(ws, await login(app, ws, appr.id));
+  const o = client(ws, await login(app, ws, own.id));
+  const list = (await a.get("/api/projects")).json as { myRoles: Record<string, string> };
+  assert.deepEqual(list.myRoles, { [p1.id]: "approver" }, "남의 역할이 섞였다");
+  assert.deepEqual(((await o.get("/api/projects")).json as { myRoles: Record<string, string> }).myRoles, {});
+  const card = issueApproval(app, { kind: "orb244-manage", subjectKey: "x", projectId: p1.id, title: "관리", body: "본문", createdBy: "test" });
+  const got = (await a.get(`/api/approvals/${card.id}`)).json as { answerBy: string; canAnswer: boolean; canApply: boolean };
+  assert.equal(got.answerBy, "manage");
+  assert.equal(got.canAnswer, false, "구성원 approver 는 관리 카드에 답하지 못한다");
+  const listed = ((await a.get("/api/approvals")).json as { approvals: { id: string; answerBy: string }[] }).approvals.find((x) => x.id === card.id);
+  assert.equal(listed?.answerBy, "manage");
+  // 화면이 막아도 서버 검사는 남는다
+  const r = await a.post("/api/repos", { path: "/없는/경로" });
+  assert.equal(r.status, 403);
+  assert.match((r.json as { error: { message: string } }).error.message, /전체 owner 만 할 수 있어요/);
+  assert.equal((await a.post("/api/agents", { name: "x", projectId: p1.id })).status, 403);
+});

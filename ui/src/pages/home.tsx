@@ -6,12 +6,13 @@ import { ArrowRight, Bell, CheckCheck, CircleAlert, FolderGit2, Gavel, Sparkles,
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ActionButton, EmptyState, IdChip, StateBadge, Tone, When } from "@/components/common";
+import { ActionButton, EmptyState, IdChip, StateBadge, Tone, When, Why } from "@/components/common";
 import { FirstSetup } from "@/components/first-setup";
 import { Mascot } from "@/components/mascot";
 import { OrbitHero } from "@/components/orbit-hero";
 import { useApi } from "@/hooks/use-api";
 import { MOOD_TEXT, useDir, type Directory } from "@/hooks/use-directory";
+import { usePermit } from "@/hooks/use-permit";
 import { post } from "@/lib/api";
 import { greeting } from "@/lib/format";
 import { showFirstSetup } from "@/lib/setup";
@@ -131,6 +132,7 @@ const STRIPE: Record<ToneName, string> = {
 
 function FeedCard({ item }: { item: FeedItem }) {
   const dir = useDir();
+  const canChange = usePermit().why("change") === null; // viewer 는 읽음 표시도 못 바꾼다(서버가 막음, ORB-244)
   const project = dir.projectOf(item.projectId);
   const a = item.author;
   const mood = a.kind === "agent" ? dir.moodOf(a.agent) : "idle";
@@ -169,7 +171,7 @@ function FeedCard({ item }: { item: FeedItem }) {
               </a>
             </Button>
           )}
-          {item.unread && item.notificationId && (
+          {canChange && item.unread && item.notificationId && (
             <ActionButton size="sm" variant="ghost" className="rounded-full" onAct={() => post(`/api/notifications/${encodeURIComponent(item.notificationId!)}/read`, {})} after={bumpChange}>
               <CheckCheck /> 읽음
             </ActionButton>
@@ -217,6 +219,7 @@ type Filter = "all" | "decide" | "alert" | "run" | "notice";
 
 export function HomePage() {
   const dir = useDir();
+  const permit = usePermit();
   const session = useStore(sessionStore);
   const notes = useApi<{ notifications: Notification[] }>("/api/notifications?limit=30");
   const channels = useApi<{ channels: { enabled: boolean; today: { nonUrgentSent: number; cap: number } }[] }>("/api/channels");
@@ -288,7 +291,7 @@ export function HomePage() {
                   오늘 비긴급 {liveChannels.reduce((n, c) => n + c.today.nonUrgentSent, 0)}/{liveChannels.reduce((n, c) => n + c.today.cap, 0)}
                 </span>
               )}
-              {unread > 0 && (
+              {unread > 0 && permit.why("change") === null && (
                 <ActionButton size="sm" variant="ghost" className="rounded-full" onAct={() => post("/api/notifications/all/read", {})} after={() => {
                   bumpChange();
                   notes.reload();
@@ -326,9 +329,13 @@ export function HomePage() {
                 title="아직 프로젝트가 없어요"
                 hint="저장소를 붙이면 담당 에이전트가 새 변경·일감·기한을 지켜보고, 사람이 볼 일만 여기로 가져와요."
                 action={
-                  <Button className="rounded-full" onClick={() => openCreate("repo")}>
-                    <FolderGit2 /> 저장소 붙이기
-                  </Button>
+                  permit.canCreate("repo") ? (
+                    <Button className="rounded-full" onClick={() => openCreate("repo")}>
+                      <FolderGit2 /> 저장소 붙이기
+                    </Button>
+                  ) : (
+                    <Why why={permit.whyCreate("repo")} />
+                  )
                 }
               />
             </div>
@@ -356,7 +363,7 @@ export function HomePage() {
               </a>
             </div>
             {crew.length === 0 ? (
-              <EmptyState compact title="아직 에이전트가 없어요" action={<Button size="sm" className="rounded-full" onClick={() => openCreate("agent")}>에이전트 만들기</Button>} />
+              <EmptyState compact title="아직 에이전트가 없어요" action={permit.canCreate("agent") ? <Button size="sm" className="rounded-full" onClick={() => openCreate("agent")}>에이전트 만들기</Button> : <Why why={permit.whyCreate("agent")} />} />
             ) : (
               <ul className="grid grid-cols-2 gap-2">
                 {crew.slice(0, 8).map((a) => {

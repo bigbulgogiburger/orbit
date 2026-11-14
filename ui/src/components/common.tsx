@@ -500,6 +500,12 @@ export function Prose({ text, className }: { text: string; className?: string })
   return <div className={cn("text-sm leading-relaxed whitespace-pre-wrap break-words", className)}>{text}</div>;
 }
 
+/** 꺼진 단추 옆에 눈에 보이는 이유 한 줄(ORB-244) — title(마우스 올림)만으로 두지 않는다. 이유가 없으면 아무것도 그리지 않는다. */
+export function Why({ why, className }: { why: string | null | undefined; className?: string }) {
+  if (!why) return null;
+  return <p className={cn("text-xs text-pretty text-muted-foreground", className)}>{why}</p>;
+}
+
 export function Notice({ tone = "info", children, icon }: { tone?: ToneName; children: ReactNode; icon?: ReactNode }) {
   return (
     <div role="status" className={cn("flex items-start gap-2.5 rounded-xl px-3.5 py-3 text-sm", TONE_CLASS[tone])}>

@@ -5,15 +5,15 @@ import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, Comma
 import { NAV } from "@/components/app-sidebar";
 import { Mascot } from "@/components/mascot";
 import { useDir } from "@/hooks/use-directory";
+import { usePermit } from "@/hooks/use-permit";
 import { go } from "@/hooks/use-route";
 import { post } from "@/lib/api";
 import { STATE } from "@/lib/labels";
 import { WorkIcon } from "@/components/status-icon";
-import { bumpChange, openCreate, paletteStore, sessionStore, setTheme, toast, useStore } from "@/lib/store";
+import { bumpChange, openCreate, paletteStore, setTheme, toast, useStore } from "@/lib/store";
 
 export function CommandPalette() {
   const open = useStore(paletteStore);
-  const session = useStore(sessionStore);
   const dir = useDir();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -30,7 +30,9 @@ export function CommandPalette() {
     close();
     f();
   };
-  const owner = session?.person.role === "owner";
+  // 만들기·바꾸기 동작은 할 수 있는 것만 보인다(ORB-244, 위 막대·만들기 창과 같은 판단).
+  const permit = usePermit();
+  const can = permit.canCreate;
 
   return (
     <CommandDialog open={open} onOpenChange={(v) => paletteStore.set(v)} title="찾기와 명령" description="화면 이동, 프로젝트·에이전트·일감 찾기, 자주 하는 동작" className="sm:max-w-xl">
@@ -55,34 +57,45 @@ export function CommandPalette() {
           </CommandGroup>
           <CommandSeparator />
           <CommandGroup heading="동작">
-            <CommandItem value="동작 새 일감 만들기 work" onSelect={run(() => openCreate("work"))}>
-              <ListTodo /> 새 일감 만들기
-              <CommandShortcut>
-                <Plus className="size-3" />
-              </CommandShortcut>
-            </CommandItem>
-            <CommandItem value="동작 저장소 붙이기 repo" onSelect={run(() => openCreate("repo"))}>
-              <FolderGit2 /> 저장소 붙이기
-            </CommandItem>
-            <CommandItem value="동작 새 프로젝트 만들기 project" onSelect={run(() => openCreate("project"))}>
-              <FolderPlus /> 새 프로젝트 만들기
-            </CommandItem>
-            <CommandItem value="동작 에이전트 만들기 agent" onSelect={run(() => openCreate("agent"))}>
-              <Bot /> 에이전트 만들기
-            </CommandItem>
-            <CommandItem value="동작 목표 만들기 goal" onSelect={run(() => openCreate("goal"))}>
-              <Target /> 목표 만들기
-            </CommandItem>
-            {owner && (
+            {can("work") && (
+              <CommandItem value="동작 새 일감 만들기 work" onSelect={run(() => openCreate("work"))}>
+                <ListTodo /> 새 일감 만들기
+                <CommandShortcut>
+                  <Plus className="size-3" />
+                </CommandShortcut>
+              </CommandItem>
+            )}
+            {can("repo") && (
+              <CommandItem value="동작 저장소 붙이기 repo" onSelect={run(() => openCreate("repo"))}>
+                <FolderGit2 /> 저장소 붙이기
+              </CommandItem>
+            )}
+            {can("project") && (
+              <CommandItem value="동작 새 프로젝트 만들기 project" onSelect={run(() => openCreate("project"))}>
+                <FolderPlus /> 새 프로젝트 만들기
+              </CommandItem>
+            )}
+            {can("agent") && (
+              <CommandItem value="동작 에이전트 만들기 agent" onSelect={run(() => openCreate("agent"))}>
+                <Bot /> 에이전트 만들기
+              </CommandItem>
+            )}
+            {can("goal") && (
+              <CommandItem value="동작 목표 만들기 goal" onSelect={run(() => openCreate("goal"))}>
+                <Target /> 목표 만들기
+              </CommandItem>
+            )}
+            {can("brain") && (
               <CommandItem value="동작 두뇌 더하기 brain" onSelect={run(() => openCreate("brain"))}>
                 <BrainCircuit /> 두뇌 더하기
               </CommandItem>
             )}
-            {owner && (
+            {can("person") && (
               <CommandItem value="동작 사람 더하기 person" onSelect={run(() => openCreate("person"))}>
                 <UserPlus /> 사람 더하기
               </CommandItem>
             )}
+            {permit.why("change") === null && (
             <CommandItem
               value="동작 알림 모두 읽음"
               onSelect={run(() => {
@@ -97,6 +110,7 @@ export function CommandPalette() {
             >
               <Bell /> 알림 모두 읽음
             </CommandItem>
+            )}
             <CommandItem value="동작 테마 밝게 light" onSelect={run(() => setTheme("light"))}>
               <Sun /> 밝은 테마
             </CommandItem>
