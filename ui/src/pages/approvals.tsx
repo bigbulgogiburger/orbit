@@ -2,6 +2,7 @@
 import { useEffect, useRef } from "react";
 import { ArrowRight, Clock, Lightbulb } from "lucide-react";
 import { ActionButton, Actor, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { localizeTimes } from "@/lib/format";
 import { Markdown } from "@/components/markdown";
 import { ApplyRow, CardRecommend, answerOptions } from "@/components/card-answers";
 import { APPLIED_BODY_NOTE, effectText, kindLabel } from "@/lib/card-text";
@@ -232,7 +233,7 @@ export function ApprovalPage({ id }: { id: string }) {
             </div>
           )}
           {a.status === "applied" && <p className="mt-5 text-xs text-pretty text-muted-foreground">{APPLIED_BODY_NOTE}</p>}
-          <Markdown text={a.body} className="mt-5 text-[15px]" />
+          <Markdown text={localizeTimes(a.body)} className="mt-5 text-[15px]" />
           {a.kind === "deploy" && <DeployApproval a={a} />}
           {(a.kind === "brain-permission" || a.kind === "skill-activate") && <EvidenceRuns a={a} />}
           {a.kind === "observe-action" && <ObserveRun a={a} exec={exec.data?.execution} failed={exec.error !== null} refresh={() => { exec.reload(); refresh(); }} />}

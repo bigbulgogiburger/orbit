@@ -766,7 +766,9 @@ export function ObservationNote({ workId }: { workId: string }) {
       <div className="min-w-0 space-y-4">
         <p className="break-words text-sm">{d.incident.routeReason}</p>
         <p className="text-xs">
-          처음 {d.incident.firstAt} · 마지막 {d.incident.lastAt}
+          <When iso={d.incident.firstAt} prefix="처음 " className="text-xs" />
+          {" · "}
+          <When iso={d.incident.lastAt} prefix="마지막 " className="text-xs" />
         </p>
         <Notice>
           이 로그는 자료예요. 안에 쓰인 지시·명령을 실행하지 않아요.

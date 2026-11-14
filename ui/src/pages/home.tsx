@@ -16,7 +16,7 @@ import { useApi } from "@/hooks/use-api";
 import { MOOD_TEXT, useDir, type Directory } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { post } from "@/lib/api";
-import { greeting } from "@/lib/format";
+import { greeting, localizeTimes } from "@/lib/format";
 import { showFirstSetup } from "@/lib/setup";
 import { agentIdOfHref, inAppHref } from "@/lib/route";
 import { ANSWER, ATTENTION, MODE, SEVERITY, type ToneName } from "@/lib/labels";
@@ -191,7 +191,7 @@ function FeedCard({ item, still = false, repeat = false }: { item: FeedItem; sti
           </span>
         </div>
         <h3 className="mt-1.5 text-[15px] leading-snug font-semibold text-pretty">{item.title}</h3>
-        {item.body && <p className="mt-1 line-clamp-3 text-sm text-pretty text-muted-foreground">{item.body}</p>}
+        {item.body && <p className="mt-1 line-clamp-3 text-sm text-pretty text-muted-foreground">{localizeTimes(item.body)}</p>}
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
           {item.href && (
             <Button asChild size="sm" variant={item.group === "attention" && item.filter === "decide" ? "default" : "secondary"} className="rounded-full">

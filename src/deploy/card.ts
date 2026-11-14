@@ -112,7 +112,7 @@ export async function issueCard(app: App, t: Target, input: Record<string, unkno
       "\n보낼 파라미터 전문(비밀 없음):",
       ...Object.entries(i.parameters).map(([key, value]) => key + " = " + JSON.stringify(value)),
       "\n이유(자료): " + i.reason, "증거와 빈틈(미검증 자료): " + i.evidence,
-      "\n기한 1200초 · 적용된 카드로 한 번만 요청해요. 머지 승인과 배포 승인은 별개예요.", DEPLOY_GAPS,
+      "\n기한 20분 · 적용된 카드로 한 번만 요청해요. 머지 승인과 배포 승인은 별개예요.", DEPLOY_GAPS,
     ].join("\n");
     return issueApproval(app, { kind: "deploy", subjectKey: i.deploymentId, projectId: t.projectId, title: t.name + ": Jenkins 배포 요청", body, payload: i, ttlSec: 1200, createdBy: "person:" + personId });
   });

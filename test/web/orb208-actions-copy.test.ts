@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
+import * as format from "../../ui/src/lib/format.ts";
 import { permissions, permitMock } from "../helpers/permit-mock.ts";
 const ui = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 type VNode = { type: any; props: Record<string, any>; children: any[] };
@@ -14,7 +15,7 @@ function load(file: string, mocks: Record<string, unknown> = {}, extra = "") {
   const react = { useState(v: any) { const k = index++; if (!(k in state)) state[k] = typeof v === "function" ? v() : v; return [state[k], (x: any) => state[k] = typeof x === "function" ? x(state[k]) : x]; }, useEffect() {}, useRef: (v: unknown) => ({ current: v }), useCallback: (v: unknown) => v };
   runInNewContext(transformSync(ui(file) + extra, { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
     module, exports: module.exports, Promise, Error, URLSearchParams, Fragment: "Fragment", jsx: (type: unknown, props: any, ...children: any[]) => ({ type, props: props ?? {}, children }),
-    require: (n: string) => n in mocks ? mocks[n] : n === "@/lib/permissions" ? permissions : n === "@/hooks/use-permit" ? permitMock(mocks["@/lib/store"], mocks["@/hooks/use-directory"]) : n === "react" ? react : n === "cn" ? { cn: (...xs: any[]) => xs.filter(Boolean).join(" ") } : loose,
+    require: (n: string) => n in mocks ? mocks[n] : n === "@/lib/format" ? format : n === "@/lib/permissions" ? permissions : n === "@/hooks/use-permit" ? permitMock(mocks["@/lib/store"], mocks["@/hooks/use-directory"]) : n === "react" ? react : n === "cn" ? { cn: (...xs: any[]) => xs.filter(Boolean).join(" ") } : loose,
   });
   return { exports: module.exports, render(name: string, props: any) { index = 0; return module.exports[name](props); } };
 }
@@ -49,6 +50,6 @@ test("막힌 답 차단과 사람이 본 해시 유지", async () => { const r =
 test("이미 발급한 본문은 글자를 고치지 않음", () => { const r = page(); assert.equal(r.tree.find(n => n.type === "Markdown")!.props.text, r.a.body); assert.doesNotMatch(ui("lib/approvals.ts"), /replace|입니다|습니다/); });
 // ORB-255: '맡기기' 한 낱말로 — 실행 기록만 덮어쓰던 것을 공용 표(labels)로 옮겼다. 서버 kind 값(delegate)은 그대로.
 test("지정 화면의 맡기기 글, 공용 kind는 그대로", () => { assert.match(ui("pages/work.tsx"), /title="맡기기 기록"/); assert.match(ui("pages/runs.tsx"), /runKindLabel\(r\)/); assert.match(ui("lib/labels.ts"), /delegate: "맡기기"/); });
-test("권한 적용은 여전히 owner만, 위쪽 배치", () => { const r = page({ status: "answered", answer: "approve", answeredVersion: 1 }); const src = ui("pages/approvals.tsx"); assert.match(src, /disabled=\{viewer \|\| a\.canApply !== true \|\| roleBlock !== null\}/); assert.ok(src.indexOf("{applyTarget !== null && (") < src.indexOf("<Markdown text={a.body}")); assert.ok(r.tree); });
+test("권한 적용은 여전히 owner만, 위쪽 배치", () => { const r = page({ status: "answered", answer: "approve", answeredVersion: 1 }); const src = ui("pages/approvals.tsx"); assert.match(src, /disabled=\{viewer \|\| a\.canApply !== true \|\| roleBlock !== null\}/); assert.ok(src.indexOf("{applyTarget !== null && (") < src.indexOf("<Markdown text={localizeTimes(a.body)}")); assert.ok(r.tree); });
 
 test("선택지가 두 개여도 빈 세 번째 열 없이 승인 오른쪽", () => { const r = page({ options: [opts[0], opts[2]] }).tree; assert.equal(text(answers(r).at(-1)), "승인"); const group = r.find(n => n.type === "div" && n.props.className?.includes("sm:grid-flow-col"))!; assert.ok(group); assert.match(group.props.className, /sm:auto-cols-fr/); assert.doesNotMatch(group.props.className, /grid-cols-3/); });

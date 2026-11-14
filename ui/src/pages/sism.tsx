@@ -708,7 +708,7 @@ function TimeTab() {
                     fields={[
                       { name: "projectId", label: "프로젝트", type: "select", options: projectOpts, value: projectId || defaultProject.current },
                       { name: "minutes", label: "공수(분)", type: "number", required: true, hint: "예: 1시간 30분 = 90 · 하루 최대 1440" },
-                      { name: "date", label: "날짜", value: today(), mono: true, placeholder: "YYYY-MM-DD" },
+                      { name: "date", label: "날짜(UTC 기준)", value: today(), mono: true, placeholder: "YYYY-MM-DD", hint: "날짜는 UTC 기준이에요 — 한국 시각 오전 9시 전이면 어제 날짜가 채워져요. 보고서·고객사 탭과 같은 기준이에요." },
                       { name: "note", label: "메모(선택)" },
                     ]}
                     onSubmit={async (v) => {

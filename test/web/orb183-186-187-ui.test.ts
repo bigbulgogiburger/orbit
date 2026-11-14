@@ -8,7 +8,8 @@ import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as approvals from "../../ui/src/lib/approvals.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
-import { ago } from "../../ui/src/lib/format.ts";
+import * as format from "../../ui/src/lib/format.ts";
+const { ago } = format;
 import * as labels from "../../ui/src/lib/labels.ts";
 import { permissions, permitMock } from "../helpers/permit-mock.ts";
 import { keepDefaultProject } from "../../ui/src/lib/project-pick.ts";
@@ -32,6 +33,7 @@ function renderApproval(a: Record<string, unknown>, role = "approver", exec?: { 
       if (name === "@/lib/decision") return decision;
       if (name === "@/lib/approvals") return approvals;
       if (name === "@/lib/labels") return labels;
+      if (name === "@/lib/format") return format; // ORB-271 승인 카드 본문 시각(localizeTimes)
       if (name === "@/lib/route") return { RUN_ID_RE };
       if (name === "@/hooks/use-api") return { useApi: (path: string | null) => (path?.endsWith("/execution") ? { ...(exec ?? { data: undefined, error: null }), reload() {} } : path === null ? { data: undefined, error: null, reload() {} } : { data: a, error: null, reload() {} }) };
       if (name === "@/hooks/use-directory") return { useDir: () => ({ projectOf: () => undefined, leadOf: () => undefined, moodOf: () => "idle" }) };
