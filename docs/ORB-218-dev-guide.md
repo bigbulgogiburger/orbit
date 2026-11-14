@@ -143,3 +143,4 @@
 - `codex --disable shell_tool --disable unified_exec features list` → `shell_tool` false · `unified_exec` **true 그대로**(`-c features.unified_exec=false` 도 같음) — 0.169 에서 unified_exec 는 끌 수 없다. 그래도 넘겨도 거절하지 않으므로 `CODEX_EXEC_FEATURES` 에 둔다. 남는 막이: 읽기 전용 샌드박스 · `-a never` · 빈 임시 폴더 · 도구 흔적이면 턴 버림
 - 되묻기 1턴(구체적인 설명) → result `drafted` · run `completed`/`succeeded` · 대체 질문 아님(도구 흔적 0) · 약 10초
 - 되묻기 1턴(막연한 설명 "에이전트가 하나 필요해") → result `asked`(보기 3개) · run `completed` · 대체 질문 아님(도구 흔적 0)
+- 2026-11-15 rebase 뒤 Codex 리뷰가 찾은 것: codex 파서가 추론 요약(`reasoning` 항목)을 도구 이벤트로 세고 있어, 추론 요약을 내는 모델·설정에서는 도구를 안 쓴 정상 답도 "도구 흔적"으로 버려질 수 있었다(위 실측 두 번은 추론 요약이 안 와서 드러나지 않음). `reasoning` 은 행동이 아니므로 `other`("생각 중", 본문 없음)로 바꿨다. 명령·파일·MCP·웹 검색·할 일 목록·모르는 항목은 계속 도구로 센다(시험 `ORB-219-codex 파서`).

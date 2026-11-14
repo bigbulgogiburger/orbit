@@ -76,6 +76,8 @@ export function parseCodexLine(line: string, acc: Acc, emit: (e: BrainEvent) => 
         acc.lastText = item.text;
         emit({ kind: "text", text: mask(item.text).slice(0, 2000), at });
       } else if (item?.type === "error") emit({ kind: "other", text: mask(`경고: ${String(item.message ?? "")}`).slice(0, 304), at });
+      // 추론 요약은 행동이 아니다 — 도구로 세면 도구 없이 돌린 대화(되묻기 등)의 정상 답까지 버린다. 본문은 싣지 않는다. 그 밖의 모르는 항목은 계속 도구로 센다.
+      else if (item?.type === "reasoning") emit({ kind: "other", text: "생각 중", at });
       else emit({ kind: "tool", text: String(item?.type ?? "item"), at });
       break;
     }

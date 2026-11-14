@@ -83,6 +83,23 @@ test("codex 파서: thread.started 의 thread_id 가 세션, turn.completed 의 
   assert.deepEqual(acc.usage, { input_tokens: 10, cached_input_tokens: 2, output_tokens: 5, reasoning_output_tokens: 1 });
 });
 
+test("ORB-219-codex 파서: 추론 요약(reasoning)은 도구가 아니고 본문도 싣지 않으며, 명령·파일·모르는 항목은 계속 도구다", () => {
+  const acc = codexAcc();
+  const ev = feed(parseCodexLine, acc, [
+    '{"type":"item.completed","item":{"type":"reasoning","text":"**생각** 비밀처럼 보이는 글 FAKE_REASONING"}}',
+    '{"type":"item.completed","item":{"type":"agent_message","text":"{\\"q\\":1}"}}',
+    X_LINES[3] as string,
+  ]);
+  assert.equal(ev.filter((e) => e.kind === "tool").length, 0, "추론만 있는 정상 답은 도구 흔적이 없다");
+  assert.ok(ev.some((e) => e.kind === "other" && e.text === "생각 중"));
+  assert.ok(ev.every((e) => !e.text.includes("FAKE_REASONING")), "추론 본문은 싣지 않는다");
+  assert.equal(acc.completed, true);
+  for (const type of ["command_execution", "file_change", "mcp_tool_call", "web_search", "todo_list", "새_항목"]) {
+    const tools = feed(parseCodexLine, codexAcc(), [`{"type":"item.completed","item":{"type":"${type}"}}`]).filter((e) => e.kind === "tool");
+    assert.equal(tools.length, 1, type);
+  }
+});
+
 test("codex 파서: item 의 error 는 경고일 뿐 실패가 아니고, turn.failed·최상위 error 는 실패다", () => {
   const warn = codexAcc();
   feed(parseCodexLine, warn, ['{"type":"item.completed","item":{"type":"error","message":"설정 경고"}}', X_LINES[3] as string]);
