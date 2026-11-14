@@ -483,7 +483,7 @@ export function TrackersPage() {
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <Section title="붙은 트래커" description={ts.length > 0 ? `${ts.length}개` : undefined} bodyClassName="px-2 pb-2">
           {ts.length === 0 ? (
-            <EmptyState title="아직 붙은 트래커가 없어요 ✨" hint="GitHub·GitLab·Jira 이슈를 가져오면 담당 에이전트가 집을 수 있어요. 착수는 늘 사람이 카드로 정해요." />
+            <EmptyState title="아직 붙은 트래커가 없어요" hint="GitHub·GitLab·Jira 이슈를 가져오면 담당 에이전트가 집을 수 있어요. 착수는 늘 사람이 카드로 정해요. 「트래커 붙이기」 칸에서 붙여요." />
           ) : (
             <ul className="divide-y divide-border/50">
               {ts.map((t) => (

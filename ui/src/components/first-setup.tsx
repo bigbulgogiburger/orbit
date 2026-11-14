@@ -284,7 +284,8 @@ export function FirstSetup() {
           )}
         </Step>
 
-        <Step n={4} icon={Bot} title="첫 에이전트" state={null}>
+        {/* 이 카드는 에이전트가 0명일 때만 보이니 ④는 늘 할 일(ORB-247 A-33 — 넷 중 이것만 표지가 없었다) */}
+        <Step n={4} icon={Bot} title="첫 에이전트" state="todo">
           {owner && (
             <Button size="sm" className="rounded-full" disabled={!canMakeAgent(brains.data)} title={canMakeAgent(brains.data) ? undefined : NEED_BRAIN} onClick={() => openCreate("agent", projectId === null ? {} : { projectId })}>
               <Bot /> 에이전트 만들기

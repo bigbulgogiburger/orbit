@@ -8,6 +8,7 @@ import { FolderPicker } from "@/components/folder-picker";
 import { BrainForm } from "@/components/brain-dialog";
 import { SpecForm, type FieldSpec, type FormValues } from "@/components/spec-form";
 import { Button } from "@/components/ui/button";
+import { NeedBox } from "@/components/common";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
@@ -15,6 +16,7 @@ import { go } from "@/hooks/use-route";
 import { enc, post, put } from "@/lib/api";
 import { pickableBrains } from "@/lib/brains";
 import { draftPreset } from "@/lib/clarify";
+import { workNeed } from "@/lib/empty";
 import { repoPathExample } from "@/lib/folders";
 import { MODE, ROLE, WORK_KIND } from "@/lib/labels";
 import { bumpChange, closeCreate, createStore_, sessionStore, toast, useStore, type CreateKind } from "@/lib/store";
@@ -73,7 +75,7 @@ function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, strin
         submit: "만들기",
         fields: [
           { name: "name", label: "이름", required: true },
-          { name: "mode", label: "종류", type: "select", options: Object.entries(MODE), value: "general" },
+          { name: "mode", label: "종류", type: "select", options: Object.entries(MODE), value: preset.mode !== undefined && preset.mode in MODE ? preset.mode : "general" },
         ],
         onSubmit: async (v) => {
           const p = await post<Project>("/api/projects", v);
@@ -231,8 +233,9 @@ function CreateBody({ kind, preset }: { kind: Exclude<CreateKind, "brain">; pres
         <div className="shimmer h-9 w-1/2 rounded-full" />
       </div>
     );
-  if (kind === "work" && dir.projects.length === 0)
-    return <p className="text-sm text-muted-foreground">일감을 만들려면 먼저 프로젝트가 필요해요. 저장소를 붙이거나 프로젝트를 만들어 주세요.</p>;
+  // 프로젝트가 없으면 칸 대신 먼저 할 일 + 「저장소 붙이기」「빈 프로젝트 만들기」 — 같은 창에서 그 만들기로 바뀐다(ORB-247)
+  const need = kind === "work" ? workNeed(dir.projects) : null;
+  if (need !== null) return <NeedBox need={need} />;
   // 권한(ORB-244): 할 수 없는 사람에게는 양식 대신 이유 한 줄 — 프로젝트 칸은 그 사람이 할 수 있는 프로젝트만.
   const blocked = createBlock(kind, preset, permit);
   if (blocked !== null) return <Notice tone="warn">{blocked}</Notice>;

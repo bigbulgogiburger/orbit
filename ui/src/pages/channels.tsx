@@ -497,7 +497,11 @@ export function ChannelsPage() {
       )}
       {chans.length === 0 ? (
         <div className="surface">
-          <EmptyState title="아직 창구가 없어요 — 알림은 웹으로만 와요 📮" hint="Telegram·Slack·webhook 을 더하면 휴대폰에서도 알림을 받을 수 있어요." />
+          <EmptyState
+            title="아직 창구가 없어요 — 알림은 웹으로만 와요"
+            hint={owner ? "Telegram·Slack·webhook 을 더하면 휴대폰에서도 알림을 받을 수 있어요." : "Telegram·Slack·webhook 창구는 이 PC 의 전체 owner 가 더해요."}
+            action={owner && !adding ? <Button className="rounded-full" onClick={() => setAdding(true)}><Plus /> 창구 더하기</Button> : undefined}
+          />
         </div>
       ) : (
         <div className="stagger grid gap-4 lg:grid-cols-2">

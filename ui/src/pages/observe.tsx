@@ -8,9 +8,10 @@ import {
   DialogTitle, DialogDescription,
 } from "@/components/ui/dialog";
 import {
-  ActionButton, ErrorState, Notice, PageHeader,
+  ActionButton, EmptyState, ErrorState, NeedBox, Notice, PageHeader,
   PageSkeleton, Section, Tone, When,
 } from "@/components/common";
+import { observeNeed } from "@/lib/empty";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import {
@@ -103,6 +104,8 @@ function AddSource({ done, vault, guides, onNotice }: {
       ? f.cloud === "aws" && f.templateAuth === "keys"
       : f.awsAuth === "keys";
   const login = guides?.[CLOUD_CLI[f.cloud!] as keyof CliGuides]?.loginCommand;
+  // 고를 프로젝트·에이전트가 없으면 칸 대신 먼저 할 일 + 단추, 「다음」은 꺼 둔다(ORB-247 H-23)
+  const need = step === 1 ? observeNeed(dir.projects, dir.agents, f.projectId ?? "") : null;
   const change = (key: string, value: string) =>
     setF((prev) => ({ ...prev, [key]: value }));
   const close = (value: boolean) => {
@@ -280,6 +283,8 @@ function AddSource({ done, vault, guides, onNotice }: {
                   ["cli-template", "클라우드 CLI(명령 틀)"],
                 ])}
                 {input("name", "원천 이름")}
+                {/* 아직 고른 프로젝트가 없는데 먼저 할 일이 있으면 고르기 칸 대신 안내만(고를 것이 없다) */}
+                {need !== null && !f.projectId ? null : (<>
                 <Field label="프로젝트">
                   <select
                     required
@@ -312,6 +317,8 @@ function AddSource({ done, vault, guides, onNotice }: {
                       ))}
                   </select>
                 </Field>
+                </>)}
+                {need !== null && <NeedBox need={need} before={() => close(false)} />}
               </>
             )}
             {step === 2 && f.kind === "ssh" && (
@@ -477,8 +484,9 @@ function AddSource({ done, vault, guides, onNotice }: {
                   이전
                 </Button>
               )}
-              <Button disabled={busy ||
-                (step === 3 && needsVault && !vault?.ok)}>
+              <Button disabled={busy || need !== null ||
+                (step === 3 && needsVault && !vault?.ok)}
+                title={need?.text}>
                 {busy ? "저장 중…" : step < 3 ? "다음" : "원천 저장"}
               </Button>
             </div>
@@ -582,11 +590,15 @@ export function ObservePage() {
         로그는 비밀을 가린 최대 50줄 조각만 일감에 남겨요.
       </Notice>
       {q.data.sources.length === 0 && (
-        <Section title="아직 원천이 없어요">
-          <p className="text-sm text-muted-foreground">
-            전체 owner 가 프로젝트와 관측 에이전트를 골라 원천을 더하세요.
-          </p>
-        </Section>
+        <div className="surface">
+          <EmptyState
+            title="아직 관측 원천이 없어요"
+            hint={isOwner
+              ? "SSH 서버·CloudWatch·클라우드 CLI 의 로그를 이으면, 같은 에러를 한 일감으로 묶어 관측 에이전트에게 맡겨요."
+              : "관측 원천은 이 PC 의 전체 owner 가 더해요."}
+            action={isOwner ? <AddSource done={q.reload} vault={vault.data} guides={q.data.cliGuides} /> : undefined}
+          />
+        </div>
       )}
       {q.data.sources.map((s) => (
         <Section key={s.id} title={s.name}>

@@ -1,0 +1,97 @@
+// ORB-247 — 빈 화면: 먼저 할 일을 말만 하지 않고 그 일을 하는 단추를, 고를 것이 없으면 「다음」·제출을 끄고 이유를, 빈 상태 모양은 EmptyState 하나로.
+// 순수 판정(ui/src/lib/empty.ts)은 직접 부르고, 화면 연결은 소스 글자로 본다(React 를 띄우지 않는다 — ui/CLAUDE.md).
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { NEED_PROJECT, agentAction, deployNeed, observeNeed, quietLead, workNeed } from "../../ui/src/lib/empty.ts";
+
+const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8");
+const brain = (name: string) => ({ name, kind: "claude-code", label: name, model: null, permission: "workspace-write", timeoutSec: 900 });
+const P = [{ id: "p1" }, { id: "p2" }];
+
+test("ORB-247 observeNeed: 프로젝트 0 → 저장소·빈 프로젝트 · 일하는 에이전트 0 → 에이전트 만들기 · 고른 프로젝트에 없으면 그 프로젝트에 만들기 · 있으면 null", () => {
+  assert.equal(observeNeed([], [], ""), NEED_PROJECT);
+  assert.deepEqual(NEED_PROJECT.actions.map((a) => a.create), ["repo", "project"]);
+  // 쉬는(paused)·은퇴·전사(projectId null) 에이전트는 관측을 맡을 수 없다(1단계 고르기 칸과 같은 기준)
+  const none = observeNeed(P, [{ projectId: "p1", status: "paused" }, { projectId: null, status: "active" }, { projectId: "gone", status: "active" }], "");
+  assert.match(none?.text ?? "", /관측을 맡을 에이전트/);
+  assert.deepEqual(none?.actions[0], { label: "에이전트 만들기", create: "agent" });
+  const agents = [{ projectId: "p1", status: "active" }];
+  assert.equal(observeNeed(P, agents, ""), null, "아직 안 골랐는데 막았다");
+  assert.equal(observeNeed(P, agents, "p1"), null);
+  const other = observeNeed(P, agents, "p2");
+  assert.deepEqual(other?.actions[0], { label: "이 프로젝트에 에이전트 만들기", create: "agent", preset: { projectId: "p2" } });
+});
+
+test("ORB-247 workNeed·deployNeed: 고를 것이 없을 때만 먼저 할 일 — 저장소가 먼저, 다음 대상, 그다음 확인된 대상", () => {
+  assert.equal(workNeed([]), NEED_PROJECT);
+  assert.equal(workNeed(P), null);
+  assert.match(deployNeed(0, 0, 0, "p 1")?.text ?? "", /저장소/);
+  // 이 프로젝트에 붙인다 — preset 이 없으면 저장소 양식 기본값이 '새 프로젝트'라 저장소 수가 계속 0(Codex r1)
+  assert.deepEqual(deployNeed(0, 0, 0, "p 1")?.actions[0], { label: "저장소 붙이기", create: "repo", preset: { projectId: "p 1" } });
+  assert.match(deployNeed(0, 0, 1, "p 1")?.text ?? "", /배포 대상이 없어요/);
+  assert.equal(deployNeed(0, 0, 1, "p 1")?.actions[0]?.href, "#/projects/p%201");
+  assert.match(deployNeed(0, 2, 1, "p 1")?.text ?? "", /쓸 수 있는 배포 대상이 없어요/);
+  assert.equal(deployNeed(1, 2, 1, "p 1"), null);
+});
+
+test("ORB-247 홈 머리·에이전트 단추: 에이전트 0 이면 '지켜보고 있어요' 대신 첫 세팅 안내 · 두뇌가 없으면 에이전트 만들기 대신 두뇌 연결(첫 세팅 ④와 같은 기준)", () => {
+  assert.match(quietLead(0), /첫 세팅/);
+  assert.equal(/지켜보고 있어요/.test(quietLead(0)), false);
+  assert.match(quietLead(3), /지켜보고 있어요/);
+  assert.deepEqual(agentAction({ brains: [] }).action, { label: "두뇌 연결하러 가기", href: "#/brains" });
+  assert.ok(agentAction({ brains: [] }).hint);
+  assert.deepEqual(agentAction({ brains: [brain("a")] }, "p1"), { action: { label: "에이전트 만들기", create: "agent", preset: { projectId: "p1" } }, hint: null });
+  assert.equal(agentAction(undefined).action.create, "agent", "못 읽었을 때 두뇌 없음으로 단정했다");
+  assert.equal(/state=\{null\}/.test(ui("components/first-setup.tsx")), false, "첫 세팅 ④에 상태 표지가 없다");
+  assert.match(ui("components/first-setup.tsx"), /<Step n=\{4\} icon=\{Bot\} title="첫 에이전트" state="todo">/);
+});
+
+test("ORB-247 원천 더하기 1단계: 고를 것이 없으면 칸 대신 NeedBox, 「다음」은 꺼지고 이유(title)", () => {
+  const o = ui("pages/observe.tsx");
+  assert.match(o, /const need = step === 1 \? observeNeed\(dir\.projects, dir\.agents, f\.projectId \?\? ""\) : null;/);
+  assert.match(o, /\{need !== null && <NeedBox need=\{need\} before=\{\(\) => close\(false\)\} \/>\}/);
+  assert.match(o, /<Button disabled=\{busy \|\| need !== null \|\|[\s\S]{0,80}title=\{need\?\.text\}>/);
+  // 빈 상태는 EmptyState + (owner) 원천 더하기
+  assert.match(o, /title="아직 관측 원천이 없어요"[\s\S]{0,400}action=\{isOwner \? <AddSource /);
+  assert.equal(/<Section title="아직 원천이 없어요">/.test(o), false);
+});
+
+test("ORB-247 일감 만들기·배포 카드 받기: 고를 것이 없으면 칸 대신 먼저 할 일(같은 창에서 그 만들기로)", () => {
+  const c = ui("components/create-dialogs.tsx");
+  assert.match(c, /const need = kind === "work" \? workNeed\(dir\.projects\) : null;\n\s*if \(need !== null\) return <NeedBox need=\{need\} \/>;/);
+  assert.match(c, /value: preset\.mode !== undefined && preset\.mode in MODE \? preset\.mode : "general"/);
+  const d = ui("components/deploy.tsx");
+  assert.match(d, /const need=deployNeed\(usable\.length,targets\.filter\(t=>!t\.archived\)\.length,project\?\.repos\.length\?\?0,projectId\);/);
+  assert.match(d, /\{need\?<div className="mt-3"><NeedBox need=\{need\}\/><\/div>:<form/);
+  assert.match(d, /title="아직 배포 대상이 없어요"/);
+});
+
+test("ORB-247 빈 상태 안의 단추: 창구·실행 장소·하트비트·SI/SM 요청·프로젝트 상세·기억·홈·조직도", () => {
+  assert.match(ui("pages/channels.tsx"), /action=\{owner && !adding \? <Button[^>]*onClick=\{\(\) => setAdding\(true\)\}><Plus \/> 창구 더하기<\/Button>/);
+  assert.match(ui("pages/exec.tsx"), /title="프로젝트가 아직 없어요"[^\n]*action=\{<NeedButtons actions=\{NEED_PROJECT\.actions\} \/>\}/);
+  const h = ui("pages/heartbeat.tsx");
+  assert.match(h, /title="아직 지켜볼 프로젝트가 없어요"[^\n]*action=\{<NeedButtons actions=\{NEED_PROJECT\.actions\} \/>\}/);
+  assert.match(h, /title="정기 점검이 없어요"[^\n]*action=\{<Button[^\n]*setAdding\(true\)/);
+  assert.match(ui("pages/sism.tsx"), /title="먼저 프로젝트가 필요해요"[\s\S]{0,300}create: "project", preset: \{ mode: "sm" \}/);
+  assert.equal(/오른쪽에서 고객사를/.test(ui("pages/sism.tsx")), false, "좁은 폭에선 양식이 아래인데 '오른쪽'이라 한다");
+  const p = ui("pages/projects.tsx");
+  assert.match(p, /title="저장소가 없어요"[\s\S]{0,300}openCreate\("repo", \{ projectId: p\.id \}\)/);
+  assert.match(p, /<AgentEmpty projectId=\{p\.id\} \/>/);
+  assert.match(ui("pages/memory.tsx"), /action=\{<NeedButtons actions=\{NEED_PROJECT\.actions\} size="default" \/>\}/);
+  assert.match(ui("pages/home.tsx"), /<AgentEmpty \/>/);
+  assert.match(ui("pages/home.tsx"), /\? quietLead\(dir\.agents\.length\)/);
+  assert.match(ui("pages/org.tsx"), /<AgentEmpty compact=\{false\}/);
+  const common = ui("components/common.tsx");
+  assert.match(common, /export function AgentEmpty[\s\S]{0,400}agentAction\(brains\.error === null \? brains\.data : undefined, projectId\)/);
+});
+
+test("ORB-247 빈 상태 제목에 이모지를 쓰지 않는다(화면마다 ✨🗂️📮💸🪙🌱 제각각이던 것)", () => {
+  const files = ["components/common.tsx", "pages/home.tsx", "pages/approvals.tsx", "pages/budget.tsx", "pages/channels.tsx", "pages/memory.tsx", "pages/sism.tsx", "pages/skills.tsx", "pages/trackers.tsx", "pages/work.tsx"];
+  const emoji = /[✨\u{1F5C2}\u{1F4EE}\u{1F4B8}\u{1FA99}\u{1F331}]/u;
+  for (const f of files) {
+    const s = ui(f);
+    for (const m of s.matchAll(/<EmptyState\b[\s\S]*?\/>/g)) assert.equal(emoji.test(m[0]), false, `${f}: ${m[0].slice(0, 80)}`);
+  }
+  assert.match(ui("components/common.tsx"), /export function EmptyState\(\{ title = "지금은 할 일이 없어요",/);
+});

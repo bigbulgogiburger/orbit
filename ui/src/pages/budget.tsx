@@ -402,7 +402,7 @@ function Ledger() {
   return (
     <Section title="비용 원장" description="이번 달(UTC) — 두뇌가 낸 구조 이벤트만 적어요. 가격 모름은 0원이 아니고, 구독은 금액 합계와 따로예요." action={<SumLine s={totals} />} bodyClassName="px-2 pb-2">
       {events.length === 0 ? (
-        <EmptyState compact title="아직 쓴 게 없어요 🪙" hint="두뇌를 부른 run 이 끝나면 여기에 한 줄씩 남아요." />
+        <EmptyState compact title="아직 쓴 게 없어요" hint="두뇌를 부른 run 이 끝나면 여기에 한 줄씩 남아요." />
       ) : (
         <ul className="divide-y divide-border/50">
           {events.map((e) => (
@@ -469,7 +469,7 @@ export function BudgetPage() {
       {o.unset.global && <UnsetBanner o={o} canEdit={owner} reload={q.reload} />}
       {o.policies.length === 0 ? (
         <div className="surface">
-          <EmptyState title="아직 예산이 없어요 💸" hint="정책이 없으면 위임이 막혀요. 아래에서 한도를 정하거나 무제한을 명시하세요." />
+          <EmptyState title="아직 예산이 없어요" hint="정책이 없으면 위임이 막혀요. 아래에서 한도를 정하거나 무제한을 명시하세요." />
         </div>
       ) : (
         <div className="stagger grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -482,7 +482,7 @@ export function BudgetPage() {
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <Section title="사건" description="soft 는 알림, hard 는 새 위임을 멈춰요. hard 는 카드 적용이나 창 넘김으로만 풀려요." bodyClassName="px-2 pb-2">
           {o.incidents.length === 0 ? (
-            <EmptyState compact title="조용해요 ✨" hint="한도에 가까워지면 여기에 남아요." />
+            <EmptyState compact title="조용해요" hint="한도에 가까워지면 여기에 남아요." />
           ) : (
             <ul className="divide-y divide-border/50">
               {o.incidents.map((i) => (
@@ -506,7 +506,7 @@ export function BudgetPage() {
         </Section>
         <Section title="이번 달 합계" description="두뇌별 · 프로젝트별(UTC 월)" action={<SumLine s={o.totals.month} />}>
           {o.totals.byBrain.length === 0 ? (
-            <EmptyState compact title="아직 없어요" />
+            <EmptyState compact title="이번 달엔 아직 쓴 게 없어요" hint="두뇌를 부른 실행이 끝나면 두뇌별·프로젝트별로 여기에 더해져요." />
           ) : (
             <div className="space-y-4">
               <ul className="space-y-2">

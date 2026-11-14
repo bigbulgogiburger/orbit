@@ -1,7 +1,7 @@
 // 프로젝트 — 목록(카드)과 상세(담당 에이전트가 "누가 지켜보나"를 머리에).
 import { ArrowRight, Bot, FolderGit2, FolderPlus, GitBranch, ListTodo, Plus, ShieldCheck, ShieldOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ActionButton, AgentChip, EmptyState, ErrorState, IdChip, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { ActionButton, AgentChip, AgentEmpty, EmptyState, ErrorState, IdChip, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { Mascot } from "@/components/mascot";
 import { RunRows } from "@/pages/runs";
 import { useState } from "react";
@@ -337,7 +337,12 @@ export function ProjectPage({ id }: { id: string }) {
           bodyClassName="px-2 pb-2"
         >
           {p.repos.length === 0 ? (
-            <EmptyState compact title="저장소가 없어요" />
+            <EmptyState
+              compact
+              title="저장소가 없어요"
+              hint="이 PC 의 git 저장소를 붙이면 검사·리뷰·결정 카드·머지 게이트를 쓸 수 있어요."
+              action={<Button size="sm" className="rounded-full" onClick={() => openCreate("repo", { projectId: p.id })}><Plus /> 저장소 붙이기</Button>}
+            />
           ) : (
             <ul className="space-y-1">
               {p.repos.map((r) => (
@@ -373,7 +378,7 @@ export function ProjectPage({ id }: { id: string }) {
           bodyClassName="px-2 pb-2"
         >
           {d.agents.length === 0 ? (
-            <EmptyState compact title="없어요" />
+            <AgentEmpty projectId={p.id} why={manageWhy} />
           ) : (
             <ul className="space-y-1">
               {d.agents.map((a) => (

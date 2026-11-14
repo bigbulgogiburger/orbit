@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { ActionButton, Actor, AgentChip, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
+import { ActionButton, Actor, AgentChip, EmptyState, ErrorState, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
+import { NEED_PROJECT } from "@/lib/empty";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { api, enc, post } from "@/lib/api";
@@ -412,7 +413,7 @@ export function HeartbeatPage() {
       )}
       <Section title="누가 제어 중" description="프로젝트마다 담당 에이전트 하나가 지켜봐요. 담당이 없거나 쉬는 중이면 지켜보지 않아요." bodyClassName="px-2 pb-2">
         {o.projects.length === 0 ? (
-          <EmptyState compact title="아직 지켜볼 프로젝트가 없어요" hint="저장소를 붙이고 담당 에이전트를 두면 여기서 돌기 시작해요." />
+          <EmptyState compact title="아직 지켜볼 프로젝트가 없어요" hint="저장소를 붙이고 담당 에이전트를 두면 여기서 돌기 시작해요." action={<NeedButtons actions={NEED_PROJECT.actions} />} />
         ) : (
           <ul className="divide-y divide-border/50">
             {o.projects.map((c) => (
@@ -443,7 +444,7 @@ export function HeartbeatPage() {
         bodyClassName="px-2 pb-3"
       >
         {routines.length === 0 && !adding ? (
-          <EmptyState compact title="정기 점검이 없어요" hint="매주 의존성·비밀·문서를 살펴보게 해 보세요." />
+          <EmptyState compact title="정기 점검이 없어요" hint="매주 의존성·비밀·문서를 살펴보게 해 보세요." action={<Button size="sm" className="rounded-full" onClick={() => setAdding(true)}><CalendarClock /> 점검 더하기</Button>} />
         ) : (
           <ul className="divide-y divide-border/50">
             {routines.map((r) => (

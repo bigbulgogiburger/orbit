@@ -148,7 +148,7 @@ export function WorkPage({ projectId }: { projectId: string }) {
       {items.length === 0 ? (
         <div className="surface">
           <EmptyState
-            title="일감이 없어요 ✨"
+            title="일감이 없어요"
             hint="일감을 만들면 담당 에이전트가 '할 일'을 집어 갈 수 있어요."
             action={
               <Button className="rounded-full" onClick={() => openCreate("work", projectId ? { projectId } : undefined)}>

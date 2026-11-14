@@ -1,9 +1,9 @@
 // 조직도·에이전트 상세 — 프로젝트마다 담당(lead) 1명이 지켜보고, 아래 에이전트에게 맡긴다.
 import { useEffect, useRef, useState } from "react";
-import { Bot, Pause, Play, Plus, Unlock, UserX } from "lucide-react";
+import { Pause, Play, Plus, Unlock, UserX } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { ActionButton, AgentChip, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Prose, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { ActionButton, AgentChip, AgentEmpty, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Prose, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { CONFLICT_TEXT, instructionsErrorText, isConflict, remainingChars, syncInstructions } from "@/lib/clarify";
@@ -90,17 +90,7 @@ export function OrgPage({ presetProject }: { presetProject: string }) {
       />
       {roots.length === 0 ? (
         <div className="surface">
-          <EmptyState
-            title="아직 에이전트가 없어요"
-            hint="담당 에이전트를 만들면 프로젝트 주위를 돌며 대신 지켜봐요."
-            action={
-              agentWhy === null && (
-                <Button className="rounded-full" onClick={() => openCreate("agent")}>
-                  <Bot /> 에이전트 만들기
-                </Button>
-              )
-            }
-          />
+          <AgentEmpty compact={false} why={agentWhy} hint="담당 에이전트를 만들면 프로젝트 주위를 돌며 대신 지켜봐요." />
         </div>
       ) : (
         <div className="max-w-3xl">

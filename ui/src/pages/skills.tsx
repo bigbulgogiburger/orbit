@@ -239,7 +239,7 @@ function Candidates({ items, readOnly, onChange }: { items: Candidate[]; readOnl
   return (
     <Section title="위임 run 에서 스킬 만들기" description="검사를 통과한 위임이 끝나면 담당 에이전트가 요약을 자동으로 시도해요. 여기서 직접 부탁할 수도 있어요.">
       {items.length === 0 ? (
-        <EmptyState compact title="아직 요약할 위임이 없어요 🌱" hint="검사를 통과한 위임 run 이 생기면 여기에 보여요." />
+        <EmptyState compact title="아직 요약할 위임이 없어요" hint="검사를 통과한 위임 run 이 생기면 여기에 보여요." />
       ) : (
         <ul className="divide-y divide-border/50">
           {items.map(({ run, request }) => {
@@ -339,7 +339,7 @@ export function SkillsPage() {
                 {by(t).length === 0 ? (
                   <EmptyState
                     compact
-                    title={t === "active" ? "켜진 스킬이 없어요 ✨" : t === "proposed" ? "기다리는 제안이 없어요" : "꺼진 스킬이 없어요"}
+                    title={t === "active" ? "켜진 스킬이 없어요" : t === "proposed" ? "기다리는 제안이 없어요" : "꺼진 스킬이 없어요"}
                     hint={t === "active" ? "제안하고 승인 카드를 적용하면 여기에 켜져요." : undefined}
                   />
                 ) : (

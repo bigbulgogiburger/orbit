@@ -5,7 +5,8 @@
 import { useState } from "react";
 import { Container, Globe, Laptop, Server, ShieldAlert, ShieldCheck, Stethoscope, Trash2 } from "lucide-react";
 import { cn } from "cn";
-import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, WRAP_TABS, When } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, WRAP_TABS } from "@/components/common";
+import { NEED_PROJECT } from "@/lib/empty";
 import { SpecForm } from "@/components/spec-form";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -354,7 +355,7 @@ export function ExecPage() {
           </Section>
           <Section title="프로젝트별 실행 장소" description="바꾸면 그 프로젝트의 검사·자동 실행 자리가 바뀌어요(프로젝트 관리자만)" bodyClassName="px-2 pb-2">
             {projects.length === 0 ? (
-              <EmptyState compact title="프로젝트가 아직 없어요" hint="저장소를 붙이면 여기서 실행 장소를 고를 수 있어요." />
+              <EmptyState compact title="프로젝트가 아직 없어요" hint="저장소를 붙이면 여기서 실행 장소를 고를 수 있어요." action={<NeedButtons actions={NEED_PROJECT.actions} />} />
             ) : (
               <ul className="divide-y divide-border/50">
                 {projects.map((p) => (

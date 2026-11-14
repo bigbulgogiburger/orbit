@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, WRAP_TABS, When } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, WRAP_TABS } from "@/components/common";
 import { Mascot } from "@/components/mascot";
 import { SpecForm, type FormValues } from "@/components/spec-form";
 import { useApi } from "@/hooks/use-api";
@@ -212,7 +212,12 @@ function RequestsTab() {
   const projectOpts: [string, string][] = dir.projects.map((p) => [p.id, p.name]);
   const form =
     projectOpts.length === 0 ? (
-      <EmptyState compact title="먼저 프로젝트가 필요해요" hint="운영(SM) 프로젝트를 만들고 고객사에 이어 주세요." />
+      <EmptyState
+        compact
+        title="먼저 프로젝트가 필요해요"
+        hint="운영(SM) 프로젝트를 만들고 고객사에 이어 주세요. 저장소를 붙여 만든 프로젝트도 돼요."
+        action={<NeedButtons actions={[{ label: "운영(SM) 프로젝트 만들기", create: "project", preset: { mode: "sm" } }, { label: "저장소 붙이기", create: "repo" }]} />}
+      />
     ) : (
       <SpecForm
         columns={2}
@@ -251,7 +256,7 @@ function RequestsTab() {
         ) : !q.data ? (
           <div className="shimmer m-3 h-24 rounded-xl" aria-hidden="true" />
         ) : q.data.requests.length === 0 ? (
-          <EmptyState compact title="열린 요청이 없어요 — 고객사가 평온해요 ✨" hint="장애·변경·문의를 받으면 여기서 기한을 지켜봐요." />
+          <EmptyState compact title="열린 요청이 없어요 — 고객사가 평온해요" hint={projectOpts.length === 0 ? "먼저 프로젝트를 만들면 장애·변경·문의를 받아 기한을 지켜봐요." : "장애·변경·문의를 받으면 여기서 기한을 지켜봐요. 요청은 「요청 받기」 칸에 적어요."} />
         ) : (
           <ul className="divide-y divide-border/60">
             {q.data.requests.map((r) => (
@@ -337,7 +342,7 @@ function CustomersTab() {
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
       <Section title="고객사" description="계약 기간 밖에 받은 요청은 받되 경고해요(날짜는 UTC 기준)." bodyClassName="px-2 pb-2">
         {customers.length === 0 ? (
-          <EmptyState compact title="고객사가 아직 없어요" hint={owner ? "오른쪽에서 고객사를 더하고 SLA 정책을 이어 주세요." : "고객사는 이 PC 의 owner 가 더해요."} />
+          <EmptyState compact title="고객사가 아직 없어요" hint={owner ? "「고객사 더하기」 칸에서 고객사를 더하고 SLA 정책을 이어 주세요." : "고객사는 이 PC 의 owner 가 더해요."} />
         ) : (
           <ul className="divide-y divide-border/60">
             {customers.map((c) => (
