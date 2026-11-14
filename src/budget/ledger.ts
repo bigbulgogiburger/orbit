@@ -113,6 +113,19 @@ export function ensureBudget(app: App): void {
               c.wall_ms, c.usd, COALESCE(f.status, c.status) AS status, COALESCE(f.usage_known, c.usage_known) AS usage_known,
               c.idempotency_key, c.at, COALESCE(f.counts_run, c.counts_run) AS counts_run
          FROM cost_events c LEFT JOIN cost_event_fixes f ON f.event_id = c.id;`,
+    // ORB-235(Codex 묶음 C1 r1 MAJOR): 보정된 옛 배포 줄은 두뇌 실행이 아니므로 걸린 시간(wall_ms)도 0 — 실행 횟수만 빼면
+    // 시간 한도 정책에서 맡기기가 계속 막힌다. 원장 줄은 그대로 두고 보기만 다시 만든다(보정을 지우면 원래 값으로 읽힌다).
+    `DROP VIEW cost_ledger;
+     CREATE VIEW cost_ledger AS
+       SELECT c.id, c.run_id, c.agent_id, c.project_id, c.brain, c.model,
+              CASE WHEN f.usage_known = 1 THEN COALESCE(c.in_tok, 0) ELSE c.in_tok END AS in_tok,
+              CASE WHEN f.usage_known = 1 THEN COALESCE(c.out_tok, 0) ELSE c.out_tok END AS out_tok,
+              CASE WHEN f.usage_known = 1 THEN COALESCE(c.cache_read, 0) ELSE c.cache_read END AS cache_read,
+              CASE WHEN f.usage_known = 1 THEN COALESCE(c.cache_write, 0) ELSE c.cache_write END AS cache_write,
+              CASE WHEN f.reason = '${DEPLOY_FIX}' THEN 0 ELSE c.wall_ms END AS wall_ms,
+              c.usd, COALESCE(f.status, c.status) AS status, COALESCE(f.usage_known, c.usage_known) AS usage_known,
+              c.idempotency_key, c.at, COALESCE(f.counts_run, c.counts_run) AS counts_run
+         FROM cost_events c LEFT JOIN cost_event_fixes f ON f.event_id = c.id;`,
   ]);
   repairOnce(app);
 }
@@ -124,7 +137,7 @@ export function onLedgerRepaired(fn: (app: App) => void): void {
   repairListeners.push(fn);
 }
 const checkListeners: ((app: App) => void)[] = [];
-/** 프로세스마다 DB 하나에 한 번, 옛 줄 보정을 마친 뒤(고칠 줄이 없어도) 부를 일 — 이미 보정된 DB 의 남은 soft 경고를 다시 보려고 등록한다(ORB-230). */
+/** 프로세스마다 DB 하나에 한 번, 옛 줄 보정을 마친 뒤(고칠 줄이 없어도) 부를 일 — 이미 보정된 DB 의 남은 경고·멈춤 사건을 다시 보려고 등록한다(ORB-230·235). */
 export function onLedgerChecked(fn: (app: App) => void): void {
   checkListeners.push(fn);
 }

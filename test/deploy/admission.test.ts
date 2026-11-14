@@ -7,7 +7,10 @@ import { budgetAdmission, createBudget } from "../../src/budget/budget.ts";
 import { costOfRun, repairLedger, unsettledRuns, usageSum } from "../../src/budget/ledger.ts";
 import { setEstop } from "../../src/heartbeat/index.ts";
 import { createProject } from "../../src/org/projects.ts";
-import { cleanup, memApp } from "../web/helpers.ts";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { cleanup, diskApp, memApp } from "../web/helpers.ts";
 import { all } from "../../src/core/db.ts";
 import { startRun, endRun } from "../../src/org/runs.ts";
 after(cleanup);
@@ -58,6 +61,23 @@ test("a deploy run is not a brain run: no ledger row, not unsettled, does not us
   assert.deepEqual(budgetAdmission(app, { kind: "delegate", projectId: p.id, agentId: null, trigger: "human" }), { ok: true });
 });
 
+test("old deploy ledger rows also stop counting wall time once repaired — a wall-time budget no longer blocks brain runs (Codex C1 r1)", () => {
+  const app = memApp(); const p = createProject(app, { name: "old-wall" }, "test");
+  createBudget(app, { scope: "global", metric: "wall_ms", window: "day", limit: 1000 }, "test");
+  const r = startRun(app, { kind: "manual", projectId: p.id, refs: { deploy: true } });
+  endRun(app, r.id, { status: "succeeded", outcome: "deploy-succeeded", usage: zero, costUsd: 0, costStatus: "reported" });
+  app.db.prepare(`INSERT INTO cost_events (run_id, agent_id, project_id, brain, model, in_tok, out_tok, cache_read, cache_write, wall_ms, usd, status, usage_known, counts_run, idempotency_key, at)
+    VALUES (?, NULL, ?, NULL, NULL, 0, 0, 0, 0, 2000, 0, 'reported', 1, 1, ?, ?)`).run(r.id, p.id, "run:" + r.id, app.now().toISOString());
+  const scope = { scope: "global" as const, scopeId: null };
+  const day = { start: app.now().toISOString().slice(0, 10) + "T00:00:00.000Z", end: "9999-12-31T00:00:00.000Z" };
+  assert.equal(usageSum(app, scope, day.start, day.end).wallMs, 2000, "준비: 옛 줄의 걸린 시간이 세어져야 한다");
+  assert.equal(repairLedger(app), 1);
+  assert.equal(usageSum(app, scope, day.start, day.end).wallMs, 0, "보정한 옛 배포 줄이 아직 걸린 시간을 쓴다");
+  assert.deepEqual(budgetAdmission(app, { kind: "delegate", projectId: p.id, agentId: null, trigger: "human" }), { ok: true });
+  // 원장 줄은 그대로 — 보정을 지우면 원래 값으로 읽힌다
+  assert.equal(all<{ wall_ms: number }>(app.db, "SELECT wall_ms FROM cost_events WHERE run_id = ?", r.id)[0]?.wall_ms, 2000);
+});
+
 test("old deploy ledger rows from before ORB-235 are repaired by an appended fix: no longer a brain run, audited, idempotent", () => {
   const app = memApp(); const p = createProject(app, { name: "old" }, "test");
   createBudget(app, { scope: "global", metric: "runs", window: "day", limit: 1 }, "test");
@@ -75,4 +95,24 @@ test("old deploy ledger rows from before ORB-235 are repaired by an appended fix
   assert.equal(repairLedger(app), 0, "다시 부르면 또 고쳤다");
   assert.ok(all<{ detail: string }>(app.db, "SELECT detail FROM audit WHERE action = 'budget.ledger.fix'").some((a) => a.detail.includes("ORB-235 배포 run")));
   assert.deepEqual(budgetAdmission(app, { kind: "delegate", projectId: p.id, agentId: null, trigger: "human" }), { ok: true });
+});
+
+test("a hard incident opened by an already-repaired old deploy row (old view still counted its wall time) is released on the next open (Codex C1 r2)", () => {
+  const home = mkdtempSync(join(tmpdir(), "c1-hard-"));
+  const a = diskApp(home);
+  const p = createProject(a, { name: "old-hard" }, "test");
+  const b = createBudget(a, { scope: "global", metric: "wall_ms", window: "day", limit: 1000 }, "test");
+  const r = startRun(a, { kind: "manual", projectId: p.id, refs: { deploy: true } });
+  endRun(a, r.id, { status: "succeeded", outcome: "deploy-succeeded", usage: zero, costUsd: 0, costStatus: "reported" });
+  const now = a.now().toISOString();
+  a.db.prepare(`INSERT INTO cost_events (run_id, agent_id, project_id, brain, model, in_tok, out_tok, cache_read, cache_write, wall_ms, usd, status, usage_known, counts_run, idempotency_key, at)
+    VALUES (?, NULL, ?, NULL, NULL, 0, 0, 0, 0, 2000, 0, 'reported', 1, 1, ?, ?)`).run(r.id, p.id, "run:" + r.id, now);
+  // 이전 판이 이미 보정 줄을 붙였고(그때 보기는 걸린 시간을 그대로 셌다) 그 사용량으로 hard 사건이 열려 있던 DB 를 흉내 낸다.
+  const ev = all<{ id: number }>(a.db, "SELECT id FROM cost_events WHERE run_id = ?", r.id)[0]!;
+  a.db.prepare("INSERT INTO cost_event_fixes (event_id, status, counts_run, usage_known, reason, at) VALUES (?, 'none', 0, 1, ?, ?)").run(ev.id, "ORB-235 배포 run — 두뇌 실행이 아님, 쓴 것 없음(none)·실행 횟수 아님", now);
+  a.db.prepare("INSERT INTO budget_incidents (id, budget_id, window_key, level, opened_at) VALUES (?, ?, ?, 'hard', ?)").run("inc-old-hard", b.id, now.slice(0, 10), now);
+  assert.equal(all(a.db, "SELECT 1 FROM budget_incidents WHERE resolved_at IS NULL AND level = 'hard'").length, 1, "준비: 열린 hard 사건");
+  const again = diskApp(home); // 다시 열기 — 새로 고칠 줄은 없지만 사건을 다시 본다
+  assert.deepEqual(budgetAdmission(again, { kind: "delegate", projectId: p.id, agentId: null, trigger: "human" }), { ok: true }, "보정된 옛 배포 줄로 열린 멈춤이 남아 맡기기를 막는다");
+  assert.deepEqual(all<{ resolution: string }>(again.db, "SELECT resolution FROM budget_incidents WHERE level = 'hard'").map((x) => x.resolution), ["ledger-fix"]);
 });

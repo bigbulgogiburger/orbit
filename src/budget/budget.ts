@@ -510,7 +510,7 @@ export function resolveAfterRepair(app: App, now: Date): number {
       kind: "budget",
       severity: "info",
       title: `${scopeName(app, b)}: 원장을 바로잡아 예산 멈춤이 풀렸어요`,
-      body: `두뇌를 쓰지 않은 관측 읽기가 실행 횟수로 잘못 세어져 있었어요. 바로잡은 사용량은 ${fmtMetric(b.metric, u.used)} / 한도 ${fmtMetric(b.metric, b.limit)} 이에요.`,
+      body: `두뇌를 쓰지 않은 run(관측 읽기·배포)이 예산 사용량으로 잘못 세어져 있었어요. 바로잡은 사용량은 ${fmtMetric(b.metric, u.used)} / 한도 ${fmtMetric(b.metric, b.limit)} 이에요.`,
       ref: "#/budget",
       dedupeKey: `budget:${b.id}:${inc.windowKey}:ledger-fix:${inc.id}`,
     });
@@ -539,7 +539,9 @@ export function resolveSoftAfterRepair(app: App, now: Date): number {
   return n;
 }
 onLedgerRepaired((app) => { resolveAfterRepair(app, app.now()); });
-onLedgerChecked((app) => { resolveSoftAfterRepair(app, app.now()); });
+// 이미 보정된 DB 를 처음 열 때도 hard 까지 다시 본다(Codex 묶음 C1 r2) — 보기가 바뀌어(옛 배포 줄의 걸린 시간 0) 새 보정 줄 없이 사용량이 줄 수 있다.
+// 창 안의 사용량은 보정으로만 줄어든다(원장은 덧붙이기만) — 지금 사용량이 한도 아래인데 열린 hard 는 잘못 센 사용량으로 열린 것이다.
+onLedgerChecked((app) => { resolveAfterRepair(app, app.now()); });
 
 /** 창이 지난 열린 사건을 푼다(정책이 지워졌으면 그 사건도). hard 가 풀리면 알린다. */
 export function rollWindows(app: App, now: Date): number {
