@@ -596,7 +596,8 @@ export function ObservePage() {
             hint={isOwner
               ? "SSH 서버·CloudWatch·클라우드 CLI 의 로그를 이으면, 같은 에러를 한 일감으로 묶어 관측 에이전트에게 맡겨요."
               : "관측 원천은 이 PC 의 전체 owner 가 더해요."}
-            action={isOwner ? <AddSource done={q.reload} vault={vault.data} guides={q.data.cliGuides} onNotice={setAddNotice} /> : undefined}
+            action={isOwner ? <AddSource done={q.reload}
+              vault={vault.data} guides={q.data.cliGuides} onNotice={setAddNotice} /> : undefined}
           />
         </div>
       )}
