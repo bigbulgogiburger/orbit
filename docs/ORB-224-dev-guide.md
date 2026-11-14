@@ -32,3 +32,15 @@
 
 ## 리스크
 - 실제 증거 수집 실행(#52 오케스트레이터)에서 메모리가 정말 모자라도 60초 뒤 진행한다 — 이유 줄이 남고, 사람이 멈추려면 `PAUSE.txt` 를 쓰면 된다.
+
+## 덧붙임 — ORB-225(같은 가지에서 함께 고침)
+ORB-224 를 고친 뒤 전량 게이트가 s5 의 `test/brains/readonly-probe.test.ts` "claude 두뇌로 끝까지 …증명됨" 에서 5회 중 4회 떨어졌다(단독·폴더 짝 실행은 통과). 이것도 맥 전량 게이트를 막으므로 같은 가지에서 고친다.
+
+- 원인(진단 줄을 임시로 넣어 실측): 증명 때와 확인 때 지문의 실행 파일 칸이 달랐다 — 버전 캐시 정체(`versionKey`)에 든 **node 실행 파일의 ctime** 이 그 사이에 바뀜. 범인은 같은 s5 의 `test/doctor/doctor.test.ts` 가 가짜 `aws` 를 만들려고 `linkSync(process.execPath, …)` 로 node 에 하드 링크를 걸고 지우는 것 — 링크 수가 바뀌면 원본 ctime 이 갱신된다.
+- 고침: 그 시험은 `aws` 를 실행하지 않고 PATH 에 있기만 하면 되므로, 맥·리눅스에선 작은 실행 스크립트를 쓴다(윈도우는 그대로). 제품 코드(지문에 ctime 을 넣는 것)는 그대로 — 실제로 실행 파일 메타데이터가 바뀌면 증명을 다시 하게 하는 fail-closed 가 맞다.
+- 확인: 고치기 전 doctor 시험 한 번에 node ctime 이 바뀜 → 고친 뒤 안 바뀜. `npm run test:s5` → pass 1272 · fail 0.
+- 남은 것(범위 밖, 보고만): `test/observe/cli-guide.test.ts`·`test/observe/fake-cloud-cli.mjs` 도 node 에 하드 링크를 건다 — 같은 샤드(s2)에 지문 확인 시험이 없어 지금은 영향 없음.
+
+| id | 확인할 것 | 기대 |
+|---|---|---|
+| D8 | doctor 시험이 node 실행 파일의 ctime 을 바꾸지 않는다 | `NODE_CTIME_KEPT` |
