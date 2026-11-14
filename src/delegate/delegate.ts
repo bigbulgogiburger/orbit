@@ -69,10 +69,10 @@ export function repoFor(app: App, projectId: string, root?: string | null): Repo
   return { root: r.rootCommit, path: r.path, name: r.name, branch: p.watchBranches[0] ?? "main" };
 }
 
-/** 프로젝트 기본 브랜치(감시 브랜치 첫째)의 지금 커밋. 못 찾으면 보류. */
+/** 프로젝트 기본 브랜치(감시 브랜치 첫째)의 지금 커밋. 못 찾으면 보류 — 화면은 "지켜볼 가지를 바꿔" 로 프로젝트 화면 길을 붙인다(ui/src/lib/clarify.ts). */
 export function baseOf(repo: RepoChoice): string {
   const c = resolveCommit(repo.path, `refs/heads/${repo.branch}`);
-  if (c === null) throw new OrbitError("HOLD", `기본 브랜치(${repo.branch})의 커밋을 찾지 못했다`);
+  if (c === null) throw new OrbitError("HOLD", `기본 브랜치(${repo.branch})에서 커밋을 찾지 못했어요 — 저장소에 그 가지가 없다면 프로젝트 화면에서 지켜볼 가지를 바꿔 주세요`);
   return c;
 }
 

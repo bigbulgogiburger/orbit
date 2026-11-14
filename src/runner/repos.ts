@@ -1,9 +1,9 @@
 // 승인한 repo 목록. 정책의 명령은 내 PC 에서 실행되는 코드라서, 승인한 저장소에서만 돌린다.
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import type { RepoIdentity } from "../contract/types.ts";
 import { atomicWrite } from "./fsx.ts";
-import { remoteUrl, resolveCommit, rootCommit, toplevel } from "./git.ts";
+import { remoteUrl, resolveCommit, rootCommit, tryGit } from "./git.ts";
 
 export type ApprovedRepo = { rootCommit: string; localName: string; path: string; hostUrl: string | null; approvedAt: string };
 export type OrbitConfig = { schemaVersion: 0; repos: ApprovedRepo[] };
@@ -65,10 +65,28 @@ export function readConfig(home: string): OrbitConfig {
   return parseConfig(readFileSync(file, "utf8"));
 }
 
+/**
+ * 붙이기(웹·CLI) 전에 경로부터 본다(#246) — git 오류 원문이나 엉뚱한 이유("git 을 못 찾았다") 대신 무엇이 틀렸는지 쉬운 말로.
+ * git 원문은 문구에 넣지 않는다. git 을 띄우지 못했을 때만 그 이유(git 없음)를 그대로 준다.
+ */
+function repoTop(dir: string): string {
+  let isDir: boolean;
+  try {
+    isDir = statSync(dir).isDirectory();
+  } catch {
+    throw new ConfigError(`그 경로에 폴더가 없어요: ${dir}`);
+  }
+  if (!isDir) throw new ConfigError(`폴더가 아니라 파일이에요: ${dir}`);
+  const r = tryGit(dir, ["rev-parse", "--show-toplevel"]);
+  if (r.status === null) throw new ConfigError(r.stderr);
+  if (r.status !== 0) throw new ConfigError("git 저장소가 아니에요 — 폴더에서 `git init` 하거나 저장소 폴더를 골라 주세요");
+  return resolve(r.stdout.trim());
+}
+
 export function approveRepo(opts: { home: string; repoDir: string; name?: string; now: Date }): ApprovedRepo {
-  const top = toplevel(opts.repoDir);
+  const top = repoTop(opts.repoDir);
   const head = resolveCommit(top, "HEAD");
-  if (head === null) throw new ConfigError("커밋이 하나도 없는 저장소는 승인할 수 없다");
+  if (head === null) throw new ConfigError("커밋이 하나도 없어요 — 첫 커밋 뒤 붙여 주세요");
   const entry: ApprovedRepo = {
     rootCommit: rootCommit(top, head),
     localName: opts.name !== undefined && opts.name !== "" ? opts.name : basename(top),

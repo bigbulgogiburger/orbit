@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test, { after } from "node:test";
 import { EXIT, main } from "../../src/cli/main.ts";
+import { git } from "../../src/runner/git.ts";
 import { VERSION } from "../../src/version.ts";
 import { cleanupAll, commit, initRepo, policyText, projectFiles, tapScript, tmp } from "./helpers.ts";
 
@@ -122,6 +123,43 @@ test("repo add → repo list: 승인한 저장소가 보인다(JSON 포함)", as
   assert.equal(list.code, EXIT.ok);
   assert.equal((JSON.parse(list.out) as { repos: unknown[] }).repos.length, 1);
   assert.match((await orbit(["repo", "list"], dir, home)).out, /demo/);
+});
+
+test("ORB-246 repo add 경로가 틀리면 해요체 이유 — 없는 경로·파일·git 아님·커밋 없음, git 원문 없음", async () => {
+  const home = tmp("orbit-home-");
+  const plain = tmp();
+  writeFileSync(join(plain, "a.txt"), "a");
+  const empty = tmp();
+  git(empty, ["init", "-q", "-b", "main"]);
+  const cases: [string, RegExp][] = [
+    [join(plain, "nonexistent", "uat43"), /그 경로에 폴더가 없어요/],
+    [join(plain, "a.txt"), /폴더가 아니라 파일이에요/],
+    [plain, /git 저장소가 아니에요 — 폴더에서 `git init` 하거나/],
+    [empty, /커밋이 하나도 없어요 — 첫 커밋 뒤 붙여 주세요/],
+  ];
+  for (const [dir, want] of cases) {
+    const r = await orbit(["repo", "add", dir], tmp(), home);
+    assert.equal(r.code, EXIT.refused, dir);
+    assert.match(r.err, want);
+    assert.doesNotMatch(r.err, /fatal|rev-parse|git 실행 파일/);
+  }
+});
+
+test("ORB-246 git 이 정말 없을 때만(PATH 비움) 'git 실행 파일을 찾지 못했어요'", async () => {
+  const { dir, home } = project();
+  const keep = { PATH: process.env.PATH, Path: process.env.Path };
+  process.env.PATH = "";
+  process.env.Path = "";
+  try {
+    const r = await orbit(["repo", "add", dir], tmp(), home);
+    assert.equal(r.code, EXIT.refused);
+    assert.match(r.err, /git 실행 파일을 찾지 못했어요/);
+    const missing = await orbit(["repo", "add", join(dir, "nope")], tmp(), home);
+    assert.match(missing.err, /그 경로에 폴더가 없어요/, "없는 경로를 git 없음으로 봤다");
+  } finally {
+    process.env.PATH = keep.PATH;
+    if (keep.Path !== undefined) process.env.Path = keep.Path;
+  }
 });
 
 test("reject: 승인하지 않은 저장소의 check run 은 2 로 거절한다", async () => {

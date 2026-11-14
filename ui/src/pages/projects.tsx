@@ -1,6 +1,7 @@
 // 프로젝트 — 목록(카드)과 상세(담당 에이전트가 "누가 지켜보나"를 머리에).
 import { ArrowRight, Bot, FolderGit2, FolderPlus, GitBranch, ListTodo, Plus, ShieldCheck, ShieldOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { ActionButton, AgentChip, AgentEmpty, EmptyState, ErrorState, IdChip, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { Mascot } from "@/components/mascot";
 import { RunRows } from "@/pages/runs";
@@ -11,8 +12,9 @@ import { usePermit } from "@/hooks/use-permit";
 import { go } from "@/hooks/use-route";
 import { api, del, enc, post } from "@/lib/api";
 import { MEMBER_ROLE, MODE, PRIORITY, ROLE, WORK } from "@/lib/labels";
+import { parseWatchBranches } from "@/lib/setup";
 import { bumpChange, openCreate } from "@/lib/store";
-import type { Approval, Person, ProjectDetail, ProjectMember } from "@/lib/types";
+import type { Approval, Person, Project, ProjectDetail, ProjectMember } from "@/lib/types";
 
 export function ProjectsPage() {
   const dir = useDir();
@@ -220,6 +222,41 @@ function MembersSection({ projectId, members, canManage, reload }: { projectId: 
   );
 }
 
+/**
+ * 지켜볼 가지 — 맡기기·되묻기는 첫째 가지의 지금 커밋에서 시작하고, 담당 에이전트는 이 가지들의 새 커밋을 본다(#243).
+ * 바꾸기는 전체 owner·프로젝트 owner 만(서버 PATCH 도 403). 그 밖의 사람에게는 칸을 끄고 이유를 보인다.
+ */
+function WatchBranches({ p, canManage, reload }: { p: Project; canManage: boolean; reload: () => void }) {
+  const [text, setText] = useState(p.watchBranches.join(", "));
+  const next = parseWatchBranches(text);
+  const same = next.join(",") === p.watchBranches.join(",");
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border/60 px-3 pt-3">
+      <label htmlFor="watch-branches" className="text-sm font-semibold">
+        지켜볼 가지
+      </label>
+      <Input id="watch-branches" value={text} disabled={!canManage} onChange={(e) => setText(e.target.value)} placeholder="main" className="h-8 min-w-0 flex-1 rounded-xl font-mono text-sm" />
+      <ActionButton
+        size="sm"
+        variant="outline"
+        className="rounded-full"
+        disabled={!canManage || same || next.length === 0}
+        onAct={() => api("PATCH", `/api/projects/${enc(p.id)}`, { watchBranches: next })}
+        ok="지켜볼 가지를 바꿨어요"
+        after={() => {
+          reload();
+          bumpChange();
+        }}
+      >
+        바꾸기
+      </ActionButton>
+      <p className="w-full text-xs text-pretty text-muted-foreground">
+        {canManage ? "맡기기는 첫째 가지의 지금 커밋에서 시작해요. 여럿이면 쉼표로 나눠요(예: main, develop)." : "지켜볼 가지는 전체 owner 와 이 프로젝트의 owner 만 바꿀 수 있어요."}
+      </p>
+    </div>
+  );
+}
+
 export function ProjectPage({ id }: { id: string }) {
   const dir = useDir();
   const permit = usePermit();
@@ -365,6 +402,7 @@ export function ProjectPage({ id }: { id: string }) {
               ))}
             </ul>
           )}
+          <WatchBranches key={p.watchBranches.join(",")} p={p} canManage={d.canManageMembers === true} reload={q.reload} />
         </Section>
         <Section
           title="에이전트"

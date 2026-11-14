@@ -12,6 +12,7 @@ import { WorkDraftCard } from "@/components/work-draft-card";
 import { useApi } from "@/hooks/use-api";
 import { enc, post } from "@/lib/api";
 import { CREATE_WORK_INSTEAD, type ClarifySession, type CommitResult, ENTER_HINT, NEW_CHAT_HINT, VIEWER_CHAT_NOTE, commitText, enterAction, noChatBrain, openWorkSession, readNotice, readSession, turnNotice, turnsFull, type TurnResult, workDraftOf } from "@/lib/clarify";
+import { WATCH_HOLD_LINK, watchHoldHref } from "@/lib/setup";
 import { chatReturnStore, clearChatReturn, useStore, bumpChange, openCreate, toast } from "@/lib/store";
 
 type TurnReply = { session: unknown; result: TurnResult };
@@ -52,6 +53,7 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
   const [text, setText] = useState("");
   const [noBrain, setNoBrain] = useState<string | null>(null);
   const [result, setResult] = useState<CommitResult | null>(null);
+  const [holdHref, setHoldHref] = useState<string | null>(null);
   const sessions = (list.data?.sessions ?? []).map(readSession).filter((x): x is ClarifySession => x !== null);
   const can = list.data?.canChat === true;
   const back = useStore(chatReturnStore);
@@ -85,6 +87,7 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
       take(await post<TurnReply>("/api/clarify", { purpose: "work", agentId, text }));
       setText("");
       setResult(null);
+      setHoldHref(null);
     } catch (e) {
       const m = e instanceof Error ? e.message : String(e);
       if (noChatBrain(m)) setNoBrain(m);
@@ -119,6 +122,7 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
               onCommit={async (body) => {
                 const r = await post<CommitResult>(`/api/clarify/${enc(current.id)}/commit`, body);
                 setResult(r);
+                setHoldHref(watchHoldHref(r.delegate.hold, current.projectId));
                 const t = commitText(r);
                 toast(t.text, t.tone);
                 refresh();
@@ -168,6 +172,13 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
         </Notice>
       )}
       {/* 맡긴 뒤 결과 — 방금 맡긴 것, 아니면(새로 고침 뒤) 가장 최근에 맡긴 대화의 일감. 기존 위임 기록을 읽기만 한다. */}
+      {holdHref && (
+        <Notice tone="warn">
+          <a href={holdHref} className="font-medium underline">
+            {WATCH_HOLD_LINK}
+          </a>
+        </Notice>
+      )}
       {resultId !== null && <WorkResult key={resultId} workItemId={resultId} />}
       {past.length > 0 && (
         <details className="rounded-2xl bg-muted/40 px-3 py-2">
