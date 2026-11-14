@@ -392,8 +392,9 @@ registerApprovalKind("time-confirm", {
     if (snapshotHash(entries) !== (a.payload as ConfirmPayload).hash) return "카드의 공수 스냅샷이 깨졌다";
     for (const e of entries) {
       const row = one<Record<string, unknown>>(app.db, "SELECT * FROM time_entries WHERE id = ?", String(e.id));
-      if (row === undefined) return `카드를 낸 뒤 기록이 지워졌다: ${String(e.id)}`;
-      if (row.status !== "claimed") return `이미 확정된 기록이다: ${String(e.id)}`;
+      // 내부 id 는 이유 글에 붙이지 않는다 — 사람에게 뜻이 없고 화면에 그대로 보였다(ORB-255 Z-24)
+      if (row === undefined) return "카드를 낸 뒤 공수 기록이 지워졌다";
+      if (row.status !== "claimed") return "카드의 공수 기록 중 이미 확정된 것이 있다";
       const now = snapOf({
         id: String(row.id),
         projectId: String(row.project_id),
@@ -404,7 +405,7 @@ registerApprovalKind("time-confirm", {
         note: String(row.note),
         corrects: sv(row.corrects),
       });
-      if (JSON.stringify(now) !== JSON.stringify(e)) return `카드를 낸 뒤 기록이 바뀌었다: ${String(e.id)}`;
+      if (JSON.stringify(now) !== JSON.stringify(e)) return "카드를 낸 뒤 공수 기록이 바뀌었다";
     }
     return null;
   },

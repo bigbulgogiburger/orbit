@@ -104,7 +104,8 @@ export const DEPLOY_STATE: Record<string, StateMeta> = {
   reserved: { sym: "○", text: "요청 준비", tone: "info" },
   queued: { sym: "◷", text: "대기", tone: "info" },
   running: { sym: "●", text: "실행 중", tone: "info" },
-  succeeded: { sym: "✓", text: "Jenkins 빌드 성공 · 앱 검증 대기", tone: "ok" },
+  // 앱 검증은 아직 — 성공 색(초록)이 아니라 대기 색(ORB-255 Z-24)
+  succeeded: { sym: "◷", text: "Jenkins 빌드 성공 · 앱 검증 대기", tone: "info" },
   failed: { sym: "✕", text: "실패", tone: "bad" },
   aborted: { sym: "✕", text: "중단", tone: "bad" },
   unknown: { sym: "?", text: "모름 · 재전송하지 않음", tone: "warn" },

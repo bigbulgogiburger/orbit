@@ -5,6 +5,7 @@ import { ActionButton, Actor, EmptyState, ErrorState, IdChip, KV, Notice, PageHe
 import { Markdown } from "@/components/markdown";
 import { ApplyRow, CardRecommend, answerOptions } from "@/components/card-answers";
 import { APPLIED_BODY_NOTE, effectText, kindLabel } from "@/lib/card-text";
+import { hideCodes } from "@/lib/run-text";
 import { Mascot } from "@/components/mascot";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -262,7 +263,7 @@ export function ApprovalPage({ id }: { id: string }) {
             )}
             {a.status === "expired" && (
               <Notice tone="warn" icon={<span aria-hidden="true">↻</span>}>
-                <b>만료</b> — {a.expiredReason ?? ""}
+                <b>만료</b> — {hideCodes(a.expiredReason ?? "")}
               </Notice>
             )}
           </div>

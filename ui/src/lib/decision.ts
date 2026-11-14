@@ -91,6 +91,9 @@ const STALE_TEXT: Record<string, string> = {
   STALE_UNKNOWN: "지금도 최신인지 확인할 수 없어요",
 };
 
+/** 표에 있는 낡은 이유만 쉬운 말로, 없으면 null(경보 카드 — 코드를 본문에 두지 않는다, ORB-255). */
+export const staleTextKnown = (code: string | null | undefined): string | null => (code ? (STALE_TEXT[code] ?? null) : null);
+
 /** 낡은 이유 코드 → 쉬운 말. 모르는 코드는 코드를 괄호로 붙인다. */
 export function staleText(code: string | null | undefined): string {
   if (code === null || code === undefined || code === "") return "지금도 최신인지 확인할 수 없어요";

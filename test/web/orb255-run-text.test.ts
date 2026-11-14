@@ -198,3 +198,76 @@ test("ORB-255 목록 화면 머리는 같은 모양 — 하트비트·예산·SI
   }
   assert.match(ui("pages/approvals.tsx"), /icon=\{/);
 });
+
+// ── Z-24(UAT43 design 레인) — 홈 피드·경보 카드·알림·승인 카드 만료 이유의 코드·내부 id, 배포 '빌드 성공 · 앱 검증 대기' 색 ──
+
+test("ORB-255 Z-24 서버 경보: run 경보에 화면용 run 사본(종류·결과)을 붙이고, 낡음 경보는 코드를 why 대신 code 로", async () => {
+  const { attention } = await import("../../src/web/attention.ts");
+  const { addPerson, createProject } = await import("../../src/org/projects.ts");
+  const { endRun, startRun } = await import("../../src/org/runs.ts");
+  const { memApp } = await import("./helpers.ts");
+  const app = memApp();
+  const owner = addPerson(app, { name: "owner" }, "t");
+  const p = createProject(app, { name: "p" }, "t");
+  const r = startRun(app, { kind: "manual", projectId: p.id, refs: { observe: true, operation: "read" } });
+  endRun(app, r.id, { status: "failed", outcome: "unreadable", error: "SSH 연결이 끊겼어요" });
+  const item = (await attention(app, owner)).items.find((i) => i.run !== undefined)!;
+  assert.ok(item, "run 경보가 없다");
+  assert.deepEqual({ kind: item.run!.kind, outcome: item.run!.outcome, op: item.run!.refs.operation }, { kind: "manual", outcome: "unreadable", op: "read" });
+  const src = readFileSync(new URL("../../src/web/attention.ts", import.meta.url), "utf8");
+  assert.match(src, /why: "변경이 바뀌어 옛 카드가 만료됐다 — 새 카드가 필요하다", \.\.\.codeOf\(latest\.staleReason \?\? latest\.expiredReason\)/);
+  assert.equal(/옛 카드가 만료됐다\(\$\{/.test(src), false, "코드를 why 글에 넣는다");
+  // 맡기기 보류 알림 본문에 코드 앞머리를 넣지 않는다 · 공수 카드 만료 이유에 내부 id 를 붙이지 않는다
+  assert.match(readFileSync(new URL("../../src/delegate/delegate.ts", import.meta.url), "utf8"), /`맡기기 보류: \$\{w0\.title\}`, `입장 검사에서 막혔다 — \$\{started\.hold\.replace\(\/\^\[A-Z\]\[A-Z_\]\{2,\}: \/, ""\)\}`/);
+  assert.doesNotMatch(readFileSync(new URL("../../src/sism/time.ts", import.meta.url), "utf8"), /return `[^`]*: \$\{String\(e\.id\)\}`/);
+});
+
+test("ORB-255 Z-24 hideCodes: 예전 행에 남은 '(STALE_UNKNOWN)'·'BUDGET_HARD: '·': time-…' 를 걷어 내고, 사람 글은 그대로", () => {
+  const { hideCodes } = runText;
+  assert.equal(hideCodes("변경이 바뀌어 옛 카드가 만료됐다(STALE_UNKNOWN) — 새 카드가 필요하다"), "변경이 바뀌어 옛 카드가 만료됐다 — 새 카드가 필요하다");
+  assert.equal(hideCodes("입장 검사에서 막혔다 — BUDGET_HARD: 한도에 닿았다"), "입장 검사에서 막혔다 — 한도에 닿았다");
+  assert.equal(hideCodes("카드를 낸 뒤 기록이 지워졌다: time-mwgwbyx4-1a2b3c4d"), "카드를 낸 뒤 기록이 지워졌다");
+  assert.equal(hideCodes("ESTOP 중이라 멈췄어요"), "ESTOP 중이라 멈췄어요", "문장 속 낱말은 건드리지 않는다");
+  assert.equal(hideCodes("새 변경 2개를 봤다"), "새 변경 2개를 봤다");
+  assert.equal(hideCodes("(STALE_UNKNOWN)"), "(STALE_UNKNOWN)", "다 지우면 원문 그대로");
+  // 보통 약어는 남긴다 — SLA 알림의 시간대(src/sism/sla.ts "기한: … (UTC)")를 지우면 9시간 어긋난 기한이 된다(Codex Z-24 r2)
+  assert.equal(hideCodes("응답 기한: 2026-11-15 12:00 (UTC)"), "응답 기한: 2026-11-15 12:00 (UTC)");
+  assert.equal(hideCodes("SSH: 연결 거부 (HTTP)"), "SSH: 연결 거부 (HTTP)");
+  assert.equal(hideCodes("ESTOP: 모두 멈춤 중이다"), "모두 멈춤 중이다");
+  assert.equal(runLine({ kind: "delegate", status: "held", outcome: "admission:BUDGET_HARD", summary: "", error: null }).text, "예산 한도에 닿아 시작하지 않았어요. 예산 화면에서 사용량을 보고 한도를 올리는 카드로 다시 열어 주세요.");
+  assert.equal(runLine({ kind: "review", status: "failed", outcome: "rejected", summary: "", error: null }).text, "두뇌 답을 받아들이지 않았어요");
+  // 서버가 "CODE: 이유" 꼴로 남긴 오류(src/delegate/delegate.ts) — 본문은 이유만, 코드는 보조 표지로(Codex Z-24 r1)
+  const est = runLine({ kind: "delegate", status: "held", outcome: "check-refused", summary: "", error: "ESTOP: 모두 멈춤 중이다" });
+  assert.equal(est.reason, "모두 멈춤 중이다");
+  assert.equal(est.reasonCode, "ESTOP");
+});
+
+test("ORB-255 Z-24 홈 피드(실제로 그림): run 경보 제목은 종류 이름·본문은 문장 · 낡음 경보는 쉬운 말 · 알림 본문 코드 걷기 · 만료 이유 걷기", async () => {
+  const decision = await import("../../ui/src/lib/decision.ts");
+  const h = ui("pages/home.tsx");
+  // attentionTitle·attentionBody 만 떼어 실제로 부른다
+  const start = h.indexOf("/** 경보 카드 제목");
+  const end = h.indexOf("function buildFeed(");
+  const code = transformSync(`${h.slice(start, end)}\nmodule.exports = { attentionTitle, attentionBody };`, { loader: "tsx", format: "cjs" }).code;
+  const mod = { exports: {} as { attentionTitle: (i: unknown) => string; attentionBody: (i: unknown) => string } };
+  runInNewContext(code, { module: mod, runKindLabel: runText.runKindLabel, runLine: runText.runLine, hideCodes: runText.hideCodes, staleTextKnown: decision.staleTextKnown });
+  const base = { kind: "alert", mark: "!", projectId: null, href: "#/runs", at: null };
+  const runItem = { ...base, title: "run manual · c1", why: "실패: unreadable", run: { kind: "manual", status: "failed", outcome: "unreadable", summary: "", error: "SSH 연결이 끊겼어요", brain: "c1", refs: { observe: true, operation: "read" } } };
+  assert.equal(mod.exports.attentionTitle(runItem), "관측 읽기 실행 · c1");
+  assert.equal(mod.exports.attentionBody(runItem), "실패: 서버를 읽지 못했어요 — SSH 연결이 끊겼어요");
+  const rejected = { ...runItem, run: { ...runItem.run, kind: "delegate", outcome: "rejected", error: null, refs: {} } };
+  assert.equal(mod.exports.attentionBody(rejected), "실패: 두뇌 답을 받아들이지 않았어요");
+  assert.equal(mod.exports.attentionTitle(rejected), "맡기기 실행 · c1");
+  const stale = { ...base, kind: "gap", title: "저장소", why: "변경이 바뀌어 옛 카드가 만료됐다 — 새 카드가 필요하다", code: "STALE_UNKNOWN" };
+  assert.equal(mod.exports.attentionBody(stale), "지금도 최신인지 확인할 수 없어요 — 옛 카드가 만료돼 새 카드가 필요해요");
+  assert.equal(mod.exports.attentionBody({ ...stale, code: "WEIRD_CODE" }), "변경이 바뀌어 옛 카드가 만료됐다 — 새 카드가 필요하다");
+  for (const i of [runItem, rejected, stale]) assert.doesNotMatch(mod.exports.attentionBody(i), ENGLISH_CODE);
+  assert.match(h, /body: hideCodes\(n\.body\.split\("\\n"\)\[0\] \|\| n\.kind\)/);
+  assert.match(ui("pages/approvals.tsx"), /<b>만료<\/b> — \{hideCodes\(a\.expiredReason \?\? ""\)\}/);
+});
+
+test("ORB-255 Z-24 배포 '빌드 성공 · 앱 검증 대기'는 아직 대기 — 성공 색(초록)이 아니라 대기 색·대기 기호", () => {
+  assert.equal(DEPLOY_STATE.succeeded!.tone, "info");
+  assert.equal(DEPLOY_STATE.succeeded!.sym, "◷");
+  assert.equal(DEPLOY_STATE.succeeded!.text, "Jenkins 빌드 성공 · 앱 검증 대기");
+});

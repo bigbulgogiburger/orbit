@@ -226,7 +226,8 @@ export async function beginDelegate(app: App, i: DelegateInput): Promise<Started
     return { run, hold: null };
   });
   if (started.hold !== null) {
-    tell(app, w0, started.run.id, "warn", `위임 보류: ${w0.title}`, `입장 검사에서 막혔다 — ${started.hold}`);
+    // 알림 글에는 코드(BUDGET_HARD: …)를 빼고 이유만 — 코드는 run 의 outcome(admission:…)에 남는다(ORB-255 Z-24)
+    tell(app, w0, started.run.id, "warn", `맡기기 보류: ${w0.title}`, `입장 검사에서 막혔다 — ${started.hold.replace(/^[A-Z][A-Z_]{2,}: /, "")}`);
     return { runId: started.run.id, status: "held", hold: started.hold, done: Promise.resolve(outcomeOf(app, started.run.id)) };
   }
   const ctrl = new AbortController();

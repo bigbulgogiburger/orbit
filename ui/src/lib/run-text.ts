@@ -85,6 +85,8 @@ export const isCode = (s: string): boolean => /^[A-Za-z][A-Za-z0-9_.:-]{1,79}$/.
 function codeText(code: string, deploy = false): string | null {
   if (OUTCOME[code] !== undefined) return OUTCOME[code];
   if (!deploy && ADMISSION[code] !== undefined) return ADMISSION[code];
+  // 맡기기 입장 막힘은 outcome 이 "admission:BUDGET_HARD" 꼴(src/delegate/delegate.ts)
+  if (code.startsWith("admission:")) return ADMISSION[code.slice("admission:".length)] ?? "입장 검사에서 막혀 시작하지 않았어요";
   if (code.startsWith("deploy-")) {
     const s = DEPLOY_STATE[code.slice("deploy-".length)];
     if (s) return s.text; // 종류 칸이 이미 '배포'
@@ -110,7 +112,7 @@ export function runLine(r: R): RunLine {
   const rawReason = failedish ? (r.error ?? "").trim() : "";
   let text: string;
   let code: string | null = null;
-  if (summary !== "" && !isCode(summary)) text = summary;
+  if (summary !== "" && !isCode(summary)) text = hideCodes(summary);
   else {
     // 배포 run 은 summary 에 Jenkins 사유 코드, outcome 에 deploy-<상태> 가 있다 — 사유 문장을 먼저, 없으면 상태 문장.
     code = summary !== "" ? summary : outcome !== "" ? outcome : null;
@@ -122,7 +124,11 @@ export function runLine(r: R): RunLine {
     return isCode(e) ? { text: say(e) ?? BY_STATUS[r.status] ?? "결과를 모르는 실행이에요", code: e, reason: null, reasonCode: null } : { text: e, code: null, reason: null, reasonCode: null };
   }
   if (rawReason === "") return { text, code, reason: null, reasonCode: null };
-  if (!isCode(rawReason)) return { text, code, reason: rawReason, reasonCode: null };
+  // 서버가 "ESTOP: 모두 멈춤 중이다"·"CHECK_REFUSED: …" 꼴로 남긴 이유 — 앞머리 코드는 보조 표지로, 본문은 이유만(Codex Z-24 r1)
+  if (!isCode(rawReason)) {
+    const head = new RegExp(`^(${CODE_WORD}): `).exec(rawReason);
+    return { text, code, reason: hideCodes(rawReason), reasonCode: head ? head[1]! : null };
+  }
   return { text, code, reason: say(rawReason) ?? "이유를 코드로만 남겼어요", reasonCode: rawReason };
 }
 
@@ -144,4 +150,26 @@ export function deployReasonLine(d: { status: string; reason: string; lockReleas
   if (!isCode(reason)) return { text: reason, code: null };
   // 상태는 옆 표지(✕ 실패 등)가 이미 말한다 — 끝난 실패만 어디서 더 볼지 한 줄.
   return { text: deployRetryable(d.status) ? "자세한 이유는 Jenkins 빌드 기록에서 확인해 주세요" : "", code: reason };
+}
+
+/** 걷어 낼 코드 낱말 — 밑줄 든 대문자 낱말이거나 ESTOP. */
+const CODE_WORD = "[A-Z][A-Z0-9]*_[A-Z0-9_]+|ESTOP";
+
+/** 내부 id 모양(time-mwgwbyx4-1a2b3c4d · run-… · work-…) — 사람에게 뜻이 없다. */
+const INTERNAL_ID = /\b[a-z]{2,12}-[a-z0-9]{6,12}-[0-9a-f]{6,}\b/g;
+
+/**
+ * 서버가 이미 남긴 글(알림 본문·경보 이유·카드 만료 이유)에서 코드·내부 id 를 걷어 낸다(ORB-255 Z-24) — 예전 행은 서버를 고쳐도 남아 있다.
+ * "(STALE_UNKNOWN)"·"BUDGET_HARD: "·": time-…" 를 빼고, 남는 글이 없으면 원문 그대로(아무것도 안 보이는 것보다 낫다).
+ */
+export function hideCodes(text: string): string {
+  // 코드 = 밑줄이 든 대문자 낱말(STALE_UNKNOWN·BUDGET_HARD) 또는 아는 한 낱말 코드(ESTOP) — (UTC)·SSH: 같은 보통 약어는 남긴다(Codex Z-24 r2)
+  const out = text
+    .replace(new RegExp(`\\s*\\((?:${CODE_WORD})\\)`, "g"), "")
+    .replace(new RegExp(`(^|— |: )(?:${CODE_WORD}): `, "g"), "$1")
+    .replace(new RegExp(`:\\s*${INTERNAL_ID.source}`, "g"), "")
+    .replace(INTERNAL_ID, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  return out === "" ? text : out;
 }
