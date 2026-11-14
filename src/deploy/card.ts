@@ -104,7 +104,7 @@ export async function issueCard(app: App, t: Target, input: Record<string, unkno
     run(app.db, "INSERT INTO deploy_intents VALUES (?,?)", i.deploymentId, JSON.stringify(i));
     const body = [
       "프로젝트: " + getProject(app, i.projectId).name,
-      "대상: " + t.endpoint + " · job " + t.job,
+      "대상: " + t.name + " — " + t.endpoint + " · job " + t.job,
       "운반: " + t.transport.kind,
       "고정 커밋: " + i.commit, "고정 tree: " + i.tree,
       "\n보낼 파라미터 전문(비밀 없음):",

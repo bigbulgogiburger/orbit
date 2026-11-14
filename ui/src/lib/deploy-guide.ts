@@ -55,6 +55,13 @@ export const PIPELINE_FIRST_RUN = "Pipeline 은 Jenkinsfile 의 parameters 가 �
 export const ARTIFACT_HINT = "앱이 정말 그 커밋으로 도는지 보는 칸이에요. 빌드가 끝나면 이 경로의 artifact 를 읽어 {\"commit\":\"<40자>\"} 가 배포한 커밋과 같은지 봐요. 비우면 'Jenkins 빌드 성공 · 앱 검증 미설정' — 빌드는 그 커밋으로 됐지만 앱이 그 커밋으로 도는지는 모른다는 뜻이에요. 예: orbit-deploy.json";
 
 /** 완전 삭제(ORB-222 덧붙임) — 한 번도 쓰이지 않은 대상만. 쓰인 대상은 이력 보존을 위해 끄기만. */
+/** 카드 받기 폼의 대상(ORB-233): 사람이 고른 것(selected — 아직 안 건드렸으면 null) → 기본 → 쓸 수 있는 대상이 하나뿐이면 그것 → 그 밖엔 없음. 첫 번째를 말없이 고르지 않는다. */
+export function pickTarget<T extends { id: string }>(usable: readonly T[], selected: string | null, defaultId: string | null): T | undefined {
+  if (selected !== null) return usable.find((t) => t.id === selected);
+  return usable.find((t) => t.id === defaultId) ?? (usable.length === 1 ? usable[0] : undefined);
+}
+/** 켜진 대상이 여럿인데 기본이 없을 때 카드 받기 폼 안내(ORB-233). */
+export const DEFAULT_PICK_HINT = "켜진 배포 대상이 여럿이에요 — 위에서 고르거나, 배포 대상 설정에서 '기본으로'를 정해 두면 미리 골라져요.";
 export const TARGET_DELETE_CONFIRM = "이 대상을 완전히 지워요. 금고에 넣은 Jenkins 사용자 이름·토큰도 함께 지워져요. 아직 배포 카드나 배포 기록이 없는 대상만 지울 수 있고, 되돌릴 수 없어요.";
 export const TARGET_DELETING_NOTE = "지우는 중이에요 — 금고 정리가 끝나지 않았어요. 금고 상태를 확인하고 다시 눌러 마무리해 주세요.";
 export const TARGET_KEEP_NOTE = "배포 카드·기록이 있어 지우지 않고 보관해요(이력 보존).";

@@ -5,7 +5,7 @@ import { audit } from "../../core/audit.ts";
 import { OrbitError, intIn, text } from "../../core/errors.ts";
 import { getPerson } from "../../org/projects.ts";
 import { canApprove } from "../../org/projects.ts";
-import { assertNameFree, assertTunnelSource, createTarget, getTarget, targets, saveTarget, parseSpec, owner, only, deployments, deployment, fail, settingsLocked, targetUsed, transportIdentityChanged } from "../../deploy/store.ts";
+import { assertNameFree, assertTunnelSource, createTarget, getTarget, targets, saveTarget, parseSpec, owner, only, deployments, deployment, fail, settingsLocked, targetUsed, transportIdentityChanged, defaultTarget, setDefaultTarget, dropDefault } from "../../deploy/store.ts";
 import { setSecret, clearSecret, presence } from "../../deploy/credentials.ts";
 import { approve } from "../../deploy/card.ts";
 import { execute, requestCard, verifyTarget, reconcile, releaseUnknown, deleteTarget } from "../../deploy/operations.ts";
@@ -18,7 +18,7 @@ route("GET","/api/deploy/targets",async c=>{
   if(!projectId&&c.person.role!=="owner")throw new OrbitError("FORBIDDEN","프로젝트를 지정해 주세요");
   if(projectId)read(c,projectId);
   const result=[];for(const t of targets(c.app,projectId))result.push({...t,settingsLocked:settingsLocked(c.app,t.id),used:targetUsed(c.app,t.id),transportIdentityChanged:transportIdentityChanged(c.app,t),secrets:await presence(c.app,t.id),credentialRefs:{token:"deploy/"+t.id+"/token",username:"deploy/"+t.id+"/username"}});
-  return {targets:result,canApprove:projectId?canApprove(c.app,c.person.id,projectId):false,canConfigure:c.person.role==="owner"};
+  return {targets:result,defaultTargetId:projectId?defaultTarget(c.app,projectId):null,canApprove:projectId?canApprove(c.app,c.person.id,projectId):false,canConfigure:c.person.role==="owner"};
 });
 route("POST","/api/deploy/targets",c=>createTarget(c.app,c.body,c.person.id));
 route("PATCH","/api/deploy/targets/:id",c=>{
@@ -36,7 +36,7 @@ route("PATCH","/api/deploy/targets/:id",c=>{
       // 끄기·다시 켜기(ORB-222) — 지우지 않는다. 끄면 확인·카드 발급을 받지 않고, 다시 켜도 대상 확인을 새로 해야 쓸 수 있다.
       only(c.body,["version","archived"]);
       if(settingsLocked(c.app,t.id))fail("TARGET_SETTINGS_LOCKED: 진행 중이거나 결과를 모르는 배포가 있어요. 끝나거나 결과 모름을 확인한 뒤 꺼 주세요.");
-      if(c.body.archived)t.archived=true;else delete t.archived;
+      if(c.body.archived){t.archived=true;dropDefault(c.app,t,c.actor,"archived");}else delete t.archived;
       t.enabled=false;
     }
     else {
@@ -52,6 +52,11 @@ route("PATCH","/api/deploy/targets/:id",c=>{
     audit(c.app,c.actor,"deploy.target.update",t.id,{version:t.version,fields:Object.keys(c.body).filter(k=>k!=="version")}); // 필드 이름만 — 값은 넣지 않는다(D-003)
     return t;
   });
+});
+route("PUT","/api/deploy/default",c=>{
+  only(c.body,["projectId","targetId"]);
+  const targetId=c.body.targetId===null?null:text(c.body.targetId,"배포 대상",{max:100});
+  return setDefaultTarget(c.app,text(c.body.projectId,"프로젝트",{max:100}),targetId,c.person.id);
 });
 route("DELETE","/api/deploy/targets/:id",c=>deleteTarget(c.app,c.params.id!,intIn(Number(c.query.get("version")),"version",1,Number.MAX_SAFE_INTEGER),c.person.id));
 route("POST","/api/deploy/targets/:id/verify",c=>{

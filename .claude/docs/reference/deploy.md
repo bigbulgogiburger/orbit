@@ -26,6 +26,7 @@ graph LR
 - 대상 변경·금고 변경은 기존 카드를 낡게 한다(`cardStale`). 적용 직전 `finalGit` 으로 commit/tree 를 다시 본다
 - 대상 확인(`verifyTarget` → `Jenkins.inspect` → `jobChecks`)은 조건 목록(`JobCheck` — 필수: 문자열 파라미터 2개, 권장: Git 이 `ORBIT_COMMIT` 사용·artifact 보관)을 낸다. 필수가 빠지면 `RESERVED_PARAMETER_UNDECLARED` 의 `detail.checks` 에 **빠진 것 전부**, 권장은 확인 실패로 만들지 않고 XML 구조(Freestyle Branch Specifier·Archive 목록)로만 본다 — Pipeline 스크립트는 해석하지 않아 `unknown`(ORB-221). 화면 문장·Jenkins 준비 안내는 `ui/src/lib/deploy-guide.ts`
 - 대상 이름은 같은 프로젝트 안에서 유일(공백·대소문자 무시, 꺼진 대상 포함 — 만들기·이름 바꾸기에서 `CONFLICT`). "끄기"는 `PATCH {archived:true|false}`(전체 owner, 진행 중·결과 모름 배포 잠금 그대로) — 꺼진 대상은 확인(`TARGET_ARCHIVED`)·카드를 받지 않고 지우지 않는다. 켜진 대상엔 `archived` 칸이 없다(옛 대상 정체 해시 보존, ORB-222)
+- 기본 배포 대상은 프로젝트마다 하나, 표 `deploy_defaults`(대상 칸 아님 — 대상 해시 보존). `PUT /api/deploy/default` 전체 owner, 켜지고 확인된 대상만(`TARGET_NOT_READY`). 끄기·삭제 때 빠지고(감사 이유), 확인 필요면 응답 `defaultTargetId` 에서만 빠진다. 카드 받기 폼은 `pickTarget` — 기본 → 하나뿐이면 그것 → 그 밖엔 비움(ORB-233)
 - 완전 삭제(`DELETE /api/deploy/targets/:id?version=`, 전체 owner)는 **한 번도 쓰이지 않은 대상만**(`targetUsed` — `deploy_intents`·`deployments` 에 이 대상 줄 0). 트랜잭션에서 확인 뒤 `deleting` 표시(판 올림·사용 끔) → 금고 `deploy/<id>/username·token` 지움(`serialTarget` 으로 같은 대상 금고 쓰기와 한 줄) → 줄 지움. 금고 실패면 "지우는 중"으로 남고 다시 지우기로 이어 간다 — 쓰인 대상은 `TARGET_USED`(끄기만, 이력 보존)
 
 ## 모듈 경계 (구 architecture.md)

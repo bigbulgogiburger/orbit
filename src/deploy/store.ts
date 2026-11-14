@@ -19,7 +19,9 @@ export function ensureDeploy(app: App): void {
     "CREATE TABLE deploy_targets (id TEXT PRIMARY KEY, data TEXT NOT NULL);" +
     "CREATE TABLE deploy_intents (id TEXT PRIMARY KEY, data TEXT NOT NULL);" +
     "CREATE TABLE deployments (id TEXT PRIMARY KEY, approval_id TEXT NOT NULL UNIQUE, card_id TEXT NOT NULL, version INTEGER NOT NULL, target_id TEXT NOT NULL, unresolved INTEGER NOT NULL, data TEXT NOT NULL, UNIQUE(card_id,version));" +
-    "CREATE UNIQUE INDEX deploy_one_target ON deployments(target_id) WHERE unresolved=1;"
+    "CREATE UNIQUE INDEX deploy_one_target ON deployments(target_id) WHERE unresolved=1;",
+    // ORB-233 프로젝트마다 기본 배포 대상 하나 — 대상 칸에 두지 않는다(대상 해시가 바뀌어 낸 카드가 낡지 않게).
+    "CREATE TABLE deploy_defaults (project_id TEXT PRIMARY KEY, target_id TEXT NOT NULL);"
   ]);
 }
 export function parseSpec(input: Record<string, unknown>): TargetSpec {
@@ -135,6 +137,41 @@ export function pinnedTransportIdentity(app:App,t:Target,expected?:string):strin
 }
 export function transportIdentityChanged(app:App,t:Target):boolean {
   try{pinnedTransportIdentity(app,t);return false;}catch{return true;}
+}
+/** 기본 대상으로 쓸 수 있는가 — 켜지고 확인됐고 끄거나 지우는 중이 아님(ORB-233). */
+export const defaultable = (t: Target): boolean => t.enabled && !!t.configHash && !t.archived && !t.deleting;
+/** 프로젝트의 기본 대상 id — 저장돼 있어도 지금 쓸 수 없으면(확인 필요 등) null. 다시 확인하면 돌아온다. */
+export function defaultTarget(app: App, projectId: string): string | null {
+  ensureDeploy(app);
+  const r = one<{ target_id: string }>(app.db, "SELECT target_id FROM deploy_defaults WHERE project_id=?", projectId);
+  if (!r) return null;
+  const t = one<{ data: string }>(app.db, "SELECT data FROM deploy_targets WHERE id=?", r.target_id);
+  return t && defaultable(JSON.parse(t.data) as Target) ? r.target_id : null;
+}
+/** 기본 대상 정하기·풀기(전체 owner). 같은 프로젝트의 쓸 수 있는 대상만. 감사에 이전 값과 함께. */
+export function setDefaultTarget(app: App, projectId: string, targetId: string | null, personId: string): { projectId: string; defaultTargetId: string | null } {
+  owner(app, personId); getProject(app, projectId); ensureDeploy(app);
+  return tx(app.db, () => {
+    owner(app, personId);
+    if (targetId !== null) {
+      const t = getTarget(app, targetId);
+      if (t.projectId !== projectId) throw new OrbitError("BAD_INPUT", "다른 프로젝트의 배포 대상이에요");
+      if (!defaultable(t)) fail("TARGET_NOT_READY: 켜져 있고 대상 확인을 마친 대상만 기본으로 정할 수 있어요.");
+    }
+    const previous = one<{ target_id: string }>(app.db, "SELECT target_id FROM deploy_defaults WHERE project_id=?", projectId)?.target_id ?? null;
+    if (targetId === null) run(app.db, "DELETE FROM deploy_defaults WHERE project_id=?", projectId);
+    else run(app.db, "INSERT INTO deploy_defaults VALUES (?,?) ON CONFLICT(project_id) DO UPDATE SET target_id=excluded.target_id", projectId, targetId);
+    if (previous !== targetId) audit(app, "person:" + personId, "deploy.target.default", projectId, { targetId, previous });
+    app.bus.emit("deploy", { id: targetId ?? previous ?? projectId, projectId });
+    return { projectId, defaultTargetId: targetId };
+  });
+}
+/** 대상을 끄거나 지울 때 그 대상이 기본이면 기본에서 뺀다(감사에 이유). 트랜잭션 안에서 부른다. */
+export function dropDefault(app: App, t: Target, actor: string, reason: "archived" | "deleted"): void {
+  ensureDeploy(app);
+  if (!one(app.db, "SELECT 1 FROM deploy_defaults WHERE project_id=? AND target_id=?", t.projectId, t.id)) return;
+  run(app.db, "DELETE FROM deploy_defaults WHERE project_id=? AND target_id=?", t.projectId, t.id);
+  audit(app, actor, "deploy.target.default", t.projectId, { targetId: null, previous: t.id, reason });
 }
 /** 이 대상으로 배포 카드를 발급했거나(deploy_intents) 배포 기록이 있으면 쓰인 대상이다(ORB-222 — 지우지 않고 끄기만). */
 export function targetUsed(app: App, id: string): boolean {
