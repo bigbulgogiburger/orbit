@@ -1,0 +1,72 @@
+// 관측 화면의 표지·문구 판정(ORB-259) — 순수 함수. 상태 원값(skipped·unreadable 등)을 화면에 그대로 내지 않는다.
+import { ago } from "./format.ts";
+import type { StateMeta } from "./labels.ts";
+
+/** 원천 표지 — '읽었어요' 는 정기 읽기가 한 번이라도 됐을 때만(확인(probe)은 에러를 모으지 않는다). */
+export const SOURCE_STATE: Record<string, StateMeta> = {
+  ok: { sym: "✓", text: "읽었어요", tone: "ok" },
+  checked: { sym: "✓", text: "연결 확인됨", tone: "ok" },
+  unreadable: { sym: "✕", text: "못 읽음", tone: "warn" },
+  stopped: { sym: "⏸", text: "멈춤", tone: "warn" },
+  new: { sym: "·", text: "아직 안 읽음", tone: "muted" },
+};
+export function sourceState(s: { status: string; lastReadAt: string | null }): string {
+  return s.status === "ok" && !s.lastReadAt ? "checked" : s.status;
+}
+
+/** 다음 정기 읽기를 사람 말로 — 이미 지났거나 1분 안이면 "곧". */
+export function nextReadText(nextReadAt: string | null | undefined, now = Date.now()): string | null {
+  if (!nextReadAt) return null;
+  const t = Date.parse(nextReadAt);
+  if (!Number.isFinite(t)) return null;
+  return t - now < 60_000 ? "곧" : ago(nextReadAt, now);
+}
+
+/** 서버 POST /api/observe/sources/:id/probe 응답. */
+export type ProbeReply = { status: string; problem: string | null; nextReadAt?: string | null };
+/** 서버 POST /api/observe/work/:id/diagnose 응답. */
+export type DiagnoseReply = { status: string; data: { summary: string } };
+
+/** '연결·읽기 확인' 을 누른 뒤 알림 — 확인은 연결만 보고 에러는 정기 읽기에 모은다. */
+export function probeResult(r: ProbeReply, now = Date.now()): { text: string; tone: "ok" | "warn" } {
+  if (r.status === "ok") {
+    const when = nextReadText(r.nextReadAt, now);
+    return { text: `연결을 확인했어요 — 에러는 정기 읽기${when ? `(다음: ${when})` : ""}에 모아요`, tone: "ok" };
+  }
+  if (r.status === "stopped") return { text: r.problem ?? "모두 멈춤(ESTOP) 중이에요 — 하트비트에서 풀 수 있어요", tone: "warn" };
+  return { text: `연결을 확인하지 못했어요 — ${r.problem ?? "이유를 알 수 없어요"}`, tone: "warn" };
+}
+
+/** 진단 표지 — 서버 observe_diagnostics 의 상태 넷. */
+export const DIAG_STATE: Record<string, StateMeta> = {
+  running: { sym: "●", text: "진단 중", tone: "info" },
+  succeeded: { sym: "✓", text: "끝남", tone: "ok" },
+  skipped: { sym: "⤼", text: "건너뜀", tone: "warn" },
+  failed: { sym: "✕", text: "실패", tone: "bad" },
+};
+
+export type NextStep = { text: string; href: string };
+/**
+ * 진단 요약 → 사람이 읽을 이유 + 다음 길. 서버가 입장 검사 거절을 "<코드>: <이유>" 로 남기므로 앞의 영어 코드를 떼고,
+ * 코드로 갈 곳을 고른다(격리 실행 장소 없음 → 실행 장소·프로젝트 무인 허용, 모두 멈춤 → 하트비트, 예산 → 예산).
+ */
+export function diagnosisNote(summary: string, projectId: string | null | undefined): { reason: string; links: NextStep[] } {
+  const m = /^([A-Za-z][A-Za-z0-9_]*): /.exec(summary);
+  const code = m?.[1] ?? "";
+  const reason = m ? summary.slice(m[0].length) : summary;
+  if (code === "no_isolated_executor") {
+    const links: NextStep[] = [{ text: "실행 장소 정하기", href: "#/exec" }];
+    if (projectId) links.push({ text: "프로젝트에서 무인 실행 허용 요청", href: `#/projects/${encodeURIComponent(projectId)}` });
+    return { reason, links };
+  }
+  if (code === "ESTOP") return { reason, links: [{ text: "하트비트에서 모두 멈춤 풀기", href: "#/heartbeat" }] };
+  if (code.startsWith("BUDGET")) return { reason, links: [{ text: "예산 보기", href: "#/budget" }] };
+  return { reason, links: [] };
+}
+
+/** 진단을 누른 뒤 알림. */
+export function diagnoseToast(d: DiagnoseReply): { text: string; tone: "ok" | "warn" | "bad" } {
+  if (d.status === "succeeded") return { text: "진단을 마쳤어요 — 관측 자료 칸에서 결과를 보세요", tone: "ok" };
+  if (d.status === "skipped") return { text: `진단을 건너뛰었어요 — ${diagnosisNote(d.data.summary, null).reason}`.slice(0, 300), tone: "warn" };
+  return { text: `진단: ${DIAG_STATE[d.status]?.text ?? "상태를 알 수 없어요"}`, tone: d.status === "failed" ? "bad" : "warn" };
+}

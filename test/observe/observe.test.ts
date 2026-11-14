@@ -8,7 +8,7 @@ import { requestUnattendedLocal } from "../../src/approvals/kinds.ts";
 import { adapterOf, registerAdapter, saveBrain } from "../../src/brains/registry.ts";
 import { createBudget } from "../../src/budget/budget.ts";
 import { listNotifications } from "../../src/notify/notify.ts";
-import { createAgent } from "../../src/org/agents.ts";
+import { createAgent, getAgent } from "../../src/org/agents.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
 import { getWork, listWork, transitionWork } from "../../src/org/work.ts";
 import { childEnv } from "../../src/runner/secrets.ts";
@@ -18,7 +18,7 @@ import { OrbitError } from "../../src/core/errors.ts";
 import { endRun, getRun, startRun } from "../../src/org/runs.ts";
 import { all, one, run } from "../../src/core/db.ts";
 import { setEstop } from "../../src/heartbeat/index.ts";
-import { actionsFor, addSource, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionOf, getSource, incidentFor, injectTool, proposeAction, readSource, safeLog, scanHost, setAction, setSourceSecret, type Connection } from "../../src/observe/index.ts";
+import { actionsFor, addSource, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionOf, getSource, incidentFor, injectTool, nextReadAt, proposeAction, readSource, safeLog, scanHost, setAction, setSourceSecret, type Connection } from "../../src/observe/index.ts";
 import { createMemoryVault } from "../../src/vault/index.ts";
 import { parseConnection, readWords, remote } from "../../src/observe/commands.ts";
 import { collect, errorsIn, errorsInMessages, hash, normalize } from "../../src/observe/group.ts";
@@ -195,7 +195,7 @@ test("ESTOP blocks reads, diagnosis and applied action, including human diagnosi
   setAction(w.app, s.id, { name: "restart", kind: "systemctl-restart", target: "app-backend" }, w.owner.id);
   const c = proposeAction(w.app, s.id, work.id, "restart", "why", "test"); receiveApproval(w.app, { id: c.id, answer: "approve", personId: w.owner.id, seenViewHash: c.viewHash, channel: "web", identityVerified: true }); applyApproval(w.app, c.id, "test");
   setEstop(w.app, { on: true, by: "test" }); const before = w.calls().length;
-  assert.equal((await readSource(w.app, s.id)).status, "unreadable");
+  assert.equal((await readSource(w.app, s.id)).status, "stopped", "모두 멈춤은 못 읽음이 아니라 멈춤(ORB-259)");
   assert.match((await diagnose(w.app, work.id, s.id, "human")).data.summary, /ESTOP/);
   await assert.rejects(executeAction(w.app, c.id), /ESTOP/); assert.equal(w.calls().length, before);
   setEstop(w.app, { on: false, by: "test" });
@@ -1431,4 +1431,64 @@ test("ORB-250 서버 말을 가리다 막혀도(여러 줄 개인 키 블록·�
     assert.match(r.result, /종료 코드 1/);
     assert.equal(r.result.includes(body), false, "키 본문이 결과에 나왔다");
   }
+});
+// ORB-259 — 확인(probe)은 연결만 본다 · 모두 멈춤은 '멈춤' · 다음 정기 읽기 시각
+test("ORB-259 probe checks the connection only: no lastReadAt/lastAttemptAt/cursor change, no work, lastProbeAt set", async () => {
+  const c = clock(new Date("2026-11-15T01:00:00.000Z"));
+  const w = world(c.now); const s = await w.source();
+  const before = getSource(w.app, s.id); const calls = w.calls().length;
+  c.advance(5_000);
+  const probed = await readSource(w.app, s.id, true);
+  assert.equal(probed.status, "ok");
+  assert.equal(probed.lastReadAt, null, "확인만 했으니 '읽었어요' 시각이 없다");
+  assert.equal(probed.lastAttemptAt, before.lastAttemptAt, "확인은 정기 읽기 일정을 밀지 않는다");
+  assert.deepEqual(probed.cursor, before.cursor);
+  assert.equal(probed.lastProbeAt, c.now().toISOString());
+  assert.equal(listWork(w.app).length, 0, "확인은 에러를 모으지 않는다");
+  assert.equal(w.calls().length - calls, 1, "연결은 실제로 한 번 확인했다");
+  // 정기 읽기는 그대로 에러를 모으고 lastReadAt 을 남긴다.
+  const read = await readSource(w.app, s.id);
+  assert.equal(read.lastReadAt, c.now().toISOString()); assert.equal(listWork(w.app).length, 1);
+});
+test("ORB-259 failed probe does not push the regular read schedule", async () => {
+  const c = clock(new Date("2026-11-15T01:00:00.000Z"));
+  const w = world(c.now); const s = await w.source(); await readSource(w.app, s.id);
+  const at = getSource(w.app, s.id).lastAttemptAt;
+  c.advance(5_000); w.fixture("", { stderr: "boom", exitCode: 2 });
+  const failed = await readSource(w.app, s.id, true);
+  assert.equal(failed.status, "unreadable"); assert.equal(failed.lastAttemptAt, at);
+});
+test("ORB-259 ESTOP makes the source 'stopped' (not unreadable), sends no unreadable notice, and reads again after release", async () => {
+  const w = world(); const s = await w.source(); const calls = w.calls().length;
+  setEstop(w.app, { on: true, by: "test" });
+  for (const probe of [false, true]) {
+    const r = await readSource(w.app, s.id, probe);
+    assert.equal(r.status, "stopped"); assert.match(r.problem!, /모두 멈춤\(ESTOP\) 중이에요 — 하트비트에서 풀 수 있어요/);
+  }
+  assert.equal(w.calls().length, calls, "멈춤이면 서버에 명령을 보내지 않는다");
+  assert.equal(listNotifications(w.app).filter((n) => n.kind === "observe.unreadable").length, 0, "멈춤은 못 읽음 알림이 아니다");
+  setEstop(w.app, { on: false, by: "test" });
+  assert.equal((await readSource(w.app, s.id)).status, "ok");
+});
+test("ORB-259 nextReadAt = last attempt + max(10s, heartbeat), now when never tried", async () => {
+  const c = clock(new Date("2026-11-15T01:00:00.000Z"));
+  const w = world(c.now); const s = await w.source();
+  assert.equal(nextReadAt(w.app, getSource(w.app, s.id)), c.now().toISOString());
+  await readSource(w.app, s.id);
+  const after = getSource(w.app, s.id);
+  const interval = Math.max(10, getAgent(w.app, s.agentId).heartbeatSec) * 1000;
+  assert.equal(nextReadAt(w.app, after), new Date(Date.parse(after.lastAttemptAt!) + interval).toISOString());
+  c.advance(interval + 60_000);
+  assert.equal(nextReadAt(w.app, after), c.now().toISOString(), "이미 지났으면 지금");
+});
+test("ORB-259 web: probe reply and source list carry nextReadAt; probe leaves lastReadAt empty", async () => {
+  const w = world(); const s = await w.source(); const ws = await serve(w.app); const session = await login(w.app, ws, w.owner.id);
+  const headers = { cookie: session.cookie, origin: ws.url, "x-orbit-csrf": session.csrf, "content-type": "application/json" };
+  const r = await call(ws.port, `/api/observe/sources/${s.id}/probe`, { method: "POST", headers, body: {} });
+  assert.equal(r.status, 200);
+  const body = r.json as { status: string; lastReadAt: string | null; nextReadAt: string | null };
+  assert.equal(body.status, "ok"); assert.equal(body.lastReadAt, null); assert.equal(typeof body.nextReadAt, "string");
+  const list = await call(ws.port, "/api/observe/sources", { headers: { cookie: session.cookie } });
+  const row = (list.json as { sources: { id: string; nextReadAt: string | null }[] }).sources.find((x) => x.id === s.id)!;
+  assert.equal(typeof row.nextReadAt, "string");
 });

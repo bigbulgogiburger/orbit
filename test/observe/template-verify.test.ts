@@ -9,6 +9,7 @@ import { enableTemplate } from "../../src/observe/template-card.ts";
 import { injectTool } from "../../src/observe/transport.ts";
 import { readSource } from "../../src/observe/index.ts";
 import { setEstop } from "../../src/heartbeat/index.ts";
+import { listNotifications } from "../../src/notify/notify.ts";
 import { authOutcome, CLI_TEXT, type CliRun, type RunOutcome } from "../../src/observe/cli-guide.ts";
 import { childEnv } from "../../src/runner/secrets.ts";
 import { checkTemplate, parseOutput } from "../../src/observe/template.ts";
@@ -272,7 +273,7 @@ test("ORB-144 reject: ESTOP arriving right after the CLI answered still records 
   injectTool(w.app, async () => { setEstop(w.app, { on: true, by: "test" }); return { started: true, exitCode: 0, stdout, stderr: "", timedOut: false, truncated: false, bytes: Buffer.from(stdout) }; });
   try {
     const stopped = await readSource(w.app, w.s.id);
-    assert.equal(stopped.status, "unreadable"); assert.match(stopped.problem!, /ESTOP/);
+    assert.equal(stopped.status, "stopped", "모두 멈춤은 못 읽음이 아니라 멈춤(ORB-259)"); assert.match(stopped.problem!, /ESTOP/);
     assert.equal(stopped.lastAuth?.outcome, "ran"); assert.equal(loginNeeded(), false);
   } finally { setEstop(w.app, { on: false, by: "test" }); }
 });
@@ -304,6 +305,22 @@ test("ORB-144 reject: a timeout after a missing module records nothing, and a la
     assert.equal(getSource(a.app, a.s.id).lastAuth?.outcome, "login");
     assert.equal(cliStatusOf(a.app, getSource(a.app, a.s.id), childEnv(a.app.env))!.loginNeeded, true);
   } finally { setEstop(a.app, { on: false, by: "test" }); }
+});
+test("ORB-259 reject: ESTOP arriving with AWS page 2 makes the read 'stopped', not unreadable, with no unreadable notice (Codex r1)", async () => {
+  const w = await templateWorld(); w.spec.args[1] = "get-log-events"; w.spec.args.splice(-2); delete w.spec.slots.filter;
+  w.spec.args.push("--start-from-head"); w.spec.parse.next = "nextForwardToken";
+  const c = w.propose(); w.apply(c); const t = String(c.payload.templateId);
+  const page = () => { const stdout = JSON.stringify({ events: [], nextForwardToken: "opaque-forward-1" }); return { started: true, exitCode: 0, stdout, stderr: "", timedOut: false, truncated: false, bytes: Buffer.from(stdout) }; };
+  injectTool(w.app, async () => page());
+  assert.equal((await testTemplate(w.app, t, w.owner.id)).ok, true); enableTemplate(w.app, t, w.owner.id);
+  let calls = 0;
+  injectTool(w.app, async () => { if (++calls === 2) setEstop(w.app, { on: true, by: "test" }); return page(); });
+  try {
+    const r = await readSource(w.app, w.s.id);
+    assert.equal(calls, 2);
+    assert.equal(r.status, "stopped"); assert.match(r.problem!, /모두 멈춤\(ESTOP\) 중이에요/);
+    assert.equal(listNotifications(w.app).filter((n) => n.kind === "observe.unreadable").length, 0);
+  } finally { setEstop(w.app, { on: false, by: "test" }); }
 });
 test("ORB-144 reject: page 1 answered and page 2 timed out — the read still proves the login works (Codex delta7)", async () => {
   const w = await templateWorld(); w.spec.args[1] = "get-log-events"; w.spec.args.splice(-2); delete w.spec.slots.filter;

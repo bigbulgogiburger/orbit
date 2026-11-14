@@ -20,6 +20,10 @@ import {
 import { api, del, enc, post } from "@/lib/api";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import { ACTION_RUN } from "@/lib/labels";
+import {
+  DIAG_STATE, SOURCE_STATE, diagnoseToast, diagnosisNote, nextReadText, probeResult, sourceState,
+  type DiagnoseReply, type ProbeReply,
+} from "@/lib/observe";
 import type { Approval, ObserveExecution } from "@/lib/types";
 import {
   CLOUD_CLI, CLOUD_NAMES, CliNotice, ReadOnlyCloudHelp, TemplateSourceSummary,
@@ -34,6 +38,10 @@ export type Source = {
   status: string;
   problem: string | null;
   lastReadAt: string | null;
+  /** 마지막 '연결·읽기 확인' 성공(ORB-259) — 에러는 모으지 않는다. */
+  lastProbeAt?: string | null;
+  /** 다음 정기 읽기 시각(서버 계산, 정기 읽기 대상이 아니면 null). */
+  nextReadAt?: string | null;
   pendingHost: { fingerprint: string } | null;
   hostKey: { fingerprint: string } | null;
   secretPresent?: SecretPresence;
@@ -606,12 +614,7 @@ export function ObservePage() {
         <Section key={s.id} title={s.name}>
           <div className="min-w-0 space-y-3 break-words">
             <div className="flex flex-wrap gap-2">
-              <Tone tone={s.status === "ok" ? "ok" : "warn"}>
-                {s.status === "ok" ? (
-                  <><span aria-hidden="true">✓</span> 읽었어요</>
-                ) :
-                  s.status === "unreadable" ? "못 읽음" : "아직 안 읽음"}
-              </Tone>
+              <StateBadge k={sourceState(s)} table={SOURCE_STATE} />
               <span>
                 {s.connection.kind === "ssh"
                   ? `ssh ${s.connection.target?.alias ?? s.connection.target?.host}`
@@ -629,9 +632,16 @@ export function ObservePage() {
             <p className="text-sm text-muted-foreground">
               마지막으로 읽은 때: {s.lastReadAt
                 ? <When iso={s.lastReadAt} /> : "없음"}
+              {s.lastProbeAt && <> · 연결 확인: <When iso={s.lastProbeAt} /></>}
+              {nextReadText(s.nextReadAt) && <> · 다음 정기 읽기: {nextReadText(s.nextReadAt)}</>}
             </p>
             <CliNotice cli={s.cli ?? null} />
-            {s.problem && <Notice tone="warn">{s.problem}</Notice>}
+            {s.problem && (
+              <Notice tone="warn">
+                {s.problem}
+                {s.status === "stopped" && <> <a href="#/heartbeat" className="font-medium underline">하트비트로 가기</a></>}
+              </Notice>
+            )}
             {s.hostKey && (
               <p className="break-all text-xs">
                 확인된 서버 지문: {s.hostKey.fingerprint}
@@ -640,7 +650,8 @@ export function ObservePage() {
             <div className="flex flex-wrap gap-2">
               {s.connection.kind !== "cli-template" && (
                 <ActionButton variant="outline"
-                  onAct={() => post(`/api/observe/sources/${enc(s.id)}/probe`)}
+                  onAct={() => post<ProbeReply>(`/api/observe/sources/${enc(s.id)}/probe`)}
+                  ok={(r) => probeResult(r)}
                   after={q.reload}>
                   연결·읽기 확인
                 </ActionButton>
@@ -742,19 +753,30 @@ export function ObservationNote({ workId }: { workId: string }) {
         <div className="flex flex-wrap gap-2">
           {d.sources.map((s) => (
             <ActionButton key={s.id} variant="outline"
-              onAct={() => post(`/api/observe/work/${enc(workId)}/diagnose`,
-                { sourceId: s.id })}
+              onAct={() => post<DiagnoseReply>(`/api/observe/work/${enc(workId)}/diagnose`, { sourceId: s.id })}
+              ok={diagnoseToast}
               after={q.reload}>
               {s.name} 진단
             </ActionButton>
           ))}
         </div>
-        {d.diagnoses.map((x) => (
+        {d.diagnoses.map((x) => {
+          const note = diagnosisNote(x.data.summary, d.sources[0]?.projectId);
+          return (
           <div key={x.id} className="space-y-2 border-t pt-3">
-            <p className="text-sm">진단: {x.status}</p>
+            <p className="flex flex-wrap items-center gap-2 text-sm">
+              진단 <StateBadge k={x.status} table={DIAG_STATE} />
+            </p>
             <pre className="whitespace-pre-wrap break-all text-sm">
-              {x.data.summary}
+              {note.reason}
             </pre>
+            {note.links.length > 0 && (
+              <p className="flex flex-wrap gap-3 text-xs">
+                {note.links.map((l) => (
+                  <a key={l.href} href={l.href} className="font-medium text-primary underline">{l.text}</a>
+                ))}
+              </p>
+            )}
             {x.data.rounds.map((r, i) => (
               <details key={i}>
                 <summary className="text-sm">진단 결과 자료 {i + 1}</summary>
@@ -770,7 +792,8 @@ export function ObservationNote({ workId }: { workId: string }) {
               </a>
             )}
           </div>
-        ))}
+          );
+        })}
         <p className="text-sm">
           행동을 바꾸려면 정확한 명령을 카드에서 보고 승인·적용해야 해요.
           적용 뒤 카드의 '한 번 실행' 을 눌러야 실행돼요.

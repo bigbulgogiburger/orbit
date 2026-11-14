@@ -28,7 +28,9 @@ export type Cursor = { since: string; token?: string; end?: number; seen: string
 export type Source = {
   id: string; projectId: string; name: string; agentId: string; autoDiagnose: boolean; connection: Connection; errorPattern: string;
   cursor: Cursor; hostKey: { key: string; fingerprint: string } | null; pendingHost: { key: string; fingerprint: string } | null;
-  lastReadAt: string | null; lastAttemptAt: string | null; status: "new" | "ok" | "unreadable"; problem: string | null;
+  lastReadAt: string | null; lastAttemptAt: string | null; status: "new" | "ok" | "unreadable" | "stopped"; problem: string | null;
+  /** 마지막 '연결·읽기 확인'(probe) 성공 시각(ORB-259) — 에러를 모으지 않으니 lastReadAt 과 따로 둔다. 옛 행은 없음. */
+  lastProbeAt?: string | null;
   /** 마지막 읽기 실패의 구조화된 CLI 문제(ORB-144) — 옛 행은 없음(= null). connection 밖이라 카드·틀 해시와 무관. */
   problemCode?: import("./cli-guide.ts").CliProblemCode | null;
   /**

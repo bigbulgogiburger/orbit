@@ -332,6 +332,8 @@ export async function templateRead(app: App, s: Source, tpl: Template, credentia
     catch (e) {
       if (e instanceof TemplateReadError) throw e;
       const parseError = new TemplateReadError("parse", e instanceof OrbitError ? e.message : "못 읽음 — JSON 응답 해석 실패");
+      // 둘째 페이지 직전의 입장 검사 거절(모두 멈춤 등)은 코드를 옮겨 둔다 — 읽기가 '멈춤'으로 나뉘게(ORB-259, Codex r1).
+      if (e instanceof OrbitError && typeof e.detail.admission === "string") parseError.detail.admission = e.detail.admission;
       // Keep what a later page's run revealed (a login failure that met an ESTOP) — as a bare parse failure it would read "ran" (Codex delta6).
       const revealed = runOutcomeOf(e);
       throw revealed ? tagRun(parseError, revealed) : parseError;
