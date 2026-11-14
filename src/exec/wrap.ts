@@ -165,6 +165,39 @@ export function engineProblem(context: string, r: { ok: boolean; stdout: string;
 
 export const contextInspectArgs = (context: string): string[] => ["context", "inspect", context, "--format", "{{.Endpoints.docker.Host}}"];
 
+/** 이 PC 의 docker context 목록(엔진 메타데이터만 읽는 로컬 명령 — 데몬에 닿지 않는다). */
+export const contextListArgs: readonly string[] = ["context", "ls", "--format", "json"];
+const CONTEXT_NAME = /^[A-Za-z0-9][A-Za-z0-9_.+-]{0,62}$/;
+
+/**
+ * `docker context ls --format json` 출력 → 제안할 수 있는 이 PC 엔진 context 이름(ORB-249). 지금 쓰는 것(Current)을 앞에.
+ * default 는 빼고(이미 그걸로 실패했다), 엔진 주소가 이 PC(unix 소켓·이 PC 이름 있는 파이프)인 것만 — tcp·ssh 원격은 제안하지 않는다.
+ * docker 판마다 한 줄에 하나(28.x) 또는 배열 하나(옛 판)로 내므로 둘 다 읽는다. 못 읽는 줄은 버린다(제안 없음 = 지금과 같음).
+ */
+export function localContexts(stdout: string): string[] {
+  const rows: unknown[] = [];
+  const whole = stdout.trim();
+  const push = (v: unknown): void => { if (Array.isArray(v)) rows.push(...v); else rows.push(v); };
+  try {
+    push(JSON.parse(whole));
+  } catch {
+    for (const line of whole.split(/\r?\n/)) {
+      try { push(JSON.parse(line)); } catch { /* 못 읽는 줄은 버린다 */ }
+    }
+  }
+  const found: { name: string; current: boolean }[] = [];
+  for (const r of rows) {
+    if (typeof r !== "object" || r === null) continue;
+    const o = r as Record<string, unknown>;
+    const name = o.Name, host = o.DockerEndpoint;
+    if (typeof name !== "string" || typeof host !== "string") continue;
+    if (name === "default" || !CONTEXT_NAME.test(name) || !localEngine(host)) continue;
+    if (found.some((f) => f.name === name)) continue;
+    found.push({ name, current: o.Current === true });
+  }
+  return [...found.filter((f) => f.current), ...found.filter((f) => !f.current)].map((f) => f.name);
+}
+
 /**
  * docker 장소의 검사 감싸개 — 정책 명령을 이 PC 셸 없이 `docker … run … <image> sh -c <명령>` 의 한 인자로 넘긴다(컨테이너 안 셸만 해석한다).
  * 검사는 늘 --network none(두뇌 네트워크 설정과 무관). 명령 말고 나머지 인자(이미지·임시 책상 경로)는 안전 문자 규칙을 통과해야 한다.

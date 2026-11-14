@@ -5,7 +5,8 @@
 import { useState } from "react";
 import { Container, Globe, Laptop, Server, ShieldAlert, ShieldCheck, Stethoscope, Trash2 } from "lucide-react";
 import { cn } from "cn";
-import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, WRAP_TABS } from "@/components/common";
+import { NEED_PROJECT } from "@/lib/empty";
 import { SpecForm } from "@/components/spec-form";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -24,10 +25,10 @@ type Location = {
   builtin: boolean;
   usedBy: { id: string; name: string }[];
 };
-type ToolDoctor = { tool: "docker" | "ssh"; ok: boolean; version: string | null; reason: string | null; at: string };
+type ToolDoctor = { tool: "docker" | "ssh"; ok: boolean; version: string | null; reason: string | null; at: string; detail?: string | null };
 type ProjectRow = { id: string; name: string; execLocation: string; kind: Kind | null; isolated: boolean; known: boolean };
 type Overview = { locations: Location[]; doctor: { docker: ToolDoctor | null; ssh: ToolDoctor | null }; projects: ProjectRow[] };
-type LocationDoctor = { location: string; kind: Kind; ok: boolean; reason: string | null; warnings?: string[] };
+type LocationDoctor = { location: string; kind: Kind; ok: boolean; reason: string | null; warnings?: string[]; suggestContext?: string | null; detail?: string | null };
 
 const KIND_TEXT: Record<Kind, string> = { local: "이 PC", docker: "컨테이너(docker)", ssh: "원격(ssh)" };
 const KIND_ICON: Record<Kind, typeof Laptop> = { local: Laptop, docker: Container, ssh: Server };
@@ -73,16 +74,65 @@ function Isolation({ kind, isolated }: { kind: Kind | null; isolated: boolean })
   );
 }
 
+/** 검진 실패 원문(docker·ssh 가 낸 글) — 요약은 위에 한국어로, 원문은 접어서 끝까지(ORB-249). */
+function DoctorDetail({ text }: { text: string | null | undefined }) {
+  if (!text) return null;
+  return (
+    <details className="text-xs text-muted-foreground">
+      <summary className="cursor-pointer">자세히(도구가 낸 원문)</summary>
+      <pre className="mt-1 font-mono whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</pre>
+    </details>
+  );
+}
+
+/**
+ * context 를 비운 docker 장소가 기본 엔진에 못 닿았을 때 — 검진이 찾은 이 PC 엔진 context 로 바꾸기(ORB-249, 맥 Docker Desktop = desktop-linux).
+ * 검진 단추가 전체 owner 에게만 있어 이 칸도 owner 에게만 보인다. 서버가 바꾸기 직전에 이 PC 엔진인지 다시 본다(원격이면 거절). 바꾼 뒤 바로 다시 검진한다.
+ */
+function SuggestContext({ l, context, onDone }: { l: Location; context: string; onDone: (d: LocationDoctor) => void }) {
+  return (
+    <div className="mt-2">
+      <Notice tone="info">
+        이 PC 의 docker 는 <b className="font-mono">{context}</b> 를 써요. 이 장소는 엔진(context)이 비어 있어 기본 엔진(default)을 찾다가 못 닿았어요.
+        <span className="mt-2 flex flex-wrap gap-2">
+          <ActionButton
+            size="sm"
+            className="rounded-full"
+            confirmTitle="이 엔진으로 바꿀까요?"
+            confirm={`실행 장소 ${l.name} 의 docker 엔진을 '${context}' 로 바꿔요. 이미지·네트워크 설정은 그대로예요. 이 PC 의 엔진인지 바꾸기 직전에 다시 확인해요.`}
+            confirmLabel="바꾸기"
+            ok="엔진을 바꿨어요 — 다시 검진했어요"
+            onAct={async () => {
+              await post(`/api/exec-locations/${enc(l.id)}/context`, { context });
+              return post<LocationDoctor>(`/api/exec-locations/${enc(l.id)}/doctor`, {});
+            }}
+            after={(d) => { onDone(d); bumpChange(); }}
+          >
+            이 엔진으로 바꾸기
+          </ActionButton>
+        </span>
+      </Notice>
+    </div>
+  );
+}
+
+/** 장소 검진 결과 표지 글 — 무엇에 닿았는지(원격·엔진)를 말한다. 도구 표의 '이 PC 에 있음'과 헷갈리지 않게. */
+const locationVerdict = (kind: Kind, ok: boolean): string =>
+  // 실패는 '검진 실패'까지만 — 닿았는데 원격 저장소가 없는 것처럼 왜 실패했는지는 아래 이유 줄이 말한다(Codex 249 r2)
+  kind === "ssh" ? (ok ? "원격 연결 됨" : "원격 검진 실패") : kind === "docker" ? (ok ? "엔진 연결 됨" : "엔진 검진 실패") : ok ? "쓸 수 있음" : "쓸 수 없음";
+
 function ToolCard({ tool, d }: { tool: "docker" | "ssh"; d: ToolDoctor | null }) {
   return (
     <li className="flex flex-col gap-1.5 rounded-2xl bg-muted/50 px-3.5 py-3">
       <div className="flex flex-wrap items-center gap-2">
-        <b className="text-sm">{tool}</b>
-        {d === null ? <Tone tone="muted">— 아직 검진 안 함</Tone> : <StateBadge k={d.ok ? "pass" : "fail"} />}
+        <b className="text-sm">{tool} 프로그램</b>
+        {/* 프로그램이 이 PC 에 있는지만 — 원격·엔진에 닿는지는 아래 장소 검진(ORB-249 감사 J-32: 'ssh ✓ 사용 가능'과 원격 실패가 함께 보여 헷갈렸다) */}
+        {d === null ? <Tone tone="muted">— 아직 검진 안 함</Tone> : <StateBadge k={d.ok ? "pass" : "fail"} text={d.ok ? "이 PC 에 있음" : "쓸 수 없음"} />}
         {d && <When iso={d.at} className="ml-auto text-xs" />}
       </div>
       {d?.version && <p className="truncate font-mono text-xs text-muted-foreground" title={d.version}>{d.version}</p>}
       {d && !d.ok && d.reason && <p className="text-xs break-words text-bad">{d.reason}</p>}
+      {d && !d.ok && <DoctorDetail text={d.detail} />}
     </li>
   );
 }
@@ -114,9 +164,11 @@ function LocationRow({ l, owner, onChange }: { l: Location; owner: boolean; onCh
               !l.builtin && <span className="text-muted-foreground">아직 고른 프로젝트 없음</span>
             )}
             {!l.builtin && <IdChip id={l.id} max="7rem" />}
-            {doc && <StateBadge k={doc.ok ? "pass" : "fail"} />}
+            {doc && <StateBadge k={doc.ok ? "pass" : "fail"} text={locationVerdict(l.kind, doc.ok)} />}
             {doc && !doc.ok && doc.reason && <span className="break-words text-bad">{doc.reason}</span>}
           </div>
+          {doc && !doc.ok && <DoctorDetail text={doc.detail} />}
+          {doc && !doc.ok && doc.suggestContext && <SuggestContext l={l} context={doc.suggestContext} onDone={setDoc} />}
           {doc && (doc.warnings ?? []).length > 0 && (
             <ul className="mt-1 space-y-0.5 text-xs text-warn">
               {(doc.warnings ?? []).map((w) => (
@@ -219,7 +271,7 @@ function AddLocation({ onDone }: { onDone: () => void }) {
   };
   return (
     <Tabs defaultValue="docker" className="gap-4">
-      <TabsList className="h-auto max-w-full flex-wrap justify-start">
+      <TabsList className={WRAP_TABS}>
         <TabsTrigger value="docker">docker · 격리</TabsTrigger>
         <TabsTrigger value="ssh">ssh · 원격 두뇌</TabsTrigger>
       </TabsList>
@@ -303,7 +355,7 @@ export function ExecPage() {
           </Section>
           <Section title="프로젝트별 실행 장소" description="바꾸면 그 프로젝트의 검사·자동 실행 자리가 바뀌어요(프로젝트 관리자만)" bodyClassName="px-2 pb-2">
             {projects.length === 0 ? (
-              <EmptyState compact title="프로젝트가 아직 없어요" hint="저장소를 붙이면 여기서 실행 장소를 고를 수 있어요." />
+              <EmptyState compact title="프로젝트가 아직 없어요" hint="저장소를 붙이면 여기서 실행 장소를 고를 수 있어요." action={<NeedButtons actions={NEED_PROJECT.actions} />} />
             ) : (
               <ul className="divide-y divide-border/50">
                 {projects.map((p) => (

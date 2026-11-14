@@ -87,7 +87,11 @@ test("ORB-244 같은 판단: 위 막대·⌘K·홈 피드·프로젝트·조직�
   for (const w of ["work", "repo", "project", "agent", "goal", "brain", "person"]) assert.match(ui("components/command-palette.tsx"), new RegExp(`\\{can\\("${w}"\\) && \\(`), w);
   const home = ui("pages/home.tsx");
   assert.match(home, /permit\.canCreate\("repo"\) \?/);
-  assert.match(home, /permit\.canCreate\("agent"\) \?/);
+  // 에이전트 빈 상태(ORB-247 AgentEmpty 와 합침): 만들 수 없으면 단추 대신 이유 한 줄 — 홈·프로젝트 상세·조직도
+  assert.match(home, /<AgentEmpty why=\{permit\.whyCreate\("agent"\)\} \/>/);
+  assert.match(ui("pages/projects.tsx"), /<AgentEmpty projectId=\{p\.id\} why=\{manageWhy\} \/>/);
+  assert.match(ui("pages/org.tsx"), /<AgentEmpty compact=\{false\} why=\{agentWhy === null \? null : ""\}/);
+  assert.match(ui("components/common.tsx"), /action=\{why === null \? <NeedButtons actions=\{\[action\]\} \/> : <Why why=\{why\} \/>\}/);
   // 만들기 창: 열려도 할 수 없으면 양식 대신 이유, 프로젝트 칸은 할 수 있는 곳만
   const dlg = ui("components/create-dialogs.tsx");
   assert.match(dlg, /const blocked = createBlock\(kind, preset, permit\);\n\s+if \(blocked !== null\) return <Notice tone="warn">\{blocked\}<\/Notice>;/);

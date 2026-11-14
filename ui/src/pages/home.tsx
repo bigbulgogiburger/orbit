@@ -6,7 +6,8 @@ import { ArrowRight, Bell, CheckCheck, CircleAlert, FolderGit2, Gavel, Sparkles,
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ActionButton, EmptyState, IdChip, StateBadge, Tone, When, Why } from "@/components/common";
+import { ActionButton, AgentEmpty, EmptyState, IdChip, StateBadge, Tone, When, Why, WRAP_TABS } from "@/components/common";
+import { quietLead } from "@/lib/empty";
 import { FirstSetup } from "@/components/first-setup";
 import { Mascot } from "@/components/mascot";
 import { OrbitHero } from "@/components/orbit-hero";
@@ -256,7 +257,7 @@ export function HomePage() {
               {loading
                 ? "에이전트들 소식을 모으는 중이에요…"
                 : total === 0
-                  ? "지금은 사람이 볼 일이 없어요. 에이전트들이 대신 지켜보고 있어요 ✨"
+                  ? quietLead(dir.agents.length)
                   : `사람이 볼 일이 ${total}건 있어요 — 위에서부터 차례로 보면 돼요.`}
               {!loading && (
                 <span className="mt-1 block text-xs">
@@ -305,7 +306,7 @@ export function HomePage() {
             </div>
           </div>
           <Tabs value={filter} onValueChange={(v) => setFilter(v as Filter)} className="mb-4">
-            <TabsList className="h-auto max-w-full flex-wrap justify-start">
+            <TabsList className={WRAP_TABS}>
               <TabsTrigger value="all">전체 {feed.length}</TabsTrigger>
               <TabsTrigger value="decide">결정 {count("decide")}</TabsTrigger>
               <TabsTrigger value="alert">막힘·경보 {count("alert")}</TabsTrigger>
@@ -344,7 +345,7 @@ export function HomePage() {
             </div>
           ) : shown.length === 0 ? (
             <div className="surface">
-              <EmptyState title={filter === "all" ? "지금은 할 일이 없어요 ✨" : "이 칸은 비어 있어요 ✨"} hint="에이전트가 깨진 검사·멈춘 실행·만료·예산·SLA 를 여기에 알려요." />
+              <EmptyState title={filter === "all" ? "지금은 할 일이 없어요" : "이 칸은 비어 있어요"} hint="에이전트가 깨진 검사·멈춘 실행·만료·예산·SLA 를 여기에 알려요." />
             </div>
           ) : (
             <div className="stagger space-y-3">
@@ -366,7 +367,7 @@ export function HomePage() {
               </a>
             </div>
             {crew.length === 0 ? (
-              <EmptyState compact title="아직 에이전트가 없어요" action={permit.canCreate("agent") ? <Button size="sm" className="rounded-full" onClick={() => openCreate("agent")}>에이전트 만들기</Button> : <Why why={permit.whyCreate("agent")} />} />
+              <AgentEmpty why={permit.whyCreate("agent")} />
             ) : (
               <ul className="grid grid-cols-2 gap-2">
                 {crew.slice(0, 8).map((a) => {

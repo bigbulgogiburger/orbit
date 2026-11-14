@@ -69,7 +69,7 @@ export function ApprovalsPage() {
         </h2>
         {open.data.approvals.length === 0 ? (
           <div className="surface">
-            <EmptyState title="열린 카드가 없어요 ✨" hint="에이전트가 사람의 결정이 필요한 일을 찾으면 여기에 카드를 올려요." />
+            <EmptyState title="열린 카드가 없어요" hint="에이전트가 사람의 결정이 필요한 일을 찾으면 여기에 카드를 올려요." />
           </div>
         ) : (
           <div className="stagger grid gap-3 md:grid-cols-2 xl:grid-cols-3">

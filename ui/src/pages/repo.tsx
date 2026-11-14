@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ArrowRight, Bot, ChevronDown, CircleCheck, FlaskConical, GitCommitHorizontal, Lightbulb, ScanEye, ShieldAlert, Sparkles } from "lucide-react";
 import { cn } from "cn";
-import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why, toastTone } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, IdChip, Labeled, LongText, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why, toastTone } from "@/components/common";
 import { Mascot } from "@/components/mascot";
 import { MergeGatePanel } from "@/components/merge-gate";
 import { type Provenance, ProvenancePanel, externalConfirmText, externalOf } from "@/components/provenance";
@@ -38,7 +38,7 @@ function Findings({ findings }: { findings: { id: string; required: boolean; tex
           {findings.map((f) => (
             <li key={f.id} className="flex gap-2 text-sm">
               {f.required ? <Tone tone="bad">필수</Tone> : <Tone tone="muted">제안</Tone>}
-              <span className="min-w-0 pt-0.5 text-pretty break-words">{f.text}</span>
+              <LongText text={f.text} className="pt-0.5 text-pretty" />
             </li>
           ))}
         </ul>
@@ -247,16 +247,12 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
 
           <div className="flex flex-wrap items-center gap-x-2 gap-y-2 text-xs text-muted-foreground">
             <GitCommitHorizontal className="size-4" aria-hidden="true" />
-            <span>base</span>
-            <IdChip id={v.base} max="7rem" />
+            <Labeled label="base"><IdChip id={v.base} max="7rem" /></Labeled>
             <ArrowRight className="size-3.5" aria-hidden="true" />
-            <span>head</span>
-            <IdChip id={v.head} max="7rem" />
-            <span className="ml-1">tree</span>
-            <IdChip id={v.tree} max="7rem" />
+            <Labeled label="head"><IdChip id={v.head} max="7rem" /></Labeled>
+            <Labeled label="tree" className="ml-1"><IdChip id={v.tree} max="7rem" /></Labeled>
             <span className="mx-1 hidden h-3 w-px bg-border sm:inline-block" aria-hidden="true" />
-            <span>{v.policy.source === "user-pinned" ? "내가 고정한 정책" : "base 커밋의 정책"}</span>
-            <IdChip id={v.policy.fingerprint} max="7rem" />
+            <Labeled label={v.policy.source === "user-pinned" ? "내가 고정한 정책" : "base 커밋의 정책"}><IdChip id={v.policy.fingerprint} max="7rem" /></Labeled>
           </div>
 
           {range.head !== undefined && (

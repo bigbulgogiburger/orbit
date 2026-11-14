@@ -10,6 +10,7 @@ import { currentForDiff } from "./review.ts";
 import { diffOfAsync } from "./git.ts";
 import { policyUnchanged } from "./policy.ts";
 import { loadResolutions, withResolutions } from "./resolutions.ts";
+import { MAX_FINDING_TEXT } from "./review-parse.ts";
 import { chooseReviewProfile, otherProfileOpenFindings } from "./review-profile.ts";
 import { type ReviewState, liveReviewStatusOf } from "./review-status.ts";
 import { type StatusState, statusOf } from "./status.ts";
@@ -107,9 +108,10 @@ function assessPrepared(ctx: RepoContext, home: string, contract: Policy, change
         requiredOpen: s.findings.requiredOpen,
         staleReason: s.staleReason,
         reason: s.reason === null ? null : clean(s.reason),
+        // 지적 글은 저장된 원문 상한까지 그대로 — 화면이 세 줄로 접고 「전체 보기」로 펼친다(ORB-248, 240자에서 낱말 중간이 끊기던 문제).
         findings: s.live
           .slice(0, 10)
-          .map((f) => ({ id: f.id, required: f.required, text: `${clean(f.text)}${f.resolution === null ? "" : ` (사람이 '${f.resolution.kind === "fixed" ? "고쳤음" : "수용"}'으로 처리)`}` })),
+          .map((f) => ({ id: f.id, required: f.required, text: `${clean(f.text, MAX_FINDING_TEXT)}${f.resolution === null ? "" : ` (사람이 '${f.resolution.kind === "fixed" ? "고쳤음" : "수용"}'으로 처리)`}` })),
       };
     }
   } catch {

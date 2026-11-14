@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from "react";
-import { ActionButton, ErrorState, Notice, Section, Tone, When, Why } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, NeedBox, Notice, Section, Tone, When, Why } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -7,7 +7,8 @@ import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { api, ApiError, del, enc, post } from "@/lib/api";
 import { budgetHoldText, deployErrorText } from "@/lib/deploy-text";
-import { ARTIFACT_HINT, FREESTYLE_STEPS, JENKINSFILE_EXAMPLE, JENKINS_NEEDS, DEFAULT_PICK_HINT, PIPELINE_FIRST_RUN, TARGET_DELETE_CONFIRM, TARGET_DELETING_NOTE, TARGET_KEEP_NOTE, TOKEN_HOW, checkLines, pickTarget, checksOf } from "@/lib/deploy-guide";
+import { ARTIFACT_HINT, DEFAULT_PICK_HINT, FREESTYLE_STEPS, JENKINS_NEEDS, JENKINSFILE_EXAMPLE, PIPELINE_FIRST_RUN, TARGET_DELETE_CONFIRM, TARGET_DELETING_NOTE, TARGET_KEEP_NOTE, TOKEN_HOW, checkLines, checksOf, pickTarget } from "@/lib/deploy-guide";
+import { deployNeed } from "@/lib/empty";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { Approval, DeployTarget, Deployment, JobCheck, ProjectMember } from "@/lib/types";
 const states: Record<string,string> = {reserved:"요청 준비",queued:"대기",running:"실행 중",succeeded:"Jenkins 빌드 성공 · 앱 검증 대기",failed:"실패",aborted:"중단",unknown:"모름 · 재전송하지 않음",held:"보류"};
@@ -85,8 +86,10 @@ function RequestCard({projectId,targets,defaultId,root,canConfigure,reload}:{pro
  const project=dir.projectOf(projectId),rootCommit=repo||project?.repos[0]?.rootCommit;
  // job 설정이 바뀌었다고 막히면(ORB-232) 전체 owner 는 그 자리에서 '이대로 다시 확인'(대상 확인)하고 카드 받기를 한 번 더 한다.
  const reconfirm=async()=>{if(!target)return;setBusy(true);setError("");setStale(false);try{await post("/api/deploy/targets/"+enc(target.id)+"/verify",{version:target.version});reload();setBusy(false);formRef.current?.requestSubmit();}catch(e){setError(e instanceof Error?e.message:"대상 확인 실패");setBusy(false);}};
+ // 고를 대상·저장소가 없으면 칸 대신 먼저 할 일 + 갈 곳(ORB-247 G-33 — 칸은 다 열리고 단추만 이유 없이 꺼져 있었다)
+ const need=deployNeed(usable.length,targets.filter(t=>!t.archived).length,project?.repos.length??0,projectId);
  return <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">배포 카드 받기</summary>
- <form ref={formRef} className="mt-3 grid gap-3" onSubmit={async e=>{e.preventDefault();if(!target)return;setBusy(true);setError("");setStale(false);try{
+ {need?<div className="mt-3"><NeedBox need={need}/></div>:<form ref={formRef} className="mt-3 grid gap-3" onSubmit={async e=>{e.preventDefault();if(!target)return;setBusy(true);setError("");setStale(false);try{
   const parameters=Object.fromEntries(Object.entries(target.parameters).map(([name,r])=>[name,r.kind==="fixed"?r.value:values[name]??(r.kind==="enum"?r.values[0]:"")]));
   const a=await post<Approval>("/api/deploy/targets/"+enc(target.id)+"/cards",{root:rootCommit,branch,remote,reason,evidence:evidence||"검사·리뷰·머지 증거 미제공",parameters});location.hash="#/approvals/"+enc(a.id);bumpChange();
  }catch(e){setError(e instanceof Error?e.message:"카드 발급 실패");setStale(e instanceof ApiError&&e.raw.startsWith("STALE_JOB_CONFIG"));}finally{setBusy(false);}}}>
@@ -99,14 +102,14 @@ function RequestCard({projectId,targets,defaultId,root,canConfigure,reload}:{pro
   <Button disabled={busy||!target||!rootCommit} type="submit">내용을 고정하고 카드 받기</Button>
   {error&&<div role="alert" className="space-y-2 text-sm text-destructive"><p>{error}{budgetHoldText(error)&&<> <a className="underline" href="#/budget">예산 화면 열기</a></>}</p>
    {stale&&(canConfigure?<Button type="button" size="sm" variant="outline" disabled={busy} onClick={()=>void reconfirm()}>이대로 다시 확인하고 카드 받기</Button>:<p className="text-muted-foreground">전체 owner 에게 설정 화면의 '대상 확인·사용'을 부탁해 주세요.</p>)}</div>}
- </form></details>;
+ </form>}</details>;
 }
 export function DeploymentStatus({d,reload}:{d:Deployment;reload:()=>void}) {
  const session=useStore(sessionStore),dir=useDir();
  const refresh=()=>{reload();bumpChange();};
  return <div className="space-y-2 rounded-lg border p-3 text-sm">
   <div className="flex flex-wrap gap-2"><Tone tone={d.status==="succeeded"?"ok":d.status==="failed"?"bad":"warn"}>{states[d.status]??d.status}</Tone><span>{d.reason==="COMMIT_NOT_ON_REMOTE"?"원격에 올라가지 않은 커밋일 수 있어요":d.reason==="TRANSPORT_IDENTITY_CHANGED"?"운반 정체가 바뀌어 조정할 수 없어요. 전체 owner가 결과 모름으로 확인하고 잠금을 풀어 주세요.":d.lockReleased?"결과 모름 확인됨":deployErrorText(d.reason)}</span></div>
-  <p className="break-all font-mono text-xs">{d.id} · queue {d.queueId??"미확인"} · build {d.buildNumber??"미확인"}</p><p>{d.appVerification}</p>
+  <p className="flex flex-wrap gap-x-2 font-mono text-xs"><span className="min-w-0 break-all">{d.id}</span><span className="whitespace-nowrap">· queue {d.queueId??"미확인"}</span><span className="whitespace-nowrap">· build {d.buildNumber??"미확인"}</span></p><p>{d.appVerification}</p>
   {d.lockReleased?<Notice tone="warn">결과를 모른 채 사람이 잠금을 풀었어요. {dir.personName(d.lockReleased.by)} · <When iso={d.lockReleased.at}/></Notice>:d.status==="unknown"?<div className="flex flex-wrap gap-2">
    <ActionButton variant="outline" size="sm" onAct={()=>post("/api/deploy/deployments/"+enc(d.id)+"/reconcile")} after={refresh}>상태 다시 확인(GET만)</ActionButton>
    {session?.person.role==="owner"&&<ActionButton variant="destructive" size="sm" danger
@@ -132,6 +135,7 @@ export function DeployPanel({projectId,root,settings=false}:{projectId:string;ro
  if(!q.data)return null;
  return <Section title={settings?"배포 대상":"배포"}><div className="space-y-4">
   <p className="text-sm text-muted-foreground">사람이 적용한 카드로 Jenkins에 한 번만 요청해요.</p>
+  {settings&&!q.data.targets.some(t=>!t.archived)&&<EmptyState compact title="아직 배포 대상이 없어요" hint={q.data.canConfigure?"아래 「배포 대상 추가」에서 Jenkins 주소와 job 을 넣고, 사용자 이름·토큰을 저장한 뒤 대상 확인을 눌러요.":"배포 대상은 이 프로젝트를 관리하는 사람이 더해요."}/>}
   {settings&&q.data.canConfigure&&<><Notice tone="info">연결 저장 → 사용자 이름·토큰 입력 → 대상 확인 순서예요. 계정에 Jenkins ExtendedRead 권한이 있으면 job 설정(config.xml)이 바뀐 것까지 확인하고, 없으면 파라미터 이름만 확인하고 진행해요.</Notice><TargetEditor key={"new:"+fresh} projectId={projectId} reload={reload} onSaved={()=>setFresh(n=>n+1)}/></>}
   {settings&&q.data.targets.filter(t=>!t.archived).map(t=><div key={t.id} className="space-y-3 rounded-xl border p-4"><div className="flex flex-wrap gap-2"><b>{t.name}</b><Tone tone={t.enabled?"ok":"warn"}>{t.enabled?"확인됨":"설정 확인 필요"}</Tone>{t.enabled&&t.configUnread&&<Tone tone="warn">job 설정 못 읽음 · 확인 없이 보냄</Tone>}{t.id===q.data!.defaultTargetId&&<Tone tone="ok">기본</Tone>}</div><p className="break-all text-xs">{t.endpoint} · {t.job} · {t.transport.kind}</p>
    {t.transportIdentityChanged&&<Notice tone="warn">운반 정체가 바뀌어 조정할 수 없어요. {t.settingsLocked?"전체 owner가 결과 모름으로 확인하고 잠금을 풀어 주세요.":"연결 설정을 저장한 뒤 대상을 다시 확인해 주세요."}</Notice>}

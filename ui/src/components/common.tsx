@@ -16,13 +16,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Mascot, PersonAvatar } from "@/components/mascot";
-import { useNow } from "@/hooks/use-api";
+import { useApi, useNow } from "@/hooks/use-api";
 import { MOOD_TEXT, useDir } from "@/hooks/use-directory";
 import { absTime, ago } from "@/lib/format";
 import { STATE, TONE_CLASS, WORK, type StateMeta, type ToneName } from "@/lib/labels";
 import { WorkIcon } from "@/components/status-icon";
 import { SESSION_CHANGED_REASON } from "@/lib/session-change";
-import { sessionChangeStore, toast, useStore, type Tone as ToastTone } from "@/lib/store";
+import { type Tone as ToastTone, openCreate, sessionChangeStore, toast, useStore } from "@/lib/store";
+import { type Need, type NeedAction, agentAction } from "@/lib/empty";
 
 /** 긴 id — 고정폭 칩, 말줄임, 마우스를 올리면 전체, 누르면 복사. */
 export function IdChip({ id, className, max = "9rem" }: { id: string | null | undefined; className?: string; max?: string }) {
@@ -189,7 +190,7 @@ export function Section({
 }
 
 /** 빈 화면 — 자는 마스코트 + 귀여운 한 줄. */
-export function EmptyState({ title = "지금은 할 일이 없어요 ✨", hint, action, compact }: { title?: ReactNode; hint?: ReactNode; action?: ReactNode; compact?: boolean }) {
+export function EmptyState({ title = "지금은 할 일이 없어요", hint, action, compact }: { title?: ReactNode; hint?: ReactNode; action?: ReactNode; compact?: boolean }) {
   return (
     <div className={cn("flex flex-col items-center justify-center text-center", compact ? "gap-2 py-6" : "gap-3 py-12")}>
       <div className="relative">
@@ -199,6 +200,55 @@ export function EmptyState({ title = "지금은 할 일이 없어요 ✨", hint,
       <div className="text-sm font-semibold">{title}</div>
       {hint && <p className="max-w-sm text-xs text-pretty text-muted-foreground">{hint}</p>}
       {action && <div className="mt-1 flex flex-wrap justify-center gap-2">{action}</div>}
+    </div>
+  );
+}
+
+/** 먼저 할 일 단추들(ORB-247) — 만들기 창을 열거나 그 화면으로 간다. before: 창을 닫는 등 누르기 직전에 할 일. */
+export function NeedButtons({ actions, before, size = "sm" }: { actions: readonly NeedAction[]; before?: () => void; size?: "sm" | "default" }) {
+  return (
+    <>
+      {actions.map((a, i) =>
+        a.href ? (
+          <Button key={a.label} asChild size={size} variant={i === 0 ? "default" : "outline"} className="rounded-full">
+            <a href={a.href} onClick={() => before?.()}>{a.label}</a>
+          </Button>
+        ) : (
+          <Button key={a.label} type="button" size={size} variant={i === 0 ? "default" : "outline"} className="rounded-full" onClick={() => { before?.(); if (a.create) openCreate(a.create, a.preset); }}>
+            {a.label}
+          </Button>
+        ),
+      )}
+    </>
+  );
+}
+
+/**
+ * 에이전트가 없을 때의 빈 상태(홈 담당 칸·조직도·프로젝트 상세 같은 말, ORB-247 B-30) — 고를 수 있는 두뇌가 없으면
+ * 첫 세팅 ④처럼 에이전트 만들기 대신 두뇌 연결로 보낸다. 두뇌 목록을 못 읽었으면 에이전트 만들기(만들기 창이 다시 안내).
+ */
+export function AgentEmpty({ projectId, compact = true, hint, why = null }: { projectId?: string; compact?: boolean; hint?: string; why?: string | null }) {
+  const brains = useApi<unknown>("/api/brains");
+  const { action, hint: need } = agentAction(brains.error === null ? brains.data : undefined, projectId);
+  // 만들 권한이 없으면(ORB-244) 단추 대신 눈에 보이는 이유 한 줄 — 두뇌 연결 안내도 그 사람의 일이 아니다.
+  return (
+    <EmptyState
+      compact={compact}
+      title="아직 에이전트가 없어요"
+      hint={(why === null ? need : null) ?? hint ?? "담당(lead) 에이전트를 만들면 프로젝트의 새 변경·일감·기한을 대신 지켜봐요."}
+      action={why === null ? <NeedButtons actions={[action]} /> : <Why why={why} />}
+    />
+  );
+}
+
+/** 고를 것이 없어 칸 대신 보이는 "먼저 ○○ 가 필요해요 + 단추"(ORB-247). */
+export function NeedBox({ need, before }: { need: Need; before?: () => void }) {
+  return (
+    <div role="status" className="flex flex-col gap-2.5 rounded-xl bg-warn-soft px-3.5 py-3 text-sm">
+      <p className="text-pretty">{need.text}</p>
+      <div className="flex flex-wrap gap-2">
+        <NeedButtons actions={need.actions} before={before} />
+      </div>
     </div>
   );
 }
@@ -509,6 +559,38 @@ export function Why({ why, className }: { why: string | null | undefined; classN
   if (!why) return null;
   return <p className={cn("text-xs text-pretty text-muted-foreground", className)}>{why}</p>;
 }
+
+/** 긴 글을 세 줄까지만 보이고 끝은 말줄임 — 「전체 보기」로 펼친다(ORB-248, AI 지적). 짧으면 그대로. */
+export const LONG_TEXT_AT = 160;
+export function LongText({ text, className }: { text: string; className?: string }) {
+  const [open, setOpen] = useState(false);
+  const long = text.length > LONG_TEXT_AT;
+  return (
+    <span className={cn("min-w-0 [overflow-wrap:anywhere]", className)}>
+      <span className={cn("block whitespace-pre-wrap", long && !open && "line-clamp-3")}>{text}</span>
+      {long && (
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="mt-0.5 text-xs font-medium text-primary underline-offset-2 hover:underline">
+          {open ? "접기" : "전체 보기"}
+        </button>
+      )}
+    </span>
+  );
+}
+
+/** 이름표 + 값(커밋 칩 등)을 한 덩어리로 — 좁은 화면에서 이름표와 값이 다른 줄로 갈라지지 않게(ORB-248). */
+export function Labeled({ label, children, className }: { label: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <span className={cn("inline-flex max-w-full min-w-0 items-center gap-1 whitespace-nowrap", className)}>
+      {/* 이름표도 칸이 모자라면 말줄임(긴 가지 이름 — 'feature/…/validation 끝') — 줄바꿈은 여전히 안 한다 */}
+      <span className="min-w-0 truncate" title={typeof label === "string" ? label : undefined}>{label}</span>
+      {children}
+    </span>
+  );
+}
+
+/** 좁은 화면에서 탭이 둥근 막대 밖으로 떨어지거나 잘리지 않게 — 막대 안에서 줄을 바꾼다(ORB-248). */
+export const WRAP_TABS =
+  "h-auto group-data-horizontal/tabs:h-auto max-w-full flex-wrap justify-start rounded-2xl [&>[data-slot=tabs-trigger]]:h-8 [&>[data-slot=tabs-trigger]]:flex-none";
 
 export function Notice({ tone = "info", children, icon }: { tone?: ToneName; children: ReactNode; icon?: ReactNode }) {
   return (

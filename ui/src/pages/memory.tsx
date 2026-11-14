@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, Section, Shimmer, Tone, When } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, IdChip, NeedButtons, Notice, PageHeader, Section, Shimmer, Tone, When } from "@/components/common";
+import { NEED_PROJECT } from "@/lib/empty";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { api, enc, post } from "@/lib/api";
@@ -322,13 +323,9 @@ export function MemoryPage({ presetProject }: { presetProject: string }) {
       ) : projectId === "" ? (
         <div className="surface">
           <EmptyState
-            title="기억을 쌓을 프로젝트가 없어요 🗂️"
+            title="기억을 쌓을 프로젝트가 없어요"
             hint="프로젝트를 만들면 그 프로젝트의 기억 서랍이 생겨요."
-            action={
-              <Button asChild className="rounded-full">
-                <a href="#/projects">프로젝트 보기</a>
-              </Button>
-            }
+            action={<NeedButtons actions={NEED_PROJECT.actions} size="default" />}
           />
         </div>
       ) : (

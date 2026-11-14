@@ -1,0 +1,64 @@
+// 빈 화면·먼저 할 일(ORB-247) — 고를 것이 없는데 칸과 「다음」이 켜져 이유 없이 막히지 않게, "먼저 ○○ 가 필요해요 + 그 일을 하는 단추"를 정한다.
+// React 없는 순수 함수(시험이 직접 import). 단추가 하는 일은 만들기 창 종류(CreateKind) 또는 화면 주소로만 적는다.
+import { canMakeAgent } from "./setup.ts";
+
+/** 여기서 여는 만들기 창 종류(store 의 CreateKind 중 일부 — store.ts 는 React 를 물고 와 시험·서버 타입 검사가 못 읽는다). */
+export type NeedCreate = "repo" | "project" | "agent" | "work";
+/** 단추 하나 — 만들기 창을 열거나(create) 화면으로 간다(href). */
+export type NeedAction = { label: string; create?: NeedCreate; preset?: Record<string, string>; href?: string };
+export type Need = { text: string; actions: NeedAction[] };
+
+type P = { id: string };
+type A = { projectId: string | null; status: string };
+
+const REPO: NeedAction = { label: "저장소 붙이기", create: "repo" };
+const EMPTY_PROJECT: NeedAction = { label: "빈 프로젝트 만들기", create: "project" };
+
+/** 프로젝트가 하나도 없을 때 — 저장소를 붙이면 프로젝트가 생기고, 저장소 없이 빈 프로젝트도 된다. */
+export const NEED_PROJECT: Need = {
+  text: "먼저 프로젝트가 필요해요 — 저장소를 붙이면 프로젝트가 같이 생기고, 저장소 없이 빈 프로젝트를 만들어도 돼요.",
+  actions: [REPO, EMPTY_PROJECT],
+};
+
+/** 관측 원천 더하기 1단계 — 프로젝트와 그 프로젝트의 일하는(active) 에이전트가 있어야 고를 수 있다. */
+export function observeNeed(projects: readonly P[], agents: readonly A[], projectId: string): Need | null {
+  if (projects.length === 0) return NEED_PROJECT;
+  const active = agents.filter((a) => a.status === "active" && a.projectId !== null && projects.some((p) => p.id === a.projectId));
+  if (active.length === 0) {
+    return { text: "먼저 관측을 맡을 에이전트가 필요해요 — 프로젝트에 에이전트를 하나 만들어 주세요.", actions: [{ label: "에이전트 만들기", create: "agent", ...(projectId === "" ? {} : { preset: { projectId } }) }] };
+  }
+  if (projectId !== "" && !active.some((a) => a.projectId === projectId)) {
+    return { text: "이 프로젝트에는 일하는 에이전트가 없어요 — 다른 프로젝트를 고르거나 이 프로젝트에 에이전트를 만들어 주세요.", actions: [{ label: "이 프로젝트에 에이전트 만들기", create: "agent", preset: { projectId } }] };
+  }
+  return null;
+}
+
+/** 일감 만들기 — 프로젝트가 없으면 칸 대신 안내와 단추. */
+export const workNeed = (projects: readonly P[]): Need | null => (projects.length === 0 ? NEED_PROJECT : null);
+
+/**
+ * 배포 카드 받기 — 쓸 수 있는(확인된·켜진) 대상과 저장소가 있어야 한다. 없으면 무엇이 먼저인지와 갈 곳.
+ * 저장소는 이 프로젝트에 붙이고(preset — 비우면 새 프로젝트가 생긴다, Codex r1), 대상은 프로젝트 화면의 배포 대상 칸에서 더한다. 권한은 서버가 다시 본다.
+ */
+export function deployNeed(usableTargets: number, allTargets: number, repos: number, projectId: string): Need | null {
+  const settingsHref = `#/projects/${encodeURIComponent(projectId)}`;
+  if (repos === 0) return { text: "먼저 이 프로젝트에 저장소가 필요해요 — 배포 카드는 저장소의 확정 커밋을 고정해요.", actions: [{ label: "저장소 붙이기", create: "repo", preset: { projectId } }] };
+  if (allTargets === 0) return { text: "아직 배포 대상이 없어요 — 프로젝트 설정에서 Jenkins 배포 대상을 먼저 더해 주세요.", actions: [{ label: "배포 대상 더하러 가기", href: settingsHref }] };
+  if (usableTargets === 0) return { text: "쓸 수 있는 배포 대상이 없어요 — 대상을 확인(대상 확인·사용)하거나 다시 켜 주세요.", actions: [{ label: "배포 대상 보러 가기", href: settingsHref }] };
+  return null;
+}
+
+/** 홈 머리 한 줄(볼 일이 0건일 때) — 에이전트가 하나도 없으면 "지켜보고 있어요" 대신 첫 세팅 안내(ORB-247). 은퇴도 "있음"(첫 세팅과 같은 기준). */
+export const quietLead = (agents: number): string =>
+  agents === 0
+    ? "아직 일하는 에이전트가 없어요. 아래 첫 세팅을 따라 두뇌·예산·저장소·에이전트를 차례로 준비해요."
+    : "지금은 사람이 볼 일이 없어요. 에이전트들이 대신 지켜보고 있어요.";
+
+/**
+ * 에이전트 빈 상태의 단추 — 첫 세팅 ④와 같은 기준(canMakeAgent: 고를 수 있는 두뇌가 있어야). 없으면 두뇌 연결로 보낸다(ORB-247 B-30: 화면마다 말이 달랐다).
+ * brainsRaw 를 아직 못 읽었으면(undefined) 에이전트 만들기 — 만들기 창이 두뇌 없음을 다시 안내한다.
+ */
+export function agentAction(brainsRaw: unknown, projectId?: string): { action: NeedAction; hint: string | null } {
+  if (brainsRaw !== undefined && !canMakeAgent(brainsRaw)) return { action: { label: "두뇌 연결하러 가기", href: "#/brains" }, hint: "에이전트는 두뇌가 있어야 만들 수 있어요 — 먼저 두뇌를 연결해 주세요." };
+  return { action: { label: "에이전트 만들기", create: "agent", ...(projectId ? { preset: { projectId } } : {}) }, hint: null };
+}

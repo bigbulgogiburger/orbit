@@ -1,7 +1,9 @@
 // 시험용 가짜 docker·ssh(테스트 파일이 아니라 돌지 않는다). 받은 인자를 기록하고, 정해진 대로 흉내 낸다.
 // 사용: node fake-exec.mjs <docker|ssh|taskkill> <설정 JSON 경로> [실제 인자...]   (bin 폴더의 docker·ssh·taskkill(.exe) 가 이렇게 부른다)
-// 설정: { log, docker: { version, down, exitWith, rmFails, tamperGit, plantGit, makeGit, contexts, contextDelayMs, sawEnv }, ssh: { map: [[원격 앞머리, 이 PC 폴더]...], fail, home, hangOn, failOn } }
+// 설정: { log, docker: { version, down, defaultDown, exitWith, rmFails, tamperGit, plantGit, makeGit, contexts, contextDelayMs, contextListArray, sawEnv }, ssh: { map: [[원격 앞머리, 이 PC 폴더]...], fail, home, hangOn, failOn } }
 //  · docker [--context <c>] … — 앞머리 --context 는 기록만 하고 벗긴다. contexts: {이름: 엔진 주소} — `context inspect <c> --format …` 이 그 주소를 답한다(없으면 실패).
+//    defaultDown: default 엔진(/var/run/docker.sock)만 없다 — 다른 context 의 version 은 답한다(맥 Docker Desktop 흉내, ORB-249).
+//    `context ls --format json` 은 default(unix:///var/run/docker.sock)와 contexts 를 한 줄에 하나씩(docker 28) — contextListArray 면 배열 하나(옛 판).
 //  · docker run … -v <src>:/w [-v <src>/.git:/w/.git:ro] [-v <q>:/orbit-q:ro] [-e NAME…] -w /w <image> <명령…> — 컨테이너 대신 이 PC 의 <src> 에서 명령을 돌린다
 //    (`sh -c <명령>` 은 이 PC 셸로). 명령 인자의 /w·/orbit-q 경로는 이 PC 폴더로 바꾼다. -e 이름의 값이 이 가짜의 환경에 있으면 컨테이너 안(자식)에도 넘긴다(docker 처럼).
 //    sawEnv: 경로를 주면 -e 로 받은 이름과 값이 있었는지(값은 남기지 않음)를 그 파일에 JSON 으로 남긴다.
@@ -46,7 +48,7 @@ if (tool === "docker") {
     argv = argv.slice(2);
   }
   if (argv[0] === "version") {
-    if (d.down === true || (context !== null && context !== "default" && !(d.contexts ?? {})[context])) {
+    if (d.down === true || (d.defaultDown === true && (context === null || context === "default")) || (context !== null && context !== "default" && !(d.contexts ?? {})[context])) {
       process.stderr.write("Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?\n");
       process.exit(1);
     }
@@ -64,6 +66,12 @@ if (tool === "docker") {
     process.stdout.write(`${host}\n`);
     process.exit(0);
   }
+  if (argv[0] === "context" && argv[1] === "ls") {
+    const rows = [{ Current: false, Description: "Current DOCKER_HOST based configuration", DockerEndpoint: "unix:///var/run/docker.sock", Error: "", Name: "default" },
+      ...Object.entries(d.contexts ?? {}).map(([Name, DockerEndpoint], i) => ({ Current: i === 0, Description: "", DockerEndpoint, Error: "", Name }))];
+    process.stdout.write(d.contextListArray === true ? `${JSON.stringify(rows)}\n` : rows.map((r) => `${JSON.stringify(r)}\n`).join(""));
+    process.exit(0);
+  }
   if (argv[0] === "rm") {
     if (d.rmFails === true) {
       process.stderr.write("Error response from daemon: cannot remove container: permission denied\n");
@@ -73,7 +81,7 @@ if (tool === "docker") {
     process.exit(1);
   }
   if (argv[0] !== "run") {
-    process.stderr.write("fake docker: run·version·rm·context inspect 만 안다\n");
+    process.stderr.write("fake docker: run·version·rm·context inspect·context ls 만 안다\n");
     process.exit(2);
   }
   if (typeof d.exitWith === "number") process.exit(d.exitWith);

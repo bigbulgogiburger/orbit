@@ -77,7 +77,8 @@ export function FolderPicker({ value, onPick }: { value: string; onPick: (path: 
       </div>
       {list && (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <code className="min-w-0 flex-1 truncate text-xs" title={list.path}>{list.path}</code>
+          {/* 깊은 경로는 앞을 줄이고 끝(지금 폴더 이름)을 보인다(ORB-248) — 줄 방향만 오른쪽에서, 경로 글자는 왼→오 그대로 */}
+          <code dir="rtl" className="min-w-0 flex-1 truncate text-left text-xs" title={list.path}><bdi dir="ltr">{list.path}</bdi></code>
           {list.isRepo && <Tone tone="ok">git 저장소</Tone>}
           <Button type="button" size="sm" className="rounded-full" disabled={busy} onClick={() => pick(list.path)}>
             이 폴더 고르기

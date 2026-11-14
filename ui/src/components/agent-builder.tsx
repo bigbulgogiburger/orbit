@@ -152,7 +152,8 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft, onFo
       data-testid="agent-builder"
       onSubmit={(e) => e.preventDefault()}
     >
-      <div className="grid gap-3 sm:grid-cols-2">
+      {/* 두뇌 칸 글(종류·로그인·모델)이 길어 반 칸이면 잘린다 — 두 칸을 위아래로(ORB-248) */}
+      <div className="grid gap-3">
         <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor="builder-brain" className="text-[13px] font-medium">
             대화할 두뇌
@@ -188,10 +189,8 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft, onFo
         <Textarea id="builder-text" rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="예: 가게 주문 문의를 정리하고, 환불은 직접 하지 않고, 하루에 한 번 요약해 주는 에이전트" />
         <p className="text-xs text-muted-foreground">필요한 것만 되물어요(최대 20번). 비밀번호·토큰은 적지 마세요 — 적어도 가려서 저장해요.</p>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button type="button" variant="ghost" size="sm" className="rounded-full" onClick={onFormInstead}>
-          {FORM_INSTEAD}
-        </Button>
+      {/* '양식으로 직접'은 창 위 탭에 이미 있다 — 여기서 또 보이지 않는다(ORB-248) */}
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <ActionButton className="rounded-full px-5" disabled={text.trim() === "" || picked === ""} onAct={async () => { clearChatReturn(); return take(await post<TurnReply>("/api/clarify", { purpose: "agent", projectId: projectId || null, brain: picked, text })); }}>
           <MessageCircleQuestion aria-hidden="true" />
           대화 시작
