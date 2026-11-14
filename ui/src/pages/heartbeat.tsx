@@ -388,7 +388,8 @@ export function HeartbeatPage() {
         description="담당 에이전트가 정해진 간격으로 깨어나 새 변경·할 일·정기 점검을 살펴요. 사람 없이 코드를 돌리는 일은 격리 실행 장소나 적용된 허용 카드가 있을 때만 해요."
         meta={
           <>
-            {o.tick.running ? <Tone tone="info">● 도는 중</Tone> : <Tone tone="muted">○ 쉬는 중</Tone>}
+            {/* 모두 멈춤 중이면 '쉬는 중'이 아니라 멈춤 — 틱은 돌아도 새 자동 실행을 시작하지 않는다(ORB-268 S009) */}
+            {o.estop.on ? <Tone tone="bad">■ 모두 멈춤</Tone> : o.tick.running ? <Tone tone="info">● 도는 중</Tone> : <Tone tone="muted">○ 쉬는 중</Tone>}
             {last?.at ? <When iso={last.at} prefix="마지막 틱 " /> : <span>아직 돈 적 없어요</span>}
             {o.tick.nextAt ? <When iso={o.tick.nextAt} prefix="다음 틱 " /> : <span>이 화면의 데몬은 틱을 돌리지 않아요</span>}
             {o.tick.intervalSec !== null && <span className="tnum">간격 {o.tick.intervalSec}초</span>}

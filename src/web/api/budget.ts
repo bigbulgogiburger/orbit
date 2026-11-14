@@ -73,6 +73,7 @@ route("GET", "/api/costs", ({ app, query }) => {
       projectId: p === null || p === "" ? undefined : idOf(p, "프로젝트"),
       agentId: a === null || a === "" ? undefined : idOf(a, "에이전트"),
       limit: l === null || l === "" ? 200 : intIn(l, "limit", 1, 1000),
+      brainOnly: query.get("brainOnly") === "1",
     }),
   };
 });
