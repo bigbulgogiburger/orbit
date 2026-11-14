@@ -13,6 +13,7 @@ const USAGE = `  orbit observe source add --config <JSON 파일>       공개 �
   orbit observe source secret set|clear <id> --field password|key|passphrase|access-id|secret-key
                                                      숨김 입력 또는 표준 입력(키는 PEM 여러 줄); 값 인자 금지
   orbit observe source list|probe|scan-host|remove [id] [--json]
+  orbit observe source scan-host <id> --expect <SHA256:…> (알고 있는 지문과 같을 때만 바로 저장, 다르면 막음)
   orbit observe source confirm-host <id> --fingerprint <SHA256:…> (사람이 터미널에서 확인)
   orbit observe source configure <id> [--ssh-path <절대 경로>] [--sudo on|off] (전체 owner)
   orbit observe tick [--json]                          고정 읽기 명령 한 바퀴
@@ -37,7 +38,7 @@ registerCommand("observe", { usage: USAGE, run: async (sub, rest, io: Io, home) 
     try { return await observeSecretCommand(app, op, id, field as SecretField, localPerson(app).id, io); }
     finally { app.db.close(); }
   }
-  const p = parseArgs(rest, { values: ["config", "fingerprint", "ssh-path", "sudo", "name", "kind", "target"], bools: ["json"], maxPos: 2 });
+  const p = parseArgs(rest, { values: ["config", "fingerprint", "expect", "ssh-path", "sudo", "name", "kind", "target"], bools: ["json"], maxPos: 2 });
   const app = openApp(home, io.env);
   try {
     const show = (x: unknown): number => { io.out(`${JSON.stringify(x, null, 2)}\n`); return EXIT.ok; };
@@ -56,7 +57,7 @@ registerCommand("observe", { usage: USAGE, run: async (sub, rest, io: Io, home) 
         return show(await addSource(app, input, person.id));
       }
       if (verb === "probe") return show(await readSource(app, id, true));
-      if (verb === "scan-host") return show(await scanHost(app, id, person.id));
+      if (verb === "scan-host") return show(await scanHost(app, id, person.id, str(p.flags.expect)));
       if (verb === "confirm-host") return show(confirmHost(app, id, str(p.flags.fingerprint), person.id));
       if (verb === "remove") { await removeSource(app, id, person.id); return show({ ok: true }); }
       if (verb === "configure") {
