@@ -1,6 +1,6 @@
 // 승인 카드(git 밖 결정 — 무인 실행 허용·예산·스킬 등). 답(접수)과 적용은 따로, 본 화면 해시로 묶는다.
 import { useEffect, useRef } from "react";
-import { ArrowRight, Clock, Lightbulb, Stamp } from "lucide-react";
+import { ArrowRight, Clock, Lightbulb } from "lucide-react";
 import { ActionButton, Actor, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { Markdown } from "@/components/markdown";
 import { ApplyRow, CardRecommend, answerOptions } from "@/components/card-answers";
@@ -146,11 +146,6 @@ export function ApprovalPage({ id }: { id: string }) {
       <PageHeader
         crumbs={[{ label: "승인 카드", href: "#/approvals" }]}
         title={a.title}
-        icon={
-          <span className="hidden size-12 shrink-0 items-center justify-center rounded-2xl bg-secondary text-primary sm:flex">
-            <Stamp className="size-6" aria-hidden="true" />
-          </span>
-        }
         meta={
           <>
             <StateBadge k={a.status} />

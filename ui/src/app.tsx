@@ -43,10 +43,10 @@ const TITLES: Record<string, string> = {
   home: "홈",
   approval: "승인 카드",
   project: "프로젝트",
-  repo: "변경 · 결정 카드",
+  repo: "프로젝트",
   skillDraft: "스킬 만들기",
   workItem: "일감",
-  agent: "에이전트",
+  agent: "에이전트·조직도",
   notFound: "없는 화면",
 };
 

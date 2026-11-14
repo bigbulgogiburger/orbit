@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { ActionButton, Actor, AgentChip, CodeHint, EmptyState, ErrorState, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
+import { ActionButton, Actor, AgentChip, CodeHint, EmptyState, ErrorState, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, jumpToForm } from "@/components/common";
 import { NEED_PROJECT } from "@/lib/empty";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -297,10 +297,10 @@ function AddRoutine({ onChanged }: { onChanged: () => void }) {
   return (
     <form className="mt-3 grid gap-3 rounded-2xl bg-muted/40 p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_10rem_10rem_minmax(0,1fr)_auto] lg:items-end" onSubmit={(e) => e.preventDefault()}>
       <div className="min-w-0">
-        <Label htmlFor="rt-project" className="mb-1.5 block text-xs text-muted-foreground">
+        <Label htmlFor="rt-project" className="mb-1.5 block text-[13px] font-medium">
           프로젝트
         </Label>
-        <NativeSelect id="rt-project" value={projectId} onChange={(e) => setProjectId(e.target.value)} className="w-full" size="sm">
+        <NativeSelect id="rt-project" value={projectId} onChange={(e) => setProjectId(e.target.value)} className="w-full">
           <NativeSelectOption value="">고르세요</NativeSelectOption>
           {dir.projects.map((p) => (
             <NativeSelectOption key={p.id} value={p.id}>
@@ -310,10 +310,10 @@ function AddRoutine({ onChanged }: { onChanged: () => void }) {
         </NativeSelect>
       </div>
       <div>
-        <Label htmlFor="rt-kind" className="mb-1.5 block text-xs text-muted-foreground">
+        <Label htmlFor="rt-kind" className="mb-1.5 block text-[13px] font-medium">
           종류
         </Label>
-        <NativeSelect id="rt-kind" value={kind} onChange={(e) => setKind(e.target.value)} className="w-full" size="sm">
+        <NativeSelect id="rt-kind" value={kind} onChange={(e) => setKind(e.target.value)} className="w-full">
           {Object.entries(KIND).map(([k, label]) => (
             <NativeSelectOption key={k} value={k}>
               {label}
@@ -322,16 +322,16 @@ function AddRoutine({ onChanged }: { onChanged: () => void }) {
         </NativeSelect>
       </div>
       <div>
-        <Label htmlFor="rt-schedule" className="mb-1.5 block text-xs text-muted-foreground">
+        <Label htmlFor="rt-schedule" className="mb-1.5 block text-[13px] font-medium">
           일정(분 시 일 월 요일, UTC)
         </Label>
-        <Input id="rt-schedule" value={schedule} maxLength={100} onChange={(e) => setSchedule(e.target.value)} className="h-8 font-mono text-xs" />
+        <Input id="rt-schedule" value={schedule} maxLength={100} onChange={(e) => setSchedule(e.target.value)} className="font-mono text-[13px]" />
       </div>
       <div className="min-w-0">
-        <Label htmlFor="rt-command" className="mb-1.5 block text-xs text-muted-foreground">
+        <Label htmlFor="rt-command" className="mb-1.5 block text-[13px] font-medium">
           고정 정책의 명령(정책 명령만)
         </Label>
-        <NativeSelect id="rt-command" value={command} onChange={(e) => setCommand(e.target.value)} className="w-full" size="sm" disabled={kind !== "custom"}>
+        <NativeSelect id="rt-command" value={command} onChange={(e) => setCommand(e.target.value)} className="w-full" disabled={kind !== "custom"}>
           <NativeSelectOption value="">{kind !== "custom" ? "필요 없어요" : commands.length === 0 ? "고정한 정책이 없어요" : "고르세요"}</NativeSelectOption>
           {commands.map((c) => (
             <NativeSelectOption key={c} value={c}>
@@ -347,8 +347,7 @@ function AddRoutine({ onChanged }: { onChanged: () => void }) {
         ok="정기 점검을 더했어요"
         after={onChanged}
         disabled={!ready}
-        size="sm"
-        className="rounded-full"
+        className="rounded-full px-5"
       >
         <Plus /> 더하기
       </ActionButton>
@@ -396,9 +395,21 @@ export function HeartbeatPage() {
           </>
         }
         actions={
-          <ActionButton onAct={() => post("/api/heartbeat/tick", {})} ok="한 바퀴 돌렸어요" after={refresh} size="sm" variant="outline" className="rounded-full" disabled={o.tick.running || viewer} title={viewer ? VIEW_ONLY_REASON : undefined}>
-            <RefreshCw /> 지금 한 바퀴
-          </ActionButton>
+          <>
+            <ActionButton onAct={() => post("/api/heartbeat/tick", {})} ok="한 바퀴 돌렸어요" after={refresh} size="sm" variant="outline" className="rounded-full" disabled={o.tick.running || viewer} title={viewer ? VIEW_ONLY_REASON : undefined}>
+              <RefreshCw /> 지금 한 바퀴
+            </ActionButton>
+            <Button
+              size="sm"
+              className="rounded-full"
+              onClick={() => {
+                setAdding(true);
+                setTimeout(() => jumpToForm("routines"), 0);
+              }}
+            >
+              <CalendarClock /> 점검 더하기
+            </Button>
+          </>
         }
       />
       <EstopPanel estop={o.estop} onChanged={refresh} />
@@ -431,11 +442,14 @@ export function HeartbeatPage() {
       </Section>
       <Section
         title="정기 점검"
+        id="routines"
         description="의존성·비밀·문서는 읽기만 하고, 정책 명령은 무인 실행 조건을 따라요. 놓친 실행은 몰아서 돌리지 않아요."
         action={
-          <Button size="sm" variant="ghost" className="rounded-full" onClick={() => setAdding((v) => !v)} aria-expanded={adding}>
-            <CalendarClock /> {adding ? "닫기" : "점검 더하기"}
-          </Button>
+          adding ? (
+            <Button size="sm" variant="ghost" className="rounded-full" onClick={() => setAdding(false)}>
+              닫기
+            </Button>
+          ) : undefined
         }
         bodyClassName="px-2 pb-3"
       >

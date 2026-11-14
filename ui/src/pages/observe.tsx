@@ -73,14 +73,15 @@ function Field({ label, children }: {
 }) {
   return (
     <label className="grid min-w-0 gap-1.5 text-sm">
-      <span>{label}</span>
+      <span className="text-[13px] font-medium">{label}</span>
       {children}
     </label>
   );
 }
+// 고르기 상자는 공통 NativeSelect 와 같은 알약형 36px(ORB-266 Z-21)
 const selectClass =
-  "h-9 w-full min-w-0 rounded-md border border-input " +
-  "bg-background px-2 text-sm";
+  "h-9 w-full min-w-0 rounded-4xl border border-input " +
+  "bg-input/30 px-3 text-sm";
 const defaults = (): Form => ({
   kind: "ssh", name: "", projectId: "", agentId: "",
   mode: "host", host: "", port: "22", user: "", alias: "",

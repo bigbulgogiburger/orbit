@@ -4,7 +4,7 @@
 // GitLab '기능 확인'(ORB-16)은 버전·API 판과 기능별 사용 가능 여부를 읽기만 해서 본다 — 모르는 것은 '모름'으로 두고, 옛 판이면 git 범위 경로만이라고 알린다.
 // 바깥 변경(PR·MR, ORB-5)은 트래커 줄 안에서 받는다 — 그 저장소의 것만, 읽기만(components/host-changes.tsx).
 import { useId, useState } from "react";
-import { CloudDownload, ExternalLink, LockOpen, MessageSquarePlus, Stethoscope, Ticket, Trash2 } from "lucide-react";
+import { CloudDownload, ExternalLink, LockOpen, MessageSquarePlus, Plus, Stethoscope, Ticket, Trash2 } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { SpecForm, type FieldSpec } from "@/components/spec-form";
-import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Tone, When, Why, toastTone } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Tone, When, Why, toastTone, jumpToForm } from "@/components/common";
 import { HostChanges } from "@/components/host-changes";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -486,6 +486,11 @@ export function TrackersPage() {
       <PageHeader
         title="트래커"
         description="GitHub Issues·GitLab·Jira Cloud 이슈를 일감으로 가져와요. 제목·본문·열림/닫힘은 트래커가 원본이라 Orbit 에서는 읽기만 하고, Orbit 에서 바꾼 상태는 트래커로 자동으로 보내지 않아요."
+        actions={
+          <Button size="sm" className="rounded-full" onClick={() => jumpToForm("add-tracker")}>
+            <Plus /> 트래커 붙이기
+          </Button>
+        }
       />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <Section title="붙은 트래커" description={ts.length > 0 ? `${ts.length}개` : undefined} bodyClassName="px-2 pb-2">
@@ -499,7 +504,7 @@ export function TrackersPage() {
             </ul>
           )}
         </Section>
-        <Section title="트래커 붙이기" description="프로젝트 owner 만 붙이고 뗄 수 있어요. 지금 가져오기는 그 프로젝트의 결정 권한이 있으면 돼요.">
+        <Section title="트래커 붙이기" id="add-tracker" description="프로젝트 owner 만 붙이고 뗄 수 있어요. 지금 가져오기는 그 프로젝트의 결정 권한이 있으면 돼요.">
           <AddTracker onAdded={refresh} />
         </Section>
       </div>

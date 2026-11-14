@@ -1,7 +1,7 @@
 // 왼쪽 사이드바 — 묶음(오늘·일·조직·설정)과 개수 뱃지, 담당 에이전트 미니 목록, 내 정보.
 // 좁은 화면(768px 아래)에서는 shadcn Sidebar 가 시트(Sheet)로 바뀐다.
 import type { ComponentType, ReactNode } from "react";
-import { Activity, Bot, BrainCircuit, FolderGit2, Headset, HeartPulse, House, ListTodo, Lock, NotebookPen, Send, Server, Sparkles, Stamp, Target, Users, Wallet } from "lucide-react";
+import { Activity, Bot, BrainCircuit, FolderGit2, Headset, HeartPulse, History, House, ListTodo, Lock, NotebookPen, Send, Server, Sparkles, Stamp, Target, Users, Wallet } from "lucide-react";
 import { Ticket } from "lucide-react";
 import { cn } from "cn";
 import {
@@ -52,7 +52,7 @@ export const NAV: Group[] = [
     label: "조직",
     items: [
       { key: "org", label: "에이전트·조직도", href: "#/org", icon: Bot, routes: ["org", "agent"] },
-      { key: "runs", label: "실행 기록", href: "#/runs", icon: Activity, routes: ["runs"] },
+      { key: "runs", label: "실행 기록", href: "#/runs", icon: History, routes: ["runs"] },
       { key: "heartbeat", label: "하트비트", href: "#/heartbeat", icon: HeartPulse, routes: ["heartbeat"] },
       { key: "brains", label: "두뇌", href: "#/brains", icon: BrainCircuit, routes: ["brains"] },
       { key: "memory", label: "기억", href: "#/memory", icon: NotebookPen, routes: ["memory"] },

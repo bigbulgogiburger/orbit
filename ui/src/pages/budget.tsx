@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ArrowRight, Coins, Gauge, Infinity as InfinityIcon, Plus, Trash2 } from "lucide-react";
 import { cn } from "cn";
-import { ActionButton, AgentChip, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Shimmer, StateBadge, Tone, When } from "@/components/common";
+import { ActionButton, AgentChip, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Shimmer, StateBadge, Tone, When, jumpToForm } from "@/components/common";
 import { Mascot } from "@/components/mascot";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -251,7 +251,7 @@ function NewPolicy({ reload }: { reload: () => void }) {
   const ready = (d.scope === "global" || d.scopeId !== "") && (d.unlimited || d.limit.trim() !== "");
   const targetName = targets.find((t) => t.id === d.scopeId)?.name ?? "모든 프로젝트";
   return (
-    <Section title="새 예산 정책" description="범위(전체·프로젝트·에이전트) × 지표 × 창(UTC). 한도 0 은 0 이에요 — 막지 않으려면 '무제한'을 고르세요.">
+    <Section title="새 예산 정책" id="new-policy" description="범위(전체·프로젝트·에이전트) × 지표 × 창(UTC). 한도 0 은 0 이에요 — 막지 않으려면 '무제한'을 고르세요.">
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="flex min-w-0 flex-col gap-1.5 text-[13px] font-medium">
           범위
@@ -444,11 +444,14 @@ export function BudgetPage() {
     <div className="space-y-6">
       <PageHeader
         title="예산"
-        actions={back && <Button variant="outline" className="rounded-full" onClick={() => {
-          const href = beginChatReturn();
-          if (href === location.hash) restoreAgentChat(href);
-          else if (href) go(href);
-        }}>대화로 돌아가기</Button>}
+        actions={<>
+          {back && <Button variant="outline" className="rounded-full" onClick={() => {
+            const href = beginChatReturn();
+            if (href === location.hash) restoreAgentChat(href);
+            else if (href) go(href);
+          }}>대화로 돌아가기</Button>}
+          {canEdit && <Button size="sm" className="rounded-full" onClick={() => jumpToForm("new-policy")}><Plus /> 정책 만들기</Button>}
+        </>}
         description="두뇌를 부르는 일(맡기기·리뷰)은 예산 안에서만 시작해요. 한도에 닿으면 멈추고, 카드를 '적용'해야 다시 돌아요."
         meta={
           <>

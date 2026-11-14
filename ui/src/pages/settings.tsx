@@ -38,19 +38,19 @@ export function SettingsPage() {
   const owner = session.person.role === "owner";
   return (
     <div className="space-y-6">
-      <PageHeader title="사람·기록" description="결정은 사람이 해요. 전체 owner 는 어디서나, 그 밖에는 프로젝트 구성원(owner·approver)만 답할 수 있어요." />
+      <PageHeader
+        title="사람·기록"
+        description="결정은 사람이 해요. 전체 owner 는 어디서나, 그 밖에는 프로젝트 구성원(owner·approver)만 답할 수 있어요."
+        actions={
+          owner ? (
+            <Button size="sm" className="rounded-full" onClick={() => openCreate("person")}>
+              <UserPlus /> 사람 더하기
+            </Button>
+          ) : undefined
+        }
+      />
       <div className="grid items-start gap-6 lg:grid-cols-[380px_minmax(0,1fr)]">
-        <Section
-          title="사람"
-          action={
-            owner ? (
-              <Button size="sm" variant="ghost" className="rounded-full" onClick={() => openCreate("person")}>
-                <UserPlus /> 더하기
-              </Button>
-            ) : undefined
-          }
-          bodyClassName="px-2 pb-3"
-        >
+        <Section title="사람" bodyClassName="px-2 pb-3">
           <ul className="space-y-1">
             {people.data.people.map((p) => (
               <li key={p.id} className="flex items-center gap-3 rounded-xl px-3 py-2">

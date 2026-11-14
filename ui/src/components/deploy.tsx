@@ -59,6 +59,12 @@ function VerifyTarget({t,reload}:{t:DeployTarget;reload:()=>void}) {
  const [checks,setChecks]=useState<JobCheck[]|null>(null);
  return <div className="space-y-2"><ActionButton variant="outline" size="sm" disabled={t.transportIdentityChanged} onAct={async()=>{try{return await post<DeployTarget&{checks?:JobCheck[]}>("/api/deploy/targets/"+enc(t.id)+"/verify",{version:t.version});}catch(e){setChecks(checksOf(e));throw e;}}} after={r=>{setChecks(checksOf(r));reload();}}>대상 확인·사용</ActionButton>{checks&&<CheckList checks={checks}/>}</div>;
 }
+/**
+ * 배포 양식 모양을 공통 양식(SpecForm)과 같게(ORB-266 Z-21): 칸 이름 13px 굵게 · 고르기 상자 알약형 36px · 주 단추는 오른쪽 알약.
+ * 칸 줄마다 클래스를 바꾸지 않고 양식 틀 한 곳에서 맞춘다(자식 선택자가 맨 select 의 rounded-md·p-2 보다 앞선다).
+ */
+const DEPLOY_FORM =
+  "mt-3 grid gap-3 [&_label]:grid [&_label]:min-w-0 [&_label]:gap-1.5 [&_label]:text-[13px] [&_label]:font-medium [&_input]:font-normal [&_textarea]:font-normal [&_select]:h-9 [&_select]:w-full [&_select]:rounded-4xl [&_select]:border-input [&_select]:bg-input/30 [&_select]:px-3 [&_select]:py-1 [&_select]:text-sm [&_select]:font-normal [&_button[type=submit]]:justify-self-end [&_button[type=submit]]:rounded-full [&_button[type=submit]]:px-5";
 function TargetEditor({projectId,target,reload,onSaved}:{projectId:string;target?:DeployTarget;reload:()=>void;onSaved?:()=>void}) {
  const id=useId(),[name,setName]=useState(target?.name??""),[endpoint,setEndpoint]=useState(target?.endpoint??""),
  [job,setJob]=useState(target?.job??""),[kind,setKind]=useState(target?.transport.kind??"https"),
@@ -67,7 +73,7 @@ function TargetEditor({projectId,target,reload,onSaved}:{projectId:string;target
  [error,setError]=useState(""),[busy,setBusy]=useState(false);
  const sources=useApi<{sources:{id:string;name:string;connection:{kind:string}}[]}>(kind==="ssh-tunnel"?"/api/observe/sources?projectId="+enc(projectId):null);
  return <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">{target?"연결 설정 바꾸기":"배포 대상 추가"}</summary>
- <form className="mt-3 grid gap-3" onSubmit={async e=>{e.preventDefault();setError("");setBusy(true);try{
+ <form className={DEPLOY_FORM} onSubmit={async e=>{e.preventDefault();setError("");setBusy(true);try{
    const parameters:unknown=JSON.parse(rules);await api(target?"PATCH":"POST",target?"/api/deploy/targets/"+enc(target.id):"/api/deploy/targets",{name,projectId,endpoint,job,transport:kind==="https"?{kind}:{kind,sourceId:source},parameters,artifact:artifact||null,...(target?{version:target.version}:{})});onSaved?.();reload();
   }catch(e){setError(e instanceof SyntaxError?"파라미터 규칙 JSON을 확인해 주세요":e instanceof Error?e.message:"저장 실패");}finally{setBusy(false);}}}>
   {!target&&<JenkinsGuide/>}
@@ -97,7 +103,7 @@ function RequestCard({projectId,targets,defaultId,root,canConfigure,reload}:{pro
  // 고를 대상·저장소가 없으면 칸 대신 먼저 할 일 + 갈 곳(ORB-247 G-33 — 칸은 다 열리고 단추만 이유 없이 꺼져 있었다)
  const need=deployNeed(usable.length,targets.filter(t=>!t.archived).length,project?.repos.length??0,projectId);
  return <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">배포 카드 받기</summary>
- {need?<div className="mt-3"><NeedBox need={need}/></div>:<form ref={formRef} className="mt-3 grid gap-3" onSubmit={async e=>{e.preventDefault();if(!target)return;setBusy(true);setError("");setStale(false);try{
+ {need?<div className="mt-3"><NeedBox need={need}/></div>:<form ref={formRef} className={DEPLOY_FORM} onSubmit={async e=>{e.preventDefault();if(!target)return;setBusy(true);setError("");setStale(false);try{
   const parameters=Object.fromEntries(Object.entries(target.parameters).map(([name,r])=>[name,r.kind==="fixed"?r.value:values[name]??(r.kind==="enum"?r.values[0]:"")]));
   const a=await post<Approval>("/api/deploy/targets/"+enc(target.id)+"/cards",{root:rootCommit,branch,remote,reason,evidence:evidence||"검사·리뷰·머지 증거 미제공",parameters});location.hash="#/approvals/"+enc(a.id);bumpChange();
  }catch(e){setError(e instanceof Error?e.message:"카드 발급 실패");setStale(e instanceof ApiError&&e.raw.startsWith("STALE_JOB_CONFIG"));}finally{setBusy(false);}}}>

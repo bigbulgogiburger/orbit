@@ -552,6 +552,11 @@ html[data-page="home"] .mascot[data-mood="retired"] * {
   animation: none !important;
 }
 
+/* 홈 피드: 상한 밖·이어지는 같은 에이전트 카드의 오브는 가만히(ORB-266 S024, lib/feed-motion.ts) */
+.mascot-still .mascot,
+.mascot-still .mascot * {
+  animation: none !important;
+}
 html[data-page-hidden="true"] *,
 html[data-page-hidden="true"] *::before,
 html[data-page-hidden="true"] *::after {

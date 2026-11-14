@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { ActionButton, EmptyState, ErrorState, IdChip, NeedButtons, Notice, PageHeader, Section, Shimmer, Tone, When } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, IdChip, NeedButtons, Notice, PageHeader, Section, Shimmer, Tone, When, jumpToForm } from "@/components/common";
 import { NEED_PROJECT } from "@/lib/empty";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -263,7 +263,7 @@ function NotePanel({ projectId, readOnly, onSaved }: { projectId: string; readOn
   const [body, setBody] = useState("");
   const [kind, setKind] = useState<"note" | "fact">("note");
   return (
-    <Section title="메모 남기기" description="사람이 아는 사실·함정을 남겨요. 비밀(토큰 모양)은 저장 전에 가려요.">
+    <Section title="메모 남기기" id="memo-new" description="사람이 아는 사실·함정을 남겨요. 비밀(토큰 모양)은 저장 전에 가려요.">
       <div className="space-y-2.5">
         <div className="flex min-w-0 gap-2">
           <NativeSelect value={kind} onChange={(e) => setKind(e.target.value === "fact" ? "fact" : "note")} aria-label="종류" className="shrink-0">
@@ -314,13 +314,18 @@ export function MemoryPage({ presetProject }: { presetProject: string }) {
         description="프로젝트마다 run 요약·실패 원인·적용된 결정·메모·인계 문서가 쌓여요. 원본은 내 PC 의 파일이고, 검색 색인은 언제든 다시 만들 수 있어요."
         actions={
           projects.length > 0 && (
-            <NativeSelect value={projectId} onChange={(e) => setPicked(e.target.value)} aria-label="프로젝트" className="max-w-[16rem]">
-              {projects.map((p) => (
-                <NativeSelectOption key={p.id} value={p.id}>
-                  {p.name}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+            <>
+              <NativeSelect value={projectId} onChange={(e) => setPicked(e.target.value)} aria-label="프로젝트" className="max-w-[16rem]">
+                {projects.map((p) => (
+                  <NativeSelectOption key={p.id} value={p.id}>
+                    {p.name}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+              <Button size="sm" className="rounded-full" onClick={() => jumpToForm("memo-new")}>
+                <NotebookPen /> 메모 남기기
+              </Button>
+            </>
           )
         }
       />
