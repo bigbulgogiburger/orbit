@@ -21,7 +21,8 @@ test("ORB-233 대상 고르기: 기본이 있으면 그것, 하나뿐이면 그�
 test("ORB-233 폼: 대상이 비면 카드 받기 버튼이 잠기고 안내가 보인다, 기본은 목록에 (기본) 표시", () => {
   const fn = src.slice(src.indexOf("function RequestCard("), src.indexOf("export function DeploymentStatus("));
   assert.match(fn, /useState<string\|null>\(null\)/, "처음 고른 값이 null(안 건드림)이 아니다");
-  assert.match(fn, /const target=pickTarget\(usable,selected,defaultId\);/);
+  // ORB-256: 고르던(미리 골라진) 대상이 꺼졌으면 다른 대상으로 말없이 바꾸지 않는다 — 그 밖에는 그대로 pickTarget
+  assert.match(fn, /const target=lost!==null\?undefined:pickTarget\(usable,selected,defaultId\);/);
   assert.match(fn, /<Button disabled=\{busy\|\|!target\|\|!rootCommit\} type="submit">/);
   assert.match(fn, /\{!target&&usable\.length>1&&<span[^>]*>\{DEFAULT_PICK_HINT\}<\/span>\}/);
   assert.match(fn, /\{t\.name\}\{t\.id===defaultId\?" \(기본\)":""\}/);

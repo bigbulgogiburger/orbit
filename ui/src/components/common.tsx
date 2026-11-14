@@ -22,8 +22,9 @@ import { absTime, ago } from "@/lib/format";
 import { STATE, TONE_CLASS, WORK, type StateMeta, type ToneName } from "@/lib/labels";
 import { WorkIcon } from "@/components/status-icon";
 import { SESSION_CHANGED_REASON } from "@/lib/session-change";
-import { type Tone as ToastTone, openCreate, sessionChangeStore, toast, useStore } from "@/lib/store";
+import { type Tone as ToastTone, bumpChange, openCreate, sessionChangeStore, toast, useStore } from "@/lib/store";
 import { type Need, type NeedAction, agentAction } from "@/lib/empty";
+import { RELOAD_LABEL, isConflictError } from "@/lib/concurrent";
 
 /** 긴 id — 고정폭 칩, 말줄임, 마우스를 올리면 전체, 누르면 복사. */
 export function IdChip({ id, className, max = "9rem" }: { id: string | null | undefined; className?: string; max?: string }) {
@@ -420,7 +421,8 @@ export function ActionButton<T, F = undefined>({
       }
       after?.(r);
     } catch (e) {
-      toast(e instanceof Error ? e.message : String(e), "bad");
+      // 지금 상태와 부딪힌 거절(409)에는 늘 「새로 읽기」 — 화면의 모든 읽기를 다시 한다(ORB-256).
+      toast(e instanceof Error ? e.message : String(e), "bad", isConflictError(e) ? { label: RELOAD_LABEL, run: bumpChange } : undefined);
     } finally {
       running.current = false;
       setBusy(false);

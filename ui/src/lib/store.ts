@@ -40,12 +40,14 @@ export const bumpChange = () => changeStore.set((n) => n + 1);
 
 // ── 토스트 ──
 export type Tone = "ok" | "bad" | "info" | "warn";
-export type Toast = { id: number; text: string; tone: Tone };
+/** action: 알림 안의 단추 하나(예: 409 의 「새로 읽기」, ORB-256). */
+export type ToastAction = { label: string; run: () => void };
+export type Toast = { id: number; text: string; tone: Tone; action?: ToastAction };
 export const toastStore = createStore<Toast[]>([]);
 let toastSeq = 0;
-export function toast(text: string, tone: Tone = "info") {
+export function toast(text: string, tone: Tone = "info", action?: ToastAction) {
   const id = ++toastSeq;
-  toastStore.set((xs) => [...xs.slice(-3), { id, text, tone }]);
+  toastStore.set((xs) => [...xs.slice(-3), action === undefined ? { id, text, tone } : { id, text, tone, action }]);
   setTimeout(() => dismissToast(id), tone === "bad" ? 8000 : 4200);
 }
 export const dismissToast = (id: number) => toastStore.set((xs) => xs.filter((x) => x.id !== id));

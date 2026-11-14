@@ -34,7 +34,9 @@ function toasterProblems(src: string): string[] {
 
 test("토스트: 본문은 클릭이 통과하고 닫기 단추만 클릭을 받는다 · 흐리게 하기는 안쪽 상자 · role=status·aria-live", () => {
   assert.deepEqual(toasterProblems(SRC), []);
-  assert.equal((SRC.match(/pointer-events-auto/g) ?? []).length, 1, "클릭을 받는 요소는 하나(닫기 단추)");
+  // 클릭을 받는 요소는 닫기 단추와, 있을 때만 그리는 알림 단추(409 의 「새로 읽기」, ORB-256) 둘뿐 — 둘 다 data-toast-close 단추(toasterProblems 가 본다)
+  assert.equal((SRC.match(/pointer-events-auto/g) ?? []).length, 2, "클릭을 받는 요소는 닫기 단추와 알림 단추뿐");
+  assert.match(SRC, /\{t\.action && \(\n\s+<button\n\s+type="button"\n\s+data-toast-close=""/, "알림 단추는 알림에 action 이 있을 때만");
   assert.match(SRC, /aria-label="알림 닫기"/);
   assert.match(SRC, /addEventListener\("pointermove"/, "포인터가 상자 위에 오면 흐리게 해 아래 단추가 보인다");
   assert.match(SRC, /removeEventListener\("pointermove"/, "알림이 없어지면 듣기를 멈춘다");

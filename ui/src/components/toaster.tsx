@@ -55,7 +55,22 @@ export function Toaster() {
               )}
             >
               <I className={cn("mt-0.5 size-4 shrink-0", COLOR[t.tone])} aria-hidden="true" />
-              <div className="min-w-0 flex-1 text-pretty">{t.text}</div>
+              <div className="min-w-0 flex-1 text-pretty">
+                {t.text}
+                {t.action && (
+                  <button
+                    type="button"
+                    data-toast-close=""
+                    onClick={() => {
+                      t.action?.run();
+                      dismissToast(t.id);
+                    }}
+                    className="pointer-events-auto ml-2 rounded-full border border-border px-2.5 py-0.5 text-xs font-medium hover:bg-muted"
+                  >
+                    {t.action.label}
+                  </button>
+                )}
+              </div>
               <button
                 type="button"
                 data-toast-close=""

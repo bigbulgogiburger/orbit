@@ -1,4 +1,5 @@
 // 승인 카드(git 밖 결정 — 무인 실행 허용·예산·스킬 등). 답(접수)과 적용은 따로, 본 화면 해시로 묶는다.
+import { useEffect, useRef } from "react";
 import { ArrowRight, Clock, Lightbulb, Stamp } from "lucide-react";
 import { ActionButton, Actor, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { Markdown } from "@/components/markdown";
@@ -12,7 +13,8 @@ import { RUN_ID_RE } from "@/lib/route";
 import { applyRoleBlock, applyToast, approvalAnswerBody, approvalApplyTargetOf, approvalApplyText, changedSince, chosenLabel, receiptToast, seenOf } from "@/lib/decision";
 import { ACTION_RUN, ANSWER, APPROVAL_KIND, VIEW_ONLY_REASON, actionRunToast } from "@/lib/labels";
 import { answererText, applierText } from "@/lib/permissions";
-import { bumpChange, sessionStore, useStore } from "@/lib/store";
+import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
+import { ANSWERED_ELSEWHERE, type AnswerWatch, type ApprovalMark, WATCH0, watchDone, watchMark, watchSent } from "@/lib/concurrent";
 import type { Approval, ObserveExecution } from "@/lib/types";
 
 function OpenCard({ a }: { a: Approval }) {
@@ -108,6 +110,15 @@ export function ApprovalPage({ id }: { id: string }) {
   const viewer = session?.person.role === "viewer";
   const q = useApi<Approval>(`/api/approvals/${enc(id)}`);
   const exec = useApi<{ execution: ObserveExecution | null }>(q.data?.kind === "observe-action" ? `/api/observe/actions/${enc(id)}/execution` : null);
+  // 다른 곳(다른 탭·사람)에서 먼저 답하면 열려 있던 답 단추·확인창이 말없이 사라진다 — 알림 한 줄(ORB-256 E-10). 내가 보낸 답은 알리지 않는다.
+  const watch = useRef<AnswerWatch>(WATCH0);
+  const mark: ApprovalMark | null = q.data ? { id: q.data.id, version: q.data.version, status: q.data.status } : null;
+  useEffect(() => {
+    if (mark === null) return;
+    const r = watchMark(watch.current, mark);
+    watch.current = r.state;
+    if (r.notify) toast(ANSWERED_ELSEWHERE, "warn");
+  }, [mark?.id, mark?.version, mark?.status]);
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
   const a = q.data;
@@ -198,7 +209,20 @@ export function ApprovalPage({ id }: { id: string }) {
                     title={a.canAnswer !== true ? "이 카드에 답할 권한이 없어요" : a.blockedAnswers?.[o.answer]}
                     freeze={seenNow}
                     changed={(f) => changedSince(f, seenNow())}
-                    onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : post(`/api/approvals/${enc(a.id)}/answer`, approvalAnswerBody(o.answer, f)))}
+                    onAct={async (f) => {
+                      if (f === null) throw new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요");
+                      watch.current = watchSent(watch.current, { id: a.id, version: a.version, status: "open" });
+                      let ok = false;
+                      try {
+                        const r = await post(`/api/approvals/${enc(a.id)}/answer`, approvalAnswerBody(o.answer, f));
+                        ok = true;
+                        return r;
+                      } finally {
+                        const d = watchDone(watch.current, ok);
+                        watch.current = d.state;
+                        if (d.notify) toast(ANSWERED_ELSEWHERE, "warn");
+                      }
+                    }}
                     confirmTitle={`'${o.label}'(으)로 접수할까요?`}
                     confirm={`접수만으로는 효력이 없어요 — '적용'을 눌러야 생기고, 적용할 때 조건을 다시 확인해요. ${effectText(o.effect)}`}
                     confirmLabel={`${o.label}(으)로 접수`}

@@ -28,6 +28,7 @@ function renderApproval(a: Record<string, unknown>, role = "approver", exec?: { 
     jsx: (type: unknown, props: Node["props"] | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     require(name: string) {
       if (name === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
+      if (name === "react") return { useRef: (v: unknown) => ({ current: v }), useEffect() {}, useState: (v: unknown) => [v, () => {}] };
       if (name === "@/lib/decision") return decision;
       if (name === "@/lib/approvals") return approvals;
       if (name === "@/lib/labels") return labels;

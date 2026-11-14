@@ -37,7 +37,7 @@ export const CLARIFY_RUN_LABEL = "에이전트 만들기 대화";
 export const NO_TOOL_GUARANTEE = "설명해서 만들기는 Claude Code 나 Codex 두뇌가 있어야 해요 — 지금은 양식으로 바로 만들 수 있어요.";
 export const FORM_INSTEAD = "양식으로 직접";
 export const INSTRUCTIONS_MAX = 8000;
-export const CONFLICT_TEXT = "다른 곳에서 바뀌었어요 — 새로 읽기";
+export const CONFLICT_TEXT = "다른 곳에서 먼저 바뀌었어요"; // 알림 옆에 「새로 읽기」 단추가 붙는다(ORB-256) — 글에 다시 쓰지 않는다
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const STATUSES = ["open", "drafted", "saved", "closed"] as const;

@@ -75,7 +75,7 @@ test("ORB-197-ui 지침 고치기 — version 을 보내고, CONFLICT 만 새로
   const ed = org.slice(org.indexOf("function InstructionsEditor"), org.indexOf("/** 두뇌·AI 리뷰 두뇌 바꾸기"));
   assert.match(ed, /api\("PATCH", `\/api\/agents\/\$\{enc\(agent\.id\)\}`, \{ version: agent\.version, instructions: text \}\)/);
   assert.match(ed, /isConflict\(e\)/);
-  assert.match(ed, /CONFLICT_TEXT/);
+  assert.match(ed, /CONFLICT_NOTICE/); // ORB-256: 충돌 띠는 무엇을 누르면 어떻게 되는지까지
   assert.match(ed, /after=\{refresh\}/);
   assert.match(ed, /remainingChars\(text\)/);
   assert.equal(/setAgent|mutate|optimistic/.test(ed), false);
