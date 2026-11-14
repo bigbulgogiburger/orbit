@@ -692,3 +692,16 @@ test("ORB-251 설명해서 만들기 대화 중 Esc·바깥·닫기 단추는 �
   const store = readFileSync(new URL("../../ui/src/lib/store.ts", import.meta.url), "utf8");
   assert.match(store, /export const closeCreate = \(\) => \{\s*createDirtyStore\.set\(false\);/, "저장 뒤 닫기·확인한 닫기는 다음 창에 물음을 남기지 않는다");
 });
+test("ORB-251 감사(J-33) 할 수 없는 일의 확인창은 실행 단추 없이 「닫기」만 — 실행 장소·두뇌", () => {
+  const h = harness(); (h.props as Record<string, unknown>).blocked = true; h.render(); h.click();
+  assert.equal(h.find("AlertDialog")!.props.open, true, "이유는 확인창으로 말한다");
+  assert.equal(h.find("AlertDialogAction"), undefined, "할 수 없는데 빨강 실행 단추가 있다");
+  assert.deepEqual(h.find("AlertDialogCancel")!.children, ["닫기"]);
+  h.close(); assert.equal(h.calls, 0);
+  const ok = harness(); ok.click();
+  assert.notEqual(ok.find("AlertDialogAction"), undefined); assert.deepEqual(ok.find("AlertDialogCancel")!.children, ["취소"]);
+  const exec = readFileSync(new URL("../../ui/src/pages/exec.tsx", import.meta.url), "utf8");
+  assert.match(exec, /confirmLabel="지우기"\s*blocked=\{l\.usedBy\.length > 0\}/);
+  const brains = readFileSync(new URL("../../ui/src/pages/brains.tsx", import.meta.url), "utf8");
+  assert.match(brains, /blocked=\{ask\.users\.length > 0\}/);
+});

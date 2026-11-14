@@ -368,6 +368,7 @@ export function ActionButton<T, F = undefined>({
   title,
   className,
   danger,
+  blocked,
 }: {
   onAct: (frozen: F) => Promise<T>;
   freeze?: () => F;
@@ -385,6 +386,8 @@ export function ActionButton<T, F = undefined>({
   title?: string;
   className?: string;
   danger?: boolean;
+  /** 확인창이 "지금은 할 수 없어요" 를 말할 때 — 실행 단추 없이 「닫기」만(ORB-251, J-33). 서버 거절을 일부러 부르지 않는다. */
+  blocked?: boolean;
 }) {
   installActionInput();
   // 다른 탭에서 로그인이 바뀐 옛 탭(ORB-245)이면 어떤 실행 단추도 — 이미 열린 확인창의 실행까지 — 끈다(화면 fail-closed, api 도 막는다).
@@ -464,8 +467,8 @@ export function ActionButton<T, F = undefined>({
               </Notice>
             )}
             <AlertDialogFooter>
-              <AlertDialogCancel>{stale ? "닫기" : "취소"}</AlertDialogCancel>
-              <AlertDialogAction
+              <AlertDialogCancel>{stale || blocked ? "닫기" : "취소"}</AlertDialogCancel>
+              {!blocked && <AlertDialogAction
                 variant={danger ? "destructive" : "default"}
                 disabled={stale || frozen === null || off}
                 onClick={(e) => {
@@ -480,7 +483,7 @@ export function ActionButton<T, F = undefined>({
                 }}
               >
                 {confirmLabel}
-              </AlertDialogAction>
+              </AlertDialogAction>}
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>

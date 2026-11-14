@@ -58,6 +58,7 @@ function DeleteBrain({ b, owner, onChange }: { b: Brain; owner: boolean; onChang
       confirmTitle={ask.title}
       confirm={ask.body}
       confirmLabel={ask.label}
+      blocked={ask.users.length > 0}
       danger
       after={onChange}
     >
