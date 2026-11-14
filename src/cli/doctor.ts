@@ -163,7 +163,7 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
   for (const t of listTrackers(app)) {
     const to = t.kind === "github" ? t.auth === "token" ? "api.github.com" : "gh CLI 가 설정한 GitHub 호스트" : hostOf(t.config.baseUrl);
     add("트래커", t.display, "info", `${t.kind} → ${to} · ${t.intervalMin}분마다${t.tokenEnv === null ? "" : ` · 토큰 ${t.tokenEnv} ${t.tokenPresent ? "있음" : "없음"}`}${t.emailEnv === null ? "" : ` · 이메일 ${t.emailEnv} ${t.emailPresent ? "있음" : "없음"}`}`);
-    egress.push({ what: `트래커 ${t.display}(${t.kind})`, to, when: t.kind === "jira" ? `인증·서버 정보 확인 또는 일감을 가져올 때(${t.intervalMin}분마다, 읽기만)` : `일감을 가져올 때(${t.intervalMin}분마다)·댓글을 남길 때` });
+    egress.push({ what: `트래커 ${t.display}(${t.kind})`, to, when: (t.kind === "jira" ? `인증·서버 정보 확인 또는 일감을 가져올 때(${t.intervalMin}분마다, 읽기만)` : `일감을 가져올 때(${t.intervalMin}분마다)·댓글을 남길 때`) + (t.exportNew ? " · 새 일감을 이슈로 만들 때(요약·Orbit 링크만, ORB-236)" : "") });
   }
 
   // ── 병합 결과 올리기(ORB-199) — 승인된 저장소가 있으면 통틀어 한 줄. 여기서 git 을 띄우지 않고 원격 주소도 읽지 않는다(주소에 자격 정보가 들어 있을 수 있다).

@@ -3,6 +3,7 @@ import { Worker } from "node:worker_threads";
 import type { App } from "../core/app.ts";
 import { one, run, tx } from "../core/db.ts";
 import { OrbitError, text } from "../core/errors.ts";
+import { exportNewWork } from "../core/hooks.ts";
 import { canWork, leadOf, listAgents } from "../org/agents.ts";
 import { createWork, getWork, transitionWork } from "../org/work.ts";
 import { sourceLabel } from "./commands.ts";
@@ -246,6 +247,7 @@ export function collect(app: App, s: Source, e: ErrorPiece, at: string, values: 
       inc = { projectId: s.projectId, fingerprint: e.fingerprint, workItemId: "", sourceIds: [s.id], firstAt: at, lastAt: at, count: 1, snippet: visibleWorkText(e.displaySnippet ?? e.snippet, 8000), routeReason: route.reason };
       const w = createWork(app, { projectId: s.projectId, kind: "incident", priority: "P2", title: incidentTitle(e.message, values, e.displayMessage), body: incidentBody(inc, [label]), assigneeAgentId: route.id, labels: [label], externalRef: `observe:${e.fingerprint}` }, "observe"); // GUARD:orb151-title
       inc.workItemId = w.id;
+      exportNewWork(app, w.id, "observe"); // ORB-236 스위치를 켠 트래커에도 — 같은 사건이 다시 나면(위 분기) 새로 보내지 않는다
     }
     run(app.db, "INSERT INTO observe_incidents (project_id, fingerprint, work_item_id, data) VALUES (?, ?, ?, ?) ON CONFLICT(project_id, fingerprint) DO UPDATE SET data = excluded.data", s.projectId, e.fingerprint, inc.workItemId, JSON.stringify(inc));
     app.bus.emit("work", { id: inc.workItemId, projectId: s.projectId });

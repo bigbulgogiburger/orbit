@@ -3,6 +3,7 @@
 // 일감 대화(purpose work, ORB-198): 시작·턴·초안·닫기·맡기기는 그 프로젝트의 결정 권한(canApprove — 일감 만들기·맡기기와 같은 권한), 읽기는 로그인한 사람 누구나(viewer 는 읽기만).
 // 질문 수·예산 1번을 맡은 run·점유는 서버만 정한다 — 요청 본문의 asked·charged_run·counts_run 같은 값은 읽지 않는다.
 // 맡기기(commit)는 이 층에만 있다 — src/clarify/ 는 createWork·beginDelegate 를 import 하지 않는다(모듈 경계). 여기서 기존 길을 같은 권한 검사·같은 규칙으로 부른다.
+import { exportNewWork } from "../../core/hooks.ts";
 import type { App } from "../../core/app.ts";
 import { audit } from "../../core/audit.ts";
 import { tx } from "../../core/db.ts";
@@ -106,6 +107,7 @@ route("POST", "/api/clarify/:id/commit", async ({ app, params, body, person, act
       const w = createWork(app, { projectId: s.projectId!, title, body: text, kind: body.kind, priority: body.priority, assigneeAgentId: s.agentId, source: "local" }, actor);
       if (!linkWork(app, s.id, owner, w.id)) throw new OrbitError("CONFLICT", "대화를 일감에 잇지 못했어요");
       audit(app, actor, "clarify.commit", s.id, { purpose: "work", workItemId: w.id, agentId: s.agentId });
+      exportNewWork(app, w.id, "chat"); // ORB-236 스위치를 켠 트래커에도
       return w.id;
     });
   } finally {

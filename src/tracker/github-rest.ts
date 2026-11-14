@@ -1,9 +1,9 @@
 // 토큰 인증은 고정 GitHub API 에 직접 보낸다. gh 자식·넘김·서버 오류 본문은 사용하지 않는다.
 import { workSignal } from "../core/drain.ts";
 import { ghIssueOf, isRepo, LIST_LIMIT } from "./github.ts";
-import type { ExtIssue, FetchOutcome } from "./types.ts";
+import type { ExtIssue, FetchOutcome, WriteOutcome } from "./types.ts";
 
-type Reply = { ok: true; v: unknown } | { ok: false; message: string };
+type Reply = { ok: true; v: unknown } | { ok: false; message: string; status?: number };
 export async function githubRequest(path: string, token: string, body?: unknown): Promise<Reply> {
   if (!/^repos\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+(?:\/(?:issues|pulls|commits)(?:[/?][A-Za-z0-9._~/?=&-]*)?)?$/.test(path))
     return { ok: false, message: "허용되지 않은 GitHub API 경로다" };
@@ -17,7 +17,7 @@ export async function githubRequest(path: string, token: string, body?: unknown)
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       redirect: "manual", signal: stop === undefined ? timeout : AbortSignal.any([timeout, stop]),
     });
-    if (!res.ok) { await res.body?.cancel().catch(() => {}); return { ok: false, message: `GitHub 요청 실패(HTTP ${res.status}) — 저장소·토큰 권한을 확인하세요` }; }
+    if (!res.ok) { await res.body?.cancel().catch(() => {}); return { ok: false, status: res.status, message: `GitHub 요청 실패(HTTP ${res.status}) — 저장소·토큰 권한을 확인하세요` }; }
     const reader = res.body?.getReader();
     if (!reader) return { ok: false, message: "GitHub 응답이 비어 있다" };
     const chunks: Uint8Array[] = [];
@@ -68,4 +68,14 @@ export async function githubView(repo: string, n: number, token: string): Promis
 export async function githubComment(repo: string, n: number, token: string, body: string): Promise<{ ok: true } | { ok: false; message: string }> {
   const r = await githubRequest(`repos/${repo}/issues/${n}/comments`, token, { body });
   return r.ok ? { ok: true } : r;
+}
+/** 새 이슈 하나(ORB-236) — 쓰기 경로는 POST repos/<repo>/issues 하나. */
+export async function githubCreate(repo: string, token: string, title: string, body: string): Promise<WriteOutcome> {
+  if (!isRepo(repo)) return { ok: false, sent: false, message: "GitHub 저장소 모양을 확인하세요" };
+  const r = await githubRequest(`repos/${repo}/issues`, token, { title, body });
+  if (!r.ok) return { ok: false, sent: r.status === undefined || r.status >= 500, message: r.message };
+  const v = r.v as Record<string, unknown> | null;
+  const n = v?.number;
+  if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 1) return { ok: false, sent: true, message: "GitHub 가 만든 이슈 번호를 읽지 못했다 — GitHub 에서 확인하세요" };
+  return { ok: true, number: n, key: `#${n}`, url: typeof v?.html_url === "string" ? v.html_url : `https://github.com/${repo}/issues/${n}` };
 }

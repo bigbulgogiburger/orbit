@@ -4,7 +4,7 @@
 // 이 PC 밖 평문 http 기준 주소는 트래커 설정 allowPlainHttp 가 있어야 부른다(core/url.ts — 토큰이 암호화 없이 나간다).
 import { PLAIN_HTTP_BLOCKED, sendBlockReason } from "../core/url.ts";
 import { workSignal } from "../core/drain.ts";
-import type { ExtIssue, FetchOutcome } from "./types.ts";
+import type { ExtIssue, FetchOutcome, WriteOutcome } from "./types.ts";
 
 export const PER_PAGE = 100;
 /** 한 번 가져오기에서 부르는 요청 수 상한(넘으면 truncated — 다음 가져오기가 이어 읽는다). */
@@ -296,4 +296,19 @@ export async function fetchIssues(o: { baseUrl: string; projectPath: string; tok
 export async function postNote(o: { baseUrl: string; projectPath: string; token: string | null; iid: number; body: string; allowPlainHttp?: boolean }): Promise<{ ok: true } | { ok: false; message: string }> {
   const r = await request(`${issuesUrl(o.baseUrl, o.projectPath)}/${o.iid}/notes`, o.token, { method: "POST", json: { body: o.body }, allowPlainHttp: o.allowPlainHttp });
   return r.ok ? { ok: true } : { ok: false, message: r.message };
+}
+
+/** 새 이슈 하나(ORB-236) — 쓰기 경로는 POST /api/v4/projects/<path>/issues 하나. */
+export async function createGitLabIssue(o: { baseUrl: string; projectPath: string; token: string | null; title: string; description: string; allowPlainHttp?: boolean }): Promise<WriteOutcome> {
+  if (!isProjectPath(o.projectPath)) return { ok: false, sent: false, message: "GitLab 프로젝트 경로 모양을 확인하세요" };
+  // 종료 신호를 요청 전에 직접 본다 — request 의 ABORTED 는 보내기 전·중을 가리지 못한다(Codex r2).
+  if (workSignal()?.aborted) return { ok: false, sent: false, message: "종료 중이라 GitLab 이슈를 만들지 않았다" };
+  const r = await request(issuesUrl(o.baseUrl, o.projectPath), o.token, { method: "POST", json: { title: o.title, description: o.description }, allowPlainHttp: o.allowPlainHttp });
+  // 분명히 안 만들어진 것만 failed: 평문 http 막힘(보내기 전)·넘김 응답·4xx. 연결 끊김·시간 초과·5xx·201 뒤 본문 끊김은 모름.
+  if (!r.ok) return { ok: false, sent: !(r.code === "PLAIN_HTTP" || r.code === "REDIRECT" || (r.status !== undefined && r.status >= 400 && r.status < 500)), message: r.message };
+  let v: unknown;
+  try { v = JSON.parse(r.text); } catch { v = null; }
+  const n = isObj(v) ? v.iid : undefined;
+  if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 1) return { ok: false, sent: true, message: "GitLab 이 만든 이슈 번호를 읽지 못했다 — GitLab 에서 확인하세요" };
+  return { ok: true, number: n, key: `#${n}`, url: isObj(v) && typeof v.web_url === "string" ? v.web_url : null };
 }
