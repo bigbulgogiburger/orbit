@@ -423,7 +423,7 @@ test("ORB-185 'CODE: 설명' 은 설명만 보인다", () => {
 });
 
 test("ORB-185 reject: 표에 없는 글자는 바꾸지 않는다(원문 그대로)", () => {
-  for (const s of ["COMMIT_NOT_ON_REMOTE", "TRANSPORT_IDENTITY_CHANGED", "다른 곳에서 먼저 고쳤다 — 새로 읽고 다시 하세요", "NOT_FOUND: 없다", "", "요청 실패(500)"]) assert.equal(deployErrorText(s), s);
+  for (const s of ["SOMETHING_NEW_CODE", "QUEUE_NOT_A_REAL_CODE", "다른 곳에서 먼저 고쳤다 — 새로 읽고 다시 하세요", "NOT_FOUND: 없다", "", "요청 실패(500)"]) assert.equal(deployErrorText(s), s);
 });
 
 test("ORB-185 ApiError 가 메시지만 번역하고 code·status 는 그대로 둔다", () => {

@@ -66,7 +66,7 @@ export function saveTarget(app: App, target: Target): void {
     const old = one<{data:string}>(app.db,"SELECT data FROM deploy_targets WHERE id=?",target.id);
     if(old && settingsLocked(app,target.id)) {
       const previous=JSON.parse(old.data) as Target;
-      const spec = ({id:_id,version:_v,credentialRevision:_c,configHash:_h,enabled:_e,transportIdentity:_p,...value}:Target) => value;
+      const spec = ({id:_id,version:_v,credentialRevision:_c,configHash:_h,configParts:_cp,configUnread:_cu,enabled:_e,transportIdentity:_p,...value}:Target) => value;
       if(hash(spec(previous))!==hash(spec(target))) fail("TARGET_SETTINGS_LOCKED: 진행 중이거나 결과를 모르는 배포가 있어요. 사용자 이름·토큰만 바꿀 수 있어요."); // GUARD:deploy-r2-settings-lock
       // 이전 원장도 아직 승인 당시 설정과 같다면, 자격 판을 바꾸기 전에 job 정체를 고정한다.
       for(const row of all<{data:string}>(app.db,"SELECT data FROM deployments WHERE target_id=? AND unresolved=1",target.id)){

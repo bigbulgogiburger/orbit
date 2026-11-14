@@ -193,3 +193,13 @@ export function enterAction(e: EnterKey, canSend: boolean): "send" | "block" | "
   if (e.isComposing === true || e.keyCode === 229) return "pass";
   return canSend && e.repeat !== true ? "send" : "block";
 }
+
+/**
+ * 지침 편집기가 서버 지침이 바뀐 것을 받을 때(ORB-240) — base 는 편집을 시작한 서버 글, text 는 화면의 글.
+ * 서버 글이 그대로(판만 바뀜)면 그대로, 화면 글과 같아졌으면(내 저장) 충돌 아님, 깨끗하면 새 글을 받고, 쓰던 중에 남이 바꿨으면 충돌.
+ */
+export function syncInstructions(s: { base: string; text: string }, server: string): { base: string; text: string; conflict: boolean } {
+  if (server === s.base) return { ...s, conflict: false };
+  if (s.text === server || s.text === s.base) return { base: server, text: server, conflict: false };
+  return { base: server, text: s.text, conflict: true };
+}

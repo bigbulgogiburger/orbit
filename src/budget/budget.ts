@@ -10,7 +10,7 @@ import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { all, one, run, tx } from "../core/db.ts";
 import { OrbitError, idOf, intIn, oneOfValue } from "../core/errors.ts";
-import { type Admission, type AdmissionRequest, onRunEnded, registerAdmission, registerTickTask, registerDeployBudget } from "../core/hooks.ts";
+import { type Admission, type AdmissionRequest, onRunEnded, registerAdmission, registerTickTask } from "../core/hooks.ts";
 import { notify } from "../notify/notify.ts";
 import { getAgent } from "../org/agents.ts";
 import { getProject, listProjects } from "../org/projects.ts";
@@ -26,6 +26,7 @@ import {
   type UsageSum,
   conversationContinues,
   ensureBudget,
+  onLedgerChecked,
   onLedgerRepaired,
   metricValue,
   missingCostRuns,
@@ -509,15 +510,38 @@ export function resolveAfterRepair(app: App, now: Date): number {
       kind: "budget",
       severity: "info",
       title: `${scopeName(app, b)}: 원장을 바로잡아 예산 멈춤이 풀렸어요`,
-      body: `두뇌를 쓰지 않은 관측 읽기가 실행 횟수로 잘못 세어져 있었어요. 바로잡은 사용량은 ${fmtMetric(b.metric, u.used)} / 한도 ${fmtMetric(b.metric, b.limit)} 이에요.`,
+      body: `두뇌를 쓰지 않은 run(관측 읽기·배포)이 예산 사용량으로 잘못 세어져 있었어요. 바로잡은 사용량은 ${fmtMetric(b.metric, u.used)} / 한도 ${fmtMetric(b.metric, b.limit)} 이에요.`,
       ref: "#/budget",
       dedupeKey: `budget:${b.id}:${inc.windowKey}:ledger-fix:${inc.id}`,
     });
     app.bus.emit("budget", { id: inc.budgetId });
   }
+  return n + resolveSoftAfterRepair(app, now);
+}
+/**
+ * soft(경고) 사건도 보정으로 풀린다(ORB-230) — 바로잡은 사용량이 경고 기준 아래이고 모르는 값이 없을 때만. 입장에는 영향 없음(표시만), 알림 없음.
+ * 보정 직후와, 이미 보정이 끝난 DB 를 처음 열 때(원장 확인) 부른다.
+ */
+export function resolveSoftAfterRepair(app: App, now: Date): number {
+  let n = 0;
+  for (const inc of all<Record<string, unknown>>(app.db, "SELECT * FROM budget_incidents WHERE level = 'soft' AND resolved_at IS NULL").map(toIncident)) {
+    const br = one<Record<string, unknown>>(app.db, "SELECT * FROM budgets WHERE id = ?", inc.budgetId);
+    if (br === undefined) continue;
+    const b = toBudget(br);
+    if (inc.windowKey !== windowKey(b.window, now)) continue;
+    const u = usageOfBudget(app, b, now);
+    if (!b.unlimited && (u.used >= (b.limit * b.softPct) / 100 || unknownInWindow(b, u) !== null)) continue; // GUARD:orb230-soft-below
+    if (run(app.db, "UPDATE budget_incidents SET resolved_at = ?, resolved_by = 'system', resolution = 'ledger-fix' WHERE id = ? AND resolved_at IS NULL", now.toISOString(), inc.id) !== 1) continue;
+    n++;
+    audit(app, "system", "budget.resolve", inc.budgetId, { incidentId: inc.id, why: "ledger-fix", level: "soft" });
+    app.bus.emit("budget", { id: inc.budgetId });
+  }
   return n;
 }
 onLedgerRepaired((app) => { resolveAfterRepair(app, app.now()); });
+// 이미 보정된 DB 를 처음 열 때도 hard 까지 다시 본다(Codex 묶음 C1 r2) — 보기가 바뀌어(옛 배포 줄의 걸린 시간 0) 새 보정 줄 없이 사용량이 줄 수 있다.
+// 창 안의 사용량은 보정으로만 줄어든다(원장은 덧붙이기만) — 지금 사용량이 한도 아래인데 열린 hard 는 잘못 센 사용량으로 열린 것이다.
+onLedgerChecked((app) => { resolveAfterRepair(app, app.now()); });
 
 /** 창이 지난 열린 사건을 푼다(정책이 지워졌으면 그 사건도). hard 가 풀리면 알린다. */
 export function rollWindows(app: App, now: Date): number {
@@ -557,19 +581,12 @@ const no = (code: string, reason: string): Admission => ({ ok: false, code, reas
  * 무제한 정책은 스스로 막지 않지만, 같은 범위의 다른 한도 정책은 그대로 본다. hardStop 이 꺼진 정책은 알림만 한다.
  */
 export function budgetAdmission(app: App, r: AdmissionRequest): Admission {
-  if (r.kind !== "deploy" && r.kind !== "delegate" && r.kind !== "review" && r.kind !== "orb-look" && !r.kind.startsWith("observe")) return { ok: true }; // GUARD:deploy-budget
+  // 배포는 두뇌 실행이 아니다 — 두뇌 예산 입장에서 뺀다(ORB-235, D-012·D-025 2026-11-15 변경). 배포는 ESTOP·진행 중 배포 잠금·적용된 카드 1장 = 요청 1번만 본다.
+  if (r.kind !== "delegate" && r.kind !== "review" && r.kind !== "orb-look" && !r.kind.startsWith("observe")) return { ok: true }; // GUARD:deploy-budget
   ensureBudget(app);
   const now = app.now();
   const pols = budgetsFor(app, r.projectId, r.agentId);
   if (pols.length === 0) return no("BUDGET_UNSET", "예산 미설정 — 한도를 정하거나 무제한을 명시하세요");
-  if (r.kind === "deploy") {
-    for (const b of pols) {
-      const u = usageOfBudget(app, b, now);
-      if (!b.unlimited && b.limit === 0) return no("BUDGET_HARD", "배포 예산 한도가 0이다");
-      if (u.unpriced > 0) return no("BUDGET_UNPRICED", "가격 모르는 기존 사용량이 있다");
-      if (unsettledRuns(app, refOf(b), { runId: r.runId }).length > 0) return no("BUDGET_UNSETTLED", "배포 전 정산 안 된 실행이 있다");
-    }
-  }
   const gating = pols.filter((b) => !b.unlimited && b.hardStop);
   const usage = new Map(gating.map((b) => [b.id, usageOfBudget(app, b, now)]));
   const label = (b: Budget) => `${scopeName(app, b)} ${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]}`;
@@ -776,6 +793,8 @@ export function budgetOverview(app: App) {
     incidents,
     unset: { global: !hasGlobal, projects: unsetProjects },
     unsettledRuns: unsettledRuns(app, { scope: "global", scopeId: null }).length,
+    // 배포는 두뇌 예산에 세지 않는다(ORB-235) — 이번 달 배포 요청 수는 참고로만 보인다.
+    deploys: { month: one<{ n: number }>(app.db, "SELECT COUNT(*) AS n FROM runs WHERE (CASE WHEN json_valid(refs) THEN json_extract(refs, '$.deploy') END) = 1 AND started_at >= ? AND started_at < ?", month.start, month.end)?.n ?? 0 },
     totals: { month: usageSum(app, { scope: "global", scopeId: null }, month.start, month.end), byBrain: usageBy(app, "brain", month.start, month.end), byProject },
   };
 }
@@ -802,7 +821,3 @@ registerTickTask("budget", (app, now) => {
   rollWindows(app, now);
 });
 
-registerDeployBudget((app, projectId) => JSON.stringify(budgetsFor(app, projectId, null).map(b => ({
-  id: b.id, version: b.version, window: windowKey(b.window, app.now()), limit: b.limit,
-  unlimited: b.unlimited, hardStop: b.hardStop,
-})).sort((a, b) => a.id.localeCompare(b.id))));

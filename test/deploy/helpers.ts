@@ -15,18 +15,18 @@ import { tmp } from "../runner/helpers.ts";
 import { deploymentTransport } from "../../src/deploy/transport.ts";
 export const TOKEN = "deploy-sentinel-q79-very-private";
 export const XML = "<project><properties><hudson.model.ParametersDefinitionProperty><parameterDefinitions><hudson.model.StringParameterDefinition><name>ORBIT_DEPLOYMENT_ID</name></hudson.model.StringParameterDefinition><hudson.model.StringParameterDefinition><name>ORBIT_COMMIT</name></hudson.model.StringParameterDefinition></parameterDefinitions></hudson.model.ParametersDefinitionProperty></properties></project>";
-export async function world(tls?: {key:Buffer;cert:Buffer}, disk = false) {
+export async function world(tls?: {key:Buffer;cert:Buffer}, disk = false, opts: { budget?: boolean } = {}) {
   const app = disk ? diskApp(tmp("deploy-disk-")) : memApp({ vault: createMemoryVault() });
   if (disk) app.vault = createMemoryVault();
   const owner = addPerson(app, { name: "owner" }, "test");
   const p = createProject(app, { name: "deploy project" }, "test");
-  createBudget(app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
+  if (opts.budget !== false) createBudget(app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
   const repo = initRepo({ "readme.txt": "fixture" });
   const project = addRepo(app, { repoDir: repo.dir, projectId: p.id, actor: "test" });
   const root = project.repos[0]!.rootCommit;
   const branch = git(repo.dir, ["symbolic-ref", "--short", "HEAD"]).trim();
   git(repo.dir, ["update-ref", "refs/remotes/origin/" + branch, repo.head]);
-  const state = { posts: 0, gets: 0, xml: XML, result: "SUCCESS", revision: repo.head as string | null, drop: false, status: 201, buildParams: true, params: {} as Record<string, string>, auth: [] as string[], closes: 0, open: null as (() => Promise<void>) | null, configWait: null as Promise<void>|null, beforePost: null as (()=>void)|null,
+  const state = { posts: 0, gets: 0, xml: XML, result: "SUCCESS", revision: repo.head as string | null, drop: false, status: 201, buildParams: true, params: {} as Record<string, string>, auth: [] as string[], closes: 0, open: null as (() => Promise<void>) | null, configWait: null as Promise<void>|null, configStatus: 200, paramNames: ["ORBIT_DEPLOYMENT_ID", "ORBIT_COMMIT"] as string[], beforePost: null as (()=>void)|null,
     queueStatus: 200, queueExecutable: true, queueDrop: false, queueInvalid: false, queueWaitingPolls: 0, queuePolls: 0, queueCancelled: false, buildListed: false, buildListQueueId: 7, buildLists: 0, replyOrigin:null as string|null };
   let endpoint = "";
   const handler: http.RequestListener = (req, res) => {
@@ -43,7 +43,8 @@ export async function world(tls?: {key:Buffer;cert:Buffer}, disk = false) {
     }
     state.gets++;
     if (req.url?.includes("/queue/api/json?")) { res.end(JSON.stringify({items:[{id:7,task:{url:origin+"/job/release/"},actions:[{parameters:Object.entries(state.params).map(([name,value])=>({name,value}))}]}]})); return; }
-    if (req.url?.endsWith("/config.xml")) { void (state.configWait??Promise.resolve()).then(()=>res.end(state.xml)); return; }
+    if (req.url?.endsWith("/config.xml")) { if (state.configStatus !== 200) { res.statusCode = state.configStatus; res.end("no ExtendedRead"); return; } void (state.configWait??Promise.resolve()).then(()=>res.end(state.xml)); return; }
+    if (req.url?.startsWith("/job/release/api/json?") && req.url.includes("parameterDefinitions")) { res.end(JSON.stringify({ property: [{}, { parameterDefinitions: state.paramNames.map(name => ({ name })) }] })); return; }
     if (req.url?.includes("/queue/item/7/api/json")) {
       state.queuePolls++;
       if (state.queueDrop) { req.socket.destroy(); return; }

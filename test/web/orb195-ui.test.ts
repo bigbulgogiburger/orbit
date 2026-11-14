@@ -710,8 +710,23 @@ test("ORB-195-UI owner 면 단추가 살아 있고 고치기는 그 두뇌로 �
 
 test("ORB-195-UI 샌드박스 저장도 고치기라서 owner 만, 화면용 칸은 보내지 않는다", () => {
   const b = brain({ name: "c", kind: "codex", auth: { mode: "cli-login" } });
-  assert.equal(pageOf({ brains: [b] }, "viewer").press(/샌드박스 저장/)!.props.disabled, true);
+  assert.equal(pageOf({ brains: [b], platform: "win32" }, "viewer").press(/샌드박스 저장/)!.props.disabled, true); // 칸은 Windows 에서만(ORB-241)
   assert.match(ui("pages/brains.tsx"), /post\("\/api\/brains", \{ \.\.\.storedProfile\(b\), windowsSandbox \}\)/);
+});
+
+test("ORB-241 렌더: 맥·리눅스·모름에선 Windows 샌드박스 칸이 없고, Windows 에선 쉬운 말 선택지로 보이며, 격리 약함 표지는 어느 OS 든 보인다", () => {
+  const b = brain({ name: "c", kind: "codex", auth: { mode: "cli-login" } });
+  for (const platform of ["darwin", "linux", undefined]) {
+    const html = pageOf({ brains: [b], ...(platform ? { platform } : {}) }, "owner").html;
+    assert.doesNotMatch(html, /Windows 샌드박스/, String(platform));
+    assert.doesNotMatch(html, /샌드박스 저장/, String(platform));
+  }
+  const win = pageOf({ brains: [b], platform: "win32" }, "owner").html;
+  assert.match(win, /Windows 샌드박스/);
+  assert.match(win, /관리자 설정 없이\(격리 약함\)/);
+  assert.doesNotMatch(win, />unelevated</, "영어 원문 선택지가 보인다");
+  const weak = brain({ name: "w", kind: "codex", auth: { mode: "cli-login" }, windowsSandbox: "unelevated" });
+  for (const platform of ["darwin", "win32"]) assert.match(pageOf({ brains: [weak], platform }, "owner").html, /격리 약함\(관리자 설정 없는 codex Windows 샌드박스\)/, platform);
 });
 
 test("ORB-195-UI 목록 줄: 키 상태를 글·기호로, 확인 불가는 있음이 아니다", () => {

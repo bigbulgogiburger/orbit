@@ -46,9 +46,9 @@ function jenkinsOf(xml: string, artifact: string | null = "orbit-deploy.json"): 
 
 test("ORB-221 안내의 Pipeline 예시(첫 빌드 뒤 설정)는 Orbit job 확인을 통과한다 — 스크립트는 해석하지 않으니 권장 조건은 '못 봄'", async () => {
   const r = await jenkinsOf(pipelineXml(true)).inspect();
-  assert.match(r.hash, /^sha256:/);
+  assert.match(r.config.hash, /^sha256:/);
   assert.deepEqual(r.checks.map((c) => [c.id, c.status]), [["param:ORBIT_DEPLOYMENT_ID", "ok"], ["param:ORBIT_COMMIT", "ok"], ["git:ORBIT_COMMIT", "unknown"], ["artifact", "unknown"]]);
-  assert.equal(await jenkinsOf(pipelineXml(true)).config(), r.hash, "config() 는 같은 해시");
+  assert.equal((await jenkinsOf(pipelineXml(true)).config()).hash, r.config.hash, "config() 는 같은 지문");
 });
 
 test("ORB-221 안내의 Freestyle 순서로 만든 설정도 통과하고, 안내에 Branch Specifier·매개변수·보관 단계가 다 있다", async () => {

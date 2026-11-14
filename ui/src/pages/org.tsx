@@ -4,8 +4,9 @@ import { Bot, Pause, Play, Plus, Unlock, UserX } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { ActionButton, AgentChip, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Prose, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
-import { CONFLICT_TEXT, instructionsErrorText, isConflict, remainingChars } from "@/lib/clarify";
+import { CONFLICT_TEXT, instructionsErrorText, isConflict, remainingChars, syncInstructions } from "@/lib/clarify";
 import { Mascot, paletteOf } from "@/components/mascot";
 import { RunRows } from "@/pages/runs";
 import { AgentWorkChat } from "@/components/work-chat";
@@ -16,7 +17,7 @@ import { WHY_MANAGE, WHY_NO_PROJECT_MANAGE } from "@/lib/permissions";
 import { api, del, enc, post } from "@/lib/api";
 import { NEED_TOOL_BLOCK_BRAIN, UNSUPPORTED_BRAIN, brainGone, brainNotSupported, canBlockTools, pickableBrains, readBrains } from "@/lib/brains";
 import { ROLE } from "@/lib/labels";
-import { bumpChange, openCreate } from "@/lib/store";
+import { bumpChange, openCreate, toast } from "@/lib/store";
 import type { Agent, Brain, BrainList, OrgNode, Run } from "@/lib/types";
 import { parseOrbLook, type OrbLook } from "../../../src/core/orb-look.ts";
 
@@ -210,8 +211,12 @@ export function AgentPage({ id }: { id: string }) {
                 </span>,
               ],
               ["깨우는 간격", <span className="tnum">{a.heartbeatSec}초</span>],
-              ["스스로 집기", (a.autoPickup ? "켬" : "끔") + (lead ? "" : pickupHint)],
-              ["바로 시작", (a.autoStart ? "켬(착수 카드 없이)" : "끔(착수는 카드로)") + (lead ? "" : pickupHint)],
+              ...(lead
+                ? [] // 리드는 아래 스위치로 본다(ORB-240)
+                : ([
+                    ["스스로 집기", (a.autoPickup ? "켬" : "끔") + pickupHint],
+                    ["바로 시작", (a.autoStart ? "켬(착수 카드 없이)" : "끔(착수는 카드로)") + pickupHint],
+                  ] as [string, string][])),
               ["멈춤 사유", a.holds.length === 0 ? "없음" : <span className="text-warn">{a.holds.join(", ")}</span>],
               [
                 "바뀜",
@@ -222,8 +227,9 @@ export function AgentPage({ id }: { id: string }) {
               ["id", <IdChip id={a.id} />],
             ]}
           />
+          {lead && <PickupSwitches key={`${a.id}:${a.version}`} agent={a} canManage={q.data.canManageLook && a.status !== "retired"} retired={a.status === "retired"} refresh={refresh} />}
           {q.data.canManageLook && a.status !== "retired" ? (
-            <InstructionsEditor key={`${a.id}:${a.version}`} agent={a} refresh={refresh} />
+            <InstructionsEditor key={a.id} agent={a} refresh={refresh} />
           ) : a.instructions && (
             <details className="group mt-4 rounded-2xl bg-muted/50 px-4 py-3">
               <summary className="cursor-pointer text-sm font-medium">지침</summary>
@@ -248,14 +254,90 @@ export function AgentPage({ id }: { id: string }) {
 }
 
 /**
+ * 리드의 '스스로 집기·바로 시작' 스위치(ORB-240) — 만든 뒤에도 켜고 끈다. 관리 권한(canManageLook = 서버 PATCH 판정)이 없으면 꺼진 채 이유를 보인다.
+ * 바로 시작은 스스로 집기가 켜져 있을 때만 켤 수 있고, 스스로 집기를 끄면 바로 시작도 같이 끈다. 판(version)을 같이 보내고 저장 뒤 서버 값을 다시 읽는다.
+ */
+function PickupSwitches({ agent, canManage, retired, refresh }: { agent: Agent; canManage: boolean; retired: boolean; refresh: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [conflict, setConflict] = useState(false);
+  const save = async (patch: { autoPickup?: boolean; autoStart?: boolean }, ok: string) => {
+    setBusy(true);
+    try {
+      await api("PATCH", `/api/agents/${enc(agent.id)}`, { version: agent.version, ...patch });
+      toast(ok, "ok");
+      refresh();
+    } catch (e) {
+      if (isConflict(e)) setConflict(true);
+      toast(instructionsErrorText(e), "bad");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const why = retired ? "은퇴한 에이전트는 바꿀 수 없어요" : canManage ? null : "바꿀 권한이 없어요 — 이 프로젝트의 관리자나 전체 owner 가 켤 수 있어요";
+  const rows: { id: string; label: string; on: boolean; state: string; disabled: boolean; hint: string; flip: (v: boolean) => void }[] = [
+    {
+      id: "agent-auto-pickup",
+      label: "스스로 집기",
+      on: agent.autoPickup,
+      state: agent.autoPickup ? "켬" : "끔",
+      disabled: why !== null || busy,
+      hint: "켜면 하트비트마다 할 일을 스스로 집어요. 착수는 카드로 물어요.",
+      flip: (v) => void save(v ? { autoPickup: true } : { autoPickup: false, autoStart: false }, v ? "스스로 집기를 켰어요" : "스스로 집기를 껐어요"),
+    },
+    {
+      id: "agent-auto-start",
+      label: "바로 시작",
+      on: agent.autoStart,
+      state: agent.autoStart ? "켬(착수 카드 없이)" : "끔(착수는 카드로)",
+      disabled: why !== null || busy || (!agent.autoPickup && !agent.autoStart),
+      hint: agent.autoPickup || agent.autoStart ? "켜면 집은 일을 착수 카드 없이 바로 시작해요. 무인 실행 조건·예산은 그대로예요." : "스스로 집기를 먼저 켜야 해요.",
+      flip: (v) => void save({ autoStart: v }, v ? "바로 시작을 켰어요" : "바로 시작을 껐어요"),
+    },
+  ];
+  return (
+    <div className="mt-4 space-y-3 rounded-2xl bg-muted/50 px-4 py-3" data-testid="pickup-switches">
+      <p className="text-sm font-medium">일 집기</p>
+      {rows.map((r) => (
+        <div key={r.id} className="flex items-start gap-2.5">
+          <Checkbox id={r.id} className="mt-0.5" checked={r.on} disabled={r.disabled} onCheckedChange={(c) => r.flip(c === true)} />
+          <label htmlFor={r.id} className="min-w-0 text-sm">
+            <span className="font-medium">{r.label}</span> <span className="text-muted-foreground">· {r.state}</span>
+            <span className="block text-xs text-muted-foreground">{r.hint}</span>
+          </label>
+        </div>
+      ))}
+      {why && <p className="text-xs text-muted-foreground">{why}</p>}
+      {conflict && (
+        <Notice tone="warn">
+          {CONFLICT_TEXT}{" "}
+          <Button type="button" size="sm" variant="outline" className="ml-1 rounded-full" onClick={() => refresh()}>
+            새로 읽기
+          </Button>
+        </Notice>
+      )}
+    </div>
+  );
+}
+
+/**
  * 지침 고치기(ORB-197) — 관리 권한이 있는 사람에게만. 판(version)을 같이 보내고, 저장이 끝난 뒤 서버 값을 다시 읽는다(미리 바꿔 보이지 않는다).
  * 다른 곳에서 먼저 바뀌었으면(CONFLICT) "새로 읽기" — 같은 409 인 HOLD 등은 서버 글 그대로 보인다(code 로 가른다).
  */
 function InstructionsEditor({ agent, refresh }: { agent: Agent; refresh: () => void }) {
-  const [text, setText] = useState(agent.instructions ?? "");
+  // 판(version)이 아니라 에이전트로 묶는다 — 같은 화면의 다른 저장(일 집기 스위치·두뇌)이 판을 올려도 쓰던 지침이 사라지지 않게(ORB-240 Codex r1).
+  const server = agent.instructions ?? "";
+  const [base, setBase] = useState(server);
+  const [text, setText] = useState(server);
   const [conflict, setConflict] = useState(false);
+  if (server !== base) {
+    // 지침 자체가 바뀌었다 — 내 저장이거나 쓰던 글이 없으면 새 글을 받고, 쓰던 중에 남이 바꿨으면 덮지 않고 새로 읽기를 묻는다.
+    const next = syncInstructions({ base, text }, server);
+    setBase(next.base);
+    setText(next.text);
+    if (next.conflict) setConflict(true);
+  }
   const left = remainingChars(text);
-  const dirty = text !== (agent.instructions ?? "");
+  const dirty = text !== server;
   return (
     <div className="mt-4 space-y-2 rounded-2xl bg-muted/50 px-4 py-3" data-testid="instructions-editor">
       <label htmlFor="agent-instructions" className="text-sm font-medium">
@@ -266,7 +348,7 @@ function InstructionsEditor({ agent, refresh }: { agent: Agent; refresh: () => v
       {conflict && (
         <Notice tone="warn">
           {CONFLICT_TEXT}{" "}
-          <Button type="button" size="sm" variant="outline" className="ml-1 rounded-full" onClick={() => refresh()}>
+          <Button type="button" size="sm" variant="outline" className="ml-1 rounded-full" onClick={() => { setText(server); setConflict(false); refresh(); }}>
             새로 읽기
           </Button>
         </Notice>
@@ -274,7 +356,7 @@ function InstructionsEditor({ agent, refresh }: { agent: Agent; refresh: () => v
       <ActionButton
         size="sm"
         className="rounded-full"
-        disabled={!dirty || left < 0}
+        disabled={!dirty || left < 0 || conflict}
         onAct={async () => {
           try {
             return await api("PATCH", `/api/agents/${enc(agent.id)}`, { version: agent.version, instructions: text });

@@ -52,7 +52,7 @@ export function registerAdmission(name: string, fn: AdmissionCheck): void {
  * estop·unattended 는 하트비트(ORB-28), budget 은 예산(ORB-29) 모듈이 등록한다.
  */
 export const REQUIRED_ADMISSIONS: Readonly<Record<AdmissionRequest["kind"], readonly string[]>> = {
-  deploy: ["estop", "budget"], // GUARD:deploy-required
+  deploy: ["estop"], // GUARD:deploy-required — 배포는 두뇌 예산을 받지 않는다(ORB-235)
   delegate: ["estop", "unattended", "budget"],
   watch: ["estop", "unattended"],
   routine: ["estop", "unattended"],
@@ -294,14 +294,7 @@ export function registerExternalHead(fn: ExternalHeadCheck): void {
 /** 그 저장소의 이 head(커밋 또는 같은 tree)가 사람이 받은 바깥 변경이면 그 변경, 아니면 null. 판별이 던지면 그대로 던진다(모른 채 이 PC 코드로 치지 않게). */
 export const externalHeadOf = async (app: App, head: HeadRef): Promise<ExternalHead | null> => (externalHeadCheck === null ? null : await externalHeadCheck(app, head));
 
-// 배포는 예산·관측 기능을 직접 import하지 않고 생산용 공급자로 연결한다.
-type DeployBudget = (app: App, projectId: string) => string;
-let deployBudget: DeployBudget | undefined;
-export function registerDeployBudget(fn: DeployBudget): void {
-  if (deployBudget) throw new Error("배포 예산 공급자 중복");
-  deployBudget = fn;
-}
-export const deployBudgetRevision = (app: App, projectId: string): string | undefined => deployBudget?.(app, projectId);
+// 배포는 관측 기능을 직접 import하지 않고 생산용 공급자로 연결한다.
 export type TunnelHandle = { origin: string; alive(): boolean; close(): Promise<void> };
 export type DeployTunnel = {
   identity(app: App, sourceId: string, projectId: string): string;

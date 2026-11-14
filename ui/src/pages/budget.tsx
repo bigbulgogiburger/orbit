@@ -53,6 +53,7 @@ type Overview = {
   incidents: Incident[];
   unset: { global: boolean; projects: { id: string; name: string }[] };
   unsettledRuns: number;
+  deploys?: { month: number };
   totals: { month: Sum; byBrain: (Sum & { key: string | null })[]; byProject: (Sum & { key: string | null; name: string | null })[] };
 };
 type CostEvent = { id: number; runId: string; agentId: string | null; brain: string | null; model: string | null; inTok: number | null; outTok: number | null; cacheRead: number | null; cacheWrite: number | null; wallMs: number; usd: number | null; status: string; usageKnown: boolean; at: string };
@@ -458,6 +459,7 @@ export function BudgetPage() {
           <>
             {stopped > 0 && <Tone tone="bad">■ 멈춘 예산 {stopped}</Tone>}
             {o.unsettledRuns > 0 && <Tone tone="info">◇ 정산 전 run {o.unsettledRuns}</Tone>}
+            {(o.deploys?.month ?? 0) > 0 && <Tone tone="muted" title="배포는 두뇌를 부르지 않아 예산에 세지 않아요">↑ 이번 달 배포 {o.deploys?.month} · 예산 밖(참고)</Tone>}
             <Tone tone="muted">
               <Gauge className="size-3" aria-hidden="true" /> {o.month.key} (UTC)
             </Tone>

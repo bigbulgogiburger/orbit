@@ -6,9 +6,12 @@ export class ApiError extends Error {
   status: number;
   code: string;
   detail: unknown;
+  /** 번역 전 서버 메시지 — 화면이 거절 종류(예: STALE_JOB_CONFIG)를 알아야 다음 길 버튼을 그린다(ORB-232). 보이는 글은 message. */
+  raw: string;
   constructor(status: number, err?: { message?: string; code?: string; detail?: unknown }) {
     // 배포 오류 코드는 여기서 한 번에 번역한다(토스트·ErrorState·카드 적용 오류가 모두 지난다). code 필드는 그대로.
     super(err?.message !== undefined ? deployErrorText(err.message) : `요청 실패(${status})`);
+    this.raw = err?.message ?? "";
     this.status = status;
     this.code = err?.code ?? "ERROR";
     this.detail = err?.detail;

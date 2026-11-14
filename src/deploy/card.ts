@@ -2,7 +2,7 @@ import type { App } from "../core/app.ts";
 import { newId } from "../core/app.ts";
 import { one, run, tx } from "../core/db.ts";
 import { OrbitError, text } from "../core/errors.ts";
-import { admit, deployBudgetRevision } from "../core/hooks.ts";
+import { admit } from "../core/hooks.ts";
 import { approvalViewHash, issueApproval, registerApprovalKind, type Approval } from "../approvals/approvals.ts";
 import { canApprove, getProject } from "../org/projects.ts";
 import { gitAsync, tryGit, tryGitAsync } from "../runner/git.ts";
@@ -50,7 +50,7 @@ export function cardStale(app: App, a: Approval): string | null {
     const i = intentOf(app, a), t = getTarget(app, i.targetId);
     if (a.kind !== "deploy" || a.projectId !== i.projectId || t.projectId !== i.projectId || !t.enabled || !t.configHash) return "TARGET_UNAVAILABLE";
     if (approvalViewHash(a) !== a.viewHash) return "VIEW_CHANGED"; // GUARD:deploy-view
-    if (targetHash(app, t) !== i.targetHash || deployBudgetRevision(app, t.projectId) !== i.budgetRevision) return "SETTINGS_CHANGED";
+    if (targetHash(app, t) !== i.targetHash) return "SETTINGS_CHANGED"; // 예산 판은 묶지 않는다 — 배포는 두뇌 예산을 받지 않는다(ORB-235)
     const latest = one<{ id: string }>(app.db, "SELECT id FROM approvals WHERE card_id=? ORDER BY version DESC LIMIT 1", a.cardId);
     if (latest?.id !== a.id || !a.expiresAt || a.expiresAt <= app.now().toISOString()) return "CARD_EXPIRED"; // GUARD:deploy-fresh
     finalGit(app, i);
@@ -62,7 +62,7 @@ registerApprovalKind("deploy", {
   apply: (app, a) => {
     if (a.identityVerified !== true || a.channel !== "web") fail("WEB_IDENTITY_REQUIRED");
     const stale = cardStale(app, a); if (stale) fail(stale);
-    return "배포 승인 적용됨. 전용 배포 요청에서 ESTOP·예산을 다시 확인해요.";
+    return "배포 승인 적용됨. 전용 배포 요청에서 ESTOP 을 다시 확인해요.";
   },
 });
 export function admission(app: App, projectId: string, runId?: string): void {
@@ -91,7 +91,6 @@ export async function issueCard(app: App, t: Target, input: Record<string, unkno
   const c = await credentials(app, t.id);
   const identity=pinnedTransportIdentity(app,t,t.transportIdentity);
   const i: DeployIntent = { ...base, ...git, targetId: t.id, targetHash: targetHash(app, t), transportIdentity:identity, deploymentId: newId("dpl", app.now()),
-    budgetRevision: deployBudgetRevision(app, t.projectId) ?? fail("BUDGET_UNAVAILABLE"),
     parameters: parameters(t, input.parameters ?? {}), reason: text(input.reason, "이유", { max: 400 }), evidence: text(input.evidence ?? "검사·리뷰·머지 증거 미제공", "증거(미검증 자료)", { max: 1200 }) };
   i.parameters.ORBIT_DEPLOYMENT_ID = i.deploymentId; i.parameters.ORBIT_COMMIT = i.commit;
   const mask = outputMasker(c.tokenValues); // GUARD:deploy-r1-public-username
@@ -107,10 +106,10 @@ export async function issueCard(app: App, t: Target, input: Record<string, unkno
       "대상: " + t.name + " — " + t.endpoint + " · job " + t.job,
       "운반: " + t.transport.kind,
       "고정 커밋: " + i.commit, "고정 tree: " + i.tree,
+      ...(t.configUnread ? ["\n주의: 이 Jenkins 계정은 job 설정(config.xml)을 읽을 권한(ExtendedRead)이 없어, job 정의가 바뀌었는지 확인하지 않고 보내요. 파라미터 이름(ORBIT_DEPLOYMENT_ID·ORBIT_COMMIT)만 확인했어요."] : []), // GUARD:orb235-unread-card
       "\n보낼 파라미터 전문(비밀 없음):",
       ...Object.entries(i.parameters).map(([key, value]) => key + " = " + JSON.stringify(value)),
       "\n이유(자료): " + i.reason, "증거와 빈틈(미검증 자료): " + i.evidence,
-      "예산 판: " + hash(i.budgetRevision),
       "\n기한 1200초 · 적용된 카드로 한 번만 요청해요. 머지 승인과 배포 승인은 별개예요.", DEPLOY_GAPS,
     ].join("\n");
     return issueApproval(app, { kind: "deploy", subjectKey: i.deploymentId, projectId: t.projectId, title: t.name + ": Jenkins 배포 요청", body, payload: i, ttlSec: 1200, createdBy: "person:" + personId });

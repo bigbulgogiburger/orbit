@@ -7,7 +7,7 @@ import { ActionButton, EmptyState, ErrorState, PageHeader, PageSkeleton, StateBa
 import { whyNot } from "@/lib/permissions";
 import { useApi } from "@/hooks/use-api";
 import { del, enc, post } from "@/lib/api";
-import { OWNER_ONLY_REASON, authChip, brainCardKey, brainDeleteErrorText, brainDescription, brainKeyState, brainKindText, isUnsupported, keyChip, loginView, readBrains, readProbe, storedProfile } from "@/lib/brains";
+import { OWNER_ONLY_REASON, WINDOWS_SANDBOX_HINT, WINDOWS_SANDBOX_OPTIONS, authChip, brainCardKey, brainDeleteErrorText, brainDescription, brainKeyState, brainKindText, isUnsupported, keyChip, loginView, readBrains, readProbe, showWindowsSandbox, storedProfile } from "@/lib/brains";
 import { bumpChange, openCreate, sessionStore, useStore } from "@/lib/store";
 import type { Brain, BrainProbe, ReadOnlyStatus } from "@/lib/types";
 
@@ -63,7 +63,7 @@ function DeleteBrain({ b, owner, onChange }: { b: Brain; owner: boolean; onChang
   );
 }
 
-function BrainCard({ b, ro, owner, probeWhy, onChange }: { b: Brain; ro: ReadOnlyStatus | null | undefined; owner: boolean; probeWhy: string | null; onChange: () => void }) {
+function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; ro: ReadOnlyStatus | null | undefined; owner: boolean; probeWhy: string | null; platform: string | undefined; onChange: () => void }) {
   const [probe, setProbe] = useState<BrainProbe | null>(null);
   const [windowsSandbox, setWindowsSandbox] = useState<"user" | "unelevated">(b.windowsSandbox ?? "user");
   const plain = plainHttpOf(b);
@@ -97,12 +97,12 @@ function BrainCard({ b, ro, owner, probeWhy, onChange }: { b: Brain; ro: ReadOnl
     <article className="surface lift flex min-w-0 flex-col gap-4 p-5">
       {head}
       {brainDescription(b) && <p className="text-sm break-words text-pretty">{brainDescription(b)}</p>}
-      {b.kind === "codex" && (
+      {b.kind === "codex" && showWindowsSandbox(platform) && (
         <div className="space-y-2">
           <label className="block text-xs font-medium" htmlFor={`windows-sandbox-${b.name}`}>Windows 샌드박스</label>
+          <p className="text-xs text-muted-foreground">{WINDOWS_SANDBOX_HINT}</p>
           <select id={`windows-sandbox-${b.name}`} className="h-9 w-full rounded-lg border border-input bg-background px-2 text-sm" value={windowsSandbox} onChange={(e) => setWindowsSandbox(e.target.value === "unelevated" ? "unelevated" : "user")}>
-            <option value="user">내 Codex 설정 그대로(기본)</option>
-            <option value="unelevated">unelevated</option>
+            {WINDOWS_SANDBOX_OPTIONS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
           </select>
           {windowsSandbox === "unelevated" && <p className="text-xs text-warn">격리 약함(관리자 설정 없는 codex Windows 샌드박스). Orbit의 격리 실행 장소로 치지 않아요.</p>}
           <ActionButton size="sm" variant="secondary" disabled={!owner || windowsSandbox === (b.windowsSandbox ?? "user")} title={owner ? undefined : OWNER_ONLY_REASON} onAct={() => post("/api/brains", { ...storedProfile(b), windowsSandbox })} after={() => { setProbe(null); onChange(); }}>샌드박스 저장</ActionButton>
@@ -182,7 +182,7 @@ function BrainCard({ b, ro, owner, probeWhy, onChange }: { b: Brain; ro: ReadOnl
 }
 
 export function BrainsPage() {
-  const q = useApi<{ brains: Brain[]; readOnly?: Record<string, ReadOnlyStatus | null> }>("/api/brains");
+  const q = useApi<{ brains: Brain[]; readOnly?: Record<string, ReadOnlyStatus | null>; platform?: string }>("/api/brains");
   const session = useStore(sessionStore);
   const owner = session?.person.role === "owner";
   const probeWhy = whyNot("decide", session?.person ?? null, null, null);
@@ -221,7 +221,7 @@ export function BrainsPage() {
       ) : (
         <div className="stagger grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {brains.map((b) => (
-            <BrainCard key={brainCardKey(b)} b={b} ro={b.permission === "read-only" ? (q.data?.readOnly?.[b.name] ?? null) : undefined} owner={owner} probeWhy={probeWhy} onChange={refresh} />
+            <BrainCard key={brainCardKey(b)} b={b} ro={b.permission === "read-only" ? (q.data?.readOnly?.[b.name] ?? null) : undefined} owner={owner} probeWhy={probeWhy} platform={q.data?.platform} onChange={refresh} />
           ))}
         </div>
       )}

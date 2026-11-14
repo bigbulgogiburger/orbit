@@ -9,6 +9,7 @@ import { approve, admission, cardStale, finalGit, gitSnapshot, intentOf, issueCa
 import { credentials, secretRef, serialTarget } from "./credentials.ts";
 import { assertTransportIdentity, deployment, dropDefault, ensureDeploy, targetUsed, fail, getTarget, jobIdentity, owner, pinnedTransportIdentity, record, saveTarget, targetHash } from "./store.ts";
 import { Jenkins } from "./jenkins.ts";
+import { changedParts, staleJobConfig, type JobConfig } from "./job-config.ts";
 import type { Target, DeploymentTransport, Deployment, DeploymentConnection, JobCheck } from "./types.ts";
 function safeReason(e: unknown): string {
   const s = e instanceof OrbitError ? e.message.split(":")[0]! : "TRANSPORT_OUTCOME_UNKNOWN";
@@ -26,20 +27,25 @@ async function client(app: App, t: Target, transport: DeploymentTransport, expec
   }};
   return { connection, identity, api: new Jenkins(connection, t, c.authorization) };
 }
+/** 대상 확인 때 고정한 job 정의와 지금이 같아야 한다 — 다르면 바뀐 칸 이름과 다음 길을 담아 막는다(ORB-232). */
+function sameJobConfig(t: Target, now: JobConfig): void {
+  const changed = changedParts(t, now);
+  if (changed.length > 0) fail(staleJobConfig(changed)); // GUARD:orb232-stale
+}
 export async function verifyTarget(app: App, id: string, version: number, personId: string, transport: DeploymentTransport): Promise<Target & { checks: JobCheck[] }> {
   owner(app, personId); const t = getTarget(app, id); if (t.version !== version) fail("SETTINGS_CHANGED");
   if (t.archived) fail("TARGET_ARCHIVED");
   if (t.deleting) fail("TARGET_DELETING");
   const { connection, api, identity } = await client(app, t, transport);
   try {
-    const { hash: configHash, checks } = await api.inspect();
+    const { config, checks } = await api.inspect();
     const saved = tx(app.db, () => {
       owner(app, personId); const cur = getTarget(app, id);
       if (cur.version !== t.version) fail("SETTINGS_CHANGED");
       if (cur.archived) fail("TARGET_ARCHIVED");
       if (cur.deleting) fail("TARGET_DELETING");
       assertTransportIdentity(app,cur,identity);
-      cur.transportIdentity=identity;cur.configHash = configHash; cur.enabled = true; cur.version++; saveTarget(app, cur); return cur;
+      cur.transportIdentity=identity;cur.configHash = config.hash; cur.configParts = config.parts; cur.configUnread = config.unread; cur.enabled = true; cur.version++; saveTarget(app, cur); return cur;
     });
     return { ...saved, checks };
   } finally { await connection.close(); }
@@ -49,7 +55,7 @@ export async function requestCard(app: App, id: string, input: Record<string, un
   admission(app, t.projectId);
   if(!t.transportIdentity)fail("JOB_CONFIG_UNVERIFIED: 대상의 운반 정체를 먼저 확인해 주세요");
   const { connection, api } = await client(app, t, transport);
-  try { if (await api.config() !== t.configHash) fail("STALE_JOB_CONFIG"); return await issueCard(app, t, input, personId); }
+  try { sameJobConfig(t, await api.config()); return await issueCard(app, t, input, personId); }
   finally { await connection.close(); }
 }
 export async function execute(app: App, approvalId: string, personId: string, seen: { version: number; seenViewHash: string }, sessionLive: () => void, transport: DeploymentTransport, onStarted?: (d: Deployment) => void): Promise<Deployment> {
@@ -74,7 +80,7 @@ export async function execute(app: App, approvalId: string, personId: string, se
   let d: Deployment | undefined;
   let owned = false;
   try {
-    if (await api.config() !== t.configHash) fail("STALE_JOB_CONFIG");
+    sameJobConfig(t, await api.config());
     const git = await gitSnapshot(app, i); if (git.commit !== i.commit || git.tree !== i.tree) fail("STALE_COMMIT");
     if (inTx(app.db)) fail("DURABLE_TRANSACTION_REQUIRED");
     app.db.exec("PRAGMA synchronous=FULL");
