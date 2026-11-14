@@ -24,9 +24,9 @@ test("ORB-197-lib 대화 응답 읽기·진행 글 — 모양이 깨지면 null,
   assert.equal(c.missingText(c.readSession(s)!), "이름");
 });
 
-test("ORB-197-lib 되묻기 두뇌는 도구를 끌 수 있는 종류만(claude-code·fake), 칸 글은 종류·로그인·모델", () => {
-  const list = { brains: [brain({ name: "cc" }), brain({ name: "cx", kind: "codex" }), brain({ name: "api", kind: "orbit" }), brain({ name: "old", kind: "hermes", unsupported: true })] };
-  assert.deepEqual(c.clarifyBrains(list).map((b) => b.name), ["cc"]);
+test("ORB-197-lib 되묻기 두뇌는 서버 clarifyKind 와 같은 종류(claude-code·codex(ORB-219)·fake), 칸 글은 종류·로그인·모델", () => {
+  const list = { brains: [brain({ name: "cc" }), brain({ name: "cx", kind: "codex" }), brain({ name: "api", kind: "orbit" }), brain({ name: "old", kind: "hermes", unsupported: true }), brain({ name: "oldcx", kind: "codex", unsupported: true })] };
+  assert.deepEqual(c.clarifyBrains(list).map((b) => b.name), ["cc", "cx"]);
   assert.deepEqual(c.clarifyBrains({ nope: 1 }), []);
   assert.equal(c.clarifyBrainText(brain({ name: "cc", model: "opus" }), () => "Claude Code", () => "이 PC 로그인"), "cc · Claude Code · 이 PC 로그인 · 모델 opus");
   assert.match(c.clarifyBrainText(brain({ name: "cc" }), () => "k", () => "l"), /기본 모델/);
@@ -71,4 +71,32 @@ test("ORB-197-R1 openQuestionIndex — 뒤에 요약 줄이 있어도 답하지 
   assert.equal(c.openQuestionIndex({ status: "open", chat: [q, human, { role: "assistant", text: "대체 질문", fallback: true }] }), -1);
   assert.equal(c.openQuestionIndex({ status: "drafted", chat: [q] }), -1);
   assert.equal(c.openQuestionIndex({ status: "open", chat: [] }), -1);
+});
+
+test("ORB-219-lib Codex 로 대화하면 '아무것도 바꾸지 못해요' 한 줄, 다른 두뇌·없음은 줄 없음", () => {
+  assert.equal(c.clarifyBrainNote(brain({ kind: "codex" })), "이 대화에서 Codex 는 아무것도 바꾸지 못해요");
+  assert.equal(c.clarifyBrainNote(brain({ kind: "claude-code" })), null);
+  assert.equal(c.clarifyBrainNote(undefined), null);
+});
+
+test("ORB-218-lib 찾기 결과 줄 — Claude Code·Codex 둘 다, 로그인 안 됨·못 찾음·모름은 줄, 쓸 수 있으면(ready) 줄 없음", () => {
+  const d = (kind: "claude-code" | "codex", found: boolean, status?: "logged-in" | "logged-out" | "unknown") => ({ kind, found, login: status ? { status, authMethod: null } : null });
+  assert.deepEqual(c.detectLines(null), []);
+  assert.deepEqual(c.detectLines([d("claude-code", true, "logged-in"), d("codex", true, "logged-in")]), []);
+  assert.deepEqual(c.detectLines([d("claude-code", true, "logged-out"), d("codex", false)]), [
+    "Claude Code 는 찾았지만 로그인이 확인되지 않았어요 — 터미널에서 claude 로 로그인해 주세요.",
+    "이 PC 에서 Codex 를 찾지 못했어요.",
+  ]);
+  assert.deepEqual(c.detectLines([d("codex", true, "unknown")]), [
+    "이 PC 에서 Claude Code 를 찾지 못했어요.",
+    "Codex 는 찾았지만 로그인이 확인되지 않았어요 — 터미널에서 codex 로 로그인해 주세요.",
+  ]);
+  assert.equal(/보장하지 못해요|도구를 끈/.test(c.NO_TOOL_GUARANTEE), false, "어려운 말이 남았다");
+  assert.match(c.NO_TOOL_GUARANTEE, /양식으로 바로 만들 수 있어요/);
+});
+
+test("ORB-219-lib Codex 만 연결돼 있어도 되묻기 두뇌가 있다(첫 세팅 4번이 설명해서 만들기로 열림) — orbit 만·지원 안 하는 codex 만이면 없다", () => {
+  assert.deepEqual(c.clarifyBrains({ brains: [brain({ name: "cx", kind: "codex" })] }).map((b) => b.name), ["cx"]);
+  assert.deepEqual(c.clarifyBrains({ brains: [brain({ name: "api", kind: "orbit" })] }), []);
+  assert.deepEqual(c.clarifyBrains({ brains: [brain({ name: "oldcx", kind: "codex", unsupported: true })] }), []);
 });

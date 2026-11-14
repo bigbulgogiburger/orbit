@@ -24,7 +24,8 @@ if (rest.includes("--version")) {
 // 서버 목록은 작업공간의 codex-mcp.json({servers, ignoreOverrides, failMcp, failFeatures}) — 없으면 아래 기본값. 모르는 --disable 이름은 실제 codex 처럼 거절한다.
 // 서버 칸 configured:false = 설정 파일에 없는 서버(플러그인이 내놓은 것), plugin:true = `--disable plugins` 면 목록에서 빠짐. 설정 파일에 없는 서버를
 // `-c mcp_servers.<n>.enabled=false` 로 끄면 실제 codex 처럼 transport 없는 설정이라 거절한다(2026-10-15 실측 — #42).
-const FAKE_FEATURES = ["apps", "plugins", "computer_use", "goals"];
+// shell_tool 은 있고 unified_exec 는 없다 — "이 판에 없는 기능 이름은 넘기지 않는다"를 거부 사례로 고정(ORB-219).
+const FAKE_FEATURES = ["apps", "plugins", "computer_use", "goals", "shell_tool"];
 if (flavor === "codex" && !rest.includes("exec")) {
   const sub = rest.findIndex((a, i) => (a === "mcp" || a === "features") && rest[i + 1] === "list");
   if (sub >= 0) {

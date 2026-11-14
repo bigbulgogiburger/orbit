@@ -48,6 +48,28 @@ test("ORB-197-ui 두뇌가 없으면 #196 연결 길(목록 다시 읽기 + conn
   assert.equal(/"claude-code"\s*\|\||kind === "codex"/.test(b), false);
 });
 
+test("ORB-218-ui 되묻기 두뇌가 없으면 '양식으로 직접'이 맨 위 주 버튼, 안내는 info 톤·오류 꼬리 없음, 찾기 줄은 lib(Claude Code·Codex), Codex 한 줄", () => {
+  const b = ui("components/agent-builder.tsx");
+  const none = b.slice(b.indexOf('data-testid="agent-builder-no-brain"'), b.indexOf('data-testid="agent-builder"'));
+  assert.ok(none.length > 0, "두뇌 없음 분기를 찾지 못했다");
+  const form = none.indexOf("{FORM_INSTEAD}");
+  const notice = none.indexOf("{NO_TOOL_GUARANTEE}");
+  assert.ok(form >= 0 && notice >= 0 && form < notice, "'양식으로 직접'이 안내보다 먼저가 아니다");
+  assert.equal((none.match(/\{FORM_INSTEAD\}/g) ?? []).length, 1, "두뇌 없음 분기에 '양식으로 직접'이 두 번 있다");
+  assert.match(none, /<Notice tone="info">\{NO_TOOL_GUARANTEE\}<\/Notice>/);
+  assert.equal(/tone="warn"/.test(none), false, "두뇌 없음 안내가 경고 톤이다");
+  assert.equal(/Claude Code 두뇌가 필요해요|로그인이 확인되지 않았어요/.test(b), false, "안내 글이 컴포넌트에 박혀 있다(lib 로)");
+  assert.match(none, /detectLines\(detected\)/);
+  // 주 버튼은 '양식으로 직접' 하나 — 나머지(찾기·이걸로 연결·API 키)는 보조 모양
+  const primary = none.slice(0, notice);
+  assert.equal(/variant=/.test(primary), false, "'양식으로 직접'이 주 버튼 모양이 아니다");
+  for (const m of none.slice(notice).matchAll(/<(?:ActionButton|Button)\b[^>]*?>/gs)) assert.match(m[0], /variant="(?:outline|ghost)"/, m[0].slice(0, 60));
+  assert.match(b, /clarifyBrainNote\(/);
+  // 첫 세팅 4번·만들기 창 모두 같은 AgentBuilder 를 거친다
+  assert.match(ui("components/first-setup.tsx"), /openCreate\("agent"/);
+  assert.match(ui("components/create-dialogs.tsx"), /<AgentBuilder\b/);
+});
+
 test("ORB-197-ui 지침 고치기 — version 을 보내고, CONFLICT 만 새로 읽기, 성공 뒤 다시 읽기(미리 바꾸지 않음), 남은 글자", () => {
   const org = ui("pages/org.tsx");
   const ed = org.slice(org.indexOf("function InstructionsEditor"), org.indexOf("/** 두뇌·AI 리뷰 두뇌 바꾸기"));

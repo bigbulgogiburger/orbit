@@ -6,12 +6,13 @@ import { after, test } from "node:test";
 import { saveBrain } from "../../src/brains/index.ts";
 import { all, one } from "../../src/core/db.ts";
 import { OrbitError } from "../../src/core/errors.ts";
-import { clarifyBrain, clarifyKind, clarifyDraft, clarifyTurn, closeClarify, startClarify } from "../../src/clarify/engine.ts";
+import { clarifyBrain, clarifyKind, clarifyDraft, clarifyTurn, closeClarify, startClarify, startWorkClarify } from "../../src/clarify/engine.ts";
 import { makeApp as makeRealApp } from "../../src/core/app.ts";
 import { claim, ensureClarify, getSession, release, saveSession } from "../../src/clarify/store.ts";
 import { listRuns } from "../../src/org/runs.ts";
 import { cleanup } from "../web/helpers.ts";
-import { GOOD, ask, draft, hold, seen, world } from "./helpers.ts";
+import { GOOD, ask, draft, hold, recordingCodex, seen, world } from "./helpers.ts";
+import { workWorld } from "./work-helpers.ts";
 
 after(cleanup);
 const isCode = (code: string) => (e: unknown) => e instanceof OrbitError && e.code === code;
@@ -104,15 +105,54 @@ test("ORB-197-engine 도구 이벤트가 하나라도 있으면 맞는 JSON 이�
   assert.equal(r.session.chat.at(-1)!.fallback, true);
 });
 
-test("ORB-197-engine codex 두뇌는 HOLD(도구를 끈 대화 보장 못 함), 일감 목적도 HOLD — 두뇌 부름 0·대화 0", async () => {
+test("ORB-197-engine orbit 두뇌는 HOLD(설명해서 만들기를 할 수 없어요), 일감 목적도 HOLD — 두뇌 부름 0·대화 0", async () => {
   const w = world();
-  saveBrain(w.app, { name: "cx", kind: "codex" }, "test");
+  saveBrain(w.app, { name: "api", kind: "orbit" }, "test");
   const before = seen.length;
-  await assert.rejects(startClarify(w.app, { purpose: "agent", projectId: w.p.id, brain: "cx", text: "x" }, w.actor), (e: unknown) => isCode("HOLD")(e) && /도구를 끈 대화를 보장하지 못해요/.test((e as Error).message));
+  await assert.rejects(startClarify(w.app, { purpose: "agent", projectId: w.p.id, brain: "api", text: "x" }, w.actor), (e: unknown) => isCode("HOLD")(e) && /설명해서 만들기를 할 수 없어요/.test((e as Error).message));
   await assert.rejects(startClarify(w.app, { purpose: "work", projectId: w.p.id, brain: "builder", text: "x" }, w.actor), isCode("HOLD"));
   assert.equal(seen.length, before);
   ensureClarify(w.app);
   assert.equal(all(w.app.db, "SELECT 1 FROM clarify_sessions").length, 0);
+});
+
+test("ORB-219-engine codex 두뇌로 에이전트 대화가 열린다 — 프로필 read-only·noTools·빈 toolsets, 빈 임시 폴더 cwd(끝나면 지움)", async () => {
+  recordingCodex();
+  const w = world();
+  saveBrain(w.app, { name: "cx", kind: "codex", options: { scenario: "ok", reply: ask("무엇을 맡길까요?") } }, "test");
+  const r = await startClarify(w.app, { purpose: "agent", projectId: w.p.id, brain: "cx", text: "가게 문의를 맡을 에이전트" }, w.actor);
+  assert.equal(r.result, "asked");
+  const s = seen.at(-1)!;
+  assert.equal(s.permission, "read-only");
+  assert.equal(s.empty, true, "빈 폴더가 아니다");
+  assert.equal(s.options.noTools, true);
+  assert.equal(s.options.allowBash, false);
+  assert.deepEqual(s.options.toolsets, []);
+  assert.deepEqual(s.options.allowedTools, []);
+  assert.equal(existsSync(s.cwd), false, "임시 폴더를 지우지 않았다");
+  assert.equal(listRuns(w.app, { kind: "manual" })[0]!.outcome, "completed");
+});
+
+test("ORB-219-engine codex 두뇌로 일감 대화도 열리지만 코드 읽기는 없다(Claude Code 만) — 도구 0개·빈 폴더", async () => {
+  recordingCodex();
+  const w = await workWorld({ proved: true });
+  saveBrain(w.app, { name: "cx", kind: "codex", options: { scenario: "ok", reply: ask("무엇을 할까요?") } }, "test");
+  const r = await startWorkClarify(w.app, { agentId: w.agent.id, brain: "cx", text: "README 고치기" }, w.actor);
+  assert.notEqual(r.result, "held");
+  assert.equal(r.session.repo?.read, false, "codex 에게 코드 읽기를 줬다");
+  const s = seen.at(-1)!;
+  assert.equal(s.empty, true, "빈 폴더가 아니다(저장소 사본을 줬다)");
+  assert.equal(s.options.noTools, true);
+});
+
+test("ORB-219-engine 도구 흔적이 섞인 codex 턴은 버린다 — 맞는 JSON 이어도 rejected + 서버 대체 질문", async () => {
+  recordingCodex();
+  const w = world();
+  saveBrain(w.app, { name: "cx", kind: "codex", options: { scenario: "ok", reply: ask("무엇을 맡길까요?"), emitTool: true } }, "test");
+  const r = await startClarify(w.app, { purpose: "agent", projectId: w.p.id, brain: "cx", text: "에이전트" }, w.actor);
+  assert.equal(r.result, "fallback-ask");
+  assert.equal(listRuns(w.app, { kind: "manual" })[0]!.outcome, "rejected");
+  assert.equal(r.session.chat.at(-1)!.fallback, true);
 });
 
 test("ORB-197-engine 점유 중이면 CONFLICT, 죽은 프로세스의 점유는 풀린다, 닫은 대화는 더 못 잇는다", async () => {
@@ -199,6 +239,8 @@ test("ORB-197-R1b 개발 모드가 아니면 fake 두뇌는 어떻게든 저장�
   assert.equal(clarifyKind(prod, fakeProfile), false, "개발 모드 밖에서 fake 를 받았다");
   assert.equal(clarifyKind(w.app, fakeProfile), true);
   assert.equal(clarifyKind(prod, { ...fakeProfile, kind: "claude-code" }), true);
-  assert.equal(clarifyKind(prod, { ...fakeProfile, kind: "codex" }), false);
+  assert.equal(clarifyKind(prod, { ...fakeProfile, kind: "codex" }), true, "ORB-219: codex 도 되묻기 두뇌");
+  assert.equal(clarifyKind(prod, { ...fakeProfile, kind: "orbit" }), false);
+  assert.equal(clarifyKind(prod, { ...fakeProfile, kind: "codex", unsupported: true }), false);
   assert.equal(clarifyKind(w.app, { ...fakeProfile, kind: "claude-code", unsupported: true }), false);
 });

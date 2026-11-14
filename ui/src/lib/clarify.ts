@@ -1,7 +1,8 @@
 // 되묻기 대화(ORB-197) 응답 읽기·표시 판정 — 순수 함수만(루트 test/ 가 import 한다).
 // 서버가 정한 값(질문 수·상한·빈 칸·초안)을 그대로 보인다. 화면은 초안으로 양식을 채울 뿐이고, 저장은 사람이 기존 POST /api/agents 를 누를 때만 일어난다.
-import { canBlockTools, pickableBrains } from "./brains.ts";
-import type { Brain } from "./types.ts";
+import { isUnsupported, pickableBrains } from "./brains.ts";
+import { CLI_NAME, DETECT_LABEL, detectView } from "./setup.ts";
+import type { Brain, DetectedBrain } from "./types.ts";
 
 export type ClarifyQuestion = { text: string; options: { label: string; description: string }[]; recommended: number };
 /** code: 입장에서 막힌 줄의 거절 코드(ORB-206, 옛 줄에는 없다). */
@@ -33,7 +34,7 @@ export type ClarifySession = {
 export type TurnResult = "asked" | "answered" | "drafted" | "fallback-ask" | "fallback-draft" | "held" | "failed";
 
 export const CLARIFY_RUN_LABEL = "에이전트 만들기 대화";
-export const NO_TOOL_GUARANTEE = "이 두뇌로는 도구를 끈 대화를 보장하지 못해요";
+export const NO_TOOL_GUARANTEE = "설명해서 만들기는 Claude Code 나 Codex 두뇌가 있어야 해요 — 지금은 양식으로 바로 만들 수 있어요.";
 export const FORM_INSTEAD = "양식으로 직접";
 export const INSTRUCTIONS_MAX = 8000;
 export const CONFLICT_TEXT = "다른 곳에서 바뀌었어요 — 새로 읽기";
@@ -64,8 +65,25 @@ export function openQuestionIndex(s: Pick<ClarifySession, "status" | "chat">): n
 
 export const progressText =(s: Pick<ClarifySession, "asked" | "maxAsk">): string => `질문 ${s.asked}/${s.maxAsk}`;
 
-/** 되묻기 대화를 맡길 수 있는 두뇌 — 도구를 끌 수 있는 종류만(서버 조건과 같다). */
-export const clarifyBrains = (raw: unknown): Brain[] => pickableBrains(raw).filter(canBlockTools);
+/** 되묻기 대화를 맡길 수 있는 종류 — 서버 src/clarify/engine.ts 의 clarifyKind 와 같다(ORB-219: codex 는 바꿀 수 없게 돌린다). */
+const CLARIFY_KINDS: readonly string[] = ["claude-code", "codex", "fake"];
+/** 되묻기 대화를 맡길 수 있는 두뇌(서버 조건과 같다). 오브 꾸미기·관측 틀의 canBlockTools 와는 따로 둔다. */
+export const clarifyBrains = (raw: unknown): Brain[] => pickableBrains(raw).filter((b) => !isUnsupported(b) && CLARIFY_KINDS.includes(b.kind));
+
+/** 대화할 두뇌 칸 아래 한 줄 — codex 면 "아무것도 바꾸지 못해요"(ORB-219), 아니면 없음. */
+export const clarifyBrainNote = (b: Brain | undefined): string | null => (b?.kind === "codex" ? "이 대화에서 Codex 는 아무것도 바꾸지 못해요" : null);
+
+/** "이 PC 에서 찾기" 결과 줄(ORB-218) — Claude Code·Codex 각각, 쓸 수 있으면(ready) 줄 없음. */
+export function detectLines(detected: DetectedBrain[] | null): string[] {
+  if (detected === null) return [];
+  const out: string[] = [];
+  for (const kind of ["claude-code", "codex"] as const) {
+    const d = detected.find((x) => x.kind === kind);
+    if (d === undefined || !d.found) out.push(`이 PC 에서 ${DETECT_LABEL[kind]} 를 찾지 못했어요.`);
+    else if (detectView(d) !== "ready") out.push(`${DETECT_LABEL[kind]} 는 찾았지만 로그인이 확인되지 않았어요 — 터미널에서 ${CLI_NAME[kind]} 로 로그인해 주세요.`);
+  }
+  return out;
+}
 
 /** 두뇌 고르기 칸의 글 — 종류·로그인 방식·모델. */
 export function clarifyBrainText(b: Brain, kindText: (b: Brain) => string, loginText: (b: Brain) => string): string {

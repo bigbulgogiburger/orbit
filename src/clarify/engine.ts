@@ -26,15 +26,19 @@ import { brainText, dataBlock, humanText, jsonAnswer, object, parseQuestion, typ
 import { acceptFill, type ClarifyPurpose, type Draft, missingRequired, purposeOf, type Slots, summaryOf } from "./purposes.ts";
 import { HOLD_CODE, MAX_ASK, MAX_TURNS, SUMMARY_EVERY, type Session, chargedRunOf, claim, createSession, getSession, linkAgent, noteCharge, release, saveSession } from "./store.ts";
 
-export const NO_TOOL_GUARANTEE = "이 두뇌로는 도구를 끈 대화를 보장하지 못해요 — Claude Code 두뇌를 고르거나 양식으로 직접 만들어 주세요";
+export const NO_TOOL_GUARANTEE = "이 두뇌로는 설명해서 만들기를 할 수 없어요 — Claude Code 나 Codex 두뇌를 고르거나 양식으로 직접 만들어 주세요";
 
 const pending = new Set<Promise<unknown>>();
 registerPending("clarify", () => [...pending]);
 
-/** 되묻기에 쓸 수 있는 종류인가 — 도구를 끈 대화를 보장할 수 있는 claude-code(codex·orbit 은 명령·읽기 도구를 끌 수 없다), 그리고 시험용 fake 는 개발 모드일 때만(저장 단계가 막아도 엔진이 한 번 더 본다, R1b). */
-export const clarifyKind = (app: App, b: BrainProfile): boolean => !b.unsupported && (b.kind === "claude-code" || (b.kind === "fake" && developmentMode(app)));
+/**
+ * 되묻기에 쓸 수 있는 종류인가 — claude-code(도구를 끈다), codex(ORB-219: 증명 대신 "바꿀 수 없게" — 읽기 전용·-a never·명령 기능 끄기·빈 임시 폴더,
+ * 도구 흔적이 오면 그 턴을 버린다), 그리고 시험용 fake 는 개발 모드일 때만(저장 단계가 막아도 엔진이 한 번 더 본다, R1b). orbit 은 아직 끌 길이 없다.
+ * 화면 ui/src/lib/clarify.ts 의 CLARIFY_KINDS 와 같아야 한다.
+ */
+export const clarifyKind = (app: App, b: BrainProfile): boolean => !b.unsupported && (b.kind === "claude-code" || b.kind === "codex" || (b.kind === "fake" && developmentMode(app)));
 
-/** 되묻기 두뇌 고르기 — 이름을 주면 그 두뇌(종류가 맞아야), 아니면 고를 수 있는 claude-code(개발 모드 fake) 중 첫째. 없으면 HOLD. */
+/** 되묻기 두뇌 고르기 — 이름을 주면 그 두뇌(종류가 맞아야), 아니면 고를 수 있는 claude-code·codex(개발 모드 fake) 중 첫째. 없으면 HOLD. */
 export function clarifyBrain(app: App, name: unknown): BrainProfile {
   if (name !== undefined && name !== null && name !== "") {
     if (typeof name !== "string") throw new OrbitError("BAD_INPUT", "두뇌 이름이 틀려요");

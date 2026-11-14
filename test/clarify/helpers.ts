@@ -56,6 +56,23 @@ registerAdapter({
   },
 });
 
+/**
+ * ORB-219: codex 종류 두뇌를 진짜 codex 없이 — 같은 기록(seen·files)을 남기고 fake 처럼 답한다. 이 함수를 부른 시험 파일 프로세스 안에서만 codex 칸을 바꾼다.
+ * options.emitTool 이면 codex 가 명령 항목을 낼 때처럼 kind:"tool" 이벤트를 하나 낸다.
+ */
+export function recordingCodex(): void {
+  registerAdapter({
+    kind: "codex",
+    probe: fake.probe,
+    run: async (p, task, env) => {
+      seen.push({ prompt: task.prompt, cwd: task.cwd, permission: p.permission, empty: readdirSync(task.cwd).length === 0, options: p.options });
+      if (p.options.emitTool) task.onEvent?.({ kind: "tool", text: "command_execution", at: new Date().toISOString() });
+      files.push(listFiles(task.cwd));
+      return fake.run(p, task, env);
+    },
+  });
+}
+
 export const ask = (text: string, fill: Record<string, string> = {}) => JSON.stringify({ fill, ask: { text, options: [{ label: "가", description: "가 설명" }, { label: "나", description: "나 설명" }], recommended: 0 } });
 export const draft = (d: Record<string, unknown>, fill: Record<string, string> = {}, notes = "초안이에요") => JSON.stringify({ fill, draft: d, notes });
 export const GOOD = { name: "shop-lead", title: "가게 담당", role: "lead", does: "주문 문의를 정리한다", doesNot: "환불을 직접 하지 않는다", report: "하루 한 번 요약" };

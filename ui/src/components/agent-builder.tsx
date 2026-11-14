@@ -1,6 +1,6 @@
 // 설명해서 에이전트 만들기(ORB-197) — 두뇌·프로젝트를 고르고 설명을 적으면 되묻기 대화로 이름·할 일·하지 말 일·보고 방식을 정한다.
 // 이 창은 에이전트를 만들지 않는다: 초안이 나오면 onDraft 로 양식을 채우고, 저장은 사람이 양식에서 기존 POST /api/agents 를 누를 때만.
-// 되묻기 두뇌는 도구를 끌 수 있는 종류(Claude Code)만 — 없으면 이 PC 에서 찾아 "이걸로 연결"(#196 의 createOnly 길) 또는 API 키 두뇌 만들기, 아니면 양식으로 직접.
+// 되묻기 두뇌는 Claude Code·Codex(ORB-219, Codex 는 바꿀 수 없게) — 없으면 "양식으로 직접"이 먼저(ORB-218), 그 아래 이 PC 에서 찾아 "이걸로 연결"(#196 의 createOnly 길) 또는 API 키 두뇌 만들기.
 import { useEffect, useState } from "react";
 import { MessageCircleQuestion, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { enc, get, post } from "@/lib/api";
 import { authChip, brainKindText, pickBrain } from "@/lib/brains";
-import { type ClarifySession, FORM_INSTEAD, NO_TOOL_GUARANTEE, clarifyBrainText, clarifyBrains, readSession, turnNotice, type TurnResult } from "@/lib/clarify";
+import { type ClarifySession, FORM_INSTEAD, NO_TOOL_GUARANTEE, clarifyBrainNote, clarifyBrainText, clarifyBrains, detectLines, readSession, turnNotice, type TurnResult } from "@/lib/clarify";
 import { NAME_TAKEN, brainNames, connectBody, detectView, readDetected } from "@/lib/setup";
 import { clearChatReturn, openCreate, sessionStore, toast, useStore } from "@/lib/store";
 import type { DetectedBrain } from "@/lib/types";
@@ -84,7 +84,10 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft, onFo
     const claude = detected?.find((d) => d.kind === "claude-code");
     return (
       <div className="flex flex-col gap-3" data-testid="agent-builder-no-brain">
-        <Notice tone="warn">{NO_TOOL_GUARANTEE} — 설명해서 만들기에는 Claude Code 두뇌가 필요해요.</Notice>
+        <Button type="button" className="self-start rounded-full" onClick={onFormInstead}>
+          {FORM_INSTEAD}
+        </Button>
+        <Notice tone="info">{NO_TOOL_GUARANTEE}</Notice>
         {owner ? (
           <div className="flex flex-wrap gap-2">
             <ActionButton
@@ -102,6 +105,7 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft, onFo
             {claude && detectView(claude) === "ready" && (
               <ActionButton
                 size="sm"
+                variant="outline"
                 className="rounded-full"
                 onAct={async () => {
                   // #196 R1·R2: 누르는 순간 목록을 다시 읽고, createOnly 로 만든다 — 같은 이름이면 서버가 409 로 거절하고 기존 두뇌는 그대로.
@@ -131,12 +135,9 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft, onFo
         ) : (
           <p className="text-xs text-muted-foreground">두뇌는 전체 owner 가 연결해요.</p>
         )}
-        {detected !== null && claude !== undefined && detectView(claude) !== "ready" && (
-          <p className="text-xs text-muted-foreground">{claude.found ? "Claude Code 는 찾았지만 로그인이 확인되지 않았어요 — 터미널에서 claude 로 로그인해 주세요." : "이 PC 에서 Claude Code 를 찾지 못했어요."}</p>
-        )}
-        <Button type="button" className="self-start rounded-full" onClick={onFormInstead}>
-          {FORM_INSTEAD}
-        </Button>
+        {detectLines(detected).map((line) => (
+          <p key={line} className="text-xs text-muted-foreground">{line}</p>
+        ))}
       </div>
     );
   }
@@ -160,6 +161,7 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft, onFo
             ))}
           </NativeSelect>
           <p className="text-xs text-muted-foreground">도구를 끄고 대화만 해요. 에이전트가 일할 두뇌는 저장할 때 따로 골라요.</p>
+          {clarifyBrainNote(usable.find((b) => b.name === picked)) && <p className="text-xs text-muted-foreground">{clarifyBrainNote(usable.find((b) => b.name === picked))}</p>}
         </div>
         <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor="builder-project" className="text-[13px] font-medium">
