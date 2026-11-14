@@ -18,7 +18,7 @@ import { OrbitError } from "../../src/core/errors.ts";
 import { endRun, getRun, startRun } from "../../src/org/runs.ts";
 import { all, one, run } from "../../src/core/db.ts";
 import { setEstop } from "../../src/heartbeat/index.ts";
-import { actionsFor, addSource, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionOf, getSource, incidentFor, injectTool, nextReadAt, observeTick, proposeAction, readSource, safeLog, scanHost, setAction, setSourceSecret, type Connection } from "../../src/observe/index.ts";
+import { actionsFor, addSource, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionOf, getSource, incidentFor, injectTool, nextReadAt, observeTick, proposeAction, readSource, safeLog, scanHost, setAction, setSourceSecret, withoutSshNotices, type Connection } from "../../src/observe/index.ts";
 import { createMemoryVault } from "../../src/vault/index.ts";
 import { parseConnection, readWords, remote } from "../../src/observe/commands.ts";
 import { collect, errorsIn, errorsInMessages, hash, normalize } from "../../src/observe/group.ts";
@@ -1502,4 +1502,24 @@ test("ORB-259 감사(I-17) 모두 멈춤 동안 정기 읽기가 여러 번 돌�
   // 모두 멈춤을 켰다는 알림(heartbeat.estop) 하나만 — 관측이 원천마다 더 쌓지 않는다.
   assert.deepEqual(listNotifications(w.app).filter((n) => n.kind.startsWith("observe.")).map((n) => n.kind), []);
   assert.equal(listNotifications(w.app).filter((n) => /ESTOP/.test(`${n.title} ${n.body}`)).length, 1);
+});
+// ── ORB-270 — ssh 클라이언트 자신의 경고 줄은 관측 자료가 아니다 ──
+const PQ_NOTICE = ["** WARNING: connection is not using a post-quantum key exchange algorithm.", '** This session may be vulnerable to "store now, decrypt later" attacks.', "** The server may need to be upgraded. See https://openssh.com/pq.html"];
+test("ORB-270 ssh 는 LogLevel=ERROR 로 돌고, 경고 3줄은 조각·일감 내용에 붙지 않는다(원격 stderr 는 그대로)", async () => {
+  const w = world(); const s = await w.source();
+  w.fixture(`${w.app.now().toISOString()} ERROR failed request 42 from 10.0.0.1\n at service.js:34\n`, { stderr: `${PQ_NOTICE.join("\n")}\n` });
+  await readSource(w.app, s.id);
+  const read = w.calls().filter((c) => c.tool === "ssh" && !c.args.includes("-V") && !c.args.includes("-G")).at(-1)!;
+  const at = read.args.indexOf("LogLevel=ERROR");
+  assert.ok(at > 0 && read.args[at - 1] === "-o", read.args.join(" "));
+  assert.ok(at < read.args.indexOf("--"), "옵션은 대상 앞에");
+  const items = listWork(w.app); assert.equal(items.length, 1);
+  const all = JSON.stringify({ work: getWork(w.app, items[0]!.id), incident: incidentFor(w.app, items[0]!.id) });
+  assert.match(all, /failed request 42/);
+  for (const line of ["post-quantum", "store now, decrypt later", "may need to be upgraded"]) assert.ok(!all.includes(line), line);
+});
+test("ORB-270 경고 지우기는 정해진 세 줄만 — 다른 stderr 줄·비슷한 앱 로그는 남긴다", () => {
+  assert.equal(withoutSshNotices(`${PQ_NOTICE.join("\n")}\nremote: permission note\n`), "remote: permission note");
+  assert.equal(withoutSshNotices(`app ERROR x\r\n${PQ_NOTICE[0]}\r\n`), "app ERROR x");
+  for (const keep of ["", "remote only\n", "** WARNING: disk almost full\n", "app ** WARNING: connection is not using a post-quantum key exchange algorithm.\n"]) assert.equal(withoutSshNotices(keep), keep, keep);
 });

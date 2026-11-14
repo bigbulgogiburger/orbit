@@ -97,6 +97,16 @@ function checked(r: ArgvResult, cli: string, remoteRead = false): ArgvResult {
 function serverAnswer(r: ArgvResult): { serverExit?: number } {
   return !r.timedOut && !r.truncated && !r.note && typeof r.exitCode === "number" && r.exitCode !== 255 ? { serverExit: r.exitCode } : {}; // GUARD:orb162-server-answer
 }
+/**
+ * ssh 클라이언트 자신의 안내 줄(ORB-270) — OpenSSH 10 의 양자 내성 키 교환 경고 3줄은 앱 로그가 아니다.
+ * LogLevel=ERROR 로 끄고, 그래도 오는 판(설정·다른 빌드)을 위해 정해진 세 줄만 지운다. 원격 명령의 stderr 는 그대로.
+ */
+const SSH_NOTICE = /^\*\* (?:WARNING: connection is not using a post-quantum key exchange algorithm\.|This session may be vulnerable to "store now, decrypt later" attacks\.|The server may need to be upgraded\..*)$/;
+export function withoutSshNotices(stderr: string): string {
+  const lines = stderr.split(/\r?\n/);
+  const kept = lines.filter((line) => !SSH_NOTICE.test(line));
+  return kept.length === lines.length ? stderr : kept.join("\n").replace(/^\n+|\n+$/g, "");
+}
 /** 못 읽음의 원인 꼬리표(ORB-159) — stderr 원문은 넣지 않고 종류·종료 코드만 붙인다. */
 function failTag(r: ArgvResult): string {
   if (r.timedOut) return " (시간 상한)";
@@ -104,7 +114,7 @@ function failTag(r: ArgvResult): string {
   if (r.note) return " (끝났는지 확인 못 함)";
   return r.exitCode === "unknown" ? " (종료 코드 모름)" : ` (종료 코드 ${r.exitCode})`; // GUARD:orb159-exit-tag
 }
-const sshOptions = ["-T", "-o", "StrictHostKeyChecking=yes", "-o", "ForwardAgent=no", "-o", "ForwardX11=no", "-o", "ClearAllForwardings=yes", "-o", "ConnectTimeout=10", "-o", "ConnectionAttempts=1", "-o", "NumberOfPasswordPrompts=1", "-o", "PermitLocalCommand=no", "-o", "ControlMaster=no", "-o", "ControlPath=none", "-o", "UpdateHostKeys=no"];
+const sshOptions = ["-T", "-o", "StrictHostKeyChecking=yes", "-o", "ForwardAgent=no", "-o", "ForwardX11=no", "-o", "ClearAllForwardings=yes", "-o", "ConnectTimeout=10", "-o", "ConnectionAttempts=1", "-o", "NumberOfPasswordPrompts=1", "-o", "PermitLocalCommand=no", "-o", "ControlMaster=no", "-o", "ControlPath=none", "-o", "UpdateHostKeys=no", "-o", "LogLevel=ERROR"];
 const HOST_UNCONFIRMED = "못 읽음 — 서버 지문을 먼저 확인하세요";
 /** 원격 명령을 띄운 직후의 사실(ORB-250) — 행동 결과가 "실행 안 함·실패·모름" 을 나누는 데만 쓴다. 서버 말은 가린 첫 줄만. */
 export type SshLaunch = { started: boolean; exitCode: number | "unknown"; timedOut: boolean; truncated: boolean; note: boolean; line: string };
@@ -162,7 +172,8 @@ export async function sshRead(app: App, s: Source, words: string[], credentials:
     }
     // systemctl status uses 3 for a stopped service; that is diagnostic data, not an unreadable source.
     checked(acceptedExit.includes(Number(r.exitCode)) ? { ...r, exitCode: 0 } : r, "ssh", true);
-    const output = r.stdout + (r.stderr ? `\n${r.stderr}` : "");
+    const stderr = withoutSshNotices(r.stderr);
+    const output = r.stdout + (stderr ? `\n${stderr}` : "");
     const display: string[] = [];
     const mask = (text: string) => safeLog(text, values, onDisplay ? text => { display.push(text); } : undefined);
     const canonical = words[0] === "journalctl" ? maskJournal(output, mask) : mask(output);

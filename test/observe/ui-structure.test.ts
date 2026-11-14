@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { diagnoseToast, diagnosisNote, nextReadText, probeResult, sourceState, DIAG_STATE, SOURCE_STATE } from "../../ui/src/lib/observe.ts";
+import { actionLine, actionSaveBlocked, fieldProblem, sameFingerprint } from "../../ui/src/lib/observe-add.ts";
 
 test("R1-6 observation UI is separate and its conditions fit readable lines", () => {
   const page = new URL("../../ui/src/pages/observe.tsx", import.meta.url);
@@ -60,4 +61,40 @@ test("ORB-259 diagnosis: skipped shows a Korean badge, the reason without the co
   assert.match(ui, /<StateBadge k=\{x\.status\} table=\{DIAG_STATE\} \/>/);
   assert.match(ui, /ok=\{\(r\) => probeResult\(r\)\}/); assert.match(ui, /ok=\{diagnoseToast\}/);
   assert.match(ui, /s\.status === "stopped" && <> <a href="#\/heartbeat"/);
+});
+// ── ORB-270 — 지문 같음 · 칸 오류는 그 단계 칸 아래 · 행동 틀 표시 이름·저장 뒤 비움 ──
+test("ORB-270 받은 지문이 확인된 지문과 같으면 다시 확인을 요구하지 않는다", () => {
+  const fp = "SHA256:" + "a".repeat(43);
+  assert.equal(sameFingerprint({ pendingHost: { fingerprint: fp }, hostKey: { fingerprint: fp } }), true);
+  assert.equal(sameFingerprint({ pendingHost: { fingerprint: fp }, hostKey: { fingerprint: "SHA256:" + "b".repeat(43) } }), false);
+  assert.equal(sameFingerprint({ pendingHost: { fingerprint: fp }, hostKey: null }), false);
+  assert.equal(sameFingerprint({ pendingHost: null, hostKey: { fingerprint: fp } }), false);
+  const ui = readFileSync(new URL("../../ui/src/pages/observe.tsx", import.meta.url), "utf8");
+  assert.match(ui, /\{s\.pendingHost && sameFingerprint\(s\) && \(\s*<Notice tone="ok">/);
+  assert.match(ui, /받은 지문이 확인된 지문과 같아요/);
+  assert.match(ui, /\{s\.pendingHost && !sameFingerprint\(s\) && \(\s*<Notice tone="warn">/, "저장 단추는 다를 때만");
+});
+test("ORB-270 칸 이름이 있는 저장 거절은 그 단계·칸으로 — 해요체, 모르는 칸은 맨 아래 그대로", () => {
+  const msg = (f: string) => `관측 설정 또는 명령의 모양이 허용 목록과 맞지 않다 — 「${f}」 칸을 확인하세요`;
+  assert.deepEqual(fieldProblem(msg("서비스 이름")), { key: "target", step: 2, text: "이 칸의 값이 받을 수 있는 모양이 아니에요 — 고친 뒤 다시 저장해 주세요" });
+  assert.equal(fieldProblem(msg("읽을 줄 수"))?.key, "lines");
+  assert.equal(fieldProblem(msg("서버 지문(SHA256:… 43자)"))?.step, 3);
+  assert.equal(fieldProblem(msg("모르는 칸")), null);
+  assert.equal(fieldProblem("관측 설정 또는 명령의 모양이 허용 목록과 맞지 않다"), null);
+  const ui = readFileSync(new URL("../../ui/src/pages/observe.tsx", import.meta.url), "utf8");
+  assert.match(ui, /if \(problem\) \{ setFieldError\(problem\); setStep\(problem\.step\); \} else setError\(message\);/);
+  assert.match(ui, /\{fieldError\?\.key === key && \(\s*<p role="alert"/);
+});
+test("ORB-270 행동 틀 목록은 고를 때 보인 이름 · 저장 단추가 꺼진 이유 · 저장 뒤 칸 비움+알림", () => {
+  assert.equal(actionLine({ name: "UAT-restart", kind: "systemctl-restart", target: "orbit-e2e-app" }), "UAT-restart: 서비스 재시작 · orbit-e2e-app");
+  assert.equal(actionLine({ name: "c", kind: "docker-restart", target: "app" }), "c: 컨테이너 재시작 · app");
+  assert.equal(actionLine({ name: "x", kind: "future-kind", target: "t" }), "x: future-kind · t");
+  assert.equal(actionSaveBlocked("", ""), "행동 틀 이름과 대상을 넣으면 저장할 수 있어요");
+  assert.match(actionSaveBlocked("a", " ")!, /대상/);
+  assert.match(actionSaveBlocked("", "t")!, /이름/);
+  assert.equal(actionSaveBlocked("a", "t"), null);
+  const ui = readFileSync(new URL("../../ui/src/pages/observe.tsx", import.meta.url), "utf8");
+  assert.match(ui, /after=\{\(\) => \{ setName\(""\); setTarget\(""\); actions\.reload\(\); \}\}\s*ok="행동 틀을 저장했어요"/);
+  assert.match(ui, /\.map\(actionLine\)/);
+  assert.doesNotMatch(ui, /`\$\{a\.name\}: \$\{a\.kind\} \$\{a\.target\}`/);
 });
