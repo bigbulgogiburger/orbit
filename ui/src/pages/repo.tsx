@@ -5,11 +5,13 @@ import { ArrowRight, Bot, ChevronDown, CircleCheck, FlaskConical, GitCommitHoriz
 import { cn } from "cn";
 import { ActionButton, EmptyState, ErrorState, IdChip, Labeled, LongText, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why, toastTone } from "@/components/common";
 import { Mascot } from "@/components/mascot";
+import { NoPolicyHelp } from "@/components/check-help";
 import { MergeGatePanel } from "@/components/merge-gate";
 import { type Provenance, ProvenancePanel, externalConfirmText, externalOf } from "@/components/provenance";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { enc, post } from "@/lib/api";
+import { FIX_LABEL, checkFailText, gapText, isNoPolicy } from "@/lib/check-help";
 import { ANSWERED_ELSEWHERE, type AnswerMark, NO_DECISION_TEXT, type RepoRange, aiReviewTitle, answeredElsewhere, decideWhy, noDecisionOf, priorAnswerNote, gitApplyToast, changedSince, chosenLabel, receiptToast, cardStatusOf, cardStatusText, gitAnswerBody, gitApplyBody, gitApplyTargetOf, gitApplyText, needIssue, optionsVisible, recommendVisible, otherBadgeKey, rangeUrl, repoRangeOf, seenOf, versionBadgeKey, versionLine } from "@/lib/decision";
 import { type MergeGate, mergedCardState } from "@/lib/merge-gate";
 import { short } from "@/lib/format";
@@ -53,6 +55,8 @@ export function RepoPage({ id, root, range, rangeProblem = null }: { id: string;
   const page = `#/projects/${enc(id)}/repos/${enc(root)}`;
   const proj = useApi<ProjectDetail>(`/api/projects/${enc(id)}`);
   const [target, setTarget] = useState("");
+  // 「검사 실행」이 정책 없음(NO_POLICY)으로 거절되면 원문 대신 어디에 무엇을 두는지 안내를 띄운다(ORB-253).
+  const [noPolicy, setNoPolicy] = useState(false);
   const card = useApi<CardState>(rangeUrl(`${base}/card`, range));
   const gate = useApi<MergeGate>(card.data?.available && card.data.view ? rangeUrl(target === "" ? `${base}/merge-gate` : `${base}/merge-gate?target=${enc(target)}`, range) : null);
   const prov = useApi<Provenance>(rangeUrl(`${base}/provenance`, range));
@@ -101,6 +105,57 @@ export function RepoPage({ id, root, range, rangeProblem = null }: { id: string;
       {rangeProblem}
     </Notice>
   );
+  // 「검사 실행」·「AI 리뷰」 — 머리 단추와 게이트 보류 이유 줄의 '푸는 길' 이 같은 단추를 쓴다(ORB-253).
+  const checkButton = (small = false) => (
+    <ActionButton
+      variant="outline"
+      size={small ? "sm" : undefined}
+      className="rounded-full"
+      freeze={() => (external === null ? null : (prov.data?.head ?? null))}
+      onAct={(trust: string | null) => post<{ outcome: string; status?: string; receiptId?: string; message?: string; code?: string }>(`${base}/check`, { ...range, ...(trust === null ? {} : { trustExternal: trust }) })}
+      ok={(r) => (r.outcome === "receipt" ? { text: `검사 끝 — ${STATE[r.status ?? ""]?.text ?? r.status} (영수증 ${r.receiptId})`, tone: toastTone(STATE[r.status ?? ""]?.tone) } : { text: checkFailText(r.message), tone: "warn" })}
+      after={(r) => {
+        setNoPolicy(r.outcome !== "receipt" && isNoPolicy(r.code, r.message));
+        refresh();
+      }}
+      disabled={why !== null}
+      title={why ?? "확정한 tree 를 임시 worktree 에서 내 PC 권한으로 검사해요"}
+      confirmTitle={external === null ? "검사를 실행할까요?" : "바깥 변경 코드를 이 PC 에서 돌릴까요?"}
+      confirm={external === null ? "이 저장소의 검사 명령(정책)을 내 PC 권한으로 실행해요. 계속할까요?" : externalConfirmText(external, prov.data?.head)}
+      confirmLabel={external === null ? "검사 실행" : "믿고 검사 실행"}
+      danger={external !== null}
+    >
+      <FlaskConical /> {FIX_LABEL.check}
+    </ActionButton>
+  );
+  const reviewButton = (small = false) => (
+    <ActionButton
+      variant="outline"
+      size={small ? "sm" : undefined}
+      className="rounded-full"
+      onAct={() => post<{ outcome: string; state?: string; message?: string }>(`${base}/review`, { ...range })}
+      ok={(r) => (r.outcome === "review" ? { text: `AI 리뷰 끝 — ${STATE[r.state ?? ""]?.text ?? r.state}`, tone: toastTone(STATE[r.state ?? ""]?.tone) } : { text: `리뷰 못 함: ${r.message}`, tone: "warn" })}
+      after={refresh}
+      disabled={why !== null}
+      title={why ?? aiReviewTitle(c.view?.ai.state)}
+    >
+      <Sparkles /> {FIX_LABEL.review}
+    </ActionButton>
+  );
+
+  // 게이트 보류 이유를 푸는 길(ORB-253) — 검사·리뷰는 같은 단추, 카드·지적은 그 칸으로 옮겨 간다.
+  const jump = (target: string, label: string) => (
+    <button type="button" className="text-xs font-medium text-primary underline-offset-2 hover:underline" onClick={() => document.getElementById(target)?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+      {label}
+    </button>
+  );
+  const gateFixes = {
+    check: checkButton(true),
+    review: reviewButton(true),
+    card: jump("decision-card", FIX_LABEL.card),
+    findings: jump("open-findings", FIX_LABEL.findings),
+  };
+
   const header = (
       <PageHeader
       crumbs={[
@@ -115,33 +170,8 @@ export function RepoPage({ id, root, range, rangeProblem = null }: { id: string;
       }
       actions={
         <>
-          <ActionButton
-            variant="outline"
-            className="rounded-full"
-            freeze={() => (external === null ? null : (prov.data?.head ?? null))}
-            onAct={(trust: string | null) => post<{ outcome: string; status?: string; receiptId?: string; message?: string }>(`${base}/check`, { ...range, ...(trust === null ? {} : { trustExternal: trust }) })}
-            ok={(r) => (r.outcome === "receipt" ? { text: `검사 끝 — ${STATE[r.status ?? ""]?.text ?? r.status} (영수증 ${r.receiptId})`, tone: toastTone(STATE[r.status ?? ""]?.tone) } : { text: `검사 못 함: ${r.message}`, tone: "warn" })}
-            after={refresh}
-            disabled={why !== null}
-            title={why ?? "확정한 tree 를 임시 worktree 에서 내 PC 권한으로 검사해요"}
-            confirmTitle={external === null ? "검사를 실행할까요?" : "바깥 변경 코드를 이 PC 에서 돌릴까요?"}
-            confirm={external === null ? "이 저장소의 검사 명령(정책)을 내 PC 권한으로 실행해요. 계속할까요?" : externalConfirmText(external, prov.data?.head)}
-            confirmLabel={external === null ? "검사 실행" : "믿고 검사 실행"}
-            danger={external !== null}
-          >
-            <FlaskConical /> 검사 실행
-          </ActionButton>
-          <ActionButton
-            variant="outline"
-            className="rounded-full"
-            onAct={() => post<{ outcome: string; state?: string; message?: string }>(`${base}/review`, { ...range })}
-            ok={(r) => (r.outcome === "review" ? { text: `AI 리뷰 끝 — ${STATE[r.state ?? ""]?.text ?? r.state}`, tone: toastTone(STATE[r.state ?? ""]?.tone) } : { text: `리뷰 못 함: ${r.message}`, tone: "warn" })}
-            after={refresh}
-            disabled={why !== null}
-            title={why ?? aiReviewTitle(c.view?.ai.state)}
-          >
-            <Sparkles /> AI 리뷰
-          </ActionButton>
+          {checkButton()}
+          {reviewButton()}
           <Why why={why} className="basis-full sm:text-right" />
         </>
       }
@@ -153,11 +183,12 @@ export function RepoPage({ id, root, range, rangeProblem = null }: { id: string;
       <div className="space-y-6">
         {header}
         {rangeNotice}
+        {noPolicy && !isNoPolicy(c.code, c.reason) && <NoPolicyHelp />}
         <section className="surface flex flex-col items-center gap-3 px-6 py-12 text-center">
           <Mascot seed="repo-err" mood="error" size={68} />
           <h2 className="text-base font-semibold">변경을 읽지 못했어요</h2>
-          <p className="max-w-lg text-sm text-pretty text-muted-foreground">{c.reason ?? ""}</p>
-          {c.code && <Tone tone="muted">사유 코드: {c.code}</Tone>}
+          {!isNoPolicy(c.code, c.reason) && <p className="max-w-lg text-sm text-pretty text-muted-foreground">{c.reason ?? ""}</p>}
+          {isNoPolicy(c.code, c.reason) ? <NoPolicyHelp /> : c.code && <Tone tone="muted">사유 코드: {c.code}</Tone>}
           {range.head !== undefined && (
             <a href={page} className="text-sm font-medium text-primary underline-offset-2 hover:underline">
               지금 변경(기본 범위) 보기
@@ -229,8 +260,9 @@ export function RepoPage({ id, root, range, rangeProblem = null }: { id: string;
     <div className="space-y-6">
       {header}
       {rangeNotice}
+      {noPolicy && <NoPolicyHelp />}
       <DeployPanel projectId={id} root={root} />
-      <section className="surface relative overflow-hidden" aria-label="결정 카드">
+      <section id="decision-card" className="surface relative overflow-hidden" aria-label="결정 카드">
         <div aria-hidden="true" className="bg-brand absolute inset-x-0 top-0 h-1" />
         <div className="space-y-5 p-5 sm:p-7">
           {((noDecision === null && needIssue(st)) || applyTarget !== null) && (
@@ -379,7 +411,7 @@ export function RepoPage({ id, root, range, rangeProblem = null }: { id: string;
                     <span aria-hidden="true" className="text-warn">
                       ◇
                     </span>
-                    <span className="min-w-0 break-words">{g}</span>
+                    <span className="min-w-0 break-words">{gapText(g)}</span>
                   </li>
                 ))}
               </ul>
@@ -416,7 +448,7 @@ export function RepoPage({ id, root, range, rangeProblem = null }: { id: string;
 
       <ProvenancePanel p={prov.data} />
 
-      <MergeGatePanel base={base} gate={gate} setTarget={setTarget} why={why} />
+      <MergeGatePanel base={base} gate={gate} setTarget={setTarget} why={why} fixes={gateFixes} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Section title="카드 버전" bodyClassName="px-2 pb-2">

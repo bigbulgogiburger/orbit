@@ -13,6 +13,7 @@ import { endRun, startRun, touchRun } from "../org/runs.ts";
 import { ensureOrg } from "../org/schema.ts";
 import { type Assessment, type CardView, assessCard, prepareCardAssessment } from "../runner/card.ts";
 import { runCheck } from "../runner/check.ts";
+import { type CheckLog, readCheckLog } from "../runner/check-log.ts";
 import { type RepoContext, contextApproved, readContext } from "../runner/context.ts";
 import { ANSWERS, VIEW_CHANGED_MESSAGE, type CardRecord, applyAnswer, cardStateOf, expireIfStale, freshnessOfVersion, issueCard, listCardIds, loadCard, receiveAnswer } from "../runner/decisions.ts";
 import { loadAgents, pickAgent } from "../runner/agents.ts";
@@ -106,6 +107,17 @@ export async function cardState(app: App, path: string, head?: string, base?: st
     .sort((x, y) => (x.at < y.at ? 1 : -1))
     .slice(0, 20);
   return { available: true, cardId: a.cardId, view: a.view, viewHash: a.hash, head: ctx.headCommit, base: ctx.baseCommit, versions, latest: rec?.latest ?? 0, invalid: rec?.invalid ?? [], others };
+}
+
+/**
+ * 검사 영수증 하나의 로그와 실패한 테스트 이름(ORB-253) — 읽기만. 이 저장소의 영수증이 아니면 NOT_FOUND.
+ * 로그는 검사가 쓸 때 이미 비밀을 가렸다. 저장소 승인이 철회됐으면 읽지 않는다(readContext 가 막는다).
+ */
+export async function checkLogOf(app: App, path: string, receiptId: string): Promise<CheckLog> {
+  const ctx = await ctxOf(app, path);
+  const r = await readCheckLog(ctx.store, ctx.repo.rootCommit, receiptId);
+  if (r === null) throw new OrbitError("NOT_FOUND", "이 저장소의 검사 기록이 아니에요");
+  return r;
 }
 
 /** 카드를 낼 지금 증거 — 비동기 Git으로 맥락 읽기 + 카드 화면 만들기. 일꾼 스레드도 이 함수를 돈다(#55). */

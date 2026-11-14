@@ -217,8 +217,11 @@ export function reasonText(r: HoldReason, facts: ExplainFacts | null): string {
   return REASON_TEXT[r];
 }
 
-function explainOf(reasons: readonly HoldReason[], blockers: readonly GateBlocker[], facts: ExplainFacts | null = null): { code: string; text: string }[] {
-  return [...blockers.map((b) => ({ code: b.code, text: b.message })), ...reasons.map((r) => ({ code: r, text: reasonText(r, facts) }))];
+/** 최신 검사가 실패했을 때 NO_EVIDENCE 의 문구(ORB-253) — "검사를 실행하세요" 가 아니라 고친 뒤 다시. 판정에는 쓰지 않는다. */
+export const CHECK_FAILED_TEXT = "검사가 실패했어요 — 실패한 테스트를 고친 뒤 다시 검사해 주세요";
+
+function explainOf(reasons: readonly HoldReason[], blockers: readonly GateBlocker[], facts: ExplainFacts | null = null, checkFailed = false): { code: string; text: string }[] {
+  return [...blockers.map((b) => ({ code: b.code, text: b.message })), ...reasons.map((r) => ({ code: r, text: r === "NO_EVIDENCE" && checkFailed ? CHECK_FAILED_TEXT : reasonText(r, facts) }))];
 }
 
 /** 판정 하나. 어떤 경우에도 던지지 않고(입력 모양·권한 오류 제외) HOLD 와 이유로 돌려준다. */
@@ -438,7 +441,7 @@ export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: Gat
     verdict,
     reasons: judged.reasons,
     blockers,
-    explain: explainOf(judged.reasons, blockers, facts),
+    explain: explainOf(judged.reasons, blockers, facts, chk.state === "FAILED"),
     notes,
     gateHash,
     projectId: req.projectId,
@@ -462,7 +465,7 @@ export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: Gat
   if (afterRecords !== beforeRecords || agentsStamp() !== beforeAgents || !policySame) {
     gate.verdict = "HOLD";
     gate.blockers.push({ code: "EVIDENCE_CHANGED", message: "판정 준비 중 정책·리뷰·결정 근거가 바뀌었다 — 다시 판정하세요" });
-    gate.explain = explainOf(gate.reasons, gate.blockers, facts);
+    gate.explain = explainOf(gate.reasons, gate.blockers, facts, chk.state === "FAILED");
     gate.gateHash = hashOf({ previous: gate.gateHash, changed: true });
   }
   return { gate, range: rr.range };

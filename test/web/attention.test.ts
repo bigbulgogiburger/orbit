@@ -123,7 +123,9 @@ test("git 카드: 정책이 없어 변경을 읽지 못하는 저장소는 gap �
   addRepo(app, { repoDir: s.dir, actor: "t" });
   const a = (await attention(app, owner));
   assert.deepEqual(kinds(a.items), ["gap"]);
-  assert.match(a.items[0]?.why ?? "", /변경을 읽지 못했다/);
+  // ORB-253: 원문 코드(NO_POLICY: …) 대신 무엇을 하면 되는지 쉬운 말로
+  assert.match(a.items[0]?.why ?? "", /검사 규칙\(\.orbit\/policy\.json\)이 없어요 — 저장소 화면에서 만드는 법과 예시를 보세요/);
+  assert.doesNotMatch(a.items[0]?.why ?? "", /NO_POLICY/);
 });
 
 test("순서: decide → apply → gap → blocked → alert, HTTP /api/attention 도 같은 결과를 준다", async () => {

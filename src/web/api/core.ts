@@ -18,7 +18,7 @@ import { type Person, addPerson, addRepo, canApprove, canManageProject, createPr
 import { endRun, listRuns, startRun, touchRun } from "../../org/runs.ts";
 import { WORK_STATUSES } from "../../org/schema.ts";
 import { type WorkStatus, createWork, getWork, listWork, transitionWork, updateWork } from "../../org/work.ts";
-import { answerGitCard, applyGitCard, checkNow, issueGitCardOff, repoOf, reviewAsRun, safeRev, trustHeadOf } from "../gitcards.ts";
+import { answerGitCard, applyGitCard, checkLogOf, checkNow, issueGitCardOff, repoOf, reviewAsRun, safeRev, trustHeadOf } from "../gitcards.ts";
 import { listNotifications, markRead } from "../../notify/notify.ts";
 import { type Handler, route } from "../router.ts";
 import { attentionAsync } from "../attention.ts";
@@ -123,6 +123,8 @@ route("POST", "/api/people", ({ app, body, actor, person }) => {
 
 // ── git 카드·검사·리뷰(저장소 단위) ──
 const repoPath = (app: Parameters<typeof repoOf>[0], params: Record<string, string>): string => repoOf(app, params.id as string, params.root as string).path;
+// 검사 로그·실패 테스트 이름(ORB-253) — 카드와 같은 읽기 권한(로그인한 사람). 로그는 이미 가려져 있다.
+route("GET", "/api/projects/:id/repos/:root/checks/:receipt", ({ app, params }) => checkLogOf(app, repoPath(app, params), params.receipt as string));
 route("GET", "/api/projects/:id/repos/:root/card", ({ app, params, query }) => cardStateOff(app, repoPath(app, params), safeRev(query.get("head")), safeRev(query.get("base"))));
 route("POST", "/api/projects/:id/repos/:root/card/issue", asApprover(({ app, params, body, actor, person }) => issueGitCardOff(app, repoPath(app, params), actor, { head: safeRev(body.head as string), base: safeRev(body.base as string), renew: body.renew === true, beforeWrite: () => { mustApprove(app, person, params.id as string); repoPath(app, params); } })));
 route("POST", "/api/projects/:id/repos/:root/card/answer", async ({ app, params, body, person }) =>

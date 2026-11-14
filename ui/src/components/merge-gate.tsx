@@ -1,15 +1,17 @@
 // 머지 게이트 칸(ORB-15) — 저장소 화면 아래. 판정(통과/보류 + 이유) → 빈틈 메우기(지적 처리·사람 검토 기록) → 병합 → 결과.
 // 자동 병합은 없다. 병합·기록은 확인창을 여는 순간 본 판정 해시를 얼려 보내고, 서버가 병합 직전에 다시 판정해 다르면 막는다.
 import { STATE } from "@/lib/labels";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { CircleCheck, GitBranch, GitMerge, ShieldAlert, Upload, UserCheck } from "lucide-react";
 import { ActionButton, EmptyState, IdChip, Labeled, LongText, Notice, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { CheckFailures } from "@/components/check-help";
 import { Mascot } from "@/components/mascot";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useApi, type ApiState } from "@/hooks/use-api";
 import { enc, get, post } from "@/lib/api";
+import { type GateFix, MERGE_OFF_TEXT, fixOf, humanApproveWhy } from "@/lib/check-help";
 import { NO_DECIDE_PUSH, canDecideProject, changedSince } from "@/lib/decision";
 import { short } from "@/lib/format";
 import { type GateRefusal, type MergeGate, type MergeResult, type PushPreview, type PushResult, type SeenGate, activeRefusal, branchName, canMerge, canPush, canShowPush, decisionBadge, humanReviewBody, mergeBody, mergedStateOf, needsHuman, pushBody, pushResultText, refusalText, seenGateOf, shownGate } from "@/lib/merge-gate";
@@ -19,9 +21,8 @@ import type { ProjectMember } from "@/lib/types";
 const stale = () => Promise.reject(new Error("판정을 읽지 못했어요 — 새로 고쳐 주세요"));
 
 // why(ORB-244): 이 프로젝트의 결정 권한이 없을 때 이유(저장소 화면의 decideWhy) — 지적 처리·사람 검토·병합을 끄고 이유를 보인다(서버가 다시 검사한다).
-const MERGE_NOT_YET = "판정이 통과일 때만 병합할 수 있어요 — 위의 빈틈을 먼저 메워 주세요";
-
-export function MergeGatePanel({ base, gate, setTarget, why = null }: { base: string; gate: ApiState<MergeGate>; setTarget: (target: string) => void; why?: string | null }) {
+// fixes(ORB-253): 보류 이유를 푸는 길 — 저장소 화면이 단추를 넘긴다(검사 실행·AI 리뷰·카드로·지적으로). 없으면 그 줄에 단추를 그리지 않는다.
+export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }: { base: string; gate: ApiState<MergeGate>; setTarget: (target: string) => void; why?: string | null; fixes?: Partial<Record<GateFix, ReactNode>> }) {
   const [scope, setScope] = useState("변경 전체(diff)를 직접 읽었어요");
   const [reason, setReason] = useState("");
   const [last, setLast] = useState<MergeResult | null>(null);
@@ -66,6 +67,12 @@ export function MergeGatePanel({ base, gate, setTarget, why = null }: { base: st
   const merged = mergedStateOf(g);
   const branch = branchName(g.targetRef);
   const ev = g.evidence;
+  // 사람 검토 '검토함'은 이 변경의 최신 검사 영수증이 있어야 서버가 받는다 — 없으면 미리 끄고 이유와 「검사 실행」을 보인다(ORB-253).
+  const approveWhy = humanApproveWhy(ev?.check);
+  const fixFor = (code: string): ReactNode => {
+    const f = fixOf(code);
+    return f === null ? null : (fixes[f] ?? null);
+  };
 
   // 판정의 근거·경고·빈틈 메우기. 이미 합친 변경이면 접어서 맨 위 상태를 가리지 않게 한다(내용과 판정은 그대로).
   const warnings = (
@@ -78,6 +85,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null }: { base: st
               <Tone tone={decisionBadge(ev.decision).tone}>{decisionBadge(ev.decision).text}</Tone>
             </div>
           )}
+          {ev && ev.check.state === "FAILED" && ev.check.receiptId !== null && <CheckFailures base={base} receiptId={ev.check.receiptId} />}
 
           {g.explain.length === 0 ? (
             <Notice tone="ok" icon={<CircleCheck className="size-4" />}>
@@ -92,6 +100,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null }: { base: st
                   </span>
                   <span className="min-w-0 flex-1 break-words">{x.text}</span>
                   <span className="hidden shrink-0 font-mono text-[11px] text-muted-foreground sm:inline">{x.code}</span>
+                  {fixFor(x.code) !== null && <span className="shrink-0">{fixFor(x.code)}</span>}
                 </li>
               ))}
             </ul>
@@ -103,7 +112,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null }: { base: st
           ))}
 
           {ev && ev.openFindings.length > 0 && (
-            <div className="space-y-2 rounded-2xl p-4 ring-1 ring-border">
+            <div id="open-findings" className="space-y-2 rounded-2xl p-4 ring-1 ring-border">
               <h3 className="flex items-center gap-2 text-sm font-semibold">
                 <ShieldAlert className="size-4 text-warn" aria-hidden="true" /> 열린 필수 지적
               </h3>
@@ -153,7 +162,8 @@ export function MergeGatePanel({ base, gate, setTarget, why = null }: { base: st
                     size="sm"
                     variant={v === "approve" ? "default" : "destructive"}
                     className="rounded-full"
-                    disabled={scope.trim() === "" || why !== null}
+                    disabled={scope.trim() === "" || why !== null || (v === "approve" && approveWhy !== null)}
+                    title={why ?? (v === "approve" && approveWhy !== null ? approveWhy : undefined)}
                     freeze={seenNow}
                     changed={changed}
                     onAct={(f) => (f === null ? stale() : guard(f, post(`${base}/human-review`, humanReviewBody(f, v, scope.trim()))))}
@@ -168,7 +178,16 @@ export function MergeGatePanel({ base, gate, setTarget, why = null }: { base: st
                   </ActionButton>
                 ))}
               </div>
-              <Why why={why} className="text-right" />
+              {why !== null ? (
+                <Why why={why} className="text-right" />
+              ) : (
+                approveWhy !== null && (
+                  <p className="flex flex-wrap items-center justify-end gap-2 text-xs text-pretty text-muted-foreground" data-testid="human-needs-check">
+                    {approveWhy}
+                    {fixes.check}
+                  </p>
+                )
+              )}
             </div>
           )}
 
@@ -300,12 +319,20 @@ export function MergeGatePanel({ base, gate, setTarget, why = null }: { base: st
               setLast(r);
               refresh();
             }}
-            title={canMerge(g) ? "판정 통과 — 사람이 눌러야 합쳐져요" : MERGE_NOT_YET}
+            title={canMerge(g) ? "판정 통과 — 사람이 눌러야 합쳐져요" : MERGE_OFF_TEXT}
           >
             <GitMerge /> 병합
           </ActionButton>
           )}
-          <Why why={why ?? (canMerge(g) ? null : MERGE_NOT_YET)} className="basis-full text-right" />
+          {why !== null ? (
+            <Why why={why} className="basis-full text-right" />
+          ) : (
+            !canMerge(g) && !merged && (
+              <p className="basis-full text-right text-xs text-pretty text-muted-foreground" data-testid="merge-off">
+                {MERGE_OFF_TEXT}
+              </p>
+            )
+          )}
         </div>
 
         {last && (

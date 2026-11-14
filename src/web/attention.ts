@@ -116,6 +116,9 @@ export async function attentionAsync(app: App, person: Person): Promise<Attentio
   return compose(app, person, projects, (p, r) => byRepo.get(`${p.id}\n${r.rootCommit}`) as RepoCards);
 }
 
+/** 정책 없는 저장소(ORB-253) — 원문 코드 대신 무엇을 하면 되는지. 자세한 안내·예시는 저장소 화면에. */
+export const NO_POLICY_WHY = "검사 규칙(.orbit/policy.json)이 없어요 — 저장소 화면에서 만드는 법과 예시를 보세요";
+
 function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Project, r: ProjectRepo) => RepoCards): Attention {
   const items: AttentionItem[] = [];
   const push = (kind: AttentionKind, i: Omit<AttentionItem, "kind" | "mark">): void => {
@@ -140,10 +143,10 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
     // 하트비트 감시가 낸 카드 — 기본 브랜치에 바로 커밋하면 그 카드(이전 머리 → 새 커밋)는 "HEAD 대 기본 base" 카드와 범위가 다르다.
     for (const r of p.repos) {
       const href = `#/projects/${p.id}/repos/${r.rootCommit}`;
-      const title = `${p.name} · ${r.name}`;
+      const title = p.name === r.name ? p.name : `${p.name} · ${r.name}`; // 이름이 같으면 한 번만(ORB-253)
       const { s, watch, ws, candidates } = cardsOf(p, r);
       // 기본 범위를 못 읽어도(정책 오류 등) 하트비트 카드는 자기 범위로 따로 본다.
-      if (!s.available) push("gap", { title, why: `변경을 읽지 못했다: ${s.reason ?? "?"}`, projectId: p.id, href, at: null });
+      if (!s.available) push("gap", { title, why: s.code === "NO_POLICY" ? NO_POLICY_WHY : `변경을 읽지 못했다: ${s.reason ?? "?"}`, projectId: p.id, href, at: null });
       // 빈 변경(base = head — 기본 브랜치 위)에는 결정할 것이 없다.
       else if (s.base === undefined || s.base !== s.head) cardLines(s, title, href);
       // 기본 범위와 같은 범위·같은 카드면 위에서 이미 보였다.
