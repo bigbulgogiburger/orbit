@@ -1,0 +1,71 @@
+// 되돌릴 수 없는 일의 확인창 문구(ORB-251) — 무엇이 사라지고 무엇이 멈추는지 먼저 말한다. 순수 함수.
+import type { Agent, Brain } from "./types.ts";
+
+/** 목적격 조사 — 받침이 있으면 '을', 없으면 '를', 한글이 아니면 '을(를)'. */
+export function objectParticle(word: string): string {
+  const last = word.trim().at(-1) ?? "";
+  const code = last.charCodeAt(0) - 0xac00;
+  if (code < 0 || code > 11171) return "을(를)";
+  return code % 28 === 0 ? "를" : "을";
+}
+/** 주제 조사 — 받침이 있으면 '은', 없으면 '는', 한글이 아니면 '은(는)'. */
+export function topicParticle(word: string): string {
+  const last = word.trim().at(-1) ?? "";
+  const code = last.charCodeAt(0) - 0xac00;
+  if (code < 0 || code > 11171) return "은(는)";
+  return code % 28 === 0 ? "는" : "은";
+}
+
+export type ConfirmText = { title: string; body: string; label: string };
+
+/** 금고 비밀 하나 지우기(트래커·배포·관측·두뇌 키) — 같은 문구를 모든 곳에서. */
+export function secretDeleteConfirm(what: string): ConfirmText {
+  return {
+    title: `${what}${objectParticle(what)} 금고에서 지울까요?`,
+    body: "지우면 다시 넣을 때까지 이 연결을 쓰지 못해요. 되돌릴 수 없어요 — Orbit 에도 값이 남아 있지 않아요.",
+    label: "지우기",
+  };
+}
+
+/** 두뇌 지우기 — 되돌릴 수 없음, 금고 키 두뇌면 키도, 쓰는 에이전트가 있으면 이름(서버가 그때는 지우지 않는다). */
+export function brainDeleteConfirm(b: Pick<Brain, "name" | "auth" | "keyPresent">, agents: readonly Pick<Agent, "name" | "brain" | "status">[]): ConfirmText & { users: string[] } {
+  const users = agents.filter((a) => a.brain === b.name && a.status !== "retired").map((a) => a.name);
+  const parts: string[] = [];
+  parts.push(`두뇌 ${b.name}${objectParticle(b.name)} 지워요. 되돌릴 수 없어요.`);
+  if (b.auth?.mode === "vault-key" && b.keyPresent !== false) parts.push("금고에 넣어 둔 이 두뇌의 API 키도 함께 지워져요.");
+  if (users.length > 0) {
+    const shown = users.slice(0, 3).join(", ") + (users.length > 3 ? ` 외 ${users.length - 3}명` : "");
+    parts.push(`이 두뇌를 쓰는 에이전트가 있어 지금은 지울 수 없어요: ${shown} — 먼저 에이전트의 두뇌를 바꿔 주세요.`);
+  }
+  return { title: "두뇌를 지울까요?", body: parts.join(" "), label: "지우기", users };
+}
+
+/** 은퇴 — 멈추는 것 목록과 되돌릴 수 없음. */
+export function retireConfirm(name: string): { title: string; lines: string[]; label: string } {
+  return {
+    title: `${name}${objectParticle(name)} 은퇴시킬까요?`,
+    lines: [
+      "하트비트로 깨우지 않아요",
+      "일을 맡지도, 스스로 집지도 않아요",
+      "대화·지침·두뇌·꾸미기를 더 고칠 수 없어요",
+      "되돌릴 수 없어요 — 다시 쓰려면 새 에이전트를 만들어야 해요. 지난 실행 기록은 남아요",
+    ],
+    label: "은퇴",
+  };
+}
+
+/** 설명해서 만들기 대화를 닫을 때 물을지 — 입력이나 대화가 있을 때만. */
+export function builderDirty(text: string, chatLines: number): boolean {
+  return text.trim() !== "" || chatLines > 0;
+}
+export const CLOSE_CHAT_CONFIRM = "대화를 닫을까요? 지금까지 답은 사라져요.";
+
+/**
+ * 만들기 창 닫기 묻기의 상태 전이 — request(Esc·바깥·닫기 단추)·keep(계속 쓰기)·confirm(닫기)·clean(대화가 비었음:
+ * 양식으로 직접·저장 뒤 닫힘). 대화가 비면 묻던 것도 지워 다음 창에 남지 않게 한다.
+ */
+export type CloseEvent = "request" | "keep" | "confirm" | "clean";
+export function closeAsk(ev: CloseEvent, dirty: boolean): { asking: boolean; close: boolean } {
+  if (ev === "request") return dirty ? { asking: true, close: false } : { asking: false, close: true };
+  return { asking: false, close: ev === "confirm" };
+}

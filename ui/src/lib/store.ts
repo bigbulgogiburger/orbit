@@ -84,7 +84,12 @@ export type CreateKind = "project" | "repo" | "work" | "agent" | "goal" | "brain
 export type CreateIntent = { kind: CreateKind; preset?: Record<string, string> } | null;
 export const createStore_ = createStore<CreateIntent>(null);
 export const openCreate = (kind: CreateKind, preset?: Record<string, string>) => createStore_.set({ kind, preset });
-export const closeCreate = () => createStore_.set(null);
+/** 만들기 창 안에 진행 중인 대화가 있는지(ORB-251) — 있으면 Esc·바깥 누르기·닫기 단추가 바로 닫지 않고 묻는다. */
+export const createDirtyStore = createStore(false);
+export const closeCreate = () => {
+  createDirtyStore.set(false);
+  createStore_.set(null);
+};
 
 // ── 명령 팔레트 ──
 export const paletteStore = createStore(false);

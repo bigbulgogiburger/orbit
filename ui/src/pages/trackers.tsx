@@ -18,6 +18,7 @@ import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { api, del, enc, post } from "@/lib/api";
+import { secretDeleteConfirm } from "@/lib/confirm";
 import type { ToneName } from "@/lib/labels";
 import { bumpChange, toast } from "@/lib/store";
 import { EXPORT_SWITCH_CONFIRM, EXPORT_SWITCH_HELP, exportLine, type WorkExport } from "@/lib/tracker-export";
@@ -197,7 +198,7 @@ function SecretEditor({ t, field, onChange }: { t: Tracker; field: "token" | "em
       <label className="sr-only" htmlFor={id}>{label} 새 값</label><Input id={id} type="password" autoComplete="new-password" required value={value} onChange={(e) => setValue(e.target.value)} className="min-w-0 flex-1 basis-40" autoFocus />
       <Button type="submit" size="sm">저장</Button><Button type="button" variant="ghost" size="sm" onClick={() => { setEditing(false); setValue(""); }}>취소</Button>
     </form>}
-    {present !== false && <ActionButton size="xs" variant="ghost" onAct={() => del(`/api/trackers/${enc(t.id)}/secret?field=${field}`)} ok="비밀 값을 지웠어요" after={onChange}>지우기</ActionButton>}
+    {present !== false && <SecretDelete what={`트래커 ${label}`} onAct={() => del(`/api/trackers/${enc(t.id)}/secret?field=${field}`)} after={onChange} />}
   </div>;
 }
 
@@ -249,6 +250,12 @@ export function TrackerExports({ workId }: { workId: string }) {
       })}
     </section>
   );
+}
+
+/** 금고 비밀 지우기 — 늘 확인창을 거친다(ORB-251). */
+function SecretDelete({ what, onAct, after }: { what: string; onAct: () => Promise<unknown>; after: () => void }) {
+  const c = secretDeleteConfirm(what);
+  return <ActionButton size="xs" variant="ghost" onAct={onAct} confirmTitle={c.title} confirm={c.body} confirmLabel={c.label} danger ok="비밀 값을 지웠어요" after={after}>지우기</ActionButton>;
 }
 
 function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: string; onChange: () => void }) {

@@ -38,6 +38,7 @@ import {
   type BrainCatalog,
   type BrainKindOption,
 } from "@/lib/brains";
+import { secretDeleteConfirm } from "@/lib/confirm";
 import { bumpChange, closeCreate, sessionStore, toast, useStore } from "@/lib/store";
 import type { Brain, BrainAuthMode } from "@/lib/types";
 
@@ -198,8 +199,8 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner }: { catalo
                     disabled={!owner}
                     title={owner ? undefined : OWNER_ONLY_REASON}
                     onAct={() => del(`/api/brains/${enc(stored.name)}/key`).catch((err: unknown) => { throw new Error(brainErrorText(err)); })}
-                    confirmTitle="키를 지울까요?"
-                    confirm="금고에서 이 두뇌의 키를 지워요. 다시 쓰려면 키를 새로 넣어야 해요."
+                    confirmTitle={secretDeleteConfirm("이 두뇌의 API 키").title}
+                    confirm={`${secretDeleteConfirm("이 두뇌의 API 키").body} 키를 다시 넣을 때까지 이 두뇌는 돌지 않아요.`}
                     confirmLabel="키 지우기"
                     danger
                     ok="키를 지웠어요"

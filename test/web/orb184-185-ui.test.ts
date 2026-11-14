@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import * as confirmLib from "../../ui/src/lib/confirm.ts";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import { ApiError } from "../../ui/src/lib/api.ts";
@@ -47,6 +48,7 @@ function load(file: string, extra: string, mocks: Mocks = {}, states: unknown[] 
       if (name === "@/hooks/use-permit") return permitMock(mocks["@/lib/store"], mocks["@/hooks/use-directory"]);
       if (name === "@/lib/api") return fakeApi;
       if (name === "cn") return { cn: () => "" };
+      if (name === "@/lib/confirm") return confirmLib; // 확인창 문구는 순수 함수 — 진짜를 쓴다(ORB-251)
       return loose(name);
     },
   });

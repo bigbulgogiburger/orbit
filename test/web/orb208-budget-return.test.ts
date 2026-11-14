@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import * as confirmLib from "../../ui/src/lib/confirm.ts";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import { permitMock } from "../helpers/permit-mock.ts";
@@ -13,7 +14,7 @@ function load(file: string, mocks: Record<string, unknown> = {}, extra = "", glo
   const react = { useState(v: any) { const k = index++; if (!(k in state)) state[k] = typeof v === "function" ? v() : v; return [state[k], (x: any) => state[k] = typeof x === "function" ? x(state[k]) : x]; }, useEffect(f: () => void) { effects.push(f); }, useRef: (v: unknown) => ({ current: v }), useCallback: (v: unknown) => v };
   runInNewContext(transformSync(ui(file) + extra, { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
     module, exports: module.exports, Promise, Error, URLSearchParams, location: { hash: "#/budget" }, ...globals, Fragment: "Fragment", jsx: (type: unknown, props: any, ...children: any[]) => ({ type, props: props ?? {}, children }),
-    require: (n: string) => n in mocks ? mocks[n] : n === "@/hooks/use-permit" ? permitMock(mocks["@/lib/store"], mocks["@/hooks/use-directory"]) : n === "react" ? react : n === "cn" ? { cn: (...xs: any[]) => xs.filter(Boolean).join(" ") } : loose,
+    require: (n: string) => n in mocks ? mocks[n] : n === "@/hooks/use-permit" ? permitMock(mocks["@/lib/store"], mocks["@/hooks/use-directory"]) : n === "react" ? react : n === "cn" ? { cn: (...xs: any[]) => xs.filter(Boolean).join(" ") } : n === "@/lib/confirm" ? confirmLib : loose,
   });
   return { exports: module.exports, render(name: string, props: any) { index = 0; const tree = module.exports[name](props); for (const f of effects.splice(0)) f(); return tree; } };
 }
@@ -52,7 +53,7 @@ test("권한 철회·닫힌 대화는 자동 시작·재전송 없이 서버 읽
 import * as brains from "../../ui/src/lib/brains.ts";
 function builderResume(returned: unknown, error: Error | null = null) {
  const requests: string[] = []; const posts: unknown[] = [];
- const h = load("components/agent-builder.tsx", { "@/lib/clarify": clarify, "@/lib/brains": brains, "@/lib/api": { enc: encodeURIComponent, post: (...x: unknown[]) => { posts.push(x); return Promise.resolve({}); } }, "@/hooks/use-directory": { useDir: () => ({ projects: [] }) }, "@/hooks/use-api": { useApi: (p: string | null) => { if (p) requests.push(p); return { data: p?.startsWith("/api/clarify/") ? returned : p === "/api/brains" ? { brains: [] } : undefined, error: p?.startsWith("/api/clarify/") ? error : null }; } }, "@/lib/store": { useStore: () => person, sessionStore: {}, clearChatReturn() {}, toast() {} } });
+ const h = load("components/agent-builder.tsx", { "@/lib/clarify": clarify, "@/lib/brains": brains, "@/lib/api": { enc: encodeURIComponent, post: (...x: unknown[]) => { posts.push(x); return Promise.resolve({}); } }, "@/hooks/use-directory": { useDir: () => ({ projects: [] }) }, "@/hooks/use-api": { useApi: (p: string | null) => { if (p) requests.push(p); return { data: p?.startsWith("/api/clarify/") ? returned : p === "/api/brains" ? { brains: [] } : undefined, error: p?.startsWith("/api/clarify/") ? error : null }; } }, "@/lib/store": { useStore: () => person, sessionStore: {}, clearChatReturn() {}, toast() {}, createDirtyStore: { set() {} } } });
  const render = () => nodes(h.render("AgentBuilder", { projectId: "p", resumeClarifyId: session().id, onDraft() {}, onFormInstead() {} }));
  render(); return { tree: render(), requests, posts };
 }
