@@ -217,7 +217,8 @@ route("GET", "/api/brains", async ({ app }) => {
   } catch {
     reviewProfilesError = true;
   }
-  return { brains, readOnly: Object.fromEntries(ro.map((b, i) => [b.name, statuses[i] ?? null])), reviewProfiles, ...(reviewProfilesError ? { reviewProfilesError } : {}) };
+  // platform(ORB-241) — 화면은 codex 의 Windows 샌드박스 칸을 Windows 에서만 보인다.
+  return { brains, readOnly: Object.fromEntries(ro.map((b, i) => [b.name, statuses[i] ?? null])), reviewProfiles, ...(reviewProfilesError ? { reviewProfilesError } : {}), platform: process.platform };
 });
 route("GET", "/api/brains/kinds", async ({ app }) => {
   let usable = false;

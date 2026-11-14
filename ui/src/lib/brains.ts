@@ -365,3 +365,12 @@ export function keyFailureText(err: unknown, secret: string): string {
   const safe = why !== "" && (secret === "" || !why.includes(secret));
   return `두뇌는 저장했지만 키를 저장하지 못했어요${safe ? ` — ${why}` : ""}. 고치기에서 키를 다시 넣어 주세요.`;
 }
+
+/** codex 의 'Windows 샌드박스' 고르기 칸은 Orbit 이 Windows 에서 돌 때만 쓸모 있다(ORB-241). 모르는 OS 면 숨긴다 — 이미 고른 '격리 약함'은 표지로 따로 보인다. */
+export const showWindowsSandbox = (platform: string | undefined): boolean => platform === "win32";
+/** 고르기 칸 선택지 — 영어 원문 대신 무엇이 달라지는지. */
+export const WINDOWS_SANDBOX_OPTIONS: [value: "user" | "unelevated", label: string][] = [
+  ["user", "내 Codex 설정 그대로(기본)"],
+  ["unelevated", "관리자 설정 없이(격리 약함)"],
+];
+export const WINDOWS_SANDBOX_HINT = "Windows 에서 codex 가 쓰는 샌드박스예요. '관리자 설정 없이'는 관리자 권한 설치 없이 돌지만 격리가 약해서, Orbit 의 격리 실행 장소로 치지 않아요.";
