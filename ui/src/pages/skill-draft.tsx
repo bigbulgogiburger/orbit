@@ -10,15 +10,16 @@ import { useDir } from "@/hooks/use-directory";
 import { go } from "@/hooks/use-route";
 import { enc, post } from "@/lib/api";
 import { NEED_BRAIN, pickBrain, pickableBrains } from "@/lib/brains";
+import { CLOSE_DRAFT, answeredLabel, busyNote, chatTag, chatText, draftLabel, keepMessage, turnToast } from "@/lib/skill-draft";
 import { bumpChange } from "@/lib/store";
 import type { Brain } from "@/lib/types";
 
-type Draft = { id: string; scope: "global" | "project"; projectId: string | null; brain: string; status: "open" | "proposed" | "closed"; iteration: number; targetSkillId: string | null; busy: string | null };
+type Draft = { id: string; scope: "global" | "project"; projectId: string | null; brain: string; status: "open" | "proposed" | "closed"; iteration: number; targetSkillId: string | null; busy: string | null; title?: string | null };
 type EvalCase = { id: number; prompt: string; expected_output?: string; expectations: string[] };
 type Question = { text: string; options: { label: string; description: string }[]; recommended: number };
 type Cell = { evalId: number; side: "with_skill" | "baseline"; status: string; output?: string; outputTruncated?: boolean; reason?: string; runId?: string; gradeRunId?: string; durationMs?: number; gradeStatus: string; gradeReason?: string; grade?: { expectations: { text: string; passed: boolean; evidence: string }[] } };
 type Stats = { passed: number; total: number; passRate: number | null; ungraded: number; truncated: number; averageMs: number | null; averageTokens: number | null; unknownTokens: number };
-type Detail = { draft: Draft; iteration: number; chat: { role: string; text: string; question?: Question; rejected?: boolean; at: string; runId?: string }[]; files: { path: string; content: string; role?: string }[]; evals: EvalCase[]; feedback: Record<string, string>; results: { attempt: string; cells: Cell[] } | null; comparison: { withSkill: Stats; baseline: Stats; delta: { passRate: number | null; averageMs: number | null; averageTokens: number | null } } };
+type Detail = { draft: Draft; iteration: number; chat: { role: string; text: string; question?: Question; rejected?: boolean; stopped?: boolean; at: string; runId?: string }[]; files: { path: string; content: string; role?: string }[]; evals: EvalCase[]; feedback: Record<string, string>; results: { attempt: string; cells: Cell[] } | null; comparison: { withSkill: Stats; baseline: Stats; delta: { passRate: number | null; averageMs: number | null; averageTokens: number | null } } };
 const STATUS: Record<string, string> = { pending: "대기", running: "진행 중", done: "완료", held: "막힘", failed: "실패", cancelled: "중단", open: "만드는 중", proposed: "제안함", closed: "닫힘" };
 const rate = (v: number | null) => v === null ? "채점 못 함" : `${(v * 100).toFixed(1)}%`;
 const metric = (v: number | null) => v === null ? "모름" : v.toFixed(0);
@@ -55,10 +56,10 @@ export function DraftList() {
   if (!q.data) return <PageSkeleton />;
   if (!q.data.drafts.length) return <EmptyState compact title="만들기 대화가 없어요" hint="새 스킬 만들기로 시작하세요." />;
   return <ul className="divide-y divide-border/50">{q.data.drafts.map((d) => <li key={d.id} className="flex flex-wrap items-center gap-3 p-3">
-    <a href={`#/skills/drafts/${enc(d.id)}`} className="min-w-0 break-all text-primary hover:underline">{d.id} · 이어서 열기</a>
+    <a href={`#/skills/drafts/${enc(d.id)}`} className="min-w-0 break-all text-primary hover:underline">{draftLabel(d)} · 이어서 열기</a>
     <Tone tone="muted">{STATUS[d.status]} · 반복 {d.iteration < 0 ? "초안 전" : d.iteration}</Tone>
-    {d.busy && <span role="status">{d.busy === "build" ? "대화 중" : "시험 중"}</span>}
-    <ActionButton size="xs" disabled={!!d.busy || d.status === "closed"} onAct={() => post(`/api/skills/drafts/${enc(d.id)}/close`, {})} after={() => { q.reload(); bumpChange(); }}>닫기</ActionButton>
+    {d.busy && <span role="status" className="text-xs text-warn">{busyNote(d.busy)}</span>}
+    <ActionButton size="xs" disabled={!!d.busy || d.status === "closed"} confirmTitle={CLOSE_DRAFT.title} confirm={CLOSE_DRAFT.body} confirmLabel={CLOSE_DRAFT.label} onAct={() => post(`/api/skills/drafts/${enc(d.id)}/close`, {})} after={() => { q.reload(); bumpChange(); }} ok="대화를 닫았어요">닫기</ActionButton>
   </li>)}</ul>;
 }
 function EvalEditor({ cases, disabled, onSave }: { cases: EvalCase[]; disabled: boolean; onSave: (cases: EvalCase[]) => Promise<unknown> }) {
@@ -138,20 +139,23 @@ function DraftWorkspace({ detail, refresh }: { detail: Detail; refresh: () => vo
   const old = detail.iteration !== d.iteration;
   const send = (text: string) => post<{ status: string; reason?: string }>(`/api/skills/drafts/${enc(d.id)}/turn`, { message: text });
   const latestQuestion = detail.chat.at(-1)?.role === "assistant" ? detail.chat.at(-1)?.question : undefined;
-  const outcome = (r: { status: string; reason?: string }) => r.status === "done" ? "返答を受け取りました".replace("返答を受け取りました", "답을 받았어요") : { text: r.reason ?? "답을 받지 못했어요", tone: "warn" as const };
+  const outcome = turnToast;
   return <div className="grid min-w-0 items-start gap-6 lg:grid-cols-2">
     <Section title="만들기 대화" description={`${d.brain} · ${STATUS[d.status]} · 저장소를 주지 않는 읽기 전용 대화예요.`}>
       <div className="space-y-3" aria-live="polite" aria-label="사람과 AI 대화">
-        {detail.chat.map((m, i) => <article key={i} className={`rounded-xl p-3 ${m.role === "human" ? "ml-6 bg-primary/10" : "mr-6 bg-muted"}`}><b className="text-xs">{m.role === "human" ? "사람" : "AI"}{m.rejected ? " · 답 거절" : ""}</b><p className="mt-1 whitespace-pre-wrap break-words text-sm">{m.text}</p></article>)}
+        {detail.chat.map((m, i) => <article key={i} className={`rounded-xl p-3 ${m.role === "human" ? "ml-6 bg-primary/10" : "mr-6 bg-muted"}`}><b className="text-xs">{m.role === "human" ? "사람" : "AI"}{chatTag(m)}</b><p className="mt-1 whitespace-pre-wrap break-words text-sm">{chatText(m)}</p>
+          {m.question && i < detail.chat.length - 1 && <div className="mt-2 rounded-lg border bg-background/60 p-2 text-sm" aria-label="답한 질문"><p className="font-medium break-words">AI 가 물어요: {m.question.text}</p>
+            <ul className="mt-1 space-y-0.5 text-xs">{m.question.options.map((o, k) => <li key={k} className="break-words">{answeredLabel(detail.chat, i) === o.label ? "✓ " : "· "}{o.label}{k === m.question!.recommended ? " (권장)" : ""}{answeredLabel(detail.chat, i) === o.label ? " — 고른 답" : ""}</li>)}</ul></div>}
+          {m.rejected && m.runId && <a className="mt-1 block break-all text-xs text-primary hover:underline" href={`#/runs?run=${enc(m.runId)}`}>실행 기록 보기</a>}</article>)}
         {latestQuestion && <fieldset className="space-y-2 rounded-xl border p-3" aria-label="질문 카드" disabled={disabled}>
           <legend className="text-sm font-medium">{latestQuestion.text}</legend>
-          {latestQuestion.options.map((o, i) => <ActionButton key={i} size="sm" variant="secondary" className="h-auto w-full justify-start whitespace-normal text-left" disabled={disabled} onAct={() => send(o.label)} ok={outcome} after={refresh}>{o.label}{i === latestQuestion.recommended ? " (권장)" : ""} · {o.description}</ActionButton>)}
+          {latestQuestion.options.map((o, i) => <ActionButton key={i} size="sm" variant="secondary" className="h-auto w-full justify-start whitespace-normal text-left" disabled={disabled} onAct={() => send(o.label)} ok={outcome} after={(r) => { if (keepMessage(r)) setMessage(o.label); refresh(); }}>{o.label}{i === latestQuestion.recommended ? " (권장)" : ""} · {o.description}</ActionButton>)}
           <Button size="sm" variant="ghost" onClick={() => document.getElementById("draft-message")?.focus()}>직접 입력</Button>
         </fieldset>}
         {d.busy && <p role="status">{d.busy === "test" ? "시험·채점 중이에요" : "답을 만들고 있어요"}</p>}
       </div>
       <div className="mt-4 space-y-2"><Textarea id="draft-message" aria-label="사람 말" placeholder="어떤 일을 돕는 스킬이 필요한가요?" maxLength={8000} disabled={disabled} value={message} onChange={(e) => setMessage(e.target.value)} />
-        <ActionButton size="sm" disabled={disabled || !message.trim()} freeze={() => message} onAct={send} ok={outcome} after={() => { setMessage(""); refresh(); }}>보내기</ActionButton>
+        <ActionButton size="sm" disabled={disabled || !message.trim()} freeze={() => message} onAct={send} ok={outcome} after={(r) => { if (!keepMessage(r)) setMessage(""); refresh(); }}>보내기</ActionButton>
         <ActionButton size="sm" variant="secondary" className="ml-2" disabled={!d.busy} onAct={() => post(`/api/skills/drafts/${enc(d.id)}/stop`, {})} after={refresh}>멈추기</ActionButton>
       </div>
     </Section>

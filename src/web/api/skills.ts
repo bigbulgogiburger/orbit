@@ -8,7 +8,7 @@ import { getRun } from "../../org/runs.ts";
 import { SKILL_STATUSES, type Skill, type SkillStatus, getSkill, listSkills, proposeSkill, retireSkill, revertSkill, skillPackage, skillSize } from "../../skills/skills.ts";
 import { requestSkillProposal, skillCandidates } from "../../skills/summary.ts";
 import { buildTurn, stopDraft, testDraft } from "../../skills/draft-runs.ts";
-import { closeDraft, createDraft, draftDetail, editEvals, getDraft, listDrafts, proposeDraft, saveFeedback } from "../../skills/drafts.ts";
+import { closeDraft, createDraft, draftDetail, draftTitle, editEvals, getDraft, listDrafts, proposeDraft, saveFeedback } from "../../skills/drafts.ts";
 import { intIn } from "../../core/errors.ts";
 import { route } from "../router.ts";
 
@@ -30,7 +30,7 @@ const cardOf = (app: App, s: Skill): Pick<Approval, "id" | "status" | "answer" |
 // drafts 고정 길을 :id 보다 먼저 등록한다. 모든 작업은 기존 스킬과 같은 결정 권한을 쓴다.
 route("GET", "/api/skills/drafts", ({ app, person, query }) => ({ drafts: listDrafts(app, query.get("projectId") || undefined).filter((d) => {
   try { mustDecide(app, person, d.scope, d.projectId); return true; } catch { return false; }
-}) }));
+}).map((d) => ({ ...d, title: draftTitle(app, d) })) }));
 route("POST", "/api/skills/drafts", ({ app, person, actor, body }) => {
   const target = body.targetSkillId === undefined ? null : getSkill(app, idOf(body.targetSkillId, "스킬"));
   const scope = target?.scope ?? oneOfValue(body.scope, ["global", "project"] as const, "범위");

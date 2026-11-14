@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { CLOSE_DRAFT, answeredLabel, busyNote, chatTag, chatText, draftLabel, keepMessage, turnToast } from "../../ui/src/lib/skill-draft.ts";
 
 const read = (p: string): string => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
@@ -95,4 +96,38 @@ test("ORB-263 거절 적용 → '✕ 거절됨'·꺼짐 탭(옛 '제안' 줄도)
   assert.match(page, /\{state === "rejected" && \(/); assert.match(page, /\{REJECTED_NOTE\}/);
   assert.match(page, /s\.status !== "retired" && state !== "rejected" && \(/, "거절된 옛 제안에 거두기 단추");
   assert.match(page, /\{badge \? \(/);
+});
+// ── ORB-264 — 만들기 대화: 멈춤 표지·보낸 글 남기기·답한 질문 기록·목록 이름·닫기 확인창 ──
+test("ORB-264 멈춘 턴은 '멈춤'(옛 줄 포함), 모양 거절만 '답 거절'", () => {
+  assert.equal(chatTag({ role: "assistant", text: "멈췄어요", stopped: true }), " · 멈춤");
+  assert.equal(chatTag({ role: "assistant", text: "사람 또는 데몬이 중단했다", rejected: true }), " · 멈춤");
+  assert.equal(chatText({ role: "assistant", text: "사람 또는 데몬이 중단했다", rejected: true }), "멈췄어요");
+  assert.equal(chatTag({ role: "assistant", text: "두뇌 답 모양이 맞지 않아 받지 않았어요", rejected: true }), " · 답 거절");
+  assert.equal(chatTag({ role: "assistant", text: "답" }), "");
+});
+test("ORB-264 보내기 알림 — 멈춤은 경고가 아니고 보낸 글을 남긴다", () => {
+  assert.deepEqual(turnToast({ status: "cancelled", reason: "멈췄어요" }), { text: "멈췄어요 — 보낸 글은 입력 칸에 남겨 뒀어요", tone: "info" });
+  assert.equal(turnToast({ status: "done" }), "답을 받았어요");
+  assert.deepEqual(turnToast({ status: "failed", reason: "두뇌 답 모양이 맞지 않아 받지 않았어요 — 한 번 더 눌러 주세요" }), { text: "두뇌 답 모양이 맞지 않아 받지 않았어요 — 한 번 더 눌러 주세요", tone: "warn" });
+  assert.equal(keepMessage({ status: "cancelled" }), true);
+  for (const status of ["done", "failed", "held"]) assert.equal(keepMessage({ status }), false, status);
+});
+test("ORB-264 답한 질문은 다음 사람 말이 고른 답 · 목록 이름 · 닫기 문구", () => {
+  const chat = [{ role: "human", text: "스킬" }, { role: "assistant", text: "먼저 정해요" }, { role: "human", text: "웹 서비스·API" }];
+  assert.equal(answeredLabel(chat, 1), "웹 서비스·API");
+  assert.equal(answeredLabel(chat, 2), null);
+  assert.equal(draftLabel({ title: "weekly-report" }), "weekly-report");
+  for (const title of [null, undefined, "  "]) assert.equal(draftLabel({ title }), "아직 말하지 않은 대화");
+  assert.match(CLOSE_DRAFT.body, /다시 열 수 없어요/);
+  assert.match(CLOSE_DRAFT.body, /기록은 남아요/);
+  assert.equal(busyNote(null), null);
+  assert.match(busyNote("build")!, /^대화 중이라 닫을 수 없어요 — 끝나거나 멈춘 뒤/);
+  assert.match(busyNote("test")!, /^시험 중이라/);
+});
+test("ORB-264 만들기 화면 소스 — 판정을 쓰고, 닫기는 확인창, 질문 기록·실행 기록 링크, 위 막대 이름", () => {
+  const src = read("ui/src/pages/skill-draft.tsx");
+  for (const piece of ["{chatTag(m)}", "{chatText(m)}", 'aria-label="답한 질문"', "AI 가 물어요: {m.question.text}", "answeredLabel(detail.chat, i)", "if (!keepMessage(r)) setMessage(\"\")", "const outcome = turnToast;", "{draftLabel(d)} · 이어서 열기", "confirmTitle={CLOSE_DRAFT.title} confirm={CLOSE_DRAFT.body}", "{busyNote(d.busy)}", "실행 기록 보기", "if (keepMessage(r)) setMessage(o.label)"]) assert.ok(src.includes(piece), piece);
+  assert.doesNotMatch(src, /\{d\.id\} · 이어서 열기/);
+  assert.doesNotMatch(src, /m\.rejected \? " · 답 거절"/);
+  assert.match(read("ui/src/app.tsx"), /skillDraft: "스킬 만들기"/);
 });

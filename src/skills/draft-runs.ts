@@ -13,10 +13,10 @@ import { registerService } from "../daemon/services.ts";
 import { type RunKind, endRun, startRun, touchRun } from "../org/runs.ts";
 import { outputMasker, secretValues } from "../runner/secrets.ts";
 import { type SkillPackage } from "./package.ts";
-import { BUILD_INSTRUCTIONS, GRADE_INSTRUCTIONS, TEST_INSTRUCTIONS, dataBlock, parseBuild, parseGrade, safeText } from "./draft-format.ts";
+import { BUILD_INSTRUCTIONS, GRADE_INSTRUCTIONS, RETRY_INSTRUCTIONS, TEST_INSTRUCTIONS, dataBlock, parseBuild, parseGrade, safeText } from "./draft-format.ts";
 import { type Draft, type TestResults, appendChat, comparison, draftChanged, draftChat, draftEvals, draftFeedback, draftPackage, draftResults, feedbackMessage, getDraft, iterationPackage, iterationPath, nextIteration, packageEvals, requireIdle, writeDraftJson } from "./drafts.ts";
 
-type CallResult = { status: "done" | "held" | "failed" | "cancelled"; runId: string; output: string; reason?: string; durationMs: number; usage?: import("../org/runs.ts").Usage | null };
+type CallResult = { status: "done" | "held" | "failed" | "cancelled"; runId: string; output: string; reason?: string; rule?: string; durationMs: number; usage?: import("../org/runs.ts").Usage | null };
 type Inflight = { app: App; id: string; abort: AbortController; done: Promise<unknown> };
 const inflight = new Set<Inflight>();
 registerPending("skill-drafts", () => [...inflight].map((x) => x.done));
@@ -66,7 +66,7 @@ async function callBrain(app: App, d: Draft, kind: RunKind, brain: string, promp
         const rule = e instanceof OrbitError ? mask(e.message).slice(0, 200) : "JSON·꾸러미·비밀 또는 채점 근거 규칙에 맞지 않는다";
         const reason = `두뇌 답을 받지 않았다 — ${rule}`;
         endRun(app, r.id, { status: "failed", outcome: "rejected", error: reason, ...cost });
-        return { ...base, status: "failed", reason, durationMs, usage: res.usage };
+        return { ...base, status: "failed", reason, rule, durationMs, usage: res.usage };
       }
     }
     const output = mask(res.finalText).slice(0, 512 * 1024);
@@ -96,6 +96,8 @@ function launch<T>(app: App, id: string, operation: string, work: (d: Draft, sig
   inflight.add(entry); draftChanged(app, id);
   return done;
 }
+const STOPPED_TEXT = "멈췄어요";
+const SHAPE_TEXT = "두뇌 답 모양이 맞지 않아 받지 않았어요 — 한 번 더 눌러 주세요(걸린 규칙은 실행 기록에 있어요)";
 export function buildTurn(app: App, id: string, message: unknown, actor: string, improve = false): Promise<CallResult> {
   const original = getDraft(app, id);
   const human = safeText(improve ? feedbackMessage(app, original) : message, app.env, 24000);
@@ -115,7 +117,20 @@ export function buildTurn(app: App, id: string, message: unknown, actor: string,
       }
       return { reply, pack, evals };
     };
-    const res = await callBrain(app, d, "skill-build", d.brain, prompt, signal, actor, (raw) => { prepare(raw); });
+    let res = await callBrain(app, d, "skill-build", d.brain, prompt, signal, actor, (raw) => { prepare(raw); });
+    // 답 모양이 규칙에 걸렸으면 같은 턴 안에서 한 번만 다시 묻는다(ORB-264) — 입장(예산·멈춤)은 callBrain 이 다시 본다.
+    if (res.status === "failed" && res.rule !== undefined && !signal.aborted) {
+      res = await callBrain(app, d, "skill-build", d.brain, [prompt, RETRY_INSTRUCTIONS, dataBlock("받지 않은 이유", res.rule)].join("\n\n"), signal, actor, (raw) => { prepare(raw); });
+    }
+    if (res.status === "cancelled") {
+      // 사람이 멈춘 턴은 거절이 아니다 — '멈춤' 으로 남긴다.
+      appendChat(app, d, { role: "assistant", text: STOPPED_TEXT, runId: res.runId, stopped: true });
+      return { ...res, reason: STOPPED_TEXT };
+    }
+    if (res.status === "failed" && res.rule !== undefined) {
+      appendChat(app, d, { role: "assistant", text: SHAPE_TEXT, runId: res.runId, rejected: true });
+      return { ...res, reason: SHAPE_TEXT };
+    }
     if (res.status !== "done") {
       appendChat(app, d, { role: "assistant", text: res.reason ?? "두뇌 답을 받지 않았다", runId: res.runId, rejected: true });
       return res;

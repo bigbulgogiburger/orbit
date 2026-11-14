@@ -15,9 +15,9 @@ import { bootstrap } from "../../src/daemon/daemon.ts";
 import { setEstop } from "../../src/heartbeat/estop.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
 import { getRun, listRuns } from "../../src/org/runs.ts";
-import { parseBuild, parseEvals, parseGrade } from "../../src/skills/draft-format.ts";
+import { BUILD_INSTRUCTIONS, RETRY_INSTRUCTIONS, parseBuild, parseEvals, parseGrade } from "../../src/skills/draft-format.ts";
 import { buildTurn, stopDraft, stopDraftRuns, testDraft } from "../../src/skills/draft-runs.ts";
-import { comparison, createDraft, draftChat, draftDetail, draftEvals, draftPackage, draftPath, draftResults, editEvals, getDraft, proposeDraft, saveFeedback } from "../../src/skills/drafts.ts";
+import { comparison, createDraft, draftChat, draftDetail, draftEvals, draftPackage, draftPath, draftResults, draftTitle, editEvals, getDraft, proposeDraft, saveFeedback } from "../../src/skills/drafts.ts";
 import { getSkill, listSkills, proposeSkill, skillPackage } from "../../src/skills/skills.ts";
 import { tmp } from "../runner/helpers.ts";
 import { call, cleanup, client, login, serve, trackDb } from "../web/helpers.ts";
@@ -410,4 +410,97 @@ test("reject: ORB133-fix1 공백·한 글자·기호뿐인 근거는 통과·실
   const results = await testDraft(w.app, w.draft.id, w.actor, { testBrain: "tester", gradeBrain: "grader" });
   results.cells.forEach((c) => { assert.equal(c.gradeStatus, "failed"); assert.equal(c.grade, undefined); });
   assert.equal(comparison(results).withSkill.passRate, null);
+});
+
+// ── ORB-264 — evals.json 모양 거절은 같은 턴에 한 번 다시 묻기 · 멈춘 턴은 '멈춤' · 목록 이름 ──
+const wrongEvalsFile = () => answer({ draft: { files: [...files, { path: "evals/evals.json", content: JSON.stringify({ evals: cases }) }] }, evals: undefined });
+const buildRuns = (app: App) => listRuns(app).filter((r) => r.kind === "skill-build");
+test("ORB-264 지시문은 files 의 evals/evals.json 모양({skill_name, evals})을 알려 준다", () => {
+  assert.match(BUILD_INSTRUCTIONS, /evals\/evals\.json/);
+  assert.match(BUILD_INSTRUCTIONS, /"skill_name":"<SKILL\.md 의 name>","evals":\[\.\.\.\]/);
+});
+test("ORB-264 evals.json 모양이 틀린 첫 답은 같은 턴에 한 번 다시 물어 새 반복을 만든다", async () => {
+  const w = await built();
+  const before = buildRuns(w.app).length;
+  let calls = 0;
+  replyOverrides.set("builder", () => ++calls === 1 ? wrongEvalsFile() : answer());
+  try {
+    const r = await buildTurn(w.app, w.draft.id, undefined, w.actor, true);
+    assert.equal(r.status, "done", r.reason ?? "");
+    assert.equal(calls, 2);
+    assert.equal(getDraft(w.app, w.draft.id).iteration, 1, "새 반복이 생긴다");
+    const runs = buildRuns(w.app).slice(0, buildRuns(w.app).length - before);
+    assert.deepEqual(runs.map((x) => x.status).sort(), ["failed", "succeeded"]);
+    const retry = seen.at(-1)!.prompt;
+    assert.ok(retry.includes(RETRY_INSTRUCTIONS) && retry.includes("[자료] 받지 않은 이유") && retry.includes("skill_name·evals 모양이 틀리다"));
+    assert.equal(draftChat(w.app, w.draft).at(-1)!.rejected, undefined);
+  } finally { replyOverrides.delete("builder"); }
+});
+test("ORB-264 reject: 두 번 다 틀리면 해요체 다음 길 · 세 번째는 묻지 않음 · 초안 그대로", async () => {
+  const w = await built();
+  const before = { runs: buildRuns(w.app).length, hash: draftPackage(w.app, w.draft)!.hash };
+  replyOverrides.set("builder", () => wrongEvalsFile());
+  try {
+    const r = await buildTurn(w.app, w.draft.id, "고쳐 주세요", w.actor);
+    assert.equal(r.status, "failed");
+    assert.equal(buildRuns(w.app).length - before.runs, 2, "자동 재요청은 한 번만");
+    const last = draftChat(w.app, w.draft).at(-1)!;
+    assert.equal(last.rejected, true);
+    assert.equal(last.text, "두뇌 답 모양이 맞지 않아 받지 않았어요 — 한 번 더 눌러 주세요(걸린 규칙은 실행 기록에 있어요)");
+    assert.equal(r.reason, last.text);
+    assert.match(getRun(w.app, r.runId).error ?? "", /evals\/evals\.json: skill_name·evals 모양이 틀리다/, "걸린 규칙은 실행 기록에");
+    assert.equal(getDraft(w.app, w.draft.id).iteration, 0);
+    assert.equal(draftPackage(w.app, w.draft)!.hash, before.hash);
+  } finally { replyOverrides.delete("builder"); }
+});
+test("ORB-264 reject: 다시 묻기도 입장(모두 멈춤·예산)을 다시 본다 — 막히면 두뇌를 부르지 않는다", async () => {
+  const w = await built();
+  const start = seen.length;
+  replyOverrides.set("builder", () => { setEstop(w.app, { on: true, by: w.actor }); return wrongEvalsFile(); });
+  try {
+    const r = await buildTurn(w.app, w.draft.id, "고쳐 주세요", w.actor);
+    assert.equal(r.status, "held");
+    assert.equal(seen.length - start, 1, "모두 멈춤이 켜진 뒤로는 두뇌를 다시 부르지 않는다");
+    assert.equal(getDraft(w.app, w.draft.id).iteration, 0);
+  } finally { replyOverrides.delete("builder"); setEstop(w.app, { on: false, by: w.actor }); }
+});
+test("ORB-264 멈춘 턴은 '답 거절' 이 아니라 '멈춤' — 다시 묻지 않는다", async () => {
+  const w = await built();
+  brain(w.app, "builder", answer(), { scenario: "slow", delayMs: 1000 });
+  const start = seen.length;
+  const turn = buildTurn(w.app, w.draft.id, "보내자마자 멈춤", w.actor);
+  await new Promise((r) => setTimeout(r, 100));
+  await stopDraft(w.app, w.draft.id);
+  const r = await turn;
+  assert.equal(r.status, "cancelled");
+  assert.equal(r.reason, "멈췄어요");
+  const chat = draftChat(w.app, w.draft);
+  assert.equal(chat.at(-2)!.text, "보내자마자 멈춤", "보낸 글은 기록에 남는다");
+  assert.deepEqual({ text: chat.at(-1)!.text, stopped: chat.at(-1)!.stopped, rejected: chat.at(-1)!.rejected }, { text: "멈췄어요", stopped: true, rejected: undefined });
+  assert.equal(seen.length - start, 1);
+});
+test("ORB-264 '만드는 중' 이름: 말 전 없음 → 첫 말 앞 30자 → 초안의 스킬 이름", async () => {
+  const w = world();
+  assert.equal(draftTitle(w.app, w.draft), null);
+  const question = { text: "범위는?", options: [{ label: "한 프로젝트", description: "좁게" }, { label: "전체", description: "모두" }], recommended: 0 };
+  brain(w.app, "builder", JSON.stringify({ reply: "먼저 정해요", question }));
+  const long = "주간 보고서를 매주 같은 꼴로 정리해 주는 스킬이 필요해요 — 진행·위험·다음 할 일";
+  await buildTurn(w.app, w.draft.id, `  ${long}\n둘째 줄`, w.actor);
+  assert.equal(draftTitle(w.app, getDraft(w.app, w.draft.id)), `${[...long].slice(0, 30).join("")}…`);
+  brain(w.app, "builder", answer());
+  await buildTurn(w.app, w.draft.id, "한 프로젝트", w.actor);
+  assert.equal(draftTitle(w.app, getDraft(w.app, w.draft.id)), "draft-skill");
+});
+test("ORB-264 '만드는 중' 이름은 비밀을 가린다", async () => {
+  const secret = "sk-draft-secret-01234567890123456789";
+  const w = world({ env: { OPENAI_API_KEY: secret } });
+  // 사람 말의 비밀은 보내기에서 거절되지만, 파일에 남은 옛 줄도 읽을 때 가린다.
+  writeFileSync(draftPath(w.app, w.draft.id, "chat.jsonl"), `${JSON.stringify({ role: "human", text: `${secret} 키`, at: "2026-11-15T00:00:00.000Z" })}\n`);
+  const title = draftTitle(w.app, getDraft(w.app, w.draft.id));
+  assert.ok(title !== null && !title.includes(secret), String(title));
+  // 공백 든 비밀 — 공백을 접어 비밀이 다시 생겨도 가린다.
+  const spaced = world({ env: { SERVICE_PASSWORD: "alpha bravo" } });
+  writeFileSync(draftPath(spaced.app, spaced.draft.id, "chat.jsonl"), `${JSON.stringify({ role: "human", text: "alpha  bravo 써요", at: "2026-11-15T00:00:00.000Z" })}\n`);
+  const t2 = draftTitle(spaced.app, getDraft(spaced.app, spaced.draft.id));
+  assert.ok(t2 !== null && !t2.includes("alpha bravo"), String(t2));
 });

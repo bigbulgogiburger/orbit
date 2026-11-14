@@ -319,8 +319,8 @@ test("ORB-187-text: 닫기 단추는 '닫기'", () => {
     assert.match(ui(f), />닫기</);
   }
 });
-test("ORB-187-text: 스킬 초안 화면에 탭 제목이 있다", () => {
-  assert.match(ui("app.tsx"), /skillDraft: "스킬 초안"/);
+test("ORB-187-text: 스킬 만들기 화면에 탭 제목이 있다(ORB-264 — 본문 제목과 같은 '스킬 만들기')", () => {
+  assert.match(ui("app.tsx"), /skillDraft: "스킬 만들기"/);
 });
 test("ORB-187-text: 7일 기한은 조금 지나도 '7일 뒤'", () => {
   const now = Date.parse("2026-11-01T00:00:00Z");
