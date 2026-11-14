@@ -16,13 +16,14 @@ const MODEL = /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,63}$/;
 
 export function codexArgs(p: { model: string | null; permission: string; windowsSandbox?: WindowsSandbox; options?: Record<string, unknown> }): string[] {
   // Windows 전용 설정이며 다른 OS 에서는 쓰이지 않는다. 실행 장소가 원격 Windows 일 수도 있으므로 호스트 OS 로 거르지 않는다.
-  const diagnosis = p.options?.diagnosis === true;
+  // 진단·도구 0개(noTools) 실행은 승인을 묻지 않고(-a never) 읽기 전용으로 잠근다(ORB-219).
+  const locked = p.options?.diagnosis === true || p.options?.noTools === true;
   const args = [
     ...(p.windowsSandbox === "unelevated"
       ? ["-c", "windows.sandbox=unelevated"] : []),
-    ...(diagnosis ? ["-a", "never"] : []),
+    ...(locked ? ["-a", "never"] : []),
     "exec", "--json", "--skip-git-repo-check", "-s",
-    diagnosis || p.permission === "read-only"
+    locked || p.permission === "read-only"
       ? "read-only" : "workspace-write",
   ];
   if (p.model !== null && MODEL.test(p.model)) args.push("-m", p.model);
@@ -75,6 +76,8 @@ export function parseCodexLine(line: string, acc: Acc, emit: (e: BrainEvent) => 
         acc.lastText = item.text;
         emit({ kind: "text", text: mask(item.text).slice(0, 2000), at });
       } else if (item?.type === "error") emit({ kind: "other", text: mask(`경고: ${String(item.message ?? "")}`).slice(0, 304), at });
+      // 추론 요약은 행동이 아니다 — 도구로 세면 도구 없이 돌린 대화(되묻기 등)의 정상 답까지 버린다. 본문은 싣지 않는다. 그 밖의 모르는 항목은 계속 도구로 센다.
+      else if (item?.type === "reasoning") emit({ kind: "other", text: "생각 중", at });
       else emit({ kind: "tool", text: String(item?.type ?? "item"), at });
       break;
     }
@@ -134,6 +137,11 @@ export function readOnlyPatchDenials(stderr: string): number {
  * 모르는 이름을 --disable 에 주면 codex 가 실행을 거절하므로("Unknown feature flag") 이 판의 `codex features list` 에 있는 이름만 끈다.
  */
 export const CODEX_DENY_FEATURES = ["apps", "plugins", "remote_plugin", "browser_use", "browser_use_external", "computer_use", "in_app_browser"] as const;
+/**
+ * 도구 0개(noTools) 실행에서 더 끄는 명령 실행 기능(ORB-219). 2026-11-14 맥 실측(0.169.0): shell_tool 은 --disable 로 꺼지고,
+ * unified_exec 는 --disable 을 받아들이지만 켜진 채 남는다 — 그래도 읽기 전용 샌드박스·-a never·빈 임시 폴더·도구 흔적이면 버림이 막는다.
+ */
+export const CODEX_EXEC_FEATURES = ["shell_tool", "unified_exec"] as const;
 const SERVER_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 // 기능 줄 = `이름  단계  true|false`(codex-cli 0.162.1 실측 167줄 모두) — 끝에 켜짐 칸이 없는 글(안내문 등)은 기능 줄로 읽지 않는다(#42 Codex r3).
 const FEATURE_LINE = /^([a-z0-9_]+)\s+\S.*\s(?:true|false)\s*$/;
@@ -182,7 +190,7 @@ const parseOrNull = (out: string | null): { name: string; enabled: boolean }[] |
  * CODEX_DENY_FEATURES 중 이 판에 있는 것을 끈다. 그 인자로 목록을 다시 읽어 모두 꺼졌는지 확인한다. 목록을 못 읽거나·이름이 이상하거나·남은 서버가 있으면 HOLD.
  * (`--ignore-user-config` 는 쓰지 않는다 — 사용자의 Windows 샌드박스 설정(`[windows] sandbox`)까지 버려 샌드박스가 달라진다.)
  */
-export async function codexIsolation(cli: string, cwd: string, env: Record<string, string>, signal?: AbortSignal): Promise<{ args: string[] } | { hold: string }> {
+export async function codexIsolation(cli: string, cwd: string, env: Record<string, string>, signal?: AbortSignal, noTools = false): Promise<{ args: string[] } | { hold: string }> {
   const [mcpOut, featOut] = await Promise.all([codexList(cli, ["mcp", "list", "--json"], cwd, env, signal), codexList(cli, ["features", "list"], cwd, env, signal)]);
   const servers = mcpOut === null ? null : parseMcpList(mcpOut);
   if (servers === null) return { hold: "codex 의 MCP 서버 목록(codex mcp list --json)을 읽지 못해 사용자 MCP 서버를 끌 수 없다 — 두뇌를 돌리지 않는다" };
@@ -190,7 +198,7 @@ export async function codexIsolation(cli: string, cwd: string, env: Record<strin
   const present = new Set(featOut.split(/\r?\n/).map((l) => FEATURE_LINE.exec(l)?.[1]).filter((x): x is string => x !== undefined));
   // 기능 줄을 하나도 못 읽었으면 모양이 바뀐 것 — 끌 기능이 없다고 보지 않는다(#42 Codex r2).
   if (present.size === 0) return { hold: "codex 기능 목록(codex features list)의 모양을 읽지 못해 앱·플러그인·브라우저 기능을 끌 수 없다 — 두뇌를 돌리지 않는다" };
-  const off = CODEX_DENY_FEATURES.filter((x) => present.has(x)).flatMap((x) => ["--disable", x]);
+  const off = [...CODEX_DENY_FEATURES, ...(noTools ? CODEX_EXEC_FEATURES : [])].filter((x) => present.has(x)).flatMap((x) => ["--disable", x]);
   // 켜진 서버만 끈다 — 이미 꺼진 서버(설정 파일에 없고 플러그인 등에서 온 것)에 `-c mcp_servers.<이름>.enabled=false` 를 주면 transport 없는 서버 설정이 생겨
   // codex 가 설정을 아예 읽지 못한다(2026-10-15 실측: "invalid transport in `mcp_servers.code-review`" — 플러그인 code-review·codex_app·cua_repl).
   // 기능(플러그인·앱)을 끈 뒤의 목록에서 고른다 — 플러그인을 끄면 사라지는 서버는 건드리지 않는다.
@@ -214,7 +222,7 @@ export const codexAdapter: BrainAdapter = {
     const secrets = brainSecretValues(env, p);
     const mask = (s: string): string => maskSecrets(s, secrets);
     const childEnv = brainEnv(env, p);
-    const iso = await codexIsolation(cli, task.cwd, childEnv, task.signal);
+    const iso = await codexIsolation(cli, task.cwd, childEnv, task.signal, p.options?.noTools === true);
     if ("hold" in iso) return { ...emptyRun("unavailable", iso.hold), providerStopped: true };
     const acc: Acc = { session: null, lastText: "", completed: false, failed: null, usage: null, events: 0 };
     const output = brainOutput(secrets);

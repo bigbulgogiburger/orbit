@@ -7,7 +7,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { claudeAdapter, claudeArgs, parseClaudeLine, withModelUsage } from "../../src/brains/claude.ts";
-import { CODEX_DENY_FEATURES, codexAdapter, codexArgs, parseCodexLine, parseMcpList, readOnlyPatchDenials } from "../../src/brains/codex.ts";
+import { CODEX_DENY_FEATURES, CODEX_EXEC_FEATURES, codexAdapter, codexArgs, parseCodexLine, parseMcpList, readOnlyPatchDenials } from "../../src/brains/codex.ts";
 import { writeAttemptDenied } from "../../src/brains/readonly-probe.ts";
 import { assertSafeArgs } from "../../src/brains/stream.ts";
 import { type BrainEvent, type BrainRun, mustHold } from "../../src/brains/types.ts";
@@ -81,6 +81,23 @@ test("codex 파서: thread.started 의 thread_id 가 세션, turn.completed 의 
   assert.equal(acc.failed, null);
   assert.equal(acc.lastText, "ok");
   assert.deepEqual(acc.usage, { input_tokens: 10, cached_input_tokens: 2, output_tokens: 5, reasoning_output_tokens: 1 });
+});
+
+test("ORB-219-codex 파서: 추론 요약(reasoning)은 도구가 아니고 본문도 싣지 않으며, 명령·파일·모르는 항목은 계속 도구다", () => {
+  const acc = codexAcc();
+  const ev = feed(parseCodexLine, acc, [
+    '{"type":"item.completed","item":{"type":"reasoning","text":"**생각** 비밀처럼 보이는 글 FAKE_REASONING"}}',
+    '{"type":"item.completed","item":{"type":"agent_message","text":"{\\"q\\":1}"}}',
+    X_LINES[3] as string,
+  ]);
+  assert.equal(ev.filter((e) => e.kind === "tool").length, 0, "추론만 있는 정상 답은 도구 흔적이 없다");
+  assert.ok(ev.some((e) => e.kind === "other" && e.text === "생각 중"));
+  assert.ok(ev.every((e) => !e.text.includes("FAKE_REASONING")), "추론 본문은 싣지 않는다");
+  assert.equal(acc.completed, true);
+  for (const type of ["command_execution", "file_change", "mcp_tool_call", "web_search", "todo_list", "새_항목"]) {
+    const tools = feed(parseCodexLine, codexAcc(), [`{"type":"item.completed","item":{"type":"${type}"}}`]).filter((e) => e.kind === "tool");
+    assert.equal(tools.length, 1, type);
+  }
 });
 
 test("codex 파서: item 의 error 는 경고일 뿐 실패가 아니고, turn.failed·최상위 error 는 실패다", () => {
@@ -424,6 +441,38 @@ test("codex 실행: 사용자 MCP 서버를 하나씩 끄고 앱·플러그인·
   for (const f of ["apps", "plugins", "computer_use"]) assert.ok(head.join(" ").includes(`--disable ${f}`), f);
   assert.equal(head.includes("browser_use"), false, "이 판에 없는 기능 이름을 넣었다");
   assert.ok(CODEX_DENY_FEATURES.includes("browser_use"));
+});
+
+test("ORB-219-codex 인자: 도구 0개(noTools)면 -a never·read-only 로 잠그고(권한이 workspace-write 여도), 옵션이 없으면 예전 그대로", () => {
+  const locked = codexArgs({ model: null, permission: "workspace-write", options: { noTools: true } });
+  const ex = locked.indexOf("exec");
+  assert.deepEqual(locked.slice(0, ex), ["-a", "never"]);
+  assert.equal(locked[locked.indexOf("-s") + 1], "read-only");
+  assert.doesNotThrow(() => assertSafeArgs("codex", locked));
+  const plain = codexArgs({ model: null, permission: "workspace-write" });
+  assert.equal(plain.includes("never"), false, "옵션 없는 호출에 -a never 가 붙었다");
+  assert.equal(plain[plain.indexOf("-s") + 1], "workspace-write");
+});
+
+test("ORB-219-codex 실행: 도구 0개(noTools)면 이 판에 있는 명령 실행 기능(shell_tool)도 끄고, 이 판에 없는 이름(unified_exec)은 넘기지 않는다", async () => {
+  const cwd = tmpDir();
+  const r = await codexAdapter.run(profile({ kind: "codex", cli: fakeCli(cwd, "codex"), permission: "read-only", options: { noTools: true } }), { prompt: "MODE=ok", cwd }, process.env);
+  assert.equal(r.outcome, "completed", r.error ?? "");
+  const argv = readSeen(cwd).argv;
+  const head = argv.slice(0, argv.indexOf("exec")).join(" ");
+  assert.ok(head.includes("--disable shell_tool"), "명령 실행 기능을 끄지 않았다");
+  assert.equal(head.includes("unified_exec"), false, "이 판에 없는 기능 이름을 넘겼다(codex 가 거절한다)");
+  assert.ok(head.includes("--disable plugins"), "원래 끄던 기능이 빠졌다");
+  assert.ok(head.endsWith("-a never"), "도구 0개 실행이 승인 정책을 잠그지 않았다");
+  assert.deepEqual([...CODEX_EXEC_FEATURES], ["shell_tool", "unified_exec"]);
+});
+
+test("ORB-219-codex reject: 도구 0개가 아닌 실행은 명령 실행 기능을 끄지 않는다(일하는 두뇌는 그대로)", async () => {
+  const cwd = tmpDir();
+  const r = await codexAdapter.run(profile({ kind: "codex", cli: fakeCli(cwd, "codex"), permission: "read-only" }), { prompt: "MODE=ok", cwd }, process.env);
+  assert.equal(r.outcome, "completed", r.error ?? "");
+  const argv = readSeen(cwd).argv;
+  assert.equal(argv.slice(0, argv.indexOf("exec")).join(" ").includes("shell_tool"), false);
 });
 
 test("codex 실행: 플러그인이 내놓은 켜진 서버는 플러그인을 끈 뒤 목록에서 사라지므로 -c 로 건드리지 않는다(설정 파일에 없는 서버를 끄면 codex 가 거절 — #42 실측)", async () => {
