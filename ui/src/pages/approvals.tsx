@@ -10,10 +10,10 @@ import { useDir } from "@/hooks/use-directory";
 import { enc, post } from "@/lib/api";
 import { RUN_ID_RE } from "@/lib/route";
 import { applyRoleBlock, applyToast, approvalAnswerBody, approvalApplyTargetOf, approvalApplyText, changedSince, chosenLabel, receiptToast, seenOf } from "@/lib/decision";
-import { ANSWER, VIEW_ONLY_REASON, approvalKindText } from "@/lib/labels";
+import { ACTION_RUN, ANSWER, VIEW_ONLY_REASON, actionRunToast, approvalKindText } from "@/lib/labels";
 import { answererText, applierText } from "@/lib/permissions";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
-import type { Approval } from "@/lib/types";
+import type { Approval, ObserveExecution } from "@/lib/types";
 
 function OpenCard({ a }: { a: Approval }) {
   const dir = useDir();
@@ -107,9 +107,11 @@ export function ApprovalPage({ id }: { id: string }) {
   const session = useStore(sessionStore);
   const viewer = session?.person.role === "viewer";
   const q = useApi<Approval>(`/api/approvals/${enc(id)}`);
+  const exec = useApi<{ execution: ObserveExecution | null }>(q.data?.kind === "observe-action" ? `/api/observe/actions/${enc(id)}/execution` : null);
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
   const a = q.data;
+  const ran = exec.data?.execution ?? null;
   const isOpen = a.status === "open";
   const project = dir.projectOf(a.projectId);
   // 확인창을 여는 순간의 카드(화면 해시·버전)를 얼려 그것으로만 보낸다. 열린 사이 바뀌면 막는다.
@@ -214,7 +216,7 @@ export function ApprovalPage({ id }: { id: string }) {
           <Markdown text={a.body} className="mt-5 text-[15px]" />
           {a.kind === "deploy" && <DeployApproval a={a} />}
           {(a.kind === "brain-permission" || a.kind === "skill-activate") && <EvidenceRuns a={a} />}
-          {a.kind === "observe-action" && a.status === "applied" && a.answer === "approve" && <ActionButton className="mt-4" onAct={() => post(`/api/observe/actions/${enc(a.id)}/execute`)} after={refresh}>승인한 행동 한 번 실행·결과 확인</ActionButton>}
+          {a.kind === "observe-action" && <ObserveRun a={a} exec={exec.data?.execution} failed={exec.error !== null} refresh={() => { exec.reload(); refresh(); }} />}
           {a.recommend && (
             <div className="mt-4 flex items-start gap-2.5 rounded-2xl bg-secondary px-4 py-3 text-sm text-secondary-foreground">
               <Lightbulb className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
@@ -240,7 +242,7 @@ export function ApprovalPage({ id }: { id: string }) {
               <p className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
                 {a.answer === "approve" ? <StateBadge k="APPLIED" /> : <Tone tone="muted">적용됨</Tone>}
                 <span className="min-w-0 break-words">
-                  '{chosenLabel(a)}'{a.applyResult ? ` · ${a.applyResult}` : ""}
+                  '{chosenLabel(a)}'{a.applyResult && ran === null ? ` · ${a.applyResult}` : ""}
                 </span>
               </p>
             )}
@@ -270,6 +272,36 @@ export function ApprovalPage({ id }: { id: string }) {
 import { DeployApproval } from "@/components/deploy";
 
 /** 근거 run(ORB-200) — 서버가 승인 요청에 실은 run id 만 보인다(run 상세 화면은 없다 — 실행 목록으로 간다). 두뇌 글은 싣지 않는다. */
+/**
+ * 서버 행동 카드의 실행(ORB-250) — 실행 기록이 있으면 상태 표지·결과·실행 기록 링크를 보이고 단추 대신 "이미 한 번 실행했어요".
+ * 기록을 아직 못 읽었으면 단추를 켜지 않는다(이미 실행한 카드를 다시 누르게 하지 않게).
+ */
+function ObserveRun({ a, exec, failed, refresh }: { a: Approval; exec: ObserveExecution | null | undefined; failed: boolean; refresh: () => void }) {
+  if (exec === undefined) return failed ? <Notice tone="warn">실행 기록을 읽지 못했어요 — 새로 고쳐 주세요</Notice> : null;
+  if (exec === null) {
+    if (a.status !== "applied" || a.answer !== "approve") return null;
+    return (
+      <ActionButton className="mt-4" onAct={() => post<{ status: string; result: string }>(`/api/observe/actions/${enc(a.id)}/execute`)} ok={actionRunToast} after={refresh}>
+        승인한 행동 한 번 실행·결과 확인
+      </ActionButton>
+    );
+  }
+  return (
+    <div className="mt-4 space-y-2 rounded-2xl border px-4 py-3 text-sm" aria-label="실행 결과">
+      <p className="flex flex-wrap items-center gap-2">
+        <StateBadge k={exec.status} table={ACTION_RUN} />
+        <span className="text-xs text-muted-foreground">이미 한 번 실행했어요 — 같은 카드로 다시 실행하지 않아요</span>
+      </p>
+      {exec.result && <pre className="whitespace-pre-wrap break-words text-xs">{exec.result}</pre>}
+      {exec.runId !== null && RUN_ID_RE.test(exec.runId) && (
+        <a href={`#/runs?run=${enc(exec.runId)}`} className="text-xs text-primary hover:underline">
+          실행 기록 보기
+        </a>
+      )}
+    </div>
+  );
+}
+
 function EvidenceRuns({ a }: { a: Approval }) {
   const p = a.payload ?? {};
   const ids = (a.kind === "brain-permission" ? [p.evidenceRunId] : Array.isArray(p.evidenceRunIds) ? p.evidenceRunIds : [])

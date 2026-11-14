@@ -193,6 +193,7 @@ function LocationRow({ l, owner, onChange }: { l: Location; owner: boolean; onCh
             confirmTitle="실행 장소를 지울까요?"
             confirm={l.usedBy.length > 0 ? `${l.name} 을 쓰는 프로젝트가 있어 지울 수 없어요 — 먼저 그 프로젝트의 장소를 바꾸세요.` : `실행 장소 ${l.name} 을 지워요.`}
             confirmLabel="지우기"
+            blocked={l.usedBy.length > 0}
             danger
             ok="지웠어요"
             after={onChange}

@@ -15,7 +15,8 @@ import { enc, get, post } from "@/lib/api";
 import { authChip, brainKindText, pickBrain } from "@/lib/brains";
 import { type ClarifySession, FORM_INSTEAD, NO_TOOL_GUARANTEE, clarifyBrainNote, clarifyBrainText, clarifyBrains, detectLines, readSession, turnNotice, type TurnResult } from "@/lib/clarify";
 import { NAME_TAKEN, brainNames, connectBody, detectView, readDetected } from "@/lib/setup";
-import { clearChatReturn, openCreate, sessionStore, toast, useStore } from "@/lib/store";
+import { builderDirty } from "@/lib/confirm";
+import { clearChatReturn, createDirtyStore, openCreate, sessionStore, toast, useStore } from "@/lib/store";
 import type { DetectedBrain } from "@/lib/types";
 
 type TurnReply = { session: unknown; result: TurnResult };
@@ -36,6 +37,12 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft, onFo
   const picked = pickBrain(brain, usable);
   const resume = useApi<unknown>(resumeClarifyId && session === null ? `/api/clarify/${enc(resumeClarifyId)}` : null);
   const [resumeError, setResumeError] = useState<string | null>(null);
+  // 입력이나 대화가 있으면 창을 닫기 전에 묻는다(ORB-251). 이 칸이 사라지면 묻지 않는다.
+  const dirty = builderDirty(text, session?.chat.length ?? 0);
+  useEffect(() => {
+    createDirtyStore.set(dirty);
+  }, [dirty]);
+  useEffect(() => () => createDirtyStore.set(false), []);
   useEffect(() => {
     if (!resumeClarifyId || resume.data === undefined) return;
     const s = readSession(resume.data);

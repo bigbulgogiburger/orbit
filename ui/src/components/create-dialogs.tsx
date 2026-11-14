@@ -1,7 +1,7 @@
 // 만들기 대화상자 — 어디서든(버튼·⌘K·새로 만들기 메뉴) 연다. 보내는 값과 성공 뒤 행동은 옛 화면과 같다.
 import { Bot, BrainCircuit, FolderGit2, FolderPlus, ListTodo, Target, UserPlus } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AgentBuilder } from "@/components/agent-builder";
 import { SessionBanner } from "@/components/session-banner";
 import { FolderPicker } from "@/components/folder-picker";
@@ -19,7 +19,8 @@ import { draftPreset } from "@/lib/clarify";
 import { workNeed } from "@/lib/empty";
 import { repoPathExample } from "@/lib/folders";
 import { MODE, ROLE, WORK_KIND } from "@/lib/labels";
-import { bumpChange, closeCreate, createStore_, sessionStore, toast, useStore, type CreateKind } from "@/lib/store";
+import { CLOSE_CHAT_CONFIRM, closeAsk, type CloseEvent } from "@/lib/confirm";
+import { bumpChange, closeCreate, createDirtyStore, createStore_, sessionStore, toast, useStore, type CreateKind } from "@/lib/store";
 import type { Agent, BrainList, Goal, Project } from "@/lib/types";
 import { Notice } from "@/components/common";
 
@@ -294,8 +295,23 @@ export function CreateDialogs() {
   const head = intent ? (editBrain !== undefined ? { ...HEAD.brain, title: "두뇌 고치기", description: editBrain } : HEAD[intent.kind]) : null;
   const I = head?.icon ?? Bot;
   const wide = intent?.kind === "agent" || intent?.kind === "work" || intent?.kind === "brain";
+  const dirty = useStore(createDirtyStore);
+  const [askClose, setAskClose] = useState(false);
+  // Esc·바깥 누르기·닫기 단추 — 진행 중인 대화가 있으면 바로 닫지 않고 창 안에서 묻는다(ORB-251).
+  const step = (ev: CloseEvent) => {
+    const r = closeAsk(ev, dirty);
+    setAskClose(r.asking);
+    if (r.close) closeCreate();
+  };
+  // 대화가 비면(양식으로 직접·저장 뒤 닫힘) 묻던 것도 지운다 — 다음 창에 남지 않게.
+  useEffect(() => {
+    if (!dirty) setAskClose(closeAsk("clean", dirty).asking);
+  }, [dirty]);
+  const onOpenChange = (o: boolean) => {
+    if (!o) step("request");
+  };
   return (
-    <Dialog open={intent !== null} onOpenChange={(o) => !o && closeCreate()}>
+    <Dialog open={intent !== null} onOpenChange={onOpenChange}>
       <DialogContent className={wide ? "max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl" : "max-h-[calc(100dvh-2rem)] overflow-y-auto"}>
         {intent && head && (
           <>
@@ -309,6 +325,19 @@ export function CreateDialogs() {
               </div>
             </DialogHeader>
             <SessionBanner inline />
+            {askClose && dirty && (
+              <div role="alertdialog" aria-label="대화 닫기 확인" className="space-y-2 rounded-2xl border border-warn/40 bg-warn-soft p-3 text-sm">
+                <p className="font-medium text-warn">{CLOSE_CHAT_CONFIRM}</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" variant="destructive" className="rounded-full" onClick={() => step("confirm")}>
+                    닫기
+                  </Button>
+                  <Button type="button" size="sm" variant="outline" className="rounded-full" autoFocus onClick={() => step("keep")}>
+                    계속 쓰기
+                  </Button>
+                </div>
+              </div>
+            )}
             {intent.kind === "brain" ? (
               <BrainForm key={JSON.stringify(intent)} editName={editBrain} />
             ) : intent.kind === "agent" ? (

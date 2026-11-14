@@ -216,3 +216,6 @@ export type BrainList = { brains: Brain[]; reviewProfiles?: string[]; reviewProf
 export type DeployTarget = import("../../../src/deploy/types.ts").Target & {settingsLocked:boolean;used:boolean;transportIdentityChanged:boolean;secrets:{token:boolean|null;username:boolean|null}};
 export type Deployment = import("../../../src/deploy/types.ts").Deployment;
 export type JobCheck = import("../../../src/deploy/types.ts").JobCheck;
+
+/** 서버 행동 카드의 실행 기록(GET /api/observe/actions/:id/execution, src/observe/operations.ts `ExecutionView`). */
+export type ObserveExecution = { approvalId: string; runId: string | null; status: string; result: string | null };

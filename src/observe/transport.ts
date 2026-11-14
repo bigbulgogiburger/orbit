@@ -106,7 +106,9 @@ function failTag(r: ArgvResult): string {
 }
 const sshOptions = ["-T", "-o", "StrictHostKeyChecking=yes", "-o", "ForwardAgent=no", "-o", "ForwardX11=no", "-o", "ClearAllForwardings=yes", "-o", "ConnectTimeout=10", "-o", "ConnectionAttempts=1", "-o", "NumberOfPasswordPrompts=1", "-o", "PermitLocalCommand=no", "-o", "ControlMaster=no", "-o", "ControlPath=none", "-o", "UpdateHostKeys=no"];
 const HOST_UNCONFIRMED = "못 읽음 — 서버 지문을 먼저 확인하세요";
-export async function sshRead(app: App, s: Source, words: string[], credentials: CredentialSnapshot, acceptedExit: number[] = [0], beforeLaunch?: () => void, onDisplay?: (text: string) => void): Promise<string> {
+/** 원격 명령을 띄운 직후의 사실(ORB-250) — 행동 결과가 "실행 안 함·실패·모름" 을 나누는 데만 쓴다. 서버 말은 가린 첫 줄만. */
+export type SshLaunch = { started: boolean; exitCode: number | "unknown"; timedOut: boolean; truncated: boolean; note: boolean; line: string };
+export async function sshRead(app: App, s: Source, words: string[], credentials: CredentialSnapshot, acceptedExit: number[] = [0], beforeLaunch?: () => void, onDisplay?: (text: string) => void, onLaunch?: (l: SshLaunch) => void): Promise<string> {
   if (s.connection.kind !== "ssh") return bad();
   if (!s.hostKey) throw new OrbitError("HOLD", HOST_UNCONFIRMED);
   const t = s.connection.target;
@@ -149,6 +151,15 @@ export async function sshRead(app: App, s: Source, words: string[], credentials:
     args.push("--", target, remote(s.connection.sudo ? ["sudo", "-n", ...words] : words));
     beforeLaunch?.();
     const r = await invoke(app, s.connection.sshPath ?? "ssh", args, env, dir);
+    if (onLaunch) {
+      // 실행 사실은 가림이 실패해도 그대로 알린다(가림 예외가 "실행 안 함"으로 새지 않게). 가림은 전체 글에 한 뒤 첫 줄만 —
+      // 첫 줄만 잘라 가리면 여러 줄 비밀 블록의 끝 표지를 잃는다. 가리지 못하면 서버 말을 싣지 않는다.
+      const hostWords = "alias" in t ? [t.alias] : [t.host, t.user];
+      let line = "";
+      try { line = (safeLog(r.stderr.trim() || r.stdout.trim(), [...credentials.values, ...hostWords]).split(/\r?\n/)[0] ?? "").slice(0, 200); }
+      catch { line = ""; }
+      onLaunch({ started: r.started, exitCode: r.exitCode, timedOut: r.timedOut, truncated: r.truncated, note: Boolean(r.note), line });
+    }
     // systemctl status uses 3 for a stopped service; that is diagnostic data, not an unreadable source.
     checked(acceptedExit.includes(Number(r.exitCode)) ? { ...r, exitCode: 0 } : r, "ssh", true);
     const output = r.stdout + (r.stderr ? `\n${r.stderr}` : "");
@@ -321,6 +332,8 @@ export async function templateRead(app: App, s: Source, tpl: Template, credentia
     catch (e) {
       if (e instanceof TemplateReadError) throw e;
       const parseError = new TemplateReadError("parse", e instanceof OrbitError ? e.message : "못 읽음 — JSON 응답 해석 실패");
+      // 둘째 페이지 직전의 입장 검사 거절(모두 멈춤 등)은 코드를 옮겨 둔다 — 읽기가 '멈춤'으로 나뉘게(ORB-259, Codex r1).
+      if (e instanceof OrbitError && typeof e.detail.admission === "string") parseError.detail.admission = e.detail.admission;
       // Keep what a later page's run revealed (a login failure that met an ESTOP) — as a bare parse failure it would read "ran" (Codex delta6).
       const revealed = runOutcomeOf(e);
       throw revealed ? tagRun(parseError, revealed) : parseError;

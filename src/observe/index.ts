@@ -26,11 +26,16 @@ export * from "./template-card.ts";
 export * from "./template-verify.ts";
 export * from "./cli-guide.ts";
 
-function unreadable(app: App, s: Source, message: string, code: CliProblemCode | null = null, ran?: { templateId: string | null; outcome: RunOutcome }): Source {
+/** 모두 멈춤(ESTOP)으로 막힌 읽기(ORB-259) — 못 읽음이 아니라 멈춤. 못 읽음 알림을 보내지 않는다. */
+export const STOPPED_TEXT = "모두 멈춤(ESTOP) 중이에요 — 하트비트에서 풀 수 있어요";
+/** 입장 검사 거절 — 코드를 detail 에 실어 ESTOP 을 '멈춤'으로 나눈다. */
+const refused = (a: { code: string; reason: string }): OrbitError => new OrbitError("HOLD", `${a.code}: ${a.reason}`, { admission: a.code });
+function unreadable(app: App, s: Source, message: string, code: CliProblemCode | null = null, ran?: { templateId: string | null; outcome: RunOutcome }, probe = false): Source {
   const current = getSource(app, s.id);
   current.status = "unreadable"; current.problem = message; current.problemCode = code;
-  current.lastAttemptAt = app.now().toISOString();
-  if (ran) recordRun(current, { at: current.lastAttemptAt, ...ran });
+  const at = app.now().toISOString();
+  if (!probe) current.lastAttemptAt = at; // 확인(probe)은 정기 읽기 일정을 밀지 않는다(ORB-259)
+  if (ran) recordRun(current, { at, ...ran });
   saveSource(app, current);
   notify(app, { projectId: s.projectId, kind: "observe.unreadable", severity: "warn", title: `${s.name}: 못 읽음`, body: message, ref: "#/observe", dedupeKey: `observe:${s.id}:${hash(message)}:${s.lastReadAt ?? "new"}` });
   return current;
@@ -48,7 +53,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
       if (busy && getRun(app, busy).status === "running") throw new OrbitError("CONFLICT", "이미 읽는 중이다");
       if (getProject(app, s.projectId).archived || !canWork(getAgent(app, s.agentId))) throw new OrbitError("HOLD", "프로젝트 또는 관측 에이전트가 멈춰 있다");
       const admission = admit(app, { kind: "observe", trigger: "auto", agentId: s.agentId, projectId: s.projectId });
-      if (!admission.ok) throw new OrbitError("HOLD", `${admission.code}: ${admission.reason}`);
+      if (!admission.ok) throw refused(admission);
       const r = startRun(app, { kind: "manual", agentId: s.agentId, projectId: s.projectId, refs: { observe: true, sourceId: id, operation: probe ? "probe" : "read", connection: s.connection.kind }, leaseSec: 120 });
       runId = r.id;
       run(app.db, "UPDATE observe_sources SET busy_run = ? WHERE id = ?", r.id, id);
@@ -59,7 +64,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
     const credentials = await loadCredentials(app, s, tpl?.spec);
     const beforeRead = (): void => {
       const a = admit(app, { kind: "observe", trigger: "auto", agentId: s.agentId, projectId: s.projectId, runId });
-      if (!a.ok) throw new OrbitError("HOLD", `${a.code}: ${a.reason}`);
+      if (!a.ok) throw refused(a);
       if (s.connection.kind === "cli-template" && enabledTemplate(app, id).id !== tpl?.id) throw new OrbitError("HOLD", "못 읽음 — 켜진 틀이 바뀌었다");
     };
     const events: { id: string; text: string; at: string; displayText?: string }[] = [];
@@ -152,8 +157,12 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
       s.cursor = cursor;
     }
     const current = getSource(app, id);
-    current.cursor = s.cursor; current.lastReadAt = app.now().toISOString(); current.lastAttemptAt = s.lastAttemptAt; current.status = "ok"; current.problem = null; current.problemCode = null;
-    if (s.connection.kind !== "ssh") recordRun(current, { at: current.lastReadAt, templateId, outcome: "ran" });
+    const at = app.now().toISOString();
+    // 확인(probe)은 연결만 본다 — 에러를 모으지 않으니 '마지막으로 읽은 때'·정기 읽기 일정을 바꾸지 않는다(ORB-259).
+    if (probe) current.lastProbeAt = at;
+    else { current.cursor = s.cursor; current.lastReadAt = at; current.lastAttemptAt = s.lastAttemptAt; }
+    current.status = "ok"; current.problem = null; current.problemCode = null;
+    if (s.connection.kind !== "ssh") recordRun(current, { at, templateId, outcome: "ran" });
     beforeRead();
     tx(app.db, () => {
       for (const e of pending) { const c = collect(app, s, e.piece, e.at, credentials.values); if (c.created || c.reopened) created.push({ workId: c.incident.workItemId, count: c.incident.count }); }
@@ -173,10 +182,27 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
     const code = e instanceof CliProblemError ? e.problem : e instanceof TemplateReadError ? e.problem ?? null : null;
     // A failure after the CLI answered (cursor, overlap cap, ESTOP) still proves the CLI ran and authenticated.
     const outcome = runOutcomeOf(e) ?? (cliAnswered ? "ran" : null);
-    return unreadable(app, s, message, code, outcome && s.connection.kind !== "ssh" ? { templateId, outcome } : undefined);
+    if (e instanceof OrbitError && e.detail.admission === "ESTOP") {
+      const current = getSource(app, id);
+      current.status = "stopped"; current.problem = STOPPED_TEXT; current.problemCode = null;
+      const at = app.now().toISOString();
+      if (!probe) current.lastAttemptAt = at;
+      // CLI 가 이미 답한 뒤 멈췄으면 그 실행이 드러낸 것(인증 등)은 남긴다(ORB-144 와 같음).
+      if (outcome && s.connection.kind !== "ssh") recordRun(current, { at, templateId, outcome });
+      saveSource(app, current);
+      return current;
+    }
+    return unreadable(app, s, message, code, outcome && s.connection.kind !== "ssh" ? { templateId, outcome } : undefined, probe);
   } finally {
     if (runId !== null) run(app.db, "UPDATE observe_sources SET busy_run = NULL WHERE id = ? AND busy_run = ?", id, runId);
   }
+}
+/** 다음 정기 읽기 시각(ORB-259) — 마지막 시도 + max(10초, 관측 에이전트 하트비트). 정기 읽기 대상이 아니면 null. */
+export function nextReadAt(app: App, s: Source): string | null {
+  if (s.connection.kind === "cli-template" && !one(app.db, "SELECT 1 FROM observe_templates WHERE source_id = ? AND status = 'enabled'", s.id)) return null;
+  const interval = Math.max(10, getAgent(app, s.agentId).heartbeatSec) * 1000;
+  const due = s.lastAttemptAt ? Date.parse(s.lastAttemptAt) + interval : app.now().getTime();
+  return new Date(Math.max(due, app.now().getTime())).toISOString();
 }
 export async function observeTick(app: App): Promise<Source[]> {
   const out: Source[] = [];

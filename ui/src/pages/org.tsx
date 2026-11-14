@@ -16,6 +16,7 @@ import { usePermit } from "@/hooks/use-permit";
 import { WHY_MANAGE, WHY_NO_PROJECT_MANAGE } from "@/lib/permissions";
 import { api, del, enc, post } from "@/lib/api";
 import { NEED_TOOL_BLOCK_BRAIN, UNSUPPORTED_BRAIN, brainGone, brainNotSupported, canChatWithoutTools, pickableBrains, readBrains } from "@/lib/brains";
+import { retireConfirm } from "@/lib/confirm";
 import { ROLE } from "@/lib/labels";
 import { bumpChange, openCreate, toast } from "@/lib/store";
 import type { Agent, Brain, BrainList, OrgNode, Run } from "@/lib/types";
@@ -164,9 +165,9 @@ export function AgentPage({ id }: { id: string }) {
                 variant="ghost"
                 className="rounded-full text-bad hover:text-bad"
                 onAct={() => post(`/api/agents/${enc(a.id)}/status`, { status: "retired" })}
-                confirmTitle="은퇴시킬까요?"
-                confirm={`${a.name} 을 은퇴시켜요.`}
-                confirmLabel="은퇴"
+                confirmTitle={retireConfirm(a.name).title}
+                confirm={retireConfirm(a.name).lines.map((l) => <span key={l} className="block">· {l}</span>)}
+                confirmLabel={retireConfirm(a.name).label}
                 danger
                 after={refresh}
               >
@@ -176,7 +177,7 @@ export function AgentPage({ id }: { id: string }) {
           </>
         }
       />
-      <OrbLookEditor key={a.id} agent={a} canManage={q.data.canManageLook} refresh={refresh} />
+      <OrbLookEditor key={a.id} agent={a} canManage={q.data.canManageLook && a.status !== "retired"} refresh={refresh} />
       <div className="grid items-start gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
         <Section title="설정">
           <KV

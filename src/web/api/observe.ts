@@ -1,7 +1,7 @@
 import { OrbitError } from "../../core/errors.ts";
 import { canApprove } from "../../org/projects.ts";
 import { getWork } from "../../org/work.ts";
-import { actionsFor, addSource, cliGuides, clearSourceSecret, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionsFor, getSource, incidentFor, listSources, proposeAction, readSource, removeSource, scanHost, setAction, setSourceSecret, sourcePresence } from "../../observe/index.ts";
+import { actionsFor, addSource, cliGuides, clearSourceSecret, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionOf, executionsFor, getSource, incidentFor, listSources, nextReadAt, proposeAction, readSource, removeSource, scanHost, setAction, setSourceSecret, sourcePresence } from "../../observe/index.ts";
 import { type Ctx, route } from "../router.ts";
 
 function approve(c: Ctx, projectId: string): void {
@@ -10,7 +10,7 @@ function approve(c: Ctx, projectId: string): void {
 route("GET", "/api/observe/sources", async ({ app, query }) => {
   const sources = [];
   // Native vault reads can launch PowerShell; keep the list bounded to one child at a time.
-  for (const s of listSources(app, query.get("projectId") ?? undefined)) sources.push(await sourcePresence(app, s));
+  for (const s of listSources(app, query.get("projectId") ?? undefined)) sources.push({ ...(await sourcePresence(app, s)), nextReadAt: nextReadAt(app, s) });
   // cliGuides: the one table of official install links and login commands (cli-guide.ts) — the screen never hardcodes them.
   return { sources, cliGuides: cliGuides() };
 });
@@ -27,7 +27,8 @@ route("POST", "/api/observe/sources/:id/scan-host", (c) => {
   return scanHost(c.app, c.params.id!, c.person.id, c.body.expectedFingerprint);
 });
 route("POST", "/api/observe/sources/:id/confirm-host", (c) => confirmHost(c.app, c.params.id!, c.body.fingerprint, c.person.id));
-route("POST", "/api/observe/sources/:id/probe", (c) => { const s = getSource(c.app, c.params.id!); approve(c, s.projectId); return readSource(c.app, s.id, true); });
+// 확인(probe)은 연결만 본다 — 응답에 다음 정기 읽기 시각을 실어 화면이 "에러는 정기 읽기에 모아요" 를 말하게 한다(ORB-259).
+route("POST", "/api/observe/sources/:id/probe", async (c) => { const s = getSource(c.app, c.params.id!); approve(c, s.projectId); const r = await readSource(c.app, s.id, true); return { ...r, nextReadAt: nextReadAt(c.app, r) }; });
 route("GET", "/api/observe/sources/:id/actions", (c) => ({ actions: actionsFor(c.app, c.params.id!) })); // 지운 원천은 빈 목록(ORB-182)
 route("POST", "/api/observe/sources/:id/actions", (c) => setAction(c.app, c.params.id!, c.body, c.person.id));
 route("GET", "/api/observe/work/:id", (c) => {
@@ -43,6 +44,13 @@ route("POST", "/api/observe/work/:id/diagnose", (c) => {
 route("POST", "/api/observe/work/:id/action", (c) => {
   const w = getWork(c.app, c.params.id!); approve(c, w.projectId);
   return proposeAction(c.app, String(c.body.sourceId), w.id, c.body.name, typeof c.body.reason === "string" ? c.body.reason : "사람 제안", c.actor);
+});
+// 카드의 실행 기록 — 카드를 볼 수 있는 사람(GET /api/approvals/:id 와 같은 범위)이 읽는다. 쓰기 없음(ORB-250).
+route("GET", "/api/observe/actions/:id/execution", async (c) => {
+  const { getApproval } = await import("../../approvals/approvals.ts");
+  const a = getApproval(c.app, c.params.id!);
+  if (a.kind !== "observe-action") throw new OrbitError("NOT_FOUND", "서버 행동 카드가 아니에요");
+  return { execution: executionOf(c.app, a.id) };
 });
 route("POST", "/api/observe/actions/:id/execute", async (c) => {
   const { getApproval } = await import("../../approvals/approvals.ts");

@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ActionButton, Notice, Tone } from "@/components/common";
 import { api, del, enc } from "@/lib/api";
+import { secretDeleteConfirm } from "@/lib/confirm";
 
 export type SecretPresence = Partial<Record<
   "password" | "key" | "passphrase" | "access-id" | "secret-key", boolean | null
@@ -28,6 +29,7 @@ function SecretEditor({ sourceId, field, present, ready, reload }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const path = `/api/observe/sources/${enc(sourceId)}/secret`;
+  const ask = secretDeleteConfirm(labels[field]);
   const save = async () => {
     const secret = value;
     setValue("");
@@ -55,7 +57,8 @@ function SecretEditor({ sourceId, field, present, ready, reload }: {
           </Button>
         )}
         {present && (
-          <ActionButton variant="ghost" size="xs" disabled={busy}
+          <ActionButton variant="ghost" size="xs" disabled={busy} danger
+            confirmTitle={ask.title} confirm={ask.body} confirmLabel={ask.label}
             onAct={() => del(`${path}?field=${field}`)} after={reload}>
             지우기
           </ActionButton>

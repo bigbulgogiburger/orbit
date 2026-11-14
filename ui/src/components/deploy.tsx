@@ -9,16 +9,18 @@ import { api, ApiError, del, enc, post } from "@/lib/api";
 import { budgetHoldText, deployErrorText } from "@/lib/deploy-text";
 import { ARTIFACT_HINT, DEFAULT_PICK_HINT, FREESTYLE_STEPS, JENKINS_NEEDS, JENKINSFILE_EXAMPLE, PIPELINE_FIRST_RUN, TARGET_DELETE_CONFIRM, TARGET_DELETING_NOTE, TARGET_KEEP_NOTE, TOKEN_HOW, checkLines, checksOf, pickTarget } from "@/lib/deploy-guide";
 import { deployNeed } from "@/lib/empty";
+import { secretDeleteConfirm } from "@/lib/confirm";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { Approval, DeployTarget, Deployment, JobCheck, ProjectMember } from "@/lib/types";
 const states: Record<string,string> = {reserved:"요청 준비",queued:"대기",running:"실행 중",succeeded:"Jenkins 빌드 성공 · 앱 검증 대기",failed:"실패",aborted:"중단",unknown:"모름 · 재전송하지 않음",held:"보류"};
 function SecretInput({ target, field, reload }: {target:DeployTarget;field:"token"|"username";reload:()=>void}) {
  const id=useId(),[value,setValue]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+ const ask=secretDeleteConfirm(field==="token"?"Jenkins API 토큰":"Jenkins 사용자 이름");
  return <form className="space-y-2" onSubmit={async e=>{e.preventDefault();const secret=value;setValue("");setBusy(true);setError("");try{await api("PUT","/api/deploy/targets/"+enc(target.id)+"/secret",{field,value:secret});reload();}catch(e){setError(e instanceof Error?e.message:"금고 저장 실패");}finally{setBusy(false);}}}>
   <label className="block text-sm" htmlFor={id}>{field==="token"?"Jenkins API 토큰":"Jenkins 사용자 이름"} · {target.secrets[field]===null?"확인 불가":target.secrets[field]?"있음":"없음"}</label>
   <div className="flex gap-2"><Input id={id} type="password" autoComplete="new-password" required value={value} onChange={e=>setValue(e.target.value)} aria-label={field==="token"?"새 Jenkins API 토큰":"새 Jenkins 사용자 이름"}/>
    <Button type="submit" size="sm" disabled={busy}>저장</Button>
-   {target.secrets[field]&&<ActionButton size="sm" variant="ghost" onAct={()=>del("/api/deploy/targets/"+enc(target.id)+"/secret?field="+field)} after={reload}>지우기</ActionButton>}
+   {target.secrets[field]&&<ActionButton size="sm" variant="ghost" confirmTitle={ask.title} confirm={ask.body} confirmLabel={ask.label} danger onAct={()=>del("/api/deploy/targets/"+enc(target.id)+"/secret?field="+field)} after={reload}>지우기</ActionButton>}
   </div>{error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
  </form>;
 }

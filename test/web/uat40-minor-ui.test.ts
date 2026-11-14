@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import test, { after } from "node:test";
+import * as confirmLib from "../../ui/src/lib/confirm.ts";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as brainsLib from "../../ui/src/lib/brains.ts";
@@ -46,6 +47,7 @@ function screen(file: string, name: string, props: Record<string, unknown>, data
       if (key === "@/hooks/use-permit") return permitMock({ useStore: () => ({ person: { role: "owner" } }) }, { useDir: () => dir });
       if (key === "@/lib/api") return { enc: encodeURIComponent };
       if (key === "@/lib/brains") return brainsLib;
+      if (key === "@/lib/confirm") return confirmLib; // 확인창 문구는 순수 함수 — 진짜를 쓴다(ORB-251)
       if (key === "@/lib/labels") return { ROLE: {}, MODE: {}, WORK_KIND: {}, BRAIN_KIND: {} };
       if (key === "cn") return { cn: () => "" };
       if (key === "lucide-react") return new Proxy({}, { get: () => () => null });

@@ -8,6 +8,8 @@ import { whyNot } from "@/lib/permissions";
 import { useApi } from "@/hooks/use-api";
 import { del, enc, post } from "@/lib/api";
 import { OWNER_ONLY_REASON, WINDOWS_SANDBOX_HINT, WINDOWS_SANDBOX_OPTIONS, authChip, brainCardKey, brainDeleteErrorText, brainDescription, brainKeyState, brainKindText, isUnsupported, keyChip, loginView, readBrains, readProbe, showWindowsSandbox, storedProfile } from "@/lib/brains";
+import { useDir } from "@/hooks/use-directory";
+import { brainDeleteConfirm } from "@/lib/confirm";
 import { bumpChange, openCreate, sessionStore, useStore } from "@/lib/store";
 import type { Brain, BrainProbe, ReadOnlyStatus } from "@/lib/types";
 
@@ -44,6 +46,7 @@ function ReadOnlyBadge({ s }: { s: ReadOnlyStatus | null }) {
 const READONLY_PROBE_OWNER = "읽기 전용 확인은 전체 owner 만 할 수 있어요 — owner 에게 부탁해 주세요";
 
 function DeleteBrain({ b, owner, onChange }: { b: Brain; owner: boolean; onChange: () => void }) {
+  const ask = brainDeleteConfirm(b, useDir().agents);
   return (
     <ActionButton
       size="sm"
@@ -52,9 +55,10 @@ function DeleteBrain({ b, owner, onChange }: { b: Brain; owner: boolean; onChang
       disabled={!owner}
       title={owner ? undefined : OWNER_ONLY_REASON}
       onAct={() => del(`/api/brains/${enc(b.name)}`).catch((err: unknown) => { throw new Error(brainDeleteErrorText(err)); })}
-      confirmTitle="두뇌를 지울까요?"
-      confirm={`두뇌를 지워요 — ${b.name}`}
-      confirmLabel="지우기"
+      confirmTitle={ask.title}
+      confirm={ask.body}
+      confirmLabel={ask.label}
+      blocked={ask.users.length > 0}
       danger
       after={onChange}
     >

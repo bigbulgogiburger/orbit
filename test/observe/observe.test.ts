@@ -8,7 +8,7 @@ import { requestUnattendedLocal } from "../../src/approvals/kinds.ts";
 import { adapterOf, registerAdapter, saveBrain } from "../../src/brains/registry.ts";
 import { createBudget } from "../../src/budget/budget.ts";
 import { listNotifications } from "../../src/notify/notify.ts";
-import { createAgent } from "../../src/org/agents.ts";
+import { createAgent, getAgent } from "../../src/org/agents.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
 import { getWork, listWork, transitionWork } from "../../src/org/work.ts";
 import { childEnv } from "../../src/runner/secrets.ts";
@@ -16,9 +16,9 @@ import { runArgv } from "../../src/runner/proc.ts";
 import { contextFor, operationsWake, runTickTasks } from "../../src/core/hooks.ts";
 import { OrbitError } from "../../src/core/errors.ts";
 import { endRun, getRun, startRun } from "../../src/org/runs.ts";
-import { all, one } from "../../src/core/db.ts";
+import { all, one, run } from "../../src/core/db.ts";
 import { setEstop } from "../../src/heartbeat/index.ts";
-import { actionsFor, addSource, configureSsh, confirmHost, diagnoses, diagnose, executeAction, getSource, incidentFor, injectTool, proposeAction, readSource, safeLog, scanHost, setAction, setSourceSecret, type Connection } from "../../src/observe/index.ts";
+import { actionsFor, addSource, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionOf, getSource, incidentFor, injectTool, nextReadAt, observeTick, proposeAction, readSource, safeLog, scanHost, setAction, setSourceSecret, type Connection } from "../../src/observe/index.ts";
 import { createMemoryVault } from "../../src/vault/index.ts";
 import { parseConnection, readWords, remote } from "../../src/observe/commands.ts";
 import { collect, errorsIn, errorsInMessages, hash, normalize } from "../../src/observe/group.ts";
@@ -195,7 +195,7 @@ test("ESTOP blocks reads, diagnosis and applied action, including human diagnosi
   setAction(w.app, s.id, { name: "restart", kind: "systemctl-restart", target: "app-backend" }, w.owner.id);
   const c = proposeAction(w.app, s.id, work.id, "restart", "why", "test"); receiveApproval(w.app, { id: c.id, answer: "approve", personId: w.owner.id, seenViewHash: c.viewHash, channel: "web", identityVerified: true }); applyApproval(w.app, c.id, "test");
   setEstop(w.app, { on: true, by: "test" }); const before = w.calls().length;
-  assert.equal((await readSource(w.app, s.id)).status, "unreadable");
+  assert.equal((await readSource(w.app, s.id)).status, "stopped", "모두 멈춤은 못 읽음이 아니라 멈춤(ORB-259)");
   assert.match((await diagnose(w.app, work.id, s.id, "human")).data.summary, /ESTOP/);
   await assert.rejects(executeAction(w.app, c.id), /ESTOP/); assert.equal(w.calls().length, before);
   setEstop(w.app, { on: false, by: "test" });
@@ -818,7 +818,7 @@ test("R3-5 unreadable Vault presence is unknown with a fixed reason and all cred
   assert.equal((await readSource(w.app, s.id, true)).status, "unreadable");
   w.local(); w.brain({ reads: [], summary: "done" });
   assert.equal((await diagnose(w.app, work.id, s.id, "human")).status, "skipped");
-  assert.equal((await executeAction(w.app, card.id)).status, "failed");
+  assert.equal((await executeAction(w.app, card.id)).status, "not-run", "금고를 못 읽어 명령을 띄우지 않았으면 '실행 안 함'(ORB-250)");
   assert.equal(w.calls().length, before);
 });
 test("R3-5 partial Vault failure keeps known fields separate from unknown and blocks AWS", async () => {
@@ -1351,4 +1351,155 @@ test("ORB-184 reject: 관측(observe) 행위자는 incident 를 끝내지 못한
   const id = listWork(w.app)[0]!.id;
   assert.throws(() => transitionWork(w.app, id, "done", "observe"), (e) => e instanceof OrbitError && e.code === "CONFLICT");
   assert.equal(getWork(w.app, id).status, "todo");
+});
+
+// ── ORB-250 행동 결과 셋 ──
+test("ORB-250 0 아닌 종료는 '실패(종료 코드)' + 가린 서버 말·권한 안내, 다시 누르면 '이미 한 번 실행했어요'(명령 안 띄움)", async () => {
+  const w = world(); const { card } = await orbApplied(w);
+  w.fixture("", { stderr: "Failed to restart app-backend.service: Access denied for operator@example.internal\nsecond line", exitCode: 1 });
+  const r = await executeAction(w.app, card.id);
+  assert.equal(r.status, "failed");
+  assert.match(r.result, /^실행했지만 실패했어요\(종료 코드 1\) — 서버: Failed to restart app-backend\.service: Access denied/);
+  assert.match(r.result, /관측 사용자 권한이 모자라 보여요/);
+  assert.doesNotMatch(r.result, /example\.internal|operator|second line/, "호스트·사용자·둘째 줄이 결과에 나왔다");
+  assert.deepEqual(executionOf(w.app, card.id), { approvalId: card.id, runId: executionOf(w.app, card.id)!.runId, status: "failed", result: r.result });
+  const before = w.calls().length;
+  const again = await executeAction(w.app, card.id);
+  assert.equal(again.status, "failed");
+  assert.match(again.result, /^이미 한 번 실행했어요 — 실행했지만 실패했어요/);
+  assert.equal(w.calls().length, before, "다시 눌러 명령을 또 띄웠다");
+});
+test("ORB-250 끊김(ssh 255)은 '결과 모름', sudo 비밀번호 거절은 '실행 안 함'", async () => {
+  for (const [extra, stdout, want, text] of [
+    [{ stderr: "Connection reset by peer", exitCode: 255 }, "", "unknown", /^결과 모름 — /],
+    [{ stderr: "sudo: a password is required", exitCode: 1 }, "", "not-run", /^실행하지 않았어요 — 서버의 sudo 가 비밀번호를 요구했어요/],
+  ] as const) {
+    const w = world(); const { card } = await orbApplied(w);
+    w.fixture(stdout, extra);
+    const r = await executeAction(w.app, card.id);
+    assert.equal(r.status, want, JSON.stringify(extra));
+    assert.match(r.result, text);
+    assert.equal(executionOf(w.app, card.id)?.status, want);
+  }
+});
+test("ORB-250 결과 문구에 비밀 값이 없다(비밀번호 연결의 서버 말)", async () => {
+  const w = world();
+  const connection = { ...w.connection, target: { host: "example.internal", port: 22, user: "operator", auth: { kind: "password" } } };
+  const secret = "fake-action-failure-secret";
+  const s = await w.source({ connection, secrets: { password: secret } });
+  await readSource(w.app, s.id); const work = listWork(w.app)[0]!;
+  setAction(w.app, s.id, { name: "restart", kind: "docker-restart", target: "app-backend" }, w.owner.id);
+  const c = proposeAction(w.app, s.id, work.id, "restart", "고정 행동", "test");
+  receiveApproval(w.app, { id: c.id, answer: "approve", personId: w.owner.id, seenViewHash: c.viewHash, channel: "web", identityVerified: true });
+  applyApproval(w.app, c.id, "test");
+  w.fixture("", { stderr: `error: bad token ${secret} on example.internal`, exitCode: 2, askpass: true });
+  const r = await executeAction(w.app, c.id);
+  assert.equal(r.status, "failed");
+  assert.match(r.result, /종료 코드 2/);
+  assert.equal(r.result.includes(secret), false);
+  assert.equal(JSON.stringify(all(w.app.db, "SELECT * FROM observe_executions")).includes(secret), false);
+  assert.equal(JSON.stringify(all(w.app.db, "SELECT * FROM audit")).includes(secret), false);
+});
+test("ORB-250 사람이 누른 실행이 ESTOP 에 걸리면 해요체 '실행하지 않았어요' — 줄을 남기지 않아 풀고 다시 누를 수 있다 · 옛 'failed+결과 모름' 줄은 모름으로", async () => {
+  const w = world(); const { card } = await orbApplied(w);
+  setEstop(w.app, { on: true, by: "test" });
+  await assert.rejects(executeAction(w.app, card.id), /^Error: 모두 멈춤\(ESTOP\) 중이라 실행하지 않았어요 — 풀고 다시 눌러 주세요$/);
+  assert.equal(executionOf(w.app, card.id), null);
+  setEstop(w.app, { on: false, by: "test" });
+  assert.equal((await executeAction(w.app, card.id)).status, "succeeded");
+  run(w.app.db, "UPDATE observe_executions SET status = 'failed', result = '실행 결과 모름 — 자동으로 다시 실행하지 않아요' WHERE approval_id = ?", card.id);
+  assert.equal(executionOf(w.app, card.id)?.status, "unknown");
+});
+test("ORB-250 카드 실행 기록 API — 누르기 전 null, 누른 뒤 상태·실행 기록 id", async () => {
+  const w = world(); const { card } = await orbApplied(w);
+  const ws = await serve(w.app); const session = await login(w.app, ws, w.owner.id);
+  const headers = { cookie: session.cookie, origin: ws.url, "x-orbit-csrf": session.csrf, "content-type": "application/json" };
+  const read = async () => (await call(ws.port, `/api/observe/actions/${card.id}/execution`, { headers })).json as { execution: { status: string; runId: string | null } | null };
+  assert.equal((await read()).execution, null);
+  assert.equal((await call(ws.port, `/api/observe/actions/${card.id}/execute`, { method: "POST", headers, body: {} })).status, 200);
+  const after = (await read()).execution;
+  assert.equal(after?.status, "succeeded");
+  assert.match(after?.runId ?? "", /^run-/);
+});
+test("ORB-250 서버 말을 가리다 막혀도(여러 줄 개인 키 블록·끝 표지 없는 블록) 이미 띄운 명령을 '실행 안 함'으로 적지 않는다(Codex 리뷰)", async () => {
+  const body = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC";
+  for (const stderr of [`-----BEGIN PRIVATE KEY-----\n${body}\n-----END PRIVATE KEY-----\nrestart failed`, `-----BEGIN PRIVATE KEY-----\n${body}\nrestart failed`]) {
+    const w = world(); const { card } = await orbApplied(w);
+    w.fixture("", { stderr, exitCode: 1 });
+    const r = await executeAction(w.app, card.id);
+    assert.equal(r.status, "failed", stderr.slice(-20));
+    assert.match(r.result, /종료 코드 1/);
+    assert.equal(r.result.includes(body), false, "키 본문이 결과에 나왔다");
+  }
+});
+// ORB-259 — 확인(probe)은 연결만 본다 · 모두 멈춤은 '멈춤' · 다음 정기 읽기 시각
+test("ORB-259 probe checks the connection only: no lastReadAt/lastAttemptAt/cursor change, no work, lastProbeAt set", async () => {
+  const c = clock(new Date("2026-11-15T01:00:00.000Z"));
+  const w = world(c.now); const s = await w.source();
+  const before = getSource(w.app, s.id); const calls = w.calls().length;
+  c.advance(5_000);
+  const probed = await readSource(w.app, s.id, true);
+  assert.equal(probed.status, "ok");
+  assert.equal(probed.lastReadAt, null, "확인만 했으니 '읽었어요' 시각이 없다");
+  assert.equal(probed.lastAttemptAt, before.lastAttemptAt, "확인은 정기 읽기 일정을 밀지 않는다");
+  assert.deepEqual(probed.cursor, before.cursor);
+  assert.equal(probed.lastProbeAt, c.now().toISOString());
+  assert.equal(listWork(w.app).length, 0, "확인은 에러를 모으지 않는다");
+  assert.equal(w.calls().length - calls, 1, "연결은 실제로 한 번 확인했다");
+  // 정기 읽기는 그대로 에러를 모으고 lastReadAt 을 남긴다.
+  const read = await readSource(w.app, s.id);
+  assert.equal(read.lastReadAt, c.now().toISOString()); assert.equal(listWork(w.app).length, 1);
+});
+test("ORB-259 failed probe does not push the regular read schedule", async () => {
+  const c = clock(new Date("2026-11-15T01:00:00.000Z"));
+  const w = world(c.now); const s = await w.source(); await readSource(w.app, s.id);
+  const at = getSource(w.app, s.id).lastAttemptAt;
+  c.advance(5_000); w.fixture("", { stderr: "boom", exitCode: 2 });
+  const failed = await readSource(w.app, s.id, true);
+  assert.equal(failed.status, "unreadable"); assert.equal(failed.lastAttemptAt, at);
+});
+test("ORB-259 ESTOP makes the source 'stopped' (not unreadable), sends no unreadable notice, and reads again after release", async () => {
+  const w = world(); const s = await w.source(); const calls = w.calls().length;
+  setEstop(w.app, { on: true, by: "test" });
+  for (const probe of [false, true]) {
+    const r = await readSource(w.app, s.id, probe);
+    assert.equal(r.status, "stopped"); assert.match(r.problem!, /모두 멈춤\(ESTOP\) 중이에요 — 하트비트에서 풀 수 있어요/);
+  }
+  assert.equal(w.calls().length, calls, "멈춤이면 서버에 명령을 보내지 않는다");
+  assert.equal(listNotifications(w.app).filter((n) => n.kind === "observe.unreadable").length, 0, "멈춤은 못 읽음 알림이 아니다");
+  setEstop(w.app, { on: false, by: "test" });
+  assert.equal((await readSource(w.app, s.id)).status, "ok");
+});
+test("ORB-259 nextReadAt = last attempt + max(10s, heartbeat), now when never tried", async () => {
+  const c = clock(new Date("2026-11-15T01:00:00.000Z"));
+  const w = world(c.now); const s = await w.source();
+  assert.equal(nextReadAt(w.app, getSource(w.app, s.id)), c.now().toISOString());
+  await readSource(w.app, s.id);
+  const after = getSource(w.app, s.id);
+  const interval = Math.max(10, getAgent(w.app, s.agentId).heartbeatSec) * 1000;
+  assert.equal(nextReadAt(w.app, after), new Date(Date.parse(after.lastAttemptAt!) + interval).toISOString());
+  c.advance(interval + 60_000);
+  assert.equal(nextReadAt(w.app, after), c.now().toISOString(), "이미 지났으면 지금");
+});
+test("ORB-259 web: probe reply and source list carry nextReadAt; probe leaves lastReadAt empty", async () => {
+  const w = world(); const s = await w.source(); const ws = await serve(w.app); const session = await login(w.app, ws, w.owner.id);
+  const headers = { cookie: session.cookie, origin: ws.url, "x-orbit-csrf": session.csrf, "content-type": "application/json" };
+  const r = await call(ws.port, `/api/observe/sources/${s.id}/probe`, { method: "POST", headers, body: {} });
+  assert.equal(r.status, 200);
+  const body = r.json as { status: string; lastReadAt: string | null; nextReadAt: string | null };
+  assert.equal(body.status, "ok"); assert.equal(body.lastReadAt, null); assert.equal(typeof body.nextReadAt, "string");
+  const list = await call(ws.port, "/api/observe/sources", { headers: { cookie: session.cookie } });
+  const row = (list.json as { sources: { id: string; nextReadAt: string | null }[] }).sources.find((x) => x.id === s.id)!;
+  assert.equal(typeof row.nextReadAt, "string");
+});
+test("ORB-259 감사(I-17) 모두 멈춤 동안 정기 읽기가 여러 번 돌아도 원천마다 '못 읽음' 알림을 쌓지 않는다", async () => {
+  const c = clock(new Date("2026-11-15T01:00:00.000Z"));
+  const w = world(c.now); const a = await w.source(); const b = await w.source({ agentId: w.ops.id });
+  setEstop(w.app, { on: true, by: "test" });
+  for (let i = 0; i < 3; i++) { await observeTick(w.app); c.advance(3_600_000); }
+  for (const s of [a, b]) assert.equal(getSource(w.app, s.id).status, "stopped");
+  assert.equal(listNotifications(w.app).filter((n) => n.kind === "observe.unreadable").length, 0);
+  // 모두 멈춤을 켰다는 알림(heartbeat.estop) 하나만 — 관측이 원천마다 더 쌓지 않는다.
+  assert.deepEqual(listNotifications(w.app).filter((n) => n.kind.startsWith("observe.")).map((n) => n.kind), []);
+  assert.equal(listNotifications(w.app).filter((n) => /ESTOP/.test(`${n.title} ${n.body}`)).length, 1);
 });

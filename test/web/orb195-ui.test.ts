@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import * as confirmLib from "../../ui/src/lib/confirm.ts";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
@@ -428,6 +429,8 @@ function loadUi(file: string, extra: string, mocks: Record<string, unknown>) {
       if (name === "@/lib/permissions") return permissions;
       if (name === "@/hooks/use-permit" && !(name in mocks)) return permitMock(mocks["@/lib/store"], mocks["@/hooks/use-directory"]);
       if (name in mocks) return mocks[name];
+      if (name === "@/lib/confirm") return confirmLib; // 확인창 문구는 순수 함수 — 진짜를 쓴다(ORB-251)
+      if (name === "@/hooks/use-directory") return { useDir: () => ({ agents: [] }) }; // 두뇌 지우기 확인창이 쓰는 에이전트를 찾는다
       return loose;
     },
   });

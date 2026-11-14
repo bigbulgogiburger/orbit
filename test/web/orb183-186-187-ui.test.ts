@@ -11,6 +11,7 @@ import { ago } from "../../ui/src/lib/format.ts";
 import * as labels from "../../ui/src/lib/labels.ts";
 import { permissions, permitMock } from "../helpers/permit-mock.ts";
 import { keepDefaultProject } from "../../ui/src/lib/project-pick.ts";
+import { RUN_ID_RE } from "../../ui/src/lib/route.ts";
 
 const read = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const ui = (p: string) => read(`ui/src/${p}`);
@@ -19,7 +20,7 @@ type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
 const names = new Proxy({}, { get: (_t, k) => (k === "__esModule" ? false : String(k)) });
 
 /** 승인 카드 상세를 진짜 소스로 그린다. 훅·공용 부품만 가짜다. */
-function renderApproval(a: Record<string, unknown>, role = "approver"): Node {
+function renderApproval(a: Record<string, unknown>, role = "approver", exec?: { data: unknown; error: unknown }): Node {
   const module = { exports: {} as Record<string, any> };
   runInNewContext(transformSync(ui("pages/approvals.tsx"), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
     module, exports: module.exports, Fragment: "Fragment",
@@ -29,7 +30,8 @@ function renderApproval(a: Record<string, unknown>, role = "approver"): Node {
       if (name === "@/lib/decision") return decision;
       if (name === "@/lib/approvals") return approvals;
       if (name === "@/lib/labels") return labels;
-      if (name === "@/hooks/use-api") return { useApi: () => ({ data: a, error: null, reload() {} }) };
+      if (name === "@/lib/route") return { RUN_ID_RE };
+      if (name === "@/hooks/use-api") return { useApi: (path: string | null) => (path?.endsWith("/execution") ? { ...(exec ?? { data: undefined, error: null }), reload() {} } : path === null ? { data: undefined, error: null, reload() {} } : { data: a, error: null, reload() {} }) };
       if (name === "@/hooks/use-directory") return { useDir: () => ({ projectOf: () => undefined, leadOf: () => undefined, moodOf: () => "idle" }) };
       if (name === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}) };
       if (name === "@/lib/permissions") return permissions;
@@ -258,11 +260,11 @@ function hashCloseHarness(open: boolean | undefined) {
   module.exports.useHashClose(open, (v: boolean) => calls.push(v));
   return { fire: () => [...listeners].forEach((f) => f()), calls, epoch: () => state };
 }
-test("ORB-186-dialog: 제어형이 열려 있으면 해시 이동으로 닫고 key 도 올린다", () => {
+test("ORB-186-dialog: 제어형이 열려 있으면 해시 이동으로 닫기를 주인에게 맡기고 key 는 올리지 않는다(닫기를 보류하는 창의 내용을 지킨다, ORB-251)", () => {
   const h = hashCloseHarness(true);
   h.fire();
   assert.deepEqual(h.calls, [false]);
-  assert.equal(h.epoch(), 1);
+  assert.equal(h.epoch(), 0, "key 를 올리면 닫기를 보류한 창(대화 중 묻기)의 입력이 사라진다");
 });
 test("ORB-186-dialog: 비제어형은 key 로 닫고, 닫힌 제어형은 부르지 않는다", () => {
   const free = hashCloseHarness(undefined);
@@ -496,4 +498,51 @@ test("ORB-187-behavior: 요청·공수 화면의 프로젝트 기본값도 새 �
 
 test("ORB-187-text: 스킬 화면의 실행 코드 안내는 -요 체다", () => {
   for (const p of ["pages/skills.tsx", "pages/skill-draft.tsx"]) assert.doesNotMatch(ui(p), /습니다/, p);
+});
+
+// ── ORB-250 서버 행동 카드의 실행 상태 ──
+const observeCard = () => card({ kind: "observe-action", status: "applied", answer: "approve", identityVerified: true, applyResult: "사람 승인이 적용됐어요. 아직 실행하지 않았어요 — 카드의 '한 번 실행' 을 누르면 ESTOP·예산을 다시 보고 한 번만 실행해요." });
+/** 카드 상세 안의 ObserveRun(함수 부품)을 펼쳐 그린다. */
+const observeRun = (tree: Node): Node | null => {
+  const n = nodes(tree).find((x) => typeof x.type === "function" && (x.type as { name?: string }).name === "ObserveRun");
+  return n === undefined ? null : ((n.type as (p: unknown) => Node | null)(n.props));
+};
+test("ORB-250 실행 기록이 없으면 한 번 실행 단추 · 적용 문구 그대로", () => {
+  const tree = renderApproval(observeCard(), "approver", { data: { execution: null }, error: null });
+  const run = observeRun(tree);
+  assert.ok(run !== null && run.type === "ActionButton");
+  assert.match(textOf(run), /승인한 행동 한 번 실행·결과 확인/);
+  assert.equal(run.props.ok, labels.actionRunToast, "누른 직후 결과 알림이 없다");
+  assert.match(textOf(tree), /아직 실행하지 않았어요/);
+});
+test("ORB-250 실행한 카드는 단추 대신 상태 표지·결과·실행 기록 링크, '아직 실행하지 않았어요' 를 숨긴다", () => {
+  const execution = { approvalId: "a1", runId: "run-abc123", status: "failed", result: "실행했지만 실패했어요(종료 코드 1) — 서버: Access denied" };
+  const tree = renderApproval(observeCard(), "approver", { data: { execution }, error: null });
+  const run = observeRun(tree)!;
+  const all = nodes(run);
+  assert.equal(all.some((x) => x.type === "ActionButton"), false, "실행한 카드에 실행 단추가 켜져 있다");
+  const badge = all.find((x) => x.type === "StateBadge")!;
+  assert.equal(badge.props.k, "failed");
+  assert.equal(badge.props.table, labels.ACTION_RUN);
+  assert.match(textOf(run), /이미 한 번 실행했어요/);
+  assert.match(textOf(run), /종료 코드 1/);
+  assert.ok(all.some((x) => x.type === "a" && x.props.href === "#/runs?run=run-abc123"));
+  assert.doesNotMatch(textOf(tree), /아직 실행하지 않았어요/, "실행 뒤에도 '아직 실행하지 않았어요'");
+});
+test("ORB-250 reject: 실행 기록을 아직 못 읽었거나 못 읽으면 단추를 켜지 않는다", () => {
+  assert.equal(observeRun(renderApproval(observeCard(), "approver", { data: undefined, error: null })), null);
+  const failed = observeRun(renderApproval(observeCard(), "approver", { data: undefined, error: new Error("x") }))!;
+  assert.equal(nodes(failed).some((x) => x.type === "ActionButton"), false);
+  assert.match(textOf(failed), /실행 기록을 읽지 못했어요/);
+});
+test("ORB-250 실행 결과 표지는 원값 대신 기호+글자 — 일감 관측 칸도 같은 표", () => {
+  for (const k of ["running", "succeeded", "failed", "not-run", "unknown"]) {
+    const m = labels.ACTION_RUN[k]!;
+    assert.ok(m.sym !== "" && m.text !== k && /[가-힣]/.test(m.text), k);
+  }
+  assert.deepEqual(labels.actionRunToast({ status: "unknown", result: "결과 모름 — …" }), { text: "결과 모름 — 결과 모름 — …", tone: "warn" });
+  assert.equal(labels.actionRunToast({ status: "failed", result: "x" }).tone, "bad");
+  const observe = ui("pages/observe.tsx");
+  assert.doesNotMatch(observe, /행동 결과: \{e\.status\}/);
+  assert.match(observe, /<StateBadge k=\{e\.status\} table=\{ACTION_RUN\} \/>/);
 });
