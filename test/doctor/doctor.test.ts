@@ -268,7 +268,10 @@ test("관측 CLI: 마지막 읽기가 로그인 실패면 ! + 로그인 명령, 
   const w = await observeWorld();
   const dir = tmp("orbit-doctor-aws-");
   const aws = join(dir, process.platform === "win32" ? "aws.exe" : "aws");
-  try { linkSync(process.execPath, aws); } catch { copyFileSync(process.execPath, aws); }
+  // POSIX: a tiny script, not a hard link to node — linking/unlinking node changes its ctime, which is part of the
+  // brain version key, so a concurrent read-only proof test would see a different fingerprint (ORB-225).
+  if (process.platform === "win32") { try { linkSync(process.execPath, aws); } catch { copyFileSync(process.execPath, aws); } }
+  else writeFileSync(aws, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   const failedAt = new Date().toISOString();
   const s = getSource(w.app, w.cw.id); s.status = "unreadable"; s.problem = "aws CLI 로그인이 없거나 만료됐어요"; s.problemCode = "login";
   s.lastAuth = { at: failedAt, templateId: null, outcome: "login" }; saveSource(w.app, s);

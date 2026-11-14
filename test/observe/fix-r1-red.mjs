@@ -13,6 +13,7 @@ const before = join(root, ".orb52-r1-before");
 const container = resolve(root, ".orb52-r1-red");
 const exists = p => access(p).then(() => true, () => false);
 const summary = [];
+const MEMORY_WAIT_MAX_MS = 60_000;
 async function runTest(copy, number) {
   const file = number === 6 ? "ui-structure.test.ts" : "observe.test.ts";
   return new Promise((done, reject) => {
@@ -32,9 +33,19 @@ async function runTest(copy, number) {
 await mkdir(out, { recursive: true });
 try {
   for (const number of process.argv[3] === "6" ? [6] : [4, 5, 6]) {
-    while (freemem() < 700 * 1024 * 1024 ||
-      (await exists(join(results, "PAUSE.txt")) &&
-        !await exists(join(results, "GO.txt")))) {
+    // macOS freemem counts only completely free pages, so it can stay far below 700MB
+    // while plenty of memory is reclaimable. Cap the memory wait so the run never hangs (ORB-224).
+    const waitStart = Date.now();
+    for (;;) {
+      const paused = await exists(join(results, "PAUSE.txt")) &&
+        !await exists(join(results, "GO.txt"));
+      const lowMemory = freemem() < 700 * 1024 * 1024;
+      if (!paused && lowMemory && Date.now() - waitStart >= MEMORY_WAIT_MAX_MS) {
+        process.stdout.write(`Memory wait capped after ${MEMORY_WAIT_MAX_MS}ms ` +
+          `(freemem ${Math.round(freemem() / 1048576)}MB < 700MB) - continuing\n`);
+        break;
+      }
+      if (!paused && !lowMemory) break;
       process.stdout.write("Waiting: memory/PAUSE gate\n");
       await new Promise(r => setTimeout(r, 10000));
     }
