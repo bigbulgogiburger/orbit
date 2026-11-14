@@ -18,6 +18,7 @@ import { createGitLabIssue } from "./gitlab.ts";
 import { createJiraIssue } from "./jira.ts";
 import { displayOfSource, ensureTracker, getTracker, maskOf, readTrackerAuth, safeUrl } from "./tracker.ts";
 import type { WriteOutcome } from "./types.ts";
+import { GITHUB_WEB_ORIGIN } from "./web-links.ts";
 
 const CHANGED = "보내기 전에 트래커 설정이 바뀌었다";
 export const OFF_REASON = "보내기 전에 '새 일감을 트래커에도 만들기'를 껐다";
@@ -171,7 +172,7 @@ function issueUrl(app: App, r: Row, url: string | null, values: string[]): strin
   if (u === null || maskOf(app, values)(u) !== u) return null; // GUARD:orb236-url-secret
   let t: ReturnType<typeof getTracker>;
   try { t = getTracker(app, r.tracker_id); } catch { return null; }
-  const origin = t.kind === "github" ? "https://github.com" : new URL(t.config.baseUrl as string).origin;
+  const origin = t.kind === "github" ? GITHUB_WEB_ORIGIN : new URL(t.config.baseUrl as string).origin;
   try { return new URL(u).origin === origin ? u : null; } catch { return null; }
 }
 

@@ -9,6 +9,7 @@ import { assertSafeArgs, killTree } from "../brains/stream.ts";
 import { workSignal } from "../core/drain.ts";
 import { childEnv } from "../runner/secrets.ts";
 import type { ExtIssue, FetchOutcome } from "./types.ts";
+import { githubIssueUrl, githubIssueUrlPattern } from "./web-links.ts";
 
 /** owner/name — GitHub 이름 규칙 안(사용자·조직 39자, 저장소 100자). 셸·경로 메타문자가 끼어들 수 없다. */
 export const GITHUB_REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
@@ -218,7 +219,7 @@ export async function createIssueGh(parent: NodeJS.ProcessEnv, repo: string, tit
   if (gh === null) return { ok: false, sent: false, message: "gh(GitHub CLI)가 이 PC 에 없다" };
   const r = await runGh(gh, ["issue", "create", "--repo", repo, "--title", title, "--body-file", "-"], ghEnv(parent), { stdin: body });
   if (r.code !== 0) return { ok: false, sent: r.started, message: whyFailed(r) };
-  const m = new RegExp(`^https://github\\.com/${repo.replace(/[.]/g, "\\.")}/issues/([1-9][0-9]{0,9})\\s*$`).exec(r.stdout.trim().split(/\r?\n/).pop() ?? "");
+  const m = githubIssueUrlPattern(repo).exec(r.stdout.trim().split(/\r?\n/).pop() ?? "");
   if (m === null) return { ok: false, sent: true, message: "gh 가 만든 이슈 주소를 읽지 못했다 — GitHub 에서 확인하세요" };
-  return { ok: true, number: Number(m[1]), key: `#${m[1]}`, url: `https://github.com/${repo}/issues/${m[1]}` };
+  return { ok: true, number: Number(m[1]), key: `#${m[1]}`, url: githubIssueUrl(repo, m[1]!) };
 }

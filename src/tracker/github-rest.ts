@@ -2,6 +2,7 @@
 import { workSignal } from "../core/drain.ts";
 import { ghIssueOf, isRepo, LIST_LIMIT } from "./github.ts";
 import type { ExtIssue, FetchOutcome, WriteOutcome } from "./types.ts";
+import { githubIssueUrl } from "./web-links.ts";
 
 type Reply = { ok: true; v: unknown } | { ok: false; message: string; status?: number };
 export async function githubRequest(path: string, token: string, body?: unknown): Promise<Reply> {
@@ -77,5 +78,5 @@ export async function githubCreate(repo: string, token: string, title: string, b
   const v = r.v as Record<string, unknown> | null;
   const n = v?.number;
   if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 1) return { ok: false, sent: true, message: "GitHub 가 만든 이슈 번호를 읽지 못했다 — GitHub 에서 확인하세요" };
-  return { ok: true, number: n, key: `#${n}`, url: typeof v?.html_url === "string" ? v.html_url : `https://github.com/${repo}/issues/${n}` };
+  return { ok: true, number: n, key: `#${n}`, url: typeof v?.html_url === "string" ? v.html_url : githubIssueUrl(repo, n) };
 }
