@@ -29,3 +29,6 @@
 
 ## 화면 확인
 - 2026-11-15 맥 · 이 가지 데몬(임시 홈, 127.0.0.1:4792, 두뇌 review-brain 을 쓰는 에이전트 둘) · Aside repl: 두뇌 지우기 "두뇌 claude-code을(를) 지워요. 되돌릴 수 없어요." / review-brain 은 "…지금은 지울 수 없어요: lead, reviewer-a — 먼저 에이전트의 두뇌를 바꿔 주세요." / 은퇴 확인창 네 줄 / 에이전트 만들기에 글을 쓴 뒤 Esc → "대화를 닫을까요? 지금까지 답은 사라져요. [닫기][계속 쓰기]", 계속 쓰기는 글 유지, 닫기는 창 닫힘 — 스크린샷 scratchpad `orb251-brain.png`·`orb251-brain-used.png`·`orb251-retire.png`·`orb251-close-chat.png`(커밋 안 함). 금고 비밀 지우기는 이 PC 금고에 값을 넣어야 해서 화면으로 밟지 않고 정적 시험으로 확인
+
+## 묶음 A2 합치기
+- main 에 새로 들어온 '주소가 바뀌면 창 닫기'(`ui/src/hooks/use-hash-close.ts`)가 제어형 창에도 key 를 올려, 대화 중 닫기를 보류한 만들기 창의 입력이 사라졌다(묶음 리뷰 MAJOR) → 제어형은 `onOpenChange(false)` 만, key 는 비제어·닫힌 창만(훅 머리 주석의 원래 뜻). `orb183-186-187-ui` 의 제어형 기대를 'key 안 올림'으로 바꿈

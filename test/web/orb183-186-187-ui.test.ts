@@ -260,11 +260,11 @@ function hashCloseHarness(open: boolean | undefined) {
   module.exports.useHashClose(open, (v: boolean) => calls.push(v));
   return { fire: () => [...listeners].forEach((f) => f()), calls, epoch: () => state };
 }
-test("ORB-186-dialog: 제어형이 열려 있으면 해시 이동으로 닫고 key 도 올린다", () => {
+test("ORB-186-dialog: 제어형이 열려 있으면 해시 이동으로 닫기를 주인에게 맡기고 key 는 올리지 않는다(닫기를 보류하는 창의 내용을 지킨다, ORB-251)", () => {
   const h = hashCloseHarness(true);
   h.fire();
   assert.deepEqual(h.calls, [false]);
-  assert.equal(h.epoch(), 1);
+  assert.equal(h.epoch(), 0, "key 를 올리면 닫기를 보류한 창(대화 중 묻기)의 입력이 사라진다");
 });
 test("ORB-186-dialog: 비제어형은 key 로 닫고, 닫힌 제어형은 부르지 않는다", () => {
   const free = hashCloseHarness(undefined);
