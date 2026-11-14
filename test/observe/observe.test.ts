@@ -18,7 +18,7 @@ import { OrbitError } from "../../src/core/errors.ts";
 import { endRun, getRun, startRun } from "../../src/org/runs.ts";
 import { all, one, run } from "../../src/core/db.ts";
 import { setEstop } from "../../src/heartbeat/index.ts";
-import { actionsFor, addSource, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionOf, getSource, incidentFor, injectTool, nextReadAt, proposeAction, readSource, safeLog, scanHost, setAction, setSourceSecret, type Connection } from "../../src/observe/index.ts";
+import { actionsFor, addSource, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionOf, getSource, incidentFor, injectTool, nextReadAt, observeTick, proposeAction, readSource, safeLog, scanHost, setAction, setSourceSecret, type Connection } from "../../src/observe/index.ts";
 import { createMemoryVault } from "../../src/vault/index.ts";
 import { parseConnection, readWords, remote } from "../../src/observe/commands.ts";
 import { collect, errorsIn, errorsInMessages, hash, normalize } from "../../src/observe/group.ts";
@@ -1491,4 +1491,15 @@ test("ORB-259 web: probe reply and source list carry nextReadAt; probe leaves la
   const list = await call(ws.port, "/api/observe/sources", { headers: { cookie: session.cookie } });
   const row = (list.json as { sources: { id: string; nextReadAt: string | null }[] }).sources.find((x) => x.id === s.id)!;
   assert.equal(typeof row.nextReadAt, "string");
+});
+test("ORB-259 감사(I-17) 모두 멈춤 동안 정기 읽기가 여러 번 돌아도 원천마다 '못 읽음' 알림을 쌓지 않는다", async () => {
+  const c = clock(new Date("2026-11-15T01:00:00.000Z"));
+  const w = world(c.now); const a = await w.source(); const b = await w.source({ agentId: w.ops.id });
+  setEstop(w.app, { on: true, by: "test" });
+  for (let i = 0; i < 3; i++) { await observeTick(w.app); c.advance(3_600_000); }
+  for (const s of [a, b]) assert.equal(getSource(w.app, s.id).status, "stopped");
+  assert.equal(listNotifications(w.app).filter((n) => n.kind === "observe.unreadable").length, 0);
+  // 모두 멈춤을 켰다는 알림(heartbeat.estop) 하나만 — 관측이 원천마다 더 쌓지 않는다.
+  assert.deepEqual(listNotifications(w.app).filter((n) => n.kind.startsWith("observe.")).map((n) => n.kind), []);
+  assert.equal(listNotifications(w.app).filter((n) => /ESTOP/.test(`${n.title} ${n.body}`)).length, 1);
 });
