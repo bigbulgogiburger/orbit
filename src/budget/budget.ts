@@ -26,6 +26,7 @@ import {
   type UsageSum,
   conversationContinues,
   ensureBudget,
+  onLedgerChecked,
   onLedgerRepaired,
   metricValue,
   missingCostRuns,
@@ -515,9 +516,30 @@ export function resolveAfterRepair(app: App, now: Date): number {
     });
     app.bus.emit("budget", { id: inc.budgetId });
   }
+  return n + resolveSoftAfterRepair(app, now);
+}
+/**
+ * soft(경고) 사건도 보정으로 풀린다(ORB-230) — 바로잡은 사용량이 경고 기준 아래이고 모르는 값이 없을 때만. 입장에는 영향 없음(표시만), 알림 없음.
+ * 보정 직후와, 이미 보정이 끝난 DB 를 처음 열 때(원장 확인) 부른다.
+ */
+export function resolveSoftAfterRepair(app: App, now: Date): number {
+  let n = 0;
+  for (const inc of all<Record<string, unknown>>(app.db, "SELECT * FROM budget_incidents WHERE level = 'soft' AND resolved_at IS NULL").map(toIncident)) {
+    const br = one<Record<string, unknown>>(app.db, "SELECT * FROM budgets WHERE id = ?", inc.budgetId);
+    if (br === undefined) continue;
+    const b = toBudget(br);
+    if (inc.windowKey !== windowKey(b.window, now)) continue;
+    const u = usageOfBudget(app, b, now);
+    if (!b.unlimited && (u.used >= (b.limit * b.softPct) / 100 || unknownInWindow(b, u) !== null)) continue; // GUARD:orb230-soft-below
+    if (run(app.db, "UPDATE budget_incidents SET resolved_at = ?, resolved_by = 'system', resolution = 'ledger-fix' WHERE id = ? AND resolved_at IS NULL", now.toISOString(), inc.id) !== 1) continue;
+    n++;
+    audit(app, "system", "budget.resolve", inc.budgetId, { incidentId: inc.id, why: "ledger-fix", level: "soft" });
+    app.bus.emit("budget", { id: inc.budgetId });
+  }
   return n;
 }
 onLedgerRepaired((app) => { resolveAfterRepair(app, app.now()); });
+onLedgerChecked((app) => { resolveSoftAfterRepair(app, app.now()); });
 
 /** 창이 지난 열린 사건을 푼다(정책이 지워졌으면 그 사건도). hard 가 풀리면 알린다. */
 export function rollWindows(app: App, now: Date): number {

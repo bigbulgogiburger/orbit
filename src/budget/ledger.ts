@@ -123,6 +123,11 @@ const repairListeners: ((app: App) => void)[] = [];
 export function onLedgerRepaired(fn: (app: App) => void): void {
   repairListeners.push(fn);
 }
+const checkListeners: ((app: App) => void)[] = [];
+/** 프로세스마다 DB 하나에 한 번, 옛 줄 보정을 마친 뒤(고칠 줄이 없어도) 부를 일 — 이미 보정된 DB 의 남은 soft 경고를 다시 보려고 등록한다(ORB-230). */
+export function onLedgerChecked(fn: (app: App) => void): void {
+  checkListeners.push(fn);
+}
 
 /**
  * ORB-223 이전에 잘못 들어간 원장 줄을 보정 표에 덧붙여 바로잡는다(원장 줄은 그대로). 두뇌 없는 관측 run 의 줄이 대상이다:
@@ -171,6 +176,7 @@ function repairOnce(app: App): void {
   if (repaired.has(app.db) || inTx(app.db)) return;
   repaired.add(app.db);
   repairLedger(app);
+  for (const fn of checkListeners) fn(app);
 }
 
 // ── 창(window) — 하루·한 달은 로컬 자정이 아니라 UTC 로 자른다. ──
