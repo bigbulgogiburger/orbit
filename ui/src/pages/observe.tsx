@@ -83,10 +83,12 @@ const HOST_HINT = "서버 관리자에게 받거나, 서버에서 " +
   "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub 로 확인하세요. " +
   "클라우드 서버는 콘솔의 시스템 로그에도 나와요.";
 
-function AddSource({ done, vault, guides }: {
+/** 원천 더하기 단추 + 창. 창 밖 경고(인증 저장 실패·지문 못 받음)는 머리 단추 자리가 아니라 머리 아래에 그리도록 onNotice 로 올린다(ORB-248). */
+function AddSource({ done, vault, guides, onNotice }: {
   done: () => void;
   vault: VaultStatus | undefined;
   guides?: CliGuides;
+  onNotice: (text: string) => void;
 }) {
   const dir = useDir();
   const [open, setOpen] = useState(false);
@@ -243,12 +245,12 @@ function AddSource({ done, vault, guides }: {
         bumpChange();
         setStep(1);
         if (!hostStep) {
-          setError(`원천은 만들었어요. 인증 저장 실패: ${message}. ` +
+          onNotice(`원천은 만들었어요. 인증 저장 실패: ${message}. ` +
             "닫은 뒤 원천의 금고 칸에서 인증을 넣으세요.");
         } else if (expected) {
-          setError(`원천은 만들었어요. 서버 지문은 저장하지 않았어요: ${message}`);
+          onNotice(`원천은 만들었어요. 서버 지문은 저장하지 않았어요: ${message}`);
         } else {
-          setError(`원천은 만들었어요. 서버 지문을 받지 못했어요: ${message}. ` +
+          onNotice(`원천은 만들었어요. 서버 지문을 받지 못했어요: ${message}. ` +
             "원천의 \"서버 지문 보기\"로 다시 받으세요.");
         }
       } else setError(message);
@@ -257,8 +259,7 @@ function AddSource({ done, vault, guides }: {
   };
   return (
     <>
-      <Button onClick={() => close(true)}>원천 더하기</Button>
-      {!open && error && <Notice tone="warn">{error}</Notice>}
+      <Button onClick={() => { onNotice(""); close(true); }}>원천 더하기</Button>
       <Dialog open={open} onOpenChange={close}>
         <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto">
           <DialogHeader>
@@ -563,6 +564,7 @@ export function ObservePage() {
   const vault = useApi<VaultStatus>("/api/vault/status");
   const session = useStore(sessionStore);
   const isOwner = session?.person.role === "owner";
+  const [addNotice, setAddNotice] = useState("");
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
   return (
@@ -571,8 +573,9 @@ export function ObservePage() {
         title="관측"
         description="서버 로그를 읽고 같은 에러를 한 일감으로 묶어요."
         actions={isOwner ? <AddSource done={q.reload}
-          vault={vault.data} guides={q.data.cliGuides} /> : undefined}
+          vault={vault.data} guides={q.data.cliGuides} onNotice={setAddNotice} /> : undefined}
       />
+      {addNotice && <Notice tone="warn">{addNotice}</Notice>}
       <Notice>
         SSH 는 지문을 확인한 서버만 읽어요.
         AWS CloudWatch 는 읽기만 하고 배포 권한은 없어요.

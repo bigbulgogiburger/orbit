@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { Container, Globe, Laptop, Server, ShieldAlert, ShieldCheck, Stethoscope, Trash2 } from "lucide-react";
 import { cn } from "cn";
-import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, WRAP_TABS, When } from "@/components/common";
 import { SpecForm } from "@/components/spec-form";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -219,7 +219,7 @@ function AddLocation({ onDone }: { onDone: () => void }) {
   };
   return (
     <Tabs defaultValue="docker" className="gap-4">
-      <TabsList className="h-auto max-w-full flex-wrap justify-start">
+      <TabsList className={WRAP_TABS}>
         <TabsTrigger value="docker">docker · 격리</TabsTrigger>
         <TabsTrigger value="ssh">ssh · 원격 두뇌</TabsTrigger>
       </TabsList>

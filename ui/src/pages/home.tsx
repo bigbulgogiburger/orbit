@@ -6,7 +6,7 @@ import { ArrowRight, Bell, CheckCheck, CircleAlert, FolderGit2, Gavel, Sparkles,
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ActionButton, EmptyState, IdChip, StateBadge, Tone, When, Why } from "@/components/common";
+import { ActionButton, EmptyState, IdChip, StateBadge, Tone, When, Why, WRAP_TABS } from "@/components/common";
 import { FirstSetup } from "@/components/first-setup";
 import { Mascot } from "@/components/mascot";
 import { OrbitHero } from "@/components/orbit-hero";
@@ -305,7 +305,7 @@ export function HomePage() {
             </div>
           </div>
           <Tabs value={filter} onValueChange={(v) => setFilter(v as Filter)} className="mb-4">
-            <TabsList className="h-auto max-w-full flex-wrap justify-start">
+            <TabsList className={WRAP_TABS}>
               <TabsTrigger value="all">전체 {feed.length}</TabsTrigger>
               <TabsTrigger value="decide">결정 {count("decide")}</TabsTrigger>
               <TabsTrigger value="alert">막힘·경보 {count("alert")}</TabsTrigger>

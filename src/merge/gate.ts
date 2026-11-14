@@ -15,6 +15,7 @@ import { cardIdOf, loadEffectiveDecisionEvents } from "../runner/decisions.ts";
 import { resolveCommitAsync as resolveCommit, sha256, toplevelAsync as toplevel, tryGitAsync as tryGit, tryGit as tryGitSync } from "../runner/git.ts";
 import { currentForDiff } from "../runner/review.ts";
 import { policyUnchanged } from "../runner/policy.ts";
+import { MAX_FINDING_TEXT } from "../runner/review-parse.ts";
 import { chooseReviewProfile, otherProfileOpenFindings } from "../runner/review-profile.ts";
 import { reviewStatusOf } from "../runner/review-status.ts";
 import { statusOf } from "../runner/status.ts";
@@ -360,8 +361,8 @@ export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: Gat
   const liveAi = mine(aiReviews).filter((r) => sameRepo(r.subject.repo, ctx.repo) && freshnessOf(r, current).fresh);
   const seenFindings = new Set<string>();
   const openFindings = [
-    ...liveAi.flatMap((r) => r.findings.filter((f) => f.required && f.resolution === null).map((f) => ({ reviewId: r.id, findingId: f.id, text: clean(f.text) }))),
-    ...otherOpen.map((f) => ({ reviewId: f.reviewId, findingId: f.findingId, text: clean(f.text) })),
+    ...liveAi.flatMap((r) => r.findings.filter((f) => f.required && f.resolution === null).map((f) => ({ reviewId: r.id, findingId: f.id, text: clean(f.text, MAX_FINDING_TEXT) }))),
+    ...otherOpen.map((f) => ({ reviewId: f.reviewId, findingId: f.findingId, text: clean(f.text, MAX_FINDING_TEXT) })),
   ].filter((f) => {
     const key = `${f.reviewId}\u0000${f.findingId}`;
     if (seenFindings.has(key)) return false;

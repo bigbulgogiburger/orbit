@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, WRAP_TABS, When } from "@/components/common";
 import { Mascot } from "@/components/mascot";
 import { SpecForm, type FormValues } from "@/components/spec-form";
 import { useApi } from "@/hooks/use-api";
@@ -181,7 +181,7 @@ export function SismPage({ tab }: { tab: string }) {
         description="고객사 시스템 운영 — 요청을 받으면 SLA 기한을 계산하고, 75% 가 지나면 임박·넘기면 위반을 알려요. 공수는 '공수 확정' 카드를 적용해야 합계에 들어가요."
       />
       <Tabs value={t} onValueChange={(v) => go(`#/sism?tab=${enc(v)}`)}>
-        <TabsList className="h-auto max-w-full flex-nowrap justify-start overflow-x-auto">
+        <TabsList className={WRAP_TABS}>
           {TABS.map((x) => {
             const I = x.icon;
             return (

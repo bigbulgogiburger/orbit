@@ -3,7 +3,7 @@
 import { STATE } from "@/lib/labels";
 import { useState } from "react";
 import { CircleCheck, GitBranch, GitMerge, ShieldAlert, Upload, UserCheck } from "lucide-react";
-import { ActionButton, EmptyState, IdChip, Notice, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { ActionButton, EmptyState, IdChip, Labeled, LongText, Notice, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { Mascot } from "@/components/mascot";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -100,7 +100,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null }: { base: st
                 {ev.openFindings.map((f) => (
                   <li key={`${f.reviewId}-${f.findingId}`} className="flex flex-wrap items-center gap-2 text-sm">
                     <Tone tone="bad">필수</Tone>
-                    <span className="min-w-0 flex-1 break-words">{f.text}</span>
+                    <LongText text={f.text} className="flex-1" />
                     {(["fixed", "accepted"] as const).map((kind) => (
                       <ActionButton
                         key={kind}
@@ -225,14 +225,10 @@ export function MergeGatePanel({ base, gate, setTarget, why = null }: { base: st
         </div>
 
         <div className="flex flex-wrap items-center gap-x-2 gap-y-2 text-xs text-muted-foreground">
-          <span>{branch} 끝</span>
-          <IdChip id={g.targetOid} max="7rem" />
-          <span className="ml-1">← head</span>
-          <IdChip id={g.head} max="7rem" />
-          <span className="ml-1">base</span>
-          <IdChip id={g.base} max="7rem" />
-          <span className="ml-1">합친 tree</span>
-          {g.resultTree ? <IdChip id={g.resultTree} max="7rem" /> : <Tone tone="warn">모름</Tone>}
+          <Labeled label={`${branch} 끝`}><IdChip id={g.targetOid} max="7rem" /></Labeled>
+          <Labeled label="← head" className="ml-1"><IdChip id={g.head} max="7rem" /></Labeled>
+          <Labeled label="base" className="ml-1"><IdChip id={g.base} max="7rem" /></Labeled>
+          <Labeled label="합친 tree" className="ml-1">{g.resultTree ? <IdChip id={g.resultTree} max="7rem" /> : <Tone tone="warn">모름</Tone>}</Labeled>
         </div>
 
         {merged ? (

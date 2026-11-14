@@ -510,6 +510,38 @@ export function Why({ why, className }: { why: string | null | undefined; classN
   return <p className={cn("text-xs text-pretty text-muted-foreground", className)}>{why}</p>;
 }
 
+/** 긴 글을 세 줄까지만 보이고 끝은 말줄임 — 「전체 보기」로 펼친다(ORB-248, AI 지적). 짧으면 그대로. */
+export const LONG_TEXT_AT = 160;
+export function LongText({ text, className }: { text: string; className?: string }) {
+  const [open, setOpen] = useState(false);
+  const long = text.length > LONG_TEXT_AT;
+  return (
+    <span className={cn("min-w-0 [overflow-wrap:anywhere]", className)}>
+      <span className={cn("block whitespace-pre-wrap", long && !open && "line-clamp-3")}>{text}</span>
+      {long && (
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="mt-0.5 text-xs font-medium text-primary underline-offset-2 hover:underline">
+          {open ? "접기" : "전체 보기"}
+        </button>
+      )}
+    </span>
+  );
+}
+
+/** 이름표 + 값(커밋 칩 등)을 한 덩어리로 — 좁은 화면에서 이름표와 값이 다른 줄로 갈라지지 않게(ORB-248). */
+export function Labeled({ label, children, className }: { label: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <span className={cn("inline-flex max-w-full min-w-0 items-center gap-1 whitespace-nowrap", className)}>
+      {/* 이름표도 칸이 모자라면 말줄임(긴 가지 이름 — 'feature/…/validation 끝') — 줄바꿈은 여전히 안 한다 */}
+      <span className="min-w-0 truncate" title={typeof label === "string" ? label : undefined}>{label}</span>
+      {children}
+    </span>
+  );
+}
+
+/** 좁은 화면에서 탭이 둥근 막대 밖으로 떨어지거나 잘리지 않게 — 막대 안에서 줄을 바꾼다(ORB-248). */
+export const WRAP_TABS =
+  "h-auto group-data-horizontal/tabs:h-auto max-w-full flex-wrap justify-start rounded-2xl [&>[data-slot=tabs-trigger]]:h-8 [&>[data-slot=tabs-trigger]]:flex-none";
+
 export function Notice({ tone = "info", children, icon }: { tone?: ToneName; children: ReactNode; icon?: ReactNode }) {
   return (
     <div role="status" className={cn("flex items-start gap-2.5 rounded-xl px-3.5 py-3 text-sm", TONE_CLASS[tone])}>
