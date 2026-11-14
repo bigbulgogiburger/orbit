@@ -15,6 +15,9 @@ import { getPerson } from "../org/projects.ts";
 import { type Session, Sessions, consumeLoginToken, sameSecret } from "./auth.ts";
 import { type Method, match } from "./router.ts";
 
+/** 옛 탭의 바꾸는 요청이 CSRF 로 막혔을 때의 글(ORB-245). 비밀 값·용어 없이 다음 할 일만. */
+export const SESSION_CHANGED_TEXT = "다른 탭에서 로그인이 바뀌었어요 — 새로 고침해 주세요";
+
 export const WEB_DIR = resolve(fileURLToPath(new URL("../../web/", import.meta.url)));
 
 const MIME: Readonly<Record<string, string>> = {
@@ -183,7 +186,8 @@ export function startWeb(app: App, o: { port?: number; host?: string } = {}): Pr
       const site = req.headers["sec-fetch-site"];
       if (site !== undefined && site !== "same-origin" && site !== "none") return sendJson(res, 403, { error: { code: "FORBIDDEN", message: "교차 사이트 요청" } });
       const csrf = req.headers["x-orbit-csrf"];
-      if (typeof csrf !== "string" || !sameSecret(csrf, session.csrf)) return sendJson(res, 403, { error: { code: "FORBIDDEN", message: "CSRF 토큰이 맞지 않는다" } });
+      // CSRF 불일치는 거의 늘 "같은 브라우저의 다른 탭에서 다시 로그인해 쿠키가 바뀐 옛 탭"이다(ORB-245) — 화면이 알아보게 따로 코드를 주고, 값·용어는 싣지 않는다.
+      if (typeof csrf !== "string" || !sameSecret(csrf, session.csrf)) return sendJson(res, 403, { error: { code: "SESSION_CHANGED", message: SESSION_CHANGED_TEXT } });
       if (!(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) return sendJson(res, 415, { error: { code: "BAD_INPUT", message: "본문은 JSON 이어야 한다" } });
     }
 

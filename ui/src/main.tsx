@@ -4,8 +4,9 @@ import { createRoot, type Root } from "react-dom/client";
 import "./index.css";
 import { App } from "./app";
 import { LoginScreen, OfflineScreen } from "./pages/login";
-import { ApiError, get, setCsrf, setOnUnauthed } from "./lib/api";
-import { applyTheme, bumpChange, liveStore, sessionStore } from "./lib/store";
+import { ApiError, get, setCsrf, setOnSessionChanged, setOnUnauthed } from "./lib/api";
+import { checkSessionChange } from "./lib/session-change";
+import { applyTheme, bumpChange, liveStore, sessionChangeStore, sessionStore } from "./lib/store";
 import type { Session } from "./lib/types";
 
 applyTheme();
@@ -43,8 +44,18 @@ function connect() {
   });
 }
 
+/** 다른 탭에서 로그인이 바뀌었는지 본다(ORB-245) — 판정·띠는 lib/session-change.ts, 새 세션은 받아들이지 않는다. */
+const checkSession = (force: boolean) =>
+  checkSessionChange(force, { read: () => get<Session>("/api/session"), current: () => sessionStore.get(), shown: () => sessionChangeStore.get() !== null, set: (c) => sessionChangeStore.set(c) });
+
 async function start() {
   setOnUnauthed(showLogin);
+  setOnSessionChanged(() => void checkSession(true));
+  // 창에 다시 초점이 오면(다른 탭에서 돌아오면) 사람이 바뀌었는지 한 번 본다.
+  window.addEventListener("focus", () => void checkSession(false));
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) void checkSession(false);
+  });
   let s: Session;
   try {
     s = await get<Session>("/api/session");

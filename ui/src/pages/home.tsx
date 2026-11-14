@@ -19,7 +19,8 @@ import { showFirstSetup } from "@/lib/setup";
 import { agentIdOfHref, inAppHref } from "@/lib/route";
 import { ANSWER, ATTENTION, MODE, RUN_KIND, SEVERITY, type ToneName } from "@/lib/labels";
 import { runKindText } from "@/lib/clarify";
-import { bumpChange, openCreate, sessionStore, useStore } from "@/lib/store";
+import { bumpChange, openCreate, sessionChangeStore, sessionStore, useStore } from "@/lib/store";
+import { IDENTITY_CHECK } from "@/lib/session-change";
 import type { Agent, AttentionItem, Notification, Run } from "@/lib/types";
 
 type Author = { kind: "agent"; agent: Agent } | { kind: "system" };
@@ -233,6 +234,8 @@ export function HomePage() {
   const c = att?.counts ?? { decide: 0, apply: 0, gap: 0, blocked: 0, alert: 0 };
   const total = att?.items.length ?? 0;
   const crew = dir.agents.filter((a) => a.status !== "retired");
+  // 다른 탭에서 로그인이 바뀌었으면 옛 이름으로 인사하지 않는다(ORB-245).
+  const changed = useStore(sessionChangeStore) !== null;
   const name = session?.person.name ?? "";
   const loading = !dir.ready || att === undefined;
 
@@ -247,7 +250,7 @@ export function HomePage() {
               <Sparkles className="size-3.5" aria-hidden="true" /> 오늘의 궤도
             </p>
             <h1 id="hello" className="text-[26px] leading-tight font-extrabold tracking-tight text-balance sm:text-[32px]">
-              {greeting()}, <span className="text-brand">{name}</span>님
+              {changed ? <>{greeting()} — 로그인 {IDENTITY_CHECK}</> : <>{greeting()}, <span className="text-brand">{name}</span>님</>}
             </h1>
             <p className="mt-2 text-sm text-pretty text-muted-foreground sm:text-[15px]">
               {loading

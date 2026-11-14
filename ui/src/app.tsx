@@ -7,6 +7,7 @@ import { CommandPalette } from "@/components/command-palette";
 import { CreateDialogs } from "@/components/create-dialogs";
 import { EmptyState } from "@/components/common";
 import { ErrorBoundary } from "@/components/error-boundary";
+import { SessionBanner } from "@/components/session-banner";
 import { Toaster } from "@/components/toaster";
 import { Topbar } from "@/components/topbar";
 import { Button } from "@/components/ui/button";
@@ -176,6 +177,7 @@ export function App() {
           <AppSidebar />
           <SidebarInset className="min-w-0 overflow-x-clip">
             <div className="aurora" aria-hidden="true" />
+            <SessionBanner />
             <Topbar title={title} />
             <main id="view" tabIndex={-1} className="relative z-[1] mx-auto w-full max-w-[1280px] flex-1 px-4 pt-6 pb-16 outline-none sm:px-6 lg:px-8">
               <div key={route.path + "?" + route.query.toString()} className="page-in">

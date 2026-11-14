@@ -1,6 +1,7 @@
 // 화면 전역 상태 — 작은 저장소 몇 개(useSyncExternalStore). 라이브러리 없이.
 import { useSyncExternalStore } from "react";
 import type { Session } from "./types";
+import type { SessionChange } from "./session-change";
 import { agentIdOfHref, inAppHref } from "./route";
 
 function createStore<T>(initial: T) {
@@ -27,6 +28,8 @@ export function useStore<T>(s: Store<T>): T {
 
 // ── 세션(로그인한 사람·버전) ──
 export const sessionStore = createStore<Session | null>(null);
+/** 다른 탭에서 로그인이 바뀌었음(ORB-245) — 값이 있으면 위쪽 띠를 띄우고 신원 자리는 "확인 필요". 새로 고침 전까지 그대로. */
+export const sessionChangeStore = createStore<SessionChange | null>(null);
 
 // ── 실시간 연결과 "무엇이 바뀌었다" 신호 ──
 export type Live = "connecting" | "on" | "off";

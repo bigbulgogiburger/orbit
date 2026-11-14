@@ -26,6 +26,11 @@ export const setCsrf = (t: string) => {
   csrf = t;
 };
 let onUnauthed = () => {};
+let onSessionChanged = () => {};
+/** 서버가 SESSION_CHANGED(다른 탭에서 로그인이 바뀜)로 막았을 때 부를 함수(ORB-245) — main.tsx 가 정한다. */
+export const setOnSessionChanged = (f: () => void) => {
+  onSessionChanged = f;
+};
 export const setOnUnauthed = (f: () => void) => {
   onUnauthed = f;
 };
@@ -53,6 +58,7 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
     onUnauthed();
     throw new ApiError(401, v?.error);
   }
+  if (r.status === 403 && v?.error?.code === "SESSION_CHANGED") onSessionChanged();
   if (!r.ok) throw new ApiError(r.status, v?.error);
   return v as T;
 }

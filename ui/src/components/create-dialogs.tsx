@@ -3,6 +3,7 @@ import { Bot, BrainCircuit, FolderGit2, FolderPlus, ListTodo, Target, UserPlus }
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useState } from "react";
 import { AgentBuilder } from "@/components/agent-builder";
+import { SessionBanner } from "@/components/session-banner";
 import { FolderPicker } from "@/components/folder-picker";
 import { BrainForm } from "@/components/brain-dialog";
 import { SpecForm, type FieldSpec, type FormValues } from "@/components/spec-form";
@@ -303,6 +304,7 @@ export function CreateDialogs() {
                 <DialogDescription className="text-pretty">{head.description}</DialogDescription>
               </div>
             </DialogHeader>
+            <SessionBanner inline />
             {intent.kind === "brain" ? (
               <BrainForm key={JSON.stringify(intent)} editName={editBrain} />
             ) : intent.kind === "agent" ? (

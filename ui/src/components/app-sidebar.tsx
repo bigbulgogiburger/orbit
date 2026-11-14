@@ -23,7 +23,8 @@ import { Mascot, PersonAvatar } from "@/components/mascot";
 import { MOOD_TEXT, useDir } from "@/hooks/use-directory";
 import { useRoute } from "@/hooks/use-route";
 import { PERSON_ROLE } from "@/lib/labels";
-import { sessionStore, useStore } from "@/lib/store";
+import { sessionChangeStore, sessionStore, useStore } from "@/lib/store";
+import { IDENTITY_CHECK } from "@/lib/session-change";
 
 type Item = { key: string; label: string; href: string; icon: ComponentType<{ className?: string }>; routes: string[] };
 type Group = { label: string; items: Item[] };
@@ -97,6 +98,7 @@ export function AppSidebar() {
   const route = useRoute();
   const dir = useDir();
   const session = useStore(sessionStore);
+  const changed = useStore(sessionChangeStore) !== null;
   const { setOpenMobile, isMobile } = useSidebar();
   const att = dir.attention;
   const blockedWork = dir.work.filter((w) => w.status === "blocked").length;
@@ -192,10 +194,11 @@ export function AppSidebar() {
       <SidebarFooter>
         {session && (
           <div className="flex items-center gap-2.5 rounded-2xl bg-card/70 p-2 ring-1 ring-[var(--surface-ring)] group-data-[collapsible=icon]:p-0 group-data-[collapsible=icon]:ring-0">
-            <PersonAvatar name={session.person.name} size={32} />
+            {/* 다른 탭에서 로그인이 바뀌었으면 옛 이름·역할 대신 '확인 필요'(ORB-245) */}
+            <PersonAvatar name={changed ? "?" : session.person.name} size={32} />
             <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
-              <div className="truncate text-sm font-semibold" title={session.person.name}>{session.person.name}</div>
-              <div className="truncate text-[11px] text-muted-foreground" title={PERSON_ROLE[session.person.role] ?? session.person.role}>{PERSON_ROLE[session.person.role] ?? session.person.role}</div>
+              <div className="truncate text-sm font-semibold" title={changed ? IDENTITY_CHECK : session.person.name}>{changed ? IDENTITY_CHECK : session.person.name}</div>
+              <div className="truncate text-[11px] text-muted-foreground" title={changed ? "다른 탭에서 로그인이 바뀌었어요" : (PERSON_ROLE[session.person.role] ?? session.person.role)}>{changed ? "다른 탭에서 로그인이 바뀌었어요" : (PERSON_ROLE[session.person.role] ?? session.person.role)}</div>
             </div>
           </div>
         )}
