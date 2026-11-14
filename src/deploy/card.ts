@@ -14,6 +14,8 @@ const refPart = (v: unknown): string => {
   if (typeof v !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_./-]{0,99}$/.test(v) || v.includes("..") || v.includes("//") || v.endsWith("/") || v.endsWith(".lock")) throw new OrbitError("BAD_INPUT", "배포 branch/remote 형식 오류");
   return v;
 };
+/** 원격 추적 가지에 없을 때 — Orbit 이 몰래 fetch 하지 않으니(네트워크·자격) 사람이 할 길을 함께(#242). */
+const notOnRemote = (remote: string): string => `COMMIT_NOT_ON_REMOTE: 원격에 올라가지 않은 커밋일 수 있어요 — 원격에 올렸는데도 이 말이 나오면 터미널에서 \`git fetch ${remote}\` 한 뒤 다시 해 주세요`;
 export function approve(app: App, personId: string, projectId: string): void {
   if (!canApprove(app, personId, projectId)) throw new OrbitError("FORBIDDEN", "이 프로젝트의 배포 결정 권한이 없어요"); // GUARD:deploy-auth
 }
@@ -29,7 +31,7 @@ export async function gitSnapshot(app: App, i: Pick<DeployIntent, "projectId" | 
     const tree = (await gitAsync(path, ["rev-parse", "--verify", commit + "^{tree}"])).trim();
     if (!/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(commit) || !/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(tree)) fail("COMMIT_UNVERIFIED");
     const remote = await tryGitAsync(path, ["merge-base", "--is-ancestor", commit, "refs/remotes/" + refPart(i.remote) + "/" + i.branch]);
-    if (remote.status !== 0) fail("COMMIT_NOT_ON_REMOTE: 원격에 올라가지 않은 커밋일 수 있어요");
+    if (remote.status !== 0) fail(notOnRemote(i.remote));
     return { commit, tree };
   } catch (e) { if (e instanceof OrbitError) throw e; return fail("COMMIT_UNVERIFIED"); }
 }
@@ -38,7 +40,7 @@ export function finalGit(app: App, i: DeployIntent): void {
   const r = tryGit(path, ["rev-parse", "--verify", "refs/heads/" + i.branch + "^{commit}"]);
   if (r.status !== 0 || r.stdout.trim() !== i.commit) fail("STALE_COMMIT");
   const remote = tryGit(path, ["merge-base", "--is-ancestor", i.commit, "refs/remotes/" + i.remote + "/" + i.branch]);
-  if (remote.status !== 0) fail("COMMIT_NOT_ON_REMOTE: 원격에 올라가지 않은 커밋일 수 있어요"); // GUARD:deploy-remote-ref
+  if (remote.status !== 0) fail(notOnRemote(i.remote)); // GUARD:deploy-remote-ref
 }
 export function intentOf(app: App, a: Approval): DeployIntent {
   const r = one<{ data: string }>(app.db, "SELECT data FROM deploy_intents WHERE id=?", String(a.payload.deploymentId));

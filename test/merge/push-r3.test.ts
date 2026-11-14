@@ -162,7 +162,12 @@ test("ORB-199-R3 실제 저장소 .git(객체 제외)이 push 전후 같고, 임
     for (const [k, v] of Object.entries(keep)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   }
   assert.equal(tipOf(remote), newOid);
-  assert.deepEqual(gitSnapshot(w), before, "push 가 실제 저장소 .git 을 바꿨다");
+  // 실제 저장소에서 바뀌는 것은 git push 처럼 원격 추적 가지(와 그 기록) 하나뿐이고, 그 값은 올린 commit 이다(ORB-242).
+  const after = gitSnapshot(w);
+  const TRACK = ["refs/remotes/origin/main", "logs/refs/remotes/origin/main"];
+  assert.deepEqual(Object.keys(after).filter((k) => after[k] !== before[k] || !(k in before)).sort(), [...TRACK].sort(), "push 가 원격 추적 가지 밖의 .git 을 바꿨다");
+  assert.deepEqual(Object.keys(before).filter((k) => !(k in after)), [], "push 가 실제 저장소 .git 의 파일을 지웠다");
+  assert.equal(git(w.path, ["rev-parse", "refs/remotes/origin/main"]).trim(), newOid);
   assert.equal(pushSpawns.netCwds.length, 3, "미리 보기 ls-remote · push 때 ls-remote · push — 셋 다 임시 저장소에서");
   for (const c of pushSpawns.netCwds) assert.ok(!fwd(c).toLowerCase().startsWith(fwd(w.path).toLowerCase()), `네트워크 git 이 실제 저장소에서 돌았다: ${c}`);
   assert.equal(pushSpawns.cleanDirs.length, 3);
@@ -185,6 +190,7 @@ test("ORB-199-R3 실제 저장소 .git(객체 제외)이 push 전후 같고, 임
     assert.ok(pushSpawns.cleanDirs.length >= 1);
     for (const d of pushSpawns.cleanDirs) assert.equal(existsSync(d), false, `${kind}: 임시 저장소가 남았다`);
     assert.equal(tipOf(r), "");
+    assert.equal(git(m.w.path, ["for-each-ref", "refs/remotes"]).trim(), "", `${kind}: 올라가지 않았는데 원격 추적 가지를 만들었다`);
   }
 });
 

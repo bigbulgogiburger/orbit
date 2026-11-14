@@ -12,7 +12,7 @@ import { audit, hasAudit } from "../core/audit.ts";
 import { OrbitError, type ErrorCode } from "../core/errors.ts";
 import { type Person, getProject } from "../org/projects.ts";
 import { contextApproved, readContext } from "../runner/context.ts";
-import { invocation, sha256, tryGitAsync as tryGit } from "../runner/git.ts";
+import { invocation, sha256, tryGit as tryGitSync, tryGitAsync as tryGit } from "../runner/git.ts";
 import { runArgv } from "../runner/proc.ts";
 import { normalizePath } from "../runner/repos.ts";
 import { outputMasker, maskedShort, secretValues } from "../runner/secrets.ts";
@@ -611,6 +611,37 @@ export async function previewPush(app: App, req: { projectId: string; path: stri
   }
 }
 
+/**
+ * 원격 추적 가지(#242) — 보통 `git push` 는 성공하면 refs/remotes/<원격>/<가지> 를 올린 commit 으로 바꾼다. Orbit 은 깨끗한 임시 저장소에서
+ * push 해 사용자 저장소 ref 가 그대로였고, 배포 카드가 그 ref 만 보고 "원격에 없는 커밋"으로 막았다. git 처럼 fetch 규칙이 기본 꼴
+ * (`refs/heads/*:refs/remotes/<원격>/*`)일 때만 그 ref 를 쓴다. 동기(쓰기와 기록을 한 구간에).
+ */
+type Tracking = { ref: string; before: string } | { ref: null; why: string };
+function trackingBefore(top: string, remote: string, dstRef: string, oidLen: number): Tracking {
+  const fetch = tryGitSync(top, ["config", "--get-all", `remote.${remote}.fetch`]);
+  const std = `refs/heads/*:refs/remotes/${remote}/*`;
+  if (fetch.status !== 0 || !lines(fetch.stdout).some((l) => l.replace(/^\+/, "") === std)) return { ref: null, why: "fetch-refspec" };
+  const ref = `refs/remotes/${remote}/${dstRef.slice("refs/heads/".length)}`;
+  // 심볼릭 ref 면 따라가서 가리키는 가지(로컬 가지일 수도)를 바꾸게 된다 — 건드리지 않는다(Codex 리뷰).
+  if (tryGitSync(top, ["symbolic-ref", "--quiet", ref]).status === 0) return { ref: null, why: "symbolic" };
+  const cur = tryGitSync(top, ["rev-parse", "--verify", "--quiet", ref]);
+  const before = cur.status === 0 ? cur.stdout.trim() : "0".repeat(oidLen);
+  return OID.test(before) || /^0+$/.test(before) ? { ref, before } : { ref: null, why: "unreadable" };
+}
+/** push 가 끝난 뒤 — 읽어 둔 옛값 그대로일 때만 올린 commit 으로(update-ref 옛값 비교). 그 사이 사람이 바꿨으면 덮지 않는다. */
+function updateTracking(top: string, t: Tracking, sha: string): string {
+  if (t.ref === null) return `skipped:${t.why}`;
+  if (t.before === sha) return "unchanged";
+  // 저장소에 심긴 reference-transaction 훅이 내 권한으로 돌지 않게 빈 훅 폴더를 준다(머지 게이트와 같은 방법). --no-deref: 그 사이
+  // 심볼릭으로 바뀌었어도 가리키는 가지는 건드리지 않는다.
+  const noHooks = mkdtempSync(join(tmpdir(), "orbit-push-nohooks-"));
+  try {
+    return tryGitSync(top, ["update-ref", "--no-deref", "-m", "orbit push", t.ref, sha, t.before], { configs: [`core.hooksPath=${noHooks}`] }).status === 0 ? "updated" : "moved";
+  } finally {
+    rmSync(noHooks, { recursive: true, force: true });
+  }
+}
+
 const inFlight = new Set<string>();
 const CONFLICT_CODES = new Set(["BRANCH_MOVED", "REMOTE_AHEAD", "VIEW_CHANGED", "PUSH_IN_PROGRESS"]);
 const UNAVAILABLE_CODES = new Set(["REMOTE_UNREADABLE", "AUTH_FAILED", "PUSH_FAILED"]);
@@ -643,7 +674,8 @@ export async function pushNow(app: App, req: { projectId: string; path: string; 
     const where = { branch: p.dstRef, localBranch: p.localRef, remote: p.remote, url: p.url, sha: p.sha };
     if (p.viewHash !== seen) return refuse("VIEW_CHANGED", "미리 보기 뒤 원격·주소·브랜치·commit 이 바뀌었어요 — 다시 미리 보기를 여세요", where);
     if (p.upToDate) {
-      audit(app, `person:${person.id}`, "merge.push", subject, { projectId: req.projectId, ...where, pushed: false, channel: req.via.channel });
+      const tracking = updateTracking(p.top, trackingBefore(p.top, p.remote, p.dstRef, p.sha.length), p.sha);
+      audit(app, `person:${person.id}`, "merge.push", subject, { projectId: req.projectId, ...where, pushed: false, tracking, channel: req.via.channel });
       return { state: "up-to-date", remote: p.remote, url: p.url, branch: p.dstRef, sha: p.sha, viewHash: p.viewHash };
     }
     // 띄우기 직전 — 무엇을·어디로를 네트워크 없이 전부 다시 계산해 미리 보기 때와 같은지 본다(원격 끝 읽기 동안 브랜치·pushurl 이 바뀌었을 수 있다).
@@ -658,6 +690,7 @@ export async function pushNow(app: App, req: { projectId: string; path: string; 
           throw e;
         }
         if (!sameFacts(p, again)) return refuse("VIEW_CHANGED", "미리 보기 뒤 브랜치·원격·주소가 바뀌었어요 — push 하지 않았어요. 다시 미리 보기를 여세요", where);
+        const track = trackingBefore(p.top, p.remote, p.dstRef, p.sha.length); // push 직전 값 — 끝난 뒤 이 값일 때만 바꾼다
         // 권한·저장소 승인 재확인 — 여기부터 push 자식을 띄울 때까지 await 가 없다(임시 저장소는 이미 만들었다).
         mustBeHuman(app, req.person, req.projectId, req.via, "원격 push");
         if (!contextApproved(p.ctx, app.home)) return refuse("NOT_APPROVED", "저장소 승인이 철회됐어요", where);
@@ -680,7 +713,8 @@ export async function pushNow(app: App, req: { projectId: string; path: string; 
           if (NON_FF.test(out)) return refuse("REMOTE_AHEAD", AHEAD, where);
           return refuse("PUSH_FAILED", `push 하지 못했어요: ${maskedShort(r.stderr || r.stdout, p.mask, 300)}`, where);
         }
-        audit(app, `person:${person.id}`, "merge.push", subject, { projectId: req.projectId, ...where, pushed: flag !== "=", channel: req.via.channel });
+        const tracking = updateTracking(p.top, track, p.sha);
+        audit(app, `person:${person.id}`, "merge.push", subject, { projectId: req.projectId, ...where, pushed: flag !== "=", tracking, channel: req.via.channel });
         app.bus.emit("merge", { id: p.sha, projectId: req.projectId });
         return { state: flag === "=" ? "up-to-date" : "pushed", remote: p.remote, url: p.url, branch: p.dstRef, sha: p.sha, viewHash: p.viewHash };
       });
