@@ -65,6 +65,11 @@ export const DEFAULT_PICK_HINT = "켜진 배포 대상이 여럿이에요 — �
 export const TARGET_DELETE_CONFIRM = "이 대상을 완전히 지워요. 금고에 넣은 Jenkins 사용자 이름·토큰도 함께 지워져요. 아직 배포 카드나 배포 기록이 없는 대상만 지울 수 있고, 되돌릴 수 없어요.";
 export const TARGET_DELETING_NOTE = "지우는 중이에요 — 금고 정리가 끝나지 않았어요. 금고 상태를 확인하고 다시 눌러 마무리해 주세요.";
 export const TARGET_KEEP_NOTE = "배포 카드·기록이 있어 지우지 않고 보관해요(이력 보존).";
+/** 끄기 확인창 — 받아 둔 열린·접수된 배포 카드가 있으면 그 카드들이 만료된다는 것을 먼저 말한다(ORB-318). */
+export function targetOffConfirm(openCards: number): string {
+  const base = "끈 대상은 확인·배포 카드를 받지 않고 '꺼진 대상'으로 접혀요. 지우지는 않아요(배포 기록 보존). 다시 켜면 대상 확인을 새로 해야 해요.";
+  return openCards > 0 ? `이 대상으로 받아 둔 열린 배포 카드 ${openCards}장(접수된 것 포함)이 만료돼요. ${base}` : base;
+}
 
 const CHECK_TEXT: Record<JobCheck["id"], { label: string; fix: string }> = {
   "param:ORBIT_DEPLOYMENT_ID": { label: "문자열 파라미터 ORBIT_DEPLOYMENT_ID", fix: "job 설정 '이 빌드는 매개변수가 있습니다'에 문자열 매개변수 ORBIT_DEPLOYMENT_ID 를 하나 추가해 주세요. Pipeline 이면 Jenkinsfile 에 넣고 한 번 빌드해 주세요." },

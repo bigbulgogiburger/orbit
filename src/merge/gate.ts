@@ -37,7 +37,7 @@ export type GateResult = {
   blockers: GateBlocker[];
   /** 사람이 읽는 이유 목록(보류 이유 + 막힘). */
   /** fix: 이 줄을 푸는 길이 코드의 기본 길과 다를 때만(예: 승인 쪽 STALE 은 검사가 아니라 결정 카드 — ORB-290). 판정에는 쓰지 않는다. */
-  explain: { code: string; text: string; fix?: "card" }[];
+  explain: { code: string; text: string; fix?: "card" | "none" }[];
   notes: string[];
   gateHash: string;
   projectId: string;
@@ -59,7 +59,7 @@ export type GateResult = {
 };
 
 export type GateEvidence = {
-  check: { state: string; label: string; receiptId: string | null };
+  check: { state: string; label: string; receiptId: string | null; targetMoved?: boolean };
   ai: { state: string; label: string; reviewId: string | null; reason: string | null; profile: string | null };
   openFindings: { reviewId: string; findingId: string; text: string }[];
   humanReviews: { id: string; verdict: string; reviewer: string; selfReview: boolean; identityVerified: boolean; fresh: boolean; at: string }[];
@@ -206,7 +206,13 @@ const hashOf = (v: unknown): string => `sha256:${sha256(JSON.stringify(v))}`;
 /** anyAnswer: 저장소 어디든 승인 답이 있는가 — 계약이 STALE 로 보는 "효력 잃은 승인 답" 의 전제와 같다.
  *  approvalStaleOnly: STALE 이 승인 칸에서만 나왔다(이 변경의 검사·리뷰·사람 검토는 낡지 않았다) — 다시 검사해도 안 풀린다(ORB-290).
  *  pendingAnswer: 이 변경 카드의 최신 버전에 접수만 된(적용 전) 답. */
-export type ExplainFacts = { aiFindings: boolean; cardApproved: boolean; anyAnswer: boolean; approvalStaleOnly?: boolean; pendingAnswer?: string | null; ownStale?: boolean };
+export type ExplainFacts = { aiFindings: boolean; cardApproved: boolean; anyAnswer: boolean; approvalStaleOnly?: boolean; pendingAnswer?: string | null; ownStale?: boolean; targetMoved?: boolean };
+
+/**
+ * 대상 가지가 이 변경의 base 뒤로 움직여 합친 결과 tree 가 head tree 와 다를 때(ORB-318 S077) — head tree 를 방금 검사했어도 게이트는 합친 결과를 본다.
+ * 「검사 실행」은 head tree 를 다시 검사할 뿐이라 풀리지 않으니 그 단추를 권하지 않는다. 판정(HOLD)은 그대로다.
+ */
+export const TARGET_MOVED_TEXT = "대상 가지가 이 변경 뒤로 움직여, 합친 결과가 검사·리뷰한 tree 와 달라요 — 대상 가지를 이 변경 가지에 합쳐 새 커밋을 만든 뒤 그 변경으로 검사·리뷰해 주세요";
 
 /** 승인 쪽 STALE 문구(ORB-290) — 검사를 다시 하라고 하지 않는다. 판정(HOLD)은 그대로다. */
 export const STALE_PENDING_APPLY_TEXT = "이 변경의 결정 카드에 승인이 접수됐지만 아직 적용 전이에요 — 결정 카드에서 「적용」을 눌러야 효력이 생겨요";
@@ -220,6 +226,8 @@ export const STALE_OWN_ANSWER_TEXT = "이 변경 카드의 승인이 그 뒤 새
  */
 export function reasonText(r: HoldReason, facts: ExplainFacts | null): string {
   if (facts !== null) {
+    // 같은 원인(대상 가지가 움직여 합친 결과가 달라짐)에서 나오는 이유들 — 한 문장으로, 「검사 실행」 없이(explainOf 가 한 줄로 합친다)
+    if ((r === "STALE" || r === "NO_EVIDENCE" || r === "OTHER_TREE" || r === "RECHECK_REQUIRED") && facts.targetMoved === true && facts.approvalStaleOnly !== true) return TARGET_MOVED_TEXT;
     if (r === "AI_NOT_APPROVAL" && facts.aiFindings) return "AI 리뷰가 끝났어요(지적 있음) — AI 리뷰는 승인이 아니에요. 결정 카드에 사람이 승인하고 적용해야 해요";
     if (r === "RECHECK_REQUIRED" && !facts.cardApproved) return "합친 결과가 검사한 tree 와 달라져 다시 검사해야 해요";
     if (r === "STALE" && facts.approvalStaleOnly === true) return facts.pendingAnswer === "approve" ? STALE_PENDING_APPLY_TEXT : facts.ownStale === true ? STALE_OWN_ANSWER_TEXT : STALE_OTHER_ANSWER_TEXT;
@@ -232,14 +240,15 @@ export function reasonText(r: HoldReason, facts: ExplainFacts | null): string {
 export const CHECK_FAILED_TEXT = "검사가 실패했어요 — 실패한 테스트를 고친 뒤 다시 검사해 주세요";
 
 function explainOf(reasons: readonly HoldReason[], blockers: readonly GateBlocker[], facts: ExplainFacts | null = null, checkFailed = false): GateResult["explain"] {
-  return [
+  const rows: GateResult["explain"] = [
     ...blockers.map((b) => ({ code: b.code, text: b.message })),
-    ...reasons.map((r) => ({
-      code: r,
-      text: r === "NO_EVIDENCE" && checkFailed ? CHECK_FAILED_TEXT : reasonText(r, facts),
-      ...(r === "STALE" && facts?.approvalStaleOnly === true ? { fix: "card" as const } : {}),
-    })),
+    ...reasons.map((r) => {
+      const text = r === "NO_EVIDENCE" && checkFailed ? CHECK_FAILED_TEXT : reasonText(r, facts);
+      return { code: r, text, ...(r === "STALE" && facts?.approvalStaleOnly === true ? { fix: "card" as const } : text === TARGET_MOVED_TEXT ? { fix: "none" as const } : {}) };
+    }),
   ];
+  // 같은 원인(대상 가지가 움직임)을 두 줄로 되풀이하지 않는다 — 이유 코드는 판정 reasons 에 그대로 있다.
+  return rows.filter((x, i) => x.text !== TARGET_MOVED_TEXT || rows.findIndex((y) => y.text === TARGET_MOVED_TEXT) === i);
 }
 
 /** 판정 하나. 어떤 경우에도 던지지 않고(입력 모양·권한 오류 제외) HOLD 와 이유로 돌려준다. */
@@ -429,10 +438,12 @@ export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: Gat
     chk.state !== "STALE" && ai.state !== "STALE" && humanList.every((h) => h.fresh);
   // 효력 잃은 승인이 이 변경 카드의 것인가(새 버전·정책 변경) — 그러면 '다른 변경의 답'이 아니다(Codex r1).
   const ownStale = decisions.events.some((e) => e.type === "answer-received" && e.answer === "approve" && e.cardId === cardId) || (topAnswer !== null && !topFresh && topAnswer.answer === "approve");
-  const facts: ExplainFacts = { aiFindings: ai.state === "FINDINGS", cardApproved, anyAnswer, approvalStaleOnly, pendingAnswer: pending, ownStale };
+  // 방금 head tree 를 검사했는데 합친 결과 tree 가 달라 낡은 것인가(대상 가지가 움직였다) — 문구·단추만 고른다(ORB-318 S077).
+  const targetMoved = chk.state === "STALE" && resultTree !== null && resultTree !== ctx.headTree && mine(receipts.receipts).some((r) => r.subject.tree === ctx.headTree);
+  const facts: ExplainFacts = { aiFindings: ai.state === "FINDINGS", cardApproved, anyAnswer, approvalStaleOnly, pendingAnswer: pending, ownStale, targetMoved };
   const lastApplied = decisions.events.filter((e): e is Extract<DecisionEvent, { type: "answer-received" }> => e.type === "answer-received" && e.cardId === cardId).sort((a, b) => (a.at < b.at ? 1 : -1))[0];
   const evidence: GateEvidence = {
-    check: { state: chk.state, label: chk.label, receiptId: chk.receiptId },
+    check: { state: chk.state, label: chk.label, receiptId: chk.receiptId, ...(targetMoved ? { targetMoved: true } : {}) },
     ai: { state: ai.state, label: ai.label, reviewId: ai.reviewId, reason: ai.reason === null ? null : clean(ai.reason), profile: profileName },
     openFindings,
     humanReviews: humanList,

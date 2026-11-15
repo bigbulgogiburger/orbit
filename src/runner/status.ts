@@ -46,7 +46,8 @@ export function statusOf(receipts: readonly CheckReceipt[], current: Current): S
           ? make("PASS", { receiptId: latest.id })
           : make("HOLD", { receiptId: latest.id, reasons: verdict.reasons });
       case "failed":
-        return make("FAILED", { receiptId: latest.id, reasons: verdict.reasons });
+        // 실패 영수증의 '통과 증거 없음'(NO_EVIDENCE)은 실패 자체를 다시 말할 뿐 — '실패 (NO_EVIDENCE)'처럼 증거가 없는 것으로 읽히지 않게 뺀다(ORB-318 T036).
+        return make("FAILED", { receiptId: latest.id, reasons: verdict.reasons.filter((r) => r !== "NO_EVIDENCE") });
       case "unknown":
         return make("UNVERIFIED", { receiptId: latest.id, reasons: verdict.reasons });
       case "not-run":

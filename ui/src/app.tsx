@@ -20,6 +20,7 @@ import { HomePage } from "@/pages/home";
 import { ApprovalPage, ApprovalsPage } from "@/pages/approvals";
 import { ProjectPage, ProjectsPage } from "@/pages/projects";
 import { RepoPage } from "@/pages/repo";
+import { branchOk } from "@/lib/deploy-text";
 import { WorkItemPage, WorkPage } from "@/pages/work";
 import { workFilterOf } from "@/lib/goal-work";
 import { GoalsPage } from "@/pages/goals";
@@ -87,7 +88,7 @@ function pageOf(r: RouteMatch): ReactNode {
     case "project":
       return <ProjectPage id={p.id!} />;
     case "repo":
-      return <RepoPage id={p.id!} root={p.root!} range={repoRangeOf(r.query.get("head"), r.query.get("base"))} rangeProblem={rangeProblemOf(r.query.get("head"), r.query.get("base"))} />;
+      return <RepoPage id={p.id!} root={p.root!} range={repoRangeOf(r.query.get("head"), r.query.get("base"))} rangeProblem={rangeProblemOf(r.query.get("head"), r.query.get("base"))} initialTarget={branchOk(r.query.get("target")) ? r.query.get("target")! : ""} />;
     case "work":
       return <WorkPage {...workFilterOf(r.query)} />;
     case "workItem":

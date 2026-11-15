@@ -14,6 +14,7 @@ import { enc, post } from "@/lib/api";
 import { WORK } from "@/lib/labels";
 import { CREATE_WORK_INSTEAD, type ClarifySession, type CommitResult, ENTER_HINT, NEW_CHAT_HINT, VIEWER_CHAT_NOTE, commitText, enterAction, noChatBrain, openWorkSession, readNextStep, readNotice, readSession, turnNotice, turnsFull, type TurnResult, workDraftOf } from "@/lib/clarify";
 import { WATCH_HOLD_LINK, watchHoldHref } from "@/lib/setup";
+import { focusSection } from "@/lib/focus-section";
 import { chatReturnStore, clearChatReturn, useStore, bumpChange, openCreate, toast } from "@/lib/store";
 
 type TurnReply = { session: unknown; result: TurnResult };
@@ -108,7 +109,8 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
       {notice && (
         <Notice tone={notice.tone}>
           {notice.text}
-          {next && <> — <a href={next.href} className="font-medium underline">{next.text}</a></>}
+          {/* 같은 화면 주소로 가는 링크는 아무 일도 안 한다 — 그 칸이 이 화면에 있으면 거기로 옮긴다(ORB-318 S135). 칸이 없으면(관리 권한 없음) 주소로 */}
+          {next && <> — <a href={next.href} className="font-medium underline" onClick={(e) => { if (next.focus && document.getElementById(next.focus)) { e.preventDefault(); focusSection(next.focus); } }}>{next.text}</a></>}
         </Notice>
       )}
       {current ? (

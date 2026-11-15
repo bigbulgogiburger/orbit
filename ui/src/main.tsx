@@ -55,7 +55,14 @@ function blockStaleSubmit(e: Event): void {
   if (!submitBlocked(sessionChangeStore.get() !== null, e.target)) return;
   e.preventDefault();
   e.stopPropagation();
-  toast(SESSION_CHANGED_REASON, "warn");
+  // 띠가 이미 보이면 같은 말을 알림으로 한 번 더 하지 않고 띠의 「새로 고침」으로 초점을 옮긴다(ORB-318 S003: 위 띠·창 안 띠·알림 세 번)
+  const banner = visibleBannerButton();
+  if (banner !== null) banner.focus();
+  else toast(SESSION_CHANGED_REASON, "warn");
+}
+function visibleBannerButton(): HTMLElement | null {
+  for (const b of Array.from(document.querySelectorAll<HTMLElement>("[data-session-banner] button"))) if (b.offsetParent !== null) return b;
+  return null;
 }
 
 /** 다른 탭에서 로그인이 바뀌었는지 본다(ORB-245) — 판정·띠는 lib/session-change.ts, 새 세션은 받아들이지 않는다. */

@@ -15,7 +15,7 @@ import { firstWhy } from "@/lib/form-why";
 import { NO_DECIDE_PUSH, canDecideProject, changedSince } from "@/lib/decision";
 import { short } from "@/lib/format";
 import { josa, ro } from "@/lib/plain";
-import { type GateRefusal, type MergeGate, type MergeResult, type PushPreview, type PushResult, type SeenGate, activeRefusal, branchName, canMerge, canPush, canShowPush, gateChips, humanReviewBody, mergeBody, mergedStateOf, needsHuman, pushBody, pushResultText, refusalText, seenGateOf, shownGate } from "@/lib/merge-gate";
+import { type GateRefusal, type MergeGate, type MergeResult, type PushPreview, type PushResult, type SeenGate, activeRefusal, branchName, canMerge, canPush, canShowPush, gateChips, humanReviewBody, mergeBody, mergedStateOf, needsHuman, nothingToMerge, pushBody, pushResultText, refusalText, seenGateOf, shownGate } from "@/lib/merge-gate";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { ProjectMember } from "@/lib/types";
 
@@ -82,7 +82,10 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
   // 지적 「고쳤음」·「수용」이 꺼진 이유 — 지적마다 되풀이하지 않고 목록 아래 오른쪽에 한 줄(ORB-316 재확인 4).
   const resolveWhy = firstWhy(why, [reason.trim() === "", FINDING_REASON_WHY]);
   // 서버가 이 줄의 길을 따로 골랐으면(승인 쪽 STALE → 결정 카드, ORB-290) 그 길을, 아니면 코드의 기본 길.
-  const fixFor = (code: string, fix?: GateFix): ReactNode => {
+  // 합칠 것이 없는 변경이면 검사·리뷰를 다시 권하는 단추를 그리지 않는다(ORB-318). 서버가 '단추 없음'을 고른 줄도(대상 가지가 움직임).
+  const nothing = nothingToMerge(g);
+  const fixFor = (code: string, fix?: GateFix | "none"): ReactNode => {
+    if (nothing || fix === "none") return null;
     const f = fix ?? fixOf(code);
     return f === null ? null : (fixes[f] ?? null);
   };
@@ -163,7 +166,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
             </div>
           )}
 
-          {needsHuman(g) && (
+          {needsHuman(g) && !nothing && (
             <div className="space-y-2 rounded-2xl p-4 ring-1 ring-border">
               <h3 className="flex items-center gap-2 text-sm font-semibold">
                 <UserCheck className="size-4 text-primary" aria-hidden="true" /> 사람 검토 기록
@@ -244,7 +247,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
               )}
             </p>
             <div className="mt-1 flex flex-wrap items-center gap-2">
-              <h2 className="text-lg leading-snug font-bold sm:text-xl">{merged ? "합쳤어요" : pass ? "합쳐도 돼요" : "아직 합치면 안 돼요"}</h2>
+              <h2 className="text-lg leading-snug font-bold sm:text-xl">{merged ? "합쳤어요" : pass ? "합쳐도 돼요" : nothing ? "합칠 것이 없어요" : "아직 합치면 안 돼요"}</h2>
               <StateBadge k={merged ? "succeeded" : pass ? "PASS" : "HOLD"} text={merged ? "합침" : pass ? "통과" : "보류"} />
             </div>
             {merged ? (
@@ -282,6 +285,16 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
             <summary className="cursor-pointer text-sm font-semibold text-pretty">합친 뒤에 남은 안내 {g.explain.length}개 — 이미 합친 변경이라 다시 합칠 수 없어요</summary>
             <div className="mt-3 space-y-5">{warnings}</div>
           </details>
+        ) : nothing ? (
+          <>
+            <Notice tone="info" icon={<CircleCheck className="size-4" />}>
+              <b>합칠 것이 없어요</b> — head 가 이미 {branch} 에 들어 있어요. 검사·리뷰를 다시 하지 않아도 돼요. 새 커밋이 오면 그 변경으로 다시 판정해요.
+            </Notice>
+            <details className="rounded-2xl p-4 ring-1 ring-border" data-testid="nothing-to-merge">
+              <summary className="cursor-pointer text-sm font-semibold text-pretty">판정에 남은 안내 {g.explain.length}개 — 합칠 것이 없어 풀지 않아도 돼요</summary>
+              <div className="mt-3 space-y-5">{warnings}</div>
+            </details>
+          </>
         ) : (
           warnings
         )}

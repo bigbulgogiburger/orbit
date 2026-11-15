@@ -97,8 +97,9 @@ test("ORB-290 S33·C-15 — no English code inside gate sentences, chips carry a
   assert.equal(headerPrimary("PASS", "STALE"), "review");
   assert.equal(headerPrimary("PASS", "NO_FINDINGS"), null);
   const repo = ui("pages/repo.tsx");
-  assert.match(repo, /\{checkButton\(false, main === "check"\)\}/);
-  assert.match(repo, /\{reviewButton\(false, main === "review"\)\}/);
+  // 합칠 것이 없는 변경(빈 변경·이미 합침)이면 머리 단추를 두지 않는다(ORB-318 S109) — 그 밖에는 그대로 채운 단추 하나
+  assert.match(repo, /\{!nothingHere && checkButton\(false, main === "check"\)\}/);
+  assert.match(repo, /\{!nothingHere && reviewButton\(false, main === "review"\)\}/);
   assert.match(repo, /variant=\{primary \? "default" : "outline"\}/);
   // 다른 변경 카드 줄의 답이 잘리지 않게(S38).
   assert.doesNotMatch(repo, /className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title=\{o\.answer/);

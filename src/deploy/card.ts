@@ -16,6 +16,15 @@ const refPart = (v: unknown): string => {
 };
 /** 원격 추적 가지에 없을 때 — Orbit 이 몰래 fetch 하지 않으니(네트워크·자격) 사람이 할 길을 함께(#242). */
 const notOnRemote = (remote: string): string => `COMMIT_NOT_ON_REMOTE: 원격에 올라가지 않은 커밋일 수 있어요 — 원격에 올렸는데도 이 말이 나오면 터미널에서 \`git fetch ${remote}\` 한 뒤 다시 해 주세요`;
+/**
+ * 올리지 않은 커밋이 병합 커밋(부모 둘)이면 그 병합 범위(base=첫 부모, head=둘째 부모) — 화면이 「원격으로 push」가 있는 병합 화면으로 바로 잇는다(ORB-318 Z-09).
+ * 커밋 id 만 담는다. 병합 커밋이 아니거나 못 읽으면 빈 칸(길을 지어내지 않는다).
+ */
+async function mergedRangeOf(path: string, commit: string, branch: string): Promise<{ mergedHead?: string; mergedBase?: string; mergedTarget?: string }> {
+  const r = await tryGitAsync(path, ["rev-list", "--parents", "-n", "1", commit]);
+  const p = r.status === 0 ? r.stdout.trim().split(" ") : [];
+  return p.length === 3 && p.every((x) => /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(x)) ? { mergedBase: p[1], mergedHead: p[2], mergedTarget: branch } : {}; // 대상 가지도 — main 이 아닌 가지의 병합 기록은 그 가지로 열어야 찾는다(Codex r1)
+}
 export function approve(app: App, personId: string, projectId: string): void {
   if (!canApprove(app, personId, projectId)) throw new OrbitError("FORBIDDEN", "이 프로젝트의 배포 결정 권한이 없어요"); // GUARD:deploy-auth
 }
@@ -31,7 +40,7 @@ export async function gitSnapshot(app: App, i: Pick<DeployIntent, "projectId" | 
     const tree = (await gitAsync(path, ["rev-parse", "--verify", commit + "^{tree}"])).trim();
     if (!/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(commit) || !/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(tree)) fail("COMMIT_UNVERIFIED");
     const remote = await tryGitAsync(path, ["merge-base", "--is-ancestor", commit, "refs/remotes/" + refPart(i.remote) + "/" + i.branch]);
-    if (remote.status !== 0) fail(notOnRemote(i.remote));
+    if (remote.status !== 0) throw new OrbitError("HOLD", notOnRemote(i.remote), await mergedRangeOf(path, commit, i.branch));
     return { commit, tree };
   } catch (e) { if (e instanceof OrbitError) throw e; return fail("COMMIT_UNVERIFIED"); }
 }

@@ -21,6 +21,7 @@ import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import { firstWhy } from "@/lib/form-why";
 import type { Run } from "@/lib/types";
 import { josa } from "@/lib/plain";
+import { wakeConfirm } from "@/lib/confirm";
 
 type Estop = { on: boolean; broken: boolean; by: string | null; at: string | null; reason: string | null; problem: string | null; brokenId?: string | null };
 type Unattended = { ok: boolean; isolated: boolean; allowLocal: boolean; reason: string };
@@ -231,7 +232,7 @@ function ControlRow({ c, onChanged }: { c: Control; onChanged: () => void }) {
           disabled={wakeWhy !== null}
           onAct={() => post(`/api/agents/${enc(lead.id)}/wake`, { reason: "사람이 깨움" })}
           confirmTitle={`${lead.name}${josa(lead.name, "을", "를")} 깨울까요?`}
-          confirm="지금 이 프로젝트의 최신 변경을 검사해요. 검사 명령은 저장소 코드를 이 PC 에서 내 권한으로 돌려요(보안 샌드박스 아님). 다음 틱에 돌아요."
+          confirm={wakeConfirm(c.unattended.isolated)}
           confirmLabel="깨우기"
           ok="깨웠어요 — 다음 틱에 돌아요"
           after={onChanged}

@@ -303,7 +303,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
         </p>
       )}
       {t.kind === "jira" && t.config.jql && <p className="text-xs break-words text-muted-foreground">JQL: <code>{t.config.jql}</code></p>}
-      {t.kind !== "jira" && !leaving && <HostChanges trackerId={t.id} kind={t.kind} onChange={onChange} />}
+      {t.kind !== "jira" && !leaving && <HostChanges trackerId={t.id} kind={t.kind} projectId={t.projectId} onChange={onChange} />}
       <div className="flex flex-wrap items-center gap-2">
         {t.auth === "token" && <div className="w-full min-w-0 space-y-1"><p className="text-xs text-muted-foreground">OS 금고 · 전체 owner 만 바꿀 수 있어요</p><SecretEditor t={t} field="token" onChange={onChange} />{t.kind === "jira" && <SecretEditor t={t} field="email" onChange={onChange} />}</div>}
         {t.auth === "env" && (

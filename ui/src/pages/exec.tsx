@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Container, Globe, Laptop, Plus, Server, ShieldAlert, ShieldCheck, Stethoscope, Trash2 } from "lucide-react";
 import { cn } from "cn";
 import { newerDoctor, toolVerdict } from "@/lib/exec-doctor";
-import { ActionButton, EmptyState, ErrorState, FormActions, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, WRAP_TABS, jumpToForm } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, FormActions, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why, WRAP_TABS, jumpToForm } from "@/components/common";
 import { NEED_PROJECT } from "@/lib/empty";
 import { execDeleteConfirm } from "@/lib/confirm";
 import { SpecForm } from "@/components/spec-form";
@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useApi } from "@/hooks/use-api";
+import { usePermit } from "@/hooks/use-permit";
 import { del, enc, post } from "@/lib/api";
 import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
 
@@ -219,7 +220,7 @@ function LocationRow({ l, owner, onChange }: { l: Location; owner: boolean; onCh
 }
 
 /** 프로젝트 한 줄 — 장소를 고르고 확인창으로 바꾼다. 확인창을 연 사이 그 프로젝트의 장소가 바뀌면 막는다. */
-function ProjectLocation({ p, locations, onChange }: { p: ProjectRow; locations: Location[]; onChange: () => void }) {
+function ProjectLocation({ p, locations, manageWhy, quiet, onChange }: { p: ProjectRow; locations: Location[]; manageWhy: string | null; quiet: boolean; onChange: () => void }) {
   const [pick, setPick] = useState(p.execLocation);
   const target = locations.find((l) => l.name === pick || l.id === pick);
   const current = locations.find((l) => l.name === p.execLocation || l.id === p.execLocation);
@@ -227,7 +228,7 @@ function ProjectLocation({ p, locations, onChange }: { p: ProjectRow; locations:
     target === undefined
       ? ""
       : target.isolated
-        ? `검사가 컨테이너(네트워크 없음) 안에서 돌고, 사람 없는 자동 실행(하트비트)이 열려요.${bridged(target) ? " 이 장소를 고른 두뇌는 네트워크에 나가요(bridge)." : ""}`
+        ? `검사가 컨테이너(네트워크 없음) 안에서 돌고, 사람 없는 자동 검사(하트비트)가 열려요. 무인 맡기기·진단은 두뇌의 실행 장소도 격리여야 열려요.${bridged(target) ? " 이 장소를 고른 두뇌는 네트워크에 나가요(bridge)." : ""}`
         : target.kind === "ssh"
           ? "검사는 이 PC 에서 돌아요(격리 아님 — 자동 실행은 열리지 않아요). 원격에서 도는 것은 두뇌 프로필의 location 을 이 장소로 고른 두뇌예요."
           : "이 PC 에서 돌아요 — 격리가 아니라 자동 실행은 열리지 않아요(무인 로컬 실행 카드가 없으면).";
@@ -243,9 +244,9 @@ function ProjectLocation({ p, locations, onChange }: { p: ProjectRow; locations:
           {bridged(current) && <BridgeBadge />}
         </div>
       </div>
-      {/* 꺼진 「바꾸기」 이유는 title 이 아니라 단추 줄 아래 오른쪽 한 줄(ORB-316 J-31 · #294) */}
+      {/* 꺼진 「바꾸기」 이유는 title 이 아니라 단추 줄 아래 오른쪽 한 줄(ORB-316 J-31 · #294) — viewer 는 고르기·바꾸기 모두 끈다(ORB-318 S124) */}
       <FormActions className="min-w-0 max-w-full gap-1.5">
-        <NativeSelect size="sm" value={pick} onChange={(e) => setPick(e.target.value)} aria-label={`실행 장소 — ${p.name}`} className="min-w-0 max-w-full">
+        <NativeSelect size="sm" value={pick} disabled={manageWhy !== null} onChange={(e) => setPick(e.target.value)} aria-label={`실행 장소 — ${p.name}`} className="min-w-0 max-w-full">
           {!p.known && <NativeSelectOption value={p.execLocation}>{p.execLocation} (모름)</NativeSelectOption>}
           {locations.map((l) => (
             <NativeSelectOption key={l.id} value={l.name}>
@@ -256,8 +257,8 @@ function ProjectLocation({ p, locations, onChange }: { p: ProjectRow; locations:
         <ActionButton
           size="sm"
           className="rounded-full"
-          disabled={pick === p.execLocation || target === undefined}
-          disabledReason={!locations.some((l) => l.name !== p.execLocation) ? "고를 다른 실행 장소가 없어요 — 먼저 위에서 실행 장소를 만들어 주세요" : pick !== p.execLocation ? "고른 장소를 찾지 못했어요 — 목록을 새로 읽어 주세요" : EXEC_SAME_WHY}
+          disabled={manageWhy !== null || pick === p.execLocation || target === undefined}
+          disabledReason={manageWhy !== null ? (quiet ? null : manageWhy) : !locations.some((l) => l.name !== p.execLocation) ? "고를 다른 실행 장소가 없어요 — 먼저 위에서 실행 장소를 만들어 주세요" : pick !== p.execLocation ? "고른 장소를 찾지 못했어요 — 목록을 새로 읽어 주세요" : EXEC_SAME_WHY}
           freeze={() => ({ from: p.execLocation, to: pick })}
           changed={(f) => f.from !== p.execLocation}
           onAct={(f) => post(`/api/projects/${enc(p.id)}/exec-location`, { location: f.to })}
@@ -340,6 +341,7 @@ function AddLocation({ onDone }: { onDone: () => void }) {
 
 export function ExecPage() {
   const session = useStore(sessionStore);
+  const permit = usePermit();
   const q = useApi<Overview>("/api/exec-locations");
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data || !session) return <PageSkeleton />;
@@ -349,6 +351,10 @@ export function ExecPage() {
     bumpChange();
   };
   const { locations, doctor, projects } = q.data;
+  // 실행 장소 바꾸기는 그 프로젝트 관리 권한(서버 canManageProject) — 화면도 같은 판정으로 미리 끈다(ORB-318 S124).
+  // 모든 줄의 이유가 같으면(viewer 등) 칸 머리에 한 번만, 줄마다 되풀이하지 않는다.
+  const manageWhys = projects.map((p) => permit.why("manage", p.id));
+  const sharedWhy = manageWhys.length > 0 && manageWhys.every((w) => w !== null && w === manageWhys[0]) ? manageWhys[0]! : null;
   return (
     <div className="space-y-6">
       <PageHeader
@@ -380,8 +386,9 @@ export function ExecPage() {
               <EmptyState compact title="프로젝트가 아직 없어요" hint="저장소를 붙이면 여기서 실행 장소를 고를 수 있어요." action={<NeedButtons actions={NEED_PROJECT.actions} />} />
             ) : (
               <ul className="divide-y divide-border/50">
-                {projects.map((p) => (
-                  <ProjectLocation key={`${p.id}:${p.execLocation}`} p={p} locations={locations} onChange={refresh} />
+                {sharedWhy !== null && <li className="px-3 py-2"><Why why={sharedWhy} /></li>}
+                {projects.map((p, i) => (
+                  <ProjectLocation key={`${p.id}:${p.execLocation}`} p={p} locations={locations} manageWhy={manageWhys[i]!} quiet={sharedWhy !== null} onChange={refresh} />
                 ))}
               </ul>
             )}

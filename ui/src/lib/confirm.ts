@@ -79,3 +79,13 @@ export function closeAsk(ev: CloseEvent, dirty: boolean): { asking: boolean; clo
   if (ev === "request") return dirty ? { asking: true, close: false } : { asking: false, close: true };
   return { asking: false, close: ev === "confirm" };
 }
+
+/**
+ * 하트비트 「깨우기」 확인창 — 검사가 실제로 도는 곳을 프로젝트 실행 장소로 고른다(ORB-318 T070).
+ * 격리 장소(docker)면 컨테이너(네트워크 없음) 안, 아니면 이 PC 에서 내 권한으로(보안 샌드박스 아님).
+ */
+export function wakeConfirm(isolated: boolean): string {
+  return isolated
+    ? "지금 이 프로젝트의 최신 변경을 검사해요. 검사 명령은 이 프로젝트의 격리 실행 장소(컨테이너, 네트워크 없음) 안에서 돌아요. 다음 틱에 돌아요."
+    : "지금 이 프로젝트의 최신 변경을 검사해요. 검사 명령은 저장소 코드를 이 PC 에서 내 권한으로 돌려요(보안 샌드박스 아님). 다음 틱에 돌아요.";
+}

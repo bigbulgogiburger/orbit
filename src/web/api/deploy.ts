@@ -5,7 +5,7 @@ import { audit } from "../../core/audit.ts";
 import { OrbitError, intIn, text } from "../../core/errors.ts";
 import { getPerson } from "../../org/projects.ts";
 import { canApprove } from "../../org/projects.ts";
-import { assertNameFree, assertTunnelSource, createTarget, getTarget, targets, saveTarget, parseSpec, owner, only, deployments, deployment, fail, settingsLocked, targetUsed, transportIdentityChanged, defaultTarget, setDefaultTarget, dropDefault, lastVerify } from "../../deploy/store.ts";
+import { assertNameFree, assertTunnelSource, createTarget, getTarget, targets, saveTarget, parseSpec, owner, only, deployments, deployment, fail, openCards, settingsLocked, targetUsed, transportIdentityChanged, defaultTarget, setDefaultTarget, dropDefault, lastVerify } from "../../deploy/store.ts";
 import { setSecret, clearSecret, presence } from "../../deploy/credentials.ts";
 import { approve } from "../../deploy/card.ts";
 import { execute, requestCard, verifyTarget, reconcile, releaseUnknown, deleteTarget } from "../../deploy/operations.ts";
@@ -17,7 +17,7 @@ route("GET","/api/deploy/targets",async c=>{
   const projectId=c.query.get("projectId")??undefined;
   if(!projectId&&c.person.role!=="owner")throw new OrbitError("FORBIDDEN","프로젝트를 지정해 주세요");
   if(projectId)read(c,projectId);
-  const result=[];for(const t of targets(c.app,projectId))result.push({...t,settingsLocked:settingsLocked(c.app,t.id),used:targetUsed(c.app,t.id),transportIdentityChanged:transportIdentityChanged(c.app,t),lastVerify:lastVerify(c.app,t.id),secrets:await presence(c.app,t.id),credentialRefs:{token:"deploy/"+t.id+"/token",username:"deploy/"+t.id+"/username"}});
+  const result=[];for(const t of targets(c.app,projectId))result.push({...t,settingsLocked:settingsLocked(c.app,t.id),openCards:openCards(c.app,t.id),used:targetUsed(c.app,t.id),transportIdentityChanged:transportIdentityChanged(c.app,t),lastVerify:lastVerify(c.app,t.id),secrets:await presence(c.app,t.id),credentialRefs:{token:"deploy/"+t.id+"/token",username:"deploy/"+t.id+"/username"}});
   return {targets:result,defaultTargetId:projectId?defaultTarget(c.app,projectId):null,canApprove:projectId?canApprove(c.app,c.person.id,projectId):false,canConfigure:c.person.role==="owner"};
 });
 route("POST","/api/deploy/targets",c=>createTarget(c.app,c.body,c.person.id));

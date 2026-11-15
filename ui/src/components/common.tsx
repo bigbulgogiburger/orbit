@@ -339,7 +339,11 @@ export function Shimmer({ className }: { className?: string }) {
   return <div className={cn("shimmer rounded-xl", className)} aria-hidden="true" />;
 }
 
+export const STALE_TAB_HINT = "다른 탭에서 로그인이 바뀌어 이 탭은 새 내용을 읽어 넣지 않아요(다른 사람 권한으로 읽은 값을 보이지 않으려고) — 위 띠의 「새로 고침」을 눌러 주세요.";
 export function PageSkeleton() {
+  // 다른 탭에서 로그인이 바뀐 옛 탭은 새 결과를 넣지 않는다(use-api, #276) — 뼈대가 끝없는 로딩처럼 남지 않게 그 사실을 말한다(ORB-318 S035)
+  const changed = useStore(sessionChangeStore) !== null;
+  if (changed) return <EmptyState title="새로 고침해야 보여요" hint={STALE_TAB_HINT} />;
   return (
     <div className="space-y-6" aria-busy="true" aria-label="읽는 중">
       <div className="space-y-3">

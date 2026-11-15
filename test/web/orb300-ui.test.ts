@@ -43,7 +43,10 @@ test("ORB-300 화면 배선: 프로젝트 화면은 서버 unattended 줄을, �
 });
 
 test("ORB-300 Z-09·Z-38 deployNextSteps: push 안 한 커밋은 그 저장소 병합 화면, 모두 멈춤은 하트비트, 모르는 코드는 길을 지어내지 않는다", () => {
-  assert.deepEqual(deployNextSteps("COMMIT_NOT_ON_REMOTE", { projectId: "p 1", repoRoot: "abc" }), [{ text: "병합 화면에서 원격으로 push", href: "#/projects/p%201/repos/abc" }]);
+  // ORB-318 Z-09: 「원격으로 push」는 병합한 범위 화면에만 있다 — 서버가 준 병합 범위로 잇고, 모르면 단추 없는 기본 범위로 보내지 않는다
+  const H = (c: string) => c.repeat(40);
+  assert.deepEqual(deployNextSteps("COMMIT_NOT_ON_REMOTE", { projectId: "p 1", repoRoot: "abc", merged: { mergedHead: H("a"), mergedBase: H("b") } }), [{ text: "병합 화면에서 원격으로 push", href: `#/projects/p%201/repos/abc?head=${H("a")}&base=${H("b")}` }]);
+  assert.deepEqual(deployNextSteps("COMMIT_NOT_ON_REMOTE", { projectId: "p 1", repoRoot: "abc" }), [], "병합 범위를 모르는데 기본 범위로 보냈다");
   assert.deepEqual(deployNextSteps("COMMIT_NOT_ON_REMOTE", { projectId: "p1" }), [], "저장소를 모르는데 길을 지어냈다");
   assert.deepEqual(deployNextSteps("ESTOP"), [{ text: "하트비트에서 모두 멈춤 풀기", href: "#/heartbeat" }]);
   assert.deepEqual(deployNextSteps("BUDGET_UNSET"), [{ text: "예산 정하러 가기", href: "#/budget" }]);
@@ -54,7 +57,7 @@ test("ORB-300 Z-09·Z-38 deployNextSteps: push 안 한 커밋은 그 저장소 �
 test("ORB-300 Z-09·Z-38 배선: 카드 받기 칸은 막힘 코드로 다음 길 단추를, 배포 카드는 적용 실패 이유를 카드 안에 남긴다(성공하면 지움)", () => {
   const deploy = read("ui/src/components/deploy.tsx");
   assert.match(deploy, /setErrorCode\(e instanceof ApiError\?e\.hint:null\)/);
-  assert.match(deploy, /deployNextSteps\(errorCode,\{projectId,repoRoot:rootCommit\}\)/);
+  assert.match(deploy, /deployNextSteps\(errorCode,\{projectId,repoRoot:rootCommit,merged:errorDetail\}\)/);
   const approvals = read("ui/src/pages/approvals.tsx");
   assert.match(approvals, /\/api\/deploy\/cards\/\$\{enc\(f\.id\)\}\/apply`[^]*?\.then\(\(r\) => \{ setApplyFail\(null\); return r; \}, \(e: unknown\) => \{ setApplyFail\(/);
   assert.match(approvals, /data-testid="deploy-apply-fail"/);

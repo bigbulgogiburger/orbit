@@ -188,11 +188,13 @@ export function readNotice(s: Pick<ClarifySession, "purpose" | "repo">): { text:
  * 코드를 읽지 않을 때 읽게 하는 다음 길(#234 감사, S135) — 서버 이유(`src/clarify/engine.ts` readPlan)마다 고칠 곳 하나.
  * 모르는 이유·프로젝트 없는 대화는 null.
  */
-export function readNextStep(s: Pick<ClarifySession, "purpose" | "repo" | "projectId">, agentId: string): { text: string; href: string } | null {
+/** 에이전트 화면의 두뇌 고르기 칸(pages/org.tsx AgentBrainEditor 의 select id) — 같은 화면이면 주소가 아니라 이 칸으로 옮긴다(ORB-318 S135). */
+export const AGENT_BRAIN_FIELD = "agent-brain";
+export function readNextStep(s: Pick<ClarifySession, "purpose" | "repo" | "projectId">, agentId: string): { text: string; href: string; focus?: string } | null {
   if (s.purpose !== "work" || !s.repo || s.repo.read) return null;
   const reason = s.repo.reason ?? "";
   const project = s.projectId ? `#/projects/${encodeURIComponent(s.projectId)}` : null;
-  if (reason.startsWith("이 두뇌는 Claude Code 가 아니에요")) return { text: "코드를 읽게 하려면 이 에이전트의 두뇌를 Claude Code 로 바꾼 뒤 새 대화를 시작해 주세요(이 대화는 시작할 때의 두뇌를 계속 써요)", href: `#/agents/${encodeURIComponent(agentId)}` };
+  if (reason.startsWith("이 두뇌는 Claude Code 가 아니에요")) return { text: "코드를 읽게 하려면 이 에이전트의 두뇌를 Claude Code 로 바꾼 뒤 새 대화를 시작해 주세요(이 대화는 시작할 때의 두뇌를 계속 써요)", href: `#/agents/${encodeURIComponent(agentId)}`, focus: AGENT_BRAIN_FIELD };
   if (reason.startsWith("이 두뇌의 읽기 전용 확인")) return { text: "코드를 읽게 하려면 두뇌 화면에서 이 두뇌의 읽기 전용 확인을 다시 돌려 주세요", href: "#/brains" };
   if (project && (reason.startsWith("프로젝트에 승인된 저장소가 없어요") || reason.startsWith("프로젝트에 저장소가 여럿이에요"))) return { text: "코드를 읽게 하려면 프로젝트에 저장소를 하나만 붙여 주세요", href: project };
   if (project && reason.startsWith("기본 브랜치(")) return { text: "코드를 읽게 하려면 프로젝트의 '지켜볼 가지'를 저장소에 있는 가지로 맞춰 주세요", href: project };
