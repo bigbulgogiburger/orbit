@@ -15,7 +15,9 @@ import { claimWake, clearStrikes, enqueueWake, finishWake, resetHeldPickups, set
 
 registerOpsWake({
   begin: (app, r) => {
-    const { wake } = enqueueWake(app, { projectId: r.projectId, agentId: r.agentId, source: "tracker", work: "pickup", reason: "관측 일감 진단", key: ["observe", r.workItemId, String(r.version)], target: { workItemId: r.workItemId, observe: true } });
+    // 깨움 출처는 사실대로(ORB-301) — 사람이 누른 진단은 '사람이 깨움'(manual·human), 자동 진단만 관측 일감에서 온 깨움(tracker·auto).
+    const human = r.trigger === "human";
+    const { wake } = enqueueWake(app, { projectId: r.projectId, agentId: r.agentId, source: human ? "manual" : "tracker", trigger: human ? "human" : "auto", work: "pickup", reason: "관측 일감 진단", key: ["observe", r.workItemId, String(r.version)], target: { workItemId: r.workItemId, observe: true } });
     if (claimWake(app, wake.id, 900) === null) return null;
     setWakeRun(app, wake.id, r.runId);
     return wake.id;

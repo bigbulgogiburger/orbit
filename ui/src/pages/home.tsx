@@ -21,7 +21,7 @@ import { showFirstSetup } from "@/lib/setup";
 import { agentIdOfHref, inAppHref } from "@/lib/route";
 import { ANSWER, ATTENTION, MODE, SEVERITY, type ToneName } from "@/lib/labels";
 import { staleTextKnown } from "@/lib/decision";
-import { codeIn, hideCodes, runKindLabel, runLine } from "@/lib/run-text";
+import { codeIn, hideCodes, runKindLabel, runLine, runNewsTitle } from "@/lib/run-text";
 import { nextSteps, type NextStep } from "@/lib/plain";
 import { feedMotion, repeatsAuthor } from "@/lib/feed-motion";
 import { bumpChange, openCreate, sessionChangeStore, sessionStore, useStore } from "@/lib/store";
@@ -150,7 +150,7 @@ function buildFeed(dir: Directory, notes: Notification[]): FeedItem[] {
       at: r.endedAt ?? r.startedAt,
       author: agent ? { kind: "agent", agent } : { kind: "system" },
       projectId: r.projectId,
-      title: r.status === "running" ? `${what} 실행을 하고 있어요` : `${what} 실행을 마쳤어요`,
+      title: runNewsTitle(what, r.status),
       body: line.reason ? `${line.text} — ${line.reason}` : line.text,
       href: r.agentId ? `#/agents/${encodeURIComponent(r.agentId)}` : "#/runs",
       verb: r.agentId ? "에이전트 보기" : "실행 기록",
@@ -321,8 +321,8 @@ export function HomePage() {
             </p>
             <div className="mt-5 grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap">
               <SummaryPill icon={Gavel} n={c.decide + c.apply} label={`결정 ${c.decide} · 적용 대기 ${c.apply}`} tone="brand" active={filter === "decide"} onClick={() => setFilter(filter === "decide" ? "all" : "decide")} />
-              <SummaryPill icon={TriangleAlert} n={c.gap + c.blocked} label="막힘 · 빈틈" tone="warn" active={filter === "alert"} onClick={() => setFilter(filter === "alert" ? "all" : "alert")} />
-              <SummaryPill icon={CircleAlert} n={c.alert} label="경보" tone="bad" active={filter === "alert"} onClick={() => setFilter(filter === "alert" ? "all" : "alert")} />
+              {/* 막힘·빈틈·경보는 피드에서 한 거르기('막힘·경보' 탭)라 칩도 하나 — 따로 두면 하나를 눌러도 둘 다 눌린 모양이 됐다(ORB-301). */}
+              <SummaryPill icon={c.alert > 0 ? CircleAlert : TriangleAlert} n={c.gap + c.blocked + c.alert} label={`막힘·빈틈 ${c.gap + c.blocked} · 경보 ${c.alert}`} tone={c.alert > 0 ? "bad" : "warn"} active={filter === "alert"} onClick={() => setFilter(filter === "alert" ? "all" : "alert")} />
               <SummaryPill icon={Zap} n={att?.summary.running ?? 0} label="일하는 중" tone="info" active={filter === "run"} onClick={() => setFilter(filter === "run" ? "all" : "run")} />
             </div>
           </div>

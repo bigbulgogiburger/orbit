@@ -272,6 +272,9 @@ test("중단: 두뇌가 도는 중에 멈추면 자식이 멈춘 것을 확인�
   assert.equal(c.settled, true);
   assert.equal(c.run.status, "cancelled");
   assert.equal(c.run.outcome, "cancelled");
+  // 사람이 멈춘 이유 뒤에 상관없는 작업공간 경고를 붙이지 않는다(ORB-301).
+  assert.match(c.run.summary, /사람이 멈췄어요/);
+  assert.doesNotMatch(c.run.summary, /보안 샌드박스가 아니에요/);
   assert.equal(getWork(w.app, w.work.id).status, "todo");
   assert.equal(delegationDone(s.runId), null);
   assert.deepEqual(leftoverWorktrees(w), []);

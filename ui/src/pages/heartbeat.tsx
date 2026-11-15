@@ -14,7 +14,7 @@ import { useDir } from "@/hooks/use-directory";
 import { api, enc, post } from "@/lib/api";
 import type { StateMeta, ToneName } from "@/lib/labels";
 import { runKindLabel } from "@/lib/run-text";
-import { wakeLine } from "@/lib/pickup";
+import { wakeLine, wakeWho } from "@/lib/pickup";
 import { VIEW_ONLY_REASON } from "@/lib/labels";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import { firstWhy } from "@/lib/form-why";
@@ -69,7 +69,6 @@ const WAKE_STATE: Record<string, StateMeta> = {
   held: { sym: "◇", text: "보류", tone: "warn" }, // 끝났지만 막혀 멈춘 깨우기(결과 '<…>:hold') — ✓ 끝으로 보이지 않게(ORB-288)
   failed: { sym: "✕", text: "실패", tone: "bad" },
 };
-const SOURCE: Record<string, string> = { change: "새 변경", timer: "할 일 집기", tracker: "트래커", manual: "사람이 깨움", routine: "정기 점검", retry: "다시 시도" };
 const SKIP: Record<string, string> = {
   no_isolated_executor: "격리 실행 장소도 무인 허용 카드도 없어요 — 검사는 사람이 누르세요",
   no_project: "프로젝트가 없어졌어요",
@@ -87,7 +86,6 @@ const SKIP: Record<string, string> = {
   ADMISSION_ERROR: "입장 검사가 실패했어요",
 };
 const KIND: Record<string, string> = { deps: "의존성", secrets: "비밀 스캔", docs: "문서", custom: "정책 명령" };
-const WORK: Record<string, string> = { watch: "변경 검사", pickup: "일감 집기", routine: "정기 점검" };
 
 export function unattendedTone(u: Unattended, dockerEngine: boolean | null | undefined): { tone: ToneName; sym: string; text: string } {
   // 격리 배지는 docker 엔진이 되는 것이 확인됐을 때만 — 안 되면 경고, 모르면 확인 전으로 보인다(모름을 통과처럼 보이지 않는다).
@@ -246,13 +244,14 @@ function WakeRow({ w }: { w: Wake }) {
   const skip = w.skipReason ? (SKIP[w.skipReason] ?? w.skipReason) : null;
   const detail = w.status === "failed" ? w.error : null;
   const line = wakeLine(w);
+  const who = wakeWho(w);
   return (
     <li className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/50">
       <StateBadge k={line.state} table={WAKE_STATE} />
-      <Tone tone={w.trigger === "human" ? "brand" : "muted"}>{SOURCE[w.source] ?? w.source}</Tone>
+      <Tone tone={w.trigger === "human" ? "brand" : "muted"}>{who.source}</Tone>
       <div className="min-w-0 flex-1 basis-56">
         <div className="truncate text-sm" title={w.reason}>
-          <span className="font-medium">{WORK[w.work] ?? w.work}</span> · {w.reason}
+          <span className="font-medium">{who.work}</span> · {w.reason}
           {w.coalesced > 0 && <span className="text-muted-foreground"> · {w.coalesced}번 합침</span>}
         </div>
         {skip && (

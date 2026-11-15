@@ -90,7 +90,6 @@ function assessPrepared(ctx: RepoContext, home: string, contract: Policy, change
 
   const reviews = loadReviews(ctx.store);
   const changeReviews = reviews.reviews.filter((r) => r.changeId === changeId && sameRepo(r.subject.repo, ctx.repo)); // GUARD:orb149-change
-  const statusReviews = changeReviews.length > 0 ? changeReviews : reviews.reviews; // GUARD:orb149-own
   // 사람이 "고쳤음·수용" 으로 처리한 지적은 머지 게이트처럼 겹쳐 본다 — 게이트는 처리됐다는데 카드는 열려 있다고 하지 않게.
   const resolutions = loadResolutions(ctx.store);
   let aiView: CardView["ai"] = { state: "UNKNOWN", label: "[알 수 없음]", reviewId: null, total: 0, requiredOpen: 0, staleReason: null, reason: "에이전트 설정을 읽지 못해 AI 리뷰 상태를 알 수 없다", findings: [] };
@@ -103,7 +102,8 @@ function assessPrepared(ctx: RepoContext, home: string, contract: Policy, change
       // 머지 게이트·CLI 와 같은 기준 — 맞는 리뷰 전부에 사람의 처리(고쳤음·수용)를 겹쳐 센다. 앞선 필수 지적을 깨끗한 새 리뷰가 가리지 못하고, 처리한 지적을 열림으로 세지 않는다.
       const resolved = withResolutions(changeReviews, resolutions.items);
       otherOpen = otherProfileOpenFindings(agents, choice.name, resolved, cur);
-      const s = liveReviewStatusOf(withResolutions(statusReviews, resolutions.items), cur);
+      // 이 변경의 리뷰만 — 다른 변경의 리뷰를 '오래됨'으로 빌려 보이지 않고 머지 게이트처럼 '미실행'(ORB-301 — 카드와 게이트가 엇갈리지 않게).
+      const s = liveReviewStatusOf(withResolutions(changeReviews, resolutions.items), cur);
       aiView = {
         state: s.state,
         label: s.label,

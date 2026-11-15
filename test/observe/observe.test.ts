@@ -307,7 +307,7 @@ test("observations are settled on the agent ledger without spending brain runs (
 test("a reaped diagnosis wake closes without entering repository delegation retry", async () => {
   const w = world(); const s = await w.source(); await readSource(w.app, s.id); const work = listWork(w.app)[0]!;
   const r = startRun(w.app, { kind: "manual", agentId: w.ops.id, projectId: w.project.id, workItemId: work.id, refs: { observe: true } });
-  const wake = operationsWake()!.begin(w.app, { agentId: w.ops.id, projectId: w.project.id, workItemId: work.id, version: work.version, runId: r.id });
+  const wake = operationsWake()!.begin(w.app, { agentId: w.ops.id, projectId: w.project.id, workItemId: work.id, version: work.version, runId: r.id, trigger: "auto" });
   assert.ok(wake);
   endRun(w.app, r.id, { status: "failed", outcome: "orphaned" });
   assert.equal(one<{ status: string }>(w.app.db, "SELECT status FROM wakes WHERE id = ?", wake!)!.status, "failed");

@@ -763,6 +763,8 @@ type WorkObservation = {
   }[];
   actions: Action[];
   executions: ObserveExecution[];
+  /** 지금 모두 멈춤인지 — 옛 서버는 보내지 않는다(undefined). */
+  estop?: boolean;
 };
 
 export function ObservationNote({ workId }: { workId: string }) {
@@ -800,7 +802,7 @@ export function ObservationNote({ workId }: { workId: string }) {
           ))}
         </div>
         {d.diagnoses.map((x) => {
-          const note = diagnosisNote(x.data.summary, d.sources[0]?.projectId);
+          const note = diagnosisNote(x.data.summary, d.sources[0]?.projectId, d.estop);
           return (
           <div key={x.id} className="space-y-2 border-t pt-3">
             <p className="flex flex-wrap items-center gap-2 text-sm">

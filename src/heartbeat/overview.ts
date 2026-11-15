@@ -1,6 +1,7 @@
 // 하트비트 한눈에 — ESTOP·틱 상태·프로젝트별 "누가 제어 중"(담당 에이전트·지금 도는 run·마지막 깨움·막힘)·최근 wake.
 import type { App } from "../core/app.ts";
 import { one } from "../core/db.ts";
+import { locationEngineOf } from "../core/hooks.ts";
 import { leadOf } from "../org/agents.ts";
 import { listProjects } from "../org/projects.ts";
 import { type Run, listRuns } from "../org/runs.ts";
@@ -36,6 +37,15 @@ function dockerEngineOf(app: App): boolean | null {
   }
 }
 
+/** 그 장소의 마지막 엔진 검진 — 읽다 오류가 나면 모르는 것(null)으로 둔다(화면 전체가 죽지 않게). */
+function locationEngine(app: App, location: string): boolean | null {
+  try {
+    return locationEngineOf(app, location);
+  } catch {
+    return null;
+  }
+}
+
 /** 프로젝트 장소가 docker context 를 고른 곳인가 — 기본 엔진 검진은 그 엔진을 말해 주지 못한다. 못 읽으면 모르는 것으로 둔다. */
 function hasDockerContext(app: App, location: string): boolean {
   if (location === "local") return false;
@@ -60,7 +70,8 @@ export function heartbeatOverview(app: App, o: { limit?: number } = {}): Heartbe
       watchBranches: p.watchBranches,
       lead: lead === null ? null : { id: lead.id, name: lead.name, status: lead.status, holds: lead.holds, autoPickup: lead.autoPickup, autoStart: lead.autoStart, reviewBrain: lead.reviewBrain },
       unattended: unattendedOf(app, p.id),
-      dockerEngine: hasDockerContext(app, p.execLocation) ? null : dockerEngine, // GUARD:orb185-engine-context
+      // context 장소는 기본 엔진 검진이 말해 주지 못한다 — 그 장소의 마지막 검진(ORB-301: 검진을 마치면 '확인 전'에 머물지 않게), 없으면 null.
+      dockerEngine: hasDockerContext(app, p.execLocation) ? locationEngine(app, p.execLocation) : dockerEngine, // GUARD:orb185-engine-context
       currentRun: listRuns(app, { projectId: p.id, status: "running", limit: 1 })[0] ?? null,
       lastWakeAt: listWakes(app, { projectId: p.id, limit: 1 })[0]?.at ?? null,
       strikes: s.strikes,
