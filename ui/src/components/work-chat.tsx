@@ -11,7 +11,7 @@ import { ClarifyChat } from "@/components/clarify-chat";
 import { WorkDraftCard } from "@/components/work-draft-card";
 import { useApi } from "@/hooks/use-api";
 import { enc, post } from "@/lib/api";
-import { CREATE_WORK_INSTEAD, type ClarifySession, type CommitResult, ENTER_HINT, NEW_CHAT_HINT, VIEWER_CHAT_NOTE, commitText, enterAction, noChatBrain, openWorkSession, readNotice, readSession, turnNotice, turnsFull, type TurnResult, workDraftOf } from "@/lib/clarify";
+import { CREATE_WORK_INSTEAD, type ClarifySession, type CommitResult, ENTER_HINT, NEW_CHAT_HINT, VIEWER_CHAT_NOTE, commitText, enterAction, noChatBrain, openWorkSession, readNextStep, readNotice, readSession, turnNotice, turnsFull, type TurnResult, workDraftOf } from "@/lib/clarify";
 import { WATCH_HOLD_LINK, watchHoldHref } from "@/lib/setup";
 import { chatReturnStore, clearChatReturn, useStore, bumpChange, openCreate, toast } from "@/lib/store";
 
@@ -99,11 +99,17 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
   if (list.error) return <Notice tone="bad">{list.error.message}</Notice>;
 
   const notice = current ? readNotice(current) : null;
+  const next = current ? readNextStep(current, agentId) : null;
   const draft = current?.status === "drafted" ? workDraftOf(current.draft) : null;
   return (
     <div className="flex flex-col gap-3" data-testid="agent-work-chat">
       {current?.brainNote && <Notice tone="info">{current.brainNote}</Notice>}
-      {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
+      {notice && (
+        <Notice tone={notice.tone}>
+          {notice.text}
+          {next && <> — <a href={next.href} className="font-medium underline">{next.text}</a></>}
+        </Notice>
+      )}
       {current ? (
         <>
           <ClarifyChat
