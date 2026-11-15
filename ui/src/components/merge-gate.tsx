@@ -15,7 +15,7 @@ import { firstWhy } from "@/lib/form-why";
 import { NO_DECIDE_PUSH, canDecideProject, changedSince } from "@/lib/decision";
 import { short } from "@/lib/format";
 import { josa, ro } from "@/lib/plain";
-import { type GateRefusal, type MergeGate, type MergeResult, type PushPreview, type PushResult, type SeenGate, activeRefusal, branchName, canMerge, canPush, canShowPush, gateChips, humanReviewBody, mergeBody, mergedStateOf, needsHuman, nothingToMerge, pushBody, pushResultText, refusalText, seenGateOf, shownGate } from "@/lib/merge-gate";
+import { type GateRefusal, type MergeGate, type MergeResult, type PushPreview, type PushResult, type SeenGate, activeRefusal, branchName, canMerge, canPush, canShowPush, gateChangedText, gateChips, humanReviewBody, mergeBody, mergedStateOf, needsHuman, nothingToMerge, pushBody, pushResultText, refusalText, seenGateOf, shownGate } from "@/lib/merge-gate";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { ProjectMember } from "@/lib/types";
 
@@ -338,6 +338,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
             disabled={!canMerge(g)}
             freeze={seenNow}
             changed={changed}
+            staleNote={gateChangedText(g)}
             onAct={(f) => (f === null ? stale() : guard(f, post<MergeResult>(`${base}/merge`, mergeBody(f))))}
             confirmTitle={`${branch} 에 합칠까요?`}
             confirm={`head ${short(g.head, 10)} 를 ${branch} 에 합쳐요(병합 커밋을 새로 만들어요). 누르면 서버가 판정을 다시 하고, 그 사이 바뀌었으면 합치지 않아요.`}

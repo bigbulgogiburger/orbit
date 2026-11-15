@@ -85,7 +85,8 @@ test("ORB-248 배포 줄: queue·build 는 글자 중간에서 끊기지 않는�
   // ORB-296 G-31: 'queue 3 · build 3' → '대기열 #3 · 빌드 #3'
   // ORB-316: 번호만 고정폭 span — 덩어리 줄바꿈 금지(whitespace-nowrap)는 그대로
   assert.match(d, /<span className="whitespace-nowrap">· 빌드 \{d\.buildNumber==null\?"미확인":<span className="font-mono">#\{d\.buildNumber\}<\/span>\}<\/span>/);
-  assert.match(d, /<span className="whitespace-nowrap">· 대기열 \{d\.queueId==null\?"미확인":<span className="font-mono">#\{d\.queueId\}<\/span>\}<\/span>/);
+  // ORB-317: 배포 기록 id 는 본문에서 빼고(풍선) 대기열이 줄 맨 앞 — 앞 '· ' 없이도 덩어리째 줄바꿈 금지
+  assert.match(d, /<span className="whitespace-nowrap">대기열 \{d\.queueId==null\?"미확인":<span className="font-mono">#\{d\.queueId\}<\/span>\}<\/span>/);
   assert.equal(/<p className="break-all font-mono text-xs">\{d\.id\} · queue/.test(d), false);
 });
 

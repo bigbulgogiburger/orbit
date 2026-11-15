@@ -3,6 +3,7 @@
 // 2) 결정 카드 빈틈의 터미널 안내('orbit check run')는 화면 단추 기준으로 바꿔 보인다 — 카드 화면 해시는 서버 글 그대로라 바꾸지 않는다.
 // 3) 게이트 보류 이유마다 그것을 푸는 길(검사 실행·AI 리뷰·결정 카드·지적 처리).
 import { staleTextKnown } from "./decision.ts";
+import { josa } from "./plain.ts";
 
 export const POLICY_PATH = ".orbit/policy.json";
 
@@ -18,7 +19,7 @@ export const POLICY_EXAMPLE = `{
 `;
 
 export const NO_POLICY_TITLE = "이 저장소에는 검사 규칙(.orbit/policy.json)이 없어요";
-const MAKE_POLICY = `저장소 맨 위에 ${POLICY_PATH} 를 만들고 아래 예시처럼 검사 명령을 적어 주세요(테스트 결과를 TAP 으로 내면 몇 개가 돌았는지까지 세요).`;
+const MAKE_POLICY = `저장소 맨 위에 ${POLICY_PATH}${josa(POLICY_PATH, "을", "를")} 만들고 아래 예시처럼 검사 명령을 적어 주세요(테스트 결과를 TAP 으로 내면 몇 개가 돌았는지까지 세요).`;
 export const NO_POLICY_STEPS: readonly string[] = [
   MAKE_POLICY,
   "기본 가지(main 등)에 커밋해 주세요 — Orbit 은 base 커밋에 있는 규칙만 믿어요(작업 중인 파일은 쓰지 않아요).",

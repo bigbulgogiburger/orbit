@@ -42,9 +42,13 @@ export function actionLine(a: { name: string; kind: string; target: string }): s
   return `${a.name}: ${ACTION_KIND[a.kind] ?? a.kind} · ${a.target}`;
 }
 /** 행동 틀 저장 단추가 꺼진 이유 — 켜질 수 있으면 null. */
+const ACTION_WORD = /^[A-Za-z0-9][A-Za-z0-9_.@:-]{0,199}$/;
 export function actionSaveBlocked(name: string, target: string): string | null {
   if (!name.trim() && !target.trim()) return "행동 틀 이름과 대상을 넣으면 저장할 수 있어요";
   if (!name.trim()) return "행동 틀 이름을 넣으면 저장할 수 있어요";
   if (!target.trim()) return "대상 서비스·컨테이너를 넣으면 저장할 수 있어요";
+  // 서버 규칙(src/observe/commands.ts word)과 같은 글자 — 틀린 칸과 쓸 수 있는 글자를 저장 전에 말한다(ORB-317 S099)
+  if (!ACTION_WORD.test(name.trim())) return "행동 틀 이름은 영문·숫자로 시작하고 영문·숫자와 _ . @ : - 만 쓸 수 있어요(한글·띄어쓰기 안 돼요)"; // GUARD:orb317-action-name
+  if (!ACTION_WORD.test(target.trim())) return "대상 서비스·컨테이너 이름은 영문·숫자로 시작하고 영문·숫자와 _ . @ : - 만 쓸 수 있어요";
   return null;
 }

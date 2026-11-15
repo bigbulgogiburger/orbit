@@ -17,7 +17,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { usePermit } from "@/hooks/use-permit";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { changeStore, liveStore, openCreate, setPalette, setTheme, themeStore, useStore, type Theme } from "@/lib/store";
+import { changeStore, liveStore, openCreate, setPalette, setTheme, THEME_LABEL, themeStore, useStore, type Theme } from "@/lib/store";
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -63,9 +63,9 @@ function LivePill() {
 }
 
 const THEME_ITEMS: { t: Theme; label: string; icon: typeof Sun }[] = [
-  { t: "system", label: "시스템 따라가기", icon: Monitor },
-  { t: "light", label: "밝게", icon: Sun },
-  { t: "dark", label: "어둡게", icon: Moon },
+  { t: "system", label: THEME_LABEL.system, icon: Monitor },
+  { t: "light", label: THEME_LABEL.light, icon: Sun },
+  { t: "dark", label: THEME_LABEL.dark, icon: Moon },
 ];
 
 function ThemeMenu() {

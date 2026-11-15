@@ -25,6 +25,7 @@ import { observeSourceLabel, workOriginView, workTitleView } from "@/lib/work-ti
 import { TrackerExports, TrackerNote } from "@/pages/trackers";
 import { ObservationNote } from "@/pages/observe";
 import { heldToast, josa, nextSteps, plainText, ro, splitCode } from "@/lib/plain";
+import { candidateText, summaryBesideHead } from "@/lib/run-text";
 import { pickedBy, type Picked } from "@/lib/pickup";
 import { focusSection } from "@/lib/focus-section";
 
@@ -349,7 +350,7 @@ function DelegateBox({ w, onDone }: { w: WorkDetail; onDone: () => void }) {
   const decideWhy = usePermit().why("decide", w.projectId);
   const why =
     decideWhy ?? (w.status !== "todo"
-      ? "할 일(todo) 상태일 때만 맡길 수 있어요."
+      ? `'할 일' 상태일 때만 맡길 수 있어요 — 지금은 '${WORK[w.status]?.text ?? "다른"}' 상태예요.` // GUARD:orb315-todo-word
       : !agent
         ? "맡을 담당 에이전트가 없어요 — 프로젝트 담당을 먼저 정하세요. 에이전트 대화창에서 일을 말하고 '맡기기'를 눌러도 돼요."
         : dir.ready && repos === 0
@@ -377,7 +378,7 @@ function DelegateBox({ w, onDone }: { w: WorkDetail; onDone: () => void }) {
           freeze={() => ({ version: w.version })}
           changed={(f) => f.version !== w.version}
           confirmTitle="담당에게 맡길까요?"
-          confirm={`${agent?.name ?? "담당"} 에게 '${w.title}'${josa(w.title, "을", "를")} 맡겨요. 두뇌(${agent?.brain ?? "?"})가 기본 브랜치에서 만든 후보 작업공간에서 파일을 고치고, Orbit 이 후보를 커밋해 검사·리뷰·결정 카드를 만들어요. 머지는 하지 않아요. worktree 는 보안 샌드박스가 아니에요 — 두뇌는 내 권한으로 돌아요.`}
+          confirm={`${agent?.name ?? "담당"} 에게 '${w.title}'${josa(w.title, "을", "를")} 맡겨요. 두뇌(${agent?.brain ?? "?"})가 기본 브랜치에서 만든 후보 작업공간에서 파일을 고치고, Orbit 이 후보를 커밋해 검사·리뷰·결정 카드를 만들어요. 머지는 하지 않아요. 후보 작업공간(worktree)은 보안 샌드박스가 아니에요 — 두뇌는 내 권한으로 돌아요.`}
           confirmLabel="맡기기"
           onAct={(f) => post<{ runId: string; status: string; hold: string | null }>(`/api/work/${enc(w.id)}/delegate`, { version: f.version })}
           ok={(r) => (r.status === "running" ? "맡겼어요 — 두뇌가 일하는 중이에요" : heldToast(r.hold))}
@@ -409,7 +410,11 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
   const root = strOf(r.refs.repoRoot);
   const cards = idsOf(r.refs.cardIds);
   const denied = writeDeniedNote(r);
-  const cardHref = cards.length > 0 && root ? candidateCardHref(`#/projects/${enc(w.projectId)}/repos/${enc(root)}`, commit, strOf(r.refs.base)) : null;
+  // 카드가 없어도 후보 커밋이 남았으면(검사 직전 보류 등) 그 변경을 볼 길을 준다 — '검사는 사람이 누르세요'의 그 화면(ORB-315 재확인 T073)
+  const rangeHref = commit && root ? candidateCardHref(`#/projects/${enc(w.projectId)}/repos/${enc(root)}`, commit, strOf(r.refs.base)) : null;
+  const cardHref = cards.length > 0 ? rangeHref : null;
+  const candidateHref = cards.length === 0 && r.status !== "running" ? rangeHref : null; // GUARD:orb315-candidate-link
+  const besideHead = r.error && r.summary ? summaryBesideHead(candidateText(r.summary), outcomeText(r.outcome)) : null;
   const chips: [string, string, typeof Receipt][] = [
     ...idsOf(r.refs.receiptIds).map((x): [string, string, typeof Receipt] => ["영수증", x, Receipt]),
     ...idsOf(r.refs.reviewIds).map((x): [string, string, typeof Receipt] => ["리뷰", x, ScanSearch]),
@@ -424,7 +429,9 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
         </span>
         <When iso={r.startedAt} className="text-xs" />
       </div>
-      {(r.error || r.summary) && <p className="text-xs break-words text-pretty text-muted-foreground">{localizeDayStarts(plainText(r.error ?? r.summary ?? ""))}</p>}
+      {/* 요약(무슨 일이 있었는지)과 오류(왜)가 둘 다 있으면 둘 다 — 오류만 보이면 '후보 브랜치는 남아 있어요' 같은 요약이 가려졌다(ORB-315 재확인 T073) */}
+      {besideHead !== null && <p className="text-xs break-words text-pretty text-muted-foreground">{localizeDayStarts(besideHead)}</p>}
+      {(r.error || r.summary) && <p className="text-xs break-words text-pretty text-muted-foreground">{localizeDayStarts(plainText(r.error ?? candidateText(r.summary ?? "")))}</p>}
       {r.status === "held" && !isBudgetUnset(r.outcome) && <HoldSteps code={holdCode(r.outcome, r.error)} projectId={w.projectId} />}
       {r.status === "held" && isBudgetUnset(r.outcome) && <BudgetUnsetNote />}
       {denied && (
@@ -451,7 +458,7 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
         )}
         {tree && (
           <span className="inline-flex items-center gap-1">
-            tree <IdChip id={tree} max="6rem" className="h-5" />
+            변경 내용(tree) <IdChip id={tree} max="6rem" className="h-5" />
           </span>
         )}
         {chips.map(([label, x, Icon]) => (
@@ -462,6 +469,11 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
         {cardHref !== null && (
           <a href={cardHref} className="font-medium text-foreground hover:underline">
             저장소에서 카드 보기
+          </a>
+        )}
+        {candidateHref !== null && (
+          <a href={candidateHref} className="font-medium text-foreground hover:underline">
+            저장소에서 후보 변경 보기
           </a>
         )}
         <IdChip id={r.id} max="6rem" className="h-5" />
@@ -534,7 +546,18 @@ function PickupLine({ pickup }: { pickup: WorkDetail["pickup"] }) {
   if (pickup.by !== null)
     return (
       <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground" data-testid="pickup-line">
-        스스로 집기: 리드 <AgentChip id={pickup.by} size={18} /> · 다음 틱에 집어요(담당은 그대로)
+        스스로 집기: 리드 <AgentChip id={pickup.by} size={18} /> ·{" "}
+        {pickup.after ? ( // GUARD:orb319-ui-after — 앞 일감이 있으면 '다음 틱'이라 약속하지 않는다
+          <>
+            앞 일감{" "}
+            <a href={`#/work/${enc(pickup.after.id)}`} className="font-medium text-primary hover:underline">
+              {pickup.after.title}
+            </a>{" "}
+            다음 차례예요(한 번에 하나씩 · 담당은 그대로)
+          </>
+        ) : (
+          "다음 틱에 집어요(담당은 그대로)"
+        )}
       </span>
     );
   return (

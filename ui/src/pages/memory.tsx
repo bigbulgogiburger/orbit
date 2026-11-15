@@ -19,6 +19,7 @@ import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import { firstWhy, overSizeWhy } from "@/lib/form-why";
 import { WHY_VIEWER } from "@/lib/permissions";
 import { memoryBodyView, nextSteps } from "@/lib/plain";
+import { localizeTimes } from "@/lib/format";
 
 type MemoryKind = "fact" | "decision" | "failure" | "handoff" | "note" | "run";
 type Memory = { id: string; projectId: string; kind: MemoryKind; title: string; body: string; ref: string | null; workItemId: string | null; at: string };
@@ -67,7 +68,7 @@ function ResultRow({ m }: { m: Memory }) {
         <When iso={m.at} className="shrink-0 text-xs" />
       </div>
       {m.body !== "" && (
-        <div className={cn("mt-1 text-[13px] leading-relaxed whitespace-pre-wrap break-words text-muted-foreground", !open && "line-clamp-3")}>{view.text}</div>
+        <div className={cn("mt-1 text-[13px] leading-relaxed whitespace-pre-wrap break-words text-muted-foreground", !open && "line-clamp-3")}>{localizeTimes(view.text)}</div>
       )}
       <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         {nextSteps(view.code, m.projectId).map((x) => (

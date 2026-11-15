@@ -19,16 +19,17 @@ const formActionsAround = (src: string, needle: string): string => {
 
 test("ORB-316 1·3 배포 기록 줄: 고정폭은 id·번호에만, 한국어 낱말(대기열·빌드·미확인)은 비례 글꼴", () => {
   const d = ui("components/deploy.tsx");
-  const row = d.slice(d.indexOf("<p className=\"flex flex-wrap gap-x-2"), d.indexOf("<p>{d.appVerification}</p>"));
+  const row = d.slice(d.indexOf("<p className=\"flex flex-wrap gap-x-2"), d.indexOf("{appVerificationText(d.appVerification,d.status)"));
   assert.doesNotMatch(row, /<p className="[^"]*font-mono/, "줄 전체에 고정폭을 걸었다 — '대기열'·'빌드'까지 ui-monospace");
-  assert.match(row, /<span className="min-w-0 break-all font-mono">\{d\.id\}<\/span>/);
-  assert.match(row, /· 대기열 \{d\.queueId==null\?"미확인":<span className="font-mono">#\{d\.queueId\}<\/span>\}/);
+  // 묶음 B5: 기록 id 는 ORB-317(UAT45 재확인 12)이 본문에서 빼 풍선으로 옮겼다 — 본문에는 번호만 고정폭
+  assert.match(row, /<p className="flex flex-wrap gap-x-2 text-xs" title=\{"배포 기록 "\+d\.id\}>/);
+  assert.match(row, />대기열 \{d\.queueId==null\?"미확인":<span className="font-mono">#\{d\.queueId\}<\/span>\}/);
   assert.match(row, /· 빌드 \{d\.buildNumber==null\?"미확인":<span className="font-mono">#\{d\.buildNumber\}<\/span>\}/);
 });
 
 test("ORB-316 1 배포 대상 줄: 360 폭에서 낱말 가운데서 꺾지 않는다('SS / H 터널') — 긴 주소만 넘칠 때 아무 데서나", () => {
   const d = ui("components/deploy.tsx");
-  const line = /<p className="([^"]*)">\{t\.endpoint\} · \{t\.job\} · \{TRANSPORT_TEXT/.exec(d);
+  const line = /<p className="([^"]*)">\{t\.endpoint\} · \{t\.job\} · \{transportText\(/.exec(d); // 묶음 B5: 운반 이름표는 ORB-317 transportText
   assert.ok(line, "대상 줄을 찾지 못했다");
   assert.doesNotMatch(line[1]!, /break-all/, "break-all 은 '터널'·'SSH' 가운데서도 꺾는다");
   assert.match(line[1]!, /break-keep/);

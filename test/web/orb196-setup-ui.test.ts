@@ -11,6 +11,7 @@ import * as brains from "../../ui/src/lib/brains.ts";
 import * as setup from "../../ui/src/lib/setup.ts";
 import * as plainLib from "../../ui/src/lib/plain.ts";
 import * as formatLib from "../../ui/src/lib/format.ts"; // 순수 함수 — 보류 사유의 예산 창 끝 시각(ORB-291 localizeDayStarts)
+import * as runTextLib from "../../ui/src/lib/run-text.ts"; // 맡기기 요약의 검사 이름표(ORB-315 candidateText)
 
 const uiDir = fileURLToPath(new URL("../../ui/src/", import.meta.url));
 const ui = (p: string) => readFileSync(join(uiDir, p), "utf8").replaceAll("\r\n", "\n");
@@ -42,6 +43,7 @@ function loadUi(file: string, extra: string, mocks: Record<string, unknown>) {
       if (name === "react") return react;
       if (name === "@/lib/plain") return plainLib; // 순수 함수라 진짜를 쓴다(ORB-260)
       if (name === "@/lib/format") return formatLib;
+      if (name === "@/lib/run-text") return runTextLib;
       if (name === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
       if (name in mocks) return mocks[name];
       return loose;

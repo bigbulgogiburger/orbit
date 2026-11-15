@@ -100,7 +100,7 @@ test("ORB-295 S46 시험 문장 저장 뒤 '시험' 탭에 머문다 — 탭은 
   const sd = ui("pages/skill-draft.tsx");
   assert.match(sd, /const draftTab = new Map<string, string>\(\);/);
   assert.match(sd, /const \[tab, setTabState\] = useState\(\(\) => draftTab\.get\(d\.id\) \?\? "draft"\);/);
-  assert.match(sd, /<Tabs value=\{tab\} onValueChange=\{setTab\}>/);
+  assert.match(sd, /<Tabs value=\{tab\} onValueChange=\{setTab\}( activationMode="manual")?>/); // ORB-317: 초점만으로는 탭이 안 바뀌게
   assert.doesNotMatch(sd, /<Tabs defaultValue="draft">/);
   assert.match(sd, /onSave=\{\(evals\) => \{ setTab\("tests"\); return post\(`\/api\/skills\/drafts\/\$\{enc\(d\.id\)\}\/evals`, \{ evals \}\); \}\}/);
 });

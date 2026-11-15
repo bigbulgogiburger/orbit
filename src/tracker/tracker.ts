@@ -8,6 +8,7 @@
 import { createHash } from "node:crypto";
 import { type App, newId } from "../core/app.ts";
 import { audit, ensureAudit } from "../core/audit.ts";
+import { josa } from "../core/josa.ts";
 import { all, jsonCol, migrate, one, run, tx } from "../core/db.ts";
 import { OrbitError, idOf, intIn, oneOfValue, text } from "../core/errors.ts";
 import { type PlainHttp, plainHttpOfText } from "../core/url.ts";
@@ -564,7 +565,7 @@ export async function readTrackerAuth(app: App, t: Tracker): Promise<TrackerAuth
       return { ok: true, values, token, auth: { email, token } };
     }
     if (t.auth === "token" && token === null) return { ok: false, values, code: "NO_SECRET", message: "금고에 토큰이 없어요 — 비밀 값을 먼저 넣어 주세요" };
-    if (t.tokenEnv !== null && token === null) return { ok: false, values, code: "ENV_EMPTY", message: `토큰 환경변수 ${t.tokenEnv} 가 비어 있어요 — 데몬을 띄운 셸에 넣어 주세요` };
+    if (t.tokenEnv !== null && token === null) return { ok: false, values, code: "ENV_EMPTY", message: `토큰 환경변수 ${t.tokenEnv}${josa(t.tokenEnv, "이", "가")} 비어 있어요 — 데몬을 띄운 셸에 넣어 주세요` }; // GUARD:orb317-env-josa
     return { ok: true, values, token, auth: null };
   } catch {
     return { ok: false, values, code: "VAULT_READ", message: "금고 값을 읽지 못했어요 — OS 금고 상태를 확인하세요" };

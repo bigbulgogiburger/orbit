@@ -406,7 +406,7 @@ function AddSource({ done, vault, guides, onNotice }: {
               <>
                 {choice("cloud", "클라우드", Object.entries(CLOUD_NAMES))}
                 <Notice>원천을 저장한 뒤 AI 와 대화로 명령 틀을 만들어요. 카드 적용 뒤 시험 읽기 6단계를 통과하고 직접 켜야 정기적으로 읽어요.</Notice>
-                <ReadOnlyCloudHelp guides={guides} />
+                <ReadOnlyCloudHelp guides={guides} platform={session?.platform} />
               </>
             )}
             {step === 3 && (
@@ -590,8 +590,9 @@ function SourceSettings({ source, reload }: {
         <ActionButton
           variant="outline" disabled={actionSaveBlocked(name, target) !== null}
           disabledReason={actionSaveBlocked(name, target)}
+          // GUARD:orb317-action-trim — 사전 검사와 같은 값(앞뒤 공백 뗌)을 보낸다
           onAct={() => post(`/api/observe/sources/${enc(source.id)}/actions`,
-            { name, kind, target })}
+            { name: name.trim(), kind, target: target.trim() })}
           after={() => { setName(""); setTarget(""); actions.reload(); }}
           ok="행동 틀을 저장했어요"
         >

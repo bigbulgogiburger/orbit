@@ -5,7 +5,7 @@ import { ActionButton, Actor, CodeHint, EmptyState, ErrorState, IdChip, KV, Noti
 import { localizeTimes } from "@/lib/format";
 import { Markdown } from "@/components/markdown";
 import { ApplyRow, CardRecommend, answerOptions } from "@/components/card-answers";
-import { APPLIED_BODY_NOTE, effectText, endedCardView, kindLabel } from "@/lib/card-text";
+import { APPLIED_BODY_NOTE, endedCardView, kindLabel, receiptConfirmText, subjectText } from "@/lib/card-text";
 import { cardBadge } from "@/lib/skills";
 import { Mascot } from "@/components/mascot";
 import { useApi } from "@/hooks/use-api";
@@ -13,7 +13,7 @@ import { useDir } from "@/hooks/use-directory";
 import { ApiError, enc, post } from "@/lib/api";
 import { deployNextSteps } from "@/lib/deploy-text";
 import { RUN_ID_RE } from "@/lib/route";
-import { applyRoleBlock, applyToast, approvalAnswerBody, approvalApplyTargetOf, approvalApplyText, changedSince, chosenLabel, receiptToast, seenOf } from "@/lib/decision";
+import { applyRoleBlock, applyToast, approvalAnswerBody, approvalApplyTargetOf, appliedLineText, approvalApplyText, changedSince, chosenLabel, receiptToast, seenOf } from "@/lib/decision";
 import { ACTION_RUN, ANSWER, APPROVAL_KIND, VIEW_ONLY_REASON, actionResultIsSentence, actionRunToast } from "@/lib/labels";
 import { answererText, applierText } from "@/lib/permissions";
 import { bumpChange, markShownFail, sessionStore, showFail, toast, useStore } from "@/lib/store";
@@ -240,7 +240,8 @@ export function ApprovalPage({ id }: { id: string }) {
               ))}
             </p>
           )}
-          {a.recommend && (
+          {/* 추천은 아직 답을 받는 카드에만 — 끝난(만료·대체·적용) 카드에 '추천 ✓ 시작'이 남아 답할 수 있는 것처럼 보이지 않게(ORB-315 E-22). */}
+          {a.recommend && isOpen && ( // GUARD:orb315-recommend-open
             <div className="mt-5">
               <CardRecommend answer={a.recommend} label={a.options.find((o) => o.answer === a.recommend)?.label ?? ANSWER[a.recommend] ?? a.recommend} />
             </div>
@@ -279,7 +280,7 @@ export function ApprovalPage({ id }: { id: string }) {
                       }
                     }}
                     confirmTitle={`'${o.label}'${ro(o.label)} 접수할까요?`}
-                    confirm={`접수만으로는 효력이 없어요 — '적용'을 눌러야 생기고, 적용할 때 조건을 다시 확인해요. ${effectText(o.effect)}`}
+                    confirm={receiptConfirmText(o.answer, o.effect)}
                     confirmLabel={`${o.label}${ro(o.label)} 접수`}
                     danger={o.answer === "reject"}
                     ok={() => receiptToast(o.label)}
@@ -302,7 +303,7 @@ export function ApprovalPage({ id }: { id: string }) {
               <p className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
                 <CardState a={a} />
                 <span className="min-w-0 break-words">
-                  '{chosenLabel(a)}'{a.applyResult && ran === null ? ` · ${a.applyResult}` : ""}
+                  {appliedLineText(a, ran === null)}
                 </span>
               </p>
             )}
@@ -321,6 +322,14 @@ export function ApprovalPage({ id }: { id: string }) {
               </Notice>
             )}
           </div>
+          {/* 명령 틀 고정 카드 — 적용 뒤 '시험 읽기'를 누를 곳으로 가는 길(ORB-315 H-26). */}
+          {a.kind === "observe-template" && typeof a.payload?.sourceId === "string" && (
+            <p className="mt-3 text-sm">
+              <a href={`#/observe?source=${enc(a.payload.sourceId)}`} data-testid="template-page-link" className="font-medium text-primary underline">
+                명령 틀 화면으로 — 시험 읽기·켜기
+              </a>
+            </p>
+          )}
           {a.kind === "observe-action" && <ObserveRun a={a} exec={exec.data?.execution} failed={exec.error !== null} refresh={() => { exec.reload(); refresh(); }} />}
           {/* 배포 결과·요청 단추도 본문 위에 — 적용된 배포 카드의 '적용한 결과는 위에 있어요'가 맞게(ORB-301). */}
           {a.kind === "deploy" && <DeployApproval a={a} />}
@@ -339,7 +348,7 @@ export function ApprovalPage({ id }: { id: string }) {
           <KV
             rows={[
               ["만든 이", <span className="flex flex-wrap items-center gap-2"><Actor actor={a.createdBy} /> <When iso={a.createdAt} className="text-xs" /></span>],
-              ["대상", <IdChip id={a.subjectKey} max="12rem" />],
+              ["대상", <span className="break-words" title={a.subjectKey}>{subjectText(a.subjectKey, (id) => dir.projectOf(id)?.name ?? (id.startsWith("agt-") ? dir.agentOf(id)?.name : null))}</span>],
               ["카드", <IdChip id={a.cardId} />],
               a.answeredAt ? ["답한 때", <When iso={a.answeredAt} />] : null,
               a.appliedAt ? ["적용한 때", <When iso={a.appliedAt} />] : null,

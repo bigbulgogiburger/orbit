@@ -33,9 +33,12 @@ export const START_OPTIONS: readonly ApprovalOption[] = [
 
 // 카드 본문의 고지(ORB-145) — 정적 문구다. 프로젝트 장소를 여기서 읽지 않는다(장소가 바뀔 때마다 카드 해시가 바뀌지 않게).
 // 착수 카드는 두뇌 실행 승인이지 모델이 쓴 코드를 이 PC 에서 돌리라는 승인이 아니다 — 후보 검사는 검사 직전에 무인 실행 조건을 본다.
-export const CHECK_CONDITION_NOTE = "격리 실행 장소가 있으면 그 안에서, 적용된 무인 로컬 실행 허용 카드가 있으면 이 PC 에서 검사해요. 둘 다 없으면 후보를 검사하지 않고 보류한 뒤 알려요(no_isolated_executor).";
+export const CHECK_CONDITION_NOTE = "격리 실행 장소가 있으면 그 안에서, 적용된 무인 로컬 실행 허용 카드가 있으면 이 PC 에서 검사해요. 둘 다 없으면 후보를 검사하지 않고 보류한 뒤 알려요.";
 /** 일감 종류의 사람 말(화면 ui/src/lib/labels.ts WORK_KIND 와 같은 말). */
 const KIND_TEXT: Readonly<Record<string, string>> = { task: "작업", incident: "장애", change: "변경 요청", inquiry: "문의", routine: "정기 점검", alert: "알림" };
+/** 일감 상태의 사람 말(화면 ui/src/lib/labels.ts WORK 와 같은 말) — 이유 글에 todo·backlog 원값을 쓰지 않는다(ORB-315). */
+const STATUS_TEXT: Readonly<Record<string, string>> = { backlog: "백로그", todo: "할 일", in_progress: "진행 중", in_review: "검토 중", blocked: "막힘", done: "끝", cancelled: "취소" };
+const statusText = (status: string): string => `'${STATUS_TEXT[status] ?? "다른"}' 상태`;
 export const ESTOP_CARD_NOTE = "모두 멈춤(ESTOP)이 켜지면 이 맡기기는 시작하지 않고, 이미 돌고 있으면 후보 검사 전에 멈춰요.";
 /** ESTOP 중이라 적용된 착수 줄을 집지 않고 기다릴 때 대기열 줄 result 에 남기는 고정 문구(화면이 이 값을 보고 안내를 바꾼다). */
 export const ESTOP_WAIT = "ESTOP 중 대기 — 모두 멈춤을 풀면 다음 틱에 시작";
@@ -43,7 +46,7 @@ export const ESTOP_WAIT = "ESTOP 중 대기 — 모두 멈춤을 풀면 다음 �
 /** 지금 상태의 착수 스냅샷. 일감이 할 일이 아니거나 담당·저장소·두뇌를 정할 수 없으면 던진다. */
 export function snapshotFor(app: App, workItemId: string, agentId?: string | null): { snap: StartSnapshot; work: WorkItem; agent: Agent; repo: RepoChoice } {
   const work = getWork(app, workItemId);
-  if (work.status !== "todo" || work.checkoutRunId !== null) throw new OrbitError("CONFLICT", `할 일(todo)이 아니에요(${work.status})`);
+  if (work.status !== "todo" || work.checkoutRunId !== null) throw new OrbitError("CONFLICT", work.status === "todo" ? "이미 맡겨진 일감이에요" : `할 일 상태가 아니에요 — 지금 ${statusText(work.status)}예요`);
   const agent = agentFor(app, work, agentId);
   const repo = repoFor(app, work.projectId);
   const profile = getBrain(app, agent.brain);
@@ -67,7 +70,7 @@ export function startStaleReason(app: App, payload: Record<string, unknown>, o: 
   } catch {
     return "일감이 없어요";
   }
-  if (work.status !== "todo" || work.checkoutRunId !== null) return `일감이 더는 할 일(todo)이 아니에요(${work.status})`;
+  if (work.status !== "todo" || work.checkoutRunId !== null) return work.status === "todo" ? "일감이 이미 맡겨져 더는 할 일이 아니에요" : `일감이 ${statusText(work.status)}로 바뀌어 더는 할 일이 아니에요`; // GUARD:orb315-status-word
   if (work.assigneeAgentId !== null && work.assigneeAgentId !== p.agentId) return "카드를 낸 뒤 담당이 바뀌었어요";
   if (work.version !== p.workVersion) return "카드를 낸 뒤 일감이 바뀌었어요";
   let agent: Agent;

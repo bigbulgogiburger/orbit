@@ -128,7 +128,7 @@ export function httpUrl(v: unknown, what: string, allowPlainHttp?: boolean): str
     throw new OrbitError("BAD_INPUT", `${what}: 주소 모양이 아니에요`);
   }
   if (u.protocol !== "http:" && u.protocol !== "https:") throw new OrbitError("BAD_INPUT", `${what}: http(s) 주소만 쓸 수 있어요`);
-  if (u.username !== "" || u.password !== "") throw new OrbitError("BAD_INPUT", `${what} 에 사용자·비밀번호를 넣지 않아요 — 비밀은 환경변수 이름으로`);
+  if (u.username !== "" || u.password !== "") throw new OrbitError("BAD_INPUT", `${what}에 사용자·비밀번호를 넣지 않아요 — 비밀은 환경변수 이름으로 넣어 주세요`);
   if (allowPlainHttp !== undefined && plainHttpOf(u, allowPlainHttp) === "blocked")
     throw new OrbitError("BAD_INPUT", `${what}: 평문 http 예요 — 토큰·내용이 암호화 없이 나가요. https 로 적거나, 폐쇄망 등 꼭 필요할 때만 '평문 http 허용(allowPlainHttp)'을 함께 켜요`);
   return s;

@@ -94,7 +94,7 @@ test("ORB-314 K-50 기억 목록 — '결과: admission:BUDGET_HARD' 는 문장�
   assert.deepEqual(memoryBodyView("결과: deploy-failed"), { text: "결과: deploy-failed", code: null });
   assert.deepEqual(memoryBodyView("결과: rejected"), { text: "결과: rejected", code: null });
   const page = ui("pages/memory.tsx");
-  assert.match(page, /\{view\.text\}<\/div>/);
+  assert.match(page, /\{localizeTimes\(view\.text\)\}<\/div>/); // 같은 글에 ORB-315 시각 바꾸기를 씌운 꼴
   assert.doesNotMatch(page, /\{m\.body\}<\/div>/);
   assert.match(page, /nextSteps\(view\.code, m\.projectId\)/);
 });

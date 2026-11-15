@@ -47,6 +47,8 @@ type FeedItem = {
   verb: string;
   unread?: boolean;
   notificationId?: string;
+  /** 나를 기다리는 것 줄의 종류 — 요약 칩이 탭과 같은 피드에서 센다(ORB-317 Z-12). */
+  attKind?: AttentionItem["kind"];
   run?: Run;
   /** 막힘 사유 코드(작은 표지)와 그 사유를 풀러 가는 길(ORB-291) — 본문에는 코드를 두지 않는다. */
   code?: string | null;
@@ -86,6 +88,13 @@ function attentionBody(i: AttentionItem): string {
   return hideCodes(i.why);
 }
 
+/** 피드의 '나를 기다리는 것' 줄을 종류별로 — 요약 칩과 탭이 같은 수를 보인다. */
+export function feedCounts(feed: readonly Pick<FeedItem, "attKind">[]): Record<AttentionItem["kind"], number> {
+  const c: Record<AttentionItem["kind"], number> = { decide: 0, apply: 0, gap: 0, blocked: 0, alert: 0 };
+  for (const x of feed) if (x.attKind !== undefined) c[x.attKind] += 1;
+  return c;
+}
+
 function buildFeed(dir: Directory, notes: Notification[]): FeedItem[] {
   const att = dir.attention?.items ?? [];
   // 읽지 않은 경고 알림은 /api/attention 에도 들어온다 — 알림 칸에서 한 번만 보이게 겹친 줄은 뺀다.
@@ -99,6 +108,7 @@ function buildFeed(dir: Directory, notes: Notification[]): FeedItem[] {
         key: `att-${idx}-${i.href}`,
         group: "attention",
         filter: i.kind === "decide" || i.kind === "apply" ? "decide" : "alert",
+        attKind: i.kind,
         label: meta.label,
         sym: meta.sym,
         tone: meta.tone,
@@ -291,7 +301,8 @@ export function HomePage() {
   const motion = feedMotion(authors);
   const count = (f: Filter) => feed.filter((x) => x.filter === f).length;
   const unread = (notes.data?.notifications ?? []).filter((n) => n.readAt === null).length;
-  const c = att?.counts ?? { decide: 0, apply: 0, gap: 0, blocked: 0, alert: 0 };
+  // 요약 칩 수는 탭과 같은 피드에서 센다 — 알림 칸과 겹쳐 빠진 경보까지 /api/attention 수로 세면 칩(66)과 탭(50)이 달랐다(ORB-317 Z-12).
+  const c = feedCounts(feed); // GUARD:orb317-chip-feed
   const total = att?.items.length ?? 0;
   const crew = dir.agents.filter((a) => a.status !== "retired");
   // 다른 탭에서 로그인이 바뀌었으면 옛 이름으로 인사하지 않는다(ORB-245).

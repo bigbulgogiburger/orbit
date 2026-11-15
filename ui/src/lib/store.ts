@@ -73,6 +73,8 @@ export const dismissToast = (id: number) => toastStore.set((xs) => xs.filter((x)
 
 // ── 테마: system → light → dark. 고른 값은 브라우저 저장소의 orbit-theme 키, 기본은 시스템 ──
 export type Theme = "system" | "light" | "dark";
+/** 테마 이름 — 위 막대 「테마 바꾸기」 메뉴와 ⌘K 가 같은 말을 쓴다(ORB-315 Z-34). */
+export const THEME_LABEL: Readonly<Record<Theme, string>> = { system: "시스템 테마 따라가기", light: "밝은 테마", dark: "어두운 테마" };
 function loadTheme(): Theme {
   try {
     const v = localStorage.getItem("orbit-theme");

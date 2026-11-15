@@ -141,7 +141,8 @@ test("ORB-145 착수 카드 본문에 후보 검사 조건(격리·허용 카드
   assert.ok(body.includes(ESTOP_CARD_NOTE), body);
   assert.match(body, /격리 실행 장소가 있으면 그 안에서/);
   assert.match(body, /적용된 무인 로컬 실행 허용 카드가 있으면 이 PC 에서/);
-  assert.match(body, /둘 다 없으면 후보를 검사하지 않고 보류한 뒤 알려요\(no_isolated_executor\)/);
+  assert.match(body, /둘 다 없으면 후보를 검사하지 않고 보류한 뒤 알려요\./);
+  assert.doesNotMatch(body, /no_isolated_executor/, "본문 문장 속에 영어 사유 코드가 남았다(ORB-315)");
   assert.match(body, /모두 멈춤\(ESTOP\)이 켜지면 이 맡기기는 시작하지 않고, 이미 돌고 있으면 후보 검사 전에 멈춰요/);
 });
 

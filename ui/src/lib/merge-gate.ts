@@ -51,6 +51,18 @@ export function seenGateOf(g: MergeGate | null | undefined): SeenGate | null {
   return { gateHash: g.gateHash, head: g.head, base: g.base, target: g.targetRef };
 }
 
+/**
+ * 병합 확인창을 연 사이 판정이 바뀌었을 때의 한 줄(ORB-317 E-20) — '카드'가 아니라 병합 판정이 바뀐 것이고, 지금 판정의 이유를 같이 말한다.
+ * 대상 가지가 움직였으면 그 말, 보류면 서버 설명 첫 줄, 그 밖(통과인데 해시만 다름)은 다시 계산됐다는 말.
+ */
+export function gateChangedText(now: Pick<MergeGate, "verdict" | "reasons" | "explain"> | null | undefined): string {
+  const why = now == null ? "판정을 읽지 못했어요"
+    : now.reasons.includes("TARGET_MOVED") ? "그 사이 대상 가지가 움직였어요" // GUARD:orb317-gate-changed
+    : now.verdict === "HOLD" ? (now.explain[0]?.text.replace(/[.。]?$/, "") ?? "지금 판정은 보류예요")
+    : "변경·검사 기록이 바뀌어 판정을 새로 했어요";
+  return `병합 판정이 바뀌었어요 — ${why}. 닫고 바뀐 판정을 확인해 주세요.`;
+}
+
 /** 병합 요청 본문 — 얼린 판정에서만 만든다(서버는 해시가 지금 판정과 다르면 409). */
 export function mergeBody(seen: SeenGate): { head: string; base: string; target: string; seenGateHash: string } {
   return { head: seen.head, base: seen.base, target: seen.target, seenGateHash: seen.gateHash };

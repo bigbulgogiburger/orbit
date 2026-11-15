@@ -57,7 +57,7 @@ export function ClarifyChat({
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="tnum font-medium" data-testid="clarify-progress">
           {progressText(session)}
-          {turnsText(session) !== null && <span className="ml-2 font-normal">· {turnsText(session)}</span>}
+          {turnsText(session) !== null && <span className="font-normal">{` · ${turnsText(session)}`}</span>} {/* GUARD:orb317-progress-dot — 가운뎃점 앞뒤 글자 공백(여백만으론 '2/20·'로 읽힘) */}
         </span>
         {open && session.missing.length > 0 && <span>아직 정할 것: {missingText(session)}</span>}
       </div>
