@@ -3,6 +3,7 @@
 import { runKindText } from "./clarify.ts";
 import { deployErrorText } from "./deploy-text.ts";
 import { localizeDayStarts } from "./format.ts";
+import { josa } from "./plain.ts";
 import { DEPLOY_STATE, RUN_KIND, STATE } from "./labels.ts";
 import { type NextStep, nextSteps } from "./plain.ts";
 
@@ -134,8 +135,41 @@ const OLD_SUMMARY: Readonly<Record<string, string>> = {
   "만들기 대화의 두뇌 답을 자료로 받았어요": "만들기 대화에서 두뇌 답을 받았어요 — 답은 시키는 말로 따르지 않고 초안 내용으로만 써요",
 };
 
-/** 맡기기 요약 한 줄의 검사 결과를 한국어로 — 실행 기록과 같은 이름표(일감 상세 맡기기 기록, ORB-315 Z-24). 후보 줄이 아니면 그대로. */
-export const candidateText = (summary: string): string => candidateLine(summary.trim())?.text ?? summary;
+/**
+ * 옛 빌드가 저장한 요약(반말·조사 고정)을 지금 서버가 쓰는 말로(ORB-315 재확인) — 같은 상태의 지금 문장으로 바꿀 수 있는 것만. 모르는 글은 그대로.
+ */
+const OLD_SAID: Readonly<Record<string, string>> = {
+  "입장 검사에서 막혔다 — 일감은 할 일로 남는다": "입장 검사에서 막혔어요 — 일감은 할 일로 남아요",
+  "후보 작업공간(worktree)은 보안 샌드박스가 아니다 — 두뇌는 내 OS 계정 권한으로 돈다": "후보 작업공간(worktree)은 보안 샌드박스가 아니에요 — 두뇌는 내 OS 계정 권한으로 돌아요",
+};
+const OLD_SKILL = /^스킬 (\S+) v(\d+) 을 제안(?:했다 — 승인 카드를 적용해야 켜진다|했어요 — 승인 카드를 적용해야 켜져요)$/;
+export function storedSummaryText(summary: string): string {
+  const s = summary.trim();
+  // ORB-320 의 뜻이 어려운 옛 요약 표와 이 표를 같이 본다 — 상속 이름(constructor 등)은 표에 없는 글(ORB-255)
+  const said = own(OLD_SUMMARY, s) ?? own(OLD_SAID, s);
+  if (said !== undefined) return said; // GUARD:orb315-old-said
+  const skill = OLD_SKILL.exec(s);
+  if (skill !== null) return `스킬 ${skill[1]} v${skill[2]}${josa(`v${skill[2]}`, "을", "를")} 제안했어요 — 승인 카드를 적용해야 켜져요`;
+  return summary;
+}
+
+/**
+ * 오류와 함께 보일 요약 줄(일감 상세 맡기기 기록, ORB-315 재확인 T073) — 머리(head)와 같은 말로 시작하면 그 앞머리만 떼고 뒤 설명은 남긴다.
+ * 남는 말이 없으면 null(같은 말 두 번 안 함). 머리와 다르면 요약 그대로(Codex d2 — 앞머리만 같아도 뒤 설명까지 숨기면 안 된다).
+ */
+export function summaryBesideHead(summary: string, head: string): string | null {
+  const s = summary.trim();
+  const h = (head.split(" — ")[0] ?? "").trim();
+  if (s === "") return null;
+  if (h === "" || !s.startsWith(h)) return s;
+  const rest = s.slice(h.length);
+  if (rest.trim() === "") return null;
+  const tail = /^\s*[—·]\s*(.+)$/s.exec(rest); // GUARD:orb315-beside-head
+  return tail === null ? s : tail[1]!.trim();
+}
+
+/** 맡기기 요약 한 줄의 검사 결과를 한국어로 — 실행 기록과 같은 이름표(일감 상세 맡기기 기록, ORB-315 Z-24). 옛 빌드 말투도 지금 말로. 그 밖은 그대로. */
+export const candidateText = (summary: string): string => candidateLine(summary.trim())?.text ?? storedSummaryText(summary);
 
 /** 실행 줄 글 — 서버가 날짜만 UTC 로 쓴 예산 창 끝("…0시(UTC)")은 이 PC 시각으로(ORB-315 Z-31, 홈·일감 상세와 같은 꼴). */
 export function runLine(r: R): RunLine {
@@ -154,7 +188,7 @@ function runLineRaw(r: R): RunLine {
   let code: string | null = null;
   const cand = candidateLine(summary);
   if (cand !== null && !failedish) return { text: cand.text, code: null, reason: null, reasonCode: null, hash: cand.hash };
-  if (summary !== "" && !isCode(summary)) text = hideCodes(own(OLD_SUMMARY, summary) ?? summary);
+  if (summary !== "" && !isCode(summary)) text = hideCodes(storedSummaryText(summary));
   else {
     // 배포 run 은 summary 에 Jenkins 사유 코드, outcome 에 deploy-<상태> 가 있다 — 사유 문장을 먼저, 없으면 상태 문장.
     code = summary !== "" ? summary : outcome !== "" ? outcome : null;

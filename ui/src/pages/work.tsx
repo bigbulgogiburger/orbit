@@ -25,7 +25,7 @@ import { observeSourceLabel, workOriginView, workTitleView } from "@/lib/work-ti
 import { TrackerExports, TrackerNote } from "@/pages/trackers";
 import { ObservationNote } from "@/pages/observe";
 import { heldToast, josa, nextSteps, plainText, ro, splitCode } from "@/lib/plain";
-import { candidateText } from "@/lib/run-text";
+import { candidateText, summaryBesideHead } from "@/lib/run-text";
 import { pickedBy, type Picked } from "@/lib/pickup";
 import { focusSection } from "@/lib/focus-section";
 
@@ -350,7 +350,7 @@ function DelegateBox({ w, onDone }: { w: WorkDetail; onDone: () => void }) {
   const decideWhy = usePermit().why("decide", w.projectId);
   const why =
     decideWhy ?? (w.status !== "todo"
-      ? "할 일(todo) 상태일 때만 맡길 수 있어요."
+      ? `'할 일' 상태일 때만 맡길 수 있어요 — 지금은 '${WORK[w.status]?.text ?? "다른"}' 상태예요.` // GUARD:orb315-todo-word
       : !agent
         ? "맡을 담당 에이전트가 없어요 — 프로젝트 담당을 먼저 정하세요. 에이전트 대화창에서 일을 말하고 '맡기기'를 눌러도 돼요."
         : dir.ready && repos === 0
@@ -410,7 +410,11 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
   const root = strOf(r.refs.repoRoot);
   const cards = idsOf(r.refs.cardIds);
   const denied = writeDeniedNote(r);
-  const cardHref = cards.length > 0 && root ? candidateCardHref(`#/projects/${enc(w.projectId)}/repos/${enc(root)}`, commit, strOf(r.refs.base)) : null;
+  // 카드가 없어도 후보 커밋이 남았으면(검사 직전 보류 등) 그 변경을 볼 길을 준다 — '검사는 사람이 누르세요'의 그 화면(ORB-315 재확인 T073)
+  const rangeHref = commit && root ? candidateCardHref(`#/projects/${enc(w.projectId)}/repos/${enc(root)}`, commit, strOf(r.refs.base)) : null;
+  const cardHref = cards.length > 0 ? rangeHref : null;
+  const candidateHref = cards.length === 0 && r.status !== "running" ? rangeHref : null; // GUARD:orb315-candidate-link
+  const besideHead = r.error && r.summary ? summaryBesideHead(candidateText(r.summary), outcomeText(r.outcome)) : null;
   const chips: [string, string, typeof Receipt][] = [
     ...idsOf(r.refs.receiptIds).map((x): [string, string, typeof Receipt] => ["영수증", x, Receipt]),
     ...idsOf(r.refs.reviewIds).map((x): [string, string, typeof Receipt] => ["리뷰", x, ScanSearch]),
@@ -425,6 +429,8 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
         </span>
         <When iso={r.startedAt} className="text-xs" />
       </div>
+      {/* 요약(무슨 일이 있었는지)과 오류(왜)가 둘 다 있으면 둘 다 — 오류만 보이면 '후보 브랜치는 남아 있어요' 같은 요약이 가려졌다(ORB-315 재확인 T073) */}
+      {besideHead !== null && <p className="text-xs break-words text-pretty text-muted-foreground">{localizeDayStarts(besideHead)}</p>}
       {(r.error || r.summary) && <p className="text-xs break-words text-pretty text-muted-foreground">{localizeDayStarts(plainText(r.error ?? candidateText(r.summary ?? "")))}</p>}
       {r.status === "held" && !isBudgetUnset(r.outcome) && <HoldSteps code={holdCode(r.outcome, r.error)} projectId={w.projectId} />}
       {r.status === "held" && isBudgetUnset(r.outcome) && <BudgetUnsetNote />}
@@ -463,6 +469,11 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
         {cardHref !== null && (
           <a href={cardHref} className="font-medium text-foreground hover:underline">
             저장소에서 카드 보기
+          </a>
+        )}
+        {candidateHref !== null && (
+          <a href={candidateHref} className="font-medium text-foreground hover:underline">
+            저장소에서 후보 변경 보기
           </a>
         )}
         <IdChip id={r.id} max="6rem" className="h-5" />

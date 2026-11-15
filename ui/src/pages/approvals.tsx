@@ -5,7 +5,7 @@ import { ActionButton, Actor, CodeHint, EmptyState, ErrorState, IdChip, KV, Noti
 import { localizeTimes } from "@/lib/format";
 import { Markdown } from "@/components/markdown";
 import { ApplyRow, CardRecommend, answerOptions } from "@/components/card-answers";
-import { APPLIED_BODY_NOTE, effectText, endedCardView, kindLabel } from "@/lib/card-text";
+import { APPLIED_BODY_NOTE, effectText, endedCardView, kindLabel, subjectText } from "@/lib/card-text";
 import { cardBadge } from "@/lib/skills";
 import { Mascot } from "@/components/mascot";
 import { useApi } from "@/hooks/use-api";
@@ -348,7 +348,7 @@ export function ApprovalPage({ id }: { id: string }) {
           <KV
             rows={[
               ["만든 이", <span className="flex flex-wrap items-center gap-2"><Actor actor={a.createdBy} /> <When iso={a.createdAt} className="text-xs" /></span>],
-              ["대상", <IdChip id={a.subjectKey} max="12rem" />],
+              ["대상", <span className="break-words" title={a.subjectKey}>{subjectText(a.subjectKey, (id) => dir.projectOf(id)?.name ?? (id.startsWith("agt-") ? dir.agentOf(id)?.name : null))}</span>],
               ["카드", <IdChip id={a.cardId} />],
               a.answeredAt ? ["답한 때", <When iso={a.answeredAt} />] : null,
               a.appliedAt ? ["적용한 때", <When iso={a.appliedAt} />] : null,

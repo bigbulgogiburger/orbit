@@ -551,8 +551,22 @@ const RUN_OUTCOME_LABEL: Readonly<Record<string, string>> = {
   error: "오류", crash: "멈춤(오류)", ok: "성공", ran: "실행함", review: "리뷰", "review-error": "리뷰 오류", "review-not-run": "리뷰 안 함",
   "review-refused": "리뷰 거절", "check-refused": "검사 거절", "no-repo": "저장소 없음", "no-command": "명령 없음", "external-head": "바깥 커밋",
   problems: "문제 있음", receipt: "영수증", unreadable: "못 읽음", "deploy-unknown": "배포 결과 모름",
+  // ORB-315 재확인 S090 — 이번 빌드가 쓴 기억 줄에 남던 원값
+  candidate: "후보 준비됨", "deploy-succeeded": "배포 성공", "deploy-failed": "배포 실패", "deploy-aborted": "배포 중단", "deploy-held": "배포 보류",
+  PASS: "통과", FAIL: "실패", FAILED: "실패", HOLD: "보류", NO_FINDINGS: "지적 없음", BUDGET_SPARE: "예산 여유를 남기려 건너뜀",
+  JENKINS_SUCCESS_APP_PENDING: "Jenkins 빌드 성공(앱 확인은 따로)",
 };
-const outcomeName = (o: string | null): string | null => (o === null ? null : (RUN_OUTCOME_LABEL[o] ?? o));
+/** 결과 원값 → 이름. 'admission:<코드>'(맡기기 시작 조건 막힘)는 '시작 조건에 막힘'. 표에 없으면 원문 그대로(지어내지 않는다). */
+const ADMISSION_LABEL: Readonly<Record<string, string>> = { BUDGET_HARD: "예산 한도", BUDGET_UNSET: "예산 미설정", BUDGET_UNPRICED: "가격 모르는 사용량", ESTOP: "모두 멈춤", no_isolated_executor: "격리 실행 장소 없음" };
+const outcomeName = (o: string | null): string | null => {
+  if (o === null) return null;
+  if (RUN_OUTCOME_LABEL[o] !== undefined) return RUN_OUTCOME_LABEL[o];
+  if (!o.startsWith("admission:")) return o;
+  const why = ADMISSION_LABEL[o.slice("admission:".length)];
+  return why === undefined ? "시작 조건에 막힘" : `시작 조건에 막힘(${why})`; // GUARD:orb315-memory-outcome
+};
+/** 요약 첫 줄이 코드 하나뿐이면(JENKINS_SUCCESS_APP_PENDING 등) 제목에는 그 이름을 쓴다. */
+const headName = (line: string): string => (/^[A-Z][A-Z0-9_]{2,}$/.test(line) ? (RUN_OUTCOME_LABEL[line] ?? line) : line);
 /** 에러로 보이는 줄 — 관측 조각은 에러 앞 정상 로그가 길 수 있어 앞부분만 자르면 에러 줄이 빠진다(ORB-262, Codex r1). */
 const ERROR_LINE = /error|exception|fatal|panic|traceback|fail|denied|refused|timeout|에러|오류|실패/i;
 /**
@@ -592,7 +606,7 @@ function workTitleOf(app: App, workItemId: string | null): string {
 export function recordRun(app: App, r: Run): void {
   if (r.projectId === null || r.status === "running") return;
   const outcome = outcomeName(r.outcome);
-  const head = r.summary.split("\n")[0]?.trim() || outcome || "";
+  const head = headName(r.summary.split("\n")[0]?.trim() ?? "") || outcome || "";
   const refs = r.refs;
   const refLines = [
     Array.isArray(refs.receiptIds) && refs.receiptIds.length > 0 ? `영수증: ${refs.receiptIds.join(", ")}` : null,

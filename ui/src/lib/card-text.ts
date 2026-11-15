@@ -27,6 +27,15 @@ const EFFECT: Readonly<Record<string, string>> = {
   "보류로만 기록합니다.": "보류로만 기록해요.",
 };
 
+/**
+ * 기록 칸 '대상'(subjectKey) — 'prj-…:2026-11' 같은 원문 id 대신 이름으로(ORB-315 재확인 T048). 이름을 아는 조각(프로젝트·에이전트)만 바꾸고
+ * 나머지는 그대로 둔다(지어내지 않는다). 원문은 화면이 풍선(title)으로 남긴다.
+ */
+export function subjectText(subjectKey: string | null | undefined, nameOf: (id: string) => string | null | undefined): string {
+  if (typeof subjectKey !== "string" || subjectKey === "") return ""; // 값이 없으면 예전처럼 빈칸
+  return subjectKey.split(":").map((part) => nameOf(part) ?? part).join(" · "); // GUARD:orb315-subject-name
+}
+
 /** 선택지 효과 글(해요체). */
 export function effectText(effect: string): string {
   return EFFECT[effect] ?? effect;

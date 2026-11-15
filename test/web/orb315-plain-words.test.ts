@@ -11,8 +11,13 @@ import { templateInstructions } from "../../src/observe/template-draft-format.ts
 import { createAgent } from "../../src/org/agents.ts";
 import { addRepo, createProject } from "../../src/org/projects.ts";
 import { createWork, transitionWork } from "../../src/org/work.ts";
+import { recordRun } from "../../src/memory/memory.ts";
+import { diagnosisPrompt } from "../../src/observe/operations.ts";
+import type { Run } from "../../src/org/runs.ts";
+import { subjectText } from "../../ui/src/lib/card-text.ts";
+import { localizeTimes } from "../../ui/src/lib/format.ts";
 import { heldToast } from "../../ui/src/lib/plain.ts";
-import { candidateText, runLine } from "../../ui/src/lib/run-text.ts";
+import { candidateText, runLine, storedSummaryText, summaryBesideHead } from "../../ui/src/lib/run-text.ts";
 import { initRepo, projectFiles, tapScript } from "../runner/helpers.ts";
 import { cleanup, memApp } from "./helpers.ts";
 
@@ -115,4 +120,67 @@ test("ORB-315 5 Z-34 용어: worktree·tree 는 괄호 풀이, '입장 검사(ES
   const palette = read("ui/src/components/command-palette.tsx");
   for (const [icon, label] of [["Sun", "밝은 테마"], ["Moon", "어두운 테마"], ["Monitor", "시스템 테마 따라가기"]])
     assert.match(palette, new RegExp(`<${icon} \\/> ${label}\n`), `⌘K '${label}' 이 메뉴 이름과 다르다`);
+});
+
+// ── UAT45 재확인 덧붙임(이슈 댓글) ──
+
+test("ORB-315 재확인 T069: 맡기기 막힘 글의 일감 상태는 한국어 이름표 — todo·backlog 원값이 없다", () => {
+  const work = read("ui/src/pages/work.tsx");
+  assert.match(work, /`'할 일' 상태일 때만 맡길 수 있어요 — 지금은 '\$\{WORK\[w\.status\]\?\.text \?\? "다른"\}' 상태예요\.` \/\/ GUARD:orb315-todo-word/);
+  assert.doesNotMatch(work, /'todo' 상태일 때만/);
+});
+
+test("ORB-315 재확인 T073: 맡기기 기록은 오류와 요약을 둘 다 보이고, 카드가 없어도 후보 커밋이 있으면 저장소에서 볼 길이 있다", () => {
+  const work = read("ui/src/pages/work.tsx");
+  assert.match(work, /const besideHead = r\.error && r\.summary \? summaryBesideHead\(candidateText\(r\.summary\), outcomeText\(r\.outcome\)\) : null;/);
+  assert.match(work, /\{besideHead !== null && <p[^>]*>\{localizeDayStarts\(besideHead\)\}<\/p>\}/);
+  // Codex d2: 머리와 앞머리만 같으면 뒤 설명은 남긴다 — 같은 말만 빼고, 다른 말은 그대로
+  assert.equal(summaryBesideHead("입장 검사에서 막혔어요 — 일감은 할 일로 남아요", "입장 검사에서 막혔어요"), "일감은 할 일로 남아요", "뒤 설명까지 숨겼다");
+  assert.equal(summaryBesideHead("입장 검사에서 막혔어요", "입장 검사에서 막혔어요 — 예산"), null, "같은 말을 두 번 보인다");
+  assert.equal(summaryBesideHead("후보 브랜치는 남아 있어요", "검사 직전 보류"), "후보 브랜치는 남아 있어요");
+  assert.equal(summaryBesideHead("입장 검사에서 막혔어요요약", "입장 검사에서 막혔어요"), "입장 검사에서 막혔어요요약", "낱말 중간에서 잘랐다");
+  assert.match(work, /const candidateHref = cards\.length === 0 && r\.status !== "running" \? rangeHref : null; \/\/ GUARD:orb315-candidate-link/);
+  assert.match(work, /\{candidateHref !== null && \([^]*?href=\{candidateHref\}[^]*?저장소에서 후보 변경 보기/);
+});
+
+test("ORB-315 재확인 T048: 승인 기록 '대상'은 원문 id 대신 이름 — 아는 조각만 바꾸고 원문은 풍선으로", () => {
+  const names: Record<string, string> = { "prj-abc": "주문 앱", "agt-1": "dev-lead" };
+  assert.equal(subjectText("prj-abc:2026-11", (id) => names[id]), "주문 앱 · 2026-11");
+  assert.equal(subjectText("agt-1", (id) => names[id]), "dev-lead");
+  assert.equal(subjectText("work-zz", (id) => names[id]), "work-zz", "모르는 id 를 지어냈다");
+  assert.match(read("ui/src/pages/approvals.tsx"), /\["대상", <span className="break-words" title=\{a\.subjectKey\}>\{subjectText\(a\.subjectKey, /);
+});
+
+test("ORB-315 재확인 S090: 실행 기억 줄의 결과는 이름 — candidate·admission 코드·코드 한 줄 요약이 원값으로 남지 않는다", () => {
+  const app = memApp();
+  const p = createProject(app, { name: "기억" }, "test");
+  const base = { agentId: null, projectId: p.id, workItemId: null, kind: "delegate", brain: null, error: null, leaseUntil: null, bootId: null, pid: null, usage: null, costUsd: null, costStatus: "none", sessionKey: null, refs: {}, logPath: null, startedAt: new Date().toISOString(), endedAt: new Date().toISOString() };
+  recordRun(app, { ...base, id: "run-a", status: "succeeded", outcome: "candidate", summary: "후보 2c4e94be7a49 · 검사 통과" } as unknown as Run);
+  recordRun(app, { ...base, id: "run-b", status: "held", outcome: "admission:BUDGET_HARD", summary: "예산 한도에 닿아 멈춰 있어요" } as unknown as Run);
+  recordRun(app, { ...base, id: "run-c", kind: "deploy", status: "succeeded", outcome: "deploy-succeeded", summary: "JENKINS_SUCCESS_APP_PENDING" } as unknown as Run);
+  const row = (ref: string) => app.db.prepare("SELECT title, body FROM memories WHERE ref = ? AND kind = 'run'").get(ref) as { title: string; body: string };
+  assert.match(row("run-a").body, /결과: 후보 준비됨/);
+  assert.match(row("run-b").body, /결과: 시작 조건에 막힘\(예산 한도\)/);
+  assert.match(row("run-c").title, /: Jenkins 빌드 성공\(앱 확인은 따로\)$/);
+  for (const ref of ["run-a", "run-b", "run-c"]) assert.doesNotMatch(row(ref).body.split("\n")[0]!, /결과: [a-z]+[-:_]|결과: [A-Z_]{4,}/, `${ref} 결과가 원값이다`);
+});
+
+test("ORB-315 재확인: 기억 결정 줄 '적용: <ISO> — 설명'도 이 PC 시각으로 바꾸고 설명은 그대로", () => {
+  const line = "적용: 2026-11-15T09:30:00.000Z — 배포 승인을 적용했어요";
+  const out = localizeTimes(line);
+  assert.doesNotMatch(out, /T09:30:00/, "꼬리 붙은 줄의 ISO 시각을 그대로 뒀다");
+  assert.match(out, /^적용: .+ — 배포 승인을 적용했어요$/);
+  assert.match(read("ui/src/pages/memory.tsx"), /\{localizeTimes\(view\.text\)\}/); // ORB-320 memoryBodyView 를 거친 글에
+});
+
+test("ORB-315 재확인: 진단 지시는 AI 답을 해요체로 — Orbit 이 덧붙이는 말과 말투가 같다", () => {
+  assert.match(read("src/observe/operations.ts"), /"summary 와 action\.reason 은 해요체로 쓴다 — 예: '확인했어요'\('확인했습니다'·'확인했다'가 아니다\)\.", \/\/ [^\n]*GUARD:orb315-diag-haeyo/);
+  assert.equal(typeof diagnosisPrompt, "function");
+});
+
+test("ORB-315 재확인: 옛 빌드가 저장한 반말·조사 고정 요약은 지금 말로 — 모르는 글은 그대로", () => {
+  assert.equal(storedSummaryText("입장 검사에서 막혔다 — 일감은 할 일로 남는다"), "입장 검사에서 막혔어요 — 일감은 할 일로 남아요");
+  assert.equal(storedSummaryText("스킬 deploy-check v2 을 제안했다 — 승인 카드를 적용해야 켜진다"), "스킬 deploy-check v2를 제안했어요 — 승인 카드를 적용해야 켜져요");
+  assert.equal(storedSummaryText("처음 보는 글이다"), "처음 보는 글이다");
+  assert.equal(runLine({ kind: "delegate", status: "held", summary: "입장 검사에서 막혔다 — 일감은 할 일로 남는다" }).text.includes("막혔다"), false, "실행 기록 줄이 옛 반말을 그대로 그린다");
 });
