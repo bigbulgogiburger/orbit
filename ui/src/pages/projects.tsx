@@ -16,7 +16,7 @@ import { MEMBER_ROLE, MODE, PRIORITY, ROLE, WORK } from "@/lib/labels";
 import { parseWatchBranches } from "@/lib/setup";
 import { runKindLabel } from "@/lib/run-text";
 import { bumpChange, openCreate } from "@/lib/store";
-import type { Approval, Person, Project, ProjectDetail, ProjectMember } from "@/lib/types";
+import type { Approval, Person, Project, ProjectDetail, ProjectMember, UnattendedView } from "@/lib/types";
 
 export function ProjectsPage() {
   const dir = useDir();
@@ -262,6 +262,29 @@ function WatchBranches({ p, canManage, reload }: { p: Project; canManage: boolea
   );
 }
 
+/**
+ * 무인 실행 안내(ORB-300) — 서버가 입장 규칙(unattendedAdmission)으로 만든 두 줄을 그대로 보인다. 격리 장소가 있으면 그렇다고 말하고,
+ * 무인 맡기기·진단은 두뇌 실행 장소까지 격리여야 한다는 것을 같은 자리에서 말한다(예전엔 허용 카드만 보고 '격리 장소가 없으면…'이라 했다).
+ */
+function UnattendedLines({ u }: { u: UnattendedView }) {
+  const head = u.allowLocal
+    ? "이 PC 에서 무인 검사·맡기기를 허용했어요(승인 카드로 결정됨)."
+    : u.isolated
+      ? "격리 실행 장소가 있어요 — 무인 실행이 무엇까지 열리는지는 아래와 같아요."
+      : "무인 실행은 꺼져 있어요 — 격리 실행 장소도, 무인 로컬 실행 허용 카드도 없어 담당 에이전트는 새 변경을 알리기만 하고 검사는 사람이 눌러요.";
+  return (
+    <div className="flex-1 space-y-1 text-sm text-pretty" data-testid="unattended-lines">
+      <p>{head}</p>
+      {(u.isolated || u.allowLocal) && (
+        <>
+          <p className={u.checks.ok ? "text-ok" : "text-bad"}>{u.checks.ok ? "✓" : "✕"} 자동 검사 — {u.checks.reason}</p>
+          <p className={u.delegate.ok ? "text-ok" : "text-warn"}>{u.delegate.ok ? "✓" : "◇"} 무인 맡기기·진단 — {u.delegate.reason}</p>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function ProjectPage({ id }: { id: string }) {
   const dir = useDir();
   const permit = usePermit();
@@ -342,12 +365,14 @@ export function ProjectPage({ id }: { id: string }) {
           </div>
         )}
         <div className="mt-5 flex flex-col gap-3 rounded-2xl bg-muted/60 p-4 sm:flex-row sm:items-center">
-          {p.allowUnattendedLocal ? <ShieldCheck className="size-5 shrink-0 text-ok" aria-hidden="true" /> : <ShieldOff className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />}
-          <p className="flex-1 text-sm text-pretty">
-            {p.allowUnattendedLocal
-              ? "이 PC 에서 무인 검사·맡기기를 허용했어요(승인 카드로 결정됨)."
-              : "무인 실행은 꺼져 있어요 — 격리 실행 장소가 없으면 담당 에이전트는 새 변경을 알리기만 하고 검사는 사람이 눌러요."}
-          </p>
+          {(d.unattended?.checks.ok ?? p.allowUnattendedLocal) ? <ShieldCheck className="size-5 shrink-0 text-ok" aria-hidden="true" /> : <ShieldOff className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />}
+          {d.unattended ? <UnattendedLines u={d.unattended} /> : (
+            <p className="flex-1 text-sm text-pretty">
+              {p.allowUnattendedLocal
+                ? "이 PC 에서 무인 검사·맡기기를 허용했어요(승인 카드로 결정됨)."
+                : "무인 실행은 꺼져 있어요 — 격리 실행 장소가 없으면 담당 에이전트는 새 변경을 알리기만 하고 검사는 사람이 눌러요."}
+            </p>
+          )}
           <ActionButton
             variant="outline"
             size="sm"

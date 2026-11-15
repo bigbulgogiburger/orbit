@@ -196,8 +196,13 @@ registerWorker("delegate", async (app, r) => {
     }
     // 카드를 낸 것은 막힘(hold)이 아니라 사람의 결정을 기다리는 정상 경로다 — 하트비트가 "진척 없음"으로 세지 않게 hold 를 붙이지 않는다.
     // autoStart 인데 출처 때문에 카드를 거치는 이유는 카드 본문에 적는다.
-    const note = agent.autoStart && !src.ok ? `에이전트의 자동 착수(autoStart)가 켜져 있지만 이 일감은 카드를 거쳐요 — ${src.why}` : null;
-    const p = proposeDelegateStart(app, { workItemId: w.id, agentId: agent.id, actor: `agent:${agent.id}`, reason: r.reason, note });
+    const autoNote = agent.autoStart && !src.ok ? `에이전트의 자동 착수(autoStart)가 켜져 있지만 이 일감은 카드를 거쳐요 — ${src.why}` : null;
+    // 리드가 직속 담당의 일감을 집었으면 누가 집고 누가 일하는지 카드에 적는다 — 담당은 바꾸지 않았다(ORB-300 Z-05).
+    const picker = r.pickedBy !== undefined && r.pickedBy !== agent.id ? getAgent(app, r.pickedBy) : null;
+    const pickNote = picker === null ? null : `집은 리드: ${picker.name} · 일할 담당: ${agent.name} — 담당은 바꾸지 않았어요`;
+    const note = [pickNote, autoNote].filter((x): x is string => x !== null).join("\n") || null;
+    // 카드를 낸 쪽은 집은 리드 — 화면 '집음:'과 감사가 실제로 집은 에이전트를 가리키게(ORB-300). 일할 에이전트는 payload.agentId(담당).
+    const p = proposeDelegateStart(app, { workItemId: w.id, agentId: agent.id, actor: `agent:${picker?.id ?? agent.id}`, reason: r.reason, note });
     return { runId: null, outcome: p.outcome };
   } catch (e) {
     return { runId: null, outcome: "skipped", hold: e instanceof OrbitError ? `${e.code}: ${e.message}` : String((e as Error).message ?? e) };

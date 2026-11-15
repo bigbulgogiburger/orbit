@@ -1,0 +1,84 @@
+// ORB-300 화면 — 프로젝트 무인 실행 안내·일감 스스로 집기 안내가 서버 응답(같은 규칙)에서 나오고, 배포 막힘(push 안 한 커밋·모두 멈춤)에
+// 다음 길 단추·카드 안 이유가 남고, 모두 멈춤 안내가 쉬운 말·'배포도 멈춰요'이고, 관측 원천 카드가 진단 시작 방식을 말한다.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test, { after } from "node:test";
+import { createLocation, setProjectLocation } from "../../src/exec/store.ts";
+import { createAgent } from "../../src/org/agents.ts";
+import { createWork } from "../../src/org/work.ts";
+import { deployNextSteps } from "../../ui/src/lib/deploy-text.ts";
+import { pickedBy } from "../../ui/src/lib/pickup.ts";
+import { diagnoseStartText } from "../../ui/src/lib/observe.ts";
+import { world } from "../heartbeat/helpers.ts";
+import { cleanup, client, login, serve } from "./helpers.ts";
+
+after(cleanup);
+const read = (p: string): string => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
+
+test("ORB-300 API: 프로젝트 상세의 unattended 는 docker 격리 장소를 '있음'으로, 일감 상세의 pickup 은 직속 담당 일감을 '리드가 집음'으로", async () => {
+  const w = world({ agent: { autoPickup: true, brain: "fake" } });
+  createLocation(w.app, { kind: "docker", name: "box", config: { image: "node:22" } }, "test");
+  setProjectLocation(w.app, w.project.id, "box", "test");
+  const ops = createAgent(w.app, { name: "ops-watch", projectId: w.project.id, role: "ops", reportsTo: w.lead.id, brain: "fake" }, "test");
+  const item = createWork(w.app, { projectId: w.project.id, title: "관측 일감", assigneeAgentId: ops.id }, "observe");
+  const ws = await serve(w.app);
+  const c = client(ws, await login(w.app, ws, w.owner.id));
+  const p = (await c.get(`/api/projects/${w.project.id}`)).json as { unattended?: { isolated: boolean; checks: { ok: boolean }; delegate: { ok: boolean; reason: string } } };
+  assert.equal(p.unattended?.isolated, true, "docker 격리 장소 프로젝트인데 격리 장소가 없다고 말한다");
+  assert.equal(p.unattended?.checks.ok, true);
+  assert.equal(p.unattended?.delegate.ok, false);
+  assert.match(p.unattended?.delegate.reason ?? "", /두뇌가 이 PC 에서 돌아요/);
+  const wk = (await c.get(`/api/work/${item.id}`)).json as { pickup?: { by: string | null; why: string | null } };
+  assert.deepEqual(wk.pickup, { by: w.lead.id, why: null });
+});
+
+test("ORB-300 화면 배선: 프로젝트 화면은 서버 unattended 줄을, 일감 담당 칸은 pickup 줄과 「담당에게 맡기기」 길을 그린다", () => {
+  const projects = read("ui/src/pages/projects.tsx");
+  assert.match(projects, /d\.unattended \? <UnattendedLines u=\{d\.unattended\} \/>/);
+  assert.match(projects, /격리 실행 장소가 있어요/);
+  const work = read("ui/src/pages/work.tsx");
+  assert.match(work, /<PickupLine pickup=\{w\.pickup\} \/>/);
+  assert.match(work, /focusSection\(DELEGATE_START_ID\)/);
+  assert.match(work, /<div id=\{DELEGATE_START_ID\}/);
+});
+
+test("ORB-300 Z-09·Z-38 deployNextSteps: push 안 한 커밋은 그 저장소 병합 화면, 모두 멈춤은 하트비트, 모르는 코드는 길을 지어내지 않는다", () => {
+  assert.deepEqual(deployNextSteps("COMMIT_NOT_ON_REMOTE", { projectId: "p 1", repoRoot: "abc" }), [{ text: "병합 화면에서 원격으로 push", href: "#/projects/p%201/repos/abc" }]);
+  assert.deepEqual(deployNextSteps("COMMIT_NOT_ON_REMOTE", { projectId: "p1" }), [], "저장소를 모르는데 길을 지어냈다");
+  assert.deepEqual(deployNextSteps("ESTOP"), [{ text: "하트비트에서 모두 멈춤 풀기", href: "#/heartbeat" }]);
+  assert.deepEqual(deployNextSteps("BUDGET_UNSET"), [{ text: "예산 정하러 가기", href: "#/budget" }]);
+  assert.deepEqual(deployNextSteps("SOMETHING_ELSE"), []);
+  assert.deepEqual(deployNextSteps(null), []);
+});
+
+test("ORB-300 Z-09·Z-38 배선: 카드 받기 칸은 막힘 코드로 다음 길 단추를, 배포 카드는 적용 실패 이유를 카드 안에 남긴다(성공하면 지움)", () => {
+  const deploy = read("ui/src/components/deploy.tsx");
+  assert.match(deploy, /setErrorCode\(e instanceof ApiError\?e\.hint:null\)/);
+  assert.match(deploy, /deployNextSteps\(errorCode,\{projectId,repoRoot:rootCommit\}\)/);
+  const approvals = read("ui/src/pages/approvals.tsx");
+  assert.match(approvals, /\/api\/deploy\/cards\/\$\{enc\(f\.id\)\}\/apply`[^]*?\.then\(\(r\) => \{ setApplyFail\(null\); return r; \}, \(e: unknown\) => \{ setApplyFail\(/);
+  assert.match(approvals, /data-testid="deploy-apply-fail"/);
+  assert.match(approvals, /deployNextSteps\(applyFail\.code\)/);
+});
+
+test("ORB-300 6 모두 멈춤 안내: 'ESTOP 파일'·'설정 폴더' 같은 내부 말이 없고, 멈춤 확인창에 '배포도 멈춰요'", () => {
+  const hb = read("ui/src/pages/heartbeat.tsx");
+  assert.doesNotMatch(hb, /ESTOP 파일|설정 폴더/);
+  assert.match(hb, /confirmTitle="모두 멈출까요\?"\s+confirm="[^"]*배포도 멈춰요/);
+  assert.doesNotMatch(read("src/heartbeat/estop.ts").match(/const BROKEN_PROBLEM = "[^"]*"/)?.[0] ?? "", /ESTOP 파일/);
+});
+
+test("ORB-300 7 관측 원천 카드: 진단 시작 방식 한 줄 — 자동이면 조건까지, 아니면(모름 포함) 사람 단추", () => {
+  assert.match(diagnoseStartText(true), /^진단 시작: 새 에러를 보면 자동으로 — 격리 실행 장소나 적용된 무인 허용 카드/);
+  assert.equal(diagnoseStartText(false), "진단 시작: 사람이 일감에서 진단 단추를 누를 때");
+  assert.equal(diagnoseStartText(undefined), diagnoseStartText(false), "값을 모르는데 자동이라 말했다");
+  assert.match(read("ui/src/pages/observe.tsx"), /data-testid="diagnose-start">\s*\{diagnoseStartText\(s\.autoDiagnose\)\}/);
+});
+
+test("ORB-300 담당 칸 '집음:'은 카드를 낸 에이전트(집은 리드) — 일할 담당과 다를 수 있고, 사람이 낸 카드는 예전처럼 카드의 에이전트", () => {
+  const card = (status: string, createdBy: string) => ({ id: "apr-1", status, payload: { agentId: "agt-ops" }, createdBy });
+  assert.equal(pickedBy([card("open", "agent:agt-lead")])?.agentId, "agt-lead");
+  assert.equal(pickedBy([card("open", "person:psn-1")])?.agentId, "agt-ops");
+  assert.equal(pickedBy([card("applied", "agent:agt-lead")], [{ approvalId: "apr-1", agentId: "agt-ops", claimedAt: null }])?.agentId, "agt-lead");
+  assert.equal(pickedBy([], [{ approvalId: "apr-x", agentId: "agt-ops", claimedAt: null }])?.agentId, "agt-ops");
+});

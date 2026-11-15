@@ -6,7 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { ApiError, api, del, enc, post } from "@/lib/api";
-import { budgetHoldText, deployErrorText } from "@/lib/deploy-text";
+import { budgetHoldText, deployErrorText, deployNextSteps } from "@/lib/deploy-text";
 import { ARTIFACT_HINT, DEFAULT_PICK_HINT, FREESTYLE_STEPS, JENKINS_NEEDS, JENKINSFILE_EXAMPLE, PIPELINE_FIRST_RUN, TARGET_DELETE_CONFIRM, TARGET_DELETING_NOTE, TARGET_KEEP_NOTE, TOKEN_HOW, checkLines, checksOf, pickTarget } from "@/lib/deploy-guide";
 import { deployAddId, deployListId, deployNeed, deployOffId } from "@/lib/empty";
 import { secretDeleteConfirm } from "@/lib/confirm";
@@ -115,7 +115,7 @@ function TargetEditor({projectId,target,reload,onSaved}:{projectId:string;target
  </form></details>;
 }
 function RequestCard({projectId,targets,defaultId,root,canConfigure,here,reload}:{projectId:string;targets:DeployTarget[];defaultId:string|null;root?:string;canConfigure:boolean;here:boolean;reload:()=>void}) {
- const dir=useDir(),id=useId(),formRef=useRef<HTMLFormElement>(null),[selected,setSelected]=useState<string|null>(null),[repo,setRepo]=useState(root??""),[branch,setBranch]=useState("main"),[remote,setRemote]=useState("origin"),[reason,setReason]=useState(""),[evidence,setEvidence]=useState(""),[values,setValues]=useState<Record<string,string>>({}),[error,setError]=useState(""),[stale,setStale]=useState(false),[busy,setBusy]=useState(false);
+ const dir=useDir(),id=useId(),formRef=useRef<HTMLFormElement>(null),[selected,setSelected]=useState<string|null>(null),[repo,setRepo]=useState(root??""),[branch,setBranch]=useState("main"),[remote,setRemote]=useState("origin"),[reason,setReason]=useState(""),[evidence,setEvidence]=useState(""),[values,setValues]=useState<Record<string,string>>({}),[error,setError]=useState(""),[errorCode,setErrorCode]=useState<string|null>(null),[stale,setStale]=useState(false),[busy,setBusy]=useState(false);
  const usable=targets.filter(t=>t.enabled&&!t.archived&&!t.deleting);
  // 고르던(또는 미리 골라져 보이던) 대상이 다른 곳에서 꺼지면 한 줄 — 다른 대상으로 말없이 바꾸지 않고 사람이 다시 고른다(ORB-256).
  const [lastShown,setLastShown]=useState<string|null>(null);
@@ -132,7 +132,7 @@ function RequestCard({projectId,targets,defaultId,root,canConfigure,here,reload}
  {need?<div className="mt-3"><NeedBox need={need}/></div>:<form ref={formRef} className={DEPLOY_FORM} onSubmit={async e=>{e.preventDefault();if(!target)return;setBusy(true);setError("");setStale(false);try{
   const parameters=Object.fromEntries(Object.entries(target.parameters).map(([name,r])=>[name,r.kind==="fixed"?r.value:values[name]??(r.kind==="enum"?r.values[0]:"")]));
   const a=await post<Approval>("/api/deploy/targets/"+enc(target.id)+"/cards",{root:rootCommit,branch,remote,reason,evidence:evidence||"검사·리뷰·머지 증거 미제공",parameters});location.hash="#/approvals/"+enc(a.id);bumpChange();
- }catch(e){setError(e instanceof Error?e.message:"카드 발급 실패");setStale(e instanceof ApiError&&e.raw.startsWith("STALE_JOB_CONFIG"));}finally{setBusy(false);}}}>
+ }catch(e){setError(e instanceof Error?e.message:"카드 발급 실패");setErrorCode(e instanceof ApiError?e.hint:null);setStale(e instanceof ApiError&&e.raw.startsWith("STALE_JOB_CONFIG"));}finally{setBusy(false);}}}>
   <label htmlFor={id+"target"}>배포 대상<select id={id+"target"} className="block w-full rounded-md border p-2 text-sm" value={target?.id??""} onChange={e=>{setSelected(e.target.value);setValues({});}}><option value="">대상 선택</option>{usable.map(t=><option key={t.id} value={t.id}>{t.name}{t.id===defaultId?" (기본)":""}</option>)}</select>{lost!==null&&<span role="status" className="mt-1 block text-xs text-warn" data-testid="lost-target">{lostTargetText(lost)}</span>}{!target&&usable.length>1&&<span className="mt-1 block text-xs text-muted-foreground">{DEFAULT_PICK_HINT}</span>}</label>
   <label htmlFor={id+"repo"}>저장소<select id={id+"repo"} className="block w-full rounded-md border p-2 text-sm" required value={rootCommit??""} onChange={e=>setRepo(e.target.value)}>{project?.repos.map(r=><option key={r.rootCommit} value={r.rootCommit}>{r.name}</option>)}</select></label>
   <div className="grid gap-3 sm:grid-cols-2"><label htmlFor={id+"branch"}>배포 가지<Input id={id+"branch"} required value={branch} onChange={e=>setBranch(e.target.value)}/></label><label htmlFor={id+"remote"}>원격 추적 이름<Input id={id+"remote"} required value={remote} onChange={e=>setRemote(e.target.value)}/></label></div>
@@ -141,6 +141,8 @@ function RequestCard({projectId,targets,defaultId,root,canConfigure,here,reload}
   <label htmlFor={id+"evidence"}>검사·리뷰·머지 증거와 빈틈<Textarea id={id+"evidence"} value={evidence} onChange={e=>setEvidence(e.target.value)}/></label>
   <Button disabled={busy||!target||!rootCommit} type="submit">내용을 고정하고 카드 받기</Button>
   {error&&<div role="alert" className="space-y-2 text-sm text-destructive"><p>{error}{budgetHoldText(error)&&<> <a className="underline" href="#/budget">예산 화면 열기</a></>}</p>
+   {/* 막힘마다 풀러 갈 길(ORB-300 Z-09·Z-38) — push 안 한 커밋은 그 저장소 병합 화면, 모두 멈춤은 하트비트 */}
+   {deployNextSteps(errorCode,{projectId,repoRoot:rootCommit}).map(s=><a key={s.href} data-testid="deploy-next" className="inline-block font-medium underline" href={s.href}>{s.text}</a>)}
    {stale&&(canConfigure?<Button type="button" size="sm" variant="outline" disabled={busy} onClick={()=>void reconfirm()}>이대로 다시 확인하고 카드 받기</Button>:<p className="text-muted-foreground">전체 owner 에게 설정 화면의 '대상 확인·사용'을 부탁해 주세요.</p>)}</div>}
  </form>}</details>;
 }

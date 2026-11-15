@@ -369,7 +369,7 @@ test("ORB-185 깨진 ESTOP 을 풀 때 본 상태(seenBroken)를 함께 보낸�
   const release = buttons(tree)[0]!;
   const frozen = release.props.freeze();
   eq(frozen, { at: null, broken: true, brokenId: "b1" });
-  assert.match(String(release.props.confirm), /깨진 ESTOP 파일을 지우면/);
+  assert.match(String(release.props.confirm), /읽지 못한 모두 멈춤 표시를 지우면/);
   await release.props.onAct(frozen);
   eq(calls.at(-1), { method: "POST", path: "/api/heartbeat/estop", body: { on: false, seenAt: null, seenBroken: true, seenBrokenId: "b1" } });
 });

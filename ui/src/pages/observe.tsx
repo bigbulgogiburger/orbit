@@ -27,7 +27,7 @@ import { api, del, enc, post } from "@/lib/api";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import { ACTION_RUN } from "@/lib/labels";
 import {
-  DIAG_STATE, SOURCE_STATE, diagnoseToast, diagnosisNote, nextReadText, probeResult, sourceState,
+  DIAG_STATE, SOURCE_STATE, diagnoseStartText, diagnoseToast, diagnosisNote, nextReadText, probeResult, sourceState,
   type DiagnoseReply, type ProbeReply,
 } from "@/lib/observe";
 import type { Approval, ObserveExecution } from "@/lib/types";
@@ -50,6 +50,8 @@ export type Source = {
   nextReadAt?: string | null;
   /** 모두 멈춤(ESTOP) 중이라 정기 읽기를 쉬는가(ORB-291 S08). */
   readPaused?: boolean;
+  /** 새 에러를 보면 리드가 스스로 진단을 시작하는가(만들 때 고른 값). */
+  autoDiagnose?: boolean;
   pendingHost: { fingerprint: string } | null;
   hostKey: { fingerprint: string } | null;
   secretPresent?: SecretPresence;
@@ -664,6 +666,9 @@ export function ObservePage() {
                 ? <> · 정기 읽기: 모두 멈춤 중이라 쉬어요</>
                 : nextReadText(s.nextReadAt)
                   && <> · 다음 정기 읽기: {nextReadText(s.nextReadAt)}</>}
+            </p>
+            <p className="text-sm text-muted-foreground" data-testid="diagnose-start">
+              {diagnoseStartText(s.autoDiagnose)}
             </p>
             <CliNotice cli={s.cli ?? null} />
             {s.problem && (

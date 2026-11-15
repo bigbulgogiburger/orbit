@@ -1,3 +1,4 @@
+import { nextSteps, type NextStep } from "./plain.ts";
 // 배포 오류 코드 → 화면 문장. 서버는 코드 문자열을 그대로 두고(기록·판정에 쓴다), 화면이 여기서 번역한다.
 // 표에 없는 글자는 원문 그대로 보인다. 권한을 말하는 문장은 PERMISSION_DENIED_OR_TOKEN_REVOKED 하나뿐이다.
 // 예산 입장 코드 → 문장. 이 문장이 보이면 화면이 예산 화면 링크를 같이 그린다(budgetHoldText).
@@ -114,3 +115,12 @@ export function deployErrorText(message: string): string {
 const BUDGET_SENTENCES = new Set(Object.values(BUDGET_TEXT));
 /** 번역된 문장이 예산 입장 막힘이면 true — 그 자리에 예산 화면(#/budget) 링크를 그린다. */
 export const budgetHoldText = (text: string): boolean => BUDGET_SENTENCES.has(text);
+
+/**
+ * 배포가 막힌 이유(코드)마다 풀러 갈 길(ORB-300 Z-09·Z-38) — 카드 받기 칸과 배포 카드 적용 실패 줄이 함께 쓴다.
+ * push 안 한 커밋 → 그 저장소의 병합 화면(「원격으로 push」가 거기 있다). 나머지(모두 멈춤·예산 등)는 화면 공통 표 nextSteps 그대로.
+ */
+export function deployNextSteps(code: string | null | undefined, o: { projectId?: string | null; repoRoot?: string | null } = {}): NextStep[] {
+  if (code === "COMMIT_NOT_ON_REMOTE") return o.projectId && o.repoRoot ? [{ text: "병합 화면에서 원격으로 push", href: `#/projects/${encodeURIComponent(o.projectId)}/repos/${encodeURIComponent(o.repoRoot)}` }] : [];
+  return nextSteps(code, o.projectId);
+}

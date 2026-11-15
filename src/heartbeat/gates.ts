@@ -5,7 +5,7 @@ import { getBrain } from "../brains/registry.ts";
 import type { App } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { all, one, tx } from "../core/db.ts";
-import { onRunEnded, registerAdmission, registerOpsWake } from "../core/hooks.ts";
+import { type Admission, type AdmissionRequest, onRunEnded, registerAdmission, registerOpsWake } from "../core/hooks.ts";
 import { josa } from "../core/josa.ts";
 import { getAgent, holdAgent, releaseAgent } from "../org/agents.ts";
 import { getProject } from "../org/projects.ts";
@@ -85,7 +85,7 @@ registerAdmission("estop", (app, r) => {
   if (!r.skillDraft && r.trigger !== "auto" && r.kind !== "deploy" && r.kind !== "delegate" && r.kind !== "orb-look" /* GUARD:deploy-estop */ && !r.kind.startsWith("observe")) return { ok: true };
   const s = estopState(app.home);
   if (!s.on) return { ok: true };
-  if (s.broken) return { ok: false, code: "ESTOP", reason: s.problem ?? "ESTOP 파일을 읽지 못해 멈춘 것으로 봐요" };
+  if (s.broken) return { ok: false, code: "ESTOP", reason: s.problem ?? "모두 멈춤 표시를 읽지 못해 멈춘 것으로 봐요" };
   const humanDelegate = r.kind === "delegate" && r.trigger !== "auto";
   return { ok: false, code: "ESTOP", reason: humanDelegate ? "모두 멈춤(ESTOP) 중이에요 — 사람이 시작한 맡기기도 새로 시작하거나 후보 검사로 넘어가지 않아요" : r.trigger !== "auto" ? "모두 멈춤(ESTOP) 중이에요 — 사람이 누른 일도 새로 시작하지 않아요(하트비트에서 풀 수 있어요)" : "모두 멈춤(ESTOP) 중이에요 — 새 자동 실행을 시작하지 않아요" }; // ORB-291 S07: 사람이 누른 진단을 '자동'이라 하지 않는다
 });
@@ -93,7 +93,7 @@ registerAdmission("estop", (app, r) => {
 // 무인 실행 조건 — 자동(auto)으로 시작하는 감시(검사)·위임·루틴(custom)에 건다. 리뷰(저장소를 주지 않음)는 대상이 아니다.
 // 사람 위임은 착수 카드로 시작한 위임의 후보 검사 직전(stage check)에만 건다(ORB-145) — 착수 카드는 두뇌 실행 승인이지 모델이 쓴 코드를
 // 이 PC 에서 돌리라는 승인이 아니다. 두뇌는 이미 사람 승인으로 돌았으므로 두뇌 실행 장소의 격리는 요구하지 않는다(검사는 프로젝트 장소가 감싼다).
-registerAdmission("unattended", (app, r) => {
+export function unattendedAdmission(app: App, r: AdmissionRequest): Admission {
   if (r.kind === "delegate" && r.trigger === "human") {
     if (r.stage !== "check" || r.startCard !== true) return { ok: true }; // 입장·직접 맡김은 결정 범위 밖(R5)
     const u = unattendedOf(app, r.projectId);
@@ -110,7 +110,25 @@ registerAdmission("unattended", (app, r) => {
   }
   if (r.kind === "routine") return { ok: false, code: NO_ISOLATED, reason: "정책 명령 루틴은 이 PC 에서 돌아요 — 격리 장소만으로는 열지 않고 무인 로컬 실행 허용 카드가 있어야 해요" };
   return { ok: true };
-});
+}
+registerAdmission("unattended", unattendedAdmission);
+
+/**
+ * 프로젝트 화면의 무인 실행 안내(ORB-300) — 위 입장 규칙(unattendedAdmission)을 그대로 불러 만든다. 화면이 따로 규칙을 말하지 않게:
+ * 격리 장소가 있으면 그렇다고 말하고, 자동 검사와 무인 맡기기·진단(두뇌 실행 장소까지 격리여야 함)이 각각 열리는지 이유와 함께.
+ */
+export type UnattendedView = { isolated: boolean; allowLocal: boolean; checks: { ok: boolean; reason: string }; delegate: { ok: boolean; reason: string } };
+export function unattendedView(app: App, projectId: string, leadBrain: string | null): UnattendedView {
+  const u = unattendedOf(app, projectId);
+  const say = (a: Admission, okText: string): { ok: boolean; reason: string } => (a.ok ? { ok: true, reason: okText } : { ok: false, reason: a.reason });
+  const base = { trigger: "auto" as const, agentId: null, projectId };
+  return {
+    isolated: u.isolated,
+    allowLocal: u.allowLocal,
+    checks: say(unattendedAdmission(app, { ...base, kind: "watch" }), u.allowLocal ? "무인 로컬 실행 허용 카드로 자동 검사가 열려요" : "격리 실행 장소가 검사를 감싸 자동 검사가 열려요"),
+    delegate: say(unattendedAdmission(app, { ...base, kind: "delegate", brain: leadBrain }), u.allowLocal ? "무인 로컬 실행 허용 카드로 무인 맡기기·진단이 열려요" : "두뇌도 격리 장소에서 돌아 무인 맡기기·진단이 열려요"),
+  };
+}
 
 /** 두뇌 프로필의 실행 장소(모르면 local — 격리로 보지 않는다). */
 function brainLocationOf(app: App, brain: string | null | undefined): string {

@@ -26,7 +26,7 @@ export type EstopState = {
 const OFF: EstopState = { on: false, broken: false, by: null, at: null, reason: null, problem: null, brokenId: null };
 
 /** 깨진 ESTOP 의 안내 — 파서·OS 오류 원문(경로가 들어 있다)은 화면·응답으로 내지 않는다. */
-const BROKEN_PROBLEM = "ESTOP 파일을 읽지 못해 멈춘 것으로 봐요. owner 가 '다시 돌리기' 로 지우면 풀려요";
+const BROKEN_PROBLEM = "모두 멈춤 표시를 읽지 못해 멈춘 것으로 봐요. owner 가 '다시 돌리기' 를 누르면 풀려요"; // ORB-300: 'ESTOP 파일' 같은 내부 말 대신
 
 const UNREADABLE = "unreadable";
 /** 깨진 파일 내용의 해시 앞 16자 — 내용 자체는 응답에 내지 않는다. 폴더 등 못 읽으면 고정값. */
