@@ -634,7 +634,7 @@ export function budgetAdmission(app: App, r: AdmissionRequest): Admission {
   const exclude = { runId: r.runId ?? null, workItemId: r.kind === "delegate" ? (r.workItemId ?? null) : null };
   // 되묻기 대화의 이어지는 턴(ORB-197): 그 대화가 이미 실행 1번으로 정산됐으면(원장에서 다시 확인) runs 의 "+1" 만 뺀다. 위의 미설정·hard(사용 ≥ 한도)·가격·사용량 모름과
   // 아래 미정산 검사는 그대로 받는다.
-  const thisRun = conversationContinues(app, r.clarify) ? 0 : 1;
+  const thisRun = conversationContinues(app, r.clarify, r.agentId) ? 0 : 1;
   for (const b of gating) {
     const u = usage.get(b.id) as ReturnType<typeof usageOfBudget>;
     const pending = unsettledRuns(app, refOf(b), exclude).length;

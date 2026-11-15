@@ -272,7 +272,9 @@ async function turn(app: App, id: string, text: string | null, draftNow: boolean
     let cwd: string | null = null;
     let plan: ReadPlan | null = null;
     let code: string | undefined;
-    const req = () => ({ kind: "review" as const, trigger: "human" as const, skillDraft: true, agentId: null, projectId: s.projectId, brain: profile.name, clarify: { id, chargedRun: chargedRunOf(app, id) }, ...(runId === null ? {} : { runId }) });
+    // 일감 대화(work)는 그 에이전트의 예산을 받고 원장에도 그 몫으로 남는다(ORB-313). 에이전트 만들기 대화는 아직 에이전트가 없다 — 전체·프로젝트 예산만.
+    const agentId = p.id === "work" ? s.agentId : null;
+    const req = () => ({ kind: "review" as const, trigger: "human" as const, skillDraft: true, agentId, projectId: s.projectId, brain: profile.name, clarify: { id, chargedRun: chargedRunOf(app, id) }, ...(runId === null ? {} : { runId }) });
     const held = (adm: Admission & { ok: false }, cost?: Record<string, unknown>) => {
       if (runId !== null) endRun(app, runId, { status: "held", outcome: adm.code, error: heldRunError(adm.code), ...cost });
       s.chat.push({ role: "assistant", text: heldText(adm.code), held: true, ...(HOLD_CODE.test(adm.code) ? { code: adm.code } : {}), ...(runId ? { runId } : {}) });
@@ -284,7 +286,7 @@ async function turn(app: App, id: string, text: string | null, draftNow: boolean
       const used = plan.profile;
       const first = tx(app.db, () => {
         const adm = admit(app, req());
-        const r = startRun(app, { kind: "manual", projectId: s.projectId, brain: profile.name, leaseSec: profile.timeoutSec + 300, refs: { clarify: { id, purpose: p.id, turn: turnNo, ...(p.tools === "repo-read" ? { read: plan!.copy !== null } : {}) }, ...brainRunInfo(used) } });
+        const r = startRun(app, { kind: "manual", agentId, projectId: s.projectId, brain: profile.name, leaseSec: profile.timeoutSec + 300, refs: { clarify: { id, purpose: p.id, turn: turnNo, ...(p.tools === "repo-read" ? { read: plan!.copy !== null } : {}) }, ...brainRunInfo(used) } });
         audit(app, actor, draftNow ? "clarify.draft" : "clarify.turn", id, { purpose: p.id, turn: turnNo, runId: r.id });
         return { adm, r };
       });
