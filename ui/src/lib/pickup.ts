@@ -3,7 +3,7 @@
 import { nextSteps, splitCode, type NextStep } from "./plain.ts";
 import { isCode, outcomeLabel } from "./run-text.ts";
 
-type StartCard = { id: string; status: string; payload?: Record<string, unknown> | null };
+type StartCard = { id: string; status: string; payload?: Record<string, unknown> | null; createdBy?: string | null };
 type QueueRow = { approvalId: string; agentId?: string | null; claimedAt: string | null };
 
 /** 집은 에이전트와 지금 기다리는 것 — 열린 카드는 결정, 답한 카드는 적용, 적용돼 줄 선 것은 다음 틱 시작. 없으면 null. */
@@ -11,17 +11,21 @@ export type Picked = { agentId: string; text: string; href: string };
 
 const agentOfCard = (c: StartCard): string | null => (typeof c.payload?.agentId === "string" && c.payload.agentId !== "" ? c.payload.agentId : null);
 
+/** 카드를 낸 에이전트(스스로 집기) — 리드가 직속 담당의 일감을 집으면 낸 쪽은 리드, 일할 쪽은 담당이다(ORB-300). 사람이 낸 카드는 null. */
+const pickerOfCard = (c: StartCard): string | null => (typeof c.createdBy === "string" && c.createdBy.startsWith("agent:") && c.createdBy.length > 6 ? c.createdBy.slice(6) : null);
+
 export function pickedBy(cards: readonly StartCard[], queue: readonly QueueRow[] = []): Picked | null {
   for (const c of cards) {
-    const agentId = agentOfCard(c);
-    if (agentId === null) continue;
+    if (agentOfCard(c) === null) continue;
+    const agentId = pickerOfCard(c) ?? agentOfCard(c)!;
     const href = `#/approvals/${encodeURIComponent(c.id)}`;
     if (c.status === "open") return { agentId, text: "착수 카드 결정 대기", href };
     if (c.status === "answered") return { agentId, text: "착수 카드 적용 대기", href };
   }
   for (const q of queue) {
     if (q.claimedAt !== null || typeof q.agentId !== "string" || q.agentId === "") continue;
-    return { agentId: q.agentId, text: "착수 카드 적용됨 · 다음 틱에 시작", href: `#/approvals/${encodeURIComponent(q.approvalId)}` };
+    const c = cards.find((x) => x.id === q.approvalId);
+    return { agentId: (c && pickerOfCard(c)) ?? q.agentId, text: "착수 카드 적용됨 · 다음 틱에 시작", href: `#/approvals/${encodeURIComponent(q.approvalId)}` };
   }
   return null;
 }

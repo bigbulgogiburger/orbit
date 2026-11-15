@@ -24,6 +24,7 @@ import { TrackerExports, TrackerNote } from "@/pages/trackers";
 import { ObservationNote } from "@/pages/observe";
 import { heldToast, josa, nextSteps, plainText, ro, splitCode } from "@/lib/plain";
 import { pickedBy, type Picked } from "@/lib/pickup";
+import { focusSection } from "@/lib/focus-section";
 
 type View = "list" | "board";
 function loadView(): View {
@@ -361,6 +362,7 @@ function DelegateBox({ w, onDone }: { w: WorkDetail; onDone: () => void }) {
         <Notice tone="warn" icon={<ShieldAlert className="size-4" aria-hidden="true" />}>
           후보 작업공간(worktree)은 <b>보안 샌드박스가 아니에요</b> — 두뇌는 내 계정 권한으로 돌아요.
         </Notice>
+        <div id={DELEGATE_START_ID} tabIndex={-1} className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <ActionButton
           className="w-full rounded-full"
           disabled={why !== null}
@@ -380,6 +382,7 @@ function DelegateBox({ w, onDone }: { w: WorkDetail; onDone: () => void }) {
         >
           <Bot /> 담당에게 맡기기
         </ActionButton>
+        </div>
         {isBudgetUnset(lastHold) && <BudgetUnsetNote />}
         {watchHoldHref(lastHold, w.projectId) && (
           <Notice tone="warn">
@@ -513,12 +516,42 @@ function DelegateRuns({ w, v, reload, className }: { w: WorkDetail; v: DelegateV
   );
 }
 
+/** 「담당에게 맡기기」 단추를 감싼 자리 — 스스로 집지 않는 일감의 안내 줄이 여기로 초점을 옮긴다(ORB-300). */
+export const DELEGATE_START_ID = "work-delegate-start";
+/**
+ * 스스로 집기 안내(ORB-300 Z-05) — 리드가 스스로 집을 일감이면 그렇다고, 아니면 이유와 「담당에게 맡기기」 길을 한 줄로.
+ * 집는다고 바로 시작하는 것은 아니다(무인 조건·카드는 따로) — 그래서 '집어요'까지만 말한다.
+ */
+function PickupLine({ pickup }: { pickup: WorkDetail["pickup"] }) {
+  if (!pickup) return null;
+  if (pickup.by !== null)
+    return (
+      <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground" data-testid="pickup-line">
+        스스로 집기: 리드 <AgentChip id={pickup.by} size={18} /> · 다음 틱에 집어요(담당은 그대로)
+      </span>
+    );
+  return (
+    <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground" data-testid="pickup-line">
+      스스로 집지 않아요 — {pickup.why}
+      <button type="button" className="font-medium text-primary hover:underline" onClick={() => focusSection(DELEGATE_START_ID)}>
+        담당에게 맡기기
+      </button>
+    </span>
+  );
+}
+
 /**
  * 담당 칸(ORB-288) — 스스로 집기는 담당을 바꾸지 않고 착수 카드만 낸다. 그래서 담당이 '없음'이어도 누가 집어 무엇을 기다리는지
  * (카드 결정·적용·다음 틱 시작)를 같은 칸에 보인다. 담당 자체는 서버 값 그대로, 카드는 적용돼야 효력이 있다.
  */
 function AssigneeCell({ w, picked }: { w: WorkDetail; picked: Picked | null }) {
-  if (picked === null) return <AgentChip id={w.assigneeAgentId} showMood />;
+  if (picked === null)
+    return (
+      <span className="flex min-w-0 flex-col gap-1">
+        <AgentChip id={w.assigneeAgentId} showMood />
+        <PickupLine pickup={w.pickup} />
+      </span>
+    );
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
       {w.assigneeAgentId !== null ? <AgentChip id={w.assigneeAgentId} showMood /> : <span className="text-muted-foreground">없음</span>}

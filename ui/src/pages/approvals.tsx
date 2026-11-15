@@ -1,5 +1,5 @@
 // 승인 카드(git 밖 결정 — 무인 실행 허용·예산·스킬 등). 답(접수)과 적용은 따로, 본 화면 해시로 묶는다.
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Clock, Lightbulb } from "lucide-react";
 import { ActionButton, Actor, CodeHint, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { localizeTimes } from "@/lib/format";
@@ -10,7 +10,8 @@ import { cardBadge } from "@/lib/skills";
 import { Mascot } from "@/components/mascot";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
-import { enc, post } from "@/lib/api";
+import { ApiError, enc, post } from "@/lib/api";
+import { deployNextSteps } from "@/lib/deploy-text";
 import { RUN_ID_RE } from "@/lib/route";
 import { applyRoleBlock, applyToast, approvalAnswerBody, approvalApplyTargetOf, approvalApplyText, changedSince, chosenLabel, receiptToast, seenOf } from "@/lib/decision";
 import { ACTION_RUN, ANSWER, APPROVAL_KIND, VIEW_ONLY_REASON, actionRunToast } from "@/lib/labels";
@@ -121,6 +122,8 @@ export function ApprovalPage({ id }: { id: string }) {
   const dir = useDir();
   const session = useStore(sessionStore);
   const viewer = session?.person.role === "viewer";
+  // 배포 카드 적용이 막힌 이유(ORB-300 Z-38) — 4초 알림만으로 사라지지 않게 카드 안에 남기고 다음 길을 단다. 다시 눌러 되면 지운다.
+  const [applyFail, setApplyFail] = useState<{ text: string; code: string | null } | null>(null);
   const q = useApi<Approval>(`/api/approvals/${enc(id)}`);
   const exec = useApi<{ execution: ObserveExecution | null }>(q.data?.kind === "observe-action" ? `/api/observe/actions/${enc(id)}/execution` : null);
   // 끝난(만료·대체) 카드면 같은 카드의 열린 새 판을 찾아 그리로 가는 길을 보인다(ORB-289).
@@ -187,7 +190,7 @@ export function ApprovalPage({ id }: { id: string }) {
                 title={applyWhy ?? undefined}
                 freeze={() => { const target = approvalApplyTargetOf(a); return target ? {...target,viewHash:a.viewHash} : null; }}
                 changed={(f) => { const target = approvalApplyTargetOf(a); return changedSince(f,target ? {...target,viewHash:a.viewHash} : null); }}
-                onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : a.kind === "deploy" && f.answer === "approve" ? post<{ already?: boolean }>(`/api/deploy/cards/${enc(f.id)}/apply`, {version:f.version,seenViewHash:f.viewHash}) : post<{ already?: boolean }>(`/api/approvals/${enc(f.id)}/apply`, {}))}
+                onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : a.kind === "deploy" && f.answer === "approve" ? post<{ already?: boolean }>(`/api/deploy/cards/${enc(f.id)}/apply`, {version:f.version,seenViewHash:f.viewHash}).then((r) => { setApplyFail(null); return r; }, (e: unknown) => { setApplyFail({ text: e instanceof Error ? e.message : "배포 요청을 마치지 못했어요", code: e instanceof ApiError ? e.hint : null }); throw e; }) : post<{ already?: boolean }>(`/api/approvals/${enc(f.id)}/apply`, {}))}
                 confirmTitle={applyText.title}
                 confirm={applyText.text}
                 confirmLabel={a.kind === "deploy" && a.answer === "approve" ? "배포 요청" : "적용"}
@@ -198,6 +201,16 @@ export function ApprovalPage({ id }: { id: string }) {
               </ActionButton>
               {roleBlock !== null && <p className="basis-full text-right text-xs text-muted-foreground">{roleBlock}</p>}
               <Why why={roleBlock === null ? applyWhy : null} className="basis-full text-right" />
+              {applyFail !== null && (
+                <p role="alert" data-testid="deploy-apply-fail" className="basis-full text-right text-sm text-bad">
+                  배포 요청이 막혔어요 — {applyFail.text}{" "}
+                  {deployNextSteps(applyFail.code).map((s) => (
+                    <a key={s.href} href={s.href} className="font-medium text-primary underline">
+                      {s.text}
+                    </a>
+                  ))}
+                </p>
+              )}
             </ApplyRow>
           )}
           {a.recommend && (

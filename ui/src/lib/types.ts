@@ -90,7 +90,9 @@ export type WorkItem = {
   updatedAt: string;
   version: number;
 };
-export type WorkDetail = WorkItem & { projectName: string; createdByName: string };
+/** pickup(ORB-300): 할 일이고 아무도 안 집었을 때 — 리드가 스스로 집는지(by) 또는 왜 안 집는지(why). 옛 서버·다른 상태면 없음/null. */
+export type WorkPickup = { by: string | null; why: string | null };
+export type WorkDetail = WorkItem & { projectName: string; createdByName: string; pickup?: WorkPickup | null };
 
 export type Goal = {
   id: string;
@@ -215,7 +217,9 @@ export type CardState = {
 };
 
 export type ProjectMember = { personId: string; name: string; role: "owner" | "approver" | "viewer" };
-export type ProjectDetail = { project: Project; agents: Agent[]; runs: Run[]; work: WorkItem[]; approvals: Approval[]; members: ProjectMember[]; canManageMembers: boolean };
+/** 무인 실행 안내(ORB-300) — 서버 입장 규칙 그대로. 없으면(옛 서버) 화면은 예전 한 줄로. */
+export type UnattendedView = { isolated: boolean; allowLocal: boolean; checks: { ok: boolean; reason: string }; delegate: { ok: boolean; reason: string } };
+export type ProjectDetail = { project: Project; agents: Agent[]; runs: Run[]; work: WorkItem[]; approvals: Approval[]; members: ProjectMember[]; canManageMembers: boolean; unattended?: UnattendedView };
 /** GET /api/brains — reviewProfiles 는 AI 리뷰 프로필 이름만(argv·env 없음), 못 읽으면 [] + reviewProfilesError. */
 export type BrainList = { brains: Brain[]; reviewProfiles?: string[]; reviewProfilesError?: boolean };
 export type DeployTarget = import("../../../src/deploy/types.ts").Target & {settingsLocked:boolean;used:boolean;transportIdentityChanged:boolean;secrets:{token:boolean|null;username:boolean|null};

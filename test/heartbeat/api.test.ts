@@ -197,7 +197,7 @@ test("ORB-185 유효한 ESTOP 을 풀면 감사에 broken 이 없다", async () 
 test("ORB-185 깨진 ESTOP 의 파서 원문은 응답에 없다 — 고정 문구만", async () => {
   const { w, o } = await brokenEstop("{깨진");
   const estop = ((await o.get("/api/heartbeat")).json as HeartbeatOverview).estop;
-  assert.equal(estop.problem, "ESTOP 파일을 읽지 못해 멈춘 것으로 봐요. owner 가 '다시 돌리기' 로 지우면 풀려요");
+  assert.equal(estop.problem, "모두 멈춤 표시를 읽지 못해 멈춘 것으로 봐요. owner 가 '다시 돌리기' 를 누르면 풀려요");
   assert.doesNotMatch(JSON.stringify(estop), OS_WORDS);
   assert.equal(JSON.stringify(estop).includes(w.home), false);
 });

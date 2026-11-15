@@ -121,8 +121,8 @@ export function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () =
         <OctagonPause className="size-10 shrink-0 text-bad" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <h2 className="text-lg font-bold text-bad">모두 멈춤(ESTOP) 중</h2>
-          <p className="mt-1 text-sm text-pretty">새 자동 실행(검사·맡기기·정기 점검)을 시작하지 않아요. 사람이 시작한 맡기기도 새로 시작하지 않고, 돌고 있으면 후보 검사 전에 멈춰요. 사람이 직접 누르는 검사·리뷰는 그대로 돼요.</p>
-          {estop.broken && <p className="mt-1 text-sm text-bad">{estop.problem ?? "ESTOP 파일을 읽지 못해 멈춘 것으로 봐요."}</p>}
+          <p className="mt-1 text-sm text-pretty">새 자동 실행(검사·맡기기·정기 점검)을 시작하지 않아요. 사람이 시작한 맡기기도 새로 시작하지 않고, 돌고 있으면 후보 검사 전에 멈춰요. 배포도 받거나 적용하지 않아요. 사람이 직접 누르는 검사·리뷰는 그대로 돼요.</p>
+          {estop.broken && <p className="mt-1 text-sm text-bad">{estop.problem ?? "모두 멈춤 표시를 읽지 못해 멈춘 것으로 봐요."}</p>}
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
             {estop.reason && <span className="min-w-0 break-words">이유: {estop.reason}</span>}
             {estop.by && <Actor actor={estop.by} size={18} />}
@@ -135,7 +135,7 @@ export function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () =
           freeze={() => ({ at: estop.at, broken: estop.broken, brokenId: estop.brokenId })}
           changed={(f) => f.at !== estop.at || f.broken !== estop.broken || f.brokenId !== estop.brokenId}
           confirmTitle="다시 돌릴까요?"
-          confirm={estop.broken ? "깨진 ESTOP 파일을 지우면 다음 틱부터 자동 실행(검사·맡기기·정기 점검)과 기다리던 맡기기 착수가 다시 시작돼요. 파일 안의 내용은 읽지 못한 상태예요." : "ESTOP 파일을 지우면 다음 틱부터 자동 실행(검사·맡기기·정기 점검)과 기다리던 맡기기 착수가 다시 시작돼요."}
+          confirm={estop.broken ? "읽지 못한 모두 멈춤 표시를 지우면 다음 틱부터 자동 실행(검사·맡기기·정기 점검)과 기다리던 맡기기 착수가 다시 시작되고 배포도 다시 돼요. 표시 안의 내용은 읽지 못한 상태예요." : "다시 돌리면 다음 틱부터 자동 실행(검사·맡기기·정기 점검)과 기다리던 맡기기 착수가 다시 시작되고 배포도 다시 돼요."}
           confirmLabel="다시 돌리기"
           ok="다시 돌기 시작했어요"
           after={onChanged}
@@ -154,7 +154,7 @@ export function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () =
         <h2 className="flex items-center gap-2 text-[15px] font-semibold">
           <Power className="size-4 text-muted-foreground" aria-hidden="true" /> 비상 정지
         </h2>
-        <p className="mt-1 text-sm text-pretty text-muted-foreground">누르면 설정 폴더에 ESTOP 파일이 생기고 새 자동 실행과 맡기기(사람이 시작한 것도)가 바로 멈춰요. 지우면 다시 돌아요.</p>
+        <p className="mt-1 text-sm text-pretty text-muted-foreground">누르면 이 PC 의 Orbit 이 새 자동 실행·맡기기(사람이 시작한 것도)·배포를 바로 멈춰요. 「다시 돌리기」를 누르면 다시 돌아요.</p>
         <Label htmlFor="estop-reason" className="mt-3 mb-1.5 block text-xs text-muted-foreground">
           멈추는 이유(선택)
         </Label>
@@ -168,7 +168,7 @@ export function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () =
         title={canStop ? undefined : VIEW_ONLY_REASON}
         disabledReason={VIEW_ONLY_REASON}
         confirmTitle="모두 멈출까요?"
-        confirm="새 자동 실행(검사·맡기기·정기 점검)과 사람이 시작한 맡기기를 시작하지 않아요. 이미 도는 맡기기는 후보 검사 전에 멈추고, 그 밖에 이미 도는 실행은 끝까지 가요."
+        confirm="새 자동 실행(검사·맡기기·정기 점검)과 사람이 시작한 맡기기를 시작하지 않아요. 이미 도는 맡기기는 후보 검사 전에 멈추고, 그 밖에 이미 도는 실행은 끝까지 가요. 배포도 멈춰요 — 배포 카드를 받거나 적용할 수 없어요."
         confirmLabel="모두 멈춤"
         danger
         variant="destructive"

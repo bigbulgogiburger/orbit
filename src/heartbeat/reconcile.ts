@@ -18,6 +18,7 @@ import { resolveCommit, treeOf } from "../runner/git.ts";
 import { STATUS_LABEL, type StatusState } from "../runner/status.ts";
 import { checkNow, issueGitCardOff, reviewAsRun } from "../web/gitcards.ts";
 import { estopState } from "./estop.ts";
+import { pickupCovers, pickupRunOwner, pickupWorker } from "./pickup-scope.ts";
 import { STUCK_HOLD, raiseStuck } from "./gates.ts";
 import "./gates.ts";
 import { type CheckOut, ROUTINE_LABEL, type Routine, advanceRoutine, customCheck, depsCheck, docsCheck, dueRoutines, getRoutine, recordRoutineResult, routineTarget, secretsCheck } from "./routines.ts";
@@ -159,8 +160,9 @@ function pickupVersion(app: App, projectId: string, workItemId: string, version:
 
 function pickupProject(app: App, p: Project, lead: Agent, rep: TickReport, lookup: WorkerLookup): void {
   if (!lead.autoPickup) return;
-  // 우선순위(P1→P4)·SLA 기한 순(listWork 의 정렬) 중 아무도 안 집었고 담당이 비었거나 이 에이전트인 첫 할 일 하나. 담당을 바꾸지 않는다.
-  const pick = listWork(app, { projectId: p.id, status: "todo", limit: 200 }).find((w) => w.checkoutRunId === null && (w.assigneeAgentId === null || w.assigneeAgentId === lead.id));
+  // 우선순위(P1→P4)·SLA 기한 순(listWork 의 정렬) 중 아무도 안 집었고 담당이 비었거나 이 에이전트·이 에이전트의 직속인 첫 할 일 하나(ORB-300 Z-05 — 관측 일감은 ops 담당).
+  // 담당을 바꾸지 않는다.
+  const pick = listWork(app, { projectId: p.id, status: "todo", limit: 200 }).find((w) => w.checkoutRunId === null && pickupCovers(app, lead, w)); // GUARD:orb300-direct-report
   if (pick === undefined) return;
   // 막혀(hold) 끝난 집기는 같은 일감·같은 version 이어도 다시 집는다 — 예산·ESTOP·무인 실행 조건이 풀리면 이어지게(Codex r1).
   // 몇 번째 다시인지를 열쇠에 넣어 한 번에 하나만 접수된다. 속도는 프로젝트 막힘 횟수와 따로, 이 일감·version 의 막힘 수로 늘어나는 대기(1분·2분·4분… 최대 6시간)가
@@ -418,7 +420,7 @@ async function doPickup(app: App, w: Wake, lookup: WorkerLookup): Promise<Done> 
   } catch {
     return skip(app, w, "stale", "일감이 없어졌어요");
   }
-  if (work.status !== "todo" || work.checkoutRunId !== null || work.version !== t.workVersion || (work.assigneeAgentId !== null && work.assigneeAgentId !== agent.id)) {
+  if (work.status !== "todo" || work.checkoutRunId !== null || work.version !== t.workVersion || !pickupCovers(app, agent, work)) {
     return skip(app, w, "stale", "그 사이 일감이 바뀌었어요");
   }
   const worker = lookup("delegate");
@@ -435,7 +437,8 @@ async function doPickup(app: App, w: Wake, lookup: WorkerLookup): Promise<Done> 
     return skip(app, w, "no-worker", "맡기기 일꾼이 등록되지 않았어요");
   }
   // 착수 여부(카드만 낼지, 바로 시작할지)는 일꾼(위임)이 정한다. 하트비트는 결과를 적기만 한다.
-  const res = await worker(app, { agentId: agent.id, workItemId: work.id, reason: w.reason, wakeId: w.id, workVersion: work.version });
+  // 일하는 쪽은 담당(직속이면 그 에이전트) — 집은 리드는 pickedBy 로 카드에 적힌다(ORB-300).
+  const res = await worker(app, { agentId: pickupWorker(agent, work), pickedBy: agent.id, workItemId: work.id, reason: w.reason, wakeId: w.id, workVersion: work.version });
   if (res.runId !== null && res.outcome === "started") {
     setWakeRun(app, w.id, res.runId);
     finishPickupRun(app, res.runId); // 이미 끝난 경우도 놓치지 않는다. 진행 중이면 종료 훅이 닫는다.
@@ -586,8 +589,10 @@ function finishPickupRun(app: App, runId: string): void {
   if (r.kind !== "delegate" || r.refs.trigger !== "auto" || typeof r.refs.wakeId !== "string" || typeof r.refs.workVersion !== "number") return;
   tx(app.db, () => {
     const w = getWake(app, r.refs.wakeId as string);
-    if (w.work !== "pickup" || w.status !== "claimed" || w.agentId !== r.agentId || w.projectId !== r.projectId || w.target.workItemId !== r.workItemId || w.target.workVersion !== r.refs.workVersion || (w.runId !== null && w.runId !== r.id)) return;
+    if (w.work !== "pickup" || w.status !== "claimed" || w.projectId !== r.projectId || w.target.workItemId !== r.workItemId || w.target.workVersion !== r.refs.workVersion || (w.runId !== null && w.runId !== r.id)) return;
     const work = getWork(app, r.workItemId as string);
+    // 리드가 직속 담당의 일감을 집으면 run 은 그 담당 것이다 — 집은 리드(wake)와 일한 담당(run)을 같은 집기로 본다(ORB-300 Codex r1). GUARD:orb300-run-owner
+    if (!pickupRunOwner(app, w.agentId, r.agentId, work)) return;
     const reaped = r.outcome === "orphaned" || r.outcome === "lease-expired";
     setWakeRun(app, w.id, r.id);
     if (r.status === "running") return; // wake 쪽 주인이 사라져도 아직 도는 run의 연결과 잠금은 유지한다.
@@ -660,7 +665,8 @@ export async function reconcile(app: App, now: Date = app.now(), opts: { workerO
       if (w.work !== "pickup") continue;
       let runId = w.runId;
       if (runId === null) {
-        runId = one<{ id: string }>(app.db, `SELECT id FROM runs WHERE kind = 'delegate' AND project_id = ? AND agent_id = ? AND work_item_id = ? AND json_extract(refs, '$.wakeId') = ? ORDER BY rowid DESC LIMIT 1`, w.projectId, w.agentId, String(w.target.workItemId), w.id)?.id ?? null;
+        // run 의 주인은 리드가 아니라 직속 담당일 수 있다(ORB-300) — wakeId 로 찾고, 이 집기의 run 인지는 finishPickupRun 의 pickupRunOwner 가 가린다. GUARD:orb300-recover-run
+        runId = one<{ id: string }>(app.db, `SELECT id FROM runs WHERE kind = 'delegate' AND project_id = ? AND work_item_id = ? AND json_extract(refs, '$.wakeId') = ? ORDER BY rowid DESC LIMIT 1`, w.projectId, String(w.target.workItemId), w.id)?.id ?? null;
       }
       if (runId !== null) finishPickupRun(app, runId);
     }
