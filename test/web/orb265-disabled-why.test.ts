@@ -70,8 +70,9 @@ test("ORB-265 꺼질 수 있는 실행 단추는 모두 보이는 이유를 가�
 test("ORB-265 이유 함수: 처음 걸린 이유 하나, 빈 칸 이름 모으기, 크기·채점 기준 개수", () => {
   assert.equal(why.firstWhy([false, "a"], null, [true, "b"], "c"), "b");
   assert.equal(why.firstWhy([false, "a"], null), null);
-  assert.equal(why.missingWhy([["대상 이름", ""], ["Jenkins 주소", " "], ["고정 job", "x"]]), "대상 이름·Jenkins 주소을(를) 모두 채워 주세요");
-  assert.equal(why.missingWhy([["대상 이름", ""]]), "대상 이름을(를) 채워 주세요");
+  assert.equal(why.missingWhy([["대상 이름", ""], ["Jenkins 주소", " "], ["고정 job", "x"]]), "대상 이름·Jenkins 주소를 모두 채워 주세요");
+  assert.equal(why.missingWhy([["대상 이름", ""]]), "대상 이름을 채워 주세요"); // 조사는 받침으로(ORB-260)
+  assert.equal(why.missingWhy([["SSH 원천", ""], ["job", ""]]), "SSH 원천·job을(를) 모두 채워 주세요", "한글이 아니면 둘 다");
   assert.equal(why.missingWhy([["a", "x"]]), null);
   assert.equal(why.overSizeWhy(30.5 * 1024, 24), "24KB 를 넘었어요(지금 30.5KB) — 줄여 주세요");
   assert.equal(why.overSizeWhy(24 * 1024, 24), null);
@@ -126,7 +127,7 @@ test("ORB-265 필수 칸: 브라우저 풍선 대신 앱 안내 — 화면 전�
   assert.match(hint, /"invalid",\s*\(e\) => \{\s*e\.preventDefault\(\);/, "풍선을 막지 않는다");
   assert.match(hint, /setAttribute\("aria-invalid", "true"\)/);
   assert.match(hint, /\}, *\n?\s*true,?\s*\);/);
-  assert.equal(why.invalidWhy([{ name: "대상 이름", empty: true }, { name: "주소", empty: false }]), "대상 이름을(를) 채워 주세요");
+  assert.equal(why.invalidWhy([{ name: "대상 이름", empty: true }, { name: "주소", empty: false }]), "대상 이름을 채워 주세요");
   assert.equal(why.invalidWhy([{ name: "주소", empty: false }]), "주소의 형식을 확인해 주세요");
   assert.equal(why.invalidWhy([]), null);
   const f = (attrs: Record<string, string>, label?: string) => ({ getAttribute: (n: string) => attrs[n] ?? null, labels: label === undefined ? null : [{ textContent: label }] });
