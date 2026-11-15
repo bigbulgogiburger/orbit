@@ -590,6 +590,17 @@ export function budgetAdmission(app: App, r: AdmissionRequest): Admission {
   const gating = pols.filter((b) => !b.unlimited && b.hardStop);
   const usage = new Map(gating.map((b) => [b.id, usageOfBudget(app, b, now)]));
   const label = (b: Budget) => `${scopeName(app, b)} ${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]}`;
+  // ORB-297 S06: 자동 일이 실행 횟수 한도의 마지막 자리를 쓰지 않게 — 한도 닿음 검사(사건을 여는 쪽)보다 먼저 보고, 막아도 사건을 열지 않는다.
+  const leave = r.leaveRuns ?? 0;
+  if (leave > 0) {
+    const exclude = { runId: r.runId ?? null, workItemId: null };
+    for (const b of gating) {
+      if (b.metric !== "runs") continue;
+      const used = (usage.get(b.id) as ReturnType<typeof usageOfBudget>).used;
+      const pending = unsettledRuns(app, refOf(b), exclude).length;
+      if (used + pending + 1 + leave > b.limit) return no("BUDGET_SPARE", `실행 횟수 한도 직전이라 자동 일을 건너뛰었어요(${label(b)}: 사용 ${used} + 도는 ${pending} / ${b.limit}) — 남은 자리는 사람이 시작하는 맡기기에 남겨 둬요`); // GUARD:orb297-spare
+    }
+  }
   for (const b of gating) {
     const u = usage.get(b.id) as ReturnType<typeof usageOfBudget>;
     const open = openHardNow(app, b, now);

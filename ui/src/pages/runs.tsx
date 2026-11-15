@@ -1,13 +1,17 @@
 // 실행 기록 — 에이전트가 깨어나 한 일(지켜보기·맡기기·정기 점검·알림·배포·관측). 비용은 구조 이벤트에서만 읽는다.
 // 결과·사유 코드는 run-text 표로 한국어 문장이 되고, 원래 코드는 작은 보조 표지(CodeHint)로만 보인다(ORB-255).
 import { Coins } from "lucide-react";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { AgentChip, CodeHint, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
 import { useApi } from "@/hooks/use-api";
 import { enc } from "@/lib/api";
 import type { RunFocus } from "@/lib/route";
 import { num, usd } from "@/lib/format";
 import { COST_STATUS } from "@/lib/labels";
+import { canLoadMore, DEFAULT_RUN_FILTER, RUN_PAGE, type RunFilter, runsQuery } from "@/lib/run-filter";
 import { runKindLabel, runLine } from "@/lib/run-text";
+import { cn } from "@/lib/utils";
 import type { Run } from "@/lib/types";
 
 /** 실행 줄 — 넓은 화면에서는 한 줄, 좁으면 두 줄로 접힌다(가로 스크롤 없음). */
@@ -71,8 +75,19 @@ function FocusedRun({ focus }: { focus: RunFocus }) {
   );
 }
 
+/** 거르기 알약 하나 — 누른 상태는 aria-pressed. */
+function FilterChip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={on} className={cn("rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-border transition-colors", on ? "bg-primary text-primary-foreground ring-primary" : "hover:bg-muted")}>
+      {children}
+    </button>
+  );
+}
+
 export function RunsPage({ focus = { asked: false, id: null } }: { focus?: RunFocus }) {
-  const q = useApi<{ runs: Run[] }>("/api/runs?limit=100");
+  const [filter, setFilter] = useState<RunFilter>(DEFAULT_RUN_FILTER);
+  const q = useApi<{ runs: Run[] }>(runsQuery(filter));
+  const set = (patch: Partial<RunFilter>) => setFilter((f) => ({ ...f, ...patch, limit: "limit" in patch ? patch.limit! : RUN_PAGE }));
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
   const runs = q.data.runs;
@@ -95,8 +110,29 @@ export function RunsPage({ focus = { asked: false, id: null } }: { focus?: RunFo
         }
       />
       {focus.asked && <FocusedRun focus={focus} />}
-      <Section title={`최근 ${runs.length}건`} bodyClassName="px-2 pb-2">
-        <RunRows runs={runs} />
+      <Section
+        title={`최근 ${runs.length}건`}
+        action={
+          <div role="group" aria-label="실행 기록 거르기" className="flex flex-wrap items-center gap-1.5" data-testid="run-filter">
+            <FilterChip on={!filter.problemsOnly} onClick={() => set({ problemsOnly: false })}>전체 결과</FilterChip>
+            <FilterChip on={filter.problemsOnly} onClick={() => set({ problemsOnly: true })}>실패·보류만</FilterChip>
+            <FilterChip on={filter.hideObserveReads} onClick={() => set({ hideObserveReads: !filter.hideObserveReads })}>관측 정기 읽기 숨기기</FilterChip>
+          </div>
+        }
+        bodyClassName="px-2 pb-2"
+      >
+        {runs.length === 0 && (filter.problemsOnly || filter.hideObserveReads) ? (
+          <EmptyState compact title={filter.problemsOnly ? "실패·보류한 실행이 없어요" : "관측 정기 읽기 말고는 실행 기록이 없어요"} hint="거르기를 풀면 다른 실행도 보여요." />
+        ) : (
+          <RunRows runs={runs} />
+        )}
+        {canLoadMore(runs.length, filter) && (
+          <div className="flex justify-center pt-2">
+            <Button size="sm" variant="outline" className="rounded-full" onClick={() => set({ limit: filter.limit + RUN_PAGE })}>
+              더 보기
+            </Button>
+          </div>
+        )}
       </Section>
     </div>
   );

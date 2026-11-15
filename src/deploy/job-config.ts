@@ -7,7 +7,8 @@
 // 칸마다 지문을 남긴다 — 모르는 칸은 빼지 않는다(fail-closed). 달라지면 막는 대신 바뀐 칸 이름을 보여 준다.
 import { hash } from "./store.ts";
 
-export type JobConfig = { hash: string; parts: Record<string, string>; unread: boolean };
+// legacy — ORB-232 이전 판 지문(config.xml 몸 통째 해시). 저장된 지문이 그 판이면 이것과만 견줄 수 있다(ORB-297).
+export type JobConfig = { hash: string; parts: Record<string, string>; unread: boolean; legacy?: string };
 
 /** 빌드가 바꾸는 맨 위 칸 — 지문에서 뺀다. */
 export const BUILD_WRITTEN = ["actions"] as const;
@@ -110,12 +111,15 @@ export function jobDefinition(body: string, root: string): JobConfig | null {
 }
 
 /** 저장한 지문과 지금 지문을 비교해 바뀐 칸 이름들(화면 이름, 중복 없이). 같으면 []. */
+export const legacyPinned = (before: { configHash: string | null; configParts?: Record<string, string>; configUnread?: boolean }): boolean => before.configHash !== null && !before.configParts && !before.configUnread;
 export function changedParts(before: { configHash: string | null; configParts?: Record<string, string>; configUnread?: boolean }, now: JobConfig): string[] {
   if (before.configHash === now.hash) return [];
   if (!!before.configUnread !== now.unread) return [now.unread ? "설정 읽기 권한(ExtendedRead)이 없어짐" : "설정 읽기 권한(ExtendedRead)이 생김"];
   if (now.unread) return ["파라미터 이름"];
   const old = before.configParts;
-  if (!old) return ["이전 판 지문(비교할 칸 정보 없음)"];
+  // ORB-297 S11: ORB-232 이전 판 지문(칸 정보 없음) — 그때 계산(몸 통째 해시)으로 지금 몸이 같으면 바뀐 것이 없다(호출 쪽이 새 판으로 다시 고정).
+  // 다르면 어느 칸인지 알 수 없을 뿐 바뀐 것은 맞다 — 지금처럼 막는다(fail-closed).
+  if (!old) return before.configHash !== null && now.legacy === before.configHash ? [] : ["이전 판 지문이라 어느 칸인지 알 수 없어요(대상 확인 뒤 job 이 바뀌었거나 빌드가 job 설정을 다시 썼어요)"]; // GUARD:orb297-legacy
   const names = new Set([...Object.keys(old), ...Object.keys(now.parts)]);
   const changed = [...names].filter((k) => old[k] !== now.parts[k]).map(partLabel);
   return changed.length > 0 ? [...new Set(changed)] : ["job 맨 바깥 형식"];

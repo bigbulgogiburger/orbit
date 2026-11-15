@@ -23,7 +23,18 @@ export type ToolDoctor = { tool: ExecTool; ok: boolean; version: string | null; 
  * suggestContext(ORB-249): context 를 비운 docker 장소가 default 엔진에 닿지 못했을 때, 이 PC 에 있는 다른 이 PC 엔진 context(맥 Docker Desktop 의 desktop-linux·colima 등).
  * 원격(tcp·ssh) context 는 제안하지 않는다. 없으면 null.
  */
-export type LocationDoctor = { location: string; kind: ExecLocation["kind"]; ok: boolean; reason: string | null; tool: ToolDoctor | null; warnings: string[]; suggestContext: string | null; detail: string | null };
+export type LocationDoctor = { location: string; kind: ExecLocation["kind"]; ok: boolean; reason: string | null; tool: ToolDoctor | null; warnings: string[]; suggestContext: string | null; detail: string | null; at?: string };
+
+// ORB-297 S61: 장소 검진 마지막 결과 — 이 데몬이 켜져 있는 동안만 기억한다(새로 고침 뒤에도 보이게, ORB-272 연결 확인과 같은 방식).
+// 데몬을 다시 켜면 엔진·네트워크가 달라졌을 수 있어 '아직 검진 안 함'으로 돌아간다. 검진을 시작할 때의 장소(id·종류·설정·만든 시각)
+// 지문과 함께 남겨, 검진 중·뒤에 설정(context 등)이 바뀌거나 지우고 다시 만들면 옛 결과가 따라오지 않는다. 가린 글만 남는다(비밀 값 없음).
+const lastLocationDoctors = new WeakMap<App, Map<string, { print: string; result: LocationDoctor }>>();
+const locationPrint = (loc: ExecLocation): string => JSON.stringify({ id: loc.id, kind: loc.kind, config: loc.config, createdAt: loc.createdAt });
+/** 그 장소의 마지막 검진 결과 — 지금 설정에서 나온 것만. 없으면 null(화면: 검진 표지 없음). */
+export function lastLocationDoctor(app: App, loc: ExecLocation): LocationDoctor | null {
+  const m = lastLocationDoctors.get(app)?.get(loc.id);
+  return m && m.print === locationPrint(loc) ? m.result : null;
+}
 
 export const DOCTOR_TIMEOUT_SEC = 20;
 
@@ -159,11 +170,17 @@ async function doctorLocationWork(app: App, key: string, actor: string): Promise
     }
   }
   const ok = tool.ok && reason === null;
+  // ORB-297 S60: context 를 고른 장소가 그 엔진에 닿았으면 docker 프로그램도 이 PC 에 있는 것 — 도구 표가 옛 '쓸 수 없음'을 계속 말하지 않게.
+  if (loc.kind === "docker" && loc.config.context !== null && ok) record(app, tool);
   audit(app, actor, "exec.doctor", loc.id, { ok, kind: loc.kind, ...(warnings.length > 0 ? { warnings: warnings.length } : {}) });
-  app.bus.emit("exec", {});
   const problem = tool.ok ? reason : tool.reason;
   const detail = sshDetail ?? (tool.ok || reason !== null ? null : tool.detail ?? null);
-  return { location: mask(loc.name), kind: loc.kind, ok, reason: problem === null ? null : mask(problem), tool, warnings: warnings.map(mask), suggestContext, detail: detail === null ? null : mask(detail) };
+  const result: LocationDoctor = { location: mask(loc.name), kind: loc.kind, ok, reason: problem === null ? null : mask(problem), tool, warnings: warnings.map(mask), suggestContext, detail: detail === null ? null : mask(detail), at: app.now().toISOString() };
+  const m = lastLocationDoctors.get(app) ?? new Map<string, { print: string; result: LocationDoctor }>();
+  lastLocationDoctors.set(app, m);
+  m.set(loc.id, { print: locationPrint(loc), result });
+  app.bus.emit("exec", {}); // 마지막 결과를 남긴 뒤에 알린다 — 화면이 다시 읽으면 이 결과가 보인다
+  return result;
 }
 
 /**

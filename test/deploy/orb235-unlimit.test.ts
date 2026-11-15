@@ -78,7 +78,7 @@ test("ORB-232 job fingerprint keeps the definition only: build-written actions, 
   // 모양이 깨진 몸은 지문을 만들지 않는다(호출 쪽이 JOB_CONFIG_UNVERIFIED).
   assert.equal(jobDefinition("<flow-definition><a></b></flow-definition>", "flow-definition"), null);
   // 이전 판 지문(칸 정보 없음)이면 그 사실을 말한다.
-  assert.deepEqual(changedParts({ configHash: "sha256:old" }, before), ["이전 판 지문(비교할 칸 정보 없음)"]);
+  assert.deepEqual(changedParts({ configHash: "sha256:old" }, before), ["이전 판 지문이라 어느 칸인지 알 수 없어요(대상 확인 뒤 job 이 바뀌었거나 빌드가 job 설정을 다시 썼어요)"]);
 });
 
 test("ORB-235 a deploy with no budget policy at all is requested to Jenkins once; ESTOP still stops it", async () => {

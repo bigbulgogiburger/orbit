@@ -239,7 +239,8 @@ async function summarize(app: App, sourceRunId: string, trigger: "human" | "auto
   // 입장 검사 먼저(이 요약 run 이 아직 없을 때) — 그다음 run 을 만든다. 막혀도 run 을 held 로 남겨 이유가 보이게 한다.
   // 검사와 run 만들기는 한 덩어리(BEGIN IMMEDIATE)다 — 다른 실행(데몬·CLI)이 그 사이에 들어와 같은 예산 자리를 함께 차지하지 않게.
   const { adm, r } = tx(app.db, () => {
-    const adm = admit(app, { kind: "review", trigger, agentId: src.agentId, projectId: src.projectId, workItemId: src.workItemId, brain: profile.name });
+    // 자동 요약은 실행 횟수 한도의 마지막 자리를 쓰지 않는다(ORB-297 S06) — 사람이 다시 맡기기 전에 한도에 닿아 멈추지 않게. 막히면 아래처럼 held 로 이유를 남긴다.
+    const adm = admit(app, { kind: "review", trigger, agentId: src.agentId, projectId: src.projectId, workItemId: src.workItemId, brain: profile.name, ...(rowTrigger === "human" ? {} : { leaveRuns: 1 }) });
     const r = startRun(app, { kind: "skill-summary", agentId: src.agentId, projectId: src.projectId, workItemId: src.workItemId, brain: profile.name, leaseSec: profile.timeoutSec + 300, refs: { sourceRunId, ...brainRunInfo(profile) } });
     run(app.db, "UPDATE skill_requests SET summary_run_id = ?, updated_at = ? WHERE run_id = ?", r.id, app.now().toISOString(), sourceRunId);
     audit(app, actor, "skill.summary.start", r.id, { sourceRunId, trigger, brain: profile.name });

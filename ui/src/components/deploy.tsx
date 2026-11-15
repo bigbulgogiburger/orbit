@@ -81,6 +81,8 @@ function VerifyTarget({t,reload}:{t:DeployTarget;reload:()=>void}) {
  */
 const DEPLOY_FORM =
   "mt-3 grid gap-3 [&_label]:grid [&_label]:min-w-0 [&_label]:gap-1.5 [&_label]:text-[13px] [&_label]:font-medium [&_input]:font-normal [&_textarea]:font-normal [&_select]:h-9 [&_select]:w-full [&_select]:rounded-4xl [&_select]:border-input [&_select]:bg-input/30 [&_select]:px-3 [&_select]:py-1 [&_select]:text-sm [&_select]:font-normal [&_button[type=submit]]:justify-self-end [&_button[type=submit]]:rounded-full [&_button[type=submit]]:px-5";
+/** 규칙 칸 JSON 오류 — 그 칸을 고치면 바로 지운다(ORB-297 S09: 고친 뒤에도 빨간 글이 남았다). */
+export const RULES_JSON_ERROR="파라미터 규칙 JSON을 확인해 주세요";
 function TargetEditor({projectId,target,reload,onSaved}:{projectId:string;target?:DeployTarget;reload:()=>void;onSaved?:()=>void}) {
  const id=useId(),[name,setName]=useState(target?.name??""),[endpoint,setEndpoint]=useState(target?.endpoint??""),
  [job,setJob]=useState(target?.job??""),[kind,setKind]=useState(target?.transport.kind??"https"),
@@ -95,7 +97,7 @@ function TargetEditor({projectId,target,reload,onSaved}:{projectId:string;target
  return <details id={target?undefined:deployAddId(projectId)} className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">{target?"연결 설정 바꾸기":"배포 대상 추가"}</summary>
  <form className={DEPLOY_FORM} noValidate onSubmit={async e=>{e.preventDefault();if(busy||saveWhy!==null)return;setError("");setBusy(true);try{
    const parameters:unknown=JSON.parse(rules);await api(target?"PATCH":"POST",target?"/api/deploy/targets/"+enc(target.id):"/api/deploy/targets",{name,projectId,endpoint,job,transport:kind==="https"?{kind}:{kind,sourceId:source},parameters,artifact:artifact||null,...(target?{version:target.version}:{})});onSaved?.();reload();
-  }catch(e){setError(e instanceof SyntaxError?"파라미터 규칙 JSON을 확인해 주세요":e instanceof Error?e.message:"저장 실패");}finally{setBusy(false);}}}>
+  }catch(e){setError(e instanceof SyntaxError?RULES_JSON_ERROR:e instanceof Error?e.message:"저장 실패");}finally{setBusy(false);}}}>
   {!target&&<JenkinsGuide/>}
   <label htmlFor={id+"name"}>대상 이름<Input id={id+"name"} required value={name} onChange={e=>setName(e.target.value)}/></label>
   <label htmlFor={id+"kind"}>운반<select className="block w-full rounded-md border p-2 text-sm" id={id+"kind"} value={kind} onChange={e=>setKind(e.target.value as "https"|"ssh-tunnel")}><option value="https">HTTPS</option><option value="ssh-tunnel">등록 SSH 원천의 터널</option></select></label>
@@ -103,7 +105,7 @@ function TargetEditor({projectId,target,reload,onSaved}:{projectId:string;target
   <label htmlFor={id+"endpoint"}>Jenkins 주소<Input id={id+"endpoint"} required value={endpoint} onChange={e=>setEndpoint(e.target.value)} placeholder={kind==="https"?"https://…":"http://127.0.0.1:원격포트"}/></label>
   <label htmlFor={id+"job"}>고정 job<Input id={id+"job"} required aria-invalid={jobWhy!==null||undefined} aria-describedby={jobWhy?id+"job-why":undefined} value={job} onChange={e=>setJob(e.target.value)} placeholder="folder/job"/></label>
   {jobWhy&&<p id={id+"job-why"} className="text-xs text-pretty text-bad">{jobWhy}</p>}
-  <label htmlFor={id+"rules"}>허용 파라미터 규칙(JSON)<Textarea id={id+"rules"} value={rules} onChange={e=>setRules(e.target.value)}/></label>
+  <label htmlFor={id+"rules"}>허용 파라미터 규칙(JSON)<Textarea id={id+"rules"} aria-invalid={error===RULES_JSON_ERROR||undefined} value={rules} onChange={e=>{setRules(e.target.value);if(error===RULES_JSON_ERROR)setError("");}}/></label>
   <p className="text-xs text-muted-foreground">규칙: fixed(value), enum(values), string(max), integer(min/max). ORBIT_DEPLOYMENT_ID·ORBIT_COMMIT은 자동으로 붙어요.</p>
   <label htmlFor={id+"artifact"}>앱 검증 artifact 경로(선택)<Input id={id+"artifact"} aria-describedby={id+"artifact-hint"} value={artifact} onChange={e=>setArtifact(e.target.value)} placeholder="orbit-deploy.json"/></label>
   <p id={id+"artifact-hint"} className="text-xs text-muted-foreground">{ARTIFACT_HINT}</p>
