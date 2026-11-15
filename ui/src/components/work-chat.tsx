@@ -38,7 +38,7 @@ export function WorkResult({ workItemId }: { workItemId: string }) {
       ))}
       {cards.map((c) => (
         <Notice key={c.id} tone="info">
-          승인 요청이 기다려요 —{" "}
+          착수 카드가 결정을 기다려요 —{" "}
           <a href={`#/approvals/${enc(c.id)}`} className="font-semibold hover:underline">
             {c.title}
           </a>
