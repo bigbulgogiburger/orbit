@@ -379,11 +379,8 @@ export function ProjectPage({ id }: { id: string }) {
             className="rounded-full"
             disabled={manageWhy !== null}
             onAct={() => post<Approval>(`/api/projects/${enc(p.id)}/unattended`, { allow: !p.allowUnattendedLocal })}
-            ok={(a) => ({ // GUARD:orb315-toast-no-id — 내부 id 대신 카드로 가는 단추(UAT45 사람별 E-27)
-              text: "승인 카드를 만들었어요 — 답하고 적용해야 효력이 생겨요",
-              tone: "ok",
-              action: { label: "카드 열기", run: () => go(`#/approvals/${enc(a.id)}`) },
-            })}
+            // GUARD:orb315-toast-no-id — 내부 id 대신 카드로 가는 단추(UAT45 사람별 E-27)
+            ok={(a) => ({ text: "승인 카드를 만들었어요 — 답하고 적용해야 효력이 생겨요", tone: "ok", action: { label: "카드 열기", run: () => go(`#/approvals/${enc(a.id)}`) } })}
             after={(a) => {
               bumpChange();
               go(`#/approvals/${enc(a.id)}`);
