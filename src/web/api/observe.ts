@@ -1,6 +1,5 @@
 import { OrbitError } from "../../core/errors.ts";
 import { canApprove } from "../../org/projects.ts";
-import { estopState } from "../../heartbeat/index.ts";
 import { getWork } from "../../org/work.ts";
 import { actionsFor, addSource, cliGuides, clearSourceSecret, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionOf, executionsFor, getSource, incidentFor, listSources, nextReadAt, proposeAction, readSource, removeSource, scanHost, setAction, setSourceSecret, sourcePresence } from "../../observe/index.ts";
 import { estopState } from "../../heartbeat/index.ts";

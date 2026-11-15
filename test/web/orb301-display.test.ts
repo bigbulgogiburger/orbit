@@ -7,7 +7,8 @@ import test, { after } from "node:test";
 import { applyApproval, getApproval } from "../../src/approvals/approvals.ts";
 import { operationsWake } from "../../src/core/hooks.ts";
 import { one } from "../../src/core/db.ts";
-import { setEstop } from "../../src/heartbeat/index.ts";
+import { heartbeatOverview, setEstop } from "../../src/heartbeat/index.ts";
+import { createLocation, doctorLocation, setProjectLocation, switchDockerContext } from "../../src/exec/index.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
 import { startRun } from "../../src/org/runs.ts";
 import { createWork } from "../../src/org/work.ts";
@@ -19,6 +20,7 @@ import { runNewsTitle } from "../../ui/src/lib/run-text.ts";
 import { world as deployWorld } from "../deploy/helpers.ts";
 import { cleanup as delegateCleanup, world as delegateWorld } from "../delegate/helpers.ts";
 import { commit } from "../runner/helpers.ts";
+import { fakeBin } from "../exec/helpers.ts";
 import { cleanup, client, login, memApp, serve } from "./helpers.ts";
 
 after(async () => {
@@ -130,4 +132,21 @@ test("ORB-301 — home news title follows the run status (a stopped delegation i
   assert.doesNotMatch(repo, /새 커밋이 오거나 정책이 바뀌면/);
   assert.match(repo, /변경 내용\(tree\)이나 정책이 바뀌면 이 카드의 답은 적용되지 않아요/);
   assert.doesNotMatch(ui("components/merge-gate.tsx"), /새 커밋이 오면 효력이 없어져요/);
+});
+
+test("ORB-301 Z-01 — after the context location's doctor reaches the engine, the heartbeat stops saying '엔진 확인 전'; a changed context goes back to unknown", async () => {
+  const bin = fakeBin(["docker"], { docker: { defaultDown: true, contexts: { "desktop-linux": "unix:///Users/dev/.docker/run/docker.sock", other: "unix:///Users/dev/.other.sock" } } });
+  const app = memApp();
+  app.env = bin.env();
+  const project = createProject(app, { name: "격리 시험" }, "test");
+  createLocation(app, { kind: "docker", name: "desk", config: { image: "node:22-bookworm", context: "desktop-linux" } }, "test");
+  setProjectLocation(app, project.id, "desk", "test");
+  const engine = (): boolean | null => heartbeatOverview(app).projects.find((p) => p.id === project.id)!.dockerEngine;
+  assert.equal(engine(), null, "검진 전인데 엔진을 안다고 한다");
+  const r = await doctorLocation(app, "desk", "test");
+  assert.equal(r.ok, true, r.reason ?? "");
+  assert.equal(engine(), true, "장소 검진이 '엔진 연결 됨'인데 하트비트는 아직 확인 전이다");
+  // context 를 바꾸면 옛 결과는 따라오지 않는다 — 다시 모름(fail-closed).
+  await switchDockerContext(app, "desk", "other", "test");
+  assert.equal(engine(), null);
 });

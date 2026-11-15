@@ -14,7 +14,8 @@ import { basename, dirname, join, resolve } from "node:path";
 import { registerLocationWrapper } from "../brains/index.ts";
 import { OrbitError } from "../core/errors.ts";
 import { assertActive, runForApp } from "../core/drain.ts";
-import { registerCheckWrapper, registerLocationCheck } from "../core/hooks.ts";
+import { registerCheckWrapper, registerLocationCheck, registerLocationEngine } from "../core/hooks.ts";
+import { lastLocationDoctor } from "./doctor.ts";
 import { resolveExecutable, runArgv } from "../runner/proc.ts";
 import { childEnv, outputMasker, secretValues } from "../runner/secrets.ts";
 import { outputMask } from "./output.ts";
@@ -60,6 +61,13 @@ registerCheckWrapper((app, projectId) => {
   // 표의 줄은 격리라고 말하는데(하트비트가 무인 실행을 열 수 있는데) 읽을 수 없는 줄이면 이 PC 로 넘어가 돌지 않는다.
   if (loc === null && isolatedRows(app, projectId)) throw new OrbitError("HOLD", "실행 장소 설정을 읽지 못했어요 — 격리 장소 대신 이 PC 에서 검사하지 않아요");
   return undefined;
+});
+
+// 그 장소(docker)의 마지막 검진이 엔진에 닿았는가 — 지금 설정에서 나온 결과만(lastLocationDoctor), 없으면 null(ORB-301).
+registerLocationEngine((app, name) => {
+  const loc = findLocation(app, name);
+  if (loc === null || loc.kind !== "docker") return null;
+  return lastLocationDoctor(app, loc)?.ok ?? null;
 });
 
 registerLocationCheck((app, name) => (findLocation(app, name) === null ? outputMasker(secretValues(app.env))(`없는 실행 장소예요: ${name} — 실행 장소 화면에서 먼저 만드세요`) : null));

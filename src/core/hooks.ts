@@ -266,6 +266,16 @@ export function registerLocationCheck(fn: LocationCheck): void {
   locationCheck = fn;
 }
 
+// ── 장소 엔진 검진(ORB-301) — context 를 고른 docker 장소의 마지막 검진이 엔진에 닿았는가. exec 모듈이 등록한다(데몬이 켜진 동안의 기억).
+// 하트비트가 '격리 장소 · 엔진 확인 전'에 머물지 않게 읽는다. 등록이 없거나 검진 전·설정이 바뀐 뒤면 null — 모름을 된 것으로 보이지 않는다.
+type LocationEngine = (app: App, location: string) => boolean | null;
+let locationEngine: LocationEngine | null = null;
+export function registerLocationEngine(fn: LocationEngine): void {
+  if (locationEngine !== null) throw new Error("같은 이름의 장소 엔진 검진이 있어요");
+  locationEngine = fn;
+}
+export const locationEngineOf = (app: App, location: string): boolean | null => (locationEngine === null ? null : locationEngine(app, location));
+
 /** 프로젝트에 고를 실행 장소 이름의 문제(없으면 null). local 은 늘 있다. 검사가 등록되지 않았으면 이름을 막지 않는다(그 이름은 격리로 읽히지 않는다). */
 export const locationProblem = (app: App, location: string): string | null => (location === "local" || locationCheck === null ? null : locationCheck(app, location));
 
