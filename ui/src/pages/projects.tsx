@@ -477,6 +477,7 @@ export function ProjectPage({ id }: { id: string }) {
           <EmptyState
             compact
             title="일감이 없어요"
+            hint="일감을 만들어 담당에게 맡기면 두뇌가 후보를 만들고, 검사·리뷰·결정 카드로 판정해요."
             action={
               decideWhy === null ? (
                 <Button size="sm" className="rounded-full" onClick={() => openCreate("work", { projectId: p.id })}>

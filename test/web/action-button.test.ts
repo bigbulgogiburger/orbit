@@ -638,9 +638,13 @@ test("ORB-251 두뇌 지우기 확인 — 되돌릴 수 없음 · 금고 키도 
     { name: "리드", brain: "gpt", status: "active" as const }, { name: "쉬는이", brain: "gpt", status: "paused" as const },
     { name: "옛사람", brain: "gpt", status: "retired" as const }, { name: "남", brain: "other", status: "active" as const },
   ];
-  const key = brainDeleteConfirm({ name: "gpt", auth: { mode: "vault-key" }, keyPresent: true }, agents);
-  assert.match(key.body, /되돌릴 수 없어요/); assert.match(key.body, /API 키도 함께 지워져요/);
-  assert.deepEqual(key.users, ["리드", "쉬는이"]); assert.match(key.body, /지금은 지울 수 없어요: 리드, 쉬는이 — 먼저 에이전트의 두뇌를 바꿔 주세요/);
+  const key = brainDeleteConfirm({ name: "gpt", auth: { mode: "vault-key" }, keyPresent: true }, []);
+  assert.equal(key.title, "두뇌를 지울까요?"); assert.match(key.body, /되돌릴 수 없어요/); assert.match(key.body, /API 키도 함께 지워져요/);
+  // ORB-294 S27: 쓰는 에이전트가 있으면 처음부터 '지금은 지울 수 없어요' — '지울까요?'·'되돌릴 수 없어요'·키 말로 시작했다가 뒤집지 않는다
+  const used = brainDeleteConfirm({ name: "gpt", auth: { mode: "vault-key" }, keyPresent: true }, agents);
+  assert.deepEqual(used.users, ["리드", "쉬는이"]); assert.equal(used.title, "지금은 지울 수 없어요"); assert.equal(used.label, "닫기");
+  assert.match(used.body, /쓰는 에이전트가 있어요: 리드, 쉬는이 — 먼저 에이전트의 두뇌를 바꿔 주세요/);
+  assert.doesNotMatch(`${used.title} ${used.body}`, /지울까요|되돌릴 수 없어요|함께 지워져요/);
   const cli = brainDeleteConfirm({ name: "로컬", auth: { mode: "cli-login" } }, []);
   assert.equal(cli.body, "두뇌 로컬을 지워요. 되돌릴 수 없어요."); assert.doesNotMatch(cli.body, /API 키/);
   assert.doesNotMatch(brainDeleteConfirm({ name: "gpt", auth: { mode: "vault-key" }, keyPresent: false }, []).body, /API 키/, "키가 없으면 키 말은 안 한다");
@@ -701,7 +705,7 @@ test("ORB-251 감사(J-33) 할 수 없는 일의 확인창은 실행 단추 없�
   const ok = harness(); ok.click();
   assert.notEqual(ok.find("AlertDialogAction"), undefined); assert.deepEqual(ok.find("AlertDialogCancel")!.children, ["취소"]);
   const exec = readFileSync(new URL("../../ui/src/pages/exec.tsx", import.meta.url), "utf8");
-  assert.match(exec, /confirmLabel="지우기"\s*blocked=\{l\.usedBy\.length > 0\}/);
+  assert.match(exec, /const delAsk = execDeleteConfirm\(l\.name, l\.usedBy\.length\);/); assert.match(exec, /blocked=\{delAsk\.blocked\}/);
   const brains = readFileSync(new URL("../../ui/src/pages/brains.tsx", import.meta.url), "utf8");
   assert.match(brains, /blocked=\{ask\.users\.length > 0\}/);
 });

@@ -3,20 +3,35 @@
 import { Coins } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { AgentChip, CodeHint, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
+import { AgentChip, CodeHint, EmptyState, ErrorState, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { useApi } from "@/hooks/use-api";
+import { useDir } from "@/hooks/use-directory";
+import { usePermit } from "@/hooks/use-permit";
 import { enc } from "@/lib/api";
 import type { RunFocus } from "@/lib/route";
 import { num, usd } from "@/lib/format";
 import { COST_STATUS } from "@/lib/labels";
 import { canLoadMore, DEFAULT_RUN_FILTER, RUN_PAGE, type RunFilter, runsQuery } from "@/lib/run-filter";
+import { runsEmpty } from "@/lib/empty";
 import { runKindLabel, runLine } from "@/lib/run-text";
 import { cn } from "@/lib/utils";
 import type { Run } from "@/lib/types";
 
+/** 실행 기록이 없을 때(ORB-294) — 에이전트가 없으면 만들러(두뇌가 없으면 두뇌 연결로), 있으면 하트비트로. 만들 권한이 없으면 단추 대신 이유. */
+function RunsEmpty() {
+  const dir = useDir();
+  const permit = usePermit();
+  // 두뇌 목록은 일하는 에이전트가 없을 때만 읽는다(두뇌 연결로 보낼지 정할 때만 필요)
+  const brains = useApi<unknown>(dir.ready && !dir.agents.some((a) => a.status !== "retired") ? "/api/brains" : null);
+  if (!dir.ready) return <EmptyState compact title="실행 기록이 없어요" />;
+  const e = runsEmpty(dir.agents, brains.error === null ? brains.data : undefined);
+  const why = e.action.create === "agent" ? permit.whyCreate("agent") : null;
+  return <EmptyState compact title={e.title} hint={e.hint} action={why === null ? <NeedButtons actions={[e.action]} /> : <Why why={why} />} />;
+}
+
 /** 실행 줄 — 넓은 화면에서는 한 줄, 좁으면 두 줄로 접힌다(가로 스크롤 없음). */
 export function RunRows({ runs, showAgent = true }: { runs: Run[]; showAgent?: boolean }) {
-  if (runs.length === 0) return <EmptyState compact title="실행 기록이 없어요" hint="담당 에이전트가 깨어나 일하면 여기에 남아요." />;
+  if (runs.length === 0) return <RunsEmpty />;
   return (
     <ul className="divide-y divide-border/50">
       {runs.map((r) => {

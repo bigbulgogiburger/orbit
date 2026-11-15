@@ -23,7 +23,8 @@ import { STATE, TONE_CLASS, WORK, type StateMeta, type ToneName } from "@/lib/la
 import { WorkIcon } from "@/components/status-icon";
 import { SESSION_CHANGED_REASON } from "@/lib/session-change";
 import { type Tone as ToastTone, type ToastAction, failToast, openCreate, sessionChangeStore, toast, useStore } from "@/lib/store";
-import { type Need, type NeedAction, agentAction } from "@/lib/empty";
+import { NEED_PROJECT, type Need, type NeedAction, agentAction } from "@/lib/empty";
+import { usePermit } from "@/hooks/use-permit";
 import { errorView, type NextStep } from "@/lib/plain";
 import { focusSection } from "@/lib/focus-section";
 
@@ -264,6 +265,27 @@ export function AgentEmpty({ projectId, compact = true, hint, why = null }: { pr
       hint={(why === null ? need : null) ?? hint ?? "담당(lead) 에이전트를 만들면 프로젝트의 새 변경·일감·기한을 대신 지켜봐요."}
       action={why === null ? <NeedButtons actions={[action]} /> : <Why why={why} />}
     />
+  );
+}
+
+/**
+ * 프로젝트가 하나도 없어 칸을 쓸 수 없을 때(ORB-294 Z-26 — SI/SM 고객사 탭 등) — 맨 글 한 줄 대신 먼저 할 일과 만들기 단추.
+ * 단추는 그 사람이 할 수 있는 것만, 하나도 없으면 이유 한 줄(ORB-244).
+ */
+export function ProjectNeed() {
+  const permit = usePermit();
+  const actions = NEED_PROJECT.actions.filter((a) => a.create !== undefined && permit.whyCreate(a.create) === null);
+  return (
+    <div role="status" className="flex flex-col gap-2.5 text-sm">
+      <p className="text-pretty text-muted-foreground">{NEED_PROJECT.text}</p>
+      {actions.length > 0 ? (
+        <div className="flex flex-wrap gap-2">
+          <NeedButtons actions={actions} />
+        </div>
+      ) : (
+        <Why why={permit.whyCreate("project")} />
+      )}
+    </div>
   );
 }
 

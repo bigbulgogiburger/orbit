@@ -16,7 +16,8 @@ import { MOOD_TEXT, useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { WHY_MANAGE, WHY_NO_PROJECT_MANAGE } from "@/lib/permissions";
 import { api, del, enc, post } from "@/lib/api";
-import { NEED_TOOL_BLOCK_BRAIN, UNSUPPORTED_BRAIN, brainGone, brainNotSupported, canChatWithoutTools, pickableBrains, readBrains } from "@/lib/brains";
+import { AGENT_NEED_BRAIN, BRAIN_LINK, NEED_TOOL_BLOCK_BRAIN, UNSUPPORTED_BRAIN, brainGone, brainNotSupported, canChatWithoutTools, pickableBrains, readBrains } from "@/lib/brains";
+import { canMakeAgent } from "@/lib/setup";
 import { retireConfirm } from "@/lib/confirm";
 import { ROLE } from "@/lib/labels";
 import { bumpChange, openCreate, toast } from "@/lib/store";
@@ -75,6 +76,7 @@ export function OrgPage({ presetProject }: { presetProject: string }) {
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
   const roots = q.data.roots;
+  const noBrain = brains.error === null && brains.data !== undefined && !canMakeAgent(brains.data);
   return (
     <div className="space-y-6">
       <PageHeader
@@ -82,9 +84,20 @@ export function OrgPage({ presetProject }: { presetProject: string }) {
         description="프로젝트마다 담당(lead) 에이전트 하나가 새 변경·일감·기한을 지켜보고, 아래 에이전트에게 맡겨요."
         actions={
           agentWhy === null ? (
-            <Button className="rounded-full" onClick={() => openCreate("agent", presetProject ? { projectId: presetProject } : undefined)}>
-              <Plus /> 에이전트 만들기
-            </Button>
+            // 두뇌가 없으면 홈 첫 세팅 ④처럼 꺼 둔다(ORB-294 B-30) — 이유는 아래 빈 상태가 단추와 함께 말하고, 빈 상태가 없을 때만 여기 한 줄.
+            <>
+              <Button className="rounded-full" disabled={noBrain} title={noBrain ? AGENT_NEED_BRAIN : undefined} onClick={() => openCreate("agent", presetProject ? { projectId: presetProject } : undefined)}>
+                <Plus /> 에이전트 만들기
+              </Button>
+              {noBrain && q.data.roots.length > 0 && (
+                <p className="max-w-xs text-xs text-pretty text-muted-foreground">
+                  {AGENT_NEED_BRAIN}{" "}
+                  <a href="#/brains" className="font-medium underline">
+                    {BRAIN_LINK}
+                  </a>
+                </p>
+              )}
+            </>
           ) : (
             <Why why={agentWhy} className="max-w-xs" />
           )
@@ -134,7 +147,7 @@ export function AgentPage({ id }: { id: string }) {
         meta={
           <>
             <StateBadge k={a.holds.length > 0 ? "held" : a.status} />
-            <span className="font-medium text-foreground">{MOOD_TEXT[mood]}</span>
+            {mood !== "retired" && <span className="font-medium text-foreground">{MOOD_TEXT[mood]}</span>}
             <span>
               · {ROLE[a.role] ?? a.role}
               {a.title ? ` · ${a.title}` : ""}
@@ -178,7 +191,7 @@ export function AgentPage({ id }: { id: string }) {
           </>
         }
       />
-      <OrbLookEditor key={a.id} agent={a} canManage={q.data.canManageLook && a.status !== "retired"} refresh={refresh} />
+      <OrbLookEditor key={a.id} agent={a} canManage={q.data.canManageLook && a.status !== "retired"} retired={a.status === "retired"} refresh={refresh} />
       <div className="grid items-start gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
         <Section title="설정">
           <KV
@@ -446,7 +459,7 @@ function AgentBrainEditor({ agent, reviewBrainKnown, refresh }: { agent: Agent; 
 
 const LOOK_EXAMPLES = ["벚꽃색에 왕관 쓴 졸린 오브", "민트색에 리본과 반짝이는 눈", "노란 오브에 헤드폰과 별 무늬"];
 
-function OrbLookEditor({ agent, canManage, refresh }: { agent: Agent; canManage: boolean; refresh: () => void }) {
+function OrbLookEditor({ agent, canManage, retired, refresh }: { agent: Agent; canManage: boolean; retired: boolean; refresh: () => void }) {
   const dir = useDir();
   const brains = useApi<{ brains: Brain[] }>("/api/brains");
   const usableBrains = pickableBrains(brains.data);
@@ -458,16 +471,25 @@ function OrbLookEditor({ agent, canManage, refresh }: { agent: Agent; canManage:
   const [proposal, setProposal] = useState<OrbLook | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  // 거절·실패는 평소 안내와 다른 색·기호로(ORB-294 S42) — 같은 회색이면 오류로 보이지 않는다.
+  const [failed, setFailed] = useState(false);
   const pending = useRef(false);
   const active = useRef(true);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const base = `/api/agents/${enc(agent.id)}/look`;
-  const changePrompt = (value: string) => { setPrompt(value); setProposal(null); setMessage(""); };
+  // 쉬는 동안 꺼진 「두뇌에게 맡기기」·「적용」의 이유 — 앞에서부터 하나만. 두뇌가 하나도 없으면 위 두뇌 칸이 이미 말한다.
+  const idleWhy = busy ? null
+    : !prompt.trim() ? "어떻게 꾸밀지 적으면 두뇌에게 맡길 수 있어요"
+    : !brain && defaultBlocked ? (usableBrains.some(canChatWithoutTools) ? "에이전트 두뇌로는 꾸밀 수 없어요 — 위에서 다른 두뇌를 골라 주세요" : null)
+    : !proposal ? "두뇌에게 맡겨 새 오브가 나오면 적용할 수 있어요"
+    : null;
+  const changePrompt = (value: string) => { setPrompt(value); setProposal(null); setMessage(""); setFailed(false); };
   const act = async (kind: "suggest" | "apply" | "reset") => {
     if (!canManage || pending.current) return;
     pending.current = true;
     setBusy(true);
     setMessage("");
+    setFailed(false);
     if (kind === "suggest") setProposal(null);
     try {
       if (kind === "suggest") {
@@ -483,7 +505,7 @@ function OrbLookEditor({ agent, canManage, refresh }: { agent: Agent; canManage:
         if (active.current) { setProposal(null); setMessage(kind === "apply" ? "모든 화면에 새 오브를 적용했어요." : "기본 오브로 돌아왔어요."); refresh(); }
       }
     } catch (e) {
-      if (active.current) setMessage(e instanceof Error ? e.message : "꾸미기를 마치지 못했어요. 다시 해 주세요.");
+      if (active.current) { setFailed(true); setMessage(e instanceof Error ? e.message : "꾸미기를 마치지 못했어요. 다시 해 주세요."); }
     } finally {
       pending.current = false;
       if (active.current) setBusy(false);
@@ -491,7 +513,7 @@ function OrbLookEditor({ agent, canManage, refresh }: { agent: Agent; canManage:
   };
   return <Section title="오브 꾸미기">
     <div className="min-w-0 space-y-4" aria-busy={busy}>
-      {!canManage && <p className="text-sm text-muted-foreground">이 프로젝트를 관리할 수 있는 사람만 오브를 꾸밀 수 있어요.</p>}
+      {!canManage && <p className="text-sm text-muted-foreground">{retired ? "은퇴한 에이전트는 꾸밀 수 없어요." : "이 프로젝트를 관리할 수 있는 사람만 오브를 꾸밀 수 있어요."}</p>}
       <div className="grid grid-cols-2 gap-3 text-center">
         <div className="flex min-w-0 flex-col items-center gap-2 rounded-2xl bg-muted/50 p-3"><Mascot seed={agent.id} look={agent.look} mood={dir.moodOf(agent)} size={80} label="지금 오브" /><span className="text-sm">지금 오브</span></div>
         <div className="flex min-w-0 flex-col items-center justify-center gap-2 rounded-2xl bg-muted/50 p-3">{proposal ? <Mascot seed={agent.id} look={proposal} mood={dir.moodOf(agent)} size={80} label="새 오브 미리 보기" /> : <span className="text-xs text-muted-foreground">두뇌에게 맡기면<br />여기에 보여요</span>}<span className="text-sm">새 오브</span></div>
@@ -500,9 +522,13 @@ function OrbLookEditor({ agent, canManage, refresh }: { agent: Agent; canManage:
         <div className="space-y-2"><label htmlFor="orb-prompt" className="text-sm font-medium">어떻게 꾸밀까요?</label><textarea id="orb-prompt" value={prompt} onChange={e => changePrompt(e.target.value)} maxLength={300} rows={2} disabled={busy} placeholder="벚꽃색에 왕관 쓴 졸린 오브" className="w-full min-w-0 rounded-xl border bg-background p-3 text-sm" /><p className="text-right text-xs text-muted-foreground">{prompt.length}/300</p></div>
         <div className="flex flex-wrap gap-2">{LOOK_EXAMPLES.map(example => <Button key={example} variant="outline" size="sm" disabled={busy} className="h-auto max-w-full whitespace-normal text-left" onClick={() => changePrompt(example)}>{example}</Button>)}</div>
         <div className="space-y-2"><label htmlFor="orb-brain" className="text-sm font-medium">두뇌 고르기</label><select id="orb-brain" value={brain} onChange={e => { setBrain(e.target.value); setProposal(null); setMessage(""); }} disabled={busy} className="block w-full min-w-0 rounded-xl border bg-background p-2 text-sm"><option value="" disabled={defaultBlocked}>에이전트 두뇌 ({agent.brain}){defaultBlocked ? " (쓸 수 없는 종류)" : ""}</option>{usableBrains.map(b => <option key={b.name} value={b.name} disabled={!canChatWithoutTools(b)}>{b.label || b.name}{b.kind === "fake" ? " (시험용)" : ""}{!canChatWithoutTools(b) ? " (쓸 수 없는 종류)" : ""}</option>)}</select>{brainsRead && !usableBrains.some(canChatWithoutTools) && <p className="text-xs text-pretty text-warn"><span aria-hidden="true">▲</span> {NEED_TOOL_BLOCK_BRAIN} <a href="#/brains" className="font-medium underline">두뇌 화면으로 가기</a></p>}{brains.error && <p className="text-xs text-muted-foreground">두뇌 목록을 읽지 못했어요. 에이전트 두뇌를 확인하거나 다시 읽어 주세요.</p>}</div>
-        <div className="flex flex-wrap gap-2"><Button disabled={busy || !prompt.trim() || (!brain && defaultBlocked)} onClick={() => void act("suggest")}>{busy ? "처리 중…" : proposal ? "다시 맡기기" : "두뇌에게 맡기기"}</Button><Button variant="secondary" disabled={busy || !proposal} onClick={() => void act("apply")}>적용</Button><Button variant="outline" disabled={busy} onClick={() => void act("reset")}>기본으로</Button></div>
+        <div className="flex flex-wrap gap-2"><Button disabled={busy || !prompt.trim() || (!brain && defaultBlocked)} aria-describedby={idleWhy ? "orb-why" : undefined} onClick={() => void act("suggest")}>{busy ? "처리 중…" : proposal ? "다시 맡기기" : "두뇌에게 맡기기"}</Button><Button variant="secondary" disabled={busy || !proposal} aria-describedby={idleWhy ? "orb-why" : undefined} onClick={() => void act("apply")}>적용</Button><Button variant="outline" disabled={busy} onClick={() => void act("reset")}>기본으로</Button></div>
+        {/* 꺼진 단추의 이유는 툴팁이 아니라 눈에 보이는 한 줄, 한 번만(ORB-294 S43) */}
+        <Why id="orb-why" why={idleWhy} />
       </>}
-      <p role="status" aria-live="polite" className="break-words text-sm text-muted-foreground">{message || "미리 보기는 저장되지 않아요. 적용하면 모든 화면에서 바뀌어요."}</p>
+      {failed && message
+        ? <p role="alert" className="break-words text-sm text-destructive"><span aria-hidden="true">✕</span> {message}</p>
+        : <p role="status" aria-live="polite" className="break-words text-sm text-muted-foreground">{message || "미리 보기는 저장되지 않아요. 적용하면 모든 화면에서 바뀌어요."}</p>}
     </div>
   </Section>;
 }

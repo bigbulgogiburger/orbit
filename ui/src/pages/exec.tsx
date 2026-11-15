@@ -8,6 +8,7 @@ import { cn } from "cn";
 import { newerDoctor, toolVerdict } from "@/lib/exec-doctor";
 import { ActionButton, EmptyState, ErrorState, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, WRAP_TABS, jumpToForm } from "@/components/common";
 import { NEED_PROJECT } from "@/lib/empty";
+import { execDeleteConfirm } from "@/lib/confirm";
 import { SpecForm } from "@/components/spec-form";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -144,6 +145,7 @@ function LocationRow({ l, owner, onChange }: { l: Location; owner: boolean; onCh
   const [mine, setDoc] = useState<LocationDoctor | null>(null);
   const doc = newerDoctor(mine, l.lastDoctor);
   const I = KIND_ICON[l.kind];
+  const delAsk = execDeleteConfirm(l.name, l.usedBy.length);
   return (
     <li className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:gap-3">
       <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -196,10 +198,10 @@ function LocationRow({ l, owner, onChange }: { l: Location; owner: boolean; onCh
             variant="ghost"
             className="rounded-full text-bad hover:text-bad"
             onAct={() => del(`/api/exec-locations/${enc(l.id)}`)}
-            confirmTitle="실행 장소를 지울까요?"
-            confirm={l.usedBy.length > 0 ? `${l.name} 을 쓰는 프로젝트가 있어 지울 수 없어요 — 먼저 그 프로젝트의 장소를 바꾸세요.` : `실행 장소 ${l.name} 을 지워요.`}
-            confirmLabel="지우기"
-            blocked={l.usedBy.length > 0}
+            confirmTitle={delAsk.title}
+            confirm={delAsk.body}
+            confirmLabel={delAsk.label}
+            blocked={delAsk.blocked}
             danger
             ok="지웠어요"
             after={onChange}

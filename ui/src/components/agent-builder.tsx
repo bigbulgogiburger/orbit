@@ -12,11 +12,11 @@ import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { enc, get, post } from "@/lib/api";
-import { authChip, brainKindText, pickBrain } from "@/lib/brains";
+import { AGENT_NEED_BRAIN, BRAIN_LINK, authChip, brainKindText, pickBrain } from "@/lib/brains";
 import { type ClarifySession, FORM_INSTEAD, NO_TOOL_GUARANTEE, clarifyBrainNote, clarifyBrainText, clarifyBrains, detectLines, readSession, turnNotice, type TurnResult } from "@/lib/clarify";
-import { NAME_TAKEN, brainNames, connectBody, detectView, readDetected } from "@/lib/setup";
+import { NAME_TAKEN, brainNames, canMakeAgent, connectBody, detectView, readDetected } from "@/lib/setup";
 import { builderDirty } from "@/lib/confirm";
-import { clearChatReturn, createDirtyStore, openCreate, sessionStore, toast, useStore } from "@/lib/store";
+import { clearChatReturn, closeCreate, createDirtyStore, openCreate, sessionStore, toast, useStore } from "@/lib/store";
 import type { DetectedBrain } from "@/lib/types";
 
 type TurnReply = { session: unknown; result: TurnResult };
@@ -93,12 +93,22 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft, onFo
   if (usable.length === 0) {
     const taken = brainNames(list.data, list.error !== null);
     const claude = detected?.find((d) => d.kind === "claude-code");
+    const noBrain = list.error === null && !canMakeAgent(list.data);
     return (
       <div className="flex flex-col gap-3" data-testid="agent-builder-no-brain">
-        <Button type="button" className="self-start rounded-full" onClick={onFormInstead}>
-          {FORM_INSTEAD}
-        </Button>
-        <Notice tone="info">{NO_TOOL_GUARANTEE}</Notice>
+        {/* 두뇌가 하나도 없으면(ORB-294 B-30·S31) 양식도 못 쓴다 — '양식으로 바로' 대신 양식 탭과 같은 말·같은 단추 */}
+        {noBrain ? (
+          <Button asChild className="self-start rounded-full">
+            <a href="#/brains" onClick={() => closeCreate()}>
+              {BRAIN_LINK}
+            </a>
+          </Button>
+        ) : (
+          <Button type="button" className="self-start rounded-full" onClick={onFormInstead}>
+            {FORM_INSTEAD}
+          </Button>
+        )}
+        {noBrain ? <Notice tone="info">{AGENT_NEED_BRAIN}</Notice> : <Notice tone="info">{NO_TOOL_GUARANTEE}</Notice>}
         {owner ? (
           <div className="flex flex-wrap gap-2">
             <ActionButton

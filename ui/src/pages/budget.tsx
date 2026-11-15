@@ -228,7 +228,7 @@ function PolicyCard({ p, canEdit, reload }: { p: Policy; canEdit: boolean; reloa
                 경고(%)
                 <Input type="number" min={1} max={100} value={softPct} onChange={(e) => setSoftPct(e.target.value)} aria-label="경고 알림 비율(%)" className="h-8 w-20" />
               </label>
-              <label className={cn("flex items-center gap-1.5 text-xs", hard && "opacity-60")} title={hard ? "멈춘 동안은 멈춤 여부를 바꾸지 못해요 — 카드로 풀어 주세요" : undefined}>
+              <label className={cn("flex items-center gap-1.5 text-xs", hard && "opacity-60")}>
                 <Checkbox checked={hardStop} disabled={hard} onCheckedChange={(c) => setHardStop(c === true)} />
                 한도에서 멈춤
               </label>
@@ -239,8 +239,7 @@ function PolicyCard({ p, canEdit, reload }: { p: Policy; canEdit: boolean; reloa
                 freeze={settings}
                 changed={changed}
                 disabled={!settingsChanged || softPct.trim() === ""}
-                disabledReason={softPct.trim() === "" ? "경고 비율(%)을 넣어 주세요" : null}
-                title={!settingsChanged && softPct.trim() !== "" ? "바꾼 것이 없어요" : undefined}
+                disabledReason={softPct.trim() === "" ? "경고 비율(%)을 넣어 주세요" : hard ? "멈춘 동안은 '한도에서 멈춤'을 바꾸지 못해요 — 카드로 풀어 주세요. 경고 비율은 바꿀 수 있어요" : "경고 비율이나 '한도에서 멈춤'을 바꾸면 저장할 수 있어요"}
                 confirmTitle="경고·멈춤 설정을 바꿀까요?"
                 confirm={`${p.scopeName} ${METRIC[p.metric]}: 경고 ${p.softPct}% → ${softPct.trim()}% · ${hardStop ? "한도에서 새 맡기기를 멈춰요" : "한도에 닿아도 알림만 해요"}`}
                 onAct={(f) => api("PATCH", `/api/budgets/${enc(f.id)}`, { version: f.version, softPct: f.softPct, ...(f.hardStop !== p.hardStop ? { hardStop: f.hardStop } : {}) })}

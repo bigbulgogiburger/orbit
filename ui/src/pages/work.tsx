@@ -387,7 +387,6 @@ function DelegateBox({ w, onDone }: { w: WorkDetail; onDone: () => void }) {
             </a>
           </Notice>
         )}
-        {why && <p className="text-xs text-pretty text-muted-foreground">{why}</p>}
       </div>
     </Section>
   );

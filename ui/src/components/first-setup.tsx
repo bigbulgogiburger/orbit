@@ -7,7 +7,7 @@ import { BrainCircuit, Bot, Check, FolderGit2, Infinity as InfinityIcon, Refresh
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ActionButton, Notice, Tone } from "@/components/common";
+import { ActionButton, Notice, Tone, Why } from "@/components/common";
 import { Mascot } from "@/components/mascot";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -65,6 +65,8 @@ function useDetect(enabled: boolean) {
   return { ...state, rerun: run };
 }
 
+const BUDGET_EMPTY_WHY = "하루 실행 한도를 적으면 「정하기」를 누를 수 있어요 — 한도 없이 두려면 「무제한」을 눌러 주세요.";
+
 export function FirstSetup() {
   const dir = useDir();
   const session = useStore(sessionStore);
@@ -74,6 +76,7 @@ export function FirstSetup() {
   const [probes, setProbes] = useState<Record<string, SeenProbe>>({});
   const [limit, setLimit] = useState(BUDGET_DEFAULT_LIMIT);
   const [deferred, setDeferred] = useState(false);
+  const limitWhy = limit.trim() === "" ? BUDGET_EMPTY_WHY : null;
   const detect = useDetect(owner);
 
   const brain = brainStep(brains.data, brains.error !== null, probes);
@@ -236,8 +239,7 @@ export function FirstSetup() {
                 <ActionButton
                   size="sm"
                   className="rounded-full"
-                  disabled={body === null}
-                  disabledReason={limit.trim() === "" ? "하루 실행 한도를 적거나 '무제한으로 두기'를 골라 주세요" : null}
+                  disabled={limitWhy !== null || body === null}
                   title={body === null ? BUDGET_LIMIT_HINT : undefined}
                   onAct={() => post("/api/budgets", budgetBody(limit, false))}
                   ok="예산을 정했어요"
@@ -267,6 +269,8 @@ export function FirstSetup() {
                   나중에
                 </Button>
               </div>
+              {/* 칸이 비었을 때 「정하기」가 꺼진 이유 — 단추 줄 사이가 아니라 줄 밖에, 실제 단추 이름으로(ORB-294 S23) */}
+              <Why why={limitWhy} />
               <Hint>한도에 닿으면 새 맡기기를 멈추고 알려요. 0 은 무제한이 아니라 0 이에요.</Hint>
             </div>
           )}

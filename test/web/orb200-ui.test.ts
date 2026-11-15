@@ -61,8 +61,12 @@ function renderRuns(focus: RunFocus, responses: Record<string, { data?: unknown;
     module, exports: module.exports, Fragment: "Fragment",
     jsx(type: unknown, props: Record<string, unknown> | null, ...children: unknown[]) { return { type, props: props ?? {}, children }; },
     require(name: string) {
-      if (name === "@/hooks/use-api") return { useApi: (p: string | null) => { calls.push(p); const r = p === null ? {} : responses[p] ?? {}; return { data: r.data, error: r.error ?? null, loading: false, reload() {} }; } };
+      if (name === "@/hooks/use-api") return { useApi: (p: string | null) => { if (p !== null) calls.push(p); /* null 은 요청하지 않음(use-api) */ const r = p === null ? {} : responses[p] ?? {}; return { data: r.data, error: r.error ?? null, loading: false, reload() {} }; } };
       if (name === "@/lib/api") return { enc: encodeURIComponent };
+      // ORB-294: 빈 실행 기록은 에이전트 유무로 길을 고른다 — 일하는 에이전트가 있으면 두뇌 목록을 읽지 않는다
+      if (name === "@/hooks/use-directory") return { useDir: () => ({ ready: true, agents: [{ status: "active" }] }) };
+      if (name === "@/hooks/use-permit") return { usePermit: () => ({ whyCreate: () => null }) };
+      if (name === "@/lib/empty") return { runsEmpty: () => ({ title: "실행 기록이 없어요", hint: "", action: { label: "하트비트로", href: "#/heartbeat" } }) };
       if (name === "@/lib/clarify") return clarify;
       if (name === "@/lib/run-text") return runText; // ORB-255 — 실행 줄 글·종류 이름(진짜 모듈)
       if (name === "@/lib/run-filter") return runFilter; // ORB-297 — 거르기 주소(진짜 모듈)

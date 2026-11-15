@@ -18,16 +18,26 @@ export function secretDeleteConfirm(what: string): ConfirmText {
   };
 }
 
+/** 지울 수 없는 대상의 확인창 제목(ORB-294 S27·S65) — 「닫기」만 두는 blocked 확인창과 함께 쓴다. */
+export const CANNOT_DELETE = { title: "지금은 지울 수 없어요", label: "닫기" } as const;
+
+/** 실행 장소 지우기 — 쓰는 프로젝트가 있으면 처음부터 지울 수 없다는 말만(ORB-294 S65). */
+export function execDeleteConfirm(name: string, usedBy: number): ConfirmText & { blocked: boolean } {
+  if (usedBy > 0) return { ...CANNOT_DELETE, body: `실행 장소 ${name}${objectParticle(name)} 쓰는 프로젝트가 있어요 — 먼저 아래에서 그 프로젝트의 실행 장소를 바꿔 주세요.`, blocked: true };
+  return { title: "실행 장소를 지울까요?", body: `실행 장소 ${name}${objectParticle(name)} 지워요. 되돌릴 수 없어요.`, label: "지우기", blocked: false };
+}
+
 /** 두뇌 지우기 — 되돌릴 수 없음, 금고 키 두뇌면 키도, 쓰는 에이전트가 있으면 이름(서버가 그때는 지우지 않는다). */
 export function brainDeleteConfirm(b: Pick<Brain, "name" | "auth" | "keyPresent">, agents: readonly Pick<Agent, "name" | "brain" | "status">[]): ConfirmText & { users: string[] } {
   const users = agents.filter((a) => a.brain === b.name && a.status !== "retired").map((a) => a.name);
+  // 지울 수 없으면(ORB-294 S27) 처음부터 그 말만 — '지울까요?'·'되돌릴 수 없어요'로 시작했다가 뒤집지 않는다.
+  if (users.length > 0) {
+    const shown = users.slice(0, 3).join(", ") + (users.length > 3 ? ` 외 ${users.length - 3}명` : "");
+    return { ...CANNOT_DELETE, body: `두뇌 ${b.name}${objectParticle(b.name)} 쓰는 에이전트가 있어요: ${shown} — 먼저 에이전트의 두뇌를 바꿔 주세요.`, users };
+  }
   const parts: string[] = [];
   parts.push(`두뇌 ${b.name}${objectParticle(b.name)} 지워요. 되돌릴 수 없어요.`);
   if (b.auth?.mode === "vault-key" && b.keyPresent !== false) parts.push("금고에 넣어 둔 이 두뇌의 API 키도 함께 지워져요.");
-  if (users.length > 0) {
-    const shown = users.slice(0, 3).join(", ") + (users.length > 3 ? ` 외 ${users.length - 3}명` : "");
-    parts.push(`이 두뇌를 쓰는 에이전트가 있어 지금은 지울 수 없어요: ${shown} — 먼저 에이전트의 두뇌를 바꿔 주세요.`);
-  }
   return { title: "두뇌를 지울까요?", body: parts.join(" "), label: "지우기", users };
 }
 

@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ActionButton, EmptyState, ErrorState, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why, WRAP_TABS } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, IdChip, NeedButtons, ProjectNeed, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why, WRAP_TABS } from "@/components/common";
 import { Mascot } from "@/components/mascot";
 import { SpecForm, type FormValues } from "@/components/spec-form";
 import { useApi } from "@/hooks/use-api";
@@ -453,7 +453,7 @@ function LinkProject({ customers, projects }: { customers: Customer[]; projects:
   return (
     <Section title="프로젝트 잇기" description="프로젝트를 고객사에 이으면 그 프로젝트의 요청에 고객사 SLA 가 붙어요. 프로젝트 owner 만 바꿔요.">
       {projects.length === 0 ? (
-        <p className="text-sm text-muted-foreground">프로젝트가 없어요.</p>
+        <ProjectNeed />
       ) : (
         <div className="flex flex-col gap-3">
           <NativeSelect aria-label="프로젝트" value={project?.id ?? ""} onChange={(e) => setPid(e.target.value)} className="w-full">
@@ -724,7 +724,7 @@ function TimeTab() {
             <div className="space-y-6">
               <Section title="공수 적기" description="미확정으로 들어가요. 확정은 카드로.">
                 {projectOpts.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">프로젝트가 없어요.</p>
+                  <ProjectNeed />
                 ) : (
                   <SpecForm
                     submitLabel="적기"

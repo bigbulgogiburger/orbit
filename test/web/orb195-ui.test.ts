@@ -847,16 +847,16 @@ test("ORB-195-UI 에이전트 만들기: 기본값은 서버 목록의 첫 두�
   const { field, tree } = agentFormOf({ brains: [{ name: "old", label: "옛", unsupported: true }, { name: "mine", label: "내 두뇌" }, { name: "two", label: "둘" }] });
   assert.equal(field.value, "mine");
   assert.deepEqual(JSON.parse(JSON.stringify(field.options)), [["mine", "mine — 내 두뇌"], ["two", "two — 둘"]]);
-  assert.doesNotMatch(text(tree), /두뇌부터 만들어 주세요/);
+  assert.doesNotMatch(text(tree), /먼저 두뇌를 연결해 주세요/);
 });
 
 test("ORB-195-UI reject: 고를 두뇌가 없으면 안내·링크를 보이고 만들기를 막는다", async () => {
   for (const list of [{ brains: "깨짐" }, { brains: [] }, { brains: [{ name: "old", label: "옛", unsupported: true }] }]) {
     const { field, tree, form } = agentFormOf(list);
     assert.equal(field.value, "");
-    assert.match(text(tree), /두뇌부터 만들어 주세요/);
+    assert.match(text(tree), /먼저 두뇌를 연결해 주세요/);
     assert.equal(nodes(tree).find((n) => n.type === "a")?.props.href, "#/brains");
-    await assert.rejects(form.props.onSubmit({ name: "x" }), /두뇌부터 만들어 주세요/);
+    await assert.rejects(form.props.onSubmit({ name: "x" }), /먼저 두뇌를 연결해 주세요/);
   }
 });
 
@@ -939,7 +939,7 @@ test("ORB-195-UI 스킬 만들기: 옛 종류를 빼고 쓸 수 있는 첫 두�
   assert.deepEqual(nodes(f.select).filter((n) => n.type === "NativeSelectOption").map((o) => o.props.value), ["mine"]);
   assert.equal(f.start.props.freeze().brain, "mine");
   assert.equal(f.start.props.disabled, false);
-  assert.doesNotMatch(text(f.tree), /두뇌부터/);
+  assert.doesNotMatch(text(f.tree), /두뇌를 연결해/);
 });
 
 test("ORB-195-UI reject: 스킬 만들기에 쓸 두뇌가 없으면 고를 수 없고 두뇌부터 만들라고 한다", () => {
@@ -947,10 +947,10 @@ test("ORB-195-UI reject: 스킬 만들기에 쓸 두뇌가 없으면 고를 수 
     const f = skillLauncher({ brains: list });
     assert.equal(f.select.props.disabled, true);
     assert.equal(f.start.props.disabled, true);
-    assert.match(text(f.tree), /두뇌부터 만들어 주세요/);
+    assert.match(text(f.tree), /먼저 두뇌를 연결해 주세요/);
     assert.equal(nodes(f.tree).find((n) => n.type === "a")?.props.href, "#/brains");
   }
-  assert.doesNotMatch(text(skillLauncher(undefined).tree), /두뇌부터/, "아직 못 읽음은 모름");
+  assert.doesNotMatch(text(skillLauncher(undefined).tree), /두뇌를 연결해/, "아직 못 읽음은 모름");
 });
 
 test("ORB-195-UI 스킬 시험·채점 두뇌도 쓸 수 있는 목록에서 고르고 고른 이름을 보낸다", () => {
