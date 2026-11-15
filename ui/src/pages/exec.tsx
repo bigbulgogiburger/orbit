@@ -246,6 +246,8 @@ function ProjectLocation({ p, locations, onChange }: { p: ProjectRow; locations:
           size="sm"
           className="rounded-full"
           disabled={pick === p.execLocation || target === undefined}
+          disabledReason={!locations.some((l) => l.name !== p.execLocation) ? "고를 다른 실행 장소가 없어요 — 먼저 위에서 실행 장소를 만들어 주세요" : pick !== p.execLocation ? "고른 장소를 찾지 못했어요 — 목록을 새로 읽어 주세요" : null}
+          title={pick === p.execLocation ? "지금 장소와 같아요 — 다른 장소를 고르면 바꿀 수 있어요" : undefined}
           freeze={() => ({ from: p.execLocation, to: pick })}
           changed={(f) => f.from !== p.execLocation}
           onAct={(f) => post(`/api/projects/${enc(p.id)}/exec-location`, { location: f.to })}

@@ -342,7 +342,7 @@ function DelegateBox({ w, onDone }: { w: WorkDetail; onDone: () => void }) {
         <ActionButton
           className="w-full rounded-full"
           disabled={why !== null}
-          title={why ?? undefined}
+          disabledReason={why}
           freeze={() => ({ version: w.version })}
           changed={(f) => f.version !== w.version}
           confirmTitle="담당에게 맡길까요?"

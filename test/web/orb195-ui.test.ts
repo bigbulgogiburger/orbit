@@ -10,6 +10,7 @@ import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as brains from "../../ui/src/lib/brains.ts";
 import * as labels from "../../ui/src/lib/labels.ts";
+import * as formWhy from "../../ui/src/lib/form-why.ts";
 import { permissions, permitMock } from "../helpers/permit-mock.ts";
 import type { Brain, BrainProbe } from "../../ui/src/lib/types.ts";
 import { parseProfile } from "../../src/brains/registry.ts";
@@ -925,6 +926,8 @@ function skillLauncher(data: unknown) {
     "@/hooks/use-directory": { useDir: () => ({ projects: [] }) },
     "@/lib/project-pick": { keepDefaultProject: (c: string) => c },
     "@/lib/api": { enc: encodeURIComponent, post: async () => ({}) },
+    "@/lib/form-why": formWhy, // ORB-265: 꺼진 단추의 이유
+    "@/lib/permissions": permissions,
   });
   const tree = mod.exports.DraftLauncher({ readOnly: false, isOwner: true }) as Node;
   return { tree, select: nodes(tree).find((n) => n.props["aria-label"] === "만들기 두뇌")!, start: nodes(tree).find((n) => n.type === "ActionButton")! };

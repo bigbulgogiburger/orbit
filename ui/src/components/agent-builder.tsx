@@ -198,7 +198,7 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft, onFo
       </div>
       {/* '양식으로 직접'은 창 위 탭에 이미 있다 — 여기서 또 보이지 않는다(ORB-248) */}
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <ActionButton className="rounded-full px-5" disabled={text.trim() === "" || picked === ""} onAct={async () => { clearChatReturn(); return take(await post<TurnReply>("/api/clarify", { purpose: "agent", projectId: projectId || null, brain: picked, text })); }}>
+        <ActionButton className="rounded-full px-5" disabled={text.trim() === "" || picked === ""} disabledReason={text.trim() === "" ? "어떤 에이전트가 필요한지 적으면 시작할 수 있어요" : "대화할 두뇌를 골라 주세요"} onAct={async () => { clearChatReturn(); return take(await post<TurnReply>("/api/clarify", { purpose: "agent", projectId: projectId || null, brain: picked, text })); }}>
           <MessageCircleQuestion aria-hidden="true" />
           대화 시작
         </ActionButton>

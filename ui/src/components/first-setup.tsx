@@ -235,6 +235,7 @@ export function FirstSetup() {
                   size="sm"
                   className="rounded-full"
                   disabled={body === null}
+                  disabledReason={limit.trim() === "" ? "하루 실행 한도를 적거나 '무제한으로 두기'를 골라 주세요" : null}
                   title={body === null ? BUDGET_LIMIT_HINT : undefined}
                   onAct={() => post("/api/budgets", budgetBody(limit, false))}
                   ok="예산을 정했어요"

@@ -54,6 +54,7 @@ function DeleteBrain({ b, owner, onChange }: { b: Brain; owner: boolean; onChang
       className="ml-auto rounded-full text-bad hover:text-bad"
       disabled={!owner}
       title={owner ? undefined : OWNER_ONLY_REASON}
+      disabledReason={OWNER_ONLY_REASON}
       onAct={() => del(`/api/brains/${enc(b.name)}`).catch((err: unknown) => { throw new Error(brainDeleteErrorText(err)); })}
       confirmTitle={ask.title}
       confirm={ask.body}
@@ -109,7 +110,7 @@ function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; r
             {WINDOWS_SANDBOX_OPTIONS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
           </select>
           {windowsSandbox === "unelevated" && <p className="text-xs text-warn">격리 약함(관리자 설정 없는 codex Windows 샌드박스). Orbit의 격리 실행 장소로 치지 않아요.</p>}
-          <ActionButton size="sm" variant="secondary" disabled={!owner || windowsSandbox === (b.windowsSandbox ?? "user")} title={owner ? undefined : OWNER_ONLY_REASON} onAct={() => post("/api/brains", { ...storedProfile(b), windowsSandbox })} after={() => { setProbe(null); onChange(); }}>샌드박스 저장</ActionButton>
+          <ActionButton size="sm" variant="secondary" disabled={!owner || windowsSandbox === (b.windowsSandbox ?? "user")} title={owner ? undefined : OWNER_ONLY_REASON} disabledReason={owner ? null : OWNER_ONLY_REASON} onAct={() => post("/api/brains", { ...storedProfile(b), windowsSandbox })} after={() => { setProbe(null); onChange(); }}>샌드박스 저장</ActionButton>
         </div>
       )}
       <div className="flex flex-wrap gap-1.5 text-xs">
@@ -164,6 +165,7 @@ function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; r
             className="rounded-full"
             disabled={!owner}
             title={owner ? undefined : READONLY_PROBE_OWNER}
+            disabledReason={READONLY_PROBE_OWNER}
             onAct={() => post<{ verdict: string }>(`/api/brains/${enc(b.name)}/readonly-probe`, {})}
             confirmTitle="읽기 전용인지 확인할까요?"
             confirm="두뇌를 한 번 불러 빈 시험 폴더에서 일부러 파일을 쓰게 해 보고, 정말 막혔는지 봐요. 모델 토큰을 쓰고 예산에 잡혀요(1~3분)."

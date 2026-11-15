@@ -10,11 +10,13 @@ import { ApiError, get, setCsrf, setMutationBlock, setOnSessionChanged, setOnUna
 import { SESSION_CHANGED_REASON, checkSessionChange, submitBlocked } from "./lib/session-change";
 import { applyTheme, bumpChange, liveStore, sessionChangeStore, sessionStore, toast } from "./lib/store";
 import type { Session } from "./lib/types";
+import { installRequiredHint } from "./lib/required-hint";
 
 applyTheme();
 const usedLink = isLoginPath(location.pathname);
 // 쓴 링크 값(?t=…)을 주소창·방문 기록 화면에 남기지 않는다. 새로 고침하면 서버가 같은 안내를 다시 준다.
 if (usedLink) history.replaceState(null, "", "/login");
+installRequiredHint();
 const root: Root = createRoot(document.getElementById("root") as HTMLElement);
 let es: EventSource | null = null;
 

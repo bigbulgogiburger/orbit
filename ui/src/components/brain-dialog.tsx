@@ -219,7 +219,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner }: { catalo
                     variant="ghost"
                     className="rounded-full text-bad hover:text-bad"
                     disabled={!owner}
-                    title={owner ? undefined : OWNER_ONLY_REASON}
+                    disabledReason={OWNER_ONLY_REASON}
                     onAct={() => del(`/api/brains/${enc(stored.name)}/key`).catch((err: unknown) => { throw new Error(brainErrorText(err)); })}
                     confirmTitle={secretDeleteConfirm("이 두뇌의 API 키").title}
                     confirm={`${secretDeleteConfirm("이 두뇌의 API 키").body} 키를 다시 넣을 때까지 이 두뇌는 돌지 않아요.`}

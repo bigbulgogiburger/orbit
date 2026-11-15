@@ -16,6 +16,8 @@ import { useQueryState } from "@/hooks/use-route";
 import { api, enc, post } from "@/lib/api";
 import type { ToneName } from "@/lib/labels";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
+import { firstWhy, overSizeWhy } from "@/lib/form-why";
+import { WHY_VIEWER } from "@/lib/permissions";
 
 type MemoryKind = "fact" | "decision" | "failure" | "handoff" | "note" | "run";
 type Memory = { id: string; projectId: string; kind: MemoryKind; title: string; body: string; ref: string | null; workItemId: string | null; at: string };
@@ -238,6 +240,7 @@ function HandoffPanel({ projectId, readOnly }: { projectId: string; readOnly: bo
                 size="sm"
                 className="rounded-full"
                 disabled={readOnly || over || text.trim() === "" || text === latestBody}
+                disabledReason={firstWhy([readOnly, WHY_VIEWER], overSizeWhy(size, max / 1024), [text.trim() === "", "인계 문서를 적어 주세요"], [text === latestBody, "최신 판과 같아요 — 고친 뒤 남길 수 있어요"])}
                 freeze={() => ({ path, body: text, baseId: base?.path === path ? base.id : latestId })}
                 onAct={(f) => api<Handoff>("PUT", f.path, { body: f.body, baseId: f.baseId }).then((r) => ({ r, path: f.path }))}
                 ok="새 판으로 남겼어요"
@@ -278,6 +281,7 @@ function NotePanel({ projectId, readOnly, onSaved }: { projectId: string; readOn
             size="sm"
             className="rounded-full"
             disabled={readOnly || title.trim() === ""}
+            disabledReason={readOnly ? WHY_VIEWER : "제목을 적어 주세요"}
             freeze={() => ({ projectId, title: title.trim(), body, kind })}
             onAct={(f) => post("/api/memory", f)}
             ok="남겼어요"
@@ -353,6 +357,7 @@ export function MemoryPage({ presetProject }: { presetProject: string }) {
                 variant="ghost"
                 className="rounded-full text-muted-foreground"
                 disabled={readOnly}
+                disabledReason={WHY_VIEWER}
                 freeze={() => projectId}
                 onAct={(pid) => post("/api/memory/reindex", { projectId: pid })}
                 ok="파일에서 색인을 다시 만들었어요"

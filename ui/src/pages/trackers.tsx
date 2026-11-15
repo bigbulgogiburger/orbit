@@ -582,6 +582,7 @@ export function TrackerNote({ workId }: { workId: string }) {
               size="sm"
               className="rounded-full"
               disabled={text.trim() === ""}
+              disabledReason="남길 댓글을 적어 주세요"
               freeze={() => text}
               onAct={(body: string) => post(`/api/work/${enc(workId)}/tracker/comment`, { body })}
               confirmTitle="외부 이슈에 댓글을 남길까요?"

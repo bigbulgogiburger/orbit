@@ -158,6 +158,7 @@ export function HostChanges({ trackerId, kind, onChange }: { trackerId: string; 
             variant="secondary"
             className="shrink-0 rounded-full"
             disabled={ref.trim() === ""}
+            disabledReason={`${what} 번호나 주소를 넣어 주세요`}
             freeze={() => ref.trim()}
             onAct={(r: string) => post<HostChange>(`/api/trackers/${enc(trackerId)}/changes`, { ref: r })}
             ok={(r) => (r.bound !== null ? `받았어요 — ${r.display} 를 이 PC 범위에 묶었어요` : `받았어요 — ${r.display}(이 PC 에는 아직 안 묶임)`)}

@@ -350,6 +350,7 @@ function InstructionsEditor({ agent, refresh }: { agent: Agent; refresh: () => v
         size="sm"
         className="rounded-full"
         disabled={!dirty || left < 0 || conflict}
+        title={!dirty && !conflict ? "고친 것이 없어요" : undefined}
         onAct={async () => {
           try {
             return await api("PATCH", `/api/agents/${enc(agent.id)}`, { version: agent.version, instructions: text });
@@ -429,6 +430,7 @@ function AgentBrainEditor({ agent, reviewBrainKnown, refresh }: { agent: Agent; 
             size="sm"
             className="rounded-full"
             disabled={!dirty}
+            title={dirty ? undefined : "바꾼 것이 없어요"}
             onAct={() => api("PATCH", `/api/agents/${enc(agent.id)}`, { version: agent.version, brain, ...(profilesBroken ? {} : { reviewBrain: review || null }) })}
             ok="두뇌를 바꿨어요"
             after={refresh}

@@ -14,6 +14,7 @@ import { useApi } from "@/hooks/use-api";
 import { api, del, enc, post } from "@/lib/api";
 import { SEVERITY, type StateMeta } from "@/lib/labels";
 import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
+import { firstWhy } from "@/lib/form-why";
 import type { Person } from "@/lib/types";
 
 type Kind = "telegram" | "slack" | "webhook";
@@ -150,6 +151,7 @@ function AllowList({ ch, owner, people, onChange }: { ch: ChannelView; owner: bo
   const save = (list: { telegramUserId: string; personId: string }[]) => patch<ChannelView>(`/api/channels/${enc(ch.id)}`, { allowList: list });
   const plain = ch.allowList.map((e) => ({ telegramUserId: e.telegramUserId, personId: e.personId }));
   const target = pid || people[0]?.id || "";
+  const addWhy = firstWhy([uid === "", "메신저 사용자 id 를 넣어 주세요"], [!/^\d{1,20}$/.test(uid), "사용자 id 는 숫자만이에요(최대 20자리) — 메신저의 숫자 id 를 넣어 주세요"], [target === "", "이을 Orbit 사람을 골라 주세요"]);
   return (
     <div className="space-y-2 rounded-2xl bg-muted/50 p-3">
       <div className="flex items-center gap-1.5 text-xs font-semibold">
@@ -197,7 +199,8 @@ function AllowList({ ch, owner, people, onChange }: { ch: ChannelView; owner: bo
             size="sm"
             variant="secondary"
             className="rounded-full"
-            disabled={!/^\d{1,20}$/.test(uid) || target === ""}
+            disabled={addWhy !== null}
+            disabledReason={addWhy}
             onAct={() => save([...plain.filter((x) => x.telegramUserId !== uid), { telegramUserId: uid, personId: target }])}
             ok="허용 목록에 더했어요"
             after={() => {
@@ -261,12 +264,14 @@ function DeliveryLog({ ch }: { ch: ChannelView }) {
 function CapEditor({ ch, onChange }: { ch: ChannelView; onChange: () => void }) {
   const [cap, setCap] = useState(String(ch.config.dailyCap));
   const n = Number(cap);
-  const ok = cap !== "" && Number.isInteger(n) && n >= 0 && n <= 1000 && n !== ch.config.dailyCap;
+  // 틀린 값이면 이유 한 줄. 바꾼 것이 없어 꺼진 때는 줄을 깔지 않는다(입력 전부터 같은 줄이 늘어서지 않게 — title 로만, ORB-265)
+  const capWhy = cap === "" || !Number.isInteger(n) || n < 0 || n > 1000 ? "0~1000 사이 정수를 넣어 주세요" : null;
+  const ok = capWhy === null && n !== ch.config.dailyCap;
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-1.5">
       <label htmlFor={`cap-${ch.id}`} className="text-xs text-muted-foreground">하루 비긴급 상한</label>
       <Input id={`cap-${ch.id}`} value={cap} onChange={(e) => setCap(e.target.value)} inputMode="numeric" className="h-7 w-16 text-center text-[13px] tnum" />
-      <ActionButton size="xs" variant="ghost" className="rounded-full" disabled={!ok} onAct={() => patch<ChannelView>(`/api/channels/${enc(ch.id)}`, { config: { dailyCap: n } })} ok="상한을 바꿨어요" after={onChange}>
+      <ActionButton size="xs" variant="ghost" className="rounded-full" disabled={!ok} disabledReason={capWhy} title={ok || capWhy ? undefined : "지금 상한과 같아요"} onAct={() => patch<ChannelView>(`/api/channels/${enc(ch.id)}`, { config: { dailyCap: n } })} ok="상한을 바꿨어요" after={onChange}>
         저장
       </ActionButton>
     </div>

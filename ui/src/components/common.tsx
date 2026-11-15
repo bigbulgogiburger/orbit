@@ -377,6 +377,7 @@ function actionFocusReturn(button: HTMLButtonElement, action: number, startSeq: 
  * freeze 가 있으면 확인창을 여는 순간의 값을 얼려 onAct 에 그 값만 넘긴다(열린 사이 화면이 갱신돼도).
  * changed(얼린 값)가 true 면 창 안에 "바뀌었어요"를 보이고 확인을 막는다.
  */
+let whySeq = 0;
 export function ActionButton<T, F = undefined>({
   onAct,
   freeze,
@@ -390,6 +391,7 @@ export function ActionButton<T, F = undefined>({
   variant,
   size,
   disabled,
+  disabledReason,
   title,
   className,
   danger,
@@ -408,6 +410,8 @@ export function ActionButton<T, F = undefined>({
   variant?: "default" | "outline" | "secondary" | "ghost" | "destructive" | "link";
   size?: "default" | "xs" | "sm" | "lg" | "icon" | "icon-sm";
   disabled?: boolean;
+  /** 꺼졌을 때 단추 바로 뒤에 보이는 이유 한 줄(ORB-265) — title(마우스 올림)만으로 두지 않는다. 켜져 있으면 그리지 않는다. */
+  disabledReason?: string | null;
   title?: string;
   className?: string;
   danger?: boolean;
@@ -421,6 +425,10 @@ export function ActionButton<T, F = undefined>({
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [frozen, setFrozen] = useState<{ v: F } | null>(null);
+  const whyRef = useRef<string | null>(null);
+  if (whyRef.current === null) whyRef.current = `act-why-${++whySeq}`;
+  const whyId = whyRef.current;
+  const why = disabled === true && !sessionChanged ? disabledReason : null;
   const returnFocus = useRef<ReturnType<typeof actionFocusReturn> | null>(null);
   // 같은 순간 두 번 누르기를 그 자리에서 막는다 — busy 는 다시 그린 뒤에야 단추를 끈다(ORB-261).
   const running = useRef(false);
@@ -463,6 +471,7 @@ export function ActionButton<T, F = undefined>({
         disabled={off}
         aria-disabled={busy || undefined}
         title={sessionChanged ? SESSION_CHANGED_REASON : title}
+        aria-describedby={why ? whyId : undefined}
         className={cn("aria-disabled:pointer-events-none aria-disabled:opacity-50", className)}
         aria-busy={busy || undefined}
         onClick={(e) => {
@@ -476,6 +485,7 @@ export function ActionButton<T, F = undefined>({
         {busy && <Loader2 className="animate-spin" />}
         {children}
       </Button>
+      <Why id={whyId} why={why} className="basis-full" />
       {confirm && (
         <AlertDialog
           open={asking}
@@ -589,9 +599,9 @@ export function Prose({ text, className }: { text: string; className?: string })
 }
 
 /** 꺼진 단추 옆에 눈에 보이는 이유 한 줄(ORB-244) — title(마우스 올림)만으로 두지 않는다. 이유가 없으면 아무것도 그리지 않는다. */
-export function Why({ why, className }: { why: string | null | undefined; className?: string }) {
+export function Why({ why, className, id }: { why: string | null | undefined; className?: string; id?: string }) {
   if (!why) return null;
-  return <p className={cn("text-xs text-pretty text-muted-foreground", className)}>{why}</p>;
+  return <p id={id} className={cn("text-xs text-pretty text-muted-foreground", className)}>{why}</p>;
 }
 
 /** 긴 글을 세 줄까지만 보이고 끝은 말줄임 — 「전체 보기」로 펼친다(ORB-248, AI 지적). 짧으면 그대로. */

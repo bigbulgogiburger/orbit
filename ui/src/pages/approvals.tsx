@@ -204,6 +204,7 @@ export function ApprovalPage({ id }: { id: string }) {
                     className="w-full rounded-full"
                     disabled={a.canAnswer !== true || a.blockedAnswers?.[o.answer] !== undefined}
                     title={a.canAnswer !== true ? "이 카드에 답할 권한이 없어요" : a.blockedAnswers?.[o.answer]}
+                    disabledReason={a.canAnswer !== true ? null : a.blockedAnswers?.[o.answer]}
                     freeze={seenNow}
                     changed={(f) => changedSince(f, seenNow())}
                     onAct={async (f) => {

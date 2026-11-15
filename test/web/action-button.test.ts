@@ -768,3 +768,23 @@ test("ORB-261 두뇌 만들기 양식도 그 자리에서 잠근다", () => {
   assert.match(src, /pending\.current = true;\s*setBusy\(true\);/);
   assert.match(src, /\} finally \{\s*pending\.current = false;\s*setBusy\(false\);/);
 });
+
+test("ORB-265: 꺼진 실행 단추는 바로 뒤에 이유 한 줄(Why)을 그리고 aria-describedby 로 묶는다 — 켜지면·로그인이 바뀐 띠면 그리지 않는다", () => {
+  const h = harness();
+  const why = () => h.find(h.module.exports.Why);
+  Object.assign(h.props, { disabled: true, disabledReason: "대상을 골라 주세요" });
+  h.render();
+  const line = why()!;
+  assert.equal(line.props.why, "대상을 골라 주세요", "꺼진 이유를 그리지 않는다");
+  assert.equal(h.find("Button")!.props["aria-describedby"], line.props.id, "단추와 이유 줄이 묶이지 않았다");
+  assert.equal(h.find("Button")!.props.disabled, true);
+  // 켜져 있으면 이유를 그리지 않는다
+  Object.assign(h.props, { disabled: false });
+  h.render();
+  assert.equal(why()!.props.why, null);
+  assert.equal(h.find("Button")!.props["aria-describedby"], undefined);
+  // 로그인이 바뀐 띠(ORB-245) 때는 그 이유(title)가 우선 — 화면 이유 줄은 그리지 않는다
+  Object.assign(h.props, { disabled: true });
+  h.setSessionChanged({ at: 1 });
+  assert.equal(why()!.props.why, null);
+});

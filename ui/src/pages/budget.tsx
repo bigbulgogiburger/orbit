@@ -17,6 +17,7 @@ import { api, del, enc, post } from "@/lib/api";
 import { HELD_LABEL, samePolicy } from "@/lib/budget-view";
 import { num, usd } from "@/lib/format";
 import { COST_STATUS, type StateMeta, type ToneName } from "@/lib/labels";
+import { firstWhy } from "@/lib/form-why";
 import { beginChatReturn, bumpChange, chatReturnStore, restoreAgentChat, sessionStore, useStore } from "@/lib/store";
 
 type Metric = "runs" | "tokens" | "wall_ms" | "usd";
@@ -208,6 +209,7 @@ function PolicyCard({ p, canEdit, reload }: { p: Policy; canEdit: boolean; reloa
                 changed={changed}
                 confirmTitle="한도를 바꿀까요?"
                 disabled={limit.trim() === ""}
+                disabledReason="새 한도를 넣어 주세요(0 은 0 이에요)"
                 confirm={`${p.scopeName} ${METRIC[p.metric]} 한도: ${fmt(p.metric, p.limit)} → ${limit.trim()}. 0 은 무제한이 아니라 0 이에요.`}
                 onAct={(f) => api("PATCH", `/api/budgets/${enc(f.id)}`, { version: f.version, limit: f.limit })}
                 ok="한도를 바꿨어요"
@@ -256,7 +258,7 @@ function PolicyCard({ p, canEdit, reload }: { p: Policy; canEdit: boolean; reloa
             danger
             className="ml-auto rounded-full text-muted-foreground"
             disabled={hard}
-            title={hard ? "한도에 닿은 동안은 지우지 못해요" : undefined}
+            disabledReason="한도에 닿아 멈춘 동안은 지우지 못해요 — 카드로 한도를 올리고 재개한 뒤 지워 주세요"
             freeze={frozen}
             changed={changed}
             confirmTitle="이 예산 정책을 지울까요?"
@@ -294,7 +296,9 @@ function NewPolicy({ reload, policies }: { reload: () => void; policies: readonl
   const dup = samePolicy(policies, d);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
   const targets = d.scope === "project" ? dir.projects.map((p) => ({ id: p.id, name: p.name })) : d.scope === "agent" ? dir.agents.filter((a) => a.status !== "retired").map((a) => ({ id: a.id, name: a.name })) : [];
-  const ready = (d.scope === "global" || d.scopeId !== "") && (d.unlimited || d.limit.trim() !== "");
+  // 꺼진 「만들기」의 이유(ORB-265)
+  const createWhy = firstWhy([d.scope !== "global" && d.scopeId === "", d.scope === "project" ? "대상 프로젝트를 골라 주세요" : "대상 에이전트를 골라 주세요"], [!d.unlimited && d.limit.trim() === "", "한도를 넣거나 '무제한'을 골라 주세요"]);
+  const ready = createWhy === null;
   const targetName = targets.find((t) => t.id === d.scopeId)?.name ?? "모든 프로젝트";
   return (
     <Section title="새 예산 정책" id="new-policy" description="범위(전체·프로젝트·에이전트) × 지표 × 창(UTC). 한도 0 은 0 이에요 — 막지 않으려면 '무제한'을 고르세요.">
@@ -366,10 +370,11 @@ function NewPolicy({ reload, policies }: { reload: () => void; policies: readonl
           </Notice>
         </div>
       )}
-      <div className="mt-4 flex justify-end">
+      <div className="mt-4 flex flex-wrap justify-end gap-y-1.5">
         <ActionButton
           className="rounded-full px-5"
           disabled={!ready || dup !== null}
+          disabledReason={createWhy ?? (dup !== null ? "같은 범위·지표·창의 정책이 이미 있어요 — 위 안내대로 그 정책을 고쳐 주세요" : null)}
           freeze={() => d}
           changed={(f) => f !== d}
           confirmTitle="이 예산을 만들까요?"

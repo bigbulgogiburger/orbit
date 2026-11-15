@@ -17,6 +17,8 @@ import { go } from "@/hooks/use-route";
 import { enc, post } from "@/lib/api";
 import { runLine } from "@/lib/run-text";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
+import { firstWhy, overSizeWhy } from "@/lib/form-why";
+import { WHY_VIEWER } from "@/lib/permissions";
 import type { Run } from "@/lib/types";
 
 type SkillStatus = "proposed" | "active" | "retired";
@@ -161,6 +163,7 @@ function SkillRow({ s, readOnly, onChange }: { s: Skill; readOnly: boolean; onCh
             variant="ghost"
             className="rounded-full text-bad hover:text-bad"
             disabled={readOnly}
+            disabledReason={WHY_VIEWER}
             freeze={() => ({ id: s.id, status: s.status })}
             changed={(f) => f.status !== s.status}
             onAct={(f) => post(`/api/skills/${enc(f.id)}/retire`, { status: f.status })}
@@ -180,6 +183,7 @@ function SkillRow({ s, readOnly, onChange }: { s: Skill; readOnly: boolean; onCh
             variant="ghost"
             className="rounded-full"
             disabled={readOnly}
+            disabledReason={WHY_VIEWER}
             freeze={() => s.id}
             onAct={(id) => post<Proposal>(`/api/skills/${enc(id)}/revert`, {})}
             confirmTitle="이 판으로 되돌릴까요?"
@@ -211,6 +215,8 @@ function ProposeForm({ readOnly, isOwner, onDone }: { readOnly: boolean; isOwner
   const projectId = target !== "" && target !== "global" ? target : defaultProject.current;
   const scope = target === "global" ? "global" : "project";
   const size = new TextEncoder().encode(text).length;
+  // 꺼진 「제안하기」의 이유(ORB-265) — 보기 전용·크기·범위
+  const proposeWhy = firstWhy([readOnly, WHY_VIEWER], overSizeWhy(size, 24), [scope === "project" && projectId === "", isOwner ? "범위를 골라 주세요 — 프로젝트가 없으면 '전체'를 고르거나 프로젝트를 먼저 만들어 주세요" : "스킬을 둘 프로젝트가 없어요 — 프로젝트를 먼저 만들어 주세요(전체 범위는 owner 만)"]);
   return (
     <Section title="새 스킬 제안" description="SKILL.md 한 장을 제안해요. 머리말은 YAML(name·description), 그 아래가 절차. 승인 카드를 적용해야 켜져요.">
       <div className="space-y-2.5">
@@ -230,7 +236,8 @@ function ProposeForm({ readOnly, isOwner, onDone }: { readOnly: boolean; isOwner
           <ActionButton
             size="sm"
             className="rounded-full"
-            disabled={readOnly || size > 24 * 1024 || (scope === "project" && projectId === "")}
+            disabled={proposeWhy !== null}
+            disabledReason={proposeWhy}
             freeze={() => ({ scope, projectId: scope === "project" ? projectId : null, text })}
             onAct={(f) => post<Proposal>("/api/skills", f)}
             ok={(r) => (r.reused ? "같은 제안이 이미 있어요 — 그 카드로 가요" : `v${r.skill.version} 을 제안했어요 — 카드를 적용하면 켜져요`)}
@@ -279,6 +286,7 @@ function Candidates({ items, readOnly, onChange }: { items: Candidate[]; readOnl
                     variant="secondary"
                     className="ml-auto rounded-full"
                     disabled={readOnly || busy}
+                    disabledReason={readOnly ? WHY_VIEWER : request?.status === "running" ? "요약하는 중이에요" : "이미 제안했어요 — 카드를 확인해 주세요"}
                     freeze={() => run.id}
                     onAct={(id) => post<{ outcome: string; reason?: string }>(`/api/runs/${enc(id)}/skill-proposal`, {})}
                     confirmTitle="이 run 에서 스킬을 제안받을까요?"
