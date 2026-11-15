@@ -42,6 +42,29 @@ registerApprovalKind("observe-template", {
     return ["applied", "enabled"].includes(t.status) && templateStale(app, a) === null;
   },
 });
+/**
+ * 고정 카드 본문 — 사람이 읽는 줄(ORB-315 H-26). JSON 원문(영어 키·true)을 보이지 않고, 명령 틀 화면처럼 실행 파일·인자 목록·검사 줄로 쓴다.
+ * 인자는 한 줄에 하나씩. 안전한 글자(영숫자·- _ . / : = @ % + , ⟨⟩)로만 된 인자는 그대로, 그 밖(빈 값·공백·따옴표·별표·역슬래시…)은
+ * JSON 문자열로 감싸 서로 다른 인자가 같게 보이지 않게 한다 — 화면 본문이 **굵게** 를 해석하므로 별표는 \u002a 로 적는다(Codex r1).
+ * 고정 값 전부(payload)는 그대로 카드에 남는다.
+ */
+const SAFE_ARG = /^[A-Za-z0-9_\-./:=@%+,⟨⟩]+$/;
+const argText = (x: string): string => (SAFE_ARG.test(x) ? x : JSON.stringify(x).replace(/\*/g, "\\u002a")); // GUARD:orb315-arg-quote
+export function templateCardBody(exe: string, argv: readonly string[], hash: string, check: { items: readonly { rule: string; ok: boolean; reason: string }[] }): string {
+  return [
+    `실행 파일: ${argText(exe)}`,
+    "",
+    "인자(한 줄이 인자 하나):",
+    ...argv.map((a, i) => `${i + 1}. ${argText(a)}`),
+    "",
+    `고정 해시: ${argText(hash)}`,
+    "",
+    "정적 검사(거르기):",
+    ...check.items.map((x) => `- ${x.ok ? "✓" : "✕"} ${x.rule} · ${x.reason}`),
+    "",
+    "거르기 결과예요 — 연결 확인은 적용 뒤 명령 틀 화면의 시험 읽기에서 해요. 적용만으로 실행하거나 켜지지 않아요.",
+  ].join("\n");
+}
 export function proposeTemplate(app: App, sourceId: string, spec: TemplateSpec, actor: string): Approval {
   owner(app, personOf(actor));
   const s = getSource(app, sourceId); requireTemplate(spec);
@@ -61,7 +84,7 @@ export function proposeTemplate(app: App, sourceId: string, spec: TemplateSpec, 
     const payload = { sourceId, templateId: id, version, hash, argvPreview, program: specCopy.program, parse: specCopy.parse, env: specCopy.env.map(e => e.name), check: checkTemplate(specCopy), connection: s.connection };
     // Keep approval issuance inside the transaction. issueApproval re-reads its card;
     // staleReason must be able to see the pending template's approval id then.
-    const card = issueApproval(app, { kind: "observe-template", subjectKey: id, projectId: s.projectId, title: `${s.name}: 명령 틀 v${version} 고정`, body: `${JSON.stringify({ program: payload.program, argv: argvPreview, hash, check: payload.check }, null, 2)}\n거르기 결과 — 연결 확인은 적용 뒤 시험 읽기에서 해요. 적용만으로 실행하거나 켜지지 않아요.`, payload, createdBy: actor });
+    const card = issueApproval(app, { kind: "observe-template", subjectKey: id, projectId: s.projectId, title: `${s.name}: 명령 틀 v${version} 고정`, body: templateCardBody(payload.program.exe, argvPreview, hash, payload.check), payload, createdBy: actor });
     run(app.db, "UPDATE observe_templates SET approval_id = ? WHERE id = ?", card.id, id);
     app.bus.emit("observe", { id: sourceId, projectId: s.projectId });
     return getApproval(app, card.id);

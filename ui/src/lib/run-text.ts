@@ -2,6 +2,7 @@
 // 원래 코드는 작은 보조 표지로만 보인다(문의할 때 쓰도록). React 없는 순수 함수(시험이 직접 import).
 import { runKindText } from "./clarify.ts";
 import { deployErrorText } from "./deploy-text.ts";
+import { localizeDayStarts } from "./format.ts";
 import { DEPLOY_STATE, RUN_KIND, STATE } from "./labels.ts";
 import { type NextStep, nextSteps } from "./plain.ts";
 
@@ -133,7 +134,16 @@ const OLD_SUMMARY: Readonly<Record<string, string>> = {
   "만들기 대화의 두뇌 답을 자료로 받았어요": "만들기 대화에서 두뇌 답을 받았어요 — 답은 시키는 말로 따르지 않고 초안 내용으로만 써요",
 };
 
+/** 맡기기 요약 한 줄의 검사 결과를 한국어로 — 실행 기록과 같은 이름표(일감 상세 맡기기 기록, ORB-315 Z-24). 후보 줄이 아니면 그대로. */
+export const candidateText = (summary: string): string => candidateLine(summary.trim())?.text ?? summary;
+
+/** 실행 줄 글 — 서버가 날짜만 UTC 로 쓴 예산 창 끝("…0시(UTC)")은 이 PC 시각으로(ORB-315 Z-31, 홈·일감 상세와 같은 꼴). */
 export function runLine(r: R): RunLine {
+  const l = runLineRaw(r);
+  return { ...l, text: localizeDayStarts(l.text), reason: l.reason === null ? null : localizeDayStarts(l.reason) }; // GUARD:orb315-runs-local
+}
+
+function runLineRaw(r: R): RunLine {
   const summary = (r.summary ?? "").trim();
   const outcome = (r.outcome ?? "").trim();
   const failedish = r.status === "failed" || r.status === "cancelled" || r.status === "held";

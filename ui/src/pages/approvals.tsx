@@ -240,7 +240,8 @@ export function ApprovalPage({ id }: { id: string }) {
               ))}
             </p>
           )}
-          {a.recommend && (
+          {/* 추천은 아직 답을 받는 카드에만 — 끝난(만료·대체·적용) 카드에 '추천 ✓ 시작'이 남아 답할 수 있는 것처럼 보이지 않게(ORB-315 E-22). */}
+          {a.recommend && isOpen && ( // GUARD:orb315-recommend-open
             <div className="mt-5">
               <CardRecommend answer={a.recommend} label={a.options.find((o) => o.answer === a.recommend)?.label ?? ANSWER[a.recommend] ?? a.recommend} />
             </div>
@@ -321,6 +322,14 @@ export function ApprovalPage({ id }: { id: string }) {
               </Notice>
             )}
           </div>
+          {/* 명령 틀 고정 카드 — 적용 뒤 '시험 읽기'를 누를 곳으로 가는 길(ORB-315 H-26). */}
+          {a.kind === "observe-template" && typeof a.payload?.sourceId === "string" && (
+            <p className="mt-3 text-sm">
+              <a href={`#/observe?source=${enc(a.payload.sourceId)}`} data-testid="template-page-link" className="font-medium text-primary underline">
+                명령 틀 화면으로 — 시험 읽기·켜기
+              </a>
+            </p>
+          )}
           {a.kind === "observe-action" && <ObserveRun a={a} exec={exec.data?.execution} failed={exec.error !== null} refresh={() => { exec.reload(); refresh(); }} />}
           {/* 배포 결과·요청 단추도 본문 위에 — 적용된 배포 카드의 '적용한 결과는 위에 있어요'가 맞게(ORB-301). */}
           {a.kind === "deploy" && <DeployApproval a={a} />}

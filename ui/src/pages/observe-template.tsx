@@ -9,6 +9,7 @@ import { enc, post } from "@/lib/api";
 import { NEED_TOOL_BLOCK_BRAIN, canChatWithoutTools, pickBrain, pickableBrains } from "@/lib/brains";
 import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
 import { firstWhy } from "@/lib/form-why";
+import { absTime, localStamp } from "@/lib/format";
 import { WHY_OWNER } from "@/lib/permissions";
 import type { Approval, Brain } from "@/lib/types";
 import type { Source } from "@/pages/observe";
@@ -90,9 +91,11 @@ function stepCli(code: "cli-missing" | "login" | "sso" | "keys" | "permission", 
     message: missing ? "이 PC 에서 CLI 를 찾지 못했어요. 공식 문서로 설치한 뒤 로그인하세요." : "CLI 로그인이 없거나 만료됐어요. 사람이 직접 다시 로그인하세요." };
 }
 
-export function ReadOnlyCloudHelp({ guides }: { guides?: CliGuides }) {
+/** 읽기 전용 역할·로그인 안내 — Windows 진입점 안내는 Orbit 이 Windows 에서 돌 때만(세션 platform, ORB-315 H-18). */
+export function ReadOnlyCloudHelp({ guides, platform }: { guides?: CliGuides; platform?: string }) {
+  const windows = platform === "win32"; // GUARD:orb315-windows-only
   return <details className="min-w-0 rounded-lg border p-3 text-sm">
-    <summary className="cursor-pointer font-medium">읽기 전용 역할·로그인·Windows 진입점 안내</summary>
+    <summary className="cursor-pointer font-medium">{windows ? "읽기 전용 역할·로그인·Windows 진입점 안내" : "읽기 전용 역할·로그인 안내"}</summary>
     <div className="mt-3 space-y-3 break-words">
       <p>Orbit 은 클라우드 설정을 바꾸지 않아요. 클라우드 관리자가 읽기 전용 역할을 준비해 주세요.</p>
       <ul className="list-disc space-y-1 pl-5">
@@ -105,9 +108,11 @@ export function ReadOnlyCloudHelp({ guides }: { guides?: CliGuides }) {
       <p>Azure·GCP 는 이 PC 에서 {guides ? <><code>{guides.az.loginCommand}</code> / <code>{guides.gcloud.loginCommand}</code></> : "CLI"} 으로 로그인한 방식만 지원해요. 로그인은 사람이 직접 하세요.</p>
       <p>AWS 에서 금고 키를 쓰면 그 읽기 자식에만 전달해요. 대화에 키·토큰·로그 본문을 붙이지 마세요.</p>
       <Notice tone="warn">NCP·NHN 은 읽기 동사를 아직 확인하지 못해 카드 발급이 막혀 있어요. 실제 계정 연결은 AWS 를 포함해 별도 확인이 필요해요.</Notice>
-      <Notice tone="info">Windows 에서는 az.cmd·gcloud.cmd 를 실행하지 않아요. 설치된 Python 실행 파일과 진입점을 틀에 고정하세요.</Notice>
-      <p>Azure: <code>python.exe -I -m azure.cli</code></p>
-      <p>GCP: 번들 <code>python.exe -I</code> 뒤에 <code>lib\\gcloud.py</code> 의 절대 경로를 넣어요. 설치 경로가 바뀌면 새 카드가 필요해요.</p>
+      {windows && <>
+        <Notice tone="info">Windows 에서는 az.cmd·gcloud.cmd 를 실행하지 않아요. 설치된 Python 실행 파일과 진입점을 틀에 고정하세요.</Notice>
+        <p>Azure: <code>python.exe -I -m azure.cli</code></p>
+        <p>GCP: 번들 <code>python.exe -I</code> 뒤에 <code>lib\\gcloud.py</code> 의 절대 경로를 넣어요. 설치 경로가 바뀌면 새 카드가 필요해요.</p>
+      </>}
     </div>
   </details>;
 }
@@ -131,14 +136,15 @@ function SpecPreview({ spec, hash, check }: { spec: TemplateSpec; hash?: string;
   </div>;
 }
 
-export function TemplateTestResults({ report, guides, cli, sourceLogin }: { report: TestReport | null; guides?: CliGuides; cli?: string; sourceLogin?: string | null }) {
-  if (!report) return <p className="text-sm text-muted-foreground">아직 시험 읽기를 하지 않았어요. 먼저 카드를 승인·적용하세요.</p>;
+export function TemplateTestResults({ report, guides, cli, sourceLogin, applied = false }: { report: TestReport | null; guides?: CliGuides; cli?: string; sourceLogin?: string | null; applied?: boolean }) {
+  // 시험 전 글은 카드 상태에 따라 — 이미 적용된 판에 '먼저 승인·적용하세요'라고 하지 않는다(ORB-315 H-26).
+  if (!report) return <p className="text-sm text-muted-foreground">{applied ? "아직 시험 읽기를 하지 않았어요. 위의 「시험 읽기」를 누르세요." : "아직 시험 읽기를 하지 않았어요. 먼저 카드를 승인·적용하세요."}</p>;
   return <div className="min-w-0 space-y-3" aria-live="polite">
     <p className="text-sm">{report.ok ? "시험 읽기 통과 · 켜기를 눌러야 정기적으로 읽어요." : "시험 읽기를 통과하지 못했어요. 실패한 단계의 이유를 확인하세요."}</p>
-    <p className="break-all text-xs text-muted-foreground">{report.at} · 시험 해시 {report.hash}</p>
+    <p className="break-all text-xs text-muted-foreground"><span title={absTime(report.at)}>{localStamp(report.at)}</span> · 시험 해시 {report.hash}</p>
     <ol aria-label="시험 읽기 6단계" className="space-y-3">
       {report.steps.map((step) => <li key={step.step} data-step={step.step} className="min-w-0 rounded-lg border p-3 text-sm">
-        <p className="flex flex-wrap items-center gap-2"><Tone tone={step.ok === true ? "ok" : step.ok === false ? "bad" : "muted"}>{step.ok === true ? "✓ 통과" : step.ok === false ? "✕ 실패" : "skipped · 건너뜀"}</Tone><span className="font-medium">{STEP_LABELS[step.step]}</span></p>
+        <p className="flex flex-wrap items-center gap-2"><Tone tone={step.ok === true ? "ok" : step.ok === false ? "bad" : "muted"}>{step.ok === true ? "✓ 통과" : step.ok === false ? "✕ 실패" : "↷ 건너뜀"}</Tone><span className="font-medium">{STEP_LABELS[step.step]}</span></p>
         <p className="mt-2 whitespace-pre-wrap break-words">{step.reason}</p>
         {step.ok === false && step.code && cli && <div className="mt-2"><CliNotice cli={stepCli(step.code, cli, guides, sourceLogin)} /></div>}
         {step.detail && <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-muted p-3 text-xs">{step.detail}</pre>}
@@ -169,7 +175,7 @@ export function TemplateVersionPanel({ template: t, isOwner, canTest, refresh, g
         <h3 className="font-medium">적용 뒤 확인 · 시험 읽기</h3>
         <ActionButton size="sm" variant="outline" disabled={testWhy !== null} disabledReason={testWhy} onAct={() => post<TestReport>(`/api/observe/templates/${enc(t.id)}/test`, {})} after={refresh}
           ok={(r) => r.ok ? "시험 읽기를 통과했어요. 사람이 켜야 정기적으로 읽어요." : { text: "시험 읽기 실패 — 단계별 이유를 확인하세요.", tone: "warn" }}>시험 읽기</ActionButton>
-        <TemplateTestResults report={report} guides={guides} cli={t.spec?.cli} sourceLogin={sourceLogin} />
+        <TemplateTestResults report={report} guides={guides} cli={t.spec?.cli} sourceLogin={sourceLogin} applied={!notApplied} />
       </div>
       <div className="flex flex-wrap gap-2">
         <ActionButton disabled={!canEnable} disabledReason={enableWhy} freeze={() => ({ id: t.id, hash: t.hash, testAt: report?.at })} changed={(seen) => seen.hash !== t.hash || seen.testAt !== report?.at || !canEnable}
@@ -267,7 +273,7 @@ export function ObserveTemplatePage({ sourceId, draftId }: { sourceId: string; d
   return <div className="space-y-6">
     <PageHeader title={`${source.name} · ${CLOUD_NAMES[source.connection.cloud ?? ""] ?? "클라우드"} 읽기 명령 틀`} description="대화 → 제안 → 카드 적용 → 시험 읽기 → 켜기" actions={<a href="#/observe" className="text-sm text-primary hover:underline">관측 원천 목록</a>} />
     <Notice>사람이 카드를 적용하기 전에는 실행하지 않아요. 시험을 통과한 뒤 사람이 켜야 정기적으로 읽어요.</Notice>
-    <ReadOnlyCloudHelp guides={guides} />
+    <ReadOnlyCloudHelp guides={guides} platform={session?.platform} />
     {draftId && <DraftWorkspace key={draftId} sourceId={sourceId} draftId={draftId} isOwner={isOwner} refresh={refresh} />}
     <DraftLauncher sourceId={sourceId} isOwner={isOwner} />
     <div className="space-y-6" aria-label="고정 명령 틀 버전과 카드 적용 뒤 확인">

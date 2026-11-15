@@ -6,6 +6,7 @@ import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as brainsLib from "../../ui/src/lib/brains.ts";
 import * as formWhy from "../../ui/src/lib/form-why.ts";
+import * as formatLib from "../../ui/src/lib/format.ts";
 import * as permissions from "../../ui/src/lib/permissions.ts";
 import { parseHash } from "../../ui/src/lib/route.ts";
 
@@ -50,6 +51,7 @@ runInNewContext(code, {
     if (name === "@/components/common") return parts;
     if (name === "@/lib/brains") return brainsLib;
     if (name === "@/lib/form-why") return formWhy; // ORB-265 꺼진 단추 이유
+    if (name === "@/lib/format") return formatLib; // ORB-315 시험 시각 한 꼴
     if (name === "@/lib/permissions") return permissions;
     if (name === "@/components/ui/native-select") return { NativeSelect: element("select"), NativeSelectOption: element("option") };
     if (name === "@/components/ui/button") return { Button };
@@ -95,11 +97,19 @@ test("클라우드별 읽기 전용 역할과 Azure·GCP 의 이 PC 로그인 �
 });
 
 test("Windows 는 격리 Python 진입점을 안내하고 외부 글꼴·HTML 실행 경로가 없다", () => {
-  const html = render("ReadOnlyCloudHelp");
+  const html = render("ReadOnlyCloudHelp", { platform: "win32" });
   assert.match(html, /python\.exe -I -m azure\.cli/);
   assert.match(html, /gcloud\.py/);
   assert.match(html, /az\.cmd·gcloud\.cmd 를 실행하지 않아요/);
   assert.doesNotMatch(source, /dangerouslySetInnerHTML|\beval\(|new Function\(|https:\/\/fonts/);
+});
+
+test("ORB-315 H-18: 맥·리눅스 데몬(또는 운영체제를 모름)에는 Windows 진입점 안내를 보이지 않는다", () => {
+  for (const platform of ["darwin", "linux", undefined]) {
+    const html = render("ReadOnlyCloudHelp", { platform });
+    assert.doesNotMatch(html, /Windows|python\.exe|gcloud\.py|az\.cmd/, `platform=${String(platform)} 에 Windows 안내가 보인다`);
+    assert.match(html, /읽기 전용 역할·로그인 안내/);
+  }
 });
 
 test("기존 관측 주소의 쿼리로 새 화면과 대화를 다시 열고 원천 목록으로 돌아간다", () => {
@@ -121,7 +131,8 @@ test("6단계는 서버 순서·상태·이유·가린 샘플을 그대로 렌�
   assert.deepEqual([...html.matchAll(/data-step="([^"]+)"/g)].map((m) => m[1]), r.steps.map((s) => s.step));
   assert.equal((html.match(/✓ 통과/g) ?? []).length, 1);
   assert.equal((html.match(/✕ 실패/g) ?? []).length, 1);
-  assert.equal((html.match(/skipped · 건너뜀/g) ?? []).length, 4);
+  assert.equal((html.match(/↷ 건너뜀/g) ?? []).length, 4);
+  assert.doesNotMatch(html, /skipped/, "건너뜀 표지에 영어 원값이 붙었다(ORB-315)");
   assert.match(html, /CLI 로그인 만료 — az login 다시/);
   assert.equal((html.match(/앞 단계 ② 실패/g) ?? []).length, 4);
   assert.match(html, /&lt;script&gt;/);

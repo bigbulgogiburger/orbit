@@ -112,7 +112,7 @@ export function CommandPalette() {
               <Bell /> 알림 모두 읽음
             </CommandItem>
             )}
-            {/* 검색값에는 보이는 이름을 그대로 넣고 동의어를 덧붙인다(ORB-267) — '어두운 테마'로도 찾아진다 */}
+            {/* 검색값에는 보이는 이름을 그대로 넣고 동의어를 덧붙인다(ORB-267) — '어두운 테마'로도 찾아진다. 보이는 이름은 위 막대 메뉴의 THEME_LABEL(store.ts)과 같은 말(ORB-315) */}
             <CommandItem value="동작 밝은 테마 밝게 light" onSelect={run(() => setTheme("light"))}>
               <Sun /> 밝은 테마
             </CommandItem>
