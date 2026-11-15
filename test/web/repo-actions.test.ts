@@ -1,4 +1,5 @@
 // 실제 저장소 화면을 esbuild 로 실행해 행동 줄이 가변 목록보다 앞에 있는지 확인한다.
+import { cardAnswers, cardText } from "../helpers/card-answers-mock.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -6,6 +7,7 @@ import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as mergeGate from "../../ui/src/lib/merge-gate.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
+import * as checkHelp from "../../ui/src/lib/check-help.ts";
 
 const source = readFileSync(new URL("../../ui/src/pages/repo.tsx", import.meta.url), "utf8");
 type Node = { type: string; props: Record<string, unknown>; children: unknown[] };
@@ -26,10 +28,13 @@ function render(state = "none", src = source) {
     module, exports: module.exports, Fragment: "Fragment",
     jsx: (type: string, props: Record<string, unknown> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     require(name: string) {
-      if (name === "react") return { useState: (v: unknown) => [v, () => {}] };
+      if (name === "react") return { useState: (v: unknown) => [v, () => {}], useRef: (v: unknown) => ({ current: v }), useEffect: () => {} };
       if (name === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
       if (name === "@/lib/decision") return decision;
       if (name === "@/lib/merge-gate") return mergeGate;
+      if (name === "@/lib/check-help") return checkHelp;
+      if (name === "@/lib/card-text") return cardText;
+      if (name === "@/components/card-answers") return cardAnswers((type: unknown, props: any, ...children: unknown[]) => ({ type, props: props ?? {}, children }));
       if (name === "@/hooks/use-api") return { useApi: (path: string) => ({ error: null, reload() {}, data: path.endsWith("/card") ? card : path.endsWith("/provenance") ? null : { project: { id: "project", name: "프로젝트", repos: [] } } }) };
       if (name === "@/hooks/use-directory") return { useDir: () => ({ leadOf: () => null }) };
       if (name === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}) };
@@ -61,7 +66,7 @@ function assertFirst(src = source) {
 }
 test("저장소 카드의 첫 줄에 다음 행동이 있다", () => assertFirst());
 test("reject: 행동 줄을 빈틈 뒤로 돌린 원본 밖 사본은 구조 시험에 실패한다", () => {
-  const start = source.indexOf("          {(needIssue(st) || applyTarget !== null) && (");
+  const start = source.indexOf("          {((noDecision === null && needIssue(st)) || applyTarget !== null) && (");
   const end = source.indexOf("\n          <div className=\"flex items-start gap-3\">", start);
   assert.ok(start >= 0 && end > start);
   const block = source.slice(start, end);

@@ -59,9 +59,13 @@ test("ORB-200-① 바탕: 쓰기 거부가 있는 위임 run 이 끝나면 권�
   assert.equal(a.title, "권한 넓히기: 두뇌 ro — 읽기 전용 → 작업공간 쓰기");
   assert.equal(a.subjectKey, "brain:ro:workspace-write");
   for (const s of ["두뇌 프로필 ro(fake, 실행 장소 local)", "읽기 전용(read-only) → 새 권한: 작업공간 쓰기(workspace-write)", "에이전트 1명", "lead-one · 프로젝트", "자동 집기 켬 · 자동 시작 끔",
-    `run ${runId}`, "일감 README 에 한 줄 더하기", "write 2번", "## 바뀌지 않는 것", "'읽기 전용 확인' 표시가 사라져요"]) {
+    `실행 ${runId}`, "## 근거 실행 기록", "일감 README 에 한 줄 더하기", "write 2번", "## 바뀌지 않는 것", "'읽기 전용 확인' 표시가 사라져요"]) {
     assert.ok(a.body.includes(s), `본문에 없음: ${s}\n${a.body}`);
   }
+  // ORB-254: 시각은 ISO 원문이 아니라 'YYYY-MM-DD HH:mm', 'run run-…' 처럼 겹친 낱말이 없다
+  assert.doesNotMatch(a.body, /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/);
+  assert.match(a.body, /끝난 때 \d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
+  assert.doesNotMatch(a.body, /run run-/);
   assert.deepEqual(a.payload, {
     brain: "ro", brainKind: "fake", location: "local", from: "read-only", to: "workspace-write", profileFingerprint: brainFingerprint(getBrain(w.app, "ro")),
     agentIds: [w.agent.id], evidenceRunId: runId, projectId: w.project.id, denials: [{ tool: "write", count: 2 }],

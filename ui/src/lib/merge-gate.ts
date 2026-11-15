@@ -142,3 +142,37 @@ export function pushBody(p: PushPreview | null | undefined): { viewHash: string 
 export function pushResultText(r: PushResult): string {
   return r.state === "pushed" ? `push 했어요 — ${r.remote} ${branchName(r.branch)} ← ${r.sha.slice(0, 7)}` : `이미 올라가 있어요 — ${r.remote} ${branchName(r.branch)} = ${r.sha.slice(0, 7)}`;
 }
+
+// ── 거절 뒤 다시 읽기(ORB-252) ──
+// 4) 병합·사람 검토 요청이 거절되면(판정이 바뀜·대상 가지가 움직임·결과 tree 가 다름 등) 화면은 그 판정을 더는 믿지 않는다 —
+//    즉시 다시 읽고, 다시 읽은 판정(다른 해시)이 올 때까지 보낸 판정 해시로 막아 둔다. 같은 판정이 다시 와도 막힘은 그대로(사람이 「판정 다시 읽기」로 푼다).
+
+/** 거절된 요청이 보냈던 판정 해시 + 사람에게 보일 한국어 이유. */
+export type GateRefusal = { hash: string; text: string };
+
+const REFUSAL_TEXT: Record<string, string> = {
+  GATE_CHANGED: "화면에서 본 뒤 판정이 바뀌었어요 — 판정을 다시 읽었어요. 새 판정을 확인하고 다시 눌러 주세요",
+  TARGET_MOVED: "그 사이 대상 가지가 움직였어요 — 합치지 않았어요. 판정을 다시 읽었어요",
+  RECHECK_REQUIRED: "합친 결과가 판정 때와 달라요 — 합치지 않았어요. 판정을 다시 읽었어요",
+  CONFLICT: "실제로 합치다 충돌이 났어요 — 합치지 않았어요. 판정을 다시 읽었어요",
+  MERGE_RESULT_UNKNOWN: "병합 뒤 가지 상태를 확인하지 못했어요 — 판정을 다시 읽었어요. 터미널에서 'git log' 와 작업 폴더를 확인해 주세요",
+};
+
+/** 서버 거절 글 → 한국어 이유. 앞의 코드 접두(GATE_CHANGED: …)는 사람에게 보이지 않는다. 모르는 거절은 서버 글 그대로 + 다시 읽었다는 말. */
+export function refusalText(message: string): string {
+  const m = /^([A-Z][A-Z_]+): /.exec(message);
+  if (m !== null && REFUSAL_TEXT[m[1]!] !== undefined) return REFUSAL_TEXT[m[1]!]!;
+  if (message.startsWith("머지 게이트가 보류다")) return "머지 게이트가 보류예요 — 합치지 않았어요. 판정을 다시 읽었어요";
+  return `${m === null ? message : message.slice(m[0].length)} — 판정을 다시 읽었어요`;
+}
+
+/** 지금 판정에 걸린 거절 — 다시 읽은 판정이 다른 해시면 풀린다(새 판정을 보고 다시 정하면 된다). 판정을 못 읽었으면 그대로 막는다. */
+export function activeRefusal(g: MergeGate | null | undefined, r: GateRefusal | null): GateRefusal | null {
+  if (r === null) return null;
+  return g === null || g === undefined || g.gateHash === r.hash ? r : null;
+}
+
+/** 화면에 보일 판정 — 걸린 거절이 있으면 서버 값이 통과여도 보류로 보인다(fail-closed, 병합 단추도 canMerge 로 꺼진다). 판정 값 자체는 바꾸지 않는다. */
+export function shownGate(g: MergeGate | null | undefined, r: GateRefusal | null): MergeGate | null | undefined {
+  return g !== null && g !== undefined && activeRefusal(g, r) !== null ? { ...g, verdict: "HOLD" } : g;
+}

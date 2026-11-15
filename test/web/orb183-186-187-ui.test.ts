@@ -1,4 +1,5 @@
 // ORB-183·186·187 화면 시험 — 알림 색, 좁은 폭·긴 이름, 글·권한·표시·동작. 순수 함수는 직접 부르고, 배선은 소스를 읽거나 vm 에서 그려 본다.
+import { cardAnswers, cardText } from "../helpers/card-answers-mock.ts";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -27,6 +28,7 @@ function renderApproval(a: Record<string, unknown>, role = "approver", exec?: { 
     jsx: (type: unknown, props: Node["props"] | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     require(name: string) {
       if (name === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
+      if (name === "react") return { useRef: (v: unknown) => ({ current: v }), useEffect() {}, useState: (v: unknown) => [v, () => {}] };
       if (name === "@/lib/decision") return decision;
       if (name === "@/lib/approvals") return approvals;
       if (name === "@/lib/labels") return labels;
@@ -37,6 +39,8 @@ function renderApproval(a: Record<string, unknown>, role = "approver", exec?: { 
       if (name === "@/lib/permissions") return permissions;
       if (name === "@/hooks/use-permit") return permitMock({ useStore: () => ({ person: { role } }) });
       if (name === "@/lib/store") return { bumpChange() {}, sessionStore: {}, useStore: () => ({ person: { role } }) };
+      if (name === "@/lib/card-text") return cardText;
+      if (name === "@/components/card-answers") return cardAnswers((type: unknown, props: any, ...children: unknown[]) => ({ type, props: props ?? {}, children }));
       return names;
     },
   });

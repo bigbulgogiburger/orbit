@@ -13,7 +13,7 @@ import { Topbar } from "@/components/topbar";
 import { Button } from "@/components/ui/button";
 import { DirectoryProvider } from "@/hooks/use-directory";
 import { useRoute, type RouteMatch } from "@/hooks/use-route";
-import { repoRangeOf } from "@/lib/decision";
+import { rangeProblemOf, repoRangeOf } from "@/lib/decision";
 import { runFocusOf } from "@/lib/route";
 import { restoreAgentChat } from "@/lib/store";
 import { HomePage } from "@/pages/home";
@@ -86,7 +86,7 @@ function pageOf(r: RouteMatch): ReactNode {
     case "project":
       return <ProjectPage id={p.id!} />;
     case "repo":
-      return <RepoPage id={p.id!} root={p.root!} range={repoRangeOf(r.query.get("head"), r.query.get("base"))} />;
+      return <RepoPage id={p.id!} root={p.root!} range={repoRangeOf(r.query.get("head"), r.query.get("base"))} rangeProblem={rangeProblemOf(r.query.get("head"), r.query.get("base"))} />;
     case "work":
       return <WorkPage projectId={r.query.get("project") ?? ""} />;
     case "workItem":

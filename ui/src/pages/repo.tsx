@@ -1,20 +1,23 @@
 // 저장소 변경 화면 — 결정 카드(계약 v0)를 결정 렌즈 순서로: 다음 행동 → 왜 지금 → 추천 → 확인된 범위 → 빈틈 → 효력.
 // 답은 "접수"일 뿐이고 "적용"해야 효력이 생긴다. 화면을 그린 뒤 변경이 바뀌면 서버가 본 화면 해시로 거절한다.
-import { useState } from "react";
-import { ArrowRight, Bot, ChevronDown, CircleCheck, FlaskConical, GitCommitHorizontal, Lightbulb, ScanEye, ShieldAlert, Sparkles } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowRight, Bot, ChevronDown, CircleCheck, FlaskConical, GitCommitHorizontal, ScanEye, ShieldAlert, Sparkles } from "lucide-react";
 import { cn } from "cn";
 import { ActionButton, EmptyState, ErrorState, IdChip, Labeled, LongText, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why, toastTone } from "@/components/common";
 import { Mascot } from "@/components/mascot";
+import { NoPolicyHelp } from "@/components/check-help";
+import { ApplyRow, CardRecommend, answerOptions } from "@/components/card-answers";
 import { MergeGatePanel } from "@/components/merge-gate";
 import { type Provenance, ProvenancePanel, externalConfirmText, externalOf } from "@/components/provenance";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { enc, post } from "@/lib/api";
-import { type RepoRange, aiReviewTitle, decideWhy, gitApplyToast, changedSince, chosenLabel, receiptToast, cardStatusOf, cardStatusText, gitAnswerBody, gitApplyBody, gitApplyTargetOf, gitApplyText, needIssue, optionsVisible, otherBadgeKey, rangeUrl, repoRangeOf, seenOf, versionBadgeKey, versionLine } from "@/lib/decision";
+import { FIX_LABEL, checkFailText, gapText, isNoPolicy } from "@/lib/check-help";
+import { ANSWERED_ELSEWHERE, type AnswerMark, NO_DECISION_TEXT, type RepoRange, aiReviewTitle, answeredElsewhere, decideWhy, noDecisionOf, priorAnswerNote, gitApplyToast, changedSince, chosenLabel, receiptToast, cardStatusOf, cardStatusText, gitAnswerBody, gitApplyBody, gitApplyTargetOf, gitApplyText, needIssue, optionsVisible, recommendVisible, otherBadgeKey, rangeUrl, repoRangeOf, seenOf, versionBadgeKey, versionLine } from "@/lib/decision";
 import { type MergeGate, mergedCardState } from "@/lib/merge-gate";
 import { short } from "@/lib/format";
 import { ANSWER, STATE } from "@/lib/labels";
-import { bumpChange, sessionStore, useStore } from "@/lib/store";
+import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
 import type { CardOption, CardState, ProjectDetail } from "@/lib/types";
 
 const CONFIRM: Record<string, string> = {
@@ -47,12 +50,14 @@ function Findings({ findings }: { findings: { id: string; required: boolean; tex
   );
 }
 
-export function RepoPage({ id, root, range }: { id: string; root: string; range: RepoRange }) {
+export function RepoPage({ id, root, range, rangeProblem = null }: { id: string; root: string; range: RepoRange; rangeProblem?: string | null }) {
   const dir = useDir();
   const base = `/api/projects/${enc(id)}/repos/${enc(root)}`;
   const page = `#/projects/${enc(id)}/repos/${enc(root)}`;
   const proj = useApi<ProjectDetail>(`/api/projects/${enc(id)}`);
   const [target, setTarget] = useState("");
+  // 「검사 실행」이 정책 없음(NO_POLICY)으로 거절되면 원문 대신 어디에 무엇을 두는지 안내를 띄운다(ORB-253).
+  const [noPolicy, setNoPolicy] = useState(false);
   const card = useApi<CardState>(rangeUrl(`${base}/card`, range));
   const gate = useApi<MergeGate>(card.data?.available && card.data.view ? rangeUrl(target === "" ? `${base}/merge-gate` : `${base}/merge-gate?target=${enc(target)}`, range) : null);
   const prov = useApi<Provenance>(rangeUrl(`${base}/provenance`, range));
@@ -60,6 +65,17 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
   const session = useStore(sessionStore);
   // 검사·AI 리뷰·카드 받기·답·적용은 이 프로젝트의 결정 권한(서버 asApprover)이 있는 사람만 — 꺼짐 + 이유 한 줄(ORB-244).
   const why = decideWhy(session?.person ?? null, proj.data?.members);
+  // 다른 곳(다른 탭·터미널)에서 먼저 답하면 열려 있던 답·확인창이 말없이 사라진다 — 알림 한 줄(ORB-252 E-10). 내가 보낸 답은 알리지 않는다.
+  const sentByMe = useRef(false);
+  const lastMark = useRef<AnswerMark | null>(null);
+  const cd = card.data;
+  const nowLatest = cd?.versions?.find((x) => x.version === cd.latest);
+  const nowMark: AnswerMark = { cardId: cd?.cardId ?? null, version: nowLatest?.version ?? null, answered: nowLatest !== undefined && nowLatest.answer !== null };
+  useEffect(() => {
+    if (answeredElsewhere(lastMark.current, nowMark, sentByMe.current)) toast(ANSWERED_ELSEWHERE, "warn");
+    if (nowMark.answered) sentByMe.current = false;
+    lastMark.current = nowMark;
+  }, [nowMark.cardId, nowMark.version, nowMark.answered]);
   const refresh = () => {
     card.reload();
     proj.reload();
@@ -85,6 +101,62 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
   // 서버는 검사할 커밋이 그 커밋일 때만 돌린다(그사이 가지가 움직이면 다시 묻는다).
   const external = externalOf(prov.data);
 
+  const rangeNotice = rangeProblem && (
+    <Notice tone="warn" icon={<ShieldAlert className="size-4" />}>
+      {rangeProblem}
+    </Notice>
+  );
+  // 「검사 실행」·「AI 리뷰」 — 머리 단추와 게이트 보류 이유 줄의 '푸는 길' 이 같은 단추를 쓴다(ORB-253).
+  const checkButton = (small = false) => (
+    <ActionButton
+      variant="outline"
+      size={small ? "sm" : undefined}
+      className="rounded-full"
+      freeze={() => (external === null ? null : (prov.data?.head ?? null))}
+      onAct={(trust: string | null) => post<{ outcome: string; status?: string; receiptId?: string; message?: string; code?: string }>(`${base}/check`, { ...range, ...(trust === null ? {} : { trustExternal: trust }) })}
+      ok={(r) => (r.outcome === "receipt" ? { text: `검사 끝 — ${STATE[r.status ?? ""]?.text ?? r.status} (영수증 ${r.receiptId})`, tone: toastTone(STATE[r.status ?? ""]?.tone) } : { text: checkFailText(r.message), tone: "warn" })}
+      after={(r) => {
+        setNoPolicy(r.outcome !== "receipt" && isNoPolicy(r.code, r.message));
+        refresh();
+      }}
+      disabled={why !== null}
+      title={why ?? "확정한 tree 를 임시 worktree 에서 내 PC 권한으로 검사해요"}
+      confirmTitle={external === null ? "검사를 실행할까요?" : "바깥 변경 코드를 이 PC 에서 돌릴까요?"}
+      confirm={external === null ? "이 저장소의 검사 명령(정책)을 내 PC 권한으로 실행해요. 계속할까요?" : externalConfirmText(external, prov.data?.head)}
+      confirmLabel={external === null ? "검사 실행" : "믿고 검사 실행"}
+      danger={external !== null}
+    >
+      <FlaskConical /> {FIX_LABEL.check}
+    </ActionButton>
+  );
+  const reviewButton = (small = false) => (
+    <ActionButton
+      variant="outline"
+      size={small ? "sm" : undefined}
+      className="rounded-full"
+      onAct={() => post<{ outcome: string; state?: string; message?: string }>(`${base}/review`, { ...range })}
+      ok={(r) => (r.outcome === "review" ? { text: `AI 리뷰 끝 — ${STATE[r.state ?? ""]?.text ?? r.state}`, tone: toastTone(STATE[r.state ?? ""]?.tone) } : { text: `리뷰 못 함: ${r.message}`, tone: "warn" })}
+      after={refresh}
+      disabled={why !== null}
+      title={why ?? aiReviewTitle(c.view?.ai.state)}
+    >
+      <Sparkles /> {FIX_LABEL.review}
+    </ActionButton>
+  );
+
+  // 게이트 보류 이유를 푸는 길(ORB-253) — 검사·리뷰는 같은 단추, 카드·지적은 그 칸으로 옮겨 간다.
+  const jump = (target: string, label: string) => (
+    <button type="button" className="text-xs font-medium text-primary underline-offset-2 hover:underline" onClick={() => document.getElementById(target)?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+      {label}
+    </button>
+  );
+  const gateFixes = {
+    check: checkButton(true),
+    review: reviewButton(true),
+    card: jump("decision-card", FIX_LABEL.card),
+    findings: jump("open-findings", FIX_LABEL.findings),
+  };
+
   const header = (
       <PageHeader
       crumbs={[
@@ -99,33 +171,8 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
       }
       actions={
         <>
-          <ActionButton
-            variant="outline"
-            className="rounded-full"
-            freeze={() => (external === null ? null : (prov.data?.head ?? null))}
-            onAct={(trust: string | null) => post<{ outcome: string; status?: string; receiptId?: string; message?: string }>(`${base}/check`, { ...range, ...(trust === null ? {} : { trustExternal: trust }) })}
-            ok={(r) => (r.outcome === "receipt" ? { text: `검사 끝 — ${STATE[r.status ?? ""]?.text ?? r.status} (영수증 ${r.receiptId})`, tone: toastTone(STATE[r.status ?? ""]?.tone) } : { text: `검사 못 함: ${r.message}`, tone: "warn" })}
-            after={refresh}
-            disabled={why !== null}
-            title={why ?? "확정한 tree 를 임시 worktree 에서 내 PC 권한으로 검사해요"}
-            confirmTitle={external === null ? "검사를 실행할까요?" : "바깥 변경 코드를 이 PC 에서 돌릴까요?"}
-            confirm={external === null ? "이 저장소의 검사 명령(정책)을 내 PC 권한으로 실행해요. 계속할까요?" : externalConfirmText(external, prov.data?.head)}
-            confirmLabel={external === null ? "검사 실행" : "믿고 검사 실행"}
-            danger={external !== null}
-          >
-            <FlaskConical /> 검사 실행
-          </ActionButton>
-          <ActionButton
-            variant="outline"
-            className="rounded-full"
-            onAct={() => post<{ outcome: string; state?: string; message?: string }>(`${base}/review`, { ...range })}
-            ok={(r) => (r.outcome === "review" ? { text: `AI 리뷰 끝 — ${STATE[r.state ?? ""]?.text ?? r.state}`, tone: toastTone(STATE[r.state ?? ""]?.tone) } : { text: `리뷰 못 함: ${r.message}`, tone: "warn" })}
-            after={refresh}
-            disabled={why !== null}
-            title={why ?? aiReviewTitle(c.view?.ai.state)}
-          >
-            <Sparkles /> AI 리뷰
-          </ActionButton>
+          {checkButton()}
+          {reviewButton()}
           <Why why={why} className="basis-full sm:text-right" />
         </>
       }
@@ -136,11 +183,13 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
     return (
       <div className="space-y-6">
         {header}
+        {rangeNotice}
+        {noPolicy && !isNoPolicy(c.code, c.reason) && <NoPolicyHelp />}
         <section className="surface flex flex-col items-center gap-3 px-6 py-12 text-center">
           <Mascot seed="repo-err" mood="error" size={68} />
           <h2 className="text-base font-semibold">변경을 읽지 못했어요</h2>
-          <p className="max-w-lg text-sm text-pretty text-muted-foreground">{c.reason ?? ""}</p>
-          {c.code && <Tone tone="muted">사유 코드: {c.code}</Tone>}
+          {!isNoPolicy(c.code, c.reason) && <p className="max-w-lg text-sm text-pretty text-muted-foreground">{c.reason ?? ""}</p>}
+          {isNoPolicy(c.code, c.reason) ? <NoPolicyHelp /> : c.code && <Tone tone="muted">사유 코드: {c.code}</Tone>}
           {range.head !== undefined && (
             <a href={page} className="text-sm font-medium text-primary underline-offset-2 hover:underline">
               지금 변경(기본 범위) 보기
@@ -154,22 +203,29 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
 
   const v = c.view;
   const merged = mergedCardState(gate.data, v, gate.error !== null);
+  // 이미 합친 변경·빈 변경은 결정할 것이 없다 — 카드 받기·답·적용·추천·빈틈을 보이지 않는다(ORB-252).
+  const noDecision = noDecisionOf(v, merged !== null);
   const versions = c.versions ?? [];
   const latest = versions.find((x) => x.version === c.latest);
   const st = cardStatusOf(latest, c.viewHash);
   const stText = cardStatusText(st);
-  const canAnswer = st.kind === "open";
-  const recKey = v.recommend.answer === "approve" ? "PASS" : v.recommend.answer === "reject" ? "FAILED" : "HOLD";
-  const status = (
+  const canAnswer = st.kind === "open" && noDecision === null;
+  const prior = st.kind === "none" ? priorAnswerNote(c.others) : null;
+  const status = noDecision !== null ? (
+    <Notice tone="info" icon={<CircleCheck className="size-4" />}>
+      <b>{NO_DECISION_TEXT[noDecision].title}</b> — {NO_DECISION_TEXT[noDecision].detail}
+    </Notice>
+  ) : (
     <Notice
       tone={stText.tone}
       icon={st.kind === "none" ? undefined : st.kind === "effective" ? <CircleCheck className="size-4" /> : <span aria-hidden="true">{st.kind === "answered" ? "▲" : st.kind === "open" ? "◆" : st.kind === "recorded" ? "✓" : "↻"}</span>}
     >
       <b>{stText.title}</b> — {stText.detail}
+      {prior && <span className="mt-1 block text-xs">{prior}</span>}
     </Notice>
   );
 
-  const applyTarget = gitApplyTargetOf(c.cardId, latest);
+  const applyTarget = noDecision !== null ? null : gitApplyTargetOf(c.cardId, latest);
   // 확인창을 여는 순간의 카드(화면 해시·버전)를 얼려 그것으로만 보낸다. 열린 사이 바뀌면 막는다.
   const seenNow = () => (canAnswer ? seenOf(c.cardId, c.viewHash, c.latest) : null);
 
@@ -181,7 +237,14 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
       title={why ?? undefined}
       freeze={seenNow}
       changed={(f) => changedSince(f, seenNow())}
-      onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : post(`${base}/card/answer`, { ...gitAnswerBody(o.answer, f), ...range }))}
+      onAct={(f) => {
+        if (f === null) return Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요"));
+        sentByMe.current = true;
+        return post(`${base}/card/answer`, { ...gitAnswerBody(o.answer, f), ...range }).catch((e: unknown) => {
+          sentByMe.current = false;
+          throw e;
+        });
+      }}
       confirmTitle={`'${o.label}'(으)로 접수할까요?`}
       confirm={CONFIRM[o.answer] ?? `'${o.label}'(으)로 접수해요. 적용해야 효력이 생겨요.`}
       confirmLabel={`${o.label}(으)로 접수`}
@@ -196,13 +259,15 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
   return (
     <div className="space-y-6">
       {header}
+      {rangeNotice}
+      {noPolicy && <NoPolicyHelp />}
       <DeployPanel projectId={id} root={root} />
-      <section className="surface relative overflow-hidden" aria-label="결정 카드">
+      <section id="decision-card" className="surface relative overflow-hidden" aria-label="결정 카드">
         <div aria-hidden="true" className="bg-brand absolute inset-x-0 top-0 h-1" />
         <div className="space-y-5 p-5 sm:p-7">
-          {(needIssue(st) || applyTarget !== null) && (
-            <div className="flex items-center justify-start gap-2">
-              {needIssue(st) && (
+          {((noDecision === null && needIssue(st)) || applyTarget !== null) && (
+            <ApplyRow>
+              {noDecision === null && needIssue(st) && (
                 <ActionButton
                   className="rounded-full px-5"
                   disabled={why !== null}
@@ -233,15 +298,15 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
                 </ActionButton>
               )}
               <Why why={why} />
-            </div>
+            </ApplyRow>
           )}
 
           <div className="flex items-start gap-3">
             {lead ? <Mascot look={lead.look} seed={lead.id} mood={dir.moodOf(lead)} size={44} /> : <Mascot seed="orbit" system size={44} />}
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-semibold tracking-wide text-muted-foreground">{merged ? "병합 결과" : `왜 지금 · ${lead ? `${lead.name} 이(가) 물어요` : "Orbit 이 물어요"}`}</p>
-              <p className="mt-1 text-lg leading-snug font-bold text-pretty sm:text-xl">{merged ? "병합됨" : v.question}</p>
-              {merged && <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><IdChip id={merged.newOid} max="7rem" /><When iso={merged.at} /> 아래 추천과 빈틈은 이 카드의 판단 근거예요.</p>}
+              <p className="text-xs font-semibold tracking-wide text-muted-foreground">{merged ? "병합 결과" : noDecision === "empty" ? "바뀐 것 없음" : `왜 지금 · ${lead ? `${lead.name} 이(가) 물어요` : "Orbit 이 물어요"}`}</p>
+              <p className="mt-1 text-lg leading-snug font-bold text-pretty sm:text-xl">{merged ? "병합됨" : noDecision === "empty" ? "결정할 변경이 없어요" : v.question}</p>
+              {merged && <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><IdChip id={merged.newOid} max="7rem" /><When iso={merged.at} /> 이미 합친 변경이라 더 정할 것이 없어요. 아래 확인된 범위는 합칠 때의 기록이에요.</p>}
             </div>
           </div>
 
@@ -266,16 +331,7 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
 
           {status}
 
-          <div className="flex items-start gap-3 rounded-2xl bg-secondary/70 p-4">
-            <Lightbulb className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
-            <div className="min-w-0 text-sm">
-              <div className="flex flex-wrap items-center gap-2">
-                <b>추천</b>
-                <StateBadge k={recKey} text={ANSWER[v.recommend.answer] ?? v.recommend.answer} />
-              </div>
-              <p className="mt-1 text-pretty text-secondary-foreground">{v.recommend.reason}</p>
-            </div>
-          </div>
+          {noDecision === null && recommendVisible(st) && <CardRecommend answer={v.recommend.answer} label={ANSWER[v.recommend.answer] ?? v.recommend.answer} reason={v.recommend.reason} />}
 
           <div>
             <h3 className="mb-2 text-sm font-semibold">확인된 범위</h3>
@@ -318,9 +374,22 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
               </div>
             </div>
             <Findings findings={v.ai.findings} />
+            {(v.humans ?? []).length > 0 && (
+              <ul className="mt-3 space-y-1" aria-label="사람 검토 기록">
+                {(v.humans ?? []).map((h) => (
+                  <li key={`${h.reviewer}-${h.at}`} className="flex flex-wrap items-center gap-2 text-sm">
+                    <Tone tone={h.verdict === "reject" ? "bad" : "ok"}>사람 검토 {h.verdict === "reject" ? "거절" : "검토함"}</Tone>
+                    <span className="min-w-0 truncate" title={h.reviewer}>{h.reviewer}</span>
+                    {!h.identityVerified && <Tone tone="muted">신원 확인 안 됨</Tone>}
+                    <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={h.checkedScope}>{h.checkedScope}</span>
+                    <When iso={h.at} className="text-xs" />
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
 
-          <div>
+          {noDecision === null && <div>
             <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold">
               <ShieldAlert className="size-4 text-warn" aria-hidden="true" /> 빈틈
             </h3>
@@ -333,12 +402,12 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
                     <span aria-hidden="true" className="text-warn">
                       ◇
                     </span>
-                    <span className="min-w-0 break-words">{g}</span>
+                    <span className="min-w-0 break-words">{gapText(g)}</span>
                   </li>
                 ))}
               </ul>
             )}
-          </div>
+          </div>}
 
           <div>
             <h3 className="mb-1 text-sm font-semibold">효력</h3>
@@ -350,27 +419,14 @@ export function RepoPage({ id, root, range }: { id: string; root: string; range:
             </p>
           </div>
 
-          {why !== null && optionsVisible(latest) && <Why why={why} />}
-          {optionsVisible(latest) && (
-            <div className="grid gap-3 sm:grid-cols-3">
-              {v.options.map((o) => (
-                <div key={o.answer} className={cn("flex flex-col gap-3 rounded-2xl p-4 ring-1 ring-border", v.recommend.answer === o.answer && "ring-2 ring-primary/50")}>
-                  <div className="flex items-center gap-2">
-                    <b className="text-[15px]">{o.label}</b>
-                    {v.recommend.answer === o.answer && <Tone tone="brand">추천</Tone>}
-                  </div>
-                  <p className="flex-1 text-xs text-pretty text-muted-foreground">{o.effect}</p>
-                  {answerButton(o)}
-                </div>
-              ))}
-            </div>
-          )}
+          {why !== null && noDecision === null && optionsVisible(latest) && <Why why={why} />}
+          {noDecision === null && optionsVisible(latest) && answerOptions(v.options, v.recommend.answer, answerButton)}
         </div>
       </section>
 
       <ProvenancePanel p={prov.data} />
 
-      <MergeGatePanel base={base} gate={gate} setTarget={setTarget} why={why} />
+      <MergeGatePanel base={base} gate={gate} setTarget={setTarget} why={why} fixes={gateFixes} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Section title="카드 버전" bodyClassName="px-2 pb-2">

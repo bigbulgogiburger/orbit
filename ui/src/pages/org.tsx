@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { ActionButton, AgentChip, AgentEmpty, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Prose, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
-import { CONFLICT_TEXT, instructionsErrorText, isConflict, remainingChars, syncInstructions } from "@/lib/clarify";
+import { CONFLICT_NOTICE, RELOAD_LABEL } from "@/lib/concurrent";
+import { instructionsErrorText, isConflict, remainingChars, syncInstructions } from "@/lib/clarify";
 import { Mascot, paletteOf } from "@/components/mascot";
 import { RunRows } from "@/pages/runs";
 import { AgentWorkChat } from "@/components/work-chat";
@@ -301,9 +302,9 @@ function PickupSwitches({ agent, canManage, retired, refresh }: { agent: Agent; 
       {why && <p className="text-xs text-muted-foreground">{why}</p>}
       {conflict && (
         <Notice tone="warn">
-          {CONFLICT_TEXT}{" "}
+          {CONFLICT_NOTICE}{" "}
           <Button type="button" size="sm" variant="outline" className="ml-1 rounded-full" onClick={() => refresh()}>
-            새로 읽기
+            {RELOAD_LABEL}
           </Button>
         </Notice>
       )}
@@ -339,9 +340,9 @@ function InstructionsEditor({ agent, refresh }: { agent: Agent; refresh: () => v
       <p className={cn("tnum text-xs", left < 0 ? "text-bad" : "text-muted-foreground")}>{left < 0 ? `${-left}자 넘었어요` : `${left}자 남음`}</p>
       {conflict && (
         <Notice tone="warn">
-          {CONFLICT_TEXT}{" "}
+          {CONFLICT_NOTICE}{" "}
           <Button type="button" size="sm" variant="outline" className="ml-1 rounded-full" onClick={() => { setText(server); setConflict(false); refresh(); }}>
-            새로 읽기
+            {RELOAD_LABEL}
           </Button>
         </Notice>
       )}
@@ -354,7 +355,8 @@ function InstructionsEditor({ agent, refresh }: { agent: Agent; refresh: () => v
             return await api("PATCH", `/api/agents/${enc(agent.id)}`, { version: agent.version, instructions: text });
           } catch (e) {
             if (isConflict(e)) setConflict(true);
-            throw new Error(instructionsErrorText(e));
+            // 코드를 남겨 알림에도 「새로 읽기」가 붙게(ORB-256)
+            throw Object.assign(new Error(instructionsErrorText(e)), { code: (e as { code?: unknown } | null)?.code });
           }
         }}
         ok="지침을 저장했어요"

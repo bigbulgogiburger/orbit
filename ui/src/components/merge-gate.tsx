@@ -1,35 +1,54 @@
 // 머지 게이트 칸(ORB-15) — 저장소 화면 아래. 판정(통과/보류 + 이유) → 빈틈 메우기(지적 처리·사람 검토 기록) → 병합 → 결과.
 // 자동 병합은 없다. 병합·기록은 확인창을 여는 순간 본 판정 해시를 얼려 보내고, 서버가 병합 직전에 다시 판정해 다르면 막는다.
 import { STATE } from "@/lib/labels";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { CircleCheck, GitBranch, GitMerge, ShieldAlert, Upload, UserCheck } from "lucide-react";
 import { ActionButton, EmptyState, IdChip, Labeled, LongText, Notice, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { CheckFailures } from "@/components/check-help";
 import { Mascot } from "@/components/mascot";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useApi, type ApiState } from "@/hooks/use-api";
 import { enc, get, post } from "@/lib/api";
+import { type GateFix, MERGE_OFF_TEXT, fixOf, humanApproveWhy } from "@/lib/check-help";
 import { NO_DECIDE_PUSH, canDecideProject, changedSince } from "@/lib/decision";
 import { short } from "@/lib/format";
-import { type MergeGate, type MergeResult, type PushPreview, type PushResult, branchName, canMerge, canPush, canShowPush, decisionBadge, humanReviewBody, mergeBody, mergedStateOf, needsHuman, pushBody, pushResultText, seenGateOf } from "@/lib/merge-gate";
+import { type GateRefusal, type MergeGate, type MergeResult, type PushPreview, type PushResult, type SeenGate, activeRefusal, branchName, canMerge, canPush, canShowPush, decisionBadge, humanReviewBody, mergeBody, mergedStateOf, needsHuman, pushBody, pushResultText, refusalText, seenGateOf, shownGate } from "@/lib/merge-gate";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { ProjectMember } from "@/lib/types";
 
 const stale = () => Promise.reject(new Error("판정을 읽지 못했어요 — 새로 고쳐 주세요"));
 
 // why(ORB-244): 이 프로젝트의 결정 권한이 없을 때 이유(저장소 화면의 decideWhy) — 지적 처리·사람 검토·병합을 끄고 이유를 보인다(서버가 다시 검사한다).
-const MERGE_NOT_YET = "판정이 통과일 때만 병합할 수 있어요 — 위의 빈틈을 먼저 메워 주세요";
-
-export function MergeGatePanel({ base, gate, setTarget, why = null }: { base: string; gate: ApiState<MergeGate>; setTarget: (target: string) => void; why?: string | null }) {
+// fixes(ORB-253): 보류 이유를 푸는 길 — 저장소 화면이 단추를 넘긴다(검사 실행·AI 리뷰·카드로·지적으로). 없으면 그 줄에 단추를 그리지 않는다.
+export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }: { base: string; gate: ApiState<MergeGate>; setTarget: (target: string) => void; why?: string | null; fixes?: Partial<Record<GateFix, ReactNode>> }) {
   const [scope, setScope] = useState("변경 전체(diff)를 직접 읽었어요");
   const [reason, setReason] = useState("");
   const [last, setLast] = useState<MergeResult | null>(null);
+  const [refusal, setRefusal] = useState<GateRefusal | null>(null);
   // 병합·사람 검토 본문은 얼린 판정의 head·base 로 간다(mergeBody) — 판정을 읽을 때만 범위를 붙이면 된다.
-  const g = gate.data;
+  // 거절되면(ORB-252) 그 판정을 더는 믿지 않는다: 보류로 보이고(shownGate) 곧바로 다시 읽는다. 새 판정이 오면 풀린다.
+  const refused = activeRefusal(gate.data, refusal);
+  const g = shownGate(gate.data, refusal);
   const refresh = () => {
     gate.reload();
     bumpChange();
   };
+  const guard = <T,>(f: SeenGate, p: Promise<T>): Promise<T> =>
+    p.catch((e: unknown) => {
+      const m = (e as { message?: unknown } | null)?.message;
+      const text = refusalText(typeof m === "string" ? m : String(e));
+      setRefusal({ hash: f.gateHash, text });
+      refresh();
+      // 글만 바꾸고 status·code 는 지킨다 — 409 면 공통 알림의 「새로 읽기」 단추가 그대로 붙는다(묶음 B2: ORB-256)
+      const out: Error & { status?: unknown; code?: unknown } = new Error(text);
+      if (e !== null && typeof e === "object") {
+        out.status = (e as { status?: unknown }).status;
+        out.code = (e as { code?: unknown }).code;
+      }
+      throw out;
+    });
   const seenNow = () => seenGateOf(g);
   const changed = (f: ReturnType<typeof seenNow>) => changedSince(f, seenNow());
 
@@ -54,6 +73,12 @@ export function MergeGatePanel({ base, gate, setTarget, why = null }: { base: st
   const merged = mergedStateOf(g);
   const branch = branchName(g.targetRef);
   const ev = g.evidence;
+  // 사람 검토 '검토함'은 이 변경의 최신 검사 영수증이 있어야 서버가 받는다 — 없으면 미리 끄고 이유와 「검사 실행」을 보인다(ORB-253).
+  const approveWhy = humanApproveWhy(ev?.check);
+  const fixFor = (code: string): ReactNode => {
+    const f = fixOf(code);
+    return f === null ? null : (fixes[f] ?? null);
+  };
 
   // 판정의 근거·경고·빈틈 메우기. 이미 합친 변경이면 접어서 맨 위 상태를 가리지 않게 한다(내용과 판정은 그대로).
   const warnings = (
@@ -66,6 +91,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null }: { base: st
               <Tone tone={decisionBadge(ev.decision).tone}>{decisionBadge(ev.decision).text}</Tone>
             </div>
           )}
+          {ev && ev.check.state === "FAILED" && ev.check.receiptId !== null && <CheckFailures base={base} receiptId={ev.check.receiptId} />}
 
           {g.explain.length === 0 ? (
             <Notice tone="ok" icon={<CircleCheck className="size-4" />}>
@@ -80,6 +106,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null }: { base: st
                   </span>
                   <span className="min-w-0 flex-1 break-words">{x.text}</span>
                   <span className="hidden shrink-0 font-mono text-[11px] text-muted-foreground sm:inline">{x.code}</span>
+                  {fixFor(x.code) !== null && <span className="shrink-0">{fixFor(x.code)}</span>}
                 </li>
               ))}
             </ul>
@@ -91,7 +118,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null }: { base: st
           ))}
 
           {ev && ev.openFindings.length > 0 && (
-            <div className="space-y-2 rounded-2xl p-4 ring-1 ring-border">
+            <div id="open-findings" className="space-y-2 rounded-2xl p-4 ring-1 ring-border">
               <h3 className="flex items-center gap-2 text-sm font-semibold">
                 <ShieldAlert className="size-4 text-warn" aria-hidden="true" /> 열린 필수 지적
               </h3>
@@ -141,10 +168,11 @@ export function MergeGatePanel({ base, gate, setTarget, why = null }: { base: st
                     size="sm"
                     variant={v === "approve" ? "default" : "destructive"}
                     className="rounded-full"
-                    disabled={scope.trim() === "" || why !== null}
+                    disabled={scope.trim() === "" || why !== null || (v === "approve" && approveWhy !== null)}
+                    title={why ?? (v === "approve" && approveWhy !== null ? approveWhy : undefined)}
                     freeze={seenNow}
                     changed={changed}
-                    onAct={(f) => (f === null ? stale() : post(`${base}/human-review`, humanReviewBody(f, v, scope.trim())))}
+                    onAct={(f) => (f === null ? stale() : guard(f, post(`${base}/human-review`, humanReviewBody(f, v, scope.trim()))))}
                     confirmTitle={v === "approve" ? "검토함(승인)으로 남길까요?" : "거절 검토로 남길까요?"}
                     confirm={v === "approve" ? "이 tree·정책을 직접 읽었다는 사람의 검토 기록이에요(리뷰를 대신해요 — 병합 승인은 결정 카드로). 새 커밋이 오면 효력이 없어져요." : "거절 기록은 이 tree 의 병합을 막아요. 뒤집으려면 같은 사람이 더 늦게 승인해야 해요."}
                     confirmLabel="기록"
@@ -156,7 +184,16 @@ export function MergeGatePanel({ base, gate, setTarget, why = null }: { base: st
                   </ActionButton>
                 ))}
               </div>
-              <Why why={why} className="text-right" />
+              {why !== null ? (
+                <Why why={why} className="text-right" />
+              ) : (
+                approveWhy !== null && (
+                  <p className="flex flex-wrap items-center justify-end gap-2 text-xs text-pretty text-muted-foreground" data-testid="human-needs-check">
+                    {approveWhy}
+                    {fixes.check}
+                  </p>
+                )
+              )}
             </div>
           )}
 
@@ -240,15 +277,26 @@ export function MergeGatePanel({ base, gate, setTarget, why = null }: { base: st
           warnings
         )}
 
-        {g.checkedOut && (
+        {refused && (
+          <Notice tone="warn" icon={<ShieldAlert className="size-4" />}>
+            <b>판정을 다시 확인해야 해요</b> — {refused.text}
+            <span className="mt-2 block">
+              <Button type="button" size="sm" variant="outline" className="rounded-full" disabled={gate.refreshing} onClick={() => { setRefusal(null); refresh(); }}>
+                판정 다시 읽기
+              </Button>
+            </span>
+          </Notice>
+        )}
+
+        {g.checkedOut && !merged && (
           <Notice tone={g.checkedOut.clean ? "info" : "warn"} icon={<span aria-hidden="true">{g.checkedOut.clean ? "↻" : "▲"}</span>}>
             {g.checkedOut.clean ? (
               <>
-                <b>{branch}</b> 가 다른 작업 폴더에 체크아웃돼 있어요 — 병합하면 그 폴더도 빨리 감기로 맞춰요.
+                <b>{branch}</b> 가지가 다른 작업 폴더에 체크아웃돼 있어요 — 병합하면 그 폴더도 빨리 감기로 맞춰요.
               </>
             ) : (
               <>
-                <b>{branch}</b> 를 체크아웃한 작업 폴더에 커밋 안 한 변경이 있어요 — 정리하기 전에는 병합하지 않아요(작업 트리는 건드리지 않아요).
+                <b>{branch}</b> 가지를 체크아웃한 작업 폴더에 커밋 안 한 변경이 있어요 — 정리하기 전에는 병합하지 않아요(작업 트리는 건드리지 않아요).
               </>
             )}
             <span className="mt-1 block truncate font-mono text-xs" title={g.checkedOut.path}>
@@ -268,7 +316,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null }: { base: st
             disabled={!canMerge(g)}
             freeze={seenNow}
             changed={changed}
-            onAct={(f) => (f === null ? stale() : post<MergeResult>(`${base}/merge`, mergeBody(f)))}
+            onAct={(f) => (f === null ? stale() : guard(f, post<MergeResult>(`${base}/merge`, mergeBody(f))))}
             confirmTitle={`${branch} 에 합칠까요?`}
             confirm={`head ${short(g.head, 10)} 를 ${branch} 에 합쳐요(병합 커밋을 새로 만들어요). 누르면 서버가 판정을 다시 하고, 그 사이 바뀌었으면 합치지 않아요.`}
             confirmLabel="병합"
@@ -277,17 +325,25 @@ export function MergeGatePanel({ base, gate, setTarget, why = null }: { base: st
               setLast(r);
               refresh();
             }}
-            title={canMerge(g) ? "판정 통과 — 사람이 눌러야 합쳐져요" : MERGE_NOT_YET}
+            title={canMerge(g) ? "판정 통과 — 사람이 눌러야 합쳐져요" : MERGE_OFF_TEXT}
           >
             <GitMerge /> 병합
           </ActionButton>
           )}
-          <Why why={why ?? (canMerge(g) ? null : MERGE_NOT_YET)} className="basis-full text-right" />
+          {why !== null ? (
+            <Why why={why} className="basis-full text-right" />
+          ) : (
+            !canMerge(g) && !merged && (
+              <p className="basis-full text-right text-xs text-pretty text-muted-foreground" data-testid="merge-off">
+                {MERGE_OFF_TEXT}
+              </p>
+            )
+          )}
         </div>
 
         {last && (
           <Notice tone="ok" icon={<CircleCheck className="size-4" />}>
-            <b>병합했어요</b> — {branchName(last.targetRef)} 가 <span className="font-mono">{short(last.oldOid, 10)}</span> → <span className="font-mono">{short(last.newOid, 10)}</span> 로 바뀌었어요.
+            <b>병합했어요</b> — {branchName(last.targetRef)} 가지가 <span className="font-mono">{short(last.oldOid, 10)}</span> → <span className="font-mono">{short(last.newOid, 10)}</span> 로 바뀌었어요.
             {last.syncedWorktree && <span className="block text-xs">작업 폴더도 맞췄어요: {last.syncedWorktree}</span>}
           </Notice>
         )}
@@ -372,7 +428,7 @@ function PushBox({ base, projectId }: { base: string; projectId: string }) {
       )}
       {p && p.state === "up-to-date" && (
         <Notice tone="ok" icon={<CircleCheck className="size-4" />}>
-          이미 올라가 있어요 — 원격 {p.branch ? branchName(p.branch) : ""} 가 이 commit 이에요.
+          이미 올라가 있어요 — 원격 {p.branch ? branchName(p.branch) : ""} 가지가 이 commit 이에요.
         </Notice>
       )}
       {p && p.state === "ready" && (
