@@ -93,8 +93,11 @@ test("ORB-245 다시 읽기(checkSessionChange): 바뀌었을 때만 띠, 강제
   assert.deepEqual(already.sets, []);
   // main.tsx 는 이 함수만 쓰고, 새 CSRF·세션을 이 탭에 넣지 않는다
   const main = ui("main.tsx");
-  const wire = main.slice(main.indexOf("const checkSession"), main.indexOf("async function start"));
-  assert.match(wire, /checkSessionChange\(force, \{ read: \(\) => get<Session>\("\/api\/session"\)/);
+  // ORB-276: 연결 값은 sessionDeps 하나로 모으고, 세션 다시 읽기는 응답 주인 검사를 건너뛰는 readSession(= GET /api/session)
+  const wire = main.slice(main.indexOf("const sessionDeps"), main.indexOf("async function start"));
+  assert.match(wire, /const sessionDeps = \{ read: \(\) => readSession<Session>\(\),/);
+  assert.match(wire, /const checkSession = \(force: boolean\) => checkSessionChange\(force, sessionDeps\);/);
+  assert.match(ui("lib/api.ts"), /export const readSession = <T = unknown>\(\) => api<T>\("GET", "\/api\/session", undefined, \{ anyReader: true \}\);/);
   assert.doesNotMatch(wire, /setCsrf|sessionStore\.set/, "옛 탭이 새 세션을 조용히 받아들였다");
   assert.match(main, /setOnSessionChanged\(\(\) => void checkSession\(true\)\)/);
   assert.match(main, /window\.addEventListener\("focus", \(\) => void checkSession\(false\)\)/);
