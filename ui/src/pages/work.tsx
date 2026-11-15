@@ -19,6 +19,7 @@ import { PRIORITY, WORK, WORK_BOARD, WORK_KIND, workNextOf } from "@/lib/labels"
 import { PERMISSION_REQUEST_LINK, WATCH_HOLD_LINK, isBudgetUnset, watchHoldHref, writeDeniedNote } from "@/lib/setup";
 import { bumpChange, openCreate } from "@/lib/store";
 import type { Goal, Run, WorkDetail, WorkItem } from "@/lib/types";
+import { workTitleView } from "@/lib/work-title";
 import { TrackerExports, TrackerNote } from "@/pages/trackers";
 import { ObservationNote } from "@/pages/observe";
 import { heldToast, josa, nextSteps, plainText, ro, splitCode } from "@/lib/plain";
@@ -62,7 +63,7 @@ export function Row({ w, projectName }: { w: WorkItem; projectName: string }) {
       <PriorityChip p={w.priority} />
       <WorkIcon status={w.status} />
       {/* 좁은 폭에서는 제목이 먼저 — 두 줄까지 보이고 출처 칩은 넓은 폭에서만(ORB-248 감사 S028: 칩이 제목을 「관…」 한 글자로 밀어 두 관측 일감을 구별할 수 없었다) */}
-      <span className="line-clamp-2 min-w-0 flex-1 text-sm font-medium [overflow-wrap:anywhere] sm:truncate" title={w.title}>{w.title}</span>
+      <span className="line-clamp-2 min-w-0 flex-1 text-sm font-medium [overflow-wrap:anywhere] sm:truncate" title={w.title}>{workTitleView(w.title)}</span>
       <SourceChip w={w} className="hidden max-w-40 truncate text-xs sm:inline-flex" />
       <span className="hidden shrink-0 text-xs text-muted-foreground md:inline">{WORK_KIND[w.kind] ?? w.kind}</span>
       <span className="hidden max-w-36 shrink-0 truncate rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground lg:inline" title={projectName}>{projectName}</span>

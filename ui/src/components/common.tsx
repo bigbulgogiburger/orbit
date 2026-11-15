@@ -146,7 +146,8 @@ export function PageHeader({
   meta?: ReactNode;
 }) {
   return (
-    <header className="relative flex flex-col gap-4 pb-6 sm:flex-row sm:items-end sm:justify-between">
+    // 제목과 주 단추를 나란히 두는 것은 넓은 화면(lg)부터 — 768 처럼 사이드바가 있는 중간 폭에서 거르기 상자들이 부제를 76px 로 누르던 것(ORB-295 S17)
+    <header className="relative flex flex-col gap-4 pb-6 lg:flex-row lg:items-end lg:justify-between">
       <div className="flex min-w-0 items-start gap-4">
         {icon}
         <div className="min-w-0">
@@ -174,7 +175,8 @@ export function PageHeader({
           {meta && <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">{meta}</div>}
         </div>
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      {/* 머리 주 단추는 크기 하나(ORB-295 J-36·Z-23) — 화면마다 size 를 따로 적어 36·32px 가 섞이던 것을 여기서 32px(sm)로 맞춘다 */}
+      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2 *:data-[slot=button]:h-8 *:data-[slot=button]:gap-1">{actions}</div>}
     </header>
   );
 }
@@ -570,6 +572,15 @@ export function ActionButton<T, F = undefined>({
       )}
     </>
   );
+}
+
+/**
+ * 칸 안 주 단추 자리 한 규칙(ORB-295 K-50) — 오른쪽 아래. ActionButton 이 단추 뒤에 그리는 이유 줄(p)은 단추 줄 아래 오른쪽 정렬 한 줄
+ * (양식 SpecForm·승인 카드 적용 줄과 같은 모양). 주 단추를 맨 오른쪽에 둔다. 단추 사이에 이유 줄이 끼어도 그림에서는 단추들 뒤로 간다.
+ */
+export function FormActions({ children, className }: { children: ReactNode; className?: string }) {
+  // 이유 줄(p)은 order-last 로 모든 단추 뒤 — 꺼진 단추가 둘 이상이어도 단추끼리는 한 줄에 남는다(Codex r1: 「멈추기」 이유가 「보내기」를 다음 줄로 밀었다)
+  return <div className={cn("flex flex-wrap items-center justify-end gap-2 [&>p]:order-last [&>p]:basis-full [&>p]:text-right", className)}>{children}</div>;
 }
 
 /** "person:…"·"agent:…" 같은 행위자를 아바타 + 이름으로. */

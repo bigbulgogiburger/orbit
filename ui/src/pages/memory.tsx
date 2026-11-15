@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { ActionButton, EmptyState, ErrorState, IdChip, NeedButtons, Notice, PageHeader, Section, Shimmer, Tone, When, jumpToForm } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, FormActions, IdChip, NeedButtons, Notice, PageHeader, Section, Shimmer, Tone, When, jumpToForm } from "@/components/common";
 import { NEED_PROJECT } from "@/lib/empty";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -276,7 +276,7 @@ function NotePanel({ projectId, readOnly, onSaved }: { projectId: string; readOn
           <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="제목" aria-label="메모 제목" maxLength={200} className="min-w-0 flex-1" readOnly={readOnly} />
         </div>
         <Textarea value={body} onChange={(e) => setBody(e.target.value)} rows={3} placeholder="내용(선택)" aria-label="메모 내용" className="max-h-64" readOnly={readOnly} />
-        <div className="flex justify-end">
+        <FormActions>
           <ActionButton
             size="sm"
             className="rounded-full"
@@ -293,7 +293,7 @@ function NotePanel({ projectId, readOnly, onSaved }: { projectId: string; readOn
           >
             <NotebookPen /> 남기기
           </ActionButton>
-        </div>
+        </FormActions>
       </div>
     </Section>
   );

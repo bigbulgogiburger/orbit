@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import * as workTitle from "../../ui/src/lib/work-title.ts";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as goalWorkLib from "../../ui/src/lib/goal-work.ts";
@@ -137,6 +138,7 @@ function render(file: string, exportName: string, props: Record<string, unknown>
       if (name === "@/hooks/use-api") return { useApi: (p: string | null) => ({ data: p === null ? undefined : respond(p, responses), error: null, reload() {} }) };
       if (name === "@/hooks/use-directory") return { useDir: () => ({ ready: true, projects: [{ id: "p1", name: "프로젝트" }], projectOf: () => ({ name: "프로젝트" }) }) };
       if (name === "@/lib/goal-work") return goalWorkLib;
+      if (name === "@/lib/work-title") return workTitle; // ORB-295 — 진짜 모듈
       if (name === "@/lib/labels") return labels;
       if (name === "@/lib/api") return { enc: encodeURIComponent, post() {} };
       if (name === "cn") return { cn: (...a: unknown[]) => a.filter(Boolean).join(" ") };

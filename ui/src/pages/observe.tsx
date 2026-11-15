@@ -1,5 +1,6 @@
 // 관측 원천 설정과 일감 자료(ORB-52).
 import { useState, type ReactNode } from "react";
+import { Plus, Trash2 } from "lucide-react";
 import {
   ACTION_KIND, actionLine, actionSaveBlocked, fieldProblem, sameFingerprint, type FieldProblem,
 } from "@/lib/observe-add";
@@ -15,6 +16,7 @@ import {
   PageSkeleton, Section, StateBadge, Tone, When,
 } from "@/components/common";
 import { observeNeed } from "@/lib/empty";
+import { observeSourceDeleteConfirm } from "@/lib/confirm";
 import { sshPathExample } from "@/lib/folders";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -292,7 +294,7 @@ function AddSource({ done, vault, guides, onNotice }: {
   };
   return (
     <>
-      <Button onClick={() => { onNotice(""); close(true); }}>원천 더하기</Button>
+      <Button className="rounded-full" onClick={() => { onNotice(""); close(true); }}><Plus /> 원천 더하기</Button>
       <Dialog open={open} onOpenChange={close}>
         <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto">
           <DialogHeader>
@@ -692,11 +694,13 @@ export function ObservePage() {
                 </ActionButton>
               )}
               {isOwner && (
-                <ActionButton variant="ghost"
-                  confirm="원천 연결과 금고 인증을 지워요. 기존 일감은 남아요."
+                <ActionButton variant="ghost" className="text-bad hover:text-bad" danger
+                  confirmTitle={observeSourceDeleteConfirm(s.name).title}
+                  confirm={observeSourceDeleteConfirm(s.name).body}
+                  confirmLabel={observeSourceDeleteConfirm(s.name).label}
                   onAct={() => del(`/api/observe/sources/${enc(s.id)}`)}
                   after={q.reload}>
-                  원천 제거
+                  <Trash2 /> 원천 지우기
                 </ActionButton>
               )}
             </div>
@@ -802,9 +806,10 @@ export function ObservationNote({ workId }: { workId: string }) {
             <p className="flex flex-wrap items-center gap-2 text-sm">
               진단 <StateBadge k={x.status} table={DIAG_STATE} />
             </p>
-            <pre className="whitespace-pre-wrap break-all text-sm">
+            {/* 사람에게 하는 안내 문장은 비례 글꼴(ORB-295 S19 — 고정폭이라 한글이 띄엄띄엄) · 로그·원문은 아래 pre 그대로 */}
+            <p className="whitespace-pre-wrap break-words text-sm">
               {note.reason}
-            </pre>
+            </p>
             {note.links.length > 0 && (
               <p className="flex flex-wrap gap-3 text-xs">
                 {note.links.map((l) => (
@@ -859,7 +864,9 @@ export function ObservationNote({ workId }: { workId: string }) {
                 카드 보기
               </a>
             </p>
-            <pre className="whitespace-pre-wrap break-all text-xs">{e.result ?? "아직 실행 중이에요"}</pre>
+            {e.result === null
+              ? <p className="text-xs text-muted-foreground">아직 실행 중이에요</p>
+              : <pre className="whitespace-pre-wrap break-all text-xs">{e.result}</pre>}
           </div>
         ))}
       </div>

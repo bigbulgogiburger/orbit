@@ -72,7 +72,8 @@ function Isolation({ kind, isolated }: { kind: Kind | null; isolated: boolean })
       </Tone>
     );
   return (
-    <Tone tone={kind === "ssh" ? "warn" : "muted"}>
+    // 같은 '격리 아님'은 장소 종류와 상관없이 같은 색(ORB-295 J-36 — local 회색·ssh 주황이 섞였다)
+    <Tone tone="warn">
       <ShieldAlert className="size-3.5" aria-hidden="true" /> {kind === "ssh" ? "격리 아님 · 검사는 이 PC" : "격리 아님"}
     </Tone>
   );

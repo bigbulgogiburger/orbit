@@ -41,6 +41,15 @@ export function brainDeleteConfirm(b: Pick<Brain, "name" | "auth" | "keyPresent"
   return { title: "두뇌를 지울까요?", body: parts.join(" "), label: "지우기", users };
 }
 
+/** 관측 원천 지우기(ORB-295 Z-23·S55) — 다른 되돌릴 수 없는 일과 같은 모양: '…을 지울까요?' + 사라지는 것 + 빨강 행동 이름 단추. */
+export function observeSourceDeleteConfirm(name: string): ConfirmText {
+  return {
+    title: `${name} 원천을 지울까요?`,
+    body: "원천 연결과 금고에 넣어 둔 이 원천의 인증(SSH 키·토큰)을 지워요. 되돌릴 수 없어요 — 이미 만든 관측 일감·진단 기록은 남아요.",
+    label: "원천 지우기",
+  };
+}
+
 /** 은퇴 — 멈추는 것 목록과 되돌릴 수 없음. */
 export function retireConfirm(name: string): { title: string; lines: string[]; label: string } {
   return {

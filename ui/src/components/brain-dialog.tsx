@@ -273,7 +273,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
             <NativeSelectOption value={MODEL_CUSTOM}>직접 입력</NativeSelectOption>
           </NativeSelect>
         ) : (
-          <Input id={`${uid}-model`} value={modelText} placeholder="비워 두면 그 도구의 기본 모델" spellCheck={false} onChange={(e) => setModelText(e.target.value)} className="font-mono text-[13px]" />
+          <Input id={`${uid}-model`} value={modelText} placeholder="비워 두면 그 도구의 기본 모델" spellCheck={false} onChange={(e) => setModelText(e.target.value)} className="font-mono text-[13px] placeholder:font-sans" />
         )}
         {kind.models.length > 0 && modelPick === MODEL_CUSTOM && <Input aria-label="모델 이름 직접 입력" value={modelText} spellCheck={false} onChange={(e) => setModelText(e.target.value)} className="font-mono text-[13px]" />}
         {kind.kind === "orbit" && <p className={HINT}>API 직접 두뇌는 모델 이름이 있어야 돌아요.</p>}

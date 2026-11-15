@@ -44,7 +44,8 @@ export function RunRows({ runs, showAgent = true }: { runs: Run[]; showAgent?: b
               <div className="flex min-w-0 items-center gap-2">
                 <span className="shrink-0 text-sm font-semibold">{runKindLabel(r)}</span>
                 <span className="truncate text-sm text-muted-foreground" title={line.text}>
-                  {line.text}
+                  {/* 커밋 해시는 고정폭(ORB-295 Z-15) — 글의 나머지는 비례 글꼴 */}
+                  {line.hash ? line.text.split(line.hash).flatMap((part, i) => (i === 0 ? [part] : [<code key={i} className="font-mono text-[12px]">{line.hash}</code>, part])) : line.text}
                 </span>
                 <CodeHint code={line.code} />
               </div>

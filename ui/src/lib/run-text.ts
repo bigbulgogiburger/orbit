@@ -111,8 +111,20 @@ function codeText(code: string, deploy = false): string | null {
 /** 결과 코드 한 개 → 문장(하트비트 깨우기 줄 등). 표에 없으면 "다른 결과" — 코드는 옆 보조 표지로(ORB-255). */
 export const outcomeLabel = (code: string): string => (isCode(code) ? (codeText(code) ?? "다른 결과") : code);
 
-/** 실행 줄 글 — 본문(text)은 늘 한국어 문장, 원래 코드는 code·reasonCode(작은 표지)로만. */
-export type RunLine = { text: string; code: string | null; reason: string | null; reasonCode: string | null };
+/** 실행 줄 글 — 본문(text)은 늘 한국어 문장, 원래 코드는 code·reasonCode(작은 표지)로만. hash 가 있으면 text 안의 그 글자를 고정폭으로 그린다. */
+export type RunLine = { text: string; code: string | null; reason: string | null; reasonCode: string | null; hash?: string };
+
+/**
+ * 맡기기 후보 요약(서버 delegate: '후보 <커밋 12자> · 검사 PASS · …')의 검사 결과를 한국어로(ORB-295 Z-15). 이미 저장된 옛 줄에도 그대로 듣는다.
+ * 모르는 검사 상태는 그대로 둔다(추측해서 '통과'로 바꾸지 않는다).
+ */
+const CANDIDATE = /^후보 ([0-9a-f]{7,40}) · 검사 ([A-Z_]+)(.*)$/;
+function candidateLine(summary: string): { text: string; hash: string } | null {
+  const m = CANDIDATE.exec(summary);
+  if (m === null) return null;
+  const state = own(STATE, m[2]!);
+  return { text: `후보 ${m[1]} · 검사 ${state ? state.text : m[2]}${m[3]}`, hash: m[1]! };
+}
 
 export function runLine(r: R): RunLine {
   const summary = (r.summary ?? "").trim();
@@ -123,6 +135,8 @@ export function runLine(r: R): RunLine {
   const rawReason = failedish ? (r.error ?? "").trim() : "";
   let text: string;
   let code: string | null = null;
+  const cand = candidateLine(summary);
+  if (cand !== null && !failedish) return { text: cand.text, code: null, reason: null, reasonCode: null, hash: cand.hash };
   if (summary !== "" && !isCode(summary)) text = hideCodes(summary);
   else {
     // 배포 run 은 summary 에 Jenkins 사유 코드, outcome 에 deploy-<상태> 가 있다 — 사유 문장을 먼저, 없으면 상태 문장.

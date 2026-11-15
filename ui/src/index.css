@@ -172,6 +172,14 @@
     @apply font-sans;
     -webkit-text-size-adjust: 100%;
     text-rendering: optimizeLegibility;
+    color-scheme: light;
+  }
+  /* 다크에서 브라우저 기본 스크롤 막대·입력 칸이 흰 띠로 남지 않게(ORB-295 S19·S28) — 막대 색도 테마 토큰으로 */
+  html.dark {
+    color-scheme: dark;
+  }
+  .dark * {
+    scrollbar-color: color-mix(in oklab, var(--muted-foreground), transparent 60%) transparent;
   }
   body {
     @apply bg-background text-foreground antialiased;
