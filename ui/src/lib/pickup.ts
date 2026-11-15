@@ -58,15 +58,15 @@ export function wakeLine(w: WakeLike): WakeLine {
   const pickup = w.work === "pickup" && Object.hasOwn(PICKUP, outcome) ? PICKUP[outcome]! : null;
   if (pickup !== null) line.text = pickup;
   else if (held) {
+    // 깨우기 줄의 보류는 이 표가 먼저(멈춤을 푼 뒤·집기) — 실행 줄의 일반 보류 문장(run-text held:, ORB-291)보다 구체적이다.
     const known = outcomeLabel(outcome);
-    line.text =
-      known !== "다른 결과" && known !== outcome
-        ? known
-        : outcome.endsWith(":reset")
-          ? "보류했어요 — 그 뒤 멈춤을 풀어 다시 집어요"
-          : w.work === "pickup"
-            ? "보류했어요 — 이유가 풀리면 다시 집어요"
-            : "보류했어요";
+    line.text = outcome.endsWith(":reset")
+      ? "보류했어요 — 그 뒤 멈춤을 풀어 다시 집어요"
+      : w.work === "pickup"
+        ? "보류했어요 — 이유가 풀리면 다시 집어요"
+        : known !== "다른 결과" && known !== outcome
+          ? known
+          : "보류했어요";
   } else line.text = outcomeLabel(outcome);
   if (held && (w.error ?? "").trim() !== "") {
     const s = splitCode((w.error ?? "").trim());

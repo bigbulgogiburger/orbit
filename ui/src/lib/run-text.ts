@@ -96,7 +96,8 @@ function codeText(code: string, deploy = false): string | null {
   // 맡기기 입장 막힘은 outcome 이 "admission:BUDGET_HARD" 꼴(src/delegate/delegate.ts)
   if (code.startsWith("admission:")) return own(ADMISSION, code.slice("admission:".length)) ?? "입장 검사에서 막혀 시작하지 않았어요";
   // 자동 집기→바로 시작 깨우기의 보류(held:hold 등, ORB-291 S76) — 코드 대신 무슨 뜻인지
-  if (code.startsWith("held:")) return "보류됐어요 — 시작 조건이 맞으면 다시 집어요";
+  // ':reset' 은 막힘을 풀어 서버가 옛 보류를 표시한 이력(resetHeldPickups, ORB-288) — 그 뜻을 잃지 않는다(묶음 B4 Codex r1).
+  if (code.startsWith("held:")) return code.endsWith(":reset") ? "보류했어요 — 그 뒤 멈춤을 풀어 다시 집어요" : "보류됐어요 — 시작 조건이 맞으면 다시 집어요";
   if (code.startsWith("deploy-")) {
     const s = own(DEPLOY_STATE, code.slice("deploy-".length));
     if (s) return s.text; // 종류 칸이 이미 '배포'

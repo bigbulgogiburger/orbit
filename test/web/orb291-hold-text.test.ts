@@ -41,6 +41,8 @@ test("ORB-291 S03·S76 화면: 예전 글의 소문자 코드도 걷어 내고, 
   assert.equal(codeIn("BUDGET_HARD: 한도"), "BUDGET_HARD");
   assert.equal(codeIn("그냥 글"), null);
   assert.doesNotMatch(outcomeLabel("held:hold"), /held|hold|다른 결과/);
+  // 멈춤을 푼 뒤의 보류 이력(held:hold:reset, ORB-288)은 그 뜻을 잃지 않는다(묶음 B4 Codex r1)
+  assert.equal(outcomeLabel("held:hold:reset"), "보류했어요 — 그 뒤 멈춤을 풀어 다시 집어요");
   const line = runLine({ id: "r", status: "held", outcome: "admission:no_isolated_executor", error: NO_ISO, summary: null, refs: {} } as never);
   assert.doesNotMatch(`${line.text} ${line.reason ?? ""}`, /no_isolated_executor/);
   assert.equal(line.reasonCode, "no_isolated_executor");
