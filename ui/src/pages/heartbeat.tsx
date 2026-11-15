@@ -7,10 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { ActionButton, Actor, AgentChip, CodeHint, EmptyState, ErrorState, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, jumpToForm } from "@/components/common";
+import { ActionButton, Actor, AgentChip, CodeHint, EmptyState, ErrorState, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why, jumpToForm } from "@/components/common";
 import { NEED_PROJECT } from "@/lib/empty";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
+import { usePermit } from "@/hooks/use-permit";
 import { api, enc, post } from "@/lib/api";
 import type { StateMeta, ToneName } from "@/lib/labels";
 import { runKindLabel } from "@/lib/run-text";
@@ -190,6 +191,8 @@ function ControlRow({ c, onChanged }: { c: Control; onChanged: () => void }) {
   const u = unattendedTone(c.unattended, c.dockerEngine);
   const lead = c.lead;
   const cooling = c.cooldownUntil !== null && Date.parse(c.cooldownUntil) > Date.now();
+  // 깨우기는 그 프로젝트의 결정 권한(서버 wake 의 mustApprove, ORB-299)
+  const wakeWhy = usePermit().why("decide", c.id);
   return (
     <li className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl px-3 py-3 transition-colors hover:bg-muted/50">
       <div className="min-w-0 basis-full sm:basis-48">
@@ -222,6 +225,7 @@ function ControlRow({ c, onChanged }: { c: Control; onChanged: () => void }) {
       </div>
       {lead && c.repos > 0 && (
         <ActionButton
+          disabled={wakeWhy !== null}
           onAct={() => post(`/api/agents/${enc(lead.id)}/wake`, { reason: "사람이 깨움" })}
           confirmTitle={`${lead.name}${josa(lead.name, "을", "를")} 깨울까요?`}
           confirm="지금 이 프로젝트의 최신 변경을 검사해요. 검사 명령은 저장소 코드를 이 PC 에서 내 권한으로 돌려요(보안 샌드박스 아님). 다음 틱에 돌아요."
@@ -235,6 +239,7 @@ function ControlRow({ c, onChanged }: { c: Control; onChanged: () => void }) {
           <HeartPulse /> 깨우기
         </ActionButton>
       )}
+      {lead && c.repos > 0 && <Why why={wakeWhy} className="basis-full text-right" />}
     </li>
   );
 }
@@ -301,6 +306,8 @@ function WakeRow({ w }: { w: Wake }) {
 
 function RoutineRow({ r, onChanged }: { r: Routine; onChanged: () => void }) {
   const dir = useDir();
+  // 정기 점검 켜기·끄기는 그 프로젝트 관리(서버 mustManage, ORB-299)
+  const routineWhy = usePermit().why("manage", r.projectId);
   const res = r.lastResult;
   return (
     <li className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/50">
@@ -321,6 +328,7 @@ function RoutineRow({ r, onChanged }: { r: Routine; onChanged: () => void }) {
       <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
         {r.nextAt && <When iso={r.nextAt} prefix="다음 " />}
         <ActionButton
+          disabled={routineWhy !== null}
           onAct={() => api("PATCH", `/api/routines/${enc(r.id)}`, { enabled: !r.enabled })}
           confirm={!r.enabled && r.kind === "custom" ? "정책 명령은 저장소 코드를 내 권한으로 돌려요. 무인 실행 조건(격리 장소·허용 카드)이 있을 때만 돌아요." : undefined}
           confirmLabel="켜기"
@@ -333,12 +341,14 @@ function RoutineRow({ r, onChanged }: { r: Routine; onChanged: () => void }) {
           {r.enabled ? "끄기" : "켜기"}
         </ActionButton>
       </div>
+      <Why why={routineWhy} className="basis-full text-right" />
     </li>
   );
 }
 
 function AddRoutine({ onChanged }: { onChanged: () => void }) {
   const dir = useDir();
+  const manageable = usePermit().projectsFor("manage"); // 정기 점검은 프로젝트 owner·전체 owner 만(서버 mustManage)
   const [projectId, setProjectId] = useState("");
   const [kind, setKind] = useState("deps");
   const [schedule, setSchedule] = useState("0 9 * * 1");
@@ -356,7 +366,7 @@ function AddRoutine({ onChanged }: { onChanged: () => void }) {
         </Label>
         <NativeSelect id="rt-project" value={projectId} onChange={(e) => setProjectId(e.target.value)} className="w-full">
           <NativeSelectOption value="">고르세요</NativeSelectOption>
-          {dir.projects.map((p) => (
+          {dir.projects.filter((p) => manageable.includes(p.id)).map((p) => (
             <NativeSelectOption key={p.id} value={p.id}>
               {p.name}
             </NativeSelectOption>
@@ -416,6 +426,10 @@ export function HeartbeatPage() {
   const q = useApi<Overview>("/api/heartbeat");
   const rq = useApi<{ routines: Routine[] }>("/api/routines");
   const [adding, setAdding] = useState(false);
+  const dir = useDir();
+  const permit = usePermit();
+  // 점검 더하기 — 관리할 수 있는 프로젝트가 하나도 없으면 열지 않고 이유 한 줄(ORB-299, 서버 mustManage). 디렉터리를 읽기 전에는 단정하지 않는다.
+  const addRoutineWhy = dir.ready && permit.projectsFor("manage").length === 0 ? permit.why("manage", dir.projects[0]?.id ?? null) : null;
   const refresh = () => {
     q.reload();
     rq.reload();
@@ -459,6 +473,8 @@ export function HeartbeatPage() {
             <Button
               size="sm"
               className="rounded-full"
+              disabled={addRoutineWhy !== null}
+              aria-describedby={addRoutineWhy ? "routine-why" : undefined}
               onClick={() => {
                 setAdding(true);
                 setTimeout(() => jumpToForm("routines"), 0);
@@ -510,8 +526,9 @@ export function HeartbeatPage() {
         }
         bodyClassName="px-2 pb-3"
       >
+        <Why id="routine-why" why={addRoutineWhy} className="px-3 pb-2" />
         {routines.length === 0 && !adding ? (
-          <EmptyState compact title="정기 점검이 없어요" hint="매주 의존성·비밀·문서를 살펴보게 해 보세요." action={<Button size="sm" className="rounded-full" onClick={() => setAdding(true)}><CalendarClock /> 점검 더하기</Button>} />
+          <EmptyState compact title="정기 점검이 없어요" hint="매주 의존성·비밀·문서를 살펴보게 해 보세요." action={<Button size="sm" className="rounded-full" disabled={addRoutineWhy !== null} aria-describedby={addRoutineWhy ? "routine-why" : undefined} onClick={() => setAdding(true)}><CalendarClock /> 점검 더하기</Button>} />
         ) : (
           <ul className="divide-y divide-border/50">
             {routines.map((r) => (

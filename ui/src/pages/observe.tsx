@@ -13,13 +13,14 @@ import {
 } from "@/components/ui/dialog";
 import {
   ActionButton, EmptyState, ErrorState, NeedBox, Notice, PageHeader,
-  PageSkeleton, Section, StateBadge, Tone, When,
+  PageSkeleton, Section, StateBadge, Tone, When, Why,
 } from "@/components/common";
 import { observeNeed } from "@/lib/empty";
 import { observeSourceDeleteConfirm } from "@/lib/confirm";
 import { sshPathExample } from "@/lib/folders";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
+import { usePermit } from "@/hooks/use-permit";
 import {
   ObserveSecrets, type SecretPresence, type SecretProblems, type VaultStatus,
 } from "@/components/observe-secrets";
@@ -610,6 +611,7 @@ export function ObservePage() {
   const vault = useApi<VaultStatus>("/api/vault/status");
   const session = useStore(sessionStore);
   const isOwner = session?.person.role === "owner";
+  const permit = usePermit();
   const [addNotice, setAddNotice] = useState("");
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
@@ -639,7 +641,10 @@ export function ObservePage() {
           />
         </div>
       )}
-      {q.data.sources.map((s) => (
+      {q.data.sources.map((s) => {
+        // 연결·읽기 확인은 그 프로젝트의 결정 권한(서버 probe 의 approve 와 같은 판정, ORB-299 H-19)
+        const probeWhy = permit.why("decide", s.projectId);
+        return (
         <Section key={s.id} title={s.name}>
           <div className="min-w-0 space-y-3 break-words">
             <div className="flex flex-wrap gap-2">
@@ -684,7 +689,7 @@ export function ObservePage() {
             )}
             <div className="flex flex-wrap gap-2">
               {s.connection.kind !== "cli-template" && (
-                <ActionButton variant="outline"
+                <ActionButton variant="outline" disabled={probeWhy !== null}
                   onAct={() => post<ProbeReply>(`/api/observe/sources/${enc(s.id)}/probe`)}
                   ok={(r) => probeResult(r)}
                   after={q.reload}>
@@ -709,6 +714,7 @@ export function ObservePage() {
                 </ActionButton>
               )}
             </div>
+            {s.connection.kind !== "cli-template" && <Why why={probeWhy} />}
             {s.pendingHost && sameFingerprint(s) && (
               <Notice tone="ok">
                 <span aria-hidden="true">✓</span> 받은 지문이 확인된 지문과 같아요 — 다시 확인하지 않아도 돼요.
@@ -743,7 +749,8 @@ export function ObservePage() {
             )}
           </div>
         </Section>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -772,8 +779,10 @@ type WorkObservation = {
   estop?: boolean;
 };
 
-export function ObservationNote({ workId }: { workId: string }) {
+export function ObservationNote({ workId, projectId }: { workId: string; projectId: string }) {
   const q = useApi<WorkObservation>(`/api/observe/work/${enc(workId)}`);
+  // 진단·행동 카드 만들기는 그 프로젝트의 결정 권한(서버 approve 와 같은 판정, ORB-299 H-19) — 이유는 한 번만
+  const actWhy = usePermit().why("decide", projectId);
   const d = q.data;
   if (!d?.incident) return null;
   return (
@@ -798,7 +807,7 @@ export function ObservationNote({ workId }: { workId: string }) {
         </p>
         <div className="flex flex-wrap gap-2">
           {d.sources.map((s) => (
-            <ActionButton key={s.id} variant="outline"
+            <ActionButton key={s.id} variant="outline" disabled={actWhy !== null}
               onAct={() => post<DiagnoseReply>(`/api/observe/work/${enc(workId)}/diagnose`, { sourceId: s.id })}
               ok={diagnoseToast}
               after={q.reload}>
@@ -806,6 +815,7 @@ export function ObservationNote({ workId }: { workId: string }) {
             </ActionButton>
           ))}
         </div>
+        {d.sources.length > 0 && <Why why={actWhy} />}
         {d.diagnoses.map((x) => {
           const note = diagnosisNote(x.data.summary, d.sources[0]?.projectId, d.estop);
           return (
@@ -848,7 +858,7 @@ export function ObservationNote({ workId }: { workId: string }) {
         <div className="flex flex-wrap gap-2">
           {d.actions.map((a) => (
             <ActionButton key={`${a.sourceId}:${a.name}`}
-              variant="outline"
+              variant="outline" disabled={actWhy !== null}
               onAct={async () => {
                 const c = await post<Approval>(
                   `/api/observe/work/${enc(workId)}/action`, {

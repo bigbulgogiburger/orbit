@@ -51,3 +51,18 @@ export function limitChangeText(metric: string, current: number, text: string): 
   const next = sent !== "" && Number.isFinite(Number(sent)) ? withUnit(metric, limitForInput(metric, Number(sent))) : text.trim();
   return `${withUnit(metric, limitForInput(metric, current))} → ${next}`;
 }
+
+/** 예산 정책이 묶인 프로젝트 — 서버 `scopeProjectId` 와 같다: 프로젝트 범위는 그 id, 에이전트 범위는 그 에이전트의 프로젝트, 전체·모르는 에이전트는 null. */
+export function policyProjectId(p: { scope: string; scopeId: string | null }, agentProject: (id: string) => string | null | undefined): string | null {
+  if (p.scope === "project") return p.scopeId || null;
+  if (p.scope === "agent" && p.scopeId) return agentProject(p.scopeId) ?? null;
+  return null;
+}
+
+/**
+ * 이 예산 정책을 만들거나 바꾸거나 지울 수 없는 이유(ORB-299 I-15) — 서버 budget `mustManage` 와 같은 판정:
+ * 프로젝트에 묶이지 않은 범위(전체)는 전체 owner 만, 묶이면 그 프로젝트 owner(전체 owner 포함). 할 수 있으면 null.
+ */
+export function policyEditWhy(why: (action: "owner" | "manage", projectId?: string | null) => string | null, projectId: string | null): string | null {
+  return projectId === null ? why("owner") : why("manage", projectId);
+}

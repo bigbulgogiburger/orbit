@@ -5,6 +5,10 @@ import * as confirmLib from "../../ui/src/lib/confirm.ts";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import { permitMock } from "../helpers/permit-mock.ts";
+import * as budgetView from "../../ui/src/lib/budget-view.ts";
+// 예산 화면이 권한(ORB-299)을 위해 읽는 목록·정책 범위 판단 — 진짜 순수 함수와 빈 목록
+const budgetDir = { useDir: () => ({ ready: true, projects: [], agents: [], agentOf: () => undefined, myRoles: {} }) };
+const budgetDeps = { "@/hooks/use-directory": budgetDir, "@/hooks/use-permit": permitMock({ useStore: () => person }, budgetDir), "@/lib/budget-view": budgetView };
 const ui = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 type VNode = { type: any; props: Record<string, any>; children: any[] };
 const loose = new Proxy({}, { get: (_, k) => k === "__esModule" ? false : String(k) });
@@ -69,7 +73,7 @@ test("일감 대화 복귀는 목록의 다른 열린 대화 대신 지정 세�
  const h = load("components/work-chat.tsx", { "@/lib/clarify": clarify, "@/lib/store": { ...s, toast() {} }, "@/hooks/use-api": { useApi: () => ({ data: { canChat: false, sessions: [session({ id: "other" }), session()] }, error: null, reload() {} }) }, "@/lib/api": { enc: encodeURIComponent, post: (...x: unknown[]) => posts.push(x) } });
  const r = nodes(h.render("AgentWorkChat", { agentId: "a" })); const chat = r.find(n => n.type === "ClarifyChat")!; assert.equal(chat.props.session.id, session().id); assert.equal(chat.props.readOnly, true); assert.equal(s.chatReturnStore.get(), null); assert.equal(posts.length, 0); });
 test("예산 저장 후에도 돌아가기 단추 유지, 누를 때만 이동", () => { const s = store(); s.sessionStore.set(person); s.rememberChatReturn(session(), "#/agents/a"); const moved: string[] = []; let saved = false;
- const h = load("pages/budget.tsx", { "@/lib/store": s, "@/hooks/use-route": { go: (p: string) => moved.push(p) }, "@/lib/api": { enc: encodeURIComponent }, "@/hooks/use-api": { useApi: () => ({ data: { policies: [], incidents: [], unset: { global: false }, month: { key: "2026-11" }, totals: { month: {}, byBrain: [], byProject: [] }, saved }, error: null }) } });
+ const h = load("pages/budget.tsx", { ...budgetDeps, "@/lib/store": s, "@/hooks/use-route": { go: (p: string) => moved.push(p) }, "@/lib/api": { enc: encodeURIComponent }, "@/hooks/use-api": { useApi: () => ({ data: { policies: [], incidents: [], unset: { global: false }, month: { key: "2026-11" }, totals: { month: {}, byBrain: [], byProject: [] }, saved }, error: null }) } });
  const first = h.render("BudgetPage", {}) as VNode; assert.ok(backButton(first), "대화로 돌아가기 단추가 없다"); saved = true; const after = h.render("BudgetPage", {}) as VNode; assert.equal(moved.length, 0); backButton(after)!.props.onClick(); assert.deepEqual(moved, ["#/agents/a"]); });
 
 test("해시 없는 첫 홈에서도 예산 복귀 주소 보존", () => { const s = store(); s.sessionStore.set(person); assert.equal(s.rememberChatReturn(session({ purpose: "agent", agentId: null }), ""), true); assert.equal(s.beginChatReturn(), "#/"); assert.equal(s.restoreAgentChat("#/"), true); });
@@ -118,7 +122,7 @@ test("예산 화면에서 연 만들기 대화도 그 자리 예산 설정 뒤 �
  assert.equal(s.rememberChatReturn(session({ purpose: "agent", agentId: null }), "#/budget"), true);
  assert.equal(s.createStore_.get(), null, "원래 창을 닫아 예산 칸을 쓸 수 있어요");
  const moves: string[] = [];
- const h = load("pages/budget.tsx", { "@/lib/store": s, "@/hooks/use-route": { go: (p: string) => moves.push(p) }, "@/hooks/use-api": { useApi: () => ({ data: { policies: [], incidents: [], unset: { global: false }, month: { key: "2026-11" }, totals: { month: {}, byBrain: [], byProject: [] } }, error: null }) } });
+ const h = load("pages/budget.tsx", { ...budgetDeps, "@/lib/store": s, "@/hooks/use-route": { go: (p: string) => moves.push(p) }, "@/hooks/use-api": { useApi: () => ({ data: { policies: [], incidents: [], unset: { global: false }, month: { key: "2026-11" }, totals: { month: {}, byBrain: [], byProject: [] } }, error: null }) } });
  const view = h.render("BudgetPage", {}) as VNode;
  backButton(view)!.props.onClick();
  assert.deepEqual(moves, [], "같은 주소로는 hashchange를 기다리지 않아요");
