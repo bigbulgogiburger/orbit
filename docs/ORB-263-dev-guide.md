@@ -14,7 +14,7 @@
 - **거절 적용 → 제안 닫기**: 승인 종류에 선택 고리 `applyDecline`(`src/approvals/approvals.ts`) — 승인이 아닌 답을 적용할 때 부른다. 승인 효력은 여전히 `apply` 뿐(접수된 답 ≠ 승인 규칙 그대로). 스킬(`src/skills/skills.ts`)은 답이 거절이고 아직 제안이면 꺼짐(`retired`)·켜진 적 없음으로 닫고 감사 `skill.reject`, 적용 결과 "…제안을 거절로 닫았어요 — 다시 켜려면 새로 제안해 주세요". 상태 목록(표 CHECK)은 바꾸지 않는다(덧붙이기 이주만). 같은 글을 다시 제안하면 새 판(닫힌 제안은 '같은 제안' 재사용 대상이 아님). 보류 등 다른 답은 닫지 않는다.
 - **화면 판정**(새 `ui/src/lib/skills.ts`): `rejectedSkill`(카드가 적용됨+거절, 켜진 적 없음 — ORB-263 전에 '제안'으로 남은 옛 줄도), `skillStateOf`('✕ 거절됨'), `skillTabOf`(거절은 꺼짐 탭), `cardBadge`(적용된 카드는 '✓ 적용됨 · 승인' / '✕ 적용됨 · 거절'(주황) / '◇ 적용됨 · 보류'). 스킬 줄에 "거절됐어요 — 다시 켜려면 새로 제안해 주세요.", 거절된 옛 제안에 「거두기」 없음.
 - **미리보기**(`ui/src/lib/markdown.ts`·`components/markdown.tsx`, 승인 카드·일감 본문 공통): `**굵게**` → strong(짝 맞는 것만), 머리말(`---` + 첫 의미 있는 줄이 '키:'/`{`(서버처럼 빈 줄·`#` 주석은 건너뜀) 또는 `---json`, 닫는 `---` 있음 — 앞 문단 바로 다음 줄이어도)은 접힌 「머리말」, 머리글은 한 단 내림(# → h2, 본문에 h1 없음). 모든 글자는 React 가 이스케이프(HTML 없음 그대로).
-- **머리말 오류**(`src/skills/package.ts` `yamlHead`): "머리말에 받지 않는 키가 있어요: color — 받는 키는 name·description·license·compatibility·allowed-tools·metadata 예요" / "같은 키가 두 번 있어요: name …". YAML·옛 `---json` 머리말 공통(`unknownHeadKey`), 값은 넣지 않고, 40자 넘는 키는 보일 때만 잘라 `…`, 토큰처럼 생긴 키 이름은 기존 비밀 판정(`noSecrets`)으로 가린다.
+- **머리말 오류**(`src/skills/package.ts` `yamlHead`): "머리말에 받지 않는 키가 있어요: color — 받는 키는 name·description·license·compatibility·allowed-tools·metadata 예요" / "같은 키가 두 번 있어요: name …". YAML·옛 `---json` 머리말 공통(`unknownHeadKey`), 값은 넣지 않고, 40자 넘는 키는 보일 때만 잘라 `…`, 토큰처럼 생긴 키 이름과 실제 환경 비밀이 든 키 이름(자르기 전 전체 — JSON 머리말의 `\u` 로 감춘 비밀도, 묶음 리뷰)은 기존 비밀 판정(`noSecrets`)으로 가린다.
 
 ## 시험 (새 파일 없음 — 샤드 배정 그대로)
 - `test/skills/skills.test.ts` — 거절 접수만으론 그대로, 적용하면 꺼짐·activatedAt 없음·적용 결과 문구·제안/켜짐 목록에 없음·맥락에 안 붙음, 같은 글 재제안은 새 판 / 보류 답은 닫지 않음. 닫기를 끄면 실패 확인

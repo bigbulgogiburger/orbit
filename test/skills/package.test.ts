@@ -272,4 +272,10 @@ test("ORB-263 머리말에 받지 않는 키가 있으면 그 키 이름을 짚�
   const json = (head: string): string => { try { parseSkillMd(`---json\n${head}\n---\n본문\n`, ENV); } catch (e) { return (e as Error).message; } return ""; };
   assert.equal(json('{"name":"package-check","description":"설명","color":"red"}'), msg("color: red"));
   const j = json(`{"name":"package-check","description":"설명","${token}":"x"}`); assert.ok(j !== "" && !j.includes(token), j); // 문서 전체 비밀 검사나 키 가림 — 어느 쪽이든 토큰은 안 보임
+  // \u 로 감춘 환경 비밀 키 — 원문 검사는 못 보고 JSON 해석 뒤에 드러난다. 오류 문구에 비밀이 없어야 한다(묶음 리뷰).
+  const secret = "internal-prod-password-92817";
+  const hidden = [...secret].map((c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`).join("");
+  let e2 = ""; try { parseSkillMd(`---json\n{"name":"package-check","description":"설명","${hidden}":"x"}\n---\n본문\n`, { ...ENV, SERVICE_PASSWORD: secret }); } catch (e) { e2 = (e as Error).message; }
+  assert.match(e2, /받지 않는 키가 있어요: \(비밀처럼 보여 이름은 가렸어요\)/);
+  assert.ok(!e2.includes(secret), e2);
 });
