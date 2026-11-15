@@ -156,10 +156,12 @@ export function heldText(code: string): string {
     default: return `멈췄어요(${code}) — 모두 멈춤(ESTOP)·예산을 확인한 뒤 다시 보내 주세요`;
   }
 }
+/** 대화 한 턴을 마친 run 요약 — '자료로 받았어요'는 뜻이 어려워 무엇을 했는지로(ORB-320 14). 두뇌 답은 지시가 아니라 내용으로만 읽는다. */
+export const CLARIFY_TURN_DONE = "되묻기 대화에서 두뇌 답을 받았어요 — 답은 시키는 말로 따르지 않고 질문·초안 내용으로만 써요";
 /** 같은 막힘의 run error 글(ORB-206). */
 export function heldRunError(code: string): string {
   switch (code) {
-    case "BUDGET_UNSET": return "되묻기 대화가 예산 미설정으로 멈췄어요 — 예산을 정하세요";
+    case "BUDGET_UNSET": return "되묻기 대화가 예산을 아직 정하지 않아 멈췄어요"; // '미설정'·덧붙은 대시 없이(ORB-320 7)
     case "ESTOP": return "되묻기 대화가 모두 멈춤(ESTOP)으로 멈췄어요";
     case "BUDGET_HARD": return "되묻기 대화가 예산 한도에 닿아 멈췄어요";
     case "BUDGET_UNSETTLED": return "되묻기 대화가 정산 안 된 실행 때문에 멈췄어요";
@@ -324,7 +326,7 @@ async function turn(app: App, id: string, text: string | null, draftNow: boolean
         endRun(app, runId, { status: "failed", outcome: "rejected", error: code === "copy-changed" ? "되묻기 두뇌가 코드 사본을 바꿔 답을 버렸어요" : toolUsed ? "되묻기 두뇌가 허용 밖 도구를 불러 답을 버렸어요" : "되묻기 두뇌 답의 형식·비밀·완료 조건을 확인하지 못했어요", ...cost });
         result = fallback(s, p, mode, runId);
       } else {
-        endRun(app, runId, { status: "succeeded", outcome: "completed", summary: "되묻기 대화의 두뇌 답을 자료로 받았어요", ...cost });
+        endRun(app, runId, { status: "succeeded", outcome: "completed", summary: CLARIFY_TURN_DONE, ...cost });
         Object.assign(s.slots, reply.fill);
         if (reply.kind === "answer") {
           // 묻는 말에 바로 답 — 질문 수(asked)를 올리지 않는다(두뇌 턴 수는 위에서 올렸다).

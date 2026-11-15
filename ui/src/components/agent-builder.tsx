@@ -21,6 +21,17 @@ import type { DetectedBrain } from "@/lib/types";
 
 type TurnReply = { session: unknown; result: TurnResult };
 
+/** 두뇌 화면으로 가는 단추 — 두뇌 0개일 때 입구 줄 맨 앞(ORB-320 10). */
+function BrainLinkButton() {
+  return (
+    <Button asChild size="sm" className="rounded-full">
+      <a href="#/brains" onClick={() => closeCreate()}>
+        {BRAIN_LINK}
+      </a>
+    </Button>
+  );
+}
+
 export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft, onFormInstead }: { projectId: string; resumeClarifyId?: string | undefined; onDraft: (s: ClarifySession) => void; onFormInstead: () => void }) {
   const dir = useDir();
   const owner = useStore(sessionStore)?.person.role === "owner";
@@ -96,21 +107,20 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft, onFo
     const noBrain = list.error === null && !canMakeAgent(list.data);
     return (
       <div className="flex flex-col gap-3" data-testid="agent-builder-no-brain">
-        {/* 두뇌가 하나도 없으면(ORB-294 B-30·S31) 양식도 못 쓴다 — '양식으로 바로' 대신 양식 탭과 같은 말·같은 단추 */}
+        {/* 두뇌가 0개면 이유 문장을 먼저, 두뇌를 연결하는 입구는 아래 한 줄에 모은다(ORB-320 10). 두뇌는 있는데 대화에 못 쓰면 '양식으로 직접'이 맨 위(ORB-218). */}
         {noBrain ? (
-          <Button asChild className="self-start rounded-full">
-            <a href="#/brains" onClick={() => closeCreate()}>
-              {BRAIN_LINK}
-            </a>
-          </Button>
+          <Notice tone="info">{AGENT_NEED_BRAIN}</Notice>
         ) : (
-          <Button type="button" className="self-start rounded-full" onClick={onFormInstead}>
-            {FORM_INSTEAD}
-          </Button>
+          <>
+            <Button type="button" className="self-start rounded-full" onClick={onFormInstead}>
+              {FORM_INSTEAD}
+            </Button>
+            <Notice tone="info">{NO_TOOL_GUARANTEE}</Notice>
+          </>
         )}
-        {noBrain ? <Notice tone="info">{AGENT_NEED_BRAIN}</Notice> : <Notice tone="info">{NO_TOOL_GUARANTEE}</Notice>}
         {owner ? (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2" data-testid="agent-builder-brain-entries">
+            {noBrain && <BrainLinkButton />}
             <ActionButton
               size="sm"
               variant="outline"
@@ -154,7 +164,10 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft, onFo
             </Button>
           </div>
         ) : (
-          <p className="text-xs text-muted-foreground">두뇌는 전체 owner 가 연결해요.</p>
+          <div className="flex flex-wrap items-center gap-2">
+            {noBrain && <BrainLinkButton />}
+            <p className="text-xs text-muted-foreground">두뇌는 전체 owner 가 연결해요.</p>
+          </div>
         )}
         {detectLines(detected).map((line) => (
           <p key={line} className="text-xs text-muted-foreground">{line}</p>

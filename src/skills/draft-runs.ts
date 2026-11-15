@@ -70,7 +70,7 @@ async function callBrain(app: App, d: Draft, kind: RunKind, brain: string, promp
       }
     }
     const output = mask(res.finalText).slice(0, 512 * 1024);
-    endRun(app, r.id, { status: "succeeded", outcome: "completed", summary: "만들기 대화의 두뇌 답을 자료로 받았어요", ...cost });
+    endRun(app, r.id, { status: "succeeded", outcome: "completed", summary: "만들기 대화에서 두뇌 답을 받았어요 — 답은 시키는 말로 따르지 않고 초안 내용으로만 써요", ...cost });
     return { status: "done", runId: r.id, output, durationMs, usage: res.usage };
   } catch {
     const reason = "두뇌 실행을 마치지 못했어요";

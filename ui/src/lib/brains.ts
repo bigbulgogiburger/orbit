@@ -92,7 +92,10 @@ const AUTH_CHIP: Record<BrainAuthMode, BrainChip> = {
 
 export function authChip(b: Brain): BrainChip {
   const mode = authModeOf(b);
-  return mode === null ? { sym: "?", text: "로그인 방식 확인 불가", tone: "warn" } : AUTH_CHIP[mode];
+  if (mode === null) return { sym: "?", text: "로그인 방식 확인 불가", tone: "warn" };
+  // 환경변수 방식은 어떤 변수인지까지 — 「고치기」를 열지 않아도 보이게(ORB-320 13)
+  const env = mode === "env" ? envNameOf(b) : "";
+  return env !== "" ? { ...AUTH_CHIP[mode], text: `${AUTH_CHIP[mode].text} ${env}` } : AUTH_CHIP[mode];
 }
 
 /** true 만 있음, false 만 없음 — 그 밖의 모든 값은 확인 불가다. */
@@ -297,6 +300,25 @@ export function brainFormProblem(c: BrainFormCheck): string | null {
 
 // ── 보낼 본문 ──
 
+/** 두뇌 고르기 칸의 이름표 — 설명 탭(clarifyBrainText)과 같은 '이름 · 종류 · 로그인 · 모델' 한 꼴. 'codex — codex' 처럼 이름을 두 번 쓰지 않는다(ORB-320 2). */
+export const brainPickText = (b: Brain): string => [b.name, brainKindText(b), authChip(b).text, b.model ? `모델 ${b.model}` : "기본 모델"].join(" · ");
+
+/** 연결 확인 결과 표지 — 홈 첫 세팅과 두뇌 카드가 같은 말을 한다(ORB-320 1). */
+export const PROBE_STATE: Readonly<Record<BrainProbe["status"], { sym: string; text: string; tone: ToneName }>> = {
+  pass: { sym: "✓", text: "연결됨", tone: "ok" },
+  warn: { sym: "▲", text: "연결됨 · 확인 일부 못 함", tone: "warn" },
+  fail: { sym: "✕", text: "연결 안 됨", tone: "bad" },
+};
+
+/** 서버가 보관한 마지막 연결 확인(ORB-272 — 지금 설정과 같을 때만 온다). 모양이 이상하면 null(모름 — '아직 안 함'). */
+export function savedProbe(b: Brain): { status: BrainProbe["status"]; at: string | null } | null {
+  const last: unknown = b.lastProbe;
+  if (last === null || typeof last !== "object") return null;
+  const { status, at } = last as { status?: unknown; at?: unknown };
+  if (status !== "pass" && status !== "warn" && status !== "fail") return null;
+  return { status, at: typeof at === "string" ? at : null };
+}
+
 const DISPLAY_ONLY = ["builtin", "keyPresent", "unsupported", "lastProbe", "probeGen"] as const; // lastProbe·probeGen 은 서버가 목록에 붙이는 연결 확인 칸(ORB-272)
 
 /** 저장된 두뇌에서 화면용 칸을 뗀 프로필 — 이 화면에 없는 칸(cli·envAllow·location·options…)을 다시 보내 잃지 않게 한다. */
@@ -383,7 +405,7 @@ export function brainDeleteErrorText(err: unknown): string {
 export function keyRejectText(err: unknown, secret: string): string {
   const why = err instanceof Error ? brainErrorText(err) : "";
   const safe = why !== "" && (secret === "" || !why.includes(secret));
-  return `두뇌는 저장했어요. 키는 받지 않았어요${safe ? `: ${why.replace(/[.。]\s*$/, "")}` : ""}. 키를 다시 넣고 저장을 누르면 키만 보내요.`;
+  return `두뇌는 저장했어요. 키는 받지 않았어요${safe ? `: ${why.replace(/[.。]\s*$/, "")}` : ""}. 키를 다시 넣고 「키 저장」을 누르면 키만 보내요.`; // 실제 단추 이름(ORB-320 5)
 }
 
 /** codex 의 'Windows 샌드박스' 고르기 칸은 Orbit 이 Windows 에서 돌 때만 쓸모 있다(ORB-241). 모르는 OS 면 숨긴다 — 이미 고른 '격리 약함'은 표지로 따로 보인다. */

@@ -7,6 +7,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Markdown } from "@/components/markdown";
 import { flatGoals } from "@/components/create-dialogs";
 import { ActionButton, Actor, AgentChip, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { WORK_NEED_PROJECT } from "@/lib/empty";
 import { WorkIcon } from "@/components/status-icon";
 import { useApi, useNow } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -131,9 +132,11 @@ export function WorkPage({ projectId, goalId = "", status = "" }: { projectId: s
               <Columns3 />
             </Button>
           </div>
-          <Button size="sm" className="rounded-full" onClick={() => openCreate("work", projectId ? { projectId } : undefined)} disabled={dir.projects.length === 0}>
+          <Button size="sm" className="rounded-full" onClick={() => openCreate("work", projectId ? { projectId } : undefined)} disabled={dir.projects.length === 0} title={dir.projects.length === 0 ? WORK_NEED_PROJECT.why : undefined} aria-describedby={dir.projects.length === 0 ? "work-new-why" : undefined}>
             <Plus /> 새 일감
           </Button>
+          {/* 꺼진 이유를 단추 옆 한 줄로(ORB-320 15) */}
+          <Why id="work-new-why" why={dir.projects.length === 0 ? WORK_NEED_PROJECT.why : null} />
         </>
       }
     />
@@ -163,7 +166,8 @@ export function WorkPage({ projectId, goalId = "", status = "" }: { projectId: s
         {header}
         <div className="surface">
           <EmptyState
-            title="일감을 만들려면 먼저 프로젝트가 필요해요"
+            title={WORK_NEED_PROJECT.title}
+            hint={WORK_NEED_PROJECT.hint}
             action={
               <Button asChild className="rounded-full">
                 <a href="#/projects">프로젝트로</a>

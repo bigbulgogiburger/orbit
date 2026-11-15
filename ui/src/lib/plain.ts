@@ -134,3 +134,13 @@ export function codeParts(text: string): { text: string; code: boolean }[] {
   if (at < text.length || out.length === 0) out.push({ text: text.slice(at), code: false });
   return out;
 }
+
+/**
+ * 제목이 카드 위 프로젝트 표지와 같은 이름이면(빈틈·결정 카드) 같은 이름을 두 번 보이지 않고 무엇이 문제인지를 제목으로(ORB-320 9) —
+ * 이유의 첫 마디가 제목, 나머지가 본문. 이름이 다르거나 이유가 없으면 그대로.
+ */
+export function titledByWhy(title: string, body: string, projectName: string | undefined): { title: string; body: string } {
+  if (projectName === undefined || title !== projectName || body === "") return { title, body };
+  const at = body.indexOf(" — ");
+  return at < 0 ? { title: body, body: "" } : { title: body.slice(0, at), body: body.slice(at + 3) };
+}

@@ -22,7 +22,7 @@ import { agentIdOfHref, inAppHref } from "@/lib/route";
 import { ANSWER, ATTENTION, MODE, SEVERITY, type ToneName } from "@/lib/labels";
 import { staleTextKnown } from "@/lib/decision";
 import { codeIn, hideCodes, runKindLabel, runLine, runNewsTitle } from "@/lib/run-text";
-import { nextSteps, type NextStep } from "@/lib/plain";
+import { nextSteps, titledByWhy, type NextStep } from "@/lib/plain";
 import { feedMotion, repeatsAuthor } from "@/lib/feed-motion";
 import { bumpChange, openCreate, sessionChangeStore, sessionStore, useStore } from "@/lib/store";
 import { IDENTITY_CHECK } from "@/lib/session-change";
@@ -101,8 +101,7 @@ function buildFeed(dir: Directory, notes: Notification[]): FeedItem[] {
         at: i.at,
         author: authorFor(dir, i.projectId, href),
         projectId: i.projectId,
-        title: attentionTitle(i),
-        body: attentionBody(i).replace(/^권장: (\w+)$/, (_, a: string) => `추천: ${ANSWER[a] ?? a}`),
+        ...titledByWhy(attentionTitle(i), attentionBody(i).replace(/^권장: (\w+)$/, (_, a: string) => `추천: ${ANSWER[a] ?? a}`), dir.projectOf(i.projectId)?.name),
         href,
         ...(() => {
           // 실행 보류의 사유 코드(admission:no_isolated_executor·BUDGET_HARD: …) — 표지와 다음 길(ORB-291)

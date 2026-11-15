@@ -94,8 +94,14 @@ test("ORB-294 B-30·S31 두뇌가 없으면 만들기 창 두 탭·조직도·�
   const b = ui("components/agent-builder.tsx");
   const none = b.slice(b.indexOf('data-testid="agent-builder-no-brain"'), b.indexOf('data-testid="agent-builder"'));
   assert.match(b, /const noBrain = list\.error === null && !canMakeAgent\(list\.data\);/);
-  assert.match(none, /noBrain \? \(\s*<Button asChild className="self-start rounded-full">\s*<a href="#\/brains" onClick=\{\(\) => closeCreate\(\)\}>\s*\{BRAIN_LINK\}/);
-  assert.match(none, /\{noBrain \? <Notice tone="info">\{AGENT_NEED_BRAIN\}<\/Notice> : <Notice tone="info">\{NO_TOOL_GUARANTEE\}<\/Notice>\}/, "두뇌가 하나도 없는데 '양식으로 바로 만들 수 있어요'");
+  // ORB-320 10: 두뇌가 0개면 이유 문장(AGENT_NEED_BRAIN)이 먼저, 두뇌를 연결하는 입구(두뇌 화면·이 PC 에서 찾기·API 키)는 그 아래 한 줄
+  assert.match(none, /\{noBrain \? \(\s*<Notice tone="info">\{AGENT_NEED_BRAIN\}<\/Notice>\s*\) : \(\s*<>\s*<Button type="button" className="self-start rounded-full" onClick=\{onFormInstead\}>\s*\{FORM_INSTEAD\}\s*<\/Button>\s*<Notice tone="info">\{NO_TOOL_GUARANTEE\}<\/Notice>/, "두뇌가 하나도 없는데 '양식으로 바로 만들 수 있어요'");
+  const reason = none.indexOf("{AGENT_NEED_BRAIN}");
+  const entries = none.indexOf('data-testid="agent-builder-brain-entries"');
+  const link = none.indexOf("{noBrain && <BrainLinkButton />}", entries);
+  assert.ok(reason >= 0 && entries > reason && link > entries, "이유보다 단추가 먼저이거나 두뇌 화면 단추가 입구 줄에 없다");
+  assert.ok(none.indexOf("이 PC 에서 찾기", entries) > link && none.indexOf("API 키로 두뇌 만들기", entries) > link, "입구 단추가 한 줄에 모이지 않았다");
+  assert.match(b, /function BrainLinkButton\(\) \{[\s\S]{0,200}<a href="#\/brains" onClick=\{\(\) => closeCreate\(\)\}>\s*\{BRAIN_LINK\}/);
   const dialogs = ui("components/create-dialogs.tsx");
   assert.match(dialogs, /<span aria-hidden="true">▲<\/span> \{AGENT_NEED_BRAIN\}/);
   assert.match(dialogs, /\{BRAIN_LINK\}/);

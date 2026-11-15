@@ -21,6 +21,13 @@ export const NEED_PROJECT: Need = {
   actions: [REPO, EMPTY_PROJECT],
 };
 
+/** #/work 빈 칸 — 제목 아래 할 일 설명과 「새 일감」이 꺼진 이유(ORB-320 15, 다른 빈 칸처럼 제목 + 설명). */
+export const WORK_NEED_PROJECT = {
+  title: "일감을 만들려면 먼저 프로젝트가 필요해요",
+  hint: "저장소를 붙이면 프로젝트가 같이 생기고, 저장소 없이 빈 프로젝트를 만들어도 돼요.",
+  why: "프로젝트가 있어야 일감을 만들 수 있어요",
+} as const;
+
 /** 관측 원천 더하기 1단계 — 프로젝트와 그 프로젝트의 일하는(active) 에이전트가 있어야 고를 수 있다. */
 export function observeNeed(projects: readonly P[], agents: readonly A[], projectId: string): Need | null {
   if (projects.length === 0) return NEED_PROJECT;

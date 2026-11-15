@@ -6,7 +6,7 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Notice, Prose } from "@/components/common";
-import { type ClarifySession, ENTER_HINT, budgetLink, enterAction, hiddenChatLines, missingText, openQuestionIndex, progressText, turnsText } from "@/lib/clarify";
+import { type ClarifySession, ENTER_HINT, STUCK_WHY, budgetLink, enterAction, hiddenChatLines, missingText, openQuestionIndex, progressText, turnsText } from "@/lib/clarify";
 import { rememberChatReturn, toast } from "@/lib/store";
 
 export function ClarifyChat({
@@ -25,9 +25,17 @@ export function ClarifyChat({
 }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  // 막힌 채로는 보내기를 끈다 — 보낼 때마다 보류 실행·경보가 쌓이지 않게(ORB-320 8). 이유를 푼 사람이 「다시 보낼게요」를 누르면 그 대화 길이에서만 켠다.
+  const [unlockedAt, setUnlockedAt] = useState<number | null>(null);
   const open = session.status === "open" && !readOnly;
   const waiting = busy || session.busy !== null;
+  // 마지막 막힘은 입력 위 띠 하나에만. 지난 대화는 말풍선 기록으로 남긴다.
+  const last = session.chat.at(-1);
+  const band = open && last?.held === true;
+  const stuck = band && unlockedAt !== session.chat.length;
+  // 두뇌를 부르는 모든 길(보내기·Enter·질문 보기·초안)이 여기를 지난다 — 막힌 채로는 보내지 않는다(ORB-320 8, Codex r1)
   const act = async (f: () => Promise<void>) => {
+    if (stuck) return;
     setBusy(true);
     try {
       await f();
@@ -43,9 +51,6 @@ export function ClarifyChat({
   });
   // 보기는 아직 답하지 않은 가장 최근 질문에 — 5번마다 붙는 요약 줄이 뒤에 있어도(R1).
   const pending = readOnly ? -1 : openQuestionIndex(session);
-  // 마지막 막힘은 입력 위 띠 하나에만. 지난 대화는 말풍선 기록으로 남긴다.
-  const last = session.chat.at(-1);
-  const band = open && last?.held === true;
   const hidden = hiddenChatLines(session.chat, band);
   return (
     <div className="flex flex-col gap-3" data-testid="clarify-chat">
@@ -65,7 +70,7 @@ export function ClarifyChat({
             {c.question && i === pending && (
               <div className="mt-2 flex flex-col gap-1.5">
                 {c.question.options.map((o, k) => (
-                  <Button key={k} type="button" size="sm" variant={k === c.question!.recommended ? "default" : "outline"} className="h-auto justify-start whitespace-normal rounded-xl py-1.5 text-left" disabled={waiting} onClick={() => send(o.label)}>
+                  <Button key={k} type="button" size="sm" variant={k === c.question!.recommended ? "default" : "outline"} className="h-auto justify-start whitespace-normal rounded-xl py-1.5 text-left" disabled={waiting || stuck} onClick={() => send(o.label)}>
                     <span className="min-w-0">
                       <span className="font-medium">{o.label}</span>
                       {k === c.question!.recommended && <span className="ml-1.5 text-xs opacity-80">(권장)</span>}
@@ -107,7 +112,7 @@ export function ClarifyChat({
           className="flex flex-col gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            if (text.trim() !== "") void send(text);
+            if (!stuck && text.trim() !== "") void send(text);
           }}
         >
           <Textarea
@@ -115,7 +120,7 @@ export function ClarifyChat({
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
-              const a = enterAction({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode, repeat: e.repeat }, !waiting && text.trim() !== "");
+              const a = enterAction({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode, repeat: e.repeat }, !waiting && !stuck && text.trim() !== "");
               if (a !== "pass") e.preventDefault();
               if (a === "send") void send(text);
             }}
@@ -123,15 +128,24 @@ export function ClarifyChat({
             disabled={waiting}
             aria-label="답"
           />
-          <p className="text-xs text-muted-foreground">{ENTER_HINT}</p>
+          {stuck ? (
+            <p id="clarify-stuck-why" className="flex flex-wrap items-center gap-2 text-xs text-warn" data-testid="clarify-stuck">
+              {STUCK_WHY}
+              <Button type="button" variant="outline" size="xs" className="rounded-full" onClick={() => setUnlockedAt(session.chat.length)}>
+                다시 보낼게요
+              </Button>
+            </p>
+          ) : (
+            <p className="text-xs text-muted-foreground">{ENTER_HINT}</p>
+          )}
           <div className="flex flex-wrap justify-end gap-2">
             {onDraftNow && (
-              <Button type="button" variant="outline" size="sm" className="rounded-full" disabled={waiting} onClick={() => act(onDraftNow)}>
+              <Button type="button" variant="outline" size="sm" className="rounded-full" disabled={waiting || stuck} onClick={() => act(onDraftNow)}>
                 <Sparkles aria-hidden="true" />
                 {draftLabel}
               </Button>
             )}
-            <Button type="submit" size="sm" className="rounded-full" disabled={waiting || text.trim() === ""}>
+            <Button type="submit" size="sm" className="rounded-full" disabled={waiting || stuck || text.trim() === ""} aria-describedby={stuck ? "clarify-stuck-why" : undefined}>
               <Send aria-hidden="true" />
               보내기
             </Button>
