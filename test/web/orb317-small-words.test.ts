@@ -161,3 +161,9 @@ test("ORB-315 재확인(이 가지에서) — 스킬 켜기 효과 글에 '제�
   assert.match(deploy, /\{transportText\(t\.transport,sourceNames\)\}/);
   assert.doesNotMatch(deploy, /<span className="min-w-0 break-all">\{d\.id\}<\/span>/);
 });
+
+test("ORB-317 댓글(Z-08): 대화 진행 줄은 '질문 2/20 · 두뇌 턴 3/40' — 가운뎃점 앞에도 글자 공백(여백만으로는 글이 붙어 읽힌다)", () => {
+  const src = read("ui/src/components/clarify-chat.tsx");
+  assert.match(src, /\{turnsText\(session\) !== null && <span className="font-normal">\{` · \$\{turnsText\(session\)\}`\}<\/span>\}/);
+  assert.doesNotMatch(src, /ml-2 font-normal">· \{turnsText/);
+});

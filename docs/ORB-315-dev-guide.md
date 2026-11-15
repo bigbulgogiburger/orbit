@@ -49,3 +49,7 @@
 - E-27 무인 허용 요청 알림 끝에 승인 카드 내부 id '(apr-…)'가 붙었다 — `ui/src/pages/projects.tsx` 의 알림 글이 `(${a.id})` 를 붙였다. 글에서 id 를 빼고 알림에 「카드 열기」 단추(그 카드로)를 단다(누른 뒤 카드 화면으로 가는 길은 그대로).
 - 시험: `orb315-plain-words` 17건(1건 더함), 되돌리면 실패 확인 후 복구. 프로젝트 화면을 읽는 시험 12개 파일 통과 196건.
 - 리뷰: 사람별 덧붙임 델타 d4 — 이 트리(이 기록 줄까지)를 봄.
+
+## 묶음 B5(ORB-315·319·317) 합친 기록 — 2026-11-16 UAT45 측정 끝
+- 최신 main(9104fff) 위에 ORB-315 → ORB-319 → ORB-317 순서로 옮겨 담음. 충돌 2곳: `ui/src/lib/card-text.ts`(ORB-315 `subjectText` 와 ORB-317 `receiptConfirmText` 가 같은 자리에 — 둘 다 살림) · `ui/src/pages/approvals.tsx` import 한 줄(둘이 쓰는 함수 모두, 이제 안 쓰는 `effectText` 는 뺌). 측정이 끝나 화면 소스로 web/ 다시 빌드(`ui-bundle` 27건 초록).
+- 리뷰: 묶음 최종 트리를 main 과 비교한 Codex r1(71개 파일) PASS → 놓쳤던 ORB-317 댓글(20:15) 2번 대화 진행 줄 띄어쓰기를 고치고 web/ 다시 빌드(ORB-317 dev-guide '묶음 B5 에서 더한 것') → 델타 d1 — 이 트리(이 기록 줄까지)를 봄.
