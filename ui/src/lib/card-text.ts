@@ -38,6 +38,7 @@ export function reasonText(reason: string): string {
   const gaps = /^빈틈이 (\d+)개 있다 — 먼저 메우세요$/.exec(reason);
   if (gaps) return `빈틈이 ${gaps[1]}개 있어요 — 먼저 메워 주세요`;
   if (reason === "검사 통과·빈틈 없음. 단 AI 지적 없음은 승인 근거가 아니니 내용을 직접 보고 정하세요") return "검사 통과·빈틈 없음. 단 AI 지적 없음은 승인 근거가 아니니 내용을 직접 보고 정해 주세요";
+  if (reason === "검사 통과·사람 검토 기록 있음·빈틈 없음. 그래도 내용을 직접 보고 정하세요") return "검사 통과·사람 검토 기록 있음·빈틈 없음. 그래도 내용을 직접 보고 정해 주세요";
   return reason;
 }
 

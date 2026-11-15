@@ -104,7 +104,7 @@ test("ORB-244 화면: 꺼진 단추 이유가 눈에 보이는 줄(Why)로 — �
   assert.match(repo, /const why = decideWhy\(/);
   assert.match(repo, /<MergeGatePanel [^>]*why=\{why\}/);
   const gate = ui("components/merge-gate.tsx");
-  assert.match(gate, /disabled=\{scope\.trim\(\) === "" \|\| why !== null\}/, "사람 검토 기록");
+  assert.match(gate, /disabled=\{scope\.trim\(\) === "" \|\| why !== null \|\| \(v === "approve" && approveWhy !== null\)\}/, "사람 검토 기록");
   assert.match(gate, /\{why === null && \(\n\s+<ActionButton\n\s+className="rounded-full px-6"\n\s+disabled=\{!canMerge\(g\)\}/, "병합");
   // 묶음 B2: 권한 이유(why)가 없으면 ORB-253 의 판정 보류 이유 줄(merge-off)을 보인다 — 어느 쪽이든 눈에 보이는 줄
   assert.match(gate, /\{why !== null \? \(\s*<Why why=\{why\} className="basis-full text-right" \/>\s*\) : \(\s*!canMerge\(g\) && !merged && \(\s*<p [^>]*data-testid="merge-off">\s*\{MERGE_OFF_TEXT\}/, "병합 못 하는 이유가 title 만");

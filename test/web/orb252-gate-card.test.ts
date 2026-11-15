@@ -11,6 +11,9 @@ import { recordHumanReview } from "../../src/merge/merge.ts";
 import { cardState, issueGitCard } from "../../src/web/gitcards.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
 import * as mergeGate from "../../ui/src/lib/merge-gate.ts";
+import * as checkHelp from "../../ui/src/lib/check-help.ts";
+import * as concurrent from "../../ui/src/lib/concurrent.ts";
+import { cardAnswers, cardText } from "../helpers/card-answers-mock.ts";
 import { type MergeGate, activeRefusal, canMerge, refusalText, shownGate } from "../../ui/src/lib/merge-gate.ts";
 import { cleanup } from "./helpers.ts";
 import { decide, gateOf, mergeWorld, web } from "../merge/helpers.ts";
@@ -103,7 +106,7 @@ test("ORB-252 카드(Codex R3): 카드 화면은 제 답을 보지 않는다 —
   // 이미 답·적용된 카드에서는 화면이 추천을 숨긴다 — 게이트와 엇갈린 추천을 보이지 않게
   for (const kind of ["effective", "answered", "unverified", "recorded"] as const) assert.equal(decision.recommendVisible({ kind } as decision.CardStatus), false, kind);
   for (const kind of ["none", "open", "view-changed"] as const) assert.equal(decision.recommendVisible({ kind } as decision.CardStatus), true, kind);
-  assert.match(ui("pages/repo.tsx"), /\{noDecision === null && recommendVisible\(st\) && <div/);
+  assert.match(ui("pages/repo.tsx"), /\{noDecision === null && recommendVisible\(st\) && <CardRecommend /);
 });
 
 test("ORB-252 카드(Codex R2): 사람 검토 기록이 없는 카드는 화면이 옛 판과 같다 — 칸도 문구도 그대로라 열린 카드의 화면 해시가 바뀌지 않는다", async () => {
@@ -162,6 +165,7 @@ function renderPanel(gate: MergeGate, states: unknown[], post: (path: string, bo
     require(name: string) {
       if (name === "react") return { useState: (v: unknown) => { const k = i++; return [k < states.length && states[k] !== undefined ? states[k] : v, (x: unknown) => sets[k]?.push(x)]; } };
       if (name === "@/lib/merge-gate") return mergeGate;
+      if (name === "@/lib/check-help") return checkHelp; // 묶음 B2: ORB-253 의 풀 길·검토함 이유
       if (name === "@/lib/decision") return { ...decision, canDecideProject: () => true };
       if (name === "@/lib/api") return { enc: encodeURIComponent, get: async () => ({}), post };
       if (name === "@/lib/format") return { short: (v: string | null) => String(v ?? "").slice(0, 10) };
@@ -190,6 +194,11 @@ test("ORB-252 화면: 「병합」이 GATE_CHANGED 로 거절되면 그 판정�
   await assert.rejects(btn.props.onAct(frozen), (e: Error) => !/GATE_CHANGED|바뀌었다/.test(e.message) && /판정이 바뀌었어요/.test(e.message));
   assert.equal(reloads.length, 1, "거절 뒤 판정을 다시 읽지 않았다");
   assert.equal(JSON.stringify(sets[REFUSAL_SLOT]), JSON.stringify([{ hash: PASS.gateHash, text: refusalText("GATE_CHANGED: x") }]), "거절을 그 판정 해시로 기억하지 않았다");
+  // 묶음 B2: 서버 409 거절이면 다시 던진 오류도 409 로 남아 공통 알림(ORB-256)이 「새로 읽기」 단추를 붙인다
+  const conflict = Object.assign(new Error("GATE_CHANGED: 화면에서 본 뒤 판정이 바뀌었다 — 새로 고쳐 다시 확인하세요"), { status: 409, code: "GATE_CHANGED" });
+  const c409 = renderPanel(PASS, [], async () => { throw conflict; });
+  const b409 = mergeButton(c409.tree);
+  await assert.rejects(b409.props.onAct(b409.props.freeze()), (e: Error) => concurrent.isConflictError(e) && /판정이 바뀌었어요/.test(e.message));
 });
 
 test("ORB-252 화면: 거절이 걸린 동안(같은 판정 해시) 칸은 보류·병합 꺼짐·이유와 「판정 다시 읽기」 — 새 판정이면 원래대로", () => {
@@ -243,6 +252,9 @@ function renderRepo(view: Record<string, unknown>, extra: Record<string, unknown
       if (name === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
       if (name === "@/lib/decision") return decision;
       if (name === "@/lib/merge-gate") return mergeGate;
+      if (name === "@/lib/check-help") return checkHelp; // 묶음 B2: ORB-253
+      if (name === "@/lib/card-text") return cardText; // 묶음 B2: ORB-254
+      if (name === "@/components/card-answers") return cardAnswers((type: unknown, props: any, ...children: unknown[]) => ({ type, props: props ?? {}, children }));
       if (name === "@/hooks/use-api") return { useApi: (path: string | null) => ({ error: null, reload() {}, data: path === null ? undefined : path.endsWith("/card") ? card : path.endsWith("/provenance") ? null : path.includes("merge-gate") ? undefined : { project: { id: "project", name: "프로젝트", repos: [] } } }) };
       if (name === "@/hooks/use-directory") return { useDir: () => ({ leadOf: () => null }) };
       if (name === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}) };

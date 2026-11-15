@@ -100,7 +100,7 @@ test("ORB-253 로그 꼬리는 바이트로 자르고 UTF-8 글자 경계에서 
 test("ORB-253 게이트 이유: 최신 검사가 실패면 NO_EVIDENCE 를 '검사를 실행하세요' 가 아니라 '고친 뒤 다시 검사' 로 — 판정·코드는 그대로", () => {
   assert.match(CHECK_FAILED_TEXT, /검사가 실패했어요 — 실패한 테스트를 고친 뒤 다시 검사해 주세요/);
   const gate = readFileSync(new URL("../../src/merge/gate.ts", import.meta.url), "utf8");
-  assert.match(gate, /r === "NO_EVIDENCE" && checkFailed \? CHECK_FAILED_TEXT : REASON_TEXT\[r\]/);
+  assert.match(gate, /r === "NO_EVIDENCE" && checkFailed \? CHECK_FAILED_TEXT : reasonText\(r, facts\)/);
   assert.equal((gate.match(/explainOf\([^)]*chk\.state === "FAILED"\)/g) ?? []).length, 2, "두 곳(처음·근거 바뀜) 모두 실패 문구를 써야 한다");
 });
 
@@ -236,7 +236,7 @@ test("ORB-253 화면: 게이트 보류 이유 줄마다 푸는 길 단추 — �
   assert.equal(checkHelp.fixOf("SOMETHING_NEW"), null);
   // 저장소 화면이 실제 단추를 넘긴다
   const repo = ui("pages/repo.tsx");
-  assert.match(repo, /<MergeGatePanel base=\{base\} gate=\{gate\} setTarget=\{setTarget\} fixes=\{gateFixes\} \/>/);
+  assert.match(repo, /<MergeGatePanel base=\{base\} gate=\{gate\} setTarget=\{setTarget\} why=\{why\} fixes=\{gateFixes\} \/>/);
   assert.match(repo, /check: checkButton\(true\),\n\s+review: reviewButton\(true\),\n\s+card: jump\("decision-card", FIX_LABEL\.card\),\n\s+findings: jump\("open-findings", FIX_LABEL\.findings\),/);
   assert.match(ui("components/merge-gate.tsx"), /<div id="open-findings" /, "지적 칸에 옮겨 갈 자리가 없다");
   assert.match(repo, /<section id="decision-card" /);

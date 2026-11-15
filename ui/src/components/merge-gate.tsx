@@ -41,7 +41,13 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
       const text = refusalText(typeof m === "string" ? m : String(e));
       setRefusal({ hash: f.gateHash, text });
       refresh();
-      throw new Error(text);
+      // 글만 바꾸고 status·code 는 지킨다 — 409 면 공통 알림의 「새로 읽기」 단추가 그대로 붙는다(묶음 B2: ORB-256)
+      const out: Error & { status?: unknown; code?: unknown } = new Error(text);
+      if (e !== null && typeof e === "object") {
+        out.status = (e as { status?: unknown }).status;
+        out.code = (e as { code?: unknown }).code;
+      }
+      throw out;
     });
   const seenNow = () => seenGateOf(g);
   const changed = (f: ReturnType<typeof seenNow>) => changedSince(f, seenNow());

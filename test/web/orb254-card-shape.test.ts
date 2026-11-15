@@ -90,7 +90,10 @@ test("ORB-254 카드 안 말투 해요체 — 서버 결정 카드 선택지 효
   assert.match(cardText.reasonText("검사 통과·빈틈 없음. 단 AI 지적 없음은 승인 근거가 아니니 내용을 직접 보고 정하세요"), /정해 주세요$/);
   // 서버 추천 이유 글도 소스에서 — 모두 바꿔 보인다
   const card = src("src/runner/card.ts");
-  assert.match(card, /reason: checks\.state === "FAILED" \? "검사가 실패했다" : `열린 필수 지적이 \$\{aiView\.requiredOpen\}건 있다`/);
+  assert.match(card, /reason: checks\.state === "FAILED" \? "검사가 실패했다" : aiView\.requiredOpen > 0 \? `열린 필수 지적이 \$\{aiView\.requiredOpen\}건 있다` : `\$\{humanRejects\[0\]!\.reviewer\.name\} 님이 사람 검토에서 거절했어요`/);
+  // 묶음 B2: ORB-252 가 더한 추천 이유(사람 검토 기록 있음)도 해요체로
+  assert.match(card, /"검사 통과·사람 검토 기록 있음·빈틈 없음\. 그래도 내용을 직접 보고 정하세요"/);
+  assert.equal(cardText.reasonText("검사 통과·사람 검토 기록 있음·빈틈 없음. 그래도 내용을 직접 보고 정하세요"), "검사 통과·사람 검토 기록 있음·빈틈 없음. 그래도 내용을 직접 보고 정해 주세요");
   assert.match(card, /reason: `빈틈이 \$\{gaps\.length\}개 있다 — 먼저 메우세요`/);
   // 확인창의 효과 글도 해요체로
   assert.match(src("ui/src/pages/approvals.tsx"), /\$\{effectText\(o\.effect\)\}/);
