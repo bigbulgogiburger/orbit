@@ -1,4 +1,5 @@
 // 스킬 만들기 대화의 표지·문구(ORB-264) — 순수 함수.
+import { heldToast } from "./plain.ts";
 
 export type ChatRow = { role: string; text: string; rejected?: boolean; stopped?: boolean };
 export type TurnReply = { status: string; reason?: string };
@@ -41,4 +42,19 @@ export const CLOSE_DRAFT = {
 export function busyNote(busy: string | null): string | null {
   if (busy === null) return null;
   return `${busy === "build" ? "대화 중" : "시험 중"}이라 닫을 수 없어요 — 끝나거나 멈춘 뒤 닫아 주세요`;
+}
+
+type CellLike = { status: string; reason?: string };
+/** 시험 칸이 모두 같은 이유로 막혔으면 그 이유 하나(ORB-314 K-49) — 칸마다 되풀이하지 않고 한 번만 보인다. 하나라도 다르면 null. */
+export function sharedHeldReason(cells: readonly CellLike[] | null | undefined): string | null {
+  const all = cells ?? [];
+  const first = all[0]?.reason;
+  if (all.length < 2 || !first || !all.every((c) => c.status === "held" && c.reason === first)) return null;
+  return first;
+}
+
+/** 「시험 돌리기」 뒤 알림 — 모두 같은 이유로 막혔으면 끝났다고 하지 않고 막힘 한 장(코드는 떼고 다음 길), 아니면 끝남. */
+export function testToast(r: { cells?: readonly CellLike[] } | null | undefined): string | ReturnType<typeof heldToast> {
+  const shared = sharedHeldReason(r?.cells);
+  return shared === null ? "시험이 끝났어요 — 각 칸의 상태와 채점을 확인하세요" : heldToast(shared, "시험을 시작하지 못했어요");
 }

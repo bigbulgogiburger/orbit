@@ -11,6 +11,7 @@ import * as focusReturn from "../../ui/src/lib/focus-return.ts";
 import * as concurrent from "../../ui/src/lib/concurrent.ts";
 import { ESTOP_LIFTED, SOURCE_STATE, diagnosisNote, probeResult, sourceProblem, sourceState } from "../../ui/src/lib/observe.ts";
 import { commitText } from "../../ui/src/lib/clarify.ts";
+import { sharedHeldReason, testToast } from "../../ui/src/lib/skill-draft.ts";
 import { heldToast, memoryBodyView } from "../../ui/src/lib/plain.ts";
 import { ATTENTION } from "../../ui/src/lib/labels.ts";
 import { localStamp } from "../../ui/src/lib/format.ts";
@@ -233,4 +234,30 @@ test("ORB-314 사람별 재확인 — 진단 건너뜀 문장에 '(ESTOP)' 없�
   assert.match(page, /: <p className=\{NOTE_CLASS\} data-testid="action-result-note">\{e\.result\}<\/p>\}/);
   assert.match(page, /const NOTE_CLASS = "whitespace-pre-wrap break-words text-xs text-pretty";/);
   assert.doesNotMatch(page.match(/const NOTE_CLASS = "([^"]*)"/)![1]!, /font-mono/);
+});
+
+test("ORB-314 K-49 스킬 시험이 모두 멈춤으로 막힘 — 칸 이유는 코드 떼고 한 번만·하트비트 길, 알림은 막힘 한 장", () => {
+  const reason = "ESTOP: 모두 멈춤(ESTOP) 중이에요 — 사람이 누른 일도 새로 시작하지 않아요(하트비트에서 풀 수 있어요)";
+  const cells = [{ status: "held", reason }, { status: "held", reason }];
+  assert.equal(sharedHeldReason(cells), reason);
+  // 하나라도 다르거나 막히지 않았으면 칸마다 그대로
+  assert.equal(sharedHeldReason([{ status: "held", reason }, { status: "done" }]), null);
+  assert.equal(sharedHeldReason([{ status: "held", reason }, { status: "held", reason: "다른 이유" }]), null);
+  assert.equal(sharedHeldReason([{ status: "held", reason }]), null);
+  const t = testToast({ cells });
+  assert.equal(typeof t, "object");
+  const held = t as Exclude<typeof t, string>;
+  assert.equal(held.tone, "warn");
+  assert.doesNotMatch(held.text, /^ESTOP:|ESTOP: /);
+  assert.match(held.text, /^시험을 시작하지 못했어요: 모두 멈춤/);
+  assert.equal(held.action?.label, "하트비트에서 모두 멈춤 풀기");
+  assert.equal(testToast({ cells: [{ status: "done" }, { status: "done" }] }), "시험이 끝났어요 — 각 칸의 상태와 채점을 확인하세요");
+  const page = ui("pages/skill-draft.tsx");
+  assert.match(page, /ok=\{\(r\) => testToast\(r as \{ cells\?: Cell\[\] \}\)\}>시험 돌리기/);
+  assert.match(page, /const shared = sharedHeldReason\(detail\.results\?\.cells\);/);
+  assert.match(page, /\{shared !== null && <HoldReason reason=\{shared\} \/>\}/);
+  assert.match(page, /hideReason=\{shared !== null\}/);
+  assert.match(page, /\{cell\.reason && !hideReason && <HoldReason reason=\{cell\.reason\} \/>\}/);
+  assert.doesNotMatch(page, /<Notice tone="warn">\{cell\.reason\}<\/Notice>/, "코드 접두를 본문에 그대로 그린다");
+  assert.match(page, /const \{ code, text \} = splitCode\(reason\);[\s\S]{0,300}nextSteps\(code\)[\s\S]{0,200}<CodeHint code=\{code\} \/>/);
 });
