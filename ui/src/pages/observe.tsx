@@ -885,6 +885,8 @@ export function ObservationNote({ workId, projectId }: { workId: string; project
             </ActionButton>
           ))}
         </div>
+        {/* 진단 단추 아래 이유는 두 칸 위라 이 단추들의 이유로 읽히지 않는다 — 카드 만들기 줄 바로 아래 한 번(ORB-316 persons H-19) */}
+        {d.actions.length > 0 && <Why id="action-card-why" why={actWhy} />}
         {d.executions.map((e) => (
           <div key={e.approvalId}>
             <p className="flex flex-wrap items-center gap-2 text-sm">

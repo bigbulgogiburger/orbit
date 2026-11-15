@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { ActionButton, Actor, AgentChip, CodeHint, EmptyState, ErrorState, IdChip, NeedBox, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why, jumpToForm } from "@/components/common";
+import { ActionButton, Actor, AgentChip, CodeHint, EmptyState, ErrorState, FormActions, IdChip, NeedBox, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why, jumpToForm } from "@/components/common";
 import { NEED_PROJECT, routineNeed } from "@/lib/empty";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -161,6 +161,8 @@ export function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () =
         </Label>
         <Input id="estop-reason" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder="예: 배포 중이라 잠깐" className="max-w-md" />
       </div>
+      {/* 꺼진 이유 줄이 가로 칸(sm:flex-row)의 셋째 칸으로 붙어 설명 칸 폭을 0 으로 밀었다(ORB-316 I-15, viewer) — 단추와 이유를 한 묶음(FormActions)에 넣고 폭을 묶는다 */}
+      <FormActions className="shrink-0 sm:max-w-64">
       <ActionButton
         onAct={(r: string) => post("/api/heartbeat/estop", { on: true, reason: r === "" ? undefined : r })}
         freeze={() => reason.trim()}
@@ -183,6 +185,7 @@ export function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () =
       >
         <OctagonPause /> 모두 멈춤
       </ActionButton>
+      </FormActions>
     </section>
   );
 }
@@ -474,7 +477,8 @@ export function HeartbeatPage() {
           </>
         }
         actions={
-          <>
+          // 두 단추는 한 줄, 꺼진 이유는 그 아래 오른쪽(FormActions) — 「점검 더하기」 이유는 이름을 붙여 어느 단추 것인지 말한다(ORB-316 persons 3). 같은 말이면 한 번만.
+          <FormActions>
             <ActionButton onAct={() => post("/api/heartbeat/tick", {})} ok="한 바퀴 돌렸어요" after={refresh} size="sm" variant="outline" className="rounded-full" disabled={o.tick.running || viewer} title={viewer ? VIEW_ONLY_REASON : undefined} disabledReason={viewer ? VIEW_ONLY_REASON : "지금 도는 중이에요 — 끝나면 다시 돌릴 수 있어요"}>
               <RefreshCw /> 지금 한 바퀴
             </ActionButton>
@@ -482,7 +486,7 @@ export function HeartbeatPage() {
               size="sm"
               className="rounded-full"
               disabled={addRoutineWhy !== null}
-              aria-describedby={addRoutineWhy ? "routine-why" : undefined}
+              aria-describedby={addRoutineWhy ? "routine-why-head" : undefined}
               onClick={() => {
                 setAdding(true);
                 setTimeout(() => jumpToForm("routines"), 0);
@@ -490,7 +494,8 @@ export function HeartbeatPage() {
             >
               <CalendarClock /> 점검 더하기
             </Button>
-          </>
+            <Why id="routine-why-head" why={addRoutineWhy !== null && !(viewer && addRoutineWhy === VIEW_ONLY_REASON) ? `「점검 더하기」 — ${addRoutineWhy}` : null} />
+          </FormActions>
         }
       />
       <EstopPanel estop={o.estop} onChanged={refresh} />

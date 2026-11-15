@@ -172,3 +172,26 @@ test("ORB-316 재확인 9 닫힌 스킬 만들기 화면: '닫힌 대화예요'�
   for (const raw of ["disabledReason={sendWhy}", "disabledReason={saveWhy}", "disabledReason={testWhy}", "disabledReason={lockWhy}", "disabledReason={improveWhy}", "disabledReason={editWhy}", "<Why why={lockWhy} />"])
     assert.ok(!s.includes(raw), `닫힌 대화에서 같은 이유가 되풀이된다: ${raw}`);
 });
+
+test("ORB-316 persons 1(Major I-15) viewer 비상 정지 칸: 꺼진 이유 줄이 가로 칸의 셋째 칸이 되어 설명 칸을 0 폭으로 밀지 않는다 — 단추와 이유를 폭이 묶인 한 묶음에", () => {
+  const h = ui("pages/heartbeat.tsx");
+  const panel = h.slice(h.indexOf('<section className="surface flex flex-col gap-4 p-5 sm:flex-row sm:items-end">'), h.indexOf("<OctagonPause /> 모두 멈춤"));
+  assert.ok(panel.length > 0, "비상 정지 칸을 찾지 못했다");
+  assert.match(panel, /<\/div>\n[^\n]*\n\s*<FormActions className="shrink-0 sm:max-w-64">\n\s*<ActionButton\n\s*onAct=\{\(r: string\) => post\("\/api\/heartbeat\/estop"/, "「모두 멈춤」이 칸의 바로 아래 자식 — 이유 줄(p)이 가로 칸의 셋째 칸으로 붙는다");
+  assert.match(h, /<OctagonPause \/> 모두 멈춤\n\s*<\/ActionButton>\n\s*<\/FormActions>/);
+  // ActionButton 은 단추 뒤에 이유 줄(p)을 형제로 그린다 — 그래서 묶음이 필요하다(이 전제가 바뀌면 이 시험도 다시 본다)
+  assert.match(ui("components/common.tsx"), /export function FormActions[^]*?\[&>p\]:basis-full/);
+});
+
+test("ORB-316 persons 3 하트비트 머리: 꺼진 「점검 더하기」에 이름을 붙인 이유 한 줄 — 두 단추는 한 줄, 이유는 그 아래 오른쪽", () => {
+  const h = ui("pages/heartbeat.tsx");
+  const head = h.slice(h.indexOf("        actions={\n"), h.indexOf("<EstopPanel"));
+  assert.match(head, /<FormActions>\n\s*<ActionButton onAct=\{\(\) => post\("\/api\/heartbeat\/tick"/);
+  assert.match(head, /aria-describedby=\{addRoutineWhy \? "routine-why-head" : undefined\}/);
+  assert.match(head, /<Why id="routine-why-head" why=\{addRoutineWhy !== null && !\(viewer && addRoutineWhy === VIEW_ONLY_REASON\) \? `「점검 더하기」 — \$\{addRoutineWhy\}` : null\} \/>\n\s*<\/FormActions>/, "머리의 꺼진 「점검 더하기」 곁에 이유가 없다");
+});
+
+test("ORB-316 persons 2(H-19) 관측 일감의 꺼진 「… 카드 만들기」: 그 단추 줄 바로 아래 이유 한 줄", () => {
+  const o = ui("pages/observe.tsx");
+  assert.match(o, /\{a\.name\} 카드 만들기\n\s*<\/ActionButton>\n\s*\)\)\}\n\s*<\/div>\n[^\n]*\n\s*\{d\.actions\.length > 0 && <Why id="action-card-why" why=\{actWhy\} \/>\}/);
+});
