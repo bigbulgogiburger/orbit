@@ -362,8 +362,10 @@ export function approvalApplyText(a: ApprovalLike): { title: string; text: strin
   const who = `${a.answeredByName ?? "?"} 님이 '${chosenLabel(a)}'${ro(chosenLabel(a))} 접수한 답을 적용해요.`; // 누른 선택지 낱말(한도 올리고 재개·확정·켜기 …)
   const tail = "적용할 때 서버가 기한·권한·최신 여부를 다시 확인해요.";
   // 제목은 누른 답 이름으로 — '켜기'·'한도 올리고 재개'로 답한 것을 제목에서 '승인'이라 부르지 않는다(ORB-317 S093·ORB-314 재확인 7). 괄호 덧말(새 한도 …)은 본문에.
-  const name = shortLabel(chosenLabel(a));
-  const asked = `'${name}'${josa(name, "을", "를")} 적용할까요?`; // GUARD:orb317-apply-title
+  // 답이 아직 없는 카드(열린 카드도 화면이 미리 글을 만든다)는 이름이 없다 — 그때는 예전 제목(ORB-208 시험 카드)
+  const label: string | undefined = a.answer ? chosenLabel(a) : undefined;
+  const name = typeof label === "string" && label !== "" ? shortLabel(label) : "";
+  const asked = name === "" ? "이 답을 적용할까요?" : `'${name}'${josa(name, "을", "를")} 적용할까요?`; // GUARD:orb317-apply-title
   if (a.answer !== "approve") return { title: asked, text: `${who} 승인이 아니라서 켜지거나 바뀌는 것 없이 기록만 남아요. ${tail}` };
   if (a.kind === "unattended-local") {
     const allow = a.payload?.allow !== false;

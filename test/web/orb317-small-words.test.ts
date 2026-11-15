@@ -124,6 +124,8 @@ test("ORB-317 재확인 5·9 적용 카드: 결과 줄에 같은 답 이름을 �
   const card = (answer: string) => ({ id: "apr-1", version: 1, kind: "skill-activate", title: "스킬 켜기: x v1", answer, answeredByName: "pyeondohun", options: opts, payload: {} }) as unknown as ApprovalLike;
   assert.equal(approvalApplyText(card("approve")).title, "'켜기'를 적용할까요?"); // ORB-314 와 같은 꼴(조사 고르기)
   assert.equal(approvalApplyText(card("hold")).title, "'보류'를 적용할까요?");
+  // 묶음 B5 전량 게이트: 답이 아직 없는 카드도 화면이 글을 미리 만든다 — 이름이 없으면 터지지 않고 예전 제목
+  assert.equal(approvalApplyText({ ...card("approve"), answer: null, options: [] } as never).title, "이 답을 적용할까요?");
   assert.match(read("ui/src/pages/approvals.tsx"), /\{appliedLineText\(a, ran === null\)\}/);
 });
 
