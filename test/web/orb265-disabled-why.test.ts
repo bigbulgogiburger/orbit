@@ -72,7 +72,7 @@ test("ORB-265 이유 함수: 처음 걸린 이유 하나, 빈 칸 이름 모으�
   assert.equal(why.firstWhy([false, "a"], null), null);
   assert.equal(why.missingWhy([["대상 이름", ""], ["Jenkins 주소", " "], ["고정 job", "x"]]), "대상 이름·Jenkins 주소를 모두 채워 주세요");
   assert.equal(why.missingWhy([["대상 이름", ""]]), "대상 이름을 채워 주세요"); // 조사는 받침으로(ORB-260)
-  assert.equal(why.missingWhy([["SSH 원천", ""], ["job", ""]]), "SSH 원천·job을(를) 모두 채워 주세요", "한글이 아니면 둘 다");
+  assert.equal(why.missingWhy([["SSH 원천", ""], ["job", ""]]), "SSH 원천·job을 모두 채워 주세요", "영문은 읽는 소리로(job=잡, ORB-293)");
   assert.equal(why.missingWhy([["a", "x"]]), null);
   assert.equal(why.overSizeWhy(30.5 * 1024, 24), "24KB 를 넘었어요(지금 30.5KB) — 줄여 주세요");
   assert.equal(why.overSizeWhy(24 * 1024, 24), null);

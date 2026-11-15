@@ -2,6 +2,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Policy } from "../contract/types.ts";
+import { josa } from "../core/josa.ts";
 import { atomicWrite } from "./fsx.ts";
 import { blobOidAsync as blobOid, blobTextAsync as blobText, sha256 } from "./git.ts";
 
@@ -128,7 +129,7 @@ export async function resolvePolicy(ctx: PolicyContext): Promise<PolicyResolutio
   }
   const oid = (await blobOid(ctx.repoDir, ctx.baseCommit, POLICY_PATH));
   if (oid === null) {
-    return { ok: false, code: "NO_POLICY", message: `정책이 없어요: base 커밋에 ${POLICY_PATH} 가 없고 고정한 정책도 없어요` };
+    return { ok: false, code: "NO_POLICY", message: `정책이 없어요: base 커밋에 ${POLICY_PATH}${josa(POLICY_PATH, "이", "가")} 없고 고정한 정책도 없어요` };
   }
   try {
     const value = toContract(parsePolicy((await blobText(ctx.repoDir, oid))), `blob:${oid}`, "protected-base");

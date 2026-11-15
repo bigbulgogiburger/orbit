@@ -2,9 +2,9 @@
 import type { Agent, Brain } from "./types.ts";
 import { josa } from "./plain.ts";
 
-/** 목적격 조사 — 받침이 있으면 '을', 없으면 '를', 한글이 아니면 '을(를)'. */
+/** 목적격 조사 — 끝 소리에 받침이 있으면 '을', 없으면 '를'(영문·숫자는 읽는 소리로, plain.ts). */
 export const objectParticle = (word: string): string => josa(word, "을", "를");
-/** 주제 조사 — 받침이 있으면 '은', 없으면 '는', 한글이 아니면 '은(는)'. */
+/** 주제 조사 — 끝 소리에 받침이 있으면 '은', 없으면 '는'. */
 export const topicParticle = (word: string): string => josa(word, "은", "는");
 
 export type ConfirmText = { title: string; body: string; label: string };

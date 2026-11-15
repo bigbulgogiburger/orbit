@@ -631,7 +631,7 @@ test("ORB-251 비밀 지우기 문구 — 무엇을, 되돌릴 수 없음, 다�
   assert.match(c.body, /다시 넣을 때까지 이 연결을 쓰지 못해요/); assert.match(c.body, /되돌릴 수 없어요/);
   assert.equal(secretDeleteConfirm("트래커 이메일").title, "트래커 이메일을 금고에서 지울까요?");
   assert.equal(secretDeleteConfirm("키 암호").title, "키 암호를 금고에서 지울까요?");
-  assert.equal(objectParticle("token"), "을(를)");
+  assert.equal(objectParticle("token"), "을", "영문은 읽는 소리로(토큰, ORB-293)");
 });
 test("ORB-251 두뇌 지우기 확인 — 되돌릴 수 없음 · 금고 키도 · 쓰는 에이전트 이름(은퇴한 에이전트는 빼고)", () => {
   const agents = [

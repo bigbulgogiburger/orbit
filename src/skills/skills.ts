@@ -4,6 +4,7 @@ import { rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { type Approval, type ApprovalOption, ensureApprovals, getApproval, issueApproval, registerApprovalKind } from "../approvals/approvals.ts";
 import { type App, newId } from "../core/app.ts";
+import { josa } from "../core/josa.ts";
 import { audit } from "../core/audit.ts";
 import { afterCommit, all, migrate, one, run, tx } from "../core/db.ts";
 import { OrbitError, idOf, intIn, isId, oneOfValue, text } from "../core/errors.ts";
@@ -263,7 +264,7 @@ export function proposeSkill(app: App, i: ProposeInput, actor: string): Proposal
         body: packageApprovalBody([
           `설명: ${parsed.description}`,
           `범위: ${where}`,
-          cur === null ? "처음 만드는 스킬이에요(적용할 때 그 사이 같은 이름이 켜졌으면 만료)." : `지금 켜진 v${cur.version} 을 바꿔요(적용할 때 v${cur.version} 파일이 그대로인지 다시 봐요).`,
+          cur === null ? "처음 만드는 스킬이에요(적용할 때 그 사이 같은 이름이 켜졌으면 만료)." : `지금 켜진 v${cur.version}${josa(String(cur.version), "을", "를")} 바꿔요(적용할 때 v${cur.version} 파일이 그대로인지 다시 봐요).`,
           `출처: ${from}`,
           ...(evidenceRunIds === null ? [] : [`근거 run ${evidenceRunIds.length}개: ${evidenceRunIds.join(", ")}`]),
           ...(i.draftSource ? [text(i.draftSource.summary, "시험 참고", { max: 1000 })] : []),
@@ -393,7 +394,7 @@ registerApprovalKind(SKILL_KIND, {
     app.bus.emit("skill", { id: s.id, projectId: s.projectId ?? undefined });
     // 같은 바이트를 판 폴더로 옮겼다 — 격리 폴더의 사본은 커밋 뒤에 지운다(되돌려지면 남겨 둔다).
     afterCommit(app.db, () => rmSync(checkedPath(skillsRoot(app), src), { recursive: true, force: true }));
-    return `스킬 ${s.name} v${s.version} 을 켰어요${cur === null ? "" : ` (v${cur.version} 은 은퇴)`}`;
+    return `스킬 ${s.name} v${s.version}${josa(String(s.version), "을", "를")} 켰어요${cur === null ? "" : ` (v${cur.version}${josa(String(cur.version), "은", "는")} 은퇴)`}`;
   },
 });
 

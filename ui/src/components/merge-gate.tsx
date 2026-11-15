@@ -13,6 +13,7 @@ import { enc, get, post } from "@/lib/api";
 import { type GateFix, MERGE_OFF_TEXT, fixOf, humanApproveWhy } from "@/lib/check-help";
 import { NO_DECIDE_PUSH, canDecideProject, changedSince } from "@/lib/decision";
 import { short } from "@/lib/format";
+import { josa, ro } from "@/lib/plain";
 import { type GateRefusal, type MergeGate, type MergeResult, type PushPreview, type PushResult, type SeenGate, activeRefusal, branchName, canMerge, canPush, canShowPush, gateChips, humanReviewBody, mergeBody, mergedStateOf, needsHuman, pushBody, pushResultText, refusalText, seenGateOf, shownGate } from "@/lib/merge-gate";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { ProjectMember } from "@/lib/types";
@@ -444,8 +445,8 @@ function PushBox({ base, projectId }: { base: string; projectId: string }) {
               const body = pushBody(f);
               return body === null ? Promise.reject(new Error("미리 보기를 다시 읽어 주세요")) : post<PushResult>(`${base}/push`, body);
             }}
-            confirmTitle={`원격 ${p.remote} 로 push 할까요?`}
-            confirm={`commit ${short(p.sha, 7)} 를 원격 ${p.remote}(${p.url}) 의 ${p.branch ? branchName(p.branch) : ""} 브랜치로 push 해요. 누르면 서버가 원격을 다시 읽고, 미리 보기와 달라졌거나 원격이 앞서 있으면 push 하지 않아요.`}
+            confirmTitle={`원격 ${p.remote}${ro(p.remote)} push 할까요?`}
+            confirm={`commit ${short(p.sha, 7)}${josa(short(p.sha, 7), "을", "를")} 원격 ${p.remote}(${p.url}) 의 ${p.branch ? branchName(p.branch) : ""} 브랜치로 push 해요. 누르면 서버가 원격을 다시 읽고, 미리 보기와 달라졌거나 원격이 앞서 있으면 push 하지 않아요.`}
             confirmLabel="push"
             ok={(r) => pushResultText(r)}
             after={(r) => {
