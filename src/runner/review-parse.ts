@@ -79,30 +79,30 @@ function candidateJson(stdout: string): string | null {
 
 export function parseReviewOutput(stdout: string): ParsedReview {
   const json = candidateJson(stdout);
-  if (json === null) return bad("답이 JSON 하나가 아니다(앞뒤 설명이나 여러 덩어리)");
+  if (json === null) return bad("답이 JSON 하나가 아니에요(앞뒤 설명이나 여러 덩어리)");
   let v: unknown;
   try {
     v = JSON.parse(json);
   } catch {
-    return bad("JSON 으로 읽을 수 없다");
+    return bad("JSON 으로 읽을 수 없어요");
   }
-  if (hasDuplicateKeys(json)) return bad("같은 키가 두 번 나온다");
-  if (typeof v !== "object" || v === null || Array.isArray(v)) return bad("최상위가 객체가 아니다");
+  if (hasDuplicateKeys(json)) return bad("같은 키가 두 번 나와요");
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return bad("최상위가 객체가 아니에요");
   const o = v as Record<string, unknown>;
   const keys = Object.keys(o);
-  if (keys.length !== 1 || keys[0] !== "findings") return bad("키는 findings 하나뿐이어야 한다");
+  if (keys.length !== 1 || keys[0] !== "findings") return bad("키는 findings 하나뿐이어야 해요");
   const list = o.findings;
-  if (!Array.isArray(list)) return bad("findings 가 배열이 아니다");
-  if (list.length > MAX_FINDINGS) return bad(`지적이 너무 많다(${list.length} > ${MAX_FINDINGS})`);
+  if (!Array.isArray(list)) return bad("findings 가 배열이 아니에요");
+  if (list.length > MAX_FINDINGS) return bad(`지적이 너무 많아요(${list.length} > ${MAX_FINDINGS})`);
   const findings: ReviewFinding[] = [];
   for (const [i, f] of list.entries()) {
-    if (typeof f !== "object" || f === null || Array.isArray(f)) return bad(`findings[${i}] 가 객체가 아니다`);
+    if (typeof f !== "object" || f === null || Array.isArray(f)) return bad(`findings[${i}] 가 객체가 아니에요`);
     const fo = f as Record<string, unknown>;
     const fk = Object.keys(fo).sort().join(",");
-    if (fk !== "required,text") return bad(`findings[${i}] 의 키는 required·text 뿐이어야 한다`);
-    if (typeof fo.required !== "boolean") return bad(`findings[${i}].required 가 true/false 가 아니다`);
-    if (typeof fo.text !== "string" || fo.text.trim() === "") return bad(`findings[${i}].text 가 비어 있다`);
-    if (fo.text.length > MAX_FINDING_TEXT) return bad(`findings[${i}].text 가 너무 길다`);
+    if (fk !== "required,text") return bad(`findings[${i}] 의 키는 required·text 뿐이어야 해요`);
+    if (typeof fo.required !== "boolean") return bad(`findings[${i}].required 가 true/false 가 아니에요`);
+    if (typeof fo.text !== "string" || fo.text.trim() === "") return bad(`findings[${i}].text 가 비어 있어요`);
+    if (fo.text.length > MAX_FINDING_TEXT) return bad(`findings[${i}].text 가 너무 길어요`);
     findings.push({ required: fo.required, text: fo.text });
   }
   return { ok: true, findings };

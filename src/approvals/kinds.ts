@@ -15,20 +15,20 @@ registerApprovalKind("unattended-local", {
       const p = getProject(app, String(a.payload.projectId));
       // 끄기는 언제나 안전한 쪽이라 막지 않는다(보관된 프로젝트여도).
       if (a.payload.allow === false) return null;
-      if (p.archived) return "프로젝트가 보관됐다";
+      if (p.archived) return "프로젝트가 보관됐어요";
       // 켜기는, 이 카드를 낸 뒤 같은 프로젝트의 다른 무인 실행 결정이 적용됐으면 옛 상태를 보고 낸 것이다 — 최신 결정을 뒤집지 않는다.
       // 시각이 아니라 적용 순번으로 본다(벽시계가 뒤로 가도 순서가 바뀌지 않게). 순번이 없는 카드는 낡은 것으로 본다.
       const rev = a.payload.unattendedRev;
-      if (typeof rev !== "number" || !Number.isInteger(rev)) return "카드에 무인 실행 결정 순번이 없다";
-      return p.unattendedRev === rev ? null : "이 카드를 낸 뒤 다른 무인 실행 결정이 적용됐다";
+      if (typeof rev !== "number" || !Number.isInteger(rev)) return "카드에 무인 실행 결정 순번이 없어요";
+      return p.unattendedRev === rev ? null : "이 카드를 낸 뒤 다른 무인 실행 결정이 적용됐어요";
     } catch {
-      return "프로젝트가 없다";
+      return "프로젝트가 없어요";
     }
   },
   apply: (app, a, actor) => {
     const allow = a.payload.allow !== false;
     setUnattendedLocal(app, String(a.payload.projectId), allow, actor);
-    return allow ? "무인 로컬 실행을 켰다" : "무인 로컬 실행을 껐다";
+    return allow ? "무인 로컬 실행을 켰어요" : "무인 로컬 실행을 껐어요";
   },
   // 켜기·끄기는 주제(subjectKey)가 달라 서로를 대체하지 않는다 — 지금 프로젝트 상태가 이 결정과 같을 때만 효력이 있다.
   effectLive: (app, a) => getProject(app, String(a.payload.projectId)).allowUnattendedLocal === (a.payload.allow !== false),

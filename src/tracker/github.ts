@@ -64,7 +64,7 @@ export type GhRun = { started: boolean; code: number | null; stdout: string; std
 /** gh 를 한 번 띄운다 — 시간 상한(넘으면 프로세스 트리 끊기)·출력 상한. stdin 을 주면 써 넣고 닫는다. */
 export function runGh(file: string, args: readonly string[], env: Record<string, string>, o: { stdin?: string; timeoutMs?: number } = {}): Promise<GhRun> {
   const signal = workSignal();
-  if (signal?.aborted) return Promise.resolve({ started: false, code: null, stdout: "", stderr: "종료 중이라 gh 를 시작하지 않았다", timedOut: false, truncated: false });
+  if (signal?.aborted) return Promise.resolve({ started: false, code: null, stdout: "", stderr: "종료 중이라 gh 를 시작하지 않았어요", timedOut: false, truncated: false });
   const win = process.platform === "win32";
   const viaShell = win && /\.(?:cmd|bat)$/i.test(file);
   return new Promise((resolve) => {
@@ -138,8 +138,8 @@ export function runGh(file: string, args: readonly string[], env: Record<string,
 
 /** gh 결과 → 실패 설명(첫 줄 몇 줄만 — 저장 전에 부르는 쪽이 비밀 모양을 가린다). */
 function whyFailed(r: GhRun): string {
-  if (!r.started) return `gh 를 띄우지 못했다: ${r.stderr.trim().slice(0, 200)}`;
-  if (r.timedOut) return "gh 가 시간 안에 끝나지 않았다";
+  if (!r.started) return `gh 를 띄우지 못했어요: ${r.stderr.trim().slice(0, 200)}`;
+  if (r.timedOut) return "gh 가 시간 안에 끝나지 않았어요";
   const first = r.stderr.trim().split(/\r?\n/).slice(0, 3).join(" ").slice(0, 300);
   return `gh 실패(종료 코드 ${String(r.code)})${first === "" ? "" : `: ${first}`}`;
 }
@@ -168,18 +168,18 @@ export function ghIssueOf(v: unknown): ExtIssue | null {
 /** 열린 이슈 목록(최대 100). */
 export async function listOpenIssues(parent: NodeJS.ProcessEnv, repo: string): Promise<FetchOutcome> {
   const gh = findGh(parent);
-  if (gh === null) return { ok: false, status: "unavailable", code: "NO_GH", message: "gh(GitHub CLI)가 이 PC 에 없다 — 설치하고 'gh auth login' 으로 로그인하세요" };
+  if (gh === null) return { ok: false, status: "unavailable", code: "NO_GH", message: "gh(GitHub CLI)가 이 PC 에 없어요 — 설치하고 'gh auth login' 으로 로그인하세요" };
   const r = await runGh(gh, ["issue", "list", "--repo", repo, "--state", "open", "--json", LIST_FIELDS, "--limit", String(LIST_LIMIT)], ghEnv(parent));
   if (!r.started) return { ok: false, status: "unavailable", code: "GH_SPAWN", message: whyFailed(r) };
   if (r.code !== 0) return { ok: false, status: "failed", code: r.timedOut ? "GH_TIMEOUT" : "GH_FAILED", message: whyFailed(r) };
-  if (r.truncated) return { ok: false, status: "failed", code: "GH_TOO_BIG", message: "gh 출력이 너무 크다" };
+  if (r.truncated) return { ok: false, status: "failed", code: "GH_TOO_BIG", message: "gh 출력이 너무 커요" };
   let v: unknown;
   try {
     v = JSON.parse(r.stdout);
   } catch {
-    return { ok: false, status: "failed", code: "GH_BAD_OUTPUT", message: "gh 출력을 JSON 으로 읽지 못했다" };
+    return { ok: false, status: "failed", code: "GH_BAD_OUTPUT", message: "gh 출력을 JSON 으로 읽지 못했어요" };
   }
-  if (!Array.isArray(v)) return { ok: false, status: "failed", code: "GH_BAD_OUTPUT", message: "gh 출력이 목록이 아니다" };
+  if (!Array.isArray(v)) return { ok: false, status: "failed", code: "GH_BAD_OUTPUT", message: "gh 출력이 목록이 아니에요" };
   const issues: ExtIssue[] = [];
   let skipped = 0;
   for (const x of v) {
@@ -193,21 +193,21 @@ export async function listOpenIssues(parent: NodeJS.ProcessEnv, repo: string): P
 /** 이슈 하나(닫혔는지 확인용). 못 읽으면 이유. */
 export async function viewIssue(parent: NodeJS.ProcessEnv, repo: string, n: number): Promise<{ ok: true; issue: ExtIssue } | { ok: false; message: string }> {
   const gh = findGh(parent);
-  if (gh === null) return { ok: false, message: "gh 가 없다" };
+  if (gh === null) return { ok: false, message: "gh 가 없어요" };
   const r = await runGh(gh, ["issue", "view", String(n), "--repo", repo, "--json", VIEW_FIELDS], ghEnv(parent));
   if (r.code !== 0 || r.truncated) return { ok: false, message: whyFailed(r) };
   try {
     const i = ghIssueOf(JSON.parse(r.stdout));
-    return i === null || i.number !== n ? { ok: false, message: "gh 출력 모양이 틀리다" } : { ok: true, issue: i };
+    return i === null || i.number !== n ? { ok: false, message: "gh 출력 모양이 틀려요" } : { ok: true, issue: i };
   } catch {
-    return { ok: false, message: "gh 출력을 JSON 으로 읽지 못했다" };
+    return { ok: false, message: "gh 출력을 JSON 으로 읽지 못했어요" };
   }
 }
 
 /** 외부 이슈에 댓글(사람이 누를 때만). 본문은 stdin(--body-file -)으로 — 명령줄에 싣지 않는다. */
 export async function commentIssue(parent: NodeJS.ProcessEnv, repo: string, n: number, body: string): Promise<{ ok: true } | { ok: false; unavailable: boolean; message: string }> {
   const gh = findGh(parent);
-  if (gh === null) return { ok: false, unavailable: true, message: "gh(GitHub CLI)가 이 PC 에 없다" };
+  if (gh === null) return { ok: false, unavailable: true, message: "gh(GitHub CLI)가 이 PC 에 없어요" };
   const r = await runGh(gh, ["issue", "comment", String(n), "--repo", repo, "--body-file", "-"], ghEnv(parent), { stdin: body });
   return r.code === 0 ? { ok: true } : { ok: false, unavailable: !r.started, message: whyFailed(r) };
 }
@@ -216,10 +216,10 @@ export async function commentIssue(parent: NodeJS.ProcessEnv, repo: string, n: n
 export async function createIssueGh(parent: NodeJS.ProcessEnv, repo: string, title: string, body: string): Promise<import("./types.ts").WriteOutcome> {
   if (!isRepo(repo)) return { ok: false, sent: false, message: "GitHub 저장소 모양을 확인하세요" };
   const gh = findGh(parent);
-  if (gh === null) return { ok: false, sent: false, message: "gh(GitHub CLI)가 이 PC 에 없다" };
+  if (gh === null) return { ok: false, sent: false, message: "gh(GitHub CLI)가 이 PC 에 없어요" };
   const r = await runGh(gh, ["issue", "create", "--repo", repo, "--title", title, "--body-file", "-"], ghEnv(parent), { stdin: body });
   if (r.code !== 0) return { ok: false, sent: r.started, message: whyFailed(r) };
   const m = githubIssueUrlPattern(repo).exec(r.stdout.trim().split(/\r?\n/).pop() ?? "");
-  if (m === null) return { ok: false, sent: true, message: "gh 가 만든 이슈 주소를 읽지 못했다 — GitHub 에서 확인하세요" };
+  if (m === null) return { ok: false, sent: true, message: "gh 가 만든 이슈 주소를 읽지 못했어요 — GitHub 에서 확인하세요" };
   return { ok: true, number: Number(m[1]), key: `#${m[1]}`, url: githubIssueUrl(repo, m[1]!) };
 }

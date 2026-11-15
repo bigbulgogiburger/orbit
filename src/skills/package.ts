@@ -38,15 +38,15 @@ function yamlScalar(raw: string): string {
   const v = raw.trim();
   let value: unknown;
   if (v.startsWith('"')) {
-    try { value = JSON.parse(v); } catch { bad("YAML 큰따옴표 값을 읽지 못했다"); }
+    try { value = JSON.parse(v); } catch { bad("YAML 큰따옴표 값을 읽지 못했어요"); }
   } else if (v.startsWith("'")) {
-    if (!/^'(?:[^']|'')*'$/.test(v)) bad("YAML 작은따옴표 값을 읽지 못했다");
+    if (!/^'(?:[^']|'')*'$/.test(v)) bad("YAML 작은따옴표 값을 읽지 못했어요");
     value = v.slice(1, -1).replace(/''/g, "'");
   } else {
-    if (v === "" || /^[\[\]{}&*!|>@`%?,:#-]/.test(v) || /:\s|\s#/.test(v) || /^(?:null|true|false|~|[-+]?\d+(?:\.\d+)?)$/i.test(v)) bad("YAML 값은 한 줄 문자열이어야 한다(여러 줄·앵커·태그 불가)");
+    if (v === "" || /^[\[\]{}&*!|>@`%?,:#-]/.test(v) || /:\s|\s#/.test(v) || /^(?:null|true|false|~|[-+]?\d+(?:\.\d+)?)$/i.test(v)) bad("YAML 값은 한 줄 문자열이어야 해요(여러 줄·앵커·태그 불가)");
     value = v;
   }
-  if (typeof value !== "string") bad("YAML 값은 문자열이어야 한다");
+  if (typeof value !== "string") bad("YAML 값은 문자열이어야 해요");
   return value;
 }
 
@@ -75,13 +75,13 @@ function yamlHead(raw: string, env: NodeJS.ProcessEnv): Record<string, string | 
     if (m === null || !HEAD_KEYS.includes(m[1]!)) unknownHeadKey(key, env);
     if (Object.hasOwn(out, m[1]!)) bad(`머리말에 같은 키가 두 번 있어요: ${m[1]} — 키마다 한 번만 적어 주세요`);
     if (m[1] !== "metadata") { out[m[1]!] = yamlScalar(m[2]!); continue; }
-    if (m[2]!.trim() !== "") bad("metadata 는 다음 줄부터 들여 쓴 '키: 값' 묶음이어야 한다");
+    if (m[2]!.trim() !== "") bad("metadata 는 다음 줄부터 들여 쓴 '키: 값' 묶음이어야 해요");
     const map: Record<string, string> = Object.create(null);
     const indent = /^( +)\S/.exec(lines[i + 1] ?? "")?.[1] ?? "";
     while (indent !== "" && lines[i + 1]?.startsWith(" ")) {
       const next = lines[++i]!;
       const e = /^([A-Za-z0-9_.-]{1,64}):[ \t]*(.*)$/.exec(next.slice(indent.length));
-      if (!next.startsWith(indent) || next[indent.length] === " " || e === null || Object.hasOwn(map, e[1]!)) bad("metadata 는 같은 깊이로 들여 쓴 '키: 값' 한 단만, 키마다 한 번 받는다");
+      if (!next.startsWith(indent) || next[indent.length] === " " || e === null || Object.hasOwn(map, e[1]!)) bad("metadata 는 같은 깊이로 들여 쓴 '키: 값' 한 단만, 키마다 한 번 받아요");
       map[e[1]!] = yamlScalar(e[2]!);
     }
     out.metadata = map;
@@ -90,32 +90,32 @@ function yamlHead(raw: string, env: NodeJS.ProcessEnv): Record<string, string | 
 }
 
 function normalizedText(raw: unknown, path: string, env: NodeJS.ProcessEnv, max: number): string {
-  if (typeof raw !== "string") bad(`${path}: UTF-8 글 파일만 받는다(바이너리 불가)`);
+  if (typeof raw !== "string") bad(`${path}: UTF-8 글 파일만 받아요(바이너리 불가)`);
   // JS 입력의 짝 없는 surrogate 도 UTF-8 왕복에서 손실되므로 거절한다.
-  if (Buffer.from(raw, "utf8").toString("utf8") !== raw) bad(`${path}: 온전한 UTF-8 글이 아니다`);
+  if (Buffer.from(raw, "utf8").toString("utf8") !== raw) bad(`${path}: 온전한 UTF-8 글이 아니에요`);
   const t = raw.replace(/\r\n/g, "\n");
-  if (Buffer.byteLength(t) > max) bad(`${path}: ${max / 1024}KB 이하여야 한다`);
+  if (Buffer.byteLength(t) > max) bad(`${path}: ${max / 1024}KB 이하여야 해요`);
   text(t, path, { min: 0, max, multiline: true });
-  noSecrets(t, env, `${path}: 비밀이 들어 있다 — 비밀은 스킬에 넣지 않는다`);
+  noSecrets(t, env, `${path}: 비밀이 들어 있어요 — 비밀은 스킬에 넣지 않아요`);
   return t;
 }
 
 export function parseSkillMd(raw: string, env: NodeJS.ProcessEnv): ParsedSkill {
   const t = normalizedText(raw, "SKILL.md", env, MAX_SKILL_BYTES);
   const legacy = t.startsWith("---json\n");
-  if (!legacy && !t.startsWith("---\n")) bad("SKILL.md 는 '---' 줄(YAML) 또는 '---json' 줄로 시작해야 한다");
+  if (!legacy && !t.startsWith("---\n")) bad("SKILL.md 는 '---' 줄(YAML) 또는 '---json' 줄로 시작해야 해요");
   const start = legacy ? 8 : 4;
   const close = t.indexOf("\n---\n", start);
-  if (close < 0) bad("머리말을 닫는 '---' 줄과 본문이 필요하다");
+  if (close < 0) bad("머리말을 닫는 '---' 줄과 본문이 필요해요");
   let head: unknown;
   if (legacy) {
-    try { head = JSON.parse(t.slice(start, close)); } catch { bad("머리말이 JSON 이 아니다"); }
+    try { head = JSON.parse(t.slice(start, close)); } catch { bad("머리말이 JSON 이 아니에요"); }
   } else head = yamlHead(t.slice(start, close), env);
-  if (typeof head !== "object" || head === null || Array.isArray(head)) bad("머리말은 객체여야 한다");
+  if (typeof head !== "object" || head === null || Array.isArray(head)) bad("머리말은 객체여야 해요");
   const h = head as Record<string, unknown>;
   for (const k of Object.keys(h)) if (!HEAD_KEYS.includes(k)) unknownHeadKey(k, env);
-  for (const value of Object.values(h)) if (typeof value === "string") noSecrets(value, env, "SKILL.md: 머리말 값에 비밀이 들어 있다");
-  if (typeof h.name !== "string" || !SKILL_NAME.test(h.name)) bad("스킬 이름은 영어 소문자·숫자·- 로 1~64자여야 한다");
+  for (const value of Object.values(h)) if (typeof value === "string") noSecrets(value, env, "SKILL.md: 머리말 값에 비밀이 들어 있어요");
+  if (typeof h.name !== "string" || !SKILL_NAME.test(h.name)) bad("스킬 이름은 영어 소문자·숫자·- 로 1~64자여야 해요");
   const description = text(h.description, "스킬 설명", { max: 1024 });
   const optional = (v: unknown, label: string, max: number): string | undefined => v === undefined ? undefined : text(v, label, { max });
   const compatibility = optional(h.compatibility, "스킬 호환성", MAX_SKILL_BYTES);
@@ -123,15 +123,15 @@ export function parseSkillMd(raw: string, env: NodeJS.ProcessEnv): ParsedSkill {
   const allowedTools = optional(h["allowed-tools"], "스킬 allowed-tools", 1000);
   let metadata: Record<string, string> | undefined;
   if (h.metadata !== undefined) {
-    if (typeof h.metadata !== "object" || h.metadata === null || Array.isArray(h.metadata)) bad("metadata 는 문자열 값 묶음이어야 한다");
+    if (typeof h.metadata !== "object" || h.metadata === null || Array.isArray(h.metadata)) bad("metadata 는 문자열 값 묶음이어야 해요");
     const entries = Object.entries(h.metadata);
-    if (entries.length < 1 || entries.length > 32) bad("metadata 는 1~32개 키여야 한다");
+    if (entries.length < 1 || entries.length > 32) bad("metadata 는 1~32개 키여야 해요");
     metadata = Object.create(null) as Record<string, string>;
     for (const [k, v] of entries) {
       // 비밀 검사가 먼저다 — 키가 오류 문구에 실리지 않게 이름표에도 키를 쓰지 않는다.
-      noSecrets(k, env, "SKILL.md: metadata 에 비밀이 들어 있다");
-      if (!/^[A-Za-z0-9_.-]{1,64}$/.test(k)) bad("metadata 키 모양이 틀리다");
-      if (typeof v === "string") noSecrets(v, env, "SKILL.md: metadata 에 비밀이 들어 있다");
+      noSecrets(k, env, "SKILL.md: metadata 에 비밀이 들어 있어요");
+      if (!/^[A-Za-z0-9_.-]{1,64}$/.test(k)) bad("metadata 키 모양이 틀려요");
+      if (typeof v === "string") noSecrets(v, env, "SKILL.md: metadata 에 비밀이 들어 있어요");
       metadata[k] = text(v, "metadata 값", { max: 500 });
     }
   }
@@ -147,54 +147,54 @@ export function extractSkillMd(answer: string): string {
 }
 
 function checkPath(path: unknown, env: NodeJS.ProcessEnv): asserts path is string {
-  if (typeof path !== "string") bad("꾸러미 경로는 상대 경로 글이어야 한다");
-  noSecrets(path, env, "꾸러미 경로에 비밀이 들어 있다");
+  if (typeof path !== "string") bad("꾸러미 경로는 상대 경로 글이어야 해요");
+  noSecrets(path, env, "꾸러미 경로에 비밀이 들어 있어요");
   const bits = path.split("/");
-  if (bits.length > 4 || bits.some((b) => !/^[A-Za-z0-9._-]{1,64}$/.test(b) || b === "." || b === "..")) bad("꾸러미 경로 모양 또는 깊이가 틀리다");
+  if (bits.length > 4 || bits.some((b) => !/^[A-Za-z0-9._-]{1,64}$/.test(b) || b === "." || b === "..")) bad("꾸러미 경로 모양 또는 깊이가 틀려요");
 }
 
 function checkEvals(content: string, name: string): void {
   let v: unknown;
-  try { v = JSON.parse(content); } catch { bad("evals/evals.json: JSON 이 아니다"); }
+  try { v = JSON.parse(content); } catch { bad("evals/evals.json: JSON 이 아니에요"); }
   const obj = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
   const strings = (x: unknown): x is string[] => Array.isArray(x) && x.every((s) => typeof s === "string");
-  if (!obj(v) || Object.keys(v).some((k) => !["skill_name", "evals"].includes(k)) || v.skill_name !== name || !Array.isArray(v.evals)) bad("evals/evals.json: skill_name·evals 모양이 틀리다");
+  if (!obj(v) || Object.keys(v).some((k) => !["skill_name", "evals"].includes(k)) || v.skill_name !== name || !Array.isArray(v.evals)) bad("evals/evals.json: skill_name·evals 모양이 틀려요");
   const ids = new Set<number>();
   for (const e of v.evals) {
-    if (!obj(e) || Object.keys(e).some((k) => !["id", "prompt", "expected_output", "files", "expectations"].includes(k)) || typeof e.id !== "number" || !Number.isSafeInteger(e.id) || e.id < 0 || ids.has(e.id) || typeof e.prompt !== "string" || e.prompt.trim() === "" || (e.expected_output !== undefined && typeof e.expected_output !== "string") || (e.files !== undefined && !strings(e.files)) || (e.expectations !== undefined && !strings(e.expectations))) bad("evals/evals.json: eval 항목 모양 또는 id 가 틀리다");
+    if (!obj(e) || Object.keys(e).some((k) => !["id", "prompt", "expected_output", "files", "expectations"].includes(k)) || typeof e.id !== "number" || !Number.isSafeInteger(e.id) || e.id < 0 || ids.has(e.id) || typeof e.prompt !== "string" || e.prompt.trim() === "" || (e.expected_output !== undefined && typeof e.expected_output !== "string") || (e.files !== undefined && !strings(e.files)) || (e.expectations !== undefined && !strings(e.expectations))) bad("evals/evals.json: eval 항목 모양 또는 id 가 틀려요");
     ids.add(e.id);
   }
 }
 
 export function parseSkillPackage(input: { text?: unknown; files?: unknown }, env: NodeJS.ProcessEnv): SkillPackage {
-  if (input.text !== undefined && input.files !== undefined) bad("text 와 files 는 함께 주지 않는다");
+  if (input.text !== undefined && input.files !== undefined) bad("text 와 files 는 함께 주지 않아요");
   const entries: unknown = input.files === undefined ? [{ path: "SKILL.md", content: input.text }] : input.files;
-  if (!Array.isArray(entries) || entries.length < 1 || entries.length > MAX_PACKAGE_FILES) bad("꾸러미는 1~32개 파일이어야 한다");
+  if (!Array.isArray(entries) || entries.length < 1 || entries.length > MAX_PACKAGE_FILES) bad("꾸러미는 1~32개 파일이어야 해요");
   const seen = new Map<string, string>();
   let total = 0;
   const files: SkillFile[] = entries.map((entry: unknown) => {
-    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) bad("꾸러미 파일은 path·content 객체여야 한다");
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) bad("꾸러미 파일은 path·content 객체여야 해요");
     const e = entry as Record<string, unknown>;
-    if (Object.keys(e).some((k) => k !== "path" && k !== "content")) bad("꾸러미 파일에는 path·content 만 받는다");
+    if (Object.keys(e).some((k) => k !== "path" && k !== "content")) bad("꾸러미 파일에는 path·content 만 받아요");
     checkPath(e.path, env);
     const path = e.path;
     const bits = path.split("/");
     for (let i = 1; i <= bits.length; i++) {
       const prefix = bits.slice(0, i).join("/");
       const key = prefix.toLowerCase();
-      if (seen.has(key) && (seen.get(key) !== prefix || i === bits.length)) bad("꾸러미 경로가 중복되거나 대소문자만 다르다");
+      if (seen.has(key) && (seen.get(key) !== prefix || i === bits.length)) bad("꾸러미 경로가 중복되거나 대소문자만 달라요");
       seen.set(key, prefix);
     }
     const content = normalizedText(e.content, path, env, path === "SKILL.md" ? MAX_SKILL_BYTES : MAX_FILE_BYTES);
     const size = Buffer.byteLength(content);
     total += size;
-    if (total > MAX_PACKAGE_BYTES) bad("꾸러미 합은 256KB 이하여야 한다");
+    if (total > MAX_PACKAGE_BYTES) bad("꾸러미 합은 256KB 이하여야 해요");
     return { path, content, size, sha256: sha(content), role: skillFileRole(path, content) };
   }).sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
   // 파일과 디렉터리가 같은 경로를 차지하는 입력도 디스크에 쓰기 전에 거절한다.
-  for (const f of files) if (files.some((g) => g.path.startsWith(`${f.path}/`))) bad("파일 경로가 다른 파일의 디렉터리다");
+  for (const f of files) if (files.some((g) => g.path.startsWith(`${f.path}/`))) bad("파일 경로가 다른 파일의 디렉터리예요");
   const main = files.find((f) => f.path === "SKILL.md");
-  if (main === undefined) bad("꾸러미에 SKILL.md 가 필요하다");
+  if (main === undefined) bad("꾸러미에 SKILL.md 가 필요해요");
   const parsed = parseSkillMd(main.content, env);
   const evals = files.find((f) => f.path === "evals/evals.json");
   if (evals !== undefined) checkEvals(evals.content, parsed.name);
@@ -207,11 +207,11 @@ export function checkedPath(root: string, target: string): string {
   const base = resolve(root);
   const path = resolve(target);
   const rel = relative(base, path);
-  if (isAbsolute(rel) || rel === ".." || rel.startsWith(`..${sep}`) || resolve(base, rel) !== path) bad("스킬 저장 경계를 벗어난 경로다");
+  if (isAbsolute(rel) || rel === ".." || rel.startsWith(`..${sep}`) || resolve(base, rel) !== path) bad("스킬 저장 경계를 벗어난 경로예요");
   let p = base;
   for (const part of ["", ...rel.split(sep).filter(Boolean)]) {
     if (part !== "") p = join(p, part);
-    try { if (lstatSync(p).isSymbolicLink()) bad("스킬 파일·폴더의 심볼릭 링크·정션은 받지 않는다"); }
+    try { if (lstatSync(p).isSymbolicLink()) bad("스킬 파일·폴더의 심볼릭 링크·정션은 받지 않아요"); }
     catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e; }
   }
   return path;
@@ -228,25 +228,25 @@ export function readSkillPackage(path: string, env: NodeJS.ProcessEnv): SkillPac
   let total = 0;
   const read = (file: string, rel: string): void => {
     const st = lstatSync(file);
-    if (st.isSymbolicLink() || !st.isFile()) bad(`${rel}: 글 파일만 받는다(링크·정션 불가)`);
-    if (st.size > (rel === "SKILL.md" ? MAX_SKILL_BYTES : MAX_FILE_BYTES) || entries.length >= MAX_PACKAGE_FILES || total + st.size > MAX_PACKAGE_BYTES) bad("꾸러미 파일 수·바이트 한도를 넘었다");
+    if (st.isSymbolicLink() || !st.isFile()) bad(`${rel}: 글 파일만 받아요(링크·정션 불가)`);
+    if (st.size > (rel === "SKILL.md" ? MAX_SKILL_BYTES : MAX_FILE_BYTES) || entries.length >= MAX_PACKAGE_FILES || total + st.size > MAX_PACKAGE_BYTES) bad("꾸러미 파일 수·바이트 한도를 넘었어요");
     const bytes = readFileSync(file);
     total += bytes.length;
     let content: string;
-    try { content = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes); } catch { bad(`${rel}: 온전한 UTF-8 글 파일이 아니다(바이너리 불가)`); }
+    try { content = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes); } catch { bad(`${rel}: 온전한 UTF-8 글 파일이 아니에요(바이너리 불가)`); }
     entries.push({ path: rel, content });
   };
   const walk = (dir: string, prefix: string): void => {
     checkedPath(path, dir);
     const names = readdirSync(dir);
     // 해시는 파일만 묶는다 — 해시에 안 잡히는 빈 폴더는 받지 않는다.
-    if (names.length === 0) bad(`${prefix || "꾸러미"}: 빈 폴더는 받지 않는다`);
+    if (names.length === 0) bad(`${prefix || "꾸러미"}: 빈 폴더는 받지 않아요`);
     for (const name of names) {
       const rel = prefix === "" ? name : `${prefix}/${name}`;
-      noSecrets(rel, env, "꾸러미 경로에 비밀이 들어 있다");
+      noSecrets(rel, env, "꾸러미 경로에 비밀이 들어 있어요");
       const file = join(dir, name);
       const st = lstatSync(file);
-      if (st.isSymbolicLink()) bad("스킬 파일·폴더의 심볼릭 링크·정션은 받지 않는다");
+      if (st.isSymbolicLink()) bad("스킬 파일·폴더의 심볼릭 링크·정션은 받지 않아요");
       checkPath(rel, env);
       if (st.isDirectory()) walk(file, rel); else read(file, rel);
     }
@@ -263,10 +263,10 @@ export function writeSkillPackage(root: string, target: string, pack: SkillPacka
   const claim = `${target}.claim`;
   checkedPath(root, claim);
   try { mkdirSync(claim, { mode: 0o700 }); }
-  catch (e) { if ((e as NodeJS.ErrnoException).code === "EEXIST") throw new OrbitError("CONFLICT", "같은 꾸러미 자리가 이미 예약되어 있다"); throw e; }
+  catch (e) { if ((e as NodeJS.ErrnoException).code === "EEXIST") throw new OrbitError("CONFLICT", "같은 꾸러미 자리가 이미 예약되어 있어요"); throw e; }
   let temp: string | null = null;
   try {
-    if (diskExists(target)) throw new OrbitError("CONFLICT", "같은 꾸러미 폴더가 이미 있다");
+    if (diskExists(target)) throw new OrbitError("CONFLICT", "같은 꾸러미 폴더가 이미 있어요");
     temp = mkdtempSync(join(dirname(target), `.tmp-${randomBytes(6).toString("hex")}-`));
     for (const f of pack.files) {
       const dest = checkedPath(temp, join(temp, ...f.path.split("/")));
@@ -274,7 +274,7 @@ export function writeSkillPackage(root: string, target: string, pack: SkillPacka
       writeFileSync(dest, f.content, { flag: "wx", mode: 0o600 });
     }
     checkedPath(root, target);
-    if (diskExists(target)) throw new OrbitError("CONFLICT", "같은 꾸러미 폴더가 이미 있다");
+    if (diskExists(target)) throw new OrbitError("CONFLICT", "같은 꾸러미 폴더가 이미 있어요");
     renameSync(temp, target);
     temp = null;
   } finally {

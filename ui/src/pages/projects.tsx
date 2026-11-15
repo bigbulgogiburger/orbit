@@ -154,7 +154,7 @@ function MemberRow({ projectId, m, canManage, refresh }: { projectId: string; m:
             className="rounded-full text-bad hover:text-bad"
             onAct={() => del(base)}
             confirmTitle="구성원에서 뺄까요?"
-            confirm={`${m.name} 은(는) 이 프로젝트의 결정에 더 답할 수 없어요(전체 역할이 owner 이면 그대로예요).`}
+            confirm={`${m.name}${josa(m.name, "은", "는")} 이 프로젝트의 결정에 더 답할 수 없어요(전체 역할이 owner 이면 그대로예요).`}
             confirmLabel="빼기"
             danger
             ok="뺐어요"
@@ -513,3 +513,4 @@ export function ProjectPage({ id }: { id: string }) {
   );
 }
 import { DeployPanel } from "@/components/deploy";
+import { josa } from "@/lib/plain";

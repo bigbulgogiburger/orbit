@@ -458,7 +458,7 @@ type Plan = Facts & { remoteOid: string | null; upToDate: boolean; viewHash: str
 async function readCtx(app: App, projectId: string, path: string) {
   const read = await readContext({ repoDir: path, home: app.home, head: "HEAD", base: "HEAD" });
   if (!read.ok) throw new OrbitError(read.code === "NOT_APPROVED" ? "FORBIDDEN" : "BAD_INPUT", read.message);
-  if (!getProject(app, projectId).repos.some((r) => r.rootCommit === read.ctx.repo.rootCommit)) throw new OrbitError("NOT_FOUND", "이 프로젝트에 붙은 저장소가 아니다");
+  if (!getProject(app, projectId).repos.some((r) => r.rootCommit === read.ctx.repo.rootCommit)) throw new OrbitError("NOT_FOUND", "이 프로젝트에 붙은 저장소가 아니에요");
   return read.ctx;
 }
 
@@ -655,7 +655,7 @@ const errCode = (code: string): ErrorCode => (CONFLICT_CODES.has(code) ? "CONFLI
  */
 export async function pushNow(app: App, req: { projectId: string; path: string; person: Person; via: Via; viewHash: unknown }): Promise<PushResult> {
   const person = mustBeHuman(app, req.person, req.projectId, req.via, "원격 push");
-  if (typeof req.viewHash !== "string" || !HASH.test(req.viewHash)) throw new OrbitError("BAD_INPUT", "미리 보기에서 본 지문(viewHash)이 없다 — 먼저 미리 보기를 여세요");
+  if (typeof req.viewHash !== "string" || !HASH.test(req.viewHash)) throw new OrbitError("BAD_INPUT", "미리 보기에서 본 지문(viewHash)이 없어요 — 먼저 미리 보기를 여세요");
   const seen = req.viewHash;
   const ctx0 = await readCtx(app, req.projectId, req.path);
   const subject = `repo:${ctx0.repo.rootCommit}`;

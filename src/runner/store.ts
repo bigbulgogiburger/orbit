@@ -16,7 +16,7 @@ export function storeFor(commonDir: string): Store {
 const jsonText = (v: unknown): string => `${JSON.stringify(v, null, 2)}\n`;
 
 function safe(name: string, what: string): string {
-  if (!isSafeName(name)) throw new Error(`${what} 가 파일 이름으로 안전하지 않다: ${name}`);
+  if (!isSafeName(name)) throw new Error(`${what} 가 파일 이름으로 안전하지 않아요: ${name}`);
   return name;
 }
 

@@ -7,9 +7,9 @@ import { githubIssueUrl } from "./web-links.ts";
 type Reply = { ok: true; v: unknown } | { ok: false; message: string; status?: number };
 export async function githubRequest(path: string, token: string, body?: unknown): Promise<Reply> {
   if (!/^repos\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+(?:\/(?:issues|pulls|commits)(?:[/?][A-Za-z0-9._~/?=&-]*)?)?$/.test(path))
-    return { ok: false, message: "허용되지 않은 GitHub API 경로다" };
+    return { ok: false, message: "허용되지 않은 GitHub API 경로예요" };
   const stop = workSignal();
-  if (stop?.aborted) return { ok: false, message: "종료 중이라 GitHub 요청을 시작하지 않았다" };
+  if (stop?.aborted) return { ok: false, message: "종료 중이라 GitHub 요청을 시작하지 않았어요" };
   try {
     const timeout = AbortSignal.timeout(20_000);
     const res = await fetch(`https://api.github.com/${path}`, {
@@ -20,7 +20,7 @@ export async function githubRequest(path: string, token: string, body?: unknown)
     });
     if (!res.ok) { await res.body?.cancel().catch(() => {}); return { ok: false, status: res.status, message: `GitHub 요청 실패(HTTP ${res.status}) — 저장소·토큰 권한을 확인하세요` }; }
     const reader = res.body?.getReader();
-    if (!reader) return { ok: false, message: "GitHub 응답이 비어 있다" };
+    if (!reader) return { ok: false, message: "GitHub 응답이 비어 있어요" };
     const chunks: Uint8Array[] = [];
     let size = 0;
     try {
@@ -28,12 +28,12 @@ export async function githubRequest(path: string, token: string, body?: unknown)
         const r = await reader.read();
         if (r.done) break;
         size += r.value.byteLength;
-        if (size > 16 * 1024 * 1024) { await reader.cancel(); return { ok: false, message: "GitHub 응답이 너무 크다" }; }
+        if (size > 16 * 1024 * 1024) { await reader.cancel(); return { ok: false, message: "GitHub 응답이 너무 커요" }; }
         chunks.push(r.value);
       }
     } finally { reader.releaseLock(); }
     return { ok: true, v: JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown };
-  } catch { return { ok: false, message: "GitHub 연결·응답을 읽지 못했다" }; }
+  } catch { return { ok: false, message: "GitHub 연결·응답을 읽지 못했어요" }; }
 }
 const restIssue = (v: unknown): ExtIssue | null => {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
@@ -49,7 +49,7 @@ export async function githubList(repo: string, token: string): Promise<FetchOutc
   for (let page = 1; page <= 10; page++) {
     const r = await githubRequest(`repos/${repo}/issues?state=open&per_page=100&page=${page}`, token);
     if (!r.ok) return { ok: false, status: "failed", code: "GITHUB", message: r.message };
-    if (!Array.isArray(r.v)) return { ok: false, status: "failed", code: "OUTPUT", message: "GitHub 이슈 응답이 목록이 아니다" };
+    if (!Array.isArray(r.v)) return { ok: false, status: "failed", code: "OUTPUT", message: "GitHub 이슈 응답이 목록이 아니에요" };
     for (const x of r.v) {
       const i = restIssue(x);
       if (i === null) { if (!(typeof x === "object" && x !== null && "pull_request" in x)) skipped++; }
@@ -64,7 +64,7 @@ export async function githubView(repo: string, n: number, token: string): Promis
   const r = await githubRequest(`repos/${repo}/issues/${n}`, token);
   if (!r.ok) return r;
   const issue = restIssue(r.v);
-  return issue !== null && issue.number === n ? { ok: true, issue } : { ok: false, message: "GitHub 이슈 응답 모양이 틀리다" };
+  return issue !== null && issue.number === n ? { ok: true, issue } : { ok: false, message: "GitHub 이슈 응답 모양이 틀려요" };
 }
 export async function githubComment(repo: string, n: number, token: string, body: string): Promise<{ ok: true } | { ok: false; message: string }> {
   const r = await githubRequest(`repos/${repo}/issues/${n}/comments`, token, { body });
@@ -77,6 +77,6 @@ export async function githubCreate(repo: string, token: string, title: string, b
   if (!r.ok) return { ok: false, sent: r.status === undefined || r.status >= 500, message: r.message };
   const v = r.v as Record<string, unknown> | null;
   const n = v?.number;
-  if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 1) return { ok: false, sent: true, message: "GitHub 가 만든 이슈 번호를 읽지 못했다 — GitHub 에서 확인하세요" };
+  if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 1) return { ok: false, sent: true, message: "GitHub 가 만든 이슈 번호를 읽지 못했어요 — GitHub 에서 확인하세요" };
   return { ok: true, number: n, key: `#${n}`, url: typeof v?.html_url === "string" ? v.html_url : githubIssueUrl(repo, n) };
 }

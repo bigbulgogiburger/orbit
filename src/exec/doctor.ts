@@ -28,7 +28,7 @@ export type LocationDoctor = { location: string; kind: ExecLocation["kind"]; ok:
 export const DOCTOR_TIMEOUT_SEC = 20;
 
 /** 두뇌가 바깥에 나가는 docker 장소의 경고 문구 — 목록·검진·CLI 가 같은 말을 쓴다. */
-export const BRIDGE_WARNING = "두뇌가 네트워크에 나감(bridge) — 두뇌 컨테이너가 바깥(모델 API·사내망·이 PC 에서 열린 포트 등)에 닿고 두뇌에게 허락한 모델 키가 안으로 간다. 격리 판정은 파일 기준이라 그대로이고, 검사는 늘 네트워크 없음";
+export const BRIDGE_WARNING = "두뇌가 네트워크에 나감(bridge) — 두뇌 컨테이너가 바깥(모델 API·사내망·이 PC 에서 열린 포트 등)에 닿고 두뇌에게 허락한 모델 키가 안으로 가요. 격리 판정은 파일 기준이라 그대로이고, 검사는 늘 네트워크 없음";
 
 /** 한 줄 요약 — 한국어 Windows ssh 가 CP949 바이트를 8진 표기로 내보낸 부분은 사람이 못 읽으니 안내로 바꾼다. */
 export const firstLine = (s: string, values?: readonly string[]): string => {
@@ -62,7 +62,7 @@ async function checkToolWork(app: App, tool: ExecTool, docker: Pick<DockerConfig
   const text = maskedOutput(r, values);
   const no = (reason: string): ToolDoctor => ({ tool, ok: false, version: null, reason: mask(reason), at: at() });
   if (!r.started) return no(`설치 안 됨 — PATH 에서 ${tool} 실행 파일을 찾지 못했어요`);
-  if (r.timedOut) return no(`${DOCTOR_TIMEOUT_SEC}초 안에 답이 없다`);
+  if (r.timedOut) return no(`${DOCTOR_TIMEOUT_SEC}초 안에 답이 없어요`);
   if (tool === "docker") {
     const v = firstLine(text.stdout, values);
     if (r.exitCode !== 0) {
@@ -74,13 +74,13 @@ async function checkToolWork(app: App, tool: ExecTool, docker: Pick<DockerConfig
         : `docker 가 실패했어요(종료 코드 ${String(r.exitCode)})`;
       return { ...no(summary), detail: detailText(text.stderr, values) };
     }
-    if (!/^\d+\.\d+/.test(firstLine(r.stdout))) return no(firstLine(`알 수 없는 답 — 서버 버전을 읽지 못했다${firstLine(r.stdout) === "" ? "" : `: ${text.stdout}`}`, values));
+    if (!/^\d+\.\d+/.test(firstLine(r.stdout))) return no(firstLine(`알 수 없는 답 — 서버 버전을 읽지 못했어요${firstLine(r.stdout) === "" ? "" : `: ${text.stdout}`}`, values));
     return { tool, ok: true, version: v, reason: null, at: at() };
   }
   // ssh -V 는 버전을 stderr 에 쓴다.
   const v = firstLine(`${text.stderr}\n${text.stdout}`, values);
   if (r.exitCode !== 0) return no(firstLine(`실패(종료 코드 ${String(r.exitCode)}) — ${text.stderr || text.stdout || "출력 없음"}`, values));
-  if (firstLine(`${r.stderr}\n${r.stdout}`) === "") return no("알 수 없는 답 — 버전을 읽지 못했다");
+  if (firstLine(`${r.stderr}\n${r.stdout}`) === "") return no("알 수 없는 답 — 버전을 읽지 못했어요");
   return { tool, ok: true, version: v, reason: null, at: at() };
 }
 
@@ -127,7 +127,7 @@ async function doctorLocationWork(app: App, key: string, actor: string): Promise
     // context 를 고른 장소는 그 엔진이 이 PC 인지 먼저 본다(엔진 메타데이터만 읽는 로컬 명령) — 원격 엔진이면 그쪽에 접속(version)하지도 않는다.
     if (loc.config.context !== null) {
       const r = await runArgv("docker", contextInspectArgs(loc.config.context), { cwd: tmpdir(), env, timeoutSec: DOCTOR_TIMEOUT_SEC, maxBytes: 64 * 1024 });
-      reason = !r.started ? "설치 안 됨 — docker 를 PATH 에서 찾지 못했다" : engineProblem(loc.config.context, { ok: !r.timedOut && r.exitCode === 0, stdout: r.stdout, stderr: r.stderr }, outputMask(r, values));
+      reason = !r.started ? "설치 안 됨 — docker 를 PATH 에서 찾지 못했어요" : engineProblem(loc.config.context, { ok: !r.timedOut && r.exitCode === 0, stdout: r.stdout, stderr: r.stderr }, outputMask(r, values));
     }
     tool = reason === null ? await checkTool(app, "docker", loc.config) : { tool: "docker", ok: false, version: null, reason, at: app.now().toISOString() };
     if (loc.config.context === null) record(app, tool); // 기본 엔진 검진만 도구 표에 남긴다(context 장소는 그 장소의 것)
@@ -138,7 +138,7 @@ async function doctorLocationWork(app: App, key: string, actor: string): Promise
     }
     if (loc.config.brainNetwork === "bridge") warnings.push(BRIDGE_WARNING);
     const set = Object.keys(app.env).filter((k) => IGNORED_DOCKER_ENV.includes(k.toUpperCase()) && (app.env[k] ?? "") !== "");
-    if (set.length > 0) warnings.push(`데몬 환경의 ${set.join("·")} 는 docker 에 넘기지 않는다 — 다른 엔진을 쓰려면 이 장소의 context 칸에 그 이름을 적으세요(이 PC 엔진만 쓸 수 있다)`);
+    if (set.length > 0) warnings.push(`데몬 환경의 ${set.join("·")} 는 docker 에 넘기지 않아요 — 다른 엔진을 쓰려면 이 장소의 context 칸에 그 이름을 적으세요(이 PC 엔진만 쓸 수 있어요)`);
   } else {
     tool = await checkTool(app, "ssh");
     record(app, tool);
@@ -191,7 +191,7 @@ export async function switchDockerContext(app: App, key: string, context: unknow
     if (typeof context !== "string" || context === "" || context === "default") throw new OrbitError("BAD_INPUT", "바꿀 docker context 이름을 주세요(default 말고)");
     const values = secretValues(app.env);
     const r = await runArgv("docker", contextInspectArgs(context), { cwd: tmpdir(), env: childEnv(app.env), timeoutSec: DOCTOR_TIMEOUT_SEC, maxBytes: 64 * 1024 });
-    const problem = !r.started ? "설치 안 됨 — docker 를 PATH 에서 찾지 못했다" : engineProblem(context, { ok: !r.timedOut && r.exitCode === 0, stdout: r.stdout, stderr: r.stderr }, outputMask(r, values));
+    const problem = !r.started ? "설치 안 됨 — docker 를 PATH 에서 찾지 못했어요" : engineProblem(context, { ok: !r.timedOut && r.exitCode === 0, stdout: r.stdout, stderr: r.stderr }, outputMask(r, values));
     if (problem !== null) throw new OrbitError("HOLD", `이 context 로 바꾸지 않았어요 — ${outputMasker(values)(problem)}`);
     return setDockerContext(app, loc.id, context, actor);
   });

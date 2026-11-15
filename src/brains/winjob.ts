@@ -167,9 +167,9 @@ function startBroker(key: string, shell: string, readyMs: number): Broker {
     // 이미 준비됐으면 아무 일도 없다(약속은 한 번만 정해진다).
     readyOk(
       failMsg ??
-        (timedOut && !readyDone ? `보조 프로세스가 ${readyMs}ms 안에 준비되지 않았다`
-          : why === "" ? "보조 프로세스가 준비되기 전에 끝났다"
-            : `보조 프로세스가 준비되기 전에 끝났다: ${why}`),
+        (timedOut && !readyDone ? `보조 프로세스가 ${readyMs}ms 안에 준비되지 않았어요`
+          : why === "" ? "보조 프로세스가 준비되기 전에 끝났어요"
+            : `보조 프로세스가 준비되기 전에 끝났어요: ${why}`),
     );
   };
   /** stdin 을 닫는다(보조가 끝나며 쥔 상자도 닫힌다). 3초 안에 안 끝나면 끊는다. */
@@ -247,7 +247,7 @@ function startBroker(key: string, shell: string, readyMs: number): Broker {
       stdio: ["pipe", "pipe", "ignore"],
     });
   } catch (e) {
-    failMsg = `보조 프로세스를 띄우지 못했다: ${(e as Error).message}`;
+    failMsg = `보조 프로세스를 띄우지 못했어요: ${(e as Error).message}`;
     die();
     return b;
   }
@@ -325,7 +325,7 @@ export async function openJob(o: { shell?: string; readyMs?: number } = {}): Pro
     const b = brokers.get(key) ?? startBroker(key, shell, readyMs);
     b.hold();
     const err = await b.ready;
-    if (workSignal()?.aborted) { b.drop(); return { error: "종료 중이라 작업 개체를 만들지 않았다" }; }
+    if (workSignal()?.aborted) { b.drop(); return { error: "종료 중이라 작업 개체를 만들지 않았어요" }; }
     if (err !== null) {
       b.drop();
       return { error: err };
@@ -334,8 +334,8 @@ export async function openJob(o: { shell?: string; readyMs?: number } = {}): Pro
     const m = made === null ? null : /^ok (\d+)$/.exec(made);
     if (m !== null) return boxOf(b, m[1] as string);
     b.drop();
-    if (made !== null) return { error: `상자를 만들지 못했다: ${made.slice(0, 300)}` };
-    if (attempt >= 1) return { error: "보조 프로세스가 답하지 않았다" };
+    if (made !== null) return { error: `상자를 만들지 못했어요: ${made.slice(0, 300)}` };
+    if (attempt >= 1) return { error: "보조 프로세스가 답하지 않았어요" };
   }
 }
 
@@ -349,9 +349,9 @@ function boxOf(b: Broker, id: string): WinJob {
   const kill = async (): Promise<boolean> => closed === null && (await b.ask(`kill ${id}`)) === "ok";
   return {
     assign: async (pid) => {
-      if (closed !== null) return "상자가 닫혔다";
+      if (closed !== null) return "상자가 닫혔어요";
       const r = await b.ask(`assign ${id} ${pid}`);
-      return r === "ok" ? null : (r ?? "보조 프로세스가 답하지 않았다");
+      return r === "ok" ? null : (r ?? "보조 프로세스가 답하지 않았어요");
     },
     count,
     kill,

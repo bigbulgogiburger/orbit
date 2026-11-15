@@ -65,7 +65,7 @@ test("맡기기 → run(refs: 저장소·base·보안 샌드박스 아님) · �
   const r = await o.post(`/api/work/${work.id}/delegate`, { version: work.version });
   assert.equal(r.status, 200, r.text);
   const j = r.json as { runId: string; status: string; hold: string | null; note: string };
-  assert.match(j.note, /보안 샌드박스가 아니다/);
+  assert.match(j.note, /보안 샌드박스가 아니에요/);
   assert.equal(j.status, "running", String(j.hold));
   await settle(j.runId);
   const one = (await o.get(`/api/runs/${j.runId}`)).json as { run: Run & { refs: Record<string, unknown> }; live: boolean };

@@ -104,6 +104,22 @@ export function draftPreset(d: AgentDraftView): Record<string, string> {
 /** 빈 필수 칸 이름(서버가 정한 목록)을 사람 말로. */
 export const missingText = (s: Pick<ClarifySession, "missing" | "slotLabels">, keys: readonly string[] = s.missing): string => keys.map((k) => s.slotLabels[k] ?? k).join(", ");
 
+/**
+ * 말풍선으로 그리지 않을 줄 — 띠가 마지막 막힘을 보이면 그 줄, 그리고 뒤에 같은 글의 막힘이 또 있는 앞 막힘 줄(ORB-260).
+ * 막힌 채 다시 보내면 같은 이유가 말풍선·띠로 두 번 보이지 않게 — 사람이 보낸 말은 그대로 남는다.
+ */
+export function hiddenChatLines(chat: readonly Pick<ClarifyLine, "held" | "text">[], band: boolean): Set<number> {
+  const out = new Set<number>();
+  const later = new Set<string>();
+  for (let i = chat.length - 1; i >= 0; i--) {
+    const c = chat[i]!;
+    if (c.held !== true) continue;
+    if ((band && i === chat.length - 1) || later.has(c.text)) out.add(i);
+    later.add(c.text);
+  }
+  return out;
+}
+
 /** 막힌 줄이 예산 미설정이면 그 자리에 '지금 정하기'(#/budget) 링크를 그린다(ORB-206) — 코드가 BUDGET_UNSET 일 때만. */
 export const budgetLink = (c: Pick<ClarifyLine, "held" | "code">): boolean => c.held === true && c.code === "BUDGET_UNSET";
 

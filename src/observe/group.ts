@@ -36,14 +36,14 @@ async function customMatches(lines: string[], pattern: string): Promise<number[]
   if (!pattern) return [];
   return new Promise((resolve, reject) => {
     const w = new Worker(`const {parentPort,workerData}=require('node:worker_threads'); try { const re=new RegExp(workerData.pattern,'i'); parentPort.postMessage(workerData.lines.flatMap((s,i)=>re.test(s)?[i]:[])); } catch { parentPort.postMessage(null); }`, { eval: true, workerData: { lines, pattern }, resourceLimits: { maxOldGenerationSizeMb: 16 } });
-    const timer = setTimeout(() => { void w.terminate(); reject(new OrbitError("HOLD", "에러 정규식의 시간 상한(250ms)을 넘었다 → 못 읽음")); }, 250);
-    w.once("message", (v: number[] | null) => { clearTimeout(timer); void w.terminate(); if (v === null) reject(new OrbitError("HOLD", "에러 정규식을 읽지 못했다")); else resolve(v); });
+    const timer = setTimeout(() => { void w.terminate(); reject(new OrbitError("HOLD", "에러 정규식의 시간 상한(250ms)을 넘었어요 → 못 읽음")); }, 250);
+    w.once("message", (v: number[] | null) => { clearTimeout(timer); void w.terminate(); if (v === null) reject(new OrbitError("HOLD", "에러 정규식을 읽지 못했어요")); else resolve(v); });
     w.once("error", () => { clearTimeout(timer); reject(new OrbitError("HOLD", "에러 정규식 처리 실패")); });
   });
 }
 function boundedLines(raw: string): string[] {
   const lines = raw.split(/\r?\n/);
-  if (lines.length > 4000 || lines.some((l) => l.length > 16_000)) throw new OrbitError("HOLD", "로그 줄 상한을 넘었다 → 못 읽음");
+  if (lines.length > 4000 || lines.some((l) => l.length > 16_000)) throw new OrbitError("HOLD", "로그 줄 상한을 넘었어요 → 못 읽음");
   return lines;
 }
 type MessageLine = { body: string; identity: string; at?: string };
@@ -57,7 +57,7 @@ function journalRecord(raw: string): { message: string | null; stamp?: string } 
   const at = typeof stamp === "string" && /^\d{1,20}$/.test(stamp) ? { stamp } : {};
   // Other fields are metadata and may hold byte arrays; they are never read or echoed.
   if (!("MESSAGE" in record)) return { message: null, ...at };
-  if (record.MESSAGE === null) throw new OrbitError("HOLD", "journal MESSAGE가 잘렸다 → 못 읽음");
+  if (record.MESSAGE === null) throw new OrbitError("HOLD", "journal MESSAGE가 잘렸어요 → 못 읽음");
   const decode = (v: unknown): string | null => {
     if (typeof v === "string") return v;
     if (Array.isArray(v) && v.every(n => Number.isInteger(n) && n >= 0 && n <= 255)) return Buffer.from(v).toString("utf8");
@@ -70,7 +70,7 @@ function journalRecord(raw: string): { message: string | null; stamp?: string } 
     if (parts.every(p => p !== null)) message = parts.join("\n");
   }
   // Falling back to the raw JSON would leave byte-array secrets unmasked.
-  if (message === null) throw new OrbitError("HOLD", "journal MESSAGE를 읽지 못했다 → 못 읽음");
+  if (message === null) throw new OrbitError("HOLD", "journal MESSAGE를 읽지 못했어요 → 못 읽음");
   return { message, ...at };
 }
 /** Decode before masking; never rewrite JSON keys or leave binary MESSAGE bytes unmasked. */
@@ -110,7 +110,7 @@ function messageLines(raw: string, source: Source, display = false): MessageLine
     return [{ body: stamped ? line.slice(stamped[0].length) : line, identity: line,
       ...(Number.isFinite(time) ? { at: new Date(time).toISOString() } : {}) }];
   });
-  if (lines.length > 4000) throw new OrbitError("HOLD", "로그 줄 상한을 넘었다 → 못 읽음");
+  if (lines.length > 4000) throw new OrbitError("HOLD", "로그 줄 상한을 넘었어요 → 못 읽음");
   return lines;
 }
 const SERVER_KEYS = new Set(["node", "host", "hostname", "instance", "server", "pod", "container", "pid",
@@ -153,7 +153,7 @@ function piecesFrom(lines: MessageLine[], custom: Set<number>, display?: Message
       ...(displaySnippet !== snippet ? { displaySnippet } : {}),
       ...(lines[i]!.at ? { at: lines[i]!.at } : {}),
     });
-    if (found.length > 100) throw new OrbitError("HOLD", "한 번의 에러 상한(100)을 넘었다 → 못 읽음");
+    if (found.length > 100) throw new OrbitError("HOLD", "한 번의 에러 상한(100)을 넘었어요 → 못 읽음");
   }
   return found;
 }
@@ -166,7 +166,7 @@ export async function errorsIn(raw: string, source: Source, displayRaw?: string)
 export async function errorsInMessages(events: { id: string; text: string; at: string; displayText?: string }[], source: Source): Promise<{ piece: ErrorPiece; at: string }[]> {
   const blocks = events.map((e) => ({ event: e, lines: messageLines(e.text, source), display: e.displayText === undefined ? undefined : messageLines(e.displayText, source, true) }));
   const lines = blocks.flatMap((e) => e.lines);
-  if (lines.length > 4000) throw new OrbitError("HOLD", "로그 줄 상한을 넘었다 → 못 읽음");
+  if (lines.length > 4000) throw new OrbitError("HOLD", "로그 줄 상한을 넘었어요 → 못 읽음");
   const custom = await customMatches(
     lines.map(line => line.body), source.errorPattern,
   );
@@ -176,17 +176,17 @@ export async function errorsInMessages(events: { id: string; text: string; at: s
     const selected = new Set(custom.filter((i) => i >= offset && i < offset + b.lines.length).map((i) => i - offset));
     for (const piece of piecesFrom(b.lines, selected, b.display)) out.push({ piece, at: b.event.at });
     offset += b.lines.length;
-    if (out.length > 100) throw new OrbitError("HOLD", "한 번의 에러 상한(100)을 넘었다 → 못 읽음");
+    if (out.length > 100) throw new OrbitError("HOLD", "한 번의 에러 상한(100)을 넘었어요 → 못 읽음");
   }
   return out;
 }
 export function routeAgent(app: App, projectId: string): { id: string | null; reason: string } {
   const lead = leadOf(app, projectId);
-  if (!lead || !canWork(lead)) return { id: null, reason: "활성 리드가 없어 담당 선택을 기다린다" };
+  if (!lead || !canWork(lead)) return { id: null, reason: "활성 리드가 없어 담당 선택을 기다려요" };
   const candidates = listAgents(app, { projectId }).filter((a) => canWork(a) && a.reportsTo === lead.id && (a.role === "ops" || a.role === "builder"));
   candidates.sort((a, b) => Number(a.role !== "ops") - Number(b.role !== "ops") || a.id.localeCompare(b.id));
   const chosen = candidates[0];
-  return { id: chosen?.id ?? null, reason: chosen ? `리드 ${lead.name}: 활성 직속 ops 우선, 다음 builder, id 순으로 ${chosen.name} 선택(규칙 기반)` : `리드 ${lead.name}: 활성 직속 ops·builder 가 없어 담당 선택을 기다린다` };
+  return { id: chosen?.id ?? null, reason: chosen ? `리드 ${lead.name}: 활성 직속 ops 우선, 다음 builder, id 순으로 ${chosen.name} 선택(규칙 기반)` : `리드 ${lead.name}: 활성 직속 ops·builder 가 없어 담당 선택을 기다려요` };
 }
 const UNSAFE_WORK_TEXT = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad\u115f\u1160\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\u3164\ufeff\uffa0]/g;
 function visibleWorkText(value: string, max = Infinity): string {

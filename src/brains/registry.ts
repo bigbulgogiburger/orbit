@@ -46,23 +46,23 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 
 /** 사용자 프로필을 엄격히 검사한다. 모르는 키·안전하지 않은 값은 통째로 거절. */
 export function parseProfile(v: unknown): BrainProfile {
-  if (!isObj(v)) throw new OrbitError("BAD_INPUT", "두뇌 프로필은 객체여야 한다");
+  if (!isObj(v)) throw new OrbitError("BAD_INPUT", "두뇌 프로필은 객체여야 해요");
   const allowed = ["name", "kind", "label", "model", "cli", "envAllow", "auth", "permission", "timeoutSec", "inactivitySec", "location", "options", "windowsSandbox"];
   for (const k of Object.keys(v)) if (!allowed.includes(k)) throw new OrbitError("BAD_INPUT", `두뇌 프로필의 모르는 키: ${k}`);
   const name = text(v.name, "두뇌 이름", { max: 40 });
   if (!NAME.test(name)) throw new OrbitError("BAD_INPUT", "두뇌 이름은 영어 소문자로 시작하는 1~40자");
   const kind = oneOfValue(v.kind, BRAIN_KINDS, "두뇌 종류");
-  if (Object.hasOwn(v, "windowsSandbox") && kind !== "codex") throw new OrbitError("BAD_INPUT", "Windows 샌드박스는 codex 두뇌만 고를 수 있다");
+  if (Object.hasOwn(v, "windowsSandbox") && kind !== "codex") throw new OrbitError("BAD_INPUT", "Windows 샌드박스는 codex 두뇌만 고를 수 있어요");
   const windowsSandbox = Object.hasOwn(v, "windowsSandbox") ? oneOfValue(v.windowsSandbox, ["user", "unelevated"] as const, "Windows 샌드박스") : undefined;
   const label = v.label === undefined ? name : text(v.label, "설명", { max: 80 });
   const model = v.model === undefined || v.model === null || v.model === "" ? null : text(v.model, "모델", { max: 64 });
-  if (model !== null && !MODEL.test(model)) throw new OrbitError("BAD_INPUT", "모델 이름이 안전하지 않다");
+  if (model !== null && !MODEL.test(model)) throw new OrbitError("BAD_INPUT", "모델 이름이 안전하지 않아요");
   const cli = v.cli === undefined || v.cli === null || v.cli === "" ? null : text(v.cli, "실행 파일", { max: 300 });
   if (cli !== null && !BARE_COMMAND.test(cli) && !(SAFE_ARG.test(cli) && /^([A-Za-z]:\\|\/)/.test(cli))) throw new OrbitError("BAD_INPUT", "실행 파일은 이름만 또는 절대 경로");
   const envIn = v.envAllow ?? [];
   if (!Array.isArray(envIn) || envIn.length > 8) throw new OrbitError("BAD_INPUT", "envAllow 는 8개 이하 변수 이름 목록");
   const envAllow = envIn.map((n) => {
-    if (typeof n !== "string" || !ENV_NAME.test(n)) throw new OrbitError("BAD_INPUT", `변수 이름 모양이 아니다: ${String(n)}`);
+    if (typeof n !== "string" || !ENV_NAME.test(n)) throw new OrbitError("BAD_INPUT", `변수 이름 모양이 아니에요: ${String(n)}`);
     return n;
   });
   const permission = v.permission === undefined ? "read-only" : oneOfValue(v.permission, ["read-only", "workspace-write"] as const, "권한");
@@ -215,7 +215,7 @@ export type LocationRun = {
 export type LocationWrapper = (app: App, location: string, cwd: string) => Promise<LocationRun | { hold: string }>;
 let locationWrapper: LocationWrapper | null = null;
 export function registerLocationWrapper(fn: LocationWrapper): void {
-  if (locationWrapper !== null) throw new Error("실행 장소 감싸개가 이미 있다");
+  if (locationWrapper !== null) throw new Error("실행 장소 감싸개가 이미 있어요");
   locationWrapper = fn;
 }
 /** Orbit 프로세스 안에서 도는 두뇌 — 명령을 띄우지 않으니 실행 장소를 거칠 수 없다. */
@@ -260,21 +260,21 @@ export async function runBrain(app: App, profile: BrainProfile, task: BrainTask)
 
 async function runBrainAtLocation(app: App, profile: BrainProfile, task: BrainTask, keyPresent?: boolean): Promise<BrainRun> {
   const a = ADAPTERS.get(profile.kind);
-  if (a === undefined) return emptyRun("unavailable", `이 두뇌 종류의 어댑터가 없다: ${profile.kind}`);
+  if (a === undefined) return emptyRun("unavailable", `이 두뇌 종류의 어댑터가 없어요: ${profile.kind}`);
   let place: LocationRun | undefined;
   if (profile.location !== "local") {
-    if (IN_PROCESS_KINDS.has(profile.kind)) return emptyRun("unavailable", `${profile.kind} 두뇌는 Orbit 안에서 돌아 실행 장소(${profile.location})를 거칠 수 없다`);
+    if (IN_PROCESS_KINDS.has(profile.kind)) return emptyRun("unavailable", `${profile.kind} 두뇌는 Orbit 안에서 돌아 실행 장소(${profile.location})를 거칠 수 없어요`);
     let w: LocationRun | { hold: string };
     try {
-      w = locationWrapper === null ? { hold: `실행 장소 기능이 없어 ${profile.location} 에서 돌릴 수 없다` } : await runForApp(app, () => locationWrapper!(app, profile.location, task.cwd));
+      w = locationWrapper === null ? { hold: `실행 장소 기능이 없어 ${profile.location} 에서 돌릴 수 없어요` } : await runForApp(app, () => locationWrapper!(app, profile.location, task.cwd));
     } catch (e) {
-      w = { hold: `실행 장소를 준비하지 못했다: ${(e as Error).message}` };
+      w = { hold: `실행 장소를 준비하지 못했어요: ${(e as Error).message}` };
     }
     if ("hold" in w) return emptyRun("unavailable", w.hold);
     place = w;
   }
   const pr = await probeBrain(app, profile, false, keyPresent);
-  if (pr.status !== "pass" && pr.status !== "warn") return emptyRun("unavailable", `건강검진을 통과하지 못했다(${pr.status}) — 시스템 화면에서 두뇌를 확인하세요`);
+  if (pr.status !== "pass" && pr.status !== "warn") return emptyRun("unavailable", `건강검진을 통과하지 못했어요(${pr.status}) — 시스템 화면에서 두뇌를 확인하세요`);
   if (place === undefined) {
     try {
       if (profile.kind === "codex") {
@@ -290,7 +290,7 @@ async function runBrainAtLocation(app: App, profile: BrainProfile, task: BrainTa
     try {
       return p.finish === undefined ? { stopped: true, problem: null } : await cleanupForApp(app, () => p.finish!(outcome));
     } catch (e) {
-      return { stopped: false, problem: `실행 장소를 정리하지 못했다: ${(e as Error).message}` };
+      return { stopped: false, problem: `실행 장소를 정리하지 못했어요: ${(e as Error).message}` };
     }
   };
   // 장소 준비(원격 작업공간 등) — 못 하면 두뇌를 띄우지 않는다. 준비하다 만든 것은 finish 가 치운다.
@@ -299,7 +299,7 @@ async function runBrainAtLocation(app: App, profile: BrainProfile, task: BrainTa
     try {
       why = await runForApp(app, () => place!.start!());
     } catch (e) {
-      why = { hold: `실행 장소(${profile.location})를 준비하지 못했다: ${(e as Error).message}`, temporary: true };
+      why = { hold: `실행 장소(${profile.location})를 준비하지 못했어요: ${(e as Error).message}`, temporary: true };
     }
     if (why !== null) {
       const f = await finishPlace(place, "unavailable");
@@ -326,9 +326,9 @@ async function runBrainAtLocation(app: App, profile: BrainProfile, task: BrainTa
   const log = typeof f.note === "string" && f.note !== "" ? `${r.log}\n[orbit] ${f.note}\n` : r.log;
   // 실행 장소를 한 번도 거치지 않고 끝난 결과는 믿지 않는다(이 PC 에서 돈 것일 수 있다).
   // 어댑터가 띄우기 전에 스스로 멈췄으면(예: 지시 파일을 장소로 못 옮김) 그 이유를 그대로 보인다 — 결과는 어느 쪽이든 완료가 아니다.
-  if (used === 0) return { ...emptyRun("unavailable", r.outcome !== "completed" && r.error ? r.error : `실행 장소(${profile.location})를 거치지 않고 끝났다 — 결과를 믿지 않는다`, log), usage: r.usage, usageComplete: r.usageComplete, cost: r.cost };
+  if (used === 0) return { ...emptyRun("unavailable", r.outcome !== "completed" && r.error ? r.error : `실행 장소(${profile.location})를 거치지 않고 끝났어요 — 결과를 믿지 않아요`, log), usage: r.usage, usageComplete: r.usageComplete, cost: r.cost };
   const stopped: true | "unknown" = f.stopped && r.providerStopped === true ? true : "unknown";
-  if (f.problem !== null) return { ...emptyRun("failed", `실행 장소(${profile.location}) 문제 — 결과를 믿지 않는다: ${f.problem}`, log), providerStopped: stopped, usage: r.usage, usageComplete: r.usageComplete, cost: r.cost };
+  if (f.problem !== null) return { ...emptyRun("failed", `실행 장소(${profile.location}) 문제 — 결과를 믿지 않아요: ${f.problem}`, log), providerStopped: stopped, usage: r.usage, usageComplete: r.usageComplete, cost: r.cost };
   return { ...r, log, providerStopped: stopped };
 }
 
@@ -403,7 +403,7 @@ export async function probeBrain(app: App, profile: BrainProfile, force = false,
   const a = ADAPTERS.get(profile.kind);
   const p: BrainProbe = fresh ? cached.probe :
     a === undefined
-      ? { status: "fail", checks: [{ code: "NO_ADAPTER", level: "error", message: `이 두뇌 종류의 어댑터가 아직 없다: ${profile.kind}` }], version: null, at: app.now().toISOString() }
+      ? { status: "fail", checks: [{ code: "NO_ADAPTER", level: "error", message: `이 두뇌 종류의 어댑터가 아직 없어요: ${profile.kind}` }], version: null, at: app.now().toISOString() }
       : await runForApp(app, () => a.probe(profile, app.env));
   if (!fresh) probeCache.set(key, { probe: p, at: now });
   const auth = authOf(profile);

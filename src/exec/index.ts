@@ -42,7 +42,7 @@ registerCheckWrapper((app, projectId) => {
     // 원격 엔진(context)이면 이 PC 책상을 붙일 수 없다 — 빈 폴더에서 검사가 "통과"하는 길을 막는다. context 가 없으면 default(이 PC)라 묻지 않는다.
     const context = loc.config.context;
     const exe = context === null ? "docker" : resolveExecutable("docker", env);
-    if (exe === null) throw new OrbitError("HOLD", "docker 를 이 PC 에서 찾지 못했다 — 실행 장소 화면에서 검진하세요");
+    if (exe === null) throw new OrbitError("HOLD", "docker 를 이 PC 에서 찾지 못했어요 — 실행 장소 화면에서 검진하세요");
     const wrap = dockerCheckWrap(loc, env, "docker", outputMasker(values));
     if (context === null) return wrap;
     // 엔진 확인은 prepare 에서 비동기로 한 번만 — 감싸개를 고르는 덩어리(트랜잭션) 밖에서, 데몬 스레드를 막지 않게(#59).
@@ -58,11 +58,11 @@ registerCheckWrapper((app, projectId) => {
     }, { prepare });
   }
   // 표의 줄은 격리라고 말하는데(하트비트가 무인 실행을 열 수 있는데) 읽을 수 없는 줄이면 이 PC 로 넘어가 돌지 않는다.
-  if (loc === null && isolatedRows(app, projectId)) throw new OrbitError("HOLD", "실행 장소 설정을 읽지 못했다 — 격리 장소 대신 이 PC 에서 검사하지 않는다");
+  if (loc === null && isolatedRows(app, projectId)) throw new OrbitError("HOLD", "실행 장소 설정을 읽지 못했어요 — 격리 장소 대신 이 PC 에서 검사하지 않아요");
   return undefined;
 });
 
-registerLocationCheck((app, name) => (findLocation(app, name) === null ? outputMasker(secretValues(app.env))(`없는 실행 장소다: ${name} — 실행 장소 화면에서 먼저 만드세요`) : null));
+registerLocationCheck((app, name) => (findLocation(app, name) === null ? outputMasker(secretValues(app.env))(`없는 실행 장소예요: ${name} — 실행 장소 화면에서 먼저 만드세요`) : null));
 
 /** 지시 파일 폴더를 둘 곳 — 원본이 Orbit 이 만든 임시 폴더(orbit-…) 안이면 그 옆(어댑터가 고른 임시 뿌리), 아니면 이 PC 임시 폴더. */
 const stageRoot = (localFile: string): string => (basename(dirname(localFile)).startsWith("orbit-") ? dirname(dirname(localFile)) : tmpdir());
@@ -71,12 +71,12 @@ registerLocationWrapper(async (app, location, cwd) => {
   assertActive(app);
   const mask = outputMasker(secretValues(app.env));
   const loc = findLocation(app, location);
-  if (loc === null) return { hold: mask(`모르는 실행 장소다: ${location}`) };
+  if (loc === null) return { hold: mask(`모르는 실행 장소예요: ${location}`) };
   if (loc.kind === "local") return { wrap: (c) => wrapCommand(loc, c) };
   // 실행 파일은 PATH 에서만 찾은 절대 경로로 띄운다(작업 폴더에 심은 같은 이름이 걸리지 않게). 없으면 돌리지 않는다.
   const env = childEnv(app.env);
   const exe = resolveExecutable(loc.kind, env);
-  if (exe === null) return { hold: `${loc.kind} 를 이 PC 에서 찾지 못했다 — 실행 장소 화면에서 검진하세요` };
+  if (exe === null) return { hold: `${loc.kind} 를 이 PC 에서 찾지 못했어요 — 실행 장소 화면에서 검진하세요` };
   if (loc.kind === "docker") {
     let seal: GitSeal;
     try {
@@ -97,10 +97,10 @@ registerLocationWrapper(async (app, location, cwd) => {
       // 지시 파일 — 그 파일만 든 새 폴더를 만들어 /orbit-q 로 읽기 전용으로 붙인다(옆 파일이 컨테이너에 보이지 않게).
       stage: async (localFile) => {
         const name = basename(localFile);
-        if (!STAGE_NAME.test(name)) throw new OrbitError("HOLD", "지시 파일 이름이 안전하지 않아 컨테이너에 붙이지 않는다");
+        if (!STAGE_NAME.test(name)) throw new OrbitError("HOLD", "지시 파일 이름이 안전하지 않아 컨테이너에 붙이지 않아요");
         const st = lstatSync(localFile);
-        if (!st.isFile()) throw new OrbitError("HOLD", "지시 파일이 보통 파일이 아니다");
-        if (st.size > STAGE_BYTES) throw new OrbitError("HOLD", `지시 파일이 ${STAGE_BYTES}바이트를 넘는다`);
+        if (!st.isFile()) throw new OrbitError("HOLD", "지시 파일이 보통 파일이 아니에요");
+        if (st.size > STAGE_BYTES) throw new OrbitError("HOLD", `지시 파일이 ${STAGE_BYTES}바이트를 넘어요`);
         if (q.dir === null) q.dir = mkdtempSync(join(stageRoot(localFile), "orbit-q-"));
         const inner = `${QUERY_MOUNT}/${q.placed.size}-${name}`;
         copyFileSync(localFile, join(q.dir, `${q.placed.size}-${name}`));
@@ -108,7 +108,7 @@ registerLocationWrapper(async (app, location, cwd) => {
         return inner;
       },
       wrap: (c) => {
-        if (resolve(c.cwd) !== resolve(cwd)) throw new OrbitError("HOLD", "확인한 작업공간이 아닌 폴더를 컨테이너에 넘기려 했다");
+        if (resolve(c.cwd) !== resolve(cwd)) throw new OrbitError("HOLD", "확인한 작업공간이 아닌 폴더를 컨테이너에 넘기려 했어요");
         const name = containerName();
         names.push(name);
         return { ...wrapCommand(loc, c, { name, gitMount: seal.gitfile !== null, queryDir: q.dir, placed: q.placed }), cli: exe };
@@ -124,10 +124,10 @@ registerLocationWrapper(async (app, location, cwd) => {
           try {
             rmSync(q.dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
           } catch (e) {
-            note = mask(`지시 파일 폴더를 지우지 못했다: ${(e as Error).message}`);
+            note = mask(`지시 파일 폴더를 지우지 못했어요: ${(e as Error).message}`);
           }
         }
-        if (!stopped) return { stopped, problem: "컨테이너를 지웠는지 확인하지 못했다 — 끝난 뒤에도 작업공간에 쓸 수 있다", note };
+        if (!stopped) return { stopped, problem: "컨테이너를 지웠는지 확인하지 못했어요 — 끝난 뒤에도 작업공간에 쓸 수 있어요", note };
         const problem = sealBroken(seal);
         return { stopped, problem: problem === null ? null : mask(problem), note };
       },

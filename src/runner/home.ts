@@ -6,7 +6,7 @@ import { isAbsolute, join, resolve } from "node:path";
 export function orbitHome(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
   const override = env.ORBIT_HOME;
   if (override !== undefined && override !== "") {
-    if (!isAbsolute(override)) throw new Error(`ORBIT_HOME 은 절대 경로여야 한다: ${override}`);
+    if (!isAbsolute(override)) throw new Error(`ORBIT_HOME 은 절대 경로여야 해요: ${override}`);
     return resolve(override);
   }
   if (platform === "win32") {

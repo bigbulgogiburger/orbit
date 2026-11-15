@@ -60,7 +60,7 @@ route("GET", "/api/costs", ({ app, query }) => {
   const month = windowRange("month", app.now());
   const from = timeOf(query.get("from"), "시작(from)", false) ?? month.start;
   const to = timeOf(query.get("to"), "끝(to)", true) ?? month.end;
-  if (!(from < to)) throw new OrbitError("BAD_INPUT", "시작이 끝보다 앞이어야 한다");
+  if (!(from < to)) throw new OrbitError("BAD_INPUT", "시작이 끝보다 앞이어야 해요");
   const p = query.get("projectId");
   const a = query.get("agentId");
   const l = query.get("limit");

@@ -10,7 +10,7 @@ import type { Store } from "./store.ts";
 const dirOf = (store: Store): string => join(store.dir, "human-reviews");
 
 function safe(name: string, what: string): string {
-  if (!isSafeName(name)) throw new Error(`${what} 가 파일 이름으로 안전하지 않다: ${name}`);
+  if (!isSafeName(name)) throw new Error(`${what} 가 파일 이름으로 안전하지 않아요: ${name}`);
   return name;
 }
 

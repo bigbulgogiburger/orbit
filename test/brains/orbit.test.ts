@@ -527,7 +527,7 @@ test("orbit probe: 모델·키가 있으면 pass(이 PC 서버면 외부 전송 
 test("reject: 모델 API 응답 본문이 상한(16MB)을 넘으면 읽기를 멈추고 failed — 데몬 메모리를 다 쓰지 않는다", async () => {
   const { r } = await go(() => ({ raw: "x".repeat(17 * 1024 * 1024) }));
   assert.equal(r.outcome, "failed");
-  assert.match(r.error ?? "", /너무 크다/);
+  assert.match(r.error ?? "", /너무 커요/);
 });
 
 test("reject: 깨진 tool_calls(목록 아님)·모르는/없는 종료 이유·호출과 어긋난 종료 이유는 최종 글이 있어도 completed 가 아니다(unparseable)", async () => {

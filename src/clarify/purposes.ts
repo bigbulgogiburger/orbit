@@ -164,9 +164,9 @@ export const WORK_PURPOSE: ClarifyPurpose = {
     const d = object(v, ["title", "body", "kind", "priority", "openQuestions"]);
     const title = d.title === undefined || d.title === null ? undefined : brainText(d.title, env, TITLE_MAX);
     const memo = d.body === undefined || d.body === null ? "" : brainText(d.body, env, 8000);
-    if (d.kind !== undefined && !(WORK_KINDS as readonly unknown[]).includes(d.kind)) throw new OrbitError("BAD_INPUT", "일감 종류가 틀리다");
-    if (d.priority !== undefined && !(PRIORITIES as readonly unknown[]).includes(d.priority)) throw new OrbitError("BAD_INPUT", "우선순위가 틀리다");
-    if (d.openQuestions !== undefined && (!Array.isArray(d.openQuestions) || d.openQuestions.length > 10)) throw new OrbitError("BAD_INPUT", "열린 질문은 10개 이하 목록이어야 한다");
+    if (d.kind !== undefined && !(WORK_KINDS as readonly unknown[]).includes(d.kind)) throw new OrbitError("BAD_INPUT", "일감 종류가 틀려요");
+    if (d.priority !== undefined && !(PRIORITIES as readonly unknown[]).includes(d.priority)) throw new OrbitError("BAD_INPUT", "우선순위가 틀려요");
+    if (d.openQuestions !== undefined && (!Array.isArray(d.openQuestions) || d.openQuestions.length > 10)) throw new OrbitError("BAD_INPUT", "열린 질문은 10개 이하 목록이어야 해요");
     const openQuestions = ((d.openQuestions ?? []) as unknown[]).map((q) => brainText(q, env, 500));
     return workDraft(slots, { title, memo, kind: d.kind as string | undefined, priority: d.priority as string | undefined, openQuestions });
   },

@@ -9,6 +9,7 @@ import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as brains from "../../ui/src/lib/brains.ts";
 import * as setup from "../../ui/src/lib/setup.ts";
+import * as plainLib from "../../ui/src/lib/plain.ts";
 
 const uiDir = fileURLToPath(new URL("../../ui/src/", import.meta.url));
 const ui = (p: string) => readFileSync(join(uiDir, p), "utf8").replaceAll("\r\n", "\n");
@@ -38,6 +39,7 @@ function loadUi(file: string, extra: string, mocks: Record<string, unknown>) {
     jsx: (type: unknown, props: Node["props"] | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     require(name: string) {
       if (name === "react") return react;
+      if (name === "@/lib/plain") return plainLib; // 순수 함수라 진짜를 쓴다(ORB-260)
       if (name === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
       if (name in mocks) return mocks[name];
       return loose;
@@ -218,7 +220,7 @@ test("ORB-196-ui-unset: 일감 실행 줄이 예산 미설정 보류면 이유�
   });
   const row = (outcome: string, error: string) => {
     mod.rewind();
-    return mod.exports.DelegateRunRow({ r: { id: "run-1", status: "held", outcome, error, summary: "입장 검사에서 막혔다 — 일감은 할 일로 남는다", startedAt: "", refs: {}, agentId: null, brain: "first" }, w: { id: "w", projectId: "p" }, reload() {} }) as Node;
+    return mod.exports.DelegateRunRow({ r: { id: "run-1", status: "held", outcome, error, summary: "입장 검사에서 막혔어요 — 일감은 할 일로 남아요", startedAt: "", refs: {}, agentId: null, brain: "first" }, w: { id: "w", projectId: "p" }, reload() {} }) as Node;
   };
   const held = row("admission:BUDGET_UNSET", "예산 미설정 — 한도를 정하거나 무제한을 명시하세요");
   assert.match(text(held), /예산이 정해지지 않아 막혔어요/);

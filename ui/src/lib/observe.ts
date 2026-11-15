@@ -1,6 +1,7 @@
 // 관측 화면의 표지·문구 판정(ORB-259) — 순수 함수. 상태 원값(skipped·unreadable 등)을 화면에 그대로 내지 않는다.
 import { ago } from "./format.ts";
 import type { StateMeta } from "./labels.ts";
+import { nextSteps, splitCode, type NextStep } from "./plain.ts";
 
 /** 원천 표지 — '읽었어요' 는 정기 읽기가 한 번이라도 됐을 때만(확인(probe)은 에러를 모으지 않는다). */
 export const SOURCE_STATE: Record<string, StateMeta> = {
@@ -45,23 +46,14 @@ export const DIAG_STATE: Record<string, StateMeta> = {
   failed: { sym: "✕", text: "실패", tone: "bad" },
 };
 
-export type NextStep = { text: string; href: string };
+export type { NextStep };
 /**
  * 진단 요약 → 사람이 읽을 이유 + 다음 길. 서버가 입장 검사 거절을 "<코드>: <이유>" 로 남기므로 앞의 영어 코드를 떼고,
  * 코드로 갈 곳을 고른다(격리 실행 장소 없음 → 실행 장소·프로젝트 무인 허용, 모두 멈춤 → 하트비트, 예산 → 예산).
  */
 export function diagnosisNote(summary: string, projectId: string | null | undefined): { reason: string; links: NextStep[] } {
-  const m = /^([A-Za-z][A-Za-z0-9_]*): /.exec(summary);
-  const code = m?.[1] ?? "";
-  const reason = m ? summary.slice(m[0].length) : summary;
-  if (code === "no_isolated_executor") {
-    const links: NextStep[] = [{ text: "실행 장소 정하기", href: "#/exec" }];
-    if (projectId) links.push({ text: "프로젝트에서 무인 실행 허용 요청", href: `#/projects/${encodeURIComponent(projectId)}` });
-    return { reason, links };
-  }
-  if (code === "ESTOP") return { reason, links: [{ text: "하트비트에서 모두 멈춤 풀기", href: "#/heartbeat" }] };
-  if (code.startsWith("BUDGET")) return { reason, links: [{ text: "예산 보기", href: "#/budget" }] };
-  return { reason, links: [] };
+  const { code, text } = splitCode(summary);
+  return { reason: text, links: nextSteps(code, projectId) };
 }
 
 /** 진단을 누른 뒤 알림. */

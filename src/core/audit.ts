@@ -30,7 +30,7 @@ const DETAIL_KEY = /^[A-Za-z][A-Za-z0-9_]{0,40}$/;
 export function hasAudit(app: App, q: { subject: string; action: string; detail: Record<string, string>; detailString?: string }): boolean {
   ensureAudit(app);
   const keys = Object.keys(q.detail);
-  if (![...keys, ...(q.detailString === undefined ? [] : [q.detailString])].every((k) => DETAIL_KEY.test(k))) throw new Error("감사 조회 키 모양이 아니다");
+  if (![...keys, ...(q.detailString === undefined ? [] : [q.detailString])].every((k) => DETAIL_KEY.test(k))) throw new Error("감사 조회 키 모양이 아니에요");
   const where = ["subject = ?", "action = ?", ...keys.map((k) => `json_extract(detail, '$.${k}') = ?`), ...(q.detailString === undefined ? [] : [`json_type(detail, '$.${q.detailString}') = 'text'`])];
   const row = all<{ id: number }>(app.db, `SELECT id FROM audit WHERE ${where.join(" AND ")} LIMIT 1`, q.subject, q.action, ...keys.map((k) => q.detail[k] as string));
   return row.length > 0;

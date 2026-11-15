@@ -164,7 +164,7 @@ test("reject: 채점 기준 수·글 불일치·근거 없음·결과에 없는 
   // ORB-140: 칸에 걸린 규칙이 남는다(뭉뚱그린 문구가 아니라).
   brain(w.app, "grader", grade({ evidence: "꾸며낸 근거" }));
   const why = await testDraft(w.app, w.draft.id, w.actor, { testBrain: "tester", gradeBrain: "grader" });
-  why.cells.forEach((c) => assert.match(c.gradeReason!, /두뇌 답을 받지 않았다 — 통과 근거는 결과 글의 정확한 인용이거나/));
+  why.cells.forEach((c) => assert.match(c.gradeReason!, /두뇌 답을 받지 않았어요 — 통과 근거는 결과 글의 정확한 인용이거나/));
 });
 test("ORB-140 구조·개수·없음 기준 — 결과 글 인용을 품은 설명은 통과 근거, 품은 인용이 하나라도 없거나 인용이 없으면 거절", () => {
   const output = "결제플랫폼팀 3P — 10월 4주차\n\nProgress\n- 카드 결제 재시도 로직 배포, 결제 실패율 3.2%→1.1%로 감소\n\nPlans\n- 정산 마무리\n\nProblems\n- 법무 검토 필요";
@@ -341,7 +341,7 @@ test("fake 표식별 답으로 기본 두뇌 하나가 만들기·시험·채점
 test("제안한 대화도 고치면 open의 새 반복 → 별도 새 판 제안, 원래 꾸러미는 불변", async () => {
   const w = await built();
   const first = proposeDraft(w.app, w.draft.id, w.actor);
-  assert.match(first.approval.body, /참고 — 이 판은 아직 시험하지 않았습니다/); assert.doesNotMatch(first.approval.body, /채점 못 함 0칸/);
+  assert.match(first.approval.body, /참고 — 이 판은 아직 시험하지 않았어요/); assert.doesNotMatch(first.approval.body, /채점 못 함 0칸/);
   const firstHash = first.skill.proposalHash;
   brain(w.app, "builder", answer({ draft: { files: [{ path: "SKILL.md", content: SKILL + "2. 다시 확인\n" }] } }));
   assert.equal((await buildTurn(w.app, w.draft.id, "제안 뒤에도 고쳐 주세요", w.actor)).status, "done");
@@ -432,7 +432,7 @@ test("ORB-264 evals.json 모양이 틀린 첫 답은 같은 턴에 한 번 다�
     const runs = buildRuns(w.app).slice(0, buildRuns(w.app).length - before);
     assert.deepEqual(runs.map((x) => x.status).sort(), ["failed", "succeeded"]);
     const retry = seen.at(-1)!.prompt;
-    assert.ok(retry.includes(RETRY_INSTRUCTIONS) && retry.includes("[자료] 받지 않은 이유") && retry.includes("skill_name·evals 모양이 틀리다"));
+    assert.ok(retry.includes(RETRY_INSTRUCTIONS) && retry.includes("[자료] 받지 않은 이유") && retry.includes("skill_name·evals 모양이 틀려요"));
     assert.equal(draftChat(w.app, w.draft).at(-1)!.rejected, undefined);
   } finally { replyOverrides.delete("builder"); }
 });
@@ -448,7 +448,7 @@ test("ORB-264 reject: 두 번 다 틀리면 해요체 다음 길 · 세 번째�
     assert.equal(last.rejected, true);
     assert.equal(last.text, "두뇌 답 모양이 맞지 않아 받지 않았어요 — 한 번 더 눌러 주세요(걸린 규칙은 실행 기록에 있어요)");
     assert.equal(r.reason, last.text);
-    assert.match(getRun(w.app, r.runId).error ?? "", /evals\/evals\.json: skill_name·evals 모양이 틀리다/, "걸린 규칙은 실행 기록에");
+    assert.match(getRun(w.app, r.runId).error ?? "", /evals\/evals\.json: skill_name·evals 모양이 틀려요/, "걸린 규칙은 실행 기록에");
     assert.equal(getDraft(w.app, w.draft.id).iteration, 0);
     assert.equal(draftPackage(w.app, w.draft)!.hash, before.hash);
   } finally { replyOverrides.delete("builder"); }

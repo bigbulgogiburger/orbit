@@ -39,7 +39,7 @@ const providers = new Map<string, { order: number; fn: ContextProvider }>();
 const runListeners = new Map<string, RunListener>();
 
 const once = (m: Map<string, unknown>, name: string, what: string): void => {
-  if (m.has(name)) throw new Error(`같은 이름의 ${what}가 있다: ${name}`);
+  if (m.has(name)) throw new Error(`같은 이름의 ${what}가 있어요: ${name}`);
 };
 
 export function registerAdmission(name: string, fn: AdmissionCheck): void {
@@ -70,11 +70,11 @@ type OpsBrain = {
   run: (app: App, r: { agentId: string; runId: string; prompt: string }) => Promise<OpsBrainReply>;
 };
 let opsBrain: OpsBrain | undefined;
-export const registerOpsBrain = (fn: OpsBrain): void => { if (opsBrain) throw new Error("관측 두뇌가 이미 있다"); opsBrain = fn; };
+export const registerOpsBrain = (fn: OpsBrain): void => { if (opsBrain) throw new Error("관측 두뇌가 이미 있어요"); opsBrain = fn; };
 export const operationsBrain = (): OpsBrain | undefined => opsBrain;
 type OpsWake = { begin(app: App, r: { projectId: string; agentId: string; workItemId: string; version: number; runId: string }): string | null; end(app: App, id: string, outcome: string): void };
 let opsWake: OpsWake | undefined;
-export const registerOpsWake = (fn: OpsWake): void => { if (opsWake) throw new Error("관측 점유가 이미 있다"); opsWake = fn; };
+export const registerOpsWake = (fn: OpsWake): void => { if (opsWake) throw new Error("관측 점유가 이미 있어요"); opsWake = fn; };
 export const operationsWake = (): OpsWake | undefined => opsWake;
 
 /** 이 이름의 입장 검사가 등록돼 있는가 — 시험에서 빠진 필수 검사만 대역으로 채울 때 쓴다. */
@@ -83,16 +83,16 @@ export const hasAdmission = (name: string): boolean => admissions.has(name);
 /** 모든 입장 검사를 돈다. 처음 막힌 것을 돌려준다. 필수 검사가 없거나 검사 자체가 던지면 막힌 것으로 본다. */
 export function admit(app: App, r: AdmissionRequest): Admission {
   // 모르는 일 종류(오타·빈 값)는 필수 검사가 없는 종류가 아니라 막힘이다.
-  if (typeof r?.kind !== "string" || !Object.hasOwn(REQUIRED_ADMISSIONS, r.kind)) return { ok: false, code: "ADMISSION_BAD_KIND", reason: `모르는 일 종류다: ${String(r?.kind)}` };
-  if (r.trigger !== "human" && r.trigger !== "auto") return { ok: false, code: "ADMISSION_BAD_KIND", reason: `모르는 시작 주체다: ${String(r.trigger)}` };
+  if (typeof r?.kind !== "string" || !Object.hasOwn(REQUIRED_ADMISSIONS, r.kind)) return { ok: false, code: "ADMISSION_BAD_KIND", reason: `모르는 일 종류예요: ${String(r?.kind)}` };
+  if (r.trigger !== "human" && r.trigger !== "auto") return { ok: false, code: "ADMISSION_BAD_KIND", reason: `모르는 시작 주체예요: ${String(r.trigger)}` };
   const missing = REQUIRED_ADMISSIONS[r.kind].filter((n) => !admissions.has(n));
-  if (missing.length > 0) return { ok: false, code: "ADMISSION_MISSING", reason: `필수 입장 검사가 없다: ${missing.join(", ")} — 그 기능이 붙기 전에는 시작하지 않는다` };
+  if (missing.length > 0) return { ok: false, code: "ADMISSION_MISSING", reason: `필수 입장 검사가 없어요: ${missing.join(", ")} — 그 기능이 붙기 전에는 시작하지 않아요` };
   for (const [name, fn] of admissions) {
     let a: Admission;
     try {
       a = fn(app, r);
     } catch (e) {
-      return { ok: false, code: "ADMISSION_ERROR", reason: `${name} 검사가 실패했다: ${(e as Error).message}` };
+      return { ok: false, code: "ADMISSION_ERROR", reason: `${name} 검사가 실패했어요: ${(e as Error).message}` };
     }
     if (!a.ok) return a;
   }
@@ -249,7 +249,7 @@ let checkWrapper: CheckWrapper | null = null;
 let locationCheck: LocationCheck | null = null;
 
 export function registerCheckWrapper(fn: CheckWrapper): void {
-  if (checkWrapper !== null) throw new Error("같은 이름의 검사 감싸개가 있다");
+  if (checkWrapper !== null) throw new Error("같은 이름의 검사 감싸개가 있어요");
   checkWrapper = fn;
 }
 
@@ -257,7 +257,7 @@ export function registerCheckWrapper(fn: CheckWrapper): void {
 export const checkWrapperFor = (app: App, projectId: string): CheckWrap | undefined => (checkWrapper === null ? undefined : checkWrapper(app, projectId));
 
 export function registerLocationCheck(fn: LocationCheck): void {
-  if (locationCheck !== null) throw new Error("같은 이름의 실행 장소 검사가 있다");
+  if (locationCheck !== null) throw new Error("같은 이름의 실행 장소 검사가 있어요");
   locationCheck = fn;
 }
 
@@ -287,7 +287,7 @@ type ExternalHeadCheck = (app: App, head: HeadRef) => ExternalHead | null | Prom
 let externalHeadCheck: ExternalHeadCheck | null = null;
 
 export function registerExternalHead(fn: ExternalHeadCheck): void {
-  if (externalHeadCheck !== null) throw new Error("같은 이름의 바깥 변경 판별이 있다");
+  if (externalHeadCheck !== null) throw new Error("같은 이름의 바깥 변경 판별이 있어요");
   externalHeadCheck = fn;
 }
 

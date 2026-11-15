@@ -13,7 +13,7 @@ import { type Ctx, route } from "../router.ts";
 
 function view(c: Ctx, projectId: string): void {
   getProject(c.app, projectId);
-  if (c.person.role !== "owner" && !one(c.app.db, "SELECT 1 FROM project_members WHERE project_id = ? AND person_id = ?", projectId, c.person.id)) throw new OrbitError("FORBIDDEN", "이 프로젝트의 보기 권한이 없다");
+  if (c.person.role !== "owner" && !one(c.app.db, "SELECT 1 FROM project_members WHERE project_id = ? AND person_id = ?", projectId, c.person.id)) throw new OrbitError("FORBIDDEN", "이 프로젝트의 보기 권한이 없어요");
 }
 route("POST", "/api/observe/sources/:id/template-drafts", c => {
   owner(c.app, c.person.id);
@@ -41,7 +41,7 @@ route("GET", "/api/observe/templates/:id", c => {
 });
 route("POST", "/api/observe/templates/:id/test", c => {
   const t = getTemplate(c.app, c.params.id!); const s = getSource(c.app, t.sourceId);
-  if (!canApprove(c.app, c.person.id, s.projectId)) throw new OrbitError("FORBIDDEN", "이 프로젝트의 결정 권한이 없다");
+  if (!canApprove(c.app, c.person.id, s.projectId)) throw new OrbitError("FORBIDDEN", "이 프로젝트의 결정 권한이 없어요");
   return testTemplate(c.app, t.id, c.actor);
 });
 route("POST", "/api/observe/templates/:id/enable", c => {

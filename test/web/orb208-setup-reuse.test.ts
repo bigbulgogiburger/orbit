@@ -9,6 +9,7 @@ import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as brains from "../../ui/src/lib/brains.ts";
 import * as setup from "../../ui/src/lib/setup.ts";
+import * as plainLib from "../../ui/src/lib/plain.ts";
 
 const uiDir = fileURLToPath(new URL("../../ui/src/", import.meta.url));
 const ui = (p: string) => readFileSync(join(uiDir, p), "utf8").replaceAll("\r\n", "\n");
@@ -38,6 +39,7 @@ function loadUi(file: string, extra: string, mocks: Record<string, unknown>) {
     jsx: (type: unknown, props: Node["props"] | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     require(name: string) {
       if (name === "react") return react;
+      if (name === "@/lib/plain") return plainLib; // 순수 함수라 진짜를 쓴다(ORB-260)
       if (name === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
       if (name in mocks) return mocks[name];
       return loose;

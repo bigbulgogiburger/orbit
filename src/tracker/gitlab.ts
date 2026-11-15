@@ -82,7 +82,7 @@ async function readCapped(res: Response, max: number): Promise<string | null> {
 /** 한 번 부른다 — 평문 http 규칙·시간 상한·크기 상한·넘김 거절. 실패 문장에는 주소·토큰을 넣지 않는다(상태 코드와 종류만). 기능 확인(gitlab-probe.ts)도 이 길로만 부른다. */
 export async function request(url: string, token: string | null, o: { method?: "GET" | "POST"; json?: unknown; allowPlainHttp?: boolean } = {}): Promise<Http> {
   const stop = workSignal();
-  if (stop?.aborted) return { ok: false, code: "ABORTED", message: "종료 중이라 GitLab 요청을 시작하지 않았다" };
+  if (stop?.aborted) return { ok: false, code: "ABORTED", message: "종료 중이라 GitLab 요청을 시작하지 않았어요" };
   if (sendBlockReason(url, o.allowPlainHttp === true) !== null) return { ok: false, code: "PLAIN_HTTP", message: `GitLab 기준 주소가 ${PLAIN_HTTP_BLOCKED}` };
   const headers: Record<string, string> = { accept: "application/json" };
   if (token !== null) headers["PRIVATE-TOKEN"] = token;
@@ -92,24 +92,24 @@ export async function request(url: string, token: string | null, o: { method?: "
     const timeout = AbortSignal.timeout(TIMEOUT_MS);
     res = await fetch(url, { method: o.method ?? "GET", headers, body: o.json === undefined ? undefined : JSON.stringify(o.json), redirect: "manual", signal: stop === undefined ? timeout : AbortSignal.any([timeout, stop]) });
   } catch (e) {
-    if (stop?.aborted) return { ok: false, code: "ABORTED", message: "종료 신호로 GitLab 요청을 중단했다" };
+    if (stop?.aborted) return { ok: false, code: "ABORTED", message: "종료 신호로 GitLab 요청을 중단했어요" };
     const name = (e as Error).name;
-    return name === "TimeoutError" || name === "AbortError" ? { ok: false, code: "TIMEOUT", message: "GitLab 이 시간 안에 답하지 않았다" } : { ok: false, code: "NETWORK", message: "GitLab 에 연결하지 못했다" };
+    return name === "TimeoutError" || name === "AbortError" ? { ok: false, code: "TIMEOUT", message: "GitLab 이 시간 안에 답하지 않았어요" } : { ok: false, code: "NETWORK", message: "GitLab 에 연결하지 못했어요" };
   }
   if (res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400)) {
     await res.body?.cancel().catch(() => {});
-    return { ok: false, code: "REDIRECT", status: res.status, message: `GitLab 이 다른 주소로 넘기려 했다(${res.status}) — 토큰이 새지 않게 따라가지 않는다. 기준 주소를 확인하세요` };
+    return { ok: false, code: "REDIRECT", status: res.status, message: `GitLab 이 다른 주소로 넘기려 했어요(${res.status}) — 토큰이 새지 않게 따라가지 않아요. 기준 주소를 확인하세요` };
   }
   let text: string | null;
   try {
     text = await readCapped(res, MAX_BODY);
   } catch {
-    return { ok: false, code: "NETWORK", status: res.status, message: "GitLab 응답을 끝까지 읽지 못했다" };
+    return { ok: false, code: "NETWORK", status: res.status, message: "GitLab 응답을 끝까지 읽지 못했어요" };
   }
-  if (text === null) return { ok: false, code: "TOO_BIG", status: res.status, message: "GitLab 응답이 너무 크다" };
+  if (text === null) return { ok: false, code: "TOO_BIG", status: res.status, message: "GitLab 응답이 너무 커요" };
   if (res.status === 401 || res.status === 403) return { ok: false, code: `HTTP_${res.status}`, status: res.status, message: `GitLab 인증 실패(${res.status}) — 토큰 환경변수와 권한을 확인하세요` };
-  if (res.status === 404) return { ok: false, code: "HTTP_404", status: 404, message: "GitLab 프로젝트를 찾지 못했다(404) — 경로·권한을 확인하세요" };
-  if (res.status < 200 || res.status >= 300) return { ok: false, code: `HTTP_${res.status}`, status: res.status, message: `GitLab 이 오류로 답했다(${res.status})` };
+  if (res.status === 404) return { ok: false, code: "HTTP_404", status: 404, message: "GitLab 프로젝트를 찾지 못했어요(404) — 경로·권한을 확인하세요" };
+  if (res.status < 200 || res.status >= 300) return { ok: false, code: `HTTP_${res.status}`, status: res.status, message: `GitLab 이 오류로 답했어요(${res.status})` };
   return { ok: true, status: res.status, text };
 }
 
@@ -225,9 +225,9 @@ export async function fetchIssues(o: { baseUrl: string; projectPath: string; tok
     try {
       v = JSON.parse(r.text);
     } catch {
-      return { ok: false, status: "failed", code: "BAD_OUTPUT", message: "GitLab 응답을 JSON 으로 읽지 못했다" };
+      return { ok: false, status: "failed", code: "BAD_OUTPUT", message: "GitLab 응답을 JSON 으로 읽지 못했어요" };
     }
-    if (!Array.isArray(v)) return { ok: false, status: "failed", code: "BAD_OUTPUT", message: "GitLab 응답이 목록이 아니다" };
+    if (!Array.isArray(v)) return { ok: false, status: "failed", code: "BAD_OUTPUT", message: "GitLab 응답이 목록이 아니에요" };
     const full = v.length >= PER_PAGE;
 
     if (mode === "window" && win !== null) {
@@ -288,7 +288,7 @@ export async function fetchIssues(o: { baseUrl: string; projectPath: string; tok
   }
   const issues = [...byIid.values()];
   const out: FetchOutcome = { ok: true, issues, cursor, truncated, skipped: badIds.size + badAnon };
-  if (crowded) out.note = "같은 순간에 바뀌고 만들어진 이슈가 100개를 넘어 그 부분은 순서대로 넘겨 읽었다(읽는 사이 그중 하나가 바뀌면 한 개를 놓칠 수 있다)";
+  if (crowded) out.note = "같은 순간에 바뀌고 만들어진 이슈가 100개를 넘어 그 부분은 순서대로 넘겨 읽었어요(읽는 사이 그중 하나가 바뀌면 한 개를 놓칠 수 있어요)";
   return out;
 }
 
@@ -302,13 +302,13 @@ export async function postNote(o: { baseUrl: string; projectPath: string; token:
 export async function createGitLabIssue(o: { baseUrl: string; projectPath: string; token: string | null; title: string; description: string; allowPlainHttp?: boolean }): Promise<WriteOutcome> {
   if (!isProjectPath(o.projectPath)) return { ok: false, sent: false, message: "GitLab 프로젝트 경로 모양을 확인하세요" };
   // 종료 신호를 요청 전에 직접 본다 — request 의 ABORTED 는 보내기 전·중을 가리지 못한다(Codex r2).
-  if (workSignal()?.aborted) return { ok: false, sent: false, message: "종료 중이라 GitLab 이슈를 만들지 않았다" };
+  if (workSignal()?.aborted) return { ok: false, sent: false, message: "종료 중이라 GitLab 이슈를 만들지 않았어요" };
   const r = await request(issuesUrl(o.baseUrl, o.projectPath), o.token, { method: "POST", json: { title: o.title, description: o.description }, allowPlainHttp: o.allowPlainHttp });
   // 분명히 안 만들어진 것만 failed: 평문 http 막힘(보내기 전)·넘김 응답·4xx. 연결 끊김·시간 초과·5xx·201 뒤 본문 끊김은 모름.
   if (!r.ok) return { ok: false, sent: !(r.code === "PLAIN_HTTP" || r.code === "REDIRECT" || (r.status !== undefined && r.status >= 400 && r.status < 500)), message: r.message };
   let v: unknown;
   try { v = JSON.parse(r.text); } catch { v = null; }
   const n = isObj(v) ? v.iid : undefined;
-  if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 1) return { ok: false, sent: true, message: "GitLab 이 만든 이슈 번호를 읽지 못했다 — GitLab 에서 확인하세요" };
+  if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 1) return { ok: false, sent: true, message: "GitLab 이 만든 이슈 번호를 읽지 못했어요 — GitLab 에서 확인하세요" };
   return { ok: true, number: n, key: `#${n}`, url: isObj(v) && typeof v.web_url === "string" ? v.web_url : null };
 }

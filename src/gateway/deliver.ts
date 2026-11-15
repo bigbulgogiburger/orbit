@@ -77,7 +77,7 @@ function delivered(app: App, notificationId: string, channelId: string): boolean
 }
 
 /** 보내기 직전 표식 — 결과를 받기 전에 죽거나 겹쳐 불려도 "모름"으로 남아 다시 보내지 않는다. 결과가 오면 덮어쓴다. */
-const IN_FLIGHT = "보내는 중 — 결과를 아직 모른다(다시 보내지 않는다)";
+const IN_FLIGHT = "보내는 중 — 결과를 아직 몰라요(다시 보내지 않아요)";
 
 /** 429 등 미배송이 확실한 중단만 되돌린다. 상대가 받았는지 모르는 배송은 ambiguous를 그대로 둔다. */
 function deferUnsent(app: App, channelId: string, ns: Notification[], digestDate?: string): void {
@@ -103,7 +103,7 @@ export async function deliverToChannel(app: App, ch: Channel, n: Notification, o
   if (takeSlot(app, ch, n.severity === "urgent") === "queue") {
     enqueueDigest(app, ch.id, n.id);
     app.bus.emit("channel", { id: ch.id });
-    return { status: "queued", detail: "오늘 비긴급 상한을 넘어 묶음으로 보낸다" };
+    return { status: "queued", detail: "오늘 비긴급 상한을 넘어 묶음으로 보내요" };
   }
   const approval = openApprovalOf(app, n.ref);
   recordDelivery(app, n.id, ch.id, "ambiguous", IN_FLIGHT);

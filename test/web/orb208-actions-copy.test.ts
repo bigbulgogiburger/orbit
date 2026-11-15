@@ -15,7 +15,7 @@ function load(file: string, mocks: Record<string, unknown> = {}, extra = "") {
   const react = { useState(v: any) { const k = index++; if (!(k in state)) state[k] = typeof v === "function" ? v() : v; return [state[k], (x: any) => state[k] = typeof x === "function" ? x(state[k]) : x]; }, useEffect() {}, useRef: (v: unknown) => ({ current: v }), useCallback: (v: unknown) => v };
   runInNewContext(transformSync(ui(file) + extra, { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
     module, exports: module.exports, Promise, Error, URLSearchParams, Fragment: "Fragment", jsx: (type: unknown, props: any, ...children: any[]) => ({ type, props: props ?? {}, children }),
-    require: (n: string) => n in mocks ? mocks[n] : n === "@/lib/format" ? format : n === "@/lib/permissions" ? permissions : n === "@/hooks/use-permit" ? permitMock(mocks["@/lib/store"], mocks["@/hooks/use-directory"]) : n === "react" ? react : n === "cn" ? { cn: (...xs: any[]) => xs.filter(Boolean).join(" ") } : loose,
+    require: (n: string) => n in mocks ? mocks[n] : n === "@/lib/plain" ? plainLib : n === "@/lib/format" ? format : n === "@/lib/permissions" ? permissions : n === "@/hooks/use-permit" ? permitMock(mocks["@/lib/store"], mocks["@/hooks/use-directory"]) : n === "react" ? react : n === "cn" ? { cn: (...xs: any[]) => xs.filter(Boolean).join(" ") } : loose,
   });
   return { exports: module.exports, render(name: string, props: any) { index = 0; return module.exports[name](props); } };
 }
@@ -34,13 +34,14 @@ import { approveLast } from "../../ui/src/lib/approvals.ts";
 import * as labels from "../../ui/src/lib/labels.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
 import * as concurrent from "../../ui/src/lib/concurrent.ts";
+import * as plainLib from "../../ui/src/lib/plain.ts";
 const opts = [{ answer: "approve", label: "승인", effect: "넓혀요" }, { answer: "reject", label: "거절", effect: "거절해요" }, { answer: "hold", label: "보류", effect: "기다려요" }];
 function page(fields: Record<string, unknown> = {}, role = "owner") {
  const sent: any[] = []; const a = { id: "a", cardId: "c", viewHash: "hash", version: 1, status: "open", title: "제목", body: "## 옛 요청입니다\n- 그대로입니다", options: opts, canAnswer: true, canApply: true, kind: "brain-permission", payload: {}, ...fields };
  const h = load("pages/approvals.tsx", { "@/lib/approvals": { approveLast }, "@/lib/concurrent": concurrent, "@/lib/card-text": cardText, "@/components/card-answers": cardAnswers((type: unknown, props: any, ...children: unknown[]) => ({ type, props: props ?? {}, children })), "@/lib/labels": labels, "@/lib/decision": decision, "@/hooks/use-directory": { useDir: () => ({ projectOf: () => null }) }, "@/hooks/use-api": { useApi: () => ({ data: a, reload() {} }) }, "@/lib/store": { useStore: () => ({ person: { role } }), bumpChange() {}, sessionStore: {} }, "@/lib/api": { enc: encodeURIComponent, post: (...args: any[]) => { sent.push(args); return Promise.resolve({}); } } });
  return { tree: nodes(h.render("ApprovalPage", { id: "a" })), a, sent };
 }
-const answers = (r: VNode[]) => r.filter(n => n.type === "ActionButton" && n.props.confirmLabel?.endsWith("(으)로 접수"));
+const answers = (r: VNode[]) => r.filter(n => n.type === "ActionButton" && /로 접수$/.test(n.props.confirmLabel ?? ""));
 test("승인만 마지막, 나머지 순서 유지", () => assert.deepEqual(approveLast(opts).map(x => x.answer), ["reject", "hold", "approve"]));
 test("서버 옵션 배열은 그대로", () => { const before = JSON.stringify(opts); approveLast(Object.freeze(opts)); assert.equal(JSON.stringify(opts), before); });
 test("긴 본문 앞에 답 단추 한 묶음", () => { const r = page({ body: "긴 본문\n".repeat(100) }).tree; assert.equal(answers(r).length, 3); assert.ok(r.indexOf(answers(r)[0]!) < r.findIndex(n => n.type === "Markdown")); });

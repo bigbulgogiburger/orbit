@@ -54,6 +54,7 @@ npx tsx --test --test-reporter=tap test/deploy/mutations.probe.ts     # 배포 �
 - NEVER 스킬 꾸러미의 파일을 실행하거나 scripts·assets 본문을 두뇌에 넣지 않는다 · 적용 직전 해시 재확인으로 사람이 본 바이트만 켠다 → [skills](../.claude/docs/reference/skills.md)
 
 구조·빌드 → [architecture](../.claude/docs/reference/architecture.md) · [build-config](../.claude/docs/reference/build-config.md)
+- 화면에 닿는 사람용 문구(OrbitError·`bad`·run 요약·알림·카드 이유)는 해요체로 쓴다 — 막힘 코드는 `<코드>: <이유>` 꼴로만 붙이고(화면이 떼어 표지·다음 길로), 두뇌 지시문·터미널 전용(`src/cli`·`*/cli.ts`)·카드 화면 해시에 든 선택지 글은 예외(`orb260-tone.test.ts`)
 - NEVER 기능 모듈끼리 직접 import 하지 않는다(`core/hooks.ts` 경유) · DB 마이그레이션 단계를 고치지 않는다(덧붙이기만)
 - NEVER 루트 `dependencies` 에 패키지를 넣거나 enum·namespace·파라미터 프로퍼티(타입 지우기로 못 도는 문법)를 쓰지 않는다
 

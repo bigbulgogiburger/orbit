@@ -31,7 +31,7 @@ export const QUERY_MOUNT = "/orbit-q";
  * 원격 셸 인용은 이 함수 한 곳에서만 한다: 인용이 필요한 말을 아예 받지 않는다.
  */
 export function remoteWords(words: readonly string[]): string[] {
-  if (words.length === 0) throw new OrbitError("BAD_INPUT", "원격 명령이 비었다");
+  if (words.length === 0) throw new OrbitError("BAD_INPUT", "원격 명령이 비었어요");
   for (const w of words) if (!REMOTE_WORD.test(w)) throw new OrbitError("BAD_INPUT", `원격에 넘길 수 없는 글자가 든 인자: ${w.slice(0, 40)}`);
   if (!REMOTE_CLI.test(words[0] as string)) throw new OrbitError("BAD_INPUT", `원격 실행 파일은 이름 또는 / 로 시작하는 경로만: ${(words[0] as string).slice(0, 40)}`);
   return [...words];
@@ -54,7 +54,7 @@ export function sshBase(c: SshConfig): string[] {
 
 /** 위임 run 의 원격 작업공간 — `<remoteRoot>/.orbit-wt/<id>`. */
 export function remoteWorktree(c: SshConfig, id: string): string {
-  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(id)) throw new OrbitError("BAD_INPUT", `원격 작업공간 이름이 안전하지 않다: ${id.slice(0, 40)}`);
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(id)) throw new OrbitError("BAD_INPUT", `원격 작업공간 이름이 안전하지 않아요: ${id.slice(0, 40)}`);
   return `${c.remoteRoot}/.orbit-wt/${id}`;
 }
 
@@ -75,9 +75,9 @@ export type DockerRunOptions = {
 };
 
 function dockerArgs(c: DockerConfig, cwd: string, inner: string[], o: DockerRunOptions): string[] {
-  if (!SAFE_ARG.test(cwd) || cwd.endsWith("\\")) throw new OrbitError("HOLD", "작업 폴더 경로에 안전하지 않은 글자가 있어 컨테이너에 넘길 수 없다");
+  if (!SAFE_ARG.test(cwd) || cwd.endsWith("\\")) throw new OrbitError("HOLD", "작업 폴더 경로에 안전하지 않은 글자가 있어 컨테이너에 넘길 수 없어요");
   const q = o.queryDir ?? null;
-  if (q !== null && (!SAFE_ARG.test(q) || q.endsWith("\\"))) throw new OrbitError("HOLD", "지시 파일 폴더 경로에 안전하지 않은 글자가 있어 컨테이너에 넘길 수 없다");
+  if (q !== null && (!SAFE_ARG.test(q) || q.endsWith("\\"))) throw new OrbitError("HOLD", "지시 파일 폴더 경로에 안전하지 않은 글자가 있어 컨테이너에 넘길 수 없어요");
   return [
     ...dockerHead(c),
     "run", "--rm", "-i", "--name", o.name, "--network", o.network,
@@ -102,7 +102,7 @@ export function placeArgs(args: readonly string[], cwd: string, there: string, w
     const rel = relative(root, abs);
     if (rel === "") return there;
     if (!rel.startsWith("..") && !isAbsolute(rel)) return `${there}/${rel.split(sep).join("/")}`;
-    if (existsSync(abs)) throw new OrbitError("HOLD", `${where} 에 없는 이 PC 경로를 두뇌 인자로 넘길 수 없다(${basename(abs)}) — 이 두뇌는 이 실행 장소에서 돌 수 없다`);
+    if (existsSync(abs)) throw new OrbitError("HOLD", `${where} 에 없는 이 PC 경로를 두뇌 인자로 넘길 수 없어요(${basename(abs)}) — 이 두뇌는 이 실행 장소에서 돌 수 없어요`);
     return a;
   });
 }
@@ -156,10 +156,10 @@ const oneLine = (s: string, mask = (text: string): string => text): string => ma
 
 /** context inspect 결과 → 문제(없으면 null). */
 export function engineProblem(context: string, r: { ok: boolean; stdout: string; stderr: string }, mask = (text: string): string => text): string | null {
-  if (!r.ok) return oneLine(`docker context ${context} 를 읽지 못했다 — ${r.stderr || "출력 없음"}`, mask);
+  if (!r.ok) return oneLine(`docker context ${context} 를 읽지 못했어요 — ${r.stderr || "출력 없음"}`, mask);
   const host = oneLine(r.stdout);
-  if (host === "") return mask(`docker context ${context} 의 엔진 주소를 읽지 못했다`);
-  if (!localEngine(host)) return oneLine(`원격 docker 엔진이다(${mask(r.stdout).trim().split("://")[0] ?? "?"}://…) — 원격 엔진에는 이 PC 작업공간을 붙일 수 없어(-v) 돌리지 않는다`, mask);
+  if (host === "") return mask(`docker context ${context} 의 엔진 주소를 읽지 못했어요`);
+  if (!localEngine(host)) return oneLine(`원격 docker 엔진이에요(${mask(r.stdout).trim().split("://")[0] ?? "?"}://…) — 원격 엔진에는 이 PC 작업공간을 붙일 수 없어(-v) 돌리지 않아요`, mask);
   return null;
 }
 
@@ -208,7 +208,7 @@ export function dockerCheckWrap(loc: Extract<ExecLocation, { kind: "docker" }>, 
   const seals = new Map<string, GitSeal>();
   const head = dockerHead(loc.config);
   return async ({ run, cwd }) => {
-    if (run.includes("\0")) throw new OrbitError("HOLD", "정책 명령에 NUL 글자가 있다");
+    if (run.includes("\0")) throw new OrbitError("HOLD", "정책 명령에 NUL 글자가 있어요");
     let seal = seals.get(cwd);
     if (seal === undefined) {
       seal = await sealGit(cwd);
@@ -219,7 +219,7 @@ export function dockerCheckWrap(loc: Extract<ExecLocation, { kind: "docker" }>, 
     assertSafeArgs(cli, args.slice(0, -1));
     const s = seal;
     const after = async (): Promise<string | null> => {
-      if (!(await removeContainer(cli, name, env, head))) return mask("컨테이너를 지웠는지 확인하지 못했다(끝난 뒤에도 돌며 책상에 쓸 수 있다)");
+      if (!(await removeContainer(cli, name, env, head))) return mask("컨테이너를 지웠는지 확인하지 못했어요(끝난 뒤에도 돌며 책상에 쓸 수 있어요)");
       const problem = sealBroken(s);
       return problem === null ? null : mask(problem);
     };

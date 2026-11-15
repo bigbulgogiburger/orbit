@@ -41,7 +41,7 @@ async function callBrain(app: App, d: Draft, kind: RunKind, brain: string, promp
   const started = Date.now();
   const base = { runId: r.id, output: "", durationMs: 0 };
   if (!adm.ok || signal.aborted) {
-    const reason = signal.aborted ? "사람 또는 데몬이 중단했다" : mask(!adm.ok ? `${adm.code}: ${adm.reason}` : "중단");
+    const reason = signal.aborted ? "사람 또는 데몬이 중단했어요" : mask(!adm.ok ? `${adm.code}: ${adm.reason}` : "중단");
     endRun(app, r.id, { status: signal.aborted ? "cancelled" : "held", outcome: signal.aborted ? "cancelled" : !adm.ok ? adm.code : "held", error: reason });
     return { ...base, status: signal.aborted ? "cancelled" : "held", reason };
   }
@@ -55,7 +55,7 @@ async function callBrain(app: App, d: Draft, kind: RunKind, brain: string, promp
     const cost = { usage: res.usage, costUsd: res.cost.usd, costStatus: res.cost.status, sessionKey: res.sessionKey };
     const durationMs = Date.now() - started;
     if (signal.aborted || mustHold(res)) {
-      const reason = mask(signal.aborted ? "사람 또는 데몬이 중단했다" : `두뇌가 완료하지 못했다(${res.outcome}): ${res.error ?? ""}`).slice(0, 1000);
+      const reason = mask(signal.aborted ? "사람 또는 데몬이 중단했어요" : `두뇌가 완료하지 못했어요(${res.outcome}): ${res.error ?? ""}`).slice(0, 1000);
       endRun(app, r.id, { status: signal.aborted ? "cancelled" : "held", outcome: res.outcome, error: reason, ...cost });
       return { ...base, status: signal.aborted ? "cancelled" : "held", reason, durationMs, usage: res.usage };
     }
@@ -63,17 +63,17 @@ async function callBrain(app: App, d: Draft, kind: RunKind, brain: string, promp
       try { if (invalid !== null) throw invalid; validate(res.finalText); }
       catch (e) {
         // 걸린 규칙을 남긴다(UAT39 — 뭉뚱그린 문구로는 사람이 원인을 모른다). 우리 검사기의 문구만, 가린 뒤·200자.
-        const rule = e instanceof OrbitError ? mask(e.message).slice(0, 200) : "JSON·꾸러미·비밀 또는 채점 근거 규칙에 맞지 않는다";
-        const reason = `두뇌 답을 받지 않았다 — ${rule}`;
+        const rule = e instanceof OrbitError ? mask(e.message).slice(0, 200) : "JSON·꾸러미·비밀 또는 채점 근거 규칙에 맞지 않아요";
+        const reason = `두뇌 답을 받지 않았어요 — ${rule}`;
         endRun(app, r.id, { status: "failed", outcome: "rejected", error: reason, ...cost });
         return { ...base, status: "failed", reason, rule, durationMs, usage: res.usage };
       }
     }
     const output = mask(res.finalText).slice(0, 512 * 1024);
-    endRun(app, r.id, { status: "succeeded", outcome: "completed", summary: "만들기 대화의 두뇌 답을 자료로 받았다", ...cost });
+    endRun(app, r.id, { status: "succeeded", outcome: "completed", summary: "만들기 대화의 두뇌 답을 자료로 받았어요", ...cost });
     return { status: "done", runId: r.id, output, durationMs, usage: res.usage };
   } catch {
-    const reason = "두뇌 실행을 마치지 못했다";
+    const reason = "두뇌 실행을 마치지 못했어요";
     endRun(app, r.id, { status: "failed", outcome: "crash", error: reason });
     return { ...base, status: "failed", reason, durationMs: Date.now() - started };
   } finally {
@@ -82,10 +82,10 @@ async function callBrain(app: App, d: Draft, kind: RunKind, brain: string, promp
 }
 
 function launch<T>(app: App, id: string, operation: string, work: (d: Draft, signal: AbortSignal) => Promise<T>): Promise<T> {
-  if (shuttingDown(app)) throw new OrbitError("HOLD", "데몬이 종료 중이다");
+  if (shuttingDown(app)) throw new OrbitError("HOLD", "데몬이 종료 중이에요");
   const d = getDraft(app, id); requireIdle(d);
   const claimed = run(app.db, "UPDATE skill_drafts SET busy = ?, busy_pid = ?, updated_at = ? WHERE id = ? AND busy IS NULL AND status != 'closed'", operation, process.pid, app.now().toISOString(), id);
-  if (claimed !== 1) throw new OrbitError("CONFLICT", "이미 작업 중이다");
+  if (claimed !== 1) throw new OrbitError("CONFLICT", "이미 작업 중이에요");
   const abort = new AbortController();
   const entry: Inflight = { app, id, abort, done: Promise.resolve() };
   const done = runForApp(app, () => work(d, AbortSignal.any([abort.signal, shutdownSignal(app)]))).finally(() => {
@@ -110,9 +110,9 @@ export function buildTurn(app: App, id: string, message: unknown, actor: string,
       const reply = parseBuild(raw, app.env);
       const pack = reply.pack ?? draftPackage(app, d);
       const evals = reply.evals ?? (reply.pack?.files.some((f) => f.path === "evals/evals.json") ? packageEvals(reply.pack, app) : draftEvals(app, d));
-      if ((reply.pack || reply.evals) && !pack) throw new OrbitError("BAD_INPUT", "시험 문장에는 초안이 필요하다");
+      if ((reply.pack || reply.evals) && !pack) throw new OrbitError("BAD_INPUT", "시험 문장에는 초안이 필요해요");
       if (pack) {
-        if (d.targetSkillId && pack.parsed.name !== draftPackage(app, d, 0)!.parsed.name) throw new OrbitError("BAD_INPUT", "고치는 스킬의 이름은 바꾸지 않는다");
+        if (d.targetSkillId && pack.parsed.name !== draftPackage(app, d, 0)!.parsed.name) throw new OrbitError("BAD_INPUT", "고치는 스킬의 이름은 바꾸지 않아요");
         iterationPackage(pack, evals, app.env);
       }
       return { reply, pack, evals };
@@ -132,7 +132,7 @@ export function buildTurn(app: App, id: string, message: unknown, actor: string,
       return { ...res, reason: SHAPE_TEXT };
     }
     if (res.status !== "done") {
-      appendChat(app, d, { role: "assistant", text: res.reason ?? "두뇌 답을 받지 않았다", runId: res.runId, rejected: true });
+      appendChat(app, d, { role: "assistant", text: res.reason ?? "두뇌 답을 받지 않았어요", runId: res.runId, rejected: true });
       return res;
     }
     try {
@@ -142,8 +142,8 @@ export function buildTurn(app: App, id: string, message: unknown, actor: string,
       }
       appendChat(app, d, { role: "assistant", text: reply.reply, question: reply.question, runId: res.runId });
     } catch {
-      appendChat(app, d, { role: "assistant", text: "두뇌 답을 받지 않았다 — 초안·시험 문장을 저장할 수 없다", rejected: true, runId: res.runId });
-      return { ...res, status: "failed", output: "", reason: "초안·시험 문장 검사를 통과하지 못했다" };
+      appendChat(app, d, { role: "assistant", text: "두뇌 답을 받지 않았어요 — 초안·시험 문장을 저장할 수 없어요", rejected: true, runId: res.runId });
+      return { ...res, status: "failed", output: "", reason: "초안·시험 문장 검사를 통과하지 못했어요" };
     }
     return { ...res, output: "" };
   });
@@ -153,7 +153,7 @@ export function testDraft(app: App, id: string, actor: string, brains: { testBra
   const d = getDraft(app, id);
   const pack = draftPackage(app, d);
   const evals = draftEvals(app, d);
-  if (!pack || evals.length === 0) throw new OrbitError("CONFLICT", "초안과 시험 문장이 필요하다");
+  if (!pack || evals.length === 0) throw new OrbitError("CONFLICT", "초안과 시험 문장이 필요해요");
   let testBrain: string;
   let gradeBrain: string;
   try {
@@ -171,7 +171,7 @@ export function testDraft(app: App, id: string, actor: string, brains: { testBra
     save();
     try {
       for (const c of results.cells) {
-        if (signal.aborted) { c.status = "cancelled"; c.reason = "사람 또는 데몬이 중단했다"; c.gradeStatus = "held"; c.gradeReason = "채점 못 함 — 중단"; save(); continue; }
+        if (signal.aborted) { c.status = "cancelled"; c.reason = "사람 또는 데몬이 중단했어요"; c.gradeStatus = "held"; c.gradeReason = "채점 못 함 — 중단"; save(); continue; }
         const e = evals.find((e) => e.id === c.evalId)!;
         c.status = "running"; save();
         // 원조 skill-creator executor 처럼 일을 시킨다 — '시험'이라고 알리면 일 대신 스킬 평가 글을 쓴다(UAT39). 비교(스킬 없음)는 스킬 칸 자체가 없다.
@@ -192,7 +192,7 @@ export function testDraft(app: App, id: string, actor: string, brains: { testBra
       }
     } finally {
       for (const c of results.cells) {
-        if (c.status === "running" || c.status === "pending") { c.status = "failed"; c.reason = "시험이 도중에 끝났다"; }
+        if (c.status === "running" || c.status === "pending") { c.status = "failed"; c.reason = "시험이 도중에 끝났어요"; }
         if (c.gradeStatus === "pending") { c.gradeStatus = "failed"; c.gradeReason = "채점 못 함"; }
       }
       save();
@@ -203,7 +203,7 @@ export function testDraft(app: App, id: string, actor: string, brains: { testBra
 export async function stopDraft(app: App, id: string): Promise<void> {
   getDraft(app, id);
   const active = [...inflight].filter((x) => x.app === app && x.id === id);
-  if (!active.length) throw new OrbitError("CONFLICT", "이 실행에서 진행 중인 작업이 없다");
+  if (!active.length) throw new OrbitError("CONFLICT", "이 실행에서 진행 중인 작업이 없어요");
   active.forEach((x) => x.abort.abort());
   await Promise.allSettled(active.map((x) => x.done));
 }

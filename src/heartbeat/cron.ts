@@ -18,7 +18,7 @@ function field(s: string, [name, min, max]: readonly [string, number, number]): 
   const out = new Set<number>();
   for (const part of s.split(",")) {
     const m = /^(\*|\d{1,2}(?:-\d{1,2})?)(?:\/(\d{1,2}))?$/.exec(part);
-    if (m === null) throw bad(`${name} 칸을 읽지 못했다: ${part}`);
+    if (m === null) throw bad(`${name} 칸을 읽지 못했어요: ${part}`);
     const range = m[1] as string;
     const step = m[2] === undefined ? 1 : Number(m[2]);
     let lo = min;
@@ -28,19 +28,19 @@ function field(s: string, [name, min, max]: readonly [string, number, number]): 
       lo = Number(a);
       hi = b !== undefined ? Number(b) : m[2] !== undefined ? max : lo;
     }
-    if (lo < min || hi > max || lo > hi) throw bad(`${name} 칸은 ${min}~${max} 이다: ${part}`);
-    if (step < 1) throw bad(`${name} 칸의 간격은 1 이상이다: ${part}`);
+    if (lo < min || hi > max || lo > hi) throw bad(`${name} 칸은 ${min}~${max} 이에요: ${part}`);
+    if (step < 1) throw bad(`${name} 칸의 간격은 1 이상이에요: ${part}`);
     for (let v = lo; v <= hi; v += step) out.add(name === "요일" && v === 7 ? 0 : v);
   }
   return out;
 }
 
 export function parseCron(text: unknown): Cron {
-  if (typeof text !== "string") throw bad("은 글이어야 한다");
+  if (typeof text !== "string") throw bad("은 글이어야 해요");
   const t = text.trim();
-  if (t.length === 0 || t.length > 100) throw bad("은 1~100자다");
+  if (t.length === 0 || t.length > 100) throw bad("은 1~100자예요");
   const parts = t.split(/\s+/);
-  if (parts.length !== 5) throw bad(`은 5칸(분 시 일 월 요일)이다: ${parts.length}칸`);
+  if (parts.length !== 5) throw bad(`은 5칸(분 시 일 월 요일)이에요: ${parts.length}칸`);
   const [mi, ho, dm, mo, dw] = parts.map((p, i) => field(p, FIELDS[i] as [string, number, number]));
   return {
     text: parts.join(" "),

@@ -84,9 +84,9 @@ export const proposedPath = (app: App, id: string): string => {
 };
 const legacyProposedPath = (app: App, id: string): string => `${proposedPath(app, id)}.md`;
 export function activePath(app: App, s: Pick<Skill, "scope" | "projectId" | "name" | "version">): string {
-  if (!SKILL_NAME.test(s.name)) throw new OrbitError("BAD_INPUT", "스킬 이름 모양이 아니다");
-  if (s.scope !== "global" && s.scope !== "project") throw new OrbitError("BAD_INPUT", "스킬 범위 모양이 아니다");
-  if (!Number.isSafeInteger(s.version) || s.version < 1) throw new OrbitError("BAD_INPUT", "스킬 판 모양이 아니다");
+  if (!SKILL_NAME.test(s.name)) throw new OrbitError("BAD_INPUT", "스킬 이름 모양이 아니에요");
+  if (s.scope !== "global" && s.scope !== "project") throw new OrbitError("BAD_INPUT", "스킬 범위 모양이 아니에요");
+  if (!Number.isSafeInteger(s.version) || s.version < 1) throw new OrbitError("BAD_INPUT", "스킬 판 모양이 아니에요");
   const scopeDir = s.scope === "global" ? ["global"] : ["project", String(s.projectId)];
   if (s.scope === "project" && !isId(s.projectId)) throw new OrbitError("BAD_INPUT", "프로젝트 주소가 올바르지 않아요");
   return checkedPath(skillsRoot(app), join(skillsRoot(app), ...scopeDir, s.name, String(s.version), "SKILL.md"));
@@ -131,7 +131,7 @@ export function skillText(app: App, s: Skill): { text: string | null; hashOk: bo
 export function getSkill(app: App, id: string): Skill {
   ensureSkills(app);
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM skills WHERE id = ?", id);
-  if (r === undefined) throw new OrbitError("NOT_FOUND", `스킬이 없다: ${id}`);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", `스킬이 없어요: ${id}`);
   return toSkill(r);
 }
 
@@ -169,10 +169,10 @@ function packageApprovalBody(lines: string[], pack: SkillPackage): string {
   const { license, allowedTools, metadata } = pack.parsed;
   // 머리말 요약 줄은 잘라서 카드 8000자 예산을 지킨다 — 전문은 SKILL.md 미리보기·스킬 화면에 있다.
   const clip = (s: string): string => s.length > 300 ? `${s.slice(0, 300)}…` : s;
-  const head = [...lines, ...(license ? [`라이선스: ${clip(license)}`] : []), ...(allowedTools ? [`allowed-tools: ${clip(allowedTools)} — 글로 보관만, Orbit 은 이 권한을 주지 않습니다`] : []),
+  const head = [...lines, ...(license ? [`라이선스: ${clip(license)}`] : []), ...(allowedTools ? [`allowed-tools: ${clip(allowedTools)} — 글로 보관만, Orbit 은 이 권한을 주지 않아요`] : []),
     ...(metadata ? [`metadata: ${clip(Object.entries(metadata).map(([k, v]) => `${k}=${v}`).join(", "))}`] : []),
     "", "── 모든 파일 · 경로 | 바이트 | sha256 앞 12자 ──"].join("\n");
-  const tail = [...(hasScripts ? ["실행 코드: Orbit 은 실행하지 않습니다"] : []), "", "── SKILL.md 미리보기 ──"].join("\n");
+  const tail = [...(hasScripts ? ["실행 코드: Orbit 은 실행하지 않아요"] : []), "", "── SKILL.md 미리보기 ──"].join("\n");
   // 규격상 긴 경로 31개도 정상이다 — 미리보기 몫(1000자)을 남기고 목록이 넘치면 개수로 알린다.
   // 숨겨도 되는 건 주입·실행 어느 쪽도 아닌 파일뿐이다. SKILL.md·실행 코드·참고 글(두뇌 자료) 이름이 다 안 들어가면 카드를 만들지 않는다(ORB-138).
   const line = (f: SkillFile): string => `${f.path} | ${f.size}B | ${f.sha256.slice(7, 19)}${f.role === "code" ? " | 실행 코드" : ""}`;
@@ -181,14 +181,14 @@ function packageApprovalBody(lines: string[], pack: SkillPackage): string {
   const shown = new Set<SkillFile>();
   for (const f of [...pack.files.filter(mustShow), ...pack.files.filter((f) => !mustShow(f))]) {
     if (line(f).length + 1 > room) {
-      if (mustShow(f)) throw new OrbitError("BAD_INPUT", "SKILL.md·실행 코드·참고 글 경로가 길어 승인 카드에 모두 보일 수 없다 — 경로를 줄이세요");
+      if (mustShow(f)) throw new OrbitError("BAD_INPUT", "SKILL.md·실행 코드·참고 글 경로가 길어 승인 카드에 모두 보일 수 없어요 — 경로를 줄이세요");
       continue;
     }
     shown.add(f); room -= line(f).length + 1;
   }
   const hidden = pack.files.length - shown.size;
-  let body = [head, ...pack.files.filter((f) => shown.has(f)).map(line), ...(hidden > 0 ? [`…외 ${hidden}개 파일 — 전체 목록·바이트는 스킬 화면에서(해시는 꾸러미 전체를 묶습니다)`] : []), tail].join("\n");
-  const cut = "\n…(나머지는 스킬 화면에서 — 해시는 꾸러미 전체를 묶습니다)";
+  let body = [head, ...pack.files.filter((f) => shown.has(f)).map(line), ...(hidden > 0 ? [`…외 ${hidden}개 파일 — 전체 목록·바이트는 스킬 화면에서(해시는 꾸러미 전체를 묶어요)`] : []), tail].join("\n");
+  const cut = "\n…(나머지는 스킬 화면에서 — 해시는 꾸러미 전체를 묶어요)";
   const main = pack.files.find((f) => f.path === "SKILL.md")!;
   const append = (s: string, cap: number): void => {
     const room = Math.max(0, Math.min(cap, 8000 - body.length - cut.length - 1));
@@ -198,7 +198,7 @@ function packageApprovalBody(lines: string[], pack: SkillPackage): string {
   };
   append(main.content, hasScripts ? 2000 : 3000);
   for (const f of pack.files.filter((f) => f.role === "code")) {
-    append(`\n── ${f.path} · 실행 코드 — Orbit 은 실행하지 않습니다 ──\n${f.content}`, 8000);
+    append(`\n── ${f.path} · 실행 코드 — Orbit 은 실행하지 않아요 ──\n${f.content}`, 8000);
   }
   return body;
 }
@@ -213,25 +213,25 @@ export function proposeSkill(app: App, i: ProposeInput, actor: string): Proposal
   const scope = oneOfValue(i.scope, ["global", "project"] as const, "스킬 범위");
   let projectId: string | null = null;
   if (scope === "project") {
-    if (!isId(i.projectId)) throw new OrbitError("BAD_INPUT", "프로젝트 스킬은 프로젝트 id 가 있어야 한다");
+    if (!isId(i.projectId)) throw new OrbitError("BAD_INPUT", "프로젝트 스킬은 프로젝트 id 가 있어야 해요");
     projectId = getProject(app, i.projectId).id;
-  } else if (i.projectId !== undefined && i.projectId !== null && i.projectId !== "") throw new OrbitError("BAD_INPUT", "전체 스킬에는 프로젝트를 정하지 않는다");
+  } else if (i.projectId !== undefined && i.projectId !== null && i.projectId !== "") throw new OrbitError("BAD_INPUT", "전체 스킬에는 프로젝트를 정하지 않아요");
   const pack = parseSkillPackage(i, app.env);
   const { parsed, hash: proposalHash } = pack;
   const scopeKey = scopeKeyOf(scope, projectId);
   const id = newId("skl", app.now());
   const file = proposedPath(app, id);
   // 격리 폴더에 먼저 쓴다(파일이 원본). 표에 못 넣으면 지운다.
-  if (diskExists(legacyProposedPath(app, id))) throw new OrbitError("CONFLICT", "같은 제안 파일이 이미 있다");
+  if (diskExists(legacyProposedPath(app, id))) throw new OrbitError("CONFLICT", "같은 제안 파일이 이미 있어요");
   writeSkillPackage(skillsRoot(app), file, pack);
   try {
     return tx(app.db, (): Proposal => {
       const cur = activeOf(app, scopeKey, parsed.name);
       let baseHash: string | null = null;
       if (cur !== null) {
-        if (!skillPackage(app, cur).hashOk) throw new OrbitError("UNAVAILABLE", `지금 켜진 판(v${cur.version})의 꾸러미가 없거나 기록과 다르다 — 기준을 정할 수 없다`);
+        if (!skillPackage(app, cur).hashOk) throw new OrbitError("UNAVAILABLE", `지금 켜진 판(v${cur.version})의 꾸러미가 없거나 기록과 달라요 — 기준을 정할 수 없어요`);
         baseHash = cur.proposalHash;
-        if (baseHash === proposalHash) throw new OrbitError("CONFLICT", `지금 켜진 v${cur.version} 과 같은 글이다`);
+        if (baseHash === proposalHash) throw new OrbitError("CONFLICT", `지금 켜진 v${cur.version} 과 같은 글이에요`);
       }
       const same = one<Record<string, unknown>>(app.db, "SELECT * FROM skills WHERE scope_key = ? AND name = ? AND status = 'proposed' AND proposal_hash = ? AND base_hash IS ? ORDER BY version DESC LIMIT 1", scopeKey, parsed.name, proposalHash, baseHash);
       if (same !== undefined) {
@@ -263,12 +263,12 @@ export function proposeSkill(app: App, i: ProposeInput, actor: string): Proposal
         body: packageApprovalBody([
           `설명: ${parsed.description}`,
           `범위: ${where}`,
-          cur === null ? "처음 만드는 스킬입니다(적용할 때 그 사이 같은 이름이 켜졌으면 만료)." : `지금 켜진 v${cur.version} 을 바꿉니다(적용할 때 v${cur.version} 파일이 그대로인지 다시 봅니다).`,
+          cur === null ? "처음 만드는 스킬이에요(적용할 때 그 사이 같은 이름이 켜졌으면 만료)." : `지금 켜진 v${cur.version} 을 바꿔요(적용할 때 v${cur.version} 파일이 그대로인지 다시 봐요).`,
           `출처: ${from}`,
           ...(evidenceRunIds === null ? [] : [`근거 run ${evidenceRunIds.length}개: ${evidenceRunIds.join(", ")}`]),
           ...(i.draftSource ? [text(i.draftSource.summary, "시험 참고", { max: 1000 })] : []),
           `제안 해시: ${proposalHash}`,
-          "켜면 이 범위의 두뇌 지시에 스킬 이름·설명이 붙고, 관련 있을 때 본문이 자료로 붙습니다. Orbit 은 스킬 본문을 실행하지 않습니다.",
+          "켜면 이 범위의 두뇌 지시에 스킬 이름·설명이 붙고, 관련 있을 때 본문이 자료로 붙어요. Orbit 은 스킬 본문을 실행하지 않아요.",
         ], pack),
         options: OPTIONS,
         payload: { skillId: id, name: parsed.name, scope, projectId, version, proposalHash, baseHash,
@@ -294,8 +294,8 @@ export function retireSkill(app: App, id: string, actor: string, seenStatus: Ski
   ensureSkills(app);
   return tx(app.db, () => {
     const s = getSkill(app, id);
-    if (s.status === "retired") throw new OrbitError("CONFLICT", "이미 꺼진 스킬이다");
-    if (seenStatus !== null && seenStatus !== s.status) throw new OrbitError("CONFLICT", `그 사이 상태가 바뀌었다(본 것: ${seenStatus}, 지금: ${s.status}) — 새로 읽고 다시 정하세요`);
+    if (s.status === "retired") throw new OrbitError("CONFLICT", "이미 꺼진 스킬이에요");
+    if (seenStatus !== null && seenStatus !== s.status) throw new OrbitError("CONFLICT", `그 사이 상태가 바뀌었어요(본 것: ${seenStatus}, 지금: ${s.status}) — 새로 읽고 다시 정하세요`);
     run(app.db, "UPDATE skills SET status = 'retired', retired_at = ? WHERE id = ? AND status = ?", app.now().toISOString(), s.id, s.status);
     audit(app, actor, "skill.retire", s.id, { name: s.name, version: s.version, was: s.status });
     app.bus.emit("skill", { id: s.id, projectId: s.projectId ?? undefined });
@@ -306,9 +306,9 @@ export function retireSkill(app: App, id: string, actor: string, seenStatus: Ski
 /** 되돌리기 — 한때 켜졌던 옛 판의 글을 그대로 새 판으로 제안한다(역시 카드를 거친다). */
 export function revertSkill(app: App, id: string, actor: string): Proposal {
   const s = getSkill(app, id);
-  if (s.status !== "retired" || s.activatedAt === null) throw new OrbitError("CONFLICT", "되돌릴 수 있는 것은 한때 켜졌다가 꺼진 판뿐이다");
+  if (s.status !== "retired" || s.activatedAt === null) throw new OrbitError("CONFLICT", "되돌릴 수 있는 것은 한때 켜졌다가 꺼진 판뿐이에요");
   const t = skillPackage(app, s);
-  if (t.text === null || !t.hashOk) throw new OrbitError("HOLD", "옛 판 파일이 없거나 기록된 해시와 다르다 — 되돌리지 않는다");
+  if (t.text === null || !t.hashOk) throw new OrbitError("HOLD", "옛 판 파일이 없거나 기록된 해시와 달라요 — 되돌리지 않아요");
   return proposeSkill(app, { files: t.files.map(({ path, content }) => ({ path, content })), scope: s.scope, projectId: s.projectId, revertOf: s.id }, actor);
 }
 
@@ -316,37 +316,37 @@ export function revertSkill(app: App, id: string, actor: string): Proposal {
 
 function staleOf(app: App, a: Approval): string | null {
   const p = a.payload;
-  if (typeof p.skillId !== "string") return "카드에 스킬 id 가 없다";
+  if (typeof p.skillId !== "string") return "카드에 스킬 id 가 없어요";
   let s: Skill;
   try {
     s = getSkill(app, p.skillId);
   } catch {
-    return "스킬 제안이 없다";
+    return "스킬 제안이 없어요";
   }
-  if (s.status !== "proposed") return `제안이 더는 대기 중이 아니다(${s.status})`;
-  if (p.proposalHash !== s.proposalHash || (p.baseHash ?? null) !== s.baseHash || p.name !== s.name || p.version !== s.version || (p.projectId ?? null) !== s.projectId) return "카드와 제안 기록이 다르다";
+  if (s.status !== "proposed") return `제안이 더는 대기 중이 아니에요(${s.status})`;
+  if (p.proposalHash !== s.proposalHash || (p.baseHash ?? null) !== s.baseHash || p.name !== s.name || p.version !== s.version || (p.projectId ?? null) !== s.projectId) return "카드와 제안 기록이 달라요";
   // 전체 스킬은 이 PC 의 모든 프로젝트 두뇌 지시에 붙는다 — 전체 owner 가 답한 것만 켠다.
   if (s.scope === "global") {
     try {
-      if (a.answeredBy === null || getPerson(app, a.answeredBy).role !== "owner") return "전체 스킬은 전체 owner 만 켤 수 있다";
+      if (a.answeredBy === null || getPerson(app, a.answeredBy).role !== "owner") return "전체 스킬은 전체 owner 만 켤 수 있어요";
     } catch {
-      return "답한 사람을 찾을 수 없다";
+      return "답한 사람을 찾을 수 없어요";
     }
   }
   const cur = activeOf(app, scopeKeyOf(s.scope, s.projectId), s.name);
   if (s.baseHash === null) {
-    if (cur !== null) return `그 사이 같은 이름의 스킬(v${cur.version})이 켜졌다`;
+    if (cur !== null) return `그 사이 같은 이름의 스킬(v${cur.version})이 켜졌어요`;
   } else {
-    if (cur === null) return "기준으로 삼은 판이 꺼졌다";
-    if (!skillPackage(app, cur).hashOk || cur.proposalHash !== s.baseHash) return "기준으로 삼은 판의 파일이 바뀌었다";
+    if (cur === null) return "기준으로 삼은 판이 꺼졌어요";
+    if (!skillPackage(app, cur).hashOk || cur.proposalHash !== s.baseHash) return "기준으로 삼은 판의 파일이 바뀌었어요";
   }
   try {
     const target = dirname(activePath(app, s));
-    if (diskExists(target) && packageHash(app, target) !== s.proposalHash) return "같은 판 자리에 다른 파일이 있다";
+    if (diskExists(target) && packageHash(app, target) !== s.proposalHash) return "같은 판 자리에 다른 파일이 있어요";
   } catch {
-    return "같은 판 자리를 안전하게 읽을 수 없다(링크·정션·잘못된 경로)";
+    return "같은 판 자리를 안전하게 읽을 수 없어요(링크·정션·잘못된 경로)";
   }
-  if (!skillPackage(app, s).hashOk) return "제안 파일이 사람이 본 것과 다르다(바뀌었거나 없다)";
+  if (!skillPackage(app, s).hashOk) return "제안 파일이 사람이 본 것과 달라요(바뀌었거나 없어요)";
   return null;
 }
 
@@ -381,19 +381,19 @@ registerApprovalKind(SKILL_KIND, {
     if (stale !== null) throw new OrbitError("CONFLICT", stale);
     const src = packagePath(app, s);
     const pack = readSkillPackage(checkedPath(skillsRoot(app), src), app.env);
-    if (pack.hash !== s.proposalHash) throw new OrbitError("CONFLICT", "제안 파일이 바뀌었다");
+    if (pack.hash !== s.proposalHash) throw new OrbitError("CONFLICT", "제안 파일이 바뀌었어요");
     const target = dirname(activePath(app, s));
     if (!diskExists(target)) writeSkillPackage(skillsRoot(app), target, pack);
-    else if (packageHash(app, target) !== s.proposalHash) throw new OrbitError("CONFLICT", "같은 판 자리에 다른 파일이 있다");
+    else if (packageHash(app, target) !== s.proposalHash) throw new OrbitError("CONFLICT", "같은 판 자리에 다른 파일이 있어요");
     const at = app.now().toISOString();
     const cur = activeOf(app, scopeKeyOf(s.scope, s.projectId), s.name);
     if (cur !== null) run(app.db, "UPDATE skills SET status = 'retired', retired_at = ? WHERE id = ? AND status = 'active'", at, cur.id);
-    if (run(app.db, "UPDATE skills SET status = 'active', activated_at = ? WHERE id = ? AND status = 'proposed'", at, s.id) !== 1) throw new OrbitError("CONFLICT", "제안이 더는 대기 중이 아니다");
+    if (run(app.db, "UPDATE skills SET status = 'active', activated_at = ? WHERE id = ? AND status = 'proposed'", at, s.id) !== 1) throw new OrbitError("CONFLICT", "제안이 더는 대기 중이 아니에요");
     audit(app, actor, "skill.activate", s.id, { name: s.name, version: s.version, retired: cur?.id ?? null, approvalId: a.id });
     app.bus.emit("skill", { id: s.id, projectId: s.projectId ?? undefined });
     // 같은 바이트를 판 폴더로 옮겼다 — 격리 폴더의 사본은 커밋 뒤에 지운다(되돌려지면 남겨 둔다).
     afterCommit(app.db, () => rmSync(checkedPath(skillsRoot(app), src), { recursive: true, force: true }));
-    return `스킬 ${s.name} v${s.version} 을 켰다${cur === null ? "" : ` (v${cur.version} 은 은퇴)`}`;
+    return `스킬 ${s.name} v${s.version} 을 켰어요${cur === null ? "" : ` (v${cur.version} 은 은퇴)`}`;
   },
 });
 

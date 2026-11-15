@@ -71,7 +71,7 @@ function readBody(req: IncomingMessage): Promise<string> {
       if (size > MAX_BODY) {
         // 응답(400)이 나갈 수 있게 소켓은 끊지 않고, 나머지는 모으지 않고 흘려 읽는다.
         chunks.length = 0;
-        fail(new OrbitError("BAD_INPUT", "요청 본문이 너무 크다(1MB)"));
+        fail(new OrbitError("BAD_INPUT", "요청 본문이 너무 커요(1MB)"));
         return;
       }
       chunks.push(c);
@@ -136,7 +136,7 @@ function sendUsedLink(res: ServerResponse): void {
 
 export function startWeb(app: App, o: { port?: number; host?: string } = {}): Promise<WebServer> {
   const host = o.host ?? "127.0.0.1";
-  if (!LOOPBACK.has(host)) return Promise.reject(new Error("웹은 루프백 주소에만 띄운다"));
+  if (!LOOPBACK.has(host)) return Promise.reject(new Error("웹은 루프백 주소에만 띄워요"));
   const sessions = new Sessions(() => app.now().getTime());
   const pending = new Map<Promise<void>, string>();
   const streams = new Set<() => void>();
@@ -209,7 +209,7 @@ export function startWeb(app: App, o: { port?: number; host?: string } = {}): Pr
       const csrf = req.headers["x-orbit-csrf"];
       // CSRF 불일치는 거의 늘 "같은 브라우저의 다른 탭에서 다시 로그인해 쿠키가 바뀐 옛 탭"이다(ORB-245) — 화면이 알아보게 따로 코드를 주고, 값·용어는 싣지 않는다.
       if (typeof csrf !== "string" || !sameSecret(csrf, session.csrf)) return sendJson(res, 403, { error: { code: "SESSION_CHANGED", message: SESSION_CHANGED_TEXT } });
-      if (!(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) return sendJson(res, 415, { error: { code: "BAD_INPUT", message: "본문은 JSON 이어야 한다" } });
+      if (!(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) return sendJson(res, 415, { error: { code: "BAD_INPUT", message: "본문은 JSON 이어야 해요" } });
     }
 
     const m = match(method, url.pathname);
@@ -221,7 +221,7 @@ export function startWeb(app: App, o: { port?: number; host?: string } = {}): Pr
         const raw = await readBody(req);
         if (raw.trim() !== "") {
           const parsed: unknown = JSON.parse(raw);
-          if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new OrbitError("BAD_INPUT", "본문은 JSON 객체여야 한다");
+          if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new OrbitError("BAD_INPUT", "본문은 JSON 객체여야 해요");
           body = parsed as Record<string, unknown>;
         }
       }
@@ -236,8 +236,8 @@ export function startWeb(app: App, o: { port?: number; host?: string } = {}): Pr
       sendJson(res, 200, out ?? { ok: true });
     } catch (e) {
       if (e instanceof OrbitError) return sendJson(res, HTTP_OF[e.code], { error: { code: e.code, message: e.message, detail: e.detail } });
-      if (e instanceof SyntaxError) return sendJson(res, 400, { error: { code: "BAD_INPUT", message: "JSON 을 읽지 못했다" } });
-      sendJson(res, 500, { error: { code: "INTERNAL", message: "처리 중 오류가 났다 — 데몬 로그를 보세요" } });
+      if (e instanceof SyntaxError) return sendJson(res, 400, { error: { code: "BAD_INPUT", message: "JSON 을 읽지 못했어요" } });
+      sendJson(res, 500, { error: { code: "INTERNAL", message: "처리 중 오류가 났어요 — 데몬 로그를 보세요" } });
       process.stderr.write(`[orbit web] ${method} ${url.pathname}: ${(e as Error).stack ?? String(e)}\n`);
     }
   };
@@ -246,7 +246,7 @@ export function startWeb(app: App, o: { port?: number; host?: string } = {}): Pr
     const server = createServer((req, res) => {
       if (closing || shuttingDown(app)) {
         secHeaders(res);
-        res.writeHead(503, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", Connection: "close" }).end("Orbit 종료 중입니다. 잠시 뒤 다시 시도하세요.");
+        res.writeHead(503, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", Connection: "close" }).end("Orbit 종료 중이에요. 잠시 뒤 다시 시도하세요.");
         return;
       }
       const sent = new Promise<void>((done) => {

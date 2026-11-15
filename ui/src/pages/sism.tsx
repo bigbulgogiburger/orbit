@@ -19,6 +19,7 @@ import { api, enc, get, post } from "@/lib/api";
 import { PRIORITY, WORK, WORK_KIND, type ToneName } from "@/lib/labels";
 import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
 import { firstWhy } from "@/lib/form-why";
+import { josa } from "@/lib/plain";
 
 // ── 서버가 돌려주는 모양(src/sism 에서 화면에 필요한 만큼) ──
 type Target = { respondMin: number; resolveMin: number };
@@ -372,7 +373,7 @@ function CustomersTab() {
                         variant="ghost"
                         title="지우기"
                         danger
-                        confirmTitle={`${c.name} 을(를) 지울까요?`}
+                        confirmTitle={`${c.name}${josa(c.name, "을", "를")} 지울까요?`}
                         confirm="이어진 프로젝트나 받은 요청이 있으면 지우지 않아요(보고서가 이 고객사를 가리켜요)."
                         confirmLabel="지우기"
                         onAct={() => api("DELETE", `/api/customers/${enc(c.id)}`, {})}
@@ -474,7 +475,7 @@ function LinkProject({ customers, projects }: { customers: Customer[]; projects:
             disabled={linkWhy !== null}
             disabledReason={linkWhy}
             freeze={() => ({ projectId: project?.id ?? "", customerId: cid })}
-            confirmTitle={cid === "" ? `${project?.name ?? ""} 을(를) 고객사에서 끊을까요?` : `${project?.name ?? ""} 을(를) ${customers.find((c) => c.id === cid)?.name ?? ""} 에 이을까요?`}
+            confirmTitle={cid === "" ? `${project?.name ?? ""}${josa(project?.name ?? "", "을", "를")} 고객사에서 끊을까요?` : `${project?.name ?? ""}${josa(project?.name ?? "", "을", "를")} ${customers.find((c) => c.id === cid)?.name ?? ""} 에 이을까요?`}
             confirm="앞으로 받는 요청의 SLA 기한이 바뀌어요. 이미 받은 요청의 기한은 그대로예요."
             confirmLabel={cid === "" ? "끊기" : "잇기"}
             onAct={(f) => api("PUT", `/api/sism/projects/${enc(f.projectId)}/customer`, { customerId: f.customerId === "" ? null : f.customerId })}
@@ -764,7 +765,7 @@ function TimeTab() {
               <DialogHeader>
                 <DialogTitle>정정 기록 쓰기</DialogTitle>
                 <DialogDescription className="text-pretty">
-                  {fixing.date} · {fixing.personName} · {fmtMin(fixing.minutes)} 을(를) 바로잡아요. 원래 기록은 그대로 남고, 정정 기록이 확정되면 원래 값 대신 세요. 0 이면 원래 기록이 없던 것으로 쳐요.
+                  {fixing.date} · {fixing.personName} · {fmtMin(fixing.minutes)}{josa(fmtMin(fixing.minutes), "을", "를")} 바로잡아요. 원래 기록은 그대로 남고, 정정 기록이 확정되면 원래 값 대신 세요. 0 이면 원래 기록이 없던 것으로 쳐요.
                 </DialogDescription>
               </DialogHeader>
               <SpecForm

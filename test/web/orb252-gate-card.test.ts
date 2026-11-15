@@ -132,12 +132,13 @@ const PASS: MergeGate = {
 };
 
 test("ORB-252 거절 판단: GATE_CHANGED·TARGET_MOVED 는 코드 접두 없는 한국어, 보낸 판정이 그대로면 보류로 보이고 병합이 꺼진다 — 새 판정이 오면 풀린다", () => {
-  const t = refusalText("GATE_CHANGED: 화면에서 본 뒤 판정이 바뀌었다 — 새로 고쳐 다시 확인하세요");
+  const t = refusalText("GATE_CHANGED: 화면에서 본 뒤 판정이 바뀌었어요 — 새로 고쳐 다시 확인하세요");
   assert.doesNotMatch(t, /GATE_CHANGED|바뀌었다/);
   assert.match(t, /판정이 바뀌었어요/);
-  assert.doesNotMatch(refusalText("TARGET_MOVED: refs/heads/main 가 그 사이 움직였다 — 바꾸지 않았다. 새로 고쳐 다시 판정하세요"), /TARGET_MOVED/);
-  assert.doesNotMatch(refusalText("RECHECK_REQUIRED: 합친 결과 tree 가 판정 때와 다르다"), /RECHECK_REQUIRED/);
+  assert.doesNotMatch(refusalText("TARGET_MOVED: refs/heads/main 가 그 사이 움직였어요 — 바꾸지 않았다. 새로 고쳐 다시 판정하세요"), /TARGET_MOVED/);
+  assert.doesNotMatch(refusalText("RECHECK_REQUIRED: 합친 결과 tree 가 판정 때와 달라요"), /RECHECK_REQUIRED/);
   assert.match(refusalText("머지 게이트가 보류다: NO_REVIEW"), /보류예요/);
+  assert.match(refusalText("머지 게이트가 보류예요: NO_REVIEW"), /보류예요/);
   assert.match(refusalText("모르는 거절"), /^모르는 거절 — 판정을 다시 읽었어요$/);
 
   const r = { hash: PASS.gateHash, text: t };
@@ -186,7 +187,7 @@ const REFUSAL_SLOT = 3;
 
 test("ORB-252 화면: 「병합」이 GATE_CHANGED 로 거절되면 그 판정으로 거절을 기억하고 곧바로 다시 읽는다 — 알림은 한국어 이유만", async () => {
   const { tree, sets, reloads } = renderPanel(PASS, [], async () => {
-    throw new Error("GATE_CHANGED: 화면에서 본 뒤 판정이 바뀌었다 — 새로 고쳐 다시 확인하세요");
+    throw new Error("GATE_CHANGED: 화면에서 본 뒤 판정이 바뀌었어요 — 새로 고쳐 다시 확인하세요");
   });
   const btn = mergeButton(tree);
   assert.equal(btn.props.disabled, false, "통과 판정인데 병합이 꺼져 있다");
@@ -195,7 +196,7 @@ test("ORB-252 화면: 「병합」이 GATE_CHANGED 로 거절되면 그 판정�
   assert.equal(reloads.length, 1, "거절 뒤 판정을 다시 읽지 않았다");
   assert.equal(JSON.stringify(sets[REFUSAL_SLOT]), JSON.stringify([{ hash: PASS.gateHash, text: refusalText("GATE_CHANGED: x") }]), "거절을 그 판정 해시로 기억하지 않았다");
   // 묶음 B2: 서버 409 거절이면 다시 던진 오류도 409 로 남아 공통 알림(ORB-256)이 「새로 읽기」 단추를 붙인다
-  const conflict = Object.assign(new Error("GATE_CHANGED: 화면에서 본 뒤 판정이 바뀌었다 — 새로 고쳐 다시 확인하세요"), { status: 409, code: "GATE_CHANGED" });
+  const conflict = Object.assign(new Error("GATE_CHANGED: 화면에서 본 뒤 판정이 바뀌었어요 — 새로 고쳐 다시 확인하세요"), { status: 409, code: "GATE_CHANGED" });
   const c409 = renderPanel(PASS, [], async () => { throw conflict; });
   const b409 = mergeButton(c409.tree);
   await assert.rejects(b409.props.onAct(b409.props.freeze()), (e: Error) => concurrent.isConflictError(e) && /판정이 바뀌었어요/.test(e.message));

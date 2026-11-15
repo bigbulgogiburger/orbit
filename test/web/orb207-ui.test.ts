@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as setup from "../../ui/src/lib/setup.ts";
+import * as plainLib from "../../ui/src/lib/plain.ts";
 
 const uiDir = fileURLToPath(new URL("../../ui/src/", import.meta.url));
 const ui = (p: string) => readFileSync(join(uiDir, p), "utf8").replaceAll("\r\n", "\n");
@@ -40,9 +41,9 @@ function delegateRow(r: Record<string, unknown>): Node[] {
   runInNewContext(transformSync(ui("pages/work.tsx") + "\nexport { DelegateRunRow };", { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
     module, exports: module.exports, Error, Promise, Fragment: "Fragment",
     jsx: (type: unknown, props: Node["props"] | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
-    require: (name: string) => (name === "react" ? react : name === "cn" ? { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") } : name === "@/lib/setup" ? setup : name === "@/lib/api" ? { enc: encodeURIComponent, post: async () => ({}) } : name === "@/lib/store" ? { bumpChange() {}, openCreate() {} } : loose),
+    require: (name: string) => (name === "react" ? react : name === "@/lib/plain" ? plainLib : name === "cn" ? { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") } : name === "@/lib/setup" ? setup : name === "@/lib/api" ? { enc: encodeURIComponent, post: async () => ({}) } : name === "@/lib/store" ? { bumpChange() {}, openCreate() {} } : loose),
   });
-  const tree = module.exports.DelegateRunRow({ r: { id: "run-1", status: "held", outcome: "no-change", error: null, summary: "두뇌가 아무것도 바꾸지 않았다", startedAt: "", refs: {}, agentId: null, brain: "ro", ...r }, w: { id: "w", projectId: "p" }, reload() {} });
+  const tree = module.exports.DelegateRunRow({ r: { id: "run-1", status: "held", outcome: "no-change", error: null, summary: "두뇌가 아무것도 바꾸지 않았어요", startedAt: "", refs: {}, agentId: null, brain: "ro", ...r }, w: { id: "w", projectId: "p" }, reload() {} });
   const out: Node[] = [];
   const walk = (n: unknown) => {
     if (Array.isArray(n)) return n.forEach(walk);

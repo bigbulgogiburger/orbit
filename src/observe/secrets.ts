@@ -61,7 +61,7 @@ export async function loadCredentials(app: App, s: Source, spec?: TemplateSpec):
       try { value = await app.vault.get(secretRef(s.id, field)); }
       catch { throw new OrbitError("HOLD", "금고 준비 안 됨 — 인증을 읽지 못했어요"); }
       if (!value && optional.includes(field)) continue;
-      if (!value) throw new OrbitError("HOLD", `금고에 필요한 인증이 없다 — ${field} 가 비어 있어요`);
+      if (!value) throw new OrbitError("HOLD", `금고에 필요한 인증이 없어요 — ${field} 가 비어 있어요`);
       validateSecret(field, value);
       fields[field] = value;
     }

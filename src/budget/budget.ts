@@ -141,7 +141,7 @@ export function scopeProjectId(app: App, b: Pick<Budget, "scope" | "scopeId">): 
 export function getBudget(app: App, id: string): Budget {
   ensureBudget(app);
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM budgets WHERE id = ?", id);
-  if (r === undefined) throw new OrbitError("NOT_FOUND", `예산 정책이 없다: ${id}`);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", `예산 정책이 없어요: ${id}`);
   return toBudget(r);
 }
 
@@ -163,8 +163,8 @@ export function budgetsFor(app: App, projectId: string | null, agentId: string |
 /** 한도 값 검사 — 0 이상 유한한 수(NaN·음수·무한 거절). 실행 횟수·토큰·시간은 정수. */
 export function limitValue(v: unknown, metric: BudgetMetric): number {
   const n = typeof v === "string" && v.trim() !== "" ? Number(v) : v;
-  if (typeof n !== "number" || !Number.isFinite(n) || n < 0 || n > MAX_LIMIT) throw new OrbitError("BAD_INPUT", "한도는 0 이상의 숫자여야 한다(0 은 0 이다 — 무제한은 unlimited 로 따로 정한다)");
-  if (metric !== "usd" && !Number.isInteger(n)) throw new OrbitError("BAD_INPUT", `${METRIC_LABEL[metric]} 한도는 정수여야 한다`);
+  if (typeof n !== "number" || !Number.isFinite(n) || n < 0 || n > MAX_LIMIT) throw new OrbitError("BAD_INPUT", "한도는 0 이상의 숫자여야 해요(0 은 0 이에요 — 무제한은 unlimited 로 따로 정해요)");
+  if (metric !== "usd" && !Number.isInteger(n)) throw new OrbitError("BAD_INPUT", `${METRIC_LABEL[metric]} 한도는 정수여야 해요`);
   return n;
 }
 
@@ -175,7 +175,7 @@ const boolOf = (v: unknown, what: string): boolean => {
 
 function scopeIdOf(app: App, scope: BudgetScope, v: unknown): string {
   if (scope === "global") {
-    if (v !== undefined && v !== null && v !== "") throw new OrbitError("BAD_INPUT", "전체 예산에는 대상 id 가 없다");
+    if (v !== undefined && v !== null && v !== "") throw new OrbitError("BAD_INPUT", "전체 예산에는 대상 id 가 없어요");
     return "";
   }
   const id = idOf(v, scope === "project" ? "프로젝트" : "에이전트");
@@ -201,7 +201,7 @@ export function createBudget(app: App, input: BudgetInput, actor: string): Budge
   const id = newId("bud", app.now());
   return tx(app.db, () => {
     if (one(app.db, "SELECT 1 FROM budgets WHERE scope = ? AND scope_id = ? AND metric = ? AND win = ?", scope, scopeId, metric, win) !== undefined) {
-      throw new OrbitError("CONFLICT", "같은 범위·지표·창의 정책이 이미 있다 — 그 정책을 고치세요");
+      throw new OrbitError("CONFLICT", "같은 범위·지표·창의 정책이 이미 있어요 — 그 정책을 고치세요");
     }
     run(
       app.db,
@@ -224,7 +224,7 @@ function openHardNow(app: App, b: Budget, now: Date): Incident | null {
 /** 열린 hard 사건이 있는 정책은 한도를 직접 고치거나 지우지 못한다 — 한도 올리기는 사건 카드로(hard 는 카드 적용으로만 풀린다). */
 function refuseIfHard(app: App, b: Budget): void {
   rollWindows(app, app.now());
-  if (openHardNow(app, b, app.now()) !== null) throw new OrbitError("CONFLICT", "이 예산은 한도에 닿아 멈춰 있다 — 사건 카드로 한도를 올리거나 창이 넘어가길 기다리세요");
+  if (openHardNow(app, b, app.now()) !== null) throw new OrbitError("CONFLICT", "이 예산은 한도에 닿아 멈춰 있어요 — 사건 카드로 한도를 올리거나 창이 넘어가길 기다리세요");
 }
 
 export function updateBudget(app: App, id: string, version: number, patch: BudgetInput & Record<string, unknown>, actor: string): Budget {
@@ -232,7 +232,7 @@ export function updateBudget(app: App, id: string, version: number, patch: Budge
   for (const k of Object.keys(patch)) if (!["limit", "unlimited", "softPct", "hardStop", "version"].includes(k)) throw new OrbitError("BAD_INPUT", `예산 정책에서 바꿀 수 없는 칸: ${k}`);
   return tx(app.db, () => {
     const cur = getBudget(app, id);
-    if (cur.version !== version) throw new OrbitError("CONFLICT", "그 사이 정책이 바뀌었다 — 새로 읽고 다시 하세요");
+    if (cur.version !== version) throw new OrbitError("CONFLICT", "그 사이 정책이 바뀌었어요 — 새로 읽고 다시 하세요");
     // 멈춤을 풀 수 있는 칸(한도·무제한·멈춤 여부)은 열린 hard 사건이 있으면 못 바꾼다. soft 비율 같은 것은 바꿀 수 있다(그러면 열린 카드는 낡는다).
     if (patch.limit !== undefined || patch.unlimited !== undefined || patch.hardStop !== undefined) refuseIfHard(app, cur);
     const unlimited = patch.unlimited === undefined ? cur.unlimited : boolOf(patch.unlimited, "무제한");
@@ -245,7 +245,7 @@ export function updateBudget(app: App, id: string, version: number, patch: Budge
       "UPDATE budgets SET lim = ?, unlimited = ?, soft_pct = ?, hard_stop = ?, version = version + 1, updated_at = ? WHERE id = ? AND version = ?",
       limit, unlimited ? 1 : 0, softPct, hardStop ? 1 : 0, app.now().toISOString(), id, version,
     );
-    if (n !== 1) throw new OrbitError("CONFLICT", "그 사이 정책이 바뀌었다 — 새로 읽고 다시 하세요");
+    if (n !== 1) throw new OrbitError("CONFLICT", "그 사이 정책이 바뀌었어요 — 새로 읽고 다시 하세요");
     const b = getBudget(app, id);
     audit(app, actor, "budget.update", id, { from: { limit: cur.limit, unlimited: cur.unlimited, softPct: cur.softPct, hardStop: cur.hardStop }, to: { limit, unlimited, softPct, hardStop } });
     app.bus.emit("budget", { id, projectId: scopeProjectId(app, b) ?? undefined });
@@ -298,7 +298,7 @@ function openIncident(app: App, b: Budget, wk: string, level: "soft" | "hard"): 
 export function getIncident(app: App, id: string): Incident {
   ensureBudget(app);
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM budget_incidents WHERE id = ?", id);
-  if (r === undefined) throw new OrbitError("NOT_FOUND", `예산 사건이 없다: ${id}`);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", `예산 사건이 없어요: ${id}`);
   return toIncident(r);
 }
 
@@ -321,13 +321,13 @@ export function issueRaiseCard(app: App, incidentId: string, actor: string, newL
   ensureBudget(app);
   return tx(app.db, () => {
     const inc = getIncident(app, incidentId);
-    if (inc.level !== "hard" || inc.resolvedAt !== null) throw new OrbitError("CONFLICT", "열린 hard 사건이 아니다");
+    if (inc.level !== "hard" || inc.resolvedAt !== null) throw new OrbitError("CONFLICT", "열린 hard 사건이 아니에요");
     const b = getBudget(app, inc.budgetId);
     const now = app.now();
-    if (inc.windowKey !== windowKey(b.window, now)) throw new OrbitError("CONFLICT", "창이 넘어가 이 사건은 곧 저절로 풀린다");
+    if (inc.windowKey !== windowKey(b.window, now)) throw new OrbitError("CONFLICT", "창이 넘어가 이 사건은 곧 저절로 풀려요");
     const used = usageOfBudget(app, b, now).used;
     const n = newLimit === undefined ? suggestLimit(b, used) : limitValue(newLimit, b.metric);
-    if (!(n > used)) throw new OrbitError("BAD_INPUT", `새 한도는 지금 사용량(${fmtMetric(b.metric, used)})보다 커야 한다`);
+    if (!(n > used)) throw new OrbitError("BAD_INPUT", `새 한도는 지금 사용량(${fmtMetric(b.metric, used)})보다 커야 해요`);
     const t = raiseCardText(app, b, used, n);
     const a = issueApproval(app, {
       kind: "budget-raise",
@@ -337,7 +337,7 @@ export function issueRaiseCard(app: App, incidentId: string, actor: string, newL
       body: t.body,
       options: [
         { answer: "approve", label: `한도 올리고 재개(새 한도: ${fmtMetric(b.metric, n)})`, effect: "적용 직전에 조건을 다시 보고, 맞으면 이 예산의 한도만 바꾸고 이 사건만 풉니다." },
-        { answer: "reject", label: "계속 멈춤", effect: b.limit > 0 ? "기록만 합니다. 창이 넘어가면 저절로 풀려요." : "기록만 합니다. 한도가 0 이라 창이 넘어가도 저절로 풀리지 않아요." },
+        { answer: "reject", label: "계속 멈춤", effect: b.limit > 0 ? "기록만 해요. 창이 넘어가면 저절로 풀려요." : "기록만 해요. 한도가 0 이라 창이 넘어가도 저절로 풀리지 않아요." },
         { answer: "hold", label: "보류", effect: "보류로만 기록합니다." },
       ],
       recommend: null,
@@ -345,7 +345,7 @@ export function issueRaiseCard(app: App, incidentId: string, actor: string, newL
       createdBy: actor,
     });
     // 답이 이미 접수된 카드는 issueApproval 이 바꾸지 않고 그대로 돌려준다 — 다른 한도를 달라고 했는데 옛 카드를 성공처럼 돌려주지 않는다.
-    if (a.status === "answered" && a.payload.newLimit !== n) throw new OrbitError("CONFLICT", "이 사건에는 답이 접수된 카드가 있다 — 그 카드를 적용하거나 만료된 뒤 새 한도를 정하세요");
+    if (a.status === "answered" && a.payload.newLimit !== n) throw new OrbitError("CONFLICT", "이 사건에는 답이 접수된 카드가 있어요 — 그 카드를 적용하거나 만료된 뒤 새 한도를 정하세요");
     run(app.db, "UPDATE budget_incidents SET approval_id = ? WHERE id = ?", a.id, inc.id);
     return a;
   });
@@ -375,10 +375,10 @@ function unknownInWindow(b: Budget, u: ReturnType<typeof usageOfBudget>): "사�
 const windowEndText = (u: ReturnType<typeof usageOfBudget>): string => `${u.end.slice(0, 10)} 0시(UTC)`;
 
 /** 모르는 값 때문에 카드로도 못 풀 때 언제·어떻게 풀리는지. 한도 0 은 새 창에서도 0 ≥ 0 이라 저절로 풀리지 않는다 — 그때는 카드로 올린다. */
-function stuckTail(b: Budget, u: ReturnType<typeof usageOfBudget>, polite: boolean): string {
+function stuckTail(b: Budget, u: ReturnType<typeof usageOfBudget>): string {
   const end = windowEndText(u);
-  if (b.limit > 0) return polite ? `창이 끝나는 ${end}에 풀려요` : `창이 끝나는 ${end}에 풀린다`;
-  return polite ? `창이 끝나는 ${end} 뒤에 승인 카드로 한도를 올릴 수 있어요` : `창이 끝나는 ${end} 뒤에 승인 카드로 한도를 올릴 수 있다`;
+  if (b.limit > 0) return `창이 끝나는 ${end}에 풀려요`;
+  return `창이 끝나는 ${end} 뒤에 승인 카드로 한도를 올릴 수 있어요`;
 }
 
 /** 사건의 한도 올리기 카드 최신 판이 '승인 아닌 답'으로 적용됐으면 그 답 — 접수만 된 답은 치지 않는다. 이때 ensureRaiseCard 는 새 카드를 내지 않는다. */
@@ -392,7 +392,7 @@ function keptStopped(app: App, inc: Incident): "reject" | "hold" | null {
 /** 멈춤을 유지하기로 적용된 뒤의 안내 — 낼 카드가 없으니 카드로 보내지 않고 언제 풀리는지 말한다. */
 function keptText(kept: "reject" | "hold", b: Budget, u: ReturnType<typeof usageOfBudget>, polite: boolean): string {
   const what = kept === "reject" ? "계속 멈춤으로" : "보류로";
-  return polite ? `${what} 정했어요 — ${stuckTail(b, u, true)}.` : `${what} 정했다 — ${stuckTail(b, u, false)}`;
+  return `${what} 정했어요 — ${stuckTail(b, u)}${polite ? "." : ""}`;
 }
 
 /**
@@ -421,7 +421,7 @@ function hardReached(app: App, b: Budget, u: ReturnType<typeof usageOfBudget>, n
       kind: "budget",
       severity: "urgent",
       title: `${scopeName(app, b)}: 예산 한도에 닿아 새 위임을 멈췄어요`,
-      body: `${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]} — 사용 ${fmtMetric(b.metric, u.used)} / 한도 ${fmtMetric(b.metric, b.limit)}. ${what === null ? "승인 카드에서 한도를 올리고 재개할 수 있어요." : `${what}을 모르는 run 이 이 창에 있어 지금은 한도를 올리는 카드도 적용되지 않아요 — ${stuckTail(b, u, true)}.`}`,
+      body: `${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]} — 사용 ${fmtMetric(b.metric, u.used)} / 한도 ${fmtMetric(b.metric, b.limit)}. ${what === null ? "승인 카드에서 한도를 올리고 재개할 수 있어요." : `${what}을 모르는 run 이 이 창에 있어 지금은 한도를 올리는 카드도 적용되지 않아요 — ${stuckTail(b, u)}.`}`,
       ref: "#/budget",
       dedupeKey: `budget:${b.id}:${wk}:hard:${incident.id}`,
     });
@@ -595,19 +595,19 @@ export function budgetAdmission(app: App, r: AdmissionRequest): Admission {
     const open = openHardNow(app, b, now);
     // 모르는 값이 창에 있으면 카드로도 못 푼다 — 될 수 없는 길을 안내하지 않는다.
     const what = unknownInWindow(b, u);
-    const stuck = what === null ? null : `${what}을 모르는 run 이 이 창에 있어 지금은 한도를 올리는 카드도 적용되지 않는다 — ${stuckTail(b, u, false)}`;
+    const stuck = what === null ? null : `${what}을 모르는 run 이 이 창에 있어 지금은 한도를 올리는 카드도 적용되지 않아요 — ${stuckTail(b, u)}`;
     if (open !== null) {
       ensureRaiseCard(app, open);
       const kept = keptStopped(app, open);
-      return no("BUDGET_HARD", `예산 한도에 닿아 멈춰 있다(${label(b)}) — ${stuck ?? (kept === null ? "승인 카드로 한도를 올리고 재개하세요" : keptText(kept, b, u, false))}`);
+      return no("BUDGET_HARD", `예산 한도에 닿아 멈춰 있어요(${label(b)}) — ${stuck ?? (kept === null ? "승인 카드로 한도를 올리고 재개하세요" : keptText(kept, b, u, false))}`);
     }
     if (u.used >= b.limit) {
       hardReached(app, b, u, now);
-      return no("BUDGET_HARD", `예산 한도에 닿았다(${label(b)}: ${fmtMetric(b.metric, u.used)} / ${fmtMetric(b.metric, b.limit)})${stuck === null ? "" : ` — ${stuck}`}`);
+      return no("BUDGET_HARD", `예산 한도에 닿았어요(${label(b)}: ${fmtMetric(b.metric, u.used)} / ${fmtMetric(b.metric, b.limit)})${stuck === null ? "" : ` — ${stuck}`}`);
     }
   }
   for (const b of gating) {
-    if (b.metric === "usd" && (usage.get(b.id)?.unpriced ?? 0) > 0) return no("BUDGET_UNPRICED", `가격 모르는 사용량이 있어 금액 예산을 셀 수 없다(${label(b)}) — 0원으로 치지 않는다`);
+    if (b.metric === "usd" && (usage.get(b.id)?.unpriced ?? 0) > 0) return no("BUDGET_UNPRICED", `가격 모르는 사용량이 있어 금액 예산을 셀 수 없어요(${label(b)}) — 0원으로 치지 않아요`);
   }
   // 사용량 모름은 기다려도 풀리지 않는다 — 원장에 이미 들어간 모르는 값이라, 창이 끝나야 지나간다.
   for (const b of gating) {
@@ -616,7 +616,7 @@ export function budgetAdmission(app: App, r: AdmissionRequest): Admission {
       notifyUnknownUsage(app, b, u);
       return no(
         "BUDGET_UNKNOWN_USAGE",
-        `사용량을 모르는 run ${u.unknownUsage}건이 이 창에 있어 토큰 사용량을 셀 수 없다(${label(b)}) — 0 으로 치지 않으니 기다려도 창이 끝나는 ${windowEndText(u)} 전에는 풀리지 않는다. 지금 돌리려면 이 예산을 '알림만'으로 바꾸거나 토큰 대신 실행 횟수·걸린 시간 예산을 쓰세요`,
+        `사용량을 모르는 run ${u.unknownUsage}건이 이 창에 있어 토큰 사용량을 셀 수 없어요(${label(b)}) — 0 으로 치지 않으니 기다려도 창이 끝나는 ${windowEndText(u)} 전에는 풀리지 않아요. 지금 돌리려면 이 예산을 '알림만'으로 바꾸거나 토큰 대신 실행 횟수·걸린 시간 예산을 쓰세요`,
       );
     }
   }
@@ -628,9 +628,9 @@ export function budgetAdmission(app: App, r: AdmissionRequest): Admission {
     const u = usage.get(b.id) as ReturnType<typeof usageOfBudget>;
     const pending = unsettledRuns(app, refOf(b), exclude).length;
     if (b.metric === "runs") {
-      if (u.used + pending + thisRun > b.limit) return no("BUDGET_RESERVED", `도는 run 까지 세면 실행 횟수 한도가 찬다(${label(b)}: 사용 ${u.used} + 도는 ${pending} + 이번 ${thisRun} > ${b.limit})`);
+      if (u.used + pending + thisRun > b.limit) return no("BUDGET_RESERVED", `도는 run 까지 세면 실행 횟수 한도가 차요(${label(b)}: 사용 ${u.used} + 도는 ${pending} + 이번 ${thisRun} > ${b.limit})`);
     } else if (pending > 0) {
-      return no("BUDGET_UNSETTLED", `정산 안 된 run 이 있어 ${METRIC_LABEL[b.metric]} 사용량을 모른다(${label(b)}) — 끝나 원장에 들어간 뒤 다시 시도하세요`);
+      return no("BUDGET_UNSETTLED", `정산 안 된 run 이 있어 ${METRIC_LABEL[b.metric]} 사용량을 몰라요(${label(b)}) — 끝나 원장에 들어간 뒤 다시 시도하세요`);
     }
   }
   return { ok: true };
@@ -652,23 +652,23 @@ function raisePayload(a: Approval): RaisePayload | null {
 export function raiseStaleReason(app: App, a: Approval): string | null {
   ensureBudget(app);
   const p = raisePayload(a);
-  if (p === null) return "카드 내용이 온전하지 않다";
+  if (p === null) return "카드 내용이 온전하지 않아요";
   let b: Budget;
   try {
     b = getBudget(app, p.budgetId);
   } catch {
-    return "예산 정책이 지워졌다";
+    return "예산 정책이 지워졌어요";
   }
-  if (b.version !== p.budgetVersion) return "카드를 낸 뒤 예산 정책이 바뀌었다";
+  if (b.version !== p.budgetVersion) return "카드를 낸 뒤 예산 정책이 바뀌었어요";
   const inc = one<Record<string, unknown>>(app.db, "SELECT * FROM budget_incidents WHERE id = ?", p.incidentId);
   const now = app.now();
-  if (inc === undefined || toIncident(inc).resolvedAt !== null) return "사건이 이미 풀렸다";
-  if (toIncident(inc).windowKey !== windowKey(b.window, now)) return "창이 넘어가 사건이 끝났다";
+  if (inc === undefined || toIncident(inc).resolvedAt !== null) return "사건이 이미 풀렸어요";
+  if (toIncident(inc).windowKey !== windowKey(b.window, now)) return "창이 넘어가 사건이 끝났어요";
   const u = usageOfBudget(app, b, now);
-  if (!(u.used < p.newLimit)) return "새 한도가 지금 사용량보다 크지 않다";
-  if (unsettledRuns(app, refOf(b)).length > 0) return "정산 안 된 run 이 있다";
-  if (b.metric === "usd" && u.unpriced > 0) return "가격 모르는 사용량이 남아 있다";
-  if (b.metric === "tokens" && u.unknownUsage > 0) return "사용량을 모르는 run 이 남아 있다";
+  if (!(u.used < p.newLimit)) return "새 한도가 지금 사용량보다 크지 않아요";
+  if (unsettledRuns(app, refOf(b)).length > 0) return "정산 안 된 run 이 있어요";
+  if (b.metric === "usd" && u.unpriced > 0) return "가격 모르는 사용량이 남아 있어요";
+  if (b.metric === "tokens" && u.unknownUsage > 0) return "사용량을 모르는 run 이 남아 있어요";
   return null;
 }
 
@@ -682,12 +682,12 @@ registerApprovalKind("budget-raise", {
     const b = getBudget(app, p.budgetId);
     const at = app.now().toISOString();
     // 정책 version 이 같을 때만 바꾼다(낡음 판정과 같은 덩어리 안 — 그 사이 다른 쓰기가 끼지 못한다).
-    if (run(app.db, "UPDATE budgets SET lim = ?, version = version + 1, updated_at = ? WHERE id = ? AND version = ?", p.newLimit, at, b.id, p.budgetVersion) !== 1) throw new Error("예산 정책이 그 사이 바뀌었다");
+    if (run(app.db, "UPDATE budgets SET lim = ?, version = version + 1, updated_at = ? WHERE id = ? AND version = ?", p.newLimit, at, b.id, p.budgetVersion) !== 1) throw new Error("예산 정책이 그 사이 바뀌었어요");
     // 이 사건 하나만 푼다 — 같은 예산의 soft 사건·다른 예산·ESTOP 의 멈춤은 그대로다.
     run(app.db, "UPDATE budget_incidents SET resolved_at = ?, resolved_by = ?, resolution = 'raised', approval_id = ? WHERE id = ? AND resolved_at IS NULL", at, actor, a.id, p.incidentId);
     audit(app, actor, "budget.raise", b.id, { from: b.limit, to: p.newLimit, incidentId: p.incidentId, approvalId: a.id });
     app.bus.emit("budget", { id: b.id, projectId: scopeProjectId(app, b) ?? undefined });
-    return `한도를 올리고(새 한도: ${fmtMetric(b.metric, p.newLimit)}) 이 예산의 멈춤을 풀었다`;
+    return `한도를 올리고(새 한도: ${fmtMetric(b.metric, p.newLimit)}) 이 예산의 멈춤을 풀었어요`;
   },
 });
 

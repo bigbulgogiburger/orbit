@@ -54,19 +54,19 @@ async function readLimited(r: Response): Promise<string> {
 
 export function classifyError(e: unknown): SendResult {
   const name = (e as { name?: unknown })?.name;
-  if (name === "TimeoutError") return { status: "ambiguous", detail: "시간 초과 — 상대가 받았는지 모른다(다시 보내지 않는다)" };
-  if (name === "AbortError") return { status: "ambiguous", detail: "보내는 중에 멈췄다 — 상대가 받았는지 모른다(다시 보내지 않는다)" };
+  if (name === "TimeoutError") return { status: "ambiguous", detail: "시간 초과 — 상대가 받았는지 몰라요(다시 보내지 않아요)" };
+  if (name === "AbortError") return { status: "ambiguous", detail: "보내는 중에 멈췄어요 — 상대가 받았는지 몰라요(다시 보내지 않아요)" };
   const code = causeCode(e);
-  if (NOT_SENT.has(code) || /^(?:CERT_|ERR_TLS|DEPTH_ZERO|SELF_SIGNED|UNABLE_TO_)/.test(code)) return { status: "failed", detail: `연결하지 못했다(${code})` };
-  return { status: "ambiguous", detail: `연결이 끊겼다${code === "" ? "" : `(${code})`} — 상대가 받았는지 모른다(다시 보내지 않는다)` };
+  if (NOT_SENT.has(code) || /^(?:CERT_|ERR_TLS|DEPTH_ZERO|SELF_SIGNED|UNABLE_TO_)/.test(code)) return { status: "failed", detail: `연결하지 못했어요(${code})` };
+  return { status: "ambiguous", detail: `연결이 끊겼어요${code === "" ? "" : `(${code})`} — 상대가 받았는지 몰라요(다시 보내지 않아요)` };
 }
 
 /** 응답 상태 → 결과(2xx 는 부르는 쪽이 본문까지 보고 정한다). 429 는 "처리하지 않았다"가 확실해 거부(refused)가 아니라 failed. */
 export function classifyStatus(status: number): SendResult {
   if (status >= 200 && status < 300) return { status: "sent", detail: `${status}` };
-  if (status === 429) return { status: "failed", detail: "너무 자주 보냈다(429) — 상대가 처리하지 않았다" };
-  if (status >= 400 && status < 500) return { status: "refused", detail: `상대가 거부했다(${status})` };
-  if (status >= 300 && status < 400) return { status: "failed", detail: `다른 주소로 가라는 응답(${status}) — 따라가지 않는다` };
+  if (status === 429) return { status: "failed", detail: "너무 자주 보냈어요(429) — 상대가 처리하지 않았어요" };
+  if (status >= 400 && status < 500) return { status: "refused", detail: `상대가 거부했어요(${status})` };
+  if (status >= 300 && status < 400) return { status: "failed", detail: `다른 주소로 가라는 응답(${status}) — 따라가지 않아요` };
   return { status: "failed", detail: `상대 서버 오류(${status})` };
 }
 
@@ -80,7 +80,7 @@ function retryAfterOf(r: Response): number | null {
 /** JSON 을 한 번 POST 한다. 다른 주소로 가라는 응답은 따라가지 않는다. 평문 http(이 PC 밖·허용 안 함)는 보내지 않는다(failed). */
 export async function postJson(url: string, body: string, headers: Record<string, string>, o: PostOpts = {}): Promise<HttpOutcome> {
   const stop = workSignal(o.signal);
-  if (stop?.aborted) return { ok: false, result: { status: "failed", detail: "종료 중이라 보내지 않았다", retryOnRestart: true } };
+  if (stop?.aborted) return { ok: false, result: { status: "failed", detail: "종료 중이라 보내지 않았어요", retryOnRestart: true } };
   const blocked = sendBlockReason(url, o.allowPlainHttp === true);
   if (blocked !== null) return { ok: false, result: { status: "failed", detail: blocked } };
   const timeout = AbortSignal.timeout(o.timeoutMs ?? SEND_TIMEOUT_MS);
@@ -104,7 +104,7 @@ export async function postJsonRetry429(url: string, body: string, headers: Recor
   if (!r.ok || r.status !== 429) return r;
   const wait = o.waitOf?.(r) ?? r.retryAfterSec;
   const aborted = (): boolean => o.signal?.aborted === true; // 기다리는 사이 바뀐다(좁히기 없이 매번 읽는다)
-  const deferred = (): HttpOutcome => ({ ok: false, result: { status: "failed", detail: "429 뒤 종료 신호로 재시도하지 않았다 — 미배송으로 남긴다", retryOnRestart: true } });
+  const deferred = (): HttpOutcome => ({ ok: false, result: { status: "failed", detail: "429 뒤 종료 신호로 재시도하지 않았어요 — 미배송으로 남겨요", retryOnRestart: true } });
   if (aborted()) return deferred();
   if (wait === null || wait < 0 || wait > MAX_429_WAIT_SEC) return r;
   await new Promise<void>((done) => {
@@ -121,7 +121,7 @@ export async function postJsonRetry429(url: string, body: string, headers: Recor
 }
 
 /** 기다리라는 시간이 남은 429 결과 글. */
-export const tooOften = (sec: number | null): string => `너무 자주 보냈다(429)${sec === null ? "" : ` — ${sec}초 뒤에야 받는다고 했다`}. 상대가 처리하지 않았고 다시 보내지 않는다`;
+export const tooOften = (sec: number | null): string => `너무 자주 보냈어요(429)${sec === null ? "" : ` — ${sec}초 뒤에야 받는다고 했어요`}. 상대가 처리하지 않았고 다시 보내지 않아요`;
 
 /** UTF-16 길이 max 안에서 자른다 — 대리 문자 쌍을 쪼개지 않는다(쪼개면 상대가 깨진 UTF-8 로 거절한다). 잘랐으면 끝에 …. */
 export function clipUnits(s: string, max: number): string {

@@ -58,7 +58,7 @@ test("데몬: 서비스를 등록 순서로 켜고(실패한 것은 건너뛰고
     const mine = calls.filter((c) => c.startsWith("start"));
     assert.deepEqual(mine, ["start a", "start broken", "start b"]);
     assert.equal(seenBootId, d.app.bootId, "서비스가 데몬의 app 을 받지 못했다");
-    assert.ok(logs.some((l) => l.includes(`test-broken-${tag}`) && l.includes("켜지 못했다")), logs.join("\n"));
+    assert.ok(logs.some((l) => l.includes(`test-broken-${tag}`) && l.includes("켜지 못했어요")), logs.join("\n"));
   } finally {
     await d.stop("시험");
   }

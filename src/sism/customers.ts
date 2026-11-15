@@ -45,16 +45,16 @@ const optDate = (v: unknown, what: string): string | null => (v === undefined ||
 
 /** P1~P4 모두 응답·해결 시한(분, 1~60일)이 있어야 한다. 응답 시한은 해결 시한보다 길 수 없다. */
 export function targetsOf(v: unknown): SlaTargets {
-  if (typeof v !== "object" || v === null || Array.isArray(v)) throw new OrbitError("BAD_INPUT", "시한은 P1~P4 별 {respondMin, resolveMin} 이어야 한다");
+  if (typeof v !== "object" || v === null || Array.isArray(v)) throw new OrbitError("BAD_INPUT", "시한은 P1~P4 별 {respondMin, resolveMin} 이어야 해요");
   const src = v as Record<string, unknown>;
   const out = {} as SlaTargets;
   for (const p of PRIORITIES) {
     const t = src[p];
-    if (typeof t !== "object" || t === null) throw new OrbitError("BAD_INPUT", `${p} 시한이 없다`);
+    if (typeof t !== "object" || t === null) throw new OrbitError("BAD_INPUT", `${p} 시한이 없어요`);
     const r = t as Record<string, unknown>;
     const respondMin = intIn(r.respondMin, `${p} 응답 시한(분)`, 1, MAX_TARGET_MIN);
     const resolveMin = intIn(r.resolveMin, `${p} 해결 시한(분)`, 1, MAX_TARGET_MIN);
-    if (respondMin > resolveMin) throw new OrbitError("BAD_INPUT", `${p} 응답 시한이 해결 시한보다 길다`);
+    if (respondMin > resolveMin) throw new OrbitError("BAD_INPUT", `${p} 응답 시한이 해결 시한보다 길어요`);
     out[p] = { respondMin, resolveMin };
   }
   return out;
@@ -65,7 +65,7 @@ function clockOf(input: Record<string, unknown>, cur?: SlaClock): SlaClock {
   const bizStartHour = input.bizStartHour === undefined ? (cur?.bizStartHour ?? 9) : intIn(input.bizStartHour, "업무 시작 시각", 0, 23);
   const bizEndHour = input.bizEndHour === undefined ? (cur?.bizEndHour ?? 18) : intIn(input.bizEndHour, "업무 끝 시각", 1, 24);
   const utcOffsetMin = input.utcOffsetMin === undefined ? (cur?.utcOffsetMin ?? 0) : intIn(input.utcOffsetMin, "시간대(UTC 와의 차이, 분)", -720, 840);
-  if (bizStartHour >= bizEndHour) throw new OrbitError("BAD_INPUT", "업무 시작 시각은 끝 시각보다 일러야 한다");
+  if (bizStartHour >= bizEndHour) throw new OrbitError("BAD_INPUT", "업무 시작 시각은 끝 시각보다 일러야 해요");
   return { businessHours, bizStartHour, bizEndHour, utcOffsetMin };
 }
 
@@ -85,7 +85,7 @@ const toPolicy = (r: Record<string, unknown>): SlaPolicy => ({
 export function getSlaPolicy(app: App, id: string): SlaPolicy {
   ensureSism(app);
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM sla_policies WHERE id = ?", id);
-  if (r === undefined) throw new OrbitError("NOT_FOUND", `SLA 정책이 없다: ${id}`);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", `SLA 정책이 없어요: ${id}`);
   return toPolicy(r);
 }
 
@@ -102,7 +102,7 @@ export function createSlaPolicy(app: App, input: Record<string, unknown>, actor:
   const id = newId("sla", app.now());
   const at = app.now().toISOString();
   return tx(app.db, () => {
-    if (one(app.db, "SELECT 1 FROM sla_policies WHERE name = ?", name) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 SLA 정책이 있다: ${name}`);
+    if (one(app.db, "SELECT 1 FROM sla_policies WHERE name = ?", name) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 SLA 정책이 있어요: ${name}`);
     run(
       app.db,
       "INSERT INTO sla_policies (id, name, targets, business_hours, biz_start_hour, biz_end_hour, utc_offset_min, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -119,9 +119,9 @@ export function updateSlaPolicy(app: App, id: string, version: number, patch: Re
   ensureSism(app);
   return tx(app.db, () => {
     const cur = getSlaPolicy(app, id);
-    if (cur.version !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤다 — 새로 읽고 다시 하세요", { version: cur.version });
+    if (cur.version !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤어요 — 새로 읽고 다시 하세요", { version: cur.version });
     const name = patch.name === undefined ? cur.name : text(patch.name, "정책 이름", { max: 60 });
-    if (name !== cur.name && one(app.db, "SELECT 1 FROM sla_policies WHERE name = ? AND id <> ?", name, id) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 SLA 정책이 있다: ${name}`);
+    if (name !== cur.name && one(app.db, "SELECT 1 FROM sla_policies WHERE name = ? AND id <> ?", name, id) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 SLA 정책이 있어요: ${name}`);
     const targets = patch.targets === undefined ? cur.targets : targetsOf(patch.targets);
     const c = clockOf(patch, cur);
     const n = run(
@@ -130,7 +130,7 @@ export function updateSlaPolicy(app: App, id: string, version: number, patch: Re
        WHERE id = ? AND version = ?`,
       name, JSON.stringify(targets), c.businessHours ? 1 : 0, c.bizStartHour, c.bizEndHour, c.utcOffsetMin, app.now().toISOString(), id, version,
     );
-    if (n !== 1) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤다");
+    if (n !== 1) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤어요");
     audit(app, actor, "sism.sla.update", id, { fields: Object.keys(patch) });
     app.bus.emit("sism", { id });
     return getSlaPolicy(app, id);
@@ -143,7 +143,7 @@ export function deleteSlaPolicy(app: App, id: string, actor: string): void {
   tx(app.db, () => {
     getSlaPolicy(app, id);
     const used = one<{ n: number }>(app.db, "SELECT COUNT(*) AS n FROM customers WHERE sla_policy_id = ?", id);
-    if (Number(used?.n ?? 0) > 0) throw new OrbitError("CONFLICT", `이 정책을 쓰는 고객사가 ${used?.n}곳 있다 — 먼저 바꾸세요`);
+    if (Number(used?.n ?? 0) > 0) throw new OrbitError("CONFLICT", `이 정책을 쓰는 고객사가 ${used?.n}곳 있어요 — 먼저 바꾸세요`);
     run(app.db, "DELETE FROM sla_policies WHERE id = ?", id);
     audit(app, actor, "sism.sla.delete", id);
     app.bus.emit("sism", { id });
@@ -175,7 +175,7 @@ function toCustomer(app: App, r: Record<string, unknown>): Customer {
 export function getCustomer(app: App, id: string): Customer {
   ensureSism(app);
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM customers WHERE id = ?", id);
-  if (r === undefined) throw new OrbitError("NOT_FOUND", `고객사가 없다: ${id}`);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", `고객사가 없어요: ${id}`);
   return toCustomer(app, r);
 }
 
@@ -192,7 +192,7 @@ export function listCustomers(app: App): Customer[] {
 }
 
 function contractOf(start: string | null, end: string | null): void {
-  if (start !== null && end !== null && start > end) throw new OrbitError("BAD_INPUT", "계약 시작일이 끝난 날보다 늦다");
+  if (start !== null && end !== null && start > end) throw new OrbitError("BAD_INPUT", "계약 시작일이 끝난 날보다 늦어요");
 }
 
 function policyRef(app: App, v: unknown): string | null {
@@ -214,7 +214,7 @@ export function createCustomer(app: App, input: Record<string, unknown>, actor: 
   const at = app.now().toISOString();
   return tx(app.db, () => {
     const slaPolicyId = policyRef(app, input.slaPolicyId);
-    if (one(app.db, "SELECT 1 FROM customers WHERE name = ?", name) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 고객사가 있다: ${name}`);
+    if (one(app.db, "SELECT 1 FROM customers WHERE name = ?", name) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 고객사가 있어요: ${name}`);
     run(
       app.db,
       "INSERT INTO customers (id, name, contract_start, contract_end, contact, sla_policy_id, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -230,9 +230,9 @@ export function updateCustomer(app: App, id: string, version: number, patch: Rec
   ensureSism(app);
   return tx(app.db, () => {
     const cur = getCustomer(app, id);
-    if (cur.version !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤다 — 새로 읽고 다시 하세요", { version: cur.version });
+    if (cur.version !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤어요 — 새로 읽고 다시 하세요", { version: cur.version });
     const name = patch.name === undefined ? cur.name : text(patch.name, "고객사 이름", { max: 80 });
-    if (name !== cur.name && one(app.db, "SELECT 1 FROM customers WHERE name = ? AND id <> ?", name, id) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 고객사가 있다: ${name}`);
+    if (name !== cur.name && one(app.db, "SELECT 1 FROM customers WHERE name = ? AND id <> ?", name, id) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 고객사가 있어요: ${name}`);
     const contractStart = patch.contractStart === undefined ? cur.contractStart : optDate(patch.contractStart, "계약 시작일");
     const contractEnd = patch.contractEnd === undefined ? cur.contractEnd : optDate(patch.contractEnd, "계약 끝난 날");
     contractOf(contractStart, contractEnd);
@@ -245,7 +245,7 @@ export function updateCustomer(app: App, id: string, version: number, patch: Rec
        WHERE id = ? AND version = ?`,
       name, contractStart, contractEnd, contact, slaPolicyId, note, app.now().toISOString(), id, version,
     );
-    if (n !== 1) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤다");
+    if (n !== 1) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤어요");
     audit(app, actor, "sism.customer.update", id, { fields: Object.keys(patch) });
     app.bus.emit("sism", { id });
     return getCustomer(app, id);
@@ -259,7 +259,7 @@ export function deleteCustomer(app: App, id: string, actor: string): void {
     getCustomer(app, id);
     const projects = Number(one<{ n: number }>(app.db, "SELECT COUNT(*) AS n FROM projects WHERE customer_id = ?", id)?.n ?? 0);
     const requests = Number(one<{ n: number }>(app.db, "SELECT COUNT(*) AS n FROM sm_requests WHERE customer_id = ?", id)?.n ?? 0);
-    if (projects > 0 || requests > 0) throw new OrbitError("CONFLICT", `이 고객사에 연결된 프로젝트 ${projects}개·요청 ${requests}건이 있어 지우지 않는다`);
+    if (projects > 0 || requests > 0) throw new OrbitError("CONFLICT", `이 고객사에 연결된 프로젝트 ${projects}개·요청 ${requests}건이 있어 지우지 않아요`);
     run(app.db, "DELETE FROM customers WHERE id = ?", id);
     audit(app, actor, "sism.customer.delete", id);
     app.bus.emit("sism", { id });

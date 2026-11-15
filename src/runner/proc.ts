@@ -20,7 +20,7 @@ const TASKKILL_TIMEOUT_MS = 5000;
 /** 끊기가 끝난 뒤 자식의 exit 알림을 더 기다려 주는 시간 — 알림이 끊기 보조의 끝보다 조금 늦게 와도 "못 끊음"으로 보지 않게. */
 const EXIT_CONFIRM_MS = 1000;
 /** runArgv 가 시간 초과로 끊었는데 자식(docker·ssh 클라이언트 등)이 끝났음을 확인하지 못했을 때의 note(#59 r3). */
-export const UNCONFIRMED_KILL_NOTE = "시간 초과로 끊었지만 프로세스가 끝났는지 확인하지 못했다(끊기 보조가 실패했거나 상한에 걸렸다)";
+export const UNCONFIRMED_KILL_NOTE = "시간 초과로 끊었지만 프로세스가 끝났는지 확인하지 못했어요(끊기 보조가 실패했거나 상한에 걸렸어요)";
 
 /**
  * 트리를 끊는다 — 끊는 보조(taskkill)가 끝나면(상한 5초) 풀린다. 종료 보조 프로세스도 부모 환경(토큰·키)을 물려받지 않게 거른 환경으로 띄운다.
@@ -64,13 +64,13 @@ export async function runCommand(cmd: string, cwd: string, env: Record<string, s
   const box = await (o.openBox ?? openJob)({ shell: o.jobShell });
   if ("error" in box) {
     const r = await runShell(cmd, cwd, env, timeoutSec, maxBytes, null, o.beforeLaunch);
-    return { ...r, note: `작업 개체를 만들지 못했다(${box.error}) — Orbit 이 강제로 끝나면 이 명령의 자식 프로세스가 남을 수 있다` };
+    return { ...r, note: `작업 개체를 만들지 못했어요(${box.error}) — Orbit 이 강제로 끝나면 이 명령의 자식 프로세스가 남을 수 있어요` };
   }
   try {
     const r = await runShell(cmd, cwd, env, timeoutSec, maxBytes, box, o.beforeLaunch);
     if (await box.settle()) return r;
     await box.abandon();
-    return { ...r, exitCode: "unknown", note: "명령이 끝난 뒤 작업 개체가 비었음을 확인하지 못했다(보조 프로세스가 답하지 않거나 도중에 끝났다) — 종료 코드를 믿지 않는다. 보조를 끝내 상자째 정리했다" };
+    return { ...r, exitCode: "unknown", note: "명령이 끝난 뒤 작업 개체가 비었음을 확인하지 못했어요(보조 프로세스가 답하지 않거나 도중에 끝났어요) — 종료 코드를 믿지 않아요. 보조를 끝내 상자째 정리했어요" };
   } finally {
     await box.close();
   }
@@ -106,7 +106,7 @@ function runShell(cmd: string, cwd: string, env: Record<string, string>, timeout
     if (job !== null && child.pid !== undefined) {
       void job.assign(child.pid).then((err) => {
         if (err === null) inJob = true;
-        else note = `작업 개체에 넣지 못했다(${err}) — Orbit 이 강제로 끝나면 이 명령의 자식 프로세스가 남을 수 있다`;
+        else note = `작업 개체에 넣지 못했어요(${err}) — Orbit 이 강제로 끝나면 이 명령의 자식 프로세스가 남을 수 있어요`;
         if (settled || timedOut || !child.connected) return;
         // 상자에 넣는 비동기 준비 중에도 조건이 바뀔 수 있다. 출발대에 실제 명령을 보내기 직전에 다시 묻는다.
         try { beforeLaunch?.(); }
@@ -114,7 +114,7 @@ function runShell(cmd: string, cwd: string, env: Record<string, string>, timeout
         const m: LaunchMessage = { line: cmd, env, shell: process.env.ComSpec ?? "cmd.exe" };
         child.send(m, (e) => {
           if (e === null || e === undefined) return;
-          stderr += `[orbit] 시작 신호를 보내지 못했다: ${e.message}\n`;
+          stderr += `[orbit] 시작 신호를 보내지 못했어요: ${e.message}\n`;
           void killTree(child);
         });
       });
@@ -225,7 +225,7 @@ export function runArgv(cli: string, args: readonly string[], o: ArgvOptions): P
   return new Promise((resolve) => {
     const exe = resolveExecutable(cli, o.env);
     if (exe === null) {
-      resolve({ started: false, exitCode: "unknown", stdout: "", stderr: `실행 파일을 PATH 에서 찾지 못했다(셸 없이 띄울 수 있는 것만): ${cli}`, timedOut: false, truncated: false, bytes: Buffer.alloc(0) });
+      resolve({ started: false, exitCode: "unknown", stdout: "", stderr: `실행 파일을 PATH 에서 찾지 못했어요(셸 없이 띄울 수 있는 것만): ${cli}`, timedOut: false, truncated: false, bytes: Buffer.alloc(0) });
       return;
     }
     const out: Buffer[] = [];

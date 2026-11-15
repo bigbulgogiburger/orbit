@@ -18,7 +18,7 @@ export function shutdownSignal(app: App): AbortSignal {
 export const shuttingDown = (app: App): boolean => shutdownSignal(app).aborted;
 export function beginShutdown(app: App): void {
   shutdownSignal(app);
-  controllers.get(app)!.abort(new OrbitError("UNAVAILABLE", "데몬이 종료 중이라 새 일을 시작하지 않는다"));
+  controllers.get(app)!.abort(new OrbitError("UNAVAILABLE", "데몬이 종료 중이라 새 일을 시작하지 않아요"));
 }
 export const assertActive = (app: App): void => { shutdownSignal(app).throwIfAborted(); };
 export const finishShutdown = (app: App): void => { finished.add(app); };
@@ -38,7 +38,7 @@ export function runForAppTask<T>(app: App, fn: (signal: AbortSignal) => T): T {
 
 /** 이미 뜬 컨테이너·작업공간을 멈추는 정리만 허용한다. DB 종료 경계를 넘으면 정리 자식도 새로 띄우지 않는다. */
 export function cleanupForApp<T>(app: App, fn: () => T): T {
-  if (finished.has(app)) throw new OrbitError("UNAVAILABLE", "종료가 끝나 정리를 새로 시작하지 않는다");
+  if (finished.has(app)) throw new OrbitError("UNAVAILABLE", "종료가 끝나 정리를 새로 시작하지 않아요");
   return work.run({ app }, fn);
 }
 export function cleanupWork<T>(fn: () => T): T {

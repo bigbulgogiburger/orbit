@@ -2,7 +2,7 @@ import { OrbitError } from "../core/errors.ts";
 import type { Connection, ReadCommand } from "./types.ts";
 
 /** field 는 화면 칸 이름(고정 글자)만 받는다 — 입력 값은 오류에 싣지 않는다(ORB-182). */
-export const bad = (field?: string): never => { throw new OrbitError("BAD_INPUT", `관측 설정 또는 명령의 모양이 허용 목록과 맞지 않다${field ? ` — 「${field}」 칸을 확인하세요` : ""}`); };
+export const bad = (field?: string): never => { throw new OrbitError("BAD_INPUT", `관측 설정 또는 명령의 모양이 허용 목록과 맞지 않아요${field ? ` — 「${field}」 칸을 확인하세요` : ""}`); };
 export function word(v: unknown, pattern = /^[A-Za-z0-9][A-Za-z0-9_.@:-]{0,199}$/, field?: string): string {
   if (typeof v !== "string" || !pattern.test(v)) return bad(field);
   return v;

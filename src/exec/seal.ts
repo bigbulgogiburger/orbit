@@ -33,21 +33,21 @@ export async function sealGit(cwd: string, o: { allowNoGit?: boolean } = {}): Pr
   } catch (e) {
     // .git 이 없어도 작업 폴더 자체는 이 PC 에 있는 진짜 폴더여야 한다 — 없는 경로를 -v 로 붙이면 docker 가 이 PC 에 폴더를 만든다(링크 너머도 받지 않는다).
     if (o.allowNoGit === true && (e as NodeJS.ErrnoException).code === "ENOENT") {
-      if (!isRealDir(cwd)) throw hold("작업 폴더가 이 PC 에 있는 폴더가 아니라 컨테이너에 넘기지 않는다");
+      if (!isRealDir(cwd)) throw hold("작업 폴더가 이 PC 에 있는 폴더가 아니라 컨테이너에 넘기지 않아요");
       return { cwd, gitfile: null, gitlinks: [] };
     }
-    throw hold("작업 폴더 맨 위에 .git 이 없어 컨테이너에 넘기지 않는다(컨테이너가 만든 .git 을 이 PC 의 git 이 믿게 된다)");
+    throw hold("작업 폴더 맨 위에 .git 이 없어 컨테이너에 넘기지 않아요(컨테이너가 만든 .git 을 이 PC 의 git 이 믿게 돼요)");
   }
-  if (!st.isFile()) throw hold("작업 폴더의 .git 이 파일(worktree)이 아니라 컨테이너에 넘기지 않는다 — 저장소 설정을 컨테이너가 바꿀 수 있다");
+  if (!st.isFile()) throw hold("작업 폴더의 .git 이 파일(worktree)이 아니라 컨테이너에 넘기지 않아요 — 저장소 설정을 컨테이너가 바꿀 수 있어요");
   const gitfile = readFileSync(dot, "utf8");
   const m = /^gitdir: ([^\r\n]+)\r?\n?$/.exec(gitfile);
-  if (m === null) throw hold("작업 폴더의 .git 을 읽지 못했다(gitdir 한 줄이 아니다)");
+  if (m === null) throw hold("작업 폴더의 .git 을 읽지 못했어요(gitdir 한 줄이 아니에요)");
   const rel = relative(resolve(cwd), resolve(cwd, m[1] as string));
   const outside = rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel);
-  if (!outside) throw hold("작업 폴더의 .git 이 폴더 안을 가리킨다 — 컨테이너가 저장소 설정을 바꿀 수 있다");
+  if (!outside) throw hold("작업 폴더의 .git 이 폴더 안을 가리켜요 — 컨테이너가 저장소 설정을 바꿀 수 있어요");
   // 저장소 전체 목록이라 비동기로 — 데몬이 멈추지 않게(#55).
   const ls = await tryGitAsync(cwd, ["ls-files", "-s", "-z"]);
-  if (ls.status !== 0) throw hold("작업 폴더의 git 목록을 읽지 못했다");
+  if (ls.status !== 0) throw hold("작업 폴더의 git 목록을 읽지 못했어요");
   const gitlinks = ls.stdout
     .split("\0")
     .filter((e) => e.startsWith("160000 "))
@@ -79,13 +79,13 @@ function present(p: string): boolean {
 export function sealBroken(s: GitSeal): string | null {
   const dot = join(s.cwd, ".git");
   // 넘길 때 .git 이 없던 폴더 — 끝난 뒤에도 없어야 한다(컨테이너가 심은 .git 을 이 PC 의 git 이 믿지 않게).
-  if (s.gitfile === null) return present(dot) ? "작업 폴더에 .git 이 새로 생겼다(컨테이너가 만들었다)" : null;
+  if (s.gitfile === null) return present(dot) ? "작업 폴더에 .git 이 새로 생겼어요(컨테이너가 만들었어요)" : null;
   try {
-    if (!lstatSync(dot).isFile() || readFileSync(dot, "utf8") !== s.gitfile) return "작업 폴더의 .git 이 바뀌었다";
+    if (!lstatSync(dot).isFile() || readFileSync(dot, "utf8") !== s.gitfile) return "작업 폴더의 .git 이 바뀌었어요";
   } catch {
-    return "작업 폴더의 .git 이 사라졌다";
+    return "작업 폴더의 .git 이 사라졌어요";
   }
-  for (const g of s.gitlinks) if (present(join(s.cwd, g, ".git"))) return `서브모듈 자리에 .git 이 생겼다: ${g.slice(0, 80)}`;
+  for (const g of s.gitlinks) if (present(join(s.cwd, g, ".git"))) return `서브모듈 자리에 .git 이 생겼어요: ${g.slice(0, 80)}`;
   return null;
 }
 

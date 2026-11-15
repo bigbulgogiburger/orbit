@@ -162,5 +162,5 @@ test("에이전트 cli 가 절대 경로 디렉터리면 미실행(찾지 못했
   const s = scenario("clean", { cli: tmp("orbit-notacli-") });
   const o = reviewOf(await go(s));
   assert.equal(o.review.status, "not-run");
-  assert.match(o.review.notRunReason ?? "", /찾지 못했다/);
+  assert.match(o.review.notRunReason ?? "", /찾지 못했어요/);
 });

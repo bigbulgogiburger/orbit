@@ -213,17 +213,17 @@ export function ensureFresh(app: App, projectId: string): IndexState {
   try {
     const c = one<{ m: number; f: number }>(app.db, "SELECT (SELECT count(*) FROM memories) AS m, (SELECT count(*) FROM memories_fts) AS f");
     if (c === undefined || Number(c.m) !== Number(c.f)) {
-      reason = "FTS 색인의 줄 수가 기억 표와 다르다";
+      reason = "FTS 색인의 줄 수가 기억 표와 달라요";
       whole = true;
     }
   } catch (e) {
-    reason = `FTS 색인을 읽지 못했다: ${(e as Error).message}`;
+    reason = `FTS 색인을 읽지 못했어요: ${(e as Error).message}`;
     whole = true;
   }
   if (reason === null) {
     const broken = ftsCorruption(app);
     if (broken !== null) {
-      reason = `FTS 색인 내용이 깨졌다: ${broken}`;
+      reason = `FTS 색인 내용이 깨졌어요: ${broken}`;
       whole = true;
     }
   }
@@ -231,10 +231,10 @@ export function ensureFresh(app: App, projectId: string): IndexState {
     const f = one<{ bytes: number; lines: number; stale: number; stale_reason: string | null }>(app.db, "SELECT * FROM memory_files WHERE project_id = ?", projectId);
     const size = fileSize(memoryFile(app, projectId));
     const count = Number(one<{ n: number }>(app.db, "SELECT count(*) AS n FROM memories WHERE project_id = ?", projectId)?.n ?? 0);
-    if (f === undefined) reason = size > 0 ? "색인에 없는 기억 파일이 있다" : null;
-    else if (Number(f.stale) === 1) reason = f.stale_reason ?? "색인이 낡았다고 표시됐다";
-    else if (Number(f.bytes) !== size) reason = "기억 파일 크기가 색인과 다르다";
-    else if (Number(f.lines) !== count) reason = "기억 파일 줄 수가 색인과 다르다";
+    if (f === undefined) reason = size > 0 ? "색인에 없는 기억 파일이 있어요" : null;
+    else if (Number(f.stale) === 1) reason = f.stale_reason ?? "색인이 낡았다고 표시됐어요";
+    else if (Number(f.bytes) !== size) reason = "기억 파일 크기가 색인과 달라요";
+    else if (Number(f.lines) !== count) reason = "기억 파일 줄 수가 색인과 달라요";
   }
   if (reason === null) return { index: "ok", staleReason: null };
   markStale(app, projectId, reason);
@@ -244,7 +244,7 @@ export function ensureFresh(app: App, projectId: string): IndexState {
     audit(app, "system", "memory.reindex", projectId, { reason: "fts_stale", why: reason });
     return { index: "rebuilt", staleReason: reason };
   } catch (e) {
-    return { index: "stale", staleReason: `${reason} — 다시 만들지 못했다: ${(e as Error).message}` };
+    return { index: "stale", staleReason: `${reason} — 다시 만들지 못했어요: ${(e as Error).message}` };
   }
 }
 
@@ -277,7 +277,7 @@ export function addMemory(app: App, i: MemoryInput, actor: string): Memory {
     tx(app.db, () => {
       const f = one<{ bytes: number }>(app.db, "SELECT bytes FROM memory_files WHERE project_id = ?", p.id);
       // 덧붙이기 전 파일 크기가 색인이 아는 크기와 다르면(다른 곳에서 고침·지난 쓰기 실패) 다음 검색 때 다시 만든다.
-      if ((f === undefined && before > 0) || (f !== undefined && Number(f.bytes) !== before)) markStale(app, p.id, "기억 파일 크기가 색인과 다르다");
+      if ((f === undefined && before > 0) || (f !== undefined && Number(f.bytes) !== before)) markStale(app, p.id, "기억 파일 크기가 색인과 달라요");
       indexOne(app, p.id, m);
       run(
         app.db,
@@ -287,7 +287,7 @@ export function addMemory(app: App, i: MemoryInput, actor: string): Memory {
       );
     });
   } catch (e) {
-    markStale(app, p.id, `색인에 넣지 못했다: ${(e as Error).message}`);
+    markStale(app, p.id, `색인에 넣지 못했어요: ${(e as Error).message}`);
   }
   audit(app, actor, "memory.add", m.id, { projectId: p.id, kind });
   app.bus.emit("memory", { id: m.id, projectId: p.id });
@@ -430,7 +430,7 @@ export function searchMemory(app: App, o: { projectId: string; q: string; kinds?
 export function getMemory(app: App, id: string): Memory {
   ensureMemory(app);
   const r = one<Row>(app.db, "SELECT * FROM memories WHERE id = ?", id);
-  if (r === undefined) throw new OrbitError("NOT_FOUND", `기억이 없다: ${id}`);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", `기억이 없어요: ${id}`);
   return toMemory(r);
 }
 
@@ -466,9 +466,9 @@ export function getHandoff(app: App, scope: unknown, id: unknown): Handoff {
 export function putHandoff(app: App, scope: unknown, id: unknown, i: { body: unknown; baseId?: unknown }, actor: string): Handoff {
   const t = handoffTarget(app, scope, id);
   const body = text(i.body, "인계 문서", { min: 1, max: HANDOFF_MAX_BYTES, multiline: true });
-  if (Buffer.byteLength(body, "utf8") > HANDOFF_MAX_BYTES) throw new OrbitError("BAD_INPUT", `인계 문서는 ${HANDOFF_MAX_BYTES / 1024}KB 이하여야 한다`);
+  if (Buffer.byteLength(body, "utf8") > HANDOFF_MAX_BYTES) throw new OrbitError("BAD_INPUT", `인계 문서는 ${HANDOFF_MAX_BYTES / 1024}KB 이하여야 해요`);
   const cur = getHandoff(app, t.scope, t.targetId);
-  if (i.baseId !== undefined && i.baseId !== null && i.baseId !== (cur.latest?.id ?? "")) throw new OrbitError("CONFLICT", "그 사이 인계 문서의 새 판이 생겼다 — 새로 읽고 고치세요");
+  if (i.baseId !== undefined && i.baseId !== null && i.baseId !== (cur.latest?.id ?? "")) throw new OrbitError("CONFLICT", "그 사이 인계 문서의 새 판이 생겼어요 — 새로 읽고 고치세요");
   addMemory(app, { projectId: t.projectId, kind: "handoff", title: `인계 문서 — ${t.label}`, body, ref: handoffRef(t.scope, t.targetId), workItemId: t.workItemId }, actor);
   return getHandoff(app, t.scope, t.targetId);
 }
@@ -676,7 +676,7 @@ export function memoryContext(app: App, r: { projectId: string | null; workItemI
   }
   for (const h of handoffs) if (h.latest !== null) parts.push({ title: sourceTitle(h.latest), body: h.latest.body });
   const found = searchMemory(app, { projectId: r.projectId, q: r.query, any: true, limit: MAX_RESULTS, excludeKinds: ["handoff"] });
-  if (found.index === "stale") parts.push({ title: "기억 색인 상태", body: "기억 색인이 낡아 결정 기억을 쓰지 않았다(fts_stale)." });
+  if (found.index === "stale") parts.push({ title: "기억 색인 상태", body: "기억 색인이 낡아 결정 기억을 쓰지 않았어요(fts_stale)." });
   if (found.mode === "recent") return parts; // 질의가 비면 관련 기억이 없다 — 아무거나 넣지 않는다
   let n = 0;
   for (const m of found.results) {

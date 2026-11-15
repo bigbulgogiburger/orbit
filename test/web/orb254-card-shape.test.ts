@@ -110,9 +110,9 @@ test("ORB-254 승인 카드: 종류 표지는 요청 방향대로, 무인 실행
   for (const allow of [true, false]) assert.doesNotMatch(requestUnattendedLocal(app, p.id, allow, "t").body, /니다/, `allow=${allow}`);
   // 적용 확인창: '승인' 고정이 아니라 누른 낱말
   const budget = { id: "a", version: 1, kind: "budget-raise", title: "예산", status: "answered", answer: "approve", answeredByName: "주인", answeredAt: null, options: [{ answer: "approve", label: "한도 올리고 재개" }, { answer: "reject", label: "그대로 두기" }] };
-  assert.match(decision.approvalApplyText(budget).text, /'한도 올리고 재개'\(으\)로 접수한 답을 적용해요/);
-  assert.match(decision.approvalApplyText({ ...budget, answer: "reject" }).text, /'그대로 두기'\(으\)로 접수한/);
-  assert.match(decision.approvalApplyText({ ...budget, options: undefined }).text, /'승인'\(으\)로/, "선택지를 모르면 사전 낱말");
+  assert.match(decision.approvalApplyText(budget).text, /'한도 올리고 재개'로 접수한 답을 적용해요/);
+  assert.match(decision.approvalApplyText({ ...budget, answer: "reject" }).text, /'그대로 두기'로 접수한/);
+  assert.match(decision.approvalApplyText({ ...budget, options: undefined }).text, /'승인'으로/, "선택지를 모르면 사전 낱말");
   assert.match(src("ui/src/pages/approvals.tsx"), /\{a\.status === "applied" && <p className="mt-5 text-xs text-pretty text-muted-foreground">\{APPLIED_BODY_NOTE\}<\/p>\}/);
 });
 

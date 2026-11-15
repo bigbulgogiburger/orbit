@@ -34,11 +34,11 @@ function parseConfig(text: string): OrbitConfig {
   try {
     raw = JSON.parse(text);
   } catch {
-    throw new ConfigError("설정 파일이 JSON 이 아니다");
+    throw new ConfigError("설정 파일이 JSON 이 아니에요");
   }
   const o = raw as { schemaVersion?: unknown; repos?: unknown };
   if (typeof raw !== "object" || raw === null || o.schemaVersion !== 0 || !Array.isArray(o.repos)) {
-    throw new ConfigError("설정 파일 모양이 틀렸다(schemaVersion 0, repos 배열)");
+    throw new ConfigError("설정 파일 모양이 틀렸어요(schemaVersion 0, repos 배열)");
   }
   const repos = o.repos.map((r: unknown, i: number): ApprovedRepo => {
     const x = r as Record<string, unknown>;
@@ -53,7 +53,7 @@ function parseConfig(text: string): OrbitConfig {
       x.path !== "" &&
       (x.hostUrl === null || typeof x.hostUrl === "string") &&
       typeof x.approvedAt === "string";
-    if (!ok) throw new ConfigError(`설정 파일 repos[${i}] 모양이 틀렸다`);
+    if (!ok) throw new ConfigError(`설정 파일 repos[${i}] 모양이 틀렸어요`);
     return { rootCommit: x.rootCommit as string, localName: x.localName as string, path: x.path as string, hostUrl: x.hostUrl as string | null, approvedAt: x.approvedAt as string };
   });
   return { schemaVersion: 0, repos };

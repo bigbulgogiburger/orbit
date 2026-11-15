@@ -1,6 +1,7 @@
 // API 부르기 — 옛 web/lib.js 의 api() 를 그대로 옮겼다.
 // 바꾸는 요청은 늘 JSON 본문 + CSRF 머리(X-Orbit-CSRF). 401 이면 로그인 전 화면으로.
 import { deployErrorText } from "./deploy-text.ts";
+import { splitCode } from "./plain.ts";
 
 export class ApiError extends Error {
   status: number;
@@ -8,9 +9,13 @@ export class ApiError extends Error {
   detail: unknown;
   /** 번역 전 서버 메시지 — 화면이 거절 종류(예: STALE_JOB_CONFIG)를 알아야 다음 길 버튼을 그린다(ORB-232). 보이는 글은 message. */
   raw: string;
+  /** 서버 글 앞에 붙어 있던 막힘 코드(ESTOP·BUDGET_HARD 등) — 보이는 글에서는 떼고, 다음 길을 고를 때 쓴다(ORB-260). */
+  hint: string | null;
   constructor(status: number, err?: { message?: string; code?: string; detail?: unknown }) {
     // 배포 오류 코드는 여기서 한 번에 번역한다(토스트·ErrorState·카드 적용 오류가 모두 지난다). code 필드는 그대로.
-    super(err?.message !== undefined ? deployErrorText(err.message) : `요청 실패(${status})`);
+    // 남은 "<코드>: <이유>" 의 코드는 화면 글에서 뗀다(ORB-260) — 원문은 raw 에.
+    super(err?.message !== undefined ? splitCode(deployErrorText(err.message)).text : `요청 실패(${status})`);
+    this.hint = err?.message !== undefined ? splitCode(err.message).code : null;
     this.raw = err?.message ?? "";
     this.status = status;
     this.code = err?.code ?? "ERROR";

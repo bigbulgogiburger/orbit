@@ -22,7 +22,7 @@ const toGoal = (r: Record<string, unknown>): Goal => ({
 export function getGoal(app: App, id: string): Goal {
   ensureOrg(app);
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM goals WHERE id = ?", id);
-  if (r === undefined) throw new OrbitError("NOT_FOUND", `목표가 없다: ${id}`);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", `목표가 없어요: ${id}`);
   return toGoal(r);
 }
 
@@ -40,9 +40,9 @@ export function createGoal(app: App, input: { title: unknown; body?: unknown; pa
       let cur: string | null = parentId;
       while (cur !== null) {
         const r: { parent_id: string | null } | undefined = one(app.db, "SELECT parent_id FROM goals WHERE id = ?", cur);
-        if (r === undefined) throw new OrbitError("NOT_FOUND", `상위 목표가 없다: ${cur}`);
+        if (r === undefined) throw new OrbitError("NOT_FOUND", `상위 목표가 없어요: ${cur}`);
         cur = r.parent_id;
-        if (++depth > 5) throw new OrbitError("CONFLICT", "목표는 5단계까지만 쌓는다");
+        if (++depth > 5) throw new OrbitError("CONFLICT", "목표는 5단계까지만 쌓아요");
       }
     }
     run(app.db, "INSERT INTO goals (id, title, body, parent_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)", id, title, body, parentId, at, at);

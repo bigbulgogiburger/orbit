@@ -60,8 +60,8 @@ export function subscriptionTokenAllowed(name: string, receiver: { kind: string;
 export function forwardBlockReason(name: string): string | null {
   const n = name.toUpperCase();
   if (SUBSCRIPTION_TOKEN_NAMES.has(n)) return "구독 로그인 토큰은 Claude Code 두뇌·리뷰 에이전트에만 넘길 수 있어요";
-  if (HOST_OR_ORBIT.test(n)) return `${name}: 호스트·Orbit·클라우드·메신저 인증 변수는 어떤 자식에도 넘기지 않는다`;
-  if (isSecretName(n) && !MODEL_KEY_NAMES.has(n)) return `${name}: 비밀 모양 이름은 모델 제공자 키(예: ANTHROPIC_API_KEY)만 넘길 수 있다`;
+  if (HOST_OR_ORBIT.test(n)) return `${name}: 호스트·Orbit·클라우드·메신저 인증 값은 두뇌·검사 프로그램에 넘기지 않아요 — 모델 제공자 키 이름(예: ANTHROPIC_API_KEY·OPENAI_API_KEY)을 적어 주세요`;
+  if (isSecretName(n) && !MODEL_KEY_NAMES.has(n)) return `${name}: 비밀 모양 이름은 모델 제공자 키(예: ANTHROPIC_API_KEY)만 넘길 수 있어요`;
   return null;
 }
 
@@ -372,7 +372,7 @@ function maskBoundaryOutput(text: string, values: readonly string[], leading: bo
 
 /** Orbit 이 읽는 비밀은 `ORBIT_` 로 시작하는 환경변수뿐이다. 파일·인자로는 받지 않는다. */
 export function readSecret(name: string, env: NodeJS.ProcessEnv): string | null {
-  if (!/^ORBIT_[A-Z0-9_]+$/.test(name)) throw new Error(`비밀 이름은 ORBIT_ 로 시작하는 대문자 환경변수여야 한다: ${name}`);
+  if (!/^ORBIT_[A-Z0-9_]+$/.test(name)) throw new Error(`비밀 이름은 ORBIT_ 로 시작하는 대문자 환경변수여야 해요: ${name}`);
   const v = env[name];
   return v === undefined || v === "" ? null : v;
 }

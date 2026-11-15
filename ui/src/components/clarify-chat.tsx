@@ -6,7 +6,7 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Notice, Prose } from "@/components/common";
-import { type ClarifySession, ENTER_HINT, budgetLink, enterAction, missingText, openQuestionIndex, progressText, turnsText } from "@/lib/clarify";
+import { type ClarifySession, ENTER_HINT, budgetLink, enterAction, hiddenChatLines, missingText, openQuestionIndex, progressText, turnsText } from "@/lib/clarify";
 import { rememberChatReturn, toast } from "@/lib/store";
 
 export function ClarifyChat({
@@ -46,6 +46,7 @@ export function ClarifyChat({
   // 마지막 막힘은 입력 위 띠 하나에만. 지난 대화는 말풍선 기록으로 남긴다.
   const last = session.chat.at(-1);
   const band = open && last?.held === true;
+  const hidden = hiddenChatLines(session.chat, band);
   return (
     <div className="flex flex-col gap-3" data-testid="clarify-chat">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
@@ -56,7 +57,7 @@ export function ClarifyChat({
         {open && session.missing.length > 0 && <span>아직 정할 것: {missingText(session)}</span>}
       </div>
       <ol className="flex max-h-[45dvh] flex-col gap-2 overflow-y-auto rounded-2xl bg-muted/40 p-3" aria-live="polite">
-        {session.chat.map((c, i) => band && i === session.chat.length - 1 ? null : (
+        {session.chat.map((c, i) => hidden.has(i) ? null : (
           <li key={i} className={cn("max-w-[92%] rounded-2xl px-3 py-2 text-sm", c.role === "human" ? "self-end bg-primary text-primary-foreground" : c.summary ? "self-stretch border bg-background" : "self-start bg-background", c.held && "border border-warn")}>
             {c.summary && <p className="mb-1 text-xs font-medium text-muted-foreground">지금까지 정한 내용</p>}
             {c.fallback && <p className="mb-1 text-xs text-muted-foreground">Orbit 이 대신 묻는 질문</p>}

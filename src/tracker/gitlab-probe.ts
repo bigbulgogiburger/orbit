@@ -56,9 +56,9 @@ function failReason(r: Http): string {
   if (r.ok) return "";
   if (r.code === "PLAIN_HTTP") return r.message;
   if (r.status === 401) return "인증 실패(401) — 토큰 환경변수를 확인하세요";
-  if (r.code === "REDIRECT") return `다른 주소로 넘기려 했다(${r.status}) — 따라가지 않는다`;
-  if (r.code === "TIMEOUT") return "시간 안에 답하지 않았다";
-  if (r.code === "NETWORK") return "연결하지 못했다";
+  if (r.code === "REDIRECT") return `다른 주소로 넘기려 했어요(${r.status}) — 따라가지 않아요`;
+  if (r.code === "TIMEOUT") return "시간 안에 답하지 않았어요";
+  if (r.code === "NETWORK") return "연결하지 못했어요";
   return `${r.code}${r.status === undefined ? "" : `(${r.status})`}`;
 }
 
@@ -76,12 +76,12 @@ const ROW_SHAPE: Record<GitLabCap, (x: Record<string, unknown>) => boolean> = {
 function listCap(r: Http, cap: GitLabCap): { cap: CapResult; rows: unknown[] | null } {
   if (r.ok) {
     const v = parsed(r);
-    if (!Array.isArray(v)) return { cap: { state: "unknown", reason: "응답이 GitLab 목록 모양이 아니다" }, rows: null };
-    if (!v.every((x) => isObj(x) && ROW_SHAPE[cap](x))) return { cap: { state: "unknown", reason: "목록의 줄이 GitLab 모양이 아니다" }, rows: null };
+    if (!Array.isArray(v)) return { cap: { state: "unknown", reason: "응답이 GitLab 목록 모양이 아니에요" }, rows: null };
+    if (!v.every((x) => isObj(x) && ROW_SHAPE[cap](x))) return { cap: { state: "unknown", reason: "목록의 줄이 GitLab 모양이 아니에요" }, rows: null };
     return { cap: { state: "available", reason: `읽힘(${r.status})` }, rows: v };
   }
-  if (r.status === 404) return { cap: { state: "unavailable", reason: "엔드포인트가 없다(404)" }, rows: null };
-  if (r.status === 403) return { cap: { state: "unavailable", reason: "권한이 없거나 기능이 꺼져 있다(403)" }, rows: null };
+  if (r.status === 404) return { cap: { state: "unavailable", reason: "엔드포인트가 없어요(404)" }, rows: null };
+  if (r.status === 403) return { cap: { state: "unavailable", reason: "권한이 없거나 기능이 꺼져 있어요(403)" }, rows: null };
   return { cap: { state: "unknown", reason: failReason(r) }, rows: null };
 }
 
@@ -124,7 +124,7 @@ export async function probeGitLab(o: { baseUrl: string; projectPath: string; tok
       return true;
     }
     // 판을 몰라 v4 → v3 를 차례로 물을 때, 앞 판의 인증 실패(401) 같은 이유를 뒤 판의 404(그 판이 없음)가 덮지 않게 한다.
-    const why = r.ok ? "응답이 GitLab 프로젝트 모양이 아니다" : r.status === 404 ? "프로젝트를 찾지 못했다(404) — 경로·권한을 확인하세요" : failReason(r);
+    const why = r.ok ? "응답이 GitLab 프로젝트 모양이 아니에요" : r.status === 404 ? "프로젝트를 찾지 못했어요(404) — 경로·권한을 확인하세요" : failReason(r);
     if (projectWhy === "" || r.ok || r.status !== 404) projectWhy = why;
     return false;
   };
@@ -138,13 +138,13 @@ export async function probeGitLab(o: { baseUrl: string; projectPath: string; tok
     }
   }
   const gitRangeOnly = gitRangeOnlyOf(api, serverVersion);
-  if (api === "v3") notes.push("이 Orbit 의 이슈 가져오기·댓글은 v4 경로만 부른다 — 이 서버에서는 가져오기가 안 된다(호스트 없이 도는 git 범위 경로는 그대로)");
-  if (gitRangeOnly === true) notes.push(`GitLab 8.11 미만${serverVersion === null ? "일 수 있다(버전을 알려 주지 않는다)" : "이다"} — MR·파이프라인 연동을 약속하지 않는다. git 범위 경로로 검사·카드·머지 게이트를 쓴다`);
-  notes.push("쓰기 권한(댓글·상태 남기기)은 써 보지 않았다 — 써 보면 서버에 흔적이 남는다");
+  if (api === "v3") notes.push("이 Orbit 의 이슈 가져오기·댓글은 v4 경로만 불러요 — 이 서버에서는 가져오기가 안 돼요(호스트 없이 도는 git 범위 경로는 그대로)");
+  if (gitRangeOnly === true) notes.push(`GitLab 8.11 미만${serverVersion === null ? "일 수 있어요(버전을 알려 주지 않아요)" : "이에요"} — MR·파이프라인 연동을 약속하지 않아요. git 범위 경로로 검사·카드·머지 게이트를 써요`);
+  notes.push("쓰기 권한(댓글·상태 남기기)은 써 보지 않았어요 — 써 보면 서버에 흔적이 남아요");
   const p = project as Record<string, unknown> | null;
   if (api === "unknown" || p === null) {
-    const why = `프로젝트를 읽지 못해 확인하지 못했다${projectWhy === "" ? "" : ` — ${projectWhy}`}`;
-    return { at, apiVersion: api, serverVersion, gitRangeOnly, project: { state: "unknown", reason: projectWhy === "" ? "API 판을 알 수 없다" : projectWhy }, caps: unknownAll(why), write: "unknown", notes };
+    const why = `프로젝트를 읽지 못해 확인하지 못했어요${projectWhy === "" ? "" : ` — ${projectWhy}`}`;
+    return { at, apiVersion: api, serverVersion, gitRangeOnly, project: { state: "unknown", reason: projectWhy === "" ? "API 판을 알 수 없어요" : projectWhy }, caps: unknownAll(why), write: "unknown", notes };
   }
 
   // ── 기능별(프로젝트를 읽은 뒤라 404 는 "엔드포인트 없음")
@@ -152,21 +152,21 @@ export async function probeGitLab(o: { baseUrl: string; projectPath: string; tok
   const issues = listCap(await get(`${base}/issues?per_page=1`), "issues").cap;
   const mr = listCap(await get(`${base}/merge_requests?per_page=1`), "mergeRequests");
   let mrNotes: CapResult;
-  if (mr.cap.state !== "available") mrNotes = mr.cap.state === "unavailable" ? { state: "unavailable", reason: "MR 을 쓸 수 없다" } : { state: "unknown", reason: "MR 목록을 읽지 못해 확인하지 못했다" };
+  if (mr.cap.state !== "available") mrNotes = mr.cap.state === "unavailable" ? { state: "unavailable", reason: "MR 을 쓸 수 없어요" } : { state: "unknown", reason: "MR 목록을 읽지 못해 확인하지 못했어요" };
   else {
     // v4 는 프로젝트 안 번호(iid), v3 는 전역 id 로 MR 을 가리킨다.
     const first = mr.rows?.[0];
     const key = isObj(first) ? (api === "v4" ? first.iid : first.id) : undefined;
-    mrNotes = typeof key === "number" && Number.isSafeInteger(key) && key > 0 ? listCap(await get(`${base}/merge_requests/${key}/notes?per_page=1`), "mrNotes").cap : { state: "unknown", reason: "MR 이 하나도 없어 확인하지 못했다" };
+    mrNotes = typeof key === "number" && Number.isSafeInteger(key) && key > 0 ? listCap(await get(`${base}/merge_requests/${key}/notes?per_page=1`), "mrNotes").cap : { state: "unknown", reason: "MR 이 하나도 없어 확인하지 못했어요" };
   }
   let commitStatus: CapResult;
   const branch = typeof p.default_branch === "string" && p.default_branch !== "" ? p.default_branch : null;
-  if (branch === null) commitStatus = { state: "unknown", reason: "기본 가지가 없어(빈 저장소) 확인하지 못했다" };
+  if (branch === null) commitStatus = { state: "unknown", reason: "기본 가지가 없어(빈 저장소) 확인하지 못했어요" };
   else {
     const b = await get(`${base}/repository/branches/${encodeURIComponent(branch)}`);
     const bv = parsed(b);
     const sha = isObj(bv) && isObj(bv.commit) && typeof bv.commit.id === "string" && /^[0-9a-f]{40}$/.test(bv.commit.id) ? bv.commit.id : null;
-    commitStatus = sha === null ? { state: "unknown", reason: `기본 가지 머리 커밋을 읽지 못해 확인하지 못했다${b.ok ? "" : ` — ${failReason(b)}`}` } : listCap(await get(`${base}/repository/commits/${sha}/statuses?per_page=1`), "commitStatus").cap;
+    commitStatus = sha === null ? { state: "unknown", reason: `기본 가지 머리 커밋을 읽지 못해 확인하지 못했어요${b.ok ? "" : ` — ${failReason(b)}`}` } : listCap(await get(`${base}/repository/commits/${sha}/statuses?per_page=1`), "commitStatus").cap;
   }
   const pipelines = listCap(await get(`${base}/pipelines?per_page=1`), "pipelines").cap;
   return {

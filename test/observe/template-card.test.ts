@@ -34,7 +34,7 @@ test("D4 swapped valid spec is stale before apply (D7 mutation target)", async (
   receiveApproval(w.app, { id: c.id, answer: "approve", personId: w.owner.id, seenViewHash: c.viewHash, channel: "web", identityVerified: true });
   const spec = structuredClone(w.spec); spec.args.push("--log-group-name", "swapped-valid-group");
   run(w.app.db, "UPDATE observe_templates SET spec = ? WHERE id = ?", JSON.stringify(spec), String(c.payload.templateId));
-  assert.throws(() => applyApproval(w.app, c.id, "test"), /틀이 바뀌었다|낡아/);
+  assert.throws(() => applyApproval(w.app, c.id, "test"), /틀이 바뀌었어요/);
   assert.equal(getTemplate(w.app, String(c.payload.templateId)).status, "proposed"); assert.equal(w.calls().length, 0);
 });
 test("D4 stale view hash and changed source kind never test", async () => {

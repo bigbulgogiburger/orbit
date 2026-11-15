@@ -42,7 +42,7 @@ test("요청 → 승인 접수 → 적용 순서에서 '적용'해야만 켜진�
   assert.equal(w.allowed(), false, "접수만으로 켜졌다");
   const done = applyApproval(w.app, a.id, "test");
   assert.equal(done.status, "applied");
-  assert.equal(done.applyResult, "무인 로컬 실행을 켰다");
+  assert.equal(done.applyResult, "무인 로컬 실행을 켰어요");
   assert.equal(w.allowed(), true);
   assert.equal(approvedFor(w.app, "unattended-local", `${w.project.id}:on`)?.id, a.id);
 });
@@ -107,7 +107,7 @@ test("켜기와 끄기는 서로 다른 카드다 — 끄기 승인을 적용하
   applyApproval(w.app, on.id, "test");
   assert.equal(w.allowed(), true);
   w.answer(off, "approve");
-  assert.equal(applyApproval(w.app, off.id, "test").applyResult, "무인 로컬 실행을 껐다");
+  assert.equal(applyApproval(w.app, off.id, "test").applyResult, "무인 로컬 실행을 껐어요");
   assert.equal(w.allowed(), false);
 });
 
@@ -119,7 +119,7 @@ test("reject: 접수 뒤 프로젝트가 보관되면 적용하지 않고 만료
   assert.throws(() => applyApproval(w.app, a.id, "test"), code("CONFLICT"));
   const after = getApproval(w.app, a.id);
   assert.equal(after.status, "expired");
-  assert.equal(after.expiredReason, "프로젝트가 보관됐다");
+  assert.equal(after.expiredReason, "프로젝트가 보관됐어요");
   assert.equal(w.allowed(), false);
 });
 

@@ -47,20 +47,20 @@ function readJson<T>(app: App, file: string, fallback: T): T {
   if (!diskExists(file)) return fallback;
   const st = lstatSync(file);
   // 10사례 × 두 비교 × (결과 24,000자 + 근거 8 × 4,000자)는 UTF-8에서 2MB를 넘을 수 있다.
-  if (!st.isFile() || st.size > 8 * 1024 * 1024) throw new OrbitError("UNAVAILABLE", "만들기 자료 파일을 읽을 수 없다");
+  if (!st.isFile() || st.size > 8 * 1024 * 1024) throw new OrbitError("UNAVAILABLE", "만들기 자료 파일을 읽을 수 없어요");
   return JSON.parse(outputMasker(secretValues(app.env))(readFileSync(file, "utf8"))) as T;
 }
 export function getDraft(app: App, id: string): Draft {
   ensureDrafts(app);
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM skill_drafts WHERE id = ?", idOf(id, "만들기 대화"));
-  if (!r) throw new OrbitError("NOT_FOUND", "만들기 대화가 없다");
+  if (!r) throw new OrbitError("NOT_FOUND", "만들기 대화가 없어요");
   const d = fromRow(r);
   // 다른 프로세스가 사라졌으면 파일에 남은 실행 상태를 실패로 닫고 다시 이어갈 수 있다.
   if (d.busy !== null && !pidAlive(d.busyPid)) {
     const results = draftResults(app, d);
     if (results) {
       for (const c of results.cells) {
-        if (c.status === "pending" || c.status === "running") { c.status = "failed"; c.reason = "실행이 도중에 멈췄다 — 다시 시험하세요"; }
+        if (c.status === "pending" || c.status === "running") { c.status = "failed"; c.reason = "실행이 도중에 멈췄어요 — 다시 시험하세요"; }
         if (c.gradeStatus === "pending") { c.gradeStatus = "failed"; c.gradeReason = "채점 못 함 — 실행 중단"; }
       }
       writeDraftJson(app, join(iterationPath(app, d), "results.json"), results);
@@ -93,7 +93,7 @@ export function draftTitle(app: App, d: Draft): string | null {
 export function draftChat(app: App, d: Draft): Chat[] {
   const file = draftPath(app, d.id, "chat.jsonl");
   if (!diskExists(file)) return [];
-  if (lstatSync(file).size > 4 * 1024 * 1024) throw new OrbitError("CONFLICT", "대화 기록 상한에 닿았다 — 새 대화를 만드세요");
+  if (lstatSync(file).size > 4 * 1024 * 1024) throw new OrbitError("CONFLICT", "대화 기록 상한에 닿았어요 — 새 대화를 만드세요");
   return readFileSync(file, "utf8").split("\n").filter(Boolean).map((s) => JSON.parse(outputMasker(secretValues(app.env))(s)) as Chat);
 }
 export function appendChat(app: App, d: Draft, row: Omit<Chat, "at">): void {
@@ -127,7 +127,7 @@ export function iterationPackage(pack: SkillPackage, evals: EvalCase[], env: Nod
 /** 꾸러미와 시험 문장이 함께 들어오면 둘은 같은 반복의 같은 원본을 가리킨다. */
 export function nextIteration(app: App, d: Draft, pack: SkillPackage, evals: EvalCase[]): Draft {
   const old = d.iteration < 0 ? null : draftPackage(app, d);
-  if (old && d.targetSkillId && old.parsed.name !== pack.parsed.name) throw new OrbitError("BAD_INPUT", "고치는 스킬의 이름은 바꾸지 않는다");
+  if (old && d.targetSkillId && old.parsed.name !== pack.parsed.name) throw new OrbitError("BAD_INPUT", "고치는 스킬의 이름은 바꾸지 않아요");
   const canonical = iterationPackage(pack, evals, app.env);
   const n = d.iteration + 1;
   const dir = iterationPath(app, d, n);
@@ -141,12 +141,12 @@ export function nextIteration(app: App, d: Draft, pack: SkillPackage, evals: Eva
 export function createDraft(app: App, input: { scope?: unknown; projectId?: unknown; brain?: unknown; targetSkillId?: unknown }, actor: string): Draft {
   ensureDrafts(app);
   const target = input.targetSkillId === undefined ? null : getSkill(app, idOf(input.targetSkillId, "스킬"));
-  if (target && target.status !== "active") throw new OrbitError("CONFLICT", "켜진 스킬만 대화로 고칠 수 있다");
+  if (target && target.status !== "active") throw new OrbitError("CONFLICT", "켜진 스킬만 대화로 고칠 수 있어요");
   const scope = target?.scope ?? oneOfValue(input.scope, ["global", "project"] as const, "범위");
   const projectId = target?.projectId ?? (scope === "project" ? getProject(app, idOf(input.projectId, "프로젝트")).id : null);
   const brain = getBrain(app, safeText(input.brain, app.env, 80)).name;
   const baseline = target ? skillPackage(app, target) : null;
-  if (baseline && !baseline.hashOk) throw new OrbitError("CONFLICT", "고칠 판의 꾸러미를 확인하지 못했다");
+  if (baseline && !baseline.hashOk) throw new OrbitError("CONFLICT", "고칠 판의 꾸러미를 확인하지 못했어요");
   const baselinePack = baseline ? parseSkillPackage({ files: baseline.files.map(({ path, content }) => ({ path, content })) }, app.env) : null;
   const initialEvals = baselinePack ? packageEvals(baselinePack, app) : [];
   const id = newId("draft", app.now());
@@ -164,7 +164,7 @@ export function createDraft(app: App, input: { scope?: unknown; projectId?: unkn
   return getDraft(app, id);
 }
 export function requireIdle(d: Draft): void {
-  if (d.status === "closed" || d.busy !== null) throw new OrbitError("CONFLICT", d.busy ? "이 대화의 작업이 진행 중이다" : "닫힌 대화다");
+  if (d.status === "closed" || d.busy !== null) throw new OrbitError("CONFLICT", d.busy ? "이 대화의 작업이 진행 중이에요" : "닫힌 대화예요");
 }
 export function editEvals(app: App, id: string, value: unknown): Draft {
   const d = getDraft(app, id); requireIdle(d);
@@ -175,12 +175,12 @@ export function editEvals(app: App, id: string, value: unknown): Draft {
 }
 export function saveFeedback(app: App, id: string, n: number, value: unknown): Feedback {
   const d = getDraft(app, id); requireIdle(d);
-  if (n < 0 || n > d.iteration) throw new OrbitError("BAD_INPUT", "반복 번호가 틀리다");
-  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new OrbitError("BAD_INPUT", "의견은 사례별 객체여야 한다");
+  if (n < 0 || n > d.iteration) throw new OrbitError("BAD_INPUT", "반복 번호가 틀려요");
+  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new OrbitError("BAD_INPUT", "의견은 사례별 객체여야 해요");
   const cases = draftEvals(app, d, n);
   const feedback: Feedback = {};
   for (const [key, v] of Object.entries(value)) {
-    if (!cases.some((e) => String(e.id) === key)) throw new OrbitError("BAD_INPUT", "없는 시험의 의견이다");
+    if (!cases.some((e) => String(e.id) === key)) throw new OrbitError("BAD_INPUT", "없는 시험의 의견이에요");
     feedback[key] = safeText(v, app.env, 2000, 0);
   }
   writeDraftJson(app, join(iterationPath(app, d, n), "feedback.json"), feedback);
@@ -189,7 +189,7 @@ export function saveFeedback(app: App, id: string, n: number, value: unknown): F
 }
 export function feedbackMessage(app: App, d: Draft): string {
   const feedback = draftFeedback(app, d);
-  return "사례별 사람 의견을 반영해 고쳐 주세요. 빈 의견은 괜찮음입니다.\n" + draftEvals(app, d).map((e) => `${e.id}: ${feedback[String(e.id)]?.trim() || "괜찮음"}`).join("\n");
+  return "사례별 사람 의견을 반영해 고쳐 주세요. 빈 의견은 괜찮음이에요.\n" + draftEvals(app, d).map((e) => `${e.id}: ${feedback[String(e.id)]?.trim() || "괜찮음"}`).join("\n");
 }
 export function comparison(results: TestResults | null) {
   const side = (s: TestCell["side"]) => {
@@ -210,18 +210,18 @@ export function comparison(results: TestResults | null) {
 export function proposeDraft(app: App, id: string, actor: string) {
   const d = getDraft(app, id); requireIdle(d);
   const pack = draftPackage(app, d);
-  if (!pack) throw new OrbitError("CONFLICT", "초안이 없다");
+  if (!pack) throw new OrbitError("CONFLICT", "초안이 없어요");
   if (d.targetSkillId) {
     const target = getSkill(app, d.targetSkillId);
     const baseline = draftPackage(app, d, 0)!;
-    if (target.status !== "active" || target.proposalHash !== baseline.hash || !skillPackage(app, target).hashOk) throw new OrbitError("CONFLICT", "고치기 전 판이 바뀌었다 — 새 대화를 만드세요");
+    if (target.status !== "active" || target.proposalHash !== baseline.hash || !skillPackage(app, target).hashOk) throw new OrbitError("CONFLICT", "고치기 전 판이 바뀌었어요 — 새 대화를 만드세요");
   }
   const results = draftResults(app, d);
   const summary = comparison(results);
   const rate = (x: typeof summary.withSkill) => x.passRate === null ? `채점 못 함 ${x.ungraded}칸` : `${x.passed}/${x.total} (${Math.round(x.passRate * 100)}%), 채점 못 함 ${x.ungraded}칸`;
   const tested = (results?.cells.length ?? 0) > 0;
   const proposal = proposeSkill(app, { files: pack.files.map(({ path, content }) => ({ path, content })), scope: d.scope, projectId: d.projectId,
-    draftSource: { id: d.id, iteration: d.iteration, summary: tested ? `참고 — 스킬 있음 ${rate(summary.withSkill)} / 비교 ${rate(summary.baseline)}. 채점 통과는 승인 아님.` : "참고 — 이 판은 아직 시험하지 않았습니다. 채점 통과는 승인 아님." } }, actor);
+    draftSource: { id: d.id, iteration: d.iteration, summary: tested ? `참고 — 스킬 있음 ${rate(summary.withSkill)} / 비교 ${rate(summary.baseline)}. 채점 통과는 승인 아님.` : "참고 — 이 판은 아직 시험하지 않았어요. 채점 통과는 승인 아님." } }, actor);
   run(app.db, "UPDATE skill_drafts SET status = 'proposed' WHERE id = ?", id);
   draftChanged(app, id);
   return proposal;
@@ -235,6 +235,6 @@ export function closeDraft(app: App, id: string, actor: string): Draft {
 export function draftDetail(app: App, id: string, n?: number) {
   const d = getDraft(app, id);
   const iteration = n ?? d.iteration;
-  if (iteration > d.iteration || iteration < -1) throw new OrbitError("BAD_INPUT", "반복 번호가 틀리다");
+  if (iteration > d.iteration || iteration < -1) throw new OrbitError("BAD_INPUT", "반복 번호가 틀려요");
   return { draft: d, iteration, chat: draftChat(app, d), files: draftPackage(app, d, iteration)?.files ?? [], evals: draftEvals(app, d, iteration), feedback: draftFeedback(app, d, iteration), results: draftResults(app, d, iteration), comparison: comparison(draftResults(app, d, iteration)) };
 }

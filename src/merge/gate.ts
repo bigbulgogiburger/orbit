@@ -94,13 +94,13 @@ export async function targetRefOf(top: string, v: unknown): Promise<string> {
     for (const r of ["refs/heads/main", "refs/heads/master"]) if ((await resolveCommit(top, r)) !== null) return r;
     return "refs/heads/main";
   }
-  if (typeof v !== "string") throw new OrbitError("BAD_INPUT", "대상 가지 이름은 글자여야 한다");
+  if (typeof v !== "string") throw new OrbitError("BAD_INPUT", "대상 가지 이름은 글자여야 해요");
   const ref = v.startsWith("refs/heads/") ? v : `refs/heads/${v}`;
   const parts = ref.slice("refs/heads/".length).split("/");
   if (!BRANCH_REF.test(ref) || ref.includes("..") || ref.endsWith(".lock") || parts.some((p) => p === "" || p.startsWith(".") || p.startsWith("-"))) {
-    throw new OrbitError("BAD_INPUT", "대상 가지 이름이 안전하지 않다(refs/heads/ 아래 가지만)");
+    throw new OrbitError("BAD_INPUT", "대상 가지 이름이 안전하지 않아요(refs/heads/ 아래 가지만)");
   }
-  if ((await tryGit(top, ["check-ref-format", ref])).status !== 0) throw new OrbitError("BAD_INPUT", "git 이 받지 않는 가지 이름이다");
+  if ((await tryGit(top, ["check-ref-format", ref])).status !== 0) throw new OrbitError("BAD_INPUT", "git 이 받지 않는 가지 이름이에요");
   return ref;
 }
 
@@ -114,12 +114,12 @@ export async function isAncestor(top: string, a: string, b: string): Promise<boo
 async function resultTreeOf(top: string, tip: string, head: string, headTree: string): Promise<{ tree: string } | { conflict: true } | { unknown: string }> {
   const anc = await isAncestor(top, tip, head);
   if (anc === true) return { tree: headTree };
-  if (anc === null) return { unknown: "대상과 head 의 관계를 읽지 못했다" };
+  if (anc === null) return { unknown: "대상과 head 의 관계를 읽지 못했어요" };
   const r = await tryGit(top, ["merge-tree", "--write-tree", "--no-messages", tip, head]);
   const first = r.stdout.split("\n")[0]?.trim() ?? "";
   if (r.status === 0 && /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(first)) return { tree: first };
   if (r.status === 1) return { conflict: true };
-  return { unknown: `합친 결과를 미리 계산하지 못했다(git merge-tree --write-tree 가 필요하다): ${r.stderr.trim().slice(0, 200)}` };
+  return { unknown: `합친 결과를 미리 계산하지 못했어요(git merge-tree --write-tree 가 필요해요): ${r.stderr.trim().slice(0, 200)}` };
 }
 
 /** 이 가지를 체크아웃한 작업 폴더. 없으면 null. */
@@ -174,27 +174,27 @@ export async function readRange(app: App, req: GateRequest): Promise<{ range: Ra
   try {
     top = (await toplevel(req.path));
   } catch {
-    return { range: null, top: null, targetRef: "refs/heads/main", blockers: [{ code: "NOT_A_REPO", message: `git 저장소가 아니다: ${req.path}` }], head: null, base: null };
+    return { range: null, top: null, targetRef: "refs/heads/main", blockers: [{ code: "NOT_A_REPO", message: `git 저장소가 아니에요: ${req.path}` }], head: null, base: null };
   }
   const targetRef = (await targetRefOf(top, req.targetRef));
   const blockers: GateBlocker[] = [];
   const targetTip = (await resolveCommit(top, targetRef));
-  if (targetTip === null) blockers.push({ code: "NO_TARGET", message: `대상 가지를 찾지 못했다: ${targetRef}` });
+  if (targetTip === null) blockers.push({ code: "NO_TARGET", message: `대상 가지를 찾지 못했어요: ${targetRef}` });
   const head = (await resolveCommit(top, req.head ?? "HEAD"));
-  if (head === null) blockers.push({ code: "BAD_REV", message: `head 를 찾지 못했다: ${req.head ?? "HEAD"}` });
+  if (head === null) blockers.push({ code: "BAD_REV", message: `head 를 찾지 못했어요: ${req.head ?? "HEAD"}` });
   let base: string | null = null;
   if (req.base !== undefined) {
     base = (await resolveCommit(top, req.base));
-    if (base === null) blockers.push({ code: "BAD_REV", message: `base 를 찾지 못했다: ${req.base}` });
+    if (base === null) blockers.push({ code: "BAD_REV", message: `base 를 찾지 못했어요: ${req.base}` });
   } else if (targetTip !== null && head !== null) {
     const mb = (await tryGit(top, ["merge-base", targetTip, head]));
     base = mb.status === 0 && mb.stdout.trim() !== "" ? mb.stdout.trim() : null;
-    if (base === null) blockers.push({ code: "NO_BASE", message: "대상 가지와 head 의 공통 조상이 없다 — base 를 알려 주세요" });
+    if (base === null) blockers.push({ code: "NO_BASE", message: "대상 가지와 head 의 공통 조상이 없어요 — base 를 알려 주세요" });
   }
   if (blockers.length > 0 || targetTip === null || head === null || base === null) return { range: null, top, targetRef, blockers, head, base };
   const read = (await readContext({ repoDir: top, home: app.home, head, base, includeDiff: true }));
   if (!read.ok) return { range: null, top, targetRef, blockers: [{ code: read.code, message: read.message }], head, base };
-  if (!roots.includes(read.ctx.repo.rootCommit)) throw new OrbitError("NOT_FOUND", "이 프로젝트에 붙은 저장소가 아니다");
+  if (!roots.includes(read.ctx.repo.rootCommit)) throw new OrbitError("NOT_FOUND", "이 프로젝트에 붙은 저장소가 아니에요");
   return { range: { top, ctx: read.ctx, targetRef, targetTip }, top, targetRef, blockers: [], head, base };
 }
 
@@ -266,9 +266,9 @@ export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: Gat
   const notes: string[] = [];
 
   // 합칠 것이 있는가 · 합친 결과 tree
-  if ((await isAncestor(ctx.top, ctx.headCommit, targetTip)) === true) blockers.push({ code: "ALREADY_MERGED", message: "head 가 이미 대상 가지에 들어 있다 — 합칠 것이 없다" });
+  if ((await isAncestor(ctx.top, ctx.headCommit, targetTip)) === true) blockers.push({ code: "ALREADY_MERGED", message: "head 가 이미 대상 가지에 들어 있어요 — 합칠 것이 없어요" });
   const rt = await resultTreeOf(ctx.top, targetTip, ctx.headCommit, ctx.headTree);
-  if ("conflict" in rt) blockers.push({ code: "CONFLICT", message: "합치면 충돌이 난다 — 대상 가지를 먼저 이 변경에 합쳐 충돌을 풀고 다시 검사하세요" });
+  if ("conflict" in rt) blockers.push({ code: "CONFLICT", message: "합치면 충돌이 나요 — 대상 가지를 먼저 이 변경에 합쳐 충돌을 풀고 다시 검사하세요" });
   if ("unknown" in rt) blockers.push({ code: "RESULT_UNKNOWN", message: rt.unknown });
   const resultTree = "tree" in rt ? rt.tree : null;
 
@@ -296,7 +296,7 @@ export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: Gat
     const profile = choice.profile;
     if (profile === undefined) {
       if (req.agent !== undefined) throw new OrbitError("BAD_INPUT", `모르는 에이전트: ${req.agent}`);
-      notes.push("기본 리뷰 에이전트를 찾지 못해 AI 리뷰를 최신이라 볼 수 없다");
+      notes.push("기본 리뷰 에이전트를 찾지 못해 AI 리뷰를 최신이라 볼 수 없어요");
     } else {
       const rc = currentForDiff(ctx, profile, ctx.diff ?? null); // GUARD:orb149-gate-cur
       otherOpen = otherProfileOpenFindings(agents, choice.name, mine(aiReviews), rc);
@@ -306,7 +306,7 @@ export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: Gat
     }
   } catch (e) {
     if (e instanceof OrbitError) throw e;
-    notes.push(`에이전트 설정을 읽지 못해 AI 리뷰를 최신이라 볼 수 없다: ${(e as Error).message}`);
+    notes.push(`에이전트 설정을 읽지 못해 AI 리뷰를 최신이라 볼 수 없어요: ${(e as Error).message}`);
   }
 
   const current: Current = {
@@ -342,7 +342,7 @@ export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: Gat
     ...humans.invalid.map((n) => `human-reviews/${n}`),
     ...decisions.invalid.map((n) => `decisions/${n}`),
   ];
-  if (invalid.length > 0) blockers.push({ code: "CORRUPT", message: `읽지 못한 기록 ${invalid.length}건이 있어 판정을 믿을 수 없다: ${invalid.slice(0, 5).join(", ")}` });
+  if (invalid.length > 0) blockers.push({ code: "CORRUPT", message: `읽지 못한 기록 ${invalid.length}건이 있어 판정을 믿을 수 없어요: ${invalid.slice(0, 5).join(", ")}` });
 
   const input: MergeGateInput = {
     schemaVersion: 0,
@@ -464,7 +464,7 @@ export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: Gat
   const policySame = !pol.ok || policyUnchanged(app.home, ctx.repo.rootCommit, pol.value.contract);
   if (afterRecords !== beforeRecords || agentsStamp() !== beforeAgents || !policySame) {
     gate.verdict = "HOLD";
-    gate.blockers.push({ code: "EVIDENCE_CHANGED", message: "판정 준비 중 정책·리뷰·결정 근거가 바뀌었다 — 다시 판정하세요" });
+    gate.blockers.push({ code: "EVIDENCE_CHANGED", message: "판정 준비 중 정책·리뷰·결정 근거가 바뀌었어요 — 다시 판정하세요" });
     gate.explain = explainOf(gate.reasons, gate.blockers, facts, chk.state === "FAILED");
     gate.gateHash = hashOf({ previous: gate.gateHash, changed: true });
   }

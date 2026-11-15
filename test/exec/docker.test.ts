@@ -91,7 +91,7 @@ test("reject: .git 이 없던 작업공간에 컨테이너가 .git 을 만들면
   const empty = tmp("orbit-docker-empty-");
   const r = await runBrain(app, brain({}), { prompt: "MODE=ok", cwd: empty });
   assert.equal(mustHold(r), true, "컨테이너가 .git 을 심었는데 결과를 받았다");
-  assert.match(r.error ?? "", /\.git 이 새로 생겼다/);
+  assert.match(r.error ?? "", /\.git 이 새로 생겼어요/);
   // 검사 책상은 늘 worktree 다 — .git 이 없는 책상은 두뇌와 달리 넘기지 않는다.
   await assert.rejects(() => dockerCheckWrap(loc as Extract<ExecLocation, { kind: "docker" }>, {})({ run: "x", cwd: tmp("orbit-docker-nogit-") }), /\.git 이 없어/);
 });
@@ -184,7 +184,7 @@ test("reject: 원격 엔진 context(ssh://·tcp://·다른 PC 의 이름 있는 
     const work = brainDesk();
     const r = await runBrain(app, brain({ location: name }), { prompt: "MODE=ok", cwd: work });
     assert.equal(mustHold(r), true, `${name}: HOLD 가 아니다`);
-    assert.match(r.error ?? "", context === "ghost" ? /읽지 못했다/ : /원격 docker 엔진/, name);
+    assert.match(r.error ?? "", context === "ghost" ? /읽지 못했어요/ : /원격 docker 엔진/, name);
     assert.equal(existsSync(join(work, "seen.json")), false, `${name}: 두뇌가 돌았다`);
   }
   assert.equal(dockerRuns(bin).length, 0, "원격 엔진에 컨테이너를 띄웠다");
@@ -223,12 +223,12 @@ test("reject: ORB212 F3: 등록 없는 다른 저장소를 로컬 검사로 넘�
   git(dir, ["checkout", "-q", "-b", "feat"]);
   const head = commit(dir, { "other.txt": "other\n" });
   approveRepo({ home: app.home, repoDir: dir, now: app.now() });
-  await assert.rejects(checkNow(app, dir, "test", { base, head }), /프로젝트를 하나로 확인하지 못했다/);
+  await assert.rejects(checkNow(app, dir, "test", { base, head }), /프로젝트를 하나로 확인하지 못했어요/);
   assert.equal(existsSync(marker), false);
   const known = initRepo({ "known.txt": "등록된 다른 저장소\n" });
   const project = addRepo(app, { repoDir: known.dir, actor: "test" });
   app.db.prepare("UPDATE project_repos SET path = ? WHERE project_id = ?").run(realpathSync(dir), project.id);
-  await assert.rejects(checkNow(app, dir, "test", { base, head }), /프로젝트를 하나로 확인하지 못했다/);
+  await assert.rejects(checkNow(app, dir, "test", { base, head }), /프로젝트를 하나로 확인하지 못했어요/);
   assert.equal(existsSync(marker), false, "등록 경로를 다른 저장소로 바꾸자 실행됐다");
 });
 

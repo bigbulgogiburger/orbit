@@ -12,7 +12,7 @@ function ensureDrafts(app: App): void {
 export function getTemplateDraft(app: App, id: string): TemplateDraft {
   ensureDrafts(app);
   const r = one<{ data: string; busy: string | null }>(app.db, "SELECT data, busy FROM observe_template_drafts WHERE id = ?", id);
-  if (!r) throw new OrbitError("NOT_FOUND", "명령 틀 대화가 없다");
+  if (!r) throw new OrbitError("NOT_FOUND", "명령 틀 대화가 없어요");
   return { ...JSON.parse(r.data) as TemplateDraft, busy: r.busy };
 }
 export function saveTemplateDraft(app: App, d: TemplateDraft): void {
@@ -22,7 +22,7 @@ export function saveTemplateDraft(app: App, d: TemplateDraft): void {
 export function createTemplateDraft(app: App, sourceId: string, brain: string, actor: string): TemplateDraft {
   owner(app, personOf(actor)); ensureDrafts(app);
   const s = getSource(app, sourceId);
-  if (s.connection.kind !== "cli-template") throw new OrbitError("BAD_INPUT", "명령 틀 원천만 대화를 만들 수 있다");
+  if (s.connection.kind !== "cli-template") throw new OrbitError("BAD_INPUT", "명령 틀 원천만 대화를 만들 수 있어요");
   const d: TemplateDraft = { id: newId("tdraft", app.now()), sourceId, projectId: s.projectId, brain, status: "open", busy: null, chat: [], proposal: null, check: null, approvalId: null, createdBy: actor, at: app.now().toISOString() };
   run(app.db, "INSERT INTO observe_template_drafts VALUES (?, ?, NULL, ?)", d.id, sourceId, JSON.stringify(d));
   app.bus.emit("observe", { id: sourceId, projectId: s.projectId }); return d;

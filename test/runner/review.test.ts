@@ -87,7 +87,7 @@ test("해석 실패: 설명만 있는 답은 failed 이고 지적 없음이 아�
   const o = reviewOf(await go(s));
   assert.equal(o.review.status, "failed");
   assert.deepEqual(o.review.findings, []);
-  assert.match(o.review.notRunReason ?? "", /답을 읽지 못했다/);
+  assert.match(o.review.notRunReason ?? "", /답을 읽지 못했어요/);
   assert.equal(o.status.state, "FAILED");
   assert.notEqual(o.status.state, "NO_FINDINGS");
 });
@@ -125,7 +125,7 @@ test("에이전트 CLI 가 없으면 미실행(사유)으로 기록한다 — �
   const s = scenario("clean", { cli: "orbit-no-such-agent-xyz" });
   const o = reviewOf(await go(s));
   assert.equal(o.review.status, "not-run");
-  assert.match(o.review.notRunReason ?? "", /찾지 못했다: orbit-no-such-agent-xyz/);
+  assert.match(o.review.notRunReason ?? "", /찾지 못했어요: orbit-no-such-agent-xyz/);
   assert.equal(o.status.state, "NOT_RUN");
 });
 
@@ -134,7 +134,7 @@ test("변경이 없으면(base = head) 에이전트를 부르지 않고 미실�
   const s = scenario("marker", { arg: marker });
   const o = reviewOf(await go(s, { base: s.head }));
   assert.equal(o.review.status, "not-run");
-  assert.match(o.review.notRunReason ?? "", /변경이 없다/);
+  assert.match(o.review.notRunReason ?? "", /변경이 없어요/);
   assert.equal(existsSync(marker), false, "변경이 없는데 에이전트가 실행됐다");
 });
 
@@ -258,7 +258,7 @@ test("reject: 서랍은 계약에 안 맞는 리뷰를 거절하고, 깨진 파�
   const bogus = { ...aiReview(), status: "bogus" } as unknown as AiReview;
   assert.throws(() => saveReview(store, bogus));
   const unsafe = { ...aiReview(), id: "../evil" } as AiReview;
-  assert.throws(() => saveReview(store, unsafe), /안전하지 않다/);
+  assert.throws(() => saveReview(store, unsafe), /안전하지 않아요/);
   writeFileSync(join(store.reviews, "broken-rev.json"), "{ nope");
   const loaded = loadReviews(store);
   assert.equal(loaded.reviews.length, 1, "깨진 파일이 정상 기록처럼 읽혔다");

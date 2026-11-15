@@ -37,7 +37,8 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
   };
   const guard = <T,>(f: SeenGate, p: Promise<T>): Promise<T> =>
     p.catch((e: unknown) => {
-      const m = (e as { message?: unknown } | null)?.message;
+      // 거절 코드(GATE_CHANGED: …)는 화면 글에서 떼어지므로 원문(raw)으로 고른다(ORB-260).
+      const m = (e as { raw?: unknown } | null)?.raw || (e as { message?: unknown } | null)?.message;
       const text = refusalText(typeof m === "string" ? m : String(e));
       setRefusal({ hash: f.gateHash, text });
       refresh();

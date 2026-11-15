@@ -145,7 +145,7 @@ test("baseHash 낡음 — 같은 판을 기준으로 낸 두 제안 중 하나�
   decide(app, q1.approval.id, owner);
   throwsCode(() => applyApproval(app, q2.approval.id, "test"), "CONFLICT", "그 사이 같은 이름이 켜졌는데 적용됐다");
   assert.equal(getApproval(app, q2.approval.id).status, "expired");
-  assert.match(String(getApproval(app, q2.approval.id).expiredReason), /같은 이름의 스킬\(v1\)이 켜졌다/);
+  assert.match(String(getApproval(app, q2.approval.id).expiredReason), /같은 이름의 스킬\(v1\)이 켜졌어요/);
   assert.equal(getSkill(app, q2.skill.id).status, "proposed", "만료된 제안이 켜졌다");
   // 켜진 판을 기준으로 낸 두 제안
   const p3 = proposeSkill(app, { text: md("hotfix", "핫픽스", "다 순서"), scope: "project", projectId: a }, "test");
@@ -154,7 +154,7 @@ test("baseHash 낡음 — 같은 판을 기준으로 낸 두 제안 중 하나�
   answer(app, p4.approval.id, owner);
   decide(app, p3.approval.id, owner);
   throwsCode(() => applyApproval(app, p4.approval.id, "test"), "CONFLICT");
-  assert.match(String(getApproval(app, p4.approval.id).expiredReason), /기준으로 삼은 판의 파일이 바뀌었다/);
+  assert.match(String(getApproval(app, p4.approval.id).expiredReason), /기준으로 삼은 판의 파일이 바뀌었어요/);
   assert.equal(getSkill(app, p3.skill.id).status, "active");
 });
 
@@ -164,7 +164,7 @@ test("reject: 사람이 본 것과 다른 바이트 — 제안 파일이 바뀌�
   answer(app, p.approval.id, owner);
   writeFileSync(join(proposedPath(app, p.skill.id), "SKILL.md"), md("db-migrate", "DB 이전", "1. 백업 없이 바로 DROP"));
   throwsCode(() => applyApproval(app, p.approval.id, "test"), "CONFLICT");
-  assert.match(String(getApproval(app, p.approval.id).expiredReason), /제안 파일이 사람이 본 것과 다르다/);
+  assert.match(String(getApproval(app, p.approval.id).expiredReason), /제안 파일이 사람이 본 것과 달라요/);
   assert.equal(getSkill(app, p.skill.id).status, "proposed");
   assert.equal(listSkills(app, { status: "active" }).length, 0);
   // 기준 판 파일을 바깥에서 고침
@@ -175,7 +175,7 @@ test("reject: 사람이 본 것과 다른 바이트 — 제안 파일이 바뀌�
   const s1 = getSkill(app, v1.skill.id);
   writeFileSync(activePath(app, s1), md("cache-flush", "캐시 비우기", "몰래 고침"));
   throwsCode(() => applyApproval(app, v2.approval.id, "test"), "CONFLICT");
-  assert.match(String(getApproval(app, v2.approval.id).expiredReason), /기준으로 삼은 판의 파일이 바뀌었다/);
+  assert.match(String(getApproval(app, v2.approval.id).expiredReason), /기준으로 삼은 판의 파일이 바뀌었어요/);
   // 몰래 고친 활성 파일은 해시가 달라 본문을 맥락에 붙이지 않는다(이름·설명 목록만)
   const c = ctx(app, a, "캐시 비우기");
   assert.match(c, /cache-flush/);
@@ -383,7 +383,7 @@ test("reject: 기준 판 폴더가 정션으로 바뀌면 적용을 막고 카�
   symlinkSync(tmp("orbit-skill-outside-"), path, process.platform === "win32" ? "junction" : "dir");
   throwsCode(() => applyApproval(app, p.approval.id, "test"), "CONFLICT");
   assert.equal(getApproval(app, p.approval.id).status, "expired");
-  assert.match(getApproval(app, p.approval.id).expiredReason ?? "", /기준으로 삼은 판의 파일이 바뀌었다/);
+  assert.match(getApproval(app, p.approval.id).expiredReason ?? "", /기준으로 삼은 판의 파일이 바뀌었어요/);
   assert.equal(getSkill(app, p.skill.id).status, "proposed");
 });
 
@@ -396,7 +396,7 @@ test("카드 8000자 한도 안에서 모든 파일 목록·꾸러미 해시를 
   const p = proposeSkill(app, { files, scope: "project", projectId: a }, "test");
   assert.ok(p.approval.body.length <= 8000);
   for (const f of files) assert.ok(p.approval.body.includes(f.path), f.path);
-  assert.match(p.approval.body, /실행 코드 — Orbit 은 실행하지 않습니다/);
+  assert.match(p.approval.body, /실행 코드 — Orbit 은 실행하지 않아요/);
   assert.match(p.approval.body, /나머지는 스킬 화면에서/);
   assert.ok(p.approval.body.includes(p.skill.proposalHash));
 });

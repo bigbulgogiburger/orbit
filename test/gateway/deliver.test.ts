@@ -292,7 +292,7 @@ test("reject: 다른 주소로 가라는 응답(3xx)은 따라가지 않는다 �
   const ch = createChannel(app, { kind: "webhook", name: "돌림", config: { url: m.url }, secretEnv: "ORBIT_HOOK_SECRET" }, `person:${owner.id}`);
   const r = await deliverToChannel(app, ch, note(app, "어디로"));
   assert.equal(r?.status, "failed", JSON.stringify(r));
-  assert.match(r?.detail ?? "", /따라가지 않는다/);
+  assert.match(r?.detail ?? "", /따라가지 않아요/);
   assert.equal(m.hits.length, 1);
   assert.equal(elsewhere.hits.length, 0, "다른 주소로 따라갔다");
 });

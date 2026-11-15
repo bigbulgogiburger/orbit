@@ -60,20 +60,20 @@ function isolatedLocation(app: App, location: string): boolean {
 
 /** 사람 없이 이 프로젝트에서 코드를 돌려도 되는가(G4) — 격리 실행 장소가 있거나, "무인 로컬 실행 허용" 카드가 적용됐을 때만. */
 export function unattendedOf(app: App, projectId: string | null): Unattended {
-  if (projectId === null) return { ok: false, isolated: false, allowLocal: false, reason: "프로젝트가 없는 무인 실행은 하지 않는다" };
+  if (projectId === null) return { ok: false, isolated: false, allowLocal: false, reason: "프로젝트가 없는 무인 실행은 하지 않아요" };
   let p;
   try {
     p = getProject(app, projectId);
   } catch {
-    return { ok: false, isolated: false, allowLocal: false, reason: "프로젝트를 찾지 못했다" };
+    return { ok: false, isolated: false, allowLocal: false, reason: "프로젝트를 찾지 못했어요" };
   }
   // 보관한 프로젝트는 무인으로 돌리지 않는다 — 보관 전에 접수된 wake·재시도가 남아 있어도.
-  if (p.archived) return { ok: false, isolated: false, allowLocal: false, reason: "보관한 프로젝트라 무인 실행을 하지 않는다" };
+  if (p.archived) return { ok: false, isolated: false, allowLocal: false, reason: "보관한 프로젝트라 무인 실행을 하지 않아요" };
   const isolated = isolatedLocation(app, p.execLocation);
   const allowLocal = p.allowUnattendedLocal;
-  if (isolated) return { ok: true, isolated, allowLocal, reason: "격리 실행 장소에서 돈다" };
-  if (allowLocal) return { ok: true, isolated, allowLocal, reason: "무인 로컬 실행 허용 카드가 적용됐다(격리 아님)" };
-  return { ok: false, isolated, allowLocal, reason: "격리 실행 장소도, 적용된 무인 로컬 실행 허용 카드도 없다 — 검사는 사람이 누르세요" };
+  if (isolated) return { ok: true, isolated, allowLocal, reason: "격리 실행 장소에서 돌아요" };
+  if (allowLocal) return { ok: true, isolated, allowLocal, reason: "무인 로컬 실행 허용 카드가 적용됐어요(격리 아님)" };
+  return { ok: false, isolated, allowLocal, reason: "격리 실행 장소도, 적용된 무인 로컬 실행 허용 카드도 없어요 — 검사는 사람이 누르세요" };
 }
 
 // ESTOP — 자동 일, 위임(사람이 시작한 것도 — 새 시작과 진행 중 후보 검사 직전, ORB-145), 관측·오브 제안을 막는다.
@@ -82,9 +82,9 @@ registerAdmission("estop", (app, r) => {
   if (!r.skillDraft && r.trigger !== "auto" && r.kind !== "deploy" && r.kind !== "delegate" && r.kind !== "orb-look" /* GUARD:deploy-estop */ && !r.kind.startsWith("observe")) return { ok: true };
   const s = estopState(app.home);
   if (!s.on) return { ok: true };
-  if (s.broken) return { ok: false, code: "ESTOP", reason: s.problem ?? "ESTOP 파일을 읽지 못해 멈춘 것으로 본다" };
+  if (s.broken) return { ok: false, code: "ESTOP", reason: s.problem ?? "ESTOP 파일을 읽지 못해 멈춘 것으로 봐요" };
   const humanDelegate = r.kind === "delegate" && r.trigger !== "auto";
-  return { ok: false, code: "ESTOP", reason: humanDelegate ? "모두 멈춤(ESTOP) 중 — 사람이 시작한 위임도 새로 시작하거나 후보 검사로 넘어가지 않는다" : "모두 멈춤(ESTOP) 중 — 새 자동 실행을 시작하지 않는다" };
+  return { ok: false, code: "ESTOP", reason: humanDelegate ? "모두 멈춤(ESTOP) 중 — 사람이 시작한 위임도 새로 시작하거나 후보 검사로 넘어가지 않아요" : "모두 멈춤(ESTOP) 중 — 새 자동 실행을 시작하지 않아요" };
 });
 
 // 무인 실행 조건 — 자동(auto)으로 시작하는 감시(검사)·위임·루틴(custom)에 건다. 리뷰(저장소를 주지 않음)는 대상이 아니다.
@@ -103,9 +103,9 @@ registerAdmission("unattended", (app, r) => {
   // 여기부터는 격리 장소 덕에 열린 경우 — 격리 장소(docker)가 감싸는 것은 검사(watch)뿐이다.
   // 위임은 두뇌가 작업 사본을 고치므로 두뇌 자신도 격리 장소에서 돌아야 하고(검사는 프로젝트 장소가 감싼다), 정책 명령 루틴은 늘 이 PC 에서 돈다.
   if ((r.kind === "delegate" || r.kind === "observe-diagnose") && !isolatedLocation(app, brainLocationOf(app, r.brain))) {
-    return { ok: false, code: NO_ISOLATED, reason: "두뇌가 이 PC 에서 돈다 — 무인 위임은 두뇌의 실행 장소도 격리 장소이거나 무인 로컬 실행 허용 카드가 있어야 한다" };
+    return { ok: false, code: NO_ISOLATED, reason: "두뇌가 이 PC 에서 돌아요 — 무인 위임은 두뇌의 실행 장소도 격리 장소이거나 무인 로컬 실행 허용 카드가 있어야 해요" };
   }
-  if (r.kind === "routine") return { ok: false, code: NO_ISOLATED, reason: "정책 명령 루틴은 이 PC 에서 돈다 — 격리 장소만으로는 열지 않고 무인 로컬 실행 허용 카드가 있어야 한다" };
+  if (r.kind === "routine") return { ok: false, code: NO_ISOLATED, reason: "정책 명령 루틴은 이 PC 에서 돌아요 — 격리 장소만으로는 열지 않고 무인 로컬 실행 허용 카드가 있어야 해요" };
   return { ok: true };
 });
 
@@ -139,12 +139,12 @@ registerApprovalKind("heartbeat-stuck", {
   staleReason: (app, a) => {
     try {
       const agent = getAgent(app, String(a.payload.agentId));
-      if (agent.status === "retired") return "에이전트가 은퇴했다";
-      if (!agent.holds.includes(STUCK_HOLD)) return "이미 멈춤이 풀렸다";
+      if (agent.status === "retired") return "에이전트가 은퇴했어요";
+      if (!agent.holds.includes(STUCK_HOLD)) return "이미 멈춤이 풀렸어요";
       const holdId = stuckHold(app, agent.id);
-      return holdId !== null && holdId === a.payload.holdId && stuckIncident(app, agent.id)?.id === a.payload.incidentId ? null : "다른 사건의 멈춤이다";
+      return holdId !== null && holdId === a.payload.holdId && stuckIncident(app, agent.id)?.id === a.payload.incidentId ? null : "다른 사건의 멈춤이에요";
     } catch {
-      return "에이전트가 없다";
+      return "에이전트가 없어요";
     }
   },
   apply: (app, a, actor) => {
@@ -152,7 +152,7 @@ registerApprovalKind("heartbeat-stuck", {
     clearStrikes(app, String(a.payload.projectId));
     // 같은 일감의 막힌 집기 이력도 여기서 새로 센다 — 안 그러면 다음 막힘 한 번에 다시 멈추고, 늘어난 대기도 그대로 남는다(Codex r3).
     resetHeldPickups(app, String(a.payload.projectId));
-    return "멈춤을 풀고 실패 횟수를 0 으로 돌렸다";
+    return "멈춤을 풀고 실패 횟수를 0 으로 돌렸어요";
   },
 });
 

@@ -5,7 +5,7 @@ import { actionsFor, addSource, cliGuides, clearSourceSecret, configureSsh, conf
 import { type Ctx, route } from "../router.ts";
 
 function approve(c: Ctx, projectId: string): void {
-  if (!canApprove(c.app, c.person.id, projectId)) throw new OrbitError("FORBIDDEN", "이 프로젝트의 결정 권한이 없다");
+  if (!canApprove(c.app, c.person.id, projectId)) throw new OrbitError("FORBIDDEN", "이 프로젝트의 결정 권한이 없어요");
 }
 route("GET", "/api/observe/sources", async ({ app, query }) => {
   const sources = [];
@@ -55,7 +55,7 @@ route("GET", "/api/observe/actions/:id/execution", async (c) => {
 route("POST", "/api/observe/actions/:id/execute", async (c) => {
   const { getApproval } = await import("../../approvals/approvals.ts");
   const a = getApproval(c.app, c.params.id!);
-  if (!a.projectId) throw new OrbitError("FORBIDDEN", "프로젝트가 없다");
+  if (!a.projectId) throw new OrbitError("FORBIDDEN", "프로젝트가 없어요");
   approve(c, a.projectId);
   return executeAction(c.app, a.id);
 });

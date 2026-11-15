@@ -22,9 +22,10 @@ import { absTime, ago } from "@/lib/format";
 import { STATE, TONE_CLASS, WORK, type StateMeta, type ToneName } from "@/lib/labels";
 import { WorkIcon } from "@/components/status-icon";
 import { SESSION_CHANGED_REASON } from "@/lib/session-change";
-import { type Tone as ToastTone, bumpChange, openCreate, sessionChangeStore, toast, useStore } from "@/lib/store";
+import { type Tone as ToastTone, type ToastAction, bumpChange, openCreate, sessionChangeStore, toast, useStore } from "@/lib/store";
 import { type Need, type NeedAction, agentAction } from "@/lib/empty";
 import { RELOAD_LABEL, isConflictError } from "@/lib/concurrent";
+import { errorView, type NextStep } from "@/lib/plain";
 
 /** 긴 id — 고정폭 칩, 말줄임, 마우스를 올리면 전체, 누르면 복사. */
 export function IdChip({ id, className, max = "9rem" }: { id: string | null | undefined; className?: string; max?: string }) {
@@ -278,17 +279,32 @@ export function NeedBox({ need, before }: { need: Need; before?: () => void }) {
   );
 }
 
-export function ErrorState({ error, onRetry }: { error: Error; onRetry?: () => void }) {
+/** 읽기 오류 — 이유(코드 접두 뗀 글)·작은 코드 표지·막힘 코드의 다음 길, 없는 대상이면 목록으로 가는 단추(back)(ORB-260). */
+export function ErrorState({ error, onRetry, back }: { error: Error; onRetry?: () => void; back?: NextStep }) {
+  const v = errorView(error);
   return (
     <div className="surface flex flex-col items-center gap-3 px-6 py-12 text-center">
       <Mascot seed="oops" mood="error" size={72} />
-      <h2 className="text-base font-semibold">읽지 못했어요</h2>
-      <p className="max-w-md text-sm text-muted-foreground">{error.message}</p>
-      {onRetry && (
-        <Button variant="outline" onClick={onRetry}>
-          <RotateCw /> 다시 읽기
-        </Button>
-      )}
+      <h2 className="text-base font-semibold">{v.title}</h2>
+      <p className="max-w-md text-sm text-muted-foreground">{v.text}</p>
+      {v.code && <span className="font-mono text-[11px] text-muted-foreground/70">{v.code}</span>}
+      <div className="flex flex-wrap justify-center gap-2">
+        {v.notFound && back && (
+          <Button variant="outline" asChild>
+            <a href={back.href}>{back.text}</a>
+          </Button>
+        )}
+        {v.steps.map((x) => (
+          <Button key={x.href} variant="outline" asChild>
+            <a href={x.href}>{x.text}</a>
+          </Button>
+        ))}
+        {onRetry && !(v.notFound && back) && (
+          <Button variant="outline" onClick={onRetry}>
+            <RotateCw /> 다시 읽기
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
@@ -405,7 +421,7 @@ export function ActionButton<T, F = undefined>({
   confirmTitle?: ReactNode;
   confirmLabel?: string;
   /** 끝난 뒤 알림. 글만 주면 성공(ok) 색 — 결과가 실패·보류면 {text, tone} 으로 색을 정한다(ORB-124). */
-  ok?: string | ((r: T) => string | { text: string; tone: ToastTone });
+  ok?: string | ((r: T) => string | { text: string; tone: ToastTone; action?: ToastAction });
   after?: (r: T) => void;
   variant?: "default" | "outline" | "secondary" | "ghost" | "destructive" | "link";
   size?: "default" | "xs" | "sm" | "lg" | "icon" | "icon-sm";
@@ -449,6 +465,7 @@ export function ActionButton<T, F = undefined>({
       if (ok) {
         const m = typeof ok === "function" ? ok(r) : ok;
         if (typeof m === "string") toast(m, "ok");
+        else if (m.action) toast(m.text, m.tone, m.action);
         else toast(m.text, m.tone);
       }
       after?.(r);

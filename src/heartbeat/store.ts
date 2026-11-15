@@ -112,7 +112,7 @@ export const stateKeyOf = (parts: readonly string[]): string => sha256hex(parts.
 export function getWake(app: App, id: string): Wake {
   ensureHeartbeat(app);
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM wakes WHERE id = ?", id);
-  if (r === undefined) throw new OrbitError("NOT_FOUND", `wake 가 없다: ${id}`);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", `wake 가 없어요: ${id}`);
   return toWake(r);
 }
 
@@ -160,7 +160,7 @@ export function enqueueWake(app: App, i: WakeInput): { wake: Wake; created: bool
   );
   if (changed !== 1) {
     const hit = one<Record<string, unknown>>(app.db, "SELECT * FROM wakes WHERE state_key = ?", stateKey);
-    if (hit === undefined) throw new OrbitError("CONFLICT", "wake 를 접수하지 못했다");
+    if (hit === undefined) throw new OrbitError("CONFLICT", "wake 를 접수하지 못했어요");
     return { wake: toWake(hit), created: false };
   }
   app.bus.emit("wake", { id, projectId: i.projectId ?? undefined });

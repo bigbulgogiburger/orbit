@@ -31,7 +31,7 @@ const bad = (msg: string): never => {
 };
 
 function asObject(v: unknown, where: string): Record<string, unknown> {
-  if (typeof v !== "object" || v === null || Array.isArray(v)) bad(`${where}: 객체여야 한다`);
+  if (typeof v !== "object" || v === null || Array.isArray(v)) bad(`${where}: 객체여야 해요`);
   return v as Record<string, unknown>;
 }
 
@@ -40,7 +40,7 @@ function noUnknownKeys(o: Record<string, unknown>, allowed: readonly string[], w
 }
 
 function int(v: unknown, where: string, min: number, max: number): number {
-  if (typeof v !== "number" || !Number.isSafeInteger(v) || v < min || v > max) bad(`${where}: ${min}~${max} 정수여야 한다`);
+  if (typeof v !== "number" || !Number.isSafeInteger(v) || v < min || v > max) bad(`${where}: ${min}~${max} 정수여야 해요`);
   return v as number;
 }
 
@@ -52,27 +52,27 @@ export function parsePolicy(text: string): PolicyFile {
   try {
     raw = JSON.parse(text);
   } catch {
-    return bad("정책 파일이 JSON 이 아니다");
+    return bad("정책 파일이 JSON 이 아니에요");
   }
   const o = asObject(raw, "정책");
   noUnknownKeys(o, ["schemaVersion", "commands", "minRun", "maxSkipped", "timeoutSec", "borrow"], "정책");
-  if (o.schemaVersion !== 0) bad("정책.schemaVersion: 0 이어야 한다");
+  if (o.schemaVersion !== 0) bad("정책.schemaVersion: 0 이어야 해요");
 
-  if (!Array.isArray(o.commands) || o.commands.length < 1 || o.commands.length > 8) bad("정책.commands: 1~8개 배열이어야 한다");
+  if (!Array.isArray(o.commands) || o.commands.length < 1 || o.commands.length > 8) bad("정책.commands: 1~8개 배열이어야 해요");
   const commands: PolicyCommand[] = (o.commands as unknown[]).map((c, i) => {
     const where = `정책.commands[${i}]`;
     const co = asObject(c, where);
     noUnknownKeys(co, ["name", "run", "report"], where);
-    if (typeof co.name !== "string" || !NAME_RE.test(co.name)) bad(`${where}.name: 소문자·숫자·-, 32자 이하여야 한다`);
+    if (typeof co.name !== "string" || !NAME_RE.test(co.name)) bad(`${where}.name: 소문자·숫자·-, 32자 이하여야 해요`);
     if (typeof co.run !== "string" || co.run.trim() === "" || co.run.length > 500 || /[\r\n\0]/.test(co.run)) {
-      bad(`${where}.run: 한 줄짜리 명령(500자 이하)이어야 한다`);
+      bad(`${where}.run: 한 줄짜리 명령(500자 이하)이어야 해요`);
     }
-    if (co.report !== "tap" && co.report !== "none") bad(`${where}.report: "tap" 또는 "none" 이어야 한다`);
+    if (co.report !== "tap" && co.report !== "none") bad(`${where}.report: "tap" 또는 "none" 이어야 해요`);
     return { name: co.name as string, run: co.run as string, report: co.report as "tap" | "none" };
   });
   const names = commands.map((c) => c.name);
-  if (new Set(names).size !== names.length) bad("정책.commands: 이름이 겹친다");
-  if (commands.filter((c) => c.report === "tap").length !== 1) bad('정책.commands: report 가 "tap" 인 명령이 정확히 1개여야 한다');
+  if (new Set(names).size !== names.length) bad("정책.commands: 이름이 겹쳐요");
+  if (commands.filter((c) => c.report === "tap").length !== 1) bad('정책.commands: report 가 "tap" 인 명령이 정확히 1개여야 해요');
 
   const minRun = int(o.minRun, "정책.minRun", 1, 1_000_000);
   const maxSkipped = int(o.maxSkipped, "정책.maxSkipped", 0, 1_000_000);
@@ -80,14 +80,14 @@ export function parsePolicy(text: string): PolicyFile {
 
   let borrow: string[] = [];
   if (o.borrow !== undefined) {
-    if (!Array.isArray(o.borrow) || o.borrow.length > 8) bad("정책.borrow: 8개 이하 배열이어야 한다");
+    if (!Array.isArray(o.borrow) || o.borrow.length > 8) bad("정책.borrow: 8개 이하 배열이어야 해요");
     borrow = (o.borrow as unknown[]).map((b, i) => {
       if (typeof b !== "string" || !BORROW_RE.test(b) || b === "." || b === ".." || b.toLowerCase() === ".git") {
-        bad(`정책.borrow[${i}]: 폴더 이름 한 단계여야 한다(경로·'..'·.git 불가)`);
+        bad(`정책.borrow[${i}]: 폴더 이름 한 단계여야 해요(경로·'..'·.git 불가)`);
       }
       return b as string;
     });
-    if (new Set(borrow).size !== borrow.length) bad("정책.borrow: 이름이 겹친다");
+    if (new Set(borrow).size !== borrow.length) bad("정책.borrow: 이름이 겹쳐요");
   }
   return { schemaVersion: 0, commands, minRun, maxSkipped, timeoutSec, borrow };
 }
@@ -123,19 +123,19 @@ export async function resolvePolicy(ctx: PolicyContext): Promise<PolicyResolutio
     try {
       return { ok: true, value: toContract(parsePolicy(bytes.toString("utf8")), `sha256:${sha256(bytes)}`, "user-pinned") };
     } catch (e) {
-      return { ok: false, code: "BAD_POLICY", message: `고정한 정책이 틀렸다: ${(e as Error).message}` };
+      return { ok: false, code: "BAD_POLICY", message: `고정한 정책이 틀렸어요: ${(e as Error).message}` };
     }
   }
   const oid = (await blobOid(ctx.repoDir, ctx.baseCommit, POLICY_PATH));
   if (oid === null) {
-    return { ok: false, code: "NO_POLICY", message: `정책이 없다: base 커밋에 ${POLICY_PATH} 가 없고 고정한 정책도 없다` };
+    return { ok: false, code: "NO_POLICY", message: `정책이 없어요: base 커밋에 ${POLICY_PATH} 가 없고 고정한 정책도 없어요` };
   }
   try {
     const value = toContract(parsePolicy((await blobText(ctx.repoDir, oid))), `blob:${oid}`, "protected-base");
-    if (!policyUnchanged(ctx.home, ctx.rootCommit, value.contract)) return { ok: false, code: "BAD_POLICY", message: "정책을 읽는 동안 고정 정책이 바뀌었다 — 다시 확인하세요" }; // GUARD:orb79-policy-read
+    if (!policyUnchanged(ctx.home, ctx.rootCommit, value.contract)) return { ok: false, code: "BAD_POLICY", message: "정책을 읽는 동안 고정 정책이 바뀌었어요 — 다시 확인하세요" }; // GUARD:orb79-policy-read
     return { ok: true, value };
   } catch (e) {
-    return { ok: false, code: "BAD_POLICY", message: `base 의 정책이 틀렸다: ${(e as Error).message}` };
+    return { ok: false, code: "BAD_POLICY", message: `base 의 정책이 틀렸어요: ${(e as Error).message}` };
   }
 }
 

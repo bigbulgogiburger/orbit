@@ -96,7 +96,7 @@ function denial(c: Calls, id: unknown, tool: unknown, reason: unknown, emit: Ret
   (c.tally ??= denialTally()).add(call.name);
   if (c.lastTool !== id) emit({ kind: "tool", text: call.text, at }, { rawText: call.rawText, truncated: call.truncated });
   const why = typeof reason === "string" && REASON.test(reason) ? `(${reason})` : "";
-  emit({ kind: "error", text: `${call.name}: 거부(permission denied) — Claude Code 가 이 도구 호출의 권한을 거부했다${why}`, at });
+  emit({ kind: "error", text: `${call.name}: 거부(permission denied) — Claude Code 가 이 도구 호출의 권한을 거부했어요${why}`, at });
   c.lastTool = null;
 }
 
@@ -210,7 +210,7 @@ export const claudeAdapter: BrainAdapter = {
     });
     const log = output.log(r);
     const stderr = output.stderr(r);
-    if (!r.started) return emptyRun("unavailable", mask(`claude 를 실행하지 못했다: ${stderr}`).slice(0, 340), log);
+    if (!r.started) return emptyRun("unavailable", mask(`claude 를 실행하지 못했어요: ${stderr}`).slice(0, 340), log);
     const f = acc.final;
     const u = (f?.usage ?? null) as Record<string, unknown> | null;
     const usage = withModelUsage(
@@ -251,13 +251,13 @@ export const claudeAdapter: BrainAdapter = {
     const version = await versionOfAsync(cli, childEnv, (s) => maskSecrets(s, secrets)); // 지문은 기본 원문 경로, 표시 버전은 자르기 전 가림
     // 찾기는 했는데 --version 이 실패하면 띄워도 같은 식으로 실패한다(예: 지워진 cli.js 를 부르는 낡은 .cmd 래퍼 — 2026-10-15 실측). 통과로 보지 않는다.
     if (version === null)
-      return { status: "fail", checks: [{ code: "NOT_RUNNABLE", level: "error", message: `찾은 실행 파일(${path})의 \`--version\` 이 실패했어요 — 고장 난 래퍼일 수 있다. 그 파일을 고치거나, 프로필 cli 에 claude 실행 파일의 절대 경로를 적으세요` }], version: null, at };
+      return { status: "fail", checks: [{ code: "NOT_RUNNABLE", level: "error", message: `찾은 실행 파일(${path})의 \`--version\` 이 실패했어요 — 고장 난 래퍼일 수 있어요. 그 파일을 고치거나, 프로필 cli 에 claude 실행 파일의 절대 경로를 적으세요` }], version: null, at };
     return {
       status: "pass",
       checks: [
         { code: "INSTALLED", level: "info", message: `${cli} 설치됨: ${path} (${version})` },
         { code: "AUTH", level: "info", message: "선택한 로그인 방식으로 실행해요 — CLI 로그인·OS 금고 API 키·허락한 환경변수 이름" },
-        { code: "NETWORK", level: "warn", message: "이 두뇌는 Anthropic API 로 작업 내용을 보낸다(외부 전송)" },
+        { code: "NETWORK", level: "warn", message: "이 두뇌는 Anthropic API 로 작업 내용을 보내요(외부 전송)" },
       ],
       version,
       at,

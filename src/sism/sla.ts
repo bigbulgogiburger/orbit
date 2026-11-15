@@ -30,7 +30,7 @@ export const WARN_RATIO = 0.75;
  * 공휴일은 모른다(주말만 뺀다).
  */
 export function addSlaMinutes(start: Date, minutes: number, c: SlaClock): Date {
-  if (!Number.isFinite(minutes) || minutes < 0) throw new OrbitError("BAD_INPUT", "시한(분)이 잘못됐다");
+  if (!Number.isFinite(minutes) || minutes < 0) throw new OrbitError("BAD_INPUT", "시한(분)이 잘못됐어요");
   if (!c.businessHours) return new Date(start.getTime() + minutes * MIN);
   const off = c.utcOffsetMin * MIN;
   let t = start.getTime() + off; // 그 시간대의 벽시계를 UTC 칸에 담아 계산한다
@@ -52,7 +52,7 @@ export function addSlaMinutes(start: Date, minutes: number, c: SlaClock): Date {
     left -= avail;
     t = day0 + DAY;
   }
-  throw new OrbitError("BAD_INPUT", "업무 시간으로 기한을 계산하지 못했다");
+  throw new OrbitError("BAD_INPUT", "업무 시간으로 기한을 계산하지 못했어요");
 }
 
 /** 기한 상태 하나를 정한다(시계는 부르는 쪽이 준다). doneAt 은 응답·해결한 시각. */
@@ -149,7 +149,7 @@ const REQUEST_SELECT = `SELECT r.*, p.name AS project_name, c.name AS customer_n
 export function getRequest(app: App, workItemId: string): SmRequest {
   ensureSism(app);
   const r = one<Record<string, unknown>>(app.db, `${REQUEST_SELECT} WHERE r.work_item_id = ?`, workItemId);
-  if (r === undefined) throw new OrbitError("NOT_FOUND", `SM 요청이 없다: ${workItemId}`);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", `SM 요청이 없어요: ${workItemId}`);
   return toRequest(app, r, app.now());
 }
 
@@ -230,7 +230,7 @@ export function respondWork(app: App, workItemId: string, actor: string): { item
   return tx(app.db, () => {
     const w = getWork(app, workItemId);
     if (w.respondedAt !== null) return { item: w, already: true };
-    if (w.status === "cancelled") throw new OrbitError("CONFLICT", "취소된 일감에는 응답을 기록하지 않는다");
+    if (w.status === "cancelled") throw new OrbitError("CONFLICT", "취소된 일감에는 응답을 기록하지 않아요");
     const at = app.now().toISOString();
     const n = run(app.db, "UPDATE work_items SET responded_at = ?, updated_at = ?, version = version + 1 WHERE id = ? AND responded_at IS NULL", at, at, w.id);
     if (n !== 1) return { item: getWork(app, w.id), already: true };

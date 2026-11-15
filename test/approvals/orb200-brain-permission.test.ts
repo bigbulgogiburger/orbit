@@ -197,9 +197,9 @@ test("ORB-200-② 접수(answered)만으로는 프로필이 한 글자도 안 �
 });
 
 const STALE: [string, RegExp, (w: World, a: Approval) => void][] = [
-  ["프로필 지문이 바뀜", /프로필이 바뀌었다/, (w) => void saveBrain(w.app, { ...RO, label: "다른 설명" }, "test")],
-  ["권한이 이미 바뀜", /권한이 이미 바뀌었다/, (w) => void saveBrain(w.app, { ...RO, permission: "workspace-write" }, "test")],
-  ["그 프로필을 쓰는 에이전트가 늘어남", /에이전트 목록이 바뀌었다/, (w) => void createAgent(w.app, { name: "second", projectId: w.project.id, role: "builder", brain: "ro" }, "test")],
+  ["프로필 지문이 바뀜", /프로필이 바뀌었어요/, (w) => void saveBrain(w.app, { ...RO, label: "다른 설명" }, "test")],
+  ["권한이 이미 바뀜", /권한이 이미 바뀌었어요/, (w) => void saveBrain(w.app, { ...RO, permission: "workspace-write" }, "test")],
+  ["그 프로필을 쓰는 에이전트가 늘어남", /에이전트 목록이 바뀌었어요/, (w) => void createAgent(w.app, { name: "second", projectId: w.project.id, role: "builder", brain: "ro" }, "test")],
   ["답한 사람이 전체 owner 에서 강등됨", /권한/, (w) => void run(w.app.db, "UPDATE people SET role = 'approver' WHERE id = ?", w.owner.id)],
   ["근거 run 의 거부 기록이 바뀜", /거부 기록/, (w, a) => {
     const id = String(a.payload.evidenceRunId);
@@ -259,7 +259,7 @@ test("ORB-200-② 넓힌 뒤 열린 위임 착수 요청은 기존 규칙(두뇌
   applyApproval(w.app, a.id, `person:${w.owner.id}`);
   const s = start.approval!;
   answer(w, s);
-  assert.throws(() => applyApproval(w.app, s.id, `person:${w.owner.id}`), isCode("CONFLICT", /두뇌 프로필이 바뀌었다/));
+  assert.throws(() => applyApproval(w.app, s.id, `person:${w.owner.id}`), isCode("CONFLICT", /두뇌 프로필이 바뀌었어요/));
   assert.equal(cards(w).length, 1);
 });
 
@@ -298,7 +298,7 @@ test("ORB-200-R1 55명으로 낸 요청은 적용 직전 56명이 되면 낡음"
   const a = cards(w)[0]!;
   answer(w, a);
   createAgent(w.app, { name: "builder-late", projectId: w.project.id, role: "builder", brain: "ro" }, "test");
-  assert.throws(() => applyApproval(w.app, a.id, `person:${w.owner.id}`), isCode("CONFLICT", /에이전트 목록이 바뀌었다/));
+  assert.throws(() => applyApproval(w.app, a.id, `person:${w.owner.id}`), isCode("CONFLICT", /에이전트 목록이 바뀌었어요/));
   assert.equal(storedPermission(w), "read-only");
 });
 

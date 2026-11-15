@@ -33,8 +33,8 @@ export function text(v: unknown, what: string, o: { min?: number; max?: number; 
   const min = o.min ?? 1;
   const max = o.max ?? 200;
   if (s.length < min || s.length > max) throw new OrbitError("BAD_INPUT", `${what}: ${min}~${max}자로 적어 주세요`);
-  if (CONTROL.test(s) || (o.multiline !== true && /[\r\n\t]/.test(s))) throw new OrbitError("BAD_INPUT", `${what} 에 제어 문자가 있다`);
-  if (INVISIBLE.test(s)) throw new OrbitError("BAD_INPUT", `${what} 에 보이지 않는 방향·폭 문자가 있다`);
+  if (CONTROL.test(s) || (o.multiline !== true && /[\r\n\t]/.test(s))) throw new OrbitError("BAD_INPUT", `${what} 에 제어 문자가 있어요`);
+  if (INVISIBLE.test(s)) throw new OrbitError("BAD_INPUT", `${what} 에 보이지 않는 방향·폭 문자가 있어요`);
   return s;
 }
 

@@ -20,15 +20,15 @@ export type ResolutionRecord = {
 const dirOf = (store: Store): string => join(store.dir, "resolutions");
 
 function safe(name: string, what: string): string {
-  if (!isSafeName(name)) throw new Error(`${what} 가 파일 이름으로 안전하지 않다: ${name}`);
+  if (!isSafeName(name)) throw new Error(`${what} 가 파일 이름으로 안전하지 않아요: ${name}`);
   return name;
 }
 
 export function parseResolution(v: unknown): ResolutionRecord {
   const o = v as Record<string, unknown>;
   const keys = ["schemaVersion", "reviewId", "findingId", "resolution", "by", "at"];
-  if (typeof o !== "object" || o === null || Array.isArray(o)) throw new Error("처리 기록이 객체가 아니다");
-  if (Object.keys(o).length !== keys.length || !keys.every((k) => Object.hasOwn(o, k))) throw new Error("처리 기록 칸이 틀렸다");
+  if (typeof o !== "object" || o === null || Array.isArray(o)) throw new Error("처리 기록이 객체가 아니에요");
+  if (Object.keys(o).length !== keys.length || !keys.every((k) => Object.hasOwn(o, k))) throw new Error("처리 기록 칸이 틀렸어요");
   const res = o.resolution as Record<string, unknown> | null;
   const by = o.by as Record<string, unknown> | null;
   if (
@@ -51,7 +51,7 @@ export function parseResolution(v: unknown): ResolutionRecord {
     typeof by.identityVerified !== "boolean" ||
     !isIso(o.at)
   ) {
-    throw new Error("처리 기록 모양이 틀렸다");
+    throw new Error("처리 기록 모양이 틀렸어요");
   }
   return v as ResolutionRecord;
 }

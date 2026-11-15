@@ -187,7 +187,7 @@ test("상한 초과: 신호를 무시한 위임은 같은 home 재기동 때 orp
       .map((row) => JSON.parse(String(row.detail)) as { removed: boolean; why: string });
     assert.equal(audits().length, 1);
     assert.equal(audits()[0]!.removed, process.platform === "win32");
-    if (process.platform !== "win32") assert.match(audits()[0]!.why, /확인할 길이 없어 지우지 않는다/);
+    if (process.platform !== "win32") assert.match(audits()[0]!.why, /확인할 길이 없어 지우지 않아요/);
     const beforeAudit = audits();
     await runTickTasks(d.app, d.app.now());
     assert.deepEqual(audits(), beforeAudit, "같은 미확인 작업공간을 거짓 정리 완료로 기록했다");

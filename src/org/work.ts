@@ -79,7 +79,7 @@ export const MAX_DELEGATION_DEPTH = 3;
 export function getWork(app: App, id: string): WorkItem {
   ensureOrg(app);
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM work_items WHERE id = ?", id);
-  if (r === undefined) throw new OrbitError("NOT_FOUND", `일감이 없다: ${id}`);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", `일감이 없어요: ${id}`);
   return toWork(r);
 }
 
@@ -150,7 +150,7 @@ const isoOrNull = (v: unknown, what: string): string | null => {
 
 function labelsOf(v: unknown): string[] {
   if (v === undefined) return [];
-  if (!Array.isArray(v) || v.length > 20) throw new OrbitError("BAD_INPUT", "라벨은 20개 이하 목록이어야 한다");
+  if (!Array.isArray(v) || v.length > 20) throw new OrbitError("BAD_INPUT", "라벨은 20개 이하 목록이어야 해요");
   return v.map((x) => text(x, "라벨", { max: 40 }));
 }
 
@@ -172,22 +172,22 @@ export function createWork(app: App, input: WorkInput, actor: string): WorkItem 
   const id = newId("work", app.now());
   const at = app.now().toISOString();
   return tx(app.db, () => {
-    if (one(app.db, "SELECT 1 FROM projects WHERE id = ?", projectId) === undefined) throw new OrbitError("NOT_FOUND", `프로젝트가 없다: ${projectId}`);
-    if (goalId !== null && one(app.db, "SELECT 1 FROM goals WHERE id = ?", goalId) === undefined) throw new OrbitError("NOT_FOUND", `목표가 없다: ${goalId}`);
-    if (assignee !== null && one(app.db, "SELECT 1 FROM agents WHERE id = ? AND status <> 'retired'", assignee) === undefined) throw new OrbitError("NOT_FOUND", `담당 에이전트가 없다: ${assignee}`);
+    if (one(app.db, "SELECT 1 FROM projects WHERE id = ?", projectId) === undefined) throw new OrbitError("NOT_FOUND", `프로젝트가 없어요: ${projectId}`);
+    if (goalId !== null && one(app.db, "SELECT 1 FROM goals WHERE id = ?", goalId) === undefined) throw new OrbitError("NOT_FOUND", `목표가 없어요: ${goalId}`);
+    if (assignee !== null && one(app.db, "SELECT 1 FROM agents WHERE id = ? AND status <> 'retired'", assignee) === undefined) throw new OrbitError("NOT_FOUND", `담당 에이전트가 없어요: ${assignee}`);
     if (parentId !== null) {
       let depth = 1;
       let cur: string | null = parentId;
       while (cur !== null) {
         const r: { parent_id: string | null; project_id: string } | undefined = one(app.db, "SELECT parent_id, project_id FROM work_items WHERE id = ?", cur);
-        if (r === undefined) throw new OrbitError("NOT_FOUND", `상위 일감이 없다: ${cur}`);
-        if (cur === parentId && r.project_id !== projectId) throw new OrbitError("BAD_INPUT", "상위 일감은 같은 프로젝트여야 한다");
+        if (r === undefined) throw new OrbitError("NOT_FOUND", `상위 일감이 없어요: ${cur}`);
+        if (cur === parentId && r.project_id !== projectId) throw new OrbitError("BAD_INPUT", "상위 일감은 같은 프로젝트여야 해요");
         cur = r.parent_id;
-        if (++depth > MAX_DELEGATION_DEPTH) throw new OrbitError("CONFLICT", `일감 나누기는 ${MAX_DELEGATION_DEPTH}단계까지다`);
+        if (++depth > MAX_DELEGATION_DEPTH) throw new OrbitError("CONFLICT", `일감 나누기는 ${MAX_DELEGATION_DEPTH}단계까지예요`);
       }
     }
     if (externalRef !== null && one(app.db, "SELECT 1 FROM work_items WHERE project_id = ? AND source = ? AND external_ref = ?", projectId, source, externalRef) !== undefined) {
-      throw new OrbitError("CONFLICT", `이미 가져온 외부 일감이다: ${externalRef}`);
+      throw new OrbitError("CONFLICT", `이미 가져온 외부 일감이에요: ${externalRef}`);
     }
     run(
       app.db,
@@ -208,7 +208,7 @@ export function updateWork(app: App, id: string, version: number, patch: Record<
   ensureOrg(app);
   return tx(app.db, () => {
     const cur = getWork(app, id);
-    if (cur.version !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤다 — 새로 읽고 다시 하세요", { version: cur.version });
+    if (cur.version !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤어요 — 새로 읽고 다시 하세요", { version: cur.version });
     // 트래커에서 가져온 일감(source≠local)의 제목·본문은 트래커가 원본이다(D-007·명세 §5.4) — Orbit 에서는 고치지 않는다.
     if (cur.source !== "local" && ((patch.title !== undefined && patch.title !== cur.title) || (patch.body !== undefined && patch.body !== cur.body))) throw new OrbitError("FORBIDDEN", "트래커에서 가져온 일감의 제목·본문은 트래커에서 고치세요");
     const title = patch.title === undefined ? cur.title : text(patch.title, "일감 제목", { max: 200 });
@@ -219,15 +219,15 @@ export function updateWork(app: App, id: string, version: number, patch: Record<
     const labels = patch.labels === undefined ? cur.labels : labelsOf(patch.labels);
     const slaRespondBy = patch.slaRespondBy === undefined ? cur.slaRespondBy : isoOrNull(patch.slaRespondBy, "응답 기한");
     const slaResolveBy = patch.slaResolveBy === undefined ? cur.slaResolveBy : isoOrNull(patch.slaResolveBy, "해결 기한");
-    if (goalId !== null && one(app.db, "SELECT 1 FROM goals WHERE id = ?", goalId) === undefined) throw new OrbitError("NOT_FOUND", `목표가 없다: ${goalId}`);
-    if (assignee !== null && one(app.db, "SELECT 1 FROM agents WHERE id = ? AND status <> 'retired'", assignee) === undefined) throw new OrbitError("NOT_FOUND", `담당 에이전트가 없다: ${assignee}`);
+    if (goalId !== null && one(app.db, "SELECT 1 FROM goals WHERE id = ?", goalId) === undefined) throw new OrbitError("NOT_FOUND", `목표가 없어요: ${goalId}`);
+    if (assignee !== null && one(app.db, "SELECT 1 FROM agents WHERE id = ? AND status <> 'retired'", assignee) === undefined) throw new OrbitError("NOT_FOUND", `담당 에이전트가 없어요: ${assignee}`);
     const n = run(
       app.db,
       `UPDATE work_items SET title = ?, body = ?, priority = ?, goal_id = ?, assignee_agent_id = ?, labels = ?, sla_respond_by = ?, sla_resolve_by = ?, updated_at = ?, version = version + 1
        WHERE id = ? AND version = ?`,
       title, body, priority, goalId, assignee, JSON.stringify(labels), slaRespondBy, slaResolveBy, app.now().toISOString(), id, version,
     );
-    if (n !== 1) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤다");
+    if (n !== 1) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤어요");
     audit(app, actor, "work.update", id, { fields: Object.keys(patch) });
     app.bus.emit("work", { id, projectId: cur.projectId });
     return getWork(app, id);
@@ -242,7 +242,7 @@ export function transitionWork(app: App, id: string, to: unknown, actor: string)
     if (cur.status === next) return cur;
     // 사람이 관측 일감(incident)을 끝내는 길 — 표를 넓히지 않고 종류·상태·행위자 셋이 다 맞을 때만 연다(재발하면 관측이 같은 일감을 todo 로 다시 연다).
     const humanCloseIncident = cur.status === "todo" && next === "done" && cur.kind === "incident" && actor.startsWith("person:"); // GUARD:orb184-incident-done
-    if (!humanCloseIncident && !TRANSITIONS[cur.status].includes(next)) throw new OrbitError("CONFLICT", `${cur.status} 에서 ${next} 로 바꿀 수 없다`);
+    if (!humanCloseIncident && !TRANSITIONS[cur.status].includes(next)) throw new OrbitError("CONFLICT", `${cur.status} 에서 ${next} 로 바꿀 수 없어요`);
     const at = app.now().toISOString();
     const resolvedAt = next === "done" || next === "cancelled" ? at : next === "todo" || next === "backlog" ? null : cur.resolvedAt;
     run(app.db, "UPDATE work_items SET status = ?, resolved_at = ?, updated_at = ?, version = version + 1 WHERE id = ?", next, resolvedAt, at, id);
@@ -274,10 +274,10 @@ export function checkoutWork(app: App, id: string, runId: string, agentId: strin
 export function finishCheckout(app: App, id: string, runId: string, outcome: "in_review" | "todo" | "blocked", actor: string): WorkItem {
   ensureOrg(app);
   // 타입만으로는 막지 못한다(JS 호출) — 검토를 건너뛰는 done 같은 값은 거절한다.
-  if (!(["in_review", "todo", "blocked"] as const).includes(outcome)) throw new OrbitError("BAD_INPUT", `체크아웃 결과가 아니다: ${String(outcome)}`);
+  if (!(["in_review", "todo", "blocked"] as const).includes(outcome)) throw new OrbitError("BAD_INPUT", `체크아웃 결과가 아니에요: ${String(outcome)}`);
   const at = app.now().toISOString();
   const n = run(app.db, "UPDATE work_items SET status = ?, checkout_run_id = NULL, updated_at = ?, version = version + 1 WHERE id = ? AND checkout_run_id = ?", outcome, at, id, runId);
-  if (n !== 1) throw new OrbitError("CONFLICT", "이 run 이 쥔 일감이 아니다");
+  if (n !== 1) throw new OrbitError("CONFLICT", "이 run 이 쥔 일감이 아니에요");
   audit(app, actor, "work.finish", id, { runId, outcome });
   const w = getWork(app, id);
   app.bus.emit("work", { id, projectId: w.projectId });

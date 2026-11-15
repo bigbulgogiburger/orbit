@@ -3,6 +3,7 @@
 // 2) "효력 있음"은 적용됐고 지금도 최신(fresh)이고 답한 사람의 신원이 확인됐을 때만. 아니면 상태와 무관하게 "효력 없음".
 import { ANSWER } from "./labels.ts";
 import { WHY_DECIDE, WHY_UNKNOWN, WHY_VIEWER } from "./permissions.ts";
+import { ro } from "./plain.ts";
 
 // ── 0. 변경 범위 ──
 
@@ -162,7 +163,7 @@ export function cardStatusText(s: CardStatus): StatusText {
     case "void":
       return { tone: "warn", title: "효력 없음", detail: `${s.reason}. ${s.answered ? "예전 답은 이 변경에 쓰이지 않아요. " : ""}새 카드를 받아 다시 정해 주세요.` };
     case "answered":
-      return { tone: "warn", title: "접수됨 · 적용 대기", detail: `${s.answeredBy ?? "?"} 님이 '${answerName(s.answer)}'(으)로 답했어요. ${s.answer === "approve" && !s.identityVerified ? UNVERIFIED_APPROVE : "아직 효력은 없어요 — 적용해야 생겨요."}` };
+      return { tone: "warn", title: "접수됨 · 적용 대기", detail: `${s.answeredBy ?? "?"} 님이 '${answerName(s.answer)}'${ro(answerName(s.answer))} 답했어요. ${s.answer === "approve" && !s.identityVerified ? UNVERIFIED_APPROVE : "아직 효력은 없어요 — 적용해야 생겨요."}` };
     case "effective":
       return {
         tone: "ok",
@@ -225,7 +226,7 @@ export function versionLine(v: VersionLike): string {
 export function priorAnswerNote(others: readonly { answer: string | null; state: string }[] | undefined): string | null {
   const o = (others ?? []).find((x) => x.answer !== null);
   if (o === undefined) return null;
-  return `이전 변경에 '${answerName(o.answer)}'(으)로 답한 카드가 있지만, 그 뒤 새 커밋으로 변경 내용(tree)이 바뀌어 그 답은 이 변경에 쓰이지 않아요. 이 변경으로 카드를 받아 다시 정해 주세요.`;
+  return `이전 변경에 '${answerName(o.answer)}'${ro(answerName(o.answer))} 답한 카드가 있지만, 그 뒤 새 커밋으로 변경 내용(tree)이 바뀌어 그 답은 이 변경에 쓰이지 않아요. 이 변경으로 카드를 받아 다시 정해 주세요.`;
 }
 
 /**
@@ -274,7 +275,7 @@ export function gitApplyBody(t: GitApplyTarget): { cardId: string; version: numb
 }
 
 export function gitApplyText(t: GitApplyTarget): string {
-  const who = `${t.answeredBy ?? "?"} 님이 '${answerName(t.answer)}'(으)로 접수한 v${t.version} 답을 적용해요.`;
+  const who = `${t.answeredBy ?? "?"} 님이 '${answerName(t.answer)}'${ro(answerName(t.answer))} 접수한 v${t.version} 답을 적용해요.`;
   const what =
     t.answer === "approve"
       ? t.identityVerified
@@ -293,7 +294,7 @@ export const RECEIPT_TONE = "warn";
 export type ToastLine = { text: string; tone: "ok" | "warn" | "info" };
 
 export function receiptToast(label: string): ToastLine {
-  return { text: `'${label}'(으)로 접수했어요 — 적용해야 효력이 생겨요`, tone: RECEIPT_TONE };
+  return { text: `'${label}'${ro(label)} 접수했어요 — 적용해야 효력이 생겨요`, tone: RECEIPT_TONE };
 }
 
 /** 적용 알림 — 승인만 ok. 보류·거절·모르는 답은 초록으로 가지 않는다(fail-closed). */
@@ -343,7 +344,7 @@ export function approvalApplyTargetOf(a: ApprovalLike | undefined): ApprovalAppl
 
 /** 무엇이 켜지는지(무인 로컬 실행 등)와 누가 접수했는지. */
 export function approvalApplyText(a: ApprovalLike): { title: string; text: string } {
-  const who = `${a.answeredByName ?? "?"} 님이 '${chosenLabel(a)}'(으)로 접수한 답을 적용해요.`; // 누른 선택지 낱말(한도 올리고 재개·확정·켜기 …)
+  const who = `${a.answeredByName ?? "?"} 님이 '${chosenLabel(a)}'${ro(chosenLabel(a))} 접수한 답을 적용해요.`; // 누른 선택지 낱말(한도 올리고 재개·확정·켜기 …)
   const tail = "적용할 때 서버가 기한·권한·최신 여부를 다시 확인해요.";
   if (a.answer !== "approve") return { title: "이 답을 적용할까요?", text: `${who} 승인이 아니라서 켜지거나 바뀌는 것 없이 기록만 남아요. ${tail}` };
   if (a.kind === "unattended-local") {

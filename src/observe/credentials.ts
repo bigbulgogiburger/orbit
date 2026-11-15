@@ -34,12 +34,12 @@ export async function privateDirectory(app: App): Promise<string> {
   if (process.platform !== "win32") { await chmod(dir, 0o700); return dir; }
   const script = `$ErrorActionPreference='Stop'; $p=${psQuote(dir)}; $u=[Security.Principal.WindowsIdentity]::GetCurrent().User; $a=[IO.Directory]::GetAccessControl($p,[Security.AccessControl.AccessControlSections]::Access); $a.SetAccessRuleProtection($true,$false); $r=New-Object Security.AccessControl.FileSystemAccessRule($u,'FullControl','ContainerInherit,ObjectInherit','None','Allow'); $a.SetAccessRule($r); [IO.Directory]::SetAccessControl($p,$a)`;
   const r = await runArgv("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { cwd: dir, env: powershellEnv(app.env, dir), timeoutSec: 15, maxBytes: 4000 });
-  if (!r.started || r.exitCode !== 0) { await rm(dir, { recursive: true, force: true }); throw new OrbitError("HOLD", "개인 임시 폴더 권한을 확인하지 못했다"); }
+  if (!r.started || r.exitCode !== 0) { await rm(dir, { recursive: true, force: true }); throw new OrbitError("HOLD", "개인 임시 폴더 권한을 확인하지 못했어요"); }
   return dir;
 }
 export async function removePrivate(app: App, dir: string, projectId: string): Promise<void> {
   const root = resolve(app.home, "observe-tmp") + sep;
-  if (!resolve(dir).toLowerCase().startsWith(root.toLowerCase())) throw new OrbitError("HOLD", "임시 인증 폴더 경계가 다르다");
+  if (!resolve(dir).toLowerCase().startsWith(root.toLowerCase())) throw new OrbitError("HOLD", "임시 인증 폴더 경계가 달라요");
   try {
     if (process.platform === "win32") {
       const identity = join(dir, "identity");
@@ -61,11 +61,11 @@ export async function removePrivate(app: App, dir: string, projectId: string): P
 }
 /** A key file has protected ACLs itself, rather than relying on its directory's inheritance. Never used on a user's own key path. */
 export async function protectKey(app: App, file: string, dir: string): Promise<void> {
-  if (resolve(file) !== resolve(dir, "identity") || !resolve(dir).toLowerCase().startsWith((resolve(app.home, "observe-tmp") + sep).toLowerCase())) throw new OrbitError("HOLD", "임시 키 파일 경계가 다르다");
+  if (resolve(file) !== resolve(dir, "identity") || !resolve(dir).toLowerCase().startsWith((resolve(app.home, "observe-tmp") + sep).toLowerCase())) throw new OrbitError("HOLD", "임시 키 파일 경계가 달라요");
   if (process.platform !== "win32") { await chmod(file, 0o600); return; }
   const script = `$ErrorActionPreference='Stop'; $p=${psQuote(file)}; $u=[Security.Principal.WindowsIdentity]::GetCurrent().User; $a=[IO.File]::GetAccessControl($p,[Security.AccessControl.AccessControlSections]::Access); $a.SetAccessRuleProtection($true,$false); $r=New-Object Security.AccessControl.FileSystemAccessRule($u,'Read','Allow'); $a.SetAccessRule($r); [IO.File]::SetAccessControl($p,$a)`;
   const r = await runArgv("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { cwd: dir, env: powershellEnv(app.env, dir), timeoutSec: 15, maxBytes: 4000 });
-  if (!r.started || r.exitCode !== 0) throw new OrbitError("HOLD", "임시 키 파일의 개인 읽기 권한을 확인하지 못했다");
+  if (!r.started || r.exitCode !== 0) throw new OrbitError("HOLD", "임시 키 파일의 개인 읽기 권한을 확인하지 못했어요");
 }
 export async function askpass(app: App, dir: string, secret: string): Promise<{ env: Record<string, string>; close(): Promise<void> }> {
   const nonce = randomBytes(32).toString("hex");
@@ -93,7 +93,7 @@ export async function askpass(app: App, dir: string, secret: string): Promise<{ 
     const cs = join(dir, "ask.cs");
     await writeFile(cs, WINDOWS_HELPER, { mode: 0o600 });
     const r = await runArgv("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `Add-Type -Path ${psQuote(cs)} -OutputAssembly ${psQuote(helper)} -OutputType ConsoleApplication`], { cwd: dir, env: powershellEnv(app.env, dir), timeoutSec: 20, maxBytes: 4000 });
-    if (!r.started || r.exitCode !== 0) throw new OrbitError("HOLD", "SSH_ASKPASS 보조를 만들지 못했다");
+    if (!r.started || r.exitCode !== 0) throw new OrbitError("HOLD", "SSH_ASKPASS 보조를 만들지 못했어요");
   } else await writeFile(helper, POSIX_HELPER, { mode: 0o700 });
   await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(address, () => { server.off("error", reject); resolve(); }); });
   return {

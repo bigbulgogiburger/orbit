@@ -1,5 +1,6 @@
 // 꺼진 단추의 이유(ORB-265) — 단추를 끄는 조건과 보이는 이유 글을 한 목록에서 같이 만든다(조건만 있고 이유가 없는 단추가 생기지 않게).
 // React 없는 순수 함수라 시험이 직접 부른다.
+import { josa } from "./plain.ts";
 
 /** [조건, 이유] 또는 이미 계산한 이유(글·null)를 차례로 보고 처음 걸린 이유 하나. 아무것도 안 걸리면 null(켜짐). */
 export function firstWhy(...rules: readonly (readonly [boolean, string] | string | null)[]): string | null {
@@ -22,7 +23,7 @@ export function jobPathWhy(job: string): string | null {
 /** 비어 있는 필수 칸 이름을 모아 한 줄로 — 브라우저 기본 풍선('이 입력란을 작성하세요') 대신 앱 안내. */
 export function missingWhy(fields: readonly (readonly [string, string])[]): string | null {
   const empty = fields.filter(([, v]) => v.trim() === "").map(([label]) => label);
-  return empty.length ? `${empty.join("·")}${empty.length > 1 ? "을(를) 모두" : "을(를)"} 채워 주세요` : null;
+  return empty.length ? `${empty.join("·")}${josa(empty.at(-1), "을", "를")}${empty.length > 1 ? " 모두" : ""} 채워 주세요` : null; // 조사는 마지막 이름의 받침으로(ORB-260)
 }
 
 /** 스킬 시험 문장 — 사례마다 문장·채점 기준(줄마다 하나, 최대 8개, 빈 줄 없음). 서버 규칙과 같다. */

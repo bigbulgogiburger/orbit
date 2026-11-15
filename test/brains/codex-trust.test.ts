@@ -139,7 +139,7 @@ test("실패한 실행도 finally에서 비교하며 설정 해석 실패를 변
     }, (n) => notices.push(n)), /fixture failure/);
     assert.equal(notices.length, 1);
     await watchCodexTrust(f.env, f.cwd, async () => { writeFileSync(f.config, "projects = {}\n"); return 1; }, (n) => notices.push(n));
-    assert.match(notices[1]!, /확인하지 못했다/);
+    assert.match(notices[1]!, /확인하지 못했어요/);
   } finally { f.app.db.close(); }
 });
 
@@ -224,7 +224,7 @@ test("r1: 모르는 대상 trust 표현과 TOML 아닌 글을 확인 못 함으�
       const notices: string[] = [];
       assert.equal(await watchCodexTrust(f.env, f.cwd, async () => { writeFileSync(f.config, text); return 7; }, (n) => notices.push(n)), 7);
       assert.equal(notices.length, 1, text);
-      assert.match(notices[0]!, /확인하지 못했다|확인 못 함/);
+      assert.match(notices[0]!, /확인하지 못했어요|확인 못 함/);
     }
   } finally { f.app.db.close(); }
 });
@@ -236,7 +236,7 @@ test("r1: 설정 읽기 실패·4MiB 초과와 대상 경로만 있는 모르는
     for (const text of ["#".repeat(4 * 1024 * 1024 + 1), `[projects.\`${f.cwd}\`]\ntrust_level='trusted'\n`]) {
       writeFileSync(f.config, "model='before'\n");
       assert.equal(await watchCodexTrust(f.env, f.cwd, async () => { writeFileSync(f.config, text); return "completed"; }, (n) => notices.push(n)), "completed");
-      assert.match(notices.at(-1)!, /확인하지 못했다/);
+      assert.match(notices.at(-1)!, /확인하지 못했어요/);
     }
     const blockedHome = join(f.home, "read-error");
     mkdirSync(join(blockedHome, "config.toml"), { recursive: true });
@@ -246,7 +246,7 @@ test("r1: 설정 읽기 실패·4MiB 초과와 대상 경로만 있는 모르는
     writeFileSync(f.config, "model='before'\n");
     await watchCodexTrust(f.env, f.cwd, async () => { writeFileSync(f.config, `note = '${f.cwd}'\n`); }, (n) => notices.push(n));
     assert.equal(notices.length, 4, "대상과 관계없는 일반 설정 변경도 남은 글의 변경이다");
-    assert.match(notices.at(-1)!, /알아보지 못한 부분이 바뀌었습니다/);
+    assert.match(notices.at(-1)!, /알아보지 못한 부분이 바뀌었어요/);
   } finally { f.app.db.close(); }
 });
 
@@ -327,13 +327,13 @@ test("r3: 모르는 projects 표현은 바뀌면 미확인·그대로면 무알�
       writeFileSync(f.config, "model='before'\n");
       await watchCodexTrust(f.env, f.cwd, async () => { writeFileSync(f.config, shape); }, (n) => notices.push(n));
       assert.equal(notices.length, 1, shape);
-      assert.match(notices[0]!, /확인하지 못했다.*알아보지 못한 부분이 바뀌었습니다/);
+      assert.match(notices[0]!, /확인하지 못했어요.*알아보지 못한 부분이 바뀌었어요/);
       notices.length = 0;
       await watchCodexTrust(f.env, f.cwd, async () => {}, (n) => notices.push(n));
       assert.equal(notices.length, 0, "전후 같은 모르는 표현");
       await watchCodexTrust(f.env, f.cwd, async () => { writeFileSync(f.config, `model='after'\n${shape}\n`); }, (n) => notices.push(n));
       assert.equal(notices.length, 1, "일반 설정만 바뀌어도 남은 글의 변경을 알린다");
-      assert.match(notices[0]!, /알아보지 못한 부분이 바뀌었습니다/);
+      assert.match(notices[0]!, /알아보지 못한 부분이 바뀌었어요/);
       notices.length = 0;
       await watchCodexTrust(f.env, f.cwd, async () => { writeFileSync(f.config, `model='after'\n${shape}\n[projects.'${f.cwd}']\ntrust_level='trusted'\n`); }, (n) => notices.push(n));
       assert.equal(notices.length, 1, "기존 모르는 표현이 알려진 대상의 변경을 숨겼다");
@@ -351,7 +351,7 @@ test("r3: 모르는 인라인 표의 다중줄 값도 전후 변경을 잃지 �
   try {
     await watchCodexTrust(f.env, f.cwd, async () => { writeFileSync(f.config, after); }, (n) => notices.push(n));
     assert.equal(notices.length, 1);
-    assert.match(notices[0]!, /확인하지 못했다.*알아보지 못한 부분이 바뀌었습니다/);
+    assert.match(notices[0]!, /확인하지 못했어요.*알아보지 못한 부분이 바뀌었어요/);
     notices.length = 0;
     await watchCodexTrust(f.env, f.cwd, async () => {}, (n) => notices.push(n));
     assert.equal(notices.length, 0);
@@ -366,7 +366,7 @@ test("r4: 이스케이프한 루트 키는 남은 글이므로 추가되면 미�
     const text = `["proje\\u0063ts".'${f.cwd}']\ntrust_level='trusted'\n`;
     assert.equal(await watchCodexTrust(f.env, f.cwd, async () => { writeFileSync(f.config, text); return 42; }, (n) => notices.push(n)), 42);
     assert.equal(notices.length, 1);
-    assert.match(notices[0]!, /확인하지 못했다.*알아보지 못한 부분이 바뀌었습니다/);
+    assert.match(notices[0]!, /확인하지 못했어요.*알아보지 못한 부분이 바뀌었어요/);
     assert.equal(notices.some((n) => n.includes("실행 중 관측")), false);
     assert.equal(codexTrustProjects(text)?.size, 0);
     notices.length = 0;
@@ -386,7 +386,7 @@ test("r4: 드라이브 상대 키를 Orbit cwd로 절대화해 이번 실행에 
     await watchCodexTrust(f.env, child, async () => { writeFileSync(f.config, text); return "completed"; }, (n) => notices.push(n));
     assert.equal(notices.filter((n) => n.includes("실행 중 관측")).length, 0);
     assert.equal(notices.length, 1);
-    assert.match(notices[0]!, /확인하지 못했다.*알아보지 못한 부분이 바뀌었습니다/);
+    assert.match(notices[0]!, /확인하지 못했어요.*알아보지 못한 부분이 바뀌었어요/);
     assert.equal(codexTrustProjects(text)?.size, 0);
   } finally { f.app.db.close(); }
 });
@@ -428,7 +428,7 @@ test("r4: 표 안의 다른 키·일반 설정·여러 줄 문자열 변화도 �
       const notices: string[] = [];
       await watchCodexTrust(f.env, f.cwd, async () => { writeFileSync(f.config, tail); }, (n) => notices.push(n));
       assert.equal(notices.length, 1, tail);
-      assert.match(notices[0]!, /확인하지 못했다.*알아보지 못한 부분이 바뀌었습니다/);
+      assert.match(notices[0]!, /확인하지 못했어요.*알아보지 못한 부분이 바뀌었어요/);
       notices.length = 0;
       await watchCodexTrust(f.env, f.cwd, async () => {}, (n) => notices.push(n));
       assert.equal(notices.length, 0, "같은 남은 글은 무알림");
@@ -480,7 +480,7 @@ test("r5: Windows 슬래시 UNC 머리도 실행 대상과 같아 관측 1개다
       }, (n) => notices.push(n)), original);
       assert.equal(notices.length, 1, path);
       assert.match(notices[0]!, /실행 중 관측.*1개/);
-      assert.equal(notices[0]!.includes("확인하지 못했다"), false);
+      assert.equal(notices[0]!.includes("확인하지 못했어요"), false);
       assert.ok(notices[0]!.includes("\\\\server\\share\\repo"));
     }
     assert.equal(resolved.length, 3, "대상 한 개에만 realpath를 적용했다");
@@ -496,7 +496,7 @@ test("r5: 이스케이프 trust 값은 남은 글로 남겨 미확인 1개다", 
       const text = `[projects.'${f.cwd}']\ntrust_level=${value}\n`;
       await watchCodexTrust(f.env, f.cwd, async () => { writeFileSync(f.config, text); return "completed"; }, (n) => notices.push(n));
       assert.equal(notices.length, 1, value);
-      assert.match(notices[0]!, /확인하지 못했다.*알아보지 못한 부분이 바뀌었습니다/);
+      assert.match(notices[0]!, /확인하지 못했어요.*알아보지 못한 부분이 바뀌었어요/);
       assert.equal(codexTrustProjects(text).size, 0);
       notices.length = 0;
       await watchCodexTrust(f.env, f.cwd, async () => {}, (n) => notices.push(n));
@@ -520,7 +520,7 @@ test("r5: 알아본 대상 trust는 untrusted 추가·값 변경·제거·빈 �
       assert.equal(await watchCodexTrust(f.env, f.cwd, async () => { writeFileSync(f.config, text(after)); return 42; }, (n) => notices.push(n)), 42);
       assert.equal(notices.length, 1, `${before} -> ${after}`);
       assert.match(notices[0]!, /실행 중 관측.*1개/);
-      assert.equal(notices[0]!.includes("확인하지 못했다"), false);
+      assert.equal(notices[0]!.includes("확인하지 못했어요"), false);
       assert.equal(notices[0]!.includes(privateValue), false);
       notices.length = 0;
       await watchCodexTrust(f.env, f.cwd, async () => {}, (n) => notices.push(n));
@@ -537,7 +537,7 @@ test("r5: Windows 드라이브 없는 루트 머리는 남은 글이어서 미�
       const notices: string[] = [];
       await watchCodexTrust(f.env, f.cwd, async () => { writeFileSync(f.config, `[projects.'${path}']\ntrust_level='trusted'\n`); }, (n) => notices.push(n));
       assert.equal(notices.length, 1);
-      assert.match(notices[0]!, /확인하지 못했다/);
+      assert.match(notices[0]!, /확인하지 못했어요/);
       assert.equal(codexTrustProjects(`[projects.'${path}']\ntrust_level='trusted'`).size, 0);
     }
   } finally { f.app.db.close(); }
@@ -555,7 +555,7 @@ test("r5: Unicode·제어 문자 이스케이프 머리는 풀지 않고 남은 
       const notices: string[] = [];
       await watchCodexTrust(f.env, f.cwd, async () => { writeFileSync(f.config, text); }, (n) => notices.push(n));
       assert.equal(notices.length, 1, quoted);
-      assert.match(notices[0]!, /확인하지 못했다/);
+      assert.match(notices[0]!, /확인하지 못했어요/);
       assert.equal(codexTrustProjects(text).size, 0);
       notices.length = 0;
       await watchCodexTrust(f.env, f.cwd, async () => {}, (n) => notices.push(n));

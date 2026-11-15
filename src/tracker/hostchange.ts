@@ -103,7 +103,7 @@ function scrubber(mask: (x: string) => string) {
 export function changeNumberOf(t: Tracker, raw: unknown): number {
   if (typeof raw === "number") {
     if (posInt(raw) && raw <= 999_999_999) return raw;
-    throw new OrbitError("BAD_INPUT", "PR·MR 번호는 1 이상의 정수여야 한다");
+    throw new OrbitError("BAD_INPUT", "PR·MR 번호는 1 이상의 정수여야 해요");
   }
   if (typeof raw !== "string" || raw.trim() === "") throw new OrbitError("BAD_INPUT", "PR·MR 번호나 주소를 주세요");
   const v = raw.trim();
@@ -115,9 +115,9 @@ export function changeNumberOf(t: Tracker, raw: unknown): number {
   } catch {
     throw new OrbitError("BAD_INPUT", "PR·MR 번호(숫자)나 주소(http(s)://…)를 주세요");
   }
-  if (u.protocol !== "https:" && u.protocol !== "http:") throw new OrbitError("BAD_INPUT", "PR·MR 주소는 http(s) 여야 한다");
+  if (u.protocol !== "https:" && u.protocol !== "http:") throw new OrbitError("BAD_INPUT", "PR·MR 주소는 http(s) 여야 해요");
   const notThis = (): never => {
-    throw new OrbitError("FORBIDDEN", `이 트래커(${t.display})의 저장소가 아니다 — 프로젝트에 붙은 저장소의 PR·MR 만 받는다`);
+    throw new OrbitError("FORBIDDEN", `이 트래커(${t.display})의 저장소가 아니에요 — 프로젝트에 붙은 저장소의 PR·MR 만 받아요`);
   };
   const segs = u.pathname.split("/").filter((x) => x !== "");
   if (t.kind === "github") {
@@ -128,7 +128,7 @@ export function changeNumberOf(t: Tracker, raw: unknown): number {
   }
   const baseUrl = String(t.config.baseUrl ?? "");
   const path = String(t.config.projectPath ?? "");
-  if (/^\d+$/.test(path)) throw new OrbitError("BAD_INPUT", "숫자 id 로 붙인 GitLab 트래커는 주소를 맞춰 볼 수 없다 — MR 번호(iid)만 주세요");
+  if (/^\d+$/.test(path)) throw new OrbitError("BAD_INPUT", "숫자 id 로 붙인 GitLab 트래커는 주소를 맞춰 볼 수 없어요 — MR 번호(iid)만 주세요");
   let b: URL;
   try {
     b = new URL(baseUrl);
@@ -156,8 +156,8 @@ type HostRead = { ok: true; meta: Meta; evidence: HostEvidence[]; notes: string[
 
 /** gh 실패 까닭 — 오류 글은 가린 뒤에 자른다(잘린 비밀 조각이 남지 않게). */
 function ghWhy(r: { started: boolean; timedOut: boolean; code: number | null; stderr: string }, mask: (x: string) => string): string {
-  if (!r.started) return "gh 를 띄우지 못했다";
-  if (r.timedOut) return "gh 가 시간 안에 끝나지 않았다";
+  if (!r.started) return "gh 를 띄우지 못했어요";
+  if (r.timedOut) return "gh 가 시간 안에 끝나지 않았어요";
   const first = mask(r.stderr.trim().split(/\r?\n/).slice(0, 2).join(" ")).slice(0, 240);
   return `gh 실패(종료 코드 ${String(r.code)})${first === "" ? "" : `: ${first}`}`;
 }
@@ -165,11 +165,11 @@ function ghWhy(r: { started: boolean; timedOut: boolean; code: number | null; st
 async function ghJson(app: App, gh: string, args: string[], mask: (x: string) => string): Promise<{ ok: true; v: unknown } | { ok: false; message: string }> {
   const r = await runGh(gh, args, ghEnv(app.env));
   if (r.code !== 0) return { ok: false, message: ghWhy(r, mask) };
-  if (r.truncated) return { ok: false, message: "gh 출력이 너무 크다" };
+  if (r.truncated) return { ok: false, message: "gh 출력이 너무 커요" };
   try {
     return { ok: true, v: JSON.parse(r.stdout) };
   } catch {
-    return { ok: false, message: "gh 출력을 JSON 으로 읽지 못했다" };
+    return { ok: false, message: "gh 출력을 JSON 으로 읽지 못했어요" };
   }
 }
 
@@ -188,13 +188,13 @@ async function readGitHub(app: App, t: Tracker, n: number, tok: TrackerAuthSnaps
   const repo = String(t.config.repo);
   if (!tok.ok) return { ok: false, status: "unavailable", message: tok.message };
   const gh = t.auth === "token" ? "" : findGh(app.env);
-  if (gh === null) return { ok: false, status: "unavailable", message: "gh(GitHub CLI)가 이 PC 에 없다 — 설치하고 'gh auth login' 으로 로그인하세요" };
+  if (gh === null) return { ok: false, status: "unavailable", message: "gh(GitHub CLI)가 이 PC 에 없어요 — 설치하고 'gh auth login' 으로 로그인하세요" };
   // REST pulls/N — gh 판에 따라 칸이 다른 'pr view --json' 대신(옛 gh 에는 base 커밋 칸이 없다). 본문(body)은 응답에 있어도 읽지 않는다.
   const get = (path: string, query = false) => t.auth === "token" ? githubRequest(`${path}${query ? `?per_page=${LIST_MAX}` : ""}`, tok.token as string) : ghJson(app, gh, ["api", "--method", "GET", path, ...(query ? ["-F", `per_page=${LIST_MAX}`] : [])], mask);
   const pr = await get(`repos/${repo}/pulls/${n}`);
-  if (!pr.ok) return { ok: false, status: "failed", message: `PR #${n} 을 읽지 못했다 — ${pr.message}` };
+  if (!pr.ok) return { ok: false, status: "failed", message: `PR #${n} 을 읽지 못했어요 — ${pr.message}` };
   const p = pr.v;
-  if (!isObj(p) || p.number !== n || !isObj(p.head) || !isObj(p.base)) return { ok: false, status: "failed", message: "gh 출력이 PR 모양이 아니다" };
+  if (!isObj(p) || p.number !== n || !isObj(p.head) || !isObj(p.base)) return { ok: false, status: "failed", message: "gh 출력이 PR 모양이 아니에요" };
   const S = scrubber(mask);
   const merged = typeof p.merged_at === "string" && p.merged_at !== "";
   const headRepo = isObj(p.head.repo) ? p.head.repo.full_name : null;
@@ -212,12 +212,12 @@ async function readGitHub(app: App, t: Tracker, n: number, tok: TrackerAuthSnaps
   };
   const notes: string[] = [];
   const evidence: HostEvidence[] = [];
-  if (meta.head === null) return { ok: true, meta, evidence, notes: ["head 커밋을 읽지 못해 호스트 검사를 묻지 않았다"] };
+  if (meta.head === null) return { ok: true, meta, evidence, notes: ["head 커밋을 읽지 못해 호스트 검사를 묻지 않았어요"] };
   const runs = await get(`repos/${repo}/commits/${meta.head}/check-runs`, true);
-  if (!runs.ok) notes.push(`check run 을 읽지 못했다 — ${runs.message}`);
-  else if (!isObj(runs.v) || !Array.isArray(runs.v.check_runs)) notes.push("check run 응답이 GitHub 모양이 아니다");
+  if (!runs.ok) notes.push(`check run 을 읽지 못했어요 — ${runs.message}`);
+  else if (!isObj(runs.v) || !Array.isArray(runs.v.check_runs)) notes.push("check run 응답이 GitHub 모양이 아니에요");
   else {
-    if (typeof runs.v.total_count === "number" && runs.v.total_count > runs.v.check_runs.length) notes.push(`check run ${runs.v.total_count}개 중 ${runs.v.check_runs.length}개만 읽었다`);
+    if (typeof runs.v.total_count === "number" && runs.v.total_count > runs.v.check_runs.length) notes.push(`check run ${runs.v.total_count}개 중 ${runs.v.check_runs.length}개만 읽었어요`);
     for (const c of runs.v.check_runs) {
       if (!isObj(c) || !posInt(c.id) || oidOf(c.head_sha) !== meta.head) continue; // 다른 커밋의 것은 이 head 의 근거가 아니다
       const name = S.name(c.name) ?? "(이름 없음)";
@@ -231,10 +231,10 @@ async function readGitHub(app: App, t: Tracker, n: number, tok: TrackerAuthSnaps
     }
   }
   const sts = await get(`repos/${repo}/commits/${meta.head}/status`, true);
-  if (!sts.ok) notes.push(`commit status 를 읽지 못했다 — ${sts.message}`);
-  else if (!isObj(sts.v) || !Array.isArray(sts.v.statuses)) notes.push("commit status 응답이 GitHub 모양이 아니다");
+  if (!sts.ok) notes.push(`commit status 를 읽지 못했어요 — ${sts.message}`);
+  else if (!isObj(sts.v) || !Array.isArray(sts.v.statuses)) notes.push("commit status 응답이 GitHub 모양이 아니에요");
   else {
-    if (typeof sts.v.total_count === "number" && sts.v.total_count > sts.v.statuses.length) notes.push(`commit status ${sts.v.total_count}개 중 ${sts.v.statuses.length}개만 읽었다`);
+    if (typeof sts.v.total_count === "number" && sts.v.total_count > sts.v.statuses.length) notes.push(`commit status ${sts.v.total_count}개 중 ${sts.v.statuses.length}개만 읽었어요`);
     for (const c of sts.v.statuses) {
       if (!isObj(c)) continue;
       const name = S.name(c.context);
@@ -248,19 +248,19 @@ async function readGitHub(app: App, t: Tracker, n: number, tok: TrackerAuthSnaps
 
 async function readGitLab(t: Tracker, n: number, tok: TrackerAuthSnapshot, mask: (x: string) => string): Promise<HostRead> {
   if (t.lastProbe?.apiVersion === "v3")
-    return { ok: false, status: "unavailable", message: "이 GitLab 은 API v3 판이다(마지막 기능 확인) — 이 Orbit 은 v4 판 MR 만 읽는다. 검사·카드·머지 게이트(git 범위 경로)는 그대로 쓴다" };
+    return { ok: false, status: "unavailable", message: "이 GitLab 은 API v3 판이에요(마지막 기능 확인) — 이 Orbit 은 v4 판 MR 만 읽어요. 검사·카드·머지 게이트(git 범위 경로)는 그대로 써요" };
   if (!tok.ok) return { ok: false, status: "unavailable", message: tok.message };
   const base = `${String(t.config.baseUrl)}/api/v4/projects/${encodeURIComponent(String(t.config.projectPath))}`;
   const get = (url: string) => request(url, tok.token, { allowPlainHttp: t.config.allowPlainHttp === true });
   const mr = await get(`${base}/merge_requests/${n}`);
-  if (!mr.ok) return { ok: false, status: "failed", message: mask(mr.code === "HTTP_404" ? `MR !${n} 을 찾지 못했다(404) — 번호·권한을 확인하세요` : `MR !${n} 을 읽지 못했다 — ${mr.message}`) };
+  if (!mr.ok) return { ok: false, status: "failed", message: mask(mr.code === "HTTP_404" ? `MR !${n} 을 찾지 못했어요(404) — 번호·권한을 확인하세요` : `MR !${n} 을 읽지 못했어요 — ${mr.message}`) };
   let m: unknown;
   try {
     m = JSON.parse(mr.text);
   } catch {
-    return { ok: false, status: "failed", message: "MR 응답을 JSON 으로 읽지 못했다" };
+    return { ok: false, status: "failed", message: "MR 응답을 JSON 으로 읽지 못했어요" };
   }
-  if (!isObj(m) || m.iid !== n) return { ok: false, status: "failed", message: "MR 응답이 GitLab 모양이 아니다" };
+  if (!isObj(m) || m.iid !== n) return { ok: false, status: "failed", message: "MR 응답이 GitLab 모양이 아니에요" };
   const diff = isObj(m.diff_refs) ? m.diff_refs : {};
   const S = scrubber(mask);
   const meta: Meta = {
@@ -275,23 +275,23 @@ async function readGitLab(t: Tracker, n: number, tok: TrackerAuthSnapshot, mask:
   };
   const notes: string[] = [];
   const evidence: HostEvidence[] = [];
-  if (meta.head === null) return { ok: true, meta, evidence, notes: ["head 커밋을 읽지 못해 호스트 검사를 묻지 않았다"] };
+  if (meta.head === null) return { ok: true, meta, evidence, notes: ["head 커밋을 읽지 못해 호스트 검사를 묻지 않았어요"] };
   const list = async (url: string, what: string): Promise<unknown[] | null> => {
     const r = await get(url);
     if (!r.ok) {
-      notes.push(mask(`${what}을 읽지 못했다 — ${r.code === "HTTP_404" ? "없거나 권한이 없다(404)" : r.message}`));
+      notes.push(mask(`${what}을 읽지 못했어요 — ${r.code === "HTTP_404" ? "없거나 권한이 없어요(404)" : r.message}`));
       return null;
     }
     try {
       const v = JSON.parse(r.text);
       if (Array.isArray(v)) {
-        if (v.length >= LIST_MAX) notes.push(`${what} ${LIST_MAX}개까지만 읽었다`);
+        if (v.length >= LIST_MAX) notes.push(`${what} ${LIST_MAX}개까지만 읽었어요`);
         return v;
       }
     } catch {
       /* 아래 */
     }
-    notes.push(`${what} 응답이 GitLab 목록 모양이 아니다`);
+    notes.push(`${what} 응답이 GitLab 목록 모양이 아니에요`);
     return null;
   };
   for (const c of (await list(`${base}/repository/commits/${meta.head}/statuses?per_page=${LIST_MAX}`, "커밋 상태")) ?? []) {
@@ -334,7 +334,7 @@ type LocalGit = { run: (args: string[]) => Promise<GitResult>; verifiable: boole
 async function localGit(dir: string): Promise<LocalGit> {
   if (noLazyFetch.supported === null) noLazyFetch.supported = (await tryGit(dir, ["--no-lazy-fetch", "version"])).status === 0;
   if (noLazyFetch.supported) return { run: async (args) => (await tryGit(dir, ["--no-lazy-fetch", ...args])), verifiable: true };
-  if (await isPartial(dir)) return { run: async () => ({ status: null, stdout: "", stderr: "부분 복제라 받아 오지 않고는 확인할 수 없다" }), verifiable: false };
+  if (await isPartial(dir)) return { run: async () => ({ status: null, stdout: "", stderr: "부분 복제라 받아 오지 않고는 확인할 수 없어요" }), verifiable: false };
   return { run: async (args) => (await tryGit(dir, args)), verifiable: true };
 }
 /** 이 커밋이 이 PC 의 그 저장소에 있는가 — yes · no · unknown(옛 git 의 부분 복제). */
@@ -343,7 +343,7 @@ const treeIn = async (g: LocalGit, oid: string): Promise<string | null> => {
   const r = await g.run(["rev-parse", "--verify", "--quiet", `${oid}^{tree}`]);
   return r.status === 0 ? oidOf(r.stdout.trim()) : null;
 };
-const OLD_GIT_PARTIAL = "부분 복제(partial clone) 저장소인데 이 PC 의 git 이 --no-lazy-fetch 를 몰라, 받아 오지 않고는 그 커밋이 있는지 확인할 수 없다 — git 을 새로 올리세요";
+const OLD_GIT_PARTIAL = "부분 복제(partial clone) 저장소인데 이 PC 의 git 이 --no-lazy-fetch 를 몰라, 받아 오지 않고는 그 커밋이 있는지 확인할 수 없어요 — git 을 새로 올리세요";
 
 // 원격 주소의 엄격한 꼴 — git 의 해석과 갈릴 수 있는 글자(%·@·: 가 사용자·경로에 섞임, 공백 등)는 아예 받지 않는다(그 원격을 믿지 않음 = 닫힘, Codex r3).
 const R_USER = String.raw`[A-Za-z0-9._-]{1,64}`;
@@ -438,7 +438,7 @@ async function localBaseRef(g: LocalGit, dir: string, t: Tracker, baseRef: strin
 
 async function bindLocal(app: App, projectId: string, t: Tracker, n: number, meta: Meta): Promise<Binding> {
   const p = getProject(app, projectId);
-  if (p.repos.length === 0) throw new OrbitError("BAD_INPUT", "이 프로젝트에 붙은 저장소가 없다 — 먼저 저장소를 붙이세요");
+  if (p.repos.length === 0) throw new OrbitError("BAD_INPUT", "이 프로젝트에 붙은 저장소가 없어요 — 먼저 저장소를 붙이세요");
   const first = p.repos[0] as (typeof p.repos)[number];
   const idOfRepo = (r: (typeof p.repos)[number]): RepoIdentity => ({ rootCommit: r.rootCommit, localName: r.name, hostUrl: null });
   const hintFor = async (dir: string): Promise<string> => {
@@ -447,7 +447,7 @@ async function bindLocal(app: App, projectId: string, t: Tracker, n: number, met
     return `git fetch ${remote} ${ref}${meta.baseRef === null ? "" : ` ${meta.baseRef}`}`;
   };
   const none = { bound: null, local: null, note: null } as const;
-  if (meta.head === null) return { ...none, unbound: "호스트가 head 커밋을 알려 주지 않았다", fetchHint: null, identity: idOfRepo(first) };
+  if (meta.head === null) return { ...none, unbound: "호스트가 head 커밋을 알려 주지 않았어요", fetchHint: null, identity: idOfRepo(first) };
   const head = meta.head;
   const seen: { r: (typeof p.repos)[number]; g: LocalGit; has: "yes" | "no" | "unknown" }[] = [];
   for (const r of p.repos) {
@@ -461,18 +461,18 @@ async function bindLocal(app: App, projectId: string, t: Tracker, n: number, met
     const tree = top === undefined ? null : (await treeIn(top.g, head));
     return { bound: null, local: tree === null ? null : { repoRoot: null, headTree: tree }, note: null, unbound: OLD_GIT_PARTIAL, fetchHint: null, identity: idOfRepo(top?.r ?? first) };
   }
-  if (top === undefined) return { ...none, unbound: `head 커밋 ${head.slice(0, 12)} 이 이 PC 의 프로젝트 저장소에 없다 — Orbit 은 받아 오지 않는다(직접 받으세요)`, fetchHint: (await hintFor(first.path)), identity: idOfRepo(first) };
+  if (top === undefined) return { ...none, unbound: `head 커밋 ${head.slice(0, 12)} 이 이 PC 의 프로젝트 저장소에 없어요 — Orbit 은 받아 오지 않아요(직접 받으세요)`, fetchHint: (await hintFor(first.path)), identity: idOfRepo(first) };
   // 같은 커밋은 어느 저장소에서든 같은 tree 다(내용 주소). 이름표(첫 커밋)가 다른 저장소 여럿에 있으면 어느 저장소의 변경인지 모른다 —
   // 바깥 코드 판별은 그 프로젝트의 어느 저장소에서든 걸리게 하고(repoRoot null), 묶기는 그 호스트 저장소를 원격으로 둔 이름표가 하나일 때만 한다.
   const headTree = (await treeIn(top.g, head));
-  if (headTree === null) return { ...none, unbound: `head 커밋 ${head.slice(0, 12)} 의 tree 를 읽지 못했다`, fetchHint: null, identity: idOfRepo(top.r) };
+  if (headTree === null) return { ...none, unbound: `head 커밋 ${head.slice(0, 12)} 의 tree 를 읽지 못했어요`, fetchHint: null, identity: idOfRepo(top.r) };
   const roots = [...new Set(holders.map((x) => x.r.rootCommit))];
   const tracked: typeof holders = [];
   for (const x of holders) if (await remoteFor(x.r.path, t) !== null) tracked.push(x);
   const local = { repoRoot: roots.length === 1 ? (roots[0] as string) : null, headTree };
   const pick = roots.length === 1 ? (tracked[0] ?? top) : new Set(tracked.map((x) => x.r.rootCommit)).size === 1 ? tracked[0] : undefined;
   if (pick === undefined)
-    return { bound: null, local, note: null, unbound: `head 커밋 ${head.slice(0, 12)} 이 이 프로젝트의 서로 다른 저장소 ${roots.length}곳에 있어 어느 저장소의 변경인지 모른다 — 그 호스트 저장소를 원격으로 둔 저장소가 하나일 때만 묶는다`, fetchHint: null, identity: idOfRepo(top.r) };
+    return { bound: null, local, note: null, unbound: `head 커밋 ${head.slice(0, 12)} 이 이 프로젝트의 서로 다른 저장소 ${roots.length}곳에 있어 어느 저장소의 변경인지 몰라요 — 그 호스트 저장소를 원격으로 둔 저장소가 하나일 때만 묶어요`, fetchHint: null, identity: idOfRepo(top.r) };
   const holder = pick.r;
   const g = pick.g;
   const identity = idOfRepo(holder);
@@ -484,20 +484,20 @@ async function bindLocal(app: App, projectId: string, t: Tracker, n: number, met
   let baseFrom: "host" | "local" = "host";
   if (meta.hostBase !== null) {
     if ((await hasCommit(g, meta.hostBase)) !== "yes")
-      return { bound: null, local, note: null, unbound: `호스트가 알려 준 base 쪽 커밋 ${meta.hostBase.slice(0, 12)} 이 이 PC 저장소에 없다 — 이 PC 의 가지로 대신하면 범위가 틀어질 수 있어 묶지 않는다(직접 받으세요)`, fetchHint: (await hintFor(holder.path)), identity };
+      return { bound: null, local, note: null, unbound: `호스트가 알려 준 base 쪽 커밋 ${meta.hostBase.slice(0, 12)} 이 이 PC 저장소에 없어요 — 이 PC 의 가지로 대신하면 범위가 틀어질 수 있어 묶지 않아요(직접 받으세요)`, fetchHint: (await hintFor(holder.path)), identity };
     from = meta.hostBase;
   } else if (meta.baseRef !== null) {
     const lb = (await localBaseRef(g, holder.path, t, meta.baseRef));
     if (lb !== null) {
       from = lb.oid;
       baseFrom = "local";
-      note = `base 는 호스트가 알려 주지 않아 이 PC 의 ${lb.ref} 로 구했다 — 그 가지가 오래됐으면 호스트의 범위와 다르다`;
+      note = `base 는 호스트가 알려 주지 않아 이 PC 의 ${lb.ref} 로 구했어요 — 그 가지가 오래됐으면 호스트의 범위와 달라요`;
     }
   }
-  if (from === null) return { bound: null, local, note: null, unbound: "호스트가 base 커밋을 알려 주지 않았고 이 PC 에 base 가지도 없다", fetchHint: (await hintFor(holder.path)), identity };
+  if (from === null) return { bound: null, local, note: null, unbound: "호스트가 base 커밋을 알려 주지 않았고 이 PC 에 base 가지도 없어요", fetchHint: (await hintFor(holder.path)), identity };
   const mb = await g.run(["merge-base", from, head]);
   const base = mb.status === 0 ? oidOf(mb.stdout.trim()) : null;
-  if (base === null) return { bound: null, local, note, unbound: "base 와 head 의 갈라진 점(merge-base)을 찾지 못했다", fetchHint: null, identity };
+  if (base === null) return { bound: null, local, note, unbound: "base 와 head 의 갈라진 점(merge-base)을 찾지 못했어요", fetchHint: null, identity };
   return { bound: { repoRoot: holder.rootCommit, repoName: holder.name, base, headTree, baseFrom }, local, note, unbound: null, fetchHint: null, identity };
 }
 
@@ -545,7 +545,7 @@ function toHostChange(r: Record<string, unknown>): HostChange {
 export function getHostChange(app: App, id: string): HostChange {
   ensureTracker(app);
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM host_changes WHERE id = ?", idOf(id, "바깥 변경"));
-  if (r === undefined) throw new OrbitError("NOT_FOUND", `바깥 변경이 없다: ${id}`);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", `바깥 변경이 없어요: ${id}`);
   return toHostChange(r);
 }
 
@@ -589,7 +589,7 @@ async function readAndStore(app: App, t: Tracker, n: number, actor: string, prev
       baseRef: prev?.baseRef ?? null,
       hostBase: prev?.hostBase ?? null,
       bound: prev?.bound ?? null,
-      unbound: prev?.unbound ?? "호스트에서 읽지 못했다",
+      unbound: prev?.unbound ?? "호스트에서 읽지 못했어요",
       fetchHint: prev?.fetchHint ?? null,
       evidence: prev?.evidence ?? [],
       notes: prev?.notes ?? [],
@@ -618,7 +618,7 @@ async function readAndStore(app: App, t: Tracker, n: number, actor: string, prev
   return tx(app.db, () => {
     getTracker(app, t.id); // 그 사이 떼였으면 남기지 않는다
     if (prev === null) {
-      if (one(app.db, "SELECT 1 FROM host_changes WHERE tracker_id = ? AND number = ?", t.id, n) !== undefined) throw new OrbitError("CONFLICT", `이미 받은 바깥 변경이다: ${displayOf(t, n)}`);
+      if (one(app.db, "SELECT 1 FROM host_changes WHERE tracker_id = ? AND number = ?", t.id, n) !== undefined) throw new OrbitError("CONFLICT", `이미 받은 바깥 변경이에요: ${displayOf(t, n)}`);
       run(
         app.db,
         "INSERT INTO host_changes (id, project_id, tracker_id, number, head, head_tree, repo_root, data, fetched_at, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -651,7 +651,7 @@ async function readAndStore(app: App, t: Tracker, n: number, actor: string, prev
 export async function importHostChange(app: App, trackerId: string, raw: unknown, actor: string): Promise<HostChange> {
   ensureTracker(app);
   const t = getTracker(app, trackerId);
-  if (t.kind === "jira") throw new OrbitError("BAD_INPUT", "Jira 는 이슈만 읽는다 — PR·MR 저장소가 아니다");
+  if (t.kind === "jira") throw new OrbitError("BAD_INPUT", "Jira 는 이슈만 읽어요 — PR·MR 저장소가 아니에요");
   const n = changeNumberOf(t, raw);
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM host_changes WHERE tracker_id = ? AND number = ?", t.id, n);
   return readAndStore(app, t, n, actor, r === undefined ? null : toHostChange(r));

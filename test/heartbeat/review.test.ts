@@ -136,7 +136,7 @@ test("reject: ORB-91 감시의 실패 리뷰는 실패 run·요약 이유·예�
   const review = reviews()[0]!;
   const watch = listRuns(w.app, { projectId: w.project.id, kind: "watch" })[0]!;
   // 감시는 검사·카드까지 마친 기존 결과를 유지하되, 그 안의 실패한 리뷰를 숨기지 않는다.
-  assert.match(watch.summary, /AI 리뷰 실패: 에이전트가 종료 코드 3 로 끝났다/);
+  assert.match(watch.summary, /AI 리뷰 실패: 에이전트가 종료 코드 3 로 끝났어요/);
   assert.deepEqual([review.status, review.outcome], ["failed", "FAILED"]);
   assert.deepEqual(watch.refs.reviewIds, review.refs.reviewIds);
   assert.equal(review.refs.watchRunId, watch.id);

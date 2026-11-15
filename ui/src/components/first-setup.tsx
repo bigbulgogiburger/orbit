@@ -17,6 +17,7 @@ import type { ToneName } from "@/lib/labels";
 import { BUDGET_DEFAULT_LIMIT, BUDGET_LIMIT_HINT, CLI_NAME, DETECT_LABEL, LIST_UNREAD, NAME_TAKEN, authPrint, brainNames, brainStep, budgetBody, budgetLimitInvalid, budgetStep, canMakeAgent, setupConnectBody, detectView, firstProjectId, probeFor, readDetected, statusFor, repoStep, type SeenProbe, type StepState } from "@/lib/setup";
 import { bumpChange, openCreate, sessionStore, useStore } from "@/lib/store";
 import type { Brain, DetectedBrain } from "@/lib/types";
+import { josa } from "@/lib/plain";
 
 const OWNER_ONLY = "전체 owner 가 할 수 있어요 — owner 에게 부탁해 주세요.";
 const SANDBOX = "후보 작업공간(worktree)은 보안 샌드박스가 아니에요 — 두뇌는 내 계정 권한으로 돌아요.";
@@ -176,7 +177,7 @@ export function FirstSetup() {
                             size="sm"
                             className="rounded-full"
                             confirmTitle={`${label} 로 연결할까요?`}
-                            confirm={`이 PC 에 로그인된 ${label} 을(를) 두뇌로 만들어요. 권한은 고치기까지(작업공간 안)예요. ${SANDBOX}`}
+                            confirm={`이 PC 에 로그인된 ${label}${josa(label, "을", "를")} 두뇌로 만들어요. 권한은 고치기까지(작업공간 안)예요. ${SANDBOX}`}
                             confirmLabel="연결"
                             disabled={taken === null}
                             title={taken === null ? LIST_UNREAD : undefined}

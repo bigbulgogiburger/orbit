@@ -226,10 +226,10 @@ test("ORB-255 Z-24 서버 경보: run 경보에 화면용 run 사본(종류·결
   assert.ok(item, "run 경보가 없다");
   assert.deepEqual({ kind: item.run!.kind, outcome: item.run!.outcome, op: item.run!.refs.operation }, { kind: "manual", outcome: "unreadable", op: "read" });
   const src = readFileSync(new URL("../../src/web/attention.ts", import.meta.url), "utf8");
-  assert.match(src, /why: "변경이 바뀌어 옛 카드가 만료됐다 — 새 카드가 필요하다", \.\.\.codeOf\(latest\.staleReason \?\? latest\.expiredReason\)/);
+  assert.match(src, /why: "변경이 바뀌어 옛 카드가 만료됐어요 — 새 카드가 필요해요", \.\.\.codeOf\(latest\.staleReason \?\? latest\.expiredReason\)/);
   assert.equal(/옛 카드가 만료됐다\(\$\{/.test(src), false, "코드를 why 글에 넣는다");
   // 맡기기 보류 알림 본문에 코드 앞머리를 넣지 않는다 · 공수 카드 만료 이유에 내부 id 를 붙이지 않는다
-  assert.match(readFileSync(new URL("../../src/delegate/delegate.ts", import.meta.url), "utf8"), /`맡기기 보류: \$\{w0\.title\}`, `입장 검사에서 막혔다 — \$\{started\.hold\.replace\(\/\^\[A-Z\]\[A-Z_\]\{2,\}: \/, ""\)\}`/);
+  assert.match(readFileSync(new URL("../../src/delegate/delegate.ts", import.meta.url), "utf8"), /`맡기기 보류: \$\{w0\.title\}`, `입장 검사에서 막혔어요 — \$\{started\.hold\.replace\(\/\^\[A-Z\]\[A-Z_\]\{2,\}: \/, ""\)\}`/);
   assert.doesNotMatch(readFileSync(new URL("../../src/sism/time.ts", import.meta.url), "utf8"), /return `[^`]*: \$\{String\(e\.id\)\}`/);
 });
 
@@ -269,9 +269,9 @@ test("ORB-255 Z-24 홈 피드(실제로 그림): run 경보 제목은 종류 이
   const rejected = { ...runItem, run: { ...runItem.run, kind: "delegate", outcome: "rejected", error: null, refs: {} } };
   assert.equal(mod.exports.attentionBody(rejected), "실패: 두뇌 답을 받아들이지 않았어요");
   assert.equal(mod.exports.attentionTitle(rejected), "맡기기 실행 · c1");
-  const stale = { ...base, kind: "gap", title: "저장소", why: "변경이 바뀌어 옛 카드가 만료됐다 — 새 카드가 필요하다", code: "STALE_UNKNOWN" };
+  const stale = { ...base, kind: "gap", title: "저장소", why: "변경이 바뀌어 옛 카드가 만료됐어요 — 새 카드가 필요해요", code: "STALE_UNKNOWN" };
   assert.equal(mod.exports.attentionBody(stale), "지금도 최신인지 확인할 수 없어요 — 옛 카드가 만료돼 새 카드가 필요해요");
-  assert.equal(mod.exports.attentionBody({ ...stale, code: "WEIRD_CODE" }), "변경이 바뀌어 옛 카드가 만료됐다 — 새 카드가 필요하다");
+  assert.equal(mod.exports.attentionBody({ ...stale, code: "WEIRD_CODE" }), "변경이 바뀌어 옛 카드가 만료됐어요 — 새 카드가 필요해요");
   for (const i of [runItem, rejected, stale]) assert.doesNotMatch(mod.exports.attentionBody(i), ENGLISH_CODE);
   assert.match(h, /body: hideCodes\(n\.body\.split\("\\n"\)\[0\] \|\| n\.kind\)/);
   assert.match(ui("pages/approvals.tsx"), /<b>만료<\/b> — \{hideCodes\(a\.expiredReason \?\? ""\)\}/);
