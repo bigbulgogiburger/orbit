@@ -8,7 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { toast } from "@/lib/store";
+import { failToast } from "@/lib/store";
 
 export type FieldSpec = {
   name: string;
@@ -80,7 +80,7 @@ export function SpecForm({
       await onSubmit(out);
       setVals(init());
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "bad");
+      failToast(err);
     } finally {
       pending.current = false;
       setBusy(false);

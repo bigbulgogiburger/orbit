@@ -86,14 +86,18 @@ test("ORB-256 두 탭 지침 ② 탭2 가 고치는 중에 탭1 이 저장 — �
   assert.equal(h.area(t).props.value, "이제 내 글");
 });
 
-test("ORB-256 409(지금 상태와 부딪힘) 알림에는 늘 「새로 읽기」 — 모든 실행 단추 공통, 누르면 화면의 읽기를 다시", () => {
+test("ORB-256 버전 충돌 409 알림에는 「새로 읽기」 — 모든 실행 단추 공통, 누르면 화면의 읽기를 다시(ORB-292: HOLD 409 는 새로 읽기 아님)", () => {
   assert.equal(concurrent.isConflictError({ status: 409, code: "HOLD" }), true);
   assert.equal(concurrent.isConflictError({ status: 400, code: "CONFLICT" }), true);
   assert.equal(concurrent.isConflictError({ status: 403, code: "FORBIDDEN" }), false);
   assert.equal(concurrent.isConflictError(new Error("x")), false);
   assert.equal(concurrent.isConflictError(null), false);
+  // ORB-292: 「새로 읽기」는 다른 곳에서 먼저 바뀐 거절만 — 판정 보류(HOLD)는 다시 읽어도 그대로다
+  assert.equal(concurrent.isStaleConflict({ status: 409, code: "CONFLICT", raw: "다른 곳에서 먼저 고쳤어요 — 새로 읽고 다시 하세요", detail: { version: 3 } }), true);
+  assert.equal(concurrent.isStaleConflict({ status: 409, code: "HOLD", raw: "BUDGET_UNSET: 예산 미설정이에요", hint: "BUDGET_UNSET" }), false);
   const common = ui("components/common.tsx");
-  assert.match(common, /toast\(e instanceof Error \? e\.message : String\(e\), "bad", isConflictError\(e\) \? \{ label: RELOAD_LABEL, run: bumpChange \} : undefined\);/);
+  assert.match(common, /failToast\(e\);/);
+  assert.match(ui("lib/store.ts"), /next\.kind === "reload" \? \{ label: RELOAD_LABEL, run: bumpChange \}/);
   // 알림이 단추를 그린다(있을 때만)
   const store = ui("lib/store.ts");
   assert.match(store, /export function toast\(text: string, tone: Tone = "info", action\?: ToastAction\)/);

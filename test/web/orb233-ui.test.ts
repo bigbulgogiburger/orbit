@@ -27,7 +27,7 @@ test("ORB-233 폼: 대상이 비면 카드 받기 버튼이 잠기고 안내가 
   assert.match(fn, /\{!target&&usable\.length>1&&<span[^>]*>\{DEFAULT_PICK_HINT\}<\/span>\}/);
   assert.match(fn, /\{t\.name\}\{t\.id===defaultId\?" \(기본\)":""\}/);
   // 묶음 C1: ORB-232 의 '이대로 다시 확인'에 쓰는 canConfigure·reload 도 함께 넘긴다 — 기본 대상(defaultId)은 그대로
-  assert.match(src, /<RequestCard projectId=\{projectId\} targets=\{q\.data\.targets\} defaultId=\{q\.data\.defaultTargetId\} root=\{root\} canConfigure=\{q\.data\.canConfigure\} reload=\{reload\}\/>/);
+  assert.match(src, /<RequestCard projectId=\{projectId\} targets=\{q\.data\.targets\} defaultId=\{q\.data\.defaultTargetId\} root=\{root\} canConfigure=\{q\.data\.canConfigure\} here=\{settings\} reload=\{reload\}\/>/);
   assert.match(DEFAULT_PICK_HINT, /기본으로/);
 });
 

@@ -5,6 +5,7 @@
 import { useState } from "react";
 import { Container, Globe, Laptop, Plus, Server, ShieldAlert, ShieldCheck, Stethoscope, Trash2 } from "lucide-react";
 import { cn } from "cn";
+import { newerDoctor, toolVerdict } from "@/lib/exec-doctor";
 import { ActionButton, EmptyState, ErrorState, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, WRAP_TABS, jumpToForm } from "@/components/common";
 import { NEED_PROJECT } from "@/lib/empty";
 import { SpecForm } from "@/components/spec-form";
@@ -25,12 +26,13 @@ type Location = {
   createdAt: string | null;
   builtin: boolean;
   usedBy: { id: string; name: string }[];
+  /** 이 데몬에서 누른 마지막 장소 검진(ORB-297 S61) — 설정이 바뀌었거나 데몬을 다시 켰으면 null */
+  lastDoctor?: LocationDoctor | null;
 };
 type ToolDoctor = { tool: "docker" | "ssh"; ok: boolean; version: string | null; reason: string | null; at: string; detail?: string | null };
 type ProjectRow = { id: string; name: string; execLocation: string; kind: Kind | null; isolated: boolean; known: boolean };
 type Overview = { locations: Location[]; doctor: { docker: ToolDoctor | null; ssh: ToolDoctor | null }; projects: ProjectRow[] };
-type LocationDoctor = { location: string; kind: Kind; ok: boolean; reason: string | null; warnings?: string[]; suggestContext?: string | null; detail?: string | null };
-
+type LocationDoctor = { location: string; kind: Kind; ok: boolean; reason: string | null; warnings?: string[]; suggestContext?: string | null; detail?: string | null; at?: string };
 const KIND_TEXT: Record<Kind, string> = { local: "이 PC", docker: "컨테이너(docker)", ssh: "원격(ssh)" };
 const KIND_ICON: Record<Kind, typeof Laptop> = { local: Laptop, docker: Container, ssh: Server };
 const KIND_GRAD: Record<Kind, string> = {
@@ -128,7 +130,7 @@ function ToolCard({ tool, d }: { tool: "docker" | "ssh"; d: ToolDoctor | null })
       <div className="flex flex-wrap items-center gap-2">
         <b className="text-sm">{tool} 프로그램</b>
         {/* 프로그램이 이 PC 에 있는지만 — 원격·엔진에 닿는지는 아래 장소 검진(ORB-249 감사 J-32: 'ssh ✓ 사용 가능'과 원격 실패가 함께 보여 헷갈렸다) */}
-        {d === null ? <Tone tone="muted">— 아직 검진 안 함</Tone> : <StateBadge k={d.ok ? "pass" : "fail"} text={d.ok ? "이 PC 에 있음" : "쓸 수 없음"} />}
+        {d === null ? <Tone tone="muted">— 아직 검진 안 함</Tone> : <StateBadge k={d.ok ? "pass" : "fail"} text={toolVerdict(d)} />}
         {d && <When iso={d.at} className="ml-auto text-xs" />}
       </div>
       {d?.version && <p className="truncate font-mono text-xs text-muted-foreground" title={d.version}>{d.version}</p>}
@@ -139,7 +141,8 @@ function ToolCard({ tool, d }: { tool: "docker" | "ssh"; d: ToolDoctor | null })
 }
 
 function LocationRow({ l, owner, onChange }: { l: Location; owner: boolean; onChange: () => void }) {
-  const [doc, setDoc] = useState<LocationDoctor | null>(null);
+  const [mine, setDoc] = useState<LocationDoctor | null>(null);
+  const doc = newerDoctor(mine, l.lastDoctor);
   const I = KIND_ICON[l.kind];
   return (
     <li className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:gap-3">
@@ -167,6 +170,7 @@ function LocationRow({ l, owner, onChange }: { l: Location; owner: boolean; onCh
             )}
             {!l.builtin && <IdChip id={l.id} max="7rem" />}
             {doc && <StateBadge k={doc.ok ? "pass" : "fail"} text={locationVerdict(l.kind, doc.ok)} />}
+            {doc?.at && <When iso={doc.at} className="text-xs" />}
             {doc && !doc.ok && doc.reason && <span className="break-words text-bad">{doc.reason}</span>}
           </div>
           {doc && !doc.ok && <DoctorDetail text={doc.detail} />}
@@ -361,7 +365,7 @@ export function ExecPage() {
           <Section title="장소" description={`${locations.length}곳 · local 은 늘 있어요`} bodyClassName="px-2 pb-2">
             <ul className="divide-y divide-border/50">
               {locations.map((l) => (
-                <LocationRow key={l.id} l={l} owner={owner} onChange={refresh} />
+                <LocationRow key={l.id + JSON.stringify(l.config)} l={l} owner={owner} onChange={refresh} />
               ))}
             </ul>
           </Section>

@@ -6,7 +6,7 @@ import { OrbitError } from "../core/errors.ts";
 import { canApprove, getProject } from "../org/projects.ts";
 import { secretValues, outputMasker } from "../runner/secrets.ts";
 import { getSource, getTemplate, ensureObserve, owner } from "./store.ts";
-import { checkTemplate, CLOUD_CLI, requireTemplate, templateHash } from "./template.ts";
+import { checkTemplate, CLOUD_CLI, hasProfile, requireTemplate, templateHash } from "./template.ts";
 import type { Template, TemplateSpec } from "./types.ts";
 export const personOf = (actor: string): string => actor.startsWith("person:") ? actor.slice(7) : actor;
 export function templatesFor(app: App, sourceId: string): Template[] {
@@ -47,6 +47,7 @@ export function proposeTemplate(app: App, sourceId: string, spec: TemplateSpec, 
   const s = getSource(app, sourceId); requireTemplate(spec);
   if (s.connection.kind !== "cli-template" || CLOUD_CLI[s.connection.cloud] !== spec.cli) throw new OrbitError("HOLD", "원천과 CLI 종류가 달라요");
   if (s.connection.auth.kind === "cli-login" && spec.env.length) throw new OrbitError("HOLD", "CLI 로그인 틀에는 금고 환경 매핑을 넣지 않아요");
+  if (s.connection.auth.kind === "keys" && hasProfile(spec)) throw new OrbitError("HOLD", "금고 키 틀에는 --profile 을 넣을 수 없어요 — 프로필이 금고 키 대신 쓰여요");
   if (s.connection.auth.kind === "keys" && !["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"].every(name => spec.env.some(e => e.name === name))) throw new OrbitError("HOLD", "키 방식에는 access-id·secret-key 환경 매핑이 필요해요");
   const serialized = JSON.stringify(spec);
   const mask = outputMasker(secretValues(app.env));

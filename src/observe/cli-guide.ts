@@ -66,6 +66,7 @@ export const CLI_TEXT = {
   sso: "AWS SSO(IAM Identity Center) 세션이 만료됐어요 — aws login 이 아니라 aws sso login 으로 다시 로그인하세요",
   // default 방식이 넘긴 이 PC 환경변수 키 — CLI 는 환경변수 키를 로그인한 프로필보다 먼저 쓰므로 aws login 으로는 못 고친다(Codex 델타8).
   envKeys: "이 PC 환경변수의 AWS 키(AWS_ACCESS_KEY_ID)가 거절됐거나 만료됐어요 — 환경변수 키가 로그인보다 먼저 쓰여서 aws login 으로는 고쳐지지 않아요. 환경변수를 확인하세요",
+  profile: (name?: string): string => `못 읽음 — AWS 프로필을 찾지 못했어요${name ? `(이름: ${name})` : ""}. 이 PC 의 AWS 설정(~/.aws/config)에 그 프로필이 있는지, 원천의 프로필 이름이 맞는지 확인해 주세요`,
   permission: "읽기 권한이 없어요 — 로그인·키는 받아들여졌지만 이 로그를 읽을 IAM·역할 권한(예: logs:FilterLogEvents)이 없어요. 권한 정책을 확인하세요",
   unknown: "틀의 python 진입점을 정하면 확인해요",
   module: "python 모듈 진입점(-m)은 실행하지 않고는 설치 여부를 알 수 없어요 — 시험 읽기 ③ 응답에서 확인해요",
@@ -91,6 +92,11 @@ export function loginFailed(stderr: string): boolean {
   // aws login(2.32+) 세션 만료: "Your session has expired ... Please reauthenticate using 'aws login'"(botocore LoginRefreshRequired — Codex 델타4)
   // SSO: "Token has expired and refresh failed"(botocore tokens.py), "The SSO session associated with this profile has expired ... aws sso login"(Codex 델타8).
   return ssoExpired(stderr) || /ExpiredToken|InvalidClientTokenId|UnrecognizedClient|Unable to locate credentials|LoginRefreshRequired|session has expired|reauthenticat|token has expired|SSO session|aws sso login|az login|AADSTS|gcloud auth login|invalid_grant|credential.*(?:expired|invalid|missing)/i.test(stderr);
+}
+
+/** AWS CLI 가 그 이름의 프로필을 모른다(botocore ProfileNotFound: "The config profile (x) could not be found") — ORB-292 S52. */
+export function profileMissing(stderr: string): boolean {
+  return /config profile \([^)\r\n]*\) could not be found/i.test(stderr);
 }
 
 /** python 진입점의 모듈·라이브러리가 없다(예: azure.cli 미설치) — CLI 없음과 같은 안내를 준다(Codex 델타). */

@@ -201,7 +201,8 @@ export function endRun(app: App, id: string, e: RunEnd): boolean {
 }
 
 /** refRoot: refs.root(카드를 낸 저장소)가 이 값인 run(refs JSON 이 깨진 행은 고르지 않는다). */
-export function listRuns(app: App, f: { projectId?: string; agentId?: string; workItemId?: string; status?: RunStatus; kind?: RunKind; refRoot?: string; limit?: number } = {}): Run[] {
+// statuses·hideObserveReads(ORB-297 S71): 실행 기록 화면의 거르기 — 실패·보류만, 5분마다 쌓이는 관측 정기 읽기 숨기기.
+export function listRuns(app: App, f: { projectId?: string; agentId?: string; workItemId?: string; status?: RunStatus; statuses?: readonly RunStatus[]; kind?: RunKind; refRoot?: string; hideObserveReads?: boolean; limit?: number } = {}): Run[] {
   ensureRuns(app);
   const where: string[] = [];
   const args: (string | number)[] = [];
@@ -210,6 +211,10 @@ export function listRuns(app: App, f: { projectId?: string; agentId?: string; wo
   if (f.workItemId !== undefined) (where.push("work_item_id = ?"), args.push(f.workItemId));
   if (f.status !== undefined) (where.push("status = ?"), args.push(f.status));
   if (f.kind !== undefined) (where.push("kind = ?"), args.push(f.kind));
+  if (f.statuses !== undefined && f.statuses.length > 0) (where.push(`status IN (${f.statuses.map(() => "?").join(", ")})`), args.push(...f.statuses));
+  // 관측 정기 읽기 = manual + refs.observe + operation read(observe/index.ts). 시험 읽기(probe)·서버 행동은 사람이 누른 일이라 남긴다.
+  // 키가 없으면 json_extract 가 NULL 이라 NOT(…) 전체가 NULL 이 되어 배포·되묻기 같은 다른 manual 줄까지 빠진다 — COALESCE 로 거짓에 묶는다(Codex r1).
+  if (f.hideObserveReads === true) where.push("NOT COALESCE(kind = 'manual' AND json_valid(refs) AND json_extract(refs, '$.observe') = 1 AND json_extract(refs, '$.operation') = 'read', 0)");
   if (f.refRoot !== undefined) (where.push("(CASE WHEN json_valid(refs) THEN json_extract(refs, '$.root') END) = ?"), args.push(f.refRoot));
   const limit = Math.min(Math.max(f.limit ?? 100, 1), 1000);
   return all<Record<string, unknown>>(app.db, `SELECT * FROM runs ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY started_at DESC LIMIT ?`, ...args, limit).map(toRun);

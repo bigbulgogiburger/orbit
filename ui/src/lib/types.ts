@@ -151,6 +151,8 @@ export type Notification = {
   ref: string | null;
   at: string;
   readAt: string | null;
+  /** 막힘·보류 사유 코드(ORB-291) — 본문에는 없고 작은 표지·다음 길에만 쓴다. 예전 알림·옛 서버는 없음. */
+  code?: string | null;
 };
 
 export type AttentionKind = "decide" | "apply" | "gap" | "blocked" | "alert";

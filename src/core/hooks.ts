@@ -14,6 +14,11 @@ export type AdmissionRequest = {
   kind: "deploy" | "delegate" | "watch" | "routine" | "review" | "observe" | "observe-diagnose" | "observe-action" | "orb-look"; trigger: "human" | "auto"; skillDraft?: boolean; agentId: string | null; projectId: string | null; workItemId?: string | null; brain?: string | null;
   /** 입장 전에 이미 만든 이 일의 run(있으면) — 예산이 동시 입장을 셀 때 자기 자신은 빼려고 쓴다. */
   runId?: string | null;
+  /**
+   * 실행 횟수 한도에 남겨 둘 자리(ORB-297 S06) — 자동 스킬 요약이 1 을 넘긴다. 이번 일까지 세고도 이만큼 남지 않으면 BUDGET_SPARE 로 막고,
+   * 한도 닿음(멈춤 사건)을 열지 않는다 — 사람이 시작하는 맡기기의 자리를 자동 일이 먹지 않게.
+   */
+  leaveRuns?: number;
   /** 위임의 어느 단계에서 묻는가 — 없으면 "start"(입장). 검사 직전 재확인은 "check". */
   stage?: "start" | "check";
   /** 적용된 착수 카드(delegate-start)로 시작한 위임인가 — delegate.ts 가 approvalId 유무로 채운다. */

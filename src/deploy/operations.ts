@@ -9,7 +9,7 @@ import { approve, admission, cardStale, finalGit, gitSnapshot, intentOf, issueCa
 import { credentials, secretRef, serialTarget } from "./credentials.ts";
 import { assertTransportIdentity, deployment, dropDefault, ensureDeploy, targetUsed, fail, getTarget, jobIdentity, owner, pinnedTransportIdentity, record, recordVerify, saveTarget, targetHash } from "./store.ts";
 import { Jenkins } from "./jenkins.ts";
-import { changedParts, staleJobConfig, type JobConfig } from "./job-config.ts";
+import { changedParts, legacyPinned, staleJobConfig, type JobConfig } from "./job-config.ts";
 import type { Target, DeploymentTransport, Deployment, DeploymentConnection, JobCheck } from "./types.ts";
 function safeReason(e: unknown): string {
   const s = e instanceof OrbitError ? e.message.split(":")[0]! : "TRANSPORT_OUTCOME_UNKNOWN";
@@ -31,6 +31,20 @@ async function client(app: App, t: Target, transport: DeploymentTransport, expec
 function sameJobConfig(t: Target, now: JobConfig): void {
   const changed = changedParts(t, now);
   if (changed.length > 0) fail(staleJobConfig(changed)); // GUARD:orb232-stale
+}
+/**
+ * ORB-297 S11: 이전 판 지문(ORB-232 전 — 칸 정보 없음)이 지금 job 과 같으면(몸 통째 해시가 같음) 새 판 지문으로 한 번 다시 고정한다.
+ * 형식만 옮긴다 — 같은지는 sameJobConfig 가 먼저 확인했다. 대상 판은 올리지 않고 감사에 남긴다. 다시 고정한 대상을 돌려준다.
+ */
+function migrateLegacyPin(app: App, t: Target, now: JobConfig): Target {
+  if (!legacyPinned(t) || now.unread || now.legacy !== t.configHash) return t;
+  return tx(app.db, () => {
+    const cur = getTarget(app, t.id);
+    if (cur.version !== t.version || !legacyPinned(cur) || cur.configHash !== now.legacy) return cur;
+    cur.configHash = now.hash; cur.configParts = now.parts; cur.configUnread = false; saveTarget(app, cur);
+    audit(app, "system", "deploy.target.config.migrated", cur.id, { projectId: cur.projectId, reason: "지문 형식이 바뀌어 다시 확인했어요(job 그대로)" });
+    return cur;
+  });
 }
 export async function verifyTarget(app: App, id: string, version: number, personId: string, transport: DeploymentTransport): Promise<Target & { checks: JobCheck[] }> {
   owner(app, personId); const t = getTarget(app, id); if (t.version !== version) fail("SETTINGS_CHANGED");
@@ -67,7 +81,7 @@ export async function requestCard(app: App, id: string, input: Record<string, un
   admission(app, t.projectId);
   if(!t.transportIdentity)fail("JOB_CONFIG_UNVERIFIED: 대상의 운반 정체를 먼저 확인해 주세요");
   const { connection, api } = await client(app, t, transport);
-  try { sameJobConfig(t, await api.config()); return await issueCard(app, t, input, personId); }
+  try { const now = await api.config(); sameJobConfig(t, now); return await issueCard(app, migrateLegacyPin(app, t, now), input, personId); }
   finally { await connection.close(); }
 }
 export async function execute(app: App, approvalId: string, personId: string, seen: { version: number; seenViewHash: string }, sessionLive: () => void, transport: DeploymentTransport, onStarted?: (d: Deployment) => void): Promise<Deployment> {

@@ -100,7 +100,7 @@ test("reject: 코드처럼 보이지 않는 앞말은 떼지 않는다 — 소�
 
 test("ORB-260 nextSteps: 막힘 코드별 다음 길 — 예산·하트비트·실행 장소(+프로젝트), 모르는 코드는 길을 지어내지 않는다", () => {
   assert.deepEqual(plain.nextSteps("BUDGET_HARD"), [{ text: "예산 보기", href: "#/budget" }]);
-  assert.deepEqual(plain.nextSteps("BUDGET_UNSET"), [{ text: "예산 보기", href: "#/budget" }]);
+  assert.deepEqual(plain.nextSteps("BUDGET_UNSET"), [{ text: "예산 정하러 가기", href: "#/budget" }]); // ORB-292: 미설정은 정하러 가는 길
   assert.deepEqual(plain.nextSteps("ESTOP"), [{ text: "하트비트에서 모두 멈춤 풀기", href: "#/heartbeat" }]);
   assert.deepEqual(plain.nextSteps("no_isolated_executor", "p 1"), [
     { text: "실행 장소 정하기", href: "#/exec" },

@@ -68,7 +68,8 @@ export class Jenkins {
       if (/<!DOCTYPE|<!ENTITY/i.test(r.body)) fail("JOB_CONFIG_UNVERIFIED");
       const checks = jobChecks(r.body, this.target);
       if (checks.some(c => c.required && c.status !== "ok")) throw new OrbitError("HOLD", "RESERVED_PARAMETER_UNDECLARED", { checks });
-      return { config: jobDefinition(r.body, root) ?? fail("JOB_CONFIG_UNVERIFIED"), checks };
+      const config = jobDefinition(r.body, root) ?? fail("JOB_CONFIG_UNVERIFIED");
+      return { config: { ...config, legacy: hash(r.body) }, checks }; // ORB-297: 이전 판 지문과 견줄 몸 통째 해시
     } catch (e) { if (e instanceof OrbitError && e.code==="HOLD" && e.message.startsWith("TRANSPORT_IDENTITY_CHANGED:")) throw e;
       if (e instanceof Error && /^(AUTH_REJECTED|PERMISSION_DENIED|RESERVED_PARAMETER)/.test(e.message)) throw e;
       if (!(e instanceof OrbitError) || e.message.startsWith("TRANSPORT_") || e.message === "HTTP_TIMEOUT") return fail("JENKINS_UNREACHABLE"); // GUARD:orb185-unreachable

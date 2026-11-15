@@ -1,7 +1,7 @@
 // 실행 장소 API(ORB-33) — 목록·만들기·지우기·검진은 이 PC 전체 설정이라 전체 owner 만, 프로젝트에 장소 고르기는 그 프로젝트의 관리자(canManageProject)만.
 // 장소를 고르는 것은 무인 실행을 여는 일(docker = 격리)이라 "viewer 아님" 만으로 통과시키지 않는다.
 import { OrbitError } from "../../core/errors.ts";
-import { type ExecLocation, createLocation, deleteLocation, doctorLocation, getLocation, isolatedLocationOf, lastDoctor, listLocations, projectsUsing, setProjectLocation, switchDockerContext } from "../../exec/index.ts";
+import { type ExecLocation, createLocation, deleteLocation, doctorLocation, getLocation, isolatedLocationOf, lastDoctor, lastLocationDoctor, listLocations, projectsUsing, setProjectLocation, switchDockerContext } from "../../exec/index.ts";
 import { type Person, canManageProject, listProjects } from "../../org/projects.ts";
 import { route } from "../router.ts";
 
@@ -10,7 +10,8 @@ function mustOwner(person: Person, what: string): void {
 }
 
 /** 화면에 보일 장소 한 줄 — 어느 프로젝트가 쓰는지와 함께. */
-const view = (app: Parameters<typeof listLocations>[0], loc: ExecLocation) => ({ ...loc, usedBy: projectsUsing(app, loc).map((p) => ({ id: p.id, name: p.name })) });
+// lastDoctor: 이 데몬에서 누른 마지막 장소 검진(ORB-297 S61 — 새로 고침 뒤에도 그대로, 설정이 바뀌면 null).
+const view = (app: Parameters<typeof listLocations>[0], loc: ExecLocation) => ({ ...loc, usedBy: projectsUsing(app, loc).map((p) => ({ id: p.id, name: p.name })), lastDoctor: lastLocationDoctor(app, loc) });
 
 route("GET", "/api/exec-locations", ({ app }) => {
   const locations = listLocations(app).map((l) => view(app, l));

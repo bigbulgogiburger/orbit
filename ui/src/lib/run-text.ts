@@ -72,8 +72,11 @@ const ADMISSION: Record<string, string> = {
   BUDGET_UNPRICED: "가격을 모르는 사용량이 지금 예산 창에 있어 시작하지 않았어요. 예산 화면에서 어떤 실행인지 확인해 주세요.",
   BUDGET_UNSETTLED: "아직 끝나지 않았거나 정산되지 않은 실행이 있어 시작하지 않았어요. 그 실행이 끝난 뒤 다시 해 주세요.",
   BUDGET_RESERVED: "지금 도는 실행까지 세면 실행 횟수 한도가 차서 시작하지 않았어요. 예산 화면에서 한도를 확인해 주세요.",
+  BUDGET_SPARE: "실행 횟수 한도 직전이라 자동 일(스킬 요약)을 건너뛰었어요 — 남은 자리는 맡기기에 남겨 뒀어요. 요약이 필요하면 스킬 화면에서 직접 요청해 주세요.",
   BUDGET_UNKNOWN_USAGE: "사용량을 모르는 실행이 이 예산 창에 있어 시작하지 않았어요. 예산 화면에서 확인해 주세요.",
   BUDGET_UNAVAILABLE: "예산을 읽지 못해 시작하지 않았어요. 잠시 뒤 다시 해 주세요.",
+  // 사람 없이 이 PC 에서 코드를 돌릴 조건이 없음(ORB-291 Z-24) — 다음 길은 nextSteps(실행 장소·무인 허용 카드)
+  no_isolated_executor: "격리 실행 장소도, 적용된 무인 로컬 실행 허용 카드도 없어 시작하지 않았어요. 실행 장소를 정하거나 프로젝트에서 무인 로컬 실행 허용 카드를 받아 주세요.",
 };
 
 const BY_STATUS: Record<string, string> = { running: "도는 중이에요", succeeded: "끝났어요", failed: "실패했어요", cancelled: "취소됐어요", held: "보류됐어요" };
@@ -92,6 +95,9 @@ function codeText(code: string, deploy = false): string | null {
   if (admission !== undefined) return admission;
   // 맡기기 입장 막힘은 outcome 이 "admission:BUDGET_HARD" 꼴(src/delegate/delegate.ts)
   if (code.startsWith("admission:")) return own(ADMISSION, code.slice("admission:".length)) ?? "입장 검사에서 막혀 시작하지 않았어요";
+  // 자동 집기→바로 시작 깨우기의 보류(held:hold 등, ORB-291 S76) — 코드 대신 무슨 뜻인지
+  // ':reset' 은 막힘을 풀어 서버가 옛 보류를 표시한 이력(resetHeldPickups, ORB-288) — 그 뜻을 잃지 않는다(묶음 B4 Codex r1).
+  if (code.startsWith("held:")) return code.endsWith(":reset") ? "보류했어요 — 그 뒤 멈춤을 풀어 다시 집어요" : "보류됐어요 — 시작 조건이 맞으면 다시 집어요";
   if (code.startsWith("deploy-")) {
     const s = own(DEPLOY_STATE, code.slice("deploy-".length));
     if (s) return s.text; // 종류 칸이 이미 '배포'
@@ -158,10 +164,20 @@ export function deployReasonLine(d: { status: string; reason: string; lockReleas
 }
 
 /** 걷어 낼 코드 낱말 — 밑줄 든 대문자 낱말이거나 ESTOP. */
-const CODE_WORD = "[A-Z][A-Z0-9]*_[A-Z0-9_]+|ESTOP";
+// 소문자 밑줄 코드(no_isolated_executor)도 코드다 — 서버 막힘 꼴 "<코드>: <이유>"(ORB-291 Z-24)
+const CODE_WORD = "[A-Z][A-Z0-9]*_[A-Z0-9_]+|ESTOP|[a-z]+(?:_[a-z]+)+";
 
 /** 내부 id 모양(time-mwgwbyx4-1a2b3c4d · run-… · work-…) — 사람에게 뜻이 없다. */
 const INTERNAL_ID = /\b[a-z]{2,12}-[a-z0-9]{6,12}-[0-9a-f]{6,}\b/g;
+
+/**
+ * 글에 든 막힘 코드 하나(ORB-291) — "<코드>: 이유"·"— <코드>: 이유"·"(<코드>)"·"admission:<코드>" 꼴. 다음 길(nextSteps)을 고르는 데만 쓴다. 없으면 null.
+ */
+export function codeIn(text: string | null | undefined): string | null {
+  const t = (text ?? "").trim();
+  const m = new RegExp(`(?:^|— |: |\\()(?:admission:)?(${CODE_WORD})(?:: |\\)|$)`).exec(t);
+  return m ? m[1]! : null;
+}
 
 /**
  * 서버가 이미 남긴 글(알림 본문·경보 이유·카드 만료 이유)에서 코드·내부 id 를 걷어 낸다(ORB-255 Z-24) — 예전 행은 서버를 고쳐도 남아 있다.

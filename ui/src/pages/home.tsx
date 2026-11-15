@@ -21,7 +21,8 @@ import { showFirstSetup } from "@/lib/setup";
 import { agentIdOfHref, inAppHref } from "@/lib/route";
 import { ANSWER, ATTENTION, MODE, SEVERITY, type ToneName } from "@/lib/labels";
 import { staleTextKnown } from "@/lib/decision";
-import { hideCodes, runKindLabel, runLine } from "@/lib/run-text";
+import { codeIn, hideCodes, runKindLabel, runLine } from "@/lib/run-text";
+import { nextSteps, type NextStep } from "@/lib/plain";
 import { feedMotion, repeatsAuthor } from "@/lib/feed-motion";
 import { bumpChange, openCreate, sessionChangeStore, sessionStore, useStore } from "@/lib/store";
 import { IDENTITY_CHECK } from "@/lib/session-change";
@@ -44,7 +45,13 @@ type FeedItem = {
   unread?: boolean;
   notificationId?: string;
   run?: Run;
+  /** 막힘 사유 코드(작은 표지)와 그 사유를 풀러 가는 길(ORB-291) — 본문에는 코드를 두지 않는다. */
+  code?: string | null;
+  steps?: NextStep[];
 };
+
+/** 사유 코드의 다음 길 — 이미 큰 단추(href)로 가는 곳은 빼고. */
+const stepsOf = (code: string | null, projectId: string | null, href: string | null): NextStep[] => nextSteps(code, projectId).filter((x) => x.href !== href);
 
 const DAY = 24 * 3600 * 1000;
 
@@ -97,6 +104,11 @@ function buildFeed(dir: Directory, notes: Notification[]): FeedItem[] {
         title: attentionTitle(i),
         body: attentionBody(i).replace(/^권장: (\w+)$/, (_, a: string) => `추천: ${ANSWER[a] ?? a}`),
         href,
+        ...(() => {
+          // 실행 보류의 사유 코드(admission:no_isolated_executor·BUDGET_HARD: …) — 표지와 다음 길(ORB-291)
+          const code = i.run ? (runLine(i.run).reasonCode ?? codeIn(i.run.outcome) ?? codeIn(i.run.error)) : codeIn(i.why);
+          return { code, steps: stepsOf(code, i.projectId, href) };
+        })(),
         verb: i.href.startsWith("#/work/") ? "일감 보기" : i.href.startsWith("#/agents/") ? "에이전트 보기" : meta.verb,
       } satisfies FeedItem;
     });
@@ -115,6 +127,8 @@ function buildFeed(dir: Directory, notes: Notification[]): FeedItem[] {
       title: n.title,
       body: hideCodes(n.body.split("\n")[0] || n.kind), // 예전 알림의 BUDGET_HARD: 같은 코드 앞머리(ORB-255 Z-24)
       href,
+      code: n.code ?? codeIn(n.body),
+      steps: stepsOf(n.code ?? codeIn(n.body), n.projectId, href),
       verb: "열어 보기",
       unread: n.readAt === null,
       notificationId: n.id,
@@ -206,6 +220,12 @@ function FeedCard({ item, still = false, repeat = false }: { item: FeedItem; sti
               <CheckCheck /> 읽음
             </ActionButton>
           )}
+          {item.steps?.map((x) => (
+            <Button key={x.href} asChild size="sm" variant="outline" className="rounded-full">
+              <a href={x.href}>{x.text}</a>
+            </Button>
+          ))}
+          {item.code && <span className="font-mono text-[11px] text-muted-foreground/70">{item.code}</span>}
           {item.run && item.run.costUsd !== null && <span className="tnum text-xs text-muted-foreground">비용 ${item.run.costUsd.toFixed(4)}</span>}
           {item.run && <IdChip id={item.run.id} max="7rem" />}
         </div>

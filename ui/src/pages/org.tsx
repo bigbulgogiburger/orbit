@@ -109,7 +109,7 @@ export function AgentPage({ id }: { id: string }) {
   const permit = usePermit();
   const q = useApi<{ agent: Agent; runs: Run[]; canManageLook: boolean; reviewBrainKnown: boolean | null; brainRetired?: boolean }>(`/api/agents/${enc(id)}`);
   const brainList = useApi<BrainList>("/api/brains");
-  if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
+  if (q.error) return <ErrorState error={q.error} onRetry={q.reload} back={{ text: "에이전트·조직도로", href: "#/org" }} />;
   if (!q.data) return <PageSkeleton />;
   const { agent: a, runs } = q.data;
   const lead = a.role === "lead"; // GUARD:orb153-role

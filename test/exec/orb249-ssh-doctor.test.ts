@@ -12,6 +12,7 @@ import { makeApp } from "../helpers/app.ts";
 import { git } from "../../src/runner/git.ts";
 import { cleanupAll, initRepo, tmp } from "../runner/helpers.ts";
 import { fakeBin } from "./helpers.ts";
+import { toolVerdict } from "../../ui/src/lib/exec-doctor.ts";
 
 const dbs: ReturnType<typeof openDb>[] = [];
 after(() => { for (const d of dbs) d.close(); });
@@ -73,7 +74,10 @@ test("ORB-249 doctorLocation(ssh): 닿지 못함·원격 저장소 없음 — re
 test("ORB-249 화면: 도구 표는 'ssh 프로그램 · 이 PC 에 있음', 장소 표지는 '원격 연결 됨/원격 검진 실패' — 둘 다 '사용 가능'이 아니다", () => {
   const src = readFileSync(new URL("../../ui/src/pages/exec.tsx", import.meta.url), "utf8");
   assert.match(src, /<b className="text-sm">\{tool\} 프로그램<\/b>/);
-  assert.match(src, /<StateBadge k=\{d\.ok \? "pass" : "fail"\} text=\{d\.ok \? "이 PC 에 있음" : "쓸 수 없음"\} \/>/);
+  // 도구 표지 글은 toolVerdict 한 곳(ORB-297 S60 — 기본 엔진 꺼짐을 따로)
+  assert.match(src, /<StateBadge k=\{d\.ok \? "pass" : "fail"\} text=\{toolVerdict\(d\)\} \/>/);
+  assert.equal(toolVerdict({ ok: true, reason: null }), "이 PC 에 있음");
+  assert.equal(toolVerdict({ ok: false, reason: "설치 안 됨 — PATH 에서 ssh 실행 파일을 찾지 못했어요" }), "쓸 수 없음");
   assert.match(src, /\{doc && <StateBadge k=\{doc\.ok \? "pass" : "fail"\} text=\{locationVerdict\(l\.kind, doc\.ok\)\} \/>\}/);
   assert.match(src, /kind === "ssh" \? \(ok \? "원격 연결 됨" : "원격 검진 실패"\)/, "닿았는데 저장소만 없을 때도 '닿지 못함'이라 한다");
   assert.doesNotMatch(src, /"원격에 닿지 못함"|"엔진에 닿지 못함"/);

@@ -4,6 +4,7 @@ import type { Session } from "./types";
 import type { SessionChange } from "./session-change";
 import { agentIdOfHref, inAppHref } from "./route";
 import { createOpenerFor, openerOf } from "./focus-return";
+import { RELOAD_LABEL, errorNext } from "./concurrent";
 
 function createStore<T>(initial: T) {
   let value = initial;
@@ -50,6 +51,12 @@ export function toast(text: string, tone: Tone = "info", action?: ToastAction) {
   const id = ++toastSeq;
   toastStore.set((xs) => [...xs.slice(-3), action === undefined ? { id, text, tone } : { id, text, tone, action }]);
   setTimeout(() => dismissToast(id), tone === "bad" ? 8000 : 4200);
+}
+/** 실패 알림(ORB-292) — 이유 + 다음 길 단추 하나: 버전 충돌만 「새로 읽기」, 막힘 코드는 그 화면, 다른 프로젝트를 가리키면 그 프로젝트. */
+export function failToast(e: unknown) {
+  const next = errorNext(e);
+  const action = next === null ? undefined : next.kind === "reload" ? { label: RELOAD_LABEL, run: bumpChange } : { label: next.label, run: () => void (location.hash = next.href) };
+  toast(e instanceof Error ? e.message : String(e), "bad", action);
 }
 export const dismissToast = (id: number) => toastStore.set((xs) => xs.filter((x) => x.id !== id));
 

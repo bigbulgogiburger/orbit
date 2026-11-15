@@ -43,11 +43,11 @@ export function requestUnattendedLocal(app: App, projectId: string, allow: boole
     kind: "unattended-local",
     subjectKey: `${projectId}:${allow ? "on" : "off"}`,
     projectId,
-    title: allow ? `${p.name}: 이 PC 에서 무인 검사·위임을 허용할까요?` : `${p.name}: 무인 로컬 실행을 끌까요?`,
+    title: allow ? `${p.name}: 이 PC 에서 무인 검사·맡기기를 허용할까요?` : `${p.name}: 무인 로컬 실행을 끌까요?`,
     body: allow
       ? [
           "켜면 담당 에이전트가 사람 없이 이 PC 에서 저장소의 검사 명령을 돌리고 두뇌에게 일을 맡겨요.",
-          "자동 진단·위임은 가린 로그·코드 조각을 두뇌(예: claude)를 거쳐 그 모델 제공자에게 보낼 수 있어요.", // GUARD:orb152-card
+          "자동 진단·맡기기는 가린 로그·코드 조각을 두뇌(Claude Code·Codex 등)를 거쳐 그 모델 제공자에게 보낼 수 있어요.", // GUARD:orb152-card
           "검사 명령은 저장소 코드(head)를 내 권한으로 실행해요 — worktree 는 보안 샌드박스가 아니에요.",
           "격리 실행 장소(docker)를 붙이면 이 허용 없이도 무인 실행이 돼요. ssh 는 두뇌만 원격이고 검사는 이 PC 라 격리가 아니에요.",
         ].join("\n")

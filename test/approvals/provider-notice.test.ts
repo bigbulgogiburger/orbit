@@ -11,7 +11,7 @@ test("ORB-152 unattended card discloses masked logs and code sent via brain to p
   const app = memApp();
   const p = createProject(app, { name: "고지 시험" }, "test");
   const card = requestUnattendedLocal(app, p.id, true, "test");
-  assert.match(card.body, /자동 진단·위임.*가린 로그·코드 조각.*두뇌.*모델 제공자/);
+  assert.match(card.body, /자동 진단·맡기기.*가린 로그·코드 조각.*두뇌.*모델 제공자/);
   assert.equal(card.recommend, "hold");
 });
 

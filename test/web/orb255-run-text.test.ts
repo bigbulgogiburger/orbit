@@ -231,7 +231,7 @@ test("ORB-255 Z-24 서버 경보: run 경보에 화면용 run 사본(종류·결
   assert.match(src, /why: "변경이 바뀌어 옛 카드가 만료됐어요 — 새 카드가 필요해요", \.\.\.codeOf\(latest\.staleReason \?\? latest\.expiredReason\)/);
   assert.equal(/옛 카드가 만료됐다\(\$\{/.test(src), false, "코드를 why 글에 넣는다");
   // 맡기기 보류 알림 본문에 코드 앞머리를 넣지 않는다 · 공수 카드 만료 이유에 내부 id 를 붙이지 않는다
-  assert.match(readFileSync(new URL("../../src/delegate/delegate.ts", import.meta.url), "utf8"), /`맡기기 보류: \$\{w0\.title\}`, `입장 검사에서 막혔어요 — \$\{started\.hold\.replace\(\/\^\[A-Z\]\[A-Z_\]\{2,\}: \/, ""\)\}`/);
+  assert.match(readFileSync(new URL("../../src/delegate/delegate.ts", import.meta.url), "utf8"), /`맡기기 보류: \$\{w0\.title\}`, `입장 검사에서 막혔어요 — \$\{started\.hold\}`/); // ORB-291: 코드는 notify 가 떼어 code 칸으로(orb291 시험이 본문을 본다)
   assert.doesNotMatch(readFileSync(new URL("../../src/sism/time.ts", import.meta.url), "utf8"), /return `[^`]*: \$\{String\(e\.id\)\}`/);
 });
 

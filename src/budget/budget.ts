@@ -309,7 +309,7 @@ function raiseCardText(app: App, b: Budget, used: number, newLimit: number): { t
   return {
     title: `${who}: 예산 한도에 닿았어요 — ${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]}`,
     body: [
-      `지금 사용 ${fmtMetric(b.metric, used)} / 한도 ${fmtMetric(b.metric, b.limit)} — 새 위임이 멈춰 있어요.`,
+      `지금 사용 ${fmtMetric(b.metric, used)} / 한도 ${fmtMetric(b.metric, b.limit)} — 새 맡기기가 멈춰 있어요.`,
       `승인을 적용하면 이 예산의 한도를 올리고(새 한도: ${fmtMetric(b.metric, newLimit)}) 이 예산의 멈춤만 풀어요. ESTOP·다른 예산의 멈춤은 그대로예요.`,
       `적용 직전에 다시 봐요: 정책이 그 사이 바뀌지 않았는지 · 새 한도가 지금 사용량보다 큰지 · 정산 안 된 run 이 없는지${metricCheck}. 하나라도 아니면 카드는 만료돼요.`,
     ].join("\n"),
@@ -404,7 +404,7 @@ function notifyUnknownUsage(app: App, b: Budget, u: ReturnType<typeof usageOfBud
     projectId: scopeProjectId(app, b),
     kind: "budget",
     severity: "warn",
-    title: `${scopeName(app, b)}: 사용량을 모르는 run 이 있어 토큰 예산이 새 위임을 막아요`,
+    title: `${scopeName(app, b)}: 사용량을 모르는 run 이 있어 토큰 예산이 새 맡기기를 막아요`,
     body: `사용량을 모르는 run 은 0 토큰으로 치지 않아요 — 기다려도 이 창이 끝나는 ${windowEndText(u)} 전에는 풀리지 않아요. 지금 돌리려면 이 예산을 '알림만'으로 바꾸거나 토큰 대신 실행 횟수·걸린 시간 예산을 쓰세요.`,
     ref: "#/budget",
     dedupeKey: `budget:${b.id}:${u.windowKey}:unknown-usage`,
@@ -420,7 +420,7 @@ function hardReached(app: App, b: Budget, u: ReturnType<typeof usageOfBudget>, n
       projectId: scopeProjectId(app, b),
       kind: "budget",
       severity: "urgent",
-      title: `${scopeName(app, b)}: 예산 한도에 닿아 새 위임을 멈췄어요`,
+      title: `${scopeName(app, b)}: 예산 한도에 닿아 새 맡기기를 멈췄어요`,
       body: `${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]} — 사용 ${fmtMetric(b.metric, u.used)} / 한도 ${fmtMetric(b.metric, b.limit)}. ${what === null ? "승인 카드에서 한도를 올리고 재개할 수 있어요." : `${what}을 모르는 run 이 이 창에 있어 지금은 한도를 올리는 카드도 적용되지 않아요 — ${stuckTail(b, u)}.`}`,
       ref: "#/budget",
       dedupeKey: `budget:${b.id}:${wk}:hard:${incident.id}`,
@@ -441,7 +441,7 @@ export function evaluateBudget(app: App, b: Budget, now: Date): void {
       projectId: pid,
       kind: "budget",
       severity: "warn",
-      title: `${scopeName(app, b)}: 가격 모르는 사용량이 있어 금액 예산이 위임을 막아요`,
+      title: `${scopeName(app, b)}: 가격 모르는 사용량이 있어 금액 예산이 맡기기를 막아요`,
       body: "가격을 모르는 사용량은 0원으로 치지 않아요. 두뇌 프로필의 값 매기는 방식(pricing)을 정하거나 창이 넘어가길 기다리세요.",
       ref: "#/budget",
       dedupeKey: `budget:${b.id}:${wk}:unpriced`,
@@ -562,7 +562,7 @@ export function rollWindows(app: App, now: Date): number {
         kind: "budget",
         severity: "info",
         title: b.limit > 0 ? `${scopeName(app, b)}: 예산 창이 넘어가 멈춤이 풀렸어요` : `${scopeName(app, b)}: 예산 창이 넘어갔지만 한도가 0 이라 계속 멈춰요`,
-        body: `${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]} — ${inc.windowKey} 창이 끝났어요.${b.limit > 0 ? "" : " 새 위임을 하려면 승인 카드로 한도를 올리세요."}`,
+        body: `${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]} — ${inc.windowKey} 창이 끝났어요.${b.limit > 0 ? "" : " 새로 맡기려면 승인 카드로 한도를 올려 주세요."}`,
         ref: "#/budget",
         dedupeKey: `budget:${b.id}:${inc.windowKey}:rolled:${inc.id}`,
       });
@@ -586,10 +586,21 @@ export function budgetAdmission(app: App, r: AdmissionRequest): Admission {
   ensureBudget(app);
   const now = app.now();
   const pols = budgetsFor(app, r.projectId, r.agentId);
-  if (pols.length === 0) return no("BUDGET_UNSET", "예산 미설정 — 한도를 정하거나 무제한을 명시하세요");
+  if (pols.length === 0) return no("BUDGET_UNSET", "예산 미설정이에요 — 예산 화면에서 한도를 정하거나 무제한으로 정해 주세요");
   const gating = pols.filter((b) => !b.unlimited && b.hardStop);
   const usage = new Map(gating.map((b) => [b.id, usageOfBudget(app, b, now)]));
   const label = (b: Budget) => `${scopeName(app, b)} ${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]}`;
+  // ORB-297 S06: 자동 일이 실행 횟수 한도의 마지막 자리를 쓰지 않게 — 한도 닿음 검사(사건을 여는 쪽)보다 먼저 보고, 막아도 사건을 열지 않는다.
+  const leave = r.leaveRuns ?? 0;
+  if (leave > 0) {
+    const exclude = { runId: r.runId ?? null, workItemId: null };
+    for (const b of gating) {
+      if (b.metric !== "runs") continue;
+      const used = (usage.get(b.id) as ReturnType<typeof usageOfBudget>).used;
+      const pending = unsettledRuns(app, refOf(b), exclude).length;
+      if (used + pending + 1 + leave > b.limit) return no("BUDGET_SPARE", `실행 횟수 한도 직전이라 자동 일을 건너뛰었어요(${label(b)}: 사용 ${used} + 도는 ${pending} / ${b.limit}) — 남은 자리는 사람이 시작하는 맡기기에 남겨 둬요`); // GUARD:orb297-spare
+    }
+  }
   for (const b of gating) {
     const u = usage.get(b.id) as ReturnType<typeof usageOfBudget>;
     const open = openHardNow(app, b, now);

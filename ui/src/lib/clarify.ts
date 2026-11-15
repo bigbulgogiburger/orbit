@@ -3,6 +3,7 @@
 import { isUnsupported, pickableBrains } from "./brains.ts";
 import { CLI_NAME, DETECT_LABEL, detectView } from "./setup.ts";
 import type { Brain, DetectedBrain } from "./types.ts";
+import { josa } from "./plain.ts";
 
 export type ClarifyQuestion = { text: string; options: { label: string; description: string }[]; recommended: number };
 /** code: 입장에서 막힌 줄의 거절 코드(ORB-206, 옛 줄에는 없다). */
@@ -239,8 +240,12 @@ export function syncInstructions(s: { base: string; text: string }, server: stri
  * 에이전트 양식의 「만들기」를 끄는 이유(ORB-272) — 두 탭 모두 프로젝트 기본값이 '없음'이라, 사람이 고르지 않은 프로젝트의 담당이 생기지 않게.
  * 담당(lead)은 프로젝트를 골라야 하고, 전체 owner 가 아니면 프로젝트 없는 에이전트(전사)는 만들 수 없다(서버 mustManage). 켜도 되면 null.
  */
-export function agentFormWhy(v: Readonly<Record<string, string | boolean>>, owner: boolean): string | null {
-  if (v.projectId !== "") return null;
+export function agentFormWhy(v: Readonly<Record<string, string | boolean>>, owner: boolean, agents: readonly { name: string; role: string; projectId: string | null; status: string }[] = []): string | null {
+  if (v.projectId !== "") {
+    // 한 프로젝트에 담당은 하나 — 만든 뒤 거절되기 전에 그 자리에서 이유와 다른 길(ORB-292 B-25). 서버도 같은 판단으로 거절한다.
+    const lead = v.role === "lead" ? agents.find((a) => a.role === "lead" && a.projectId === v.projectId && a.status !== "retired") : undefined;
+    return lead === undefined ? null : `이 프로젝트에는 이미 담당 ${lead.name}${josa(lead.name, "이", "가")} 있어요 — 역할을 구현·리뷰 등으로 바꾸면 만들 수 있어요`;
+  }
   if (v.role === "lead") return "담당은 맡을 프로젝트를 골라야 해요 — 프로젝트를 고르거나 역할을 바꿔 주세요";
   if (!owner) return "프로젝트를 골라 주세요 — 프로젝트 없는 에이전트(전사)는 전체 owner 만 만들 수 있어요";
   return null;

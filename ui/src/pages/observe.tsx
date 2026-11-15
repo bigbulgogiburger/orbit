@@ -46,6 +46,8 @@ export type Source = {
   lastProbeAt?: string | null;
   /** 다음 정기 읽기 시각(서버 계산, 정기 읽기 대상이 아니면 null). */
   nextReadAt?: string | null;
+  /** 모두 멈춤(ESTOP) 중이라 정기 읽기를 쉬는가(ORB-291 S08). */
+  readPaused?: boolean;
   pendingHost: { fingerprint: string } | null;
   hostKey: { fingerprint: string } | null;
   secretPresent?: SecretPresence;
@@ -485,7 +487,7 @@ function AddSource({ done, vault, guides, onNotice }: {
                   ["on", "새 에러를 보면 자동 진단 (격리 또는 적용된 무인 카드 필요)"],
                 ])}
                 <p className="text-xs text-muted-foreground">
-                  진단하면 가린 로그 일부가 두뇌(예: claude)를 거쳐 그 모델 제공자에게 가요. {/* GUARD:orb152-auto */}
+                  진단하면 가린 로그 일부가 두뇌(Claude Code·Codex 등)를 거쳐 그 모델 제공자에게 가요. {/* GUARD:orb152-auto */}
                 </p>
                 <Notice>
                   금고가 준비되지 않았다면 비밀 인증 저장은 막혀요.
@@ -556,6 +558,7 @@ function SourceSettings({ source, reload }: {
           variant="outline"
           onAct={() => api("PATCH",
             `/api/observe/sources/${enc(source.id)}`, { sshPath, sudo })}
+          ok="연결 설정을 저장했어요 — 다음 읽기부터 이 설정을 써요"
           after={reload}
           confirm={sudo
             ? "고정 명령을 sudo 로 실행해요. 비밀번호는 받지 않아요."
@@ -655,7 +658,10 @@ export function ObservePage() {
               마지막으로 읽은 때: {s.lastReadAt
                 ? <When iso={s.lastReadAt} /> : "없음"}
               {s.lastProbeAt && <> · 연결 확인: <When iso={s.lastProbeAt} /></>}
-              {nextReadText(s.nextReadAt) && <> · 다음 정기 읽기: {nextReadText(s.nextReadAt)}</>}
+              {s.readPaused === true
+                ? <> · 정기 읽기: 모두 멈춤 중이라 쉬어요</>
+                : nextReadText(s.nextReadAt)
+                  && <> · 다음 정기 읽기: {nextReadText(s.nextReadAt)}</>}
             </p>
             <CliNotice cli={s.cli ?? null} />
             {s.problem && (
@@ -777,7 +783,7 @@ export function ObservationNote({ workId }: { workId: string }) {
           {d.incident.snippet}
         </pre>
         <p className="text-xs text-muted-foreground">
-          진단하면 가린 로그 일부가 두뇌(예: claude)를 거쳐 그 모델 제공자에게 가요. {/* GUARD:orb152-manual */}
+          진단하면 가린 로그 일부가 두뇌(Claude Code·Codex 등)를 거쳐 그 모델 제공자에게 가요. {/* GUARD:orb152-manual */}
         </p>
         <div className="flex flex-wrap gap-2">
           {d.sources.map((s) => (

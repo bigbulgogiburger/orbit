@@ -16,8 +16,8 @@ export const KEY_ENV: Record<TemplateSpec["cli"], Readonly<Record<string, string
   aws: { AWS_ACCESS_KEY_ID: "access-id", AWS_SECRET_ACCESS_KEY: "secret-key", AWS_SESSION_TOKEN: "session-token" },
   az: {}, gcloud: {}, ncloud: {}, nhncloud: {},
 };
-const FLAGS: Record<TemplateSpec["cli"], string[]> = {
-  aws: ["--region", "--log-group-name", "--log-stream-name", "--log-stream-names", "--filter-pattern", "--start-time", "--end-time", "--limit", "--no-paginate", "--output", "--no-cli-pager", "--start-from-head"],
+export const FLAGS: Record<TemplateSpec["cli"], readonly string[]> = {
+  aws: ["--profile", "--region", "--log-group-name", "--log-stream-name", "--log-stream-names", "--filter-pattern", "--start-time", "--end-time", "--limit", "--no-paginate", "--output", "--no-cli-pager", "--start-from-head"],
   az: ["--workspace", "--analytics-query", "--timespan", "--output", "--only-show-errors", "--subscription"],
   gcloud: ["--project", "--limit", "--format", "--freshness", "--order", "--bucket", "--location", "--view"], ncloud: [], nhncloud: [],
 };
@@ -26,6 +26,29 @@ const FLAGS: Record<TemplateSpec["cli"], string[]> = {
 export const SLOT_FLAGS: Record<TemplateSpec["cli"], Partial<Record<"start" | "end" | "filter", readonly string[]>>> = {
   aws: { start: ["--start-time"], end: ["--end-time"], filter: ["--filter-pattern"] },
   az: {}, gcloud: {}, ncloud: {}, nhncloud: {},
+};
+// ORB-298: 만들기 대화 지시문과 정적 검사가 같은 표를 본다 — 클라우드마다 사람에게 물을 칸(그 CLI 읽기에 실제로 쓰는 것만)과
+// 데몬 OS 별 실행 파일 예. 예는 programProblem 을 통과해야 한다(test/observe/orb298-template-rules.test.ts).
+export const ASK_FIELDS: Record<TemplateSpec["cli"], readonly string[]> = {
+  aws: ["리전(--region)", "로그 그룹 이름(--log-group-name)", "CLI 자체 로그인이면 쓸 프로필 이름(--profile, 기본 프로필이면 빼요)"],
+  az: ["Log Analytics workspace id(--workspace)", "고정 KQL 질의(--analytics-query)"],
+  gcloud: ["프로젝트 id(--project)", "고정 로그 필터(위치 인자)"],
+  ncloud: [], nhncloud: [],
+};
+export const FILTER_MAX = 256;
+export type DaemonOs = "windows" | "posix";
+export const daemonOs = (platform: NodeJS.Platform = process.platform): DaemonOs => platform === "win32" ? "windows" : "posix";
+export const EXE_EXAMPLES: Record<DaemonOs, Record<"aws" | "az" | "gcloud", readonly TemplateSpec["program"][]>> = {
+  posix: {
+    aws: [{ exe: "/opt/homebrew/bin/aws", prefix: [] }, { exe: "/usr/local/bin/aws", prefix: [] }, { exe: "aws", prefix: [] }],
+    az: [{ exe: "/opt/homebrew/bin/az", prefix: [] }, { exe: "az", prefix: [] }],
+    gcloud: [{ exe: "/opt/homebrew/bin/gcloud", prefix: [] }, { exe: "gcloud", prefix: [] }],
+  },
+  windows: {
+    aws: [{ exe: "C:\\Program Files\\Amazon\\AWSCLIV2\\aws.exe", prefix: [] }],
+    az: [{ exe: "C:\\Program Files\\Microsoft SDKs\\Azure\\CLI2\\python.exe", prefix: ["-I", "-m", "azure.cli"] }],
+    gcloud: [{ exe: "C:\\Program Files (x86)\\Google\\Cloud SDK\\google-cloud-sdk\\platform\\bundledpython\\python.exe", prefix: ["-I", "C:\\Program Files (x86)\\Google\\Cloud SDK\\google-cloud-sdk\\lib\\gcloud.py"] }],
+  },
 };
 const hold = (s: string): never => { throw new OrbitError("HOLD", s); };
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -41,6 +64,8 @@ function hasShape(input: Record<string, unknown>): boolean {
     object(input.parse) && (input.parse.mode === "lines" || input.parse.mode === "json" && [input.parse.items, input.parse.time, input.parse.timeFormat, input.parse.message].every(v => typeof v === "string") && [input.parse.id, input.parse.next].every(v => v === undefined || typeof v === "string")) &&
     Array.isArray(input.env) && input.env.every(e => object(e) && typeof e.name === "string" && typeof e.field === "string");
 }
+/** 틀 인자에 AWS --profile(또는 --profile=…)이 있는가. */
+export const hasProfile = (spec: TemplateSpec): boolean => spec.args.some(a => typeof a === "string" && a.split("=")[0] === "--profile");
 export function programProblem(spec: TemplateSpec): string | null {
   const { exe, prefix } = spec.program;
   const name = typeof exe === "string" ? basename(exe.replaceAll("\\", "/")).toLowerCase() : "";
@@ -84,7 +109,7 @@ export function checkTemplate(input: unknown): TemplateCheck {
       slotsOk &&= used.has(key) && object(value);
       if (!object(value)) continue;
       if (key === "filter") {
-        slotsOk &&= keys(value, ["max", "fallback"]) && Number.isInteger(value.max) && Number(value.max) >= 1 && Number(value.max) <= 256;
+        slotsOk &&= keys(value, ["max", "fallback"]) && Number.isInteger(value.max) && Number(value.max) >= 1 && Number(value.max) <= FILTER_MAX;
         try { filterValue(value.fallback, Number(value.max)); } catch { slotsOk = false; }
       } else slotsOk &&= keys(value, ["format"]) && ["epoch-ms", "epoch-s", "iso"].includes(String(value.format));
     }
@@ -97,6 +122,9 @@ export function checkTemplate(input: unknown): TemplateCheck {
     const names = new Set<string>();
     const envOk = spec.env.length <= 3 && spec.env.every(e => object(e) && keys(e, ["name", "field"]) && typeof e.name === "string" && !names.has(e.name) && (names.add(e.name), true) && Object.hasOwn(KEY_ENV[spec.cli], e.name) && KEY_ENV[spec.cli][e.name] === e.field && SECRET_FIELDS.includes(e.field));
     add("environment", envOk, envOk ? "자식 전용 자격 이름 허용 목록" : "허용되지 않은 자격 환경 이름이에요");
+    // ORB-298 Codex r1: AWS CLI 는 --profile 이 있으면 환경 키를 버리고 그 프로필 자격을 쓴다 — 금고 키(env 매핑) 틀에는 넣지 못한다.
+    const profileOk = !(spec.env.length > 0 && hasProfile(spec)); // GUARD:orb298-keys-profile
+    add("profile", profileOk, profileOk ? "자격 출처 하나" : "금고 키 틀에는 --profile 을 넣을 수 없어요 — 프로필이 금고 키 대신 쓰여요");
   } catch { add("shape", false, "틀의 값 모양을 확인하세요"); }
   return { ok: items.every(i => i.ok), items };
 }

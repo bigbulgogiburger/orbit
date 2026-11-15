@@ -1,6 +1,6 @@
 // 같은 것을 두 탭(또는 두 사람)이 볼 때(ORB-256) — React 없는 순수 함수, 시험이 직접 부른다.
-// 1) 버전 충돌(409)에는 늘 「새로 읽기」 2) 다른 곳에서 먼저 답한 승인 카드는 말없이 닫히지 않게 알림 3) 고르던 배포 대상이 꺼지면 한 줄.
-import { josa } from "./plain.ts";
+// 1) 버전 충돌(409)에만 「새로 읽기」 — HOLD·업무 거절 409 는 사유 코드의 다음 길(ORB-292) 2) 다른 곳에서 먼저 답한 승인 카드는 말없이 닫히지 않게 알림 3) 고르던 배포 대상이 꺼지면 한 줄.
+import { josa, nextSteps } from "./plain.ts";
 
 export const RELOAD_LABEL = "새로 읽기";
 
@@ -9,6 +9,38 @@ export function isConflictError(e: unknown): boolean {
   if (e === null || typeof e !== "object") return false;
   const x = e as { status?: unknown; code?: unknown };
   return x.status === 409 || x.code === "CONFLICT";
+}
+
+/** 버전 충돌을 알리는 거절 코드(서버 "<코드>: <이유>" 의 코드 또는 화면이 다시 던진 오류의 code). */
+const STALE_CODES: ReadonlySet<string> = new Set(["GATE_CHANGED", "STALE_CARD", "VIEW_CHANGED"]);
+/** 서버의 버전 충돌 글 꼴 — '다른 곳에서 먼저 고쳤어요', '그 사이 … 바뀌었어요 — 새로 읽고 다시 하세요' 등. */
+const STALE_TEXT = /바뀌었|먼저 고쳤|먼저 답했|새로 읽|새로 고쳐|새로 보고/;
+
+/**
+ * 다른 곳에서 먼저 바뀌어 거절됐는가(ORB-292) — 이때만 「새로 읽기」가 맞는 길이다.
+ * 판정 보류(HOLD — 예산 미설정·ESTOP 등)는 다시 읽어도 그대로라 아니다. 업무 거절(쓰는 곳이 있어 못 지움 등)도 아니다.
+ */
+export function isStaleConflict(e: unknown): boolean {
+  if (!isConflictError(e)) return false;
+  const x = e as { code?: unknown; hint?: unknown; detail?: unknown; raw?: unknown; message?: unknown };
+  if (x.code === "HOLD") return false; // GUARD:orb292-stale-only
+  if ((typeof x.code === "string" && STALE_CODES.has(x.code)) || (typeof x.hint === "string" && STALE_CODES.has(x.hint))) return true;
+  if (x.detail !== null && typeof x.detail === "object" && "version" in x.detail) return true;
+  const raw = typeof x.raw === "string" && x.raw !== "" ? x.raw : typeof x.message === "string" ? x.message : "";
+  return STALE_TEXT.test(raw);
+}
+
+/** 거절 알림의 단추 — 버전 충돌이면 「새로 읽기」, 막힘 코드면 그 화면, 다른 프로젝트를 가리키면 그 프로젝트. 없으면 null. */
+export type ErrorNext = { kind: "reload" } | { kind: "go"; label: string; href: string };
+export function errorNext(e: unknown): ErrorNext | null {
+  if (isStaleConflict(e)) return { kind: "reload" };
+  if (e === null || typeof e !== "object") return null;
+  const x = e as { hint?: unknown; detail?: unknown };
+  const step = nextSteps(typeof x.hint === "string" ? x.hint : null)[0];
+  if (step !== undefined) return { kind: "go", label: step.text, href: step.href };
+  const pid = x.detail !== null && typeof x.detail === "object" ? (x.detail as { projectId?: unknown }).projectId : undefined;
+  if (isConflictError(e) && typeof pid === "string" && pid !== "") return { kind: "go", label: "그 프로젝트로 가기", href: `#/projects/${encodeURIComponent(pid)}` };
+  return null;
 }
 
 /** 편집 칸 충돌 띠 — 무엇을 누르면 어떻게 되는지까지. */

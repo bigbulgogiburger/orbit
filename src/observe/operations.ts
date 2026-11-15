@@ -377,7 +377,7 @@ export async function diagnose(app: App, workId: string, sourceId: string, trigg
       if (action && refused === 0) { // 읽지 못한 읽기가 생긴 진단은 보류로 끝나므로 새 행동 카드를 내지 않는다(ORB-162). GUARD:orb162-no-action
         d.data.approvalId = proposeAction(app, sourceId, workId, action.name, proposal.action!.reason, `agent:${agent.id}`).id;
       }
-      if (proposal.codeChange === true) d.data.summary += "\n코드 수정은 기존 저장소 위임 → 직접 검사 → AI 리뷰 → 결정 카드 → 로컬 머지 게이트에서 진행하세요.";
+      if (proposal.codeChange === true) d.data.summary += "\n코드 수정은 기존 저장소 맡기기 → 직접 검사 → AI 리뷰 → 결정 카드 → 로컬 머지 게이트에서 진행하세요.";
       if (commands.length === 0) break;
       if (round === 2) d.data.summary += "\n3라운드 상한에 닿았어요. 마지막 읽기 결과는 자료로 남기고 여기서 멈췄어요.";
     }

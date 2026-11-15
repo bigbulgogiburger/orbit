@@ -8,6 +8,7 @@ import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as clarify from "../../ui/src/lib/clarify.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
+import * as runFilter from "../../ui/src/lib/run-filter.ts";
 import * as labels from "../../ui/src/lib/labels.ts";
 import { RUN_ID_RE, type RunFocus, parseHash, runFocusOf } from "../../ui/src/lib/route.ts";
 
@@ -64,6 +65,9 @@ function renderRuns(focus: RunFocus, responses: Record<string, { data?: unknown;
       if (name === "@/lib/api") return { enc: encodeURIComponent };
       if (name === "@/lib/clarify") return clarify;
       if (name === "@/lib/run-text") return runText; // ORB-255 — 실행 줄 글·종류 이름(진짜 모듈)
+      if (name === "@/lib/run-filter") return runFilter; // ORB-297 — 거르기 주소(진짜 모듈)
+      if (name === "react") return { useState: <T,>(v: T | (() => T)) => [typeof v === "function" ? (v as () => T)() : v, () => {}] };
+      if (name === "@/lib/utils") return { cn: (...xs: unknown[]) => xs.filter(Boolean).join(" ") };
       if (name === "@/lib/format") return { usd: String, num: String };
       if (name === "@/lib/labels") return { COST_STATUS: {}, RUN_KIND: {} };
       return new Proxy({}, { get: (_, key) => String(key) });
@@ -72,7 +76,9 @@ function renderRuns(focus: RunFocus, responses: Record<string, { data?: unknown;
   const tree = expand(module.exports.RunsPage!({ focus }));
   return { calls, tree, nodes: flat(tree), text: text(tree) };
 }
-const LIST = { "/api/runs?limit=100": { data: { runs: [] } } };
+// 목록은 기본 거르기(관측 정기 읽기 숨김, ORB-297)로 읽는다 — 가리킨 실행은 그 거르기와 상관없이 따로 읽는다.
+const LIST_PATH = runFilter.runsQuery(runFilter.DEFAULT_RUN_FILTER);
+const LIST = { [LIST_PATH]: { data: { runs: [] } } };
 const oldRun = { id: "run-old-1", kind: "delegate", status: "held", summary: "근거", error: null, outcome: "no-change", costUsd: null, costStatus: "none", refs: {}, startedAt: "2026-10-01T00:00:00Z", agentId: null, brain: "ro", usage: null };
 
 test("ORB-200-R1 해시 길 — #/runs?run=<id> 를 실행 화면 길로 읽고 run 을 넘긴다(모양이 틀리면 id 없음) · App 이 RunsPage 에 넘긴다", () => {
@@ -87,7 +93,7 @@ test("ORB-200-R1 해시 길 — #/runs?run=<id> 를 실행 화면 길로 읽고 
 
 test("ORB-200-R1 실행 화면 — run 이 있으면 /api/runs/<id> 로 그 run 하나를 따로 읽어 목록 맨 위 '가리킨 실행'에 그린다(최근 100건 밖이어도)", () => {
   const out = renderRuns({ asked: true, id: "run-old-1" }, { ...LIST, "/api/runs/run-old-1": { data: { run: oldRun } } });
-  assert.deepEqual(out.calls, ["/api/runs?limit=100", "/api/runs/run-old-1"]);
+  assert.deepEqual(out.calls, [LIST_PATH, "/api/runs/run-old-1"]);
   const sections = out.nodes.filter((n) => n.type === "Section").map((n) => n.props.title);
   assert.deepEqual(sections, ["가리킨 실행", "최근 0건"], "가리킨 실행이 맨 위가 아니다");
   const focused = out.nodes.find((n) => n.type === "Section" && n.props.title === "가리킨 실행")!;
@@ -105,6 +111,6 @@ test("ORB-200-R1 실행 화면 — run 값 모양이 틀리면 서버에 묻지 
   assert.deepEqual(bad.calls.filter((p) => p !== null && p.startsWith("/api/runs/")), []);
   assert.match(bad.text, /그 실행을 찾지 못했어요/);
   const none = renderRuns({ asked: false, id: null }, LIST);
-  assert.deepEqual(none.calls, ["/api/runs?limit=100"]);
+  assert.deepEqual(none.calls, [LIST_PATH]);
   assert.doesNotMatch(none.text, /찾지 못했어요|가리킨 실행/);
 });

@@ -14,9 +14,9 @@ import type { CredentialSnapshot } from "./secrets.ts";
 import { maskJournal } from "./group.ts";
 import type { Source } from "./types.ts";
 import type { Template } from "./types.ts";
-import { CLOUD_CLI, fillSlots, KEY_ENV, parseOutput, parseOutputPage, requireTemplate, templateHash, type SlotValues } from "./template.ts";
+import { CLOUD_CLI, fillSlots, hasProfile, KEY_ENV, parseOutput, parseOutputPage, requireTemplate, templateHash, type SlotValues } from "./template.ts";
 import { appliedTemplate } from "./template-card.ts";
-import { CLI_TEXT, CliProblemError, type CliProblemCode, isGuidedCli, loginFailed, moduleMissing, permissionDenied, runOutcomeOf, ssoExpired, tagRun } from "./cli-guide.ts";
+import { CLI_TEXT, CliProblemError, type CliProblemCode, isGuidedCli, loginFailed, moduleMissing, permissionDenied, profileMissing, runOutcomeOf, ssoExpired, tagRun } from "./cli-guide.ts";
 
 export type Tool = (cli: string, args: string[], o: { cwd: string; env: Record<string, string>; timeoutSec: number; maxBytes: number }) => Promise<ArgvResult>;
 const tools = new WeakMap<App, Tool>();
@@ -82,8 +82,11 @@ export function safeLog(raw: string, secrets: string[], onMasked?: (text: string
   return text
     .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, ""); // OBSERVE_REDACTION
 }
-function checked(r: ArgvResult, cli: string, remoteRead = false): ArgvResult {
+/** 사람이 넣은 ssh 실행 파일을 띄우지 못함(ORB-292 H-17) — 설치 문제('ssh CLI 필요')가 아니라 연결 설정의 경로 문제다. */
+export const SSH_PATH_MISSING = "못 읽음 — 넣은 SSH 실행 파일 경로를 찾지 못했어요. 연결 설정의 'SSH 실행 파일' 경로를 확인하거나, 비워 두면 이 PC 의 ssh 를 써요";
+function checked(r: ArgvResult, cli: string, remoteRead = false, customPath?: string | null): ArgvResult {
   if (!r.started && isGuidedCli(cli)) throw new CliProblemError("cli-missing", CLI_TEXT.missing(cli)); // GUARD:cli-missing
+  if (!r.started && customPath) throw new OrbitError("HOLD", SSH_PATH_MISSING);
   if (!r.started) throw new OrbitError("HOLD", `못 읽음 — ${cli} CLI 필요`);
   if (/bad permissions|UNPROTECTED PRIVATE KEY FILE/i.test(r.stderr)) throw new OrbitError("HOLD", "못 읽음 — 키 파일을 이 PC 의 다른 계정도 읽을 수 있어서 Windows ssh 가 거절했어요. 키 파일 권한을 내 계정만 읽게 바꾸거나, Git 의 ssh 를 고르세요.");
   if (/sudo:.*(?:password is required|a password is required|no tty|terminal is required)/i.test(r.stderr)) throw new OrbitError("HOLD", "못 읽음 — sudo 비밀번호가 필요한 서버(NOPASSWD 만 지원)");
@@ -150,7 +153,7 @@ export async function sshRead(app: App, s: Source, words: string[], credentials:
       }
       if (passValue !== null) {
         beforeLaunch?.();
-        const version = checked(await invoke(app, s.connection.sshPath ?? "ssh", ["-V"], childEnv(app.env)), "ssh");
+        const version = checked(await invoke(app, s.connection.sshPath ?? "ssh", ["-V"], childEnv(app.env)), "ssh", false, s.connection.sshPath);
         const m = /OpenSSH(?:_for_Windows)?[_ ](\d+)\.(\d+)/.exec(version.stdout + version.stderr);
         if (!m || Number(m[1]) < 8 || (Number(m[1]) === 8 && Number(m[2]) < 4)) throw new OrbitError("HOLD", "못 읽음 — SSH_ASKPASS_REQUIRE 지원 OpenSSH 8.4 이상이 필요해요");
         pass = await askpass(app, dir, passValue);
@@ -171,7 +174,7 @@ export async function sshRead(app: App, s: Source, words: string[], credentials:
       onLaunch({ started: r.started, exitCode: r.exitCode, timedOut: r.timedOut, truncated: r.truncated, note: Boolean(r.note), line });
     }
     // systemctl status uses 3 for a stopped service; that is diagnostic data, not an unreadable source.
-    checked(acceptedExit.includes(Number(r.exitCode)) ? { ...r, exitCode: 0 } : r, "ssh", true);
+    checked(acceptedExit.includes(Number(r.exitCode)) ? { ...r, exitCode: 0 } : r, "ssh", true, s.connection.sshPath);
     const stderr = withoutSshNotices(r.stderr);
     const output = r.stdout + (stderr ? `\n${stderr}` : "");
     const display: string[] = [];
@@ -207,7 +210,7 @@ export async function scanHost(app: App, id: string, personId: string, expected?
   const t = s.connection.target;
   let host: string; let port: number;
   if ("alias" in t) {
-    const r = checked(await invoke(app, s.connection.sshPath ?? "ssh", ["-G", "-o", "PermitLocalCommand=no", "--", t.alias], childEnv(app.env)), "ssh");
+    const r = checked(await invoke(app, s.connection.sshPath ?? "ssh", ["-G", "-o", "PermitLocalCommand=no", "--", t.alias], childEnv(app.env)), "ssh", false, s.connection.sshPath);
     host = word(/^hostname (.+)$/m.exec(r.stdout)?.[1], /^[A-Za-z0-9][A-Za-z0-9.:-]{0,252}$/);
     port = integer(Number(/^port (\d+)$/m.exec(r.stdout)?.[1]), 1, 65535);
   } else { host = t.host; port = t.port; }
@@ -256,6 +259,8 @@ export async function cloudRead(app: App, s: Source, credentials: CredentialSnap
   beforeLaunch?.();
   const raw = await invoke(app, "aws", args, env);
   // Classify private stderr by fixed credential signatures only; the stderr text itself is never retained.
+  // 없는 프로필(ORB-292 S52) — '종료 코드 255' 대신 무엇이 없는지. stderr 는 고정 서명 판정에만 쓴다.
+  if (raw.started && profileMissing(raw.stderr)) throw new OrbitError("HOLD", CLI_TEXT.profile(c.auth.kind === "profile" ? c.auth.name : undefined));
   if (raw.started && permissionDenied(raw.stderr)) throw new CliProblemError("permission", CLI_TEXT.permission);
   // Key-based credentials (vault keys, or this PC's env keys passed by the default mode) cannot be fixed by `aws login`.
   const envKeys = c.auth.kind === "default" && !!credentials.defaults.AWS_ACCESS_KEY_ID;
@@ -289,6 +294,7 @@ export async function templateRead(app: App, s: Source, tpl: Template, credentia
   if (s.connection.kind !== "cli-template" || CLOUD_CLI[s.connection.cloud] !== tpl.spec.cli) throw new OrbitError("HOLD", "명령 틀 원천 종류가 달라요");
   const spec = tpl.spec; requireTemplate(spec);
   const keyAuth = s.connection.auth.kind === "keys";
+  if (keyAuth && hasProfile(spec)) throw new TemplateReadError("credentials", "금고 키 원천의 틀에 --profile 이 있어요 — 프로필이 금고 키 대신 쓰이니 틀을 다시 만들어 주세요"); // ORB-298 Codex r1
   // The default mode passes this PC's AWS env keys; the CLI prefers them over a login, so `aws login` cannot fix them (Codex delta8).
   const envKeys = !keyAuth && spec.cli === "aws" && !!credentials.defaults.AWS_ACCESS_KEY_ID;
   const env = childEnv(app.env);
@@ -304,6 +310,7 @@ export async function templateRead(app: App, s: Source, tpl: Template, credentia
     // Inspect private stderr for fixed credential signatures; never retain the private text. null = the CLI answered (exit 0).
     const problemOf = (r: ArgvResult): TemplateReadError | null => {
       if (r.started && isGuidedCli(spec.cli) && moduleMissing(r.stderr)) return new TemplateReadError("response", CLI_TEXT.missing(spec.cli), "cli-missing");
+      if (spec.cli === "aws" && r.started && profileMissing(r.stderr)) return new TemplateReadError("credentials", CLI_TEXT.profile());
       if (permissionDenied(r.stderr)) return new TemplateReadError("credentials", CLI_TEXT.permission, "permission");
       if (loginFailed(r.stderr)) return keyAuth ? new TemplateReadError("credentials", CLI_TEXT.keys, "keys") : spec.cli === "aws" && ssoExpired(r.stderr) ? new TemplateReadError("credentials", CLI_TEXT.sso, "sso") : envKeys ? new TemplateReadError("credentials", CLI_TEXT.envKeys, "keys") : new TemplateReadError("credentials", CLI_TEXT.login(), "login");
       if (!r.started) return new TemplateReadError("response", "CLI 실행을 시작하지 못했어요"); // found but not launched: no evidence

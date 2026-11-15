@@ -10,6 +10,7 @@ import { transformSync } from "esbuild";
 import * as brains from "../../ui/src/lib/brains.ts";
 import * as setup from "../../ui/src/lib/setup.ts";
 import * as plainLib from "../../ui/src/lib/plain.ts";
+import * as formatLib from "../../ui/src/lib/format.ts"; // 순수 함수 — 보류 사유의 예산 창 끝 시각(ORB-291 localizeDayStarts)
 
 const uiDir = fileURLToPath(new URL("../../ui/src/", import.meta.url));
 const ui = (p: string) => readFileSync(join(uiDir, p), "utf8").replaceAll("\r\n", "\n");
@@ -40,6 +41,7 @@ function loadUi(file: string, extra: string, mocks: Record<string, unknown>) {
     require(name: string) {
       if (name === "react") return react;
       if (name === "@/lib/plain") return plainLib; // 순수 함수라 진짜를 쓴다(ORB-260)
+      if (name === "@/lib/format") return formatLib;
       if (name === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
       if (name in mocks) return mocks[name];
       return loose;
@@ -229,7 +231,10 @@ test("ORB-196-ui-unset: 일감 실행 줄이 예산 미설정 보류면 이유�
   assert.equal(text(link), "지금 정하기");
   const other = row("admission:ESTOP", "모두 멈춤(ESTOP) 중");
   assert.ok(!nodes(other).some((n) => n.type === "a" && n.props.href === "#/budget"));
-  assert.match(text(other), /입장 검사에서 막혔어요 \(ESTOP\)/);
+  // ORB-291: 제목에 코드를 붙이지 않고(코드는 작은 표지) 사유의 다음 길을 단다
+  assert.match(text(other), /입장 검사에서 막혔어요/);
+  assert.doesNotMatch(text(other), /막혔어요 \(ESTOP\)/);
+  assert.match(text(other), /하트비트에서 모두 멈춤 풀기/);
 });
 
 const READY_CLAUDE = { brains: [{ kind: "claude-code", found: true, login: { status: "logged-in", authMethod: "claude.ai" } }] };

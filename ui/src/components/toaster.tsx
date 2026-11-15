@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from "lucide-react";
 import { cn } from "cn";
 import { dismissToast, toastStore, useStore, type Tone } from "@/lib/store";
+import { codeParts } from "@/lib/plain";
 
 const ICON: Record<Tone, typeof Info> = { ok: CircleCheck, bad: CircleAlert, info: Info, warn: TriangleAlert };
 const COLOR: Record<Tone, string> = { ok: "text-ok", bad: "text-bad", info: "text-primary", warn: "text-warn" };
@@ -56,7 +57,7 @@ export function Toaster() {
             >
               <I className={cn("mt-0.5 size-4 shrink-0", COLOR[t.tone])} aria-hidden="true" />
               <div className="min-w-0 flex-1 text-pretty">
-                {t.text}
+                {codeParts(t.text).map((p, i) => (p.code ? <code key={i} className="rounded bg-secondary px-1 font-mono text-[12px]">{p.text}</code> : p.text))}
                 {t.action && (
                   <button
                     type="button"

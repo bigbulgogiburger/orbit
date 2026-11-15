@@ -27,7 +27,8 @@ test("GET /api/heartbeat: ESTOP·틱·프로젝트별 담당 에이전트·무�
   assert.equal(v.estop.on, false);
   const p = v.projects.find((x) => x.id === w.project.id);
   assert.deepEqual([p?.lead?.name, p?.unattended.ok, p?.currentRun, p?.strikes], [w.lead.name, false, null, 0]);
-  assert.match(p?.unattended.reason ?? "", /사람이 누르세요/);
+  // 이유에 다음 길이 있다(ORB-291 — 예전 '검사는 사람이 누르세요' 대신 무엇을 하면 풀리는지)
+  assert.match(p?.unattended.reason ?? "", /실행 장소를 정하거나 프로젝트에서 무인 로컬 실행 허용 카드를 받아 주세요/);
   assert.deepEqual(v.wakes, []);
 });
 

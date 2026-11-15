@@ -280,7 +280,8 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
           <When iso={t.lastAttemptAt} className="text-xs" />
         </span>
       </div>
-      {t.lastResult && t.lastResult.message !== "" && <p className={cn("text-xs break-words text-pretty", t.lastResult.status === "ok" ? "text-muted-foreground" : "text-bad")}>{t.lastResult.message}</p>}
+      {/* 연결 확인이 같은 실패를 같은 말로 이미 보이면 한 줄만(ORB-292 S67) */}
+      {t.lastResult && t.lastResult.message !== "" && !(t.kind === "github" && t.lastGithubProbe?.ok === false && t.lastGithubProbe.message === t.lastResult.message) && <p className={cn("text-xs break-words text-pretty", t.lastResult.status === "ok" ? "text-muted-foreground" : "text-bad")}>{t.lastResult.message}</p>}
       {t.kind === "gitlab" && <ProbeView p={t.lastProbe} />}
       {t.kind === "jira" && <p className={cn("text-xs break-words text-pretty", t.lastJiraProbe?.ok === false ? "text-bad" : "text-muted-foreground")}>{t.lastJiraProbe ? `${t.lastJiraProbe.message}${t.lastJiraProbe.serverVersion ? ` · ${t.lastJiraProbe.serverVersion}` : ""}` : "연결 확인 전이에요 — 인증·서버 정보를 읽기만 해서 확인해요."}</p>}
       {t.kind === "github" && (

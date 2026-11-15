@@ -15,7 +15,7 @@ import { OrbitError, idOf, intIn, text } from "../../core/errors.ts";
 import { createAgent, getAgent, listAgents, orgChart, releaseAgent, setAgentLook, setAgentStatus, updateAgent } from "../../org/agents.ts";
 import { createGoal, goalTree, setGoalStatus, goalSubtreeIds } from "../../org/goals.ts";
 import { type Person, addPerson, attachRepo, canApprove, canManageProject, createProject, getPerson, getProject, listMembers, listPeople, myRolesOf, removeMember, setMember, syncProjects, updateProject } from "../../org/projects.ts";
-import { endRun, listRuns, startRun, touchRun } from "../../org/runs.ts";
+import { endRun, listRuns, RUN_STATUSES, type RunStatus, startRun, touchRun } from "../../org/runs.ts";
 import { WORK_STATUSES } from "../../org/schema.ts";
 import { type WorkStatus, createWork, getWork, listWork, transitionWork, updateWork } from "../../org/work.ts";
 import { answerGitCard, applyGitCard, checkLogOf, checkNow, issueGitCardOff, repoOf, reviewAsRun, safeRev, trustHeadOf } from "../gitcards.ts";
@@ -208,7 +208,21 @@ route("PATCH", "/api/work/:id", asWorkApprover(({ app, params, body, actor }) =>
 route("POST", "/api/work/:id/transition", asWorkApprover(({ app, params, body, actor }) => transitionWork(app, params.id as string, body.status, actor)));
 
 // ── run ──
-route("GET", "/api/runs", ({ app, query }) => ({ runs: listRuns(app, { projectId: query.get("projectId") ?? undefined, agentId: query.get("agentId") ?? undefined, limit: limitOf(query, 50) }) }));
+/** 실행 기록 거르기(ORB-297 S71) — status=failed,held(쉼표), hide=observe-read. 모르는 값은 거절(조용히 다 보이지 않게). */
+function runStatusesOf(query: URLSearchParams): RunStatus[] | undefined {
+  const v = query.get("status");
+  if (v === null || v === "") return undefined;
+  const xs = v.split(",");
+  if (!xs.every((x): x is RunStatus => (RUN_STATUSES as readonly string[]).includes(x))) throw new OrbitError("BAD_INPUT", "status 는 running·succeeded·failed·cancelled·held 중에서 골라 주세요");
+  return xs;
+}
+function hideOf(query: URLSearchParams): boolean {
+  const v = query.get("hide");
+  if (v === null || v === "") return false;
+  if (v !== "observe-read") throw new OrbitError("BAD_INPUT", "hide 는 observe-read 만 알아요");
+  return true;
+}
+route("GET", "/api/runs", ({ app, query }) => ({ runs: listRuns(app, { projectId: query.get("projectId") ?? undefined, agentId: query.get("agentId") ?? undefined, statuses: runStatusesOf(query), hideObserveReads: hideOf(query), limit: limitOf(query, 50) }) }));
 
 // ── 두뇌 ──
 route("GET", "/api/brains", async ({ app }) => {

@@ -163,7 +163,7 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
       }
       // 위임 후보의 카드 — 기본 범위와 다른 범위라 저장소 화면 맨 아래에서야 보이던 것을, 같은 규칙으로 올린다.
       for (const { c, cs } of candidates) {
-        const label = `${title} · 위임 후보 ${c.head.slice(0, 12)}`;
+        const label = `${title} · 맡기기 후보 ${c.head.slice(0, 12)}`;
         const candidateHref = `${href}?head=${c.head}&base=${c.base}`;
         if (cs.available) cardLines(cs, label, candidateHref);
         else push("gap", { title: label, why: `변경을 읽지 못했어요: ${cs.reason ?? "?"}`, projectId: p.id, href: candidateHref, at: null });

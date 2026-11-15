@@ -13,7 +13,7 @@ import { useDir } from "@/hooks/use-directory";
 import { go } from "@/hooks/use-route";
 import { enc, post } from "@/lib/api";
 import { candidateCardHref } from "@/lib/decision";
-import { absTime, deadlineText, localizeTimes } from "@/lib/format";
+import { absTime, deadlineText, localizeDayStarts, localizeTimes } from "@/lib/format";
 import { WORK_LIST_CAP, findGoal, workApiPath, workListCapped, workListHref } from "@/lib/goal-work";
 import { PRIORITY, WORK, WORK_BOARD, WORK_KIND, workNextOf } from "@/lib/labels";
 import { PERMISSION_REQUEST_LINK, WATCH_HOLD_LINK, isBudgetUnset, watchHoldHref, writeDeniedNote } from "@/lib/setup";
@@ -21,7 +21,7 @@ import { bumpChange, openCreate } from "@/lib/store";
 import type { Goal, Run, WorkDetail, WorkItem } from "@/lib/types";
 import { TrackerExports, TrackerNote } from "@/pages/trackers";
 import { ObservationNote } from "@/pages/observe";
-import { heldToast, josa, plainText, ro } from "@/lib/plain";
+import { heldToast, josa, nextSteps, plainText, ro, splitCode } from "@/lib/plain";
 import { pickedBy, type Picked } from "@/lib/pickup";
 
 type View = "list" | "board";
@@ -293,13 +293,32 @@ const OUTCOME: Record<string, string> = {
 function outcomeText(o: string | null): string {
   if (!o) return "진행 중";
   if (isBudgetUnset(o)) return "예산이 정해지지 않아 막혔어요";
-  if (o.startsWith("admission:")) return `입장 검사에서 막혔어요 (${o.slice("admission:".length)})`;
+  // 코드는 제목에 두지 않는다 — 아래 이유 줄의 작은 표지와 다음 길로(ORB-291 S03)
+  if (o.startsWith("admission:")) return "입장 검사에서 막혔어요";
   if (o.startsWith("brain:")) return `두뇌가 일을 마치지 못했어요 (${o.slice("brain:".length)})`;
   return OUTCOME[o] ?? o;
 }
 
 const idsOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 const strOf = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
+
+/** 보류 사유 코드 — outcome "admission:<코드>" 가 먼저, 없으면 이유 글의 "<코드>: " 앞머리(ORB-291). */
+const holdCode = (outcome: string | null, error: string | null | undefined): string | null => (outcome?.startsWith("admission:") ? outcome.slice("admission:".length) : splitCode(error ?? "").code);
+
+/** 보류 사유의 작은 코드 표지와 그 사유를 풀러 가는 길(ORB-291 S03·S73) — 모르는 코드는 표지만. */
+function HoldSteps({ code, projectId }: { code: string | null; projectId: string }) {
+  if (code === null) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs">
+      {nextSteps(code, projectId).map((x) => (
+        <a key={x.href} href={x.href} className="font-medium text-primary hover:underline">
+          {x.text}
+        </a>
+      ))}
+      <span className="font-mono text-[11px] text-muted-foreground/70">{code}</span>
+    </div>
+  );
+}
 
 /** 예산 미설정으로 막혔을 때 — 이유와 예산 화면으로 가는 "지금 정하기"(ORB-196). 예산 유무를 화면에서 다시 계산하지 않고 서버가 준 보류 이유만 본다. */
 function BudgetUnsetNote() {
@@ -395,7 +414,8 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
         </span>
         <When iso={r.startedAt} className="text-xs" />
       </div>
-      {(r.error || r.summary) && <p className="text-xs break-words text-pretty text-muted-foreground">{plainText(r.error ?? r.summary ?? "")}</p>}
+      {(r.error || r.summary) && <p className="text-xs break-words text-pretty text-muted-foreground">{localizeDayStarts(plainText(r.error ?? r.summary ?? ""))}</p>}
+      {r.status === "held" && !isBudgetUnset(r.outcome) && <HoldSteps code={holdCode(r.outcome, r.error)} projectId={w.projectId} />}
       {r.status === "held" && isBudgetUnset(r.outcome) && <BudgetUnsetNote />}
       {denied && (
         <Notice tone="warn">
