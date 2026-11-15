@@ -14,6 +14,7 @@ import { addPerson, addRepo } from "../../src/org/projects.ts";
 import { checkLogOf } from "../../src/web/gitcards.ts";
 import * as checkHelp from "../../ui/src/lib/check-help.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
+import * as formWhy from "../../ui/src/lib/form-why.ts";
 import * as mergeGate from "../../ui/src/lib/merge-gate.ts";
 import { cardScenario } from "../runner/helpers.ts";
 import { cleanup, memApp } from "./helpers.ts";
@@ -177,6 +178,7 @@ function renderGate(check: { state: string; label: string; receiptId: string | n
     require(n: string) {
       if (n === "react") return { useState: (v: unknown) => [v, () => {}] };
       if (n === "@/lib/check-help") return checkHelp;
+      if (n === "@/lib/form-why") return formWhy; // ORB-316: 지적 처리 이유 줄
       if (n === "@/lib/merge-gate") return mergeGate;
       if (n === "@/lib/decision") return decision;
       if (n === "@/lib/labels") return { STATE: {} };

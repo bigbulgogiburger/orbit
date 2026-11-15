@@ -44,6 +44,7 @@ const ALLOW: Readonly<Record<string, string>> = {
   "pages/projects.tsx|role === m.role": "바꾼 것이 없음 — title 로만",
   "pages/org.tsx|!dirty || left < 0 || conflict": "넘친 글자 수 줄·부딪힘 안내가 바로 위에 보이고, 나머지는 바꾼 것이 없음(title)",
   "pages/org.tsx|!dirty": "바꾼 것이 없음 — title 로만",
+  "pages/skill-draft.tsx|lockWhy !== null": "질문 카드 — 진행 중 이유는 카드 안 <Why why={draftButtonWhy(lockWhy, closed)}>, 닫힘은 화면 머리 안내(draft-closed) 한 번(ORB-316 재확인 9 · orb316 시험이 고정)",
 };
 
 test("ORB-265 꺼질 수 있는 실행 단추는 모두 보이는 이유를 가진다 — disabledReason, 또는 *Why 값을 같은 파일에서 <Why why={…}> 로 보임", () => {
@@ -103,13 +104,13 @@ test("ORB-265 UAT 목록 화면마다 꺼진 단추에 그 이유 글이 이어�
     const s = read(file);
     for (const n of needles) assert.ok(s.includes(n), `${file}: ${n}`);
   };
-  has("pages/skill-draft.tsx", "disabled={saveWhy !== null} disabledReason={saveWhy}", "evalsWhy(items)", "최대 {MAX_EXPECTATIONS}개 — 지금"); // K-55
+  has("pages/skill-draft.tsx", "disabled={saveWhy !== null} disabledReason={draftButtonWhy(saveWhy, closed)}", "evalsWhy(items)", "최대 {MAX_EXPECTATIONS}개 — 지금"); // K-55
   assert.doesNotMatch(read("pages/skill-draft.tsx"), /placeholder="채점 기준은 줄마다 하나, 최대 8개"/, "K-55: 규칙이 자리글에만 있다");
   // A-12 → ORB-294 S23: 이유는 단추 줄 밖에, 실제 단추 이름(「정하기」·「무제한」)으로
   has("components/first-setup.tsx", "<Why why={limitWhy} />", `const limitWhy = limit.trim() === "" ? BUDGET_EMPTY_WHY : null;`, "하루 실행 한도를 적으면 「정하기」를 누를 수 있어요 — 한도 없이 두려면 「무제한」을 눌러 주세요.");
   assert.doesNotMatch(read("components/first-setup.tsx"), /무제한으로 두기'를/, "없는 단추 이름을 가리킨다");
   has("components/agent-builder.tsx", "어떤 에이전트가 필요한지 적으면 시작할 수 있어요"); // B-22
-  has("components/deploy.tsx", "className={DEPLOY_FORM} noValidate", "const saveWhy=firstWhy(missing,jobWhy);", `<Why id={id+"save-why"} why={saveWhy}/>`, `{jobWhy&&<p id={id+"job-why"}`); // G-05
+  has("components/deploy.tsx", "className={DEPLOY_FORM} noValidate", "const saveWhy=firstWhy(missing,jobWhy===null?null:JOB_FIX_WHY);", `<Why id={id+"save-why"} why={saveWhy}/>`, `{jobWhy&&<p id={id+"job-why"}`); // G-05
   has("pages/budget.tsx", "disabledReason={createWhy}", "대상 프로젝트를 골라 주세요", "한도를 넣거나 '무제한'을 골라 주세요", "한도에 닿아 멈춘 동안은 지우지 못해요", `disabledReason="새 한도를 넣어 주세요(0 은 0 이에요)"`); // I-03·I-09·I-23
   has("pages/memory.tsx", "overSizeWhy(size, max / 1024)"); // K-08
   has("pages/sism.tsx", "확정할 공수가 없어요", "disabledReason={confirmWhy}", "끊을 고객사가 없어요", "disabledReason={linkWhy}"); // K-37·S079

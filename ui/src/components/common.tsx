@@ -2,7 +2,7 @@
 // 규칙: 서버에서 온 글은 React 텍스트로만 넣는다(HTML 로 해석하지 않는다).
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
-import { Check, Copy, Loader2, RotateCw } from "lucide-react";
+import { Check, Copy, Loader2, Plus, RotateCw } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -234,7 +234,8 @@ export function EmptyState({ title = "지금은 할 일이 없어요", hint, act
 }
 
 /** 먼저 할 일 단추들(ORB-247) — 만들기 창을 열거나 그 화면으로 간다. before: 창을 닫는 등 누르기 직전에 할 일. */
-export function NeedButtons({ actions, before, size = "sm" }: { actions: readonly NeedAction[]; before?: () => void; size?: "sm" | "default" }) {
+/** plus — 만들기 단추(create)에 「+」를 붙인다: 같은 화면의 다른 빈 칸 만들기 단추(「+ 저장소 붙이기」·「+ 일감 만들기」)와 같은 모양(ORB-316 C-11). */
+export function NeedButtons({ actions, before, size = "sm", plus = false }: { actions: readonly NeedAction[]; before?: () => void; size?: "sm" | "default"; plus?: boolean }) {
   return (
     <>
       {actions.map((a, i) =>
@@ -244,6 +245,7 @@ export function NeedButtons({ actions, before, size = "sm" }: { actions: readonl
           </Button>
         ) : (
           <Button key={a.label} type="button" size={size} variant={i === 0 ? "default" : "outline"} className="rounded-full" onClick={() => { before?.(); if (a.create) openCreate(a.create, a.preset); if (a.focus) focusSection(a.focus); }}>
+            {plus && a.create && <Plus />}
             {a.label}
           </Button>
         ),
@@ -265,7 +267,7 @@ export function AgentEmpty({ projectId, compact = true, hint, why = null }: { pr
       compact={compact}
       title="아직 에이전트가 없어요"
       hint={(why === null ? need : null) ?? hint ?? "담당(lead) 에이전트를 만들면 프로젝트의 새 변경·일감·기한을 대신 지켜봐요."}
-      action={why === null ? <NeedButtons actions={[action]} /> : <Why why={why} />}
+      action={why === null ? <NeedButtons actions={[action]} plus /> : <Why why={why} />}
     />
   );
 }
@@ -337,7 +339,11 @@ export function Shimmer({ className }: { className?: string }) {
   return <div className={cn("shimmer rounded-xl", className)} aria-hidden="true" />;
 }
 
+export const STALE_TAB_HINT = "다른 탭에서 로그인이 바뀌어 이 탭은 새 내용을 읽어 넣지 않아요(다른 사람 권한으로 읽은 값을 보이지 않으려고) — 위 띠의 「새로 고침」을 눌러 주세요.";
 export function PageSkeleton() {
+  // 다른 탭에서 로그인이 바뀐 옛 탭은 새 결과를 넣지 않는다(use-api, #276) — 뼈대가 끝없는 로딩처럼 남지 않게 그 사실을 말한다(ORB-318 S035)
+  const changed = useStore(sessionChangeStore) !== null;
+  if (changed) return <EmptyState title="새로 고침해야 보여요" hint={STALE_TAB_HINT} />;
   return (
     <div className="space-y-6" aria-busy="true" aria-label="읽는 중">
       <div className="space-y-3">

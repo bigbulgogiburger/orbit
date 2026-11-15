@@ -13,9 +13,11 @@ export function SessionBanner({ inline = false }: { inline?: boolean }) {
   return (
     <div
       role="alert"
+      data-session-banner={inline ? "inline" : "top"}
       className={cn(
         "pointer-events-auto flex flex-wrap items-center gap-3 border-warn/40 bg-warn-soft px-4 py-2.5 text-sm text-pretty text-warn",
-        inline ? "rounded-2xl border" : "sticky top-0 z-[60] border-b",
+        // 창 안에 같은 띠가 있으면 위 띠는 숨긴다 — 같은 말이 두 번이고, 위 띠(z-[60])가 창 머리 제목을 덮었다(ORB-318 S003)
+        inline ? "rounded-2xl border" : "sticky top-0 z-[60] border-b [body:has([data-session-banner=inline])_&]:hidden",
       )}
     >
       <UserRoundX className="size-4 shrink-0" aria-hidden="true" />

@@ -76,7 +76,9 @@ export function endedCardView(a: EndedCard, newer: { id: string } | null = null)
       ? { text: "배포 카드 새로 받기", href: project }
       : a.kind === "delegate-start" && work
         ? { text: "일감 보기", href: work }
-        : null;
+        : a.kind === "time-confirm"
+          ? { text: "공수 탭에서 카드 새로 받기", href: "#/sism?tab=time" } // ORB-318 S083: 만료 띠에 다음 길
+          : null;
   if (a.status === "superseded" || reason === "view-changed")
     return { title: "대체됨", text: newer ? "카드 내용이 바뀌어 새 판이 나왔어요 — 새 판에서 답해 주세요." : "카드 내용이 바뀌어 새 판으로 대체됐어요.", code, next: again };
   if (reason === "deadline" || reason === "CARD_EXPIRED") {

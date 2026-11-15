@@ -11,15 +11,18 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { useApi, type ApiState } from "@/hooks/use-api";
 import { enc, get, post } from "@/lib/api";
 import { type GateFix, MERGE_OFF_TEXT, fixOf, humanApproveWhy } from "@/lib/check-help";
+import { firstWhy } from "@/lib/form-why";
 import { NO_DECIDE_PUSH, canDecideProject, changedSince } from "@/lib/decision";
 import { short } from "@/lib/format";
 import { josa, ro } from "@/lib/plain";
-import { type GateRefusal, type MergeGate, type MergeResult, type PushPreview, type PushResult, type SeenGate, activeRefusal, branchName, canMerge, canPush, canShowPush, gateChips, humanReviewBody, mergeBody, mergedStateOf, needsHuman, pushBody, pushResultText, refusalText, seenGateOf, shownGate } from "@/lib/merge-gate";
+import { type GateRefusal, type MergeGate, type MergeResult, type PushPreview, type PushResult, type SeenGate, activeRefusal, branchName, canMerge, canPush, canShowPush, gateChips, humanReviewBody, mergeBody, mergedStateOf, needsHuman, nothingToMerge, pushBody, pushResultText, refusalText, seenGateOf, shownGate } from "@/lib/merge-gate";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { ProjectMember } from "@/lib/types";
 
 const stale = () => Promise.reject(new Error("판정을 읽지 못했어요 — 새로 고쳐 주세요"));
 
+/** 열린 필수 지적 처리 단추가 꺼진 이유 — 처리 이유 칸이 비었을 때. */
+export const FINDING_REASON_WHY = "위 '처리 이유' 칸을 채우면 「고쳤음」·「수용」을 누를 수 있어요";
 // why(ORB-244): 이 프로젝트의 결정 권한이 없을 때 이유(저장소 화면의 decideWhy) — 지적 처리·사람 검토·병합을 끄고 이유를 보인다(서버가 다시 검사한다).
 // fixes(ORB-253): 보류 이유를 푸는 길 — 저장소 화면이 단추를 넘긴다(검사 실행·AI 리뷰·카드로·지적으로). 없으면 그 줄에 단추를 그리지 않는다.
 export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }: { base: string; gate: ApiState<MergeGate>; setTarget: (target: string) => void; why?: string | null; fixes?: Partial<Record<GateFix, ReactNode>> }) {
@@ -76,8 +79,13 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
   const ev = g.evidence;
   // 사람 검토 '검토함'은 이 변경의 최신 검사 영수증이 있어야 서버가 받는다 — 없으면 미리 끄고 이유와 「검사 실행」을 보인다(ORB-253).
   const approveWhy = humanApproveWhy(ev?.check);
+  // 지적 「고쳤음」·「수용」이 꺼진 이유 — 지적마다 되풀이하지 않고 목록 아래 오른쪽에 한 줄(ORB-316 재확인 4).
+  const resolveWhy = firstWhy(why, [reason.trim() === "", FINDING_REASON_WHY]);
   // 서버가 이 줄의 길을 따로 골랐으면(승인 쪽 STALE → 결정 카드, ORB-290) 그 길을, 아니면 코드의 기본 길.
-  const fixFor = (code: string, fix?: GateFix): ReactNode => {
+  // 합칠 것이 없는 변경이면 검사·리뷰를 다시 권하는 단추를 그리지 않는다(ORB-318). 서버가 '단추 없음'을 고른 줄도(대상 가지가 움직임).
+  const nothing = nothingToMerge(g);
+  const fixFor = (code: string, fix?: GateFix | "none"): ReactNode => {
+    if (nothing || fix === "none") return null;
     const f = fix ?? fixOf(code);
     return f === null ? null : (fixes[f] ?? null);
   };
@@ -137,7 +145,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
                         size="sm"
                         variant="outline"
                         className="rounded-full"
-                        disabled={reason.trim() === "" || why !== null}
+                        disabled={resolveWhy !== null}
                         onAct={() => post(`${base}/findings/resolve`, { reviewId: f.reviewId, findingId: f.findingId, kind, reason: reason.trim() })}
                         confirmTitle={kind === "fixed" ? "'고쳤음'으로 처리할까요?" : "'수용'으로 처리할까요?"}
                         confirm="이 지적을 사람이 처리한 것으로 남겨요. 한 번 남기면 바꿀 수 없어요(AI 리뷰 기록은 그대로 둬요)."
@@ -154,10 +162,11 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
                   </li>
                 ))}
               </ul>
+              <Why id="findings-why" why={resolveWhy} className="text-right" />
             </div>
           )}
 
-          {needsHuman(g) && (
+          {needsHuman(g) && !nothing && (
             <div className="space-y-2 rounded-2xl p-4 ring-1 ring-border">
               <h3 className="flex items-center gap-2 text-sm font-semibold">
                 <UserCheck className="size-4 text-primary" aria-hidden="true" /> 사람 검토 기록
@@ -238,7 +247,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
               )}
             </p>
             <div className="mt-1 flex flex-wrap items-center gap-2">
-              <h2 className="text-lg leading-snug font-bold sm:text-xl">{merged ? "합쳤어요" : pass ? "합쳐도 돼요" : "아직 합치면 안 돼요"}</h2>
+              <h2 className="text-lg leading-snug font-bold sm:text-xl">{merged ? "합쳤어요" : pass ? "합쳐도 돼요" : nothing ? "합칠 것이 없어요" : "아직 합치면 안 돼요"}</h2>
               <StateBadge k={merged ? "succeeded" : pass ? "PASS" : "HOLD"} text={merged ? "합침" : pass ? "통과" : "보류"} />
             </div>
             {merged ? (
@@ -276,6 +285,16 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
             <summary className="cursor-pointer text-sm font-semibold text-pretty">합친 뒤에 남은 안내 {g.explain.length}개 — 이미 합친 변경이라 다시 합칠 수 없어요</summary>
             <div className="mt-3 space-y-5">{warnings}</div>
           </details>
+        ) : nothing ? (
+          <>
+            <Notice tone="info" icon={<CircleCheck className="size-4" />}>
+              <b>합칠 것이 없어요</b> — head 가 이미 {branch} 에 들어 있어요. 검사·리뷰를 다시 하지 않아도 돼요. 새 커밋이 오면 그 변경으로 다시 판정해요.
+            </Notice>
+            <details className="rounded-2xl p-4 ring-1 ring-border" data-testid="nothing-to-merge">
+              <summary className="cursor-pointer text-sm font-semibold text-pretty">판정에 남은 안내 {g.explain.length}개 — 합칠 것이 없어 풀지 않아도 돼요</summary>
+              <div className="mt-3 space-y-5">{warnings}</div>
+            </details>
+          </>
         ) : (
           warnings
         )}

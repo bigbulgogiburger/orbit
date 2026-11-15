@@ -360,14 +360,14 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
       </div>
 
       {(ch.config.url || ch.config.chatId) && (
-        <p className="min-w-0 truncate font-mono text-xs text-muted-foreground" title={ch.config.url ?? ch.config.chatId}>
-          {ch.config.url ?? `대화방 ${ch.config.chatId}`}
+        <p className="min-w-0 truncate text-xs text-muted-foreground" title={ch.config.url ?? ch.config.chatId}>
+          {ch.config.url ? <span className="font-mono">{ch.config.url}</span> : <>대화방 <span className="font-mono">{ch.config.chatId}</span></>}
         </p>
       )}
       {/* 봇 토큰이 가는 곳 — 기본(Telegram)이 아니면 보인다(전송 대상을 미리 보이기). */}
       {ch.kind === "telegram" && ch.config.apiBase && ch.config.apiBase !== TELEGRAM_API && (
-        <p className="min-w-0 truncate font-mono text-xs text-warn" title={ch.config.apiBase}>
-          보내는 곳(토큰 포함) {ch.config.apiBase}
+        <p className="min-w-0 truncate text-xs text-warn" title={ch.config.apiBase}>
+          보내는 곳(토큰 포함) <span className="font-mono">{ch.config.apiBase}</span>
         </p>
       )}
 

@@ -14,6 +14,10 @@ export function firstWhy(...rules: readonly (readonly [boolean, string] | string
 
 /** 서버 배포 대상 job 규칙(src/deploy/store.ts)과 같은 판정 — 틀리면 무엇이 틀렸고 어떻게 고치는지. 비었으면 null(빈 칸은 따로 말한다). */
 export const JOB_PATH_WHY = "job 경로는 '/' 로 나눈 이름(영문·숫자·_ . - 와 띄어쓰기)만 쓸 수 있고 '.'·'..'·빈 조각은 안 돼요 — 예: folder/job";
+/** 저장 단추 아래 이유 줄 — job 규칙 전문은 칸 바로 아래에 한 번만 있다(ORB-316 G-05: 같은 안내가 두 번 나왔다). */
+export const JOB_FIX_WHY = "위 고정 job 칸의 안내대로 경로를 고쳐 주세요";
+/** 새 예산 정책 「만들기」 아래 이유 줄 — '같은 정책이 이미 있어요' 전문은 위 노란 상자에 한 번만(ORB-316 재확인 5). */
+export const BUDGET_DUP_WHY = "위 「그 정책 고치기」로 있는 정책을 고쳐 주세요";
 export function jobPathWhy(job: string): string | null {
   const t = job.trim(); // 서버도 앞뒤 공백을 떼고 본다(text())
   if (t === "") return null;
@@ -37,10 +41,15 @@ export function evalsWhy(items: readonly { id: number; prompt: string; expectati
   return null;
 }
 
+export const DRAFT_CLOSED_WHY = "닫힌 대화예요 — 새 대화를 시작해 주세요";
+/** 닫힌 대화는 머리에 한 번 알리고 꺼진 단추마다 같은 이유를 되풀이하지 않는다(ORB-316 재확인 9) — 닫힘이 아닌 이유는 그대로. */
+export function draftButtonWhy(why: string | null, closed: boolean): string | null {
+  return closed ? null : why;
+}
 /** 스킬 만들기 대화가 지금 손댈 수 없는 이유 — 닫힘·진행 중. */
 export function draftLockWhy(d: { status: string; busy: string | null }): string | null {
   return firstWhy(
-    [d.status === "closed", "닫힌 대화예요 — 새 대화를 시작해 주세요"],
+    [d.status === "closed", DRAFT_CLOSED_WHY],
     [d.busy === "test", "시험·채점 중이에요 — 끝나면 할 수 있어요"],
     [d.busy !== null, "AI 가 답을 만드는 중이에요 — 끝나면 할 수 있어요"],
   );

@@ -124,7 +124,7 @@ test("ORB-198-ui 에이전트 대화창 소스 — 요청은 /api/clarify(시작
 // ── #234 감사(S135) — 코드를 못 읽는 일감 대화에는 읽게 하는 다음 길 ──
 test("ORB-234 코드를 읽지 않는 이유마다 고칠 곳 링크 — 서버 이유 글과 맞춘다", () => {
   const s = (reason: string | null, read = false, projectId: string | null = "p 1") => ({ purpose: "work", repo: { read, reason }, projectId }) as const;
-  assert.deepEqual(clarify.readNextStep(s("이 두뇌는 Claude Code 가 아니에요"), "a/1"), { text: "코드를 읽게 하려면 이 에이전트의 두뇌를 Claude Code 로 바꾼 뒤 새 대화를 시작해 주세요(이 대화는 시작할 때의 두뇌를 계속 써요)", href: "#/agents/a%2F1" });
+  assert.deepEqual(clarify.readNextStep(s("이 두뇌는 Claude Code 가 아니에요"), "a/1"), { text: "코드를 읽게 하려면 이 에이전트의 두뇌를 Claude Code 로 바꾼 뒤 새 대화를 시작해 주세요(이 대화는 시작할 때의 두뇌를 계속 써요)", href: "#/agents/a%2F1", focus: "agent-brain" }); // ORB-318 S135: 같은 화면이면 두뇌 고르기 칸으로
   assert.equal(clarify.readNextStep(s("이 두뇌의 읽기 전용 확인이 지금 판으로 통과(proved)하지 않았어요"), "a")?.href, "#/brains");
   assert.equal(clarify.readNextStep(s("프로젝트에 승인된 저장소가 없어요"), "a")?.href, "#/projects/p%201");
   assert.equal(clarify.readNextStep(s("프로젝트에 저장소가 여럿이에요"), "a")?.href, "#/projects/p%201");

@@ -21,7 +21,7 @@ import { setEstop } from "../../src/heartbeat/index.ts";
 import { actionsFor, addSource, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionOf, getSource, incidentFor, injectTool, nextReadAt, observeTick, proposeAction, readSource, safeLog, scanHost, setAction, setSourceSecret, withoutSshNotices, type Connection } from "../../src/observe/index.ts";
 import { createMemoryVault } from "../../src/vault/index.ts";
 import { parseConnection, readWords, remote } from "../../src/observe/commands.ts";
-import { collect, errorsIn, errorsInMessages, hash, normalize } from "../../src/observe/group.ts";
+import { collect, errorsIn, errorsInMessages, hash, logIdentity, normalize } from "../../src/observe/group.ts";
 import { cliStatusOf, removeSource, sourcePresence } from "../../src/observe/store.ts";
 import { CLI_GUIDE, CLI_TEXT, cliGuides } from "../../src/observe/cli-guide.ts";
 import { observeSecretCommand } from "../../src/cli/observe.ts";
@@ -85,13 +85,105 @@ test("unconfirmed host is unreadable, not no-errors; duplicate failure notificat
 test("two observers create one incident, repeat poll adds none; closed incident reopens same work", async () => {
   const w = world(); const a = await w.source(); const b = await w.source({ agentId: w.ops.id });
   await Promise.all([readSource(w.app, a.id), readSource(w.app, b.id)]);
-  const items = listWork(w.app); assert.equal(items.length, 1); assert.equal(incidentFor(w.app, items[0]!.id)!.count, 2);
-  await readSource(w.app, a.id); assert.equal(incidentFor(w.app, items[0]!.id)!.count, 2);
+  // 같은 서버·같은 로그(로그 시각이 붙은 같은 줄)를 두 원천이 읽어도 에러는 한 번 — 예전엔 2회로 세어 실제보다 두 배로 읽혔다(ORB-318)
+  const items = listWork(w.app); assert.equal(items.length, 1); assert.equal(incidentFor(w.app, items[0]!.id)!.count, 1);
+  assert.deepEqual(new Set(incidentFor(w.app, items[0]!.id)!.sourceIds), new Set([a.id, b.id]), "두 원천 모두 이 사건을 본 것으로 남는다");
+  await readSource(w.app, a.id); assert.equal(incidentFor(w.app, items[0]!.id)!.count, 1);
   transitionWork(w.app, items[0]!.id, "cancelled", "test");
   w.fixture("ERROR failed request 77 from 10.9.0.1\n at service.js:98\n");
   await readSource(w.app, a.id);
   assert.equal(listWork(w.app).length, 1); assert.equal(getWork(w.app, items[0]!.id).status, "todo");
   assert.equal(listNotifications(w.app).filter((n) => n.kind === "observe.incident").length, 2);
+});
+test("ORB-318 같은 에러 두 번 세기: 로그 시각이 없는 줄은 다른 서버의 같은 글일 수 있어 원천마다 센다 · 한 원천이 새로 읽은 같은 사건은 센다", async () => {
+  const w = world(); const a = await w.source(); const b = await w.source({ agentId: w.ops.id });
+  w.fixture("ERROR failed request 42 from 10.0.0.1\n at service.js:34\n");
+  await readSource(w.app, a.id); await readSource(w.app, b.id);
+  const items = listWork(w.app); assert.equal(items.length, 1);
+  assert.equal(incidentFor(w.app, items[0]!.id)!.count, 2, "시각 없는 줄까지 겹침으로 지웠다");
+  w.fixture(`${new Date(w.app.now().getTime() + 60_000).toISOString()} ERROR failed request 42 from 10.0.0.1\n at service.js:34\n`);
+  await readSource(w.app, a.id);
+  assert.equal(incidentFor(w.app, items[0]!.id)!.count, 3, "새 시각의 같은 에러를 세지 않았다");
+});
+test("ORB-318 묶음 Codex r1: 같은 시각·같은 글이 한 원천에 한 번 더 나면 센다 — 겹침은 다른 원천이 이미 센 만큼만", async () => {
+  const w = world(); const a = await w.source(); const b = await w.source({ agentId: w.ops.id });
+  const line = `${w.app.now().toISOString()} ERROR failed request 42 from 10.0.0.1\n at service.js:34\n`;
+  w.fixture(line);
+  await readSource(w.app, a.id); await readSource(w.app, b.id);
+  const items = listWork(w.app); assert.equal(items.length, 1);
+  assert.equal(incidentFor(w.app, items[0]!.id)!.count, 1, "두 원천이 같은 줄을 읽었는데 두 번 셌다");
+  transitionWork(w.app, items[0]!.id, "cancelled", "test");
+  // 같은 밀리초에 같은 글이 한 번 더 찍혔다 — A 가 먼저 읽으면 새 발생이다(B 는 아직 하나만 셌다)
+  w.fixture(line + line);
+  await readSource(w.app, a.id);
+  assert.equal(incidentFor(w.app, items[0]!.id)!.count, 2, "한 원천의 추가 발생을 다른 원천 겹침으로 버렸다");
+  assert.equal(getWork(w.app, items[0]!.id).status, "todo", "추가 발생이 닫힌 사건을 다시 열지 않았다");
+  // B 가 같은 두 번째 줄을 읽으면 그건 A 가 이미 센 것 — 그대로 2
+  await readSource(w.app, b.id);
+  assert.equal(incidentFor(w.app, items[0]!.id)!.count, 2, "두 번째 발생을 원천마다 셌다");
+});
+test("ORB-318 묶음 Codex r2: 늦게 읽는 원천이 상한(원천마다 500줄)을 넘겨도 다른 원천의 줄 열쇠를 밀어내 연쇄로 다시 세지 않는다", async () => {
+  const w = world(); const a = await w.source(); const b = await w.source({ agentId: w.ops.id });
+  const base = (await errorsIn("ERROR failed request 42 from 10.0.0.1", a))[0]!;
+  const t0 = Date.parse("2026-11-15T10:00:00.000Z");
+  const pieces = Array.from({ length: 501 }, (_, i) => ({ ...base, eventKey: `${base.eventKey}#${i}`, at: new Date(t0 + i).toISOString() }));
+  let work = "";
+  for (const p of pieces) work = collect(w.app, a, p, p.at).incident.workItemId;
+  assert.equal(incidentFor(w.app, work)!.count, 501);
+  for (const p of pieces) collect(w.app, b, p, p.at);
+  // 맨 처음 한 줄은 A 의 상한(500) 밖으로 밀려 알 수 없으니 한 번 더 셀 수 있다(안전한 쪽) — 그 밖은 모두 겹침
+  assert.equal(incidentFor(w.app, work)!.count, 502, "다른 원천의 열쇠가 밀려나 연쇄로 다시 셌다");
+});
+test("ORB-318 Codex r1: 다른 서버의 같은 시각·같은 글은 겹침이 아니다 — 원천마다 세고, 닫힌 사건은 다시 연다", async () => {
+  const w = world(); const a = await w.source();
+  const b = await w.source({ agentId: w.ops.id, connection: { ...w.connection, target: { host: "other.internal", port: 22, user: "operator", auth: { kind: "agent" } } } });
+  await readSource(w.app, a.id);
+  const items = listWork(w.app); assert.equal(items.length, 1);
+  transitionWork(w.app, items[0]!.id, "cancelled", "test");
+  await readSource(w.app, b.id);
+  assert.equal(incidentFor(w.app, items[0]!.id)!.count, 2, "다른 서버의 에러를 같은 줄로 지웠다");
+  assert.equal(getWork(w.app, items[0]!.id).status, "todo", "다른 서버에서 다시 난 에러가 닫힌 사건을 다시 열지 않았다");
+});
+test("ORB-318 Codex r2: 같은 호스트라도 SSH 사용자가 다르면 다른 로그(사용자별 Docker) — 따로 세고 닫힌 사건을 다시 연다", async () => {
+  const w = world(); const a = await w.source();
+  const b = await w.source({ agentId: w.ops.id, connection: { ...w.connection, target: { host: "example.internal", port: 22, user: "deployer", auth: { kind: "agent" } } } });
+  await readSource(w.app, a.id);
+  const items = listWork(w.app); assert.equal(items.length, 1);
+  transitionWork(w.app, items[0]!.id, "cancelled", "test");
+  await readSource(w.app, b.id);
+  assert.equal(incidentFor(w.app, items[0]!.id)!.count, 2, "다른 사용자의 로그를 같은 줄로 지웠다");
+  assert.equal(getWork(w.app, items[0]!.id).status, "todo");
+});
+test("ORB-318 Codex r5: 같은 SSH 로그 설정이면 필드 순서·since 가 달라도 같은 로그 정체", () => {
+  const target = { host: "Example.Internal", port: 22, user: "operator", auth: { kind: "agent" } } as const;
+  const a = logIdentity({ kind: "ssh", target, log: { kind: "journalctl", unit: "app", since: "2026-10-20T00:00:00.000Z" } } as never);
+  const b = logIdentity({ kind: "ssh", target: { ...target, host: "example.internal" }, log: { unit: "app", since: "2026-11-01T00:00:00.000Z", kind: "journalctl" } } as never);
+  assert.equal(a, b);
+  assert.notEqual(a, logIdentity({ kind: "ssh", target, sudo: true, log: { kind: "journalctl", unit: "app" } } as never), "sudo 가 다른데 같은 정체");
+  assert.equal(logIdentity({ kind: "cloudwatch", region: "r", group: "g", pattern: "", auth: { kind: "default" } }), null);
+});
+test("ORB-318 Codex r3·r4: CloudWatch 는 겹침으로 지우지 않는다 — 계정·이벤트 ID 를 확실히 가를 수 없어 원천마다 센다(같은 프로필·기본 자격도)", async () => {
+  const w = world();
+  const base = { kind: "cloudwatch", region: "ap-northeast-2", group: "/fake/app", pattern: "" } as const;
+  const t1 = "2026-11-15T10:00:00.000Z";
+  for (const [x, y] of [[{ kind: "profile", name: "prod" }, { kind: "profile", name: "stage" }], [{ kind: "keys" }, { kind: "keys" }], [{ kind: "default" }, { kind: "default" }], [{ kind: "profile", name: "prod" }, { kind: "profile", name: "prod" }]] as const) {
+    const a = await addSource(w.app, { ...w.input, name: `계정 ${JSON.stringify(x)}-a`, connection: { ...base, auth: x } }, w.owner.id);
+    const b = await addSource(w.app, { ...w.input, name: `계정 ${JSON.stringify(y)}-b`, agentId: w.ops.id, connection: { ...base, auth: y } }, w.owner.id);
+    const piece = (await errorsIn(`ERROR account check ${JSON.stringify([x, y])}`, a))[0]!;
+    const first = collect(w.app, a, piece, t1);
+    collect(w.app, b, piece, t1);
+    assert.equal(incidentFor(w.app, first.incident.workItemId)!.count, 2, `${x.kind}: 다른 계정일 수 있는 로그를 같은 이벤트로 지웠다`);
+  }
+});
+test("ORB-318 모두 멈춤 중 진단 건너뜀: 같은 일감·원천에 같은 이유면 기록을 한 줄만 남긴다", async () => {
+  const w = world(); const s = await w.source(); await readSource(w.app, s.id); const work = listWork(w.app)[0]!;
+  setEstop(w.app, { on: true, by: "test" });
+  const one1 = await diagnose(w.app, work.id, s.id, "human");
+  const one2 = await diagnose(w.app, work.id, s.id, "human");
+  assert.match(one1.data.summary, /ESTOP/);
+  const skipped = diagnoses(w.app, work.id).filter((d) => d.status === "skipped" && /ESTOP/.test(d.data.summary));
+  assert.equal(skipped.length, 1, "같은 '건너뜀' 줄이 두 번 쌓였다");
+  assert.equal(one2.id, one1.id, "두 번째 부름은 앞 기록을 가리킨다");
 });
 test("sudo prefix and selected absolute executable; bad permissions and sudo prompt are unreadable", async () => {
   const w = world(); const s = await w.source();

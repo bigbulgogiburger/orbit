@@ -9,7 +9,7 @@ export type MergeGate = {
   reasons: string[];
   blockers: { code: string; message: string }[];
   /** fix: 서버가 고른 푸는 길이 코드의 기본 길과 다를 때만(승인 쪽 STALE → 결정 카드, ORB-290). */
-  explain: { code: string; text: string; fix?: "card" }[];
+  explain: { code: string; text: string; fix?: "card" | "none" }[];
   notes: string[];
   gateHash: string;
   projectId: string;
@@ -23,7 +23,7 @@ export type MergeGate = {
   policy: { source: string; fingerprint: string } | null;
   requiredScopes: string[];
   evidence: {
-    check: { state: string; label: string; receiptId: string | null };
+    check: { state: string; label: string; receiptId: string | null; targetMoved?: boolean };
     ai: { state: string; label: string; reviewId: string | null; reason: string | null };
     openFindings: { reviewId: string; findingId: string; text: string }[];
     humanReviews: { id: string; verdict: string; reviewer: string; selfReview: boolean; identityVerified: boolean; fresh: boolean; at: string }[];
@@ -131,6 +131,11 @@ export type PushPreview = {
 
 export type PushResult = { state: "pushed" | "up-to-date"; remote: string; url: string; branch: string; sha: string; viewHash: string };
 
+/** 합칠 것이 없는 변경(head 가 이미 대상 가지에 있음 · 빈 변경)인가 — 판정은 그대로 보류, 화면은 검사·리뷰를 다시 권하지 않는다(ORB-318 T059·S109). */
+export function nothingToMerge(g: MergeGate | null | undefined): boolean {
+  return g !== null && g !== undefined && g.verdict !== "PASS" && Array.isArray(g.blockers) && g.blockers.some((b) => b.code === "ALREADY_MERGED"); // 읽는 중·다른 모양의 응답이면 아니다
+}
+
 /** "원격으로 push" 버튼을 그릴까 — 병합을 끝낸 상태일 때만(병합 전·게이트 보류에는 그리지 않는다). */
 export function canShowPush(g: MergeGate | null | undefined, last: MergeResult | null): boolean {
   return last !== null || mergedStateOf(g) !== null;
@@ -194,7 +199,8 @@ export function gateChips(ev: NonNullable<MergeGate["evidence"]>): GateChip[] {
   const dSym = d.tone === "ok" ? "✓" : d.tone === "bad" ? "✕" : d.tone === "warn" ? "◇" : "—";
   const humanOk = ev.humanReviews.some((h) => h.fresh);
   return [
-    { key: "check", tone: ev.check.state === "PASS" ? "ok" : "warn", sym: st(ev.check.state).sym, text: `검사 ${st(ev.check.state).text}` },
+    // 대상 가지가 움직여 합친 결과를 아직 검사하지 않았으면 '오래됨'(다시 검사하면 풀릴 것 같은 말) 대신 그 사실을(ORB-318 S077)
+    { key: "check", tone: ev.check.state === "PASS" ? "ok" : "warn", sym: st(ev.check.state).sym, text: ev.check.targetMoved === true ? "검사 — 합친 결과와 다름" : `검사 ${st(ev.check.state).text}` },
     { key: "ai", tone: ev.ai.state === "NO_FINDINGS" ? "info" : "warn", sym: st(ev.ai.state).sym, text: `AI 리뷰 ${st(ev.ai.state).text}` },
     { key: "human", tone: humanOk ? "ok" : "muted", sym: humanOk ? "✓" : "—", text: `사람 검토 ${ev.humanReviews.length}건` },
     { key: "card", tone: d.tone, sym: dSym, text: d.text },

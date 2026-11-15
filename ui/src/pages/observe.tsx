@@ -26,7 +26,7 @@ import {
 } from "@/components/observe-secrets";
 import { api, del, enc, post } from "@/lib/api";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
-import { ACTION_RUN } from "@/lib/labels";
+import { ACTION_RUN, actionResultIsSentence } from "@/lib/labels";
 import {
   DIAG_STATE, SOURCE_STATE, diagnoseStartText, diagnoseToast, diagnosisNote, nextReadText, probeResult,
   sourceProblem, sourceState,
@@ -885,6 +885,8 @@ export function ObservationNote({ workId, projectId }: { workId: string; project
             </ActionButton>
           ))}
         </div>
+        {/* 진단 단추 아래 이유는 두 칸 위라 이 단추들의 이유로 읽히지 않는다 — 카드 만들기 줄 바로 아래 한 번(ORB-316 persons H-19) */}
+        {d.actions.length > 0 && <Why id="action-card-why" why={actWhy} />}
         {d.executions.map((e) => (
           <div key={e.approvalId}>
             <p className="flex flex-wrap items-center gap-2 text-sm">
@@ -895,9 +897,9 @@ export function ObservationNote({ workId, projectId }: { workId: string; project
             </p>
             {e.result === null
               ? <p className="text-xs text-muted-foreground">아직 실행 중이에요</p>
-              : e.status === "succeeded"
+              : e.status === "succeeded" && !actionResultIsSentence(e.result)
                 ? <pre className="whitespace-pre-wrap break-all text-xs">{e.result}</pre>
-                // 실행 안 함·실패·모름은 Orbit 이 쓴 한국어 안내 — 고정폭 아님(ORB-314)
+                // 실행 안 함·실패·모름과 서버가 쓴 안내 문장은 Orbit 한국어 안내 — 진단 이유와 같은 비례 글꼴(ORB-314 · ORB-316 H-21). 성공한 서버 출력 원문만 고정폭
                 : <p className={NOTE_CLASS} data-testid="action-result-note">{e.result}</p>}
           </div>
         ))}

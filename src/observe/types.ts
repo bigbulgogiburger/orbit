@@ -41,5 +41,5 @@ export type Source = {
   lastAuth?: import("./cli-guide.ts").CliRun | null;
   programRuns?: Record<string, import("./cli-guide.ts").CliRun>;
 };
-export type Incident = { projectId: string; fingerprint: string; workItemId: string; sourceIds: string[]; firstAt: string; lastAt: string; count: number; snippet: string; routeReason: string };
+export type Incident = { projectId: string; fingerprint: string; workItemId: string; sourceIds: string[]; firstAt: string; lastAt: string; count: number; snippet: string; routeReason: string; seen?: { key: string; source: string; log?: string; /** 이 원천이 이 줄을 센 횟수(없으면 1) */ n?: number }[] };
 export type Action = { id: string; sourceId: string; name: string; kind: "systemctl-restart" | "docker-restart"; target: string; version: number };

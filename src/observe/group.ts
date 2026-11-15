@@ -7,7 +7,7 @@ import { exportNewWork } from "../core/hooks.ts";
 import { canWork, leadOf, listAgents } from "../org/agents.ts";
 import { createWork, getWork, transitionWork } from "../org/work.ts";
 import { sourceLabel } from "./commands.ts";
-import type { Incident, Source } from "./types.ts";
+import type { Connection, Incident, Source } from "./types.ts";
 import { safeLog } from "./transport.ts";
 
 export const hash = (s: string): string => createHash("sha256").update(s).digest("hex");
@@ -222,14 +222,64 @@ function incidentTitle(message: string, values: string[], displayMessage = messa
   } catch { return fallback; }
 }
 
+/**
+ * 겹침을 알아보려고 남기는 최근 줄 열쇠 수 — 원문이 아니라 해시만. **원천마다** 센다: 전체로 자르면 늦게 읽는 원천이 쓴 열쇠가
+ * 다른 원천이 남긴 열쇠를 밀어내, 그 원천이 읽어 갈수록 줄줄이 다시 센다(묶음 Codex r2). 사건 하나의 전체 상한은 따로 둔다.
+ */
+const SEEN_KEYS = 500;
+const SEEN_TOTAL = 2000;
+/** 뒤(최근)부터 원천마다 SEEN_KEYS 개까지 남기고, 전체는 SEEN_TOTAL 개까지. */
+function keepSeen<T extends { source: string }>(list: readonly T[]): T[] {
+  const per = new Map<string, number>();
+  const kept: T[] = [];
+  for (let i = list.length - 1; i >= 0 && kept.length < SEEN_TOTAL; i--) {
+    const x = list[i]!;
+    const c = (per.get(x.source) ?? 0) + 1;
+    per.set(x.source, c);
+    if (c <= SEEN_KEYS) kept.push(x);
+  }
+  return kept.reverse();
+}
+/**
+ * 같은 서버·같은 로그인가를 가르는 정체(해시) — SSH 의 사용자·호스트·포트(또는 별칭)·sudo 와 읽는 로그 설정(since 빼고).
+ * eventKey 는 서버 정체를 담지 않으니, 다른 서버의 같은 시각·같은 글을 겹침으로 지우지 않게 이것까지 같아야 한다(Codex r1). 모르면 null — 겹침으로 보지 않는다.
+ */
+export function logIdentity(c: Connection): string | null {
+  if (c.kind === "ssh") {
+    // 사용자·sudo 까지 — 같은 호스트라도 사용자별 rootless Docker 의 같은 이름 컨테이너는 다른 로그다(Codex r2)
+    const t = "alias" in c.target ? `alias:${c.target.alias}` : `${c.target.user}@${c.target.host.toLowerCase()}:${c.target.port}`;
+    const { since: _since, ...log } = c.log as Record<string, unknown>;
+    // 필드 순서와 상관없이 같은 설정이면 같은 정체(Codex r5) — 이름 순으로 정렬해 해시한다
+    const sorted = Object.fromEntries(Object.entries(log).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+    return hash(JSON.stringify({ t, sudo: c.sudo === true, log: sorted }));
+  }
+  // CloudWatch·CLI 틀은 겹침으로 보지 않는다(원천마다 센다) — 계정(Codex r3)·이벤트 ID(Codex r4)가 collect 까지 오지 않아
+  // '같은 이벤트를 두 번 읽었다'를 확실히 가를 수 없다. 잘못 지우면 장애 재발을 숨기고, 놓치면 횟수가 조금 많을 뿐이다.
+  return null;
+}
 export function collect(app: App, s: Source, e: ErrorPiece, at: string, values: string[] = []): { incident: Incident; created: boolean; reopened: boolean } {
   return tx(app.db, () => {
     const row = one<{ data: string }>(app.db, "SELECT data FROM observe_incidents WHERE project_id = ? AND fingerprint = ?", s.projectId, e.fingerprint);
     const label = sourceLabel(s.connection).slice(0, 40);
     let inc: Incident;
     let reopened = false;
-    if (row) {
-      inc = JSON.parse(row.data) as Incident;
+    // 같은 서버·같은 로그를 읽는 원천이 둘이면 같은 줄(로그 시각이 붙은 같은 eventKey)을 둘 다 가져온다 — 다른 원천이 이미 센 줄은 다시 세지 않는다(ORB-318).
+    // 로그 시각이 없는 줄은 다른 서버의 같은 글일 수 있어 겹침으로 보지 않는다.
+    const prev = row ? (JSON.parse(row.data) as Incident) : null;
+    const log = logIdentity(s.connection);
+    // 겹침 열쇠 = 줄(eventKey — 로그 시각을 담은 줄 원문·스택) + 로그 시각. 시각을 모르면 겹침으로 보지 않는다.
+    const key = e.at === undefined || log === null ? null : hash(`${e.eventKey}\n${e.at}`);
+    // 같은 시각·같은 글이 한 원천에 한 번 더 찍힐 수 있다 — 원천마다 센 횟수(n)를 두고, 이 원천의 n 번째 발생을 같은 로그의 다른 원천이
+    // 이미 n 번 이상 셌을 때만 겹침으로 본다(묶음 Codex r1). 겹침이 아니면 새 발생이라 센다.
+    const seen = prev?.seen ?? [];
+    const own = key === null ? undefined : seen.find((x) => x.key === key && x.source === s.id);
+    const n = (own === undefined ? 0 : own.n ?? 1) + 1;
+    const dup = key !== null && seen.some((x) => x.key === key && x.log === log && x.source !== s.id && (x.n ?? 1) >= n);
+    if (prev && dup) {
+      inc = prev;
+      inc.sourceIds = [...new Set([...inc.sourceIds, s.id])].slice(0, 100);
+    } else if (prev) {
+      inc = prev;
       inc.snippet = visibleWorkText(inc.snippet, 8000);
       inc.count++;
       inc.firstAt = inc.firstAt < at ? inc.firstAt : at;
@@ -249,6 +299,7 @@ export function collect(app: App, s: Source, e: ErrorPiece, at: string, values: 
       inc.workItemId = w.id;
       exportNewWork(app, w.id, "observe"); // ORB-236 스위치를 켠 트래커에도 — 같은 사건이 다시 나면(위 분기) 새로 보내지 않는다
     }
+    if (key !== null && log !== null) inc.seen = keepSeen([...(inc.seen ?? []).filter((x) => !(x.key === key && x.source === s.id)), { key, source: s.id, log, n }]);
     run(app.db, "INSERT INTO observe_incidents (project_id, fingerprint, work_item_id, data) VALUES (?, ?, ?, ?) ON CONFLICT(project_id, fingerprint) DO UPDATE SET data = excluded.data", s.projectId, e.fingerprint, inc.workItemId, JSON.stringify(inc));
     app.bus.emit("work", { id: inc.workItemId, projectId: s.projectId });
     return { incident: inc, created: !row, reopened };

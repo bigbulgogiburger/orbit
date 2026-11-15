@@ -91,8 +91,11 @@ export const FIX_LABEL: Readonly<Record<GateFix, string>> = { check: "검사 실
 
 /** 사람 검토 '검토함(승인)' 기록은 이 변경의 최신 검사 영수증이 있어야 남길 수 있다(서버도 거절) — 없으면 이유. 거절 기록은 영수증이 없어도 된다. */
 export const HUMAN_NEEDS_CHECK = "검사를 먼저 해야 '검토함'으로 남길 수 있어요 — 「검사 실행」을 눌러 주세요";
-export function humanApproveWhy(check: { state: string; receiptId: string | null } | null | undefined): string | null {
+/** 대상 가지가 움직여 합친 결과가 검사한 tree 와 다를 때 — 「검사 실행」으로는 안 풀린다(ORB-318 S077, 서버 TARGET_MOVED_TEXT 와 같은 길). */
+export const HUMAN_TARGET_MOVED = "대상 가지가 움직여 합친 결과가 검사한 tree 와 달라요 — 대상 가지를 이 변경 가지에 합친 뒤 검사해야 '검토함'으로 남길 수 있어요";
+export function humanApproveWhy(check: { state: string; receiptId: string | null; targetMoved?: boolean } | null | undefined): string | null {
   if (check === null || check === undefined) return HUMAN_NEEDS_CHECK;
+  if (check.targetMoved === true) return HUMAN_TARGET_MOVED;
   return check.receiptId === null || check.state === "STALE" ? HUMAN_NEEDS_CHECK : null; // 서버 recordHumanReview 와 같은 조건
 }
 

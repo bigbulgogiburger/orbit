@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ArrowRight, Coins, Gauge, Infinity as InfinityIcon, Plus, Trash2 } from "lucide-react";
 import { cn } from "cn";
-import { ActionButton, AgentChip, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Shimmer, StateBadge, Tone, When, Why, jumpToForm } from "@/components/common";
+import { ActionButton, AgentChip, EmptyState, ErrorState, FormActions, IdChip, Notice, PageHeader, PageSkeleton, Section, Shimmer, StateBadge, Tone, When, Why, jumpToForm } from "@/components/common";
 import { Mascot } from "@/components/mascot";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -18,7 +18,7 @@ import { api, del, enc, post } from "@/lib/api";
 import { HELD_LABEL, LIMIT_UNIT, limitChangeText, limitForInput, limitToServer, policyEditWhy, policyProjectId, samePolicy } from "@/lib/budget-view";
 import { localizeDayStarts, num, usd } from "@/lib/format";
 import { COST_STATUS, type StateMeta, type ToneName } from "@/lib/labels";
-import { firstWhy } from "@/lib/form-why";
+import { BUDGET_DUP_WHY, firstWhy } from "@/lib/form-why";
 import { beginChatReturn, bumpChange, chatReturnStore, restoreAgentChat, sessionStore, useStore } from "@/lib/store";
 
 type Metric = "runs" | "tokens" | "wall_ms" | "usd";
@@ -314,7 +314,7 @@ function NewPolicy({ reload, policies }: { reload: () => void; policies: readonl
   // 꺼진 「만들기」의 이유(ORB-265)
   // 정책을 둘 수 있는 곳이 하나도 없으면(전체 owner 도, 어느 프로젝트의 owner 도 아님) '대상을 골라 주세요' 대신 권한 이유
   const nowhereWhy = globalWhy !== null && dir.ready && manageable.length === 0 ? permit.why("manage", dir.projects[0]?.id ?? null) : null;
-  const createWhy = firstWhy(nowhereWhy, scopeWhy, [d.scope !== "global" && d.scopeId === "", d.scope === "project" ? "대상 프로젝트를 골라 주세요" : "대상 에이전트를 골라 주세요"], [!d.unlimited && d.limit.trim() === "", "한도를 넣거나 '무제한'을 골라 주세요"], [dup !== null, "같은 범위·지표·창의 정책이 이미 있어요 — 위 안내대로 그 정책을 고쳐 주세요"]);
+  const createWhy = firstWhy(nowhereWhy, scopeWhy, [d.scope !== "global" && d.scopeId === "", d.scope === "project" ? "대상 프로젝트를 골라 주세요" : "대상 에이전트를 골라 주세요"], [!d.unlimited && d.limit.trim() === "", "한도를 넣거나 '무제한'을 골라 주세요"], [dup !== null, BUDGET_DUP_WHY]);
   const ready = createWhy === null;
   const targetName = targets.find((t) => t.id === d.scopeId)?.name ?? "모든 프로젝트";
   return (
@@ -387,7 +387,8 @@ function NewPolicy({ reload, policies }: { reload: () => void; policies: readonl
           </Notice>
         </div>
       )}
-      <div className="mt-4 flex flex-wrap justify-end gap-y-1.5">
+      {/* 꺼진 「만들기」 이유는 단추 줄 아래 오른쪽(ORB-316 I-03 · #295 FormActions) */}
+      <FormActions className="mt-4 gap-y-1.5">
         <ActionButton
           className="rounded-full px-5"
           disabled={!ready || dup !== null}
@@ -415,7 +416,7 @@ function NewPolicy({ reload, policies }: { reload: () => void; policies: readonl
         >
           <Plus /> 만들기
         </ActionButton>
-      </div>
+      </FormActions>
     </Section>
   );
 }
@@ -568,7 +569,7 @@ export function BudgetPage() {
       {o.unset.global && <UnsetBanner o={o} canEdit={owner} reload={q.reload} />}
       {o.policies.length === 0 ? (
         <div className="surface">
-          <EmptyState title="아직 예산이 없어요" hint="정책이 없으면 맡기기가 막혀요. 아래에서 한도를 정하거나 무제한을 명시하세요." />
+          <EmptyState title="아직 예산이 없어요" hint="정책이 없으면 맡기기가 막혀요. 아래에서 한도를 정하거나 '무제한'으로 둬 주세요." />
         </div>
       ) : (
         <div className="stagger grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -579,7 +580,8 @@ export function BudgetPage() {
       )}
       {canEdit && <NewPolicy reload={q.reload} policies={o.policies} />}
       <div className="grid items-start gap-6 lg:grid-cols-2">
-        <Section title="사건" description="soft 는 알림, hard 는 새 맡기기와 관측 읽기를 멈춰요. hard 는 카드 적용이나 창 넘김으로만 풀려요." bodyClassName="px-2 pb-2">
+        {/* 해요체 쉬운 말(ORB-312 2) + 관측 읽기도 멈춘다(ORB-314) — 두 고침을 함께 */}
+        <Section title="사건" description="경고 선에 닿으면 알림만 하고, 한도에 닿으면 새 맡기기와 관측 읽기를 멈춰요. 멈춤은 카드를 적용하거나 다음 창으로 넘어가야 풀려요." bodyClassName="px-2 pb-2">
           {o.incidents.length === 0 ? (
             <EmptyState compact title="조용해요" hint="한도에 가까워지면 여기에 남아요." />
           ) : (

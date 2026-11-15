@@ -12,7 +12,7 @@ import type { RunFocus } from "@/lib/route";
 import { num, usd } from "@/lib/format";
 import { COST_STATUS } from "@/lib/labels";
 import { canLoadMore, DEFAULT_RUN_FILTER, RUN_PAGE, type RunFilter, runsQuery } from "@/lib/run-filter";
-import { runsEmpty } from "@/lib/empty";
+import { runsEmpty, runsListEmpty } from "@/lib/empty";
 import { runKindLabel, runLine, runSteps } from "@/lib/run-text";
 import { cn } from "@/lib/utils";
 import type { Run } from "@/lib/types";
@@ -109,6 +109,9 @@ function FilterChip({ on, onClick, children }: { on: boolean; onClick: () => voi
 export function RunsPage({ focus = { asked: false, id: null } }: { focus?: RunFocus }) {
   const [filter, setFilter] = useState<RunFilter>(DEFAULT_RUN_FILTER);
   const q = useApi<{ runs: Run[] }>(runsQuery(filter));
+  const filtered = filter.problemsOnly || filter.hideObserveReads;
+  // 거른 목록이 비었을 때만 거르지 않은 전체가 하나라도 있는지 본다(ORB-312 1) — 0건이면 거르기 안내가 아니라 처음 빈 상태.
+  const any = useApi<{ runs: Run[] }>(filtered && q.data?.runs.length === 0 ? "/api/runs?limit=1" : null);
   const set = (patch: Partial<RunFilter>) => setFilter((f) => ({ ...f, ...patch, limit: "limit" in patch ? patch.limit! : RUN_PAGE }));
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
@@ -143,7 +146,7 @@ export function RunsPage({ focus = { asked: false, id: null } }: { focus?: RunFo
         }
         bodyClassName="px-2 pb-2"
       >
-        {runs.length === 0 && (filter.problemsOnly || filter.hideObserveReads) ? (
+        {runsListEmpty(runs.length, filtered, any.error === null ? any.data?.runs.length : undefined) === "filtered" ? (
           <EmptyState compact title={filter.problemsOnly ? "실패·보류한 실행이 없어요" : "관측 정기 읽기 말고는 실행 기록이 없어요"} hint="거르기를 풀면 다른 실행도 보여요." />
         ) : (
           <RunRows runs={runs} />

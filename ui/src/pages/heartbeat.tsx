@@ -7,8 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { ActionButton, Actor, AgentChip, CodeHint, EmptyState, ErrorState, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why, jumpToForm } from "@/components/common";
-import { NEED_PROJECT } from "@/lib/empty";
+import { ActionButton, Actor, AgentChip, CodeHint, EmptyState, ErrorState, FormActions, IdChip, NeedBox, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why, jumpToForm } from "@/components/common";
+import { NEED_PROJECT, routineNeed } from "@/lib/empty";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
@@ -21,6 +21,7 @@ import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import { firstWhy } from "@/lib/form-why";
 import type { Run } from "@/lib/types";
 import { josa } from "@/lib/plain";
+import { wakeConfirm } from "@/lib/confirm";
 
 type Estop = { on: boolean; broken: boolean; by: string | null; at: string | null; reason: string | null; problem: string | null; brokenId?: string | null };
 type Unattended = { ok: boolean; isolated: boolean; allowLocal: boolean; reason: string };
@@ -161,6 +162,8 @@ export function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () =
         </Label>
         <Input id="estop-reason" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder="예: 배포 중이라 잠깐" className="max-w-md" />
       </div>
+      {/* 꺼진 이유 줄이 가로 칸(sm:flex-row)의 셋째 칸으로 붙어 설명 칸 폭을 0 으로 밀었다(ORB-316 I-15, viewer) — 단추와 이유를 한 묶음(FormActions)에 넣고 폭을 묶는다 */}
+      <FormActions className="shrink-0 sm:max-w-64">
       <ActionButton
         onAct={(r: string) => post("/api/heartbeat/estop", { on: true, reason: r === "" ? undefined : r })}
         freeze={() => reason.trim()}
@@ -183,6 +186,7 @@ export function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () =
       >
         <OctagonPause /> 모두 멈춤
       </ActionButton>
+      </FormActions>
     </section>
   );
 }
@@ -228,7 +232,7 @@ function ControlRow({ c, onChanged }: { c: Control; onChanged: () => void }) {
           disabled={wakeWhy !== null}
           onAct={() => post(`/api/agents/${enc(lead.id)}/wake`, { reason: "사람이 깨움" })}
           confirmTitle={`${lead.name}${josa(lead.name, "을", "를")} 깨울까요?`}
-          confirm="지금 이 프로젝트의 최신 변경을 검사해요. 검사 명령은 저장소 코드를 이 PC 에서 내 권한으로 돌려요(보안 샌드박스 아님). 다음 틱에 돌아요."
+          confirm={wakeConfirm(c.unattended.isolated)}
           confirmLabel="깨우기"
           ok="깨웠어요 — 다음 틱에 돌아요"
           after={onChanged}
@@ -358,6 +362,14 @@ function AddRoutine({ onChanged }: { onChanged: () => void }) {
   // 꺼진 「더하기」의 이유(ORB-265)
   const addWhy = firstWhy([projectId === "", "프로젝트를 골라 주세요"], [schedule.trim() === "", "일정을 적어 주세요(분 시 일 월 요일)"], [kind === "custom" && command === "", commands.length === 0 ? "고정한 정책 명령이 없어요 — 저장소의 정책을 먼저 고정해 주세요" : "돌릴 정책 명령을 골라 주세요"]);
   const ready = addWhy === null;
+  // 프로젝트가 하나도 없으면 고를 것 없는 양식 대신 먼저 할 일과 그 길(ORB-312 7, 관측 1단계와 같은 안내)
+  const need = dir.ready ? routineNeed(dir.projects) : null;
+  if (need !== null)
+    return (
+      <div className="mt-3">
+        <NeedBox need={need} />
+      </div>
+    );
   return (
     <form className="mt-3 grid gap-3 rounded-2xl bg-muted/40 p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_10rem_10rem_minmax(0,1fr)_auto] lg:items-end" onSubmit={(e) => e.preventDefault()}>
       <div className="min-w-0">
@@ -466,7 +478,8 @@ export function HeartbeatPage() {
           </>
         }
         actions={
-          <>
+          // 두 단추는 한 줄, 꺼진 이유는 그 아래 오른쪽(FormActions) — 「점검 더하기」 이유는 이름을 붙여 어느 단추 것인지 말한다(ORB-316 persons 3). 같은 말이면 한 번만.
+          <FormActions>
             <ActionButton onAct={() => post("/api/heartbeat/tick", {})} ok="한 바퀴 돌렸어요" after={refresh} size="sm" variant="outline" className="rounded-full" disabled={o.tick.running || viewer} title={viewer ? VIEW_ONLY_REASON : undefined} disabledReason={viewer ? VIEW_ONLY_REASON : "지금 도는 중이에요 — 끝나면 다시 돌릴 수 있어요"}>
               <RefreshCw /> 지금 한 바퀴
             </ActionButton>
@@ -474,7 +487,7 @@ export function HeartbeatPage() {
               size="sm"
               className="rounded-full"
               disabled={addRoutineWhy !== null}
-              aria-describedby={addRoutineWhy ? "routine-why" : undefined}
+              aria-describedby={addRoutineWhy ? "routine-why-head" : undefined}
               onClick={() => {
                 setAdding(true);
                 setTimeout(() => jumpToForm("routines"), 0);
@@ -482,7 +495,8 @@ export function HeartbeatPage() {
             >
               <CalendarClock /> 점검 더하기
             </Button>
-          </>
+            <Why id="routine-why-head" why={addRoutineWhy !== null && !(viewer && addRoutineWhy === VIEW_ONLY_REASON) ? `「점검 더하기」 — ${addRoutineWhy}` : null} />
+          </FormActions>
         }
       />
       <EstopPanel estop={o.estop} onChanged={refresh} />

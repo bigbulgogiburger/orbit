@@ -56,7 +56,8 @@ test("ORB-295 K-50 칸 안 주 단추는 오른쪽 아래 한 규칙(FormActions
   assert.match(sd, /<FormActions>\s*<ActionButton size="sm" variant="secondary" className="rounded-full" disabled=\{!d\.busy\}[\s\S]*?멈추기<\/ActionButton>\s*<ActionButton size="sm" className="rounded-full" disabled=\{sendWhy !== null\}[\s\S]*?보내기<\/ActionButton>\s*<\/FormActions>/, "보내기가 맨 오른쪽 주 단추");
   assert.match(sd, /<FormActions><ActionButton className="rounded-full" disabled=\{editWhy !== null\}[\s\S]*?제안하기<\/ActionButton><\/FormActions>/);
   assert.doesNotMatch(sd, /className="ml-2" disabled=\{!d\.busy\}/);
-  assert.match(ui("pages/org.tsx"), /<div className="flex flex-wrap justify-end gap-2"><Button disabled=\{busy \|\| !prompt\.trim\(\)/, "오브 칸 「두뇌에게 맡기기」");
+  // ORB-316 K-50: 오브 칸도 FormActions — 주 단추 「두뇌에게 맡기기」가 맨 오른쪽, 이유 줄은 단추 줄 아래 오른쪽
+  assert.match(ui("pages/org.tsx"), /<FormActions><Button variant="outline" disabled=\{busy\} onClick=\{\(\) => void act\("reset"\)\}>기본으로<\/Button><Button variant="secondary"[^\n]*?>적용<\/Button><Button disabled=\{busy \|\| !prompt\.trim\(\)[^\n]*?"두뇌에게 맡기기"\}<\/Button>\n\s*<Why id="orb-why" why=\{idleWhy\} \/><\/FormActions>/, "오브 칸 「두뇌에게 맡기기」");
   // 스킬 만들기 대화가 비었을 때 빈 상태
   assert.match(sd, /\{detail\.chat\.length === 0 && <EmptyState compact title="아직 대화가 없어요"/);
 });

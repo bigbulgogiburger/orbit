@@ -116,11 +116,24 @@ const BUDGET_SENTENCES = new Set(Object.values(BUDGET_TEXT));
 /** 번역된 문장이 예산 입장 막힘이면 true — 그 자리에 예산 화면(#/budget) 링크를 그린다. */
 export const budgetHoldText = (text: string): boolean => BUDGET_SENTENCES.has(text);
 
+const OID = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/;
+/** 거절 detail 의 병합 범위(서버 mergedRangeOf) — 커밋 id 둘이 다 맞을 때만. */
+const BRANCH = /^[A-Za-z0-9][A-Za-z0-9_./-]{0,99}$/;
+/** 화면 주소로 넘길 수 있는 가지 이름인가(서버 refPart 와 같은 꼴) — 아니면 넘기지 않는다. */
+export const branchOk = (v: unknown): v is string => typeof v === "string" && BRANCH.test(v) && !v.includes("..") && !v.includes("//") && !v.endsWith("/") && !v.endsWith(".lock");
+export function mergedRangeOf(detail: unknown): { head: string; base: string; target: string | null } | null {
+  const d = detail as { mergedHead?: unknown; mergedBase?: unknown; mergedTarget?: unknown } | null | undefined;
+  return typeof d?.mergedHead === "string" && typeof d.mergedBase === "string" && OID.test(d.mergedHead) && OID.test(d.mergedBase) ? { head: d.mergedHead, base: d.mergedBase, target: branchOk(d.mergedTarget) ? d.mergedTarget : null } : null;
+}
 /**
  * 배포가 막힌 이유(코드)마다 풀러 갈 길(ORB-300 Z-09·Z-38) — 카드 받기 칸과 배포 카드 적용 실패 줄이 함께 쓴다.
  * push 안 한 커밋 → 그 저장소의 병합 화면(「원격으로 push」가 거기 있다). 나머지(모두 멈춤·예산 등)는 화면 공통 표 nextSteps 그대로.
  */
-export function deployNextSteps(code: string | null | undefined, o: { projectId?: string | null; repoRoot?: string | null } = {}): NextStep[] {
-  if (code === "COMMIT_NOT_ON_REMOTE") return o.projectId && o.repoRoot ? [{ text: "병합 화면에서 원격으로 push", href: `#/projects/${encodeURIComponent(o.projectId)}/repos/${encodeURIComponent(o.repoRoot)}` }] : [];
+export function deployNextSteps(code: string | null | undefined, o: { projectId?: string | null; repoRoot?: string | null; merged?: unknown } = {}): NextStep[] {
+  if (code === "COMMIT_NOT_ON_REMOTE") {
+    // 「원격으로 push」는 병합한 범위(head·base) 화면에만 있다 — 서버가 준 병합 범위로 잇고, 모르면 길을 그리지 않는다(기본 범위엔 단추가 없다, ORB-318 Z-09).
+    const m = mergedRangeOf(o.merged);
+    return o.projectId && o.repoRoot && m !== null ? [{ text: "병합 화면에서 원격으로 push", href: `#/projects/${encodeURIComponent(o.projectId)}/repos/${encodeURIComponent(o.repoRoot)}?head=${m.head}&base=${m.base}${m.target ? `&target=${encodeURIComponent(m.target)}` : ""}` }] : [];
+  }
   return nextSteps(code, o.projectId);
 }

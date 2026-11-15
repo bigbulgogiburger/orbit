@@ -2,7 +2,7 @@
 // 켜기는 이 화면에 없다 — 승인 카드 화면에서 답·적용한다(적용할 때 기준 판·제안 바이트를 다시 확인).
 import { DraftLauncher, DraftList } from "./skill-draft";
 import { useRef, useState } from "react";
-import { keepDefaultProject } from "@/lib/project-pick";
+import { keepDefaultProject, skillScopeValue } from "@/lib/project-pick";
 import { ArrowRight, Eye, EyeOff, Power, Sparkles, Undo2, Wand2 } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -213,15 +213,22 @@ function ProposeForm({ readOnly, isOwner, onDone }: { readOnly: boolean; isOwner
   const [text, setText] = useState(TEMPLATE);
   const defaultProject = useRef("");
   defaultProject.current = keepDefaultProject(defaultProject.current, dir.projects.map((p) => p.id));
-  const projectId = target !== "" && target !== "global" ? target : defaultProject.current;
-  const scope = target === "global" ? "global" : "project";
+  // 칸에 보이는 값 = 상태 값(ORB-312 6) — 프로젝트가 없으면 owner 의 기본은 '전체'다(전에는 '전체'가 보이는데 상태는 빈 프로젝트라 꺼졌다).
+  const value = skillScopeValue(target, defaultProject.current, isOwner);
+  const projectId = value !== "global" ? value : "";
+  const scope = value === "global" ? "global" : "project";
   const size = new TextEncoder().encode(text).length;
   // 꺼진 「제안하기」의 이유(ORB-265) — 보기 전용·크기·범위
   const proposeWhy = firstWhy([readOnly, WHY_VIEWER], overSizeWhy(size, 24), [scope === "project" && projectId === "", isOwner ? "범위를 골라 주세요 — 프로젝트가 없으면 '전체'를 고르거나 프로젝트를 먼저 만들어 주세요" : "스킬을 둘 프로젝트가 없어요 — 프로젝트를 먼저 만들어 주세요(전체 범위는 owner 만)"]);
   return (
     <Section title="새 스킬 제안" description="SKILL.md 한 장을 제안해요. 머리말은 YAML(name·description), 그 아래가 절차. 승인 카드를 적용해야 켜져요.">
       <div className="space-y-2.5">
-        <NativeSelect value={target === "" ? projectId : target} onChange={(e) => setTarget(e.target.value)} aria-label="스킬 범위" className="w-full">
+        <NativeSelect value={value} onChange={(e) => setTarget(e.target.value)} aria-label="스킬 범위" className="w-full">
+          {value === "" && (
+            <NativeSelectOption value="" disabled>
+              고를 수 있는 범위가 없어요
+            </NativeSelectOption>
+          )}
           {dir.projects.map((p) => (
             <NativeSelectOption key={p.id} value={p.id}>
               프로젝트 · {p.name}

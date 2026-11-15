@@ -3,10 +3,11 @@
 // PR 제목·검사 이름은 자료라서 글자로만 그린다. 그 저장소의 것만 받는다(다른 저장소 주소는 서버가 거절).
 import { useState } from "react";
 import { ArrowRight, GitPullRequestArrow, RefreshCw, Trash2 } from "lucide-react";
-import { ActionButton, IdChip, Tone, When } from "@/components/common";
+import { ActionButton, IdChip, Tone, When, Why } from "@/components/common";
 import { CHANGE_STATE, isWebUrl } from "@/components/provenance";
 import { Input } from "@/components/ui/input";
 import { useApi } from "@/hooks/use-api";
+import { usePermit } from "@/hooks/use-permit";
 import { del, enc, post } from "@/lib/api";
 import { rangeUrl } from "@/lib/decision";
 import { short } from "@/lib/format";
@@ -48,7 +49,7 @@ function counts(xs: Evidence[]): string {
     .join(" · ");
 }
 
-function ChangeRow({ c, onChange }: { c: HostChange; onChange: () => void }) {
+function ChangeRow({ c, why, onChange }: { c: HostChange; why: string | null; onChange: () => void }) {
   const st = CHANGE_STATE[c.state];
   return (
     <li className="flex flex-col gap-1.5 rounded-lg px-2.5 py-2 ring-1 ring-border/70">
@@ -103,13 +104,14 @@ function ChangeRow({ c, onChange }: { c: HostChange; onChange: () => void }) {
       <div className="flex flex-wrap items-center gap-1.5">
         <IdChip id={c.id} />
         <span className="ml-auto flex gap-1.5">
-          <ActionButton size="xs" variant="ghost" className="rounded-full" onAct={() => post<HostChange>(`/api/host-changes/${enc(c.id)}/refresh`, {})} ok={(r) => (r.status === "ok" ? "다시 읽었어요" : { text: `못 읽었어요: ${r.message}`, tone: "warn" })} after={onChange}>
+          <ActionButton size="xs" variant="ghost" className="rounded-full" disabled={why !== null} onAct={() => post<HostChange>(`/api/host-changes/${enc(c.id)}/refresh`, {})} ok={(r) => (r.status === "ok" ? "다시 읽었어요" : { text: `못 읽었어요: ${r.message}`, tone: "warn" })} after={onChange}>
             <RefreshCw /> 다시 읽기
           </ActionButton>
           <ActionButton
             size="xs"
             variant="ghost"
             className="rounded-full text-bad hover:text-bad"
+            disabled={why !== null}
             onAct={() => del(`/api/host-changes/${enc(c.id)}`)}
             confirmTitle="이 바깥 변경을 지울까요?"
             confirm={`${c.display} 의 기록을 이 PC 에서 지워요(호스트는 그대로). 지우면 Orbit 은 그 head 를 바깥 코드로 알아보지 못해요.`}
@@ -127,8 +129,10 @@ function ChangeRow({ c, onChange }: { c: HostChange; onChange: () => void }) {
 }
 
 /** 트래커 하나의 바깥 변경 — 받기 칸 + 받은 목록. */
-export function HostChanges({ trackerId, kind, onChange }: { trackerId: string; kind: "github" | "gitlab"; onChange: () => void }) {
+export function HostChanges({ trackerId, kind, projectId, onChange }: { trackerId: string; kind: "github" | "gitlab"; projectId: string; onChange: () => void }) {
   const q = useApi<{ changes: HostChange[] }>(`/api/trackers/${enc(trackerId)}/changes`);
+  // 받기·다시 읽기·지우기는 서버가 그 프로젝트의 결정 권한(mustApprove)으로 거절한다 — 화면도 같은 판정으로 미리 끄고 이유를 상자 안에 한 줄(ORB-318 J-28, #307)
+  const why = usePermit().why("decide", projectId);
   const [ref, setRef] = useState("");
   const what = kind === "github" ? "PR" : "MR";
   const reload = () => {
@@ -152,13 +156,13 @@ export function HostChanges({ trackerId, kind, onChange }: { trackerId: string; 
           <label htmlFor={`hc-ref-${trackerId}`} className="sr-only">
             {what} 번호나 주소
           </label>
-          <Input id={`hc-ref-${trackerId}`} value={ref} onChange={(e) => setRef(e.target.value)} placeholder={kind === "github" ? "번호(#7) 또는 PR 주소" : "번호(!3) 또는 MR 주소"} className="h-8 font-mono text-xs" />
+          <Input id={`hc-ref-${trackerId}`} value={ref} disabled={why !== null} onChange={(e) => setRef(e.target.value)} placeholder={kind === "github" ? "번호(#7) 또는 PR 주소" : "번호(!3) 또는 MR 주소"} className="h-8 font-mono text-xs" />
           <ActionButton
             size="sm"
             variant="secondary"
             className="shrink-0 rounded-full"
-            disabled={ref.trim() === ""}
-            disabledReason={`${what} 번호나 주소를 넣어 주세요`}
+            disabled={why !== null || ref.trim() === ""}
+            disabledReason={why !== null ? null : `${what} 번호나 주소를 넣어 주세요`}
             freeze={() => ref.trim()}
             onAct={(r: string) => post<HostChange>(`/api/trackers/${enc(trackerId)}/changes`, { ref: r })}
             ok={(r) => (r.bound !== null ? `받았어요 — ${r.display} 를 이 PC 범위에 묶었어요` : `받았어요 — ${r.display}(이 PC 에는 아직 안 묶임)`)}
@@ -171,13 +175,14 @@ export function HostChanges({ trackerId, kind, onChange }: { trackerId: string; 
           </ActionButton>
         </form>
       </div>
+      <Why why={why} className="text-right" />
       <p className="text-[11px] text-pretty text-muted-foreground">
         이 트래커 저장소의 {what} 만 받아요. 호스트에 읽기만 묻고 알림·검사·리뷰는 시작하지 않아요. 호스트 검사 보고는 근거일 뿐 승인이 아니에요.
       </p>
       {xs.length > 0 && (
         <ul className="flex flex-col gap-1.5">
           {xs.map((c) => (
-            <ChangeRow key={c.id} c={c} onChange={reload} />
+            <ChangeRow key={c.id} c={c} why={why} onChange={reload} />
           ))}
         </ul>
       )}

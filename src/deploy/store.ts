@@ -4,6 +4,7 @@ import { all, migrate, one, run, tx } from "../core/db.ts";
 import { audit } from "../core/audit.ts";
 import { OrbitError, text } from "../core/errors.ts";
 import { getPerson, getProject } from "../org/projects.ts";
+import { ensureApprovals } from "../approvals/approvals.ts";
 import { deployTunnelProvider } from "../core/hooks.ts";
 import type { Target, TargetSpec, Deployment, ParameterRule } from "./types.ts";
 export const hash = (v: unknown): string => "sha256:" + createHash("sha256").update(typeof v === "string" ? v : JSON.stringify(v)).digest("hex");
@@ -190,6 +191,11 @@ export function dropDefault(app: App, t: Target, actor: string, reason: "archive
 export function targetUsed(app: App, id: string): boolean {
   ensureDeploy(app);
   return !!one(app.db, "SELECT 1 FROM deployments WHERE target_id=?", id) || !!one(app.db, "SELECT 1 FROM deploy_intents WHERE json_extract(data,'$.targetId')=?", id);
+}
+/** 이 대상으로 받아 둔 열린·접수된 배포 카드 수 — 끄면 이 카드들이 만료된다는 것을 끄기 확인창이 미리 말한다(ORB-318). */
+export function openCards(app: App, id: string): number {
+  ensureApprovals(app);
+  return one<{ n: number }>(app.db, "SELECT COUNT(*) AS n FROM approvals WHERE kind='deploy' AND status IN ('open','answered') AND json_extract(payload,'$.targetId')=?", id)?.n ?? 0;
 }
 export function settingsLocked(app:App,id:string):boolean {
   ensureDeploy(app);return !!one(app.db,"SELECT 1 FROM deployments WHERE target_id=? AND unresolved=1",id);

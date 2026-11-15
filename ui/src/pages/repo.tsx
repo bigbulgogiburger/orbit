@@ -14,7 +14,7 @@ import { useDir } from "@/hooks/use-directory";
 import { enc, post } from "@/lib/api";
 import { FIX_LABEL, checkFailText, gapText, gapView, headerPrimary, isNoPolicy } from "@/lib/check-help";
 import { ANSWERED_ELSEWHERE, type AnswerMark, NO_DECISION_TEXT, type RepoRange, aiReviewTitle, answeredElsewhere, decideWhy, noDecisionOf, priorAnswerNote, gitApplyToast, changedSince, chosenLabel, receiptToast, cardStatusOf, cardStatusText, gitAnswerBody, gitApplyBody, gitApplyTargetOf, gitApplyText, needIssue, optionsVisible, recommendVisible, otherBadgeKey, rangeUrl, repoRangeOf, seenOf, versionBadgeKey, versionLine } from "@/lib/decision";
-import { type MergeGate, mergedCardState } from "@/lib/merge-gate";
+import { type MergeGate, mergedCardState, nothingToMerge } from "@/lib/merge-gate";
 import { short } from "@/lib/format";
 import { ANSWER, STATE } from "@/lib/labels";
 import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
@@ -51,12 +51,13 @@ function Findings({ findings }: { findings: { id: string; required: boolean; tex
   );
 }
 
-export function RepoPage({ id, root, range, rangeProblem = null }: { id: string; root: string; range: RepoRange; rangeProblem?: string | null }) {
+// initialTarget: 주소의 ?target= — 배포 거절의 「병합 화면에서 원격으로 push」가 main 이 아닌 가지의 병합 범위를 그 가지로 연다(ORB-318 Z-09, Codex r1)
+export function RepoPage({ id, root, range, rangeProblem = null, initialTarget = "" }: { id: string; root: string; range: RepoRange; rangeProblem?: string | null; initialTarget?: string }) {
   const dir = useDir();
   const base = `/api/projects/${enc(id)}/repos/${enc(root)}`;
   const page = `#/projects/${enc(id)}/repos/${enc(root)}`;
   const proj = useApi<ProjectDetail>(`/api/projects/${enc(id)}`);
-  const [target, setTarget] = useState("");
+  const [target, setTarget] = useState(initialTarget);
   // 「검사 실행」이 정책 없음(NO_POLICY)으로 거절되면 원문 대신 어디에 무엇을 두는지 안내를 띄운다(ORB-253).
   const [noPolicy, setNoPolicy] = useState(false);
   const card = useApi<CardState>(rangeUrl(`${base}/card`, range));
@@ -159,6 +160,8 @@ export function RepoPage({ id, root, range, rangeProblem = null }: { id: string;
     findings: jump("open-findings", FIX_LABEL.findings),
   };
 
+  // 이미 합친 변경·빈 변경이면 머리에 「검사 실행」·「AI 리뷰」를 두지 않는다 — 결정할 것이 없다(ORB-318 S109). 게이트 칸이 '합칠 것이 없어요'를 말한다.
+  const nothingHere = c.view ? noDecisionOf(c.view, mergedCardState(gate.data, c.view, gate.error !== null) !== null) !== null || nothingToMerge(gate.data) : false;
   const main = headerPrimary(c.view?.checks.state, c.view?.ai.state);
   const header = (
       <PageHeader
@@ -174,8 +177,8 @@ export function RepoPage({ id, root, range, rangeProblem = null }: { id: string;
       }
       actions={
         <>
-          {checkButton(false, main === "check")}
-          {reviewButton(false, main === "review")}
+          {!nothingHere && checkButton(false, main === "check")}
+          {!nothingHere && reviewButton(false, main === "review")}
           <Why why={why} className="basis-full sm:text-right" />
         </>
       }
@@ -474,8 +477,8 @@ export function RepoPage({ id, root, range, rangeProblem = null }: { id: string;
                         {label}
                       </a>
                     )}
-                    {/* 답 낱말이 '답: 거…'로 잘리지 않게 줄바꿈으로(ORB-290 S38) */}
-                    <span className="min-w-0 flex-1 text-xs text-pretty break-words text-muted-foreground">{o.answer ? `답: ${ANSWER[o.answer] ?? o.answer} — 이 변경에는 효력 없음` : "답 없음"}</span>
+                    {/* 답 낱말이 '답: 거…'로 잘리지 않게 줄바꿈으로(ORB-290 S38) · 남은 폭이 12rem 보다 좁으면 다음 줄로 내려가 넓게, 낱말 가운데서 꺾지 않는다(ORB-316) */}
+                    <span className="min-w-0 flex-[1_1_12rem] text-xs text-pretty break-keep text-muted-foreground">{o.answer ? `답: ${ANSWER[o.answer] ?? o.answer} — 이 변경에는 효력 없음` : "답 없음"}</span>
                     <IdChip id={o.head} max="6rem" />
                   </li>
                 );

@@ -99,7 +99,9 @@ test("ORB-299 하트비트: 깨우기는 결정 권한, 정기 점검 켜기·�
   assert.match(h, /const addRoutineWhy = dir\.ready && permit\.projectsFor\("manage"\)\.length === 0 \? permit\.why\("manage", dir\.projects\[0\]\?\.id \?\? null\) : null;/);
   // 「점검 더하기」 두 곳(머리·빈 상태)이 같은 이유로 꺼지고 그 이유 줄을 가리킨다
   assert.equal(h.match(/disabled=\{addRoutineWhy !== null\} aria-describedby=\{addRoutineWhy \? "routine-why" : undefined\}/g)?.length ?? 0, 1);
-  assert.match(h, /disabled=\{addRoutineWhy !== null\}\n\s*aria-describedby=\{addRoutineWhy \? "routine-why" : undefined\}/);
+  // 머리 단추는 바로 곁의 이유 줄(routine-why-head)을 가리킨다 — 아래 정기 점검 칸의 줄은 멀어 이유로 읽히지 않았다(ORB-316 persons 3)
+  assert.match(h, /disabled=\{addRoutineWhy !== null\}\n\s*aria-describedby=\{addRoutineWhy \? "routine-why-head" : undefined\}/);
+  assert.match(h, /<Why id="routine-why-head" why=\{addRoutineWhy !== null/);
   assert.match(h, /<Why id="routine-why" why=\{addRoutineWhy\}/);
   assert.match(h, /dir\.projects\.filter\(\(p\) => manageable\.includes\(p\.id\)\)\.map/, "관리할 수 없는 프로젝트를 정기 점검 대상으로 고를 수 있다");
 });

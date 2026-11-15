@@ -379,6 +379,8 @@ function entriesOf(a: Approval): TimeSnap[] | null {
 
 registerApprovalKind("time-confirm", {
   label: "공수 확정",
+  // 근거(묶인 공수 기록)가 지워지거나 바뀌면 적용 전이라도 바로 만료로 보인다 — 지운 기록을 '결정 대기'로 계속 보이며 답을 받지 않는다(ORB-318 S083).
+  expireWhenStale: true,
   // 자기 확정 금지 — 카드의 기록이 모두 답한 사람 것이면 승인을 받지 않는다(일부면 apply 가 그 사람 것만 남긴다).
   answerBlock: (_app, a, personId, answer) => {
     if (answer !== "approve") return null;

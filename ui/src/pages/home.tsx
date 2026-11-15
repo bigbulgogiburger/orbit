@@ -1,7 +1,7 @@
 // 홈 — 인사·오늘 요약·궤도 그림, 그 아래 담당 에이전트들이 올리는 소식 피드.
 // 피드 맨 위는 "나를 기다리는 것"(결정·적용 대기·빈틈·막힘·경보 — /api/attention), 그 아래는 알림·실행 소식이 시간순.
 // 결정 자체는 카드를 끝까지 본 화면에서만 한다(본 화면 해시) — 피드 카드는 그 화면으로 데려간다.
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useQueryState } from "@/hooks/use-route";
 import { ArrowRight, Bell, CheckCheck, CircleAlert, FolderGit2, Gavel, Sparkles, TriangleAlert, Zap } from "lucide-react";
 import { cn } from "cn";
@@ -24,6 +24,7 @@ import { staleTextKnown } from "@/lib/decision";
 import { codeIn, hideCodes, runKindLabel, runLine, runNewsTitle } from "@/lib/run-text";
 import { nextSteps, titledByWhy, type NextStep } from "@/lib/plain";
 import { feedMotion, repeatsAuthor } from "@/lib/feed-motion";
+import { NOTE_PAGE, canLoadMoreNotes, notesQuery } from "@/lib/note-page";
 import { bumpChange, openCreate, sessionChangeStore, sessionStore, useStore } from "@/lib/store";
 import { IDENTITY_CHECK } from "@/lib/session-change";
 import type { Agent, AttentionItem, Notification, Run } from "@/lib/types";
@@ -275,7 +276,8 @@ export function HomePage() {
   const dir = useDir();
   const permit = usePermit();
   const session = useStore(sessionStore);
-  const notes = useApi<{ notifications: Notification[] }>("/api/notifications?limit=30");
+  const [noteLimit, setNoteLimit] = useState(NOTE_PAGE);
+  const notes = useApi<{ notifications: Notification[] }>(notesQuery(noteLimit));
   const channels = useApi<{ channels: { enabled: boolean; today: { nonUrgentSent: number; cap: number } }[] }>("/api/channels");
   const liveChannels = channels.data?.channels.filter((c) => c.enabled) ?? [];
   // 고른 탭은 주소(?feed=)에 남긴다 — 「열어 보기」 뒤 뒤로가기로 돌아와도 같은 탭(ORB-262).
@@ -409,6 +411,13 @@ export function HomePage() {
               {shown.map((it, i) => (
                 <FeedCard key={it.key} item={it} still={!motion[i]} repeat={repeatsAuthor(authors, i)} />
               ))}
+            </div>
+          )}
+          {canLoadMoreNotes(notes.data?.notifications.length ?? 0, noteLimit) && (
+            <div className="mt-3 flex justify-center">
+              <Button type="button" variant="ghost" size="sm" className="rounded-full" data-testid="feed-more" onClick={() => setNoteLimit((n) => n + NOTE_PAGE)}>
+                알림 {NOTE_PAGE}건 더 보기
+              </Button>
             </div>
           )}
         </section>

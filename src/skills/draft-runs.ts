@@ -10,7 +10,7 @@ import { runForApp, shutdownSignal, shuttingDown } from "../core/drain.ts";
 import { OrbitError } from "../core/errors.ts";
 import { admit, registerPending } from "../core/hooks.ts";
 import { registerService } from "../daemon/services.ts";
-import { type RunKind, endRun, startRun, touchRun } from "../org/runs.ts";
+import { type RunEnd, type RunKind, endRun, startRun, touchRun } from "../org/runs.ts";
 import { outputMasker, secretValues } from "../runner/secrets.ts";
 import { type SkillPackage } from "./package.ts";
 import { BUILD_INSTRUCTIONS, GRADE_INSTRUCTIONS, RETRY_INSTRUCTIONS, TEST_INSTRUCTIONS, dataBlock, parseBuild, parseGrade, safeText } from "./draft-format.ts";
@@ -41,8 +41,8 @@ async function callBrain(app: App, d: Draft, kind: RunKind, brain: string, promp
   const started = Date.now();
   const base = { runId: r.id, output: "", durationMs: 0 };
   if (!adm.ok || signal.aborted) {
-    const reason = signal.aborted ? "사람 또는 데몬이 중단했어요" : mask(!adm.ok ? `${adm.code}: ${adm.reason}` : "중단");
-    endRun(app, r.id, { status: signal.aborted ? "cancelled" : "held", outcome: signal.aborted ? "cancelled" : !adm.ok ? adm.code : "held", error: reason });
+    const reason = signal.aborted ? stopText(signal) : mask(!adm.ok ? `${adm.code}: ${adm.reason}` : "중단");
+    endRun(app, r.id, signal.aborted && signal.reason === HUMAN_STOP ? humanStopEnd() : { status: signal.aborted ? "cancelled" : "held", outcome: signal.aborted ? "cancelled" : !adm.ok ? adm.code : "held", error: reason });
     return { ...base, status: signal.aborted ? "cancelled" : "held", reason };
   }
   let cwd: string | null = null;
@@ -55,8 +55,8 @@ async function callBrain(app: App, d: Draft, kind: RunKind, brain: string, promp
     const cost = { usage: res.usage, costUsd: res.cost.usd, costStatus: res.cost.status, sessionKey: res.sessionKey };
     const durationMs = Date.now() - started;
     if (signal.aborted || mustHold(res)) {
-      const reason = mask(signal.aborted ? "사람 또는 데몬이 중단했어요" : `두뇌가 완료하지 못했어요(${res.outcome}): ${res.error ?? ""}`).slice(0, 1000);
-      endRun(app, r.id, { status: signal.aborted ? "cancelled" : "held", outcome: res.outcome, error: reason, ...cost });
+      const reason = mask(signal.aborted ? stopText(signal) : `두뇌가 완료하지 못했어요(${res.outcome}): ${res.error ?? ""}`).slice(0, 1000);
+      endRun(app, r.id, signal.aborted && signal.reason === HUMAN_STOP ? { ...humanStopEnd(), ...cost } : { status: signal.aborted ? "cancelled" : "held", outcome: res.outcome, error: reason, ...cost });
       return { ...base, status: signal.aborted ? "cancelled" : "held", reason, durationMs, usage: res.usage };
     }
     if (validate) {
@@ -97,6 +97,13 @@ function launch<T>(app: App, id: string, operation: string, work: (d: Draft, sig
   return done;
 }
 const STOPPED_TEXT = "멈췄어요";
+// 누가 멈췄는지(ORB-318 S107) — 사람이 「멈추기」를 누른 것은 오류가 아니다. 빨간 오류 글 없이 '사람이 멈췄어요'로 끝낸다.
+// 그 밖의 중단은 데몬 종료(stopDraftRuns·shutdownSignal)뿐이다.
+const HUMAN_STOP = "person-stop";
+const DAEMON_STOP = "daemon-stop";
+export const HUMAN_STOP_TEXT = "사람이 멈췄어요";
+const stopText = (signal: AbortSignal): string => (signal.reason === HUMAN_STOP ? HUMAN_STOP_TEXT : "데몬이 종료되며 멈췄어요");
+const humanStopEnd = (): RunEnd => ({ status: "cancelled", outcome: "stopped-by-person", summary: HUMAN_STOP_TEXT });
 const SHAPE_TEXT = "두뇌 답 모양이 맞지 않아 받지 않았어요 — 한 번 더 눌러 주세요(걸린 규칙은 실행 기록에 있어요)";
 export function buildTurn(app: App, id: string, message: unknown, actor: string, improve = false): Promise<CallResult> {
   const original = getDraft(app, id);
@@ -171,7 +178,7 @@ export function testDraft(app: App, id: string, actor: string, brains: { testBra
     save();
     try {
       for (const c of results.cells) {
-        if (signal.aborted) { c.status = "cancelled"; c.reason = "사람 또는 데몬이 중단했어요"; c.gradeStatus = "held"; c.gradeReason = "채점 못 함 — 중단"; save(); continue; }
+        if (signal.aborted) { c.status = "cancelled"; c.reason = stopText(signal); c.gradeStatus = "held"; c.gradeReason = "채점 못 함 — 중단"; save(); continue; }
         const e = evals.find((e) => e.id === c.evalId)!;
         c.status = "running"; save();
         // 원조 skill-creator executor 처럼 일을 시킨다 — '시험'이라고 알리면 일 대신 스킬 평가 글을 쓴다(UAT39). 비교(스킬 없음)는 스킬 칸 자체가 없다.
@@ -204,12 +211,12 @@ export async function stopDraft(app: App, id: string): Promise<void> {
   getDraft(app, id);
   const active = [...inflight].filter((x) => x.app === app && x.id === id);
   if (!active.length) throw new OrbitError("CONFLICT", "이 실행에서 진행 중인 작업이 없어요");
-  active.forEach((x) => x.abort.abort());
+  active.forEach((x) => x.abort.abort(HUMAN_STOP));
   await Promise.allSettled(active.map((x) => x.done));
 }
 export async function stopDraftRuns(): Promise<void> {
   const xs = [...inflight];
-  xs.forEach((x) => x.abort.abort());
+  xs.forEach((x) => x.abort.abort(DAEMON_STOP));
   await Promise.allSettled(xs.map((x) => x.done));
 }
 registerService({ name: "skill-drafts", start: () => stopDraftRuns });

@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as brains from "../../ui/src/lib/brains.ts";
+import * as clarify from "../../ui/src/lib/clarify.ts";
 import * as labels from "../../ui/src/lib/labels.ts";
 import * as formWhy from "../../ui/src/lib/form-why.ts";
 import * as format from "../../ui/src/lib/format.ts";
@@ -840,6 +841,7 @@ function agentFormOf(list: Record<string, unknown>) {
     "@/hooks/use-directory": { useDir: () => ({ ready: true, projects: [{ id: "p1", name: "프로젝트" }], agents: [] }) },
     "@/lib/labels": { MODE: {}, ROLE: { lead: "담당" }, WORK_KIND: {} },
     "@/lib/brains": brains,
+    "@/lib/clarify": clarify, // 「만들기」 막기 판정은 진짜(ORB-312 — blockWhy 를 부른다)
     "@/lib/api": { post: async () => ({}) },
     // 만들기 양식은 로그인한, 그 일을 할 수 있는 사람에게만 그려진다(ORB-244) — 여기서는 전체 owner.
     "@/lib/store": { bumpChange() {}, closeCreate() {}, createStore_: {}, toast() {}, useStore: () => ({ person: { id: "me", role: "owner" } }) },
@@ -850,18 +852,31 @@ function agentFormOf(list: Record<string, unknown>) {
   return { tree, form, field };
 }
 
-test("ORB-195-UI 에이전트 만들기: 기본값은 서버 목록의 첫 두뇌이고 unsupported 는 고를 수 없다", () => {
-  const { field, tree } = agentFormOf({ brains: [{ name: "old", label: "옛", unsupported: true }, { name: "mine", label: "내 두뇌" }, { name: "two", label: "둘" }] });
+// ORB-312 3: 기본값은 '서버 목록의 첫 두뇌'가 아니라 역할(기본 담당)에 맞는 두뇌 — 쓰기 가능하고 연결 확인을 통과한 것. 맞는 게 없으면 비우고 '두뇌를 고르세요'.
+test("ORB-195-UI 에이전트 만들기: 기본값은 역할에 맞는(쓰기 가능·연결 확인된) 첫 두뇌이고 unsupported 는 고를 수 없다", () => {
+  const ok = { status: "pass", at: "2026-11-16T00:00:00Z" };
+  const { field, tree, form } = agentFormOf({ brains: [{ name: "old", label: "옛", unsupported: true, permission: "workspace-write", lastProbe: ok }, { name: "ro", label: "읽기만", permission: "read-only", lastProbe: ok }, { name: "mine", label: "내 두뇌", permission: "workspace-write", lastProbe: ok }, { name: "two", label: "둘" }] });
   assert.equal(field.value, "mine");
-  // ORB-320 2: 이름표는 '이름 · 종류 · 로그인 · 모델' 한 꼴 — 이름을 두 번 쓰지 않는다
+  // '두뇌를 고르세요'는 늘 맨 앞 — 창을 연 채 목록이 다시 읽혀도 빈 상태가 칸에 그대로 보인다(Codex r1)
   const opts = JSON.parse(JSON.stringify(field.options)) as [string, string][];
-  assert.deepEqual(opts.map((o) => o[0]), ["mine", "two"]);
-  for (const [n, l] of opts) {
+  assert.deepEqual(opts[0], ["", "두뇌를 고르세요"]);
+  assert.deepEqual(opts.slice(1).map((o) => o[0]), ["ro", "mine", "two"]);
+  // ORB-320 2: 이름표는 '이름 · 종류 · 로그인 · 모델' 한 꼴 — 이름을 두 번 쓰지 않는다
+  for (const [n, l] of opts.slice(1)) {
     assert.ok(l.startsWith(`${n} · `), l);
     assert.doesNotMatch(l, / — /, l);
     assert.equal(l.split(n).length - 1, 1, `이름을 두 번 썼다: ${l}`);
   }
   assert.doesNotMatch(text(tree), /먼저 두뇌를 연결해 주세요/);
+  const none = agentFormOf({ brains: [{ name: "ro", label: "읽기만", permission: "read-only", lastProbe: ok }, { name: "two", label: "둘" }] }).field;
+  assert.equal(none.value, "", "맞는 두뇌가 없는데 첫 두뇌로 잡았다");
+  // 「만들기」: 빈 값·지금 목록에 없는 이름이면 이유와 함께 꺼지고, 목록에 있는 두뇌면 켜진다(보이는 값 = 보내는 값)
+  const why = form.props.blockWhy as (v: Record<string, string | boolean>) => string | null;
+  const base = { role: "reviewer", projectId: "" };
+  assert.equal(why({ ...base, brain: "" }), brains.AGENT_PICK_BRAIN);
+  assert.equal(why({ ...base, brain: "gone" }), brains.AGENT_PICK_BRAIN, "목록에서 사라진 두뇌로 보낸다");
+  assert.equal(why({ ...base, brain: "old" }), brains.AGENT_PICK_BRAIN, "지원 끝난 두뇌로 보낸다");
+  assert.equal(why({ ...base, brain: "two" }), null);
 });
 
 test("ORB-195-UI reject: 고를 두뇌가 없으면 안내·링크를 보이고 만들기를 막는다", async () => {
