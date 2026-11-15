@@ -46,3 +46,9 @@ UAT44 사람별 레인 I-15·H-19·Z-35·J-28·하트비트(부수). #244 후속
 
 - r1: MAJOR 1(확정·수정) — 트래커 「평문 http 허용하기」는 토큰이 걸린 트래커(`tokenEnv`·금고 토큰)면 서버가 전체 owner 도 요구한다(`mustOwnerForPlainToken`). 프로젝트 owner 인 전체 approver 에게 켜져 있었다 — `plainOnWhy = manageWhy ?? (토큰 있음 ? owner 이유 : null)` 로 끄고 막힌 줄에 이유 한 줄. 시험이 그 판정을 보고, 옛 `manageWhy` 로 되돌리면 실패하는 것을 확인.
 - r2(델타): PASS — 지적 없음(관련 시험 6건·UI 타입 검사·빌드 도장 확인).
+
+## main 위로 다시 얹기 (2026-11-16, PR #307 충돌 고침)
+
+- `origin/main` 1c45268(#306·#309·#310 등 머지 뒤) 위로 rebase. 충돌은 빌드 결과물 `web/` 뿐 — main 쪽으로 맞춘 뒤 다시 빌드했다.
+- 같은 화면 세 곳은 두 쪽 뜻을 다 살린 채 자동으로 합쳐졌다: 일감 상세(main 의 「담당에게 맡기기」 초점 자리 `DELEGATE_START_ID` + 이 이슈의 맡기기 결정 권한), 관측 칸(main 의 모두 멈춤 값 `d.estop` + 이 이슈의 프로젝트 권한 `actWhy`), 하트비트(main 의 `wakeWho` + 이 이슈의 깨우기 권한).
+- 최종 tree 에서 Codex 델타 패스를 다시 돌렸다(결과는 caseworker 리뷰 기록·PR 본문).
