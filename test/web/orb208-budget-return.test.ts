@@ -29,6 +29,10 @@ function text(n: any): string {
   if (Array.isArray(n)) return n.map(text).join("");
   return typeof n === "object" ? text(n.children) : String(n);
 }
+/** 예산 머리 단추 줄에서 '대화로 돌아가기' — ORB-266 이 같은 줄에 「정책 만들기」를 더했다. */
+function backButton(v: VNode): VNode | undefined {
+  return nodes(v.children[0].props.actions).find((n) => typeof n.props?.onClick === "function" && text(n) === "대화로 돌아가기");
+}
 import * as clarify from "../../ui/src/lib/clarify.ts";
 import * as route from "../../ui/src/lib/route.ts";
 function store() { return load("lib/store.ts", { react: { useSyncExternalStore: (_s: unknown, read: () => unknown) => read() }, "./route": route }).exports; }
@@ -66,7 +70,7 @@ test("일감 대화 복귀는 목록의 다른 열린 대화 대신 지정 세�
  const r = nodes(h.render("AgentWorkChat", { agentId: "a" })); const chat = r.find(n => n.type === "ClarifyChat")!; assert.equal(chat.props.session.id, session().id); assert.equal(chat.props.readOnly, true); assert.equal(s.chatReturnStore.get(), null); assert.equal(posts.length, 0); });
 test("예산 저장 후에도 돌아가기 단추 유지, 누를 때만 이동", () => { const s = store(); s.sessionStore.set(person); s.rememberChatReturn(session(), "#/agents/a"); const moved: string[] = []; let saved = false;
  const h = load("pages/budget.tsx", { "@/lib/store": s, "@/hooks/use-route": { go: (p: string) => moved.push(p) }, "@/lib/api": { enc: encodeURIComponent }, "@/hooks/use-api": { useApi: () => ({ data: { policies: [], incidents: [], unset: { global: false }, month: { key: "2026-11" }, totals: { month: {}, byBrain: [], byProject: [] }, saved }, error: null }) } });
- const first = h.render("BudgetPage", {}) as VNode; assert.equal(text(first.children[0].props.actions), "대화로 돌아가기"); saved = true; const after = h.render("BudgetPage", {}) as VNode; assert.equal(moved.length, 0); after.children[0].props.actions.props.onClick(); assert.deepEqual(moved, ["#/agents/a"]); });
+ const first = h.render("BudgetPage", {}) as VNode; assert.ok(backButton(first), "대화로 돌아가기 단추가 없다"); saved = true; const after = h.render("BudgetPage", {}) as VNode; assert.equal(moved.length, 0); backButton(after)!.props.onClick(); assert.deepEqual(moved, ["#/agents/a"]); });
 
 test("해시 없는 첫 홈에서도 예산 복귀 주소 보존", () => { const s = store(); s.sessionStore.set(person); assert.equal(s.rememberChatReturn(session({ purpose: "agent", agentId: null }), ""), true); assert.equal(s.beginChatReturn(), "#/"); assert.equal(s.restoreAgentChat("#/"), true); });
 
@@ -116,7 +120,7 @@ test("예산 화면에서 연 만들기 대화도 그 자리 예산 설정 뒤 �
  const moves: string[] = [];
  const h = load("pages/budget.tsx", { "@/lib/store": s, "@/hooks/use-route": { go: (p: string) => moves.push(p) }, "@/hooks/use-api": { useApi: () => ({ data: { policies: [], incidents: [], unset: { global: false }, month: { key: "2026-11" }, totals: { month: {}, byBrain: [], byProject: [] } }, error: null }) } });
  const view = h.render("BudgetPage", {}) as VNode;
- view.children[0].props.actions.props.onClick();
+ backButton(view)!.props.onClick();
  assert.deepEqual(moves, [], "같은 주소로는 hashchange를 기다리지 않아요");
  assert.equal(s.createStore_.get()?.preset.resumeClarifyId, session().id);
  assert.equal(s.chatReturnStore.get(), null);

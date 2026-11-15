@@ -143,8 +143,8 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner }: { catalo
     const secret = mode === "vault-key" ? keyDraft : "";
     setKeyDraft("");
     setProblem(null);
-    pending.current = true;
     setKeyProblem(null);
+    pending.current = true;
     setBusy(true);
     try {
       if (!brainSaved) {

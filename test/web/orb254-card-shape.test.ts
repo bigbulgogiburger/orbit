@@ -60,7 +60,7 @@ test("ORB-254 두 카드가 같은 부품을 같은 자리에 쓴다 — 적용 
     assert.doesNotMatch(s, /sm:grid-cols-3/, "옛 3열 grid 가 남았다");
   }
   // 승인 카드: 긴 본문 앞에 답 단추(ORB-208)는 그대로
-  assert.ok(appr.indexOf("answerOptions(a.options") < appr.indexOf("<Markdown text={a.body}"));
+  assert.ok(appr.indexOf("answerOptions(a.options") < appr.indexOf("<Markdown text={localizeTimes(a.body)}"));
 });
 
 test("ORB-254 카드 안 말투 해요체 — 서버 결정 카드 선택지 효과·추천 이유는 화면에서 바꿔 보이고, 모르는 글은 그대로", () => {

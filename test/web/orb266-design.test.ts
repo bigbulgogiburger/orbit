@@ -60,7 +60,7 @@ test("ORB-266 만들기 주 단추는 머리 오른쪽(채운 알약) — 양식
 
 test("ORB-266 양식 모양: 배포·관측·하트비트의 칸 이름 13px 굵게 · 고르기 상자 알약 36px · 제출 단추 오른쪽 알약", () => {
   const d = ui("components/deploy.tsx");
-  assert.equal((d.match(/<form className=\{DEPLOY_FORM\}/g) ?? []).length, 2, "배포 양식 둘이 공통 틀을 쓰지 않는다");
+  assert.equal((d.match(/<form (?:ref=\{formRef\} )?className=\{DEPLOY_FORM\}/g) ?? []).length, 2, "배포 양식 둘이 공통 틀을 쓰지 않는다");
   const form = /const DEPLOY_FORM =\s*"([^"]+)"/.exec(d)?.[1] ?? "";
   for (const cls of ["[&_label]:text-[13px]", "[&_label]:font-medium", "[&_select]:h-9", "[&_select]:rounded-4xl", "[&_button[type=submit]]:justify-self-end", "[&_button[type=submit]]:rounded-full", "[&_input]:font-normal"]) assert.ok(form.split(" ").includes(cls), `배포 양식 틀에 ${cls} 없음`);
   const o = ui("pages/observe.tsx");
