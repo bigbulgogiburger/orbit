@@ -140,12 +140,13 @@ export const SEVERITY: Record<string, StateMeta> = {
   warn: { sym: "▲", text: "주의", tone: "warn" },
   urgent: { sym: "■", text: "긴급", tone: "bad" },
 };
-export const ATTENTION: Record<string, { label: string; tone: ToneName; verb: string }> = {
-  decide: { label: "결정 요청", tone: "brand", verb: "결정하러 가기" },
-  apply: { label: "적용 대기", tone: "warn", verb: "적용하러 가기" },
-  gap: { label: "빈틈", tone: "warn", verb: "살펴보기" },
-  blocked: { label: "막힘", tone: "bad", verb: "풀러 가기" },
-  alert: { label: "경보", tone: "bad", verb: "열어 보기" },
+/** 홈 '나를 기다리는 것' 표지 — 색만으로 두지 않고 기호도(ORB-314 I-20, #299 규칙). */
+export const ATTENTION: Record<string, { sym: string; label: string; tone: ToneName; verb: string }> = {
+  decide: { sym: "◆", label: "결정 요청", tone: "brand", verb: "결정하러 가기" },
+  apply: { sym: "✓", label: "적용 대기", tone: "warn", verb: "적용하러 가기" },
+  gap: { sym: "▲", label: "빈틈", tone: "warn", verb: "살펴보기" },
+  blocked: { sym: "◇", label: "막힘", tone: "bad", verb: "풀러 가기" },
+  alert: { sym: "■", label: "경보", tone: "bad", verb: "열어 보기" },
 };
 
 /** 색 조합(배경·글자·테두리). 늘 기호·글자와 같이 쓴다. */

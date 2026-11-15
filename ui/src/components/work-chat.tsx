@@ -132,7 +132,7 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
                 setResult(r);
                 setHoldHref(watchHoldHref(r.delegate.hold, current.projectId));
                 const t = commitText(r);
-                toast(t.text, t.tone);
+                toast(t.text, t.tone, t.action);
                 refresh();
               }}
             />

@@ -69,7 +69,7 @@ const RESOLUTION: Record<string, string> = { raised: "카드로 한도 올림", 
 const POLICY_STATE: Record<string, StateMeta> = {
   unlimited: { sym: "∞", text: "무제한", tone: "muted" },
   ok: { sym: "●", text: "여유", tone: "ok" },
-  soft: { sym: "▲", text: "soft 도달", tone: "warn" },
+  soft: { sym: "▲", text: "경고 비율 넘음", tone: "warn" },
   hard: { sym: "■", text: "한도 — 맡기기 멈춤", tone: "bad" },
   over: { sym: "▲", text: "한도 넘음(알림만)", tone: "warn" },
   unpriced: { sym: "?", text: "가격 모름 — 막힘", tone: "bad" },
@@ -245,7 +245,7 @@ function PolicyCard({ p, editWhy, reload }: { p: Policy; editWhy: string | null;
                 freeze={settings}
                 changed={changed}
                 disabled={!settingsChanged || softPct.trim() === ""}
-                disabledReason={softPct.trim() === "" ? "경고 비율(%)을 넣어 주세요" : hard ? "멈춘 동안은 '한도에서 멈춤'을 바꾸지 못해요 — 카드로 풀어 주세요. 경고 비율은 바꿀 수 있어요" : "경고 비율이나 '한도에서 멈춤'을 바꾸면 저장할 수 있어요"}
+                disabledReason={softPct.trim() === "" ? "경고 비율(%)을 넣어 주세요" : hard ? (keptNote ? "멈춘 동안은 '한도에서 멈춤'을 바꾸지 못해요 — 계속 멈춤으로 정해 창이 끝나면 풀려요. 경고 비율은 바꿀 수 있어요" : "멈춘 동안은 '한도에서 멈춤'을 바꾸지 못해요 — 카드로 풀어 주세요. 경고 비율은 바꿀 수 있어요") : "경고 비율이나 '한도에서 멈춤'을 바꾸면 저장할 수 있어요"}
                 confirmTitle="경고·멈춤 설정을 바꿀까요?"
                 confirm={`${p.scopeName} ${METRIC[p.metric]}: 경고 ${p.softPct}% → ${softPct.trim()}% · ${hardStop ? "한도에서 새 맡기기를 멈춰요" : "한도에 닿아도 알림만 해요"}`}
                 onAct={(f) => api("PATCH", `/api/budgets/${enc(f.id)}`, { version: f.version, softPct: f.softPct, ...(f.hardStop !== p.hardStop ? { hardStop: f.hardStop } : {}) })}
@@ -265,7 +265,7 @@ function PolicyCard({ p, editWhy, reload }: { p: Policy; editWhy: string | null;
             danger
             className="ml-auto rounded-full text-muted-foreground"
             disabled={hard}
-            disabledReason="한도에 닿아 멈춘 동안은 지우지 못해요 — 카드로 한도를 올리고 재개한 뒤 지워 주세요"
+            disabledReason={keptNote ? "계속 멈춤으로 정한 동안은 지우지 못해요 — 창이 끝나 풀린 뒤에 지울 수 있어요" : "한도에 닿아 멈춘 동안은 지우지 못해요 — 카드로 한도를 올리고 재개한 뒤 지워 주세요"}
             freeze={frozen}
             changed={changed}
             confirmTitle="이 예산 정책을 지울까요?"
@@ -553,7 +553,7 @@ export function BudgetPage() {
           }}>대화로 돌아가기</Button>}
           {canEdit && <Button size="sm" className="rounded-full" onClick={() => jumpToForm("new-policy")}><Plus /> 정책 만들기</Button>}
         </>}
-        description="두뇌를 부르는 일(맡기기·리뷰)은 예산 안에서만 시작해요. 한도에 닿으면 멈추고, 카드를 '적용'해야 다시 돌아요."
+        description="두뇌를 부르는 일(맡기기·리뷰)과 관측 읽기는 예산 안에서만 시작해요. 한도에 닿으면 멈추고, 카드를 '적용'해야 다시 돌아요."
         meta={
           <>
             {stopped > 0 && <Tone tone="bad">■ 멈춘 예산 {stopped}</Tone>}
@@ -579,7 +579,7 @@ export function BudgetPage() {
       )}
       {canEdit && <NewPolicy reload={q.reload} policies={o.policies} />}
       <div className="grid items-start gap-6 lg:grid-cols-2">
-        <Section title="사건" description="soft 는 알림, hard 는 새 맡기기를 멈춰요. hard 는 카드 적용이나 창 넘김으로만 풀려요." bodyClassName="px-2 pb-2">
+        <Section title="사건" description="soft 는 알림, hard 는 새 맡기기와 관측 읽기를 멈춰요. hard 는 카드 적용이나 창 넘김으로만 풀려요." bodyClassName="px-2 pb-2">
           {o.incidents.length === 0 ? (
             <EmptyState compact title="조용해요" hint="한도에 가까워지면 여기에 남아요." />
           ) : (

@@ -114,10 +114,10 @@ export function errorView(error: Error): { title: string; text: string; code: st
   return { title: notFound ? "찾지 못했어요" : "읽지 못했어요", text: split.text, code, steps: nextSteps(code), notFound };
 }
 
-/** 보류 알림 — 코드 접두를 떼고, 막힘 코드면 그 화면으로 가는 단추를 붙인다(ESTOP·BUDGET_·no_isolated_executor). */
-export function heldToast(hold: string | null | undefined, lead = "보류됐어요"): { text: string; tone: "warn"; action?: { label: string; run: () => void } } {
+/** 보류 알림 — 코드 접두를 떼고, 막힘 코드면 그 화면으로 가는 단추를 붙인다(ESTOP·BUDGET_·no_isolated_executor). sep 은 앞말과 이유 사이(ORB-314). */
+export function heldToast(hold: string | null | undefined, lead = "보류됐어요", sep = ": "): { text: string; tone: "warn"; action?: { label: string; run: () => void } } {
   const { code, text } = splitCode(hold ?? "");
-  const out = { text: text === "" ? lead : `${lead}: ${text}`, tone: "warn" as const };
+  const out = { text: text === "" ? lead : `${lead}${sep}${text}`, tone: "warn" as const };
   const step = nextSteps(code)[0];
   return step === undefined ? out : { ...out, action: { label: step.text, run: () => void (globalThis.location.hash = step.href) } };
 }
@@ -143,4 +143,19 @@ export function titledByWhy(title: string, body: string, projectName: string | u
   if (projectName === undefined || title !== projectName || body === "") return { title, body };
   const at = body.indexOf(" — ");
   return at < 0 ? { title: body, body: "" } : { title: body.slice(0, at), body: body.slice(at + 3) };
+}
+
+/**
+ * 기억 본문의 '결과: admission:BUDGET_HARD'(맡기기)·'결과: BUDGET_HARD'(스킬 요약 등 — 서버가 실행 결과 코드를 그대로 적은 줄, ORB-314 K-50)
+ * → '결과: 입장 검사에서 막혔어요' + 코드 하나. 접두 없는 꼴은 다음 길이 있는 막힘 코드(ESTOP·BUDGET_·no_isolated_executor)만 바꾼다.
+ * 저장된 본문(찾기 대상)은 그대로 두고 화면에서만 바꾼다. 코드는 작은 표지·다음 길에 쓴다. 다른 결과 낱말(completed 등)은 그대로.
+ */
+export function memoryBodyView(body: string): { text: string; code: string | null } {
+  let code: string | null = null;
+  const text = body.replace(/결과: (admission:)?([A-Za-z][A-Za-z0-9_]{1,59})(?![A-Za-z0-9_:-])/g, (all, adm: string | undefined, c: string) => {
+    if (adm === undefined && nextSteps(c).length === 0) return all;
+    code ??= c;
+    return "결과: 입장 검사에서 막혔어요";
+  });
+  return { text, code };
 }

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { ActionButton, EmptyState, ErrorState, FormActions, IdChip, NeedButtons, Notice, PageHeader, Section, Shimmer, Tone, When, jumpToForm } from "@/components/common";
+import { ActionButton, CodeHint, EmptyState, ErrorState, FormActions, IdChip, NeedButtons, Notice, PageHeader, Section, Shimmer, Tone, When, jumpToForm } from "@/components/common";
 import { NEED_PROJECT } from "@/lib/empty";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -18,6 +18,7 @@ import type { ToneName } from "@/lib/labels";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import { firstWhy, overSizeWhy } from "@/lib/form-why";
 import { WHY_VIEWER } from "@/lib/permissions";
+import { memoryBodyView, nextSteps } from "@/lib/plain";
 
 type MemoryKind = "fact" | "decision" | "failure" | "handoff" | "note" | "run";
 type Memory = { id: string; projectId: string; kind: MemoryKind; title: string; body: string; ref: string | null; workItemId: string | null; at: string };
@@ -54,6 +55,8 @@ function KindBadge({ k }: { k: MemoryKind }) {
 function ResultRow({ m }: { m: Memory }) {
   const [open, setOpen] = useState(false);
   const long = m.body.length > 220 || m.body.split("\n").length > 3;
+  // '결과: admission:BUDGET_HARD' 는 화면에서만 문장으로 — 코드는 작은 표지, 예산이면 「예산 보기」(ORB-314 K-50)
+  const view = memoryBodyView(m.body);
   return (
     <li className="rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/50">
       <div className="flex min-w-0 items-center gap-2">
@@ -64,9 +67,15 @@ function ResultRow({ m }: { m: Memory }) {
         <When iso={m.at} className="shrink-0 text-xs" />
       </div>
       {m.body !== "" && (
-        <div className={cn("mt-1 text-[13px] leading-relaxed whitespace-pre-wrap break-words text-muted-foreground", !open && "line-clamp-3")}>{m.body}</div>
+        <div className={cn("mt-1 text-[13px] leading-relaxed whitespace-pre-wrap break-words text-muted-foreground", !open && "line-clamp-3")}>{view.text}</div>
       )}
       <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        {nextSteps(view.code, m.projectId).map((x) => (
+          <a key={x.href} href={x.href} className="font-medium text-primary hover:underline">
+            {x.text}
+          </a>
+        ))}
+        <CodeHint code={view.code} />
         {m.ref && <IdChip id={m.ref} max="12rem" className="h-5" />}
         {m.workItemId && (
           <a href={`#/work/${enc(m.workItemId)}`} className="hover:text-foreground hover:underline">

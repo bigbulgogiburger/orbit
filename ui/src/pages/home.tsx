@@ -34,6 +34,8 @@ type FeedItem = {
   group: "attention" | "news";
   filter: "decide" | "alert" | "run" | "notice";
   label: string;
+  /** 표지 기호(ORB-314) — 색만으로 뜻을 나르지 않는다. */
+  sym?: string;
   tone: ToneName;
   at: string | null;
   author: Author;
@@ -97,6 +99,7 @@ function buildFeed(dir: Directory, notes: Notification[]): FeedItem[] {
         group: "attention",
         filter: i.kind === "decide" || i.kind === "apply" ? "decide" : "alert",
         label: meta.label,
+        sym: meta.sym,
         tone: meta.tone,
         at: i.at,
         author: authorFor(dir, i.projectId, href),
@@ -119,6 +122,7 @@ function buildFeed(dir: Directory, notes: Notification[]): FeedItem[] {
       group: "news",
       filter: "notice",
       label: `알림 · ${sev.text}`,
+      sym: sev.sym,
       tone: sev.tone,
       at: n.at,
       author: authorFor(dir, n.projectId, href),
@@ -200,7 +204,7 @@ function FeedCard({ item, still = false, repeat = false }: { item: FeedItem; sti
           {item.at && <When iso={item.at} className="text-xs" />}
           <span className="ml-auto flex items-center gap-1.5">
             {item.unread && <span className="size-2 rounded-full bg-primary" aria-label="읽지 않음" />}
-            {item.run ? <StateBadge k={item.run.status} /> : <Tone tone={item.tone}>{item.label}</Tone>}
+            {item.run ? <StateBadge k={item.run.status} /> : <Tone tone={item.tone}>{item.sym && <span aria-hidden="true">{item.sym}</span>}{item.label}</Tone>}
           </span>
         </div>
         <h3 className="mt-1.5 text-[15px] leading-snug font-semibold text-pretty">{item.title}</h3>

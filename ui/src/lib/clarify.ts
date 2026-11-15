@@ -3,7 +3,7 @@
 import { AGENT_NEED_BRAIN, isUnsupported, pickableBrains } from "./brains.ts";
 import { CLI_NAME, DETECT_LABEL, detectView } from "./setup.ts";
 import type { Brain, DetectedBrain } from "./types.ts";
-import { josa } from "./plain.ts";
+import { heldToast, josa } from "./plain.ts";
 
 export type ClarifyQuestion = { text: string; options: { label: string; description: string }[]; recommended: number };
 /** code: 입장에서 막힌 줄의 거절 코드(ORB-206, 옛 줄에는 없다). */
@@ -204,9 +204,10 @@ export const openWorkSession = (xs: readonly ClarifySession[]): ClarifySession |
 
 export type CommitResult = { workItemId: string; delegate: { runId: string | null; status: string; hold: string | null } };
 /** 맡기기 결과 글 — 보류여도 일감은 남는다. */
-export function commitText(r: CommitResult): { text: string; tone: "ok" | "warn" } {
+export function commitText(r: CommitResult): { text: string; tone: "ok" | "warn"; action?: { label: string; run: () => void } } {
   if (r.delegate.hold === null && r.delegate.runId !== null) return { text: "일감을 만들고 맡겼어요 — 실행 상태는 아래에서 봐요", tone: "ok" };
-  return { text: `일감은 만들었고 맡기기는 보류됐어요: ${r.delegate.hold ?? "이유를 알 수 없어요"}`, tone: "warn" };
+  // 코드 접두는 떼고 예산이면 「예산 보기」(ORB-314 I-04) — 일감 화면 「담당에게 맡기기」와 같은 알림
+  return heldToast(r.delegate.hold ?? "이유를 알 수 없어요", "일감은 만들었고 맡기기는 보류됐어요");
 }
 
 /** HOLD 로 대화를 못 연 이유가 "대화할 두뇌 없음" 이면 일감을 직접 만드는 길을 보인다. */
