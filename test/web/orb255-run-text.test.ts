@@ -152,7 +152,9 @@ test("ORB-255 상태 표지: 표에 없는 키는 '?' 없이 글자만 · 지난
   assert.equal(outcomeLabel("zzz_unknown"), "다른 결과");
   assert.equal(outcomeLabel("사람이 쓴 결과"), "사람이 쓴 결과");
   assert.equal(isCode("사람이 쓴 결과"), false);
-  assert.match(ui("pages/heartbeat.tsx"), /결과: \{outcomeLabel\(w\.outcome\)\}/);
+  // ORB-288: 깨우기 결과 문장은 wakeLine(lib/pickup.ts) 이 outcomeLabel 로 만들고, 원값은 CodeHint 로만
+  assert.match(ui("pages/heartbeat.tsx"), /결과: \{line\.text\}/);
+  assert.match(ui("lib/pickup.ts"), /else line\.text = outcomeLabel\(outcome\);/);
 });
 
 /** ui/src 의 .ts·.tsx 전부(주석을 뺀 글자). */

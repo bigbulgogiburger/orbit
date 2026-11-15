@@ -51,7 +51,7 @@ test("ORB-240 only people who may manage the agent can flip it — a viewer gets
 
 test("ORB-240 the agent page has the two switches for leads only, PATCHes with the version, keeps start behind pickup and shows why when locked", () => {
   const src = readFileSync(new URL("../../ui/src/pages/org.tsx", import.meta.url), "utf8");
-  assert.match(src, /\{lead && <PickupSwitches key=\{`\$\{a\.id\}:\$\{a\.version\}`\} agent=\{a\} canManage=\{q\.data\.canManageLook && a\.status !== "retired"\}/);
+  assert.match(src, /\{lead && <PickupSwitches key=\{`pickup:\$\{a\.id\}:\$\{a\.version\}`\} agent=\{a\} canManage=\{q\.data\.canManageLook && a\.status !== "retired"\}/); // 이름표 접두 — ORB-288
   assert.match(src, /await api\("PATCH", `\/api\/agents\/\$\{enc\(agent\.id\)\}`, \{ version: agent\.version, \.\.\.patch \}\);/);
   assert.match(src, /flip: \(v\) => void save\(v \? \{ autoPickup: true \} : \{ autoPickup: false, autoStart: false \}/, "스스로 집기를 꺼도 바로 시작이 남는다");
   assert.match(src, /disabled: why !== null \|\| busy \|\| \(!agent\.autoPickup && !agent\.autoStart\)/, "스스로 집기 없이 바로 시작을 켤 수 있다");

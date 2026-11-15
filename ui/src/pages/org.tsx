@@ -220,7 +220,7 @@ export function AgentPage({ id }: { id: string }) {
               ["id", <IdChip id={a.id} />],
             ]}
           />
-          {lead && <PickupSwitches key={`${a.id}:${a.version}`} agent={a} canManage={q.data.canManageLook && a.status !== "retired"} retired={a.status === "retired"} refresh={refresh} />}
+          {lead && <PickupSwitches key={`pickup:${a.id}:${a.version}`} agent={a} canManage={q.data.canManageLook && a.status !== "retired"} retired={a.status === "retired"} refresh={refresh} />}
           {q.data.canManageLook && a.status !== "retired" ? (
             <InstructionsEditor key={a.id} agent={a} refresh={refresh} />
           ) : a.instructions && (
@@ -229,7 +229,7 @@ export function AgentPage({ id }: { id: string }) {
               <Prose text={a.instructions} className="mt-2 text-[13px]" />
             </details>
           )}
-          {q.data.canManageLook && a.status !== "retired" && <AgentBrainEditor key={`${a.id}:${a.version}`} agent={a} reviewBrainKnown={q.data.reviewBrainKnown} refresh={refresh} />}
+          {q.data.canManageLook && a.status !== "retired" && <AgentBrainEditor key={`brain:${a.id}:${a.version}`} agent={a} reviewBrainKnown={q.data.reviewBrainKnown} refresh={refresh} />}
         </Section>
         <div className="min-w-0 space-y-6">
           {a.projectId && a.status !== "retired" && (
@@ -249,6 +249,7 @@ export function AgentPage({ id }: { id: string }) {
 /**
  * 리드의 '스스로 집기·바로 시작' 스위치(ORB-240) — 만든 뒤에도 켜고 끈다. 관리 권한(canManageLook = 서버 PATCH 판정)이 없으면 꺼진 채 이유를 보인다.
  * 바로 시작은 스스로 집기가 켜져 있을 때만 켤 수 있고, 스스로 집기를 끄면 바로 시작도 같이 끈다. 판(version)을 같이 보내고 저장 뒤 서버 값을 다시 읽는다.
+ * 이름표(key)는 'pickup:' 으로 시작한다 — 옆 칸 두뇌 고치기와 같은 key 를 쓰면 저장(판 올림) 뒤 React 가 옛 칸을 못 지워 두 칸이 겹쳐 보였다(ORB-288).
  */
 function PickupSwitches({ agent, canManage, retired, refresh }: { agent: Agent; canManage: boolean; retired: boolean; refresh: () => void }) {
   const [busy, setBusy] = useState(false);

@@ -1,0 +1,80 @@
+// 일 집기 글(ORB-288) — 스스로 집기로 집은 일감과 하트비트 깨우기 결과를 사람이 읽는 말로. React 없는 순수 함수(시험이 직접 import).
+// 집기는 담당을 바꾸지 않고 착수 카드만 낸다(서버 그대로) — 화면은 "누가 집어 무엇을 기다리는지"만 보인다. 효력은 적용된 카드뿐이다.
+import { nextSteps, splitCode, type NextStep } from "./plain.ts";
+import { isCode, outcomeLabel } from "./run-text.ts";
+
+type StartCard = { id: string; status: string; payload?: Record<string, unknown> | null };
+type QueueRow = { approvalId: string; agentId?: string | null; claimedAt: string | null };
+
+/** 집은 에이전트와 지금 기다리는 것 — 열린 카드는 결정, 답한 카드는 적용, 적용돼 줄 선 것은 다음 틱 시작. 없으면 null. */
+export type Picked = { agentId: string; text: string; href: string };
+
+const agentOfCard = (c: StartCard): string | null => (typeof c.payload?.agentId === "string" && c.payload.agentId !== "" ? c.payload.agentId : null);
+
+export function pickedBy(cards: readonly StartCard[], queue: readonly QueueRow[] = []): Picked | null {
+  for (const c of cards) {
+    const agentId = agentOfCard(c);
+    if (agentId === null) continue;
+    const href = `#/approvals/${encodeURIComponent(c.id)}`;
+    if (c.status === "open") return { agentId, text: "착수 카드 결정 대기", href };
+    if (c.status === "answered") return { agentId, text: "착수 카드 적용 대기", href };
+  }
+  for (const q of queue) {
+    if (q.claimedAt !== null || typeof q.agentId !== "string" || q.agentId === "") continue;
+    return { agentId: q.agentId, text: "착수 카드 적용됨 · 다음 틱에 시작", href: `#/approvals/${encodeURIComponent(q.approvalId)}` };
+  }
+  return null;
+}
+
+type WakeLike = { status: string; work: string; outcome: string | null; error: string | null; projectId: string | null; target?: Record<string, unknown> | null };
+
+/**
+ * 깨우기 한 줄 — state 는 표지 키(보류는 ✓ 끝이 아니라 held), text 는 결과 문장, code 는 원값(작은 표지로만).
+ * 보류 이유는 코드 접두를 떼어 reason 으로, 그 코드로 풀러 갈 길(steps)을 고른다. link 는 착수 카드가 있는 일감으로.
+ */
+export type WakeLine = { state: string; text: string | null; code: string | null; reason: string | null; reasonCode: string | null; steps: NextStep[]; link: { text: string; href: string } | null };
+
+/**
+ * 막혀 멈춘 결과 — 일꾼이 hold 를 붙여 끝낸 것(`<결과>:hold`)과 맡기기가 입장 검사에서 막힌 것(held).
+ * 막힘을 풀면 서버가 옛 기록을 `<결과>:hold:reset` 으로 바꿔 다시 센다(resetHeldPickups) — 그래도 그때 보류였던 사실은 같다(Codex r1).
+ */
+export const isHeldOutcome = (o: string | null | undefined): boolean => typeof o === "string" && /^(?:held|[a-z-]+:hold)(?::reset)?$/.test(o);
+
+/** 일감 집기(pickup) 결과 — 착수 카드를 낸 것은 '제안을 받았다'가 아니라 사람의 결정을 기다리는 것이다. */
+const PICKUP: Record<string, string> = {
+  proposed: "착수 카드를 냈어요 — 결정을 기다려요",
+  queued: "착수 카드가 이미 적용돼 시작을 기다려요",
+  declined: "같은 착수를 사람이 받지 않아 다시 묻지 않았어요",
+  started: "맡기기를 시작했어요",
+};
+
+export function wakeLine(w: WakeLike): WakeLine {
+  const outcome = w.status === "done" && w.outcome ? w.outcome : null;
+  const held = outcome !== null && isHeldOutcome(outcome);
+  const workId = typeof w.target?.workItemId === "string" && w.target.workItemId !== "" ? w.target.workItemId : null;
+  const line: WakeLine = { state: held ? "held" : w.status, text: null, code: null, reason: null, reasonCode: null, steps: [], link: null };
+  if (outcome === null) return line;
+  line.code = isCode(outcome) ? outcome : null;
+  const pickup = w.work === "pickup" && Object.hasOwn(PICKUP, outcome) ? PICKUP[outcome]! : null;
+  if (pickup !== null) line.text = pickup;
+  else if (held) {
+    const known = outcomeLabel(outcome);
+    line.text =
+      known !== "다른 결과" && known !== outcome
+        ? known
+        : outcome.endsWith(":reset")
+          ? "보류했어요 — 그 뒤 멈춤을 풀어 다시 집어요"
+          : w.work === "pickup"
+            ? "보류했어요 — 이유가 풀리면 다시 집어요"
+            : "보류했어요";
+  } else line.text = outcomeLabel(outcome);
+  if (held && (w.error ?? "").trim() !== "") {
+    const s = splitCode((w.error ?? "").trim());
+    line.reason = s.text;
+    line.reasonCode = s.code;
+    line.steps = nextSteps(s.code, w.projectId);
+  }
+  if (w.work === "pickup" && workId !== null && (outcome === "proposed" || outcome === "queued" || held))
+    line.link = { text: outcome === "proposed" ? "착수 카드 보기" : "일감 보기", href: `#/work/${encodeURIComponent(workId)}` };
+  return line;
+}
