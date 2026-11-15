@@ -25,7 +25,10 @@ export function rangeProblemOf(head: string | null, base: string | null): string
   if (head === null && base === null) return null;
   const bad = [["head", head], ["base", base]].filter(([, v]) => v === null || !REV.test(v as string)).map(([k]) => k);
   if (bad.length === 0) return null;
-  return `주소의 ${bad.join("·")} 를 읽지 못했어요 — 커밋 id(40자)여야 해요. 가지 이름은 쓸 수 없어요. 지금은 기본 범위(지금 HEAD)를 보여요`;
+  // 하나만 틀려도 범위 전체(head·base 둘 다)를 버린다 — 맞게 적은 쪽도 쓰지 않았다고 말한다(ORB-290 S58).
+  const good = [["head", head], ["base", base]].filter(([k, v]) => v !== null && !bad.includes(k as string)).map(([k]) => k);
+  const dropped = good.length > 0 ? ` 범위는 둘이 함께 있어야 해서 주소의 ${good.join("·")} 도 쓰지 않았어요.` : "";
+  return `주소의 ${bad.join("·")} 를 읽지 못했어요 — 커밋 id(40자)여야 해요. 가지 이름은 쓸 수 없어요.${dropped} 지금은 기본 범위(지금 HEAD)를 보여요`;
 }
 
 /** 읽기 주소에 범위를 붙인다(이미 ? 가 있으면 &). */
@@ -221,10 +224,11 @@ export function versionLine(v: VersionLike): string {
 
 /**
  * 이 변경에 카드가 아직 없을 때, 바로 앞 변경(다른 tree)에 답한 카드가 있으면 그 답이 왜 여기 쓰이지 않는지 한 줄(ORB-252 E-09). 없으면 null.
- * others 는 서버가 최신 발급 순으로 준다.
+ * others 는 서버가 최신 발급 순으로 준다. 같은 base 에서 갈라진 카드(같은 가지의 앞 커밋)만 본다 — 관계없는 다른 가지의 답으로 안내하지 않는다(ORB-290 S37).
  */
-export function priorAnswerNote(others: readonly { answer: string | null; state: string }[] | undefined): string | null {
-  const o = (others ?? []).find((x) => x.answer !== null);
+export function priorAnswerNote(others: readonly { answer: string | null; state: string; base?: string }[] | undefined, base: string | null): string | null {
+  if (base === null) return null;
+  const o = (others ?? []).find((x) => x.answer !== null && x.base === base);
   if (o === undefined) return null;
   return `이전 변경에 '${answerName(o.answer)}'${ro(answerName(o.answer))} 답한 카드가 있지만, 그 뒤 새 커밋으로 변경 내용(tree)이 바뀌어 그 답은 이 변경에 쓰이지 않아요. 이 변경으로 카드를 받아 다시 정해 주세요.`;
 }

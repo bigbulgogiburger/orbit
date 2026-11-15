@@ -11,7 +11,7 @@ import { getProject } from "../org/projects.ts";
 import { loadAgents } from "../runner/agents.ts";
 import { changeOf } from "../runner/change.ts";
 import { type RepoContext, readContext, resolvePolicyFor } from "../runner/context.ts";
-import { cardIdOf, loadEffectiveDecisionEvents } from "../runner/decisions.ts";
+import { cardIdOf, loadCard, loadEffectiveDecisionEvents } from "../runner/decisions.ts";
 import { resolveCommitAsync as resolveCommit, sha256, toplevelAsync as toplevel, tryGitAsync as tryGit, tryGit as tryGitSync } from "../runner/git.ts";
 import { currentForDiff } from "../runner/review.ts";
 import { policyUnchanged } from "../runner/policy.ts";
@@ -36,7 +36,8 @@ export type GateResult = {
   /** 계약 밖에서 막은 것(충돌·대상 없음·읽지 못한 기록 등). */
   blockers: GateBlocker[];
   /** 사람이 읽는 이유 목록(보류 이유 + 막힘). */
-  explain: { code: string; text: string }[];
+  /** fix: 이 줄을 푸는 길이 코드의 기본 길과 다를 때만(예: 승인 쪽 STALE 은 검사가 아니라 결정 카드 — ORB-290). 판정에는 쓰지 않는다. */
+  explain: { code: string; text: string; fix?: "card" }[];
   notes: string[];
   gateHash: string;
   projectId: string;
@@ -62,8 +63,9 @@ export type GateEvidence = {
   ai: { state: string; label: string; reviewId: string | null; reason: string | null; profile: string | null };
   openFindings: { reviewId: string; findingId: string; text: string }[];
   humanReviews: { id: string; verdict: string; reviewer: string; selfReview: boolean; identityVerified: boolean; fresh: boolean; at: string }[];
-  /** answer: 이 변경 카드의 가장 늦은 **적용된** 답(오래됐을 수 있다). effective: 지금 판정에서 승인으로 쓰이는 적용된 카드 승인이 있는가. */
-  decision: { cardId: string; answer: string | null; effective: boolean };
+  /** answer: 이 변경 카드의 가장 늦은 **적용된** 답(오래됐을 수 있다). effective: 지금 판정에서 승인으로 쓰이는 적용된 카드 승인이 있는가.
+   *  pending: 최신 카드 버전에 접수만 되고 아직 적용·만료되지 않은 답(효력 없음 — 화면이 '적용 전'이라고 말하려고, ORB-290). */
+  decision: { cardId: string; answer: string | null; effective: boolean; pending: string | null };
 };
 
 /** 계약 보류 이유 → 쉬운 말. */
@@ -201,8 +203,16 @@ export async function readRange(app: App, req: GateRequest): Promise<{ range: Ra
 const hashOf = (v: unknown): string => `sha256:${sha256(JSON.stringify(v))}`;
 
 /** 이유 문구를 실제 상태에 맞게 고르는 데 쓰는 사실 — 판정에는 쓰지 않는다(문구만). 모르면 기본 문구. */
-/** anyAnswer: 저장소 어디든 승인 답이 있는가 — 계약이 STALE 로 보는 "효력 잃은 승인 답" 의 전제와 같다. */
-export type ExplainFacts = { aiFindings: boolean; cardApproved: boolean; anyAnswer: boolean };
+/** anyAnswer: 저장소 어디든 승인 답이 있는가 — 계약이 STALE 로 보는 "효력 잃은 승인 답" 의 전제와 같다.
+ *  approvalStaleOnly: STALE 이 승인 칸에서만 나왔다(이 변경의 검사·리뷰·사람 검토는 낡지 않았다) — 다시 검사해도 안 풀린다(ORB-290).
+ *  pendingAnswer: 이 변경 카드의 최신 버전에 접수만 된(적용 전) 답. */
+export type ExplainFacts = { aiFindings: boolean; cardApproved: boolean; anyAnswer: boolean; approvalStaleOnly?: boolean; pendingAnswer?: string | null; ownStale?: boolean };
+
+/** 승인 쪽 STALE 문구(ORB-290) — 검사를 다시 하라고 하지 않는다. 판정(HOLD)은 그대로다. */
+export const STALE_PENDING_APPLY_TEXT = "이 변경의 결정 카드에 승인이 접수됐지만 아직 적용 전이에요 — 결정 카드에서 「적용」을 눌러야 효력이 생겨요";
+export const STALE_OTHER_ANSWER_TEXT = "저장소에 있는 승인은 다른 변경에 준 답이라 이 변경엔 효력이 없어요 — 이 변경의 결정 카드에 승인하고 적용해 주세요";
+/** 이 변경 카드의 승인이 그 뒤 새 카드 버전·정책 변경 등으로 효력을 잃었다 — 적용으로는 안 풀린다(Codex r1). */
+export const STALE_OWN_ANSWER_TEXT = "이 변경 카드의 승인이 그 뒤 새 카드 버전이나 정책 변경으로 효력을 잃었어요 — 결정 카드에서 새 카드를 받아 다시 정해 주세요";
 
 /**
  * 판정 이유 → 화면 문구. 같은 이유 코드라도 실제 상태에 맞지 않는 말은 하지 않는다(ORB-252):
@@ -212,6 +222,7 @@ export function reasonText(r: HoldReason, facts: ExplainFacts | null): string {
   if (facts !== null) {
     if (r === "AI_NOT_APPROVAL" && facts.aiFindings) return "AI 리뷰가 끝났어요(지적 있음) — AI 리뷰는 승인이 아니에요. 결정 카드에 사람이 승인하고 적용해야 해요";
     if (r === "RECHECK_REQUIRED" && !facts.cardApproved) return "합친 결과가 검사한 tree 와 달라져 다시 검사해야 해요";
+    if (r === "STALE" && facts.approvalStaleOnly === true) return facts.pendingAnswer === "approve" ? STALE_PENDING_APPLY_TEXT : facts.ownStale === true ? STALE_OWN_ANSWER_TEXT : STALE_OTHER_ANSWER_TEXT;
     if (r === "STALE" && !facts.anyAnswer) return "이 변경에 맞는 기록이 아니에요(새 커밋·정책 변경) — 이 변경으로 검사·리뷰를 다시 받아 주세요";
   }
   return REASON_TEXT[r];
@@ -220,8 +231,15 @@ export function reasonText(r: HoldReason, facts: ExplainFacts | null): string {
 /** 최신 검사가 실패했을 때 NO_EVIDENCE 의 문구(ORB-253) — "검사를 실행하세요" 가 아니라 고친 뒤 다시. 판정에는 쓰지 않는다. */
 export const CHECK_FAILED_TEXT = "검사가 실패했어요 — 실패한 테스트를 고친 뒤 다시 검사해 주세요";
 
-function explainOf(reasons: readonly HoldReason[], blockers: readonly GateBlocker[], facts: ExplainFacts | null = null, checkFailed = false): { code: string; text: string }[] {
-  return [...blockers.map((b) => ({ code: b.code, text: b.message })), ...reasons.map((r) => ({ code: r, text: r === "NO_EVIDENCE" && checkFailed ? CHECK_FAILED_TEXT : reasonText(r, facts) }))];
+function explainOf(reasons: readonly HoldReason[], blockers: readonly GateBlocker[], facts: ExplainFacts | null = null, checkFailed = false): GateResult["explain"] {
+  return [
+    ...blockers.map((b) => ({ code: b.code, text: b.message })),
+    ...reasons.map((r) => ({
+      code: r,
+      text: r === "NO_EVIDENCE" && checkFailed ? CHECK_FAILED_TEXT : reasonText(r, facts),
+      ...(r === "STALE" && facts?.approvalStaleOnly === true ? { fix: "card" as const } : {}),
+    })),
+  ];
 }
 
 /** 판정 하나. 어떤 경우에도 던지지 않고(입력 모양·권한 오류 제외) HOLD 와 이유로 돌려준다. */
@@ -369,7 +387,10 @@ export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: Gat
   if (!cardApproved && !cardGap.every(covered)) {
     blockers.push({
       code: "NO_APPLIED_APPROVAL",
-      message: `효력 있는 결정 카드 승인이 없어요(${cardGap.join(", ")}) — 사람 검토 기록은 리뷰를 대신할 뿐 승인이 아니에요. 결정 카드에 승인하고 적용하세요`,
+      // 이유 코드(cardGap)는 판정 reasons 에 있다 — 문장 속에 영어 코드를 넣지 않는다(ORB-290 S33).
+      message: cardGap.includes("REJECTED")
+        ? "결정 카드 거절이 적용돼 있어요 — 사람 검토 기록은 리뷰를 대신할 뿐 승인이 아니라 거절을 뒤집지 못해요. 결정 카드에서 다시 정해 주세요"
+        : "효력 있는 결정 카드 승인이 없어요 — 사람 검토 기록은 리뷰를 대신할 뿐 승인이 아니에요. 결정 카드에 승인하고 적용해 주세요",
     });
   }
   if (otherOpen.length > 0) blockers.push({ code: "OTHER_PROFILE_FINDING_OPEN", message: `다른 리뷰 프로필(${[...new Set(otherOpen.map((f) => f.profile))].join(", ")})의 최신 리뷰에 열린 필수 지적이 ${otherOpen.length}건 있어요 — '고쳤음' 또는 '수용'으로 처리하세요` }); // GUARD:orb149-other
@@ -394,14 +415,28 @@ export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: Gat
     .slice(0, 10)
     .map((h) => ({ id: h.id, verdict: h.verdict, reviewer: h.reviewer.name, selfReview: h.reviewer.selfReview === true, identityVerified: h.reviewer.identityVerified === true, fresh: freshnessOf(h, current).fresh, at: h.at }));
   const cardId = cardIdOf(change.id);
-  const facts: ExplainFacts = { aiFindings: ai.state === "FINDINGS", cardApproved, anyAnswer: decisions.events.some((e) => e.type === "answer-received" && e.answer === "approve") };
+  // 이 변경 카드의 최신 버전에 접수만 된 답(적용·만료 전) — 화면 문구만(판정은 적용된 답만 본다).
+  const rec = loadCard(ctx.store, cardId);
+  const top = rec === null || rec.invalid.length > 0 ? undefined : rec.versions.find((x) => x.version === rec.latest);
+  // 접수만 된 답이라도 그 사이 근거(정책·카드 버전·tree)가 바뀌었으면 적용해도 안 된다 — 그때는 '적용 전'이라 하지 않는다(Codex r1).
+  const topAnswer = top !== undefined && top.answer !== null && top.applied === null && top.expired === null ? top.answer : null;
+  const topFresh = topAnswer !== null && freshnessOf(topAnswer, current, { latestCardVersion: rec?.latest }).fresh;
+  const pending = topAnswer !== null && topFresh ? topAnswer.answer : null;
+  const anyAnswer = decisions.events.some((e) => e.type === "answer-received" && e.answer === "approve");
+  // STALE 이 승인 칸(효력 잃은 승인 답)에서만 왔는가 — 이 변경의 검사·AI 리뷰·사람 검토가 낡지 않았고 변경 자체도 맞다.
+  const approvalStaleOnly =
+    judged.reasons.includes("STALE") && cardOnly.reasons.includes("STALE") && anyAnswer && change.patchId !== "unknown" &&
+    chk.state !== "STALE" && ai.state !== "STALE" && humanList.every((h) => h.fresh);
+  // 효력 잃은 승인이 이 변경 카드의 것인가(새 버전·정책 변경) — 그러면 '다른 변경의 답'이 아니다(Codex r1).
+  const ownStale = decisions.events.some((e) => e.type === "answer-received" && e.answer === "approve" && e.cardId === cardId) || (topAnswer !== null && !topFresh && topAnswer.answer === "approve");
+  const facts: ExplainFacts = { aiFindings: ai.state === "FINDINGS", cardApproved, anyAnswer, approvalStaleOnly, pendingAnswer: pending, ownStale };
   const lastApplied = decisions.events.filter((e): e is Extract<DecisionEvent, { type: "answer-received" }> => e.type === "answer-received" && e.cardId === cardId).sort((a, b) => (a.at < b.at ? 1 : -1))[0];
   const evidence: GateEvidence = {
     check: { state: chk.state, label: chk.label, receiptId: chk.receiptId },
     ai: { state: ai.state, label: ai.label, reviewId: ai.reviewId, reason: ai.reason === null ? null : clean(ai.reason), profile: profileName },
     openFindings,
     humanReviews: humanList,
-    decision: { cardId, answer: lastApplied?.answer ?? null, effective: cardApproved },
+    decision: { cardId, answer: lastApplied?.answer ?? null, effective: cardApproved, pending },
   };
 
   const wt = (await checkedOutAt(ctx.top, targetRef));

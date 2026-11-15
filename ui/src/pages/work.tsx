@@ -22,6 +22,7 @@ import type { Goal, Run, WorkDetail, WorkItem } from "@/lib/types";
 import { TrackerExports, TrackerNote } from "@/pages/trackers";
 import { ObservationNote } from "@/pages/observe";
 import { heldToast, josa, plainText, ro } from "@/lib/plain";
+import { pickedBy, type Picked } from "@/lib/pickup";
 
 type View = "list" | "board";
 function loadView(): View {
@@ -271,8 +272,8 @@ const ESTOP_WAIT = "ESTOP 중 대기 — 모두 멈춤을 풀면 다음 틱에 �
 
 type DelegateView = {
   runs: DelegateRun[];
-  startCards: { id: string; status: string; title: string; version: number }[];
-  queue: { approvalId: string; claimedAt: string | null; startedRunId: string | null; result: string | null }[];
+  startCards: { id: string; status: string; title: string; version: number; payload?: Record<string, unknown> | null }[];
+  queue: { approvalId: string; agentId?: string | null; claimedAt: string | null; startedRunId: string | null; result: string | null }[];
 };
 
 const OUTCOME: Record<string, string> = {
@@ -492,6 +493,25 @@ function DelegateRuns({ w, v, reload, className }: { w: WorkDetail; v: DelegateV
   );
 }
 
+/**
+ * 담당 칸(ORB-288) — 스스로 집기는 담당을 바꾸지 않고 착수 카드만 낸다. 그래서 담당이 '없음'이어도 누가 집어 무엇을 기다리는지
+ * (카드 결정·적용·다음 틱 시작)를 같은 칸에 보인다. 담당 자체는 서버 값 그대로, 카드는 적용돼야 효력이 있다.
+ */
+function AssigneeCell({ w, picked }: { w: WorkDetail; picked: Picked | null }) {
+  if (picked === null) return <AgentChip id={w.assigneeAgentId} showMood />;
+  return (
+    <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+      {w.assigneeAgentId !== null ? <AgentChip id={w.assigneeAgentId} showMood /> : <span className="text-muted-foreground">없음</span>}
+      <span className="text-muted-foreground">· 집음:</span>
+      <AgentChip id={picked.agentId} size={20} />
+      <span className="text-muted-foreground">·</span>
+      <a href={picked.href} className="font-medium text-primary hover:underline">
+        {picked.text}
+      </a>
+    </span>
+  );
+}
+
 export function WorkItemPage({ id }: { id: string }) {
   const q = useApi<WorkDetail>(`/api/work/${enc(id)}`);
   const d = useApi<DelegateView>(`/api/work/${enc(id)}/runs`);
@@ -534,7 +554,7 @@ export function WorkItemPage({ id }: { id: string }) {
                     {w.projectName}
                   </a>,
                 ],
-                ["담당", <AgentChip id={w.assigneeAgentId} showMood />],
+                ["담당", <AssigneeCell w={w} picked={d.data ? pickedBy(d.data.startCards, d.data.queue) : null} />],
                 ["집은 실행", w.checkoutRunId ? <IdChip id={w.checkoutRunId} /> : <span className="text-muted-foreground">없음</span>],
                 [
                   "출처",

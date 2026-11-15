@@ -258,7 +258,10 @@ test("ORB-200-② 넓힌 뒤 열린 위임 착수 요청은 기존 규칙(두뇌
   answer(w, a);
   applyApproval(w.app, a.id, `person:${w.owner.id}`);
   const s = start.approval!;
-  answer(w, s);
+  // ORB-289: 착수 카드는 읽을 때도 낡음을 본다 — 넓힌 순간 낡은 카드는 답도 적용도 받지 않는다(이유는 두뇌 프로필).
+  assert.equal(getApproval(w.app, s.id).status, "expired");
+  assert.match(String(getApproval(w.app, s.id).expiredReason), /두뇌 프로필이 바뀌었어요/);
+  assert.throws(() => answer(w, s), isCode("CONFLICT", /열린 카드가 아니에요/));
   assert.throws(() => applyApproval(w.app, s.id, `person:${w.owner.id}`), isCode("CONFLICT", /두뇌 프로필이 바뀌었어요/));
   assert.equal(cards(w).length, 1);
 });

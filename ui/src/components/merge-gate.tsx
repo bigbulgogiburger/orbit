@@ -1,6 +1,5 @@
 // 머지 게이트 칸(ORB-15) — 저장소 화면 아래. 판정(통과/보류 + 이유) → 빈틈 메우기(지적 처리·사람 검토 기록) → 병합 → 결과.
 // 자동 병합은 없다. 병합·기록은 확인창을 여는 순간 본 판정 해시를 얼려 보내고, 서버가 병합 직전에 다시 판정해 다르면 막는다.
-import { STATE } from "@/lib/labels";
 import { type ReactNode, useState } from "react";
 import { CircleCheck, GitBranch, GitMerge, ShieldAlert, Upload, UserCheck } from "lucide-react";
 import { ActionButton, CodeHint, EmptyState, IdChip, Labeled, LongText, Notice, Section, StateBadge, Tone, When, Why } from "@/components/common";
@@ -14,7 +13,7 @@ import { enc, get, post } from "@/lib/api";
 import { type GateFix, MERGE_OFF_TEXT, fixOf, humanApproveWhy } from "@/lib/check-help";
 import { NO_DECIDE_PUSH, canDecideProject, changedSince } from "@/lib/decision";
 import { short } from "@/lib/format";
-import { type GateRefusal, type MergeGate, type MergeResult, type PushPreview, type PushResult, type SeenGate, activeRefusal, branchName, canMerge, canPush, canShowPush, decisionBadge, humanReviewBody, mergeBody, mergedStateOf, needsHuman, pushBody, pushResultText, refusalText, seenGateOf, shownGate } from "@/lib/merge-gate";
+import { type GateRefusal, type MergeGate, type MergeResult, type PushPreview, type PushResult, type SeenGate, activeRefusal, branchName, canMerge, canPush, canShowPush, gateChips, humanReviewBody, mergeBody, mergedStateOf, needsHuman, pushBody, pushResultText, refusalText, seenGateOf, shownGate } from "@/lib/merge-gate";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { ProjectMember } from "@/lib/types";
 
@@ -76,8 +75,9 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
   const ev = g.evidence;
   // 사람 검토 '검토함'은 이 변경의 최신 검사 영수증이 있어야 서버가 받는다 — 없으면 미리 끄고 이유와 「검사 실행」을 보인다(ORB-253).
   const approveWhy = humanApproveWhy(ev?.check);
-  const fixFor = (code: string): ReactNode => {
-    const f = fixOf(code);
+  // 서버가 이 줄의 길을 따로 골랐으면(승인 쪽 STALE → 결정 카드, ORB-290) 그 길을, 아니면 코드의 기본 길.
+  const fixFor = (code: string, fix?: GateFix): ReactNode => {
+    const f = fix ?? fixOf(code);
     return f === null ? null : (fixes[f] ?? null);
   };
 
@@ -86,10 +86,11 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
     <>
           {ev && (
             <div className="flex flex-wrap gap-2 text-xs">
-              <Tone tone={ev.check.state === "PASS" ? "ok" : "warn"}>검사 {STATE[ev.check.state]?.text ?? "알 수 없음"}</Tone>
-              <Tone tone={ev.ai.state === "NO_FINDINGS" ? "info" : "warn"}>AI 리뷰 {STATE[ev.ai.state]?.text ?? "알 수 없음"}</Tone>
-              <Tone tone={ev.humanReviews.some((h) => h.fresh) ? "ok" : "muted"}>사람 검토 {ev.humanReviews.length}건</Tone>
-              <Tone tone={decisionBadge(ev.decision).tone}>{decisionBadge(ev.decision).text}</Tone>
+              {gateChips(ev).map((c) => (
+                <Tone key={c.key} tone={c.tone}>
+                  <span aria-hidden="true">{c.sym}</span> {c.text}
+                </Tone>
+              ))}
             </div>
           )}
           {ev && ev.check.state === "FAILED" && ev.check.receiptId !== null && <CheckFailures base={base} receiptId={ev.check.receiptId} />}
@@ -107,7 +108,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
                   </span>
                   <span className="min-w-0 flex-1 break-words">{x.text}</span>
                   <CodeHint code={x.code} className="hidden sm:inline" />
-                  {fixFor(x.code) !== null && <span className="shrink-0">{fixFor(x.code)}</span>}
+                  {fixFor(x.code, x.fix) !== null && <span className="shrink-0">{fixFor(x.code, x.fix)}</span>}
                 </li>
               ))}
             </ul>

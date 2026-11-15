@@ -1,6 +1,8 @@
 // 결정 카드·승인 카드에 보이는 글을 해요체로(ORB-254) — React 없는 순수 함수, 시험이 직접 부른다.
 // 결정 카드의 선택지 효과·추천 이유는 서버 카드 화면(해시)에 든 글이라 서버 글을 바꾸지 않고 화면에서만 바꿔 보인다.
 // 모르는 글은 그대로 둔다(지어내지 않는다).
+import { deployErrorText } from "./deploy-text.ts";
+import { hideCodes, isCode } from "./run-text.ts";
 
 const EFFECT: Readonly<Record<string, string>> = {
   "승인으로 접수하고, 적용할 때 변경이 그대로인지 다시 확인합니다. 이것은 이 tree·정책에 대한 사람의 승인 기록이며 머지를 허용하는 것이 아닙니다(머지해도 되는지는 머지 게이트가 따로 판정합니다).":
@@ -50,3 +52,42 @@ export function kindLabel(kind: string, payload: Record<string, unknown> | null 
 
 /** 적용된 카드의 본문은 카드를 낸 때의 상황이다 — 지금 상태로 읽지 않게 한 줄. */
 export const APPLIED_BODY_NOTE = "아래 본문은 카드를 낸 때의 상황이에요 — 적용한 결과는 위에 있어요.";
+
+/**
+ * 끝난(만료·대체) 카드의 이유 — 서버가 남긴 원값(deadline·view-changed·TARGET_UNAVAILABLE…)을 한국어 문장과 다음 길로(ORB-289).
+ * 원값은 code 로만 돌려준다(화면은 작은 표지로). 열린·접수·적용된 카드는 null. newer = 같은 카드의 열린 새 판(있으면 그리로 간다).
+ */
+export type EndedCard = { kind: string; status: string; expiredReason: string | null; projectId: string | null; payload?: Record<string, unknown> | null };
+export type EndedView = { title: string; text: string; code: string | null; next: { text: string; href: string } | null };
+
+const DEPLOY_NEW = "배포 카드를 새로 받아 주세요.";
+
+export function endedCardView(a: EndedCard, newer: { id: string } | null = null): EndedView | null {
+  if (a.status !== "expired" && a.status !== "superseded") return null;
+  const reason = (a.expiredReason ?? "").trim();
+  const code = isCode(reason) ? reason : null;
+  const project = a.projectId ? `#/projects/${encodeURIComponent(a.projectId)}` : null;
+  const workId = typeof a.payload?.workItemId === "string" && a.payload.workItemId !== "" ? a.payload.workItemId : null;
+  const work = workId ? `#/work/${encodeURIComponent(workId)}` : null;
+  // 이 카드를 다시 받는 곳 — 새 판이 이미 있으면 그 판, 배포는 프로젝트의 배포 칸, 착수는 그 일감(하트비트가 다시 집거나 사람이 맡긴다).
+  const again: EndedView["next"] = newer
+    ? { text: "새 판 보기", href: `#/approvals/${encodeURIComponent(newer.id)}` }
+    : a.kind === "deploy" && project
+      ? { text: "배포 카드 새로 받기", href: project }
+      : a.kind === "delegate-start" && work
+        ? { text: "일감 보기", href: work }
+        : null;
+  if (a.status === "superseded" || reason === "view-changed")
+    return { title: "대체됨", text: newer ? "카드 내용이 바뀌어 새 판이 나왔어요 — 새 판에서 답해 주세요." : "카드 내용이 바뀌어 새 판으로 대체됐어요.", code, next: again };
+  if (reason === "deadline" || reason === "CARD_EXPIRED") {
+    const text = a.kind === "deploy" ? `기한(20분)이 지나 만료됐어요 — ${DEPLOY_NEW}` : "답할 기한이 지나 만료됐어요 — 다시 정하려면 새 카드를 받아 주세요.";
+    return { title: "만료", text, code, next: again };
+  }
+  if (a.kind === "deploy" && code !== null) {
+    const said = deployErrorText(code);
+    const text = said === code ? `조건이 바뀌어 만료됐어요 — ${DEPLOY_NEW}` : said.includes("새로 받아") ? said : `${said} 그다음 ${DEPLOY_NEW}`;
+    return { title: "만료", text, code, next: again };
+  }
+  if (code !== null) return { title: "만료", text: "조건이 바뀌어 만료됐어요 — 다시 정하려면 새 카드를 받아 주세요.", code, next: again };
+  return { title: "만료", text: reason === "" ? "만료됐어요 — 다시 정하려면 새 카드를 받아 주세요." : hideCodes(reason), code: null, next: again };
+}

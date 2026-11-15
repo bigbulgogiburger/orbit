@@ -1,12 +1,12 @@
 // 승인 카드(git 밖 결정 — 무인 실행 허용·예산·스킬 등). 답(접수)과 적용은 따로, 본 화면 해시로 묶는다.
 import { useEffect, useRef } from "react";
 import { ArrowRight, Clock, Lightbulb } from "lucide-react";
-import { ActionButton, Actor, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { ActionButton, Actor, CodeHint, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { localizeTimes } from "@/lib/format";
 import { Markdown } from "@/components/markdown";
 import { ApplyRow, CardRecommend, answerOptions } from "@/components/card-answers";
-import { APPLIED_BODY_NOTE, effectText, kindLabel } from "@/lib/card-text";
-import { hideCodes } from "@/lib/run-text";
+import { APPLIED_BODY_NOTE, effectText, endedCardView, kindLabel } from "@/lib/card-text";
+import { cardBadge } from "@/lib/skills";
 import { Mascot } from "@/components/mascot";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -18,6 +18,17 @@ import { answererText, applierText } from "@/lib/permissions";
 import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
 import { ANSWERED_ELSEWHERE, type AnswerWatch, type ApprovalMark, WATCH0, watchDone, watchMark, watchSent } from "@/lib/concurrent";
 import type { Approval, ObserveExecution } from "@/lib/types";
+
+/** 카드 상태 표지 — 적용된 카드는 답과 함께(✓ 적용됨 · 승인 / ✕ 적용됨 · 거절 / ◇ 적용됨 · 보류, 스킬 카드와 같은 모양 — ORB-289 S15). */
+function CardState({ a }: { a: Approval }) {
+  const b = cardBadge(a);
+  if (b === null) return <StateBadge k={a.status} />;
+  return (
+    <Tone tone={b.tone}>
+      <span aria-hidden="true">{b.sym}</span> {b.text}
+    </Tone>
+  );
+}
 
 function OpenCard({ a }: { a: Approval }) {
   const dir = useDir();
@@ -91,7 +102,7 @@ export function ApprovalsPage() {
             {done.data.approvals.slice(0, 50).map((a) => (
               <li key={a.id}>
                 <a href={`#/approvals/${enc(a.id)}`} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/60">
-                  <StateBadge k={a.status} />
+                  <CardState a={a} />
                   <span className="min-w-0 flex-1 truncate text-sm font-medium" title={a.title}>{a.title}</span>
                   <span className="hidden text-xs text-muted-foreground sm:inline">{kindLabel(a.kind, a.payload, APPROVAL_KIND)}</span>
                   {a.answer && <span className="text-xs text-muted-foreground">답: {ANSWER[a.answer] ?? a.answer}</span>}
@@ -112,6 +123,9 @@ export function ApprovalPage({ id }: { id: string }) {
   const viewer = session?.person.role === "viewer";
   const q = useApi<Approval>(`/api/approvals/${enc(id)}`);
   const exec = useApi<{ execution: ObserveExecution | null }>(q.data?.kind === "observe-action" ? `/api/observe/actions/${enc(id)}/execution` : null);
+  // 끝난(만료·대체) 카드면 같은 카드의 열린 새 판을 찾아 그리로 가는 길을 보인다(ORB-289).
+  const ended = q.data?.status === "expired" || q.data?.status === "superseded";
+  const live = useApi<{ approvals: Approval[] }>(ended ? "/api/approvals?status=open&status=answered" : null);
   // 다른 곳(다른 탭·사람)에서 먼저 답하면 열려 있던 답 단추·확인창이 말없이 사라진다 — 알림 한 줄(ORB-256 E-10). 내가 보낸 답은 알리지 않는다.
   const watch = useRef<AnswerWatch>(WATCH0);
   const mark: ApprovalMark | null = q.data ? { id: q.data.id, version: q.data.version, status: q.data.status } : null;
@@ -125,6 +139,8 @@ export function ApprovalPage({ id }: { id: string }) {
   if (!q.data) return <PageSkeleton />;
   const a = q.data;
   const ran = exec.data?.execution ?? null;
+  const newer = ended ? (live.data?.approvals.find((x) => x.cardId === a.cardId && x.version > a.version) ?? null) : null;
+  const endedView = endedCardView(a, newer);
   const isOpen = a.status === "open";
   const project = dir.projectOf(a.projectId);
   // 확인창을 여는 순간의 카드(화면 해시·버전)를 얼려 그것으로만 보낸다. 열린 사이 바뀌면 막는다.
@@ -149,7 +165,7 @@ export function ApprovalPage({ id }: { id: string }) {
         title={a.title}
         meta={
           <>
-            <StateBadge k={a.status} />
+            <CardState a={a} />
             <Tone tone="muted">{kindLabel(a.kind, a.payload, APPROVAL_KIND)}</Tone>
             <span className="tnum">v{a.version}</span>
             {project && (
@@ -233,17 +249,8 @@ export function ApprovalPage({ id }: { id: string }) {
               ))}
             </div>
           )}
-          {a.status === "applied" && <p className="mt-5 text-xs text-pretty text-muted-foreground">{APPLIED_BODY_NOTE}</p>}
-          <Markdown text={localizeTimes(a.body)} className="mt-5 text-[15px]" />
-          {a.kind === "deploy" && <DeployApproval a={a} />}
-          {(a.kind === "brain-permission" || a.kind === "skill-activate") && <EvidenceRuns a={a} />}
-          {a.kind === "observe-action" && <ObserveRun a={a} exec={exec.data?.execution} failed={exec.error !== null} refresh={() => { exec.reload(); refresh(); }} />}
-          {a.expiresAt && (
-            <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Clock className="size-3.5" aria-hidden="true" /> 기한: <When iso={a.expiresAt} />
-            </p>
-          )}
-          <div className="mt-4 space-y-3">
+          {/* 결과·상태는 본문 위에 — '적용한 결과는 위에 있어요'가 맞게(ORB-289 S54). 서버 행동의 실행 결과도 여기. */}
+          <div className="mt-4 space-y-3 empty:hidden">
             {a.status === "answered" && (
               <Notice tone="warn" icon={<span aria-hidden="true">▲</span>}>
                 <b>접수됨 — 아직 효력은 없어요.</b> {a.answeredByName ?? "?"} 님이 '{chosenLabel(a)}'{ro(chosenLabel(a))} 답했어요({a.channel ?? "?"}
@@ -252,18 +259,38 @@ export function ApprovalPage({ id }: { id: string }) {
             )}
             {a.status === "applied" && (
               <p className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
-                {a.answer === "approve" ? <StateBadge k="APPLIED" /> : <Tone tone="muted">적용됨</Tone>}
+                <CardState a={a} />
                 <span className="min-w-0 break-words">
                   '{chosenLabel(a)}'{a.applyResult && ran === null ? ` · ${a.applyResult}` : ""}
                 </span>
               </p>
             )}
-            {a.status === "expired" && (
-              <Notice tone="warn" icon={<span aria-hidden="true">↻</span>}>
-                <b>만료</b> — {hideCodes(a.expiredReason ?? "")}
+            {endedView !== null && (
+              <Notice tone={a.status === "superseded" ? "info" : "warn"} icon={<span aria-hidden="true">↻</span>}>
+                <b>{endedView.title}</b> — {endedView.text}
+                {endedView.next && (
+                  <>
+                    {" "}
+                    <a href={endedView.next.href} className="font-medium underline">
+                      {endedView.next.text}
+                    </a>
+                  </>
+                )}{" "}
+                <CodeHint code={endedView.code} />
               </Notice>
             )}
           </div>
+          {a.kind === "observe-action" && <ObserveRun a={a} exec={exec.data?.execution} failed={exec.error !== null} refresh={() => { exec.reload(); refresh(); }} />}
+          {/* 기한은 아직 답·적용을 기다리는 카드에만 — 끝난 카드에 'N분 뒤'가 남아 시간이 있는 것처럼 읽히지 않게(ORB-289 G-34·S54). */}
+          {(a.status === "open" || a.status === "answered") && a.expiresAt && (
+            <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Clock className="size-3.5" aria-hidden="true" /> 기한: <When iso={a.expiresAt} />
+            </p>
+          )}
+          {a.status === "applied" && <p className="mt-5 text-xs text-pretty text-muted-foreground">{APPLIED_BODY_NOTE}</p>}
+          <Markdown text={localizeTimes(a.body)} className="mt-5 text-[15px]" />
+          {a.kind === "deploy" && <DeployApproval a={a} />}
+          {(a.kind === "brain-permission" || a.kind === "skill-activate") && <EvidenceRuns a={a} />}
 
         </section>
         <Section title="기록">

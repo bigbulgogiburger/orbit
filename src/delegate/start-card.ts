@@ -97,6 +97,9 @@ export function startStaleReason(app: App, payload: Record<string, unknown>, o: 
 
 registerApprovalKind(DELEGATE_START, {
   label: "위임 착수",
+  // 열거나 목록을 읽을 때도 낡음을 본다(ORB-289 E-22) — 일감·담당·두뇌·base 가 바뀐 카드는 '결정 대기'로 보이거나 답을 받지 않고 바로 만료.
+  // 적용 때 다시 보는 것(fail-closed)은 그대로다.
+  expireWhenStale: true,
   staleReason: (app, a) => startStaleReason(app, a.payload, { checkBase: true }),
   // 적용은 실행하지 않는다 — 대기열에 한 줄만(동기·덩어리 안). 시작은 틱 작업이 한다.
   apply: (app, a) => {

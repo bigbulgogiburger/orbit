@@ -12,7 +12,8 @@ import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { api, enc, post } from "@/lib/api";
 import type { StateMeta, ToneName } from "@/lib/labels";
-import { isCode, outcomeLabel, runKindLabel } from "@/lib/run-text";
+import { runKindLabel } from "@/lib/run-text";
+import { wakeLine } from "@/lib/pickup";
 import { VIEW_ONLY_REASON } from "@/lib/labels";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import { firstWhy } from "@/lib/form-why";
@@ -37,6 +38,7 @@ type Control = {
 };
 type Wake = {
   id: string;
+  target?: Record<string, unknown> | null;
   agentId: string | null;
   projectId: string | null;
   source: string;
@@ -63,6 +65,7 @@ const WAKE_STATE: Record<string, StateMeta> = {
   coalesced: { sym: "≡", text: "합쳐짐", tone: "muted" },
   skipped: { sym: "↷", text: "건너뜀", tone: "warn" },
   done: { sym: "✓", text: "끝", tone: "ok" },
+  held: { sym: "◇", text: "보류", tone: "warn" }, // 끝났지만 막혀 멈춘 깨우기(결과 '<…>:hold') — ✓ 끝으로 보이지 않게(ORB-288)
   failed: { sym: "✕", text: "실패", tone: "bad" },
 };
 const SOURCE: Record<string, string> = { change: "새 변경", timer: "할 일 집기", tracker: "트래커", manual: "사람이 깨움", routine: "정기 점검", retry: "다시 시도" };
@@ -241,9 +244,10 @@ function WakeRow({ w }: { w: Wake }) {
   const dir = useDir();
   const skip = w.skipReason ? (SKIP[w.skipReason] ?? w.skipReason) : null;
   const detail = w.status === "failed" ? w.error : null;
+  const line = wakeLine(w);
   return (
     <li className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/50">
-      <StateBadge k={w.status} table={WAKE_STATE} />
+      <StateBadge k={line.state} table={WAKE_STATE} />
       <Tone tone={w.trigger === "human" ? "brand" : "muted"}>{SOURCE[w.source] ?? w.source}</Tone>
       <div className="min-w-0 flex-1 basis-56">
         <div className="truncate text-sm" title={w.reason}>
@@ -262,7 +266,28 @@ function WakeRow({ w }: { w: Wake }) {
           </div>
         )}
         {detail && <div className="truncate text-xs text-muted-foreground" title={detail}>{detail}</div>}
-        {w.outcome && w.status === "done" && <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">결과: {outcomeLabel(w.outcome)} {isCode(w.outcome) && <CodeHint code={w.outcome} />}</div>}
+        {line.text !== null && (
+          <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-xs ${line.state === "held" ? "text-warn" : "text-muted-foreground"}`}>
+            결과: {line.text}
+            {line.link && (
+              <a href={line.link.href} className="font-medium text-primary hover:underline">
+                {line.link.text}
+              </a>
+            )}
+            <CodeHint code={line.code} />
+          </div>
+        )}
+        {line.reason !== null && (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            이유: {line.reason}
+            {line.steps.map((s) => (
+              <a key={s.href} href={s.href} className="font-medium text-primary hover:underline">
+                {s.text}
+              </a>
+            ))}
+            <CodeHint code={line.reasonCode} />
+          </div>
+        )}
       </div>
       <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-xs text-muted-foreground">
         {w.projectId && <span className="max-w-36 truncate" title={dir.projectOf(w.projectId)?.name ?? ""}>{dir.projectOf(w.projectId)?.name ?? ""}</span>}
