@@ -14,7 +14,7 @@ import { useDir } from "@/hooks/use-directory";
 import { enc, get, post } from "@/lib/api";
 import { NEED_BRAIN, readProbe } from "@/lib/brains";
 import type { ToneName } from "@/lib/labels";
-import { BUDGET_DEFAULT_LIMIT, BUDGET_LIMIT_HINT, CLI_NAME, DETECT_LABEL, LIST_UNREAD, NAME_TAKEN, authPrint, brainNames, brainStep, budgetBody, budgetLimitInvalid, budgetStep, canMakeAgent, setupConnectBody, detectView, firstProjectId, probeFor, readDetected, repoStep, type SeenProbe, type StepState } from "@/lib/setup";
+import { BUDGET_DEFAULT_LIMIT, BUDGET_LIMIT_HINT, CLI_NAME, DETECT_LABEL, LIST_UNREAD, NAME_TAKEN, authPrint, brainNames, brainStep, budgetBody, budgetLimitInvalid, budgetStep, canMakeAgent, setupConnectBody, detectView, firstProjectId, probeFor, readDetected, statusFor, repoStep, type SeenProbe, type StepState } from "@/lib/setup";
 import { bumpChange, openCreate, sessionStore, useStore } from "@/lib/store";
 import type { Brain, DetectedBrain } from "@/lib/types";
 
@@ -132,11 +132,12 @@ export function FirstSetup() {
             <ul className="space-y-1.5">
               {brain.brains.map((b) => {
                 const p = probeFor(b, probes);
+                const st = statusFor(b, probes); // 이 카드의 결과, 없으면 서버에 남은 마지막 확인(ORB-272)
                 const why = p?.checks.find((c) => c.level === "error")?.message ?? p?.checks.find((c) => c.level === "warn")?.message;
                 return (
                   <li key={b.name} className="flex flex-wrap items-center gap-2 text-sm">
                     <span className="font-mono">{b.name}</span>
-                    {p === undefined ? <Tone tone="muted">연결 확인 필요</Tone> : <Tone tone={p.status === "pass" ? "ok" : p.status === "warn" ? "warn" : "bad"}>{p.status === "pass" ? "연결됨" : p.status === "warn" ? "연결됨 · 확인 일부 못 함" : "연결 안 됨"}</Tone>}
+                    {st === undefined ? <Tone tone="muted">연결 확인 필요</Tone> : <Tone tone={st === "pass" ? "ok" : st === "warn" ? "warn" : "bad"}>{st === "pass" ? "연결됨" : st === "warn" ? "연결됨 · 확인 일부 못 함" : "연결 안 됨"}</Tone>}
                     {owner && (
                       <ActionButton size="sm" variant="secondary" className="rounded-full" onAct={() => probeOf(b.name, authPrint(b))}>
                         <Stethoscope /> 연결 확인
@@ -197,7 +198,7 @@ export function FirstSetup() {
                 <Button size="sm" variant="ghost" className="rounded-full" onClick={detect.rerun} disabled={detect.loading}>
                   <RefreshCw /> 다시 찾기
                 </Button>
-                <Button size="sm" variant="secondary" className="rounded-full" onClick={() => openCreate("brain")}>
+                <Button size="sm" variant="secondary" className="rounded-full" onClick={() => openCreate("brain", { preferAuth: "api-key" })}>
                   API 키로 연결
                 </Button>
               </div>

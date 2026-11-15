@@ -23,7 +23,9 @@ function stable(v: unknown): unknown {
  * 빼는 칸 없음 — GET /api/brains 의 두뇌 객체에는 연결 확인이 바꾸는 칸(확인 시각 등)이 없다(확인 결과는 이 카드의 상태에만 있다).
  */
 export function authPrint(b: Brain): string {
-  return JSON.stringify(stable(b));
+  // lastProbe 는 연결 확인이 바꾸는 칸이라 지문에서 뺀다(ORB-272) — 넣으면 확인할 때마다 이 카드의 결과가 스스로 무효가 된다.
+  const { lastProbe: _seen, ...rest } = b;
+  return JSON.stringify(stable(rest));
 }
 
 /** 이 카드에서 돌린 연결 확인 한 번 — 결과와, 그때의 인증 지문. */
@@ -33,6 +35,17 @@ export type SeenProbe = { probe: BrainProbe; auth: string };
 export function probeFor(b: Brain, probes: Readonly<Record<string, SeenProbe | undefined>>): BrainProbe | undefined {
   const s = probes[b.name];
   return s !== undefined && s.auth === authPrint(b) ? s.probe : undefined;
+}
+
+/**
+ * 이 카드에서 돌린 결과가 없으면 서버에 남은 마지막 연결 확인(ORB-272) — 새로 고침 뒤에도 '됨'. 서버가 지금 설정과 지문이 같을 때만 준다.
+ * 모양이 이상하면 없음(모름 — '확인 필요').
+ */
+export function statusFor(b: Brain, probes: Readonly<Record<string, SeenProbe | undefined>>): BrainProbe["status"] | undefined {
+  const p = probeFor(b, probes);
+  if (p !== undefined) return p.status;
+  const last = b.lastProbe;
+  return last !== null && typeof last === "object" && (last.status === "pass" || last.status === "warn" || last.status === "fail") ? last.status : undefined;
 }
 
 /**
@@ -46,9 +59,9 @@ export function brainStep(raw: unknown, error: boolean, probes: Readonly<Record<
   const shaped = typeof raw === "object" && raw !== null && Array.isArray((raw as { brains?: unknown }).brains);
   if (!shaped) return { state: "unknown", brains: [] };
   if (brains.length === 0) return { state: "todo", brains };
-  const seen = brains.map((b) => probeFor(b, probes));
-  if (seen.some((p) => p !== undefined && (p.status === "pass" || p.status === "warn"))) return { state: "done", brains };
-  if (seen.every((p) => p !== undefined && p.status === "fail")) return { state: "todo", brains };
+  const seen = brains.map((b) => statusFor(b, probes));
+  if (seen.some((s) => s === "pass" || s === "warn")) return { state: "done", brains };
+  if (seen.every((s) => s === "fail")) return { state: "todo", brains };
   return { state: "unknown", brains };
 }
 
@@ -211,3 +224,12 @@ export function firstBrainBody(kind: "claude-code" | "codex", taken: readonly st
 
 export const CLI_NAME: Record<DetectedBrain["kind"], string> = { "claude-code": "claude", codex: "codex" };
 export const DETECT_LABEL: Record<DetectedBrain["kind"], string> = { "claude-code": "Claude Code", codex: "Codex" };
+
+/**
+ * 저장소 붙이기 알림(ORB-272) — 이미 그 프로젝트에 붙어 있던 저장소를 다시 붙이면(서버 reattached) 새로 생긴 것처럼 말하지 않는다:
+ * 파랑 안내 "이미 ○○ 프로젝트에 붙어 있어 그리로 데려왔어요". 처음 붙였으면 초록 "붙였어요".
+ */
+export function attachToast(p: Pick<Project, "name" | "watchBranches"> & { reattached?: boolean }): { text: string; tone: "ok" | "info" } {
+  if (p.reattached === true) return { text: `이미 ${p.name} 프로젝트에 붙어 있어 그리로 데려왔어요 — 새 프로젝트는 만들지 않았어요`, tone: "info" };
+  return { text: `붙였어요: ${p.name} — 지켜볼 가지 ${p.watchBranches.join(", ") || "없음"}`, tone: "ok" };
+}

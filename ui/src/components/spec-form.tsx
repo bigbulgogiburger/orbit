@@ -39,6 +39,7 @@ export function SpecForm({
   footer,
   className,
   columns = 1,
+  blockWhy,
 }: {
   fields: FieldSpec[];
   submitLabel: string;
@@ -46,6 +47,8 @@ export function SpecForm({
   footer?: ReactNode;
   className?: string;
   columns?: 1 | 2;
+  /** 지금 값으로는 보낼 수 없는 이유(ORB-272) — 있으면 제출 단추를 끄고 그 아래 이유 한 줄. */
+  blockWhy?: (v: Readonly<Record<string, string | boolean>>) => string | null;
 }) {
   const uid = useId();
   const init = () => Object.fromEntries(fields.map((f) => [f.name, f.value ?? (f.type === "checkbox" ? false : "")])) as Record<string, string | boolean>;
@@ -54,10 +57,11 @@ export function SpecForm({
   // 같은 순간 두 번 제출(빠른 두 번 클릭·엔터+클릭)을 그 자리에서 막는다 — busy 는 다시 그린 뒤에야 단추를 끈다(ORB-261).
   const pending = useRef(false);
   const set = (k: string, v: string | boolean) => setVals((s) => ({ ...s, [k]: v }));
+  const why = blockWhy?.(vals) ?? null;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (pending.current) return;
+    if (pending.current || why !== null) return;
     const out: FormValues = {};
     for (const f of fields) {
       let v = vals[f.name];
@@ -156,10 +160,15 @@ export function SpecForm({
       })}
       <div className="flex flex-wrap items-center justify-end gap-2">
         {footer}
-        <Button type="submit" disabled={busy} className="rounded-full px-5">
+        <Button type="submit" disabled={busy || why !== null} aria-describedby={why !== null ? `${uid}-why` : undefined} className="rounded-full px-5">
           {busy && <Loader2 className="animate-spin" />}
           {submitLabel}
         </Button>
+        {why !== null && (
+          <p id={`${uid}-why`} className="basis-full text-right text-xs text-pretty text-muted-foreground">
+            {why}
+          </p>
+        )}
       </div>
     </form>
   );

@@ -149,6 +149,14 @@ export function linkRepo(app: App, projectId: string, repo: ApprovedRepo, actor:
  * 안 주면 이미 붙은 프로젝트를 돌려주거나 저장소 이름으로 새 프로젝트를 만든다.
  */
 export function addRepo(app: App, o: { repoDir: string; name?: unknown; projectId?: unknown; actor: string }): Project {
+  return attachRepo(app, o).project;
+}
+
+/**
+ * 저장소 붙이기 + 이미 같은 프로젝트에 붙어 있던 저장소를 다시 붙인 것인지(reattached, ORB-272) — 화면이 "새로 붙였어요" 와 "이미 붙어 있어 그리로 데려왔어요" 를 가른다.
+ * 판정·효과는 addRepo 와 같다(뜻만 더 알려 준다).
+ */
+export function attachRepo(app: App, o: { repoDir: string; name?: unknown; projectId?: unknown; actor: string }): { project: Project; reattached: boolean } {
   ensureOrg(app);
   const name = o.name === undefined || o.name === null || o.name === "" ? undefined : text(o.name, "저장소 이름", { max: 80 });
   // 붙일 프로젝트부터 확인한다 — 거절될 요청이 저장소 승인(이 PC 에서 검사 명령을 돌려도 됨)을 남기지 않게.
@@ -159,11 +167,12 @@ export function addRepo(app: App, o: { repoDir: string; name?: unknown; projectI
   } catch (e) {
     throw new OrbitError("BAD_INPUT", (e as Error).message);
   }
-  if (targetId !== null) return linkRepo(app, targetId, approved, o.actor);
   const existing = projectOfRepo(app, approved.rootCommit);
-  if (existing !== null) return linkRepo(app, existing.id, approved, o.actor);
+  const reattached = (id: string) => existing !== null && existing.id === id;
+  if (targetId !== null) return { project: linkRepo(app, targetId, approved, o.actor), reattached: reattached(targetId) };
+  if (existing !== null) return { project: linkRepo(app, existing.id, approved, o.actor), reattached: true };
   const p = createProject(app, { name: uniqueName(app, approved.localName) }, o.actor);
-  return linkRepo(app, p.id, approved, o.actor);
+  return { project: linkRepo(app, p.id, approved, o.actor), reattached: false };
 }
 
 /** config.json 에는 있는데 아직 프로젝트에 안 붙은 저장소를 각자 새 프로젝트로 맞춘다(CLI 로 repo add 한 경우). */

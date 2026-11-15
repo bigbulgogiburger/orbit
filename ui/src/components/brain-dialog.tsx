@@ -21,7 +21,6 @@ import {
   brainErrorText,
   brainFormProblem,
   brainKeyState,
-  defaultAuthMode,
   envNameOf,
   initialAuthMode,
   isUnsupported,
@@ -71,13 +70,13 @@ function ChoiceCard({ name, value, checked, disabled, onSelect, title, descripti
   );
 }
 
-function BrainFormBody({ catalog, brains, stored, initialKind, owner }: { catalog: BrainCatalog; brains: Brain[]; stored: Brain | null; initialKind: BrainKindOption; owner: boolean }) {
+function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth }: { catalog: BrainCatalog; brains: Brain[]; stored: Brain | null; initialKind: BrainKindOption; owner: boolean; preferAuth?: "api-key" }) {
   const uid = useId();
   const isEdit = stored !== null;
   const storedMode = stored ? authModeOf(stored) : null;
   const vault = catalog.vault;
   const [kindName, setKindName] = useState(initialKind.kind);
-  const [mode, setMode] = useState<BrainAuthMode | null>(() => initialAuthMode(storedMode, initialKind, vault));
+  const [mode, setMode] = useState<BrainAuthMode | null>(() => initialAuthMode(storedMode, initialKind, vault, preferAuth));
   const [keyDraft, setKeyDraft] = useState("");
   // 두뇌는 저장했는데 키를 받지 않았으면 창을 닫지 않고 키 칸 아래에 이유(ORB-273) — 다시 누르면 키만 보낸다(같은 이름으로 또 만들지 않게).
   const [keyProblem, setKeyProblem] = useState<string | null>(null);
@@ -111,7 +110,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner }: { catalo
 
   const pickKind = (k: BrainKindOption) => {
     setKindName(k.kind);
-    setMode(defaultAuthMode(k, vault));
+    setMode(initialAuthMode(null, k, vault, preferAuth)); // 「API 키로 연결」로 열었으면 종류를 바꿔도 키 방식(ORB-272)
     setKeyDraft("");
     setEnvName("");
     setModelPick("");
@@ -347,7 +346,8 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner }: { catalo
   );
 }
 
-export function BrainForm({ editName }: { editName?: string }) {
+/** preferAuth: 「API 키로 연결」(첫 세팅)로 열면 "api-key" — 새로 만들 때만 키 방식이 골라진 채 연다(ORB-272). */
+export function BrainForm({ editName, preferAuth }: { editName?: string; preferAuth?: "api-key" }) {
   const kinds = useApi<unknown>("/api/brains/kinds");
   const list = useApi<unknown>("/api/brains");
   const session = useStore(sessionStore);
@@ -369,5 +369,5 @@ export function BrainForm({ editName }: { editName?: string }) {
   if (editName !== undefined && (stored === null || isUnsupported(stored))) return <p className="text-sm text-muted-foreground">이 두뇌는 고칠 수 없어요 — 지워졌거나 더 지원하지 않는 종류예요.</p>;
   const initialKind = stored ? catalog.kinds.find((k) => k.kind === stored.kind) : catalog.kinds[0];
   if (initialKind === undefined) return <p className="text-sm text-muted-foreground">{stored ? "이 종류는 지금 고칠 수 없어요 — 서버가 고를 수 있는 종류로 알려 주지 않았어요." : "고를 수 있는 종류가 없어요 — 서버에서 종류 목록을 읽지 못했어요."}</p>;
-  return <BrainFormBody key={editName ?? "new"} catalog={catalog} brains={brains} stored={stored} initialKind={initialKind} owner={owner} />;
+  return <BrainFormBody key={editName ?? "new"} catalog={catalog} brains={brains} stored={stored} initialKind={initialKind} owner={owner} preferAuth={preferAuth} />;
 }

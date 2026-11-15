@@ -15,9 +15,10 @@ import { usePermit } from "@/hooks/use-permit";
 import { go } from "@/hooks/use-route";
 import { enc, post, put } from "@/lib/api";
 import { pickableBrains } from "@/lib/brains";
-import { draftPreset } from "@/lib/clarify";
+import { agentFormWhy, draftPreset } from "@/lib/clarify";
 import { workNeed } from "@/lib/empty";
 import { repoPathExample } from "@/lib/folders";
+import { attachToast } from "@/lib/setup";
 import { MODE, ROLE, WORK_KIND } from "@/lib/labels";
 import { CLOSE_CHAT_CONFIRM, closeAsk, type CloseEvent } from "@/lib/confirm";
 import { bumpChange, closeCreate, createDirtyStore, createReturnTo, createStore_, sessionStore, toast, useStore, type CreateKind } from "@/lib/store";
@@ -43,7 +44,7 @@ const PRIORITIES: [string, string][] = [
   ["P4", "P4 낮음"],
 ];
 
-type Spec = { fields: FieldSpec[]; submit: string; columns?: 1 | 2; onSubmit: (v: FormValues) => Promise<void> };
+type Spec = { fields: FieldSpec[]; submit: string; columns?: 1 | 2; onSubmit: (v: FormValues) => Promise<void>; blockWhy?: (v: Readonly<Record<string, string | boolean>>) => string | null };
 
 function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, string>, d: Directory & { goals: Goal[] }): Spec {
   const projectOpts: [string, string][] = d.projects.map((p) => [p.id, p.name]);
@@ -65,9 +66,11 @@ function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, strin
           { name: "projectId", label: "붙일 프로젝트", type: "select", options: [...(owner ? [["", "새 프로젝트로 만들기"] as [string, string]] : []), ...projectOpts], value: preset.projectId ?? (owner ? "" : (projectOpts[0]?.[0] ?? "")) },
         ],
         onSubmit: async (v) => {
-          const p = await post<Project>("/api/repos", v);
+          const p = await post<Project & { reattached?: boolean }>("/api/repos", v);
           // 지켜볼 가지는 서버가 저장소의 지금 가지로 정한다(#243) — 맡기기가 어느 가지에서 시작하는지 붙일 때 보인다.
-          toast(`붙였어요: ${p.name} — 지켜볼 가지 ${p.watchBranches.join(", ") || "없음"}`, "ok");
+          // 이미 붙어 있던 저장소면 새로 붙인 것처럼 말하지 않는다(ORB-272).
+          const t = attachToast(p);
+          toast(t.text, t.tone);
           // 첫 세팅(ORB-196)에서 연 창은 홈에 머문다(stay) — 다음 단계가 홈 카드에 있다.
           if (preset.stay !== "1") go(`#/projects/${encodeURIComponent(p.id)}`);
         },
@@ -109,6 +112,7 @@ function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, strin
         submit: "만들기",
         columns: 2,
         fields: agentFields(preset, d, projectOpts),
+        blockWhy: (v) => agentFormWhy(v, d.owner === true),
         onSubmit: async (v) => {
           if (v.brain === undefined) throw new Error("두뇌부터 만들어 주세요");
           const a = await post<Agent>("/api/agents", v);
@@ -158,7 +162,8 @@ export function agentFields(preset: Record<string, string>, d: Directory, projec
           { name: "name", label: "이름(영어 소문자·숫자·-)", required: true, placeholder: "shop-lead", mono: true, value: preset.name ?? "" },
           { name: "role", label: "역할", type: "select", options: Object.entries(ROLE), value: role },
           // 프로젝트 없는 에이전트는 전체 owner 만(서버 mustManage) — 아니면 관리하는 프로젝트만(ORB-244).
-          { name: "projectId", label: "프로젝트", type: "select", options: [...(d.owner === true ? [["", "없음(전사)"] as [string, string]] : []), ...projectOpts], value: preset.projectId ?? (projectOpts[0]?.[0] ?? "") },
+          // 두 탭(설명해서·양식) 모두 기본은 '없음' — 말없이 목록 첫 프로젝트로 잡지 않는다(ORB-272). 고르지 않으면 「만들기」가 꺼지고 이유(agentFormWhy).
+          { name: "projectId", label: "프로젝트", type: "select", options: [["", d.owner === true ? "없음(전사)" : "프로젝트를 고르세요"] as [string, string], ...projectOpts], value: preset.projectId ?? "" },
           {
             name: "brain",
             label: "두뇌",
@@ -260,6 +265,7 @@ function CreateBody({ kind, preset }: { kind: Exclude<CreateKind, "brain">; pres
         fields={spec.fields}
         submitLabel={spec.submit}
         columns={spec.columns}
+        blockWhy={spec.blockWhy}
         onSubmit={async (v) => {
           await spec.onSubmit(v);
           bumpChange();
@@ -340,7 +346,7 @@ export function CreateDialogs() {
               </div>
             )}
             {intent.kind === "brain" ? (
-              <BrainForm key={JSON.stringify(intent)} editName={editBrain} />
+              <BrainForm key={JSON.stringify(intent)} editName={editBrain} preferAuth={intent.preset?.preferAuth === "api-key" ? "api-key" : undefined} />
             ) : intent.kind === "agent" ? (
               <AgentCreate key={JSON.stringify(intent)} preset={intent.preset ?? {}} />
             ) : (

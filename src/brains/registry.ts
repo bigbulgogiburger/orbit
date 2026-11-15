@@ -184,6 +184,7 @@ export function deleteBrain(app: App, name: string, actor: string): void {
     assertBrainUnused(app, name);
     if (brainHasKeyRef(app, name)) throw new OrbitError("CONFLICT", "금고 키를 정리하는 두뇌 삭제 경로를 사용해 주세요");
     run(app.db, "DELETE FROM brains WHERE name = ?", name);
+    forgetProbe(app, name); // 같은 이름으로 다시 만들어도 옛 확인 결과가 따라오지 않게(ORB-272)
     audit(app, actor, "brain.delete", name);
     app.bus.emit("brain", { id: name });
   });
@@ -332,6 +333,60 @@ async function runBrainAtLocation(app: App, profile: BrainProfile, task: BrainTa
 }
 
 const probeCache = new Map<string, { probe: BrainProbe; at: number }>(); // at = 이 데몬 시계(app.now)로 잰 검진 시각
+/**
+ * 저장된 두뇌 줄의 세대 — 고친 시각(설정·키 바꾸기마다 올라감)과 금고 키 참조 이름(비밀 값 아님). 기본 제공 두뇌는 줄이 없어 null.
+ * 키만 바꿔도, 지우고 같은 설정으로 다시 만들어도 달라진다(ORB-272).
+ */
+export function probeStamp(app: App, name: string): string {
+  ensureBrains(app);
+  const r = one<{ updated_at: string; key_ref: string | null }>(app.db, "SELECT updated_at, key_ref FROM brains WHERE name = ?", name);
+  return JSON.stringify(r === undefined ? null : { at: r.updated_at, keyRef: r.key_ref });
+}
+
+/** 연결 확인이 어느 설정에서 나왔는지 — 프로필 전체·금고 키 유무·줄 세대. 하나라도 바뀌면 옛 결과는 지금 설정의 증거가 아니다(ORB-272). */
+export const probePrint = (profile: BrainProfile, keyPresent: boolean | null | undefined, stamp: string): string =>
+  createHash("sha256").update(JSON.stringify({ profile, keyPresent: keyPresent ?? null, stamp })).digest("hex");
+
+/** 화면이 이 카드에서 돌린 결과를 버릴 때 쓰는 세대 지문 — 키만 바꿔도 달라진다(값은 줄 세대의 해시, 비밀 없음). */
+export const probeGen = (app: App, name: string): string => createHash("sha256").update(probeStamp(app, name)).digest("hex").slice(0, 16);
+
+// 사람이 누른 마지막 연결 확인(ORB-272) — 이 데몬이 켜져 있는 동안만 기억한다(새로 고침 뒤에도 '됨').
+// 데몬을 다시 켜면 환경변수·CLI 로그인이 달라졌을 수 있어 '확인 필요'로 돌아간다(fail-closed). 상태·시각·지문만, 비밀 값 없음.
+type LastProbe = { print: string; status: BrainProbe["status"]; at: string };
+const lastProbes = new WeakMap<App, Map<string, LastProbe>>();
+// 이 데몬에서 그 이름의 두뇌를 지운 횟수 — 같은 시각(ms)에 같은 설정으로 다시 만들어 줄 세대가 같아져도, 지우기 전에 시작한 확인을 가려낸다.
+const deletions = new WeakMap<App, Map<string, number>>();
+const mapOf = <V>(w: WeakMap<App, Map<string, V>>, app: App): Map<string, V> => {
+  const m = w.get(app) ?? new Map<string, V>();
+  w.set(app, m);
+  return m;
+};
+function forgetProbe(app: App, name: string): void {
+  lastProbes.get(app)?.delete(name);
+  const d = mapOf(deletions, app);
+  d.set(name, (d.get(name) ?? 0) + 1);
+}
+
+/** 연결 확인을 시작할 때 잡아 두는 표 — 줄 세대 + 지운 횟수. 끝났을 때 같아야 결과를 남긴다. */
+export const probeTicket = (app: App, name: string): string => JSON.stringify({ stamp: probeStamp(app, name), deleted: deletions.get(app)?.get(name) ?? 0 });
+
+/**
+ * 사람이 누른 연결 확인 결과를 남긴다. ticket 은 확인을 시작할 때 잡은 표(probeTicket) —
+ * 확인하는 동안 설정·키가 바뀌었거나 지우고 다시 만들었으면 그 결과는 지금 두뇌의 증거가 아니라 남기지 않는다.
+ */
+export function recordProbe(app: App, profile: BrainProfile, probe: BrainProbe, ticket: string): boolean {
+  if (probeTicket(app, profile.name) !== ticket) return false;
+  mapOf(lastProbes, app).set(profile.name, { print: probePrint(profile, probe.keyPresent, probeStamp(app, profile.name)), status: probe.status, at: probe.at });
+  return true;
+}
+
+/** 지금 설정과 지문이 같은 마지막 연결 확인 결과. 설정이 바뀌었거나 없거나 데몬을 다시 켰으면 null(모름 — '확인 필요'). */
+export function lastProbeOf(app: App, profile: BrainProfile, keyPresent: boolean | null | undefined): { status: BrainProbe["status"]; at: string } | null {
+  const r = lastProbes.get(app)?.get(profile.name);
+  if (r === undefined || r.print !== probePrint(profile, keyPresent, probeStamp(app, profile.name))) return null;
+  return { status: r.status, at: r.at };
+}
+
 /** 건강검진 결과를 믿는 시간 — CLI 가 바뀌거나 지워져도 오래된 "통과"로 돌지 않게. */
 export const PROBE_TTL_MS = 10 * 60 * 1000;
 

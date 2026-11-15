@@ -218,3 +218,14 @@ export function syncInstructions(s: { base: string; text: string }, server: stri
   if (s.text === server || s.text === s.base) return { base: server, text: server, conflict: false };
   return { base: server, text: s.text, conflict: true };
 }
+
+/**
+ * 에이전트 양식의 「만들기」를 끄는 이유(ORB-272) — 두 탭 모두 프로젝트 기본값이 '없음'이라, 사람이 고르지 않은 프로젝트의 담당이 생기지 않게.
+ * 담당(lead)은 프로젝트를 골라야 하고, 전체 owner 가 아니면 프로젝트 없는 에이전트(전사)는 만들 수 없다(서버 mustManage). 켜도 되면 null.
+ */
+export function agentFormWhy(v: Readonly<Record<string, string | boolean>>, owner: boolean): string | null {
+  if (v.projectId !== "") return null;
+  if (v.role === "lead") return "담당은 맡을 프로젝트를 골라야 해요 — 프로젝트를 고르거나 역할을 바꿔 주세요";
+  if (!owner) return "프로젝트를 골라 주세요 — 프로젝트 없는 에이전트(전사)는 전체 owner 만 만들 수 있어요";
+  return null;
+}
