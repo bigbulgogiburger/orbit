@@ -45,7 +45,8 @@ test("ORB-312 3 에이전트 두뇌 기본값: 담당·구현은 쓰기 가능�
   assert.match(c, /options: d\.brains\.length > 0 \? \[\["", "두뇌를 고르세요"\] as \[string, string\], \.\.\.d\.brains\.map/, "빈 값이 칸에 보이지 않는다(보이는 값 ≠ 보낼 값)");
   assert.match(c, /value: brain,/);
   assert.doesNotMatch(c, /value: d\.brains\[0\]\?\.name \?\? ""/);
-  assert.match(c, /blockWhy: \(v\) => agentFormWhy\(v, d\.owner === true, d\.agents\) \?\? \(d\.brains\.length > 0 && !d\.brains\.some\(\(b\) => b\.name === v\.brain\) \? AGENT_PICK_BRAIN : null\),/);
+  // ORB-320 11(두뇌가 없으면 빈 값 = '먼저 연결')과 합침 — 두뇌가 있는데 맞는 것이 없어 빈 값이면 '골라 주세요'가 먼저
+  assert.match(c, /blockWhy: \(v\) => \(d\.brains\.length > 0 && !d\.brains\.some\(\(b\) => b\.name === v\.brain\) \? AGENT_PICK_BRAIN : agentFormWhy\(v, d\.owner === true, d\.agents\)\),/);
   assert.match(AGENT_PICK_BRAIN, /골라 주세요/);
 });
 
@@ -55,7 +56,7 @@ test("ORB-312 4 은퇴한 에이전트의 빈 실행 기록: '깨어나 일하�
   assert.match(org, /a\.status === "retired" && runs\.length === 0 \? <p[^>]*>\{RETIRED_NOTE\}<\/p> : <RunRows/);
   const note = /export const RETIRED_NOTE = "([^"]+)"/.exec(org)![1]!;
   assert.match(note, /은퇴해서 더 일하지 않아요/);
-  assert.doesNotMatch(note, /깨어나 일하면|하트비트로/);
+  assert.doesNotMatch(note, /깨어나 일하면|하트비트로 깨워/, "은퇴했는데 하트비트로 깨우라고 권한다");
 });
 
 test("ORB-312 5 배포 카드 받기: 같은 화면이면 배포 대상 칸은 '위'(실제 배치 — 대상 칸이 카드 받기보다 먼저)", () => {

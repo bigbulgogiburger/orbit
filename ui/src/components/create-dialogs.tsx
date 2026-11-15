@@ -113,7 +113,8 @@ function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, strin
         submit: "만들기",
         columns: 2,
         fields: agentFields(preset, d, projectOpts),
-        blockWhy: (v) => agentFormWhy(v, d.owner === true, d.agents) ?? (d.brains.length > 0 && !d.brains.some((b) => b.name === v.brain) ? AGENT_PICK_BRAIN : null),
+        // 두뇌가 있는데 고른 값이 목록에 없으면(역할에 맞는 두뇌가 없어 빈 값 포함, ORB-312 3) '골라 주세요'가 먼저 — 두뇌가 하나도 없을 때의 빈 값은 agentFormWhy 가 '먼저 연결'로 말한다(ORB-320 11)
+        blockWhy: (v) => (d.brains.length > 0 && !d.brains.some((b) => b.name === v.brain) ? AGENT_PICK_BRAIN : agentFormWhy(v, d.owner === true, d.agents)),
         onSubmit: async (v) => {
           if (v.brain === undefined) throw new Error(AGENT_NEED_BRAIN);
           const a = await post<Agent>("/api/agents", v);

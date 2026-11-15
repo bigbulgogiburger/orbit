@@ -120,7 +120,8 @@ test("ORB-316 10 실행 장소 「바꾸기」: 지금 장소와 같아 꺼지�
   assert.match(e, /export const EXEC_SAME_WHY = "지금 장소와 같아요 — 다른 장소를 고르면 바꿀 수 있어요";/);
   assert.match(e, /pick !== p\.execLocation \? "고른 장소를 찾지 못했어요 — 목록을 새로 읽어 주세요" : EXEC_SAME_WHY\}/);
   assert.doesNotMatch(e, /title=\{pick === p\.execLocation \?/, "이유가 마우스 올림(title)에만 있다");
-  formActionsAround(e, "disabledReason={!locations.some(");
+  // ORB-318 S124 로 viewer 이유가 앞에 붙었다 — 같은 disabledReason 이 FormActions 안에 있는지 본다
+  formActionsAround(e, "disabledReason={manageWhy !== null ? (quiet ? null : manageWhy) : !locations.some(");
 });
 
 test("ORB-316 재확인 4 머지 게이트 열린 필수 지적: 꺼진 「고쳤음」·「수용」의 이유를 목록 아래 오른쪽 한 줄로(지적마다 되풀이 없이)", () => {

@@ -105,6 +105,35 @@ test("ORB-318 같은 에러 두 번 세기: 로그 시각이 없는 줄은 다�
   await readSource(w.app, a.id);
   assert.equal(incidentFor(w.app, items[0]!.id)!.count, 3, "새 시각의 같은 에러를 세지 않았다");
 });
+test("ORB-318 묶음 Codex r1: 같은 시각·같은 글이 한 원천에 한 번 더 나면 센다 — 겹침은 다른 원천이 이미 센 만큼만", async () => {
+  const w = world(); const a = await w.source(); const b = await w.source({ agentId: w.ops.id });
+  const line = `${w.app.now().toISOString()} ERROR failed request 42 from 10.0.0.1\n at service.js:34\n`;
+  w.fixture(line);
+  await readSource(w.app, a.id); await readSource(w.app, b.id);
+  const items = listWork(w.app); assert.equal(items.length, 1);
+  assert.equal(incidentFor(w.app, items[0]!.id)!.count, 1, "두 원천이 같은 줄을 읽었는데 두 번 셌다");
+  transitionWork(w.app, items[0]!.id, "cancelled", "test");
+  // 같은 밀리초에 같은 글이 한 번 더 찍혔다 — A 가 먼저 읽으면 새 발생이다(B 는 아직 하나만 셌다)
+  w.fixture(line + line);
+  await readSource(w.app, a.id);
+  assert.equal(incidentFor(w.app, items[0]!.id)!.count, 2, "한 원천의 추가 발생을 다른 원천 겹침으로 버렸다");
+  assert.equal(getWork(w.app, items[0]!.id).status, "todo", "추가 발생이 닫힌 사건을 다시 열지 않았다");
+  // B 가 같은 두 번째 줄을 읽으면 그건 A 가 이미 센 것 — 그대로 2
+  await readSource(w.app, b.id);
+  assert.equal(incidentFor(w.app, items[0]!.id)!.count, 2, "두 번째 발생을 원천마다 셌다");
+});
+test("ORB-318 묶음 Codex r2: 늦게 읽는 원천이 상한(원천마다 500줄)을 넘겨도 다른 원천의 줄 열쇠를 밀어내 연쇄로 다시 세지 않는다", async () => {
+  const w = world(); const a = await w.source(); const b = await w.source({ agentId: w.ops.id });
+  const base = (await errorsIn("ERROR failed request 42 from 10.0.0.1", a))[0]!;
+  const t0 = Date.parse("2026-11-15T10:00:00.000Z");
+  const pieces = Array.from({ length: 501 }, (_, i) => ({ ...base, eventKey: `${base.eventKey}#${i}`, at: new Date(t0 + i).toISOString() }));
+  let work = "";
+  for (const p of pieces) work = collect(w.app, a, p, p.at).incident.workItemId;
+  assert.equal(incidentFor(w.app, work)!.count, 501);
+  for (const p of pieces) collect(w.app, b, p, p.at);
+  // 맨 처음 한 줄은 A 의 상한(500) 밖으로 밀려 알 수 없으니 한 번 더 셀 수 있다(안전한 쪽) — 그 밖은 모두 겹침
+  assert.equal(incidentFor(w.app, work)!.count, 502, "다른 원천의 열쇠가 밀려나 연쇄로 다시 셌다");
+});
 test("ORB-318 Codex r1: 다른 서버의 같은 시각·같은 글은 겹침이 아니다 — 원천마다 세고, 닫힌 사건은 다시 연다", async () => {
   const w = world(); const a = await w.source();
   const b = await w.source({ agentId: w.ops.id, connection: { ...w.connection, target: { host: "other.internal", port: 22, user: "operator", auth: { kind: "agent" } } } });
