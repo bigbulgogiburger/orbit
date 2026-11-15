@@ -16,7 +16,7 @@ import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { api, del, enc, post } from "@/lib/api";
 import { HELD_LABEL, LIMIT_UNIT, limitChangeText, limitForInput, limitToServer, policyEditWhy, policyProjectId, samePolicy } from "@/lib/budget-view";
-import { num, usd } from "@/lib/format";
+import { localizeDayStarts, num, usd } from "@/lib/format";
 import { COST_STATUS, type StateMeta, type ToneName } from "@/lib/labels";
 import { firstWhy } from "@/lib/form-why";
 import { beginChatReturn, bumpChange, chatReturnStore, restoreAgentChat, sessionStore, useStore } from "@/lib/store";
@@ -142,7 +142,7 @@ function PolicyCard({ p, editWhy, reload }: { p: Policy; editWhy: string | null;
   const changed = (f: { id: string; version: number }) => f.version !== p.version;
   const hard = p.openIncident !== null;
   // "계속 멈춤" 으로 적용된 뒤에는 카드가 이미 끝났으므로 카드로 가라고 하지 않고 서버가 준 문장만 보인다(R10).
-  const keptNote = p.openIncident?.keptStoppedNote ?? null;
+  const keptNote = p.openIncident?.keptStoppedNote ?? null; // 창 끝 시각은 이 PC 시각 한 꼴로 그린다(ORB-314 재확인 4)
   return (
     <article id={`policy-${p.id}`} className="surface flex min-w-0 flex-col gap-3 p-5">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -187,7 +187,7 @@ function PolicyCard({ p, editWhy, reload }: { p: Policy; editWhy: string | null;
       {hard && (
         <Notice tone="bad" icon={<span aria-hidden="true">■</span>}>
           {keptNote ? (
-            keptNote
+            localizeDayStarts(keptNote)
           ) : (
             <>
               한도에 닿아 새 맡기기가 멈췄어요. 카드에서 한도를 올리고 재개할 수 있어요(접수만으로는 안 풀려요 — 적용해야 해요).

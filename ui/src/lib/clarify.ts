@@ -3,7 +3,7 @@
 import { AGENT_NEED_BRAIN, isUnsupported, pickableBrains } from "./brains.ts";
 import { CLI_NAME, DETECT_LABEL, detectView } from "./setup.ts";
 import type { Brain, DetectedBrain } from "./types.ts";
-import { heldToast, josa } from "./plain.ts";
+import { type NextStep, heldToast, josa, nextSteps } from "./plain.ts";
 
 export type ClarifyQuestion = { text: string; options: { label: string; description: string }[]; recommended: number };
 /** code: 입장에서 막힌 줄의 거절 코드(ORB-206, 옛 줄에는 없다). */
@@ -126,6 +126,9 @@ export const STUCK_WHY = "막힌 이유를 먼저 풀어 주세요 — 풀었으
 
 /** 막힌 줄이 예산 미설정이면 그 자리에 '지금 정하기'(#/budget) 링크를 그린다(ORB-206) — 코드가 BUDGET_UNSET 일 때만. */
 export const budgetLink = (c: Pick<ClarifyLine, "held" | "code">): boolean => c.held === true && c.code === "BUDGET_UNSET";
+
+/** 띠의 막힘을 풀러 가는 길(ORB-314 재확인 11 — 모두 멈춤이면 하트비트). 예산 미설정은 '지금 정하기'가 따로 있어 뺀다. */
+export const bandSteps = (c: Pick<ClarifyLine, "held" | "code">): NextStep[] => (c.held === true && !budgetLink(c) ? nextSteps(c.code) : []);
 
 /**
  * 턴 결과 알림 — 막힘·실패는 다시 보내도 된다는 뜻만.

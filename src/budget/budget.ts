@@ -310,7 +310,7 @@ function raiseCardText(app: App, b: Budget, used: number, newLimit: number): { t
     title: `${who}: 예산 한도에 닿았어요 — ${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]}`,
     body: [
       `지금 사용 ${fmtMetric(b.metric, used)} / 한도 ${fmtMetric(b.metric, b.limit)} — 새 맡기기가 멈춰 있어요.`,
-      `승인을 적용하면 이 예산의 한도를 올리고(새 한도: ${fmtMetric(b.metric, newLimit)}) 이 예산의 멈춤만 풀어요. ESTOP·다른 예산의 멈춤은 그대로예요.`,
+      `'한도 올리고 재개'를 적용하면 이 예산의 한도를 올리고(새 한도: ${fmtMetric(b.metric, newLimit)}) 이 예산의 멈춤만 풀어요. 모두 멈춤·다른 예산의 멈춤은 그대로예요.`,
       `적용 직전에 다시 봐요: 정책이 그 사이 바뀌지 않았는지 · 새 한도가 지금 사용량보다 큰지 · 정산 안 된 run 이 없는지${metricCheck}. 하나라도 아니면 카드는 만료돼요.`,
     ].join("\n"),
   };
@@ -392,7 +392,7 @@ function keptStopped(app: App, inc: Incident): "reject" | "hold" | null {
 /** 멈춤을 유지하기로 적용된 뒤의 안내 — 낼 카드가 없으니 카드로 보내지 않고 언제 풀리는지 말한다. */
 function keptText(kept: "reject" | "hold", b: Budget, u: ReturnType<typeof usageOfBudget>, polite: boolean): string {
   const what = kept === "reject" ? "계속 멈춤으로" : "보류로";
-  return `${what} 정했어요 — ${stuckTail(b, u)}${polite ? "." : ""}`;
+  return `${what} 정해서 ${stuckTail(b, u)}${polite ? "." : ""}`;
 }
 
 /**

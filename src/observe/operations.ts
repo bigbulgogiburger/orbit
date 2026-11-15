@@ -39,7 +39,7 @@ export function proposeAction(app: App, sourceId: string, workId: string, name: 
   if (!action) return bad();
   const cleanReason = safeLog(reason, secretValues(app.env)).slice(0, 500);
   const payload = payloadOf(app, sourceId, workId, action, cleanReason);
-  return issueApproval(app, { kind: "observe-action", subjectKey: `${workId}:${action.id}`, projectId: s.projectId, title: `${s.name}: ${action.name} 실행할까요?`, body: `호스트: ${sourceLabel(s.connection)}\n서버 지문: ${s.hostKey!.fingerprint}\n정확한 명령: ${String(payload.command)}\n이유(자료): ${cleanReason}\n\n승인을 적용한 뒤 사람이 '한 번 실행' 을 누르면 한 번만 실행해요. ESTOP·예산을 다시 확인해요. 배포 권한은 없고 AWS 는 읽기만 해요.`, payload, createdBy: actor, ttlSec: 600 });
+  return issueApproval(app, { kind: "observe-action", subjectKey: `${workId}:${action.id}`, projectId: s.projectId, title: `${s.name}: ${action.name} 실행할까요?`, body: `호스트: ${sourceLabel(s.connection)}\n서버 지문: ${s.hostKey!.fingerprint}\n정확한 명령: ${String(payload.command)}\n이유(자료): ${cleanReason}\n\n승인을 적용한 뒤 사람이 '한 번 실행' 을 누르면 한 번만 실행해요. 모두 멈춤·예산을 다시 확인해요. 배포 권한은 없고 AWS 는 읽기만 해요.`, payload, createdBy: actor, ttlSec: 600 });
 }
 function actionStale(app: App, a: Approval): string | null {
   try {
@@ -55,7 +55,7 @@ function actionStale(app: App, a: Approval): string | null {
     return null;
   } catch { return "행동 대상을 확인하지 못했어요"; }
 }
-registerApprovalKind("observe-action", { label: "서버 행동(한 번)", expireWhenStale: true, staleReason: actionStale, apply: () => "사람 승인이 적용됐어요. 아직 실행하지 않았어요 — 카드의 '한 번 실행' 을 누르면 ESTOP·예산을 다시 보고 한 번만 실행해요." });
+registerApprovalKind("observe-action", { label: "서버 행동(한 번)", expireWhenStale: true, staleReason: actionStale, apply: () => "사람 승인이 적용됐어요. 아직 실행하지 않았어요 — 카드의 '한 번 실행' 을 누르면 모두 멈춤·예산을 다시 보고 한 번만 실행해요." });
 
 export async function executeAction(app: App, approvalId: string): Promise<{ status: string; result: string }> {
   ensureObserve(app);

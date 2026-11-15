@@ -165,7 +165,7 @@ export function heldRunError(code: string): string {
     case "ESTOP": return "되묻기 대화가 모두 멈춤(ESTOP)으로 멈췄어요";
     case "BUDGET_HARD": return "되묻기 대화가 예산 한도에 닿아 멈췄어요";
     case "BUDGET_UNSETTLED": return "되묻기 대화가 정산 안 된 실행 때문에 멈췄어요";
-    default: return "되묻기 대화의 ESTOP·예산 조건을 확인하세요";
+    default: return "되묻기 대화의 모두 멈춤·예산 조건을 확인하세요";
   }
 }
 

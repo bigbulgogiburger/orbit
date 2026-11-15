@@ -1,14 +1,18 @@
 // 서버 글을 화면 글로(ORB-260) — React 없는 순수 함수, 시험이 직접 부른다.
 // 서버는 거절·막힘을 "<코드>: <이유>" 로 남긴다. 화면에는 이유만 보이고 코드는 작은 보조 표지로, 코드로 다음 길을 고른다.
+import { localizeDayStarts } from "./format.ts";
 
 /** 앞의 코드 접두 — 대문자 코드(ESTOP·BUDGET_HARD) 또는 밑줄 든 소문자 코드(no_isolated_executor). */
 const CODE_PREFIX = /^([A-Z][A-Z0-9_]{2,59}|[a-z]+(?:_[a-z]+)+): /;
 
-/** "<코드>: <이유>" → { code, text }. 접두가 없으면 code 는 null, 글은 그대로. */
+/**
+ * "<코드>: <이유>" → { code, text }. 접두가 없으면 code 는 null. 글 속 예산 창 끝 "YYYY-MM-DD 0시(UTC)" 는 이 PC 시각 한 꼴로 —
+ * 같은 기한이 알림·기록 줄·예산 카드에서 서로 다른 꼴로 보이지 않게(ORB-314 재확인 3·4).
+ */
 export function splitCode(message: string): { code: string | null; text: string } {
   const m = CODE_PREFIX.exec(message);
-  if (m === null || message.length === m[0].length) return { code: null, text: message };
-  return { code: m[1]!, text: message.slice(m[0].length) };
+  if (m === null || message.length === m[0].length) return { code: null, text: localizeDayStarts(message) };
+  return { code: m[1]!, text: localizeDayStarts(message.slice(m[0].length)) };
 }
 
 /** 화면에 보일 글 — 코드 접두만 뗀다. */

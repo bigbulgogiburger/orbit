@@ -4,13 +4,33 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { runInNewContext } from "node:vm";
+import { transformSync } from "esbuild";
+import * as route from "../../ui/src/lib/route.ts";
+import * as focusReturn from "../../ui/src/lib/focus-return.ts";
+import * as concurrent from "../../ui/src/lib/concurrent.ts";
 import { SOURCE_STATE, probeResult, sourceProblem, sourceState } from "../../ui/src/lib/observe.ts";
 import { commitText } from "../../ui/src/lib/clarify.ts";
 import { heldToast, memoryBodyView } from "../../ui/src/lib/plain.ts";
 import { ATTENTION } from "../../ui/src/lib/labels.ts";
+import { localStamp } from "../../ui/src/lib/format.ts";
+import { ApiError } from "../../ui/src/lib/api.ts";
+import { errorNext, pendingFailVerdict } from "../../ui/src/lib/concurrent.ts";
+import { deployNextSteps } from "../../ui/src/lib/deploy-text.ts";
+import { approvalApplyText } from "../../ui/src/lib/decision.ts";
+import { cardBadge } from "../../ui/src/lib/skills.ts";
+import { hideCodes, runLine, runSteps } from "../../ui/src/lib/run-text.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const ui = (p: string): string => readFileSync(join(ROOT, "ui", "src", p), "utf8");
+const src = (p: string): string => readFileSync(join(ROOT, "src", p), "utf8");
+/** 진짜 lib/store.ts 를 React 없이 — 실패 알림(failToast)이 무엇을 띄우는지 본다. */
+function loadStore(): Record<string, any> {
+  const module = { exports: {} as Record<string, any> };
+  const deps: Record<string, unknown> = { react: { useSyncExternalStore: (_s: unknown, read: () => unknown) => read() }, "./route": route, "./focus-return": focusReturn, "./concurrent": concurrent };
+  runInNewContext(transformSync(ui("lib/store.ts"), { loader: "ts", format: "cjs" }).code, { module, exports: module.exports, setTimeout, clearTimeout, require: (n: string) => deps[n] ?? {} });
+  return module.exports;
+}
 const HARD = "BUDGET_HARD: 예산 한도에 닿아 멈춰 있어요(전체 실행 횟수 하루(UTC)) — 승인 카드로 한도를 올리고 재개하세요";
 
 test("ORB-314 H-17 관측 원천 — 예산으로 막히면 표지는 '멈춤(예산)', 경고 글에 코드 접두 없음 + 「예산 보기」 + 코드는 따로", () => {
@@ -95,4 +115,111 @@ test("ORB-314 I-20 홈 소식 표지 — 결정 요청·적용 대기·빈틈·�
   assert.match(page, /sym: meta\.sym/);
   assert.match(page, /sym: sev\.sym/);
   assert.match(page, /\{item\.sym && <span aria-hidden="true">\{item\.sym\}<\/span>\}\{item\.label\}/);
+});
+
+// ── UAT45 재확인 댓글(같은 원인) — '멈춤(예산·모두 멈춤) 안내 전체' ──
+
+test("ORB-314 재확인 1·3·4 같은 기한은 한 꼴 — 보류 알림·스킬 줄 이유의 '0시(UTC)' 는 이 PC 시각, 대시 세 마디 없음", () => {
+  const hold = "BUDGET_HARD: 예산 한도에 닿아 멈춰 있어요(uat-budget 실행 횟수 하루(UTC)) — 계속 멈춤으로 정해서 창이 끝나는 2026-11-16 0시(UTC)에 풀려요";
+  const t = heldToast(hold);
+  assert.equal(t.text, `보류됐어요: 예산 한도에 닿아 멈춰 있어요(uat-budget 실행 횟수 하루(UTC)) — 계속 멈춤으로 정해서 창이 끝나는 ${localStamp("2026-11-16T00:00:00Z")}에 풀려요`);
+  assert.doesNotMatch(t.text, /0시\(UTC\)/);
+  assert.equal(t.text.split(" — ").length, 2, "대시로 이은 마디가 셋 이상이다");
+  // 서버 문장 자체도 '정했어요 — 창이 끝나는' 두 마디를 잇지 않는다
+  assert.match(src("budget/budget.ts"), /return `\$\{what\} 정해서 \$\{stuckTail\(b, u\)\}/);
+  // 예산 카드의 계속 멈춤 안내도 같은 꼴로 그린다
+  assert.match(ui("pages/budget.tsx"), /localizeDayStarts\(keptNote\)/);
+});
+
+test("ORB-314 재확인 5·7·8 서버 안내에 'ESTOP' 원어 대신 '모두 멈춤' — 맡기기 보류·예산 카드·관측 행동 카드", () => {
+  assert.match(src("delegate/delegate.ts"), /입장 검사\(모두 멈춤·무인 실행 조건 등\)/);
+  assert.doesNotMatch(src("delegate/delegate.ts"), /입장 검사\(ESTOP·/);
+  const ops = src("observe/operations.ts");
+  assert.doesNotMatch(ops, /[^(]ESTOP·예산/);
+  assert.match(ops, /모두 멈춤·예산을 다시 확인해요/);
+  assert.match(ops, /모두 멈춤·예산을 다시 보고 한 번만 실행해요/);
+  const budget = src("budget/budget.ts");
+  assert.match(budget, /'한도 올리고 재개'를 적용하면 이 예산의 한도를 올리고/);
+  assert.match(budget, /모두 멈춤·다른 예산의 멈춤은 그대로예요/);
+  assert.doesNotMatch(budget, /승인을 적용하면 이 예산/);
+  // 이미 저장된 옛 줄도 화면에서 바꿔 보인다
+  const old = "검사 직전 입장 검사(ESTOP·무인 실행 조건 등)에 막혀 후보를 검사하지 않았어요 — 후보 브랜치는 남아 있어요";
+  assert.equal(hideCodes(old), "검사 직전 입장 검사(모두 멈춤·무인 실행 조건 등)에 막혀 후보를 검사하지 않았어요 — 후보 브랜치는 남아 있어요");
+  assert.equal(runLine({ kind: "delegate", status: "held", outcome: "admission:ESTOP", summary: old, error: "ESTOP: 모두 멈춤(ESTOP) 중이에요" }).text.includes("ESTOP"), false);
+});
+
+test("ORB-314 재확인 6 홈 알림 — 본문이 빈 알림에 종류 코드(heartbeat.estop)를 대신 그리지 않는다", () => {
+  const home = ui("pages/home.tsx");
+  assert.doesNotMatch(home, /body: hideCodes\(n\.body\.split\("\\n"\)\[0\] \|\| n\.kind\)/);
+  assert.match(home, /body: hideCodes\(n\.body\.split\("\\n"\)\[0\] \?\? ""\)/);
+});
+
+test("ORB-314 재확인 7 예산 한도 올리기 카드 — 확인창 제목·적용 표지가 답 이름('한도 올리고 재개')으로", () => {
+  const options = [{ answer: "approve", label: "한도 올리고 재개(새 한도: 5회)" }, { answer: "reject", label: "계속 멈춤" }];
+  const card = { id: "apr-1", version: 1, kind: "budget-raise", title: "uat-budget: 예산 한도에 닿았어요", status: "answered", answer: "approve", answeredByName: "김하늘", answeredAt: "t", options };
+  const t = approvalApplyText(card);
+  assert.equal(t.title, "'한도 올리고 재개'를 적용할까요?");
+  assert.doesNotMatch(t.title, /승인/);
+  assert.equal(cardBadge({ status: "applied", answer: "approve", options })?.text, "적용됨 · 한도 올리고 재개");
+  assert.equal(cardBadge({ status: "applied", answer: "reject", options })?.text, "적용됨 · 계속 멈춤");
+  // 선택지 이름이 없는 카드(스킬 카드 등)는 그대로
+  assert.equal(cardBadge({ status: "applied", answer: "approve" })?.text, "적용됨 · 승인");
+});
+
+test("ORB-314 재확인 9·10·Z-38 모두 멈춤 중 배포 거절 — 코드만 온 거절도 다음 길(하트비트), 카드 안 줄이 보이면 알림은 한 번만", () => {
+  const e = new ApiError(409, { code: "HOLD", message: "ESTOP" });
+  assert.equal(e.hint, "ESTOP");
+  assert.match(e.message, /^모두 멈춤\(ESTOP\) 중이라 배포하지 않았어요/);
+  assert.deepEqual(errorNext(e), { kind: "go", label: "하트비트에서 모두 멈춤 풀기", href: "#/heartbeat" });
+  // Z-38: 카드 적용 실패 줄과 일감 「배포 카드 받기」 거절 칸이 같은 코드로 「하트비트에서 모두 멈춤 풀기」를 그린다
+  assert.deepEqual(deployNextSteps(e.hint, { projectId: "p", repoRoot: "r" }), [{ text: "하트비트에서 모두 멈춤 풀기", href: "#/heartbeat" }]);
+  assert.match(ui("components/deploy.tsx"), /setErrorCode\(e instanceof ApiError\?e\.hint:null\)/);
+  assert.match(ui("components/deploy.tsx"), /deployNextSteps\(errorCode,/);
+  assert.match(ui("pages/approvals.tsx"), /deployNextSteps\(applyFail\.code\)/);
+  // 코드 모양이 아닌 글은 지어내지 않는다
+  assert.equal(new ApiError(400, { message: "Bad thing" }).hint, null);
+  const page = ui("pages/approvals.tsx");
+  // 오류 줄은 적용 칸 밖(요청 중 만료돼도 남음)이고 지금 카드의 줄만 그린다 — Codex d3(되살림, d6)
+  const fail = page.indexOf('data-testid="deploy-apply-fail"');
+  assert.ok(page.lastIndexOf("</ApplyRow>") >= 0 && fail > page.lastIndexOf("</ApplyRow>"), "오류 줄이 적용 칸(applyTarget) 안에 있다 — 만료되면 사라진다");
+  assert.match(page, /\{applyFail !== null && applyFail\.id === id && \(/);
+  // 알림은 미뤄 두고, 그 거절(번호)을 그린 줄이 실제로 커밋됐을 때만 버린다 — 오류 상자·뼈대·화면 떠남·옛 줄이면 띄운다(Codex d3~d6)
+  assert.match(page, /if \(showing\.current === id && e instanceof ApiError && !isStaleConflict\(e\)\) \{ markShownFail\(e\); pendingFail\.current\.push\(\{ e, seq: failSeq\.current \}\); \}/);
+  assert.match(page, /setApplyFail\(\{ id, seq: \+\+failSeq\.current, text:/);
+  assert.match(page, /<p ref=\{failLine\} data-seq=\{applyFail\.seq\} role="alert" data-testid="deploy-apply-fail"/);
+  assert.match(page, /const v = pendingFailVerdict\(p\.seq, lineSeq\);\n\s+if \(v === "show"\) showFail\(p\.e\);\n\s+return v === "wait";/);
+  assert.match(page, /showing\.current = null;\n\s+const left = pendingFail\.current;\n\s+pendingFail\.current = \[\];\n\s+for \(const p of left\) showFail\(p\.e\);/);
+  const check = page.indexOf("if (pendingFail.current.length === 0) return;");
+  assert.ok(check >= 0 && check < page.indexOf("if (q.error) return <ErrorState"), "줄 확인이 없거나 조기 반환 뒤라 오류 화면에서 돌지 않는다");
+  // 판정 표: 줄 없음 → 띄움 · 같은 번호 → 버림 · 옛 줄(새 상태 아직) → 기다림 · 더 새 줄(밀린 거절) → 띄움
+  assert.equal(pendingFailVerdict(2, null), "show", "오류 상자·뼈대로 그렸는데 알림을 버렸다");
+  assert.equal(pendingFailVerdict(2, 2), "drop");
+  assert.equal(pendingFailVerdict(2, 1), "wait", "옛 거절 줄을 새 거절을 그린 것으로 쳤다");
+  assert.equal(pendingFailVerdict(2, 3), "show", "밀린 거절을 버렸다");
+  assert.equal(pendingFailVerdict(2, Number("x")), "show");
+  // 진짜 store: 표시한 실패만 알림을 건너뛰고, 표시 안 한 실패는 그대로 알린다
+  const st = loadStore();
+  const shown = new ApiError(409, { code: "HOLD", message: "ESTOP" });
+  st.markShownFail(shown);
+  st.failToast(shown);
+  assert.equal(st.toastStore.get().length, 0, "카드 안 줄이 보이는 실패를 알림으로 또 띄웠다");
+  st.failToast(new ApiError(409, { code: "HOLD", message: "ESTOP" }));
+  assert.equal(st.toastStore.get().length, 1, "표시하지 않은 실패 알림까지 숨겼다");
+  // 표시해 둔 실패가 화면에 안 그려졌으면 showFail 이 알림을 띄운다
+  st.showFail(shown);
+  assert.equal(st.toastStore.get().length, 2, "그려지지 않은 실패를 끝내 띄우지 않았다");
+});
+
+test("ORB-314 재확인 12 실행 기록 — 대화 보류 줄은 이유를 한 번만, 하트비트로 가는 길", () => {
+  const r = { kind: "manual", status: "held", outcome: "ESTOP", error: "되묻기 대화가 모두 멈춤(ESTOP)으로 멈췄어요", refs: { clarify: { id: "clr-1", purpose: "work", turn: 0 } }, projectId: "p" };
+  const line = runLine(r);
+  assert.equal(line.reason, null, "같은 이유를 빨간 줄로 또 말한다");
+  assert.equal(line.code, "ESTOP");
+  assert.deepEqual(runSteps(r, line), [{ text: "하트비트에서 모두 멈춤 풀기", href: "#/heartbeat" }]);
+  // 대화가 아닌 막힘의 이유 줄은 그대로
+  const d = { kind: "delegate", status: "held", outcome: "admission:ESTOP", summary: "검사 직전 막혔어요", error: "ESTOP: 모두 멈춤(ESTOP) 중이에요", refs: {}, projectId: "p" };
+  assert.notEqual(runLine(d).reason, null);
+  assert.equal(runSteps(d, runLine(d))[0]?.href, "#/heartbeat");
+  assert.deepEqual(runSteps({ ...r, status: "succeeded" }, line), []);
+  assert.match(ui("pages/runs.tsx"), /runSteps\(r, line\)\.map/);
 });

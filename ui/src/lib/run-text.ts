@@ -3,6 +3,7 @@
 import { runKindText } from "./clarify.ts";
 import { deployErrorText } from "./deploy-text.ts";
 import { DEPLOY_STATE, RUN_KIND, STATE } from "./labels.ts";
+import { type NextStep, nextSteps } from "./plain.ts";
 
 type R = { kind: string; status: string; refs?: Record<string, unknown> | null; outcome?: string | null; summary?: string; error?: string | null };
 
@@ -165,6 +166,12 @@ export function runLine(r: R): RunLine {
   return { text, code, reason: say(rawReason) ?? "이유를 코드로만 남겼어요", reasonCode: rawReason };
 }
 
+/** 막힌 실행 줄을 풀러 가는 길(ORB-314 재확인 12 — 모두 멈춤이면 하트비트, 예산이면 예산). 막힘이 아니면 없음. */
+export function runSteps(r: R & { projectId?: string | null }, line: RunLine): NextStep[] {
+  if (r.status !== "held") return [];
+  return nextSteps(line.reasonCode ?? line.code?.replace(/^admission:/, ""), r.projectId);
+}
+
 /** 배포 결과가 '다시 받기'가 필요한 끝 상태인가 — 실패·중단은 같은 카드로 다시 보내지 않는다(새 카드). */
 export const deployRetryable = (status: string): boolean => status === "failed" || status === "aborted";
 
@@ -209,6 +216,7 @@ export function hideCodes(text: string): string {
   // 코드 = 밑줄이 든 대문자 낱말(STALE_UNKNOWN·BUDGET_HARD) 또는 아는 한 낱말 코드(ESTOP) — (UTC)·SSH: 같은 보통 약어는 남긴다(Codex Z-24 r2)
   const out = text
     .replace(new RegExp(`\\s*\\((?:${CODE_WORD})\\)`, "g"), "")
+    .replace(/(?<![A-Za-z_])ESTOP·/g, "모두 멈춤·") // 옛 글 "입장 검사(ESTOP·무인 실행 조건 등)"(ORB-314 재확인 5)
     .replace(new RegExp(`(^|— |: )(?:${CODE_WORD}): `, "g"), "$1")
     .replace(new RegExp(`:\\s*${INTERNAL_ID.source}`, "g"), "")
     .replace(INTERNAL_ID, "")

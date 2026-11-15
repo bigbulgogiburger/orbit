@@ -128,7 +128,7 @@ function buildFeed(dir: Directory, notes: Notification[]): FeedItem[] {
       author: authorFor(dir, n.projectId, href),
       projectId: n.projectId,
       title: n.title,
-      body: hideCodes(n.body.split("\n")[0] || n.kind), // 예전 알림의 BUDGET_HARD: 같은 코드 앞머리(ORB-255 Z-24)
+      body: hideCodes(n.body.split("\n")[0] ?? ""), // 코드 앞머리는 뗌(ORB-255) · 빈 본문에 종류 코드를 그리지 않음(ORB-314)
       href,
       code: n.code ?? codeIn(n.body),
       steps: stepsOf(n.code ?? codeIn(n.body), n.projectId, href),

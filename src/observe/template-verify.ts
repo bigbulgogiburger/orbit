@@ -67,7 +67,7 @@ export async function testTemplate(app: App, templateId: string, actor: string):
   } finally {
     try {
       // Finish gate can fail while the read was in flight. A failed attempt replaces the previous green report.
-      try { check(runId); } catch { report.ok = false; report.steps = names.map((step, i) => ({ step, ok: i === 0 ? false : "skipped", reason: i === 0 ? "시험 중 카드·ESTOP·예산 조건이 바뀌었어요" : "앞 단계 1 실패" })); }
+      try { check(runId); } catch { report.ok = false; report.steps = names.map((step, i) => ({ step, ok: i === 0 ? false : "skipped", reason: i === 0 ? "시험 중 카드·모두 멈춤·예산 조건이 바뀌었어요" : "앞 단계 1 실패" })); }
       report.outcome = outcome;
       run(app.db, "UPDATE observe_templates SET test = ?, updated_at = ? WHERE id = ? AND hash = ?", JSON.stringify(report), app.now().toISOString(), templateId, tpl.hash);
       // The test is a real run: record it on the source too, so a later re-test that says nothing about authentication

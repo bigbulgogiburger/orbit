@@ -59,7 +59,7 @@ test("ORB-206- 모르는 거절 코드는 지금의 일반 글 — 모양이 맞
     const line = r.session.chat.at(-1)!;
     assert.equal(line.text, "멈췄어요(SOMETHING_ELSE) — 모두 멈춤(ESTOP)·예산을 확인한 뒤 다시 보내 주세요");
     assert.equal(line.code, "SOMETHING_ELSE");
-    assert.equal(listRuns(w.app, { kind: "manual" })[0]!.error, "되묻기 대화의 ESTOP·예산 조건을 확인하세요");
+    assert.equal(listRuns(w.app, { kind: "manual" })[0]!.error, "되묻기 대화의 모두 멈춤·예산 조건을 확인하세요");
 
     odd.code = "odd-code/../x";
     const w2 = world();

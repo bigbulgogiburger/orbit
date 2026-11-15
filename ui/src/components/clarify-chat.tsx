@@ -6,7 +6,7 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Notice, Prose } from "@/components/common";
-import { type ClarifySession, ENTER_HINT, STUCK_WHY, budgetLink, enterAction, hiddenChatLines, missingText, openQuestionIndex, progressText, turnsText } from "@/lib/clarify";
+import { type ClarifySession, ENTER_HINT, STUCK_WHY, bandSteps, budgetLink, enterAction, hiddenChatLines, missingText, openQuestionIndex, progressText, turnsText } from "@/lib/clarify";
 import { rememberChatReturn, toast } from "@/lib/store";
 
 export function ClarifyChat({
@@ -105,6 +105,12 @@ export function ClarifyChat({
               </a>
             </>
           )}
+          {/* 그 밖의 막힘 코드는 풀러 가는 길(ORB-314 재확인 11 — 모두 멈춤이면 하트비트) */}
+          {bandSteps(last).map((x) => (
+            <a key={x.href} href={x.href} className="ml-1 font-medium underline" data-testid="clarify-next-step">
+              {x.text}
+            </a>
+          ))}
         </Notice>
       )}
       {open && (

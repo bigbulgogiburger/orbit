@@ -53,7 +53,18 @@ export function toast(text: string, tone: Tone = "info", action?: ToastAction) {
   setTimeout(() => dismissToast(id), tone === "bad" ? 8000 : 4200);
 }
 /** 실패 알림(ORB-292) — 이유 + 다음 길 단추 하나: 버전 충돌만 「새로 읽기」, 막힘 코드는 그 화면, 다른 프로젝트를 가리키면 그 프로젝트. */
+const shownFails = new WeakSet<object>();
+/** 화면 안 줄이 이미 같은 글과 다음 길을 보이는 실패 — failToast 가 알림으로 한 번 더 띄우지 않는다(ORB-314 재확인 9). */
+export const markShownFail = (e: unknown): void => {
+  if (typeof e === "object" && e !== null) shownFails.add(e);
+};
+/** 표시해 둔 실패가 끝내 화면에 안 그려졌을 때 — 표시를 지우고 알림으로 띄운다. */
+export function showFail(e: unknown) {
+  if (typeof e === "object" && e !== null) shownFails.delete(e);
+  failToast(e);
+}
 export function failToast(e: unknown) {
+  if (typeof e === "object" && e !== null && shownFails.has(e)) return;
   const next = errorNext(e);
   const action = next === null ? undefined : next.kind === "reload" ? { label: RELOAD_LABEL, run: bumpChange } : { label: next.label, run: () => void (location.hash = next.href) };
   toast(e instanceof Error ? e.message : String(e), "bad", action);
