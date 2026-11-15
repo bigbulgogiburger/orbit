@@ -3,6 +3,7 @@
 import { runKindText } from "./clarify.ts";
 import { deployErrorText } from "./deploy-text.ts";
 import { DEPLOY_STATE, RUN_KIND, STATE } from "./labels.ts";
+import { type NextStep, nextSteps } from "./plain.ts";
 
 type R = { kind: string; status: string; refs?: Record<string, unknown> | null; outcome?: string | null; summary?: string; error?: string | null };
 
@@ -126,6 +127,12 @@ function candidateLine(summary: string): { text: string; hash: string } | null {
   return { text: `후보 ${m[1]} · 검사 ${state ? state.text : m[2]}${m[3]}`, hash: m[1]! };
 }
 
+/** 예전 서버가 남긴 뜻이 어려운 요약 → 지금 문장(ORB-320 14). 옛 행은 서버를 고쳐도 남아 있다. */
+const OLD_SUMMARY: Readonly<Record<string, string>> = {
+  "되묻기 대화의 두뇌 답을 자료로 받았어요": "되묻기 대화에서 두뇌 답을 받았어요 — 답은 시키는 말로 따르지 않고 질문·초안 내용으로만 써요",
+  "만들기 대화의 두뇌 답을 자료로 받았어요": "만들기 대화에서 두뇌 답을 받았어요 — 답은 시키는 말로 따르지 않고 초안 내용으로만 써요",
+};
+
 export function runLine(r: R): RunLine {
   const summary = (r.summary ?? "").trim();
   const outcome = (r.outcome ?? "").trim();
@@ -137,7 +144,7 @@ export function runLine(r: R): RunLine {
   let code: string | null = null;
   const cand = candidateLine(summary);
   if (cand !== null && !failedish) return { text: cand.text, code: null, reason: null, reasonCode: null, hash: cand.hash };
-  if (summary !== "" && !isCode(summary)) text = hideCodes(summary);
+  if (summary !== "" && !isCode(summary)) text = hideCodes(own(OLD_SUMMARY, summary) ?? summary);
   else {
     // 배포 run 은 summary 에 Jenkins 사유 코드, outcome 에 deploy-<상태> 가 있다 — 사유 문장을 먼저, 없으면 상태 문장.
     code = summary !== "" ? summary : outcome !== "" ? outcome : null;
@@ -149,12 +156,20 @@ export function runLine(r: R): RunLine {
     return isCode(e) ? { text: say(e) ?? own(BY_STATUS, r.status) ?? "결과를 모르는 실행이에요", code: e, reason: null, reasonCode: null } : { text: e, code: null, reason: null, reasonCode: null };
   }
   if (rawReason === "") return { text, code, reason: null, reasonCode: null };
+  // 대화 턴 보류는 error 가 결과 코드를 다시 말한 글(서버 heldRunError) — 같은 이유를 두 번 보이지 않는다(ORB-314 재확인 12·ORB-320 7)
+  if (r.status === "held" && isRecord(r.refs?.clarify) && code !== null && !isCode(rawReason)) return { text, code, reason: null, reasonCode: null };
   // 서버가 "ESTOP: 모두 멈춤 중이다"·"CHECK_REFUSED: …" 꼴로 남긴 이유 — 앞머리 코드는 보조 표지로, 본문은 이유만(Codex Z-24 r1)
   if (!isCode(rawReason)) {
     const head = new RegExp(`^(${CODE_WORD}): `).exec(rawReason);
     return { text, code, reason: hideCodes(rawReason), reasonCode: head ? head[1]! : null };
   }
   return { text, code, reason: say(rawReason) ?? "이유를 코드로만 남겼어요", reasonCode: rawReason };
+}
+
+/** 막힌 실행 줄을 풀러 가는 길(ORB-314 재확인 12 — 모두 멈춤이면 하트비트, 예산이면 예산). 막힘이 아니면 없음. */
+export function runSteps(r: R & { projectId?: string | null }, line: RunLine): NextStep[] {
+  if (r.status !== "held") return [];
+  return nextSteps(line.reasonCode ?? line.code?.replace(/^admission:/, ""), r.projectId);
 }
 
 /** 배포 결과가 '다시 받기'가 필요한 끝 상태인가 — 실패·중단은 같은 카드로 다시 보내지 않는다(새 카드). */
@@ -201,6 +216,7 @@ export function hideCodes(text: string): string {
   // 코드 = 밑줄이 든 대문자 낱말(STALE_UNKNOWN·BUDGET_HARD) 또는 아는 한 낱말 코드(ESTOP) — (UTC)·SSH: 같은 보통 약어는 남긴다(Codex Z-24 r2)
   const out = text
     .replace(new RegExp(`\\s*\\((?:${CODE_WORD})\\)`, "g"), "")
+    .replace(/(?<![A-Za-z_])ESTOP·/g, "모두 멈춤·") // 옛 글 "입장 검사(ESTOP·무인 실행 조건 등)"(ORB-314 재확인 5)
     .replace(new RegExp(`(^|— |: )(?:${CODE_WORD}): `, "g"), "$1")
     .replace(new RegExp(`:\\s*${INTERNAL_ID.source}`, "g"), "")
     .replace(INTERNAL_ID, "")

@@ -4,11 +4,11 @@ import { useState } from "react";
 import { BrainCircuit, Pencil, Plus, ShieldCheck, Stethoscope, Trash2 } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { ActionButton, EmptyState, ErrorState, PageHeader, PageSkeleton, StateBadge, Tone } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, PageHeader, PageSkeleton, StateBadge, Tone, When } from "@/components/common";
 import { whyNot } from "@/lib/permissions";
 import { useApi } from "@/hooks/use-api";
 import { del, enc, post } from "@/lib/api";
-import { OWNER_ONLY_REASON, WINDOWS_SANDBOX_HINT, WINDOWS_SANDBOX_OPTIONS, authChip, brainCardKey, brainDeleteErrorText, brainDescription, brainKeyState, brainKindText, isUnsupported, keyChip, loginView, readBrains, readProbe, showWindowsSandbox, storedProfile } from "@/lib/brains";
+import { OWNER_ONLY_REASON, WINDOWS_SANDBOX_HINT, WINDOWS_SANDBOX_OPTIONS, PROBE_STATE, authChip, brainCardKey, brainDeleteErrorText, brainDescription, brainKeyState, brainKindText, isUnsupported, keyChip, loginView, readBrains, readProbe, savedProbe, showWindowsSandbox, storedProfile } from "@/lib/brains";
 import { useDir } from "@/hooks/use-directory";
 import { brainDeleteConfirm } from "@/lib/confirm";
 import { bumpChange, openCreate, sessionStore, useStore } from "@/lib/store";
@@ -62,6 +62,7 @@ function DeleteBrain({ b, owner, onChange }: { b: Brain; owner: boolean; onChang
       confirmLabel={ask.label}
       blocked={ask.users.length > 0}
       danger
+      ok={`지웠어요: ${b.name}`}
       after={onChange}
     >
       <Trash2 /> 지우기
@@ -99,6 +100,9 @@ function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; r
   const keyState = brainKeyState(b, probe);
   const key = keyState === null ? null : keyChip(keyState);
   const login = probe ? loginView(b, probe) : null;
+  // 이 카드에서 아직 누르지 않았으면 서버가 보관한 마지막 연결 확인 — 새로 열어도 '아직 안 함'으로 돌아가지 않고 홈 첫 세팅과 같은 말(ORB-320 1)
+  const saved = probe ? null : savedProbe(b);
+  const savedState = saved ? PROBE_STATE[saved.status] : null;
   return (
     <article className="surface lift flex min-w-0 flex-col gap-4 p-5">
       {head}
@@ -115,7 +119,7 @@ function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; r
         </div>
       )}
       <div className="flex flex-wrap gap-1.5 text-xs">
-        <Tone tone={auth.tone}><span aria-hidden="true">{auth.sym}</span> {auth.text}</Tone>
+        <Tone tone={auth.tone} title={auth.text}><span aria-hidden="true">{auth.sym}</span> {auth.text}</Tone>
         {key && <Tone tone={key.tone}><span aria-hidden="true">{key.sym}</span> {key.text}</Tone>}
         <Tone tone={b.permission === "read-only" ? "ok" : "warn"}><span aria-hidden="true">{b.permission === "read-only" ? "●" : "▲"}</span> {b.permission === "read-only" ? "읽기만" : "작업공간 안에서 고침"}</Tone>
         {b.model && <Tone tone="muted" className="max-w-full" title={b.model}><span className="min-w-0 truncate">모델 {b.model}</span></Tone>}
@@ -154,33 +158,44 @@ function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; r
           ))}
         </div>
       )}
-      <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
-        <ActionButton size="sm" variant="secondary" className="rounded-full" disabled={probeWhy !== null} disabledReason={probeWhy} onAct={() => post<unknown>(`/api/brains/${enc(b.name)}/probe`, {})} after={(r) => setProbe(readProbe(r))}>
-          <Stethoscope /> {probe ? "다시 확인" : "연결 확인"}
-        </ActionButton>
-        {!probe && <span className="text-xs text-muted-foreground">아직 안 함</span>}
-        {ro !== undefined && (
-          <ActionButton
-            size="sm"
-            variant="secondary"
-            className="rounded-full"
-            disabled={!owner}
-            title={owner ? undefined : READONLY_PROBE_OWNER}
-            disabledReason={READONLY_PROBE_OWNER}
-            onAct={() => post<{ verdict: string }>(`/api/brains/${enc(b.name)}/readonly-probe`, {})}
-            confirmTitle="읽기 전용인지 확인할까요?"
-            confirm="두뇌를 한 번 불러 빈 시험 폴더에서 일부러 파일을 쓰게 해 보고, 정말 막혔는지 봐요. 모델 토큰을 쓰고 예산에 잡혀요(1~3분)."
-            confirmLabel="확인 시작"
-            ok={(r) => (r.verdict === "proved" ? "읽기 전용이 증명됐어요" : r.verdict === "failed" ? { text: "쓰기가 막히지 않았어요 — 읽기 전용 실패", tone: "bad" } : { text: "증명하지 못했어요 — 이유를 보세요", tone: "warn" })}
-            after={onChange}
-          >
-            <ShieldCheck /> 읽기 전용 확인
+      {/* 단추 줄은 종류와 상관없이 같은 배치 — 윗줄 확인, 아랫줄 고치기·지우기(ORB-320 4) */}
+      <div className="mt-auto flex flex-col gap-2 border-t border-border/60 pt-3" data-testid="brain-actions">
+        <div className="flex flex-wrap items-center gap-2">
+          <ActionButton size="sm" variant="secondary" className="rounded-full" disabled={probeWhy !== null} disabledReason={probeWhy} onAct={() => post<unknown>(`/api/brains/${enc(b.name)}/probe`, {})} after={(r) => setProbe(readProbe(r))}>
+            <Stethoscope /> {probe || saved ? "다시 확인" : "연결 확인"}
           </ActionButton>
-        )}
-        <Button size="sm" variant="ghost" className="rounded-full" disabled={!owner} title={owner ? undefined : OWNER_ONLY_REASON} onClick={() => openCreate("brain", { edit: b.name })}>
-          <Pencil /> 고치기
-        </Button>
-        <DeleteBrain b={b} owner={owner} onChange={onChange} />
+          {!probe && savedState && (
+            <span className="inline-flex flex-wrap items-center gap-1 text-xs" data-testid="brain-saved-probe">
+              <Tone tone={savedState.tone}><span aria-hidden="true">{savedState.sym}</span> {savedState.text}</Tone>
+              {saved?.at && <When iso={saved.at} className="text-xs" />}
+            </span>
+          )}
+          {!probe && !saved && <span className="text-xs text-muted-foreground">아직 안 함</span>}
+          {ro !== undefined && (
+            <ActionButton
+              size="sm"
+              variant="secondary"
+              className="rounded-full"
+              disabled={!owner}
+              title={owner ? undefined : READONLY_PROBE_OWNER}
+              disabledReason={READONLY_PROBE_OWNER}
+              onAct={() => post<{ verdict: string }>(`/api/brains/${enc(b.name)}/readonly-probe`, {})}
+              confirmTitle="읽기 전용인지 확인할까요?"
+              confirm="두뇌를 한 번 불러 빈 시험 폴더에서 일부러 파일을 쓰게 해 보고, 정말 막혔는지 봐요. 모델 토큰을 쓰고 예산에 잡혀요(1~3분)."
+              confirmLabel="확인 시작"
+              ok={(r) => (r.verdict === "proved" ? "읽기 전용이 증명됐어요" : r.verdict === "failed" ? { text: "쓰기가 막히지 않았어요 — 읽기 전용 실패", tone: "bad" } : { text: "증명하지 못했어요 — 이유를 보세요", tone: "warn" })}
+              after={onChange}
+            >
+              <ShieldCheck /> 읽기 전용 확인
+            </ActionButton>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button size="sm" variant="ghost" className="rounded-full" disabled={!owner} title={owner ? undefined : OWNER_ONLY_REASON} onClick={() => openCreate("brain", { edit: b.name })}>
+            <Pencil /> 고치기
+          </Button>
+          <DeleteBrain b={b} owner={owner} onChange={onChange} />
+        </div>
       </div>
     </article>
   );

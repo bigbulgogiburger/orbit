@@ -106,3 +106,16 @@ test("ORB-206-ui 막힘 줄이 마지막이 아니면(다시 보내 이어짐) �
   assert.equal(budgetLinks(tree).length, 0, "지난 막힘 줄에 링크가 남았다");
   assert.equal(tree.filter((n) => n.type === "Prose" && n.props.text === UNSET_TEXT).length, 1, "지난 막힘 기록을 지웠다");
 });
+
+test("ORB-314 재확인 11 모두 멈춤으로 막힌 띠 — 하트비트로 가는 다음 길 1개(목록 밖), 예산 미설정 띠에는 덧붙지 않는다", () => {
+  const tree = renderChat(sessionWith([{ role: "assistant", text: ESTOP_TEXT, held: true, code: "ESTOP" }]));
+  const steps = tree.filter((n) => n.type === "a" && n.props["data-testid"] === "clarify-next-step");
+  assert.equal(steps.length, 1, "모두 멈춤 띠에 다음 길이 없다");
+  assert.equal(steps[0]!.props.href, "#/heartbeat");
+  assert.equal(textOf(steps[0]), "하트비트에서 모두 멈춤 풀기");
+  assert.equal(insideList(tree).has(steps[0]!), false);
+  const unset = renderChat(sessionWith([{ role: "assistant", text: UNSET_TEXT, held: true, code: "BUDGET_UNSET" }]));
+  assert.equal(unset.filter((n) => n.type === "a" && n.props["data-testid"] === "clarify-next-step").length, 0, "'지금 정하기' 옆에 같은 길을 또 그렸다");
+  const old = renderChat(sessionWith([{ role: "assistant", text: "멈췄어요", held: true }]));
+  assert.equal(old.filter((n) => n.type === "a").length, 0, "코드 없는 옛 줄에 길을 지어냈다");
+});

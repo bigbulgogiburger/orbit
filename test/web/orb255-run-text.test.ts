@@ -275,7 +275,8 @@ test("ORB-255 Z-24 홈 피드(실제로 그림): run 경보 제목은 종류 이
   assert.equal(mod.exports.attentionBody(stale), "지금도 최신인지 확인할 수 없어요 — 옛 카드가 만료돼 새 카드가 필요해요");
   assert.equal(mod.exports.attentionBody({ ...stale, code: "WEIRD_CODE" }), "변경이 바뀌어 옛 카드가 만료됐어요 — 새 카드가 필요해요");
   for (const i of [runItem, rejected, stale]) assert.doesNotMatch(mod.exports.attentionBody(i), ENGLISH_CODE);
-  assert.match(h, /body: hideCodes\(n\.body\.split\("\\n"\)\[0\] \|\| n\.kind\)/);
+  // 빈 본문에 종류 코드(heartbeat.estop)를 대신 그리지 않는다(ORB-314 재확인 6)
+  assert.match(h, /body: hideCodes\(n\.body\.split\("\\n"\)\[0\] \?\? ""\)/);
   // ORB-289: 만료·대체 이유는 endedCardView(lib/card-text.ts) 가 문장으로 — 코드 원값은 작은 표지로만
   assert.match(ui("pages/approvals.tsx"), /<b>\{endedView\.title\}<\/b> — \{endedView\.text\}/);
   assert.match(ui("pages/approvals.tsx"), /<CodeHint code=\{endedView\.code\} \/>/);

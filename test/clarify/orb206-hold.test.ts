@@ -32,7 +32,7 @@ test("ORB-206- 예산 없는 홈에서 턴 — held, 줄에 code BUDGET_UNSET �
   const run0 = listRuns(w.app, { kind: "manual" })[0]!;
   assert.equal(run0.status, "held");
   assert.equal(run0.outcome, "BUDGET_UNSET");
-  assert.match(run0.error ?? "", /예산 미설정/);
+  assert.match(run0.error ?? "", /예산을 아직 정하지 않아 멈췄어요/); // ORB-320 7: '미설정' 대신 쉬운 말
   // 다시 읽어도 code 가 남는다(저장된 줄).
   assert.equal(getSession(w.app, r.session.id).chat.at(-1)!.code, "BUDGET_UNSET");
 });
@@ -59,7 +59,7 @@ test("ORB-206- 모르는 거절 코드는 지금의 일반 글 — 모양이 맞
     const line = r.session.chat.at(-1)!;
     assert.equal(line.text, "멈췄어요(SOMETHING_ELSE) — 모두 멈춤(ESTOP)·예산을 확인한 뒤 다시 보내 주세요");
     assert.equal(line.code, "SOMETHING_ELSE");
-    assert.equal(listRuns(w.app, { kind: "manual" })[0]!.error, "되묻기 대화의 ESTOP·예산 조건을 확인하세요");
+    assert.equal(listRuns(w.app, { kind: "manual" })[0]!.error, "되묻기 대화의 모두 멈춤·예산 조건을 확인하세요");
 
     odd.code = "odd-code/../x";
     const w2 = world();

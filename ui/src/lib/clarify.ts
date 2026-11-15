@@ -1,9 +1,9 @@
 // 되묻기 대화(ORB-197) 응답 읽기·표시 판정 — 순수 함수만(루트 test/ 가 import 한다).
 // 서버가 정한 값(질문 수·상한·빈 칸·초안)을 그대로 보인다. 화면은 초안으로 양식을 채울 뿐이고, 저장은 사람이 기존 POST /api/agents 를 누를 때만 일어난다.
-import { isUnsupported, pickableBrains } from "./brains.ts";
+import { AGENT_NEED_BRAIN, isUnsupported, pickableBrains } from "./brains.ts";
 import { CLI_NAME, DETECT_LABEL, detectView } from "./setup.ts";
 import type { Brain, DetectedBrain } from "./types.ts";
-import { josa } from "./plain.ts";
+import { type NextStep, heldToast, josa, nextSteps } from "./plain.ts";
 
 export type ClarifyQuestion = { text: string; options: { label: string; description: string }[]; recommended: number };
 /** code: 입장에서 막힌 줄의 거절 코드(ORB-206, 옛 줄에는 없다). */
@@ -121,8 +121,14 @@ export function hiddenChatLines(chat: readonly Pick<ClarifyLine, "held" | "text"
   return out;
 }
 
+/** 막힌 대화의 보내기를 끈 이유(ORB-320 8) — 막힌 채 보내면 보류 실행·경보만 쌓인다. */
+export const STUCK_WHY = "막힌 이유를 먼저 풀어 주세요 — 풀었으면 「다시 보낼게요」를 누른 뒤 보내요.";
+
 /** 막힌 줄이 예산 미설정이면 그 자리에 '지금 정하기'(#/budget) 링크를 그린다(ORB-206) — 코드가 BUDGET_UNSET 일 때만. */
 export const budgetLink = (c: Pick<ClarifyLine, "held" | "code">): boolean => c.held === true && c.code === "BUDGET_UNSET";
+
+/** 띠의 막힘을 풀러 가는 길(ORB-314 재확인 11 — 모두 멈춤이면 하트비트). 예산 미설정은 '지금 정하기'가 따로 있어 뺀다. */
+export const bandSteps = (c: Pick<ClarifyLine, "held" | "code">): NextStep[] => (c.held === true && !budgetLink(c) ? nextSteps(c.code) : []);
 
 /**
  * 턴 결과 알림 — 막힘·실패는 다시 보내도 된다는 뜻만.
@@ -201,9 +207,10 @@ export const openWorkSession = (xs: readonly ClarifySession[]): ClarifySession |
 
 export type CommitResult = { workItemId: string; delegate: { runId: string | null; status: string; hold: string | null } };
 /** 맡기기 결과 글 — 보류여도 일감은 남는다. */
-export function commitText(r: CommitResult): { text: string; tone: "ok" | "warn" } {
+export function commitText(r: CommitResult): { text: string; tone: "ok" | "warn"; action?: { label: string; run: () => void } } {
   if (r.delegate.hold === null && r.delegate.runId !== null) return { text: "일감을 만들고 맡겼어요 — 실행 상태는 아래에서 봐요", tone: "ok" };
-  return { text: `일감은 만들었고 맡기기는 보류됐어요: ${r.delegate.hold ?? "이유를 알 수 없어요"}`, tone: "warn" };
+  // 코드 접두는 떼고 예산이면 「예산 보기」(ORB-314 I-04) — 일감 화면 「담당에게 맡기기」와 같은 알림
+  return heldToast(r.delegate.hold ?? "이유를 알 수 없어요", "일감은 만들었고 맡기기는 보류됐어요");
 }
 
 /** HOLD 로 대화를 못 연 이유가 "대화할 두뇌 없음" 이면 일감을 직접 만드는 길을 보인다. */
@@ -241,6 +248,8 @@ export function syncInstructions(s: { base: string; text: string }, server: stri
  * 담당(lead)은 프로젝트를 골라야 하고, 전체 owner 가 아니면 프로젝트 없는 에이전트(전사)는 만들 수 없다(서버 mustManage). 켜도 되면 null.
  */
 export function agentFormWhy(v: Readonly<Record<string, string | boolean>>, owner: boolean, agents: readonly { name: string; role: string; projectId: string | null; status: string }[] = []): string | null {
+  // 고를 두뇌가 없으면(두뇌 칸이 빈 값) 그게 진짜 막힌 이유 — 프로젝트·역할 이유를 대신 말하지 않는다(ORB-320 11)
+  if (v.brain === "") return AGENT_NEED_BRAIN;
   if (v.projectId !== "") {
     // 한 프로젝트에 담당은 하나 — 만든 뒤 거절되기 전에 그 자리에서 이유와 다른 길(ORB-292 B-25). 서버도 같은 판단으로 거절한다.
     const lead = v.role === "lead" ? agents.find((a) => a.role === "lead" && a.projectId === v.projectId && a.status !== "retired") : undefined;

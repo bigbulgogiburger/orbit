@@ -315,7 +315,7 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
   };
   const cancelled = (where: string): DelegateOutcome => finish("cancelled", "cancelled", "todo", { summary: `사람이 멈췄어요(${where})` });
   const admissionHeld = (a: { code: string; reason: string }): DelegateOutcome => {
-    const summary = c.trigger === "auto" ? "검사 직전 무인 실행 조건이 바뀌어 후보를 검사하지 않았어요" : "검사 직전 입장 검사(ESTOP·무인 실행 조건 등)에 막혀 후보를 검사하지 않았어요 — 후보 브랜치는 남아 있어요";
+    const summary = c.trigger === "auto" ? "검사 직전 무인 실행 조건이 바뀌어 후보를 검사하지 않았어요" : "검사 직전 입장 검사(모두 멈춤·무인 실행 조건 등)에 막혀 후보를 검사하지 않았어요 — 후보 브랜치는 남아 있어요";
     return finish("held", `admission:${a.code}`, "blocked", { summary, error: `${a.code}: ${a.reason}` });
   };
 

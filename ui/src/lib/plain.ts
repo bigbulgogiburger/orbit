@@ -1,14 +1,18 @@
 // 서버 글을 화면 글로(ORB-260) — React 없는 순수 함수, 시험이 직접 부른다.
 // 서버는 거절·막힘을 "<코드>: <이유>" 로 남긴다. 화면에는 이유만 보이고 코드는 작은 보조 표지로, 코드로 다음 길을 고른다.
+import { localizeDayStarts } from "./format.ts";
 
 /** 앞의 코드 접두 — 대문자 코드(ESTOP·BUDGET_HARD) 또는 밑줄 든 소문자 코드(no_isolated_executor). */
 const CODE_PREFIX = /^([A-Z][A-Z0-9_]{2,59}|[a-z]+(?:_[a-z]+)+): /;
 
-/** "<코드>: <이유>" → { code, text }. 접두가 없으면 code 는 null, 글은 그대로. */
+/**
+ * "<코드>: <이유>" → { code, text }. 접두가 없으면 code 는 null. 글 속 예산 창 끝 "YYYY-MM-DD 0시(UTC)" 는 이 PC 시각 한 꼴로 —
+ * 같은 기한이 알림·기록 줄·예산 카드에서 서로 다른 꼴로 보이지 않게(ORB-314 재확인 3·4).
+ */
 export function splitCode(message: string): { code: string | null; text: string } {
   const m = CODE_PREFIX.exec(message);
-  if (m === null || message.length === m[0].length) return { code: null, text: message };
-  return { code: m[1]!, text: message.slice(m[0].length) };
+  if (m === null || message.length === m[0].length) return { code: null, text: localizeDayStarts(message) };
+  return { code: m[1]!, text: localizeDayStarts(message.slice(m[0].length)) };
 }
 
 /** 화면에 보일 글 — 코드 접두만 뗀다. */
@@ -114,10 +118,10 @@ export function errorView(error: Error): { title: string; text: string; code: st
   return { title: notFound ? "찾지 못했어요" : "읽지 못했어요", text: split.text, code, steps: nextSteps(code), notFound };
 }
 
-/** 보류 알림 — 코드 접두를 떼고, 막힘 코드면 그 화면으로 가는 단추를 붙인다(ESTOP·BUDGET_·no_isolated_executor). */
-export function heldToast(hold: string | null | undefined, lead = "보류됐어요"): { text: string; tone: "warn"; action?: { label: string; run: () => void } } {
+/** 보류 알림 — 코드 접두를 떼고, 막힘 코드면 그 화면으로 가는 단추를 붙인다(ESTOP·BUDGET_·no_isolated_executor). sep 은 앞말과 이유 사이(ORB-314). */
+export function heldToast(hold: string | null | undefined, lead = "보류됐어요", sep = ": "): { text: string; tone: "warn"; action?: { label: string; run: () => void } } {
   const { code, text } = splitCode(hold ?? "");
-  const out = { text: text === "" ? lead : `${lead}: ${text}`, tone: "warn" as const };
+  const out = { text: text === "" ? lead : `${lead}${sep}${text}`, tone: "warn" as const };
   const step = nextSteps(code)[0];
   return step === undefined ? out : { ...out, action: { label: step.text, run: () => void (globalThis.location.hash = step.href) } };
 }
@@ -133,4 +137,29 @@ export function codeParts(text: string): { text: string; code: boolean }[] {
   }
   if (at < text.length || out.length === 0) out.push({ text: text.slice(at), code: false });
   return out;
+}
+
+/**
+ * 제목이 카드 위 프로젝트 표지와 같은 이름이면(빈틈·결정 카드) 같은 이름을 두 번 보이지 않고 무엇이 문제인지를 제목으로(ORB-320 9) —
+ * 이유의 첫 마디가 제목, 나머지가 본문. 이름이 다르거나 이유가 없으면 그대로.
+ */
+export function titledByWhy(title: string, body: string, projectName: string | undefined): { title: string; body: string } {
+  if (projectName === undefined || title !== projectName || body === "") return { title, body };
+  const at = body.indexOf(" — ");
+  return at < 0 ? { title: body, body: "" } : { title: body.slice(0, at), body: body.slice(at + 3) };
+}
+
+/**
+ * 기억 본문의 '결과: admission:BUDGET_HARD'(맡기기)·'결과: BUDGET_HARD'(스킬 요약 등 — 서버가 실행 결과 코드를 그대로 적은 줄, ORB-314 K-50)
+ * → '결과: 입장 검사에서 막혔어요' + 코드 하나. 접두 없는 꼴은 다음 길이 있는 막힘 코드(ESTOP·BUDGET_·no_isolated_executor)만 바꾼다.
+ * 저장된 본문(찾기 대상)은 그대로 두고 화면에서만 바꾼다. 코드는 작은 표지·다음 길에 쓴다. 다른 결과 낱말(completed 등)은 그대로.
+ */
+export function memoryBodyView(body: string): { text: string; code: string | null } {
+  let code: string | null = null;
+  const text = body.replace(/결과: (admission:)?([A-Za-z][A-Za-z0-9_]{1,59})(?![A-Za-z0-9_:-])/g, (all, adm: string | undefined, c: string) => {
+    if (adm === undefined && nextSteps(c).length === 0) return all;
+    code ??= c;
+    return "결과: 입장 검사에서 막혔어요";
+  });
+  return { text, code };
 }

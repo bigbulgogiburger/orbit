@@ -12,7 +12,7 @@ import { Mascot } from "@/components/mascot";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { enc, get, post } from "@/lib/api";
-import { NEED_BRAIN, readProbe } from "@/lib/brains";
+import { NEED_BRAIN, PROBE_STATE, readProbe } from "@/lib/brains";
 import type { ToneName } from "@/lib/labels";
 import { BUDGET_DEFAULT_LIMIT, BUDGET_LIMIT_HINT, CLI_NAME, DETECT_LABEL, LIST_UNREAD, NAME_TAKEN, authPrint, brainNames, brainStep, budgetBody, budgetLimitInvalid, budgetStep, canMakeAgent, setupConnectBody, detectView, firstProjectId, probeFor, readDetected, statusFor, repoStep, type SeenProbe, type StepState } from "@/lib/setup";
 import { bumpChange, openCreate, sessionStore, useStore } from "@/lib/store";
@@ -141,7 +141,7 @@ export function FirstSetup() {
                 return (
                   <li key={b.name} className="flex flex-wrap items-center gap-2 text-sm">
                     <span className="font-mono">{b.name}</span>
-                    {st === undefined ? <Tone tone="muted">연결 확인 필요</Tone> : <Tone tone={st === "pass" ? "ok" : st === "warn" ? "warn" : "bad"}>{st === "pass" ? "연결됨" : st === "warn" ? "연결됨 · 확인 일부 못 함" : "연결 안 됨"}</Tone>}
+                    {st === undefined ? <Tone tone="muted">연결 확인 필요</Tone> : <Tone tone={PROBE_STATE[st].tone}>{PROBE_STATE[st].text}</Tone>}
                     {owner && (
                       <ActionButton size="sm" variant="secondary" className="rounded-full" onAct={() => probeOf(b.name, authPrint(b))}>
                         <Stethoscope /> 연결 확인

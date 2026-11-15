@@ -14,7 +14,7 @@ import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { go } from "@/hooks/use-route";
 import { enc, post, put } from "@/lib/api";
-import { AGENT_NEED_BRAIN, BRAIN_LINK, pickableBrains } from "@/lib/brains";
+import { AGENT_NEED_BRAIN, BRAIN_LINK, brainPickText, pickableBrains } from "@/lib/brains";
 import { agentFormWhy, draftPreset } from "@/lib/clarify";
 import { workNeed } from "@/lib/empty";
 import { repoPathExample } from "@/lib/folders";
@@ -60,7 +60,7 @@ function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, strin
           {
             name: "path", label: "저장소 경로", placeholder: repoPathExample(session?.platform), required: true, mono: true,
             ...(owner ? { pick: (value: string, set: (v: string) => void) => <FolderPicker value={value} onPick={set} /> } : {}),
-            hint: owner ? "경로를 모르면 [폴더 찾기]로 이 PC 의 폴더를 열어 골라요." : undefined,
+            hint: owner ? "경로를 모르면 「폴더 찾기」로 이 PC 의 폴더를 열어 골라요." : undefined,
           },
           { name: "name", label: "이름(선택)" },
           // 새 프로젝트로 붙이기(프로젝트 없음)는 전체 owner 만(서버 mustManage) — 아니면 관리하는 프로젝트만 보인다(ORB-244).
@@ -169,7 +169,7 @@ export function agentFields(preset: Record<string, string>, d: Directory, projec
             name: "brain",
             label: "두뇌",
             type: "select",
-            options: d.brains.length > 0 ? d.brains.map((b): [string, string] => [b.name, `${b.name} — ${b.label}`]) : [["", "고를 수 있는 두뇌가 없어요"]],
+            options: d.brains.length > 0 ? d.brains.map((b): [string, string] => [b.name, brainPickText(b)]) : [["", "고를 수 있는 두뇌가 없어요"]],
             value: d.brains[0]?.name ?? "",
           },
           {

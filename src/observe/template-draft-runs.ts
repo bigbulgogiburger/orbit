@@ -43,14 +43,14 @@ export function chatTemplateDraft(app: App, id: string, message: unknown, actor:
       d.chat = d.chat.map(m => ({ ...m, text: draftText(m.text, app.env, 24000, credentials.values) }));
       d.chat.push({ role: "human", text: draftText(human, app.env, 24000, credentials.values) }); saveTemplateDraft(app, d);
       if (!admission.ok) {
-        endRun(app, r.id, { status: "held", outcome: admission.code, error: "만들기 대화의 ESTOP·예산 조건을 확인하세요" });
+        endRun(app, r.id, { status: "held", outcome: admission.code, error: "만들기 대화의 모두 멈춤·예산 조건을 확인하세요" });
         d.chat.push({ role: "assistant", text: "만들기 대화를 시작할 조건이 안 됐어요", runId, rejected: true }); saveTemplateDraft(app, d); return d;
       }
       cwd = await mkdtemp(join(tmpdir(), "orbit-template-draft-"));
       // Only cloud/auth and masked conversation are supplied. No source object, vault ref or logs.
       const prompt = templateInstructions(s.connection.cloud, s.connection.auth.kind) + "\n" + dataBlock({ cloud: s.connection.cloud, auth: s.connection.auth.kind, chat: d.chat.slice(-40).map(({ role, text }) => ({ role, text })) });
       const beforeBrain = admit(app, { kind: "review", trigger: "human", skillDraft: true, projectId: s.projectId, brain: profile.name, agentId: null, runId });
-      if (!beforeBrain.ok) throw new OrbitError("HOLD", "두뇌 시작 직전 ESTOP·예산 조건이 바뀌었어요");
+      if (!beforeBrain.ok) throw new OrbitError("HOLD", "두뇌 시작 직전 모두 멈춤·예산 조건이 바뀌었어요");
       let reply: TemplateReply | undefined; let invalid = false;
       const result = await runBrain(app, profile, { cwd, prompt, signal: shutdownSignal(app), runId, onSpawn: pid => touchRun(app, runId!, { pid }), onEvent: event => { if (event.kind === "tool") invalid = true; }, onFinalText: raw => { try { parseTemplateReply(raw, app.env, credentials.values); } catch { invalid = true; } } });
       const mask = outputMasker(credentials.values);

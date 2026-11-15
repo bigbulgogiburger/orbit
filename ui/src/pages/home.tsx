@@ -22,7 +22,7 @@ import { agentIdOfHref, inAppHref } from "@/lib/route";
 import { ANSWER, ATTENTION, MODE, SEVERITY, type ToneName } from "@/lib/labels";
 import { staleTextKnown } from "@/lib/decision";
 import { codeIn, hideCodes, runKindLabel, runLine, runNewsTitle } from "@/lib/run-text";
-import { nextSteps, type NextStep } from "@/lib/plain";
+import { nextSteps, titledByWhy, type NextStep } from "@/lib/plain";
 import { feedMotion, repeatsAuthor } from "@/lib/feed-motion";
 import { bumpChange, openCreate, sessionChangeStore, sessionStore, useStore } from "@/lib/store";
 import { IDENTITY_CHECK } from "@/lib/session-change";
@@ -34,6 +34,8 @@ type FeedItem = {
   group: "attention" | "news";
   filter: "decide" | "alert" | "run" | "notice";
   label: string;
+  /** 표지 기호(ORB-314) — 색만으로 뜻을 나르지 않는다. */
+  sym?: string;
   tone: ToneName;
   at: string | null;
   author: Author;
@@ -97,12 +99,12 @@ function buildFeed(dir: Directory, notes: Notification[]): FeedItem[] {
         group: "attention",
         filter: i.kind === "decide" || i.kind === "apply" ? "decide" : "alert",
         label: meta.label,
+        sym: meta.sym,
         tone: meta.tone,
         at: i.at,
         author: authorFor(dir, i.projectId, href),
         projectId: i.projectId,
-        title: attentionTitle(i),
-        body: attentionBody(i).replace(/^권장: (\w+)$/, (_, a: string) => `추천: ${ANSWER[a] ?? a}`),
+        ...titledByWhy(attentionTitle(i), attentionBody(i).replace(/^권장: (\w+)$/, (_, a: string) => `추천: ${ANSWER[a] ?? a}`), dir.projectOf(i.projectId)?.name),
         href,
         ...(() => {
           // 실행 보류의 사유 코드(admission:no_isolated_executor·BUDGET_HARD: …) — 표지와 다음 길(ORB-291)
@@ -120,12 +122,13 @@ function buildFeed(dir: Directory, notes: Notification[]): FeedItem[] {
       group: "news",
       filter: "notice",
       label: `알림 · ${sev.text}`,
+      sym: sev.sym,
       tone: sev.tone,
       at: n.at,
       author: authorFor(dir, n.projectId, href),
       projectId: n.projectId,
       title: n.title,
-      body: hideCodes(n.body.split("\n")[0] || n.kind), // 예전 알림의 BUDGET_HARD: 같은 코드 앞머리(ORB-255 Z-24)
+      body: hideCodes(n.body.split("\n")[0] ?? ""), // 코드 앞머리는 뗌(ORB-255) · 빈 본문에 종류 코드를 그리지 않음(ORB-314)
       href,
       code: n.code ?? codeIn(n.body),
       steps: stepsOf(n.code ?? codeIn(n.body), n.projectId, href),
@@ -201,7 +204,7 @@ function FeedCard({ item, still = false, repeat = false }: { item: FeedItem; sti
           {item.at && <When iso={item.at} className="text-xs" />}
           <span className="ml-auto flex items-center gap-1.5">
             {item.unread && <span className="size-2 rounded-full bg-primary" aria-label="읽지 않음" />}
-            {item.run ? <StateBadge k={item.run.status} /> : <Tone tone={item.tone}>{item.label}</Tone>}
+            {item.run ? <StateBadge k={item.run.status} /> : <Tone tone={item.tone}>{item.sym && <span aria-hidden="true">{item.sym}</span>}{item.label}</Tone>}
           </span>
         </div>
         <h3 className="mt-1.5 text-[15px] leading-snug font-semibold text-pretty">{item.title}</h3>

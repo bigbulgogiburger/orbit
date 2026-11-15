@@ -86,3 +86,14 @@ export function lostTargetName(all: readonly { id: string; name: string }[], usa
   return all.find((t) => t.id === id)?.name ?? "고르던 대상";
 }
 export const lostTargetText = (name: string): string => `고르던 배포 대상 '${name}'${josa(name, "을", "를")} 지금은 쓸 수 없어요(다른 곳에서 꺼졌거나 다시 확인이 필요해요) — 다른 대상을 고르거나 설정에서 확인해 주세요.`;
+
+/**
+ * 미뤄 둔 배포 거절 알림을 어떻게 할까(ORB-314 Codex d6) — 카드 안 오류 줄이 실제로 그 거절(번호 seq)을 그렸을 때만 버린다.
+ * 줄 없음(오류 상자·뼈대·다른 카드) → 띄움 · 같은 번호 → 버림 · 더 옛 번호(새 상태가 아직 안 그려짐) → 다음 커밋까지 기다림 ·
+ * 더 새 번호(이 거절은 그려지지 못하고 밀림) → 띄움. 모르면 띄우는 쪽(숨는 것보다 두 번 보이는 게 낫다).
+ */
+export function pendingFailVerdict(seq: number, lineSeq: number | null): "drop" | "show" | "wait" {
+  if (lineSeq === null || !Number.isFinite(lineSeq)) return "show";
+  if (lineSeq === seq) return "drop";
+  return lineSeq < seq ? "wait" : "show";
+}

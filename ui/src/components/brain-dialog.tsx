@@ -256,7 +256,8 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
       </fieldset>
 
       {/* 두뇌를 저장한 뒤 키만 실패했으면 키 칸 말고는 잠근다 — 바꾼 설정을 보내지 않고 성공으로 닫는 일이 없게(Codex r1 MAJOR). */}
-      {brainSaved && <p className={HINT}>두뇌는 이미 저장했어요. 지금은 키만 다시 넣을 수 있어요 — 다른 설정은 창을 닫고 두뇌 고치기에서 바꿔 주세요.</p>}
+      {/* 키 칸의 빨간 글이 이미 '두뇌는 저장했어요'를 말하면 같은 말을 되풀이하지 않는다(ORB-320 5) */}
+      {brainSaved && <p className={HINT}>{keyProblem === null ? "두뇌는 이미 저장했어요. 지금은 키만 다시 넣을 수 있어요 — " : ""}다른 설정은 창을 닫고 두뇌 「고치기」에서 바꿔 주세요.</p>}
       <fieldset disabled={brainSaved} className="flex min-w-0 flex-col gap-5">
       <div className="min-w-0 space-y-1.5">
         <label htmlFor={`${uid}-model`} className={LEGEND}>

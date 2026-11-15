@@ -13,7 +13,7 @@ import { num, usd } from "@/lib/format";
 import { COST_STATUS } from "@/lib/labels";
 import { canLoadMore, DEFAULT_RUN_FILTER, RUN_PAGE, type RunFilter, runsQuery } from "@/lib/run-filter";
 import { runsEmpty } from "@/lib/empty";
-import { runKindLabel, runLine } from "@/lib/run-text";
+import { runKindLabel, runLine, runSteps } from "@/lib/run-text";
 import { cn } from "@/lib/utils";
 import type { Run } from "@/lib/types";
 
@@ -54,6 +54,12 @@ export function RunRows({ runs, showAgent = true }: { runs: Run[]; showAgent?: b
                   {line.reason} <CodeHint code={line.reasonCode} />
                 </p>
               )}
+              {/* 막힌 실행은 풀러 가는 길(ORB-314 재확인 12 — 모두 멈춤이면 하트비트, 예산이면 예산) */}
+              {runSteps(r, line).map((x) => (
+                <a key={x.href} href={x.href} className="mt-1 mr-3 inline-block text-xs font-medium text-primary hover:underline" data-testid="run-next-step">
+                  {x.text}
+                </a>
+              ))}
               <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
                 {showAgent && r.agentId && <AgentChip id={r.agentId} size={18} className="text-xs font-medium text-foreground" />}
                 {r.brain && <span>두뇌 {r.brain}</span>}

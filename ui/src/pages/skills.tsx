@@ -9,13 +9,14 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { ActionButton, Actor, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Shimmer, StateBadge, Tone, When, jumpToForm } from "@/components/common";
+import { ActionButton, Actor, CodeHint, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Shimmer, StateBadge, Tone, When, jumpToForm } from "@/components/common";
 import { useApi } from "@/hooks/use-api";
 import { REJECTED_NOTE, SKILL_STATE, cardBadge, skillStateOf, skillTabOf } from "@/lib/skills";
 import { useDir } from "@/hooks/use-directory";
 import { go } from "@/hooks/use-route";
 import { enc, post } from "@/lib/api";
 import { runLine } from "@/lib/run-text";
+import { heldToast, nextSteps, splitCode } from "@/lib/plain";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import { firstWhy, overSizeWhy } from "@/lib/form-why";
 import { WHY_VIEWER } from "@/lib/permissions";
@@ -254,6 +255,22 @@ function ProposeForm({ readOnly, isOwner, onDone }: { readOnly: boolean; isOwner
   );
 }
 
+/** 요약 부탁 줄의 이유(ORB-314 K-28) — 코드 접두는 떼어 작은 표지로, 예산이면 「예산 보기」. */
+function ReasonLine({ reason, projectId }: { reason: string; projectId: string | null }) {
+  const { code, text } = splitCode(reason);
+  return (
+    <>
+      <span className="min-w-0 break-words">{text}</span>
+      {nextSteps(code, projectId).map((x) => (
+        <a key={x.href} href={x.href} className="font-medium text-primary hover:underline">
+          {x.text}
+        </a>
+      ))}
+      <CodeHint code={code} />
+    </>
+  );
+}
+
 function Candidates({ items, readOnly, onChange }: { items: Candidate[]; readOnly: boolean; onChange: () => void }) {
   return (
     <Section title="맡기기 실행에서 스킬 만들기" description="검사를 통과한 맡기기가 끝나면 담당 에이전트가 요약을 자동으로 시도해요. 여기서 직접 부탁할 수도 있어요.">
@@ -280,7 +297,7 @@ function Candidates({ items, readOnly, onChange }: { items: Candidate[]; readOnl
                       {rq.label}
                     </Tone>
                   )}
-                  {request?.reason && <span className="min-w-0 break-words">{request.reason}</span>}
+                  {request?.reason && <ReasonLine reason={request.reason} projectId={run.projectId} />}
                   <ActionButton
                     size="xs"
                     variant="secondary"
@@ -292,7 +309,7 @@ function Candidates({ items, readOnly, onChange }: { items: Candidate[]; readOnl
                     confirmTitle="이 run 에서 스킬을 제안받을까요?"
                     confirm="이 맡기기의 기록(저장소 말고 일감·요약·증거 id)을 두뇌에게 보내 '다시 쓸 만한 절차' 요약을 부탁해요. 별도 실행(스킬 요약)이라 예산 입장 검사를 거치고 비용이 따로 쌓여요(사람이 누른 일이라 비상 정지로는 막지 않아요 — 자동 요약만 멈춰요). 결과는 제안일 뿐 — 승인 카드를 적용해야 켜져요."
                     confirmLabel="요약 부탁"
-                    ok={(r) => (r.outcome === "proposed" ? "스킬을 제안했어요 — 카드를 확인하세요" : { text: `제안하지 못했어요: ${r.reason ?? r.outcome}`, tone: "warn" })}
+                    ok={(r) => (r.outcome === "proposed" ? "스킬을 제안했어요 — 카드를 확인하세요" : heldToast(r.reason ?? r.outcome, "제안하지 못했어요"))}
                     after={onChange}
                   >
                     <Sparkles /> 스킬 제안

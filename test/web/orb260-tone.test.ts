@@ -198,7 +198,7 @@ test("ORB-260 배선: 오류 상자는 errorView 를 쓰고, 없는 일감·승�
   assert.match(read("ui/src/pages/approvals.tsx"), /back=\{\{ text: "승인 카드 목록으로", href: "#\/approvals" \}\}/);
   assert.match(read("ui/src/pages/work.tsx"), /heldToast\(r\.hold\)/);
   assert.match(read("ui/src/pages/work.tsx"), /plainText\(r\.error \?\? r\.summary \?\? ""\)/);
-  assert.match(read("ui/src/pages/home.tsx"), /body: hideCodes\(n\.body\.split\("\\n"\)\[0\] \|\| n\.kind\)/, "홈 피드 코드 숨기기는 ORB-255 hideCodes 가 맡는다");
+  assert.match(read("ui/src/pages/home.tsx"), /body: hideCodes\(n\.body\.split\("\\n"\)\[0\] \?\? ""\)/, "홈 피드 코드 숨기기는 ORB-255 hideCodes 가 맡는다");
 });
 
 test("ORB-260 서버: 승인 카드 적용 직전 확인에 걸리면 '카드가 낡아' 가 아니라 만료됐다는 말과 진짜 이유", () => {

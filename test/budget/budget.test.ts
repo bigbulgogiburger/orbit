@@ -685,18 +685,18 @@ test("ORB-185 '계속 멈춤' 적용 뒤: 입장 거절·예산 화면이 카드
   const { w, note } = keptWorld("reject");
   const a = budgetAdmission(w.app, w.req());
   assert.equal(codeOf(a), "BUDGET_HARD");
-  assert.match(whyNot(a), /계속 멈춤으로 정했어요 — 창이 끝나는 2026-10-14 0시\(UTC\)에 풀려요/);
+  assert.match(whyNot(a), /계속 멈춤으로 정해서 창이 끝나는 2026-10-14 0시\(UTC\)에 풀려요/);
   assert.doesNotMatch(whyNot(a), /승인 카드/);
-  assert.equal(note(), "계속 멈춤으로 정했어요 — 창이 끝나는 2026-10-14 0시(UTC)에 풀려요.");
+  assert.equal(note(), "계속 멈춤으로 정해서 창이 끝나는 2026-10-14 0시(UTC)에 풀려요.");
 });
 
 test("ORB-185 '보류' 적용 뒤에도 새 카드가 없으니 카드로 보내지 않는다 — 문구는 답별로", () => {
   const { w, note } = keptWorld("hold");
   assert.equal(w.raiseCards().length, 0);
   const a = budgetAdmission(w.app, w.req());
-  assert.match(whyNot(a), /보류로 정했어요/);
+  assert.match(whyNot(a), /보류로 정해서/);
   assert.doesNotMatch(whyNot(a), /승인 카드/);
-  assert.match(note() ?? "", /^보류로 정했어요/);
+  assert.match(note() ?? "", /^보류로 정해서/);
 });
 
 test("ORB-185 한도 0 은 창이 끝나도 저절로 안 풀린다 — 창 뒤에 카드로 올린다고 말한다", () => {

@@ -599,7 +599,11 @@ test("ORB-273 키 실패 뒤 목록이 다시 읽혀도(방금 만든 두뇌가 
   assert.equal(f.radio("claude-code").props.disabled, true, "종류가 잠기지 않았다");
   assert.equal(f.radio("cli-login").props.disabled, true, "로그인 방식이 잠기지 않았다");
   assert.equal(f.inputs().find((n) => n.props.type === "password")!.props.disabled, false, "키 칸은 열려 있어야 한다");
-  assert.match(text(f.render()), /지금은 키만 다시 넣을 수 있어요/);
+  // ORB-320 5: 빨간 글이 '두뇌는 저장했어요'를 이미 말하면 회색 글은 되풀이하지 않고 다른 길만, 단추 이름은 실제 「키 저장」
+  const shown = text(f.render());
+  assert.match(shown, /키를 다시 넣고 「키 저장」을 누르면 키만 보내요/);
+  assert.match(shown, /다른 설정은 창을 닫고 두뇌 「고치기」에서 바꿔 주세요/);
+  assert.equal(shown.split("저장했어요").length - 1, 1, "'두뇌는 저장했어요'를 두 번 말한다");
   f.typeKey(FAKE_KEY);
   await f.submit();
   assert.deepEqual(f.calls.map((c) => [c.method, c.path]), [["POST", "/api/brains"], ["PUT", "/api/brains/claude/key"], ["PUT", "/api/brains/claude/key"]], "이름 중복으로 막히거나 다른 이름으로 보냈다");
@@ -824,7 +828,8 @@ test("ORB-195-UI 지우기는 확인창을 거치고 서버 거절 문장을 Act
   const del = p.press(/지우기/)!;
   assert.ok(del.props.confirm, "확인창");
   assert.equal(del.props.danger, true);
-  assert.equal(del.props.ok, undefined, "성공 문구를 덮어 쓰지 않는다");
+  // ORB-320 12: 지운 뒤 카드가 조용히 사라지지 않게 성공 알림(거절 문장은 그대로 ActionButton 실패 알림)
+  assert.equal(del.props.ok, "지웠어요: a", "지운 뒤 알림이 없다");
   const refused = pageOf({ brains: [brain({ name: "a", auth: { mode: "cli-login" } })] }, "owner", Object.assign(new Error("요청 실패(409)"), { status: 409 }));
   await assert.rejects(refused.press(/지우기/)!.props.onAct(), /쓰는 에이전트가 있어/);
 });
@@ -848,7 +853,14 @@ function agentFormOf(list: Record<string, unknown>) {
 test("ORB-195-UI 에이전트 만들기: 기본값은 서버 목록의 첫 두뇌이고 unsupported 는 고를 수 없다", () => {
   const { field, tree } = agentFormOf({ brains: [{ name: "old", label: "옛", unsupported: true }, { name: "mine", label: "내 두뇌" }, { name: "two", label: "둘" }] });
   assert.equal(field.value, "mine");
-  assert.deepEqual(JSON.parse(JSON.stringify(field.options)), [["mine", "mine — 내 두뇌"], ["two", "two — 둘"]]);
+  // ORB-320 2: 이름표는 '이름 · 종류 · 로그인 · 모델' 한 꼴 — 이름을 두 번 쓰지 않는다
+  const opts = JSON.parse(JSON.stringify(field.options)) as [string, string][];
+  assert.deepEqual(opts.map((o) => o[0]), ["mine", "two"]);
+  for (const [n, l] of opts) {
+    assert.ok(l.startsWith(`${n} · `), l);
+    assert.doesNotMatch(l, / — /, l);
+    assert.equal(l.split(n).length - 1, 1, `이름을 두 번 썼다: ${l}`);
+  }
   assert.doesNotMatch(text(tree), /먼저 두뇌를 연결해 주세요/);
 });
 

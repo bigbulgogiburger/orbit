@@ -3,7 +3,7 @@
 // 2) "효력 있음"은 적용됐고 지금도 최신(fresh)이고 답한 사람의 신원이 확인됐을 때만. 아니면 상태와 무관하게 "효력 없음".
 import { ANSWER } from "./labels.ts";
 import { WHY_DECIDE, WHY_UNKNOWN, WHY_VIEWER } from "./permissions.ts";
-import { ro } from "./plain.ts";
+import { josa, ro } from "./plain.ts";
 
 // ── 0. 변경 범위 ──
 
@@ -315,6 +315,9 @@ export function gitApplyToast(t: GitApplyTarget, label: string, already = false)
   return applyToast(t.answer, label, already);
 }
 
+/** 선택지 이름의 끝 괄호 덧말을 뗀 짧은 이름 — "한도 올리고 재개(새 한도: 5회)" → "한도 올리고 재개". 표지·확인창 제목용. */
+export const shortLabel = (label: string): string => label.replace(/\s*\([^()]*\)$/, "") || label;
+
 /** 누른 선택지 낱말('시작'·'켜기'·'확정') — 없으면 승인·거절·보류 사전. */
 export function chosenLabel(a: { options?: readonly { answer: string; label: string }[] | null; answer: string | null }): string {
   return a.options?.find((o) => o.answer === a.answer)?.label ?? answerName(a.answer);
@@ -360,7 +363,9 @@ export function approvalApplyText(a: ApprovalLike): { title: string; text: strin
         }
       : { title: "무인 로컬 실행을 끌까요?", text: `${who} 적용하면 이 프로젝트의 무인 로컬 실행이 꺼져요 — 코드 실행은 사람이 누를 때만 해요. ${tail}` };
   }
-  return { title: "이 승인을 적용할까요?", text: `${who} 적용하면 '${a.title}' 결정의 효과가 지금 생겨요. ${tail}` };
+  // 제목은 누른 답 이름으로(ORB-314 재확인 7) — 답이 '한도 올리고 재개'인데 '승인'이라 부르지 않는다. 괄호 덧말(새 한도 …)은 본문에.
+  const name = shortLabel(chosenLabel(a));
+  return { title: `'${name}'${josa(name, "을", "를")} 적용할까요?`, text: `${who} 적용하면 '${a.title}' 결정의 효과가 지금 생겨요. ${tail}` };
 }
 
 // ── 역할로 끄는 버튼(ORB-208) — 표시용. 권한 검사는 서버가 한다(버튼을 꺼도 서버의 403 은 그대로). ──

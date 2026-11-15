@@ -12,7 +12,7 @@ import {
   DialogTitle, DialogDescription,
 } from "@/components/ui/dialog";
 import {
-  ActionButton, EmptyState, ErrorState, NeedBox, Notice, PageHeader,
+  ActionButton, CodeHint, EmptyState, ErrorState, NeedBox, Notice, PageHeader,
   PageSkeleton, Section, StateBadge, Tone, When, Why,
 } from "@/components/common";
 import { observeNeed } from "@/lib/empty";
@@ -28,7 +28,8 @@ import { api, del, enc, post } from "@/lib/api";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import { ACTION_RUN } from "@/lib/labels";
 import {
-  DIAG_STATE, SOURCE_STATE, diagnoseStartText, diagnoseToast, diagnosisNote, nextReadText, probeResult, sourceState,
+  DIAG_STATE, SOURCE_STATE, diagnoseStartText, diagnoseToast, diagnosisNote, nextReadText, probeResult,
+  sourceProblem, sourceState,
   type DiagnoseReply, type ProbeReply,
 } from "@/lib/observe";
 import type { Approval, ObserveExecution } from "@/lib/types";
@@ -606,6 +607,8 @@ function SourceSettings({ source, reload }: {
   );
 }
 
+const NOTE_CLASS = "whitespace-pre-wrap break-words text-xs text-pretty";
+
 export function ObservePage() {
   const q = useApi<{ sources: Source[]; cliGuides?: CliGuides }>("/api/observe/sources");
   const vault = useApi<VaultStatus>("/api/vault/status");
@@ -676,12 +679,21 @@ export function ObservePage() {
               {diagnoseStartText(s.autoDiagnose)}
             </p>
             <CliNotice cli={s.cli ?? null} />
-            {s.problem && (
-              <Notice tone="warn">
-                {s.problem}
-                {s.status === "stopped" && <> <a href="#/heartbeat" className="font-medium underline">하트비트로 가기</a></>}
-              </Notice>
-            )}
+            {s.problem && (() => {
+              // 코드 접두는 본문에서 떼어 작은 표지로, 예산·멈춤이면 풀러 가는 길(ORB-314 H-17)
+              const pr = sourceProblem(s.problem, s.projectId);
+              return (
+                <Notice tone="warn">
+                  {pr.text}
+                  {pr.steps.map((x) => (
+                    <span key={x.href}> <a href={x.href} className="font-medium underline">{x.text}</a></span>
+                  ))}
+                  {pr.steps.length === 0 && s.status === "stopped" && <> <a href="#/heartbeat"
+                    className="font-medium underline">하트비트로 가기</a></>}
+                  {pr.code && <> <CodeHint code={pr.code} /></>}
+                </Notice>
+              );
+            })()}
             {s.hostKey && (
               <p className="break-all text-xs">
                 확인된 서버 지문: {s.hostKey.fingerprint}
@@ -883,7 +895,10 @@ export function ObservationNote({ workId, projectId }: { workId: string; project
             </p>
             {e.result === null
               ? <p className="text-xs text-muted-foreground">아직 실행 중이에요</p>
-              : <pre className="whitespace-pre-wrap break-all text-xs">{e.result}</pre>}
+              : e.status === "succeeded"
+                ? <pre className="whitespace-pre-wrap break-all text-xs">{e.result}</pre>
+                // 실행 안 함·실패·모름은 Orbit 이 쓴 한국어 안내 — 고정폭 아님(ORB-314)
+                : <p className={NOTE_CLASS} data-testid="action-result-note">{e.result}</p>}
           </div>
         ))}
       </div>

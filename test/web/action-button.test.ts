@@ -6,6 +6,7 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import { STATE } from "../../ui/src/lib/labels.ts";
+import { heldToast } from "../../ui/src/lib/plain.ts";
 import { CLOSE_CHAT_CONFIRM, brainDeleteConfirm, builderDirty, closeAsk, objectParticle, retireConfirm, secretDeleteConfirm, type CloseEvent } from "../../ui/src/lib/confirm.ts";
 
 const source = readFileSync(new URL("../../ui/src/components/common.tsx", import.meta.url), "utf8");
@@ -295,7 +296,8 @@ function runCallback(expr: string): (r: unknown) => unknown {
   const resultSrc = /const RESULT: [^=]+= (\{[\s\S]*?\n\});/.exec(uiRead("pages/trackers.tsx"))![1];
   const code = transformSync(`const toastTone = ${toastToneSrc}; const RESULT = ${resultSrc}; module.exports = ${expr};`, { loader: "ts", format: "cjs" }).code;
   const module = { exports: null as unknown };
-  runInNewContext(code, { module, STATE, branchName: String, short: String });
+  // 화면이 쓰는 진짜 보류 알림 도우미(ORB-314 스킬 제안 알림) — 흉내가 아니라 그 함수 그대로
+  runInNewContext(code, { module, STATE, heldToast, branchName: String, short: String });
   return module.exports as (r: unknown) => unknown;
 }
 // 실패·보류 응답들 — 성공 값(status ok·running, ok true, verdict proved, outcome proposed)은 하나도 없다.

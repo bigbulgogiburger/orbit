@@ -17,7 +17,7 @@ import { MOOD_TEXT, useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { WHY_MANAGE, WHY_NO_PROJECT_MANAGE } from "@/lib/permissions";
 import { api, del, enc, post } from "@/lib/api";
-import { AGENT_NEED_BRAIN, BRAIN_LINK, NEED_TOOL_BLOCK_BRAIN, UNSUPPORTED_BRAIN, brainGone, brainNotSupported, canChatWithoutTools, pickableBrains, readBrains } from "@/lib/brains";
+import { AGENT_NEED_BRAIN, BRAIN_LINK, NEED_TOOL_BLOCK_BRAIN, UNSUPPORTED_BRAIN, brainGone, brainNotSupported, brainPickText, canChatWithoutTools, pickableBrains, readBrains } from "@/lib/brains";
 import { canMakeAgent } from "@/lib/setup";
 import { retireConfirm } from "@/lib/confirm";
 import { ROLE } from "@/lib/labels";
@@ -118,6 +118,9 @@ export function OrgPage({ presetProject }: { presetProject: string }) {
   );
 }
 
+/** 은퇴한 에이전트 — 깨우기·오브·하트비트 안내 대신 이 한 줄(ORB-320 3). */
+export const RETIRED_NOTE = "은퇴해서 더 일하지 않아요 — 하트비트로 깨우지 않고 새 일을 맡지 않아요.";
+
 export function AgentPage({ id }: { id: string }) {
   const dir = useDir();
   const permit = usePermit();
@@ -180,6 +183,7 @@ export function AgentPage({ id }: { id: string }) {
                 confirm={retireConfirm(a.name).lines.map((l) => <span key={l} className="block">· {l}</span>)}
                 confirmLabel={retireConfirm(a.name).label}
                 danger
+                ok={RETIRED_NOTE /* 은퇴 뒤 알림(ORB-320 3) */}
                 after={refresh}
               >
                 <UserX /> 은퇴
@@ -188,6 +192,7 @@ export function AgentPage({ id }: { id: string }) {
           </>
         }
       />
+      {a.status === "retired" && <Notice tone="info">{RETIRED_NOTE}</Notice>}
       <OrbLookEditor key={a.id} agent={a} canManage={q.data.canManageLook && a.status !== "retired"} retired={a.status === "retired"} refresh={refresh} />
       <div className="grid items-start gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
         <Section title="설정">
@@ -213,7 +218,7 @@ export function AgentPage({ id }: { id: string }) {
                   {brainGone(brainList.data, a.brain) && <span className="block text-xs font-medium text-warn"><span aria-hidden="true">▲</span> {brainNotSupported(brainList.data, a.brain, q.data.brainRetired) ? UNSUPPORTED_BRAIN : RE_PICK_BRAIN}</span>}
                 </span>,
               ],
-              ["깨우는 간격", <span className="tnum">{span(a.heartbeatSec * 1000)}마다</span>],
+              ["깨우는 간격", a.status === "retired" ? "깨우지 않아요(은퇴)" : <span className="tnum">{span(a.heartbeatSec * 1000)}마다</span>],
               ...(lead
                 ? [] // 리드는 아래 스위치로 본다(ORB-240)
                 : ([
@@ -248,7 +253,7 @@ export function AgentPage({ id }: { id: string }) {
             </Section>
           )}
           <Section title="최근 실행" bodyClassName="px-2 pb-2">
-            <RunRows runs={runs} showAgent={false} />
+            {a.status === "retired" && runs.length === 0 ? <p className="px-3 py-4 text-sm text-muted-foreground">{RETIRED_NOTE}</p> : <RunRows runs={runs} showAgent={false} />}
           </Section>
         </div>
       </div>
@@ -389,7 +394,7 @@ function AgentBrainEditor({ agent, reviewBrainKnown, refresh }: { agent: Agent; 
   const profiles = list.data?.reviewProfiles ?? [];
   const profilesBroken = list.data?.reviewProfilesError === true;
   const loaded = list.data !== undefined;
-  const brainOptions: [string, string][] = brains.map((b) => [b.name, `${b.name} — ${b.label}`]);
+  const brainOptions: [string, string][] = brains.map((b) => [b.name, brainPickText(b)]); // ORB-320 2
   // 저장된 이름이 목록에 없으면 그 이름을 남겨 둔다(ORB-154 동작 유지) — 저장을 눌러도 그대로 보존된다.
   // 두뇌 목록이 비어 있으면(아직 하나도 안 만들었거나 제대로 못 읽은 것) 이름만 남기고 "찾지 못함" 이라 단정하지 않는다. 다시 고르라는 안내는 에이전트 줄에서 한다.
   if (loaded && !brains.some((b) => b.name === agent.brain)) brainOptions.unshift([agent.brain, brains.length > 0 ? `${agent.brain} (찾지 못함)` : agent.brain]);
@@ -511,9 +516,10 @@ function OrbLookEditor({ agent, canManage, retired, refresh }: { agent: Agent; c
   return <Section title="오브 꾸미기">
     <div className="min-w-0 space-y-4" aria-busy={busy}>
       {!canManage && <p className="text-sm text-muted-foreground">{retired ? "은퇴한 에이전트는 꾸밀 수 없어요." : "이 프로젝트를 관리할 수 있는 사람만 오브를 꾸밀 수 있어요."}</p>}
-      <div className="grid grid-cols-2 gap-3 text-center">
+      {/* 꾸밀 수 없으면 지금 오브만 — 새 오브 미리 보기·적용 안내는 쓸 수 없는 말이다(ORB-320 3) */}
+      <div className={canManage ? "grid grid-cols-2 gap-3 text-center" : "grid grid-cols-1 gap-3 text-center"}>
         <div className="flex min-w-0 flex-col items-center gap-2 rounded-2xl bg-muted/50 p-3"><Mascot seed={agent.id} look={agent.look} mood={dir.moodOf(agent)} size={80} label="지금 오브" /><span className="text-sm">지금 오브</span></div>
-        <div className="flex min-w-0 flex-col items-center justify-center gap-2 rounded-2xl bg-muted/50 p-3">{proposal ? <Mascot seed={agent.id} look={proposal} mood={dir.moodOf(agent)} size={80} label="새 오브 미리 보기" /> : <span className="text-xs text-muted-foreground">두뇌에게 맡기면<br />여기에 보여요</span>}<span className="text-sm">새 오브</span></div>
+        {canManage && <div className="flex min-w-0 flex-col items-center justify-center gap-2 rounded-2xl bg-muted/50 p-3">{proposal ? <Mascot seed={agent.id} look={proposal} mood={dir.moodOf(agent)} size={80} label="새 오브 미리 보기" /> : <span className="text-xs text-muted-foreground">두뇌에게 맡기면<br />여기에 보여요</span>}<span className="text-sm">새 오브</span></div>}
       </div>
       {canManage && <>
         <div className="space-y-2"><label htmlFor="orb-prompt" className="text-sm font-medium">어떻게 꾸밀까요?</label><textarea id="orb-prompt" value={prompt} onChange={e => changePrompt(e.target.value)} maxLength={300} rows={2} disabled={busy} placeholder="벚꽃색에 왕관 쓴 졸린 오브" className="w-full min-w-0 rounded-xl border bg-background p-3 text-sm" /><p className="text-right text-xs text-muted-foreground">{prompt.length}/300</p></div>
@@ -525,7 +531,7 @@ function OrbLookEditor({ agent, canManage, retired, refresh }: { agent: Agent; c
       </>}
       {failed && message
         ? <p role="alert" className="break-words text-sm text-destructive"><span aria-hidden="true">✕</span> {message}</p>
-        : <p role="status" aria-live="polite" className="break-words text-sm text-muted-foreground">{message || "미리 보기는 저장되지 않아요. 적용하면 모든 화면에서 바뀌어요."}</p>}
+        : canManage && <p role="status" aria-live="polite" className="break-words text-sm text-muted-foreground">{message || "미리 보기는 저장되지 않아요. 적용하면 모든 화면에서 바뀌어요."}</p>}
     </div>
   </Section>;
 }

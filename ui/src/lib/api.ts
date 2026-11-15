@@ -15,7 +15,8 @@ export class ApiError extends Error {
     // 배포 오류 코드는 여기서 한 번에 번역한다(토스트·ErrorState·카드 적용 오류가 모두 지난다). code 필드는 그대로.
     // 남은 "<코드>: <이유>" 의 코드는 화면 글에서 뗀다(ORB-260) — 원문은 raw 에.
     super(err?.message !== undefined ? splitCode(deployErrorText(err.message)).text : `요청 실패(${status})`);
-    this.hint = err?.message !== undefined ? splitCode(err.message).code : null;
+    // 코드만 온 글("ESTOP" — 배포 입장 거절)도 막힘 코드로 친다. 아니면 다음 길(하트비트) 단추가 빠진다(ORB-314 재확인 9·10).
+    this.hint = err?.message !== undefined ? (splitCode(err.message).code ?? (/^[A-Z][A-Z0-9_]{2,59}$/.test(err.message) ? err.message : null)) : null;
     this.raw = err?.message ?? "";
     this.status = status;
     this.code = err?.code ?? "ERROR";

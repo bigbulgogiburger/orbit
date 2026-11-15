@@ -16,8 +16,8 @@ import { RUN_ID_RE } from "@/lib/route";
 import { applyRoleBlock, applyToast, approvalAnswerBody, approvalApplyTargetOf, approvalApplyText, changedSince, chosenLabel, receiptToast, seenOf } from "@/lib/decision";
 import { ACTION_RUN, ANSWER, APPROVAL_KIND, VIEW_ONLY_REASON, actionRunToast } from "@/lib/labels";
 import { answererText, applierText } from "@/lib/permissions";
-import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
-import { ANSWERED_ELSEWHERE, type AnswerWatch, type ApprovalMark, WATCH0, watchDone, watchMark, watchSent } from "@/lib/concurrent";
+import { bumpChange, markShownFail, sessionStore, showFail, toast, useStore } from "@/lib/store";
+import { ANSWERED_ELSEWHERE, type AnswerWatch, type ApprovalMark, WATCH0, isStaleConflict, pendingFailVerdict, watchDone, watchMark, watchSent } from "@/lib/concurrent";
 import type { Approval, ObserveExecution } from "@/lib/types";
 
 /** 카드 상태 표지 — 적용된 카드는 답과 함께(✓ 적용됨 · 승인 / ✕ 적용됨 · 거절 / ◇ 적용됨 · 보류, 스킬 카드와 같은 모양 — ORB-289 S15). */
@@ -123,7 +123,33 @@ export function ApprovalPage({ id }: { id: string }) {
   const session = useStore(sessionStore);
   const viewer = session?.person.role === "viewer";
   // 배포 카드 적용이 막힌 이유(ORB-300 Z-38) — 4초 알림만으로 사라지지 않게 카드 안에 남기고 다음 길을 단다. 다시 눌러 되면 지운다.
-  const [applyFail, setApplyFail] = useState<{ text: string; code: string | null } | null>(null);
+  const [applyFail, setApplyFail] = useState<{ id: string; seq: number; text: string; code: string | null } | null>(null);
+  // 배포 거절은 카드 안 줄 하나로 알린다(같은 문장 두 번 금지, ORB-314 재확인 9). 알림은 일단 미뤄 두고(pendingFail),
+  // 그 줄이 실제로 그려진 커밋에서만 버린다 — 오류 상자·뼈대로 그렸거나 화면을 떠나면 미뤄 둔 알림을 띄운다(Codex d3·d4·d5).
+  const showing = useRef<string | null>(id);
+  const pendingFail = useRef<{ e: unknown; seq: number }[]>([]);
+  const failSeq = useRef(0);
+  const failLine = useRef<HTMLParagraphElement | null>(null);
+  useEffect(() => {
+    showing.current = id;
+    return () => {
+      showing.current = null;
+      const left = pendingFail.current;
+      pendingFail.current = [];
+      for (const p of left) showFail(p.e);
+    };
+  }, [id]);
+  useEffect(() => {
+    if (pendingFail.current.length === 0) return;
+    // 그려진 줄의 번호로 그 거절을 실제로 보였는지 본다 — 옛 거절의 줄이 남아 있어도 새 거절을 그린 것으로 치지 않는다(Codex d6)
+    const raw = failLine.current?.dataset.seq;
+    const lineSeq = raw === undefined ? null : Number(raw);
+    pendingFail.current = pendingFail.current.filter((p) => {
+      const v = pendingFailVerdict(p.seq, lineSeq);
+      if (v === "show") showFail(p.e);
+      return v === "wait";
+    });
+  });
   const q = useApi<Approval>(`/api/approvals/${enc(id)}`);
   const exec = useApi<{ execution: ObserveExecution | null }>(q.data?.kind === "observe-action" ? `/api/observe/actions/${enc(id)}/execution` : null);
   // 끝난(만료·대체) 카드면 같은 카드의 열린 새 판을 찾아 그리로 가는 길을 보인다(ORB-289).
@@ -190,7 +216,7 @@ export function ApprovalPage({ id }: { id: string }) {
                 title={applyWhy ?? undefined}
                 freeze={() => { const target = approvalApplyTargetOf(a); return target ? {...target,viewHash:a.viewHash} : null; }}
                 changed={(f) => { const target = approvalApplyTargetOf(a); return changedSince(f,target ? {...target,viewHash:a.viewHash} : null); }}
-                onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : a.kind === "deploy" && f.answer === "approve" ? post<{ already?: boolean }>(`/api/deploy/cards/${enc(f.id)}/apply`, {version:f.version,seenViewHash:f.viewHash}).then((r) => { setApplyFail(null); return r; }, (e: unknown) => { setApplyFail({ text: e instanceof Error ? e.message : "배포 요청을 마치지 못했어요", code: e instanceof ApiError ? e.hint : null }); throw e; }) : post<{ already?: boolean }>(`/api/approvals/${enc(f.id)}/apply`, {}))}
+                onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : a.kind === "deploy" && f.answer === "approve" ? post<{ already?: boolean }>(`/api/deploy/cards/${enc(f.id)}/apply`, {version:f.version,seenViewHash:f.viewHash}).then((r) => { setApplyFail(null); return r; }, (e: unknown) => { setApplyFail({ id, seq: ++failSeq.current, text: e instanceof Error ? e.message : "배포 요청을 마치지 못했어요", code: e instanceof ApiError ? e.hint : null }); if (showing.current === id && e instanceof ApiError && !isStaleConflict(e)) { markShownFail(e); pendingFail.current.push({ e, seq: failSeq.current }); } throw e; }) : post<{ already?: boolean }>(`/api/approvals/${enc(f.id)}/apply`, {}))}
                 confirmTitle={applyText.title}
                 confirm={applyText.text}
                 confirmLabel={a.kind === "deploy" && a.answer === "approve" ? "배포 요청" : "적용"}
@@ -201,17 +227,18 @@ export function ApprovalPage({ id }: { id: string }) {
               </ActionButton>
               {roleBlock !== null && <p className="basis-full text-right text-xs text-muted-foreground">{roleBlock}</p>}
               <Why why={roleBlock === null ? applyWhy : null} className="basis-full text-right" />
-              {applyFail !== null && (
-                <p role="alert" data-testid="deploy-apply-fail" className="basis-full text-right text-sm text-bad">
-                  배포 요청이 막혔어요 — {applyFail.text}{" "}
-                  {deployNextSteps(applyFail.code).map((s) => (
-                    <a key={s.href} href={s.href} className="font-medium text-primary underline">
-                      {s.text}
-                    </a>
-                  ))}
-                </p>
-              )}
             </ApplyRow>
+          )}
+          {/* 적용 칸 밖에 둔다 — 요청 중 카드가 만료·갱신돼 적용 칸이 사라져도 막힌 이유는 남는다(ORB-314 Codex d3) */}
+          {applyFail !== null && applyFail.id === id && (
+            <p ref={failLine} data-seq={applyFail.seq} role="alert" data-testid="deploy-apply-fail" className="mt-3 text-right text-sm text-bad">
+              배포 요청이 막혔어요 — {applyFail.text}{" "}
+              {deployNextSteps(applyFail.code).map((s) => (
+                <a key={s.href} href={s.href} className="font-medium text-primary underline">
+                  {s.text}
+                </a>
+              ))}
+            </p>
           )}
           {a.recommend && (
             <div className="mt-5">

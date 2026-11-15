@@ -1,6 +1,6 @@
 // 첫 세팅(ORB-196) — 에이전트가 하나도 없을 때 홈에 한 번 뜨는 기본 세팅의 판정. React 없는 순수 함수라 루트 시험이 직접 부른다.
 // 서버에 "끝냈다" 표시를 두지 않는다 — 띄울지·단계가 됐는지는 지금 데이터로만 계산한다. 못 읽은 것은 "됨"으로 치지 않는다(fail-closed).
-import { brainBody, pickableBrains, readBrains, suggestBrainName } from "./brains.ts";
+import { brainBody, pickableBrains, readBrains, savedProbe, suggestBrainName } from "./brains.ts";
 import type { Brain, BrainProbe, DetectedBrain, Project } from "./types.ts";
 
 export type StepState = "done" | "todo" | "unknown";
@@ -44,8 +44,7 @@ export function probeFor(b: Brain, probes: Readonly<Record<string, SeenProbe | u
 export function statusFor(b: Brain, probes: Readonly<Record<string, SeenProbe | undefined>>): BrainProbe["status"] | undefined {
   const p = probeFor(b, probes);
   if (p !== undefined) return p.status;
-  const last = b.lastProbe;
-  return last !== null && typeof last === "object" && (last.status === "pass" || last.status === "warn" || last.status === "fail") ? last.status : undefined;
+  return savedProbe(b)?.status; // 두뇌 카드와 같은 판정(ORB-320 1)
 }
 
 /**

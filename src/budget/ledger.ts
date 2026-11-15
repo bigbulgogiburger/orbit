@@ -297,15 +297,18 @@ export function conversationOf(r: Pick<Run, "refs">): string | null {
   return typeof id === "string" && id !== "" ? id : null;
 }
 
-/** 그 대화의 다른 run 이 이미 실행 1번으로 정산됐나 — 원장에 counts_run=1 이고 두뇌를 부른(status != none) 줄이 있을 때만. */
-export function conversationCharged(app: App, conversationId: string, exceptRunId: string | null = null): boolean {
+/**
+ * 그 대화의 다른 run 이 이미 실행 1번으로 정산됐나 — 원장에 counts_run=1 이고 두뇌를 부른(status != none) 줄이 있을 때만.
+ * 같은 귀속(agent_id)일 때만 인정한다(ORB-313) — 에이전트 없이 정산된 옛 일감 대화 턴은 그 에이전트 몫의 1번이 아니다(더 센다).
+ */
+export function conversationCharged(app: App, conversationId: string, exceptRunId: string | null = null, agentId: string | null = null): boolean {
   ensureBudget(app);
   return one(
     app.db,
     `SELECT 1 FROM cost_ledger c JOIN runs r ON r.id = c.run_id
-      WHERE c.counts_run = 1 AND c.status != 'none' AND r.id != ?
+      WHERE c.counts_run = 1 AND c.status != 'none' AND r.id != ? AND c.agent_id IS ?
         AND (CASE WHEN json_valid(r.refs) THEN json_extract(r.refs, '$.clarify.id') END) = ? LIMIT 1`,
-    exceptRunId ?? "", conversationId,
+    exceptRunId ?? "", agentId, conversationId,
   ) !== undefined;
 }
 
@@ -313,14 +316,15 @@ export function conversationCharged(app: App, conversationId: string, exceptRunI
  * 입장에서 runs 지표의 "+1" 을 빼도 되나(ORB-197) — 호출하는 쪽이 넘긴 chargedRun 을 원장에서 다시 확인한다:
  * 그 run 이 같은 대화(refs.clarify.id)이고, 원장에 실행 1번(counts_run=1)으로 두뇌를 부른 줄(status != none)이 있어야 한다. 하나라도 아니면 false(더 센다).
  */
-export function conversationContinues(app: App, c: { id: string; chargedRun: string | null } | undefined): boolean {
+export function conversationContinues(app: App, c: { id: string; chargedRun: string | null } | undefined, agentId: string | null = null): boolean {
   if (c === undefined || c.chargedRun === null || typeof c.id !== "string" || c.id === "") return false;
   ensureBudget(app);
   let r: Run;
   try { r = getRun(app, c.chargedRun); } catch { return false; }
   if (conversationOf(r) !== c.id) return false;
   const ev = costOfRun(app, c.chargedRun);
-  return ev !== null && ev.countsRun && ev.status !== "none";
+  // 같은 귀속(agent_id)으로 정산된 run 일 때만(ORB-313) — 귀속이 다르면 이번 범위에서는 아직 1번을 안 냈다.
+  return ev !== null && ev.countsRun && ev.status !== "none" && ev.agentId === agentId;
 }
 
 export function costOfRun(app: App, runId: string): CostEvent | null {
@@ -344,7 +348,7 @@ export function recordRunCost(app: App, runId: string): { event: CostEvent; crea
   // 앞선 run 이 두뇌를 부르지 못하고 끝났으면(status none — 세지 않음) 이 run 이 1번을 맡는다. 대화가 아닌 run 은 늘 1.
   const conv = conversationOf(r);
   // 두뇌 없는 관측 run 은 두뇌 실행 횟수에 들지 않는다(ORB-223) — 입장 검사는 그대로 받는다(D-028).
-  const countsRun = !isBrainlessObserveRun(r) && (conv === null || !conversationCharged(app, conv, r.id));
+  const countsRun = !isBrainlessObserveRun(r) && (conv === null || !conversationCharged(app, conv, r.id, r.agentId));
   const n = run(
     app.db,
     `INSERT INTO cost_events (run_id, agent_id, project_id, brain, model, in_tok, out_tok, cache_read, cache_write, wall_ms, usd, status, usage_known, counts_run, idempotency_key, at)

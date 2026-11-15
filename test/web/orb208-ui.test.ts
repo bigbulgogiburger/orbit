@@ -137,7 +137,8 @@ test("ORB-208-enter enterAction — Enter 보내기 · Shift+Enter 줄바꿈 · 
     assert.match(s, /enterAction\(\{ key: e\.key, shiftKey: e\.shiftKey, isComposing: e\.nativeEvent\.isComposing, keyCode: e\.keyCode, repeat: e\.repeat \}/, f);
     assert.match(s, /\{ENTER_HINT\}/, f);
   }
-  assert.match(ui("components/clarify-chat.tsx"), /!waiting && text\.trim\(\) !== ""\);/, "기다리는 중·빈 글에도 Enter 로 보낸다");
+  // ORB-320 8: 막힌 대화(stuck)에서도 Enter 로 보내지 않는다
+  assert.match(ui("components/clarify-chat.tsx"), /!waiting && !stuck && text\.trim\(\) !== ""\);/, "기다리는 중·빈 글·막힌 대화에도 Enter 로 보낸다");
   assert.equal(clarify.ENTER_HINT, "Enter 로 보내고 Shift+Enter 로 줄을 바꿔요");
 });
 

@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { keepDefaultProject } from "@/lib/project-pick";
-import { ActionButton, EmptyState, ErrorState, FormActions, Notice, PageHeader, PageSkeleton, Section, Tone, Why } from "@/components/common";
+import { ActionButton, CodeHint, EmptyState, ErrorState, FormActions, Notice, PageHeader, PageSkeleton, Section, Tone, Why } from "@/components/common";
+import { nextSteps, splitCode } from "@/lib/plain";
 import { span } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -11,7 +12,7 @@ import { useDir } from "@/hooks/use-directory";
 import { go } from "@/hooks/use-route";
 import { enc, post } from "@/lib/api";
 import { NEED_BRAIN, pickBrain, pickableBrains } from "@/lib/brains";
-import { CLOSE_DRAFT, answeredLabel, busyNote, chatTag, chatText, draftLabel, keepMessage, turnToast } from "@/lib/skill-draft";
+import { CLOSE_DRAFT, answeredLabel, busyNote, chatTag, chatText, draftLabel, keepMessage, sharedHeldReason, testToast, turnToast } from "@/lib/skill-draft";
 import { MAX_EXPECTATIONS, NO_DRAFT_WHY, OLD_ITERATION_WHY, draftLockWhy, evalsWhy, firstWhy } from "@/lib/form-why";
 import { WHY_VIEWER } from "@/lib/permissions";
 import { bumpChange } from "@/lib/store";
@@ -97,22 +98,33 @@ function FeedbackEditor({ detail, lockWhy, refresh }: { detail: Detail; lockWhy:
     <ActionButton size="sm" className="ml-2" disabled={improveWhy !== null} disabledReason={improveWhy} onAct={async () => { await save(); return post<{ status: string; reason?: string }>(`/api/skills/drafts/${enc(detail.draft.id)}/improve`, {}); }} after={refresh} ok={(r) => r.status === "done" ? "의견을 반영했어요" : { text: r.reason ?? "고치지 못했어요", tone: "warn" }}>의견 반영해 고치기</ActionButton>
   </div>;
 }
-function CellView({ cell }: { cell?: Cell }) {
+/** 막힌 이유 — 코드 접두는 떼어 작은 표지로, 풀러 가는 길(모두 멈춤이면 하트비트)을 붙인다(ORB-314 K-49). */
+function HoldReason({ reason }: { reason: string }) {
+  const { code, text } = splitCode(reason);
+  return <Notice tone="warn">
+    <span className="break-words">{text}</span>
+    {nextSteps(code).map((x) => <a key={x.href} href={x.href} className="ml-2 font-medium underline">{x.text}</a>)}
+    <CodeHint code={code} />
+  </Notice>;
+}
+function CellView({ cell, hideReason = false }: { cell?: Cell; hideReason?: boolean }) {
   if (!cell) return <p>아직 시험하지 않았어요</p>;
   return <div className="min-w-0 space-y-2 rounded-lg border p-3">
     <p role="status">{STATUS[cell.status] ?? cell.status}</p>
     {cell.outputTruncated && <Notice tone="warn">잘림 — 시험 결과가 상한을 넘어 채점에서 제외했어요. 채점 못 함으로 표시해요.</Notice>}
-    {cell.reason && <Notice tone="warn">{cell.reason}</Notice>}
+    {cell.reason && !hideReason && <HoldReason reason={cell.reason} />}
     {cell.runId && <a className="break-all text-xs text-primary hover:underline" href={`#/runs?run=${enc(cell.runId)}`}>시험 {cell.runId}</a>}
     <p className="whitespace-pre-wrap break-words text-sm">{cell.output}</p>
     {cell.durationMs !== undefined && <p className="text-xs text-muted-foreground" title={`${cell.durationMs}ms`}>{span(cell.durationMs)}</p>}
   </div>;
 }
 function Results({ detail }: { detail: Detail }) {
-  return <div className="space-y-4">{detail.evals.map((e) => <div key={e.id} className="space-y-2">
+  // 모든 칸이 같은 이유로 막혔으면 이유는 위에 한 번만(ORB-314 K-49) — 칸에는 '막힘' 표지만
+  const shared = sharedHeldReason(detail.results?.cells);
+  return <div className="space-y-4">{shared !== null && <HoldReason reason={shared} />}{detail.evals.map((e) => <div key={e.id} className="space-y-2">
     <h3 className="font-medium break-words">사례 {e.id} · {e.prompt}</h3>
     <div className="grid min-w-0 gap-3 md:grid-cols-2" aria-label={`사례 ${e.id} 나란히 결과`}>
-      {(["with_skill", "baseline"] as const).map((side) => <div key={side} className="min-w-0"><h4 className="mb-1 text-sm">{side === "with_skill" ? "스킬 있음" : detail.draft.targetSkillId ? "비교 — 고치기 전 판" : "비교 — 스킬 없음"}</h4><CellView cell={detail.results?.cells.find((c) => c.evalId === e.id && c.side === side)} /></div>)}
+      {(["with_skill", "baseline"] as const).map((side) => <div key={side} className="min-w-0"><h4 className="mb-1 text-sm">{side === "with_skill" ? "스킬 있음" : detail.draft.targetSkillId ? "비교 — 고치기 전 판" : "비교 — 스킬 없음"}</h4><CellView cell={detail.results?.cells.find((c) => c.evalId === e.id && c.side === side)} hideReason={shared !== null} /></div>)}
     </div>
   </div>)}</div>;
 }
@@ -195,7 +207,7 @@ function DraftWorkspace({ detail, refresh }: { detail: Detail; refresh: () => vo
           <EvalEditor key={detail.iteration} cases={detail.evals} lockWhy={editWhy} onSave={(evals) => { setTab("tests"); return post(`/api/skills/drafts/${enc(d.id)}/evals`, { evals }); }} />
           <div className="grid gap-2 sm:grid-cols-2">{(["test", "grade"] as const).map((kind) => <label key={kind} className="text-sm">{kind === "test" ? "시험 두뇌" : "채점 두뇌"}<NativeSelect aria-label={kind === "test" ? "시험 두뇌" : "채점 두뇌"} value={kind === "test" ? chosenTest : chosenGrade} disabled={disabled || usable.length === 0} onChange={(e) => (kind === "test" ? setTestBrain : setGradeBrain)(e.target.value)}>{usable.map((b) => <NativeSelectOption key={b.name} value={b.name}>{b.label} · {b.name}</NativeSelectOption>)}</NativeSelect></label>)}</div>
           {brains.data !== undefined && usable.length === 0 && <p className="text-xs text-pretty text-warn"><span aria-hidden="true">▲</span> {NEED_BRAIN} <a href="#/brains" className="font-medium underline">두뇌 화면으로 가기</a></p>}
-          <ActionButton size="sm" disabled={testWhy !== null} disabledReason={testWhy} onAct={() => post(`/api/skills/drafts/${enc(d.id)}/test`, { testBrain: chosenTest, gradeBrain: chosenGrade })} after={refresh} ok="시험이 끝났어요 — 각 칸의 상태와 채점을 확인하세요">시험 돌리기</ActionButton>
+          <ActionButton size="sm" disabled={testWhy !== null} disabledReason={testWhy} onAct={() => post(`/api/skills/drafts/${enc(d.id)}/test`, { testBrain: chosenTest, gradeBrain: chosenGrade })} after={refresh} ok={(r) => testToast(r as { cells?: Cell[] })}>시험 돌리기</ActionButton>
           <Results detail={detail} />
         </TabsContent>
         <TabsContent value="grades" className="space-y-4"><Comparison detail={detail} /><FeedbackEditor key={detail.iteration} detail={detail} lockWhy={firstWhy(lockWhy, [detail.iteration < 0, NO_DRAFT_WHY])} refresh={refresh} /></TabsContent>
