@@ -176,10 +176,21 @@ function uiSourcesWithoutComments(): { file: string; text: string }[] {
   return out;
 }
 
+test("ORB-255 서버의 시작 카드 효과 글(위임)은 화면에서 '맡기기'로 보인다", async () => {
+  const { effectText } = await import("../../ui/src/lib/card-text.ts");
+  const server = /effect: "(적용하면 착수 대기열에[^"]+)"/.exec(readFileSync(new URL("../../src/delegate/start-card.ts", import.meta.url), "utf8"))![1]!;
+  const shown = effectText(server);
+  assert.notEqual(shown, server, "서버 글이 번역표에 없다");
+  assert.equal(shown.includes("위임"), false);
+  assert.match(shown, /맡기기를 시작해요\.$/);
+});
+
 test("ORB-255 화면 글은 '맡기기' 한 낱말 — '위임'·한국어 문장 속 'delegate' 없음(CLI 명령 'orbit work delegate' 는 명령이라 그대로)", () => {
   const files = uiSourcesWithoutComments();
   assert.ok(files.length > 30);
-  for (const { file, text } of files) {
+  for (const { file, text: raw } of files) {
+    // card-text.ts 표의 왼쪽(열쇠)은 서버 카드 글을 찾는 값이라 화면에 안 보인다 — 오른쪽(보이는 글)만 본다(Codex C3 r3)
+    const text = file === "lib/card-text.ts" ? raw.replace(/^\s*"[^"\n]*":/gm, "") : raw;
     assert.equal(text.includes("위임"), false, `${file}: '위임'`);
     for (const m of text.matchAll(/"[^"\n]*"|`[^`]*`|>[^<>{}\n]*</g)) {
       const s = m[0].replace(/orbit work delegate/g, "").replace(/\$\{[^}]*\}/g, ""); // 끼워 넣는 코드 식(${r.delegate…})은 글이 아니다
