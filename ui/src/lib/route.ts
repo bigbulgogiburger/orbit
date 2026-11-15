@@ -89,3 +89,20 @@ export function agentIdOfHref(href: string | null | undefined): string | null {
   const r = parseHash(href);
   return r.name === "agent" ? (r.params.id ?? null) : null;
 }
+
+/**
+ * 지금 해시의 질의 칸만 바꾼 새 해시(ORB-262) — 화면에서 고른 값(프로젝트·검색어·탭·달)을 주소에 남겨 뒤로가기로 돌아와도 그대로.
+ * 값이 null·빈 글이면 그 칸을 뺀다. 길(경로)은 그대로.
+ */
+export function withQuery(hash: string, patch: Record<string, string | null>): string {
+  const raw = hash.replace(/^#/, "");
+  const i = raw.indexOf("?");
+  const path = (i < 0 ? raw : raw.slice(0, i)) || "/";
+  const query = new URLSearchParams(i < 0 ? "" : raw.slice(i + 1));
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === null || v === "") query.delete(k);
+    else query.set(k, v);
+  }
+  const q = query.toString();
+  return `#${path}${q ? `?${q}` : ""}`;
+}

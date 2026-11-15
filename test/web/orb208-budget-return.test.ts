@@ -121,3 +121,51 @@ test("예산 화면에서 연 만들기 대화도 그 자리 예산 설정 뒤 �
  assert.equal(s.createStore_.get()?.preset.resumeClarifyId, session().id);
  assert.equal(s.chatReturnStore.get(), null);
 });
+
+// ── ORB-262 — 고른 값(프로젝트·검색어·탭·달)을 주소에 남겨 뒤로가기로 돌아와도 그대로 ──
+import { parseHash as parseHash262, withQuery } from "../../ui/src/lib/route.ts";
+test("ORB-262 withQuery: 길은 그대로 질의 칸만 바꾸고, 빈 값·null 은 칸을 뺀다", () => {
+  assert.equal(withQuery("#/memory", { project: "prj-1", q: "TypeError" }), "#/memory?project=prj-1&q=TypeError");
+  assert.equal(withQuery("#/memory?project=prj-1&q=x", { q: "" }), "#/memory?project=prj-1");
+  assert.equal(withQuery("#/sism?tab=time", { month: "2026-10" }), "#/sism?tab=time&month=2026-10");
+  assert.equal(withQuery("", { feed: "alert" }), "#/?feed=alert");
+  assert.equal(withQuery("#/?feed=alert", { feed: null }), "#/");
+  const back = parseHash262(withQuery("#/memory", { project: "prj 1", q: "결제 실패" }));
+  assert.equal(back.name, "memory"); assert.equal(back.query.get("project"), "prj 1"); assert.equal(back.query.get("q"), "결제 실패");
+  assert.equal(parseHash262(withQuery("#/", { feed: "alert" })).name, "home");
+});
+/** 진짜 use-route.ts 의 useQueryState — 주소(location.hash)를 replaceState 로 바꾸는지, 다시 열 때 주소에서 읽는지. */
+function queryHook(hash: string) {
+  const loc = { hash }; const replaced: string[] = [];
+  const history = { state: null, replaceState(_s: unknown, _t: string, url: string) { replaced.push(url); loc.hash = url; } };
+  const module = { exports: {} as Record<string, any> };
+  let slot: unknown[] = []; let i = 0;
+  const react = { useState: (init: any) => { const k = i++; if (!(k in slot)) slot[k] = typeof init === "function" ? init() : init; return [slot[k], (v: any) => { slot[k] = v; }]; }, useSyncExternalStore: (_s: unknown, r: () => unknown) => r() };
+  const route = { parseHash: parseHash262, withQuery };
+  runInNewContext(transformSync(ui("hooks/use-route.ts"), { loader: "ts", format: "cjs" }).code, { module, exports: module.exports, location: loc, history, window: { addEventListener() {}, removeEventListener() {} }, require: (n: string) => n === "react" ? react : n === "@/lib/route" ? route : loose });
+  /** 한 번 그리기 — 훅을 부른 순서대로 자리를 쓴다(React 와 같음). */
+  const render = (keys: [string, string][]) => { i = 0; return keys.map(([k, init]) => module.exports.useQueryState(k, init) as [string, (v: string) => void]); };
+  return { render, loc, replaced, reopen() { slot = []; } };
+}
+test("ORB-262 useQueryState: 고르면 지금 주소에 남고(기록은 안 늘림), 뒤로가기로 다시 열면 그 값 — 기본값이면 칸을 뺀다", () => {
+  const h = queryHook("#/memory");
+  const KEYS: [string, string][] = [["project", ""], ["q", ""]];
+  assert.deepEqual(h.render(KEYS).map(([v]) => v), ["", ""]);
+  h.render(KEYS)[0]![1]("prj-e2e"); h.render(KEYS)[1]![1]("TypeError");
+  assert.equal(h.loc.hash, "#/memory?project=prj-e2e&q=TypeError");
+  // 「일감 보기」 → 다른 화면 → 뒤로가기: 화면이 새로 열리며 주소에서 읽는다.
+  h.reopen();
+  assert.deepEqual(h.render(KEYS).map(([v]) => v), ["prj-e2e", "TypeError"]);
+  const home = queryHook("#/"); const FEED: [string, string][] = [["feed", "all"]];
+  home.render(FEED)[0]![1]("notice"); assert.equal(home.loc.hash, "#/?feed=notice");
+  home.render(FEED)[0]![1]("all"); assert.equal(home.loc.hash, "#/", "기본 탭이면 주소를 깨끗하게");
+  assert.equal(home.replaced.length, 2);
+});
+test("ORB-262 기억·홈·공수 화면이 고른 값을 useQueryState 로 둔다", () => {
+  const mem = ui("pages/memory.tsx");
+  for (const k of ['useQueryState("q", "")', 'useQueryState("kind", "")', 'useQueryState("project", "")']) assert.ok(mem.includes(k), k);
+  assert.match(mem, /const \[draft, setDraft\] = useState\(q\);/, "돌아왔을 때 검색 칸에도 그 낱말");
+  assert.match(ui("pages/home.tsx"), /useQueryState\("feed", "all"\)/);
+  const sism = ui("pages/sism.tsx");
+  assert.match(sism, /useQueryState\("project", ""\)/); assert.match(sism, /useQueryState\("month", thisMonth\(\)\)/);
+});

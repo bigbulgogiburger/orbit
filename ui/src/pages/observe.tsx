@@ -1,5 +1,8 @@
 // 관측 원천 설정과 일감 자료(ORB-52).
 import { useState, type ReactNode } from "react";
+import {
+  ACTION_KIND, actionLine, actionSaveBlocked, fieldProblem, sameFingerprint, type FieldProblem,
+} from "@/lib/observe-add";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -105,6 +108,7 @@ function AddSource({ done, vault, guides, onNotice }: {
   const [step, setStep] = useState(1);
   const [f, setF] = useState(defaults);
   const [error, setError] = useState("");
+  const [fieldError, setFieldError] = useState<FieldProblem | null>(null);
   const [busy, setBusy] = useState(false);
   const needsVault = f.kind === "ssh"
     ? f.mode !== "alias" && (["password", "key-content"].includes(f.auth!) ||
@@ -115,14 +119,17 @@ function AddSource({ done, vault, guides, onNotice }: {
   const login = guides?.[CLOUD_CLI[f.cloud!] as keyof CliGuides]?.loginCommand;
   // 고를 프로젝트·에이전트가 없으면 칸 대신 먼저 할 일 + 단추, 「다음」은 꺼 둔다(ORB-247 H-23)
   const need = step === 1 ? observeNeed(dir.projects, dir.agents, f.projectId ?? "") : null;
-  const change = (key: string, value: string) =>
+  const change = (key: string, value: string) => {
     setF((prev) => ({ ...prev, [key]: value }));
+    setFieldError((prev) => prev?.key === key ? null : prev);
+  };
   const close = (value: boolean) => {
     if (busy) return;
     setOpen(value);
     setF(defaults());
     setStep(1);
     setError("");
+    setFieldError(null);
   };
   const input = (
     key: string, label: string,
@@ -138,7 +145,11 @@ function AddSource({ done, vault, guides, onNotice }: {
         type={type}
         placeholder={placeholder}
         autoComplete="off"
+        aria-invalid={fieldError?.key === key || undefined}
       />
+      {fieldError?.key === key && (
+        <p role="alert" className="mt-1 break-words text-xs text-destructive">{fieldError.text}</p>
+      )}
     </Field>
   );
   const choice = (
@@ -163,6 +174,7 @@ function AddSource({ done, vault, guides, onNotice }: {
     }
     setBusy(true);
     setError("");
+    setFieldError(null);
     let created = false;
     let hostStep = false;
     const expected = f.kind === "ssh" ? f.fingerprint!.trim() : "";
@@ -265,7 +277,11 @@ function AddSource({ done, vault, guides, onNotice }: {
           onNotice(`원천은 만들었어요. 서버 지문을 받지 못했어요: ${message}. ` +
             "원천의 \"서버 지문 보기\"로 다시 받으세요.");
         }
-      } else setError(message);
+      } else {
+        // 칸 이름이 있는 거절은 그 단계로 돌아가 칸 아래에 보인다(ORB-270).
+        const problem = fieldProblem(message);
+        if (problem) { setFieldError(problem); setStep(problem.step); } else setError(message);
+      }
       setBusy(false);
     }
   };
@@ -551,24 +567,31 @@ function SourceSettings({ source, reload }: {
         <Field label="행동 종류">
           <select className={selectClass} value={kind}
             onChange={(e) => setKind(e.target.value)}>
-            <option value="systemctl-restart">서비스 재시작</option>
-            <option value="docker-restart">컨테이너 재시작</option>
+            {Object.entries(ACTION_KIND).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
           </select>
         </Field>
         <Field label="대상 서비스·컨테이너 (고정)">
           <Input value={target} onChange={(e) => setTarget(e.target.value)} />
         </Field>
-        <ActionButton
-          variant="outline" disabled={!name || !target}
-          onAct={() => post(`/api/observe/sources/${enc(source.id)}/actions`,
-            { name, kind, target })}
-          after={actions.reload}
-        >
-          행동 틀 저장
-        </ActionButton>
+        <div className="space-y-1">
+          <ActionButton
+            variant="outline" disabled={actionSaveBlocked(name, target) !== null}
+            onAct={() => post(`/api/observe/sources/${enc(source.id)}/actions`,
+              { name, kind, target })}
+            after={() => { setName(""); setTarget(""); actions.reload(); }}
+            ok="행동 틀을 저장했어요"
+          >
+            행동 틀 저장
+          </ActionButton>
+          {actionSaveBlocked(name, target) && (
+            <p className="text-xs text-muted-foreground">{actionSaveBlocked(name, target)}</p>
+          )}
+        </div>
         <p className="break-words sm:col-span-2">
           {actions.data?.actions
-            .map((a) => `${a.name}: ${a.kind} ${a.target}`)
+            .map(actionLine)
             .join(" · ") || "허용한 행동 틀 없음"}
         </p>
       </div>
@@ -672,7 +695,12 @@ export function ObservePage() {
                 </ActionButton>
               )}
             </div>
-            {s.pendingHost && (
+            {s.pendingHost && sameFingerprint(s) && (
+              <Notice tone="ok">
+                <span aria-hidden="true">✓</span> 받은 지문이 확인된 지문과 같아요 — 다시 확인하지 않아도 돼요.
+              </Notice>
+            )}
+            {s.pendingHost && !sameFingerprint(s) && (
               <Notice tone="warn">
                 <p className="break-all">
                   받은 지문: {s.pendingHost.fingerprint}

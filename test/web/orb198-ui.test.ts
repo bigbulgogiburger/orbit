@@ -120,3 +120,21 @@ test("ORB-198-ui 에이전트 대화창 소스 — 요청은 /api/clarify(시작
   assert.match(work, /이 일감을 만든 대화/);
   assert.match(work, /<ClarifyChat session=\{s\} readOnly /);
 });
+
+// ── #234 감사(S135) — 코드를 못 읽는 일감 대화에는 읽게 하는 다음 길 ──
+test("ORB-234 코드를 읽지 않는 이유마다 고칠 곳 링크 — 서버 이유 글과 맞춘다", () => {
+  const s = (reason: string | null, read = false, projectId: string | null = "p 1") => ({ purpose: "work", repo: { read, reason }, projectId }) as const;
+  assert.deepEqual(clarify.readNextStep(s("이 두뇌는 Claude Code 가 아니에요"), "a/1"), { text: "코드를 읽게 하려면 이 에이전트의 두뇌를 Claude Code 로 바꾼 뒤 새 대화를 시작해 주세요(이 대화는 시작할 때의 두뇌를 계속 써요)", href: "#/agents/a%2F1" });
+  assert.equal(clarify.readNextStep(s("이 두뇌의 읽기 전용 확인이 지금 판으로 통과(proved)하지 않았어요"), "a")?.href, "#/brains");
+  assert.equal(clarify.readNextStep(s("프로젝트에 승인된 저장소가 없어요"), "a")?.href, "#/projects/p%201");
+  assert.equal(clarify.readNextStep(s("프로젝트에 저장소가 여럿이에요"), "a")?.href, "#/projects/p%201");
+  assert.match(clarify.readNextStep(s("기본 브랜치(master)의 커밋을 찾지 못했어요"), "a")!.text, /지켜볼 가지/);
+  for (const x of [s(null, true), s("프로젝트가 없는 대화예요", false, null), s("저장소 사본을 만들지 못했어요"), s("프로젝트에 저장소가 여럿이에요", false, null)]) assert.equal(clarify.readNextStep(x, "a"), null, JSON.stringify(x));
+  assert.equal(clarify.readNextStep({ purpose: "agent", repo: null, projectId: null }, "a"), null);
+  // 서버 이유 글이 바뀌면 다음 길이 조용히 사라진다 — 서버 원문(readPlan 의 none("…"))과 맞는지 본다.
+  const engine = readFileSync(new URL("../../src/clarify/engine.ts", import.meta.url), "utf8");
+  for (const head of ["이 두뇌는 Claude Code 가 아니에요", "이 두뇌의 읽기 전용 확인", "프로젝트에 승인된 저장소가 없어요", "프로젝트에 저장소가 여럿이에요", "기본 브랜치("]) assert.ok(engine.includes(`"${head}`) || engine.includes(`\`${head}`), head);
+  const chat = readFileSync(new URL("../../ui/src/components/work-chat.tsx", import.meta.url), "utf8");
+  assert.match(chat, /const next = current \? readNextStep\(current, agentId\) : null;/);
+  assert.match(chat, /\{next && <> — <a href=\{next\.href\}/);
+});

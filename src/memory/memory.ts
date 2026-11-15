@@ -536,7 +536,47 @@ export function collectDecisions(app: App, limit = 100): number {
 
 // ── run 끝 — 요약(run)과 실패 원인(failure) ──
 
-const RUN_KIND_LABEL: Readonly<Record<string, string>> = { watch: "지켜보기", delegate: "위임", routine: "정기 점검", alert: "알림", manual: "직접", "skill-summary": "스킬 요약" };
+const RUN_KIND_LABEL: Readonly<Record<string, string>> = {
+  watch: "지켜보기", delegate: "위임", routine: "정기 점검", alert: "알림", manual: "직접", "skill-summary": "스킬 요약",
+  review: "AI 리뷰", "skill-build": "스킬 만들기", "skill-test": "스킬 시험", "skill-grade": "스킬 채점", "observe-template": "명령 틀",
+};
+/** run 결과 원값 → 한국어(ORB-262). 표에 없는 값만 원문 그대로. */
+const RUN_OUTCOME_LABEL: Readonly<Record<string, string>> = {
+  "observe-action": "서버 행동", observed: "관측함", "observe-probed": "연결 확인", "observe-unconfirmed": "서버 지문 확인 전", "template-tested": "명령 틀 시험",
+  diagnosed: "진단함", unavailable: "두뇌를 부르지 못함", "orb-look-suggested": "꾸미기 제안", "orb-look-held": "꾸미기 보류",
+  "already-applied": "이미 적용됨", blocked: "막힘", "lease-expired": "시간 초과로 놓음", orphaned: "주인 없이 끝남", pickup: "집음", started: "시작함",
+  succeeded: "성공", running: "실행 중", todo: "할 일", "transient:hold": "잠시 보류", "unconfirmed:hold": "확인 전 보류",
+  completed: "끝남", cancelled: "취소됨", rejected: "거절됨", "skill-rejected": "스킬 거절", applied: "적용됨", declined: "거절됨",
+  proposed: "제안함", received: "받음", queued: "대기", skipped: "건너뜀", refused: "거절됨", held: "보류", hold: "보류", failed: "실패",
+  error: "오류", crash: "멈춤(오류)", ok: "성공", ran: "실행함", review: "리뷰", "review-error": "리뷰 오류", "review-not-run": "리뷰 안 함",
+  "review-refused": "리뷰 거절", "check-refused": "검사 거절", "no-repo": "저장소 없음", "no-command": "명령 없음", "external-head": "바깥 커밋",
+  problems: "문제 있음", receipt: "영수증", unreadable: "못 읽음", "deploy-unknown": "배포 결과 모름",
+};
+const outcomeName = (o: string | null): string | null => (o === null ? null : (RUN_OUTCOME_LABEL[o] ?? o));
+/** 에러로 보이는 줄 — 관측 조각은 에러 앞 정상 로그가 길 수 있어 앞부분만 자르면 에러 줄이 빠진다(ORB-262, Codex r1). */
+const ERROR_LINE = /error|exception|fatal|panic|traceback|fail|denied|refused|timeout|에러|오류|실패/i;
+/**
+ * 실패 기억 본문에 넣을 일감 내용(ORB-262) — 관측 일감이면 에러 줄이 여기 있다. 가린 뒤(GUARD:orb187 — 가리고 자른다)
+ * 에러로 보이는 줄을 최대 8줄(줄마다 200자) 고르고, 없으면 앞 400자.
+ */
+function workBodyOf(app: App, workItemId: string | null): string {
+  if (workItemId === null) return "";
+  try {
+    const masked = maskFor(app)(getWork(app, workItemId).body); // GUARD:orb187-mask-then-cut
+    const errors = masked.split("\n").flatMap((line) => {
+      const l = line.trim();
+      const m = ERROR_LINE.exec(l);
+      if (m === null) return [];
+      // 에러 낱말이 줄 뒤쪽에 있어도 잘리지 않게 그 앞 60자부터 200자(Codex r2).
+      const chars = [...l];
+      const at = [...l.slice(0, m.index)].length;
+      return [chars.slice(Math.max(0, at - 60), Math.max(0, at - 60) + 200).join("")];
+    }).slice(0, 8);
+    return errors.length > 0 ? errors.join("\n") : [...masked].slice(0, 400).join("").trim();
+  } catch {
+    return "";
+  }
+}
 const RUN_STATUS_LABEL: Readonly<Record<string, string>> = { succeeded: "성공", failed: "실패", cancelled: "취소", held: "보류", running: "실행 중" };
 
 /** 실패 기억 제목에 넣을 일감 제목(가린 뒤 80자). 일감이 없거나 지워졌으면 빈 글. */
@@ -551,7 +591,8 @@ function workTitleOf(app: App, workItemId: string | null): string {
 
 export function recordRun(app: App, r: Run): void {
   if (r.projectId === null || r.status === "running") return;
-  const head = r.summary.split("\n")[0]?.trim() || r.outcome || "";
+  const outcome = outcomeName(r.outcome);
+  const head = r.summary.split("\n")[0]?.trim() || outcome || "";
   const refs = r.refs;
   const refLines = [
     Array.isArray(refs.receiptIds) && refs.receiptIds.length > 0 ? `영수증: ${refs.receiptIds.join(", ")}` : null,
@@ -568,7 +609,7 @@ export function recordRun(app: App, r: Run): void {
       projectId: r.projectId,
       kind: "run",
       title: `${kindName} ${statusName}${head ? `: ${head}` : ""}`,
-      body: [`종류: ${kindName} · 상태: ${statusName}${r.outcome ? ` · 결과: ${r.outcome}` : ""}${r.brain ? ` · 두뇌: ${r.brain}` : ""}`, r.summary, r.error ? `오류: ${r.error}` : "", ...refLines]
+      body: [`종류: ${kindName} · 상태: ${statusName}${outcome ? ` · 결과: ${outcome}` : ""}${r.brain ? ` · 두뇌: ${r.brain}` : ""}`, r.summary, r.error ? `오류: ${r.error}` : "", ...refLines]
         .filter((x) => x !== "")
         .join("\n"),
       ref: r.id,
@@ -578,13 +619,17 @@ export function recordRun(app: App, r: Run): void {
   );
   if (r.status === "failed" || r.status === "held") {
     const work = workTitleOf(app, r.workItemId);
+    // 일감 제목·내용(관측 일감이면 에러 줄)도 본문에 — 에러 낱말(예: TypeError)로 지난 실패를 다시 찾게(ORB-262, 명세 §8 수용 7).
+    const workBody = workBodyOf(app, r.workItemId);
     addMemory(
       app,
       {
         projectId: r.projectId,
         kind: "failure",
-        title: `${work === "" ? "" : `${work} — `}${kindName} ${statusName} 원인: ${r.error ?? r.outcome ?? "알 수 없음"}`,
-        body: [`결과: ${r.outcome ?? "?"}`, r.error ? `오류: ${r.error}` : "", r.summary].filter((x) => x !== "").join("\n"),
+        title: `${work === "" ? "" : `${work} — `}${kindName} ${statusName} 원인: ${r.error ?? outcome ?? "알 수 없음"}`,
+        body: [`결과: ${outcome ?? "?"}`, r.error ? `오류: ${r.error}` : "", r.summary, work === "" ? "" : `일감: ${work}`, workBody === "" ? "" : `일감 내용:\n${workBody}`]
+          .filter((x) => x !== "")
+          .join("\n"),
         ref: r.id,
         workItemId: r.workItemId,
       },

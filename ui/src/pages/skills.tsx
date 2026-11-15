@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { ActionButton, Actor, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Shimmer, StateBadge, Tone, When } from "@/components/common";
 import { useApi } from "@/hooks/use-api";
+import { REJECTED_NOTE, SKILL_STATE, cardBadge, skillStateOf, skillTabOf } from "@/lib/skills";
 import { useDir } from "@/hooks/use-directory";
 import { go } from "@/hooks/use-route";
 import { enc, post } from "@/lib/api";
@@ -42,11 +43,7 @@ type Candidate = { run: Run; request: Request | null };
 type Proposal = { skill: Skill; approval: { id: string }; reused: boolean };
 type SkillFile = { path: string; content: string; size: number; sha256: string; role: string };
 
-const STATUS: Record<SkillStatus, { label: string; sym: string; tone: "ok" | "info" | "muted" }> = {
-  active: { label: "켜짐", sym: "●", tone: "ok" },
-  proposed: { label: "제안", sym: "◆", tone: "info" },
-  retired: { label: "꺼짐", sym: "—", tone: "muted" },
-};
+const STATUS = SKILL_STATE;
 const TABS: SkillStatus[] = ["active", "proposed", "retired"];
 const REQUEST_TEXT: Record<Request["status"], { label: string; tone: "info" | "warn" | "ok" | "bad" }> = {
   queued: { label: "자동 요약 대기", tone: "info" },
@@ -98,7 +95,9 @@ function SkillBody({ id }: { id: string }) {
 function SkillRow({ s, readOnly, onChange }: { s: Skill; readOnly: boolean; onChange: () => void }) {
   const dir = useDir();
   const [open, setOpen] = useState(false);
-  const st = STATUS[s.status];
+  const state = skillStateOf(s);
+  const st = SKILL_STATE[state];
+  const badge = cardBadge(s.card);
   const project = dir.projectOf(s.projectId);
   const cardExpired = s.status === "proposed" && s.card !== null && (s.card.status === "expired" || s.card.status === "superseded");
   return (
@@ -127,11 +126,22 @@ function SkillRow({ s, readOnly, onChange }: { s: Skill; readOnly: boolean; onCh
         {s.size !== null && <span className="tnum">{(s.size / 1024).toFixed(1)}KB</span>}
         {s.card && (
           <a href={`#/approvals/${enc(s.card.id)}`} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
-            <StateBadge k={s.card.status} className="h-5 px-2 text-[11px]" />
+            {badge ? (
+              <Tone tone={badge.tone} className="h-5 px-2 text-[11px]">
+                <span aria-hidden="true">{badge.sym}</span> {badge.text}
+              </Tone>
+            ) : (
+              <StateBadge k={s.card.status} className="h-5 px-2 text-[11px]" />
+            )}
             카드 <ArrowRight className="size-3" />
           </a>
         )}
       </div>
+      {state === "rejected" && (
+        <div className="mt-2">
+          <Notice tone="warn" icon={<span aria-hidden="true">✕</span>}>{REJECTED_NOTE}</Notice>
+        </div>
+      )}
       {cardExpired && (
         <div className="mt-2">
           <Notice tone="warn" icon={<span aria-hidden="true">↻</span>}>
@@ -143,7 +153,7 @@ function SkillRow({ s, readOnly, onChange }: { s: Skill; readOnly: boolean; onCh
         <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-border hover:bg-muted">
           {open ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />} {open ? "본문 닫기" : "본문 보기"}
         </button>
-        {s.status !== "retired" && (
+        {s.status !== "retired" && state !== "rejected" && (
           <ActionButton
             size="xs"
             variant="ghost"
@@ -300,7 +310,8 @@ export function SkillsPage() {
     q.reload();
     bumpChange();
   };
-  const by = (st: SkillStatus) => q.data?.skills.filter((s) => s.status === st) ?? [];
+  // 거절된 제안은 '꺼짐' 탭으로(ORB-263) — 제안 탭에 남아 켜기 카드가 적용된 것처럼 읽히지 않게.
+  const by = (st: SkillStatus) => q.data?.skills.filter((s) => skillTabOf(s) === st) ?? [];
   return (
     <div className="space-y-6">
       <PageHeader

@@ -400,3 +400,27 @@ test("카드 8000자 한도 안에서 모든 파일 목록·꾸러미 해시를 
   assert.match(p.approval.body, /나머지는 스킬 화면에서/);
   assert.ok(p.approval.body.includes(p.skill.proposalHash));
 });
+
+// ── ORB-263 — 거절을 적용한 제안은 닫힌다(꺼짐, 켜진 적 없음) · 같은 글을 다시 제안할 수 있다 ──
+test("ORB-263 거절을 적용하면 제안이 닫히고(꺼짐·activatedAt 없음) 맥락에 안 붙으며, 같은 글을 다시 제안하면 새 판", () => {
+  const { app, a, owner } = world();
+  const text = md("uat-reject", "거절될 스킬", "1. 범위를 정한다");
+  const p = proposeSkill(app, { text, scope: "project", projectId: a }, "test");
+  answer(app, p.approval.id, owner, "reject");
+  assert.equal(getSkill(app, p.skill.id).status, "proposed", "접수만으론 아무것도 바뀌지 않는다");
+  applyApproval(app, p.approval.id, "test");
+  const closed = getSkill(app, p.skill.id);
+  assert.equal(closed.status, "retired"); assert.equal(closed.activatedAt, null); assert.ok(closed.retiredAt);
+  assert.equal(getApproval(app, p.approval.id).answer, "reject");
+  assert.match(getApproval(app, p.approval.id).applyResult ?? "", /거절로 닫았어요 — 다시 켜려면 새로 제안해 주세요/);
+  assert.equal(listSkills(app, { status: "proposed" }).length, 0, "제안 목록에 남았다");
+  assert.equal(listSkills(app, { status: "active" }).length, 0, "거절이 켜기가 됐다");
+  assert.doesNotMatch(ctx(app, a, "범위"), /uat-reject/);
+  const again = proposeSkill(app, { text, scope: "project", projectId: a }, "test");
+  assert.notEqual(again.skill.id, p.skill.id, "거절된 제안을 다시 돌려줬다"); assert.equal(again.reused, false);
+  assert.equal(getSkill(app, again.skill.id).status, "proposed");
+  // 보류 같은 다른 답은 제안을 닫지 않는다.
+  const q = proposeSkill(app, { text: md("uat-hold", "보류", "본문"), scope: "project", projectId: a }, "test");
+  const hold = getApproval(app, q.approval.id).options.find((o) => o.answer !== "approve" && o.answer !== "reject");
+  if (hold) { answer(app, q.approval.id, owner, hold.answer); applyApproval(app, q.approval.id, "test"); assert.equal(getSkill(app, q.skill.id).status, "proposed"); }
+});

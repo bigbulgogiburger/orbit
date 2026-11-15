@@ -61,6 +61,11 @@ export type ApprovalKind = {
   /** 답에 따른 효과. 효과가 없으면 null 을 돌려준다. 던지면 적용하지 않고 답은 접수 상태로 남는다. */
   apply: (app: App, a: Approval, actor: string) => string | null;
   /**
+   * 승인이 아닌 답(거절·보류 …)을 적용할 때 부른다(ORB-263) — 효과는 내지 않고 그 답으로 닫을 것만 닫는다(예: 거절된 스킬 제안).
+   * 승인 효력은 여전히 apply 뿐이다. 던지면 적용하지 않고 답은 접수 상태로 남는다.
+   */
+  applyDecline?: (app: App, a: Approval, actor: string) => string | null;
+  /**
    * 적용된 승인의 효과가 아직 살아 있는가 — 카드 밖에서 효과가 풀릴 수 있는 종류만 둔다(예: 스킬은 끄기·새 판으로 은퇴).
    * 결정 기억이 두뇌 맥락에 들어가기 직전에 부른다(D-020: 효력 없는 결정은 다음 작업에 쓰지 않는다). 없으면 살아 있다고 본다.
    */
@@ -347,7 +352,7 @@ export function applyApproval(app: App, id: string, actor: string): Approval {
       app.bus.emit("approval", { id: a.id, projectId: a.projectId ?? undefined });
       return { a, stale };
     }
-    const result = a.answer === "approve" ? kind.apply(app, a, actor) : null;
+    const result = a.answer === "approve" ? kind.apply(app, a, actor) : (kind.applyDecline?.(app, a, actor) ?? null);
     run(app.db, "UPDATE approvals SET status = 'applied', applied_at = ?, apply_result = ? WHERE id = ? AND status = 'answered'", app.now().toISOString(), result, a.id);
     audit(app, actor, "approval.apply", a.id, { answer: a.answer, result });
     app.bus.emit("approval", { id: a.id, projectId: a.projectId ?? undefined });

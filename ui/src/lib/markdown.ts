@@ -1,8 +1,38 @@
-// 머리글·문단·목록만 읽는다. 링크·HTML 등은 계속 글자다.
+// 머리글·문단·목록·머리말(---)·굵게(**)만 읽는다. 링크·HTML 등은 계속 글자다.
 export type MarkdownBlock =
+  | { kind: "frontmatter"; text: string }
   | { kind: "heading"; level: number; text: string }
   | { kind: "paragraph"; text: string }
   | { kind: "list"; ordered: boolean; start: number; items: { text: string; children: MarkdownBlock[] }[] };
+
+/** 굵게(**글**)를 나눈다(ORB-263) — 짝이 맞는 것만, 나머지 별표는 글자 그대로. */
+export function inlineParts(text: string): { text: string; bold: boolean }[] {
+  const out: { text: string; bold: boolean }[] = [];
+  let last = 0;
+  for (const m of text.matchAll(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g)) {
+    if (m.index > last) out.push({ text: text.slice(last, m.index), bold: false });
+    out.push({ text: m[1]!, bold: true });
+    last = m.index + m[0].length;
+  }
+  if (last < text.length || out.length === 0) out.push({ text: text.slice(last), bold: false });
+  return out;
+}
+
+/**
+ * 머리말 여는 줄 — `---` 또는 `---json` 처럼 붙은 이름. 닫는 `---` 가 있고, 안의 첫 의미 있는 줄(서버 yamlHead 처럼
+ * 빈 줄·`#` 주석은 건너뜀)이 '키: 값' 이나 `{` 로 시작할 때만 머리말.
+ */
+const FRONT_OPEN = /^---([a-z]+)?[ \t]*$/;
+function frontmatterAt(lines: string[], i: number): number | null {
+  const open = FRONT_OPEN.exec(lines[i]!);
+  if (open === null) return null;
+  let j = i + 1;
+  while (j < lines.length && !/^---[ \t]*$/.test(lines[j]!) && (lines[j]!.trim() === "" || /^#/.test(lines[j]!))) j++;
+  const first = lines[j] ?? "";
+  if (open[1] === undefined && !/^[A-Za-z][A-Za-z0-9_-]*:/.test(first) && !first.trimStart().startsWith("{")) return null;
+  for (let k = i + 1; k < lines.length; k++) if (/^---[ \t]*$/.test(lines[k]!)) return k;
+  return null;
+}
 
 const itemOf = (line: string) => /^( *)([-+*]|[0-9]{1,9}\.)[ \t]+(.*)$/.exec(line);
 
@@ -30,6 +60,8 @@ export function parseMarkdown(text: string): MarkdownBlock[] {
   while (i < lines.length) {
     const line = lines[i]!;
     if (line.trim() === "") { i++; continue; }
+    const close = frontmatterAt(lines, i);
+    if (close !== null) { out.push({ kind: "frontmatter", text: lines.slice(i + 1, close).join("\n") }); i = close + 1; continue; }
     const heading = /^(#{1,6})[ \t]+(.+)$/.exec(line);
     const item = itemOf(line);
     if (heading) { out.push({ kind: "heading", level: heading[1]!.length, text: heading[2]! }); i++; }
@@ -37,7 +69,8 @@ export function parseMarkdown(text: string): MarkdownBlock[] {
     else {
       const paragraph = [line];
       i++;
-      while (i < lines.length && lines[i]!.trim() !== "" && !/^(#{1,6})[ \t]+/.test(lines[i]!) && !itemOf(lines[i]!)) paragraph.push(lines[i++]!);
+      // 머리말(---)은 빈 줄 없이 바로 이어져도 문단에 붙이지 않는다(스킬 카드의 'SKILL.md 미리보기' 줄 다음, ORB-263).
+      while (i < lines.length && lines[i]!.trim() !== "" && !/^(#{1,6})[ \t]+/.test(lines[i]!) && !itemOf(lines[i]!) && frontmatterAt(lines, i) === null) paragraph.push(lines[i++]!);
       out.push({ kind: "paragraph", text: paragraph.join("\n") });
     }
   }
