@@ -14,7 +14,7 @@ import type { CredentialSnapshot } from "./secrets.ts";
 import { maskJournal } from "./group.ts";
 import type { Source } from "./types.ts";
 import type { Template } from "./types.ts";
-import { CLOUD_CLI, fillSlots, KEY_ENV, parseOutput, parseOutputPage, requireTemplate, templateHash, type SlotValues } from "./template.ts";
+import { CLOUD_CLI, fillSlots, hasProfile, KEY_ENV, parseOutput, parseOutputPage, requireTemplate, templateHash, type SlotValues } from "./template.ts";
 import { appliedTemplate } from "./template-card.ts";
 import { CLI_TEXT, CliProblemError, type CliProblemCode, isGuidedCli, loginFailed, moduleMissing, permissionDenied, profileMissing, runOutcomeOf, ssoExpired, tagRun } from "./cli-guide.ts";
 
@@ -294,6 +294,7 @@ export async function templateRead(app: App, s: Source, tpl: Template, credentia
   if (s.connection.kind !== "cli-template" || CLOUD_CLI[s.connection.cloud] !== tpl.spec.cli) throw new OrbitError("HOLD", "명령 틀 원천 종류가 달라요");
   const spec = tpl.spec; requireTemplate(spec);
   const keyAuth = s.connection.auth.kind === "keys";
+  if (keyAuth && hasProfile(spec)) throw new TemplateReadError("credentials", "금고 키 원천의 틀에 --profile 이 있어요 — 프로필이 금고 키 대신 쓰이니 틀을 다시 만들어 주세요"); // ORB-298 Codex r1
   // The default mode passes this PC's AWS env keys; the CLI prefers them over a login, so `aws login` cannot fix them (Codex delta8).
   const envKeys = !keyAuth && spec.cli === "aws" && !!credentials.defaults.AWS_ACCESS_KEY_ID;
   const env = childEnv(app.env);

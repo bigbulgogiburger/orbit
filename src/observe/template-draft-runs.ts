@@ -14,7 +14,7 @@ import { loadCredentials } from "./secrets.ts";
 import { personOf } from "./template-card.ts";
 import { checkTemplate } from "./template.ts";
 import { getTemplateDraft, saveTemplateDraft, type TemplateDraft } from "./template-drafts.ts";
-import { dataBlock, draftText, parseTemplateReply, TEMPLATE_INSTRUCTIONS, type TemplateReply } from "./template-draft-format.ts";
+import { dataBlock, draftText, parseTemplateReply, templateInstructions, type TemplateReply } from "./template-draft-format.ts";
 
 const pending = new Set<Promise<unknown>>();
 registerPending("observe-template-drafts", () => [...pending]);
@@ -48,7 +48,7 @@ export function chatTemplateDraft(app: App, id: string, message: unknown, actor:
       }
       cwd = await mkdtemp(join(tmpdir(), "orbit-template-draft-"));
       // Only cloud/auth and masked conversation are supplied. No source object, vault ref or logs.
-      const prompt = TEMPLATE_INSTRUCTIONS + "\n" + dataBlock({ cloud: s.connection.cloud, auth: s.connection.auth.kind, chat: d.chat.slice(-40).map(({ role, text }) => ({ role, text })) });
+      const prompt = templateInstructions(s.connection.cloud, s.connection.auth.kind) + "\n" + dataBlock({ cloud: s.connection.cloud, auth: s.connection.auth.kind, chat: d.chat.slice(-40).map(({ role, text }) => ({ role, text })) });
       const beforeBrain = admit(app, { kind: "review", trigger: "human", skillDraft: true, projectId: s.projectId, brain: profile.name, agentId: null, runId });
       if (!beforeBrain.ok) throw new OrbitError("HOLD", "두뇌 시작 직전 ESTOP·예산 조건이 바뀌었어요");
       let reply: TemplateReply | undefined; let invalid = false;
