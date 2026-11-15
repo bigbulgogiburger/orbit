@@ -300,7 +300,8 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     endRun(app, c.runId, {
       status,
       outcome,
-      summary: clean(`${o.summary} — ${SANDBOX_NOTE}`, 1000),
+      // 작업공간 경고는 두뇌가 그 작업공간에서 돈 결과에만 — 사람이 멈춤·작업공간 전 막힘 뒤에 상관없는 경고를 붙이지 않는다(ORB-301).
+      summary: clean(wt !== null && status !== "cancelled" ? `${o.summary} — ${SANDBOX_NOTE}` : o.summary, 1000),
       error: o.error === undefined ? null : clean(o.error, 2000),
       usage: spent.usage,
       costUsd: spent.usd,

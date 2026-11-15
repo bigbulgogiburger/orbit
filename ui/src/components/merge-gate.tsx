@@ -177,7 +177,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
                     changed={changed}
                     onAct={(f) => (f === null ? stale() : guard(f, post(`${base}/human-review`, humanReviewBody(f, v, scope.trim()))))}
                     confirmTitle={v === "approve" ? "검토함(승인)으로 남길까요?" : "거절 검토로 남길까요?"}
-                    confirm={v === "approve" ? "이 tree·정책을 직접 읽었다는 사람의 검토 기록이에요(리뷰를 대신해요 — 병합 승인은 결정 카드로). 새 커밋이 오면 효력이 없어져요." : "거절 기록은 이 tree 의 병합을 막아요. 뒤집으려면 같은 사람이 더 늦게 승인해야 해요."}
+                    confirm={v === "approve" ? "이 tree·정책을 직접 읽었다는 사람의 검토 기록이에요(리뷰를 대신해요 — 병합 승인은 결정 카드로). 변경 내용(tree)이 바뀌면 효력이 없어져요." : "거절 기록은 이 tree 의 병합을 막아요. 뒤집으려면 같은 사람이 더 늦게 승인해야 해요."}
                     confirmLabel="기록"
                     danger={v === "reject"}
                     ok="검토 기록을 남겼어요"

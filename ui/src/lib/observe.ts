@@ -51,10 +51,13 @@ export type { NextStep };
  * 진단 요약 → 사람이 읽을 이유 + 다음 길. 서버가 입장 검사 거절을 "<코드>: <이유>" 로 남기므로 앞의 영어 코드를 떼고,
  * 코드로 갈 곳을 고른다(격리 실행 장소 없음 → 실행 장소·프로젝트 무인 허용, 모두 멈춤 → 하트비트, 예산 → 예산).
  */
-export function diagnosisNote(summary: string, projectId: string | null | undefined): { reason: string; links: NextStep[] } {
+export function diagnosisNote(summary: string, projectId: string | null | undefined, estopNow?: boolean): { reason: string; links: NextStep[] } {
   const { code, text } = splitCode(summary);
+  // 모두 멈춤 때문에 건너뛴 옛 진단인데 지금은 풀렸으면 — 그때 일로 말하고 「모두 멈춤 풀기」를 보이지 않는다(ORB-301). 모르면(undefined) 예전처럼.
+  if (code === "ESTOP" && estopNow === false) return { reason: ESTOP_LIFTED, links: [] };
   return { reason: text, links: nextSteps(code, projectId) };
 }
+export const ESTOP_LIFTED = "그때 모두 멈춤(ESTOP) 중이라 건너뛰었어요 — 지금은 풀렸으니 다시 진단할 수 있어요.";
 
 /** 진단을 누른 뒤 알림. */
 export function diagnoseToast(d: DiagnoseReply): { text: string; tone: "ok" | "warn" | "bad" } {

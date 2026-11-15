@@ -77,7 +77,7 @@ type OpsBrain = {
 let opsBrain: OpsBrain | undefined;
 export const registerOpsBrain = (fn: OpsBrain): void => { if (opsBrain) throw new Error("관측 두뇌가 이미 있어요"); opsBrain = fn; };
 export const operationsBrain = (): OpsBrain | undefined => opsBrain;
-type OpsWake = { begin(app: App, r: { projectId: string; agentId: string; workItemId: string; version: number; runId: string }): string | null; end(app: App, id: string, outcome: string): void };
+type OpsWake = { begin(app: App, r: { projectId: string; agentId: string; workItemId: string; version: number; runId: string; trigger: "human" | "auto" }): string | null; end(app: App, id: string, outcome: string): void };
 let opsWake: OpsWake | undefined;
 export const registerOpsWake = (fn: OpsWake): void => { if (opsWake) throw new Error("관측 점유가 이미 있어요"); opsWake = fn; };
 export const operationsWake = (): OpsWake | undefined => opsWake;

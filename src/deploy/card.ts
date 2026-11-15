@@ -57,7 +57,15 @@ export function cardStale(app: App, a: Approval): string | null {
     if (latest?.id !== a.id || !a.expiresAt || a.expiresAt <= app.now().toISOString()) return "CARD_EXPIRED"; // GUARD:deploy-fresh
     finalGit(app, i);
     return null;
-  } catch (e) { return e instanceof OrbitError && e.message.startsWith("COMMIT_NOT_ON_REMOTE:") ? "COMMIT_NOT_ON_REMOTE" : "DEPLOYMENT_UNVERIFIED"; }
+  } catch (e) { return staleCode(e); }
+}
+/**
+ * 낡음 확인 중 막힌 이유를 그대로 말한다(ORB-301 Z-37) — 배포 가지에 새 커밋(STALE_COMMIT)·묶인 내용이 바뀜(INTENT_CHANGED) 같은
+ * 배포 자신의 HOLD 코드는 그 코드로, 그 밖(읽기 실패 등)은 확인하지 못함(DEPLOYMENT_UNVERIFIED). 어느 쪽이든 낡음이다(fail-closed).
+ */
+function staleCode(e: unknown): string {
+  if (!(e instanceof OrbitError) || e.code !== "HOLD") return "DEPLOYMENT_UNVERIFIED";
+  return /^([A-Z][A-Z_]{2,59})(?::|$)/.exec(e.message)?.[1] ?? "DEPLOYMENT_UNVERIFIED";
 }
 registerApprovalKind("deploy", {
   label: "Jenkins 배포 요청(한 번)", expireWhenStale: true, staleReason: cardStale,

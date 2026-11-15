@@ -208,3 +208,9 @@ export function hideCodes(text: string): string {
     .trim();
   return out === "" ? text : out;
 }
+
+/** 홈 소식의 실행 제목 — 끝난 모양을 상태대로(ORB-301: 사람이 멈춘 맡기기가 '마쳤어요'로 보였다). 모르는 상태는 예전처럼 '마쳤어요'. */
+export function runNewsTitle(what: string, status: string): string {
+  const end: Record<string, string> = { running: "하고 있어요", succeeded: "마쳤어요", cancelled: "멈췄어요", failed: "실패했어요", held: "보류했어요" };
+  return `${what} 실행을 ${end[status] ?? "마쳤어요"}`;
+}

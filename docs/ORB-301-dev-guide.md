@@ -1,0 +1,23 @@
+# ORB-301 — 만료 배포 카드 이유 · 하트비트·진단 줄이 바뀐 상태를 못 따라감 · 홈 칩
+
+이슈 #301 · 가지 `feat/ORB-301` · 무인 진행(이슈 본문 '수정 방향' 그대로, `(unattended)` 표기는 상태 기록에). **판정(HOLD·STALE·적용된 답만 효력)은 바꾸지 않았다** — 보이는 글과 길, 기록의 출처만.
+
+## 최신 main(#303 머지 뒤)에서 다시 확인
+| # | 항목 | 지금 main | 고침 |
+|---|------|-----------|------|
+| 1 | Z-37 만료 배포 카드 영어 이유 · 만료 뒤 '기한' | **이미 고쳐짐(#303, ORB-289)** — `endedCardView` 가 배포 이유를 `deploy-text` 문장으로, 기한은 열린·접수 카드만. 남은 것: 서버 `cardStale` 의 catch 가 `STALE_COMMIT`·`INTENT_CHANGED` 같은 배포 자신의 HOLD 코드까지 `DEPLOYMENT_UNVERIFIED` 로 묶음 | `src/deploy/card.ts` `staleCode` — HOLD 코드면 그 코드, 그 밖(읽기 실패 등)만 `DEPLOYMENT_UNVERIFIED`. 어느 쪽이든 낡음(fail-closed) |
+| 2 | 적용된 배포 카드 '결과는 위에' 인데 아래 · 결과 줄 'ESTOP' 원어 | 기한은 #303 에서 고쳐짐. 배포 결과(`DeployApproval`)는 아직 본문 아래, 적용 결과 문구 `…ESTOP 을 다시 확인해요` | `DeployApproval` 을 상태·결과 칸 바로 아래(본문 위)로. 서버 적용 문구 '배포 요청을 보낼 때 모두 멈춤 상태를 다시 확인해요' |
+| 3 | Z-01 하트비트 '? 격리 장소 · docker 엔진 확인 전' | (아래 '3번' 절) | |
+| 4 | 진단 줄이 ESTOP 풀린 뒤에도 '모두 멈춤 중'+「모두 멈춤 풀기」 | 진단 기록(skipped `ESTOP: …`)을 지금 상태와 견주지 않음 | `GET /api/observe/work/:id` 에 `estop`(지금 값). `diagnosisNote(…, estopNow)` — ESTOP 으로 건너뛴 기록인데 지금 꺼져 있으면 '그때 모두 멈춤 중이라 건너뛰었어요 — 지금은 풀렸으니 다시 진단할 수 있어요', 링크 없음. ESTOP 을 켜고 끄면 `heartbeat` 변경 알림(SSE)으로 화면이 다시 읽는다 |
+| 5 | 사람이 누른 진단이 '트래커 · 일감 집기' | 관측 점유 깨움(`registerOpsWake`)이 늘 `source:"tracker"`·`trigger:"auto"` | `OpsWake.begin` 에 `trigger` — 사람 = `manual`·`human`, 자동 = `tracker`·`auto`. 화면 `wakeWho` — 관측 진단 깨움은 '관측 진단', 출처는 '사람이 깨움' / '관측 일감' |
+| 6 | 사람이 멈춘 맡기기가 홈에 '마쳤어요' · 멈춤 이유 뒤 worktree 경고 | 홈 제목이 running 아니면 늘 '마쳤어요', 맡기기 요약에 늘 `SANDBOX_NOTE` | `runNewsTitle` — 멈췄어요/실패했어요/보류했어요/마쳤어요. 요약의 작업공간 경고는 작업공간을 만든 뒤·사람이 멈추지 않은 결과에만 |
+| 7 | 홈 칩 「막힘 · 빈틈」·「경보」가 같은 거르기 | 둘 다 `filter === "alert"` | 칩 하나로 합침 '막힘·빈틈 N · 경보 M'(아래 탭 '막힘·경보'와 같은 거르기). 경보가 있으면 빨강 |
+| 8 | AI 리뷰 안 돌린 변경 — 카드 '오래됨(STALE_TREE)' vs 게이트 '미실행' | 카드는 이 변경 리뷰가 없으면 저장소의 다른 리뷰를 빌려 봄(`orb149-own`) | 카드도 이 변경의 리뷰만(`changeReviews`) — 게이트와 같은 출처, 없으면 '미실행'. 둘 다 HOLD 쪽이라 판정은 같다 |
+| 9 | '새 커밋이 오면 답이 적용되지 않아요' vs 빈 커밋은 이어짐 | 동작은 tree 기준(맞음), 문구만 커밋 | 결정 카드 '변경 내용(tree)이나 정책이 바뀌면 … 내용이 같은 커밋(빈 커밋·메시지만 고침)은 그대로 이어져요', 다른 변경 카드 절·사람 검토 확인 글도 tree 로 |
+
+## 3번
+<!-- B4(ORB-297) 머지 뒤 채운다 -->
+
+## 시험
+- 새 `test/web/orb301-display.test.ts`(s4) 5건 — 배포 카드 STALE_COMMIT 만료·한국어·적용 문구 ESTOP 원어 없음 / 배포 결과가 본문 위 / 진단 줄 ESTOP 풀림·API 의 `estop` 이 켬·끔을 따라감 / 사람이 누른 진단 깨움 = manual·human·'사람이 깨움 · 관측 진단' / 홈 제목·칩 하나·tree 문구. 고친 파일만 되돌리면 다섯 다 단언으로 실패(확인함)
+- 고친 단언: `test/runner/card.test.ts`(새 tree 의 AI 리뷰 = `NOT_RUN`·reviewId 없음 — 옛 '오래됨' 단언을 같은 세기로 바꿈) · `test/delegate/delegate.test.ts`(멈춤 요약에 '사람이 멈췄어요'·작업공간 경고 없음 — 단언 더함) · `test/observe/observe.test.ts`(`begin` 에 `trigger` 인자)

@@ -255,7 +255,7 @@ export async function diagnose(app: App, workId: string, sourceId: string, trigg
       const a = admit(app, { kind: "observe-diagnose", trigger, projectId: s.projectId, agentId, brain, workItemId: workId });
       if (!a.ok) throw new OrbitError("HOLD", `${a.code}: ${a.reason}`);
       d.runId = startRun(app, { kind: "manual", projectId: s.projectId, workItemId: workId, agentId, brain, refs: { observe: true, operation: "diagnosis" }, leaseSec: 900 }).id;
-      wakeId = operationsWake()!.begin(app, { projectId: s.projectId, workItemId: workId, agentId, version: work.version, runId: d.runId });
+      wakeId = operationsWake()!.begin(app, { projectId: s.projectId, workItemId: workId, agentId, version: work.version, runId: d.runId, trigger });
       if (!wakeId || !checkoutWork(app, workId, d.runId, agentId)) throw new OrbitError("CONFLICT", "진단 일감이 이미 점유됐어요");
       d.status = "running";
       run(app.db, "INSERT INTO observe_diagnostics VALUES (?, ?, ?, ?, ?, ?)", id, workId, sourceId, d.runId, d.status, JSON.stringify(d.data));

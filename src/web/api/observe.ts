@@ -1,5 +1,6 @@
 import { OrbitError } from "../../core/errors.ts";
 import { canApprove } from "../../org/projects.ts";
+import { estopState } from "../../heartbeat/index.ts";
 import { getWork } from "../../org/work.ts";
 import { actionsFor, addSource, cliGuides, clearSourceSecret, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionOf, executionsFor, getSource, incidentFor, listSources, nextReadAt, proposeAction, readSource, removeSource, scanHost, setAction, setSourceSecret, sourcePresence } from "../../observe/index.ts";
 import { estopState } from "../../heartbeat/index.ts";
@@ -38,7 +39,8 @@ route("GET", "/api/observe/work/:id", (c) => {
   const w = getWork(c.app, c.params.id!);
   const incident = incidentFor(c.app, w.id);
   const sources = incident ? listSources(c.app, w.projectId).filter((s) => incident.sourceIds.includes(s.id)) : [];
-  return { incident, sources, diagnoses: diagnoses(c.app, w.id), actions: sources.flatMap((s) => actionsFor(c.app, s.id)), executions: incident ? executionsFor(c.app, w.id) : [] };
+  // estop: 지금 모두 멈춤인지(ORB-301) — 'ESTOP 이라 건너뛴' 옛 진단 줄이 풀린 뒤에도 「모두 멈춤 풀기」를 계속 보이지 않게. 켜고 끄면 하트비트 변경 알림으로 화면이 다시 읽는다.
+  return { incident, sources, diagnoses: diagnoses(c.app, w.id), actions: sources.flatMap((s) => actionsFor(c.app, s.id)), executions: incident ? executionsFor(c.app, w.id) : [], estop: estopState(c.app.home).on };
 });
 route("POST", "/api/observe/work/:id/diagnose", (c) => {
   const w = getWork(c.app, c.params.id!); approve(c, w.projectId);

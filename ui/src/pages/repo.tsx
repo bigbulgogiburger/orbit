@@ -416,7 +416,7 @@ export function RepoPage({ id, root, range, rangeProblem = null }: { id: string;
           <div>
             <h3 className="mb-1 text-sm font-semibold">효력</h3>
             <p className="text-sm text-pretty text-muted-foreground">
-              tree <span className="font-mono">{short(v.tree, 12)}</span> · 이 정책까지만. 새 커밋이 오거나 정책이 바뀌면 이 카드의 답은 적용되지 않아요.
+              tree <span className="font-mono">{short(v.tree, 12)}</span> · 이 정책까지만. 변경 내용(tree)이나 정책이 바뀌면 이 카드의 답은 적용되지 않아요 — 내용이 같은 커밋(빈 커밋·메시지만 고침)은 그대로 이어져요.
             </p>
             <p className="mt-1 text-xs text-pretty text-muted-foreground">
               판정은 저장소의 실제 git 객체 기준이에요(replace 바꿔치기는 따르지 않아요). Orbit 밖에서 직접 병합한 결과까지는 보장하지 않아요.
@@ -455,7 +455,7 @@ export function RepoPage({ id, root, range, rangeProblem = null }: { id: string;
           {(c.invalid ?? []).length > 0 && <p className="px-3 pt-2 text-xs text-warn">읽지 못한 카드 파일: {(c.invalid ?? []).join(", ")}</p>}
         </Section>
         {(c.others ?? []).length > 0 && (
-          <Section title="이 저장소의 다른 변경 카드" description="다른 tree(이전 커밋·다른 가지)의 카드예요. 지금 변경에는 효력이 없어요 — 새 커밋이 오면 옛 답은 따라오지 않아요. 누르면 그 범위로 열어요." bodyClassName="px-2 pb-2">
+          <Section title="이 저장소의 다른 변경 카드" description="다른 tree(이전 커밋·다른 가지)의 카드예요. 지금 변경에는 효력이 없어요 — 변경 내용(tree)이 바뀌면 옛 답은 따라오지 않아요. 누르면 그 범위로 열어요." bodyClassName="px-2 pb-2">
             <ul className="divide-y divide-border/50">
               {(c.others ?? []).map((o) => {
                 const r = repoRangeOf(o.head, o.base);

@@ -281,6 +281,8 @@ export function ApprovalPage({ id }: { id: string }) {
             )}
           </div>
           {a.kind === "observe-action" && <ObserveRun a={a} exec={exec.data?.execution} failed={exec.error !== null} refresh={() => { exec.reload(); refresh(); }} />}
+          {/* 배포 결과·요청 단추도 본문 위에 — 적용된 배포 카드의 '적용한 결과는 위에 있어요'가 맞게(ORB-301). */}
+          {a.kind === "deploy" && <DeployApproval a={a} />}
           {/* 기한은 아직 답·적용을 기다리는 카드에만 — 끝난 카드에 'N분 뒤'가 남아 시간이 있는 것처럼 읽히지 않게(ORB-289 G-34·S54). */}
           {(a.status === "open" || a.status === "answered") && a.expiresAt && (
             <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -289,7 +291,6 @@ export function ApprovalPage({ id }: { id: string }) {
           )}
           {a.status === "applied" && <p className="mt-5 text-xs text-pretty text-muted-foreground">{APPLIED_BODY_NOTE}</p>}
           <Markdown text={localizeTimes(a.body)} className="mt-5 text-[15px]" />
-          {a.kind === "deploy" && <DeployApproval a={a} />}
           {(a.kind === "brain-permission" || a.kind === "skill-activate") && <EvidenceRuns a={a} />}
 
         </section>

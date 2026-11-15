@@ -78,3 +78,15 @@ export function wakeLine(w: WakeLike): WakeLine {
     line.link = { text: outcome === "proposed" ? "착수 카드 보기" : "일감 보기", href: `#/work/${encodeURIComponent(workId)}` };
   return line;
 }
+
+const WAKE_SOURCE: Record<string, string> = { change: "새 변경", timer: "할 일 집기", tracker: "트래커", manual: "사람이 깨움", routine: "정기 점검", retry: "다시 시도" };
+const WAKE_WORK: Record<string, string> = { watch: "변경 검사", pickup: "일감 집기", routine: "정기 점검" };
+
+/**
+ * 깨우기의 출처·일 이름(ORB-301) — 관측 진단 깨움(target.observe)은 '트래커 · 일감 집기'가 아니라 '관측 진단'이고,
+ * 사람이 누른 진단은 '사람이 깨움'(서버가 manual·human 으로 남김), 자동 진단은 '관측 일감'.
+ */
+export function wakeWho(w: { source: string; work: string; trigger: string; target?: Record<string, unknown> | null }): { source: string; work: string } {
+  if (w.target?.observe === true) return { source: w.trigger === "human" ? WAKE_SOURCE.manual! : "관측 일감", work: "관측 진단" };
+  return { source: WAKE_SOURCE[w.source] ?? w.source, work: WAKE_WORK[w.work] ?? w.work };
+}
