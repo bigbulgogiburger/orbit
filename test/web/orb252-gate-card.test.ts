@@ -285,10 +285,14 @@ test("ORB-252 화면: 빈 변경(base = head)엔 「결정 카드 받기」·추
 });
 
 test("ORB-252 E-09: 새 커밋으로 옛 답이 효력을 잃었으면 카드가 없다는 말 옆에 그 이유 한 줄", () => {
-  assert.equal(decision.priorAnswerNote([]), null);
-  assert.equal(decision.priorAnswerNote([{ answer: null, state: "OPEN" }]), null);
-  const note = decision.priorAnswerNote([{ answer: null, state: "OPEN" }, { answer: "approve", state: "APPLIED" }]);
+  const B = "a".repeat(40);
+  assert.equal(decision.priorAnswerNote([], B), null);
+  assert.equal(decision.priorAnswerNote([{ answer: null, state: "OPEN", base: B }], B), null);
+  const note = decision.priorAnswerNote([{ answer: null, state: "OPEN", base: B }, { answer: "approve", state: "APPLIED", base: B }], B);
   assert.match(note ?? "", /새 커밋으로 변경 내용\(tree\)이 바뀌어 그 답은 이 변경에 쓰이지 않아요/);
+  // ORB-290 S37: 관계없는 다른 가지(다른 base)의 답으로는 안내하지 않는다 · base 를 모르면 말하지 않는다.
+  assert.equal(decision.priorAnswerNote([{ answer: "reject", state: "APPLIED", base: "b".repeat(40) }], B), null);
+  assert.equal(decision.priorAnswerNote([{ answer: "reject", state: "APPLIED", base: B }], null), null);
   const t = textOf(renderRepo(VIEW, { others: [{ cardId: "old", version: 1, state: "APPLIED", answer: "approve", tree: "t", head: "h".repeat(40), base: "a".repeat(40), at: "2026-11-15T00:00:00Z" }] }));
   assert.match(t, /아직 결정 카드가 없어요/);
   assert.match(t, /그 답은 이 변경에 쓰이지 않아요/);
@@ -316,6 +320,9 @@ test("ORB-252 C-14: 주소의 base 가 커밋 id 가 아니면(base=main) 말없
   const h = "b".repeat(40);
   assert.deepEqual(decision.repoRangeOf(h, "main"), {});
   assert.match(decision.rangeProblemOf(h, "main") ?? "", /주소의 base 를 읽지 못했어요/);
+  // ORB-290 S58: 맞게 적은 head 도 함께 버렸다고 말한다.
+  assert.match(decision.rangeProblemOf(h, "main") ?? "", /주소의 head 도 쓰지 않았어요/);
+  assert.doesNotMatch(decision.rangeProblemOf(null, "main") ?? "", /도 쓰지 않았어요/);
   assert.match(decision.rangeProblemOf(null, "main") ?? "", /head·base/);
   assert.equal(decision.rangeProblemOf(h, "a".repeat(40)), null);
   assert.equal(decision.rangeProblemOf(null, null), null);

@@ -131,11 +131,13 @@ test("화면 해시: 같은 증거면 같고, amend 로 커밋만 바뀌어도 �
   assert.equal(a3.view.tree, a1.view.tree);
   assert.equal(a3.hash, a1.hash, "amend 가 카드 해시를 바꿨다");
 
-  // 새 커밋: tree 가 바뀌어 검사·AI 리뷰가 오래됨이 되고 해시가 달라진다.
+  // 새 커밋: tree 가 바뀌어 해시가 달라진다. 검사는 머지 게이트와 같은 출처(이 변경의 영수증)만 보므로 새 tree 는 '미실행'(ORB-290 S35 — 게이트와 엇갈리지 않게),
+  // AI 리뷰는 앞 변경의 리뷰를 보이며 오래됨(orb149).
   const newHead = commit(s.dir, { "more.txt": "more\n" }, "more");
   const a4 = (await assess({ ...s, head: newHead }));
   assert.notEqual(a4.hash, a1.hash);
-  assert.equal(a4.view.checks.state, "STALE");
+  assert.equal(a4.view.checks.state, "NOT_RUN");
+  assert.equal(a4.view.checks.receiptId, null, "다른 변경(옛 tree)의 영수증을 이 변경의 검사로 보였다");
   assert.equal(a4.view.ai.state, "STALE");
   assert.equal(a4.view.recommend.answer, "hold");
 });

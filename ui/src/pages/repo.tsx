@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Bot, ChevronDown, CircleCheck, FlaskConical, GitCommitHorizontal, ScanEye, ShieldAlert, Sparkles } from "lucide-react";
 import { cn } from "cn";
-import { ActionButton, EmptyState, ErrorState, IdChip, Labeled, LongText, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why, toastTone } from "@/components/common";
+import { ActionButton, CodeHint, EmptyState, ErrorState, IdChip, Labeled, LongText, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why, toastTone } from "@/components/common";
 import { Mascot } from "@/components/mascot";
 import { NoPolicyHelp } from "@/components/check-help";
 import { ApplyRow, CardRecommend, answerOptions } from "@/components/card-answers";
@@ -12,7 +12,7 @@ import { type Provenance, ProvenancePanel, externalConfirmText, externalOf } fro
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { enc, post } from "@/lib/api";
-import { FIX_LABEL, checkFailText, gapText, isNoPolicy } from "@/lib/check-help";
+import { FIX_LABEL, checkFailText, gapText, gapView, headerPrimary, isNoPolicy } from "@/lib/check-help";
 import { ANSWERED_ELSEWHERE, type AnswerMark, NO_DECISION_TEXT, type RepoRange, aiReviewTitle, answeredElsewhere, decideWhy, noDecisionOf, priorAnswerNote, gitApplyToast, changedSince, chosenLabel, receiptToast, cardStatusOf, cardStatusText, gitAnswerBody, gitApplyBody, gitApplyTargetOf, gitApplyText, needIssue, optionsVisible, recommendVisible, otherBadgeKey, rangeUrl, repoRangeOf, seenOf, versionBadgeKey, versionLine } from "@/lib/decision";
 import { type MergeGate, mergedCardState } from "@/lib/merge-gate";
 import { short } from "@/lib/format";
@@ -108,9 +108,10 @@ export function RepoPage({ id, root, range, rangeProblem = null }: { id: string;
     </Notice>
   );
   // 「검사 실행」·「AI 리뷰」 — 머리 단추와 게이트 보류 이유 줄의 '푸는 길' 이 같은 단추를 쓴다(ORB-253).
-  const checkButton = (small = false) => (
+  // primary: 머리에서 다음 할 일이면 채운 단추로(ORB-290 C-15) — 게이트 이유 줄의 작은 단추는 늘 테두리.
+  const checkButton = (small = false, primary = false) => (
     <ActionButton
-      variant="outline"
+      variant={primary ? "default" : "outline"}
       size={small ? "sm" : undefined}
       className="rounded-full"
       freeze={() => (external === null ? null : (prov.data?.head ?? null))}
@@ -130,9 +131,9 @@ export function RepoPage({ id, root, range, rangeProblem = null }: { id: string;
       <FlaskConical /> {FIX_LABEL.check}
     </ActionButton>
   );
-  const reviewButton = (small = false) => (
+  const reviewButton = (small = false, primary = false) => (
     <ActionButton
-      variant="outline"
+      variant={primary ? "default" : "outline"}
       size={small ? "sm" : undefined}
       className="rounded-full"
       onAct={() => post<{ outcome: string; state?: string; message?: string }>(`${base}/review`, { ...range })}
@@ -158,6 +159,7 @@ export function RepoPage({ id, root, range, rangeProblem = null }: { id: string;
     findings: jump("open-findings", FIX_LABEL.findings),
   };
 
+  const main = headerPrimary(c.view?.checks.state, c.view?.ai.state);
   const header = (
       <PageHeader
       crumbs={[
@@ -172,8 +174,8 @@ export function RepoPage({ id, root, range, rangeProblem = null }: { id: string;
       }
       actions={
         <>
-          {checkButton()}
-          {reviewButton()}
+          {checkButton(false, main === "check")}
+          {reviewButton(false, main === "review")}
           <Why why={why} className="basis-full sm:text-right" />
         </>
       }
@@ -211,7 +213,7 @@ export function RepoPage({ id, root, range, rangeProblem = null }: { id: string;
   const st = cardStatusOf(latest, c.viewHash);
   const stText = cardStatusText(st);
   const canAnswer = st.kind === "open" && noDecision === null;
-  const prior = st.kind === "none" ? priorAnswerNote(c.others) : null;
+  const prior = st.kind === "none" ? priorAnswerNote(c.others, v.base) : null;
   const status = noDecision !== null ? (
     <Notice tone="info" icon={<CircleCheck className="size-4" />}>
       <b>{NO_DECISION_TEXT[noDecision].title}</b> — {NO_DECISION_TEXT[noDecision].detail}
@@ -355,7 +357,7 @@ export function RepoPage({ id, root, range, rangeProblem = null }: { id: string;
                     지적 {v.ai.total}개 (필수 {v.ai.requiredOpen}개 열림)
                   </p>
                 )}
-                {v.ai.reason && <p className="mt-1 text-xs text-pretty text-muted-foreground">{v.ai.reason}</p>}
+                {v.ai.reason && <p className="mt-1 text-xs text-pretty text-muted-foreground">{gapText(v.ai.reason)}</p>}
               </div>
               <div className="rounded-2xl p-4 ring-1 ring-border">
                 <div className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
@@ -403,7 +405,8 @@ export function RepoPage({ id, root, range, rangeProblem = null }: { id: string;
                     <span aria-hidden="true" className="text-warn">
                       ◇
                     </span>
-                    <span className="min-w-0 break-words">{gapText(g)}</span>
+                    <span className="min-w-0 flex-1 break-words">{gapText(g)}</span>
+                    <CodeHint code={gapView(g).code} className="hidden sm:inline" />
                   </li>
                 ))}
               </ul>
@@ -471,7 +474,8 @@ export function RepoPage({ id, root, range, rangeProblem = null }: { id: string;
                         {label}
                       </a>
                     )}
-                    <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={o.answer ? `답: ${ANSWER[o.answer] ?? o.answer} — 이 변경에는 효력 없음` : "답 없음"}>{o.answer ? `답: ${ANSWER[o.answer] ?? o.answer} — 이 변경에는 효력 없음` : "답 없음"}</span>
+                    {/* 답 낱말이 '답: 거…'로 잘리지 않게 줄바꿈으로(ORB-290 S38) */}
+                    <span className="min-w-0 flex-1 text-xs text-pretty break-words text-muted-foreground">{o.answer ? `답: ${ANSWER[o.answer] ?? o.answer} — 이 변경에는 효력 없음` : "답 없음"}</span>
                     <IdChip id={o.head} max="6rem" />
                   </li>
                 );

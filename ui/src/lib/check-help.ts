@@ -2,6 +2,7 @@
 // 1) 정책(.orbit/policy.json)이 없으면 원문 코드 대신 어디에 무엇을 두는지 + 최소 예시. Orbit 이 저장소에 파일을 쓰지는 않는다.
 // 2) 결정 카드 빈틈의 터미널 안내('orbit check run')는 화면 단추 기준으로 바꿔 보인다 — 카드 화면 해시는 서버 글 그대로라 바꾸지 않는다.
 // 3) 게이트 보류 이유마다 그것을 푸는 길(검사 실행·AI 리뷰·결정 카드·지적 처리).
+import { staleTextKnown } from "./decision.ts";
 
 export const POLICY_PATH = ".orbit/policy.json";
 
@@ -35,10 +36,34 @@ export function checkFailText(message: string | null | undefined): string {
   return `검사 못 함: ${message ?? "이유를 모르겠어요"}`;
 }
 
-/** 카드 빈틈 글을 화면 기준으로 — 터미널 명령 안내를 「검사 실행」 단추로(명령은 괄호로 보조). 다른 글은 그대로. */
-export function gapText(g: string): string {
-  return g.replace(/ — 'orbit check run' (?:이 필요하다|을 다시 해야 한다)$/, " — 「검사 실행」을 눌러 주세요(터미널에서는 orbit check run)");
+const RUN_CHECK = "「검사 실행」을 눌러 주세요(터미널에서는 orbit check run)";
+
+/**
+ * 카드 빈틈 글을 화면 기준으로(ORB-290 S36) — 서버 빈틈은 카드 화면 해시에 든 글이라 서버 글을 바꾸지 않고 화면에서만 바꾼다.
+ * 반말을 해요체로, 문장 속 영어 코드(STALE_TREE·DIRTY_WORKTREE …)는 떼어 code 로(화면은 작은 표지로), 터미널 명령 안내는 「검사 실행」 단추로.
+ * 모르는 글은 그대로 둔다.
+ */
+export function gapView(g: string): { text: string; code: string | null } {
+  const why = (code: string): string => {
+    const t = staleTextKnown(code);
+    return t === null ? "" : ` — ${t}`;
+  };
+  let m: RegExpExecArray | null;
+  if ((m = /^검사 영수증이 오래됐다\((.+?)\) — 'orbit check run' 을 다시 해야 한다$/.exec(g))) return { text: `검사 영수증이 오래됐어요${why(m[1]!)} — ${RUN_CHECK}`, code: m[1]! === "?" ? null : m[1]! };
+  if (/^검사 영수증이 없다 — 'orbit check run' 이 필요하다$/.test(g)) return { text: `검사 영수증이 없어요 — ${RUN_CHECK}`, code: null };
+  if ((m = /^AI 리뷰가 오래됐다\((.+?)\)$/.exec(g))) return { text: `AI 리뷰가 오래됐어요${why(m[1]!)} — 「AI 리뷰」를 다시 돌려 주세요`, code: m[1]! === "?" ? null : m[1]! };
+  if (g === "AI 리뷰가 없다 — 머지 게이트는 AI 리뷰나 사람 검토 기록을 요구한다") return { text: "AI 리뷰가 없어요 — 머지 게이트는 AI 리뷰나 사람 검토 기록이 있어야 해요", code: null };
+  if ((m = /^AI 리뷰가 실패·중단됐다(.*)$/.exec(g))) return { text: `AI 리뷰가 실패·중단됐어요${m[1]}`, code: null };
+  if ((m = /^검사는 통과했지만 보류 이유가 있다: (.+)$/.exec(g))) return { text: "검사는 통과했지만 보류 이유가 있어요 — 아래 머지 게이트의 이유 줄을 봐 주세요", code: m[1]! };
+  if ((m = /^검사 결과를 믿을 수 없다\(미검증\): (.+)$/.exec(g))) return { text: `검사 결과를 믿을 수 없어요(미검증) — ${RUN_CHECK}`, code: m[1]! };
+  if ((m = /^검사가 실행되지 못했다: (.+)$/.exec(g))) return { text: `검사가 실행되지 못했어요 — ${RUN_CHECK}`, code: m[1]! };
+  if ((m = /^(.*)AI 리뷰 상태를 알 수 없다$/.exec(g))) return { text: `${m[1]}AI 리뷰 상태를 알 수 없어요`, code: null };
+  if ((m = /^(.+) — 리뷰어를 바꿔도 가려지지 않는다$/.exec(g))) return { text: `${m[1]} — 리뷰어를 바꿔도 가려지지 않아요`, code: null };
+  return { text: g, code: null };
 }
+
+/** 카드 빈틈 글(해요체·코드 뗌) — 글만. */
+export const gapText = (g: string): string => gapView(g).text;
 
 /** 게이트 보류 이유(코드) → 푸는 길. 모르는 코드는 길을 지어내지 않는다(null). */
 export type GateFix = "check" | "review" | "card" | "findings";
@@ -78,4 +103,14 @@ export const MERGE_OFF_TEXT = "판정이 통과일 때만 합칠 수 있어요 �
 export function failuresHead(shown: number, total: number): string {
   if (total === 0) return "실패한 테스트 이름을 찾지 못했어요 — 아래 로그를 확인해 주세요";
   return total > shown ? `실패한 테스트 ${total}개 중 ${shown}개` : `실패한 테스트 ${total}개`;
+}
+
+/**
+ * 변경 화면 머리의 주 단추(채운 단추) 하나 — 다음 할 일(ORB-290 C-15). 검사가 통과가 아니면 「검사 실행」, 검사는 됐고 AI 리뷰가 없거나 낡았으면 「AI 리뷰」,
+ * 둘 다 됐으면 없음(테두리 단추 둘). 판정에는 쓰지 않는다.
+ */
+export function headerPrimary(check: string | null | undefined, ai: string | null | undefined): GateFix | null {
+  if (check !== "PASS") return "check";
+  if (ai !== "NO_FINDINGS" && ai !== "FINDINGS") return "review";
+  return null;
 }

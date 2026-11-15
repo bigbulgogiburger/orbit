@@ -349,7 +349,9 @@ test("ORB-187-text: '지적 없음' 문구는 실제 NO_FINDINGS 일 때만", ()
 test("ORB-187-text: 머지 게이트 검사 상태는 STATE 표 글자(대괄호 없음)", () => {
   const s = ui("components/merge-gate.tsx");
   assert.doesNotMatch(s, /ev\.(check|ai)\.label/);
-  assert.match(s, /STATE\[ev\.check\.state\]\?\.text \?\? "알 수 없음"/);
+  // ORB-290: 칩 글자·기호는 gateChips(lib/merge-gate.ts) 가 같은 STATE 표에서 고른다.
+  assert.match(s, /\{gateChips\(ev\)\.map\(\(c\) => \(/);
+  assert.match(ui("lib/merge-gate.ts"), /Object\.hasOwn\(STATE, s\) \? STATE\[s\]! : \{ sym: "\?", text: "알 수 없음" \}/);
   assert.equal(labels.STATE.STALE!.text, "오래됨");
   assert.equal(labels.STATE.NOT_RUN!.text, "미실행");
 });

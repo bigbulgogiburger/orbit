@@ -2,11 +2,14 @@
 // 1) 병합·사람 검토는 확인창을 여는 순간 본 판정(해시 + head·base·대상)을 얼려 그것으로만 보낸다. 열린 사이 판정이 바뀌면 막는다.
 // 2) 병합 버튼은 판정이 통과이고, 합칠 범위를 다 알고, 대상 가지를 체크아웃한 폴더가 더럽지 않을 때만 켠다(서버가 다시 판정한다).
 
+import { STATE } from "./labels.ts";
+
 export type MergeGate = {
   verdict: "PASS" | "HOLD";
   reasons: string[];
   blockers: { code: string; message: string }[];
-  explain: { code: string; text: string }[];
+  /** fix: 서버가 고른 푸는 길이 코드의 기본 길과 다를 때만(승인 쪽 STALE → 결정 카드, ORB-290). */
+  explain: { code: string; text: string; fix?: "card" }[];
   notes: string[];
   gateHash: string;
   projectId: string;
@@ -25,7 +28,8 @@ export type MergeGate = {
     openFindings: { reviewId: string; findingId: string; text: string }[];
     humanReviews: { id: string; verdict: string; reviewer: string; selfReview: boolean; identityVerified: boolean; fresh: boolean; at: string }[];
     /** answer: 가장 늦은 적용된 답(오래됐을 수 있다). effective: 서버가 지금 승인으로 쓰는 적용된 카드 승인이 있는가 — 효력 표시는 이것만 본다. */
-    decision: { cardId: string; answer: string | null; effective: boolean };
+    /** pending: 최신 카드 버전에 접수만 되고 적용 전인 답(효력 없음, ORB-290). 옛 서버는 보내지 않는다. */
+    decision: { cardId: string; answer: string | null; effective: boolean; pending?: string | null };
   } | null;
   checkedOut: { path: string; clean: boolean } | null;
   branches: string[];
@@ -94,9 +98,13 @@ export function needsHuman(g: MergeGate | null | undefined): boolean {
 }
 
 /** 결정 카드 뱃지 — 효력은 서버의 effective 만 보고 정한다(적용됐어도 오래된 승인은 '효력 없음'). */
-export function decisionBadge(d: { answer: string | null; effective: boolean }): { tone: "ok" | "bad" | "muted" | "warn"; text: string } {
-  const name = d.answer === "approve" ? "승인" : d.answer === "reject" ? "거절" : d.answer === "hold" ? "보류" : null;
+export function decisionBadge(d: { answer: string | null; effective: boolean; pending?: string | null }): { tone: "ok" | "bad" | "muted" | "warn"; text: string } {
+  const nameOf = (a: string | null | undefined) => (a === "approve" ? "승인" : a === "reject" ? "거절" : a === "hold" ? "보류" : null);
+  const name = nameOf(d.answer);
   if (d.effective) return { tone: "ok", text: "카드 승인 · 효력 있음" };
+  // 접수만 된 답은 '적용된 답 없음'이 아니라 '적용 전'이라고(ORB-290 E-13) — 효력은 여전히 없다.
+  const pending = nameOf(d.pending);
+  if (pending !== null) return { tone: "warn", text: `카드 답 ${pending} 접수 · 적용 전` };
   if (name === null) return { tone: "muted", text: "적용된 카드 답 없음" };
   if (d.answer === "reject") return { tone: "bad", text: "카드 거절 · 막음" };
   return { tone: "warn", text: `적용된 카드 답 ${name} · 효력 없음` };
@@ -176,4 +184,19 @@ export function activeRefusal(g: MergeGate | null | undefined, r: GateRefusal | 
 /** 화면에 보일 판정 — 걸린 거절이 있으면 서버 값이 통과여도 보류로 보인다(fail-closed, 병합 단추도 canMerge 로 꺼진다). 판정 값 자체는 바꾸지 않는다. */
 export function shownGate(g: MergeGate | null | undefined, r: GateRefusal | null): MergeGate | null | undefined {
   return g !== null && g !== undefined && activeRefusal(g, r) !== null ? { ...g, verdict: "HOLD" } : g;
+}
+
+/** 판정 근거 칩 넷(검사·AI 리뷰·사람 검토·카드) — 색에만 기대지 않게 늘 기호 + 글자(ORB-290 C-15). 판정에는 쓰지 않는다. */
+export type GateChip = { key: string; tone: "ok" | "bad" | "muted" | "warn" | "info"; sym: string; text: string };
+export function gateChips(ev: NonNullable<MergeGate["evidence"]>): GateChip[] {
+  const st = (s: string) => (Object.hasOwn(STATE, s) ? STATE[s]! : { sym: "?", text: "알 수 없음" });
+  const d = decisionBadge(ev.decision);
+  const dSym = d.tone === "ok" ? "✓" : d.tone === "bad" ? "✕" : d.tone === "warn" ? "◇" : "—";
+  const humanOk = ev.humanReviews.some((h) => h.fresh);
+  return [
+    { key: "check", tone: ev.check.state === "PASS" ? "ok" : "warn", sym: st(ev.check.state).sym, text: `검사 ${st(ev.check.state).text}` },
+    { key: "ai", tone: ev.ai.state === "NO_FINDINGS" ? "info" : "warn", sym: st(ev.ai.state).sym, text: `AI 리뷰 ${st(ev.ai.state).text}` },
+    { key: "human", tone: humanOk ? "ok" : "muted", sym: humanOk ? "✓" : "—", text: `사람 검토 ${ev.humanReviews.length}건` },
+    { key: "card", tone: d.tone, sym: dSym, text: d.text },
+  ];
 }

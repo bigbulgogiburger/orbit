@@ -94,7 +94,8 @@ test("reject: 사람 검토 승인 기록이 있어도 카드 답이 접수만�
   const g2 = (await gateOf(r));
   assert.deepEqual(g2.reasons, [], "대조: 계약은 같은 사람의 늦은 사람 검토 승인으로 거절을 뒤집는다");
   assert.equal(g2.verdict, "HOLD", "카드 거절이 사람 검토 기록으로 풀렸다");
-  assert.ok(g2.blockers.some((b) => b.code === "NO_APPLIED_APPROVAL" && /REJECTED/.test(b.message)), JSON.stringify(g2.blockers));
+  // ORB-290 S33: 문장 속 영어 코드(REJECTED) 대신 한국어로 거절이라고 말한다 — 이유 코드는 판정·코드 표지에 그대로.
+  assert.ok(g2.blockers.some((b) => b.code === "NO_APPLIED_APPROVAL" && /거절이 적용돼 있어요/.test(b.message) && !/[A-Z]{3,}_?[A-Z]*/.test(b.message)), JSON.stringify(g2.blockers));
   (await throwsCode(async () => (await mergeNow(r.app, { projectId: r.projectId, path: r.path, person: r.owner, seenGateHash: g2.gateHash, via: web })), "HOLD"));
   assert.equal(oidOf(r.path, "refs/heads/main"), r.s.base);
 });

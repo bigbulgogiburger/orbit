@@ -82,7 +82,8 @@ function assessPrepared(ctx: RepoContext, home: string, contract: Policy, change
   if (!policyUnchanged(home, ctx.repo.rootCommit, contract)) return { ok: false, code: "BAD_POLICY", message: "카드 준비 중 고정 정책이 바뀌었다 — 다시 확인하세요" }; // GUARD:orb79-card-policy
 
   const receipts = loadReceipts(ctx.store);
-  const checks = statusOf(receipts.receipts, current);
+  // 머지 게이트와 같은 출처 — 이 변경(changeId)의 영수증만 본다. 저장소의 다른 변경이 같은 tree 를 검사했어도 이 변경의 검사로 치지 않는다(ORB-290 S59·S35).
+  const checks = statusOf(receipts.receipts.filter((r) => r.changeId === changeId), current);
   const receipt = checks.receiptId === null ? undefined : receipts.receipts.find((r) => r.id === checks.receiptId);
   const counts = receipt === undefined || receipt.report.counts === "unknown" ? null : `테스트 ${receipt.report.counts.run}개 중 통과 ${receipt.report.counts.passed} · 실패 ${receipt.report.counts.failed} · 건너뜀 ${receipt.report.counts.skipped}`;
   const checkedScope = checks.state === "PASS" && receipt !== undefined ? [...receipt.scope] : [];
