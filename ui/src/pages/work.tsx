@@ -698,7 +698,6 @@ function MadeByChat({ workId }: { workId: string }) {
 import { ClarifyChat } from "@/components/clarify-chat";
 import { readSession } from "@/lib/clarify";
 
-/** 기한 한 꼴(ORB-271) — 이 PC 시각 + 지남/남음, 지났으면 경고 색 · 마우스 올리면 정확한 시각. 홈 알림 본문과 같은 꼴. */
 /** 출처 칸 — 관측 지문 원문은 '자세히' 안으로(ORB-302 1). */
 function OriginCell({ w }: { w: WorkDetail }) {
   const o = workOriginView(w);
@@ -714,6 +713,7 @@ function OriginCell({ w }: { w: WorkDetail }) {
   );
 }
 
+/** 기한 한 꼴(ORB-271) — 이 PC 시각 + 지남/남음, 지났으면 경고 색 · 마우스 올리면 정확한 시각. 홈 알림 본문과 같은 꼴. */
 function Deadline({ iso }: { iso: string }) {
   const now = useNow();
   const d = deadlineText(iso, Math.max(now, Date.now()));
