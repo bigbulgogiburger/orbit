@@ -47,8 +47,17 @@ export const setMutationBlock = (f: () => string | null) => {
 export const setOnUnauthed = (f: () => void) => {
   onUnauthed = f;
 };
+let readerBlock: (reader: string | null) => string | null = () => null;
+/**
+ * 응답을 받기 전에 버릴 이유(ORB-276) — 서버가 응답마다 누구 기준으로 만들었는지(X-Orbit-Person)를 싣는다.
+ * main.tsx 가 "이 탭 사람 것이 아니면 띠를 먼저 띄우고 버린다" 로 정한다. 띠가 먼저 뜨므로 읽기 훅도 결과를 넣지 않는다 —
+ * 다른 사람 기준의 권한 값·403 때문에 작성 중인 폼이 사라지지 않게. 세션 다시 읽기(readSession)만 이 검사를 건너뛴다.
+ */
+export const setReaderBlock = (f: (reader: string | null) => string | null) => {
+  readerBlock = f;
+};
 
-export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
+export async function api<T = unknown>(method: string, path: string, body?: unknown, opts?: { anyReader?: boolean }): Promise<T> {
   const mutating = method !== "GET";
   const blocked = mutating ? mutationBlock() : null;
   if (blocked !== null) throw new ApiError(403, { code: "SESSION_CHANGED", message: blocked });
@@ -63,6 +72,8 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
   } catch (e) {
     throw networkErrorOf(e);
   }
+  const foreign = opts?.anyReader === true ? null : readerBlock(r.headers.get("X-Orbit-Person"));
+  if (foreign !== null) throw new ApiError(403, { code: "SESSION_CHANGED", message: foreign });
   let v: { error?: { message?: string; code?: string; detail?: unknown } } | null = null;
   try {
     v = await r.json();
@@ -79,6 +90,8 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
 }
 
 export const get = <T = unknown>(p: string) => api<T>("GET", p);
+/** 지금 이 브라우저 쿠키의 세션 — 다른 탭에서 로그인이 바뀌었는지 보려고 읽으니 응답 주인 검사를 건너뛴다(ORB-276). */
+export const readSession = <T = unknown>() => api<T>("GET", "/api/session", undefined, { anyReader: true });
 export const post = <T = unknown>(p: string, b?: unknown) => api<T>("POST", p, b);
 export const put = <T = unknown>(p: string, b?: unknown) => api<T>("PUT", p, b);
 export const del = <T = unknown>(p: string) => api<T>("DELETE", p, {});

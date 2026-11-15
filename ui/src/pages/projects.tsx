@@ -145,7 +145,7 @@ function MemberRow({ projectId, m, canManage, refresh }: { projectId: string; m:
               </option>
             ))}
           </select>
-          <ActionButton size="sm" variant="outline" className="rounded-full" disabled={role === m.role} onAct={() => api("PUT", base, { role })} ok="역할을 바꿨어요" after={refresh}>
+          <ActionButton size="sm" variant="outline" className="rounded-full" disabled={role === m.role} title={role === m.role ? "지금 역할과 같아요 — 다른 역할을 고르면 바꿀 수 있어요" : undefined} onAct={() => api("PUT", base, { role })} ok="역할을 바꿨어요" after={refresh}>
             바꾸기
           </ActionButton>
           <ActionButton
@@ -212,7 +212,7 @@ function MembersSection({ projectId, members, canManage, reload }: { projectId: 
                 </option>
               ))}
             </select>
-            <ActionButton size="sm" className="rounded-full" disabled={chosen === ""} onAct={() => api("PUT", `/api/projects/${enc(projectId)}/members/${enc(chosen)}`, { role })} ok="구성원으로 넣었어요" after={refresh}>
+            <ActionButton size="sm" className="rounded-full" disabled={chosen === ""} disabledReason={candidates.length === 0 ? null : "넣을 사람을 골라 주세요"} onAct={() => api("PUT", `/api/projects/${enc(projectId)}/members/${enc(chosen)}`, { role })} ok="구성원으로 넣었어요" after={refresh}>
               <Plus /> 넣기
             </ActionButton>
           </div>
@@ -243,6 +243,8 @@ function WatchBranches({ p, canManage, reload }: { p: Project; canManage: boolea
         variant="outline"
         className="rounded-full"
         disabled={!canManage || same || next.length === 0}
+        disabledReason={canManage && next.length === 0 ? "가지 이름을 하나 이상 적어 주세요(쉼표로 나눠요)" : null}
+        title={canManage && same && next.length > 0 ? "지금 가지와 같아요" : undefined}
         onAct={() => api("PATCH", `/api/projects/${enc(p.id)}`, { watchBranches: next })}
         ok="지켜볼 가지를 바꿨어요"
         after={() => {

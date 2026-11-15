@@ -15,6 +15,7 @@ import type { StateMeta, ToneName } from "@/lib/labels";
 import { isCode, outcomeLabel, runKindLabel } from "@/lib/run-text";
 import { VIEW_ONLY_REASON } from "@/lib/labels";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
+import { firstWhy } from "@/lib/form-why";
 import type { Run } from "@/lib/types";
 
 type Estop = { on: boolean; broken: boolean; by: string | null; at: string | null; reason: string | null; problem: string | null; brokenId?: string | null };
@@ -162,6 +163,7 @@ export function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () =
         changed={() => estop.on}
         disabled={!canStop}
         title={canStop ? undefined : VIEW_ONLY_REASON}
+        disabledReason={VIEW_ONLY_REASON}
         confirmTitle="모두 멈출까요?"
         confirm="새 자동 실행(검사·맡기기·정기 점검)과 사람이 시작한 맡기기를 시작하지 않아요. 이미 도는 맡기기는 후보 검사 전에 멈추고, 그 밖에 이미 도는 실행은 끝까지 가요."
         confirmLabel="모두 멈춤"
@@ -317,7 +319,9 @@ function AddRoutine({ onChanged }: { onChanged: () => void }) {
   const [command, setCommand] = useState("");
   const cmds = useApi<{ commands: string[] }>(projectId && kind === "custom" ? `/api/routines?projectId=${enc(projectId)}` : null);
   const commands = cmds.data?.commands ?? [];
-  const ready = projectId !== "" && schedule.trim() !== "" && (kind !== "custom" || command !== "");
+  // 꺼진 「더하기」의 이유(ORB-265)
+  const addWhy = firstWhy([projectId === "", "프로젝트를 골라 주세요"], [schedule.trim() === "", "일정을 적어 주세요(분 시 일 월 요일)"], [kind === "custom" && command === "", commands.length === 0 ? "고정한 정책 명령이 없어요 — 저장소의 정책을 먼저 고정해 주세요" : "돌릴 정책 명령을 골라 주세요"]);
+  const ready = addWhy === null;
   return (
     <form className="mt-3 grid gap-3 rounded-2xl bg-muted/40 p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_10rem_10rem_minmax(0,1fr)_auto] lg:items-end" onSubmit={(e) => e.preventDefault()}>
       <div className="min-w-0">
@@ -371,6 +375,7 @@ function AddRoutine({ onChanged }: { onChanged: () => void }) {
         ok="정기 점검을 더했어요"
         after={onChanged}
         disabled={!ready}
+        disabledReason={addWhy}
         className="rounded-full px-5"
       >
         <Plus /> 더하기
@@ -421,7 +426,7 @@ export function HeartbeatPage() {
         }
         actions={
           <>
-            <ActionButton onAct={() => post("/api/heartbeat/tick", {})} ok="한 바퀴 돌렸어요" after={refresh} size="sm" variant="outline" className="rounded-full" disabled={o.tick.running || viewer} title={viewer ? VIEW_ONLY_REASON : undefined}>
+            <ActionButton onAct={() => post("/api/heartbeat/tick", {})} ok="한 바퀴 돌렸어요" after={refresh} size="sm" variant="outline" className="rounded-full" disabled={o.tick.running || viewer} title={viewer ? VIEW_ONLY_REASON : undefined} disabledReason={viewer ? VIEW_ONLY_REASON : "지금 도는 중이에요 — 끝나면 다시 돌릴 수 있어요"}>
               <RefreshCw /> 지금 한 바퀴
             </ActionButton>
             <Button

@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ActionButton, EmptyState, ErrorState, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, WRAP_TABS } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why, WRAP_TABS } from "@/components/common";
 import { Mascot } from "@/components/mascot";
 import { SpecForm, type FormValues } from "@/components/spec-form";
 import { useApi } from "@/hooks/use-api";
@@ -18,6 +18,7 @@ import { go, useQueryState } from "@/hooks/use-route";
 import { api, enc, get, post } from "@/lib/api";
 import { PRIORITY, WORK, WORK_KIND, type ToneName } from "@/lib/labels";
 import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
+import { firstWhy } from "@/lib/form-why";
 
 // ── 서버가 돌려주는 모양(src/sism 에서 화면에 필요한 만큼) ──
 type Target = { respondMin: number; resolveMin: number };
@@ -444,6 +445,8 @@ function LinkProject({ customers, projects }: { customers: Customer[]; projects:
   defaultProject.current = keepDefaultProject(defaultProject.current, projects.map((p) => p.id));
   const project = projects.find((p) => p.id === pid) ?? projects.find((p) => p.id === defaultProject.current);
   const current = customers.find((c) => c.id === project?.customerId);
+  // 할 일이 없으면 주 단추를 끈다(ORB-265) — 끊을 고객사가 없는데 「끊기」, 이미 이은 고객사에 「잇기」
+  const linkWhy = firstWhy([project === undefined, "프로젝트를 골라 주세요"], [cid === "" && !project?.customerId, "끊을 고객사가 없어요 — 이을 고객사를 골라 주세요"], [cid !== "" && cid === project?.customerId, "이미 이 고객사에 이어져 있어요"]);
   return (
     <Section title="프로젝트 잇기" description="프로젝트를 고객사에 이으면 그 프로젝트의 요청에 고객사 SLA 가 붙어요. 프로젝트 owner 만 바꿔요.">
       {projects.length === 0 ? (
@@ -468,7 +471,8 @@ function LinkProject({ customers, projects }: { customers: Customer[]; projects:
           </NativeSelect>
           <ActionButton
             className="rounded-full"
-            disabled={project === undefined}
+            disabled={linkWhy !== null}
+            disabledReason={linkWhy}
             freeze={() => ({ projectId: project?.id ?? "", customerId: cid })}
             confirmTitle={cid === "" ? `${project?.name ?? ""} 을(를) 고객사에서 끊을까요?` : `${project?.name ?? ""} 을(를) ${customers.find((c) => c.id === cid)?.name ?? ""} 에 이을까요?`}
             confirm="앞으로 받는 요청의 SLA 기한이 바뀌어요. 이미 받은 요청의 기한은 그대로예요."
@@ -612,6 +616,7 @@ function TimeTab() {
   const q = useApi<{ month: string; entries: TimeEntry[]; summary: TimeSummary }>(path);
   const projectOpts: [string, string][] = dir.projects.map((p) => [p.id, p.name]);
   const s = q.data?.summary;
+  const confirmWhy = firstWhy([projectId === "", "프로젝트를 고르면 그 프로젝트의 미확정 공수로 카드를 받아요"], [!validMonth, "달을 YYYY-MM 으로 골라 주세요"], [s === undefined, "공수를 읽는 중이에요"], [(s?.claimedCount ?? 0) === 0, "확정할 공수가 없어요 — 이 달에 미확정 기록이 없어요"]);
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-2">
@@ -627,8 +632,8 @@ function TimeTab() {
         <ActionButton
           size="sm"
           className="ml-auto rounded-full"
-          disabled={projectId === "" || !validMonth || (s?.claimedCount ?? 0) === 0}
-          title={projectId === "" ? "프로젝트를 고르면 그 프로젝트의 미확정 공수로 카드를 받아요" : undefined}
+          disabled={confirmWhy !== null}
+          disabledReason={confirmWhy}
           confirmTitle="공수 확정 카드를 받을까요?"
           confirm="이 프로젝트·달의 미확정 공수를 한 장의 카드로 묶어요. 카드에 보인 기록만 확정되고, 카드를 받은 뒤 기록을 고치면 카드는 낡아서 만료돼요. 확정은 승인 카드에서 답하고 적용해야 돼요."
           confirmLabel="카드 받기"
@@ -798,6 +803,7 @@ function ReportTab() {
   const cid = customerId || (customers[0]?.id ?? "");
   const validMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
   const base = cid && validMonth ? `/api/sism/report?customerId=${enc(cid)}&month=${enc(month)}` : null;
+  const reportWhy = firstWhy([!cid, "고객사를 골라 주세요"], [!validMonth, "달을 YYYY-MM 으로 골라 주세요"]);
   const q = useApi<{ report: Report }>(base);
   const download = (format: "html" | "md") => async () => {
     if (base === null) throw new Error("고객사와 달을 골라 주세요");
@@ -826,13 +832,14 @@ function ReportTab() {
         </NativeSelect>
         <Input type="month" aria-label="달" value={month} onChange={(e) => setMonth(e.target.value)} className="h-8 w-40 font-mono text-[13px]" />
         <span className="ml-auto flex flex-wrap gap-2">
-          <ActionButton size="sm" variant="outline" className="rounded-full" disabled={base === null} onAct={download("html")} ok={(f) => `내려받았어요: ${f.filename}`}>
+          <ActionButton size="sm" variant="outline" className="rounded-full" disabled={reportWhy !== null} onAct={download("html")} ok={(f) => `내려받았어요: ${f.filename}`}>
             <Download /> HTML(인쇄용)
           </ActionButton>
-          <ActionButton size="sm" variant="outline" className="rounded-full" disabled={base === null} onAct={download("md")} ok={(f) => `내려받았어요: ${f.filename}`}>
+          <ActionButton size="sm" variant="outline" className="rounded-full" disabled={reportWhy !== null} onAct={download("md")} ok={(f) => `내려받았어요: ${f.filename}`}>
             <Download /> Markdown
           </ActionButton>
         </span>
+        <Why why={reportWhy} className="basis-full text-right" />
       </div>
       {!validMonth ? (
         <Notice tone="warn">달은 YYYY-MM 으로 골라 주세요.</Notice>

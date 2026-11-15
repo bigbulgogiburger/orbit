@@ -1,7 +1,7 @@
 // 뼈대 API — 세션·지금 할 일·조직(프로젝트·사람·에이전트·목표·일감)·run·두뇌·승인 카드·git 카드·감사.
 import { listApprovals, answerByOf, applyApproval, blockedAnswers, canAnswerApproval, getApproval, receiveApproval } from "../../approvals/approvals.ts";
 import { requestUnattendedLocal } from "../../approvals/kinds.ts";
-import { brainRetired, brainRunInfo, getBrain, listBrains, probeBrain } from "../../brains/index.ts";
+import { brainRetired, brainRunInfo, getBrain, lastProbeOf, listBrains, probeBrain, probeGen, probeTicket, recordProbe } from "../../brains/index.ts";
 import { authOf, keyEnvOf, MODEL_SUGGESTIONS } from "../../brains/auth.ts";
 import { brainKeyPresence, clearBrainKey, deleteBrainWithSecrets, saveBrainWithSecrets, setBrainKey } from "../../brains/secrets.ts";
 import { detectBrains } from "../../brains/detect.ts";
@@ -14,7 +14,7 @@ import { admit } from "../../core/hooks.ts";
 import { OrbitError, idOf, intIn, text } from "../../core/errors.ts";
 import { createAgent, getAgent, listAgents, orgChart, releaseAgent, setAgentLook, setAgentStatus, updateAgent } from "../../org/agents.ts";
 import { createGoal, goalTree, setGoalStatus, goalSubtreeIds } from "../../org/goals.ts";
-import { type Person, addPerson, addRepo, canApprove, canManageProject, createProject, getPerson, getProject, listMembers, listPeople, myRolesOf, removeMember, setMember, syncProjects, updateProject } from "../../org/projects.ts";
+import { type Person, addPerson, attachRepo, canApprove, canManageProject, createProject, getPerson, getProject, listMembers, listPeople, myRolesOf, removeMember, setMember, syncProjects, updateProject } from "../../org/projects.ts";
 import { endRun, listRuns, startRun, touchRun } from "../../org/runs.ts";
 import { WORK_STATUSES } from "../../org/schema.ts";
 import { type WorkStatus, createWork, getWork, listWork, transitionWork, updateWork } from "../../org/work.ts";
@@ -88,7 +88,9 @@ route("POST", "/api/projects", ({ app, body, actor }) => createProject(app, { na
 // 저장소 승인 = 이 PC 에서 그 저장소의 검사 명령을 돌려도 된다는 뜻 — 붙일 프로젝트의 관리자만, 프로젝트를 정하지 않으면 전체 owner 만.
 route("POST", "/api/repos", ({ app, body, actor, person }) => {
   mustManage(app, person, optProject(body.projectId));
-  return addRepo(app, { repoDir: text(body.path, "저장소 경로", { max: 400 }), name: body.name, projectId: body.projectId, actor });
+  // reattached: 이미 그 프로젝트에 붙어 있던 저장소를 다시 붙였나(ORB-272) — 화면 알림을 가른다. 프로젝트 모양은 그대로.
+  const r = attachRepo(app, { repoDir: text(body.path, "저장소 경로", { max: 400 }), name: body.name, projectId: body.projectId, actor });
+  return { ...r.project, reattached: r.reattached };
 });
 route("GET", "/api/projects/:id", ({ app, params, person }) => {
   const p = getProject(app, params.id as string);
@@ -210,7 +212,11 @@ route("GET", "/api/runs", ({ app, query }) => ({ runs: listRuns(app, { projectId
 
 // ── 두뇌 ──
 route("GET", "/api/brains", async ({ app }) => {
-  const brains = await Promise.all(listBrains(app).map(async (b) => ({ ...b, auth: authOf(b), keyPresent: authOf(b).mode === "vault-key" ? await brainKeyPresence(app, b.name) : null })));
+  const brains = await Promise.all(listBrains(app).map(async (b) => {
+    const keyPresent = authOf(b).mode === "vault-key" ? await brainKeyPresence(app, b.name) : null;
+    // lastProbe(ORB-272): 지금 설정에서 사람이 마지막으로 누른 연결 확인 — 설정이 바뀌었으면 null
+    return { ...b, auth: authOf(b), keyPresent, lastProbe: lastProbeOf(app, b, keyPresent), probeGen: probeGen(app, b.name) };
+  }));
   // 읽기 전용 프로필마다 마지막 확인 결과(없으면 null) — current 가 false 면 지문이 바뀌어 효력이 없다. 지문의 --version 은 이벤트 루프를 막지 않게 함께 기다린다.
   const ro = brains.filter((b) => b.permission === "read-only" && !b.unsupported);
   const statuses = await Promise.all(ro.map((b) => readOnlyStatus(app, b.name)));
@@ -260,7 +266,11 @@ route("DELETE", "/api/brains/:name/key", async ({ app, params, actor, person }) 
 });
 route("POST", "/api/brains/:name/probe", async ({ app, params, person }) => {
   mustApprove(app, person, null);
-  return probeBrain(app, getBrain(app, params.name as string), true);
+  const profile = getBrain(app, params.name as string);
+  const ticket = probeTicket(app, profile.name); // 확인하는 동안 바뀐 두뇌에 옛 결과를 남기지 않게(ORB-272)
+  const p = await probeBrain(app, profile, true);
+  recordProbe(app, profile, p, ticket); // 새로 고침 뒤에도 '됨'(ORB-272)
+  return p;
 });
 // 읽기 전용 확인 시험(#42) — 일부러 쓰기를 시켜 보고 증명됨·실패·증명 못 함을 남긴다. 모델을 한 번 부르므로 사람이 눌러도 입장 검사(예산·ESTOP)를 거치고,
 // 사용량은 두뇌 이름이 붙은 run 한 줄로 예산 원장에 남긴다(부른 뒤 모르면 모름 — 0 이 아니다). 이 PC 전체 설정이라 전체 owner 만.

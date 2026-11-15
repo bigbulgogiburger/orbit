@@ -39,6 +39,30 @@ export function rolesForMe<T>(me: string | null, resp: { rolesFor?: unknown; myR
   return { roles: held.current, foreign: me !== null && typeof resp.rolesFor === "string" && resp.rolesFor !== me };
 }
 
+/**
+ * 이 응답이 다른 사람 기준으로 만들어졌는가(ORB-276) — reader 는 서버가 실은 X-Orbit-Person(사람 id 를 encodeURIComponent).
+ * 이 탭 사람을 아직 모르면(첫 세션 읽기 전) 판단하지 않는다. 머리말이 없는 응답은 로그인 확인 전에 끝난 응답(401·종료 중)이라 판단하지 않는다.
+ */
+export function foreignReader(me: string | null, reader: string | null): boolean {
+  return me !== null && reader !== null && reader !== encodeURIComponent(me);
+}
+
+/**
+ * 다른 사람 응답을 받은 그 자리에서 띠를 먼저 띄운다(ORB-276) — 결과보다 띠가 먼저라 읽기 훅이 결과를 넣지 않는다.
+ * 이름은 아직 몰라 일반 문구로 띄우고, 세션을 다시 읽어 알게 되면 이름을 채운다. 이미 띠가 떠 있으면 그대로. 새 세션은 받아들이지 않는다.
+ */
+export function showForeignReader<S extends SessionLike>(d: CheckDeps<S>): void {
+  if (d.shown()) return;
+  d.set({ name: null, samePerson: false });
+  void d.read().then(
+    (latest) => {
+      const c = sessionChangeOf(d.current(), latest);
+      if (c !== null) d.set(c);
+    },
+    () => {},
+  );
+}
+
 /** 옛 탭에서 이 폼 제출을 막을까 — 띠가 떴고, 읽기만 하는 찾기 폼(role="search")이 아니면 막는다. */
 export function submitBlocked(changed: boolean, target: unknown): boolean {
   if (!changed) return false;

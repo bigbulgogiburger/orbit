@@ -219,9 +219,18 @@ export function defaultAuthMode(kind: BrainKindOption, vault: VaultState): Brain
   return (open.find((c) => c.mode !== "env") ?? open[0])?.mode ?? null;
 }
 
-/** 고칠 때는 저장된 방식을 그대로 둔다 — 금고가 잠시 안 돼도 저장만으로 방식이 몰래 바뀌지 않게. */
-export function initialAuthMode(stored: BrainAuthMode | null, kind: BrainKindOption, vault: VaultState): BrainAuthMode | null {
-  return stored !== null && kind.authModes.includes(stored) ? stored : defaultAuthMode(kind, vault);
+/**
+ * 고칠 때는 저장된 방식을 그대로 둔다 — 금고가 잠시 안 돼도 저장만으로 방식이 몰래 바뀌지 않게.
+ * 새로 만들 때 「API 키로 연결」로 열었으면(prefer "api-key", ORB-272) 키 방식이 골라진 채 — 금고가 되면 금고 키, 안 되면 환경변수 이름.
+ */
+export function initialAuthMode(stored: BrainAuthMode | null, kind: BrainKindOption, vault: VaultState, prefer?: "api-key"): BrainAuthMode | null {
+  if (stored !== null && kind.authModes.includes(stored)) return stored;
+  if (prefer === "api-key") {
+    const open = authChoices(kind, vault).filter((c) => !c.disabled).map((c) => c.mode);
+    const key = (["vault-key", "env"] as const).find((m) => open.includes(m));
+    if (key !== undefined) return key;
+  }
+  return defaultAuthMode(kind, vault);
 }
 
 export const modelPickOf = (model: string | null | undefined, models: string[]): string => (!model ? "" : models.includes(model) ? model : MODEL_CUSTOM);
@@ -285,7 +294,7 @@ export function brainFormProblem(c: BrainFormCheck): string | null {
 
 // ── 보낼 본문 ──
 
-const DISPLAY_ONLY = ["builtin", "keyPresent", "unsupported"] as const;
+const DISPLAY_ONLY = ["builtin", "keyPresent", "unsupported", "lastProbe", "probeGen"] as const; // lastProbe·probeGen 은 서버가 목록에 붙이는 연결 확인 칸(ORB-272)
 
 /** 저장된 두뇌에서 화면용 칸을 뗀 프로필 — 이 화면에 없는 칸(cli·envAllow·location·options…)을 다시 보내 잃지 않게 한다. */
 export function storedProfile(b: Brain): Record<string, unknown> {

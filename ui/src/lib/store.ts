@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 import type { Session } from "./types";
 import type { SessionChange } from "./session-change";
 import { agentIdOfHref, inAppHref } from "./route";
+import { createOpenerFor, openerOf } from "./focus-return";
 
 function createStore<T>(initial: T) {
   let value = initial;
@@ -85,7 +86,16 @@ export const nextTheme = (t: Theme): Theme => (t === "system" ? "light" : t === 
 export type CreateKind = "project" | "repo" | "work" | "agent" | "goal" | "brain" | "person";
 export type CreateIntent = { kind: CreateKind; preset?: Record<string, string> } | null;
 export const createStore_ = createStore<CreateIntent>(null);
-export const openCreate = (kind: CreateKind, preset?: Record<string, string>) => createStore_.set({ kind, preset });
+// 창을 닫으면 초점을 연 단추로 돌린다(ORB-267) — 여는 순간의 초점(메뉴면 그 트리거, ⌘K 안이면 ⌘K 를 연 곳)을 기억한다.
+let createOpener: ReturnType<typeof openerOf> = null;
+let paletteOpener: ReturnType<typeof openerOf> = null;
+const hasDom = (): boolean => typeof document !== "undefined";
+export const createReturnTo = () => createOpener;
+export const paletteReturnTo = () => paletteOpener;
+export const openCreate = (kind: CreateKind, preset?: Record<string, string>) => {
+  if (hasDom()) createOpener = createOpenerFor(document, { createOpen: createStore_.get() !== null, current: createOpener, palette: paletteOpener });
+  createStore_.set({ kind, preset });
+};
 /** 만들기 창 안에 진행 중인 대화가 있는지(ORB-251) — 있으면 Esc·바깥 누르기·닫기 단추가 바로 닫지 않고 묻는다. */
 export const createDirtyStore = createStore(false);
 export const closeCreate = () => {
@@ -95,6 +105,11 @@ export const closeCreate = () => {
 
 // ── 명령 팔레트 ──
 export const paletteStore = createStore(false);
+/** ⌘K 열기·닫기 — 열 때 초점이 있던 곳을 기억한다(닫히면 그리로). */
+export const setPalette = (open: boolean) => {
+  if (open && !paletteStore.get() && hasDom()) paletteOpener = openerOf(document);
+  paletteStore.set(open);
+};
 
 // 이번 예산 왕복에만 쓴다. 페이지를 새로 읽으면 사라진다.
 export type ChatReturn = { href: string; sessionId: string; purpose: "agent" | "work"; projectId: string | null; agentId: string | null; personId: string; bootId: string; returning: boolean };

@@ -436,6 +436,7 @@ function PushBox({ base, projectId }: { base: string; projectId: string }) {
           <ActionButton
             className="rounded-full px-6"
             disabled={!canPush(p) || decide !== true}
+            disabledReason={decide !== true ? null : "미리 보기를 다시 읽어 주세요"}
             freeze={() => p}
             onAct={(f) => {
               const body = pushBody(f);

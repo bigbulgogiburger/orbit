@@ -14,6 +14,7 @@ import * as format from "../../ui/src/lib/format.ts";
 import { permissions, permitMock } from "../helpers/permit-mock.ts";
 import { WORK_NEXT, workNextOf } from "../../ui/src/lib/labels.ts";
 import * as setupLib from "../../ui/src/lib/setup.ts";
+import * as clarifyLib from "../../ui/src/lib/clarify.ts";
 
 // vm 안에서 만든 배열·객체는 다른 realm 이라 deepStrictEqual 이 프로토타입 때문에 어긋난다 — JSON 으로 풀어 비교한다.
 const eq = (actual: unknown, expected: unknown) => assert.deepStrictEqual(actual === undefined ? undefined : JSON.parse(JSON.stringify(actual)), expected);
@@ -270,7 +271,9 @@ test("ORB-243 맡기기 보류가 지켜볼 가지 때문이면 프로젝트 화
   eq(setupLib.parseWatchBranches(" main, ,develop"), ["main", "develop"]);
   // 맡기기 두 곳(일감 화면·일감 대화)이 같은 판정으로 길을 붙이고, 붙이기 알림은 지켜볼 가지를 보인다
   for (const f of ["pages/work.tsx", "components/work-chat.tsx"]) assert.match(readFileSync(new URL(`../../ui/src/${f}`, import.meta.url), "utf8"), /watchHoldHref\(/, f);
-  assert.match(readFileSync(new URL("../../ui/src/components/create-dialogs.tsx", import.meta.url), "utf8"), /붙였어요: \$\{p\.name\} — 지켜볼 가지/);
+  // ORB-272: 붙이기 알림 글은 lib/setup.ts 의 attachToast 로 옮겼다(다시 붙이기와 가르려고) — 처음 붙였으면 여전히 지켜볼 가지를 보인다
+  assert.match(readFileSync(new URL("../../ui/src/components/create-dialogs.tsx", import.meta.url), "utf8"), /const t = attachToast\(p\);/);
+  assert.match(setupLib.attachToast({ name: "shop", watchBranches: ["main"] }).text, /^붙였어요: shop — 지켜볼 가지 main$/);
 });
 
 test("ORB-185 reject: 터널 실패·시간 초과는 내부 코드 대신 연결 안내로 보인다", () => {
@@ -497,4 +500,45 @@ test("ORB-185 배포 기록의 reason 칸도 같은 번역을 지난다", () => 
 
 test("ORB-184 reject: 서버가 아는 리뷰 이름(reviewBrainKnown true·null)에는 '찾지 못함' 을 붙이지 않는다", () => {
   for (const known of [true, null]) assert.doesNotMatch(text(editorOf({ reviewBrain: "codex-review" }, { ...BRAINS, reviewProfiles: [] }, [], known)), /찾지 못함/);
+});
+
+// ───────────── ORB-272 만들기 창 두 탭의 기본 프로젝트 ─────────────
+
+function agentForm(role: string, preset: Record<string, string> = {}) {
+  const mod = load("components/create-dialogs.tsx", "\nexport { CreateBody };", {
+    "@/hooks/use-api": apiOf({ "/api/brains": { brains: [{ name: "fake", label: "가짜" }], reviewProfiles: [] } }),
+    "@/hooks/use-directory": { useDir: () => dirOf({ projects: [{ id: "p1", name: "다른 레인 프로젝트" }] }) },
+    "@/lib/labels": { MODE: {}, ROLE: { lead: "담당", builder: "구현" }, WORK_KIND: {}, BRAIN_KIND: {} },
+    "@/lib/brains": brainsLib,
+    "@/lib/clarify": clarifyLib,
+    "@/lib/setup": setupLib,
+    "@/lib/store": sessionOf(role),
+  });
+  const form = byType(mod.CreateBody({ kind: "agent", preset }), "SpecForm")[0]!;
+  return { fields: form.props.fields as { name: string; value?: string; options?: [string, string][] }[], blockWhy: form.props.blockWhy as (v: Record<string, string | boolean>) => string | null };
+}
+
+test("ORB-272 S004: 양식 탭도 프로젝트 기본은 '없음' — 말없이 첫 프로젝트로 잡지 않고, 담당이면 프로젝트를 고를 때까지 「만들기」가 꺼진다", () => {
+  // 관리하는 프로젝트가 있는 사람 화면은 하네스 권한 대역 밖이라 owner 로 그리고, owner 아닌 쪽 판정은 순수 함수로 본다
+  assert.equal(clarifyLib.agentFormWhy({ role: "builder", projectId: "" }, false), "프로젝트를 골라 주세요 — 프로젝트 없는 에이전트(전사)는 전체 owner 만 만들 수 있어요");
+  assert.match(clarifyLib.agentFormWhy({ role: "lead", projectId: "" }, false)!, /담당은/);
+  assert.equal(clarifyLib.agentFormWhy({ role: "builder", projectId: "p1" }, false), null);
+  for (const role of ["owner"]) {
+    const f = agentForm(role);
+    const pid = f.fields.find((x) => x.name === "projectId")!;
+    assert.equal(pid.value, "", `${role}: 양식 탭이 첫 프로젝트로 잡혔다`);
+    assert.equal(JSON.stringify(pid.options![0]), JSON.stringify(["", role === "owner" ? "없음(전사)" : "프로젝트를 고르세요"]));
+    assert.equal(f.fields.find((x) => x.name === "role")!.value, "lead", "시험 전제: 역할 기본은 담당");
+    assert.match(f.blockWhy({ role: "lead", projectId: "" })!, /담당은 맡을 프로젝트를 골라야 해요/);
+    assert.equal(f.blockWhy({ role: "lead", projectId: "p1" }), null);
+    assert.equal(f.blockWhy({ role: "builder", projectId: "" }), role === "owner" ? null : "프로젝트를 골라 주세요 — 프로젝트 없는 에이전트(전사)는 전체 owner 만 만들 수 있어요");
+  }
+  // 프로젝트 화면에서 연 창(preset)은 그 프로젝트 그대로
+  assert.equal(agentForm("owner", { projectId: "p1" }).fields.find((x) => x.name === "projectId")!.value, "p1");
+  // 설명 탭도 같은 기본(preset 없으면 '')
+  assert.match(readFileSync(new URL("../../ui/src/components/create-dialogs.tsx", import.meta.url), "utf8"), /<AgentBuilder\n\s+projectId=\{preset\.projectId \?\? ""\}/);
+  // 꺼진 이유는 단추 아래 한 줄로, Enter 로도 보내지 않는다
+  const sf = readFileSync(new URL("../../ui/src/components/spec-form.tsx", import.meta.url), "utf8");
+  assert.match(sf, /disabled=\{busy \|\| why !== null\} aria-describedby=/);
+  assert.match(sf, /if \(pending\.current \|\| why !== null\) return;/);
 });

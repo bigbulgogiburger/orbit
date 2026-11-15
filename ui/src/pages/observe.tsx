@@ -578,20 +578,16 @@ function SourceSettings({ source, reload }: {
         <Field label="대상 서비스·컨테이너 (고정)">
           <Input value={target} onChange={(e) => setTarget(e.target.value)} />
         </Field>
-        <div className="space-y-1">
-          <ActionButton
-            variant="outline" disabled={actionSaveBlocked(name, target) !== null}
-            onAct={() => post(`/api/observe/sources/${enc(source.id)}/actions`,
-              { name, kind, target })}
-            after={() => { setName(""); setTarget(""); actions.reload(); }}
-            ok="행동 틀을 저장했어요"
-          >
-            행동 틀 저장
-          </ActionButton>
-          {actionSaveBlocked(name, target) && (
-            <p className="text-xs text-muted-foreground">{actionSaveBlocked(name, target)}</p>
-          )}
-        </div>
+        <ActionButton
+          variant="outline" disabled={actionSaveBlocked(name, target) !== null}
+          disabledReason={actionSaveBlocked(name, target)}
+          onAct={() => post(`/api/observe/sources/${enc(source.id)}/actions`,
+            { name, kind, target })}
+          after={() => { setName(""); setTarget(""); actions.reload(); }}
+          ok="행동 틀을 저장했어요"
+        >
+          행동 틀 저장
+        </ActionButton>
         <p className="break-words sm:col-span-2">
           {actions.data?.actions
             .map(actionLine)

@@ -8,6 +8,8 @@ import { go } from "@/hooks/use-route";
 import { enc, post } from "@/lib/api";
 import { NEED_TOOL_BLOCK_BRAIN, canChatWithoutTools, pickBrain, pickableBrains } from "@/lib/brains";
 import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
+import { firstWhy } from "@/lib/form-why";
+import { WHY_OWNER } from "@/lib/permissions";
 import type { Approval, Brain } from "@/lib/types";
 import type { Source } from "@/pages/observe";
 
@@ -149,6 +151,11 @@ export function TemplateVersionPanel({ template: t, isOwner, canTest, refresh, g
   const report = t.test;
   const applied = t.card?.status === "applied" && t.card.answer === "approve" && t.card.identityVerified === true && t.card.channel !== "messenger";
   const canEnable = isOwner && applied && t.status === "applied" && report?.ok === true && report.templateId === t.id && report.hash === t.hash && report.steps.length === 6 && report.steps.every((step) => step.ok === true);
+  // 꺼진 단추의 이유(ORB-265)
+  const notApplied = !applied || !["applied", "enabled"].includes(t.status);
+  const testWhy = firstWhy([!canTest, "시험 읽기는 전체 owner·approver 만 할 수 있어요"], [notApplied, "고정 승인 카드에 답하고 적용한 뒤에 할 수 있어요"]);
+  const enableWhy = canEnable ? null : firstWhy([!isOwner, WHY_OWNER], [t.status === "enabled", "이미 켜져 있어요"], [notApplied, "고정 승인 카드에 답하고 적용한 뒤에 켤 수 있어요"], "이 판으로 시험 읽기 여섯 단계를 모두 통과해야 켤 수 있어요");
+  const disableWhy = firstWhy([!isOwner, WHY_OWNER], [t.status !== "enabled", "켜져 있지 않아요"]);
   const check = t.card?.payload?.check as Check | undefined;
   return <Section title={`명령 틀 v${t.version}`} description={STATUS[t.status]}>
     <div className="min-w-0 space-y-4">
@@ -160,14 +167,14 @@ export function TemplateVersionPanel({ template: t, isOwner, canTest, refresh, g
       </div>}
       <div className="space-y-3 rounded-lg border p-3" aria-label="카드 적용 뒤 확인">
         <h3 className="font-medium">적용 뒤 확인 · 시험 읽기</h3>
-        <ActionButton size="sm" variant="outline" disabled={!canTest || !applied || !["applied", "enabled"].includes(t.status)} onAct={() => post<TestReport>(`/api/observe/templates/${enc(t.id)}/test`, {})} after={refresh}
+        <ActionButton size="sm" variant="outline" disabled={testWhy !== null} disabledReason={testWhy} onAct={() => post<TestReport>(`/api/observe/templates/${enc(t.id)}/test`, {})} after={refresh}
           ok={(r) => r.ok ? "시험 읽기를 통과했어요. 사람이 켜야 정기적으로 읽어요." : { text: "시험 읽기 실패 — 단계별 이유를 확인하세요.", tone: "warn" }}>시험 읽기</ActionButton>
         <TemplateTestResults report={report} guides={guides} cli={t.spec?.cli} sourceLogin={sourceLogin} />
       </div>
       <div className="flex flex-wrap gap-2">
-        <ActionButton disabled={!canEnable} freeze={() => ({ id: t.id, hash: t.hash, testAt: report?.at })} changed={(seen) => seen.hash !== t.hash || seen.testAt !== report?.at || !canEnable}
+        <ActionButton disabled={!canEnable} disabledReason={enableWhy} freeze={() => ({ id: t.id, hash: t.hash, testAt: report?.at })} changed={(seen) => seen.hash !== t.hash || seen.testAt !== report?.at || !canEnable}
           confirm={`명령 틀 v${t.version}로 하트비트가 로그를 반복해서 읽도록 켤까요?`} onAct={(seen) => post(`/api/observe/templates/${enc(seen.id)}/enable`, {})} after={refresh}>켜기</ActionButton>
-        <ActionButton variant="outline" disabled={!isOwner || t.status !== "enabled"} onAct={() => post(`/api/observe/templates/${enc(t.id)}/disable`, {})} after={refresh}>끄기</ActionButton>
+        <ActionButton variant="outline" disabled={disableWhy !== null} disabledReason={disableWhy} onAct={() => post(`/api/observe/templates/${enc(t.id)}/disable`, {})} after={refresh}>끄기</ActionButton>
       </div>
       {!canEnable && t.status !== "enabled" && <p className="text-xs text-muted-foreground">같은 해시의 시험 읽기 6단계가 전부 ✓ 이고 카드가 적용돼야 전체 owner 가 켤 수 있어요. 서버가 다시 확인해요.</p>}
     </div>
@@ -199,7 +206,7 @@ function DraftLauncher({ sourceId, isOwner }: { sourceId: string; isOwner: boole
         {listed.map((b) => <NativeSelectOption key={b.name} value={b.name} disabled={!canChatWithoutTools(b)}>{b.label} · {b.name}{!canChatWithoutTools(b) ? " · 쓸 수 없는 종류" : ""}</NativeSelectOption>)}
       </NativeSelect>
       {brains.data !== undefined && usable.length === 0 && <p className="text-xs text-pretty text-warn"><span aria-hidden="true">▲</span> {NEED_TOOL_BLOCK_BRAIN} <a href="#/brains" className="font-medium underline">두뇌 화면으로 가기</a></p>}
-      <ActionButton disabled={!isOwner || !chosen} onAct={() => post<Draft>(`/api/observe/sources/${enc(sourceId)}/template-drafts`, { brain: chosen })} after={(d) => { bumpChange(); go(`#/observe?source=${enc(sourceId)}&draft=${enc(d.id)}`); }}>새 만들기 대화</ActionButton>
+      <ActionButton disabled={!isOwner || !chosen} disabledReason={isOwner ? "대화할 두뇌를 골라 주세요" : null} onAct={() => post<Draft>(`/api/observe/sources/${enc(sourceId)}/template-drafts`, { brain: chosen })} after={(d) => { bumpChange(); go(`#/observe?source=${enc(sourceId)}&draft=${enc(d.id)}`); }}>새 만들기 대화</ActionButton>
       {!isOwner && <p className="text-sm text-muted-foreground">새 대화·카드 발급·켜기·끄기는 전체 owner 만 할 수 있어요.</p>}
     </div>
   </Section>;
@@ -212,7 +219,8 @@ function DraftWorkspace({ sourceId, draftId, isOwner, refresh }: { sourceId: str
   if (!q.data) return <PageSkeleton />;
   const d = q.data;
   if (d.sourceId !== sourceId) return <Notice tone="warn">이 대화는 선택한 원천의 대화가 아니에요. 원천 목록에서 다시 열어 주세요.</Notice>;
-  const disabled = !isOwner || !!d.busy || d.status !== "open";
+  const lockWhy = firstWhy([!isOwner, WHY_OWNER], [!!d.busy, "AI 가 답을 만드는 중이에요 — 끝나면 할 수 있어요"], [d.status !== "open", "카드를 발급했거나 닫힌 대화예요 — 새 대화에서 이어 주세요"]);
+  const disabled = lockWhy !== null;
   const reload = () => { q.reload(); refresh(); };
   return <div className="grid min-w-0 items-start gap-6 lg:grid-cols-2">
     <Section title="만들기 대화" description={`${d.brain} · 질문에 답하며 읽을 리소스와 시간·필터 칸을 정하세요.`}>
@@ -227,7 +235,7 @@ function DraftWorkspace({ sourceId, draftId, isOwner, refresh }: { sourceId: str
       </div>
       <div className="mt-4 space-y-2">
         <Textarea aria-label="명령 틀 대화 입력" placeholder="읽을 리소스와 CLI 설치 경로 등을 적어 주세요. 키·토큰·로그 본문은 넣지 마세요." maxLength={8000} disabled={disabled} value={message} onChange={(e) => setMessage(e.target.value)} />
-        <ActionButton size="sm" disabled={disabled || !message.trim()} freeze={() => message} onAct={(text) => post<Draft>(`/api/observe/template-drafts/${enc(d.id)}/chat`, { message: text })}
+        <ActionButton size="sm" disabled={disabled || !message.trim()} disabledReason={firstWhy(lockWhy, "보낼 말을 적어 주세요")} freeze={() => message} onAct={(text) => post<Draft>(`/api/observe/template-drafts/${enc(d.id)}/chat`, { message: text })}
           ok={(reply) => reply.chat.at(-1)?.rejected ? { text: reply.chat.at(-1)!.text, tone: "warn" } : "답을 받았어요"} after={() => { setMessage(""); reload(); }}>보내기</ActionButton>
       </div>
       {d.status === "proposed" && <p className="mt-3 text-sm">카드를 발급한 대화예요. 틀 본체를 바꾸려면 새 대화에서 새 버전을 제안하세요.</p>}
@@ -235,7 +243,7 @@ function DraftWorkspace({ sourceId, draftId, isOwner, refresh }: { sourceId: str
     <Section title="읽기 틀 제안" description="명령과 거르기 결과를 살핀 뒤 카드로 고정하세요.">
       {d.proposal ? <div className="space-y-4">
         <SpecPreview spec={d.proposal} check={d.check} />
-        <ActionButton disabled={disabled || !previewable(d.proposal) || d.check?.ok !== true} onAct={() => post<Approval>(`/api/observe/template-drafts/${enc(d.id)}/propose`, {})} after={reload}>카드 발급</ActionButton>
+        <ActionButton disabled={disabled || !previewable(d.proposal) || d.check?.ok !== true} disabledReason={firstWhy(lockWhy, [!previewable(d.proposal), "제안이 아직 완성되지 않았어요 — 대화로 마저 채워 주세요"], "정적 검사를 통과해야 카드를 받을 수 있어요 — 위 검사 결과를 확인해 주세요")} onAct={() => post<Approval>(`/api/observe/template-drafts/${enc(d.id)}/propose`, {})} after={reload}>카드 발급</ActionButton>
         {d.approvalId && <a className="block break-all text-sm text-primary hover:underline" href={`#/approvals/${enc(d.approvalId)}`}>발급한 승인 카드 보기</a>}
         <Notice>제안·정적 검사·카드 발급만으로는 실행하지 않아요. 카드 적용 뒤 아래 버전에서 시험 읽기를 하세요.</Notice>
       </div> : <EmptyState compact title="아직 제안이 없어요" hint="AI 질문에 답하면 읽기 틀과 거르기 결과가 여기에 보여요." />}

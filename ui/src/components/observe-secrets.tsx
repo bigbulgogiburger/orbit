@@ -57,7 +57,7 @@ function SecretEditor({ sourceId, field, present, ready, reload }: {
           </Button>
         )}
         {present && (
-          <ActionButton variant="ghost" size="xs" disabled={busy} danger
+          <ActionButton variant="ghost" size="xs" disabled={busy} disabledReason="저장하는 중이에요" danger
             confirmTitle={ask.title} confirm={ask.body} confirmLabel={ask.label}
             onAct={() => del(`${path}?field=${field}`)} after={reload}>
             지우기

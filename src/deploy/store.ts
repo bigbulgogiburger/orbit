@@ -47,7 +47,7 @@ export function parseSpec(input: Record<string, unknown>): TargetSpec {
   if (u.username || u.password || u.search || u.hash || /%(?:2f|5c|2e)/i.test(u.pathname)) throw new OrbitError("BAD_INPUT", "URL 자격·쿼리·우회 경로 금지");
   if (t.kind === "https" ? u.protocol !== "https:" : u.protocol !== "http:" || u.hostname !== "127.0.0.1" || !u.port) throw new OrbitError("BAD_INPUT", "HTTPS 또는 소유한 loopback SSH 터널만 지원해요");
   const job = text(input.job, "job", { max: 200 });
-  if (job.split("/").some(p => !/^[A-Za-z0-9_ .-]+$/.test(p) || p === "." || p === "..")) throw new OrbitError("BAD_INPUT", "job 경로 오류");
+  if (job.split("/").some(p => !/^[A-Za-z0-9_ .-]+$/.test(p) || p === "." || p === "..")) throw new OrbitError("BAD_INPUT", "job 경로는 '/' 로 나눈 이름(영문·숫자·_ . - 와 띄어쓰기)만 쓸 수 있고 '.'·'..'·빈 조각은 안 돼요 — 예: folder/job");
   const rules = input.parameters ?? {};
   if (typeof rules !== "object" || !rules || Array.isArray(rules) || Object.keys(rules).length > 20) throw new OrbitError("BAD_INPUT", "파라미터 규칙 오류");
   for (const [k, v] of Object.entries(rules)) {

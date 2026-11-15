@@ -189,6 +189,9 @@ export function startWeb(app: App, o: { port?: number; host?: string } = {}): Pr
       sendJson(res, 401, { error: { code: "UNAUTHENTICATED", message: "로그인이 필요해요 — 터미널에서 npx orbit open 으로 새 링크를 받아 주세요" } });
       return;
     }
+    // 이 응답을 누구 기준으로 만들었는지(ORB-276) — 같은 브라우저의 다른 탭이 다시 로그인하면 옛 탭의 읽기가 새 사람으로 나간다.
+    // 화면은 이 탭 사람 것이 아니면 띠를 먼저 띄우고 결과(권한 값·403)를 버린다 — 적던 폼이 지워지지 않게. 사람 id 만, 비밀 값 없음.
+    res.setHeader("X-Orbit-Person", encodeURIComponent(session.personId));
 
     if (url.pathname === "/api/events" && method === "GET") {
       const stop = streamEvents(app, req, res);

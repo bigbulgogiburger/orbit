@@ -10,7 +10,8 @@ import { go } from "@/hooks/use-route";
 import { post } from "@/lib/api";
 import { STATE } from "@/lib/labels";
 import { WorkIcon } from "@/components/status-icon";
-import { bumpChange, openCreate, paletteStore, setTheme, toast, useStore } from "@/lib/store";
+import { bumpChange, openCreate, paletteReturnTo, paletteStore, setPalette, setTheme, toast, useStore } from "@/lib/store";
+import { focusBack } from "@/lib/focus-return";
 
 export function CommandPalette() {
   const open = useStore(paletteStore);
@@ -19,13 +20,13 @@ export function CommandPalette() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.key === "k" || e.key === "K") && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
-        paletteStore.set((v) => !v);
+        setPalette(!paletteStore.get());
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  const close = () => paletteStore.set(false);
+  const close = () => setPalette(false);
   const run = (f: () => void) => () => {
     close();
     f();
@@ -35,7 +36,7 @@ export function CommandPalette() {
   const can = permit.canCreate;
 
   return (
-    <CommandDialog open={open} onOpenChange={(v) => paletteStore.set(v)} title="찾기와 명령" description="화면 이동, 프로젝트·에이전트·일감 찾기, 자주 하는 동작" className="sm:max-w-xl">
+    <CommandDialog open={open} onOpenChange={(v) => setPalette(v)} onCloseAutoFocus={(e) => { if (focusBack(paletteReturnTo(), document)) e.preventDefault(); }} title="찾기와 명령" description="화면 이동, 프로젝트·에이전트·일감 찾기, 자주 하는 동작" className="sm:max-w-xl">
       <Command loop className="rounded-none bg-transparent">
         <CommandInput placeholder="무엇을 찾을까요? 화면·프로젝트·에이전트·일감…" />
         <CommandList className="thin-scroll max-h-[min(60vh,460px)] p-1">
@@ -111,13 +112,14 @@ export function CommandPalette() {
               <Bell /> 알림 모두 읽음
             </CommandItem>
             )}
-            <CommandItem value="동작 테마 밝게 light" onSelect={run(() => setTheme("light"))}>
+            {/* 검색값에는 보이는 이름을 그대로 넣고 동의어를 덧붙인다(ORB-267) — '어두운 테마'로도 찾아진다 */}
+            <CommandItem value="동작 밝은 테마 밝게 light" onSelect={run(() => setTheme("light"))}>
               <Sun /> 밝은 테마
             </CommandItem>
-            <CommandItem value="동작 테마 어둡게 dark" onSelect={run(() => setTheme("dark"))}>
+            <CommandItem value="동작 어두운 테마 어둡게 dark" onSelect={run(() => setTheme("dark"))}>
               <Moon /> 어두운 테마
             </CommandItem>
-            <CommandItem value="동작 테마 시스템 system" onSelect={run(() => setTheme("system"))}>
+            <CommandItem value="동작 시스템 테마 따라가기 system" onSelect={run(() => setTheme("system"))}>
               <Monitor /> 시스템 테마 따라가기
             </CommandItem>
           </CommandGroup>
