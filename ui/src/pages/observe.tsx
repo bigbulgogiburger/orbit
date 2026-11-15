@@ -607,6 +607,8 @@ function SourceSettings({ source, reload }: {
   );
 }
 
+const NOTE_CLASS = "whitespace-pre-wrap break-words text-xs text-pretty";
+
 export function ObservePage() {
   const q = useApi<{ sources: Source[]; cliGuides?: CliGuides }>("/api/observe/sources");
   const vault = useApi<VaultStatus>("/api/vault/status");
@@ -893,7 +895,10 @@ export function ObservationNote({ workId, projectId }: { workId: string; project
             </p>
             {e.result === null
               ? <p className="text-xs text-muted-foreground">아직 실행 중이에요</p>
-              : <pre className="whitespace-pre-wrap break-all text-xs">{e.result}</pre>}
+              : e.status === "succeeded"
+                ? <pre className="whitespace-pre-wrap break-all text-xs">{e.result}</pre>
+                // 실행 안 함·실패·모름은 Orbit 이 쓴 한국어 안내 — 고정폭 아님(ORB-314)
+                : <p className={NOTE_CLASS} data-testid="action-result-note">{e.result}</p>}
           </div>
         ))}
       </div>

@@ -9,7 +9,7 @@ import { transformSync } from "esbuild";
 import * as route from "../../ui/src/lib/route.ts";
 import * as focusReturn from "../../ui/src/lib/focus-return.ts";
 import * as concurrent from "../../ui/src/lib/concurrent.ts";
-import { SOURCE_STATE, probeResult, sourceProblem, sourceState } from "../../ui/src/lib/observe.ts";
+import { ESTOP_LIFTED, SOURCE_STATE, diagnosisNote, probeResult, sourceProblem, sourceState } from "../../ui/src/lib/observe.ts";
 import { commitText } from "../../ui/src/lib/clarify.ts";
 import { heldToast, memoryBodyView } from "../../ui/src/lib/plain.ts";
 import { ATTENTION } from "../../ui/src/lib/labels.ts";
@@ -222,4 +222,15 @@ test("ORB-314 재확인 12 실행 기록 — 대화 보류 줄은 이유를 한 
   assert.equal(runSteps(d, runLine(d))[0]?.href, "#/heartbeat");
   assert.deepEqual(runSteps({ ...r, status: "succeeded" }, line), []);
   assert.match(ui("pages/runs.tsx"), /runSteps\(r, line\)\.map/);
+});
+
+test("ORB-314 사람별 재확인 — 진단 건너뜀 문장에 '(ESTOP)' 없음, 행동 결과는 명령 출력만 고정폭", () => {
+  assert.equal(diagnosisNote("ESTOP: 모두 멈춤 중이에요", "p", false).reason, ESTOP_LIFTED);
+  assert.doesNotMatch(ESTOP_LIFTED, /ESTOP/);
+  assert.match(ESTOP_LIFTED, /^그때 모두 멈춤 중이라 건너뛰었어요/);
+  const page = ui("pages/observe.tsx");
+  assert.match(page, /: e\.status === "succeeded"\s*\? <pre className="whitespace-pre-wrap break-all text-xs">\{e\.result\}<\/pre>/);
+  assert.match(page, /: <p className=\{NOTE_CLASS\} data-testid="action-result-note">\{e\.result\}<\/p>\}/);
+  assert.match(page, /const NOTE_CLASS = "whitespace-pre-wrap break-words text-xs text-pretty";/);
+  assert.doesNotMatch(page.match(/const NOTE_CLASS = "([^"]*)"/)![1]!, /font-mono/);
 });

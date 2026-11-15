@@ -67,7 +67,7 @@ export function diagnosisNote(summary: string, projectId: string | null | undefi
   if (code === "ESTOP" && estopNow === false) return { reason: ESTOP_LIFTED, links: [] };
   return { reason: text, links: nextSteps(code, projectId) };
 }
-export const ESTOP_LIFTED = "그때 모두 멈춤(ESTOP) 중이라 건너뛰었어요 — 지금은 풀렸으니 다시 진단할 수 있어요.";
+export const ESTOP_LIFTED = "그때 모두 멈춤 중이라 건너뛰었어요 — 지금은 풀렸으니 다시 진단할 수 있어요."; // 본문에 영어 코드 없이(ORB-314 사람별 재확인)
 
 /** 진단을 누른 뒤 알림. */
 export function diagnoseToast(d: DiagnoseReply): { text: string; tone: "ok" | "warn" | "bad" } {
