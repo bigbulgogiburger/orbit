@@ -197,8 +197,11 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
     if (runId !== null) run(app.db, "UPDATE observe_sources SET busy_run = NULL WHERE id = ? AND busy_run = ?", id, runId);
   }
 }
+/** 서버 지문을 아직 확인하지 않은 ssh 원천(ORB-292 S50) — 정기 읽기를 돌리면 '못 읽음' 거짓 경보만 남는다. 사람이 지문을 확인하면 다음 틱부터 읽는다. */
+const awaitingHostKey = (s: Source): boolean => s.connection.kind === "ssh" && !s.hostKey;
 /** 다음 정기 읽기 시각(ORB-259) — 마지막 시도 + max(10초, 관측 에이전트 하트비트). 정기 읽기 대상이 아니면 null. */
 export function nextReadAt(app: App, s: Source): string | null {
+  if (awaitingHostKey(s)) return null;
   if (s.connection.kind === "cli-template" && !one(app.db, "SELECT 1 FROM observe_templates WHERE source_id = ? AND status = 'enabled'", s.id)) return null;
   const interval = Math.max(10, getAgent(app, s.agentId).heartbeatSec) * 1000;
   const due = s.lastAttemptAt ? Date.parse(s.lastAttemptAt) + interval : app.now().getTime();
@@ -207,6 +210,7 @@ export function nextReadAt(app: App, s: Source): string | null {
 export async function observeTick(app: App): Promise<Source[]> {
   const out: Source[] = [];
   for (const s of listSources(app)) {
+    if (awaitingHostKey(s)) continue;
     if (s.connection.kind === "cli-template" && !one(app.db, "SELECT 1 FROM observe_templates WHERE source_id = ? AND status = 'enabled'", s.id)) continue;
     const interval = Math.max(10, getAgent(app, s.agentId).heartbeatSec) * 1000;
     if (s.lastAttemptAt && app.now().getTime() - Date.parse(s.lastAttemptAt) < interval) continue;

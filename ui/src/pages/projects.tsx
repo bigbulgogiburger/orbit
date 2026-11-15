@@ -265,7 +265,7 @@ export function ProjectPage({ id }: { id: string }) {
   const dir = useDir();
   const permit = usePermit();
   const q = useApi<ProjectDetail>(`/api/projects/${enc(id)}`);
-  if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
+  if (q.error) return <ErrorState error={q.error} onRetry={q.reload} back={{ text: "프로젝트 목록으로", href: "#/projects" }} />;
   if (!q.data) return <PageSkeleton />;
   const d = q.data;
   const p = d.project;

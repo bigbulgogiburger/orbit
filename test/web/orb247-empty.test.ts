@@ -62,7 +62,7 @@ test("ORB-247 일감 만들기·배포 카드 받기: 고를 것이 없으면 �
   assert.match(c, /const need = kind === "work" \? workNeed\(dir\.projects\) : null;\n\s*if \(need !== null\) return <NeedBox need=\{need\} \/>;/);
   assert.match(c, /value: preset\.mode !== undefined && preset\.mode in MODE \? preset\.mode : "general"/);
   const d = ui("components/deploy.tsx");
-  assert.match(d, /const need=deployNeed\(usable\.length,targets\.filter\(t=>!t\.archived\)\.length,project\?\.repos\.length\?\?0,projectId\);/);
+  assert.match(d, /const need=deployNeed\(usable\.length,targets\.filter\(t=>!t\.archived\)\.length,project\?\.repos\.length\?\?0,projectId,\{offTargets:targets\.filter\(t=>t\.archived\)\.length,here,manage:canConfigure\}\);/);
   assert.match(d, /\{need\?<div className="mt-3"><NeedBox need=\{need\}\/><\/div>:<form/);
   assert.match(d, /title="아직 배포 대상이 없어요"/);
 });

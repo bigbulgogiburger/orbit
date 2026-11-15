@@ -97,7 +97,8 @@ test("ORB-269 GitHub 연결 확인: 401 → 토큰 거절 + 「바꾸기」, 404
   await setTrackerSecret(app, t.id, "token", TOKEN, "test");
   const bad = await probeGithubTracker(app, t.id, "test");
   assert.deepEqual([bad.ok, bad.cause], [false, "token-rejected"]);
-  assert.match(bad.message, /토큰을 받아들이지 않았어요\(HTTP 401\) — 「바꾸기」로 새 토큰을 넣어 주세요/);
+  assert.match(bad.message, /토큰을 받아들이지 않았어요\(HTTP 401\) — 트래커 줄의 토큰 칸에서 새 토큰을 넣어 주세요/);
+  assert.doesNotMatch(bad.message, /「바꾸기」/, "토큰을 지우면 없는 단추를 가리킨다(ORB-292 S68)");
   assert.deepEqual(getTracker(app, t.id).lastGithubProbe, bad, "마지막 결과가 줄에 남지 않았다");
   status = 404;
   const lost = await probeGithubTracker(app, t.id, "test");

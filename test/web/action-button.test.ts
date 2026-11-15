@@ -152,7 +152,7 @@ function harness(shared?: any) {
     require(name: string) {
       if (name === "react") return new Proxy({}, { get: (_, key) => runtime.hooks[key] });
       if (name === "cn") return { cn: (...xs: unknown[]) => xs.filter(Boolean).join(" ") };
-      if (name === "@/lib/store") return { toast: (...args: unknown[]) => messages.push(args), sessionChangeStore: SESSION_CHANGE_STORE, useStore: (st: unknown) => (st === SESSION_CHANGE_STORE ? sessionChanged : null) };
+      if (name === "@/lib/store") return { toast: (...args: unknown[]) => messages.push(args), failToast: (e: unknown) => messages.push([e instanceof Error ? e.message : String(e), "bad"]), sessionChangeStore: SESSION_CHANGE_STORE, useStore: (st: unknown) => (st === SESSION_CHANGE_STORE ? sessionChanged : null) };
       if (name === "@/lib/session-change") return { SESSION_CHANGED_REASON: "다른 탭에서 로그인이 바뀌었어요 — 새로 고침해 주세요" };
       return new Proxy({}, { get: (_, key) => String(key) });
     },
@@ -737,7 +737,8 @@ function specForm(onSubmit: (v: unknown) => Promise<void>) {
     require(name: string) {
       if (name === "react") return react;
       if (name === "cn") return { cn: (...xs: unknown[]) => xs.filter(Boolean).join(" ") };
-      if (name === "@/lib/store") return { toast: (...a: unknown[]) => toasts.push(a) };
+      // ORB-292: 실패 알림은 store 의 failToast(이유 + 다음 길 단추) — 여기서는 글·색만 본다
+      if (name === "@/lib/store") return { toast: (...a: unknown[]) => toasts.push(a), failToast: (e: unknown) => toasts.push([e instanceof Error ? e.message : String(e), "bad"]) };
       return new Proxy({}, { get: (_, k) => String(k) });
     },
   });

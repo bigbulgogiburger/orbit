@@ -148,7 +148,9 @@ export function createAgent(app: App, input: AgentInput, actor: string): Agent {
   return tx(app.db, () => {
     if (projectId !== null && one(app.db, "SELECT 1 FROM projects WHERE id = ?", projectId) === undefined) throw new OrbitError("NOT_FOUND", `프로젝트가 없어요: ${projectId}`);
     if (one(app.db, "SELECT 1 FROM agents WHERE name = ?", name) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 에이전트가 있어요: ${name}`);
-    if (role === "lead" && projectId !== null && leadOf(app, projectId) !== null) throw new OrbitError("CONFLICT", "이 프로젝트에는 이미 담당(lead)이 있어요");
+    const lead = role === "lead" && projectId !== null ? leadOf(app, projectId) : null;
+    // 다른 역할로 만드는 길을 같이 말한다(ORB-292 B-25).
+    if (lead !== null) throw new OrbitError("CONFLICT", `이 프로젝트에는 이미 담당(lead)이 있어요: ${lead.name} — 역할을 구현·리뷰 등으로 바꾸면 만들 수 있어요`);
     if (reportsTo !== null) assertNoCycle(app, id, reportsTo);
     run(
       app.db,

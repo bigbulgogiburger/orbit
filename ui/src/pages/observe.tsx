@@ -556,6 +556,7 @@ function SourceSettings({ source, reload }: {
           variant="outline"
           onAct={() => api("PATCH",
             `/api/observe/sources/${enc(source.id)}`, { sshPath, sudo })}
+          ok="연결 설정을 저장했어요 — 다음 읽기부터 이 설정을 써요"
           after={reload}
           confirm={sudo
             ? "고정 명령을 sudo 로 실행해요. 비밀번호는 받지 않아요."

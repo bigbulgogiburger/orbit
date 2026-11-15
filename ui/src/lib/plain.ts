@@ -25,6 +25,7 @@ export function nextSteps(code: string | null | undefined, projectId?: string | 
     return links;
   }
   if (code === "ESTOP") return [{ text: "하트비트에서 모두 멈춤 풀기", href: "#/heartbeat" }];
+  if (code === "BUDGET_UNSET") return [{ text: "예산 정하러 가기", href: "#/budget" }];
   if (code.startsWith("BUDGET_")) return [{ text: "예산 보기", href: "#/budget" }];
   return [];
 }
@@ -54,7 +55,8 @@ export function errorView(error: Error): { title: string; text: string; code: st
   const e = error as Error & { status?: unknown; hint?: unknown };
   const split = splitCode(error.message);
   const code = typeof e.hint === "string" ? e.hint : split.code;
-  const notFound = e.status === 404;
+  // 모양이 틀린 주소(서버 idOf — '<무엇> 주소가 올바르지 않아요', 400)도 그 대상은 없다 — 목록으로 가는 단추를 같이 준다(ORB-292 Z-27).
+  const notFound = e.status === 404 || (e.status === 400 && /주소가 올바르지 않아요$/.test(split.text));
   return { title: notFound ? "찾지 못했어요" : "읽지 못했어요", text: split.text, code, steps: nextSteps(code), notFound };
 }
 
@@ -64,4 +66,17 @@ export function heldToast(hold: string | null | undefined, lead = "보류됐어�
   const out = { text: text === "" ? lead : `${lead}: ${text}`, tone: "warn" as const };
   const step = nextSteps(code)[0];
   return step === undefined ? out : { ...out, action: { label: step.text, run: () => void (globalThis.location.hash = step.href) } };
+}
+
+/** 글 속 `코드` 조각(ORB-292 S25) — 알림이 역따옴표를 글자 그대로 보이지 않고 코드 모양으로 그린다. 짝이 없으면 그대로 글. */
+export function codeParts(text: string): { text: string; code: boolean }[] {
+  const out: { text: string; code: boolean }[] = [];
+  let at = 0;
+  for (const m of text.matchAll(/`([^`\r\n]+)`/g)) {
+    if (m.index > at) out.push({ text: text.slice(at, m.index), code: false });
+    out.push({ text: m[1]!, code: true });
+    at = m.index + m[0].length;
+  }
+  if (at < text.length || out.length === 0) out.push({ text: text.slice(at), code: false });
+  return out;
 }

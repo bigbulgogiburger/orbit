@@ -259,7 +259,12 @@ export function deleteCustomer(app: App, id: string, actor: string): void {
     getCustomer(app, id);
     const projects = Number(one<{ n: number }>(app.db, "SELECT COUNT(*) AS n FROM projects WHERE customer_id = ?", id)?.n ?? 0);
     const requests = Number(one<{ n: number }>(app.db, "SELECT COUNT(*) AS n FROM sm_requests WHERE customer_id = ?", id)?.n ?? 0);
-    if (projects > 0 || requests > 0) throw new OrbitError("CONFLICT", `이 고객사에 연결된 프로젝트 ${projects}개·요청 ${requests}건이 있어 지우지 않아요`);
+    // 0 인 항목은 말하지 않고, 항목마다 다음 길을 붙인다(ORB-292 K-42) — 프로젝트는 끊으면 되고, 요청은 보고서가 가리키는 기록이라 남는다.
+    if (projects > 0 || requests > 0) {
+      const why = [projects > 0 ? `프로젝트 ${projects}개` : null, requests > 0 ? `요청 ${requests}건` : null].filter((x) => x !== null).join("·");
+      const next = [projects > 0 ? "프로젝트는 고객사 탭의 「고객사 잇기」에서 먼저 끊어 주세요" : null, requests > 0 ? "받은 요청은 보고서가 가리키는 기록이라 지울 수 없으니 고객사를 그대로 두세요" : null].filter((x) => x !== null).join(" · ");
+      throw new OrbitError("CONFLICT", `이 고객사에 연결된 ${why}이 있어 지우지 않아요 — ${next}`, { projects, requests });
+    }
     run(app.db, "DELETE FROM customers WHERE id = ?", id);
     audit(app, actor, "sism.customer.delete", id);
     app.bus.emit("sism", { id });

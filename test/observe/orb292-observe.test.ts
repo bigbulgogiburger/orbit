@@ -1,0 +1,81 @@
+// ORB-292 — 관측이 막혔을 때 진짜 이유: 넣은 ssh 경로 없음(H-17)·AWS 프로필 없음(S52), 지문 확인 전에는 정기 읽기를 돌리지 않음(S50).
+import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import test, { after } from "node:test";
+import { createBudget } from "../../src/budget/budget.ts";
+import { listNotifications } from "../../src/notify/notify.ts";
+import { createAgent } from "../../src/org/agents.ts";
+import { addPerson, createProject } from "../../src/org/projects.ts";
+import { childEnv } from "../../src/runner/secrets.ts";
+import { runArgv } from "../../src/runner/proc.ts";
+import { addSource, confirmHost, getSource, injectTool, nextReadAt, observeTick, readSource, scanHost, SSH_PATH_MISSING, type Tool } from "../../src/observe/index.ts";
+import { CLI_TEXT, profileMissing } from "../../src/observe/cli-guide.ts";
+import { createMemoryVault } from "../../src/vault/index.ts";
+import { cleanup, memApp } from "../web/helpers.ts";
+
+after(cleanup);
+const shim = fileURLToPath(new URL("./fake-tool.mjs", import.meta.url));
+let seq = 0;
+
+/** 가짜 도구 — 기본은 fake-tool.mjs, special 이 답하면 그 결과(띄우지 못함·정해진 stderr). */
+function world(special: (tool: string) => Awaited<ReturnType<Tool>> | null = () => null) {
+  const app = memApp({ vault: createMemoryVault() });
+  app.env = { ...childEnv(process.env), HOME: app.home, USERPROFILE: app.home };
+  const owner = addPerson(app, { name: "주인" }, "test");
+  const project = createProject(app, { name: `orb292-${++seq}` }, "test");
+  const lead = createAgent(app, { name: `lead-${seq}`, role: "lead", projectId: project.id }, "test");
+  const ops = createAgent(app, { name: `ops-${seq}`, role: "ops", projectId: project.id, reportsTo: lead.id }, "test");
+  createBudget(app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
+  const config = join(app.home, "fake-config.json"); const record = join(app.home, "fake-record.jsonl");
+  writeFileSync(config, JSON.stringify({ stdout: `${app.now().toISOString()} INFO fine\n` }));
+  const tool: Tool = async (cli, args, o) => special(cli) ?? runArgv(process.execPath, [shim, cli, ...args], { ...o, env: { ...o.env, ORBIT_FAKE_CONFIG: config, ORBIT_FAKE_RECORD: record } });
+  injectTool(app, tool);
+  const ssh = (extra: Record<string, unknown> = {}) => addSource(app, { projectId: project.id, agentId: ops.id, name: `서버-${seq}`, connection: { kind: "ssh", target: { host: "example.internal", port: 22, user: "operator", auth: { kind: "agent" } }, log: { kind: "docker-logs", container: "app", since: "2026-10-20T00:00:00Z" }, ...extra } }, owner.id);
+  const confirm = async (id: string) => { await scanHost(app, id, owner.id); return confirmHost(app, id, getSource(app, id).pendingHost!.fingerprint, owner.id); };
+  return { app, owner, project, ops, ssh, confirm };
+}
+const notStarted = { started: false, exitCode: "unknown" as const, stdout: "", stderr: "", timedOut: false, truncated: false, bytes: Buffer.alloc(0) };
+
+test("ORB-292 H-17 넣은 SSH 실행 파일을 띄우지 못하면 '경로를 찾지 못했어요' — 'ssh CLI 필요'(설치 문제)로 읽히지 않는다", async () => {
+  const path = "/nonexistent/orb292/ssh";
+  const w = world((cli) => (cli === path ? notStarted : null));
+  const s = await w.ssh({ sshPath: path });
+  await w.confirm(s.id);
+  const r = await readSource(w.app, s.id);
+  assert.equal(r.status, "unreadable");
+  assert.equal(r.problem, SSH_PATH_MISSING);
+  assert.doesNotMatch(r.problem ?? "", /CLI 필요/);
+  // 경로를 넣지 않았는데 이 PC 에 ssh 가 없으면 지금처럼 설치 안내
+  const v = world((cli) => (cli === "ssh" ? notStarted : null));
+  const t = await v.ssh();
+  await v.confirm(t.id);
+  assert.match((await readSource(v.app, t.id)).problem ?? "", /ssh CLI 필요/);
+});
+
+test("ORB-292 S52 AWS 프로필이 없으면 '프로필을 찾지 못했어요(이름)' — 종료 코드 255 뭉뚱그림이 아니다", async () => {
+  const stderr = "\nThe config profile (uat44-missing) could not be found\n";
+  const w = world((cli) => (cli === "aws" ? { started: true, exitCode: 255, stdout: "", stderr, timedOut: false, truncated: false, bytes: Buffer.alloc(0) } : null));
+  const s = await addSource(w.app, { projectId: w.project.id, agentId: w.ops.id, name: "cw", connection: { kind: "cloudwatch", region: "ap-northeast-2", group: "/fake/app", pattern: "", auth: { kind: "profile", name: "uat44-missing" } } }, w.owner.id);
+  const r = await readSource(w.app, s.id);
+  assert.equal(r.status, "unreadable");
+  assert.equal(r.problem, CLI_TEXT.profile("uat44-missing"));
+  assert.doesNotMatch(r.problem ?? "", /종료 코드 255/);
+  assert.equal(JSON.stringify(r).includes("could not be found"), false, "stderr 원문을 남겼다");
+  assert.equal(profileMissing("An error occurred (AccessDeniedException)"), false);
+});
+
+test("ORB-292 S50 지문 확인 전 ssh 원천은 정기 읽기·다음 읽기 시각에서 빠지고 '못 읽음' 알림을 남기지 않는다 — 확인하면 다음 틱부터 읽는다", async () => {
+  const w = world();
+  const s = await w.ssh();
+  assert.equal(nextReadAt(w.app, getSource(w.app, s.id)), null);
+  const ticked = await observeTick(w.app);
+  assert.equal(ticked.some((x) => x.id === s.id), false, "지문 확인 전에 정기 읽기를 돌렸다");
+  assert.equal(getSource(w.app, s.id).status, "new");
+  assert.equal(listNotifications(w.app).filter((n) => n.kind === "observe.unreadable").length, 0, "거짓 '못 읽음' 경보");
+  await w.confirm(s.id);
+  assert.notEqual(nextReadAt(w.app, getSource(w.app, s.id)), null);
+  const after = await observeTick(w.app);
+  assert.equal(after.find((x) => x.id === s.id)?.status, "ok");
+});

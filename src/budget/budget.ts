@@ -586,7 +586,7 @@ export function budgetAdmission(app: App, r: AdmissionRequest): Admission {
   ensureBudget(app);
   const now = app.now();
   const pols = budgetsFor(app, r.projectId, r.agentId);
-  if (pols.length === 0) return no("BUDGET_UNSET", "예산 미설정 — 한도를 정하거나 무제한을 명시하세요");
+  if (pols.length === 0) return no("BUDGET_UNSET", "예산 미설정이에요 — 예산 화면에서 한도를 정하거나 무제한으로 정해 주세요");
   const gating = pols.filter((b) => !b.unlimited && b.hardStop);
   const usage = new Map(gating.map((b) => [b.id, usageOfBudget(app, b, now)]));
   const label = (b: Budget) => `${scopeName(app, b)} ${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]}`;

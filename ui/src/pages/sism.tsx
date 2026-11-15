@@ -277,7 +277,7 @@ function RequestsTab() {
 }
 
 /** 요청 한 줄. full 이면 고객사·프로젝트·요청자와 "응답함" 단추까지(보고서 미리보기에서는 읽기만). */
-function RequestRow({ r, full }: { r: ReportItem & Partial<Pick<SmRequest, "customerName" | "projectName" | "reporter">>; full?: boolean }) {
+function RequestRow({ r, full }: { r: ReportItem & Partial<Pick<SmRequest, "customerName" | "projectName" | "reporter" | "projectId">>; full?: boolean }) {
   const closed = r.status === "done" || r.status === "cancelled";
   return (
     <li className="flex min-w-0 flex-col gap-2 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/50">
@@ -307,7 +307,8 @@ function RequestRow({ r, full }: { r: ReportItem & Partial<Pick<SmRequest, "cust
         {noSlaWhy(r) && (
           <span className="inline-flex w-full flex-wrap items-center gap-1.5 text-muted-foreground">
             {noSlaWhy(r)}
-            <a href="#/sism?tab=customers" className="font-medium text-primary hover:underline">
+            {/* 고객사 탭의 잇기 칸이 이 요청의 프로젝트를 골라 둔다(ORB-292 S49) */}
+            <a href={`#/sism?tab=customers${r.projectId ? `&project=${enc(r.projectId)}` : ""}`} className="font-medium text-primary hover:underline">
               {r.customerName === null ? "고객사에 잇기" : "고객사 SLA 정책 정하기"}
             </a>
           </span>
@@ -440,7 +441,8 @@ function CustomersTab() {
 }
 
 function LinkProject({ customers, projects }: { customers: Customer[]; projects: { id: string; name: string; customerId: string | null }[] }) {
-  const [pid, setPid] = useState("");
+  // 요청 줄의 「고객사에 잇기」가 주소에 실어 온 프로젝트를 골라 둔다(ORB-292 S49).
+  const [pid, setPid] = useQueryState("project", "");
   const [cid, setCid] = useState("");
   const defaultProject = useRef("");
   defaultProject.current = keepDefaultProject(defaultProject.current, projects.map((p) => p.id));

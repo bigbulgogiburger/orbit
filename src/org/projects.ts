@@ -133,7 +133,11 @@ export function linkRepo(app: App, projectId: string, repo: ApprovedRepo, actor:
   return tx(app.db, () => {
     getProject(app, projectId);
     const cur = one<{ project_id: string }>(app.db, "SELECT project_id FROM project_repos WHERE root_commit = ?", repo.rootCommit);
-    if (cur !== undefined && cur.project_id !== projectId) throw new OrbitError("CONFLICT", "이 저장소는 이미 다른 프로젝트에 붙어 있어요");
+    // 어느 프로젝트인지와 그리로 가는 길(detail.projectId — 화면 알림의 「그 프로젝트로 가기」, ORB-292 S56).
+    if (cur !== undefined && cur.project_id !== projectId) {
+      const other = getProject(app, cur.project_id);
+      throw new OrbitError("CONFLICT", `이 저장소는 이미 '${other.name}' 프로젝트에 붙어 있어요 — 한 저장소는 한 프로젝트에만 붙어요. 그 프로젝트에서 써 주세요`, { projectId: other.id });
+    }
     if (cur === undefined) {
       watchFirstRepo(app, projectId, repo, actor);
       run(app.db, "INSERT INTO project_repos (root_commit, project_id, path, name, added_at) VALUES (?, ?, ?, ?, ?)", repo.rootCommit, projectId, repo.path, repo.localName, app.now().toISOString());

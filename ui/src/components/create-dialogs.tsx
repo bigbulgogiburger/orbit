@@ -113,7 +113,7 @@ function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, strin
         submit: "만들기",
         columns: 2,
         fields: agentFields(preset, d, projectOpts),
-        blockWhy: (v) => agentFormWhy(v, d.owner === true),
+        blockWhy: (v) => agentFormWhy(v, d.owner === true, d.agents),
         onSubmit: async (v) => {
           if (v.brain === undefined) throw new Error("두뇌부터 만들어 주세요");
           const a = await post<Agent>("/api/agents", v);

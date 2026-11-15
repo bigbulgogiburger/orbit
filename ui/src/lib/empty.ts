@@ -4,8 +4,8 @@ import { canMakeAgent } from "./setup.ts";
 
 /** 여기서 여는 만들기 창 종류(store 의 CreateKind 중 일부 — store.ts 는 React 를 물고 와 시험·서버 타입 검사가 못 읽는다). */
 export type NeedCreate = "repo" | "project" | "agent" | "work";
-/** 단추 하나 — 만들기 창을 열거나(create) 화면으로 간다(href). */
-export type NeedAction = { label: string; create?: NeedCreate; preset?: Record<string, string>; href?: string };
+/** 단추 하나 — 만들기 창을 열거나(create) 화면으로 가거나(href) 같은 화면의 칸을 펼치고 초점을 옮긴다(focus — 요소 id, ORB-292 S30). */
+export type NeedAction = { label: string; create?: NeedCreate; preset?: Record<string, string>; href?: string; focus?: string };
 export type Need = { text: string; actions: NeedAction[] };
 
 type P = { id: string };
@@ -36,15 +36,27 @@ export function observeNeed(projects: readonly P[], agents: readonly A[], projec
 /** 일감 만들기 — 프로젝트가 없으면 칸 대신 안내와 단추. */
 export const workNeed = (projects: readonly P[]): Need | null => (projects.length === 0 ? NEED_PROJECT : null);
 
+/** 프로젝트 화면의 배포 대상 칸 — 「배포 대상 추가」 양식과 「꺼진 대상」 접힘(같은 화면에서 펼치고 초점, ORB-292). */
+export const deployAddId = (projectId: string): string => `deploy-add-${projectId}`;
+export const deployOffId = (projectId: string): string => `deploy-off-${projectId}`;
+export const deployListId = (projectId: string): string => `deploy-list-${projectId}`;
+
 /**
  * 배포 카드 받기 — 쓸 수 있는(확인된·켜진) 대상과 저장소가 있어야 한다. 없으면 무엇이 먼저인지와 갈 곳.
  * 저장소는 이 프로젝트에 붙이고(preset — 비우면 새 프로젝트가 생긴다, Codex r1), 대상은 프로젝트 화면의 배포 대상 칸에서 더한다. 권한은 서버가 다시 본다.
+ * 꺼진 대상만 있으면 새로 더하게 이끌지 않고 꺼진 대상을 가리킨다(ORB-292 G-13). here = 지금 그 프로젝트 화면(배포 대상 칸이 같은 화면) —
+ * 같은 주소로 가는 단추는 아무 일도 안 하니(S30) 그 칸을 펼치고 초점을 옮긴다.
  */
-export function deployNeed(usableTargets: number, allTargets: number, repos: number, projectId: string): Need | null {
+export function deployNeed(usableTargets: number, liveTargets: number, repos: number, projectId: string, o: { offTargets?: number; here?: boolean; manage?: boolean } = {}): Need | null {
   const settingsHref = `#/projects/${encodeURIComponent(projectId)}`;
+  // 대상을 더하거나 켤 수 없는 사람(ORB-244)에게는 할 수 없는 단추 대신 누구에게 부탁할지.
+  if (o.manage === false && repos > 0 && usableTargets === 0) return { text: liveTargets === 0 ? "켜진 배포 대상이 없어요 — 배포 대상은 이 프로젝트를 관리하는 사람이 더하거나 다시 켜요. 그분께 부탁해 주세요." : "쓸 수 있는 배포 대상이 없어요 — 대상 확인은 이 프로젝트를 관리하는 사람이 해요. 그분께 부탁해 주세요.", actions: [] };
+  const go = (label: string, focus: string): NeedAction => (o.here === true ? { label, focus } : { label, href: settingsHref });
+  const where = o.here === true ? "아래 배포 대상 칸" : "프로젝트 화면의 배포 대상 칸";
   if (repos === 0) return { text: "먼저 이 프로젝트에 저장소가 필요해요 — 배포 카드는 저장소의 확정 커밋을 고정해요.", actions: [{ label: "저장소 붙이기", create: "repo", preset: { projectId } }] };
-  if (allTargets === 0) return { text: "아직 배포 대상이 없어요 — 프로젝트 설정에서 Jenkins 배포 대상을 먼저 더해 주세요.", actions: [{ label: "배포 대상 더하러 가기", href: settingsHref }] };
-  if (usableTargets === 0) return { text: "쓸 수 있는 배포 대상이 없어요 — 대상을 확인(대상 확인·사용)하거나 다시 켜 주세요.", actions: [{ label: "배포 대상 보러 가기", href: settingsHref }] };
+  if (liveTargets === 0 && (o.offTargets ?? 0) > 0) return { text: `켜진 배포 대상이 없어요 — ${where}에서 꺼진 대상을 다시 켜고 대상 확인을 해 주세요.`, actions: [go("꺼진 대상 보기", deployOffId(projectId))] };
+  if (liveTargets === 0) return { text: `아직 배포 대상이 없어요 — ${where}에서 Jenkins 배포 대상을 먼저 더해 주세요.`, actions: [go("배포 대상 추가", deployAddId(projectId))] };
+  if (usableTargets === 0) return { text: `쓸 수 있는 배포 대상이 없어요 — ${where}에서 대상을 확인(대상 확인·사용)해 주세요.`, actions: [o.here === true ? { label: "배포 대상 보기", focus: deployListId(projectId) } : { label: "배포 대상 보러 가기", href: settingsHref }] };
   return null;
 }
 

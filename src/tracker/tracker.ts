@@ -24,7 +24,7 @@ import { type GitLabProbe, probeGitLab } from "./gitlab-probe.ts";
 import { type JiraAuth, type JiraProbe, PROJECT_KEY, fetchJiraIssues, normalizeJiraUrl, probeJira } from "./jira.ts";
 import type { ExtIssue, FetchOutcome } from "./types.ts";
 import { storedSecret, secretRef, withTrackerSecrets } from "./secrets.ts";
-import { githubComment, githubList, githubView, githubRequest } from "./github-rest.ts";
+import { githubComment, githubList, githubTokenRejected, githubView, githubRequest } from "./github-rest.ts";
 import { OFF_REASON, type WorkExport, exportsOfWork, isExported, queueExport, recoverExports } from "./export.ts";
 
 export const TRACKER_KINDS = ["github", "gitlab", "jira"] as const;
@@ -460,7 +460,7 @@ export function githubProbeOf(repo: string, auth: Tracker["auth"], tok: { ok: tr
   if (r === null || r.ok) return out(true, "ok", `읽기만 했어요 — GitHub 저장소 ${repo} 에 연결됐어요`);
   const status = typeof r.status === "number" ? r.status : null;
   if (status === 401 || status === 403)
-    return out(false, "token-rejected", `GitHub 이 토큰을 받아들이지 않았어요(HTTP ${status}) — 「바꾸기」로 새 토큰을 넣어 주세요`);
+    return out(false, "token-rejected", githubTokenRejected(status));
   if (status === 404)
     return out(false, "not-found", `저장소 ${repo} 를 찾지 못했어요(HTTP 404) — 저장소 이름과 토큰의 저장소 접근 권한을 확인해 주세요`);
   if (status !== null) return out(false, "refused", `GitHub 이 요청을 받지 않았어요(HTTP ${status}) — 잠시 뒤 다시 확인해 주세요`);
