@@ -12,6 +12,7 @@ import { cardState, issueGitCard } from "../../src/web/gitcards.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
 import * as mergeGate from "../../ui/src/lib/merge-gate.ts";
 import * as checkHelp from "../../ui/src/lib/check-help.ts";
+import * as formWhy from "../../ui/src/lib/form-why.ts";
 import * as concurrent from "../../ui/src/lib/concurrent.ts";
 import { cardAnswers, cardText } from "../helpers/card-answers-mock.ts";
 import { type MergeGate, activeRefusal, canMerge, refusalText, shownGate } from "../../ui/src/lib/merge-gate.ts";
@@ -167,6 +168,7 @@ function renderPanel(gate: MergeGate, states: unknown[], post: (path: string, bo
       if (name === "react") return { useState: (v: unknown) => { const k = i++; return [k < states.length && states[k] !== undefined ? states[k] : v, (x: unknown) => sets[k]?.push(x)]; } };
       if (name === "@/lib/merge-gate") return mergeGate;
       if (name === "@/lib/check-help") return checkHelp; // 묶음 B2: ORB-253 의 풀 길·검토함 이유
+      if (name === "@/lib/form-why") return formWhy; // ORB-316: 지적 처리 이유 줄
       if (name === "@/lib/decision") return { ...decision, canDecideProject: () => true };
       if (name === "@/lib/api") return { enc: encodeURIComponent, get: async () => ({}), post };
       if (name === "@/lib/format") return { short: (v: string | null) => String(v ?? "").slice(0, 10) };

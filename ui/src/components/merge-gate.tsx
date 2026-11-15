@@ -11,6 +11,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { useApi, type ApiState } from "@/hooks/use-api";
 import { enc, get, post } from "@/lib/api";
 import { type GateFix, MERGE_OFF_TEXT, fixOf, humanApproveWhy } from "@/lib/check-help";
+import { firstWhy } from "@/lib/form-why";
 import { NO_DECIDE_PUSH, canDecideProject, changedSince } from "@/lib/decision";
 import { short } from "@/lib/format";
 import { josa, ro } from "@/lib/plain";
@@ -20,6 +21,8 @@ import type { ProjectMember } from "@/lib/types";
 
 const stale = () => Promise.reject(new Error("판정을 읽지 못했어요 — 새로 고쳐 주세요"));
 
+/** 열린 필수 지적 처리 단추가 꺼진 이유 — 처리 이유 칸이 비었을 때. */
+export const FINDING_REASON_WHY = "위 '처리 이유' 칸을 채우면 「고쳤음」·「수용」을 누를 수 있어요";
 // why(ORB-244): 이 프로젝트의 결정 권한이 없을 때 이유(저장소 화면의 decideWhy) — 지적 처리·사람 검토·병합을 끄고 이유를 보인다(서버가 다시 검사한다).
 // fixes(ORB-253): 보류 이유를 푸는 길 — 저장소 화면이 단추를 넘긴다(검사 실행·AI 리뷰·카드로·지적으로). 없으면 그 줄에 단추를 그리지 않는다.
 export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }: { base: string; gate: ApiState<MergeGate>; setTarget: (target: string) => void; why?: string | null; fixes?: Partial<Record<GateFix, ReactNode>> }) {
@@ -76,6 +79,8 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
   const ev = g.evidence;
   // 사람 검토 '검토함'은 이 변경의 최신 검사 영수증이 있어야 서버가 받는다 — 없으면 미리 끄고 이유와 「검사 실행」을 보인다(ORB-253).
   const approveWhy = humanApproveWhy(ev?.check);
+  // 지적 「고쳤음」·「수용」이 꺼진 이유 — 지적마다 되풀이하지 않고 목록 아래 오른쪽에 한 줄(ORB-316 재확인 4).
+  const resolveWhy = firstWhy(why, [reason.trim() === "", FINDING_REASON_WHY]);
   // 서버가 이 줄의 길을 따로 골랐으면(승인 쪽 STALE → 결정 카드, ORB-290) 그 길을, 아니면 코드의 기본 길.
   const fixFor = (code: string, fix?: GateFix): ReactNode => {
     const f = fix ?? fixOf(code);
@@ -137,7 +142,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
                         size="sm"
                         variant="outline"
                         className="rounded-full"
-                        disabled={reason.trim() === "" || why !== null}
+                        disabled={resolveWhy !== null}
                         onAct={() => post(`${base}/findings/resolve`, { reviewId: f.reviewId, findingId: f.findingId, kind, reason: reason.trim() })}
                         confirmTitle={kind === "fixed" ? "'고쳤음'으로 처리할까요?" : "'수용'으로 처리할까요?"}
                         confirm="이 지적을 사람이 처리한 것으로 남겨요. 한 번 남기면 바꿀 수 없어요(AI 리뷰 기록은 그대로 둬요)."
@@ -154,6 +159,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
                   </li>
                 ))}
               </ul>
+              <Why id="findings-why" why={resolveWhy} className="text-right" />
             </div>
           )}
 

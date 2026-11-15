@@ -13,7 +13,7 @@ import { go } from "@/hooks/use-route";
 import { enc, post } from "@/lib/api";
 import { NEED_BRAIN, pickBrain, pickableBrains } from "@/lib/brains";
 import { CLOSE_DRAFT, answeredLabel, busyNote, chatTag, chatText, draftLabel, keepMessage, sharedHeldReason, testToast, turnToast } from "@/lib/skill-draft";
-import { MAX_EXPECTATIONS, NO_DRAFT_WHY, OLD_ITERATION_WHY, draftLockWhy, evalsWhy, firstWhy } from "@/lib/form-why";
+import { DRAFT_CLOSED_WHY, MAX_EXPECTATIONS, NO_DRAFT_WHY, OLD_ITERATION_WHY, draftButtonWhy, draftLockWhy, evalsWhy, firstWhy } from "@/lib/form-why";
 import { WHY_VIEWER } from "@/lib/permissions";
 import { bumpChange } from "@/lib/store";
 import type { Brain } from "@/lib/types";
@@ -64,10 +64,10 @@ export function DraftList() {
     <a href={`#/skills/drafts/${enc(d.id)}`} className="min-w-0 break-all text-primary hover:underline">{draftLabel(d)} · 이어서 열기</a>
     <Tone tone="muted">{STATUS[d.status]} · 반복 {d.iteration < 0 ? "초안 전" : d.iteration}</Tone>
     {d.busy && <span role="status" className="text-xs text-warn">{busyNote(d.busy)}</span>}
-    <ActionButton size="xs" disabled={!!d.busy || d.status === "closed"} disabledReason={d.status === "closed" ? "이미 닫혔어요" : "진행 중이라 지금은 닫을 수 없어요"} confirmTitle={CLOSE_DRAFT.title} confirm={CLOSE_DRAFT.body} confirmLabel={CLOSE_DRAFT.label} onAct={() => post(`/api/skills/drafts/${enc(d.id)}/close`, {})} after={() => { q.reload(); bumpChange(); }} ok="대화를 닫았어요">닫기</ActionButton>
+    <ActionButton size="xs" danger disabled={!!d.busy || d.status === "closed"} disabledReason={d.status === "closed" ? "이미 닫혔어요" : "진행 중이라 지금은 닫을 수 없어요"} confirmTitle={CLOSE_DRAFT.title} confirm={CLOSE_DRAFT.body} confirmLabel={CLOSE_DRAFT.label} onAct={() => post(`/api/skills/drafts/${enc(d.id)}/close`, {})} after={() => { q.reload(); bumpChange(); }} ok="대화를 닫았어요">닫기</ActionButton>
   </li>)}</ul>;
 }
-function EvalEditor({ cases, lockWhy, onSave }: { cases: EvalCase[]; lockWhy: string | null; onSave: (cases: EvalCase[]) => Promise<unknown> }) {
+function EvalEditor({ cases, lockWhy, closed, onSave }: { cases: EvalCase[]; lockWhy: string | null; closed: boolean; onSave: (cases: EvalCase[]) => Promise<unknown> }) {
   const [items, setItems] = useState(cases);
   const disabled = lockWhy !== null;
   const saveWhy = firstWhy(lockWhy, evalsWhy(items));
@@ -82,10 +82,10 @@ function EvalEditor({ cases, lockWhy, onSave }: { cases: EvalCase[]; lockWhy: st
       <Button variant="ghost" size="sm" onClick={() => setItems((xs) => xs.filter((v) => v.id !== e.id))}>시험 문장 지우기</Button>
     </fieldset>)}
     <Button variant="secondary" disabled={disabled || items.length >= 10} title={items.length >= 10 ? "시험 문장은 10개까지예요" : undefined} onClick={() => setItems((xs) => [...xs, { id: Math.max(0, ...xs.map((v) => v.id)) + 1, prompt: "", expectations: [] }])}>시험 문장 더하기</Button>
-    <ActionButton className="ml-2" size="sm" disabled={saveWhy !== null} disabledReason={saveWhy} freeze={() => items.map((e) => ({ ...e, ...(e.expected_output?.trim() ? {} : { expected_output: undefined }) }))} onAct={onSave} after={bumpChange} ok="시험 문장을 새 반복으로 저장했어요">시험 문장 저장</ActionButton>
+    <ActionButton className="ml-2" size="sm" disabled={saveWhy !== null} disabledReason={draftButtonWhy(saveWhy, closed)} freeze={() => items.map((e) => ({ ...e, ...(e.expected_output?.trim() ? {} : { expected_output: undefined }) }))} onAct={onSave} after={bumpChange} ok="시험 문장을 새 반복으로 저장했어요">시험 문장 저장</ActionButton>
   </div>;
 }
-function FeedbackEditor({ detail, lockWhy, refresh }: { detail: Detail; lockWhy: string | null; refresh: () => void }) {
+function FeedbackEditor({ detail, lockWhy, closed, refresh }: { detail: Detail; lockWhy: string | null; closed: boolean; refresh: () => void }) {
   const [feedback, setFeedback] = useState(detail.feedback);
   const disabled = lockWhy !== null;
   const improveWhy = firstWhy(lockWhy, [detail.iteration !== detail.draft.iteration, OLD_ITERATION_WHY]);
@@ -94,8 +94,8 @@ function FeedbackEditor({ detail, lockWhy, refresh }: { detail: Detail; lockWhy:
     {detail.evals.map((e) => <label key={e.id} className="block space-y-1 text-sm">사례 {e.id} 의견
       <Textarea aria-label={`사례 ${e.id} 의견`} value={feedback[String(e.id)] ?? ""} disabled={disabled} maxLength={2000} placeholder="빈 의견은 괜찮음으로 반영해요" onChange={(v) => setFeedback((prev) => ({ ...prev, [String(e.id)]: v.target.value }))} />
     </label>)}
-    <ActionButton size="sm" disabled={disabled} disabledReason={lockWhy} onAct={save} after={refresh} ok="의견을 저장했어요">의견 저장</ActionButton>
-    <ActionButton size="sm" className="ml-2" disabled={improveWhy !== null} disabledReason={improveWhy} onAct={async () => { await save(); return post<{ status: string; reason?: string }>(`/api/skills/drafts/${enc(detail.draft.id)}/improve`, {}); }} after={refresh} ok={(r) => r.status === "done" ? "의견을 반영했어요" : { text: r.reason ?? "고치지 못했어요", tone: "warn" }}>의견 반영해 고치기</ActionButton>
+    <ActionButton size="sm" disabled={disabled} disabledReason={draftButtonWhy(lockWhy, closed)} onAct={save} after={refresh} ok="의견을 저장했어요">의견 저장</ActionButton>
+    <ActionButton size="sm" className="ml-2" disabled={improveWhy !== null} disabledReason={draftButtonWhy(improveWhy, closed)} onAct={async () => { await save(); return post<{ status: string; reason?: string }>(`/api/skills/drafts/${enc(detail.draft.id)}/improve`, {}); }} after={refresh} ok={(r) => r.status === "done" ? "의견을 반영했어요" : { text: r.reason ?? "고치지 못했어요", tone: "warn" }}>의견 반영해 고치기</ActionButton>
   </div>;
 }
 /** 막힌 이유 — 코드 접두는 떼어 작은 표지로, 풀러 가는 길(모두 멈춤이면 하트비트)을 붙인다(ORB-314 K-49). */
@@ -163,6 +163,7 @@ function DraftWorkspace({ detail, refresh }: { detail: Detail; refresh: () => vo
   const chosenGrade = pickBrain(gradeBrain, usable);
   const lockWhy = draftLockWhy(d);
   const disabled = lockWhy !== null;
+  const closed = d.status === "closed";
   const old = detail.iteration !== d.iteration;
   const editWhy = firstWhy(lockWhy, [old, OLD_ITERATION_WHY], [d.iteration < 0, NO_DRAFT_WHY]);
   const sendWhy = firstWhy(lockWhy, [!message.trim(), "보낼 말을 적어 주세요"]);
@@ -171,6 +172,7 @@ function DraftWorkspace({ detail, refresh }: { detail: Detail; refresh: () => vo
   const latestQuestion = detail.chat.at(-1)?.role === "assistant" ? detail.chat.at(-1)?.question : undefined;
   const outcome = turnToast;
   return <div className="grid min-w-0 items-start gap-6 lg:grid-cols-2">
+    {closed && <div className="lg:col-span-2" data-testid="draft-closed"><Notice tone="muted">{DRAFT_CLOSED_WHY}</Notice></div>}
     <Section title="만들기 대화" description={`${d.brain} · ${STATUS[d.status]} · 저장소를 주지 않는 읽기 전용 대화예요.`}>
       <div className="space-y-3" aria-live="polite" aria-label="사람과 AI 대화">
         {detail.chat.length === 0 && <EmptyState compact title="아직 대화가 없어요" hint="아래 칸에 어떤 일을 돕는 스킬이 필요한지 적고 「보내기」를 누르면 AI 가 되물어요." />}
@@ -180,7 +182,7 @@ function DraftWorkspace({ detail, refresh }: { detail: Detail; refresh: () => vo
           {m.rejected && m.runId && <a className="mt-1 block break-all text-xs text-primary hover:underline" href={`#/runs?run=${enc(m.runId)}`}>실행 기록 보기</a>}</article>)}
         {latestQuestion && <fieldset className="space-y-2 rounded-xl border p-3" aria-label="질문 카드" disabled={disabled}>
           <legend className="text-sm font-medium">{latestQuestion.text}</legend>
-          <Why why={lockWhy} />
+          <Why why={draftButtonWhy(lockWhy, closed)} />
           {latestQuestion.options.map((o, i) => <ActionButton key={i} size="sm" variant="secondary" className="h-auto w-full justify-start whitespace-normal text-left" disabled={lockWhy !== null} onAct={() => send(o.label)} ok={outcome} after={(r) => { if (keepMessage(r)) setMessage(o.label); refresh(); }}>{o.label}{i === latestQuestion.recommended ? " (권장)" : ""} · {o.description}</ActionButton>)}
           <Button size="sm" variant="ghost" onClick={() => document.getElementById("draft-message")?.focus()}>직접 입력</Button>
         </fieldset>}
@@ -188,8 +190,8 @@ function DraftWorkspace({ detail, refresh }: { detail: Detail; refresh: () => vo
       </div>
       <div className="mt-4 space-y-2"><Textarea id="draft-message" aria-label="사람 말" placeholder="어떤 일을 돕는 스킬이 필요한가요?" maxLength={8000} disabled={disabled} value={message} onChange={(e) => setMessage(e.target.value)} />
         <FormActions>
-          <ActionButton size="sm" variant="secondary" className="rounded-full" disabled={!d.busy} disabledReason="멈출 것이 없어요 — 지금 도는 일이 없어요" onAct={() => post(`/api/skills/drafts/${enc(d.id)}/stop`, {})} after={refresh}>멈추기</ActionButton>
-          <ActionButton size="sm" className="rounded-full" disabled={sendWhy !== null} disabledReason={sendWhy} freeze={() => message} onAct={send} ok={outcome} after={(r) => { if (!keepMessage(r)) setMessage(""); refresh(); }}>보내기</ActionButton>
+          <ActionButton size="sm" variant="secondary" className="rounded-full" disabled={!d.busy} disabledReason={draftButtonWhy("멈출 것이 없어요 — 지금 도는 일이 없어요", closed)} onAct={() => post(`/api/skills/drafts/${enc(d.id)}/stop`, {})} after={refresh}>멈추기</ActionButton>
+          <ActionButton size="sm" className="rounded-full" disabled={sendWhy !== null} disabledReason={draftButtonWhy(sendWhy, closed)} freeze={() => message} onAct={send} ok={outcome} after={(r) => { if (!keepMessage(r)) setMessage(""); refresh(); }}>보내기</ActionButton>
         </FormActions>
       </div>
     </Section>
@@ -204,15 +206,15 @@ function DraftWorkspace({ detail, refresh }: { detail: Detail; refresh: () => vo
           <div className="min-w-0">{detail.files.find((f) => f.path === selected)?.role === "code" && <Notice tone="warn">실행 코드 — Orbit 은 실행하지 않아요</Notice>}<pre aria-label="초안 파일 미리보기" className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted p-3 text-xs">{detail.files.find((f) => f.path === selected)?.content ?? "초안을 만들면 여기에 보여요."}</pre></div>
         </div></TabsContent>
         <TabsContent value="tests" className="space-y-4">
-          <EvalEditor key={detail.iteration} cases={detail.evals} lockWhy={editWhy} onSave={(evals) => { setTab("tests"); return post(`/api/skills/drafts/${enc(d.id)}/evals`, { evals }); }} />
+          <EvalEditor key={detail.iteration} cases={detail.evals} lockWhy={editWhy} closed={closed} onSave={(evals) => { setTab("tests"); return post(`/api/skills/drafts/${enc(d.id)}/evals`, { evals }); }} />
           <div className="grid gap-2 sm:grid-cols-2">{(["test", "grade"] as const).map((kind) => <label key={kind} className="text-sm">{kind === "test" ? "시험 두뇌" : "채점 두뇌"}<NativeSelect aria-label={kind === "test" ? "시험 두뇌" : "채점 두뇌"} value={kind === "test" ? chosenTest : chosenGrade} disabled={disabled || usable.length === 0} onChange={(e) => (kind === "test" ? setTestBrain : setGradeBrain)(e.target.value)}>{usable.map((b) => <NativeSelectOption key={b.name} value={b.name}>{b.label} · {b.name}</NativeSelectOption>)}</NativeSelect></label>)}</div>
           {brains.data !== undefined && usable.length === 0 && <p className="text-xs text-pretty text-warn"><span aria-hidden="true">▲</span> {NEED_BRAIN} <a href="#/brains" className="font-medium underline">두뇌 화면으로 가기</a></p>}
-          <ActionButton size="sm" disabled={testWhy !== null} disabledReason={testWhy} onAct={() => post(`/api/skills/drafts/${enc(d.id)}/test`, { testBrain: chosenTest, gradeBrain: chosenGrade })} after={refresh} ok={(r) => testToast(r as { cells?: Cell[] })}>시험 돌리기</ActionButton>
+          <ActionButton size="sm" disabled={testWhy !== null} disabledReason={draftButtonWhy(testWhy, closed)} onAct={() => post(`/api/skills/drafts/${enc(d.id)}/test`, { testBrain: chosenTest, gradeBrain: chosenGrade })} after={refresh} ok={(r) => testToast(r as { cells?: Cell[] })}>시험 돌리기</ActionButton>
           <Results detail={detail} />
         </TabsContent>
-        <TabsContent value="grades" className="space-y-4"><Comparison detail={detail} /><FeedbackEditor key={detail.iteration} detail={detail} lockWhy={firstWhy(lockWhy, [detail.iteration < 0, NO_DRAFT_WHY])} refresh={refresh} /></TabsContent>
+        <TabsContent value="grades" className="space-y-4"><Comparison detail={detail} /><FeedbackEditor key={detail.iteration} detail={detail} lockWhy={firstWhy(lockWhy, [detail.iteration < 0, NO_DRAFT_WHY])} closed={closed} refresh={refresh} /></TabsContent>
       </Tabs>
-      <div className="mt-4"><FormActions><ActionButton className="rounded-full" disabled={editWhy !== null} disabledReason={editWhy} freeze={() => d.iteration} changed={(n) => n !== d.iteration} onAct={() => post<{ approval: { id: string } }>(`/api/skills/drafts/${enc(d.id)}/propose`, {})} after={(p) => { refresh(); go(`#/approvals/${enc(p.approval.id)}`); }}>제안하기</ActionButton></FormActions><p className="mt-2 text-right text-xs text-muted-foreground">채점 통과는 승인이 아니에요. 승인 카드에 답하고 적용해야 켜져요.</p></div>
+      <div className="mt-4"><FormActions><ActionButton className="rounded-full" disabled={editWhy !== null} disabledReason={draftButtonWhy(editWhy, closed)} freeze={() => d.iteration} changed={(n) => n !== d.iteration} onAct={() => post<{ approval: { id: string } }>(`/api/skills/drafts/${enc(d.id)}/propose`, {})} after={(p) => { refresh(); go(`#/approvals/${enc(p.approval.id)}`); }}>제안하기</ActionButton></FormActions><p className="mt-2 text-right text-xs text-muted-foreground">채점 통과는 승인이 아니에요. 승인 카드에 답하고 적용해야 켜져요.</p></div>
     </Section>
   </div>;
 }

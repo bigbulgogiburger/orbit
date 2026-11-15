@@ -34,6 +34,20 @@ UAT45 TC Z-21·H-21·G-31·K-50·E-09·C-11·C-15·G-05·I-03·J-31 측정 중 �
 10. 새 예산 정책: `FormActions`.
 11. 실행 장소 「바꾸기」: 같은 장소면 `EXEC_SAME_WHY` 를 `disabledReason` 으로(눈에 보이는 한 줄), `title` 은 뺐다. 단추 묶음은 `FormActions`(이유 오른쪽).
 
+## 재확인 댓글(UAT45 재확인, 지시서 05:15) — 같은 가지에서 함께
+
+| # | 현상 | 처리 |
+|---|---|---|
+| 1 | 다른 변경 카드 답 줄 5줄 꺾임 | 위 결정 6 그대로(이미 고침) |
+| 2 | 실행 장소 「바꾸기」 이유 툴팁에만 | 위 결정 11 그대로(이미 고침) |
+| 3 | 관측 행동 결과 안내 문장 고정폭 | 결정 3 에 더해 ORB-250 전 옛 기록 머리 '실행 결과 모름' 도 안내 문장으로(`RESULT_LEAD`) |
+| 4 | 머지 게이트 열린 필수 지적 「고쳤음」·「수용」 이유 없음 | `resolveWhy = firstWhy(why, [이유 칸 빔, FINDING_REASON_WHY])` — 지적마다 되풀이하지 않고 목록 아래 오른쪽 한 줄 `<Why id="findings-why">`. 권한 없음(why)도 이 줄로 보인다 |
+| 5 | 새 예산 정책 같은 정책 경고 두 번 · 이유 줄 왼쪽 | 전문은 노란 상자에 한 번, 단추 아래는 `BUDGET_DUP_WHY`('위 「그 정책 고치기」로 있는 정책을 고쳐 주세요'). 오른쪽은 결정 10(FormActions) |
+| 6 | Telegram '보내는 곳(토큰 포함)' 이름표 고정폭 | 줄은 비례, 주소만 `font-mono` span. 같은 카드 '대화방' 줄도 같게(이름표 비례·id 고정폭) |
+| 7 | 배포 대상 추가 job 안내 두 번(T009) | 위 결정 9 그대로(이미 고침) |
+| 8 | 만들기 대화 닫기 확인창 「닫기」가 보라색 | 목록 「닫기」에 `danger` — 확인창 실행 단추가 destructive(#251) |
+| 9 | 닫힌 스킬 만들기 화면에 '닫힌 대화예요' 5번+ | 머리에 `Notice`(`data-testid="draft-closed"`) 한 번, 꺼진 단추 8곳은 `draftButtonWhy(why, closed)` 로 닫힘일 때만 이유 줄을 숨김(단추는 그대로 꺼짐, 열린 대화의 이유는 그대로) |
+
 ## 기존 시험을 바꾼 것 (약화 아님 — 이 이슈가 바꾼 모양에 맞춤)
 
 - `orb248-layout`·`orb296-words` 배포 기록 줄: `"#"+d.queueId` → `<span className="font-mono">#{d.queueId}</span>`(빌드도 같게). 덩어리 줄바꿈 금지·한국어 낱말 단언은 그대로.
@@ -41,16 +55,20 @@ UAT45 TC Z-21·H-21·G-31·K-50·E-09·C-11·C-15·G-05·I-03·J-31 측정 중 �
 - `orb244-permissions` AgentEmpty 단추: `<NeedButtons actions={[action]} plus />` — 권한 없으면 이유 한 줄 단언 그대로.
 - `orb265-disabled-why` G-05: `firstWhy(missing,jobWhy)` → `firstWhy(missing,jobWhy===null?null:JOB_FIX_WHY)` — 칸 아래 `job-why`·단추 아래 `save-why` 단언 그대로.
 - `orb295-shape` K-50 오브 칸: 예전 `div justify-end` 첫 단추 단언 → `FormActions` 안 세 단추 순서(주 단추 맨 오른쪽)와 `Why` 위치까지 보는 더 센 단언.
+- `orb265-disabled-why` K-55: `disabledReason={saveWhy}` → `disabledReason={draftButtonWhy(saveWhy, closed)}`(재확인 9). 질문 카드 단추(`lockWhy !== null`)는 `ALLOW` 에 근거와 함께 — 진행 중 이유는 카드 안 `<Why why={draftButtonWhy(lockWhy, closed)}>`, 닫힘은 머리 안내 한 번이고 `orb316` 시험이 둘 다 고정.
+- `orb252-gate-card`·`orb253-check-help` 머지 게이트 흉내 틀에 진짜 `lib/form-why` 를 넘김 — 게이트 칸이 새로 쓰는 이유 함수라 없으면 TypeError. 단언은 그대로.
 - `orb-look-r1-ui` 오브 칸 흉내 틀에 `FormActions` 자리 부품(`<div>`) 하나를 더했다 — 오브 칸이 새로 쓰는 부품이라 없으면 ReferenceError. 단언은 그대로.
 
 ## 시험
 
-- `test/web/orb316-common-frame.test.ts`(11건).
+- `test/web/orb316-common-frame.test.ts`(16건 — 재확인 4·5·6·8·9 다섯 건 추가, 3 은 기존 건에 단언 추가).
 - 이 변경과 닿는 화면 시험 55개 파일을 한 파일씩: 통과 629건, 실패 0(위 흉내 틀 고친 뒤). `ui-bundle`(화면 도장)은 web/ 다시 빌드 전이라 묶음 차례에.
 - 화면 타입 검사(`ui` tsc) 통과.
 - 위반 주입 13개 확인(되돌리면 실패, 끝나고 원래대로): 기록 줄 전체 mono · 대상 줄 break-all · 칸 머리 단추·부제 빼기 · job 안내 두 번 · 저장 단추 FormActions 빼기 · 행동 결과 늘 pre · 오브 주 단추 맨 앞 · 답 줄 flex-1 · AgentEmpty + 빼기 · 지켜볼 가지 늘 그림 · 일감 표지 고정 칸 빼기 · 예산 div 로 되돌림 · 실행 장소 이유 null.
+- 재확인 항목 위반 주입 9개 확인(되돌리면 실패, 끝나고 원래대로): 옛 '실행 결과 모름' 빼기 · 지적 단추 옛 판정 · 지적 이유 줄 빼기 · 예산 단추 아래 전문 · Telegram 줄 mono · 닫기 danger 빼기 · 닫힘 머리 안내 빼기 · 보내기 이유 되풀이 · `draftButtonWhy` 늘 이유.
+- 재확인 뒤 닿는 화면 시험 36개 파일 한 파일씩: 통과 541건, 실패 0.
 - 화면 다시 빌드(`web/`)는 묶음 차례에(지시서 2026-11-16 03:40 — 측정 중 빌드 금지).
 
 ## 사람 확인
 
-- 이번 회차는 UAT45 측정 중이라 Aside 실제 화면 측정은 하지 않았다. 묶음 차례에 1280·360·다크로 확인 — 특히 3b(머리 단추가 양식을 펼치는지), 5(1425 폭 답 줄), 7(일감 제목 열), 10(12줄에 이유가 한 줄씩 보이는 밀도).
+- 이번 회차는 UAT45 측정 중이라 Aside 실제 화면 측정은 하지 않았다. 묶음 차례에 1280·360·다크로 확인 — 특히 3b(머리 단추가 양식을 펼치는지), 5(1425 폭 답 줄), 7(일감 제목 열), 10(12줄에 이유가 한 줄씩 보이는 밀도), 재확인 4(지적 목록 아래 이유 줄 자리)·9(닫힌 대화 머리 안내).

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { JOB_FIX_WHY, JOB_PATH_WHY, firstWhy, jobPathWhy } from "../../ui/src/lib/form-why.ts";
+import { BUDGET_DUP_WHY, DRAFT_CLOSED_WHY, JOB_FIX_WHY, JOB_PATH_WHY, draftButtonWhy, draftLockWhy, firstWhy, jobPathWhy } from "../../ui/src/lib/form-why.ts";
 import { actionResultIsSentence } from "../../ui/src/lib/labels.ts";
 
 const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
@@ -64,6 +64,8 @@ test("ORB-316 2 관측 행동 결과: 안내 문장은 비례 글꼴(진단 이�
   assert.equal(actionResultIsSentence("실행했지만 실패했어요(종료 코드 4) — 서버: 권한이 모자라 보여요."), true);
   assert.equal(actionResultIsSentence("  결과 모름 — 연결이 끊겼어요"), true);
   assert.equal(actionResultIsSentence("Active: active (running)\nMain PID: 1234"), false, "서버 출력 원문은 고정폭으로 남는다");
+  // 재확인 3: ORB-250 전 옛 기록('실행 결과 모름 — …')도 안내 문장이다
+  assert.equal(actionResultIsSentence("실행 결과 모름 — 자동으로 다시 실행하지 않아요"), true, "옛 '실행 결과 모름' 글이 고정폭 pre 로 남는다");
   const o = ui("pages/observe.tsx");
   // ORB-314(실행 안 함·실패·모름은 문장)과 합침 — 성공이어도 안내 문장이면 비례(NOTE_CLASS), 성공한 서버 출력 원문만 pre
   assert.match(o, /e\.status === "succeeded" && !actionResultIsSentence\(e\.result\)\n\s*\? <pre className="whitespace-pre-wrap break-all text-xs">\{e\.result\}<\/pre>\n[^\n]*\n\s*: <p className=\{NOTE_CLASS\} data-testid="action-result-note">\{e\.result\}<\/p>\}/);
@@ -119,4 +121,54 @@ test("ORB-316 10 실행 장소 「바꾸기」: 지금 장소와 같아 꺼지�
   assert.match(e, /pick !== p\.execLocation \? "고른 장소를 찾지 못했어요 — 목록을 새로 읽어 주세요" : EXEC_SAME_WHY\}/);
   assert.doesNotMatch(e, /title=\{pick === p\.execLocation \?/, "이유가 마우스 올림(title)에만 있다");
   formActionsAround(e, "disabledReason={!locations.some(");
+});
+
+test("ORB-316 재확인 4 머지 게이트 열린 필수 지적: 꺼진 「고쳤음」·「수용」의 이유를 목록 아래 오른쪽 한 줄로(지적마다 되풀이 없이)", () => {
+  const g = ui("components/merge-gate.tsx");
+  assert.match(g, /export const FINDING_REASON_WHY = "위 '처리 이유' 칸을 채우면 「고쳤음」·「수용」을 누를 수 있어요";/);
+  assert.match(g, /const resolveWhy = firstWhy\(why, \[reason\.trim\(\) === "", FINDING_REASON_WHY\]\);/);
+  const box = g.slice(g.indexOf('id="open-findings"'), g.indexOf("{needsHuman(g) && ("));
+  assert.match(box, /disabled=\{resolveWhy !== null\}/);
+  assert.doesNotMatch(box, /disabled=\{reason\.trim\(\) === "" \|\| why !== null\}/, "이유 없이 꺼진다");
+  assert.match(box, /<\/ul>\n\s*<Why id="findings-why" why=\{resolveWhy\} className="text-right" \/>/, "이유 줄이 지적 목록 아래 오른쪽에 없다");
+});
+
+test("ORB-316 재확인 5 새 예산 정책: '같은 정책이 이미 있어요' 전문은 노란 상자에 한 번 — 단추 아래는 위 「그 정책 고치기」를 가리키는 짧은 말", () => {
+  const b = ui("pages/budget.tsx");
+  assert.match(b, /\[dup !== null, BUDGET_DUP_WHY\]\);/);
+  assert.equal((b.match(/같은 범위·지표·창의 정책이 이미 있어요/g) ?? []).length, 1, "같은 경고 문장이 두 번");
+  assert.doesNotMatch(BUDGET_DUP_WHY, /같은 범위·지표·창의 정책/);
+  assert.match(BUDGET_DUP_WHY, /「그 정책 고치기」/);
+  assert.ok(b.includes("그 정책 고치기\n"), "단추 아래 말이 가리키는 단추 이름이 상자에 없다");
+});
+
+test("ORB-316 재확인 6 Telegram 창구 카드: 한국어 이름표('보내는 곳(토큰 포함)'·'대화방')는 비례 글꼴, 주소·id 만 고정폭", () => {
+  const c = ui("pages/channels.tsx");
+  const send = /<p className="([^"]*)" title=\{ch\.config\.apiBase\}>\n\s*보내는 곳\(토큰 포함\) <span className="font-mono">\{ch\.config\.apiBase\}<\/span>/.exec(c);
+  assert.ok(send, "주소만 고정폭 span 이 아니다");
+  assert.doesNotMatch(send[1]!, /font-mono/, "이름표까지 고정폭");
+  const room = /<p className="([^"]*)" title=\{ch\.config\.url \?\? ch\.config\.chatId\}>\n\s*\{ch\.config\.url \? <span className="font-mono">\{ch\.config\.url\}<\/span> : <>대화방 <span className="font-mono">\{ch\.config\.chatId\}<\/span><\/>\}/.exec(c);
+  assert.ok(room, "'대화방' 줄 모양이 다르다");
+  assert.doesNotMatch(room[1]!, /font-mono/);
+});
+
+test("ORB-316 재확인 8 만들기 대화 닫기 확인창: '다시 열 수 없어요' — 실행 단추는 위험 색(#251 확인창 모양)", () => {
+  const s = ui("pages/skill-draft.tsx");
+  const at = s.indexOf("confirmTitle={CLOSE_DRAFT.title}");
+  const tag = s.slice(s.lastIndexOf("<ActionButton", at), at);
+  assert.match(tag, /\sdanger\s/, "닫기 확인 단추가 보라색 기본 단추다");
+  // ActionButton 은 danger 면 확인창 실행 단추를 destructive 로 그린다
+  assert.match(ui("components/common.tsx"), /variant=\{danger \? "destructive" : "default"\}/);
+});
+
+test("ORB-316 재확인 9 닫힌 스킬 만들기 화면: '닫힌 대화예요'는 머리에 한 번 — 꺼진 단추마다 되풀이하지 않는다", () => {
+  assert.equal(draftLockWhy({ status: "closed", busy: null }), DRAFT_CLOSED_WHY, "닫힘 판정은 그대로(단추는 꺼진다)");
+  assert.equal(draftButtonWhy(DRAFT_CLOSED_WHY, true), null);
+  assert.equal(draftButtonWhy("보낼 말을 적어 주세요", false), "보낼 말을 적어 주세요", "열린 대화의 이유 줄은 그대로");
+  const s = ui("pages/skill-draft.tsx");
+  assert.match(s, /\{closed && <div className="lg:col-span-2" data-testid="draft-closed"><Notice tone="muted">\{DRAFT_CLOSED_WHY\}<\/Notice><\/div>\}/);
+  // 보내기·멈추기·시험 문장 저장·시험 돌리기·의견 저장·의견 반영해 고치기·제안하기 + 질문 카드
+  assert.equal((s.match(/draftButtonWhy\(/g) ?? []).length, 8, "닫힘 이유를 숨기지 않은 단추가 있다");
+  for (const raw of ["disabledReason={sendWhy}", "disabledReason={saveWhy}", "disabledReason={testWhy}", "disabledReason={lockWhy}", "disabledReason={improveWhy}", "disabledReason={editWhy}", "<Why why={lockWhy} />"])
+    assert.ok(!s.includes(raw), `닫힌 대화에서 같은 이유가 되풀이된다: ${raw}`);
 });
