@@ -239,6 +239,8 @@ function PolicyCard({ p, canEdit, reload }: { p: Policy; canEdit: boolean; reloa
                 freeze={settings}
                 changed={changed}
                 disabled={!settingsChanged || softPct.trim() === ""}
+                disabledReason={softPct.trim() === "" ? "경고 비율(%)을 넣어 주세요" : null}
+                title={!settingsChanged && softPct.trim() !== "" ? "바꾼 것이 없어요" : undefined}
                 confirmTitle="경고·멈춤 설정을 바꿀까요?"
                 confirm={`${p.scopeName} ${METRIC[p.metric]}: 경고 ${p.softPct}% → ${softPct.trim()}% · ${hardStop ? "한도에서 새 맡기기를 멈춰요" : "한도에 닿아도 알림만 해요"}`}
                 onAct={(f) => api("PATCH", `/api/budgets/${enc(f.id)}`, { version: f.version, softPct: f.softPct, ...(f.hardStop !== p.hardStop ? { hardStop: f.hardStop } : {}) })}
@@ -297,7 +299,7 @@ function NewPolicy({ reload, policies }: { reload: () => void; policies: readonl
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
   const targets = d.scope === "project" ? dir.projects.map((p) => ({ id: p.id, name: p.name })) : d.scope === "agent" ? dir.agents.filter((a) => a.status !== "retired").map((a) => ({ id: a.id, name: a.name })) : [];
   // 꺼진 「만들기」의 이유(ORB-265)
-  const createWhy = firstWhy([d.scope !== "global" && d.scopeId === "", d.scope === "project" ? "대상 프로젝트를 골라 주세요" : "대상 에이전트를 골라 주세요"], [!d.unlimited && d.limit.trim() === "", "한도를 넣거나 '무제한'을 골라 주세요"]);
+  const createWhy = firstWhy([d.scope !== "global" && d.scopeId === "", d.scope === "project" ? "대상 프로젝트를 골라 주세요" : "대상 에이전트를 골라 주세요"], [!d.unlimited && d.limit.trim() === "", "한도를 넣거나 '무제한'을 골라 주세요"], [dup !== null, "같은 범위·지표·창의 정책이 이미 있어요 — 위 안내대로 그 정책을 고쳐 주세요"]);
   const ready = createWhy === null;
   const targetName = targets.find((t) => t.id === d.scopeId)?.name ?? "모든 프로젝트";
   return (
@@ -374,7 +376,7 @@ function NewPolicy({ reload, policies }: { reload: () => void; policies: readonl
         <ActionButton
           className="rounded-full px-5"
           disabled={!ready || dup !== null}
-          disabledReason={createWhy ?? (dup !== null ? "같은 범위·지표·창의 정책이 이미 있어요 — 위 안내대로 그 정책을 고쳐 주세요" : null)}
+          disabledReason={createWhy}
           freeze={() => d}
           changed={(f) => f !== d}
           confirmTitle="이 예산을 만들까요?"

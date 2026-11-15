@@ -163,7 +163,7 @@ function DraftWorkspace({ detail, refresh }: { detail: Detail; refresh: () => vo
         {latestQuestion && <fieldset className="space-y-2 rounded-xl border p-3" aria-label="질문 카드" disabled={disabled}>
           <legend className="text-sm font-medium">{latestQuestion.text}</legend>
           <Why why={lockWhy} />
-          {latestQuestion.options.map((o, i) => <ActionButton key={i} size="sm" variant="secondary" className="h-auto w-full justify-start whitespace-normal text-left" disabled={disabled} onAct={() => send(o.label)} ok={outcome} after={(r) => { if (keepMessage(r)) setMessage(o.label); refresh(); }}>{o.label}{i === latestQuestion.recommended ? " (권장)" : ""} · {o.description}</ActionButton>)}
+          {latestQuestion.options.map((o, i) => <ActionButton key={i} size="sm" variant="secondary" className="h-auto w-full justify-start whitespace-normal text-left" disabled={lockWhy !== null} onAct={() => send(o.label)} ok={outcome} after={(r) => { if (keepMessage(r)) setMessage(o.label); refresh(); }}>{o.label}{i === latestQuestion.recommended ? " (권장)" : ""} · {o.description}</ActionButton>)}
           <Button size="sm" variant="ghost" onClick={() => document.getElementById("draft-message")?.focus()}>직접 입력</Button>
         </fieldset>}
         {d.busy && <p role="status">{d.busy === "test" ? "시험·채점 중이에요" : "답을 만들고 있어요"}</p>}

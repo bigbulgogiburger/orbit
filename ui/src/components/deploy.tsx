@@ -93,7 +93,7 @@ function TargetEditor({projectId,target,reload,onSaved}:{projectId:string;target
  const missing=missingWhy([["대상 이름",name],["Jenkins 주소",endpoint],["고정 job",job],...(kind==="ssh-tunnel"?[["SSH 원천",source] as const]:[])]);
  const saveWhy=firstWhy(missing,jobWhy);
  return <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">{target?"연결 설정 바꾸기":"배포 대상 추가"}</summary>
- <form noValidate className={DEPLOY_FORM} onSubmit={async e=>{e.preventDefault();if(busy||saveWhy!==null)return;setError("");setBusy(true);try{
+ <form className={DEPLOY_FORM} noValidate onSubmit={async e=>{e.preventDefault();if(busy||saveWhy!==null)return;setError("");setBusy(true);try{
    const parameters:unknown=JSON.parse(rules);await api(target?"PATCH":"POST",target?"/api/deploy/targets/"+enc(target.id):"/api/deploy/targets",{name,projectId,endpoint,job,transport:kind==="https"?{kind}:{kind,sourceId:source},parameters,artifact:artifact||null,...(target?{version:target.version}:{})});onSaved?.();reload();
   }catch(e){setError(e instanceof SyntaxError?"파라미터 규칙 JSON을 확인해 주세요":e instanceof Error?e.message:"저장 실패");}finally{setBusy(false);}}}>
   {!target&&<JenkinsGuide/>}

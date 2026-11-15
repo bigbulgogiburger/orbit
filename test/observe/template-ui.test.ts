@@ -5,6 +5,8 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as brainsLib from "../../ui/src/lib/brains.ts";
+import * as formWhy from "../../ui/src/lib/form-why.ts";
+import * as permissions from "../../ui/src/lib/permissions.ts";
 import { parseHash } from "../../ui/src/lib/route.ts";
 
 const requireUi = createRequire(new URL("../../ui/package.json", import.meta.url));
@@ -47,6 +49,8 @@ runInNewContext(code, {
   require: (name: string) => {
     if (name === "@/components/common") return parts;
     if (name === "@/lib/brains") return brainsLib;
+    if (name === "@/lib/form-why") return formWhy; // ORB-265 꺼진 단추 이유
+    if (name === "@/lib/permissions") return permissions;
     if (name === "@/components/ui/native-select") return { NativeSelect: element("select"), NativeSelectOption: element("option") };
     if (name === "@/components/ui/button") return { Button };
     if (name === "@/components/ui/textarea") return { Textarea: element("textarea") };
