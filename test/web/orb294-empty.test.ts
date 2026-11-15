@@ -117,7 +117,7 @@ test("ORB-294 S27·S65 지울 수 없는 대상의 확인창은 처음부터 '�
   for (const c of [exec, brain]) assert.doesNotMatch(`${c.title} ${c.body}`, /지울까요|되돌릴 수 없어요/);
   const free = execDeleteConfirm("도커", 0);
   assert.equal(free.title, "실행 장소를 지울까요?"); assert.equal(free.blocked, false); assert.equal(free.body, "실행 장소 도커를 지워요. 되돌릴 수 없어요.");
-  assert.equal(execDeleteConfirm("box", 0).body, "실행 장소 box을(를) 지워요. 되돌릴 수 없어요.", "조사를 손으로 박지 않는다");
+  assert.equal(execDeleteConfirm("box", 0).body, "실행 장소 box를 지워요. 되돌릴 수 없어요.", "조사를 손으로 박지 않는다 — 영문은 읽는 소리로(박스, ORB-293)");
 });
 
 test("ORB-294 S29·S42·S43 오브 꾸미기 — 은퇴는 은퇴라고, 거절은 오류 색·기호, 꺼진 단추는 보이는 이유 한 줄", () => {
