@@ -8,13 +8,14 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { Notice, Prose } from "@/components/common";
-import { type WorkCommitBody, type WorkDraftView, commitBody } from "@/lib/clarify";
+import { type ClarifyLine, type WorkCommitBody, type WorkDraftView, commitBody, draftNotesToShow } from "@/lib/clarify";
 import { toast } from "@/lib/store";
 
 const KINDS: [string, string][] = [["task", "작업"], ["change", "변경 요청"], ["incident", "장애"], ["inquiry", "문의"], ["routine", "정기 점검"], ["alert", "알림"]];
 const PRIORITIES = ["P1", "P2", "P3", "P4"];
 
-export function WorkDraftCard({ draft, slotLabels, onCommit }: { draft: WorkDraftView; slotLabels: Record<string, string>; onCommit: (body: WorkCommitBody) => Promise<void> }) {
+export function WorkDraftCard({ draft, chat, slotLabels, onCommit }: { draft: WorkDraftView; chat: readonly ClarifyLine[]; slotLabels: Record<string, string>; onCommit: (body: WorkCommitBody) => Promise<void> }) {
+  const notes = draftNotesToShow(draft.notes, chat);
   const [form, setForm] = useState<WorkCommitBody>({ title: draft.title, body: draft.body, kind: draft.kind, priority: draft.priority });
   const [busy, setBusy] = useState(false);
   const set = (k: keyof WorkCommitBody) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
@@ -31,7 +32,7 @@ export function WorkDraftCard({ draft, slotLabels, onCommit }: { draft: WorkDraf
   return (
     <div className="space-y-3 rounded-2xl border p-3" data-testid="work-draft">
       <p className="text-sm font-medium">일감 초안 — 확인하고 고친 뒤 [맡기기]를 눌러 주세요. 담당은 이 에이전트예요.</p>
-      {draft.notes && <Prose text={draft.notes} className="text-xs text-muted-foreground" />}
+      {notes && <Prose text={notes} className="text-xs text-muted-foreground" />}
       {draft.missing.length > 0 && <Notice tone="warn">확인 필요: {draft.missing.map((k) => slotLabels[k] ?? k).join(", ")}</Notice>}
       <label className="block space-y-1 text-xs font-medium">
         제목

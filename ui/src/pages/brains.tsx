@@ -4,7 +4,7 @@ import { useState } from "react";
 import { BrainCircuit, Pencil, Plus, ShieldCheck, Stethoscope, Trash2 } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { ActionButton, EmptyState, ErrorState, PageHeader, PageSkeleton, StateBadge, Tone, Why } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, PageHeader, PageSkeleton, StateBadge, Tone } from "@/components/common";
 import { whyNot } from "@/lib/permissions";
 import { useApi } from "@/hooks/use-api";
 import { del, enc, post } from "@/lib/api";
@@ -155,7 +155,7 @@ function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; r
         </div>
       )}
       <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
-        <ActionButton size="sm" variant="secondary" className="rounded-full" disabled={probeWhy !== null} title={probeWhy ?? undefined} onAct={() => post<unknown>(`/api/brains/${enc(b.name)}/probe`, {})} after={(r) => setProbe(readProbe(r))}>
+        <ActionButton size="sm" variant="secondary" className="rounded-full" disabled={probeWhy !== null} disabledReason={probeWhy} onAct={() => post<unknown>(`/api/brains/${enc(b.name)}/probe`, {})} after={(r) => setProbe(readProbe(r))}>
           <Stethoscope /> {probe ? "다시 확인" : "연결 확인"}
         </ActionButton>
         {!probe && <span className="text-xs text-muted-foreground">아직 안 함</span>}
@@ -180,8 +180,6 @@ function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; r
         <Button size="sm" variant="ghost" className="rounded-full" disabled={!owner} title={owner ? undefined : OWNER_ONLY_REASON} onClick={() => openCreate("brain", { edit: b.name })}>
           <Pencil /> 고치기
         </Button>
-        {/* 끈 단추의 이유를 눈에 보이게(ORB-244) — 연결 확인은 전체 owner·approver, 읽기 전용 확인은 전체 owner(서버 mustApprove(null)·mustOwner). */}
-        <Why why={probeWhy ?? (ro !== undefined && !owner ? READONLY_PROBE_OWNER : null)} className="basis-full" />
         <DeleteBrain b={b} owner={owner} onChange={onChange} />
       </div>
     </article>

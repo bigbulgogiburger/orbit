@@ -49,7 +49,7 @@ const DRAFT = { title: "설치 안내 쓰기", body: "## 목표\nREADME 에 설�
 
 test("ORB-198-ui 초안 카드 — 서버 초안으로 채우고, 고친 값만 [맡기기]로 보낸다(네 칸), 누르기 전에는 아무것도 보내지 않는다", async () => {
   const sent: unknown[] = [];
-  const render = mount("components/work-draft-card.tsx", "WorkDraftCard", { draft: DRAFT, slotLabels: { done: "완료 기준" }, onCommit: async (b: unknown) => void sent.push(b) });
+  const render = mount("components/work-draft-card.tsx", "WorkDraftCard", { draft: DRAFT, chat: [], slotLabels: { done: "완료 기준" }, onCommit: async (b: unknown) => void sent.push(b) });
   let tree = render();
   const field = (label: string) => tree.find((n) => n.props["aria-label"] === label)!;
   assert.equal(field("제목").props.value, DRAFT.title);
@@ -67,7 +67,7 @@ test("ORB-198-ui 초안 카드 — 서버 초안으로 채우고, 고친 값만 
   // 모델 글은 글자 그대로(Prose) — HTML 로 넣지 않는다
   const card = code("components/work-draft-card.tsx");
   assert.equal(/\bpost\b|\bapi\(|fetch\(|innerHTML|dangerouslySetInnerHTML/.test(card), false, "초안 카드가 직접 요청을 보내거나 HTML 을 넣는다");
-  assert.match(card, /<Prose text=\{draft\.notes\}/);
+  assert.match(card, /const notes = draftNotesToShow\(draft\.notes, chat\);[\s\S]*<Prose text=\{notes\}/); // ORB-302: 대화에 이미 보인 말은 빼고, 남은 글은 그대로 Prose
 });
 
 test("ORB-198-ui commitBody 는 네 칸만 — 담당·자동 시작 같은 칸이 섞여 와도 빠진다", () => {

@@ -125,6 +125,7 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
             <WorkDraftCard
               key={current.id}
               draft={draft}
+              chat={current.chat}
               slotLabels={current.slotLabels}
               onCommit={async (body) => {
                 const r = await post<CommitResult>(`/api/clarify/${enc(current.id)}/commit`, body);

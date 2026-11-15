@@ -250,3 +250,14 @@ export function agentFormWhy(v: Readonly<Record<string, string | boolean>>, owne
   if (!owner) return "프로젝트를 골라 주세요 — 프로젝트 없는 에이전트(전사)는 전체 owner 만 만들 수 있어요";
   return null;
 }
+
+/**
+ * 초안 카드에 보일 두뇌 메모(ORB-302 4) — 서버는 초안 메모를 대화 줄로도 남기므로(engine), 대화의 마지막 두뇌 말과 같으면
+ * 카드에서 다시 보이지 않는다(같은 말이 연달아 두 번). 다르거나 대화에 없으면 그대로.
+ */
+export function draftNotesToShow(notes: string, chat: readonly ClarifyLine[]): string | null {
+  const n = notes.trim();
+  if (n === "") return null;
+  const last = [...chat].reverse().find((l) => l.role === "assistant");
+  return last !== undefined && last.text.trim() === n ? null : n;
+}
