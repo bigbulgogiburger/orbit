@@ -4,14 +4,17 @@ import { readFileSync } from "node:fs";
 import test, { after } from "node:test";
 import { all } from "../../src/core/db.ts";
 import { execute } from "../../src/deploy/operations.ts";
-import { receiptConfirmText, endedCardView } from "../../ui/src/lib/card-text.ts";
+import { httpUrl } from "../../src/gateway/store.ts";
+import { effectText, receiptConfirmText, endedCardView } from "../../ui/src/lib/card-text.ts";
+import { appliedLineText, approvalApplyText, type ApprovalLike } from "../../ui/src/lib/decision.ts";
+import { actionSaveBlocked } from "../../ui/src/lib/observe-add.ts";
 import { NO_POLICY_STEPS } from "../../ui/src/lib/check-help.ts";
 import { SKILL_AGAIN, errorNext, isStaleConflict } from "../../ui/src/lib/concurrent.ts";
-import { appVerificationText } from "../../ui/src/lib/deploy-text.ts";
+import { appVerificationText, transportText } from "../../ui/src/lib/deploy-text.ts";
 import { deployTargetsEmpty } from "../../ui/src/lib/empty.ts";
 import { gateChangedText } from "../../ui/src/lib/merge-gate.ts";
 import { josa } from "../../ui/src/lib/plain.ts";
-import { deployReasonLine } from "../../ui/src/lib/run-text.ts";
+import { deployReasonLine, runLine } from "../../ui/src/lib/run-text.ts";
 import { world } from "../deploy/helpers.ts";
 import { cleanup } from "./helpers.ts";
 
@@ -102,5 +105,59 @@ test("ORB-317 13 옛 배포 기록의 개발 문구 '실측 대기'는 떼고 �
   assert.equal(appVerificationText("앱 자료의 커밋 일치 · 실측 대기"), "앱 자료의 커밋 일치");
   assert.equal(appVerificationText("앱 검증 대기 · 실측 대기"), "앱 검증 대기");
   assert.equal(appVerificationText("앱 자료 미확인"), "앱 자료 미확인");
-  assert.match(read("ui/src/components/deploy.tsx"), /<p>\{appVerificationText\(d\.appVerification\)\}<\/p>/);
+  assert.match(read("ui/src/components/deploy.tsx"), /<p>\{appVerificationText\(d\.appVerification,d\.status\)\}<\/p>/);
+});
+
+// ── UAT45 재확인(이슈 댓글)에서 더 나온 같은 원인 항목 ──
+
+test("ORB-317 재확인 3·4 조사·띄어쓰기 — 토큰 환경변수 '…TOKEN이', webhook '주소에'", () => {
+  assert.throws(() => httpUrl("http://user:abc@127.0.0.1:9/uat-hook", "webhook 주소"), /^Error: webhook 주소에 사용자·비밀번호를 넣지 않아요/);
+  assert.match(read("src/tracker/tracker.ts"), /토큰 환경변수 \$\{t\.tokenEnv\}\$\{josa\(t\.tokenEnv, "이", "가"\)\} 비어 있어요/);
+});
+
+test("ORB-317 재확인 5·9 적용 카드: 결과 줄에 같은 답 이름을 두 번 쓰지 않고, 적용 확인창 제목은 고른 답 이름", () => {
+  const opts = [{ answer: "approve", label: "켜기" }, { answer: "reject", label: "거절" }, { answer: "hold", label: "보류" }];
+  assert.equal(appliedLineText({ answer: "reject", options: opts, applyResult: null }, true), "", "'적용됨 · 거절' 옆에 '거절'을 또 붙였다");
+  assert.equal(appliedLineText({ answer: "approve", options: [{ answer: "approve", label: "승인" }], applyResult: "배포를 요청했어요" }, true), "배포를 요청했어요");
+  assert.equal(appliedLineText({ answer: "approve", options: opts, applyResult: "스킬 x v1을 켰어요" }, true), "'켜기' · 스킬 x v1을 켰어요");
+  assert.equal(appliedLineText({ answer: "approve", options: opts, applyResult: "스킬 x v1을 켰어요" }, false), "'켜기'");
+  const card = (answer: string) => ({ id: "apr-1", version: 1, kind: "skill-activate", title: "스킬 켜기: x v1", answer, answeredByName: "pyeondohun", options: opts, payload: {} }) as unknown as ApprovalLike;
+  assert.equal(approvalApplyText(card("approve")).title, "'켜기'를 적용할까요?"); // ORB-314 와 같은 꼴(조사 고르기)
+  assert.equal(approvalApplyText(card("hold")).title, "'보류'를 적용할까요?");
+  assert.match(read("ui/src/pages/approvals.tsx"), /\{appliedLineText\(a, ran === null\)\}/);
+});
+
+test("ORB-317 재확인 6 관측 실패 줄: '서버를 읽지 못했어요 — 못 읽음 — …'처럼 같은 말을 두 번 하지 않는다", () => {
+  const l = runLine({ kind: "manual", status: "failed", outcome: "unreadable", error: "못 읽음 — AWS 프로필을 찾지 못했어요" });
+  assert.equal(l.text, "서버를 읽지 못했어요");
+  assert.equal(l.reason, "AWS 프로필을 찾지 못했어요");
+});
+
+test("ORB-317 재확인 7·10·11 확인창 제목·다음 길 — 배포 대상 끄기는 질문 제목, 고객사 같은 이름은 할 일, 행동 틀 이름은 틀린 칸과 쓸 글자", () => {
+  assert.match(read("ui/src/components/deploy.tsx"), /confirmTitle=\{`배포 대상 \$\{t\.name\}\$\{josa\(t\.name,"을","를"\)\} 끌까요\?`\} confirm="끈 대상은/);
+  assert.match(read("src/sism/customers.ts"), /같은 이름의 고객사가 있어요: \$\{name\} — 다른 이름을 쓰거나, 아래 목록에서 그 고객사를 고쳐 주세요/);
+  assert.match(actionSaveBlocked("UAT45-e2e6-틀", "uat45-e2e6-svc") ?? "", /행동 틀 이름은 영문·숫자로 시작하고 영문·숫자와 _ \. @ : - 만/);
+  assert.match(actionSaveBlocked("restart-svc", "서비스") ?? "", /대상 서비스·컨테이너 이름은/);
+  assert.equal(actionSaveBlocked("restart-svc", "uat45-svc"), null);
+  // Codex d2: 사전 검사가 앞뒤 공백을 봐주면 보내는 값도 같은 꼴이어야 서버(공백 그대로 검사)가 거절하지 않는다
+  assert.equal(actionSaveBlocked(" restart-svc ", " uat45-svc "), null);
+  assert.match(read("ui/src/pages/observe.tsx"), /\{ name: name\.trim\(\), kind, target: target\.trim\(\) \}/);
+  assert.match(read("src/observe/store.ts"), /const name = word\(input\.name, undefined, "행동 틀 이름"\);/);
+});
+
+test("ORB-317 재확인 12 AI 지적 「전체 보기」는 그린 뒤 실제로 잘렸을 때만", () => {
+  const c = read("ui/src/components/common.tsx");
+  assert.match(c, /setClipped\(el\.scrollHeight > el\.clientHeight \+ 1\)/);
+  assert.match(c, /const long = text\.length > LONG_TEXT_AT && \(open \|\| clipped\);/);
+});
+
+test("ORB-315 재확인(이 가지에서) — 스킬 켜기 효과 글에 '제안 바이트' 없음 · 실패한 빌드 줄에 '앱 검증 대기' 없음 · SSH 터널은 원천 이름까지 · 배포 기록 id 는 본문에 없음", () => {
+  assert.doesNotMatch(effectText("적용할 때 기준 판과 제안 바이트가 그대로인지 다시 확인하고 켭니다. 같은 이름의 옛 판은 은퇴합니다."), /바이트/);
+  assert.equal(appVerificationText("앱 검증 대기 · 실측 대기", "failed"), "");
+  assert.equal(appVerificationText("앱 자료의 커밋 일치", "succeeded"), "앱 자료의 커밋 일치");
+  assert.equal(transportText({ kind: "ssh-tunnel", sourceId: "src-1" }, new Map([["src-1", "e2e-server"]])), "SSH 터널 · 원천 e2e-server");
+  assert.equal(transportText({ kind: "ssh-tunnel", sourceId: "gone" }, new Map()), "SSH 터널(등록 SSH 원천)", "모르는 원천 이름을 지어냈다");
+  const deploy = read("ui/src/components/deploy.tsx");
+  assert.match(deploy, /\{transportText\(t\.transport,sourceNames\)\}/);
+  assert.doesNotMatch(deploy, /<span className="min-w-0 break-all">\{d\.id\}<\/span>/);
 });

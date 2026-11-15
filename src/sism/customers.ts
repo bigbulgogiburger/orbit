@@ -214,7 +214,7 @@ export function createCustomer(app: App, input: Record<string, unknown>, actor: 
   const at = app.now().toISOString();
   return tx(app.db, () => {
     const slaPolicyId = policyRef(app, input.slaPolicyId);
-    if (one(app.db, "SELECT 1 FROM customers WHERE name = ?", name) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 고객사가 있어요: ${name}`);
+    if (one(app.db, "SELECT 1 FROM customers WHERE name = ?", name) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 고객사가 있어요: ${name} — 다른 이름을 쓰거나, 아래 목록에서 그 고객사를 고쳐 주세요`);
     run(
       app.db,
       "INSERT INTO customers (id, name, contract_start, contract_end, contact, sla_policy_id, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -232,7 +232,7 @@ export function updateCustomer(app: App, id: string, version: number, patch: Rec
     const cur = getCustomer(app, id);
     if (cur.version !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤어요 — 새로 읽고 다시 하세요", { version: cur.version });
     const name = patch.name === undefined ? cur.name : text(patch.name, "고객사 이름", { max: 80 });
-    if (name !== cur.name && one(app.db, "SELECT 1 FROM customers WHERE name = ? AND id <> ?", name, id) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 고객사가 있어요: ${name}`);
+    if (name !== cur.name && one(app.db, "SELECT 1 FROM customers WHERE name = ? AND id <> ?", name, id) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 고객사가 있어요: ${name} — 다른 이름을 써 주세요`);
     const contractStart = patch.contractStart === undefined ? cur.contractStart : optDate(patch.contractStart, "계약 시작일");
     const contractEnd = patch.contractEnd === undefined ? cur.contractEnd : optDate(patch.contractEnd, "계약 끝난 날");
     contractOf(contractStart, contractEnd);

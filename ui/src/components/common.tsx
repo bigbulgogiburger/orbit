@@ -1,6 +1,6 @@
 // 화면 공통 부품 — id 칩·상대 시각·상태 뱃지·머리말·카드 칸·빈 화면·오류·skeleton·행동 버튼(확인 대화상자).
 // 규칙: 서버에서 온 글은 React 텍스트로만 넣는다(HTML 로 해석하지 않는다).
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { Check, Copy, Loader2, Plus, RotateCw } from "lucide-react";
 import {
@@ -663,14 +663,29 @@ export function Why({ why, className, id }: { why: string | null | undefined; cl
   return <p id={id} className={cn("text-xs text-pretty text-muted-foreground", className)}>{why}</p>;
 }
 
-/** 긴 글을 세 줄까지만 보이고 끝은 말줄임 — 「전체 보기」로 펼친다(ORB-248, AI 지적). 짧으면 그대로. */
+/**
+ * 긴 글을 세 줄까지만 보이고 끝은 말줄임 — 「전체 보기」로 펼친다(ORB-248, AI 지적). 짧으면 그대로.
+ * 글자 수(LONG_TEXT_AT)는 그리기 전 짐작일 뿐 — 그린 뒤 실제로 세 줄을 넘어 잘렸을 때만 단추를 둔다(넓은 화면에서 다 보이는데 붙던 것, ORB-317 S069).
+ */
 export const LONG_TEXT_AT = 160;
 export function LongText({ text, className }: { text: string; className?: string }) {
   const [open, setOpen] = useState(false);
-  const long = text.length > LONG_TEXT_AT;
+  const [clipped, setClipped] = useState(() => text.length > LONG_TEXT_AT);
+  const body = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const el = body.current;
+    if (el === null || open || text.length <= LONG_TEXT_AT) return;
+    const measure = () => setClipped(el.scrollHeight > el.clientHeight + 1); // GUARD:orb317-clip-measured
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text, open]);
+  const long = text.length > LONG_TEXT_AT && (open || clipped);
   return (
     <span className={cn("min-w-0 [overflow-wrap:anywhere]", className)}>
-      <span className={cn("block whitespace-pre-wrap", long && !open && "line-clamp-3")}>{text}</span>
+      <span ref={body} className={cn("block whitespace-pre-wrap", text.length > LONG_TEXT_AT && !open && "line-clamp-3")}>{text}</span>
       {long && (
         <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="mt-0.5 text-xs font-medium text-primary underline-offset-2 hover:underline">
           {open ? "접기" : "전체 보기"}

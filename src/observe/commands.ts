@@ -123,7 +123,7 @@ export function sourceLabel(c: Connection): string {
   }
 }
 export function actionWords(kind: unknown, target: unknown): string[] {
-  const t = word(target);
+  const t = word(target, undefined, "대상 서비스·컨테이너");
   if (kind === "systemctl-restart") return ["systemctl", "restart", "--", t];
   if (kind === "docker-restart") return ["docker", "restart", "--", t];
   return bad();

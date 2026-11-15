@@ -205,7 +205,9 @@ function runLineRaw(r: R): RunLine {
   // 서버가 "ESTOP: 모두 멈춤 중이다"·"CHECK_REFUSED: …" 꼴로 남긴 이유 — 앞머리 코드는 보조 표지로, 본문은 이유만(Codex Z-24 r1)
   if (!isCode(rawReason)) {
     const head = new RegExp(`^(${CODE_WORD}): `).exec(rawReason);
-    return { text, code, reason: hideCodes(rawReason), reasonCode: head ? head[1]! : null };
+    // 머리가 이미 '서버를 읽지 못했어요'면 이유의 '못 읽음 — ' 앞머리는 같은 말 — 떼고 이유만(ORB-317 S102)
+    const reason = code === "unreadable" ? hideCodes(rawReason).replace(/^못 읽음 — /, "") : hideCodes(rawReason); // GUARD:orb317-unreadable-once
+    return { text, code, reason, reasonCode: head ? head[1]! : null };
   }
   return { text, code, reason: say(rawReason) ?? "이유를 코드로만 남겼어요", reasonCode: rawReason };
 }

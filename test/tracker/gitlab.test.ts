@@ -114,7 +114,7 @@ test("reject: 토큰 환경변수가 비어 있으면 요청을 보내지 않고
   assert.equal(t.tokenPresent, false);
   const r = await syncTracker(app, t.id, "test");
   assert.equal(r.status, "failed");
-  assert.match(r.message, /ORBIT_GL_TOKEN 가 비어 있어요/);
+  assert.match(r.message, /ORBIT_GL_TOKEN이 비어 있어요/); // ORB-317: 조사 도우미(토큰 — 받침 있음)
   assert.equal(m.seen.length, 0, "토큰 없이 조용히 요청을 보냈다");
   for (const tokenEnv of ["GITLAB_TOKEN", "orbit_x", "ORBIT_", "glpat-abcdefghijklmnop"]) throwsCode(() => addTracker(app, { projectId: pid, kind: "gitlab", baseUrl: m.base, projectPath: "g/q", tokenEnv }, "test"), "BAD_INPUT", tokenEnv);
   for (const baseUrl of ["https://user:pw@gl.example", "ftp://gl.example", "gl.example", "https://gl.example/?x=1", "https://gl.example/#a", "file:///etc"]) throwsCode(() => addTracker(app, { projectId: pid, kind: "gitlab", baseUrl, projectPath: "g/q" }, "test"), "BAD_INPUT", baseUrl);

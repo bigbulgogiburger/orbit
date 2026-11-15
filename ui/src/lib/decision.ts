@@ -350,10 +350,21 @@ export function approvalApplyTargetOf(a: ApprovalLike | undefined): ApprovalAppl
 }
 
 /** 무엇이 켜지는지(무인 로컬 실행 등)와 누가 접수했는지. */
+/** 적용된 카드 결과 줄의 글 — 상태 표지(적용됨 · 승인/거절/보류)가 이미 말한 답 이름은 되풀이하지 않는다(ORB-317 T015). */
+const ANSWER_WORD: Readonly<Record<string, string>> = { approve: "승인", reject: "거절", hold: "보류" };
+export function appliedLineText(a: { answer: string | null; options?: readonly { answer: string; label: string }[]; applyResult?: string | null }, showResult: boolean): string {
+  const label = chosenLabel(a);
+  const parts = [label === ANSWER_WORD[a.answer ?? ""] ? null : `'${label}'`, showResult && a.applyResult ? a.applyResult : null].filter((x): x is string => x !== null);
+  return parts.join(" · ");
+}
+
 export function approvalApplyText(a: ApprovalLike): { title: string; text: string } {
   const who = `${a.answeredByName ?? "?"} 님이 '${chosenLabel(a)}'${ro(chosenLabel(a))} 접수한 답을 적용해요.`; // 누른 선택지 낱말(한도 올리고 재개·확정·켜기 …)
   const tail = "적용할 때 서버가 기한·권한·최신 여부를 다시 확인해요.";
-  if (a.answer !== "approve") return { title: "이 답을 적용할까요?", text: `${who} 승인이 아니라서 켜지거나 바뀌는 것 없이 기록만 남아요. ${tail}` };
+  // 제목은 누른 답 이름으로 — '켜기'·'한도 올리고 재개'로 답한 것을 제목에서 '승인'이라 부르지 않는다(ORB-317 S093·ORB-314 재확인 7). 괄호 덧말(새 한도 …)은 본문에.
+  const name = shortLabel(chosenLabel(a));
+  const asked = `'${name}'${josa(name, "을", "를")} 적용할까요?`; // GUARD:orb317-apply-title
+  if (a.answer !== "approve") return { title: asked, text: `${who} 승인이 아니라서 켜지거나 바뀌는 것 없이 기록만 남아요. ${tail}` };
   if (a.kind === "unattended-local") {
     const allow = a.payload?.allow !== false;
     return allow
@@ -363,9 +374,7 @@ export function approvalApplyText(a: ApprovalLike): { title: string; text: strin
         }
       : { title: "무인 로컬 실행을 끌까요?", text: `${who} 적용하면 이 프로젝트의 무인 로컬 실행이 꺼져요 — 코드 실행은 사람이 누를 때만 해요. ${tail}` };
   }
-  // 제목은 누른 답 이름으로(ORB-314 재확인 7) — 답이 '한도 올리고 재개'인데 '승인'이라 부르지 않는다. 괄호 덧말(새 한도 …)은 본문에.
-  const name = shortLabel(chosenLabel(a));
-  return { title: `'${name}'${josa(name, "을", "를")} 적용할까요?`, text: `${who} 적용하면 '${a.title}' 결정의 효과가 지금 생겨요. ${tail}` };
+  return { title: asked, text: `${who} 적용하면 '${a.title}' 결정의 효과가 지금 생겨요. ${tail}` };
 }
 
 // ── 역할로 끄는 버튼(ORB-208) — 표시용. 권한 검사는 서버가 한다(버튼을 꺼도 서버의 403 은 그대로). ──

@@ -202,8 +202,8 @@ export function setAction(app: App, sourceId: string, input: Record<string, unkn
   const s = getSource(app, sourceId);
   if (s.connection.kind !== "ssh") throw new OrbitError("FORBIDDEN", "AWS 는 읽기만 해요 — 바꾸기·배포 권한 없음");
   only(input, ["name", "kind", "target"]);
+  const name = word(input.name, undefined, "행동 틀 이름");
   actionWords(input.kind, input.target);
-  const name = word(input.name);
   const id = `${sourceId}:${name}`;
   return tx(app.db, () => {
     const previous = one<{ data: string }>(app.db, "SELECT data FROM observe_actions WHERE id = ?", id);

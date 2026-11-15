@@ -13,7 +13,7 @@ import { useDir } from "@/hooks/use-directory";
 import { ApiError, enc, post } from "@/lib/api";
 import { deployNextSteps } from "@/lib/deploy-text";
 import { RUN_ID_RE } from "@/lib/route";
-import { applyRoleBlock, applyToast, approvalAnswerBody, approvalApplyTargetOf, approvalApplyText, changedSince, chosenLabel, receiptToast, seenOf } from "@/lib/decision";
+import { applyRoleBlock, applyToast, approvalAnswerBody, approvalApplyTargetOf, appliedLineText, approvalApplyText, changedSince, chosenLabel, receiptToast, seenOf } from "@/lib/decision";
 import { ACTION_RUN, ANSWER, APPROVAL_KIND, VIEW_ONLY_REASON, actionResultIsSentence, actionRunToast } from "@/lib/labels";
 import { answererText, applierText } from "@/lib/permissions";
 import { bumpChange, markShownFail, sessionStore, showFail, toast, useStore } from "@/lib/store";
@@ -303,7 +303,7 @@ export function ApprovalPage({ id }: { id: string }) {
               <p className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
                 <CardState a={a} />
                 <span className="min-w-0 break-words">
-                  '{chosenLabel(a)}'{a.applyResult && ran === null ? ` · ${a.applyResult}` : ""}
+                  {appliedLineText(a, ran === null)}
                 </span>
               </p>
             )}

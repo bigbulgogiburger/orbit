@@ -590,8 +590,9 @@ function SourceSettings({ source, reload }: {
         <ActionButton
           variant="outline" disabled={actionSaveBlocked(name, target) !== null}
           disabledReason={actionSaveBlocked(name, target)}
+          // GUARD:orb317-action-trim — 사전 검사와 같은 값(앞뒤 공백 뗌)을 보낸다
           onAct={() => post(`/api/observe/sources/${enc(source.id)}/actions`,
-            { name, kind, target })}
+            { name: name.trim(), kind, target: target.trim() })}
           after={() => { setName(""); setTarget(""); actions.reload(); }}
           ok="행동 틀을 저장했어요"
         >

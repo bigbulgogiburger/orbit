@@ -92,9 +92,10 @@ test("ORB-296 S12·G-31·Z-21·S13·S14·S16 배포: 운반·대기열·빌드�
   assert.match(card, /배포 요청을 보내기 직전에 '모두 멈춤'인지 다시 확인해요/);
   for (const f of ["deploy/operations.ts", "deploy/jenkins.ts", "deploy/types.ts"]) assert.doesNotMatch(src(f), /실측 대기/, f);
   const d = ui("components/deploy.tsx");
-  assert.match(d, /const TRANSPORT_TEXT:Record<string,string>=\{https:"HTTPS","ssh-tunnel":"SSH 터널\(등록 SSH 원천\)"\};/, "화면 이름표가 서버와 다르다");
-  assert.match(d, /\{t\.endpoint\} · \{t\.job\} · \{TRANSPORT_TEXT\[t\.transport\.kind\]\?\?t\.transport\.kind\}/);
-  assert.match(d, /· 대기열 \{d\.queueId==null\?"미확인":<span className="font-mono">#\{d\.queueId\}<\/span>\}/);
+  // ORB-317: 운반 이름표는 deploy-text.ts(transportText — SSH 터널이면 원천 이름까지)로 옮김
+  assert.match(ui("lib/deploy-text.ts"), /const TRANSPORT_TEXT: Readonly<Record<string, string>> = \{ https: "HTTPS", "ssh-tunnel": "SSH 터널\(등록 SSH 원천\)" \};/, "화면 이름표가 서버와 다르다");
+  assert.match(d, /\{t\.endpoint\} · \{t\.job\} · \{transportText\(t\.transport,sourceNames\)\}/);
+  assert.match(d, />대기열 \{d\.queueId==null\?"미확인":<span className="font-mono">#\{d\.queueId\}<\/span>\}/); // ORB-317: 기록 id 를 본문에서 빼 대기열이 줄 맨 앞
   assert.match(d, /· 빌드 \{d\.buildNumber==null\?"미확인":<span className="font-mono">#\{d\.buildNumber\}<\/span>\}/);
   assert.doesNotMatch(d, />· (queue|build) \{/);
   assert.doesNotMatch(d, /<p className="text-xs text-muted-foreground">머지 승인과 배포 승인은 별개예요\.<\/p>/, "카드 본문과 같은 문장을 또 그린다");

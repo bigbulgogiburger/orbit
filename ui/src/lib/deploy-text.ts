@@ -107,7 +107,16 @@ const DEPLOY_ERROR_TEXT: Record<string, string> = {
 /**
  * 배포 기록의 앱 확인 글 — 옛 빌드가 남긴 개발 문구(' · 실측 대기')는 떼고 상태 글만(ORB-317 C-15). 새 기록은 서버가 이 꼴로 쓰지 않는다.
  */
-export const appVerificationText = (text: string): string => text.replace(/\s*·\s*실측 대기$/, ""); // GUARD:orb317-app-verify
+export const appVerificationText = (text: string, status?: string): string =>
+  // 빌드가 실패·중단됐으면 앱을 확인할 일이 없다 — '앱 검증 대기'라 말하지 않는다(ORB-315 재확인 S034)
+  status === "failed" || status === "aborted" ? "" : text.replace(/\s*·\s*실측 대기$/, ""); // GUARD:orb317-app-verify
+
+const TRANSPORT_TEXT: Readonly<Record<string, string>> = { https: "HTTPS", "ssh-tunnel": "SSH 터널(등록 SSH 원천)" };
+/** 배포 대상 운반 글 — SSH 터널이면 어느 원천인지 이름까지(ORB-315 재확인 T012). 이름을 못 읽으면 예전 글 그대로(지어내지 않는다). */
+export function transportText(t: { kind: string; sourceId?: string }, names: ReadonlyMap<string, string>): string {
+  if (t.kind === "ssh-tunnel" && t.sourceId !== undefined && names.has(t.sourceId)) return `SSH 터널 · 원천 ${names.get(t.sourceId)}`; // GUARD:orb317-ssh-name
+  return TRANSPORT_TEXT[t.kind] ?? t.kind;
+}
 
 export function deployErrorText(message: string): string {
   const m = /^([A-Z][A-Z_]{2,59})(?::\s*([\s\S]*))?$/.exec(message);
