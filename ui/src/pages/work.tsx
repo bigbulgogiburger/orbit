@@ -6,10 +6,11 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Markdown } from "@/components/markdown";
 import { flatGoals } from "@/components/create-dialogs";
-import { ActionButton, Actor, AgentChip, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
+import { ActionButton, Actor, AgentChip, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { WorkIcon } from "@/components/status-icon";
 import { useApi, useNow } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
+import { usePermit } from "@/hooks/use-permit";
 import { go } from "@/hooks/use-route";
 import { enc, post } from "@/lib/api";
 import { candidateCardHref } from "@/lib/decision";
@@ -340,8 +341,10 @@ function DelegateBox({ w, onDone }: { w: WorkDetail; onDone: () => void }) {
   const project = dir.projectOf(w.projectId);
   const agent = dir.agentOf(w.assigneeAgentId ?? dir.leadOf(w.projectId)?.id ?? null);
   const repos = project?.repos.length ?? 0;
+  // 맡기기는 그 프로젝트의 결정 권한(서버 delegate mustApprove 와 같은 판정) — 없으면 누르기 전에 이유(ORB-299 Z-35·H-19)
+  const decideWhy = usePermit().why("decide", w.projectId);
   const why =
-    w.status !== "todo"
+    decideWhy ?? (w.status !== "todo"
       ? "할 일(todo) 상태일 때만 맡길 수 있어요."
       : !agent
         ? "맡을 담당 에이전트가 없어요 — 프로젝트 담당을 먼저 정하세요. 에이전트 대화창에서 일을 말하고 '맡기기'를 눌러도 돼요."
@@ -349,7 +352,7 @@ function DelegateBox({ w, onDone }: { w: WorkDetail; onDone: () => void }) {
           ? "저장소가 없는 프로젝트예요 — 맡길 코드가 없어요."
           : repos > 1
             ? "저장소가 여럿이에요 — 지금은 CLI(orbit work delegate --repo)로 골라 맡겨 주세요."
-            : null;
+            : null);
   return (
     <Section title="담당에게 맡기기" description="두뇌가 후보를 만들고, 판정은 검사·리뷰·결정 카드로 해요.">
       <div className="space-y-3">
@@ -568,11 +571,14 @@ function AssigneeCell({ w, picked }: { w: WorkDetail; picked: Picked | null }) {
 export function WorkItemPage({ id }: { id: string }) {
   const q = useApi<WorkDetail>(`/api/work/${enc(id)}`);
   const d = useApi<DelegateView>(`/api/work/${enc(id)}/runs`);
+  const permit = usePermit();
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} back={{ text: "일감 목록으로", href: "#/work" }} />;
   if (!q.data) return <PageSkeleton />;
   const w = q.data;
   const next = workNextOf(w);
   const closeIncident = w.kind === "incident" && w.status === "todo";
+  // 상태 바꾸기는 그 프로젝트의 결정 권한(서버 asWorkApprover) — 단추를 끄고 이유는 한 번만(ORB-299 Z-35)
+  const statusWhy = permit.why("decide", w.projectId);
   return (
     <div className="space-y-6">
       <PageHeader
@@ -593,7 +599,7 @@ export function WorkItemPage({ id }: { id: string }) {
       />
       {w.source !== "local" ? <TrackerNote workId={w.id} /> : <TrackerExports workId={w.id} />}
       <MadeByChat workId={w.id} />
-      {w.externalRef?.startsWith("observe:") && <ObservationNote workId={w.id} />}
+      {w.externalRef?.startsWith("observe:") && <ObservationNote workId={w.id} projectId={w.projectId} />}
       <DeployPanel projectId={w.projectId} history={false} />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Section title="내용">
@@ -635,11 +641,13 @@ export function WorkItemPage({ id }: { id: string }) {
           ) : (
             <div className="flex flex-col gap-2">
               {closeIncident && <p className="text-xs text-pretty text-muted-foreground">사람이 끝으로 옮겨도 같은 장애가 다시 나면 같은 일감이 다시 열려요.</p>}
+              <Why why={statusWhy} />
               {next.map((to) => (
                 <ActionButton
                   key={to}
                   variant={to === "done" ? "default" : to === "blocked" || to === "cancelled" ? "outline" : "secondary"}
                   className="w-full justify-start rounded-full"
+                  disabled={statusWhy !== null}
                   onAct={() => post(`/api/work/${enc(w.id)}/transition`, { status: to })}
                   ok={`${WORK[to]?.text}${ro(WORK[to]?.text ?? "")} 옮겼어요`}
                   after={() => {

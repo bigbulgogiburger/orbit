@@ -264,6 +264,12 @@ function SecretDelete({ what, onAct, after }: { what: string; onAct: () => Promi
 function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: string; onChange: () => void }) {
   // 뗀 직후 하위 칸이 지워진 트래커를 다시 읽어 404 나지 않게, 지우기 전에 먼저 내린다.
   const [leaving, setLeaving] = useState(false);
+  // 서버와 같은 판정(ORB-299 J-28): 떼기·평문 http 바꾸기는 프로젝트 관리(mustManage), 지금 가져오기·연결 확인은 결정 권한(mustApprove)
+  const permit = usePermit();
+  const manageWhy = permit.why("manage", t.projectId);
+  const decideWhy = permit.why("decide", t.projectId);
+  // 평문 http 를 켜는 것은 토큰이 걸린 트래커면 전체 owner 도 필요(서버 mustOwnerForPlainToken — Codex r1)
+  const plainOnWhy = manageWhy ?? (t.tokenEnv !== null || t.auth === "token" ? permit.why("owner") : null);
   return (
     <li className="flex flex-col gap-2 rounded-xl px-3 py-3 transition-colors hover:bg-muted/50">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -314,7 +320,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
               {t.plainHttp === "allowed" ? "평문 http(허용됨 — 암호화 없이 나감)" : "평문 http 막힘(가져오지 않음)"}
             </Tone>
             {t.plainHttp === "allowed" ? (
-              <ActionButton size="xs" variant="ghost" className="rounded-full" onAct={() => api("PATCH", `/api/trackers/${enc(t.id)}`, { version: t.version, allowPlainHttp: false })} ok="평문 http 허용을 껐어요" after={onChange}>
+              <ActionButton size="xs" variant="ghost" className="rounded-full" disabled={manageWhy !== null} onAct={() => api("PATCH", `/api/trackers/${enc(t.id)}`, { version: t.version, allowPlainHttp: false })} ok="평문 http 허용을 껐어요" after={onChange}>
                 허용 끄기
               </ActionButton>
             ) : (
@@ -322,6 +328,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
                 size="xs"
                 variant="ghost"
                 className="rounded-full"
+                disabled={plainOnWhy !== null}
                 onAct={() => api("PATCH", `/api/trackers/${enc(t.id)}`, { version: t.version, allowPlainHttp: true })}
                 confirmTitle="평문 http 를 허용할까요?"
                 confirm={`허용하면 ${t.display} 와 주고받는 이슈 내용${t.tokenEnv ? "과 토큰" : ""}이 암호화 없이 나가요. 폐쇄망의 옛 GitLab 처럼 https 를 쓸 수 없을 때만 켜세요. 토큰이 걸린 트래커는 전체 owner 만 켤 수 있어요.`}
@@ -343,6 +350,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
             size="sm"
             variant="secondary"
             className="rounded-full"
+            disabled={decideWhy !== null}
             onAct={() => post<SyncResult>(`/api/trackers/${enc(t.id)}/sync`, {})}
             ok={(r) => (r.status === "ok" ? `가져왔어요 — ${r.message}` : { text: `${RESULT[r.status]?.text ?? r.status}: ${r.message}`, tone: toastTone(RESULT[r.status]?.tone ?? "bad") })}
             after={onChange}
@@ -354,6 +362,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
               size="sm"
               variant="ghost"
               className="rounded-full"
+              disabled={decideWhy !== null}
               onAct={() => post<GitLabProbe>(`/api/trackers/${enc(t.id)}/probe`, {})}
               ok={(r) => `확인했어요 — API ${r.apiVersion === "unknown" ? "모름" : r.apiVersion}${r.gitRangeOnly === true ? " · git 범위 경로만" : ""}`}
               after={onChange}
@@ -362,7 +371,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
             </ActionButton>
           )}
           {t.kind !== "gitlab" && (
-            <ActionButton size="sm" variant="ghost" className="rounded-full" onAct={() => post<{ ok: boolean; message: string }>(`/api/trackers/${enc(t.id)}/probe`, {})} ok={(r) => (r.ok ? r.message : { text: r.message, tone: "bad" })} after={onChange}>
+            <ActionButton size="sm" variant="ghost" className="rounded-full" disabled={decideWhy !== null} onAct={() => post<{ ok: boolean; message: string }>(`/api/trackers/${enc(t.id)}/probe`, {})} ok={(r) => (r.ok ? r.message : { text: r.message, tone: "bad" })} after={onChange}>
               <Stethoscope /> 연결 확인
             </ActionButton>
           )}
@@ -370,6 +379,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
             size="sm"
             variant="ghost"
             className="rounded-full text-bad hover:text-bad"
+            disabled={manageWhy !== null}
             onAct={async () => { setLeaving(true); try { const r = await del<{ warning?: string }>(`/api/trackers/${enc(t.id)}`); if (r.warning) toast(r.warning, "bad"); return r; } catch (e) { setLeaving(false); throw e; } }}
             confirmTitle="트래커를 뗄까요?"
             confirm={`${t.display} 를 이 프로젝트에서 떼어요. 이미 가져온 일감은 지우지 않고 그대로 남아요(더는 맞추지 않아요).`}
@@ -381,6 +391,10 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
             <Trash2 /> 떼기
           </ActionButton>
         </span>
+        {/* 꺼진 단추의 이유는 한 번씩 — 보기 전용이면 두 이유가 같은 말이라 한 줄(ORB-299) */}
+        <Why why={decideWhy} className="w-full text-right" />
+        {manageWhy !== decideWhy && <Why why={manageWhy} className="w-full text-right" />}
+        {t.plainHttp === "blocked" && plainOnWhy !== manageWhy && <Why why={plainOnWhy} className="w-full text-right" />}
       </div>
     </li>
   );
@@ -422,7 +436,10 @@ function AuthTrackerForm({ kind, fields, onAdded }: { kind: Tracker["kind"]; fie
 
 function AddTracker({ onAdded }: { onAdded: () => void }) {
   const dir = useDir();
-  const projectOpts: [string, string][] = dir.projects.map((p) => [p.id, p.name]);
+  const permit = usePermit();
+  // 붙이기는 그 프로젝트의 관리 권한(서버 mustManage) — 고를 수 있는 프로젝트만 보이고, 하나도 없으면 양식 대신 이유(ORB-299 J-28)
+  const manageable = permit.projectsFor("manage");
+  const projectOpts: [string, string][] = dir.projects.filter((p) => manageable.includes(p.id)).map((p) => [p.id, p.name]);
   if (dir.ready && dir.projects.length === 0)
     return (
       <EmptyState
@@ -435,6 +452,7 @@ function AddTracker({ onAdded }: { onAdded: () => void }) {
         }
       />
     );
+  if (dir.ready && projectOpts.length === 0) return <Why why={permit.why("manage", dir.projects[0]?.id ?? null)} />;
   return (
     <Tabs defaultValue="github">
       <TabsList>

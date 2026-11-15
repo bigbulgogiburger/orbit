@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ArrowRight, Coins, Gauge, Infinity as InfinityIcon, Plus, Trash2 } from "lucide-react";
 import { cn } from "cn";
-import { ActionButton, AgentChip, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Shimmer, StateBadge, Tone, When, jumpToForm } from "@/components/common";
+import { ActionButton, AgentChip, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Shimmer, StateBadge, Tone, When, Why, jumpToForm } from "@/components/common";
 import { Mascot } from "@/components/mascot";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -13,8 +13,9 @@ import { Button } from "@/components/ui/button";
 import { go } from "@/hooks/use-route";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
+import { usePermit } from "@/hooks/use-permit";
 import { api, del, enc, post } from "@/lib/api";
-import { HELD_LABEL, LIMIT_UNIT, limitChangeText, limitForInput, limitToServer, samePolicy } from "@/lib/budget-view";
+import { HELD_LABEL, LIMIT_UNIT, limitChangeText, limitForInput, limitToServer, policyEditWhy, policyProjectId, samePolicy } from "@/lib/budget-view";
 import { num, usd } from "@/lib/format";
 import { COST_STATUS, type StateMeta, type ToneName } from "@/lib/labels";
 import { firstWhy } from "@/lib/form-why";
@@ -126,7 +127,8 @@ function LimitBar({ p }: { p: Policy }) {
   );
 }
 
-function PolicyCard({ p, canEdit, reload }: { p: Policy; canEdit: boolean; reload: () => void }) {
+/** editWhy: 이 정책을 바꾸거나 지울 수 없는 이유(없으면 null) — 있으면 바꾸기·지우기 칸 대신 이유 한 줄(ORB-299 I-15). */
+function PolicyCard({ p, editWhy, reload }: { p: Policy; editWhy: string | null; reload: () => void }) {
   const [limit, setLimit] = useState(limitForInput(p.metric, p.limit));
   const [softPct, setSoftPct] = useState(String(p.softPct));
   const [hardStop, setHardStop] = useState(p.hardStop);
@@ -198,7 +200,8 @@ function PolicyCard({ p, canEdit, reload }: { p: Policy; canEdit: boolean; reloa
           )}
         </Notice>
       )}
-      {canEdit && (
+      {editWhy !== null && <Why why={editWhy} className="mt-auto border-t border-border/60 pt-3" />}
+      {editWhy === null && (
         <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
           {!p.unlimited && !hard && (
             <>
@@ -296,12 +299,22 @@ function focusPolicy(id: string): void {
 
 function NewPolicy({ reload, policies }: { reload: () => void; policies: readonly Policy[] }) {
   const dir = useDir();
-  const [d, setD] = useState<Draft>(EMPTY);
+  const permit = usePermit();
+  // 전체 범위는 전체 owner 만(서버 mustManage) — 아니면 처음 범위를 프로젝트로, 전체는 고를 수 없게(ORB-299 I-15)
+  const globalWhy = permit.why("owner");
+  const start: Draft = globalWhy === null ? EMPTY : { ...EMPTY, scope: "project" };
+  const [d, setD] = useState<Draft>(start);
+  const manageable = permit.projectsFor("manage");
+  const agentProject = (id: string) => dir.agentOf(id)?.projectId;
   const dup = samePolicy(policies, d);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
-  const targets = d.scope === "project" ? dir.projects.map((p) => ({ id: p.id, name: p.name })) : d.scope === "agent" ? dir.agents.filter((a) => a.status !== "retired").map((a) => ({ id: a.id, name: a.name })) : [];
+  // 대상은 이 사람이 정책을 둘 수 있는 것만(프로젝트 owner 의 프로젝트, 그 프로젝트의 에이전트)
+  const targets = d.scope === "project" ? dir.projects.filter((p) => manageable.includes(p.id)).map((p) => ({ id: p.id, name: p.name })) : d.scope === "agent" ? dir.agents.filter((a) => a.status !== "retired" && (globalWhy === null || (a.projectId !== null && manageable.includes(a.projectId)))).map((a) => ({ id: a.id, name: a.name })) : [];
+  const scopeWhy = d.scope !== "global" && d.scopeId === "" ? null : policyEditWhy(permit.why, policyProjectId({ scope: d.scope, scopeId: d.scopeId || null }, agentProject));
   // 꺼진 「만들기」의 이유(ORB-265)
-  const createWhy = firstWhy([d.scope !== "global" && d.scopeId === "", d.scope === "project" ? "대상 프로젝트를 골라 주세요" : "대상 에이전트를 골라 주세요"], [!d.unlimited && d.limit.trim() === "", "한도를 넣거나 '무제한'을 골라 주세요"], [dup !== null, "같은 범위·지표·창의 정책이 이미 있어요 — 위 안내대로 그 정책을 고쳐 주세요"]);
+  // 정책을 둘 수 있는 곳이 하나도 없으면(전체 owner 도, 어느 프로젝트의 owner 도 아님) '대상을 골라 주세요' 대신 권한 이유
+  const nowhereWhy = globalWhy !== null && dir.ready && manageable.length === 0 ? permit.why("manage", dir.projects[0]?.id ?? null) : null;
+  const createWhy = firstWhy(nowhereWhy, scopeWhy, [d.scope !== "global" && d.scopeId === "", d.scope === "project" ? "대상 프로젝트를 골라 주세요" : "대상 에이전트를 골라 주세요"], [!d.unlimited && d.limit.trim() === "", "한도를 넣거나 '무제한'을 골라 주세요"], [dup !== null, "같은 범위·지표·창의 정책이 이미 있어요 — 위 안내대로 그 정책을 고쳐 주세요"]);
   const ready = createWhy === null;
   const targetName = targets.find((t) => t.id === d.scopeId)?.name ?? "모든 프로젝트";
   return (
@@ -311,8 +324,8 @@ function NewPolicy({ reload, policies }: { reload: () => void; policies: readonl
           범위
           <NativeSelect value={d.scope} onChange={(e) => setD({ ...d, scope: e.target.value as Scope, scopeId: "" })} className="w-full">
             {(Object.keys(SCOPE) as Scope[]).map((s) => (
-              <NativeSelectOption key={s} value={s}>
-                {SCOPE[s]}
+              <NativeSelectOption key={s} value={s} disabled={s === "global" && globalWhy !== null}>
+                {SCOPE[s]}{s === "global" && globalWhy !== null ? " (전체 owner 만)" : ""}
               </NativeSelectOption>
             ))}
           </NativeSelect>
@@ -395,7 +408,7 @@ function NewPolicy({ reload, policies }: { reload: () => void; policies: readonl
           }
           ok="예산을 만들었어요"
           after={() => {
-            setD(EMPTY);
+            setD(start);
             reload();
             bumpChange();
           }}
@@ -520,6 +533,8 @@ export function BudgetPage() {
   const session = useStore(sessionStore);
   const back = useStore(chatReturnStore);
   const q = useApi<Overview>("/api/budget");
+  const dir = useDir();
+  const permit = usePermit();
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
   const o = q.data;
@@ -558,7 +573,7 @@ export function BudgetPage() {
       ) : (
         <div className="stagger grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {o.policies.map((p) => (
-            <PolicyCard key={`${p.id}:${p.version}`} p={p} canEdit={canEdit} reload={q.reload} />
+            <PolicyCard key={`${p.id}:${p.version}`} p={p} editWhy={policyEditWhy(permit.why, policyProjectId(p, (id) => dir.agentOf(id)?.projectId))} reload={q.reload} />
           ))}
         </div>
       )}
