@@ -322,7 +322,8 @@ async function doWatch(app: App, w: Wake): Promise<Done> {
       kind: "heartbeat.watch",
       severity: "warn",
       title: adm.code === "no_isolated_executor" ? `${p.name}: 변경 감지 — 검사는 사람이 누르세요` : `${p.name}: 변경 감지 — 자동 검사를 시작하지 않았어요`,
-      body: `${t.branch} 에 새 커밋 ${t.head.slice(0, 12)}.\n${adm.reason}`,
+      // 막힌 이유를 첫 줄에(ORB-273 — 홈 피드는 본문 첫 줄만 보인다)
+      body: `${adm.reason}\n${t.branch} 에 새 커밋 ${t.head.slice(0, 12)}.`,
       ref: `#/projects/${p.id}/repos/${repo.rootCommit}`,
       dedupeKey: `hb:watch-skip:${w.id}`,
     });

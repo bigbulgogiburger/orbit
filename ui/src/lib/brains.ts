@@ -364,11 +364,14 @@ export function brainDeleteErrorText(err: unknown): string {
   return brainErrorText(err);
 }
 
-/** 키 저장 실패 알림. 서버 이유를 쓰되, 만에 하나 값이 섞여 있으면 이유를 통째로 버린다. */
-export function keyFailureText(err: unknown, secret: string): string {
+
+/**
+ * 키 칸 바로 아래 빨간 글(ORB-273 S047) — 창은 열어 둔 채 다시 넣게 한다. 이유 안의 '—' 와 겹치지 않게 ':' 로 잇고, 키 값이 섞인 이유는 버린다.
+ */
+export function keyRejectText(err: unknown, secret: string): string {
   const why = err instanceof Error ? brainErrorText(err) : "";
   const safe = why !== "" && (secret === "" || !why.includes(secret));
-  return `두뇌는 저장했지만 키를 저장하지 못했어요${safe ? ` — ${why}` : ""}. 고치기에서 키를 다시 넣어 주세요.`;
+  return `두뇌는 저장했어요. 키는 받지 않았어요${safe ? `: ${why.replace(/[.。]\s*$/, "")}` : ""}. 키를 다시 넣고 저장을 누르면 키만 보내요.`;
 }
 
 /** codex 의 'Windows 샌드박스' 고르기 칸은 Orbit 이 Windows 에서 돌 때만 쓸모 있다(ORB-241). 모르는 OS 면 숨긴다 — 이미 고른 '격리 약함'은 표지로 따로 보인다. */

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ArrowRight, Coins, Gauge, Infinity as InfinityIcon, Plus, Trash2 } from "lucide-react";
 import { cn } from "cn";
-import { ActionButton, AgentChip, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Shimmer, StateBadge, Tone, When } from "@/components/common";
+import { ActionButton, AgentChip, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Shimmer, StateBadge, Tone, When, jumpToForm } from "@/components/common";
 import { Mascot } from "@/components/mascot";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -14,6 +14,7 @@ import { go } from "@/hooks/use-route";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { api, del, enc, post } from "@/lib/api";
+import { HELD_LABEL, samePolicy } from "@/lib/budget-view";
 import { num, usd } from "@/lib/format";
 import { COST_STATUS, type StateMeta, type ToneName } from "@/lib/labels";
 import { beginChatReturn, bumpChange, chatReturnStore, restoreAgentChat, sessionStore, useStore } from "@/lib/store";
@@ -56,7 +57,7 @@ type Overview = {
   deploys?: { month: number };
   totals: { month: Sum; byBrain: (Sum & { key: string | null })[]; byProject: (Sum & { key: string | null; name: string | null })[] };
 };
-type CostEvent = { id: number; runId: string; agentId: string | null; brain: string | null; model: string | null; inTok: number | null; outTok: number | null; cacheRead: number | null; cacheWrite: number | null; wallMs: number; usd: number | null; status: string; usageKnown: boolean; at: string };
+type CostEvent = { id: number; runId: string; agentId: string | null; brain: string | null; model: string | null; inTok: number | null; outTok: number | null; cacheRead: number | null; cacheWrite: number | null; wallMs: number; usd: number | null; status: string; usageKnown: boolean; at: string; held?: "estop" | "blocked" | null };
 
 const METRIC: Record<Metric, string> = { runs: "실행 횟수", tokens: "토큰", wall_ms: "걸린 시간", usd: "금액(USD)" };
 const WINDOW: Record<Win, string> = { day: "하루", month: "한 달" };
@@ -76,8 +77,8 @@ const POLICY_STATE: Record<string, StateMeta> = {
 const COST_SYM: Record<string, string> = { reported: "✓", estimated: "≈", unpriced: "?", subscription: "↻", none: "—" };
 const COST_TONE: Record<string, ToneName> = { reported: "ok", estimated: "info", unpriced: "warn", subscription: "brand", none: "muted" };
 const INCIDENT_STATE: Record<string, StateMeta> = {
-  hard: { sym: "■", text: "hard", tone: "bad" },
-  soft: { sym: "▲", text: "soft", tone: "warn" },
+  hard: { sym: "■", text: "멈춤(hard)", tone: "bad" },
+  soft: { sym: "▲", text: "경고(soft)", tone: "warn" },
 };
 
 /** 지표 값을 사람이 읽는 글로(걸린 시간은 분). */
@@ -111,13 +112,14 @@ function LimitBar({ p }: { p: Policy }) {
         value={pct}
         aria-label={`사용 ${fmt(p.metric, p.used)} / 한도 ${fmt(p.metric, p.limit)}`}
         className={cn(
-          "h-2.5",
-          (p.state === "hard" || p.state === "unpriced" || p.state === "unknown-usage") && "[&_[data-slot=progress-indicator]]:bg-bad",
-          (p.state === "soft" || p.state === "over" || p.state === "unsettled") && "[&_[data-slot=progress-indicator]]:bg-warn",
+          // 빈 트랙이 카드 바탕과 구별되게(다크 I-21) · 상태 색이면 브랜드 그라데이션(background 단축 속성)을 꺼야 색이 보인다(S007)
+          "h-2.5 bg-foreground/10 dark:bg-foreground/15",
+          (p.state === "hard" || p.state === "unpriced" || p.state === "unknown-usage") && "[&_[data-slot=progress-indicator]]:bg-bad [&_[data-slot=progress-indicator]]:bg-none",
+          (p.state === "soft" || p.state === "over" || p.state === "unsettled") && "[&_[data-slot=progress-indicator]]:bg-warn [&_[data-slot=progress-indicator]]:bg-none",
         )}
       />
       {p.softPct < 100 && (
-        <span className="pointer-events-none absolute top-0 bottom-0 w-px bg-foreground/40" style={{ left: `${p.softPct}%` }} aria-hidden="true" title={`soft ${p.softPct}%`} />
+        <span className="pointer-events-none absolute top-0 bottom-0 w-px bg-foreground/40" style={{ left: `${p.softPct}%` }} aria-hidden="true" title={`경고 ${p.softPct}%`} />
       )}
     </div>
   );
@@ -125,14 +127,19 @@ function LimitBar({ p }: { p: Policy }) {
 
 function PolicyCard({ p, canEdit, reload }: { p: Policy; canEdit: boolean; reload: () => void }) {
   const [limit, setLimit] = useState(String(p.limit));
-  // 확인창을 여는 순간의 정책 판(version)과 새 한도를 얼린다 — 그 사이 정책이 바뀌면 막고, 보낼 때는 얼린 값만 쓴다.
+  const [softPct, setSoftPct] = useState(String(p.softPct));
+  const [hardStop, setHardStop] = useState(p.hardStop);
+  // 확인창을 여는 순간의 정책 판(version)과 새 값을 얼린다 — 그 사이 정책이 바뀌면 막고, 보낼 때는 얼린 값만 쓴다.
   const frozen = () => ({ id: p.id, version: p.version, limit: limit.trim() });
+  // 경고 비율·멈춤 여부도 카드에서 고친다(ORB-268 S015 — 한도 숫자만 받던 것). 멈춤 중이면 서버가 멈춤 여부는 막고 경고 비율만 받는다.
+  const settings = () => ({ id: p.id, version: p.version, softPct: softPct.trim(), hardStop });
+  const settingsChanged = softPct.trim() !== String(p.softPct) || hardStop !== p.hardStop;
   const changed = (f: { id: string; version: number }) => f.version !== p.version;
   const hard = p.openIncident !== null;
   // "계속 멈춤" 으로 적용된 뒤에는 카드가 이미 끝났으므로 카드로 가라고 하지 않고 서버가 준 문장만 보인다(R10).
   const keptNote = p.openIncident?.keptStoppedNote ?? null;
   return (
-    <article className="surface flex min-w-0 flex-col gap-3 p-5">
+    <article id={`policy-${p.id}`} className="surface flex min-w-0 flex-col gap-3 p-5">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <div className="min-w-0 flex-[1_1_12rem]">
           <ScopeLabel p={p} />
@@ -160,7 +167,7 @@ function PolicyCard({ p, canEdit, reload }: { p: Policy; canEdit: boolean; reloa
           </div>
           <LimitBar p={p} />
           <p className="text-[11px] text-muted-foreground">
-            세로선 = soft {p.softPct}% 알림 · 창 끝 <When iso={p.windowEnd} />
+            세로선 = 경고(soft) {p.softPct}% · 창 끝 <When iso={p.windowEnd} />
           </p>
         </div>
       )}
@@ -213,6 +220,36 @@ function PolicyCard({ p, canEdit, reload }: { p: Policy; canEdit: boolean; reloa
               </ActionButton>
             </>
           )}
+          {!p.unlimited && (
+            <div className="flex w-full flex-wrap items-center gap-2">
+              <label className="flex items-center gap-1.5 text-xs font-medium">
+                경고(%)
+                <Input type="number" min={1} max={100} value={softPct} onChange={(e) => setSoftPct(e.target.value)} aria-label="경고 알림 비율(%)" className="h-8 w-20" />
+              </label>
+              <label className={cn("flex items-center gap-1.5 text-xs", hard && "opacity-60")} title={hard ? "멈춘 동안은 멈춤 여부를 바꾸지 못해요 — 카드로 풀어 주세요" : undefined}>
+                <Checkbox checked={hardStop} disabled={hard} onCheckedChange={(c) => setHardStop(c === true)} />
+                한도에서 멈춤
+              </label>
+              <ActionButton
+                size="sm"
+                variant="outline"
+                className="rounded-full"
+                freeze={settings}
+                changed={changed}
+                disabled={!settingsChanged || softPct.trim() === ""}
+                confirmTitle="경고·멈춤 설정을 바꿀까요?"
+                confirm={`${p.scopeName} ${METRIC[p.metric]}: 경고 ${p.softPct}% → ${softPct.trim()}% · ${hardStop ? "한도에서 새 맡기기를 멈춰요" : "한도에 닿아도 알림만 해요"}`}
+                onAct={(f) => api("PATCH", `/api/budgets/${enc(f.id)}`, { version: f.version, softPct: f.softPct, ...(f.hardStop !== p.hardStop ? { hardStop: f.hardStop } : {}) })}
+                ok="설정을 바꿨어요"
+                after={() => {
+                  reload();
+                  bumpChange();
+                }}
+              >
+                설정 바꾸기
+              </ActionButton>
+            </div>
+          )}
           <ActionButton
             size="sm"
             variant="ghost"
@@ -243,15 +280,24 @@ function PolicyCard({ p, canEdit, reload }: { p: Policy; canEdit: boolean; reloa
 type Draft = { scope: Scope; scopeId: string; metric: Metric; window: Win; limit: string; unlimited: boolean; softPct: string; hardStop: boolean };
 const EMPTY: Draft = { scope: "global", scopeId: "", metric: "runs", window: "day", limit: "", unlimited: false, softPct: "80", hardStop: true };
 
-function NewPolicy({ reload }: { reload: () => void }) {
+/** 정책 카드로 옮겨 그 카드의 첫 칸에 초점. */
+function focusPolicy(id: string): void {
+  const el = document.getElementById(`policy-${id}`);
+  if (!el) return;
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  el.querySelector<HTMLElement>("input:not([disabled])")?.focus({ preventScroll: true });
+}
+
+function NewPolicy({ reload, policies }: { reload: () => void; policies: readonly Policy[] }) {
   const dir = useDir();
   const [d, setD] = useState<Draft>(EMPTY);
+  const dup = samePolicy(policies, d);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
   const targets = d.scope === "project" ? dir.projects.map((p) => ({ id: p.id, name: p.name })) : d.scope === "agent" ? dir.agents.filter((a) => a.status !== "retired").map((a) => ({ id: a.id, name: a.name })) : [];
   const ready = (d.scope === "global" || d.scopeId !== "") && (d.unlimited || d.limit.trim() !== "");
   const targetName = targets.find((t) => t.id === d.scopeId)?.name ?? "모든 프로젝트";
   return (
-    <Section title="새 예산 정책" description="범위(전체·프로젝트·에이전트) × 지표 × 창(UTC). 한도 0 은 0 이에요 — 막지 않으려면 '무제한'을 고르세요.">
+    <Section title="새 예산 정책" id="new-policy" description="범위(전체·프로젝트·에이전트) × 지표 × 창(UTC). 한도 0 은 0 이에요 — 막지 않으려면 '무제한'을 고르세요.">
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="flex min-w-0 flex-col gap-1.5 text-[13px] font-medium">
           범위
@@ -298,7 +344,7 @@ function NewPolicy({ reload }: { reload: () => void }) {
           <Input type="number" min={0} step={d.metric === "usd" ? "0.01" : "1"} value={d.limit} disabled={d.unlimited} onChange={(e) => set("limit", e.target.value)} placeholder={d.unlimited ? "무제한" : "예: 20"} />
         </label>
         <label className="flex min-w-0 flex-col gap-1.5 text-[13px] font-medium">
-          soft 알림(%)
+          경고 알림(%)
           <Input type="number" min={1} max={100} value={d.softPct} disabled={d.unlimited} onChange={(e) => set("softPct", e.target.value)} />
         </label>
         <label className="flex cursor-pointer items-start gap-2.5 rounded-xl bg-muted/50 px-3 py-2.5 text-sm">
@@ -310,10 +356,20 @@ function NewPolicy({ reload }: { reload: () => void }) {
           <span className="text-pretty">한도에 닿으면 새 맡기기를 멈춤(끄면 알림만)</span>
         </label>
       </div>
+      {dup !== null && (
+        <div className="mt-4">
+          <Notice tone="warn" icon={<span aria-hidden="true">!</span>}>
+            같은 범위·지표·창의 정책이 이미 있어요 — 새로 만들지 말고 그 정책을 고쳐 주세요.{" "}
+            <button type="button" className="font-semibold underline underline-offset-2" onClick={() => focusPolicy(dup)}>
+              그 정책 고치기
+            </button>
+          </Notice>
+        </div>
+      )}
       <div className="mt-4 flex justify-end">
         <ActionButton
           className="rounded-full px-5"
-          disabled={!ready}
+          disabled={!ready || dup !== null}
           freeze={() => d}
           changed={(f) => f !== d}
           confirmTitle="이 예산을 만들까요?"
@@ -395,21 +451,42 @@ function SumLine({ s }: { s: Sum }) {
 }
 
 function Ledger() {
-  const q = useApi<{ events: CostEvent[]; totals: Sum }>("/api/costs?limit=100");
+  // 두뇌 줄만(기본) · 전부 — 관측 읽기처럼 두뇌 없는 run 의 줄이 5분마다 쌓여 두뇌 줄을 묻던 것(ORB-268 S005)
+  const [brainOnly, setBrainOnly] = useState(true);
+  const q = useApi<{ events: CostEvent[]; totals: Sum }>(`/api/costs?limit=100${brainOnly ? "&brainOnly=1" : ""}`);
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <Shimmer className="h-40" />;
   const { events, totals } = q.data;
   return (
-    <Section title="비용 원장" description="이번 달(UTC) — 두뇌가 낸 구조 이벤트만 적어요. 가격 모름은 0원이 아니고, 구독은 금액 합계와 따로예요." action={<SumLine s={totals} />} bodyClassName="px-2 pb-2">
+    <Section
+      title="비용 원장"
+      description="이번 달(UTC) — 두뇌 실행과 관측 읽기의 기록이에요. 가격 모름은 0원이 아니고, 구독은 금액 합계와 따로예요."
+      action={
+        <div className="flex flex-wrap items-center gap-2">
+          <NativeSelect value={brainOnly ? "brain" : "all"} onChange={(e) => setBrainOnly(e.target.value === "brain")} aria-label="원장 거르기" size="sm" className="w-36">
+            <NativeSelectOption value="brain">두뇌 줄만</NativeSelectOption>
+            <NativeSelectOption value="all">전부(관측 읽기 포함)</NativeSelectOption>
+          </NativeSelect>
+          <SumLine s={totals} />
+        </div>
+      }
+      bodyClassName="px-2 pb-2"
+    >
       {events.length === 0 ? (
         <EmptyState compact title="아직 쓴 게 없어요" hint="두뇌를 부른 run 이 끝나면 여기에 한 줄씩 남아요." />
       ) : (
         <ul className="divide-y divide-border/50">
           {events.map((e) => (
             <li key={e.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/50">
-              <Tone tone={COST_TONE[e.status] ?? "muted"} className="h-5 text-[11px]">
-                <span aria-hidden="true">{COST_SYM[e.status] ?? "?"}</span> {COST_STATUS[e.status] ?? e.status}
-              </Tone>
+              {e.held ? (
+                <Tone tone={e.held === "estop" ? "bad" : "warn"} className="h-5 text-[11px]">
+                  <span aria-hidden="true">{e.held === "estop" ? "■" : "◇"}</span> {HELD_LABEL[e.held]}
+                </Tone>
+              ) : (
+                <Tone tone={COST_TONE[e.status] ?? "muted"} className="h-5 text-[11px]">
+                  <span aria-hidden="true">{COST_SYM[e.status] ?? "?"}</span> {COST_STATUS[e.status] ?? e.status}
+                </Tone>
+              )}
               <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
                 {e.agentId && <AgentChip id={e.agentId} size={18} className="text-xs font-medium text-foreground" />}
                 {e.brain && <span>두뇌 {e.brain}</span>}
@@ -444,11 +521,14 @@ export function BudgetPage() {
     <div className="space-y-6">
       <PageHeader
         title="예산"
-        actions={back && <Button variant="outline" className="rounded-full" onClick={() => {
-          const href = beginChatReturn();
-          if (href === location.hash) restoreAgentChat(href);
-          else if (href) go(href);
-        }}>대화로 돌아가기</Button>}
+        actions={<>
+          {back && <Button variant="outline" className="rounded-full" onClick={() => {
+            const href = beginChatReturn();
+            if (href === location.hash) restoreAgentChat(href);
+            else if (href) go(href);
+          }}>대화로 돌아가기</Button>}
+          {canEdit && <Button size="sm" className="rounded-full" onClick={() => jumpToForm("new-policy")}><Plus /> 정책 만들기</Button>}
+        </>}
         description="두뇌를 부르는 일(맡기기·리뷰)은 예산 안에서만 시작해요. 한도에 닿으면 멈추고, 카드를 '적용'해야 다시 돌아요."
         meta={
           <>
@@ -473,7 +553,7 @@ export function BudgetPage() {
           ))}
         </div>
       )}
-      {canEdit && <NewPolicy reload={q.reload} />}
+      {canEdit && <NewPolicy reload={q.reload} policies={o.policies} />}
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <Section title="사건" description="soft 는 알림, hard 는 새 맡기기를 멈춰요. hard 는 카드 적용이나 창 넘김으로만 풀려요." bodyClassName="px-2 pb-2">
           {o.incidents.length === 0 ? (

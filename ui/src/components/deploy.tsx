@@ -6,7 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { ApiError, api, del, enc, post } from "@/lib/api";
-import { budgetHoldText } from "@/lib/deploy-text";
+import { budgetHoldText, deployErrorText } from "@/lib/deploy-text";
 import { ARTIFACT_HINT, DEFAULT_PICK_HINT, FREESTYLE_STEPS, JENKINS_NEEDS, JENKINSFILE_EXAMPLE, PIPELINE_FIRST_RUN, TARGET_DELETE_CONFIRM, TARGET_DELETING_NOTE, TARGET_KEEP_NOTE, TOKEN_HOW, checkLines, checksOf, pickTarget } from "@/lib/deploy-guide";
 import { deployNeed } from "@/lib/empty";
 import { secretDeleteConfirm } from "@/lib/confirm";
@@ -55,10 +55,31 @@ function DeleteTarget({t,reload}:{t:DeployTarget;reload:()=>void}){
  if(t.used)return <span className="text-xs text-muted-foreground">{TARGET_KEEP_NOTE}</span>;
  return <>{t.deleting&&<span className="text-xs text-destructive">{TARGET_DELETING_NOTE}</span>}<ActionButton variant="ghost" size="sm" disabled={t.settingsLocked} confirm={TARGET_DELETE_CONFIRM} confirmLabel="완전히 지우기" onAct={()=>del("/api/deploy/targets/"+enc(t.id)+"?version="+t.version)} after={reload}>완전히 지우기</ActionButton></>;
 }
+/** 마지막 대상 확인이 실패였으면 이유 + 고칠 곳을 칸에 남긴다(ORB-273 — 알림은 4초 뒤 사라진다). 성공·확인 전이면 아무것도 그리지 않는다. */
+export function verifyFailLine(v:{ok:boolean;reason:string}|null|undefined):{text:string;fix:string}|null{
+ if(!v||v.ok)return null;
+ // 문장 표(deploy-text)가 이미 다음 길을 담는다 — 자격 문제만 고칠 칸(바로 아래 비밀 칸)을 가리킨다.
+ const fix=v.reason==="AUTH_REJECTED"||v.reason==="CREDENTIALS_MISSING"?"사용자 이름·토큰 칸에서 바꾼 뒤 다시 확인해 주세요.":"";
+ const text=deployErrorText(v.reason);
+ return {text:text===v.reason?VERIFY_FAILED_TEXT:text,fix};
+}
+/** 대상 줄(누구나 봄)에 남는 마지막 확인 실패 — 고치는 사람이 아니어도 왜 '설정 확인 필요'인지 안다. */
+function LastVerifyLine({t}:{t:DeployTarget}) {
+ const fail=verifyFailLine(t.lastVerify);
+ if(!fail||!t.lastVerify)return null;
+ return <p role="status" className="text-xs text-pretty text-bad"><span aria-hidden="true">✕ </span>마지막 확인 실패 — {fail.text}{fail.fix&&" "+fail.fix} <When iso={t.lastVerify.at} prefix="· " className="text-xs"/></p>;
+}
+const VERIFY_FAILED_TEXT="대상 확인을 마치지 못했어요 — Jenkins 주소·연결 방식을 확인한 뒤 다시 확인해 주세요.";
 function VerifyTarget({t,reload}:{t:DeployTarget;reload:()=>void}) {
  const [checks,setChecks]=useState<JobCheck[]|null>(null);
- return <div className="space-y-2"><ActionButton variant="outline" size="sm" disabled={t.transportIdentityChanged} onAct={async()=>{try{return await post<DeployTarget&{checks?:JobCheck[]}>("/api/deploy/targets/"+enc(t.id)+"/verify",{version:t.version});}catch(e){setChecks(checksOf(e));throw e;}}} after={r=>{setChecks(checksOf(r));reload();}}>대상 확인·사용</ActionButton>{checks&&<CheckList checks={checks}/>}</div>;
+ return <div className="space-y-2"><ActionButton variant="outline" size="sm" disabled={t.transportIdentityChanged} onAct={async()=>{try{return await post<DeployTarget&{checks?:JobCheck[]}>("/api/deploy/targets/"+enc(t.id)+"/verify",{version:t.version});}catch(e){setChecks(checksOf(e));reload();throw e;}}} after={r=>{setChecks(checksOf(r));reload();}}>대상 확인·사용</ActionButton>{checks&&<CheckList checks={checks}/>}</div>;
 }
+/**
+ * 배포 양식 모양을 공통 양식(SpecForm)과 같게(ORB-266 Z-21): 칸 이름 13px 굵게 · 고르기 상자 알약형 36px · 주 단추는 오른쪽 알약.
+ * 칸 줄마다 클래스를 바꾸지 않고 양식 틀 한 곳에서 맞춘다(자식 선택자가 맨 select 의 rounded-md·p-2 보다 앞선다).
+ */
+const DEPLOY_FORM =
+  "mt-3 grid gap-3 [&_label]:grid [&_label]:min-w-0 [&_label]:gap-1.5 [&_label]:text-[13px] [&_label]:font-medium [&_input]:font-normal [&_textarea]:font-normal [&_select]:h-9 [&_select]:w-full [&_select]:rounded-4xl [&_select]:border-input [&_select]:bg-input/30 [&_select]:px-3 [&_select]:py-1 [&_select]:text-sm [&_select]:font-normal [&_button[type=submit]]:justify-self-end [&_button[type=submit]]:rounded-full [&_button[type=submit]]:px-5";
 function TargetEditor({projectId,target,reload,onSaved}:{projectId:string;target?:DeployTarget;reload:()=>void;onSaved?:()=>void}) {
  const id=useId(),[name,setName]=useState(target?.name??""),[endpoint,setEndpoint]=useState(target?.endpoint??""),
  [job,setJob]=useState(target?.job??""),[kind,setKind]=useState(target?.transport.kind??"https"),
@@ -67,7 +88,7 @@ function TargetEditor({projectId,target,reload,onSaved}:{projectId:string;target
  [error,setError]=useState(""),[busy,setBusy]=useState(false);
  const sources=useApi<{sources:{id:string;name:string;connection:{kind:string}}[]}>(kind==="ssh-tunnel"?"/api/observe/sources?projectId="+enc(projectId):null);
  return <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">{target?"연결 설정 바꾸기":"배포 대상 추가"}</summary>
- <form className="mt-3 grid gap-3" onSubmit={async e=>{e.preventDefault();setError("");setBusy(true);try{
+ <form className={DEPLOY_FORM} onSubmit={async e=>{e.preventDefault();setError("");setBusy(true);try{
    const parameters:unknown=JSON.parse(rules);await api(target?"PATCH":"POST",target?"/api/deploy/targets/"+enc(target.id):"/api/deploy/targets",{name,projectId,endpoint,job,transport:kind==="https"?{kind}:{kind,sourceId:source},parameters,artifact:artifact||null,...(target?{version:target.version}:{})});onSaved?.();reload();
   }catch(e){setError(e instanceof SyntaxError?"파라미터 규칙 JSON을 확인해 주세요":e instanceof Error?e.message:"저장 실패");}finally{setBusy(false);}}}>
   {!target&&<JenkinsGuide/>}
@@ -93,11 +114,11 @@ function RequestCard({projectId,targets,defaultId,root,canConfigure,reload}:{pro
  useEffect(()=>{if(target&&target.id!==lastShown)setLastShown(target.id);},[target?.id,lastShown]);
  const project=dir.projectOf(projectId),rootCommit=repo||project?.repos[0]?.rootCommit;
  // job 설정이 바뀌었다고 막히면(ORB-232) 전체 owner 는 그 자리에서 '이대로 다시 확인'(대상 확인)하고 카드 받기를 한 번 더 한다.
- const reconfirm=async()=>{if(!target)return;setBusy(true);setError("");setStale(false);try{await post("/api/deploy/targets/"+enc(target.id)+"/verify",{version:target.version});reload();setBusy(false);formRef.current?.requestSubmit();}catch(e){setError(e instanceof Error?e.message:"대상 확인 실패");setBusy(false);}};
+ const reconfirm=async()=>{if(!target)return;setBusy(true);setError("");setStale(false);try{await post("/api/deploy/targets/"+enc(target.id)+"/verify",{version:target.version});reload();setBusy(false);formRef.current?.requestSubmit();}catch(e){setError(e instanceof Error?e.message:"대상 확인 실패");setBusy(false);reload();}};
  // 고를 대상·저장소가 없으면 칸 대신 먼저 할 일 + 갈 곳(ORB-247 G-33 — 칸은 다 열리고 단추만 이유 없이 꺼져 있었다)
  const need=deployNeed(usable.length,targets.filter(t=>!t.archived).length,project?.repos.length??0,projectId);
  return <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">배포 카드 받기</summary>
- {need?<div className="mt-3"><NeedBox need={need}/></div>:<form ref={formRef} className="mt-3 grid gap-3" onSubmit={async e=>{e.preventDefault();if(!target)return;setBusy(true);setError("");setStale(false);try{
+ {need?<div className="mt-3"><NeedBox need={need}/></div>:<form ref={formRef} className={DEPLOY_FORM} onSubmit={async e=>{e.preventDefault();if(!target)return;setBusy(true);setError("");setStale(false);try{
   const parameters=Object.fromEntries(Object.entries(target.parameters).map(([name,r])=>[name,r.kind==="fixed"?r.value:values[name]??(r.kind==="enum"?r.values[0]:"")]));
   const a=await post<Approval>("/api/deploy/targets/"+enc(target.id)+"/cards",{root:rootCommit,branch,remote,reason,evidence:evidence||"검사·리뷰·머지 증거 미제공",parameters});location.hash="#/approvals/"+enc(a.id);bumpChange();
  }catch(e){setError(e instanceof Error?e.message:"카드 발급 실패");setStale(e instanceof ApiError&&e.raw.startsWith("STALE_JOB_CONFIG"));}finally{setBusy(false);}}}>
@@ -149,6 +170,7 @@ export function DeployPanel({projectId,root,settings=false,history=true}:{projec
   {settings&&!q.data.targets.some(t=>!t.archived)&&<EmptyState compact title="아직 배포 대상이 없어요" hint={q.data.canConfigure?"아래 「배포 대상 추가」에서 Jenkins 주소와 job 을 넣고, 사용자 이름·토큰을 저장한 뒤 대상 확인을 눌러요.":"배포 대상은 이 프로젝트를 관리하는 사람이 더해요."}/>}
   {settings&&q.data.canConfigure&&<><Notice tone="info">연결 저장 → 사용자 이름·토큰 입력 → 대상 확인 순서예요. 계정에 Jenkins ExtendedRead 권한이 있으면 job 설정(config.xml)이 바뀐 것까지 확인하고, 없으면 파라미터 이름만 확인하고 진행해요.</Notice><TargetEditor key={"new:"+fresh} projectId={projectId} reload={reload} onSaved={()=>setFresh(n=>n+1)}/></>}
   {settings&&q.data.targets.filter(t=>!t.archived).map(t=><div key={t.id} className="space-y-3 rounded-xl border p-4"><div className="flex flex-wrap gap-2"><b>{t.name}</b><StateBadge k={t.enabled?"enabled":"unverified"} table={TARGET_STATE}/>{t.enabled&&t.configUnread&&<Tone tone="warn">job 설정 못 읽음 · 확인 없이 보냄</Tone>}{t.id===q.data!.defaultTargetId&&<Tone tone="ok">기본</Tone>}</div><p className="break-all text-xs">{t.endpoint} · {t.job} · {t.transport.kind}</p>
+   <LastVerifyLine t={t}/>
    {t.transportIdentityChanged&&<Notice tone="warn">운반 정체가 바뀌어 조정할 수 없어요. {t.settingsLocked?"전체 owner가 결과 모름으로 확인하고 잠금을 풀어 주세요.":"연결 설정을 저장한 뒤 대상을 다시 확인해 주세요."}</Notice>}
    {q.data!.canConfigure&&<>{t.settingsLocked?<Notice tone="warn">진행 중이거나 결과를 모르는 배포가 있어 연결 설정은 잠겨 있어요. 운반 정체가 같으면 사용자 이름·토큰을 바꾸고 상태를 다시 확인할 수 있어요.</Notice>:<TargetEditor key={t.id+":"+t.version} projectId={projectId} target={t} reload={reload}/>}<SecretInput target={t} field="username" reload={reload}/><SecretInput target={t} field="token" reload={reload}/><div className="flex flex-wrap items-start gap-2"><VerifyTarget t={t} reload={reload}/><ActionButton variant="ghost" size="sm" disabled={t.settingsLocked} title={t.settingsLocked?"진행 중이거나 결과를 모르는 배포가 있어 끌 수 없어요":undefined} confirm="끈 대상은 확인·배포 카드를 받지 않고 '꺼진 대상'으로 접혀요. 지우지는 않아요(배포 기록 보존). 다시 켜면 대상 확인을 새로 해야 해요." confirmLabel="끄기" onAct={()=>api("PATCH","/api/deploy/targets/"+enc(t.id),{version:t.version,archived:true})} after={reload}>끄기</ActionButton><DeleteTarget t={t} reload={reload}/><DefaultButton t={t} projectId={projectId} isDefault={t.id===q.data!.defaultTargetId} reload={reload}/></div></>}
   </div>)}

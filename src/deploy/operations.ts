@@ -7,7 +7,7 @@ import { applyApproval, getApproval } from "../approvals/approvals.ts";
 import { endRun, startRun } from "../org/runs.ts";
 import { approve, admission, cardStale, finalGit, gitSnapshot, intentOf, issueCard } from "./card.ts";
 import { credentials, secretRef, serialTarget } from "./credentials.ts";
-import { assertTransportIdentity, deployment, dropDefault, ensureDeploy, targetUsed, fail, getTarget, jobIdentity, owner, pinnedTransportIdentity, record, saveTarget, targetHash } from "./store.ts";
+import { assertTransportIdentity, deployment, dropDefault, ensureDeploy, targetUsed, fail, getTarget, jobIdentity, owner, pinnedTransportIdentity, record, recordVerify, saveTarget, targetHash } from "./store.ts";
 import { Jenkins } from "./jenkins.ts";
 import { changedParts, staleJobConfig, type JobConfig } from "./job-config.ts";
 import type { Target, DeploymentTransport, Deployment, DeploymentConnection, JobCheck } from "./types.ts";
@@ -36,6 +36,18 @@ export async function verifyTarget(app: App, id: string, version: number, person
   owner(app, personId); const t = getTarget(app, id); if (t.version !== version) fail("SETTINGS_CHANGED");
   if (t.archived) fail("TARGET_ARCHIVED");
   if (t.deleting) fail("TARGET_DELETING");
+  // 연결·인증·job 확인의 성패를 대상 칸에 남긴다(ORB-273 — 4초 알림만으로 사라지지 않게). 위의 버전·꺼짐 거절은 확인이 아니라 남기지 않는다.
+  try {
+    const r = await verifyOnce(app, id, t, personId, transport);
+    recordVerify(app, id, true);
+    app.bus.emit("deploy", { id, projectId: t.projectId }); // 앞의 저장 알림보다 늦게 남은 성공 기록도 다시 읽게(Codex r2)
+    return r;
+  } catch (e) {
+    try { recordVerify(app, id, false, e); app.bus.emit("deploy", { id, projectId: t.projectId }); } catch { /* 기록 실패가 원래 오류를 가리지 않게 */ }
+    throw e;
+  }
+}
+async function verifyOnce(app: App, id: string, t: Target, personId: string, transport: DeploymentTransport): Promise<Target & { checks: JobCheck[] }> {
   const { connection, api, identity } = await client(app, t, transport);
   try {
     const { config, checks } = await api.inspect();
@@ -186,6 +198,7 @@ export function deleteTarget(app: App, id: string, version: number, personId: st
       if (!cur.deleting || cur.version !== marked.version || targetUsed(app, id)) fail("SETTINGS_CHANGED");
       dropDefault(app, cur, "person:" + personId, "deleted");
       run(app.db, "DELETE FROM deploy_targets WHERE id=?", id);
+      run(app.db, "DELETE FROM deploy_verifications WHERE target_id=?", id);
       audit(app, "person:" + personId, "deploy.target.delete", id, { name: cur.name, projectId: cur.projectId });
       app.bus.emit("deploy", { id, projectId: cur.projectId });
     });

@@ -106,12 +106,13 @@ export function ProjectsPage() {
                     ))
                   )}
                 </div>
-                <div className="mt-auto flex items-center gap-3 border-t border-border/60 pt-3 text-xs text-muted-foreground">
-                  <span className="tnum inline-flex items-center gap-1">
+                {/* 꼬리 표지는 낱말 단위로만 줄바꿈 — '에이전트 / 0' 처럼 이름과 숫자가 갈라지지 않게(ORB-266 C-15) */}
+                <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/60 pt-3 text-xs text-muted-foreground">
+                  <span className="tnum inline-flex shrink-0 items-center gap-1 whitespace-nowrap">
                     <Bot className="size-3.5" aria-hidden="true" />
                     에이전트 {agents}
                   </span>
-                  <span className="tnum inline-flex items-center gap-1">
+                  <span className="tnum inline-flex shrink-0 items-center gap-1 whitespace-nowrap">
                     <ListTodo className="size-3.5" aria-hidden="true" />
                     열린 일감 {work}
                   </span>

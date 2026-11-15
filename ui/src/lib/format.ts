@@ -56,3 +56,70 @@ export function initials(name: string): string {
 
 export const usd = (n: number) => `$${n.toFixed(n >= 1 ? 2 : 4)}`;
 export const num = (n: number) => n.toLocaleString("ko-KR");
+
+/** 기한·시각을 화면 한 꼴로(ORB-271) — 이 PC 시각, "11월 15일 (토) 오전 6:23". 못 읽으면 원문. */
+export function localStamp(iso: string): string {
+  const t = new Date(iso);
+  return Number.isNaN(t.getTime()) ? iso : t.toLocaleString("ko-KR", { month: "long", day: "numeric", weekday: "short", hour: "numeric", minute: "2-digit" });
+}
+
+/** 기한 = 한 꼴 시각 + 지남/남음. past 는 색(지남이면 경고)에 쓴다. */
+export function deadlineText(iso: string, now = Date.now()): { text: string; past: boolean } {
+  const at = Date.parse(iso);
+  if (!Number.isFinite(at)) return { text: iso, past: false };
+  const past = at <= now;
+  return { text: `${localStamp(iso)} · ${past ? `${span(now - at)} 지남` : `${span(at - now)} 남음`}`, past };
+}
+
+/** 걸린·남은 시간(밀리초) → "약 9초"·"20분"·"1시간 5분"·"2일 3시간". 0.5초 밑은 "1초 안". */
+export function span(ms: number): string {
+  if (!Number.isFinite(ms) || ms < 0) return "모름";
+  if (ms < 500) return "1초 안";
+  const s = Math.round(ms / 1000);
+  if (s < 60) return `약 ${s}초`;
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m}분`;
+  const h = Math.floor(m / 60);
+  if (h < 48) return m % 60 === 0 ? `${h}시간` : `${h}시간 ${m % 60}분`;
+  const d = Math.floor(h / 24);
+  return h % 24 === 0 ? `${d}일` : `${d}일 ${h % 24}시간`;
+}
+
+const ISO_AT = String.raw`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?Z`;
+const UTC_AT = String.raw`\d{4}-\d{2}-\d{2} \d{2}:\d{2}(?::\d{2})? \(UTC\)`;
+const LABELED = new RegExp(String.raw`^([가-힣][가-힣 ]{0,15}): (${ISO_AT}|${UTC_AT})$`);
+
+/**
+ * 서버가 쓴 본문의 "이름: 시각" 줄(처음·마지막·해결 기한 …)만 이 PC 시각 한 꼴로 바꾼다 — ISO 원문·"(UTC)" 꼴 둘 다.
+ * 증거는 그대로 둔다: "[자료…]" 표시 줄 뒤(관측 로그 조각 — src/observe/group.ts incidentBody)와 ``` 울타리 안은 바꾸지 않는다
+ * (로그의 "발생 시각: …" 같은 줄도 초·시간대가 사라지면 안 된다, Codex ORB-271 r1 MAJOR).
+ */
+export function localizeTimes(text: string): string {
+  let evidence = false;
+  // 열린 울타리(``` 또는 ~~~, 길이 포함) — 같은 글자로 같거나 더 긴 줄만 닫는다(CommonMark). 안쪽의 짧은 ``` 는 내용(Codex r2 MAJOR).
+  let fence: string | null = null;
+  return text
+    .split(/\r?\n/) // CRLF 본문도 같은 줄 판정(Codex r2 MINOR)
+    .map((line) => {
+      const mark = /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+      if (fence === null && mark !== undefined) {
+        fence = mark;
+        return line;
+      }
+      if (fence !== null) {
+        // 닫는 줄은 여는 글자 하나로만(섞이면 내용) — Codex r3 MAJOR
+        const close = fence[0] === "`" ? /^\s{0,3}(`+)\s*$/.exec(line) : /^\s{0,3}(~+)\s*$/.exec(line);
+        if (close !== null && close[1]!.length >= fence.length) fence = null;
+        return line;
+      }
+      if (/^\[자료/.test(line)) evidence = true;
+      if (evidence) return line;
+      const m = LABELED.exec(line);
+      if (!m) return line;
+      const raw = m[2]!;
+      const iso = raw.endsWith("(UTC)") ? `${raw.slice(0, -6).replace(" ", "T")}Z` : raw;
+      const stamp = localStamp(iso);
+      return stamp === iso ? line : `${m[1]}: ${stamp}`;
+    })
+    .join("\n");
+}

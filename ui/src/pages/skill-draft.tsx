@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { keepDefaultProject } from "@/lib/project-pick";
 import { ActionButton, EmptyState, ErrorState, Notice, PageHeader, PageSkeleton, Section, Tone } from "@/components/common";
+import { span } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -96,7 +97,7 @@ function CellView({ cell }: { cell?: Cell }) {
     {cell.reason && <Notice tone="warn">{cell.reason}</Notice>}
     {cell.runId && <a className="break-all text-xs text-primary hover:underline" href={`#/runs?run=${enc(cell.runId)}`}>시험 {cell.runId}</a>}
     <p className="whitespace-pre-wrap break-words text-sm">{cell.output}</p>
-    {cell.durationMs !== undefined && <p className="text-xs text-muted-foreground">{cell.durationMs}ms</p>}
+    {cell.durationMs !== undefined && <p className="text-xs text-muted-foreground" title={`${cell.durationMs}ms`}>{span(cell.durationMs)}</p>}
   </div>;
 }
 function Results({ detail }: { detail: Detail }) {
@@ -113,9 +114,9 @@ function Comparison({ detail }: { detail: Detail }) {
     <div className="grid gap-3 sm:grid-cols-2">{([summary.withSkill, summary.baseline]).map((s, i) => <div key={i} className="rounded-lg border p-3 text-sm">
       <h3 className="font-medium">{i === 0 ? "스킬 있음" : "비교"} · {rate(s.passRate)}</h3>
       <p>통과 {s.passed} / 채점한 기준 {s.total} · 채점 못 함 {s.ungraded}칸 (잘림 {s.truncated}칸)</p>
-      <p>평균 시간 {metric(s.averageMs)}ms · 평균 토큰 {metric(s.averageTokens)} · 토큰 모름 {s.unknownTokens}칸</p>
+      <p>평균 시간 {s.averageMs === null ? "모름" : span(s.averageMs)} · 평균 토큰 {metric(s.averageTokens)} · 토큰 모름 {s.unknownTokens}칸</p>
     </div>)}</div>
-    <p className="text-sm">차이(스킬 있음 − 비교): 통과율 {summary.delta.passRate === null ? "모름" : `${(summary.delta.passRate * 100).toFixed(1)}%p`} · 시간 {metric(summary.delta.averageMs)}ms · 토큰 {metric(summary.delta.averageTokens)}</p>
+    <p className="text-sm">차이(스킬 있음 − 비교): 통과율 {summary.delta.passRate === null ? "모름" : `${(summary.delta.passRate * 100).toFixed(1)}%p`} · 시간 {summary.delta.averageMs === null ? "모름" : `${summary.delta.averageMs < 0 ? "−" : "+"}${span(Math.abs(summary.delta.averageMs))}`} · 토큰 {metric(summary.delta.averageTokens)}</p>
     {detail.results?.cells.map((c) => <div key={`${c.evalId}-${c.side}`} className="space-y-2 rounded-lg border p-3 text-sm">
       <h3>사례 {c.evalId} · {c.side === "with_skill" ? "스킬 있음" : "비교"}</h3>
       {c.gradeStatus !== "done" && <Notice tone="warn">채점 못 함 · {c.gradeReason ?? STATUS[c.gradeStatus]}</Notice>}

@@ -112,6 +112,13 @@ const offsetText = (m: number) => {
 };
 const refresh = () => bumpChange();
 
+/** 기한이 하나도 없는 열린 요청의 이유(ORB-273 — 4초 알림만 있었다). 서버 판정과 같은 갈래: 고객사 없음 / 고객사 SLA 정책 없음. */
+// 보고서 줄은 고객사 안의 줄이라 customerName 이 없다(undefined) — 그때는 고객사가 있는 것으로 본다.
+export function noSlaWhy(r: { respond: string; resolve: string; customerName?: string | null }): string | null {
+  if (r.respond !== "none" || r.resolve !== "none") return null;
+  return r.customerName === null ? "고객사에 잇지 않은 프로젝트라 SLA 기한을 계산하지 않았어요 —" : "이 고객사의 SLA 정책이 없거나 이 우선순위 시한이 없어 기한을 계산하지 않았어요 —";
+}
+
 function SlaBadge({ state, deadline, at }: { state: SlaState; deadline: string | null; at?: string | null }) {
   const s = SLA[state];
   return (
@@ -293,6 +300,14 @@ function RequestRow({ r, full }: { r: ReportItem & Partial<Pick<SmRequest, "cust
           <span className="truncate text-muted-foreground" title={`${r.customerName ?? "고객사 없음"} · ${r.projectName}${r.reporter ? ` · ${r.reporter}` : ""}`}>
             {r.customerName ?? "고객사 없음"} · {r.projectName}
             {r.reporter ? ` · ${r.reporter}` : ""}
+          </span>
+        )}
+        {noSlaWhy(r) && (
+          <span className="inline-flex w-full flex-wrap items-center gap-1.5 text-muted-foreground">
+            {noSlaWhy(r)}
+            <a href="#/sism?tab=customers" className="font-medium text-primary hover:underline">
+              {r.customerName === null ? "고객사에 잇기" : "고객사 SLA 정책 정하기"}
+            </a>
           </span>
         )}
         {r.contractNote && (
@@ -708,7 +723,7 @@ function TimeTab() {
                     fields={[
                       { name: "projectId", label: "프로젝트", type: "select", options: projectOpts, value: projectId || defaultProject.current },
                       { name: "minutes", label: "공수(분)", type: "number", required: true, hint: "예: 1시간 30분 = 90 · 하루 최대 1440" },
-                      { name: "date", label: "날짜", value: today(), mono: true, placeholder: "YYYY-MM-DD" },
+                      { name: "date", label: "날짜(UTC 기준)", value: today(), mono: true, placeholder: "YYYY-MM-DD", hint: "날짜는 UTC 기준이에요 — 한국 시각 오전 9시 전이면 어제 날짜가 채워져요. 보고서·고객사 탭과 같은 기준이에요." },
                       { name: "note", label: "메모(선택)" },
                     ]}
                     onSubmit={async (v) => {

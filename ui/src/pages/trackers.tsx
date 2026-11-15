@@ -4,7 +4,7 @@
 // GitLab '기능 확인'(ORB-16)은 버전·API 판과 기능별 사용 가능 여부를 읽기만 해서 본다 — 모르는 것은 '모름'으로 두고, 옛 판이면 git 범위 경로만이라고 알린다.
 // 바깥 변경(PR·MR, ORB-5)은 트래커 줄 안에서 받는다 — 그 저장소의 것만, 읽기만(components/host-changes.tsx).
 import { useId, useState } from "react";
-import { CloudDownload, ExternalLink, LockOpen, MessageSquarePlus, Stethoscope, Ticket, Trash2 } from "lucide-react";
+import { CloudDownload, ExternalLink, LockOpen, MessageSquarePlus, Plus, Stethoscope, Ticket, Trash2 } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { SpecForm, type FieldSpec } from "@/components/spec-form";
-import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Tone, When, Why, toastTone } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Tone, When, Why, toastTone, jumpToForm } from "@/components/common";
 import { HostChanges } from "@/components/host-changes";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -52,6 +52,8 @@ type GitLabProbe = {
 };
 
 type JiraProbe = { at: string; ok: boolean; code: string; message: string; serverVersion: string | null; readOnly: true };
+/** GitHub 연결 확인 결과(ORB-269, 서버 src/tracker/tracker.ts GithubProbe) — 원인별 문장, 값·토큰 없음. */
+type GithubProbe = { at: string; ok: boolean; cause: string; message: string; readOnly: true };
 
 type Tracker = {
   id: string;
@@ -71,6 +73,7 @@ type Tracker = {
   lastResult: SyncResult | null;
   lastProbe: GitLabProbe | null;
   lastJiraProbe: JiraProbe | null;
+  lastGithubProbe: GithubProbe | null;
   counts: { open: number; closed: number };
   createdAt: string;
   version: number;
@@ -280,6 +283,18 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
       {t.lastResult && t.lastResult.message !== "" && <p className={cn("text-xs break-words text-pretty", t.lastResult.status === "ok" ? "text-muted-foreground" : "text-bad")}>{t.lastResult.message}</p>}
       {t.kind === "gitlab" && <ProbeView p={t.lastProbe} />}
       {t.kind === "jira" && <p className={cn("text-xs break-words text-pretty", t.lastJiraProbe?.ok === false ? "text-bad" : "text-muted-foreground")}>{t.lastJiraProbe ? `${t.lastJiraProbe.message}${t.lastJiraProbe.serverVersion ? ` · ${t.lastJiraProbe.serverVersion}` : ""}` : "연결 확인 전이에요 — 인증·서버 정보를 읽기만 해서 확인해요."}</p>}
+      {t.kind === "github" && (
+        <p className={cn("text-xs break-words text-pretty", t.lastGithubProbe?.ok === false ? "text-bad" : "text-muted-foreground")}>
+          {t.lastGithubProbe ? (
+            <>
+              <span aria-hidden="true">{t.lastGithubProbe.ok ? "✓ " : "✕ "}</span>
+              {t.lastGithubProbe.message} · <When iso={t.lastGithubProbe.at} prefix="확인 " className="text-xs" />
+            </>
+          ) : (
+            "연결 확인 전이에요 — 저장소를 읽기만 해서 확인해요."
+          )}
+        </p>
+      )}
       {t.kind === "jira" && t.config.jql && <p className="text-xs break-words text-muted-foreground">JQL: <code>{t.config.jql}</code></p>}
       {t.kind !== "jira" && !leaving && <HostChanges trackerId={t.id} kind={t.kind} onChange={onChange} />}
       <div className="flex flex-wrap items-center gap-2">
@@ -463,6 +478,7 @@ function AddTracker({ onAdded }: { onAdded: () => void }) {
               label: "평문 http 허용(꼭 필요할 때만)",
               type: "checkbox",
               hint: "폐쇄망의 옛 GitLab 처럼 https 를 쓸 수 없을 때만 켜요 — 토큰·이슈 내용이 암호화 없이 나가요. https 나 이 PC 안 주소면 켜지 않아도 돼요.",
+              warnWhenChecked: "⚠ 켰어요 — 이 PC 밖 http 주소면 토큰과 이슈 내용이 암호화 없이 나가요.",
             },
           ]}
         />
@@ -486,6 +502,11 @@ export function TrackersPage() {
       <PageHeader
         title="트래커"
         description="GitHub Issues·GitLab·Jira Cloud 이슈를 일감으로 가져와요. 제목·본문·열림/닫힘은 트래커가 원본이라 Orbit 에서는 읽기만 하고, Orbit 에서 바꾼 상태는 트래커로 자동으로 보내지 않아요."
+        actions={
+          <Button size="sm" className="rounded-full" onClick={() => jumpToForm("add-tracker")}>
+            <Plus /> 트래커 붙이기
+          </Button>
+        }
       />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <Section title="붙은 트래커" description={ts.length > 0 ? `${ts.length}개` : undefined} bodyClassName="px-2 pb-2">
@@ -499,7 +520,7 @@ export function TrackersPage() {
             </ul>
           )}
         </Section>
-        <Section title="트래커 붙이기" description="프로젝트 owner 만 붙이고 뗄 수 있어요. 지금 가져오기는 그 프로젝트의 결정 권한이 있으면 돼요.">
+        <Section title="트래커 붙이기" id="add-tracker" description="프로젝트 owner 만 붙이고 뗄 수 있어요. 지금 가져오기는 그 프로젝트의 결정 권한이 있으면 돼요.">
           <AddTracker onAdded={refresh} />
         </Section>
       </div>

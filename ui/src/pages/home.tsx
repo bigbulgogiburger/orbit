@@ -16,12 +16,13 @@ import { useApi } from "@/hooks/use-api";
 import { MOOD_TEXT, useDir, type Directory } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { post } from "@/lib/api";
-import { greeting } from "@/lib/format";
+import { greeting, localizeTimes } from "@/lib/format";
 import { showFirstSetup } from "@/lib/setup";
 import { agentIdOfHref, inAppHref } from "@/lib/route";
 import { ANSWER, ATTENTION, MODE, SEVERITY, type ToneName } from "@/lib/labels";
 import { staleTextKnown } from "@/lib/decision";
 import { hideCodes, runKindLabel, runLine } from "@/lib/run-text";
+import { feedMotion, repeatsAuthor } from "@/lib/feed-motion";
 import { bumpChange, openCreate, sessionChangeStore, sessionStore, useStore } from "@/lib/store";
 import { IDENTITY_CHECK } from "@/lib/session-change";
 import type { Agent, AttentionItem, Notification, Run } from "@/lib/types";
@@ -155,12 +156,16 @@ const STRIPE: Record<ToneName, string> = {
   muted: "before:bg-border",
 };
 
-function FeedCard({ item }: { item: FeedItem }) {
+const authorKey = (it: FeedItem): string => (it.author.kind === "agent" ? it.author.agent.id : "system");
+
+/** still: 오브를 움직이지 않는다 · repeat: 앞 카드와 같은 에이전트라 표정 없이(ORB-266 S024). */
+function FeedCard({ item, still = false, repeat = false }: { item: FeedItem; still?: boolean; repeat?: boolean }) {
   const dir = useDir();
   const canChange = usePermit().why("change") === null; // viewer 는 읽음 표시도 못 바꾼다(서버가 막음, ORB-244)
   const project = dir.projectOf(item.projectId);
   const a = item.author;
   const mood = a.kind === "agent" ? dir.moodOf(a.agent) : "idle";
+  const face = repeat ? "idle" : mood;
   return (
     <article
       className={cn(
@@ -168,7 +173,7 @@ function FeedCard({ item }: { item: FeedItem }) {
         STRIPE[item.tone],
       )}
     >
-      <div className="shrink-0 pt-0.5">{a.kind === "agent" ? <Mascot look={a.agent.look} seed={a.agent.id} mood={mood} size={42} /> : <Mascot seed="orbit" system size={42} />}</div>
+      <div className={cn("shrink-0 pt-0.5", still && "mascot-still")}>{a.kind === "agent" ? <Mascot look={a.agent.look} seed={a.agent.id} mood={face} size={42} /> : <Mascot seed="orbit" system size={42} />}</div>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
           <span className="text-[13px] font-semibold">{a.kind === "agent" ? a.agent.name : "Orbit"}</span>
@@ -186,7 +191,7 @@ function FeedCard({ item }: { item: FeedItem }) {
           </span>
         </div>
         <h3 className="mt-1.5 text-[15px] leading-snug font-semibold text-pretty">{item.title}</h3>
-        {item.body && <p className="mt-1 line-clamp-3 text-sm text-pretty text-muted-foreground">{item.body}</p>}
+        {item.body && <p className="mt-1 line-clamp-3 text-sm text-pretty text-muted-foreground">{localizeTimes(item.body)}</p>}
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
           {item.href && (
             <Button asChild size="sm" variant={item.group === "attention" && item.filter === "decide" ? "default" : "secondary"} className="rounded-full">
@@ -257,6 +262,8 @@ export function HomePage() {
   const att = dir.attention;
   const feed = useMemo(() => buildFeed(dir, notes.data?.notifications ?? []), [dir, notes.data]);
   const shown = filter === "all" ? feed : feed.filter((f) => f.filter === filter);
+  const authors = shown.map(authorKey);
+  const motion = feedMotion(authors);
   const count = (f: Filter) => feed.filter((x) => x.filter === f).length;
   const unread = (notes.data?.notifications ?? []).filter((n) => n.readAt === null).length;
   const c = att?.counts ?? { decide: 0, apply: 0, gap: 0, blocked: 0, alert: 0 };
@@ -376,8 +383,8 @@ export function HomePage() {
             </div>
           ) : (
             <div className="stagger space-y-3">
-              {shown.map((it) => (
-                <FeedCard key={it.key} item={it} />
+              {shown.map((it, i) => (
+                <FeedCard key={it.key} item={it} still={!motion[i]} repeat={repeatsAuthor(authors, i)} />
               ))}
             </div>
           )}

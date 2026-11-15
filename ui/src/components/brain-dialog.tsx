@@ -28,7 +28,7 @@ import {
   keyChip,
   keyEditText,
   keyEnvFor,
-  keyFailureText,
+  keyRejectText,
   modelPickOf,
   readBrainKinds,
   readBrains,
@@ -77,6 +77,11 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner }: { catalo
   const [kindName, setKindName] = useState(initialKind.kind);
   const [mode, setMode] = useState<BrainAuthMode | null>(() => initialAuthMode(storedMode, initialKind, vault));
   const [keyDraft, setKeyDraft] = useState("");
+  // 두뇌는 저장했는데 키를 받지 않았으면 창을 닫지 않고 키 칸 아래에 이유(ORB-273) — 다시 누르면 키만 보낸다(같은 이름으로 또 만들지 않게).
+  const [keyProblem, setKeyProblem] = useState<string | null>(null);
+  const [brainSaved, setBrainSaved] = useState(false);
+  // 저장한 이름은 고정한다 — 실패 뒤 목록이 다시 읽혀도 자동 이름이 바뀌거나 '이미 있는 이름' 에 걸리지 않게(Codex r1 MAJOR).
+  const [savedName, setSavedName] = useState<string | null>(null);
   const [envName, setEnvName] = useState(() => (stored ? envNameOf(stored) : ""));
   const [modelPick, setModelPick] = useState(() => modelPickOf(stored?.model, initialKind.models));
   const [modelText, setModelText] = useState(() => (modelPickOf(stored?.model, initialKind.models) === MODEL_CUSTOM ? (stored?.model ?? "") : ""));
@@ -96,7 +101,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner }: { catalo
 
   const taken = brains.map((b) => b.name);
   const model = resolveModel(modelPick, modelText, kind.models);
-  const name = nameDraft ?? suggestBrainName(kind.kind, model, taken);
+  const name = savedName ?? nameDraft ?? suggestBrainName(kind.kind, model, taken);
   const keyEnv = keyEnvFor(kind, apiFormat);
   const choices = authChoices(kind, vault);
   const envChoice = choices.find((c) => c.mode === "env");
@@ -125,7 +130,12 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner }: { catalo
   const save = async (e: FormEvent) => {
     e.preventDefault();
     if (busy || pending.current || !owner) return;
-    const found = brainFormProblem({ isEdit, name, taken, mode, storedMode, vaultOk: vault.ok, keyFilled: keyDraft !== "", env: envName, keyEnv, timeout, baseUrl });
+    // 키만 남은 다시 시도에 빈 키면 보낼 것이 없다 — 성공으로 닫지 않고 키 칸에 다시 묻는다(Codex r2 MAJOR).
+    if (brainSaved && mode === "vault-key" && keyDraft === "") {
+      setKeyProblem("두뇌는 저장했어요. 키를 다시 넣어 주세요 — 키 없이 두려면 창을 닫으면 돼요.");
+      return;
+    }
+    const found = brainFormProblem({ isEdit, name, taken: savedName === null ? taken : taken.filter((n) => n !== savedName), mode, storedMode, vaultOk: vault.ok, keyFilled: keyDraft !== "", env: envName, keyEnv, timeout, baseUrl });
     if (found !== null || mode === null) {
       setProblem(found);
       return;
@@ -133,23 +143,26 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner }: { catalo
     const secret = mode === "vault-key" ? keyDraft : "";
     setKeyDraft("");
     setProblem(null);
+    setKeyProblem(null);
     pending.current = true;
     setBusy(true);
     try {
-      try {
-        await post("/api/brains", brainBody(stored, { name, kind: kind.kind, label, model, permission, mode, env: envName, keyEnv, timeout, api: apiFormat, baseUrl }));
-      } catch (err) {
-        setProblem(brainErrorText(err));
-        return;
+      if (!brainSaved) {
+        try {
+          await post("/api/brains", brainBody(stored, { name, kind: kind.kind, label, model, permission, mode, env: envName, keyEnv, timeout, api: apiFormat, baseUrl }));
+        } catch (err) {
+          setProblem(brainErrorText(err));
+          return;
+        }
       }
       if (secret !== "") {
         try {
           await api("PUT", `/api/brains/${enc(name)}/key`, { value: secret });
         } catch (err) {
-          const why = keyFailureText(err, secret);
-          toast(why, "bad");
+          setBrainSaved(true);
+          setSavedName(name);
+          setKeyProblem(keyRejectText(err, secret));
           bumpChange();
-          closeCreate();
           return;
         }
       }
@@ -163,7 +176,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner }: { catalo
   };
 
   const authCard = (c: AuthChoice) => (
-    <ChoiceCard key={c.mode} name={`${uid}-auth`} value={c.mode} checked={mode === c.mode} disabled={c.disabled} onSelect={() => pickMode(c.mode)} title={AUTH_TITLE[c.mode]} description={c.reason ?? undefined} />
+    <ChoiceCard key={c.mode} name={`${uid}-auth`} value={c.mode} checked={mode === c.mode} disabled={c.disabled || brainSaved} onSelect={() => pickMode(c.mode)} title={AUTH_TITLE[c.mode]} description={c.reason ?? undefined} />
   );
 
   return (
@@ -172,7 +185,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner }: { catalo
         <legend className={LEGEND}>종류</legend>
         <div className="grid gap-2 sm:grid-cols-3">
           {catalog.kinds.map((k) => (
-            <ChoiceCard key={k.kind} name={`${uid}-kind`} value={k.kind} checked={kind.kind === k.kind} disabled={isEdit} onSelect={() => pickKind(k)} title={k.label} description={k.blurb} />
+            <ChoiceCard key={k.kind} name={`${uid}-kind`} value={k.kind} checked={kind.kind === k.kind} disabled={isEdit || brainSaved} onSelect={() => pickKind(k)} title={k.label} description={k.blurb} />
           ))}
         </div>
         {isEdit && <p className={HINT}>종류는 바꿀 수 없어요 — 다른 종류는 새로 만들어 주세요.</p>}
@@ -187,7 +200,12 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner }: { catalo
             <label htmlFor={`${uid}-key`} className={LEGEND}>
               API 키
             </label>
-            <Input id={`${uid}-key`} type="password" autoComplete="off" value={keyDraft} disabled={!vault.ok} onChange={(e) => setKeyDraft(e.target.value)} />
+            <Input id={`${uid}-key`} type="password" autoComplete="off" value={keyDraft} disabled={!vault.ok} onChange={(e) => setKeyDraft(e.target.value)} aria-invalid={keyProblem !== null} aria-describedby={keyProblem !== null ? `${uid}-key-problem` : undefined} />
+            {keyProblem !== null && (
+              <p id={`${uid}-key-problem`} role="alert" className="text-xs font-medium text-pretty text-bad">
+                <span aria-hidden="true">✕</span> {keyProblem}
+              </p>
+            )}
             <p className={HINT}>키는 이 PC 의 금고에만 두고, 이 두뇌를 돌릴 때만 꺼내요. 저장한 뒤에는 다시 보여 주지 않아요.</p>
             {stored && storedKey !== null && (
               <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -227,7 +245,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner }: { catalo
                   <label htmlFor={`${uid}-env`} className={LEGEND}>
                     변수 이름
                   </label>
-                  <Input id={`${uid}-env`} value={envName} placeholder={keyEnv ?? undefined} spellCheck={false} onChange={(e) => setEnvName(e.target.value)} className="font-mono text-[13px]" />
+                  <Input id={`${uid}-env`} value={envName} disabled={brainSaved} placeholder={keyEnv ?? undefined} spellCheck={false} onChange={(e) => setEnvName(e.target.value)} className="font-mono text-[13px]" />
                   <p className={HINT}>Orbit 을 띄운 터미널의 그 변수를 이 두뇌에게만 넘겨요. 값은 저장하지 않아요.</p>
                 </div>
               )}
@@ -236,6 +254,9 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner }: { catalo
         )}
       </fieldset>
 
+      {/* 두뇌를 저장한 뒤 키만 실패했으면 키 칸 말고는 잠근다 — 바꾼 설정을 보내지 않고 성공으로 닫는 일이 없게(Codex r1 MAJOR). */}
+      {brainSaved && <p className={HINT}>두뇌는 이미 저장했어요. 지금은 키만 다시 넣을 수 있어요 — 다른 설정은 창을 닫고 두뇌 고치기에서 바꿔 주세요.</p>}
+      <fieldset disabled={brainSaved} className="flex min-w-0 flex-col gap-5">
       <div className="min-w-0 space-y-1.5">
         <label htmlFor={`${uid}-model`} className={LEGEND}>
           모델
@@ -306,6 +327,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner }: { catalo
           </div>
         </div>
       </details>
+      </fieldset>
 
       {problem !== null && (
         <p role="alert" className="text-sm break-words text-bad">
@@ -316,7 +338,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner }: { catalo
       <div className="flex justify-end">
         <Button type="submit" disabled={busy || !owner} title={owner ? undefined : OWNER_ONLY_REASON} className="rounded-full px-5">
           {busy && <Loader2 className="animate-spin" />}
-          {isEdit ? "저장" : "만들기"}
+          {brainSaved ? "키 저장" : isEdit ? "저장" : "만들기"}
         </Button>
       </div>
     </form>

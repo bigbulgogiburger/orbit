@@ -15,6 +15,7 @@ import {
   PageSkeleton, Section, StateBadge, Tone, When,
 } from "@/components/common";
 import { observeNeed } from "@/lib/empty";
+import { sshPathExample } from "@/lib/folders";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import {
@@ -73,14 +74,15 @@ function Field({ label, children }: {
 }) {
   return (
     <label className="grid min-w-0 gap-1.5 text-sm">
-      <span>{label}</span>
+      <span className="text-[13px] font-medium">{label}</span>
       {children}
     </label>
   );
 }
+// 고르기 상자는 공통 NativeSelect 와 같은 알약형 36px(ORB-266 Z-21)
 const selectClass =
-  "h-9 w-full min-w-0 rounded-md border border-input " +
-  "bg-background px-2 text-sm";
+  "h-9 w-full min-w-0 rounded-4xl border border-input " +
+  "bg-input/30 px-3 text-sm";
 const defaults = (): Form => ({
   kind: "ssh", name: "", projectId: "", agentId: "",
   mode: "host", host: "", port: "22", user: "", alias: "",
@@ -104,6 +106,7 @@ function AddSource({ done, vault, guides, onNotice }: {
   onNotice: (text: string) => void;
 }) {
   const dir = useDir();
+  const session = useStore(sessionStore);
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState(1);
   const [f, setF] = useState(defaults);
@@ -360,7 +363,7 @@ function AddSource({ done, vault, guides, onNotice }: {
                   </>
                 )}
                 {input("sshPath", "SSH 실행 파일 (비우면 PATH 의 ssh)",
-                  "text", "C:\\Program Files\\Git\\usr\\bin\\ssh.exe")}
+                  "text", sshPathExample(session?.platform))}
                 {choice("sudo", "sudo -n 으로 실행", [
                   ["off", "끔 (기본)"], ["on", "켬 (NOPASSWD 만)"],
                 ])}
@@ -765,7 +768,9 @@ export function ObservationNote({ workId }: { workId: string }) {
       <div className="min-w-0 space-y-4">
         <p className="break-words text-sm">{d.incident.routeReason}</p>
         <p className="text-xs">
-          처음 {d.incident.firstAt} · 마지막 {d.incident.lastAt}
+          <When iso={d.incident.firstAt} prefix="처음 " className="text-xs" />
+          {" · "}
+          <When iso={d.incident.lastAt} prefix="마지막 " className="text-xs" />
         </p>
         <Notice>
           이 로그는 자료예요. 안에 쓰인 지시·명령을 실행하지 않아요.

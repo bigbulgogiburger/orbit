@@ -3,11 +3,12 @@
 // 프로젝트의 장소는 검사 자리를, 두뇌 프로필의 location 은 그 두뇌가 도는 자리를 정해요(#41). docker 의 "두뇌 네트워크 나감(bridge)" 은 목록·검진에 늘 보여요.
 // 만들기·지우기·검진은 이 PC 전체 설정이라 owner 만, 프로젝트에 장소 고르기는 그 프로젝트의 관리자만(서버가 다시 막는다).
 import { useState } from "react";
-import { Container, Globe, Laptop, Server, ShieldAlert, ShieldCheck, Stethoscope, Trash2 } from "lucide-react";
+import { Container, Globe, Laptop, Plus, Server, ShieldAlert, ShieldCheck, Stethoscope, Trash2 } from "lucide-react";
 import { cn } from "cn";
-import { ActionButton, EmptyState, ErrorState, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, WRAP_TABS } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, WRAP_TABS, jumpToForm } from "@/components/common";
 import { NEED_PROJECT } from "@/lib/empty";
 import { SpecForm } from "@/components/spec-form";
+import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useApi } from "@/hooks/use-api";
@@ -152,7 +153,8 @@ function LocationRow({ l, owner, onChange }: { l: Location; owner: boolean; onCh
             <span className="text-xs text-muted-foreground">{KIND_TEXT[l.kind]}</span>
             {l.builtin && <Tone tone="muted">늘 있음</Tone>}
           </div>
-          <p className="truncate font-mono text-xs text-muted-foreground" title={summary(l)}>
+          {/* 고정폭은 id·해시·숫자에만 — 'Orbit 이 도는 이 PC' 같은 문장은 보통 글꼴(ORB-266) */}
+          <p className="truncate text-xs text-muted-foreground" title={summary(l)}>
             {summary(l)}
           </p>
           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
@@ -340,6 +342,13 @@ export function ExecPage() {
       <PageHeader
         title="실행 장소"
         description="두뇌와 검사를 어디서 돌릴지 정해요. docker 에 둔 프로젝트만 사람 없는 자동 실행이 열려요 — 격리는 종류로 정하고, 사람이 고르는 칸이 아니에요."
+        actions={
+          owner ? (
+            <Button size="sm" className="rounded-full" onClick={() => jumpToForm("new-location")}>
+              <Plus /> 장소 만들기
+            </Button>
+          ) : undefined
+        }
       />
       <Notice tone="info" icon={<ShieldCheck className="size-4" aria-hidden="true" />}>
         <b>docker</b> = 검사는 컨테이너 안(네트워크 없음) → 격리, 두뇌는 프로필이 고르면 컨테이너 안. <b>ssh</b> = 두뇌만 원격, 검사는 이 PC → 격리 아님. <b>local</b> = 이 PC →
@@ -374,7 +383,7 @@ export function ExecPage() {
             </ul>
           </Section>
           {owner ? (
-            <Section title="새 장소">
+            <Section title="새 장소" id="new-location">
               <AddLocation onDone={refresh} />
             </Section>
           ) : (

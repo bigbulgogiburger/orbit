@@ -8,12 +8,12 @@ import { Markdown } from "@/components/markdown";
 import { flatGoals } from "@/components/create-dialogs";
 import { ActionButton, Actor, AgentChip, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
 import { WorkIcon } from "@/components/status-icon";
-import { useApi } from "@/hooks/use-api";
+import { useApi, useNow } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { go } from "@/hooks/use-route";
 import { enc, post } from "@/lib/api";
 import { candidateCardHref } from "@/lib/decision";
-import { absTime } from "@/lib/format";
+import { absTime, deadlineText, localizeTimes } from "@/lib/format";
 import { WORK_LIST_CAP, findGoal, workApiPath, workListCapped, workListHref } from "@/lib/goal-work";
 import { PRIORITY, WORK, WORK_BOARD, WORK_KIND, workNextOf } from "@/lib/labels";
 import { PERMISSION_REQUEST_LINK, WATCH_HOLD_LINK, isBudgetUnset, watchHoldHref, writeDeniedNote } from "@/lib/setup";
@@ -523,7 +523,7 @@ export function WorkItemPage({ id }: { id: string }) {
       <DeployPanel projectId={w.projectId} history={false} />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Section title="내용">
-          {w.body ? <Markdown text={w.body} /> : <p className="text-sm text-muted-foreground">설명 없음</p>}
+          {w.body ? <Markdown text={localizeTimes(w.body)} /> : <p className="text-sm text-muted-foreground">설명 없음</p>}
           <div className="mt-5 border-t border-border/60 pt-4">
             <KV
               rows={[
@@ -542,7 +542,7 @@ export function WorkItemPage({ id }: { id: string }) {
                     {w.externalRef ? ` · ${w.externalRef}` : ""}
                   </span>,
                 ],
-                w.slaResolveBy ? ["해결 기한", <span title={absTime(w.slaResolveBy)}>{absTime(w.slaResolveBy)}</span>] : null,
+                w.slaResolveBy ? ["해결 기한", <Deadline iso={w.slaResolveBy} />] : null,
                 [
                   "만든 이",
                   <span className="flex flex-wrap items-center gap-2">
@@ -618,3 +618,15 @@ function MadeByChat({ workId }: { workId: string }) {
 }
 import { ClarifyChat } from "@/components/clarify-chat";
 import { readSession } from "@/lib/clarify";
+
+/** 기한 한 꼴(ORB-271) — 이 PC 시각 + 지남/남음, 지났으면 경고 색 · 마우스 올리면 정확한 시각. 홈 알림 본문과 같은 꼴. */
+function Deadline({ iso }: { iso: string }) {
+  const now = useNow();
+  const d = deadlineText(iso, Math.max(now, Date.now()));
+  return (
+    <span title={absTime(iso)} className={d.past ? "font-medium text-bad" : undefined}>
+      {d.past && <span aria-hidden="true">■ </span>}
+      {d.text}
+    </span>
+  );
+}

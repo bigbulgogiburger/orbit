@@ -1,9 +1,12 @@
 // 사람·기록 — 결정은 사람이 한다. 전체 owner 는 어디서나, 그 밖에는 프로젝트 구성원(owner·approver)만 답할 수 있다.
+import { useEffect, useRef } from "react";
 import { ArrowUpRight, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Actor, EmptyState, ErrorState, IdChip, PageHeader, PageSkeleton, Section, Tone, When } from "@/components/common";
 import { PersonAvatar } from "@/components/mascot";
 import { useApi } from "@/hooks/use-api";
+import { useDir } from "@/hooks/use-directory";
+import { auditActionText, auditSubjectName } from "@/lib/audit-text";
 import { PERSON_ROLE } from "@/lib/labels";
 import { openCreate, sessionStore, useStore } from "@/lib/store";
 import type { AuditEntry, Person } from "@/lib/types";
@@ -19,10 +22,36 @@ function subjectHref(s: string): string | null {
   return null;
 }
 
+/** 「열기」로 다른 화면에 갔다가 뒤로 오면 같은 자리로(ORB-269) — 해시 길 이동은 같은 페이지라 모듈 안 값으로 충분(새로 고침하면 맨 위). */
+let savedScroll: number | null = null;
+function rememberScroll(): void {
+  savedScroll = Math.round(window.scrollY);
+}
+function takeScroll(): number | null {
+  const y = savedScroll;
+  savedScroll = null;
+  return y;
+}
+
 export function SettingsPage() {
   const session = useStore(sessionStore);
+  const dir = useDir();
   const people = useApi<{ people: Person[] }>("/api/people");
   const audit = useApi<{ entries: AuditEntry[] }>("/api/audit?limit=80");
+  const name = (e: AuditEntry): string | null =>
+    auditSubjectName(
+      dir.agentOf(e.subject)?.name ?? dir.projectOf(e.subject)?.name ?? dir.work.find((w) => w.id === e.subject)?.title ?? people.data?.people.find((p) => p.id === e.subject)?.name,
+      e.detail,
+    );
+  const restored = useRef(false);
+  const loaded = people.data !== undefined && audit.data !== undefined;
+  useEffect(() => {
+    if (!loaded || restored.current) return;
+    restored.current = true;
+    const y = takeScroll();
+    // 화면 바뀜의 "맨 위로"(app.tsx) 뒤에 오도록 한 프레임 미룬다.
+    if (y !== null && Number.isFinite(y) && y > 0) requestAnimationFrame(() => window.scrollTo({ top: y }));
+  }, [loaded]);
   const err = people.error ?? audit.error;
   if (err)
     return (
@@ -38,19 +67,19 @@ export function SettingsPage() {
   const owner = session.person.role === "owner";
   return (
     <div className="space-y-6">
-      <PageHeader title="사람·기록" description="결정은 사람이 해요. 전체 owner 는 어디서나, 그 밖에는 프로젝트 구성원(owner·approver)만 답할 수 있어요." />
+      <PageHeader
+        title="사람·기록"
+        description="결정은 사람이 해요. 전체 owner 는 어디서나, 그 밖에는 프로젝트 구성원(owner·approver)만 답할 수 있어요."
+        actions={
+          owner ? (
+            <Button size="sm" className="rounded-full" onClick={() => openCreate("person")}>
+              <UserPlus /> 사람 더하기
+            </Button>
+          ) : undefined
+        }
+      />
       <div className="grid items-start gap-6 lg:grid-cols-[380px_minmax(0,1fr)]">
-        <Section
-          title="사람"
-          action={
-            owner ? (
-              <Button size="sm" variant="ghost" className="rounded-full" onClick={() => openCreate("person")}>
-                <UserPlus /> 더하기
-              </Button>
-            ) : undefined
-          }
-          bodyClassName="px-2 pb-3"
-        >
+        <Section title="사람" bodyClassName="px-2 pb-3">
           <ul className="space-y-1">
             {people.data.people.map((p) => (
               <li key={p.id} className="flex items-center gap-3 rounded-xl px-3 py-2">
@@ -77,10 +106,13 @@ export function SettingsPage() {
                 <li key={e.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3 py-2.5 sm:grid-cols-[10rem_minmax(0,1fr)_auto]">
                   <Actor actor={e.actor} size={20} className="text-sm font-medium" />
                   <div className="col-span-2 row-start-2 flex min-w-0 flex-wrap items-center gap-2 sm:col-span-1 sm:row-start-1 sm:col-start-2">
-                    <code className="rounded-md bg-secondary px-1.5 py-0.5 font-mono text-[12px] text-secondary-foreground">{e.action}</code>
+                    <span className="text-sm">{auditActionText(e.action)}</span>
+                    {name(e) && <span className="min-w-0 truncate text-sm font-medium" title={name(e)!}>{name(e)}</span>}
                     <IdChip id={e.subject} max="11rem" />
+                    <code className="font-mono text-[11px] text-muted-foreground" title="동작 코드 — 문의할 때 알려 주세요">{e.action}</code>
                     {subjectHref(e.subject) && (
                       <a
+                        onClick={rememberScroll}
                         href={subjectHref(e.subject)!}
                         className="inline-flex size-6 items-center justify-center rounded-full text-primary hover:bg-secondary"
                         aria-label={`${e.subject} 열기`}

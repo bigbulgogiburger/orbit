@@ -116,6 +116,18 @@ export function CodeHint({ code, className }: { code: string | null | undefined;
   );
 }
 
+/**
+ * 머리 오른쪽 주 단추 → 같은 화면 안의 양식(id 를 가진 Section)으로 옮겨 첫 칸에 초점(ORB-266).
+ * 만들기 주 단추는 늘 머리 오른쪽 하나 — 양식이 본문 오른쪽 칸에 있어도 단추 자리는 같다.
+ */
+export function jumpToForm(id: string): void {
+  const el = document.getElementById(id);
+  const box = el?.closest("section") ?? el;
+  if (!box) return;
+  box.scrollIntoView({ behavior: "smooth", block: "start" });
+  box.querySelector<HTMLElement>("input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])")?.focus({ preventScroll: true });
+}
+
 export function PageHeader({
   crumbs,
   title,
@@ -155,8 +167,9 @@ export function PageHeader({
             </nav>
           )}
           <h1 className="text-2xl font-bold tracking-tight text-balance break-words sm:text-[28px]">{title}</h1>
-          {meta && <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">{meta}</div>}
+          {/* 머리 규칙(ORB-266, ui.md): 제목 → 한 줄 부제 → (있으면) 상태 칩 → 주 단추는 오른쪽 하나 */}
           {description && <p className="mt-1.5 max-w-2xl text-sm text-pretty text-muted-foreground">{description}</p>}
+          {meta && <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">{meta}</div>}
         </div>
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}

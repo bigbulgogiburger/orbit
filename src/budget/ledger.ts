@@ -460,17 +460,36 @@ export function unsettledRuns(app: App, s: ScopeRef, exclude: { runId?: string |
   ).map((x) => x.id);
 }
 
-export type CostFilter = { projectId?: string; agentId?: string; from: string; to: string; limit?: number };
+/** brainOnly: 두뇌가 붙은 줄만(관측 읽기처럼 두뇌 없는 run 의 줄을 뺀다 — ORB-268 S005). */
+export type CostFilter = { projectId?: string; agentId?: string; from: string; to: string; limit?: number; brainOnly?: boolean };
 
-export function listCosts(app: App, f: CostFilter): { events: CostEvent[]; totals: UsageSum } {
+/**
+ * 원장 줄이 '두뇌를 부르기 전에 보류된 run' 인가(ORB-268) — 비용 없음(none)이고 run 이 보류(held)로 끝났을 때.
+ * estop: 모두 멈춤(ESTOP)으로 보류(되묻기 'ESTOP' · 맡기기 'admission:ESTOP'), blocked: 그 밖의 입장 막힘(예산 등).
+ */
+export type HeldKind = "estop" | "blocked";
+export function heldOf(status: string, runStatus: unknown, runOutcome: unknown): HeldKind | null {
+  if (status !== "none" || runStatus !== "held") return null;
+  return typeof runOutcome === "string" && /(^|:)ESTOP$/.test(runOutcome) ? "estop" : "blocked";
+}
+
+export function listCosts(app: App, f: CostFilter): { events: (CostEvent & { held: HeldKind | null })[]; totals: UsageSum } {
   ensureBudget(app);
   const where: string[] = ["at >= ?", "at < ?"];
   const args: (string | number)[] = [f.from, f.to];
   if (f.projectId !== undefined) (where.push("project_id = ?"), args.push(f.projectId));
   if (f.agentId !== undefined) (where.push("agent_id = ?"), args.push(f.agentId));
+  if (f.brainOnly === true) where.push("brain IS NOT NULL");
   const limit = Math.min(Math.max(f.limit ?? 200, 1), 1000);
   const cond = where.join(" AND ");
-  const events = all<Record<string, unknown>>(app.db, `SELECT * FROM cost_ledger WHERE ${cond} ORDER BY at DESC, id DESC LIMIT ?`, ...args, limit).map(toEvent);
+  // run 의 끝 상태는 같은 DB 의 runs 에서 읽기만 한다(보류 표지용 — 모듈 import 없음)
+  const events = all<Record<string, unknown>>(
+    app.db,
+    `SELECT c.*, (SELECT r.status FROM runs r WHERE r.id = c.run_id) AS run_status, (SELECT r.outcome FROM runs r WHERE r.id = c.run_id) AS run_outcome
+       FROM cost_ledger c WHERE ${cond} ORDER BY at DESC, id DESC LIMIT ?`,
+    ...args,
+    limit,
+  ).map((r) => ({ ...toEvent(r), held: heldOf(String(r.status), r.run_status, r.run_outcome) }));
   const totals = toSum(one<Record<string, unknown>>(app.db, `SELECT ${SUM_COLS} FROM cost_ledger WHERE ${cond}`, ...args));
   return { events, totals };
 }

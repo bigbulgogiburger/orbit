@@ -1,7 +1,8 @@
 // 승인 카드(git 밖 결정 — 무인 실행 허용·예산·스킬 등). 답(접수)과 적용은 따로, 본 화면 해시로 묶는다.
 import { useEffect, useRef } from "react";
-import { ArrowRight, Clock, Lightbulb, Stamp } from "lucide-react";
+import { ArrowRight, Clock, Lightbulb } from "lucide-react";
 import { ActionButton, Actor, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { localizeTimes } from "@/lib/format";
 import { Markdown } from "@/components/markdown";
 import { ApplyRow, CardRecommend, answerOptions } from "@/components/card-answers";
 import { APPLIED_BODY_NOTE, effectText, kindLabel } from "@/lib/card-text";
@@ -146,11 +147,6 @@ export function ApprovalPage({ id }: { id: string }) {
       <PageHeader
         crumbs={[{ label: "승인 카드", href: "#/approvals" }]}
         title={a.title}
-        icon={
-          <span className="hidden size-12 shrink-0 items-center justify-center rounded-2xl bg-secondary text-primary sm:flex">
-            <Stamp className="size-6" aria-hidden="true" />
-          </span>
-        }
         meta={
           <>
             <StateBadge k={a.status} />
@@ -237,7 +233,7 @@ export function ApprovalPage({ id }: { id: string }) {
             </div>
           )}
           {a.status === "applied" && <p className="mt-5 text-xs text-pretty text-muted-foreground">{APPLIED_BODY_NOTE}</p>}
-          <Markdown text={a.body} className="mt-5 text-[15px]" />
+          <Markdown text={localizeTimes(a.body)} className="mt-5 text-[15px]" />
           {a.kind === "deploy" && <DeployApproval a={a} />}
           {(a.kind === "brain-permission" || a.kind === "skill-activate") && <EvidenceRuns a={a} />}
           {a.kind === "observe-action" && <ObserveRun a={a} exec={exec.data?.execution} failed={exec.error !== null} refresh={() => { exec.reload(); refresh(); }} />}

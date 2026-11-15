@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { ActionButton, Actor, AgentChip, CodeHint, EmptyState, ErrorState, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
+import { ActionButton, Actor, AgentChip, CodeHint, EmptyState, ErrorState, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, jumpToForm } from "@/components/common";
 import { NEED_PROJECT } from "@/lib/empty";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -90,6 +90,19 @@ export function unattendedTone(u: Unattended, dockerEngine: boolean | null | und
   if (u.isolated) return { tone: "muted", sym: "?", text: "격리 장소 · docker 엔진 확인 전" };
   if (u.allowLocal) return { tone: "warn", sym: "!", text: "무인 로컬 실행 허용(격리 아님)" };
   return { tone: "muted", sym: "—", text: "무인 실행 꺼짐 · 변경은 알림만" };
+}
+
+/** 격리 장소도 무인 허용도 없을 때 할 일(ORB-273 — 이유가 title 에만 있었다): 글 + 「실행 장소」·「무인 실행 허용 요청」(그 프로젝트 화면). */
+export const NO_UNATTENDED_TEXT = "격리 실행 장소도, 적용된 무인 로컬 실행 허용 카드도 없어요 — 새 변경은 알리기만 하고 검사는 사람이 눌러요.";
+export function NoUnattendedNext({ projectId }: { projectId: string | null }) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+      <a href="#/exec" className="font-medium text-primary hover:underline">실행 장소</a>
+      {projectId && (
+        <a href={`#/projects/${enc(projectId)}`} className="font-medium text-primary hover:underline">무인 실행 허용 요청</a>
+      )}
+    </span>
+  );
 }
 
 export function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () => void }) {
@@ -184,10 +197,15 @@ function ControlRow({ c, onChanged }: { c: Control; onChanged: () => void }) {
       </div>
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
         {lead ? <AgentChip id={lead.id} size={26} showMood className="text-sm" /> : <span className="text-xs text-muted-foreground">담당 에이전트가 없어요 — 지켜보지 않아요</span>}
-        <Tone tone={u.tone} title={c.unattended.reason}>
+        <Tone tone={u.tone}>
           <span aria-hidden="true">{u.sym}</span>
           {u.text}
         </Tone>
+        {!c.unattended.isolated && !c.unattended.allowLocal && (
+          <span className="basis-full text-xs text-pretty text-muted-foreground">
+            {NO_UNATTENDED_TEXT} <NoUnattendedNext projectId={c.id} />
+          </span>
+        )}
         {c.currentRun && <StateBadge k={c.currentRun.status} text={`${runKindLabel(c.currentRun)} 도는 중`} />}
         {c.strikes > 0 && (
           <Tone tone="bad" title={c.cooldownUntil ?? undefined}>
@@ -232,6 +250,12 @@ function WakeRow({ w }: { w: Wake }) {
         {skip && (
           <div className="text-xs text-warn" title={w.error ?? undefined}>
             {skip}
+            {w.skipReason === "no_isolated_executor" && (
+              <>
+                {" "}
+                <NoUnattendedNext projectId={w.projectId} />
+              </>
+            )}
           </div>
         )}
         {detail && <div className="truncate text-xs text-muted-foreground" title={detail}>{detail}</div>}
@@ -297,10 +321,10 @@ function AddRoutine({ onChanged }: { onChanged: () => void }) {
   return (
     <form className="mt-3 grid gap-3 rounded-2xl bg-muted/40 p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_10rem_10rem_minmax(0,1fr)_auto] lg:items-end" onSubmit={(e) => e.preventDefault()}>
       <div className="min-w-0">
-        <Label htmlFor="rt-project" className="mb-1.5 block text-xs text-muted-foreground">
+        <Label htmlFor="rt-project" className="mb-1.5 block text-[13px] font-medium">
           프로젝트
         </Label>
-        <NativeSelect id="rt-project" value={projectId} onChange={(e) => setProjectId(e.target.value)} className="w-full" size="sm">
+        <NativeSelect id="rt-project" value={projectId} onChange={(e) => setProjectId(e.target.value)} className="w-full">
           <NativeSelectOption value="">고르세요</NativeSelectOption>
           {dir.projects.map((p) => (
             <NativeSelectOption key={p.id} value={p.id}>
@@ -310,10 +334,10 @@ function AddRoutine({ onChanged }: { onChanged: () => void }) {
         </NativeSelect>
       </div>
       <div>
-        <Label htmlFor="rt-kind" className="mb-1.5 block text-xs text-muted-foreground">
+        <Label htmlFor="rt-kind" className="mb-1.5 block text-[13px] font-medium">
           종류
         </Label>
-        <NativeSelect id="rt-kind" value={kind} onChange={(e) => setKind(e.target.value)} className="w-full" size="sm">
+        <NativeSelect id="rt-kind" value={kind} onChange={(e) => setKind(e.target.value)} className="w-full">
           {Object.entries(KIND).map(([k, label]) => (
             <NativeSelectOption key={k} value={k}>
               {label}
@@ -322,16 +346,16 @@ function AddRoutine({ onChanged }: { onChanged: () => void }) {
         </NativeSelect>
       </div>
       <div>
-        <Label htmlFor="rt-schedule" className="mb-1.5 block text-xs text-muted-foreground">
+        <Label htmlFor="rt-schedule" className="mb-1.5 block text-[13px] font-medium">
           일정(분 시 일 월 요일, UTC)
         </Label>
-        <Input id="rt-schedule" value={schedule} maxLength={100} onChange={(e) => setSchedule(e.target.value)} className="h-8 font-mono text-xs" />
+        <Input id="rt-schedule" value={schedule} maxLength={100} onChange={(e) => setSchedule(e.target.value)} className="font-mono text-[13px]" />
       </div>
       <div className="min-w-0">
-        <Label htmlFor="rt-command" className="mb-1.5 block text-xs text-muted-foreground">
+        <Label htmlFor="rt-command" className="mb-1.5 block text-[13px] font-medium">
           고정 정책의 명령(정책 명령만)
         </Label>
-        <NativeSelect id="rt-command" value={command} onChange={(e) => setCommand(e.target.value)} className="w-full" size="sm" disabled={kind !== "custom"}>
+        <NativeSelect id="rt-command" value={command} onChange={(e) => setCommand(e.target.value)} className="w-full" disabled={kind !== "custom"}>
           <NativeSelectOption value="">{kind !== "custom" ? "필요 없어요" : commands.length === 0 ? "고정한 정책이 없어요" : "고르세요"}</NativeSelectOption>
           {commands.map((c) => (
             <NativeSelectOption key={c} value={c}>
@@ -347,8 +371,7 @@ function AddRoutine({ onChanged }: { onChanged: () => void }) {
         ok="정기 점검을 더했어요"
         after={onChanged}
         disabled={!ready}
-        size="sm"
-        className="rounded-full"
+        className="rounded-full px-5"
       >
         <Plus /> 더하기
       </ActionButton>
@@ -389,16 +412,29 @@ export function HeartbeatPage() {
         description="담당 에이전트가 정해진 간격으로 깨어나 새 변경·할 일·정기 점검을 살펴요. 사람 없이 코드를 돌리는 일은 격리 실행 장소나 적용된 허용 카드가 있을 때만 해요."
         meta={
           <>
-            {o.tick.running ? <Tone tone="info">● 도는 중</Tone> : <Tone tone="muted">○ 쉬는 중</Tone>}
+            {/* 모두 멈춤 중이면 '쉬는 중'이 아니라 멈춤 — 틱은 돌아도 새 자동 실행을 시작하지 않는다(ORB-268 S009) */}
+            {o.estop.on ? <Tone tone="bad">■ 모두 멈춤</Tone> : o.tick.running ? <Tone tone="info">● 도는 중</Tone> : <Tone tone="muted">○ 쉬는 중</Tone>}
             {last?.at ? <When iso={last.at} prefix="마지막 틱 " /> : <span>아직 돈 적 없어요</span>}
             {o.tick.nextAt ? <When iso={o.tick.nextAt} prefix="다음 틱 " /> : <span>이 화면의 데몬은 틱을 돌리지 않아요</span>}
             {o.tick.intervalSec !== null && <span className="tnum">간격 {o.tick.intervalSec}초</span>}
           </>
         }
         actions={
-          <ActionButton onAct={() => post("/api/heartbeat/tick", {})} ok="한 바퀴 돌렸어요" after={refresh} size="sm" variant="outline" className="rounded-full" disabled={o.tick.running || viewer} title={viewer ? VIEW_ONLY_REASON : undefined}>
-            <RefreshCw /> 지금 한 바퀴
-          </ActionButton>
+          <>
+            <ActionButton onAct={() => post("/api/heartbeat/tick", {})} ok="한 바퀴 돌렸어요" after={refresh} size="sm" variant="outline" className="rounded-full" disabled={o.tick.running || viewer} title={viewer ? VIEW_ONLY_REASON : undefined}>
+              <RefreshCw /> 지금 한 바퀴
+            </ActionButton>
+            <Button
+              size="sm"
+              className="rounded-full"
+              onClick={() => {
+                setAdding(true);
+                setTimeout(() => jumpToForm("routines"), 0);
+              }}
+            >
+              <CalendarClock /> 점검 더하기
+            </Button>
+          </>
         }
       />
       <EstopPanel estop={o.estop} onChanged={refresh} />
@@ -431,11 +467,14 @@ export function HeartbeatPage() {
       </Section>
       <Section
         title="정기 점검"
+        id="routines"
         description="의존성·비밀·문서는 읽기만 하고, 정책 명령은 무인 실행 조건을 따라요. 놓친 실행은 몰아서 돌리지 않아요."
         action={
-          <Button size="sm" variant="ghost" className="rounded-full" onClick={() => setAdding((v) => !v)} aria-expanded={adding}>
-            <CalendarClock /> {adding ? "닫기" : "점검 더하기"}
-          </Button>
+          adding ? (
+            <Button size="sm" variant="ghost" className="rounded-full" onClick={() => setAdding(false)}>
+              닫기
+            </Button>
+          ) : undefined
         }
         bodyClassName="px-2 pb-3"
       >

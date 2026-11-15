@@ -5,10 +5,11 @@ import { useRef, useState } from "react";
 import { keepDefaultProject } from "@/lib/project-pick";
 import { ArrowRight, Eye, EyeOff, Power, Sparkles, Undo2, Wand2 } from "lucide-react";
 import { cn } from "cn";
+import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { ActionButton, Actor, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Shimmer, StateBadge, Tone, When } from "@/components/common";
+import { ActionButton, Actor, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Shimmer, StateBadge, Tone, When, jumpToForm } from "@/components/common";
 import { useApi } from "@/hooks/use-api";
 import { REJECTED_NOTE, SKILL_STATE, cardBadge, skillStateOf, skillTabOf } from "@/lib/skills";
 import { useDir } from "@/hooks/use-directory";
@@ -319,14 +320,21 @@ export function SkillsPage() {
         title="스킬"
         description="다시 쓸 만한 절차와 참고 글·코드·양식을 묶은 폴더예요. 켜진 스킬만 두뇌 지시에 자료로 붙고, Orbit 은 파일을 실행하지 않아요."
         actions={
-          <NativeSelect value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="프로젝트로 거르기" className="max-w-[16rem]">
-            <NativeSelectOption value="">모든 범위</NativeSelectOption>
-            {dir.projects.map((p) => (
-              <NativeSelectOption key={p.id} value={p.id}>
-                {p.name} + 전체
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+          <>
+            <NativeSelect value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="프로젝트로 거르기" className="max-w-[16rem]">
+              <NativeSelectOption value="">모든 범위</NativeSelectOption>
+              {dir.projects.map((p) => (
+                <NativeSelectOption key={p.id} value={p.id}>
+                  {p.name} + 전체
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+            {!readOnly && (
+              <Button size="sm" className="rounded-full" onClick={() => jumpToForm("skill-draft")}>
+                <Wand2 /> 새 스킬 만들기
+              </Button>
+            )}
+          </>
         }
         meta={
           <>
@@ -367,7 +375,7 @@ export function SkillsPage() {
           </Tabs>
         </Section>
         <div className="min-w-0 space-y-6">
-          <Section title="대화로 만들기" description="의도를 말하고, 초안을 시험하고, 사람 의견으로 고쳐요."><DraftLauncher readOnly={readOnly} isOwner={isOwner} /></Section>
+          <Section title="대화로 만들기" id="skill-draft" description="의도를 말하고, 초안을 시험하고, 사람 의견으로 고쳐요."><DraftLauncher readOnly={readOnly} isOwner={isOwner} /></Section>
           <ProposeForm readOnly={readOnly} isOwner={isOwner} onDone={refresh} />
           <Candidates items={q.data.candidates} readOnly={readOnly} onChange={refresh} />
         </div>

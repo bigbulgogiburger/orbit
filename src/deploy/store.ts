@@ -21,8 +21,21 @@ export function ensureDeploy(app: App): void {
     "CREATE TABLE deployments (id TEXT PRIMARY KEY, approval_id TEXT NOT NULL UNIQUE, card_id TEXT NOT NULL, version INTEGER NOT NULL, target_id TEXT NOT NULL, unresolved INTEGER NOT NULL, data TEXT NOT NULL, UNIQUE(card_id,version));" +
     "CREATE UNIQUE INDEX deploy_one_target ON deployments(target_id) WHERE unresolved=1;",
     // ORB-233 프로젝트마다 기본 배포 대상 하나 — 대상 칸에 두지 않는다(대상 해시가 바뀌어 낸 카드가 낡지 않게).
-    "CREATE TABLE deploy_defaults (project_id TEXT PRIMARY KEY, target_id TEXT NOT NULL);"
+    "CREATE TABLE deploy_defaults (project_id TEXT PRIMARY KEY, target_id TEXT NOT NULL);",
+    // ORB-273 마지막 대상 확인 결과 — 대상 칸(JSON)에 두지 않는다(대상 해시·설정 잠금과 무관하게). 이유는 코드만(비밀·원문 없음).
+    "CREATE TABLE deploy_verifications (target_id TEXT PRIMARY KEY, at TEXT NOT NULL, ok INTEGER NOT NULL, reason TEXT NOT NULL);"
   ]);
+}
+/** 마지막 대상 확인(ORB-273) — 실패 이유는 다음 확인 전까지 대상 칸에 남는다. reason 은 오류 코드(대문자 낱말)만. */
+export type LastVerify = { at: string; ok: boolean; reason: string };
+export function recordVerify(app: App, targetId: string, ok: boolean, error?: unknown): void {
+  const m = error instanceof Error ? /^([A-Z][A-Z0-9_]{2,59})\b/.exec(error.message) : null;
+  const reason = ok ? "" : (m?.[1] ?? "VERIFY_FAILED");
+  run(app.db, "INSERT INTO deploy_verifications VALUES (?,?,?,?) ON CONFLICT(target_id) DO UPDATE SET at=excluded.at, ok=excluded.ok, reason=excluded.reason", targetId, app.now().toISOString(), ok ? 1 : 0, reason);
+}
+export function lastVerify(app: App, targetId: string): LastVerify | null {
+  const r = one<{ at: string; ok: number; reason: string }>(app.db, "SELECT at, ok, reason FROM deploy_verifications WHERE target_id=?", targetId);
+  return r ? { at: r.at, ok: r.ok === 1, reason: r.reason } : null;
 }
 export function parseSpec(input: Record<string, unknown>): TargetSpec {
   only(input, ["name", "projectId", "endpoint", "job", "transport", "parameters", "artifact"]);
