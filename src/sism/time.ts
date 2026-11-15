@@ -53,7 +53,7 @@ export function mmHours(app: App): number {
 
 /** "YYYY-MM" 달 → 그 달의 날짜 범위(끝은 다음 달 1일, 미포함)와 UTC 시각 범위. */
 export function monthRange(month: unknown): { month: string; fromDate: string; toDate: string; fromIso: string; toIso: string } {
-  if (typeof month !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new OrbitError("BAD_INPUT", "달은 YYYY-MM 이어야 한다");
+  if (typeof month !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new OrbitError("BAD_INPUT", "달은 YYYY-MM 이어야 해요");
   const [y, m] = month.split("-").map(Number) as [number, number];
   const from = new Date(Date.UTC(y, m - 1, 1));
   const to = new Date(Date.UTC(y, m, 1));
@@ -101,7 +101,7 @@ const toEntry = (r: Record<string, unknown>): TimeEntry => ({
 export function getTimeEntry(app: App, id: string): TimeEntry {
   ensureSism(app);
   const r = one<Record<string, unknown>>(app.db, `${SELECT} WHERE t.id = ?`, id);
-  if (r === undefined) throw new OrbitError("NOT_FOUND", `공수 기록이 없다: ${id}`);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", `공수 기록이 없어요: ${id}`);
   return toEntry(r);
 }
 
@@ -132,8 +132,8 @@ function workRef(app: App, projectId: string, v: unknown): string | null {
   if (v === undefined || v === null || v === "") return null;
   const id = idOf(v, "일감");
   const w = one<{ project_id: string }>(app.db, "SELECT project_id FROM work_items WHERE id = ?", id);
-  if (w === undefined) throw new OrbitError("NOT_FOUND", `일감이 없다: ${id}`);
-  if (w.project_id !== projectId) throw new OrbitError("BAD_INPUT", "일감은 같은 프로젝트여야 한다");
+  if (w === undefined) throw new OrbitError("NOT_FOUND", `일감이 없어요: ${id}`);
+  if (w.project_id !== projectId) throw new OrbitError("BAD_INPUT", "일감은 같은 프로젝트여야 해요");
   return id;
 }
 
@@ -167,7 +167,7 @@ export function addTimeEntry(app: App, i: TimeInput, actor: string): TimeEntry {
 }
 
 function mustBeClaimed(e: TimeEntry): void {
-  if (e.status !== "claimed") throw new OrbitError("CONFLICT", "확정한 공수는 고치거나 지울 수 없다 — 정정 기록을 새로 쓰세요");
+  if (e.status !== "claimed") throw new OrbitError("CONFLICT", "확정한 공수는 고치거나 지울 수 없어요 — 정정 기록을 새로 쓰세요");
 }
 
 /** 미확정 기록만 고친다(version 을 맞춰야 한다). 이 기록을 묶은 "공수 확정" 카드는 낡음으로 만료된다. */
@@ -176,7 +176,7 @@ export function updateTimeEntry(app: App, id: string, version: number, patch: Re
   return tx(app.db, () => {
     const cur = getTimeEntry(app, id);
     mustBeClaimed(cur);
-    if (cur.version !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤다 — 새로 읽고 다시 하세요", { version: cur.version });
+    if (cur.version !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤어요 — 새로 읽고 다시 하세요", { version: cur.version });
     const minutes = patch.minutes === undefined ? cur.minutes : minutesOf(patch.minutes, cur.corrects === null ? 1 : 0);
     const date = patch.date === undefined ? cur.date : dateOnly(patch.date, "날짜");
     const note = patch.note === undefined ? cur.note : (optText(patch.note, "메모", { max: 500 }) ?? "");
@@ -187,7 +187,7 @@ export function updateTimeEntry(app: App, id: string, version: number, patch: Re
       "UPDATE time_entries SET minutes = ?, date = ?, note = ?, person_id = ?, work_item_id = ?, updated_at = ?, version = version + 1 WHERE id = ? AND version = ? AND status = 'claimed'",
       minutes, date, note, personId, workItemId, app.now().toISOString(), id, version,
     );
-    if (n !== 1) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤다");
+    if (n !== 1) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤어요");
     audit(app, actor, "sism.time.update", id, { fields: Object.keys(patch) });
     app.bus.emit("sism", { id, projectId: cur.projectId });
     return getTimeEntry(app, id);
@@ -217,7 +217,7 @@ export function correctTimeEntry(app: App, id: string, i: { minutes: unknown; da
   return tx(app.db, () => {
     const orig = getTimeEntry(app, id);
     if (orig.status !== "confirmed") throw new OrbitError("CONFLICT", "미확정 기록은 정정 기록 없이 바로 고치세요");
-    if (orig.correctedBy !== null) throw new OrbitError("CONFLICT", `이미 정정 기록이 있다: ${orig.correctedBy}`);
+    if (orig.correctedBy !== null) throw new OrbitError("CONFLICT", `이미 정정 기록이 있어요: ${orig.correctedBy}`);
     const date = i.date === undefined || i.date === null || i.date === "" ? orig.date : dateOnly(i.date, "날짜");
     const note = optText(i.note, "메모", { max: 500 }) ?? `정정: ${orig.id}`;
     const nid = newId("time", app.now());
@@ -319,7 +319,7 @@ export const snapshotHash = (entries: readonly TimeSnap[]): string => `sha256:${
 const CONFIRM_OPTIONS: readonly ApprovalOption[] = [
   { answer: "approve", label: "확정", effect: "적용하면 이 카드에 보인 기록들만 확정돼요. 확정한 기록은 고칠 수 없고, 바로잡을 땐 정정 기록을 새로 써요." },
   { answer: "reject", label: "거절", effect: "확정하지 않아요. 기록은 미확정(추정) 그대로 남아요." },
-  { answer: "hold", label: "보류", effect: "보류로만 기록해요. 다시 정하려면 새 카드를 받으세요." },
+  { answer: "hold", label: "보류", effect: "보류로만 기록합니다. 다시 정하려면 새 카드를 받으세요." },
 ];
 
 function lineOf(e: TimeEntry): string {
@@ -338,15 +338,15 @@ export function requestTimeConfirm(app: App, i: { projectId: unknown; month: unk
   const r = monthRange(i.month);
   const project = getProject(app, projectId);
   const rows = listTimeEntries(app, { projectId, month: r.month, status: "claimed", limit: 2000 }).sort((a, b) => (a.date === b.date ? a.id.localeCompare(b.id) : a.date.localeCompare(b.date)));
-  if (rows.length === 0) throw new OrbitError("CONFLICT", `${r.month} 에 확정할 미확정 공수가 없다`);
+  if (rows.length === 0) throw new OrbitError("CONFLICT", `${r.month} 에 확정할 미확정 공수가 없어요`);
   let picked = rows.slice(0, CONFIRM_BATCH);
   const bodyOf = (xs: TimeEntry[]): string => {
     const total = xs.reduce((s, e) => s + e.minutes, 0);
     const rest = rows.length - xs.length;
     return [
       `${project.name} 의 ${r.month} 미확정 공수 ${xs.length}건(합계 ${fmtMinutes(total)})을 확정할까요?`,
-      "확정하면 이 기록들은 고칠 수 없고, 바로잡을 일은 정정 기록으로 새로 씁니다. 월 합계·M/M·보고서는 확정한 기록만 셉니다.",
-      "자기 공수는 자기가 확정하지 않아요 — 승인해도 답한 사람의 기록은 남겨 두고, 다른 승인자가 다음 카드로 확정합니다.",
+      "확정하면 이 기록들은 고칠 수 없고, 바로잡을 일은 정정 기록으로 새로 써요. 월 합계·M/M·보고서는 확정한 기록만 세요.",
+      "자기 공수는 자기가 확정하지 않아요 — 승인해도 답한 사람의 기록은 남겨 두고, 다른 승인자가 다음 카드로 확정해요.",
       ...(rest > 0 ? [`나머지 ${rest}건은 이 카드에 들어 있지 않아요 — 적용한 뒤 다음 카드로 확정하세요.`] : []),
       "",
       ...xs.map(lineOf),
@@ -382,19 +382,19 @@ registerApprovalKind("time-confirm", {
   answerBlock: (_app, a, personId, answer) => {
     if (answer !== "approve") return null;
     const entries = entriesOf(a);
-    return entries !== null && entries.length > 0 && entries.every((e) => e.personId === personId) ? "이 카드의 공수가 모두 자기 것이다 — 자기 공수는 다른 승인자가 확정한다" : null;
+    return entries !== null && entries.length > 0 && entries.every((e) => e.personId === personId) ? "이 카드의 공수가 모두 자기 것이에요 — 자기 공수는 다른 승인자가 확정해요" : null;
   },
   // 적용 직전(적용 덩어리 안): 스냅샷 해시가 맞고, 묶인 기록이 모두 아직 미확정이며, 카드를 낸 때와 한 칸도 다르지 않아야 한다.
   staleReason: (app, a) => {
     ensureSism(app);
     const entries = entriesOf(a);
-    if (entries === null) return "카드에 공수 스냅샷이 없다";
-    if (snapshotHash(entries) !== (a.payload as ConfirmPayload).hash) return "카드의 공수 스냅샷이 깨졌다";
+    if (entries === null) return "카드에 공수 스냅샷이 없어요";
+    if (snapshotHash(entries) !== (a.payload as ConfirmPayload).hash) return "카드의 공수 스냅샷이 깨졌어요";
     for (const e of entries) {
       const row = one<Record<string, unknown>>(app.db, "SELECT * FROM time_entries WHERE id = ?", String(e.id));
       // 내부 id 는 이유 글에 붙이지 않는다 — 사람에게 뜻이 없고 화면에 그대로 보였다(ORB-255 Z-24)
-      if (row === undefined) return "카드를 낸 뒤 공수 기록이 지워졌다";
-      if (row.status !== "claimed") return "카드의 공수 기록 중 이미 확정된 것이 있다";
+      if (row === undefined) return "카드를 낸 뒤 공수 기록이 지워졌어요";
+      if (row.status !== "claimed") return "카드의 공수 기록 중 이미 확정된 것이 있어요";
       const now = snapOf({
         id: String(row.id),
         projectId: String(row.project_id),
@@ -405,14 +405,14 @@ registerApprovalKind("time-confirm", {
         note: String(row.note),
         corrects: sv(row.corrects),
       });
-      if (JSON.stringify(now) !== JSON.stringify(e)) return "카드를 낸 뒤 공수 기록이 바뀌었다";
+      if (JSON.stringify(now) !== JSON.stringify(e)) return "카드를 낸 뒤 공수 기록이 바뀌었어요";
     }
     return null;
   },
   // 그 기록들만 확정한다. 확정자 = 승인한 사람, 확정 시각 = 적용 시각. 승인한 사람 자신의 기록은 확정하지 않고 남긴다(자기 확정 금지).
   apply: (app, a, actor) => {
     const all = entriesOf(a);
-    if (all === null || a.answeredBy === null) throw new OrbitError("CONFLICT", "확정할 기록이나 승인한 사람을 알 수 없다");
+    if (all === null || a.answeredBy === null) throw new OrbitError("CONFLICT", "확정할 기록이나 승인한 사람을 알 수 없어요");
     const entries = all.filter((e) => e.personId !== a.answeredBy);
     const own = all.length - entries.length;
     const at = app.now().toISOString();
@@ -427,10 +427,10 @@ registerApprovalKind("time-confirm", {
       n += changed;
       if (changed === 1) minutes += Number(e.minutes);
     }
-    if (n !== entries.length) throw new OrbitError("CONFLICT", "확정하려던 기록 일부가 이미 바뀌었다");
+    if (n !== entries.length) throw new OrbitError("CONFLICT", "확정하려던 기록 일부가 이미 바뀌었어요");
     audit(app, actor, "sism.time.confirm", a.id, { count: n, minutes, by: a.answeredBy, ownLeft: own });
     app.bus.emit("sism", { id: a.id, projectId: a.projectId ?? undefined });
-    return `공수 ${n}건(${fmtMinutes(minutes)})을 확정했다${own > 0 ? ` · 승인한 사람 자신의 공수 ${own}건은 남겼다(다른 승인자가 확정)` : ""}`;
+    return `공수 ${n}건(${fmtMinutes(minutes)})을 확정했어요${own > 0 ? ` · 승인한 사람 자신의 공수 ${own}건은 남겼어요(다른 승인자가 확정)` : ""}`;
   },
 });
 

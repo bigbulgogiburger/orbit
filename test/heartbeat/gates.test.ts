@@ -177,7 +177,7 @@ test("ORB-145 ESTOP: 사람 위임 입장(stage start)·검사 직전(stage chec
   }
   // 자동 일의 이유 문구는 그대로다.
   const auto = admit(w.app, req(w.project.id, "auto", "delegate"));
-  assert.equal(auto.ok === false && auto.reason, "모두 멈춤(ESTOP) 중 — 새 자동 실행을 시작하지 않는다");
+  assert.equal(auto.ok === false && auto.reason, "모두 멈춤(ESTOP) 중 — 새 자동 실행을 시작하지 않아요");
   // 깨진 ESTOP 은 사람 위임에도 문제 문구로 막는다(fail-closed).
   writeFileSync(estopPath(w.home), "not json");
   const broken = admit(w.app, human(w.project.id, "check", true));

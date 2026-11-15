@@ -31,16 +31,16 @@ export function ensureObserve(app: App): void {
 export function getTemplate(app: App, id: string): Template {
   ensureObserve(app);
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM observe_templates WHERE id = ?", id);
-  if (!r) throw new OrbitError("NOT_FOUND", "명령 틀이 없다");
+  if (!r) throw new OrbitError("NOT_FOUND", "명령 틀이 없어요");
   return { id: String(r.id), sourceId: String(r.source_id), version: Number(r.version), spec: JSON.parse(String(r.spec)), hash: String(r.hash), status: r.status as Template["status"], approvalId: r.approval_id as string | null, test: r.test === null ? null : JSON.parse(String(r.test)), createdBy: String(r.created_by), at: String(r.at), updatedAt: String(r.updated_at) };
 }
 export const owner = (app: App, personId: string): void => {
-  if (getPerson(app, personId).role !== "owner") throw new OrbitError("FORBIDDEN", "전체 owner 만 정할 수 있다");
+  if (getPerson(app, personId).role !== "owner") throw new OrbitError("FORBIDDEN", "전체 owner 만 정할 수 있어요");
 };
 export function getSource(app: App, id: string): Source {
   ensureObserve(app);
   const r = one<{ data: string }>(app.db, "SELECT data FROM observe_sources WHERE id = ?", id);
-  if (!r) throw new OrbitError("NOT_FOUND", "관측 원천이 없다");
+  if (!r) throw new OrbitError("NOT_FOUND", "관측 원천이 없어요");
   const s = JSON.parse(r.data) as Source;
   s.connection = parseConnection(s.connection); // persisted commands are revalidated at every boundary
   return s;
@@ -200,7 +200,7 @@ export function configureSsh(app: App, id: string, patch: Record<string, unknown
 export function setAction(app: App, sourceId: string, input: Record<string, unknown>, personId: string): Action {
   owner(app, personId);
   const s = getSource(app, sourceId);
-  if (s.connection.kind !== "ssh") throw new OrbitError("FORBIDDEN", "AWS 는 읽기만 한다 — 바꾸기·배포 권한 없음");
+  if (s.connection.kind !== "ssh") throw new OrbitError("FORBIDDEN", "AWS 는 읽기만 해요 — 바꾸기·배포 권한 없음");
   only(input, ["name", "kind", "target"]);
   actionWords(input.kind, input.target);
   const name = word(input.name);

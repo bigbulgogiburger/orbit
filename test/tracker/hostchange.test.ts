@@ -169,7 +169,7 @@ test("출처별 근거: 호스트 '성공'은 미입증 주장(실행 수·실�
   assert.deepEqual(p.host.evidence.map((e) => [e.name, e.result]), [["ci/test", "passed"], ["lint", "unknown"], ["ci/jenkins", "passed"]]);
   assert.equal(p.unproven.length, 2, p.unproven.join("\n"));
   for (const u of p.unproven) {
-    assert.match(u, /호스트는 성공이라 했지만 확인하지 못했다/);
+    assert.match(u, /호스트는 성공이라 했지만 확인하지 못했어요/);
     for (const why of ["몇 개가 실제로 돌고", "누가 어디서 돌렸는지", "가려진 실패가 없는지", "어떤 검사 규칙으로"]) assert.ok(u.includes(why), `${why} 가 미입증 이유에 없다: ${u}`);
   }
   const miss = p.missing.join("\n");
@@ -196,10 +196,10 @@ test("head 가 이 PC 에 없으면 묶지 않는다 — Orbit 은 받아 오지
   const hc = await importHostChange(app, t.id, 8, "test");
   assert.equal(hc.status, "ok");
   assert.equal(hc.bound, null);
-  assert.match(hc.unbound ?? "", /이 PC 의 프로젝트 저장소에 없다/);
+  assert.match(hc.unbound ?? "", /이 PC 의 프로젝트 저장소에 없어요/);
   assert.equal(hc.fetchHint, "git fetch up pull/8/head main");
   assert.deepEqual(hc.evidence, []);
-  assert.ok(hc.notes.some((n) => n.includes("check run 을 읽지 못했다")), hc.notes.join("\n"));
+  assert.ok(hc.notes.some((n) => n.includes("check run 을 읽지 못했어요")), hc.notes.join("\n"));
   assert.ok(gh.calls().every((c) => c.args[0] === "api" && c.args[2] === "GET"));
   // 그 head 는 이 PC 에 없으니 바깥 코드 문에 걸릴 것도 없다 — 하지만 나중에 받아 오면 그 커밋은 바깥 코드다(본 head 를 기억한다)
   assert.equal((await hostChangesOfHead(app, { repoRoot: root, commit: MISSING, tree: "0".repeat(40) })).length, 1);
@@ -258,7 +258,7 @@ test("바깥 head 검사: 신뢰 없으면 EXTERNAL_HEAD 거절(영수증 없음
   const hc = await importHostChange(app, t.id, 7, "test");
   const no = await checkNow(app, s.dir, "test", { head: s.head, base: s.base });
   assert.deepEqual([no.outcome, no.code], ["refused", "EXTERNAL_HEAD"]);
-  assert.match(no.message ?? "", /바깥 변경 o\/n#7 의 코드다/);
+  assert.match(no.message ?? "", /바깥 변경 o\/n#7 의 코드예요/);
   assert.equal((await receiptsIn(s.dir, s.home)), 0, "거절했는데 검사가 돌았다");
   git(s.dir, ["commit", "-q", "--amend", "--no-edit", "--date=2001-01-01T00:00:00"], { configs: ["user.name=T", "user.email=t@example.invalid", "commit.gpgsign=false"] });
   const amended = git(s.dir, ["rev-parse", "HEAD"]).trim();
@@ -268,7 +268,7 @@ test("바깥 head 검사: 신뢰 없으면 EXTERNAL_HEAD 거절(영수증 없음
   // 확인 창이 보인 커밋(amended)과 검사할 커밋(s.head)이 다르면 — 그사이 가지가 움직인 것 — 돌지 않는다(Codex r1)
   const moved = await checkNow(app, s.dir, "test", { head: s.head, base: s.base, trustExternal: amended });
   assert.deepEqual([moved.outcome, moved.code], ["refused", "EXTERNAL_HEAD"], "본 커밋이 아닌 head 에 신뢰가 쓰였다");
-  assert.match(moved.message ?? "", /확인한 head\(.{12}\)와 지금 검사할 head\(.{12}\)가 다르다/);
+  assert.match(moved.message ?? "", /확인한 head\(.{12}\)와 지금 검사할 head\(.{12}\)가 달라요/);
   assert.equal((await receiptsIn(s.dir, s.home)), 0);
   assert.ok(!listAudit(app, { subject: hc.id }).some((a) => a.action === "hostchange.trust"), "거절했는데 신뢰 감사가 남았다");
   for (const bad of [true, "yes", s.head.slice(0, 12), s.head.toUpperCase()]) assert.throws(() => trustHeadOf(bad), (e: unknown) => e instanceof OrbitError && e.code === "BAD_INPUT", String(bad));
@@ -313,7 +313,7 @@ test("위임은 바깥 변경의 코드 위에서 시작하지 않는다 — bas
   const hc = await importHostChange(w.app, t.id, 4, "test");
   await assert.rejects(
     async () => (await beginDelegate(w.app, { workItemId: w.work.id, actor: "person:test", trigger: "human" })),
-    (e: unknown) => e instanceof OrbitError && e.code === "HOLD" && /바깥 변경 o\/n#4 의 코드다/.test(e.message),
+    (e: unknown) => e instanceof OrbitError && e.code === "HOLD" && /바깥 변경 o\/n#4 의 코드예요/.test(e.message),
   );
   assert.deepEqual(listRuns(w.app, { projectId: w.project.id }), [], "바깥 코드 위에서 위임 run 이 생겼다");
   gh.setApi("repos/o/n/pulls/4", ghPull(4, w.base, w.base, { merged: true }));
@@ -364,7 +364,7 @@ test("옛 GitLab(diff_refs 없음): 호스트가 base 를 안 알려 주면 이 
   const t = addTracker(app, { projectId: project.id, kind: "gitlab", baseUrl: m.base, projectPath: "g/p" }, "test");
   const hc = await importHostChange(app, t.id, "!2", "test");
   assert.deepEqual([hc.state, hc.crossRepo, hc.hostBase, hc.bound?.base, hc.bound?.baseFrom], ["merged", true, null, s.base, "local"]);
-  assert.ok(hc.notes.some((n) => n.includes("호스트가 알려 주지 않아 이 PC 의 refs/heads/main 로 구했다")), hc.notes.join("\n"));
+  assert.ok(hc.notes.some((n) => n.includes("호스트가 알려 주지 않아 이 PC 의 refs/heads/main 로 구했어요")), hc.notes.join("\n"));
 });
 
 test("API 권한: 받기·다시 읽기·지우기는 그 프로젝트 canApprove — 보는이·구성원 아닌 approver 는 403 이고 아무것도 바뀌지 않는다, 다른 저장소 주소는 403", async () => {
@@ -476,7 +476,7 @@ test("CLI: orbit change add·list·show·refresh·remove — 그리고 orbit che
   assert.ok(no.err.includes(`--trust-external ${s.head}`), "거절 글이 믿을 커밋을 알려 주지 않는다");
   const wrong = await orbit("check", "run", "--head", s.head, "--base", s.base, "--trust-external", s.base);
   assert.equal(wrong.code, 2, wrong.out + wrong.err);
-  assert.match(wrong.err, /다르다/);
+  assert.match(wrong.err, /달라요/);
   assert.equal((await orbit("check", "run", "--head", s.head, "--base", s.base, "--trust-external", "abc")).code, 64);
   assert.equal((await orbit("check", "run", "--head", s.head, "--base", s.base, "--trust-external")).code, 64, "값 없는 --trust-external 을 믿음으로 받았다");
   const yes = await orbit("check", "run", "--head", s.head, "--base", s.base, "--trust-external", s.head);
@@ -575,7 +575,7 @@ test("호스트가 알려 준 base 커밋이 이 PC 에 없으면 이 PC 의 가
   gh.setApi("repos/o/n/pulls/7", ghPull(7, s.head, MISSING));
   const hc = await importHostChange(app, t.id, 7, "test");
   assert.equal(hc.bound, null, "호스트 base 가 없는데 이 PC 가지로 묶었다");
-  assert.match(hc.unbound ?? "", /호스트가 알려 준 base 쪽 커밋 ffffffffffff 이 이 PC 저장소에 없다/);
+  assert.match(hc.unbound ?? "", /호스트가 알려 준 base 쪽 커밋 ffffffffffff 이 이 PC 저장소에 없어요/);
   assert.match(hc.fetchHint ?? "", /pull\/7\/head main$/);
   assert.ok(!hc.notes.some((n) => n.includes("refs/heads/main")), hc.notes.join("\n"));
   assert.equal((await hostChangeOfHead(app, { repoRoot: root, commit: s.head, tree: treeOf(s.dir, s.head) }))?.id, hc.id);
@@ -592,7 +592,7 @@ test("부분 복제(partial clone) 저장소에서도 받아 오지 않는다 �
   gh.setApi("repos/o/n/pulls/7", ghPull(7, x, s.base));
   const hc = await importHostChange(app, t.id, 7, "test");
   assert.equal(hc.bound, null);
-  assert.match(hc.unbound ?? "", /이 PC 의 프로젝트 저장소에 없다/);
+  assert.match(hc.unbound ?? "", /이 PC 의 프로젝트 저장소에 없어요/);
   (await hostChangeOfHead(app, { repoRoot: root, commit: s.base, tree: treeOf(s.dir, s.base) })); // tree 모르는 줄을 이 PC 에서 맞춰 보는 길도
   assert.notEqual(tryGit(s.dir, ["--no-lazy-fetch", "cat-file", "-e", `${x}^{commit}`]).status, 0, "Orbit 이 원격(promisor)에서 PR head 를 받아 왔다");
 });

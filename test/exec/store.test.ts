@@ -199,7 +199,7 @@ test("검사 감싸개: docker 장소 프로젝트만 감싸고 정책 명령은
 test("reject: 컨테이너에 넘길 작업 폴더 — .git 없음·.git 폴더(본 저장소)·폴더 안을 가리키는 .git 은 HOLD, 끝난 뒤 .git 이 바뀌거나 서브모듈 자리에 .git 이 생기면 알아챈다", async () => {
   await rejectsCode(() => sealGit(tmp("orbit-exec-nogit-")), "HOLD", ".git 없음");
   const { dir } = initRepo({ "a.txt": "a\n" });
-  await rejectsCode(() => sealGit(dir), "HOLD", ".git 폴더(본 저장소 — 설정을 컨테이너가 바꿀 수 있다)");
+  await rejectsCode(() => sealGit(dir), "HOLD", ".git 폴더(본 저장소 — 설정을 컨테이너가 바꿀 수 있어요)");
   const inside = tmp("orbit-exec-inside-");
   mkdirSync(join(inside, "gd"));
   writeFileSync(join(inside, ".git"), "gitdir: gd\n");
@@ -219,5 +219,5 @@ test("reject: 컨테이너에 넘길 작업 폴더 — .git 없음·.git 폴더(
   const seal2 = await sealGit(desk().desk);
   rmSync(join(seal2.cwd, ".git")); // Windows 의 git 은 .git 을 숨김 파일로 만든다 — 숨김 파일은 덮어쓰기(CREATE_ALWAYS)가 막혀 지우고 쓴다
   writeFileSync(join(seal2.cwd, ".git"), "gitdir: /tmp/evil/.git\n");
-  assert.match(sealBroken(seal2) ?? "", /\.git 이 바뀌었다/);
+  assert.match(sealBroken(seal2) ?? "", /\.git 이 바뀌었어요/);
 });

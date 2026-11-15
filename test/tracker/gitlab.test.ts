@@ -114,7 +114,7 @@ test("reject: 토큰 환경변수가 비어 있으면 요청을 보내지 않고
   assert.equal(t.tokenPresent, false);
   const r = await syncTracker(app, t.id, "test");
   assert.equal(r.status, "failed");
-  assert.match(r.message, /ORBIT_GL_TOKEN 가 비어 있다/);
+  assert.match(r.message, /ORBIT_GL_TOKEN 가 비어 있어요/);
   assert.equal(m.seen.length, 0, "토큰 없이 조용히 요청을 보냈다");
   for (const tokenEnv of ["GITLAB_TOKEN", "orbit_x", "ORBIT_", "glpat-abcdefghijklmnop"]) throwsCode(() => addTracker(app, { projectId: pid, kind: "gitlab", baseUrl: m.base, projectPath: "g/q", tokenEnv }, "test"), "BAD_INPUT", tokenEnv);
   for (const baseUrl of ["https://user:pw@gl.example", "ftp://gl.example", "gl.example", "https://gl.example/?x=1", "https://gl.example/#a", "file:///etc"]) throwsCode(() => addTracker(app, { projectId: pid, kind: "gitlab", baseUrl, projectPath: "g/q" }, "test"), "BAD_INPUT", baseUrl);
@@ -131,7 +131,7 @@ test("reject: 3xx 넘김은 따라가지 않는다 — 넘긴 곳(다른 서버)
   const t = addTracker(app, { projectId: pid, kind: "gitlab", baseUrl: m.base, projectPath: "g/p", tokenEnv: "ORBIT_GL_TOKEN" }, "test");
   const r = await syncTracker(app, t.id, "test");
   assert.equal(r.status, "failed");
-  assert.match(r.message, /다른 주소로 넘기려 했다\(302\)/);
+  assert.match(r.message, /다른 주소로 넘기려 했어요\(302\)/);
   assert.equal(evil.seen.length, 0, "넘김을 따라가 다른 서버에 요청했다(토큰 머리 유출)");
 });
 
@@ -154,7 +154,7 @@ test("페이지: 100개씩 updated_at 순(order_by=updated_at·sort=asc)으로 �
   mocks.splice(mocks.indexOf(m), 1);
   const down = await syncTracker(app, t.id, "test");
   assert.equal(down.status, "failed");
-  assert.match(down.message, /연결하지 못했다/);
+  assert.match(down.message, /연결하지 못했어요/);
   assert.equal(listWork(app).length, 101);
   assert.equal(getTracker(app, t.id).lastResult?.status, "failed");
 });

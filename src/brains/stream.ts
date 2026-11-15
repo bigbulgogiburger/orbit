@@ -26,7 +26,7 @@ export const DIRECT_ARG = /^(?:[A-Za-z0-9_@+=:,./\\ -]|(?![\u0000-\u007F\u01C0-\
 const DIRECT_EXE = /^(?:[A-Za-z0-9_@+=:,./\\ ()-]|(?![\u0000-\u007F\u01C0-\u01C3\u02B0-\u036F\u1AB0-\u1AFF\u1DC0-\u1DFF\u20D0-\u20FF\uFE20-\uFE2F\uFF00-\uFFEF])[\p{L}\p{N}\p{M}]){1,300}$/u;
 
 function assertSafeCli(cli: string): void {
-  if (!(BARE_COMMAND.test(cli) || (SAFE_ARG.test(cli) && /^([A-Za-z]:\\|\/)/.test(cli)))) throw new Error(`실행 파일 이름이 안전하지 않다: ${cli}`);
+  if (!(BARE_COMMAND.test(cli) || (SAFE_ARG.test(cli) && /^([A-Za-z]:\\|\/)/.test(cli)))) throw new Error(`실행 파일 이름이 안전하지 않아요: ${cli}`);
 }
 
 export function assertSafeArgs(cli: string, args: readonly string[]): void {
@@ -36,7 +36,7 @@ export function assertSafeArgs(cli: string, args: readonly string[]): void {
 
 /** 셸 없이 띄울 명령 검사 — 실제로 띄울 실행 파일 경로(file)와 인자. */
 export function assertDirectArgs(file: string, args: readonly string[]): void {
-  if (!DIRECT_EXE.test(file)) throw new Error(`실행 파일 경로가 안전하지 않다: ${file.slice(0, 80)}`);
+  if (!DIRECT_EXE.test(file)) throw new Error(`실행 파일 경로가 안전하지 않아요: ${file.slice(0, 80)}`);
   for (const a of args) if (!DIRECT_ARG.test(a) || a.endsWith("\\")) throw new Error(`안전하지 않은 인자: ${a.slice(0, 40)}`);
 }
 
@@ -193,7 +193,7 @@ type Planned = { mode: "direct"; file: string; args: string[] } | { mode: "shell
 
 export function runStream(o: StreamOptions): Promise<StreamResult> {
   o = { ...o, signal: workSignal(o.signal) };
-  const cancelled: StreamResult = { started: false, exitCode: null, signal: null, ended: "cancelled", closed: true, treeStopped: true, stderr: "종료 신호로 시작하지 않았다", stderrTailTruncated: false, stderrNotes: "종료 신호로 시작하지 않았다", stderrTruncated: false, truncated: false, lines: 0 };
+  const cancelled: StreamResult = { started: false, exitCode: null, signal: null, ended: "cancelled", closed: true, treeStopped: true, stderr: "종료 신호로 시작하지 않았어요", stderrTailTruncated: false, stderrNotes: "종료 신호로 시작하지 않았어요", stderrTruncated: false, truncated: false, lines: 0 };
   if (o.signal?.aborted) return Promise.resolve(cancelled);
   assertSafeCli(o.cli);
   const wrap = commandWrapScope.getStore();
@@ -219,7 +219,7 @@ export function runStream(o: StreamOptions): Promise<StreamResult> {
       if (!("error" in j)) await j.close();
       return cancelled;
     }
-    return "error" in j ? runChild(o, plan, null, `작업 개체를 만들지 못했다(${j.error})`) : runChild(o, plan, j, "");
+    return "error" in j ? runChild(o, plan, null, `작업 개체를 만들지 못했어요(${j.error})`) : runChild(o, plan, j, "");
   });
 }
 
@@ -243,7 +243,7 @@ function runChild(o: StreamOptions, plan: Planned, box: WinJob | null, boxProble
     let inJob = false; // 출발대가 상자에 들어갔는가 — 들기 전의 상자를 끊으면 빈 상자만 끊기고 출발대가 남는다
     let jobNote = boxProblem;
     let child: ChildProcess;
-    const note = (): string => (jobNote === "" ? "" : `\n[orbit] ${jobNote} — 자손 프로세스가 멈췄는지 확인할 수 없다\n`);
+    const note = (): string => (jobNote === "" ? "" : `\n[orbit] ${jobNote} — 자손 프로세스가 멈췄는지 확인할 수 없어요\n`);
     /** 상자를 닫는다(보조 프로세스가 끝나며 상자에 남은 것도 끝난다). */
     const release = (): void => {
       job?.close();
@@ -330,7 +330,7 @@ function runChild(o: StreamOptions, plan: Planned, box: WinJob | null, boxProble
         } catch {
           why = "(글로 바꿀 수 없는 값)";
         }
-        stderrNotes += `[orbit] onSpawn 콜백이 실패해 실행을 멈춘다: ${why}\n`;
+        stderrNotes += `[orbit] onSpawn 콜백이 실패해 실행을 멈춰요: ${why}\n`;
       }
     }
     if (win && child.pid !== undefined) {
@@ -340,7 +340,7 @@ function runChild(o: StreamOptions, plan: Planned, box: WinJob | null, boxProble
         const m: LaunchMessage = plan.mode === "direct" ? { file: plan.file, args: plan.args, env: o.env } : { line: plan.line, env: o.env, shell: process.env.ComSpec ?? "cmd.exe" };
         child.send(m, (e) => {
           if (e === null || e === undefined) return;
-          stderrNotes += `[orbit] 시작 신호를 보내지 못했다: ${e.message}\n`;
+          stderrNotes += `[orbit] 시작 신호를 보내지 못했어요: ${e.message}\n`;
           void killTree(child, job);
         });
       };
@@ -348,7 +348,7 @@ function runChild(o: StreamOptions, plan: Planned, box: WinJob | null, boxProble
       else
         void job.assign(child.pid).then((err) => {
           if (err !== null) {
-            jobNote = `작업 개체에 넣지 못했다(${err})`;
+            jobNote = `작업 개체에 넣지 못했어요(${err})`;
             release();
           } else inJob = true;
           go();

@@ -144,7 +144,7 @@ test("reject: ssh 위임 — 원격 연결 실패(255)는 장소 고장으로 HO
   const r2 = await delegate(w.app, { workItemId: w.work.id, actor: "test", trigger: "human" });
   assert.equal(r2.status, "held");
   assert.equal(r2.outcome, "brain:failed", `${r2.outcome} ${r2.hold ?? ""}`);
-  assert.match(r2.hold ?? "", /원격 저장소에 base 가 없다/);
+  assert.match(r2.hold ?? "", /원격 저장소에 base 가 없어요/);
   assert.equal(r2.workStatus, "blocked", "사람이 원격을 고쳐야 하는데 할 일로 되돌렸다");
   assert.equal(r2.refs.commit, undefined);
   assert.equal(sshCalls(w.bin).some((c) => remoteWords(c).includes("worktree")), false, "base 없이 원격 worktree 를 만들었다");
@@ -157,7 +157,7 @@ test("reject: ssh 위임 — 원격 변경이 패치 상한을 넘으면 잘린 
   try {
     const r = await delegate(w.app, { workItemId: w.work.id, actor: "test", trigger: "human" });
     assert.equal(r.status, "held");
-    assert.match(r.hold ?? "", /바이트를 넘는다/, `${r.outcome} ${r.hold ?? ""}`);
+    assert.match(r.hold ?? "", /바이트를 넘어요/, `${r.outcome} ${r.hold ?? ""}`);
     assert.equal(r.refs.commit, undefined, "잘린 변경으로 후보를 만들었다");
     assert.equal(getWork(w.app, w.work.id).status, "blocked");
   } finally {
@@ -187,7 +187,7 @@ test("reject: ssh — 원격이 답하지 않으면(단계 시간 초과) 장소
   try {
     const r = await runOnSsh(w.app, { location: "far", runId: "run-1", base: w.base, candidateDir: w.cand, profile: brain({ cli: "fake-claude" }), task: { prompt: "MODE=ok" } });
     assert.deepEqual([r.outcome, r.infraFailed], ["hold", true], JSON.stringify(r));
-    assert.match(r.reason ?? "", /답하지 않았다/);
+    assert.match(r.reason ?? "", /답하지 않았어요/);
     assert.equal(r.brain, null, "원격이 답하지 않는데 두뇌를 띄웠다");
   } finally {
     SSH_LIMITS.stepTimeoutSec = LIMITS.stepTimeoutSec;
@@ -206,25 +206,25 @@ test("reject: ssh — 원격이 답하지 않으면(단계 시간 초과) 장소
 test("reject: ssh — 원격 worktree 만들기가 장소 고장(시간 초과)으로 끝나면 이번 run 이 만든 것은 지우되 깨끗하다고 하지 않는다(늦게 생기거나 잠긴 관리 항목이 남을 수 있다) · 이미 있던 자리는 쓰지도 지우지도 않는다(#60)", async () => {
   const run = (w: ReturnType<typeof sshCandWorld>) => runOnSsh(w.app, { location: "far", runId: "run-1", base: w.base, candidateDir: w.cand, profile: brain({ cli: "fake-claude" }), task: { prompt: "MODE=ok" } });
   const leftDir = (w: ReturnType<typeof sshCandWorld>) => existsSync(join(w.remote, ".orbit-wt", "run-1"));
-  const doubt = (notes: readonly string[]) => notes.some((x) => x.includes("남았는지 확인할 수 없다"));
+  const doubt = (notes: readonly string[]) => notes.some((x) => x.includes("남았는지 확인할 수 없어요"));
   SSH_LIMITS.stepTimeoutSec = 2;
   try {
     // 원격 git 은 worktree 를 만들었지만 ssh 가 답하지 않는다 → 장소 고장 HOLD, 지우지만 확인할 수 없다고 알린다.
     const late = sshCandWorld({ hangAfter: "add" });
     const r = await run(late);
     assert.deepEqual([r.outcome, r.infraFailed, r.brain], ["hold", true, null], JSON.stringify(r));
-    assert.match(r.reason ?? "", /답하지 않았다/);
+    assert.match(r.reason ?? "", /답하지 않았어요/);
     assert.equal(remoteWorktrees(late.remote), 1, "만들다 끊긴 원격 worktree 가 남았다");
     assert.equal(leftDir(late), false, "만들다 끊긴 원격 worktree 폴더가 남았다");
     assert.equal(r.cleaned, false, "만들기가 끊겼는데 깨끗하다고 했다");
-    assert.ok(doubt(r.notes) && r.notes.some((x) => x.includes("있던 것은 지웠다")), JSON.stringify(r.notes));
+    assert.ok(doubt(r.notes) && r.notes.some((x) => x.includes("있던 것은 지웠어요")), JSON.stringify(r.notes));
 
     // 원격이 아직 아무것도 만들지 않았다(늦게 만들 수 있다) → 지금 없다고 깨끗하다고 하지 않는다.
     const none = sshCandWorld({ hangOn: "add" });
     const n = await run(none);
     assert.deepEqual([n.outcome, n.infraFailed], ["hold", true]);
     assert.equal(n.cleaned, false, "원격 git 이 늦게 만들 수 있는데 깨끗하다고 했다");
-    assert.ok(doubt(n.notes) && !n.notes.some((x) => x.includes("있던 것은 지웠다")), JSON.stringify(n.notes));
+    assert.ok(doubt(n.notes) && !n.notes.some((x) => x.includes("있던 것은 지웠어요")), JSON.stringify(n.notes));
 
     // 만들다 죽은 git 은 worktree 를 잠근 채(initializing) 남긴다 — 그것도 지운다.
     const half = sshCandWorld({ hangAfter: "add", lockAfterAdd: true });
@@ -241,7 +241,7 @@ test("reject: ssh — 원격 worktree 만들기가 장소 고장(시간 초과)�
     writeFileSync(join(planted, "keep.txt"), "심어 둔 것");
     const t = await run(taken);
     assert.deepEqual([t.outcome, t.infraFailed], ["hold", false], JSON.stringify(t));
-    assert.match(t.reason ?? "", /자리가 이미 있다/);
+    assert.match(t.reason ?? "", /자리가 이미 있어요/);
     assert.equal(readFileSync(join(planted, "keep.txt"), "utf8"), "심어 둔 것", "우리가 만들지 않은 자리를 지웠다");
     const words = sshCalls(taken.bin).map(remoteWords);
     assert.equal(words.some((c) => c.includes("add") || c.includes("remove")), false, `이미 있던 자리에 만들거나 지우러 갔다 ${JSON.stringify(words)}`);

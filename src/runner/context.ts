@@ -34,10 +34,10 @@ export async function readContext(opts: ContextOptions): Promise<ContextResult> 
   try {
     top = (await toplevel(opts.repoDir));
   } catch {
-    return { ok: false, code: "NOT_A_REPO", message: `git 저장소가 아니다: ${opts.repoDir}` };
+    return { ok: false, code: "NOT_A_REPO", message: `git 저장소가 아니에요: ${opts.repoDir}` };
   }
   const headCommit = (await resolveCommit(top, opts.head ?? "HEAD"));
-  if (headCommit === null) return { ok: false, code: "BAD_REV", message: `검사할 head 를 찾지 못했다: ${opts.head ?? "HEAD"}` };
+  if (headCommit === null) return { ok: false, code: "BAD_REV", message: `검사할 head 를 찾지 못했어요: ${opts.head ?? "HEAD"}` };
 
   let root: string;
   let headTree: string;
@@ -50,7 +50,7 @@ export async function readContext(opts: ContextOptions): Promise<ContextResult> 
 
   const approved = findApproved(readConfig(opts.home), root, top); // GUARD:orb79-live-request
   if (approved === undefined) {
-    return { ok: false, code: "NOT_APPROVED", message: `승인하지 않은 저장소다. 먼저 'orbit repo add' 로 승인해 주세요: ${basename(top)}` };
+    return { ok: false, code: "NOT_APPROVED", message: `승인하지 않은 저장소예요. 먼저 'orbit repo add' 로 승인해 주세요: ${basename(top)}` };
   }
 
   let baseCommit: string;
@@ -58,12 +58,12 @@ export async function readContext(opts: ContextOptions): Promise<ContextResult> 
   let baseFallback = false;
   if (opts.base !== undefined) {
     const b = (await resolveCommit(top, opts.base));
-    if (b === null) return { ok: false, code: "BAD_REV", message: `base 를 찾지 못했다: ${opts.base}` };
+    if (b === null) return { ok: false, code: "BAD_REV", message: `base 를 찾지 못했어요: ${opts.base}` };
     baseCommit = b;
   } else {
     const found = (await defaultBase(top, headCommit));
     baseCommit = found ?? headCommit;
-    if (found === null) baseNote = "기본 base(main·master)를 못 찾아 head 를 base 로 썼다";
+    if (found === null) baseNote = "기본 base(main·master)를 못 찾아 head 를 base 로 썼어요";
     baseFallback = found === null;
   }
   // 승인과 OID 고정 뒤 독립인 위치 질문과 diff→patch 사슬만 겹친다.
@@ -100,7 +100,7 @@ export async function readContext(opts: ContextOptions): Promise<ContextResult> 
 export async function resolvePolicyFor(ctx: RepoContext, home: string): Promise<PolicyResolution> {
   const r = (await resolvePolicy({ repoDir: ctx.top, home, rootCommit: ctx.repo.rootCommit, baseCommit: ctx.baseCommit }));
   if (r.ok && r.value.contract.source === "protected-base" && ctx.baseFallback) {
-    return { ok: false, code: "NO_BASE", message: "기본 base(main·master)를 못 찾았다. --base 로 알려 주거나 정책을 'orbit policy pin' 으로 고정해 주세요" };
+    return { ok: false, code: "NO_BASE", message: "기본 base(main·master)를 못 찾았어요. --base 로 알려 주거나 정책을 'orbit policy pin' 으로 고정해 주세요" };
   }
   return r;
 }

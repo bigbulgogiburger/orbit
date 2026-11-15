@@ -7,7 +7,7 @@ export type Service = { name: string; start: (app: App) => Stop | Promise<Stop> 
 const SERVICES: Service[] = [];
 
 export function registerService(s: Service): void {
-  if (SERVICES.some((x) => x.name === s.name)) throw new Error(`같은 이름의 서비스가 있다: ${s.name}`);
+  if (SERVICES.some((x) => x.name === s.name)) throw new Error(`같은 이름의 서비스가 있어요: ${s.name}`);
   SERVICES.push(s);
 }
 

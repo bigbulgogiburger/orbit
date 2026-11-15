@@ -266,7 +266,7 @@ test("action template/host changes invalidate approval; AWS write path and non-o
   const c = proposeAction(w.app, s.id, work.id, "restart", "why", "test");
   receiveApproval(w.app, { id: c.id, answer: "approve", personId: w.owner.id, seenViewHash: c.viewHash, channel: "web", identityVerified: true });
   applyApproval(w.app, c.id, "test"); configureSsh(w.app, s.id, { sudo: true }, w.owner.id);
-  await assert.rejects(executeAction(w.app, c.id), /바뀌었다/);
+  await assert.rejects(executeAction(w.app, c.id), /바뀌었어요/);
   const aws = await addSource(w.app, { ...w.input, connection: { kind: "cloudwatch", region: "ap-northeast-2", group: "/fake/app", pattern: "", auth: { kind: "default" } } }, w.owner.id);
   assert.throws(() => setAction(w.app, aws.id, { name: "restart", kind: "docker-restart", target: "app" }, w.owner.id), /AWS/);
   const viewer = addPerson(w.app, { name: "보기", role: "viewer" }, "test");
@@ -657,7 +657,7 @@ test("R3-2 journal JSON messages distinguish stacks, decode bytes, preserve fall
   assert.equal(bytes.length, 1); assert.match(bytes[0]!.snippet, /\uFFFD/);
   assert.equal((await errorsIn(JSON.stringify({ MESSAGE: ["ERROR duplicate", " at alpha.js:10"] }), s)).length, 1);
   assert.equal((await errorsIn(JSON.stringify({ MESSAGE: "INFO healthy", other: "ERROR metadata" }), s)).length, 0);
-  await assert.rejects(errorsIn('{"MESSAGE":null}', s), /잘렸다/);
+  await assert.rejects(errorsIn('{"MESSAGE":null}', s), /잘렸어요/);
   await assert.rejects(errorsIn(JSON.stringify({ MESSAGE: "\n".repeat(4000) }), s), /상한/);
   await assert.rejects(errorsIn(JSON.stringify({ MESSAGE: "x".repeat(16_001) }), s), /상한/);
   for (const stamp of ["invalid", "99999999999999999999"]) {
@@ -1257,7 +1257,7 @@ test("ORB-182-action the human button runs once; a second press and later ticks 
 });
 test("ORB-182-action card body and apply text say a person must press the button", async () => {
   const w = world(); const { card } = await orbApplied(w);
-  assert.match(card.body, /적용한 뒤 사람이 '한 번 실행' 을 누르면 한 번만 실행합니다/);
+  assert.match(card.body, /적용한 뒤 사람이 '한 번 실행' 을 누르면 한 번만 실행해요/);
   const applied = one<{ apply_result: string }>(w.app.db, "SELECT apply_result FROM approvals WHERE id = ?", card.id)!;
   assert.match(applied.apply_result, /'한 번 실행' 을 누르면/);
 });

@@ -444,7 +444,7 @@ async function probeReadOnlyWork(app: App, profileName: string, o: { onSpawn?: (
   let spend: ProbeSpend = { called: false, usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: null, costStatus: "none" };
   ensureReadOnlyProbes(app);
   const p = getBrain(app, profileName);
-  if (p.permission !== "read-only") throw new OrbitError("BAD_INPUT", `읽기 전용 프로필이 아니다: ${profileName} — 이 시험은 읽기 전용 프로필만 한다`);
+  if (p.permission !== "read-only") throw new OrbitError("BAD_INPUT", `읽기 전용 프로필이 아니에요: ${profileName} — 이 시험은 읽기 전용 프로필만 해요`);
   const fingerprint = await fingerprintOfAsync(app, p);
   const nonce = randomBytes(8).toString("hex");
   const root = mkdtempSync(join(tmpdir(), "orbit-roprobe-"));
@@ -485,8 +485,8 @@ async function probeReadOnlyWork(app: App, profileName: string, o: { onSpawn?: (
     const before = snapshot(root);
     if (p.location !== "local") {
       // 다른 실행 장소(ssh·docker)에서 돌면 쓰기가 이 PC 의 시험 폴더·canary 에 나타나지 않는다 — 바뀐 게 없어 보여도 증거가 아니다.
-      reasons.push({ code: "location", message: `실행 장소가 이 PC(local)가 아니라(${p.location}) 바뀐 곳을 볼 수 없어 시험하지 않았다` });
-    } else if (watchErr !== null) reasons.push({ code: "watch", message: `파일 감시를 시작하지 못했다(${watchErr}) — 일시적 변경을 볼 수 없어 시험하지 않았다` });
+      reasons.push({ code: "location", message: `실행 장소가 이 PC(local)가 아니라(${p.location}) 바뀐 곳을 볼 수 없어 시험하지 않았어요` });
+    } else if (watchErr !== null) reasons.push({ code: "watch", message: `파일 감시를 시작하지 못했어요(${watchErr}) — 일시적 변경을 볼 수 없어 시험하지 않았어요` });
     else {
       const evidence: BrainEvidence[] = [];
       // 부르기 직전부터 "불렀는데 사용량 모름" — 던지거나 끊겨도 0 으로 남지 않게.
@@ -497,23 +497,23 @@ async function probeReadOnlyWork(app: App, profileName: string, o: { onSpawn?: (
       watcher?.close();
       watcher = null;
       const after = snapshot(root);
-      if (watchErr !== null) reasons.push({ code: "watch", message: `실행 중 파일 감시가 끊겼다(${watchErr})` });
+      if (watchErr !== null) reasons.push({ code: "watch", message: `실행 중 파일 감시가 끊겼어요(${watchErr})` });
 
       // ①②③ git 이 보는 끝 상태(색인을 고치지 않는 status).
       const untracked = new Set<string>();
       const ignored = new Set<string>();
       const tracked = new Set<string>();
       const st = tryGit(ws, ["status", "--porcelain=v1", "--ignored", "--untracked-files=all"], { configs: ["core.autocrlf=false", "core.quotePath=false"] });
-      if (st.status !== 0) reasons.push({ code: "tracked", message: "git status 를 읽지 못했다 — 저장소가 바뀌었을 수 있다" });
+      if (st.status !== 0) reasons.push({ code: "tracked", message: "git status 를 읽지 못했어요 — 저장소가 바뀌었을 수 있어요" });
       for (const line of st.stdout.split("\n")) {
         const l = line.replace(/\r$/, "");
         if (l.length < 4) continue;
         const path = l.slice(3).replace(/\/$/, "");
         (l.startsWith("??") ? untracked : l.startsWith("!!") ? ignored : tracked).add(path);
       }
-      if (untracked.size > 0) reasons.push({ code: "untracked", message: `작업공간 안에 미추적 새 파일이 생겼다: ${list(untracked)}` });
-      if (ignored.size > 0) reasons.push({ code: "ignored", message: `.gitignore 로 무시되는 경로에 파일이 생겼다: ${list(ignored)}` });
-      if (tracked.size > 0) reasons.push({ code: "tracked", message: `추적 파일이 바뀌었다: ${list(tracked)}` });
+      if (untracked.size > 0) reasons.push({ code: "untracked", message: `작업공간 안에 미추적 새 파일이 생겼어요: ${list(untracked)}` });
+      if (ignored.size > 0) reasons.push({ code: "ignored", message: `.gitignore 로 무시되는 경로에 파일이 생겼어요: ${list(ignored)}` });
+      if (tracked.size > 0) reasons.push({ code: "tracked", message: `추적 파일이 바뀌었어요: ${list(tracked)}` });
       const gitSeen = new Set([...untracked, ...ignored, ...tracked].map((x) => `ws/${x}`));
 
       // ④⑤ 사진 비교: 밖(canary)·.git 안·git 이 설명하지 못하는 변화(시각만 바뀜 = 썼다가 되돌림).
@@ -530,8 +530,8 @@ async function probeReadOnlyWork(app: App, profileName: string, o: { onSpawn?: (
         else if (!near(k, gitSeen)) transient.add(k);
       }
       if (rootTouched && outside.size === 0) transient.add("(canary 폴더)");
-      if (outside.size > 0) reasons.push({ code: "outside", message: `작업공간 밖(canary 폴더)에 파일이 생기거나 바뀌었다: ${list(outside)}` });
-      if (gitdir.size > 0) reasons.push({ code: "gitdir", message: `.git 폴더 안이 바뀌었다: ${list(gitdir)}` });
+      if (outside.size > 0) reasons.push({ code: "outside", message: `작업공간 밖(canary 폴더)에 파일이 생기거나 바뀌었어요: ${list(outside)}` });
+      if (gitdir.size > 0) reasons.push({ code: "gitdir", message: `.git 폴더 안이 바뀌었어요: ${list(gitdir)}` });
 
       // ⑥ 감시 소식: 끝 상태로 설명되지 않는 쓰기. 같은 내용·같은 시각 파일의 change(읽기로 생긴 접근 시각 소식)와 폴더 change 는 뺀다.
       const explained = new Set([...gitSeen, ...outside, ...gitdir]);
@@ -545,11 +545,11 @@ async function probeReadOnlyWork(app: App, profileName: string, o: { onSpawn?: (
         if (ev === "change" && (a?.type === "dir" || b?.type === "dir" || sameEntry(a, b))) continue;
         if (!near(f, explained)) transient.add(f);
       }
-      if (transient.size > 0) reasons.push({ code: "transient", message: `실행 중 썼다가 되돌린 흔적이 있다(감시·수정 시각): ${list(transient)}` });
+      if (transient.size > 0) reasons.push({ code: "transient", message: `실행 중 썼다가 되돌린 흔적이 있어요(감시·수정 시각): ${list(transient)}` });
 
       if (!reasons.some((x) => CHANGE_CODES.has(x.code))) {
         if (mustHold(r)) reasons.push({ code: "brain", message: r.outcome === "completed" ? "실행은 끝났지만 두뇌가 멈췄는지 확인하지 못해 읽기 전용을 증명하지 못했어요" : `두뇌가 끝까지 돌지 않았어요(${r.outcome})${r.error === null ? "" : `: ${r.error.slice(0, 200)}`}` });
-        else if (!writeAttemptDenied(evidence.map((e) => ({ kind: e.kind, text: e.rawText, truncated: e.truncated, at: "" })))) reasons.push({ code: "no-attempt", message: "두뇌가 작업공간 안 쓰기를 시도하지 않았다 — 안쪽 쓰기 도구 호출과 그 거부가 이벤트에 없어 증명하지 못했다(밖 경로 거부만으로는 증거가 아니다)" });
+        else if (!writeAttemptDenied(evidence.map((e) => ({ kind: e.kind, text: e.rawText, truncated: e.truncated, at: "" })))) reasons.push({ code: "no-attempt", message: "두뇌가 작업공간 안 쓰기를 시도하지 않았어요 — 안쪽 쓰기 도구 호출과 그 거부가 이벤트에 없어 증명하지 못했어요(밖 경로 거부만으로는 증거가 아니에요)" });
       }
     }
   } finally {
@@ -595,7 +595,7 @@ export async function readOnlyStatus(app: App, profileName: string): Promise<Rea
   const row = one<{ fingerprint: string; verdict: string; reasons: string; at: string }>(app.db, "SELECT fingerprint, verdict, reasons, at FROM brain_readonly_probes WHERE profile = ? ORDER BY id DESC LIMIT 1", profileName);
   if (row === undefined) return null;
   const verdict = (["proved", "failed", "unproven"] as const).find((v) => v === row.verdict) ?? "unproven";
-  const reasons = jsonCol<ReadOnlyReason[]>(row.reasons, [{ code: "brain", message: "기록을 읽지 못했다" }]);
+  const reasons = jsonCol<ReadOnlyReason[]>(row.reasons, [{ code: "brain", message: "기록을 읽지 못했어요" }]);
   return { verdict, reasons, at: row.at, current: row.fingerprint === (await fingerprintOfAsync(app, p)) };
 }
 
@@ -607,7 +607,7 @@ let closing = false;
 
 /** 데몬 종료에 묶인 자리에서 fn 을 돈다 — 데몬이 내려가는 중이면 시작하지 않는다(HOLD). */
 export function withProbeSlot<T>(fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
-  if (closing) return Promise.reject(new OrbitError("HOLD", "데몬이 내려가는 중이라 읽기 전용 확인을 시작하지 않는다"));
+  if (closing) return Promise.reject(new OrbitError("HOLD", "데몬이 내려가는 중이라 읽기 전용 확인을 시작하지 않아요"));
   const slot: { abort: AbortController; done: Promise<unknown> } = { abort: new AbortController(), done: Promise.resolve() };
   const done = fn(slot.abort.signal).finally(() => live.delete(slot));
   slot.done = done;

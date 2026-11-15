@@ -107,7 +107,7 @@ test("docs: README·CHANGELOG 가 최신 커밋보다 180일 넘게 뒤처지면
     gitSpawns.sync = null;
   }
   assert.deepEqual(calls.filter((a) => a[0] === "log").map((a) => a.join(" ")), [], "파일 마지막 수정 시각(log -- 파일)을 동기로 물었다");
-  assert.match(getRoutine(w.app, docs.id).lastResult?.problems.join(" ") ?? "", /README\.md 가 최신 커밋보다 \d+일 뒤처졌다/);
+  assert.match(getRoutine(w.app, docs.id).lastResult?.problems.join(" ") ?? "", /README\.md 가 최신 커밋보다 \d+일 뒤처졌어요/);
   assert.deepEqual([getRoutine(w.app, deps.id).lastResult?.outcome, getRoutine(w.app, deps.id).lastResult?.problems], ["ok", []]);
 });
 

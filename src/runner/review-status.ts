@@ -61,7 +61,7 @@ export function reviewStatusOf(reviews: readonly AiReview[], current: Current): 
     const f = freshnessOf(old, current);
     return make("STALE", { reviewId: old.id, staleReason: f.fresh ? null : f.reason });
   }
-  return make("NOT_RUN", { reason: "리뷰 기록이 없다" });
+  return make("NOT_RUN", { reason: "리뷰 기록이 없어요" });
 }
 
 export type LiveFinding = AiReview["findings"][number];

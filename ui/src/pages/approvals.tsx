@@ -121,7 +121,7 @@ export function ApprovalPage({ id }: { id: string }) {
     watch.current = r.state;
     if (r.notify) toast(ANSWERED_ELSEWHERE, "warn");
   }, [mark?.id, mark?.version, mark?.status]);
-  if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
+  if (q.error) return <ErrorState error={q.error} onRetry={q.reload} back={{ text: "승인 카드 목록으로", href: "#/approvals" }} />;
   if (!q.data) return <PageSkeleton />;
   const a = q.data;
   const ran = exec.data?.execution ?? null;
@@ -221,9 +221,9 @@ export function ApprovalPage({ id }: { id: string }) {
                         if (d.notify) toast(ANSWERED_ELSEWHERE, "warn");
                       }
                     }}
-                    confirmTitle={`'${o.label}'(으)로 접수할까요?`}
+                    confirmTitle={`'${o.label}'${ro(o.label)} 접수할까요?`}
                     confirm={`접수만으로는 효력이 없어요 — '적용'을 눌러야 생기고, 적용할 때 조건을 다시 확인해요. ${effectText(o.effect)}`}
-                    confirmLabel={`${o.label}(으)로 접수`}
+                    confirmLabel={`${o.label}${ro(o.label)} 접수`}
                     danger={o.answer === "reject"}
                     ok={() => receiptToast(o.label)}
                     after={refresh}
@@ -246,7 +246,7 @@ export function ApprovalPage({ id }: { id: string }) {
           <div className="mt-4 space-y-3">
             {a.status === "answered" && (
               <Notice tone="warn" icon={<span aria-hidden="true">▲</span>}>
-                <b>접수됨 — 아직 효력은 없어요.</b> {a.answeredByName ?? "?"} 님이 '{chosenLabel(a)}'(으)로 답했어요({a.channel ?? "?"}
+                <b>접수됨 — 아직 효력은 없어요.</b> {a.answeredByName ?? "?"} 님이 '{chosenLabel(a)}'{ro(chosenLabel(a))} 답했어요({a.channel ?? "?"}
                 {a.identityVerified ? " · 신원 확인" : " · 신원 미확인"}). 적용해야 효력이 생겨요.
               </Notice>
             )}
@@ -282,6 +282,7 @@ export function ApprovalPage({ id }: { id: string }) {
   );
 }
 import { DeployApproval } from "@/components/deploy";
+import { ro } from "@/lib/plain";
 
 /** 근거 run(ORB-200) — 서버가 승인 요청에 실은 run id 만 보인다(run 상세 화면은 없다 — 실행 목록으로 간다). 두뇌 글은 싣지 않는다. */
 /**

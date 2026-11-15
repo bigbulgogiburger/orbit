@@ -27,7 +27,7 @@ function brainDesk(): string {
   return work;
 }
 test("reject: ORB95 r4 A doctor masks its prefix and raw version before its cap and DB", async () => {
-  const secret = `알 수 없는 답 — 서버 버전을 읽지 못했다: ${tail}`;
+  const secret = `알 수 없는 답 — 서버 버전을 읽지 못했어요: ${tail}`;
   const bin = fakeBin(["docker"], { docker: { version: tail } });
   const db = openDb(":memory:");
   try {
@@ -41,7 +41,7 @@ test("reject: ORB95 r4 A doctor masks its prefix and raw version before its cap 
 
 for (const mode of ["context-error", "remote-engine", "remote-scheme"] as const) test(`reject: ORB95 r4 A engineProblem ${mode} masks assembled diagnosis before its cap`, () => {
   const text = mode === "context-error" ? tail : mode === "remote-scheme" ? `${tail}://fake` : `tcp://${tail}`;
-  const secret = mode === "context-error" ? `docker context fake 를 읽지 못했다 — ${tail}` : `원격 docker 엔진이다(${mode === "remote-scheme" ? tail : "tcp"}://…) — 원격 엔진에는 이 PC 작업공간을 붙일 수 없어(-v) 돌리지 않는다`;
+  const secret = mode === "context-error" ? `docker context fake 를 읽지 못했어요 — ${tail}` : `원격 docker 엔진이에요(${mode === "remote-scheme" ? tail : "tcp"}://…) — 원격 엔진에는 이 PC 작업공간을 붙일 수 없어(-v) 돌리지 않아요`;
   const r = engineProblem("fake", { ok: mode !== "context-error", stdout: text, stderr: text }, (s) => maskSecrets(s, [secret]));
   assert.ok(r?.includes("***"));
   assert.equal(r?.includes(tail.slice(0, 35)), false);

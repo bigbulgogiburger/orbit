@@ -52,7 +52,7 @@ test("autoStart 끔: 일꾼은 카드만 낸다(outcome proposed) — 스냅샷 
   assert.equal(p.brain, "fake");
   assert.match(p.brainFingerprint, /^sha256:[0-9a-f]{64}$/);
   assert.deepEqual(a.options.map((o) => o.label), ["시작", "거절", "보류"]);
-  assert.match(a.body, /보안 샌드박스가 아니다/);
+  assert.match(a.body, /보안 샌드박스가 아니에요/);
   assert.match(a.body, /만든 이: 주인/, "만든 이는 이름으로");
   assert.equal(a.body.includes("person:"), false, "카드 본문에 사람 원본 id 가 보인다");
   assert.equal(/autoStart/.test(a.body), false, "autoStart 끔이면 자동 착수 안내가 없다");
@@ -115,10 +115,10 @@ test("reject: 접수만 된 카드로는 시작하지 않는다 → 적용하면
 
 test("reject: 카드 뒤 일감 version·담당·두뇌·두뇌 프로필·기본 브랜치가 바뀌면 적용이 낡음으로 만료되고 대기열에 들어가지 않는다", async () => {
   const cases: [string, RegExp, (w: World) => void][] = [
-    ["일감 version", /일감이 바뀌었다/, (w) => void updateWork(w.app, w.work.id, getWork(w.app, w.work.id).version, { body: "바뀐 본문" }, "test")],
+    ["일감 version", /일감이 바뀌었어요/, (w) => void updateWork(w.app, w.work.id, getWork(w.app, w.work.id).version, { body: "바뀐 본문" }, "test")],
     [
       "담당",
-      /담당이 바뀌었다/,
+      /담당이 바뀌었어요/,
       (w) => {
         const other = createAgent(w.app, { name: "builder-two", projectId: w.project.id, role: "builder", brain: "fake" }, "test");
         updateWork(w.app, w.work.id, getWork(w.app, w.work.id).version, { assigneeAgentId: other.id }, "test");
@@ -132,16 +132,16 @@ test("reject: 카드 뒤 일감 version·담당·두뇌·두뇌 프로필·기�
         createAgent(w.app, { name: "lead-two", projectId: w.project.id, role: "lead", brain: "fake" }, "test");
       },
     ],
-    ["두뇌", /두뇌가 바뀌었다/, (w) => void updateAgent(w.app, w.agent.id, getAgent(w.app, w.agent.id).version, { brain: fakeBrain(w.app, "fake-other", "edit") }, "test")],
-    ["두뇌 프로필", /두뇌 프로필이 바뀌었다/, (w) => void saveBrain(w.app, { name: "fake", kind: "fake", permission: "workspace-write", options: { scenario: "ok" } }, "test")],
-    ["기본 브랜치", /기본 브랜치가 움직였다/, (w) => void commit(w.dir, { "moved.txt": "moved\n" }, "main 이 움직임")],
+    ["두뇌", /두뇌가 바뀌었어요/, (w) => void updateAgent(w.app, w.agent.id, getAgent(w.app, w.agent.id).version, { brain: fakeBrain(w.app, "fake-other", "edit") }, "test")],
+    ["두뇌 프로필", /두뇌 프로필이 바뀌었어요/, (w) => void saveBrain(w.app, { name: "fake", kind: "fake", permission: "workspace-write", options: { scenario: "ok" } }, "test")],
+    ["기본 브랜치", /기본 브랜치가 움직였어요/, (w) => void commit(w.dir, { "moved.txt": "moved\n" }, "main 이 움직임")],
   ];
   for (const [what, why, change] of cases) {
     const w = world();
     await pick(w);
     const a = answer(w, startCards(w)[0] as Approval);
     change(w);
-    assert.throws(() => applyApproval(w.app, a.id, `person:${w.owner.id}`), (e: unknown) => e instanceof OrbitError && e.code === "CONFLICT" && /낡아/.test(e.message), what);
+    assert.throws(() => applyApproval(w.app, a.id, `person:${w.owner.id}`), (e: unknown) => e instanceof OrbitError && e.code === "CONFLICT" && /적용 직전 확인에 걸려 카드를 만료했어요/.test(e.message), what);
     assert.equal(getApproval(w.app, a.id).status, "expired", what);
     assert.match(String(getApproval(w.app, a.id).expiredReason), why, what);
     assert.deepEqual(listQueue(w.app), [], `${what}: 대기열에 들어갔다`);
@@ -205,7 +205,7 @@ test("reject: autoStart 여도 트래커 일감·CLI(신원 미확인)·두뇌�
     assert.equal(r.runId, null, what);
     // 카드를 낸 것은 사람의 결정을 기다리는 정상 경로다 — hold 를 붙이면 하트비트가 "진척 없음"으로 세어 쿨다운·멈춤 카드를 낸다.
     assert.equal(r.hold, undefined, `${what}: 카드를 낸 것을 막힘(hold)으로 보고했다`);
-    assert.match((startCards(w)[0] as Approval).body, /자동 착수\(autoStart\)가 켜져 있지만 이 일감은 카드를 거칩니다/, `${what}: 카드 본문에 이유가 없다`);
+    assert.match((startCards(w)[0] as Approval).body, /자동 착수\(autoStart\)가 켜져 있지만 이 일감은 카드를 거쳐요/, `${what}: 카드 본문에 이유가 없어요`);
     assert.equal(delegateRuns(w).length, 0, `${what}: 카드 없이 시작했다`);
     assert.equal(startCards(w).length, 1, what);
   }
@@ -264,7 +264,7 @@ test("reject: 적용 뒤 답한 사람의 결정 권한이 없어지면 그 카�
   assert.equal(delegateRuns(w).length, 0, "권한이 없어진 사람의 답으로 시작했다");
   const q = listQueue(w.app)[0]!;
   assert.equal(q.startedRunId, null);
-  assert.match(String(q.result), /결정 권한이 없어졌다/);
+  assert.match(String(q.result), /결정 권한이 없어졌어요/);
 });
 
 test("reject: 같은 프로젝트에 도는 run 이 있으면 적용된 착수 줄은 기다린다(프로젝트당 동시 1) — 한 틱에 같은 프로젝트 둘을 함께 시작하지 않는다", async () => {

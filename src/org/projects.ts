@@ -33,9 +33,9 @@ export type Person = { id: string; name: string; role: PersonRole; createdAt: st
 const BRANCH = /^[A-Za-z0-9._/-]{1,100}$/;
 
 export function validBranches(v: unknown): string[] {
-  if (!Array.isArray(v) || v.length > 10) throw new OrbitError("BAD_INPUT", "감시 브랜치는 10개 이하 목록이어야 한다");
+  if (!Array.isArray(v) || v.length > 10) throw new OrbitError("BAD_INPUT", "감시 브랜치는 10개 이하 목록이어야 해요");
   return v.map((b) => {
-    if (typeof b !== "string" || !BRANCH.test(b) || b.includes("..") || b.startsWith("-") || b.endsWith(".lock")) throw new OrbitError("BAD_INPUT", `브랜치 이름이 안전하지 않다: ${String(b)}`);
+    if (typeof b !== "string" || !BRANCH.test(b) || b.includes("..") || b.startsWith("-") || b.endsWith(".lock")) throw new OrbitError("BAD_INPUT", `브랜치 이름이 안전하지 않아요: ${String(b)}`);
     return b;
   });
 }
@@ -67,7 +67,7 @@ const toProject = (app: App, r: Record<string, unknown>): Project => ({
 export function getProject(app: App, id: string): Project {
   ensureOrg(app);
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM projects WHERE id = ?", id);
-  if (r === undefined) throw new OrbitError("NOT_FOUND", `프로젝트가 없다: ${id}`);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", `프로젝트가 없어요: ${id}`);
   return toProject(app, r);
 }
 
@@ -98,7 +98,7 @@ export function createProject(app: App, input: { name: unknown; mode?: unknown; 
   const id = newId("prj", app.now());
   const at = app.now().toISOString();
   return tx(app.db, () => {
-    if (one(app.db, "SELECT 1 FROM projects WHERE name = ?", name) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 프로젝트가 있다: ${name}`);
+    if (one(app.db, "SELECT 1 FROM projects WHERE name = ?", name) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 프로젝트가 있어요: ${name}`);
     run(app.db, "INSERT INTO projects (id, name, mode, customer_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)", id, name, mode, customerId, at, at);
     audit(app, actor, "project.create", id, { name, mode });
     app.bus.emit("project", { id, projectId: id });
@@ -133,7 +133,7 @@ export function linkRepo(app: App, projectId: string, repo: ApprovedRepo, actor:
   return tx(app.db, () => {
     getProject(app, projectId);
     const cur = one<{ project_id: string }>(app.db, "SELECT project_id FROM project_repos WHERE root_commit = ?", repo.rootCommit);
-    if (cur !== undefined && cur.project_id !== projectId) throw new OrbitError("CONFLICT", "이 저장소는 이미 다른 프로젝트에 붙어 있다");
+    if (cur !== undefined && cur.project_id !== projectId) throw new OrbitError("CONFLICT", "이 저장소는 이미 다른 프로젝트에 붙어 있어요");
     if (cur === undefined) {
       watchFirstRepo(app, projectId, repo, actor);
       run(app.db, "INSERT INTO project_repos (root_commit, project_id, path, name, added_at) VALUES (?, ?, ?, ?, ?)", repo.rootCommit, projectId, repo.path, repo.localName, app.now().toISOString());
@@ -198,7 +198,7 @@ export function updateProject(app: App, id: string, patch: Record<string, unknow
   return tx(app.db, () => {
     const cur = getProject(app, id);
     const name = patch.name === undefined ? cur.name : text(patch.name, "프로젝트 이름", { max: 80 });
-    if (name !== cur.name && one(app.db, "SELECT 1 FROM projects WHERE name = ? AND id <> ?", name, id) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 프로젝트가 있다: ${name}`);
+    if (name !== cur.name && one(app.db, "SELECT 1 FROM projects WHERE name = ? AND id <> ?", name, id) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 프로젝트가 있어요: ${name}`);
     const mode = patch.mode === undefined ? cur.mode : oneOfValue(patch.mode, PROJECT_MODES, "모드");
     const watch = patch.watchBranches === undefined ? cur.watchBranches : validBranches(patch.watchBranches);
     const customerId = patch.customerId === undefined ? cur.customerId : optText(patch.customerId, "고객사", { max: 40 });
@@ -206,7 +206,7 @@ export function updateProject(app: App, id: string, patch: Record<string, unknow
     const loc = patch.execLocation === undefined ? cur.execLocation : text(patch.execLocation, "실행 장소", { max: 40 });
     const badLoc = loc === cur.execLocation ? null : locationProblem(app, loc); // 없는 실행 장소 이름은 400(ORB-33 이 검사를 끼운다)
     if (badLoc !== null) throw new OrbitError("BAD_INPUT", badLoc);
-    if (patch.allowUnattendedLocal !== undefined) throw new OrbitError("FORBIDDEN", "무인 로컬 실행 허용은 결정 카드로만 켠다");
+    if (patch.allowUnattendedLocal !== undefined) throw new OrbitError("FORBIDDEN", "무인 로컬 실행 허용은 결정 카드로만 켜요");
     run(
       app.db,
       "UPDATE projects SET name = ?, mode = ?, watch_branches = ?, customer_id = ?, archived = ?, exec_location = ?, updated_at = ? WHERE id = ?",
@@ -239,7 +239,7 @@ export function listPeople(app: App): Person[] {
 export function getPerson(app: App, id: string): Person {
   ensureOrg(app);
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM people WHERE id = ?", id);
-  if (r === undefined) throw new OrbitError("NOT_FOUND", `사람이 없다: ${id}`);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", `사람이 없어요: ${id}`);
   return toPerson(r);
 }
 
@@ -254,7 +254,7 @@ export function addPerson(app: App, input: { name: unknown; role?: unknown }, ac
   ensureOrg(app);
   const name = text(input.name, "이름", { max: 60 });
   return tx(app.db, () => {
-    if (personByName(app, name) !== null) throw new OrbitError("CONFLICT", `같은 이름의 사람이 있다: ${name}`);
+    if (personByName(app, name) !== null) throw new OrbitError("CONFLICT", `같은 이름의 사람이 있어요: ${name}`);
     const first = one(app.db, "SELECT 1 FROM people") === undefined;
     const role = first ? "owner" : input.role === undefined ? "approver" : oneOfValue(input.role, PERSON_ROLES, "역할");
     const id = newId("psn", app.now());
@@ -294,7 +294,7 @@ export function listMembers(app: App, projectId: string): { personId: string; na
 export function removeMember(app: App, projectId: string, personId: string, actor: string): void {
   ensureOrg(app);
   getProject(app, projectId);
-  if (run(app.db, "DELETE FROM project_members WHERE project_id = ? AND person_id = ?", projectId, personId) !== 1) throw new OrbitError("NOT_FOUND", `이 프로젝트의 구성원이 아니다: ${personId}`);
+  if (run(app.db, "DELETE FROM project_members WHERE project_id = ? AND person_id = ?", projectId, personId) !== 1) throw new OrbitError("NOT_FOUND", `이 프로젝트의 구성원이 아니에요: ${personId}`);
   audit(app, actor, "project.member.remove", projectId, { personId });
   app.bus.emit("project", { id: projectId, projectId });
 }

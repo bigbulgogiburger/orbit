@@ -64,7 +64,7 @@ test("금고 방식 Jira 형식 오류: 환경변수 값이라고 하지 않는�
 test("환경변수 방식 Jira 는 기존 안내 그대로 — 빈 이름이면 환경변수·데몬 셸을 가리킨다", async () => {
   for (const env of [{ ORBIT_JIRA_TOKEN: TOKEN }, { ORBIT_JIRA_EMAIL: EMAIL }]) {
     const f = await fixture({ auth: "env", env });
-    for (const message of await messages(f)) assert.match(message, /환경변수가 비어 있다 — 데몬을 띄운 셸에 넣어 주세요/, message);
+    for (const message of await messages(f)) assert.match(message, /환경변수가 비어 있어요 — 데몬을 띄운 셸에 넣어 주세요/, message);
   }
   const f = await fixture({ auth: "env", env: { ORBIT_JIRA_EMAIL: "not-an-email", ORBIT_JIRA_TOKEN: TOKEN } });
   for (const message of await messages(f)) assert.match(message, /환경변수 값의 형식/, message);

@@ -169,7 +169,7 @@ test("검사를 통과한 위임 run 이 같은 에이전트에서 되풀이되�
   assert.match(getApproval(w.app, String(res.approvalId)).body, new RegExp(`근거 run 2개: ${d.id}, ${first.id}`));
   assert.equal(getSkillRequest(w.app, d.id)?.status, "done");
   assert.equal(startQueued(w.app), null);
-  await assert.rejects(requestSkillProposal(w.app, d.id, "person:x"), /이미 스킬을 제안했다/);
+  await assert.rejects(requestSkillProposal(w.app, d.id, "person:x"), /이미 스킬을 제안했어요/);
 });
 
 test("입장 검사에서 막히면(ESTOP·예산 흉내) 요약 run 이 held 로 이유를 남기고 두뇌를 부르지 않는다 — 풀린 뒤 사람이 다시 요청하면 된다", async () => {
@@ -212,7 +212,7 @@ test("reject: 두뇌 답은 자료 — SKILL.md 가 아니거나·이름 모양 
     const d = delegated(w, `fake-${name}`);
     const res = await requestSkillProposal(w.app, d.id, "person:owner");
     assert.equal(res.outcome, "failed", name);
-    assert.match(String(res.reason), /SKILL\.md 를 받지 않았다/, name);
+    assert.match(String(res.reason), /SKILL\.md 를 받지 않았어요/, name);
     const sr = getRun(w.app, String(res.runId));
     assert.equal(sr.status, "failed");
     assert.equal(sr.outcome, "skill-rejected");
@@ -272,7 +272,7 @@ test("reject: 대상이 아닌 run — 실패한 위임·위임 아닌 run 은 �
   const before = seen.length;
   const res = await startQueued(w.app);
   assert.equal(res?.outcome, "refused");
-  assert.match(String(res?.reason), /통과한 검사 영수증을 찾지 못했다/);
+  assert.match(String(res?.reason), /통과한 검사 영수증을 찾지 못했어요/);
   assert.equal(seen.length, before);
   assert.equal(summaryRuns(w.app).length, 0, "대상이 아닌데 요약 run 을 만들었다");
 });
@@ -316,7 +316,7 @@ test("reject: 요약 중에 데몬이 죽은 뒤 — 요청 줄이 '진행 중'�
   await assert.rejects(requestSkillProposal(w.app, busy.id, "person:owner"), /진행 중/, "다른 실행이 돌리는 요약을 겹쳐 시작했다");
   assert.equal(getSkillRequest(w.app, busy.id)?.status, "running");
   assert.equal(getSkillRequest(w.app, stuck.id)?.status, "failed");
-  assert.match(String(getSkillRequest(w.app, stuck.id)?.reason), /시작하지 못한 채 멈췄다/);
+  assert.match(String(getSkillRequest(w.app, stuck.id)?.reason), /시작하지 못한 채 멈췄어요/);
   assert.equal(getSkillRequest(w.app, fresh.id)?.status, "running", "방금 집은 요청을 멈춘 것으로 봤다");
   assert.equal(recoverStaleRequests(w.app), 0, "같은 줄을 두 번 닫았다");
   endRun(w.app, live.id, { status: "cancelled", outcome: "test-cleanup" });
@@ -402,7 +402,7 @@ test("ORB-200-skill 자동 요약은 시작할 때 근거 run 들의 통과 영�
   const before = seen.length;
   const res = await startQueued(w.app);
   assert.equal(res?.outcome, "refused");
-  assert.match(String(res?.reason), /되풀이 근거가 모자란다/);
+  assert.match(String(res?.reason), /되풀이 근거가 모자라요/);
   assert.equal(seen.length, before, "근거가 모자란데 두뇌를 불렀다");
   assert.equal(summaryRuns(w.app).length, 0);
   assert.equal(getSkillRequest(w.app, d.id)?.status, "failed");
@@ -437,7 +437,7 @@ test("ORB-200-R1 옛 모양 자동 줄(queued/auto/system + 근거 NULL) + 성�
   const before = seen.length;
   const res = await startQueued(w.app);
   assert.equal(res?.outcome, "refused", JSON.stringify(res));
-  assert.match(String(res?.reason), /되풀이 근거가 모자란다/);
+  assert.match(String(res?.reason), /되풀이 근거가 모자라요/);
   assert.equal(seen.length, before, "근거 1개로 두뇌를 불렀다");
   assert.equal(summaryRuns(w.app).length, 0);
   assert.equal(skillCards(w), 0);

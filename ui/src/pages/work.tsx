@@ -21,6 +21,7 @@ import { bumpChange, openCreate } from "@/lib/store";
 import type { Goal, Run, WorkDetail, WorkItem } from "@/lib/types";
 import { TrackerExports, TrackerNote } from "@/pages/trackers";
 import { ObservationNote } from "@/pages/observe";
+import { heldToast, josa, plainText, ro } from "@/lib/plain";
 
 type View = "list" | "board";
 function loadView(): View {
@@ -346,10 +347,10 @@ function DelegateBox({ w, onDone }: { w: WorkDetail; onDone: () => void }) {
           freeze={() => ({ version: w.version })}
           changed={(f) => f.version !== w.version}
           confirmTitle="담당에게 맡길까요?"
-          confirm={`${agent?.name ?? "담당"} 에게 '${w.title}' 을(를) 맡겨요. 두뇌(${agent?.brain ?? "?"})가 기본 브랜치에서 만든 후보 작업공간에서 파일을 고치고, Orbit 이 후보를 커밋해 검사·리뷰·결정 카드를 만들어요. 머지는 하지 않아요. worktree 는 보안 샌드박스가 아니에요 — 두뇌는 내 권한으로 돌아요.`}
+          confirm={`${agent?.name ?? "담당"} 에게 '${w.title}'${josa(w.title, "을", "를")} 맡겨요. 두뇌(${agent?.brain ?? "?"})가 기본 브랜치에서 만든 후보 작업공간에서 파일을 고치고, Orbit 이 후보를 커밋해 검사·리뷰·결정 카드를 만들어요. 머지는 하지 않아요. worktree 는 보안 샌드박스가 아니에요 — 두뇌는 내 권한으로 돌아요.`}
           confirmLabel="맡기기"
           onAct={(f) => post<{ runId: string; status: string; hold: string | null }>(`/api/work/${enc(w.id)}/delegate`, { version: f.version })}
-          ok={(r) => (r.status === "running" ? "맡겼어요 — 두뇌가 일하는 중이에요" : { text: `보류됐어요: ${r.hold ?? ""}`, tone: "warn" })}
+          ok={(r) => (r.status === "running" ? "맡겼어요 — 두뇌가 일하는 중이에요" : heldToast(r.hold))}
           after={(r) => {
             setLastHold(r.status === "held" ? r.hold : null);
             onDone();
@@ -393,7 +394,7 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
         </span>
         <When iso={r.startedAt} className="text-xs" />
       </div>
-      {(r.error || r.summary) && <p className="text-xs break-words text-pretty text-muted-foreground">{r.error ?? r.summary}</p>}
+      {(r.error || r.summary) && <p className="text-xs break-words text-pretty text-muted-foreground">{plainText(r.error ?? r.summary ?? "")}</p>}
       {r.status === "held" && isBudgetUnset(r.outcome) && <BudgetUnsetNote />}
       {denied && (
         <Notice tone="warn">
@@ -494,7 +495,7 @@ function DelegateRuns({ w, v, reload, className }: { w: WorkDetail; v: DelegateV
 export function WorkItemPage({ id }: { id: string }) {
   const q = useApi<WorkDetail>(`/api/work/${enc(id)}`);
   const d = useApi<DelegateView>(`/api/work/${enc(id)}/runs`);
-  if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
+  if (q.error) return <ErrorState error={q.error} onRetry={q.reload} back={{ text: "일감 목록으로", href: "#/work" }} />;
   if (!q.data) return <PageSkeleton />;
   const w = q.data;
   const next = workNextOf(w);
@@ -567,13 +568,13 @@ export function WorkItemPage({ id }: { id: string }) {
                   variant={to === "done" ? "default" : to === "blocked" || to === "cancelled" ? "outline" : "secondary"}
                   className="w-full justify-start rounded-full"
                   onAct={() => post(`/api/work/${enc(w.id)}/transition`, { status: to })}
-                  ok={`${WORK[to]?.text}(으)로 옮겼어요`}
+                  ok={`${WORK[to]?.text}${ro(WORK[to]?.text ?? "")} 옮겼어요`}
                   after={() => {
                     q.reload();
                     bumpChange();
                   }}
                 >
-                  <WorkIcon status={to} className="text-current" /> {WORK[to]?.text}(으)로
+                  <WorkIcon status={to} className="text-current" /> {WORK[to]?.text}{ro(WORK[to]?.text ?? "")}
                 </ActionButton>
               ))}
             </div>

@@ -15,6 +15,7 @@ import { permissions, permitMock } from "../helpers/permit-mock.ts";
 import { WORK_NEXT, workNextOf } from "../../ui/src/lib/labels.ts";
 import * as setupLib from "../../ui/src/lib/setup.ts";
 import * as clarifyLib from "../../ui/src/lib/clarify.ts";
+import * as plainLib from "../../ui/src/lib/plain.ts";
 
 // vm 안에서 만든 배열·객체는 다른 realm 이라 deepStrictEqual 이 프로토타입 때문에 어긋난다 — JSON 으로 풀어 비교한다.
 const eq = (actual: unknown, expected: unknown) => assert.deepStrictEqual(actual === undefined ? undefined : JSON.parse(JSON.stringify(actual)), expected);
@@ -45,6 +46,7 @@ function load(file: string, extra: string, mocks: Mocks = {}, states: unknown[] 
     Fragment: "Fragment",
     require(name: string) {
       if (name === "react") return react;
+      if (name === "@/lib/plain") return plainLib; // 순수 함수라 진짜를 쓴다(ORB-260)
       if (name in mocks) return mocks[name];
       if (name === "@/lib/permissions") return permissions;
       if (name === "@/hooks/use-permit") return permitMock(mocks["@/lib/store"], mocks["@/hooks/use-directory"]);
@@ -339,7 +341,7 @@ function require_labels() {
 test("ORB-184 incident 일감 화면은 '끝으로' 버튼과 재오픈 안내를 보인다", async () => {
   calls.length = 0;
   const tree = workPage({ status: "todo", kind: "incident" });
-  const done = buttons(tree).find((b) => /끝\(으\)로/.test(labelOf(b)));
+  const done = buttons(tree).find((b) => /끝으로/.test(labelOf(b)));
   assert.ok(done, "끝으로 버튼");
   assert.equal(buttons(tree)[0], done, "끝이 맨 앞");
   assert.match(text(tree), /다시 나면 같은 일감이 다시 열려요/);
@@ -349,7 +351,7 @@ test("ORB-184 incident 일감 화면은 '끝으로' 버튼과 재오픈 안내�
 
 test("ORB-184 reject: 작업(task) 일감 화면에는 끝으로 버튼도 재오픈 안내도 없다", () => {
   const tree = workPage({ status: "todo", kind: "task" });
-  assert.equal(buttons(tree).some((b) => /끝\(으\)로/.test(labelOf(b))), false);
+  assert.equal(buttons(tree).some((b) => /끝으로/.test(labelOf(b))), false);
   assert.doesNotMatch(text(tree), /같은 일감이 다시 열려요/);
 });
 

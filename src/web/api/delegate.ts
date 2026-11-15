@@ -23,7 +23,7 @@ route("POST", "/api/work/:id/delegate", async ({ app, params, body, person, acto
   const agentId = body.agentId === undefined || body.agentId === null || body.agentId === "" ? null : idOf(body.agentId, "에이전트");
   let repoRoot: string | null = null;
   if (body.repoRoot !== undefined && body.repoRoot !== null && body.repoRoot !== "") {
-    if (typeof body.repoRoot !== "string" || !ROOT.test(body.repoRoot)) throw new OrbitError("BAD_INPUT", "저장소 루트 커밋 모양이 아니다");
+    if (typeof body.repoRoot !== "string" || !ROOT.test(body.repoRoot)) throw new OrbitError("BAD_INPUT", "저장소 루트 커밋 모양이 아니에요");
     repoRoot = body.repoRoot;
   }
   const seenVersion = body.version === undefined ? undefined : intIn(body.version, "version", 1, Number.MAX_SAFE_INTEGER);

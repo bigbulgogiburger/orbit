@@ -26,7 +26,7 @@ for (const missing of ["estop", "unattended"] as const) {
           assert.deepEqual(result, { ok: true }, `${kind}/${trigger}`);
           assert.deepEqual(called, ["estop", "budget"]);
         } else {
-          assert.deepEqual(result, { ok: false, code: "ADMISSION_MISSING", reason: `필수 입장 검사가 없다: ${missing} — 그 기능이 붙기 전에는 시작하지 않는다` }, `${kind}/${trigger}`);
+          assert.deepEqual(result, { ok: false, code: "ADMISSION_MISSING", reason: `필수 입장 검사가 없어요: ${missing} — 그 기능이 붙기 전에는 시작하지 않아요` }, `${kind}/${trigger}`);
           assert.deepEqual(called, [], "누락을 확인한 뒤에는 나머지 검사도 시작하지 않는다");
         }
       }

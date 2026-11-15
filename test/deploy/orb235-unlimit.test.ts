@@ -167,6 +167,6 @@ test("ORB-235 every deploy refusal code has a Korean sentence on screen, and the
   assert.match(ui, /setStale\(e instanceof ApiError&&e\.raw\.startsWith\("STALE_JOB_CONFIG"\)\)/);
   assert.match(ui, /\{stale&&\(canConfigure\?<Button[^>]*onClick=\{\(\)=>void reconfirm\(\)\}>이대로 다시 확인하고 카드 받기/);
   const api = readFileSync(new URL("../../ui/src/lib/api.ts", import.meta.url), "utf8");
-  assert.match(api, /super\(err\?\.message !== undefined \? deployErrorText\(err\.message\)/);
+  assert.match(api, /super\(err\?\.message !== undefined \? splitCode\(deployErrorText\(err\.message\)\)\.text/); // 배포 번역 뒤 남은 코드 접두만 뗀다(ORB-260)
   assert.match(ui, /job 설정 못 읽음 · 확인 없이 보냄/);
 });

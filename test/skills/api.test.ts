@@ -124,7 +124,7 @@ test("files API — YAML 꾸러미·전체 파일 목록·코드 전문과 경�
     assert.ok(card.body.includes(`${Buffer.byteLength(f.content)}B`));
     assert.ok(card.body.includes(createHash("sha256").update(f.content).digest("hex").slice(0, 12)));
   }
-  assert.match(card.body, /실행 코드 — Orbit 은 실행하지 않습니다/);
+  assert.match(card.body, /실행 코드 — Orbit 은 실행하지 않아요/);
   assert.ok(card.body.includes(files[2]!.content));
   const detail = (await c.get(`/api/skills/${p.skill.id}`)).json as { files: { path: string; content: string; size: number; sha256: string }[]; hashOk: boolean; skill: { proposalHash: string; status: string } };
   assert.equal(detail.hashOk, true);

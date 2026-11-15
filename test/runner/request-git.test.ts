@@ -134,14 +134,14 @@ test("ORB-79: 다음 카드 계산은 리뷰·정책·만료·승인 설정 변�
 test("ORB-79: 없는 ref·옵션 모양·git 실행 실패는 기존 BAD_REV/NOT_A_REPO/unknown으로 막힌다", async () => {
   const s = await cardScenario({ check: "none" });
   for (const head of ["missing-ref", "--all", ""]) {
-    assert.deepEqual((await readContext({ repoDir: s.dir, home: s.home, head })), { ok: false, code: "BAD_REV", message: `검사할 head 를 찾지 못했다: ${head}` });
+    assert.deepEqual((await readContext({ repoDir: s.dir, home: s.home, head })), { ok: false, code: "BAD_REV", message: `검사할 head 를 찾지 못했어요: ${head}` });
   }
-  assert.deepEqual((await readContext({ repoDir: s.dir, home: s.home, base: "missing-base" })), { ok: false, code: "BAD_REV", message: "base 를 찾지 못했다: missing-base" });
+  assert.deepEqual((await readContext({ repoDir: s.dir, home: s.home, base: "missing-base" })), { ok: false, code: "BAD_REV", message: "base 를 찾지 못했어요: missing-base" });
   assert.equal(patchIdOf(s.dir, "missing-base", s.head), "unknown");
   const path = process.env.PATH;
   try {
     process.env.PATH = "";
-    assert.deepEqual((await readContext({ repoDir: s.dir, home: s.home })), { ok: false, code: "NOT_A_REPO", message: `git 저장소가 아니다: ${s.dir}` });
+    assert.deepEqual((await readContext({ repoDir: s.dir, home: s.home })), { ok: false, code: "NOT_A_REPO", message: `git 저장소가 아니에요: ${s.dir}` });
     assert.equal(patchIdOf(s.dir, s.base, s.head), "unknown");
   } finally { if (path === undefined) delete process.env.PATH; else process.env.PATH = path; }
 });

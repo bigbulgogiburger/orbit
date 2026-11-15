@@ -231,7 +231,7 @@ test("reject: 모르는 실행 장소·Orbit 안에서 도는 두뇌(fake)·dock
   const cases: [string, BrainProfile, App, RegExp, string][] = [
     ["모르는 장소", brain({ cli: "fake-claude", location: "nowhere" }), app, /모르는 실행 장소/, work],
     ["fake 두뇌", brain({ kind: "fake", location: "box", options: { scenario: "edit" } }), app, /Orbit 안에서/, work],
-    ["docker 없음", brain({ cli: "fake-claude", location: "box" }), appWithSameDb(app, bareEnv()), /찾지 못했다/, work],
+    ["docker 없음", brain({ cli: "fake-claude", location: "box" }), appWithSameDb(app, bareEnv()), /찾지 못했어요/, work],
     ["git 작업 폴더가 아닌 곳의 ssh", brain({ cli: "fake-claude", location: "far" }), app, /git 작업 폴더/, work],
     [".git 폴더(본 저장소)를 컨테이너에", brain({ cli: "fake-claude", location: "box" }), app, /파일\(worktree\)이 아니라/, mainRepo],
   ];
@@ -303,7 +303,7 @@ test("reject: 컨테이너가 책상의 .git 을 바꾸면(읽기 전용 붙이�
   assert.ok(boxed.kind === "receipt");
   assert.equal(existsSync(evil.canary), false, "컨테이너가 심은 필터가 이 PC 에서 돌았다(컨테이너 탈출)");
   assert.deepEqual([boxed.receipt.result, boxed.verdict.verdict, boxed.receipt.runner.identityVerified], ["failed", "HOLD", false]);
-  assert.ok(boxed.receipt.worktree.strayPaths.some((x) => /\.git 이 바뀌었다/.test(x)), JSON.stringify(boxed.receipt.worktree.strayPaths));
+  assert.ok(boxed.receipt.worktree.strayPaths.some((x) => /\.git 이 바뀌었어요/.test(x)), JSON.stringify(boxed.receipt.worktree.strayPaths));
 });
 
 test("reject: 컨테이너가 서브모듈 자리에 .git 을 심으면 책상을 이 PC 의 git 으로 읽지 않는다 — git status 가 그 안으로 들어가 심은 필터를 돌리는 길을 막는다", async () => {
@@ -343,7 +343,7 @@ test("reject: 컨테이너를 지웠는지 확인하지 못하면 검사는 실�
   const boxed = await runCheck({ repoDir: dir, home: app.home, env: app.env, base, head, wrap: checkWrapperFor(app, project.id) });
   assert.ok(boxed.kind === "receipt");
   assert.deepEqual([boxed.receipt.result, boxed.verdict.verdict, boxed.receipt.runner.identityVerified], ["failed", "HOLD", false]);
-  assert.ok(boxed.notes.some((n) => /지웠는지 확인하지 못했다/.test(n)), JSON.stringify(boxed.notes));
+  assert.ok(boxed.notes.some((n) => /지웠는지 확인하지 못했어요/.test(n)), JSON.stringify(boxed.notes));
   // 두뇌: 정상으로 끝났어도 컨테이너를 지웠는지 모르면 공급자가 멈췄는지 모른다.
   const r = await runBrain(app, brain({ cli: "fake-claude", location: "box" }), { prompt: "MODE=ok", cwd: brainDesk() });
   assert.equal(mustHold(r), true);
@@ -352,7 +352,7 @@ test("reject: 컨테이너를 지웠는지 확인하지 못하면 검사는 실�
   bin.set({ docker: { tamperGit: "/tmp/evil/.git" } });
   const t = await runBrain(app, brain({ cli: "fake-claude", location: "box" }), { prompt: "MODE=ok", cwd: brainDesk() });
   assert.equal(mustHold(t), true, "작업공간 .git 을 바꾼 두뇌 결과를 받았다");
-  assert.match(t.error ?? "", /\.git 이 바뀌었다/);
+  assert.match(t.error ?? "", /\.git 이 바뀌었어요/);
 });
 
 test("감싼 검사에는 연결 폴더(borrow)를 붙이지 않는다 — 컨테이너가 이 PC 의 node_modules 에 닿는 길을 만들지 않는다", async () => {
@@ -374,7 +374,7 @@ test("감싼 검사에는 연결 폴더(borrow)를 붙이지 않는다 — 컨�
   assert.ok(boxed.kind === "receipt");
   assert.equal(boxed.receipt.result, "passed", JSON.stringify(boxed.notes));
   assert.equal(boxed.receipt.scope.includes("borrow:node_modules"), false);
-  assert.ok(boxed.notes.some((n) => /연결 폴더를 붙이지 않았다/.test(n)));
+  assert.ok(boxed.notes.some((n) => /연결 폴더를 붙이지 않았어요/.test(n)));
   assert.ok(existsSync(join(dir, "node_modules")), "내 폴더의 node_modules 가 사라졌다");
 });
 
@@ -426,7 +426,7 @@ test("reject: 원격 저장소에 base 가 없으면 HOLD — worktree 를 만�
   git(w.cand, ["checkout", "-q", "--detach", newBase]);
   const r = await runOnSsh(w.app, { location: "far", runId: "run-1", base: newBase, candidateDir: w.cand, profile: brain({ cli: "fake-claude" }), task: { prompt: "MODE=ok" } });
   assert.equal(r.outcome, "hold");
-  assert.match(r.reason ?? "", /원격 저장소에 base 가 없다/);
+  assert.match(r.reason ?? "", /원격 저장소에 base 가 없어요/);
   assert.equal(r.brain, null);
   assert.equal(w.bin.calls().some((c) => c.argv.includes("worktree")), false, "base 없이 worktree 를 만들었다");
   assert.equal(existsSync(join(w.cand, "seen.json")), false);
@@ -446,7 +446,7 @@ test("reject: 두뇌가 실패하면 변경을 옮기지 않고 HOLD — 그래�
   assert.match(down.reason ?? "", /장소 고장/);
   // 후보 폴더가 base 가 아니거나 더러우면 시작도 하지 않는다.
   const dirty = await runOnSsh(w.app, { location: "far", runId: "run-1", base: "0".repeat(40), candidateDir: w.cand, profile: brain({ cli: "fake-claude" }), task: { prompt: "MODE=ok" } });
-  assert.match(dirty.reason ?? "", /base 커밋에 있지 않다/);
+  assert.match(dirty.reason ?? "", /base 커밋에 있지 않아요/);
   const bad = await runOnSsh(w.app, { location: "far", runId: "../x", base: w.base, candidateDir: w.cand, profile: brain({ cli: "fake-claude" }), task: { prompt: "MODE=ok" } });
   assert.equal(bad.outcome, "hold", "원격 작업공간 이름에 .. 가 들어갔다");
 });

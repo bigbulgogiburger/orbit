@@ -92,7 +92,7 @@ test("종료: 이미 멈춘 서비스 뒤에 새 틱·스킬 요약을 시작하
   const app = memApp();
   beginShutdown(app);
   app.db.close();
-  assert.deepEqual(await tick(app), { ok: false, busy: true, reason: "데몬이 종료 중이다" });
+  assert.deepEqual(await tick(app), { ok: false, busy: true, reason: "데몬이 종료 중이에요" });
   assert.equal(startQueued(app), null);
   await assert.rejects(requestSkillProposal(app, "missing", "test"), /종료 중/);
 });

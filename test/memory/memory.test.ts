@@ -375,7 +375,7 @@ test("결정 기억 — 무인 로컬 실행을 켠 결정은 끄는 카드가 �
   const on1 = requestUnattendedLocal(app, a, true, "test");
   decide(on1.id);
   assert.equal(decisionStillEffective(app, on1.id), true);
-  assert.match(ctx(), /무인 로컬 실행을 켰다/);
+  assert.match(ctx(), /무인 로컬 실행을 켰어요/);
   const off = requestUnattendedLocal(app, a, false, "test");
   decide(off.id);
   assert.equal(getProject(app, a).allowUnattendedLocal, false);

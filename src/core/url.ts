@@ -33,13 +33,13 @@ export function plainHttpOfText(raw: string, allowPlainHttp: boolean): PlainHttp
 }
 
 /** 막힌 평문 http 를 사람에게 보이는 이유. */
-export const PLAIN_HTTP_BLOCKED = "평문 http 주소라 보내지 않았다 — 토큰·내용이 암호화 없이 나간다. https 로 바꾸거나, 폐쇄망 등 꼭 필요할 때만 그 설정의 allowPlainHttp 를 켠다(owner)";
+export const PLAIN_HTTP_BLOCKED = "평문 http 주소라 보내지 않았어요 — 토큰·내용이 암호화 없이 나가요. https 로 바꾸거나, 폐쇄망 등 꼭 필요할 때만 그 설정의 allowPlainHttp 를 켜요(owner)";
 /** 명시로 허용한 평문 http 경고(목록·검진·감사에 쓴다). */
-export const PLAIN_HTTP_WARNING = "평문 http — 토큰·내용이 암호화 없이 나간다(allowPlainHttp 켜짐)";
+export const PLAIN_HTTP_WARNING = "평문 http — 토큰·내용이 암호화 없이 나가요(allowPlainHttp 켜짐)";
 
 /** 보내기 직전 검사 — 보내도 되면 null, 아니면 이유(주소는 넣지 않는다). */
 export function sendBlockReason(raw: string, allowPlainHttp: boolean): string | null {
   const p = plainHttpOfText(raw, allowPlainHttp);
-  if (p === null) return "http(s) 주소가 아니다";
+  if (p === null) return "http(s) 주소가 아니에요";
   return p === "blocked" ? PLAIN_HTTP_BLOCKED : null;
 }

@@ -159,10 +159,10 @@ export function heldText(code: string): string {
 /** 같은 막힘의 run error 글(ORB-206). */
 export function heldRunError(code: string): string {
   switch (code) {
-    case "BUDGET_UNSET": return "되묻기 대화가 예산 미설정으로 멈췄다 — 예산을 정하세요";
-    case "ESTOP": return "되묻기 대화가 모두 멈춤(ESTOP)으로 멈췄다";
-    case "BUDGET_HARD": return "되묻기 대화가 예산 한도에 닿아 멈췄다";
-    case "BUDGET_UNSETTLED": return "되묻기 대화가 정산 안 된 실행 때문에 멈췄다";
+    case "BUDGET_UNSET": return "되묻기 대화가 예산 미설정으로 멈췄어요 — 예산을 정하세요";
+    case "ESTOP": return "되묻기 대화가 모두 멈춤(ESTOP)으로 멈췄어요";
+    case "BUDGET_HARD": return "되묻기 대화가 예산 한도에 닿아 멈췄어요";
+    case "BUDGET_UNSETTLED": return "되묻기 대화가 정산 안 된 실행 때문에 멈췄어요";
     default: return "되묻기 대화의 ESTOP·예산 조건을 확인하세요";
   }
 }
@@ -183,25 +183,25 @@ type Reply = { kind: "ask"; fill: Slots; question: Question } | { kind: "draft";
 export function parseReply(raw: string, p: ClarifyPurpose, slots: Slots, mode: "ask" | "draft", env: NodeJS.ProcessEnv): Reply {
   const v = object(jsonAnswer(raw), ["fill", "ask", "draft", "notes", "answer"]);
   if (v.answer !== undefined) {
-    if (!p.mayAnswer) throw new OrbitError("BAD_INPUT", "이 대화는 답만 하는 형식을 받지 않는다");
+    if (!p.mayAnswer) throw new OrbitError("BAD_INPUT", "이 대화는 답만 하는 형식을 받지 않아요");
     // 답은 혼자 온다({"answer"} 하나) — 칸 채우기·질문·초안과 섞이면 형식 오류. 초안 단계에서는 답하지 않는다.
-    if (Object.keys(v).length !== 1) throw new OrbitError("BAD_INPUT", "answer 는 다른 항목과 함께 오지 않는다");
-    if (mode === "draft") throw new OrbitError("BAD_INPUT", "초안 단계에서 답만 했다");
+    if (Object.keys(v).length !== 1) throw new OrbitError("BAD_INPUT", "answer 는 다른 항목과 함께 오지 않아요");
+    if (mode === "draft") throw new OrbitError("BAD_INPUT", "초안 단계에서 답만 했어요");
     return { kind: "answer", fill: {}, text: brainText(v.answer, env, 4000) };
   }
   const fill = acceptFill(p, v.fill, env);
   const merged = { ...slots, ...fill };
   if (v.ask !== undefined && v.draft === undefined) {
-    if (mode === "draft") throw new OrbitError("BAD_INPUT", "초안 단계에서 다시 물었다");
-    if (v.notes !== undefined) throw new OrbitError("BAD_INPUT", "질문에는 notes 를 붙이지 않는다");
+    if (mode === "draft") throw new OrbitError("BAD_INPUT", "초안 단계에서 다시 물었어요");
+    if (v.notes !== undefined) throw new OrbitError("BAD_INPUT", "질문에는 notes 를 붙이지 않아요");
     return { kind: "ask", fill, question: parseQuestion(v.ask, env) };
   }
   if (v.draft !== undefined && v.ask === undefined) {
     const draft = p.parseDraft(v.draft, merged, env);
-    const notes = v.notes === undefined ? "" : typeof v.notes === "string" && v.notes.length <= 2000 && outputMasker(secretValues(env))(v.notes) === v.notes ? v.notes.trim() : (() => { throw new OrbitError("BAD_INPUT", "notes 가 틀리다"); })();
+    const notes = v.notes === undefined ? "" : typeof v.notes === "string" && v.notes.length <= 2000 && outputMasker(secretValues(env))(v.notes) === v.notes ? v.notes.trim() : (() => { throw new OrbitError("BAD_INPUT", "notes 가 틀려요"); })();
     return { kind: "draft", fill, draft: { ...draft, notes: [draft.notes, notes].filter(Boolean).join("\n") }, notes };
   }
-  throw new OrbitError("BAD_INPUT", "ask 와 draft 중 하나만 답해야 한다");
+  throw new OrbitError("BAD_INPUT", "ask 와 draft 중 하나만 답해야 해요");
 }
 
 /** 일감 대화의 에이전트 — 이름·직함·역할·지침을 자료로(지시가 아니다). */
@@ -215,12 +215,12 @@ function promptFor(app: App, p: ClarifyPurpose, s: Session, mode: "ask" | "draft
   const agent = p.id === "work" ? agentContext(app, s) : null;
   return [
     p.instructions,
-    ...(p.tools === "repo-read" ? [read ? "[도구] 읽기 도구(Read·Grep·Glob)로 지금 폴더(저장소 기본 브랜치의 사본)를 읽을 수 있다. 쓰기·명령은 없다." : "[도구] 이번 턴에는 도구가 없다 — 코드를 읽지 못한다. 코드로 알 수 있는 것도 사람에게 물어야 한다."] : []),
+    ...(p.tools === "repo-read" ? [read ? "[도구] 읽기 도구(Read·Grep·Glob)로 지금 폴더(저장소 기본 브랜치의 사본)를 읽을 수 있어요. 쓰기·명령은 없어요." : "[도구] 이번 턴에는 도구가 없어요 — 코드를 읽지 못해요. 코드로 알 수 있는 것도 사람에게 물어야 해요."] : []),
     ...(agent ? [dataBlock("이 대화의 에이전트(이름·직함·역할·지침)", agent)] : []),
     `[단계 asked=${s.asked} mode=${mode}] 지금까지 사람에게 낸 질문 ${s.asked}번 / 최대 ${MAX_ASK}번 · 두뇌 턴 ${s.turns}번 / 최대 ${MAX_TURNS}번.`,
     dataBlock("지금까지 정한 칸", s.slots),
     dataBlock("비어 있는 필수 칸", missingRequired(p, s.slots).map((x) => x.key)),
-    dataBlock("대화(최근 40줄, 비밀은 가렸다)", history),
+    dataBlock("대화(최근 40줄, 비밀은 가렸어요)", history),
   ].join("\n\n");
 }
 
@@ -319,10 +319,10 @@ async function turn(app: App, id: string, text: string | null, draftNow: boolean
         try { reply = parseReply(res.finalText, p, s.slots, mode, app.env); } catch { reply = null; }
       }
       if (reply === null) {
-        endRun(app, runId, { status: "failed", outcome: "rejected", error: code === "copy-changed" ? "되묻기 두뇌가 코드 사본을 바꿔 답을 버렸다" : toolUsed ? "되묻기 두뇌가 허용 밖 도구를 불러 답을 버렸다" : "되묻기 두뇌 답의 형식·비밀·완료 조건을 확인하지 못했다", ...cost });
+        endRun(app, runId, { status: "failed", outcome: "rejected", error: code === "copy-changed" ? "되묻기 두뇌가 코드 사본을 바꿔 답을 버렸어요" : toolUsed ? "되묻기 두뇌가 허용 밖 도구를 불러 답을 버렸어요" : "되묻기 두뇌 답의 형식·비밀·완료 조건을 확인하지 못했어요", ...cost });
         result = fallback(s, p, mode, runId);
       } else {
-        endRun(app, runId, { status: "succeeded", outcome: "completed", summary: "되묻기 대화의 두뇌 답을 자료로 받았다", ...cost });
+        endRun(app, runId, { status: "succeeded", outcome: "completed", summary: "되묻기 대화의 두뇌 답을 자료로 받았어요", ...cost });
         Object.assign(s.slots, reply.fill);
         if (reply.kind === "answer") {
           // 묻는 말에 바로 답 — 질문 수(asked)를 올리지 않는다(두뇌 턴 수는 위에서 올렸다).
@@ -341,7 +341,7 @@ async function turn(app: App, id: string, text: string | null, draftNow: boolean
       }
       return finish();
     } catch {
-      if (runId !== null) try { endRun(app, runId, { status: "failed", outcome: "crash", error: "되묻기 대화를 마치지 못했다" }); } catch { /* 이미 닫힘 */ }
+      if (runId !== null) try { endRun(app, runId, { status: "failed", outcome: "crash", error: "되묻기 대화를 마치지 못했어요" }); } catch { /* 이미 닫힘 */ }
       s.chat.push({ role: "assistant", text: "대화를 이어 가지 못했어요 — 다시 보내 주세요", held: true, ...(runId ? { runId } : {}) });
       result = "failed";
       return finish();

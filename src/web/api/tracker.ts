@@ -44,7 +44,7 @@ route("GET", "/api/trackers", async ({ app, query }) => {
 });
 
 route("POST", "/api/trackers", ({ app, body, person, actor }) => {
-  if (Object.keys(body).some((k) => !["projectId", "kind", "auth", "repo", "baseUrl", "projectPath", "projectKey", "jql", "emailEnv", "tokenEnv", "intervalMin", "allowPlainHttp"].includes(k))) throw new OrbitError("BAD_INPUT", "트래커 설정에는 비밀 값을 넣지 않는다 — 비밀 저장 API 를 사용하세요");
+  if (Object.keys(body).some((k) => !["projectId", "kind", "auth", "repo", "baseUrl", "projectPath", "projectKey", "jql", "emailEnv", "tokenEnv", "intervalMin", "allowPlainHttp"].includes(k))) throw new OrbitError("BAD_INPUT", "트래커 설정에는 비밀 값을 넣지 않아요 — 비밀 저장 API 를 사용하세요");
   const projectId = getProject(app, idOf(body.projectId, "프로젝트")).id;
   mustManage(app, person, projectId);
   mustOwnerForToken(person, body.tokenEnv);
@@ -63,7 +63,7 @@ route("GET", "/api/trackers/:id", ({ app, params }) => trackerSecretPresence(app
 route("GET", "/api/vault/status", ({ app }) => app.vault.status());
 route("PUT", "/api/trackers/:id/secret", async ({ app, params, body, person, actor }) => {
   mustOwnerForToken(person, "vault");
-  if (Buffer.byteLength(JSON.stringify(body)) > 24 * 1024 || Object.keys(body).some((k) => !["field", "value"].includes(k))) throw new OrbitError("BAD_INPUT", "비밀 요청은 field·value 만, 24KB 이하여야 한다");
+  if (Buffer.byteLength(JSON.stringify(body)) > 24 * 1024 || Object.keys(body).some((k) => !["field", "value"].includes(k))) throw new OrbitError("BAD_INPUT", "비밀 요청은 field·value 만, 24KB 이하여야 해요");
   return setTrackerSecret(app, idOf(params.id, "트래커"), body.field, body.value, actor);
 });
 route("DELETE", "/api/trackers/:id/secret", ({ app, params, query, person, actor }) => {
@@ -77,7 +77,7 @@ route("PATCH", "/api/trackers/:id", ({ app, params, body, person, actor }) => {
   if (body.tokenEnv !== t.tokenEnv) mustOwnerForToken(person, body.tokenEnv); // 지우기(빈 값)는 비밀을 덜 쓰는 쪽이라 프로젝트 owner 도 한다
   if (body.emailEnv !== t.emailEnv) mustOwnerForToken(person, body.emailEnv);
   // 새 일감을 바깥 트래커에도 만들기(ORB-236) — 바깥으로 글이 나가는 길이라 켜고 끄기는 전체 owner 만.
-  if (body.exportNew !== undefined && body.exportNew !== t.exportNew && person.role !== "owner") throw new OrbitError("FORBIDDEN", "새 일감을 트래커에도 만들기는 전체 owner 만 켜고 끌 수 있다");
+  if (body.exportNew !== undefined && body.exportNew !== t.exportNew && person.role !== "owner") throw new OrbitError("FORBIDDEN", "새 일감을 트래커에도 만들기는 전체 owner 만 켜고 끌 수 있어요");
   // 평문 http 를 새로 켜는데 토큰이 걸려 있으면(지금 것이든 이번에 바꾸는 것이든) 전체 owner 만.
   mustOwnerForPlainToken(person, body.allowPlainHttp === true && t.config.allowPlainHttp !== true, body.tokenEnv !== undefined ? body.tokenEnv : t.tokenEnv);
   mustOwnerForPlainToken(person, body.allowPlainHttp === true && t.config.allowPlainHttp !== true, t.auth === "token" ? "vault" : null);

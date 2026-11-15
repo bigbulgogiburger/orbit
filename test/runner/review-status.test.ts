@@ -13,7 +13,7 @@ test("기록이 없으면 미실행이다(사유: 기록 없음)", () => {
   assert.equal(s.state, "NOT_RUN");
   assert.equal(s.label, "[미실행]");
   assert.equal(s.reviewId, null);
-  assert.match(s.reason ?? "", /기록이 없다/);
+  assert.match(s.reason ?? "", /기록이 없어요/);
 });
 
 test("지적 없음: 성공했고 지적이 0개면 NO_FINDINGS 이고 라벨에 승인 아님이 붙는다", () => {

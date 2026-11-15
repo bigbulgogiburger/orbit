@@ -17,7 +17,7 @@ export const signatureOf = (secret: string, body: string): string => `sha256=${c
 export async function sendWebhook(app: App, ch: Channel, o: Outgoing, opts: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<SendResult> {
   assertActive(app);
   opts = { ...opts, signal: opts.signal === undefined ? shutdownSignal(app) : AbortSignal.any([shutdownSignal(app), opts.signal]) };
-  if (typeof ch.config.url !== "string") return { status: "failed", detail: "webhook 주소가 없다" };
+  if (typeof ch.config.url !== "string") return { status: "failed", detail: "webhook 주소가 없어요" };
   let secret: string | null = null;
   if (ch.secretEnv !== null) {
     secret = secretOf(app, ch);

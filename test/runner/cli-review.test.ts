@@ -84,12 +84,12 @@ test("review run(해석 실패·미실행)은 종료 1 이고 사유를 보인�
   const a = await orbit(["review", "run", "--base", bad.base, "--head", bad.head], bad.dir, bad.home);
   assert.equal(a.code, EXIT.notPass);
   assert.match(a.out, /\[실패·중단\]/);
-  assert.match(a.out, /답을 읽지 못했다/);
+  assert.match(a.out, /답을 읽지 못했어요/);
   const none = await approved("clean", { cli: "orbit-no-such-agent-xyz" });
   const b = await orbit(["review", "run", "--base", none.base, "--head", none.head], none.dir, none.home);
   assert.equal(b.code, EXIT.notPass);
   assert.match(b.out, /\[미실행\]/);
-  assert.match(b.out, /찾지 못했다/);
+  assert.match(b.out, /찾지 못했어요/);
 });
 
 test("review run 거절: 승인 안 됨·모르는 에이전트·틀린 agents.json 은 종료 2", async () => {

@@ -64,7 +64,7 @@ const toRoutine = (r: Record<string, unknown>): Routine => ({
 export function getRoutine(app: App, id: string): Routine {
   ensureHeartbeat(app);
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM routines WHERE id = ?", id);
-  if (r === undefined) throw new OrbitError("NOT_FOUND", `정기 점검이 없다: ${id}`);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", `정기 점검이 없어요: ${id}`);
   return toRoutine(r);
 }
 
@@ -115,18 +115,18 @@ export function pinnedCommands(app: App, p: Project): string[] {
 function scheduleOf(app: App, v: unknown): { text: string; next: string } {
   const c = parseCron(v);
   const next = nextRun(c, app.now());
-  if (next === null) throw new OrbitError("BAD_INPUT", `일정(cron) 이 5년 안에 한 번도 오지 않는다: ${c.text}`);
+  if (next === null) throw new OrbitError("BAD_INPUT", `일정(cron) 이 5년 안에 한 번도 오지 않아요: ${c.text}`);
   return { text: c.text, next: next.toISOString() };
 }
 
 function commandFor(app: App, p: Project, kind: RoutineKind, v: unknown): string | null {
   if (kind !== "custom") {
-    if (v !== undefined && v !== null && v !== "") throw new OrbitError("BAD_INPUT", "명령 이름은 custom 점검에만 준다");
+    if (v !== undefined && v !== null && v !== "") throw new OrbitError("BAD_INPUT", "명령 이름은 custom 점검에만 줘요");
     return null;
   }
   const name = text(v, "명령 이름", { max: 32 });
-  if (!CMD_NAME.test(name)) throw new OrbitError("BAD_INPUT", "명령 이름은 고정 정책의 commands[].name 모양이다(소문자·숫자·-)");
-  if (!pinnedCommands(app, p).includes(name)) throw new OrbitError("BAD_INPUT", `고정한 정책에 없는 명령이다: ${name} — 'orbit policy pin' 으로 고정한 정책의 명령만 쓸 수 있다(임의 셸 금지)`);
+  if (!CMD_NAME.test(name)) throw new OrbitError("BAD_INPUT", "명령 이름은 고정 정책의 commands[].name 모양이에요(소문자·숫자·-)");
+  if (!pinnedCommands(app, p).includes(name)) throw new OrbitError("BAD_INPUT", `고정한 정책에 없는 명령이에요: ${name} — 'orbit policy pin' 으로 고정한 정책의 명령만 쓸 수 있어요(임의 셸 금지)`);
   return name;
 }
 
@@ -145,7 +145,7 @@ export function createRoutine(app: App, input: RoutineInput, actor: string): Rou
   const sched = scheduleOf(app, input.schedule);
   const command = commandFor(app, p, kind, input.command);
   const agentId = input.agentId === undefined || input.agentId === null || input.agentId === "" ? null : idOf(input.agentId, "에이전트");
-  if (agentId !== null && getAgent(app, agentId).projectId !== p.id) throw new OrbitError("BAD_INPUT", "그 프로젝트의 에이전트가 아니다");
+  if (agentId !== null && getAgent(app, agentId).projectId !== p.id) throw new OrbitError("BAD_INPUT", "그 프로젝트의 에이전트가 아니에요");
   const coalesce = boolOf(input.coalesce, "합치기", true);
   const enabled = boolOf(input.enabled, "켜기", true);
   const id = newId("rtn", app.now());
@@ -196,13 +196,13 @@ const LOCK_FILES = ["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml"
 
 /** 의존성: package.json·잠금 파일이 있는가, 잠금 파일이 package.json 보다 오래됐는가(마지막 수정 커밋 시각). 네트워크 없음. */
 export async function depsCheck(repo: string, commit: string): Promise<CheckOut> {
-  if (blobOid(repo, commit, "package.json") === null) return { outcome: "ok", summary: "package.json 이 없어 볼 것이 없다", problems: [], details: [] };
+  if (blobOid(repo, commit, "package.json") === null) return { outcome: "ok", summary: "package.json 이 없어 볼 것이 없어요", problems: [], details: [] };
   const locks = LOCK_FILES.filter((f) => blobOid(repo, commit, f) !== null);
-  if (locks.length === 0) return { outcome: "problems", summary: "잠금 파일이 없다", problems: ["잠금 파일(package-lock.json 등)이 없다 — 설치 결과가 PC 마다 달라질 수 있다"], details: [] };
+  if (locks.length === 0) return { outcome: "problems", summary: "잠금 파일이 없어요", problems: ["잠금 파일(package-lock.json 등)이 없어요 — 설치 결과가 PC 마다 달라질 수 있어요"], details: [] };
   const pkg = await commitTime(repo, commit, "package.json");
   const lock = Math.max(...(await Promise.all(locks.map(async (f) => (await commitTime(repo, commit, f)) ?? 0))));
-  const problems = pkg !== null && lock < pkg ? [`잠금 파일(${locks.join(", ")})이 package.json 보다 오래됐다 — 의존성을 바꾼 뒤 잠금 파일을 다시 만들지 않았을 수 있다`] : [];
-  return { outcome: problems.length > 0 ? "problems" : "ok", summary: problems.length > 0 ? "잠금 파일이 낡았다" : `잠금 파일 ${locks.join(", ")} 이 맞다`, problems, details: [] };
+  const problems = pkg !== null && lock < pkg ? [`잠금 파일(${locks.join(", ")})이 package.json 보다 오래됐어요 — 의존성을 바꾼 뒤 잠금 파일을 다시 만들지 않았을 수 있어요`] : [];
+  return { outcome: problems.length > 0 ? "problems" : "ok", summary: problems.length > 0 ? "잠금 파일이 낡았어요" : `잠금 파일 ${locks.join(", ")} 이 맞아요`, problems, details: [] };
 }
 
 const SCAN_FILES = 5000;
@@ -213,7 +213,7 @@ const SCAN_TOTAL_BYTES = 32 * 1024 * 1024;
 export async function secretsCheck(repo: string, secretVals: readonly string[] = []): Promise<CheckOut> {
   const mask = outputMasker(secretVals);
   const ls = await tryGitAsync(repo, ["ls-files", "-z"]);
-  if (ls.status !== 0) return { outcome: "error", summary: "추적 파일 목록을 읽지 못했다", problems: [], details: [mask(ls.stderr).slice(0, 200)] };
+  if (ls.status !== 0) return { outcome: "error", summary: "추적 파일 목록을 읽지 못했어요", problems: [], details: [mask(ls.stderr).slice(0, 200)] };
   const names = ls.stdout.split("\0").filter((n) => n !== "");
   const hits: string[] = [];
   let bytes = 0;
@@ -245,8 +245,8 @@ export async function secretsCheck(repo: string, secretVals: readonly string[] =
     if (maskSecrets(body, []) !== body) hits.push(mask(name));
   }
   const problems = hits.length > 0 ? [`비밀 모양 글이 든 추적 파일 ${hits.length}개: ${hits.slice(0, 20).join(", ")}${hits.length > 20 ? " …" : ""}`] : [];
-  const details = cut ? [`상한 때문에 일부만 훑었다(파일 ${scanned}개)`] : [`파일 ${scanned}개를 훑었다`];
-  return { outcome: problems.length > 0 ? "problems" : "ok", summary: problems.length > 0 ? `비밀 모양 ${hits.length}곳` : "비밀 모양을 찾지 못했다", problems, details };
+  const details = cut ? [`상한 때문에 일부만 훑었어요(파일 ${scanned}개)`] : [`파일 ${scanned}개를 훑었어요`];
+  return { outcome: problems.length > 0 ? "problems" : "ok", summary: problems.length > 0 ? `비밀 모양 ${hits.length}곳` : "비밀 모양을 찾지 못했어요", problems, details };
 }
 
 const DOC_STALE_DAYS = 180;
@@ -258,16 +258,16 @@ export async function docsCheck(repo: string, commit: string): Promise<CheckOut>
   const details: string[] = [];
   const pick = (names: string[]): string | undefined => names.find((n) => blobOid(repo, commit, n) !== null);
   const readme = pick(["README.md", "README", "readme.md", "README.rst", "README.txt"]);
-  if (readme === undefined) problems.push("README 가 없다");
+  if (readme === undefined) problems.push("README 가 없어요");
   for (const f of [readme, pick(["CHANGELOG.md", "CHANGELOG", "HISTORY.md"])]) {
     if (f === undefined) continue;
     const t = await commitTime(repo, commit, f);
     if (t === null) continue;
     const lag = Math.floor((head - t) / 86_400);
     details.push(`${f}: 최신 커밋보다 ${lag}일 전에 바뀜`);
-    if (lag > DOC_STALE_DAYS) problems.push(`${f} 가 최신 커밋보다 ${lag}일 뒤처졌다(${DOC_STALE_DAYS}일 넘음)`);
+    if (lag > DOC_STALE_DAYS) problems.push(`${f} 가 최신 커밋보다 ${lag}일 뒤처졌어요(${DOC_STALE_DAYS}일 넘음)`);
   }
-  return { outcome: problems.length > 0 ? "problems" : "ok", summary: problems.length > 0 ? `문서 문제 ${problems.length}건` : "문서가 따라오고 있다", problems, details };
+  return { outcome: problems.length > 0 ? "problems" : "ok", summary: problems.length > 0 ? `문서 문제 ${problems.length}건` : "문서가 따라오고 있어요", problems, details };
 }
 
 /**
@@ -282,7 +282,7 @@ async function customCheckWork(app: App, repo: { path: string; rootCommit: strin
   const secrets = secretValues(app.env);
   const mask = outputMasker(secrets);
   const f = pinPath(app.home, repo.rootCommit);
-  if (!existsSync(f)) return { outcome: "no-command", summary: "고정한 정책이 없다", problems: [`고정한 정책이 없어 명령 ${name} 을 찾지 못했다`], details: [] };
+  if (!existsSync(f)) return { outcome: "no-command", summary: "고정한 정책이 없어요", problems: [`고정한 정책이 없어 명령 ${name} 을 찾지 못했어요`], details: [] };
   let cmd;
   let timeoutSec = 900;
   try {
@@ -290,9 +290,9 @@ async function customCheckWork(app: App, repo: { path: string; rootCommit: strin
     cmd = pol.commands.find((c) => c.name === name);
     timeoutSec = pol.timeoutSec;
   } catch (e) {
-    return { outcome: "no-command", summary: "고정한 정책이 틀렸다", problems: [`고정한 정책을 읽지 못했다: ${mask((e as Error).message).slice(0, 120)}`], details: [] };
+    return { outcome: "no-command", summary: "고정한 정책이 틀렸어요", problems: [`고정한 정책을 읽지 못했어요: ${mask((e as Error).message).slice(0, 120)}`], details: [] };
   }
-  if (cmd === undefined) return { outcome: "no-command", summary: "명령이 고정 정책에서 사라졌다", problems: [`고정한 정책에 명령 ${name} 이 없다`], details: [] };
+  if (cmd === undefined) return { outcome: "no-command", summary: "명령이 고정 정책에서 사라졌어요", problems: [`고정한 정책에 명령 ${name} 이 없어요`], details: [] };
   const work = mkdtempSync(join(tmpdir(), "orbit-routine-"));
   const wt = join(work, "w");
   const noHooks = join(work, "no-hooks");
@@ -303,19 +303,19 @@ async function customCheckWork(app: App, repo: { path: string; rootCommit: strin
     // 작업공간 쓰기는 동기로 끝내 종료 처리와 경합하지 않는다(#79 R3).
     const add = tryGitSync(repo.path, ["worktree", "add", "--detach", "--quiet", wt, commit], { configs: [`core.hooksPath=${noHooks}`] });
     // git 오류 글에는 저장소의 파일 이름이 섞인다 — 가린 뒤에 자른다(Codex r3).
-    if (add.status !== 0) throw new Error(`임시 책상을 못 만들었다: ${mask(add.stderr.trim()).slice(0, 200)}`);
+    if (add.status !== 0) throw new Error(`임시 책상을 못 만들었어요: ${mask(add.stderr.trim()).slice(0, 200)}`);
     added = true;
     const r = await runCommand(cmd.run, wt, childEnv(app.env), timeoutSec, 1024 * 1024);
     const stdout = r.truncated ? maskTruncatedOutput(r.stdout, secrets) : r.stdout;
     const stderr = r.truncated ? maskTruncatedOutput(r.stderr, secrets) : r.stderr;
     const tail = mask(`${stdout}\n${stderr}${r.note === undefined ? "" : `\n[orbit] ${r.note}`}`).trim().slice(-800);
-    if (!r.started) throw new Error(`명령을 시작하지 못했다: ${tail.slice(0, 200)}`);
+    if (!r.started) throw new Error(`명령을 시작하지 못했어요: ${tail.slice(0, 200)}`);
     const ok = r.exitCode === 0 && !r.timedOut;
     if (tail !== "") details.push(tail);
     return {
       outcome: ok ? "ok" : "problems",
       summary: ok ? `${name}: 종료 코드 0` : `${name}: ${r.timedOut ? "시간 초과" : `종료 코드 ${r.exitCode}`}`,
-      problems: ok ? [] : [`명령 ${name} 이 ${r.timedOut ? "시간 안에 끝나지 않았다" : `종료 코드 ${r.exitCode} 로 끝났다`}`],
+      problems: ok ? [] : [`명령 ${name} 이 ${r.timedOut ? "시간 안에 끝나지 않았어요" : `종료 코드 ${r.exitCode} 로 끝났어요`}`],
       details,
     };
   } finally {
@@ -324,7 +324,7 @@ async function customCheckWork(app: App, repo: { path: string; rootCommit: strin
     try {
       const links = existsSync(wt) ? await removeLinks(wt) : { failed: [] };
       safe = links.failed.length === 0;
-      if (!safe) details.push("정리 못 함: 연결을 끊지 못해 임시 폴더를 남겼다");
+      if (!safe) details.push("정리 못 함: 연결을 끊지 못해 임시 폴더를 남겼어요");
     } catch (e) { failed(e); }
     if (safe) {
       if (added) {

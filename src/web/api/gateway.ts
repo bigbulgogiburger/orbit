@@ -27,9 +27,9 @@ function nameOf(app: App, personId: string): string | null {
 function hostOnly(url: unknown): unknown {
   if (typeof url !== "string") return url;
   try {
-    return `${new URL(url).origin}/…(주소 전체는 전체 owner 만 본다)`;
+    return `${new URL(url).origin}/…(주소 전체는 전체 owner 만 봐요)`;
   } catch {
-    return "(주소 전체는 전체 owner 만 본다)";
+    return "(주소 전체는 전체 owner 만 봐요)";
   }
 }
 

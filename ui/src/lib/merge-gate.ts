@@ -162,7 +162,8 @@ const REFUSAL_TEXT: Record<string, string> = {
 export function refusalText(message: string): string {
   const m = /^([A-Z][A-Z_]+): /.exec(message);
   if (m !== null && REFUSAL_TEXT[m[1]!] !== undefined) return REFUSAL_TEXT[m[1]!]!;
-  if (message.startsWith("머지 게이트가 보류다")) return "머지 게이트가 보류예요 — 합치지 않았어요. 판정을 다시 읽었어요";
+  // ORB-260 전·후 서버 글 둘 다
+  if (message.startsWith("머지 게이트가 보류다") || message.startsWith("머지 게이트가 보류예요")) return "머지 게이트가 보류예요 — 합치지 않았어요. 판정을 다시 읽었어요";
   return `${m === null ? message : message.slice(m[0].length)} — 판정을 다시 읽었어요`;
 }
 

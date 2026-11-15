@@ -98,7 +98,7 @@ test("접수만으로는 미확정 그대로 — 적용해야 카드에 보인 �
   w.clock.advance(3600);
   const done = applyApproval(w.app, card.id, `person:${w.owner.id}`);
   assert.equal(done.status, "applied");
-  assert.match(done.applyResult ?? "", /공수 2건\(2시간 45분\)을 확정했다/);
+  assert.match(done.applyResult ?? "", /공수 2건\(2시간 45분\)을 확정했어요/);
   for (const id of [a.id, b.id]) {
     const e = getTimeEntry(w.app, id);
     assert.equal(e.status, "confirmed");
@@ -126,11 +126,11 @@ test("reject: 거절·보류를 적용해도 확정되지 않는다", () => {
 
 test("reject: 카드를 낸 뒤 기록을 고치거나(분·날짜·작성자·메모) 지우면 카드는 낡음으로 만료되고 아무것도 확정되지 않는다", () => {
   const changes: [string, (w: ReturnType<typeof setup>, id: string, v: number) => void, RegExp][] = [
-    ["분", (w, id, v) => updateTimeEntry(w.app, id, v, { minutes: 90 }, "test"), /기록이 바뀌었다/],
-    ["날짜", (w, id, v) => updateTimeEntry(w.app, id, v, { date: "2026-10-09" }, "test"), /기록이 바뀌었다/],
-    ["작성자", (w, id, v) => updateTimeEntry(w.app, id, v, { personId: addPerson(w.app, { name: "다른이" }, "test").id }, "test"), /기록이 바뀌었다/],
-    ["메모", (w, id, v) => updateTimeEntry(w.app, id, v, { note: "고침" }, "test"), /기록이 바뀌었다/],
-    ["지움", (w, id) => deleteTimeEntry(w.app, id, "test"), /기록이 지워졌다/],
+    ["분", (w, id, v) => updateTimeEntry(w.app, id, v, { minutes: 90 }, "test"), /기록이 바뀌었어요/],
+    ["날짜", (w, id, v) => updateTimeEntry(w.app, id, v, { date: "2026-10-09" }, "test"), /기록이 바뀌었어요/],
+    ["작성자", (w, id, v) => updateTimeEntry(w.app, id, v, { personId: addPerson(w.app, { name: "다른이" }, "test").id }, "test"), /기록이 바뀌었어요/],
+    ["메모", (w, id, v) => updateTimeEntry(w.app, id, v, { note: "고침" }, "test"), /기록이 바뀌었어요/],
+    ["지움", (w, id) => deleteTimeEntry(w.app, id, "test"), /기록이 지워졌어요/],
   ];
   for (const [what, change, why] of changes) {
     const w = setup();
@@ -242,7 +242,7 @@ test("reject: 자기 공수는 자기가 확정하지 않는다 — 섞인 카�
   approveAndApply(w.app, card, w.approver);
   assert.equal(getTimeEntry(w.app, theirs.id).status, "confirmed");
   assert.equal(getTimeEntry(w.app, mine.id).status, "claimed", "승인한 사람이 자기 공수를 확정했다");
-  assert.match(getApproval(w.app, card.id).applyResult ?? "", /자신의 공수 1건은 남겼다/);
+  assert.match(getApproval(w.app, card.id).applyResult ?? "", /자신의 공수 1건은 남겼어요/);
   // 남은 카드는 자기 것뿐 — 승인을 받지 않고, 다른 사람(owner)은 확정한다. 거절·보류는 받는다.
   const own = requestTimeConfirm(w.app, { projectId: w.project.id, month: "2026-10" }, "test");
   throwsCode(() => receiveApproval(w.app, { id: own.id, answer: "approve", personId: w.approver.id, seenViewHash: own.viewHash, channel: "web", identityVerified: true }), "FORBIDDEN", "자기 공수뿐인 카드를 승인했다");

@@ -9,28 +9,28 @@ export type BuildReply = { reply: string; question?: Question; pack?: SkillPacka
 export type Grade = { expectations: { text: string; passed: boolean; evidence: string }[] };
 function bad(s: string): never { throw new OrbitError("BAD_INPUT", s); }
 export function object(v: unknown, keys: string[]): Record<string, unknown> {
-  if (typeof v !== "object" || v === null || Array.isArray(v) || Object.keys(v).some((k) => !keys.includes(k))) bad("JSON 객체의 항목이 틀리다");
+  if (typeof v !== "object" || v === null || Array.isArray(v) || Object.keys(v).some((k) => !keys.includes(k))) bad("JSON 객체의 항목이 틀려요");
   return v as Record<string, unknown>;
 }
 export function safeText(v: unknown, env: NodeJS.ProcessEnv, max = 8000, min = 1): string {
   const s = text(v, "만들기 자료", { max, min, multiline: true });
-  if (Buffer.from(s).toString("utf8") !== s || outputMasker(secretValues(env))(s) !== s) bad("자료에 비밀 또는 온전하지 않은 글이 있다");
+  if (Buffer.from(s).toString("utf8") !== s || outputMasker(secretValues(env))(s) !== s) bad("자료에 비밀 또는 온전하지 않은 글이 있어요");
   return s;
 }
 export function jsonAnswer(raw: string, env: NodeJS.ProcessEnv): unknown {
   const s = safeText(raw, env, 512 * 1024).trim();
   const fenced = /^```(?:json)?\s*\n([\s\S]*?)\n```$/.exec(s);
-  try { return JSON.parse(fenced?.[1] ?? s); } catch { return bad("두뇌 답은 JSON 한 덩어리여야 한다"); }
+  try { return JSON.parse(fenced?.[1] ?? s); } catch { return bad("두뇌 답은 JSON 한 덩어리여야 해요"); }
 }
 export function parseEvals(v: unknown, env: NodeJS.ProcessEnv): EvalCase[] {
-  if (!Array.isArray(v) || v.length > 10) bad("시험 문장은 10개 이하여야 한다");
+  if (!Array.isArray(v) || v.length > 10) bad("시험 문장은 10개 이하여야 해요");
   const ids = new Set<number>();
   return v.map((x) => {
     const e = object(x, ["id", "prompt", "expected_output", "files", "expectations"]);
-    if (typeof e.id !== "number" || !Number.isSafeInteger(e.id) || e.id < 0 || ids.has(e.id)) bad("시험 id 는 중복 없는 양의 정수여야 한다");
+    if (typeof e.id !== "number" || !Number.isSafeInteger(e.id) || e.id < 0 || ids.has(e.id)) bad("시험 id 는 중복 없는 양의 정수여야 해요");
     ids.add(e.id);
-    if (!Array.isArray(e.expectations) || e.expectations.length > 8) bad("채점 기준은 문장당 8개 이하여야 한다");
-    if (e.files !== undefined && (!Array.isArray(e.files) || e.files.length > 32)) bad("시험 입력 목록은 32개 이하여야 한다");
+    if (!Array.isArray(e.expectations) || e.expectations.length > 8) bad("채점 기준은 문장당 8개 이하여야 해요");
+    if (e.files !== undefined && (!Array.isArray(e.files) || e.files.length > 32)) bad("시험 입력 목록은 32개 이하여야 해요");
     return { id: e.id, prompt: safeText(e.prompt, env), ...(e.expected_output === undefined ? {} : { expected_output: safeText(e.expected_output, env) }), ...(e.files === undefined ? {} : { files: (e.files as unknown[]).map((s) => safeText(s, env, 300)) }), expectations: e.expectations.map((s) => safeText(s, env, 1000)) };
   });
 }
@@ -40,7 +40,7 @@ export function parseBuild(raw: string, env: NodeJS.ProcessEnv): BuildReply {
   let question: Question | undefined;
   if (v.question !== undefined) {
     const q = object(v.question, ["text", "options", "recommended"]);
-    if (!Array.isArray(q.options) || q.options.length < 2 || q.options.length > 4 || typeof q.recommended !== "number" || !Number.isInteger(q.recommended) || q.recommended < 0 || q.recommended >= q.options.length) bad("질문은 하나, 선택지 2~4개, 권장 번호는 0부터 선택지 안이어야 한다");
+    if (!Array.isArray(q.options) || q.options.length < 2 || q.options.length > 4 || typeof q.recommended !== "number" || !Number.isInteger(q.recommended) || q.recommended < 0 || q.recommended >= q.options.length) bad("질문은 하나, 선택지 2~4개, 권장 번호는 0부터 선택지 안이어야 해요");
     question = { text: safeText(q.text, env, 2000), options: q.options.map((o) => { const x = object(o, ["label", "description"]); return { label: safeText(x.label, env, 200), description: safeText(x.description, env, 1000) }; }), recommended: q.recommended };
   }
   const pack = v.draft === undefined ? undefined : parseSkillPackage(object(v.draft, ["files"]), env);
@@ -82,13 +82,13 @@ function quoteInOutput(quote: string, output: string): boolean {
 }
 export function parseGrade(raw: string, e: EvalCase, output: string, env: NodeJS.ProcessEnv): Grade {
   const v = object(jsonAnswer(raw, env), ["expectations"]);
-  if (!Array.isArray(v.expectations) || v.expectations.length !== e.expectations.length) bad("채점 기준 수가 시험과 다르다");
+  if (!Array.isArray(v.expectations) || v.expectations.length !== e.expectations.length) bad("채점 기준 수가 시험과 달라요");
   return { expectations: v.expectations.map((x, i) => {
     const g = object(x, ["text", "passed", "evidence"]);
-    if (g.text !== e.expectations[i] || typeof g.passed !== "boolean") bad("채점 기준 글 또는 판정 모양이 시험과 다르다");
+    if (g.text !== e.expectations[i] || typeof g.passed !== "boolean") bad("채점 기준 글 또는 판정 모양이 시험과 달라요");
     const evidence = safeText(g.evidence, env, 4000).trim();
-    if ((evidence.match(/[\p{L}\p{N}]/gu)?.length ?? 0) < 2) bad("채점 근거는 앞뒤 공백을 빼고 문자·숫자를 2개 이상 포함해야 한다");
-    if (g.passed && !quotedEvidence(evidence, output)) bad("통과 근거는 결과 글의 정확한 인용이거나, 결과 글에 그대로 있는 큰따옴표 인용을 품은 설명이어야 한다");
+    if ((evidence.match(/[\p{L}\p{N}]/gu)?.length ?? 0) < 2) bad("채점 근거는 앞뒤 공백을 빼고 문자·숫자를 2개 이상 포함해야 해요");
+    if (g.passed && !quotedEvidence(evidence, output)) bad("통과 근거는 결과 글의 정확한 인용이거나, 결과 글에 그대로 있는 큰따옴표 인용을 품은 설명이어야 해요");
     return { text: g.text as string, passed: g.passed as boolean, evidence };
   }) };
 }

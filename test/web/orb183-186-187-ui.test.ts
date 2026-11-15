@@ -14,6 +14,7 @@ import * as labels from "../../ui/src/lib/labels.ts";
 import { permissions, permitMock } from "../helpers/permit-mock.ts";
 import { keepDefaultProject } from "../../ui/src/lib/project-pick.ts";
 import { RUN_ID_RE } from "../../ui/src/lib/route.ts";
+import * as plainLib from "../../ui/src/lib/plain.ts";
 
 const read = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const ui = (p: string) => read(`ui/src/${p}`);
@@ -29,6 +30,7 @@ function renderApproval(a: Record<string, unknown>, role = "approver", exec?: { 
     jsx: (type: unknown, props: Node["props"] | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     require(name: string) {
       if (name === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
+      if (name === "@/lib/plain") return plainLib; // 순수 함수라 진짜를 쓴다(ORB-260)
       if (name === "react") return { useRef: (v: unknown) => ({ current: v }), useEffect() {}, useState: (v: unknown) => [v, () => {}] };
       if (name === "@/lib/decision") return decision;
       if (name === "@/lib/approvals") return approvals;
@@ -75,7 +77,8 @@ test("ORB-183-tone: 접수는 warn 이고 효력이 없다고 말한다", () => 
   assert.equal(decision.RECEIPT_TONE, "warn");
   const t = decision.receiptToast("시작");
   assert.equal(t.tone, "warn");
-  assert.match(t.text, /'시작'\(으\)로 접수했어요/);
+  assert.match(t.text, /'시작'으로 접수했어요/); // 받침 따라 조사를 고른다(ORB-260)
+  assert.match(decision.receiptToast("보류").text, /'보류'로 접수했어요/);
   assert.match(t.text, /적용해야 효력이 생겨요/);
 });
 test("ORB-183-tone: 승인을 적용하면 ok 이고 효력이 있다고 말한다", () => {
@@ -161,7 +164,7 @@ test("ORB-183-wiring: 적용 결과가 없으면 끝에 빈 · 이 남지 않는
   assert.match(textOf(renderApproval(card({ status: "applied", answer: "approve", applyResult: "켰어요" }))), /'시작' · 켰어요/);
 });
 test("ORB-183-wiring: 접수 안내는 고정 '승인' 이 아니라 고른 낱말을 쓴다", () => {
-  assert.match(textOf(renderApproval(card({ status: "answered", answer: "approve", answeredByName: "나" }))), /'시작'\(으\)로 답했어요/);
+  assert.match(textOf(renderApproval(card({ status: "answered", answer: "approve", answeredByName: "나" }))), /'시작'으로 답했어요/);
 });
 
 // ── 레이아웃 ──

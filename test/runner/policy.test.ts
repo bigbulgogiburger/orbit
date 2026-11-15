@@ -41,7 +41,7 @@ test("reject: TAP 보고 명령이 하나도 없다", () => rejects(withKey("com
 test("reject: TAP 보고 명령이 둘이다", () =>
   rejects(withKey("commands", [{ name: "a", run: "x", report: "tap" }, { name: "b", run: "y", report: "tap" }]), /정확히 1개/));
 test("reject: 명령 이름이 겹친다", () =>
-  rejects(withKey("commands", [{ name: "a", run: "x", report: "tap" }, { name: "a", run: "y", report: "none" }]), /겹친다/));
+  rejects(withKey("commands", [{ name: "a", run: "x", report: "tap" }, { name: "a", run: "y", report: "none" }]), /겹쳐요/));
 test("reject: 명령이 여러 줄이다", () => rejects(withKey("commands", [{ name: "a", run: "x\ny", report: "tap" }]), /한 줄/));
 test("reject: 최소 실행 수가 0 이다", () => rejects(withKey("minRun", 0), /minRun/));
 test("reject: 건너뜀 허용이 음수다", () => rejects(withKey("maxSkipped", -1), /maxSkipped/));

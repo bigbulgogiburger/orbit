@@ -26,7 +26,7 @@ export class Bus {
     this.db = db;
   }
   emit(topic: string, extra: { id?: string; projectId?: string } = {}): void {
-    if (!TOPIC.test(topic)) throw new Error(`이벤트 주제 모양이 아니다: ${topic}`);
+    if (!TOPIC.test(topic)) throw new Error(`이벤트 주제 모양이 아니에요: ${topic}`);
     const at = new Date().toISOString();
     let seq = 0;
     if (this.db !== null) {

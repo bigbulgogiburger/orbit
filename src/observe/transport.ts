@@ -213,14 +213,14 @@ export async function scanHost(app: App, id: string, personId: string, expected?
   } else { host = t.host; port = t.port; }
   const r = checked(await invoke(app, "ssh-keyscan", ["-T", "10", "-p", String(port), "-t", "ed25519", "--", host], childEnv(app.env)), "ssh-keyscan");
   const keys = [...new Set(r.stdout.split(/\r?\n/).filter((l) => !l.startsWith("#") && l.trim()).map((l) => l.trim().split(/\s+/).slice(1).join(" ")))];
-  if (keys.length !== 1 || !/^ssh-ed25519 [A-Za-z0-9+/]+={0,2}$/.test(keys[0] ?? "")) throw new OrbitError("HOLD", "서버 지문을 하나로 확인하지 못했다");
+  if (keys.length !== 1 || !/^ssh-ed25519 [A-Za-z0-9+/]+={0,2}$/.test(keys[0] ?? "")) throw new OrbitError("HOLD", "서버 지문을 하나로 확인하지 못했어요");
   const key = keys[0]!;
   const fingerprint = `SHA256:${createHash("sha256").update(Buffer.from(key.split(" ")[1]!, "base64")).digest("base64").replace(/=+$/, "")}`;
   const fresh = getSource(app, id);
   if (want !== null) {
     if (fingerprint !== want) { // GUARD:orb220-compare
       audit(app, `person:${personId}`, "observe.host.mismatch", id, { expected: want, received: fingerprint });
-      throw new OrbitError("HOLD", `받은 서버 지문(${fingerprint})이 넣은 지문(${want})과 달라 저장하지 않았다 — 주소가 맞는지, 지문을 어디서 받았는지 다시 확인하세요`);
+      throw new OrbitError("HOLD", `받은 서버 지문(${fingerprint})이 넣은 지문(${want})과 달라 저장하지 않았어요 — 주소가 맞는지, 지문을 어디서 받았는지 다시 확인하세요`);
     }
     trustHost(fresh, { key, fingerprint });
     audit(app, `person:${personId}`, "observe.host.confirm", id, { fingerprint, how: "expected" });
@@ -236,7 +236,7 @@ function trustHost(s: Source, host: { key: string; fingerprint: string }): void 
 export function confirmHost(app: App, id: string, fingerprint: unknown, personId: string): Source {
   owner(app, personId);
   const s = getSource(app, id);
-  if (!s.pendingHost || fingerprint !== s.pendingHost.fingerprint) throw new OrbitError("CONFLICT", "화면에서 본 서버 지문과 다르다");
+  if (!s.pendingHost || fingerprint !== s.pendingHost.fingerprint) throw new OrbitError("CONFLICT", "화면에서 본 서버 지문과 달라요");
   trustHost(s, s.pendingHost);
   saveSource(app, s); return s;
 }
@@ -266,8 +266,8 @@ export async function cloudRead(app: App, s: Source, credentials: CredentialSnap
 }
 function cloudEvents(stdout: string, values: string[], onDisplay?: (text: string) => void): { events: { eventId: string; message: string; timestamp: number }[]; nextToken?: string } {
   let v: unknown;
-  try { v = JSON.parse(stdout); } catch { throw new OrbitError("HOLD", "못 읽음 — CloudWatch 응답이 온전하지 않다"); }
-  if (!v || typeof v !== "object" || !Array.isArray((v as { events?: unknown }).events)) throw new OrbitError("HOLD", "못 읽음 — CloudWatch events 가 없다");
+  try { v = JSON.parse(stdout); } catch { throw new OrbitError("HOLD", "못 읽음 — CloudWatch 응답이 온전하지 않아요"); }
+  if (!v || typeof v !== "object" || !Array.isArray((v as { events?: unknown }).events)) throw new OrbitError("HOLD", "못 읽음 — CloudWatch events 가 없어요");
   const data = v as { events: unknown[]; nextToken?: unknown };
   if (data.events.length > 1000 || (data.nextToken !== undefined && (typeof data.nextToken !== "string" || data.nextToken.length > 8192 || /[\u0000-\u001f]/.test(data.nextToken)))) return bad();
   const events = data.events.map((e) => {
@@ -286,7 +286,7 @@ export class TemplateReadError extends OrbitError {
 }
 /** The test and heartbeat deliberately share every invocation, parser and redaction check. */
 export async function templateRead(app: App, s: Source, tpl: Template, credentials: CredentialSnapshot, values: SlotValues, beforeLaunch?: () => void, progress?: { response: () => void; parsed: (events: ReturnType<typeof parseOutput>) => Promise<void> }, onDisplay?: (text: string) => void): Promise<{ id: string; text: string; at: string }[]> {
-  if (s.connection.kind !== "cli-template" || CLOUD_CLI[s.connection.cloud] !== tpl.spec.cli) throw new OrbitError("HOLD", "명령 틀 원천 종류가 다르다");
+  if (s.connection.kind !== "cli-template" || CLOUD_CLI[s.connection.cloud] !== tpl.spec.cli) throw new OrbitError("HOLD", "명령 틀 원천 종류가 달라요");
   const spec = tpl.spec; requireTemplate(spec);
   const keyAuth = s.connection.auth.kind === "keys";
   // The default mode passes this PC's AWS env keys; the CLI prefers them over a login, so `aws login` cannot fix them (Codex delta8).
@@ -316,7 +316,7 @@ export async function templateRead(app: App, s: Source, tpl: Template, credentia
     const execute = async (argv: string[]) => {
       beforeLaunch?.();
       const current = appliedTemplate(app, tpl.id, tpl.status === "enabled");
-      if (templateHash(spec) !== current.hash) throw new OrbitError("HOLD", "못 읽음 — 틀이 카드와 다르다");
+      if (templateHash(spec) !== current.hash) throw new OrbitError("HOLD", "못 읽음 — 틀이 카드와 달라요");
       const r = await invoke(app, spec.program.exe, argv, env, dir);
       const problem = problemOf(r);
       // The run already happened: an ESTOP or card change arriving now still carries what it revealed (Codex delta5).

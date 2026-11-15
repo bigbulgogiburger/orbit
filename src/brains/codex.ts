@@ -43,15 +43,15 @@ export function codexSandboxFailure(value: unknown, mask: (s: string) => string,
   const item = value as { type?: unknown; status?: unknown; exit_code?: unknown; aggregated_output?: unknown };
   if (item.type !== "command_execution" || item.status !== "failed" || item.exit_code !== -1 || typeof item.aggregated_output !== "string") return null;
   const hint = path === "review"
-    ? "리뷰 에이전트 설정 <ORBIT_HOME 또는 %APPDATA%/orbit>/agents.json의 codex argv 맨 앞에 -c, windows.sandbox=unelevated 를 넣으면 될 수 있다(격리 약함)."
-    : "Orbit 두뇌 설정의 Windows 샌드박스를 unelevated 로 고르면 될 수 있다(격리 약함).";
+    ? "리뷰 에이전트 설정 <ORBIT_HOME 또는 %APPDATA%/orbit>/agents.json의 codex argv 맨 앞에 -c, windows.sandbox=unelevated 를 넣으면 될 수 있어요(격리 약함)."
+    : "Orbit 두뇌 설정의 Windows 샌드박스를 unelevated 로 고르면 될 수 있어요(격리 약함).";
   const launch = SANDBOX_LAUNCH_FAILED.exec(item.aggregated_output);
   if (launch !== null)
-    return mask(`codex 의 Windows 샌드박스가 명령·파일 쓰기를 띄우지 못했다(CreateProcessWithLogonW ${launch[1]}) — Orbit 밖(codex 샌드박스 계정의 로그온 권한) 문제다. ${hint} codex 를 직접 돌려 같은 오류인지 확인하세요`).slice(0, 500);
+    return mask(`codex 의 Windows 샌드박스가 명령·파일 쓰기를 띄우지 못했어요(CreateProcessWithLogonW ${launch[1]}) — Orbit 밖(codex 샌드박스 계정의 로그온 권한) 문제예요. ${hint} codex 를 직접 돌려 같은 오류인지 확인하세요`).slice(0, 500);
   const setup = SANDBOX_SETUP_FAILED.exec(item.aggregated_output);
   // $ 는 마지막 줄바꿈 앞에도 맞으므로 일치한 전문도 확인한다.
   if (setup === null || setup[0] !== item.aggregated_output) return null;
-  return mask(`codex 의 Windows 샌드박스 준비가 실패해 명령·파일 쓰기를 못 했다(${setup[1]}) — Orbit 밖 문제다. ${hint} codex 를 직접 돌려 같은 오류인지, Codex 앱이 같은 런타임을 쓰는지 확인하세요`).slice(0, 500);
+  return mask(`codex 의 Windows 샌드박스 준비가 실패해 명령·파일 쓰기를 못 했어요(${setup[1]}) — Orbit 밖 문제예요. ${hint} codex 를 직접 돌려 같은 오류인지, Codex 앱이 같은 런타임을 쓰는지 확인하세요`).slice(0, 500);
 }
 
 export function parseCodexLine(line: string, acc: Acc, emit: (e: BrainEvent) => void, mask: (s: string) => string = (s) => s): void {
@@ -193,23 +193,23 @@ const parseOrNull = (out: string | null): { name: string; enabled: boolean }[] |
 export async function codexIsolation(cli: string, cwd: string, env: Record<string, string>, signal?: AbortSignal, noTools = false): Promise<{ args: string[] } | { hold: string }> {
   const [mcpOut, featOut] = await Promise.all([codexList(cli, ["mcp", "list", "--json"], cwd, env, signal), codexList(cli, ["features", "list"], cwd, env, signal)]);
   const servers = mcpOut === null ? null : parseMcpList(mcpOut);
-  if (servers === null) return { hold: "codex 의 MCP 서버 목록(codex mcp list --json)을 읽지 못해 사용자 MCP 서버를 끌 수 없다 — 두뇌를 돌리지 않는다" };
-  if (featOut === null) return { hold: "codex 의 기능 목록(codex features list)을 읽지 못해 앱·플러그인·브라우저 기능을 끌 수 없다 — 두뇌를 돌리지 않는다" };
+  if (servers === null) return { hold: "codex 의 MCP 서버 목록(codex mcp list --json)을 읽지 못해 사용자 MCP 서버를 끌 수 없어요 — 두뇌를 돌리지 않아요" };
+  if (featOut === null) return { hold: "codex 의 기능 목록(codex features list)을 읽지 못해 앱·플러그인·브라우저 기능을 끌 수 없어요 — 두뇌를 돌리지 않아요" };
   const present = new Set(featOut.split(/\r?\n/).map((l) => FEATURE_LINE.exec(l)?.[1]).filter((x): x is string => x !== undefined));
   // 기능 줄을 하나도 못 읽었으면 모양이 바뀐 것 — 끌 기능이 없다고 보지 않는다(#42 Codex r2).
-  if (present.size === 0) return { hold: "codex 기능 목록(codex features list)의 모양을 읽지 못해 앱·플러그인·브라우저 기능을 끌 수 없다 — 두뇌를 돌리지 않는다" };
+  if (present.size === 0) return { hold: "codex 기능 목록(codex features list)의 모양을 읽지 못해 앱·플러그인·브라우저 기능을 끌 수 없어요 — 두뇌를 돌리지 않아요" };
   const off = [...CODEX_DENY_FEATURES, ...(noTools ? CODEX_EXEC_FEATURES : [])].filter((x) => present.has(x)).flatMap((x) => ["--disable", x]);
   // 켜진 서버만 끈다 — 이미 꺼진 서버(설정 파일에 없고 플러그인 등에서 온 것)에 `-c mcp_servers.<이름>.enabled=false` 를 주면 transport 없는 서버 설정이 생겨
   // codex 가 설정을 아예 읽지 못한다(2026-10-15 실측: "invalid transport in `mcp_servers.code-review`" — 플러그인 code-review·codex_app·cua_repl).
   // 기능(플러그인·앱)을 끈 뒤의 목록에서 고른다 — 플러그인을 끄면 사라지는 서버는 건드리지 않는다.
   const mid = off.length === 0 ? servers : parseOrNull(await codexList(cli, [...off, "mcp", "list", "--json"], cwd, env, signal));
-  if (mid === null) return { hold: "앱·플러그인 기능을 끈 뒤의 codex MCP 서버 목록을 읽지 못했다 — 두뇌를 돌리지 않는다" };
+  if (mid === null) return { hold: "앱·플러그인 기능을 끈 뒤의 codex MCP 서버 목록을 읽지 못했어요 — 두뇌를 돌리지 않아요" };
   const on = mid.filter((s) => s.enabled);
-  if (on.some((s) => !SERVER_NAME.test(s.name))) return { hold: "codex MCP 서버 이름에 안전하지 않은 글자가 있어 끌 수 없다 — ~/.codex/config.toml 의 mcp_servers 이름을 영문·숫자·_·- 로 바꾸세요" };
+  if (on.some((s) => !SERVER_NAME.test(s.name))) return { hold: "codex MCP 서버 이름에 안전하지 않은 글자가 있어 끌 수 없어요 — ~/.codex/config.toml 의 mcp_servers 이름을 영문·숫자·_·- 로 바꾸세요" };
   const args = [...on.flatMap((s) => ["-c", `mcp_servers.${s.name}.enabled=false`]), ...off];
   const after = parseOrNull(await codexList(cli, [...args, "mcp", "list", "--json"], cwd, env, signal));
-  if (after === null) return { hold: "끄는 인자를 넣은 codex 가 MCP 서버 목록을 다시 읽지 못했다(설정을 거절함) — 두뇌를 돌리지 않는다" };
-  if (after.some((s) => s.enabled)) return { hold: "codex MCP 서버를 끄는 설정이 먹지 않았다(다시 읽은 목록에 켜진 서버가 남음) — 두뇌를 돌리지 않는다" };
+  if (after === null) return { hold: "끄는 인자를 넣은 codex 가 MCP 서버 목록을 다시 읽지 못했어요(설정을 거절함) — 두뇌를 돌리지 않아요" };
+  if (after.some((s) => s.enabled)) return { hold: "codex MCP 서버를 끄는 설정이 먹지 않았어요(다시 읽은 목록에 켜진 서버가 남음) — 두뇌를 돌리지 않아요" };
   return { args };
 }
 
@@ -243,7 +243,7 @@ export const codexAdapter: BrainAdapter = {
     });
     const log = output.log(r);
     const stderr = output.stderr(r);
-    if (!r.started) return emptyRun("unavailable", mask(`codex 를 실행하지 못했다: ${stderr}`).slice(0, 340), log);
+    if (!r.started) return emptyRun("unavailable", mask(`codex 를 실행하지 못했어요: ${stderr}`).slice(0, 340), log);
     // 샌드박스가 막은 패치는 JSONL 에 없으니 끝난 뒤 stderr 로그에서 찾아 도구·오류 이벤트 한 쌍씩 낸다(오류 문장은 Orbit 이 쓴다).
     const denied = brainEvents(task.onEvent, mask, task.onEvidence);
     const patchDenials = r.stderrTruncated ? 0 : readOnlyPatchDenials(r.stderr);
@@ -253,7 +253,7 @@ export const codexAdapter: BrainAdapter = {
     for (let i = patchDenials; i > 0; i--) {
       const at = new Date().toISOString();
       denied({ kind: "tool", text: "apply_patch", at });
-      denied({ kind: "error", text: "apply_patch: 거부 — codex 읽기 전용 샌드박스가 패치를 막았다(writing is blocked by read-only sandbox)", at });
+      denied({ kind: "error", text: "apply_patch: 거부 — codex 읽기 전용 샌드박스가 패치를 막았어요(writing is blocked by read-only sandbox)", at });
     }
     const u = acc.usage;
     // codex 의 input_tokens 는 캐시분을 포함하고 output_tokens 는 추론분을 포함한다 — Usage 의미(in=캐시 아닌 입력, out=추론 포함 출력)에 맞춰 겹치지 않게 센다.
@@ -291,14 +291,14 @@ export const codexAdapter: BrainAdapter = {
     const version = await versionOfAsync(cli, childEnv, (s) => maskSecrets(s, secrets));
     // 찾기는 했는데 --version 이 실패하면 띄워도 같은 식으로 실패한다(예: 지워진 cli.js 를 부르는 낡은 .cmd 래퍼 — 2026-10-15 실측). 통과로 보지 않는다.
     if (version === null)
-      return { status: "fail", checks: [{ code: "NOT_RUNNABLE", level: "error", message: `찾은 실행 파일(${path})의 \`--version\` 이 실패했어요 — 고장 난 래퍼일 수 있다. 그 파일을 고치거나, 프로필 cli 에 codex 실행 파일의 절대 경로를 적으세요` }], version: null, at };
+      return { status: "fail", checks: [{ code: "NOT_RUNNABLE", level: "error", message: `찾은 실행 파일(${path})의 \`--version\` 이 실패했어요 — 고장 난 래퍼일 수 있어요. 그 파일을 고치거나, 프로필 cli 에 codex 실행 파일의 절대 경로를 적으세요` }], version: null, at };
     return {
       status: "pass",
       checks: [
         { code: "INSTALLED", level: "info", message: `${cli} 설치됨: ${path} (${version})` },
-        { code: "AUTH", level: "info", message: "로그인은 codex 자체 설정(ChatGPT 또는 API 키)을 쓴다" },
-        { code: "NETWORK", level: "warn", message: "이 두뇌는 OpenAI API 로 작업 내용을 보낸다(외부 전송)" },
-        { code: "COST", level: "info", message: "codex 는 비용을 알려 주지 않는다 — 예산은 토큰·실행 수로 잰다" },
+        { code: "AUTH", level: "info", message: "로그인은 codex 자체 설정(ChatGPT 또는 API 키)을 써요" },
+        { code: "NETWORK", level: "warn", message: "이 두뇌는 OpenAI API 로 작업 내용을 보내요(외부 전송)" },
+        { code: "COST", level: "info", message: "codex 는 비용을 알려 주지 않아요 — 예산은 토큰·실행 수로 재요" },
       ],
       version,
       at,

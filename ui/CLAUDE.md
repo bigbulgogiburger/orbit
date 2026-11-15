@@ -34,6 +34,7 @@ npm test                          # (루트) 화면 시험도 루트 test/ 에 �
 - NEVER 변경 요청을 `lib/api.ts` 밖에서 보내지 않는다(CSRF 머리) · 서버 권한 검사를 버튼 숨김으로 대신하지 않는다
 - NEVER 카드 답을 사람이 본 `seenViewHash` 없이 보내지 않는다(`lib/decision.ts` 의 `*AnswerBody`)
 - 비밀 입력은 password 칸, 저장 뒤 비우기, "있음/없음/확인 불가"만 보인다(루트 비밀 규칙의 화면 쪽 방법)
+- 서버 글은 `lib/plain.ts` 를 지나 보인다 — `CODE:` 접두는 떼어 작은 표지로, 막힘 코드는 `nextSteps` 다음 길로, 조사는 `ro`·`josa` 로(`(으)로`·`을(를)` 손글 금지, `orb260-tone.test.ts`)
 - 두뇌 응답 판정은 `lib/brains.ts` 한 곳에서만 한다 — 두뇌 이름을 박아 두지 말고 `pickableBrains`·`canBlockTools`·`pickBrain` 으로 고른다
 - NEVER 서버 소스(`../src`)를 새로 import 하지 않는다 — 지금 허용은 공용 검증기 `src/core/orb-look.ts` 하나(`parseOrbLook` 값 + `OrbLook` 형, 런타임 의존성 없는 순수 함수, 도장 `sourceHash` 에도 포함). 더 필요하면 그 파일처럼 순수·무의존인지 먼저 확인 · 화면 의존성은 이 `package.json` 에만
 

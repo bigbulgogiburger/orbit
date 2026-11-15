@@ -77,7 +77,7 @@ test("reject: claude-json 이라 적었는데 평문 답(--output-format 없음)
   writeAgents(s.home, "clean", { output: "claude-json" });
   const o = reviewOf(await go(s));
   assert.equal(o.review.status, "failed");
-  assert.match(o.review.notRunReason ?? "", /답을 읽지 못했다: claude 출력에 결과\(type result\)가 없다/);
+  assert.match(o.review.notRunReason ?? "", /답을 읽지 못했어요: claude 출력에 결과\(type result\)가 없어요/);
   assert.notEqual(o.status.state, "NO_FINDINGS");
   assert.deepEqual(o.spend, { usage: null, usd: null, costStatus: "unpriced" });
 });
@@ -93,7 +93,7 @@ test("reject: codex-jsonl 이라 적었는데 평문 글이 오면 failed", asyn
 test("reject: 결과 JSON 은 멀쩡한데 답 글이 산문이면 failed — 쓴 토큰은 안다", async () => {
   const o = reviewOf(await go(structured("claude-json", claudeOut({ result: "Looks good to me! No issues." }))));
   assert.equal(o.review.status, "failed");
-  assert.match(o.review.notRunReason ?? "", /답을 읽지 못했다: 답이 JSON 하나가 아니다/);
+  assert.match(o.review.notRunReason ?? "", /답을 읽지 못했어요: 답이 JSON 하나가 아니에요/);
   assert.deepEqual(o.spend?.usage, { in: 4, out: 992, cacheRead: 52505, cacheWrite: 31796 });
 });
 
@@ -101,21 +101,21 @@ test("reject: claude 가 오류로 끝난 결과(is_error·error_max_turns)는 f
   const o = reviewOf(await go(structured("claude-json", claudeOut({ subtype: "error_max_turns", is_error: true, result: '{"findings":[]}' }))));
   assert.equal(o.review.status, "failed");
   assert.deepEqual(o.review.findings, [], "지적 0개가 지적 없음으로 남지 않는다");
-  assert.match(o.review.notRunReason ?? "", /성공으로 끝내지 않았다\(error_max_turns, is_error\)/);
+  assert.match(o.review.notRunReason ?? "", /성공으로 끝내지 않았어요\(error_max_turns, is_error\)/);
 });
 
 test("reject: codex 가 turn.failed 를 알리면 앞선 답 글이 있어도 failed, 사용량 모름", async () => {
   const out = codexOut({ answer: '{"findings":[]}', map: (e) => (e.type === "turn.completed" ? { type: "turn.failed", error: { message: "boom" } } : e) });
   const o = reviewOf(await go(structured("codex-jsonl", out)));
   assert.equal(o.review.status, "failed");
-  assert.match(o.review.notRunReason ?? "", /codex 가 실패를 알렸다: boom/);
+  assert.match(o.review.notRunReason ?? "", /codex 가 실패를 알렸어요: boom/);
   assert.deepEqual(o.spend, { usage: null, usd: null, costStatus: "unpriced" });
 });
 
 test("reject: 출력이 상한을 넘어 잘리면 failed 이고 사용량도 모름(앞쪽만 보고 지어내지 않음)", async () => {
   const o = reviewOf(await go(structured("claude-json", readFileSync(CLAUDE_SAMPLE, "utf8")), 1000));
   assert.equal(o.review.status, "failed");
-  assert.match(o.review.notRunReason ?? "", /출력이 상한을 넘었다/);
+  assert.match(o.review.notRunReason ?? "", /출력이 상한을 넘었어요/);
   assert.deepEqual(o.spend, { usage: null, usd: null, costStatus: "unpriced" });
 });
 

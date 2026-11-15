@@ -20,8 +20,8 @@ import { displayOfSource, ensureTracker, getTracker, maskOf, readTrackerAuth, sa
 import type { WriteOutcome } from "./types.ts";
 import { GITHUB_WEB_ORIGIN } from "./web-links.ts";
 
-const CHANGED = "보내기 전에 트래커 설정이 바뀌었다";
-export const OFF_REASON = "보내기 전에 '새 일감을 트래커에도 만들기'를 껐다";
+const CHANGED = "보내기 전에 트래커 설정이 바뀌었어요";
+export const OFF_REASON = "보내기 전에 '새 일감을 트래커에도 만들기'를 껐어요";
 /** 보낸 글에 넣는 일감 표시 — 가져오기가 이 표시로 Orbit 이 만든 이슈를 알아본다(응답이 오기 전에 가져오기가 돌아도, Codex r1). */
 export const markerOf = (workId: string): string => `Orbit 일감: ${workId} — Orbit 화면 #/work/${workId}`;
 const MARKER = /Orbit 일감: ([A-Za-z0-9_-]{1,80}) — Orbit 화면 #\/work\/\1/;
@@ -94,7 +94,7 @@ async function drain(app: App): Promise<void> {
       values = sent.values;
     } catch {
       // sendOne 은 바깥 요청 전 단계(트래커·일감 읽기)에서만 던진다 — 어댑터는 던지지 않고 결과를 돌려준다.
-      out = { ok: false, sent: false, message: "트래커 설정이나 일감을 읽지 못했다" };
+      out = { ok: false, sent: false, message: "트래커 설정이나 일감을 읽지 못했어요" };
     }
     if (!out.ok && out.message === CHANGED && (retries.get(key(r)) ?? 0) < 3) {
       retries.set(key(r), (retries.get(key(r)) ?? 0) + 1);
@@ -152,12 +152,12 @@ async function sendOne(app: App, r: Row): Promise<{ out: WriteOutcome; values: s
   const out = await runForApp(app, (): Promise<WriteOutcome> => {
     // 금고를 읽는 사이 사람이 껐거나 떼었을 수 있다 — 바깥 요청 바로 앞(사이에 기다림 없음)에서 다시 본다(Codex r2).
     let now: ReturnType<typeof getTracker>;
-    try { now = getTracker(app, r.tracker_id); } catch { return Promise.resolve({ ok: false, sent: false, message: "보내기 전에 트래커를 떼어 냈다" }); }
+    try { now = getTracker(app, r.tracker_id); } catch { return Promise.resolve({ ok: false, sent: false, message: "보내기 전에 트래커를 떼어 냈어요" }); }
     if (!now.exportNew) return Promise.resolve({ ok: false, sent: false, message: OFF_REASON }); // GUARD:orb236-switch-before-send
     // 인증을 읽는 사이 설정·비밀이 바뀌었으면(평문 http 허용·주소·토큰 등) 옛 설정으로 보내지 않는다 — 대기 줄로 되돌려 새로 읽는다(Codex r3).
     if (now.version !== t.version) return Promise.resolve({ ok: false, sent: false, message: CHANGED }); // GUARD:orb236-settings-before-send
     if (t.kind === "jira") {
-      if (t.config.projectKey === undefined || auth.auth === null) return Promise.resolve({ ok: false, sent: false, message: "프로젝트 키로 연결한 Jira 만 이슈를 만들 수 있다" });
+      if (t.config.projectKey === undefined || auth.auth === null) return Promise.resolve({ ok: false, sent: false, message: "프로젝트 키로 연결한 Jira 만 이슈를 만들 수 있어요" });
       return createJiraIssue({ baseUrl: t.config.baseUrl as string, auth: auth.auth, projectKey: t.config.projectKey, summary: title, text: body, link: raw.link });
     }
     if (t.kind === "github") return t.auth === "token" ? githubCreate(t.config.repo as string, auth.token as string, title, body) : createIssueGh(app.env, t.config.repo as string, title, body);

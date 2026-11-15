@@ -66,7 +66,7 @@ const fileOf = (store: Store, cardId: string, version: number, kind: "view" | "i
 const jsonText = (v: unknown): string => `${JSON.stringify(v, null, 2)}\n`;
 
 function safeCardId(cardId: string): string {
-  if (!isSafeName(cardId)) throw new Error(`카드 id 가 파일 이름으로 안전하지 않다: ${cardId}`);
+  if (!isSafeName(cardId)) throw new Error(`카드 id 가 파일 이름으로 안전하지 않아요: ${cardId}`);
   return cardId;
 }
 
@@ -87,7 +87,7 @@ export function loadCard(store: Store, cardId: string): CardRecord | null {
     names = readdirSync(dir).sort();
   } catch {
     // 카드 이름 자리에 폴더가 아닌 것이 있다 — 이 카드만 손상으로 알리고 다른 카드는 계속 읽는다.
-    return { cardId, versions: [], latest: 0, invalid: [`${cardId} (카드 폴더를 읽지 못했다)`], maxSeen: 0, incomplete: [] };
+    return { cardId, versions: [], latest: 0, invalid: [`${cardId} (카드 폴더를 읽지 못했어요)`], maxSeen: 0, incomplete: [] };
   }
   type Slot = { stored?: StoredView; issued?: IssuedEvent; issuedSeen?: boolean; answer?: AnswerEvent; applied?: AppliedEvent; expired?: ExpiredEvent };
   const slots = new Map<number, Slot>();
@@ -106,12 +106,12 @@ export function loadCard(store: Store, cardId: string): CardRecord | null {
       const raw: unknown = JSON.parse(readFileSync(join(dir, name), "utf8"));
       if (kind === "view") {
         const o = raw as { hash?: unknown; view?: unknown };
-        if (typeof o !== "object" || o === null || typeof o.hash !== "string" || !("view" in o)) throw new Error("화면 파일 모양이 틀렸다");
+        if (typeof o !== "object" || o === null || typeof o.hash !== "string" || !("view" in o)) throw new Error("화면 파일 모양이 틀렸어요");
         slot.stored = { hash: o.hash, view: o.view };
         continue;
       }
       const ev = parseDecisionEvent(raw);
-      if (ev.type !== EVENT_TYPE[kind] || ev.cardId !== cardId || ev.cardVersion !== version) throw new Error("파일 이름과 이벤트 내용이 다르다");
+      if (ev.type !== EVENT_TYPE[kind] || ev.cardId !== cardId || ev.cardVersion !== version) throw new Error("파일 이름과 이벤트 내용이 달라요");
       (slot as Record<string, unknown>)[kind] = ev;
     } catch {
       invalid.push(`${cardId}/${name}`);
@@ -124,7 +124,7 @@ export function loadCard(store: Store, cardId: string): CardRecord | null {
       if (s.issuedSeen === true) continue; // 발급 이벤트 파일이 있는데 못 읽었다 — 이미 invalid 에 올랐다.
       // 발급 이벤트 파일이 아예 없다: 짝 없는 답·적용·만료는 숨기지 않고 손상으로 알린다. 화면만 있으면 발급하다 멈춘 버전이다.
       const orphans = (["answer", "applied", "expired"] as const).filter((k) => s[k] !== undefined);
-      for (const k of orphans) invalid.push(`${cardId}/v${version}.${k}.json (발급 이벤트가 없다)`);
+      for (const k of orphans) invalid.push(`${cardId}/v${version}.${k}.json (발급 이벤트가 없어요)`);
       if (orphans.length === 0 && s.stored !== undefined) pending.push({ version, hash: s.stored.hash });
       continue;
     }
@@ -193,7 +193,7 @@ export function issueCard(store: Store, o: IssueOptions): IssueResult {
   };
   for (let attempt = 0; attempt < ISSUE_TRIES; attempt++) {
     const rec = loadCard(store, cardId);
-    if (rec !== null && rec.invalid.length > 0) return { kind: "refused", code: "CORRUPT", message: `카드 파일이 깨져 있어 새로 발급하지 않는다: ${rec.invalid.join(", ")}` };
+    if (rec !== null && rec.invalid.length > 0) return { kind: "refused", code: "CORRUPT", message: `카드 파일이 깨져 있어 새로 발급하지 않아요: ${rec.invalid.join(", ")}` };
     const pending = rec?.incomplete[rec.incomplete.length - 1];
     if (rec !== null && pending !== undefined && pending.hash === o.viewHash) {
       if (writeIssued(pending.version)) return { kind: "issued", version: pending.version };
@@ -206,7 +206,7 @@ export function issueCard(store: Store, o: IssueOptions): IssueResult {
     writeIssued(next); // 이미 있으면 다른 쪽이 우리 화면을 보고 이어서 끝낸 것 — 같은 내용이다.
     return { kind: "issued", version: next };
   }
-  return { kind: "refused", code: "CONFLICT", message: "다른 발급과 계속 부딪혀 끝내지 못했다. 잠시 뒤 다시 해 주세요" };
+  return { kind: "refused", code: "CONFLICT", message: "다른 발급과 계속 부딪혀 끝내지 못했어요. 잠시 뒤 다시 해 주세요" };
 }
 
 // ── 만료 ──
@@ -247,7 +247,7 @@ export function expireIfStale(store: Store, cardId: string, current: Current, no
 // ── 접수 ──
 
 export type ReceiveCode = "NO_CARD" | "NO_VERSION" | "CORRUPT" | "NOT_LATEST" | "EXPIRED" | "STALE" | "VIEW_CHANGED" | "BAD_ANSWER" | "ALREADY_ANSWERED";
-export const VIEW_CHANGED_MESSAGE = "답하는 사람이 본 화면이 발급 때 화면과 다르다(그새 검사·AI 리뷰 같은 증거가 바뀜). 새 카드 버전을 발급받아 다시 보세요";
+export const VIEW_CHANGED_MESSAGE = "답하는 사람이 본 화면이 발급 때 화면과 달라요(그새 검사·AI 리뷰 같은 증거가 바뀜). 새 카드 버전을 발급받아 다시 보세요";
 export type Refusal = { ok: false; code: ReceiveCode; message: string; reason?: StaleReason };
 
 export type ReceiveOptions = {
@@ -274,31 +274,31 @@ const refuse = (code: ReceiveCode, message: string, reason?: StaleReason): Refus
  */
 export function receiveAnswer(store: Store, o: ReceiveOptions): { ok: true; event: AnswerEvent } | Refusal {
   const rec = loadCard(store, safeCardId(o.cardId));
-  if (rec === null) return refuse("NO_CARD", `카드가 없다: ${o.cardId}`);
-  if (rec.invalid.length > 0) return refuse("CORRUPT", `카드 파일이 깨져 있어 답을 받지 않는다: ${rec.invalid.join(", ")}`);
+  if (rec === null) return refuse("NO_CARD", `카드가 없어요: ${o.cardId}`);
+  if (rec.invalid.length > 0) return refuse("CORRUPT", `카드 파일이 깨져 있어 답을 받지 않아요: ${rec.invalid.join(", ")}`);
   const v = rec.versions.find((x) => x.version === o.version);
-  if (v === undefined) return refuse("NO_VERSION", `그런 카드 버전이 없다: ${o.cardId} v${o.version}`);
-  if (v.version < rec.latest) return refuse("NOT_LATEST", `더 새 카드 버전(v${rec.latest})이 있다. 옛 버전 v${v.version} 에는 답할 수 없다`, "STALE_CARD");
-  if (v.expired !== null) return refuse("EXPIRED", `이 카드 버전은 이미 만료됐다(${v.expired.reason}). 새 버전을 발급받아 주세요`, v.expired.reason);
+  if (v === undefined) return refuse("NO_VERSION", `그런 카드 버전이 없어요: ${o.cardId} v${o.version}`);
+  if (v.version < rec.latest) return refuse("NOT_LATEST", `더 새 카드 버전(v${rec.latest})이 있어요. 옛 버전 v${v.version} 에는 답할 수 없어요`, "STALE_CARD");
+  if (v.expired !== null) return refuse("EXPIRED", `이 카드 버전은 이미 만료됐어요(${v.expired.reason}). 새 버전을 발급받아 주세요`, v.expired.reason);
   const f = targetFreshness(v, rec.latest, o.current, o.by);
   if (!f.fresh) {
     writeExpired(store, rec.cardId, v.version, f.reason, o.now);
-    return refuse("STALE", `카드를 발급한 뒤 변경이 바뀌었다(${f.reason}). 새 버전을 발급받아 주세요`, f.reason);
+    return refuse("STALE", `카드를 발급한 뒤 변경이 바뀌었어요(${f.reason}). 새 버전을 발급받아 주세요`, f.reason);
   }
   if (v.stored === null || v.stored.hash !== o.seenViewHash) return refuse("VIEW_CHANGED", VIEW_CHANGED_MESSAGE);
-  if (!v.issued.options.includes(o.answer)) return refuse("BAD_ANSWER", `선택지에 없는 답이다: ${o.answer} (선택지: ${v.issued.options.join(", ")})`);
-  if (v.answer !== null) return refuse("ALREADY_ANSWERED", "이 카드 버전은 이미 처리됐다(답이 한 건 있다). 마음을 바꾸려면 새 버전을 발급받아 주세요");
+  if (!v.issued.options.includes(o.answer)) return refuse("BAD_ANSWER", `선택지에 없는 답이에요: ${o.answer} (선택지: ${v.issued.options.join(", ")})`);
+  if (v.answer !== null) return refuse("ALREADY_ANSWERED", "이 카드 버전은 이미 처리됐어요(답이 한 건 있어요). 마음을 바꾸려면 새 버전을 발급받아 주세요");
   const event: AnswerEvent = { schemaVersion: 0, type: "answer-received", cardId: rec.cardId, cardVersion: v.version, target: v.issued.target, answer: o.answer, by: o.by, channel: o.channel, at: o.now.toISOString(), adapter: null };
   parseDecisionEvent(event);
   o.beforeWrite?.();
   if (!exclusiveWrite(fileOf(store, rec.cardId, v.version, "answer"), jsonText(event), o.link)) {
     const seen = loadCard(store, rec.cardId)?.versions.find((x) => x.version === v.version)?.answer;
-    return refuse("ALREADY_ANSWERED", seen === undefined || seen === null ? "이 카드 버전은 이미 처리 중이다(접수하다 멈춘 표식 .claim 이 남았을 수 있다)" : "이 카드 버전은 방금 다른 쪽에서 먼저 처리됐다(이미 처리됨)");
+    return refuse("ALREADY_ANSWERED", seen === undefined || seen === null ? "이 카드 버전은 이미 처리 중이에요(접수하다 멈춘 표식 .claim 이 남았을 수 있어요)" : "이 카드 버전은 방금 다른 쪽에서 먼저 처리됐어요(이미 처리됨)");
   }
   // 확인과 기록 사이에 새 카드 버전이 나왔을 수 있다 — 기록은 대체된 버전의 이력으로 남고 게이트는 무시하지만, 호출자에게는 정직하게 알린다.
   const after = loadCard(store, rec.cardId);
   if (after !== null && after.latest > v.version) {
-    return refuse("NOT_LATEST", `접수하는 사이 더 새 카드 버전(v${after.latest})이 발급됐다. 이 답은 대체된 v${v.version} 의 기록으로만 남고 효력이 없다. 새 버전에서 다시 정해 주세요`, "STALE_CARD");
+    return refuse("NOT_LATEST", `접수하는 사이 더 새 카드 버전(v${after.latest})이 발급됐어요. 이 답은 대체된 v${v.version} 의 기록으로만 남고 효력이 없어요. 새 버전에서 다시 정해 주세요`, "STALE_CARD");
   }
   return { ok: true, event };
 }
@@ -314,22 +314,22 @@ export type ApplyOptions = { cardId: string; version: number; current: Current; 
 export function applyAnswer(store: Store, o: ApplyOptions): { ok: true; event: AppliedEvent; already: boolean } | ApplyRefusal {
   const rec = loadCard(store, safeCardId(o.cardId));
   const no = (code: ApplyCode, message: string, reason?: StaleReason): ApplyRefusal => (reason === undefined ? { ok: false, code, message } : { ok: false, code, message, reason });
-  if (rec === null) return no("NO_CARD", `카드가 없다: ${o.cardId}`);
-  if (rec.invalid.length > 0) return no("CORRUPT", `카드 파일이 깨져 있어 적용하지 않는다: ${rec.invalid.join(", ")}`);
+  if (rec === null) return no("NO_CARD", `카드가 없어요: ${o.cardId}`);
+  if (rec.invalid.length > 0) return no("CORRUPT", `카드 파일이 깨져 있어 적용하지 않아요: ${rec.invalid.join(", ")}`);
   const v = rec.versions.find((x) => x.version === o.version);
-  if (v === undefined) return no("NO_VERSION", `그런 카드 버전이 없다: ${o.cardId} v${o.version}`);
-  if (v.version < rec.latest) return no("NOT_LATEST", `더 새 카드 버전(v${rec.latest})이 있다. 옛 버전은 적용할 수 없다`, "STALE_CARD");
-  if (v.answer === null) return no("NO_ANSWER", "접수된 답이 없다. 먼저 답해 주세요");
+  if (v === undefined) return no("NO_VERSION", `그런 카드 버전이 없어요: ${o.cardId} v${o.version}`);
+  if (v.version < rec.latest) return no("NOT_LATEST", `더 새 카드 버전(v${rec.latest})이 있어요. 옛 버전은 적용할 수 없어요`, "STALE_CARD");
+  if (v.answer === null) return no("NO_ANSWER", "접수된 답이 없어요. 먼저 답해 주세요");
   const f = freshnessOf(v.answer, o.current, { latestCardVersion: rec.latest });
   if (v.applied !== null) {
     // 이미 적용한 답도 지금 대상이 그대로일 때만 "적용돼 있다"고 말한다. 적용 기록은 그 시점의 이력으로 남긴다(판정은 게이트가 지금 값으로 다시 한다).
-    if (!f.fresh) return no("STALE", `적용은 했지만 그 뒤 변경이 바뀌어 지금은 효력이 없다(${f.reason}). 새 카드 버전에서 다시 정해 주세요`, f.reason);
+    if (!f.fresh) return no("STALE", `적용은 했지만 그 뒤 변경이 바뀌어 지금은 효력이 없어요(${f.reason}). 새 카드 버전에서 다시 정해 주세요`, f.reason);
     return { ok: true, event: v.applied, already: true };
   }
-  if (v.expired !== null) return no("EXPIRED", `이미 만료된 카드다(${v.expired.reason})`, v.expired.reason);
+  if (v.expired !== null) return no("EXPIRED", `이미 만료된 카드예요(${v.expired.reason})`, v.expired.reason);
   if (!f.fresh) {
     writeExpired(store, rec.cardId, v.version, f.reason, o.now);
-    return no("STALE", `접수한 뒤 변경이 바뀌어 적용하지 않는다(${f.reason})`, f.reason);
+    return no("STALE", `접수한 뒤 변경이 바뀌어 적용하지 않아요(${f.reason})`, f.reason);
   }
   const event: AppliedEvent = { schemaVersion: 0, type: "answer-applied", cardId: rec.cardId, cardVersion: v.version, target: v.answer.target, at: o.now.toISOString() };
   parseDecisionEvent(event);
@@ -337,11 +337,11 @@ export function applyAnswer(store: Store, o: ApplyOptions): { ok: true; event: A
   const wrote = exclusiveWrite(fileOf(store, rec.cardId, v.version, "applied"), jsonText(event), o.link);
   // 쓰기에서 졌으면 다른 쪽이 쓴 적용 이벤트를 따른다. 읽히지 않으면(적용하다 멈춘 표식만 남음) 적용된 것이 아니다.
   const stored = wrote ? event : (loadCard(store, rec.cardId)?.versions.find((x) => x.version === v.version)?.applied ?? null);
-  if (stored === null) return no("IN_PROGRESS", "이 카드 버전은 다른 쪽이 적용하는 중이거나 적용하다 멈췄다(.claim 표식이 남았을 수 있다) — 잠시 뒤 다시 하고, 계속이면 표식 파일을 지우세요");
+  if (stored === null) return no("IN_PROGRESS", "이 카드 버전은 다른 쪽이 적용하는 중이거나 적용하다 멈췄어요(.claim 표식이 남았을 수 있어요) — 잠시 뒤 다시 하고, 계속이면 표식 파일을 지우세요");
   // 쓴 뒤 새 카드 버전이 나왔는지 다시 본다(쓰기에 이겼든 졌든) — 기록은 대체된 버전의 이력으로 남고 게이트는 무시하지만 호출자에게는 정직하게 알린다.
   const after = loadCard(store, rec.cardId);
   if (after !== null && after.latest > v.version) {
-    return no("NOT_LATEST", `적용하는 사이 더 새 카드 버전(v${after.latest})이 발급됐다. 이 적용은 대체된 v${v.version} 의 기록으로만 남고 효력이 없다`, "STALE_CARD");
+    return no("NOT_LATEST", `적용하는 사이 더 새 카드 버전(v${after.latest})이 발급됐어요. 이 적용은 대체된 v${v.version} 의 기록으로만 남고 효력이 없어요`, "STALE_CARD");
   }
   return { ok: true, event: stored, already: !wrote };
 }

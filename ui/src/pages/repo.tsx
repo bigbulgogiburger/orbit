@@ -19,6 +19,7 @@ import { short } from "@/lib/format";
 import { ANSWER, STATE } from "@/lib/labels";
 import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
 import type { CardOption, CardState, ProjectDetail } from "@/lib/types";
+import { ro, josa } from "@/lib/plain";
 
 const CONFIRM: Record<string, string> = {
   approve: "승인으로 접수해요. 적용할 때 변경이 그대로인지 다시 확인해요. 머지 허용은 머지 게이트가 따로 판정해요.",
@@ -245,9 +246,9 @@ export function RepoPage({ id, root, range, rangeProblem = null }: { id: string;
           throw e;
         });
       }}
-      confirmTitle={`'${o.label}'(으)로 접수할까요?`}
-      confirm={CONFIRM[o.answer] ?? `'${o.label}'(으)로 접수해요. 적용해야 효력이 생겨요.`}
-      confirmLabel={`${o.label}(으)로 접수`}
+      confirmTitle={`'${o.label}'${ro(o.label)} 접수할까요?`}
+      confirm={CONFIRM[o.answer] ?? `'${o.label}'${ro(o.label)} 접수해요. 적용해야 효력이 생겨요.`}
+      confirmLabel={`${o.label}${ro(o.label)} 접수`}
       danger={o.answer === "reject"}
       ok={() => receiptToast(o.label)}
       after={refresh}
@@ -304,7 +305,7 @@ export function RepoPage({ id, root, range, rangeProblem = null }: { id: string;
           <div className="flex items-start gap-3">
             {lead ? <Mascot look={lead.look} seed={lead.id} mood={dir.moodOf(lead)} size={44} /> : <Mascot seed="orbit" system size={44} />}
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-semibold tracking-wide text-muted-foreground">{merged ? "병합 결과" : noDecision === "empty" ? "바뀐 것 없음" : `왜 지금 · ${lead ? `${lead.name} 이(가) 물어요` : "Orbit 이 물어요"}`}</p>
+              <p className="text-xs font-semibold tracking-wide text-muted-foreground">{merged ? "병합 결과" : noDecision === "empty" ? "바뀐 것 없음" : `왜 지금 · ${lead ? `${lead.name}${josa(lead.name, "이", "가")} 물어요` : "Orbit 이 물어요"}`}</p>
               <p className="mt-1 text-lg leading-snug font-bold text-pretty sm:text-xl">{merged ? "병합됨" : noDecision === "empty" ? "결정할 변경이 없어요" : v.question}</p>
               {merged && <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><IdChip id={merged.newOid} max="7rem" /><When iso={merged.at} /> 이미 합친 변경이라 더 정할 것이 없어요. 아래 확인된 범위는 합칠 때의 기록이에요.</p>}
             </div>

@@ -1,20 +1,11 @@
 // 되돌릴 수 없는 일의 확인창 문구(ORB-251) — 무엇이 사라지고 무엇이 멈추는지 먼저 말한다. 순수 함수.
 import type { Agent, Brain } from "./types.ts";
+import { josa } from "./plain.ts";
 
 /** 목적격 조사 — 받침이 있으면 '을', 없으면 '를', 한글이 아니면 '을(를)'. */
-export function objectParticle(word: string): string {
-  const last = word.trim().at(-1) ?? "";
-  const code = last.charCodeAt(0) - 0xac00;
-  if (code < 0 || code > 11171) return "을(를)";
-  return code % 28 === 0 ? "를" : "을";
-}
+export const objectParticle = (word: string): string => josa(word, "을", "를");
 /** 주제 조사 — 받침이 있으면 '은', 없으면 '는', 한글이 아니면 '은(는)'. */
-export function topicParticle(word: string): string {
-  const last = word.trim().at(-1) ?? "";
-  const code = last.charCodeAt(0) - 0xac00;
-  if (code < 0 || code > 11171) return "은(는)";
-  return code % 28 === 0 ? "는" : "은";
-}
+export const topicParticle = (word: string): string => josa(word, "은", "는");
 
 export type ConfirmText = { title: string; body: string; label: string };
 

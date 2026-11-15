@@ -250,7 +250,7 @@ function reapWakes(app: App, now: Date, rep: TickReport): void {
     const mine = w.bootId === app.bootId;
     if (mine && !leaseOver) continue;
     if (!mine && (w.pid === process.pid ? !leaseOver : pidAlive(w.pid))) continue;
-    handleFailure(app, w, new Transient("실행이 끝을 알리지 못하고 사라졌다(임대 끝·주인 없음)"));
+    handleFailure(app, w, new Transient("실행이 끝을 알리지 못하고 사라졌어요(임대 끝·주인 없음)"));
     rep.reaped++;
   }
 }
@@ -307,14 +307,14 @@ async function doWatch(app: App, w: Wake): Promise<Done> {
   if (w.projectId === null) return skip(app, w, "no_project");
   const p = getProject(app, w.projectId);
   const repo = p.repos.find((r) => r.rootCommit === t.root);
-  if (repo === undefined) return skip(app, w, "repo_gone", "저장소가 프로젝트에서 빠졌다");
+  if (repo === undefined) return skip(app, w, "repo_gone", "저장소가 프로젝트에서 빠졌어요");
   if (w.trigger === "auto") {
     // 재시도·대기 뒤에도 그 tree 가 아직 브랜치 머리인가 — 아니면 새 변경이 따로 잡힌다.
     const cur = resolveCommit(repo.path, `refs/heads/${t.branch}`);
-    if (cur === null || treeOf(repo.path, cur) !== t.tree) return skip(app, w, "superseded", "그 사이 더 새 변경이 왔다");
+    if (cur === null || treeOf(repo.path, cur) !== t.tree) return skip(app, w, "superseded", "그 사이 더 새 변경이 왔어요");
   }
   const agent = tryAgent(app, w.agentId);
-  if (w.trigger === "auto" && (agent === null || !canWork(agent))) return skip(app, w, "agent_unavailable", "담당 에이전트가 쉬는 중이다");
+  if (w.trigger === "auto" && (agent === null || !canWork(agent))) return skip(app, w, "agent_unavailable", "담당 에이전트가 쉬는 중이에요");
   const adm = admit(app, { kind: "watch", trigger: w.trigger, agentId: w.agentId, projectId: p.id });
   if (!adm.ok) {
     say(app, {
@@ -337,7 +337,7 @@ async function doWatch(app: App, w: Wake): Promise<Done> {
     if (c.outcome === "refused" && c.code === "EXTERNAL_HEAD") {
       // 사람이 받은 바깥 변경(PR·MR, ORB-5)의 코드 — 자동 검사는 바깥 코드를 돌리지 않는다. 사람이 저장소 화면에서 확인하고 누를 수 있다.
       const why = (c.message ?? "").replace(/^EXTERNAL_HEAD: /, "");
-      endRun(app, run.id, { status: "held", outcome: "external-head", summary: "바깥 변경 코드라 자동 검사하지 않았다", error: why.slice(0, 300) });
+      endRun(app, run.id, { status: "held", outcome: "external-head", summary: "바깥 변경 코드라 자동 검사하지 않았어요", error: why.slice(0, 300) });
       say(app, {
         projectId: p.id,
         kind: "heartbeat.watch",
@@ -351,8 +351,8 @@ async function doWatch(app: App, w: Wake): Promise<Done> {
       return { status: "skipped", reason: "external_head" };
     }
     if (c.outcome === "refused") {
-      if ((c.message ?? "").startsWith("SETUP_FAILED")) throw new Transient(c.message ?? "임시 책상을 못 만들었다");
-      endRun(app, run.id, { status: "failed", outcome: "check-refused", summary: "검사를 시작하지 못했다", error: c.message ?? null });
+      if ((c.message ?? "").startsWith("SETUP_FAILED")) throw new Transient(c.message ?? "임시 책상을 못 만들었어요");
+      endRun(app, run.id, { status: "failed", outcome: "check-refused", summary: "검사를 시작하지 못했어요", error: c.message ?? null });
       say(app, { projectId: p.id, kind: "heartbeat.watch", severity: "warn", title: `${p.name}: 자동 검사를 시작하지 못했어요`, body: c.message ?? "", ref: `#/projects/${p.id}/repos/${repo.rootCommit}`, dedupeKey: `hb:watch-refused:${w.id}` });
       finishWake(app, w.id, "failed", { outcome: "check-refused", error: c.message ?? null });
       return { status: "failed", reason: "check-refused" };
@@ -409,16 +409,16 @@ async function doWatch(app: App, w: Wake): Promise<Done> {
 async function doPickup(app: App, w: Wake, lookup: WorkerLookup): Promise<Done> {
   const t = w.target as { workItemId: string; workVersion: number };
   const agent = tryAgent(app, w.agentId);
-  if (agent === null || !canWork(agent)) return skip(app, w, "agent_unavailable", "담당 에이전트가 쉬는 중이다");
-  if (!agent.autoPickup) return skip(app, w, "auto_pickup_off", "일감 집기가 꺼졌다");
+  if (agent === null || !canWork(agent)) return skip(app, w, "agent_unavailable", "담당 에이전트가 쉬는 중이에요");
+  if (!agent.autoPickup) return skip(app, w, "auto_pickup_off", "일감 집기가 꺼졌어요");
   let work;
   try {
     work = getWork(app, t.workItemId);
   } catch {
-    return skip(app, w, "stale", "일감이 없어졌다");
+    return skip(app, w, "stale", "일감이 없어졌어요");
   }
   if (work.status !== "todo" || work.checkoutRunId !== null || work.version !== t.workVersion || (work.assigneeAgentId !== null && work.assigneeAgentId !== agent.id)) {
-    return skip(app, w, "stale", "그 사이 일감이 바뀌었다");
+    return skip(app, w, "stale", "그 사이 일감이 바뀌었어요");
   }
   const worker = lookup("delegate");
   if (worker === undefined) {
@@ -431,7 +431,7 @@ async function doPickup(app: App, w: Wake, lookup: WorkerLookup): Promise<Done> 
       ref: `#/work/${work.id}`,
       dedupeKey: `hb:no-worker:${w.id}`,
     });
-    return skip(app, w, "no-worker", "위임 일꾼이 등록되지 않았다");
+    return skip(app, w, "no-worker", "위임 일꾼이 등록되지 않았어요");
   }
   // 착수 여부(카드만 낼지, 바로 시작할지)는 일꾼(위임)이 정한다. 하트비트는 결과를 적기만 한다.
   const res = await worker(app, { agentId: agent.id, workItemId: work.id, reason: w.reason, wakeId: w.id, workVersion: work.version });
@@ -466,9 +466,9 @@ async function doRoutine(app: App, w: Wake): Promise<Done> {
   try {
     r = getRoutine(app, t.routineId);
   } catch {
-    return skip(app, w, "routine_off", "정기 점검이 없어졌다");
+    return skip(app, w, "routine_off", "정기 점검이 없어졌어요");
   }
-  if (!r.enabled) return skip(app, w, "routine_off", "정기 점검이 꺼졌다");
+  if (!r.enabled) return skip(app, w, "routine_off", "정기 점검이 꺼졌어요");
   const p = getProject(app, r.projectId);
   if (r.kind === "custom") {
     // 정책 명령은 저장소 코드 실행이다 — 무인 실행 조건·ESTOP 을 거친다.
@@ -483,7 +483,7 @@ async function doRoutine(app: App, w: Wake): Promise<Done> {
     // 감시 가지 머리가 사람이 받은 바깥 변경(PR·MR, ORB-5)의 코드면 정책 명령을 돌리지 않는다 — 정기 점검은 사람이 그 head 를 믿는다고 확인할 수 없다.
     const ext = (await externalHeadOf(app, { repoRoot: target.repo.rootCommit, commit: target.commit, tree: treeOf(target.repo.path, target.commit) }));
     if (ext !== null) {
-      const why = `${target.branch} 의 머리 ${target.commit.slice(0, 12)} 는 바깥 변경 ${ext.display} 의 코드다 — 정기 점검은 바깥 코드를 돌리지 않는다`;
+      const why = `${target.branch} 의 머리 ${target.commit.slice(0, 12)} 는 바깥 변경 ${ext.display} 의 코드예요 — 정기 점검은 바깥 코드를 돌리지 않아요`;
       say(app, { projectId: p.id, kind: "heartbeat.routine", severity: "warn", title: `${p.name}: 바깥 변경 코드라 정기 점검(정책 명령)을 건너뛰었어요`, body: why, ref: "#/heartbeat", dedupeKey: `hb:routine-external:${w.id}` });
       return skip(app, w, "external_head", why);
     }
@@ -496,7 +496,7 @@ async function doRoutine(app: App, w: Wake): Promise<Done> {
   try {
     const out: CheckOut =
       target === null
-        ? { outcome: "no-repo", summary: "점검할 저장소·브랜치가 없다", problems: [], details: [] }
+        ? { outcome: "no-repo", summary: "점검할 저장소·브랜치가 없어요", problems: [], details: [] }
         : r.kind === "deps"
           ? await depsCheck(target.repo.path, target.commit)
           : r.kind === "secrets"
@@ -593,7 +593,7 @@ function finishPickupRun(app: App, runId: string): void {
     if (reaped && work.checkoutRunId === r.id) return; // 연결을 남겨 reapRuns가 체크아웃을 놓은 뒤 틱에서 다시 받는다.
     if (r.refs.retryable === true || reaped) {
       if (work.status !== "todo" || work.checkoutRunId !== null || work.version !== (r.refs.workVersion as number) + 2 || work.assigneeAgentId !== r.agentId) {
-        skip(app, w, "stale", "위임 중 일감이나 담당이 바뀌었다");
+        skip(app, w, "stale", "위임 중 일감이나 담당이 바뀌었어요");
         return;
       }
       handleFailure(app, { ...w, target: { ...w.target, workVersion: work.version, pickupVersion: w.target.pickupVersion ?? w.target.workVersion } }, new Transient(r.error ?? r.outcome ?? "위임 일시 실패"));
@@ -601,9 +601,9 @@ function finishPickupRun(app: App, runId: string): void {
       finishWake(app, w.id, "done", { outcome: r.outcome });
       if (w.projectId !== null) clearStrikes(app, w.projectId);
     } else if (r.status === "cancelled" && r.outcome === "cancelled") {
-      skip(app, w, "cancelled", "사람이 위임을 멈췄다");
+      skip(app, w, "cancelled", "사람이 위임을 멈췄어요");
     } else {
-      const msg = errText(app, r.error ?? r.outcome ?? "위임 종료를 확인하지 못했다");
+      const msg = errText(app, r.error ?? r.outcome ?? "위임 종료를 확인하지 못했어요");
       finishWake(app, w.id, "failed", { outcome: "unconfirmed:hold", error: msg });
       if (r.status === "held" && work.status === "blocked") return; // 영구 실패는 막힌 일감으로 사람이 본다.
       if (w.projectId !== null && w.agentId !== null) {
@@ -698,11 +698,11 @@ export async function reconcile(app: App, now: Date = app.now(), opts: { workerO
 export function manualWake(app: App, agentId: string, by: string, reason?: unknown): Wake {
   ensureHeartbeat(app);
   const agent = getAgent(app, agentId);
-  if (agent.status === "retired") throw new OrbitError("CONFLICT", "은퇴한 에이전트는 깨우지 않는다");
-  if (agent.projectId === null) throw new OrbitError("BAD_INPUT", "담당 프로젝트가 없는 에이전트다");
+  if (agent.status === "retired") throw new OrbitError("CONFLICT", "은퇴한 에이전트는 깨우지 않아요");
+  if (agent.projectId === null) throw new OrbitError("BAD_INPUT", "담당 프로젝트가 없는 에이전트예요");
   const p = getProject(app, agent.projectId);
   const target = routineTarget(p);
-  if (target === null) throw new OrbitError("BAD_INPUT", "이 프로젝트에는 지켜볼 저장소·브랜치가 없다");
+  if (target === null) throw new OrbitError("BAD_INPUT", "이 프로젝트에는 지켜볼 저장소·브랜치가 없어요");
   const why = optText(reason, "깨우는 이유", { max: 200 }) ?? "사람이 깨움";
   const tree = treeOf(target.repo.path, target.commit);
   const prev = one<Head>(app.db, "SELECT commit_id, tree FROM heartbeat_heads WHERE project_id = ? AND root_commit = ? AND branch = ?", p.id, target.repo.rootCommit, target.branch);

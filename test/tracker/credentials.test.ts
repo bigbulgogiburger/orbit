@@ -181,7 +181,7 @@ test("웹 비밀: 전체 owner 만 set·clear, CSRF·Origin·Host·본문 크기
   app.vault = { status: async () => ({ ok: false, reason: "없음" }), set: async () => { throw Error(TOKEN); }, get: async () => { throw Error(TOKEN); }, delete: async () => { throw Error(TOKEN); } };
   const refused = await o.put(path, body); assert.equal(refused.status, 503); noSecrets(refused.text);
   assert.equal((await o.del(`${path}?field=token`)).status, 503);
-  const removed = await o.del(`/api/trackers/${t.id}`); assert.equal(removed.status, 200); assert.match(removed.text, /금고 항목이 남았다/); noSecrets(dumpDb(app) + removed.text);
+  const removed = await o.del(`/api/trackers/${t.id}`); assert.equal(removed.status, 200); assert.match(removed.text, /금고 항목이 남았어요/); noSecrets(dumpDb(app) + removed.text);
   app.vault = working;
 });
 

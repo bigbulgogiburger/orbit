@@ -95,7 +95,7 @@ test("접수: 카드 최신 버전·같은 화면·선택지·대상 최신이�
 
 test("reject: 카드·버전이 없거나 선택지가 아니거나 본 화면이 다르면 아무것도 쓰지 않고 이유를 말한다", () => {
   const s = freshStore();
-  assert.deepEqual(receiveAnswer(s, { cardId: CARD, version: 1, answer: "approve", by: human, channel: "cli", current: current(), seenViewHash: H1, now: NOW }), { ok: false, code: "NO_CARD", message: `카드가 없다: ${CARD}` });
+  assert.deepEqual(receiveAnswer(s, { cardId: CARD, version: 1, answer: "approve", by: human, channel: "cli", current: current(), seenViewHash: H1, now: NOW }), { ok: false, code: "NO_CARD", message: `카드가 없어요: ${CARD}` });
   issue(s);
   const noVersion = answer(s, { version: 7 });
   assert.ok(!noVersion.ok && noVersion.code === "NO_VERSION");
@@ -298,7 +298,7 @@ test("손상은 숨기지 않는다: 발급 이벤트 없는 답·못 읽는 발
   writeFileSync(join(s.decisions, CARD, "v1.answer.json.claim"), "");
   assert.deepEqual(rec(s).invalid, [], "표식 파일은 무시한다");
   rmSync(join(s.decisions, CARD, "v1.issued.json"));
-  assert.deepEqual(rec(s).invalid, [`${CARD}/v1.answer.json (발급 이벤트가 없다)`]);
+  assert.deepEqual(rec(s).invalid, [`${CARD}/v1.answer.json (발급 이벤트가 없어요)`]);
   assert.equal(rec(s).versions.length, 0);
 
   const s2 = freshStore();
@@ -311,10 +311,10 @@ test("손상은 숨기지 않는다: 발급 이벤트 없는 답·못 읽는 발
   issue(s3);
   writeFileSync(join(s3.decisions, "card-file"), "x");
   assert.deepEqual(listCardIds(s3), [CARD, "card-file"].sort());
-  assert.deepEqual(loadCard(s3, "card-file")?.invalid, ["card-file (카드 폴더를 읽지 못했다)"]);
+  assert.deepEqual(loadCard(s3, "card-file")?.invalid, ["card-file (카드 폴더를 읽지 못했어요)"]);
   const r = loadEffectiveDecisionEvents(s3);
   assert.deepEqual(r.events.map((e) => e.type), ["card-issued"]);
-  assert.deepEqual(r.invalid, ["card-file (카드 폴더를 읽지 못했다)"]);
+  assert.deepEqual(r.invalid, ["card-file (카드 폴더를 읽지 못했어요)"]);
   assert.equal(loadDecisionEvents(s3).events.length, 1);
 });
 

@@ -44,13 +44,13 @@ const agentIdsOf = (app: App, brain: string): string[] => agentsUsing(app, brain
 
 /** 이 프로필을 이 요청으로 넓힐 수 없는 이유(없으면 null). */
 function widenBlock(app: App, p: BrainProfile): string | null {
-  if (p.builtin) return "기본 제공 두뇌는 넓히지 않는다";
-  if (p.unsupported) return "지원하지 않는 두뇌 종류다";
-  if (p.kind === "fake" && !developmentMode(app)) return "시험용 두뇌는 개발 모드에서만 쓴다";
-  if (p.permission !== FROM) return "이미 읽기 전용이 아니다";
+  if (p.builtin) return "기본 제공 두뇌는 넓히지 않아요";
+  if (p.unsupported) return "지원하지 않는 두뇌 종류예요";
+  if (p.kind === "fake" && !developmentMode(app)) return "시험용 두뇌는 개발 모드에서만 써요";
+  if (p.permission !== FROM) return "이미 읽기 전용이 아니에요";
   // 넓히는 순간 셸·명령 실행까지 같이 열리는 프로필은 내지 않는다(사람이 본 범위보다 넓어지지 않게).
-  if (p.kind === "claude-code" && p.options.allowBash === true) return "넓히면 셸(Bash)도 같이 열리는 프로필이다";
-  if (p.kind === "orbit" && Array.isArray(p.options.allowCommands) && p.options.allowCommands.length > 0) return "넓히면 run 명령도 같이 열리는 프로필이다";
+  if (p.kind === "claude-code" && p.options.allowBash === true) return "넓히면 셸(Bash)도 같이 열리는 프로필이에요";
+  if (p.kind === "orbit" && Array.isArray(p.options.allowCommands) && p.options.allowCommands.length > 0) return "넓히면 run 명령도 같이 열리는 프로필이에요";
   return null;
 }
 
@@ -133,40 +133,40 @@ export function proposeBrainPermission(app: App, runId: string): Approval | stri
   try {
     r = getRun(app, runId);
   } catch {
-    return "근거 run 이 없다";
+    return "근거 run 이 없어요";
   }
-  if (r.kind !== "delegate") return "위임 run 이 아니다";
-  if (r.status === "running") return "아직 끝나지 않은 run 이다";
-  if (r.projectId === null || r.brain === null) return "프로젝트·두뇌 기록이 없는 run 이다";
+  if (r.kind !== "delegate") return "위임 run 이 아니에요";
+  if (r.status === "running") return "아직 끝나지 않은 run 이에요";
+  if (r.projectId === null || r.brain === null) return "프로젝트·두뇌 기록이 없는 run 이에요";
   const denials = writeDenials(r);
-  if (denials.length === 0) return "쓰기 거부 근거가 없다";
-  if (typeof r.refs.brainFingerprint !== "string") return "run 에 두뇌 지문이 없다";
+  if (denials.length === 0) return "쓰기 거부 근거가 없어요";
+  if (typeof r.refs.brainFingerprint !== "string") return "run 에 두뇌 지문이 없어요";
   let p: BrainProfile;
   try {
     p = getBrain(app, r.brain);
   } catch {
-    return "두뇌 프로필이 없다";
+    return "두뇌 프로필이 없어요";
   }
   const block = widenBlock(app, p);
   if (block !== null) return block;
   const fingerprint = brainFingerprint(p);
-  if (fingerprint !== r.refs.brainFingerprint) return "run 뒤 두뇌 프로필이 바뀌었다";
+  if (fingerprint !== r.refs.brainFingerprint) return "run 뒤 두뇌 프로필이 바뀌었어요";
   ensureApprovals(app);
   const subjectKey = brainPermissionSubject(p.name);
   const past = all<{ status: string; answer: string | null; payload: string }>(app.db, "SELECT status, answer, payload FROM approvals WHERE card_id = ? ORDER BY version DESC", cardIdFor(BRAIN_PERMISSION_KIND, subjectKey));
-  if (past.some((x) => x.status === "open" || x.status === "answered")) return "같은 프로필·같은 목표의 열린 요청이 있다";
-  if (past.some((x) => jsonCol<Record<string, unknown>>(x.payload, {}).evidenceRunId === r.id)) return "같은 근거 run 으로 이미 냈다";
+  if (past.some((x) => x.status === "open" || x.status === "answered")) return "같은 프로필·같은 목표의 열린 요청이 있어요";
+  if (past.some((x) => jsonCol<Record<string, unknown>>(x.payload, {}).evidenceRunId === r.id)) return "같은 근거 run 으로 이미 냈어요";
   const last = past[0];
-  if (last !== undefined && last.status === "applied" && last.answer === "reject" && jsonCol<Record<string, unknown>>(last.payload, {}).profileFingerprint === fingerprint) return "같은 프로필로 낸 직전 요청이 거절됐다";
+  if (last !== undefined && last.status === "applied" && last.answer === "reject" && jsonCol<Record<string, unknown>>(last.payload, {}).profileFingerprint === fingerprint) return "같은 프로필로 낸 직전 요청이 거절됐어요";
   const agents = agentsUsing(app, p.name);
   const payload: Payload = {
     brain: p.name, brainKind: p.kind, location: p.location, from: FROM, to: TO, profileFingerprint: fingerprint,
     agentIds: agents.map((a) => a.id).sort(), evidenceRunId: r.id, projectId: r.projectId, denials,
   };
   // 상한을 넘으면 내지 않고 던진다 — run 끝 리스너가 감사(brain.permission.proposal.failed)로 남긴다(조용히 사라지지 않게).
-  if (JSON.stringify(payload).length > PAYLOAD_MAX) throw new OrbitError("BAD_INPUT", "권한 넓히기 요청의 payload 가 상한을 넘는다(에이전트가 너무 많다)");
+  if (JSON.stringify(payload).length > PAYLOAD_MAX) throw new OrbitError("BAD_INPUT", "권한 넓히기 요청의 payload 가 상한을 넘어요(에이전트가 너무 많아요)");
   const body = bodyOf(app, p, r, agents, denials);
-  if (body.length > BODY_MAX) throw new OrbitError("BAD_INPUT", "권한 넓히기 요청 본문이 상한을 넘는다");
+  if (body.length > BODY_MAX) throw new OrbitError("BAD_INPUT", "권한 넓히기 요청 본문이 상한을 넘어요");
   return issueApproval(app, {
     kind: BRAIN_PERMISSION_KIND,
     subjectKey,
@@ -205,21 +205,21 @@ registerApprovalKind("brain-permission", {
     try {
       prof = getBrain(app, String(p.brain));
     } catch {
-      return "두뇌 프로필이 없다";
+      return "두뇌 프로필이 없어요";
     }
-    if (prof.permission !== p.from) return "두뇌 권한이 이미 바뀌었다";
-    if (brainFingerprint(prof) !== p.profileFingerprint) return "요청을 낸 뒤 두뇌 프로필이 바뀌었다";
+    if (prof.permission !== p.from) return "두뇌 권한이 이미 바뀌었어요";
+    if (brainFingerprint(prof) !== p.profileFingerprint) return "요청을 낸 뒤 두뇌 프로필이 바뀌었어요";
     const block = widenBlock(app, prof);
     if (block !== null) return block;
     let r: Run;
     try {
       r = getRun(app, String(p.evidenceRunId));
     } catch {
-      return "근거 run 이 없다";
+      return "근거 run 이 없어요";
     }
-    if (r.kind !== "delegate" || r.projectId === null || r.projectId !== p.projectId) return "근거 run 의 프로젝트가 요청과 다르다";
-    if (JSON.stringify(writeDenials(r)) !== JSON.stringify(p.denials)) return "근거 run 의 거부 기록이 요청과 다르다";
-    if (JSON.stringify(agentIdsOf(app, prof.name)) !== JSON.stringify(p.agentIds)) return "이 두뇌를 쓰는 에이전트 목록이 바뀌었다";
+    if (r.kind !== "delegate" || r.projectId === null || r.projectId !== p.projectId) return "근거 run 의 프로젝트가 요청과 달라요";
+    if (JSON.stringify(writeDenials(r)) !== JSON.stringify(p.denials)) return "근거 run 의 거부 기록이 요청과 달라요";
+    if (JSON.stringify(agentIdsOf(app, prof.name)) !== JSON.stringify(p.agentIds)) return "이 두뇌를 쓰는 에이전트 목록이 바뀌었어요";
     return null;
   },
   // 두뇌 저장과 같은 검증 경로(saveBrain)로 permission 한 칸만 바꾼다. 키 목적지가 그대로라 금고 키 정리는 일어나지 않는다(필요하면 saveBrain 이 던져 접수 상태로 남는다).
@@ -237,11 +237,11 @@ registerApprovalKind("brain-permission", {
     const { builtin: _b, unsupported: _u, ...input } = getBrain(app, p.brain);
     saveBrain(app, { ...input, permission: TO }, actor);
     audit(app, actor, "brain.permission.widen", p.brain, { from: p.from, to: p.to, approvalId: a.id, evidenceRunId: p.evidenceRunId });
-    return `두뇌 ${p.brain} 의 권한을 읽기 전용에서 작업공간 쓰기로 넓혔다`;
+    return `두뇌 ${p.brain} 의 권한을 읽기 전용에서 작업공간 쓰기로 넓혔어요`;
   },
   // 지금 프로필 권한이 목표와 같을 때만 효력이 산다(사람이 두뇌 설정에서 되돌리면 끝).
   effectLive: (app, a) => getBrain(app, payloadOf(a).brain).permission === payloadOf(a).to,
-  memoryText: (a) => `두뇌 ${payloadOf(a).brain} 의 권한을 읽기 전용에서 작업공간 쓰기로 넓혔다(근거 run ${payloadOf(a).evidenceRunId})`,
+  memoryText: (a) => `두뇌 ${payloadOf(a).brain} 의 권한을 읽기 전용에서 작업공간 쓰기로 넓혔어요(근거 run ${payloadOf(a).evidenceRunId})`,
 });
 
 // 끝난 위임 run 에 쓰기 거부 근거가 있으면 요청을 낸다(두뇌 호출 없음). 내지 않는 이유는 버린다.

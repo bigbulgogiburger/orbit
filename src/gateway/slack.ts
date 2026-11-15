@@ -42,7 +42,7 @@ export async function sendSlack(app: App, ch: Channel, text: string, opts: { tim
     ok = false;
   }
   // 값을 오류 글에 넣지 않는다 — 주소가 곧 비밀이다.
-  if (!ok) return { status: "failed", detail: `비밀 환경변수(${ch.secretEnv ?? "?"}) 값이 http(s) 주소가 아니다` };
+  if (!ok) return { status: "failed", detail: `비밀 환경변수(${ch.secretEnv ?? "?"}) 값이 http(s) 주소가 아니에요` };
   // 평문 http(이 PC 밖)는 창구 설정 allowPlainHttp 가 있어야 보낸다(postJson 이 막고 이유를 돌려준다).
   const r = await postJsonRetry429(url, JSON.stringify({ text: slackText(text) }), {}, { ...opts, allowPlainHttp: ch.config.allowPlainHttp === true });
   if (!r.ok) return r.result;

@@ -39,7 +39,7 @@ for (const query of ["허용", "허용할까요", "허용 unmatchedword"]) {
       assert.equal(searchMemory(app, { projectId, q: query, any: true }).index, "stale");
       const stale = ctx();
       assert.doesNotMatch(stale, new RegExp(card.id), "stale 결정 기억이 두뇌 입력에 들어갔다");
-      assert.match(stale, /기억 색인이 낡아 결정 기억을 쓰지 않았다/, "검색 결과가 비어도 제외 이유가 남아야 한다");
+      assert.match(stale, /기억 색인이 낡아 결정 기억을 쓰지 않았어요/, "검색 결과가 비어도 제외 이유가 남아야 한다");
       assert.match(stale, /HANDOFF73/, "인계 문서는 그대로 이어져야 한다");
       if (query !== "허용할까요") {
         assert.match(stale, /NOTE73/, "LIKE로 찾을 수 있는 메모를 함께 빼면 안 된다");
@@ -51,7 +51,7 @@ for (const query of ["허용", "허용할까요", "허용 unmatchedword"]) {
       rebuildMemoryIndex(app, projectId);
       const recovered = ctx();
       assert.match(recovered, new RegExp(card.id), "재색인 뒤 결정 기억이 다시 붙지 않았다");
-      assert.doesNotMatch(recovered, /기억 색인이 낡아 결정 기억을 쓰지 않았다/, "회복 뒤에도 낡음 안내가 남았다");
+      assert.doesNotMatch(recovered, /기억 색인이 낡아 결정 기억을 쓰지 않았어요/, "회복 뒤에도 낡음 안내가 남았다");
       assert.match(recovered, /NOTE73/);
       assert.match(recovered, /FAIL73/);
       assert.match(recovered, /HANDOFF73/);

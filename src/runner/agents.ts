@@ -85,33 +85,33 @@ function safeArg(v: unknown, where: string): string {
 
 function parseOne(name: string, v: unknown): AgentProfile {
   const where = `agents.${name}`;
-  if (!isObj(v)) throw new AgentsError(`${where}: 객체여야 한다`);
+  if (!isObj(v)) throw new AgentsError(`${where}: 객체여야 해요`);
   onlyKeys(v, ["cli", "argv", "model", "env", "timeoutSec", "output"], where);
   const cli = safeArg(v.cli, `${where}.cli`);
-  if (cli.startsWith("-")) throw new AgentsError(`${where}.cli: -로 시작할 수 없다`);
+  if (cli.startsWith("-")) throw new AgentsError(`${where}.cli: -로 시작할 수 없어요`);
   if (/[\\/]/.test(cli) ? !isAbsolute(cli) : !BARE_COMMAND.test(cli)) {
-    throw new AgentsError(`${where}.cli: 이름만(PATH 에서 찾음) 또는 절대 경로여야 한다`);
+    throw new AgentsError(`${where}.cli: 이름만(PATH 에서 찾음) 또는 절대 경로여야 해요`);
   }
   const argvIn = v.argv ?? [];
-  if (!Array.isArray(argvIn) || argvIn.length > 32) throw new AgentsError(`${where}.argv: 문자열 배열(최대 32개)이어야 한다`);
+  if (!Array.isArray(argvIn) || argvIn.length > 32) throw new AgentsError(`${where}.argv: 문자열 배열(최대 32개)이어야 해요`);
   const argv = argvIn.map((a, i) => safeArg(a, `${where}.argv[${i}]`));
   const model = v.model ?? null;
-  if (model !== null && (typeof model !== "string" || !MODEL.test(model))) throw new AgentsError(`${where}.model: 안전한 모델 이름이어야 한다`);
+  if (model !== null && (typeof model !== "string" || !MODEL.test(model))) throw new AgentsError(`${where}.model: 안전한 모델 이름이어야 해요`);
   const envIn = v.env ?? [];
-  if (!Array.isArray(envIn) || envIn.length > 8) throw new AgentsError(`${where}.env: 변수 이름 배열(최대 8개)이어야 한다`);
+  if (!Array.isArray(envIn) || envIn.length > 8) throw new AgentsError(`${where}.env: 변수 이름 배열(최대 8개)이어야 해요`);
   const env = envIn.map((n, i) => {
-    if (typeof n !== "string" || !ENV_NAME.test(n)) throw new AgentsError(`${where}.env[${i}]: 대문자 변수 이름이어야 한다`);
+    if (typeof n !== "string" || !ENV_NAME.test(n)) throw new AgentsError(`${where}.env[${i}]: 대문자 변수 이름이어야 해요`);
     const blocked = forwardBlockReason(n);
     if (blocked !== null && !subscriptionTokenAllowed(n, { cli })) throw new AgentsError(`${where}.env[${i}]: ${blocked}`);
     return n;
   });
   const timeoutSec = v.timeoutSec ?? 600;
   if (typeof timeoutSec !== "number" || !Number.isInteger(timeoutSec) || timeoutSec < 10 || timeoutSec > 3600) {
-    throw new AgentsError(`${where}.timeoutSec: 10~3600 사이 정수여야 한다`);
+    throw new AgentsError(`${where}.timeoutSec: 10~3600 사이 정수여야 해요`);
   }
   // 모양을 적지 않으면 평문(text) — 모르는 모양에서 사용량을 지어내지 않는다. 모르는 값은 거절한다.
   const output = v.output ?? "text";
-  if (typeof output !== "string" || !(AGENT_OUTPUTS as readonly string[]).includes(output)) throw new AgentsError(`${where}.output: ${AGENT_OUTPUTS.join("·")} 중 하나여야 한다`);
+  if (typeof output !== "string" || !(AGENT_OUTPUTS as readonly string[]).includes(output)) throw new AgentsError(`${where}.output: ${AGENT_OUTPUTS.join("·")} 중 하나여야 해요`);
   return { name, cli, argv, model: model as string | null, env, timeoutSec, output: output as AgentOutput };
 }
 
@@ -123,20 +123,20 @@ export function parseAgents(text: string): AgentsFile {
   try {
     v = JSON.parse(text);
   } catch (e) {
-    throw new AgentsError(`${AGENTS_FILE} 가 JSON 이 아니다: ${(e as Error).message}`);
+    throw new AgentsError(`${AGENTS_FILE} 가 JSON 이 아니에요: ${(e as Error).message}`);
   }
-  if (!isObj(v)) throw new AgentsError(`${AGENTS_FILE}: 객체여야 한다`);
+  if (!isObj(v)) throw new AgentsError(`${AGENTS_FILE}: 객체여야 해요`);
   onlyKeys(v, ["schemaVersion", "agents", "default"], AGENTS_FILE);
-  if (v.schemaVersion !== 0) throw new AgentsError(`${AGENTS_FILE}: schemaVersion 은 0 이어야 한다`);
-  if (!isObj(v.agents)) throw new AgentsError(`${AGENTS_FILE}: agents 는 객체여야 한다`);
+  if (v.schemaVersion !== 0) throw new AgentsError(`${AGENTS_FILE}: schemaVersion 은 0 이어야 해요`);
+  if (!isObj(v.agents)) throw new AgentsError(`${AGENTS_FILE}: agents 는 객체여야 해요`);
   const names = Object.keys(v.agents);
-  if (names.length < 1 || names.length > 16) throw new AgentsError(`${AGENTS_FILE}: 에이전트는 1~16개여야 한다`);
+  if (names.length < 1 || names.length > 16) throw new AgentsError(`${AGENTS_FILE}: 에이전트는 1~16개여야 해요`);
   const agents = names.map((n) => {
-    if (!NAME.test(n)) throw new AgentsError(`${AGENTS_FILE}: 에이전트 이름이 올바르지 않다: ${n}`);
+    if (!NAME.test(n)) throw new AgentsError(`${AGENTS_FILE}: 에이전트 이름이 올바르지 않아요: ${n}`);
     return parseOne(n, (v.agents as Record<string, unknown>)[n]);
   });
   const def = v.default ?? null;
-  if (def !== null && (typeof def !== "string" || !names.includes(def))) throw new AgentsError(`${AGENTS_FILE}: default 는 agents 안의 이름이어야 한다`);
+  if (def !== null && (typeof def !== "string" || !names.includes(def))) throw new AgentsError(`${AGENTS_FILE}: default 는 agents 안의 이름이어야 해요`);
   return { agents, defaultName: def as string | null };
 }
 

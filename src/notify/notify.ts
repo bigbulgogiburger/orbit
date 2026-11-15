@@ -69,7 +69,7 @@ export type Deliverer = (app: App, n: Notification) => Promise<{ status: Deliver
 const deliverers = new Map<string, Deliverer>();
 
 export function registerDeliverer(channel: string, fn: Deliverer): void {
-  if (deliverers.has(channel)) throw new Error(`같은 이름의 창구가 있다: ${channel}`);
+  if (deliverers.has(channel)) throw new Error(`같은 이름의 창구가 있어요: ${channel}`);
   deliverers.set(channel, fn);
 }
 
@@ -85,7 +85,7 @@ export function recordDelivery(app: App, notificationId: string, channel: string
 /** 알림을 남긴다. 같은 dedupeKey 가 이미 있으면 새로 남기지 않고 그것을 돌려준다(created=false). */
 export function notify(app: App, i: NotifyInput): { notification: Notification; created: boolean } {
   ensureNotify(app);
-  if (!KIND.test(i.kind)) throw new OrbitError("BAD_INPUT", `알림 종류 모양이 아니다: ${i.kind}`);
+  if (!KIND.test(i.kind)) throw new OrbitError("BAD_INPUT", `알림 종류 모양이 아니에요: ${i.kind}`);
   const severity = i.severity === undefined ? "info" : oneOfValue(i.severity, SEVERITIES, "심각도");
   const title = text(i.title, "알림 제목", { max: 200 });
   const body = optText(i.body, "알림 내용", { max: 4000, multiline: true }) ?? "";
@@ -128,7 +128,7 @@ function deliver(app: App, n: Notification): void {
 export function getNotification(app: App, id: string): Notification {
   ensureNotify(app);
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM notifications WHERE id = ?", id);
-  if (r === undefined) throw new OrbitError("NOT_FOUND", `알림이 없다: ${id}`);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", `알림이 없어요: ${id}`);
   return toNotification(app, r);
 }
 

@@ -260,8 +260,8 @@ test("창 넘김: 하루 창은 UTC 자정에 바뀌고, 틱이 지난 창의 �
   const inc = getIncident(w.app, card.payload.incidentId as string);
   assert.equal(inc.resolution, "window");
   assert.equal(w.notes("info").length, 1);
-  assert.throws(() => applyApproval(w.app, card.id, "test"), /낡아/);
-  assert.equal(getApproval(w.app, card.id).expiredReason, "사건이 이미 풀렸다");
+  assert.throws(() => applyApproval(w.app, card.id, "test"), /적용 직전 확인에 걸려 카드를 만료했어요/);
+  assert.equal(getApproval(w.app, card.id).expiredReason, "사건이 이미 풀렸어요");
   assert.equal(rollWindows(w.app, w.c.now()), 0, "두 번 풀었다");
 });
 
@@ -417,13 +417,13 @@ test("reject: 한도에 닿았는데 이 창에 사용량 모름이 있으면 '�
   const first = budgetAdmission(w.app, w.req());
   assert.equal(codeOf(first), "BUDGET_HARD");
   assert.ok(!first.ok);
-  assert.match(first.reason, /카드도 적용되지 않는다/);
-  assert.match(first.reason, /2026-10-14 0시\(UTC\)에 풀린다/);
+  assert.match(first.reason, /카드도 적용되지 않아요/);
+  assert.match(first.reason, /2026-10-14 0시\(UTC\)에 풀려요/);
   const again = budgetAdmission(w.app, w.req());
   assert.equal(codeOf(again), "BUDGET_HARD");
   assert.ok(!again.ok);
   assert.doesNotMatch(again.reason, /승인 카드로 한도를 올리고 재개하세요/, "적용될 수 없는 카드를 안내했다");
-  assert.match(again.reason, /카드도 적용되지 않는다/);
+  assert.match(again.reason, /카드도 적용되지 않아요/);
   const hard = w.notes("urgent").filter((n) => n.title.includes("예산 한도에 닿아"));
   assert.equal(hard.length, 1);
   assert.doesNotMatch(hard[0]?.body ?? "", /한도를 올리고 재개할 수 있어요/, "알림이 적용될 수 없는 카드를 안내했다");
@@ -470,8 +470,8 @@ test("사용량 모름 알림의 빈틈 — 정책을 나중에 만들거나 멈
   const zero = budgetAdmission(d.app, d.req());
   assert.equal(codeOf(zero), "BUDGET_HARD");
   assert.ok(!zero.ok);
-  assert.doesNotMatch(zero.reason, /에 풀린다/, "한도 0 인데 창이 끝나면 풀린다고 안내했다");
-  assert.match(zero.reason, /2026-10-14 0시\(UTC\) 뒤에 승인 카드로 한도를 올릴 수 있다/);
+  assert.doesNotMatch(zero.reason, /에 풀려요/, "한도 0 인데 창이 끝나면 풀린다고 안내했다");
+  assert.match(zero.reason, /2026-10-14 0시\(UTC\) 뒤에 승인 카드로 한도를 올릴 수 있어요/);
   const zeroNote = d.notes("urgent").find((n) => n.title.includes("예산 한도에 닿아"));
   assert.doesNotMatch(zeroNote?.body ?? "", /에 풀려요/);
   const zeroCard = listApprovals(d.app, { kind: "budget-raise", status: ["open"] })[0];
@@ -531,8 +531,8 @@ test("budget-raise 낡음: 카드 뒤 정책이 바뀌면 적용하지 않고 �
   const w = hardWorld();
   w.answer(w.card, "approve");
   updateBudget(w.app, w.b.id, 1, { softPct: 90 }, "test");
-  assert.throws(() => applyApproval(w.app, w.card.id, "test"), /낡아/);
-  assert.equal(getApproval(w.app, w.card.id).expiredReason, "카드를 낸 뒤 예산 정책이 바뀌었다");
+  assert.throws(() => applyApproval(w.app, w.card.id, "test"), /적용 직전 확인에 걸려 카드를 만료했어요/);
+  assert.equal(getApproval(w.app, w.card.id).expiredReason, "카드를 낸 뒤 예산 정책이 바뀌었어요");
   assert.equal(getBudget(w.app, w.b.id).limit, 100);
   assert.equal(codeOf(budgetAdmission(w.app, w.req())), "BUDGET_HARD");
   const fresh = w.raiseCards()[0] as Approval;
@@ -547,8 +547,8 @@ test("budget-raise 낡음: 새 한도가 지금 사용량보다 크지 않으면
   assert.equal(c2.payload.newLimit, 200);
   w.answer(c2, "approve");
   w.finish({ usage: { in: 100, out: 0, cacheRead: 0, cacheWrite: 0 } }); // 이미 돌던 run 이 끝나 사용량 220
-  assert.throws(() => applyApproval(w.app, c2.id, "test"), /낡아/);
-  assert.equal(getApproval(w.app, c2.id).expiredReason, "새 한도가 지금 사용량보다 크지 않다");
+  assert.throws(() => applyApproval(w.app, c2.id, "test"), /적용 직전 확인에 걸려 카드를 만료했어요/);
+  assert.equal(getApproval(w.app, c2.id).expiredReason, "새 한도가 지금 사용량보다 크지 않아요");
   assert.throws(() => issueRaiseCard(w.app, w.card.payload.incidentId as string, "test", 220), /커야/);
 });
 
@@ -556,8 +556,8 @@ test("budget-raise 낡음: 정산 안 된 run 이 있으면 만료", () => {
   const w = hardWorld();
   w.answer(w.card, "approve");
   w.begin({ agent: "a2" });
-  assert.throws(() => applyApproval(w.app, w.card.id, "test"), /낡아/);
-  assert.equal(getApproval(w.app, w.card.id).expiredReason, "정산 안 된 run 이 있다");
+  assert.throws(() => applyApproval(w.app, w.card.id, "test"), /적용 직전 확인에 걸려 카드를 만료했어요/);
+  assert.equal(getApproval(w.app, w.card.id).expiredReason, "정산 안 된 run 이 있어요");
   assert.equal(getBudget(w.app, w.b.id).limit, 100);
 });
 
@@ -570,8 +570,8 @@ test("budget-raise 낡음: 금액 예산에 가격 모르는 사용량이 남아
   assert.equal(card.payload.newLimit, 2.5);
   w.answer(card, "approve");
   w.finish({ costUsd: null, costStatus: "unpriced" });
-  assert.throws(() => applyApproval(w.app, card.id, "test"), /낡아/);
-  assert.equal(getApproval(w.app, card.id).expiredReason, "가격 모르는 사용량이 남아 있다");
+  assert.throws(() => applyApproval(w.app, card.id, "test"), /적용 직전 확인에 걸려 카드를 만료했어요/);
+  assert.equal(getApproval(w.app, card.id).expiredReason, "가격 모르는 사용량이 남아 있어요");
   assert.equal(getBudget(w.app, b.id).limit, 1);
 });
 
@@ -663,7 +663,7 @@ test("reject: 한도 올리기 카드는 예산 설정 권한이 있는 사람�
   throwsCode(answerBy(w.app, member.id, card), "FORBIDDEN", "프로젝트 approver 가 예산 한도 카드에 답했다");
   answerBy(w.app, powner.id, card)();
   setMember(w.app, w.p1.id, powner.id, "approver", "test");
-  assert.throws(() => applyApproval(w.app, card.id, "test"), /낡아/, "관리 권한을 잃은 사람의 답으로 한도를 올렸다");
+  assert.throws(() => applyApproval(w.app, card.id, "test"), /적용 직전 확인에 걸려 카드를 만료했어요/, "관리 권한을 잃은 사람의 답으로 한도를 올렸다");
   assert.equal(getBudget(w.app, b.id).limit, 100);
 });
 
@@ -685,7 +685,7 @@ test("ORB-185 '계속 멈춤' 적용 뒤: 입장 거절·예산 화면이 카드
   const { w, note } = keptWorld("reject");
   const a = budgetAdmission(w.app, w.req());
   assert.equal(codeOf(a), "BUDGET_HARD");
-  assert.match(whyNot(a), /계속 멈춤으로 정했다 — 창이 끝나는 2026-10-14 0시\(UTC\)에 풀린다/);
+  assert.match(whyNot(a), /계속 멈춤으로 정했어요 — 창이 끝나는 2026-10-14 0시\(UTC\)에 풀려요/);
   assert.doesNotMatch(whyNot(a), /승인 카드/);
   assert.equal(note(), "계속 멈춤으로 정했어요 — 창이 끝나는 2026-10-14 0시(UTC)에 풀려요.");
 });
@@ -694,14 +694,14 @@ test("ORB-185 '보류' 적용 뒤에도 새 카드가 없으니 카드로 보내
   const { w, note } = keptWorld("hold");
   assert.equal(w.raiseCards().length, 0);
   const a = budgetAdmission(w.app, w.req());
-  assert.match(whyNot(a), /보류로 정했다/);
+  assert.match(whyNot(a), /보류로 정했어요/);
   assert.doesNotMatch(whyNot(a), /승인 카드/);
   assert.match(note() ?? "", /^보류로 정했어요/);
 });
 
 test("ORB-185 한도 0 은 창이 끝나도 저절로 안 풀린다 — 창 뒤에 카드로 올린다고 말한다", () => {
   const { w, note } = keptWorld("reject", { limit: 0 });
-  assert.match(whyNot(budgetAdmission(w.app, w.req())), /뒤에 승인 카드로 한도를 올릴 수 있다/);
+  assert.match(whyNot(budgetAdmission(w.app, w.req())), /뒤에 승인 카드로 한도를 올릴 수 있어요/);
   assert.match(note() ?? "", /뒤에 승인 카드로 한도를 올릴 수 있어요/);
 });
 

@@ -280,7 +280,7 @@ test("Jira 비밀: 제목·ADF·라벨·담당·알림·DB·응답·doctor·자�
   noSecrets(await syncTracker(a, t.id, "test"));
   const w = listWork(a)[0]!;
   assert.ok(Buffer.byteLength(w.body) <= 64 * 1024);
-  assert.match(w.body, /여기서 잘랐다/);
+  assert.match(w.body, /여기서 잘랐어요/);
   closed = true;
   noSecrets(await syncTracker(a, t.id, "test"));
   noSecrets(listWork(a));

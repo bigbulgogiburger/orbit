@@ -1,5 +1,6 @@
 // 같은 것을 두 탭(또는 두 사람)이 볼 때(ORB-256) — React 없는 순수 함수, 시험이 직접 부른다.
 // 1) 버전 충돌(409)에는 늘 「새로 읽기」 2) 다른 곳에서 먼저 답한 승인 카드는 말없이 닫히지 않게 알림 3) 고르던 배포 대상이 꺼지면 한 줄.
+import { josa } from "./plain.ts";
 
 export const RELOAD_LABEL = "새로 읽기";
 
@@ -52,4 +53,4 @@ export function lostTargetName(all: readonly { id: string; name: string }[], usa
   if (id === null || id === "" || usable.some((t) => t.id === id)) return null;
   return all.find((t) => t.id === id)?.name ?? "고르던 대상";
 }
-export const lostTargetText = (name: string): string => `고르던 배포 대상 '${name}' 을(를) 지금은 쓸 수 없어요(다른 곳에서 꺼졌거나 다시 확인이 필요해요) — 다른 대상을 고르거나 설정에서 확인해 주세요.`;
+export const lostTargetText = (name: string): string => `고르던 배포 대상 '${name}'${josa(name, "을", "를")} 지금은 쓸 수 없어요(다른 곳에서 꺼졌거나 다시 확인이 필요해요) — 다른 대상을 고르거나 설정에서 확인해 주세요.`;

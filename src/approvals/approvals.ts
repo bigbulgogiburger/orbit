@@ -77,7 +77,7 @@ export type ApprovalKind = {
 const KINDS = new Map<string, ApprovalKind>();
 
 export function registerApprovalKind(kind: string, k: ApprovalKind): void {
-  if (!/^[a-z][a-z0-9-]{1,39}$/.test(kind)) throw new Error(`승인 종류 이름 모양이 아니다: ${kind}`);
+  if (!/^[a-z][a-z0-9-]{1,39}$/.test(kind)) throw new Error(`승인 종류 이름 모양이 아니에요: ${kind}`);
   KINDS.set(kind, k);
 }
 export const approvalKinds = (): string[] => [...KINDS.keys()].sort();
@@ -192,7 +192,7 @@ export function issueApproval(app: App, i: IssueInput): Approval {
   const viewHash = approvalViewHash({ kind: i.kind, subjectKey, projectId: i.projectId, title, body, options, recommend, payload });
   const cardId = cardIdFor(i.kind, subjectKey);
   const ttlSec: unknown = i.ttlSec === undefined ? DEFAULT_TTL_SEC : i.ttlSec;
-  if (typeof ttlSec !== "number" || !Number.isFinite(ttlSec) || ttlSec <= 0 || ttlSec > MAX_TTL_SEC) throw new OrbitError("BAD_INPUT", `카드 기한(초)은 0보다 크고 ${MAX_TTL_SEC} 이하여야 한다: ${String(i.ttlSec)}`);
+  if (typeof ttlSec !== "number" || !Number.isFinite(ttlSec) || ttlSec <= 0 || ttlSec > MAX_TTL_SEC) throw new OrbitError("BAD_INPUT", `카드 기한(초)은 0보다 크고 ${MAX_TTL_SEC} 이하여야 해요: ${String(i.ttlSec)}`);
   return tx(app.db, () => {
     const live = one<Record<string, unknown>>(app.db, "SELECT * FROM approvals WHERE card_id = ? AND status IN ('open', 'answered')", cardId);
     if (live !== undefined) {
@@ -221,7 +221,7 @@ export function issueApproval(app: App, i: IssueInput): Approval {
         kind: "approval.new",
         severity: "warn",
         title: `결정 카드: ${title}`.slice(0, 200),
-        body: "Orbit 웹의 승인 카드에서 보고 답하세요. 답은 적용해야 확정됩니다.",
+        body: "Orbit 웹의 승인 카드에서 보고 답하세요. 답은 적용해야 확정돼요.",
         ref: `#/approvals/${id}`,
         dedupeKey: `approval:${id}`,
       });
@@ -233,7 +233,7 @@ export function issueApproval(app: App, i: IssueInput): Approval {
 export function getApproval(app: App, id: string): Approval {
   ensureApprovals(app);
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM approvals WHERE id = ?", id);
-  if (r === undefined) throw new OrbitError("NOT_FOUND", `승인 카드가 없다: ${id}`);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", `승인 카드가 없어요: ${id}`);
   const a = toApproval(r);
   expireStale(app, a);
   return a;
@@ -302,9 +302,9 @@ export function receiveApproval(app: App, i: ReceiveInput): Approval {
   sweepExpired(app);
   return tx(app.db, () => {
     const a = getApproval(app, i.id);
-    if (a.status !== "open") throw new OrbitError("CONFLICT", a.status === "answered" ? "이미 답이 접수됐다" : `열린 카드가 아니다(${a.status})`);
-    if (!i.identityVerified && i.answer !== "hold") throw new OrbitError("FORBIDDEN", "신원이 확인되지 않은 경로에서는 보류만 받는다 — 승인·거절은 웹에서");
-    if ((i.identityVerified || i.seenViewHash !== null) && a.viewHash !== i.seenViewHash) throw new OrbitError("CONFLICT", "본 화면이 발급 화면과 다르다 — 새로 읽고 답하세요");
+    if (a.status !== "open") throw new OrbitError("CONFLICT", a.status === "answered" ? "이미 답이 접수됐어요" : `열린 카드가 아니에요(${a.status})`);
+    if (!i.identityVerified && i.answer !== "hold") throw new OrbitError("FORBIDDEN", "신원이 확인되지 않은 경로에서는 보류만 받아요 — 승인·거절은 웹에서");
+    if ((i.identityVerified || i.seenViewHash !== null) && a.viewHash !== i.seenViewHash) throw new OrbitError("CONFLICT", "본 화면이 발급 화면과 달라요 — 새로 읽고 답하세요");
     if (!a.options.some((o) => o.answer === i.answer)) throw new OrbitError("BAD_INPUT", `선택지에 없는 답: ${i.answer}`);
     const person = getPerson(app, i.personId);
     if (!canApprove(app, person.id, a.projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 결정을 할 수 있는 사람이 아니에요`);
@@ -316,7 +316,7 @@ export function receiveApproval(app: App, i: ReceiveInput): Approval {
       "UPDATE approvals SET status = 'answered', answer = ?, answered_by = ?, answered_by_name = ?, identity_verified = ?, channel = ?, answered_at = ? WHERE id = ? AND status = 'open'",
       i.answer, person.id, person.name, i.identityVerified ? 1 : 0, i.channel, app.now().toISOString(), a.id,
     );
-    if (n !== 1) throw new OrbitError("CONFLICT", "이미 답이 접수됐다");
+    if (n !== 1) throw new OrbitError("CONFLICT", "이미 답이 접수됐어요");
     audit(app, `person:${person.id}`, "approval.receive", a.id, { answer: i.answer, channel: i.channel });
     app.bus.emit("approval", { id: a.id, projectId: a.projectId ?? undefined });
     return getApproval(app, a.id);
@@ -334,16 +334,16 @@ export function applyApproval(app: App, id: string, actor: string): Approval {
   const out = tx(app.db, (): { a: Approval; stale: string | null } => {
     const a = getApproval(app, id);
     if (a.status === "applied") return { a, stale: null };
-    if (a.status !== "answered") throw new OrbitError("CONFLICT", a.status === "open" ? "아직 답이 접수되지 않았다" : `적용할 수 없는 상태다(${a.status})${a.expiredReason === null ? "" : `: ${a.expiredReason}`}`);
+    if (a.status !== "answered") throw new OrbitError("CONFLICT", a.status === "open" ? "아직 답이 접수되지 않았어요" : `적용할 수 없는 상태예요(${a.status})${a.expiredReason === null ? "" : `: ${a.expiredReason}`}`);
     // 잠금을 얻은 뒤 기한을 다시 본다 — 덩어리 밖 sweepExpired 와 잠금 사이에 기한이 지났을 수 있다.
     if (approvalDeadlinePassed(a.expiresAt, app.now().toISOString())) {
       run(app.db, "UPDATE approvals SET status = 'expired', expired_reason = 'deadline' WHERE id = ? AND status = 'answered'", a.id);
       audit(app, actor, "approval.expire", a.id, { reason: "deadline" });
       app.bus.emit("approval", { id: a.id, projectId: a.projectId ?? undefined });
-      return { a, stale: "기한이 지났다" };
+      return { a, stale: "기한이 지났어요" };
     }
     const kind = KINDS.get(a.kind);
-    if (kind === undefined) throw new OrbitError("UNAVAILABLE", `이 종류를 적용할 부품이 없다: ${a.kind}`);
+    if (kind === undefined) throw new OrbitError("UNAVAILABLE", `이 종류를 적용할 부품이 없어요: ${a.kind}`);
     // 답한 사람의 결정 권한이 그 사이 없어졌으면(구성원에서 빠짐·역할 바뀜·사람 삭제) 그 답은 효력이 없다.
     const stale = answererRevoked(app, a) ?? kind.staleReason?.(app, a) ?? null;
     if (stale !== null) {
@@ -358,18 +358,18 @@ export function applyApproval(app: App, id: string, actor: string): Approval {
     app.bus.emit("approval", { id: a.id, projectId: a.projectId ?? undefined });
     return { a: getApproval(app, a.id), stale: null };
   });
-  if (out.stale !== null) throw new OrbitError("CONFLICT", `카드가 낡아 적용하지 않았다: ${out.stale}`);
+  if (out.stale !== null) throw new OrbitError("CONFLICT", `적용 직전 확인에 걸려 카드를 만료했어요(효력 없음): ${out.stale}`);
   return out.a;
 }
 
 function answererRevoked(app: App, a: Approval): string | null {
-  if (a.answeredBy === null) return "답한 사람이 기록되지 않았다";
+  if (a.answeredBy === null) return "답한 사람이 기록되지 않았어요";
   try {
-    if (!canApprove(app, a.answeredBy, a.projectId)) return "답한 사람의 결정 권한이 없어졌다";
-    if (!mayManage(app, KINDS.get(a.kind), a.answeredBy, a.projectId)) return "답한 사람이 이 설정을 바꿀 권한(프로젝트 owner)이 없다";
+    if (!canApprove(app, a.answeredBy, a.projectId)) return "답한 사람의 결정 권한이 없어졌어요";
+    if (!mayManage(app, KINDS.get(a.kind), a.answeredBy, a.projectId)) return "답한 사람이 이 설정을 바꿀 권한(프로젝트 owner)이 없어요";
     return KINDS.get(a.kind)?.answerBlock?.(app, a, a.answeredBy, a.answer ?? "") ?? null;
   } catch {
-    return "답한 사람을 찾을 수 없다";
+    return "답한 사람을 찾을 수 없어요";
   }
 }
 

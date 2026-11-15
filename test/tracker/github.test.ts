@@ -151,7 +151,7 @@ test("gh 없음 → 사용 불가(unavailable)·경고 알림(하루 한 번)·�
   app.env = withPath(process.env, [tmp("orbit-no-gh-")], false);
   const r = await syncTracker(app, t.id, "test");
   assert.equal(r.status, "unavailable");
-  assert.match(r.message, /gh\(GitHub CLI\)가 이 PC 에 없다/);
+  assert.match(r.message, /gh\(GitHub CLI\)가 이 PC 에 없어요/);
   const t1 = getTracker(app, t.id);
   assert.equal(t1.lastResult?.status, "unavailable");
   assert.equal(listWork(app).length, 1, "실패가 일감을 지웠다");
@@ -199,7 +199,7 @@ test("외부 본문은 자료: <script> 는 글자 그대로 저장(실행·변�
   assert.equal(w1.title, "제목 둘째 줄거꾸로");
   const w2 = byRef(app, "github:o/n#2")!;
   assert.ok(Buffer.byteLength(w2.body) <= BODY_MAX_BYTES, `64KB 를 넘었다: ${Buffer.byteLength(w2.body)}`);
-  assert.match(w2.body, /64KB 를 넘어 여기서 잘랐다/);
+  assert.match(w2.body, /64KB 를 넘어 여기서 잘랐어요/);
   assert.ok(w2.body.startsWith("가가가"));
   assert.equal(byRef(app, "github:o/n#3")!.title.length, 200);
   assert.equal(byRef(app, "github:o/n#4")!.title, "(제목 없음)");
@@ -327,7 +327,7 @@ test("reject: 가져온 이슈를 저장하다 오류가 나면 덩어리째 되
   gh.setIssues("o/n", [ghIssue(1, "멀쩡한 일"), ghIssue(2, "터지는 일")]);
   const r = await syncTracker(app, t.id, "test");
   assert.equal(r.status, "failed", "저장 오류가 실패 결과로 남지 않았다");
-  assert.match(r.message, /저장하지 못했다/);
+  assert.match(r.message, /저장하지 못했어요/);
   assert.equal(listWork(app).length, 0, "덩어리의 일부만 저장됐다");
   const t1 = getTracker(app, t.id);
   assert.equal(t1.lastAttemptAt, now.toISOString(), "실패한 시도를 적지 않았다(틱이 매번 다시 두드린다)");

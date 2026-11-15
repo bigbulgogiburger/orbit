@@ -141,12 +141,12 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
       if (latest === undefined) {
         const gaps = s.view?.gaps ?? [];
         if (gaps.length > 0) push("gap", { title, why: `빈틈 ${gaps.length}개 — ${gaps[0]}`, projectId: p.id, href, at: null });
-        else if (mayDecide) push("decide", { title, why: "증거가 모였다 — 결정 카드를 받으세요", projectId: p.id, href, at: null });
+        else if (mayDecide) push("decide", { title, why: "증거가 모였어요 — 결정 카드를 받으세요", projectId: p.id, href, at: null });
         return;
       }
       if (latest.state === "OPEN" && latest.fresh && mayDecide) push("decide", { title, why: s.view?.question ?? "결정해 주세요", projectId: p.id, href, at: null });
-      else if (latest.state === "ANSWERED" && !latest.applied) push("apply", { title, why: latest.answer === "approve" && latest.identityVerified !== true ? `${latest.answeredBy ?? "?"} 님이 'approve'로 답했어요 — 신원을 확인하지 못한 답이라 적용해도 승인 효력이 없어요` : `${latest.answeredBy ?? "?"} 님이 '${latest.answer ?? "?"}'로 답했다 — 적용해야 효력이 생긴다`, projectId: p.id, href, at: null });
-      else if (latest.state === "EXPIRED" || !latest.fresh) push("gap", { title, why: "변경이 바뀌어 옛 카드가 만료됐다 — 새 카드가 필요하다", ...codeOf(latest.staleReason ?? latest.expiredReason), projectId: p.id, href, at: null });
+      else if (latest.state === "ANSWERED" && !latest.applied) push("apply", { title, why: latest.answer === "approve" && latest.identityVerified !== true ? `${latest.answeredBy ?? "?"} 님이 'approve'로 답했어요 — 신원을 확인하지 못한 답이라 적용해도 승인 효력이 없어요` : `${latest.answeredBy ?? "?"} 님이 '${latest.answer ?? "?"}'로 답했어요 — 적용해야 효력이 생겨요`, projectId: p.id, href, at: null });
+      else if (latest.state === "EXPIRED" || !latest.fresh) push("gap", { title, why: "변경이 바뀌어 옛 카드가 만료됐어요 — 새 카드가 필요해요", ...codeOf(latest.staleReason ?? latest.expiredReason), projectId: p.id, href, at: null });
     };
     // 하트비트 감시가 낸 카드 — 기본 브랜치에 바로 커밋하면 그 카드(이전 머리 → 새 커밋)는 "HEAD 대 기본 base" 카드와 범위가 다르다.
     for (const r of p.repos) {
@@ -154,7 +154,7 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
       const title = p.name === r.name ? p.name : `${p.name} · ${r.name}`; // 이름이 같으면 한 번만(ORB-253)
       const { s, watch, ws, candidates } = cardsOf(p, r);
       // 기본 범위를 못 읽어도(정책 오류 등) 하트비트 카드는 자기 범위로 따로 본다.
-      if (!s.available) push("gap", { title, why: s.code === "NO_POLICY" ? NO_POLICY_WHY : `변경을 읽지 못했다: ${s.reason ?? "?"}`, projectId: p.id, href, at: null });
+      if (!s.available) push("gap", { title, why: s.code === "NO_POLICY" ? NO_POLICY_WHY : `변경을 읽지 못했어요: ${s.reason ?? "?"}`, projectId: p.id, href, at: null });
       // 빈 변경(base = head — 기본 브랜치 위)에는 결정할 것이 없다.
       else if (s.base === undefined || s.base !== s.head) cardLines(s, title, href);
       // 기본 범위와 같은 범위·같은 카드면 위에서 이미 보였다.
@@ -166,18 +166,18 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
         const label = `${title} · 위임 후보 ${c.head.slice(0, 12)}`;
         const candidateHref = `${href}?head=${c.head}&base=${c.base}`;
         if (cs.available) cardLines(cs, label, candidateHref);
-        else push("gap", { title: label, why: `변경을 읽지 못했다: ${cs.reason ?? "?"}`, projectId: p.id, href: candidateHref, at: null });
+        else push("gap", { title: label, why: `변경을 읽지 못했어요: ${cs.reason ?? "?"}`, projectId: p.id, href: candidateHref, at: null });
       }
     }
     for (const w of listWork(app, { projectId: p.id, status: "blocked", limit: 20 })) {
-      push("blocked", { title: `${p.name} · ${w.title}`, why: "일감이 막혔다", projectId: p.id, href: `#/work/${w.id}`, at: w.updatedAt });
+      push("blocked", { title: `${p.name} · ${w.title}`, why: "일감이 막혔어요", projectId: p.id, href: `#/work/${w.id}`, at: w.updatedAt });
     }
   }
 
   for (const a of listApprovals(app, { status: ["open", "answered"] })) {
     const href = `#/approvals/${a.id}`;
     if (a.status === "open" && canApprove(app, person.id, a.projectId)) push("decide", { title: a.title, why: a.recommend === null ? "결정해 주세요" : `권장: ${a.recommend}`, projectId: a.projectId, href, at: a.createdAt });
-    else if (a.status === "answered") push("apply", { title: a.title, why: `'${a.answer ?? "?"}'로 답했다 — 적용해야 효력이 생긴다`, projectId: a.projectId, href, at: a.answeredAt });
+    else if (a.status === "answered") push("apply", { title: a.title, why: `'${a.answer ?? "?"}'로 답했어요 — 적용해야 효력이 생겨요`, projectId: a.projectId, href, at: a.answeredAt });
   }
 
   for (const ag of listAgents(app)) {

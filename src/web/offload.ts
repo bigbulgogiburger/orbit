@@ -79,7 +79,7 @@ function settle(w: Wait): void {
   if (w.slot.busy === 0) w.slot.w.unref();
 }
 
-const stopUnknown = (forced: boolean): OrbitError => new OrbitError("UNAVAILABLE", "WORKER_STOP_UNCONFIRMED: 일꾼의 Git 프로세스 트리 종료를 확인하지 못했다", { stopConfirmed: false, forced });
+const stopUnknown = (forced: boolean): OrbitError => new OrbitError("UNAVAILABLE", "WORKER_STOP_UNCONFIRMED: 일꾼의 Git 프로세스 트리 종료를 확인하지 못했어요", { stopConfirmed: false, forced });
 
 function finishSlot(s: Slot, result: OffloadStop): void {
   for (const [id, x] of [...waiting]) {

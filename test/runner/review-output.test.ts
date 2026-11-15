@@ -62,12 +62,12 @@ test("reject: claude 가 성공으로 끝내지 않았으면(subtype·is_error) 
   for (const over of [{ subtype: "error_max_turns" }, { is_error: true }, { is_error: undefined }, { is_error: "false" }]) {
     const r = claude(claudeOut(over));
     assert.equal(r.ok, false, JSON.stringify(over));
-    assert.match(r.ok ? "" : r.reason, /성공으로 끝내지 않았다/);
+    assert.match(r.ok ? "" : r.reason, /성공으로 끝내지 않았어요/);
     assert.deepEqual(r.spend.usage, { in: 4, out: 992, cacheRead: 52505, cacheWrite: 31796 }, "쓴 토큰은 실패여도 센다");
   }
   const noResult = claude(claudeOut({ result: undefined }));
   assert.equal(noResult.ok, false);
-  assert.match(noResult.ok ? "" : noResult.reason, /답 글\(result\)이 없다/);
+  assert.match(noResult.ok ? "" : noResult.reason, /답 글\(result\)이 없어요/);
   assert.equal(claude(claudeOut({ result: { findings: [] } })).ok, false, "글이 아닌 result");
 });
 
@@ -162,7 +162,7 @@ test("reject: codex 출력에 JSON 아닌 줄·이벤트 아닌 줄·같은 키 
 test("reject: codex 가 실패를 알렸거나(turn.failed·error) 턴이 끝나지 않았거나 답 글이 없으면 답을 못 읽음 — 사용량도 모름", () => {
   const failed = codex(codexOut({ map: (e) => (e.type === "turn.completed" ? { type: "turn.failed", error: { message: "stream error\u0007" } } : e) }));
   assert.equal(failed.ok, false);
-  assert.match(failed.ok ? "" : failed.reason, /실패를 알렸다: stream error$/, "제어 문자는 지운다");
+  assert.match(failed.ok ? "" : failed.reason, /실패를 알렸어요: stream error$/, "제어 문자는 지운다");
   assert.equal(failed.spend.usage, null);
 
   const topError = codex(`${codexOut()}{"type":"error","message":"rate limited"}\n`);
@@ -171,7 +171,7 @@ test("reject: codex 가 실패를 알렸거나(turn.failed·error) 턴이 끝나
 
   const noTurn = codex(codexOut({ map: (e) => (e.type === "turn.completed" ? null : e) }));
   assert.equal(noTurn.ok, false);
-  assert.match(noTurn.ok ? "" : noTurn.reason, /턴이 끝나지 않았다/);
+  assert.match(noTurn.ok ? "" : noTurn.reason, /턴이 끝나지 않았어요/);
   assert.equal(noTurn.spend.usage, null);
 
   const reopened = codex(`${codexOut()}{"type":"turn.started"}\n`);

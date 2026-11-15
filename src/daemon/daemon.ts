@@ -56,7 +56,7 @@ export function readDaemonFile(home: string): DaemonInfo | null {
   }
 }
 
-const BUSY = "이미 다른 Orbit 데몬이 이 설정 폴더를 쓰고 있다 — orbit status";
+const BUSY = "이미 다른 Orbit 데몬이 이 설정 폴더를 쓰고 있어요 — orbit status";
 const SEAT_TRIES = 15; // × 100ms — 막 죽은 프로세스의 잠금을 OS 가 푸는 동안만 기다린다
 const SQLITE_BUSY = 5;
 const SQLITE_LOCKED = 6;
@@ -108,7 +108,7 @@ async function takeSeat(home: string): Promise<Seat> {
     if (after !== before) {
       // 여는 사이 자리 파일이 바뀌었다 — 잠근 것이 지켜볼 파일인지 모르니 놓고 다시 잡는다.
       c.close();
-      if (attempt + 1 >= SEAT_TRIES) throw new Error("설정 폴더의 자리 파일(daemon.seat)이 계속 바뀌어 자리를 잡지 못했다");
+      if (attempt + 1 >= SEAT_TRIES) throw new Error("설정 폴더의 자리 파일(daemon.seat)이 계속 바뀌어 자리를 잡지 못했어요");
       continue;
     }
     db = c;
@@ -157,14 +157,14 @@ export async function startDaemon(o: { home: string; env?: NodeJS.ProcessEnv; po
     rmSync(join(home, STOP_FILE), { force: true });
     runStartupRecoveries(app);
     const reaped = reapRuns(app);
-    if (reaped.length > 0) log(`[orbit] 지난 실행에서 주인이 사라진 run ${reaped.length}건을 정리했다`);
+    if (reaped.length > 0) log(`[orbit] 지난 실행에서 주인이 사라진 run ${reaped.length}건을 정리했어요`);
     syncProjects(app);
     sweepExpired(app);
     try {
       web = await startWeb(app, { port: o.port ?? DEFAULT_PORT });
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "EADDRINUSE" || o.port !== undefined) throw e;
-      log(`[orbit] 포트 ${DEFAULT_PORT} 가 쓰이고 있어 빈 포트를 고른다`);
+      log(`[orbit] 포트 ${DEFAULT_PORT} 가 쓰이고 있어 빈 포트를 골라요`);
       web = await startWeb(app, { port: 0 });
     }
   } catch (e) {
@@ -187,7 +187,7 @@ export async function startDaemon(o: { home: string; env?: NodeJS.ProcessEnv; po
     try {
       stops.push({ name: s.name, stop: await s.start(app) });
     } catch (e) {
-      log(`[orbit] 서비스 ${s.name} 를 켜지 못했다: ${(e as Error).message}`);
+      log(`[orbit] 서비스 ${s.name} 를 켜지 못했어요: ${(e as Error).message}`);
     }
   }
 
@@ -198,7 +198,7 @@ export async function startDaemon(o: { home: string; env?: NodeJS.ProcessEnv; po
   let stopping = false;
   const watch = setInterval(() => {
     if (existsSync(join(home, STOP_FILE))) void stop("daemon.stop 파일");
-    else if (seat.lost()) void stop("설정 폴더의 자리 파일(daemon.seat)이 지워지거나 바뀌었다");
+    else if (seat.lost()) void stop("설정 폴더의 자리 파일(daemon.seat)이 지워지거나 바뀌었어요");
   }, 1000);
   watch.unref();
 
@@ -210,7 +210,7 @@ export async function startDaemon(o: { home: string; env?: NodeJS.ProcessEnv; po
     const webClosed = web.close();
     const backgroundClosed = drainBackground(app);
     clearInterval(watch);
-    log(`[orbit] 내려간다 — ${why}`);
+    log(`[orbit] 내려가요 — ${why}`);
     const serviceStops = new Map<Promise<void>, string>();
     for (const s of stops.reverse()) {
       try {

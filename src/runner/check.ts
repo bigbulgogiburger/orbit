@@ -117,7 +117,7 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
   const notes: string[] = [];
   if (ctx.baseNote !== null) notes.push(ctx.baseNote);
   if (contract.source === "protected-base" && (await headChangesPolicy(ctx.top, ctx.baseCommit, ctx.headCommit))) {
-    notes.push("head 가 정책 파일을 바꿨다. 적용한 정책은 base 의 것이다(head 의 변경은 무시)");
+    notes.push("head 가 정책 파일을 바꿨어요. 적용한 정책은 base 의 것이에요(head 의 변경은 무시)");
   }
 
   // 영수증이 가리킬 변경 기록(정식 관리는 뒤 이슈 — 여기서는 최소 기록).
@@ -133,13 +133,13 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
   try {
     // 훅을 끄고 꺼낸다 — 깨끗한 책상을 만드는 데 내 저장소의 훅이 끼지 않게.
     const add = tryGitSync(ctx.top, ["worktree", "add", "--detach", "--quiet", wt, ctx.headCommit], { configs: [`core.hooksPath=${noHooks}`] });
-    if (add.status !== 0) return { kind: "refused", code: "SETUP_FAILED", message: `임시 책상을 못 만들었다: ${mask(add.stderr.trim())}` };
+    if (add.status !== 0) return { kind: "refused", code: "SETUP_FAILED", message: `임시 책상을 못 만들었어요: ${mask(add.stderr.trim())}` };
     added = true;
     const identityBefore = (await gitAsync(wt, ["rev-parse", "HEAD^{tree}"])).trim() === ctx.headTree;
 
     // 연결해 온 폴더는 검사 도중 수정될 수 있다(막을 수 없다) — 전후 지문을 비교해 바뀌면 낯선 파일로 기록한다.
     const before = new Map<string, Map<string, string>>();
-    if (opts.wrap !== undefined && policy.borrow.length > 0) notes.push(`실행 장소 안에서는 연결 폴더를 붙이지 않았다(${policy.borrow.join(", ")}) — 장소가 이 PC 폴더에 닿지 않게`);
+    if (opts.wrap !== undefined && policy.borrow.length > 0) notes.push(`실행 장소 안에서는 연결 폴더를 붙이지 않았어요(${policy.borrow.join(", ")}) — 장소가 이 PC 폴더에 닿지 않게`);
     for (const name of opts.wrap === undefined ? policy.borrow : []) {
       const src = join(ctx.top, name);
       const dest = join(wt, name);
@@ -147,7 +147,7 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
         before.set(name, await snapshotDir(src));
         symlinkSync(src, dest, "junction");
         linked.push(name);
-      } else notes.push(`연결 못 함: ${name}(${existsSync(src) ? "임시 책상에 같은 이름이 이미 있다" : "내 폴더에 없다"})`);
+      } else notes.push(`연결 못 함: ${name}(${existsSync(src) ? "임시 책상에 같은 이름이 이미 있어요" : "내 폴더에 없어요"})`);
     }
 
     const env = childEnv(opts.env);
@@ -173,17 +173,17 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
         try { afterProblem = w.after === undefined ? null : await cleanupWork(() => w.after!()); }
         catch (e) { afterProblem = `장소 정리 중 오류: ${mask(String((e as Error).message ?? e))}`; }
       }
-      if (r.started && r.exitCode === 125) notes.push(`실행 장소 고장일 수 있다(${w.cli} 종료 코드 125 — 명령이 돌기 전에 장소가 실패): ${cmd.name}`);
+      if (r.started && r.exitCode === 125) notes.push(`실행 장소 고장일 수 있어요(${w.cli} 종료 코드 125 — 명령이 돌기 전에 장소가 실패): ${cmd.name}`);
       results.push({ cmd, r, version: "unknown" });
       // 정리(after)는 늘 시도하되, 시간 초과로 끊은 장소 클라이언트가 끝났는지 모르면 정리 결과를 믿지 않는다 —
       // 살아 있는 클라이언트가 정리 뒤에 늦게 만든 것(컨테이너 등)이 남을 수 있다(#59 r3).
-      placeProblem = afterProblem ?? (r.timedOut && r.note !== undefined ? `${r.note} — 장소 클라이언트가 살아 있으면 정리 뒤에 늦게 만든 것(컨테이너 등)이 남을 수 있다` : null);
+      placeProblem = afterProblem ?? (r.timedOut && r.note !== undefined ? `${r.note} — 장소 클라이언트가 살아 있으면 정리 뒤에 늦게 만든 것(컨테이너 등)이 남을 수 있어요` : null);
       if (placeProblem !== null) {
-        notes.push(`실행 장소 문제 — 남은 명령을 돌리지 않고 책상을 이 PC 의 git 으로 읽지 않았다: ${placeProblem}`);
+        notes.push(`실행 장소 문제 — 남은 명령을 돌리지 않고 책상을 이 PC 의 git 으로 읽지 않았어요: ${placeProblem}`);
         break;
       }
     }
-    if (opts.wrap !== undefined) notes.push("실행 장소 안에서 검사했다(이 PC 셸 없이)");
+    if (opts.wrap !== undefined) notes.push("실행 장소 안에서 검사했어요(이 PC 셸 없이)");
 
     // 검사가 끝난 뒤 책상 상태: HEAD 가 그대로인가(검사 중 reset·커밋 차단), 낯선 파일, 연결한 폴더의 변경.
     const stray: string[] = [];
@@ -221,12 +221,12 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
     const tapText = tapRun === undefined ? "" : mask(tapRun.r.truncated ? maskTruncatedOutput(tapRun.r.stdout, secrets) : tapRun.r.stdout);
     const tap =
       tapRun === undefined || !tapRun.r.started
-        ? ({ parsed: false, reason: "TAP 명령이 실행되지 못했다" } as const)
+        ? ({ parsed: false, reason: "TAP 명령이 실행되지 못했어요" } as const)
         : tapRun.r.truncated
-          ? ({ parsed: false, reason: `TAP 출력이 ${maxBytes}바이트를 넘어 잘렸다(뒤쪽 요약을 믿을 수 없다)` } as const)
+          ? ({ parsed: false, reason: `TAP 출력이 ${maxBytes}바이트를 넘어 잘렸어요(뒤쪽 요약을 믿을 수 없어요)` } as const)
           : parseTap(tapRun.r.stdout);
     const counts: ReportCounts | null = tap.parsed ? tap.counts : null;
-    for (const x of results) if (x.r.truncated && x !== tapRun) notes.push(`출력이 잘렸다: ${x.cmd.name}`);
+    for (const x of results) if (x.r.truncated && x !== tapRun) notes.push(`출력이 잘렸어요: ${x.cmd.name}`);
 
     // 종료 코드 0 인데 실패 테스트가 있으면 실패를 가린 것이다(E2).
     const masked: number | "unknown" = counts === null ? "unknown" : tapRun?.r.exitCode === 0 ? counts.failed : 0;
@@ -315,8 +315,8 @@ async function cleanup(top: string, work: string, wt: string, noHooks: string, a
     try {
       const links = await removeLinks(wt);
       safe = links.failed.length === 0;
-      if (!safe) notes.push(`정리 못 함: 연결을 끊지 못해 임시 폴더를 지우지 않고 남겼다(${work}) — ${links.failed.map((f) => f.path).join(", ")}`);
-    } catch (e) { safe = false; notes.push(`정리 못 함: 연결을 확인하지 못해 임시 폴더를 남겼다(${work}) — ${(e as Error).message}`); }
+      if (!safe) notes.push(`정리 못 함: 연결을 끊지 못해 임시 폴더를 지우지 않고 남겼어요(${work}) — ${links.failed.map((f) => f.path).join(", ")}`);
+    } catch (e) { safe = false; notes.push(`정리 못 함: 연결을 확인하지 못해 임시 폴더를 남겼어요(${work}) — ${(e as Error).message}`); }
   }
   if (safe && added) {
     try { cleanupWork(() => tryGitSync(top, ["worktree", "remove", "--force", wt], { configs: [`core.hooksPath=${noHooks}`] })); }
@@ -325,7 +325,7 @@ async function cleanup(top: string, work: string, wt: string, noHooks: string, a
   try {
     if (safe && existsSync(wt)) await rm(wt, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch (e) {
-    notes.push(`정리 못 함: 임시 폴더를 지우지 못했다(${wt}) — 남은 프로세스가 쓰는 중일 수 있다: ${(e as Error).message}`);
+    notes.push(`정리 못 함: 임시 폴더를 지우지 못했어요(${wt}) — 남은 프로세스가 쓰는 중일 수 있어요: ${(e as Error).message}`);
   }
   try { cleanupWork(() => tryGitSync(top, ["worktree", "prune"])); }
   catch (e) { notes.push(`정리 못 함: ${(e as Error).message}`); }

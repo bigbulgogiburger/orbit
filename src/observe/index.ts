@@ -50,8 +50,8 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
   try {
     tx(app.db, () => {
       const busy = one<{ busy_run: string | null }>(app.db, "SELECT busy_run FROM observe_sources WHERE id = ?", id)?.busy_run;
-      if (busy && getRun(app, busy).status === "running") throw new OrbitError("CONFLICT", "이미 읽는 중이다");
-      if (getProject(app, s.projectId).archived || !canWork(getAgent(app, s.agentId))) throw new OrbitError("HOLD", "프로젝트 또는 관측 에이전트가 멈춰 있다");
+      if (busy && getRun(app, busy).status === "running") throw new OrbitError("CONFLICT", "이미 읽는 중이에요");
+      if (getProject(app, s.projectId).archived || !canWork(getAgent(app, s.agentId))) throw new OrbitError("HOLD", "프로젝트 또는 관측 에이전트가 멈춰 있어요");
       const admission = admit(app, { kind: "observe", trigger: "auto", agentId: s.agentId, projectId: s.projectId });
       if (!admission.ok) throw refused(admission);
       const r = startRun(app, { kind: "manual", agentId: s.agentId, projectId: s.projectId, refs: { observe: true, sourceId: id, operation: probe ? "probe" : "read", connection: s.connection.kind }, leaseSec: 120 });
@@ -65,7 +65,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
     const beforeRead = (): void => {
       const a = admit(app, { kind: "observe", trigger: "auto", agentId: s.agentId, projectId: s.projectId, runId });
       if (!a.ok) throw refused(a);
-      if (s.connection.kind === "cli-template" && enabledTemplate(app, id).id !== tpl?.id) throw new OrbitError("HOLD", "못 읽음 — 켜진 틀이 바뀌었다");
+      if (s.connection.kind === "cli-template" && enabledTemplate(app, id).id !== tpl?.id) throw new OrbitError("HOLD", "못 읽음 — 켜진 틀이 바뀌었어요");
     };
     const events: { id: string; text: string; at: string; displayText?: string }[] = [];
     const cursor = structuredClone(s.cursor);
@@ -102,7 +102,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
       const display: string[] = [];
       const result = await cloudRead(app, s, credentials, { start: Date.parse(cursor.since), end, ...(cursor.token ? { token: cursor.token } : {}) }, beforeRead, text => { display.push(text); });
       cliAnswered = true;
-      if (result.nextToken && result.nextToken === cursor.token) throw new OrbitError("HOLD", "못 읽음 — CloudWatch 페이지 커서가 나아가지 않는다");
+      if (result.nextToken && result.nextToken === cursor.token) throw new OrbitError("HOLD", "못 읽음 — CloudWatch 페이지 커서가 나아가지 않아요");
       for (const [index, e] of result.events.entries()) events.push({ id: hash(e.eventId), text: e.message, at: new Date(e.timestamp).toISOString(), displayText: display[index] });
       if (result.nextToken) { cursor.token = result.nextToken; cursor.end = end; }
       else { delete cursor.token; delete cursor.end; cursor.since = new Date(end - 60_000).toISOString(); }

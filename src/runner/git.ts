@@ -190,7 +190,7 @@ export function tryGitAsync(cwd: string, args: string[], opts: GitOptions = {}):
       const confirmed = await stopTree(); // GUARD:orb79-r2-whole-tree
       if (state !== undefined) { state.pending--; state.unknown ||= !confirmed; }
       if (!confirmed) { child.stdin?.destroy(); child.stdout?.destroy(); child.stderr?.destroy(); child.unref(); }
-      finish({ status: null, stdout: "", stderr: !confirmed ? "GIT_STOP_UNCONFIRMED: Git 프로세스 트리 종료를 확인하지 못했다" : over ? `git 출력이 ${MAX_GIT_OUTPUT}바이트를 넘어 멈췄다` : "Git 실행이 취소됐다" });
+      finish({ status: null, stdout: "", stderr: !confirmed ? "GIT_STOP_UNCONFIRMED: Git 프로세스 트리 종료를 확인하지 못했어요" : over ? `git 출력이 ${MAX_GIT_OUTPUT}바이트를 넘어 멈췄어요` : "Git 실행이 취소됐어요" });
     };
     const abort = (): void => { void stop(); };
     try {
@@ -225,7 +225,7 @@ export function tryGitAsync(cwd: string, args: string[], opts: GitOptions = {}):
       if (stopping) return;
       // 자연 종료에는 취소 확인을 붙이지 않는다 — 어느 플랫폼이든 종료 코드대로 반환한다.
       const stderr = Buffer.concat(err).toString("utf8");
-      if (over) finish({ status: null, stdout: "", stderr: `git 출력이 ${MAX_GIT_OUTPUT}바이트를 넘었다` });
+      if (over) finish({ status: null, stdout: "", stderr: `git 출력이 ${MAX_GIT_OUTPUT}바이트를 넘었어요` });
       else finish({ status: code, stdout: Buffer.concat(out).toString("utf8"), stderr: stderr !== "" || spawnError === null ? stderr : gitSpawnError(spawnError, cwd) }); // GUARD:orb79-r3-normal-exit
     });
     signal?.addEventListener("abort", abort, { once: true });
@@ -281,7 +281,7 @@ function rootFromLog(log: string): string {
   });
   roots.sort((a, b) => a.ct - b.ct || (a.oid < b.oid ? -1 : a.oid > b.oid ? 1 : 0));
   const first = roots[0];
-  if (first === undefined) throw new GitError(["log", "--max-parents=0"], "루트 커밋을 찾지 못했다");
+  if (first === undefined) throw new GitError(["log", "--max-parents=0"], "루트 커밋을 찾지 못했어요");
   return first.oid;
 }
 

@@ -38,15 +38,15 @@ export const tickRunning = (app: App): boolean => inflight.has(app);
 
 /** 한 틱을 돈다. 앞 틱이 도는 중이면(이 프로세스든 다른 프로세스든) 돌지 않고 busy 를 돌려준다. */
 export async function tick(app: App, now?: Date): Promise<TickOutcome> {
-  if (shuttingDown(app)) return { ok: false, busy: true, reason: "데몬이 종료 중이다" };
-  if (inflight.has(app)) return { ok: false, busy: true, reason: "앞 틱이 아직 돈다" };
+  if (shuttingDown(app)) return { ok: false, busy: true, reason: "데몬이 종료 중이에요" };
+  if (inflight.has(app)) return { ok: false, busy: true, reason: "앞 틱이 아직 돌아요" };
   let got: boolean;
   try {
     got = acquire(app);
   } catch (e) {
-    return { ok: false, busy: true, reason: `틱 잠금을 잡지 못했다: ${(e as Error).message}` };
+    return { ok: false, busy: true, reason: `틱 잠금을 잡지 못했어요: ${(e as Error).message}` };
   }
-  if (!got) return { ok: false, busy: true, reason: "다른 실행(데몬·CLI)의 틱이 돈다" };
+  if (!got) return { ok: false, busy: true, reason: "다른 실행(데몬·CLI)의 틱이 돌아요" };
   const p = runForApp(app, () => reconcile(app, now)).finally(() => {
     inflight.delete(app);
     try {

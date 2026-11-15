@@ -14,7 +14,7 @@ import { CLI_TEXT, CliProblemError, findCli, moduleEntry, type RunOutcome, runOu
 import type { Step, TestReport } from "./types.ts";
 export async function testTemplate(app: App, templateId: string, actor: string): Promise<TestReport> {
   const tpl = appliedTemplate(app, templateId); const s = getSource(app, tpl.sourceId);
-  if (!canApprove(app, personOf(actor), s.projectId)) throw new OrbitError("FORBIDDEN", "이 프로젝트의 결정 권한이 없다");
+  if (!canApprove(app, personOf(actor), s.projectId)) throw new OrbitError("FORBIDDEN", "이 프로젝트의 결정 권한이 없어요");
   const check = (runId?: string): void => {
     appliedTemplate(app, templateId);
     const a = admit(app, { kind: "observe", trigger: "human", agentId: s.agentId, projectId: s.projectId, ...(runId ? { runId } : {}) });
@@ -22,7 +22,7 @@ export async function testTemplate(app: App, templateId: string, actor: string):
   };
   const runId = tx(app.db, () => {
     const busy = one<{ busy_run: string | null }>(app.db, "SELECT busy_run FROM observe_sources WHERE id = ?", s.id)?.busy_run;
-    if (busy && getRun(app, busy).status === "running") throw new OrbitError("CONFLICT", "이미 읽는 중이다");
+    if (busy && getRun(app, busy).status === "running") throw new OrbitError("CONFLICT", "이미 읽는 중이에요");
     check();
     const r = startRun(app, { kind: "manual", agentId: s.agentId, projectId: s.projectId, refs: { observe: true, operation: "template-test", templateId }, leaseSec: 120 });
     run(app.db, "UPDATE observe_sources SET busy_run = ? WHERE id = ?", r.id, s.id);

@@ -25,6 +25,7 @@ import { bumpChange, closeCreate, createDirtyStore, createReturnTo, createStore_
 import { focusBack } from "@/lib/focus-return";
 import type { Agent, BrainList, Goal, Project } from "@/lib/types";
 import { Notice } from "@/components/common";
+import { josa } from "@/lib/plain";
 
 export function flatGoals(roots: Goal[], indent = "· "): [string, string][] {
   const out: [string, string][] = [];
@@ -116,7 +117,7 @@ function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, strin
         onSubmit: async (v) => {
           if (v.brain === undefined) throw new Error("두뇌부터 만들어 주세요");
           const a = await post<Agent>("/api/agents", v);
-          toast(`${a.name} 이(가) 합류했어요`, "ok");
+          toast(`${a.name}${josa(a.name, "이", "가")} 합류했어요`, "ok");
           // 설명해서 만든 초안이면 대화에 저장 연결만 적는다(에이전트는 바로 위 기존 API 로 이미 만들었다). 실패해도 에이전트는 그대로다.
           if (preset.clarifyId) await put(`/api/clarify/${enc(preset.clarifyId)}/saved`, { agentId: a.id }).catch(() => toast("대화에 저장 연결을 적지 못했어요 — 에이전트는 만들어졌어요", "warn"));
           go(`#/agents/${encodeURIComponent(a.id)}`);

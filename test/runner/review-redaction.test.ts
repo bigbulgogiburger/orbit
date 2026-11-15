@@ -26,7 +26,7 @@ for (const c of cases) {
       if (result.ok) throw new Error("실패 이벤트를 성공으로 읽음");
       noFragments(result.reason, c.secret);
       assert.ok(result.reason.length <= 500);
-      assert.match(result.reason, c.kind === "claude-json" ? /claude 가 성공으로 끝내지 않았다/ : /codex 가 실패를 알렸다/);
+      assert.match(result.reason, c.kind === "claude-json" ? /claude 가 성공으로 끝내지 않았어요/ : /codex 가 실패를 알렸어요/);
     });
   }
   test(`reject: ORB91-r2 parser ${c.name} control characters are masked before cleaning`, () => {

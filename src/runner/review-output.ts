@@ -70,10 +70,10 @@ function readClaude(stdout: string, mask: (s: string) => string): StructuredRead
   try {
     v = JSON.parse(t);
   } catch {
-    return { ok: false, reason: "claude 출력이 결과 JSON 한 덩어리가 아니다(--output-format json 인지 확인)", spend: UNKNOWN_SPEND };
+    return { ok: false, reason: "claude 출력이 결과 JSON 한 덩어리가 아니에요(--output-format json 인지 확인)", spend: UNKNOWN_SPEND };
   }
-  if (!isObj(v) || v.type !== "result") return { ok: false, reason: "claude 출력에 결과(type result)가 없다", spend: UNKNOWN_SPEND };
-  if (hasDuplicateKeys(t)) return { ok: false, reason: "claude 결과에 같은 키가 두 번 나온다", spend: UNKNOWN_SPEND };
+  if (!isObj(v) || v.type !== "result") return { ok: false, reason: "claude 출력에 결과(type result)가 없어요", spend: UNKNOWN_SPEND };
+  if (hasDuplicateKeys(t)) return { ok: false, reason: "claude 결과에 같은 키가 두 번 나와요", spend: UNKNOWN_SPEND };
   const usd = typeof v.total_cost_usd === "number" && Number.isFinite(v.total_cost_usd) && v.total_cost_usd >= 0 ? v.total_cost_usd : null;
   const main = claudeUsage(v.usage);
   const per = claudeModelUsage(v.modelUsage);
@@ -83,14 +83,14 @@ function readClaude(stdout: string, mask: (s: string) => string): StructuredRead
         : { in: Math.max(main.in, per.in), out: Math.max(main.out, per.out), cacheRead: Math.max(main.cacheRead, per.cacheRead), cacheWrite: Math.max(main.cacheWrite, per.cacheWrite) };
   const replied = typeof v.result === "string" && v.result.trim() !== "";
   const spend: ReviewSpend = { usage: noZeroReply(usage, replied), usd, costStatus: usd === null ? "unpriced" : "estimated" };
-  if (v.subtype !== "success" || v.is_error !== false) return { ok: false, reason: `claude 가 성공으로 끝내지 않았다(${maskedShort(v.subtype, mask, 40)}${v.is_error === true ? ", is_error" : ""})`, spend };
-  if (typeof v.result !== "string") return { ok: false, reason: "claude 결과에 답 글(result)이 없다", spend };
+  if (v.subtype !== "success" || v.is_error !== false) return { ok: false, reason: `claude 가 성공으로 끝내지 않았어요(${maskedShort(v.subtype, mask, 40)}${v.is_error === true ? ", is_error" : ""})`, spend };
+  if (typeof v.result !== "string") return { ok: false, reason: "claude 결과에 답 글(result)이 없어요", spend };
   return { ok: true, text: v.result, spend };
 }
 
 function readCodex(stdout: string, mask: (s: string) => string): StructuredRead {
   const lines = stdout.split(/\r?\n/).filter((l) => l.trim() !== "");
-  if (lines.length === 0) return { ok: false, reason: "codex 출력이 비었다", spend: UNKNOWN_SPEND };
+  if (lines.length === 0) return { ok: false, reason: "codex 출력이 비었어요", spend: UNKNOWN_SPEND };
   let text: string | null = null;
   let failed: string | null = null;
   let open = false;
@@ -101,10 +101,10 @@ function readCodex(stdout: string, mask: (s: string) => string): StructuredRead 
     try {
       o = JSON.parse(line);
     } catch {
-      return { ok: false, reason: "codex 출력에 JSON 이 아닌 줄이 있다(exec --json 인지 확인)", spend: UNKNOWN_SPEND };
+      return { ok: false, reason: "codex 출력에 JSON 이 아닌 줄이 있어요(exec --json 인지 확인)", spend: UNKNOWN_SPEND };
     }
-    if (!isObj(o) || typeof o.type !== "string") return { ok: false, reason: "codex 출력 줄이 이벤트 모양이 아니다", spend: UNKNOWN_SPEND };
-    if (hasDuplicateKeys(line)) return { ok: false, reason: "codex 이벤트에 같은 키가 두 번 나온다", spend: UNKNOWN_SPEND };
+    if (!isObj(o) || typeof o.type !== "string") return { ok: false, reason: "codex 출력 줄이 이벤트 모양이 아니에요", spend: UNKNOWN_SPEND };
+    if (hasDuplicateKeys(line)) return { ok: false, reason: "codex 이벤트에 같은 키가 두 번 나와요", spend: UNKNOWN_SPEND };
     if (o.type === "turn.started") open = true;
     else if (o.type === "turn.completed") {
       open = false;
@@ -124,9 +124,9 @@ function readCodex(stdout: string, mask: (s: string) => string): StructuredRead 
   }
   // 실패를 알렸거나 턴이 안 끝났으면 그 턴의 사용량은 보고되지 않았다 — 모름.
   const spend: ReviewSpend = { usage: failed === null && !open && turns > 0 ? noZeroReply(usage, text !== null && text.trim() !== "") : null, usd: null, costStatus: "unpriced" };
-  if (failed !== null) return { ok: false, reason: `codex 가 실패를 알렸다: ${maskedShort(failed, mask, 300)}`, spend };
-  if (turns === 0 || open) return { ok: false, reason: "codex 턴이 끝나지 않았다(turn.completed 없음)", spend };
-  if (text === null) return { ok: false, reason: "codex 답 글(agent_message)이 없다", spend };
+  if (failed !== null) return { ok: false, reason: `codex 가 실패를 알렸어요: ${maskedShort(failed, mask, 300)}`, spend };
+  if (turns === 0 || open) return { ok: false, reason: "codex 턴이 끝나지 않았어요(turn.completed 없음)", spend };
+  if (text === null) return { ok: false, reason: "codex 답 글(agent_message)이 없어요", spend };
   return { ok: true, text, spend };
 }
 

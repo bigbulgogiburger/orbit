@@ -196,7 +196,7 @@ test("reject: 답한 뒤 그 사람의 결정 권한이 없어지면 적용하�
   assert.throws(() => applyApproval(w.app, a.id, "test"), code("CONFLICT"));
   const after = getApproval(w.app, a.id);
   assert.equal(after.status, "expired");
-  assert.match(after.expiredReason ?? "", /권한이 없어졌다/);
+  assert.match(after.expiredReason ?? "", /권한이 없어졌어요/);
   assert.deepEqual(ctl.effects, [], "권한 잃은 사람의 승인으로 효과를 냈다");
 });
 

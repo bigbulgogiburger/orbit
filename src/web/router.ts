@@ -20,7 +20,7 @@ type Route = { method: Method; parts: string[]; handler: Handler };
 const routes: Route[] = [];
 
 export function route(method: Method, pattern: string, handler: Handler): void {
-  if (!pattern.startsWith("/api/")) throw new Error(`API 길은 /api/ 로 시작한다: ${pattern}`);
+  if (!pattern.startsWith("/api/")) throw new Error(`API 길은 /api/ 로 시작해요: ${pattern}`);
   routes.push({ method, parts: pattern.split("/").filter(Boolean), handler });
 }
 

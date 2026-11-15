@@ -29,14 +29,14 @@ const REV = /^[A-Za-z0-9._/-]{1,100}$/;
 export function repoOf(app: App, projectId: string, rootCommit: string): { path: string; name: string } {
   const p = getProject(app, projectId);
   const r = p.repos.find((x) => x.rootCommit === rootCommit);
-  if (r === undefined) throw new OrbitError("NOT_FOUND", "이 프로젝트에 붙은 저장소가 아니다");
+  if (r === undefined) throw new OrbitError("NOT_FOUND", "이 프로젝트에 붙은 저장소가 아니에요");
   return r;
 }
 
 export function safeRev(v: unknown): string | undefined {
   if (v === null || v === undefined || v === "") return undefined;
-  if (typeof v !== "string") throw new OrbitError("BAD_INPUT", "리비전 이름은 글자여야 한다");
-  if (!REV.test(v) || v.startsWith("-") || v.includes("..")) throw new OrbitError("BAD_INPUT", "리비전 이름이 안전하지 않다");
+  if (typeof v !== "string") throw new OrbitError("BAD_INPUT", "리비전 이름은 글자여야 해요");
+  if (!REV.test(v) || v.startsWith("-") || v.includes("..")) throw new OrbitError("BAD_INPUT", "리비전 이름이 안전하지 않아요");
   return v;
 }
 
@@ -146,7 +146,7 @@ async function mergedIntoDefault(ctx: RepoContext, a: Assessment): Promise<boole
 type Issued = { kind: string; version: number; cardId: string; head: string; base: string };
 
 function issueAssessed(app: App, actor: string, { ctx, a }: { ctx: RepoContext; a: Assessment }, renew: boolean, merged: boolean): Issued {
-  if (!a.ok) throw new OrbitError("HOLD", `카드를 만들 수 없다(${a.code}): ${a.message}`);
+  if (!a.ok) throw new OrbitError("HOLD", `카드를 만들 수 없어요(${a.code}): ${a.message}`);
   if (merged) throw new OrbitError("CONFLICT", "이미 합친 변경이에요 — 새 카드를 낼 수 없어요"); // GUARD:orb187-merged-target
   const r = issueCard(ctx.store, { cardId: a.cardId, target: a.target, question: a.view.question, options: a.view.options.map((x) => x.answer), viewHash: a.hash, view: a.view, renew, now: app.now() });
   if (r.kind === "refused") throw new OrbitError("CONFLICT", `${r.code}: ${r.message}`);
@@ -159,7 +159,7 @@ export async function issueGitCard(app: App, path: string, actor: string, o: { h
   const assessed = await assessFor(app, path, o.head, o.base);
   const merged = await mergedIntoDefault(assessed.ctx, assessed.a); // GUARD:orb187-no-await-after-recheck — 아래 재확인 뒤로는 await 를 두지 않는다
   assertActive(app);
-  if (!contextApproved(assessed.ctx, app.home)) throw new OrbitError("FORBIDDEN", "저장소 승인이 철회됐다");
+  if (!contextApproved(assessed.ctx, app.home)) throw new OrbitError("FORBIDDEN", "저장소 승인이 철회됐어요");
   o.beforeWrite?.();
   return issueAssessed(app, actor, assessed, o.renew === true, merged);
 }
@@ -169,7 +169,7 @@ export async function issueGitCardOff(app: App, path: string, actor: string, o: 
   const assessed = await assessOff(app, path, o.head, o.base);
   const merged = await mergedIntoDefault(assessed.ctx, assessed.a); // GUARD:orb187-no-await-after-recheck — 아래 재확인 뒤로는 await 를 두지 않는다
   assertActive(app);
-  if (!contextApproved(assessed.ctx, app.home)) throw new OrbitError("FORBIDDEN", "저장소 승인이 철회됐다");
+  if (!contextApproved(assessed.ctx, app.home)) throw new OrbitError("FORBIDDEN", "저장소 승인이 철회됐어요");
   o.beforeWrite?.();
   return issueAssessed(app, actor, assessed, o.renew === true, merged);
 }
@@ -179,25 +179,25 @@ export async function issueGitCardOff(app: App, path: string, actor: string, o: 
  * 웹은 카드 id 를 늘 보낸다(없으면 거절, 다르면 409).
  */
 function sameCard(seen: unknown, current: string): void {
-  if (typeof seen !== "string" || seen === "") throw new OrbitError("BAD_INPUT", "화면에서 본 카드 id(cardId)가 없다");
-  if (seen !== current) throw new OrbitError("CONFLICT", "STALE_CARD: 화면에서 본 카드가 지금 이 변경의 카드와 다르다 — 새로 고쳐 다시 확인하세요");
+  if (typeof seen !== "string" || seen === "") throw new OrbitError("BAD_INPUT", "화면에서 본 카드 id(cardId)가 없어요");
+  if (seen !== current) throw new OrbitError("CONFLICT", "STALE_CARD: 화면에서 본 카드가 지금 이 변경의 카드와 달라요 — 새로 고쳐 다시 확인하세요");
 }
 
 export async function answerGitCard(app: App, projectId: string, path: string, person: Person, o: { answer: unknown; seenViewHash: unknown; cardId: unknown; version?: unknown; head?: string; base?: string }): Promise<{ cardId: string; version: number; answer: string }> {
   if (typeof o.answer !== "string" || !(ANSWERS as readonly string[]).includes(o.answer)) throw new OrbitError("BAD_INPUT", `답은 ${ANSWERS.join("·")} 중 하나`);
-  if (typeof o.seenViewHash !== "string") throw new OrbitError("BAD_INPUT", "본 화면 해시가 없다");
+  if (typeof o.seenViewHash !== "string") throw new OrbitError("BAD_INPUT", "본 화면 해시가 없어요");
   if (!canApprove(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 프로젝트의 결정을 할 수 없어요`);
   const ctx = (await ctxOf(app, path, o.head, o.base));
   const a = (await assessCard(ctx, app.home));
   if (!a.ok) throw new OrbitError("HOLD", a.message);
   sameCard(o.cardId, a.cardId);
   const rec = loadCard(ctx.store, a.cardId);
-  if (rec === null || rec.versions.length === 0) throw new OrbitError("NOT_FOUND", "카드가 아직 발급되지 않았다");
+  if (rec === null || rec.versions.length === 0) throw new OrbitError("NOT_FOUND", "카드가 아직 발급되지 않았어요");
   // CLI 처럼 지금 다시 만든 화면이 사람이 본 화면과 같아야 한다 — 그새 근거(검사·AI 지적·사람의 처리)가 바뀌었으면 옛 화면을 보고 누른 답이다.
   if (o.seenViewHash !== a.hash) throw new OrbitError("CONFLICT", `VIEW_CHANGED: ${VIEW_CHANGED_MESSAGE}`);
   const version = typeof o.version === "number" ? o.version : rec.latest;
   const latest = (await reread(app, path, o.head, o.base));
-  if (latest === null) throw new OrbitError("HOLD", "접수 직전에 변경을 다시 읽지 못했다");
+  if (latest === null) throw new OrbitError("HOLD", "접수 직전에 변경을 다시 읽지 못했어요");
   const assess = await prepareCardAssessment(latest, app.home);
   const final = assess();
   if (!final.ok) throw new OrbitError("HOLD", final.message);
@@ -205,7 +205,7 @@ export async function answerGitCard(app: App, projectId: string, path: string, p
   if (o.seenViewHash !== final.hash) throw new OrbitError("CONFLICT", `VIEW_CHANGED: ${VIEW_CHANGED_MESSAGE}`); // GUARD:orb79-r1-web-answer
   assertActive(app);
   repoOf(app, projectId, latest.repo.rootCommit);
-  if (!contextApproved(latest, app.home) || !canApprove(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", "접수 직전에 저장소 승인 또는 결정 권한이 바뀌었다");
+  if (!contextApproved(latest, app.home) || !canApprove(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", "접수 직전에 저장소 승인 또는 결정 권한이 바뀌었어요");
   const r = receiveAnswer(ctx.store, { cardId: a.cardId, version, answer: o.answer, by: { name: person.name, identityVerified: true }, channel: "web", current: final.current, seenViewHash: o.seenViewHash, now: app.now() });
   if (!r.ok) throw new OrbitError("CONFLICT", `${r.code}: ${r.message}`);
   audit(app, `person:${person.id}`, "card.answer", a.cardId, { version, answer: o.answer });
@@ -215,20 +215,20 @@ export async function answerGitCard(app: App, projectId: string, path: string, p
 
 export async function applyGitCard(app: App, projectId: string, path: string, actor: string, o: { cardId: unknown; version: unknown; head?: string; base?: string; beforeWrite?: () => void }): Promise<{ cardId: string; version: number; already: boolean }> {
   // 적용은 화면에서 본 카드·버전 그대로만 — 빠지면 "지금 최신"으로 넘겨짚지 않는다.
-  if (typeof o.version !== "number" || !Number.isInteger(o.version) || o.version < 1) throw new OrbitError("BAD_INPUT", "적용할 카드 버전(version)이 없다");
+  if (typeof o.version !== "number" || !Number.isInteger(o.version) || o.version < 1) throw new OrbitError("BAD_INPUT", "적용할 카드 버전(version)이 없어요");
   const ctx = (await ctxOf(app, path, o.head, o.base));
   const a = (await assessCard(ctx, app.home));
   if (!a.ok) throw new OrbitError("HOLD", a.message);
   sameCard(o.cardId, a.cardId);
   const rec = loadCard(ctx.store, a.cardId);
-  if (rec === null || rec.versions.length === 0) throw new OrbitError("NOT_FOUND", "카드가 아직 발급되지 않았다");
+  if (rec === null || rec.versions.length === 0) throw new OrbitError("NOT_FOUND", "카드가 아직 발급되지 않았어요");
   const version = o.version;
   const latest = (await reread(app, path, o.head, o.base));
-  if (latest === null) throw new OrbitError("HOLD", "적용 직전에 변경을 다시 읽지 못했다");
+  if (latest === null) throw new OrbitError("HOLD", "적용 직전에 변경을 다시 읽지 못했어요");
   const assess = await prepareCardAssessment(latest, app.home);
   assertActive(app);
   repoOf(app, projectId, latest.repo.rootCommit);
-  if (!contextApproved(latest, app.home)) throw new OrbitError("FORBIDDEN", "저장소 승인이 철회됐다");
+  if (!contextApproved(latest, app.home)) throw new OrbitError("FORBIDDEN", "저장소 승인이 철회됐어요");
   o.beforeWrite?.();
   const final = assess();
   if (!final.ok) throw new OrbitError("HOLD", final.message);
@@ -261,8 +261,8 @@ export function externalGate(app: App, actor: string, trust: string | null, wher
         code: "EXTERNAL_HEAD",
         message:
           trust === null
-            ? `이 head(${h.commit.slice(0, 12)})는 바깥 변경 ${ext.display} 의 코드다 — 사람이 그 head 를 읽고 이 PC 에서 돌려도 된다고 확인할 때만 검사한다(화면의 확인 창 · CLI --trust-external ${h.commit}). 자동 검사는 바깥 코드를 돌리지 않는다. 이미 머지된 변경이면 base 가지를 받아 온 뒤 그 바깥 변경을 '다시 읽기' 하세요`
-            : `확인한 head(${trust.slice(0, 12)})와 지금 검사할 head(${h.commit.slice(0, 12)})가 다르다 — 바깥 변경 ${ext.display} 의 코드라 그 head 를 다시 확인해야 검사한다`,
+            ? `이 head(${h.commit.slice(0, 12)})는 바깥 변경 ${ext.display} 의 코드예요 — 사람이 그 head 를 읽고 이 PC 에서 돌려도 된다고 확인할 때만 검사해요(화면의 확인 창 · CLI --trust-external ${h.commit}). 자동 검사는 바깥 코드를 돌리지 않아요. 이미 머지된 변경이면 base 가지를 받아 온 뒤 그 바깥 변경을 '다시 읽기' 하세요`
+            : `확인한 head(${trust.slice(0, 12)})와 지금 검사할 head(${h.commit.slice(0, 12)})가 달라요 — 바깥 변경 ${ext.display} 의 코드라 그 head 를 다시 확인해야 검사해요`,
       };
     audit(app, actor, "hostchange.trust", ext.id, { where, repoRoot: h.repoRoot, commit: h.commit, tree: h.tree });
     return null;
@@ -279,7 +279,7 @@ export async function checkNow(app: App, path: string, actor: string, o: { head?
   const ctx = await runForApp(app, () => ctxOf(app, path, o.head, o.base));
   const key = normalizePath(ctx.top);
   const owner = one<{ project_id: string; path: string }>(app.db, "SELECT project_id, path FROM project_repos WHERE root_commit = ?", ctx.repo.rootCommit);
-  if (owner === undefined || normalizePath(owner.path) !== key) throw new OrbitError("HOLD", "검사할 저장소의 프로젝트를 하나로 확인하지 못했다 — 실행하지 않는다");
+  if (owner === undefined || normalizePath(owner.path) !== key) throw new OrbitError("HOLD", "검사할 저장소의 프로젝트를 하나로 확인하지 못했어요 — 실행하지 않아요");
   const wrap = checkWrapperFor(app, owner.project_id);
   await runForApp(app, () => wrap?.prepare?.());
   const r = await runForApp(app, () => runCheck({ repoDir: ctx.top, home: app.home, env: app.env, head: o.head, base: o.base, now: app.now, wrap, admit: externalGate(app, actor, o.trustExternal ?? null, "web"), readContext: (c) => readContextOff(app, c) }));
@@ -314,7 +314,7 @@ export async function reviewAsRun(
     return adm.ok ? { adm, run: startRun(app, { kind: "review", agentId: o.agentId ?? null, projectId: o.projectId, leaseSec: timeoutSec + 300, refs: o.refs ?? {} }) } : { adm, run: null };
   });
   const adm = started.adm;
-  if (!adm.ok || started.run === null) return { outcome: "held", code: adm.ok ? "ADMISSION_ERROR" : adm.code, message: adm.ok ? "run 을 만들지 못했다" : `${adm.code}: ${adm.reason}` };
+  if (!adm.ok || started.run === null) return { outcome: "held", code: adm.ok ? "ADMISSION_ERROR" : adm.code, message: adm.ok ? "run 을 만들지 못했어요" : `${adm.code}: ${adm.reason}` };
   const r0 = started.run;
   try {
     const { spend, execution, reviewReason, ...r } = await reviewNow(app, path, actor, { agent: o.agent, head: o.head, base: o.base, runId: r0.id, onExecution: (execution) => touchRun(app, r0.id, { refs: reviewRunInfo({ execution }) }) });
@@ -327,9 +327,9 @@ export async function reviewAsRun(
       app,
       r0.id,
       r.reviewId === undefined
-        ? { status: "held", outcome: "review-refused", summary: "AI 리뷰를 하지 못했다(에이전트를 부르지 않음)", error: (r.message ?? "").slice(0, 300) }
+        ? { status: "held", outcome: "review-refused", summary: "AI 리뷰를 하지 못했어요(에이전트를 부르지 않음)", error: (r.message ?? "").slice(0, 300) }
         : r.reviewStatus === "not-run"
-          ? { status: "held", outcome: "review-not-run", summary: "AI 리뷰를 돌리지 않았다(에이전트를 부르지 않음)", refs: { ...(o.refs ?? {}), ...reviewRunInfo({ execution }), reviewIds: [r.reviewId] } }
+          ? { status: "held", outcome: "review-not-run", summary: "AI 리뷰를 돌리지 않았어요(에이전트를 부르지 않음)", refs: { ...(o.refs ?? {}), ...reviewRunInfo({ execution }), reviewIds: [r.reviewId] } }
           : {
               status: failed ? "failed" : "succeeded",
               outcome: failed ? "FAILED" : r.state ?? "review",

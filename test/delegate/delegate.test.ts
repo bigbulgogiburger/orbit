@@ -169,7 +169,7 @@ test("성공: 후보 커밋(Orbit 신원·base 위)·브랜치 ref·영수증·�
   assert.equal((run.refs.reviewIds as string[]).length, 1, "리뷰 에이전트가 있으면 리뷰한다");
   assert.equal((run.refs.cardIds as string[]).length, 1);
   assert.equal(run.refs.notSandbox, true);
-  assert.match(run.summary, /보안 샌드박스가 아니다/);
+  assert.match(run.summary, /보안 샌드박스가 아니에요/);
   assert.equal(run.costStatus, "estimated", "두뇌 비용은 구조 이벤트 값");
   // 두뇌(fake: 120·30) + 리뷰 에이전트(표본: 4·992·캐시 52505·31796) — 이 run 안에서 부른 것을 모두 센다.
   assert.deepEqual(run.usage, { in: 124, out: 1022, cacheRead: 52505, cacheWrite: 31796 });
@@ -304,7 +304,7 @@ test("두뇌 자식 환경: 부모의 토큰(GH_TOKEN·ANTHROPIC_API_KEY…)이 
   for (const k of Object.keys(FAKE_SECRETS)) assert.equal(seen.envKeys.includes(k), false, `두뇌가 ${k} 를 받았다`);
   assert.match(seen.stdin, /## \[자료 · 일감\] 할 일/);
   assert.match(seen.stdin, /git 명령/);
-  assert.match(seen.stdin, /보안 샌드박스가 아니다/);
+  assert.match(seen.stdin, /보안 샌드박스가 아니에요/);
   assert.ok(seen.stdin.includes("````\n제목: README 에 한 줄 더하기"), "본문의 ``` 보다 긴 울타리");
   assert.equal(seen.argv.some((a) => a.includes("README")), false, "일감이 명령줄 인자로 갔다");
 });

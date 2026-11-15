@@ -78,7 +78,7 @@ test("ORB-145 reject: 착수 카드 위임 — 격리 장소도 적용된 허용
   assert.equal(r.refs.trigger, "human");
   assert.deepEqual([r.status, r.outcome], ["held", "admission:no_isolated_executor"]);
   assert.equal(r.refs.receiptIds, undefined, "무인 조건 없이 후보를 검사했다(영수증이 생겼다)");
-  assert.match(String(r.summary), /후보 브랜치는 남아 있다/);
+  assert.match(String(r.summary), /후보 브랜치는 남아 있어요/);
   assert.match(String(r.error), /no_isolated_executor/);
   assert.equal(typeof r.refs.commit, "string");
   assert.equal(refOf(w.dir, `refs/heads/orbit/${w.work.id}`), r.refs.commit, "후보 커밋 ref 가 남지 않았다");
@@ -141,8 +141,8 @@ test("ORB-145 착수 카드 본문에 후보 검사 조건(격리·허용 카드
   assert.ok(body.includes(ESTOP_CARD_NOTE), body);
   assert.match(body, /격리 실행 장소가 있으면 그 안에서/);
   assert.match(body, /적용된 무인 로컬 실행 허용 카드가 있으면 이 PC 에서/);
-  assert.match(body, /둘 다 없으면 후보를 검사하지 않고 보류한 뒤 알립니다\(no_isolated_executor\)/);
-  assert.match(body, /모두 멈춤\(ESTOP\)이 켜지면 이 위임은 시작하지 않고, 이미 돌고 있으면 후보 검사 전에 멈춥니다/);
+  assert.match(body, /둘 다 없으면 후보를 검사하지 않고 보류한 뒤 알려요\(no_isolated_executor\)/);
+  assert.match(body, /모두 멈춤\(ESTOP\)이 켜지면 이 위임은 시작하지 않고, 이미 돌고 있으면 후보 검사 전에 멈춰요/);
 });
 
 test("ORB-145 R9: ESTOP 중 적용된 착수 카드는 줄을 집지 않고 대기 이유를 한 번만 남긴다 — 틱 3번에도 감사·알림 1건, API 대기 줄에 이유, 풀면 다음 틱에 시작", async () => {

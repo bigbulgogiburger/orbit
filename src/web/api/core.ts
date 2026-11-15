@@ -32,7 +32,7 @@ function limitOf(query: URLSearchParams, def: number): number {
   const v = query.get("limit");
   if (v === null || v === "") return def;
   const n = Number(v);
-  if (!Number.isInteger(n) || n < 1) throw new OrbitError("BAD_INPUT", "limit 은 1 이상의 정수여야 한다");
+  if (!Number.isInteger(n) || n < 1) throw new OrbitError("BAD_INPUT", "limit 은 1 이상의 정수여야 해요");
   return n;
 }
 
@@ -279,19 +279,19 @@ route("POST", "/api/brains/:name/readonly-probe", async ({ app, params, actor, p
   mustOwner(person, "두뇌 읽기 전용 확인");
   const name = params.name as string;
   const p = getBrain(app, name);
-  if (p.permission !== "read-only") throw new OrbitError("BAD_INPUT", `읽기 전용 프로필이 아니다: ${name} — 이 확인은 읽기 전용 프로필만 한다`);
+  if (p.permission !== "read-only") throw new OrbitError("BAD_INPUT", `읽기 전용 프로필이 아니에요: ${name} — 이 확인은 읽기 전용 프로필만 해요`);
   return withProbeSlot(async (signal) => {
     const { adm, r } = tx(app.db, () => {
       const adm = admit(app, { kind: "review", trigger: "human", agentId: null, projectId: null, brain: name });
       return { adm, r: adm.ok ? startRun(app, { kind: "manual", brain: name, leaseSec: p.timeoutSec + 300, refs: { readonlyProbe: true, ...brainRunInfo(p) } }) : null };
     });
-    if (!adm.ok || r === null) throw new OrbitError("HOLD", adm.ok ? "run 을 만들지 못했다" : `${adm.code}: ${adm.reason}`, { code: adm.ok ? "ADMISSION_ERROR" : adm.code });
+    if (!adm.ok || r === null) throw new OrbitError("HOLD", adm.ok ? "run 을 만들지 못했어요" : `${adm.code}: ${adm.reason}`, { code: adm.ok ? "ADMISSION_ERROR" : adm.code });
     audit(app, actor, "brain.readonly-probe.start", name, { runId: r.id });
     let res: Awaited<ReturnType<typeof probeReadOnly>>;
     try {
       res = await probeReadOnly(app, name, { onSpawn: (pid) => touchRun(app, r.id, { pid }), signal });
     } catch (e) {
-      endRun(app, r.id, { status: "failed", outcome: "error", error: (e as Error).message.slice(0, 300), summary: "읽기 전용 확인을 끝내지 못했다", usage: null, costStatus: "unpriced" });
+      endRun(app, r.id, { status: "failed", outcome: "error", error: (e as Error).message.slice(0, 300), summary: "읽기 전용 확인을 끝내지 못했어요", usage: null, costStatus: "unpriced" });
       throw e;
     }
     const s = res.spend;

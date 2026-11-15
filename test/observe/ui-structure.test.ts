@@ -75,12 +75,12 @@ test("ORB-270 받은 지문이 확인된 지문과 같으면 다시 확인을 �
   assert.match(ui, /\{s\.pendingHost && !sameFingerprint\(s\) && \(\s*<Notice tone="warn">/, "저장 단추는 다를 때만");
 });
 test("ORB-270 칸 이름이 있는 저장 거절은 그 단계·칸으로 — 해요체, 모르는 칸은 맨 아래 그대로", () => {
-  const msg = (f: string) => `관측 설정 또는 명령의 모양이 허용 목록과 맞지 않다 — 「${f}」 칸을 확인하세요`;
+  const msg = (f: string) => `관측 설정 또는 명령의 모양이 허용 목록과 맞지 않아요 — 「${f}」 칸을 확인하세요`;
   assert.deepEqual(fieldProblem(msg("서비스 이름")), { key: "target", step: 2, text: "이 칸의 값이 받을 수 있는 모양이 아니에요 — 고친 뒤 다시 저장해 주세요" });
   assert.equal(fieldProblem(msg("읽을 줄 수"))?.key, "lines");
   assert.equal(fieldProblem(msg("서버 지문(SHA256:… 43자)"))?.step, 3);
   assert.equal(fieldProblem(msg("모르는 칸")), null);
-  assert.equal(fieldProblem("관측 설정 또는 명령의 모양이 허용 목록과 맞지 않다"), null);
+  assert.equal(fieldProblem("관측 설정 또는 명령의 모양이 허용 목록과 맞지 않아요"), null);
   const ui = readFileSync(new URL("../../ui/src/pages/observe.tsx", import.meta.url), "utf8");
   assert.match(ui, /if \(problem\) \{ setFieldError\(problem\); setStep\(problem\.step\); \} else setError\(message\);/);
   assert.match(ui, /\{fieldError\?\.key === key && \(\s*<p role="alert"/);

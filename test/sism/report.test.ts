@@ -152,11 +152,11 @@ test("reject: 한 달 요청이 셀 수 있는 상한보다 많으면 건수는 
   assert.equal(r.requests.total, MAX_REPORT_REQUESTS + 1, "건수는 전체");
   assert.equal(r.requests.counted, MAX_REPORT_REQUESTS);
   assert.equal(r.requests.countsTruncated, true);
-  assert.match(renderReportHtml(r), new RegExp(`앞의 ${MAX_REPORT_REQUESTS}건만 셌습니다`));
-  assert.match(renderReportMarkdown(r), new RegExp(`앞의 ${MAX_REPORT_REQUESTS}건만 셌습니다`));
+  assert.match(renderReportHtml(r), new RegExp(`앞의 ${MAX_REPORT_REQUESTS}건만 셌어요`));
+  assert.match(renderReportMarkdown(r), new RegExp(`앞의 ${MAX_REPORT_REQUESTS}건만 셌어요`));
   const small = monthlyReport(w.app, { customerId: w.customer.id, month: "2026-09" });
   assert.equal(small.requests.countsTruncated, false);
-  assert.doesNotMatch(renderReportHtml(small), /건만 셌습니다/);
+  assert.doesNotMatch(renderReportHtml(small), /건만 셌어요/);
 });
 
 test("reject: 사용자 글자는 HTML 로 해석되지 않는다 — 제목·고객사 이름의 <script>·따옴표, Markdown 의 표·링크 문법", () => {
