@@ -190,7 +190,7 @@ function SecretEditor({ t, field, onChange }: { t: Tracker; field: "token" | "em
   const present = field === "token" ? t.tokenPresent : t.emailPresent;
   const label = field === "token" ? "토큰" : "이메일";
   return <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
-    <span>{label}</span>{present === null ? <Tone tone="bad" title="OS 비밀 금고에서 이 항목을 읽지 못했어요 — 위의 금고 상태를 확인하세요">확인 불가</Tone> : <Tone tone={present ? "ok" : "warn"}>{present ? "있음" : "없음"}</Tone>}
+    <span>{label}</span>{present === null ? <Tone tone="bad" title="OS 비밀 금고에서 이 항목을 읽지 못했어요 — 위의 금고 상태를 확인하세요"><span aria-hidden="true">?</span> 확인 불가</Tone> : <Tone tone={present ? "ok" : "warn"}><span aria-hidden="true">{present ? "✓" : "!"}</span> {present ? "있음" : "없음"}</Tone>}
     {!editing ? <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>{present === false ? "넣기" : "바꾸기"}</Button> : <form className="flex w-full min-w-0 flex-wrap gap-2" onSubmit={async (e) => {
       e.preventDefault();
       const secret = value;
@@ -303,7 +303,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
         {t.auth === "env" && (
           <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
             토큰 이름 <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[11px]">{t.tokenEnv ?? "없음(공개 프로젝트)"}</code>
-            {t.tokenEnv !== null && <Tone tone={t.tokenPresent ? "ok" : "warn"}>{t.tokenPresent ? "환경변수 있음" : "환경변수 비어 있음"}</Tone>}
+            {t.tokenEnv !== null && <Tone tone={t.tokenPresent ? "ok" : "warn"}><span aria-hidden="true">{t.tokenPresent ? "✓" : "!"}</span> {t.tokenPresent ? "환경변수 있음" : "환경변수 비어 있음"}</Tone>}
           </span>
         )}
         {t.kind === "jira" && t.auth === "env" && <span className="text-xs text-muted-foreground">이메일 이름 <code>{t.emailEnv}</code> · {t.emailPresent ? "환경변수 있음" : "환경변수 비어 있음"} · 읽기만</span>}

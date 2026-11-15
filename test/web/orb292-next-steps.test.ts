@@ -139,7 +139,7 @@ test("ORB-292 B-25 만들기 창: 그 프로젝트에 담당이 있으면 미리
     { name: "shop-builder", role: "builder", projectId: "p1", status: "active" },
   ];
   const why = agentFormWhy({ role: "lead", projectId: "p1" }, true, agents);
-  assert.match(why ?? "", /이미 담당 shop-lead이\(가\) 있어요/);
+  assert.match(why ?? "", /이미 담당 shop-lead가 있어요/, "영문 이름도 읽는 소리로 조사(리드, ORB-293)");
   assert.match(why ?? "", /역할을 구현·리뷰 등으로 바꾸면 만들 수 있어요/);
   assert.equal(agentFormWhy({ role: "builder", projectId: "p1" }, true, agents), null);
   assert.equal(agentFormWhy({ role: "lead", projectId: "p2" }, true, agents), null);

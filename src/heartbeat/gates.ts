@@ -6,6 +6,7 @@ import type { App } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { all, one, tx } from "../core/db.ts";
 import { onRunEnded, registerAdmission, registerOpsWake } from "../core/hooks.ts";
+import { josa } from "../core/josa.ts";
 import { getAgent, holdAgent, releaseAgent } from "../org/agents.ts";
 import { getProject } from "../org/projects.ts";
 import { getRun } from "../org/runs.ts";
@@ -172,10 +173,10 @@ export function raiseStuck(app: App, projectId: string, agentId: string, strikes
       kind: "heartbeat-stuck",
       subjectKey: `${projectId}:${agentId}:${incident.id}`,
       projectId,
-      title: `${p.name}: ${agent.name} 이(가) 계속 막혔어요 — 다시 시도할까요?`,
+      title: `${p.name}: ${agent.name}${josa(agent.name, "이", "가")} 계속 막혔어요 — 다시 시도할까요?`,
       body: [
         `같은 일이 연속 ${strikes}번 끝나지 못했어요. 마지막 이유: ${lastReason.slice(0, 300)}`,
-        `${agent.name} 은(는) 지금 멈춰 있어요(${STUCK_HOLD}). 담당을 자동으로 바꾸지 않아요.`,
+        `${agent.name}${josa(agent.name, "은", "는")} 지금 멈춰 있어요(${STUCK_HOLD}). 담당을 자동으로 바꾸지 않아요.`,
         "다시 시도를 고르면 멈춤을 풀고 실패 횟수를 0 으로 돌려요. 멈춤을 고르면 그대로 멈춰 둬요.",
       ].join("\n"),
       options: [

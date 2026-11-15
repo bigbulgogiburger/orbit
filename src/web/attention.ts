@@ -29,6 +29,11 @@ export type AttentionItem = {
 
 const REV = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 
+/** 답 원값 → 화면 이름 + 조사(ORB-296 Z-34 — 홈 피드에 답 원값(approve)이 그대로 보였다). 모르는 값은 원값 그대로(추측하지 않는다). */
+const ANSWER_NAME: Readonly<Record<string, string>> = { approve: "'승인'으로", reject: "'거절'로", hold: "'보류'로" };
+const RECOMMEND_NAME: Readonly<Record<string, string>> = { approve: "승인", reject: "거절", hold: "보류" };
+// 모르는 값은 조사를 고를 수 없으니 '…라고'(받침과 상관없음) — 조사 병기를 쓰지 않는다(ORB-293 규칙)
+const answered = (answer: string | null | undefined): string => (answer != null && Object.hasOwn(ANSWER_NAME, answer) ? ANSWER_NAME[answer]! : `'${answer ?? "?"}'라고`);
 const codeOf = (c: string | null | undefined): { code?: string } => (c ? { code: c } : {});
 /** 경보 run 의 화면용 사본 — 화면이 종류 이름(배포·관측 읽기…)과 결과 문장을 표로 만든다(ORB-255 Z-24). */
 const runView = (r: Run): NonNullable<AttentionItem["run"]> => ({ kind: r.kind, status: r.status, outcome: r.outcome, summary: r.summary, error: r.error, brain: r.brain, refs: r.refs });
@@ -145,7 +150,7 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
         return;
       }
       if (latest.state === "OPEN" && latest.fresh && mayDecide) push("decide", { title, why: s.view?.question ?? "결정해 주세요", projectId: p.id, href, at: null });
-      else if (latest.state === "ANSWERED" && !latest.applied) push("apply", { title, why: latest.answer === "approve" && latest.identityVerified !== true ? `${latest.answeredBy ?? "?"} 님이 'approve'로 답했어요 — 신원을 확인하지 못한 답이라 적용해도 승인 효력이 없어요` : `${latest.answeredBy ?? "?"} 님이 '${latest.answer ?? "?"}'로 답했어요 — 적용해야 효력이 생겨요`, projectId: p.id, href, at: null });
+      else if (latest.state === "ANSWERED" && !latest.applied) push("apply", { title, why: latest.answer === "approve" && latest.identityVerified !== true ? `${latest.answeredBy ?? "?"} 님이 ${answered("approve")} 답했어요 — 신원을 확인하지 못한 답이라 적용해도 승인 효력이 없어요` : `${latest.answeredBy ?? "?"} 님이 ${answered(latest.answer)} 답했어요 — 적용해야 효력이 생겨요`, projectId: p.id, href, at: null });
       else if (latest.state === "EXPIRED" || !latest.fresh) push("gap", { title, why: "변경이 바뀌어 옛 카드가 만료됐어요 — 새 카드가 필요해요", ...codeOf(latest.staleReason ?? latest.expiredReason), projectId: p.id, href, at: null });
     };
     // 하트비트 감시가 낸 카드 — 기본 브랜치에 바로 커밋하면 그 카드(이전 머리 → 새 커밋)는 "HEAD 대 기본 base" 카드와 범위가 다르다.
@@ -176,8 +181,8 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
 
   for (const a of listApprovals(app, { status: ["open", "answered"] })) {
     const href = `#/approvals/${a.id}`;
-    if (a.status === "open" && canApprove(app, person.id, a.projectId)) push("decide", { title: a.title, why: a.recommend === null ? "결정해 주세요" : `권장: ${a.recommend}`, projectId: a.projectId, href, at: a.createdAt });
-    else if (a.status === "answered") push("apply", { title: a.title, why: `'${a.answer ?? "?"}'로 답했어요 — 적용해야 효력이 생겨요`, projectId: a.projectId, href, at: a.answeredAt });
+    if (a.status === "open" && canApprove(app, person.id, a.projectId)) push("decide", { title: a.title, why: a.recommend === null ? "결정해 주세요" : `권장: ${Object.hasOwn(RECOMMEND_NAME, a.recommend) ? RECOMMEND_NAME[a.recommend] : a.recommend}`, projectId: a.projectId, href, at: a.createdAt });
+    else if (a.status === "answered") push("apply", { title: a.title, why: `${answered(a.answer)} 답했어요 — 적용해야 효력이 생겨요`, projectId: a.projectId, href, at: a.answeredAt });
   }
 
   for (const ag of listAgents(app)) {

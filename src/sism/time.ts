@@ -322,10 +322,11 @@ const CONFIRM_OPTIONS: readonly ApprovalOption[] = [
   { answer: "hold", label: "보류", effect: "보류로만 기록합니다. 다시 정하려면 새 카드를 받으세요." },
 ];
 
-function lineOf(e: TimeEntry): string {
+/** 카드 본문의 기록 한 줄 — 내부 기록 id 원문 대신 번호(ORB-296 S48). 무엇을 확정하는지는 payload(entries·hash)가 정하고, 본문은 사람이 읽는 글이다. */
+function lineOf(e: TimeEntry, i: number): string {
   const note = e.note === "" ? "" : ` · ${e.note.replace(/\s+/g, " ").slice(0, 40)}`;
-  const fix = e.corrects === null ? "" : ` · 정정(원래 ${e.corrects})`;
-  return `· ${e.date} · ${e.personName} · ${fmtMinutes(e.minutes)}${note}${fix} (${e.id})`;
+  const fix = e.corrects === null ? "" : " · 정정 기록";
+  return `${i + 1}. ${e.date} · ${e.personName} · ${fmtMinutes(e.minutes)}${note}${fix}`;
 }
 
 /**

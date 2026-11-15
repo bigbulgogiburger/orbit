@@ -29,6 +29,7 @@ const useApi = () => ({data:{brains}});
 const Section = ({children}) => <section>{children}</section>;
 const Button = ({children,variant,size,...props}) => <button {...props}>{children}</button>;
 const Mascot = () => <svg />;
+const Why = ({ why, id }) => (why ? <p id={id}>{why}</p> : null);
 const LOOK_EXAMPLES = [];
 const enc = encodeURIComponent;
 const api = () => {}, post = () => {}, del = () => {}, parseOrbLook = () => null;
@@ -37,7 +38,7 @@ export ${source.slice(start)}
 const module = { exports: {} as Record<string, unknown> };
 runInNewContext(code, { module, exports: module.exports, require: (name: string) => (name === "@/lib/brains" ? brainsLib : req(name)) });
 const render = (brain: string) => renderToStaticMarkup(React.createElement(module.exports.OrbLookEditor, {
-  agent: { id: "fake-agent", brain, look: null }, canManage: true, refresh: () => {},
+  agent: { id: "fake-agent", brain, look: null }, canManage: true, retired: false, refresh: () => {},
 }));
 const optionsOf = (html: string) => new Map([...html.matchAll(/<option([^>]*)>([^<]*)<\/option>/g)].map(m => [
   /value="([^"]*)"/.exec(m[1]!)![1]!, { disabled: /\bdisabled=""/.test(m[1]!), text: m[2]! },

@@ -37,4 +37,6 @@ export type Deployment = {
   transportIdentity?: string;
   lockReleased?: { by: string; at: string };
 };
-export const DEPLOY_GAPS = "config.xml 밖의 스크립트·의존성 내용은 확인하지 못해요. Jenkins·클라우드 과금은 Orbit 원장 밖이에요. 실제 Jenkins 측정은 실측 대기예요.";
+export const DEPLOY_GAPS = "config.xml 밖의 스크립트·의존성 내용은 확인하지 못해요. Jenkins·클라우드 과금은 Orbit 원장 밖이에요."; // ORB-296 S13: 내부 개발 문구(측정 대기 표시)는 사용자에게 내보내지 않는다
+/** 운반 종류의 화면 이름(ORB-296 S12·G-31) — 새 배포 카드 본문에 원값 'ssh-tunnel' 대신. 고르는 칸(ui deploy.tsx)과 같은 말. */
+export const TRANSPORT_LABEL: Readonly<Record<string, string>> = { https: "HTTPS", "ssh-tunnel": "SSH 터널(등록 SSH 원천)" };

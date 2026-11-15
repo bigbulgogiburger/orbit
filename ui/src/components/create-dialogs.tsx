@@ -14,7 +14,7 @@ import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { go } from "@/hooks/use-route";
 import { enc, post, put } from "@/lib/api";
-import { pickableBrains } from "@/lib/brains";
+import { AGENT_NEED_BRAIN, BRAIN_LINK, pickableBrains } from "@/lib/brains";
 import { agentFormWhy, draftPreset } from "@/lib/clarify";
 import { workNeed } from "@/lib/empty";
 import { repoPathExample } from "@/lib/folders";
@@ -115,7 +115,7 @@ function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, strin
         fields: agentFields(preset, d, projectOpts),
         blockWhy: (v) => agentFormWhy(v, d.owner === true, d.agents),
         onSubmit: async (v) => {
-          if (v.brain === undefined) throw new Error("두뇌부터 만들어 주세요");
+          if (v.brain === undefined) throw new Error(AGENT_NEED_BRAIN);
           const a = await post<Agent>("/api/agents", v);
           toast(`${a.name}${josa(a.name, "이", "가")} 합류했어요`, "ok");
           // 설명해서 만든 초안이면 대화에 저장 연결만 적는다(에이전트는 바로 위 기존 API 로 이미 만들었다). 실패해도 에이전트는 그대로다.
@@ -256,9 +256,9 @@ function CreateBody({ kind, preset }: { kind: Exclude<CreateKind, "brain">; pres
     <>
       {noBrain && (
         <p className="text-sm text-pretty text-warn">
-          <span aria-hidden="true">▲</span> 두뇌부터 만들어 주세요.{" "}
+          <span aria-hidden="true">▲</span> {AGENT_NEED_BRAIN}{" "}
           <a href="#/brains" onClick={() => closeCreate()} className="font-medium underline">
-            두뇌 화면으로 가기
+            {BRAIN_LINK}
           </a>
         </p>
       )}

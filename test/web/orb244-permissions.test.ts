@@ -71,11 +71,13 @@ test("ORB-244 메뉴: 만들기 항목은 어디서든 할 수 있을 때만 —
 });
 
 test("ORB-244 카드: 답할 사람·적용할 사람을 글로 — 관리 카드(무인 실행)는 프로젝트 owner·전체 owner", () => {
-  assert.equal(answererText("manage", "p1"), "이 프로젝트의 프로젝트 owner·전체 owner");
-  assert.equal(answererText("manage", null), "전체 owner");
+  // ORB-296 S16: 한국어 뜻을 앞에, 원래 역할은 괄호로
+  assert.equal(answererText("manage", "p1"), "이 프로젝트 관리자(프로젝트 owner)·전체 관리자(owner)");
+  assert.equal(answererText("manage", null), "전체 관리자(owner)");
+  assert.equal(answererText("approve", "p1"), "이 프로젝트에서 결정할 수 있는 사람(owner·approver)·전체 관리자(owner)");
   assert.match(answererText("approve", "p1"), /approver/);
   assert.match(answererText(undefined, "p1"), /approver/, "모르는 종류는 결정 권한으로");
-  assert.equal(applierText("brain-permission", null), "전체 owner");
+  assert.equal(applierText("brain-permission", null), "전체 관리자(owner)");
   assert.match(MEMBER_ROLE.owner!, /^프로젝트 owner/, "구성원 역할 이름이 전체 owner 로 오해되지 않게");
 });
 

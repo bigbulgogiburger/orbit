@@ -1,5 +1,6 @@
 // 빈 화면·먼저 할 일(ORB-247) — 고를 것이 없는데 칸과 「다음」이 켜져 이유 없이 막히지 않게, "먼저 ○○ 가 필요해요 + 그 일을 하는 단추"를 정한다.
 // React 없는 순수 함수(시험이 직접 import). 단추가 하는 일은 만들기 창 종류(CreateKind) 또는 화면 주소로만 적는다.
+import { AGENT_NEED_BRAIN, BRAIN_LINK } from "./brains.ts";
 import { canMakeAgent } from "./setup.ts";
 
 /** 여기서 여는 만들기 창 종류(store 의 CreateKind 중 일부 — store.ts 는 React 를 물고 와 시험·서버 타입 검사가 못 읽는다). */
@@ -67,10 +68,22 @@ export const quietLead = (agents: number): string =>
     : "지금은 사람이 볼 일이 없어요. 에이전트들이 대신 지켜보고 있어요.";
 
 /**
+ * 실행 기록 빈 상태(ORB-294 D-28·Z-26) — 일하는(은퇴 안 한) 에이전트가 없으면 "깨어나 일하면 남아요"가 아니라 그 일을 하러 가는 단추
+ * (agentAction 과 같은 기준 — 두뇌가 없으면 두뇌 연결로), 있으면 언제 깨어나는지 보는 하트비트로.
+ */
+export function runsEmpty(agents: readonly Pick<A, "status">[], brainsRaw: unknown): { title: string; hint: string; action: NeedAction } {
+  if (agents.some((a) => a.status !== "retired")) {
+    return { title: "실행 기록이 없어요", hint: "담당 에이전트가 깨어나 일하면 여기에 남아요 — 언제 깨어나는지는 하트비트에서 볼 수 있어요.", action: { label: "하트비트로", href: "#/heartbeat" } };
+  }
+  const { action, hint } = agentAction(brainsRaw);
+  return { title: "아직 일하는 에이전트가 없어요", hint: hint ?? "에이전트를 만들면 깨어나 일한 기록이 여기에 남아요.", action };
+}
+
+/**
  * 에이전트 빈 상태의 단추 — 첫 세팅 ④와 같은 기준(canMakeAgent: 고를 수 있는 두뇌가 있어야). 없으면 두뇌 연결로 보낸다(ORB-247 B-30: 화면마다 말이 달랐다).
  * brainsRaw 를 아직 못 읽었으면(undefined) 에이전트 만들기 — 만들기 창이 두뇌 없음을 다시 안내한다.
  */
 export function agentAction(brainsRaw: unknown, projectId?: string): { action: NeedAction; hint: string | null } {
-  if (brainsRaw !== undefined && !canMakeAgent(brainsRaw)) return { action: { label: "두뇌 연결하러 가기", href: "#/brains" }, hint: "에이전트는 두뇌가 있어야 만들 수 있어요 — 먼저 두뇌를 연결해 주세요." };
+  if (brainsRaw !== undefined && !canMakeAgent(brainsRaw)) return { action: { label: BRAIN_LINK, href: "#/brains" }, hint: AGENT_NEED_BRAIN };
   return { action: { label: "에이전트 만들기", create: "agent", ...(projectId ? { preset: { projectId } } : {}) }, hint: null };
 }

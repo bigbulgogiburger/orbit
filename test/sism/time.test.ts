@@ -69,8 +69,10 @@ test("공수 확정 카드: 미확정 기록의 스냅샷(id·분·날짜·작�
   assert.deepEqual(entries[0], { id: a.id, projectId: w.project.id, workItemId: null, personId: w.worker.id, minutes: 120, date: "2026-10-01", note: "", corrects: null });
   assert.equal(card.payload.hash, snapshotHash(entries));
   assert.equal(card.payload.totalMinutes, 165);
-  assert.match(card.body, /2026-10-01 · 작업자 · 2시간/);
-  assert.match(card.body, new RegExp(b.id));
+  assert.match(card.body, /^1\. 2026-10-01 · 작업자 · 2시간$/m);
+  assert.match(card.body, /^2\. 2026-10-02 · 작업자 · 45분$/m);
+  // ORB-296 S48: 본문 줄마다 내부 기록 id 원문을 보이지 않는다(무엇을 확정하는지는 payload 가 정한다)
+  for (const id of [a.id, b.id]) assert.equal(card.body.includes(id), false, `본문에 내부 id ${id}`);
   assert.equal(card.recommend, null, "Orbit 이 확정을 권하지 않는다");
   // 같은 스냅샷이면 같은 카드, 기록이 늘면 새 버전(옛 화면은 대체)
   assert.equal(requestTimeConfirm(w.app, { projectId: w.project.id, month: "2026-10" }, "test").id, card.id);

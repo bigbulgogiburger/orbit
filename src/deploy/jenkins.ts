@@ -183,7 +183,7 @@ export class Jenkins {
           if (this.target.artifact) {
             const artifact = await this.request("GET", jobPath(this.target) + "/" + d.buildNumber + "/artifact/" + this.target.artifact);
             const result = artifact.status === 200 ? json(artifact.body) : null;
-            d.appVerification = result?.commit === commit ? "앱 자료의 커밋 일치 · 실측 대기" : "앱 자료 미확인";
+            d.appVerification = result?.commit === commit ? "앱 자료의 커밋 일치" : "앱 자료 미확인";
           }
           return;
         }

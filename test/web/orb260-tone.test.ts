@@ -147,19 +147,19 @@ test("ORB-260 heldToast: 맡기기 보류 알림은 코드 없이 이유만, 막
 
 // ── 조사 ──
 
-test("ORB-260 조사: 받침 따라 '으로/로'·'이/가'·'을/를' — ㄹ 받침은 '로', 한글이 아니면 괄호 둘 다", () => {
+test("ORB-260 조사: 받침 따라 '으로/로'·'이/가'·'을/를' — ㄹ 받침은 '로', 영문은 읽는 소리로(ORB-293)", () => {
   assert.equal(plain.ro("시작"), "으로");
   assert.equal(plain.ro("보류"), "로");
   assert.equal(plain.ro("끝"), "으로");
   assert.equal(plain.ro("한도 올리고 재개"), "로");
   assert.equal(plain.ro("파일"), "로", "ㄹ 받침은 '로'");
-  assert.equal(plain.ro("approve"), "(으)로");
-  assert.equal(plain.ro(""), "(으)로");
-  assert.equal(plain.ro(undefined), "(으)로");
+  assert.equal(plain.ro("approve"), "로", "영문은 읽는 소리로(어프루브, ORB-293)");
+  assert.equal(plain.ro(""), "로", "모르면 병기 대신 받침 없는 쪽(ORB-293)");
+  assert.equal(plain.ro(undefined), "로");
   assert.equal(plain.josa("에이전트", "이", "가"), "가");
   assert.equal(plain.josa("담당", "이", "가"), "이");
   assert.equal(plain.josa("'장애'", "을", "를"), "를", "따옴표 뒤의 글자를 본다");
-  assert.equal(plain.josa("token", "을", "를"), "을(를)");
+  assert.equal(plain.josa("token", "을", "를"), "을", "영문은 읽는 소리로(토큰, ORB-293)");
   assert.equal(objectParticle("일감"), "을");
   assert.equal(topicParticle("두뇌"), "는");
 });

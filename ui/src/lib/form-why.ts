@@ -53,11 +53,11 @@ export function overSizeWhy(bytes: number, limitKb: number): string | null {
   return bytes > limitKb * 1024 ? `${limitKb}KB 를 넘었어요(지금 ${(bytes / 1024).toFixed(1)}KB) — 줄여 주세요` : null;
 }
 
-/** 칸 이름 — aria-label, 이어진 label 글, 자리글 순. ' 새 값' 꼬리는 뗀다. */
+/** 칸 이름 — aria-label, 이어진 label 글, 자리글 순. ' 새 값' 꼬리와 필수 별표(*)는 뗀다(ORB-293 S66). */
 export type FieldLike = { getAttribute(name: string): string | null; labels?: ArrayLike<{ textContent: string | null }> | null };
 export function fieldName(f: FieldLike): string {
   const raw = f.getAttribute("aria-label") ?? f.labels?.[0]?.textContent ?? f.getAttribute("placeholder") ?? "";
-  const name = raw.replace(/\s+/g, " ").replace(/ 새 값$/, "").trim();
+  const name = raw.replace(/\s+/g, " ").trim().replace(/(\s*\*)+$/, "").replace(/ 새 값$/, "").trim(); // 별표 뒤 공백·줄바꿈이 있어도 뗀다(Codex r1)
   return name === "" ? "필수 칸" : name;
 }
 

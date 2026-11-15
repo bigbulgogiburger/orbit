@@ -14,7 +14,10 @@ export type AuthChoice = { mode: BrainAuthMode; disabled: boolean; reason: strin
 export type LoginView = BrainChip & { hint: string | null };
 
 export const OWNER_ONLY_REASON = "전체 owner 만 두뇌를 만들고 고치고 지울 수 있어요";
-export const NEED_BRAIN = "두뇌부터 만들어 주세요.";
+export const NEED_BRAIN = "먼저 두뇌를 연결해 주세요.";
+/** 두뇌가 없어 에이전트를 못 만들 때 — 홈·조직도·만들기 창 두 탭이 같은 말과 같은 단추를 쓴다(ORB-294 B-30·S31). */
+export const AGENT_NEED_BRAIN = "에이전트는 두뇌가 있어야 만들 수 있어요 — 먼저 두뇌를 연결해 주세요.";
+export const BRAIN_LINK = "두뇌 연결하러 가기";
 export const NEED_TOOL_BLOCK_BRAIN = "쓸 수 있는 두뇌가 없어요 — Claude Code·Codex·API 두뇌 중 하나를 연결해 주세요.";
 export const BRAIN_NAME_RE = /^[a-z][a-z0-9_-]{0,39}$/;
 export const MODEL_CUSTOM = "__custom__";

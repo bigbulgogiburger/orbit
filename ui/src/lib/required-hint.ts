@@ -8,12 +8,12 @@ type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 const MARK = "data-required-hint";
 let installed = false;
 
-/** label 글 — 그 안의 칸(select 의 선택지 글 등)은 빼고. */
+/** label 글 — 그 안의 칸(select 의 선택지 글 등)과 눈에만 보이는 표지(필수 별표 * — aria-hidden)는 빼고(ORB-293 S66). */
 function named(x: Control): string {
   const l = x.labels?.[0];
   if (!l) return fieldName(x);
   const c = l.cloneNode(true) as Element;
-  c.querySelectorAll("select,input,textarea,button").forEach((n) => n.remove());
+  c.querySelectorAll("select,input,textarea,button,[aria-hidden=\"true\"]").forEach((n) => n.remove());
   return fieldName({ getAttribute: (n) => x.getAttribute(n), labels: [{ textContent: c.textContent }] });
 }
 
@@ -30,9 +30,10 @@ export function installRequiredHint(): void {
       el.setAttribute(MARK, "");
       const form = el.form;
       if (form === null || shown.has(form)) return;
-      // 한 번 제출에 칸마다 invalid 가 온다 — 그 폼의 틀린 칸을 모아 알림은 한 번만, 첫 칸에 초점
+      // 한 번 제출에 칸마다 invalid 가 온다 — 그 폼의 틀린 칸을 모아 알림은 한 번만, 첫 칸에 초점.
+      // 칸마다 오는 invalid 사이에 마이크로태스크가 돌아 같은 알림이 두 장 떴다(ORB-293 S66) — 이번 제출이 끝난 뒤(다음 태스크)에 푼다.
       shown.add(form);
-      queueMicrotask(() => shown.delete(form));
+      setTimeout(() => shown.delete(form), 0);
       const bad = Array.from(form.elements).filter((x): x is Control => "validity" in x && !(x as Control).validity.valid);
       const why = invalidWhy(bad.map((x) => ({ name: named(x), empty: x.validity.valueMissing })));
       if (why) toast(why, "warn");

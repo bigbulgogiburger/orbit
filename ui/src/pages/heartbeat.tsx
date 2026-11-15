@@ -1,5 +1,6 @@
 // 하트비트 — 모두 멈춤(ESTOP), 프로젝트마다 "누가 제어 중"(담당 에이전트·지금 도는 실행·마지막 깨움), 최근 깨움(wake) 표, 정기 점검.
 // 사람 없이 코드를 돌리는 일(자동 검사·위임·정책 명령)은 격리 실행 장소나 적용된 허용 카드가 있을 때만 — 건너뛴 이유를 그대로 보인다.
+import { absTime, span } from "@/lib/format";
 import { useState } from "react";
 import { CalendarClock, HeartPulse, OctagonPause, Play, Plus, Power, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -214,7 +215,7 @@ function ControlRow({ c, onChanged }: { c: Control; onChanged: () => void }) {
         )}
         {c.currentRun && <StateBadge k={c.currentRun.status} text={`${runKindLabel(c.currentRun)} 도는 중`} />}
         {c.strikes > 0 && (
-          <Tone tone="bad" title={c.cooldownUntil ?? undefined}>
+          <Tone tone="bad" title={c.cooldownUntil ? `${absTime(c.cooldownUntil)}까지 쉬어요` : undefined}>
             <span aria-hidden="true">✕</span>연속 실패 {c.strikes}
             {cooling ? " · 쉬는 중" : ""}
           </Tone>
@@ -448,7 +449,7 @@ export function HeartbeatPage() {
             {last?.at ? <When iso={last.at} prefix="마지막 틱 " /> : <span>아직 돈 적 없어요</span>}
             {/* 멈춤 중엔 '다음 틱 곧' 대신 멈춤 — 틱은 돌아도 새 자동 실행은 없다(ORB-291 S08) */}
             {o.estop.on ? <span>다음 틱: 멈춤 중(새 자동 실행 없음)</span> : o.tick.nextAt ? <When iso={o.tick.nextAt} prefix="다음 틱 " /> : <span>이 화면의 데몬은 틱을 돌리지 않아요</span>}
-            {o.tick.intervalSec !== null && <span className="tnum">간격 {o.tick.intervalSec}초</span>}
+            {o.tick.intervalSec !== null && <span className="tnum">간격 {span(o.tick.intervalSec * 1000)}</span>}
           </>
         }
         actions={

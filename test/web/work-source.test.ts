@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import * as workTitle from "../../ui/src/lib/work-title.ts";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 
@@ -16,6 +17,7 @@ function load() {
       if (name === "@/lib/labels") return { PRIORITY: {}, WORK: {}, WORK_BOARD: [], WORK_KIND: {}, WORK_NEXT: {} };
       if (name === "react") return { useState: () => [undefined, () => {}] };
       if (name === "@/lib/api") return { enc: encodeURIComponent, post: () => {} };
+      if (name === "@/lib/work-title") return workTitle; // ORB-295 — 진짜 모듈
       return new Proxy({}, { get: (_, key) => String(key) });
     },
   });

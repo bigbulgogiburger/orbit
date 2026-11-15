@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { keepDefaultProject } from "@/lib/project-pick";
-import { ActionButton, EmptyState, ErrorState, Notice, PageHeader, PageSkeleton, Section, Tone, Why } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, FormActions, Notice, PageHeader, PageSkeleton, Section, Tone, Why } from "@/components/common";
 import { span } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -48,10 +48,10 @@ export function DraftLauncher({ readOnly, isOwner, targetSkillId }: { readOnly: 
     </NativeSelect>
     {brains.data !== undefined && usable.length === 0 && <p className="text-xs text-pretty text-warn"><span aria-hidden="true">▲</span> {NEED_BRAIN} <a href="#/brains" className="font-medium underline">두뇌 화면으로 가기</a></p>}
     {brains.error && <ErrorState error={brains.error} onRetry={brains.reload} />}
-    <ActionButton size="sm" disabled={startWhy !== null} disabledReason={startWhy} freeze={() => ({ brain: chosenBrain, ...(targetSkillId ? { targetSkillId } : { scope: project === "global" ? "global" : "project", projectId: project === "global" ? null : project }) })}
+    <FormActions><ActionButton size="sm" className="rounded-full" disabled={startWhy !== null} disabledReason={startWhy} freeze={() => ({ brain: chosenBrain, ...(targetSkillId ? { targetSkillId } : { scope: project === "global" ? "global" : "project", projectId: project === "global" ? null : project }) })}
       onAct={(body) => post<Draft>("/api/skills/drafts", body)} after={(d) => { bumpChange(); go(`#/skills/drafts/${enc(d.id)}`); }}>
       {targetSkillId ? "대화로 고치기" : "새 스킬 만들기"}
-    </ActionButton>
+    </ActionButton></FormActions>
   </div>;
 }
 export function DraftList() {
@@ -131,11 +131,16 @@ function Comparison({ detail }: { detail: Detail }) {
       {c.gradeRunId && <p className="break-all text-xs">채점 실행 {c.gradeRunId}</p>}
       {c.grade?.expectations.map((g, i) => <div key={i}><p><Tone tone={g.passed ? "ok" : "bad"}>{g.passed ? "통과" : "실패"}</Tone> {g.text}</p><blockquote className="mt-1 whitespace-pre-wrap break-words border-l-2 pl-3">{g.evidence}</blockquote></div>)}
     </div>)}
-    <Notice tone="info">채점 못 한 칸은 통과율 분모에서 뺐어요. 채점 통과는 승인이 아닙니다.</Notice>
+    <Notice tone="info">채점 못 한 칸은 통과율 분모에서 뺐어요. 채점 통과는 승인이 아니에요.</Notice>
   </div>;
 }
+/** 대화마다 고른 탭(초안·시험·평가) — 저장 뒤 새 반복을 다시 읽어 화면이 다시 그려져도 방금 보던 탭에 머문다(ORB-295 S46). */
+const draftTab = new Map<string, string>();
+
 function DraftWorkspace({ detail, refresh }: { detail: Detail; refresh: () => void }) {
   const d = detail.draft;
+  const [tab, setTabState] = useState(() => draftTab.get(d.id) ?? "draft");
+  const setTab = (v: string) => { draftTab.set(d.id, v); setTabState(v); };
   const [message, setMessage] = useState("");
   const [selected, setSelected] = useState("SKILL.md");
   const [testBrain, setTestBrain] = useState(d.brain);
@@ -156,6 +161,7 @@ function DraftWorkspace({ detail, refresh }: { detail: Detail; refresh: () => vo
   return <div className="grid min-w-0 items-start gap-6 lg:grid-cols-2">
     <Section title="만들기 대화" description={`${d.brain} · ${STATUS[d.status]} · 저장소를 주지 않는 읽기 전용 대화예요.`}>
       <div className="space-y-3" aria-live="polite" aria-label="사람과 AI 대화">
+        {detail.chat.length === 0 && <EmptyState compact title="아직 대화가 없어요" hint="아래 칸에 어떤 일을 돕는 스킬이 필요한지 적고 「보내기」를 누르면 AI 가 되물어요." />}
         {detail.chat.map((m, i) => <article key={i} className={`rounded-xl p-3 ${m.role === "human" ? "ml-6 bg-primary/10" : "mr-6 bg-muted"}`}><b className="text-xs">{m.role === "human" ? "사람" : "AI"}{chatTag(m)}</b><p className="mt-1 whitespace-pre-wrap break-words text-sm">{chatText(m)}</p>
           {m.question && i < detail.chat.length - 1 && <div className="mt-2 rounded-lg border bg-background/60 p-2 text-sm" aria-label="답한 질문"><p className="font-medium break-words">AI 가 물어요: {m.question.text}</p>
             <ul className="mt-1 space-y-0.5 text-xs">{m.question.options.map((o, k) => <li key={k} className="break-words">{answeredLabel(detail.chat, i) === o.label ? "✓ " : "· "}{o.label}{k === m.question!.recommended ? " (권장)" : ""}{answeredLabel(detail.chat, i) === o.label ? " — 고른 답" : ""}</li>)}</ul></div>}
@@ -169,8 +175,10 @@ function DraftWorkspace({ detail, refresh }: { detail: Detail; refresh: () => vo
         {d.busy && <p role="status">{d.busy === "test" ? "시험·채점 중이에요" : "답을 만들고 있어요"}</p>}
       </div>
       <div className="mt-4 space-y-2"><Textarea id="draft-message" aria-label="사람 말" placeholder="어떤 일을 돕는 스킬이 필요한가요?" maxLength={8000} disabled={disabled} value={message} onChange={(e) => setMessage(e.target.value)} />
-        <ActionButton size="sm" disabled={sendWhy !== null} disabledReason={sendWhy} freeze={() => message} onAct={send} ok={outcome} after={(r) => { if (!keepMessage(r)) setMessage(""); refresh(); }}>보내기</ActionButton>
-        <ActionButton size="sm" variant="secondary" className="ml-2" disabled={!d.busy} disabledReason="멈출 것이 없어요 — 지금 도는 일이 없어요" onAct={() => post(`/api/skills/drafts/${enc(d.id)}/stop`, {})} after={refresh}>멈추기</ActionButton>
+        <FormActions>
+          <ActionButton size="sm" variant="secondary" className="rounded-full" disabled={!d.busy} disabledReason="멈출 것이 없어요 — 지금 도는 일이 없어요" onAct={() => post(`/api/skills/drafts/${enc(d.id)}/stop`, {})} after={refresh}>멈추기</ActionButton>
+          <ActionButton size="sm" className="rounded-full" disabled={sendWhy !== null} disabledReason={sendWhy} freeze={() => message} onAct={send} ok={outcome} after={(r) => { if (!keepMessage(r)) setMessage(""); refresh(); }}>보내기</ActionButton>
+        </FormActions>
       </div>
     </Section>
     <Section title="초안과 시험" description="초안을 다듬고 비교해 본 뒤, 제안 카드를 사람에게 보내세요.">
@@ -178,13 +186,13 @@ function DraftWorkspace({ detail, refresh }: { detail: Detail; refresh: () => vo
         {d.iteration < 0 && <NativeSelectOption value={-1}>초안 전</NativeSelectOption>}
         {Array.from({ length: d.iteration + 1 }, (_, i) => <NativeSelectOption key={i} value={i}>반복 {i}{i === d.iteration ? " · 지금" : ""}</NativeSelectOption>)}
       </NativeSelect>
-      <Tabs defaultValue="draft"><TabsList><TabsTrigger value="draft">초안</TabsTrigger><TabsTrigger value="tests">시험</TabsTrigger><TabsTrigger value="grades">평가</TabsTrigger></TabsList>
+      <Tabs value={tab} onValueChange={setTab}><TabsList><TabsTrigger value="draft">초안</TabsTrigger><TabsTrigger value="tests">시험</TabsTrigger><TabsTrigger value="grades">평가</TabsTrigger></TabsList>
         <TabsContent value="draft"><div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
           <nav aria-label="초안 파일 나무">{detail.files.map((f) => <button key={f.path} type="button" aria-current={selected === f.path ? "true" : undefined} onClick={() => setSelected(f.path)} className="block w-full rounded p-2 text-left text-xs break-all hover:bg-muted">{f.path}</button>)}</nav>
           <div className="min-w-0">{detail.files.find((f) => f.path === selected)?.role === "code" && <Notice tone="warn">실행 코드 — Orbit 은 실행하지 않아요</Notice>}<pre aria-label="초안 파일 미리보기" className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted p-3 text-xs">{detail.files.find((f) => f.path === selected)?.content ?? "초안을 만들면 여기에 보여요."}</pre></div>
         </div></TabsContent>
         <TabsContent value="tests" className="space-y-4">
-          <EvalEditor key={detail.iteration} cases={detail.evals} lockWhy={editWhy} onSave={(evals) => post(`/api/skills/drafts/${enc(d.id)}/evals`, { evals })} />
+          <EvalEditor key={detail.iteration} cases={detail.evals} lockWhy={editWhy} onSave={(evals) => { setTab("tests"); return post(`/api/skills/drafts/${enc(d.id)}/evals`, { evals }); }} />
           <div className="grid gap-2 sm:grid-cols-2">{(["test", "grade"] as const).map((kind) => <label key={kind} className="text-sm">{kind === "test" ? "시험 두뇌" : "채점 두뇌"}<NativeSelect aria-label={kind === "test" ? "시험 두뇌" : "채점 두뇌"} value={kind === "test" ? chosenTest : chosenGrade} disabled={disabled || usable.length === 0} onChange={(e) => (kind === "test" ? setTestBrain : setGradeBrain)(e.target.value)}>{usable.map((b) => <NativeSelectOption key={b.name} value={b.name}>{b.label} · {b.name}</NativeSelectOption>)}</NativeSelect></label>)}</div>
           {brains.data !== undefined && usable.length === 0 && <p className="text-xs text-pretty text-warn"><span aria-hidden="true">▲</span> {NEED_BRAIN} <a href="#/brains" className="font-medium underline">두뇌 화면으로 가기</a></p>}
           <ActionButton size="sm" disabled={testWhy !== null} disabledReason={testWhy} onAct={() => post(`/api/skills/drafts/${enc(d.id)}/test`, { testBrain: chosenTest, gradeBrain: chosenGrade })} after={refresh} ok="시험이 끝났어요 — 각 칸의 상태와 채점을 확인하세요">시험 돌리기</ActionButton>
@@ -192,7 +200,7 @@ function DraftWorkspace({ detail, refresh }: { detail: Detail; refresh: () => vo
         </TabsContent>
         <TabsContent value="grades" className="space-y-4"><Comparison detail={detail} /><FeedbackEditor key={detail.iteration} detail={detail} lockWhy={firstWhy(lockWhy, [detail.iteration < 0, NO_DRAFT_WHY])} refresh={refresh} /></TabsContent>
       </Tabs>
-      <div className="mt-4"><ActionButton disabled={editWhy !== null} disabledReason={editWhy} freeze={() => d.iteration} changed={(n) => n !== d.iteration} onAct={() => post<{ approval: { id: string } }>(`/api/skills/drafts/${enc(d.id)}/propose`, {})} after={(p) => { refresh(); go(`#/approvals/${enc(p.approval.id)}`); }}>제안하기</ActionButton><p className="mt-2 text-xs text-muted-foreground">채점 통과는 승인이 아닙니다. 승인 카드에 답하고 적용해야 켜져요.</p></div>
+      <div className="mt-4"><FormActions><ActionButton className="rounded-full" disabled={editWhy !== null} disabledReason={editWhy} freeze={() => d.iteration} changed={(n) => n !== d.iteration} onAct={() => post<{ approval: { id: string } }>(`/api/skills/drafts/${enc(d.id)}/propose`, {})} after={(p) => { refresh(); go(`#/approvals/${enc(p.approval.id)}`); }}>제안하기</ActionButton></FormActions><p className="mt-2 text-right text-xs text-muted-foreground">채점 통과는 승인이 아니에요. 승인 카드에 답하고 적용해야 켜져요.</p></div>
     </Section>
   </div>;
 }

@@ -37,13 +37,13 @@ test("승인 카드: 열린 카드는 답할 수 있는 사람(owner·구성원 
   assert.deepEqual((await decideOf(viewer)), [], "viewer 에게 결정이 왔다");
   assert.deepEqual((await decideOf(outsider)), [], "구성원이 아닌 approver 에게 이 프로젝트 결정이 왔다");
   assert.equal((await decideOf(owner))[0]?.mark, "◆ 결정");
-  assert.match((await decideOf(owner))[0]?.why ?? "", /권장: hold/);
+  assert.match((await decideOf(owner))[0]?.why ?? "", /권장: 보류/);
 
   receiveApproval(app, { id: card.id, answer: "approve", personId: owner.id, seenViewHash: card.viewHash, channel: "web", identityVerified: true });
   for (const who of [owner, viewer, outsider]) {
     const a = (await attention(app, who));
     assert.deepEqual(kinds(a.items), ["apply"], `${who.name}: ${JSON.stringify(a.items)}`);
-    assert.match(a.items[0]?.why ?? "", /'approve'로 답했어요 — 적용해야/);
+    assert.match(a.items[0]?.why ?? "", /'승인'으로 답했어요 — 적용해야/);
     assert.equal(a.counts.apply, 1);
   }
 });
@@ -105,7 +105,7 @@ test("git 카드: 증거가 모이면 decide → 발급 후 decide(질문) → �
   for (const who of [owner, viewer]) {
     const items = (await repoItems(who));
     assert.deepEqual(kinds(items), ["apply"], `${who.name}: ${JSON.stringify(items)}`);
-    assert.match(items[0]?.why ?? "", /주인 님이 'approve'로 답했어요/);
+    assert.match(items[0]?.why ?? "", /주인 님이 '승인'으로 답했어요/);
   }
   (await applyGitCard(app, p.id, s.dir, "t", { cardId: st.cardId, version: 1 }));
   assert.deepEqual((await repoItems(owner)), [], "적용된 카드가 할 일에 남았다");

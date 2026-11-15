@@ -1,4 +1,5 @@
 // 두뇌 — 에이전트가 생각할 때 쓰는 AI. Claude Code·Codex·API 직접 가운데 사용자가 만들고 고치고 지운다. 응답 읽기·표시 결정은 lib/brains.ts.
+import { span } from "@/lib/format";
 import { useState } from "react";
 import { BrainCircuit, Pencil, Plus, ShieldCheck, Stethoscope, Trash2 } from "lucide-react";
 import { cn } from "cn";
@@ -120,7 +121,7 @@ function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; r
         {b.model && <Tone tone="muted" className="max-w-full" title={b.model}><span className="min-w-0 truncate">모델 {b.model}</span></Tone>}
         {b.kind === "codex" && b.windowsSandbox === "unelevated" && <Tone tone="warn"><span aria-hidden="true">▲</span> 격리 약함(관리자 설정 없는 codex Windows 샌드박스)</Tone>}
         <Tone tone="muted" className="tnum">
-          제한 {b.timeoutSec}초
+          제한 {span(b.timeoutSec * 1000)}
         </Tone>
         {ro !== undefined && <ReadOnlyBadge s={ro} />}
         {plain && (

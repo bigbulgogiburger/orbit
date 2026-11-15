@@ -24,7 +24,12 @@ test("ORB-266 머리: 부제가 상태 칩보다 먼저 · 승인 카드 상세�
   assert.ok(detail.length > 0);
   assert.doesNotMatch(detail, /icon=\{/, "승인 카드 상세에 장식 아이콘 타일이 남았다");
   assert.doesNotMatch(ap, /<Stamp\b/);
-  assert.match(ui("pages/org.tsx"), /icon=\{[\s\S]{0,400}<Mascot/, "에이전트 상세의 얼굴(예외)이 빠졌다");
+  // ORB-295 Z-22: 에이전트 얼굴은 머리 왼쪽 타일(icon)이 아니라 상태 줄(meta) 맨 앞 — 이동 경로·제목이 다른 상세와 같은 자리에서 시작
+  const org = ui("pages/org.tsx");
+  const head = org.slice(org.indexOf('crumbs={[{ label: "에이전트·조직도"'), org.indexOf("actions={", org.indexOf('crumbs={[{ label: "에이전트·조직도"')));
+  assert.ok(head.length > 0);
+  assert.doesNotMatch(head, /icon=\{/, "에이전트 상세 머리에 왼쪽 그림이 남아 제목이 밀린다");
+  assert.match(head, /meta=\{\s*<>[\s\S]{0,300}<Mascot look=\{a\.look\} seed=\{a\.id\} mood=\{mood\} size=\{32\}/, "에이전트 상세의 얼굴이 빠졌다");
 });
 
 test("ORB-266 위 막대 제목 = 사이드바 이름, 사이드바 아이콘은 화면마다 다르다(관측 ≠ 실행 기록)", () => {

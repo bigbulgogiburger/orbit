@@ -264,14 +264,15 @@ function DeliveryLog({ ch }: { ch: ChannelView }) {
 function CapEditor({ ch, onChange }: { ch: ChannelView; onChange: () => void }) {
   const [cap, setCap] = useState(String(ch.config.dailyCap));
   const n = Number(cap);
-  // 틀린 값이면 이유 한 줄. 바꾼 것이 없어 꺼진 때는 줄을 깔지 않는다(입력 전부터 같은 줄이 늘어서지 않게 — title 로만, ORB-265)
-  const capWhy = cap === "" || !Number.isInteger(n) || n < 0 || n > 1000 ? "0~1000 사이 정수를 넣어 주세요" : null;
-  const ok = capWhy === null && n !== ch.config.dailyCap;
+  // 틀린 값이면 그 이유, 지금과 같아 꺼졌으면 그 이유 — 꺼진 단추마다 눈에 보이는 한 줄(ORB-294 S64, 툴팁만으로 두지 않는다)
+  const badWhy = cap === "" || !Number.isInteger(n) || n < 0 || n > 1000 ? "0~1000 사이 정수를 넣어 주세요" : null;
+  const capWhy = badWhy ?? (n === ch.config.dailyCap ? "지금 상한과 같아요 — 숫자를 바꾸면 저장할 수 있어요" : null);
+  const ok = capWhy === null;
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       <label htmlFor={`cap-${ch.id}`} className="text-xs text-muted-foreground">하루 비긴급 상한</label>
       <Input id={`cap-${ch.id}`} value={cap} onChange={(e) => setCap(e.target.value)} inputMode="numeric" className="h-7 w-16 text-center text-[13px] tnum" />
-      <ActionButton size="xs" variant="ghost" className="rounded-full" disabled={!ok} disabledReason={capWhy} title={ok || capWhy ? undefined : "지금 상한과 같아요"} onAct={() => patch<ChannelView>(`/api/channels/${enc(ch.id)}`, { config: { dailyCap: n } })} ok="상한을 바꿨어요" after={onChange}>
+      <ActionButton size="xs" variant="ghost" className="rounded-full" disabled={!ok} disabledReason={capWhy} onAct={() => patch<ChannelView>(`/api/channels/${enc(ch.id)}`, { config: { dailyCap: n } })} ok="상한을 바꿨어요" after={onChange}>
         저장
       </ActionButton>
     </div>
