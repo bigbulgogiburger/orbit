@@ -544,7 +544,19 @@ test("ORB-250 실행 결과 표지는 원값 대신 기호+글자 — 일감 관
     const m = labels.ACTION_RUN[k]!;
     assert.ok(m.sym !== "" && m.text !== k && /[가-힣]/.test(m.text), k);
   }
-  assert.deepEqual(labels.actionRunToast({ status: "unknown", result: "결과 모름 — …" }), { text: "결과 모름 — 결과 모름 — …", tone: "warn" });
+  assert.deepEqual(labels.actionRunToast({ status: "unknown", result: "결과 모름 — …" }), { text: "결과 모름 — …", tone: "warn" });
+  // ORB-281 — 서버 결과 글이 스스로 상태를 말하면 표지 글을 또 붙이지 않는다(같은 말 두 번 없음).
+  const once = (status: string, result: string) => {
+    const t = labels.actionRunToast({ status, result }).text;
+    for (const word of ["결과 모름", "실행했지만 실패", "실행하지 않았어요", "실행 안 함", "실행함 · 성공", "이미 한 번 실행했어요"]) assert.ok(t.split(word).length <= 2, `${status}: '${word}' 가 두 번 — ${t}`);
+    return t;
+  };
+  assert.equal(once("unknown", "결과 모름 — 연결이 끊기거나 시간이 다 돼 서버에서 됐는지 알 수 없어요."), "결과 모름 — 연결이 끊기거나 시간이 다 돼 서버에서 됐는지 알 수 없어요.");
+  assert.equal(once("failed", "실행했지만 실패했어요(종료 코드 1) — 서버: Access denied"), "실행했지만 실패했어요(종료 코드 1) — 서버: Access denied");
+  assert.equal(once("not-run", "실행하지 않았어요 — ssh 를 띄우지 못했어요."), "실행하지 않았어요 — ssh 를 띄우지 못했어요.");
+  assert.equal(once("failed", "이미 한 번 실행했어요 — 실행했지만 실패했어요(종료 코드 1)"), "이미 한 번 실행했어요 — 실행했지만 실패했어요(종료 코드 1)");
+  assert.equal(once("succeeded", ""), "실행함 · 성공", "성공의 빈 출력에 꼬리 '— ' 가 없다");
+  assert.equal(once("succeeded", "  restarted\n"), "실행함 · 성공 — restarted");
   assert.equal(labels.actionRunToast({ status: "failed", result: "x" }).tone, "bad");
   const observe = ui("pages/observe.tsx");
   assert.doesNotMatch(observe, /행동 결과: \{e\.status\}/);

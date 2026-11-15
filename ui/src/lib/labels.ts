@@ -46,10 +46,17 @@ export const ACTION_RUN: Record<string, StateMeta> = {
   "not-run": { sym: "—", text: "실행 안 함", tone: "warn" },
   unknown: { sym: "?", text: "결과 모름", tone: "warn" },
 };
-/** 실행을 누른 직후 알림 글 — 표지 글자 + 서버가 준 결과(이미 가린 것). */
+/** 서버 결과 글(`src/observe/operations.ts` outcomeOf·다시 누름)이 스스로 상태를 말하며 시작하는 말머리. */
+const RESULT_LEAD = /^(?:결과 모름|실행했지만 실패했어요|실행하지 않았어요|이미 한 번 실행했어요)/;
+/**
+ * 실행을 누른 직후 알림 글 — 서버가 준 결과(이미 가린 것). 결과 글이 스스로 상태를 말하면 그대로, 아니면(성공의 서버 출력 등) 표지 글자를 앞에
+ * 한 번만 붙인다 — '결과 모름 — 결과 모름 — …' 처럼 같은 말이 두 번 나오지 않게(ORB-281).
+ */
 export function actionRunToast(r: { status: string; result: string }): { text: string; tone: "ok" | "bad" | "warn" } {
-  const m = ACTION_RUN[r.status];
-  return { text: `${m?.text ?? "결과 모름"} — ${r.result}`.slice(0, 300), tone: r.status === "succeeded" ? "ok" : r.status === "failed" ? "bad" : "warn" };
+  const label = ACTION_RUN[r.status]?.text ?? "결과 모름";
+  const result = r.result.trim();
+  const text = RESULT_LEAD.test(result) ? result : result === "" ? label : `${label} — ${result}`;
+  return { text: text.slice(0, 300), tone: r.status === "succeeded" ? "ok" : r.status === "failed" ? "bad" : "warn" };
 }
 
 export const WORK: Record<string, StateMeta> = {
