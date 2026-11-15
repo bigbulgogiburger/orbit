@@ -57,7 +57,7 @@ test("reject: 파일 선택·미리보기·코드 경고를 뺀 화면 사본", 
 });
 
 function draftUi(src: string): boolean {
-  return ['aria-label="질문 카드"', 'latestQuestion.options.map', '직접 입력', 'value="draft"', 'value="tests"', 'value="grades"', '나란히 결과', '사례 ${e.id} 의견', '의견 반영해 고치기', '제안하기', '채점 통과는 승인이 아닙니다', 'lg:grid-cols-2', '/stop', '반복 고르기'].every((s) => src.includes(s));
+  return ['aria-label="질문 카드"', 'latestQuestion.options.map', '직접 입력', 'value="draft"', 'value="tests"', 'value="grades"', '나란히 결과', '사례 ${e.id} 의견', '의견 반영해 고치기', '제안하기', '채점 통과는 승인이 아니에요', 'lg:grid-cols-2', '/stop', '반복 고르기'].every((s) => src.includes(s));
 }
 test("만들기 화면은 질문 선택·초안/시험/평가·나란히 결과·의견·제안·중단을 연결하고 기존 실시간 훅을 사용", () => {
   const src = read("ui/src/pages/skill-draft.tsx");

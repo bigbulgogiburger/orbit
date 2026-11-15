@@ -101,7 +101,9 @@ test("ORB-258 쓴 링크 화면(실제로 그림): 로그인 안내와 같은 �
 test("ORB-258 진입점: /login 이면 주소의 링크 값을 지우고(replaceState) 쓴 링크 화면 — 세션 있으면 signedIn, 없으면(401) signedIn=false", () => {
   const m = ui("main.tsx");
   assert.match(m, /const usedLink = isLoginPath\(location\.pathname\);\n(\/\/[^\n]*\n)?if \(usedLink\) history\.replaceState\(null, "", "\/login"\);/);
-  assert.match(m, /root\.render\(<StrictMode>\{usedLink \? <UsedLinkScreen signedIn=\{false\} \/> : <LoginScreen \/>\}<\/StrictMode>\);/);
+  // ORB-296 S21: 로그인된 화면을 그린 뒤의 401 이면 '로그인이 끝났어요' 한 줄(첫 방문과 구별)
+  assert.match(m, /root\.render\(<StrictMode>\{usedLink \? <UsedLinkScreen signedIn=\{false\} \/> : <LoginScreen ended=\{signedInOnce\} \/>\}<\/StrictMode>\);/);
+  assert.match(m, /sessionStore\.set\(s\);\n {2}signedInOnce = true;/);
   assert.match(m, /if \(usedLink\) \{[\s\S]{0,200}<UsedLinkScreen signedIn \/>[\s\S]{0,80}return;\n {2}\}\n {2}setCsrf/);
   assert.equal(text.isLoginPath("/login"), true);
   assert.equal(text.isLoginPath("/"), false);

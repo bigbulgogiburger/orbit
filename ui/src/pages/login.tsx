@@ -4,7 +4,7 @@ import { Lock, Terminal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { OrbitLogo } from "@/components/brand";
 import { Mascot } from "@/components/mascot";
-import { GLOBAL_NOTE, LOGIN_BODY, LOGIN_TITLE, OPEN_CMD, SIGNED_IN_NOTE, USED_LINK_BODY, USED_LINK_TITLE } from "@/lib/login-text";
+import { GLOBAL_NOTE, LOGIN_BODY, LOGIN_TITLE, OPEN_CMD, SESSION_ENDED_NOTE, SIGNED_IN_NOTE, USED_LINK_BODY, USED_LINK_TITLE } from "@/lib/login-text";
 
 function Shell({ children }: { children: ReactNode }) {
   return (
@@ -37,7 +37,7 @@ function LocalOnly() {
   );
 }
 
-export function LoginScreen() {
+export function LoginScreen({ ended = false }: { ended?: boolean }) {
   return (
     <Shell>
       <div className="surface page-in flex flex-col items-center gap-5 px-6 py-10 text-center sm:px-10">
@@ -54,6 +54,11 @@ export function LoginScreen() {
           <h1 className="text-xl font-bold">{LOGIN_TITLE}</h1>
           <p className="mt-2 text-sm text-pretty text-muted-foreground">{LOGIN_BODY}</p>
         </div>
+        {ended && (
+          <p role="status" className="rounded-xl bg-warn-soft px-3.5 py-2.5 text-sm text-pretty">
+            <span aria-hidden="true">▲</span> {SESSION_ENDED_NOTE}
+          </p>
+        )}
         <OpenCommand />
         <LocalOnly />
       </div>

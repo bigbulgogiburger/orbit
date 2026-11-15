@@ -11,6 +11,7 @@ import * as brainsLib from "../../ui/src/lib/brains.ts";
 import { deployErrorText } from "../../ui/src/lib/deploy-text.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
 import * as format from "../../ui/src/lib/format.ts";
+import * as budgetView from "../../ui/src/lib/budget-view.ts";
 import { permissions, permitMock } from "../helpers/permit-mock.ts";
 import { WORK_NEXT, workNextOf } from "../../ui/src/lib/labels.ts";
 import * as setupLib from "../../ui/src/lib/setup.ts";
@@ -53,6 +54,8 @@ function load(file: string, extra: string, mocks: Mocks = {}, states: unknown[] 
       if (name === "@/lib/api") return fakeApi;
       if (name === "cn") return { cn: () => "" };
       if (name === "@/lib/confirm") return confirmLib; // 확인창 문구는 순수 함수 — 진짜를 쓴다(ORB-251)
+      if (name === "@/lib/format") return format; // 시간 글(span 등)은 순수 함수 — 진짜를 쓴다(ORB-296)
+      if (name === "@/lib/budget-view") return budgetView; // 한도 단위 변환(분↔밀리초)도 순수 함수(ORB-296)
       return loose(name);
     },
   });

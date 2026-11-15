@@ -1,4 +1,5 @@
 // 프로젝트 — 목록(카드)과 상세(담당 에이전트가 "누가 지켜보나"를 머리에).
+import { span } from "@/lib/format";
 import { ArrowRight, Bot, FolderGit2, FolderPlus, GitBranch, ListTodo, Plus, ShieldCheck, ShieldOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -334,7 +335,7 @@ export function ProjectPage({ id }: { id: string }) {
                 {running ? <Tone tone="info">● 지금 {runKindLabel(running)} 실행 중</Tone> : <span className="text-xs text-muted-foreground">{MOOD_TEXT[leadMood]}</span>}
               </div>
               <p className="mt-1 text-sm text-muted-foreground">
-                {lead.title || "담당"} · 두뇌 {lead.brain} · {lead.heartbeatSec}초마다 깨어나요
+                {lead.title || "담당"} · 두뇌 {lead.brain} · {span(lead.heartbeatSec * 1000)}마다 깨어나요
               </p>
               {lead.holds.length > 0 && <p className="mt-1 text-sm text-warn">멈춤 사유: {lead.holds.join(", ")}</p>}
             </div>

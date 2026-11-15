@@ -20,11 +20,13 @@ if (usedLink) history.replaceState(null, "", "/login");
 installRequiredHint();
 const root: Root = createRoot(document.getElementById("root") as HTMLElement);
 let es: EventSource | null = null;
+/** 이 탭에서 한 번이라도 로그인된 화면을 그렸나 — 그 뒤의 401 은 '로그인이 끝났어요'(ORB-296 S21), 처음 401 은 첫 방문 안내. */
+let signedInOnce = false;
 
 function showLogin() {
   es?.close();
   es = null;
-  root.render(<StrictMode>{usedLink ? <UsedLinkScreen signedIn={false} /> : <LoginScreen />}</StrictMode>);
+  root.render(<StrictMode>{usedLink ? <UsedLinkScreen signedIn={false} /> : <LoginScreen ended={signedInOnce} />}</StrictMode>);
 }
 
 function connect() {
@@ -97,6 +99,7 @@ async function start() {
   }
   setCsrf(s.csrf);
   sessionStore.set(s);
+  signedInOnce = true;
   connect();
   root.render(
     <StrictMode>

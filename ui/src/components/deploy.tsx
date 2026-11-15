@@ -70,6 +70,8 @@ function LastVerifyLine({t}:{t:DeployTarget}) {
  if(!fail||!t.lastVerify)return null;
  return <p role="status" className="text-xs text-pretty text-bad"><span aria-hidden="true">✕ </span>마지막 확인 실패 — {fail.text}{fail.fix&&" "+fail.fix} <When iso={t.lastVerify.at} prefix="· " className="text-xs"/></p>;
 }
+/** 운반 종류의 화면 이름(ORB-296 S12) — 서버 TRANSPORT_LABEL·고르는 칸과 같은 말. */
+const TRANSPORT_TEXT:Record<string,string>={https:"HTTPS","ssh-tunnel":"SSH 터널(등록 SSH 원천)"};
 const VERIFY_FAILED_TEXT="대상 확인을 마치지 못했어요 — Jenkins 주소·연결 방식을 확인한 뒤 다시 확인해 주세요.";
 function VerifyTarget({t,reload}:{t:DeployTarget;reload:()=>void}) {
  const [checks,setChecks]=useState<JobCheck[]|null>(null);
@@ -149,7 +151,7 @@ export function DeploymentStatus({d,reload}:{d:Deployment;reload:()=>void}) {
  return <div className="space-y-2 rounded-lg border p-3 text-sm">
   <div className="flex flex-wrap items-center gap-2"><StateBadge k={d.status} table={DEPLOY_STATE}/><span className="min-w-0 [overflow-wrap:anywhere]">{why.text}</span><CodeHint code={why.code}/></div>
   {deployRetryable(d.status)&&<p className="text-xs text-muted-foreground">같은 카드로는 다시 보내지 않아요. <a className="font-medium text-foreground underline" href={"#/projects/"+enc(d.projectId)}>새 배포 카드 받으러 가기</a></p>}
-  <p className="flex flex-wrap gap-x-2 font-mono text-xs"><span className="min-w-0 break-all">{d.id}</span><span className="whitespace-nowrap">· queue {d.queueId??"미확인"}</span><span className="whitespace-nowrap">· build {d.buildNumber??"미확인"}</span></p><p>{d.appVerification}</p>
+  <p className="flex flex-wrap gap-x-2 font-mono text-xs"><span className="min-w-0 break-all">{d.id}</span><span className="whitespace-nowrap">· 대기열 {d.queueId==null?"미확인":"#"+d.queueId}</span><span className="whitespace-nowrap">· 빌드 {d.buildNumber==null?"미확인":"#"+d.buildNumber}</span></p><p>{d.appVerification}</p>
   {d.lockReleased?<Notice tone="warn">결과를 모른 채 사람이 잠금을 풀었어요. {dir.personName(d.lockReleased.by)} · <When iso={d.lockReleased.at}/></Notice>:d.status==="unknown"?<div className="flex flex-wrap gap-2">
    <ActionButton variant="outline" size="sm" onAct={()=>post("/api/deploy/deployments/"+enc(d.id)+"/reconcile")} after={refresh}>상태 다시 확인(GET만)</ActionButton>
    {session?.person.role==="owner"&&<ActionButton variant="destructive" size="sm" danger
@@ -178,7 +180,7 @@ export function DeployPanel({projectId,root,settings=false,history=true}:{projec
   <p className="text-sm text-muted-foreground">사람이 적용한 카드로 Jenkins에 한 번만 요청해요.</p>
   {settings&&!q.data.targets.some(t=>!t.archived)&&<EmptyState compact title="아직 배포 대상이 없어요" hint={q.data.canConfigure?"아래 「배포 대상 추가」에서 Jenkins 주소와 job 을 넣고, 사용자 이름·토큰을 저장한 뒤 대상 확인을 눌러요.":"배포 대상은 이 프로젝트를 관리하는 사람이 더해요."}/>}
   {settings&&q.data.canConfigure&&<><Notice tone="info">연결 저장 → 사용자 이름·토큰 입력 → 대상 확인 순서예요. 계정에 Jenkins ExtendedRead 권한이 있으면 job 설정(config.xml)이 바뀐 것까지 확인하고, 없으면 파라미터 이름만 확인하고 진행해요.</Notice><TargetEditor key={"new:"+fresh} projectId={projectId} reload={reload} onSaved={()=>setFresh(n=>n+1)}/></>}
-  {settings&&q.data.targets.filter(t=>!t.archived).map(t=><div key={t.id} id={t.id===q.data!.targets.find(x=>!x.archived)?.id?deployListId(projectId):undefined} tabIndex={-1} className="space-y-3 rounded-xl border p-4 outline-none"><div className="flex flex-wrap gap-2"><b>{t.name}</b><StateBadge k={t.enabled?"enabled":"unverified"} table={TARGET_STATE}/>{t.enabled&&t.configUnread&&<Tone tone="warn">job 설정 못 읽음 · 확인 없이 보냄</Tone>}{t.id===q.data!.defaultTargetId&&<Tone tone="ok">기본</Tone>}</div><p className="break-all text-xs">{t.endpoint} · {t.job} · {t.transport.kind}</p>
+  {settings&&q.data.targets.filter(t=>!t.archived).map(t=><div key={t.id} id={t.id===q.data!.targets.find(x=>!x.archived)?.id?deployListId(projectId):undefined} tabIndex={-1} className="space-y-3 rounded-xl border p-4 outline-none"><div className="flex flex-wrap gap-2"><b>{t.name}</b><StateBadge k={t.enabled?"enabled":"unverified"} table={TARGET_STATE}/>{t.enabled&&t.configUnread&&<Tone tone="warn">job 설정 못 읽음 · 확인 없이 보냄</Tone>}{t.id===q.data!.defaultTargetId&&<Tone tone="ok">기본</Tone>}</div><p className="break-all text-xs">{t.endpoint} · {t.job} · {TRANSPORT_TEXT[t.transport.kind]??t.transport.kind}</p>
    <LastVerifyLine t={t}/>
    {t.transportIdentityChanged&&<Notice tone="warn">운반 정체가 바뀌어 조정할 수 없어요. {t.settingsLocked?"전체 owner가 결과 모름으로 확인하고 잠금을 풀어 주세요.":"연결 설정을 저장한 뒤 대상을 다시 확인해 주세요."}</Notice>}
    {q.data!.canConfigure&&<>{t.settingsLocked?<Notice tone="warn">진행 중이거나 결과를 모르는 배포가 있어 연결 설정은 잠겨 있어요. 운반 정체가 같으면 사용자 이름·토큰을 바꾸고 상태를 다시 확인할 수 있어요.</Notice>:<TargetEditor key={t.id+":"+t.version} projectId={projectId} target={t} reload={reload}/>}<SecretInput target={t} field="username" reload={reload}/><SecretInput target={t} field="token" reload={reload}/><div className="flex flex-wrap items-start gap-2"><VerifyTarget t={t} reload={reload}/><ActionButton variant="ghost" size="sm" disabled={t.settingsLocked} disabledReason="진행 중이거나 결과를 모르는 배포가 있어 끌 수 없어요" confirm="끈 대상은 확인·배포 카드를 받지 않고 '꺼진 대상'으로 접혀요. 지우지는 않아요(배포 기록 보존). 다시 켜면 대상 확인을 새로 해야 해요." confirmLabel="끄기" onAct={()=>api("PATCH","/api/deploy/targets/"+enc(t.id),{version:t.version,archived:true})} after={reload}>끄기</ActionButton><DeleteTarget t={t} reload={reload}/><DefaultButton t={t} projectId={projectId} isDefault={t.id===q.data!.defaultTargetId} reload={reload}/></div></>}
@@ -204,5 +206,5 @@ export function DeployApproval({a}:{a:Approval}) {
   :q.data===undefined?<p className="text-xs text-muted-foreground">배포 기록을 읽는 중이에요…</p>
   :a.canApply!==true?<Why why="아직 배포 요청을 보내지 않았어요. 요청은 이 프로젝트의 결정 권한(프로젝트 owner·approver, 전체 owner)이 있는 사람이 보내요 — 그분께 부탁해 주세요."/>
   :<ActionButton freeze={()=>({id:a.id,version:a.version,viewHash:a.viewHash})} changed={f=>f===null||f.id!==a.id||f.version!==a.version||f.viewHash!==a.viewHash} onAct={f=>f?post("/api/deploy/cards/"+enc(f.id)+"/apply",{version:f.version,seenViewHash:f.viewHash}):Promise.reject(new Error("카드를 다시 읽어 주세요"))} after={q.reload} confirm="승인 내용을 다시 확인하고 배포 요청을 한 번 보내요.">승인한 배포 요청</ActionButton>;
- return <div className="mt-4 space-y-3">{status}<p className="text-xs text-muted-foreground">머지 승인과 배포 승인은 별개예요.</p></div>;
+ return <div className="mt-4 space-y-3">{status}</div>; // '머지 승인과 배포 승인은 별개예요'는 카드 본문에 이미 있다(ORB-296 S16 — 같은 문장 두 번)
 }

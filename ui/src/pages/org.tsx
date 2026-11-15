@@ -1,4 +1,5 @@
 // 조직도·에이전트 상세 — 프로젝트마다 담당(lead) 1명이 지켜보고, 아래 에이전트에게 맡긴다.
+import { span } from "@/lib/format";
 import { useEffect, useRef, useState } from "react";
 import { Pause, Play, Plus, Unlock, UserX } from "lucide-react";
 import { cn } from "cn";
@@ -212,7 +213,7 @@ export function AgentPage({ id }: { id: string }) {
                   {brainGone(brainList.data, a.brain) && <span className="block text-xs font-medium text-warn"><span aria-hidden="true">▲</span> {brainNotSupported(brainList.data, a.brain, q.data.brainRetired) ? UNSUPPORTED_BRAIN : RE_PICK_BRAIN}</span>}
                 </span>,
               ],
-              ["깨우는 간격", <span className="tnum">{a.heartbeatSec}초</span>],
+              ["깨우는 간격", <span className="tnum">{span(a.heartbeatSec * 1000)}마다</span>],
               ...(lead
                 ? [] // 리드는 아래 스위치로 본다(ORB-240)
                 : ([

@@ -42,7 +42,7 @@ test("ORB-273 배포 대상 줄(누구나 봄): 마지막 확인 실패 — 문�
   // 확인 실패 뒤에도 목록을 다시 읽는다 — 대상 확인 단추·'이대로 다시 확인' 둘 다(Codex r1 MAJOR)
   assert.match(d, /catch\(e\)\{setChecks\(checksOf\(e\)\);reload\(\);throw e;\}/);
   assert.match(d, /setError\(e instanceof Error\?e\.message:"대상 확인 실패"\);setBusy\(false\);reload\(\);/);
-  assert.match(d, /<p className="break-all text-xs">\{t\.endpoint\} · \{t\.job\} · \{t\.transport\.kind\}<\/p>\n\s+<LastVerifyLine t=\{t\}\/>/);
+  assert.match(d, /<p className="break-all text-xs">\{t\.endpoint\} · \{t\.job\} · \{TRANSPORT_TEXT\[t\.transport\.kind\]\?\?t\.transport\.kind\}<\/p>\n\s+<LastVerifyLine t=\{t\}\/>/);
   assert.match(d, /function LastVerifyLine[\s\S]{0,300}마지막 확인 실패 — \{fail\.text\}/);
   // 순수 함수만 떼어 실제로 부른다(React 없이)
   const fnSrc = /export function verifyFailLine[\s\S]*?\n\}\n/.exec(d)?.[0];

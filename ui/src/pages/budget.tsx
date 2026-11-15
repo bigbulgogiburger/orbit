@@ -14,7 +14,7 @@ import { go } from "@/hooks/use-route";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { api, del, enc, post } from "@/lib/api";
-import { HELD_LABEL, samePolicy } from "@/lib/budget-view";
+import { HELD_LABEL, LIMIT_UNIT, limitChangeText, limitForInput, limitToServer, samePolicy } from "@/lib/budget-view";
 import { num, usd } from "@/lib/format";
 import { COST_STATUS, type StateMeta, type ToneName } from "@/lib/labels";
 import { firstWhy } from "@/lib/form-why";
@@ -127,11 +127,13 @@ function LimitBar({ p }: { p: Policy }) {
 }
 
 function PolicyCard({ p, canEdit, reload }: { p: Policy; canEdit: boolean; reload: () => void }) {
-  const [limit, setLimit] = useState(String(p.limit));
+  const [limit, setLimit] = useState(limitForInput(p.metric, p.limit));
   const [softPct, setSoftPct] = useState(String(p.softPct));
   const [hardStop, setHardStop] = useState(p.hardStop);
   // 확인창을 여는 순간의 정책 판(version)과 새 값을 얼린다 — 그 사이 정책이 바뀌면 막고, 보낼 때는 얼린 값만 쓴다.
-  const frozen = () => ({ id: p.id, version: p.version, limit: limit.trim() });
+  const frozen = () => ({ id: p.id, version: p.version, limit: limitToServer(p.metric, limit) });
+  // 확인창은 지금 한도와 새 한도를 같은 단위·반올림 없이(ORB-296 S02 — '0분 → 600'처럼 섞였다)
+  const limitChange = limitChangeText(p.metric, p.limit, limit);
   // 경고 비율·멈춤 여부도 카드에서 고친다(ORB-268 S015 — 한도 숫자만 받던 것). 멈춤 중이면 서버가 멈춤 여부는 막고 경고 비율만 받는다.
   const settings = () => ({ id: p.id, version: p.version, softPct: softPct.trim(), hardStop });
   const settingsChanged = softPct.trim() !== String(p.softPct) || hardStop !== p.hardStop;
@@ -200,7 +202,8 @@ function PolicyCard({ p, canEdit, reload }: { p: Policy; canEdit: boolean; reloa
         <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
           {!p.unlimited && !hard && (
             <>
-              <Input type="number" min={0} step={p.metric === "usd" ? "0.01" : "1"} value={limit} onChange={(e) => setLimit(e.target.value)} aria-label="새 한도" className="h-8 w-28" />
+              <Input type="number" min={0} step={p.metric === "usd" ? "0.01" : p.metric === "wall_ms" ? "0.5" : "1"} value={limit} onChange={(e) => setLimit(e.target.value)} aria-label={`새 한도(${LIMIT_UNIT[p.metric]})`} className="h-8 w-28" />
+              <span className="text-xs text-muted-foreground">{LIMIT_UNIT[p.metric]}</span>
               <ActionButton
                 size="sm"
                 variant="outline"
@@ -210,7 +213,7 @@ function PolicyCard({ p, canEdit, reload }: { p: Policy; canEdit: boolean; reloa
                 confirmTitle="한도를 바꿀까요?"
                 disabled={limit.trim() === ""}
                 disabledReason="새 한도를 넣어 주세요(0 은 0 이에요)"
-                confirm={`${p.scopeName} ${METRIC[p.metric]} 한도: ${fmt(p.metric, p.limit)} → ${limit.trim()}. 0 은 무제한이 아니라 0 이에요.`}
+                confirm={`${p.scopeName} ${METRIC[p.metric]} 한도: ${limitChange}. 0 은 무제한이 아니라 0 이에요.`}
                 onAct={(f) => api("PATCH", `/api/budgets/${enc(f.id)}`, { version: f.version, limit: f.limit })}
                 ok="한도를 바꿨어요"
                 after={() => {
@@ -345,8 +348,8 @@ function NewPolicy({ reload, policies }: { reload: () => void; policies: readonl
           </NativeSelect>
         </label>
         <label className="flex min-w-0 flex-col gap-1.5 text-[13px] font-medium">
-          한도{d.metric === "wall_ms" ? "(밀리초)" : d.metric === "usd" ? "(USD)" : ""}
-          <Input type="number" min={0} step={d.metric === "usd" ? "0.01" : "1"} value={d.limit} disabled={d.unlimited} onChange={(e) => set("limit", e.target.value)} placeholder={d.unlimited ? "무제한" : "예: 20"} />
+          한도({LIMIT_UNIT[d.metric]})
+          <Input type="number" min={0} step={d.metric === "usd" ? "0.01" : d.metric === "wall_ms" ? "0.5" : "1"} value={d.limit} disabled={d.unlimited} onChange={(e) => set("limit", e.target.value)} placeholder={d.unlimited ? "무제한" : "예: 20"} />
         </label>
         <label className="flex min-w-0 flex-col gap-1.5 text-[13px] font-medium">
           경고 알림(%)
@@ -379,7 +382,7 @@ function NewPolicy({ reload, policies }: { reload: () => void; policies: readonl
           freeze={() => d}
           changed={(f) => f !== d}
           confirmTitle="이 예산을 만들까요?"
-          confirm={`${SCOPE[d.scope]} ${targetName} · ${METRIC[d.metric]} · ${WINDOW[d.window]}: ${d.unlimited ? "무제한(막지 않음)" : `한도 ${d.limit}${d.hardStop ? " — 닿으면 새 맡기기를 멈춰요" : " — 알림만"}`}`}
+          confirm={`${SCOPE[d.scope]} ${targetName} · ${METRIC[d.metric]} · ${WINDOW[d.window]}: ${d.unlimited ? "무제한(막지 않음)" : `한도 ${d.limit.trim()}${d.metric === "runs" || d.metric === "wall_ms" ? "" : " "}${LIMIT_UNIT[d.metric]}${d.hardStop ? " — 닿으면 새 맡기기를 멈춰요" : " — 알림만"}`}`}
           onAct={(f) =>
             post("/api/budgets", {
               scope: f.scope,
@@ -387,7 +390,7 @@ function NewPolicy({ reload, policies }: { reload: () => void; policies: readonl
               metric: f.metric,
               window: f.window,
               unlimited: f.unlimited,
-              ...(f.unlimited ? {} : { limit: f.limit.trim(), softPct: f.softPct.trim(), hardStop: f.hardStop }),
+              ...(f.unlimited ? {} : { limit: limitToServer(f.metric, f.limit), softPct: f.softPct.trim(), hardStop: f.hardStop }),
             })
           }
           ok="예산을 만들었어요"

@@ -11,6 +11,7 @@ import { transformSync } from "esbuild";
 import * as brains from "../../ui/src/lib/brains.ts";
 import * as labels from "../../ui/src/lib/labels.ts";
 import * as formWhy from "../../ui/src/lib/form-why.ts";
+import * as format from "../../ui/src/lib/format.ts";
 import { permissions, permitMock } from "../helpers/permit-mock.ts";
 import type { Brain, BrainProbe } from "../../ui/src/lib/types.ts";
 import { parseProfile } from "../../src/brains/registry.ts";
@@ -432,6 +433,7 @@ function loadUi(file: string, extra: string, mocks: Record<string, unknown>) {
       if (name in mocks) return mocks[name];
       if (name === "@/lib/confirm") return confirmLib; // 확인창 문구는 순수 함수 — 진짜를 쓴다(ORB-251)
       if (name === "@/hooks/use-directory") return { useDir: () => ({ agents: [] }) }; // 두뇌 지우기 확인창이 쓰는 에이전트를 찾는다
+      if (name === "@/lib/format") return format; // 시간 글(span — '제한 30분')은 순수 함수 — 진짜를 쓴다(ORB-296)
       return loose;
     },
   });

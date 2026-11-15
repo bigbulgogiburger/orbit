@@ -131,7 +131,7 @@ function Comparison({ detail }: { detail: Detail }) {
       {c.gradeRunId && <p className="break-all text-xs">채점 실행 {c.gradeRunId}</p>}
       {c.grade?.expectations.map((g, i) => <div key={i}><p><Tone tone={g.passed ? "ok" : "bad"}>{g.passed ? "통과" : "실패"}</Tone> {g.text}</p><blockquote className="mt-1 whitespace-pre-wrap break-words border-l-2 pl-3">{g.evidence}</blockquote></div>)}
     </div>)}
-    <Notice tone="info">채점 못 한 칸은 통과율 분모에서 뺐어요. 채점 통과는 승인이 아닙니다.</Notice>
+    <Notice tone="info">채점 못 한 칸은 통과율 분모에서 뺐어요. 채점 통과는 승인이 아니에요.</Notice>
   </div>;
 }
 /** 대화마다 고른 탭(초안·시험·평가) — 저장 뒤 새 반복을 다시 읽어 화면이 다시 그려져도 방금 보던 탭에 머문다(ORB-295 S46). */
@@ -200,7 +200,7 @@ function DraftWorkspace({ detail, refresh }: { detail: Detail; refresh: () => vo
         </TabsContent>
         <TabsContent value="grades" className="space-y-4"><Comparison detail={detail} /><FeedbackEditor key={detail.iteration} detail={detail} lockWhy={firstWhy(lockWhy, [detail.iteration < 0, NO_DRAFT_WHY])} refresh={refresh} /></TabsContent>
       </Tabs>
-      <div className="mt-4"><FormActions><ActionButton className="rounded-full" disabled={editWhy !== null} disabledReason={editWhy} freeze={() => d.iteration} changed={(n) => n !== d.iteration} onAct={() => post<{ approval: { id: string } }>(`/api/skills/drafts/${enc(d.id)}/propose`, {})} after={(p) => { refresh(); go(`#/approvals/${enc(p.approval.id)}`); }}>제안하기</ActionButton></FormActions><p className="mt-2 text-right text-xs text-muted-foreground">채점 통과는 승인이 아닙니다. 승인 카드에 답하고 적용해야 켜져요.</p></div>
+      <div className="mt-4"><FormActions><ActionButton className="rounded-full" disabled={editWhy !== null} disabledReason={editWhy} freeze={() => d.iteration} changed={(n) => n !== d.iteration} onAct={() => post<{ approval: { id: string } }>(`/api/skills/drafts/${enc(d.id)}/propose`, {})} after={(p) => { refresh(); go(`#/approvals/${enc(p.approval.id)}`); }}>제안하기</ActionButton></FormActions><p className="mt-2 text-right text-xs text-muted-foreground">채점 통과는 승인이 아니에요. 승인 카드에 답하고 적용해야 켜져요.</p></div>
     </Section>
   </div>;
 }
