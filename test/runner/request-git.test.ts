@@ -102,7 +102,9 @@ test("ORB-79: shared snapshot은 HEAD 이동 중에도 head·tree·diff·patch·
   assert.equal(nextCurrent.instructionsFingerprint, expectedInstructions);
   const nextCard = (await assessCard(second.ctx, s.home));
   assert.ok(nextCard.ok);
-  assert.equal(nextCard.view.ai.state, "STALE");
+  // 새 tree 에는 이 변경의 리뷰가 없다 — 앞 변경의 리뷰를 빌려 '오래됨'으로 보이지 않고 게이트처럼 '미실행'(ORB-301). 옛 리뷰를 인정하지 않는 것은 같다.
+  assert.equal(nextCard.view.ai.state, "NOT_RUN");
+  assert.equal(nextCard.view.ai.reviewId, null, "앞 변경의 리뷰를 새 변경의 리뷰로 보였다");
 });
 
 test("ORB-79: 다음 카드 계산은 리뷰·정책·만료·승인 설정 변경을 기억된 판정으로 덮지 않는다", async () => {

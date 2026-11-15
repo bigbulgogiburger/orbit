@@ -22,7 +22,7 @@
 
 ## 시험
 - 새 `test/web/orb301-display.test.ts`(s4) 6건 — context 장소 검진 뒤 하트비트 엔진 true·context 바꾸면 null / 배포 카드 STALE_COMMIT 만료·한국어·적용 문구 ESTOP 원어 없음 / 배포 결과가 본문 위 / 진단 줄 ESTOP 풀림·API 의 `estop` 이 켬·끔을 따라감 / 사람이 누른 진단 깨움 = manual·human·'사람이 깨움 · 관측 진단' / 홈 제목·칩 하나·tree 문구. 고친 파일만 되돌리면 여섯 다 단언으로 실패(확인함)
-- 고친 단언: `test/runner/card.test.ts`(새 tree 의 AI 리뷰 = `NOT_RUN`·reviewId 없음 — 옛 '오래됨' 단언을 같은 세기로 바꿈) · `test/delegate/delegate.test.ts`(멈춤 요약에 '사람이 멈췄어요'·작업공간 경고 없음 — 단언 더함) · `test/observe/observe.test.ts`(`begin` 에 `trigger` 인자)
+- 고친 단언: `test/runner/card.test.ts`(새 tree 의 AI 리뷰 = `NOT_RUN`·reviewId 없음 — 옛 '오래됨' 단언을 같은 세기로 바꿈) · `test/runner/request-git.test.ts`(ORB-79 — HEAD 가 움직인 뒤 새 카드 AI 칸 `NOT_RUN`·reviewId 없음, 전량 게이트에서 찾음) · `test/delegate/delegate.test.ts`(멈춤 요약에 '사람이 멈췄어요'·작업공간 경고 없음 — 단언 더함) · `test/observe/observe.test.ts`(`begin` 에 `trigger` 인자)
 
 ## 화면 확인
 - 2026-11-15 맥 · 이 가지 데몬(임시 홈, ORBIT_DEV=1, 127.0.0.1:4814) · Aside repl — 씨앗: 앞 변경 검사·AI 리뷰 → 새 커밋은 검사만, 사람이 누른 관측 진단 깨움, 사람이 멈춘 맡기기 실행. 홈 요약 칩 셋('결정 0 · 적용 대기 0' / '막힘·빈틈 1 · 경보 0' / '일하는 중'), 소식 '맡기기 실행을 멈췄어요 · 사람이 멈췄어요(두뇌)'(작업공간 경고 없음) / 하트비트 최근 깨움 '사람이 깨움 · 관측 진단' / 결정 카드 AI 리뷰 '미실행'(게이트와 같음)·'변경 내용(tree)이나 정책이 바뀌면 … 내용이 같은 커밋(빈 커밋·메시지만 고침)은 그대로 이어져요' — 스크린샷 scratchpad `u301/orb301-{home,heartbeat,repo}.jpg`(커밋 안 함). 배포 카드(Jenkins)·docker 장소 검진은 실제 대상이 없어 시험으로만 확인(`orb301-display` 1·6번). 데몬 내림
