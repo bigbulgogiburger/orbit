@@ -171,7 +171,7 @@ export class Jenkins {
           const found = params.filter(p => p.name === name);
           if (found.length !== 1 || found[0]!.value !== value) fail("BUILD_PARAMETERS_MISMATCH");
         }
-        if (b.building === true) { d.status = "running"; onProgress?.(); }
+        if (b.building === true) { d.status = "running"; d.reason = "BUILD_RUNNING"; onProgress?.(); } // GUARD:orb317-running-reason — 대기열 이유(QUEUE_WAITING)를 남기지 않는다
         else {
           if (b.result === "FAILURE" || b.result === "ABORTED") { d.status = b.result === "FAILURE" ? "failed" : "aborted"; d.reason = "JENKINS_" + String(b.result); return; }
           const revisions = actions.map(a => (a.lastBuiltRevision as { SHA1?: unknown } | undefined)?.SHA1).filter(x => x !== undefined);

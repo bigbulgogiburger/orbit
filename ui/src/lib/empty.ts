@@ -47,6 +47,15 @@ export const workNeed = (projects: readonly P[]): Need | null => (projects.lengt
 /** 정기 점검 더하기(ORB-312 7) — 프로젝트가 없으면 '고르세요'뿐인 칸 대신 관측 1단계와 같은 안내와 단추(저장소 붙이기·빈 프로젝트 만들기). */
 export const routineNeed = (projects: readonly P[]): Need | null => (projects.length === 0 ? NEED_PROJECT : null);
 
+/**
+ * 배포 대상 칸 맨 위 빈 상태(ORB-317 G-13) — 꺼진 대상만 있으면 '아직 없어요'로 새로 더하게 이끌지 않고, 바로 아래 '꺼진 대상 N개'를 다시 켜라고 한다
+ * (카드 받기 칸 deployNeed 와 같은 말). 대상이 정말 없을 때만 「배포 대상 추가」 안내.
+ */
+export function deployTargetsEmpty(offTargets: number, canConfigure: boolean): { title: string; hint: string } {
+  if (offTargets > 0) return { title: "켜진 배포 대상이 없어요", hint: canConfigure ? `아래 '꺼진 대상 ${offTargets}개'에서 다시 켜고 대상 확인을 해 주세요. 다른 Jenkins job 이면 「배포 대상 추가」를 써요.` : `꺼진 대상이 ${offTargets}개 있어요 — 다시 켜는 일은 이 프로젝트를 관리하는 사람에게 부탁해 주세요.` }; // GUARD:orb317-off-empty
+  return { title: "아직 배포 대상이 없어요", hint: canConfigure ? "아래 「배포 대상 추가」에서 Jenkins 주소와 job 을 넣고, 사용자 이름·토큰을 저장한 뒤 대상 확인을 눌러요." : "배포 대상은 이 프로젝트를 관리하는 사람이 더해요." };
+}
+
 /** 프로젝트 화면의 배포 대상 칸 — 「배포 대상 추가」 양식과 「꺼진 대상」 접힘(같은 화면에서 펼치고 초점, ORB-292). */
 export const deployAddId = (projectId: string): string => `deploy-add-${projectId}`;
 export const deployOffId = (projectId: string): string => `deploy-off-${projectId}`;

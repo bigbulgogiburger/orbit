@@ -358,7 +358,8 @@ export function applyApproval(app: App, id: string, actor: string): Approval {
     app.bus.emit("approval", { id: a.id, projectId: a.projectId ?? undefined });
     return { a: getApproval(app, a.id), stale: null };
   });
-  if (out.stale !== null) throw new OrbitError("CONFLICT", `적용 직전 확인에 걸려 카드를 만료했어요(효력 없음): ${out.stale}`);
+  // expired: 화면이 이 거절을 버전 충돌(「새로 읽기」)로 보지 않고 그 카드 종류의 다음 길을 붙인다(ORB-317 K-53). projectId·version 은 싣지 않는다.
+  if (out.stale !== null) throw new OrbitError("CONFLICT", `적용 직전 확인에 걸려 카드를 만료했어요(효력 없음): ${out.stale}`, { expired: true, kind: out.a.kind });
   return out.a;
 }
 

@@ -96,7 +96,10 @@ test("ORB-254 카드 안 말투 해요체 — 서버 결정 카드 선택지 효
   assert.equal(cardText.reasonText("검사 통과·사람 검토 기록 있음·빈틈 없음. 그래도 내용을 직접 보고 정하세요"), "검사 통과·사람 검토 기록 있음·빈틈 없음. 그래도 내용을 직접 보고 정해 주세요");
   assert.match(card, /reason: `빈틈이 \$\{gaps\.length\}개 있다 — 먼저 메우세요`/);
   // 확인창의 효과 글도 해요체로
-  assert.match(src("ui/src/pages/approvals.tsx"), /\$\{effectText\(o\.effect\)\}/);
+  // ORB-317: 확인창 본문은 receiptConfirmText(같은 말 두 번 없이) — 그 안에서 효과 글은 effectText 를 지난다
+  assert.match(src("ui/src/pages/approvals.tsx"), /confirm=\{receiptConfirmText\(o\.answer, o\.effect\)\}/);
+  assert.match(src("ui/src/lib/card-text.ts"), /export function receiptConfirmText\(answer: string, effect: string\): string \{\n  const e = effectText\(effect\);/);
+  for (const ans of ["approve", "reject", "hold"]) assert.doesNotMatch(cardText.receiptConfirmText(ans, "접수한 뒤 적용할 때 조건을 다시 확인하고 효과를 냅니다."), /니다/);
 });
 
 test("ORB-254 승인 카드: 종류 표지는 요청 방향대로, 무인 실행 카드 본문 해요체, 적용 확인창은 누른 낱말, 적용 뒤 본문은 그때 상황이라고", () => {

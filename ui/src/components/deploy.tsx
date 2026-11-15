@@ -8,9 +8,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { ApiError, api, del, enc, post } from "@/lib/api";
-import { budgetHoldText, deployErrorText, deployNextSteps } from "@/lib/deploy-text";
+import { appVerificationText, budgetHoldText, deployErrorText, deployNextSteps } from "@/lib/deploy-text";
 import { ARTIFACT_HINT, DEFAULT_PICK_HINT, FREESTYLE_STEPS, JENKINS_NEEDS, JENKINSFILE_EXAMPLE, PIPELINE_FIRST_RUN, TARGET_DELETE_CONFIRM, TARGET_DELETING_NOTE, TARGET_KEEP_NOTE, TOKEN_HOW, checkLines, checksOf, pickTarget, targetOffConfirm } from "@/lib/deploy-guide";
-import { deployAddId, deployListId, deployNeed, deployOffId } from "@/lib/empty";
+import { deployAddId, deployListId, deployNeed, deployOffId, deployTargetsEmpty } from "@/lib/empty";
 import { secretDeleteConfirm } from "@/lib/confirm";
 import { lostTargetName, lostTargetText } from "@/lib/concurrent";
 import { DEPLOY_STATE, TARGET_STATE } from "@/lib/labels";
@@ -157,7 +157,7 @@ export function DeploymentStatus({d,reload}:{d:Deployment;reload:()=>void}) {
   <div className="flex flex-wrap items-center gap-2"><StateBadge k={d.status} table={DEPLOY_STATE}/><span className="min-w-0 [overflow-wrap:anywhere]">{why.text}</span><CodeHint code={why.code}/></div>
   {deployRetryable(d.status)&&<p className="text-xs text-muted-foreground">같은 카드로는 다시 보내지 않아요. <a className="font-medium text-foreground underline" href={"#/projects/"+enc(d.projectId)}>새 배포 카드 받으러 가기</a></p>}
   {/* 고정폭은 id·번호에만 — 한국어 낱말(대기열·빌드·미확인)은 비례 글꼴(ORB-316 Z-21·G-31) */}
-  <p className="flex flex-wrap gap-x-2 text-xs"><span className="min-w-0 break-all font-mono">{d.id}</span><span className="whitespace-nowrap">· 대기열 {d.queueId==null?"미확인":<span className="font-mono">#{d.queueId}</span>}</span><span className="whitespace-nowrap">· 빌드 {d.buildNumber==null?"미확인":<span className="font-mono">#{d.buildNumber}</span>}</span></p><p>{d.appVerification}</p>
+  <p className="flex flex-wrap gap-x-2 text-xs"><span className="min-w-0 break-all font-mono">{d.id}</span><span className="whitespace-nowrap">· 대기열 {d.queueId==null?"미확인":<span className="font-mono">#{d.queueId}</span>}</span><span className="whitespace-nowrap">· 빌드 {d.buildNumber==null?"미확인":<span className="font-mono">#{d.buildNumber}</span>}</span></p><p>{appVerificationText(d.appVerification)}</p>
   {d.lockReleased?<Notice tone="warn">결과를 모른 채 사람이 잠금을 풀었어요. {dir.personName(d.lockReleased.by)} · <When iso={d.lockReleased.at}/></Notice>:d.status==="unknown"?<div className="flex flex-wrap gap-2">
    <ActionButton variant="outline" size="sm" onAct={()=>post("/api/deploy/deployments/"+enc(d.id)+"/reconcile")} after={refresh}>상태 다시 확인(GET만)</ActionButton>
    {session?.person.role==="owner"&&<ActionButton variant="destructive" size="sm" danger
@@ -185,7 +185,7 @@ export function DeployPanel({projectId,root,settings=false,history=true}:{projec
  // 칸 머리 틀(ORB-316 G-31) — 저장소·에이전트 칸처럼 설명은 제목 아래 작은 부제, 대상 추가는 머리 오른쪽 단추(누르면 아래 양식을 펼쳐 첫 칸으로)
  const addHead=settings&&q.data.canConfigure?<Button variant="ghost" size="sm" className="rounded-full" onClick={()=>focusSection(deployAddId(projectId))}><Plus/> 배포 대상 추가</Button>:undefined;
  return <Section title={settings?"배포 대상":"배포"} description="사람이 적용한 카드로 Jenkins에 한 번만 요청해요." action={addHead}><div className="space-y-4">
-  {settings&&!q.data.targets.some(t=>!t.archived)&&<EmptyState compact title="아직 배포 대상이 없어요" hint={q.data.canConfigure?"아래 「배포 대상 추가」에서 Jenkins 주소와 job 을 넣고, 사용자 이름·토큰을 저장한 뒤 대상 확인을 눌러요.":"배포 대상은 이 프로젝트를 관리하는 사람이 더해요."}/>}
+  {settings&&!q.data.targets.some(t=>!t.archived)&&<EmptyState compact {...deployTargetsEmpty(q.data.targets.filter(t=>t.archived).length,q.data.canConfigure)}/>}
   {settings&&q.data.canConfigure&&<><Notice tone="info">연결 저장 → 사용자 이름·토큰 입력 → 대상 확인 순서예요. 계정에 Jenkins ExtendedRead 권한이 있으면 job 설정(config.xml)이 바뀐 것까지 확인하고, 없으면 파라미터 이름만 확인하고 진행해요.</Notice><TargetEditor key={"new:"+fresh} projectId={projectId} reload={reload} onSaved={()=>setFresh(n=>n+1)}/></>}
   {settings&&q.data.targets.filter(t=>!t.archived).map(t=><div key={t.id} id={t.id===q.data!.targets.find(x=>!x.archived)?.id?deployListId(projectId):undefined} tabIndex={-1} className="space-y-3 rounded-xl border p-4 outline-none"><div className="flex flex-wrap gap-2"><b>{t.name}</b><StateBadge k={t.enabled?"enabled":"unverified"} table={TARGET_STATE}/>{t.enabled&&t.configUnread&&<Tone tone="warn">job 설정 못 읽음 · 확인 없이 보냄</Tone>}{t.id===q.data!.defaultTargetId&&<Tone tone="ok">기본</Tone>}</div><p className="text-xs break-keep [overflow-wrap:anywhere]">{t.endpoint} · {t.job} · {TRANSPORT_TEXT[t.transport.kind]??t.transport.kind}</p>
    <LastVerifyLine t={t}/>

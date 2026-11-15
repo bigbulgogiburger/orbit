@@ -229,6 +229,8 @@ export function deployReasonLine(d: { status: string; reason: string; lockReleas
   if (reason === "COMMIT_NOT_ON_REMOTE") return { text: "원격에 올라가지 않은 커밋일 수 있어요 — 원격에 올렸는데도 이 말이 나오면 터미널에서 git fetch 한 뒤 다시 해 주세요", code: reason };
   if (reason === "TRANSPORT_IDENTITY_CHANGED") return { text: "운반 정체가 바뀌어 조정할 수 없어요. 전체 owner가 결과 모름으로 확인하고 잠금을 풀어 주세요.", code: reason };
   if (reason === "") return { text: "", code: null };
+  // 실행 중인데 대기열 이유가 남은 옛 기록 — 상태 기준으로 말한다(ORB-317 G-16, 새 기록은 서버가 BUILD_RUNNING)
+  if (d.status === "running" && reason === "QUEUE_WAITING") return { text: deployErrorText("BUILD_RUNNING"), code: "BUILD_RUNNING" }; // GUARD:orb317-running-text
   const t = deployErrorText(reason);
   if (t !== reason) return { text: t, code: isCode(reason) ? reason : null };
   if (!isCode(reason)) return { text: reason, code: null };

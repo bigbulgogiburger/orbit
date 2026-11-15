@@ -36,6 +36,17 @@ export function subjectText(subjectKey: string | null | undefined, nameOf: (id: 
   return subjectKey.split(":").map((part) => nameOf(part) ?? part).join(" · "); // GUARD:orb315-subject-name
 }
 
+/**
+ * 승인 카드 접수 확인창 본문 — 공통 안내와 선택지 효과가 같은 말을 두 번 하지 않게(ORB-317 E-24·G-15).
+ * 보류는 효력이 없는 기록이라 '적용해야 생겨요'를 붙이지 않고, 효과 글이 이미 '다시 확인'을 말하면 공통 안내에서 그 말을 뺀다.
+ */
+export function receiptConfirmText(answer: string, effect: string): string {
+  const e = effectText(effect);
+  if (answer === "hold") return e;
+  const recheck = /다시 확인|다시 보고|다시 봐/.test(e); // GUARD:orb317-receipt-once
+  return recheck || answer !== "approve" ? `접수만으로는 효력이 없어요 — '적용'을 눌러야 생겨요. ${e}` : `접수만으로는 효력이 없어요 — '적용'을 눌러야 생기고, 적용할 때 조건을 다시 확인해요. ${e}`;
+}
+
 /** 선택지 효과 글(해요체). */
 export function effectText(effect: string): string {
   return EFFECT[effect] ?? effect;
@@ -87,6 +98,8 @@ export function endedCardView(a: EndedCard, newer: { id: string } | null = null)
         ? { text: "일감 보기", href: work }
         : a.kind === "time-confirm"
           ? { text: "공수 탭에서 카드 새로 받기", href: "#/sism?tab=time" } // ORB-318 S083: 만료 띠에 다음 길
+        : a.kind === "skill-activate"
+          ? { text: "스킬 화면에서 다시 제안", href: "#/skills" } // ORB-317 K-53 — 알림(errorNext)과 같은 길
           : null;
   if (a.status === "superseded" || reason === "view-changed")
     return { title: "대체됨", text: newer ? "카드 내용이 바뀌어 새 판이 나왔어요 — 새 판에서 답해 주세요." : "카드 내용이 바뀌어 새 판으로 대체됐어요.", code, next: again };

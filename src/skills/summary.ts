@@ -7,6 +7,7 @@
 //  · 자동 요청은 "되풀이"가 근거일 때만(ORB-200): 같은 프로젝트·같은 에이전트의 대상 위임 run 이 이번 것 포함 2개 이상이어야 줄을 남긴다.
 //    센 run id 들을 줄에 남기지만 참고일 뿐 — 요약을 시작할 때 DB 에서 다시 세어(통과 영수증까지) 2개 미만이면 두뇌를 부르지 않는다.
 //    사람 요청(줄의 trigger 가 human)만 run 하나가 근거. trigger 가 모르는 값이면 자동으로 본다(R1 — 업그레이드 전 줄은 목록이 NULL).
+import { josa } from "../core/josa.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -274,7 +275,7 @@ async function summarize(app: App, sourceRunId: string, trigger: "human" | "auto
       settle(app, sourceRunId, "failed", { reason });
       return { outcome: "failed", runId: r.id, reason };
     }
-    endRun(app, r.id, { status: "succeeded", outcome: "proposed", summary: `스킬 ${p.skill.name} v${p.skill.version} 을 제안했어요 — 승인 카드를 적용해야 켜져요`, refs: { skillId: p.skill.id, cardIds: [p.approval.id] }, ...cost });
+    endRun(app, r.id, { status: "succeeded", outcome: "proposed", summary: `스킬 ${p.skill.name} v${p.skill.version}${josa(`v${p.skill.version}`, "을", "를")} 제안했어요 — 승인 카드를 적용해야 켜져요` /* GUARD:orb317-skill-josa */, refs: { skillId: p.skill.id, cardIds: [p.approval.id] }, ...cost });
     settle(app, sourceRunId, "done", { skillId: p.skill.id });
     return { outcome: "proposed", runId: r.id, skillId: p.skill.id, approvalId: p.approval.id };
   } catch (e) {

@@ -24,6 +24,7 @@ export function isStaleConflict(e: unknown): boolean {
   if (!isConflictError(e)) return false;
   const x = e as { code?: unknown; hint?: unknown; detail?: unknown; raw?: unknown; message?: unknown };
   if (x.code === "HOLD") return false; // GUARD:orb292-stale-only
+  if (expiredKind(e) !== null) return false; // 적용 직전 확인에 걸려 만료된 카드 — 다시 읽어도 만료 그대로(ORB-317 K-53)
   if ((typeof x.code === "string" && STALE_CODES.has(x.code)) || (typeof x.hint === "string" && STALE_CODES.has(x.hint))) return true;
   if (x.detail !== null && typeof x.detail === "object" && "version" in x.detail) return true;
   const raw = typeof x.raw === "string" && x.raw !== "" ? x.raw : typeof x.message === "string" ? x.message : "";
@@ -32,7 +33,20 @@ export function isStaleConflict(e: unknown): boolean {
 
 /** 거절 알림의 단추 — 버전 충돌이면 「새로 읽기」, 막힘 코드면 그 화면, 다른 프로젝트를 가리키면 그 프로젝트. 없으면 null. */
 export type ErrorNext = { kind: "reload" } | { kind: "go"; label: string; href: string };
+
+/** 적용 직전 확인에 걸려 서버가 카드를 만료했는가 — 그 카드 종류(서버 detail.expired·kind). 아니면 null. */
+function expiredKind(e: unknown): string | null {
+  const d = e !== null && typeof e === "object" ? (e as { detail?: unknown }).detail : null;
+  if (d === null || typeof d !== "object" || (d as { expired?: unknown }).expired !== true) return null;
+  const k = (d as { kind?: unknown }).kind;
+  return typeof k === "string" ? k : "";
+}
+/** 만료된 카드 종류의 다음 길 — 스킬 켜기 카드는 스킬 화면에서 다시 제안(카드 끝 줄 endedCardView 와 같은 길). */
+export const SKILL_AGAIN = { label: "스킬 화면에서 다시 제안", href: "#/skills" } as const;
+
 export function errorNext(e: unknown): ErrorNext | null {
+  const expired = expiredKind(e);
+  if (expired !== null) return expired === "skill-activate" ? { kind: "go", ...SKILL_AGAIN } : null; // GUARD:orb317-expired-next
   if (isStaleConflict(e)) return { kind: "reload" };
   if (e === null || typeof e !== "object") return null;
   const x = e as { hint?: unknown; detail?: unknown };

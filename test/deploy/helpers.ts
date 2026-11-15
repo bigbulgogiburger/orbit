@@ -27,7 +27,7 @@ export async function world(tls?: {key:Buffer;cert:Buffer}, disk = false, opts: 
   const branch = git(repo.dir, ["symbolic-ref", "--short", "HEAD"]).trim();
   git(repo.dir, ["update-ref", "refs/remotes/origin/" + branch, repo.head]);
   const state = { posts: 0, gets: 0, xml: XML, result: "SUCCESS", revision: repo.head as string | null, drop: false, status: 201, buildParams: true, params: {} as Record<string, string>, auth: [] as string[], closes: 0, open: null as (() => Promise<void>) | null, configWait: null as Promise<void>|null, configStatus: 200, paramNames: ["ORBIT_DEPLOYMENT_ID", "ORBIT_COMMIT"] as string[], beforePost: null as (()=>void)|null,
-    queueStatus: 200, queueExecutable: true, queueDrop: false, queueInvalid: false, queueWaitingPolls: 0, queuePolls: 0, queueCancelled: false, buildListed: false, buildListQueueId: 7, buildLists: 0, replyOrigin:null as string|null };
+    buildingPolls: 0, buildPolls: 0, queueStatus: 200, queueExecutable: true, queueDrop: false, queueInvalid: false, queueWaitingPolls: 0, queuePolls: 0, queueCancelled: false, buildListed: false, buildListQueueId: 7, buildLists: 0, replyOrigin:null as string|null };
   let endpoint = "";
   const handler: http.RequestListener = (req, res) => {
     const origin=state.replyOrigin??endpoint;
@@ -56,7 +56,7 @@ export async function world(tls?: {key:Buffer;cert:Buffer}, disk = false, opts: 
       state.buildLists++;
       res.end(JSON.stringify({builds:state.buildListed?[{number:42,queueId:state.buildListQueueId,actions:[{parameters:Object.entries(state.params).map(([name,value])=>({name,value}))}]}]:[]})); return;
     }
-    res.end(JSON.stringify({ number: 42, queueId: 7, building: false, result: state.result, actions: [{ parameters: state.buildParams ? Object.entries(state.params).map(([name,value]) => ({ name, value })) : [] }, ...(state.revision === null ? [] : [{ lastBuiltRevision: { SHA1: state.revision } }])] }));
+    res.end(JSON.stringify({ number: 42, queueId: 7, building: state.buildPolls++ < state.buildingPolls, result: state.result, actions: [{ parameters: state.buildParams ? Object.entries(state.params).map(([name,value]) => ({ name, value })) : [] }, ...(state.revision === null ? [] : [{ lastBuiltRevision: { SHA1: state.revision } }])] }));
   };
   const server=tls?https.createServer(tls,handler):http.createServer(handler);
   server.listen(0, "127.0.0.1"); await once(server, "listening");

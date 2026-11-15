@@ -5,7 +5,7 @@ import { ActionButton, Actor, CodeHint, EmptyState, ErrorState, IdChip, KV, Noti
 import { localizeTimes } from "@/lib/format";
 import { Markdown } from "@/components/markdown";
 import { ApplyRow, CardRecommend, answerOptions } from "@/components/card-answers";
-import { APPLIED_BODY_NOTE, effectText, endedCardView, kindLabel, subjectText } from "@/lib/card-text";
+import { APPLIED_BODY_NOTE, endedCardView, kindLabel, receiptConfirmText, subjectText } from "@/lib/card-text";
 import { cardBadge } from "@/lib/skills";
 import { Mascot } from "@/components/mascot";
 import { useApi } from "@/hooks/use-api";
@@ -280,7 +280,7 @@ export function ApprovalPage({ id }: { id: string }) {
                       }
                     }}
                     confirmTitle={`'${o.label}'${ro(o.label)} 접수할까요?`}
-                    confirm={`접수만으로는 효력이 없어요 — '적용'을 눌러야 생기고, 적용할 때 조건을 다시 확인해요. ${effectText(o.effect)}`}
+                    confirm={receiptConfirmText(o.answer, o.effect)}
                     confirmLabel={`${o.label}${ro(o.label)} 접수`}
                     danger={o.answer === "reject"}
                     ok={() => receiptToast(o.label)}

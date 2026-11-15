@@ -67,6 +67,7 @@ const DEPLOY_ERROR_TEXT: Record<string, string> = {
   ATTEMPT_RESERVED: "보낼 준비를 했어요.",
   QUEUED: "Jenkins 대기열에 들어갔어요.",
   QUEUE_WAITING: "Jenkins 대기열에서 빌드 시작을 기다려요.",
+  BUILD_RUNNING: "Jenkins 가 빌드를 돌리고 있어요.",
   JENKINS_SUCCESS_APP_PENDING: "Jenkins 빌드가 성공했어요. 앱이 잘 떴는지는 따로 확인해 주세요.",
   JENKINS_FAILURE: "Jenkins 빌드가 실패했어요. Jenkins 의 빌드 기록을 확인해 주세요.",
   JENKINS_ABORTED: "Jenkins 빌드가 중단됐어요. Jenkins 의 빌드 기록을 확인해 주세요.",
@@ -103,6 +104,11 @@ const DEPLOY_ERROR_TEXT: Record<string, string> = {
 };
 
 /** `CODE` → 표 문장, `CODE: 설명` → 설명만(표에 있는 코드일 때), 그 밖에는 원문 그대로. */
+/**
+ * 배포 기록의 앱 확인 글 — 옛 빌드가 남긴 개발 문구(' · 실측 대기')는 떼고 상태 글만(ORB-317 C-15). 새 기록은 서버가 이 꼴로 쓰지 않는다.
+ */
+export const appVerificationText = (text: string): string => text.replace(/\s*·\s*실측 대기$/, ""); // GUARD:orb317-app-verify
+
 export function deployErrorText(message: string): string {
   const m = /^([A-Z][A-Z_]{2,59})(?::\s*([\s\S]*))?$/.exec(message);
   if (!m) return message;

@@ -8,7 +8,7 @@ import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import { ApiError } from "../../ui/src/lib/api.ts";
 import * as brainsLib from "../../ui/src/lib/brains.ts";
-import { deployErrorText } from "../../ui/src/lib/deploy-text.ts";
+import { appVerificationText, deployErrorText } from "../../ui/src/lib/deploy-text.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
 import * as format from "../../ui/src/lib/format.ts";
 import * as budgetView from "../../ui/src/lib/budget-view.ts";
@@ -493,7 +493,7 @@ test("ORB-185 배포 기록의 reason 칸도 같은 번역을 지난다", () => 
   const mod = load("components/deploy.tsx", "", {
     "@/lib/store": sessionOf("approver"),
     "@/hooks/use-directory": { useDir: () => dirOf({ personName: () => "사람" }) },
-    "@/lib/deploy-text": { deployErrorText },
+    "@/lib/deploy-text": { appVerificationText, deployErrorText }, // ORB-317 옛 '실측 대기' 떼기
     "@/lib/run-text": runText, // ORB-255: 이유 문장은 run-text 의 deployReasonLine 이 deployErrorText 로 만든다(코드는 보조 표지 CodeHint 로만)
   });
   const d = (reason: string) => ({ id: "d1", status: "failed", reason, queueId: null, buildNumber: null, appVerification: "", updatedAt: "t", lockReleased: null });

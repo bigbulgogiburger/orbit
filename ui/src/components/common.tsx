@@ -428,6 +428,7 @@ export function ActionButton<T, F = undefined>({
   onAct,
   freeze,
   changed,
+  staleNote,
   children,
   confirm,
   confirmTitle,
@@ -446,6 +447,8 @@ export function ActionButton<T, F = undefined>({
   onAct: (frozen: F) => Promise<T>;
   freeze?: () => F;
   changed?: (frozen: F) => boolean;
+  /** 열린 사이 바뀌었을 때 창 안의 한 줄 — 무엇이 왜 바뀌었는지(병합 판정 등, ORB-317). 없으면 카드용 기본 문구. */
+  staleNote?: ReactNode;
   children: ReactNode;
   confirm?: ReactNode;
   confirmTitle?: ReactNode;
@@ -551,7 +554,7 @@ export function ActionButton<T, F = undefined>({
             </AlertDialogHeader>
             {stale && (
               <Notice tone="warn" icon={<span aria-hidden="true">↻</span>}>
-                <b>카드가 바뀌었어요</b> — 닫고 새 내용을 확인하세요.
+                {staleNote ?? <><b>카드가 바뀌었어요</b> — 닫고 새 내용을 확인해 주세요.</>}
               </Notice>
             )}
             <AlertDialogFooter>

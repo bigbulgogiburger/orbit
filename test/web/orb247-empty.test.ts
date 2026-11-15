@@ -64,7 +64,9 @@ test("ORB-247 일감 만들기·배포 카드 받기: 고를 것이 없으면 �
   const d = ui("components/deploy.tsx");
   assert.match(d, /const need=deployNeed\(usable\.length,targets\.filter\(t=>!t\.archived\)\.length,project\?\.repos\.length\?\?0,projectId,\{offTargets:targets\.filter\(t=>t\.archived\)\.length,here,manage:canConfigure\}\);/);
   assert.match(d, /\{need\?<div className="mt-3"><NeedBox need=\{need\}\/><\/div>:<form/);
-  assert.match(d, /title="아직 배포 대상이 없어요"/);
+  // 배포 대상 칸 빈 상태는 꺼진 대상 수를 아는 deployTargetsEmpty 로(ORB-317 G-13) — 대상이 정말 없을 때의 글은 그대로
+  assert.match(d, /<EmptyState compact \{\.\.\.deployTargetsEmpty\(q\.data\.targets\.filter\(t=>t\.archived\)\.length,q\.data\.canConfigure\)\}\/>/);
+  assert.match(ui("lib/empty.ts"), /return \{ title: "아직 배포 대상이 없어요"/);
 });
 
 test("ORB-247 빈 상태 안의 단추: 창구·실행 장소·하트비트·SI/SM 요청·프로젝트 상세·기억·홈·조직도", () => {

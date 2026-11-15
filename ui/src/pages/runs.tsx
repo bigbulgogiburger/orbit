@@ -127,7 +127,8 @@ export function RunsPage({ focus = { asked: false, id: null } }: { focus?: RunFo
         meta={
           <>
             {running > 0 && <Tone tone="info">● 실행 중 {running}</Tone>}
-            {failed > 0 && <Tone tone="bad">✕ 실패 {failed}</Tone>}
+            {/* 지금 거르기로 읽은 줄 안의 수 — 범위를 같이 말한다(ORB-317 D-19) */}
+            {failed > 0 && <Tone tone="bad">✕ 실패 {failed} · 보이는 {runs.length}건 중</Tone>}
             <Tone tone="muted">
               <Coins className="size-3" aria-hidden="true" /> {usd(spent)}
             </Tone>

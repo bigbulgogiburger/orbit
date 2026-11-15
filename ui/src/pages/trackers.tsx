@@ -19,6 +19,7 @@ import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { api, del, enc, post } from "@/lib/api";
 import { secretDeleteConfirm } from "@/lib/confirm";
+import { josa } from "@/lib/plain";
 import type { ToneName } from "@/lib/labels";
 import { bumpChange, toast } from "@/lib/store";
 import { EXPORT_SWITCH_CONFIRM, EXPORT_SWITCH_HELP, exportLine, type WorkExport } from "@/lib/tracker-export";
@@ -382,7 +383,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
             disabled={manageWhy !== null}
             onAct={async () => { setLeaving(true); try { const r = await del<{ warning?: string }>(`/api/trackers/${enc(t.id)}`); if (r.warning) toast(r.warning, "bad"); return r; } catch (e) { setLeaving(false); throw e; } }}
             confirmTitle="트래커를 뗄까요?"
-            confirm={`${t.display} 를 이 프로젝트에서 떼어요. 이미 가져온 일감은 지우지 않고 그대로 남아요(더는 맞추지 않아요).`}
+            confirm={`${t.display}${josa(t.display, "을", "를")} 이 프로젝트에서 떼어요. 이미 가져온 일감은 지우지 않고 그대로 남아요(더는 맞추지 않아요).`}
             confirmLabel="떼기"
             danger
             ok="뗐어요"
