@@ -135,7 +135,7 @@ export function proposeBrainPermission(app: App, runId: string): Approval | stri
   } catch {
     return "근거 run 이 없어요";
   }
-  if (r.kind !== "delegate") return "위임 run 이 아니에요";
+  if (r.kind !== "delegate") return "맡기기 run 이 아니에요";
   if (r.status === "running") return "아직 끝나지 않은 run 이에요";
   if (r.projectId === null || r.brain === null) return "프로젝트·두뇌 기록이 없는 run 이에요";
   const denials = writeDenials(r);

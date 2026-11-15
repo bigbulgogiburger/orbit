@@ -70,7 +70,7 @@ const errText = (app: App, e: unknown): string => hideSecrets(app, e instanceof 
 const CLEAN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f­ᅟᅠ᠎​‎‏‪-‮⁠-⁤⁦-⁯ㅤ﻿ﾠ]/g;
 const clean = (s: string, max: number): string => s.replace(/\r\n?/g, "\n").replace(CLEAN, " ").slice(0, max);
 
-function say(app: App, i: { projectId: string | null; kind: string; severity: "info" | "warn" | "urgent"; title: string; body?: string; ref?: string; dedupeKey: string }): void {
+function say(app: App, i: { projectId: string | null; kind: string; severity: "info" | "warn" | "urgent"; title: string; body?: string; ref?: string; dedupeKey: string; code?: string | null }): void {
   try {
     notify(app, { ...i, title: clean(i.title, 200).replace(/\n/g, " ").trim() || "하트비트", body: i.body === undefined ? undefined : clean(i.body, 4000) });
   } catch {
@@ -321,11 +321,12 @@ async function doWatch(app: App, w: Wake): Promise<Done> {
       projectId: p.id,
       kind: "heartbeat.watch",
       severity: "warn",
-      title: adm.code === "no_isolated_executor" ? `${p.name}: 변경 감지 — 검사는 사람이 누르세요` : `${p.name}: 변경 감지 — 자동 검사를 시작하지 않았어요`,
+      title: adm.code === "no_isolated_executor" ? `${p.name}: 변경 감지 — 무인 검사 조건이 없어 검사하지 않았어요` : `${p.name}: 변경 감지 — 자동 검사를 시작하지 않았어요`,
       // 막힌 이유를 첫 줄에(ORB-273 — 홈 피드는 본문 첫 줄만 보인다)
       body: `${adm.reason}\n${t.branch} 에 새 커밋 ${t.head.slice(0, 12)}.`,
       ref: `#/projects/${p.id}/repos/${repo.rootCommit}`,
       dedupeKey: `hb:watch-skip:${w.id}`,
+      code: adm.code, // 사유 코드 → 홈 피드 표지·다음 길(ORB-291 Codex r1)
     });
     return skip(app, w, adm.code, adm.reason);
   }
@@ -426,12 +427,12 @@ async function doPickup(app: App, w: Wake, lookup: WorkerLookup): Promise<Done> 
       projectId: work.projectId,
       kind: "heartbeat.pickup",
       severity: "info",
-      title: `${agent.name}: 할 일을 집었지만 맡길 일꾼(위임)이 아직 없어요`,
-      body: `${work.title}\n위임 기능이 붙기 전에는 사람이 직접 하세요.`,
+      title: `${agent.name}: 할 일을 집었지만 맡길 일꾼(맡기기)이 아직 없어요`,
+      body: `${work.title}\n맡기기 기능이 붙기 전에는 사람이 직접 해 주세요.`,
       ref: `#/work/${work.id}`,
       dedupeKey: `hb:no-worker:${w.id}`,
     });
-    return skip(app, w, "no-worker", "위임 일꾼이 등록되지 않았어요");
+    return skip(app, w, "no-worker", "맡기기 일꾼이 등록되지 않았어요");
   }
   // 착수 여부(카드만 낼지, 바로 시작할지)는 일꾼(위임)이 정한다. 하트비트는 결과를 적기만 한다.
   const res = await worker(app, { agentId: agent.id, workItemId: work.id, reason: w.reason, wakeId: w.id, workVersion: work.version });
@@ -593,17 +594,17 @@ function finishPickupRun(app: App, runId: string): void {
     if (reaped && work.checkoutRunId === r.id) return; // 연결을 남겨 reapRuns가 체크아웃을 놓은 뒤 틱에서 다시 받는다.
     if (r.refs.retryable === true || reaped) {
       if (work.status !== "todo" || work.checkoutRunId !== null || work.version !== (r.refs.workVersion as number) + 2 || work.assigneeAgentId !== r.agentId) {
-        skip(app, w, "stale", "위임 중 일감이나 담당이 바뀌었어요");
+        skip(app, w, "stale", "맡기는 중에 일감이나 담당이 바뀌었어요");
         return;
       }
-      handleFailure(app, { ...w, target: { ...w.target, workVersion: work.version, pickupVersion: w.target.pickupVersion ?? w.target.workVersion } }, new Transient(r.error ?? r.outcome ?? "위임 일시 실패"));
+      handleFailure(app, { ...w, target: { ...w.target, workVersion: work.version, pickupVersion: w.target.pickupVersion ?? w.target.workVersion } }, new Transient(r.error ?? r.outcome ?? "맡기기 일시 실패"));
     } else if (r.status === "succeeded" && r.outcome === "candidate" && work.status === "in_review") {
       finishWake(app, w.id, "done", { outcome: r.outcome });
       if (w.projectId !== null) clearStrikes(app, w.projectId);
     } else if (r.status === "cancelled" && r.outcome === "cancelled") {
-      skip(app, w, "cancelled", "사람이 위임을 멈췄어요");
+      skip(app, w, "cancelled", "사람이 맡기기를 멈췄어요");
     } else {
-      const msg = errText(app, r.error ?? r.outcome ?? "위임 종료를 확인하지 못했어요");
+      const msg = errText(app, r.error ?? r.outcome ?? "맡기기 종료를 확인하지 못했어요");
       finishWake(app, w.id, "failed", { outcome: "unconfirmed:hold", error: msg });
       if (r.status === "held" && work.status === "blocked") return; // 영구 실패는 막힌 일감으로 사람이 본다.
       if (w.projectId !== null && w.agentId !== null) {
@@ -654,7 +655,7 @@ export async function reconcile(app: App, now: Date = app.now(), opts: { workerO
       say(app, { projectId: r.projectId, kind: "heartbeat.reaped", severity: "warn", title: "실행 하나가 끝을 알리지 못하고 사라졌어요", body: `${r.kind} run ${r.id} — 결과를 믿지 않아요(실패로 닫음).`, ref: "#/runs", dedupeKey: `hb:reaped:${r.id}` });
     }
   });
-  step("위임 종료", () => {
+  step("맡기기 종료", () => {
     for (const w of claimedWakes(app)) {
       if (w.work !== "pickup") continue;
       let runId = w.runId;

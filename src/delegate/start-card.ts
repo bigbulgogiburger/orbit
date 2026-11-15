@@ -33,7 +33,9 @@ export const START_OPTIONS: readonly ApprovalOption[] = [
 // 카드 본문의 고지(ORB-145) — 정적 문구다. 프로젝트 장소를 여기서 읽지 않는다(장소가 바뀔 때마다 카드 해시가 바뀌지 않게).
 // 착수 카드는 두뇌 실행 승인이지 모델이 쓴 코드를 이 PC 에서 돌리라는 승인이 아니다 — 후보 검사는 검사 직전에 무인 실행 조건을 본다.
 export const CHECK_CONDITION_NOTE = "격리 실행 장소가 있으면 그 안에서, 적용된 무인 로컬 실행 허용 카드가 있으면 이 PC 에서 검사해요. 둘 다 없으면 후보를 검사하지 않고 보류한 뒤 알려요(no_isolated_executor).";
-export const ESTOP_CARD_NOTE = "모두 멈춤(ESTOP)이 켜지면 이 위임은 시작하지 않고, 이미 돌고 있으면 후보 검사 전에 멈춰요.";
+/** 일감 종류의 사람 말(화면 ui/src/lib/labels.ts WORK_KIND 와 같은 말). */
+const KIND_TEXT: Readonly<Record<string, string>> = { task: "작업", incident: "장애", change: "변경 요청", inquiry: "문의", routine: "정기 점검", alert: "알림" };
+export const ESTOP_CARD_NOTE = "모두 멈춤(ESTOP)이 켜지면 이 맡기기는 시작하지 않고, 이미 돌고 있으면 후보 검사 전에 멈춰요.";
 /** ESTOP 중이라 적용된 착수 줄을 집지 않고 기다릴 때 대기열 줄 result 에 남기는 고정 문구(화면이 이 값을 보고 안내를 바꾼다). */
 export const ESTOP_WAIT = "ESTOP 중 대기 — 모두 멈춤을 풀면 다음 틱에 시작";
 
@@ -96,7 +98,7 @@ export function startStaleReason(app: App, payload: Record<string, unknown>, o: 
 }
 
 registerApprovalKind(DELEGATE_START, {
-  label: "위임 착수",
+  label: "맡기기 착수",
   // 열거나 목록을 읽을 때도 낡음을 본다(ORB-289 E-22) — 일감·담당·두뇌·base 가 바뀐 카드는 '결정 대기'로 보이거나 답을 받지 않고 바로 만료.
   // 적용 때 다시 보는 것(fail-closed)은 그대로다.
   expireWhenStale: true,
@@ -141,7 +143,8 @@ export function proposeDelegateStart(app: App, o: { workItemId: string; agentId?
   const project = getProject(app, work.projectId);
   const title = clean(`${project.name}: '${clean(work.title, 120)}' 을(를) ${agent.name} 에게 맡길까요?`, 200);
   const body = [
-    `일감: ${clean(work.title, 200)} (${work.priority} · ${work.kind} · v${work.version})`,
+    // 사람 말로(ORB-291 S74) — 영어 종류·'v1' 대신 우선순위·종류·몇 번째 판
+    `일감: ${clean(work.title, 200)} (우선순위 ${work.priority} · ${KIND_TEXT[work.kind] ?? work.kind} · ${work.version}번째 판)`,
     `담당 에이전트: ${agent.name} · 두뇌: ${snap.brain}`,
     `저장소: ${repo.name} · 기본 브랜치 ${repo.branch} 의 커밋 ${snap.baseCommit.slice(0, 12)} 에서 시작`,
     `출처: ${work.source}${work.source === "local" ? "" : " (트래커에서 가져온 일감)"} · 만든 이: ${clean(creatorName(app, work.createdBy), 80)}`,
@@ -281,7 +284,7 @@ export async function startQueued(app: App): Promise<{ started: string[]; skippe
       try {
         const a = getApproval(app, id);
         const workItemId = a.payload.workItemId;
-        notify(app, { projectId: a.projectId, kind: "delegate.held", severity: "warn", title: "모두 멈춤(ESTOP) 중이라 위임 착수를 기다려요", body: `적용된 착수 카드를 시작하지 않고 기다려요 — ${ESTOP_WAIT}`, ref: typeof workItemId === "string" ? `#/work/${workItemId}` : null, dedupeKey: `delegate-queue-estop:${id}` });
+        notify(app, { projectId: a.projectId, kind: "delegate.held", severity: "warn", title: "모두 멈춤(ESTOP) 중이라 맡기기 착수를 기다려요", body: `적용된 착수 카드를 시작하지 않고 기다려요 — ${ESTOP_WAIT}`, ref: typeof workItemId === "string" ? `#/work/${workItemId}` : null, dedupeKey: `delegate-queue-estop:${id}` });
       } catch {
         /* 알림 실패는 결과를 바꾸지 않는다 */
       }
@@ -317,7 +320,7 @@ export async function startQueued(app: App): Promise<{ started: string[]; skippe
       out.skipped.push({ approvalId: id, reason });
       audit(app, "system", "delegate.queue.skip", id, { reason: clean(reason, 200) });
       try {
-        notify(app, { projectId: a.projectId, kind: "delegate.held", severity: "warn", title: "위임 착수를 하지 않았어요", body: clean(`적용된 착수 카드를 시작하지 않았어요 — ${reason}`, 1000), ref: typeof p.workItemId === "string" ? `#/work/${p.workItemId}` : null, dedupeKey: `delegate-queue:${id}` });
+        notify(app, { projectId: a.projectId, kind: "delegate.held", severity: "warn", title: "맡기기 착수를 하지 않았어요", body: clean(`적용된 착수 카드를 시작하지 않았어요 — ${reason}`, 1000), ref: typeof p.workItemId === "string" ? `#/work/${p.workItemId}` : null, dedupeKey: `delegate-queue:${id}` });
       } catch {
         /* 알림 실패는 결과를 바꾸지 않는다 */
       }

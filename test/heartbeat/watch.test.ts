@@ -29,11 +29,12 @@ test("변경 감시: 처음 틱은 기준만 잡고, 새 커밋이 오면 무인
   const [wk] = listWakes(w.app, { projectId: w.project.id });
   assert.deepEqual([wk?.source, wk?.work, wk?.status, wk?.skipReason, wk?.trigger], ["change", "watch", "skipped", "no_isolated_executor", "auto"]);
   assert.equal(wk?.target.head, head);
-  assert.match(wk?.error ?? "", /사람이 누르세요/, "건너뛴 이유가 화면에 보일 글로 남지 않았다");
+  assert.match(wk?.error ?? "", /실행 장소를 정하거나 프로젝트에서 무인 로컬 실행 허용 카드를 받아 주세요/, "건너뛴 이유가 화면에 보일 글로 남지 않았다"); // ORB-291 S53: 다음 길을 말한다
   assert.deepEqual(listRuns(w.app, { projectId: w.project.id }), [], "무인 조건 없이 검사 run 이 생겼다");
   const n = listNotifications(w.app, { projectId: w.project.id }).find((x) => x.kind === "heartbeat.watch");
   assert.equal(n?.severity, "warn");
-  assert.match(n?.title ?? "", /변경 감지 — 검사는 사람이 누르세요/);
+  assert.match(n?.title ?? "", /변경 감지 — 무인 검사 조건이 없어 검사하지 않았어요/);
+  assert.equal(n?.code, "no_isolated_executor", "알림에 사유 코드가 없어 홈 피드 다음 길이 빠진다(ORB-291)");
   const r2 = await reconcile(w.app);
   assert.deepEqual([r2.queued, r2.claimed], [0, 0], "같은 tree 를 다시 했다");
   assert.equal(listWakes(w.app, { projectId: w.project.id }).length, 1);

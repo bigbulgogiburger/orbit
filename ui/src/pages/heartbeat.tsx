@@ -446,7 +446,8 @@ export function HeartbeatPage() {
             {/* 모두 멈춤 중이면 '쉬는 중'이 아니라 멈춤 — 틱은 돌아도 새 자동 실행을 시작하지 않는다(ORB-268 S009) */}
             {o.estop.on ? <Tone tone="bad">■ 모두 멈춤</Tone> : o.tick.running ? <Tone tone="info">● 도는 중</Tone> : <Tone tone="muted">○ 쉬는 중</Tone>}
             {last?.at ? <When iso={last.at} prefix="마지막 틱 " /> : <span>아직 돈 적 없어요</span>}
-            {o.tick.nextAt ? <When iso={o.tick.nextAt} prefix="다음 틱 " /> : <span>이 화면의 데몬은 틱을 돌리지 않아요</span>}
+            {/* 멈춤 중엔 '다음 틱 곧' 대신 멈춤 — 틱은 돌아도 새 자동 실행은 없다(ORB-291 S08) */}
+            {o.estop.on ? <span>다음 틱: 멈춤 중(새 자동 실행 없음)</span> : o.tick.nextAt ? <When iso={o.tick.nextAt} prefix="다음 틱 " /> : <span>이 화면의 데몬은 틱을 돌리지 않아요</span>}
             {o.tick.intervalSec !== null && <span className="tnum">간격 {o.tick.intervalSec}초</span>}
           </>
         }

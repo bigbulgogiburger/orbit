@@ -361,8 +361,8 @@ test("ORB-187-server-field 실패 기억 제목에 일감 제목이 들어간다
   const a = found.find((m) => m.ref === withWork.id);
   const b = found.find((m) => m.ref === noWork.id);
   assert.ok(a && b, "실패 기억이 없다");
-  assert.ok(a.title.startsWith(`${[...long].slice(0, 80).join("")} — 위임 실패 원인: 빌드 시간 초과`), a.title);
-  assert.equal(b.title, "위임 실패 원인: 빌드 시간 초과");
+  assert.ok(a.title.startsWith(`${[...long].slice(0, 80).join("")} — 맡기기 실패 원인: 빌드 시간 초과`), a.title); // ORB-291 보이는 말
+  assert.equal(b.title, "맡기기 실패 원인: 빌드 시간 초과");
 });
 
 test("ORB-187-server-field reject: 80자로 자르기 전에 비밀을 가린다 — 잘린 비밀 앞부분이 실패 기억에 남지 않는다", () => {

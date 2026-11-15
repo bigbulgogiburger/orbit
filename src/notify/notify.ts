@@ -23,6 +23,8 @@ export type Notification = {
   dedupeKey: string | null;
   at: string;
   readAt: string | null;
+  /** 막힘·보류 사유 코드(no_isolated_executor·BUDGET_HARD·ESTOP 등) — 본문에는 붙이지 않는다(ORB-291). 없으면 null. */
+  code: string | null;
   deliveries: { channel: string; status: DeliveryStatus; detail: string; at: string }[];
 };
 
@@ -35,6 +37,8 @@ export function ensureNotify(app: App): void {
        notification_id TEXT NOT NULL, channel TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('sent','ambiguous','refused','failed')),
        detail TEXT NOT NULL DEFAULT '', at TEXT NOT NULL, PRIMARY KEY (notification_id, channel))`,
     "CREATE INDEX notifications_at ON notifications (at)",
+    // 막힘·보류 사유 코드(ORB-291) — 본문은 사람 말만, 코드는 화면의 작은 표지·다음 길용으로 따로
+    "ALTER TABLE notifications ADD COLUMN code TEXT",
   ]);
 }
 
@@ -53,6 +57,7 @@ function toNotification(app: App, r: Record<string, unknown>): Notification {
     dedupeKey: r.dedupe_key === null ? null : String(r.dedupe_key),
     at: String(r.at),
     readAt: r.read_at === null ? null : String(r.read_at),
+    code: r.code === null || r.code === undefined ? null : String(r.code),
     deliveries: all<Record<string, unknown>>(app.db, "SELECT * FROM notification_deliveries WHERE notification_id = ? ORDER BY at", id).map((d) => ({
       channel: String(d.channel),
       status: String(d.status) as DeliveryStatus,
@@ -62,7 +67,21 @@ function toNotification(app: App, r: Record<string, unknown>): Notification {
   };
 }
 
-export type NotifyInput = { projectId?: string | null; kind: string; severity?: Severity; title: string; body?: string; ref?: string | null; dedupeKey?: string | null };
+export type NotifyInput = { projectId?: string | null; kind: string; severity?: Severity; title: string; body?: string; ref?: string | null; dedupeKey?: string | null; code?: string | null };
+
+/** 사유 코드 모양 — 밑줄 든 대문자 코드(BUDGET_HARD)·ESTOP·밑줄 든 소문자 코드(no_isolated_executor). SSH·API 같은 약어는 코드가 아니다. */
+const CODE = "[A-Z][A-Z0-9]*_[A-Z0-9_]{1,58}|ESTOP|[a-z]+(?:_[a-z]+){1,8}";
+const REASON_CODE = new RegExp(`^(?:${CODE})$`);
+/**
+ * 본문의 "<코드>: 이유" 를 떼어 코드는 따로, 본문은 사람 말만(ORB-291) — 맨 앞 또는 "— " 뒤의 첫 코드 하나.
+ * 부르는 곳이 코드를 주면 그 코드를 쓰고 본문에서 같은 접두만 뗀다. 창구(바깥 메신저)로 가는 글도 같은 본문이다.
+ */
+export function splitReason(body: string, given?: string | null): { body: string; code: string | null } {
+  const m = new RegExp(`(^|— )(${CODE}): `).exec(body);
+  const code = given !== undefined && given !== null && REASON_CODE.test(given) ? given : m !== null ? m[2]! : null;
+  if (m === null || (code !== null && m[2] !== code)) return { body, code };
+  return { body: body.slice(0, m.index) + m[1] + body.slice(m.index + m[0].length), code };
+}
 
 /** 배송기 — 알림 하나를 바깥 창구로 보낸다. 결과를 돌려주면 기록한다. 던지면 failed. */
 export type Deliverer = (app: App, n: Notification) => Promise<{ status: DeliveryStatus; detail?: string } | null>;
@@ -88,7 +107,8 @@ export function notify(app: App, i: NotifyInput): { notification: Notification; 
   if (!KIND.test(i.kind)) throw new OrbitError("BAD_INPUT", `알림 종류 모양이 아니에요: ${i.kind}`);
   const severity = i.severity === undefined ? "info" : oneOfValue(i.severity, SEVERITIES, "심각도");
   const title = text(i.title, "알림 제목", { max: 200 });
-  const body = optText(i.body, "알림 내용", { max: 4000, multiline: true }) ?? "";
+  const reason = splitReason(optText(i.body, "알림 내용", { max: 4000, multiline: true }) ?? "", i.code);
+  const body = reason.body;
   const dedupeKey = i.dedupeKey === undefined || i.dedupeKey === null ? null : text(i.dedupeKey, "중복 키", { max: 200 });
   if (dedupeKey !== null) {
     const hit = one<Record<string, unknown>>(app.db, "SELECT * FROM notifications WHERE dedupe_key = ?", dedupeKey);
@@ -97,8 +117,8 @@ export function notify(app: App, i: NotifyInput): { notification: Notification; 
   const id = newId("ntf", app.now());
   run(
     app.db,
-    "INSERT INTO notifications (id, project_id, kind, severity, title, body, ref, dedupe_key, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    id, i.projectId ?? null, i.kind, severity, title, body, i.ref ?? null, dedupeKey, app.now().toISOString(),
+    "INSERT INTO notifications (id, project_id, kind, severity, title, body, ref, dedupe_key, at, code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    id, i.projectId ?? null, i.kind, severity, title, body, i.ref ?? null, dedupeKey, app.now().toISOString(), reason.code,
   );
   const n = getNotification(app, id);
   app.bus.emit("notification", { id, projectId: n.projectId ?? undefined });

@@ -116,7 +116,7 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
     // 이 PC 의 git 은 비동기로 — 상태 훑기·패치 옮기기 동안 데몬이 멈추지 않게(#55).
     const head = await tryGitAsync(cwd, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
     const h = head.stdout.trim();
-    if (head.status !== 0 || !OID.test(h)) return hold("ssh 실행 장소는 커밋 위의 git 작업 폴더(위임 후보)에서만 두뇌를 돌려요 — 이 폴더는 git 작업 폴더가 아니에요", false);
+    if (head.status !== 0 || !OID.test(h)) return hold("ssh 실행 장소는 커밋 위의 git 작업 폴더(맡기기 후보)에서만 두뇌를 돌려요 — 이 폴더는 git 작업 폴더가 아니에요", false);
     // 작업 폴더가 그 저장소의 맨 위여야 한다 — 하위 폴더면 바깥 저장소의 변경·경로가 섞인다(git apply 경로는 맨 위 기준).
     const top = await tryGitAsync(cwd, ["rev-parse", "--show-toplevel"]);
     if (top.status !== 0 || !sameDir(top.stdout.trim(), cwd)) return hold("ssh 실행 장소는 git 작업 폴더의 맨 위에서만 두뇌를 돌려요 — 이 폴더는 다른 저장소의 하위 폴더예요", false);

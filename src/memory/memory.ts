@@ -537,7 +537,7 @@ export function collectDecisions(app: App, limit = 100): number {
 // ── run 끝 — 요약(run)과 실패 원인(failure) ──
 
 const RUN_KIND_LABEL: Readonly<Record<string, string>> = {
-  watch: "지켜보기", delegate: "위임", routine: "정기 점검", alert: "알림", manual: "직접", "skill-summary": "스킬 요약",
+  watch: "지켜보기", delegate: "맡기기", routine: "정기 점검", alert: "알림", manual: "직접", "skill-summary": "스킬 요약",
   review: "AI 리뷰", "skill-build": "스킬 만들기", "skill-test": "스킬 시험", "skill-grade": "스킬 채점", "observe-template": "명령 틀",
 };
 /** run 결과 원값 → 한국어(ORB-262). 표에 없는 값만 원문 그대로. */

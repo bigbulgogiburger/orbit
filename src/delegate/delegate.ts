@@ -62,10 +62,10 @@ export type RepoChoice = { root: string; path: string; name: string; branch: str
 /** 위임할 저장소 — 프로젝트에 하나면 그것, 여럿이면 root 로 골라야 한다. 저장소 없는 프로젝트는 위임할 코드가 없다. */
 export function repoFor(app: App, projectId: string, root?: string | null): RepoChoice {
   const p = getProject(app, projectId);
-  if (p.archived) throw new OrbitError("CONFLICT", "보관된 프로젝트예요 — 위임하지 않아요");
-  if (p.repos.length === 0) throw new OrbitError("CONFLICT", "저장소가 없는 프로젝트예요 — 위임할 코드가 없어요(기록·SLA·공수만)");
+  if (p.archived) throw new OrbitError("CONFLICT", "보관된 프로젝트예요 — 맡기지 않아요");
+  if (p.repos.length === 0) throw new OrbitError("CONFLICT", "저장소가 없는 프로젝트예요 — 맡길 코드가 없어요(기록·SLA·공수만)");
   const r = root !== undefined && root !== null && root !== "" ? p.repos.find((x) => x.rootCommit === root) : p.repos.length === 1 ? p.repos[0] : undefined;
-  if (r === undefined) throw new OrbitError(root ? "NOT_FOUND" : "BAD_INPUT", root ? "이 프로젝트에 붙은 저장소가 아니에요" : "저장소가 여럿이에요 — 위임할 저장소를 골라 주세요");
+  if (r === undefined) throw new OrbitError(root ? "NOT_FOUND" : "BAD_INPUT", root ? "이 프로젝트에 붙은 저장소가 아니에요" : "저장소가 여럿이에요 — 맡길 저장소를 골라 주세요");
   return { root: r.rootCommit, path: r.path, name: r.name, branch: p.watchBranches[0] ?? "main" };
 }
 
@@ -184,7 +184,7 @@ function tell(app: App, w: WorkItem, runId: string, severity: "info" | "warn", t
  * 일감이 할 일이 아니거나 이미 누가 집었으면 던진다(CONFLICT) — run 을 남기지 않는다.
  */
 export async function beginDelegate(app: App, i: DelegateInput): Promise<Started> {
-  if (shuttingDown(app)) throw new OrbitError("HOLD", "데몬이 종료 중이라 새 위임을 시작하지 않아요");
+  if (shuttingDown(app)) throw new OrbitError("HOLD", "데몬이 종료 중이라 새 맡기기를 시작하지 않아요");
   ensureDelegate(app);
   if (i.trigger !== "human" && i.trigger !== "auto") throw new OrbitError("BAD_INPUT", `모르는 시작 주체예요: ${String(i.trigger)}`);
   const w0 = getWork(app, i.workItemId);
@@ -197,14 +197,14 @@ export async function beginDelegate(app: App, i: DelegateInput): Promise<Started
   if (await resolveCommitAsync(repo.path, base) !== base) throw new OrbitError("HOLD", "base 커밋을 저장소에서 찾지 못했어요");
   // 사람이 받은 바깥 변경(PR·MR, ORB-5)의 코드 위에서는 위임하지 않는다 — 두뇌가 그 코드를 작업공간에서 돌릴 수 있고, 후보 검사도 그 코드를 돌린다.
   const ext = await externalHeadOf(app, { repoRoot: repo.root, commit: base, tree: await treeOfAsync(repo.path, base) }); // GUARD:orb79-external-await
-  if (ext !== null) throw new OrbitError("HOLD", `base 가 바깥 변경 ${ext.display} 의 코드예요 — 위임은 바깥 코드 위에서 돌지 않아요(머지됐으면 그 바깥 변경을 '다시 읽기' 하세요)`);
+  if (ext !== null) throw new OrbitError("HOLD", `base 가 바깥 변경 ${ext.display} 의 코드예요 — 맡기기는 바깥 코드 위에서 돌지 않아요(머지됐으면 그 바깥 변경을 '다시 읽기' 하세요)`);
   const branch = `orbit/${w0.id}`;
   // 착수 카드로 시작한 위임인가 — 카드 id 하나가 원천이다(검사 직전 무인 실행 조건을 본다, ORB-145).
   const startCard = typeof i.approvalId === "string" && i.approvalId !== "";
   const started = tx(app.db, (): { run: Run; hold: string | null } => {
-    if (shuttingDown(app)) throw new OrbitError("HOLD", "데몬이 종료 중이라 새 위임을 시작하지 않아요"); // GUARD:orb79-final-admit
+    if (shuttingDown(app)) throw new OrbitError("HOLD", "데몬이 종료 중이라 새 맡기기를 시작하지 않아요"); // GUARD:orb79-final-admit
     const currentRepo = repoFor(app, w0.projectId, i.repoRoot);
-    if (currentRepo.root !== repo.root || currentRepo.path !== repo.path) throw new OrbitError("CONFLICT", "그 사이 위임 저장소 연결이 바뀌었어요 — 다시 맡기세요");
+    if (currentRepo.root !== repo.root || currentRepo.path !== repo.path) throw new OrbitError("CONFLICT", "그 사이 맡길 저장소 연결이 바뀌었어요 — 다시 맡겨 주세요");
     const w = getWork(app, w0.id);
     if (w.status !== "todo" || w.checkoutRunId !== null) throw new OrbitError("CONFLICT", `할 일(todo)이 아니거나 이미 집혔어요(${w.status})`);
     i.beforeStart?.();
@@ -226,8 +226,8 @@ export async function beginDelegate(app: App, i: DelegateInput): Promise<Started
     return { run, hold: null };
   });
   if (started.hold !== null) {
-    // 알림 글에는 코드(BUDGET_HARD: …)를 빼고 이유만 — 코드는 run 의 outcome(admission:…)에 남는다(ORB-255 Z-24)
-    tell(app, w0, started.run.id, "warn", `맡기기 보류: ${w0.title}`, `입장 검사에서 막혔어요 — ${started.hold.replace(/^[A-Z][A-Z_]{2,}: /, "")}`);
+    // 알림 글에는 코드(BUDGET_HARD·no_isolated_executor: …)를 빼고 이유만 — 코드는 알림의 code 칸으로 따로(notify 의 splitReason, ORB-291)
+    tell(app, w0, started.run.id, "warn", `맡기기 보류: ${w0.title}`, `입장 검사에서 막혔어요 — ${started.hold}`);
     return { runId: started.run.id, status: "held", hold: started.hold, done: Promise.resolve(outcomeOf(app, started.run.id)) };
   }
   const ctrl = new AbortController();
@@ -261,7 +261,7 @@ export async function cancelDelegate(app: App, runId: string, actor: string, wai
   if (live === undefined) {
     const r = getRun(app, runId);
     if (r.status !== "running") throw new OrbitError("CONFLICT", `이미 끝난 run 이에요(${r.status})`);
-    throw new OrbitError("CONFLICT", "이 데몬이 돌리는 위임이 아니에요 — 멈출 수 없어요");
+    throw new OrbitError("CONFLICT", "이 데몬이 돌리는 맡기기가 아니에요 — 멈출 수 없어요");
   }
   audit(app, actor, "delegate.cancel", runId);
   live.ctrl.abort();
@@ -309,7 +309,7 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
       refs: { ...refs, stage: "done", retryable: status === "held" && workTo === "todo" && (TEMPORARY.has(br?.outcome ?? "") || outcome === "brain-missing" || outcome === "brain-unavailable" || outcome === "worktree-failed"), ...(br === null ? {} : { brainOutcome: br.outcome, usageComplete: br.usageComplete && spent.usage !== null }) },
     });
     if (status === "succeeded") tell(app, w, c.runId, "info", `후보가 준비됐어요: ${w.title}`, `${o.summary}. 결정 카드에서 검사·리뷰를 보고 정하세요.`);
-    else tell(app, w, c.runId, "warn", `위임 ${status === "cancelled" ? "멈춤" : "보류"}: ${w.title}`, `${o.summary}${o.error === undefined ? "" : ` — ${o.error}`}`);
+    else tell(app, w, c.runId, "warn", `맡기기 ${status === "cancelled" ? "멈춤" : "보류"}: ${w.title}`, `${o.summary}${o.error === undefined ? "" : ` — ${o.error}`}`);
     return outcomeOf(app, c.runId);
   };
   const cancelled = (where: string): DelegateOutcome => finish("cancelled", "cancelled", "todo", { summary: `사람이 멈췄어요(${where})` });
@@ -430,7 +430,7 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     // 후보가 바깥 변경의 코드(같은 tree)와 같으면 돌리지 않는다(ORB-5 — 시작 때 base 를 봤어도 검사 직전 같은 문을 다시 지난다).
     const outside = async (h: { repoRoot: string; commit: string; tree: string }) => {
       const e = (await externalHeadOf(app, h));
-      return e === null ? null : { code: "EXTERNAL_HEAD" as const, message: `후보가 바깥 변경 ${e.display} 의 코드와 같아요 — 위임 검사는 바깥 코드를 돌리지 않아요` };
+      return e === null ? null : { code: "EXTERNAL_HEAD" as const, message: `후보가 바깥 변경 ${e.display} 의 코드와 같아요 — 맡기기 검사는 바깥 코드를 돌리지 않아요` };
     };
     const beforeLaunch = (): void => {
       const adm = tx(app.db, () => {
@@ -480,7 +480,7 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
   } catch (e) {
     if (checkHold !== undefined) return admissionHeld(checkHold);
     if (c.signal.aborted) return cancelled("종료 처리");
-    return finish("held", "error", "blocked", { summary: "위임 중 예상하지 못한 오류", error: (e as Error).message ?? String(e) });
+    return finish("held", "error", "blocked", { summary: "맡기기 중 예상하지 못한 오류", error: (e as Error).message ?? String(e) });
   } finally {
     // add의 종료 결과가 모르는 경우 등록만 남았어도 prune한다. 이 위임이 정한 경로만 정리한다.
     if (wt !== null && cleanupNeeded) {
@@ -552,7 +552,7 @@ export async function sweepLeftoverWorktrees(app: App): Promise<string[]> {
     let target = wt;
     if (!link) {
       if (process.platform !== "win32") {
-        note(r, `${name}:os`, "끝난 위임의 작업공간이 남았지만 이 OS 에서는 두뇌 자식이 멈췄는지 확인할 길이 없어 지우지 않아요 — 직접 지우세요");
+        note(r, `${name}:os`, "끝난 맡기기의 작업공간이 남았지만 이 OS 에서는 두뇌 자식이 멈췄는지 확인할 길이 없어 지우지 않아요 — 직접 지우세요");
         continue;
       }
       // 이름을 맞바꿔 본다(<id> ↔ <id>.sweep) — 앞선 정리가 중간에 멈춰 남은 .sweep 자리도 같은 확인을 거친다(#64 Codex r3).
@@ -560,13 +560,13 @@ export async function sweepLeftoverWorktrees(app: App): Promise<string[]> {
       try {
         renameSync(wt, target);
       } catch {
-        note(r, `${name}:busy`, "끝난 위임의 작업공간을 아직 어떤 프로세스가 쓰고 있어(이름을 바꿀 수 없어요) 남겨 둬요 — 그 프로세스가 끝나면 다음 틱에 치워요");
+        note(r, `${name}:busy`, "끝난 맡기기의 작업공간을 아직 어떤 프로세스가 쓰고 있어(이름을 바꿀 수 없어요) 남겨 둬요 — 그 프로세스가 끝나면 다음 틱에 치워요");
         continue;
       }
     }
     SWEPT.add(name);
     const err = await removeWorktreeDir(repoPathOf(app, r), target);
-    audit(app, "system", "delegate.cleanup", r.id, { why: `끝난 위임(${r.outcome ?? r.status})의 작업공간이 남아 있었어요${link ? " — 자리가 링크라 링크만 지웠어요" : ""}`, removed: err === null, ...(err !== null ? { error: err } : {}) });
+    audit(app, "system", "delegate.cleanup", r.id, { why: `끝난 맡기기(${r.outcome ?? r.status})의 작업공간이 남아 있었어요${link ? " — 자리가 링크라 링크만 지웠어요" : ""}`, removed: err === null, ...(err !== null ? { error: err } : {}) });
     swept.push(id);
   }
   return swept;

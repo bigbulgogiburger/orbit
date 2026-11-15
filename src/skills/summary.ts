@@ -136,8 +136,8 @@ function repeatEvidence(app: App, r: Run, passed?: (x: Run) => boolean): string[
 
 /** 요약 대상이 아니면 그 이유(가벼운 것만 — 영수증 서랍은 시작할 때 본다). */
 function notEligible(r: Run): string | null {
-  if (r.kind !== "delegate") return "위임 run 만 스킬로 요약해요";
-  if (r.status !== "succeeded") return "성공한 위임 run 만 스킬로 요약해요";
+  if (r.kind !== "delegate") return "맡기기 run 만 스킬로 요약해요";
+  if (r.status !== "succeeded") return "성공한 맡기기 run 만 스킬로 요약해요";
   if (r.projectId === null) return "프로젝트에 묶인 run 만 요약해요";
   if (r.brain === null) return "두뇌 기록이 없는 run 이에요";
   if (receiptIdsOf(r).length === 0) return "검사 영수증이 없는 run 이에요";
@@ -221,7 +221,7 @@ async function summarize(app: App, sourceRunId: string, trigger: "human" | "auto
     // 통과 영수증을 먼저 보고 모은 뒤에 상한을 적용한다(R2). 같은 프로젝트·같은 에이전트는 SQL 이 고른다.
     const counted = repeatEvidence(app, src, (x) => hasPassedReceipt(app, x));
     if (!counted.includes(sourceRunId) || counted.length < REPEAT_MIN) {
-      const reason = `되풀이 근거가 모자라요 — 같은 에이전트의 통과한 위임 run 이 ${REPEAT_MIN}개 이상이어야 자동으로 요약해요(지금 ${counted.length}개)`;
+      const reason = `되풀이 근거가 모자라요 — 같은 에이전트의 통과한 맡기기 run 이 ${REPEAT_MIN}개 이상이어야 자동으로 요약해요(지금 ${counted.length}개)`;
       settle(app, sourceRunId, "failed", { reason });
       return { outcome: "refused", runId: null, reason };
     }

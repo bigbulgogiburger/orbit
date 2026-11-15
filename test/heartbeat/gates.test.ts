@@ -173,11 +173,17 @@ test("ORB-145 ESTOP: 사람 위임 입장(stage start)·검사 직전(stage chec
   for (const [stage, card] of [[undefined, undefined], ["start", true], ["start", false], ["check", true], ["check", false]] as const) {
     const a = admit(w.app, human(w.project.id, stage, card));
     assert.equal(a.ok === false && a.code, "ESTOP", `사람 위임(${stage}/${card})이 ESTOP 을 지나갔다`);
-    assert.match(a.ok === false ? a.reason : "", /사람이 시작한 위임도/);
+    assert.match(a.ok === false ? a.reason : "", /사람이 시작한 맡기기도/); // ORB-291: 보이는 말은 '맡기기'
+    assert.doesNotMatch(a.ok === false ? a.reason : "", /위임/);
   }
   // 자동 일의 이유 문구는 그대로다.
   const auto = admit(w.app, req(w.project.id, "auto", "delegate"));
-  assert.equal(auto.ok === false && auto.reason, "모두 멈춤(ESTOP) 중 — 새 자동 실행을 시작하지 않아요");
+  assert.equal(auto.ok === false && auto.reason, "모두 멈춤(ESTOP) 중이에요 — 새 자동 실행을 시작하지 않아요");
+  // ORB-291 S07: 사람이 누른 관측 진단은 '자동'이라 하지 않는다
+  const diag = admit(w.app, { kind: "observe-diagnose", trigger: "human", projectId: w.project.id, agentId: null });
+  assert.equal(diag.ok === false && diag.code, "ESTOP");
+  assert.match(diag.ok === false ? diag.reason : "", /사람이 누른 일도/);
+  assert.doesNotMatch(diag.ok === false ? diag.reason : "", /자동/);
   // 깨진 ESTOP 은 사람 위임에도 문제 문구로 막는다(fail-closed).
   writeFileSync(estopPath(w.home), "not json");
   const broken = admit(w.app, human(w.project.id, "check", true));
