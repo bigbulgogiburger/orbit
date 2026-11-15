@@ -106,7 +106,8 @@ test("ORB-314 예산 화면 — 계속 멈춤 정책은 '창이 끝나면', soft
   assert.match(page, /disabledReason=\{keptNote \? "계속 멈춤으로 정한 동안은 지우지 못해요 — 창이 끝나 풀린 뒤에 지울 수 있어요" :/);
   assert.match(page, /keptNote \? "멈춘 동안은 '한도에서 멈춤'을 바꾸지 못해요 — 계속 멈춤으로 정해 창이 끝나면 풀려요/);
   assert.match(page, /두뇌를 부르는 일\(맡기기·리뷰\)과 관측 읽기는 예산 안에서만 시작해요/);
-  assert.match(page, /hard 는 새 맡기기와 관측 읽기를 멈춰요/);
+  // ORB-312 2 가 soft·hard 원어를 쉬운 말로 바꿨다 — 관측 읽기도 멈춘다는 말은 그대로 본다
+  assert.match(page, /한도에 닿으면 새 맡기기와 관측 읽기를 멈춰요/);
 });
 
 test("ORB-314 I-20 홈 소식 표지 — 결정 요청·적용 대기·빈틈·막힘·경보·알림에 기호", () => {

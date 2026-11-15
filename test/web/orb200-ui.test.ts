@@ -10,6 +10,7 @@ import * as clarify from "../../ui/src/lib/clarify.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
 import * as runFilter from "../../ui/src/lib/run-filter.ts";
 import * as labels from "../../ui/src/lib/labels.ts";
+import * as empty from "../../ui/src/lib/empty.ts";
 import { RUN_ID_RE, type RunFocus, parseHash, runFocusOf } from "../../ui/src/lib/route.ts";
 
 const uiDir = fileURLToPath(new URL("../../ui/src/", import.meta.url));
@@ -66,7 +67,7 @@ function renderRuns(focus: RunFocus, responses: Record<string, { data?: unknown;
       // ORB-294: 빈 실행 기록은 에이전트 유무로 길을 고른다 — 일하는 에이전트가 있으면 두뇌 목록을 읽지 않는다
       if (name === "@/hooks/use-directory") return { useDir: () => ({ ready: true, agents: [{ status: "active" }] }) };
       if (name === "@/hooks/use-permit") return { usePermit: () => ({ whyCreate: () => null }) };
-      if (name === "@/lib/empty") return { runsEmpty: () => ({ title: "실행 기록이 없어요", hint: "", action: { label: "하트비트로", href: "#/heartbeat" } }) };
+      if (name === "@/lib/empty") return { ...empty, runsEmpty: () => ({ title: "실행 기록이 없어요", hint: "", action: { label: "하트비트로", href: "#/heartbeat" } }) }; // 실행 기록 빈 상태 고르기는 진짜(ORB-312)
       if (name === "@/lib/clarify") return clarify;
       if (name === "@/lib/run-text") return runText; // ORB-255 — 실행 줄 글·종류 이름(진짜 모듈)
       if (name === "@/lib/run-filter") return runFilter; // ORB-297 — 거르기 주소(진짜 모듈)
@@ -83,6 +84,8 @@ function renderRuns(focus: RunFocus, responses: Record<string, { data?: unknown;
 // 목록은 기본 거르기(관측 정기 읽기 숨김, ORB-297)로 읽는다 — 가리킨 실행은 그 거르기와 상관없이 따로 읽는다.
 const LIST_PATH = runFilter.runsQuery(runFilter.DEFAULT_RUN_FILTER);
 const LIST = { [LIST_PATH]: { data: { runs: [] } } };
+// 거른 목록이 비면 거르지 않은 전체가 있는지 한 번 더 본다(ORB-312 1) — 처음 빈 상태인지 거르기 안내인지 고르려고.
+const ANY_PATH = "/api/runs?limit=1";
 const oldRun = { id: "run-old-1", kind: "delegate", status: "held", summary: "근거", error: null, outcome: "no-change", costUsd: null, costStatus: "none", refs: {}, startedAt: "2026-10-01T00:00:00Z", agentId: null, brain: "ro", usage: null };
 
 test("ORB-200-R1 해시 길 — #/runs?run=<id> 를 실행 화면 길로 읽고 run 을 넘긴다(모양이 틀리면 id 없음) · App 이 RunsPage 에 넘긴다", () => {
@@ -97,7 +100,7 @@ test("ORB-200-R1 해시 길 — #/runs?run=<id> 를 실행 화면 길로 읽고 
 
 test("ORB-200-R1 실행 화면 — run 이 있으면 /api/runs/<id> 로 그 run 하나를 따로 읽어 목록 맨 위 '가리킨 실행'에 그린다(최근 100건 밖이어도)", () => {
   const out = renderRuns({ asked: true, id: "run-old-1" }, { ...LIST, "/api/runs/run-old-1": { data: { run: oldRun } } });
-  assert.deepEqual(out.calls, [LIST_PATH, "/api/runs/run-old-1"]);
+  assert.deepEqual(out.calls, [LIST_PATH, ANY_PATH, "/api/runs/run-old-1"]);
   const sections = out.nodes.filter((n) => n.type === "Section").map((n) => n.props.title);
   assert.deepEqual(sections, ["가리킨 실행", "최근 0건"], "가리킨 실행이 맨 위가 아니다");
   const focused = out.nodes.find((n) => n.type === "Section" && n.props.title === "가리킨 실행")!;
@@ -115,6 +118,17 @@ test("ORB-200-R1 실행 화면 — run 값 모양이 틀리면 서버에 묻지 
   assert.deepEqual(bad.calls.filter((p) => p !== null && p.startsWith("/api/runs/")), []);
   assert.match(bad.text, /그 실행을 찾지 못했어요/);
   const none = renderRuns({ asked: false, id: null }, LIST);
-  assert.deepEqual(none.calls, [LIST_PATH]);
+  assert.deepEqual(none.calls, [LIST_PATH, ANY_PATH]);
   assert.doesNotMatch(none.text, /찾지 못했어요|가리킨 실행/);
+});
+
+test("ORB-312 1 실행 화면 렌더 — 전체가 0건이면 기본 거르기가 켜져 있어도 처음 빈 상태, 가려진 실행이 있을 때만 거르기 안내", () => {
+  const empties = (o: ReturnType<typeof renderRuns>) => o.nodes.filter((n) => n.type === "EmptyState").map((n) => `${String(n.props.title)} / ${String(n.props.hint)}`).join(" | ");
+  const first = empties(renderRuns({ asked: false, id: null }, { ...LIST, [ANY_PATH]: { data: { runs: [] } } }));
+  assert.match(first, /^실행 기록이 없어요/, "처음 빈 상태(에이전트 길 — runsEmpty)가 아니다");
+  assert.doesNotMatch(first, /거르기를 풀면|관측 정기 읽기 말고는/, "거르기 안내가 처음 빈 상태를 가린다");
+  const hidden = empties(renderRuns({ asked: false, id: null }, { ...LIST, [ANY_PATH]: { data: { runs: [oldRun] } } }));
+  assert.equal(hidden, "관측 정기 읽기 말고는 실행 기록이 없어요 / 거르기를 풀면 다른 실행도 보여요.");
+  const unread = empties(renderRuns({ asked: false, id: null }, { ...LIST, [ANY_PATH]: { error: new Error("못 읽음") } }));
+  assert.match(unread, /거르기를 풀면/, "전체를 못 읽었으면 처음 빈 상태로 단정하지 않는다");
 });

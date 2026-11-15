@@ -534,9 +534,11 @@ test("ORB-272 S004: 양식 탭도 프로젝트 기본은 '없음' — 말없이 
     assert.equal(pid.value, "", `${role}: 양식 탭이 첫 프로젝트로 잡혔다`);
     assert.equal(JSON.stringify(pid.options![0]), JSON.stringify(["", role === "owner" ? "없음(전사)" : "프로젝트를 고르세요"]));
     assert.equal(f.fields.find((x) => x.name === "role")!.value, "lead", "시험 전제: 역할 기본은 담당");
-    assert.match(f.blockWhy({ role: "lead", projectId: "" })!, /담당은 맡을 프로젝트를 골라야 해요/);
-    assert.equal(f.blockWhy({ role: "lead", projectId: "p1" }), null);
-    assert.equal(f.blockWhy({ role: "builder", projectId: "" }), role === "owner" ? null : "프로젝트를 골라 주세요 — 프로젝트 없는 에이전트(전사)는 전체 owner 만 만들 수 있어요");
+    // 두뇌는 목록에 있는 것으로 고른 채 프로젝트 판정만 본다(두뇌 빈 값 막기는 ORB-312 — orb195·orb312 시험)
+    const brain = "fake";
+    assert.match(f.blockWhy({ role: "lead", projectId: "", brain })!, /담당은 맡을 프로젝트를 골라야 해요/);
+    assert.equal(f.blockWhy({ role: "lead", projectId: "p1", brain }), null);
+    assert.equal(f.blockWhy({ role: "builder", projectId: "", brain }), role === "owner" ? null : "프로젝트를 골라 주세요 — 프로젝트 없는 에이전트(전사)는 전체 owner 만 만들 수 있어요");
   }
   // 프로젝트 화면에서 연 창(preset)은 그 프로젝트 그대로
   assert.equal(agentForm("owner", { projectId: "p1" }).fields.find((x) => x.name === "projectId")!.value, "p1");

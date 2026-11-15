@@ -59,6 +59,19 @@ export const canChatWithoutTools = (b: Brain): boolean => !isUnsupported(b) && C
 /** 지금 고른 이름이 목록에 있으면 그대로, 아니면 첫 번째, 없으면 빈 글자(고를 수 없음). 이름을 박아 두지 않는다. */
 export const pickBrain = (current: string, list: Brain[]): string => (list.some((b) => b.name === current) ? current : (list[0]?.name ?? ""));
 
+/** 저장소를 고치는 역할(담당·구현) — 쓰기 가능(workspace-write) 두뇌여야 한다(ORB-312 3). */
+export const WRITE_ROLES: readonly string[] = ["lead", "builder"];
+export const AGENT_PICK_BRAIN = "두뇌를 골라 주세요 — 담당·구현은 쓰기 가능하고 연결 확인을 통과한 두뇌가 맞아요";
+/**
+ * 에이전트 만들기의 두뇌 기본값(ORB-312 3) — 사람이 연결 확인을 통과시킨(pass·warn) 두뇌 중에서, 담당·구현이면 쓰기 가능한 것.
+ * 맞는 것이 없으면 빈 글자 — 이름 순 첫 두뇌(읽기만·연결 미확인일 수 있다)로 말없이 잡지 않고 사람이 고르게 한다.
+ */
+export function defaultBrainFor(role: string, list: readonly Brain[]): string {
+  const probed = list.filter((b) => b.lastProbe?.status === "pass" || b.lastProbe?.status === "warn");
+  const fit = WRITE_ROLES.includes(role) ? probed.filter((b) => b.permission === "workspace-write") : probed;
+  return fit[0]?.name ?? "";
+}
+
 /** 에이전트의 두뇌가 쓸 수 있는 목록에 없는가 — 목록을 제대로 읽었을 때만 판단한다(아직 못 읽었거나 깨졌으면 모르니 경고하지 않는다). */
 export function brainGone(raw: unknown, name: string): boolean {
   return readBrains(raw) !== null && !pickableBrains(raw).some((b) => b.name === name);

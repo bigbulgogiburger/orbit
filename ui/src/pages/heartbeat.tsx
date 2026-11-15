@@ -7,8 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { ActionButton, Actor, AgentChip, CodeHint, EmptyState, ErrorState, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why, jumpToForm } from "@/components/common";
-import { NEED_PROJECT } from "@/lib/empty";
+import { ActionButton, Actor, AgentChip, CodeHint, EmptyState, ErrorState, IdChip, NeedBox, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why, jumpToForm } from "@/components/common";
+import { NEED_PROJECT, routineNeed } from "@/lib/empty";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
@@ -358,6 +358,14 @@ function AddRoutine({ onChanged }: { onChanged: () => void }) {
   // 꺼진 「더하기」의 이유(ORB-265)
   const addWhy = firstWhy([projectId === "", "프로젝트를 골라 주세요"], [schedule.trim() === "", "일정을 적어 주세요(분 시 일 월 요일)"], [kind === "custom" && command === "", commands.length === 0 ? "고정한 정책 명령이 없어요 — 저장소의 정책을 먼저 고정해 주세요" : "돌릴 정책 명령을 골라 주세요"]);
   const ready = addWhy === null;
+  // 프로젝트가 하나도 없으면 고를 것 없는 양식 대신 먼저 할 일과 그 길(ORB-312 7, 관측 1단계와 같은 안내)
+  const need = dir.ready ? routineNeed(dir.projects) : null;
+  if (need !== null)
+    return (
+      <div className="mt-3">
+        <NeedBox need={need} />
+      </div>
+    );
   return (
     <form className="mt-3 grid gap-3 rounded-2xl bg-muted/40 p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_10rem_10rem_minmax(0,1fr)_auto] lg:items-end" onSubmit={(e) => e.preventDefault()}>
       <div className="min-w-0">

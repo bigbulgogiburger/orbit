@@ -14,7 +14,7 @@ import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { go } from "@/hooks/use-route";
 import { enc, post, put } from "@/lib/api";
-import { AGENT_NEED_BRAIN, BRAIN_LINK, brainPickText, pickableBrains } from "@/lib/brains";
+import { AGENT_NEED_BRAIN, AGENT_PICK_BRAIN, BRAIN_LINK, brainPickText, defaultBrainFor, pickableBrains } from "@/lib/brains";
 import { agentFormWhy, draftPreset } from "@/lib/clarify";
 import { workNeed } from "@/lib/empty";
 import { repoPathExample } from "@/lib/folders";
@@ -113,7 +113,7 @@ function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, strin
         submit: "만들기",
         columns: 2,
         fields: agentFields(preset, d, projectOpts),
-        blockWhy: (v) => agentFormWhy(v, d.owner === true, d.agents),
+        blockWhy: (v) => agentFormWhy(v, d.owner === true, d.agents) ?? (d.brains.length > 0 && !d.brains.some((b) => b.name === v.brain) ? AGENT_PICK_BRAIN : null),
         onSubmit: async (v) => {
           if (v.brain === undefined) throw new Error(AGENT_NEED_BRAIN);
           const a = await post<Agent>("/api/agents", v);
@@ -155,10 +155,11 @@ type Directory = { projects: Project[]; agents: Agent[]; brains: BrainList["brai
 
 /**
  * 에이전트 양식 칸. 설명해서 만든 초안(ORB-197)은 이름·직함·역할·지침만 기본값으로 채운다(draftPreset) —
- * 두뇌·AI 리뷰 두뇌·보고 대상·깨우는 간격은 양식 기본값이고, 스스로 집기·바로 시작 스위치는 preset 과 무관하게 늘 꺼진 채로 시작한다(사람이 직접 켠다).
+ * 두뇌는 역할에 맞는 것만 기본값(defaultBrainFor, ORB-312), AI 리뷰 두뇌·보고 대상·깨우는 간격은 양식 기본값이고, 스스로 집기·바로 시작 스위치는 preset 과 무관하게 늘 꺼진 채로 시작한다(사람이 직접 켠다).
  */
 export function agentFields(preset: Record<string, string>, d: Directory, projectOpts: [string, string][] = d.projects.map((p): [string, string] => [p.id, p.name])): FieldSpec[] {
   const role = preset.role !== undefined && Object.hasOwn(ROLE, preset.role) ? preset.role : "lead";
+  const brain = defaultBrainFor(role, d.brains);
   return [
           { name: "name", label: "이름(영어 소문자·숫자·-)", required: true, placeholder: "shop-lead", mono: true, value: preset.name ?? "" },
           { name: "role", label: "역할", type: "select", options: Object.entries(ROLE), value: role },
@@ -169,8 +170,10 @@ export function agentFields(preset: Record<string, string>, d: Directory, projec
             name: "brain",
             label: "두뇌",
             type: "select",
-            options: d.brains.length > 0 ? d.brains.map((b): [string, string] => [b.name, brainPickText(b)]) : [["", "고를 수 있는 두뇌가 없어요"]],
-            value: d.brains[0]?.name ?? "",
+            // 역할에 맞는 두뇌만 기본값으로(ORB-312 3) — 맞는 것이 없으면 '두뇌를 고르세요'가 보이고 상태도 빈 값(보이는 값 = 보낼 값), 「만들기」는 이유와 함께 꺼진다.
+            // '고르세요'는 늘 둔다 — 창을 연 채 두뇌 목록이 다시 읽혀 기본값이 바뀌어도(양식 상태는 처음 값) 빈 상태가 칸에 그대로 보이게(Codex r1). 이름표는 ORB-320 2 의 한 꼴.
+            options: d.brains.length > 0 ? [["", "두뇌를 고르세요"] as [string, string], ...d.brains.map((b): [string, string] => [b.name, brainPickText(b)])] : [["", "고를 수 있는 두뇌가 없어요"]],
+            value: brain,
           },
           {
             name: "reviewBrain",

@@ -568,7 +568,7 @@ export function BudgetPage() {
       {o.unset.global && <UnsetBanner o={o} canEdit={owner} reload={q.reload} />}
       {o.policies.length === 0 ? (
         <div className="surface">
-          <EmptyState title="아직 예산이 없어요" hint="정책이 없으면 맡기기가 막혀요. 아래에서 한도를 정하거나 무제한을 명시하세요." />
+          <EmptyState title="아직 예산이 없어요" hint="정책이 없으면 맡기기가 막혀요. 아래에서 한도를 정하거나 '무제한'으로 둬 주세요." />
         </div>
       ) : (
         <div className="stagger grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -579,7 +579,8 @@ export function BudgetPage() {
       )}
       {canEdit && <NewPolicy reload={q.reload} policies={o.policies} />}
       <div className="grid items-start gap-6 lg:grid-cols-2">
-        <Section title="사건" description="soft 는 알림, hard 는 새 맡기기와 관측 읽기를 멈춰요. hard 는 카드 적용이나 창 넘김으로만 풀려요." bodyClassName="px-2 pb-2">
+        {/* 해요체 쉬운 말(ORB-312 2) + 관측 읽기도 멈춘다(ORB-314) — 두 고침을 함께 */}
+        <Section title="사건" description="경고 선에 닿으면 알림만 하고, 한도에 닿으면 새 맡기기와 관측 읽기를 멈춰요. 멈춤은 카드를 적용하거나 다음 창으로 넘어가야 풀려요." bodyClassName="px-2 pb-2">
           {o.incidents.length === 0 ? (
             <EmptyState compact title="조용해요" hint="한도에 가까워지면 여기에 남아요." />
           ) : (
