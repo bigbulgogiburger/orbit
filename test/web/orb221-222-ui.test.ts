@@ -45,7 +45,8 @@ test("ORB-221 artifact 칸 옆에 무엇을 확인하는지·비우면 무엇을
 });
 
 test("ORB-221 대상 확인 버튼은 성공·실패 모두 조건 목록을 체크리스트로 그린다", () => {
-  assert.match(src, /catch\(e\)\{setChecks\(checksOf\(e\)\);throw e;\}/, "실패해도 오류는 그대로 보이고(다시 던짐) 체크리스트를 남긴다");
+  // ORB-273: 실패 뒤 목록도 다시 읽는다(대상 줄의 '마지막 확인 실패')
+  assert.match(src, /catch\(e\)\{setChecks\(checksOf\(e\)\);reload\(\);throw e;\}/, "실패해도 오류는 그대로 보이고(다시 던짐) 체크리스트를 남긴다");
   assert.match(src, /after=\{r=>\{setChecks\(checksOf\(r\)\);reload\(\);\}\}/);
   assert.match(src, /\{checks&&<CheckList checks=\{checks\}\/>\}/);
 });

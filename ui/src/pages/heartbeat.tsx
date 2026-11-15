@@ -92,6 +92,19 @@ export function unattendedTone(u: Unattended, dockerEngine: boolean | null | und
   return { tone: "muted", sym: "—", text: "무인 실행 꺼짐 · 변경은 알림만" };
 }
 
+/** 격리 장소도 무인 허용도 없을 때 할 일(ORB-273 — 이유가 title 에만 있었다): 글 + 「실행 장소」·「무인 실행 허용 요청」(그 프로젝트 화면). */
+export const NO_UNATTENDED_TEXT = "격리 실행 장소도, 적용된 무인 로컬 실행 허용 카드도 없어요 — 새 변경은 알리기만 하고 검사는 사람이 눌러요.";
+export function NoUnattendedNext({ projectId }: { projectId: string | null }) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+      <a href="#/exec" className="font-medium text-primary hover:underline">실행 장소</a>
+      {projectId && (
+        <a href={`#/projects/${enc(projectId)}`} className="font-medium text-primary hover:underline">무인 실행 허용 요청</a>
+      )}
+    </span>
+  );
+}
+
 export function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () => void }) {
   const [reason, setReason] = useState("");
   // 풀기는 이 PC 전체의 자동 실행을 다시 켜는 일이라 owner 만(서버도 403) — 다른 사람에게는 버튼 대신 안내만.
@@ -184,10 +197,15 @@ function ControlRow({ c, onChanged }: { c: Control; onChanged: () => void }) {
       </div>
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
         {lead ? <AgentChip id={lead.id} size={26} showMood className="text-sm" /> : <span className="text-xs text-muted-foreground">담당 에이전트가 없어요 — 지켜보지 않아요</span>}
-        <Tone tone={u.tone} title={c.unattended.reason}>
+        <Tone tone={u.tone}>
           <span aria-hidden="true">{u.sym}</span>
           {u.text}
         </Tone>
+        {!c.unattended.isolated && !c.unattended.allowLocal && (
+          <span className="basis-full text-xs text-pretty text-muted-foreground">
+            {NO_UNATTENDED_TEXT} <NoUnattendedNext projectId={c.id} />
+          </span>
+        )}
         {c.currentRun && <StateBadge k={c.currentRun.status} text={`${runKindLabel(c.currentRun)} 도는 중`} />}
         {c.strikes > 0 && (
           <Tone tone="bad" title={c.cooldownUntil ?? undefined}>
@@ -232,6 +250,12 @@ function WakeRow({ w }: { w: Wake }) {
         {skip && (
           <div className="text-xs text-warn" title={w.error ?? undefined}>
             {skip}
+            {w.skipReason === "no_isolated_executor" && (
+              <>
+                {" "}
+                <NoUnattendedNext projectId={w.projectId} />
+              </>
+            )}
           </div>
         )}
         {detail && <div className="truncate text-xs text-muted-foreground" title={detail}>{detail}</div>}

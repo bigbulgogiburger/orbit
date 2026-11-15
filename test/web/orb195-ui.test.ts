@@ -332,7 +332,7 @@ test("ORB-195-UI 지우기 409·금고 503 — 서버 문장은 그대로, 문�
   assert.equal(brains.brainDeleteErrorText(err(503, "금고 정리에 실패했어요")), "금고 정리에 실패했어요");
   assert.match(brains.brainDeleteErrorText(err(503, "요청 실패(503)")), /금고를 쓸 수 없어요/);
   assert.equal(brains.brainErrorText(err(400, "요청 실패(400)")), "요청 실패(400)");
-  assert.match(brains.keyFailureText(err(503, "요청 실패(503)"), FAKE_KEY), /두뇌는 저장했지만.*금고를 쓸 수 없어요/);
+  assert.match(brains.keyRejectText(err(503, "요청 실패(503)"), FAKE_KEY), /두뇌는 저장했어요\. 키는 받지 않았어요: .*금고를 쓸 수 없어요/);
 });
 
 test("ORB-195-UI 모델 — 제안이 아니면 직접 입력, 비우면 null(그 도구의 기본)", () => {
@@ -346,12 +346,12 @@ test("ORB-195-UI 모델 — 제안이 아니면 직접 입력, 비우면 null(�
   assert.equal(brains.resolveModel("", " z ", []), "z", "제안이 없으면 글칸");
 });
 
-test("ORB-195-UI 키 저장 실패 알림에 값이 섞이지 않는다", () => {
-  assert.match(brains.keyFailureText(new Error("금고 잠김"), FAKE_KEY), /두뇌는 저장했지만.*금고 잠김/);
-  const leaked = brains.keyFailureText(new Error(`bad value ${FAKE_KEY}`), FAKE_KEY);
+test("ORB-195-UI 키 저장 실패 글(ORB-273: 알림 대신 키 칸 아래)에 값이 섞이지 않는다", () => {
+  assert.match(brains.keyRejectText(new Error("금고 잠김"), FAKE_KEY), /두뇌는 저장했어요\. 키는 받지 않았어요: 금고 잠김\./);
+  const leaked = brains.keyRejectText(new Error(`bad value ${FAKE_KEY}`), FAKE_KEY);
   assert.equal(leaked.includes(FAKE_KEY), false);
-  assert.match(leaked, /두뇌는 저장했지만/);
-  assert.equal(brains.keyFailureText("문자열", FAKE_KEY).includes(FAKE_KEY), false);
+  assert.match(leaked, /두뇌는 저장했어요/);
+  assert.equal(brains.keyRejectText("문자열", FAKE_KEY).includes(FAKE_KEY), false);
 });
 
 // ── 소스 읽기 ──
@@ -491,12 +491,14 @@ function formOf(opts: { stored?: Brain | null; catalog?: brains.BrainCatalog; ow
     "@/lib/store": { toast: (t: string, tone: string) => toasts.push({ text: t, tone }), bumpChange() {}, closeCreate: () => { closed++; }, sessionStore: {}, useStore: () => null },
   });
   const initialKind = stored ? catalog.kinds.find((k) => k.kind === stored.kind)! : catalog.kinds[0]!;
-  const render = () => { mod.rewind(); return mod.exports.BrainFormBody({ catalog, brains: opts.existing ?? [], stored, initialKind, owner: opts.owner ?? true }) as Node; };
+  let existing = opts.existing ?? [];
+  const render = () => { mod.rewind(); return mod.exports.BrainFormBody({ catalog, brains: existing, stored, initialKind, owner: opts.owner ?? true }) as Node; };
   const inputs = () => nodes(render());
   const passwordValue = () => inputs().find((n) => n.props.type === "password")?.props.value as string | undefined;
   const radio = (value: string) => inputs().find((n) => n.type === "input" && n.props.type === "radio" && n.props.value === value)!;
   return {
     calls, toasts, render, radio, passwordValue, inputs,
+    setExisting(b: Brain[]) { existing = b; },
     closed: () => closed,
     duringPost: () => duringPost,
     typeKey(v: string) { inputs().find((n) => n.props.type === "password")!.props.onChange({ target: { value: v } }); },
@@ -538,17 +540,67 @@ test("ORB-195-UI reject: POST 가 실패해도 키 state 를 비우고 키 PUT �
   assert.equal(f.closed(), 0, "창은 남아 고칠 수 있다");
 });
 
-test("ORB-195-UI reject: 키 저장이 실패하면 두뇌는 남고 이유를 알리되 값은 넣지 않는다", async () => {
+test("ORB-195-UI reject: 키 저장이 실패하면 두뇌는 남고 이유를 알리되 값은 넣지 않는다 — ORB-273: 창은 열어 둔 채 키 칸 아래 빨간 글, 다시 누르면 키만", async () => {
   const f = formOf({ putError: `금고 실패 ${FAKE_KEY}` });
   f.radio("vault-key").props.onChange();
   f.typeKey(FAKE_KEY);
   await f.submit();
   assert.deepEqual(f.calls.map((c) => c.method), ["POST", "PUT"]);
-  assert.equal(f.toasts.length, 1);
-  assert.equal(f.toasts[0]!.tone, "bad");
-  assert.match(f.toasts[0]!.text, /두뇌는 저장했지만/);
-  assert.equal(f.toasts[0]!.text.includes(FAKE_KEY), false);
-  assert.equal(f.closed(), 1);
+  assert.equal(f.toasts.length, 0, "4초 알림으로만 사라지면 안 된다");
+  assert.equal(f.closed(), 0, "창이 닫혔다");
+  const alert = f.inputs().find((n) => n.type === "p" && n.props.role === "alert");
+  assert.ok(alert, "키 칸 아래 이유가 없다");
+  const text = JSON.stringify(alert);
+  assert.match(text, /두뇌는 저장했어요/);
+  assert.equal(text.includes(FAKE_KEY), false);
+  assert.equal((text.match(/—/g) ?? []).length <= 1, true, "'—' 가 두 번");
+  const key = f.inputs().find((n) => n.props.type === "password")!;
+  assert.equal(key.props["aria-invalid"], true);
+  assert.equal(f.passwordValue(), "", "키 값이 칸에 남았다");
+  // 다시 넣고 저장 → 두뇌는 또 만들지 않고 키만
+  f.typeKey(FAKE_KEY);
+  await f.submit();
+  assert.deepEqual(f.calls.map((c) => c.method), ["POST", "PUT", "PUT"]);
+});
+
+test("ORB-273 이미 키가 있는 두뇌의 키 바꾸기가 실패한 뒤 빈 칸으로 다시 누르면 성공으로 닫지 않고 키를 다시 묻는다 (Codex r2 MAJOR)", async () => {
+  const f = formOf({ stored: brain({ name: "existing", auth: { mode: "vault-key" } }), putError: "금고 잠김" });
+  f.typeKey(FAKE_KEY);
+  await f.submit();
+  assert.deepEqual(f.calls.map((c) => c.method), ["POST", "PUT"]);
+  await f.submit();
+  assert.deepEqual(f.calls.map((c) => c.method), ["POST", "PUT"], "보낼 것이 없는데 무언가 보냈다");
+  assert.equal(f.closed(), 0, "키를 받지 않았는데 창이 닫혔다");
+  assert.equal(f.toasts.length, 0, "키를 받지 않았는데 성공 알림");
+  assert.match(text(f.render()), /키를 다시 넣어 주세요/);
+  f.typeKey(FAKE_KEY);
+  await f.submit();
+  assert.deepEqual(f.calls.map((c) => [c.method, c.path]).at(-1), ["PUT", "/api/brains/existing/key"]);
+});
+
+test("ORB-273 키 실패 뒤 목록이 다시 읽혀도(방금 만든 두뇌가 목록에 생김) 같은 이름으로 키만 다시 · 다른 칸은 잠긴다 (Codex r1 MAJOR)", async () => {
+  const f = formOf({ putError: "금고 잠김" });
+  f.radio("vault-key").props.onChange();
+  f.typeKey(FAKE_KEY);
+  await f.submit();
+  assert.equal(f.calls[1]!.path, "/api/brains/claude/key");
+  // bumpChange() 로 목록을 다시 읽은 것과 같게 — 방금 만든 이름이 '이미 있는 이름' 이 된다
+  f.setExisting([brain({ name: "claude", auth: { mode: "vault-key" } })]);
+  const nameInput = f.inputs().find((n) => n.props.id === "id-name")!;
+  assert.equal(nameInput.props.value, "claude", "자동 이름이 바뀌었다");
+  // 키 말고 다른 칸(종류·로그인 방식·모델·이름·하는 일·고급)은 잠김
+  const locked = f.inputs().find((n) => n.type === "fieldset" && n.props.disabled === true)!;
+  const lockedIds = nodes(locked).map((n) => n.props.id).filter(Boolean);
+  for (const id of ["id-model", "id-name", "id-label", "id-timeout"]) assert.ok(lockedIds.includes(id), `${id} 가 잠기지 않았다`);
+  assert.ok(nodes(locked).some((n) => n.props.type === "radio" && n.props.value === "workspace-write"), "하는 일 칸이 잠기지 않았다");
+  assert.equal(f.radio("claude-code").props.disabled, true, "종류가 잠기지 않았다");
+  assert.equal(f.radio("cli-login").props.disabled, true, "로그인 방식이 잠기지 않았다");
+  assert.equal(f.inputs().find((n) => n.props.type === "password")!.props.disabled, false, "키 칸은 열려 있어야 한다");
+  assert.match(text(f.render()), /지금은 키만 다시 넣을 수 있어요/);
+  f.typeKey(FAKE_KEY);
+  await f.submit();
+  assert.deepEqual(f.calls.map((c) => [c.method, c.path]), [["POST", "/api/brains"], ["PUT", "/api/brains/claude/key"], ["PUT", "/api/brains/claude/key"]], "이름 중복으로 막히거나 다른 이름으로 보냈다");
+  assert.doesNotMatch(text(f.render()), /이미 있는 이름|이미 있어요/);
 });
 
 test("ORB-195-UI 방식이나 종류를 바꾸면 쓰던 키를 비운다", () => {
