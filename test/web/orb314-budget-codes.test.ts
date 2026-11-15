@@ -231,7 +231,8 @@ test("ORB-314 사람별 재확인 — 진단 건너뜀 문장에 '(ESTOP)' 없�
   assert.doesNotMatch(ESTOP_LIFTED, /ESTOP/);
   assert.match(ESTOP_LIFTED, /^그때 모두 멈춤 중이라 건너뛰었어요/);
   const page = ui("pages/observe.tsx");
-  assert.match(page, /: e\.status === "succeeded"\s*\? <pre className="whitespace-pre-wrap break-all text-xs">\{e\.result\}<\/pre>/);
+  // ORB-316 H-21 과 합침: 성공이어도 서버가 쓴 안내 문장이면 비례 글꼴
+  assert.match(page, /: e\.status === "succeeded" && !actionResultIsSentence\(e\.result\)\s*\? <pre className="whitespace-pre-wrap break-all text-xs">\{e\.result\}<\/pre>/);
   assert.match(page, /: <p className=\{NOTE_CLASS\} data-testid="action-result-note">\{e\.result\}<\/p>\}/);
   assert.match(page, /const NOTE_CLASS = "whitespace-pre-wrap break-words text-xs text-pretty";/);
   assert.doesNotMatch(page.match(/const NOTE_CLASS = "([^"]*)"/)![1]!, /font-mono/);

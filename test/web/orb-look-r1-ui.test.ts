@@ -30,6 +30,7 @@ const Section = ({children}) => <section>{children}</section>;
 const Button = ({children,variant,size,...props}) => <button {...props}>{children}</button>;
 const Mascot = () => <svg />;
 const Why = ({ why, id }) => (why ? <p id={id}>{why}</p> : null);
+const FormActions = ({children}) => <div>{children}</div>; // ORB-316: 오브 칸 단추 줄도 공통 FormActions
 const LOOK_EXAMPLES = [];
 const enc = encodeURIComponent;
 const api = () => {}, post = () => {}, del = () => {}, parseOrbLook = () => null;

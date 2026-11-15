@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ArrowRight, Coins, Gauge, Infinity as InfinityIcon, Plus, Trash2 } from "lucide-react";
 import { cn } from "cn";
-import { ActionButton, AgentChip, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Shimmer, StateBadge, Tone, When, Why, jumpToForm } from "@/components/common";
+import { ActionButton, AgentChip, EmptyState, ErrorState, FormActions, IdChip, Notice, PageHeader, PageSkeleton, Section, Shimmer, StateBadge, Tone, When, Why, jumpToForm } from "@/components/common";
 import { Mascot } from "@/components/mascot";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -387,7 +387,8 @@ function NewPolicy({ reload, policies }: { reload: () => void; policies: readonl
           </Notice>
         </div>
       )}
-      <div className="mt-4 flex flex-wrap justify-end gap-y-1.5">
+      {/* 꺼진 「만들기」 이유는 단추 줄 아래 오른쪽(ORB-316 I-03 · #295 FormActions) */}
+      <FormActions className="mt-4 gap-y-1.5">
         <ActionButton
           className="rounded-full px-5"
           disabled={!ready || dup !== null}
@@ -415,7 +416,7 @@ function NewPolicy({ reload, policies }: { reload: () => void; policies: readonl
         >
           <Plus /> 만들기
         </ActionButton>
-      </div>
+      </FormActions>
     </Section>
   );
 }

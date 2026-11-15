@@ -432,7 +432,8 @@ export function ProjectPage({ id }: { id: string }) {
               ))}
             </ul>
           )}
-          <WatchBranches key={p.watchBranches.join(",")} p={p} canManage={d.canManageMembers === true} reload={q.reload} />
+          {/* 저장소가 없으면 무엇의 가지인지 알 수 없다 — 저장소를 붙인 뒤에 보인다(ORB-316 C-11) */}
+          {p.repos.length > 0 && <WatchBranches key={p.watchBranches.join(",")} p={p} canManage={d.canManageMembers === true} reload={q.reload} />}
         </Section>
         <Section
           title="에이전트"
@@ -522,7 +523,8 @@ export function ProjectPage({ id }: { id: string }) {
                   <Tone tone={PRIORITY[w.priority]?.tone ?? "muted"} className="h-5 px-1.5 font-mono text-[11px]">
                     {w.priority}
                   </Tone>
-                  <StateBadge k={w.status} table={WORK} />
+                  {/* 상태 표지 폭이 달라도 제목은 같은 x 에서 시작한다(ORB-316 C-15) — 가장 긴 표지('● 진행 중')에 맞춘 고정 칸 */}
+                  <span className="flex w-[5.5rem] shrink-0"><StateBadge k={w.status} table={WORK} /></span>
                   <span className="min-w-0 flex-1 truncate text-sm font-medium" title={w.title}>{w.title}</span>
                   {w.assigneeAgentId && <AgentChip id={w.assigneeAgentId} size={20} className="hidden text-xs md:inline-flex" />}
                   <When iso={w.updatedAt} className="text-xs" />

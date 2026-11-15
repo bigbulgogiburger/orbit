@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Pause, Play, Plus, Unlock, UserX } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { ActionButton, AgentChip, AgentEmpty, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Prose, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { ActionButton, AgentChip, AgentEmpty, ErrorState, FormActions, IdChip, KV, Notice, PageHeader, PageSkeleton, Prose, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { CONFLICT_NOTICE, RELOAD_LABEL } from "@/lib/concurrent";
@@ -519,15 +519,15 @@ function OrbLookEditor({ agent, canManage, retired, refresh }: { agent: Agent; c
       {/* 꾸밀 수 없으면 지금 오브만 — 새 오브 미리 보기·적용 안내는 쓸 수 없는 말이다(ORB-320 3) */}
       <div className={canManage ? "grid grid-cols-2 gap-3 text-center" : "grid grid-cols-1 gap-3 text-center"}>
         <div className="flex min-w-0 flex-col items-center gap-2 rounded-2xl bg-muted/50 p-3"><Mascot seed={agent.id} look={agent.look} mood={dir.moodOf(agent)} size={80} label="지금 오브" /><span className="text-sm">지금 오브</span></div>
-        {canManage && <div className="flex min-w-0 flex-col items-center justify-center gap-2 rounded-2xl bg-muted/50 p-3">{proposal ? <Mascot seed={agent.id} look={proposal} mood={dir.moodOf(agent)} size={80} label="새 오브 미리 보기" /> : <span className="text-xs text-muted-foreground">두뇌에게 맡기면<br />여기에 보여요</span>}<span className="text-sm">새 오브</span></div>}
+        {canManage && <div className="flex min-w-0 flex-col items-center justify-center gap-2 rounded-2xl bg-muted/50 p-3">{proposal ? <Mascot seed={agent.id} look={proposal} mood={dir.moodOf(agent)} size={80} label="새 오브 미리 보기" /> : <><span aria-hidden="true" data-testid="orb-empty-slot" className="flex size-20 items-center justify-center rounded-full border-2 border-dashed border-border text-2xl text-muted-foreground">?</span><span className="text-xs text-pretty text-muted-foreground">두뇌에게 맡기면 여기에 보여요</span></>}<span className="text-sm">새 오브</span></div>}
       </div>
       {canManage && <>
         <div className="space-y-2"><label htmlFor="orb-prompt" className="text-sm font-medium">어떻게 꾸밀까요?</label><textarea id="orb-prompt" value={prompt} onChange={e => changePrompt(e.target.value)} maxLength={300} rows={2} disabled={busy} placeholder="벚꽃색에 왕관 쓴 졸린 오브" className="w-full min-w-0 rounded-xl border bg-background p-3 text-sm" /><p className="text-right text-xs text-muted-foreground">{prompt.length}/300</p></div>
         <div className="flex flex-wrap gap-2">{LOOK_EXAMPLES.map(example => <Button key={example} variant="outline" size="sm" disabled={busy} className="h-auto max-w-full whitespace-normal text-left" onClick={() => changePrompt(example)}>{example}</Button>)}</div>
         <div className="space-y-2"><label htmlFor="orb-brain" className="text-sm font-medium">두뇌 고르기</label><select id="orb-brain" value={brain} onChange={e => { setBrain(e.target.value); setProposal(null); setMessage(""); }} disabled={busy} className="block w-full min-w-0 rounded-xl border bg-background p-2 text-sm"><option value="" disabled={defaultBlocked}>에이전트 두뇌 ({agent.brain}){defaultBlocked ? " (쓸 수 없는 종류)" : ""}</option>{usableBrains.map(b => <option key={b.name} value={b.name} disabled={!canChatWithoutTools(b)}>{b.label || b.name}{b.kind === "fake" ? " (시험용)" : ""}{!canChatWithoutTools(b) ? " (쓸 수 없는 종류)" : ""}</option>)}</select>{brainsRead && !usableBrains.some(canChatWithoutTools) && <p className="text-xs text-pretty text-warn"><span aria-hidden="true">▲</span> {NEED_TOOL_BLOCK_BRAIN} <a href="#/brains" className="font-medium underline">두뇌 화면으로 가기</a></p>}{brains.error && <p className="text-xs text-muted-foreground">두뇌 목록을 읽지 못했어요. 에이전트 두뇌를 확인하거나 다시 읽어 주세요.</p>}</div>
-        <div className="flex flex-wrap justify-end gap-2"><Button disabled={busy || !prompt.trim() || (!brain && defaultBlocked)} aria-describedby={idleWhy ? "orb-why" : undefined} onClick={() => void act("suggest")}>{busy ? "처리 중…" : proposal ? "다시 맡기기" : "두뇌에게 맡기기"}</Button><Button variant="secondary" disabled={busy || !proposal} aria-describedby={idleWhy ? "orb-why" : undefined} onClick={() => void act("apply")}>적용</Button><Button variant="outline" disabled={busy} onClick={() => void act("reset")}>기본으로</Button></div>
-        {/* 꺼진 단추의 이유는 툴팁이 아니라 눈에 보이는 한 줄, 한 번만(ORB-294 S43) */}
-        <Why id="orb-why" why={idleWhy} />
+        {/* 주 단추 「두뇌에게 맡기기」는 맨 오른쪽, 꺼진 단추의 이유는 단추 줄 아래 오른쪽 한 줄 — 공통 FormActions(ORB-316 K-50 · ORB-294 S43) */}
+        <FormActions><Button variant="outline" disabled={busy} onClick={() => void act("reset")}>기본으로</Button><Button variant="secondary" disabled={busy || !proposal} aria-describedby={idleWhy ? "orb-why" : undefined} onClick={() => void act("apply")}>적용</Button><Button disabled={busy || !prompt.trim() || (!brain && defaultBlocked)} aria-describedby={idleWhy ? "orb-why" : undefined} onClick={() => void act("suggest")}>{busy ? "처리 중…" : proposal ? "다시 맡기기" : "두뇌에게 맡기기"}</Button>
+          <Why id="orb-why" why={idleWhy} /></FormActions>
       </>}
       {failed && message
         ? <p role="alert" className="break-words text-sm text-destructive"><span aria-hidden="true">✕</span> {message}</p>

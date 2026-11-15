@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Container, Globe, Laptop, Plus, Server, ShieldAlert, ShieldCheck, Stethoscope, Trash2 } from "lucide-react";
 import { cn } from "cn";
 import { newerDoctor, toolVerdict } from "@/lib/exec-doctor";
-import { ActionButton, EmptyState, ErrorState, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, WRAP_TABS, jumpToForm } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, FormActions, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, WRAP_TABS, jumpToForm } from "@/components/common";
 import { NEED_PROJECT } from "@/lib/empty";
 import { execDeleteConfirm } from "@/lib/confirm";
 import { SpecForm } from "@/components/spec-form";
@@ -16,6 +16,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useApi } from "@/hooks/use-api";
 import { del, enc, post } from "@/lib/api";
 import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
+
+/** 고른 장소가 지금과 같아 꺼진 「바꾸기」의 이유(ORB-316 J-31 — 예전엔 마우스를 올려야 보였다). */
+export const EXEC_SAME_WHY = "지금 장소와 같아요 — 다른 장소를 고르면 바꿀 수 있어요";
 
 type Kind = "local" | "docker" | "ssh";
 type Location = {
@@ -240,7 +243,8 @@ function ProjectLocation({ p, locations, onChange }: { p: ProjectRow; locations:
           {bridged(current) && <BridgeBadge />}
         </div>
       </div>
-      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
+      {/* 꺼진 「바꾸기」 이유는 title 이 아니라 단추 줄 아래 오른쪽 한 줄(ORB-316 J-31 · #294) */}
+      <FormActions className="min-w-0 max-w-full gap-1.5">
         <NativeSelect size="sm" value={pick} onChange={(e) => setPick(e.target.value)} aria-label={`실행 장소 — ${p.name}`} className="min-w-0 max-w-full">
           {!p.known && <NativeSelectOption value={p.execLocation}>{p.execLocation} (모름)</NativeSelectOption>}
           {locations.map((l) => (
@@ -253,8 +257,7 @@ function ProjectLocation({ p, locations, onChange }: { p: ProjectRow; locations:
           size="sm"
           className="rounded-full"
           disabled={pick === p.execLocation || target === undefined}
-          disabledReason={!locations.some((l) => l.name !== p.execLocation) ? "고를 다른 실행 장소가 없어요 — 먼저 위에서 실행 장소를 만들어 주세요" : pick !== p.execLocation ? "고른 장소를 찾지 못했어요 — 목록을 새로 읽어 주세요" : null}
-          title={pick === p.execLocation ? "지금 장소와 같아요 — 다른 장소를 고르면 바꿀 수 있어요" : undefined}
+          disabledReason={!locations.some((l) => l.name !== p.execLocation) ? "고를 다른 실행 장소가 없어요 — 먼저 위에서 실행 장소를 만들어 주세요" : pick !== p.execLocation ? "고른 장소를 찾지 못했어요 — 목록을 새로 읽어 주세요" : EXEC_SAME_WHY}
           freeze={() => ({ from: p.execLocation, to: pick })}
           changed={(f) => f.from !== p.execLocation}
           onAct={(f) => post(`/api/projects/${enc(p.id)}/exec-location`, { location: f.to })}
@@ -270,7 +273,7 @@ function ProjectLocation({ p, locations, onChange }: { p: ProjectRow; locations:
         >
           바꾸기
         </ActionButton>
-      </div>
+      </FormActions>
     </li>
   );
 }

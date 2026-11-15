@@ -83,8 +83,9 @@ test("ORB-248 커밋 칩: 이름표와 값이 한 덩어리(Labeled, 줄바꿈 �
 test("ORB-248 배포 줄: queue·build 는 글자 중간에서 끊기지 않는다(덩어리마다 줄바꿈 금지, 긴 id 만 아무 데서나)", () => {
   const d = ui("components/deploy.tsx");
   // ORB-296 G-31: 'queue 3 · build 3' → '대기열 #3 · 빌드 #3'
-  assert.match(d, /<span className="whitespace-nowrap">· 빌드 \{d\.buildNumber==null\?"미확인":"#"\+d\.buildNumber\}<\/span>/);
-  assert.match(d, /<span className="whitespace-nowrap">· 대기열 \{d\.queueId==null\?"미확인":"#"\+d\.queueId\}<\/span>/);
+  // ORB-316: 번호만 고정폭 span — 덩어리 줄바꿈 금지(whitespace-nowrap)는 그대로
+  assert.match(d, /<span className="whitespace-nowrap">· 빌드 \{d\.buildNumber==null\?"미확인":<span className="font-mono">#\{d\.buildNumber\}<\/span>\}<\/span>/);
+  assert.match(d, /<span className="whitespace-nowrap">· 대기열 \{d\.queueId==null\?"미확인":<span className="font-mono">#\{d\.queueId\}<\/span>\}<\/span>/);
   assert.equal(/<p className="break-all font-mono text-xs">\{d\.id\} · queue/.test(d), false);
 });
 

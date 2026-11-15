@@ -14,6 +14,8 @@ export function firstWhy(...rules: readonly (readonly [boolean, string] | string
 
 /** 서버 배포 대상 job 규칙(src/deploy/store.ts)과 같은 판정 — 틀리면 무엇이 틀렸고 어떻게 고치는지. 비었으면 null(빈 칸은 따로 말한다). */
 export const JOB_PATH_WHY = "job 경로는 '/' 로 나눈 이름(영문·숫자·_ . - 와 띄어쓰기)만 쓸 수 있고 '.'·'..'·빈 조각은 안 돼요 — 예: folder/job";
+/** 저장 단추 아래 이유 줄 — job 규칙 전문은 칸 바로 아래에 한 번만 있다(ORB-316 G-05: 같은 안내가 두 번 나왔다). */
+export const JOB_FIX_WHY = "위 고정 job 칸의 안내대로 경로를 고쳐 주세요";
 export function jobPathWhy(job: string): string | null {
   const t = job.trim(); // 서버도 앞뒤 공백을 떼고 본다(text())
   if (t === "") return null;

@@ -14,7 +14,7 @@ import { ApiError, enc, post } from "@/lib/api";
 import { deployNextSteps } from "@/lib/deploy-text";
 import { RUN_ID_RE } from "@/lib/route";
 import { applyRoleBlock, applyToast, approvalAnswerBody, approvalApplyTargetOf, approvalApplyText, changedSince, chosenLabel, receiptToast, seenOf } from "@/lib/decision";
-import { ACTION_RUN, ANSWER, APPROVAL_KIND, VIEW_ONLY_REASON, actionRunToast } from "@/lib/labels";
+import { ACTION_RUN, ANSWER, APPROVAL_KIND, VIEW_ONLY_REASON, actionResultIsSentence, actionRunToast } from "@/lib/labels";
 import { answererText, applierText } from "@/lib/permissions";
 import { bumpChange, markShownFail, sessionStore, showFail, toast, useStore } from "@/lib/store";
 import { ANSWERED_ELSEWHERE, type AnswerWatch, type ApprovalMark, WATCH0, isStaleConflict, pendingFailVerdict, watchDone, watchMark, watchSent } from "@/lib/concurrent";
@@ -374,7 +374,7 @@ function ObserveRun({ a, exec, failed, refresh }: { a: Approval; exec: ObserveEx
         <StateBadge k={exec.status} table={ACTION_RUN} />
         <span className="text-xs text-muted-foreground">이미 한 번 실행했어요 — 같은 카드로 다시 실행하지 않아요</span>
       </p>
-      {exec.result && <pre className="whitespace-pre-wrap break-words text-xs">{exec.result}</pre>}
+      {exec.result && (actionResultIsSentence(exec.result) ? <p className="whitespace-pre-wrap break-words">{exec.result}</p> : <pre className="whitespace-pre-wrap break-words text-xs">{exec.result}</pre>)}
       {exec.runId !== null && RUN_ID_RE.test(exec.runId) && (
         <a href={`#/runs?run=${enc(exec.runId)}`} className="text-xs text-primary hover:underline">
           실행 기록 보기

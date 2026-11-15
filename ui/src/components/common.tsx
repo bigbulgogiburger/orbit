@@ -2,7 +2,7 @@
 // 규칙: 서버에서 온 글은 React 텍스트로만 넣는다(HTML 로 해석하지 않는다).
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
-import { Check, Copy, Loader2, RotateCw } from "lucide-react";
+import { Check, Copy, Loader2, Plus, RotateCw } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -234,7 +234,8 @@ export function EmptyState({ title = "지금은 할 일이 없어요", hint, act
 }
 
 /** 먼저 할 일 단추들(ORB-247) — 만들기 창을 열거나 그 화면으로 간다. before: 창을 닫는 등 누르기 직전에 할 일. */
-export function NeedButtons({ actions, before, size = "sm" }: { actions: readonly NeedAction[]; before?: () => void; size?: "sm" | "default" }) {
+/** plus — 만들기 단추(create)에 「+」를 붙인다: 같은 화면의 다른 빈 칸 만들기 단추(「+ 저장소 붙이기」·「+ 일감 만들기」)와 같은 모양(ORB-316 C-11). */
+export function NeedButtons({ actions, before, size = "sm", plus = false }: { actions: readonly NeedAction[]; before?: () => void; size?: "sm" | "default"; plus?: boolean }) {
   return (
     <>
       {actions.map((a, i) =>
@@ -244,6 +245,7 @@ export function NeedButtons({ actions, before, size = "sm" }: { actions: readonl
           </Button>
         ) : (
           <Button key={a.label} type="button" size={size} variant={i === 0 ? "default" : "outline"} className="rounded-full" onClick={() => { before?.(); if (a.create) openCreate(a.create, a.preset); if (a.focus) focusSection(a.focus); }}>
+            {plus && a.create && <Plus />}
             {a.label}
           </Button>
         ),
@@ -265,7 +267,7 @@ export function AgentEmpty({ projectId, compact = true, hint, why = null }: { pr
       compact={compact}
       title="아직 에이전트가 없어요"
       hint={(why === null ? need : null) ?? hint ?? "담당(lead) 에이전트를 만들면 프로젝트의 새 변경·일감·기한을 대신 지켜봐요."}
-      action={why === null ? <NeedButtons actions={[action]} /> : <Why why={why} />}
+      action={why === null ? <NeedButtons actions={[action]} plus /> : <Why why={why} />}
     />
   );
 }

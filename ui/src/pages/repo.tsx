@@ -474,8 +474,8 @@ export function RepoPage({ id, root, range, rangeProblem = null }: { id: string;
                         {label}
                       </a>
                     )}
-                    {/* 답 낱말이 '답: 거…'로 잘리지 않게 줄바꿈으로(ORB-290 S38) */}
-                    <span className="min-w-0 flex-1 text-xs text-pretty break-words text-muted-foreground">{o.answer ? `답: ${ANSWER[o.answer] ?? o.answer} — 이 변경에는 효력 없음` : "답 없음"}</span>
+                    {/* 답 낱말이 '답: 거…'로 잘리지 않게 줄바꿈으로(ORB-290 S38) · 남은 폭이 12rem 보다 좁으면 다음 줄로 내려가 넓게, 낱말 가운데서 꺾지 않는다(ORB-316) */}
+                    <span className="min-w-0 flex-[1_1_12rem] text-xs text-pretty break-keep text-muted-foreground">{o.answer ? `답: ${ANSWER[o.answer] ?? o.answer} — 이 변경에는 효력 없음` : "답 없음"}</span>
                     <IdChip id={o.head} max="6rem" />
                   </li>
                 );
