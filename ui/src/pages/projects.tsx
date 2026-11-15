@@ -13,6 +13,7 @@ import { go } from "@/hooks/use-route";
 import { api, del, enc, post } from "@/lib/api";
 import { MEMBER_ROLE, MODE, PRIORITY, ROLE, WORK } from "@/lib/labels";
 import { parseWatchBranches } from "@/lib/setup";
+import { runKindLabel } from "@/lib/run-text";
 import { bumpChange, openCreate } from "@/lib/store";
 import type { Approval, Person, Project, ProjectDetail, ProjectMember } from "@/lib/types";
 
@@ -327,7 +328,7 @@ export function ProjectPage({ id }: { id: string }) {
                   {lead.name}
                 </a>
                 <StateBadge k={lead.holds.length > 0 ? "held" : lead.status} />
-                {running ? <Tone tone="info">● 지금 {running.kind} 실행 중</Tone> : <span className="text-xs text-muted-foreground">{MOOD_TEXT[leadMood]}</span>}
+                {running ? <Tone tone="info">● 지금 {runKindLabel(running)} 실행 중</Tone> : <span className="text-xs text-muted-foreground">{MOOD_TEXT[leadMood]}</span>}
               </div>
               <p className="mt-1 text-sm text-muted-foreground">
                 {lead.title || "담당"} · 두뇌 {lead.brain} · {lead.heartbeatSec}초마다 깨어나요
@@ -340,7 +341,7 @@ export function ProjectPage({ id }: { id: string }) {
           {p.allowUnattendedLocal ? <ShieldCheck className="size-5 shrink-0 text-ok" aria-hidden="true" /> : <ShieldOff className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />}
           <p className="flex-1 text-sm text-pretty">
             {p.allowUnattendedLocal
-              ? "이 PC 에서 무인 검사·위임을 허용했어요(승인 카드로 결정됨)."
+              ? "이 PC 에서 무인 검사·맡기기를 허용했어요(승인 카드로 결정됨)."
               : "무인 실행은 꺼져 있어요 — 격리 실행 장소가 없으면 담당 에이전트는 새 변경을 알리기만 하고 검사는 사람이 눌러요."}
           </p>
           <ActionButton

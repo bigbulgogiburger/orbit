@@ -14,6 +14,7 @@ import { REJECTED_NOTE, SKILL_STATE, cardBadge, skillStateOf, skillTabOf } from 
 import { useDir } from "@/hooks/use-directory";
 import { go } from "@/hooks/use-route";
 import { enc, post } from "@/lib/api";
+import { runLine } from "@/lib/run-text";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { Run } from "@/lib/types";
 
@@ -247,9 +248,9 @@ function ProposeForm({ readOnly, isOwner, onDone }: { readOnly: boolean; isOwner
 
 function Candidates({ items, readOnly, onChange }: { items: Candidate[]; readOnly: boolean; onChange: () => void }) {
   return (
-    <Section title="위임 run 에서 스킬 만들기" description="검사를 통과한 위임이 끝나면 담당 에이전트가 요약을 자동으로 시도해요. 여기서 직접 부탁할 수도 있어요.">
+    <Section title="맡기기 실행에서 스킬 만들기" description="검사를 통과한 맡기기가 끝나면 담당 에이전트가 요약을 자동으로 시도해요. 여기서 직접 부탁할 수도 있어요.">
       {items.length === 0 ? (
-        <EmptyState compact title="아직 요약할 위임이 없어요" hint="검사를 통과한 위임 run 이 생기면 여기에 보여요." />
+        <EmptyState compact title="아직 요약할 맡기기가 없어요" hint="검사를 통과한 맡기기 실행이 생기면 여기에 보여요." />
       ) : (
         <ul className="divide-y divide-border/50">
           {items.map(({ run, request }) => {
@@ -258,8 +259,8 @@ function Candidates({ items, readOnly, onChange }: { items: Candidate[]; readOnl
             return (
               <li key={run.id} className="space-y-1.5 py-2.5">
                 <div className="flex min-w-0 items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate text-sm font-medium" title={run.summary}>
-                    {run.summary || run.outcome || "위임"}
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium" title={runLine(run).text}>
+                    {runLine(run).text}
                   </span>
                   <When iso={run.endedAt ?? run.startedAt} className="shrink-0 text-xs" />
                 </div>
@@ -280,7 +281,7 @@ function Candidates({ items, readOnly, onChange }: { items: Candidate[]; readOnl
                     freeze={() => run.id}
                     onAct={(id) => post<{ outcome: string; reason?: string }>(`/api/runs/${enc(id)}/skill-proposal`, {})}
                     confirmTitle="이 run 에서 스킬을 제안받을까요?"
-                    confirm="이 위임의 기록(저장소 말고 일감·요약·증거 id)을 두뇌에게 보내 '다시 쓸 만한 절차' 요약을 부탁해요. 별도 실행(스킬 요약)이라 예산 입장 검사를 거치고 비용이 따로 쌓여요(사람이 누른 일이라 비상 정지로는 막지 않아요 — 자동 요약만 멈춰요). 결과는 제안일 뿐 — 승인 카드를 적용해야 켜져요."
+                    confirm="이 맡기기의 기록(저장소 말고 일감·요약·증거 id)을 두뇌에게 보내 '다시 쓸 만한 절차' 요약을 부탁해요. 별도 실행(스킬 요약)이라 예산 입장 검사를 거치고 비용이 따로 쌓여요(사람이 누른 일이라 비상 정지로는 막지 않아요 — 자동 요약만 멈춰요). 결과는 제안일 뿐 — 승인 카드를 적용해야 켜져요."
                     confirmLabel="요약 부탁"
                     ok={(r) => (r.outcome === "proposed" ? "스킬을 제안했어요 — 카드를 확인하세요" : { text: `제안하지 못했어요: ${r.reason ?? r.outcome}`, tone: "warn" })}
                     after={onChange}

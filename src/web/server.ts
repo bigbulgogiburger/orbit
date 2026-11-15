@@ -114,6 +114,26 @@ function serveStatic(res: ServerResponse, path: string): void {
   res.end(body);
 }
 
+/** 화면 빌드(web/index.html)가 없을 때의 쓴 링크 안내 — 해요체 평문 한 줄(인라인 스타일·스크립트 없음, CSP 그대로). */
+export const USED_LINK_FALLBACK =
+  "<!doctype html><meta charset=utf-8><meta name=color-scheme content=\"light dark\"><title>Orbit</title><p>이 링크는 이미 썼거나 맞지 않아요. 터미널에서 <code>npx orbit open</code> 으로 새 링크를 받아 주세요.</p>";
+
+/**
+ * 쓴(틀린·지난) 로그인 링크 — 401 그대로, 본문은 앱 화면(index.html)이라 같은 CSS·다크·해요체로 안내한다(ORB-258).
+ * 화면(main.tsx)이 /login 경로를 보고 '이미 쓴 링크' 안내를 그리고 주소의 링크 값을 지운다. 쿠키는 주지 않는다. 링크 값은 본문·로그 어디에도 넣지 않는다.
+ */
+function sendUsedLink(res: ServerResponse): void {
+  let body: Buffer;
+  try {
+    const real = realpathSync(join(WEB_DIR, "index.html"));
+    if (!real.startsWith(webReal() + sep)) throw new Error("web 밖");
+    body = readFileSync(real);
+  } catch {
+    body = Buffer.from(USED_LINK_FALLBACK, "utf8");
+  }
+  res.writeHead(401, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Length": body.length }).end(body);
+}
+
 export function startWeb(app: App, o: { port?: number; host?: string } = {}): Promise<WebServer> {
   const host = o.host ?? "127.0.0.1";
   if (!LOOPBACK.has(host)) return Promise.reject(new Error("웹은 루프백 주소에만 띄운다"));
@@ -144,9 +164,7 @@ export function startWeb(app: App, o: { port?: number; host?: string } = {}): Pr
     if (url.pathname === "/login" && method === "GET") {
       const personId = consumeLoginToken(app, url.searchParams.get("t") ?? "");
       if (personId === null) {
-        res.writeHead(401, { "Content-Type": "text/html; charset=utf-8" }).end(
-          "<!doctype html><meta charset=utf-8><title>Orbit</title><p>로그인 링크가 맞지 않거나 이미 썼습니다. 터미널에서 <code>orbit open</code> 으로 새 링크를 받으세요.</p>",
-        );
+        sendUsedLink(res);
         return;
       }
       const s = sessions.create(personId);
@@ -168,7 +186,7 @@ export function startWeb(app: App, o: { port?: number; host?: string } = {}): Pr
 
     const session = sessions.get(cookieOf(req, cookieName()));
     if (session === null) {
-      sendJson(res, 401, { error: { code: "UNAUTHENTICATED", message: "로그인이 필요합니다 — 터미널에서 orbit open" } });
+      sendJson(res, 401, { error: { code: "UNAUTHENTICATED", message: "로그인이 필요해요 — 터미널에서 npx orbit open 으로 새 링크를 받아 주세요" } });
       return;
     }
 

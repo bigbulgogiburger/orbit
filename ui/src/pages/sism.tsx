@@ -2,7 +2,7 @@
 // 규칙: 서버 글은 React 텍스트로만 · 지우기는 확인창 · 공수 합계는 확정 기록만(미확정은 추정으로 따로) · 시각은 UTC 기준이라고 적는다.
 import { useRef, useState, type ComponentType, type ReactNode } from "react";
 import { keepDefaultProject } from "@/lib/project-pick";
-import { CalendarClock, Download, FileText, Handshake, Headset, Link2, Plus, Receipt, ShieldCheck, Siren, Timer, Trash2, Wrench } from "lucide-react";
+import { CalendarClock, Download, FileText, Handshake, Link2, Plus, Receipt, ShieldCheck, Siren, Timer, Trash2, Wrench } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -173,11 +173,6 @@ export function SismPage({ tab }: { tab: string }) {
     <div className="space-y-6">
       <PageHeader
         title="SI/SM"
-        icon={
-          <span className="hidden size-12 shrink-0 items-center justify-center rounded-2xl bg-secondary text-primary sm:flex">
-            <Headset className="size-6" aria-hidden="true" />
-          </span>
-        }
         description="고객사 시스템 운영 — 요청을 받으면 SLA 기한을 계산하고, 75% 가 지나면 임박·넘기면 위반을 알려요. 공수는 '공수 확정' 카드를 적용해야 합계에 들어가요."
       />
       <Tabs value={t} onValueChange={(v) => go(`#/sism?tab=${enc(v)}`)}>

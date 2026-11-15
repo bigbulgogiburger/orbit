@@ -13,7 +13,7 @@ import { tx } from "../../core/db.ts";
 import { admit } from "../../core/hooks.ts";
 import { OrbitError, idOf, intIn, text } from "../../core/errors.ts";
 import { createAgent, getAgent, listAgents, orgChart, releaseAgent, setAgentLook, setAgentStatus, updateAgent } from "../../org/agents.ts";
-import { createGoal, goalTree, setGoalStatus } from "../../org/goals.ts";
+import { createGoal, goalTree, setGoalStatus, goalSubtreeIds } from "../../org/goals.ts";
 import { type Person, addPerson, addRepo, canApprove, canManageProject, createProject, getPerson, getProject, listMembers, listPeople, myRolesOf, removeMember, setMember, syncProjects, updateProject } from "../../org/projects.ts";
 import { endRun, listRuns, startRun, touchRun } from "../../org/runs.ts";
 import { WORK_STATUSES } from "../../org/schema.ts";
@@ -183,7 +183,10 @@ route("POST", "/api/goals/:id/status", ({ app, params, body, actor, person }) =>
 });
 route("GET", "/api/work", ({ app, query }) => {
   const st = query.getAll("status").filter((s): s is WorkStatus => (WORK_STATUSES as readonly string[]).includes(s));
-  return { items: listWork(app, { projectId: query.get("projectId") ?? undefined, goalId: query.get("goalId") ?? undefined, status: st.length > 0 ? st : undefined }) };
+  // subgoals=1 — 목표의 하위 목표 일감까지(목표 진척 숫자와 같은 범위). 거르기는 상한(500) 전에 서버가 한다(ORB-257 Codex r1).
+  const goalId = query.get("goalId") ?? undefined;
+  const sub = goalId !== undefined && query.get("subgoals") === "1";
+  return { items: listWork(app, { projectId: query.get("projectId") ?? undefined, goalId: sub ? undefined : goalId, goalIds: sub ? goalSubtreeIds(app, goalId) : undefined, status: st.length > 0 ? st : undefined }) };
 });
 // 일감은 그 프로젝트의 결정 권한(전체 owner·프로젝트 owner·approver)이 있는 사람만 만들고 고친다.
 route("POST", "/api/work", ({ app, body, actor, person }) => {

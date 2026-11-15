@@ -11,6 +11,7 @@ import { ClarifyChat } from "@/components/clarify-chat";
 import { WorkDraftCard } from "@/components/work-draft-card";
 import { useApi } from "@/hooks/use-api";
 import { enc, post } from "@/lib/api";
+import { WORK } from "@/lib/labels";
 import { CREATE_WORK_INSTEAD, type ClarifySession, type CommitResult, ENTER_HINT, NEW_CHAT_HINT, VIEWER_CHAT_NOTE, commitText, enterAction, noChatBrain, openWorkSession, readNextStep, readNotice, readSession, turnNotice, turnsFull, type TurnResult, workDraftOf } from "@/lib/clarify";
 import { WATCH_HOLD_LINK, watchHoldHref } from "@/lib/setup";
 import { chatReturnStore, clearChatReturn, useStore, bumpChange, openCreate, toast } from "@/lib/store";
@@ -193,7 +194,7 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
             {past.map((s) => (
               <li key={s.id} className="space-y-1">
                 <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  <StateBadge k={s.status === "saved" ? "done" : "cancelled"} text={s.status === "saved" ? "맡김" : "닫힘"} />
+                  <StateBadge k={s.status === "saved" ? "done" : "cancelled"} table={WORK} text={s.status === "saved" ? "맡김" : "닫힘"} />
                   {s.workItemId ? (
                     <a href={`#/work/${enc(s.workItemId)}`} className="font-medium text-primary hover:underline">
                       이어진 일감

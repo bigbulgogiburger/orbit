@@ -3,7 +3,7 @@
 import { STATE } from "@/lib/labels";
 import { type ReactNode, useState } from "react";
 import { CircleCheck, GitBranch, GitMerge, ShieldAlert, Upload, UserCheck } from "lucide-react";
-import { ActionButton, EmptyState, IdChip, Labeled, LongText, Notice, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { ActionButton, CodeHint, EmptyState, IdChip, Labeled, LongText, Notice, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { CheckFailures } from "@/components/check-help";
 import { Mascot } from "@/components/mascot";
 import { Button } from "@/components/ui/button";
@@ -105,7 +105,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
                     ◇
                   </span>
                   <span className="min-w-0 flex-1 break-words">{x.text}</span>
-                  <span className="hidden shrink-0 font-mono text-[11px] text-muted-foreground sm:inline">{x.code}</span>
+                  <CodeHint code={x.code} className="hidden sm:inline" />
                   {fixFor(x.code) !== null && <span className="shrink-0">{fixFor(x.code)}</span>}
                 </li>
               ))}
@@ -413,7 +413,7 @@ function PushBox({ base, projectId }: { base: string; projectId: string }) {
       {p && p.state === "refused" && (
         <Notice tone="warn" icon={<ShieldAlert className="size-4" />}>
           <b>push 할 수 없어요</b> — {p.reason}
-          {p.code && <span className="ml-2 font-mono text-[11px] text-muted-foreground">{p.code}</span>}
+          <CodeHint code={p.code} className="ml-2" />
         </Notice>
       )}
       {p && p.state !== "refused" && (

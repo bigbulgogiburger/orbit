@@ -98,14 +98,32 @@ export const PERSON_ROLE: Record<string, string> = { owner: "owner(전체)", app
 /** 프로젝트 구성원 역할 — 전체 owner 와 헷갈리지 않게 '프로젝트 owner'(ORB-244). */
 export const MEMBER_ROLE: Record<string, string> = { owner: "프로젝트 owner(관리)", approver: "approver(결정 가능)", viewer: "viewer(보기만)" };
 export const BRAIN_KIND: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", orbit: "API 직접", fake: "가짜(시험용)" };
-export const RUN_KIND: Record<string, string> = { watch: "지켜보기", delegate: "위임", routine: "정기 점검", alert: "알림", manual: "직접", "skill-summary": "스킬 요약", review: "AI 리뷰", "skill-build": "스킬 만들기", "skill-test": "스킬 시험", "skill-grade": "스킬 채점" };
+export const RUN_KIND: Record<string, string> = { watch: "지켜보기", delegate: "맡기기", routine: "정기 점검", alert: "알림", manual: "직접", "skill-summary": "스킬 요약", review: "AI 리뷰", "skill-build": "스킬 만들기", "skill-test": "스킬 시험", "skill-grade": "스킬 채점", "observe-template": "명령 틀 만들기" };
+/** 배포 상태(ORB-255) — 색만으로 구분하지 않게 기호 + 글자. 서버 Deployment.status 전부. */
+export const DEPLOY_STATE: Record<string, StateMeta> = {
+  reserved: { sym: "○", text: "요청 준비", tone: "info" },
+  queued: { sym: "◷", text: "대기", tone: "info" },
+  running: { sym: "●", text: "실행 중", tone: "info" },
+  // 앱 검증은 아직 — 성공 색(초록)이 아니라 대기 색(ORB-255 Z-24)
+  succeeded: { sym: "◷", text: "Jenkins 빌드 성공 · 앱 검증 대기", tone: "info" },
+  failed: { sym: "✕", text: "실패", tone: "bad" },
+  aborted: { sym: "✕", text: "중단", tone: "bad" },
+  unknown: { sym: "?", text: "모름 · 재전송하지 않음", tone: "warn" },
+  held: { sym: "◇", text: "보류", tone: "warn" },
+};
+/** 배포 대상 상태(ORB-255) — 확인됨·설정 확인 필요·꺼짐. */
+export const TARGET_STATE: Record<string, StateMeta> = {
+  enabled: { sym: "✓", text: "확인됨", tone: "ok" },
+  unverified: { sym: "!", text: "설정 확인 필요", tone: "warn" },
+  archived: { sym: "—", text: "꺼짐", tone: "muted" },
+};
 export const COST_STATUS: Record<string, string> = { reported: "보고됨", estimated: "추정", unpriced: "가격 모름", subscription: "구독", none: "비용 없음" };
 export const ANSWER: Record<string, string> = { approve: "승인", reject: "거절", hold: "보류" };
 /** 승인 카드 종류(registerApprovalKind 전부) — 모르는 값은 코드를 그대로 보이지 않는다. */
 export const APPROVAL_KIND: Record<string, string> = {
   "unattended-local": "무인 로컬 실행 허용",
   "budget-raise": "예산 한도 올리고 재개",
-  "delegate-start": "위임 착수",
+  "delegate-start": "맡기기 착수",
   deploy: "Jenkins 배포 요청",
   "heartbeat-stuck": "막힌 담당 에이전트",
   "observe-action": "서버 행동",

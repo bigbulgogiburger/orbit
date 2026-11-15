@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as clarify from "../../ui/src/lib/clarify.ts";
+import * as runText from "../../ui/src/lib/run-text.ts";
 import * as labels from "../../ui/src/lib/labels.ts";
 import { RUN_ID_RE, type RunFocus, parseHash, runFocusOf } from "../../ui/src/lib/route.ts";
 
@@ -62,6 +63,7 @@ function renderRuns(focus: RunFocus, responses: Record<string, { data?: unknown;
       if (name === "@/hooks/use-api") return { useApi: (p: string | null) => { calls.push(p); const r = p === null ? {} : responses[p] ?? {}; return { data: r.data, error: r.error ?? null, loading: false, reload() {} }; } };
       if (name === "@/lib/api") return { enc: encodeURIComponent };
       if (name === "@/lib/clarify") return clarify;
+      if (name === "@/lib/run-text") return runText; // ORB-255 — 실행 줄 글·종류 이름(진짜 모듈)
       if (name === "@/lib/format") return { usd: String, num: String };
       if (name === "@/lib/labels") return { COST_STATUS: {}, RUN_KIND: {} };
       return new Proxy({}, { get: (_, key) => String(key) });

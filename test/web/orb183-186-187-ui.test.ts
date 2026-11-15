@@ -403,7 +403,8 @@ test("ORB-187-role: 배포 읽기는 owner·구성원일 때만 부른다(403 �
   const s = ui("components/deploy.tsx");
   assert.match(s, /useApi<\{members:ProjectMember\[\]\}>\(!owner&&projectId\?"\/api\/projects\/"\+enc\(projectId\):null\)/);
   assert.match(s, /readable\?"\/api\/deploy\/targets\?projectId="\+enc\(projectId\):null/);
-  assert.match(s, /readable\?"\/api\/deploy\/deployments\?projectId="\+enc\(projectId\):null/);
+  // ORB-255: 일감 상세는 기록을 아예 읽지 않는다(history=false) — 읽을 때도 readable 이 먼저
+  assert.match(s, /readable&&history\?"\/api\/deploy\/deployments\?projectId="\+enc\(projectId\):null/);
   assert.match(s, /readable&&a\.projectId\?"\/api\/deploy\/deployments/);
 });
 test("ORB-187-role: 트래커를 뗄 때 하위 읽기를 먼저 내린다", () => {

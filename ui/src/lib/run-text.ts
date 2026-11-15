@@ -1,0 +1,180 @@
+// 실행 기록 글(ORB-255) — 서버는 결과·사유를 코드(JENKINS_FAILURE·unreadable…)로 남긴다. 화면은 여기서 한국어 문장으로 바꾸고
+// 원래 코드는 작은 보조 표지로만 보인다(문의할 때 쓰도록). React 없는 순수 함수(시험이 직접 import).
+import { runKindText } from "./clarify.ts";
+import { deployErrorText } from "./deploy-text.ts";
+import { DEPLOY_STATE, RUN_KIND, STATE } from "./labels.ts";
+
+type R = { kind: string; status: string; refs?: Record<string, unknown> | null; outcome?: string | null; summary?: string; error?: string | null };
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** 관측 run(refs.observe) 의 operation → 이름. 승인 카드로 연 서버 행동은 operation 이 없다. */
+const OBSERVE_OP: Record<string, string> = { read: "관측 읽기", probe: "연결 확인", diagnosis: "장애 진단", "template-test": "명령 틀 시험" };
+
+/** 실행 종류 이름 — 'manual'(직접) 하나로 뭉쳐 있던 배포·관측·되묻기 대화를 refs 로 나눈다. 표에 없는 종류는 글자 그대로. */
+export function runKindLabel(r: { kind: string; refs?: Record<string, unknown> | null }): string {
+  const refs = r.refs ?? {};
+  if (r.kind === "manual" && !isRecord(refs.clarify)) {
+    if (refs.deploy === true) return "배포";
+    if (refs.observe === true) return typeof refs.operation === "string" ? (own(OBSERVE_OP, refs.operation) ?? "관측") : "서버 행동";
+  }
+  return runKindText(r, RUN_KIND); // 되묻기 대화(refs.clarify) 이름은 clarify.ts 한 곳
+}
+
+/** 결과 코드 → 문장(해요체). 서버 outcome 값 전부가 아니어도 된다 — 없으면 상태로 만든 문장 + 코드 표지. */
+const OUTCOME: Record<string, string> = {
+  completed: "마쳤어요",
+  ok: "문제없었어요",
+  problems: "문제를 찾았어요",
+  receipt: "검사 영수증을 남겼어요",
+  review: "AI 리뷰를 남겼어요",
+  proposed: "제안을 받았어요",
+  applied: "적용했어요",
+  "already-applied": "이미 적용돼 있었어요",
+  started: "시작했어요",
+  held: "보류됐어요",
+  skipped: "건너뛰었어요",
+  cancelled: "취소됐어요",
+  failed: "실패했어요",
+  error: "오류로 멈췄어요",
+  refused: "입장 검사에서 막혀 시작하지 않았어요",
+  "check-refused": "실행 장소를 확인하지 못해 검사하지 않았어요",
+  rejected: "두뇌 답을 받아들이지 않았어요",
+  crash: "두뇌가 비정상으로 끝났어요",
+  timeout: "두뇌가 제한 시간 안에 끝내지 않았어요",
+  inactivity: "두뇌가 한동안 아무 답이 없어 멈췄어요",
+  unparseable: "두뇌 답을 읽지 못했어요",
+  unavailable: "두뇌를 부르지 못했어요",
+  "no-command": "실행할 명령이 없었어요",
+  transient: "잠깐 실패해 다시 해 볼게요",
+  "transient:hold": "여러 번 실패해 보류했어요",
+  orphaned: "실행하던 프로그램이 사라져 기록을 닫았어요",
+  "lease-expired": "실행이 끝을 알리지 않아 기록을 닫았어요",
+  observed: "서버를 읽었어요",
+  "observe-probed": "서버 연결을 확인했어요",
+  unreadable: "서버를 읽지 못했어요",
+  "observe-unconfirmed": "관측 결과를 확인하지 못했어요",
+  "observe-action": "서버 행동을 마쳤어요",
+  diagnosed: "장애 진단을 마쳤어요",
+  "template-tested": "명령 틀을 시험했어요",
+  "orb-look-suggested": "오브 모습 제안을 받았어요",
+  "orb-look-held": "오브 모습 제안을 보류했어요",
+  "external-head": "바깥에서 온 변경이라 자동 검사하지 않았어요",
+  "no-repo": "점검할 저장소·브랜치가 없었어요",
+  "unconfirmed:hold": "결과를 확인하지 못해 보류했어요",
+};
+
+/** 입장 검사 막힘(예산·ESTOP) — 배포가 아닌 실행에 배포 문장("배포하지 않았어요")을 빌려 쓰지 않는다. */
+const ADMISSION: Record<string, string> = {
+  ESTOP: "모두 멈춤(ESTOP) 중이라 시작하지 않았어요. 하트비트 화면에서 모두 멈춤을 푼 뒤 다시 해 주세요.",
+  BUDGET_UNSET: "예산이 정해지지 않아 시작하지 않았어요. 예산 화면에서 한도를 정하거나 '무제한'을 골라 주세요.",
+  BUDGET_HARD: "예산 한도에 닿아 시작하지 않았어요. 예산 화면에서 사용량을 보고 한도를 올리는 카드로 다시 열어 주세요.",
+  BUDGET_UNPRICED: "가격을 모르는 사용량이 지금 예산 창에 있어 시작하지 않았어요. 예산 화면에서 어떤 실행인지 확인해 주세요.",
+  BUDGET_UNSETTLED: "아직 끝나지 않았거나 정산되지 않은 실행이 있어 시작하지 않았어요. 그 실행이 끝난 뒤 다시 해 주세요.",
+  BUDGET_RESERVED: "지금 도는 실행까지 세면 실행 횟수 한도가 차서 시작하지 않았어요. 예산 화면에서 한도를 확인해 주세요.",
+  BUDGET_UNKNOWN_USAGE: "사용량을 모르는 실행이 이 예산 창에 있어 시작하지 않았어요. 예산 화면에서 확인해 주세요.",
+  BUDGET_UNAVAILABLE: "예산을 읽지 못해 시작하지 않았어요. 잠시 뒤 다시 해 주세요.",
+};
+
+const BY_STATUS: Record<string, string> = { running: "도는 중이에요", succeeded: "끝났어요", failed: "실패했어요", cancelled: "취소됐어요", held: "보류됐어요" };
+
+/** 표에서 자기 칸만 찾는다 — 두뇌·서버 글이 "__proto__"·"constructor" 같은 상속 이름이어도 글 대신 객체가 나오지 않게(Codex C3 r1 MAJOR). */
+const own = <T,>(table: Readonly<Record<string, T>>, key: string): T | undefined => (Object.hasOwn(table, key) ? table[key] : undefined);
+
+/** 띄어쓰기 없는 영어 낱말 하나(JENKINS_FAILURE·unreadable·deploy-failed·transient:hold) — 사람에게 보일 문장이 아니라 코드다. */
+export const isCode = (s: string): boolean => /^[A-Za-z][A-Za-z0-9_.:-]{1,79}$/.test(s);
+
+/** 코드 하나 → 문장. 배포 run 의 사유(대문자 코드)는 deployErrorText 표를, 다른 run 의 입장 막힘은 ADMISSION 을 먼저 본다. 못 찾으면 null. */
+function codeText(code: string, deploy = false): string | null {
+  const outcome = own(OUTCOME, code);
+  if (outcome !== undefined) return outcome;
+  const admission = deploy ? undefined : own(ADMISSION, code);
+  if (admission !== undefined) return admission;
+  // 맡기기 입장 막힘은 outcome 이 "admission:BUDGET_HARD" 꼴(src/delegate/delegate.ts)
+  if (code.startsWith("admission:")) return own(ADMISSION, code.slice("admission:".length)) ?? "입장 검사에서 막혀 시작하지 않았어요";
+  if (code.startsWith("deploy-")) {
+    const s = own(DEPLOY_STATE, code.slice("deploy-".length));
+    if (s) return s.text; // 종류 칸이 이미 '배포'
+  }
+  const sentence = deployErrorText(code);
+  if (sentence !== code) return sentence;
+  const state = own(STATE, code);
+  return state ? state.text : null;
+}
+
+/** 결과 코드 한 개 → 문장(하트비트 깨우기 줄 등). 표에 없으면 "다른 결과" — 코드는 옆 보조 표지로(ORB-255). */
+export const outcomeLabel = (code: string): string => (isCode(code) ? (codeText(code) ?? "다른 결과") : code);
+
+/** 실행 줄 글 — 본문(text)은 늘 한국어 문장, 원래 코드는 code·reasonCode(작은 표지)로만. */
+export type RunLine = { text: string; code: string | null; reason: string | null; reasonCode: string | null };
+
+export function runLine(r: R): RunLine {
+  const summary = (r.summary ?? "").trim();
+  const outcome = (r.outcome ?? "").trim();
+  const failedish = r.status === "failed" || r.status === "cancelled" || r.status === "held";
+  const deploy = r.refs?.deploy === true;
+  const say = (c: string): string | null => codeText(c, deploy);
+  const rawReason = failedish ? (r.error ?? "").trim() : "";
+  let text: string;
+  let code: string | null = null;
+  if (summary !== "" && !isCode(summary)) text = hideCodes(summary);
+  else {
+    // 배포 run 은 summary 에 Jenkins 사유 코드, outcome 에 deploy-<상태> 가 있다 — 사유 문장을 먼저, 없으면 상태 문장.
+    code = summary !== "" ? summary : outcome !== "" ? outcome : null;
+    text = (summary !== "" ? say(summary) : null) ?? (outcome !== "" ? say(outcome) : null) ?? own(BY_STATUS, r.status) ?? "결과를 모르는 실행이에요";
+  }
+  // 성공 줄에서 오류 글을 요약 대신 쓰던 자리(예전 runs.tsx) — 요약도 결과도 없을 때만.
+  if (!failedish && summary === "" && outcome === "" && (r.error ?? "").trim() !== "") {
+    const e = (r.error ?? "").trim();
+    return isCode(e) ? { text: say(e) ?? own(BY_STATUS, r.status) ?? "결과를 모르는 실행이에요", code: e, reason: null, reasonCode: null } : { text: e, code: null, reason: null, reasonCode: null };
+  }
+  if (rawReason === "") return { text, code, reason: null, reasonCode: null };
+  // 서버가 "ESTOP: 모두 멈춤 중이다"·"CHECK_REFUSED: …" 꼴로 남긴 이유 — 앞머리 코드는 보조 표지로, 본문은 이유만(Codex Z-24 r1)
+  if (!isCode(rawReason)) {
+    const head = new RegExp(`^(${CODE_WORD}): `).exec(rawReason);
+    return { text, code, reason: hideCodes(rawReason), reasonCode: head ? head[1]! : null };
+  }
+  return { text, code, reason: say(rawReason) ?? "이유를 코드로만 남겼어요", reasonCode: rawReason };
+}
+
+/** 배포 결과가 '다시 받기'가 필요한 끝 상태인가 — 실패·중단은 같은 카드로 다시 보내지 않는다(새 카드). */
+export const deployRetryable = (status: string): boolean => status === "failed" || status === "aborted";
+
+/**
+ * 배포 기록 한 줄의 이유(ORB-255) — 본문은 한국어 문장, 원래 코드는 보조 표지. 표(deployErrorText)에 없는 코드는
+ * 코드를 본문에 두지 않고 상태 문장을 쓴다(ORB-235 표가 넓어지면 그 문장이 그대로 나온다).
+ */
+export function deployReasonLine(d: { status: string; reason: string; lockReleased?: unknown }): { text: string; code: string | null } {
+  const reason = d.reason.trim();
+  if (d.lockReleased) return { text: "결과를 모른 채 사람이 확인하고 잠금을 풀었어요", code: isCode(reason) ? reason : null };
+  if (reason === "COMMIT_NOT_ON_REMOTE") return { text: "원격에 올라가지 않은 커밋일 수 있어요 — 원격에 올렸는데도 이 말이 나오면 터미널에서 git fetch 한 뒤 다시 해 주세요", code: reason };
+  if (reason === "TRANSPORT_IDENTITY_CHANGED") return { text: "운반 정체가 바뀌어 조정할 수 없어요. 전체 owner가 결과 모름으로 확인하고 잠금을 풀어 주세요.", code: reason };
+  if (reason === "") return { text: "", code: null };
+  const t = deployErrorText(reason);
+  if (t !== reason) return { text: t, code: isCode(reason) ? reason : null };
+  if (!isCode(reason)) return { text: reason, code: null };
+  // 상태는 옆 표지(✕ 실패 등)가 이미 말한다 — 끝난 실패만 어디서 더 볼지 한 줄.
+  return { text: deployRetryable(d.status) ? "자세한 이유는 Jenkins 빌드 기록에서 확인해 주세요" : "", code: reason };
+}
+
+/** 걷어 낼 코드 낱말 — 밑줄 든 대문자 낱말이거나 ESTOP. */
+const CODE_WORD = "[A-Z][A-Z0-9]*_[A-Z0-9_]+|ESTOP";
+
+/** 내부 id 모양(time-mwgwbyx4-1a2b3c4d · run-… · work-…) — 사람에게 뜻이 없다. */
+const INTERNAL_ID = /\b[a-z]{2,12}-[a-z0-9]{6,12}-[0-9a-f]{6,}\b/g;
+
+/**
+ * 서버가 이미 남긴 글(알림 본문·경보 이유·카드 만료 이유)에서 코드·내부 id 를 걷어 낸다(ORB-255 Z-24) — 예전 행은 서버를 고쳐도 남아 있다.
+ * "(STALE_UNKNOWN)"·"BUDGET_HARD: "·": time-…" 를 빼고, 남는 글이 없으면 원문 그대로(아무것도 안 보이는 것보다 낫다).
+ */
+export function hideCodes(text: string): string {
+  // 코드 = 밑줄이 든 대문자 낱말(STALE_UNKNOWN·BUDGET_HARD) 또는 아는 한 낱말 코드(ESTOP) — (UTC)·SSH: 같은 보통 약어는 남긴다(Codex Z-24 r2)
+  const out = text
+    .replace(new RegExp(`\\s*\\((?:${CODE_WORD})\\)`, "g"), "")
+    .replace(new RegExp(`(^|— |: )(?:${CODE_WORD}): `, "g"), "$1")
+    .replace(new RegExp(`:\\s*${INTERNAL_ID.source}`, "g"), "")
+    .replace(INTERNAL_ID, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  return out === "" ? text : out;
+}

@@ -96,12 +96,23 @@ export function Tone({ tone, children, className, title }: { tone: ToneName; chi
 
 /** 상태 뱃지 — 늘 기호 + 글자. */
 export function StateBadge({ k, table = STATE, text, className }: { k: string; table?: Record<string, StateMeta>; text?: string; className?: string }) {
-  const s = table[k] ?? { sym: "?", text: k, tone: "muted" as const };
+  // 표에 없는 키는 '?' 기호를 붙이지 않고 글자만(ORB-255 — '? 맡김'처럼 모름으로 읽혔다)
+  const s = table[k] ?? { sym: "", text: k, tone: "muted" as const };
   return (
     <Tone tone={s.tone} className={className} title={s.text}>
-      {table === WORK ? <WorkIcon status={k} className="size-3.5 text-current" /> : <span aria-hidden="true">{s.sym}</span>}
+      {table === WORK ? <WorkIcon status={k} className="size-3.5 text-current" /> : s.sym !== "" && <span aria-hidden="true">{s.sym}</span>}
       {text ?? s.text}
     </Tone>
+  );
+}
+
+/** 원래 코드(ORB-255) — 본문은 한국어 문장이고, 서버 코드는 문의할 때 쓰는 작은 보조 표지로만. */
+export function CodeHint({ code, className }: { code: string | null | undefined; className?: string }) {
+  if (!code) return null;
+  return (
+    <span title="원인 코드 — 문의할 때 알려 주세요" className={cn("shrink-0 font-mono text-[11px] text-muted-foreground", className)}>
+      {code}
+    </span>
   );
 }
 

@@ -5,6 +5,7 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Markdown } from "@/components/markdown";
+import { flatGoals } from "@/components/create-dialogs";
 import { ActionButton, Actor, AgentChip, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
 import { WorkIcon } from "@/components/status-icon";
 import { useApi } from "@/hooks/use-api";
@@ -13,10 +14,11 @@ import { go } from "@/hooks/use-route";
 import { enc, post } from "@/lib/api";
 import { candidateCardHref } from "@/lib/decision";
 import { absTime } from "@/lib/format";
+import { WORK_LIST_CAP, findGoal, workApiPath, workListCapped, workListHref } from "@/lib/goal-work";
 import { PRIORITY, WORK, WORK_BOARD, WORK_KIND, workNextOf } from "@/lib/labels";
 import { PERMISSION_REQUEST_LINK, WATCH_HOLD_LINK, isBudgetUnset, watchHoldHref, writeDeniedNote } from "@/lib/setup";
 import { bumpChange, openCreate } from "@/lib/store";
-import type { Run, WorkDetail, WorkItem } from "@/lib/types";
+import type { Goal, Run, WorkDetail, WorkItem } from "@/lib/types";
 import { TrackerExports, TrackerNote } from "@/pages/trackers";
 import { ObservationNote } from "@/pages/observe";
 
@@ -68,9 +70,14 @@ export function Row({ w, projectName }: { w: WorkItem; projectName: string }) {
   );
 }
 
-export function WorkPage({ projectId }: { projectId: string }) {
+/** 일감 목록 — 프로젝트·목표(하위 목표 포함)·상태로 거르고, 거르기는 주소(#/work?project=&goal=&status=)에 남는다(ORB-257). */
+export function WorkPage({ projectId, goalId = "", status = "" }: { projectId: string; goalId?: string; status?: string }) {
   const dir = useDir();
-  const q = useApi<{ items: WorkItem[] }>(`/api/work${projectId ? `?projectId=${enc(projectId)}` : ""}`);
+  const q = useApi<{ items: WorkItem[] }>(workApiPath({ projectId, goalId, status }));
+  const goals = useApi<{ roots: Goal[] }>("/api/goals");
+  const roots = goals.data?.roots ?? [];
+  const goal = goalId === "" ? null : findGoal(roots, goalId);
+  const filtered = goalId !== "" || status !== "";
   const [view, setView] = useState<View>(loadView);
   const [folded, setFolded] = useState<Record<string, boolean>>({ done: true, cancelled: true });
   const pick = (v: View) => {
@@ -91,7 +98,7 @@ export function WorkPage({ projectId }: { projectId: string }) {
           <NativeSelect
             aria-label="프로젝트로 거르기"
             value={projectId}
-            onChange={(e) => go(e.target.value ? `#/work?project=${enc(e.target.value)}` : "#/work")}
+            onChange={(e) => go(workListHref({ projectId: e.target.value, goalId, status }))}
             className="w-44"
             size="sm"
           >
@@ -99,6 +106,15 @@ export function WorkPage({ projectId }: { projectId: string }) {
             {dir.projects.map((p) => (
               <NativeSelectOption key={p.id} value={p.id}>
                 {p.name}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+          <NativeSelect aria-label="목표로 거르기" value={goalId} onChange={(e) => go(workListHref({ projectId, goalId: e.target.value, status }))} className="w-44" size="sm">
+            <NativeSelectOption value="">모든 목표</NativeSelectOption>
+            {goalId !== "" && goal === null && <NativeSelectOption value={goalId}>{goals.data ? "찾지 못한 목표" : "목표 읽는 중…"}</NativeSelectOption>}
+            {flatGoals(roots, "  ").map(([id, label]) => (
+              <NativeSelectOption key={id} value={id}>
+                {label}
               </NativeSelectOption>
             ))}
           </NativeSelect>
@@ -125,7 +141,17 @@ export function WorkPage({ projectId }: { projectId: string }) {
         <PageSkeleton />
       </div>
     );
-  const items = q.data.items;
+  const items = q.data.items; // 목표(하위 목표 포함)·상태는 서버가 이미 걸렀다
+  const filterBar = filtered && (
+    <div className="flex flex-wrap items-center gap-2 text-sm" role="status">
+      <span className="text-muted-foreground">거르는 중</span>
+      {goalId !== "" && <Tone tone="brand">목표 · {goal?.title ?? (goals.data ? "찾지 못한 목표" : "읽는 중")}{goal && goal.children.length > 0 ? " (하위 목표 포함)" : ""}</Tone>}
+      {status !== "" && <StateBadge k={status} table={WORK} />}
+      <a href={workListHref({ projectId })} className="text-xs font-medium text-primary hover:underline">
+        거르기 풀기
+      </a>
+    </div>
+  );
   if (dir.ready && dir.projects.length === 0)
     return (
       <div className="space-y-6">
@@ -145,7 +171,22 @@ export function WorkPage({ projectId }: { projectId: string }) {
   return (
     <div className="space-y-6">
       {header}
-      {items.length === 0 ? (
+      {filterBar}
+      {workListCapped(items.length) && (
+        <Notice tone="warn">
+          일감이 많아 우선순위 순으로 {WORK_LIST_CAP}건까지만 보여요 — 더 있을 수 있어요.{" "}
+          {status !== "blocked" && (
+            <a href={workListHref({ projectId, goalId, status: "blocked" })} className="font-medium underline">
+              막힌 일감만 보기
+            </a>
+          )}
+        </Notice>
+      )}
+      {items.length === 0 && filtered ? (
+        <div className="surface">
+          <EmptyState title="이 조건에 맞는 일감이 없어요" hint="목표·상태 거르기를 풀면 모든 일감이 보여요." action={<Button asChild variant="outline" className="rounded-full"><a href={workListHref({ projectId })}>거르기 풀기</a></Button>} />
+        </div>
+      ) : items.length === 0 ? (
         <div className="surface">
           <EmptyState
             title="일감이 없어요"
@@ -162,7 +203,7 @@ export function WorkPage({ projectId }: { projectId: string }) {
           {WORK_BOARD.map((st) => {
             const xs = items.filter((w) => w.status === st);
             if (xs.length === 0) return null;
-            const isFolded = folded[st] === true;
+            const isFolded = folded[st] === true && st !== status; // 상태로 거른 줄은 접지 않는다(끝 거르기도 바로 보이게)
             return (
               <section key={st} aria-label={WORK[st]!.text} className="mb-1 last:mb-0">
                 <button
@@ -188,7 +229,7 @@ export function WorkPage({ projectId }: { projectId: string }) {
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" role="list">
-          {(["backlog", "todo", "in_progress", "in_review", "blocked", "done"] as const).map((st) => {
+          {(status === "" ? (["backlog", "todo", "in_progress", "in_review", "blocked", "done"] as const) : [status]).map((st) => {
             const xs = items.filter((w) => w.status === st);
             return (
               <div key={st} role="listitem" className="rounded-[20px] bg-muted/50 p-2.5 ring-1 ring-[var(--surface-ring)]">
@@ -479,7 +520,7 @@ export function WorkItemPage({ id }: { id: string }) {
       {w.source !== "local" ? <TrackerNote workId={w.id} /> : <TrackerExports workId={w.id} />}
       <MadeByChat workId={w.id} />
       {w.externalRef?.startsWith("observe:") && <ObservationNote workId={w.id} />}
-      <DeployPanel projectId={w.projectId} />
+      <DeployPanel projectId={w.projectId} history={false} />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Section title="내용">
           {w.body ? <Markdown text={w.body} /> : <p className="text-sm text-muted-foreground">설명 없음</p>}

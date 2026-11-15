@@ -19,8 +19,9 @@ import { post } from "@/lib/api";
 import { greeting } from "@/lib/format";
 import { showFirstSetup } from "@/lib/setup";
 import { agentIdOfHref, inAppHref } from "@/lib/route";
-import { ANSWER, ATTENTION, MODE, RUN_KIND, SEVERITY, type ToneName } from "@/lib/labels";
-import { runKindText } from "@/lib/clarify";
+import { ANSWER, ATTENTION, MODE, SEVERITY, type ToneName } from "@/lib/labels";
+import { staleTextKnown } from "@/lib/decision";
+import { hideCodes, runKindLabel, runLine } from "@/lib/run-text";
 import { bumpChange, openCreate, sessionChangeStore, sessionStore, useStore } from "@/lib/store";
 import { IDENTITY_CHECK } from "@/lib/session-change";
 import type { Agent, AttentionItem, Notification, Run } from "@/lib/types";
@@ -54,6 +55,26 @@ function authorFor(dir: Directory, projectId: string | null, href: string | null
   return lead ? { kind: "agent", agent: lead } : { kind: "system" };
 }
 
+/** 경보 카드 제목 — run 경보는 'run delegate' 대신 종류 이름(맡기기·배포·관측 읽기…). */
+function attentionTitle(i: AttentionItem): string {
+  if (!i.run) return i.title;
+  return `${runKindLabel(i.run)} 실행${i.run.brain ? ` · ${i.run.brain}` : ""}`;
+}
+
+/** 경보 카드 본문 — 결과 코드(rejected·unreadable)·낡음 코드(STALE_UNKNOWN)를 본문에 두지 않는다(ORB-255 Z-24). */
+function attentionBody(i: AttentionItem): string {
+  // 예산 미설정 경보(#/budget)는 서버 글이 이미 이유 + 할 일이다
+  if (i.run && i.href !== "#/budget") {
+    const l = runLine(i.run);
+    return `${i.run.status === "failed" ? "실패" : "보류"}: ${l.text}${l.reason ? ` — ${l.reason}` : ""}`;
+  }
+  if (i.code !== undefined) {
+    const t = staleTextKnown(i.code);
+    return t === null ? hideCodes(i.why) : `${t} — 옛 카드가 만료돼 새 카드가 필요해요`;
+  }
+  return hideCodes(i.why);
+}
+
 function buildFeed(dir: Directory, notes: Notification[]): FeedItem[] {
   const att = dir.attention?.items ?? [];
   // 읽지 않은 경고 알림은 /api/attention 에도 들어온다 — 알림 칸에서 한 번만 보이게 겹친 줄은 뺀다.
@@ -72,8 +93,8 @@ function buildFeed(dir: Directory, notes: Notification[]): FeedItem[] {
         at: i.at,
         author: authorFor(dir, i.projectId, href),
         projectId: i.projectId,
-        title: i.title,
-        body: i.why.replace(/^권장: (\w+)$/, (_, a: string) => `추천: ${ANSWER[a] ?? a}`),
+        title: attentionTitle(i),
+        body: attentionBody(i).replace(/^권장: (\w+)$/, (_, a: string) => `추천: ${ANSWER[a] ?? a}`),
         href,
         verb: i.href.startsWith("#/work/") ? "일감 보기" : i.href.startsWith("#/agents/") ? "에이전트 보기" : meta.verb,
       } satisfies FeedItem;
@@ -91,7 +112,7 @@ function buildFeed(dir: Directory, notes: Notification[]): FeedItem[] {
       author: authorFor(dir, n.projectId, href),
       projectId: n.projectId,
       title: n.title,
-      body: n.body.split("\n")[0] || n.kind,
+      body: hideCodes(n.body.split("\n")[0] || n.kind), // 예전 알림의 BUDGET_HARD: 같은 코드 앞머리(ORB-255 Z-24)
       href,
       verb: "열어 보기",
       unread: n.readAt === null,
@@ -103,7 +124,8 @@ function buildFeed(dir: Directory, notes: Notification[]): FeedItem[] {
     // 하루 안에 실패·보류한 실행은 이미 "나를 기다리는 것"(경보)에 있다.
     if ((r.status === "failed" || r.status === "held") && now - Date.parse(r.endedAt ?? r.startedAt) < DAY) continue;
     const agent = dir.agentOf(r.agentId);
-    const what = runKindText(r, RUN_KIND);
+    const what = runKindLabel(r);
+    const line = runLine(r); // 결과 코드(unreadable·JENKINS_FAILURE…)를 본문에 그대로 두지 않는다(ORB-255)
     items.push({
       key: `r-${r.id}`,
       group: "news",
@@ -114,7 +136,7 @@ function buildFeed(dir: Directory, notes: Notification[]): FeedItem[] {
       author: agent ? { kind: "agent", agent } : { kind: "system" },
       projectId: r.projectId,
       title: r.status === "running" ? `${what} 실행을 하고 있어요` : `${what} 실행을 마쳤어요`,
-      body: r.summary || r.outcome || r.error || "",
+      body: line.reason ? `${line.text} — ${line.reason}` : line.text,
       href: r.agentId ? `#/agents/${encodeURIComponent(r.agentId)}` : "#/runs",
       verb: r.agentId ? "에이전트 보기" : "실행 기록",
       run: r,

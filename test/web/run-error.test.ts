@@ -4,6 +4,7 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as clarify from "../../ui/src/lib/clarify.ts";
+import * as runText from "../../ui/src/lib/run-text.ts";
 
 type Node = { type: string; props: Record<string, unknown>; children: unknown[] };
 function render(status: string, summary: string, error: string | null, outcome: string | null = "FAILED") {
@@ -13,6 +14,7 @@ function render(status: string, summary: string, error: string | null, outcome: 
     module, exports: module.exports,
     jsx(type: string, props: Node["props"] | null, ...children: unknown[]) { return { type, props: props ?? {}, children }; },
     require(name: string) {
+      if (name === "@/lib/run-text") return runText; // ORB-255 부터 실행 줄 글·종류 이름을 여기서 고른다 — 진짜 모듈
       if (name === "@/lib/clarify") return clarify; // #197 부터 runs.tsx 가 실행 종류 이름을 여기서 고른다 — 진짜 모듈을 넣는다
       if (name === "@/lib/format") return { usd: String, num: String };
       if (name === "@/lib/labels") return { COST_STATUS: {}, RUN_KIND: {} };
