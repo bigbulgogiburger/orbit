@@ -114,7 +114,7 @@ test("ORB-194-B: 위임이 끝나면 후보 카드가 홈 결정에 세어지고
   assert.equal(a.counts.decide, 1, JSON.stringify(a.items));
   const item = a.items.find((i) => i.kind === "decide");
   assert.equal(item?.href, `#/projects/${w.project.id}/repos/${w.root}?head=${w.head}&base=${w.base}`);
-  assert.match(item?.title ?? "", new RegExp(`위임 후보 ${w.head.slice(0, 12)}`));
+  assert.match(item?.title ?? "", new RegExp(`맡기기 후보 ${w.head.slice(0, 12)}`));
   assert.deepEqual(await attentionAsync(w.app, w.owner), a);
 });
 

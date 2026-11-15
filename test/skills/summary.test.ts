@@ -261,11 +261,11 @@ test("reject: 대상이 아닌 run — 실패한 위임·위임 아닌 run 은 �
   brain(w.app, "fake-skill", { scenario: "ok", reply: SKILL });
   const failed = delegated(w, "fake-skill", { status: "failed" });
   assert.equal(getSkillRequest(w.app, failed.id), null);
-  await assert.rejects(requestSkillProposal(w.app, failed.id, "person:owner"), /성공한 위임 run/);
+  await assert.rejects(requestSkillProposal(w.app, failed.id, "person:owner"), /성공한 맡기기 run/);
   const watch = startRun(w.app, { kind: "watch", projectId: w.projectId, brain: "fake-skill" });
   endRun(w.app, watch.id, { status: "succeeded", outcome: "ok", refs: { receiptIds: [w.receiptId] } });
   assert.equal(getSkillRequest(w.app, watch.id), null);
-  await assert.rejects(requestSkillProposal(w.app, watch.id, "person:owner"), /위임 run 만/);
+  await assert.rejects(requestSkillProposal(w.app, watch.id, "person:owner"), /맡기기 run 만/);
   delegated(w, "fake-skill"); // ORB-200: 자동 요청은 되풀이(2개째)부터 — 앞선 통과 run 하나
   const ghost = delegated(w, "fake-skill", { receiptIds: ["rcpt-ghost-0000"] });
   assert.equal(getSkillRequest(w.app, ghost.id)?.status, "queued");

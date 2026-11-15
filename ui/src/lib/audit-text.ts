@@ -65,6 +65,7 @@ export const AUDIT_ACTION: Record<string, string> = {
   "deploy.target.default": "기본 배포 대상 정함",
   "deploy.target.deleting": "배포 대상 지우는 중",
   "deploy.target.delete": "배포 대상 지움",
+  "deploy.target.config.migrated": "job 지문 형식 다시 확인(job 그대로)",
   "deploy.secret.set": "배포 토큰 넣음",
   "deploy.secret.clear": "배포 토큰 지움",
   "deploy.consume": "배포 카드로 배포 보냄",

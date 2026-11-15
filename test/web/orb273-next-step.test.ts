@@ -64,7 +64,8 @@ test("ORB-273 배포 대상 줄(누구나 봄): 마지막 확인 실패 — 문�
 
 test("ORB-273 SLA 기한 없음 줄: 이유 + 「고객사에 잇기」(고객사 없음) / 「고객사 SLA 정책 정하기」(정책 없음)", async () => {
   const s = ui("pages/sism.tsx");
-  assert.match(s, /\{noSlaWhy\(r\) && \([\s\S]{0,200}<a href="#\/sism\?tab=customers"[^>]*>\n\s+\{r\.customerName === null \? "고객사에 잇기" : "고객사 SLA 정책 정하기"\}/);
+  // 고객사 탭으로 가며 이 요청의 프로젝트를 실어 보낸다(ORB-292 S49 — 잇기 칸이 그 프로젝트를 골라 둔다)
+  assert.match(s, /\{noSlaWhy\(r\) && \([\s\S]{0,300}<a href=\{`#\/sism\?tab=customers\$\{r\.projectId \? `&project=\$\{enc\(r\.projectId\)\}` : ""\}`\}[^>]*>\n\s+\{r\.customerName === null \? "고객사에 잇기" : "고객사 SLA 정책 정하기"\}/);
   const fn = /export function noSlaWhy[\s\S]*?\n\}/.exec(s)![0];
   const js = (await import("esbuild")).transformSync(fn.replace("export function", "function") + "\nreturn noSlaWhy;", { loader: "ts" }).code;
   const noSlaWhy = new Function(js)() as (r: unknown) => string | null;
