@@ -546,7 +546,18 @@ function PickupLine({ pickup }: { pickup: WorkDetail["pickup"] }) {
   if (pickup.by !== null)
     return (
       <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground" data-testid="pickup-line">
-        스스로 집기: 리드 <AgentChip id={pickup.by} size={18} /> · 다음 틱에 집어요(담당은 그대로)
+        스스로 집기: 리드 <AgentChip id={pickup.by} size={18} /> ·{" "}
+        {pickup.after ? ( // GUARD:orb319-ui-after — 앞 일감이 있으면 '다음 틱'이라 약속하지 않는다
+          <>
+            앞 일감{" "}
+            <a href={`#/work/${enc(pickup.after.id)}`} className="font-medium text-primary hover:underline">
+              {pickup.after.title}
+            </a>{" "}
+            다음 차례예요(한 번에 하나씩 · 담당은 그대로)
+          </>
+        ) : (
+          "다음 틱에 집어요(담당은 그대로)"
+        )}
       </span>
     );
   return (

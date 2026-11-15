@@ -12,13 +12,13 @@ import { notify } from "../notify/notify.ts";
 import { type Agent, canWork, getAgent, leadOf } from "../org/agents.ts";
 import { type Project, getProject, listProjects } from "../org/projects.ts";
 import { endRun, getRun, pidAlive, reapRuns, startRun } from "../org/runs.ts";
-import { createWork, getWork, listWork } from "../org/work.ts";
+import { createWork, getWork } from "../org/work.ts";
 import { loadAgents } from "../runner/agents.ts";
 import { resolveCommit, treeOf } from "../runner/git.ts";
 import { STATUS_LABEL, type StatusState } from "../runner/status.ts";
 import { checkNow, issueGitCardOff, reviewAsRun } from "../web/gitcards.ts";
 import { estopState } from "./estop.ts";
-import { pickupCovers, pickupRunOwner, pickupWorker } from "./pickup-scope.ts";
+import { heldPickups, nextPickup, pickupCovers, pickupRunOwner, pickupWorker } from "./pickup-scope.ts";
 import { STUCK_HOLD, raiseStuck } from "./gates.ts";
 import "./gates.ts";
 import { type CheckOut, ROUTINE_LABEL, type Routine, advanceRoutine, customCheck, depsCheck, docsCheck, dueRoutines, getRoutine, recordRoutineResult, routineTarget, secretsCheck } from "./routines.ts";
@@ -133,42 +133,16 @@ function watchProject(app: App, p: Project, lead: Agent, rep: TickReport): void 
   }
 }
 
-/**
- * 이 일감·version 의 집기가 막혀(hold) 끝난 수. total 은 전부(접수 열쇠를 겹치지 않게), n·last 는 막힘 카드 "다시 시도" 로 표시(:reset)되지 않은 것만(대기·막힘 하한).
- */
-function heldPickups(app: App, projectId: string, workItemId: string, version: number): { total: number; n: number; last: string | null } {
-  const h = one<{ total: number; n: number; last: string | null }>(
-    app.db,
-    `SELECT COUNT(*) AS total, COUNT(CASE WHEN outcome LIKE '%:hold' THEN 1 END) AS n, MAX(CASE WHEN outcome LIKE '%:hold' THEN COALESCE(ended_at, at) END) AS last
-       FROM wakes WHERE work = 'pickup' AND project_id = ? AND json_extract(target, '$.workItemId') = ? AND COALESCE(json_extract(target, '$.pickupVersion'), json_extract(target, '$.workVersion')) = ?
-        AND (outcome LIKE '%:hold' OR outcome LIKE '%:hold:reset')`,
-    projectId, workItemId, version,
-  );
-  return { total: Number(h?.total ?? 0), n: Number(h?.n ?? 0), last: h?.last ?? null };
-}
-
-/** checkout/finish만으로 오른 판은 같은 집기다. 중간에 사람이 고쳤으면 +2가 아니므로 새 판이다(#67). */
-function pickupVersion(app: App, projectId: string, workItemId: string, version: number): number {
-  const prior = one<{ version: number }>(app.db,
-    `SELECT COALESCE(json_extract(w.target, '$.pickupVersion'), json_extract(w.target, '$.workVersion')) AS version
-       FROM wakes w JOIN runs r ON r.id = w.run_id
-      WHERE w.work = 'pickup' AND w.project_id = ? AND r.work_item_id = ? AND r.kind = 'delegate' AND r.status <> 'running'
-        AND json_extract(r.refs, '$.workVersion') = ? AND json_extract(w.target, '$.workVersion') = json_extract(r.refs, '$.workVersion')
-      ORDER BY w.rowid DESC LIMIT 1`, projectId, workItemId, version - 2);
-  return prior !== undefined && Number.isSafeInteger(prior.version) && prior.version > 0 ? prior.version : version;
-}
-
 function pickupProject(app: App, p: Project, lead: Agent, rep: TickReport, lookup: WorkerLookup): void {
   if (!lead.autoPickup) return;
-  // 우선순위(P1→P4)·SLA 기한 순(listWork 의 정렬) 중 아무도 안 집었고 담당이 비었거나 이 에이전트·이 에이전트의 직속인 첫 할 일 하나(ORB-300 Z-05 — 관측 일감은 ops 담당).
-  // 담당을 바꾸지 않는다.
-  const pick = listWork(app, { projectId: p.id, status: "todo", limit: 200 }).find((w) => w.checkoutRunId === null && pickupCovers(app, lead, w)); // GUARD:orb300-direct-report
-  if (pick === undefined) return;
+  // 우선순위(P1→P4)·SLA 기한 순으로 아무도 안 집었고 담당이 비었거나 이 에이전트·이 에이전트의 직속인 할 일(ORB-300 Z-05 — 관측 일감은 ops 담당) 중
+  // 이 판으로 집기가 이미 끝난 것(착수 카드 만료·거절·적용)은 건너뛴 첫 하나(ORB-319 — 앞 일감 하나에 뒤 일감이 굶지 않게). 담당을 바꾸지 않는다.
+  const next = nextPickup(app, p.id, lead);
+  if (next === null) return;
+  const { work: pick, revision, held: h, key } = next;
   // 막혀(hold) 끝난 집기는 같은 일감·같은 version 이어도 다시 집는다 — 예산·ESTOP·무인 실행 조건이 풀리면 이어지게(Codex r1).
   // 몇 번째 다시인지를 열쇠에 넣어 한 번에 하나만 접수된다. 속도는 프로젝트 막힘 횟수와 따로, 이 일감·version 의 막힘 수로 늘어나는 대기(1분·2분·4분… 최대 6시간)가
   // 조절한다 — 다른 일(정기 점검 성공 등)이 프로젝트 막힘 횟수를 지워도 막힌 집기가 1분마다 되풀이되지 않는다(Codex r2).
-  const revision = pickupVersion(app, p.id, pick.id, pick.version);
-  const h = heldPickups(app, p.id, pick.id, revision);
   if (h.n > 0 && h.last !== null && Date.parse(h.last) + cooldownMs(h.n) > app.now().getTime()) return;
   // 실행 전에 쉬어서 건너뛴 집기는 같은 예약을 되살린다. 시도 번호·계보·원래 not_before는 유지한다(#67 r1).
   const paused = one<{ id: string }>(app.db,
@@ -189,7 +163,7 @@ function pickupProject(app: App, p: Project, lead: Agent, rep: TickReport, looku
     source: "timer",
     work: "pickup",
     reason: `할 일 집기: ${pick.title.slice(0, 120)}`,
-    key: ["pickup", p.id, pick.id, String(revision), ...(h.total > 0 ? [`again-${h.total}`] : [])],
+    key,
     target: { workItemId: pick.id, workVersion: pick.version, pickupVersion: revision },
   });
   if (r.created) rep.queued++;

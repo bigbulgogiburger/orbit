@@ -84,7 +84,7 @@ export function getWork(app: App, id: string): WorkItem {
 }
 
 /** goalIds — 여러 목표 중 하나(하위 목표 포함 거르기, ORB-257). goalId 와 함께 주면 둘 다 맞아야 한다. */
-export type WorkFilter = { projectId?: string; status?: WorkStatus | WorkStatus[]; assigneeAgentId?: string; goalId?: string; goalIds?: string[]; kind?: WorkKind; limit?: number };
+export type WorkFilter = { projectId?: string; status?: WorkStatus | WorkStatus[]; assigneeAgentId?: string; goalId?: string; goalIds?: string[]; kind?: WorkKind; limit?: number; offset?: number };
 
 const PRIORITY_ORDER = "CASE priority WHEN 'P1' THEN 1 WHEN 'P2' THEN 2 WHEN 'P3' THEN 3 ELSE 4 END";
 
@@ -117,9 +117,10 @@ export function listWork(app: App, f: WorkFilter = {}): WorkItem[] {
   const limit = Math.min(Math.max(f.limit ?? 500, 1), 2000);
   return all<Record<string, unknown>>(
     app.db,
-    `SELECT * FROM work_items ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY ${PRIORITY_ORDER}, COALESCE(sla_resolve_by, '9999'), created_at LIMIT ?`,
+    `SELECT * FROM work_items ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY ${PRIORITY_ORDER}, COALESCE(sla_resolve_by, '9999'), created_at, rowid LIMIT ? OFFSET ?`,
     ...args,
     limit,
+    Math.max(Math.trunc(f.offset ?? 0), 0), // 넘겨 읽기(ORB-319 리드 집기) — 같은 시각 줄은 rowid 로 순서를 고정한다
   ).map(toWork);
 }
 

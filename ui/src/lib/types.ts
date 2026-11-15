@@ -90,8 +90,11 @@ export type WorkItem = {
   updatedAt: string;
   version: number;
 };
-/** pickup(ORB-300): 할 일이고 아무도 안 집었을 때 — 리드가 스스로 집는지(by) 또는 왜 안 집는지(why). 옛 서버·다른 상태면 없음/null. */
-export type WorkPickup = { by: string | null; why: string | null };
+/**
+ * pickup(ORB-300): 할 일이고 아무도 안 집었을 때 — 리드가 스스로 집는지(by) 또는 왜 안 집는지(why). 옛 서버·다른 상태면 없음/null.
+ * after(ORB-319): 리드가 이 일감보다 먼저 집을 할 일 — 있으면 '다음 틱'이 아니라 그 일감 다음 차례다.
+ */
+export type WorkPickup = { by: string | null; why: string | null; after?: { id: string; title: string } };
 export type WorkDetail = WorkItem & { projectName: string; createdByName: string; pickup?: WorkPickup | null };
 
 export type Goal = {
