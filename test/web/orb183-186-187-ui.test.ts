@@ -361,7 +361,7 @@ test("ORB-187-text: 머지 게이트 검사 상태는 STATE 표 글자(대괄호
 test("ORB-187-role: canAnswer 가 없으면 답 단추는 비활성(fail-closed)", () => {
   for (const b of buttons(renderApproval(card()))) assert.equal(b.props.disabled, true);
   for (const b of buttons(renderApproval(card({ canAnswer: false })))) assert.equal(b.props.disabled, true);
-  assert.match(textOf(renderApproval(card())), /이 카드에 답할 권한이 없어요/);
+  assert.match(textOf(renderApproval(card())), /이 카드에는 답할 수 없어요/); // ORB-302: '나는'·목록 되풀이 없이
 });
 test("ORB-187-role: canAnswer 가 true 일 때만 답 단추가 살아 있다", () => {
   const bs = buttons(renderApproval(card({ canAnswer: true })));

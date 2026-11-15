@@ -754,7 +754,7 @@ test("ORB-195-UI reject: owner 가 아니면 만들기·고치기·지우기가 
     // ORB-244(B-45): 연결 확인은 서버가 전체 owner·approver 만 받는다(mustApprove(null)) — viewer·로그인 없음은 꺼짐 + 이유, approver 는 켜짐.
     const probe = p.press(/연결 확인/)!;
     if (role === "approver") assert.notEqual(probe.props.disabled, true, "approver 의 연결 확인은 막지 않는다");
-    else { assert.equal(probe.props.disabled, true, `${role}: 연결 확인이 켜져 있다`); assert.ok(probe.props.title, "꺼진 이유가 없다"); }
+    else { assert.equal(probe.props.disabled, true, `${role}: 연결 확인이 켜져 있다`); assert.ok(probe.props.disabledReason, "꺼진 이유가 없다"); /* ORB-302: 이유는 단추 아래 한 줄(disabledReason) */ }
   }
 });
 

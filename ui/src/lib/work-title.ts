@@ -10,3 +10,17 @@ export function workTitleView(title: string): string {
   const m = /\b(?:path|url|uri|route|endpoint)=["']?([^\s"',]+)/i.exec(body) ?? /(?:^|\s)(\/[^\s"',]+)/.exec(body);
   return m ? `관측 ${m[1]} · ${body}` : title;
 }
+
+/** 관측 일감의 원천 이름표(ssh …·CloudWatch …) — 없으면 '관측'. 목록 칩·상세 출처가 같은 말을 쓴다. */
+export function observeSourceLabel(labels: readonly string[]): string {
+  return labels.find((l) => l.startsWith("ssh ") || l.startsWith("CloudWatch ")) ?? "관측";
+}
+
+/**
+ * 일감 상세 '출처' 줄(ORB-302 1) — 관측 일감의 내부 지문(`observe:<64자 hex>`)은 사람이 읽을 수 없어 '관측 원천 <이름> · 같은 에러 묶음'으로 보이고,
+ * 원문은 `raw` 로 따로 돌려 '자세히' 안에 둔다. 관측이 아니면 지금처럼 출처·참조 그대로(raw 없음).
+ */
+export function workOriginView(w: { source: string; externalRef: string | null; labels: readonly string[] }): { text: string; raw: string | null } {
+  if (w.externalRef?.startsWith("observe:")) return { text: `관측 원천 ${observeSourceLabel(w.labels)} · 같은 에러 묶음`, raw: w.externalRef };
+  return { text: `${w.source}${w.externalRef ? ` · ${w.externalRef}` : ""}`, raw: null };
+}

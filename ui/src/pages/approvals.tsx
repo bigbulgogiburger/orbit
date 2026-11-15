@@ -222,7 +222,8 @@ export function ApprovalPage({ id }: { id: string }) {
           {isOpen && (
             <p className="mt-5 text-xs text-pretty text-muted-foreground">
               답할 수 있는 사람: {answererText(a.answerBy, a.projectId)}
-              {a.canAnswer !== true && ` — 나는 이 카드에 답할 권한이 없어요. ${answererText(a.answerBy, a.projectId)}에게 부탁해 주세요.`}
+              {/* 목록은 한 번만, '나는' 없이(ORB-302 6) */}
+              {a.canAnswer !== true && " — 이 카드에는 답할 수 없어요. 답이 필요하면 그분께 부탁해 주세요."}
             </p>
           )}
           {isOpen && (

@@ -20,7 +20,7 @@ import { PRIORITY, WORK, WORK_BOARD, WORK_KIND, workNextOf } from "@/lib/labels"
 import { PERMISSION_REQUEST_LINK, WATCH_HOLD_LINK, isBudgetUnset, watchHoldHref, writeDeniedNote } from "@/lib/setup";
 import { bumpChange, openCreate } from "@/lib/store";
 import type { Goal, Run, WorkDetail, WorkItem } from "@/lib/types";
-import { workTitleView } from "@/lib/work-title";
+import { observeSourceLabel, workOriginView, workTitleView } from "@/lib/work-title";
 import { TrackerExports, TrackerNote } from "@/pages/trackers";
 import { ObservationNote } from "@/pages/observe";
 import { heldToast, josa, nextSteps, plainText, ro, splitCode } from "@/lib/plain";
@@ -48,7 +48,7 @@ const SOURCE_NAME: Record<string, string> = { github: "GitHub", gitlab: "GitLab"
 
 /** 트래커에서 들여온 일감의 출처 — 목록에서도 원본을 알아보게 짧게("GitHub #3"), 전체 참조는 title 로. */
 export function SourceChip({ w, className }: { w: WorkItem; className?: string }) {
-  if (w.externalRef?.startsWith("observe:")) return <Tone tone="info" className={className}>{w.labels.find((l) => l.startsWith("ssh ") || l.startsWith("CloudWatch ")) ?? "관측"}</Tone>;
+  if (w.externalRef?.startsWith("observe:")) return <Tone tone="info" className={className}>{observeSourceLabel(w.labels)}</Tone>;
   if (w.source === "local") return null;
   const n = w.externalRef?.match(/#([^#]+)$/)?.[1];
   return (
@@ -617,10 +617,7 @@ export function WorkItemPage({ id }: { id: string }) {
                 ["집은 실행", w.checkoutRunId ? <IdChip id={w.checkoutRunId} /> : <span className="text-muted-foreground">없음</span>],
                 [
                   "출처",
-                  <span>
-                    {w.source}
-                    {w.externalRef ? ` · ${w.externalRef}` : ""}
-                  </span>,
+                  <OriginCell w={w} />,
                 ],
                 w.slaResolveBy ? ["해결 기한", <Deadline iso={w.slaResolveBy} />] : null,
                 [
@@ -700,6 +697,21 @@ function MadeByChat({ workId }: { workId: string }) {
 }
 import { ClarifyChat } from "@/components/clarify-chat";
 import { readSession } from "@/lib/clarify";
+
+/** 출처 칸 — 관측 지문 원문은 '자세히' 안으로(ORB-302 1). */
+function OriginCell({ w }: { w: WorkDetail }) {
+  const o = workOriginView(w);
+  if (o.raw === null) return <span>{o.text}</span>;
+  return (
+    <span className="min-w-0">
+      {o.text}
+      <details className="mt-1 text-xs text-muted-foreground">
+        <summary className="cursor-pointer">자세히</summary>
+        <code className="font-mono break-all">{o.raw}</code>
+      </details>
+    </span>
+  );
+}
 
 /** 기한 한 꼴(ORB-271) — 이 PC 시각 + 지남/남음, 지났으면 경고 색 · 마우스 올리면 정확한 시각. 홈 알림 본문과 같은 꼴. */
 function Deadline({ iso }: { iso: string }) {
