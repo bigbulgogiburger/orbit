@@ -143,8 +143,8 @@ test("ORB-292 B-25 만들기 창: 그 프로젝트에 담당이 있으면 미리
   assert.match(why ?? "", /역할을 구현·리뷰 등으로 바꾸면 만들 수 있어요/);
   assert.equal(agentFormWhy({ role: "builder", projectId: "p1" }, true, agents), null);
   assert.equal(agentFormWhy({ role: "lead", projectId: "p2" }, true, agents), null);
-  // ORB-312 3: 담당 막기가 먼저, 그다음 두뇌를 비운 경우의 이유
-  assert.match(read("ui/src/components/create-dialogs.tsx"), /blockWhy: \(v\) => agentFormWhy\(v, d\.owner === true, d\.agents\) \?\? \(d\.brains\.length > 0 && !d\.brains\.some\(\(b\) => b\.name === v\.brain\) \? AGENT_PICK_BRAIN : null\),/);
+  // 묶음 C5: 두뇌를 고르는 이유가 먼저(ORB-312 3 · ORB-320 11), 그다음 담당 자리 이유(agentFormWhy)
+  assert.match(read("ui/src/components/create-dialogs.tsx"), /blockWhy: \(v\) => \(d\.brains\.length > 0 && !d\.brains\.some\(\(b\) => b\.name === v\.brain\) \? AGENT_PICK_BRAIN : agentFormWhy\(v, d\.owner === true, d\.agents\)\),/);
 });
 
 test("ORB-292 B-25·S56·K-42 서버 거절 문구가 다음 길을 말한다", () => {
