@@ -4,16 +4,53 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { OrbitError } from "./errors.ts";
 
 export type Db = DatabaseSync;
 export type Row = Record<string, unknown>;
 
 export const DB_FILE = "orbit.db";
 
-/** 디스크 DB 를 연다. WAL·바쁨 대기·외래 키를 켠다. path 가 ":memory:" 면 시험용 메모리 DB. */
-export function openDb(homeOrMemory: string): Db {
+/** 여는 단계의 I/O 계열 오류(SQLITE_IOERR_* — 기본 코드 10)를 다시 시도하는 횟수·간격. 합쳐 1초 남짓 — 잠금 거절·다른 오류는 다시 하지 않는다. */
+export const OPEN_IO_RETRIES = 5;
+const OPEN_IO_WAIT_MS = 200;
+export const OPEN_IO_TEXT = "설정 폴더의 DB 를 열지 못했어요(디스크 입출력 오류) — 방금 꺼진 Orbit 이나 다른 프로그램이 파일을 잠깐 쥐고 있을 수 있어요. 잠시 뒤 다시 실행해 주세요. 계속되면 디스크 공간과 설정 폴더 권한을 확인해 주세요";
+
+/** SQLite 확장 오류 코드의 기본 코드가 SQLITE_IOERR(10)인가 — 잠금(5 BUSY)·못 엶(14 CANTOPEN)·손상(11) 등은 아니다. */
+export const isIoError = (e: unknown): boolean => typeof (e as { errcode?: unknown })?.errcode === "number" && ((e as { errcode: number }).errcode & 0xff) === 10;
+
+const pause = (ms: number): void => {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+};
+
+/**
+ * 디스크 DB 를 연다. WAL·바쁨 대기·외래 키를 켠다. path 가 ":memory:" 면 시험용 메모리 DB.
+ * 강제 종료 직후 다시 열 때 남은 -wal 을 되감다 자르기가 실패하면(Windows 에서 죽은 프로세스의 핸들·백신이 파일을 잠깐 쥠) SQLite 는
+ * 기다리지 않고 SQLITE_IOERR_TRUNCATE(1546)를 낸다 — busy_timeout 은 잠금에만 듣는다(ORB-209). 여는 단계의 I/O 계열 오류만 짧게 다시
+ * 시도하고, 끝내 안 되면 사람 말(UNAVAILABLE)로 알린다. 다른 오류는 그대로 올린다(fail-closed). connect 는 시험이 SQLite 연결을 감쌀 자리.
+ */
+export function openDb(homeOrMemory: string, o: { connect?: (path: string) => DatabaseSync } = {}): Db {
   const path = homeOrMemory === ":memory:" ? ":memory:" : (mkdirSync(homeOrMemory, { recursive: true, mode: 0o700 }), join(homeOrMemory, DB_FILE));
-  const db = new DatabaseSync(path);
+  const connect = o.connect ?? ((p: string) => new DatabaseSync(p));
+  for (let attempt = 0; ; attempt++) {
+    let db: DatabaseSync | undefined;
+    try {
+      db = connect(path);
+      return setUp(db, path);
+    } catch (e) {
+      try {
+        db?.close();
+      } catch {
+        /* 열다 만 연결 — 이미 닫혔다 */
+      }
+      if (!isIoError(e)) throw e;
+      if (attempt >= OPEN_IO_RETRIES) throw new OrbitError("UNAVAILABLE", OPEN_IO_TEXT, { errcode: (e as { errcode: number }).errcode });
+      pause(OPEN_IO_WAIT_MS);
+    }
+  }
+}
+
+function setUp(db: DatabaseSync, path: string): Db {
   // 안전 모드(defensive)는 Node 24 부터 기본으로 켜진다 — 고를 수 있는 Node 에서는 같이 켜서 시작 상태를 하나로 둔다(migrate 가 돌려놓을 곳).
   db.enableDefensive?.(true);
   if (path !== ":memory:") db.exec("PRAGMA journal_mode = WAL");
