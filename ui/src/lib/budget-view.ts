@@ -66,3 +66,19 @@ export function policyProjectId(p: { scope: string; scopeId: string | null }, ag
 export function policyEditWhy(why: (action: "owner" | "manage", projectId?: string | null) => string | null, projectId: string | null): string | null {
   return projectId === null ? why("owner") : why("manage", projectId);
 }
+
+/**
+ * '계속 멈춤'으로 정한 hard 사건 동안 꺼진 단추의 이유(ORB-330) — 한도 0 이면 창이 넘어가도 0 ≥ 0 이라 다음 맡기기에서 바로 다시 멈춘다
+ * (승인 카드 '계속 멈춤' 설명 '한도가 0 이라 창이 넘어가도 저절로 풀리지 않아요'와 같은 말). 그때는 창이 끝난 뒤 새 승인 카드로 한도를 올리는 것이 다음 길.
+ */
+export function keptStoppedWhy(what: "hardStop" | "delete", limit: number): string {
+  if (limit > 0) {
+    return what === "hardStop"
+      ? "멈춘 동안은 '한도에서 멈춤'을 바꾸지 못해요 — 계속 멈춤으로 정해 창이 끝나면 풀려요. 경고 비율은 바꿀 수 있어요"
+      : "계속 멈춤으로 정한 동안은 지우지 못해요 — 창이 끝나 풀린 뒤에 지울 수 있어요";
+  }
+  // GUARD:orb330-limit-zero
+  return what === "hardStop"
+    ? "멈춘 동안은 '한도에서 멈춤'을 바꾸지 못해요 — 한도가 0 이라 창이 끝나도 저절로 풀리지 않아요. 창이 끝난 뒤 새 승인 카드로 한도를 올려 주세요. 경고 비율은 바꿀 수 있어요"
+    : "계속 멈춤으로 정한 동안은 지우지 못해요 — 한도가 0 이라 창이 끝나도 다음 맡기기에서 바로 다시 멈춰요. 창이 끝난 뒤 새 승인 카드로 한도를 올리고 재개한 다음 지워 주세요";
+}

@@ -15,6 +15,7 @@ import { heldReasonView, sharedHeldReason, testToast } from "../../ui/src/lib/sk
 import { heldToast, memoryBodyView } from "../../ui/src/lib/plain.ts";
 import { ATTENTION } from "../../ui/src/lib/labels.ts";
 import { localStamp } from "../../ui/src/lib/format.ts";
+import { keptStoppedWhy } from "../../ui/src/lib/budget-view.ts";
 import { ApiError } from "../../ui/src/lib/api.ts";
 import { errorNext, pendingFailVerdict } from "../../ui/src/lib/concurrent.ts";
 import { deployNextSteps } from "../../ui/src/lib/deploy-text.ts";
@@ -103,8 +104,11 @@ test("ORB-314 예산 화면 — 계속 멈춤 정책은 '창이 끝나면', soft
   const page = ui("pages/budget.tsx");
   assert.doesNotMatch(page, /soft 도달/);
   assert.match(page, /soft: \{ sym: "▲", text: "경고 비율 넘음"/);
-  assert.match(page, /disabledReason=\{keptNote \? "계속 멈춤으로 정한 동안은 지우지 못해요 — 창이 끝나 풀린 뒤에 지울 수 있어요" :/);
-  assert.match(page, /keptNote \? "멈춘 동안은 '한도에서 멈춤'을 바꾸지 못해요 — 계속 멈춤으로 정해 창이 끝나면 풀려요/);
+  // 계속 멈춤 이유는 keptStoppedWhy 로(ORB-330 — 한도 0 이면 창이 끝나도 안 풀린다는 말로 갈림). 한도 > 0 문장은 그대로
+  assert.match(page, /disabledReason=\{keptNote \? keptStoppedWhy\("delete", p\.limit\) :/);
+  assert.match(page, /keptNote \? keptStoppedWhy\("hardStop", p\.limit\) :/);
+  assert.equal(keptStoppedWhy("delete", 3), "계속 멈춤으로 정한 동안은 지우지 못해요 — 창이 끝나 풀린 뒤에 지울 수 있어요");
+  assert.match(keptStoppedWhy("hardStop", 3), /^멈춘 동안은 '한도에서 멈춤'을 바꾸지 못해요 — 계속 멈춤으로 정해 창이 끝나면 풀려요/);
   assert.match(page, /두뇌를 부르는 일\(맡기기·리뷰\)과 관측 읽기는 예산 안에서만 시작해요/);
   // ORB-312 2 가 soft·hard 원어를 쉬운 말로 바꿨다 — 관측 읽기도 멈춘다는 말은 그대로 본다
   assert.match(page, /한도에 닿으면 새 맡기기와 관측 읽기를 멈춰요/);
