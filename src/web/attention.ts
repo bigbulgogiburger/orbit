@@ -88,7 +88,7 @@ function candidatesToRead(found: readonly Candidate[], s: CardState, ws: CardSta
 const MARK: Readonly<Record<AttentionKind, string>> = { decide: "◆ 결정", apply: "▲ 적용 대기", gap: "◇ 빈틈", blocked: "■ 막힘", alert: "● 알림" };
 const ORDER: readonly AttentionKind[] = ["decide", "apply", "gap", "blocked", "alert"];
 
-export type Attention = { items: AttentionItem[]; counts: Record<AttentionKind, number>; summary: { projects: number; running: number; agents: number } };
+export type Attention = { items: AttentionItem[]; counts: Record<AttentionKind, number>; summary: { projects: number; running: number; agents: number; /** 지금 모두 멈춤인지(ORB-324) — 화면이 지난 멈춤을 지금 일처럼 말하지 않게 */ estop: boolean } };
 /** 저장소 하나의 카드 상태 — 기본 범위(s)와, 범위가 다르면 하트비트 감시 카드(ws), 위임 후보 카드들. */
 type RepoCards = { s: CardState; watch: { head: string; base: string } | null; ws: CardState | null; candidates: { c: Candidate; cs: CardState }[] };
 
@@ -254,5 +254,5 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
 
   items.sort((x, y) => ORDER.indexOf(x.kind) - ORDER.indexOf(y.kind) || (y.at ?? "").localeCompare(x.at ?? ""));
   const counts = Object.fromEntries(ORDER.map((k) => [k, items.filter((i) => i.kind === k).length])) as Record<AttentionKind, number>;
-  return { items, counts, summary: { projects: projects.length, running: runs.filter((r) => r.status === "running").length, agents: listAgents(app).length } };
+  return { items, counts, summary: { projects: projects.length, running: runs.filter((r) => r.status === "running").length, agents: listAgents(app).length, estop: estopState(app.home).on } };
 }

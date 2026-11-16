@@ -223,7 +223,7 @@ test("ORB-314 재확인 12 실행 기록 — 대화 보류 줄은 이유를 한 
   assert.notEqual(runLine(d).reason, null);
   assert.equal(runSteps(d, runLine(d))[0]?.href, "#/heartbeat");
   assert.deepEqual(runSteps({ ...r, status: "succeeded" }, line), []);
-  assert.match(ui("pages/runs.tsx"), /runSteps\(r, line\)\.map/);
+  assert.match(ui("pages/runs.tsx"), /runSteps\(r, line, estop\)\.map/); // 모두 멈춤 맥락을 같이(ORB-324)
 });
 
 test("ORB-314 사람별 재확인 — 진단 건너뜀 문장에 '(ESTOP)' 없음, 행동 결과는 명령 출력만 고정폭", () => {
@@ -263,6 +263,7 @@ test("ORB-314 K-49 스킬 시험이 모두 멈춤으로 막힘 — 칸 이유는
   assert.match(page, /\{cell\.reason && !hideReason && <HoldReason reason=\{cell\.reason\} estop=\{estop\} \/>\}/);
   assert.doesNotMatch(page, /<Notice tone="warn">\{cell\.reason\}<\/Notice>/, "코드 접두를 본문에 그대로 그린다");
   // 코드 떼기는 heldReasonView(splitCode) 가 한다(ORB-324) — 칸은 그 결과로 길과 표지를 그린다
-  assert.match(page, /const \{ code, text, steps \} = heldReasonView\(reason, estop\);[\s\S]{0,300}nextSteps\(code\)[\s\S]{0,200}<CodeHint code=\{code\} \/>/);
-  assert.equal(heldReasonView(reason, true).text, "모두 멈춤(ESTOP) 중이에요 — 사람이 누른 일도 새로 시작하지 않아요(하트비트에서 풀 수 있어요)");
+  assert.match(page, /const \{ code, text, steps \} = heldReasonView\(reason, estop, canLift\);[\s\S]{0,300}nextSteps\(code\)[\s\S]{0,300}<CodeHint code=\{code\} className="ml-2" \/>/);
+  // 길 링크를 보이면 문장 끝 '(하트비트에서 풀 수 있어요)'는 같은 말이라 뗀다(ORB-324 댓글 2)
+  assert.equal(heldReasonView(reason, true).text, "모두 멈춤(ESTOP) 중이에요 — 사람이 누른 일도 새로 시작하지 않아요");
 });

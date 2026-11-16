@@ -258,7 +258,7 @@ export function AgentPage({ id }: { id: string }) {
             </Section>
           )}
           <Section title="최근 실행" bodyClassName="px-2 pb-2">
-            {a.status === "retired" && runs.length === 0 ? <p className="px-3 py-4 text-sm text-muted-foreground">{RETIRED_RUNS_EMPTY}</p> : <RunRows runs={runs} showAgent={false} />}
+            {a.status === "retired" && runs.length === 0 ? <p className="px-3 py-4 text-sm text-muted-foreground">{RETIRED_RUNS_EMPTY}</p> : <RunRows runs={runs} showAgent={false} estop={permit.estop} />}
           </Section>
         </div>
       </div>

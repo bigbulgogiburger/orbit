@@ -714,6 +714,7 @@ import { DeployPanel } from "@/components/deploy";
 
 /** 이 일감을 만든 대화(ORB-198) — 읽기 전용. 대화에서 맡긴 일감에만 보인다. */
 function MadeByChat({ workId }: { workId: string }) {
+  const estop = usePermit().estop; // 모두 멈춤 맥락(ORB-324)
   const q = useApi<{ sessions: unknown[] }>(`/api/clarify?purpose=work&workItemId=${enc(workId)}`);
   const s = (q.data?.sessions ?? []).map(readSession).find((x) => x !== null) ?? null;
   if (s === null) return null;
@@ -726,7 +727,7 @@ function MadeByChat({ workId }: { workId: string }) {
             그 에이전트 보기
           </a>
         )}
-        <ClarifyChat session={s} readOnly onSend={async () => {}} />
+        <ClarifyChat session={s} readOnly estop={estop} onSend={async () => {}} />
       </div>
     </details>
   );

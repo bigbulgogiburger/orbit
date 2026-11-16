@@ -7,6 +7,7 @@ import { AgentChip, CodeHint, EmptyState, ErrorState, IdChip, NeedButtons, Notic
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
+import type { EstopCtx } from "@/lib/plain";
 import { enc } from "@/lib/api";
 import type { RunFocus } from "@/lib/route";
 import { num, usd } from "@/lib/format";
@@ -30,13 +31,14 @@ function RunsEmpty() {
 }
 
 /** 실행 줄 — 넓은 화면에서는 한 줄, 좁으면 두 줄로 접힌다(가로 스크롤 없음). */
-export function RunRows({ runs, showAgent = true }: { runs: Run[]; showAgent?: boolean }) {
+/** estop: 모두 멈춤 맥락(ORB-324) — 부모 화면이 usePermit().estop 을 넘긴다. 없으면 예전처럼(저장된 글·길 그대로). */
+export function RunRows({ runs, showAgent = true, estop }: { runs: Run[]; showAgent?: boolean; estop?: EstopCtx }) {
   if (runs.length === 0) return <RunsEmpty />;
   return (
     <ul className="divide-y divide-border/50">
       {runs.map((r) => {
         const cost = r.costUsd !== null ? usd(r.costUsd) : (COST_STATUS[r.costStatus] ?? r.costStatus);
-        const line = runLine(r);
+        const line = runLine(r, estop?.now);
         const wrap = runHeadWraps(r);
         return (
           <li key={r.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/50">
@@ -57,7 +59,7 @@ export function RunRows({ runs, showAgent = true }: { runs: Run[]; showAgent?: b
                 </p>
               )}
               {/* 막힌 실행은 풀러 가는 길(ORB-314 재확인 12 — 모두 멈춤이면 하트비트, 예산이면 예산) */}
-              {runSteps(r, line).map((x) => (
+              {runSteps(r, line, estop).map((x) => (
                 <a key={x.href} href={x.href} className="mt-1 mr-3 inline-block text-xs font-medium text-primary hover:underline" data-testid="run-next-step">
                   {x.text}
                 </a>
@@ -89,12 +91,13 @@ export function RunRows({ runs, showAgent = true }: { runs: Run[]; showAgent?: b
 
 /** 주소가 가리킨 실행 하나(#/runs?run=<id>) — 최근 목록 밖이어도 따로 읽어 맨 위에 보인다. 모양이 틀리거나 못 읽으면(404·권한 없음) 안내. */
 function FocusedRun({ focus }: { focus: RunFocus }) {
+  const estop = usePermit().estop; // 모두 멈춤 맥락(ORB-324)
   const one = useApi<{ run: Run }>(focus.id === null ? null : `/api/runs/${enc(focus.id)}`);
   if (focus.id === null || one.error) return <Notice tone="warn">그 실행을 찾지 못했어요{focus.id === null ? "" : ` (${focus.id})`}.</Notice>;
   if (!one.data) return <PageSkeleton />;
   return (
     <Section title="가리킨 실행" bodyClassName="px-2 pb-2">
-      <RunRows runs={[one.data.run]} />
+      <RunRows runs={[one.data.run]} estop={estop} />
     </Section>
   );
 }
@@ -109,6 +112,7 @@ function FilterChip({ on, onClick, children }: { on: boolean; onClick: () => voi
 }
 
 export function RunsPage({ focus = { asked: false, id: null } }: { focus?: RunFocus }) {
+  const estop = usePermit().estop; // 모두 멈춤 맥락(ORB-324)
   const [filter, setFilter] = useState<RunFilter>(DEFAULT_RUN_FILTER);
   const q = useApi<{ runs: Run[] }>(runsQuery(filter));
   const filtered = filter.problemsOnly || filter.hideObserveReads;
@@ -152,7 +156,7 @@ export function RunsPage({ focus = { asked: false, id: null } }: { focus?: RunFo
         {runsListEmpty(runs.length, filtered, any.error === null ? any.data?.runs.length : undefined) === "filtered" ? (
           <EmptyState compact title={filter.problemsOnly ? "실패·보류한 실행이 없어요" : "관측 정기 읽기 말고는 실행 기록이 없어요"} hint="거르기를 풀면 다른 실행도 보여요." />
         ) : (
-          <RunRows runs={runs} />
+          <RunRows runs={runs} estop={estop} />
         )}
         {canLoadMore(runs.length, filter) && (
           <div className="flex justify-center pt-2">

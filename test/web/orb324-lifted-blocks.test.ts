@@ -13,7 +13,9 @@ import { createAgent } from "../../src/org/agents.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
 import { endRun, startRun } from "../../src/org/runs.ts";
 import { attention } from "../../src/web/attention.ts";
-import { runLine } from "../../ui/src/lib/run-text.ts";
+import { ESTOP_BAND_PAST, bandSteps, bandText } from "../../ui/src/lib/clarify.ts";
+import { liftSteps, nextSteps } from "../../ui/src/lib/plain.ts";
+import { ESTOP_REASON_PAST, ESTOP_RUN_PAST, runLine, runSteps } from "../../ui/src/lib/run-text.ts";
 import { TEST_ESTOP_LIFTED, heldReasonView } from "../../ui/src/lib/skill-draft.ts";
 import { cleanup, clock, memApp } from "./helpers.ts";
 
@@ -126,7 +128,7 @@ test("ORB-324 ③ 스킬 시험 칸: 모두 멈춤으로 막힌 지난 시험이
   // 화면 배선: 서버가 지금 모두 멈춤을 보내고 칸이 그것을 쓴다
   assert.match(src("web/api/skills.ts"), /estop: estopState\(app\.home\)\.on/);
   const page = ui("pages/skill-draft.tsx");
-  assert.match(page, /heldReasonView\(reason, estop\)/);
+  assert.match(page, /heldReasonView\(reason, estop, canLift\)/);
   assert.match(page, /<HoldReason reason=\{shared\} estop=\{detail\.estop\} \/>/);
 });
 
@@ -191,4 +193,82 @@ test("ORB-324 Codex r2 경고(soft) 알림도 같은 창에서 무제한으로 �
     updateBudget(w.app, b.id, b.version, patch, "t");
     assert.deepEqual(await soft(), [], `${JSON.stringify(patch)} 뒤에도 경고 알림이 지금 할 일로 남았다`); // GUARD:orb324-soft-now
   }
+});
+
+test("ORB-324 댓글 1 지금 모두 멈춤을 /api/attention 요약에 싣는다 — 화면이 지난 멈춤을 지금 일처럼 말하지 않게", async () => {
+  const w = world();
+  assert.equal((await attention(w.app, w.owner)).summary.estop, false);
+  setEstop(w.app, { on: true, by: "person:t" });
+  assert.equal((await attention(w.app, w.owner)).summary.estop, true);
+  setEstop(w.app, { on: false, by: "person:t" });
+  assert.equal((await attention(w.app, w.owner)).summary.estop, false);
+});
+
+test("ORB-324 댓글 1 풀린 모두 멈춤: 대화 띠·실행 줄은 그때 일로 말하고 '풀기' 길이 없다 · 풀 수 없는 사람(owner 아님)에겐 켜져 있어도 길이 없다", () => {
+  const owner = { now: true, canLift: true }, lifted = { now: false, canLift: true }, viewer = { now: true, canLift: false };
+  const esSteps = nextSteps("ESTOP");
+  assert.equal(liftSteps(esSteps, owner).length, 1);
+  assert.deepEqual(liftSteps(esSteps, lifted), [], "풀린 멈춤에 '풀기' 길"); // GUARD:orb324-lift-steps
+  assert.deepEqual(liftSteps(esSteps, viewer), [], "풀 수 없는 사람에게 '풀기' 길");
+  assert.equal(liftSteps(esSteps, undefined).length, 1, "맥락 모름(옛 서버)인데 길을 지웠다");
+  assert.equal(liftSteps(nextSteps("BUDGET_HARD"), viewer).length, 1, "모두 멈춤이 아닌 길까지 지웠다");
+
+  // 되묻기 띠
+  const held = { held: true, code: "ESTOP", text: "모두 멈춤(ESTOP)이 켜져 있어 멈췄어요 — 끈 뒤 다시 보내 주세요" };
+  assert.equal(bandText(held, false), ESTOP_BAND_PAST); // GUARD:orb324-band-past
+  assert.doesNotMatch(ESTOP_BAND_PAST, /끈 뒤/);
+  assert.equal(bandText(held, true), held.text);
+  assert.equal(bandText(held, undefined), held.text);
+  assert.deepEqual(bandSteps(held, lifted), []);
+  assert.equal(bandSteps(held, owner).length, 1);
+
+  // 실행 줄
+  const r = { kind: "manual", status: "held", outcome: "ESTOP", summary: "", error: "되묻기 대화가 모두 멈춤(ESTOP)으로 멈췄어요", refs: { clarify: {} } };
+  const past = runLine(r, false);
+  assert.equal(past.text, ESTOP_RUN_PAST); // GUARD:orb324-run-past
+  assert.equal(past.reason, null);
+  assert.doesNotMatch(runLine(r, true).text, /그때/);
+  assert.deepEqual(runSteps(r, past, lifted), []);
+  assert.equal(runSteps(r, runLine(r, true), owner).length, 1);
+  assert.deepEqual(runSteps(r, runLine(r, true), viewer), []);
+  // 맡기기 입장 거절(Codex d1): 결과 'admission:ESTOP' · 이유는 코드 없는 문장 — 요약은 그대로, 이유만 그때 일로
+  const adm = { kind: "delegate", status: "held", outcome: "admission:ESTOP", summary: "입장 검사에서 막혔어요 — 일감은 할 일로 남아요", error: "모두 멈춤(ESTOP) 중이에요 — 사람이 시작한 맡기기도 새로 시작하거나 후보 검사로 넘어가지 않아요", refs: {} };
+  const admPast = runLine(adm, false);
+  assert.equal(admPast.text, "입장 검사에서 막혔어요 — 일감은 할 일로 남아요");
+  assert.equal(admPast.reason, ESTOP_REASON_PAST);
+  assert.doesNotMatch(runLine(adm, true).reason ?? "", /그때/);
+  // 후보를 만든 뒤 검사 직전 멈춤(Codex d1): '후보 브랜치는 남아 있어요' 요약을 지우지 않는다
+  const cand = { kind: "delegate", status: "held", outcome: "admission:ESTOP", summary: "검사 직전 입장 검사(모두 멈춤·무인 실행 조건 등)에 막혀 후보를 검사하지 않았어요 — 후보 브랜치는 남아 있어요", error: "ESTOP: 모두 멈춤(ESTOP) 중이에요 — 사람이 시작한 맡기기도 새로 시작하거나 후보 검사로 넘어가지 않아요", refs: {} };
+  const candPast = runLine(cand, false);
+  assert.match(candPast.text, /후보 브랜치는 남아 있어요/);
+  assert.equal(candPast.reason, ESTOP_REASON_PAST);
+  assert.equal(candPast.reasonCode, null);
+
+  // 화면 배선 — 대화 칸·실행 목록·홈 피드가 같은 맥락(usePermit().estop)을 쓴다
+  assert.match(src("web/attention.ts"), /estop: estopState\(app\.home\)\.on \}/);
+  assert.match(ui("hooks/use-permit.ts"), /estop: \{ now: dir\.attention\?\.summary\.estop, canLift: whyNot\("owner", person, dir\.myRoles\) === null \}/);
+  const chat = ui("components/clarify-chat.tsx");
+  assert.match(chat, /\{bandText\(last, estop\?\.now\)\}/);
+  assert.match(chat, /bandSteps\(last, estop\)/);
+  assert.match(chat, /bandText\(c, estop\?\.now\)/);
+  for (const f of ["components/work-chat.tsx", "components/agent-builder.tsx", "pages/work.tsx"]) assert.match(ui(f), /<ClarifyChat[\s\S]{0,80}estop=\{(permit\.)?estop\}/, f);
+  const runs = ui("pages/runs.tsx");
+  assert.match(runs, /runLine\(r, estop\?\.now\)/);
+  assert.match(runs, /runSteps\(r, line, estop\)/);
+  assert.equal((runs.match(/<RunRows [^\n]*estop=\{estop\} \/>/g) ?? []).length, 2);
+  assert.match(ui("pages/org.tsx"), /<RunRows runs=\{runs\} showAgent=\{false\} estop=\{permit\.estop\} \/>/);
+  assert.match(ui("pages/projects.tsx"), /<RunRows runs=\{d\.runs\} estop=\{permit\.estop\} \/>/);
+  const home = ui("pages/home.tsx");
+  assert.match(home, /liftSteps\(nextSteps\(code, projectId\), estop\)/);
+  assert.match(home, /buildFeed\(dir, notes\.data\?\.notifications \?\? \[\], estop\)/);
+});
+
+test("ORB-324 댓글 2 스킬 시험 막힘 상자: 길 링크를 보이면 '(하트비트에서 풀 수 있어요)'를 한 번만 · 링크와 표지 사이 간격 · 풀 수 없는 사람에겐 링크 없음", () => {
+  const reason = "ESTOP: 모두 멈춤(ESTOP) 중이에요 — 사람이 누른 일도 새로 시작하지 않아요(하트비트에서 풀 수 있어요)";
+  const owner = heldReasonView(reason, true, true);
+  assert.equal(owner.steps, true);
+  assert.doesNotMatch(owner.text, /하트비트에서 풀 수 있어요/); // GUARD:orb324-test-estop-once
+  const viewer = heldReasonView(reason, true, false);
+  assert.equal(viewer.steps, false);
+  assert.match(ui("pages/skill-draft.tsx"), /<CodeHint code=\{code\} className="ml-2" \/>/);
 });

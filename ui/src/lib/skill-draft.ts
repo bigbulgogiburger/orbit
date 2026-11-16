@@ -65,8 +65,10 @@ export const TEST_ESTOP_LIFTED = "그때 모두 멈춤 중이라 시험을 시�
  * 시험 칸의 막힌 이유 → 보일 글·코드·풀러 가는 길을 보일지. 모두 멈춤으로 막힌 지난 시험인데 지금 풀렸으면(estopNow === false) 지난 일로 말하고 길은 없앤다.
  * 지금 상태를 모르면(옛 서버 — undefined) 예전처럼 저장된 이유 그대로.
  */
-export function heldReasonView(reason: string, estopNow: boolean | undefined): { code: string | null; text: string; steps: boolean } {
+export function heldReasonView(reason: string, estopNow: boolean | undefined, canLift = true): { code: string | null; text: string; steps: boolean } {
   const { code, text } = splitCode(reason);
   if (code === "ESTOP" && estopNow === false) return { code, text: TEST_ESTOP_LIFTED, steps: false }; // GUARD:orb324-test-estop-lifted
+  // 모두 멈춤은 전체 owner 만 푼다 — 풀 수 없는 사람에겐 '풀기' 길을 보이지 않는다. 길을 보이면 문장 끝 '(하트비트에서 풀 수 있어요)'는 같은 말 두 번이라 뗀다(ORB-324 댓글 2)
+  if (code === "ESTOP") return canLift ? { code, text: text.replace(/\s*\(하트비트에서 풀 수 있어요\)/, ""), steps: true } : { code, text, steps: false }; // GUARD:orb324-test-estop-once
   return { code, text, steps: true };
 }

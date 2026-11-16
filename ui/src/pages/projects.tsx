@@ -538,7 +538,7 @@ export function ProjectPage({ id }: { id: string }) {
       </Section>
 
       <Section title="최근 실행" bodyClassName="px-2 pb-2">
-        <RunRows runs={d.runs} />
+        <RunRows runs={d.runs} estop={permit.estop} />
       </Section>
     </div>
   );

@@ -40,6 +40,7 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft, onFo
   const [brain, setBrain] = useState("");
   // 프로젝트 칸은 이 사람이 관리하는 프로젝트만, 없음(전사)은 전체 owner 만(서버 /api/clarify 의 mustManage, ORB-244).
   const manageable = new Set(usePermit().projectsFor("manage"));
+  const estop = usePermit().estop; // 모두 멈춤 맥락(ORB-324)
   const projects = dir.projects.filter((p) => manageable.has(p.id));
   const [projectId, setProjectId] = useState(preset || (owner ? "" : (projects[0]?.id ?? "")));
   const [text, setText] = useState("");
@@ -79,6 +80,7 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft, onFo
     return (
       <div className="flex flex-col gap-3">
         <ClarifyChat
+          estop={estop}
           session={session}
           readOnly={session.status !== "open"}
           onSend={async (t) => void take(await post<TurnReply>(`/api/clarify/${enc(session.id)}/turn`, { text: t }))}

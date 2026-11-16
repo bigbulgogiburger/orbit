@@ -9,6 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
+import { usePermit } from "@/hooks/use-permit";
 import { go } from "@/hooks/use-route";
 import { enc, post } from "@/lib/api";
 import { NEED_BRAIN, brainPickText, pickBrain, pickableBrains } from "@/lib/brains";
@@ -102,11 +103,13 @@ function FeedbackEditor({ detail, lockWhy, closed, refresh }: { detail: Detail; 
 }
 /** 막힌 이유 — 코드 접두는 떼어 작은 표지로, 풀러 가는 길(모두 멈춤이면 하트비트)을 붙인다(ORB-314 K-49). */
 function HoldReason({ reason, estop }: { reason: string; estop?: boolean }) {
-  const { code, text, steps } = heldReasonView(reason, estop);
+  const canLift = usePermit().estop?.canLift ?? false; // 모르면 '풀기' 길을 보이지 않는다(ORB-324)
+  const { code, text, steps } = heldReasonView(reason, estop, canLift);
   return <Notice tone="warn">
     <span className="break-words">{text}</span>
     {steps && nextSteps(code).map((x) => <a key={x.href} href={x.href} className="ml-2 font-medium underline">{x.text}</a>)}
-    <CodeHint code={code} />
+    {/* 길 링크와 표지가 붙어 '풀기ESTOP' 로 읽히지 않게 띄운다(ORB-324 댓글 2) */}
+    <CodeHint code={code} className="ml-2" />
   </Notice>;
 }
 function CellView({ cell, hideReason = false, estop }: { cell?: Cell; hideReason?: boolean; estop?: boolean }) {
