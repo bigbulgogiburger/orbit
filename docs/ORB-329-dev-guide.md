@@ -46,3 +46,8 @@ UAT46(빌드 58b56b3) 측정 결함 묶음. 레인 B, 무인 진행(unattended) 
 | 댓글 3 | `pickupStatus.after` 가 첫 차례 하나만 | 서버 `pickupAhead`(nextPickup 과 같은 순서·거르기로 이 일감 앞 할 일 수) → `after.ahead`(2 이상일 때만). 화면 '앞 일감 X 부터 앞에 할 일 N개가 먼저 집혀요 — 그다음 차례예요' |
 - Codex 델타 MINOR: 검진은 전체 owner 만 되는데 모두에게 「검진」을 누르라고 안내 → owner 가 아니면 '전체 owner 에게 부탁해 주세요'로 고침.
 - 시험: `orb329-small-words` 덧붙임 3건 + `test/heartbeat/orb329-pickup-ahead.test.ts`(실제 할 일 4개로 앞 3 · 바로 다음이면 ahead 없음). 바꾼 파일을 되돌리면 각각 빨강. `orb319-pickup-starve` 화면 배선 단언은 뒷말이 `pickupAheadText` 로 옮겨 그 배선으로 바꿈(뜻 같음)
+
+## 화면 확인(묶음 INT-B6, 다시 빌드한 web/ · 임시 홈·포트 4861 데몬, 2026-11-16)
+- 배포 칸: 옛 '▶ 배포 대상 추가' 접힘 줄 없음, 빈 상태 '칸 머리의 「배포 대상 추가」…' 한 번 — /Users/pyeondohun/development/orbit/.playwright-mcp/b6-deploy.png · 머리 단추 → 양식 펼침·첫 칸 초점, 「닫기」 → 높이 0
+- 창구 같은 이름: 이름 칸 아래 빨간 줄 '같은 이름의 창구가 이미 있어요 — 다른 이름을 써 주세요.' + aria-invalid, 4초 알림 없음 — /Users/pyeondohun/development/orbit/.playwright-mcp/b6-channel-dupname.png
+- 못 본 화면(데이터가 필요해 사람 확인으로 남김): 은퇴한 에이전트·관측 행동 결과·명령 틀 시험 읽기·배포 기록 10줄 넘음·옛 탭 만들기 창·두뇌 0 스킬 칸·하트비트 격리 장소 줄

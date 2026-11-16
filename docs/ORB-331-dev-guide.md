@@ -16,3 +16,7 @@ UAT46 여정 Z-02(Major). 레인 B, 무인 진행(unattended).
 ## DoD
 - [x] 회귀 시험 2건(실제 읽기로 한 일감·2회 / normalize 단위·낱말 안 숫자) — 고치기 전 코드에서 둘 다 빨강
 - [x] `test/observe/*.test.ts` 전부 + 지문을 쓰는 web·heartbeat 시험 단독 실행 통과
+
+## 묶음(INT-B6) Codex MAJOR — 단위가 아닌 숫자 시작 식별자
+- 처음 정규식 `[a-zµ]{1,4}` 가 `2fa`·`3ds`·`4xx` 같은 식별자까지 `<n>` 으로 지워, 서로 다른 장애(`/api/2fa` 와 `/api/3ds`, `4xx` 와 `5xx`)가 한 지문으로 합쳐질 수 있었다.
+- 고침: 아는 시간·크기 단위(ns·us·µs·ms·s·sec·min·h·hr·d·b·kb·mb·gb·tb·kib…)와 % 만 지운다. 시험에 `2fa`≠`3ds`·`4xx`≠`5xx`·`/api/2fa` 원문 그대로·`3min`=`12min` 단언 추가(되돌리면 빨강).

@@ -72,4 +72,9 @@ test("ORB-331 normalize: 숫자+단위는 숫자째 <n>, 낱말 속 숫자(uat46
   assert.equal(normalize("/api/orders/uat46jrnA-ERROR-x"), "/api/orders/uat46jrnA-ERROR-x");
   assert.equal(normalize("arch x86_64 v2"), "arch x86_64 v2");
   assert.notEqual(normalize("GET /a 404 1ms"), normalize("GET /b 404 1ms"), "다른 주소까지 하나로 묶였다");
+  // 숫자로 시작하는 식별자는 단위가 아니다 — 서로 다른 장애를 한 일감으로 합치지 않는다(묶음 Codex)
+  assert.notEqual(normalize("ERROR GET /api/2fa failed"), normalize("ERROR GET /api/3ds failed"));
+  assert.notEqual(normalize("ERROR upstream 4xx"), normalize("ERROR upstream 5xx"));
+  assert.equal(normalize("ERROR GET /api/2fa failed"), "ERROR GET /api/2fa failed");
+  assert.equal(normalize("took 3min"), normalize("took 12min"));
 });

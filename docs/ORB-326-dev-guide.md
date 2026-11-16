@@ -39,3 +39,8 @@ UAT46(빌드 58b56b3) 측정 결함 묶음. 레인 B, 무인 진행(unattended) 
 | 댓글 1 | 사람이 받은 배포 카드가 홈 소식에서 '누가 = dev-lead'(리드) | `home.tsx` `authorFor` 가 링크에 에이전트가 없으면 프로젝트 리드를 짐작 · 서버 소식 항목에 카드를 낸 이가 없음 | 서버 `attention` 승인 카드 항목에 `by`(createdBy), 화면은 그 값이 사람이면 '<이름> 님'(이니셜 동그라미), 에이전트면 그 에이전트, 없을 때만 예전처럼 리드 |
 - Codex 델타: Orbit(system) 이 낸 카드도 리드로 보이던 것을 잡아 고침(system 이면 Orbit).
 - 시험: `orb326-card-record` 덧붙임 1 — 실제 attention 에 `by` 실림 + 화면 배선. attention.ts·home.tsx 를 되돌리면 각각 빨강. attention·api·security·orb194·orb196·orb320 등 소식 관련 시험 단독 실행 통과
+
+## 화면 확인(묶음 INT-B6, 다시 빌드한 web/ · 임시 홈·포트 4861 데몬, 2026-11-16)
+- 승인 카드 기록 칸: '대상 B6-확인 · 켜기' · '카드' = 주소의 apr-… · '카드 지문' 따로 — /Users/pyeondohun/development/orbit/.playwright-mcp/b6-approval-record.png
+- 거절 접수 확인창: "접수만으로는 아직 확정이 아니에요 — '적용'을 눌러야 거절이 확정돼요. 거절로 기록해요. 효과는 없어요." (화면 글로 확인)
+- 홈 소식: 사람이 낸 카드의 '누가'가 'pyeondohun 님'(리드 아님) — /Users/pyeondohun/development/orbit/.playwright-mcp/b6-home-feed.png

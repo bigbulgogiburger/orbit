@@ -18,8 +18,9 @@ export function normalize(s: string): string {
     .replace(/\b(?:[\da-f]{1,4}:){2,}[\da-f:]*\b/gi, "<ip>")
     .replace(/\b(?:0x[\da-f]+|[\da-f]{8,})\b/gi, "<hex>")
     // 숫자에 단위가 바로 붙으면(1ms·1532ms·2s·10KB·5%) 낱말 경계가 없어 아래 줄이 못 지운다 — 단위째 <n>(ORB-331, 명세 §12).
+    // 아는 시간·크기 단위와 % 만 — 숫자로 시작하는 식별자(2fa·3ds·4xx)는 서로 다른 장애라 지우지 않는다(묶음 Codex).
     // 낱말 안의 숫자(uat46jrnA·x86_64·v2)는 앞에 경계가 없어 그대로다.
-    .replace(/\b\d+(?:\.\d+)?(?:[a-zµ]{1,4}|%)(?![a-z\d_])/gi, "<n>") // GUARD:orb331-unit-number
+    .replace(/\b\d+(?:\.\d+)?(?:(?:ns|us|µs|ms|s|sec|secs|min|mins|h|hr|hrs|d|b|kb|mb|gb|tb|kib|mib|gib|tib)(?![a-z\d_])|%)/gi, "<n>") // GUARD:orb331-unit-number
     .replace(/\b\d+(?:\.\d+)?\b/g, "<n>").replace(/\s+/g, " ").trim();
 }
 export type ErrorPiece = {
