@@ -1,0 +1,154 @@
+{
+  "_comment": "Orbit UAT 프로필(맥, 2026-11-15 UAT43~). 화면은 Aside 브라우저(aside repl), API 는 Aside 페이지 세션의 같은 출처 fetch. 비밀 파일 없음 — 로그인은 로그인 중계(127.0.0.1:4899)가 302 로 넘긴다. · 2026-11-15 UAT44: persons 레인(owner 아닌 사람 TC 는 여기서만) 추가 — fresh 규칙 다음.",
+  "project": "orbit",
+  "repo": "~/development/orbit",
+  "runs_dir": "~/development/orbit-uat/runs",
+  "lane_guide": "~/development/orbit-uat/lane-guide.md",
+  "secrets_file": "~/development/orbit-uat/secrets/secrets.json",
+  "data_prefix": "UAT",
+  "areas": {
+    "A": "첫 실행·로그인·첫 세팅",
+    "B": "두뇌·에이전트 만들기·조직",
+    "C": "프로젝트·저장소",
+    "D": "일감·목표·위임·하트비트·실행 기록",
+    "E": "검사·리뷰·머지 게이트·승인 카드",
+    "G": "배포(Jenkins)",
+    "H": "서버 관측(AIOps)",
+    "I": "예산·모두 멈춤·알림",
+    "J": "설정·구성원·창구·트래커·실행 장소·금고",
+    "K": "기억·스킬·SI/SM·오브 꾸미기",
+    "X": "API·보안 계약",
+    "Z": "종단 저니·디자인 일관성"
+  },
+  "methods": [
+    "ui",
+    "api",
+    "ui+api",
+    "ui+db",
+    "api+db",
+    "manual"
+  ],
+  "drivers": {
+    "ui": "web"
+  },
+  "web": {
+    "browser": "Aside (aside repl — 세션마다 시크릿, 120초 제한)",
+    "e2e": "http://127.0.0.1:4747",
+    "fresh": "http://127.0.0.1:4798",
+    "login_broker": "http://127.0.0.1:4899/login/<e2e|fresh>[/<사람 이름>]"
+  },
+  "api": {
+    "base_url": "http://127.0.0.1:4747/api",
+    "timeout_s": 20
+  },
+  "db": {
+    "read": [
+      "sqlite3",
+      "-readonly",
+      "~/.config/orbit/orbit.db",
+      "{sql}"
+    ],
+    "write_guard": "UAT"
+  },
+  "redact_patterns": [
+    "eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}",
+    "(?i)bearer\\s+[A-Za-z0-9._-]{16,}",
+    "/login/[A-Za-z0-9_-]{16,}",
+    "(?i)orbit_sid_\\d+=[A-Za-z0-9_-]{8,}",
+    "(?i)(ghp|github_pat|glpat|xox[bap])_[A-Za-z0-9_]{10,}",
+    "(?i)sk-[A-Za-z0-9-]{16,}"
+  ],
+  "lanes": {
+    "api_methods": [
+      "api"
+    ],
+    "ui_groups": [
+      [
+        "fresh",
+        ""
+      ],
+      [
+        "first",
+        "A"
+      ],
+      [
+        "brains",
+        "B"
+      ],
+      [
+        "projects",
+        "C"
+      ],
+      [
+        "work",
+        "D"
+      ],
+      [
+        "gates",
+        "E"
+      ],
+      [
+        "deploy",
+        "G"
+      ],
+      [
+        "observe",
+        "H"
+      ],
+      [
+        "budget",
+        "I"
+      ],
+      [
+        "settings",
+        "J"
+      ],
+      [
+        "knowledge",
+        "K"
+      ],
+      [
+        "design",
+        "Z"
+      ],
+      [
+        "persons",
+        ""
+      ],
+      [
+        "journey",
+        ""
+      ]
+    ],
+    "ui_parallel": 2,
+    "after_api": [],
+    "route_rules": [
+      {
+        "lane": "fresh",
+        "match": "daemon=fresh",
+        "field": "notes"
+      },
+      {
+        "lane": "persons",
+        "match": "^(A-23|A-27|A-40|B-11|B-37|B-45|C-06|C-19|D-06|E-11|E-19|E-27|E-28|G-28|G-29|H-19|I-15|J-02|J-03|J-05|J-06|J-07|J-28|K-10|K-27|K-47|Z-35)$",
+        "field": "id"
+      },
+      {
+        "lane": "journey",
+        "match": "^Z-(0[1-9]|1[01]|3[5-9]|4[0-3])$",
+        "field": "id"
+      }
+    ],
+    "isolated": {},
+    "chunk": 16,
+    "api_chunk": 24,
+    "model": "opus",
+    "effort": "high"
+  },
+  "carry_work": [
+    "requests.jsonl",
+    "db-writes.log",
+    "state-snapshots.json",
+    "driver-notes.md"
+  ]
+}

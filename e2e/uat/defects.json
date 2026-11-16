@@ -1,0 +1,1677 @@
+[
+ {
+  "id": "UAT43-01",
+  "round": 43,
+  "sev": "Minor",
+  "area": "예산",
+  "title": "원장 보정 뒤 soft 경고는 안 풀림 — 사용량 0인데 경고가 창 끝까지 남음",
+  "tcs": [
+   "I-12"
+  ],
+  "summary": "실패 TC 1건 · 부수 0건() — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#230",
+  "status": "qa",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:55",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   }
+  ]
+ },
+ {
+  "id": "UAT43-02",
+  "round": 43,
+  "sev": "Major",
+  "area": "배포",
+  "title": "기본 배포 대상 정하기 — 지금은 켜진 대상 첫 번째가 말없이 골라짐",
+  "tcs": [
+   "G-11",
+   "G-13"
+  ],
+  "summary": "실패 TC 2건 · 부수 0건() — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#233",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:55",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-15T22:44:54",
+    "note": "UAT44 같은 증상 일부 남음"
+   }
+  ],
+  "reopened_as": "UAT44-05"
+ },
+ {
+  "id": "UAT43-03",
+  "round": 43,
+  "sev": "Major",
+  "area": "두뇌",
+  "title": "Claude Code 만 되는 기능 풀기 — 관측 진단·오브 꾸미기·명령 틀 제안을 Codex 로도",
+  "tcs": [
+   "H-11",
+   "H-18",
+   "K-43"
+  ],
+  "summary": "실패 TC 3건 · 부수 1건(S135) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#234",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:55",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   }
+  ]
+ },
+ {
+  "id": "UAT43-04",
+  "round": 43,
+  "sev": "Critical",
+  "area": "배포",
+  "title": "배포 제한 풀기 — 두뇌 예산 검사에서 빼고, job 지문은 정의만·권한 없어도 진행",
+  "tcs": [
+   "G-14",
+   "G-22",
+   "G-29",
+   "G-35",
+   "I-10"
+  ],
+  "summary": "실패 TC 5건 · 부수 0건() — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#235",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:55",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-15T22:44:52",
+    "note": "UAT44 재측정 통과"
+   }
+  ]
+ },
+ {
+  "id": "UAT43-05",
+  "round": 43,
+  "sev": "Major",
+  "area": "에이전트",
+  "title": "만든 뒤에는 '스스로 집기·바로 시작'을 켤 수 없음 — 화면에 글만",
+  "tcs": [
+   "D-21"
+  ],
+  "summary": "실패 TC 1건 · 부수 0건() — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#240",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:55",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-15T22:44:54",
+    "note": "UAT44 같은 증상 일부 남음"
+   }
+  ],
+  "reopened_as": "UAT44-01"
+ },
+ {
+  "id": "UAT43-06",
+  "round": 43,
+  "sev": "Minor",
+  "area": "두뇌",
+  "title": "맥에서도 codex 카드에 Windows 샌드박스 칸이 보임 · 선택지 영어 unelevated",
+  "tcs": [
+   "B-14"
+  ],
+  "summary": "실패 TC 1건 · 부수 5건(S030, S037, S046, S058, S103) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#241",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:55",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-15T22:44:54",
+    "note": "UAT44 재측정 통과"
+   }
+  ]
+ },
+ {
+  "id": "UAT43-07",
+  "round": 43,
+  "sev": "Major",
+  "area": "머지·배포",
+  "title": "Orbit 으로 원격에 올린 뒤에도 배포 카드가 '원격에 없는 커밋'으로 막힘 — 원격 추적 가지 안 바뀜",
+  "tcs": [],
+  "summary": "실패 TC 0건 · 부수 1건(S021) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#242",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:56",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-16T13:07:52",
+    "note": "UAT45 재확인에서 부수 항목 fixed(46 이월 목록에 없음)"
+   }
+  ]
+ },
+ {
+  "id": "UAT43-08",
+  "round": 43,
+  "sev": "Major",
+  "area": "프로젝트",
+  "title": "기본 가지가 master 인 저장소를 붙이면 맡기기가 'main 커밋 없음'으로 막힘 — 바꿀 칸도 없음",
+  "tcs": [],
+  "summary": "실패 TC 0건 · 부수 1건(S063) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#243",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:56",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-16T13:07:52",
+    "note": "UAT45 재확인에서 부수 항목 fixed(46 이월 목록에 없음)"
+   }
+  ]
+ },
+ {
+  "id": "UAT43-09",
+  "round": 43,
+  "sev": "Major",
+  "area": "권한",
+  "title": "권한 없는 사람에게 단추가 켜져 있고 끝까지 눌러야 거절됨 — 화면마다 따로 판단",
+  "tcs": [
+   "A-27",
+   "A-40",
+   "B-11",
+   "B-37",
+   "B-45",
+   "E-11",
+   "G-28",
+   "H-19",
+   "I-15",
+   "J-28",
+   "K-10",
+   "K-27"
+  ],
+  "summary": "실패 TC 12건 · 부수 9건(S011, S045, S071, S096, S105, S112, S118, S124, S137) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#244",
+  "status": "reopened",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:56",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-15T22:44:55",
+    "note": "UAT44 같은 증상 일부 남음"
+   }
+  ],
+  "reopened_as": "UAT44-12"
+ },
+ {
+  "id": "UAT43-10",
+  "round": 43,
+  "sev": "Major",
+  "area": "로그인",
+  "title": "같은 브라우저에서 다시 로그인하면 옛 탭이 옛 신원을 보이고 'CSRF 토큰이 맞지 않는다' 원문으로 막힘",
+  "tcs": [],
+  "summary": "실패 TC 0건 · 부수 14건(S003, S008, S019, S023, S027, S035, S065, S080, S085, S101, S106, S115…) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#245",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:56",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   }
+  ]
+ },
+ {
+  "id": "UAT43-11",
+  "round": 43,
+  "sev": "Major",
+  "area": "저장소",
+  "title": "붙이기 실패 이유가 틀리거나 git 원문 — 없는 경로에 'git 실행 파일을 찾지 못했어요'",
+  "tcs": [
+   "A-17",
+   "C-08",
+   "H-17"
+  ],
+  "summary": "실패 TC 3건 · 부수 0건() — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#246",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:56",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-15T22:44:55",
+    "note": "UAT44 같은 증상 일부 남음"
+   }
+  ],
+  "reopened_as": "UAT44-05"
+ },
+ {
+  "id": "UAT43-12",
+  "round": 43,
+  "sev": "Major",
+  "area": "빈 화면",
+  "title": "먼저 할 일을 말만 하고 단추가 없음 · 고를 것이 없는데 다음이 켜져 막힘 · 빈 상태 모양 제각각",
+  "tcs": [
+   "A-33",
+   "B-30",
+   "C-11",
+   "D-28",
+   "G-33",
+   "H-23",
+   "I-22",
+   "J-08",
+   "J-40",
+   "K-29",
+   "Z-26"
+  ],
+  "summary": "실패 TC 11건 · 부수 6건(S039, S044, S052, S054, S055, S057) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#247",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:56",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-15T22:44:55",
+    "note": "UAT44 같은 증상 일부 남음"
+   },
+   {
+    "at": "2026-11-16T12:14:23",
+    "note": "UAT46: 이어받은 결함이 fixed — 남은 TC F 는 UAT46 새 결함이 맡음"
+   }
+  ],
+  "reopened_as": "UAT44-07"
+ },
+ {
+  "id": "UAT43-13",
+  "round": 43,
+  "sev": "Major",
+  "area": "화면 배치",
+  "title": "긴 글이 카드 밖으로 넘침 · 관측 경고가 제목을 세로로 쪼갬 · 360px 칩·탭 엇갈림·잘림",
+  "tcs": [
+   "H-04",
+   "I-21",
+   "Z-12",
+   "Z-20"
+  ],
+  "summary": "실패 TC 4건 · 부수 10건(S018, S028, S036, S043, S049, S069, S074, S111, S113, S123) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#248",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:56",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-15T22:44:52",
+    "note": "UAT44 재측정 통과"
+   }
+  ]
+ },
+ {
+  "id": "UAT43-14",
+  "round": 43,
+  "sev": "Major",
+  "area": "실행 장소",
+  "title": "맥 Docker Desktop 인데 검진이 '데몬 꺼짐'(영어 원문) — 이 PC 엔진 context 를 안내하지 않음",
+  "tcs": [
+   "J-30",
+   "J-32"
+  ],
+  "summary": "실패 TC 2건 · 부수 3건(S025, S125, S130) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#249",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:57",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-15T22:44:52",
+    "note": "UAT44 재측정 통과"
+   }
+  ]
+ },
+ {
+  "id": "UAT43-15",
+  "round": 43,
+  "sev": "Critical",
+  "area": "관측 행동",
+  "title": "서버 행동을 실행한 뒤에도 카드가 '아직 실행하지 않았어요' · 결과 'failed' 원값 · 확실한 실패도 '모름'",
+  "tcs": [
+   "H-14",
+   "H-15"
+  ],
+  "summary": "실패 TC 2건 · 부수 0건() — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#250",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:57",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-15T22:44:52",
+    "note": "UAT44 재측정 통과"
+   }
+  ]
+ },
+ {
+  "id": "UAT43-16",
+  "round": 43,
+  "sev": "Major",
+  "area": "확인창",
+  "title": "금고 토큰 지우기가 확인 없이 바로 · 두뇌 지우기·은퇴 확인창이 무엇이 사라지는지 안 말함",
+  "tcs": [
+   "B-36",
+   "J-22",
+   "J-33",
+   "Z-23"
+  ],
+  "summary": "실패 TC 4건 · 부수 3건(S022, S051, S061) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#251",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:57",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-15T22:44:55",
+    "note": "UAT44 같은 증상 일부 남음"
+   }
+  ],
+  "reopened_as": "UAT44-08"
+ },
+ {
+  "id": "UAT43-17",
+  "round": 43,
+  "sev": "Major",
+  "area": "변경 화면",
+  "title": "게이트·결정 카드가 실제 판정과 엇갈려 보임 — 병합 거절 뒤에도 '통과'·병합 켜짐",
+  "tcs": [
+   "C-14",
+   "E-09",
+   "E-20"
+  ],
+  "summary": "실패 TC 3건 · 부수 6건(S066, S067, S068, S075, S077, S109) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#252",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:57",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-15T22:44:52",
+    "note": "UAT44 재측정 통과"
+   }
+  ]
+ },
+ {
+  "id": "UAT43-18",
+  "round": 43,
+  "sev": "Major",
+  "area": "검사",
+  "title": "실패한 테스트 이름·로그가 없고, 정책 없음·검토 순서에 다음 길이 없음",
+  "tcs": [
+   "E-02",
+   "E-13",
+   "E-26"
+  ],
+  "summary": "실패 TC 3건 · 부수 4건(S060, S073, S076, S108) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#253",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:57",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-15T22:44:55",
+    "note": "UAT44 같은 증상 일부 남음"
+   }
+  ],
+  "reopened_as": "UAT44-03"
+ },
+ {
+  "id": "UAT43-19",
+  "round": 43,
+  "sev": "Major",
+  "area": "카드",
+  "title": "결정 카드와 승인 카드의 답 순서·적용 자리·추천 모양이 다름 · 카드 안 말투 섞임",
+  "tcs": [
+   "E-24",
+   "E-25"
+  ],
+  "summary": "실패 TC 2건 · 부수 6건(S014, S064, S070, S084, S093, S132) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#254",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:57",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-15T22:44:55",
+    "note": "UAT44 같은 증상 일부 남음"
+   }
+  ],
+  "reopened_as": "UAT44-02"
+ },
+ {
+  "id": "UAT43-20",
+  "round": 43,
+  "sev": "Major",
+  "area": "실행 기록",
+  "title": "배포·관측 줄이 영어 원문 코드 · 종류가 모두 '직접' · 상태 표지에 기호 없음",
+  "tcs": [
+   "D-19",
+   "D-26",
+   "G-26",
+   "G-31",
+   "I-20",
+   "Z-24"
+  ],
+  "summary": "실패 TC 6건 · 부수 7건(S017, S034, S102, S107, S110, S133, S138) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#255",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:58",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-15T22:44:56",
+    "note": "UAT44 같은 증상 일부 남음"
+   },
+   {
+    "at": "2026-11-16T12:14:23",
+    "note": "UAT46: 이어받은 결함이 fixed — 남은 TC F 는 UAT46 새 결함이 맡음"
+   }
+  ],
+  "reopened_as": "UAT44-04"
+ },
+ {
+  "id": "UAT43-21",
+  "round": 43,
+  "sev": "Major",
+  "area": "동시 수정",
+  "title": "다른 탭이 저장하면 지침 칸 입력이 되돌아가 멈춤 · '새로 읽기' 단추 없음",
+  "tcs": [
+   "B-32",
+   "E-10"
+  ],
+  "summary": "실패 TC 2건 · 부수 1건(S020) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#256",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:58",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-15T22:44:52",
+    "note": "UAT44 재측정 통과"
+   }
+  ]
+ },
+ {
+  "id": "UAT43-22",
+  "round": 43,
+  "sev": "Major",
+  "area": "목표",
+  "title": "목표 화면에서 막힌 일감이 어느 것인지 볼 수 없음 — 숫자뿐, 링크·거르기 없음",
+  "tcs": [
+   "D-16"
+  ],
+  "summary": "실패 TC 1건 · 부수 0건() — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#257",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:58",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-15T22:44:53",
+    "note": "UAT44 재측정 통과"
+   }
+  ]
+ },
+ {
+  "id": "UAT43-23",
+  "round": 43,
+  "sev": "Major",
+  "area": "로그인",
+  "title": "이미 쓴 링크를 열면 흰 바탕 평문 한 줄(다크 무시·홈 길 없음) · 명령 표기 엇갈림",
+  "tcs": [
+   "A-02"
+  ],
+  "summary": "실패 TC 1건 · 부수 1건(S038) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#258",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:58",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-15T22:44:53",
+    "note": "UAT44 재측정 통과"
+   }
+  ]
+ },
+ {
+  "id": "UAT43-24",
+  "round": 43,
+  "sev": "Major",
+  "area": "관측",
+  "title": "'연결·읽기 확인'이 에러를 안 모으는데 '방금 읽었어요' · 진단 'skipped' 원값 · 멈춤 중 '못 읽음'",
+  "tcs": [
+   "H-10",
+   "I-14",
+   "I-17"
+  ],
+  "summary": "실패 TC 3건 · 부수 3건(S010, S013, S097) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#259",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:58",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-15T22:44:53",
+    "note": "UAT44 재측정 통과"
+   }
+  ]
+ },
+ {
+  "id": "UAT43-25",
+  "round": 43,
+  "sev": "Major",
+  "area": "말투",
+  "title": "화면에 서버 문구가 반말·'CODE:' 접두로 그대로 — 막힘 알림에 예산·하트비트로 가는 길 없음",
+  "tcs": [
+   "B-12",
+   "B-25",
+   "C-10",
+   "K-28",
+   "K-42",
+   "Z-25",
+   "Z-27",
+   "Z-34"
+  ],
+  "summary": "실패 TC 8건 · 부수 22건(S001, S002, S006, S026, S041, S050, S053, S062, S072, S078, S083, S087…) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#260",
+  "status": "reopened",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:58",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-15T22:44:56",
+    "note": "UAT44 같은 증상 일부 남음"
+   }
+  ],
+  "reopened_as": "UAT44-09"
+ },
+ {
+  "id": "UAT43-26",
+  "round": 43,
+  "sev": "Minor",
+  "area": "만들기",
+  "title": "「만들기」를 빠르게 두 번 누르면 같은 일감이 두 개 생김",
+  "tcs": [],
+  "summary": "실패 TC 0건 · 부수 1건(S139) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#261",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:59",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-16T13:07:53",
+    "note": "UAT45 재확인에서 부수 항목 fixed(46 이월 목록에 없음)"
+   }
+  ]
+ },
+ {
+  "id": "UAT43-27",
+  "round": 43,
+  "sev": "Major",
+  "area": "기억",
+  "title": "관측 실패 기억에 에러 내용이 없어 못 찾음 · 뒤로가기 때 검색어·고른 값이 풀림",
+  "tcs": [
+   "K-04"
+  ],
+  "summary": "실패 TC 1건 · 부수 4건(S012, S081, S090, S095) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#262",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:59",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-15T22:44:53",
+    "note": "UAT44 재측정 통과"
+   }
+  ]
+ },
+ {
+  "id": "UAT43-28",
+  "round": 43,
+  "sev": "Major",
+  "area": "스킬",
+  "title": "거절을 적용한 제안이 '◆ 제안'·'✓ 적용됨'으로 남음 · 카드 미리보기 원문",
+  "tcs": [
+   "K-14",
+   "K-52"
+  ],
+  "summary": "실패 TC 2건 · 부수 1건(S029) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#263",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:59",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-15T22:44:53",
+    "note": "UAT44 재측정 통과"
+   }
+  ]
+ },
+ {
+  "id": "UAT43-29",
+  "round": 43,
+  "sev": "Major",
+  "area": "스킬 만들기",
+  "title": "고치기 첫 답이 evals.json 모양으로 거절 · 멈춘 턴이 '답 거절'로 보임",
+  "tcs": [],
+  "summary": "실패 TC 0건 · 부수 5건(S082, S089, S091, S092, S094) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#264",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:59",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-16T13:07:53",
+    "note": "UAT45 재확인에서 부수 항목 fixed(46 이월 목록에 없음)"
+   }
+  ]
+ },
+ {
+  "id": "UAT43-30",
+  "round": 43,
+  "sev": "Major",
+  "area": "양식",
+  "title": "꺼진 단추·막힌 입력의 이유가 안 보임 — 툴팁·자리글·브라우저 풍선뿐",
+  "tcs": [
+   "A-12",
+   "B-22",
+   "G-05",
+   "I-03",
+   "I-09",
+   "I-23",
+   "K-08",
+   "K-37",
+   "K-55"
+  ],
+  "summary": "실패 TC 9건 · 부수 3건(S056, S079, S126) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#265",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:59",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   }
+  ]
+ },
+ {
+  "id": "UAT43-31",
+  "round": 43,
+  "sev": "Minor",
+  "area": "디자인 일관성",
+  "title": "주 단추 자리·머리 틀·양식 모양이 화면마다 다름",
+  "tcs": [
+   "C-15",
+   "H-21",
+   "J-36",
+   "K-50",
+   "Z-21",
+   "Z-22"
+  ],
+  "summary": "실패 TC 6건 · 부수 3건(S024, S031, S128) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#266",
+  "status": "reopened",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:59",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-15T22:44:56",
+    "note": "UAT44 같은 증상 일부 남음"
+   }
+  ],
+  "reopened_as": "UAT44-08"
+ },
+ {
+  "id": "UAT43-32",
+  "round": 43,
+  "sev": "Minor",
+  "area": "키보드·⌘K",
+  "title": "창을 Esc 로 닫으면 초점이 사라짐 · '어두운 테마'로 못 찾음",
+  "tcs": [
+   "A-29",
+   "Z-28",
+   "Z-29"
+  ],
+  "summary": "실패 TC 3건 · 부수 1건(S048) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#267",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:10:59",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-15T22:44:54",
+    "note": "UAT44 재측정 통과"
+   }
+  ]
+ },
+ {
+  "id": "UAT43-33",
+  "round": 43,
+  "sev": "Minor",
+  "area": "예산·하트비트",
+  "title": "원장이 관측 줄에 묻힘 · 막대 색이 멈춤을 안 보임 · 멈춤 중 '쉬는 중'",
+  "tcs": [],
+  "summary": "실패 TC 0건 · 부수 4건(S005, S007, S009, S015) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#268",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:11:00",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-16T13:07:53",
+    "note": "UAT45 재확인에서 부수 항목 fixed(46 이월 목록에 없음)"
+   }
+  ]
+ },
+ {
+  "id": "UAT43-34",
+  "round": 43,
+  "sev": "Minor",
+  "area": "설정",
+  "title": "감사 기록이 영어 코드뿐 · 트래커 확인이 원인을 안 짚음 · 시험 발송 기록 없음",
+  "tcs": [
+   "J-10",
+   "J-14",
+   "J-20",
+   "J-21",
+   "J-38"
+  ],
+  "summary": "실패 TC 5건 · 부수 3건(S114, S116, S120) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#269",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:11:00",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-15T22:44:54",
+    "note": "UAT44 재측정 통과"
+   }
+  ]
+ },
+ {
+  "id": "UAT43-35",
+  "round": 43,
+  "sev": "Minor",
+  "area": "관측",
+  "title": "SSH 경고가 로그 조각에 섞임 · 같은 지문도 다시 확인 요구 · 행동 틀 원값",
+  "tcs": [
+   "H-13"
+  ],
+  "summary": "실패 TC 1건 · 부수 4건(S033, S098, S099, S100) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#270",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:11:00",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-15T22:44:54",
+    "note": "UAT44 재측정 통과"
+   }
+  ]
+ },
+ {
+  "id": "UAT43-36",
+  "round": 43,
+  "sev": "Minor",
+  "area": "시각 표기",
+  "title": "관측 자료 ISO 원문 · 기한이 화면마다 UTC/로컬 · '1200초'·'ms' 원값",
+  "tcs": [
+   "Z-31"
+  ],
+  "summary": "실패 TC 1건 · 부수 3건(S032, S086, S088) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#271",
+  "status": "reopened",
+  "history": [
+   {
+    "at": "2026-11-15T18:11:00",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-15T22:44:56",
+    "note": "UAT44 같은 증상 일부 남음"
+   }
+  ],
+  "reopened_as": "UAT44-09"
+ },
+ {
+  "id": "UAT43-37",
+  "round": 43,
+  "sev": "Minor",
+  "area": "만들기 창",
+  "title": "기본값이 단추·사람 뜻과 다름 · 연결 확인 결과가 새로 고침에 사라짐",
+  "tcs": [],
+  "summary": "실패 TC 0건 · 부수 5건(S004, S040, S042, S059, S104) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#272",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:11:00",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   },
+   {
+    "at": "2026-11-16T12:14:23",
+    "note": "UAT46: 이어받은 결함이 fixed — 남은 TC F 는 UAT46 새 결함이 맡음"
+   }
+  ],
+  "reopened_as": "UAT45-09"
+ },
+ {
+  "id": "UAT43-38",
+  "round": 43,
+  "sev": "Minor",
+  "area": "다음 길",
+  "title": "실패·막힘 이유가 4초 알림·툴팁에만 남고 고치러 갈 링크가 없음",
+  "tcs": [
+   "J-39",
+   "K-57"
+  ],
+  "summary": "실패 TC 2건 · 부수 3건(S016, S047, S143) — 감사 audit-uat43.md 로 확정",
+  "repro": "각 TC 의 out/*.jsonl repro 와 audit-uat43.md A-1·A-2 표 참조",
+  "evidence": "out/*.jsonl · shots/",
+  "tracker": "#273",
+  "status": "fixed",
+  "history": [
+   {
+    "at": "2026-11-15T18:11:00",
+    "note": "묶음 PR 머지(#275~#287), 44회차 재측정 대기"
+   }
+  ]
+ },
+ {
+  "id": "UAT44-01",
+  "sev": "Critical",
+  "area": "에이전트·하트비트",
+  "title": "'일 집기' 스위치를 누를 때마다 칸이 겹쳐 옛 값이 서버로 다시 감",
+  "tcs": [
+   "D-21",
+   "Z-01"
+  ],
+  "summary": "'일 집기' 스위치를 누를 때마다 칸이 겹쳐 옛 값이 서버로 다시 감",
+  "repro": "이슈 #288 본문의 현상 절",
+  "evidence": "out/*.jsonl 의 해당 TC·side 줄 (UAT44)",
+  "tracker": "#288",
+  "status": "fixed",
+  "round": 44
+ },
+ {
+  "id": "UAT44-02",
+  "sev": "Major",
+  "area": "승인 카드",
+  "title": "낡은·만료 카드가 열린 카드처럼 보이고 이유가 영어 코드",
+  "tcs": [
+   "G-27",
+   "G-34",
+   "E-22",
+   "E-24"
+  ],
+  "summary": "낡은·만료 카드가 열린 카드처럼 보이고 이유가 영어 코드",
+  "repro": "이슈 #289 본문의 현상 절",
+  "evidence": "out/*.jsonl 의 해당 TC·side 줄 (UAT44)",
+  "tracker": "#289",
+  "status": "fixed",
+  "round": 44
+ },
+ {
+  "id": "UAT44-03",
+  "sev": "Major",
+  "area": "머지 게이트",
+  "title": "게이트 STALE·적용 대기 이유 줄이 엉뚱한 길로 감",
+  "tcs": [
+   "E-13",
+   "C-15"
+  ],
+  "summary": "게이트 STALE·적용 대기 이유 줄이 엉뚱한 길로 감",
+  "repro": "이슈 #290 본문의 현상 절",
+  "evidence": "out/*.jsonl 의 해당 TC·side 줄 (UAT44)",
+  "tracker": "#290",
+  "status": "fixed",
+  "round": 44
+ },
+ {
+  "id": "UAT44-04",
+  "sev": "Major",
+  "area": "맡기기",
+  "title": "맡기기 보류 no_isolated_executor·BUDGET_HARD 원문, 다음 길 없음",
+  "tcs": [
+   "Z-24",
+   "K-28",
+   "Z-31",
+   "Z-34",
+   "Z-04"
+  ],
+  "summary": "맡기기 보류 no_isolated_executor·BUDGET_HARD 원문, 다음 길 없음",
+  "repro": "이슈 #291 본문의 현상 절",
+  "evidence": "out/*.jsonl 의 해당 TC·side 줄 (UAT44)",
+  "tracker": "#291",
+  "status": "fixed",
+  "round": 44,
+  "reopened_as": "UAT45-03",
+  "history": [
+   {
+    "at": "2026-11-16T12:14:23",
+    "note": "UAT46: 이어받은 결함이 fixed — 남은 TC F 는 UAT46 새 결함이 맡음"
+   }
+  ]
+ },
+ {
+  "id": "UAT44-05",
+  "sev": "Major",
+  "area": "다음 길",
+  "title": "막혔을 때 다음 길이 없거나 엉뚱함",
+  "tcs": [
+   "B-12",
+   "K-42",
+   "G-13",
+   "B-25",
+   "H-17",
+   "Z-27"
+  ],
+  "summary": "막혔을 때 다음 길이 없거나 엉뚱함",
+  "repro": "이슈 #292 본문의 현상 절",
+  "evidence": "out/*.jsonl 의 해당 TC·side 줄 (UAT44)",
+  "tracker": "#292",
+  "status": "fixed",
+  "round": 44
+ },
+ {
+  "id": "UAT44-06",
+  "sev": "Minor",
+  "area": "말",
+  "title": "조사 고르기 규칙이 서버·화면에서 다름",
+  "tcs": [],
+  "summary": "조사 고르기 규칙이 서버·화면에서 다름",
+  "repro": "이슈 #293 본문의 현상 절",
+  "evidence": "out/*.jsonl 의 해당 TC·side 줄 (UAT44)",
+  "tracker": "#293",
+  "status": "fixed",
+  "round": 44
+ },
+ {
+  "id": "UAT44-07",
+  "sev": "Minor",
+  "area": "빈 화면",
+  "title": "빈 화면·꺼진 단추에 그 일로 가는 길이 없음",
+  "tcs": [
+   "D-28",
+   "Z-26",
+   "C-11",
+   "B-30"
+  ],
+  "summary": "빈 화면·꺼진 단추에 그 일로 가는 길이 없음",
+  "repro": "이슈 #294 본문의 현상 절",
+  "evidence": "out/*.jsonl 의 해당 TC·side 줄 (UAT44)",
+  "tracker": "#294",
+  "status": "fixed",
+  "round": 44,
+  "reopened_as": "UAT45-01",
+  "history": [
+   {
+    "at": "2026-11-16T12:14:23",
+    "note": "UAT46: 이어받은 결함이 fixed — 남은 TC F 는 UAT46 새 결함이 맡음"
+   }
+  ]
+ },
+ {
+  "id": "UAT44-08",
+  "sev": "Major",
+  "area": "화면 모양",
+  "title": "확인창·머리 단추·칸 배치가 화면마다 다름",
+  "tcs": [
+   "Z-23",
+   "J-36",
+   "K-50",
+   "Z-22",
+   "H-21",
+   "Z-15"
+  ],
+  "summary": "확인창·머리 단추·칸 배치가 화면마다 다름",
+  "repro": "이슈 #295 본문의 현상 절",
+  "evidence": "out/*.jsonl 의 해당 TC·side 줄 (UAT44)",
+  "tracker": "#295",
+  "status": "reopened",
+  "round": 44,
+  "reopened_as": "UAT45-05"
+ },
+ {
+  "id": "UAT44-09",
+  "sev": "Major",
+  "area": "말·단위",
+  "title": "ms 단위 입력·초·ISO 원문·반말",
+  "tcs": [
+   "Z-31",
+   "G-31",
+   "Z-21",
+   "Z-34",
+   "H-21"
+  ],
+  "summary": "ms 단위 입력·초·ISO 원문·반말",
+  "repro": "이슈 #296 본문의 현상 절",
+  "evidence": "out/*.jsonl 의 해당 TC·side 줄 (UAT44)",
+  "tracker": "#296",
+  "status": "reopened",
+  "round": 44,
+  "reopened_as": "UAT45-04"
+ },
+ {
+  "id": "UAT44-10",
+  "sev": "Minor",
+  "area": "상태 정합",
+  "title": "옛 지문으로 첫 배포 카드 막힘·검진 결과 사라짐",
+  "tcs": [],
+  "summary": "옛 지문으로 첫 배포 카드 막힘·검진 결과 사라짐",
+  "repro": "이슈 #297 본문의 현상 절",
+  "evidence": "out/*.jsonl 의 해당 TC·side 줄 (UAT44)",
+  "tracker": "#297",
+  "status": "fixed",
+  "round": 44
+ },
+ {
+  "id": "UAT44-11",
+  "sev": "Major",
+  "area": "관측 명령 틀",
+  "title": "맥에서도 Windows 경로·workspace id 를 요구",
+  "tcs": [
+   "H-26"
+  ],
+  "summary": "맥에서도 Windows 경로·workspace id 를 요구",
+  "repro": "이슈 #298 본문의 현상 절",
+  "evidence": "out/*.jsonl 의 해당 TC·side 줄 (UAT44)",
+  "tracker": "#298",
+  "status": "reopened",
+  "round": 44,
+  "reopened_as": "UAT45-04"
+ },
+ {
+  "id": "UAT44-12",
+  "sev": "Major",
+  "area": "권한",
+  "title": "viewer·approver 에게 켜진 단추가 남은 화면",
+  "tcs": [
+   "I-15",
+   "H-19",
+   "Z-35",
+   "J-28"
+  ],
+  "summary": "viewer·approver 에게 켜진 단추가 남은 화면",
+  "repro": "이슈 #299 본문의 현상 절",
+  "evidence": "out/*.jsonl 의 해당 TC·side 줄 (UAT44)",
+  "tracker": "#299",
+  "status": "reopened",
+  "round": 44,
+  "reopened_as": "UAT45-05"
+ },
+ {
+  "id": "UAT44-13",
+  "sev": "Major",
+  "area": "여정",
+  "title": "관측 일감이 리드 집기로 안 넘어감·격리 안내 틀림·배포 막힘 다음 길",
+  "tcs": [
+   "Z-05",
+   "Z-09",
+   "Z-38",
+   "Z-04"
+  ],
+  "summary": "관측 일감이 리드 집기로 안 넘어감·격리 안내 틀림·배포 막힘 다음 길",
+  "repro": "이슈 #300 본문의 현상 절",
+  "evidence": "out/*.jsonl 의 해당 TC·side 줄 (UAT44)",
+  "tracker": "#300",
+  "status": "fixed",
+  "round": 44,
+  "reopened_as": "UAT45-08",
+  "history": [
+   {
+    "at": "2026-11-16T12:14:24",
+    "note": "UAT46: 이어받은 결함이 fixed — 남은 TC F 는 UAT46 새 결함이 맡음"
+   }
+  ]
+ },
+ {
+  "id": "UAT44-14",
+  "sev": "Major",
+  "area": "표시",
+  "title": "만료 배포 카드 영어 이유·하트비트/진단 줄 정합",
+  "tcs": [
+   "Z-37",
+   "Z-01",
+   "Z-36"
+  ],
+  "summary": "만료 배포 카드 영어 이유·하트비트/진단 줄 정합",
+  "repro": "이슈 #301 본문의 현상 절",
+  "evidence": "out/*.jsonl 의 해당 TC·side 줄 (UAT44)",
+  "tracker": "#301",
+  "status": "fixed",
+  "round": 44
+ },
+ {
+  "id": "UAT44-15",
+  "sev": "Minor",
+  "area": "말",
+  "title": "관측 출처 지문 원문·반말·두 번 나오는 이유 줄",
+  "tcs": [],
+  "summary": "관측 출처 지문 원문·반말·두 번 나오는 이유 줄",
+  "repro": "이슈 #302 본문의 현상 절",
+  "evidence": "out/*.jsonl 의 해당 TC·side 줄 (UAT44)",
+  "tracker": "#302",
+  "status": "fixed",
+  "round": 44
+ },
+ {
+  "id": "UAT45-01",
+  "sev": "Minor",
+  "area": "빈 상태·기본값",
+  "title": "빈 상태·기본값 7곳(실행 기록 거르기·예산 말투·두뇌 기본값·은퇴·배포 위아래·스킬 범위·점검 더하기)",
+  "tcs": [
+   "D-28",
+   "Z-26",
+   "B-18",
+   "B-36",
+   "G-33",
+   "I-22"
+  ],
+  "summary": "빈 상태·기본값 7곳(실행 기록 거르기·예산 말투·두뇌 기본값·은퇴·배포 위아래·스킬 범위·점검 더하기)",
+  "repro": "이슈 본문 현상 절 참고",
+  "evidence": "이슈 본문 참고",
+  "tracker": "#312",
+  "status": "fixed",
+  "round": 45,
+  "history": [
+   {
+    "at": "2026-11-16T11:06:25",
+    "note": "UAT46 fresh D-28·Z-26 P, 재확인 fixed"
+   }
+  ]
+ },
+ {
+  "id": "UAT45-02",
+  "sev": "Major",
+  "area": "예산",
+  "title": "에이전트 예산이 그 에이전트 일감 대화에 안 걸림(clarify agentId null)",
+  "tcs": [
+   "I-04"
+  ],
+  "summary": "에이전트 예산이 그 에이전트 일감 대화에 안 걸림(clarify agentId null)",
+  "repro": "이슈 본문 현상 절 참고",
+  "evidence": "이슈 본문 참고",
+  "tracker": "#313",
+  "status": "fixed",
+  "round": 45,
+  "history": [
+   {
+    "at": "2026-11-16T11:06:25",
+    "note": "UAT46 재확인 V002 fixed"
+   }
+  ]
+ },
+ {
+  "id": "UAT45-03",
+  "sev": "Major",
+  "area": "멈춤 안내",
+  "title": "예산·모두 멈춤 안내에 코드 원문·다음 길 없음(관측·대화·기억·스킬·배포)",
+  "tcs": [
+   "H-17",
+   "K-28",
+   "I-20",
+   "Z-38",
+   "K-49",
+   "G-21"
+  ],
+  "summary": "예산·모두 멈춤 안내에 코드 원문·다음 길 없음(관측·대화·기억·스킬·배포)",
+  "repro": "이슈 본문 현상 절 참고",
+  "evidence": "이슈 본문 참고",
+  "tracker": "#314",
+  "status": "fixed",
+  "round": 45,
+  "history": [
+   {
+    "at": "2026-11-16T11:06:25",
+    "note": "UAT46 예산·관측 안내 fixed(V025·V026), heartbeat.estop 원값은 다른 원인 UAT46-01"
+   }
+  ]
+ },
+ {
+  "id": "UAT45-04",
+  "sev": "Minor",
+  "area": "말·원값",
+  "title": "문장 속 영어 원값·내부 코드·UTC/ISO 시각",
+  "tcs": [
+   "Z-24",
+   "Z-31",
+   "Z-34",
+   "H-26"
+  ],
+  "summary": "문장 속 영어 원값·내부 코드·UTC/ISO 시각",
+  "repro": "이슈 본문 현상 절 참고",
+  "evidence": "이슈 본문 참고",
+  "tracker": "#315",
+  "status": "reopened",
+  "round": 45,
+  "reopened_as": "UAT46-04",
+  "history": [
+   {
+    "at": "2026-11-16T11:06:26",
+    "note": "Z-24·Z-34 F — 알림 본문 검사 PASS"
+   }
+  ]
+ },
+ {
+  "id": "UAT45-05",
+  "sev": "Major",
+  "area": "디자인 틀",
+  "title": "공통 틀 덜 맞은 자리 · viewer 하트비트 비상 정지 칸 무너짐",
+  "tcs": [
+   "Z-21",
+   "H-21",
+   "G-31",
+   "K-50",
+   "I-15",
+   "H-19"
+  ],
+  "summary": "공통 틀 덜 맞은 자리 · viewer 하트비트 비상 정지 칸 무너짐",
+  "repro": "이슈 본문 현상 절 참고",
+  "evidence": "이슈 본문 참고",
+  "tracker": "#316",
+  "status": "reopened",
+  "round": 45,
+  "reopened_as": "UAT46-02",
+  "history": [
+   {
+    "at": "2026-11-16T11:06:26",
+    "note": "viewer 하트비트 무너짐이 머리로 옮김(rcs:30)"
+   }
+  ]
+ },
+ {
+  "id": "UAT45-06",
+  "sev": "Minor",
+  "area": "작은 말",
+  "title": "조사·같은 말 두 번·상황과 안 맞는 안내·다음 길",
+  "tcs": [
+   "E-xx"
+  ],
+  "summary": "조사·같은 말 두 번·상황과 안 맞는 안내·다음 길",
+  "repro": "이슈 본문 현상 절 참고",
+  "evidence": "이슈 본문 참고",
+  "tracker": "#317",
+  "status": "fixed",
+  "round": 45,
+  "history": [
+   {
+    "at": "2026-11-16T11:06:25",
+    "note": "UAT46 재확인 V0xx fixed — 남은 작은 말은 UAT46-06 새 결함"
+   }
+  ]
+ },
+ {
+  "id": "UAT45-07",
+  "sev": "Minor",
+  "area": "상태 정합",
+  "title": "게이트·카드·확인창이 실제 상태와 다른 말",
+  "tcs": [
+   "Z-09"
+  ],
+  "summary": "게이트·카드·확인창이 실제 상태와 다른 말",
+  "repro": "이슈 본문 현상 절 참고",
+  "evidence": "이슈 본문 참고",
+  "tracker": "#318",
+  "status": "reopened",
+  "round": 45,
+  "reopened_as": "UAT46-05",
+  "history": [
+   {
+    "at": "2026-11-16T11:06:26",
+    "note": "합칠 것 없는 게이트 병합 이유 엇갈림"
+   }
+  ]
+ },
+ {
+  "id": "UAT45-08",
+  "sev": "Major",
+  "area": "하트비트",
+  "title": "앞선 일감 착수 카드 만료 뒤 리드 스스로 집기 굶음",
+  "tcs": [
+   "Z-05"
+  ],
+  "summary": "앞선 일감 착수 카드 만료 뒤 리드 스스로 집기 굶음",
+  "repro": "이슈 본문 현상 절 참고",
+  "evidence": "이슈 본문 참고",
+  "tracker": "#319",
+  "status": "fixed",
+  "round": 45,
+  "history": [
+   {
+    "at": "2026-11-16T12:13:30",
+    "note": "UAT46 Z-05 P(fixed_confirmed)"
+   }
+  ]
+ },
+ {
+  "id": "UAT45-09",
+  "sev": "Major",
+  "area": "두뇌",
+  "title": "두뇌 화면이 lastProbe 를 안 읽어 '아직 안 함' 외 빈 서버 흐름",
+  "tcs": [
+   "A-01"
+  ],
+  "summary": "두뇌 화면이 lastProbe 를 안 읽어 '아직 안 함' 외 빈 서버 흐름",
+  "repro": "이슈 본문 현상 절 참고",
+  "evidence": "이슈 본문 참고",
+  "tracker": "#320",
+  "status": "fixed",
+  "round": 45,
+  "history": [
+   {
+    "at": "2026-11-16T11:06:25",
+    "note": "UAT46 fresh 재확인 21/21 fixed"
+   }
+  ]
+ },
+ {
+  "id": "UAT46-01",
+  "sev": "Major",
+  "area": "홈·알림",
+  "title": "풀린 모두 멈춤·예산 멈춤 긴급 알림이 '막힘'에 남음·heartbeat.estop 원값",
+  "tcs": [
+   "I-20"
+  ],
+  "summary": "풀린 모두 멈춤·예산 멈춤 긴급 알림이 '막힘'에 남음·heartbeat.estop 원값",
+  "cause": "src/web/attention.ts:195 — 읽지 않은 urgent 알림을 상태 무관하게 막힘으로",
+  "repro": "이슈 본문 참고",
+  "evidence": "RUN/out·scratchpad rc-e2e.json·rc-fresh.json",
+  "tracker": "ORB-324",
+  "status": "qa",
+  "round": 46,
+  "history": [
+   {
+    "at": "2026-11-16T13:05:42",
+    "note": "PR #334 머지"
+   }
+  ]
+ },
+ {
+  "id": "UAT46-02",
+  "sev": "Major",
+  "area": "화면 틀",
+  "title": "보기 전용·결정 계정 하트비트 머리 무너짐 외 좁은 폭 넘침·잘림·이유 줄 자리",
+  "tcs": [
+   "Z-12",
+   "Z-18"
+  ],
+  "summary": "보기 전용·결정 계정 하트비트 머리 무너짐 외 좁은 폭 넘침·잘림·이유 줄 자리",
+  "cause": "꺼진 단추 이유 줄 둘이 머리 flex 줄에서 제목 칸 폭을 밀어냄",
+  "repro": "이슈 본문 참고",
+  "evidence": "RUN/out·scratchpad rc-e2e.json·rc-fresh.json",
+  "tracker": "ORB-325",
+  "status": "qa",
+  "round": 46,
+  "history": [
+   {
+    "at": "2026-11-16T12:37:43",
+    "note": "PR #332 머지"
+   }
+  ]
+ },
+ {
+  "id": "UAT46-03",
+  "sev": "Minor",
+  "area": "승인 카드",
+  "title": "기록 '대상' 원값·카드 id 어긋남·상태 이름·확인창 엇갈림",
+  "tcs": [
+   "Z-24"
+  ],
+  "summary": "기록 '대상' 원값·카드 id 어긋남·상태 이름·확인창 엇갈림",
+  "cause": "ui/src/lib/card-text.ts:34 subjectText 가 프로젝트·에이전트만 이름으로",
+  "repro": "이슈 본문 참고",
+  "evidence": "RUN/out·scratchpad rc-e2e.json·rc-fresh.json",
+  "tracker": "ORB-326",
+  "status": "qa",
+  "round": 46,
+  "history": [
+   {
+    "at": "2026-11-16T12:54:27",
+    "note": "PR #333 머지"
+   }
+  ]
+ },
+ {
+  "id": "UAT46-04",
+  "sev": "Minor",
+  "area": "영어 원값",
+  "title": "새로 쓰는 글의 PASS·[통과]·[실패]·기억 내부 표지·규칙 키·문장 속 ESTOP",
+  "tcs": [
+   "Z-34"
+  ],
+  "summary": "새로 쓰는 글의 PASS·[통과]·[실패]·기억 내부 표지·규칙 키·문장 속 ESTOP",
+  "cause": "src/delegate/delegate.ts:480 검사 state 원값 외",
+  "repro": "이슈 본문 참고",
+  "evidence": "RUN/out·scratchpad rc-e2e.json·rc-fresh.json",
+  "tracker": "ORB-327",
+  "status": "qa",
+  "round": 46,
+  "history": [
+   {
+    "at": "2026-11-16T13:05:42",
+    "note": "PR #334 머지"
+   }
+  ]
+ },
+ {
+  "id": "UAT46-05",
+  "sev": "Minor",
+  "area": "머지 게이트",
+  "title": "합칠 것 없는데 '보류 이유를 풀어 주세요'·움직인 대상 가지 세 번·다른 변경 카드",
+  "tcs": [],
+  "summary": "합칠 것 없는데 '보류 이유를 풀어 주세요'·움직인 대상 가지 세 번·다른 변경 카드",
+  "cause": "#318 이 머리·안내만 바꿈",
+  "repro": "이슈 본문 참고",
+  "evidence": "RUN/out·scratchpad rc-e2e.json·rc-fresh.json",
+  "tracker": "ORB-328",
+  "status": "qa",
+  "round": 46,
+  "history": [
+   {
+    "at": "2026-11-16T12:37:43",
+    "note": "PR #332 머지"
+   }
+  ]
+ },
+ {
+  "id": "UAT46-06",
+  "sev": "Minor",
+  "area": "작은 말",
+  "title": "같은 말 두세 번·빈 상태·끝 알림·이유 자리·배포 기록 10줄",
+  "tcs": [],
+  "summary": "같은 말 두세 번·빈 상태·끝 알림·이유 자리·배포 기록 10줄",
+  "cause": "여러 자리",
+  "repro": "이슈 본문 참고",
+  "evidence": "RUN/out·scratchpad rc-e2e.json·rc-fresh.json",
+  "tracker": "ORB-329",
+  "status": "qa",
+  "round": 46,
+  "history": [
+   {
+    "at": "2026-11-16T12:54:27",
+    "note": "PR #333 머지"
+   }
+  ]
+ },
+ {
+  "id": "UAT46-07",
+  "sev": "Minor",
+  "area": "안내",
+  "title": "실행 장소 머리 docker 만 무인·한도 0 계속 멈춤 예산 카드",
+  "tcs": [],
+  "summary": "실행 장소 머리 docker 만 무인·한도 0 계속 멈춤 예산 카드",
+  "cause": "ui/src/pages/exec.tsx:362 · budget.tsx",
+  "repro": "이슈 본문 참고",
+  "evidence": "RUN/out·scratchpad rc-e2e.json·rc-fresh.json",
+  "tracker": "ORB-330",
+  "status": "qa",
+  "round": 46,
+  "history": [
+   {
+    "at": "2026-11-16T13:05:42",
+    "note": "PR #334 머지"
+   }
+  ]
+ },
+ {
+  "id": "UAT46-08",
+  "sev": "Major",
+  "area": "관측",
+  "status": "qa",
+  "tracker": "ORB-331",
+  "title": "단위 붙은 숫자(1ms)를 지문에서 안 지워 같은 에러가 일감 둘로",
+  "tcs": [
+   "Z-02"
+  ],
+  "summary": "같은 주소 에러 두 번 → 일감 2개",
+  "cause": "src/observe/group.ts:20 \\b\\d+\\b 가 1ms 못 지움",
+  "repro": "이슈 본문",
+  "evidence": "out/journey.jsonl Z-02",
+  "round": 46,
+  "history": [
+   {
+    "at": "2026-11-16T12:54:27",
+    "note": "PR #333 머지"
+   }
+  ]
+ }
+]
