@@ -97,3 +97,18 @@ test("ORB-325 8·9 고정폭 입력칸의 한국어 자리표시 글은 비례 �
   const hc = ui("components/host-changes.tsx");
   assert.match(hc, /placeholder=\{kind === "github" \? "번호\(#7\) 또는 PR 주소" : "번호\(!3\) 또는 MR 주소"\} className="h-8 font-mono text-xs placeholder:font-sans" \/>/);
 });
+
+test("ORB-325 댓글 1 하트비트 머리(1440 viewer·approver): 이유 줄 두 개가 묶음을 넓혀 부제를 230px 기둥으로 접지 않는다 — 머리 틀의 폭 상한이 하트비트 머리에 닿는다", () => {
+  const h = ui("pages/heartbeat.tsx");
+  // 하트비트는 머리 단추·이유를 PageHeader actions 로 넘긴다(따로 만든 머리가 아니다) — 그래서 위 1번 폭 상한이 그대로 듣는다
+  const head = h.slice(h.indexOf("<PageHeader\n        title=\"하트비트\""), h.indexOf("<EstopPanel"));
+  assert.ok(head.length > 0, "하트비트 머리가 PageHeader 가 아니다");
+  assert.match(head, /actions=\{\n[^\n]*\n\s*<FormActions>/);
+  assert.match(pageHeader(), /lg:max-w-\[min\(36rem,55%\)\]/);
+});
+
+test("ORB-325 댓글 2 두뇌 화면 머리 「두뇌 더하기」 꺼진 이유: 본문 왼쪽 끝이 아니라 머리 단추 아래 오른쪽(이유 줄 자리), 단추가 그 줄을 가리킨다", () => {
+  const b = ui("pages/brains.tsx");
+  assert.doesNotMatch(b, /\{!owner && <p className="text-xs text-muted-foreground">\{OWNER_ONLY_REASON\}<\/p>\}/, "이유가 머리 밖 본문 왼쪽 끝에");
+  assert.match(b, /onClick=\{\(\) => openCreate\("brain"\)\} aria-describedby=\{owner \? undefined : "brain-add-why"\}>\n\s*<Plus \/> 두뇌 더하기\n\s*<\/Button>\n\s*<Why id="brain-add-why" why=\{owner \? null : OWNER_ONLY_REASON\} \/>\n\s*<\/>\n\s*\}\n\s*\/>/);
+});
