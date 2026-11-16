@@ -555,15 +555,25 @@ const RUN_OUTCOME_LABEL: Readonly<Record<string, string>> = {
   candidate: "후보 준비됨", "deploy-succeeded": "배포 성공", "deploy-failed": "배포 실패", "deploy-aborted": "배포 중단", "deploy-held": "배포 보류",
   PASS: "통과", FAIL: "실패", FAILED: "실패", HOLD: "보류", NO_FINDINGS: "지적 없음", BUDGET_SPARE: "예산 여유를 남기려 건너뜀",
   JENKINS_SUCCESS_APP_PENDING: "Jenkins 빌드 성공(앱 확인은 따로)",
+  // ORB-327 — 이번 빌드가 쓴 기억 줄에 남던 원값
+  "stopped-by-person": "사람이 멈춤",
 };
 /** 결과 원값 → 이름. 'admission:<코드>'(맡기기 시작 조건 막힘)는 '시작 조건에 막힘'. 표에 없으면 원문 그대로(지어내지 않는다). */
-const ADMISSION_LABEL: Readonly<Record<string, string>> = { BUDGET_HARD: "예산 한도", BUDGET_UNSET: "예산 미설정", BUDGET_UNPRICED: "가격 모르는 사용량", ESTOP: "모두 멈춤", no_isolated_executor: "격리 실행 장소 없음" };
+const ADMISSION_LABEL: Readonly<Record<string, string>> = { BUDGET_HARD: "예산 한도", BUDGET_UNSET: "예산을 정하지 않음", BUDGET_UNPRICED: "가격 모르는 사용량", BUDGET_UNKNOWN_USAGE: "사용량 모르는 실행", BUDGET_UNSETTLED: "정산 안 된 실행", BUDGET_RESERVED: "실행 횟수 한도", ESTOP: "모두 멈춤", no_isolated_executor: "격리 실행 장소 없음" };
 const outcomeName = (o: string | null): string | null => {
   if (o === null) return null;
-  if (RUN_OUTCOME_LABEL[o] !== undefined) return RUN_OUTCOME_LABEL[o];
+  if (Object.hasOwn(RUN_OUTCOME_LABEL, o)) return RUN_OUTCOME_LABEL[o]!;
+  // 스킬 시험·대화 보류는 결과에 입장 코드를 접두 없이 남긴다(ESTOP·BUDGET_HARD) — 제목 '직접 보류: BUDGET_HARD' 대신 이름으로(ORB-327) GUARD:orb327-bare-admission
+  if (Object.hasOwn(ADMISSION_LABEL, o)) return `시작 조건에 막힘(${ADMISSION_LABEL[o]})`;
   if (!o.startsWith("admission:")) return o;
   const why = ADMISSION_LABEL[o.slice("admission:".length)];
   return why === undefined ? "시작 조건에 막힘" : `시작 조건에 막힘(${why})`; // GUARD:orb315-memory-outcome
+};
+/** 입장 막힘 결과의 코드(BUDGET_HARD·ESTOP…) — 결과는 이름으로 적어도 코드는 '코드:' 줄로 남겨 화면이 표지·풀러 가는 길을 그린다(ORB-327 Codex r1). */
+const admissionCodeOf = (o: string | null): string | null => {
+  if (o === null) return null;
+  const c = o.startsWith("admission:") ? o.slice("admission:".length) : o;
+  return Object.hasOwn(ADMISSION_LABEL, c) || (o.startsWith("admission:") && /^[A-Za-z][A-Za-z0-9_]{1,59}$/.test(c)) ? c : null;
 };
 /** 요약 첫 줄이 코드 하나뿐이면(JENKINS_SUCCESS_APP_PENDING 등) 제목에는 그 이름을 쓴다. */
 const headName = (line: string): string => (/^[A-Z][A-Z0-9_]{2,}$/.test(line) ? (RUN_OUTCOME_LABEL[line] ?? line) : line);
@@ -606,6 +616,7 @@ function workTitleOf(app: App, workItemId: string | null): string {
 export function recordRun(app: App, r: Run): void {
   if (r.projectId === null || r.status === "running") return;
   const outcome = outcomeName(r.outcome);
+  const code = admissionCodeOf(r.outcome); // GUARD:orb327-keep-code
   const head = headName(r.summary.split("\n")[0]?.trim() ?? "") || outcome || "";
   const refs = r.refs;
   const refLines = [
@@ -623,7 +634,7 @@ export function recordRun(app: App, r: Run): void {
       projectId: r.projectId,
       kind: "run",
       title: `${kindName} ${statusName}${head ? `: ${head}` : ""}`,
-      body: [`종류: ${kindName} · 상태: ${statusName}${outcome ? ` · 결과: ${outcome}` : ""}${r.brain ? ` · 두뇌: ${r.brain}` : ""}`, r.summary, r.error ? `오류: ${r.error}` : "", ...refLines]
+      body: [`종류: ${kindName} · 상태: ${statusName}${outcome ? ` · 결과: ${outcome}` : ""}${r.brain ? ` · 두뇌: ${r.brain}` : ""}`, r.summary, r.error ? `오류: ${r.error}` : "", code === null ? "" : `코드: ${code}`, ...refLines]
         .filter((x) => x !== "")
         .join("\n"),
       ref: r.id,
@@ -641,7 +652,7 @@ export function recordRun(app: App, r: Run): void {
         projectId: r.projectId,
         kind: "failure",
         title: `${work === "" ? "" : `${work} — `}${kindName} ${statusName} 원인: ${r.error ?? outcome ?? "알 수 없음"}`,
-        body: [`결과: ${outcome ?? "?"}`, r.error ? `오류: ${r.error}` : "", r.summary, work === "" ? "" : `일감: ${work}`, workBody === "" ? "" : `일감 내용:\n${workBody}`]
+        body: [`결과: ${outcome ?? "?"}`, r.error ? `오류: ${r.error}` : "", code === null ? "" : `코드: ${code}`, r.summary, work === "" ? "" : `일감: ${work}`, workBody === "" ? "" : `일감 내용:\n${workBody}`]
           .filter((x) => x !== "")
           .join("\n"),
         ref: r.id,

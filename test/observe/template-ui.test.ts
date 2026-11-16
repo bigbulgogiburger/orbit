@@ -7,6 +7,7 @@ import { transformSync } from "esbuild";
 import * as brainsLib from "../../ui/src/lib/brains.ts";
 import * as formWhy from "../../ui/src/lib/form-why.ts";
 import * as formatLib from "../../ui/src/lib/format.ts";
+import * as observeLib from "../../ui/src/lib/observe.ts";
 import * as permissions from "../../ui/src/lib/permissions.ts";
 import { parseHash } from "../../ui/src/lib/route.ts";
 
@@ -53,6 +54,7 @@ runInNewContext(code, {
     if (name === "@/lib/form-why") return formWhy; // ORB-265 꺼진 단추 이유
     if (name === "@/lib/format") return formatLib; // ORB-315 시험 시각 한 꼴
     if (name === "@/lib/permissions") return permissions;
+    if (name === "@/lib/observe") return observeLib; // ORB-327 정적 검사 규칙 이름
     if (name === "@/components/ui/native-select") return { NativeSelect: element("select"), NativeSelectOption: element("option") };
     if (name === "@/components/ui/button") return { Button };
     if (name === "@/components/ui/textarea") return { Textarea: element("textarea") };

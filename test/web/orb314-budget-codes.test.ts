@@ -147,7 +147,7 @@ test("ORB-314 재확인 5·7·8 서버 안내에 'ESTOP' 원어 대신 '모두 �
   // 이미 저장된 옛 줄도 화면에서 바꿔 보인다
   const old = "검사 직전 입장 검사(ESTOP·무인 실행 조건 등)에 막혀 후보를 검사하지 않았어요 — 후보 브랜치는 남아 있어요";
   assert.equal(hideCodes(old), "검사 직전 입장 검사(모두 멈춤·무인 실행 조건 등)에 막혀 후보를 검사하지 않았어요 — 후보 브랜치는 남아 있어요");
-  assert.equal(runLine({ kind: "delegate", status: "held", outcome: "admission:ESTOP", summary: old, error: "ESTOP: 모두 멈춤(ESTOP) 중이에요" }).text.includes("ESTOP"), false);
+  assert.equal(runLine({ kind: "delegate", status: "held", outcome: "admission:ESTOP", summary: old, error: "ESTOP: 모두 멈춤 중이에요" }).text.includes("ESTOP"), false);
 });
 
 test("ORB-314 재확인 6 홈 알림 — 본문이 빈 알림에 종류 코드(heartbeat.estop)를 대신 그리지 않는다", () => {
@@ -171,7 +171,7 @@ test("ORB-314 재확인 7 예산 한도 올리기 카드 — 확인창 제목·�
 test("ORB-314 재확인 9·10·Z-38 모두 멈춤 중 배포 거절 — 코드만 온 거절도 다음 길(하트비트), 카드 안 줄이 보이면 알림은 한 번만", () => {
   const e = new ApiError(409, { code: "HOLD", message: "ESTOP" });
   assert.equal(e.hint, "ESTOP");
-  assert.match(e.message, /^모두 멈춤\(ESTOP\) 중이라 배포하지 않았어요/);
+  assert.match(e.message, /^모두 멈춤 중이라 배포하지 않았어요/);
   assert.deepEqual(errorNext(e), { kind: "go", label: "하트비트에서 모두 멈춤 풀기", href: "#/heartbeat" });
   // Z-38: 카드 적용 실패 줄과 일감 「배포 카드 받기」 거절 칸이 같은 코드로 「하트비트에서 모두 멈춤 풀기」를 그린다
   assert.deepEqual(deployNextSteps(e.hint, { projectId: "p", repoRoot: "r" }), [{ text: "하트비트에서 모두 멈춤 풀기", href: "#/heartbeat" }]);
@@ -213,13 +213,13 @@ test("ORB-314 재확인 9·10·Z-38 모두 멈춤 중 배포 거절 — 코드�
 });
 
 test("ORB-314 재확인 12 실행 기록 — 대화 보류 줄은 이유를 한 번만, 하트비트로 가는 길", () => {
-  const r = { kind: "manual", status: "held", outcome: "ESTOP", error: "되묻기 대화가 모두 멈춤(ESTOP)으로 멈췄어요", refs: { clarify: { id: "clr-1", purpose: "work", turn: 0 } }, projectId: "p" };
+  const r = { kind: "manual", status: "held", outcome: "ESTOP", error: "되묻기 대화가 모두 멈춤으로 멈췄어요", refs: { clarify: { id: "clr-1", purpose: "work", turn: 0 } }, projectId: "p" };
   const line = runLine(r);
   assert.equal(line.reason, null, "같은 이유를 빨간 줄로 또 말한다");
   assert.equal(line.code, "ESTOP");
   assert.deepEqual(runSteps(r, line), [{ text: "하트비트에서 모두 멈춤 풀기", href: "#/heartbeat" }]);
   // 대화가 아닌 막힘의 이유 줄은 그대로
-  const d = { kind: "delegate", status: "held", outcome: "admission:ESTOP", summary: "검사 직전 막혔어요", error: "ESTOP: 모두 멈춤(ESTOP) 중이에요", refs: {}, projectId: "p" };
+  const d = { kind: "delegate", status: "held", outcome: "admission:ESTOP", summary: "검사 직전 막혔어요", error: "ESTOP: 모두 멈춤 중이에요", refs: {}, projectId: "p" };
   assert.notEqual(runLine(d).reason, null);
   assert.equal(runSteps(d, runLine(d))[0]?.href, "#/heartbeat");
   assert.deepEqual(runSteps({ ...r, status: "succeeded" }, line), []);
@@ -240,7 +240,7 @@ test("ORB-314 사람별 재확인 — 진단 건너뜀 문장에 '(ESTOP)' 없�
 });
 
 test("ORB-314 K-49 스킬 시험이 모두 멈춤으로 막힘 — 칸 이유는 코드 떼고 한 번만·하트비트 길, 알림은 막힘 한 장", () => {
-  const reason = "ESTOP: 모두 멈춤(ESTOP) 중이에요 — 사람이 누른 일도 새로 시작하지 않아요(하트비트에서 풀 수 있어요)";
+  const reason = "ESTOP: 모두 멈춤 중이에요 — 사람이 누른 일도 새로 시작하지 않아요(하트비트에서 풀 수 있어요)";
   const cells = [{ status: "held", reason }, { status: "held", reason }];
   assert.equal(sharedHeldReason(cells), reason);
   // 하나라도 다르거나 막히지 않았으면 칸마다 그대로

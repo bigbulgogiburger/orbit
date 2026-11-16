@@ -6,6 +6,7 @@ import { judgeEvidence } from "../contract/judge.ts";
 import type { CheckReceipt, Current, HoldReason } from "../contract/types.ts";
 import type { App } from "../core/app.ts";
 import { resolveCommitAsync as resolveCommit, treeOfAsync as treeOf } from "../runner/git.ts";
+import { STATUS_NAME } from "../runner/status.ts";
 import { type HeadMatch, type HostChange, externalOfMatches, hostChangesOfHead } from "../tracker/hostchange.ts";
 import { type CardState } from "./gitcards.ts";
 import { cardStateOff } from "./offload.ts";
@@ -163,7 +164,7 @@ export async function provenanceOf(app: App, path: string, repoRoot: string, hea
     const v = cs.view;
     self = { state: v.checks.state, label: v.checks.label, receiptId: v.checks.receiptId, reasons: v.checks.reasons, counts: v.checks.counts };
     if (v.checks.state === "NOT_RUN" && v.checks.receiptId === null) missing.push("이 PC 직접 검사 없음 — 이 범위를 Orbit 이 직접 검사한 영수증이 없어요");
-    else if (v.checks.state !== "PASS") missing.push(`이 PC 직접 검사가 통과가 아니에요: ${v.checks.label}${v.checks.reasons.length === 0 ? "" : ` (${v.checks.reasons.join(", ")})`}`);
+    else if (v.checks.state !== "PASS") missing.push(`이 PC 직접 검사가 통과가 아니에요: ${STATUS_NAME[v.checks.state]}${v.checks.reasons.length === 0 ? "" : ` (${v.checks.reasons.join(", ")})`}`);
     ai = { state: v.ai.state, label: v.ai.label, reviewId: v.ai.reviewId, total: v.ai.total, requiredOpen: v.ai.requiredOpen, reason: v.ai.reason };
     if (v.ai.reviewId === null) missing.push("AI 리뷰 없음 — 이 범위의 로컬 AI 리뷰가 없어요(있어도 승인이 아니에요)");
     else if (v.ai.state === "FAILED" || v.ai.state === "STALE" || v.ai.state === "UNKNOWN") missing.push(`AI 리뷰를 쓸 수 없어요: ${v.ai.label}`);

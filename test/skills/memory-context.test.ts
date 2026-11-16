@@ -67,7 +67,9 @@ test("결정 기억은 메타데이터·파일 목록만 남기고, SKILL.md·re
   assert.equal(rows.length, 1);
   const memory = rows[0]!.body;
   for (const marker of MARKERS) assert.ok(!memory.includes(marker), `저장한 결정 기억에 본문이 있다: ${marker}`);
-  for (const value of [w.skill.name, `v${w.skill.version}`, w.projectId, w.skill.description, w.skill.proposalHash]) assert.ok(memory.includes(value), value);
+  // 범위는 프로젝트 id 원값 대신 '이 프로젝트'(ORB-327 — 결정 기억은 그 프로젝트의 기억에만 남는다)
+  for (const value of [w.skill.name, `v${w.skill.version}`, "범위: 이 프로젝트", w.skill.description, w.skill.proposalHash]) assert.ok(memory.includes(value), value);
+  assert.ok(!memory.includes(w.projectId), "결정 기억 범위 줄에 프로젝트 id 원값이 보인다");
   for (const f of FILES) {
     assert.ok(memory.includes(f.path), f.path);
     assert.ok(memory.includes(`${Buffer.byteLength(f.content)}바이트`), f.path);

@@ -76,7 +76,7 @@ test("ORB-315 8 명령 틀 고정 카드: 본문은 사람이 읽는 줄(JSON �
   assert.match(body, /^실행 파일: aws$/m);
   assert.match(body, /^4\. "my group"$/m, "공백 든 인자의 경계가 보이지 않는다");
   assert.match(body, /^고정 해시: 299caef9$/m);
-  assert.match(body, /^- ✓ program · 셸 없는 진입점 고정$/m);
+  assert.match(body, /^- ✓ 실행 파일 · 셸 없는 진입점 고정$/m); // 규칙 키(program) 대신 이름(ORB-327 ⑩)
   // Codex r1: 서로 다른 인자가 같게 보이면 안 된다 — 빈 값·따옴표 두 글자·별표(본문 굵게 해석)·역슬래시
   const tricky = ["", '""', "a**b**", "a\\b", "x y"];
   const lines = templateCardBody("aws", tricky, "h", { items: [] }).split("\n").filter((l) => /^\d+\. /.test(l)).map((l) => l.replace(/^\d+\. /, ""));

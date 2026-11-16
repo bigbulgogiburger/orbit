@@ -139,7 +139,7 @@ export const bandText = (c: Pick<ClarifyLine, "held" | "code" | "text">, estopNo
  */
 export function turnNotice(r: TurnResult, last?: Pick<ClarifyLine, "held" | "code">): { text: string; tone: "ok" | "warn" | "bad" | "info" } | null {
   if (r === "held" && last?.held === true && typeof last.code === "string") return null;
-  if (r === "held") return { text: "멈췄어요 — 모두 멈춤(ESTOP)·예산을 확인한 뒤 다시 보내 주세요", tone: "warn" };
+  if (r === "held") return { text: "멈췄어요 — 모두 멈춤·예산을 확인한 뒤 다시 보내 주세요", tone: "warn" };
   if (r === "failed") return { text: "대화를 이어 가지 못했어요 — 다시 보내 주세요", tone: "bad" };
   if (r === "fallback-ask" || r === "fallback-draft") return { text: "두뇌 답을 받지 못해 Orbit 이 대신 물었어요", tone: "info" };
   return null;

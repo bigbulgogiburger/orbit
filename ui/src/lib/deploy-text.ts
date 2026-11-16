@@ -99,7 +99,7 @@ const DEPLOY_ERROR_TEXT: Record<string, string> = {
   LOCATION_INVALID: "Jenkins 가 알려 준 대기열·빌드 주소가 이 job 의 것이 아니에요. '상태 다시 확인'으로 알아봐 주세요.",
   LOCATION_ORIGIN_REJECTED: "Jenkins 가 다른 서버 주소를 알려 줘 따라가지 않았어요. Jenkins 의 '주소 설정(Jenkins URL)'을 확인해 주세요.",
   // 배포 입장 검사(ESTOP). 배포는 예산 입장을 받지 않는다(ORB-235) — 예산 문장은 옛 기록을 읽기 위해 남긴다.
-  ESTOP: "모두 멈춤(ESTOP) 중이라 배포하지 않았어요. 하트비트 화면에서 모두 멈춤을 푼 뒤 다시 해 주세요.",
+  ESTOP: "모두 멈춤 중이라 배포하지 않았어요. 하트비트 화면에서 모두 멈춤을 푼 뒤 다시 해 주세요.",
   ...BUDGET_TEXT,
 };
 

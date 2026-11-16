@@ -39,7 +39,7 @@ const KIND_TEXT: Readonly<Record<string, string>> = { task: "작업", incident: 
 /** 일감 상태의 사람 말(화면 ui/src/lib/labels.ts WORK 와 같은 말) — 이유 글에 todo·backlog 원값을 쓰지 않는다(ORB-315). */
 const STATUS_TEXT: Readonly<Record<string, string>> = { backlog: "백로그", todo: "할 일", in_progress: "진행 중", in_review: "검토 중", blocked: "막힘", done: "끝", cancelled: "취소" };
 const statusText = (status: string): string => `'${STATUS_TEXT[status] ?? "다른"}' 상태`;
-export const ESTOP_CARD_NOTE = "모두 멈춤(ESTOP)이 켜지면 이 맡기기는 시작하지 않고, 이미 돌고 있으면 후보 검사 전에 멈춰요.";
+export const ESTOP_CARD_NOTE = "모두 멈춤이 켜지면 이 맡기기는 시작하지 않고, 이미 돌고 있으면 후보 검사 전에 멈춰요.";
 /** ESTOP 중이라 적용된 착수 줄을 집지 않고 기다릴 때 대기열 줄 result 에 남기는 고정 문구(화면이 이 값을 보고 안내를 바꾼다). */
 export const ESTOP_WAIT = "ESTOP 중 대기 — 모두 멈춤을 풀면 다음 틱에 시작";
 
@@ -294,7 +294,7 @@ export async function startQueued(app: App): Promise<{ started: string[]; skippe
       try {
         const a = getApproval(app, id);
         const workItemId = a.payload.workItemId;
-        notify(app, { projectId: a.projectId, kind: "delegate.held", severity: "warn", title: "모두 멈춤(ESTOP) 중이라 맡기기 착수를 기다려요", body: `적용된 착수 카드를 시작하지 않고 기다려요 — ${ESTOP_WAIT}`, ref: typeof workItemId === "string" ? `#/work/${workItemId}` : null, dedupeKey: `delegate-queue-estop:${id}` });
+        notify(app, { projectId: a.projectId, kind: "delegate.held", severity: "warn", title: "모두 멈춤 중이라 맡기기 착수를 기다려요", body: `적용된 착수 카드를 시작하지 않고 기다려요 — ${ESTOP_WAIT}`, ref: typeof workItemId === "string" ? `#/work/${workItemId}` : null, dedupeKey: `delegate-queue-estop:${id}` });
       } catch {
         /* 알림 실패는 결과를 바꾸지 않는다 */
       }

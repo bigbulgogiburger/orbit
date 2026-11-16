@@ -24,7 +24,7 @@ test("ORB-206-ui turnNotice — 막힌 줄에 code 가 있으면 일반 글을 �
   assert.equal(clarify.turnNotice("held", { held: true, code: "BUDGET_UNSET" }), null);
   assert.equal(clarify.turnNotice("held", { held: true, code: "ESTOP" }), null);
   assert.equal(clarify.turnNotice("held", { held: true })?.tone, "warn");
-  assert.equal(clarify.turnNotice("held")?.text, "멈췄어요 — 모두 멈춤(ESTOP)·예산을 확인한 뒤 다시 보내 주세요");
+  assert.equal(clarify.turnNotice("held")?.text, "멈췄어요 — 모두 멈춤·예산을 확인한 뒤 다시 보내 주세요");
   assert.equal(clarify.turnNotice("failed", { held: true, code: "BUDGET_UNSET" })?.tone, "bad", "실패 알림까지 지웠다");
 });
 
@@ -69,7 +69,7 @@ const insideList = (tree: VNode[]): Set<VNode> => {
   return set;
 };
 const budgetLinks = (tree: VNode[]) => tree.filter((n) => n.type === "a" && n.props.href === "#/budget");
-const ESTOP_TEXT = "모두 멈춤(ESTOP)이 켜져 있어 멈췄어요 — 끈 뒤 다시 보내 주세요";
+const ESTOP_TEXT = "모두 멈춤이 켜져 있어 멈췄어요 — 끈 뒤 다시 보내 주세요";
 
 test("ORB-206-ui 마지막 줄이 BUDGET_UNSET 막힘 — 스크롤 목록 밖 띠에 그 글과 '지금 정하기' 1개, 말풍선 안 링크 0개", () => {
   const tree = renderChat(sessionWith([{ role: "human", text: "가게 담당" }, { role: "assistant", text: UNSET_TEXT, held: true, code: "BUDGET_UNSET" }]));
@@ -90,7 +90,7 @@ test("ORB-206-ui 마지막 줄이 BUDGET_UNSET 막힘 — 스크롤 목록 밖 �
 });
 
 test("ORB-206-ui 마지막 줄이 다른 코드·code 없는 막힘 — 띠는 있고 '지금 정하기'는 없다", () => {
-  for (const line of [{ role: "assistant", text: ESTOP_TEXT, held: true, code: "ESTOP" }, { role: "assistant", text: "멈췄어요(BUDGET_UNSET) — 모두 멈춤(ESTOP)·예산을 확인한 뒤 다시 보내 주세요", held: true }]) {
+  for (const line of [{ role: "assistant", text: ESTOP_TEXT, held: true, code: "ESTOP" }, { role: "assistant", text: "멈췄어요(BUDGET_UNSET) — 모두 멈춤·예산을 확인한 뒤 다시 보내 주세요", held: true }]) {
     const tree = renderChat(sessionWith([line]));
     const bands = tree.filter((n) => n.type === "Notice");
     assert.equal(bands.length, 1, line.text);

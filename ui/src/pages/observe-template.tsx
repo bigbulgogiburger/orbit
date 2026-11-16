@@ -11,6 +11,7 @@ import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
 import { firstWhy } from "@/lib/form-why";
 import { absTime, localStamp } from "@/lib/format";
 import { WHY_OWNER } from "@/lib/permissions";
+import { templateRuleName } from "@/lib/observe";
 import type { Approval, Brain } from "@/lib/types";
 import type { Source } from "@/pages/observe";
 
@@ -132,7 +133,7 @@ function SpecPreview({ spec, hash, check }: { spec: TemplateSpec; hash?: string;
     <details><summary className="cursor-pointer">칸·출력 해석·자식 환경 이름</summary><pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-muted p-3 text-xs">{JSON.stringify({ slots: spec.slots, parse: spec.parse, env: spec.env }, null, 2)}</pre></details>
     {check && <div aria-label="정적 검사 결과" className="space-y-2">
       <p>거르기 결과 — 연결 확인은 시험 읽기에서</p>
-      {check.items.map((item) => <p key={item.rule}><Tone tone={item.ok ? "ok" : "bad"}>{item.ok ? "✓" : "✕"}</Tone> {item.rule} · {item.reason}</p>)}
+      {check.items.map((item) => <p key={item.rule}><Tone tone={item.ok ? "ok" : "bad"}>{item.ok ? "✓" : "✕"}</Tone> {templateRuleName(item.rule)} · {item.reason}</p>)}
     </div>}
   </div>;
 }

@@ -269,7 +269,7 @@ function PolicyCard({ p, editWhy, reload }: { p: Policy; editWhy: string | null;
             freeze={frozen}
             changed={changed}
             confirmTitle="이 예산 정책을 지울까요?"
-            confirm="지우면 이 범위에 다른 정책이 없을 때 맡기기가 '예산 미설정'으로 막혀요."
+            confirm="지우면 이 범위에 다른 정책이 없을 때 예산이 정해지지 않아 맡기기가 막혀요."
             confirmLabel="지우기"
             onAct={(f) => del(`/api/budgets/${enc(f.id)}`)}
             ok="지웠어요"
@@ -496,7 +496,7 @@ function Ledger() {
       bodyClassName="px-2 pb-2"
     >
       {events.length === 0 ? (
-        <EmptyState compact title="아직 쓴 게 없어요" hint="두뇌를 부른 run 이 끝나면 여기에 한 줄씩 남아요." />
+        <EmptyState compact title="아직 쓴 게 없어요" hint="두뇌를 부른 실행이 끝나면 여기에 한 줄씩 남아요." />
       ) : (
         <ul className="divide-y divide-border/50">
           {events.map((e) => (
@@ -569,7 +569,7 @@ export function BudgetPage() {
       {o.unset.global && <UnsetBanner o={o} canEdit={owner} reload={q.reload} />}
       {o.policies.length === 0 ? (
         <div className="surface">
-          <EmptyState title="아직 예산이 없어요" hint="정책이 없으면 맡기기가 막혀요. 아래에서 한도를 정하거나 '무제한'으로 둬 주세요." />
+          <EmptyState title="아직 예산이 없어요" hint={o.unset.global ? "아래에서 한도를 정하거나 '무제한'으로 둬 주세요." : "정책이 없으면 맡기기가 막혀요. 아래에서 한도를 정하거나 '무제한'으로 둬 주세요."} />
         </div>
       ) : (
         <div className="stagger grid gap-3 md:grid-cols-2 xl:grid-cols-3">

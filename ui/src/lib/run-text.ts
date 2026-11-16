@@ -69,7 +69,7 @@ const OUTCOME: Record<string, string> = {
 
 /** 입장 검사 막힘(예산·ESTOP) — 배포가 아닌 실행에 배포 문장("배포하지 않았어요")을 빌려 쓰지 않는다. */
 const ADMISSION: Record<string, string> = {
-  ESTOP: "모두 멈춤(ESTOP) 중이라 시작하지 않았어요. 하트비트 화면에서 모두 멈춤을 푼 뒤 다시 해 주세요.",
+  ESTOP: "모두 멈춤 중이라 시작하지 않았어요. 하트비트 화면에서 모두 멈춤을 푼 뒤 다시 해 주세요.",
   BUDGET_UNSET: "예산이 정해지지 않아 시작하지 않았어요. 예산 화면에서 한도를 정하거나 '무제한'을 골라 주세요.",
   BUDGET_HARD: "예산 한도에 닿아 시작하지 않았어요. 예산 화면에서 사용량을 보고 한도를 올리는 카드로 다시 열어 주세요.",
   BUDGET_UNPRICED: "가격을 모르는 사용량이 지금 예산 창에 있어 시작하지 않았어요. 예산 화면에서 어떤 실행인지 확인해 주세요.",
@@ -121,7 +121,8 @@ export type RunLine = { text: string; code: string | null; reason: string | null
  * 맡기기 후보 요약(서버 delegate: '후보 <커밋 12자> · 검사 PASS · …')의 검사 결과를 한국어로(ORB-295 Z-15). 이미 저장된 옛 줄에도 그대로 듣는다.
  * 모르는 검사 상태는 그대로 둔다(추측해서 '통과'로 바꾸지 않는다).
  */
-const CANDIDATE = /^후보 ([0-9a-f]{7,40}) · 검사 ([A-Z_]+)(.*)$/;
+// 검사 결과는 옛 서버의 원값(PASS) 또는 지금 서버의 낱말(통과 — ORB-327)
+const CANDIDATE = /^후보 ([0-9a-f]{7,40}) · 검사 ([A-Z_]+|통과|보류|실패|미검증|미실행|오래됨)(.*)$/;
 function candidateLine(summary: string): { text: string; hash: string } | null {
   const m = CANDIDATE.exec(summary);
   if (m === null) return null;

@@ -24,7 +24,8 @@ test("ORB-312 1 실행 기록: 전체가 0건이면 거르기와 상관없이 �
 test("ORB-312 2 예산: 빈 상태·사건 안내 문장은 해요체, soft/hard 원어 없이 — 상태 표지는 ORB-268 형식(한국어 먼저·괄호 원어) 그대로", () => {
   const b = ui("pages/budget.tsx");
   assert.doesNotMatch(b, /명시하세요/);
-  assert.match(b, /hint="정책이 없으면 맡기기가 막혀요\. 아래에서 한도를 정하거나 '무제한'으로 둬 주세요\."/);
+  // 전체 정책 없음 띠가 같은 말을 하고 있으면 빈 상태는 할 일만(ORB-327 ⑬) — 띠가 없을 때는 예전 문장 그대로
+  assert.match(b, /hint=\{o\.unset\.global \? "아래에서 한도를 정하거나 '무제한'으로 둬 주세요\." : "정책이 없으면 맡기기가 막혀요\. 아래에서 한도를 정하거나 '무제한'으로 둬 주세요\."\}/);
   assert.match(b, /description="경고 선에 닿으면 알림만 하고, 한도에 닿으면 새 맡기기와 관측 읽기를 멈춰요\. 멈춤은 카드를 적용하거나 다음 창으로 넘어가야 풀려요\."/);
   // 안내 문장(description=·hint=) 안에는 soft·hard 원어가 없다
   for (const m of b.matchAll(/(?:description|hint)="([^"]*)"/g)) assert.doesNotMatch(m[1]!, /\b(soft|hard)\b/, m[1]!);

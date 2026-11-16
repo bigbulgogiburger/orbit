@@ -529,7 +529,7 @@ function DelegateRuns({ w, v, reload, className }: { w: WorkDetail; v: DelegateV
       ))}
       {waiting.length > 0 && (
         <Notice tone="info" icon={<Bot className="size-4" aria-hidden="true" />}>
-          {waiting.some((x) => x.result === ESTOP_WAIT) ? "착수 카드가 적용됐지만 모두 멈춤(ESTOP) 중이라 시작하지 않아요 — 풀면 다음 틱에 시작해요." : "착수 카드가 적용됐어요 — 다음 하트비트 틱에 시작해요."}
+          {waiting.some((x) => x.result === ESTOP_WAIT) ? "착수 카드가 적용됐지만 모두 멈춤 중이라 시작하지 않아요 — 풀면 다음 틱에 시작해요." : "착수 카드가 적용됐어요 — 다음 하트비트 틱에 시작해요."}
         </Notice>
       )}
       {v.runs.length > 0 && (

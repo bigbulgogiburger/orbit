@@ -168,7 +168,19 @@ export function titledByWhy(title: string, body: string, projectName: string | u
  */
 export function memoryBodyView(body: string): { text: string; code: string | null } {
   let code: string | null = null;
-  const text = body.replace(/결과: (admission:)?([A-Za-z][A-Za-z0-9_]{1,59})(?![A-Za-z0-9_:-])/g, (all, adm: string | undefined, c: string) => {
+  // 결정 기억의 저장 형식 표지('[orbit:decision-summary:v1]')는 사람에게 뜻이 없다 — 저장은 그대로, 보일 때만 뗀다(ORB-327) GUARD:orb327-decision-marker
+  const shown = body.replace(/^\[orbit:decision-summary:v\d+\]\n?/, "")
+    // '오류: ESTOP: 모두 멈춤 중이에요…' — 앞머리 코드는 작은 표지로, 본문은 이유만(ORB-327) GUARD:orb327-error-code
+    .replace(/^오류: ([A-Z][A-Z0-9_]{2,59}|[a-z]+(?:_[a-z]+)+): /m, (_all, c: string) => {
+      code ??= c;
+      return "오류: ";
+    })
+    // 서버가 남긴 '코드: BUDGET_HARD' 줄(ORB-327 — 결과는 이름으로 적고 코드는 따로) — 줄은 감추고 작은 표지·길로
+    .replace(/^코드: ([A-Za-z][A-Za-z0-9_]{1,59})\n?/m, (_all, c: string) => {
+      code ??= c;
+      return "";
+    }).replace(/\n$/, "");
+  const text = shown.replace(/결과: (admission:)?([A-Za-z][A-Za-z0-9_]{1,59})(?![A-Za-z0-9_:-])/g, (all, adm: string | undefined, c: string) => {
     if (adm === undefined && nextSteps(c).length === 0) return all;
     code ??= c;
     return "결과: 입장 검사에서 막혔어요";

@@ -82,3 +82,9 @@ export function diagnoseStartText(autoDiagnose: boolean | undefined): string {
     ? "진단 시작: 새 에러를 보면 자동으로 — 격리 실행 장소나 적용된 무인 허용 카드가 있어야 돌아요"
     : "진단 시작: 사람이 일감에서 진단 단추를 누를 때";
 }
+
+/** 명령 틀 정적 검사 규칙 키 → 사람이 읽는 이름(ORB-327 — 서버 카드 본문 src/observe/template-card.ts 와 같은 표). 모르는 키는 '검사'. */
+const TEMPLATE_RULE_NAME: Readonly<Record<string, string>> = {
+  shape: "틀 모양", program: "실행 파일", "read-verb": "읽기 명령", arguments: "인자", slots: "빈칸", parse: "결과 읽기", pagination: "쪽 넘김", environment: "환경 변수", profile: "프로필",
+};
+export const templateRuleName = (rule: string): string => (Object.hasOwn(TEMPLATE_RULE_NAME, rule) ? TEMPLATE_RULE_NAME[rule]! : "검사");

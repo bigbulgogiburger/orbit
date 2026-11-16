@@ -46,7 +46,7 @@ test("ORB-206- ESTOP 이 켜져 있으면 ESTOP 글 — code ESTOP, 두뇌 안 �
   assert.equal(seen.length, before);
   const line = r.session.chat.at(-1)!;
   assert.equal(line.code, "ESTOP");
-  assert.equal(line.text, "모두 멈춤(ESTOP)이 켜져 있어 멈췄어요 — 끈 뒤 다시 보내 주세요");
+  assert.equal(line.text, "모두 멈춤이 켜져 있어 멈췄어요 — 끈 뒤 다시 보내 주세요");
   assert.match(listRuns(w.app, { kind: "manual" })[0]!.error ?? "", /ESTOP/);
 });
 
@@ -57,7 +57,7 @@ test("ORB-206- 모르는 거절 코드는 지금의 일반 글 — 모양이 맞
     const r = await begin(w);
     assert.equal(r.result, "held");
     const line = r.session.chat.at(-1)!;
-    assert.equal(line.text, "멈췄어요(SOMETHING_ELSE) — 모두 멈춤(ESTOP)·예산을 확인한 뒤 다시 보내 주세요");
+    assert.equal(line.text, "멈췄어요(SOMETHING_ELSE) — 모두 멈춤·예산을 확인한 뒤 다시 보내 주세요");
     assert.equal(line.code, "SOMETHING_ELSE");
     assert.equal(listRuns(w.app, { kind: "manual" })[0]!.error, "되묻기 대화의 모두 멈춤·예산 조건을 확인하세요");
 
