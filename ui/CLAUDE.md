@@ -43,4 +43,4 @@ npm test                          # (루트) 화면 시험도 루트 test/ 에 �
 - 실제 화면 확인은 브라우저 UAT(Aside) — 360px·다크는 헤드리스 Edge CDP, 스크린샷의 주소·계정은 가린다
 
 ---
-Last Updated: 2026-11-09 — 루트 CLAUDE.md·web-api.md·build-config.md 에서 화면 내용을 옮겨 만듦
+Last Updated: 2026-11-16 — `ui.md` 에 UAT43~47 화면 말·틀 규칙 절 추가

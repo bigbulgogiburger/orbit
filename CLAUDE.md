@@ -105,10 +105,11 @@ npm run build                                       # 배포용 dist/ (npm pack 
 | 웹 서버·API (BE) | `src/web/`, 권한 검사 고르기·서버 보안 | `.claude/docs/reference/web-api.md` |
 | 비밀·금고 (BE) | 자식 환경·모델 키·금고 ref·가리기 | `.claude/docs/reference/secrets.md` |
 | 스킬 (BE) | `src/skills/`, 꾸러미·카드·만들기 대화·채점 | `.claude/docs/reference/skills.md` |
+| 되묻기 대화 (BE) | `src/clarify/`, 에이전트 만들기 대화·일감 대화·되묻기 두뇌 | `.claude/docs/reference/clarify.md` |
 | 서버 관측 (BE) | `src/observe/`, AIOps(D-028) | `.claude/docs/reference/observe.md` |
 | 배포 (BE) | `src/deploy/`, Jenkins·배포 카드·unknown 조정(D-012) | `.claude/docs/reference/deploy.md` |
 | 화면 (FE) | `ui/src/`, 해시 길·SSE·카드 답·CSP·빌드 도장 | `ui/.claude/docs/reference/ui.md` |
 | 계약 해설(사람용) | 양식 개념 설명 | `docs/contract-v0.md` |
 
 ---
-Last Updated: 2026-11-09 — CLAUDE.md 를 루트·`src/`·`ui/` 셋으로 나눔, 배포 문서 `deploy.md`·화면 문서 `ui.md` 신설(`docs/adr/0001-nested-claude-md.md`)
+Last Updated: 2026-11-16 — 문서 목록에 `clarify.md` 추가 · 화면 말·틀 규칙(UAT43~47)을 `ui.md` 에 · 홈 막힘 판정(#324)·관측 지문(#331) 반영 (구조 결정은 `docs/adr/0001-nested-claude-md.md`)
