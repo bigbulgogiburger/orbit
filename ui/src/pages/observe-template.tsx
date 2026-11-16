@@ -56,7 +56,8 @@ function CopyCommand({ command }: { command: string }) {
   </span>;
 }
 
-export function CliNotice({ cli }: { cli: CliStatus | null | undefined }) {
+/** said = 바로 위 단계 이유 줄이 같은 말(로그인 없음·CLI 없음)을 이미 했다 — 상자는 문장 없이 설치 문서·로그인 명령만(ORB-329 6). */
+export function CliNotice({ cli, said = false }: { cli: CliStatus | null | undefined; said?: boolean }) {
   if (!cli) return null;
   if (cli.state === "unknown" && !cli.loginNeeded && !cli.keysRejected) return <Notice tone="info">{cli.message}</Notice>;
   const missing = cli.state === "missing";
@@ -64,7 +65,7 @@ export function CliNotice({ cli }: { cli: CliStatus | null | undefined }) {
   const kind = missing ? "missing" : cli.loginNeeded ? "login" : "keys";
   return <Notice tone="warn">
     <div className="min-w-0 space-y-2 break-words" data-cli-notice={kind}>
-      <p>{cli.message}</p>
+      {!said && <p>{cli.message}</p>}
       {missing && (cli.installUrl.startsWith("https://")
         ? <p><a href={cli.installUrl} target="_blank" rel="noreferrer noopener" className="break-all text-primary underline">공식 설치 문서</a></p>
         : <p className="break-all">설치 문서: {cli.installUrl}</p>)}
@@ -146,7 +147,7 @@ export function TemplateTestResults({ report, guides, cli, sourceLogin, applied 
       {report.steps.map((step) => <li key={step.step} data-step={step.step} className="min-w-0 rounded-lg border p-3 text-sm">
         <p className="flex flex-wrap items-center gap-2"><Tone tone={step.ok === true ? "ok" : step.ok === false ? "bad" : "muted"}>{step.ok === true ? "✓ 통과" : step.ok === false ? "✕ 실패" : "↷ 건너뜀"}</Tone><span className="font-medium">{STEP_LABELS[step.step]}</span></p>
         <p className="mt-2 whitespace-pre-wrap break-words">{step.reason}</p>
-        {step.ok === false && step.code && cli && <div className="mt-2"><CliNotice cli={stepCli(step.code, cli, guides, sourceLogin)} /></div>}
+        {step.ok === false && step.code && cli && <div className="mt-2"><CliNotice cli={stepCli(step.code, cli, guides, sourceLogin)} said={step.code === "login" || step.code === "cli-missing" /* GUARD:orb329-cli-once */} /></div>}
         {step.detail && <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-muted p-3 text-xs">{step.detail}</pre>}
       </li>)}
     </ol>

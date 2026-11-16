@@ -9,6 +9,7 @@ import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as goalWorkLib from "../../ui/src/lib/goal-work.ts";
 import * as labels from "../../ui/src/lib/labels.ts";
+import * as emptyLib from "../../ui/src/lib/empty.ts";
 import { parseHash } from "../../ui/src/lib/route.ts";
 import { createGoal } from "../../src/org/goals.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
@@ -140,6 +141,7 @@ function render(file: string, exportName: string, props: Record<string, unknown>
       if (name === "@/lib/goal-work") return goalWorkLib;
       if (name === "@/lib/work-title") return workTitle; // ORB-295 — 진짜 모듈
       if (name === "@/lib/labels") return labels;
+      if (name === "@/lib/empty") return emptyLib; // ORB-329 14 — 끝·취소만 남은 목록 판정은 진짜 모듈
       if (name === "@/lib/api") return { enc: encodeURIComponent, post() {} };
       if (name === "cn") return { cn: (...a: unknown[]) => a.filter(Boolean).join(" ") };
       if (name === "@/components/create-dialogs") return { flatGoals: (roots: { id: string; title: string }[]) => roots.map((g) => [g.id, g.title]) };

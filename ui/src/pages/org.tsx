@@ -1,5 +1,6 @@
 // 조직도·에이전트 상세 — 프로젝트마다 담당(lead) 1명이 지켜보고, 아래 에이전트에게 맡긴다.
 import { span } from "@/lib/format";
+import { josa } from "@/lib/plain";
 import { useEffect, useRef, useState } from "react";
 import { Pause, Play, Plus, Unlock, UserX } from "lucide-react";
 import { cn } from "cn";
@@ -120,6 +121,9 @@ export function OrgPage({ presetProject }: { presetProject: string }) {
 
 /** 은퇴한 에이전트 — 깨우기·오브·하트비트 안내 대신 이 한 줄(ORB-320 3). */
 export const RETIRED_NOTE = "은퇴해서 더 일하지 않아요 — 하트비트로 깨우지 않고 새 일을 맡지 않아요.";
+/** 은퇴 문장은 머리 띠에 한 번만(ORB-329 3·4·5) — 알림은 한 일만, 실행 칸은 그 칸의 상태만 말한다. */
+export const retiredToast = (name: string): string => `${name}${josa(name, "을", "를")} 은퇴시켰어요`;
+export const RETIRED_RUNS_EMPTY = "실행 기록이 없어요.";
 
 export function AgentPage({ id }: { id: string }) {
   const dir = useDir();
@@ -130,7 +134,8 @@ export function AgentPage({ id }: { id: string }) {
   if (!q.data) return <PageSkeleton />;
   const { agent: a, runs } = q.data;
   const lead = a.role === "lead"; // GUARD:orb153-role
-  const pickupHint = " — 리드가 아니라 효과 없음(맡긴 일은 사람이 '맡기기'로 시작)";
+  // 은퇴하면 맡길 수 없으니 '맡기기로 시작' 안내 대신 은퇴(ORB-329 5)
+  const pickupHint = a.status === "retired" ? " — 은퇴해서 효과 없음" : " — 리드가 아니라 효과 없음(맡긴 일은 사람이 '맡기기'로 시작)";
   const mood = dir.moodOf(a);
   const project = dir.projectOf(a.projectId);
   const refresh = () => {
@@ -183,7 +188,7 @@ export function AgentPage({ id }: { id: string }) {
                 confirm={retireConfirm(a.name).lines.map((l) => <span key={l} className="block">· {l}</span>)}
                 confirmLabel={retireConfirm(a.name).label}
                 danger
-                ok={RETIRED_NOTE /* 은퇴 뒤 알림(ORB-320 3) */}
+                ok={retiredToast(a.name) /* 은퇴 뒤 알림(ORB-320 3) — 띠와 같은 문장을 되풀이하지 않게(ORB-329 4) */}
                 after={refresh}
               >
                 <UserX /> 은퇴
@@ -253,7 +258,7 @@ export function AgentPage({ id }: { id: string }) {
             </Section>
           )}
           <Section title="최근 실행" bodyClassName="px-2 pb-2">
-            {a.status === "retired" && runs.length === 0 ? <p className="px-3 py-4 text-sm text-muted-foreground">{RETIRED_NOTE}</p> : <RunRows runs={runs} showAgent={false} />}
+            {a.status === "retired" && runs.length === 0 ? <p className="px-3 py-4 text-sm text-muted-foreground">{RETIRED_RUNS_EMPTY}</p> : <RunRows runs={runs} showAgent={false} />}
           </Section>
         </div>
       </div>

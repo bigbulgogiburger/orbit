@@ -15,6 +15,8 @@ export type LoginView = BrainChip & { hint: string | null };
 
 export const OWNER_ONLY_REASON = "전체 owner 만 두뇌를 만들고 고치고 지울 수 있어요";
 export const NEED_BRAIN = "먼저 두뇌를 연결해 주세요.";
+/** 연결 확인을 아직 안 한 두뇌 — 홈 첫 세팅·두뇌 화면이 같은 말(ORB-329 20). */
+export const PROBE_NOT_YET = "연결 확인 필요";
 /** 두뇌가 없어 에이전트를 못 만들 때 — 홈·조직도·만들기 창 두 탭이 같은 말과 같은 단추를 쓴다(ORB-294 B-30·S31). */
 export const AGENT_NEED_BRAIN = "에이전트는 두뇌가 있어야 만들 수 있어요 — 먼저 두뇌를 연결해 주세요.";
 export const BRAIN_LINK = "두뇌 연결하러 가기";
@@ -429,3 +431,15 @@ export const WINDOWS_SANDBOX_OPTIONS: [value: "user" | "unelevated", label: stri
   ["unelevated", "관리자 설정 없이(격리 약함)"],
 ];
 export const WINDOWS_SANDBOX_HINT = "Windows 에서 codex 가 쓰는 샌드박스예요. '관리자 설정 없이'는 관리자 권한 설치 없이 돌지만 격리가 약해서, Orbit 의 격리 실행 장소로 치지 않아요.";
+
+/**
+ * 환경변수 방식 두뇌의 서버 거절이 '변수 이름' 칸의 문제면 그 칸 아래에 보일 글(ORB-329 21), 아니면 null(지금처럼 창 아래).
+ * 칸이 이름을 보이므로 앞머리 '<이름>: ' 는 떼고, 예시는 이 종류의 키 이름(Codex 면 CODEX_API_KEY)으로 바꾼다.
+ */
+export function envRejectText(text: string, envName: string, keyEnv: string | null): string | null {
+  const t = text.trim();
+  const about = (envName !== "" && t.startsWith(`${envName}:`)) || /두뇌·검사 프로그램에 넘기지 않아요|모델 제공자 키\(예:|Claude Code 두뇌·리뷰 에이전트에만 넘길 수 있어요/.test(t); // GUARD:orb329-env-field
+  if (!about) return null;
+  const body = envName !== "" && t.startsWith(`${envName}:`) ? t.slice(envName.length + 1).trim() : t;
+  return keyEnv === null ? body : body.replace(/\(예: [A-Z_·]+\)/, `(예: ${keyEnv})`);
+}

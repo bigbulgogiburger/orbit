@@ -976,8 +976,11 @@ test("ORB-195-UI 스킬 만들기: 옛 종류를 빼고 쓸 수 있는 첫 두�
 test("ORB-195-UI reject: 스킬 만들기에 쓸 두뇌가 없으면 고를 수 없고 두뇌부터 만들라고 한다", () => {
   for (const list of [[], [brain({ name: "old", unsupported: true })]]) {
     const f = skillLauncher({ brains: list });
-    assert.equal(f.select.props.disabled, true);
+    // ORB-329 10·11: 고를 것이 없으면 이름 없는 빈 고르기 칸을 그리지 않고, 단추 아래 '골라 주세요'를 또 쓰지 않는다
+    assert.equal(f.select, undefined, "고를 두뇌가 없는데 빈 고르기 칸이 있다");
     assert.equal(f.start.props.disabled, true);
+    assert.equal(f.start.props.disabledReason, null);
+    assert.doesNotMatch(text(f.tree), /골라 주세요/);
     assert.match(text(f.tree), /먼저 두뇌를 연결해 주세요/);
     assert.equal(nodes(f.tree).find((n) => n.type === "a")?.props.href, "#/brains");
   }

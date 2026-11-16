@@ -342,6 +342,12 @@ export function Shimmer({ className }: { className?: string }) {
 }
 
 export const STALE_TAB_HINT = "다른 탭에서 로그인이 바뀌어 이 탭은 새 내용을 읽어 넣지 않아요(다른 사람 권한으로 읽은 값을 보이지 않으려고) — 위 띠의 「새로 고침」을 눌러 주세요.";
+/** 창 안 양식 뼈대 — 다른 탭에서 로그인이 바뀐 옛 탭이면 끝없는 뼈대 대신 이유 한 줄(ORB-329 22, 본문 PageSkeleton 과 같은 말). */
+export function StaleOrLoading({ children }: { children: ReactNode }) {
+  const changed = useStore(sessionChangeStore) !== null; // GUARD:orb329-dialog-stale
+  if (changed) return <p role="status" className="py-2 text-sm text-pretty text-muted-foreground"><b className="font-medium text-foreground">새로 고침해야 보여요</b> — {STALE_TAB_HINT}</p>;
+  return <>{children}</>;
+}
 export function PageSkeleton() {
   // 다른 탭에서 로그인이 바뀐 옛 탭은 새 결과를 넣지 않는다(use-api, #276) — 뼈대가 끝없는 로딩처럼 남지 않게 그 사실을 말한다(ORB-318 S035)
   const changed = useStore(sessionChangeStore) !== null;

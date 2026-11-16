@@ -19,6 +19,7 @@ import {
   brainBody,
   brainDescription,
   brainErrorText,
+  envRejectText,
   brainFormProblem,
   brainKeyState,
   envNameOf,
@@ -84,6 +85,8 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
   // 저장한 이름은 고정한다 — 실패 뒤 목록이 다시 읽혀도 자동 이름이 바뀌거나 '이미 있는 이름' 에 걸리지 않게(Codex r1 MAJOR).
   const [savedName, setSavedName] = useState<string | null>(null);
   const [envName, setEnvName] = useState(() => (stored ? envNameOf(stored) : ""));
+  // 변수 이름이 거절되면 그 칸 아래에(ORB-329 21) — 칸을 고치면 지운다
+  const [envProblem, setEnvProblem] = useState<string | null>(null);
   const [modelPick, setModelPick] = useState(() => modelPickOf(stored?.model, initialKind.models));
   const [modelText, setModelText] = useState(() => (modelPickOf(stored?.model, initialKind.models) === MODEL_CUSTOM ? (stored?.model ?? "") : ""));
   const [nameDraft, setNameDraft] = useState<string | null>(stored?.name ?? null);
@@ -145,6 +148,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
     setKeyDraft("");
     setProblem(null);
     setKeyProblem(null);
+    setEnvProblem(null);
     pending.current = true;
     setBusy(true);
     try {
@@ -152,7 +156,10 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
         try {
           await post("/api/brains", brainBody(stored, { name, kind: kind.kind, label, model, permission, mode, env: envName, keyEnv, timeout, api: apiFormat, baseUrl }));
         } catch (err) {
-          setProblem(brainErrorText(err));
+          const text = brainErrorText(err);
+          const onEnv = mode === "env" ? envRejectText(text, envName, keyEnv) : null;
+          if (onEnv !== null) setEnvProblem(onEnv);
+          else setProblem(text);
           return;
         }
       }
@@ -246,7 +253,12 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
                   <label htmlFor={`${uid}-env`} className={LEGEND}>
                     변수 이름
                   </label>
-                  <Input id={`${uid}-env`} value={envName} disabled={brainSaved} placeholder={keyEnv ?? undefined} spellCheck={false} onChange={(e) => setEnvName(e.target.value)} className="font-mono text-[13px]" />
+                  <Input id={`${uid}-env`} value={envName} disabled={brainSaved} placeholder={keyEnv ?? undefined} spellCheck={false} aria-invalid={envProblem !== null || undefined} aria-describedby={envProblem !== null ? `${uid}-env-problem` : undefined} onChange={(e) => { setEnvName(e.target.value); setEnvProblem(null); }} className="font-mono text-[13px]" />
+                  {envProblem !== null && (
+                    <p id={`${uid}-env-problem`} role="alert" className="text-xs font-medium text-pretty text-bad">
+                      <span aria-hidden="true">✕</span> {envProblem}
+                    </p>
+                  )}
                   <p className={HINT}>Orbit 을 띄운 터미널의 그 변수를 이 두뇌에게만 넘겨요. 값은 저장하지 않아요.</p>
                 </div>
               )}

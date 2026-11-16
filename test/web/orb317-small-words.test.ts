@@ -138,7 +138,8 @@ test("ORB-317 재확인 6 관측 실패 줄: '서버를 읽지 못했어요 — 
 
 test("ORB-317 재확인 7·10·11 확인창 제목·다음 길 — 배포 대상 끄기는 질문 제목, 고객사 같은 이름은 할 일, 행동 틀 이름은 틀린 칸과 쓸 글자", () => {
   assert.match(read("ui/src/components/deploy.tsx"), /confirmTitle=\{`배포 대상 \$\{t\.name\}\$\{josa\(t\.name,"을","를"\)\} 끌까요\?`\} confirm=\{targetOffConfirm\(t\.openCards\?\?0\)\}/);
-  assert.match(read("src/sism/customers.ts"), /같은 이름의 고객사가 있어요: \$\{name\} — 다른 이름을 쓰거나, 아래 목록에서 그 고객사를 고쳐 주세요/);
+  // ORB-329 17: 목록은 양식 위에 있다 — 배치(아래·위)를 말하지 않고 '고객사 목록에서'
+  assert.match(read("src/sism/customers.ts"), /같은 이름의 고객사가 있어요: \$\{name\} — 다른 이름을 쓰거나, 고객사 목록에서 그 고객사를 고쳐 주세요/);
   assert.match(actionSaveBlocked("UAT45-e2e6-틀", "uat45-e2e6-svc") ?? "", /행동 틀 이름은 영문·숫자로 시작하고 영문·숫자와 _ \. @ : - 만/);
   assert.match(actionSaveBlocked("restart-svc", "서비스") ?? "", /대상 서비스·컨테이너 이름은/);
   assert.equal(actionSaveBlocked("restart-svc", "uat45-svc"), null);

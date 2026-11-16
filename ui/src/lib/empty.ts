@@ -44,6 +44,13 @@ export function observeNeed(projects: readonly P[], agents: readonly A[], projec
 /** 일감 만들기 — 프로젝트가 없으면 칸 대신 안내와 단추. */
 export const workNeed = (projects: readonly P[]): Need | null => (projects.length === 0 ? NEED_PROJECT : null);
 
+/**
+ * 일감 목록에 열린 일감이 하나도 없고 끝·취소만 있으면(상태로 거르지 않았을 때) — 접힌 '취소 1' 줄만 남기지 않고 0건과 같은 빈 상태 안내와 「일감 만들기」(ORB-329 14).
+ */
+export const onlyClosedWork = (items: readonly { status: string }[], statusFilter: string): boolean =>
+  statusFilter === "" && items.length > 0 && items.every((w) => w.status === "done" || w.status === "cancelled"); // GUARD:orb329-only-closed
+export const ONLY_CLOSED_WORK = { title: "열린 일감이 없어요", hint: "끝났거나 취소한 일감만 있어요 — 아래 접힌 줄에서 볼 수 있어요. 새 일을 시키려면 일감을 만들어요." };
+
 /** 정기 점검 더하기(ORB-312 7) — 프로젝트가 없으면 '고르세요'뿐인 칸 대신 관측 1단계와 같은 안내와 단추(저장소 붙이기·빈 프로젝트 만들기). */
 export const routineNeed = (projects: readonly P[]): Need | null => (projects.length === 0 ? NEED_PROJECT : null);
 
@@ -53,7 +60,7 @@ export const routineNeed = (projects: readonly P[]): Need | null => (projects.le
  */
 export function deployTargetsEmpty(offTargets: number, canConfigure: boolean): { title: string; hint: string } {
   if (offTargets > 0) return { title: "켜진 배포 대상이 없어요", hint: canConfigure ? `아래 '꺼진 대상 ${offTargets}개'에서 다시 켜고 대상 확인을 해 주세요. 다른 Jenkins job 이면 「배포 대상 추가」를 써요.` : `꺼진 대상이 ${offTargets}개 있어요 — 다시 켜는 일은 이 프로젝트를 관리하는 사람에게 부탁해 주세요.` }; // GUARD:orb317-off-empty
-  return { title: "아직 배포 대상이 없어요", hint: canConfigure ? "아래 「배포 대상 추가」에서 Jenkins 주소와 job 을 넣고, 사용자 이름·토큰을 저장한 뒤 대상 확인을 눌러요." : "배포 대상은 이 프로젝트를 관리하는 사람이 더해요." };
+  return { title: "아직 배포 대상이 없어요", hint: canConfigure ? "칸 머리의 「배포 대상 추가」를 눌러 Jenkins 주소와 job 을 넣고, 사용자 이름·토큰을 저장한 뒤 대상 확인을 눌러요." : "배포 대상은 이 프로젝트를 관리하는 사람이 더해요." };
 }
 
 /** 프로젝트 화면의 배포 대상 칸 — 「배포 대상 추가」 양식과 「꺼진 대상」 접힘(같은 화면에서 펼치고 초점, ORB-292). */

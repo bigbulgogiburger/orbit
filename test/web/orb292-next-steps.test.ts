@@ -65,7 +65,8 @@ test("ORB-292 S56 다른 프로젝트를 가리키는 거절은 「그 프로젝
 
 test("ORB-292 배선: 실행 단추·양식 제출 실패가 같은 실패 알림(failToast)을 쓴다", () => {
   assert.match(read("ui/src/components/common.tsx"), /\} catch \(e\) \{\n[^\n]*\n\s+failToast\(e\);/);
-  assert.match(read("ui/src/components/spec-form.tsx"), /\} catch \(err\) \{\n\s+failToast\(err\);/);
+  // ORB-329 16: 한 칸의 거절(fieldError)만 그 칸 아래로, 나머지는 같은 실패 알림
+  assert.match(read("ui/src/components/spec-form.tsx"), /\} catch \(err\) \{\n[^\n]*fieldError\?\.\(err\)[^\n]*\n\s+if \(fe !== null\) setFieldErr\(fe\);\n\s+else failToast\(err\);/);
   const store = read("ui/src/lib/store.ts");
   assert.match(store, /const next = errorNext\(e\);/);
   assert.doesNotMatch(read("ui/src/components/common.tsx"), /isConflictError\(e\) \?/, "모든 409 에 새로 읽기를 붙이는 옛 길이 남았다");

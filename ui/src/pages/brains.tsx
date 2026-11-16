@@ -8,7 +8,7 @@ import { ActionButton, EmptyState, ErrorState, PageHeader, PageSkeleton, StateBa
 import { whyNot } from "@/lib/permissions";
 import { useApi } from "@/hooks/use-api";
 import { del, enc, post } from "@/lib/api";
-import { OWNER_ONLY_REASON, WINDOWS_SANDBOX_HINT, WINDOWS_SANDBOX_OPTIONS, PROBE_STATE, authChip, brainCardKey, brainDeleteErrorText, brainDescription, brainKeyState, brainKindText, isUnsupported, keyChip, loginView, readBrains, readProbe, savedProbe, showWindowsSandbox, storedProfile } from "@/lib/brains";
+import { OWNER_ONLY_REASON, PROBE_NOT_YET, WINDOWS_SANDBOX_HINT, WINDOWS_SANDBOX_OPTIONS, PROBE_STATE, authChip, brainCardKey, brainDeleteErrorText, brainDescription, brainKeyState, brainKindText, isUnsupported, keyChip, loginView, readBrains, readProbe, savedProbe, showWindowsSandbox, storedProfile } from "@/lib/brains";
 import { useDir } from "@/hooks/use-directory";
 import { brainDeleteConfirm } from "@/lib/confirm";
 import { bumpChange, openCreate, sessionStore, useStore } from "@/lib/store";
@@ -170,7 +170,7 @@ function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; r
               {saved?.at && <When iso={saved.at} className="text-xs" />}
             </span>
           )}
-          {!probe && !saved && <span className="text-xs text-muted-foreground">아직 안 함</span>}
+          {!probe && !saved && <Tone tone="muted">{PROBE_NOT_YET}</Tone>}
           {ro !== undefined && (
             <ActionButton
               size="sm"

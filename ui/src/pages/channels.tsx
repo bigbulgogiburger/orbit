@@ -15,6 +15,7 @@ import { api, del, enc, post } from "@/lib/api";
 import { SEVERITY, type StateMeta } from "@/lib/labels";
 import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
 import { firstWhy } from "@/lib/form-why";
+import { channelNameTaken, deliveryDetail } from "@/lib/channel-text";
 import type { Person } from "@/lib/types";
 
 type Kind = "telegram" | "slack" | "webhook";
@@ -140,7 +141,7 @@ function AddChannel({ onDone }: { onDone: () => void }) {
           );
         })}
       </div>
-      <SpecForm key={kind} fields={fieldsFor(kind)} columns={2} submitLabel="만들기(꺼짐)" onSubmit={submit} />
+      <SpecForm key={kind} fields={fieldsFor(kind)} columns={2} submitLabel="만들기(꺼짐)" onSubmit={submit} fieldError={channelNameTaken} />
     </Section>
   );
 }
@@ -234,7 +235,7 @@ function DeliveryLog({ ch }: { ch: ChannelView }) {
             <span className="truncate">시험 발송(마지막 한 번)</span>
           </span>
           <When iso={test.at} className="text-xs" />
-          {test.status !== "sent" && test.detail && <span className="col-span-3 truncate text-xs text-muted-foreground" title={test.detail}>{test.detail}</span>}
+          {test.status !== "sent" && test.detail && <span className="col-span-3 truncate text-xs text-muted-foreground" title={test.detail}>{deliveryDetail(test.status, test.detail)}</span>}
         </li>
       )}
       {queued.map((r) => (
@@ -254,7 +255,7 @@ function DeliveryLog({ ch }: { ch: ChannelView }) {
             {r.title}
           </span>
           <When iso={r.at} className="text-xs" />
-          {r.detail && <span className="col-span-3 truncate text-xs text-muted-foreground" title={r.detail}>{r.detail}</span>}
+          {r.detail && <span className="col-span-3 truncate text-xs text-muted-foreground" title={r.detail}>{deliveryDetail(r.status, r.detail)}</span>}
         </li>
       ))}
     </ul>
@@ -390,7 +391,7 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
             <span className="text-xs text-muted-foreground">시험 발송</span>
             <StateBadge k={ch.testStatus} table={DELIVERY} />
             <When iso={ch.testAt} className="text-xs" />
-            {ch.testStatus !== "sent" && ch.testDetail && <span className="w-full truncate text-xs text-muted-foreground" title={ch.testDetail}>{ch.testDetail}</span>}
+            {ch.testStatus !== "sent" && ch.testDetail && <span className="w-full truncate text-xs text-muted-foreground" title={ch.testDetail}>{deliveryDetail(ch.testStatus, ch.testDetail)}</span>}
           </div>
         )}
         {ch.kind === "telegram" && ch.enabled && (
@@ -431,7 +432,7 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
               onAct={() => post<SendResult>(`/api/channels/${enc(ch.id)}/test`, {})}
               after={(r) => {
                 const tone = DELIVERY[r.status]?.tone;
-                toast(r.status === "sent" ? "시험 발송을 보냈어요" : `시험 발송: ${DELIVERY[r.status]?.text ?? r.status} — ${r.detail}`, tone === "ok" || tone === "bad" ? tone : "warn");
+                toast(r.status === "sent" ? "시험 발송을 보냈어요" : `시험 발송: ${DELIVERY[r.status]?.text ?? r.status} — ${deliveryDetail(r.status, r.detail)}`, tone === "ok" || tone === "bad" ? tone : "warn");
                 onChange();
               }}
             >
@@ -453,6 +454,7 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
             confirm={`창구 '${ch.name}' 와 그 묶음 대기열·버튼 토큰을 지워요. 보낸 배송 기록은 알림에 남아요.`}
             confirmLabel="지우기"
             danger
+            ok={`창구를 지웠어요: ${ch.name}` /* 실행 장소·트래커와 같은 끝 알림(ORB-329 15) */}
             after={onChange}
           >
             <Trash2 /> 지우기

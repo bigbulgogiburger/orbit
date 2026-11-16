@@ -8,7 +8,7 @@ import { FolderPicker } from "@/components/folder-picker";
 import { BrainForm } from "@/components/brain-dialog";
 import { SpecForm, type FieldSpec, type FormValues } from "@/components/spec-form";
 import { Button } from "@/components/ui/button";
-import { NeedBox } from "@/components/common";
+import { NeedBox, StaleOrLoading } from "@/components/common";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
@@ -240,11 +240,13 @@ function CreateBody({ kind, preset }: { kind: Exclude<CreateKind, "brain">; pres
   const ready = dir.ready && (!needBrains || brains.data !== undefined) && (!needGoals || goals.data !== undefined);
   if (!ready)
     return (
-      <div className="space-y-3 py-2" aria-busy="true">
-        <div className="shimmer h-9 rounded-full" />
-        <div className="shimmer h-9 rounded-full" />
-        <div className="shimmer h-9 w-1/2 rounded-full" />
-      </div>
+      <StaleOrLoading>
+        <div className="space-y-3 py-2" aria-busy="true">
+          <div className="shimmer h-9 rounded-full" />
+          <div className="shimmer h-9 rounded-full" />
+          <div className="shimmer h-9 w-1/2 rounded-full" />
+        </div>
+      </StaleOrLoading>
     );
   // 프로젝트가 없으면 칸 대신 먼저 할 일 + 「저장소 붙이기」「빈 프로젝트 만들기」 — 같은 창에서 그 만들기로 바뀐다(ORB-247)
   const need = kind === "work" ? workNeed(dir.projects) : null;
@@ -271,6 +273,7 @@ function CreateBody({ kind, preset }: { kind: Exclude<CreateKind, "brain">; pres
         submitLabel={spec.submit}
         columns={spec.columns}
         blockWhy={spec.blockWhy}
+        whyShownAbove={noBrain ? AGENT_NEED_BRAIN : null}
         onSubmit={async (v) => {
           await spec.onSubmit(v);
           bumpChange();
