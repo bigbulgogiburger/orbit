@@ -13,7 +13,7 @@ import { num, usd } from "@/lib/format";
 import { COST_STATUS } from "@/lib/labels";
 import { canLoadMore, DEFAULT_RUN_FILTER, RUN_PAGE, type RunFilter, runsQuery } from "@/lib/run-filter";
 import { runsEmpty, runsListEmpty } from "@/lib/empty";
-import { runKindLabel, runLine, runSteps } from "@/lib/run-text";
+import { runHeadWraps, runKindLabel, runLine, runSteps } from "@/lib/run-text";
 import { cn } from "@/lib/utils";
 import type { Run } from "@/lib/types";
 
@@ -37,13 +37,15 @@ export function RunRows({ runs, showAgent = true }: { runs: Run[]; showAgent?: b
       {runs.map((r) => {
         const cost = r.costUsd !== null ? usd(r.costUsd) : (COST_STATUS[r.costStatus] ?? r.costStatus);
         const line = runLine(r);
+        const wrap = runHeadWraps(r);
         return (
           <li key={r.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/50">
             <StateBadge k={r.status} />
             <div className="min-w-0">
-              <div className="flex min-w-0 items-center gap-2">
+              {/* 보류·실패 줄의 이유 문장은 접어서 다 보인다 — 남은 폭이 12rem 보다 좁으면 다음 줄로 내려가 넓게(ORB-325 3) */}
+              <div className={wrap ? "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5" : "flex min-w-0 items-center gap-2"}>
                 <span className="shrink-0 text-sm font-semibold">{runKindLabel(r)}</span>
-                <span className="truncate text-sm text-muted-foreground" title={line.text}>
+                <span className={wrap ? "min-w-0 flex-[1_1_12rem] break-keep text-sm text-muted-foreground [overflow-wrap:anywhere]" : "truncate text-sm text-muted-foreground"} title={wrap ? undefined : line.text}>
                   {/* 커밋 해시는 고정폭(ORB-295 Z-15) — 글의 나머지는 비례 글꼴 */}
                   {line.hash ? line.text.split(line.hash).flatMap((part, i) => (i === 0 ? [part] : [<code key={i} className="font-mono text-[12px]">{line.hash}</code>, part])) : line.text}
                 </span>

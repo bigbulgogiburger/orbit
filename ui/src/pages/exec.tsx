@@ -296,8 +296,8 @@ function AddLocation({ onDone }: { onDone: () => void }) {
           검사는 늘 컨테이너 안에서 네트워크 없이 돌아요(--network none). 두뇌는 두뇌 프로필의 location 을 이 장소로 고르면 컨테이너 안에서 돌아요 — 클라우드 두뇌(claude·codex)는
           두뇌 네트워크를 bridge 로 해야 모델 API 에 닿아요. 이 PC 에 docker 가 있어야 하고, 원격 엔진 context 는 쓸 수 없어요.
         </p>
+        {/* 340px 곁 칸이라 한 열 — 두 열이면 칸이 140px 로 좁아 예시 'node:22-bookworm'·'비우면 default(이 PC)'가 잘렸다(ORB-325 8). ssh 양식도 같게 */}
         <SpecForm
-          columns={2}
           submitLabel="docker 장소 만들기"
           fields={[
             { name: "name", label: "이름", placeholder: "box", required: true, mono: true, hint: "영어 소문자로 시작하는 2~40자" },
@@ -323,7 +323,6 @@ function AddLocation({ onDone }: { onDone: () => void }) {
           아니에요. 원격 저장소에 같은 커밋이 있어야 하고, 암호 질문 없이(BatchMode) 접속돼야 해요.
         </p>
         <SpecForm
-          columns={2}
           submitLabel="ssh 장소 만들기"
           fields={[
             { name: "name", label: "이름", placeholder: "build-box", required: true, mono: true },

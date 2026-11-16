@@ -28,7 +28,8 @@ test("ORB-295 Z-23·S55 원천 지우기 확인창은 다른 되돌릴 수 없�
 test("ORB-295 J-36·S17 머리: 주 단추 크기는 PageHeader 한 곳에서 32px, 제목과 단추를 나란히 두는 것은 넓은 화면부터", () => {
   const c = ui("components/common.tsx");
   const head = c.slice(c.indexOf("export function PageHeader"), c.indexOf("export function Section"));
-  assert.match(head, /\{actions && <div className="flex shrink-0 flex-wrap items-center gap-2 \*:data-\[slot=button\]:h-8 \*:data-\[slot=button\]:gap-1">\{actions\}<\/div>\}/);
+  // ORB-325 1: 같은 묶음에 폭 상한·이유 줄 자리가 더해졌다 — 단추 32px 맞춤은 그대로
+  assert.match(head, /\{actions && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 lg:max-w-\[min\(36rem,55%\)\] \*:data-\[slot=button\]:h-8 \*:data-\[slot=button\]:gap-1 [^"]*">\{actions\}<\/div>\}/);
   assert.match(head, /<header className="relative flex flex-col gap-4 pb-6 lg:flex-row lg:items-end lg:justify-between">/);
   assert.doesNotMatch(head, /sm:flex-row/, "768 에서 거르기 상자가 부제를 누른다");
   assert.match(ui("components/ui/button.tsx"), /data-slot="button"/, "머리 크기 맞춤이 기대는 표지가 없다");

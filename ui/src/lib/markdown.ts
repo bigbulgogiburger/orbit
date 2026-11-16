@@ -1,20 +1,41 @@
-// 머리글·문단·목록·머리말(---)·굵게(**)만 읽는다. 링크·HTML 등은 계속 글자다.
+// 머리글·문단·목록·머리말(---)·굵게(**)·인라인 코드(`)만 읽는다. 링크·HTML 등은 계속 글자다.
 export type MarkdownBlock =
   | { kind: "frontmatter"; text: string }
   | { kind: "heading"; level: number; text: string }
   | { kind: "paragraph"; text: string }
   | { kind: "list"; ordered: boolean; start: number; items: { text: string; children: MarkdownBlock[] }[] };
 
-/** 굵게(**글**)를 나눈다(ORB-263) — 짝이 맞는 것만, 나머지 별표는 글자 그대로. */
-export function inlineParts(text: string): { text: string; bold: boolean }[] {
-  const out: { text: string; bold: boolean }[] = [];
+type InlinePart = { text: string; bold: boolean; code?: true };
+const CODE_SPAN = /`([^`\n]+)`/g;
+const BOLD_SPAN = /\*\*(?=\S)(.+?)(?<=\S)\*\*/g;
+
+/** 글에서 인라인 코드(`글`)를 떼어 나눈다 — 짝 없는 백틱은 글자 그대로. */
+function codeParts(text: string, bold: boolean): InlinePart[] {
+  const out: InlinePart[] = [];
   let last = 0;
-  for (const m of text.matchAll(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g)) {
-    if (m.index > last) out.push({ text: text.slice(last, m.index), bold: false });
-    out.push({ text: m[1]!, bold: true });
+  for (const m of text.matchAll(CODE_SPAN)) {
+    if (m.index > last) out.push({ text: text.slice(last, m.index), bold });
+    out.push({ text: m[1]!, bold, code: true });
     last = m.index + m[0].length;
   }
-  if (last < text.length || out.length === 0) out.push({ text: text.slice(last), bold: false });
+  if (last < text.length || out.length === 0) out.push({ text: text.slice(last), bold });
+  return out;
+}
+
+/**
+ * 한 줄 안의 꾸밈을 나눈다 — 굵게(**글**, ORB-263)와 인라인 코드(`글`, ORB-325 11). 짝이 맞는 것만, 나머지 별표·백틱은 글자 그대로.
+ * 굵게 범위는 코드 칸을 가린 글에서 찾는다 — 코드 안 별표는 굵게가 아니고, 굵게 안의 코드(**필수 `name` 값**)는 굵은 코드다(Codex r1).
+ */
+export function inlineParts(text: string): InlinePart[] {
+  const masked = text.replace(CODE_SPAN, (m) => "x".repeat(m.length));
+  const out: InlinePart[] = [];
+  let last = 0;
+  for (const m of masked.matchAll(BOLD_SPAN)) {
+    if (m.index > last) out.push(...codeParts(text.slice(last, m.index), false));
+    out.push(...codeParts(text.slice(m.index + 2, m.index + m[0].length - 2), true));
+    last = m.index + m[0].length;
+  }
+  if (last < text.length || out.length === 0) out.push(...codeParts(text.slice(last), false));
   return out;
 }
 

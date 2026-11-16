@@ -132,6 +132,7 @@ export function SpecForm({
               ) : f.type === "textarea" ? (
                 <Textarea id={id} rows={3} placeholder={f.placeholder} required={f.required} value={String(vals[f.name] ?? "")} onChange={(e) => set(f.name, e.target.value)} />
               ) : (
+                // 고정폭은 값(id·주소)에만 — 한국어 자리표시 글은 비례 글꼴(#316 규칙, ORB-325 8·9)
                 <Input
                   id={id}
                   type={f.type === "number" ? "number" : "text"}
@@ -139,7 +140,7 @@ export function SpecForm({
                   required={f.required}
                   value={String(vals[f.name] ?? "")}
                   onChange={(e) => set(f.name, e.target.value)}
-                  className={cn(f.mono && "font-mono text-[13px]")}
+                  className={cn(f.mono && "font-mono text-[13px] placeholder:font-sans")}
                 />
               )}
               {f.pick?.(String(vals[f.name] ?? ""), (v) => set(f.name, v))}

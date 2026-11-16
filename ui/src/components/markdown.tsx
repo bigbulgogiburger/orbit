@@ -1,11 +1,13 @@
 import { cn } from "cn";
 import { inlineParts, parseMarkdown, type MarkdownBlock } from "@/lib/markdown";
 
-/** 굵게만 해석한 글 — 모든 글자는 React 가 이스케이프한다(ORB-263). */
+/** 굵게·인라인 코드만 해석한 글 — 모든 글자는 React 가 이스케이프한다(ORB-263·ORB-325 11). */
 function inline(text: string) {
   const parts = inlineParts(text);
-  if (parts.length === 1 && !parts[0]!.bold) return text; // 굵게가 없으면 글 그대로
-  return parts.map((p, i) => (p.bold ? <strong key={i} className="font-semibold">{p.text}</strong> : <span key={i}>{p.text}</span>));
+  if (parts.length === 1 && !parts[0]!.bold && !parts[0]!.code) return text; // 꾸밈이 없으면 글 그대로
+  return parts.map((p, i) =>
+    p.code ? <code key={i} className={cn("rounded bg-muted px-1 py-0.5 font-mono text-[0.9em]", p.bold && "font-semibold")}>{p.text}</code> : p.bold ? <strong key={i} className="font-semibold">{p.text}</strong> : <span key={i}>{p.text}</span>,
+  );
 }
 
 function Blocks({ blocks }: { blocks: MarkdownBlock[] }) {

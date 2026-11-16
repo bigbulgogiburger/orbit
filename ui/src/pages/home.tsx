@@ -263,7 +263,7 @@ function SummaryPill({ icon: I, n, label, tone, active, onClick }: { icon: typeo
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "flex items-center gap-2.5 rounded-2xl border border-transparent bg-card/80 py-2 pr-4 pl-2 text-left shadow-[var(--shadow-soft)] ring-1 ring-[var(--surface-ring)] backdrop-blur transition-all hover:-translate-y-0.5",
+        "flex min-w-0 items-center gap-2.5 rounded-2xl border border-transparent bg-card/80 py-2 pr-4 pl-2 text-left shadow-[var(--shadow-soft)] ring-1 ring-[var(--surface-ring)] backdrop-blur transition-all hover:-translate-y-0.5",
         n === 0 && "opacity-70",
         active && "ring-2 ring-primary/50",
       )}
@@ -271,9 +271,10 @@ function SummaryPill({ icon: I, n, label, tone, active, onClick }: { icon: typeo
       <span className={cn("flex size-9 items-center justify-center rounded-xl", toneCls[n > 0 ? tone : "muted"])}>
         <I className="size-[18px]" aria-hidden="true" />
       </span>
-      <span className="flex flex-col leading-tight">
+      <span className="flex min-w-0 flex-col leading-tight">
         <span className="tnum text-lg font-bold">{n}</span>
-        <span className="text-[11px] whitespace-nowrap text-muted-foreground">{label}</span>
+        {/* 좁은 폭(360 두 칸 격자)에서는 띄어쓰기에서 접는다 — nowrap 이면 '막힘·빈틈 15 · 경보 55' 가 칩 테두리 밖으로 나갔다(ORB-325 2) */}
+        <span className="text-[11px] break-keep text-muted-foreground sm:whitespace-nowrap">{label}</span>
       </span>
     </button>
   );

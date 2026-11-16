@@ -589,7 +589,8 @@ export function BudgetPage() {
               {o.incidents.map((i) => (
                 <li key={i.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5">
                   <StateBadge k={i.level} table={INCIDENT_STATE} />
-                  <span className="min-w-0 flex-1 truncate text-sm font-medium" title={i.scopeName}>
+                  {/* 이름·지표는 자르지 않는다 — 카드 링크·표지가 붙은 줄에서 'uat-budg…'·'전체 · 실…'로 잘려 어느 지표인지 안 보였다. 좁으면 다음 줄로(ORB-325 4·5) */}
+                  <span className="min-w-0 flex-[1_1_12rem] break-keep text-sm font-medium [overflow-wrap:anywhere]">
                     {i.scopeName}
                     {i.metric && <span className="text-muted-foreground"> · {METRIC[i.metric]}</span>}
                   </span>
