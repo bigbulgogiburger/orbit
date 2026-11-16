@@ -4,13 +4,14 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as server from "../../src/core/josa.ts";
 import { fieldName, invalidWhy, missingWhy } from "../../ui/src/lib/form-why.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
 
-const ROOT = new URL("../../", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const read = (p: string): string => readFileSync(join(ROOT, p), "utf8").replaceAll("\r\n", "\n");
 const obj = (w: string): string => server.josa(w, "을", "를");
 const subj = (w: string): string => server.josa(w, "이", "가");

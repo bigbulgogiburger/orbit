@@ -15,7 +15,7 @@ import { cleanup } from "./helpers.ts";
 after(cleanupAll);
 after(cleanup);
 
-const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8");
+const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 /** 띄어쓰기 없는 긴 글(주소 등) — UAT43 에서 308자로 배포 카드가 2729px 까지 늘어났다. */
 const LONG_WORD = `https://example.invalid/${"a".repeat(300)}`;
 /** 240자를 훌쩍 넘는 AI 지적(낱말 사이 띄어쓰기 있음). 끝 표식이 잘리지 않고 오는지 본다. */

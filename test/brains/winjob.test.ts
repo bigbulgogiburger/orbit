@@ -249,7 +249,7 @@ test("reject: 작업 개체 보조 프로세스를 못 띄우면 두뇌는 돌�
   assert.equal(r.closed, true);
   assert.equal(got.length, 4, "두뇌는 그래도 돌아야 한다");
   assert.equal(r.treeStopped, false);
-  assert.match(r.stderr, /작업 개체를 만들지 못했다/);
+  assert.match(r.stderr, /작업 개체를 만들지 못했어요/);
 });
 
 test("정상: 자손 없이 끝난 두뇌는 상자가 비어 treeStopped=true", { skip }, async () => {
@@ -342,7 +342,7 @@ test("reject: 보조 프로세스를 못 띄우거나·제때 준비되지 않�
   assert.match(missing.error, /보조 프로세스/);
   const slow = await openJob({ readyMs: 1 });
   assert.ok("error" in slow);
-  assert.match(slow.error, /준비되지 않았다/);
+  assert.match(slow.error, /준비되지 않았어요/);
 });
 
 test("reject: 넣을 수 없는 pid 는 이유를 돌려준다", { skip }, async () => {
@@ -499,7 +499,7 @@ for (const [name, thrown, said] of CASES) {
         },
       });
       assert.equal(r.ended, "spawn-error");
-      assert.match(r.stderr, new RegExp(`onSpawn 콜백이 실패해 실행을 멈춘다: ${said}`));
+      assert.match(r.stderr, new RegExp(`onSpawn 콜백이 실패해 실행을 멈춰요: ${said}`));
       assert.ok(pid > 0);
       assert.ok(await until(() => !alive(pid), 5000), "출발대가 살아 남았다");
       await later(1500); // 신호가 나갔다면 명령이 표식을 남길 시간
@@ -588,7 +588,7 @@ test("reject: 셸 없는 길도 작업 개체를 못 만들면 두뇌는 돌지�
   assert.equal(r.exitCode, 0);
   assert.equal(got.length, 4, "두뇌는 그래도 돌아야 한다");
   assert.equal(r.treeStopped, false);
-  assert.match(r.stderr, /작업 개체를 만들지 못했다/);
+  assert.match(r.stderr, /작업 개체를 만들지 못했어요/);
 });
 
 test("셸 없는 길 환경: 출발대는 Orbit 부모 환경(토큰·NODE_OPTIONS)을 물려받지 않고, 두뇌는 runStream 이 받은 env 를 그대로 받는다", { skip }, async () => {

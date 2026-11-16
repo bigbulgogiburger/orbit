@@ -464,7 +464,7 @@ test("정리 실패는 예외가 아니라 알림이다 — 정상 종료 뒤 �
   // 상자(작업 개체)가 있으면 남은 자식을 끝내 정리가 성공한다(아래 시험) — 정리 실패 길을 보려고 상자를 못 만들게 한다.
   const o = receiptOf(await run(s, { jobShell: join(s.home, "no-such-powershell.exe") }));
   assert.equal(o.receipt.result, "passed");
-  assert.ok(o.notes.some((n) => n.includes("작업 개체를 만들지 못했다")), JSON.stringify(o.notes));
+  assert.ok(o.notes.some((n) => n.includes("작업 개체를 만들지 못했어요")), JSON.stringify(o.notes));
   assert.ok(o.notes.some((n) => n.includes("정리 못 함")), JSON.stringify(o.notes));
   assert.equal(existsSync(o.receiptPath), true);
   // 남은 자식이 끝날 때까지 기다리며(최대 20초) 이 테스트가 만든 임시 폴더만 치운다 — 알림에 적힌 폴더 이름으로 고른다.

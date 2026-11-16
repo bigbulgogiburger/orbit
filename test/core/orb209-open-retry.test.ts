@@ -16,6 +16,12 @@ after(cleanupAll);
 const sqliteError = (errcode: number, message: string): Error => Object.assign(new Error(message), { code: "ERR_SQLITE_ERROR", errcode, errstr: message });
 const IOERR_TRUNCATE = 1546; // SQLITE_IOERR | (6 << 8) — 게이트 로그에 찍힌 값
 
+// -wal 자리를 폴더로 막는 진짜 고장은 운영체제마다 SQLite 가 내는 코드가 다르다(SQLite 3.53.4 실측, ORB-338).
+//   맥·리눅스: 새 설정 폴더면 SQLITE_IOERR(2570) · 이미 있는 DB 면 SQLITE_CANTOPEN(14)
+//   Windows  : 둘 다 SQLITE_CANTOPEN_ISDIR(526 = 14 | 2 << 8) — 새 폴더에서는 WAL 로 바꾸는 단계는 지나가고 첫 쓰기에서 난다
+// 그래서 Windows 에서는 이 방법으로 I/O 계열 오류를 만들 수 없다. 다시 시도 자체는 위의 대역 시험 세 건이 Windows 에서도 확인한다.
+const WAL_DIR_IS_NOT_IOERR = process.platform === "win32" ? "Windows 는 -wal 자리의 폴더를 SQLITE_CANTOPEN_ISDIR(526)로 알린다 — 이 방법으로는 I/O 오류가 나지 않는다(ORB-338)" : false;
+
 /** 진짜 연결을 열되, WAL 로 바꾸는 단계에서 처음 n 번은 주어진 오류를 던진다(게이트 로그의 실패 자리: PRAGMA journal_mode = WAL). */
 function flaky(n: number, err: () => Error) {
   const seen = { connects: 0, closed: 0 };
@@ -103,7 +109,8 @@ test("ORB-209 — a real CANTOPEN (the -wal path is a folder) is not retried and
           return new DatabaseSync(p);
         },
       }),
-    (e: unknown) => (e as { errcode?: number }).errcode === 14 && !(e instanceof OrbitError),
+    // 기본 코드(아래 8비트)로 본다 — Windows 는 같은 고장을 확장 코드 526(SQLITE_CANTOPEN_ISDIR)으로 알린다. 제품의 isIoError 와 같은 자.
+    (e: unknown) => ((e as { errcode?: number }).errcode ?? 0) > 0 && ((e as { errcode: number }).errcode & 0xff) === 14 && !isIoError(e) && !(e instanceof OrbitError),
   );
   assert.equal(connects, 1);
   assert.ok(Date.now() - started < 1000, "못 여는 오류에서 기다렸다");
@@ -111,7 +118,7 @@ test("ORB-209 — a real CANTOPEN (the -wal path is a folder) is not retried and
 
 // 대역 없는 진짜 SQLite I/O 오류 — 새 설정 폴더에서 -wal 자리가 잠깐 막혀 있으면 WAL 로 바꾸는 단계가 SQLITE_IOERR(2570)을 낸다(게이트 로그와 같은 자리).
 // 막은 것이 풀리면(쥔 프로세스가 놓음) 다음 시도에서 열린다.
-test("ORB-209 real fault — a real SQLITE_IOERR at 'PRAGMA journal_mode = WAL' (the -wal slot briefly blocked) is retried and opens once the slot is free", () => {
+test("ORB-209 real fault — a real SQLITE_IOERR at 'PRAGMA journal_mode = WAL' (the -wal slot briefly blocked) is retried and opens once the slot is free", { skip: WAL_DIR_IS_NOT_IOERR }, () => {
   const home = tmp("orbit-orb209-real-");
   const wal = join(home, `${DB_FILE}-wal`);
   mkdirSync(wal);
@@ -144,7 +151,7 @@ test("ORB-209 real fault — a real SQLITE_IOERR at 'PRAGMA journal_mode = WAL' 
   }
 });
 
-test("ORB-209 real fault — when the -wal slot stays blocked, the daemon's open path ends in the Korean message with SQLite's I/O code kept for diagnosis", () => {
+test("ORB-209 real fault — when the -wal slot stays blocked, the daemon's open path ends in the Korean message with SQLite's I/O code kept for diagnosis", { skip: WAL_DIR_IS_NOT_IOERR }, () => {
   const home = tmp("orbit-orb209-stuck-");
   mkdirSync(join(home, `${DB_FILE}-wal`));
   assert.throws(

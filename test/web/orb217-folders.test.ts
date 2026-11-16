@@ -19,7 +19,13 @@ function fakeHome(): string {
   mkdirSync(join(home, ".secret-stuff"));
   writeFileSync(join(home, "note.txt"), "파일은 목록에 안 나온다");
   symlinkSync(join(home, "alpha"), join(home, "linked"), process.platform === "win32" ? "junction" : "dir"); // 폴더 바로가기는 나온다
-  symlinkSync(join(home, "note.txt"), join(home, "note-link")); // 파일 바로가기는 안 나온다
+  try {
+    symlinkSync(join(home, "note.txt"), join(home, "note-link")); // 파일 바로가기는 안 나온다
+  } catch (e) {
+    // Windows 는 개발자 모드·관리자 권한 없이 파일 바로가기를 못 만든다(EPERM, junction 은 폴더만).
+    // 그때는 "파일 바로가기는 목록에 안 나온다" 확인만 빠지고 나머지 확인은 그대로 돈다 — 맥·리눅스에서는 늘 확인한다.
+    if (!(process.platform === "win32" && (e as NodeJS.ErrnoException).code === "EPERM")) throw e;
+  }
   return home;
 }
 
@@ -102,7 +108,7 @@ test("ORB-217 session tells the platform and the path example follows it", async
 });
 
 test("ORB-217 first setup and the top 'new' menu share one repo form with the folder picker (owner only)", () => {
-  const ui = (f: string) => readFileSync(new URL(`../../ui/src/${f}`, import.meta.url), "utf8");
+  const ui = (f: string) => readFileSync(new URL(`../../ui/src/${f}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
   const dialogs = ui("components/create-dialogs.tsx");
   assert.match(dialogs, /placeholder: repoPathExample\(session\?\.platform\)/);
   assert.match(dialogs, /\.\.\.\(owner \? \{ pick: \(value: string, set: \(v: string\) => void\) => <FolderPicker value=\{value\} onPick=\{set\} \/> \} : \{\}\)/);
@@ -137,7 +143,7 @@ test("ORB-241 후속(S030·S103): 관측 SSH 실행 파일 자리글도 이 PC �
   const { sshPathExample } = await import("../../ui/src/lib/folders.ts");
   assert.equal(sshPathExample("win32"), "C:\\Program Files\\Git\\usr\\bin\\ssh.exe");
   for (const p of ["darwin", "linux", undefined]) assert.equal(sshPathExample(p), "/usr/bin/ssh", String(p));
-  const o = readFileSync(new URL("../../ui/src/pages/observe.tsx", import.meta.url), "utf8");
+  const o = readFileSync(new URL("../../ui/src/pages/observe.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   assert.match(o, /input\("sshPath", "SSH 실행 파일 \(비우면 PATH 의 ssh\)",\n\s+"text", sshPathExample\(session\?\.platform\)\)/);
   assert.doesNotMatch(o, /Program Files/, "Windows 경로가 고정 자리글로 남았다");
 });

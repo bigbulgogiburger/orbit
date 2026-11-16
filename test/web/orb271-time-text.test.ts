@@ -5,8 +5,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { deadlineText, localStamp, localizeTimes, span } from "../../ui/src/lib/format.ts";
 
-const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8");
-const src = (p: string): string => readFileSync(new URL(`../../src/${p}`, import.meta.url), "utf8");
+const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
+const src = (p: string): string => readFileSync(new URL(`../../src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const ISO = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z/;
 
 test("ORB-271 같은 기한은 한 꼴 — 홈 알림 본문의 '(UTC)' 줄과 일감 상세의 기한이 같은 글, ISO·UTC 원문이 남지 않는다", () => {

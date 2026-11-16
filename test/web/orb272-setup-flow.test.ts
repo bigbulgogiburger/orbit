@@ -138,7 +138,7 @@ test("ORB-272 S042: 키만 바꿔도, 확인하는 도중 지우고 같은 설�
   assert.equal(recordProbe(app, raceProfile, pass, started), false, "지우기 전에 시작한 확인을 새 두뇌에 남겼다");
   assert.equal((await listed(o, "race")).lastProbe, null);
   // 확인 API 도 시작할 때의 세대를 넘긴다
-  assert.match(readFileSync(new URL("../../src/web/api/core.ts", import.meta.url), "utf8"), /const ticket = probeTicket\(app, profile\.name\);[^\n]*\n\s*const p = await probeBrain\(app, profile, true\);\n\s*recordProbe\(app, profile, p, ticket\);/);
+  assert.match(readFileSync(new URL("../../src/web/api/core.ts", import.meta.url), "utf8").replaceAll("\r\n", "\n"), /const ticket = probeTicket\(app, profile\.name\);[^\n]*\n\s*const p = await probeBrain\(app, profile, true\);\n\s*recordProbe\(app, profile, p, ticket\);/);
 });
 
 test("ORB-272 목록에 붙은 연결 확인 칸(lastProbe·probeGen)은 고쳐 저장할 때 다시 보내지 않는다 — 확인한 두뇌도 그대로 고칠 수 있다", async () => {

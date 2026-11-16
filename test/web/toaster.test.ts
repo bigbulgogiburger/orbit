@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-const SRC = readFileSync(new URL("../../ui/src/components/toaster.tsx", import.meta.url), "utf8");
+const SRC = readFileSync(new URL("../../ui/src/components/toaster.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n");
 
 /** 큰따옴표 글자 조각(클래스 이름들)을 모두 꺼낸다. */
 const literals = (src: string): string[] => [...src.matchAll(/"([^"\n]*)"/g)].map((m) => m[1] ?? "");

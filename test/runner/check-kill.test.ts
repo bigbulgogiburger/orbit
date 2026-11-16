@@ -88,7 +88,7 @@ test("상자: 정상 종료한 검사가 남긴 detached 자식도 상자째 끝
       assert.equal(wts.length, 1, "임시 책상이 남았다");
     } else {
       assert.equal(alive(left as number), true, "대조: 상자가 없으면 남긴 자식이 그대로 산다(시험 전제)");
-      assert.ok(o.notes.some((n) => n.includes("작업 개체를 만들지 못했다")), JSON.stringify(o.notes));
+      assert.ok(o.notes.some((n) => n.includes("작업 개체를 만들지 못했어요")), JSON.stringify(o.notes));
     }
   }
 });
@@ -182,5 +182,5 @@ test("검사 도중 상자를 쥔 보조가 죽으면(명령은 종료 코드 0 
   if (o.kind !== "receipt") return;
   assert.notEqual(o.receipt.result, "passed", `끊긴 typecheck 가 통과로 남았다: ${JSON.stringify(o.receipt.commands)}`);
   assert.equal(o.receipt.commands[0]?.exitCode, "unknown");
-  assert.ok(o.notes.some((n) => n.includes("비었음을 확인하지 못했다")), JSON.stringify(o.notes));
+  assert.ok(o.notes.some((n) => n.includes("비었음을 확인하지 못했어요")), JSON.stringify(o.notes));
 });

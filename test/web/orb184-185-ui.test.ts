@@ -33,7 +33,7 @@ const fakeApi = {
 };
 
 function load(file: string, extra: string, mocks: Mocks = {}, states: unknown[] = []) {
-  const source = readFileSync(new URL(`../../ui/src/${file}`, import.meta.url), "utf8") + extra;
+  const source = readFileSync(new URL(`../../ui/src/${file}`, import.meta.url), "utf8").replaceAll("\r\n", "\n") + extra;
   const module = { exports: {} as Record<string, any> };
   let stateIndex = 0;
   const react = {
@@ -275,9 +275,9 @@ test("ORB-243 맡기기 보류가 지켜볼 가지 때문이면 프로젝트 화
   assert.equal(setupLib.watchHoldHref(hold, null), null);
   eq(setupLib.parseWatchBranches(" main, ,develop"), ["main", "develop"]);
   // 맡기기 두 곳(일감 화면·일감 대화)이 같은 판정으로 길을 붙이고, 붙이기 알림은 지켜볼 가지를 보인다
-  for (const f of ["pages/work.tsx", "components/work-chat.tsx"]) assert.match(readFileSync(new URL(`../../ui/src/${f}`, import.meta.url), "utf8"), /watchHoldHref\(/, f);
+  for (const f of ["pages/work.tsx", "components/work-chat.tsx"]) assert.match(readFileSync(new URL(`../../ui/src/${f}`, import.meta.url), "utf8").replaceAll("\r\n", "\n"), /watchHoldHref\(/, f);
   // ORB-272: 붙이기 알림 글은 lib/setup.ts 의 attachToast 로 옮겼다(다시 붙이기와 가르려고) — 처음 붙였으면 여전히 지켜볼 가지를 보인다
-  assert.match(readFileSync(new URL("../../ui/src/components/create-dialogs.tsx", import.meta.url), "utf8"), /const t = attachToast\(p\);/);
+  assert.match(readFileSync(new URL("../../ui/src/components/create-dialogs.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n"), /const t = attachToast\(p\);/);
   assert.match(setupLib.attachToast({ name: "shop", watchBranches: ["main"] }).text, /^붙였어요: shop — 지켜볼 가지 main$/);
 });
 
@@ -543,9 +543,9 @@ test("ORB-272 S004: 양식 탭도 프로젝트 기본은 '없음' — 말없이 
   // 프로젝트 화면에서 연 창(preset)은 그 프로젝트 그대로
   assert.equal(agentForm("owner", { projectId: "p1" }).fields.find((x) => x.name === "projectId")!.value, "p1");
   // 설명 탭도 같은 기본(preset 없으면 '')
-  assert.match(readFileSync(new URL("../../ui/src/components/create-dialogs.tsx", import.meta.url), "utf8"), /<AgentBuilder\n\s+projectId=\{preset\.projectId \?\? ""\}/);
+  assert.match(readFileSync(new URL("../../ui/src/components/create-dialogs.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n"), /<AgentBuilder\n\s+projectId=\{preset\.projectId \?\? ""\}/);
   // 꺼진 이유는 단추 아래 한 줄로, Enter 로도 보내지 않는다
-  const sf = readFileSync(new URL("../../ui/src/components/spec-form.tsx", import.meta.url), "utf8");
+  const sf = readFileSync(new URL("../../ui/src/components/spec-form.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   assert.match(sf, /disabled=\{busy \|\| why !== null\} aria-describedby=/);
   assert.match(sf, /if \(pending\.current \|\| why !== null\) return;/);
 });

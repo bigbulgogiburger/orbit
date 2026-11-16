@@ -18,7 +18,7 @@ import { budgetAdmission } from "../../src/budget/budget.ts";
 import { cleanup, memApp } from "./helpers.ts";
 
 after(cleanup);
-const read = (p: string): string => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
+const read = (p: string): string => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const api = (status: number, code: string, message: string, detail?: unknown) => new ApiError(status, { code, message, detail });
 
 // ── 「새로 읽기」는 버전 충돌에만 (B-12) ──
