@@ -16,7 +16,7 @@ import { cleanup } from "./helpers.ts";
 for (const n of new Set(Object.values(REQUIRED_ADMISSIONS).flat())) if (!hasAdmission(n)) registerAdmission(n, () => ({ ok: true }));
 after(cleanup);
 
-const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8");
+const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 
 /** 한 JSX 묶음 안의 key 식(짝 맞는 중괄호 안 글자) 목록 — `pickup:${a.id}:${a.version}` 처럼 안에 중괄호가 있어도. */
 function keysIn(jsx: string): string[] {
@@ -51,7 +51,7 @@ test("ORB-288 S75 — no screen gives two elements the same version-bound key (t
   const files = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".tsx"));
   assert.ok(files.length > 20, "화면 소스를 못 읽었다");
   for (const f of files) {
-    const keys = keysIn(readFileSync(new URL(f, dir), "utf8")).filter((k) => k.includes(".version"));
+    const keys = keysIn(readFileSync(new URL(f, dir), "utf8").replaceAll("\r\n", "\n")).filter((k) => k.includes(".version"));
     assert.equal(new Set(keys).size, keys.length, `${f}: 판(version)에 묶인 key 가 두 번 나온다 — ${keys.join(" | ")}`);
   }
 });

@@ -9,8 +9,8 @@ import { makeApp } from "../../src/core/app.ts";
 import { ensureDeploy, lastVerify, recordVerify } from "../../src/deploy/store.ts";
 import { tmp, cleanupAll } from "../runner/helpers.ts";
 
-const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8");
-const src = (p: string): string => readFileSync(new URL(`../../src/${p}`, import.meta.url), "utf8");
+const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
+const src = (p: string): string => readFileSync(new URL(`../../src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 test.after(cleanupAll);
 
 test("ORB-273 마지막 대상 확인: 실패 이유는 코드만 남고(원문·비밀 없음) 다음 확인이 덮는다", () => {

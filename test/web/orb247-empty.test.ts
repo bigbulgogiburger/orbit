@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { NEED_PROJECT, agentAction, deployNeed, observeNeed, quietLead, workNeed } from "../../ui/src/lib/empty.ts";
 
-const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8");
+const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const brain = (name: string) => ({ name, kind: "claude-code", label: name, model: null, permission: "workspace-write", timeoutSec: 900 });
 const P = [{ id: "p1" }, { id: "p2" }];
 

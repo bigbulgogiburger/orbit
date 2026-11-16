@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { FEED_MOTION_MAX, feedMotion, repeatsAuthor } from "../../ui/src/lib/feed-motion.ts";
 
-const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8");
+const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const headerOf = (src: string): string => {
   const at = src.indexOf("<PageHeader");
   assert.ok(at >= 0, "PageHeader 가 없다");

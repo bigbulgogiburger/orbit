@@ -10,7 +10,7 @@ import { HELD_LABEL, samePolicy } from "../../ui/src/lib/budget-view.ts";
 import { cleanup, memApp } from "./helpers.ts";
 
 after(cleanup);
-const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8");
+const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const zero = { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 };
 
 test("ORB-268 원장: '두뇌 줄만'은 두뇌 없는 관측 읽기 줄을 빼고, 두뇌 부르기 전에 보류된 줄은 모두 멈춤·시작 전 보류로 표지", () => {
@@ -38,7 +38,7 @@ test("ORB-268 원장: '두뇌 줄만'은 두뇌 없는 관측 읽기 줄을 빼�
   assert.equal(heldOf("reported", "held", "ESTOP"), null, "비용이 있는 줄은 보류 표지가 아니다");
   assert.equal(heldOf("none", "succeeded", "ESTOP"), null);
   assert.equal(HELD_LABEL.estop, "모두 멈춤으로 보류");
-  const api = readFileSync(new URL("../../src/web/api/budget.ts", import.meta.url), "utf8");
+  const api = readFileSync(new URL("../../src/web/api/budget.ts", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   assert.match(api, /brainOnly: query\.get\("brainOnly"\) === "1",/);
   const b = ui("pages/budget.tsx");
   assert.match(b, /useState\(true\);\n {2}const q = useApi<\{ events: CostEvent\[\]; totals: Sum \}>\(`\/api\/costs\?limit=100\$\{brainOnly \? "&brainOnly=1" : ""\}`\);/, "기본이 '두뇌 줄만'이 아니다");

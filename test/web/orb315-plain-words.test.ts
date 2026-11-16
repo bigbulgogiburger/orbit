@@ -22,7 +22,7 @@ import { initRepo, projectFiles, tapScript } from "../runner/helpers.ts";
 import { cleanup, memApp } from "./helpers.ts";
 
 after(cleanup);
-const read = (p: string): string => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
+const read = (p: string): string => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const UTC_DAY = "창이 끝나는 2026-11-16 0시(UTC)에 풀려요";
 
 test("ORB-315 1 착수 카드: 후보 검사 고지에 영어 사유 코드가 문장 속에 없다", () => {

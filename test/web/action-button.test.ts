@@ -3,13 +3,14 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import { STATE } from "../../ui/src/lib/labels.ts";
 import { heldToast } from "../../ui/src/lib/plain.ts";
 import { CLOSE_CHAT_CONFIRM, brainDeleteConfirm, builderDirty, closeAsk, objectParticle, retireConfirm, secretDeleteConfirm, type CloseEvent } from "../../ui/src/lib/confirm.ts";
 
-const source = readFileSync(new URL("../../ui/src/components/common.tsx", import.meta.url), "utf8");
+const source = readFileSync(new URL("../../ui/src/components/common.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n");
 type Node = { type: string; props: Record<string, any>; children: unknown[] };
 
 function harness(shared?: any) {
@@ -273,7 +274,7 @@ test("ORB-124: ok 가 {text, tone} 을 주면 그 색으로, 글만 주면 성�
 
 // 화면 소스의 실제 ok 콜백을 꺼내 실행한다(낱말 검사만으로는 실패 갈래를 "ok" 색으로 바꿔도 통과 — Codex r1).
 const uiRoot = new URL("../../ui/src/", import.meta.url);
-const uiRead = (f: string) => readFileSync(new URL(f.replaceAll("\\", "/"), uiRoot), "utf8");
+const uiRead = (f: string) => readFileSync(new URL(f.replaceAll("\\", "/"), uiRoot), "utf8").replaceAll("\r\n", "\n");
 function okCallbacks(): { where: string; expr: string }[] {
   const out: { where: string; expr: string }[] = [];
   for (const f of readdirSync(uiRoot, { recursive: true }).map(String).filter((x) => x.endsWith(".tsx"))) {
@@ -596,19 +597,19 @@ test("행동 없이 Tab으로 온 단추의 늦은 제거는 BODY를 유지한�
 
 // ── ORB-251 — 되돌릴 수 없는 일은 확인창을 거치고, 확인창은 무엇이 사라지는지 말한다 ──
 const uiFiles = (dir: URL): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-  e.isDirectory() ? uiFiles(new URL(`${e.name}/`, dir)) : /\.tsx?$/.test(e.name) ? [new URL(e.name, dir).pathname] : []);
+  e.isDirectory() ? uiFiles(new URL(`${e.name}/`, dir)) : /\.tsx?$/.test(e.name) ? [fileURLToPath(new URL(e.name, dir))] : []);
 /** 금고 비밀을 지우는 del 호출(경로에 /secret·/key·?field=)마다 그것을 감싼 요소(<ActionButton …> 또는 트래커의 <SecretDelete …/>). */
 function secretDeletes(): { file: string; tag: string; el: string }[] {
   const out: { file: string; tag: string; el: string }[] = [];
   for (const file of uiFiles(new URL("../../ui/src/", import.meta.url))) {
-    const text = readFileSync(file, "utf8");
+    const text = readFileSync(file, "utf8").replaceAll("\r\n", "\n");
     for (const m of text.matchAll(/\bdel(?:<[^>]*>)?\(/g)) {
       const call = text.slice(m.index, text.indexOf("\n", m.index)); // 경로 안의 enc(…) 괄호 때문에 줄 끝까지 본다
       if (!/secret|\/key\b|\?field=/.test(call)) continue;
       const a = text.lastIndexOf("<ActionButton", m.index), b = text.lastIndexOf("<SecretDelete", m.index);
       const tag = b > a ? "SecretDelete" : a >= 0 ? "ActionButton" : "";
       const close = tag === "SecretDelete" ? text.indexOf("/>", m.index) : text.indexOf("</ActionButton>", m.index);
-      out.push({ file: file.replace(/.*\/ui\/src\//, ""), tag, el: text.slice(Math.max(a, b), close) });
+      out.push({ file: file.replaceAll("\\", "/").replace(/.*\/ui\/src\//, ""), tag, el: text.slice(Math.max(a, b), close) });
     }
   }
   return out;
@@ -623,7 +624,7 @@ test("ORB-251 모든 금고 비밀 지우기는 확인창(confirm)을 거친다 
     assert.match(f.el, /\bdanger\b/, `${f.file}: 지우기 확인은 위험 색`);
   }
   // 트래커는 작은 SecretDelete 가 ActionButton 을 감싼다 — 그 안에서 확인창을 붙이는지.
-  const trackers = readFileSync(new URL("../../ui/src/pages/trackers.tsx", import.meta.url), "utf8");
+  const trackers = readFileSync(new URL("../../ui/src/pages/trackers.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   assert.match(trackers, /function SecretDelete[\s\S]{0,500}<ActionButton [^>]*confirm=\{c\.body\}[^>]*danger/);
   assert.ok(found.some((f) => f.file === "pages/trackers.tsx" && f.tag === "SecretDelete"));
 });
@@ -652,7 +653,7 @@ test("ORB-251 두뇌 지우기 확인 — 되돌릴 수 없음 · 금고 키도 
   assert.doesNotMatch(brainDeleteConfirm({ name: "gpt", auth: { mode: "vault-key" }, keyPresent: false }, []).body, /API 키/, "키가 없으면 키 말은 안 한다");
   const many = brainDeleteConfirm({ name: "x" }, ["a", "b", "c", "d", "e"].map((n) => ({ name: n, brain: "x", status: "active" as const })));
   assert.match(many.body, /a, b, c 외 2명/);
-  const page = readFileSync(new URL("../../ui/src/pages/brains.tsx", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../../ui/src/pages/brains.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   assert.match(page, /const ask = brainDeleteConfirm\(b, useDir\(\)\.agents\);/); assert.match(page, /confirm=\{ask\.body\}/);
 });
 test("ORB-251 은퇴 확인 — 멈추는 것 목록과 되돌릴 수 없음, 은퇴한 에이전트 화면은 고치는 칸이 없다", () => {
@@ -660,7 +661,7 @@ test("ORB-251 은퇴 확인 — 멈추는 것 목록과 되돌릴 수 없음, �
   assert.equal(r.title, "리뷰어를 은퇴시킬까요?");
   assert.deepEqual(r.lines.map((l) => l.split(" ")[0]), ["하트비트로", "일을", "대화·지침·두뇌·꾸미기를", "되돌릴"]);
   assert.match(r.lines.join(" "), /되돌릴 수 없어요 — 다시 쓰려면 새 에이전트를 만들어야 해요/);
-  const org = readFileSync(new URL("../../ui/src/pages/org.tsx", import.meta.url), "utf8");
+  const org = readFileSync(new URL("../../ui/src/pages/org.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   assert.match(org, /confirmTitle=\{retireConfirm\(a\.name\)\.title\}/);
   assert.match(org, /confirm=\{retireConfirm\(a\.name\)\.lines\.map/);
   assert.doesNotMatch(org, /을 은퇴시켜요\./);
@@ -686,16 +687,16 @@ test("ORB-251 설명해서 만들기 대화 중 Esc·바깥·닫기 단추는 �
   // Codex r1: 묻는 중 '양식으로 직접'(대화 칸이 사라짐 → clean) 뒤 저장해 닫혀도, 다음 창에 묻기가 남지 않는다.
   const leak = run([["request", true], ["clean", false]]);
   assert.equal(leak.at(-1), "clean:-:열림");
-  const dlg = readFileSync(new URL("../../ui/src/components/create-dialogs.tsx", import.meta.url), "utf8");
+  const dlg = readFileSync(new URL("../../ui/src/components/create-dialogs.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   assert.match(dlg, /<Dialog open=\{intent !== null\} onOpenChange=\{onOpenChange\}>/);
   assert.match(dlg, /if \(!o\) step\("request"\);/);
   assert.match(dlg, /if \(!dirty\) setAskClose\(closeAsk\("clean", dirty\)\.asking\);\s*\}, \[dirty\]\);/, "대화가 비면 묻기를 지운다");
   assert.match(dlg, /onClick=\{\(\) => step\("confirm"\)\}>\s*닫기/); assert.match(dlg, /onClick=\{\(\) => step\("keep"\)\}>\s*계속 쓰기/);
   assert.match(dlg, /\{askClose && dirty && \(/); assert.match(dlg, /\{CLOSE_CHAT_CONFIRM\}/);
-  const builder = readFileSync(new URL("../../ui/src/components/agent-builder.tsx", import.meta.url), "utf8");
+  const builder = readFileSync(new URL("../../ui/src/components/agent-builder.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   assert.match(builder, /const dirty = builderDirty\(text, session\?\.chat\.length \?\? 0\);/);
   assert.match(builder, /createDirtyStore\.set\(dirty\)/); assert.match(builder, /\(\) => \(\) => createDirtyStore\.set\(false\)/);
-  const store = readFileSync(new URL("../../ui/src/lib/store.ts", import.meta.url), "utf8");
+  const store = readFileSync(new URL("../../ui/src/lib/store.ts", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   assert.match(store, /export const closeCreate = \(\) => \{\s*createDirtyStore\.set\(false\);/, "저장 뒤 닫기·확인한 닫기는 다음 창에 물음을 남기지 않는다");
 });
 test("ORB-251 감사(J-33) 할 수 없는 일의 확인창은 실행 단추 없이 「닫기」만 — 실행 장소·두뇌", () => {
@@ -706,9 +707,9 @@ test("ORB-251 감사(J-33) 할 수 없는 일의 확인창은 실행 단추 없�
   h.close(); assert.equal(h.calls, 0);
   const ok = harness(); ok.click();
   assert.notEqual(ok.find("AlertDialogAction"), undefined); assert.deepEqual(ok.find("AlertDialogCancel")!.children, ["취소"]);
-  const exec = readFileSync(new URL("../../ui/src/pages/exec.tsx", import.meta.url), "utf8");
+  const exec = readFileSync(new URL("../../ui/src/pages/exec.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   assert.match(exec, /const delAsk = execDeleteConfirm\(l\.name, l\.usedBy\.length\);/); assert.match(exec, /blocked=\{delAsk\.blocked\}/);
-  const brains = readFileSync(new URL("../../ui/src/pages/brains.tsx", import.meta.url), "utf8");
+  const brains = readFileSync(new URL("../../ui/src/pages/brains.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   assert.match(brains, /blocked=\{ask\.users\.length > 0\}/);
 });
 // ── ORB-261 — 같은 순간 두 번 누르기(빠른 두 번 클릭·엔터+클릭)는 요청 한 번 ──
@@ -737,7 +738,7 @@ function specForm(onSubmit: (v: unknown) => Promise<void>) {
     useId: () => "id",
   };
   const toasts: unknown[] = [];
-  runInNewContext(transformSync(readFileSync(new URL("../../ui/src/components/spec-form.tsx", import.meta.url), "utf8"), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
+  runInNewContext(transformSync(readFileSync(new URL("../../ui/src/components/spec-form.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n"), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
     module, exports: module.exports, Error, Fragment: "Fragment",
     jsx: (type: unknown, props: Record<string, any> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     require(name: string) {
@@ -770,7 +771,7 @@ test("ORB-261 만들기 양식(SpecForm): 다시 그리기 전에 두 번 제출
   assert.equal(n, 2, "실패한 뒤 양식이 잠긴 채로 남았다");
 });
 test("ORB-261 두뇌 만들기 양식도 그 자리에서 잠근다", () => {
-  const src = readFileSync(new URL("../../ui/src/components/brain-dialog.tsx", import.meta.url), "utf8");
+  const src = readFileSync(new URL("../../ui/src/components/brain-dialog.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   assert.match(src, /if \(busy \|\| pending\.current \|\| !owner\) return;/);
   assert.match(src, /pending\.current = true;\s*setBusy\(true\);/);
   assert.match(src, /\} finally \{\s*pending\.current = false;\s*setBusy\(false\);/);

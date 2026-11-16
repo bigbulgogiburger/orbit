@@ -120,7 +120,7 @@ test("reject: 감싼 검사(실행 장소)에서 시간 초과로 끊은 클라�
       return null;
     },
   });
-  const placeNote = (notes: readonly string[]): boolean => notes.some((n) => n.startsWith("실행 장소 문제") && n.includes("확인하지 못했다"));
+  const placeNote = (notes: readonly string[]): boolean => notes.some((n) => n.startsWith("실행 장소 문제") && n.includes("확인하지 못했어요"));
 
   const control = await runCheck({ repoDir: dir, home, env: { ...process.env }, wrap });
   assert.ok(control.kind === "receipt");

@@ -13,7 +13,7 @@ import * as text from "../../ui/src/lib/login-text.ts";
 import { assertSecHeaders, call, cleanup, client, login, memApp, serve } from "./helpers.ts";
 
 test.after(cleanup);
-const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8");
+const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 
 test("ORB-258 서버: 쓴 링크·틀린 링크는 401 그대로, 본문은 앱 화면(index.html — 같은 CSS·theme-init) · 쿠키 없음 · 링크 값 없음 · 보안 머리 그대로", async () => {
   const app = memApp();
@@ -117,7 +117,7 @@ test("ORB-258 명령 표기 한 가지 — 화면 글의 'orbit open' 은 늘 'n
       const p = rel + e.name;
       if (e.isDirectory()) walk(p + "/");
       else if (/\.(ts|tsx)$/.test(e.name) && p !== "lib/login-text.ts") {
-        const src = readFileSync(new URL(p, root), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/[^\n]*/g, "$1");
+        const src = readFileSync(new URL(p, root), "utf8").replaceAll("\r\n", "\n").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/[^\n]*/g, "$1");
         for (const m of src.matchAll(/(?<!npx )orbit open/g)) bad.push(`${p}: …${src.slice(Math.max(0, m.index! - 20), m.index! + 20)}…`);
       }
     }

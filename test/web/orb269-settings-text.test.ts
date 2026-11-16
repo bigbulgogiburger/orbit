@@ -10,7 +10,7 @@ import { AUDIT_ACTION, auditActionText, auditSubjectName } from "../../ui/src/li
 import { type Mock, gitlabMock, project, trackerApp } from "../tracker/helpers.ts";
 import { cleanupAll } from "../runner/helpers.ts";
 
-const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8");
+const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const TOKEN = "fake-probe-credential-abcdefghijklmnopqrstuvwxyz";
 
 /** 서버 소스의 audit(…) 동작 이름을 모두 모은다 — 글자 그대로·삼항 양쪽·`budget.${level}`(soft·hard). */
@@ -21,7 +21,7 @@ function serverActions(): Set<string> {
       const u = new URL(e.name + (e.isDirectory() ? "/" : ""), dir);
       if (e.isDirectory()) walk(u);
       else if (e.name.endsWith(".ts")) {
-        const src = readFileSync(u, "utf8");
+        const src = readFileSync(u, "utf8").replaceAll("\r\n", "\n");
         for (const m of src.matchAll(/\baudit\(\s*[^,]+,\s*[^,]+,\s*([^,]+?),\s*[^,]/g)) {
           const arg = m[1]!;
           for (const q of arg.matchAll(/["'`]([a-z][a-z0-9_.-]*(?:\$\{level\})?)["'`]/g)) {

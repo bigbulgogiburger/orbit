@@ -10,7 +10,7 @@ import { deployTargetsEmpty, onlyClosedWork, pickupAheadText, projectsEmptyHint 
 import { WHY_CREATE_SCOPED } from "../../ui/src/lib/permissions.ts";
 import { actionResultBody, actionRunToast } from "../../ui/src/lib/labels.ts";
 
-const read = (p: string): string => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
+const read = (p: string): string => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const count = (s: string, needle: string): number => s.split(needle).length - 1;
 
 test("ORB-329 1·2 배포 대상 칸: 「배포 대상 추가」 입구는 칸 머리 하나, 빈 상태 '아직 배포 대상이 없어요'는 한 번", () => {

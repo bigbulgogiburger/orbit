@@ -24,8 +24,8 @@ import { cardBadge } from "../../ui/src/lib/skills.ts";
 import { hideCodes, runLine, runSteps } from "../../ui/src/lib/run-text.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
-const ui = (p: string): string => readFileSync(join(ROOT, "ui", "src", p), "utf8");
-const src = (p: string): string => readFileSync(join(ROOT, "src", p), "utf8");
+const ui = (p: string): string => readFileSync(join(ROOT, "ui", "src", p), "utf8").replaceAll("\r\n", "\n");
+const src = (p: string): string => readFileSync(join(ROOT, "src", p), "utf8").replaceAll("\r\n", "\n");
 /** 진짜 lib/store.ts 를 React 없이 — 실패 알림(failToast)이 무엇을 띄우는지 본다. */
 function loadStore(): Record<string, any> {
   const module = { exports: {} as Record<string, any> };

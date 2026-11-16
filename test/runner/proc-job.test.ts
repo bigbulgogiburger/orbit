@@ -86,7 +86,7 @@ test("③ 상자에 못 넣으면 상자 없이 돌리고 그 사실을 note 로
     },
   });
   assert.equal(r.exitCode, 0, r.stderr);
-  assert.match(r.note ?? "", /작업 개체에 넣지 못했다\(가짜 실패\)/);
+  assert.match(r.note ?? "", /작업 개체에 넣지 못했어요\(가짜 실패\)/);
 });
 
 test("④ 끝난 뒤 상자가 비었음을 확인하지 못하면 종료 코드를 믿지 않고(unknown) 보조를 끝낸다", { skip }, async () => {
@@ -107,7 +107,7 @@ test("④ 끝난 뒤 상자가 비었음을 확인하지 못하면 종료 코드
     },
   });
   assert.equal(r.exitCode, "unknown", "확인 못 한 상자의 종료 코드 0 을 믿었다");
-  assert.match(r.note ?? "", /비었음을 확인하지 못했다/);
+  assert.match(r.note ?? "", /비었음을 확인하지 못했어요/);
   assert.equal(abandoned, true, "남았을지 모를 프로세스를 끝내지 않았다");
 });
 
@@ -130,7 +130,7 @@ test("⑤ 명령 도중 상자를 쥔 보조가 죽으면(명령은 종료 코�
   const r = await p;
   assert.ok(Date.now() - t0 < 14_000, "보조가 죽었는데 명령이 끝까지 돌았다(시험 전제가 깨짐)");
   assert.equal(r.exitCode, "unknown", `끊긴 명령의 종료 코드를 믿었다: ${String(r.exitCode)}`);
-  assert.match(r.note ?? "", /비었음을 확인하지 못했다/);
+  assert.match(r.note ?? "", /비었음을 확인하지 못했어요/);
   // 다음 명령은 새 보조로 정상 — 죽은 보조를 다시 쓰지 않는다.
   const again = await runCommand(nodeCmd("process.exit(0)"), d, cmdEnv(), 60, 1_000_000);
   assert.equal(again.exitCode, 0, again.stderr);

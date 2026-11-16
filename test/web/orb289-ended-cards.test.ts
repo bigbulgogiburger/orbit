@@ -15,7 +15,7 @@ import { cleanup, stubAdmissions, world } from "../delegate/helpers.ts";
 stubAdmissions();
 after(cleanup);
 
-const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8");
+const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const ENGLISH = /\b(?:deadline|view-changed|TARGET_UNAVAILABLE|CARD_EXPIRED|SETTINGS_CHANGED|VIEW_CHANGED)\b/;
 
 test("ORB-289 E-22 — a start card whose work item changed is stale the moment it is read: no '결정 대기', no answer accepted, reason in Korean", async () => {
