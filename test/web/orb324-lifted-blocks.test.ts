@@ -135,7 +135,7 @@ test("ORB-324 ③ 스킬 시험 칸: 모두 멈춤으로 막힌 지난 시험이
 test("ORB-324 ④ 모두 멈춤으로 보류된 실행 줄: 결과 문장과 서버 이유가 같은 말이면 한 번만(표지도 하나)", () => {
   const r = { kind: "skill-test", status: "held", outcome: "ESTOP", summary: "", error: "ESTOP: 모두 멈춤(ESTOP) 중이에요 — 사람이 누른 일도 새로 시작하지 않아요(하트비트에서 풀 수 있어요)" };
   const l = runLine(r);
-  assert.match(l.text, /모두 멈춤\(ESTOP\) 중이라 시작하지 않았어요/);
+  assert.match(l.text, /모두 멈춤 중이라 시작하지 않았어요/); // 표지 옆 문장에 '(ESTOP)' 원어는 빼고(ORB-327)
   assert.equal(l.reason, null, `같은 이유를 두 번 보였다: ${l.reason}`); // GUARD:orb324-estop-once
   assert.equal(l.reasonCode, null);
   assert.equal(l.code, "ESTOP");
