@@ -1,11 +1,11 @@
 // 승인 카드(git 밖 결정 — 무인 실행 허용·예산·스킬 등). 답(접수)과 적용은 따로, 본 화면 해시로 묶는다.
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { ArrowRight, Clock, Lightbulb } from "lucide-react";
 import { ActionButton, Actor, CodeHint, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { localizeTimes } from "@/lib/format";
 import { Markdown } from "@/components/markdown";
 import { ApplyRow, CardRecommend, answerOptions } from "@/components/card-answers";
-import { APPLIED_BODY_NOTE, endedCardView, kindLabel, receiptConfirmText, subjectText } from "@/lib/card-text";
+import { APPLIED_BODY_NOTE, endedCardView, kindLabel, receiptConfirmText, subjectParts } from "@/lib/card-text";
 import { cardBadge } from "@/lib/skills";
 import { Mascot } from "@/components/mascot";
 import { useApi } from "@/hooks/use-api";
@@ -14,13 +14,29 @@ import { ApiError, enc, post } from "@/lib/api";
 import { deployNextSteps } from "@/lib/deploy-text";
 import { RUN_ID_RE } from "@/lib/route";
 import { applyRoleBlock, applyToast, approvalAnswerBody, approvalApplyTargetOf, appliedLineText, approvalApplyText, changedSince, chosenLabel, receiptToast, seenOf } from "@/lib/decision";
-import { ACTION_RUN, ANSWER, APPROVAL_KIND, VIEW_ONLY_REASON, actionResultIsSentence, actionRunToast } from "@/lib/labels";
+import { ACTION_RUN, ANSWER, APPROVAL_KIND, VIEW_ONLY_REASON, actionResultBody, actionResultIsSentence, actionRunToast } from "@/lib/labels";
 import { answererText, applierText } from "@/lib/permissions";
 import { bumpChange, markShownFail, sessionStore, showFail, toast, useStore } from "@/lib/store";
 import { ANSWERED_ELSEWHERE, type AnswerWatch, type ApprovalMark, WATCH0, isStaleConflict, pendingFailVerdict, watchDone, watchMark, watchSent } from "@/lib/concurrent";
 import type { Approval, ObserveExecution } from "@/lib/types";
 
 /** 카드 상태 표지 — 적용된 카드는 답과 함께(✓ 적용됨 · 승인 / ✕ 적용됨 · 거절 / ◇ 적용됨 · 보류, 스킬 카드와 같은 모양 — ORB-289 S15). */
+/** 기록 칸 '대상' — 이름 조각은 글, 모르는 id 는 고정폭 칩(ORB-326). 원문은 풍선으로 남긴다. */
+function SubjectLine({ a }: { a: Approval }) {
+  const dir = useDir();
+  const nameOf = (id: string) => dir.projectOf(id)?.name ?? (id.startsWith("agt-") ? dir.agentOf(id)?.name : null) ?? dir.work.find((w) => w.id === id)?.title ?? null;
+  return (
+    <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 break-words" title={a.subjectKey}>
+      {subjectParts(a, nameOf).map((p, i) => (
+        <Fragment key={i}>
+          {i > 0 && <span aria-hidden="true">·</span>}
+          {p.id ? <IdChip id={p.text} /> : <span className="min-w-0 break-words">{p.text}</span>}
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
 function CardState({ a }: { a: Approval }) {
   const b = cardBadge(a);
   if (b === null) return <StateBadge k={a.status} />;
@@ -348,8 +364,10 @@ export function ApprovalPage({ id }: { id: string }) {
           <KV
             rows={[
               ["만든 이", <span className="flex flex-wrap items-center gap-2"><Actor actor={a.createdBy} /> <When iso={a.createdAt} className="text-xs" /></span>],
-              ["대상", <span className="break-words" title={a.subjectKey}>{subjectText(a.subjectKey, (id) => dir.projectOf(id)?.name ?? (id.startsWith("agt-") ? dir.agentOf(id)?.name : null))}</span>],
-              ["카드", <IdChip id={a.cardId} />],
+              ["대상", <SubjectLine a={a} />],
+              // '카드'는 주소·목록과 같은 이 판의 id, 판이 바뀌어도 같은 카드 지문(감사 cardId)은 따로(ORB-326 4)
+              ["카드", <IdChip id={a.id} />],
+              ["카드 지문", <IdChip id={a.cardId} />],
               a.answeredAt ? ["답한 때", <When iso={a.answeredAt} />] : null,
               a.appliedAt ? ["적용한 때", <When iso={a.appliedAt} />] : null,
             ]}
@@ -383,7 +401,7 @@ function ObserveRun({ a, exec, failed, refresh }: { a: Approval; exec: ObserveEx
         <StateBadge k={exec.status} table={ACTION_RUN} />
         <span className="text-xs text-muted-foreground">이미 한 번 실행했어요 — 같은 카드로 다시 실행하지 않아요</span>
       </p>
-      {exec.result && (actionResultIsSentence(exec.result) ? <p className="whitespace-pre-wrap break-words">{exec.result}</p> : <pre className="whitespace-pre-wrap break-words text-xs">{exec.result}</pre>)}
+      {exec.result && (actionResultIsSentence(exec.result) ? <p className="whitespace-pre-wrap break-words">{actionResultBody(exec.status, exec.result)}</p> : <pre className="whitespace-pre-wrap break-words text-xs">{exec.result}</pre>)}
       {exec.runId !== null && RUN_ID_RE.test(exec.runId) && (
         <a href={`#/runs?run=${enc(exec.runId)}`} className="text-xs text-primary hover:underline">
           실행 기록 보기

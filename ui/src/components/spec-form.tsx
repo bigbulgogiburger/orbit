@@ -40,6 +40,8 @@ export function SpecForm({
   className,
   columns = 1,
   blockWhy,
+  fieldError,
+  whyShownAbove = null,
 }: {
   fields: FieldSpec[];
   submitLabel: string;
@@ -49,6 +51,10 @@ export function SpecForm({
   columns?: 1 | 2;
   /** 지금 값으로는 보낼 수 없는 이유(ORB-272) — 있으면 제출 단추를 끄고 그 아래 이유 한 줄. */
   blockWhy?: (v: Readonly<Record<string, string | boolean>>) => string | null;
+  /** 서버 거절이 한 칸의 문제면(같은 이름 등) 4초 알림 대신 그 칸 아래 빨간 한 줄로 — 그 칸을 고치면 지운다(ORB-329 16, #273). */
+  fieldError?: (err: unknown) => { field: string; text: string } | null;
+  /** 양식 바로 위 안내가 이미 말한 이유 — blockWhy 가 이 글이면 단추는 끄되 아래 이유 줄을 또 쓰지 않는다(ORB-329 12). */
+  whyShownAbove?: string | null;
 }) {
   const uid = useId();
   const init = () => Object.fromEntries(fields.map((f) => [f.name, f.value ?? (f.type === "checkbox" ? false : "")])) as Record<string, string | boolean>;
@@ -56,8 +62,13 @@ export function SpecForm({
   const [busy, setBusy] = useState(false);
   // 같은 순간 두 번 제출(빠른 두 번 클릭·엔터+클릭)을 그 자리에서 막는다 — busy 는 다시 그린 뒤에야 단추를 끈다(ORB-261).
   const pending = useRef(false);
-  const set = (k: string, v: string | boolean) => setVals((s) => ({ ...s, [k]: v }));
+  const [fieldErr, setFieldErr] = useState<{ field: string; text: string } | null>(null);
+  const set = (k: string, v: string | boolean) => {
+    setVals((s) => ({ ...s, [k]: v }));
+    if (fieldErr?.field === k) setFieldErr(null);
+  };
   const why = blockWhy?.(vals) ?? null;
+  const whyLine = why !== null && why !== whyShownAbove ? why : null; // GUARD:orb329-why-once
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -80,7 +91,9 @@ export function SpecForm({
       await onSubmit(out);
       setVals(init());
     } catch (err) {
-      failToast(err);
+      const fe = fieldError?.(err) ?? null; // GUARD:orb329-field-error
+      if (fe !== null) setFieldErr(fe);
+      else failToast(err);
     } finally {
       pending.current = false;
       setBusy(false);
@@ -140,8 +153,15 @@ export function SpecForm({
                   required={f.required}
                   value={String(vals[f.name] ?? "")}
                   onChange={(e) => set(f.name, e.target.value)}
+                  aria-invalid={fieldErr?.field === f.name || undefined}
+                  aria-describedby={fieldErr?.field === f.name ? `${id}-err` : undefined}
                   className={cn(f.mono && "font-mono text-[13px] placeholder:font-sans")}
                 />
+              )}
+              {fieldErr?.field === f.name && (
+                <p id={`${id}-err`} role="alert" className="text-xs text-pretty text-bad">
+                  {fieldErr.text}
+                </p>
               )}
               {f.pick?.(String(vals[f.name] ?? ""), (v) => set(f.name, v))}
               {f.hint && <p className="text-xs text-muted-foreground">{f.hint}</p>}
@@ -161,13 +181,13 @@ export function SpecForm({
       })}
       <div className="flex flex-wrap items-center justify-end gap-2">
         {footer}
-        <Button type="submit" disabled={busy || why !== null} aria-describedby={why !== null ? `${uid}-why` : undefined} className="rounded-full px-5">
+        <Button type="submit" disabled={busy || why !== null} aria-describedby={whyLine !== null ? `${uid}-why` : undefined} className="rounded-full px-5">
           {busy && <Loader2 className="animate-spin" />}
           {submitLabel}
         </Button>
-        {why !== null && (
+        {whyLine !== null && (
           <p id={`${uid}-why`} className="basis-full text-right text-xs text-pretty text-muted-foreground">
-            {why}
+            {whyLine}
           </p>
         )}
       </div>

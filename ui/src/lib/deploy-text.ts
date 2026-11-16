@@ -152,3 +152,12 @@ export function deployNextSteps(code: string | null | undefined, o: { projectId?
   }
   return nextSteps(code, o.projectId);
 }
+
+/** 배포 기록 줄 — 처음 10줄, 누를 때마다 10줄 더(ORB-329 18·19). 서버는 최근 200건까지 준다(src/deploy/store.ts deployments). */
+export const DEPLOY_PAGE = 10;
+/** 더 볼 기록이 있으면 단추 글('13건 중 10건 보여요 — 3건 더 보기'), 없으면 null. */
+export function deployMoreText(total: number, shown: number): string | null {
+  if (shown >= total) return null;
+  const more = Math.min(DEPLOY_PAGE, total - shown);
+  return `${total}건 중 ${shown}건 보여요 — ${more}건 더 보기`; // GUARD:orb329-deploy-more
+}

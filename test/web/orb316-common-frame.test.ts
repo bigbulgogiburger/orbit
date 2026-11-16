@@ -69,10 +69,11 @@ test("ORB-316 2 관측 행동 결과: 안내 문장은 비례 글꼴(진단 이�
   assert.equal(actionResultIsSentence("실행 결과 모름 — 자동으로 다시 실행하지 않아요"), true, "옛 '실행 결과 모름' 글이 고정폭 pre 로 남는다");
   const o = ui("pages/observe.tsx");
   // ORB-314(실행 안 함·실패·모름은 문장)과 합침 — 성공이어도 안내 문장이면 비례(NOTE_CLASS), 성공한 서버 출력 원문만 pre
-  assert.match(o, /e\.status === "succeeded" && !actionResultIsSentence\(e\.result\)\n\s*\? <pre className="whitespace-pre-wrap break-all text-xs">\{e\.result\}<\/pre>\n[^\n]*\n\s*: <p className=\{NOTE_CLASS\} data-testid="action-result-note">\{e\.result\}<\/p>\}/);
+  // ORB-329 8: 문장 본문은 actionResultBody(표지가 말한 머리 떼기)를 지난다 — 비례 글꼴 NOTE_CLASS 는 그대로
+  assert.match(o, /e\.status === "succeeded" && !actionResultIsSentence\(e\.result\)\n\s*\? <pre className="whitespace-pre-wrap break-all text-xs">\{e\.result\}<\/pre>\n[^\n]*\n\s*: actionResultBody\(e\.status, e\.result\) !== "" && \(\s*<p className=\{NOTE_CLASS\} data-testid="action-result-note">\s*\{actionResultBody\(e\.status, e\.result\)\}\s*<\/p>\s*\)\}/);
   assert.doesNotMatch(/const NOTE_CLASS = "([^"]*)"/.exec(o)![1]!, /font-mono/);
   const a = ui("pages/approvals.tsx");
-  assert.match(a, /\{exec\.result && \(actionResultIsSentence\(exec\.result\) \? <p className="whitespace-pre-wrap break-words">\{exec\.result\}<\/p> : <pre/);
+  assert.match(a, /\{exec\.result && \(actionResultIsSentence\(exec\.result\) \? <p className="whitespace-pre-wrap break-words">\{actionResultBody\(exec\.status, exec\.result\)\}<\/p> : <pre/); // ORB-329 8: 표지가 말한 머리 떼기
 });
 
 test("ORB-316 4 오브 꾸미기: 주 단추 「두뇌에게 맡기기」는 맨 오른쪽, 이유 줄은 단추 줄 아래 오른쪽 · '새 오브' 빈 칸은 지금 오브와 같은 크기의 자리", () => {

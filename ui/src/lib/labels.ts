@@ -52,6 +52,22 @@ const RESULT_LEAD = /^(?:결과 모름|실행 결과 모름|실행했지만 실�
 export function actionResultIsSentence(result: string): boolean {
   return RESULT_LEAD.test(result.trim());
 }
+/** 결과 글 머리 중 상태 표지(✕ 실행했지만 실패·? 결과 모름·— 실행 안 함)가 이미 말한 부분. 실패의 괄호(종료 코드)는 살린다. */
+const BADGE_SAID: Readonly<Record<string, RegExp>> = {
+  failed: /^실행했지만 실패했어요(?:\(([^()]*)\))?\s*(?:—\s*)?/,
+  unknown: /^(?:실행 )?결과 모름\s*(?:—\s*)?/,
+  "not-run": /^실행하지 않았어요\s*(?:—\s*)?/,
+};
+/**
+ * 표지 옆 결과 본문 — 표지가 말한 상태를 본문 머리에서 다시 말하지 않는다(ORB-329 8: '✕ 실행했지만 실패' + '실행했지만 실패했어요(…)').
+ * 지울 머리가 없으면 그대로. 알림(actionRunToast)은 표지 없이 글만 보이므로 이것을 쓰지 않는다.
+ */
+export function actionResultBody(status: string, result: string): string {
+  const text = result.trim();
+  const m = Object.hasOwn(BADGE_SAID, status) ? BADGE_SAID[status]!.exec(text) : null; // GUARD:orb329-action-once
+  if (m === null) return text;
+  return [m[1]?.trim(), text.slice(m[0].length).trim()].filter((x) => x).join(" — ");
+}
 /**
  * 실행을 누른 직후 알림 글 — 서버가 준 결과(이미 가린 것). 결과 글이 스스로 상태를 말하면 그대로, 아니면(성공의 서버 출력 등) 표지 글자를 앞에
  * 한 번만 붙인다 — '결과 모름 — 결과 모름 — …' 처럼 같은 말이 두 번 나오지 않게(ORB-281).
@@ -147,8 +163,9 @@ export const SEVERITY: Record<string, StateMeta> = {
 /** 홈 '나를 기다리는 것' 표지 — 색만으로 두지 않고 기호도(ORB-314 I-20, #299 규칙). */
 export const ATTENTION: Record<string, { sym: string; label: string; tone: ToneName; verb: string }> = {
   decide: { sym: "◆", label: "결정 요청", tone: "brand", verb: "결정하러 가기" },
-  apply: { sym: "✓", label: "적용 대기", tone: "warn", verb: "적용하러 가기" },
-  gap: { sym: "▲", label: "빈틈", tone: "warn", verb: "살펴보기" },
+  // 승인 화면 표지와 같은 꼴(ORB-326 7) — ✓ 는 성공·적용됨에만, 빈틈은 겹치지 않게 △
+  apply: { sym: "▲", label: "접수됨 · 적용 대기", tone: "warn", verb: "적용하러 가기" },
+  gap: { sym: "△", label: "빈틈", tone: "warn", verb: "살펴보기" },
   blocked: { sym: "◇", label: "막힘", tone: "bad", verb: "풀러 가기" },
   alert: { sym: "■", label: "경보", tone: "bad", verb: "열어 보기" },
 };

@@ -11,7 +11,7 @@ import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { go } from "@/hooks/use-route";
 import { enc, post } from "@/lib/api";
-import { NEED_BRAIN, pickBrain, pickableBrains } from "@/lib/brains";
+import { NEED_BRAIN, brainPickText, pickBrain, pickableBrains } from "@/lib/brains";
 import { CLOSE_DRAFT, answeredLabel, busyNote, chatTag, chatText, draftLabel, keepMessage, sharedHeldReason, testToast, turnToast } from "@/lib/skill-draft";
 import { DRAFT_CLOSED_WHY, MAX_EXPECTATIONS, NO_DRAFT_WHY, OLD_ITERATION_WHY, draftButtonWhy, draftLockWhy, evalsWhy, firstWhy } from "@/lib/form-why";
 import { WHY_VIEWER } from "@/lib/permissions";
@@ -38,18 +38,20 @@ export function DraftLauncher({ readOnly, isOwner, targetSkillId }: { readOnly: 
   const project = target || defaultProject.current || (isOwner ? "global" : "");
   const usable = pickableBrains(brains.data);
   const chosenBrain = pickBrain(brain, usable);
+  // 두뇌가 0 이면 고를 칸 대신 바로 위 '먼저 두뇌를 연결해 주세요' 한 줄이 이유다 — 단추 아래에 '골라 주세요'를 또 쓰지 않는다(ORB-329 10·11)
+  const noBrain = brains.data !== undefined && usable.length === 0;
   const startWhy = firstWhy([readOnly, WHY_VIEWER], [!chosenBrain, brains.data === undefined ? "두뇌 목록을 읽는 중이에요" : "쓸 수 있는 두뇌를 골라 주세요"], [!targetSkillId && !project, "만들 범위(프로젝트)를 골라 주세요 — 프로젝트가 없으면 먼저 만들어 주세요"]);
   return <div className="space-y-2">
     {!targetSkillId && <NativeSelect aria-label="만들기 범위" value={project} onChange={(e) => setTarget(e.target.value)}>
       {dir.projects.map((p) => <NativeSelectOption key={p.id} value={p.id}>{p.name}</NativeSelectOption>)}
       <NativeSelectOption value="global" disabled={!isOwner}>전체 — owner 만</NativeSelectOption>
     </NativeSelect>}
-    <NativeSelect aria-label="만들기 두뇌" value={chosenBrain} onChange={(e) => setBrain(e.target.value)} disabled={readOnly || brains.loading || usable.length === 0}>
-      {usable.map((b) => <NativeSelectOption key={b.name} value={b.name}>{b.label} · {b.name}{b.kind === "fake" ? " (시험용)" : ""}</NativeSelectOption>)}
-    </NativeSelect>
-    {brains.data !== undefined && usable.length === 0 && <p className="text-xs text-pretty text-warn"><span aria-hidden="true">▲</span> {NEED_BRAIN} <a href="#/brains" className="font-medium underline">두뇌 화면으로 가기</a></p>}
+    {!noBrain && <NativeSelect aria-label="만들기 두뇌" value={chosenBrain} onChange={(e) => setBrain(e.target.value)} disabled={readOnly || brains.loading || usable.length === 0}>
+      {usable.map((b) => <NativeSelectOption key={b.name} value={b.name}>{brainPickText(b)}{b.kind === "fake" ? " (시험용)" : ""}</NativeSelectOption>)}
+    </NativeSelect>}
+    {noBrain && <p className="text-xs text-pretty text-warn"><span aria-hidden="true">▲</span> {NEED_BRAIN} <a href="#/brains" className="font-medium underline">두뇌 화면으로 가기</a></p>}
     {brains.error && <ErrorState error={brains.error} onRetry={brains.reload} />}
-    <FormActions><ActionButton size="sm" className="rounded-full" disabled={startWhy !== null} disabledReason={startWhy} freeze={() => ({ brain: chosenBrain, ...(targetSkillId ? { targetSkillId } : { scope: project === "global" ? "global" : "project", projectId: project === "global" ? null : project }) })}
+    <FormActions><ActionButton size="sm" className="rounded-full" disabled={startWhy !== null} disabledReason={noBrain && !readOnly ? null : startWhy /* GUARD:orb329-no-brain-once */} freeze={() => ({ brain: chosenBrain, ...(targetSkillId ? { targetSkillId } : { scope: project === "global" ? "global" : "project", projectId: project === "global" ? null : project }) })}
       onAct={(body) => post<Draft>("/api/skills/drafts", body)} after={(d) => { bumpChange(); go(`#/skills/drafts/${enc(d.id)}`); }}>
       {targetSkillId ? "대화로 고치기" : "새 스킬 만들기"}
     </ActionButton></FormActions>
@@ -208,7 +210,7 @@ function DraftWorkspace({ detail, refresh }: { detail: Detail; refresh: () => vo
         </div></TabsContent>
         <TabsContent value="tests" className="space-y-4">
           <EvalEditor key={detail.iteration} cases={detail.evals} lockWhy={editWhy} closed={closed} onSave={(evals) => { setTab("tests"); return post(`/api/skills/drafts/${enc(d.id)}/evals`, { evals }); }} />
-          <div className="grid gap-2 sm:grid-cols-2">{(["test", "grade"] as const).map((kind) => <label key={kind} className="text-sm">{kind === "test" ? "시험 두뇌" : "채점 두뇌"}<NativeSelect aria-label={kind === "test" ? "시험 두뇌" : "채점 두뇌"} value={kind === "test" ? chosenTest : chosenGrade} disabled={disabled || usable.length === 0} onChange={(e) => (kind === "test" ? setTestBrain : setGradeBrain)(e.target.value)}>{usable.map((b) => <NativeSelectOption key={b.name} value={b.name}>{b.label} · {b.name}</NativeSelectOption>)}</NativeSelect></label>)}</div>
+          <div className="grid gap-2 sm:grid-cols-2">{(["test", "grade"] as const).map((kind) => <label key={kind} className="text-sm">{kind === "test" ? "시험 두뇌" : "채점 두뇌"}<NativeSelect aria-label={kind === "test" ? "시험 두뇌" : "채점 두뇌"} value={kind === "test" ? chosenTest : chosenGrade} disabled={disabled || usable.length === 0} onChange={(e) => (kind === "test" ? setTestBrain : setGradeBrain)(e.target.value)}>{usable.map((b) => <NativeSelectOption key={b.name} value={b.name}>{brainPickText(b)}</NativeSelectOption>)}</NativeSelect></label>)}</div>
           {brains.data !== undefined && usable.length === 0 && <p className="text-xs text-pretty text-warn"><span aria-hidden="true">▲</span> {NEED_BRAIN} <a href="#/brains" className="font-medium underline">두뇌 화면으로 가기</a></p>}
           <ActionButton size="sm" disabled={testWhy !== null} disabledReason={draftButtonWhy(testWhy, closed)} onAct={() => post(`/api/skills/drafts/${enc(d.id)}/test`, { testBrain: chosenTest, gradeBrain: chosenGrade })} after={refresh} ok={(r) => testToast(r as { cells?: Cell[] })}>시험 돌리기</ActionButton>
           <Results detail={detail} />

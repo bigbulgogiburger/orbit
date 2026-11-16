@@ -6,7 +6,7 @@ import { MessageCircleQuestion, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { ActionButton, FormActions, Notice } from "@/components/common";
+import { ActionButton, FormActions, Notice, StaleOrLoading } from "@/components/common";
 import { ClarifyChat } from "@/components/clarify-chat";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -99,7 +99,7 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft, onFo
       </div>
     );
 
-  if (list.data === undefined && list.error === null) return <div className="shimmer h-24 rounded-2xl" aria-busy="true" />;
+  if (list.data === undefined && list.error === null) return <StaleOrLoading><div className="shimmer h-24 rounded-2xl" aria-busy="true" /></StaleOrLoading>;
 
   if (usable.length === 0) {
     const taken = brainNames(list.data, list.error !== null);

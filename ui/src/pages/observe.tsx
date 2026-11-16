@@ -26,7 +26,7 @@ import {
 } from "@/components/observe-secrets";
 import { api, del, enc, post } from "@/lib/api";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
-import { ACTION_RUN, actionResultIsSentence } from "@/lib/labels";
+import { ACTION_RUN, actionResultBody, actionResultIsSentence } from "@/lib/labels";
 import {
   DIAG_STATE, SOURCE_STATE, diagnoseStartText, diagnoseToast, diagnosisNote, nextReadText, probeResult,
   sourceProblem, sourceState,
@@ -901,7 +901,11 @@ export function ObservationNote({ workId, projectId }: { workId: string; project
               : e.status === "succeeded" && !actionResultIsSentence(e.result)
                 ? <pre className="whitespace-pre-wrap break-all text-xs">{e.result}</pre>
                 // 실행 안 함·실패·모름과 서버가 쓴 안내 문장은 Orbit 한국어 안내 — 진단 이유와 같은 비례 글꼴(ORB-314 · ORB-316 H-21). 성공한 서버 출력 원문만 고정폭
-                : <p className={NOTE_CLASS} data-testid="action-result-note">{e.result}</p>}
+                : actionResultBody(e.status, e.result) !== "" && (
+                  <p className={NOTE_CLASS} data-testid="action-result-note">
+                    {actionResultBody(e.status, e.result)}
+                  </p>
+                )}
           </div>
         ))}
       </div>

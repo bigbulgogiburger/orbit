@@ -30,7 +30,8 @@ test("ORB-320 1 [Major] 두뇌 카드가 서버가 보관한 마지막 연결 �
   for (const lastProbe of [null, undefined, { status: "ok", at: "x" }, "pass"] as unknown[]) assert.equal(savedProbe(brain({ lastProbe } as Partial<Brain>)), null, String(lastProbe));
   const page = ui("pages/brains.tsx");
   assert.match(page, /const saved = probe \? null : savedProbe\(b\);/);
-  assert.match(page, /\{!probe && !saved && <span className="text-xs text-muted-foreground">아직 안 함<\/span>\}/, "보관 결과가 있어도 '아직 안 함'");
+  // ORB-329 20: 확인 안 한 두뇌는 홈 첫 세팅과 같은 말('연결 확인 필요')
+  assert.match(page, /\{!probe && !saved && <Tone tone="muted">\{PROBE_NOT_YET\}<\/Tone>\}/, "보관 결과가 있어도 '연결 확인 필요'");
   assert.match(page, /data-testid="brain-saved-probe"/);
   assert.match(page, /\{probe \|\| saved \? "다시 확인" : "연결 확인"\}/);
   // 홈 첫 세팅도 같은 표에서 말을 꺼낸다
@@ -53,10 +54,10 @@ test("ORB-320 2 두뇌 고르기 이름표 — '이름 · 종류 · 로그인 ·
 test("ORB-320 3 은퇴한 에이전트 — 깨우기 간격·새 오브·하트비트 안내 대신 '은퇴해서 더 일하지 않아요', 은퇴 뒤 알림", () => {
   const org = ui("pages/org.tsx");
   assert.match(org, /export const RETIRED_NOTE = "은퇴해서 더 일하지 않아요/);
-  assert.match(org, /ok=\{RETIRED_NOTE/, "은퇴 뒤 알림이 없다");
+  assert.match(org, /ok=\{retiredToast\(a\.name\)/, "은퇴 뒤 알림이 없다"); // ORB-329 4: 알림은 띠와 다른 말(한 일만)
   assert.match(org, /\{a\.status === "retired" && <Notice tone="info">\{RETIRED_NOTE\}<\/Notice>\}/);
   assert.match(org, /\["깨우는 간격", a\.status === "retired" \? "깨우지 않아요\(은퇴\)" :/);
-  assert.match(org, /a\.status === "retired" && runs\.length === 0 \? <p[^>]*>\{RETIRED_NOTE\}<\/p> : <RunRows/, "빈 실행 칸이 하트비트를 권한다");
+  assert.match(org, /a\.status === "retired" && runs\.length === 0 \? <p[^>]*>\{RETIRED_RUNS_EMPTY\}<\/p> : <RunRows/, "빈 실행 칸이 하트비트를 권한다");
   // 꾸밀 수 없으면 새 오브 칸·미리 보기 안내가 없다
   assert.match(org, /\{canManage && <div className="flex min-w-0 flex-col items-center justify-center gap-2 rounded-2xl bg-muted\/50 p-3">\{proposal \?/);
   assert.match(org, /: canManage && <p role="status"/);

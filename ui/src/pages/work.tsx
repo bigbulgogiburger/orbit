@@ -7,7 +7,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Markdown } from "@/components/markdown";
 import { flatGoals } from "@/components/create-dialogs";
 import { ActionButton, Actor, AgentChip, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
-import { WORK_NEED_PROJECT } from "@/lib/empty";
+import { ONLY_CLOSED_WORK, WORK_NEED_PROJECT, onlyClosedWork, pickupAheadText } from "@/lib/empty";
 import { WorkIcon } from "@/components/status-icon";
 import { useApi, useNow } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -210,6 +210,12 @@ export function WorkPage({ projectId, goalId = "", status = "" }: { projectId: s
           />
         </div>
       ) : view === "list" ? (
+        <>
+        {onlyClosedWork(items, status) && (
+          <div className="surface">
+            <EmptyState compact title={ONLY_CLOSED_WORK.title} hint={ONLY_CLOSED_WORK.hint} action={<Button className="rounded-full" onClick={() => openCreate("work", projectId ? { projectId } : undefined)}><Plus /> 일감 만들기</Button>} />
+          </div>
+        )}
         <div className="surface overflow-hidden p-2">
           {WORK_BOARD.map((st) => {
             const xs = items.filter((w) => w.status === st);
@@ -238,6 +244,7 @@ export function WorkPage({ projectId, goalId = "", status = "" }: { projectId: s
             );
           })}
         </div>
+        </>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" role="list">
           {(status === "" ? (["backlog", "todo", "in_progress", "in_review", "blocked", "done"] as const) : [status]).map((st) => {
@@ -554,7 +561,8 @@ function PickupLine({ pickup }: { pickup: WorkDetail["pickup"] }) {
             <a href={`#/work/${enc(pickup.after.id)}`} className="font-medium text-primary hover:underline">
               {pickup.after.title}
             </a>{" "}
-            다음 차례예요(한 번에 하나씩 · 담당은 그대로)
+            {/* 앞에 여럿이면 몇 개인지(ORB-329 덧붙임 3) — 바로 다음처럼 읽히지 않게 */}
+            {pickupAheadText(pickup.after.ahead)}
           </>
         ) : (
           "다음 틱에 집어요(담당은 그대로)"

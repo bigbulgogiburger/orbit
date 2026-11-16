@@ -214,7 +214,7 @@ export function createCustomer(app: App, input: Record<string, unknown>, actor: 
   const at = app.now().toISOString();
   return tx(app.db, () => {
     const slaPolicyId = policyRef(app, input.slaPolicyId);
-    if (one(app.db, "SELECT 1 FROM customers WHERE name = ?", name) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 고객사가 있어요: ${name} — 다른 이름을 쓰거나, 아래 목록에서 그 고객사를 고쳐 주세요`);
+    if (one(app.db, "SELECT 1 FROM customers WHERE name = ?", name) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 고객사가 있어요: ${name} — 다른 이름을 쓰거나, 고객사 목록에서 그 고객사를 고쳐 주세요`);
     run(
       app.db,
       "INSERT INTO customers (id, name, contract_start, contract_end, contact, sla_policy_id, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",

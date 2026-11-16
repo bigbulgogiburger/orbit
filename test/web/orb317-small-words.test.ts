@@ -119,8 +119,9 @@ test("ORB-317 재확인 5·9 적용 카드: 결과 줄에 같은 답 이름을 �
   const opts = [{ answer: "approve", label: "켜기" }, { answer: "reject", label: "거절" }, { answer: "hold", label: "보류" }];
   assert.equal(appliedLineText({ answer: "reject", options: opts, applyResult: null }, true), "", "'적용됨 · 거절' 옆에 '거절'을 또 붙였다");
   assert.equal(appliedLineText({ answer: "approve", options: [{ answer: "approve", label: "승인" }], applyResult: "배포를 요청했어요" }, true), "배포를 요청했어요");
-  assert.equal(appliedLineText({ answer: "approve", options: opts, applyResult: "스킬 x v1을 켰어요" }, true), "'켜기' · 스킬 x v1을 켰어요");
-  assert.equal(appliedLineText({ answer: "approve", options: opts, applyResult: "스킬 x v1을 켰어요" }, false), "'켜기'");
+  // ORB-326 8: 표지가 이미 '✓ 적용됨 · 켜기' 라 결과 줄에 '켜기'를 또 쓰지 않는다
+  assert.equal(appliedLineText({ answer: "approve", options: opts, applyResult: "스킬 x v1을 켰어요" }, true), "스킬 x v1을 켰어요");
+  assert.equal(appliedLineText({ answer: "approve", options: opts, applyResult: "스킬 x v1을 켰어요" }, false), "");
   const card = (answer: string) => ({ id: "apr-1", version: 1, kind: "skill-activate", title: "스킬 켜기: x v1", answer, answeredByName: "pyeondohun", options: opts, payload: {} }) as unknown as ApprovalLike;
   assert.equal(approvalApplyText(card("approve")).title, "'켜기'를 적용할까요?"); // ORB-314 와 같은 꼴(조사 고르기)
   assert.equal(approvalApplyText(card("hold")).title, "'보류'를 적용할까요?");
@@ -137,7 +138,8 @@ test("ORB-317 재확인 6 관측 실패 줄: '서버를 읽지 못했어요 — 
 
 test("ORB-317 재확인 7·10·11 확인창 제목·다음 길 — 배포 대상 끄기는 질문 제목, 고객사 같은 이름은 할 일, 행동 틀 이름은 틀린 칸과 쓸 글자", () => {
   assert.match(read("ui/src/components/deploy.tsx"), /confirmTitle=\{`배포 대상 \$\{t\.name\}\$\{josa\(t\.name,"을","를"\)\} 끌까요\?`\} confirm=\{targetOffConfirm\(t\.openCards\?\?0\)\}/);
-  assert.match(read("src/sism/customers.ts"), /같은 이름의 고객사가 있어요: \$\{name\} — 다른 이름을 쓰거나, 아래 목록에서 그 고객사를 고쳐 주세요/);
+  // ORB-329 17: 목록은 양식 위에 있다 — 배치(아래·위)를 말하지 않고 '고객사 목록에서'
+  assert.match(read("src/sism/customers.ts"), /같은 이름의 고객사가 있어요: \$\{name\} — 다른 이름을 쓰거나, 고객사 목록에서 그 고객사를 고쳐 주세요/);
   assert.match(actionSaveBlocked("UAT45-e2e6-틀", "uat45-e2e6-svc") ?? "", /행동 틀 이름은 영문·숫자로 시작하고 영문·숫자와 _ \. @ : - 만/);
   assert.match(actionSaveBlocked("restart-svc", "서비스") ?? "", /대상 서비스·컨테이너 이름은/);
   assert.equal(actionSaveBlocked("restart-svc", "uat45-svc"), null);

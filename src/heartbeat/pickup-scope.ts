@@ -102,8 +102,26 @@ export function nextPickup(app: App, projectId: string, lead: Agent, page = 200)
   }
 }
 
-/** after: 이 일감보다 먼저 집을 할 일(있으면) — 한 틱에 하나라 '다음 틱'이 아니라 그 일감 다음 차례다(ORB-319). */
-export type PickupStatus = { by: string | null; why: string | null; after?: { id: string; title: string } };
+/**
+ * 이 일감 앞에서 먼저 집힐 할 일 수 — nextPickup 과 같은 순서·같은 거르기로 센다(ORB-329 덧붙임 3: '앞 일감 하나'만 말해 바로 다음처럼 읽혔다).
+ * 이 일감에 닿기 전까지 센 수. 끝까지 못 만나면(걸러짐) null.
+ */
+export function pickupAhead(app: App, projectId: string, lead: Agent, workId: string, page = 200): number | null {
+  ensureHeartbeat(app);
+  let ahead = 0;
+  for (let offset = 0; ; offset += page) {
+    const rows = listWork(app, { projectId, status: "todo", limit: page, offset });
+    for (const w of rows) {
+      if (w.id === workId) return ahead;
+      if (w.checkoutRunId !== null || !pickupCovers(app, lead, w)) continue;
+      if (!pickupSpent(app, pickupCandidate(app, projectId, w))) ahead++; // GUARD:orb329-pickup-ahead
+    }
+    if (rows.length < page) return null;
+  }
+}
+
+/** after: 이 일감보다 먼저 집을 할 일(있으면) — 한 틱에 하나라 '다음 틱'이 아니라 그 일감 다음 차례다(ORB-319). ahead: 그 앞에 있는 할 일 수(첫 차례 포함). */
+export type PickupStatus = { by: string | null; why: string | null; after?: { id: string; title: string; ahead?: number } };
 /**
  * 일감 화면용 — 할 일이고 아무도 안 집었을 때만. by: 스스로 집을 리드, why: 스스로 집지 않는 이유(그러면 사람이 「담당에게 맡기기」).
  * 집는다고 바로 시작하는 것은 아니다(무인 조건·예산·카드는 따로) — 그건 집은 뒤 깨우기 줄·착수 카드가 말한다.
@@ -120,6 +138,9 @@ export function pickupStatus(app: App, w: WorkItem): PickupStatus | null {
   if (pickupSpent(app, pickupCandidate(app, w.projectId, w))) // GUARD:orb319-status-spent
     return { by: null, why: "이 일감은 이미 한 번 집어 착수 카드를 냈고, 그 카드가 시작 없이 끝나(만료·거절·보류) 같은 내용으로는 다시 집지 않아요(일감을 고치면 다시 집어요)" };
   const next = nextPickup(app, w.projectId, lead);
-  if (next !== null && next.work.id !== w.id) return { by: lead.id, why: null, after: { id: next.work.id, title: next.work.title } }; // GUARD:orb319-status-after
+  if (next !== null && next.work.id !== w.id) {
+    const ahead = pickupAhead(app, w.projectId, lead, w.id);
+    return { by: lead.id, why: null, after: { id: next.work.id, title: next.work.title, ...(ahead !== null && ahead > 1 ? { ahead } : {}) } }; // GUARD:orb319-status-after
+  }
   return { by: lead.id, why: null };
 }

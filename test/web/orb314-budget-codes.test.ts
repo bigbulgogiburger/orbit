@@ -233,7 +233,8 @@ test("ORB-314 사람별 재확인 — 진단 건너뜀 문장에 '(ESTOP)' 없�
   const page = ui("pages/observe.tsx");
   // ORB-316 H-21 과 합침: 성공이어도 서버가 쓴 안내 문장이면 비례 글꼴
   assert.match(page, /: e\.status === "succeeded" && !actionResultIsSentence\(e\.result\)\s*\? <pre className="whitespace-pre-wrap break-all text-xs">\{e\.result\}<\/pre>/);
-  assert.match(page, /: <p className=\{NOTE_CLASS\} data-testid="action-result-note">\{e\.result\}<\/p>\}/);
+  // ORB-329 8: 문장은 표지가 말한 머리를 뗀 본문(actionResultBody)으로 — 여전히 비례 글꼴 NOTE_CLASS
+  assert.match(page, /<p className=\{NOTE_CLASS\} data-testid="action-result-note">\s*\{actionResultBody\(e\.status, e\.result\)\}\s*<\/p>/);
   assert.match(page, /const NOTE_CLASS = "whitespace-pre-wrap break-words text-xs text-pretty";/);
   assert.doesNotMatch(page.match(/const NOTE_CLASS = "([^"]*)"/)![1]!, /font-mono/);
 });

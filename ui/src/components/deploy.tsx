@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { ApiError, api, del, enc, post } from "@/lib/api";
-import { appVerificationText, budgetHoldText, deployErrorText, deployNextSteps, transportText } from "@/lib/deploy-text";
+import { DEPLOY_PAGE, appVerificationText, budgetHoldText, deployErrorText, deployMoreText, deployNextSteps, transportText } from "@/lib/deploy-text";
 import { ARTIFACT_HINT, DEFAULT_PICK_HINT, FREESTYLE_STEPS, JENKINS_NEEDS, JENKINSFILE_EXAMPLE, PIPELINE_FIRST_RUN, TARGET_DELETE_CONFIRM, TARGET_DELETING_NOTE, TARGET_KEEP_NOTE, TOKEN_HOW, checkLines, checksOf, pickTarget, targetOffConfirm } from "@/lib/deploy-guide";
 import { deployAddId, deployListId, deployNeed, deployOffId, deployTargetsEmpty } from "@/lib/empty";
 import { secretDeleteConfirm } from "@/lib/confirm";
@@ -99,7 +99,9 @@ function TargetEditor({projectId,target,reload,onSaved}:{projectId:string;target
  const missing=missingWhy([["대상 이름",name],["Jenkins 주소",endpoint],["고정 job",job],...(kind==="ssh-tunnel"?[["SSH 원천",source] as const]:[])]);
  // job 규칙 안내는 칸 바로 아래 한 번만 — 단추 아래 이유 줄은 그 칸을 가리킨다(ORB-316 G-05: 같은 안내 두 번)
  const saveWhy=firstWhy(missing,jobWhy===null?null:JOB_FIX_WHY);
- return <details id={target?undefined:deployAddId(projectId)} className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">{target?"연결 설정 바꾸기":"배포 대상 추가"}</summary>
+ // 새 대상 양식의 입구는 칸 머리 「배포 대상 추가」 하나 — 접힘 제목은 숨기고 펼친 양식 안에 닫기(ORB-329 1·2). 펼친 뒤에만 테두리.
+ return <details id={target?undefined:deployAddId(projectId)} className={target?"rounded-lg border p-3":"rounded-lg p-0 open:border open:p-3"}>{target?<summary className="cursor-pointer text-sm font-medium">연결 설정 바꾸기</summary>:<summary className="sr-only" tabIndex={-1} aria-hidden="true">배포 대상 추가</summary>}
+ {!target&&<div className="flex items-center justify-between gap-2"><b className="text-sm">새 배포 대상</b><Button type="button" variant="ghost" size="sm" onClick={e=>{const d=e.currentTarget.closest("details");if(d)d.open=false;}}>닫기</Button></div>}
  <form className={DEPLOY_FORM} noValidate onSubmit={async e=>{e.preventDefault();if(busy||saveWhy!==null)return;setError("");setBusy(true);try{
    const parameters:unknown=JSON.parse(rules);await api(target?"PATCH":"POST",target?"/api/deploy/targets/"+enc(target.id):"/api/deploy/targets",{name,projectId,endpoint,job,transport:kind==="https"?{kind}:{kind,sourceId:source},parameters,artifact:artifact||null,...(target?{version:target.version}:{})});onSaved?.();reload();
   }catch(e){setError(e instanceof SyntaxError?RULES_JSON_ERROR:e instanceof Error?e.message:"저장 실패");}finally{setBusy(false);}}}>
@@ -176,7 +178,7 @@ function useDeployReadable(projectId:string|null|undefined):boolean {
 }
 /** history=false — 이 자리와 이어지지 않은 지난 배포 기록은 그리지 않는다(일감 상세, ORB-255). 기록은 프로젝트 화면에 있다. */
 export function DeployPanel({projectId,root,settings=false,history=true}:{projectId:string;root?:string;settings?:boolean;history?:boolean}) {
- const readable=useDeployReadable(projectId),[fresh,setFresh]=useState(0);
+ const readable=useDeployReadable(projectId),[fresh,setFresh]=useState(0),[shownRows,setShownRows]=useState(DEPLOY_PAGE),dir=useDir();
  const q=useApi<{targets:DeployTarget[];defaultTargetId:string|null;canApprove:boolean;canConfigure:boolean}>(readable?"/api/deploy/targets?projectId="+enc(projectId):null);
  const d=useApi<{deployments:Deployment[]}>(readable&&history?"/api/deploy/deployments?projectId="+enc(projectId):null);
  const src=useApi<{sources:{id:string;name:string}[]}>(readable&&settings?"/api/observe/sources?projectId="+enc(projectId):null);
@@ -195,10 +197,12 @@ export function DeployPanel({projectId,root,settings=false,history=true}:{projec
    {q.data!.canConfigure&&<>{t.settingsLocked?<Notice tone="warn">진행 중이거나 결과를 모르는 배포가 있어 연결 설정은 잠겨 있어요. 운반 정체가 같으면 사용자 이름·토큰을 바꾸고 상태를 다시 확인할 수 있어요.</Notice>:<TargetEditor key={t.id+":"+t.version} projectId={projectId} target={t} reload={reload}/>}<SecretInput target={t} field="username" reload={reload}/><SecretInput target={t} field="token" reload={reload}/><div className="flex flex-wrap items-start gap-2"><VerifyTarget t={t} reload={reload}/><ActionButton variant="ghost" size="sm" disabled={t.settingsLocked} disabledReason="진행 중이거나 결과를 모르는 배포가 있어 끌 수 없어요" confirmTitle={`배포 대상 ${t.name}${josa(t.name,"을","를")} 끌까요?`} confirm={targetOffConfirm(t.openCards??0)} confirmLabel="끄기" onAct={()=>api("PATCH","/api/deploy/targets/"+enc(t.id),{version:t.version,archived:true})} after={reload}>끄기</ActionButton><DeleteTarget t={t} reload={reload}/><DefaultButton t={t} projectId={projectId} isDefault={t.id===q.data!.defaultTargetId} reload={reload}/></div></>}
   </div>)}
   {settings&&q.data.targets.some(t=>t.archived)&&<details id={deployOffId(projectId)} className="rounded-xl border p-3"><summary className="cursor-pointer text-sm font-medium">꺼진 대상 {q.data.targets.filter(t=>t.archived).length}개</summary><ul className="mt-2 space-y-2">{q.data.targets.filter(t=>t.archived).map(t=><li key={t.id} className="flex flex-wrap items-center gap-2 text-sm"><b>{t.name}</b><StateBadge k="archived" table={TARGET_STATE}/><span className="break-all text-xs text-muted-foreground">{t.endpoint} · {t.job}</span>{q.data!.canConfigure&&<ActionButton variant="outline" size="sm" disabled={t.settingsLocked} disabledReason="진행 중이거나 결과를 모르는 배포가 있어 다시 켤 수 없어요" onAct={()=>api("PATCH","/api/deploy/targets/"+enc(t.id),{version:t.version,archived:false})} after={reload}>다시 켜기</ActionButton>}{q.data!.canConfigure&&<DeleteTarget t={t} reload={reload}/>}</li>)}</ul></details>}
-  {q.data.canApprove&&<RequestCard projectId={projectId} targets={q.data.targets} defaultId={q.data.defaultTargetId} root={root} canConfigure={q.data.canConfigure} here={settings} reload={reload}/>}
+  {/* 이 칸(프로젝트 화면)에서 켜진 대상이 없으면 위 빈 상태가 이미 할 일을 말한다 — 카드 받기 칸이 같은 말을 또 하지 않게(ORB-329 2). 저장소가 없으면 그 안내는 카드 받기 칸에만 있어 남긴다 */}
+  {q.data.canApprove&&!(settings&&!q.data.targets.some(t=>!t.archived)&&(dir.projectOf(projectId)?.repos.length??0)>0)&&<RequestCard projectId={projectId} targets={q.data.targets} defaultId={q.data.defaultTargetId} root={root} canConfigure={q.data.canConfigure} here={settings} reload={reload}/>}
   {!history&&<p className="text-xs text-muted-foreground">이 프로젝트의 배포 기록은 <a className="underline" href={"#/projects/"+enc(projectId)}>프로젝트 화면</a>에서 봐요.</p>}
   {d.error&&<ErrorState error={d.error}/>}
-  {d.data?.deployments.slice(0,10).map(row=><DeploymentStatus key={row.id} d={row} reload={reload}/>)}
+  {d.data?.deployments.slice(0,shownRows).map(row=><DeploymentStatus key={row.id} d={row} reload={reload}/>)}
+  {d.data&&deployMoreText(d.data.deployments.length,Math.min(shownRows,d.data.deployments.length))!==null&&<div className="flex justify-center"><Button type="button" variant="ghost" size="sm" className="rounded-full" data-testid="deploy-more" onClick={()=>setShownRows(n=>n+DEPLOY_PAGE)}>{deployMoreText(d.data.deployments.length,shownRows)}</Button></div>}
  </div></Section>;
 }
 export function DeployApproval({a}:{a:Approval}) {

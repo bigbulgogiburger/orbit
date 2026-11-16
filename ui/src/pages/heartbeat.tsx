@@ -98,6 +98,11 @@ export function unattendedTone(u: Unattended, dockerEngine: boolean | null | und
   return { tone: "muted", sym: "—", text: "무인 실행 꺼짐 · 변경은 알림만" };
 }
 
+/** 격리 장소인데 docker 엔진을 아직 모르거나 안 될 때 할 일(ORB-329 덧붙임 2) — 실행 장소 화면의 「검진」이 엔진을 확인한다. */
+export const ISOLATED_CHECK_TEXT = "실행 장소 화면에서 「검진」을 누르면 docker 엔진을 확인해요 — 되면 '격리 장소에서 무인 실행'으로 바뀌어요.";
+/** 검진은 전체 owner 만 된다(서버 mustOwner) — 그 밖의 사람에게는 누구에게 부탁할지(Codex 델타). */
+export const ISOLATED_CHECK_ASK = "docker 엔진을 아직 확인하지 않았어요 — 실행 장소 검진은 전체 owner 가 해요. 그분께 부탁해 주세요.";
+
 /** 격리 장소도 무인 허용도 없을 때 할 일(ORB-273 — 이유가 title 에만 있었다): 글 + 「실행 장소」·「무인 실행 허용 요청」(그 프로젝트 화면). */
 export const NO_UNATTENDED_TEXT = "격리 실행 장소도, 적용된 무인 로컬 실행 허용 카드도 없어요 — 새 변경은 알리기만 하고 검사는 사람이 눌러요.";
 export function NoUnattendedNext({ projectId }: { projectId: string | null }) {
@@ -197,6 +202,7 @@ function ControlRow({ c, onChanged }: { c: Control; onChanged: () => void }) {
   const cooling = c.cooldownUntil !== null && Date.parse(c.cooldownUntil) > Date.now();
   // 깨우기는 그 프로젝트의 결정 권한(서버 wake 의 mustApprove, ORB-299)
   const wakeWhy = usePermit().why("decide", c.id);
+  const owner = useStore(sessionStore)?.person.role === "owner";
   return (
     <li className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl px-3 py-3 transition-colors hover:bg-muted/50">
       <div className="min-w-0 basis-full sm:basis-48">
@@ -213,6 +219,18 @@ function ControlRow({ c, onChanged }: { c: Control; onChanged: () => void }) {
           <span aria-hidden="true">{u.sym}</span>
           {u.text}
         </Tone>
+        {c.unattended.isolated && c.dockerEngine !== true && (
+          <span className="basis-full text-xs text-pretty text-muted-foreground">
+            {owner ? (
+              <>
+                {ISOLATED_CHECK_TEXT}{" "}
+                <a href="#/exec" className="font-medium text-primary hover:underline">실행 장소에서 검진하기</a>
+              </>
+            ) : (
+              ISOLATED_CHECK_ASK
+            )}
+          </span>
+        )}
         {!c.unattended.isolated && !c.unattended.allowLocal && (
           <span className="basis-full text-xs text-pretty text-muted-foreground">
             {NO_UNATTENDED_TEXT} <NoUnattendedNext projectId={c.id} />

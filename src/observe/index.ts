@@ -30,6 +30,8 @@ export * from "./cli-guide.ts";
 export const STOPPED_TEXT = "모두 멈춤(ESTOP) 중이에요 — 하트비트에서 풀 수 있어요";
 /** 입장 검사 거절 — 코드를 detail 에 실어 ESTOP 을 '멈춤'으로 나눈다. */
 const refused = (a: { code: string; reason: string }): OrbitError => new OrbitError("HOLD", `${a.code}: ${a.reason}`, { admission: a.code });
+/** 알림 제목이 이미 '…: 못 읽음' 이라 본문 앞머리 '못 읽음 — ' 는 떼고 이유만(ORB-329 7 — 홈 경보·실행 줄의 ORB-317 과 같은 꼴). 원천의 problem 원문은 그대로. */
+export const unreadableBody = (message: string): string => message.replace(/^못 읽음 — /, ""); // GUARD:orb329-unreadable-body
 function unreadable(app: App, s: Source, message: string, code: CliProblemCode | null = null, ran?: { templateId: string | null; outcome: RunOutcome }, probe = false): Source {
   const current = getSource(app, s.id);
   current.status = "unreadable"; current.problem = message; current.problemCode = code;
@@ -37,7 +39,7 @@ function unreadable(app: App, s: Source, message: string, code: CliProblemCode |
   if (!probe) current.lastAttemptAt = at; // 확인(probe)은 정기 읽기 일정을 밀지 않는다(ORB-259)
   if (ran) recordRun(current, { at, ...ran });
   saveSource(app, current);
-  notify(app, { projectId: s.projectId, kind: "observe.unreadable", severity: "warn", title: `${s.name}: 못 읽음`, body: message, ref: "#/observe", dedupeKey: `observe:${s.id}:${hash(message)}:${s.lastReadAt ?? "new"}` });
+  notify(app, { projectId: s.projectId, kind: "observe.unreadable", severity: "warn", title: `${s.name}: 못 읽음`, body: unreadableBody(message), ref: "#/observe", dedupeKey: `observe:${s.id}:${hash(message)}:${s.lastReadAt ?? "new"}` });
   return current;
 }
 /** 두뇌 없는 읽기의 비용 상태(ORB-223) — SSH 는 쓴 것 없음(0 이 확실), 클라우드 읽기는 클라우드 쪽 요금을 모른다(D-025). 실패해도 같다. */

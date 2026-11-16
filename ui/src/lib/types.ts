@@ -94,7 +94,7 @@ export type WorkItem = {
  * pickup(ORB-300): 할 일이고 아무도 안 집었을 때 — 리드가 스스로 집는지(by) 또는 왜 안 집는지(why). 옛 서버·다른 상태면 없음/null.
  * after(ORB-319): 리드가 이 일감보다 먼저 집을 할 일 — 있으면 '다음 틱'이 아니라 그 일감 다음 차례다.
  */
-export type WorkPickup = { by: string | null; why: string | null; after?: { id: string; title: string } };
+export type WorkPickup = { by: string | null; why: string | null; after?: { id: string; title: string; ahead?: number } };
 export type WorkDetail = WorkItem & { projectName: string; createdByName: string; pickup?: WorkPickup | null };
 
 export type Goal = {
@@ -162,7 +162,7 @@ export type Notification = {
 
 export type AttentionKind = "decide" | "apply" | "gap" | "blocked" | "alert";
 /** code·run: 화면이 쉬운 말로 바꿀 재료(src/web/attention.ts, ORB-255 Z-24). */
-export type AttentionItem = { kind: AttentionKind; mark: string; title: string; why: string; projectId: string | null; href: string; at: string | null; code?: string; run?: { kind: string; status: string; outcome: string | null; summary: string; error: string | null; brain: string | null; refs: Record<string, unknown> } };
+export type AttentionItem = { kind: AttentionKind; mark: string; title: string; why: string; projectId: string | null; href: string; at: string | null; code?: string; run?: { kind: string; status: string; outcome: string | null; summary: string; error: string | null; brain: string | null; refs: Record<string, unknown> }; by?: string };
 export type Attention = { items: AttentionItem[]; counts: Record<AttentionKind, number>; summary: { projects: number; running: number; agents: number } };
 
 export type BrainAuthMode = "cli-login" | "vault-key" | "env";

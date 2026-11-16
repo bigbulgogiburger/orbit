@@ -165,9 +165,12 @@ test("ORB-183-wiring: 적용됨은 초록 면이 아니라 배지 + 글이고, �
 });
 test("ORB-183-wiring: 적용 결과가 없으면 끝에 빈 · 이 남지 않는다", () => {
   const empty = textOf(renderApproval(card({ status: "applied", answer: "approve", applyResult: null })));
-  assert.match(empty, /'시작'/);
   assert.doesNotMatch(empty, /'시작'\s*·/);
-  assert.match(textOf(renderApproval(card({ status: "applied", answer: "approve", applyResult: "켰어요" }))), /'시작' · 켰어요/);
+  // ORB-326 8: 답 이름은 표지(✓ 적용됨 · 시작)가 말한다 — 결과 줄은 결과만, 앞에 빈 · 도 없이
+  assert.doesNotMatch(empty, /'시작'/);
+  const done = textOf(renderApproval(card({ status: "applied", answer: "approve", applyResult: "켰어요" })));
+  assert.match(done, /켰어요/);
+  assert.doesNotMatch(done, /'시작'|·\s*켰어요/);
 });
 test("ORB-183-wiring: 접수 안내는 고정 '승인' 이 아니라 고른 낱말을 쓴다", () => {
   assert.match(textOf(renderApproval(card({ status: "answered", answer: "approve", answeredByName: "나" }))), /'시작'으로 답했어요/);
