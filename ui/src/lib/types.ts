@@ -162,8 +162,8 @@ export type Notification = {
 
 export type AttentionKind = "decide" | "apply" | "gap" | "blocked" | "alert";
 /** code·run: 화면이 쉬운 말로 바꿀 재료(src/web/attention.ts, ORB-255 Z-24). */
-export type AttentionItem = { kind: AttentionKind; mark: string; title: string; why: string; projectId: string | null; href: string; at: string | null; code?: string; run?: { kind: string; status: string; outcome: string | null; summary: string; error: string | null; brain: string | null; refs: Record<string, unknown> }; by?: string };
-export type Attention = { items: AttentionItem[]; counts: Record<AttentionKind, number>; summary: { projects: number; running: number; agents: number } };
+export type AttentionItem = { kind: AttentionKind; mark: string; title: string; why: string; projectId: string | null; href: string; at: string | null; code?: string; run?: { kind: string; status: string; outcome: string | null; summary: string; error: string | null; brain: string | null; refs: Record<string, unknown> }; by?: string; /** 알림에서 온 줄 — 알림 칸과 겹침을 id 로 가른다(ORB-324) */ notificationId?: string };
+export type Attention = { items: AttentionItem[]; counts: Record<AttentionKind, number>; summary: { projects: number; running: number; agents: number; /** 지금 모두 멈춤인지(ORB-324) — 옛 서버는 보내지 않는다 */ estop?: boolean } };
 
 export type BrainAuthMode = "cli-login" | "vault-key" | "env";
 /** keyPresent: null = 금고를 읽지 못해 확인 불가(vault-key 일 때만 뜻이 있음). unsupported: 더 지원하지 않는 종류 — 표시하고 지우기만. 응답 읽기는 lib/brains.ts. */

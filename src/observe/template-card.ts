@@ -50,6 +50,11 @@ registerApprovalKind("observe-template", {
  */
 const SAFE_ARG = /^[A-Za-z0-9_\-./:=@%+,⟨⟩]+$/;
 const argText = (x: string): string => (SAFE_ARG.test(x) ? x : JSON.stringify(x).replace(/\*/g, "\\u002a")); // GUARD:orb315-arg-quote
+/** 정적 검사 규칙 키 → 사람이 읽는 이름(ORB-327) — 카드 본문이 영어 내부 키(program·read-verb·slots…)로 시작하지 않게. 모르는 키는 '검사'. */
+export const TEMPLATE_RULE_NAME: Readonly<Record<string, string>> = {
+  shape: "틀 모양", program: "실행 파일", "read-verb": "읽기 명령", arguments: "인자", slots: "빈칸", parse: "결과 읽기", pagination: "쪽 넘김", environment: "환경 변수", profile: "프로필",
+};
+export const templateRuleName = (rule: string): string => (Object.hasOwn(TEMPLATE_RULE_NAME, rule) ? TEMPLATE_RULE_NAME[rule]! : "검사");
 export function templateCardBody(exe: string, argv: readonly string[], hash: string, check: { items: readonly { rule: string; ok: boolean; reason: string }[] }): string {
   return [
     `실행 파일: ${argText(exe)}`,
@@ -60,7 +65,7 @@ export function templateCardBody(exe: string, argv: readonly string[], hash: str
     `고정 해시: ${argText(hash)}`,
     "",
     "정적 검사(거르기):",
-    ...check.items.map((x) => `- ${x.ok ? "✓" : "✕"} ${x.rule} · ${x.reason}`),
+    ...check.items.map((x) => `- ${x.ok ? "✓" : "✕"} ${templateRuleName(x.rule)} · ${x.reason}`), // GUARD:orb327-rule-name
     "",
     "거르기 결과예요 — 연결 확인은 적용 뒤 명령 틀 화면의 시험 읽기에서 해요. 적용만으로 실행하거나 켜지지 않아요.",
   ].join("\n");

@@ -23,6 +23,16 @@ export const STATUS_LABEL: Readonly<Record<StatusState, string>> = {
   STALE: "[오래됨]",
 };
 
+/** 문장 속 검사 이름 — 꺾쇠 표지([통과]) 없이 낱말만(ORB-327). 실행 요약·알림·출처별 근거처럼 글 안에 넣을 때 쓴다. */
+export const STATUS_NAME: Readonly<Record<StatusState, string>> = {
+  PASS: "통과",
+  HOLD: "보류",
+  FAILED: "실패",
+  UNVERIFIED: "미검증",
+  NOT_RUN: "미실행",
+  STALE: "오래됨",
+};
+
 const make = (state: StatusState, extra: Partial<Omit<Status, "state" | "label">> = {}): Status => ({
   state,
   label: STATUS_LABEL[state],

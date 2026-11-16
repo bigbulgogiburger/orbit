@@ -1,5 +1,5 @@
 // 관측 화면의 표지·문구 판정(ORB-259) — 순수 함수. 상태 원값(skipped·unreadable 등)을 화면에 그대로 내지 않는다.
-import { ago } from "./format.ts";
+import { ago, localStamp } from "./format.ts";
 import type { StateMeta } from "./labels.ts";
 import { heldToast, nextSteps, splitCode, type NextStep } from "./plain.ts";
 
@@ -81,4 +81,32 @@ export function diagnoseStartText(autoDiagnose: boolean | undefined): string {
   return autoDiagnose === true
     ? "진단 시작: 새 에러를 보면 자동으로 — 격리 실행 장소나 적용된 무인 허용 카드가 있어야 돌아요"
     : "진단 시작: 사람이 일감에서 진단 단추를 누를 때";
+}
+
+/** 명령 틀 정적 검사 규칙 키 → 사람이 읽는 이름(ORB-327 — 서버 카드 본문 src/observe/template-card.ts 와 같은 표). 모르는 키는 '검사'. */
+const TEMPLATE_RULE_NAME: Readonly<Record<string, string>> = {
+  shape: "틀 모양", program: "실행 파일", "read-verb": "읽기 명령", arguments: "인자", slots: "빈칸", parse: "결과 읽기", pagination: "쪽 넘김", environment: "환경 변수", profile: "프로필",
+};
+export const templateRuleName = (rule: string): string => (Object.hasOwn(TEMPLATE_RULE_NAME, rule) ? TEMPLATE_RULE_NAME[rule]! : "검사");
+
+/**
+ * 진단 결과 자료를 사람이 읽는 줄로(ORB-327 댓글 1) — journald JSON 한 줄({"MESSAGE":…,"__REALTIME_TIMESTAMP":"<마이크로초>"})은
+ * '<이 PC 시각> <MESSAGE>' 로, 아래 '가린 로그 조각'과 같은 꼴. JSON 이 아니거나 MESSAGE 글이 없는 줄은 그대로(원문을 지어내지 않는다).
+ * journald 꼴만 — 시각(__REALTIME_TIMESTAMP)이 있고 모든 키가 journald 필드 꼴(대문자·숫자·밑줄)일 때. 앱이 찍은 JSON({"MESSAGE":…,"status":503})은 다른 칸을 잃지 않게 그대로(Codex d1).
+ */
+export function readableResult(text: string): string {
+  return text.split("\n").map((line) => {
+    const t = line.trim();
+    if (!t.startsWith("{")) return line;
+    try {
+      const v = JSON.parse(t) as Record<string, unknown>;
+      if (typeof v !== "object" || v === null || Array.isArray(v) || typeof v.MESSAGE !== "string") return line;
+      if (!Object.keys(v).every((k) => /^_{0,2}[A-Z0-9][A-Z0-9_]*$/.test(k))) return line; // GUARD:orb327-journald-only
+      if (typeof v.__REALTIME_TIMESTAMP !== "string" || !/^\d{10,19}$/.test(v.__REALTIME_TIMESTAMP)) return line;
+      const ms = Number(v.__REALTIME_TIMESTAMP) / 1000;
+      return `${localStamp(new Date(ms).toISOString())} ${v.MESSAGE}`; // GUARD:orb327-journald-line
+    } catch {
+      return line;
+    }
+  }).join("\n");
 }

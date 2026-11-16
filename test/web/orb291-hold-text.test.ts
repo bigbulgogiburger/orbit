@@ -54,7 +54,7 @@ test("ORB-291 사유마다 그 일로 가는 단추 — 무인 조건 없음·�
   assert.deepEqual(nextSteps("ESTOP").map((x) => x.href), ["#/heartbeat"]);
   const home = read("ui/src/pages/home.tsx");
   assert.match(home, /code: n\.code \?\? codeIn\(n\.body\),/);
-  assert.match(home, /steps: stepsOf\(n\.code \?\? codeIn\(n\.body\), n\.projectId, href\),/);
+  assert.match(home, /steps: stepsOf\(n\.code \?\? codeIn\(n\.body\), n\.projectId, href, estop\),/);
   assert.match(home, /\{item\.steps\?\.map\(\(x\) =>/);
   const work = read("ui/src/pages/work.tsx");
   assert.match(work, /<HoldSteps code=\{holdCode\(r\.outcome, r\.error\)\} projectId=\{w\.projectId\} \/>/);

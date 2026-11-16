@@ -15,7 +15,7 @@ import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { api, del, enc, post } from "@/lib/api";
-import { HELD_LABEL, LIMIT_UNIT, limitChangeText, limitForInput, limitToServer, policyEditWhy, policyProjectId, samePolicy } from "@/lib/budget-view";
+import { HELD_LABEL, LIMIT_UNIT, keptStoppedWhy, limitChangeText, limitForInput, limitToServer, policyEditWhy, policyProjectId, samePolicy } from "@/lib/budget-view";
 import { localizeDayStarts, num, usd } from "@/lib/format";
 import { COST_STATUS, type StateMeta, type ToneName } from "@/lib/labels";
 import { BUDGET_DUP_WHY, firstWhy } from "@/lib/form-why";
@@ -245,7 +245,7 @@ function PolicyCard({ p, editWhy, reload }: { p: Policy; editWhy: string | null;
                 freeze={settings}
                 changed={changed}
                 disabled={!settingsChanged || softPct.trim() === ""}
-                disabledReason={softPct.trim() === "" ? "경고 비율(%)을 넣어 주세요" : hard ? (keptNote ? "멈춘 동안은 '한도에서 멈춤'을 바꾸지 못해요 — 계속 멈춤으로 정해 창이 끝나면 풀려요. 경고 비율은 바꿀 수 있어요" : "멈춘 동안은 '한도에서 멈춤'을 바꾸지 못해요 — 카드로 풀어 주세요. 경고 비율은 바꿀 수 있어요") : "경고 비율이나 '한도에서 멈춤'을 바꾸면 저장할 수 있어요"}
+                disabledReason={softPct.trim() === "" ? "경고 비율(%)을 넣어 주세요" : hard ? (keptNote ? keptStoppedWhy("hardStop", p.limit) : "멈춘 동안은 '한도에서 멈춤'을 바꾸지 못해요 — 카드로 풀어 주세요. 경고 비율은 바꿀 수 있어요") : "경고 비율이나 '한도에서 멈춤'을 바꾸면 저장할 수 있어요"}
                 confirmTitle="경고·멈춤 설정을 바꿀까요?"
                 confirm={`${p.scopeName} ${METRIC[p.metric]}: 경고 ${p.softPct}% → ${softPct.trim()}% · ${hardStop ? "한도에서 새 맡기기를 멈춰요" : "한도에 닿아도 알림만 해요"}`}
                 onAct={(f) => api("PATCH", `/api/budgets/${enc(f.id)}`, { version: f.version, softPct: f.softPct, ...(f.hardStop !== p.hardStop ? { hardStop: f.hardStop } : {}) })}
@@ -265,11 +265,11 @@ function PolicyCard({ p, editWhy, reload }: { p: Policy; editWhy: string | null;
             danger
             className="ml-auto rounded-full text-muted-foreground"
             disabled={hard}
-            disabledReason={keptNote ? "계속 멈춤으로 정한 동안은 지우지 못해요 — 창이 끝나 풀린 뒤에 지울 수 있어요" : "한도에 닿아 멈춘 동안은 지우지 못해요 — 카드로 한도를 올리고 재개한 뒤 지워 주세요"}
+            disabledReason={keptNote ? keptStoppedWhy("delete", p.limit) : "한도에 닿아 멈춘 동안은 지우지 못해요 — 카드로 한도를 올리고 재개한 뒤 지워 주세요"}
             freeze={frozen}
             changed={changed}
             confirmTitle="이 예산 정책을 지울까요?"
-            confirm="지우면 이 범위에 다른 정책이 없을 때 맡기기가 '예산 미설정'으로 막혀요."
+            confirm="지우면 이 범위에 다른 정책이 없을 때 예산이 정해지지 않아 맡기기가 막혀요."
             confirmLabel="지우기"
             onAct={(f) => del(`/api/budgets/${enc(f.id)}`)}
             ok="지웠어요"
@@ -496,7 +496,7 @@ function Ledger() {
       bodyClassName="px-2 pb-2"
     >
       {events.length === 0 ? (
-        <EmptyState compact title="아직 쓴 게 없어요" hint="두뇌를 부른 run 이 끝나면 여기에 한 줄씩 남아요." />
+        <EmptyState compact title="아직 쓴 게 없어요" hint="두뇌를 부른 실행이 끝나면 여기에 한 줄씩 남아요." />
       ) : (
         <ul className="divide-y divide-border/50">
           {events.map((e) => (
@@ -569,7 +569,7 @@ export function BudgetPage() {
       {o.unset.global && <UnsetBanner o={o} canEdit={owner} reload={q.reload} />}
       {o.policies.length === 0 ? (
         <div className="surface">
-          <EmptyState title="아직 예산이 없어요" hint="정책이 없으면 맡기기가 막혀요. 아래에서 한도를 정하거나 '무제한'으로 둬 주세요." />
+          <EmptyState title="아직 예산이 없어요" hint={o.unset.global ? "아래에서 한도를 정하거나 '무제한'으로 둬 주세요." : "정책이 없으면 맡기기가 막혀요. 아래에서 한도를 정하거나 '무제한'으로 둬 주세요."} />
         </div>
       ) : (
         <div className="stagger grid gap-3 md:grid-cols-2 xl:grid-cols-3">

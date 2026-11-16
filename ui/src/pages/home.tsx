@@ -22,7 +22,7 @@ import { agentIdOfHref, inAppHref } from "@/lib/route";
 import { ANSWER, ATTENTION, MODE, SEVERITY, type ToneName } from "@/lib/labels";
 import { staleTextKnown } from "@/lib/decision";
 import { codeIn, hideCodes, runKindLabel, runLine, runNewsTitle } from "@/lib/run-text";
-import { nextSteps, titledByWhy, type NextStep } from "@/lib/plain";
+import { type EstopCtx, liftSteps, nextSteps, titledByWhy, type NextStep } from "@/lib/plain";
 import { feedMotion, repeatsAuthor } from "@/lib/feed-motion";
 import { NOTE_PAGE, canLoadMoreNotes, notesQuery } from "@/lib/note-page";
 import { bumpChange, openCreate, sessionChangeStore, sessionStore, useStore } from "@/lib/store";
@@ -56,7 +56,7 @@ type FeedItem = {
 };
 
 /** 사유 코드의 다음 길 — 이미 큰 단추(href)로 가는 곳은 빼고. */
-const stepsOf = (code: string | null, projectId: string | null, href: string | null): NextStep[] => nextSteps(code, projectId).filter((x) => x.href !== href);
+const stepsOf = (code: string | null, projectId: string | null, href: string | null, estop?: EstopCtx): NextStep[] => liftSteps(nextSteps(code, projectId), estop).filter((x) => x.href !== href);
 
 const DAY = 24 * 3600 * 1000;
 
@@ -83,10 +83,10 @@ function attentionTitle(i: AttentionItem): string {
 }
 
 /** 경보 카드 본문 — 결과 코드(rejected·unreadable)·낡음 코드(STALE_UNKNOWN)를 본문에 두지 않는다(ORB-255 Z-24). */
-function attentionBody(i: AttentionItem): string {
+function attentionBody(i: AttentionItem, estopNow?: boolean): string {
   // 예산 미설정 경보(#/budget)는 서버 글이 이미 이유 + 할 일이다
   if (i.run && i.href !== "#/budget") {
-    const l = runLine(i.run);
+    const l = runLine(i.run, estopNow);
     return `${i.run.status === "failed" ? "실패" : "보류"}: ${l.text}${l.reason ? ` — ${l.reason}` : ""}`;
   }
   if (i.code !== undefined) {
@@ -103,12 +103,12 @@ export function feedCounts(feed: readonly Pick<FeedItem, "attKind">[]): Record<A
   return c;
 }
 
-function buildFeed(dir: Directory, notes: Notification[]): FeedItem[] {
+function buildFeed(dir: Directory, notes: Notification[], estop?: EstopCtx): FeedItem[] {
   const att = dir.attention?.items ?? [];
-  // 읽지 않은 경고 알림은 /api/attention 에도 들어온다 — 알림 칸에서 한 번만 보이게 겹친 줄은 뺀다.
-  const noteKey = new Set(notes.map((n) => `${n.title}\n${n.body.split("\n")[0] || n.kind}`));
+  // 읽지 않은 경고 알림은 /api/attention 에도 들어온다 — 알림 칸에서 한 번만 보이게 겹친 줄은 뺀다(같은 알림 id 로 — 빈 본문의 이유 줄은 서버가 쉬운 말로 채워 글자로는 못 가른다, ORB-324).
+  const noteIds = new Set(notes.map((n) => n.id));
   const items: FeedItem[] = att
-    .filter((i) => !noteKey.has(`${i.title}\n${i.why}`))
+    .filter((i) => i.notificationId === undefined || !noteIds.has(i.notificationId))
     .map((i: AttentionItem, idx) => {
       const meta = ATTENTION[i.kind]!;
       const href = inAppHref(i.href);
@@ -123,12 +123,12 @@ function buildFeed(dir: Directory, notes: Notification[]): FeedItem[] {
         at: i.at,
         author: authorFor(dir, i.projectId, href, i.by),
         projectId: i.projectId,
-        ...titledByWhy(attentionTitle(i), attentionBody(i).replace(/^권장: (\w+)$/, (_, a: string) => `추천: ${ANSWER[a] ?? a}`), dir.projectOf(i.projectId)?.name),
+        ...titledByWhy(attentionTitle(i), attentionBody(i, estop?.now).replace(/^권장: (\w+)$/, (_, a: string) => `추천: ${ANSWER[a] ?? a}`), dir.projectOf(i.projectId)?.name),
         href,
         ...(() => {
           // 실행 보류의 사유 코드(admission:no_isolated_executor·BUDGET_HARD: …) — 표지와 다음 길(ORB-291)
           const code = i.run ? (runLine(i.run).reasonCode ?? codeIn(i.run.outcome) ?? codeIn(i.run.error)) : codeIn(i.why);
-          return { code, steps: stepsOf(code, i.projectId, href) };
+          return { code, steps: stepsOf(code, i.projectId, href, estop) };
         })(),
         verb: i.href.startsWith("#/work/") ? "일감 보기" : i.href.startsWith("#/agents/") ? "에이전트 보기" : meta.verb,
       } satisfies FeedItem;
@@ -150,7 +150,7 @@ function buildFeed(dir: Directory, notes: Notification[]): FeedItem[] {
       body: hideCodes(n.body.split("\n")[0] ?? ""), // 코드 앞머리는 뗌(ORB-255) · 빈 본문에 종류 코드를 그리지 않음(ORB-314)
       href,
       code: n.code ?? codeIn(n.body),
-      steps: stepsOf(n.code ?? codeIn(n.body), n.projectId, href),
+      steps: stepsOf(n.code ?? codeIn(n.body), n.projectId, href, estop),
       verb: "열어 보기",
       unread: n.readAt === null,
       notificationId: n.id,
@@ -162,7 +162,7 @@ function buildFeed(dir: Directory, notes: Notification[]): FeedItem[] {
     if ((r.status === "failed" || r.status === "held") && now - Date.parse(r.endedAt ?? r.startedAt) < DAY) continue;
     const agent = dir.agentOf(r.agentId);
     const what = runKindLabel(r);
-    const line = runLine(r); // 결과 코드(unreadable·JENKINS_FAILURE…)를 본문에 그대로 두지 않는다(ORB-255)
+    const line = runLine(r, estop?.now); // 결과 코드(unreadable·JENKINS_FAILURE…)를 본문에 그대로 두지 않는다(ORB-255)
     items.push({
       key: `r-${r.id}`,
       group: "news",
@@ -304,7 +304,8 @@ export function HomePage() {
   const filter: Filter = (FILTERS as readonly string[]).includes(feedRaw) ? (feedRaw as Filter) : "all";
   const setFilter = (f: Filter) => setFeed(f);
   const att = dir.attention;
-  const feed = useMemo(() => buildFeed(dir, notes.data?.notifications ?? []), [dir, notes.data]);
+  const estop = permit.estop; // 모두 멈춤 맥락(ORB-324) — 지난 멈춤은 그때 일로, 풀 수 없는 사람에겐 '풀기' 길 없음
+  const feed = useMemo(() => buildFeed(dir, notes.data?.notifications ?? [], estop), [dir, notes.data, estop?.now, estop?.canLift]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = filter === "all" ? feed : feed.filter((f) => f.filter === filter);
   const authors = shown.map(authorKey);
   const motion = feedMotion(authors);

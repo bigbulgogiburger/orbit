@@ -178,7 +178,7 @@ test("ORB-145 ESTOP: 사람 위임 입장(stage start)·검사 직전(stage chec
   }
   // 자동 일의 이유 문구는 그대로다.
   const auto = admit(w.app, req(w.project.id, "auto", "delegate"));
-  assert.equal(auto.ok === false && auto.reason, "모두 멈춤(ESTOP) 중이에요 — 새 자동 실행을 시작하지 않아요");
+  assert.equal(auto.ok === false && auto.reason, "모두 멈춤 중이에요 — 새 자동 실행을 시작하지 않아요");
   // ORB-291 S07: 사람이 누른 관측 진단은 '자동'이라 하지 않는다
   const diag = admit(w.app, { kind: "observe-diagnose", trigger: "human", projectId: w.project.id, agentId: null });
   assert.equal(diag.ok === false && diag.code, "ESTOP");

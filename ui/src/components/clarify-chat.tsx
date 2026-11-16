@@ -6,8 +6,9 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Notice, Prose } from "@/components/common";
-import { type ClarifySession, ENTER_HINT, STUCK_WHY, bandSteps, budgetLink, enterAction, hiddenChatLines, missingText, openQuestionIndex, progressText, turnsText } from "@/lib/clarify";
+import { type ClarifySession, ENTER_HINT, STUCK_WHY, bandSteps, bandText, budgetLink, enterAction, hiddenChatLines, missingText, openQuestionIndex, progressText, turnsText } from "@/lib/clarify";
 import { rememberChatReturn, toast } from "@/lib/store";
+import type { EstopCtx } from "@/lib/plain";
 
 export function ClarifyChat({
   session,
@@ -15,6 +16,7 @@ export function ClarifyChat({
   onDraftNow,
   draftLabel = "지금 초안 만들기",
   readOnly = false,
+  estop,
 }: {
   session: ClarifySession;
   onSend: (text: string) => Promise<void>;
@@ -22,6 +24,8 @@ export function ClarifyChat({
   draftLabel?: string;
   /** 읽기만(권한 없음·지난 대화) — 입력·보기 버튼을 그리지 않는다. */
   readOnly?: boolean;
+  /** 모두 멈춤 맥락(ORB-324) — 부모가 usePermit().estop 을 넘긴다. 없으면 저장된 글·길 그대로. */
+  estop?: EstopCtx;
 }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -66,7 +70,7 @@ export function ClarifyChat({
           <li key={i} className={cn("max-w-[92%] rounded-2xl px-3 py-2 text-sm", c.role === "human" ? "self-end bg-primary text-primary-foreground" : c.summary ? "self-stretch border bg-background" : "self-start bg-background", c.held && "border border-warn")}>
             {c.summary && <p className="mb-1 text-xs font-medium text-muted-foreground">지금까지 정한 내용</p>}
             {c.fallback && <p className="mb-1 text-xs text-muted-foreground">Orbit 이 대신 묻는 질문</p>}
-            <Prose text={c.summary ? c.text.split("\n").slice(1).join("\n") : c.text} className="text-sm" />
+            <Prose text={c.summary ? c.text.split("\n").slice(1).join("\n") : bandText(c, estop?.now)} className="text-sm" />
             {c.question && i === pending && (
               <div className="mt-2 flex flex-col gap-1.5">
                 {c.question.options.map((o, k) => (
@@ -91,7 +95,7 @@ export function ClarifyChat({
       </ol>
       {band && (
         <Notice tone="warn">
-          {last.text}
+          {bandText(last, estop?.now)}
           {budgetLink(last) && (
             <>
               {" "}
@@ -106,7 +110,7 @@ export function ClarifyChat({
             </>
           )}
           {/* 그 밖의 막힘 코드는 풀러 가는 길(ORB-314 재확인 11 — 모두 멈춤이면 하트비트) */}
-          {bandSteps(last).map((x) => (
+          {bandSteps(last, estop).map((x) => (
             <a key={x.href} href={x.href} className="ml-1 font-medium underline" data-testid="clarify-next-step">
               {x.text}
             </a>

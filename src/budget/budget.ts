@@ -430,6 +430,30 @@ function hardReached(app: App, b: Budget, u: ReturnType<typeof usageOfBudget>, n
   return incident;
 }
 
+/**
+ * 예산 알림이 알린 상태가 지금도 그런가(ORB-324) — 홈 '막힘'이 이미 풀린 사건(카드 적용·원장 보정·창 넘어감·정책 지움)을 세지 않게.
+ * 정책이 없거나 창이 지났으면 아니다 · hard 는 그 사건이 아직 열려 있을 때만 · soft 는 그 창의 경고 사건이 열려 있을 때만. 모양을 모르는 키는 그렇다고 본다(숨기지 않는다).
+ */
+export function budgetNoticeLive(app: App, dedupeKey: string | null, now: Date): boolean {
+  const m = /^budget:([^:]+):([^:]+):([a-z-]+)(?::(.+))?$/.exec(dedupeKey ?? "");
+  if (m === null) return true;
+  const [, budgetId, wk, what, incidentId] = m as unknown as [string, string, string, string, string | undefined];
+  ensureBudget(app);
+  const br = one<Record<string, unknown>>(app.db, "SELECT * FROM budgets WHERE id = ?", budgetId);
+  if (br === undefined) return false; // GUARD:orb324-budget-gone
+  if (wk !== windowKey(toBudget(br).window, now)) return false;
+  if (what === "hard") return incidentId === undefined || one(app.db, "SELECT 1 FROM budget_incidents WHERE id = ? AND resolved_at IS NULL", incidentId) !== undefined; // GUARD:orb324-hard-open
+  // soft·넘음·가격 모름·사용량 모름은 같은 창에서 정책을 바꿔도(무제한·한도 올림) 사건이 닫히지 않는다 — 지금 정책과 사용량으로 다시 본다(ORB-324 Codex r1·r2)
+  const b = toBudget(br);
+  if (b.unlimited) return false;
+  const u = usageOfBudget(app, b, now);
+  if (what === "soft") return u.used >= (b.limit * b.softPct) / 100 && one(app.db, "SELECT 1 FROM budget_incidents WHERE budget_id = ? AND window_key = ? AND level = 'soft' AND resolved_at IS NULL", budgetId, wk) !== undefined; // GUARD:orb324-soft-now
+  if (what === "over") return u.used >= b.limit; // GUARD:orb324-over-now
+  if (what === "unpriced") return b.metric === "usd" && u.unpriced > 0;
+  if (what === "unknown-usage") return b.metric === "tokens" && b.hardStop && u.unknownUsage > 0;
+  return true;
+}
+
 /** 원장이 바뀐 뒤 한 정책을 다시 본다 — soft 알림 · hard 사건(멈춤 정책) 또는 긴급 알림(알림만 정책) · usd 정책의 가격 모름 경고. */
 export function evaluateBudget(app: App, b: Budget, now: Date): void {
   if (b.unlimited) return;

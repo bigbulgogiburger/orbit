@@ -20,6 +20,7 @@ import { getProject } from "../org/projects.ts";
 import { type Run, type RunRefs, type RunStatus, endRun, getRun, startRun, touchRun } from "../org/runs.ts";
 import { type WorkItem, type WorkStatus, checkoutWork, finishCheckout, getWork } from "../org/work.ts";
 import { runCheck } from "../runner/check.ts";
+import { STATUS_NAME } from "../runner/status.ts";
 import { commonDir, resolveCommit, resolveCommitAsync, treeOf, treeOfAsync, tryGit as tryGitSync, tryGitAsync } from "../runner/git.ts";
 import { reviewRunInfo, runReview } from "../runner/review.ts";
 import { type ReviewSpend, UNKNOWN_SPEND, addReviewSpend } from "../runner/review-output.ts";
@@ -481,8 +482,8 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
       return finish("held", "card-failed", "blocked", { summary: "결정 카드를 만들지 못했어요", error: (e as Error).message });
     }
 
-    // 9. 검토 대기. 진척 주장은 영수증·리뷰·카드 id 로만.
-    return finish("succeeded", "candidate", "in_review", { summary: `후보 ${commit.slice(0, 12)} · 검사 ${chk.status.state}${refs.reviewIds ? " · 리뷰 있음" : ""} · 결정 카드 v${String(refs.cardVersion)}` });
+    // 9. 검토 대기. 진척 주장은 영수증·리뷰·카드 id 로만. 검사 결과는 원값(PASS) 대신 낱말(통과) — 이 요약이 '후보가 준비됐어요' 알림 본문·기억 줄로 그대로 간다(ORB-327) GUARD:orb327-candidate-name
+    return finish("succeeded", "candidate", "in_review", { summary: `후보 ${commit.slice(0, 12)} · 검사 ${STATUS_NAME[chk.status.state]}${refs.reviewIds ? " · 리뷰 있음" : ""} · 결정 카드 v${String(refs.cardVersion)}` });
   } catch (e) {
     if (checkHold !== undefined) return admissionHeld(checkHold);
     if (c.signal.aborted) return cancelled("종료 처리");

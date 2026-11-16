@@ -150,10 +150,10 @@ export function readToolCall(name: unknown, input: unknown, dir: string): boolea
 export function heldText(code: string): string {
   switch (code) {
     case "BUDGET_UNSET": return "예산을 아직 정하지 않아 멈췄어요 — 예산을 정한 뒤 다시 보내 주세요";
-    case "ESTOP": return "모두 멈춤(ESTOP)이 켜져 있어 멈췄어요 — 끈 뒤 다시 보내 주세요";
+    case "ESTOP": return "모두 멈춤이 켜져 있어 멈췄어요 — 끈 뒤 다시 보내 주세요";
     case "BUDGET_HARD": return "예산 한도에 닿아 멈췄어요 — 한도를 올리거나 다음 기간에 다시 보내 주세요";
     case "BUDGET_UNSETTLED": return "정산이 안 끝난 실행이 있어 멈췄어요 — 잠시 뒤 다시 보내 주세요";
-    default: return `멈췄어요(${code}) — 모두 멈춤(ESTOP)·예산을 확인한 뒤 다시 보내 주세요`;
+    default: return `멈췄어요(${code}) — 모두 멈춤·예산을 확인한 뒤 다시 보내 주세요`;
   }
 }
 /** 대화 한 턴을 마친 run 요약 — '자료로 받았어요'는 뜻이 어려워 무엇을 했는지로(ORB-320 14). 두뇌 답은 지시가 아니라 내용으로만 읽는다. */

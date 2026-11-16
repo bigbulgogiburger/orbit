@@ -15,7 +15,7 @@ import { endRun, getRun, pidAlive, reapRuns, startRun } from "../org/runs.ts";
 import { createWork, getWork } from "../org/work.ts";
 import { loadAgents } from "../runner/agents.ts";
 import { resolveCommit, treeOf } from "../runner/git.ts";
-import { STATUS_LABEL, type StatusState } from "../runner/status.ts";
+import { STATUS_NAME, type StatusState } from "../runner/status.ts";
 import { checkNow, issueGitCardOff, reviewAsRun } from "../web/gitcards.ts";
 import { estopState } from "./estop.ts";
 import { heldPickups, nextPickup, pickupCovers, pickupRunOwner, pickupWorker } from "./pickup-scope.ts";
@@ -358,7 +358,7 @@ async function doWatch(app: App, w: Wake): Promise<Done> {
       notes.push(`결정 카드 못 냄: ${msgOf(e)}`);
     }
     const state = c.status ?? "UNKNOWN";
-    const label = STATUS_LABEL[state as StatusState] ?? state;
+    const label = Object.hasOwn(STATUS_NAME, state) ? STATUS_NAME[state as StatusState] : "결과 모름"; // 꺾쇠 없이 낱말만 — 맡기기 줄 '검사 통과'와 같은 꼴(ORB-327) GUARD:orb327-watch-name
     endRun(app, run.id, {
       status: "succeeded",
       outcome: state,

@@ -5,7 +5,7 @@ import { deployErrorText } from "./deploy-text.ts";
 import { localizeDayStarts } from "./format.ts";
 import { josa } from "./plain.ts";
 import { DEPLOY_STATE, RUN_KIND, STATE } from "./labels.ts";
-import { type NextStep, nextSteps } from "./plain.ts";
+import { ESTOP_PAST_TAIL, type EstopCtx, type NextStep, liftSteps, nextSteps } from "./plain.ts";
 
 type R = { kind: string; status: string; refs?: Record<string, unknown> | null; outcome?: string | null; summary?: string; error?: string | null };
 
@@ -69,7 +69,7 @@ const OUTCOME: Record<string, string> = {
 
 /** 입장 검사 막힘(예산·ESTOP) — 배포가 아닌 실행에 배포 문장("배포하지 않았어요")을 빌려 쓰지 않는다. */
 const ADMISSION: Record<string, string> = {
-  ESTOP: "모두 멈춤(ESTOP) 중이라 시작하지 않았어요. 하트비트 화면에서 모두 멈춤을 푼 뒤 다시 해 주세요.",
+  ESTOP: "모두 멈춤 중이라 시작하지 않았어요. 하트비트 화면에서 모두 멈춤을 푼 뒤 다시 해 주세요.",
   BUDGET_UNSET: "예산이 정해지지 않아 시작하지 않았어요. 예산 화면에서 한도를 정하거나 '무제한'을 골라 주세요.",
   BUDGET_HARD: "예산 한도에 닿아 시작하지 않았어요. 예산 화면에서 사용량을 보고 한도를 올리는 카드로 다시 열어 주세요.",
   BUDGET_UNPRICED: "가격을 모르는 사용량이 지금 예산 창에 있어 시작하지 않았어요. 예산 화면에서 어떤 실행인지 확인해 주세요.",
@@ -121,7 +121,8 @@ export type RunLine = { text: string; code: string | null; reason: string | null
  * 맡기기 후보 요약(서버 delegate: '후보 <커밋 12자> · 검사 PASS · …')의 검사 결과를 한국어로(ORB-295 Z-15). 이미 저장된 옛 줄에도 그대로 듣는다.
  * 모르는 검사 상태는 그대로 둔다(추측해서 '통과'로 바꾸지 않는다).
  */
-const CANDIDATE = /^후보 ([0-9a-f]{7,40}) · 검사 ([A-Z_]+)(.*)$/;
+// 검사 결과는 옛 서버의 원값(PASS) 또는 지금 서버의 낱말(통과 — ORB-327)
+const CANDIDATE = /^후보 ([0-9a-f]{7,40}) · 검사 ([A-Z_]+|통과|보류|실패|미검증|미실행|오래됨)(.*)$/;
 function candidateLine(summary: string): { text: string; hash: string } | null {
   const m = CANDIDATE.exec(summary);
   if (m === null) return null;
@@ -172,8 +173,8 @@ export function summaryBesideHead(summary: string, head: string): string | null 
 export const candidateText = (summary: string): string => candidateLine(summary.trim())?.text ?? storedSummaryText(summary);
 
 /** 실행 줄 글 — 서버가 날짜만 UTC 로 쓴 예산 창 끝("…0시(UTC)")은 이 PC 시각으로(ORB-315 Z-31, 홈·일감 상세와 같은 꼴). */
-export function runLine(r: R): RunLine {
-  const l = runLineRaw(r);
+export function runLine(r: R, estopNow?: boolean): RunLine {
+  const l = estopPast(runLineRaw(r), r, estopNow);
   return { ...l, text: localizeDayStarts(l.text), reason: l.reason === null ? null : localizeDayStarts(l.reason) }; // GUARD:orb315-runs-local
 }
 
@@ -205,6 +206,8 @@ function runLineRaw(r: R): RunLine {
   // 서버가 "ESTOP: 모두 멈춤 중이다"·"CHECK_REFUSED: …" 꼴로 남긴 이유 — 앞머리 코드는 보조 표지로, 본문은 이유만(Codex Z-24 r1)
   if (!isCode(rawReason)) {
     const head = new RegExp(`^(${CODE_WORD}): `).exec(rawReason);
+    // 모두 멈춤으로 막힌 실행은 결과 문장('모두 멈춤 중이라 시작하지 않았어요 …')과 서버 이유('모두 멈춤 중이에요 — …')가 같은 말 — 지난 일로 한 번만, 표지도 하나(ORB-324)
+    if (head !== null && head[1] === "ESTOP" && code === "ESTOP") return { text, code, reason: null, reasonCode: null }; // GUARD:orb324-estop-once
     // 머리가 이미 '서버를 읽지 못했어요'면 이유의 '못 읽음 — ' 앞머리는 같은 말 — 떼고 이유만(ORB-317 S102)
     const reason = code === "unreadable" ? hideCodes(rawReason).replace(/^못 읽음 — /, "") : hideCodes(rawReason); // GUARD:orb317-unreadable-once
     return { text, code, reason, reasonCode: head ? head[1]! : null };
@@ -219,9 +222,22 @@ function runLineRaw(r: R): RunLine {
 export const runHeadWraps = (r: Pick<R, "status">): boolean => r.status === "held" || r.status === "failed" || r.status === "cancelled";
 
 /** 막힌 실행 줄을 풀러 가는 길(ORB-314 재확인 12 — 모두 멈춤이면 하트비트, 예산이면 예산). 막힘이 아니면 없음. */
-export function runSteps(r: R & { projectId?: string | null }, line: RunLine): NextStep[] {
+export function runSteps(r: R & { projectId?: string | null }, line: RunLine, estop?: EstopCtx): NextStep[] {
   if (r.status !== "held") return [];
-  return nextSteps(line.reasonCode ?? line.code?.replace(/^admission:/, ""), r.projectId);
+  return liftSteps(nextSteps(line.reasonCode ?? line.code?.replace(/^admission:/, ""), r.projectId), estop);
+}
+
+/** 모두 멈춤으로 막힌 지난 실행인데 지금은 풀렸으면(ORB-324) — '푼 뒤 다시 해 주세요' 대신 그때 일로. 모르면 그대로. */
+export const ESTOP_RUN_PAST = `그때 모두 멈춤 중이라 시작하지 않았어요 — ${ESTOP_PAST_TAIL}.`;
+/** 서버 요약이 따로 있는 실행(맡기기 입장 거절·후보를 만든 뒤 검사 직전 멈춤)은 요약을 그대로 두고 이유 줄만 그때 일로(Codex d1). */
+export const ESTOP_REASON_PAST = `그때 모두 멈춤 중이었어요 — ${ESTOP_PAST_TAIL}`;
+function estopPast(l: RunLine, r: R, estopNow: boolean | undefined): RunLine {
+  if (estopNow !== false) return l;
+  // 결과 코드는 'ESTOP'(스킬 시험·대화) 또는 'admission:ESTOP'(맡기기 — 이유 글은 코드 없는 문장)으로 남는다
+  const code = l.reasonCode ?? l.code?.replace(/^admission:/, "") ?? (r.outcome ?? "").trim().replace(/^admission:/, "");
+  if (code !== "ESTOP") return l;
+  // 결과 문장을 코드 표(ESTOP)에서 만든 줄이면 통째로 그때 일로, 서버 요약 문장이 있으면(후보 브랜치는 남아 있어요 등) 요약은 그대로
+  return l.code !== null ? { ...l, text: ESTOP_RUN_PAST, reason: null, reasonCode: null } : { ...l, reason: ESTOP_REASON_PAST, reasonCode: null }; // GUARD:orb324-run-past
 }
 
 /** 배포 결과가 '다시 받기'가 필요한 끝 상태인가 — 실패·중단은 같은 카드로 다시 보내지 않는다(새 카드). */

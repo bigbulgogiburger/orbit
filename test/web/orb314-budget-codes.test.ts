@@ -11,10 +11,11 @@ import * as focusReturn from "../../ui/src/lib/focus-return.ts";
 import * as concurrent from "../../ui/src/lib/concurrent.ts";
 import { ESTOP_LIFTED, SOURCE_STATE, diagnosisNote, probeResult, sourceProblem, sourceState } from "../../ui/src/lib/observe.ts";
 import { commitText } from "../../ui/src/lib/clarify.ts";
-import { sharedHeldReason, testToast } from "../../ui/src/lib/skill-draft.ts";
+import { heldReasonView, sharedHeldReason, testToast } from "../../ui/src/lib/skill-draft.ts";
 import { heldToast, memoryBodyView } from "../../ui/src/lib/plain.ts";
 import { ATTENTION } from "../../ui/src/lib/labels.ts";
 import { localStamp } from "../../ui/src/lib/format.ts";
+import { keptStoppedWhy } from "../../ui/src/lib/budget-view.ts";
 import { ApiError } from "../../ui/src/lib/api.ts";
 import { errorNext, pendingFailVerdict } from "../../ui/src/lib/concurrent.ts";
 import { deployNextSteps } from "../../ui/src/lib/deploy-text.ts";
@@ -103,8 +104,11 @@ test("ORB-314 예산 화면 — 계속 멈춤 정책은 '창이 끝나면', soft
   const page = ui("pages/budget.tsx");
   assert.doesNotMatch(page, /soft 도달/);
   assert.match(page, /soft: \{ sym: "▲", text: "경고 비율 넘음"/);
-  assert.match(page, /disabledReason=\{keptNote \? "계속 멈춤으로 정한 동안은 지우지 못해요 — 창이 끝나 풀린 뒤에 지울 수 있어요" :/);
-  assert.match(page, /keptNote \? "멈춘 동안은 '한도에서 멈춤'을 바꾸지 못해요 — 계속 멈춤으로 정해 창이 끝나면 풀려요/);
+  // 계속 멈춤 이유는 keptStoppedWhy 로(ORB-330 — 한도 0 이면 창이 끝나도 안 풀린다는 말로 갈림). 한도 > 0 문장은 그대로
+  assert.match(page, /disabledReason=\{keptNote \? keptStoppedWhy\("delete", p\.limit\) :/);
+  assert.match(page, /keptNote \? keptStoppedWhy\("hardStop", p\.limit\) :/);
+  assert.equal(keptStoppedWhy("delete", 3), "계속 멈춤으로 정한 동안은 지우지 못해요 — 창이 끝나 풀린 뒤에 지울 수 있어요");
+  assert.match(keptStoppedWhy("hardStop", 3), /^멈춘 동안은 '한도에서 멈춤'을 바꾸지 못해요 — 계속 멈춤으로 정해 창이 끝나면 풀려요/);
   assert.match(page, /두뇌를 부르는 일\(맡기기·리뷰\)과 관측 읽기는 예산 안에서만 시작해요/);
   // ORB-312 2 가 soft·hard 원어를 쉬운 말로 바꿨다 — 관측 읽기도 멈춘다는 말은 그대로 본다
   assert.match(page, /한도에 닿으면 새 맡기기와 관측 읽기를 멈춰요/);
@@ -147,7 +151,7 @@ test("ORB-314 재확인 5·7·8 서버 안내에 'ESTOP' 원어 대신 '모두 �
   // 이미 저장된 옛 줄도 화면에서 바꿔 보인다
   const old = "검사 직전 입장 검사(ESTOP·무인 실행 조건 등)에 막혀 후보를 검사하지 않았어요 — 후보 브랜치는 남아 있어요";
   assert.equal(hideCodes(old), "검사 직전 입장 검사(모두 멈춤·무인 실행 조건 등)에 막혀 후보를 검사하지 않았어요 — 후보 브랜치는 남아 있어요");
-  assert.equal(runLine({ kind: "delegate", status: "held", outcome: "admission:ESTOP", summary: old, error: "ESTOP: 모두 멈춤(ESTOP) 중이에요" }).text.includes("ESTOP"), false);
+  assert.equal(runLine({ kind: "delegate", status: "held", outcome: "admission:ESTOP", summary: old, error: "ESTOP: 모두 멈춤 중이에요" }).text.includes("ESTOP"), false);
 });
 
 test("ORB-314 재확인 6 홈 알림 — 본문이 빈 알림에 종류 코드(heartbeat.estop)를 대신 그리지 않는다", () => {
@@ -171,7 +175,7 @@ test("ORB-314 재확인 7 예산 한도 올리기 카드 — 확인창 제목·�
 test("ORB-314 재확인 9·10·Z-38 모두 멈춤 중 배포 거절 — 코드만 온 거절도 다음 길(하트비트), 카드 안 줄이 보이면 알림은 한 번만", () => {
   const e = new ApiError(409, { code: "HOLD", message: "ESTOP" });
   assert.equal(e.hint, "ESTOP");
-  assert.match(e.message, /^모두 멈춤\(ESTOP\) 중이라 배포하지 않았어요/);
+  assert.match(e.message, /^모두 멈춤 중이라 배포하지 않았어요/);
   assert.deepEqual(errorNext(e), { kind: "go", label: "하트비트에서 모두 멈춤 풀기", href: "#/heartbeat" });
   // Z-38: 카드 적용 실패 줄과 일감 「배포 카드 받기」 거절 칸이 같은 코드로 「하트비트에서 모두 멈춤 풀기」를 그린다
   assert.deepEqual(deployNextSteps(e.hint, { projectId: "p", repoRoot: "r" }), [{ text: "하트비트에서 모두 멈춤 풀기", href: "#/heartbeat" }]);
@@ -213,17 +217,17 @@ test("ORB-314 재확인 9·10·Z-38 모두 멈춤 중 배포 거절 — 코드�
 });
 
 test("ORB-314 재확인 12 실행 기록 — 대화 보류 줄은 이유를 한 번만, 하트비트로 가는 길", () => {
-  const r = { kind: "manual", status: "held", outcome: "ESTOP", error: "되묻기 대화가 모두 멈춤(ESTOP)으로 멈췄어요", refs: { clarify: { id: "clr-1", purpose: "work", turn: 0 } }, projectId: "p" };
+  const r = { kind: "manual", status: "held", outcome: "ESTOP", error: "되묻기 대화가 모두 멈춤으로 멈췄어요", refs: { clarify: { id: "clr-1", purpose: "work", turn: 0 } }, projectId: "p" };
   const line = runLine(r);
   assert.equal(line.reason, null, "같은 이유를 빨간 줄로 또 말한다");
   assert.equal(line.code, "ESTOP");
   assert.deepEqual(runSteps(r, line), [{ text: "하트비트에서 모두 멈춤 풀기", href: "#/heartbeat" }]);
   // 대화가 아닌 막힘의 이유 줄은 그대로
-  const d = { kind: "delegate", status: "held", outcome: "admission:ESTOP", summary: "검사 직전 막혔어요", error: "ESTOP: 모두 멈춤(ESTOP) 중이에요", refs: {}, projectId: "p" };
+  const d = { kind: "delegate", status: "held", outcome: "admission:ESTOP", summary: "검사 직전 막혔어요", error: "ESTOP: 모두 멈춤 중이에요", refs: {}, projectId: "p" };
   assert.notEqual(runLine(d).reason, null);
   assert.equal(runSteps(d, runLine(d))[0]?.href, "#/heartbeat");
   assert.deepEqual(runSteps({ ...r, status: "succeeded" }, line), []);
-  assert.match(ui("pages/runs.tsx"), /runSteps\(r, line\)\.map/);
+  assert.match(ui("pages/runs.tsx"), /runSteps\(r, line, estop\)\.map/); // 모두 멈춤 맥락을 같이(ORB-324)
 });
 
 test("ORB-314 사람별 재확인 — 진단 건너뜀 문장에 '(ESTOP)' 없음, 행동 결과는 명령 출력만 고정폭", () => {
@@ -240,7 +244,7 @@ test("ORB-314 사람별 재확인 — 진단 건너뜀 문장에 '(ESTOP)' 없�
 });
 
 test("ORB-314 K-49 스킬 시험이 모두 멈춤으로 막힘 — 칸 이유는 코드 떼고 한 번만·하트비트 길, 알림은 막힘 한 장", () => {
-  const reason = "ESTOP: 모두 멈춤(ESTOP) 중이에요 — 사람이 누른 일도 새로 시작하지 않아요(하트비트에서 풀 수 있어요)";
+  const reason = "ESTOP: 모두 멈춤 중이에요 — 사람이 누른 일도 새로 시작하지 않아요(하트비트에서 풀 수 있어요)";
   const cells = [{ status: "held", reason }, { status: "held", reason }];
   assert.equal(sharedHeldReason(cells), reason);
   // 하나라도 다르거나 막히지 않았으면 칸마다 그대로
@@ -258,9 +262,12 @@ test("ORB-314 K-49 스킬 시험이 모두 멈춤으로 막힘 — 칸 이유는
   const page = ui("pages/skill-draft.tsx");
   assert.match(page, /ok=\{\(r\) => testToast\(r as \{ cells\?: Cell\[\] \}\)\}>시험 돌리기/);
   assert.match(page, /const shared = sharedHeldReason\(detail\.results\?\.cells\);/);
-  assert.match(page, /\{shared !== null && <HoldReason reason=\{shared\} \/>\}/);
+  assert.match(page, /\{shared !== null && <HoldReason reason=\{shared\} estop=\{detail\.estop\} \/>\}/); // ORB-324: 지금 모두 멈춤인지를 같이 넘긴다
   assert.match(page, /hideReason=\{shared !== null\}/);
-  assert.match(page, /\{cell\.reason && !hideReason && <HoldReason reason=\{cell\.reason\} \/>\}/);
+  assert.match(page, /\{cell\.reason && !hideReason && <HoldReason reason=\{cell\.reason\} estop=\{estop\} \/>\}/);
   assert.doesNotMatch(page, /<Notice tone="warn">\{cell\.reason\}<\/Notice>/, "코드 접두를 본문에 그대로 그린다");
-  assert.match(page, /const \{ code, text \} = splitCode\(reason\);[\s\S]{0,300}nextSteps\(code\)[\s\S]{0,200}<CodeHint code=\{code\} \/>/);
+  // 코드 떼기는 heldReasonView(splitCode) 가 한다(ORB-324) — 칸은 그 결과로 길과 표지를 그린다
+  assert.match(page, /const \{ code, text, steps \} = heldReasonView\(reason, estop, canLift\);[\s\S]{0,300}nextSteps\(code\)[\s\S]{0,300}<CodeHint code=\{code\} className="ml-2" \/>/);
+  // 길 링크를 보이면 문장 끝 '(하트비트에서 풀 수 있어요)'는 같은 말이라 뗀다(ORB-324 댓글 2)
+  assert.equal(heldReasonView(reason, true).text, "모두 멈춤 중이에요 — 사람이 누른 일도 새로 시작하지 않아요"); // 표지 옆 문장에 '(ESTOP)' 원어는 빼고(ORB-327)
 });

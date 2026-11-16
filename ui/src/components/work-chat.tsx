@@ -16,6 +16,7 @@ import { CREATE_WORK_INSTEAD, type ClarifySession, type CommitResult, ENTER_HINT
 import { WATCH_HOLD_LINK, watchHoldHref } from "@/lib/setup";
 import { focusSection } from "@/lib/focus-section";
 import { chatReturnStore, clearChatReturn, useStore, bumpChange, openCreate, toast } from "@/lib/store";
+import { usePermit } from "@/hooks/use-permit";
 
 type TurnReply = { session: unknown; result: TurnResult };
 type RunsView = { runs: { id: string; status: string; outcome?: string | null }[]; startCards: { id: string; status: string; title: string }[] };
@@ -51,6 +52,7 @@ export function WorkResult({ workItemId }: { workItemId: string }) {
 }
 
 export function AgentWorkChat({ agentId }: { agentId: string }) {
+  const estop = usePermit().estop; // 모두 멈춤 맥락 — 지난 멈춤은 그때 일로, 풀 수 없는 사람에겐 '풀기' 길 없음(ORB-324)
   const list = useApi<{ sessions: unknown[]; canChat: boolean }>(`/api/clarify?purpose=work&agentId=${enc(agentId)}`);
   const [text, setText] = useState("");
   const [noBrain, setNoBrain] = useState<string | null>(null);
@@ -116,6 +118,7 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
       {current ? (
         <>
           <ClarifyChat
+            estop={estop}
             session={current}
             readOnly={!can}
             onSend={async (t) => take(await post<TurnReply>(`/api/clarify/${enc(current.id)}/turn`, { text: t }))}
@@ -206,7 +209,7 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
                     "일감 없음"
                   )}
                 </p>
-                <ClarifyChat session={s} readOnly onSend={async () => {}} />
+                <ClarifyChat session={s} readOnly estop={estop} onSend={async () => {}} />
               </li>
             ))}
           </ul>

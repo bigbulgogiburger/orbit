@@ -358,7 +358,8 @@ registerApprovalKind(SKILL_KIND, {
   memoryText: (a) => [
     `이름: ${a.payload.name}`,
     `판: v${a.payload.version}`,
-    `범위: ${a.payload.scope === "global" ? "전체" : `프로젝트 ${a.payload.projectId}`}`,
+    // 결정 기억은 그 프로젝트의 기억에 남는다 — 프로젝트 id 원값 대신 '이 프로젝트'(ORB-327) GUARD:orb327-scope-name
+    `범위: ${a.payload.scope === "global" ? "전체(모든 프로젝트)" : "이 프로젝트"}`,
     `설명: ${a.payload.description ?? "(옛 카드에 기록 없음)"}`,
     `꾸러미 해시: ${a.payload.proposalHash}`,
     "파일 목록(바이트):",

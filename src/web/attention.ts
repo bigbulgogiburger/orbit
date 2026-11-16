@@ -1,12 +1,14 @@
 // "지금 할 일" — 사람이 봐야 할 것만 모은다. 순서: 결정(내가 답할 수 있는 것) → 적용 대기 → 빈틈·막힘 → 알림.
 // 각 줄은 기호 + 글자로 상태를 말한다(색에 기대지 않는다). 계산은 매번 원본(카드 파일·DB)에서 다시 한다.
 import { listApprovals } from "../approvals/approvals.ts";
+import { budgetNoticeLive } from "../budget/budget.ts";
 import type { App } from "../core/app.ts";
 import { listAgents } from "../org/agents.ts";
 import { type Person, type Project, type ProjectRepo, canApprove, listProjects } from "../org/projects.ts";
 import { type Run, listRuns } from "../org/runs.ts";
 import { listWork } from "../org/work.ts";
-import { listNotifications } from "../notify/notify.ts";
+import { estopState } from "../heartbeat/index.ts";
+import { type Notification, listNotifications } from "../notify/notify.ts";
 import { type CardState, cardState } from "./gitcards.ts";
 import { cardStateOff } from "./offload.ts";
 
@@ -27,6 +29,8 @@ export type AttentionItem = {
   run?: { kind: string; status: string; outcome: string | null; summary: string; error: string | null; brain: string | null; refs: Record<string, unknown> };
   /** 카드를 낸 이("person:…"·"agent:…"·"system") — 화면이 '누가'를 리드로 짐작하지 않게(ORB-326 덧붙임 1). */
   by?: string;
+  /** 알림에서 온 줄 — 화면이 같은 알림을 알림 칸과 겹쳐 보이지 않게 id 로 가른다(ORB-324). */
+  notificationId?: string;
 };
 
 const REV = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
@@ -84,7 +88,7 @@ function candidatesToRead(found: readonly Candidate[], s: CardState, ws: CardSta
 const MARK: Readonly<Record<AttentionKind, string>> = { decide: "◆ 결정", apply: "▲ 적용 대기", gap: "◇ 빈틈", blocked: "■ 막힘", alert: "● 알림" };
 const ORDER: readonly AttentionKind[] = ["decide", "apply", "gap", "blocked", "alert"];
 
-export type Attention = { items: AttentionItem[]; counts: Record<AttentionKind, number>; summary: { projects: number; running: number; agents: number } };
+export type Attention = { items: AttentionItem[]; counts: Record<AttentionKind, number>; summary: { projects: number; running: number; agents: number; /** 지금 모두 멈춤인지(ORB-324) — 화면이 지난 멈춤을 지금 일처럼 말하지 않게 */ estop: boolean } };
 /** 저장소 하나의 카드 상태 — 기본 범위(s)와, 범위가 다르면 하트비트 감시 카드(ws), 위임 후보 카드들. */
 type RepoCards = { s: CardState; watch: { head: string; base: string } | null; ws: CardState | null; candidates: { c: Candidate; cs: CardState }[] };
 
@@ -133,6 +137,46 @@ export async function attentionAsync(app: App, person: Person): Promise<Attentio
 
 /** 정책 없는 저장소(ORB-253) — 원문 코드 대신 무엇을 하면 되는지. 자세한 안내·예시는 저장소 화면에. */
 export const NO_POLICY_WHY = "검사 규칙(.orbit/policy.json)이 없어요 — 저장소 화면에서 만드는 법과 예시를 보세요";
+
+/** 본문이 빈 알림의 이유 줄 — 종류 원값(heartbeat.estop) 대신 쉬운 말(ORB-324). */
+const EMPTY_WHY: Readonly<Record<string, string>> = { "heartbeat.estop": "멈춘 이유는 적지 않았어요 — 하트비트에서 풀 수 있어요" };
+const EMPTY_WHY_DEFAULT = "자세한 설명이 없어요 — 눌러서 보세요";
+
+/**
+ * 알림이 알린 상태가 지금도 그런가(ORB-324) — 모두 멈춤은 지금 켜진 그 멈춤의 알림만(켤 때마다 한 장씩 쌓여도 지난 것은 세지 않는다),
+ * 예산은 그 사건·창·정책이 아직 살아 있을 때만. 다른 종류와 확인 중 오류는 그렇다고 본다(막힘을 숨기지 않는다).
+ */
+const NOTICE_LIMIT = 50;
+/**
+ * 지금 할 일로 보일 읽지 않은 경고·긴급 알림 — 새 것부터 쪽을 넘기며 살아 있는 것만 상한까지(ORB-324 Codex r1).
+ * 풀린 알림을 먼저 상한으로 자르면 켰다 끈 모두 멈춤 알림이 쌓여 지금 살아 있는 긴급 알림을 밀어낸다.
+ * 새 카드 알림은 위의 카드 줄과 같은 것이다 — 겹쳐 보이거나, 답할 수 없는 사람에게 "결정"처럼 보이지 않게 뺀다(카드는 권한대로 위에서 보인다).
+ */
+function liveNotices(app: App, max: number): Notification[] {
+  const live = liveNotice(app);
+  const out: Notification[] = [];
+  const PAGE = 200;
+  for (let offset = 0; out.length < max; offset += PAGE) {
+    const page = listNotifications(app, { unread: true, minSeverity: "warn", limit: PAGE, offset });
+    for (const n of page) if (n.kind !== "approval.new" && live(n) && out.length < max) out.push(n); // GUARD:orb324-live-before-limit
+    if (page.length < PAGE) break;
+  }
+  return out;
+}
+
+function liveNotice(app: App): (n: Notification) => boolean {
+  const now = app.now();
+  const estop = estopState(app.home);
+  return (n) => {
+    try {
+      if (n.kind === "heartbeat.estop") return estop.on && (estop.at === null || n.dedupeKey === `hb:estop:${estop.at}`); // GUARD:orb324-estop-live
+      if (n.kind === "budget") return budgetNoticeLive(app, n.dedupeKey, now);
+    } catch {
+      /* 확인하지 못하면 보인다 */
+    }
+    return true;
+  };
+}
 
 function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Project, r: ProjectRepo) => RepoCards): Attention {
   const items: AttentionItem[] = [];
@@ -191,10 +235,8 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
     if (ag.holds.length > 0) push("blocked", { title: `에이전트 ${ag.name}`, why: `멈춤: ${ag.holds.join(", ")}`, projectId: ag.projectId, href: `#/agents/${ag.id}`, at: ag.updatedAt });
   }
 
-  for (const n of listNotifications(app, { unread: true, minSeverity: "warn", limit: 50 })) {
-    // 새 카드 알림은 위의 카드 줄과 같은 것이다 — 겹쳐 보이거나, 답할 수 없는 사람에게 "결정"처럼 보이지 않게 뺀다(카드는 권한대로 위에서 보인다).
-    if (n.kind === "approval.new") continue;
-    push(n.severity === "urgent" ? "blocked" : "alert", { title: n.title, why: n.body.split("\n")[0] || n.kind, projectId: n.projectId, href: n.ref !== null && n.ref.startsWith("#/") ? n.ref : "#/now", at: n.at });
+  for (const n of liveNotices(app, NOTICE_LIMIT)) {
+    push(n.severity === "urgent" ? "blocked" : "alert", { title: n.title, why: n.body.split("\n")[0] || (EMPTY_WHY[n.kind] ?? EMPTY_WHY_DEFAULT), projectId: n.projectId, href: n.ref !== null && n.ref.startsWith("#/") ? n.ref : "#/now", at: n.at, notificationId: n.id });
   }
 
   const dayAgo = new Date(app.now().getTime() - 24 * 3600 * 1000).toISOString();
@@ -212,5 +254,5 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
 
   items.sort((x, y) => ORDER.indexOf(x.kind) - ORDER.indexOf(y.kind) || (y.at ?? "").localeCompare(x.at ?? ""));
   const counts = Object.fromEntries(ORDER.map((k) => [k, items.filter((i) => i.kind === k).length])) as Record<AttentionKind, number>;
-  return { items, counts, summary: { projects: projects.length, running: runs.filter((r) => r.status === "running").length, agents: listAgents(app).length } };
+  return { items, counts, summary: { projects: projects.length, running: runs.filter((r) => r.status === "running").length, agents: listAgents(app).length, estop: estopState(app.home).on } };
 }

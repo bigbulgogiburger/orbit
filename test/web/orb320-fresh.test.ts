@@ -121,7 +121,7 @@ test("ORB-320 9 홈 빈틈 카드 — 제목이 프로젝트 이름과 같으면
   // 이름이 다르면(저장소 이름이 붙은 제목 등) 그대로
   assert.deepEqual(titledByWhy("p · repo", "빈틈 1개 — x", "p"), { title: "p · repo", body: "빈틈 1개 — x" });
   assert.deepEqual(titledByWhy("p", "", "p"), { title: "p", body: "" });
-  assert.match(ui("pages/home.tsx"), /\.\.\.titledByWhy\(attentionTitle\(i\), attentionBody\(i\)[^\n]*dir\.projectOf\(i\.projectId\)\?\.name\),/);
+  assert.match(ui("pages/home.tsx"), /\.\.\.titledByWhy\(attentionTitle\(i\), attentionBody\(i, estop\?\.now\)[^\n]*dir\.projectOf\(i\.projectId\)\?\.name\),/);
 });
 
 test("ORB-320 10·11 두뇌 0개 — 양식 「만들기」의 이유는 진짜 막힌 이유(두뇌 없음)", () => {

@@ -39,7 +39,7 @@ const KIND_TEXT: Readonly<Record<string, string>> = { task: "작업", incident: 
 /** 일감 상태의 사람 말(화면 ui/src/lib/labels.ts WORK 와 같은 말) — 이유 글에 todo·backlog 원값을 쓰지 않는다(ORB-315). */
 const STATUS_TEXT: Readonly<Record<string, string>> = { backlog: "백로그", todo: "할 일", in_progress: "진행 중", in_review: "검토 중", blocked: "막힘", done: "끝", cancelled: "취소" };
 const statusText = (status: string): string => `'${STATUS_TEXT[status] ?? "다른"}' 상태`;
-export const ESTOP_CARD_NOTE = "모두 멈춤(ESTOP)이 켜지면 이 맡기기는 시작하지 않고, 이미 돌고 있으면 후보 검사 전에 멈춰요.";
+export const ESTOP_CARD_NOTE = "모두 멈춤이 켜지면 이 맡기기는 시작하지 않고, 이미 돌고 있으면 후보 검사 전에 멈춰요.";
 /** ESTOP 중이라 적용된 착수 줄을 집지 않고 기다릴 때 대기열 줄 result 에 남기는 고정 문구(화면이 이 값을 보고 안내를 바꾼다). */
 export const ESTOP_WAIT = "ESTOP 중 대기 — 모두 멈춤을 풀면 다음 틱에 시작";
 
@@ -125,7 +125,17 @@ const pendingFor = (app: App, workItemId: string): boolean => {
 export type ProposeResult = { outcome: "proposed" | "queued" | "declined"; approval: Approval | null };
 
 /** 카드에 보일 "만든 이" — 사람·에이전트는 이름으로(원본 id 를 보이지 않는다). 모르면 표기 그대로. */
+/** 일감 출처 원값 → 이름(ORB-327 댓글 2 — 화면 ui/src/lib/work-title.ts 와 같은 표). 관측 일감은 원천 이름표로. */
+const WORK_SOURCE_NAME: Readonly<Record<string, string>> = { local: "Orbit 에서 만든 일감", github: "GitHub 에서 가져온 일감", gitlab: "GitLab 에서 가져온 일감", jira: "Jira 에서 가져온 일감" };
+function originText(work: { source: string; externalRef: string | null; labels: readonly string[] }): string {
+  if (work.externalRef?.startsWith("observe:")) return `관측 원천 ${work.labels.find((l) => l.startsWith("ssh ") || l.startsWith("CloudWatch ")) ?? "관측"} 에서 모은 에러`;
+  return Object.hasOwn(WORK_SOURCE_NAME, work.source) ? WORK_SOURCE_NAME[work.source]! : work.source; // GUARD:orb327-card-origin
+}
+/** 자동으로 만든 이(사람·에이전트가 아닌 actor) → 이름. */
+const AUTO_CREATOR: Readonly<Record<string, string>> = { observe: "관측(자동)", system: "Orbit(자동)" };
+
 function creatorName(app: App, by: string): string {
+  if (Object.hasOwn(AUTO_CREATOR, by)) return AUTO_CREATOR[by]!;
   try {
     if (by.startsWith("person:")) return getPerson(app, by.slice("person:".length)).name;
     if (by.startsWith("agent:")) return `에이전트 ${getAgent(app, by.slice("agent:".length)).name}`;
@@ -152,7 +162,7 @@ export function proposeDelegateStart(app: App, o: { workItemId: string; agentId?
     `일감: ${clean(work.title, 200)} (우선순위 ${work.priority} · ${KIND_TEXT[work.kind] ?? work.kind} · ${work.version}번째 판)`,
     `담당 에이전트: ${agent.name} · 두뇌: ${snap.brain}`,
     `저장소: ${repo.name} · 기본 브랜치 ${repo.branch} 의 커밋 ${snap.baseCommit.slice(0, 12)} 에서 시작`,
-    `출처: ${work.source}${work.source === "local" ? "" : " (트래커에서 가져온 일감)"} · 만든 이: ${clean(creatorName(app, work.createdBy), 80)}`,
+    `출처: ${clean(originText(work), 120)} · 만든 이: ${clean(creatorName(app, work.createdBy), 80)}`,
     ...(o.note ? [clean(o.note, 300)] : []),
     "",
     "시작하면 두뇌가 후보 작업공간(worktree)에서 파일을 고치고, Orbit 이 후보를 커밋해 검사·리뷰·결정 카드를 만들어요. 머지는 하지 않아요.",
@@ -294,7 +304,7 @@ export async function startQueued(app: App): Promise<{ started: string[]; skippe
       try {
         const a = getApproval(app, id);
         const workItemId = a.payload.workItemId;
-        notify(app, { projectId: a.projectId, kind: "delegate.held", severity: "warn", title: "모두 멈춤(ESTOP) 중이라 맡기기 착수를 기다려요", body: `적용된 착수 카드를 시작하지 않고 기다려요 — ${ESTOP_WAIT}`, ref: typeof workItemId === "string" ? `#/work/${workItemId}` : null, dedupeKey: `delegate-queue-estop:${id}` });
+        notify(app, { projectId: a.projectId, kind: "delegate.held", severity: "warn", title: "모두 멈춤 중이라 맡기기 착수를 기다려요", body: `적용된 착수 카드를 시작하지 않고 기다려요 — ${ESTOP_WAIT}`, ref: typeof workItemId === "string" ? `#/work/${workItemId}` : null, dedupeKey: `delegate-queue-estop:${id}` });
       } catch {
         /* 알림 실패는 결과를 바꾸지 않는다 */
       }

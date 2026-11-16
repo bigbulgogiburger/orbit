@@ -1,5 +1,5 @@
 // 스킬 만들기 대화의 표지·문구(ORB-264) — 순수 함수.
-import { heldToast } from "./plain.ts";
+import { heldToast, splitCode } from "./plain.ts";
 
 export type ChatRow = { role: string; text: string; rejected?: boolean; stopped?: boolean };
 export type TurnReply = { status: string; reason?: string };
@@ -57,4 +57,18 @@ export function sharedHeldReason(cells: readonly CellLike[] | null | undefined):
 export function testToast(r: { cells?: readonly CellLike[] } | null | undefined): string | ReturnType<typeof heldToast> {
   const shared = sharedHeldReason(r?.cells);
   return shared === null ? "시험이 끝났어요 — 각 칸의 상태와 채점을 확인하세요" : heldToast(shared, "시험을 시작하지 못했어요");
+}
+
+/** 지난 시험이 모두 멈춤으로 막혔는데 지금은 풀렸을 때의 말 — 지금 일처럼 '중이에요'라고 하지 않는다(ORB-324). */
+export const TEST_ESTOP_LIFTED = "그때 모두 멈춤 중이라 시험을 시작하지 않았어요 — 지금은 풀렸으니 다시 시험할 수 있어요.";
+/**
+ * 시험 칸의 막힌 이유 → 보일 글·코드·풀러 가는 길을 보일지. 모두 멈춤으로 막힌 지난 시험인데 지금 풀렸으면(estopNow === false) 지난 일로 말하고 길은 없앤다.
+ * 지금 상태를 모르면(옛 서버 — undefined) 예전처럼 저장된 이유 그대로.
+ */
+export function heldReasonView(reason: string, estopNow: boolean | undefined, canLift = true): { code: string | null; text: string; steps: boolean } {
+  const { code, text } = splitCode(reason);
+  if (code === "ESTOP" && estopNow === false) return { code, text: TEST_ESTOP_LIFTED, steps: false }; // GUARD:orb324-test-estop-lifted
+  // 모두 멈춤은 전체 owner 만 푼다 — 풀 수 없는 사람에겐 '풀기' 길을 보이지 않는다. 길을 보이면 문장 끝 '(하트비트에서 풀 수 있어요)'는 같은 말 두 번이라 뗀다(ORB-324 댓글 2)
+  if (code === "ESTOP") return canLift ? { code, text: text.replace(/\s*\(하트비트에서 풀 수 있어요\)/, ""), steps: true } : { code, text, steps: false }; // GUARD:orb324-test-estop-once
+  return { code, text, steps: true };
 }

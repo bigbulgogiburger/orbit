@@ -34,6 +34,18 @@ export function nextSteps(code: string | null | undefined, projectId?: string | 
   return [];
 }
 
+/**
+ * 모두 멈춤 맥락(ORB-324) — now: 지금 모두 멈춤인지(모르면 undefined), canLift: 풀 수 있는 사람(전체 owner)인지.
+ * 지난 멈춤(now === false)이나 풀 수 없는 사람에게는 「하트비트에서 모두 멈춤 풀기」 길을 보이지 않는다.
+ */
+export type EstopCtx = { now?: boolean; canLift: boolean };
+export function liftSteps(steps: readonly NextStep[], ctx: EstopCtx | undefined): NextStep[] {
+  if (ctx === undefined) return [...steps];
+  return steps.filter((x) => x.href !== "#/heartbeat" || (ctx.now !== false && ctx.canLift)); // GUARD:orb324-lift-steps
+}
+/** 지난 모두 멈춤 — 지금은 풀렸을 때 그때 일로 말하는 꼬리. */
+export const ESTOP_PAST_TAIL = "지금은 풀렸으니 다시 해 주세요";
+
 // 조사 고르기(ORB-293) — 서버 src/core/josa.ts 와 같은 규칙 한 벌(화면은 서버 소스를 가져오지 않는다). 두 쪽이 같은 답을 내는지 시험(test/web/orb293-josa)이 본다.
 // 한글 끝 글자는 받침을 그대로, 영문·숫자로 끝나면 읽는 소리(Codex=코덱스·v5=오·origin=오리진·json=제이슨·고객사A=에이)로.
 
@@ -156,7 +168,19 @@ export function titledByWhy(title: string, body: string, projectName: string | u
  */
 export function memoryBodyView(body: string): { text: string; code: string | null } {
   let code: string | null = null;
-  const text = body.replace(/결과: (admission:)?([A-Za-z][A-Za-z0-9_]{1,59})(?![A-Za-z0-9_:-])/g, (all, adm: string | undefined, c: string) => {
+  // 결정 기억의 저장 형식 표지('[orbit:decision-summary:v1]')는 사람에게 뜻이 없다 — 저장은 그대로, 보일 때만 뗀다(ORB-327) GUARD:orb327-decision-marker
+  const shown = body.replace(/^\[orbit:decision-summary:v\d+\]\n?/, "")
+    // '오류: ESTOP: 모두 멈춤 중이에요…' — 앞머리 코드는 작은 표지로, 본문은 이유만(ORB-327) GUARD:orb327-error-code
+    .replace(/^오류: ([A-Z][A-Z0-9_]{2,59}|[a-z]+(?:_[a-z]+)+): /m, (_all, c: string) => {
+      code ??= c;
+      return "오류: ";
+    })
+    // 서버가 남긴 '코드: BUDGET_HARD' 줄(ORB-327 — 결과는 이름으로 적고 코드는 따로) — 줄은 감추고 작은 표지·길로
+    .replace(/^코드: ([A-Za-z][A-Za-z0-9_]{1,59})\n?/m, (_all, c: string) => {
+      code ??= c;
+      return "";
+    }).replace(/\n$/, "");
+  const text = shown.replace(/결과: (admission:)?([A-Za-z][A-Za-z0-9_]{1,59})(?![A-Za-z0-9_:-])/g, (all, adm: string | undefined, c: string) => {
     if (adm === undefined && nextSteps(c).length === 0) return all;
     code ??= c;
     return "결과: 입장 검사에서 막혔어요";
