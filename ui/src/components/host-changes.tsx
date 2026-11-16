@@ -156,7 +156,7 @@ export function HostChanges({ trackerId, kind, projectId, onChange }: { trackerI
           <label htmlFor={`hc-ref-${trackerId}`} className="sr-only">
             {what} 번호나 주소
           </label>
-          <Input id={`hc-ref-${trackerId}`} value={ref} disabled={why !== null} onChange={(e) => setRef(e.target.value)} placeholder={kind === "github" ? "번호(#7) 또는 PR 주소" : "번호(!3) 또는 MR 주소"} className="h-8 font-mono text-xs" />
+          <Input id={`hc-ref-${trackerId}`} value={ref} disabled={why !== null} onChange={(e) => setRef(e.target.value)} placeholder={kind === "github" ? "번호(#7) 또는 PR 주소" : "번호(!3) 또는 MR 주소"} className="h-8 font-mono text-xs placeholder:font-sans" />
           <ActionButton
             size="sm"
             variant="secondary"

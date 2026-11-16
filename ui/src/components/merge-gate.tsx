@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useApi, type ApiState } from "@/hooks/use-api";
 import { enc, get, post } from "@/lib/api";
-import { type GateFix, MERGE_OFF_TEXT, fixOf, humanApproveWhy } from "@/lib/check-help";
+import { type GateFix, MERGE_OFF_TEXT, fixOf, humanApproveWhy, nothingMergeText } from "@/lib/check-help";
 import { firstWhy } from "@/lib/form-why";
 import { NO_DECIDE_PUSH, canDecideProject, changedSince } from "@/lib/decision";
 import { short } from "@/lib/format";
@@ -115,7 +115,15 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
                   <span aria-hidden="true" className="text-warn">
                     ◇
                   </span>
-                  <span className="min-w-0 flex-1 break-words">{x.text}</span>
+                  <span className="min-w-0 flex-1 break-words">
+                    {x.text}
+                    {/* 서버가 '단추 없음'을 고른 줄(대상 가지가 움직임) — 「검사 실행」 대신 실제로 푸는 명령 한 줄(ORB-328 6) */}
+                    {x.fix === "none" && (
+                      <span className="mt-1 block text-xs text-muted-foreground" data-testid="target-moved-step">
+                        변경 가지에서 합친 새 커밋 만들기: <code className="font-mono">git merge {branch}</code>
+                      </span>
+                    )}
+                  </span>
                   <CodeHint code={x.code} className="hidden sm:inline" />
                   {fixFor(x.code, x.fix) !== null && <span className="shrink-0">{fixFor(x.code, x.fix)}</span>}
                 </li>
@@ -202,7 +210,8 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
                 approveWhy !== null && (
                   <p className="flex flex-wrap items-center justify-end gap-2 text-xs text-pretty text-muted-foreground" data-testid="human-needs-check">
                     {approveWhy}
-                    {fixes.check}
+                    {/* 대상 가지가 움직였으면 같은 tree 를 다시 검사해도 안 풀린다 — 「검사 실행」을 붙이지 않는다(ORB-328 6) */}
+                    {ev?.check.targetMoved !== true && fixes.check}
                   </p>
                 )
               )}
@@ -310,7 +319,8 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
           </Notice>
         )}
 
-        {g.checkedOut && !merged && (
+        {/* 합칠 것이 없으면 '병합하면 그 폴더도 맞춰요' 안내가 필요 없다(ORB-328 1) */}
+        {g.checkedOut && !merged && !nothing && (
           <Notice tone={g.checkedOut.clean ? "info" : "warn"} icon={<span aria-hidden="true">{g.checkedOut.clean ? "↻" : "▲"}</span>}>
             {g.checkedOut.clean ? (
               <>
@@ -348,7 +358,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
               setLast(r);
               refresh();
             }}
-            title={canMerge(g) ? "판정 통과 — 사람이 눌러야 합쳐져요" : MERGE_OFF_TEXT}
+            title={canMerge(g) ? "판정 통과 — 사람이 눌러야 합쳐져요" : nothing ? nothingMergeText(branch) : MERGE_OFF_TEXT}
           >
             <GitMerge /> 병합
           </ActionButton>
@@ -358,7 +368,8 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
           ) : (
             !canMerge(g) && !merged && (
               <p className="basis-full text-right text-xs text-pretty text-muted-foreground" data-testid="merge-off">
-                {MERGE_OFF_TEXT}
+                {/* 합칠 것이 없으면 '보류 이유를 풀라'고 하지 않는다 — 위 '풀지 않아도 돼요'와 같은 말(ORB-328 1~4) */}
+                {nothing ? nothingMergeText(branch) : MERGE_OFF_TEXT}
               </p>
             )
           )}

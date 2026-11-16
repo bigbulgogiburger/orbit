@@ -6,7 +6,7 @@ import { MessageCircleQuestion, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { ActionButton, Notice } from "@/components/common";
+import { ActionButton, FormActions, Notice } from "@/components/common";
 import { ClarifyChat } from "@/components/clarify-chat";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -220,12 +220,13 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft, onFo
         <p className="text-xs text-muted-foreground">필요한 것만 되물어요(최대 20번). 비밀번호·토큰은 적지 마세요 — 적어도 가려서 저장해요.</p>
       </div>
       {/* '양식으로 직접'은 창 위 탭에 이미 있다 — 여기서 또 보이지 않는다(ORB-248) */}
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      {/* 꺼진 이유는 단추 아래 오른쪽 — 같은 창 「양식으로 직접」 탭과 같은 FormActions(ORB-325 7) */}
+      <FormActions>
         <ActionButton className="rounded-full px-5" disabled={text.trim() === "" || picked === ""} disabledReason={text.trim() === "" ? "어떤 에이전트가 필요한지 적으면 시작할 수 있어요" : "대화할 두뇌를 골라 주세요"} onAct={async () => { clearChatReturn(); return take(await post<TurnReply>("/api/clarify", { purpose: "agent", projectId: projectId || null, brain: picked, text })); }}>
           <MessageCircleQuestion aria-hidden="true" />
           대화 시작
         </ActionButton>
-      </div>
+      </FormActions>
     </form>
   );
 }

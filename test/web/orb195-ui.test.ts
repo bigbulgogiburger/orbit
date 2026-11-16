@@ -738,6 +738,8 @@ function pageOf(data: unknown, role: string | null, delError?: Error) {
       ...Object.fromEntries(["ActionButton", "ErrorState", "PageSkeleton", "StateBadge", "Tone"].map((k) => [k, k])),
       PageHeader: ({ title, description, actions }: Record<string, unknown>) => ({ type: "header", props: {}, children: [title, description, actions] }),
       EmptyState: ({ title, hint, action }: Record<string, unknown>) => ({ type: "empty", props: {}, children: [title, hint, action] }),
+      // ORB-325: 머리 「두뇌 더하기」의 꺼진 이유 줄이 단추 곁 Why 로 옮겨 왔다 — 진짜처럼 이유가 없으면 그리지 않는다
+      Why: ({ why, id }: Record<string, unknown>) => (why ? { type: "p", props: { id }, children: [why] } : null),
     },
   });
   const tree = mod.exports.BrainsPage() as Node;

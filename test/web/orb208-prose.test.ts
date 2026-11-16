@@ -69,3 +69,16 @@ test("ORB-263 머리말(--- · ---json)은 접힌 '머리말' 로 — 원문 줄
   assert.equal(parseMarkdown("---\n그냥 글").some(b => b.kind === "frontmatter"), false);
   assert.equal(parseMarkdown("---\nname: x").some(b => b.kind === "frontmatter"), false);
 });
+
+// ── ORB-325 11 — 스킬 카드 SKILL.md 미리보기: 인라인 코드 백틱을 원문으로 내지 않는다 ──
+test("ORB-325 11 인라인 코드(`확인 필요`)는 code 요소로 — 백틱 글자가 남지 않고, 코드 안 별표는 굵게가 아니다", () => {
+  const r = render("2. 모르면 `확인 필요`로 표시한다\n5. `미정` 또는 `확인 필요` 그대로");
+  const codes = r.filter(x => x.type === "code").map(text);
+  assert.deepEqual(codes, ["확인 필요", "미정", "확인 필요"]);
+  assert.equal(text(r).includes("`"), false, "백틱이 글자로 남았다");
+  assert.deepEqual(inlineParts("`a **b**`"), [{ text: "a **b**", bold: false, code: true }]);
+  assert.deepEqual(inlineParts("짝 없는 ` 하나"), [{ text: "짝 없는 ` 하나", bold: false }]);
+  // Codex r1: 굵게 안의 코드는 굵은 코드 — 굵게 구분자가 코드에 갈려 별표가 글자로 남지 않는다
+  assert.deepEqual(inlineParts("**필수 `name` 값**"), [{ text: "필수 ", bold: true }, { text: "name", bold: true, code: true }, { text: " 값", bold: true }]);
+  assert.equal(text(render("**필수 `name` 값**")).includes("*"), false);
+});

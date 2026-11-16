@@ -212,6 +212,12 @@ function runLineRaw(r: R): RunLine {
   return { text, code, reason: say(rawReason) ?? "이유를 코드로만 남겼어요", reasonCode: rawReason };
 }
 
+/**
+ * 실행 줄 머리 글을 접어 다 보일지(ORB-325 3) — 보류·실패·중단 줄의 머리 글은 이유 문장이라 말줄임으로 자르면 안 된다
+ * (360 폭에서 곁의 코드 표지에 밀려 '예' 한 글자만 남던 일감 대화 예산 보류). 성공 줄의 긴 요약은 한 줄 말줄임 그대로.
+ */
+export const runHeadWraps = (r: Pick<R, "status">): boolean => r.status === "held" || r.status === "failed" || r.status === "cancelled";
+
 /** 막힌 실행 줄을 풀러 가는 길(ORB-314 재확인 12 — 모두 멈춤이면 하트비트, 예산이면 예산). 막힘이 아니면 없음. */
 export function runSteps(r: R & { projectId?: string | null }, line: RunLine): NextStep[] {
   if (r.status !== "held") return [];

@@ -148,7 +148,7 @@ export function PageHeader({
   return (
     // 제목과 주 단추를 나란히 두는 것은 넓은 화면(lg)부터 — 768 처럼 사이드바가 있는 중간 폭에서 거르기 상자들이 부제를 76px 로 누르던 것(ORB-295 S17)
     <header className="relative flex flex-col gap-4 pb-6 lg:flex-row lg:items-end lg:justify-between">
-      <div className="flex min-w-0 items-start gap-4">
+      <div className="flex min-w-0 items-start gap-4 lg:flex-1">
         {icon}
         <div className="min-w-0">
           {crumbs && crumbs.length > 0 && (
@@ -176,7 +176,9 @@ export function PageHeader({
         </div>
       </div>
       {/* 머리 주 단추는 크기 하나(ORB-295 J-36·Z-23) — 화면마다 size 를 따로 적어 36·32px 가 섞이던 것을 여기서 32px(sm)로 맞춘다 */}
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2 *:data-[slot=button]:h-8 *:data-[slot=button]:gap-1">{actions}</div>}
+      {/* 단추 묶음은 폭 상한 안에서 접힌다 — 꺼진 이유 줄(p) 길이만큼 묶음이 넓어져 제목·부제를 5px 로 누르던 것(ORB-325 1, viewer 하트비트).
+          바로 아래 이유 줄은 단추들 아래 오른쪽 한 줄(#316 규칙, 일감 화면 「새 일감」 이유) */}
+      {actions && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 lg:max-w-[min(36rem,60%)] *:data-[slot=button]:h-8 *:data-[slot=button]:gap-1 [&>p]:order-last [&>p]:basis-full [&>p]:text-right">{actions}</div>}
     </header>
   );
 }

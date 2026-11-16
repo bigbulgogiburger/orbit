@@ -15,6 +15,7 @@ import { enc, post } from "@/lib/api";
 import { FIX_LABEL, checkFailText, gapText, gapView, headerPrimary, isNoPolicy } from "@/lib/check-help";
 import { ANSWERED_ELSEWHERE, type AnswerMark, NO_DECISION_TEXT, type RepoRange, aiReviewTitle, answeredElsewhere, decideWhy, noDecisionOf, priorAnswerNote, gitApplyToast, changedSince, chosenLabel, receiptToast, cardStatusOf, cardStatusText, gitAnswerBody, gitApplyBody, gitApplyTargetOf, gitApplyText, needIssue, optionsVisible, recommendVisible, otherBadgeKey, rangeUrl, repoRangeOf, seenOf, versionBadgeKey, versionLine } from "@/lib/decision";
 import { type MergeGate, mergedCardState, nothingToMerge } from "@/lib/merge-gate";
+import { focusSection } from "@/lib/focus-section";
 import { short } from "@/lib/format";
 import { ANSWER, STATE } from "@/lib/labels";
 import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
@@ -435,10 +436,23 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
 
       <MergeGatePanel base={base} gate={gate} setTarget={setTarget} why={why} fixes={gateFixes} />
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      {/* 칸마다 제 높이 — 옆 '다른 변경 카드' 목록이 길어도 카드 버전 칸이 화면 몇 장만큼 비지 않게(ORB-328 8) */}
+      <div className="grid items-start gap-6 lg:grid-cols-2">
         <Section title="카드 버전" bodyClassName="px-2 pb-2">
           {versions.length === 0 ? (
-            <EmptyState compact title="없어요" />
+            // 무엇이 없는지·어떻게 받는지(ORB-328 8) — 결정할 것이 없는 변경이면 받을 카드도 없다
+            <EmptyState
+              compact
+              title="이 변경의 결정 카드를 아직 받지 않았어요"
+              hint={noDecision !== null ? "결정할 것이 없는 변경이라 카드를 받지 않아요." : "결정 카드 칸에서 「결정 카드 받기」를 누르면 버전이 여기에 쌓여요."}
+              action={
+                noDecision === null ? (
+                  <button type="button" className="text-xs font-medium text-primary hover:underline" onClick={() => focusSection("decision-card")} data-testid="versions-to-card">
+                    결정 카드 칸으로
+                  </button>
+                ) : undefined
+              }
+            />
           ) : (
             <ul className="divide-y divide-border/50">
               {versions
@@ -458,7 +472,8 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
           {(c.invalid ?? []).length > 0 && <p className="px-3 pt-2 text-xs text-warn">읽지 못한 카드 파일: {(c.invalid ?? []).join(", ")}</p>}
         </Section>
         {(c.others ?? []).length > 0 && (
-          <Section title="이 저장소의 다른 변경 카드" description="다른 tree(이전 커밋·다른 가지)의 카드예요. 지금 변경에는 효력이 없어요 — 변경 내용(tree)이 바뀌면 옛 답은 따라오지 않아요. 누르면 그 범위로 열어요." bodyClassName="px-2 pb-2">
+          // 변경은 base 와 tree 로 정해진다(changeOf) — 같은 tree 라도 base 가 다르면 다른 변경의 카드다. 설명을 실제 거르기와 맞춘다(ORB-328 7)
+          <Section title="이 저장소의 다른 변경 카드" description="다른 변경(이전 커밋·다른 가지, 또는 같은 내용을 다른 base 에서 연 범위)의 카드예요. 답은 그 카드의 변경에만 붙어서 지금 변경에는 효력이 없어요. 누르면 그 범위로 열어요." bodyClassName="px-2 pb-2">
             <ul className="divide-y divide-border/50">
               {(c.others ?? []).map((o) => {
                 const r = repoRangeOf(o.head, o.base);
@@ -478,8 +493,11 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
                       </a>
                     )}
                     {/* 답 낱말이 '답: 거…'로 잘리지 않게 줄바꿈으로(ORB-290 S38) · 남은 폭이 12rem 보다 좁으면 다음 줄로 내려가 넓게, 낱말 가운데서 꺾지 않는다(ORB-316) */}
+                    {/* 지금과 같은 tree 면 왜 효력이 없는지 — base 가 달라 다른 변경이다(ORB-328 7) */}
+                    {o.tree === v.tree && <Tone tone="muted">같은 내용 · base 다름</Tone>}
                     <span className="min-w-0 flex-[1_1_12rem] text-xs text-pretty break-keep text-muted-foreground">{o.answer ? `답: ${ANSWER[o.answer] ?? o.answer} — 이 변경에는 효력 없음` : "답 없음"}</span>
-                    <IdChip id={o.head} max="6rem" />
+                    {/* id 칩은 줄마다 오른쪽 끝 — '답 없음' 줄만 왼쪽으로 꺾이던 것(ORB-328 8) */}
+                    <IdChip id={o.head} max="6rem" className="ml-auto" />
                   </li>
                 );
               })}

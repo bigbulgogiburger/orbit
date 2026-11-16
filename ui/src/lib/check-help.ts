@@ -93,7 +93,8 @@ export const FIX_LABEL: Readonly<Record<GateFix, string>> = { check: "검사 실
 /** 사람 검토 '검토함(승인)' 기록은 이 변경의 최신 검사 영수증이 있어야 남길 수 있다(서버도 거절) — 없으면 이유. 거절 기록은 영수증이 없어도 된다. */
 export const HUMAN_NEEDS_CHECK = "검사를 먼저 해야 '검토함'으로 남길 수 있어요 — 「검사 실행」을 눌러 주세요";
 /** 대상 가지가 움직여 합친 결과가 검사한 tree 와 다를 때 — 「검사 실행」으로는 안 풀린다(ORB-318 S077, 서버 TARGET_MOVED_TEXT 와 같은 길). */
-export const HUMAN_TARGET_MOVED = "대상 가지가 움직여 합친 결과가 검사한 tree 와 달라요 — 대상 가지를 이 변경 가지에 합친 뒤 검사해야 '검토함'으로 남길 수 있어요";
+// 같은 사실은 위 보류 이유 줄이 한 번 말한다 — 여기서는 그 줄을 가리키기만(ORB-328 5·6, 같은 말 세 번).
+export const HUMAN_TARGET_MOVED = "위 보류 이유대로 대상 가지를 합친 새 커밋을 검사해야 '검토함'으로 남길 수 있어요";
 export function humanApproveWhy(check: { state: string; receiptId: string | null; targetMoved?: boolean } | null | undefined): string | null {
   if (check === null || check === undefined) return HUMAN_NEEDS_CHECK;
   if (check.targetMoved === true) return HUMAN_TARGET_MOVED;
@@ -102,6 +103,8 @@ export function humanApproveWhy(check: { state: string; receiptId: string | null
 
 /** 「병합」이 꺼진 이유를 눈에 보이게(title 만이 아니라). */
 export const MERGE_OFF_TEXT = "판정이 통과일 때만 합칠 수 있어요 — 위 보류 이유를 먼저 풀어 주세요";
+/** 합칠 것이 없는 변경(head 가 이미 대상 가지에 있음)의 「병합」 꺼짐 이유 — 위 '풀지 않아도 돼요'와 엇갈리지 않게 풀라고 하지 않는다(ORB-328 1~4). */
+export const nothingMergeText = (branch: string): string => `합칠 것이 없어요 — head 가 이미 ${branch} 가지에 들어 있어요`;
 
 /** 실패 이름 칸 머리 — 보이는 수와 전체 수(상한을 넘으면 그렇다고). 이름을 못 찾았으면 로그로 안내. */
 export function failuresHead(shown: number, total: number): string {

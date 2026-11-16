@@ -4,7 +4,7 @@ import { useState } from "react";
 import { BrainCircuit, Pencil, Plus, ShieldCheck, Stethoscope, Trash2 } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { ActionButton, EmptyState, ErrorState, PageHeader, PageSkeleton, StateBadge, Tone, When } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, PageHeader, PageSkeleton, StateBadge, Tone, When, Why } from "@/components/common";
 import { whyNot } from "@/lib/permissions";
 import { useApi } from "@/hooks/use-api";
 import { del, enc, post } from "@/lib/api";
@@ -220,12 +220,15 @@ export function BrainsPage() {
         title="두뇌"
         description="에이전트가 생각할 때 쓰는 AI 예요. Claude Code·Codex·API 직접 가운데 골라, 구독 로그인이나 API 키로 연결해요."
         actions={
-          <Button className="rounded-full" disabled={!owner} title={owner ? undefined : OWNER_ONLY_REASON} onClick={() => openCreate("brain")}>
-            <Plus /> 두뇌 더하기
-          </Button>
+          // 꺼진 이유는 머리 단추 아래 오른쪽(PageHeader 의 이유 줄 자리) — 본문 왼쪽 끝에 따로 떨어져 있던 것(ORB-325 댓글 2)
+          <>
+            <Button className="rounded-full" disabled={!owner} title={owner ? undefined : OWNER_ONLY_REASON} onClick={() => openCreate("brain")} aria-describedby={owner ? undefined : "brain-add-why"}>
+              <Plus /> 두뇌 더하기
+            </Button>
+            <Why id="brain-add-why" why={owner ? null : OWNER_ONLY_REASON} />
+          </>
         }
       />
-      {!owner && <p className="text-xs text-muted-foreground">{OWNER_ONLY_REASON}</p>}
       {brains.length === 0 ? (
         <div className="surface">
           <EmptyState

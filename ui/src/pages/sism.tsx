@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ActionButton, EmptyState, ErrorState, IdChip, NeedButtons, ProjectNeed, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why, WRAP_TABS } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, FormActions, IdChip, NeedButtons, ProjectNeed, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why, WRAP_TABS } from "@/components/common";
 import { Mascot } from "@/components/mascot";
 import { SpecForm, type FormValues } from "@/components/spec-form";
 import { useApi } from "@/hooks/use-api";
@@ -632,20 +632,23 @@ function TimeTab() {
           ))}
         </NativeSelect>
         <Input type="month" aria-label="달" value={month} onChange={(e) => setMonth(e.target.value)} className="h-8 w-40 font-mono text-[13px]" />
-        <ActionButton
-          size="sm"
-          className="ml-auto rounded-full"
-          disabled={confirmWhy !== null}
-          disabledReason={confirmWhy}
-          confirmTitle="공수 확정 카드를 받을까요?"
-          confirm="이 프로젝트·달의 미확정 공수를 한 장의 카드로 묶어요. 카드에 보인 기록만 확정되고, 카드를 받은 뒤 기록을 고치면 카드는 낡아서 만료돼요. 확정은 승인 카드에서 답하고 적용해야 돼요."
-          confirmLabel="카드 받기"
-          onAct={() => post<{ id: string; status?: string }>("/api/sism/time-confirm", { projectId, month })}
-          ok={(a) => (a.status === "open" ? "카드를 받았어요 — 승인 카드에서 답하고 적용해 주세요" : { text: "이미 답이 접수된 카드예요 — 승인 카드에서 확인해 주세요", tone: "info" })}
-          after={(a) => go(`#/approvals/${enc(a.id)}`)}
-        >
-          <Receipt /> 확정 카드 받기
-        </ActionButton>
+        {/* 꺼진 이유는 단추 아래 오른쪽(#316 규칙) — 단추 홀로 ml-auto 였을 때 이유 줄이 왼쪽 거르기 칸 아래로 갔다(ORB-325 6) */}
+        <FormActions className="ml-auto">
+          <ActionButton
+            size="sm"
+            className="rounded-full"
+            disabled={confirmWhy !== null}
+            disabledReason={confirmWhy}
+            confirmTitle="공수 확정 카드를 받을까요?"
+            confirm="이 프로젝트·달의 미확정 공수를 한 장의 카드로 묶어요. 카드에 보인 기록만 확정되고, 카드를 받은 뒤 기록을 고치면 카드는 낡아서 만료돼요. 확정은 승인 카드에서 답하고 적용해야 돼요."
+            confirmLabel="카드 받기"
+            onAct={() => post<{ id: string; status?: string }>("/api/sism/time-confirm", { projectId, month })}
+            ok={(a) => (a.status === "open" ? "카드를 받았어요 — 승인 카드에서 답하고 적용해 주세요" : { text: "이미 답이 접수된 카드예요 — 승인 카드에서 확인해 주세요", tone: "info" })}
+            after={(a) => go(`#/approvals/${enc(a.id)}`)}
+          >
+            <Receipt /> 확정 카드 받기
+          </ActionButton>
+        </FormActions>
       </div>
       {!validMonth ? (
         <Notice tone="warn">달은 YYYY-MM 으로 골라 주세요.</Notice>
