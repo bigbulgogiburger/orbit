@@ -119,8 +119,9 @@ test("ORB-317 재확인 5·9 적용 카드: 결과 줄에 같은 답 이름을 �
   const opts = [{ answer: "approve", label: "켜기" }, { answer: "reject", label: "거절" }, { answer: "hold", label: "보류" }];
   assert.equal(appliedLineText({ answer: "reject", options: opts, applyResult: null }, true), "", "'적용됨 · 거절' 옆에 '거절'을 또 붙였다");
   assert.equal(appliedLineText({ answer: "approve", options: [{ answer: "approve", label: "승인" }], applyResult: "배포를 요청했어요" }, true), "배포를 요청했어요");
-  assert.equal(appliedLineText({ answer: "approve", options: opts, applyResult: "스킬 x v1을 켰어요" }, true), "'켜기' · 스킬 x v1을 켰어요");
-  assert.equal(appliedLineText({ answer: "approve", options: opts, applyResult: "스킬 x v1을 켰어요" }, false), "'켜기'");
+  // ORB-326 8: 표지가 이미 '✓ 적용됨 · 켜기' 라 결과 줄에 '켜기'를 또 쓰지 않는다
+  assert.equal(appliedLineText({ answer: "approve", options: opts, applyResult: "스킬 x v1을 켰어요" }, true), "스킬 x v1을 켰어요");
+  assert.equal(appliedLineText({ answer: "approve", options: opts, applyResult: "스킬 x v1을 켰어요" }, false), "");
   const card = (answer: string) => ({ id: "apr-1", version: 1, kind: "skill-activate", title: "스킬 켜기: x v1", answer, answeredByName: "pyeondohun", options: opts, payload: {} }) as unknown as ApprovalLike;
   assert.equal(approvalApplyText(card("approve")).title, "'켜기'를 적용할까요?"); // ORB-314 와 같은 꼴(조사 고르기)
   assert.equal(approvalApplyText(card("hold")).title, "'보류'를 적용할까요?");

@@ -350,11 +350,13 @@ export function approvalApplyTargetOf(a: ApprovalLike | undefined): ApprovalAppl
 }
 
 /** 무엇이 켜지는지(무인 로컬 실행 등)와 누가 접수했는지. */
-/** 적용된 카드 결과 줄의 글 — 상태 표지(적용됨 · 승인/거절/보류)가 이미 말한 답 이름은 되풀이하지 않는다(ORB-317 T015). */
-const ANSWER_WORD: Readonly<Record<string, string>> = { approve: "승인", reject: "거절", hold: "보류" };
+/**
+ * 적용된 카드 결과 줄의 글 — 상태 표지(✓ 적용됨 · 켜기/한도 올리고 재개/거절 …)가 이미 답 이름을 말하므로 되풀이하지 않는다(ORB-317 T015 · ORB-326 8).
+ * 표지가 떼어 낸 끝 괄호 덧말(새 한도: 1회)만 남긴다.
+ */
 export function appliedLineText(a: { answer: string | null; options?: readonly { answer: string; label: string }[]; applyResult?: string | null }, showResult: boolean): string {
-  const label = chosenLabel(a);
-  const parts = [label === ANSWER_WORD[a.answer ?? ""] ? null : `'${label}'`, showResult && a.applyResult ? a.applyResult : null].filter((x): x is string => x !== null);
+  const extra = /\(([^()]*)\)$/.exec(chosenLabel(a))?.[1]?.trim() || null; // GUARD:orb326-applied-once
+  const parts = [extra, showResult && a.applyResult ? a.applyResult : null].filter((x): x is string => x !== null);
   return parts.join(" · ");
 }
 

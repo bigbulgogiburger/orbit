@@ -36,14 +36,81 @@ export function subjectText(subjectKey: string | null | undefined, nameOf: (id: 
   return subjectKey.split(":").map((part) => nameOf(part) ?? part).join(" · "); // GUARD:orb315-subject-name
 }
 
+/** 기록 칸 '대상' 한 조각 — id 는 고정폭 칩으로(ORB-316 '고정폭은 id 에만'), 나머지는 글. */
+export type SubjectPart = { text: string; id?: true };
+export type SubjectCard = { kind: string; subjectKey: string | null | undefined; title?: string | null; payload?: Record<string, unknown> | null };
+
+/** 'skl-…'·'bin-…'·'work-…'·'dpl-…'·'apr-…' 같은 내부 id 인가(이름이 아니다). */
+const isIdLike = (s: string): boolean => /^[a-z]{2,6}-[a-z0-9]{4,}(?:-[a-z0-9]+)*$/.test(s);
+const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
+
+/**
+ * 기록 칸 '대상'을 종류별로 이름 조각으로(ORB-326) — 스킬은 이름·판, 예산은 정책 이름·지표, 일감은 제목, 관측 원천은 이름,
+ * 무인 허용의 'on'/'off' 는 켜기/끄기. 이름을 모르는 id 는 칩(원값)으로 남기고, 'skill' 같은 영어 종류 낱말은 한국어로. 지어내지 않는다.
+ * 이름은 카드가 이미 가진 값(payload·제목)과 화면 목록(nameOf)에서만 찾는다.
+ */
+export function subjectParts(a: SubjectCard, nameOf: (id: string) => string | null | undefined): SubjectPart[] {
+  const key = typeof a.subjectKey === "string" ? a.subjectKey : "";
+  if (key === "") return [];
+  const p = a.payload ?? {};
+  const title = a.title ?? "";
+  const named = (id: string): SubjectPart => {
+    const n = nameOf(id);
+    return n ? { text: n } : isIdLike(id) ? { text: id, id: true } : { text: id };
+  };
+  const generic = (): SubjectPart[] => key.split(":").map(named); // GUARD:orb326-subject-parts
+  switch (a.kind) {
+    case "skill-activate": {
+      const name = str(p.name);
+      const id = key.replace(/^skill:/, "");
+      return [{ text: "스킬" }, name ? { text: typeof p.version === "number" ? `${name} v${p.version}` : name } : { text: id, id: true }];
+    }
+    case "budget-raise": {
+      // 제목 '<예산 이름>: 예산 한도에 닿았어요 — <지표> <창>' 에서 이름·지표만 빌린다(서버가 쓴 꼴이 아니면 id 칩).
+      const m = /^(.+): 예산 한도에 닿았어요 — (.+)$/.exec(title);
+      return m ? [{ text: m[1]! }, { text: `${m[2]!} 사건` }] : [{ text: "예산 사건" }, { text: key, id: true }];
+    }
+    case "observe-action": {
+      // subjectKey = <일감 id>:<원천 id>:<행동 이름> — 원천 이름은 제목 '<원천 이름>: <행동> 실행할까요?' 앞부분
+      const [workId = "", sourceId = "", ...rest] = key.split(":");
+      const source = /^(.+): .+ 실행할까요\?$/.exec(title)?.[1];
+      return [named(workId), source ? { text: source } : named(sourceId), ...(rest.length > 0 ? [{ text: rest.join(":") }] : [])];
+    }
+    case "observe-template": {
+      const m = /^(.+): 명령 틀 (v\d+) 고정$/.exec(title);
+      return m ? [{ text: m[1]! }, { text: `명령 틀 ${m[2]!}` }] : generic();
+    }
+    case "delegate-start": {
+      // 일감 목록에 없으면(닫힌 일감 등) 제목 '<프로젝트>: '<일감 제목>'을 <에이전트> 에게 맡길까요?' 에서 빌린다
+      const fromTitle = /^.+?: '(.+)'[을를] .+ 에게 맡길까요\?$/.exec(title)?.[1];
+      return [nameOf(key) ? named(key) : fromTitle ? { text: fromTitle } : named(key)];
+    }
+    case "deploy":
+      return [{ text: "배포" }, { text: key, id: true }];
+    case "unattended-local": {
+      const [projectId = "", flag = ""] = key.split(":");
+      const word = flag === "on" ? "켜기" : flag === "off" ? "끄기" : null;
+      return word ? [named(projectId), { text: word }] : generic();
+    }
+    case "brain-permission": {
+      const m = /^brain:(.+):workspace-write$/.exec(key);
+      return m ? [{ text: "두뇌" }, { text: m[1]! }, { text: "작업공간 쓰기" }] : generic();
+    }
+    default:
+      return generic();
+  }
+}
+
 /**
  * 승인 카드 접수 확인창 본문 — 공통 안내와 선택지 효과가 같은 말을 두 번 하지 않게(ORB-317 E-24·G-15).
- * 보류는 효력이 없는 기록이라 '적용해야 생겨요'를 붙이지 않고, 효과 글이 이미 '다시 확인'을 말하면 공통 안내에서 그 말을 뺀다.
+ * 보류는 효력이 없는 기록이라 '적용해야 생겨요'를 붙이지 않고, 거절은 '확정'으로 말하고, 효과 글이 이미 '다시 확인'을 말하면 공통 안내에서 그 말을 뺀다.
  */
 export function receiptConfirmText(answer: string, effect: string): string {
   const e = effectText(effect);
   if (answer === "hold") return e;
   const recheck = /다시 확인|다시 보고|다시 봐/.test(e); // GUARD:orb317-receipt-once
+  // 거절은 '효력이 생겨요' 뒤에 '효과는 없어요'가 붙어 엇갈린다 — 적용해야 거절이 확정된다고만(ORB-326 9·10)
+  if (answer === "reject") return `접수만으로는 아직 확정이 아니에요 — '적용'을 눌러야 거절이 확정돼요. ${e}`; // GUARD:orb326-reject-confirm
   return recheck || answer !== "approve" ? `접수만으로는 효력이 없어요 — '적용'을 눌러야 생겨요. ${e}` : `접수만으로는 효력이 없어요 — '적용'을 눌러야 생기고, 적용할 때 조건을 다시 확인해요. ${e}`;
 }
 

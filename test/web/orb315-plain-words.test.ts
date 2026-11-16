@@ -148,7 +148,9 @@ test("ORB-315 재확인 T048: 승인 기록 '대상'은 원문 id 대신 이름 
   assert.equal(subjectText("prj-abc:2026-11", (id) => names[id]), "주문 앱 · 2026-11");
   assert.equal(subjectText("agt-1", (id) => names[id]), "dev-lead");
   assert.equal(subjectText("work-zz", (id) => names[id]), "work-zz", "모르는 id 를 지어냈다");
-  assert.match(read("ui/src/pages/approvals.tsx"), /\["대상", <span className="break-words" title=\{a\.subjectKey\}>\{subjectText\(a\.subjectKey, /);
+  // ORB-326: 화면은 종류별 이름 조각(subjectParts)으로 그린다 — 원문은 여전히 풍선(title)
+  assert.match(read("ui/src/pages/approvals.tsx"), /\["대상", <SubjectLine a=\{a\} \/>\]/);
+  assert.match(read("ui/src/pages/approvals.tsx"), /title=\{a\.subjectKey\}>\s*\{subjectParts\(a, nameOf\)/);
 });
 
 test("ORB-315 재확인 S090: 실행 기억 줄의 결과는 이름 — candidate·admission 코드·코드 한 줄 요약이 원값으로 남지 않는다", () => {

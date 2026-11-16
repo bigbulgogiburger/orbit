@@ -169,6 +169,11 @@ function outcomeOf(app: App, runId: string): DelegateOutcome {
   return { runId: r.id, status: r.status, outcome: r.outcome ?? "", hold: r.status === "succeeded" ? null : (r.error ?? r.outcome), workStatus: ws, refs: r.refs };
 }
 
+/** 알림 본문의 검사 상태는 사람 말로(ORB-326 7 — 홈 피드 '검사 PASS'). 실행 요약 원문(refs·화면 번역이 읽는 것)은 그대로 둔다. 모르는 코드는 그대로. */
+const CHECK_WORD: Readonly<Record<string, string>> = { PASS: "통과", FAILED: "실패", HOLD: "보류", UNVERIFIED: "미검증", NOT_RUN: "미실행", STALE: "오래됨", UNKNOWN: "알 수 없음" };
+export const noticeSummary = (summary: string): string =>
+  summary.replace(/ · 검사 ([A-Z_]+)/, (all, code: string) => (Object.hasOwn(CHECK_WORD, code) ? ` · 검사 ${CHECK_WORD[code]}` : all)); // GUARD:orb326-notice-check-word
+
 function tell(app: App, w: WorkItem, runId: string, severity: "info" | "warn", title: string, body: string): void {
   try {
     notify(app, { projectId: w.projectId, kind: severity === "info" ? "delegate.ready" : "delegate.held", severity, title: clean(title, 200), body: clean(body, 2000), ref: `#/work/${w.id}`, dedupeKey: `delegate:${runId}` });
@@ -309,7 +314,7 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
       sessionKey: br?.sessionKey ?? null,
       refs: { ...refs, stage: "done", retryable: status === "held" && workTo === "todo" && (TEMPORARY.has(br?.outcome ?? "") || outcome === "brain-missing" || outcome === "brain-unavailable" || outcome === "worktree-failed"), ...(br === null ? {} : { brainOutcome: br.outcome, usageComplete: br.usageComplete && spent.usage !== null }) },
     });
-    if (status === "succeeded") tell(app, w, c.runId, "info", `후보가 준비됐어요: ${w.title}`, `${o.summary}. 결정 카드에서 검사·리뷰를 보고 정하세요.`);
+    if (status === "succeeded") tell(app, w, c.runId, "info", `후보가 준비됐어요: ${w.title}`, `${noticeSummary(o.summary)}. 결정 카드에서 검사·리뷰를 보고 정해 주세요.`);
     else tell(app, w, c.runId, "warn", `맡기기 ${status === "cancelled" ? "멈춤" : "보류"}: ${w.title}`, `${o.summary}${o.error === undefined ? "" : ` — ${o.error}`}`);
     return outcomeOf(app, c.runId);
   };

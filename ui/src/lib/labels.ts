@@ -147,8 +147,9 @@ export const SEVERITY: Record<string, StateMeta> = {
 /** 홈 '나를 기다리는 것' 표지 — 색만으로 두지 않고 기호도(ORB-314 I-20, #299 규칙). */
 export const ATTENTION: Record<string, { sym: string; label: string; tone: ToneName; verb: string }> = {
   decide: { sym: "◆", label: "결정 요청", tone: "brand", verb: "결정하러 가기" },
-  apply: { sym: "✓", label: "적용 대기", tone: "warn", verb: "적용하러 가기" },
-  gap: { sym: "▲", label: "빈틈", tone: "warn", verb: "살펴보기" },
+  // 승인 화면 표지와 같은 꼴(ORB-326 7) — ✓ 는 성공·적용됨에만, 빈틈은 겹치지 않게 △
+  apply: { sym: "▲", label: "접수됨 · 적용 대기", tone: "warn", verb: "적용하러 가기" },
+  gap: { sym: "△", label: "빈틈", tone: "warn", verb: "살펴보기" },
   blocked: { sym: "◇", label: "막힘", tone: "bad", verb: "풀러 가기" },
   alert: { sym: "■", label: "경보", tone: "bad", verb: "열어 보기" },
 };
