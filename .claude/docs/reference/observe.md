@@ -24,7 +24,7 @@ graph LR
 |------|------|
 | `commands.ts` | 칸 모양 검사(`word`·`integer`·`only` — 거절 오류에 화면 칸 이름만, 입력 값은 안 실음, ORB-182)·고정 허용 목록 명령(`readWords`·`actionWords`)·POSIX 인용(`quote`·`remote`)·`parseConnection` |
 | `transport.ts` | `sshRead`(원천별 SSH 절대 경로·`sudo -n`·`StrictHostKeyChecking`)·`cloudRead`·`scanHost`/`confirmHost`(사람의 서버 지문 확인)·`safeLog` |
-| `group.ts` | `messageLines`(원천별 메시지 경계)·`maskJournal`·`errorsIn`·`collect`(지문 묶음)·`routeAgent` |
+| `group.ts` | `messageLines`(원천별 메시지 경계)·`maskJournal`·`errorsIn`·`collect`(지문 묶음)·`routeAgent` — 지문은 `normalize`(시각·uuid·ip·hex·숫자 → 자리표시) 뒤 해시. 아는 단위가 붙은 숫자(`1ms`·`2s`·`10KB`·`5%`)도 지운다(ORB-331, `2fa`·`4xx` 같은 식별자는 그대로) — 걸린 시간만 다른 같은 에러가 일감 둘로 갈리지 않게 |
 | `operations.ts` | `diagnose`·`proposeAction`·`executeAction`·`executionsFor` |
 | `secrets.ts`·`credentials.ts` | 금고 ref `observe/<sourceId>/<field>`·`loadCredentials`·`askpass`(한 번용 named pipe/개인 Unix socket)·`protectKey`·개인 임시 폴더 |
 | `store.ts`·`types.ts`·`index.ts` | 표·모양·hooks 등록 |

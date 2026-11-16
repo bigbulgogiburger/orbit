@@ -52,7 +52,7 @@ const ok = projectId === null ? person.role === "owner" : canManageProject(app, 
 ### 무거운 읽기는 일꾼 스레드로 (`offload.ts`)
 - `cardStateOff`·`readContextOff`·`assessOff`·`mergeGateOff`·`issueGitCardOff` — 읽기를 일꾼에 맡긴다. 같은 일꾼의 작업은 순서대로 처리하고 실제 값을 await한 뒤 답한다. 일꾼이 거듭 죽으면 `offloadEnabled()`가 꺼지고 `inline`으로 가며, 이 대체 경로도 비동기 Git을 쓴다(ORB-79). 중단한 일을 대체 계산으로 다시 실행하지 않는다. 데몬 종료로 일꾼의 Git 을 끊으면 Windows 는 트리 전체 종료를 증명하지 못해 `WORKER_STOP_UNCONFIRMED`(모름)로 끝난다 — 읽기마다 작업 개체를 두지 않기 때문이다(ORB-176).
 - Git 카드 접수는 최종 재조회 뒤 본 화면·권한을 다시 확인한다. 발급·적용·위임 시작도 비동기 준비 뒤 서버의 결정 권한을 재확인한다. 게이트가 마지막 화면용 Git을 기다리는 동안 정책·리뷰·결정 기록이 바뀌면 `HOLD`와 `EVIDENCE_CHANGED`로 다시 읽기를 요구한다. API 입력·응답의 기본 모양은 같다.
-- "지금 할 일"은 `attention.ts`(`decide·apply·gap·blocked·alert`), git 카드 웹 답은 `gitcards.ts`(`answerGitCard`·`applyGitCard`, 같은 상태기계 `runner/decisions.ts`)
+- "지금 할 일"은 `attention.ts`(`decide·apply·gap·blocked·alert`) — 읽지 않은 긴급 알림도 **지금 상태**로 판정한다: 풀린 모두 멈춤·풀린 예산 사건의 알림은 '막힘'에 세지 않고, 본문이 빈 알림의 이유는 kind 원값이 아니라 쉬운 말(ORB-324), git 카드 웹 답은 `gitcards.ts`(`answerGitCard`·`applyGitCard`, 같은 상태기계 `runner/decisions.ts`)
 - 바깥 변경 head 는 `externalGate`(웹·CLI 공용) — 사람이 그 커밋을 믿을 때만 검사
 
 ### 화면 (`ui/` → `web/`)
@@ -95,7 +95,7 @@ const ok = projectId === null ? person.role === "owner" : canManageProject(app, 
 ## ORB-197 되묻기 대화 API (`src/web/api/clarify.ts`)
 - 모든 길은 대화의 프로젝트를 관리하는 사람(`canManageProject`, 프로젝트 없는 대화는 전체 owner) — viewer·approver·다른 프로젝트 owner 는 403. 변경은 기존 CSRF·Origin·Host 검사.
 - `POST /api/clarify` {purpose:"agent", projectId?, brain?, text} → {session, result}. `GET /api/clarify?purpose=agent&projectId=` 목록(최근 50), `GET /api/clarify/:id`.
-- `POST /api/clarify/:id/turn` {text} · `POST …/draft`([지금 초안 만들기]) · `POST …/close` → {session, result}. result: asked·drafted·fallback-ask·fallback-draft·held·failed — 두뇌 출력으로는 500 이 나지 않는다. 겹치는 턴·닫힌 대화는 409 CONFLICT, 되묻기 두뇌가 claude-code(개발 모드 fake)가 아니면 409 HOLD.
+- `POST /api/clarify/:id/turn` {text} · `POST …/draft`([지금 초안 만들기]) · `POST …/close` → {session, result}. result: asked·drafted·fallback-ask·fallback-draft·held·failed — 두뇌 출력으로는 500 이 나지 않는다. 겹치는 턴·닫힌 대화는 409 CONFLICT, 되묻기 두뇌가 claude-code·codex(ORB-219 — 읽기 전용·빈 임시 폴더, 개발 모드 fake)가 아니면 409 HOLD.
 - `PUT /api/clarify/:id/saved` {agentId} — 저장 연결만 적는다(에이전트는 화면이 기존 `POST /api/agents` 로 만든다). 그 에이전트가 있고(없으면 404) 요청자가 그 에이전트 프로젝트도 관리하고 대화와 같은 프로젝트일 때만(다르면 400). 두 번째는 409.
 - 응답의 session 에는 `chargedRun` 이 없다. 요청 본문의 asked·charged_run·counts_run 같은 값은 읽지 않는다. 대화 run 은 kind `manual` + `refs.clarify`.
 

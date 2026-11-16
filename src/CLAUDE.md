@@ -59,4 +59,4 @@ npx tsx --test --test-reporter=tap test/deploy/mutations.probe.ts     # 배포 �
 - NEVER 루트 `dependencies` 에 패키지를 넣거나 enum·namespace·파라미터 프로퍼티(타입 지우기로 못 도는 문법)를 쓰지 않는다
 
 ---
-Last Updated: 2026-11-09 — 루트 CLAUDE.md 에서 BE 규칙을 옮겨 만듦
+Last Updated: 2026-11-16 — 점검(변경 없음, 참조 문서 web-api·observe 갱신)
