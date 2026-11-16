@@ -19,10 +19,16 @@ import { enabledTemplate } from "./template-card.ts";
 import { fillSlots, type SlotValues } from "./template.ts";
 import type { Action, Source, Template } from "./types.ts";
 
-export type Diagnosis = { id: string; sourceId: string; runId: string | null; status: string; data: { rounds: { proposal: unknown; result: string }[]; summary: string; approvalId?: string } };
+export type Diagnosis = { id: string; sourceId: string; runId: string | null; status: string; data: { rounds: { proposal: unknown; result: string }[]; summary: string; approvalId?: string }; /** 진단을 시작한 때(id 에 든 시각, ORB-324) — 같은 문장의 건너뜀 줄을 구분한다. 못 읽으면 null. */ at?: string | null };
+/** 진단 id(diag-<36진 밀리초>-<hex>, newId) 의 시각 — 표에 시각 열이 없어 id 에서 읽는다. 모양이 아니면 null. */
+function atOfId(id: string): string | null {
+  const m = /^diag-([0-9a-z]+)-[0-9a-f]+$/.exec(id);
+  const t = m === null ? NaN : parseInt(m[1]!, 36);
+  return Number.isFinite(t) && t > 0 && t < 8.64e15 ? new Date(t).toISOString() : null;
+}
 export function diagnoses(app: App, workId: string): Diagnosis[] {
   ensureObserve(app);
-  return all<{ id: string; source_id: string; run_id: string | null; status: string; data: string }>(app.db, "SELECT * FROM observe_diagnostics WHERE work_item_id = ? ORDER BY rowid DESC LIMIT 10", workId).map((r) => ({ id: r.id, sourceId: r.source_id, runId: r.run_id, status: r.status, data: JSON.parse(r.data) as Diagnosis["data"] }));
+  return all<{ id: string; source_id: string; run_id: string | null; status: string; data: string }>(app.db, "SELECT * FROM observe_diagnostics WHERE work_item_id = ? ORDER BY rowid DESC LIMIT 10", workId).map((r) => ({ id: r.id, sourceId: r.source_id, runId: r.run_id, status: r.status, data: JSON.parse(r.data) as Diagnosis["data"], at: atOfId(r.id) }));
 }
 function payloadOf(app: App, sourceId: string, workId: string, action: Action, reason: string): Record<string, unknown> {
   const s = getSource(app, sourceId);

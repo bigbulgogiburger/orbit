@@ -152,7 +152,8 @@ export function getNotification(app: App, id: string): Notification {
   return toNotification(app, r);
 }
 
-export function listNotifications(app: App, f: { projectId?: string; unread?: boolean; minSeverity?: Severity; limit?: number } = {}): Notification[] {
+/** offset 을 주면 쪽 나누기 — 같은 시각 줄은 rowid 로 순서를 고정해 쪽 사이에 빠지거나 겹치지 않는다(ORB-324). */
+export function listNotifications(app: App, f: { projectId?: string; unread?: boolean; minSeverity?: Severity; limit?: number; offset?: number } = {}): Notification[] {
   ensureNotify(app);
   const where: string[] = [];
   const args: (string | number)[] = [];
@@ -161,7 +162,9 @@ export function listNotifications(app: App, f: { projectId?: string; unread?: bo
   if (f.minSeverity === "warn") where.push("severity IN ('warn','urgent')");
   if (f.minSeverity === "urgent") where.push("severity = 'urgent'");
   const limit = Math.min(Math.max(f.limit ?? 100, 1), 500);
-  return all<Record<string, unknown>>(app.db, `SELECT * FROM notifications ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY at DESC LIMIT ?`, ...args, limit).map((r) => toNotification(app, r));
+  const paged = f.offset !== undefined;
+  const offset = paged ? Math.max(Math.trunc(f.offset ?? 0), 0) : 0;
+  return all<Record<string, unknown>>(app.db, `SELECT * FROM notifications ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY at DESC${paged ? ", rowid DESC" : ""} LIMIT ?${paged ? " OFFSET ?" : ""}`, ...args, limit, ...(paged ? [offset] : [])).map((r) => toNotification(app, r));
 }
 
 export function markRead(app: App, id: string | "all"): number {

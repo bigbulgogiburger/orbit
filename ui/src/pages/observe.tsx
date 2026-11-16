@@ -780,6 +780,8 @@ type WorkObservation = {
   diagnoses: {
     id: string;
     status: string;
+    /** 진단을 시작한 때(ORB-324) — 옛 서버는 보내지 않는다 */
+    at?: string | null;
     data: {
       summary: string;
       approvalId?: string;
@@ -835,6 +837,8 @@ export function ObservationNote({ workId, projectId }: { workId: string; project
           <div key={x.id} className="space-y-2 border-t pt-3">
             <p className="flex flex-wrap items-center gap-2 text-sm">
               진단 <StateBadge k={x.status} table={DIAG_STATE} />
+              {/* 서로 다른 때의 같은 문장 건너뜀 줄을 시각으로 가른다(ORB-324) */}
+              {x.at && <When iso={x.at} className="text-xs text-muted-foreground" />}
             </p>
             {/* 사람에게 하는 안내 문장은 비례 글꼴(ORB-295 S19 — 고정폭이라 한글이 띄엄띄엄) · 로그·원문은 아래 pre 그대로 */}
             <p className="whitespace-pre-wrap break-words text-sm">

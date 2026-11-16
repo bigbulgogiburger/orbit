@@ -205,6 +205,8 @@ function runLineRaw(r: R): RunLine {
   // 서버가 "ESTOP: 모두 멈춤 중이다"·"CHECK_REFUSED: …" 꼴로 남긴 이유 — 앞머리 코드는 보조 표지로, 본문은 이유만(Codex Z-24 r1)
   if (!isCode(rawReason)) {
     const head = new RegExp(`^(${CODE_WORD}): `).exec(rawReason);
+    // 모두 멈춤으로 막힌 실행은 결과 문장('모두 멈춤 중이라 시작하지 않았어요 …')과 서버 이유('모두 멈춤 중이에요 — …')가 같은 말 — 지난 일로 한 번만, 표지도 하나(ORB-324)
+    if (head !== null && head[1] === "ESTOP" && code === "ESTOP") return { text, code, reason: null, reasonCode: null }; // GUARD:orb324-estop-once
     // 머리가 이미 '서버를 읽지 못했어요'면 이유의 '못 읽음 — ' 앞머리는 같은 말 — 떼고 이유만(ORB-317 S102)
     const reason = code === "unreadable" ? hideCodes(rawReason).replace(/^못 읽음 — /, "") : hideCodes(rawReason); // GUARD:orb317-unreadable-once
     return { text, code, reason, reasonCode: head ? head[1]! : null };

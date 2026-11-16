@@ -105,10 +105,10 @@ export function feedCounts(feed: readonly Pick<FeedItem, "attKind">[]): Record<A
 
 function buildFeed(dir: Directory, notes: Notification[]): FeedItem[] {
   const att = dir.attention?.items ?? [];
-  // 읽지 않은 경고 알림은 /api/attention 에도 들어온다 — 알림 칸에서 한 번만 보이게 겹친 줄은 뺀다.
-  const noteKey = new Set(notes.map((n) => `${n.title}\n${n.body.split("\n")[0] || n.kind}`));
+  // 읽지 않은 경고 알림은 /api/attention 에도 들어온다 — 알림 칸에서 한 번만 보이게 겹친 줄은 뺀다(같은 알림 id 로 — 빈 본문의 이유 줄은 서버가 쉬운 말로 채워 글자로는 못 가른다, ORB-324).
+  const noteIds = new Set(notes.map((n) => n.id));
   const items: FeedItem[] = att
-    .filter((i) => !noteKey.has(`${i.title}\n${i.why}`))
+    .filter((i) => i.notificationId === undefined || !noteIds.has(i.notificationId))
     .map((i: AttentionItem, idx) => {
       const meta = ATTENTION[i.kind]!;
       const href = inAppHref(i.href);

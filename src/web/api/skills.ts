@@ -5,6 +5,7 @@ import { OrbitError, idOf, oneOfValue } from "../../core/errors.ts";
 import { type Approval, getApproval } from "../../approvals/approvals.ts";
 import { type Person, canApprove } from "../../org/projects.ts";
 import { getRun } from "../../org/runs.ts";
+import { estopState } from "../../heartbeat/index.ts";
 import { SKILL_STATUSES, type Skill, type SkillStatus, getSkill, listSkills, proposeSkill, retireSkill, revertSkill, skillPackage, skillSize } from "../../skills/skills.ts";
 import { requestSkillProposal, skillCandidates } from "../../skills/summary.ts";
 import { buildTurn, stopDraft, testDraft } from "../../skills/draft-runs.ts";
@@ -41,7 +42,8 @@ route("POST", "/api/skills/drafts", ({ app, person, actor, body }) => {
 route("GET", "/api/skills/drafts/:id", ({ app, person, params, query }) => {
   const d = getDraft(app, idOf(params.id, "만들기 대화"));
   mustDecide(app, person, d.scope, d.projectId);
-  return draftDetail(app, d.id, query.has("iteration") ? intIn(query.get("iteration"), "반복", -1, d.iteration) : undefined);
+  // estop: 지금 모두 멈춤인지(ORB-324) — 지난 시험이 모두 멈춤으로 막혔어도 지금 풀렸으면 화면이 지난 일로 말한다. 켜고 끄면 하트비트 변경 알림으로 다시 읽는다.
+  return { ...draftDetail(app, d.id, query.has("iteration") ? intIn(query.get("iteration"), "반복", -1, d.iteration) : undefined), estop: estopState(app.home).on };
 });
 for (const action of ["turn", "test", "stop", "evals", "feedback", "improve", "propose", "close"] as const) {
   route("POST", `/api/skills/drafts/:id/${action}`, ({ app, person, actor, params, body }) => {

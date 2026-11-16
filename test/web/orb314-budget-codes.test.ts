@@ -11,7 +11,7 @@ import * as focusReturn from "../../ui/src/lib/focus-return.ts";
 import * as concurrent from "../../ui/src/lib/concurrent.ts";
 import { ESTOP_LIFTED, SOURCE_STATE, diagnosisNote, probeResult, sourceProblem, sourceState } from "../../ui/src/lib/observe.ts";
 import { commitText } from "../../ui/src/lib/clarify.ts";
-import { sharedHeldReason, testToast } from "../../ui/src/lib/skill-draft.ts";
+import { heldReasonView, sharedHeldReason, testToast } from "../../ui/src/lib/skill-draft.ts";
 import { heldToast, memoryBodyView } from "../../ui/src/lib/plain.ts";
 import { ATTENTION } from "../../ui/src/lib/labels.ts";
 import { localStamp } from "../../ui/src/lib/format.ts";
@@ -258,9 +258,11 @@ test("ORB-314 K-49 스킬 시험이 모두 멈춤으로 막힘 — 칸 이유는
   const page = ui("pages/skill-draft.tsx");
   assert.match(page, /ok=\{\(r\) => testToast\(r as \{ cells\?: Cell\[\] \}\)\}>시험 돌리기/);
   assert.match(page, /const shared = sharedHeldReason\(detail\.results\?\.cells\);/);
-  assert.match(page, /\{shared !== null && <HoldReason reason=\{shared\} \/>\}/);
+  assert.match(page, /\{shared !== null && <HoldReason reason=\{shared\} estop=\{detail\.estop\} \/>\}/); // ORB-324: 지금 모두 멈춤인지를 같이 넘긴다
   assert.match(page, /hideReason=\{shared !== null\}/);
-  assert.match(page, /\{cell\.reason && !hideReason && <HoldReason reason=\{cell\.reason\} \/>\}/);
+  assert.match(page, /\{cell\.reason && !hideReason && <HoldReason reason=\{cell\.reason\} estop=\{estop\} \/>\}/);
   assert.doesNotMatch(page, /<Notice tone="warn">\{cell\.reason\}<\/Notice>/, "코드 접두를 본문에 그대로 그린다");
-  assert.match(page, /const \{ code, text \} = splitCode\(reason\);[\s\S]{0,300}nextSteps\(code\)[\s\S]{0,200}<CodeHint code=\{code\} \/>/);
+  // 코드 떼기는 heldReasonView(splitCode) 가 한다(ORB-324) — 칸은 그 결과로 길과 표지를 그린다
+  assert.match(page, /const \{ code, text, steps \} = heldReasonView\(reason, estop\);[\s\S]{0,300}nextSteps\(code\)[\s\S]{0,200}<CodeHint code=\{code\} \/>/);
+  assert.equal(heldReasonView(reason, true).text, "모두 멈춤(ESTOP) 중이에요 — 사람이 누른 일도 새로 시작하지 않아요(하트비트에서 풀 수 있어요)");
 });
