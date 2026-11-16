@@ -99,7 +99,8 @@ export function WorkPage({ projectId, goalId = "", status = "" }: { projectId: s
   const header = (
     <PageHeader
       title="일감"
-      description="담당 에이전트가 '할 일'을 집어 맡아요. 사람은 만들고·막고·끝내요."
+      // 가운뎃점 덩어리는 한 줄로 — 브라우저가 '·' 앞에서 꺾어 둘째 줄이 '·끝내요.'로 시작하던 것(ORB-325 10, 묶음 때 1280 실제 화면에서 확인)
+      description={<>담당 에이전트가 '할 일'을 집어 맡아요. 사람은 <span className="whitespace-nowrap">만들고·막고·끝내요.</span></>}
       actions={
         <>
           <NativeSelect

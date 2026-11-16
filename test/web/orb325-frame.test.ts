@@ -26,7 +26,7 @@ test("ORB-325 1(Major) 머리 단추 묶음은 폭 상한 안에서 접힌다 �
   const actions = /\{actions && <div className="([^"]*)">\{actions\}<\/div>\}/.exec(head);
   assert.ok(actions, "머리 단추 묶음을 찾지 못했다");
   // 폭 상한이 없으면 shrink-0 묶음이 이유 줄(p)의 한 줄 길이만큼 넓어진다 — viewer 하트비트에서 제목이 '하/트/비/트'
-  assert.match(actions[1]!, /(^| )lg:max-w-\[min\(36rem,55%\)\]( |$)/, "단추 묶음에 폭 상한이 없다");
+  assert.match(actions[1]!, /(^| )lg:max-w-\[min\(36rem,60%\)\]( |$)/, "단추 묶음에 폭 상한이 없다");
   // 제목 칸은 남은 폭을 다 쓴다(묶음이 상한까지 넓어도 제목은 45% 이상)
   assert.match(head, /<div className="flex min-w-0 items-start gap-4 lg:flex-1">\n\s*\{icon\}/, "제목 칸이 남은 폭을 차지하지 않는다");
 });
@@ -38,6 +38,8 @@ test("ORB-325 1·10 머리 바로 아래 이유 줄(p)은 단추들 아래 오�
   // 일감 화면: 이유 줄이 머리 단추 묶음의 바로 아래 자식(위 규칙이 닿는 자리)
   const w = ui("pages/work.tsx");
   assert.match(w, /<Plus \/> 새 일감\n\s*<\/Button>\n[^\n]*\n\s*<Why id="work-new-why" why=\{dir\.projects\.length === 0 \? WORK_NEED_PROJECT\.why : null\} \/>\n\s*<\/>/);
+  // 일감 부제의 가운뎃점 덩어리는 한 줄 — 둘째 줄이 '·끝내요.'로 시작하지 않게(묶음 때 실제 1280 화면에서 확인, break-keep 은 '·' 앞 꺾기를 못 막음)
+  assert.match(ui("pages/work.tsx"), /사람은 <span className="whitespace-nowrap">만들고·막고·끝내요\.<\/span>/);
   // 하트비트: 머리 단추와 이유는 FormActions 한 묶음(ORB-316 persons 3) — 그 묶음이 폭 상한 안에 든다
   formActionsAround(ui("pages/heartbeat.tsx"), "<CalendarClock /> 점검 더하기");
 });
@@ -104,7 +106,7 @@ test("ORB-325 댓글 1 하트비트 머리(1440 viewer·approver): 이유 줄 �
   const head = h.slice(h.indexOf("<PageHeader\n        title=\"하트비트\""), h.indexOf("<EstopPanel"));
   assert.ok(head.length > 0, "하트비트 머리가 PageHeader 가 아니다");
   assert.match(head, /actions=\{\n[^\n]*\n\s*<FormActions>/);
-  assert.match(pageHeader(), /lg:max-w-\[min\(36rem,55%\)\]/);
+  assert.match(pageHeader(), /lg:max-w-\[min\(36rem,60%\)\]/);
 });
 
 test("ORB-325 댓글 2 두뇌 화면 머리 「두뇌 더하기」 꺼진 이유: 본문 왼쪽 끝이 아니라 머리 단추 아래 오른쪽(이유 줄 자리), 단추가 그 줄을 가리킨다", () => {

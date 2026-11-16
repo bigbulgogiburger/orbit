@@ -178,7 +178,7 @@ export function PageHeader({
       {/* 머리 주 단추는 크기 하나(ORB-295 J-36·Z-23) — 화면마다 size 를 따로 적어 36·32px 가 섞이던 것을 여기서 32px(sm)로 맞춘다 */}
       {/* 단추 묶음은 폭 상한 안에서 접힌다 — 꺼진 이유 줄(p) 길이만큼 묶음이 넓어져 제목·부제를 5px 로 누르던 것(ORB-325 1, viewer 하트비트).
           바로 아래 이유 줄은 단추들 아래 오른쪽 한 줄(#316 규칙, 일감 화면 「새 일감」 이유) */}
-      {actions && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 lg:max-w-[min(36rem,55%)] *:data-[slot=button]:h-8 *:data-[slot=button]:gap-1 [&>p]:order-last [&>p]:basis-full [&>p]:text-right">{actions}</div>}
+      {actions && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 lg:max-w-[min(36rem,60%)] *:data-[slot=button]:h-8 *:data-[slot=button]:gap-1 [&>p]:order-last [&>p]:basis-full [&>p]:text-right">{actions}</div>}
     </header>
   );
 }
