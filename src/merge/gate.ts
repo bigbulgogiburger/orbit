@@ -226,8 +226,9 @@ export const STALE_OWN_ANSWER_TEXT = "이 변경 카드의 승인이 그 뒤 새
  */
 export function reasonText(r: HoldReason, facts: ExplainFacts | null): string {
   if (facts !== null) {
-    // 같은 원인(대상 가지가 움직여 합친 결과가 달라짐)에서 나오는 이유들 — 한 문장으로, 「검사 실행」 없이(explainOf 가 한 줄로 합친다)
-    if ((r === "STALE" || r === "NO_EVIDENCE" || r === "OTHER_TREE" || r === "RECHECK_REQUIRED") && facts.targetMoved === true && facts.approvalStaleOnly !== true) return TARGET_MOVED_TEXT;
+    // 같은 원인(대상 가지가 움직여 합친 결과가 달라짐)에서 나오는 이유들 — 한 문장으로, 「검사 실행」 없이(explainOf 가 한 줄로 합친다).
+    // TARGET_MOVED 자신도 같은 사실이라 따로 한 줄 더 말하지 않는다(ORB-328 5·6 — 같은 말 두 줄).
+    if ((r === "STALE" || r === "NO_EVIDENCE" || r === "OTHER_TREE" || r === "RECHECK_REQUIRED" || r === "TARGET_MOVED") && facts.targetMoved === true && facts.approvalStaleOnly !== true) return TARGET_MOVED_TEXT;
     if (r === "AI_NOT_APPROVAL" && facts.aiFindings) return "AI 리뷰가 끝났어요(지적 있음) — AI 리뷰는 승인이 아니에요. 결정 카드에 사람이 승인하고 적용해야 해요";
     if (r === "RECHECK_REQUIRED" && !facts.cardApproved) return "합친 결과가 검사한 tree 와 달라져 다시 검사해야 해요";
     if (r === "STALE" && facts.approvalStaleOnly === true) return facts.pendingAnswer === "approve" ? STALE_PENDING_APPLY_TEXT : facts.ownStale === true ? STALE_OWN_ANSWER_TEXT : STALE_OTHER_ANSWER_TEXT;

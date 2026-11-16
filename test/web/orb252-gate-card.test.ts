@@ -227,7 +227,7 @@ test("ORB-252 화면: 사람 검토 기록 요청도 같은 거절 처리, 병�
   const s = ui("components/merge-gate.tsx");
   assert.match(s, /guard\(f, post\(`\$\{base\}\/human-review`/);
   assert.match(s, /guard\(f, post<MergeResult>\(`\$\{base\}\/merge`/);
-  assert.match(s, /\{g\.checkedOut && !merged && \(/);
+  assert.match(s, /\{g\.checkedOut && !merged && !nothing && \(/); // ORB-328: 합칠 것이 없을 때도 숨김(병합 뒤 숨김은 그대로)
   assert.doesNotMatch(s, /\{branch\}<\/b> 가 |\) \} 가 /);
   const merged = renderPanel({ ...PASS, verdict: "HOLD", blockers: [{ code: "ALREADY_MERGED", message: "x" }], checkedOut: { path: "/w", clean: true }, mergedRecord: { targetRef: "refs/heads/main", newOid: "9".repeat(40), at: "2026-11-15T00:00:00Z" } }, [], async () => ({}));
   assert.doesNotMatch(textOf(merged.tree), /병합하면 그 폴더도/);
