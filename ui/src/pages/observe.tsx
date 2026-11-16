@@ -28,7 +28,7 @@ import { api, del, enc, post } from "@/lib/api";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import { ACTION_RUN, actionResultBody, actionResultIsSentence } from "@/lib/labels";
 import {
-  DIAG_STATE, SOURCE_STATE, diagnoseStartText, diagnoseToast, diagnosisNote, nextReadText, probeResult,
+  DIAG_STATE, SOURCE_STATE, diagnoseStartText, diagnoseToast, diagnosisNote, nextReadText, probeResult, readableResult,
   sourceProblem, sourceState,
   type DiagnoseReply, type ProbeReply,
 } from "@/lib/observe";
@@ -855,7 +855,7 @@ export function ObservationNote({ workId, projectId }: { workId: string; project
               <details key={i}>
                 <summary className="text-sm">진단 결과 자료 {i + 1}</summary>
                 <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-all text-xs">
-                  {r.result}
+                  {readableResult(r.result)}
                 </pre>
               </details>
             ))}

@@ -132,3 +132,26 @@ test("ORB-327 ⑬⑭ 예산 화면: 원장 빈 상태 'run' 대신 '실행' · �
   assert.match(page, /confirm="지우면 이 범위에 다른 정책이 없을 때 예산이 정해지지 않아 맡기기가 막혀요\."/);
   assert.doesNotMatch(page, /'예산 미설정'으로/);
 });
+
+test("ORB-327 댓글 3 일감 상세 '출처' 칸: 원값(local·github) 대신 이름 — 관측 일감은 예전처럼 원천 이름표", async () => {
+  const { workOriginView } = await import("../../ui/src/lib/work-title.ts");
+  assert.equal(workOriginView({ source: "local", externalRef: null, labels: [] }).text, "Orbit 에서 만든 일감"); // GUARD:orb327-work-source
+  assert.equal(workOriginView({ source: "gitlab", externalRef: "grp/app#7", labels: [] }).text, "GitLab · grp/app#7");
+  assert.equal(workOriginView({ source: "constructor", externalRef: null, labels: [] }).text, "constructor", "상속 이름을 표 값으로 읽었다");
+  assert.match(workOriginView({ source: "local", externalRef: `observe:${"b".repeat(64)}`, labels: ["ssh web-1"] }).text, /^관측 원천 ssh web-1/);
+});
+
+test("ORB-327 댓글 1 진단 결과 자료: journald JSON 줄은 '<이 PC 시각> <MESSAGE>' 로 — 아래 '가린 로그 조각'과 같은 꼴, 그 밖의 줄은 그대로", async () => {
+  const { readableResult } = await import("../../ui/src/lib/observe.ts");
+  const raw = ['{"MESSAGE":"INFO GET /api/orders/x 404 1ms","__REALTIME_TIMESTAMP":"1794796241188568","_SYSTEMD_UNIT":"app.service"}', "평문 줄", '{"OTHER":1}', "{깨진 JSON", '{"MESSAGE":"request failed","status":503,"path":"/orders"}', '{"MESSAGE":"시각 없음"}'].join("\n");
+  const out = readableResult(raw).split("\n");
+  assert.match(out[0]!, / INFO GET \/api\/orders\/x 404 1ms$/); // GUARD:orb327-journald-line
+  assert.doesNotMatch(out[0]!, /MESSAGE|__REALTIME_TIMESTAMP|1794796241188568/);
+  assert.deepEqual(out.slice(1, 4), ["평문 줄", '{"OTHER":1}', "{깨진 JSON"], "JSON 이 아닌 줄·MESSAGE 없는 줄을 바꿨다");
+  // 앱이 찍은 JSON(journald 아님)은 다른 칸(status·path)을 잃지 않게 그대로(Codex d1) · 시각 없는 줄도 그대로
+  assert.equal(out[4], '{"MESSAGE":"request failed","status":503,"path":"/orders"}'); // GUARD:orb327-journald-only
+  assert.equal(out[5], '{"MESSAGE":"시각 없음"}');
+  const appWithTime = '{"MESSAGE":"request failed","__REALTIME_TIMESTAMP":"1794796241188568","status":503}';
+  assert.equal(readableResult(appWithTime), appWithTime, "journald 꼴이 아닌 키(status)가 있는데 MESSAGE 만 남겼다");
+  assert.match(ui("pages/observe.tsx"), /\{readableResult\(r\.result\)\}/);
+});

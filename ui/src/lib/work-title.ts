@@ -22,5 +22,9 @@ export function observeSourceLabel(labels: readonly string[]): string {
  */
 export function workOriginView(w: { source: string; externalRef: string | null; labels: readonly string[] }): { text: string; raw: string | null } {
   if (w.externalRef?.startsWith("observe:")) return { text: `관측 원천 ${observeSourceLabel(w.labels)} · 같은 에러 묶음`, raw: w.externalRef };
-  return { text: `${w.source}${w.externalRef ? ` · ${w.externalRef}` : ""}`, raw: null };
+  // 출처 원값(local·github…) 대신 이름(ORB-327 댓글 3) — 사람·대화로 만든 일감은 'Orbit 에서 만든 일감'. 모르는 값은 그대로(지어내지 않는다)
+  const name = Object.hasOwn(WORK_SOURCE_NAME, w.source) ? WORK_SOURCE_NAME[w.source]! : w.source; // GUARD:orb327-work-source
+  return { text: `${name}${w.externalRef ? ` · ${w.externalRef}` : ""}`, raw: null };
 }
+/** 일감 출처 원값 → 이름(서버 src/delegate/start-card.ts 의 착수 카드 '출처' 줄과 같은 표). */
+export const WORK_SOURCE_NAME: Readonly<Record<string, string>> = { local: "Orbit 에서 만든 일감", github: "GitHub", gitlab: "GitLab", jira: "Jira" };

@@ -18,8 +18,9 @@ test("ORB-302 1 관측 일감 출처: 내부 지문 원문 대신 '관측 원천
   assert.equal(o.raw, FP);
   assert.equal(workOriginView({ source: "local", externalRef: FP, labels: [] }).text, "관측 원천 관측 · 같은 에러 묶음", "원천 이름표가 없으면 '관측'");
   assert.equal(observeSourceLabel(["CloudWatch /app"]), "CloudWatch /app");
-  assert.deepEqual(workOriginView({ source: "github", externalRef: "owner/repo#3", labels: [] }), { text: "github · owner/repo#3", raw: null });
-  assert.deepEqual(workOriginView({ source: "local", externalRef: null, labels: [] }), { text: "local", raw: null });
+  // 출처 원값은 이름으로(ORB-327 댓글 3)
+  assert.deepEqual(workOriginView({ source: "github", externalRef: "owner/repo#3", labels: [] }), { text: "GitHub · owner/repo#3", raw: null });
+  assert.deepEqual(workOriginView({ source: "local", externalRef: null, labels: [] }), { text: "Orbit 에서 만든 일감", raw: null });
   const w = ui("pages/work.tsx");
   assert.match(w, /"출처",\n\s*<OriginCell w=\{w\} \/>,/);
   assert.match(w, /<summary className="cursor-pointer">자세히<\/summary>\n\s*<code className="font-mono break-all">\{o\.raw\}<\/code>/);

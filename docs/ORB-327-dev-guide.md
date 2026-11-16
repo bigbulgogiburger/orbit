@@ -34,3 +34,12 @@
 - 시험: 새 7건(코드 보존 단언 포함) + 바뀐 파일·문구를 읽는 기존 시험 139개 파일을 하나씩 — 모두 통과(140개 파일 1822건). 기존 시험 중 바뀐 문구를 글자 그대로 고정한 9개 파일은 새 문구로 같은 세기로 고침('모두 멈춤(ESTOP)' → '모두 멈춤', 정적 검사 줄 'program' → '실행 파일', 예산 빈 상태 삼항식, 결정 기억 범위 줄은 '범위: 이 프로젝트' 가 있고 프로젝트 id 가 없음을 단언), `template-ui` 시험의 화면 모듈 대역에 `@/lib/observe` 를 더함.
 - 화면 확인(Aside)은 측정 중이라 web/ 을 다시 빌드하지 않아 묶음 차례 때 — PR '사람 확인' 절에 남긴다.
 - 리뷰: Codex r1 MAJOR 1 — 입장 거절 결과를 이름으로 적으며 기억 줄에서 코드가 사라져(코드 접두 없는 오류 글이면) 「예산 보기」·표지가 안 보임 → 확인·고침(본문 '코드:' 줄 + 화면에서 표지로), 회귀 단언(되돌리면 실패) → 기억을 읽는 시험 13개 파일 모두 다시 통과 → 최종 트리로 Codex r2 PASS(지적 0).
+
+## UAT46 사람별·여정 댓글 항목 (2026-11-16 덧붙임)
+| # | 자리 | 원인 | 고침 |
+|---|---|---|---|
+| 15 | 진단 결과 자료가 journald JSON 원문(`{"MESSAGE":…,"__REALTIME_TIMESTAMP":"<마이크로초>"}`) | 화면이 `rounds[].result` 를 그대로 | `readableResult`(`ui/src/lib/observe.ts`) — journald JSON 줄은 '<이 PC 시각> <MESSAGE>', 그 밖·MESSAGE 없는 줄은 그대로(원문을 지어내지 않음). 저장값은 그대로 |
+| 16 | 착수 카드 '출처: local · 만든 이: observe' | `start-card.ts` 가 출처·만든 이 원값 | 출처: 관측 일감은 '관측 원천 <이름표> 에서 모은 에러', 사람·대화로 만든 일감은 'Orbit 에서 만든 일감', 트래커는 'GitHub 에서 가져온 일감' 꼴 · 만든 이: observe → '관측(자동)', system → 'Orbit(자동)'. 새로 내는 카드만(옛 카드 본문은 그대로) |
+| 17 | 사람이 만든 일감 상세 '출처 local' | `workOriginView` 가 관측 아닌 출처를 원값 그대로 | 'Orbit 에서 만든 일감'·'GitHub · <참조>' 꼴, 모르는 값은 그대로 |
+- 시험: `orb327-raw-words` 에 2건(9건) + 새 `test/delegate/orb327-card-origin`(실제 착수 카드 본문). 위반 주입 3종 더(`GUARD:orb327-work-source`·`orb327-journald-line`·`orb327-card-origin`) — 각각 실패 확인. 기존 `orb302-small-words` 의 출처 단언 둘을 새 이름으로 같은 세기로. 관련 147개 파일 1864건 통과.
+- 리뷰(덧붙임): Codex 델타 d1(since 145c3ba) MAJOR 1 — 진단 결과의 앱 JSON 로그(`{"MESSAGE":…,"status":503,"path":…}`, tail·docker-logs)도 MESSAGE 만 남겨 다른 칸을 잃음 → 확인·고침(journald 꼴만: 시각 `__REALTIME_TIMESTAMP` 이 있고 모든 키가 journald 필드 꼴일 때, `GUARD:orb327-journald-only`), 회귀 단언 3꼴(시각 없는 앱 JSON·시각 있는 앱 JSON·시각 없는 MESSAGE, 되돌리면 실패) → 관측 화면 시험 다시 통과 → 최종 트리로 델타 d2 PASS(지적 0).
