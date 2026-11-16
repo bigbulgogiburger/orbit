@@ -84,5 +84,5 @@ test("ORB-319 Codex r1: 끝난 집기가 앞 한 쪽(page)을 다 채워도 그 
 test("ORB-319 화면: 앞 일감이 있으면 담당 칸은 '다음 틱에 집어요' 대신 앞 일감(링크) 다음 차례라고 말한다", async () => {
   const { readFileSync } = await import("node:fs");
   const src = readFileSync(new URL("../../ui/src/pages/work.tsx", import.meta.url), "utf8");
-  assert.match(src, /\{pickup\.after \? \( \/\/ GUARD:orb319-ui-after[^]*?href=\{`#\/work\/\$\{enc\(pickup\.after\.id\)\}`\}[^]*?다음 차례예요\(한 번에 하나씩 · 담당은 그대로\)[^]*?"다음 틱에 집어요\(담당은 그대로\)"/);
+  assert.match(src, /\{pickup\.after \? \( \/\/ GUARD:orb319-ui-after[^]*?href=\{`#\/work\/\$\{enc\(pickup\.after\.id\)\}`\}[^]*?\{pickupAheadText\(pickup\.after\.ahead\)\}[^]*?"다음 틱에 집어요\(담당은 그대로\)"/); // ORB-329 덧붙임 3: 뒷말은 앞 일감 수에 따라 pickupAheadText
 });

@@ -37,3 +37,12 @@ UAT46(빌드 58b56b3) 측정 결함 묶음. 레인 B, 무인 진행(unattended) 
 - [x] `test/web/orb329-small-words.test.ts` 15건 — 고친 소스 21개 파일을 하나씩 되돌리면 모두 빨개짐
 - [x] 관련 시험 파일 단독 실행(바뀐 파일을 읽는 99개) · `ui` typecheck · 루트 typecheck
 - [ ] (묶음 차례) `web/` 다시 빌드 · Aside 로 배포 칸(360 폭 포함)·은퇴 화면·창구·스킬·만들기 창 확인 — 측정 중이라 이번엔 빌드 금지
+
+## 덧붙임(이슈 댓글 — UAT46 사람별·여정·마지막 레인) 3건 — 모두 최신 main 코드에서 재현
+| # | 원인(코드) | 고침 |
+|---|---|---|
+| 댓글 1 | `projects.tsx` 프로젝트 0 일 때 `Why(createWhy)` 가 머리·빈 상태 두 곳, 켜진 「새 프로젝트」·「빈 프로젝트」 옆 · 빈 상태 글은 저장소 붙이기 안내 | 프로젝트가 없으면 머리 이유 줄을 빼고, 빈 상태 글(`projectsEmptyHint`)에 한 번 — 저장소를 못 붙이는 사람에게는 '빈 프로젝트는 만들 수 있어요' + 이유 |
+| 댓글 2 | `heartbeat.tsx` '? 격리 장소 · docker 엔진 확인 전' 줄에 길 없음 | 격리 장소인데 엔진이 확인 전·안 됨이면 그 줄 아래 '실행 장소 화면에서 「검진」을 누르면 …' + 「실행 장소에서 검진하기」(#/exec) |
+| 댓글 3 | `pickupStatus.after` 가 첫 차례 하나만 | 서버 `pickupAhead`(nextPickup 과 같은 순서·거르기로 이 일감 앞 할 일 수) → `after.ahead`(2 이상일 때만). 화면 '앞 일감 X 부터 앞에 할 일 N개가 먼저 집혀요 — 그다음 차례예요' |
+- Codex 델타 MINOR: 검진은 전체 owner 만 되는데 모두에게 「검진」을 누르라고 안내 → owner 가 아니면 '전체 owner 에게 부탁해 주세요'로 고침.
+- 시험: `orb329-small-words` 덧붙임 3건 + `test/heartbeat/orb329-pickup-ahead.test.ts`(실제 할 일 4개로 앞 3 · 바로 다음이면 ahead 없음). 바꾼 파일을 되돌리면 각각 빨강. `orb319-pickup-starve` 화면 배선 단언은 뒷말이 `pickupAheadText` 로 옮겨 그 배선으로 바꿈(뜻 같음)

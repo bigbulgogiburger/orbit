@@ -6,7 +6,8 @@ import { unreadableBody } from "../../src/observe/index.ts";
 import { PROBE_NOT_YET, envRejectText } from "../../ui/src/lib/brains.ts";
 import { channelNameTaken, deliveryDetail } from "../../ui/src/lib/channel-text.ts";
 import { DEPLOY_PAGE, deployMoreText } from "../../ui/src/lib/deploy-text.ts";
-import { deployTargetsEmpty, onlyClosedWork } from "../../ui/src/lib/empty.ts";
+import { deployTargetsEmpty, onlyClosedWork, pickupAheadText, projectsEmptyHint } from "../../ui/src/lib/empty.ts";
+import { WHY_CREATE_SCOPED } from "../../ui/src/lib/permissions.ts";
 import { actionResultBody, actionRunToast } from "../../ui/src/lib/labels.ts";
 
 const read = (p: string): string => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
@@ -145,4 +146,34 @@ test("ORB-329 22 옛 탭의 만들기 창: 뼈대만 끝없이 남지 않고 '�
   assert.match(common, /if \(changed\) return <p role="status"[^\n]*새로 고침해야 보여요<\/b> — \{STALE_TAB_HINT\}<\/p>;/);
   assert.match(read("ui/src/components/create-dialogs.tsx"), /<StaleOrLoading>\s*<div className="space-y-3 py-2" aria-busy="true">/);
   assert.match(read("ui/src/components/agent-builder.tsx"), /<StaleOrLoading><div className="shimmer h-24 rounded-2xl" aria-busy="true" \/><\/StaleOrLoading>/);
+});
+
+// ── 이슈 댓글(UAT46 사람별·여정·마지막 레인) 덧붙임 3건 ──
+
+test("ORB-329 덧붙임 1 approver 의 빈 프로젝트 화면: 권한 안내는 한 번, 켜진 단추 옆이 아니라 빈 상태 글에, 할 수 있는 일만 안내", () => {
+  const hint = projectsEmptyHint(false, true, WHY_CREATE_SCOPED);
+  assert.match(hint, /^저장소 없는 빈 프로젝트는 만들 수 있어요\. /);
+  assert.equal(count(hint, WHY_CREATE_SCOPED), 1);
+  assert.doesNotMatch(hint, /git 저장소를 붙이면 프로젝트가 생기고/, "할 수 없는 일(저장소 붙이기)을 안내한다");
+  assert.match(projectsEmptyHint(true, true, null), /이 PC 의 git 저장소를 붙이면/);
+  const p = read("ui/src/pages/projects.tsx");
+  assert.match(p, /\{projects\.length > 0 && <Why why=\{createWhy\} className="max-w-xs" \/>\}/, "프로젝트가 없는데 머리에도 이유를 쓴다");
+  assert.match(p, /hint=\{projectsEmptyHint\(canRepo, canProject, createWhy\)\}/);
+  assert.equal(count(p, "<Why why={createWhy}"), 1, "빈 상태 단추 줄에도 같은 이유가 붙어 있다");
+});
+
+test("ORB-329 덧붙임 2 하트비트 '격리 장소 · docker 엔진 확인 전' 줄에 검진하러 가는 길", () => {
+  const h = read("ui/src/pages/heartbeat.tsx");
+  assert.match(h, /\{c\.unattended\.isolated && c\.dockerEngine !== true && \(\s*<span[^>]*>\s*\{owner \? \(\s*<>\s*\{ISOLATED_CHECK_TEXT\}\{" "\}\s*<a href="#\/exec"[^>]*>실행 장소에서 검진하기<\/a>\s*<\/>\s*\) : \(\s*ISOLATED_CHECK_ASK\s*\)\}/);
+  // 검진은 전체 owner 만(서버 mustOwner) — 그 밖의 사람에게는 누르라고 하지 않고 부탁하라고(Codex 델타)
+  assert.match(h, /const owner = useStore\(sessionStore\)\?\.person\.role === "owner";/);
+  assert.match(h, /export const ISOLATED_CHECK_ASK = "[^"]*전체 owner 가 해요\. 그분께 부탁해 주세요\."/);
+  assert.match(h, /export const ISOLATED_CHECK_TEXT = "실행 장소 화면에서 「검진」을 누르면 docker 엔진을 확인해요/);
+});
+
+test("ORB-329 덧붙임 3 담당 칸 '앞 일감 … 다음 차례': 앞에 여럿이면 몇 개인지", () => {
+  assert.equal(pickupAheadText(undefined), "다음 차례예요(한 번에 하나씩 · 담당은 그대로)");
+  assert.equal(pickupAheadText(1), "다음 차례예요(한 번에 하나씩 · 담당은 그대로)");
+  assert.match(pickupAheadText(8), /앞에 할 일 8개가 먼저 집혀요/);
+  assert.match(read("ui/src/pages/work.tsx"), /\{pickupAheadText\(pickup\.after\.ahead\)\}/);
 });

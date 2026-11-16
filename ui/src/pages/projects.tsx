@@ -4,6 +4,7 @@ import { ArrowRight, Bot, FolderGit2, FolderPlus, GitBranch, ListTodo, Plus, Shi
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ActionButton, AgentChip, AgentEmpty, EmptyState, ErrorState, IdChip, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { projectsEmptyHint } from "@/lib/empty";
 import { Mascot } from "@/components/mascot";
 import { RunRows } from "@/pages/runs";
 import { useState } from "react";
@@ -46,7 +47,8 @@ export function ProjectsPage() {
                 <FolderGit2 /> 저장소 붙이기
               </Button>
             )}
-            <Why why={createWhy} className="max-w-xs" />
+            {/* 프로젝트가 없으면 이유는 아래 빈 상태 글에 한 번만(ORB-329 덧붙임 1) */}
+            {projects.length > 0 && <Why why={createWhy} className="max-w-xs" />}
           </>
         }
       />
@@ -54,7 +56,7 @@ export function ProjectsPage() {
         <div className="surface">
           <EmptyState
             title="아직 프로젝트가 없어요"
-            hint="이 PC 의 git 저장소를 붙이면 프로젝트가 생기고, 담당 에이전트가 지켜보기 시작해요."
+            hint={projectsEmptyHint(canRepo, canProject, createWhy)}
             action={
               <>
                 {canRepo && (
@@ -67,7 +69,6 @@ export function ProjectsPage() {
                     <FolderPlus /> 빈 프로젝트
                   </Button>
                 )}
-                <Why why={createWhy} className="max-w-xs" />
               </>
             }
           />

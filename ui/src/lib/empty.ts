@@ -45,6 +45,16 @@ export function observeNeed(projects: readonly P[], agents: readonly A[], projec
 export const workNeed = (projects: readonly P[]): Need | null => (projects.length === 0 ? NEED_PROJECT : null);
 
 /**
+ * 프로젝트 0 개 화면의 빈 상태 글(ORB-329 덧붙임 1) — 이 사람이 할 수 있는 일만 안내하고, 저장소를 붙일 수 없는 이유는 여기 한 번만
+ * (머리와 빈 상태 두 곳에, 켜진 단추 옆에 붙어 그 단추가 막힌 것처럼 읽히던 것). why = 저장소 붙이기를 못 하는 이유(할 수 있으면 null).
+ */
+export function projectsEmptyHint(canRepo: boolean, canProject: boolean, why: string | null): string {
+  if (canRepo) return "이 PC 의 git 저장소를 붙이면 프로젝트가 생기고, 담당 에이전트가 지켜보기 시작해요.";
+  const tail = why ?? "저장소 붙이기는 프로젝트 owner·전체 owner 가 해요.";
+  return canProject ? `저장소 없는 빈 프로젝트는 만들 수 있어요. ${tail}` : tail; // GUARD:orb329-projects-empty
+}
+
+/**
  * 일감 목록에 열린 일감이 하나도 없고 끝·취소만 있으면(상태로 거르지 않았을 때) — 접힌 '취소 1' 줄만 남기지 않고 0건과 같은 빈 상태 안내와 「일감 만들기」(ORB-329 14).
  */
 export const onlyClosedWork = (items: readonly { status: string }[], statusFilter: string): boolean =>
@@ -123,3 +133,7 @@ export function agentAction(brainsRaw: unknown, projectId?: string): { action: N
   if (brainsRaw !== undefined && !canMakeAgent(brainsRaw)) return { action: { label: BRAIN_LINK, href: "#/brains" }, hint: AGENT_NEED_BRAIN };
   return { action: { label: "에이전트 만들기", create: "agent", ...(projectId ? { preset: { projectId } } : {}) }, hint: null };
 }
+
+/** 일감 담당 칸 '앞 일감 X …' 뒤 글 — 앞에 여럿이면 몇 개인지(ORB-329 덧붙임 3). ahead 는 첫 차례를 포함한 앞 일감 수(1 이하면 없음). */
+export const pickupAheadText = (ahead: number | undefined): string =>
+  ahead !== undefined && ahead > 1 ? `부터 앞에 할 일 ${ahead}개가 먼저 집혀요 — 그다음 차례예요(한 번에 하나씩 · 담당은 그대로)` : "다음 차례예요(한 번에 하나씩 · 담당은 그대로)"; // GUARD:orb329-ahead-text
