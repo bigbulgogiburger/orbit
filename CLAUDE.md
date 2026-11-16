@@ -44,6 +44,7 @@ graph TD
 | 무엇 | 경로 |
 |------|------|
 | **다음 할 일 · 다른 PC 에서 이어받기** | `docs/next-steps.md`(Claude 메모리는 PC 마다 따로 — 새 PC 에서는 이것부터) |
+| AWS 종단 시험·UAT 처음부터(Windows 포함) | `docs/e2e-aws-runbook.md` · 도구 원본 `e2e/` |
 | Orbit 자신의 검사 규칙표 | `.orbit/policy.json`(typecheck → test, TAP) |
 | 결정 원본 | `docs/planning/decisions.md` D-001~D-029(사용자 승인으로만 변경) |
 | 공개 경계표 | `docs/data-boundary/`(공개 repo 로 나감 — 고치면 새 태그·sha256 로 다시 고정), 린트 `test/docs/` |
