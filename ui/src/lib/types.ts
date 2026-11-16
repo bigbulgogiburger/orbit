@@ -162,7 +162,7 @@ export type Notification = {
 
 export type AttentionKind = "decide" | "apply" | "gap" | "blocked" | "alert";
 /** code·run: 화면이 쉬운 말로 바꿀 재료(src/web/attention.ts, ORB-255 Z-24). */
-export type AttentionItem = { kind: AttentionKind; mark: string; title: string; why: string; projectId: string | null; href: string; at: string | null; code?: string; run?: { kind: string; status: string; outcome: string | null; summary: string; error: string | null; brain: string | null; refs: Record<string, unknown> } };
+export type AttentionItem = { kind: AttentionKind; mark: string; title: string; why: string; projectId: string | null; href: string; at: string | null; code?: string; run?: { kind: string; status: string; outcome: string | null; summary: string; error: string | null; brain: string | null; refs: Record<string, unknown> }; by?: string };
 export type Attention = { items: AttentionItem[]; counts: Record<AttentionKind, number>; summary: { projects: number; running: number; agents: number } };
 
 export type BrainAuthMode = "cli-login" | "vault-key" | "env";

@@ -25,6 +25,8 @@ export type AttentionItem = {
   code?: string;
   /** 실패·보류 run 경보 — 화면이 종류 이름·결과 문장을 run-text 표로 만든다(코드 원문을 본문에 두지 않게). */
   run?: { kind: string; status: string; outcome: string | null; summary: string; error: string | null; brain: string | null; refs: Record<string, unknown> };
+  /** 카드를 낸 이("person:…"·"agent:…"·"system") — 화면이 '누가'를 리드로 짐작하지 않게(ORB-326 덧붙임 1). */
+  by?: string;
 };
 
 const REV = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
@@ -181,8 +183,8 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
 
   for (const a of listApprovals(app, { status: ["open", "answered"] })) {
     const href = `#/approvals/${a.id}`;
-    if (a.status === "open" && canApprove(app, person.id, a.projectId)) push("decide", { title: a.title, why: a.recommend === null ? "결정해 주세요" : `권장: ${Object.hasOwn(RECOMMEND_NAME, a.recommend) ? RECOMMEND_NAME[a.recommend] : a.recommend}`, projectId: a.projectId, href, at: a.createdAt });
-    else if (a.status === "answered") push("apply", { title: a.title, why: `${answered(a.answer)} 답했어요 — 적용해야 효력이 생겨요`, projectId: a.projectId, href, at: a.answeredAt });
+    if (a.status === "open" && canApprove(app, person.id, a.projectId)) push("decide", { title: a.title, why: a.recommend === null ? "결정해 주세요" : `권장: ${Object.hasOwn(RECOMMEND_NAME, a.recommend) ? RECOMMEND_NAME[a.recommend] : a.recommend}`, projectId: a.projectId, href, at: a.createdAt, by: a.createdBy });
+    else if (a.status === "answered") push("apply", { title: a.title, why: `${answered(a.answer)} 답했어요 — 적용해야 효력이 생겨요`, projectId: a.projectId, href, at: a.answeredAt, by: a.createdBy });
   }
 
   for (const ag of listAgents(app)) {

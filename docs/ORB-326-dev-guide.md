@@ -32,3 +32,10 @@ UAT46(빌드 58b56b3) 측정 결함 묶음. 레인 B, 무인 진행(unattended) 
 - [x] `test/web/orb326-card-record.test.ts` 8건 — 항목별 위반 주입(labels·decision·approvals·거절 줄·알림 본문 되돌리기) 모두 빨개짐 확인
 - [x] 관련 화면 시험 파일 단독 실행 통과(orb315·317·254·314·194·183 외 25개), `ui` typecheck · 루트 typecheck
 - [ ] (묶음 차례) `web/` 다시 빌드 · Aside 로 승인 카드 기록 칸·홈 피드 표지 화면 확인 — 측정 중이라 이번엔 빌드 금지
+
+## 덧붙임(이슈 댓글 — UAT46 사람별·여정) 1건
+| # | 현상 | 원인 | 고침 |
+|---|---|---|---|
+| 댓글 1 | 사람이 받은 배포 카드가 홈 소식에서 '누가 = dev-lead'(리드) | `home.tsx` `authorFor` 가 링크에 에이전트가 없으면 프로젝트 리드를 짐작 · 서버 소식 항목에 카드를 낸 이가 없음 | 서버 `attention` 승인 카드 항목에 `by`(createdBy), 화면은 그 값이 사람이면 '<이름> 님'(이니셜 동그라미), 에이전트면 그 에이전트, 없을 때만 예전처럼 리드 |
+- Codex 델타: Orbit(system) 이 낸 카드도 리드로 보이던 것을 잡아 고침(system 이면 Orbit).
+- 시험: `orb326-card-record` 덧붙임 1 — 실제 attention 에 `by` 실림 + 화면 배선. attention.ts·home.tsx 를 되돌리면 각각 빨강. attention·api·security·orb194·orb196·orb320 등 소식 관련 시험 단독 실행 통과

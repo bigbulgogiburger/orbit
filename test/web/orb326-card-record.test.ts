@@ -88,3 +88,30 @@ test("ORB-326 9·10 거절 접수 확인창: '효력이 생겨요' 와 '효과�
   // 승인은 그대로 '적용해야 효력이 생겨요'
   assert.match(receiptConfirmText("approve", "접수한 뒤 적용할 때 조건을 다시 확인하고 효과를 냅니다."), /^접수만으로는 효력이 없어요 — '적용'을 눌러야 생겨요\./);
 });
+
+test("ORB-326 덧붙임 1 홈 소식: 사람이 받은 카드의 '누가'는 리드가 아니라 카드를 낸 사람", async () => {
+  const { memApp, cleanup } = await import("./helpers.ts");
+  const { addPerson, createProject } = await import("../../src/org/projects.ts");
+  const { createAgent } = await import("../../src/org/agents.ts");
+  const { requestUnattendedLocal } = await import("../../src/approvals/kinds.ts");
+  const { attention } = await import("../../src/web/attention.ts");
+  try {
+    const app = memApp();
+    const owner = addPerson(app, { name: "주인" }, "t");
+    const p = createProject(app, { name: "알파" }, "t");
+    createAgent(app, { name: "dev-lead", role: "lead", projectId: p.id }, "t");
+    const card = requestUnattendedLocal(app, p.id, true, `person:${owner.id}`);
+    const item = (await attention(app, owner)).items.find((i) => i.href === `#/approvals/${card.id}`);
+    assert.equal(item?.by, `person:${owner.id}`, "카드를 낸 이가 소식에 실리지 않는다");
+  } finally {
+    cleanup();
+  }
+  const home = read("ui/src/pages/home.tsx");
+  assert.match(home, /author: authorFor\(dir, i\.projectId, href, i\.by\),/);
+  // 사람이 낸 카드면 리드를 짐작하기 전에 그 사람으로
+  assert.match(home, /const who = by \? dir\.actor\(by\) : null;[^\n]*\n\s*if \(who\?\.kind === "person" && who\.id\) return \{ kind: "person", id: who\.id, name: who\.name \};/);
+  assert.ok(home.indexOf('if (who?.kind === "person"') < home.indexOf("const lead = dir.leadOf(projectId);"));
+  // Orbit(system)이 낸 카드도 리드로 짐작하지 않는다
+  assert.match(home, /if \(who\?\.kind === "system"\) return \{ kind: "system" \};/);
+  assert.ok(home.indexOf('if (who?.kind === "system")') < home.indexOf("const lead = dir.leadOf(projectId);"));
+});

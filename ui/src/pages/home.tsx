@@ -29,7 +29,7 @@ import { bumpChange, openCreate, sessionChangeStore, sessionStore, useStore } fr
 import { IDENTITY_CHECK } from "@/lib/session-change";
 import type { Agent, AttentionItem, Notification, Run } from "@/lib/types";
 
-type Author = { kind: "agent"; agent: Agent } | { kind: "system" };
+type Author = { kind: "agent"; agent: Agent } | { kind: "person"; id: string; name: string } | { kind: "system" };
 type FeedItem = {
   key: string;
   group: "attention" | "news";
@@ -60,7 +60,15 @@ const stepsOf = (code: string | null, projectId: string | null, href: string | n
 
 const DAY = 24 * 3600 * 1000;
 
-function authorFor(dir: Directory, projectId: string | null, href: string | null): Author {
+function authorFor(dir: Directory, projectId: string | null, href: string | null, by?: string): Author {
+  // 카드를 낸 이를 서버가 알려 주면 그대로 — 사람이 받은 배포 카드를 리드가 낸 것처럼 보이지 않게(ORB-326 덧붙임 1)
+  const who = by ? dir.actor(by) : null; // GUARD:orb326-feed-by
+  if (who?.kind === "person" && who.id) return { kind: "person", id: who.id, name: who.name };
+  if (who?.kind === "system") return { kind: "system" }; // Orbit 이 낸 카드(두뇌 권한 요청 등)를 리드가 낸 것처럼 보이지 않게(Codex 델타)
+  if (who?.kind === "agent" && who.id) {
+    const ag = dir.agentOf(who.id);
+    if (ag) return { kind: "agent", agent: ag };
+  }
   const agentId = agentIdOfHref(href);
   const byHref = agentId !== null ? dir.agentOf(agentId) : undefined;
   if (byHref) return { kind: "agent", agent: byHref };
@@ -113,7 +121,7 @@ function buildFeed(dir: Directory, notes: Notification[]): FeedItem[] {
         sym: meta.sym,
         tone: meta.tone,
         at: i.at,
-        author: authorFor(dir, i.projectId, href),
+        author: authorFor(dir, i.projectId, href, i.by),
         projectId: i.projectId,
         ...titledByWhy(attentionTitle(i), attentionBody(i).replace(/^권장: (\w+)$/, (_, a: string) => `추천: ${ANSWER[a] ?? a}`), dir.projectOf(i.projectId)?.name),
         href,
@@ -184,7 +192,7 @@ const STRIPE: Record<ToneName, string> = {
   muted: "before:bg-border",
 };
 
-const authorKey = (it: FeedItem): string => (it.author.kind === "agent" ? it.author.agent.id : "system");
+const authorKey = (it: FeedItem): string => (it.author.kind === "agent" ? it.author.agent.id : it.author.kind === "person" ? `person:${it.author.id}` : "system");
 
 /** still: 오브를 움직이지 않는다 · repeat: 앞 카드와 같은 에이전트라 표정 없이(ORB-266 S024). */
 function FeedCard({ item, still = false, repeat = false }: { item: FeedItem; still?: boolean; repeat?: boolean }) {
@@ -201,10 +209,10 @@ function FeedCard({ item, still = false, repeat = false }: { item: FeedItem; sti
         STRIPE[item.tone],
       )}
     >
-      <div className={cn("shrink-0 pt-0.5", still && "mascot-still")}>{a.kind === "agent" ? <Mascot look={a.agent.look} seed={a.agent.id} mood={face} size={42} /> : <Mascot seed="orbit" system size={42} />}</div>
+      <div className={cn("shrink-0 pt-0.5", still && "mascot-still")}>{a.kind === "agent" ? <Mascot look={a.agent.look} seed={a.agent.id} mood={face} size={42} /> : a.kind === "person" ? <span aria-hidden="true" className="flex size-[42px] items-center justify-center rounded-full bg-muted text-sm font-semibold text-muted-foreground">{a.name.slice(0, 2).toUpperCase()}</span> : <Mascot seed="orbit" system size={42} />}</div>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-          <span className="text-[13px] font-semibold">{a.kind === "agent" ? a.agent.name : "Orbit"}</span>
+          <span className="text-[13px] font-semibold">{a.kind === "agent" ? a.agent.name : a.kind === "person" ? `${a.name} 님` : "Orbit"}</span>
           {a.kind === "agent" && <span className="text-muted-foreground">{MOOD_TEXT[mood]}</span>}
           {project && (
             <a href={`#/projects/${encodeURIComponent(project.id)}`} className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-muted-foreground hover:text-foreground">
