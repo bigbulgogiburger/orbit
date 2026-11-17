@@ -24,14 +24,14 @@ after(cleanup);
 
 const bad = (fn: () => unknown, label: string): void => assert.throws(fn, (e: unknown) => e instanceof OrbitError && e.code === "BAD_INPUT", label);
 
-test("reject: 정기 점검 만들기 — 틀린·오지 않는 cron, 고정 정책에 없는 명령, custom 아닌 점검의 명령, 다른 프로젝트 에이전트는 BAD_INPUT", () => {
+test("reject: 정기 점검 만들기 - 틀린·오지 않는 cron, 고정 정책에 없는 명령, custom 아닌 점검의 명령, 다른 프로젝트 에이전트는 BAD_INPUT", () => {
   const w = world();
   const base = { projectId: w.project.id, kind: "deps", schedule: "0 9 * * 1" };
   bad(() => createRoutine(w.app, { ...base, schedule: "0 9 * *" }, "t"), "4칸 cron");
   bad(() => createRoutine(w.app, { ...base, schedule: "0 0 30 2 *" }, "t"), "오지 않는 일정");
   bad(() => createRoutine(w.app, { ...base, kind: "shell" }, "t"), "모르는 종류");
   bad(() => createRoutine(w.app, { ...base, command: "test" }, "t"), "deps 에 명령");
-  bad(() => createRoutine(w.app, { ...base, kind: "custom", command: "test" }, "t"), "고정 정책 없음 — base 정책의 명령은 안 된다");
+  bad(() => createRoutine(w.app, { ...base, kind: "custom", command: "test" }, "t"), "고정 정책 없음 - base 정책의 명령은 안 된다");
   bad(() => createRoutine(w.app, { ...base, kind: "custom", command: "rm -rf /" }, "t"), "임의 셸");
   const other = createProject(w.app, { name: "다른 곳" }, "t");
   const stranger = createAgent(w.app, { name: "stranger", projectId: other.id, role: "lead" }, "t");
@@ -41,7 +41,7 @@ test("reject: 정기 점검 만들기 — 틀린·오지 않는 cron, 고정 정
   assert.deepEqual([r.kind, r.command, r.enabled, r.coalesce], ["custom", "test", true, true]);
 });
 
-test("deps·secrets·docs: 문제를 알림으로 남기고 일감(kind routine)을 만든다 — 같은 문제는 일감을 또 만들지 않는다", async () => {
+test("deps·secrets·docs: 문제를 알림으로 남기고 이슈(kind routine)을 만든다 - 같은 문제는 이슈를 또 만들지 않는다", async () => {
   const c = clock(new Date("2026-10-13T09:00:00.000Z"));
   const w = world({ now: c.now, files: { "package.json": "{}\n", "config.txt": `token=ghp_${"a".repeat(36)}\n` } });
   const deps = createRoutine(w.app, { projectId: w.project.id, kind: "deps", schedule: "* * * * *" }, "t");
@@ -72,10 +72,10 @@ test("deps·secrets·docs: 문제를 알림으로 남기고 일감(kind routine)
   // 다음 시각 — 같은 문제는 일감을 또 만들지 않는다.
   c.advance(61_000);
   for (let i = 0; i < 3; i++) await reconcile(w.app);
-  assert.equal(listWork(w.app, { projectId: w.project.id, kind: "routine" }).length, 3, "같은 문제로 일감을 또 만들었다");
+  assert.equal(listWork(w.app, { projectId: w.project.id, kind: "routine" }).length, 3, "같은 문제로 이슈를 또 만들었다");
 });
 
-test("deps·secrets·docs 점검은 데몬 스레드에서 동기 파일·git 을 부르지 않는다 — 점검 실행 부분 소스에 ~Sync( · tryGit( · git( 가 없다(주석도 안 됨, #55)", () => {
+test("deps·secrets·docs 점검은 데몬 스레드에서 동기 파일·git 을 부르지 않는다 - 점검 실행 부분 소스에 ~Sync( · tryGit( · git( 가 없다(주석도 안 됨, #55)", () => {
   // 비밀 훑기는 파일을 수천 개(최대 32MB) 읽는다 — 동기 읽기로 되돌리면 그동안 데몬이 멈춘다. 행동 시험으로는 git 대기와 구별되지 않아 소스를 본다.
   const src = readFileSync(new URL("../../src/heartbeat/routines.ts", import.meta.url), "utf8");
   const from = src.indexOf("// ── 점검 실행 ──");
@@ -111,7 +111,7 @@ test("docs: README·CHANGELOG 가 최신 커밋보다 180일 넘게 뒤처지면
   assert.deepEqual([getRoutine(w.app, deps.id).lastResult?.outcome, getRoutine(w.app, deps.id).lastResult?.problems], ["ok", []]);
 });
 
-test("놓친 실행은 몰아 돌리지 않는다 — 앞 wake 가 대기 중이면 합치고(coalesced+1), 합치기를 끄면 겹침으로 건너뛰며, 다음 시각은 늘 지금 뒤다", async () => {
+test("놓친 실행은 몰아 돌리지 않는다 - 앞 wake 가 대기 중이면 합치고(coalesced+1), 합치기를 끄면 겹침으로 건너뛰며, 다음 시각은 늘 지금 뒤다", async () => {
   const c = clock(new Date("2026-10-13T09:00:00.000Z"));
   const w = world({ now: c.now });
   const merge = createRoutine(w.app, { projectId: w.project.id, kind: "docs", schedule: "*/5 * * * *" }, "t");
@@ -164,7 +164,7 @@ test("custom(정책 명령): 무인 실행 조건이 없으면 건너뛰고(no_i
   assert.deepEqual(calls.filter((a) => a[0] === "worktree").map((a) => a.slice(0, 2).join(" ")), ["worktree add", "worktree remove", "worktree prune"], "정기 점검의 worktree 쓰기가 동기가 아니다");
 });
 
-test("reject: 비밀 스캔은 토큰 모양의 파일 이름도 가린다 — 결과·일감·알림에 이름 속 토큰이 남지 않는다(Codex r1)", async () => {
+test("reject: 비밀 스캔은 토큰 모양의 파일 이름도 가린다 - 결과·이슈·알림에 이름 속 토큰이 남지 않는다(Codex r1)", async () => {
   const c = clock(new Date("2026-10-13T09:00:00.000Z"));
   const tokenName = `ghp_${"b".repeat(36)}.txt`;
   const w = world({ now: c.now, files: { [tokenName]: `token=ghp_${"a".repeat(36)}
@@ -178,7 +178,7 @@ test("reject: 비밀 스캔은 토큰 모양의 파일 이름도 가린다 — �
   for (const t of leaks) assert.doesNotMatch(t, /ghp_b/, "파일 이름 속 토큰이 남았다");
 });
 
-test("reject: 비밀 스캔의 git 오류 글도 이 PC 의 비밀 값까지 가린 뒤에 자른다 — 200자 경계에 걸친 비밀 조각이 남지 않는다(Codex r4)", async () => {
+test("reject: 비밀 스캔의 git 오류 글도 이 PC 의 비밀 값까지 가린 뒤에 자른다 - 200자 경계에 걸친 비밀 조각이 남지 않는다(Codex r4)", async () => {
   const w = world();
   const secret = `plain-secret-${"q".repeat(30)}`;
   // ls-files 가 설정 값을 오류 글에 그대로 적는다 — 값의 앞 140자 뒤에 비밀이 오게 해 200자 절단 경계에 걸치게 한다.

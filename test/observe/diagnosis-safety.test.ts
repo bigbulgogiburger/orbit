@@ -37,7 +37,7 @@ async function world(kind: BrainProfile["kind"] = "fake") {
   app.env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, TEMP: process.env.TEMP, TMP: process.env.TMP,
     HOME: app.home, USERPROFILE: app.home, APPDATA: app.home, LOCALAPPDATA: app.home };
   const owner = addPerson(app, { name: "시험 주인" }, "test");
-  const project = createProject(app, { name: "시험 관측" }, "test");
+  const project = createProject(app, { name: "시험 모니터링" }, "test");
   const p = saveBrain(app, { name: `orb117-${++seq}`, kind, auth: { mode: "env" }, options: { scenario: "ok", reply: '{"reads":[],"summary":"done"}' } }, "test");
   const lead = createAgent(app, { name: "lead", role: "lead", projectId: project.id }, "test");
   const agent = createAgent(app, { name: "ops", role: "ops", projectId: project.id, reportsTo: lead.id, brain: p.name }, "test");
@@ -80,7 +80,7 @@ test("ORB-234 codex: 진단이 읽기 전용·-a never·도구 없이 빈 폴더
   } finally { registerAdapter(original); }
 });
 
-test("ORB-234 orbit: 진단에 쓸 수 있다 — 두뇌에 넘기는 프로필은 읽기 전용·noTools·빈 도구", async () => {
+test("ORB-234 orbit: 진단에 쓸 수 있다 - 모델에 넘기는 프로필은 읽기 전용·noTools·빈 도구", async () => {
   const w = await world("orbit");
   const original = adapterOf("orbit")!;
   const fake = adapterOf("fake")!;
@@ -91,20 +91,20 @@ test("ORB-234 orbit: 진단에 쓸 수 있다 — 두뇌에 넘기는 프로필�
     const result = await diagnose(w.app, w.workId, w.source.id, "auto");
     assert.doesNotMatch(result.data.summary ?? "", /지원하지 않는/);
     const sp = seenProfile as BrainProfile | null;
-    assert.ok(sp !== null, "orbit 두뇌를 부르지 않았다");
+    assert.ok(sp !== null, "orbit 모델을 부르지 않았다");
     assert.equal(sp.permission, "read-only");
     assert.equal(sp.options.noTools, true);
     assert.deepEqual(sp.options.toolsets, []);
   } finally { registerAdapter(original); }
 });
 
-test("ORB-234 reject: 더 지원하지 않는 종류의 두뇌는 진단 전에 쉬운 말로 거절 — run·호출 0", async () => {
+test("ORB-234 reject: 더 지원하지 않는 종류의 모델은 진단 전에 쉬운 말로 거절 - run·호출 0", async () => {
   const w = await world();
   run(w.app.db, "INSERT INTO brains (name, profile, created_at, updated_at) VALUES ('oldie', ?, 't', 't')", JSON.stringify({ kind: "hermes", permission: "read-only" }));
   run(w.app.db, "UPDATE agents SET brain = 'oldie' WHERE id = ?", w.agent.id);
   const result = await diagnose(w.app, w.workId, w.source.id, "auto");
   assert.equal(result.status, "skipped");
-  assert.match(result.data.summary, /더 지원하지 않는 종류라 진단에 쓸 수 없어요 — Claude Code·Codex·API 두뇌를 골라 주세요/);
+  assert.match(result.data.summary, /더 지원하지 않는 종류라 진단에 쓸 수 없어요 - Claude Code·Codex·API 모델을 골라 주세요/);
   assert.equal(result.runId, null);
   assert.equal(listRuns(w.app).length, 0);
 });
@@ -221,7 +221,7 @@ test("ORB117 later unavailable: preserve the earlier round's actual usage and co
 
 // ORB-148: 실제 claude-code 는 맞는 JSON 을 ```json 울타리로 감싸 보낸다(UAT40 U40-O07).
 // 답 전체가 울타리 한 덩어리면 받고, 설명글 속 JSON 은 꺼내지 않으며, 못 읽으면 이유를 말하는 고정 문구로 보류한다.
-const ORB148_NOT_JSON = "진단 두뇌의 답이 JSON 한 객체가 아니에요 → 보류";
+const ORB148_NOT_JSON = "진단 모델의 답이 JSON 한 객체가 아니에요 → 보류";
 const ORB148_GENERIC = "진단 답 또는 실행을 확인하지 못했어요 → 보류";
 const ORB148_READ = '{"reads":[{"kind":"uptime"}],"summary":"first round","codeChange":false}';
 // 1라운드는 검사할 답, 읽기 결과("fake uptime")가 지시문에 실려 오면 2라운드는 끝내는 답 — 결과 전달을 표식 일치로 증명한다.
@@ -301,7 +301,7 @@ test("ORB-148 generic: other non-Orbit errors keep the general hold message with
   // ORB-159: 읽기에서 난 실패도 그 제안과 일반 문구로 라운드에 남는다(오류 원문 없이). 그 밖의 보류 조건은 assertHeld 와 같다.
   assert.equal(r.result.status, "skipped");
   assert.equal(r.result.data.summary, ORB148_GENERIC);
-  assert.deepEqual(r.result.data.rounds, [{ proposal: { kind: "uptime" }, result: `읽지 못한 읽기 {"kind":"uptime"} — ${ORB148_GENERIC}` }]);
+  assert.deepEqual(r.result.data.rounds, [{ proposal: { kind: "uptime" }, result: `읽지 못한 읽기 {"kind":"uptime"} - ${ORB148_GENERIC}` }]);
   assert.equal(r.run.status, "held");
   assert.deepEqual(r.run.usage, { in: 120, out: 30, cacheRead: 0, cacheWrite: 0 }, "the called brain is still charged");
   assert.equal(getWork(r.w.app, r.w.workId).checkoutRunId, null);
@@ -312,7 +312,7 @@ test("ORB-148 generic: other non-Orbit errors keep the general hold message with
 
 // ORB-159: 읽지 못한 읽기도 무엇을 왜 못 읽었는지 진단 기록에 남긴다. 아래 넷(시간·출력 상한·끝 모름·종료 코드 모름)은 그 자리에서 보류한다.
 // 서버가 끝까지 돌고 종료 코드로 거절한 경우(예: 관문 exit 64)는 ORB-162 시험이 맡는다 — 같은 기록을 남긴 뒤 다음 라운드로 간다.
-const ORB159_BASE = "못 읽음 — 연결·권한·명령·출력 상한을 확인하세요";
+const ORB159_BASE = "못 읽음 - 연결·권한·명령·출력 상한을 확인하세요";
 const ORB159_READ = '{"reads":[{"kind":"docker-ps"}],"summary":"컨테이너부터 보자","codeChange":false}';
 async function orb159(result: { exitCode: number | "unknown"; timedOut?: boolean; truncated?: boolean; note?: string }) {
   const w = await world();
@@ -345,7 +345,7 @@ for (const [name, result, tag] of [
   assert.equal(r.reads, 1, "the fixed read was attempted once");
   assert.equal(r.out.status, "skipped");
   assert.equal(r.out.data.summary, why, "the hold message names the cause");
-  assert.deepEqual(r.out.data.rounds, [{ proposal: { kind: "docker-ps" }, result: `읽지 못한 읽기 {"kind":"docker-ps"} — ${why}` }]);
+  assert.deepEqual(r.out.data.rounds, [{ proposal: { kind: "docker-ps" }, result: `읽지 못한 읽기 {"kind":"docker-ps"} - ${why}` }]);
   assert.equal(r.prompts.length, 1, "fail-closed: no next round after a failed read");
   assert.equal(r.run.status, "held");
   assert.equal(r.run.outcome, "skipped");
@@ -355,8 +355,8 @@ for (const [name, result, tag] of [
 
 // ORB-162: 서버가 끝까지 돌고 종료 코드로 거절한 SSH 읽기는 ORB-159 기록을 남긴 채 같은 상한 안에서 다음 라운드로 간다.
 // 두뇌는 그 기록을 앞 라운드 결과로 받아 다른 읽기를 고를 수 있다. 그런 진단은 두뇌 요약·읽은 자료를 남기되 보류로 끝나고 새 행동 카드를 내지 않는다.
-const ORB162_REFUSED = `읽지 못한 읽기 {"kind":"docker-ps"} — ${ORB159_BASE} (종료 코드 64)`;
-const orb162Note = (n: number) => `읽지 못한 읽기 ${n}개가 있어 보류로 끝냈어요 — 진단 결과 자료에서 이유를 보세요.`;
+const ORB162_REFUSED = `읽지 못한 읽기 {"kind":"docker-ps"} - ${ORB159_BASE} (종료 코드 64)`;
+const orb162Note = (n: number) => `읽지 못한 읽기 ${n}개가 있어 보류로 끝냈어요 - 진단 결과 자료에서 이유를 보세요.`;
 const ORB162_SECOND = '{"reads":[{"kind":"ps"}],"summary":"docker 는 막혔으니 ps 로 보자","action":{"name":"restart-app","reason":"앱 재시작"},"codeChange":false}';
 const ORB162_LAST = '{"reads":[],"summary":"ps 를 보니 앱은 떠 있다","codeChange":false}';
 async function orb162() {
@@ -423,7 +423,7 @@ test("ORB-162 ssh's own failure (exit 255) is not a server answer: held at once 
   assert.equal(r.prompts.length, 1, "no next round after a connection-level failure");
   assert.equal(r.out.status, "skipped");
   assert.equal(r.out.data.summary, why);
-  assert.deepEqual(r.out.data.rounds, [{ proposal: { kind: "docker-ps" }, result: `읽지 못한 읽기 {"kind":"docker-ps"} — ${why}` }]);
+  assert.deepEqual(r.out.data.rounds, [{ proposal: { kind: "docker-ps" }, result: `읽지 못한 읽기 {"kind":"docker-ps"} - ${why}` }]);
 });
 test("ORB-162 prompt: the SSH read list tells the brain that a failed read was refused and not to repeat it", async () => {
   const w = await world();

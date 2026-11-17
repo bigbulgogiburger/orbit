@@ -42,7 +42,7 @@ registerService({
   },
 });
 
-test("registerService: 같은 이름은 두 번 더할 수 없고, 목록 사본을 고쳐도 등록이 바뀌지 않는다", () => {
+test("registerService: 같은 이름은 두 번 추가할 수 없고, 목록 사본을 고쳐도 등록이 바뀌지 않는다", () => {
   assert.throws(() => registerService({ name: `test-a-${tag}`, start: () => () => {} }), /같은 이름/);
   const list = services() as unknown as unknown[];
   const n = list.length;

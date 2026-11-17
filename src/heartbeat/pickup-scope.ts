@@ -132,11 +132,11 @@ export function pickupStatus(app: App, w: WorkItem): PickupStatus | null {
   const lead = leadOf(app, w.projectId);
   if (lead === null) return { by: null, why: "이 프로젝트에 담당 리드가 없어 스스로 집는 에이전트가 없어요" };
   if (!lead.autoPickup) return { by: null, why: `리드 ${lead.name} 의 스스로 집기가 꺼져 있어요` };
-  if (!canWork(lead)) return { by: null, why: `리드 ${lead.name} — 지금 쉬는 중이라 스스로 집지 않아요` };
+  if (!canWork(lead)) return { by: null, why: `리드 ${lead.name} - 지금 쉬는 중이라 스스로 집지 않아요` };
   if (!pickupCovers(app, lead, w)) return { by: null, why: `담당이 리드 ${lead.name} 의 직속이 아니라 스스로 집지 않아요` };
   ensureHeartbeat(app);
   if (pickupSpent(app, pickupCandidate(app, w.projectId, w))) // GUARD:orb319-status-spent
-    return { by: null, why: "이 일감은 이미 한 번 집어 착수 카드를 냈고, 그 카드가 시작 없이 끝나(만료·거절·보류) 같은 내용으로는 다시 집지 않아요(일감을 고치면 다시 집어요)" };
+    return { by: null, why: "이 이슈는 이미 한 번 집어 착수 카드를 냈고, 그 카드가 시작 없이 끝나(만료·거절·보류) 같은 내용으로는 다시 집지 않아요(이슈를 고치면 다시 집어요)" };
   const next = nextPickup(app, w.projectId, lead);
   if (next !== null && next.work.id !== w.id) {
     const ahead = pickupAhead(app, w.projectId, lead, w.id);

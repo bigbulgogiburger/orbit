@@ -232,7 +232,7 @@ for (const [name, myself, project, reason] of [
   assert.equal(r.status, "failed", r.message);
   assert.match(r.message, reason);
   assert.equal(searches(m).length, searched, "계정·프로젝트 확인에 실패했는데 검색했다");
-  assert.equal(snapshot(a), before, "실패가 일감·cursor·마지막 성공 시각을 바꿨다");
+  assert.equal(snapshot(a), before, "실패가 이슈·cursor·마지막 성공 시각을 바꿨다");
   const p = await probeJiraTracker(a, t.id, "test");
   assert.equal(p.ok, false, "연결 확인이 성공으로 보였다");
   assert.match(p.message, reason);
@@ -320,7 +320,7 @@ for (const key of ["id", "key"]) failures.push([`이슈 ${key} 누락`, () => {
   const bad: Record<string, unknown> = row(); delete bad[key];
   return { status: 200, body: page([row(2), bad]) };
 }]);
-for (const [name, reply] of failures) test(`Jira fail-closed ${name}: 일부 일감도 만들거나 고치거나 지우지 않음`, async () => {
+for (const [name, reply] of failures) test(`Jira fail-closed ${name}: 일부 이슈도 만들거나 고치거나 지우지 않음`, async () => {
   let fail = false;
   const m = await mock((s) => fail ? reply(s) : { status: 200, body: page([row()]) });
   const a = appOf();
@@ -331,7 +331,7 @@ for (const [name, reply] of failures) test(`Jira fail-closed ${name}: 일부 일
   const r = await syncTracker(a, t.id, "test");
   assert.equal(r.status, "failed", r.message);
   assert.equal(r.created, 0);
-  assert.equal(snapshot(a), before, "실패 응답이 일감·연결·마지막 성공 시각·cursor 를 바꿨다");
+  assert.equal(snapshot(a), before, "실패 응답이 이슈·연결·마지막 성공 시각·cursor 를 바꿨다");
   assert.equal(getTracker(a, t.id).lastResult?.status, "failed");
   assert.ok(listNotifications(a).some((n) => n.kind === "tracker.sync"));
   if (name === "429") assert.match(r.message, /Retry-After 31초/);

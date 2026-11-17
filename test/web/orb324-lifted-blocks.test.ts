@@ -45,7 +45,7 @@ test("ORB-324 ① 모두 멈춤: 켜면 '막힘' 한 줄(빈 이유는 쉬운 �
   setEstop(w.app, { on: true, by: "person:t" }); // 이유를 비운 채
   let b = (await w.blocked()).filter((i) => i.title.startsWith("모두 멈춤"));
   assert.equal(b.length, 1, JSON.stringify(b));
-  assert.equal(b[0]?.why, "멈춘 이유는 적지 않았어요 — 하트비트에서 풀 수 있어요");
+  assert.equal(b[0]?.why, "멈춘 이유는 적지 않았어요 - 하트비트에서 풀 수 있어요");
   assert.doesNotMatch(b[0]?.why ?? "", /heartbeat\.estop/);
   assert.ok(b[0]?.notificationId, "알림에서 온 줄은 알림 id 를 가진다(화면 겹침 판정)");
 
@@ -62,7 +62,7 @@ test("ORB-324 ① 모두 멈춤: 켜면 '막힘' 한 줄(빈 이유는 쉬운 �
   assert.equal(b[0]?.why, "배포 중");
 });
 
-test("ORB-324 ① 예산: hard 사건 알림은 사건이 열린 동안만 '막힘' — 카드 적용·정책 지움·창 넘어가면 빠진다", async () => {
+test("ORB-324 ① 예산: hard 사건 알림은 사건이 열린 동안만 '막힘' - 카드 적용·정책 지움·창 넘어가면 빠진다", async () => {
   const w = world();
   const bud = createBudget(w.app, { scope: "global", metric: "runs", window: "day", limit: 1 }, "t");
   w.finish();
@@ -72,7 +72,7 @@ test("ORB-324 ① 예산: hard 사건 알림은 사건이 열린 동안만 '막�
   const [card] = listApprovals(w.app, { kind: "budget-raise", status: ["open"] });
   assert.ok(card);
   const answered = receiveApproval(w.app, { id: card.id, answer: "approve", personId: w.owner.id, seenViewHash: card.viewHash, channel: "web", identityVerified: true });
-  assert.equal((await budgetBlocks()).length, 1, "접수만으로 '막힘'이 빠졌다 — 적용해야 풀린다");
+  assert.equal((await budgetBlocks()).length, 1, "접수만으로 '막힘'이 빠졌다 - 적용해야 풀린다");
   applyApproval(w.app, answered.id, "t");
   assert.deepEqual(await budgetBlocks(), [], "카드로 풀린 예산 멈춤이 '막힘'에 남았다"); // GUARD:orb324-hard-open
 
@@ -98,23 +98,23 @@ test("ORB-324 ① 예산: 정책을 지우면 그 멈춤 알림이 '막힘'에�
   assert.deepEqual(await over(), [], "지난 창의 넘음 알림이 남았다");
 });
 
-test("ORB-324 ① 모르는 종류의 긴급 알림·본문 빈 알림은 그대로 '막힘'(숨기지 않는다) — 이유 줄은 종류 원값 대신 쉬운 말", async () => {
+test("ORB-324 ① 모르는 종류의 긴급 알림·본문 빈 알림은 그대로 '막힘'(숨기지 않는다) - 이유 줄은 종류 원값 대신 쉬운 말", async () => {
   const w = world();
-  notify(w.app, { kind: "observe.cleanup", severity: "urgent", title: "관측 인증 임시 파일을 지우지 못했어요", body: "" });
+  notify(w.app, { kind: "observe.cleanup", severity: "urgent", title: "모니터링 인증 임시 파일을 지우지 못했어요", body: "" });
   const b = await w.blocked();
   assert.equal(b.length, 1);
-  assert.equal(b[0]?.why, "자세한 설명이 없어요 — 눌러서 보세요");
+  assert.equal(b[0]?.why, "자세한 설명이 없어요 - 눌러서 보세요");
   assert.doesNotMatch(b[0]?.why ?? "", /observe\.cleanup/);
 });
 
-test("ORB-324 ① 홈 피드: 알림 칸과 겹친 '나를 기다리는 것' 줄은 알림 id 로 뺀다(빈 본문 이유를 서버가 채워도 겹치지 않게)", () => {
+test("ORB-324 ① 홈 피드: 알림 칸과 겹친 '내 차례' 줄은 알림 id 로 뺀다(빈 본문 이유를 서버가 채워도 겹치지 않게)", () => {
   const home = ui("pages/home.tsx");
   assert.match(home, /i\.notificationId === undefined \|\| !noteIds\.has\(i\.notificationId\)/);
   assert.doesNotMatch(home, /n\.body\.split\("\\n"\)\[0\] \|\| n\.kind/);
 });
 
-test("ORB-324 ③ 스킬 시험 칸: 모두 멈춤으로 막힌 지난 시험이 지금 풀렸으면 지난 일로 말하고 '풀러 가기'를 없앤다 — 지금 켜져 있거나 모르면 예전처럼", () => {
-  const reason = "ESTOP: 모두 멈춤(ESTOP) 중이에요 — 사람이 누른 일도 새로 시작하지 않아요(하트비트에서 풀 수 있어요)";
+test("ORB-324 ③ 스킬 시험 칸: 모두 멈춤으로 막힌 지난 시험이 지금 풀렸으면 지난 일로 말하고 '풀러 가기'를 없앤다 - 지금 켜져 있거나 모르면 예전처럼", () => {
+  const reason = "ESTOP: 모두 멈춤(ESTOP) 중이에요 - 사람이 누른 일도 새로 시작하지 않아요(하트비트에서 풀 수 있어요)";
   const lifted = heldReasonView(reason, false);
   assert.equal(lifted.text, TEST_ESTOP_LIFTED);
   assert.doesNotMatch(lifted.text, /중이에요/);
@@ -133,7 +133,7 @@ test("ORB-324 ③ 스킬 시험 칸: 모두 멈춤으로 막힌 지난 시험이
 });
 
 test("ORB-324 ④ 모두 멈춤으로 보류된 실행 줄: 결과 문장과 서버 이유가 같은 말이면 한 번만(표지도 하나)", () => {
-  const r = { kind: "skill-test", status: "held", outcome: "ESTOP", summary: "", error: "ESTOP: 모두 멈춤(ESTOP) 중이에요 — 사람이 누른 일도 새로 시작하지 않아요(하트비트에서 풀 수 있어요)" };
+  const r = { kind: "skill-test", status: "held", outcome: "ESTOP", summary: "", error: "ESTOP: 모두 멈춤(ESTOP) 중이에요 - 사람이 누른 일도 새로 시작하지 않아요(하트비트에서 풀 수 있어요)" };
   const l = runLine(r);
   assert.match(l.text, /모두 멈춤 중이라 시작하지 않았어요/); // 표지 옆 문장에 '(ESTOP)' 원어는 빼고(ORB-327)
   assert.equal(l.reason, null, `같은 이유를 두 번 보였다: ${l.reason}`); // GUARD:orb324-estop-once
@@ -144,7 +144,7 @@ test("ORB-324 ④ 모두 멈춤으로 보류된 실행 줄: 결과 문장과 서
   assert.equal(budget.reason, "사용 3회 / 한도 2회");
 });
 
-test("ORB-324 ⑤ 진단 줄: 서로 다른 때의 같은 문장 건너뜀을 시각으로 가른다 — 서버는 id 의 시각을, 화면은 그 시각을 보인다", async () => {
+test("ORB-324 ⑤ 진단 줄: 서로 다른 때의 같은 문장 건너뜀을 시각으로 가른다 - 서버는 id 의 시각을, 화면은 그 시각을 보인다", async () => {
   const { diagnoses } = await import("../../src/observe/operations.ts");
   const { ensureObserve } = await import("../../src/observe/store.ts");
   const w = world();
@@ -159,16 +159,16 @@ test("ORB-324 ⑤ 진단 줄: 서로 다른 때의 같은 문장 건너뜀을 �
   assert.match(ui("pages/observe.tsx"), /\{x\.at && <When iso=\{x\.at\}/);
 });
 
-test("ORB-324 Codex r1 ① 풀린 알림이 조회 상한을 먼저 차지해 살아 있는 긴급 알림을 밀어내지 않는다 — 켰다 끈 모두 멈춤 60번 뒤에도 보인다", async () => {
+test("ORB-324 Codex r1 ① 풀린 알림이 조회 상한을 먼저 차지해 살아 있는 긴급 알림을 밀어내지 않는다 - 켰다 끈 모두 멈춤 60번 뒤에도 보인다", async () => {
   const w = world();
-  notify(w.app, { kind: "observe.cleanup", severity: "urgent", title: "관측 인증 임시 파일을 지우지 못했어요", body: "확인하세요" });
+  notify(w.app, { kind: "observe.cleanup", severity: "urgent", title: "모니터링 인증 임시 파일을 지우지 못했어요", body: "확인하세요" });
   for (let i = 0; i < 60; i++) {
     w.c.advance(1000);
     setEstop(w.app, { on: true, by: "person:t" });
     setEstop(w.app, { on: false, by: "person:t" });
   }
   const b = await w.blocked();
-  assert.deepEqual(b.map((i) => i.title), ["관측 인증 임시 파일을 지우지 못했어요"], "살아 있는 긴급 알림이 풀린 알림에 밀려 사라졌다"); // GUARD:orb324-live-before-limit
+  assert.deepEqual(b.map((i) => i.title), ["모니터링 인증 임시 파일을 지우지 못했어요"], "살아 있는 긴급 알림이 풀린 알림에 밀려 사라졌다"); // GUARD:orb324-live-before-limit
 });
 
 test("ORB-324 Codex r1 ② 알림만 정책의 넘음 알림은 같은 창에서 한도를 풀거나(무제한) 사용량 위로 올리면 빠진다", async () => {
@@ -195,7 +195,7 @@ test("ORB-324 Codex r2 경고(soft) 알림도 같은 창에서 무제한으로 �
   }
 });
 
-test("ORB-324 댓글 1 지금 모두 멈춤을 /api/attention 요약에 싣는다 — 화면이 지난 멈춤을 지금 일처럼 말하지 않게", async () => {
+test("ORB-324 댓글 1 지금 모두 멈춤을 /api/attention 요약에 싣는다 - 화면이 지난 멈춤을 지금 일처럼 말하지 않게", async () => {
   const w = world();
   assert.equal((await attention(w.app, w.owner)).summary.estop, false);
   setEstop(w.app, { on: true, by: "person:t" });
@@ -214,7 +214,7 @@ test("ORB-324 댓글 1 풀린 모두 멈춤: 대화 띠·실행 줄은 그때 �
   assert.equal(liftSteps(nextSteps("BUDGET_HARD"), viewer).length, 1, "모두 멈춤이 아닌 길까지 지웠다");
 
   // 되묻기 띠
-  const held = { held: true, code: "ESTOP", text: "모두 멈춤(ESTOP)이 켜져 있어 멈췄어요 — 끈 뒤 다시 보내 주세요" };
+  const held = { held: true, code: "ESTOP", text: "모두 멈춤(ESTOP)이 켜져 있어 멈췄어요 - 끈 뒤 다시 보내 주세요" };
   assert.equal(bandText(held, false), ESTOP_BAND_PAST); // GUARD:orb324-band-past
   assert.doesNotMatch(ESTOP_BAND_PAST, /끈 뒤/);
   assert.equal(bandText(held, true), held.text);
@@ -232,13 +232,13 @@ test("ORB-324 댓글 1 풀린 모두 멈춤: 대화 띠·실행 줄은 그때 �
   assert.equal(runSteps(r, runLine(r, true), owner).length, 1);
   assert.deepEqual(runSteps(r, runLine(r, true), viewer), []);
   // 맡기기 입장 거절(Codex d1): 결과 'admission:ESTOP' · 이유는 코드 없는 문장 — 요약은 그대로, 이유만 그때 일로
-  const adm = { kind: "delegate", status: "held", outcome: "admission:ESTOP", summary: "입장 검사에서 막혔어요 — 일감은 할 일로 남아요", error: "모두 멈춤(ESTOP) 중이에요 — 사람이 시작한 맡기기도 새로 시작하거나 후보 검사로 넘어가지 않아요", refs: {} };
+  const adm = { kind: "delegate", status: "held", outcome: "admission:ESTOP", summary: "사전 검사에서 막혔어요 - 이슈는 할 일로 남아요", error: "모두 멈춤(ESTOP) 중이에요 - 사람이 시작한 위임도 새로 시작하거나 후보 검사로 넘어가지 않아요", refs: {} };
   const admPast = runLine(adm, false);
-  assert.equal(admPast.text, "입장 검사에서 막혔어요 — 일감은 할 일로 남아요");
+  assert.equal(admPast.text, "사전 검사에서 막혔어요 - 이슈는 할 일로 남아요");
   assert.equal(admPast.reason, ESTOP_REASON_PAST);
   assert.doesNotMatch(runLine(adm, true).reason ?? "", /그때/);
   // 후보를 만든 뒤 검사 직전 멈춤(Codex d1): '후보 브랜치는 남아 있어요' 요약을 지우지 않는다
-  const cand = { kind: "delegate", status: "held", outcome: "admission:ESTOP", summary: "검사 직전 입장 검사(모두 멈춤·무인 실행 조건 등)에 막혀 후보를 검사하지 않았어요 — 후보 브랜치는 남아 있어요", error: "ESTOP: 모두 멈춤(ESTOP) 중이에요 — 사람이 시작한 맡기기도 새로 시작하거나 후보 검사로 넘어가지 않아요", refs: {} };
+  const cand = { kind: "delegate", status: "held", outcome: "admission:ESTOP", summary: "검사 직전 사전 검사(모두 멈춤·무인 실행 조건 등)에 막혀 후보를 검사하지 않았어요 - 후보 브랜치는 남아 있어요", error: "ESTOP: 모두 멈춤(ESTOP) 중이에요 - 사람이 시작한 위임도 새로 시작하거나 후보 검사로 넘어가지 않아요", refs: {} };
   const candPast = runLine(cand, false);
   assert.match(candPast.text, /후보 브랜치는 남아 있어요/);
   assert.equal(candPast.reason, ESTOP_REASON_PAST);
@@ -264,7 +264,7 @@ test("ORB-324 댓글 1 풀린 모두 멈춤: 대화 띠·실행 줄은 그때 �
 });
 
 test("ORB-324 댓글 2 스킬 시험 막힘 상자: 길 링크를 보이면 '(하트비트에서 풀 수 있어요)'를 한 번만 · 링크와 표지 사이 간격 · 풀 수 없는 사람에겐 링크 없음", () => {
-  const reason = "ESTOP: 모두 멈춤(ESTOP) 중이에요 — 사람이 누른 일도 새로 시작하지 않아요(하트비트에서 풀 수 있어요)";
+  const reason = "ESTOP: 모두 멈춤(ESTOP) 중이에요 - 사람이 누른 일도 새로 시작하지 않아요(하트비트에서 풀 수 있어요)";
   const owner = heldReasonView(reason, true, true);
   assert.equal(owner.steps, true);
   assert.doesNotMatch(owner.text, /하트비트에서 풀 수 있어요/); // GUARD:orb324-test-estop-once

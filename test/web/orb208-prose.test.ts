@@ -32,7 +32,7 @@ import { inlineParts, parseMarkdown } from "../../ui/src/lib/markdown.ts";
 const render = (text: string) => nodes(load("components/markdown.tsx", { "@/lib/markdown": { parseMarkdown, inlineParts } }).render("Markdown", { text }));
 test("빈 본문은 빈 블록", () => assert.deepEqual(parseMarkdown(""), []));
 // 본문 머리글은 화면 제목(h1) 아래로 한 단 내린다(ORB-263 — 한 화면에 h1 이 둘이 되지 않게). # → h2 … ###### → h6.
-test("여섯 단계 머리글은 한 단 내린 요소로 — 본문에 h1 없음", () => { for (let n = 1; n <= 6; n++) { const r = render(`${"#".repeat(n)} 목표`); assert.ok(r.some(x => x.type === `h${Math.min(6, n + 1)}` && text(x) === "목표")); assert.equal(r.some(x => x.type === "h1"), false); } });
+test("여섯 단계 머리글은 한 단 내린 요소로 - 본문에 h1 없음", () => { for (let n = 1; n <= 6; n++) { const r = render(`${"#".repeat(n)} 목표`); assert.ok(r.some(x => x.type === `h${Math.min(6, n + 1)}` && text(x) === "목표")); assert.equal(r.some(x => x.type === "h1"), false); } });
 test("문단 줄바꿈을 보존", () => assert.ok(render("첫 줄\n둘째 줄").some(x => x.type === "p" && text(x) === "첫 줄\n둘째 줄")));
 for (const mark of ["-", "*", "+"]) test(`목록 ${mark}는 li로`, () => assert.equal(render(`${mark} 첫째\n${mark} 둘째`).filter(x => x.type === "li").length, 2));
 test("번호 목록은 시작 번호 보존", () => assert.equal(render("3. 셋\n4. 넷").find(x => x.type === "ol")?.props.start, 3));
@@ -49,7 +49,7 @@ test("ORB-263 굵게(**)는 strong 으로, 짝 없는 별표는 글자 그대로
   assert.deepEqual(inlineParts("a * b ** c"), [{ text: "a * b ** c", bold: false }]);
   assert.deepEqual(inlineParts("**굵게**"), [{ text: "굵게", bold: true }]);
 });
-test("ORB-263 머리말(--- · ---json)은 접힌 '머리말' 로 — 원문 줄이 문단에 섞이지 않는다", () => {
+test("ORB-263 머리말(--- · ---json)은 접힌 '머리말' 로 - 원문 줄이 문단에 섞이지 않는다", () => {
   for (const src of ["---\nname: my-skill\ndescription: 한 줄\n---\n1. 첫 단계", '---json\n{"name":"my-skill"}\n---\n본문']) {
     const blocks = parseMarkdown(src);
     assert.equal(blocks[0]?.kind, "frontmatter");
@@ -71,7 +71,7 @@ test("ORB-263 머리말(--- · ---json)은 접힌 '머리말' 로 — 원문 줄
 });
 
 // ── ORB-325 11 — 스킬 카드 SKILL.md 미리보기: 인라인 코드 백틱을 원문으로 내지 않는다 ──
-test("ORB-325 11 인라인 코드(`확인 필요`)는 code 요소로 — 백틱 글자가 남지 않고, 코드 안 별표는 굵게가 아니다", () => {
+test("ORB-325 11 인라인 코드(`확인 필요`)는 code 요소로 - 백틱 글자가 남지 않고, 코드 안 별표는 굵게가 아니다", () => {
   const r = render("2. 모르면 `확인 필요`로 표시한다\n5. `미정` 또는 `확인 필요` 그대로");
   const codes = r.filter(x => x.type === "code").map(text);
   assert.deepEqual(codes, ["확인 필요", "미정", "확인 필요"]);

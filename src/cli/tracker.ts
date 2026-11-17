@@ -16,13 +16,13 @@ const USAGE = `  orbit tracker list [--project id] [--json]
   orbit tracker add <종류> … --auth <gh|none|token|env>       종류에 맞는 인증 방식 선택
   orbit tracker add github --project <id> --repo <owner/name>        (gh 자체 로그인을 쓴다)
   orbit tracker add gitlab --project <id> --base-url <주소> --path <group/proj> [--token-env ORBIT_…] [--allow-plain-http]
-                                                  (--allow-plain-http: 이 PC 밖 http 주소 허용 — 폐쇄망 등 꼭 필요할 때만, 토큰이 암호화 없이 나간다)
+                                                  (--allow-plain-http: 이 PC 밖 http 주소 허용 - 폐쇄망 등 꼭 필요할 때만, 토큰이 암호화 없이 나간다)
   orbit tracker add jira --project <id> --base-url <사이트> (--project-key <키> | --jql <JQL>) --email-env ORBIT_… --token-env ORBIT_…
                                                   (Jira Cloud: 이메일·토큰은 값이 아닌 환경변수 이름, 읽기만)
-  orbit tracker sync <트래커 id> [--json]          지금 가져오기 — 제목·본문은 트래커가 원본(덮어씀)
+  orbit tracker sync <트래커 id> [--json]          지금 가져오기 - 제목·본문은 트래커가 원본(덮어씀)
   orbit tracker probe <트래커 id> [--json]         GitLab 기능 확인 / Jira Cloud 인증·서버 정보 확인(읽기만)
-  orbit tracker remove <트래커 id>                 떼기(가져온 일감은 남는다)
-  orbit tracker comment <일감 id> --text <글>      검토 중·완료 일감의 외부 이슈에 댓글(사람이 직접)`;
+  orbit tracker remove <트래커 id>                 떼기(가져온 이슈는 남는다)
+  orbit tracker comment <이슈 id> --text <글>      검토 중·완료 이슈의 외부 이슈에 댓글(사람이 직접)`;
 
 const MARK: Record<CapState, string> = { available: "✓", unavailable: "✕", unknown: "?" };
 const CAP_LABEL: Record<GitLabCap, string> = { issues: "이슈", mergeRequests: "MR", mrNotes: "MR 댓글", commitStatus: "커밋 상태", pipelines: "파이프라인" };
@@ -55,7 +55,7 @@ export async function trackerSecretCommand(app: App, op: "set" | "clear", id: st
     const t = getTracker(app, id);
     if (t.auth !== "token") throw new OrbitError("BAD_INPUT", "토큰 입력 방식(--auth token) 트래커만 비밀을 넣는다");
     if (field === "email" && t.kind !== "jira") throw new OrbitError("BAD_INPUT", "이메일은 Jira 에만 입력한다");
-    if (op === "set" && !(await app.vault.status()).ok) throw new OrbitError("UNAVAILABLE", "OS 금고 사용 불가 — 환경변수 이름 방식(GitHub 은 gh 로그인)을 사용하세요");
+    if (op === "set" && !(await app.vault.status()).ok) throw new OrbitError("UNAVAILABLE", "OS 자격 증명 저장소 사용 불가 - 환경변수 이름 방식(GitHub 은 gh 로그인)을 사용하세요");
     const r = op === "set" ? await setTrackerSecret(app, id, field, await readValue(), actorOf()) : await clearTrackerSecret(app, id, field, actorOf());
     io.out(`${r.field}: ${r.present ? "있음" : "없음"}\n`);
     return EXIT.ok;
@@ -71,7 +71,7 @@ async function trackerMain(sub: string | undefined, rest: readonly string[], io:
     // 일반 파서는 오류에 모르는 인자 원문을 넣는다. 비밀 명령에서는 그 전에 고정 문장으로 거절한다.
     const [op, id, flag, field] = rest;
     if ((op !== "set" && op !== "clear") || !isId(id) || !id.startsWith("trk-") || rest.length !== 2 && !(rest.length === 4 && flag === "--field" && (field === "token" || field === "email")))
-      throw new UsageError("사용법: tracker secret set|clear <id> [--field token|email] — 비밀 값은 인자로 받지 않는다");
+      throw new UsageError("사용법: tracker secret set|clear <id> [--field token|email] - 비밀 값은 인자로 받지 않는다");
     const app = openApp(home, io.env);
     try { return await trackerSecretCommand(app, op, id, field === "email" ? "email" : "token", io); }
     finally { app.db.close(); }
@@ -94,12 +94,12 @@ async function trackerMain(sub: string | undefined, rest: readonly string[], io:
         show(
           { trackers: ts },
           ts.length === 0
-            ? "붙은 트래커가 없다 — orbit tracker add"
+            ? "붙은 트래커가 없다 - orbit tracker add"
             : ts
                 .map(
                   (t) =>
                     `${t.id}  [${t.kind}] ${t.display}  열림 ${t.counts.open} · 닫힘 ${t.counts.closed}  ${t.lastResult === null ? "아직 안 가져옴" : `${t.lastResult.status} ${oneLine(t.lastResult.message, 120)}`}` +
-                    (t.plainHttp === "allowed" ? "  ⚠ 평문 http(허용됨 — 암호화 없이 나감)" : t.plainHttp === "blocked" ? "  ✕ 평문 http 막힘(가져오지 않음)" : "") +
+                    (t.plainHttp === "allowed" ? "  ⚠ 평문 http(허용됨 - 암호화 없이 나감)" : t.plainHttp === "blocked" ? "  ✕ 평문 http 막힘(가져오지 않음)" : "") +
                     (t.lastProbe === null ? "" : `  확인 ${t.lastProbe.apiVersion}${t.lastProbe.serverVersion === null ? "" : ` ${t.lastProbe.serverVersion}`}${t.lastProbe.gitRangeOnly === true ? "(git 범위 경로만)" : ""}`) +
                     (t.lastJiraProbe === null ? "" : `  확인 ${t.lastJiraProbe.ok ? "성공" : "실패"}: ${oneLine(t.lastJiraProbe.message, 160)}`),
                 )
@@ -127,7 +127,7 @@ async function trackerMain(sub: string | undefined, rest: readonly string[], io:
           },
           actor,
         );
-        show({ tracker: t }, `붙였다: ${t.id} [${t.kind}] ${t.display}${t.auth === "token" ? ` — orbit tracker secret set ${t.id}${t.kind === "jira" ? " (이메일은 --field email 도 입력)" : ""}` : ""}`);
+        show({ tracker: t }, `붙였다: ${t.id} [${t.kind}] ${t.display}${t.auth === "token" ? ` - orbit tracker secret set ${t.id}${t.kind === "jira" ? " (이메일은 --field email 도 입력)" : ""}` : ""}`);
         return EXIT.ok;
       }
       case "sync": {
@@ -154,11 +154,11 @@ async function trackerMain(sub: string | undefined, rest: readonly string[], io:
       }
       case "remove": {
         const r = await removeTracker(app, need("트래커 id"), actor);
-        show(r, r.warning ?? "뗐다(가져온 일감은 그대로)");
+        show(r, r.warning ?? "뗐다(가져온 이슈는 그대로)");
         return EXIT.ok;
       }
       case "comment": {
-        const r = await commentOnWork(app, need("일감 id"), str(p.flags.text), actor);
+        const r = await commentOnWork(app, need("이슈 id"), str(p.flags.text), actor);
         show(r, `댓글을 남겼다: ${r.externalRef}`);
         return EXIT.ok;
       }

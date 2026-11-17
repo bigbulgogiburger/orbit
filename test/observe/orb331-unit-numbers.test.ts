@@ -50,12 +50,12 @@ async function world(o: { secret?: string; logKind?: "tail" | "docker-logs" | "j
   return { app, ingest, source };
 }
 
-test("ORB-331 Z-02 걸린 시간만 다른 같은 에러 두 줄(1ms·0ms)은 한 일감·2회", async () => {
+test("ORB-331 Z-02 걸린 시간만 다른 같은 에러 두 줄(1ms·0ms)은 한 이슈·2회", async () => {
   const w = await world();
   await w.ingest("INFO GET /api/orders/uat46jrnA-ERROR-x 404 1ms");
   await w.ingest("INFO GET /api/orders/uat46jrnA-ERROR-x 404 0ms");
   const items = listWork(w.app).filter((x) => x.kind === "incident");
-  assert.equal(items.length, 1, `같은 에러가 일감 ${items.length}개로 갈렸다: ${items.map((x) => x.title).join(" | ")}`);
+  assert.equal(items.length, 1, `같은 에러가 이슈 ${items.length}개로 갈렸다: ${items.map((x) => x.title).join(" | ")}`);
   assert.equal(incidentFor(w.app, items[0]!.id)!.count, 2);
   assert.doesNotMatch(items[0]!.title, /\dms/, "제목에 걸린 시간이 남았다");
   // 다른 주소(쿠폰)는 따로

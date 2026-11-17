@@ -55,7 +55,7 @@ test("비동기 git = 동기 git: 같은 인자면 같은 종료 코드·출력(
   assert.notEqual(b.stderr, "", "띄우지 못한 이유가 비었다");
 });
 
-test("비동기 git 은 이벤트 루프를 붙잡지 않는다 — 도는 동안 이 스레드의 타이머가 먼저 돈다", async () => {
+test("비동기 git 은 이벤트 루프를 붙잡지 않는다 - 도는 동안 이 스레드의 타이머가 먼저 돈다", async () => {
   const { dir } = repo();
   const order: string[] = [];
   const p = tryGitAsync(dir, ["rev-parse", "HEAD"]).then(() => order.push("done"));
@@ -65,7 +65,7 @@ test("비동기 git 은 이벤트 루프를 붙잡지 않는다 — 도는 동�
   assert.deepEqual(order, ["tick", "done"], "git 이 이 스레드를 붙잡았다");
 });
 
-test("연결 끊기·연결 폴더 지문은 이벤트 루프를 붙잡지 않는다 — 폴더를 훑는 동안 이 스레드의 타이머가 먼저 돈다, 결과는 그대로", async () => {
+test("연결 끊기·연결 폴더 지문은 이벤트 루프를 붙잡지 않는다 - 폴더를 훑는 동안 이 스레드의 타이머가 먼저 돈다, 결과는 그대로", async () => {
   const root = tmp("orbit-links-");
   for (let i = 0; i < 20; i++) write(root, { [`d${i}/e/f.txt`]: `${i}`, [`d${i}/g.txt`]: "g" });
   const target = tmp("orbit-links-target-");
@@ -88,7 +88,7 @@ test("연결 끊기·연결 폴더 지문은 이벤트 루프를 붙잡지 않�
 /** 실행 경로의 무거운 읽기는 계속 비동기다. */
 const HEAVY = new Set(["status", "diff"]);
 
-test("검사·리뷰의 무거운 읽기는 비동기, worktree 쓰기는 동기(연결 폴더가 있어도) — 영수증·리뷰는 그대로", async () => {
+test("검사·리뷰의 무거운 읽기는 비동기, worktree 쓰기는 동기(연결 폴더가 있어도) - 검사 기록·리뷰는 그대로", async () => {
   const { dir } = initRepo(projectFiles(tapScript({ pass: 1 }), policyText({ borrow: ["node_modules"] }), { ".gitignore": "node_modules/\n" }));
   write(dir, { "node_modules/a/marker.txt": "m", "node_modules/b/c.txt": "c" });
   const base = git(dir, ["rev-parse", "HEAD"]).trim();

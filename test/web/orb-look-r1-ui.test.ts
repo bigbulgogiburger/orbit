@@ -45,7 +45,7 @@ const optionsOf = (html: string) => new Map([...html.matchAll(/<option([^>]*)>([
   /value="([^"]*)"/.exec(m[1]!)![1]!, { disabled: /\bdisabled=""/.test(m[1]!), text: m[2]! },
 ]));
 
-test("r1 UI(ORB-234): 지원하지 않는 Hermes 선택은 이유와 함께 비활성화, 기본 두뇌에도 같은 이유", () => {
+test("r1 UI(ORB-234): 지원하지 않는 Hermes 선택은 이유와 함께 비활성화, 기본 모델에도 같은 이유", () => {
   const options = optionsOf(render("hermes"));
   for (const name of ["", "hermes"]) {
     assert.equal(options.get(name)!.disabled, true, name);
@@ -54,7 +54,7 @@ test("r1 UI(ORB-234): 지원하지 않는 Hermes 선택은 이유와 함께 비�
   assert.equal(optionsOf(render("codex")).get("hermes")!.disabled, true);
 });
 
-test("r1 UI(ORB-234): Claude·Codex·사용자 Codex·API(orbit)·시험용 두뇌와 그 기본 선택은 활성화", () => {
+test("r1 UI(ORB-234): Claude·Codex·사용자 Codex·API(orbit)·시험용 모델과 그 기본 선택은 활성화", () => {
   for (const current of ["claude-code", "fake", "codex", "custom-codex", "orbit"]) {
     const options = optionsOf(render(current));
     for (const name of ["", "claude-code", "fake", "codex", "custom-codex", "orbit"]) {

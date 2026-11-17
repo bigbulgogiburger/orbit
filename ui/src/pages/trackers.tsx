@@ -135,7 +135,7 @@ const CAP_MARK: Record<CapState, { sym: string; text: string; tone: ToneName }> 
 
 /** GitLab 기능 확인 결과 — 판·버전·기능별 가능/불가/모름(이유는 마우스를 올리면). */
 function ProbeView({ p }: { p: GitLabProbe | null }) {
-  if (p === null) return <p className="text-xs text-muted-foreground text-pretty">기능 확인 전이에요 — '기능 확인'은 버전·API 판과 MR·커밋 상태·파이프라인을 읽기만 해서 봐요(쓰지 않아요).</p>;
+  if (p === null) return <p className="text-xs text-muted-foreground text-pretty">기능 확인 전이에요 - '기능 확인'은 버전·API 판과 MR·커밋 상태·파이프라인을 읽기만 해서 봐요(쓰지 않아요).</p>;
   return (
     <div className="flex flex-col gap-1.5 rounded-lg bg-muted/40 px-2.5 py-2">
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -151,7 +151,7 @@ function ProbeView({ p }: { p: GitLabProbe | null }) {
           const m = CAP_MARK[c?.state ?? "unknown"];
           return (
             <li key={k}>
-              <Tone tone={m.tone} title={`${label}: ${m.text}${c ? ` — ${c.reason}` : ""}`}>
+              <Tone tone={m.tone} title={`${label}: ${m.text}${c ? ` - ${c.reason}` : ""}`}>
                 <span aria-hidden="true">{m.sym}</span> {label}
                 <span className="sr-only"> {m.text}</span>
               </Tone>
@@ -159,7 +159,7 @@ function ProbeView({ p }: { p: GitLabProbe | null }) {
           );
         })}
         <li>
-          <Tone tone="muted" title="쓰기 권한은 써 보지 않아요 — 댓글·상태를 남겨 보면 흔적이 남아요">
+          <Tone tone="muted" title="쓰기 권한은 써 보지 않아요 - 댓글·상태를 남겨 보면 흔적이 남아요">
             <span aria-hidden="true">?</span> 쓰기
             <span className="sr-only"> 모름</span>
           </Tone>
@@ -191,7 +191,7 @@ function SecretEditor({ t, field, onChange }: { t: Tracker; field: "token" | "em
   const present = field === "token" ? t.tokenPresent : t.emailPresent;
   const label = field === "token" ? "토큰" : "이메일";
   return <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
-    <span>{label}</span>{present === null ? <Tone tone="bad" title="OS 비밀 금고에서 이 항목을 읽지 못했어요 — 위의 금고 상태를 확인하세요"><span aria-hidden="true">?</span> 확인 불가</Tone> : <Tone tone={present ? "ok" : "warn"}><span aria-hidden="true">{present ? "✓" : "!"}</span> {present ? "있음" : "없음"}</Tone>}
+    <span>{label}</span>{present === null ? <Tone tone="bad" title="OS 자격 증명 저장소에서 이 항목을 읽지 못했어요 - 위의 시크릿 저장소 상태를 확인하세요"><span aria-hidden="true">?</span> 확인 불가</Tone> : <Tone tone={present ? "ok" : "warn"}><span aria-hidden="true">{present ? "✓" : "!"}</span> {present ? "있음" : "없음"}</Tone>}
     {!editing ? <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>{present === false ? "넣기" : "바꾸기"}</Button> : <form className="flex w-full min-w-0 flex-wrap gap-2" onSubmit={async (e) => {
       e.preventDefault();
       const secret = value;
@@ -213,14 +213,14 @@ function ExportSwitch({ t, onChange }: { t: Tracker; onChange: () => void }) {
   const ownerWhy = usePermit().why("owner");
   return (
     <span className="inline-flex w-full flex-wrap items-center gap-1.5">
-      <Tone tone={t.exportNew ? "ok" : "muted"}>{t.exportNew ? "새 일감을 이 트래커에도 만들어요" : "새 일감은 Orbit 에만"}</Tone>
+      <Tone tone={t.exportNew ? "ok" : "muted"}>{t.exportNew ? "새 이슈를 이 트래커에도 만들어요" : "새 이슈는 Orbit 에만"}</Tone>
       {t.exportNew ? (
         <ActionButton size="xs" variant="ghost" className="rounded-full" disabled={ownerWhy !== null} title={ownerWhy ?? undefined} onAct={() => api("PATCH", `/api/trackers/${enc(t.id)}`, { version: t.version, exportNew: false })} ok="트래커에 만들기를 껐어요" after={onChange}>
           끄기
         </ActionButton>
       ) : (
-        <ActionButton size="xs" variant="ghost" className="rounded-full" disabled={jqlOnly || ownerWhy !== null} title={ownerWhy ?? (jqlOnly ? "JQL 로 붙인 Jira 는 어느 프로젝트에 만들지 몰라요 — 프로젝트 키로 붙여 주세요" : undefined)}
-          onAct={() => api("PATCH", `/api/trackers/${enc(t.id)}`, { version: t.version, exportNew: true })} confirmTitle="새 일감을 트래커에도 만들까요?" confirm={EXPORT_SWITCH_CONFIRM} confirmLabel="켜기" ok="새 일감을 트래커에도 만들어요" after={onChange}>
+        <ActionButton size="xs" variant="ghost" className="rounded-full" disabled={jqlOnly || ownerWhy !== null} title={ownerWhy ?? (jqlOnly ? "JQL 로 붙인 Jira 는 어느 프로젝트에 만들지 몰라요 - 프로젝트 키로 붙여 주세요" : undefined)}
+          onAct={() => api("PATCH", `/api/trackers/${enc(t.id)}`, { version: t.version, exportNew: true })} confirmTitle="새 이슈를 트래커에도 만들까요?" confirm={EXPORT_SWITCH_CONFIRM} confirmLabel="켜기" ok="새 이슈를 트래커에도 만들어요" after={onChange}>
           켜기(전체 owner)
         </ActionButton>
       )}
@@ -290,7 +290,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
       {/* 연결 확인이 같은 실패를 같은 말로 이미 보이면 한 줄만(ORB-292 S67) */}
       {t.lastResult && t.lastResult.message !== "" && !(t.kind === "github" && t.lastGithubProbe?.ok === false && t.lastGithubProbe.message === t.lastResult.message) && <p className={cn("text-xs break-words text-pretty", t.lastResult.status === "ok" ? "text-muted-foreground" : "text-bad")}>{t.lastResult.message}</p>}
       {t.kind === "gitlab" && <ProbeView p={t.lastProbe} />}
-      {t.kind === "jira" && <p className={cn("text-xs break-words text-pretty", t.lastJiraProbe?.ok === false ? "text-bad" : "text-muted-foreground")}>{t.lastJiraProbe ? `${t.lastJiraProbe.message}${t.lastJiraProbe.serverVersion ? ` · ${t.lastJiraProbe.serverVersion}` : ""}` : "연결 확인 전이에요 — 인증·서버 정보를 읽기만 해서 확인해요."}</p>}
+      {t.kind === "jira" && <p className={cn("text-xs break-words text-pretty", t.lastJiraProbe?.ok === false ? "text-bad" : "text-muted-foreground")}>{t.lastJiraProbe ? `${t.lastJiraProbe.message}${t.lastJiraProbe.serverVersion ? ` · ${t.lastJiraProbe.serverVersion}` : ""}` : "연결 확인 전이에요 - 인증·서버 정보를 읽기만 해서 확인해요."}</p>}
       {t.kind === "github" && (
         <p className={cn("text-xs break-words text-pretty", t.lastGithubProbe?.ok === false ? "text-bad" : "text-muted-foreground")}>
           {t.lastGithubProbe ? (
@@ -299,14 +299,14 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
               {t.lastGithubProbe.message} · <When iso={t.lastGithubProbe.at} prefix="확인 " className="text-xs" />
             </>
           ) : (
-            "연결 확인 전이에요 — 저장소를 읽기만 해서 확인해요."
+            "연결 확인 전이에요 - 저장소를 읽기만 해서 확인해요."
           )}
         </p>
       )}
       {t.kind === "jira" && t.config.jql && <p className="text-xs break-words text-muted-foreground">JQL: <code>{t.config.jql}</code></p>}
       {t.kind !== "jira" && !leaving && <HostChanges trackerId={t.id} kind={t.kind} projectId={t.projectId} onChange={onChange} />}
       <div className="flex flex-wrap items-center gap-2">
-        {t.auth === "token" && <div className="w-full min-w-0 space-y-1"><p className="text-xs text-muted-foreground">OS 금고 · 전체 owner 만 바꿀 수 있어요</p><SecretEditor t={t} field="token" onChange={onChange} />{t.kind === "jira" && <SecretEditor t={t} field="email" onChange={onChange} />}</div>}
+        {t.auth === "token" && <div className="w-full min-w-0 space-y-1"><p className="text-xs text-muted-foreground">OS 자격 증명 저장소 · 전체 owner 만 바꿀 수 있어요</p><SecretEditor t={t} field="token" onChange={onChange} />{t.kind === "jira" && <SecretEditor t={t} field="email" onChange={onChange} />}</div>}
         {t.auth === "env" && (
           <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
             토큰 이름 <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[11px]">{t.tokenEnv ?? "없음(공개 프로젝트)"}</code>
@@ -318,7 +318,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
           <span className="inline-flex flex-wrap items-center gap-1.5">
             <Tone tone={t.plainHttp === "allowed" ? "warn" : "bad"}>
               <LockOpen className="size-3" aria-hidden="true" />
-              {t.plainHttp === "allowed" ? "평문 http(허용됨 — 암호화 없이 나감)" : "평문 http 막힘(가져오지 않음)"}
+              {t.plainHttp === "allowed" ? "평문 http(허용됨 - 암호화 없이 나감)" : "평문 http 막힘(가져오지 않음)"}
             </Tone>
             {t.plainHttp === "allowed" ? (
               <ActionButton size="xs" variant="ghost" className="rounded-full" disabled={manageWhy !== null} onAct={() => api("PATCH", `/api/trackers/${enc(t.id)}`, { version: t.version, allowPlainHttp: false })} ok="평문 http 허용을 껐어요" after={onChange}>
@@ -353,7 +353,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
             className="rounded-full"
             disabled={decideWhy !== null}
             onAct={() => post<SyncResult>(`/api/trackers/${enc(t.id)}/sync`, {})}
-            ok={(r) => (r.status === "ok" ? `가져왔어요 — ${r.message}` : { text: `${RESULT[r.status]?.text ?? r.status}: ${r.message}`, tone: toastTone(RESULT[r.status]?.tone ?? "bad") })}
+            ok={(r) => (r.status === "ok" ? `가져왔어요 - ${r.message}` : { text: `${RESULT[r.status]?.text ?? r.status}: ${r.message}`, tone: toastTone(RESULT[r.status]?.tone ?? "bad") })}
             after={onChange}
           >
             <CloudDownload /> 지금 가져오기
@@ -365,7 +365,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
               className="rounded-full"
               disabled={decideWhy !== null}
               onAct={() => post<GitLabProbe>(`/api/trackers/${enc(t.id)}/probe`, {})}
-              ok={(r) => `확인했어요 — API ${r.apiVersion === "unknown" ? "모름" : r.apiVersion}${r.gitRangeOnly === true ? " · git 범위 경로만" : ""}`}
+              ok={(r) => `확인했어요 - API ${r.apiVersion === "unknown" ? "모름" : r.apiVersion}${r.gitRangeOnly === true ? " · git 범위 경로만" : ""}`}
               after={onChange}
             >
               <Stethoscope /> 기능 확인
@@ -383,7 +383,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
             disabled={manageWhy !== null}
             onAct={async () => { setLeaving(true); try { const r = await del<{ warning?: string }>(`/api/trackers/${enc(t.id)}`); if (r.warning) toast(r.warning, "bad"); return r; } catch (e) { setLeaving(false); throw e; } }}
             confirmTitle="트래커를 뗄까요?"
-            confirm={`${t.display}${josa(t.display, "을", "를")} 이 프로젝트에서 떼어요. 이미 가져온 일감은 지우지 않고 그대로 남아요(더는 맞추지 않아요).`}
+            confirm={`${t.display}${josa(t.display, "을", "를")} 이 프로젝트에서 떼어요. 이미 가져온 이슈는 지우지 않고 그대로 남아요(더는 맞추지 않아요).`}
             confirmLabel="떼기"
             danger
             ok="뗐어요"
@@ -412,23 +412,23 @@ function AuthTrackerForm({ kind, fields, onAdded }: { kind: Tracker["kind"]; fie
     <label className="block space-y-1 text-sm" htmlFor={`${uid}-auth`}><span>인증 방식</span><NativeSelect id={`${uid}-auth`} value={auth} onChange={(e) => { setChoice(e.target.value); setToken(""); setEmail(""); }} className="w-full">
       {kind === "github" && <NativeSelectOption value="gh">이 PC 의 gh 로그인</NativeSelectOption>}
       {kind === "gitlab" && <NativeSelectOption value="none">없음(공개 프로젝트)</NativeSelectOption>}
-      <NativeSelectOption value="token" disabled={!vault.data?.ok}>토큰 입력(OS 금고)</NativeSelectOption>
+      <NativeSelectOption value="token" disabled={!vault.data?.ok}>토큰 입력(OS 자격 증명 저장소)</NativeSelectOption>
       {kind !== "github" && <NativeSelectOption value="env">환경변수 이름(고급)</NativeSelectOption>}
     </NativeSelect></label>
     {vault.data?.ok === false && <p className="break-words text-xs text-warn">{vault.data.reason} {kind === "github" ? "gh auth login 으로 로그인하세요." : "값은 orbit up 을 띄운 셸에 두고 환경변수 이름을 적으세요."}</p>}
     <SpecForm key={auth} fields={fields.filter((f) => !["tokenEnv", "emailEnv"].includes(f.name) || auth === "env")} submitLabel="붙이기" footer={auth === "token" ? <div className="w-full min-w-0 space-y-3">
       {kind === "jira" && <label htmlFor={`${uid}-email`} className="block space-y-1 text-sm"><span>이메일</span><Input id={`${uid}-email`} type="password" autoComplete="new-password" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>}
       <label htmlFor={`${uid}-token`} className="block space-y-1 text-sm"><span>{kind === "jira" ? "API 토큰" : "토큰"}</span><Input id={`${uid}-token`} type="password" autoComplete="new-password" required value={token} onChange={(e) => setToken(e.target.value)} /></label>
-      <p className="text-xs text-muted-foreground">전체 owner 만 저장할 수 있어요. 저장 후에는 값은 보이지 않고 있음·없음(금고를 읽지 못하면 확인 불가)만 보여요.</p>
+      <p className="text-xs text-muted-foreground">전체 owner 만 저장할 수 있어요. 저장 후에는 값은 보이지 않고 있음·없음(시크릿 저장소를 읽지 못하면 확인 불가)만 보여요.</p>
     </div> : undefined} onSubmit={async (v) => {
-      if (auth === "token" && !vault.data?.ok) throw new Error("금고를 쓸 수 없어요. 인증 방식을 다시 골라 주세요.");
+      if (auth === "token" && !vault.data?.ok) throw new Error("시크릿 저장소를 쓸 수 없어요. 인증 방식을 다시 골라 주세요.");
       const t = await post<Tracker>("/api/trackers", { ...v, kind, auth });
       try {
         if (auth === "token") {
           await api("PUT", `/api/trackers/${enc(t.id)}/secret`, { field: "token", value: token });
           if (kind === "jira") await api("PUT", `/api/trackers/${enc(t.id)}/secret`, { field: "email", value: email });
         }
-        toast("트래커를 붙였어요 — 연결 확인 후 지금 가져오기를 누르세요", "ok");
+        toast("트래커를 붙였어요 - 연결 확인 후 지금 가져오기를 누르세요", "ok");
       } catch { throw new Error("트래커는 붙었지만 비밀 저장이 끝나지 않았어요. 붙은 트래커의 넣기·바꾸기로 다시 저장하세요."); }
       finally { setToken(""); setEmail(""); onAdded(); }
     }} />
@@ -491,14 +491,14 @@ function AddTracker({ onAdded }: { onAdded: () => void }) {
               required: true,
               placeholder: "ORBIT_GITLAB_TOKEN",
               mono: true,
-              hint: "토큰 값이 아니라 이름만 적어요(ORBIT_ 로 시작). 값은 'orbit up' 을 띄운 셸 환경에 넣어 두세요 — Orbit 은 값을 저장하지 않아요. 데몬 환경의 비밀이라 토큰 이름은 전체 owner 만 정할 수 있어요.",
+              hint: "토큰 값이 아니라 이름만 적어요(ORBIT_ 로 시작). 값은 'orbit up' 을 띄운 셸 환경에 넣어 두세요 - Orbit 은 값을 저장하지 않아요. 데몬 환경의 비밀이라 토큰 이름은 전체 owner 만 정할 수 있어요.",
             },
             {
               name: "allowPlainHttp",
               label: "평문 http 허용(꼭 필요할 때만)",
               type: "checkbox",
-              hint: "폐쇄망의 옛 GitLab 처럼 https 를 쓸 수 없을 때만 켜요 — 토큰·이슈 내용이 암호화 없이 나가요. https 나 이 PC 안 주소면 켜지 않아도 돼요.",
-              warnWhenChecked: "⚠ 켰어요 — 이 PC 밖 http 주소면 토큰과 이슈 내용이 암호화 없이 나가요.",
+              hint: "폐쇄망의 옛 GitLab 처럼 https 를 쓸 수 없을 때만 켜요 - 토큰·이슈 내용이 암호화 없이 나가요. https 나 이 PC 안 주소면 켜지 않아도 돼요.",
+              warnWhenChecked: "⚠ 켰어요 - 이 PC 밖 http 주소면 토큰과 이슈 내용이 암호화 없이 나가요.",
             },
           ]}
         />
@@ -521,7 +521,7 @@ export function TrackersPage() {
     <div className="space-y-6">
       <PageHeader
         title="트래커"
-        description="GitHub Issues·GitLab·Jira Cloud 이슈를 일감으로 가져와요. 제목·본문·열림/닫힘은 트래커가 원본이라 Orbit 에서는 읽기만 하고, Orbit 에서 바꾼 상태는 트래커로 자동으로 보내지 않아요."
+        description="GitHub Issues·GitLab·Jira Cloud 이슈를 이슈로 가져와요. 제목·본문·열림/닫힘은 트래커가 원본이라 Orbit 에서는 읽기만 하고, Orbit 에서 바꾼 상태는 트래커로 자동으로 보내지 않아요."
         actions={
           <Button size="sm" className="rounded-full" onClick={() => jumpToForm("add-tracker")}>
             <Plus /> 트래커 붙이기
@@ -583,12 +583,12 @@ export function TrackerNote({ workId }: { workId: string }) {
         {i.syncedAt && <When iso={i.syncedAt} prefix="맞춘 때 " className="ml-auto text-xs" />}
       </div>
       <Notice tone="info">
-        <b>트래커에서 고치세요</b> — 제목·본문은 트래커가 원본이라 여기서는 읽기만 해요. Orbit 에서 바꾼 상태는 트래커로 자동으로 보내지 않아요.
+        <b>트래커에서 고치세요</b> - 제목·본문은 트래커가 원본이라 여기서는 읽기만 해요. Orbit 에서 바꾼 상태는 트래커로 자동으로 보내지 않아요.
       </Notice>
       {i.externalState === "closed" && (
         <p className="text-sm text-pretty text-muted-foreground">
           트래커에서 닫혔어요{i.closedAt ? " " : ""}
-          {i.closedAt && <When iso={i.closedAt} />}. Orbit 상태는 그대로예요 — 필요하면 직접 바꾸세요.
+          {i.closedAt && <When iso={i.closedAt} />}. Orbit 상태는 그대로예요 - 필요하면 직접 바꾸세요.
         </p>
       )}
       {i.commentable && (
@@ -596,7 +596,7 @@ export function TrackerNote({ workId }: { workId: string }) {
           <label htmlFor={`tracker-comment-${workId}`} className="text-[13px] font-medium">
             외부 이슈에 댓글 남기기
           </label>
-          <Textarea id={`tracker-comment-${workId}`} rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="예: Orbit 에서 검토를 마쳤어요 — 영수증·결정 카드는 Orbit 에서 확인하세요." />
+          <Textarea id={`tracker-comment-${workId}`} rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="예: Orbit 에서 검토를 마쳤어요 - 검사 기록·결정 카드는 Orbit 에서 확인하세요." />
           <div className="flex justify-end">
             <ActionButton
               size="sm"

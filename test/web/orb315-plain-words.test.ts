@@ -30,38 +30,38 @@ test("ORB-315 1 착수 카드: 후보 검사 고지에 영어 사유 코드가 �
   assert.match(CHECK_CONDITION_NOTE, /둘 다 없으면 후보를 검사하지 않고 보류한 뒤 알려요\.$/);
 });
 
-test("ORB-315 2 착수 카드: 일감을 백로그로 옮겨 낡은 이유는 한국어 상태 이름 — todo·backlog 원값이 없다", () => {
+test("ORB-315 2 착수 카드: 이슈를 백로그로 옮겨 낡은 이유는 한국어 상태 이름 - todo·backlog 원값이 없다", () => {
   const app = memApp();
   const { dir } = initRepo(projectFiles(tapScript({ pass: 1 })));
   const project = addRepo(app, { repoDir: dir, actor: "test" });
   saveBrain(app, { name: "fake-edit", kind: "fake", permission: "workspace-write", timeoutSec: 10, inactivitySec: 10, options: { scenario: "edit" } }, "test");
   createAgent(app, { name: "card-lead", projectId: project.id, role: "lead", brain: "fake-edit" }, "test");
-  const work = createWork(app, { projectId: project.id, title: "한 줄 더하기" }, "test");
+  const work = createWork(app, { projectId: project.id, title: "한 줄 추가" }, "test");
   const card = proposeDelegateStart(app, { workItemId: work.id, actor: "test" }).approval!;
   transitionWork(app, work.id, "backlog", "test");
   const why = startStaleReason(app, card.payload, { checkBase: false }) ?? "";
-  assert.equal(why, "일감이 '백로그' 상태로 바뀌어 더는 할 일이 아니에요");
+  assert.equal(why, "이슈가 '백로그' 상태로 바뀌어 더는 할 일이 아니에요");
   assert.doesNotMatch(why, /todo|backlog/);
 });
 
-test("ORB-315 3 맡기기 기록: 검사 결과는 실행 기록과 같은 이름표(검사 통과) — 일감 상세도 같은 함수를 쓴다", () => {
+test("ORB-315 3 위임 기록: 검사 결과는 실행 기록과 같은 이름표(검사 통과) - 이슈 상세도 같은 함수를 쓴다", () => {
   const summary = "후보 2c4e94be7a49 · 검사 PASS · 결정 카드 v1";
   assert.equal(candidateText(summary), "후보 2c4e94be7a49 · 검사 통과 · 결정 카드 v1");
-  assert.equal(candidateText(summary), runLine({ kind: "delegate", status: "succeeded", summary }).text, "일감 상세와 실행 기록의 말이 다르다");
+  assert.equal(candidateText(summary), runLine({ kind: "delegate", status: "succeeded", summary }).text, "이슈 상세와 실행 기록의 말이 다르다");
   assert.equal(candidateText("결정 카드를 만들지 못했어요"), "결정 카드를 만들지 못했어요");
   assert.match(read("ui/src/pages/work.tsx"), /plainText\(r\.error \?\? candidateText\(r\.summary \?\? ""\)\)/);
 });
 
-test("ORB-315 6 Z-31: 실행 기록 줄·보류 토스트·예산 화면의 예산 창 끝은 이 PC 시각 — '0시(UTC)' 원문이 없다", () => {
-  const held = { kind: "delegate", status: "held", outcome: "admission:BUDGET_HARD", summary: `예산 한도에 닿아 멈춰 있어요 — ${UTC_DAY}`, error: `BUDGET_HARD: 예산 한도 — ${UTC_DAY}` };
+test("ORB-315 6 Z-31: 실행 기록 줄·보류 토스트·예산 화면의 예산 창 끝은 이 PC 시각 - '0시(UTC)' 원문이 없다", () => {
+  const held = { kind: "delegate", status: "held", outcome: "admission:BUDGET_HARD", summary: `예산 한도에 닿아 멈춰 있어요 - ${UTC_DAY}`, error: `BUDGET_HARD: 예산 한도 - ${UTC_DAY}` };
   const l = runLine(held);
   assert.doesNotMatch(l.text, /UTC/);
   assert.doesNotMatch(l.reason ?? "", /UTC/);
-  assert.doesNotMatch(heldToast(`BUDGET_HARD: 계속 멈춤으로 정했어요 — ${UTC_DAY}`).text, /UTC/);
+  assert.doesNotMatch(heldToast(`BUDGET_HARD: 계속 멈춤으로 정했어요 - ${UTC_DAY}`).text, /UTC/);
   assert.match(read("ui/src/pages/budget.tsx"), /localizeDayStarts\(keptNote\)/);
 });
 
-test("ORB-315 7 명령 틀 시험 결과: 건너뜀은 '건너뜀'만, 시험 전 글은 카드 상태로 가르고, 결과 머리 시각은 한 꼴", () => {
+test("ORB-315 7 명령 템플릿 시험 결과: 건너뜀은 '건너뜀'만, 시험 전 글은 카드 상태로 가르고, 결과 머리 시각은 한 꼴", () => {
   const src = read("ui/src/pages/observe-template.tsx");
   assert.doesNotMatch(src, /skipped · 건너뜀/);
   assert.match(src, /applied \? "아직 시험 읽기를 하지 않았어요\. 위의 「시험 읽기」를 누르세요\." : "아직 시험 읽기를 하지 않았어요\. 먼저 카드를 승인·적용하세요\."/);
@@ -70,7 +70,7 @@ test("ORB-315 7 명령 틀 시험 결과: 건너뜀은 '건너뜀'만, 시험 �
   assert.doesNotMatch(src, /\{report\.at\} ·/);
 });
 
-test("ORB-315 8 명령 틀 고정 카드: 본문은 사람이 읽는 줄(JSON 원문·영어 키·true 없음)이고, 카드 화면에 명령 틀 화면으로 가는 길이 있다", () => {
+test("ORB-315 8 명령 템플릿 고정 카드: 본문은 사람이 읽는 줄(JSON 원문·영어 키·true 없음)이고, 카드 화면에 명령 템플릿 화면으로 가는 길이 있다", () => {
   const body = templateCardBody("aws", ["logs", "filter-log-events", "--log-group-name", "my group", "--start-time", "⟨start⟩"], "299caef9", { items: [{ rule: "program", ok: true, reason: "셸 없는 진입점 고정" }] });
   assert.doesNotMatch(body, /[{}]|"program"|\btrue\b|"argv"/);
   assert.match(body, /^실행 파일: aws$/m);
@@ -94,7 +94,7 @@ test("ORB-315 2 끝난 카드: 추천 상자는 아직 답을 받는 카드에�
   assert.match(read("ui/src/pages/approvals.tsx"), /\{a\.recommend && isOpen && \( \/\/ GUARD:orb315-recommend-open\s+<div className="mt-5">\s+<CardRecommend/);
 });
 
-test("ORB-315 9 명령 틀: Windows 진입점 안내는 Windows 데몬일 때만(세션 platform) · 만들기 대화 AI 답은 해요체 지시", () => {
+test("ORB-315 9 명령 템플릿: Windows 진입점 안내는 Windows 데몬일 때만(세션 platform) · 만들기 대화 AI 답은 해요체 지시", () => {
   const src = read("ui/src/pages/observe-template.tsx");
   assert.match(src, /const windows = platform === "win32";/);
   assert.match(src, /<ReadOnlyCloudHelp guides=\{guides\} platform=\{session\?\.platform\} \/>/);
@@ -103,14 +103,14 @@ test("ORB-315 9 명령 틀: Windows 진입점 안내는 Windows 데몬일 때만
     assert.match(templateInstructions(cloud, auth, "darwin"), /사람에게 보이는 말\(ask·notes\)은 해요체로 쓴다/, `${cloud} 지시에 해요체가 없다`);
 });
 
-test("ORB-315 5 Z-34 용어: worktree·tree 는 괄호 풀이, '입장 검사(ESTOP…)' 대신 쉬운 말, 테마 이름은 메뉴와 ⌘K 가 같다", () => {
+test("ORB-315 5 Z-34 용어: worktree·tree 는 괄호 풀이, '사전 검사(ESTOP…)' 대신 쉬운 말, 테마 이름은 메뉴와 ⌘K 가 같다", () => {
   const app = memApp();
   const p = createProject(app, { name: "용어" }, "test");
-  assert.match(requestUnattendedLocal(app, p.id, true, "test").body, /후보 작업공간\(worktree\)은 보안 샌드박스가 아니에요/);
+  assert.match(requestUnattendedLocal(app, p.id, true, "test").body, /worktree 는 보안 샌드박스가 아니에요/);
   const work = read("ui/src/pages/work.tsx");
   assert.doesNotMatch(work, /[^(]worktree 는 보안/);
   assert.match(work, /변경 내용\(tree\) <IdChip id=\{tree\}/);
-  assert.doesNotMatch(read("src/delegate/delegate.ts"), /입장 검사\(ESTOP/);
+  assert.doesNotMatch(read("src/delegate/delegate.ts"), /사전 검사\(ESTOP/);
   const store = read("ui/src/lib/store.ts");
   assert.match(store, /THEME_LABEL: Readonly<Record<Theme, string>> = \{ system: "시스템 테마 따라가기", light: "밝은 테마", dark: "어두운 테마" \}/);
   const topbar = read("ui/src/components/topbar.tsx");
@@ -124,26 +124,26 @@ test("ORB-315 5 Z-34 용어: worktree·tree 는 괄호 풀이, '입장 검사(ES
 
 // ── UAT45 재확인 덧붙임(이슈 댓글) ──
 
-test("ORB-315 재확인 T069: 맡기기 막힘 글의 일감 상태는 한국어 이름표 — todo·backlog 원값이 없다", () => {
+test("ORB-315 재확인 T069: 위임 막힘 글의 이슈 상태는 한국어 이름표 - todo·backlog 원값이 없다", () => {
   const work = read("ui/src/pages/work.tsx");
-  assert.match(work, /`'할 일' 상태일 때만 맡길 수 있어요 — 지금은 '\$\{WORK\[w\.status\]\?\.text \?\? "다른"\}' 상태예요\.` \/\/ GUARD:orb315-todo-word/);
+  assert.match(work, /`'할 일' 상태일 때만 위임할 수 있어요 - 지금은 '\$\{WORK\[w\.status\]\?\.text \?\? "다른"\}' 상태예요\.` \/\/ GUARD:orb315-todo-word/);
   assert.doesNotMatch(work, /'todo' 상태일 때만/);
 });
 
-test("ORB-315 재확인 T073: 맡기기 기록은 오류와 요약을 둘 다 보이고, 카드가 없어도 후보 커밋이 있으면 저장소에서 볼 길이 있다", () => {
+test("ORB-315 재확인 T073: 위임 기록은 오류와 요약을 둘 다 보이고, 카드가 없어도 후보 커밋이 있으면 저장소에서 볼 길이 있다", () => {
   const work = read("ui/src/pages/work.tsx");
   assert.match(work, /const besideHead = r\.error && r\.summary \? summaryBesideHead\(candidateText\(r\.summary\), outcomeText\(r\.outcome\)\) : null;/);
   assert.match(work, /\{besideHead !== null && <p[^>]*>\{localizeDayStarts\(besideHead\)\}<\/p>\}/);
   // Codex d2: 머리와 앞머리만 같으면 뒤 설명은 남긴다 — 같은 말만 빼고, 다른 말은 그대로
-  assert.equal(summaryBesideHead("입장 검사에서 막혔어요 — 일감은 할 일로 남아요", "입장 검사에서 막혔어요"), "일감은 할 일로 남아요", "뒤 설명까지 숨겼다");
-  assert.equal(summaryBesideHead("입장 검사에서 막혔어요", "입장 검사에서 막혔어요 — 예산"), null, "같은 말을 두 번 보인다");
+  assert.equal(summaryBesideHead("사전 검사에서 막혔어요 - 이슈는 할 일로 남아요", "사전 검사에서 막혔어요"), "이슈는 할 일로 남아요", "뒤 설명까지 숨겼다");
+  assert.equal(summaryBesideHead("사전 검사에서 막혔어요", "사전 검사에서 막혔어요 - 예산"), null, "같은 말을 두 번 보인다");
   assert.equal(summaryBesideHead("후보 브랜치는 남아 있어요", "검사 직전 보류"), "후보 브랜치는 남아 있어요");
-  assert.equal(summaryBesideHead("입장 검사에서 막혔어요요약", "입장 검사에서 막혔어요"), "입장 검사에서 막혔어요요약", "낱말 중간에서 잘랐다");
+  assert.equal(summaryBesideHead("사전 검사에서 막혔어요요약", "사전 검사에서 막혔어요"), "사전 검사에서 막혔어요요약", "낱말 중간에서 잘랐다");
   assert.match(work, /const candidateHref = cards\.length === 0 && r\.status !== "running" \? rangeHref : null; \/\/ GUARD:orb315-candidate-link/);
   assert.match(work, /\{candidateHref !== null && \([^]*?href=\{candidateHref\}[^]*?저장소에서 후보 변경 보기/);
 });
 
-test("ORB-315 재확인 T048: 승인 기록 '대상'은 원문 id 대신 이름 — 아는 조각만 바꾸고 원문은 풍선으로", () => {
+test("ORB-315 재확인 T048: 승인 기록 '대상'은 원문 id 대신 이름 - 아는 조각만 바꾸고 원문은 풍선으로", () => {
   const names: Record<string, string> = { "prj-abc": "주문 앱", "agt-1": "dev-lead" };
   assert.equal(subjectText("prj-abc:2026-11", (id) => names[id]), "주문 앱 · 2026-11");
   assert.equal(subjectText("agt-1", (id) => names[id]), "dev-lead");
@@ -153,9 +153,9 @@ test("ORB-315 재확인 T048: 승인 기록 '대상'은 원문 id 대신 이름 
   assert.match(read("ui/src/pages/approvals.tsx"), /title=\{a\.subjectKey\}>\s*\{subjectParts\(a, nameOf\)/);
 });
 
-test("ORB-315 재확인 S090: 실행 기억 줄의 결과는 이름 — candidate·admission 코드·코드 한 줄 요약이 원값으로 남지 않는다", () => {
+test("ORB-315 재확인 S090: 실행 메모리 줄의 결과는 이름 - candidate·admission 코드·코드 한 줄 요약이 원값으로 남지 않는다", () => {
   const app = memApp();
-  const p = createProject(app, { name: "기억" }, "test");
+  const p = createProject(app, { name: "메모리" }, "test");
   const base = { agentId: null, projectId: p.id, workItemId: null, kind: "delegate", brain: null, error: null, leaseUntil: null, bootId: null, pid: null, usage: null, costUsd: null, costStatus: "none", sessionKey: null, refs: {}, logPath: null, startedAt: new Date().toISOString(), endedAt: new Date().toISOString() };
   recordRun(app, { ...base, id: "run-a", status: "succeeded", outcome: "candidate", summary: "후보 2c4e94be7a49 · 검사 통과" } as unknown as Run);
   recordRun(app, { ...base, id: "run-b", status: "held", outcome: "admission:BUDGET_HARD", summary: "예산 한도에 닿아 멈춰 있어요" } as unknown as Run);
@@ -167,22 +167,22 @@ test("ORB-315 재확인 S090: 실행 기억 줄의 결과는 이름 — candidat
   for (const ref of ["run-a", "run-b", "run-c"]) assert.doesNotMatch(row(ref).body.split("\n")[0]!, /결과: [a-z]+[-:_]|결과: [A-Z_]{4,}/, `${ref} 결과가 원값이다`);
 });
 
-test("ORB-315 재확인: 기억 결정 줄 '적용: <ISO> — 설명'도 이 PC 시각으로 바꾸고 설명은 그대로", () => {
-  const line = "적용: 2026-11-15T09:30:00.000Z — 배포 승인을 적용했어요";
+test("ORB-315 재확인: 메모리 결정 줄 '적용: <ISO> - 설명'도 이 PC 시각으로 바꾸고 설명은 그대로", () => {
+  const line = "적용: 2026-11-15T09:30:00.000Z - 배포 승인을 적용했어요";
   const out = localizeTimes(line);
   assert.doesNotMatch(out, /T09:30:00/, "꼬리 붙은 줄의 ISO 시각을 그대로 뒀다");
-  assert.match(out, /^적용: .+ — 배포 승인을 적용했어요$/);
+  assert.match(out, /^적용: .+ - 배포 승인을 적용했어요$/);
   assert.match(read("ui/src/pages/memory.tsx"), /\{localizeTimes\(view\.text\)\}/); // ORB-320 memoryBodyView 를 거친 글에
 });
 
-test("ORB-315 재확인: 진단 지시는 AI 답을 해요체로 — Orbit 이 덧붙이는 말과 말투가 같다", () => {
+test("ORB-315 재확인: 진단 지시는 AI 답을 해요체로 - Orbit 이 덧붙이는 말과 말투가 같다", () => {
   assert.match(read("src/observe/operations.ts"), /"summary 와 action\.reason 은 해요체로 쓴다 — 예: '확인했어요'\('확인했습니다'·'확인했다'가 아니다\)\.", \/\/ [^\n]*GUARD:orb315-diag-haeyo/);
   assert.equal(typeof diagnosisPrompt, "function");
 });
 
-test("ORB-315 재확인: 옛 빌드가 저장한 반말·조사 고정 요약은 지금 말로 — 모르는 글은 그대로", () => {
-  assert.equal(storedSummaryText("입장 검사에서 막혔다 — 일감은 할 일로 남는다"), "입장 검사에서 막혔어요 — 일감은 할 일로 남아요");
-  assert.equal(storedSummaryText("스킬 deploy-check v2 을 제안했다 — 승인 카드를 적용해야 켜진다"), "스킬 deploy-check v2를 제안했어요 — 승인 카드를 적용해야 켜져요");
+test("ORB-315 재확인: 옛 빌드가 저장한 반말·조사 고정 요약은 지금 말로 - 모르는 글은 그대로", () => {
+  assert.equal(storedSummaryText("입장 검사에서 막혔다 — 일감은 할 일로 남는다"), "사전 검사에서 막혔어요 - 이슈는 할 일로 남아요");
+  assert.equal(storedSummaryText("스킬 deploy-check v2 을 제안했다 — 승인 카드를 적용해야 켜진다"), "스킬 deploy-check v2를 제안했어요 - 승인 카드를 적용해야 켜져요");
   assert.equal(storedSummaryText("처음 보는 글이다"), "처음 보는 글이다");
   assert.equal(runLine({ kind: "delegate", status: "held", summary: "입장 검사에서 막혔다 — 일감은 할 일로 남는다" }).text.includes("막혔다"), false, "실행 기록 줄이 옛 반말을 그대로 그린다");
 });
@@ -190,5 +190,5 @@ test("ORB-315 재확인: 옛 빌드가 저장한 반말·조사 고정 요약은
 test("ORB-315 사람별 E-27: 무인 허용 요청 알림은 카드 내부 id 를 글에 붙이지 않고 카드로 가는 단추를 단다", () => {
   const src = read("ui/src/pages/projects.tsx");
   assert.doesNotMatch(src, /효력이 생겨요 \(\$\{a\.id\}\)/, "알림 글 끝에 카드 id 원문이 붙는다");
-  assert.match(src, /text: "승인 카드를 만들었어요 — 답하고 적용해야 효력이 생겨요",\s+tone: "ok",\s+action: \{ label: "카드 열기", run: \(\) => go\(`#\/approvals\/\$\{enc\(a\.id\)\}`\) \}/);
+  assert.match(src, /text: "승인 카드를 만들었어요 - 답하고 적용해야 효력이 생겨요",\s+tone: "ok",\s+action: \{ label: "카드 열기", run: \(\) => go\(`#\/approvals\/\$\{enc\(a\.id\)\}`\) \}/);
 });

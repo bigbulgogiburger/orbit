@@ -27,7 +27,7 @@ const until = async (pred: () => boolean, ms = 5000): Promise<void> => {
   }
 };
 
-test("tick: 앞 틱이 도는 동안 두 번째 tick 은 busy — 같은 DB 를 쓰는 다른 실행(bootId 다름)도 busy, 끝나면 다시 돈다", async () => {
+test("tick: 앞 틱이 도는 동안 두 번째 tick 은 busy - 같은 DB 를 쓰는 다른 실행(bootId 다름)도 busy, 끝나면 다시 돈다", async () => {
   const w = world();
   let open!: () => void;
   gate = new Promise((r) => (open = r));
@@ -71,7 +71,7 @@ test("startLoop: 앞 틱이 안 끝났으면 그 차례를 건너뛰고(skipped)
   assert.equal(tickInfo(w.app).intervalSec, null);
 });
 
-test("틱 간격: ORBIT_TICK_SEC 기본 30초, 5초보다 짧으면 5초, 숫자가 아니면 기본 — 데몬 서비스 heartbeat 로 등록된다", () => {
+test("틱 간격: ORBIT_TICK_SEC 기본 30초, 5초보다 짧으면 5초, 숫자가 아니면 기본 - 데몬 서비스 heartbeat 로 등록된다", () => {
   assert.equal(tickIntervalSec({}), 30);
   assert.equal(tickIntervalSec({ ORBIT_TICK_SEC: "12" }), 12);
   assert.equal(tickIntervalSec({ ORBIT_TICK_SEC: "3" }), 5);

@@ -15,12 +15,12 @@ export type MyRoles = Readonly<Record<string, string>> | null | undefined;
  */
 export type PermAction = "change" | "owner" | "createProject" | "decide" | "manage";
 
-export const WHY_VIEWER = "보기만 할 수 있는 계정이에요 — 바꾸려면 전체 owner 에게 역할을 부탁해 주세요";
-export const WHY_OWNER = "전체 owner 만 할 수 있어요 — owner 에게 부탁해 주세요";
-export const WHY_NO_PROJECT_MANAGE = "프로젝트를 정하지 않은 일(새 프로젝트로 붙이기 등)은 전체 owner 만 할 수 있어요 — owner 에게 부탁해 주세요";
-export const WHY_MANAGE = "이 프로젝트를 관리하는 사람(프로젝트 owner·전체 owner)만 할 수 있어요 — 그분께 부탁해 주세요";
-export const WHY_DECIDE = "이 프로젝트의 결정 권한(프로젝트 owner·approver, 전체 owner)이 있는 사람만 할 수 있어요 — 그분께 부탁해 주세요";
-export const WHY_CREATE_SCOPED = "저장소 붙이기·에이전트 만들기는 프로젝트 owner·전체 owner 만 할 수 있어요 — 그분께 부탁해 주세요";
+export const WHY_VIEWER = "보기만 할 수 있는 계정이에요 - 바꾸려면 전체 owner 에게 역할을 부탁해 주세요";
+export const WHY_OWNER = "전체 owner 만 할 수 있어요 - owner 에게 부탁해 주세요";
+export const WHY_NO_PROJECT_MANAGE = "프로젝트를 정하지 않은 일(새 프로젝트로 붙이기 등)은 전체 owner 만 할 수 있어요 - owner 에게 부탁해 주세요";
+export const WHY_MANAGE = "이 프로젝트를 관리하는 사람(프로젝트 owner·전체 owner)만 할 수 있어요 - 그분께 부탁해 주세요";
+export const WHY_DECIDE = "이 프로젝트의 결정 권한(프로젝트 owner·approver, 전체 owner)이 있는 사람만 할 수 있어요 - 그분께 부탁해 주세요";
+export const WHY_CREATE_SCOPED = "저장소 붙이기·에이전트 만들기는 프로젝트 owner·전체 owner 만 할 수 있어요 - 그분께 부탁해 주세요";
 export const WHY_UNKNOWN = "권한을 확인하는 중이에요";
 export const WHY_SIGNED_OUT = "로그인이 필요해요";
 

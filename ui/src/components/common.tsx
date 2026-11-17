@@ -112,7 +112,7 @@ export function StateBadge({ k, table = STATE, text, className }: { k: string; t
 export function CodeHint({ code, className }: { code: string | null | undefined; className?: string }) {
   if (!code) return null;
   return (
-    <span title="원인 코드 — 문의할 때 알려 주세요" className={cn("shrink-0 font-mono text-[11px] text-muted-foreground", className)}>
+    <span title="원인 코드 - 문의할 때 알려 주세요" className={cn("shrink-0 font-mono text-[11px] text-muted-foreground", className)}>
       {code}
     </span>
   );
@@ -268,7 +268,7 @@ export function AgentEmpty({ projectId, compact = true, hint, why = null }: { pr
     <EmptyState
       compact={compact}
       title="아직 에이전트가 없어요"
-      hint={(why === null ? need : null) ?? hint ?? "담당(lead) 에이전트를 만들면 프로젝트의 새 변경·일감·기한을 대신 지켜봐요."}
+      hint={(why === null ? need : null) ?? hint ?? "담당(lead) 에이전트를 만들면 프로젝트의 새 변경·이슈·기한을 대신 지켜봐요."}
       action={why === null ? <NeedButtons actions={[action]} plus /> : <Why why={why} />}
     />
   );
@@ -341,11 +341,11 @@ export function Shimmer({ className }: { className?: string }) {
   return <div className={cn("shimmer rounded-xl", className)} aria-hidden="true" />;
 }
 
-export const STALE_TAB_HINT = "다른 탭에서 로그인이 바뀌어 이 탭은 새 내용을 읽어 넣지 않아요(다른 사람 권한으로 읽은 값을 보이지 않으려고) — 위 띠의 「새로 고침」을 눌러 주세요.";
+export const STALE_TAB_HINT = "다른 탭에서 로그인이 바뀌어 이 탭은 새 내용을 읽어 넣지 않아요(다른 사람 권한으로 읽은 값을 보이지 않으려고) - 위 띠의 「새로 고침」을 눌러 주세요.";
 /** 창 안 양식 뼈대 — 다른 탭에서 로그인이 바뀐 옛 탭이면 끝없는 뼈대 대신 이유 한 줄(ORB-329 22, 본문 PageSkeleton 과 같은 말). */
 export function StaleOrLoading({ children }: { children: ReactNode }) {
   const changed = useStore(sessionChangeStore) !== null; // GUARD:orb329-dialog-stale
-  if (changed) return <p role="status" className="py-2 text-sm text-pretty text-muted-foreground"><b className="font-medium text-foreground">새로 고침해야 보여요</b> — {STALE_TAB_HINT}</p>;
+  if (changed) return <p role="status" className="py-2 text-sm text-pretty text-muted-foreground"><b className="font-medium text-foreground">새로 고침해야 보여요</b> - {STALE_TAB_HINT}</p>;
   return <>{children}</>;
 }
 export function PageSkeleton() {
@@ -562,7 +562,7 @@ export function ActionButton<T, F = undefined>({
             </AlertDialogHeader>
             {stale && (
               <Notice tone="warn" icon={<span aria-hidden="true">↻</span>}>
-                {staleNote ?? <><b>카드가 바뀌었어요</b> — 닫고 새 내용을 확인해 주세요.</>}
+                {staleNote ?? <><b>카드가 바뀌었어요</b> - 닫고 새 내용을 확인해 주세요.</>}
               </Notice>
             )}
             <AlertDialogFooter>

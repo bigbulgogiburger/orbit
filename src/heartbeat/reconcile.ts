@@ -56,9 +56,9 @@ const RUN_LEASE_SEC = 6 * 3600;
 
 export const retryDelayMs = (wakeId: string): number => RETRY_BASE_MS + (Number.parseInt(sha256hex(wakeId).slice(0, 8), 16) % JITTER_MS);
 
-export const WORK_LABEL: Readonly<Record<WakeWork, string>> = { watch: "변경 검사", pickup: "일감 집기", routine: "정기 점검" };
+export const WORK_LABEL: Readonly<Record<WakeWork, string>> = { watch: "변경 검사", pickup: "이슈 집기", routine: "정기 점검" };
 /** 알림 문장의 주어(라벨 + 받침에 맞는 조사). */
-const WORK_SUBJECT: Readonly<Record<WakeWork, string>> = { watch: "변경 검사가", pickup: "일감 집기가", routine: "정기 점검이" };
+const WORK_SUBJECT: Readonly<Record<WakeWork, string>> = { watch: "변경 검사가", pickup: "이슈 집기가", routine: "정기 점검이" };
 
 /** 일시 실패(다시 해 볼 만한 것) — 임시 책상 만들기 실패·사라진 실행·예상 못 한 오류. 규칙상 거절(OrbitError)은 다시 하지 않는다. */
 export class Transient extends Error {}
@@ -207,7 +207,7 @@ function precheck(app: App, p: Project, now: Date, rep: TickReport, lookup: Work
     }
   };
   part("변경 감시", () => watchProject(app, p, lead, rep));
-  part("일감 집기", () => pickupProject(app, p, lead, rep, lookup));
+  part("이슈 집기", () => pickupProject(app, p, lead, rep, lookup));
   part("정기 점검", () => routinesProject(app, p, lead, now, rep));
 }
 
@@ -297,7 +297,7 @@ async function doWatch(app: App, w: Wake): Promise<Done> {
       projectId: p.id,
       kind: "heartbeat.watch",
       severity: "warn",
-      title: adm.code === "no_isolated_executor" ? `${p.name}: 변경 감지 — 무인 검사 조건이 없어 검사하지 않았어요` : `${p.name}: 변경 감지 — 자동 검사를 시작하지 않았어요`,
+      title: adm.code === "no_isolated_executor" ? `${p.name}: 변경 감지 - 무인 검사 조건이 없어 검사하지 않았어요` : `${p.name}: 변경 감지 - 자동 검사를 시작하지 않았어요`,
       // 막힌 이유를 첫 줄에(ORB-273 — 홈 피드는 본문 첫 줄만 보인다)
       body: `${adm.reason}\n${t.branch} 에 새 커밋 ${t.head.slice(0, 12)}.`,
       ref: `#/projects/${p.id}/repos/${repo.rootCommit}`,
@@ -341,7 +341,7 @@ async function doWatch(app: App, w: Wake): Promise<Done> {
       // AI 리뷰는 두뇌를 부르는 일이다 — 입장 검사(ESTOP·예산)를 따로 통과해야 하고, 자기 run(kind review)으로 예산 원장에 잡힌다.
       // 예산 미설정·검사 없음이면 리뷰하지 않는다(fail-closed).
       const r = await reviewAsRun(app, repo.path, actor, { agent: ra, head: t.head, base: t.base, trigger: w.trigger, projectId: p.id, agentId: w.agentId, refs: { wakeId: w.id, watchRunId: run.id } });
-      if (r.outcome === "held") notes.push(`리뷰 입장 검사에서 막혀 리뷰를 건너뜀(${r.code ?? "?"}): ${(r.message ?? "").replace(/^[A-Za-z_]+: /, "")}`.slice(0, 300));
+      if (r.outcome === "held") notes.push(`리뷰 사전 검사에서 막혀 리뷰를 건너뜀(${r.code ?? "?"}): ${(r.message ?? "").replace(/^[A-Za-z_]+: /, "")}`.slice(0, 300));
       else if (r.reviewId !== undefined) {
         reviewIds.push(r.reviewId);
         if (r.reviewStatus === "failed" || r.reviewStatus === "aborted") notes.push(`AI 리뷰 실패: ${r.message ?? "이유를 알 수 없음"}`.slice(0, 300));
@@ -369,7 +369,7 @@ async function doWatch(app: App, w: Wake): Promise<Done> {
       projectId: p.id,
       kind: "heartbeat.watch",
       severity: state === "PASS" ? "info" : "warn",
-      title: `${p.name}: ${t.branch} 새 변경 검사 — ${label}`,
+      title: `${p.name}: ${t.branch} 새 변경 검사 - ${label}`,
       body: [`커밋 ${t.head.slice(0, 12)}`, cardIds.length > 0 ? "결정 카드가 나왔어요." : "", ...notes].filter((x) => x !== "").join("\n"),
       ref: `#/projects/${p.id}/repos/${repo.rootCommit}`,
       dedupeKey: `hb:watch:${w.id}`,
@@ -387,15 +387,15 @@ async function doPickup(app: App, w: Wake, lookup: WorkerLookup): Promise<Done> 
   const t = w.target as { workItemId: string; workVersion: number };
   const agent = tryAgent(app, w.agentId);
   if (agent === null || !canWork(agent)) return skip(app, w, "agent_unavailable", "담당 에이전트가 쉬는 중이에요");
-  if (!agent.autoPickup) return skip(app, w, "auto_pickup_off", "일감 집기가 꺼졌어요");
+  if (!agent.autoPickup) return skip(app, w, "auto_pickup_off", "이슈 집기가 꺼졌어요");
   let work;
   try {
     work = getWork(app, t.workItemId);
   } catch {
-    return skip(app, w, "stale", "일감이 없어졌어요");
+    return skip(app, w, "stale", "이슈가 없어졌어요");
   }
   if (work.status !== "todo" || work.checkoutRunId !== null || work.version !== t.workVersion || !pickupCovers(app, agent, work)) {
-    return skip(app, w, "stale", "그 사이 일감이 바뀌었어요");
+    return skip(app, w, "stale", "그 사이 이슈가 바뀌었어요");
   }
   const worker = lookup("delegate");
   if (worker === undefined) {
@@ -403,12 +403,12 @@ async function doPickup(app: App, w: Wake, lookup: WorkerLookup): Promise<Done> 
       projectId: work.projectId,
       kind: "heartbeat.pickup",
       severity: "info",
-      title: `${agent.name}: 할 일을 집었지만 맡길 일꾼(맡기기)이 아직 없어요`,
-      body: `${work.title}\n맡기기 기능이 붙기 전에는 사람이 직접 해 주세요.`,
+      title: `${agent.name}: 할 일을 집었지만 위임할 일꾼(위임)이 아직 없어요`,
+      body: `${work.title}\n위임 기능이 붙기 전에는 사람이 직접 해 주세요.`,
       ref: `#/work/${work.id}`,
       dedupeKey: `hb:no-worker:${w.id}`,
     });
-    return skip(app, w, "no-worker", "맡기기 일꾼이 등록되지 않았어요");
+    return skip(app, w, "no-worker", "위임 일꾼이 등록되지 않았어요");
   }
   // 착수 여부(카드만 낼지, 바로 시작할지)는 일꾼(위임)이 정한다. 하트비트는 결과를 적기만 한다.
   // 일하는 쪽은 담당(직속이면 그 에이전트) — 집은 리드는 pickedBy 로 카드에 적힌다(ORB-300).
@@ -461,7 +461,7 @@ async function doRoutine(app: App, w: Wake): Promise<Done> {
     // 감시 가지 머리가 사람이 받은 바깥 변경(PR·MR, ORB-5)의 코드면 정책 명령을 돌리지 않는다 — 정기 점검은 사람이 그 head 를 믿는다고 확인할 수 없다.
     const ext = (await externalHeadOf(app, { repoRoot: target.repo.rootCommit, commit: target.commit, tree: treeOf(target.repo.path, target.commit) }));
     if (ext !== null) {
-      const why = `${target.branch} 의 머리 ${target.commit.slice(0, 12)} 는 바깥 변경 ${ext.display} 의 코드예요 — 정기 점검은 바깥 코드를 돌리지 않아요`;
+      const why = `${target.branch} 의 머리 ${target.commit.slice(0, 12)} 는 바깥 변경 ${ext.display} 의 코드예요 - 정기 점검은 바깥 코드를 돌리지 않아요`;
       say(app, { projectId: p.id, kind: "heartbeat.routine", severity: "warn", title: `${p.name}: 바깥 변경 코드라 정기 점검(정책 명령)을 건너뛰었어요`, body: why, ref: "#/heartbeat", dedupeKey: `hb:routine-external:${w.id}` });
       return skip(app, w, "external_head", why);
     }
@@ -496,7 +496,7 @@ async function doRoutine(app: App, w: Wake): Promise<Done> {
       projectId: p.id,
       kind: "heartbeat.routine",
       severity: out.problems.length > 0 ? "warn" : "info",
-      title: `${p.name}: 정기 점검(${ROUTINE_LABEL[r.kind]}) — ${out.summary}`,
+      title: `${p.name}: 정기 점검(${ROUTINE_LABEL[r.kind]}) - ${out.summary}`,
       body: [...out.problems, ...out.details].join("\n"),
       ref: workId === null ? "#/heartbeat" : `#/work/${workId}`,
       dedupeKey: `hb:routine:${w.id}`,
@@ -573,17 +573,17 @@ function finishPickupRun(app: App, runId: string): void {
     if (reaped && work.checkoutRunId === r.id) return; // 연결을 남겨 reapRuns가 체크아웃을 놓은 뒤 틱에서 다시 받는다.
     if (r.refs.retryable === true || reaped) {
       if (work.status !== "todo" || work.checkoutRunId !== null || work.version !== (r.refs.workVersion as number) + 2 || work.assigneeAgentId !== r.agentId) {
-        skip(app, w, "stale", "맡기는 중에 일감이나 담당이 바뀌었어요");
+        skip(app, w, "stale", "위임하는 중에 이슈나 담당이 바뀌었어요");
         return;
       }
-      handleFailure(app, { ...w, target: { ...w.target, workVersion: work.version, pickupVersion: w.target.pickupVersion ?? w.target.workVersion } }, new Transient(r.error ?? r.outcome ?? "맡기기 일시 실패"));
+      handleFailure(app, { ...w, target: { ...w.target, workVersion: work.version, pickupVersion: w.target.pickupVersion ?? w.target.workVersion } }, new Transient(r.error ?? r.outcome ?? "위임 일시 실패"));
     } else if (r.status === "succeeded" && r.outcome === "candidate" && work.status === "in_review") {
       finishWake(app, w.id, "done", { outcome: r.outcome });
       if (w.projectId !== null) clearStrikes(app, w.projectId);
     } else if (r.status === "cancelled" && r.outcome === "cancelled") {
-      skip(app, w, "cancelled", "사람이 맡기기를 멈췄어요");
+      skip(app, w, "cancelled", "사람이 위임을 멈췄어요");
     } else {
-      const msg = errText(app, r.error ?? r.outcome ?? "맡기기 종료를 확인하지 못했어요");
+      const msg = errText(app, r.error ?? r.outcome ?? "위임 종료를 확인하지 못했어요");
       finishWake(app, w.id, "failed", { outcome: "unconfirmed:hold", error: msg });
       if (r.status === "held" && work.status === "blocked") return; // 영구 실패는 막힌 일감으로 사람이 본다.
       if (w.projectId !== null && w.agentId !== null) {
@@ -631,10 +631,10 @@ export async function reconcile(app: App, now: Date = app.now(), opts: { workerO
   step("run 회수", () => {
     for (const r of reapRuns(app)) {
       rep.reaped++;
-      say(app, { projectId: r.projectId, kind: "heartbeat.reaped", severity: "warn", title: "실행 하나가 끝을 알리지 못하고 사라졌어요", body: `${r.kind} run ${r.id} — 결과를 믿지 않아요(실패로 닫음).`, ref: "#/runs", dedupeKey: `hb:reaped:${r.id}` });
+      say(app, { projectId: r.projectId, kind: "heartbeat.reaped", severity: "warn", title: "실행 하나가 끝을 알리지 못하고 사라졌어요", body: `${r.kind} run ${r.id} - 결과를 믿지 않아요(실패로 닫음).`, ref: "#/runs", dedupeKey: `hb:reaped:${r.id}` });
     }
   });
-  step("맡기기 종료", () => {
+  step("위임 종료", () => {
     for (const w of claimedWakes(app)) {
       if (w.work !== "pickup") continue;
       let runId = w.runId;

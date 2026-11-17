@@ -20,7 +20,7 @@ export function safeText(v: unknown, env: NodeJS.ProcessEnv, max = 8000, min = 1
 export function jsonAnswer(raw: string, env: NodeJS.ProcessEnv): unknown {
   const s = safeText(raw, env, 512 * 1024).trim();
   const fenced = /^```(?:json)?\s*\n([\s\S]*?)\n```$/.exec(s);
-  try { return JSON.parse(fenced?.[1] ?? s); } catch { return bad("두뇌 답은 JSON 한 덩어리여야 해요"); }
+  try { return JSON.parse(fenced?.[1] ?? s); } catch { return bad("모델 답은 JSON 한 덩어리여야 해요"); }
 }
 export function parseEvals(v: unknown, env: NodeJS.ProcessEnv): EvalCase[] {
   if (!Array.isArray(v) || v.length > 10) bad("시험 문장은 10개 이하여야 해요");

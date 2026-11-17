@@ -17,7 +17,7 @@ registerOpsWake({
   begin: (app, r) => {
     // 깨움 출처는 사실대로(ORB-301) — 사람이 누른 진단은 '사람이 깨움'(manual·human), 자동 진단만 관측 일감에서 온 깨움(tracker·auto).
     const human = r.trigger === "human";
-    const { wake } = enqueueWake(app, { projectId: r.projectId, agentId: r.agentId, source: human ? "manual" : "tracker", trigger: human ? "human" : "auto", work: "pickup", reason: "관측 일감 진단", key: ["observe", r.workItemId, String(r.version)], target: { workItemId: r.workItemId, observe: true } });
+    const { wake } = enqueueWake(app, { projectId: r.projectId, agentId: r.agentId, source: human ? "manual" : "tracker", trigger: human ? "human" : "auto", work: "pickup", reason: "모니터링 이슈 진단", key: ["observe", r.workItemId, String(r.version)], target: { workItemId: r.workItemId, observe: true } });
     if (claimWake(app, wake.id, 900) === null) return null;
     setWakeRun(app, wake.id, r.runId);
     return wake.id;
@@ -74,9 +74,9 @@ export function unattendedOf(app: App, projectId: string | null): Unattended {
   if (p.archived) return { ok: false, isolated: false, allowLocal: false, reason: "보관한 프로젝트라 무인 실행을 하지 않아요" };
   const isolated = isolatedLocation(app, p.execLocation);
   const allowLocal = p.allowUnattendedLocal;
-  if (isolated) return { ok: true, isolated, allowLocal, reason: "격리 실행 장소에서 돌아요" };
+  if (isolated) return { ok: true, isolated, allowLocal, reason: "격리 실행 환경에서 돌아요" };
   if (allowLocal) return { ok: true, isolated, allowLocal, reason: "무인 로컬 실행 허용 카드가 적용됐어요(격리 아님)" };
-  return { ok: false, isolated, allowLocal, reason: "격리 실행 장소도, 적용된 무인 로컬 실행 허용 카드도 없어요 — 실행 장소를 정하거나 프로젝트에서 무인 로컬 실행 허용 카드를 받아 주세요" };
+  return { ok: false, isolated, allowLocal, reason: "격리 실행 환경도, 적용된 무인 로컬 실행 허용 카드도 없어요 - 실행 환경을 정하거나 프로젝트에서 무인 로컬 실행 허용 카드를 받아 주세요" };
 }
 
 // ESTOP — 자동 일, 위임(사람이 시작한 것도 — 새 시작과 진행 중 후보 검사 직전, ORB-145), 관측·오브 제안을 막는다.
@@ -87,7 +87,7 @@ registerAdmission("estop", (app, r) => {
   if (!s.on) return { ok: true };
   if (s.broken) return { ok: false, code: "ESTOP", reason: s.problem ?? "모두 멈춤 표시를 읽지 못해 멈춘 것으로 봐요" };
   const humanDelegate = r.kind === "delegate" && r.trigger !== "auto";
-  return { ok: false, code: "ESTOP", reason: humanDelegate ? "모두 멈춤 중이에요 — 사람이 시작한 맡기기도 새로 시작하거나 후보 검사로 넘어가지 않아요" : r.trigger !== "auto" ? "모두 멈춤 중이에요 — 사람이 누른 일도 새로 시작하지 않아요(하트비트에서 풀 수 있어요)" : "모두 멈춤 중이에요 — 새 자동 실행을 시작하지 않아요" }; // ORB-291 S07: 사람이 누른 진단을 '자동'이라 하지 않는다
+  return { ok: false, code: "ESTOP", reason: humanDelegate ? "모두 멈춤 중이에요 - 사람이 시작한 위임도 새로 시작하거나 후보 검사로 넘어가지 않아요" : r.trigger !== "auto" ? "모두 멈춤 중이에요 - 사람이 누른 일도 새로 시작하지 않아요(하트비트에서 풀 수 있어요)" : "모두 멈춤 중이에요 - 새 자동 실행을 시작하지 않아요" }; // ORB-291 S07: 사람이 누른 진단을 '자동'이라 하지 않는다
 });
 
 // 무인 실행 조건 — 자동(auto)으로 시작하는 감시(검사)·위임·루틴(custom)에 건다. 리뷰(저장소를 주지 않음)는 대상이 아니다.
@@ -106,9 +106,9 @@ export function unattendedAdmission(app: App, r: AdmissionRequest): Admission {
   // 여기부터는 격리 장소 덕에 열린 경우 — 격리 장소(docker)가 감싸는 것은 검사(watch)뿐이다.
   // 위임은 두뇌가 작업 사본을 고치므로 두뇌 자신도 격리 장소에서 돌아야 하고(검사는 프로젝트 장소가 감싼다), 정책 명령 루틴은 늘 이 PC 에서 돈다.
   if ((r.kind === "delegate" || r.kind === "observe-diagnose") && !isolatedLocation(app, brainLocationOf(app, r.brain))) {
-    return { ok: false, code: NO_ISOLATED, reason: "두뇌가 이 PC 에서 돌아요 — 무인 맡기기는 두뇌의 실행 장소도 격리 장소이거나 무인 로컬 실행 허용 카드가 있어야 해요" };
+    return { ok: false, code: NO_ISOLATED, reason: "모델이 이 PC 에서 돌아요 - 무인 위임은 모델의 실행 환경도 격리 장소이거나 무인 로컬 실행 허용 카드가 있어야 해요" };
   }
-  if (r.kind === "routine") return { ok: false, code: NO_ISOLATED, reason: "정책 명령 루틴은 이 PC 에서 돌아요 — 격리 장소만으로는 열지 않고 무인 로컬 실행 허용 카드가 있어야 해요" };
+  if (r.kind === "routine") return { ok: false, code: NO_ISOLATED, reason: "정책 명령 루틴은 이 PC 에서 돌아요 - 격리 장소만으로는 열지 않고 무인 로컬 실행 허용 카드가 있어야 해요" };
   return { ok: true };
 }
 registerAdmission("unattended", unattendedAdmission);
@@ -125,8 +125,8 @@ export function unattendedView(app: App, projectId: string, leadBrain: string | 
   return {
     isolated: u.isolated,
     allowLocal: u.allowLocal,
-    checks: say(unattendedAdmission(app, { ...base, kind: "watch" }), u.allowLocal ? "무인 로컬 실행 허용 카드로 자동 검사가 열려요" : "격리 실행 장소가 검사를 감싸 자동 검사가 열려요"),
-    delegate: say(unattendedAdmission(app, { ...base, kind: "delegate", brain: leadBrain }), u.allowLocal ? "무인 로컬 실행 허용 카드로 무인 맡기기·진단이 열려요" : "두뇌도 격리 장소에서 돌아 무인 맡기기·진단이 열려요"),
+    checks: say(unattendedAdmission(app, { ...base, kind: "watch" }), u.allowLocal ? "무인 로컬 실행 허용 카드로 자동 검사가 열려요" : "격리 실행 환경이 검사를 감싸 자동 검사가 열려요"),
+    delegate: say(unattendedAdmission(app, { ...base, kind: "delegate", brain: leadBrain }), u.allowLocal ? "무인 로컬 실행 허용 카드로 무인 위임·진단이 열려요" : "모델도 격리 장소에서 돌아 무인 위임·진단이 열려요"),
   };
 }
 
@@ -193,7 +193,7 @@ export function raiseStuck(app: App, projectId: string, agentId: string, strikes
       kind: "heartbeat-stuck",
       subjectKey: `${projectId}:${agentId}:${incident.id}`,
       projectId,
-      title: `${p.name}: ${agent.name}${josa(agent.name, "이", "가")} 계속 막혔어요 — 다시 시도할까요?`,
+      title: `${p.name}: ${agent.name}${josa(agent.name, "이", "가")} 계속 막혔어요 - 다시 시도할까요?`,
       body: [
         `같은 일이 연속 ${strikes}번 끝나지 못했어요. 마지막 이유: ${lastReason.slice(0, 300)}`,
         `${agent.name}${josa(agent.name, "은", "는")} 지금 멈춰 있어요(${STUCK_HOLD}). 담당을 자동으로 바꾸지 않아요.`,

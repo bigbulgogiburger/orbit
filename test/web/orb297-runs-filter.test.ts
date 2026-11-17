@@ -24,7 +24,7 @@ function world() {
   return { app, owner, add };
 }
 
-test("ORB-297 S71 서버 거르기 — 관측 정기 읽기 숨기기(시험 읽기·서버 행동은 남김) · 실패·보류만", () => {
+test("ORB-297 S71 서버 거르기 - 모니터링 정기 읽기 숨기기(시험 읽기·서버 행동은 남김) · 실패·보류만", () => {
   const w = world();
   const failedDelegate = w.add("delegate", "failed");
   const heldDelegate = w.add("delegate", "held");
@@ -38,14 +38,14 @@ test("ORB-297 S71 서버 거르기 — 관측 정기 읽기 숨기기(시험 읽
   const shown = listRuns(w.app, { hideObserveReads: true, limit: 100 });
   assert.equal(shown.some((r) => r.refs.observe === true && r.refs.operation === "read"), false, "정기 읽기가 남았다");
   assert.ok(shown.some((r) => r.id === probe), "사람이 누른 시험 읽기까지 숨겼다");
-  for (const id of [deploy, bare, brokenRefs]) assert.ok(shown.some((r) => r.id === id), `관측 정기 읽기가 아닌 manual 줄(${id})을 숨겼다`);
+  for (const id of [deploy, bare, brokenRefs]) assert.ok(shown.some((r) => r.id === id), `모니터링 정기 읽기가 아닌 manual 줄(${id})을 숨겼다`);
   assert.equal(shown.length, 7);
   const problems = listRuns(w.app, { hideObserveReads: true, statuses: ["failed", "held"], limit: 100 }).map((r) => r.id).sort();
   assert.deepEqual(problems, [failedDelegate, heldDelegate, probe, deploy, brokenRefs].sort(), "정기 읽기 30건에 묻혀 실패·보류 줄을 못 찾는다");
   assert.equal(listRuns(w.app, { limit: 100 }).length, 37, "거르기 없이 부르면 지금처럼 전부");
 });
 
-test("ORB-297 S71 API — status·hide 를 읽고, 모르는 값은 거절(조용히 다 보이지 않게)", async () => {
+test("ORB-297 S71 API - status·hide 를 읽고, 모르는 값은 거절(조용히 다 보이지 않게)", async () => {
   const w = world();
   w.add("delegate", "failed");
   w.add("manual", "succeeded", { observe: true, operation: "read" });
@@ -58,7 +58,7 @@ test("ORB-297 S71 API — status·hide 를 읽고, 모르는 값은 거절(조�
   assert.equal((await c.get("/api/runs?hide=everything")).status, 400);
 });
 
-test("ORB-297 S71 화면 — 기본은 관측 정기 읽기 숨김, 실패·보류만 알약, 더 보기는 100건씩(상한 1000)", () => {
+test("ORB-297 S71 화면 - 기본은 모니터링 정기 읽기 숨김, 실패·보류만 알약, 더 보기는 100건씩(상한 1000)", () => {
   assert.equal(runsQuery(DEFAULT_RUN_FILTER), "/api/runs?limit=100&hide=observe-read");
   assert.equal(runsQuery({ ...DEFAULT_RUN_FILTER, problemsOnly: true, hideObserveReads: false, limit: 200 }), "/api/runs?limit=200&status=failed%2Cheld");
   assert.equal(canLoadMore(100, DEFAULT_RUN_FILTER), true);
@@ -67,7 +67,7 @@ test("ORB-297 S71 화면 — 기본은 관측 정기 읽기 숨김, 실패·보�
   const page = read("ui/src/pages/runs.tsx");
   assert.match(page, /const q = useApi<\{ runs: Run\[\] \}>\(runsQuery\(filter\)\);/);
   assert.match(page, />실패·보류만<\/FilterChip>/);
-  assert.match(page, />관측 정기 읽기 숨기기<\/FilterChip>/);
+  assert.match(page, />모니터링 정기 읽기 숨기기<\/FilterChip>/);
   assert.match(page, /canLoadMore\(runs\.length, filter\) && \(/);
 });
 

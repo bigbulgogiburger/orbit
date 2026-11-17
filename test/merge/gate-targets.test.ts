@@ -18,7 +18,7 @@ import { type World, decide, mergeWorld, moveMain, oidOf, gateOf, throwsCode, we
 
 after(cleanup);
 
-test("ORB-79 R9: 체크아웃된 대상이 마지막 확인 전에 빨리 감겨도 옛 tip으로 병합하지 않는다", async () => {
+test("ORB-79 R9: 체크아웃된 대상이 마지막 확인 전에 빨리 감겨도 옛 tip으로 merge 하지 않는다", async () => {
   const w = await mergeWorld();
   await decide(w);
   const wt = join(tmp("orbit-mainwt-race-"), "m");
@@ -35,7 +35,7 @@ test("ORB-79 R9: 체크아웃된 대상이 마지막 확인 전에 빨리 감겨
   assert.deepEqual(loadMergeObservations(storeFor(commonDir(w.path))).items, []);
 });
 
-test("reject: 새 커밋이 오면 옛 답은 효력이 없다 — 새 head 판정은 HOLD(STALE), 옛 판정 해시로 병합하면 409", async () => {
+test("reject: 새 커밋이 오면 옛 답은 효력이 없다 - 새 head 판정은 HOLD(STALE), 옛 판정 해시로 merge 하면 409", async () => {
   const w = await mergeWorld();
   (await decide(w));
   const g = (await gateOf(w));
@@ -44,13 +44,13 @@ test("reject: 새 커밋이 오면 옛 답은 효력이 없다 — 새 head 판�
   const g2 = (await gateOf(w));
   assert.equal(g2.verdict, "HOLD");
   assert.ok(g2.reasons.includes("STALE"), g2.reasons.join(","));
-  assert.ok(g2.reasons.includes("NO_EVIDENCE"), "새 tree 에 검사 영수증이 없는데 통과로 봤다");
+  assert.ok(g2.reasons.includes("NO_EVIDENCE"), "새 tree 에 검사 기록이 없는데 통과로 봤다");
   assert.notEqual(g2.gateHash, g.gateHash);
   (await throwsCode(async () => (await mergeNow(w.app, { projectId: w.projectId, path: w.path, person: w.owner, seenGateHash: g.gateHash, via: web })), "CONFLICT", /GATE_CHANGED/));
   assert.equal(oidOf(w.path, "refs/heads/main"), w.s.base);
 });
 
-test("reject: 대상 가지가 판정 뒤 움직이면 TARGET_MOVED(HOLD) — 옛 해시는 409", async () => {
+test("reject: 대상 branch 가 판정 뒤 움직이면 TARGET_MOVED(HOLD) - 옛 해시는 409", async () => {
   const w = await mergeWorld();
   (await decide(w));
   const g = (await gateOf(w));
@@ -63,7 +63,7 @@ test("reject: 대상 가지가 판정 뒤 움직이면 TARGET_MOVED(HOLD) — �
   assert.equal(oidOf(w.path, "refs/heads/main"), moved);
 });
 
-test("reject: 병합 커밋을 만든 뒤 대상 ref 가 움직이면 CAS 로 거절 — main 은 남이 옮긴 그대로", async () => {
+test("reject: merge 커밋을 만든 뒤 대상 ref 가 움직이면 CAS 로 거절 - main 은 남이 옮긴 그대로", async () => {
   const w = await mergeWorld();
   (await decide(w));
   const g = (await gateOf(w));
@@ -74,10 +74,10 @@ test("reject: 병합 커밋을 만든 뒤 대상 ref 가 움직이면 CAS 로 �
     /TARGET_MOVED/,
   ));
   assert.equal(oidOf(w.path, "refs/heads/main"), moved, "CAS 가 남이 옮긴 main 을 덮어썼다");
-  assert.deepEqual(loadMergeObservations(storeFor(commonDir(w.path))).items, [], "실패한 병합이 관측으로 남았다");
+  assert.deepEqual(loadMergeObservations(storeFor(commonDir(w.path))).items, [], "실패한 merge 가 모니터링으로 남았다");
 });
 
-test("reject: 충돌하는 변경은 HOLD(CONFLICT, 합친 결과 모름) — 병합도 보류", async () => {
+test("reject: 충돌하는 변경은 HOLD(CONFLICT, 합친 결과 모름) - merge도 보류", async () => {
   const { dir } = initRepo(projectFiles(tapScript({ pass: 3 }), policyText(), { "a.txt": "1\n" }));
   git(dir, ["checkout", "-q", "-b", "feat"]);
   const head = commit(dir, { "a.txt": "feat\n" }, "feat");
@@ -102,7 +102,7 @@ test("reject: 충돌하는 변경은 HOLD(CONFLICT, 합친 결과 모름) — �
   assert.equal(oidOf(dir, "refs/heads/main"), tip);
 });
 
-test("reject: 대상이 head 에 없는 커밋을 가졌으면 합친 결과 tree 가 검사한 tree 와 달라 HOLD(OTHER_TREE·RECHECK_REQUIRED) — 승인이 살아 있어도", async () => {
+test("reject: 대상이 head 에 없는 커밋을 가졌으면 합친 결과 tree 가 검사한 tree 와 달라 HOLD(OTHER_TREE·RECHECK_REQUIRED) - 승인이 살아 있어도", async () => {
   const { dir, head: a } = initRepo(projectFiles(tapScript({ pass: 3 })));
   git(dir, ["checkout", "-q", "-b", "feat"]);
   const head = commit(dir, { "feature.txt": "f\n" }, "feature");
@@ -126,7 +126,7 @@ test("reject: 대상이 head 에 없는 커밋을 가졌으면 합친 결과 tre
   assert.ok(g.reasons.includes("OTHER_TREE") && g.reasons.includes("RECHECK_REQUIRED"), g.reasons.join(","));
 });
 
-test("대상 가지가 다른 작업 폴더에 체크아웃돼 있으면: 깨끗하면 빨리 감기로 맞추고, 더러우면 손대지 않고 거절", async () => {
+test("대상 branch 가 다른 작업 폴더에 체크아웃돼 있으면: 깨끗하면 빨리 감기로 맞추고, 더러우면 손대지 않고 거절", async () => {
   const w = await mergeWorld();
   (await decide(w));
   const wt = join(tmp("orbit-mainwt-"), "m");
@@ -145,6 +145,6 @@ test("대상 가지가 다른 작업 폴더에 체크아웃돼 있으면: 깨끗
   const r = (await mergeNow(w.app, { projectId: w.projectId, path: w.path, person: w.owner, seenGateHash: g2.gateHash, via: web }));
   assert.notEqual(r.syncedWorktree, null);
   assert.equal(oidOf(wt, "HEAD"), r.newOid);
-  assert.ok(existsSync(join(wt, "feature.txt")), "작업 폴더가 병합 결과로 맞춰지지 않았다");
+  assert.ok(existsSync(join(wt, "feature.txt")), "작업 폴더가 merge 결과로 맞춰지지 않았다");
   assert.equal(git(wt, ["status", "--porcelain"]).trim(), "");
 });

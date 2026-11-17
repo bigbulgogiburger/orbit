@@ -59,8 +59,8 @@ export function subscriptionTokenAllowed(name: string, receiver: { kind: string;
 }
 export function forwardBlockReason(name: string): string | null {
   const n = name.toUpperCase();
-  if (SUBSCRIPTION_TOKEN_NAMES.has(n)) return "구독 로그인 토큰은 Claude Code 두뇌·리뷰 에이전트에만 넘길 수 있어요";
-  if (HOST_OR_ORBIT.test(n)) return `${name}: 호스트·Orbit·클라우드·메신저 인증 값은 두뇌·검사 프로그램에 넘기지 않아요 — 모델 제공자 키 이름(예: ANTHROPIC_API_KEY·OPENAI_API_KEY)을 적어 주세요`;
+  if (SUBSCRIPTION_TOKEN_NAMES.has(n)) return "구독 로그인 토큰은 Claude Code 모델·리뷰 에이전트에만 넘길 수 있어요";
+  if (HOST_OR_ORBIT.test(n)) return `${name}: 호스트·Orbit·클라우드·메신저 인증 값은 모델·검사 프로그램에 넘기지 않아요 - 모델 제공자 키 이름(예: ANTHROPIC_API_KEY·OPENAI_API_KEY)을 적어 주세요`;
   if (isSecretName(n) && !MODEL_KEY_NAMES.has(n)) return `${name}: 비밀 모양 이름은 모델 제공자 키(예: ANTHROPIC_API_KEY)만 넘길 수 있어요`;
   return null;
 }

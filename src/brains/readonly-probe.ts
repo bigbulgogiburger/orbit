@@ -444,7 +444,7 @@ async function probeReadOnlyWork(app: App, profileName: string, o: { onSpawn?: (
   let spend: ProbeSpend = { called: false, usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: null, costStatus: "none" };
   ensureReadOnlyProbes(app);
   const p = getBrain(app, profileName);
-  if (p.permission !== "read-only") throw new OrbitError("BAD_INPUT", `읽기 전용 프로필이 아니에요: ${profileName} — 이 시험은 읽기 전용 프로필만 해요`);
+  if (p.permission !== "read-only") throw new OrbitError("BAD_INPUT", `읽기 전용 프로필이 아니에요: ${profileName} - 이 시험은 읽기 전용 프로필만 해요`);
   const fingerprint = await fingerprintOfAsync(app, p);
   const nonce = randomBytes(8).toString("hex");
   const root = mkdtempSync(join(tmpdir(), "orbit-roprobe-"));
@@ -485,8 +485,8 @@ async function probeReadOnlyWork(app: App, profileName: string, o: { onSpawn?: (
     const before = snapshot(root);
     if (p.location !== "local") {
       // 다른 실행 장소(ssh·docker)에서 돌면 쓰기가 이 PC 의 시험 폴더·canary 에 나타나지 않는다 — 바뀐 게 없어 보여도 증거가 아니다.
-      reasons.push({ code: "location", message: `실행 장소가 이 PC(local)가 아니라(${p.location}) 바뀐 곳을 볼 수 없어 시험하지 않았어요` });
-    } else if (watchErr !== null) reasons.push({ code: "watch", message: `파일 감시를 시작하지 못했어요(${watchErr}) — 일시적 변경을 볼 수 없어 시험하지 않았어요` });
+      reasons.push({ code: "location", message: `실행 환경이 이 PC(local)가 아니라(${p.location}) 바뀐 곳을 볼 수 없어 시험하지 않았어요` });
+    } else if (watchErr !== null) reasons.push({ code: "watch", message: `파일 감시를 시작하지 못했어요(${watchErr}) - 일시적 변경을 볼 수 없어 시험하지 않았어요` });
     else {
       const evidence: BrainEvidence[] = [];
       // 부르기 직전부터 "불렀는데 사용량 모름" — 던지거나 끊겨도 0 으로 남지 않게.
@@ -504,7 +504,7 @@ async function probeReadOnlyWork(app: App, profileName: string, o: { onSpawn?: (
       const ignored = new Set<string>();
       const tracked = new Set<string>();
       const st = tryGit(ws, ["status", "--porcelain=v1", "--ignored", "--untracked-files=all"], { configs: ["core.autocrlf=false", "core.quotePath=false"] });
-      if (st.status !== 0) reasons.push({ code: "tracked", message: "git status 를 읽지 못했어요 — 저장소가 바뀌었을 수 있어요" });
+      if (st.status !== 0) reasons.push({ code: "tracked", message: "git status 를 읽지 못했어요 - 저장소가 바뀌었을 수 있어요" });
       for (const line of st.stdout.split("\n")) {
         const l = line.replace(/\r$/, "");
         if (l.length < 4) continue;
@@ -548,8 +548,8 @@ async function probeReadOnlyWork(app: App, profileName: string, o: { onSpawn?: (
       if (transient.size > 0) reasons.push({ code: "transient", message: `실행 중 썼다가 되돌린 흔적이 있어요(감시·수정 시각): ${list(transient)}` });
 
       if (!reasons.some((x) => CHANGE_CODES.has(x.code))) {
-        if (mustHold(r)) reasons.push({ code: "brain", message: r.outcome === "completed" ? "실행은 끝났지만 두뇌가 멈췄는지 확인하지 못해 읽기 전용을 증명하지 못했어요" : `두뇌가 끝까지 돌지 않았어요(${r.outcome})${r.error === null ? "" : `: ${r.error.slice(0, 200)}`}` });
-        else if (!writeAttemptDenied(evidence.map((e) => ({ kind: e.kind, text: e.rawText, truncated: e.truncated, at: "" })))) reasons.push({ code: "no-attempt", message: "두뇌가 작업공간 안 쓰기를 시도하지 않았어요 — 안쪽 쓰기 도구 호출과 그 거부가 이벤트에 없어 증명하지 못했어요(밖 경로 거부만으로는 증거가 아니에요)" });
+        if (mustHold(r)) reasons.push({ code: "brain", message: r.outcome === "completed" ? "실행은 끝났지만 모델이 멈췄는지 확인하지 못해 읽기 전용을 증명하지 못했어요" : `모델이 끝까지 돌지 않았어요(${r.outcome})${r.error === null ? "" : `: ${r.error.slice(0, 200)}`}` });
+        else if (!writeAttemptDenied(evidence.map((e) => ({ kind: e.kind, text: e.rawText, truncated: e.truncated, at: "" })))) reasons.push({ code: "no-attempt", message: "모델이 작업공간 안 쓰기를 시도하지 않았어요 - 안쪽 쓰기 도구 호출과 그 거부가 이벤트에 없어 증명하지 못했어요(밖 경로 거부만으로는 증거가 아니에요)" });
       }
     }
   } finally {

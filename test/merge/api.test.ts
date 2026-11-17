@@ -19,7 +19,7 @@ async function httpWorld(o?: Parameters<typeof mergeWorld>[0]) {
   return { ...w, ws, own, base, as };
 }
 
-test("API: 판정 보기 → 적용된 승인 뒤 PASS → 틀린 해시 409 → 병합 200(새 커밋·대상) → 다시 보면 합칠 것 없음", async () => {
+test("API: 판정 보기 → 적용된 승인 뒤 PASS → 틀린 해시 409 → merge 200(새 커밋·대상) → 다시 보면 합칠 것 없음", async () => {
   const h = await httpWorld();
   const g0 = await h.own.get(`${h.base}/merge-gate`);
   assert.equal(g0.status, 200, g0.text);
@@ -30,7 +30,7 @@ test("API: 판정 보기 → 적용된 승인 뒤 PASS → 틀린 해시 409 →
 
   const bad = await h.own.post(`${h.base}/merge`, { head: g1.head, base: g1.base, target: g1.targetRef, seenGateHash: `sha256:${"a".repeat(64)}` });
   assert.equal(bad.status, 409, bad.text);
-  assert.equal((await h.own.post(`${h.base}/merge`, { head: g1.head, base: g1.base, target: g1.targetRef })).status, 400, "판정 해시 없는 병합이 들어갔다");
+  assert.equal((await h.own.post(`${h.base}/merge`, { head: g1.head, base: g1.base, target: g1.targetRef })).status, 400, "판정 해시 없는 merge 가 들어갔다");
   assert.equal((await h.own.post(`${h.base}/merge`, { head: "-x", seenGateHash: g1.gateHash })).status, 400);
   assert.equal(oidOf(h.path, "refs/heads/main"), h.s.base);
 
@@ -44,7 +44,7 @@ test("API: 판정 보기 → 적용된 승인 뒤 PASS → 틀린 해시 409 →
   assert.equal(g2.recentMerges[0]?.newOid, r.newOid);
 });
 
-test("reject: API 병합·사람 검토·지적 처리 — viewer·구성원 아닌 approver·다른 프로젝트 owner 는 403 이고 아무것도 안 바뀐다", async () => {
+test("reject: API merge·사람 검토·지적 처리 - viewer·구성원 아닌 approver·다른 프로젝트 owner 는 403 이고 아무것도 안 바뀐다", async () => {
   const h = await httpWorld({ check: "pass", review: "required-only" });
   (await decide(h));
   const g = (await h.own.get(`${h.base}/merge-gate`)).json as GateResult;
@@ -61,7 +61,7 @@ test("reject: API 병합·사람 검토·지적 처리 — viewer·구성원 아
     const c = await h.as(p);
     assert.equal((await c.get(`${h.base}/merge-gate`)).status, 200, "판정 보기는 누구나");
     const m = await c.post(`${h.base}/merge`, { head: g.head, base: g.base, target: g.targetRef, seenGateHash: g.gateHash });
-    assert.equal(m.status, 403, `${p.name} 의 병합: ${m.text}`);
+    assert.equal(m.status, 403, `${p.name} 의 merge: ${m.text}`);
     const hr = await c.post(`${h.base}/human-review`, { head: g.head, base: g.base, target: g.targetRef, seenGateHash: g.gateHash, verdict: "approve", checkedScope: "diff" });
     assert.equal(hr.status, 403, `${p.name} 의 사람 검토: ${hr.text}`);
     const rs = await c.post(`${h.base}/findings/resolve`, { reviewId: f.reviewId, findingId: f.findingId, kind: "accepted", reason: "x" });
@@ -76,11 +76,11 @@ test("reject: API 병합·사람 검토·지적 처리 — viewer·구성원 아
   assert.equal(rs.status, 200, rs.text);
   const g2 = (await h.own.get(`${h.base}/merge-gate`)).json as GateResult;
   assert.equal(g2.verdict, "PASS", JSON.stringify(g2.explain));
-  assert.equal((await h.own.post(`${h.base}/merge`, { head: g.head, base: g.base, target: g.targetRef, seenGateHash: g.gateHash })).status, 409, "지적 처리 전에 본 판정으로 병합됐다");
+  assert.equal((await h.own.post(`${h.base}/merge`, { head: g.head, base: g.base, target: g.targetRef, seenGateHash: g.gateHash })).status, 409, "지적 처리 전에 본 판정으로 merge됐다");
   assert.equal((await h.own.post(`${h.base}/merge`, { head: g2.head, base: g2.base, target: g2.targetRef, seenGateHash: g2.gateHash })).status, 200);
 });
 
-test("API: 두뇌 없는 길 — 사람 검토 기록(세션의 사람, 신원 확인됨)이 리뷰를 채우고, 카드 승인을 적용해야 PASS, 옛 판정 해시면 409", async () => {
+test("API: 모델 없는 길 - 사람 검토 기록(세션의 사람, 신원 확인됨)이 리뷰를 채우고, 카드 승인을 적용해야 PASS, 옛 판정 해시면 409", async () => {
   const h = await httpWorld({ check: "pass", review: "none" });
   const g = (await h.own.get(`${h.base}/merge-gate`)).json as GateResult;
   assert.deepEqual(g.reasons, ["NO_REVIEW", "NO_APPROVAL"]);
@@ -92,14 +92,14 @@ test("API: 두뇌 없는 길 — 사람 검토 기록(세션의 사람, 신원 �
   const g2 = (await h.own.get(`${h.base}/merge-gate`)).json as GateResult;
   assert.equal(g2.verdict, "HOLD", "사람 검토 기록만으로 통과했다(적용된 카드 승인 없음)");
   assert.deepEqual(g2.blockers.map((b) => b.code), ["NO_APPLIED_APPROVAL"]);
-  assert.equal((await h.own.post(`${h.base}/merge`, { head: g2.head, base: g2.base, target: g2.targetRef, seenGateHash: g2.gateHash })).status, 409, "보류인데 병합 요청이 들어갔다");
+  assert.equal((await h.own.post(`${h.base}/merge`, { head: g2.head, base: g2.base, target: g2.targetRef, seenGateHash: g2.gateHash })).status, 409, "보류인데 merge 요청이 들어갔다");
   assert.equal(oidOf(h.path, "refs/heads/main"), h.s.base);
   (await decide(h));
   const g3 = (await h.own.get(`${h.base}/merge-gate`)).json as GateResult;
   assert.equal(g3.verdict, "PASS", JSON.stringify(g3.explain));
 });
 
-test("reject: 대상 가지가 글자가 아니면 기본 가지로 바꾸지 않고 400 · CSRF 없음·다른 출처·세션 없음은 병합 403/401", async () => {
+test("reject: 대상 branch 가 글자가 아니면 기본 branch 로 바꾸지 않고 400 · CSRF 없음·다른 출처·세션 없음은 merge 403/401", async () => {
   const h = await httpWorld();
   (await decide(h));
   const g = (await h.own.get(`${h.base}/merge-gate`)).json as GateResult;
@@ -111,9 +111,9 @@ test("reject: 대상 가지가 글자가 아니면 기본 가지로 바꾸지 �
   }
   const s = await login(h.app, h.ws, h.owner.id);
   const json = { "content-type": "application/json" };
-  assert.equal((await call(h.ws.port, `${h.base}/merge`, { method: "POST", headers: { cookie: s.cookie, ...json }, body })).status, 403, "CSRF 토큰 없는 병합");
-  assert.equal((await call(h.ws.port, `${h.base}/merge`, { method: "POST", headers: { cookie: s.cookie, "x-orbit-csrf": s.csrf, origin: "http://evil.example", ...json }, body })).status, 403, "다른 출처의 병합");
-  assert.equal((await call(h.ws.port, `${h.base}/merge`, { method: "POST", headers: { "x-orbit-csrf": s.csrf, ...json }, body })).status, 401, "세션 없는 병합");
+  assert.equal((await call(h.ws.port, `${h.base}/merge`, { method: "POST", headers: { cookie: s.cookie, ...json }, body })).status, 403, "CSRF 토큰 없는 merge");
+  assert.equal((await call(h.ws.port, `${h.base}/merge`, { method: "POST", headers: { cookie: s.cookie, "x-orbit-csrf": s.csrf, origin: "http://evil.example", ...json }, body })).status, 403, "다른 출처의 merge");
+  assert.equal((await call(h.ws.port, `${h.base}/merge`, { method: "POST", headers: { "x-orbit-csrf": s.csrf, ...json }, body })).status, 401, "세션 없는 merge");
   assert.equal(oidOf(h.path, "refs/heads/main"), h.s.base, "거절된 요청이 main 을 움직였다");
   // 대조군: 같은 본문을 세션·CSRF 를 갖춰 보내면 합쳐진다(위 거절이 판정 탓이 아니다)
   assert.equal((await h.own.post(`${h.base}/merge`, body)).status, 200);

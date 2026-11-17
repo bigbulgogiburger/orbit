@@ -59,7 +59,7 @@ else { for await(const chunk of process.stdin) {} appendFileSync(${JSON.stringif
 
 const hardened = (p: BrainProfile): BrainProfile => ({ ...p, permission: "read-only", options: { ...p.options, noTools: true, allowBash: false, diagnosis: true, allowedTools: [], toolsets: [] } });
 
-test("r1 codex(ORB-234): 실제 codexArgs 대역 CLI의 command_execution 대조 후 같은 두뇌의 오브 제안은 실행하되 도구 흔적이 있으면 결과를 버리고 HOLD", async () => {
+test("r1 codex(ORB-234): 실제 codexArgs 대역 CLI의 command_execution 대조 후 같은 모델의 오브 제안은 실행하되 도구 흔적이 있으면 결과를 버리고 HOLD", async () => {
   const w = await world();
   const fixture = commandCli();
   const p = saveBrain(w.app, { name: "r1-codex", kind: "codex", cli: fixture.cli, timeoutSec: 30 }, "test");
@@ -72,7 +72,7 @@ test("r1 codex(ORB-234): 실제 codexArgs 대역 CLI의 command_execution 대조
   assert.equal(fixture.seen().length, 1);
   const response = await w.c.post(w.url, { prompt: "가짜 왕관", brain: p.name });
   assert.equal(response.status, 409, response.text);
-  assert.equal(fixture.seen().length, 2, "ORB-234: Codex 도 오브 제안에 쓴다 — CLI 를 한 번 실행한다");
+  assert.equal(fixture.seen().length, 2, "ORB-234: Codex 도 오브 제안에 쓴다 - CLI 를 한 번 실행한다");
   assert.deepEqual(fixture.seen()[1]!.slice(-codexArgs(hardened(p)).length), codexArgs(hardened(p)), "같은 잠금 인자로 부른다");
   const runs = listRuns(w.app, { agentId: w.agent.id });
   assert.equal(runs.length, 1);
@@ -80,7 +80,7 @@ test("r1 codex(ORB-234): 실제 codexArgs 대역 CLI의 command_execution 대조
   assert.equal(getAgent(w.app, w.agent.id).look, null);
 });
 
-test("r1 tool-event: 허용 두뇌의 대역이 실제 codexArgs 경로에서 command_execution을 내면 정상 JSON이어도 HOLD", async () => {
+test("r1 tool-event: 허용 모델의 대역이 실제 codexArgs 경로에서 command_execution을 내면 정상 JSON이어도 HOLD", async () => {
   const w = await world();
   const fixture = commandCli();
   const original = adapterOf("fake")!;
@@ -122,10 +122,10 @@ test("r1 unavailable: 건강검진 실패·run 호출 0은 원장 none, 이후 �
     assert.equal(cost.inTok, 0);
     assert.equal(cost.outTok, 0);
   } finally { registerAdapter(original); }
-  assert.equal((await w.c.post(w.url, { prompt: "가짜 왕관" })).status, 200, "다른 정상 두뇌로 같은 프로젝트에서 다시 제안할 수 있다");
+  assert.equal((await w.c.post(w.url, { prompt: "가짜 왕관" })).status, 200, "다른 정상 모델로 같은 프로젝트에서 다시 제안할 수 있다");
 });
 
-test("r1 unknown: 실제 실행한 두뇌의 사용량 모름은 여전히 BUDGET_UNKNOWN_USAGE", async () => {
+test("r1 unknown: 실제 실행한 모델의 사용량 모름은 여전히 BUDGET_UNKNOWN_USAGE", async () => {
   const w = await world();
   const original = adapterOf("fake")!;
   registerAdapter({ ...original, run: async () => ({ ...emptyRun("failed", "가짜 실행 뒤 사용량 모름"), providerStopped: true }) });

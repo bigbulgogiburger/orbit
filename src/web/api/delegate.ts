@@ -18,7 +18,7 @@ function mustApprove(app: App, person: Person, projectId: string | null): void {
 const ROOT = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 
 route("POST", "/api/work/:id/delegate", async ({ app, params, body, person, actor }) => {
-  const w = getWork(app, idOf(params.id, "일감"));
+  const w = getWork(app, idOf(params.id, "이슈"));
   mustApprove(app, person, w.projectId);
   const agentId = body.agentId === undefined || body.agentId === null || body.agentId === "" ? null : idOf(body.agentId, "에이전트");
   let repoRoot: string | null = null;
@@ -27,7 +27,7 @@ route("POST", "/api/work/:id/delegate", async ({ app, params, body, person, acto
     repoRoot = body.repoRoot;
   }
   const seenVersion = body.version === undefined ? undefined : intIn(body.version, "version", 1, Number.MAX_SAFE_INTEGER);
-  const s = (await beginDelegate(app, { workItemId: w.id, agentId, repoRoot, seenVersion, actor, trigger: "human", reason: "웹에서 사람이 맡김", beforeStart: () => mustApprove(app, person, w.projectId) }));
+  const s = (await beginDelegate(app, { workItemId: w.id, agentId, repoRoot, seenVersion, actor, trigger: "human", reason: "웹에서 사람이 위임", beforeStart: () => mustApprove(app, person, w.projectId) }));
   return { runId: s.runId, status: s.status, hold: s.hold, note: SANDBOX_NOTE };
 });
 
@@ -44,7 +44,7 @@ route("GET", "/api/runs/:id", ({ app, params }) => {
 });
 
 route("GET", "/api/work/:id/runs", ({ app, params }) => {
-  const id = idOf(params.id, "일감");
+  const id = idOf(params.id, "이슈");
   // 이 일감의 착수 카드(같은 대상 = 같은 card_id) 최근 5개 — 다른 일감의 카드가 많아도 빠지지 않게 card_id 로 바로 찾는다.
   sweepExpired(app);
   // 표시용 사실 — 쓰기 거부와 같은 근거 실행의 요청 상태. 기존 id는 열린 요청에만 준다.

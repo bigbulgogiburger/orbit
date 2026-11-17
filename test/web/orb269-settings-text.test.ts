@@ -39,7 +39,7 @@ function serverActions(): Set<string> {
 
 test("ORB-269 감사 동작 표: 서버가 남기는 동작 이름이 표에 다 있고, 화면 글에 영어 코드가 없다 · 상속 이름도 글", () => {
   const actions = serverActions();
-  assert.ok(actions.size > 150, `동작을 너무 적게 찾았다(${actions.size}) — 훑기 정규식이 깨졌다`);
+  assert.ok(actions.size > 150, `동작을 너무 적게 찾았다(${actions.size}) - 훑기 정규식이 깨졌다`);
   const missing = [...actions].filter((a) => !Object.hasOwn(AUDIT_ACTION, a));
   assert.deepEqual(missing, [], "표에 없는 동작");
   for (const [code, text] of Object.entries(AUDIT_ACTION)) {
@@ -59,7 +59,7 @@ test("ORB-269 감사 기록 화면: 본문은 이름표·대상 이름, 원래 �
   const s = ui("pages/settings.tsx");
   assert.match(s, /<span className="text-sm">\{auditActionText\(e\.action\)\}<\/span>/);
   assert.match(s, /\{name\(e\) && <span [^>]*>\{name\(e\)\}<\/span>\}/);
-  assert.match(s, /<code className="font-mono text-\[11px\] text-muted-foreground" title="동작 코드 — 문의할 때 알려 주세요">\{e\.action\}<\/code>/);
+  assert.match(s, /<code className="font-mono text-\[11px\] text-muted-foreground" title="동작 코드 - 문의할 때 알려 주세요">\{e\.action\}<\/code>/);
   assert.doesNotMatch(s, /bg-secondary px-1\.5 py-0\.5 font-mono text-\[12px\] text-secondary-foreground">\{e\.action\}/, "영어 코드 칩이 본문으로 남았다");
   assert.match(s, /onClick=\{rememberScroll\}\n\s+href=\{subjectHref\(e\.subject\)!\}/);
   assert.match(s, /requestAnimationFrame\(\(\) => window\.scrollTo\(\{ top: y \}\)\)/);
@@ -97,7 +97,7 @@ test("ORB-269 GitHub 연결 확인: 401 → 토큰 거절 + 「바꾸기」, 404
   await setTrackerSecret(app, t.id, "token", TOKEN, "test");
   const bad = await probeGithubTracker(app, t.id, "test");
   assert.deepEqual([bad.ok, bad.cause], [false, "token-rejected"]);
-  assert.match(bad.message, /토큰을 받아들이지 않았어요\(HTTP 401\) — 트래커 줄의 토큰 칸에서 새 토큰을 넣어 주세요/);
+  assert.match(bad.message, /토큰을 받아들이지 않았어요\(HTTP 401\) - 트래커 줄의 토큰 칸에서 새 토큰을 넣어 주세요/);
   assert.doesNotMatch(bad.message, /「바꾸기」/, "토큰을 지우면 없는 단추를 가리킨다(ORB-292 S68)");
   assert.deepEqual(getTracker(app, t.id).lastGithubProbe, bad, "마지막 결과가 줄에 남지 않았다");
   status = 404;
@@ -107,7 +107,7 @@ test("ORB-269 GitHub 연결 확인: 401 → 토큰 거절 + 「바꾸기」, 404
   status = 200;
   const ok = await probeGithubTracker(app, t.id, "test");
   assert.deepEqual([ok.ok, ok.cause], [true, "ok"]);
-  assert.match(ok.message, /^읽기만 했어요 — /);
+  assert.match(ok.message, /^읽기만 했어요 - /);
   assert.equal(getTracker(app, t.id).lastGithubProbe?.ok, true);
   for (const p of [none, bad, lost, ok]) {
     assert.doesNotMatch(p.message, /다$|하세요|했다/, "해요체가 아니다");
@@ -117,7 +117,7 @@ test("ORB-269 GitHub 연결 확인: 401 → 토큰 거절 + 「바꾸기」, 404
   assert.equal(db.includes(TOKEN), false);
 });
 
-test("ORB-269 연결 확인 문장 고르기(순수): 403·5xx·네트워크·gh 없음·gh 실패·환경변수 빔·금고 못 읽음", () => {
+test("ORB-269 연결 확인 문장 고르기(순수): 403·5xx·네트워크·gh 없음·gh 실패·환경변수 빔·시크릿 저장소 못 읽음", () => {
   const at = "2026-11-15T00:00:00.000Z";
   const yes = { ok: true } as const;
   assert.equal(githubProbeOf("o/n", "token", yes, { ok: false, status: 403 }, at).cause, "token-rejected");
@@ -143,19 +143,19 @@ test("ORB-269 같은 트래커를 또 붙이면 해요체 + 내부 키 접두 �
 test("ORB-269 트래커 화면: GitHub 줄에 마지막 연결 확인 결과(기호·시각) · 평문 http 체크를 켜면 바로 경고", () => {
   const t = ui("pages/trackers.tsx");
   assert.match(t, /t\.kind === "github" && \([\s\S]{0,300}t\.lastGithubProbe\.ok \? "✓ " : "✕ "[\s\S]{0,120}t\.lastGithubProbe\.message/);
-  assert.match(t, /warnWhenChecked: "⚠ 켰어요 — 이 PC 밖 http 주소면 토큰과 이슈 내용이 암호화 없이 나가요\."/);
+  assert.match(t, /warnWhenChecked: "⚠ 켰어요 - 이 PC 밖 http 주소면 토큰과 이슈 내용이 암호화 없이 나가요\."/);
   const f = ui("components/spec-form.tsx");
   assert.match(f, /\{f\.hint && <span className="block text-xs text-muted-foreground">\{f\.hint\}<\/span>\}/, "체크박스 설명이 화면에 없다");
   assert.match(f, /\{f\.warnWhenChecked && vals\[f\.name\] === true && \(\n\s+<span role="alert"/);
 });
 
-test("ORB-269 창구: 시험 발송이 배송 기록에 '시험' 줄 · 상한 칸에 보이는 이름표 · 토큰 없음 뜻은 글로", () => {
+test("ORB-269 알림 채널: 시험 발송이 배송 기록에 '시험' 줄 · 상한 칸에 보이는 이름표 · 토큰 없음 뜻은 글로", () => {
   const c = ui("pages/channels.tsx");
   assert.match(c, /function DeliveryLog\(\{ ch \}: \{ ch: ChannelView \}\)/);
   assert.match(c, /if \(deliveries\.length === 0 && queued\.length === 0 && test === null\) return <EmptyState/);
   assert.match(c, /<Tone tone="info">시험<\/Tone>/);
   assert.match(c, /<label htmlFor=\{`cap-\$\{ch\.id\}`\} className="text-xs text-muted-foreground">하루 비긴급 상한<\/label>/);
   assert.doesNotMatch(c, /aria-label="하루 비긴급 상한"/, "이름표가 aria-label 에만");
-  assert.match(c, /!ch\.secretPresent && <span className="w-full text-xs text-bad">데몬 환경에 이 이름의 값이 없어요 — 지금 보내면 실패해요/);
+  assert.match(c, /!ch\.secretPresent && <span className="w-full text-xs text-bad">데몬 환경에 이 이름의 값이 없어요 - 지금 보내면 실패해요/);
   assert.match(c, /warnWhenChecked: "⚠ 켰어요/);
 });

@@ -29,7 +29,7 @@ async function world(opts: Parameters<typeof cardScenario>[0] = { check: "pass",
   return { s, app, owner, project, root, ws, o, base };
 }
 
-test("웹 카드 발급은 증거 읽기(맥락·화면 — patch-id·diff)를 일꾼에서 한다 — 데몬 스레드에서 동기로 부르지 않고, 결과는 같다(#55)", async () => {
+test("웹 카드 발급은 증거 읽기(맥락·화면 - patch-id·diff)를 일꾼에서 한다 - 데몬 스레드에서 동기로 부르지 않고, 결과는 같다(#55)", async () => {
   const { o, base } = await world();
   const calls: string[][] = [];
   gitSpawns.sync = calls;
@@ -121,7 +121,7 @@ test("git 카드: 새 커밋 뒤에는 새 변경의 카드라 옛 답은 이 �
   assert.notEqual(c1.cardId, c0.cardId, "새 커밋인데 같은 카드다");
   assert.deepEqual([c1.latest, c1.versions], [0, []], "옛 답이 새 변경의 카드에 붙었다");
   assert.notEqual(c1.viewHash, c0.viewHash);
-  assert.ok((c1.view?.gaps.length ?? 0) > 0, "새 tree 의 검사 영수증이 없는데 빈틈이 없다");
+  assert.ok((c1.view?.gaps.length ?? 0) > 0, "새 tree 의 검사 기록이 없는데 미확인 항목이 없다");
   assert.notEqual(c1.view?.recommend.answer, "approve");
   const old = c1.others?.find((x) => x.cardId === c0.cardId);
   assert.deepEqual([old?.state, old?.answer], ["APPLIED", "approve"], "옛 카드가 다른 변경 목록에 없다");
@@ -142,7 +142,7 @@ test("git 카드: 새 커밋 뒤에는 새 변경의 카드라 옛 답은 이 �
   assert.deepEqual(back.versions?.map((v) => [v.state, v.applied, v.fresh]), [["APPLIED", true, true]]);
 });
 
-test("reject: 카드를 낸 뒤 근거가 바뀌면(사람이 필수 지적을 처리) 옛 화면 해시로 웹에서 답할 수 없다 — CLI 처럼 지금 화면과 비교한다(VIEW_CHANGED, 기록 없음)", async () => {
+test("reject: 카드를 낸 뒤 근거가 바뀌면(사람이 필수 지적을 처리) 옛 화면 해시로 웹에서 답할 수 없다 - CLI 처럼 지금 화면과 비교한다(VIEW_CHANGED, 기록 없음)", async () => {
   const { s, o, base } = await world({ check: "pass", review: "required-only" });
   const c0 = (await o.get(`${base}/card`)).json as CardState;
   assert.equal(c0.view?.recommend.answer, "reject");
@@ -211,7 +211,7 @@ test("저장소 범위: 다른 프로젝트의 rootCommit·없는 프로젝트·
   assert.deepEqual(c.versions, [], "거절된 요청(400·404)이 카드를 만들었다");
 });
 
-test("검사·리뷰 버튼: 사람이 누른 검사는 영수증(PASS), 리뷰는 기록을 남기고 감사 기록에 남는다", async () => {
+test("검사·리뷰 버튼: 사람이 누른 검사는 검사 기록(PASS), 리뷰는 기록을 남기고 감사 기록에 남는다", async () => {
   const { o, base } = await world({ check: "none", review: "none" });
   const before = (await o.get(`${base}/card`)).json as CardState;
   assert.notEqual(before.view?.checks.state, "PASS");

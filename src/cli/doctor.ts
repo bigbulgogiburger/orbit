@@ -80,12 +80,12 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
   // ── 실행 환경
   const [major = 0, minor = 0] = process.versions.node.split(".").map(Number);
   const nodeOk = major > MIN_NODE[0] || (major === MIN_NODE[0] && minor >= MIN_NODE[1]);
-  add("실행 환경", "Node.js", nodeOk ? "ok" : "fail", `${process.versions.node}${nodeOk ? "" : ` — ${MIN_NODE.join(".")} 이상이 필요하다`} · ${process.platform}-${process.arch}`);
+  add("실행 환경", "Node.js", nodeOk ? "ok" : "fail", `${process.versions.node}${nodeOk ? "" : ` - ${MIN_NODE.join(".")} 이상이 필요하다`} · ${process.platform}-${process.arch}`);
   const deps = runtimeDeps();
   add("실행 환경", "Orbit 묶음", deps === 0 ? "ok" : "warn", `${VERSION} · 런타임 의존성 ${deps ?? "?"}개${deps === 0 ? "(npm 없이 돈다)" : ""}`);
   const git = which("git", cenv);
   const gitVer = git === null ? null : versionOf("git", cenv);
-  add("실행 환경", "git", git === null ? "fail" : "ok", git === null ? "PATH 에서 찾지 못했다 — git 이 있어야 검사·카드가 돈다" : `${gitVer ?? "버전 모름"} (${git})`);
+  add("실행 환경", "git", git === null ? "fail" : "ok", git === null ? "PATH 에서 찾지 못했다 - git 이 있어야 검사·카드가 돈다" : `${gitVer ?? "버전 모름"} (${git})`);
 
   // ── 설정 폴더·데몬
   add("설정", "설정 폴더", "info", `${home}${env.ORBIT_HOME !== undefined && env.ORBIT_HOME !== "" ? " (ORBIT_HOME)" : ""}`);
@@ -96,31 +96,31 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
     add("설정", "쓰기", "fail", `설정 폴더에 쓰지 못했다: ${(e as Error).message}`);
   }
   const d = await runningDaemon(home);
-  add("설정", "데몬", d === null ? "info" : "ok", d === null ? "떠 있지 않다 — orbit up 으로 띄운다" : `떠 있다 · 127.0.0.1:${d.port} · pid ${d.pid}`);
+  add("설정", "데몬", d === null ? "info" : "ok", d === null ? "떠 있지 않다 - orbit up 으로 띄운다" : `떠 있다 · 127.0.0.1:${d.port} · pid ${d.pid}`);
 
   // ── 두뇌·리뷰 에이전트(없어도 된다 — 검사·카드·머지 게이트는 두뇌 없이 돈다)
   const trust = codexTrustSnapshot(env);
   const paths = orbitTrustPaths(trust, home);
-  add("두뇌", "Codex 저장소 신뢰", "info", paths === null
-    ? "사용자 Codex trust 항목을 확인하지 못했다(설정 읽기 실패 또는 크기 상한 초과) — 자동 수정하지 않는다"
+  add("모델", "Codex 저장소 신뢰", "info", paths === null
+    ? "사용자 Codex trust 항목을 확인하지 못했다(설정 읽기 실패 또는 크기 상한 초과) - 자동 수정하지 않는다"
     : `알아본 표 기준, Orbit 시험·위임 저장소로 보이는 trusted 항목 ${paths.length}개(경로 이름으로 추정, Orbit이 만들었다는 증거는 아님). ${paths.join(" · ")} · ${trust.file}에서 사용자가 검토한다. 자동 삭제하지 않는다`);
   for (const b of listBrains(app)) {
     if (b.unsupported) continue;
-    if (b.kind === "codex" && b.windowsSandbox === "unelevated") add("두뇌", `${b.name} Windows 샌드박스`, "warn", CODEX_WEAK_ISOLATION);
+    if (b.kind === "codex" && b.windowsSandbox === "unelevated") add("모델", `${b.name} Windows 샌드박스`, "warn", CODEX_WEAK_ISOLATION);
     if (!NO_EXEC_PROBE.has(b.kind)) {
       // CLI 두뇌: 실행하지 않고 찾기만(허용 목록 환경 — 모델 키·토큰 없이). 버전·로그인 확인은 화면의 두뇌 검진이 그 CLI 를 실행해 한다.
       const cli = cliOf(b);
       const at = which(cli, cenv);
-      add("두뇌", b.name, at === null ? "warn" : "ok", `${b.label} · ${at === null ? `${cli} 을 PATH 에서 찾지 못했다` : `${cli} 찾음 (${at}) — 실행해 보지는 않았다(검진은 화면의 두뇌 검진)`}`);
-      if (at !== null) egress.push({ what: `두뇌 CLI ${b.name}`, to: "그 CLI 가 스스로 정한 곳(모델 회사 서버 등)", when: "이 두뇌에 위임·요약을 맡길 때" });
+      add("모델", b.name, at === null ? "warn" : "ok", `${b.label} · ${at === null ? `${cli} 을 PATH 에서 찾지 못했다` : `${cli} 찾음 (${at}) - 실행해 보지는 않았다(헬스 체크는 화면의 모델 헬스 체크)`}`);
+      if (at !== null) egress.push({ what: `모델 CLI ${b.name}`, to: "그 CLI 가 스스로 정한 곳(모델 회사 서버 등)", when: "이 모델로 위임·요약을 돌릴 때" });
       continue;
     }
     const p = await probeBrain(app, b);
     const why = p.checks.find((c) => c.level === "error")?.message ?? p.checks.find((c) => c.level === "warn")?.message;
-    add("두뇌", b.name, p.status === "pass" ? "ok" : "warn", `${b.label} · ${p.status === "pass" ? `사용 가능${p.version === null ? "" : ` (${p.version})`}` : `${p.status === "warn" ? "주의" : "사용 불가"}${why === undefined ? "" : ` — ${why}`}`}`);
+    add("모델", b.name, p.status === "pass" ? "ok" : "warn", `${b.label} · ${p.status === "pass" ? `사용 가능${p.version === null ? "" : ` (${p.version})`}` : `${p.status === "warn" ? "주의" : "사용 불가"}${why === undefined ? "" : ` - ${why}`}`}`);
     if (b.kind === "orbit") {
       const c = orbitConfig(b);
-      if (!("error" in c)) egress.push({ what: `Orbit 두뇌 ${b.name}(모델 API, 키 이름 ${c.keyEnv})`, to: c.host, when: "이 두뇌에 위임·리뷰·요약을 맡길 때" });
+      if (!("error" in c)) egress.push({ what: `Orbit 모델 ${b.name}(모델 API, 키 이름 ${c.keyEnv})`, to: c.host, when: "이 모델로 위임·리뷰·요약을 돌릴 때" });
     }
   }
   let agents: ReturnType<typeof loadAgents> | null = null;
@@ -141,13 +141,13 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
   for (const l of listLocations(app)) {
     if (l.kind === "local") continue;
     const t = last[l.kind];
-    add("실행 장소", l.name, t === null ? "info" : t.ok ? "ok" : "warn", `${l.kind} · ${t === null ? "아직 검진 안 함(orbit exec doctor)" : t.ok ? `마지막 검진 사용 가능 (${t.version ?? "?"})` : `마지막 검진 사용 불가 — ${t.reason ?? ""}`}`);
-    if (l.kind === "ssh") egress.push({ what: `ssh 실행 장소 ${l.name}`, to: `${l.config.host}${l.config.port === null ? "" : `:${l.config.port}`}`, when: "이 장소를 고른 두뇌가 돌 때" });
+    add("실행 환경", l.name, t === null ? "info" : t.ok ? "ok" : "warn", `${l.kind} · ${t === null ? "아직 헬스 체크 안 함(orbit exec doctor)" : t.ok ? `마지막 헬스 체크 사용 가능 (${t.version ?? "?"})` : `마지막 헬스 체크 사용 불가 - ${t.reason ?? ""}`}`);
+    if (l.kind === "ssh") egress.push({ what: `ssh 실행 환경 ${l.name}`, to: `${l.config.host}${l.config.port === null ? "" : `:${l.config.port}`}`, when: "이 장소를 고른 모델이 돌 때" });
     if (l.kind === "docker") {
       // docker run 은 이미지가 이 PC 에 없으면 레지스트리에서 받는다(컨테이너의 --network none 과 상관없다) — 폐쇄망이면 docker load 로 미리 넣어 둔다.
-      egress.push({ what: `docker 실행 장소 ${l.name}의 이미지 ${l.config.image}`, to: `${registryOf(l.config.image)}(이미지 레지스트리)`, when: "이 장소에서 처음 돌 때 이미지가 이 PC 에 없으면 docker 가 받는다" });
-      if (l.config.context !== null) egress.push({ what: `docker 실행 장소 ${l.name}의 context ${l.config.context}`, to: "그 docker context 가 가리키는 docker 엔진", when: "이 장소를 쓸 때 docker CLI 가 그 엔진에 붙는다" });
-      if (l.config.brainNetwork === "bridge") egress.push({ what: `docker 실행 장소 ${l.name}의 두뇌(bridge)`, to: "컨테이너 안 두뇌가 정한 곳", when: "이 장소에서 두뇌가 돌 때(검사는 늘 네트워크 없음)" });
+      egress.push({ what: `docker 실행 환경 ${l.name}의 이미지 ${l.config.image}`, to: `${registryOf(l.config.image)}(이미지 레지스트리)`, when: "이 장소에서 처음 돌 때 이미지가 이 PC 에 없으면 docker 가 받는다" });
+      if (l.config.context !== null) egress.push({ what: `docker 실행 환경 ${l.name}의 context ${l.config.context}`, to: "그 docker context 가 가리키는 docker 엔진", when: "이 장소를 쓸 때 docker CLI 가 그 엔진에 붙는다" });
+      if (l.config.brainNetwork === "bridge") egress.push({ what: `docker 실행 환경 ${l.name}의 모델(bridge)`, to: "컨테이너 안 모델이 정한 곳", when: "이 장소에서 모델이 돌 때(검사는 늘 네트워크 없음)" });
     }
   }
 
@@ -157,13 +157,13 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
     const slackUrl = ch.kind === "slack" && ch.secretEnv !== null ? env[ch.secretEnv] : undefined;
     const to = ch.kind === "webhook" ? hostOf(ch.config.url) : ch.kind === "telegram" ? hostOf(ch.config.apiBase ?? DEFAULT_TELEGRAM_API) : hostOf(slackUrl === "" ? undefined : slackUrl);
     const secret = ch.secretEnv === null ? "" : ` · 비밀 ${ch.secretEnv} ${env[ch.secretEnv] !== undefined && env[ch.secretEnv] !== "" ? "있음" : "없음"}`;
-    add("알림 창구", ch.name, "info", `${ch.kind} → ${to} · ${ch.enabled ? "켜짐" : "꺼짐"}${secret}`);
-    if (ch.enabled) egress.push({ what: `알림 창구 ${ch.name}(${ch.kind})`, to, when: "알림을 보낼 때(카드 본문은 보내지 않는다)" });
+    add("알림 채널", ch.name, "info", `${ch.kind} → ${to} · ${ch.enabled ? "켜짐" : "꺼짐"}${secret}`);
+    if (ch.enabled) egress.push({ what: `알림 채널 ${ch.name}(${ch.kind})`, to, when: "알림을 보낼 때(카드 본문은 보내지 않는다)" });
   }
   for (const t of listTrackers(app)) {
     const to = t.kind === "github" ? t.auth === "token" ? "api.github.com" : "gh CLI 가 설정한 GitHub 호스트" : hostOf(t.config.baseUrl);
     add("트래커", t.display, "info", `${t.kind} → ${to} · ${t.intervalMin}분마다${t.tokenEnv === null ? "" : ` · 토큰 ${t.tokenEnv} ${t.tokenPresent ? "있음" : "없음"}`}${t.emailEnv === null ? "" : ` · 이메일 ${t.emailEnv} ${t.emailPresent ? "있음" : "없음"}`}`);
-    egress.push({ what: `트래커 ${t.display}(${t.kind})`, to, when: (t.kind === "jira" ? `인증·서버 정보 확인 또는 일감을 가져올 때(${t.intervalMin}분마다, 읽기만)` : `일감을 가져올 때(${t.intervalMin}분마다)·댓글을 남길 때`) + (t.exportNew ? " · 새 일감을 이슈로 만들 때(요약·Orbit 링크만, ORB-236)" : "") });
+    egress.push({ what: `트래커 ${t.display}(${t.kind})`, to, when: (t.kind === "jira" ? `인증·서버 정보 확인 또는 이슈를 가져올 때(${t.intervalMin}분마다, 읽기만)` : `이슈를 가져올 때(${t.intervalMin}분마다)·댓글을 남길 때`) + (t.exportNew ? " · 새 이슈를 이슈로 만들 때(요약·Orbit 링크만, ORB-236)" : "") });
   }
 
   // ── 병합 결과 올리기(ORB-199) — 승인된 저장소가 있으면 통틀어 한 줄. 여기서 git 을 띄우지 않고 원격 주소도 읽지 않는다(주소에 자격 정보가 들어 있을 수 있다).
@@ -177,7 +177,7 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
     }
   };
   if (anyRepo(() => readConfig(home).repos.length > 0) || anyRepo(() => listProjects(app, { includeArchived: true }).some((p) => p.repos.length > 0))) {
-    egress.push({ what: "git push(병합 결과 올리기)", to: "각 저장소에 git 으로 정해 둔 원격", when: "사람이 병합 뒤 push 를 누를 때만 — 미리 보기 때 원격 브랜치 끝을 읽고(ls-remote), 확인하면 그 commit 을 올린다. 강제·삭제·태그 없음" });
+    egress.push({ what: "git push(merge 결과 올리기)", to: "각 저장소에 git 으로 정해 둔 원격", when: "사람이 merge 뒤 push 를 누를 때만 - 미리 보기 때 원격 브랜치 끝을 읽고(ls-remote), 확인하면 그 commit 을 올린다. 강제·삭제·태그 없음" });
   }
 
   const sources = listSources(app);
@@ -186,7 +186,7 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
     const found = which(path, childEnv(env));
     if (found === null) continue;
     const v = await runArgv(found, ["-V"], { cwd: home, env: childEnv(env), timeoutSec: 5, maxBytes: 2000 });
-    add("관측 SSH", found, v.exitCode === 0 ? "ok" : "warn", (v.stdout + v.stderr).replace(/[\r\n]+/g, " ").slice(0, 160));
+    add("모니터링 SSH", found, v.exitCode === 0 ? "ok" : "warn", (v.stdout + v.stderr).replace(/[\r\n]+/g, " ").slice(0, 160));
   }
   for (const s of sources) {
     const c = s.connection;
@@ -199,21 +199,21 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
         to = `${c.region} 리전 logs (aws CLI, 사용자가 정한 곳만)`;
         when = "CloudWatch 로그 읽기·진단만 (배포·쓰기 없음)"; break;
       case "cli-template":
-        to = `${c.cloud} CLI 명령 틀 (켜진 틀만, 읽기만)`;
-        when = "적용 뒤 시험 읽기, 켜진 틀의 하트비트·진단만"; break;
-      default: throw new OrbitError("HOLD", "모르는 관측 원천 종류");
+        to = `${c.cloud} CLI 명령 템플릿 (켜진 템플릿만, 읽기만)`;
+        when = "적용 뒤 시험 읽기, 켜진 템플릿의 하트비트·진단만"; break;
+      default: throw new OrbitError("HOLD", "모르는 모니터링 소스 종류");
     }
-    egress.push({ what: `관측 원천 ${s.name}`, to, when });
-    add("관측", s.name, s.status === "unreadable" ? "warn" : "info", `${c.kind} · ${s.status}${s.problem ? ` · ${s.problem}` : ""}`);
+    egress.push({ what: `모니터링 소스 ${s.name}`, to, when });
+    add("모니터링", s.name, s.status === "unreadable" ? "warn" : "info", `${c.kind} · ${s.status}${s.problem ? ` · ${s.problem}` : ""}`);
     // 관측 CLI(ORB-144): which()·versionOf() 가 아니라 실제 읽기와 같은 resolveExecutable 로 찾기만 — 실행·설치·로그인 확인 없음.
     const cli = cliStatusOf(app, s, cenv);
     if (cli === null) continue;
     const login = cli.loginCommand === null ? "" : ` · 설치 뒤 로그인 ${cli.loginCommand}`;
-    if (cli.state === "missing") add("관측 CLI", s.name, "warn", `${cli.cli} 을 이 PC 에서 찾지 못했다 — 설치 안내 ${cli.installUrl}${login} (Orbit 은 설치·실행하지 않는다)`);
-    else if (cli.loginNeeded) add("관측 CLI", s.name, "warn", `${cli.cli} ${cli.state === "found" ? `찾음 (${cli.path})` : "확인 못 함"} · 마지막 읽기·시험이 로그인 실패 — ${cli.loginCommand}`);
-    else if (cli.keysRejected) add("관측 CLI", s.name, "warn", `${cli.cli} ${cli.state === "found" ? `찾음 (${cli.path})` : "확인 못 함"} · ${cli.message}`);
-    else if (cli.state === "unknown") add("관측 CLI", s.name, "info", `${cli.cli} · ${cli.message}`);
-    else add("관측 CLI", s.name, "ok", `${cli.cli} 찾음 (${cli.path}) — 실행해 보지는 않았다`);
+    if (cli.state === "missing") add("모니터링 CLI", s.name, "warn", `${cli.cli} 을 이 PC 에서 찾지 못했다 - 설치 안내 ${cli.installUrl}${login} (Orbit 은 설치·실행하지 않는다)`);
+    else if (cli.loginNeeded) add("모니터링 CLI", s.name, "warn", `${cli.cli} ${cli.state === "found" ? `찾음 (${cli.path})` : "확인 못 함"} · 마지막 읽기·시험이 로그인 실패 - ${cli.loginCommand}`);
+    else if (cli.keysRejected) add("모니터링 CLI", s.name, "warn", `${cli.cli} ${cli.state === "found" ? `찾음 (${cli.path})` : "확인 못 함"} · ${cli.message}`);
+    else if (cli.state === "unknown") add("모니터링 CLI", s.name, "info", `${cli.cli} · ${cli.message}`);
+    else add("모니터링 CLI", s.name, "ok", `${cli.cli} 찾음 (${cli.path}) - 실행해 보지는 않았다`);
   }
   for (const target of deployTargets(app)) {
     const present = await deployPresence(app, target.id);
@@ -223,7 +223,7 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
     egress.push({ what: `Jenkins 배포 ${target.name}`, to, when: "대상 확인·카드 발급은 GET, 적용된 사람 카드의 실행 요청은 많아야 한 번. 상태는 GET 조회" });
   }
   const vault = await app.vault.status();
-  add("비밀 금고", "OS 금고", vault.ok ? "ok" : "warn", vault.ok ? `${vault.backend} · 사용 가능` : "사용 불가 — 환경변수 이름 방식(GitHub 은 gh 로그인)을 사용하세요");
+  add("시크릿 저장소", "OS 자격 증명 저장소", vault.ok ? "ok" : "warn", vault.ok ? `${vault.backend} · 사용 가능` : "사용 불가 - 환경변수 이름 방식(GitHub 은 gh 로그인)을 사용하세요");
 
   return { version: VERSION, items, egress, telemetry: "none" };
 }
@@ -240,10 +240,10 @@ export function doctorText(r: DoctorReport): string {
     }
     out.push(`  ${MARK[i.level]} ${i.name.padEnd(14)} ${i.detail}`);
   }
-  out.push("", "[바깥으로 보낼 수 있는 곳 — 사람이 켜거나 맡길 때만]");
-  if (r.egress.length === 0) out.push("  · 없음 — 이 PC 밖으로 나가는 요청이 없다");
+  out.push("", "[바깥으로 보낼 수 있는 곳 - 사람이 켜거나 위임할 때만]");
+  if (r.egress.length === 0) out.push("  · 없음 - 이 PC 밖으로 나가는 요청이 없다");
   for (const e of r.egress) out.push(`  · ${e.what} → ${e.to} · ${e.when}`);
-  out.push("", "[텔레메트리] 없음 — Orbit 이 스스로 보내는 곳(사용 통계·업데이트 확인·오류 보고)이 없다");
+  out.push("", "[텔레메트리] 없음 - Orbit 이 스스로 보내는 곳(사용 통계·업데이트 확인·오류 보고)이 없다");
   return `${out.join("\n")}\n`;
 }
 
@@ -260,6 +260,6 @@ async function doctorMain(args: readonly string[], io: Io, home: string): Promis
 }
 
 registerCommand("doctor", {
-  usage: "  orbit doctor [--json]                           이 PC 준비 상태(Node·git·설정·데몬·두뇌·리뷰 에이전트·실행 장소)와 바깥으로 보내는 곳 · 텔레메트리 없음 (✕ 가 있으면 종료 1)",
+  usage: "  orbit doctor [--json]                           이 PC 준비 상태(Node·git·설정·데몬·모델·리뷰 에이전트·실행 환경)와 바깥으로 보내는 곳 · 텔레메트리 없음 (✕ 가 있으면 종료 1)",
   run: (sub, rest, io, home) => doctorMain(sub === undefined ? rest : [sub, ...rest], io, home),
 });

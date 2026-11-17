@@ -63,7 +63,7 @@ async function treeCase(parentExitsAfterCancel: boolean, check: (live: number[],
   }
 }
 
-test("ORB79-R2 Git: 취소 직후 부모가 자연 종료해도 거짓 확인은 없다 — POSIX 는 분리된 손주까지 끝내고 확인, Windows 는 모름(#176)", async () => {
+test("ORB79-R2 Git: 취소 직후 부모가 자연 종료해도 거짓 확인은 없다 - POSIX 는 분리된 손주까지 끝내고 확인, Windows 는 모름(#176)", async () => {
   await treeCase(true, (live, gitPid, confirmed) => {
     assert.equal(alive(gitPid), false, "취소한 Git 프로세스가 남았다");
     if (process.platform === "win32") {
@@ -75,7 +75,7 @@ test("ORB79-R2 Git: 취소 직후 부모가 자연 종료해도 거짓 확인은
   });
 });
 
-test("ORB176 Git: 부모가 살아 있을 때 취소하면 분리된 손주까지 끝낸다 — Windows 도 끊되 확인은 모름", async () => {
+test("ORB176 Git: 부모가 살아 있을 때 취소하면 분리된 손주까지 끝낸다 - Windows 도 끊되 확인은 모름", async () => {
   await treeCase(false, (live, _gitPid, confirmed) => {
     assert.deepEqual(live, [], "살아 있는 부모 아래의 분리된 손주를 끊지 못했다");
     assert.equal(confirmed, process.platform !== "win32", "플랫폼별 종료 확인 규칙과 다르다");

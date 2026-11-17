@@ -139,7 +139,7 @@ test("ORB-199-R2 worktree 설정이 켜져 있으면 --worktree 범위도 본다
   assert.deepEqual([v.state, v.code], ["refused", "REPO_CONFIG_UNSAFE"], v.reason ?? "");
 });
 
-test("ORB-199-R2 저장소의 pre-push 훅은 실행하지 않는다 — 표식 파일이 생기지 않고 push 는 된다", async () => {
+test("ORB-199-R2 저장소의 pre-push 훅은 실행하지 않는다 - 표식 파일이 생기지 않고 push 는 된다", async () => {
   const { w, newOid } = await mergedWorld();
   const remote = bare();
   git(w.path, ["remote", "add", "origin", remote]);
@@ -188,7 +188,7 @@ test("ORB-199-R2 git-lfs: 올릴 commit 의 .gitattributes(하위 폴더 포함)
   assert.deepEqual(pushSpawns.calls.map((a) => a[0]), ["ls-remote"]);
 });
 
-test("ORB-199-R2 사용자 전역 insteadOf 는 믿는다 — 미리 보기 주소 = 풀린 주소, 그 주소로 올라가고 두 번 바뀌지 않는다 · 풀린 주소에 전역 규칙이 또 걸리면 PUSH_URL_UNCLEAR", async () => {
+test("ORB-199-R2 사용자 전역 insteadOf 는 믿는다 - 미리 보기 주소 = 풀린 주소, 그 주소로 올라가고 두 번 바뀌지 않는다 · 풀린 주소에 전역 규칙이 또 걸리면 PUSH_URL_UNCLEAR", async () => {
   const { w, newOid } = await mergedWorld();
   const b = bare();
   const home = tmp("orbit-push-home-");
@@ -216,7 +216,7 @@ test("ORB-199-R2 사용자 전역 insteadOf 는 믿는다 — 미리 보기 주�
   }
 });
 
-test("ORB-199-R2 F3: 게이트 통과 근거는 조건 전부가 맞는 merge.run 만 — 프로젝트·저장소·commit·브랜치·gateHash 중 하나라도 틀린 기록만 있으면 GATE_NOT_PASSED", async () => {
+test("ORB-199-R2 F3: 게이트 통과 근거는 조건 전부가 맞는 merge.run 만 - 프로젝트·저장소·commit·브랜치·gateHash 중 하나라도 틀린 기록만 있으면 GATE_NOT_PASSED", async () => {
   const { w, newOid } = await mergedWorld();
   git(w.path, ["remote", "add", "origin", bare()]);
   // 같은 기록 파일, 감사가 비어 있는 다른 DB — 여기에 기록을 하나씩 손으로 넣는다.

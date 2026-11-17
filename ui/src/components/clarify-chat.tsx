@@ -102,7 +102,7 @@ export function ClarifyChat({
               <a href="#/budget" className="font-medium underline" data-testid="clarify-budget-link" onClick={(e) => {
                 if (!rememberChatReturn(session, location.hash)) {
                   e.preventDefault();
-                  toast("대화로 돌아갈 길을 확인하지 못했어요 — 화면을 다시 열어 주세요", "warn");
+                  toast("대화로 돌아갈 길을 확인하지 못했어요 - 화면을 다시 열어 주세요", "warn");
                 }
               }}>
                 지금 정하기

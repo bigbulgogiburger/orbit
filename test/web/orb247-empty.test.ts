@@ -14,7 +14,7 @@ test("ORB-247 observeNeed: 프로젝트 0 → 저장소·빈 프로젝트 · 일
   assert.deepEqual(NEED_PROJECT.actions.map((a) => a.create), ["repo", "project"]);
   // 쉬는(paused)·은퇴·전사(projectId null) 에이전트는 관측을 맡을 수 없다(1단계 고르기 칸과 같은 기준)
   const none = observeNeed(P, [{ projectId: "p1", status: "paused" }, { projectId: null, status: "active" }, { projectId: "gone", status: "active" }], "");
-  assert.match(none?.text ?? "", /관측을 맡을 에이전트/);
+  assert.match(none?.text ?? "", /모니터링을 맡을 에이전트/);
   assert.deepEqual(none?.actions[0], { label: "에이전트 만들기", create: "agent" });
   const agents = [{ projectId: "p1", status: "active" }];
   assert.equal(observeNeed(P, agents, ""), null, "아직 안 골랐는데 막았다");
@@ -23,7 +23,7 @@ test("ORB-247 observeNeed: 프로젝트 0 → 저장소·빈 프로젝트 · 일
   assert.deepEqual(other?.actions[0], { label: "이 프로젝트에 에이전트 만들기", create: "agent", preset: { projectId: "p2" } });
 });
 
-test("ORB-247 workNeed·deployNeed: 고를 것이 없을 때만 먼저 할 일 — 저장소가 먼저, 다음 대상, 그다음 확인된 대상", () => {
+test("ORB-247 workNeed·deployNeed: 고를 것이 없을 때만 먼저 할 일 - 저장소가 먼저, 다음 대상, 그다음 확인된 대상", () => {
   assert.equal(workNeed([]), NEED_PROJECT);
   assert.equal(workNeed(P), null);
   assert.match(deployNeed(0, 0, 0, "p 1")?.text ?? "", /저장소/);
@@ -35,29 +35,29 @@ test("ORB-247 workNeed·deployNeed: 고를 것이 없을 때만 먼저 할 일 �
   assert.equal(deployNeed(1, 2, 1, "p 1"), null);
 });
 
-test("ORB-247 홈 머리·에이전트 단추: 에이전트 0 이면 '지켜보고 있어요' 대신 첫 세팅 안내 · 두뇌가 없으면 에이전트 만들기 대신 두뇌 연결(첫 세팅 ④와 같은 기준)", () => {
+test("ORB-247 홈 머리·에이전트 단추: 에이전트 0 이면 '지켜보고 있어요' 대신 첫 세팅 안내 · 모델이 없으면 에이전트 만들기 대신 모델 연결(첫 세팅 ④와 같은 기준)", () => {
   assert.match(quietLead(0), /첫 세팅/);
   assert.equal(/지켜보고 있어요/.test(quietLead(0)), false);
   assert.match(quietLead(3), /지켜보고 있어요/);
-  assert.deepEqual(agentAction({ brains: [] }).action, { label: "두뇌 연결하러 가기", href: "#/brains" });
+  assert.deepEqual(agentAction({ brains: [] }).action, { label: "모델 연결하러 가기", href: "#/brains" });
   assert.ok(agentAction({ brains: [] }).hint);
   assert.deepEqual(agentAction({ brains: [brain("a")] }, "p1"), { action: { label: "에이전트 만들기", create: "agent", preset: { projectId: "p1" } }, hint: null });
-  assert.equal(agentAction(undefined).action.create, "agent", "못 읽었을 때 두뇌 없음으로 단정했다");
+  assert.equal(agentAction(undefined).action.create, "agent", "못 읽었을 때 모델 없음으로 단정했다");
   assert.equal(/state=\{null\}/.test(ui("components/first-setup.tsx")), false, "첫 세팅 ④에 상태 표지가 없다");
   assert.match(ui("components/first-setup.tsx"), /<Step n=\{4\} icon=\{Bot\} title="첫 에이전트" state="todo">/);
 });
 
-test("ORB-247 원천 더하기 1단계: 고를 것이 없으면 칸 대신 NeedBox, 「다음」은 꺼지고 이유(title)", () => {
+test("ORB-247 소스 추가 1단계: 고를 것이 없으면 칸 대신 NeedBox, 「다음」은 꺼지고 이유(title)", () => {
   const o = ui("pages/observe.tsx");
   assert.match(o, /const need = step === 1 \? observeNeed\(dir\.projects, dir\.agents, f\.projectId \?\? ""\) : null;/);
   assert.match(o, /\{need !== null && <NeedBox need=\{need\} before=\{\(\) => close\(false\)\} \/>\}/);
   assert.match(o, /<Button disabled=\{busy \|\| need !== null \|\|[\s\S]{0,80}title=\{need\?\.text\}>/);
   // 빈 상태는 EmptyState + (owner) 원천 더하기
-  assert.match(o, /title="아직 관측 원천이 없어요"[\s\S]{0,400}action=\{isOwner \? <AddSource /);
-  assert.equal(/<Section title="아직 원천이 없어요">/.test(o), false);
+  assert.match(o, /title="아직 모니터링 소스가 없어요"[\s\S]{0,400}action=\{isOwner \? <AddSource /);
+  assert.equal(/<Section title="아직 소스가 없어요">/.test(o), false);
 });
 
-test("ORB-247 일감 만들기·배포 카드 받기: 고를 것이 없으면 칸 대신 먼저 할 일(같은 창에서 그 만들기로)", () => {
+test("ORB-247 이슈 만들기·배포 카드 받기: 고를 것이 없으면 칸 대신 먼저 할 일(같은 창에서 그 만들기로)", () => {
   const c = ui("components/create-dialogs.tsx");
   assert.match(c, /const need = kind === "work" \? workNeed\(dir\.projects\) : null;\n\s*if \(need !== null\) return <NeedBox need=\{need\} \/>;/);
   assert.match(c, /value: preset\.mode !== undefined && preset\.mode in MODE \? preset\.mode : "general"/);
@@ -69,8 +69,8 @@ test("ORB-247 일감 만들기·배포 카드 받기: 고를 것이 없으면 �
   assert.match(ui("lib/empty.ts"), /return \{ title: "아직 배포 대상이 없어요"/);
 });
 
-test("ORB-247 빈 상태 안의 단추: 창구·실행 장소·하트비트·SI/SM 요청·프로젝트 상세·기억·홈·조직도", () => {
-  assert.match(ui("pages/channels.tsx"), /action=\{owner && !adding \? <Button[^>]*onClick=\{\(\) => setAdding\(true\)\}><Plus \/> 창구 더하기<\/Button>/);
+test("ORB-247 빈 상태 안의 단추: 알림 채널·실행 환경·하트비트·SI/SM 요청·프로젝트 상세·메모리·홈·조직도", () => {
+  assert.match(ui("pages/channels.tsx"), /action=\{owner && !adding \? <Button[^>]*onClick=\{\(\) => setAdding\(true\)\}><Plus \/> 알림 채널 추가<\/Button>/);
   assert.match(ui("pages/exec.tsx"), /title="프로젝트가 아직 없어요"[^\n]*action=\{<NeedButtons actions=\{NEED_PROJECT\.actions\} \/>\}/);
   const h = ui("pages/heartbeat.tsx");
   assert.match(h, /title="아직 지켜볼 프로젝트가 없어요"[^\n]*action=\{<NeedButtons actions=\{NEED_PROJECT\.actions\} \/>\}/);

@@ -140,7 +140,7 @@ test("review status: 기록 없으면 [미실행] 1 → 지적 없음이면 0(�
   assert.equal(j.staleReason, "STALE_TREE");
 });
 
-test("review status: 사람이 처리한 필수 지적은 열림으로 세지 않는다(머지 게이트·결정 카드와 같은 기준) — 신원 확인 안 된 처리는 세지 않는다", async () => {
+test("review status: 사람이 처리한 필수 지적은 열림으로 세지 않는다(머지 게이트·결정 카드와 같은 기준) - 신원 확인 안 된 처리는 세지 않는다", async () => {
   const p = await approved("findings");
   await orbit(["review", "run", "--base", p.base, "--head", p.head], p.dir, p.home);
   const before = await orbit(["review", "status", "--base", p.base, "--head", p.head], p.dir, p.home);
@@ -168,7 +168,7 @@ test("review status: 사람이 처리한 필수 지적은 열림으로 세지 �
   assert.match((await orbit(["review", "status", "--base", q.base, "--head", q.head], q.dir, q.home)).out, /필수 1개 열림/, "신원 확인 안 된 처리를 처리로 쳤다");
 });
 
-test("reject: review status 는 카드·머지 게이트처럼 맞는 리뷰 전부를 센다 — 앞선 열린 필수 지적을 나중의 깨끗한 리뷰가 가리지 못하고, 읽지 못한 처리 기록이 있으면 0(통과)으로 끝내지 않는다", async () => {
+test("reject: review status 는 카드·머지 게이트처럼 맞는 리뷰 전부를 센다 - 앞선 열린 필수 지적을 나중의 깨끗한 리뷰가 가리지 못하고, 읽지 못한 처리 기록이 있으면 0(통과)으로 끝내지 않는다", async () => {
   const answers = join(tmp("orbit-ans-"), "answers.json");
   writeFileSync(answers, JSON.stringify([{ required: true, text: "막아야 하는 문제" }]));
   const p = await approved("file", { arg: answers });

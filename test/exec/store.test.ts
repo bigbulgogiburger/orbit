@@ -43,7 +43,7 @@ function desk(name = "w", files: Record<string, string> = { "a.txt": "a\n" }): {
   return { repo: dir, desk: d };
 }
 
-test("local 은 표에 줄이 없어도 늘 있고 격리가 아니다 — docker 는 격리 1, ssh 는 격리 0(사람이 고르는 칸이 아니다)", () => {
+test("local 은 표에 줄이 없어도 늘 있고 격리가 아니다 - docker 는 격리 1, ssh 는 격리 0(사람이 고르는 칸이 아니다)", () => {
   const app = orgApp();
   const locs = listLocations(app);
   assert.deepEqual(locs.map((l) => [l.name, l.kind, l.isolated]), [["local", "local", false]]);
@@ -94,7 +94,7 @@ test("reject: 안전하지 않은 이름·이미지·호스트·경로·네트�
   throwsCode(() => docker(app), "CONFLICT", "같은 이름");
 });
 
-test("격리 판정(하트비트와 같은 규칙): docker 장소 프로젝트만 참 — local·ssh·모르는 이름·깨진 줄은 거짓", () => {
+test("격리 판정(하트비트와 같은 규칙): docker 장소 프로젝트만 참 - local·ssh·모르는 이름·깨진 줄은 거짓", () => {
   const app = orgApp();
   const d = docker(app);
   const s = ssh(app);
@@ -120,7 +120,7 @@ test("격리 판정(하트비트와 같은 규칙): docker 장소 프로젝트�
   assert.equal(findLocation(app, "box"), null);
 });
 
-test("지우기: local 은 못 지우고, 프로젝트가 쓰는 장소는 거절(CONFLICT) — 장소를 바꾼 뒤에는 지워진다", () => {
+test("지우기: local 은 못 지우고, 프로젝트가 쓰는 장소는 거절(CONFLICT) - 장소를 바꾼 뒤에는 지워진다", () => {
   const app = orgApp();
   docker(app);
   const p = createProject(app, { name: "쓰는 중" }, "t");
@@ -156,7 +156,7 @@ test("wrapCommand: local 그대로 · docker 는 --network none·마운트·이�
   assert.deepEqual(wrapCommand(s, c, { remoteDir: "/srv/repo/.orbit-wt/other" }).args.slice(-6, -4), ["-C", "/srv/repo/.orbit-wt/other"]);
 });
 
-test("reject: 감쌀 명령에 셸 메타문자가 있으면 장소와 무관하게 던진다 — ssh 는 공백·역슬래시까지(원격 셸이 쪼개거나 읽는다)", () => {
+test("reject: 감쌀 명령에 셸 메타문자가 있으면 장소와 무관하게 던진다 - ssh 는 공백·역슬래시까지(원격 셸이 쪼개거나 읽는다)", () => {
   const app = orgApp();
   const cwd = `${tmpdir()}${tmpdir().includes("\\") ? "\\" : "/"}run-1`;
   const locs = [findLocation(app, "local") as ExecLocation, docker(app), ssh(app)];
@@ -196,10 +196,10 @@ test("검사 감싸개: docker 장소 프로젝트만 감싸고 정책 명령은
   throwsCode(() => checkWrapperFor(app, p.id), "HOLD", "깨진 격리 줄인데 이 PC 에서 검사하려 했다");
 });
 
-test("reject: 컨테이너에 넘길 작업 폴더 — .git 없음·.git 폴더(본 저장소)·폴더 안을 가리키는 .git 은 HOLD, 끝난 뒤 .git 이 바뀌거나 서브모듈 자리에 .git 이 생기면 알아챈다", async () => {
+test("reject: 컨테이너에 넘길 작업 폴더 - .git 없음·.git 폴더(본 저장소)·폴더 안을 가리키는 .git 은 HOLD, 끝난 뒤 .git 이 바뀌거나 서브모듈 자리에 .git 이 생기면 알아챈다", async () => {
   await rejectsCode(() => sealGit(tmp("orbit-exec-nogit-")), "HOLD", ".git 없음");
   const { dir } = initRepo({ "a.txt": "a\n" });
-  await rejectsCode(() => sealGit(dir), "HOLD", ".git 폴더(본 저장소 — 설정을 컨테이너가 바꿀 수 있어요)");
+  await rejectsCode(() => sealGit(dir), "HOLD", ".git 폴더(본 저장소 - 설정을 컨테이너가 바꿀 수 있어요)");
   const inside = tmp("orbit-exec-inside-");
   mkdirSync(join(inside, "gd"));
   writeFileSync(join(inside, ".git"), "gitdir: gd\n");

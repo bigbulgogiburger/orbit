@@ -155,7 +155,7 @@ function harness(shared?: any) {
       if (name === "react") return new Proxy({}, { get: (_, key) => runtime.hooks[key] });
       if (name === "cn") return { cn: (...xs: unknown[]) => xs.filter(Boolean).join(" ") };
       if (name === "@/lib/store") return { toast: (...args: unknown[]) => messages.push(args), failToast: (e: unknown) => messages.push([e instanceof Error ? e.message : String(e), "bad"]), sessionChangeStore: SESSION_CHANGE_STORE, useStore: (st: unknown) => (st === SESSION_CHANGE_STORE ? sessionChanged : null) };
-      if (name === "@/lib/session-change") return { SESSION_CHANGED_REASON: "다른 탭에서 로그인이 바뀌었어요 — 새로 고침해 주세요" };
+      if (name === "@/lib/session-change") return { SESSION_CHANGED_REASON: "다른 탭에서 로그인이 바뀌었어요 - 새로 고침해 주세요" };
       return new Proxy({}, { get: (_, key) => String(key) });
     },
   });
@@ -261,7 +261,7 @@ test("확인: busy 동안 원래 단추 초점을 유지하고 중복 실행을 
 
 test("ORB-124: ok 가 {text, tone} 을 주면 그 색으로, 글만 주면 성공(ok)으로 알린다", async () => {
   for (const [ok, want] of [
-    [() => ({ text: "실패: 금고에 이메일이 없다", tone: "bad" }), ["실패: 금고에 이메일이 없다", "bad"]],
+    [() => ({ text: "실패: 시크릿 저장소에 이메일이 없다", tone: "bad" }), ["실패: 시크릿 저장소에 이메일이 없다", "bad"]],
     [() => ({ text: "보류됐어요", tone: "warn" }), ["보류됐어요", "warn"]],
     [() => "가져왔어요", ["가져왔어요", "ok"]],
     ["끝", ["끝", "ok"]],
@@ -318,19 +318,19 @@ const FAILURE_WORDS = /못 |못했|실패|보류|막히지|사용 불가|RESULT\
 
 test("ORB-124: 실패·보류를 말하는 실제 화면 ok 콜백에 실패 응답을 넣으면 빨강·주황으로 알린다", () => {
   const cbs = okCallbacks();
-  assert.ok(cbs.length >= 15, "ok 콜백을 찾지 못했다 — 검사 자체가 깨짐");
+  assert.ok(cbs.length >= 15, "ok 콜백을 찾지 못했다 - 검사 자체가 깨짐");
   const failing = cbs.filter((c) => FAILURE_WORDS.test(c.expr));
   assert.ok(failing.length >= 8, `실패를 말하는 콜백이 줄었다: ${failing.map((c) => c.where).join(", ")}`);
   for (const c of failing) for (const input of FAILED_VARIANTS) {
     const out = runCallback(c.expr)(input) as { text?: unknown; tone?: unknown };
     const at = `${c.where} ← ${JSON.stringify({ outcome: input.outcome, status: input.status, state: input.state, verdict: input.verdict })}`;
-    assert.equal(typeof out, "object", `${at}: 실패 응답이 성공 색 글로 알린다 — ${JSON.stringify(out)}`);
+    assert.equal(typeof out, "object", `${at}: 실패 응답이 성공 색 글로 알린다 - ${JSON.stringify(out)}`);
     assert.ok(out.tone === "bad" || out.tone === "warn", `${at}: 실패 응답의 색이 ${String(out.tone)}`);
     assert.equal(typeof out.text, "string");
   }
 });
 
-test("ORB-124: AI 리뷰 결과 — 지적 있음·알 수 없음은 주황, 지적 없음은 안내(파랑)이고 초록이 아니다(승인 아님)", () => {
+test("ORB-124: AI 리뷰 결과 - 지적 있음·알 수 없음은 주황, 지적 없음은 안내(파랑)이고 초록이 아니다(승인 아님)", () => {
   const review = runCallback(okCallbacks().find((c) => /repo\.tsx/.test(c.where) && /AI 리뷰 끝/.test(c.expr))!.expr);
   const tone = (state: string) => (review({ outcome: "review", state }) as { tone: string }).tone;
   assert.equal(tone("FINDINGS"), "warn");
@@ -338,7 +338,7 @@ test("ORB-124: AI 리뷰 결과 — 지적 있음·알 수 없음은 주황, 지
   assert.equal(tone("NO_FINDINGS"), "info");
 });
 
-test("ORB-124: 검사 영수증이 실패면 빨강, 통과면 초록 · 트래커 가져오기 사용 불가는 주황", () => {
+test("ORB-124: 검사 기록이 실패면 빨강, 통과면 초록 · 트래커 가져오기 사용 불가는 주황", () => {
   const check = runCallback(okCallbacks().find((c) => /repo\.tsx/.test(c.where) && /검사 끝/.test(c.expr))!.expr);
   assert.deepEqual((check({ outcome: "receipt", status: "FAILED", receiptId: "x" }) as { tone: string }).tone, "bad");
   assert.deepEqual((check({ outcome: "receipt", status: "PASS", receiptId: "x" }) as { tone: string }).tone, "ok");
@@ -614,7 +614,7 @@ function secretDeletes(): { file: string; tag: string; el: string }[] {
   }
   return out;
 }
-test("ORB-251 모든 금고 비밀 지우기는 확인창(confirm)을 거친다 — 트래커·배포·관측·두뇌 키", () => {
+test("ORB-251 모든 시크릿 저장소 비밀 지우기는 확인창(confirm)을 거친다 - 트래커·배포·모니터링·모델 키", () => {
   const found = secretDeletes();
   assert.deepEqual([...new Set(found.map((f) => f.file))].sort(), ["components/brain-dialog.tsx", "components/deploy.tsx", "components/observe-secrets.tsx", "pages/trackers.tsx"]);
   for (const f of found) {
@@ -628,39 +628,39 @@ test("ORB-251 모든 금고 비밀 지우기는 확인창(confirm)을 거친다 
   assert.match(trackers, /function SecretDelete[\s\S]{0,500}<ActionButton [^>]*confirm=\{c\.body\}[^>]*danger/);
   assert.ok(found.some((f) => f.file === "pages/trackers.tsx" && f.tag === "SecretDelete"));
 });
-test("ORB-251 비밀 지우기 문구 — 무엇을, 되돌릴 수 없음, 다시 넣을 때까지 못 씀", () => {
+test("ORB-251 비밀 지우기 문구 - 무엇을, 되돌릴 수 없음, 다시 넣을 때까지 못 씀", () => {
   const c = secretDeleteConfirm("Jenkins API 토큰");
-  assert.equal(c.title, "Jenkins API 토큰을 금고에서 지울까요?");
+  assert.equal(c.title, "Jenkins API 토큰을 시크릿 저장소에서 지울까요?");
   assert.match(c.body, /다시 넣을 때까지 이 연결을 쓰지 못해요/); assert.match(c.body, /되돌릴 수 없어요/);
-  assert.equal(secretDeleteConfirm("트래커 이메일").title, "트래커 이메일을 금고에서 지울까요?");
-  assert.equal(secretDeleteConfirm("키 암호").title, "키 암호를 금고에서 지울까요?");
+  assert.equal(secretDeleteConfirm("트래커 이메일").title, "트래커 이메일을 시크릿 저장소에서 지울까요?");
+  assert.equal(secretDeleteConfirm("키 암호").title, "키 암호를 시크릿 저장소에서 지울까요?");
   assert.equal(objectParticle("token"), "을", "영문은 읽는 소리로(토큰, ORB-293)");
 });
-test("ORB-251 두뇌 지우기 확인 — 되돌릴 수 없음 · 금고 키도 · 쓰는 에이전트 이름(은퇴한 에이전트는 빼고)", () => {
+test("ORB-251 모델 지우기 확인 - 되돌릴 수 없음 · 시크릿 저장소 키도 · 쓰는 에이전트 이름(은퇴한 에이전트는 빼고)", () => {
   const agents = [
     { name: "리드", brain: "gpt", status: "active" as const }, { name: "쉬는이", brain: "gpt", status: "paused" as const },
     { name: "옛사람", brain: "gpt", status: "retired" as const }, { name: "남", brain: "other", status: "active" as const },
   ];
   const key = brainDeleteConfirm({ name: "gpt", auth: { mode: "vault-key" }, keyPresent: true }, []);
-  assert.equal(key.title, "두뇌를 지울까요?"); assert.match(key.body, /되돌릴 수 없어요/); assert.match(key.body, /API 키도 함께 지워져요/);
+  assert.equal(key.title, "모델을 지울까요?"); assert.match(key.body, /되돌릴 수 없어요/); assert.match(key.body, /API 키도 함께 지워져요/);
   // ORB-294 S27: 쓰는 에이전트가 있으면 처음부터 '지금은 지울 수 없어요' — '지울까요?'·'되돌릴 수 없어요'·키 말로 시작했다가 뒤집지 않는다
   const used = brainDeleteConfirm({ name: "gpt", auth: { mode: "vault-key" }, keyPresent: true }, agents);
   assert.deepEqual(used.users, ["리드", "쉬는이"]); assert.equal(used.title, "지금은 지울 수 없어요"); assert.equal(used.label, "닫기");
-  assert.match(used.body, /쓰는 에이전트가 있어요: 리드, 쉬는이 — 먼저 에이전트의 두뇌를 바꿔 주세요/);
+  assert.match(used.body, /쓰는 에이전트가 있어요: 리드, 쉬는이 - 먼저 에이전트의 모델을 바꿔 주세요/);
   assert.doesNotMatch(`${used.title} ${used.body}`, /지울까요|되돌릴 수 없어요|함께 지워져요/);
   const cli = brainDeleteConfirm({ name: "로컬", auth: { mode: "cli-login" } }, []);
-  assert.equal(cli.body, "두뇌 로컬을 지워요. 되돌릴 수 없어요."); assert.doesNotMatch(cli.body, /API 키/);
+  assert.equal(cli.body, "모델 로컬을 지워요. 되돌릴 수 없어요."); assert.doesNotMatch(cli.body, /API 키/);
   assert.doesNotMatch(brainDeleteConfirm({ name: "gpt", auth: { mode: "vault-key" }, keyPresent: false }, []).body, /API 키/, "키가 없으면 키 말은 안 한다");
   const many = brainDeleteConfirm({ name: "x" }, ["a", "b", "c", "d", "e"].map((n) => ({ name: n, brain: "x", status: "active" as const })));
   assert.match(many.body, /a, b, c 외 2명/);
   const page = readFileSync(new URL("../../ui/src/pages/brains.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   assert.match(page, /const ask = brainDeleteConfirm\(b, useDir\(\)\.agents\);/); assert.match(page, /confirm=\{ask\.body\}/);
 });
-test("ORB-251 은퇴 확인 — 멈추는 것 목록과 되돌릴 수 없음, 은퇴한 에이전트 화면은 고치는 칸이 없다", () => {
+test("ORB-251 은퇴 확인 - 멈추는 것 목록과 되돌릴 수 없음, 은퇴한 에이전트 화면은 고치는 칸이 없다", () => {
   const r = retireConfirm("리뷰어");
   assert.equal(r.title, "리뷰어를 은퇴시킬까요?");
-  assert.deepEqual(r.lines.map((l) => l.split(" ")[0]), ["하트비트로", "일을", "대화·지침·두뇌·꾸미기를", "되돌릴"]);
-  assert.match(r.lines.join(" "), /되돌릴 수 없어요 — 다시 쓰려면 새 에이전트를 만들어야 해요/);
+  assert.deepEqual(r.lines.map((l) => l.split(" ")[0]), ["하트비트로", "일을", "대화·지침·모델·꾸미기를", "되돌릴"]);
+  assert.match(r.lines.join(" "), /되돌릴 수 없어요 - 다시 쓰려면 새 에이전트를 만들어야 해요/);
   const org = readFileSync(new URL("../../ui/src/pages/org.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   assert.match(org, /confirmTitle=\{retireConfirm\(a\.name\)\.title\}/);
   assert.match(org, /confirm=\{retireConfirm\(a\.name\)\.lines\.map/);
@@ -699,7 +699,7 @@ test("ORB-251 설명해서 만들기 대화 중 Esc·바깥·닫기 단추는 �
   const store = readFileSync(new URL("../../ui/src/lib/store.ts", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   assert.match(store, /export const closeCreate = \(\) => \{\s*createDirtyStore\.set\(false\);/, "저장 뒤 닫기·확인한 닫기는 다음 창에 물음을 남기지 않는다");
 });
-test("ORB-251 감사(J-33) 할 수 없는 일의 확인창은 실행 단추 없이 「닫기」만 — 실행 장소·두뇌", () => {
+test("ORB-251 감사(J-33) 할 수 없는 일의 확인창은 실행 단추 없이 「닫기」만 - 실행 환경·모델", () => {
   const h = harness(); (h.props as Record<string, unknown>).blocked = true; h.render(); h.click();
   assert.equal(h.find("AlertDialog")!.props.open, true, "이유는 확인창으로 말한다");
   assert.equal(h.find("AlertDialogAction"), undefined, "할 수 없는데 빨강 실행 단추가 있다");
@@ -713,7 +713,7 @@ test("ORB-251 감사(J-33) 할 수 없는 일의 확인창은 실행 단추 없�
   assert.match(brains, /blocked=\{ask\.users\.length > 0\}/);
 });
 // ── ORB-261 — 같은 순간 두 번 누르기(빠른 두 번 클릭·엔터+클릭)는 요청 한 번 ──
-test("ORB-261 ActionButton: 다시 그리기 전에 두 번 눌러도 onAct 는 한 번 — 확인창 없이·확인 단추 두 번 모두", async () => {
+test("ORB-261 ActionButton: 다시 그리기 전에 두 번 눌러도 onAct 는 한 번 - 확인창 없이·확인 단추 두 번 모두", async () => {
   const h = harness(); h.props.confirm = ""; h.render();
   const onClick = h.find("Button")!.props.onClick; // 같은 렌더의 같은 처리기 — 상태가 아직 안 바뀐 순간
   h.opener.focus(); onClick({ currentTarget: h.opener }); onClick({ currentTarget: h.opener });
@@ -749,7 +749,7 @@ function specForm(onSubmit: (v: unknown) => Promise<void>) {
       return new Proxy({}, { get: (_, k) => String(k) });
     },
   });
-  const render = () => { slot = 0; return module.exports.SpecForm({ fields: [{ name: "title", label: "제목", value: "같은 일감" }], submitLabel: "만들기", onSubmit }) as { props: Record<string, any> }; };
+  const render = () => { slot = 0; return module.exports.SpecForm({ fields: [{ name: "title", label: "제목", value: "같은 이슈" }], submitLabel: "만들기", onSubmit }) as { props: Record<string, any> }; };
   return { render, toasts };
 }
 test("ORB-261 만들기 양식(SpecForm): 다시 그리기 전에 두 번 제출해도 요청은 한 번, 끝나면 다시 제출할 수 있다", async () => {
@@ -757,8 +757,8 @@ test("ORB-261 만들기 양식(SpecForm): 다시 그리기 전에 두 번 제출
   const f = specForm((v) => { sent.push(v); return new Promise<void>((r) => { finish = r; }); });
   const submit = f.render().props.onSubmit; // 같은 렌더의 제출 처리기
   const first = submit({ preventDefault() {} }); const second = submit({ preventDefault() {} });
-  assert.equal(sent.length, 1, "같은 일감이 두 번 만들어진다");
-  assert.equal(JSON.stringify(sent[0]), JSON.stringify({ title: "같은 일감" }));
+  assert.equal(sent.length, 1, "같은 이슈가 두 번 만들어진다");
+  assert.equal(JSON.stringify(sent[0]), JSON.stringify({ title: "같은 이슈" }));
   finish(); await first; await second;
   const again = f.render().props.onSubmit({ preventDefault() {} });
   assert.equal(sent.length, 2, "끝난 뒤에는 다시 만들 수 있다"); finish(); await again;
@@ -770,14 +770,14 @@ test("ORB-261 만들기 양식(SpecForm): 다시 그리기 전에 두 번 제출
   await g.render().props.onSubmit({ preventDefault() {} });
   assert.equal(n, 2, "실패한 뒤 양식이 잠긴 채로 남았다");
 });
-test("ORB-261 두뇌 만들기 양식도 그 자리에서 잠근다", () => {
+test("ORB-261 모델 만들기 양식도 그 자리에서 잠근다", () => {
   const src = readFileSync(new URL("../../ui/src/components/brain-dialog.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   assert.match(src, /if \(busy \|\| pending\.current \|\| !owner\) return;/);
   assert.match(src, /pending\.current = true;\s*setBusy\(true\);/);
   assert.match(src, /\} finally \{\s*pending\.current = false;\s*setBusy\(false\);/);
 });
 
-test("ORB-265: 꺼진 실행 단추는 바로 뒤에 이유 한 줄(Why)을 그리고 aria-describedby 로 묶는다 — 켜지면·로그인이 바뀐 띠면 그리지 않는다", () => {
+test("ORB-265: 꺼진 실행 단추는 바로 뒤에 이유 한 줄(Why)을 그리고 aria-describedby 로 묶는다 - 켜지면·로그인이 바뀐 띠면 그리지 않는다", () => {
   const h = harness();
   const why = () => h.find(h.module.exports.Why);
   Object.assign(h.props, { disabled: true, disabledReason: "대상을 골라 주세요" });

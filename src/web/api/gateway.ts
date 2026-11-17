@@ -11,7 +11,7 @@ import { type Handler, route } from "../router.ts";
 
 /** 이 PC 전체 설정 — 전체 owner 만. */
 const ownerOnly = (h: Handler): Handler => (c) => {
-  if (c.person.role !== "owner") throw new OrbitError("FORBIDDEN", `${c.person.name} 님은 창구를 바꿀 수 없어요 — 창구는 이 PC 전체 설정이라 전체 owner 만 바꿀 수 있어요`);
+  if (c.person.role !== "owner") throw new OrbitError("FORBIDDEN", `${c.person.name} 님은 알림 채널을 바꿀 수 없어요 - 알림 채널은 이 PC 전체 설정이라 전체 owner 만 바꿀 수 있어요`);
   return h(c);
 };
 
@@ -60,7 +60,7 @@ function view(app: App, ch: Channel, viewer?: { role: string }) {
   };
 }
 
-const chId = (params: Record<string, string>): string => idOf(params.id, "창구");
+const chId = (params: Record<string, string>): string => idOf(params.id, "알림 채널");
 
 route("GET", "/api/channels", ({ app, person }) => ({ channels: listChannels(app).map((ch) => view(app, ch, person)), kinds: CHANNEL_KINDS, defaultCap: DEFAULT_DAILY_CAP }));
 route("GET", "/api/channels/:id", ({ app, params, person }) => view(app, getChannel(app, chId(params)), person));

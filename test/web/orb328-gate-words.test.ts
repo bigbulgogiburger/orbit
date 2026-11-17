@@ -57,7 +57,7 @@ function renderGate(over: Record<string, unknown>, evCheck: Record<string, unkno
     },
   });
   const g = {
-    verdict: "HOLD", reasons: ["NO_EVIDENCE"], blockers: [], explain: [{ code: "NO_EVIDENCE", text: "검사 영수증 없음" }],
+    verdict: "HOLD", reasons: ["NO_EVIDENCE"], blockers: [], explain: [{ code: "NO_EVIDENCE", text: "검사 기록 없음" }],
     notes: [], gateHash: "sha256:g", projectId: "p", targetRef: "refs/heads/main", targetOid: "t", head: "h", base: "b", headTree: "ht", resultTree: "rt", changeId: "c",
     policy: { source: "base", fingerprint: "f" }, requiredScopes: ["test"],
     evidence: { check: evCheck, ai: { state: "NONE", label: "", reviewId: null, reason: null }, openFindings: [], humanReviews: [], decision: { cardId: "card", answer: null, effective: false } },
@@ -69,28 +69,28 @@ function renderGate(over: Record<string, unknown>, evCheck: Record<string, unkno
 }
 const byId = (tree: unknown, id: string) => nodes(tree).find((n) => n.props["data-testid"] === id);
 
-test("ORB-328 1~4 합칠 것이 없는 변경: 꺼진 「병합」 이유는 '합칠 것이 없어요' — '보류 이유를 먼저 풀어 주세요'라고 하지 않고, 체크아웃 폴더 안내도 없다", () => {
+test("ORB-328 1~4 합칠 것이 없는 변경: 꺼진 「merge」 이유는 '합칠 것이 없어요' - '보류 이유를 먼저 풀어 주세요'라고 하지 않고, 체크아웃 폴더 안내도 없다", () => {
   const nothing = renderGate({ blockers: [{ code: "ALREADY_MERGED", message: "이미 들어 있어요" }] });
   assert.ok(byId(nothing, "nothing-to-merge"), "합칠 것이 없는 게이트가 아니다(시험 전제)");
   const off = byId(nothing, "merge-off");
   assert.equal(text(off), checkHelp.nothingMergeText("main"));
   assert.equal(text(off).includes("풀어 주세요"), false, "위 '풀지 않아도 돼요'와 반대 말");
-  const merge = nodes(nothing).find((n) => n.type === "ActionButton" && text(n).includes("병합"))!;
+  const merge = nodes(nothing).find((n) => n.type === "ActionButton" && text(n).includes("merge"))!;
   assert.equal(merge.props.disabled, true, "판정 조건(canMerge)은 그대로");
   assert.equal(merge.props.title, checkHelp.nothingMergeText("main"));
-  assert.equal(text(nothing).includes("다른 작업 폴더에 체크아웃돼 있어요"), false, "합칠 것이 없는데 '병합하면 그 폴더도 맞춰요'");
+  assert.equal(text(nothing).includes("다른 작업 폴더에 체크아웃돼 있어요"), false, "합칠 것이 없는데 'merge 하면 그 폴더도 맞춰요'");
   // 보통 보류는 그대로 — 풀어야 할 이유가 있다
   const hold = renderGate({});
   assert.equal(text(byId(hold, "merge-off")), checkHelp.MERGE_OFF_TEXT);
   assert.ok(text(hold).includes("다른 작업 폴더에 체크아웃돼 있어요"), "보통 보류에서는 체크아웃 안내가 남는다");
 });
 
-test("ORB-328 5·6 대상 가지 움직임: TARGET_MOVED 도 같은 한 문장 — 사람 검토 칸은 위 줄을 가리키기만, 「검사 실행」 대신 합치는 명령", () => {
+test("ORB-328 5·6 대상 branch 움직임: TARGET_MOVED 도 같은 한 문장 - 사람 검토 칸은 위 줄을 가리키기만, 「검사 실행」 대신 합치는 명령", () => {
   const facts = { aiFindings: false, cardApproved: false, anyAnswer: true, targetMoved: true };
   assert.equal(reasonText("TARGET_MOVED", facts), TARGET_MOVED_TEXT, "TARGET_MOVED 가 같은 사실을 다른 말로 한 줄 더");
   assert.notEqual(reasonText("TARGET_MOVED", { ...facts, targetMoved: false }), TARGET_MOVED_TEXT, "합친 결과를 모르면 원래 문구");
   // 사람 검토 칸 이유는 같은 사실을 다시 말하지 않는다
-  assert.doesNotMatch(checkHelp.HUMAN_TARGET_MOVED, /대상 가지가 움직/);
+  assert.doesNotMatch(checkHelp.HUMAN_TARGET_MOVED, /대상 branch 가 움직/);
   assert.match(checkHelp.HUMAN_TARGET_MOVED, /위 보류 이유/);
   const tree = renderGate(
     { reasons: ["NO_EVIDENCE", "TARGET_MOVED", "NO_REVIEW"], explain: [{ code: "NO_EVIDENCE", text: TARGET_MOVED_TEXT, fix: "none" }, { code: "NO_REVIEW", text: "리뷰 없음" }] }, // 사람 검토 칸은 리뷰가 없을 때 보인다
@@ -105,7 +105,7 @@ test("ORB-328 5·6 대상 가지 움직임: TARGET_MOVED 도 같은 한 문장 �
   assert.equal(byId(renderGate({}), "target-moved-step"), undefined);
 });
 
-test("ORB-328 5·6 실제 판정: 대상 가지가 base 뒤로 움직인 변경은 같은 원인을 한 줄로(TARGET_MOVED 포함), 판정은 HOLD 그대로", async () => {
+test("ORB-328 5·6 실제 판정: 대상 branch 가 base 뒤로 움직인 변경은 같은 원인을 한 줄로(TARGET_MOVED 포함), 판정은 HOLD 그대로", async () => {
   const { dir, head: c0 } = initRepo(projectFiles(tapScript({ pass: 3 })));
   git(dir, ["checkout", "-q", "-b", "feat"]);
   const head = commit(dir, { "feature.txt": "f\n" }, "feature");
@@ -126,7 +126,7 @@ test("ORB-328 5·6 실제 판정: 대상 가지가 base 뒤로 움직인 변경�
   assert.ok(g.reasons.includes("TARGET_MOVED"), g.reasons.join(","));
   assert.equal(g.evidence?.check.targetMoved, true, "시험 전제: 합친 결과가 검사한 tree 와 다르다");
   const moved = g.explain.filter((x) => /움직/.test(x.text));
-  assert.equal(moved.length, 1, `대상 가지가 움직였다는 말이 ${moved.length}번: ${JSON.stringify(g.explain)}`);
+  assert.equal(moved.length, 1, `대상 branch 가 움직였다는 말이 ${moved.length}번: ${JSON.stringify(g.explain)}`);
   assert.equal(moved[0]!.text, TARGET_MOVED_TEXT);
   assert.equal(moved[0]!.fix, "none");
 });

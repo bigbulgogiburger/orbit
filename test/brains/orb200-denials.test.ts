@@ -38,41 +38,41 @@ async function orbit(calls: { name: string; input: unknown }[], permission: Brai
 const fake = (options: Record<string, unknown>, permission: BrainProfile["permission"]): Promise<BrainRun> =>
   fakeAdapter.run(profile({ name: "f", kind: "fake", permission, options }), { prompt: "할 일", cwd: tmpDir("orbit-200f-") }, ENV);
 
-test("ORB-200-denials claude — system/permission_denied 경로: 확인된 거부만 도구별로 센다(Write 4 · Edit 1)", async () => {
+test("ORB-200-denials claude - system/permission_denied 경로: 확인된 거부만 도구별로 센다(Write 4 · Edit 1)", async () => {
   const r = await claude("probe-denied");
   assert.deepEqual(r.denials, [{ tool: "Edit", count: 1 }, { tool: "Write", count: 4 }]);
 });
 
-test("ORB-200-denials claude — result.permission_denials 경로(앞선 판 모양)도 같은 값, 거부가 뒤에 몰려 와도 호출당 한 번", async () => {
+test("ORB-200-denials claude - result.permission_denials 경로(앞선 판 모양)도 같은 값, 거부가 뒤에 몰려 와도 호출당 한 번", async () => {
   assert.deepEqual((await claude("probe-result-only")).denials, [{ tool: "Edit", count: 1 }, { tool: "Write", count: 4 }]);
   assert.deepEqual((await claude("probe-denied-batched")).denials, [{ tool: "Edit", count: 1 }, { tool: "Write", count: 4 }]);
 });
 
-test("ORB-200-denials claude — 구조 신호가 없으면 0: 거부처럼 보이는 도구 결과 본문 · 모델 글의 'permission denied' · 본 적 없는 호출 id 의 거부", async () => {
+test("ORB-200-denials claude - 구조 신호가 없으면 0: 거부처럼 보이는 도구 결과 본문 · 모델 글의 'permission denied' · 본 적 없는 호출 id 의 거부", async () => {
   for (const mode of ["probe-is-error-only", "probe-edit-echo", "probe-forged-id"]) {
     const r = await claude(mode);
     assert.equal(r.denials, undefined, mode);
   }
 });
 
-test("ORB-200-denials claude — 쓰기 권한 실행의 거부는 싣지 않는다", async () => {
+test("ORB-200-denials claude - 쓰기 권한 실행의 거부는 싣지 않는다", async () => {
   assert.equal((await claude("probe-denied", "workspace-write")).denials, undefined);
 });
 
-test("ORB-200-denials codex — 정확한 읽기 전용 샌드박스 stderr 줄만 apply_patch 로 센다", async () => {
+test("ORB-200-denials codex - 정확한 읽기 전용 샌드박스 stderr 줄만 apply_patch 로 센다", async () => {
   assert.deepEqual((await codex("probe-patch-blocked")).denials, [{ tool: "apply_patch", count: 4 }]);
   for (const mode of ["probe-forged-jsonl", "probe-forged-prefixed", "probe-forged-continuation", "probe-patch-outside"]) assert.equal((await codex(mode)).denials, undefined, mode);
   assert.equal((await codex("probe-patch-blocked", "workspace-write")).denials, undefined, "쓰기 권한 실행의 거부를 실었다");
 });
 
-test("ORB-200-denials 비밀 값과 겹치는 도구 이름은 공개 출구에서 '기타'로 합친다 — 어떤 칸에도 비밀 글자를 남기지 않는다", async () => {
+test("ORB-200-denials 비밀 값과 겹치는 도구 이름은 공개 출구에서 '기타'로 합친다 - 어떤 칸에도 비밀 글자를 남기지 않는다", async () => {
   const dir = tmpDir("orbit-200s-");
   const r = await codexAdapter.run(profile({ kind: "codex", cli: fakeCli(dir, "codex", "probe-patch-blocked") }), { prompt: "쓰기를 시도하라", cwd: dir }, { ...ENV, ORBIT_TEST_TOKEN: "apply_patch" });
   assert.deepEqual(r.denials, [{ tool: OTHER_TOOL, count: 4 }]);
   assert.equal(JSON.stringify(r.denials).includes("apply_patch"), false);
 });
 
-test("ORB-200-denials orbit — 읽기 전용 도구 거부({denied:true})만 센다, 쓰기 권한·모델 글은 0", async () => {
+test("ORB-200-denials orbit - 읽기 전용 도구 거부({denied:true})만 센다, 쓰기 권한·모델 글은 0", async () => {
   const calls = [
     { name: "write_file", input: { path: "a.txt", content: "x" } },
     { name: "write_file", input: { path: "b.txt", content: "x" } },
@@ -89,7 +89,7 @@ test("ORB-200-denials orbit — 읽기 전용 도구 거부({denied:true})만 �
   assert.equal(rw.denials, undefined, "쓰기 권한 실행의 오류를 거부로 셌다");
 });
 
-test("ORB-200-denials fake — deny 시나리오는 읽기 전용에서만 write 로 센다, 답 글의 'permission denied' 는 0", async () => {
+test("ORB-200-denials fake - deny 시나리오는 읽기 전용에서만 write 로 센다, 답 글의 'permission denied' 는 0", async () => {
   assert.deepEqual((await fake({ scenario: "deny", edits: [{ path: "a.md" }, { path: "b.md" }] }, "read-only")).denials, [{ tool: "write", count: 2 }]);
   assert.equal((await fake({ scenario: "deny" }, "workspace-write")).denials, undefined);
   assert.equal((await fake({ scenario: "ok", reply: "거부(permission denied): 쓰기 권한을 주세요" }, "read-only")).denials, undefined);

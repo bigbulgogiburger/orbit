@@ -32,7 +32,7 @@ test("ORB-241 choices are plain Korean and say what changes; the weak-isolation 
   }
   assert.match(WINDOWS_SANDBOX_OPTIONS[1]![1], /격리 약함/);
   assert.match(WINDOWS_SANDBOX_HINT, /Windows/);
-  assert.match(WINDOWS_SANDBOX_HINT, /격리 실행 장소로 치지 않아요/);
+  assert.match(WINDOWS_SANDBOX_HINT, /격리 실행 환경으로 치지 않아요/);
   const src = readFileSync(new URL("../../ui/src/pages/brains.tsx", import.meta.url), "utf8");
   assert.match(src, /\{b\.kind === "codex" && showWindowsSandbox\(platform\) && \(/, "고르기 칸이 OS 와 상관없이 보인다");
   assert.match(src, /\{WINDOWS_SANDBOX_OPTIONS\.map\(\(\[v, label\]\) => <option key=\{v\} value=\{v\}>\{label\}<\/option>\)\}/);

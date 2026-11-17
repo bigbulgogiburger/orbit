@@ -6,7 +6,7 @@ import { getTarget, owner, saveTarget, fail } from "./store.ts";
 export type SecretField = "token" | "username";
 export const secretRef = (id: string, field: SecretField): string => "deploy/" + id + "/" + field;
 function fieldOf(v: unknown): SecretField {
-  if (v !== "token" && v !== "username") throw new OrbitError("BAD_INPUT", "금고 입력 칸 오류");
+  if (v !== "token" && v !== "username") throw new OrbitError("BAD_INPUT", "시크릿 저장소 입력 칸 오류");
   return v;
 }
 const chains = new Map<string, Promise<unknown>>();
@@ -23,7 +23,7 @@ export const setSecret = (app: App, id: string, field: unknown, value: unknown, 
 export const clearSecret = (app: App, id: string, field: unknown, personId: string): Promise<void> => serialTarget(id, () => clearSecretNow(app, id, field, personId));
 async function setSecretNow(app: App, id: string, field: unknown, value: unknown, personId: string): Promise<void> {
   owner(app, personId); notDeleting(app, id); const f = fieldOf(field);
-  if (typeof value !== "string" || value.length < 1 || value.length > 1023 || /[\x00\r\n]/.test(value) || f === "username" && value.includes(":")) throw new OrbitError("BAD_INPUT", "금고 값 형식 오류");
+  if (typeof value !== "string" || value.length < 1 || value.length > 1023 || /[\x00\r\n]/.test(value) || f === "username" && value.includes(":")) throw new OrbitError("BAD_INPUT", "시크릿 저장소 값 형식 오류");
   try { await app.vault.set(secretRef(id, f), value); } catch { fail("VAULT_UNAVAILABLE"); }
   tx(app.db, () => { notDeleting(app, id); const t = getTarget(app, id); t.credentialRevision++; t.version++; t.enabled = false; saveTarget(app, t); audit(app, "person:" + personId, "deploy.secret.set", id, { field: f }); });
 }

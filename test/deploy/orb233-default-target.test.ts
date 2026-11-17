@@ -72,7 +72,7 @@ test("ORB-233 reject: 확인 전·꺼진·다른 프로젝트 대상은 기본�
   } finally { await w.close(); }
 });
 
-test("ORB-233 기본 대상을 끄면 기본에서 빠지고(다시 켜도 돌아오지 않음), 지워도 빠진다 — 감사에 이유", async () => {
+test("ORB-233 기본 대상을 끄면 기본에서 빠지고(다시 켜도 돌아오지 않음), 지워도 빠진다 - 감사에 이유", async () => {
   const w = await world();
   try {
     const ws = await serve(w.app);
@@ -115,6 +115,6 @@ test("ORB-233 카드 본문에 고른 대상의 이름·주소·job 이 그대�
   const w = await world();
   try {
     const card = await w.card();
-    assert.ok(card.body.includes(`대상: ${w.target.name} — ${w.target.endpoint} · job release`), card.body);
+    assert.ok(card.body.includes(`대상: ${w.target.name} - ${w.target.endpoint} · job release`), card.body);
   } finally { await w.close(); }
 });

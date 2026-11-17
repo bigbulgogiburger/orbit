@@ -10,7 +10,7 @@ import * as permissions from "../../ui/src/lib/permissions.ts";
 
 const ui = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 
-test("INT-B1 ② 옛 탭: 내 역할은 이 탭 사람 것일 때만 받는다 — 띠 전이든 뒤든(응답 순서 무관) 새 사람의 역할을 섞지 않고, 주인이 다르면 세션을 다시 확인한다", async () => {
+test("INT-B1 ② 옛 탭: 내 역할은 이 탭 사람 것일 때만 받는다 - 띠 전이든 뒤든(응답 순서 무관) 새 사람의 역할을 섞지 않고, 주인이 다르면 세션을 다시 확인한다", async () => {
   const { rolesForMe } = await import("../../ui/src/lib/session-change.ts");
   // Codex 재현: 옛 계정 A(전체 approver, P 구성원 아님) + 새 쿠키로 읽은 역할 {P: owner} → 섞으면 관리가 열린다
   const A = { id: "a", role: "approver" };
@@ -38,7 +38,7 @@ test("INT-B1 ② 옛 탭: 내 역할은 이 탭 사람 것일 때만 받는다 �
   assert.doesNotMatch(ui("hooks/use-permit.ts"), /sessionChangeStore/);
 });
 
-test("INT-B1 ① 트래커 '새 일감을 트래커에도 만들기' 켜기·끄기: 전체 owner 가 아니면 끄고 이유를 보인다(ORB-244 판단 그대로)", () => {
+test("INT-B1 ① 트래커 '새 이슈를 트래커에도 만들기' 켜기·끄기: 전체 owner 가 아니면 끄고 이유를 보인다(ORB-244 판단 그대로)", () => {
   const s = ui("pages/trackers.tsx");
   const fn = s.slice(s.indexOf("function ExportSwitch("), s.indexOf("export function TrackerExports("));
   assert.match(fn, /const ownerWhy = usePermit\(\)\.why\("owner"\);/);
@@ -52,7 +52,7 @@ test("INT-B1 ① 트래커 '새 일감을 트래커에도 만들기' 켜기·끄
   assert.equal(permissions.whyNot("owner", { id: "v", role: "viewer" }, {}), permissions.WHY_VIEWER);
 });
 
-test("INT-B1 ③ 옛 탭: 단추가 놓쳐도(서버 권한 값으로 켠 배포 단추·이미 열린 확인창) 바꾸는 요청은 보내지 않는다 — 읽기는 그대로", async () => {
+test("INT-B1 ③ 옛 탭: 단추가 놓쳐도(서버 권한 값으로 켠 배포 단추·이미 열린 확인창) 바꾸는 요청은 보내지 않는다 - 읽기는 그대로", async () => {
   const { ApiError, api, setMutationBlock } = await import("../../ui/src/lib/api.ts");
   const { SESSION_CHANGED_REASON } = await import("../../ui/src/lib/session-change.ts");
   const realFetch = globalThis.fetch;
@@ -96,7 +96,7 @@ function renderButton(props: Record<string, unknown>, changed: boolean) {
       if (name === "class-variance-authority") return { cva: () => () => "" };
       if (name === "cn") return { cn: () => "" };
       if (name === "radix-ui") return { Slot: { Root: "Slot" } };
-      if (name === "@/lib/session-change") return { SESSION_CHANGED_REASON: "다른 탭에서 로그인이 바뀌었어요 — 새로 고침해 주세요" };
+      if (name === "@/lib/session-change") return { SESSION_CHANGED_REASON: "다른 탭에서 로그인이 바뀌었어요 - 새로 고침해 주세요" };
       if (name === "@/lib/store") return { sessionChangeStore: SC, useStore: (s: unknown) => (s === SC && changed ? { name: "주인", samePerson: false } : null) };
       throw new Error(`모르는 import: ${name}`);
     },
@@ -104,7 +104,7 @@ function renderButton(props: Record<string, unknown>, changed: boolean) {
   return module.exports.Button(props).props as Record<string, unknown>;
 }
 
-test("INT-B1 ④ 옛 탭: 공통 Button 의 폼 제출 단추(배포 카드 받기·연결 정보 저장·비밀 저장 등)는 꺼지고 이유를 보인다 — 찾기 폼·일반 단추는 그대로", async () => {
+test("INT-B1 ④ 옛 탭: 공통 Button 의 폼 제출 단추(배포 카드 받기·연결 정보 저장·비밀 저장 등)는 꺼지고 이유를 보인다 - 찾기 폼·일반 단추는 그대로", async () => {
   const on = renderButton({ type: "submit", children: "내용을 고정하고 카드 받기", disabled: false }, true);
   assert.equal(on.disabled, true, "옛 탭에서 제출 단추가 켜져 있다");
   assert.match(String(on.title), /다른 탭에서 로그인이 바뀌었어요/);

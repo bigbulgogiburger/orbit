@@ -90,7 +90,7 @@ test("저장소 identity 는 루트 커밋 + 로컬 이름: 로컬 이름이 다
   assertHoldWith(v, "STALE");
 });
 
-test("사람 검토 대체 경로: 확인 범위가 비었거나 영수증 ID 가 없거나 없는 ID 를 가리키면 리뷰가 아니다", () => {
+test("사람 검토 대체 경로: 확인 범위가 비었거나 검사 기록 ID 가 없거나 없는 ID 를 가리키면 리뷰가 아니다", () => {
   assert.throws(() => parseHumanReview({ ...humanReview(), checkedScope: "" }), ContractError);
   const onlyHuman = (ids: string[]) =>
     run((i) => {
@@ -134,7 +134,7 @@ test("카드마다 가장 늦은 유효한 답만 본다: 늦은 신원 미확�
   );
 });
 
-test("사람 검토를 승인으로 쓸 때도 이 변경의 검사 영수증을 가리켜야 한다", () => {
+test("사람 검토를 승인으로 쓸 때도 이 변경의 검사 기록을 가리켜야 한다", () => {
   assertHoldWith(
     run((i) => {
       i.decisions = [];

@@ -10,7 +10,7 @@ import { orgApp, throwsCode } from "./helpers.ts";
 
 const goalCount = (app: ReturnType<typeof orgApp>): number => Number(one<{ n: number }>(app.db, "SELECT COUNT(*) AS n FROM goals")?.n);
 
-test("createGoal: 5단계까지 쌓이고 6단계째는 CONFLICT — 거절된 목표는 남지 않는다", () => {
+test("createGoal: 5단계까지 쌓이고 6단계째는 CONFLICT - 거절된 목표는 남지 않는다", () => {
   const app = orgApp();
   let parent: string | undefined;
   const ids: string[] = [];
@@ -35,7 +35,7 @@ test("reject: 없는 상위 목표는 NOT_FOUND, 모양이 틀린 id 는 BAD_INP
   assert.equal(goalCount(app), 0);
 });
 
-test("setGoalStatus: 있는 상태로만 — 없는 상태는 BAD_INPUT, 없는 목표는 NOT_FOUND", () => {
+test("setGoalStatus: 있는 상태로만 - 없는 상태는 BAD_INPUT, 없는 목표는 NOT_FOUND", () => {
   const app = orgApp();
   const g = createGoal(app, { title: "g" }, "x");
   assert.equal(setGoalStatus(app, g.id, "done", "x").status, "done");
@@ -44,7 +44,7 @@ test("setGoalStatus: 있는 상태로만 — 없는 상태는 BAD_INPUT, 없는 
   assert.equal(getGoal(app, g.id).status, "done");
 });
 
-test("goalTree: 하위 목표의 일감까지 합쳐 완료·전체·막힘을 세고, 취소된 일감은 세지 않는다", () => {
+test("goalTree: 하위 목표의 이슈까지 합쳐 완료·전체·막힘을 세고, 취소된 이슈는 세지 않는다", () => {
   const app = orgApp();
   const P = createProject(app, { name: "P" }, "x").id;
   const agent = createAgent(app, { name: "builder", role: "builder", projectId: P }, "x").id;
@@ -62,7 +62,7 @@ test("goalTree: 하위 목표의 일감까지 합쳐 완료·전체·막힘을 �
   const child = createGoal(app, { title: "하위", parentId: root }, "x").id;
   const grand = createGoal(app, { title: "하위의 하위", parentId: child }, "x").id;
   const other = createGoal(app, { title: "다른 목표" }, "x").id;
-  createWork(app, { projectId: P, title: "목표 없는 일감" }, "x");
+  createWork(app, { projectId: P, title: "목표 없는 이슈" }, "x");
 
   work(root, "todo");
   work(root, "done");
@@ -99,7 +99,7 @@ test("goalTree: 하위 목표의 일감까지 합쳐 완료·전체·막힘을 �
   assert.deepEqual(sum("다른 목표"), [0, 1, 1]);
 });
 
-test("goalTree: 일감이 없는 목표는 0/0/0 이고, 막힘이 풀리면 막힘 수도 줄어든다", () => {
+test("goalTree: 이슈가 없는 목표는 0/0/0 이고, 막힘이 풀리면 막힘 수도 줄어든다", () => {
   const app = orgApp();
   const P = createProject(app, { name: "P" }, "x").id;
   const g = createGoal(app, { title: "g" }, "x").id;

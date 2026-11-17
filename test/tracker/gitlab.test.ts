@@ -30,7 +30,7 @@ async function mock(reply: (req: Seen) => { status: number; body?: unknown; head
 
 const qs = (s: Seen): URLSearchParams => new URL(s.url, "http://x").searchParams;
 
-test("GitLab 가져오기: 처음은 열린 것만(state=opened)·PRIVATE-TOKEN 머리, 그다음은 updated_after=cursor−겹침(5분) 으로 상태 무관 — 닫힘을 알고, 닫힌 새 이슈는 가져오지 않는다", async () => {
+test("GitLab 가져오기: 처음은 열린 것만(state=opened)·PRIVATE-TOKEN 머리, 그다음은 updated_after=cursor−겹침(5분) 으로 상태 무관 - 닫힘을 알고, 닫힌 새 이슈는 가져오지 않는다", async () => {
   let round = 1;
   const m = await mock((req) => {
     if (round === 1) return { status: 200, body: [glIssue(1, "첫 일"), glIssue(2, "둘째 일")] };
@@ -85,7 +85,7 @@ test("구버전 GitLab 응답: description·labels·web_url·updated_at 이 없�
   assert.equal(m.seen[0]?.headers["private-token"], undefined, "토큰 이름이 없는데 머리를 보냈다");
 });
 
-test("401 → failed·경고 알림, 토큰 값은 DB 어디에도(트래커·결과·감사·알림) 없다 — 일감은 그대로", async () => {
+test("401 → failed·경고 알림, 토큰 값은 DB 어디에도(트래커·결과·감사·알림) 없다 - 이슈는 그대로", async () => {
   let deny = false;
   const m = await mock(() => (deny ? { status: 401, body: { message: `401 Unauthorized ${TOKEN}` } } : { status: 200, body: [glIssue(1, "일")] }));
   const app = trackerApp({ env: { ...process.env, ORBIT_GL_TOKEN: TOKEN } });
@@ -99,14 +99,14 @@ test("401 → failed·경고 알림, 토큰 값은 DB 어디에도(트래커·�
   const warn = listNotifications(app).find((n) => n.kind === "tracker.sync");
   assert.ok(warn !== undefined, "401 이 알림으로 남지 않았다");
   assert.equal(warn.severity, "warn");
-  assert.equal(listWork(app).length, 1, "실패가 일감을 지웠다");
+  assert.equal(listWork(app).length, 1, "실패가 이슈를 지웠다");
   const db = dumpDb(app);
   assert.ok(db.includes("ORBIT_GL_TOKEN"), "토큰 이름은 남아야 한다(값이 아니라)");
   assert.ok(!db.includes(TOKEN), "토큰 값이 DB 에 남았다");
   assert.ok(!db.includes("TopSecretValue"), "토큰 값 일부가 DB 에 남았다");
 });
 
-test("reject: 토큰 환경변수가 비어 있으면 요청을 보내지 않고 failed — 이름은 ORBIT_ 로 시작해야 하고, 주소에 자격 정보·다른 스킴·질의는 안 된다", async () => {
+test("reject: 토큰 환경변수가 비어 있으면 요청을 보내지 않고 failed - 이름은 ORBIT_ 로 시작해야 하고, 주소에 자격 정보·다른 스킴·질의는 안 된다", async () => {
   const m = await mock(() => ({ status: 200, body: [] }));
   const app = trackerApp({ env: { ...process.env, ORBIT_GL_TOKEN: "" } });
   const pid = project(app);
@@ -123,7 +123,7 @@ test("reject: 토큰 환경변수가 비어 있으면 요청을 보내지 않고
   assert.equal(updateTracker(app, t.id, t.version, { tokenEnv: "ORBIT_GL_OTHER", intervalMin: 30 }, "test").intervalMin, 30);
 });
 
-test("reject: 3xx 넘김은 따라가지 않는다 — 넘긴 곳(다른 서버)에 토큰 머리가 가지 않고 failed", async () => {
+test("reject: 3xx 넘김은 따라가지 않는다 - 넘긴 곳(다른 서버)에 토큰 머리가 가지 않고 failed", async () => {
   const evil = await mock(() => ({ status: 200, body: [] }));
   const m = await mock(() => ({ status: 302, headers: { location: `${evil.base}/steal` } }));
   const app = trackerApp({ env: { ...process.env, ORBIT_GL_TOKEN: TOKEN } });
@@ -135,7 +135,7 @@ test("reject: 3xx 넘김은 따라가지 않는다 — 넘긴 곳(다른 서버)
   assert.equal(evil.seen.length, 0, "넘김을 따라가 다른 서버에 요청했다(토큰 머리 유출)");
 });
 
-test("페이지: 100개씩 updated_at 순(order_by=updated_at·sort=asc)으로 읽고, 다음 묶음은 오프셋(page=2)이 아니라 updated_after=(묶음의 가장 늦은 시각−1ms)·page=1 — 연결이 안 되면 failed, 일감은 그대로", async () => {
+test("페이지: 100개씩 updated_at 순(order_by=updated_at·sort=asc)으로 읽고, 다음 묶음은 오프셋(page=2)이 아니라 updated_after=(묶음의 가장 늦은 시각−1ms)·page=1 - 연결이 안 되면 failed, 이슈는 그대로", async () => {
   const base = "2026-10-14T00:00:00.000Z";
   const rows: GlRow[] = Array.from({ length: 101 }, (_, i) => ({ id: 5000 + i, iid: i + 1, title: `일 ${i + 1}`, state: "opened", updated_at: minuteAt(base, i), created_at: minuteAt(base, i) }));
   const m = await gitlabFake(rows);
@@ -159,7 +159,7 @@ test("페이지: 100개씩 updated_at 순(order_by=updated_at·sort=asc)으로 �
   assert.equal(getTracker(app, t.id).lastResult?.status, "failed");
 });
 
-test("댓글(GitLab): 검토 중 일감이면 notes API 로 POST(토큰 머리, 본문 JSON), 서버 오류면 UNAVAILABLE 이고 토큰이 오류 문장에 없다", async () => {
+test("댓글(GitLab): 검토 중 이슈면 notes API 로 POST(토큰 머리, 본문 JSON), 서버 오류면 UNAVAILABLE 이고 토큰이 오류 문장에 없다", async () => {
   let fail = false;
   const m = await mock((req) => {
     if (req.method === "POST") return fail ? { status: 500, body: { message: TOKEN } } : { status: 201, body: { id: 1 } };
@@ -181,7 +181,7 @@ test("댓글(GitLab): 검토 중 일감이면 notes API 로 POST(토큰 머리, 
   assert.ok(!dumpDb(app).includes(TOKEN));
 });
 
-test("GitLab cursor 는 서버가 준 글이 아니라 ISO 시각으로 저장하고 이어 읽는다(시간대 표기가 달라도 — 다음은 그 시각 − 겹침 5분)", async () => {
+test("GitLab cursor 는 서버가 준 글이 아니라 ISO 시각으로 저장하고 이어 읽는다(시간대 표기가 달라도 - 다음은 그 시각 − 겹침 5분)", async () => {
   let round = 1;
   const m = await mock(() => (round === 1 ? { status: 200, body: [glIssue(1, "일", { updated_at: "2026-10-14T05:00:00.000+09:00" }), glIssue(2, "엉뚱한 시각", { updated_at: "어제쯤\n" })] } : { status: 200, body: [] }));
   const app = trackerApp();

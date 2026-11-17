@@ -29,7 +29,7 @@ test("ORB-79 R9: 게이트의 마지막 화면용 Git 중 리뷰 지침이 바�
   } finally { gitSpawns.calls = null; }
 });
 
-test("ORB-79 R9: 병합의 마지막 작업공간 조회 중 권한을 철회하면 대상 ref 쓰기 전에 멈춘다", async () => {
+test("ORB-79 R9: merge의 마지막 작업공간 조회 중 권한을 철회하면 대상 ref 쓰기 전에 멈춘다", async () => {
   const w = await mergeWorld();
   await decide(w);
   const gate = await gateOf(w);

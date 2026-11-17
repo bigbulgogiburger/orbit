@@ -16,7 +16,7 @@ import { type Session, Sessions, consumeLoginToken, sameSecret } from "./auth.ts
 import { type Method, match } from "./router.ts";
 
 /** 옛 탭의 바꾸는 요청이 CSRF 로 막혔을 때의 글(ORB-245). 비밀 값·용어 없이 다음 할 일만. */
-export const SESSION_CHANGED_TEXT = "다른 탭에서 로그인이 바뀌었어요 — 새로 고침해 주세요";
+export const SESSION_CHANGED_TEXT = "다른 탭에서 로그인이 바뀌었어요 - 새로 고침해 주세요";
 
 export const WEB_DIR = resolve(fileURLToPath(new URL("../../web/", import.meta.url)));
 
@@ -186,7 +186,7 @@ export function startWeb(app: App, o: { port?: number; host?: string } = {}): Pr
 
     const session = sessions.get(cookieOf(req, cookieName()));
     if (session === null) {
-      sendJson(res, 401, { error: { code: "UNAUTHENTICATED", message: "로그인이 필요해요 — 터미널에서 npx orbit open 으로 새 링크를 받아 주세요" } });
+      sendJson(res, 401, { error: { code: "UNAUTHENTICATED", message: "로그인이 필요해요 - 터미널에서 npx orbit open 으로 새 링크를 받아 주세요" } });
       return;
     }
     // 이 응답을 누구 기준으로 만들었는지(ORB-276) — 같은 브라우저의 다른 탭이 다시 로그인하면 옛 탭의 읽기가 새 사람으로 나간다.
@@ -237,7 +237,7 @@ export function startWeb(app: App, o: { port?: number; host?: string } = {}): Pr
     } catch (e) {
       if (e instanceof OrbitError) return sendJson(res, HTTP_OF[e.code], { error: { code: e.code, message: e.message, detail: e.detail } });
       if (e instanceof SyntaxError) return sendJson(res, 400, { error: { code: "BAD_INPUT", message: "JSON 을 읽지 못했어요" } });
-      sendJson(res, 500, { error: { code: "INTERNAL", message: "처리 중 오류가 났어요 — 데몬 로그를 보세요" } });
+      sendJson(res, 500, { error: { code: "INTERNAL", message: "처리 중 오류가 났어요 - 데몬 로그를 보세요" } });
       process.stderr.write(`[orbit web] ${method} ${url.pathname}: ${(e as Error).stack ?? String(e)}\n`);
     }
   };

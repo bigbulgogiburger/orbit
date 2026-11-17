@@ -70,7 +70,7 @@ function gitSnapshot(w: World): Record<string, string> {
   return out;
 }
 
-test("ORB-199-R3 리뷰 F1 재현: 저장소의 push.gpgSign + gpg.program(표식) — 서명 push 를 받는 원격에도 표식이 생기지 않고 서명 없이 정상 push 된다", async () => {
+test("ORB-199-R3 리뷰 F1 재현: 저장소의 push.gpgSign + gpg.program(표식) - 서명 push 를 받는 원격에도 표식이 생기지 않고 서명 없이 정상 push 된다", async () => {
   const { w, newOid } = await mergedWorld();
   const remote = bare();
   git(remote, ["config", "receive.certNonceSeed", "orbit-r3-seed"]); // 서명 push(push cert)를 받는 원격
@@ -87,10 +87,10 @@ test("ORB-199-R3 리뷰 F1 재현: 저장소의 push.gpgSign + gpg.program(표�
   const other = bare();
   git(other, ["config", "receive.certNonceSeed", "orbit-r3-seed"]);
   assert.throws(() => git(w.path, ["push", "-q", other, `${newOid}:refs/heads/main`]));
-  assert.equal(existsSync(gpg.mark), true, "시험용 서명 프로그램이 원래 불리지 않는다 — 시험이 의미 없다");
+  assert.equal(existsSync(gpg.mark), true, "시험용 서명 프로그램이 원래 불리지 않는다 - 시험이 의미 없다");
 });
 
-test("ORB-199-R3 구조가 막는다: 안내용 사전 거절을 끈 채(시험 주입) 저장소 core.sshCommand(표식)·ssh 원격 — 네트워크 git 이 그 명령을 실행하지 않는다 · 임시 저장소 안에서는 저장소의 sshCommand·credential.helper 가 보이지 않는다", async () => {
+test("ORB-199-R3 구조가 막는다: 안내용 사전 거절을 끈 채(시험 주입) 저장소 core.sshCommand(표식)·ssh 원격 - 네트워크 git 이 그 명령을 실행하지 않는다 · 임시 저장소 안에서는 저장소의 sshCommand·credential.helper 가 보이지 않는다", async () => {
   const { w } = await mergedWorld();
   const ssh = marker("fake-ssh");
   const cred = marker("fake-cred");
@@ -109,7 +109,7 @@ test("ORB-199-R3 구조가 막는다: 안내용 사전 거절을 끈 채(시험 
   const v = await previewPush(w.app, req(w));
   assert.equal(v.state, "refused");
   assert.ok(v.code === "REMOTE_UNREADABLE" || v.code === "AUTH_FAILED", `${v.code}: ${v.reason ?? ""}`);
-  assert.deepEqual(pushSpawns.calls.map((a) => a[0]), ["ls-remote"], "원격 읽기까지 가지 않았다 — 구조 시험이 아니다");
+  assert.deepEqual(pushSpawns.calls.map((a) => a[0]), ["ls-remote"], "원격 읽기까지 가지 않았다 - 구조 시험이 아니다");
   assert.equal(existsSync(ssh.mark), false, "저장소의 core.sshCommand 가 네트워크 git 에서 돌았다");
   assert.equal(existsSync(cred.mark), false);
   assert.equal(seen.length, 1);
@@ -128,7 +128,7 @@ test("ORB-199-R3 리뷰 F2: extensions.worktreeConfig=2(git 이 참으로 봄) +
   git(w.path, ["remote", "add", "origin", "ssh://git@orbit-r3.invalid/r.git"]);
   git(w.path, ["config", "extensions.worktreeConfig", "2"]);
   git(w.path, ["config", "--worktree", "core.sshCommand", ssh.script]);
-  assert.match(git(w.path, ["config", "--get", "core.sshCommand"]), /fake-ssh-wt/, "git 이 worktree 설정을 읽지 않는다 — 재현이 아니다");
+  assert.match(git(w.path, ["config", "--get", "core.sshCommand"]), /fake-ssh-wt/, "git 이 worktree 설정을 읽지 않는다 - 재현이 아니다");
   const v = await previewPush(w.app, req(w));
   assert.deepEqual([v.state, v.code], ["refused", "REPO_CONFIG_UNSAFE"], v.reason ?? "");
   assert.match(v.reason ?? "", /core\.sshcommand/);
@@ -165,10 +165,10 @@ test("ORB-199-R3 실제 저장소 .git(객체 제외)이 push 전후 같고, 임
   // 실제 저장소에서 바뀌는 것은 git push 처럼 원격 추적 가지(와 그 기록) 하나뿐이고, 그 값은 올린 commit 이다(ORB-242).
   const after = gitSnapshot(w);
   const TRACK = ["refs/remotes/origin/main", "logs/refs/remotes/origin/main"];
-  assert.deepEqual(Object.keys(after).filter((k) => after[k] !== before[k] || !(k in before)).sort(), [...TRACK].sort(), "push 가 원격 추적 가지 밖의 .git 을 바꿨다");
+  assert.deepEqual(Object.keys(after).filter((k) => after[k] !== before[k] || !(k in before)).sort(), [...TRACK].sort(), "push 가 원격 추적 branch 밖의 .git 을 바꿨다");
   assert.deepEqual(Object.keys(before).filter((k) => !(k in after)), [], "push 가 실제 저장소 .git 의 파일을 지웠다");
   assert.equal(git(w.path, ["rev-parse", "refs/remotes/origin/main"]).trim(), newOid);
-  assert.equal(pushSpawns.netCwds.length, 3, "미리 보기 ls-remote · push 때 ls-remote · push — 셋 다 임시 저장소에서");
+  assert.equal(pushSpawns.netCwds.length, 3, "미리 보기 ls-remote · push 때 ls-remote · push - 셋 다 임시 저장소에서");
   for (const c of pushSpawns.netCwds) assert.ok(!fwd(c).toLowerCase().startsWith(fwd(w.path).toLowerCase()), `네트워크 git 이 실제 저장소에서 돌았다: ${c}`);
   assert.equal(pushSpawns.cleanDirs.length, 3);
   for (const d of pushSpawns.cleanDirs) assert.equal(existsSync(d), false, `임시 저장소가 남았다: ${d}`);
@@ -190,7 +190,7 @@ test("ORB-199-R3 실제 저장소 .git(객체 제외)이 push 전후 같고, 임
     assert.ok(pushSpawns.cleanDirs.length >= 1);
     for (const d of pushSpawns.cleanDirs) assert.equal(existsSync(d), false, `${kind}: 임시 저장소가 남았다`);
     assert.equal(tipOf(r), "");
-    assert.equal(git(m.w.path, ["for-each-ref", "refs/remotes"]).trim(), "", `${kind}: 올라가지 않았는데 원격 추적 가지를 만들었다`);
+    assert.equal(git(m.w.path, ["for-each-ref", "refs/remotes"]).trim(), "", `${kind}: 올라가지 않았는데 원격 추적 branch 를 만들었다`);
   }
 });
 

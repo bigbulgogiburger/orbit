@@ -70,7 +70,7 @@ function SkillBody({ id }: { id: string }) {
     <div className="space-y-2">
       {!q.data.hashOk && (
         <Notice tone="bad" icon={<span aria-hidden="true">!</span>}>
-          <b>꾸러미가 기록된 해시와 달라요</b> — 누가 바깥에서 고쳤거나 없어요. 이 본문은 두뇌 지시에 붙지 않아요.
+          <b>꾸러미가 기록된 해시와 달라요</b> - 누가 바깥에서 고쳤거나 없어요. 이 본문은 모델 지시에 붙지 않아요.
         </Notice>
       )}
       <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
@@ -88,7 +88,7 @@ function SkillBody({ id }: { id: string }) {
           </ul>
         </nav>
         <div className="min-w-0 space-y-2" aria-label="선택한 파일 미리보기">
-          {script && <Notice tone="warn">실행 코드 — Orbit 은 실행하지 않아요. 내용을 읽고 사용할지는 사람이 정해요.</Notice>}
+          {script && <Notice tone="warn">실행 코드 - Orbit 은 실행하지 않아요. 내용을 읽고 사용할지는 사람이 정해요.</Notice>}
           {file && <p className="font-mono text-xs break-all">{file.path} · {file.sha256}</p>}
           <pre className="max-h-96 overflow-auto rounded-xl bg-muted/60 p-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap break-words">{file?.content ?? "(파일을 읽지 못했어요)"}</pre>
         </div>
@@ -150,7 +150,7 @@ function SkillRow({ s, readOnly, onChange }: { s: Skill; readOnly: boolean; onCh
       {cardExpired && (
         <div className="mt-2">
           <Notice tone="warn" icon={<span aria-hidden="true">↻</span>}>
-            카드가 만료됐어요 — {s.card?.expiredReason ?? ""}. 켜려면 다시 제안하세요.
+            카드가 만료됐어요 - {s.card?.expiredReason ?? ""}. 켜려면 다시 제안하세요.
           </Notice>
         </div>
       )}
@@ -169,7 +169,7 @@ function SkillRow({ s, readOnly, onChange }: { s: Skill; readOnly: boolean; onCh
             changed={(f) => f.status !== s.status}
             onAct={(f) => post(`/api/skills/${enc(f.id)}/retire`, { status: f.status })}
             confirmTitle={s.status === "active" ? "이 스킬을 끌까요?" : "이 제안을 거둘까요?"}
-            confirm={s.status === "active" ? `${s.name} v${s.version} 을 꺼요. 다음 두뇌 지시부터 붙지 않아요. 나중에 '되돌리기'로 다시 제안할 수 있어요.` : `${s.name} v${s.version} 제안을 거둬요. 열린 카드는 적용할 때 낡음으로 만료돼요.`}
+            confirm={s.status === "active" ? `${s.name} v${s.version} 을 꺼요. 다음 모델 지시부터 붙지 않아요. 나중에 '되돌리기'로 다시 제안할 수 있어요.` : `${s.name} v${s.version} 제안을 거둬요. 열린 카드는 적용할 때 낡음으로 만료돼요.`}
             confirmLabel={s.status === "active" ? "끄기" : "거두기"}
             danger
             ok={s.status === "active" ? "껐어요" : "거뒀어요"}
@@ -190,7 +190,7 @@ function SkillRow({ s, readOnly, onChange }: { s: Skill; readOnly: boolean; onCh
             confirmTitle="이 판으로 되돌릴까요?"
             confirm={`${s.name} v${s.version} 의 글을 그대로 새 판으로 제안해요. 승인 카드를 적용해야 켜져요.`}
             confirmLabel="새 판으로 제안"
-            ok={(r) => `v${r.skill.version} 로 제안했어요 — 카드를 적용하면 켜져요`}
+            ok={(r) => `v${r.skill.version} 로 제안했어요 - 카드를 적용하면 켜져요`}
             after={onChange}
           >
             <Undo2 /> 되돌리기
@@ -219,7 +219,7 @@ function ProposeForm({ readOnly, isOwner, onDone }: { readOnly: boolean; isOwner
   const scope = value === "global" ? "global" : "project";
   const size = new TextEncoder().encode(text).length;
   // 꺼진 「제안하기」의 이유(ORB-265) — 보기 전용·크기·범위
-  const proposeWhy = firstWhy([readOnly, WHY_VIEWER], overSizeWhy(size, 24), [scope === "project" && projectId === "", isOwner ? "범위를 골라 주세요 — 프로젝트가 없으면 '전체'를 고르거나 프로젝트를 먼저 만들어 주세요" : "스킬을 둘 프로젝트가 없어요 — 프로젝트를 먼저 만들어 주세요(전체 범위는 owner 만)"]);
+  const proposeWhy = firstWhy([readOnly, WHY_VIEWER], overSizeWhy(size, 24), [scope === "project" && projectId === "", isOwner ? "범위를 골라 주세요 - 프로젝트가 없으면 '전체'를 고르거나 프로젝트를 먼저 만들어 주세요" : "스킬을 둘 프로젝트가 없어요 - 프로젝트를 먼저 만들어 주세요(전체 범위는 owner 만)"]);
   return (
     <Section title="새 스킬 제안" description="SKILL.md 한 장을 제안해요. 머리말은 YAML(name·description), 그 아래가 절차. 승인 카드를 적용해야 켜져요.">
       <div className="space-y-2.5">
@@ -235,7 +235,7 @@ function ProposeForm({ readOnly, isOwner, onDone }: { readOnly: boolean; isOwner
             </NativeSelectOption>
           ))}
           <NativeSelectOption value="global" disabled={!isOwner}>
-            전체(모든 프로젝트){isOwner ? "" : " — owner 만"}
+            전체(모든 프로젝트){isOwner ? "" : " - owner 만"}
           </NativeSelectOption>
         </NativeSelect>
         <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={9} aria-label="SKILL.md" className="max-h-[28rem] min-h-44 font-mono text-[12.5px]" readOnly={readOnly} spellCheck={false} />
@@ -248,7 +248,7 @@ function ProposeForm({ readOnly, isOwner, onDone }: { readOnly: boolean; isOwner
             disabledReason={proposeWhy}
             freeze={() => ({ scope, projectId: scope === "project" ? projectId : null, text })}
             onAct={(f) => post<Proposal>("/api/skills", f)}
-            ok={(r) => (r.reused ? "같은 제안이 이미 있어요 — 그 카드로 가요" : `v${r.skill.version} 을 제안했어요 — 카드를 적용하면 켜져요`)}
+            ok={(r) => (r.reused ? "같은 제안이 이미 있어요 - 그 카드로 가요" : `v${r.skill.version} 을 제안했어요 - 카드를 적용하면 켜져요`)}
             after={(r) => {
               onDone();
               go(`#/approvals/${enc(r.approval.id)}`);
@@ -280,9 +280,9 @@ function ReasonLine({ reason, projectId }: { reason: string; projectId: string |
 
 function Candidates({ items, readOnly, onChange }: { items: Candidate[]; readOnly: boolean; onChange: () => void }) {
   return (
-    <Section title="맡기기 실행에서 스킬 만들기" description="검사를 통과한 맡기기가 끝나면 담당 에이전트가 요약을 자동으로 시도해요. 여기서 직접 부탁할 수도 있어요.">
+    <Section title="위임 실행에서 스킬 만들기" description="검사를 통과한 위임이 끝나면 담당 에이전트가 요약을 자동으로 시도해요. 여기서 직접 부탁할 수도 있어요.">
       {items.length === 0 ? (
-        <EmptyState compact title="아직 요약할 맡기기가 없어요" hint="검사를 통과한 맡기기 실행이 생기면 여기에 보여요." />
+        <EmptyState compact title="아직 요약할 위임이 없어요" hint="검사를 통과한 위임 실행이 생기면 여기에 보여요." />
       ) : (
         <ul className="divide-y divide-border/50">
           {items.map(({ run, request }) => {
@@ -298,7 +298,7 @@ function Candidates({ items, readOnly, onChange }: { items: Candidate[]; readOnl
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   <IdChip id={run.id} max="7rem" className="h-5" />
-                  {run.brain && <span>두뇌 {run.brain}</span>}
+                  {run.brain && <span>모델 {run.brain}</span>}
                   {rq && (
                     <Tone tone={rq.tone} className="h-5 px-2 text-[11px]">
                       {rq.label}
@@ -310,13 +310,13 @@ function Candidates({ items, readOnly, onChange }: { items: Candidate[]; readOnl
                     variant="secondary"
                     className="ml-auto rounded-full"
                     disabled={readOnly || busy}
-                    disabledReason={readOnly ? WHY_VIEWER : request?.status === "running" ? "요약하는 중이에요" : "이미 제안했어요 — 카드를 확인해 주세요"}
+                    disabledReason={readOnly ? WHY_VIEWER : request?.status === "running" ? "요약하는 중이에요" : "이미 제안했어요 - 카드를 확인해 주세요"}
                     freeze={() => run.id}
                     onAct={(id) => post<{ outcome: string; reason?: string }>(`/api/runs/${enc(id)}/skill-proposal`, {})}
                     confirmTitle="이 run 에서 스킬을 제안받을까요?"
-                    confirm="이 맡기기의 기록(저장소 말고 일감·요약·증거 id)을 두뇌에게 보내 '다시 쓸 만한 절차' 요약을 부탁해요. 별도 실행(스킬 요약)이라 예산 입장 검사를 거치고 비용이 따로 쌓여요(사람이 누른 일이라 비상 정지로는 막지 않아요 — 자동 요약만 멈춰요). 결과는 제안일 뿐 — 승인 카드를 적용해야 켜져요."
+                    confirm="이 위임의 기록(저장소 말고 이슈·요약·증거 id)을 모델에게 보내 '다시 쓸 만한 절차' 요약을 부탁해요. 별도 실행(스킬 요약)이라 예산 사전 검사를 거치고 비용이 따로 쌓여요(사람이 누른 일이라 비상 정지로는 막지 않아요 - 자동 요약만 멈춰요). 결과는 제안일 뿐 - 승인 카드를 적용해야 켜져요."
                     confirmLabel="요약 부탁"
-                    ok={(r) => (r.outcome === "proposed" ? "스킬을 제안했어요 — 카드를 확인하세요" : heldToast(r.reason ?? r.outcome, "제안하지 못했어요"))}
+                    ok={(r) => (r.outcome === "proposed" ? "스킬을 제안했어요 - 카드를 확인하세요" : heldToast(r.reason ?? r.outcome, "제안하지 못했어요"))}
                     after={onChange}
                   >
                     <Sparkles /> 스킬 제안
@@ -350,7 +350,7 @@ export function SkillsPage() {
     <div className="space-y-6">
       <PageHeader
         title="스킬"
-        description="다시 쓸 만한 절차와 참고 글·코드·양식을 묶은 폴더예요. 켜진 스킬만 두뇌 지시에 자료로 붙고, Orbit 은 파일을 실행하지 않아요."
+        description="다시 쓸 만한 절차와 참고 글·코드·양식을 묶은 폴더예요. 켜진 스킬만 모델 지시에 자료로 붙고, Orbit 은 파일을 실행하지 않아요."
         actions={
           <>
             <NativeSelect value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="프로젝트로 거르기" className="max-w-[16rem]">

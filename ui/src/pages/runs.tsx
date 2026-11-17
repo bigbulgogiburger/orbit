@@ -66,8 +66,8 @@ export function RunRows({ runs, showAgent = true, estop }: { runs: Run[]; showAg
               ))}
               <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
                 {showAgent && r.agentId && <AgentChip id={r.agentId} size={18} className="text-xs font-medium text-foreground" />}
-                {r.brain && <span>두뇌 {r.brain}</span>}
-                {typeof r.refs.brainIsolationWarning === "string" && <Tone tone="warn">두뇌 · {r.refs.brainIsolationWarning}</Tone>}
+                {r.brain && <span>모델 {r.brain}</span>}
+                {typeof r.refs.brainIsolationWarning === "string" && <Tone tone="warn">모델 · {r.refs.brainIsolationWarning}</Tone>}
                 {typeof r.refs.reviewIsolationWarning === "string" && <Tone tone="warn">리뷰 · {r.refs.reviewIsolationWarning}</Tone>}
                 {r.usage && (
                   <span className="tnum">
@@ -129,7 +129,7 @@ export function RunsPage({ focus = { asked: false, id: null } }: { focus?: RunFo
     <div className="space-y-6">
       <PageHeader
         title="실행 기록"
-        description="에이전트가 깨어나 한 일(지켜보기·맡기기·정기 점검·알림)의 기록이에요. 비용은 구조 이벤트에서만 읽어요."
+        description="에이전트가 깨어나 한 일(지켜보기·위임·정기 점검·알림)의 기록이에요. 비용은 구조 이벤트에서만 읽어요."
         meta={
           <>
             {running > 0 && <Tone tone="info">● 실행 중 {running}</Tone>}
@@ -148,13 +148,13 @@ export function RunsPage({ focus = { asked: false, id: null } }: { focus?: RunFo
           <div role="group" aria-label="실행 기록 거르기" className="flex flex-wrap items-center gap-1.5" data-testid="run-filter">
             <FilterChip on={!filter.problemsOnly} onClick={() => set({ problemsOnly: false })}>전체 결과</FilterChip>
             <FilterChip on={filter.problemsOnly} onClick={() => set({ problemsOnly: true })}>실패·보류만</FilterChip>
-            <FilterChip on={filter.hideObserveReads} onClick={() => set({ hideObserveReads: !filter.hideObserveReads })}>관측 정기 읽기 숨기기</FilterChip>
+            <FilterChip on={filter.hideObserveReads} onClick={() => set({ hideObserveReads: !filter.hideObserveReads })}>모니터링 정기 읽기 숨기기</FilterChip>
           </div>
         }
         bodyClassName="px-2 pb-2"
       >
         {runsListEmpty(runs.length, filtered, any.error === null ? any.data?.runs.length : undefined) === "filtered" ? (
-          <EmptyState compact title={filter.problemsOnly ? "실패·보류한 실행이 없어요" : "관측 정기 읽기 말고는 실행 기록이 없어요"} hint="거르기를 풀면 다른 실행도 보여요." />
+          <EmptyState compact title={filter.problemsOnly ? "실패·보류한 실행이 없어요" : "모니터링 정기 읽기 말고는 실행 기록이 없어요"} hint="거르기를 풀면 다른 실행도 보여요." />
         ) : (
           <RunRows runs={runs} estop={estop} />
         )}

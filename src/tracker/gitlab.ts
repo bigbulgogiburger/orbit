@@ -98,7 +98,7 @@ export async function request(url: string, token: string | null, o: { method?: "
   }
   if (res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400)) {
     await res.body?.cancel().catch(() => {});
-    return { ok: false, code: "REDIRECT", status: res.status, message: `GitLab 이 다른 주소로 넘기려 했어요(${res.status}) — 토큰이 새지 않게 따라가지 않아요. 기준 주소를 확인하세요` };
+    return { ok: false, code: "REDIRECT", status: res.status, message: `GitLab 이 다른 주소로 넘기려 했어요(${res.status}) - 토큰이 새지 않게 따라가지 않아요. 기준 주소를 확인하세요` };
   }
   let text: string | null;
   try {
@@ -107,8 +107,8 @@ export async function request(url: string, token: string | null, o: { method?: "
     return { ok: false, code: "NETWORK", status: res.status, message: "GitLab 응답을 끝까지 읽지 못했어요" };
   }
   if (text === null) return { ok: false, code: "TOO_BIG", status: res.status, message: "GitLab 응답이 너무 커요" };
-  if (res.status === 401 || res.status === 403) return { ok: false, code: `HTTP_${res.status}`, status: res.status, message: `GitLab 인증 실패(${res.status}) — 토큰 환경변수와 권한을 확인하세요` };
-  if (res.status === 404) return { ok: false, code: "HTTP_404", status: 404, message: "GitLab 프로젝트를 찾지 못했어요(404) — 경로·권한을 확인하세요" };
+  if (res.status === 401 || res.status === 403) return { ok: false, code: `HTTP_${res.status}`, status: res.status, message: `GitLab 인증 실패(${res.status}) - 토큰 환경변수와 권한을 확인하세요` };
+  if (res.status === 404) return { ok: false, code: "HTTP_404", status: 404, message: "GitLab 프로젝트를 찾지 못했어요(404) - 경로·권한을 확인하세요" };
   if (res.status < 200 || res.status >= 300) return { ok: false, code: `HTTP_${res.status}`, status: res.status, message: `GitLab 이 오류로 답했어요(${res.status})` };
   return { ok: true, status: res.status, text };
 }
@@ -309,6 +309,6 @@ export async function createGitLabIssue(o: { baseUrl: string; projectPath: strin
   let v: unknown;
   try { v = JSON.parse(r.text); } catch { v = null; }
   const n = isObj(v) ? v.iid : undefined;
-  if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 1) return { ok: false, sent: true, message: "GitLab 이 만든 이슈 번호를 읽지 못했어요 — GitLab 에서 확인하세요" };
+  if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 1) return { ok: false, sent: true, message: "GitLab 이 만든 이슈 번호를 읽지 못했어요 - GitLab 에서 확인하세요" };
   return { ok: true, number: n, key: `#${n}`, url: isObj(v) && typeof v.web_url === "string" ? v.web_url : null };
 }

@@ -33,11 +33,11 @@ async function heartbeatMain(sub: string | undefined, rest: readonly string[], i
     if (sub === "status") {
       const o = heartbeatOverview(app, { limit: 15 });
       const lines = [
-        o.estop.on ? `모두 멈춤(ESTOP) 중${o.estop.broken ? " — 파일을 읽지 못함" : ""}${o.estop.reason ? `: ${oneLine(o.estop.reason)}` : ""}` : "ESTOP 꺼짐",
+        o.estop.on ? `모두 멈춤(ESTOP) 중${o.estop.broken ? " - 파일을 읽지 못함" : ""}${o.estop.reason ? `: ${oneLine(o.estop.reason)}` : ""}` : "ESTOP 꺼짐",
         `마지막 틱: ${typeof o.tick.last?.at === "string" ? o.tick.last.at : "없음"}`,
         ...o.projects.map((x) => `  ${x.name}: 담당 ${x.lead?.name ?? "없음"}${x.lead && x.lead.holds.length > 0 ? `(멈춤: ${x.lead.holds.join(",")})` : ""} · 무인 ${x.unattended.ok ? "됨" : "안 됨"}${x.currentRun ? ` · 실행 중 ${x.currentRun.kind}` : ""}`),
         "최근 깨움:",
-        ...o.wakes.map((w) => `  ${w.at}  [${w.status}] ${w.source}/${w.work} ${oneLine(w.reason, 80)}${w.skipReason ? ` — 건너뜀: ${w.skipReason}` : ""}`),
+        ...o.wakes.map((w) => `  ${w.at}  [${w.status}] ${w.source}/${w.work} ${oneLine(w.reason, 80)}${w.skipReason ? ` - 건너뜀: ${w.skipReason}` : ""}`),
       ];
       show(o, lines.join("\n"));
       return EXIT.ok;
@@ -64,7 +64,7 @@ async function heartbeatMain(sub: string | undefined, rest: readonly string[], i
         return EXIT.refused;
       }
       const s = setEstop(app, { on: on === "on", by: actor, reason: str(p.flags.reason) });
-      show({ estop: s }, s.on ? "모두 멈춤을 켰다 — 새 자동 실행을 시작하지 않는다" : "모두 멈춤을 껐다 — 다음 틱부터 다시 돈다");
+      show({ estop: s }, s.on ? "모두 멈춤을 켰다 - 새 자동 실행을 시작하지 않는다" : "모두 멈춤을 껐다 - 다음 틱부터 다시 돈다");
       return EXIT.ok;
     }
     const verb = p.pos[0];
@@ -75,7 +75,7 @@ async function heartbeatMain(sub: string | undefined, rest: readonly string[], i
     }
     if (verb === "add") {
       const r = createRoutine(app, { projectId: str(p.flags.project), kind: str(p.flags.kind), schedule: str(p.flags.schedule), command: str(p.flags.command) }, actor);
-      show({ routine: r }, `더했다: ${r.id} ${ROUTINE_LABEL[r.kind]} ${r.schedule} 다음 ${r.nextAt ?? "-"}`);
+      show({ routine: r }, `추가했다: ${r.id} ${ROUTINE_LABEL[r.kind]} ${r.schedule} 다음 ${r.nextAt ?? "-"}`);
       return EXIT.ok;
     }
     if (verb === "on" || verb === "off") {

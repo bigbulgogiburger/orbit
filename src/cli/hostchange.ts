@@ -14,7 +14,7 @@ import { hostGaps } from "../web/provenance.ts";
 import { EXIT, type Io, UsageError, oneLine, parseArgs, short, str } from "./common.ts";
 import { registerCommand } from "./registry.ts";
 
-const USAGE = `  orbit change add <트래커 id> <번호|주소> [--json]   바깥 변경(PR·MR) 받기 — 그 트래커의 저장소 것만, 호스트에 읽기만 묻는다
+const USAGE = `  orbit change add <트래커 id> <번호|주소> [--json]   바깥 변경(PR·MR) 받기 - 그 트래커의 저장소 것만, 호스트에 읽기만 묻는다
   orbit change list [--tracker id] [--project id] [--json]
   orbit change show <바깥 변경 id> [--json]          묶인 범위·호스트 보고·빠졌을 수 있는 것
   orbit change refresh <바깥 변경 id> [--json]       다시 읽기(사람이 칠 때만)
@@ -37,21 +37,21 @@ const line = (hc: HostChange): string =>
   `  호스트 보고 ${hc.evidence.length}개${hc.headMoved ? "  ⚠ 지난번 뒤 head 가 바뀜" : ""}`;
 
 function detail(hc: HostChange): string {
-  const out = [`${hc.display} — ${oneLine(hc.title, 160)} (${STATE_TEXT[hc.state]}${hc.crossRepo === true ? " · 다른 저장소(fork)에서 옴" : ""})`];
+  const out = [`${hc.display} - ${oneLine(hc.title, 160)} (${STATE_TEXT[hc.state]}${hc.crossRepo === true ? " · 다른 저장소(fork)에서 옴" : ""})`];
   if (hc.url !== null) out.push(`  주소: ${hc.url}`);
-  out.push(`  head ${hc.head === null ? "모름" : short(hc.head)}${hc.baseRef === null ? "" : ` · base 가지 ${hc.baseRef}`}${hc.headMoved ? " · ⚠ 지난번 읽은 뒤 head 가 바뀜" : ""}`);
+  out.push(`  head ${hc.head === null ? "모름" : short(hc.head)}${hc.baseRef === null ? "" : ` · base branch ${hc.baseRef}`}${hc.headMoved ? " · ⚠ 지난번 읽은 뒤 head 가 바뀜" : ""}`);
   out.push(
     hc.bound === null
-      ? `  이 PC: 안 묶임 — ${oneLine(hc.unbound ?? "", 200)}`
-      : `  이 PC: ${hc.bound.repoName} 범위 ${short(hc.bound.base)}..${short(hc.head ?? "")} · tree ${short(hc.bound.headTree)}${hc.bound.baseFrom === "local" ? " · ⚠ base 는 이 PC 가지로 구함(호스트 범위와 다를 수 있음)" : ""}`,
+      ? `  이 PC: 안 묶임 - ${oneLine(hc.unbound ?? "", 200)}`
+      : `  이 PC: ${hc.bound.repoName} 범위 ${short(hc.bound.base)}..${short(hc.head ?? "")} · tree ${short(hc.bound.headTree)}${hc.bound.baseFrom === "local" ? " · ⚠ base 는 이 PC branch 로 구함(호스트 범위와 다를 수 있음)" : ""}`,
   );
   if (hc.fetchHint !== null) out.push(`  직접 받으려면(Orbit 은 받아 오지 않는다): ${hc.fetchHint}`);
-  out.push("  호스트 보고(읽기만 — 승인이 아니다):");
+  out.push("  호스트 보고(읽기만 - 승인이 아니다):");
   if (hc.evidence.length === 0) out.push("    (없음)");
   for (const r of hc.evidence) out.push(`    ${RESULT_MARK[r.result] ?? r.result}  ${oneLine(r.scope[0] ?? "?", 80)}  [${r.adapter === undefined || r.adapter === null ? "?" : `${r.adapter.host} ${r.adapter.tool}`}]`);
   out.push("  빠졌을 수 있는 것:");
   for (const g of hostGaps(hc)) out.push(`    · ${oneLine(g, 240)}`);
-  out.push(`  마지막 읽음 ${hc.fetchedAt}${hc.status === "ok" ? "" : ` — ✕ ${oneLine(hc.message, 200)}`}`);
+  out.push(`  마지막 읽음 ${hc.fetchedAt}${hc.status === "ok" ? "" : ` - ✕ ${oneLine(hc.message, 200)}`}`);
   return out.join("\n");
 }
 
@@ -86,7 +86,7 @@ async function changeMain(sub: string | undefined, rest: readonly string[], io: 
       }
       case "list": {
         const xs = listHostChanges(app, { trackerId: str(p.flags.tracker), projectId: str(p.flags.project) });
-        show({ changes: xs }, xs.length === 0 ? "받은 바깥 변경이 없다 — orbit change add <트래커 id> <번호>" : xs.map(line).join("\n"));
+        show({ changes: xs }, xs.length === 0 ? "받은 바깥 변경이 없다 - orbit change add <트래커 id> <번호>" : xs.map(line).join("\n"));
         return EXIT.ok;
       }
       case "show": {
@@ -101,7 +101,7 @@ async function changeMain(sub: string | undefined, rest: readonly string[], io: 
       }
       case "remove": {
         removeHostChange(app, need(0, "바깥 변경 id"), actor);
-        show({ ok: true }, "지웠다(이 PC 기록만 — 호스트는 그대로)");
+        show({ ok: true }, "지웠다(이 PC 기록만 - 호스트는 그대로)");
         return EXIT.ok;
       }
     }

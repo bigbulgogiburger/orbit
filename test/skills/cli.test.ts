@@ -17,7 +17,7 @@ async function orbit(home: string, ...args: string[]): Promise<Run> {
   return { code, out: out.join(""), err: err.join("") };
 }
 
-test("orbit skill add — 제안과 승인 카드만 만들고 켜지 않는다 · show 는 글 그대로 · retire", async () => {
+test("orbit skill add - 제안과 승인 카드만 만들고 켜지 않는다 · show 는 글 그대로 · retire", async () => {
   const home = tmp("orbit-skill-cli-");
   const p = JSON.parse((await orbit(home, "project", "add", "쇼핑몰", "--json")).out) as { project: Project };
   const text = '---json\n{"name":"pay-retry","description":"결제 재시도"}\n---\n1. 응답 코드 확인\n';
@@ -35,7 +35,7 @@ test("orbit skill add — 제안과 승인 카드만 만들고 켜지 않는다 
   assert.equal((await orbit(home, "skill", "retire", r.skill.id)).code, 1, "이미 꺼진 것을 또 껐다");
 });
 
-test("reject: orbit skill add — 이름 모양 위반·비밀이 든 SKILL.md 는 거절(2)하고 아무것도 남기지 않는다", async () => {
+test("reject: orbit skill add - 이름 모양 위반·비밀이 든 SKILL.md 는 거절(2)하고 아무것도 남기지 않는다", async () => {
   const home = tmp("orbit-skill-cli-");
   writeFileSync(join(home, "bad.md"), '---json\n{"name":"Bad Name","description":"x"}\n---\n본문\n');
   writeFileSync(join(home, "secret.md"), `---json\n{"name":"keys","description":"x"}\n---\n키 ghp_${"Qw12Er34Ty".repeat(4)}\n`);
@@ -48,7 +48,7 @@ test("reject: orbit skill add — 이름 모양 위반·비밀이 든 SKILL.md �
   assert.equal((await orbit(home, "skill", "add")).code, 64);
 });
 
-test("orbit skill add 폴더 — YAML·여러 파일을 같은 제안 경로로 검증하고 show --json 에 전문·해시를 보인다", async () => {
+test("orbit skill add 폴더 - YAML·여러 파일을 같은 제안 경로로 검증하고 show --json 에 전문·해시를 보인다", async () => {
   const home = tmp("orbit-skill-cli-");
   const folder = join(home, "bundle");
   mkdirSync(join(folder, "scripts"), { recursive: true });

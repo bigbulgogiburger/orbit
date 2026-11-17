@@ -22,7 +22,7 @@ const Mascot = loadMascot();
 const render = (props: Record<string, unknown>) => renderToStaticMarkup(React.createElement(Mascot, { seed: "fake-orb", ...props }));
 const look = { v: 1, base: "#ffc3a3", deep: "#ff8a66", accent: "#8f72ff", accessory: "crown", eyes: "heart", pattern: "stars" };
 
-test("오브 기본 그림: 기존 HEAD의 6가지 mood·20개 id·시스템과 SVG 출력이 동일", () => {
+test("오브 기본 그림: 기존 HEAD의 6branch mood·20개 id·시스템과 SVG 출력이 동일", () => {
   const hash = createHash("sha256");
   for (const mood of ["idle", "working", "waiting", "error", "sleeping", "retired"]) for (let i = 0; i < 20; i++) for (const system of [false, true]) {
     hash.update(render({ seed: `fake-agent-${i}`, mood, system, label: "시험 오브" }));

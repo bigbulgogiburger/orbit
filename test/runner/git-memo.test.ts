@@ -34,7 +34,7 @@ test("객체 id 질문(트리·경로의 blob·blob 내용)은 두 번째부터 
   assert.equal(spawnsOf(() => assert.equal(blobText(dir, blob), "{}\n")), 0);
 });
 
-test("reject: 그래프 질문(루트 커밋·merge-base)은 기억하지 않는다 — shallow 경계·graft 로 답이 바뀔 수 있다", () => {
+test("reject: 그래프 질문(루트 커밋·merge-base)은 기억하지 않는다 - shallow 경계·graft 로 답이 바뀔 수 있다", () => {
   const { dir, head } = initRepo({ "a.txt": "1\n" });
   const second = commit(dir, { "b.txt": "2\n" });
   assert.equal(rootCommit(dir, second), head);
@@ -44,7 +44,7 @@ test("reject: 그래프 질문(루트 커밋·merge-base)은 기억하지 않는
   assert.equal(spawnsOf(() => defaultBase(dir, second)), first, "merge-base 를 기억했다(두 번째가 덜 띄웠다)");
 });
 
-test("reject: ref·이름으로 묻는 질문은 기억하지 않는다 — 새 커밋 뒤 HEAD·main 은 새 커밋, 이름 리비전의 트리도 새 트리", () => {
+test("reject: ref·이름으로 묻는 질문은 기억하지 않는다 - 새 커밋 뒤 HEAD·main 은 새 커밋, 이름 리비전의 트리도 새 트리", () => {
   const { dir, head } = initRepo({ "a.txt": "1\n" });
   assert.equal(resolveCommit(dir, "HEAD"), head);
   const t1 = treeOf(dir, "HEAD");
@@ -65,7 +65,7 @@ test("reject: 없는 경로(null)는 기억하지 않고, 커밋마다 따로 �
   assert.notEqual(treeOf(dir, next), treeOf(dir, head));
 });
 
-test("reject: replace refs 로 커밋을 바꿔치기해도 Orbit 은 실제 트리를 본다 — 기억 전·후·새 프로세스 모두 같은 답(Codex r9)", () => {
+test("reject: replace refs 로 커밋을 바꿔치기해도 Orbit 은 실제 트리를 본다 - 메모리 전·후·새 프로세스 모두 같은 답(Codex r9)", () => {
   const { dir, head } = initRepo({ "a.txt": "진짜\n" });
   const real = treeOf(dir, head); // 기억됨
   // 다른 내용의 대체 커밋을 만들어 head 를 바꿔치기한다.
@@ -77,12 +77,12 @@ test("reject: replace refs 로 커밋을 바꿔치기해도 Orbit 은 실제 트
   rawGit(dir, ["replace", head, fakeHead]);
   assert.equal(rawGit(dir, ["rev-parse", `${head}^{tree}`]), fakeTree, "시험 전제: 보통 git 은 replace 를 따른다");
   // 기억한 답도, 기억이 없는 새 질문(blob 경로)도 실제 커밋 기준이다.
-  assert.equal(treeOf(dir, head), real, "replace 를 따라 바꿔치기한 트리를 봤다(또는 기억과 실제가 어긋났다)");
+  assert.equal(treeOf(dir, head), real, "replace 를 따라 바꿔치기한 트리를 봤다(또는 메모리와 실제가 어긋났다)");
   assert.equal(blobText(dir, blobOid(dir, head, "a.txt") as string), "진짜\n");
   assert.equal(resolveCommit(dir, `${head}`), head);
 });
 
-test("reject: 큰 답(바이트 기준 256KB 초과 — 한글 40만 자 = 1.2MB)은 기억하지 않는다", () => {
+test("reject: 큰 답(바이트 기준 256KB 초과 - 한글 40만 자 = 1.2MB)은 기억하지 않는다", () => {
   const { dir, head } = initRepo({ "big.txt": "한".repeat(400_000) });
   const oid = blobOid(dir, head, "big.txt") as string;
   assert.equal(blobText(dir, oid).length, 400_000);

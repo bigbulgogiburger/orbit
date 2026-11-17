@@ -34,7 +34,7 @@ test("D4 swapped valid spec is stale before apply (D7 mutation target)", async (
   receiveApproval(w.app, { id: c.id, answer: "approve", personId: w.owner.id, seenViewHash: c.viewHash, channel: "web", identityVerified: true });
   const spec = structuredClone(w.spec); spec.args.push("--log-group-name", "swapped-valid-group");
   run(w.app.db, "UPDATE observe_templates SET spec = ? WHERE id = ?", JSON.stringify(spec), String(c.payload.templateId));
-  assert.throws(() => applyApproval(w.app, c.id, "test"), /틀이 바뀌었어요/);
+  assert.throws(() => applyApproval(w.app, c.id, "test"), /템플릿이 바뀌었어요/);
   assert.equal(getTemplate(w.app, String(c.payload.templateId)).status, "proposed"); assert.equal(w.calls().length, 0);
 });
 test("D4 stale view hash and changed source kind never test", async () => {
@@ -42,7 +42,7 @@ test("D4 stale view hash and changed source kind never test", async () => {
   await assert.rejects(testTemplate(w.app, w.id, w.owner.id), /해시/);
   const q = await applied(); const source = getSource(q.app, q.s.id); source.connection = { kind: "cloudwatch", region: "ap-northeast-2", group: "/fake", pattern: "", auth: { kind: "default" } };
   run(q.app.db, "UPDATE observe_sources SET data = ? WHERE id = ?", JSON.stringify(source), source.id);
-  await assert.rejects(testTemplate(q.app, q.id, q.owner.id), /원천 종류/); assert.equal(q.calls().length, 0);
+  await assert.rejects(testTemplate(q.app, q.id, q.owner.id), /소스 종류/); assert.equal(q.calls().length, 0);
 });
 test("D4 enable requires all six latest steps and matching report hash", async () => {
   const w = await applied(); assert.throws(() => enableTemplate(w.app, w.id, w.owner.id), /6단계/);
@@ -61,7 +61,7 @@ test("D4 failed rerun replaces previous green report", async () => {
 });
 test("D4 applied source is skipped by heartbeat; probe holds until enabled", async () => {
   const w = await applied(); assert.deepEqual(await observeTick(w.app), []); assert.equal(w.calls().length, 0);
-  assert.equal((await readSource(w.app, w.s.id, true)).status, "unreadable"); assert.match(getSource(w.app, w.s.id).problem!, /켜진 틀 없음/);
+  assert.equal((await readSource(w.app, w.s.id, true)).status, "unreadable"); assert.match(getSource(w.app, w.s.id).problem!, /켜진 템플릿 없음/);
   assert.equal(w.calls().length, 0);
 });
 test("D4 enabled heartbeat executes pinned argv only, then disable stops reads", async () => {
@@ -70,7 +70,7 @@ test("D4 enabled heartbeat executes pinned argv only, then disable stops reads",
   const call = w.calls().at(-1); assert.equal(call.program, w.exe); assert.deepEqual(call.args.slice(0, 2), ["logs", "filter-log-events"]);
   assert.equal(w.calls().length, before + 1); assert.equal(listWork(w.app).length, 1);
   disableTemplate(w.app, w.s.id, w.owner.id); assert.deepEqual(await observeTick(w.app), []);
-  assert.throws(() => enabledTemplate(w.app, w.s.id), /켜진 틀 없음/);
+  assert.throws(() => enabledTemplate(w.app, w.s.id), /켜진 템플릿 없음/);
 });
 test("D4 new proposal leaves old enabled version live until replacement enables", async () => {
   const w = await enabled(); const c2 = w.propose();

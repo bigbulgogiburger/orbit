@@ -72,7 +72,7 @@ test("일꾼 오류를 같은 꼴로 되살린다: Orbit 오류는 코드째, �
   assert.equal(odd.message, "글자만 던짐");
 });
 
-test("오류는 코드째 온다: 이 프로젝트의 저장소가 아니면 NOT_FOUND, 안전하지 않은 대상 가지는 BAD_INPUT, 못 읽는 저장소는 available:false", async () => {
+test("오류는 코드째 온다: 이 프로젝트의 저장소가 아니면 NOT_FOUND, 안전하지 않은 대상 branch 는 BAD_INPUT, 못 읽는 저장소는 available:false", async () => {
   const { s, app, p } = await world();
   const other = createProject(app, { name: "남의 것" }, "t");
   await assert.rejects(mergeGateOff(app, { projectId: other.id, path: s.dir }), (e: unknown) => e instanceof OrbitError && e.code === "NOT_FOUND");
@@ -84,7 +84,7 @@ test("오류는 코드째 온다: 이 프로젝트의 저장소가 아니면 NOT
   assert.equal(gone.available, false);
 });
 
-test("일꾼이 죽으면 맡긴 일은 이 스레드에서 같은 계산으로 끝나고, 다음 일은 새 일꾼이 한다", async (t) => {
+test("일꾼이 죽으면 위임한 일은 이 스레드에서 같은 계산으로 끝나고, 다음 일은 새 일꾼이 한다", async (t) => {
   // 확인된 정지 뒤의 복구를 본다. Windows 는 진행 중 git 을 끊으면 모름이라(#176) 새로 띄울 일꾼의 정지 확인 답만 흉내 낸다.
   await terminateOffload();
   t.after(confirmWorkerStopsOnWindows());

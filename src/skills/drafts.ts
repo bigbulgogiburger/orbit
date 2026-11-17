@@ -60,8 +60,8 @@ export function getDraft(app: App, id: string): Draft {
     const results = draftResults(app, d);
     if (results) {
       for (const c of results.cells) {
-        if (c.status === "pending" || c.status === "running") { c.status = "failed"; c.reason = "실행이 도중에 멈췄어요 — 다시 시험하세요"; }
-        if (c.gradeStatus === "pending") { c.gradeStatus = "failed"; c.gradeReason = "채점 못 함 — 실행 중단"; }
+        if (c.status === "pending" || c.status === "running") { c.status = "failed"; c.reason = "실행이 도중에 멈췄어요 - 다시 시험하세요"; }
+        if (c.gradeStatus === "pending") { c.gradeStatus = "failed"; c.gradeReason = "채점 못 함 - 실행 중단"; }
       }
       writeDraftJson(app, join(iterationPath(app, d), "results.json"), results);
     }
@@ -93,7 +93,7 @@ export function draftTitle(app: App, d: Draft): string | null {
 export function draftChat(app: App, d: Draft): Chat[] {
   const file = draftPath(app, d.id, "chat.jsonl");
   if (!diskExists(file)) return [];
-  if (lstatSync(file).size > 4 * 1024 * 1024) throw new OrbitError("CONFLICT", "대화 기록 상한에 닿았어요 — 새 대화를 만드세요");
+  if (lstatSync(file).size > 4 * 1024 * 1024) throw new OrbitError("CONFLICT", "대화 기록 상한에 닿았어요 - 새 대화를 만드세요");
   return readFileSync(file, "utf8").split("\n").filter(Boolean).map((s) => JSON.parse(outputMasker(secretValues(app.env))(s)) as Chat);
 }
 export function appendChat(app: App, d: Draft, row: Omit<Chat, "at">): void {
@@ -214,14 +214,14 @@ export function proposeDraft(app: App, id: string, actor: string) {
   if (d.targetSkillId) {
     const target = getSkill(app, d.targetSkillId);
     const baseline = draftPackage(app, d, 0)!;
-    if (target.status !== "active" || target.proposalHash !== baseline.hash || !skillPackage(app, target).hashOk) throw new OrbitError("CONFLICT", "고치기 전 판이 바뀌었어요 — 새 대화를 만드세요");
+    if (target.status !== "active" || target.proposalHash !== baseline.hash || !skillPackage(app, target).hashOk) throw new OrbitError("CONFLICT", "고치기 전 판이 바뀌었어요 - 새 대화를 만드세요");
   }
   const results = draftResults(app, d);
   const summary = comparison(results);
   const rate = (x: typeof summary.withSkill) => x.passRate === null ? `채점 못 함 ${x.ungraded}칸` : `${x.passed}/${x.total} (${Math.round(x.passRate * 100)}%), 채점 못 함 ${x.ungraded}칸`;
   const tested = (results?.cells.length ?? 0) > 0;
   const proposal = proposeSkill(app, { files: pack.files.map(({ path, content }) => ({ path, content })), scope: d.scope, projectId: d.projectId,
-    draftSource: { id: d.id, iteration: d.iteration, summary: tested ? `참고 — 스킬 있음 ${rate(summary.withSkill)} / 비교 ${rate(summary.baseline)}. 채점 통과는 승인 아님.` : "참고 — 이 판은 아직 시험하지 않았어요. 채점 통과는 승인 아님." } }, actor);
+    draftSource: { id: d.id, iteration: d.iteration, summary: tested ? `참고 - 스킬 있음 ${rate(summary.withSkill)} / 비교 ${rate(summary.baseline)}. 채점 통과는 승인 아님.` : "참고 - 이 판은 아직 시험하지 않았어요. 채점 통과는 승인 아님." } }, actor);
   run(app.db, "UPDATE skill_drafts SET status = 'proposed' WHERE id = ?", id);
   draftChanged(app, id);
   return proposal;

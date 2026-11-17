@@ -150,7 +150,7 @@ test("reject: canApprove 는 모르는 사람을 허락하지 않는다(NOT_FOUN
 
 // ── 저장소 ─────────────────────────────────────────────
 
-test("addRepo: 실제 저장소를 승인하고 저장소 이름으로 새 프로젝트를 만든다 — 다시 부르면 같은 프로젝트를 돌려준다", () => {
+test("addRepo: 실제 저장소를 승인하고 저장소 이름으로 새 프로젝트를 만든다 - 다시 부르면 같은 프로젝트를 돌려준다", () => {
   const { dir } = initRepo({ "a.txt": "a\n" });
   const home = tmp("orbit-org-home-");
   const app = orgApp({ home });
@@ -197,7 +197,7 @@ function masterRepo(seed = "a"): string {
   return dir;
 }
 
-test("ORB-243 master 만 있는 저장소를 붙이면 지켜볼 가지가 master 이고 맡기기가 보류되지 않는다 — 감사 기록", () => {
+test("ORB-243 master 만 있는 저장소를 붙이면 감시 branch 가 master 이고 위임이 보류되지 않는다 - 감사 기록", () => {
   const app = orgApp({ home: tmp("orbit-org-home-") });
   const p = addRepo(app, { repoDir: masterRepo(), actor: "person:alice" });
   assert.deepEqual(p.watchBranches, ["master"]);
@@ -212,7 +212,7 @@ test("ORB-243 master 만 있는 저장소를 붙이면 지켜볼 가지가 maste
   assert.equal(listAudit(app, { subject: m.id }).some((x) => x.action === "project.watch"), false);
 });
 
-test("ORB-243 지금 가지(HEAD)가 develop 이면 develop — 가지가 아닌 HEAD(detached)면 main→master 순", () => {
+test("ORB-243 지금 branch(HEAD)가 develop 이면 develop - branch 가 아닌 HEAD(detached)면 main→master 순", () => {
   const app = orgApp({ home: tmp("orbit-org-home-") });
   const dev = masterRepo("dev");
   git(dev, ["checkout", "-q", "-b", "develop"]);
@@ -226,27 +226,27 @@ test("ORB-243 지금 가지(HEAD)가 develop 이면 develop — 가지가 아닌
   assert.deepEqual(addRepo(app, { repoDir: detached, actor: "x" }).watchBranches, ["master"]);
 });
 
-test("ORB-243 사람이 바꾼 지켜볼 가지·이미 저장소가 있는 프로젝트는 붙이기가 건드리지 않는다", () => {
+test("ORB-243 사람이 바꾼 감시 branch·이미 저장소가 있는 프로젝트는 붙이기가 건드리지 않는다", () => {
   const app = orgApp({ home: tmp("orbit-org-home-") });
   const Q = createProject(app, { name: "Q" }, "x");
   updateProject(app, Q.id, { watchBranches: ["release"] }, "x");
   assert.deepEqual(addRepo(app, { repoDir: masterRepo("q"), projectId: Q.id, actor: "x" }).watchBranches, ["release"]);
   const R = createProject(app, { name: "R" }, "x");
   addRepo(app, { repoDir: initRepo({ "a.txt": "a\n" }).dir, projectId: R.id, actor: "x" });
-  assert.deepEqual(addRepo(app, { repoDir: masterRepo("r"), projectId: R.id, actor: "x" }).watchBranches, ["main"], "둘째 저장소가 첫째의 가지를 바꿨다");
+  assert.deepEqual(addRepo(app, { repoDir: masterRepo("r"), projectId: R.id, actor: "x" }).watchBranches, ["main"], "둘째 저장소가 첫째의 branch 를 바꿨다");
 });
 
-test("ORB-243 지켜볼 가지에서 커밋을 못 찾으면 해요체 보류와 바꾸는 곳 안내", () => {
+test("ORB-243 감시 branch에서 커밋을 못 찾으면 해요체 보류와 바꾸는 곳 안내", () => {
   const app = orgApp({ home: tmp("orbit-org-home-") });
   const p = addRepo(app, { repoDir: masterRepo(), actor: "x" });
   updateProject(app, p.id, { watchBranches: ["main"] }, "x");
   assert.throws(
     () => baseOf(repoFor(app, p.id)),
-    (e: unknown) => e instanceof OrbitError && e.code === "HOLD" && /커밋을 찾지 못했어요/.test(e.message) && /프로젝트 화면에서 지켜볼 가지를 바꿔 주세요/.test(e.message),
+    (e: unknown) => e instanceof OrbitError && e.code === "HOLD" && /커밋을 찾지 못했어요/.test(e.message) && /프로젝트 화면에서 감시 branch 를 바꿔 주세요/.test(e.message),
   );
 });
 
-test("ORB-246 붙이기 경로가 틀리면 무엇이 틀렸는지 해요체로 — git 원문·명령 이름 없음, 프로젝트·승인 안 생김", () => {
+test("ORB-246 붙이기 경로가 틀리면 무엇이 틀렸는지 해요체로 - git 원문·명령 이름 없음, 프로젝트·승인 안 생김", () => {
   const home = tmp("orbit-org-home-");
   const app = orgApp({ home });
   const plain = tmp("orbit-org-plain-");
@@ -257,8 +257,8 @@ test("ORB-246 붙이기 경로가 틀리면 무엇이 틀렸는지 해요체로 
   const cases: [string, RegExp][] = [
     [join(plain, "nope", "uat43"), /^그 경로에 폴더가 없어요/],
     [file, /^폴더가 아니라 파일이에요/],
-    [plain, /^git 저장소가 아니에요 — 폴더에서 `git init` 하거나 저장소 폴더를 골라 주세요$/],
-    [empty, /^커밋이 하나도 없어요 — 첫 커밋 뒤 붙여 주세요$/],
+    [plain, /^git 저장소가 아니에요 - 폴더에서 `git init` 하거나 저장소 폴더를 골라 주세요$/],
+    [empty, /^커밋이 하나도 없어요 - 첫 커밋 뒤 붙여 주세요$/],
   ];
   for (const [dir, want] of cases) {
     assert.throws(
@@ -338,7 +338,7 @@ test("syncProjects: 같은 저장소의 두 작업 폴더(본 폴더 + git workt
 
 // ── 고치기 ─────────────────────────────────────────────
 
-test("reject: updateProject 로는 무인 로컬 실행 허용을 켜지도 끄지도 못한다 — 같이 보낸 다른 칸도 바뀌지 않는다", () => {
+test("reject: updateProject 로는 무인 로컬 실행 허용을 켜지도 끄지도 못한다 - 같이 보낸 다른 칸도 바뀌지 않는다", () => {
   const app = orgApp();
   const p = createProject(app, { name: "P" }, "x");
   throwsCode(() => updateProject(app, p.id, { allowUnattendedLocal: true }, "person:alice"), "FORBIDDEN", "켜기");
@@ -350,7 +350,7 @@ test("reject: updateProject 로는 무인 로컬 실행 허용을 켜지도 끄�
   assert.deepEqual(actionsOf(app, p.id), ["project.create"]);
 });
 
-test("setUnattendedLocal: 카드 적용 단계만 켜고 끈다 — 감사 기록에 남는다, 없는 프로젝트는 NOT_FOUND", () => {
+test("setUnattendedLocal: 카드 적용 단계만 켜고 끈다 - 감사 기록에 남는다, 없는 프로젝트는 NOT_FOUND", () => {
   const app = orgApp();
   const p = createProject(app, { name: "P" }, "x");
   assert.equal(setUnattendedLocal(app, p.id, true, "card:apply").allowUnattendedLocal, true);
@@ -380,7 +380,7 @@ test("updateProject: 이름·모드·감시 브랜치를 고치고, 다른 프�
   assert.equal(updateProject(app, p.id, { name: "P2" }, "x").name, "P2", "자기 이름 그대로는 된다");
 });
 
-test("reject: 감시 브랜치는 안전한 이름 10개까지만 — 상위 경로·옵션 모양·.lock·공백·목록 아님을 막는다", () => {
+test("reject: 감시 브랜치는 안전한 이름 10개까지만 - 상위 경로·옵션 모양·.lock·공백·목록 아님을 막는다", () => {
   const app = orgApp();
   const p = createProject(app, { name: "P" }, "x");
   const bad: unknown[] = [["../main"], ["a..b"], ["-x"], ["--upload-pack=evil"], ["main.lock"], ["a b"], ["a;b"], [""], [5], "main", Array.from({ length: 11 }, (_, i) => `b${i}`)];

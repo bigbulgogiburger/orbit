@@ -27,13 +27,13 @@ test("ORB-244 판단 표: 전체 owner 는 모두, viewer 는 아무것도(누�
   assert.match(WHY_OWNER, /owner 에게 부탁해 주세요/);
 });
 
-test("ORB-244 판단 표: 전체 approver — 결정은 구성원 owner·approver 만, 관리는 구성원 owner 만, 프로젝트 없는 관리는 못 함", () => {
+test("ORB-244 판단 표: 전체 approver - 결정은 구성원 owner·approver 만, 관리는 구성원 owner 만, 프로젝트 없는 관리는 못 함", () => {
   const roles = { p1: "owner", p2: "approver", p3: "viewer" };
   assert.equal(whyNot("decide", approver, roles, "p1"), null);
   assert.equal(whyNot("decide", approver, roles, "p2"), null);
   assert.equal(whyNot("decide", approver, roles, "p3"), WHY_DECIDE);
   assert.equal(whyNot("decide", approver, roles, "p4"), WHY_DECIDE, "구성원 아님");
-  assert.equal(whyNot("decide", approver, roles, null), null, "프로젝트 없는 결정(목표·두뇌 연결 확인)은 전체 approver 도");
+  assert.equal(whyNot("decide", approver, roles, null), null, "프로젝트 없는 결정(목표·모델 연결 확인)은 전체 approver 도");
   assert.equal(whyNot("manage", approver, roles, "p1"), null);
   assert.equal(whyNot("manage", approver, roles, "p2"), WHY_MANAGE);
   assert.equal(whyNot("manage", approver, roles, null), WHY_NO_PROJECT_MANAGE);
@@ -53,7 +53,7 @@ test("ORB-244 reject: 내 역할을 아직 못 읽었거나 사람을 모르면 
   assert.equal(decideWhy(approver, [{ personId: "a", role: "approver" }]), null);
 });
 
-test("ORB-244 메뉴: 만들기 항목은 어디서든 할 수 있을 때만 — approver 는 관리하는 프로젝트가 있어야 저장소·에이전트", () => {
+test("ORB-244 메뉴: 만들기 항목은 어디서든 할 수 있을 때만 - approver 는 관리하는 프로젝트가 있어야 저장소·에이전트", () => {
   const ids = ["p1", "p2"];
   const show = (p: typeof owner | null, roles: Record<string, string> | null) => (["work", "repo", "project", "agent", "goal", "brain", "person"] as const).filter((w) => canCreate(w, p, roles, ids));
   assert.deepEqual(show(owner, {}), ["work", "repo", "project", "agent", "goal", "brain", "person"]);
@@ -70,7 +70,7 @@ test("ORB-244 메뉴: 만들기 항목은 어디서든 할 수 있을 때만 —
   assert.deepEqual(allowedProjects("decide", approver, { p1: "owner", p2: "approver" }, ids), ["p1", "p2"]);
 });
 
-test("ORB-244 카드: 답할 사람·적용할 사람을 글로 — 관리 카드(무인 실행)는 프로젝트 owner·전체 owner", () => {
+test("ORB-244 카드: 답할 사람·적용할 사람을 글로 - 관리 카드(무인 실행)는 프로젝트 owner·전체 owner", () => {
   // ORB-296 S16: 한국어 뜻을 앞에, 원래 역할은 괄호로
   assert.equal(answererText("manage", "p1"), "이 프로젝트 관리자(프로젝트 owner)·전체 관리자(owner)");
   assert.equal(answererText("manage", null), "전체 관리자(owner)");
@@ -101,15 +101,15 @@ test("ORB-244 같은 판단: 위 막대·⌘K·홈 피드·프로젝트·조직�
   assert.match(dlg, /\.\.\.\(owner \? \[\["", "새 프로젝트로 만들기"\]/);
 });
 
-test("ORB-244 화면: 꺼진 단추 이유가 눈에 보이는 줄(Why)로 — 변경·두뇌·승인·머지·배포", () => {
+test("ORB-244 화면: 꺼진 단추 이유가 눈에 보이는 줄(Why)로 - 변경·모델·승인·머지·배포", () => {
   const repo = ui("pages/repo.tsx");
   assert.match(repo, /const why = decideWhy\(/);
   assert.match(repo, /<MergeGatePanel [^>]*why=\{why\}/);
   const gate = ui("components/merge-gate.tsx");
   assert.match(gate, /disabled=\{scope\.trim\(\) === "" \|\| why !== null \|\| \(v === "approve" && approveWhy !== null\)\}/, "사람 검토 기록");
-  assert.match(gate, /\{why === null && \(\n\s+<ActionButton\n\s+className="rounded-full px-6"\n\s+disabled=\{!canMerge\(g\)\}/, "병합");
+  assert.match(gate, /\{why === null && \(\n\s+<ActionButton\n\s+className="rounded-full px-6"\n\s+disabled=\{!canMerge\(g\)\}/, "merge");
   // 묶음 B2: 권한 이유(why)가 없으면 ORB-253 의 판정 보류 이유 줄(merge-off)을 보인다 — 어느 쪽이든 눈에 보이는 줄
-  assert.match(gate, /\{why !== null \? \(\s*<Why why=\{why\} className="basis-full text-right" \/>\s*\) : \(\s*!canMerge\(g\) && !merged && \(\s*<p [^>]*data-testid="merge-off">\s*\{\/\*[^]*?\*\/\}\s*\{nothing \? nothingMergeText\(branch\) : MERGE_OFF_TEXT\}/, "병합 못 하는 이유가 title 만"); // ORB-328: 합칠 것이 없으면 그 말로
+  assert.match(gate, /\{why !== null \? \(\s*<Why why=\{why\} className="basis-full text-right" \/>\s*\) : \(\s*!canMerge\(g\) && !merged && \(\s*<p [^>]*data-testid="merge-off">\s*\{\/\*[^]*?\*\/\}\s*\{nothing \? nothingMergeText\(branch\) : MERGE_OFF_TEXT\}/, "merge 못 하는 이유가 title 만"); // ORB-328: 합칠 것이 없으면 그 말로
   const brains = ui("pages/brains.tsx");
   assert.match(brains, /disabled=\{probeWhy !== null\}/, "연결 확인");
   assert.match(brains, /disabled=\{!owner\}\n\s+title=\{owner \? undefined : READONLY_PROBE_OWNER\}/, "읽기 전용 확인");
@@ -135,7 +135,7 @@ test("ORB-244 화면: 꺼진 단추 이유가 눈에 보이는 줄(Why)로 — �
 
 registerApprovalKind("orb244-manage", { label: "관리 카드", answerBy: "manage", apply: () => null });
 
-test("ORB-244 서버: 목록에 내 역할(myRoles)만, 카드에 answerBy — 403 은 그대로", async () => {
+test("ORB-244 서버: 목록에 내 역할(myRoles)만, 카드에 answerBy - 403 은 그대로", async () => {
   const app = memApp();
   const own = addPerson(app, { name: "주인" }, "test");
   const appr = addPerson(app, { name: "승인자", role: "approver" }, "test");

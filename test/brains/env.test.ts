@@ -32,7 +32,7 @@ test("reject: envAllow 가 없으면 토큰류(GH_TOKEN·GITHUB_TOKEN·ANTHROPIC
   assert.equal(Object.keys(env).filter(isSecretName).length, 0);
 });
 
-test("기본 허용(PATH·SystemRoot·HOME)과 두뇌 표식만 간다 · 검사 표식 ORBIT_CHECK 는 빠진다", () => {
+test("기본 허용(PATH·SystemRoot·HOME)과 모델 표식만 간다 · 검사 표식 ORBIT_CHECK 는 빠진다", () => {
   const env = brainEnv(PARENT, profile());
   assert.equal(env.PATH, "/usr/bin");
   assert.equal(env.SystemRoot, "C:\\Windows");
@@ -54,7 +54,7 @@ test("envAllow 에 적었지만 부모에 없는 변수는 만들지 않는다(�
   assert.equal("OPENAI_API_KEY" in env, false);
 });
 
-test("내장 두뇌마다: 받는 비밀 이름 ⊆ 그 두뇌의 envAllow (claude·codex 는 0개)", () => {
+test("내장 모델마다: 받는 비밀 이름 ⊆ 그 모델의 envAllow (claude·codex 는 0개)", () => {
   for (const b of TEST_BRAINS) {
     const env = brainEnv(PARENT, b);
     const secrets = Object.keys(env).filter(isSecretName).sort();
@@ -72,7 +72,7 @@ test("maskFor: 부모 환경의 비밀 값을 원문·JSON 이스케이프 모�
 test("실제 자식(claude 어댑터): 토큰이 환경에 없고, 지시는 인자가 아니라 stdin 으로 간다", async () => {
   const cwd = tmpDir();
   const parent = { ...process.env, ...FAKE_SECRETS, ORBIT_CHECK: "1", NODE_OPTIONS: "--max-old-space-size=4096", ORBIT_TEST_NOT_ALLOWED: "x" };
-  const prompt = "MODE=ok 비밀 지시문 — 인자로 새면 안 된다";
+  const prompt = "MODE=ok 비밀 지시문 - 인자로 새면 안 된다";
   const r = await claudeAdapter.run(profile({ cli: fakeCli(cwd, "claude") }), { prompt, cwd }, parent);
   assert.equal(r.outcome, "completed", r.error ?? "");
   const seen = readSeen(cwd);

@@ -67,11 +67,11 @@ test("ORB-196-detect: 찾음·로그인 상태만 돌려주고, 감지 자식에
     assert.deepEqual(c.keys, [], `감지 자식 환경에 비밀 이름이 갔다: ${c.args.join(" ")}`);
     assert.ok(c.args.includes("status"), `로그인 상태 확인 말고 다른 명령을 띄웠다: ${c.args.join(" ")}`);
   }
-  assert.equal(all(app.db, "SELECT name FROM brains").length, brainsBefore, "감지가 두뇌를 저장했다");
+  assert.equal(all(app.db, "SELECT name FROM brains").length, brainsBefore, "감지가 모델을 저장했다");
   assert.equal(all(app.db, "SELECT id FROM audit").length, auditBefore, "감지가 감사 기록을 남겼다");
 });
 
-test("ORB-196-detect: PATH 에 없으면 found:false·login:null — 로그인 확인 자식을 띄우지 않는다", async () => {
+test("ORB-196-detect: PATH 에 없으면 found:false·login:null - 로그인 확인 자식을 띄우지 않는다", async () => {
   const app = appWith([]);
   const owner = addPerson(app, { name: "주인" }, "test");
   const ws = await serve(app);
@@ -81,7 +81,7 @@ test("ORB-196-detect: PATH 에 없으면 found:false·login:null — 로그인 �
   assert.deepEqual(r.json, { brains: [{ kind: "claude-code", found: false, login: null }, { kind: "codex", found: false, login: null }] });
 });
 
-test("ORB-196-detect: 진행 중인 감지는 하나로 합친다 — 동시에 불러도 같은 Promise, 끝나면 새로 돈다", async () => {
+test("ORB-196-detect: 진행 중인 감지는 하나로 합친다 - 동시에 불러도 같은 Promise, 끝나면 새로 돈다", async () => {
   const claude = onPath("claude-code", "in");
   const app = appWith([claude.dir]);
   const p1 = detectBrains(app);

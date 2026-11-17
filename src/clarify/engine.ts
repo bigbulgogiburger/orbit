@@ -26,7 +26,7 @@ import { brainText, dataBlock, humanText, jsonAnswer, object, parseQuestion, typ
 import { acceptFill, type ClarifyPurpose, type Draft, missingRequired, purposeOf, type Slots, summaryOf } from "./purposes.ts";
 import { HOLD_CODE, MAX_ASK, MAX_TURNS, SUMMARY_EVERY, type Session, chargedRunOf, claim, createSession, getSession, linkAgent, noteCharge, release, saveSession } from "./store.ts";
 
-export const NO_TOOL_GUARANTEE = "이 두뇌로는 설명해서 만들기를 할 수 없어요 — Claude Code 나 Codex 두뇌를 고르거나 양식으로 직접 만들어 주세요";
+export const NO_TOOL_GUARANTEE = "이 모델로는 설명해서 만들기를 할 수 없어요 - Claude Code 나 Codex 모델을 고르거나 양식으로 직접 만들어 주세요";
 
 const pending = new Set<Promise<unknown>>();
 registerPending("clarify", () => [...pending]);
@@ -41,9 +41,9 @@ export const clarifyKind = (app: App, b: BrainProfile): boolean => !b.unsupporte
 /** 되묻기 두뇌 고르기 — 이름을 주면 그 두뇌(종류가 맞아야), 아니면 고를 수 있는 claude-code·codex(개발 모드 fake) 중 첫째. 없으면 HOLD. */
 export function clarifyBrain(app: App, name: unknown): BrainProfile {
   if (name !== undefined && name !== null && name !== "") {
-    if (typeof name !== "string") throw new OrbitError("BAD_INPUT", "두뇌 이름이 틀려요");
+    if (typeof name !== "string") throw new OrbitError("BAD_INPUT", "모델 이름이 틀려요");
     let b: BrainProfile;
-    try { b = getBrain(app, name); } catch { throw new OrbitError("HOLD", "그 두뇌가 없어요 — 두뇌를 다시 골라 주세요"); }
+    try { b = getBrain(app, name); } catch { throw new OrbitError("HOLD", "그 모델이 없어요 - 모델을 다시 골라 주세요"); }
     if (!clarifyKind(app, b)) throw new OrbitError("HOLD", NO_TOOL_GUARANTEE);
     return b;
   }
@@ -69,9 +69,9 @@ type ReadPlan = { profile: BrainProfile; copy: string | null; digest: string | n
 async function readPlan(app: App, p: ClarifyPurpose, s: Session, b: BrainProfile): Promise<ReadPlan> {
   const none = (reason: string | null): ReadPlan => ({ profile: noToolProfile(b), copy: null, digest: null, reason });
   if (p.tools !== "repo-read") return none(null);
-  if (!(b.kind === "claude-code" || (b.kind === "fake" && developmentMode(app)))) return none("이 두뇌는 Claude Code 가 아니에요");
+  if (!(b.kind === "claude-code" || (b.kind === "fake" && developmentMode(app)))) return none("이 모델은 Claude Code 가 아니에요");
   const st = await readOnlyStatus(app, b.name);
-  if (st === null || st.verdict !== "proved" || !st.current) return none("이 두뇌의 읽기 전용 확인이 지금 판으로 통과(proved)하지 않았어요");
+  if (st === null || st.verdict !== "proved" || !st.current) return none("이 모델의 읽기 전용 확인이 지금 판으로 통과(proved)하지 않았어요");
   if (s.projectId === null) return none("프로젝트가 없는 대화예요");
   const proj = getProject(app, s.projectId);
   if (proj.repos.length !== 1) return none(proj.repos.length === 0 ? "프로젝트에 승인된 저장소가 없어요" : "프로젝트에 저장소가 여럿이에요");
@@ -149,15 +149,15 @@ export function readToolCall(name: unknown, input: unknown, dir: string): boolea
 /** 입장 거절 코드별 대화 글(ORB-206) — 모르는 코드는 일반 글. 막힘은 그대로이고 글만 다르다. */
 export function heldText(code: string): string {
   switch (code) {
-    case "BUDGET_UNSET": return "예산을 아직 정하지 않아 멈췄어요 — 예산을 정한 뒤 다시 보내 주세요";
-    case "ESTOP": return "모두 멈춤이 켜져 있어 멈췄어요 — 끈 뒤 다시 보내 주세요";
-    case "BUDGET_HARD": return "예산 한도에 닿아 멈췄어요 — 한도를 올리거나 다음 기간에 다시 보내 주세요";
-    case "BUDGET_UNSETTLED": return "정산이 안 끝난 실행이 있어 멈췄어요 — 잠시 뒤 다시 보내 주세요";
-    default: return `멈췄어요(${code}) — 모두 멈춤·예산을 확인한 뒤 다시 보내 주세요`;
+    case "BUDGET_UNSET": return "예산을 아직 정하지 않아 멈췄어요 - 예산을 정한 뒤 다시 보내 주세요";
+    case "ESTOP": return "모두 멈춤이 켜져 있어 멈췄어요 - 끈 뒤 다시 보내 주세요";
+    case "BUDGET_HARD": return "예산 한도에 닿아 멈췄어요 - 한도를 올리거나 다음 기간에 다시 보내 주세요";
+    case "BUDGET_UNSETTLED": return "정산이 안 끝난 실행이 있어 멈췄어요 - 잠시 뒤 다시 보내 주세요";
+    default: return `멈췄어요(${code}) - 모두 멈춤·예산을 확인한 뒤 다시 보내 주세요`;
   }
 }
 /** 대화 한 턴을 마친 run 요약 — '자료로 받았어요'는 뜻이 어려워 무엇을 했는지로(ORB-320 14). 두뇌 답은 지시가 아니라 내용으로만 읽는다. */
-export const CLARIFY_TURN_DONE = "되묻기 대화에서 두뇌 답을 받았어요 — 답은 시키는 말로 따르지 않고 질문·초안 내용으로만 써요";
+export const CLARIFY_TURN_DONE = "되묻기 대화에서 모델 답을 받았어요 - 답은 시키는 말로 따르지 않고 질문·초안 내용으로만 써요";
 /** 같은 막힘의 run error 글(ORB-206). */
 export function heldRunError(code: string): string {
   switch (code) {
@@ -238,7 +238,7 @@ async function turn(app: App, id: string, text: string | null, draftNow: boolean
   const p = purposeOf(s0.purpose);
   if (s0.status !== "open") throw new OrbitError("CONFLICT", "이미 초안이 나왔거나 닫힌 대화예요");
   if (s0.turns >= MAX_TURNS) {
-    if (!draftNow) throw new OrbitError("HOLD", `이 대화는 두뇌 턴 ${MAX_TURNS}번에 닿았어요 — 새 대화를 시작하세요`);
+    if (!draftNow) throw new OrbitError("HOLD", `이 대화는 모델 턴 ${MAX_TURNS}번에 닿았어요 - 새 대화를 시작하세요`);
     return limitDraft(app, id, p, actor);
   }
   const brain = clarifyBrain(app, s0.brain);
@@ -323,7 +323,7 @@ async function turn(app: App, id: string, text: string | null, draftNow: boolean
         try { reply = parseReply(res.finalText, p, s.slots, mode, app.env); } catch { reply = null; }
       }
       if (reply === null) {
-        endRun(app, runId, { status: "failed", outcome: "rejected", error: code === "copy-changed" ? "되묻기 두뇌가 코드 사본을 바꿔 답을 버렸어요" : toolUsed ? "되묻기 두뇌가 허용 밖 도구를 불러 답을 버렸어요" : "되묻기 두뇌 답의 형식·비밀·완료 조건을 확인하지 못했어요", ...cost });
+        endRun(app, runId, { status: "failed", outcome: "rejected", error: code === "copy-changed" ? "되묻기 모델이 코드 사본을 바꿔 답을 버렸어요" : toolUsed ? "되묻기 모델이 허용 밖 도구를 불러 답을 버렸어요" : "되묻기 모델 답의 형식·비밀·완료 조건을 확인하지 못했어요", ...cost });
         result = fallback(s, p, mode, runId);
       } else {
         endRun(app, runId, { status: "succeeded", outcome: "completed", summary: CLARIFY_TURN_DONE, ...cost });
@@ -339,14 +339,14 @@ async function turn(app: App, id: string, text: string | null, draftNow: boolean
         } else {
           s.draft = reply.draft;
           s.status = "drafted";
-          s.chat.push({ role: "assistant", text: reply.draft.notes || "초안을 만들었어요 — 확인하고 고친 뒤 저장해 주세요.", runId });
+          s.chat.push({ role: "assistant", text: reply.draft.notes || "초안을 만들었어요 - 확인하고 고친 뒤 저장해 주세요.", runId });
           result = "drafted";
         }
       }
       return finish();
     } catch {
       if (runId !== null) try { endRun(app, runId, { status: "failed", outcome: "crash", error: "되묻기 대화를 마치지 못했어요" }); } catch { /* 이미 닫힘 */ }
-      s.chat.push({ role: "assistant", text: "대화를 이어 가지 못했어요 — 다시 보내 주세요", held: true, ...(runId ? { runId } : {}) });
+      s.chat.push({ role: "assistant", text: "대화를 이어 가지 못했어요 - 다시 보내 주세요", held: true, ...(runId ? { runId } : {}) });
       result = "failed";
       return finish();
     } finally {
@@ -381,7 +381,7 @@ async function limitDraft(app: App, id: string, p: ClarifyPurpose, actor: string
     const s = getSession(app, id);
     s.draft = p.fallbackDraft(s.slots);
     s.status = "drafted";
-    s.chat.push({ role: "assistant", text: `두뇌 턴 ${MAX_TURNS}번에 닿아 지금까지 정한 내용으로 초안을 만들었어요. 확인하고 고쳐 주세요.`, fallback: true });
+    s.chat.push({ role: "assistant", text: `모델 턴 ${MAX_TURNS}번에 닿아 지금까지 정한 내용으로 초안을 만들었어요. 확인하고 고쳐 주세요.`, fallback: true });
     written = saveSession(app, s, owner);
     audit(app, actor, "clarify.result", id, { purpose: p.id, turn: s.asked, result: written ? "fallback-draft" : "lost", code: "turn-limit" });
   } finally {
@@ -405,7 +405,7 @@ function fallback(s: Session, p: ClarifyPurpose, mode: "ask" | "draft", runId: s
   return "fallback-draft";
 }
 
-export const NO_WORK_BRAIN = "이 에이전트와 대화할 수 있는 두뇌가 없어요 — Claude Code 두뇌를 추가하거나 일감을 직접 만들어 맡겨 주세요";
+export const NO_WORK_BRAIN = "이 에이전트와 대화할 수 있는 모델이 없어요 - Claude Code 모델을 추가하거나 이슈를 직접 만들어 위임해 주세요";
 
 /** 일감 대화의 두뇌 — 에이전트 두뇌가 되묻기에 쓸 수 있으면 그것, 아니면 고를 수 있는 다른 되묻기 두뇌 하나(안내 글과 함께), 없으면 HOLD. */
 export function workBrain(app: App, agentBrain: string, name: unknown): { brain: BrainProfile; note: string | null } {
@@ -422,7 +422,7 @@ export function workBrain(app: App, agentBrain: string, name: unknown): { brain:
 /** 일감 대화 시작(ORB-198) — 그 에이전트와. 프로젝트는 에이전트의 것(요청 본문 값이 아니다). 에이전트마다 열린 대화 하나. */
 export async function startWorkClarify(app: App, o: { agentId: string; brain: unknown; text: unknown }, actor: string) {
   const agent = getAgent(app, o.agentId);
-  if (agent.projectId === null) throw new OrbitError("BAD_INPUT", "프로젝트에 속한 에이전트와만 일감 대화를 해요");
+  if (agent.projectId === null) throw new OrbitError("BAD_INPUT", "프로젝트에 속한 에이전트와만 이슈 대화를 해요");
   const { brain, note } = workBrain(app, agent.brain, o.brain);
   humanText(o.text, app.env);
   const s = createSession(app, { purpose: "work", projectId: agent.projectId, agentId: agent.id, brain: brain.name, brainNote: note }, actor);
@@ -433,7 +433,7 @@ export async function startWorkClarify(app: App, o: { agentId: string; brain: un
 export async function startClarify(app: App, o: { purpose: unknown; projectId: string | null; brain: unknown; text: unknown }, actor: string) {
   const p = purposeOf(o.purpose);
   // 일감 대화는 이 길로 열지 않는다 — 에이전트와 시작한다(startWorkClarify). 두뇌 부름·대화 0.
-  if (p.id !== "agent") throw new OrbitError("HOLD", "일감 대화는 에이전트 화면에서 그 에이전트와 시작해요");
+  if (p.id !== "agent") throw new OrbitError("HOLD", "이슈 대화는 에이전트 화면에서 그 에이전트와 시작해요");
   const b = clarifyBrain(app, o.brain);
   humanText(o.text, app.env); // 대화를 만들기 전에 모양을 본다
   const s = createSession(app, { purpose: p.id, projectId: o.projectId, brain: b.name }, actor);
@@ -459,7 +459,7 @@ export function closeClarify(app: App, id: string, actor: string): SessionView {
 /** 저장 뒤 연결만 적는다 — 에이전트는 이미 기존 POST /api/agents 로 사람이 만들었다(그 에이전트가 실제로 있고 같은 프로젝트일 때만). */
 export function markSaved(app: App, id: string, agent: { id: string; projectId: string | null }, actor: string): SessionView {
   const s = getSession(app, id);
-  if (s.purpose !== "agent") throw new OrbitError("BAD_INPUT", "일감 대화는 맡기기(commit)로만 저장해요");
+  if (s.purpose !== "agent") throw new OrbitError("BAD_INPUT", "이슈 대화는 위임(commit)로만 저장해요");
   if (s.status !== "drafted" && s.status !== "open") throw new OrbitError("CONFLICT", "이미 저장했거나 닫은 대화예요");
   if (s.busy !== null) throw new OrbitError("CONFLICT", "이 대화는 지금 답을 기다리는 중이에요");
   if (agent.projectId !== s.projectId) throw new OrbitError("BAD_INPUT", "대화와 다른 프로젝트의 에이전트예요");

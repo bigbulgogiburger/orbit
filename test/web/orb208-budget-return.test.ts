@@ -48,7 +48,7 @@ test("마지막 막힘은 목록 밖 띠 하나, 말풍선 없음", () => { cons
 test("지난 막힘 줄은 기록 보존", () => { const r = chat(session({ chat: [held, { role: "human", text: "다시" }] })); assert.equal(r.filter(x => x.type === "Notice").length, 0); assert.ok(r.some(x => x.type === "Prose" && x.props.text === held.text)); });
 test("읽기 전용은 말풍선 기록만", () => { const r = chat(session({ chat: [held] }), true); assert.equal(r.filter(x => x.type === "Notice").length, 0); assert.ok(r.some(x => x.type === "Prose" && x.props.text === held.text)); });
 test("모르는 코드도 이유 한 번, 예산 링크는 없음", () => { const r = chat(session({ chat: [{ ...held, code: "FUTURE" }] })); assert.equal(r.filter(x => x.type === "Notice").length, 1); assert.equal(r.filter(x => x.type === "a").length, 0); });
-test("일감 대화 왕복은 같은 세션을 메모리에서만 전달", () => { const s = store(); s.sessionStore.set(person); assert.equal(s.rememberChatReturn(session(), "#/agents/a"), true); assert.equal(s.beginChatReturn(), "#/agents/a"); assert.equal(s.chatReturnStore.get().sessionId, session().id); assert.equal(s.chatReturnStore.get().returning, true); });
+test("이슈 대화 왕복은 같은 세션을 메모리에서만 전달", () => { const s = store(); s.sessionStore.set(person); assert.equal(s.rememberChatReturn(session(), "#/agents/a"), true); assert.equal(s.beginChatReturn(), "#/agents/a"); assert.equal(s.chatReturnStore.get().sessionId, session().id); assert.equal(s.chatReturnStore.get().returning, true); });
 test("만들기 대화 왕복도 같은 세션, 복귀 뒤 창 열기", () => { const s = store(); s.sessionStore.set(person); s.rememberChatReturn(session({ purpose: "agent", agentId: null }), "#/"); s.beginChatReturn(); assert.equal(s.restoreAgentChat("#/"), true); assert.equal(s.createStore_.get().preset.resumeClarifyId, session().id); assert.equal(s.chatReturnStore.get(), null); });
 test("해시 이동 전에는 만들기 창을 열지 않음", () => { const s = store(); s.sessionStore.set(person); s.rememberChatReturn(session({ purpose: "agent", agentId: null }), "#/"); s.beginChatReturn(); assert.equal(s.restoreAgentChat("#/budget"), false); assert.equal(s.createStore_.get(), null); assert.equal(s.restoreAgentChat("#/"), true); });
 test("외부·모르는 길·다른 에이전트 복귀 거절", () => { const s = store(); s.sessionStore.set(person); for (const href of ["https://example.invalid", "#/missing", "#/agents/b", "#/budget"]) assert.equal(s.rememberChatReturn(session(), href), false); assert.equal(s.chatReturnStore.get(), null); });
@@ -69,7 +69,7 @@ test("만들기 창은 복귀 id를 GET으로 읽고 같은 세션을 그림", (
 test("닫힌 만들기 대화는 복귀해도 읽기만, 자동 새 대화 없음", () => { const r = builderResume(session({ purpose: "agent", agentId: null, status: "closed" })); assert.equal(r.tree.find(n => n.type === "ClarifyChat")!.props.readOnly, true); assert.equal(r.posts.length, 0); });
 test("만들기 권한 철회 403은 설명만, 새 시작 양식 없음", () => { const r = builderResume(undefined, new Error("권한이 없어요")); assert.ok(r.tree.some(n => n.type === "Notice" && /권한/.test(text(n)))); assert.equal(r.tree.some(n => n.type === "form" || n.type === "ClarifyChat"), false); assert.equal(r.posts.length, 0); });
 test("잘못된 목적·id의 응답은 복원하지 않음", () => { for (const fields of [{ purpose: "work" }, { purpose: "agent", id: "other" }]) { const r = builderResume(session(fields)); assert.equal(r.tree.some(n => n.type === "ClarifyChat"), false); assert.match(text(r.tree), /확인하지 못/); } });
-test("일감 대화 복귀는 목록의 다른 열린 대화 대신 지정 세션", () => { const s = store(); s.sessionStore.set(person); s.rememberChatReturn(session(), "#/agents/a"); s.beginChatReturn(); const posts: unknown[] = [];
+test("이슈 대화 복귀는 목록의 다른 열린 대화 대신 지정 세션", () => { const s = store(); s.sessionStore.set(person); s.rememberChatReturn(session(), "#/agents/a"); s.beginChatReturn(); const posts: unknown[] = [];
  const h = load("components/work-chat.tsx", { "@/lib/clarify": clarify, "@/lib/store": { ...s, toast() {} }, "@/hooks/use-api": { useApi: () => ({ data: { canChat: false, sessions: [session({ id: "other" }), session()] }, error: null, reload() {} }) }, "@/lib/api": { enc: encodeURIComponent, post: (...x: unknown[]) => posts.push(x) } });
  const r = nodes(h.render("AgentWorkChat", { agentId: "a" })); const chat = r.find(n => n.type === "ClarifyChat")!; assert.equal(chat.props.session.id, session().id); assert.equal(chat.props.readOnly, true); assert.equal(s.chatReturnStore.get(), null); assert.equal(posts.length, 0); });
 test("예산 저장 후에도 돌아가기 단추 유지, 누를 때만 이동", () => { const s = store(); s.sessionStore.set(person); s.rememberChatReturn(session(), "#/agents/a"); const moved: string[] = []; let saved = false;
@@ -155,7 +155,7 @@ function queryHook(hash: string) {
   const render = (keys: [string, string][]) => { i = 0; return keys.map(([k, init]) => module.exports.useQueryState(k, init) as [string, (v: string) => void]); };
   return { render, loc, replaced, reopen() { slot = []; } };
 }
-test("ORB-262 useQueryState: 고르면 지금 주소에 남고(기록은 안 늘림), 뒤로가기로 다시 열면 그 값 — 기본값이면 칸을 뺀다", () => {
+test("ORB-262 useQueryState: 고르면 지금 주소에 남고(기록은 안 늘림), 뒤로가기로 다시 열면 그 값 - 기본값이면 칸을 뺀다", () => {
   const h = queryHook("#/memory");
   const KEYS: [string, string][] = [["project", ""], ["q", ""]];
   assert.deepEqual(h.render(KEYS).map(([v]) => v), ["", ""]);
@@ -169,7 +169,7 @@ test("ORB-262 useQueryState: 고르면 지금 주소에 남고(기록은 안 늘
   home.render(FEED)[0]![1]("all"); assert.equal(home.loc.hash, "#/", "기본 탭이면 주소를 깨끗하게");
   assert.equal(home.replaced.length, 2);
 });
-test("ORB-262 기억·홈·공수 화면이 고른 값을 useQueryState 로 둔다", () => {
+test("ORB-262 메모리·홈·공수 화면이 고른 값을 useQueryState 로 둔다", () => {
   const mem = ui("pages/memory.tsx");
   for (const k of ['useQueryState("q", "")', 'useQueryState("kind", "")', 'useQueryState("project", "")']) assert.ok(mem.includes(k), k);
   assert.match(mem, /const \[draft, setDraft\] = useState\(q\);/, "돌아왔을 때 검색 칸에도 그 낱말");

@@ -37,13 +37,13 @@ test("ORB-273 서버 연결: 대상 확인 성패를 기록(버전·꺼짐 거�
   assert.match(src("web/api/deploy.ts"), /lastVerify:lastVerify\(c\.app,t\.id\)/);
 });
 
-test("ORB-273 배포 대상 줄(누구나 봄): 마지막 확인 실패 — 문장 + 자격이면 고칠 칸 · 모르는 코드도 한국어", async () => {
+test("ORB-273 배포 대상 줄(누구나 봄): 마지막 확인 실패 - 문장 + 자격이면 고칠 칸 · 모르는 코드도 한국어", async () => {
   const d = ui("components/deploy.tsx");
   // 확인 실패 뒤에도 목록을 다시 읽는다 — 대상 확인 단추·'이대로 다시 확인' 둘 다(Codex r1 MAJOR)
   assert.match(d, /catch\(e\)\{setChecks\(checksOf\(e\)\);reload\(\);throw e;\}/);
   assert.match(d, /setError\(e instanceof Error\?e\.message:"대상 확인 실패"\);setBusy\(false\);reload\(\);/);
   assert.match(d, /<p className="text-xs break-keep \[overflow-wrap:anywhere\]">\{t\.endpoint\} · \{t\.job\} · \{transportText\(t\.transport,sourceNames\)\}<\/p>\n\s+<LastVerifyLine t=\{t\}\/>/);
-  assert.match(d, /function LastVerifyLine[\s\S]{0,300}마지막 확인 실패 — \{fail\.text\}/);
+  assert.match(d, /function LastVerifyLine[\s\S]{0,300}마지막 확인 실패 - \{fail\.text\}/);
   // 순수 함수만 떼어 실제로 부른다(React 없이)
   const fnSrc = /export function verifyFailLine[\s\S]*?\n\}\n/.exec(d)?.[0];
   const constSrc = /const VERIFY_FAILED_TEXT="[^"]+";/.exec(d)?.[0];
@@ -65,20 +65,20 @@ test("ORB-273 배포 대상 줄(누구나 봄): 마지막 확인 실패 — 문�
 test("ORB-273 SLA 기한 없음 줄: 이유 + 「고객사에 잇기」(고객사 없음) / 「고객사 SLA 정책 정하기」(정책 없음)", async () => {
   const s = ui("pages/sism.tsx");
   // 고객사 탭으로 가며 이 요청의 프로젝트를 실어 보낸다(ORB-292 S49 — 잇기 칸이 그 프로젝트를 골라 둔다)
-  assert.match(s, /\{noSlaWhy\(r\) && \([\s\S]{0,300}<a href=\{`#\/sism\?tab=customers\$\{r\.projectId \? `&project=\$\{enc\(r\.projectId\)\}` : ""\}`\}[^>]*>\n\s+\{r\.customerName === null \? "고객사에 잇기" : "고객사 SLA 정책 정하기"\}/);
+  assert.match(s, /\{noSlaWhy\(r\) && \([\s\S]{0,300}<a href=\{`#\/sism\?tab=customers\$\{r\.projectId \? `&project=\$\{enc\(r\.projectId\)\}` : ""\}`\}[^>]*>\n\s+\{r\.customerName === null \? "고객사 연결" : "고객사 SLA 정책 정하기"\}/);
   const fn = /export function noSlaWhy[\s\S]*?\n\}/.exec(s)![0];
   const js = (await import("esbuild")).transformSync(fn.replace("export function", "function") + "\nreturn noSlaWhy;", { loader: "ts" }).code;
   const noSlaWhy = new Function(js)() as (r: unknown) => string | null;
-  assert.match(noSlaWhy({ respond: "none", resolve: "none", customerName: null })!, /고객사에 잇지 않은 프로젝트라/);
+  assert.match(noSlaWhy({ respond: "none", resolve: "none", customerName: null })!, /고객사에 연결하지 않은 프로젝트라/);
   assert.match(noSlaWhy({ respond: "none", resolve: "none", customerName: "가나" })!, /SLA 정책이 없거나/);
   assert.equal(noSlaWhy({ respond: "ok", resolve: "none", customerName: null }), null);
 });
 
-test("ORB-273 하트비트: 무인 꺼짐 이유는 글(title 아님) + 「실행 장소」·「무인 실행 허용 요청」, 건너뜀(no_isolated_executor)에도 같은 길 · 알림 본문 첫 줄이 이유", () => {
+test("ORB-273 하트비트: 무인 꺼짐 이유는 글(title 아님) + 「실행 환경」·「무인 실행 허용 요청」, 건너뜀(no_isolated_executor)에도 같은 길 · 알림 본문 첫 줄이 이유", () => {
   const h = ui("pages/heartbeat.tsx");
   assert.doesNotMatch(h, /<Tone tone=\{u\.tone\} title=\{c\.unattended\.reason\}>/, "이유가 툴팁에만");
   assert.match(h, /!c\.unattended\.isolated && !c\.unattended\.allowLocal && \([\s\S]{0,200}\{NO_UNATTENDED_TEXT\} <NoUnattendedNext projectId=\{c\.id\} \/>/);
-  assert.match(h, /<a href="#\/exec"[^>]*>실행 장소<\/a>/);
+  assert.match(h, /<a href="#\/exec"[^>]*>실행 환경<\/a>/);
   assert.match(h, /href=\{`#\/projects\/\$\{enc\(projectId\)\}`\}[^>]*>무인 실행 허용 요청<\/a>/);
   assert.match(h, /w\.skipReason === "no_isolated_executor" && \([\s\S]{0,80}<NoUnattendedNext projectId=\{w\.projectId\} \/>/);
   assert.match(src("heartbeat/reconcile.ts"), /body: `\$\{adm\.reason\}\\n\$\{t\.branch\} 에 새 커밋/);

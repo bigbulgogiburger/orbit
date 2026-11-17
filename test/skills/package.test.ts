@@ -16,7 +16,7 @@ const parse = (files: unknown) => parseSkillPackage({ files }, ENV);
 const pack = (...rest: ReturnType<typeof file>[]) => parse([file("SKILL.md", md), ...rest]);
 const rejects = (fn: () => unknown): void => assert.throws(fn, (e: unknown) => e instanceof OrbitError && e.code === "BAD_INPUT");
 
-test("YAML 평문·두 인용 방식·compatibility, 옛 JSON, 두뇌 답 울타리와 CRLF 를 읽는다", () => {
+test("YAML 평문·두 인용 방식·compatibility, 옛 JSON, 모델 답 울타리와 CRLF 를 읽는다", () => {
   assert.deepEqual(parseSkillMd(md, ENV), { name: "package-check", description: "꾸러미 검사", body: "1. 확인" });
   const quoted = '---\nname: "package-check"\ndescription: \'it\'\'s safe: # yes\'\ncompatibility: "Node 22"\n---\n본문\n';
   assert.deepEqual(parseSkillMd(quoted, ENV), { name: "package-check", description: "it's safe: # yes", compatibility: "Node 22", body: "본문" });
@@ -57,7 +57,7 @@ const specMd = [
   "---", "name: mcp-builder", `description: ${"MCP서버안내".repeat(205).slice(0, 1024)}`, "license: Complete terms in LICENSE.txt",
   "compatibility: Requires Python 3.14+", "allowed-tools: Bash(git:*) Read", "metadata:", "  author: example-org", '  version: "1.0"', "---", "1. 계획\n",
 ].join("\n");
-test("규격 꾸러미 — 원조 스킬 모양(license·metadata·allowed-tools·긴 설명·examples/·reference/·scripts/*.py·루트 LICENSE.txt)을 받는다", () => {
+test("규격 꾸러미 - 원조 스킬 모양(license·metadata·allowed-tools·긴 설명·examples/·reference/·scripts/*.py·루트 LICENSE.txt)을 받는다", () => {
   const p = parse([file("SKILL.md", specMd), file("LICENSE.txt", "terms\n"), file("examples/newsletter.md", "EXAMPLE_TEXT"), file("reference/node_server.md", "REFERENCE_TEXT"),
     file("scripts/evaluation.py", "print(1)\n"), file("scripts/requirements.txt", "anthropic\n"), file("scripts/example.xml", "<x/>\n"), file("core/helper.py", "print(2)\n"),
     file("tools/run", "#!/bin/sh\necho hi\n"), file("other.md"), file("scripts-note"), file("evals/files/input.md", "입력\n")]);
@@ -71,7 +71,7 @@ test("규격 꾸러미 — 원조 스킬 모양(license·metadata·allowed-tools
     "reference/node_server.md": "reference", "scripts-note": "other", "scripts/evaluation.py": "code", "scripts/example.xml": "code", "scripts/requirements.txt": "code", "tools/run": "code",
   });
 });
-test("규격 경계 — 설명 1024자·이름 1자/64자까지, legacy JSON 머리말의 metadata 객체", () => {
+test("규격 경계 - 설명 1024자·이름 1자/64자까지, legacy JSON 머리말의 metadata 객체", () => {
   const head = (name: string, description: string) => `---\nname: ${name}\ndescription: ${description}\n---\n본문\n`;
   assert.equal(parseSkillMd(head("a", "가".repeat(1024)), ENV).description.length, 1024);
   assert.equal(parseSkillMd(head("a".repeat(64), "설명"), ENV).name.length, 64);
@@ -96,7 +96,7 @@ for (const [name, head] of [
   ["metadata 키 모양", "metadata:\n  a b: c"],
   ["metadata 두 번", "metadata:\n  a: b\nmetadata:\n  c: d"],
 ]) test(`reject: YAML ${name}`, () => rejects(() => parseSkillMd(`---\nname: package-check\ndescription: 설명\n${head}\n---\n본문\n`, ENV)));
-test("reject: metadata 키·값의 비밀 — 오류에 값이 남지 않는다", () => {
+test("reject: metadata 키·값의 비밀 - 오류에 값이 남지 않는다", () => {
   const value = "meta-secret-a8e271";
   for (const line of [`  author: ${value}`, `  ${value}: x`]) {
     assert.throws(() => parseSkillMd(`---\nname: package-check\ndescription: 설명\nmetadata:\n${line}\n---\n본문\n`, { SERVICE_TOKEN: value }), (e: unknown) => e instanceof OrbitError && e.code === "BAD_INPUT" && !e.message.includes(value));
@@ -141,7 +141,7 @@ for (const [name, content] of [["NUL", "a\0b"], ["제어", "a\u001bb"], ["방향
     rejects(() => parseSkillPackage({ text: `${md}${content}` }, ENV));
   });
 }
-test("reject: 모든 폴더의 비밀 — 오류에는 경로만, 값은 남지 않는다", () => {
+test("reject: 모든 폴더의 비밀 - 오류에는 경로만, 값은 남지 않는다", () => {
   for (const path of ["SKILL.md", "references/private", "scripts/private", "assets/private", "evals/evals.json"]) {
     for (const value of [ENV.SERVICE_TOKEN, `ghp_${"Ab12Cd34Ef".repeat(4)}`]) {
       assert.throws(() => parse(path === "SKILL.md" ? [file(path, md + value)] : [file("SKILL.md", md), file(path, value)]), (e: unknown) => e instanceof OrbitError && e.code === "BAD_INPUT" && e.message.includes(path) && !e.message.includes(value));
@@ -177,7 +177,7 @@ for (const [name, value] of [
   ["모르는 키", { skill_name: "package-check", evals: [], execute: true }],
 ]) test(`reject: evals ${name}`, () => rejects(() => pack(file("evals/evals.json", typeof value === "string" ? value : JSON.stringify(value)))));
 
-test("해시 — 한 장은 옛 SHA, 여러 장은 경로+NUL+SHA+LF 목록의 SHA, 입력 순서·CRLF 무관", () => {
+test("해시 - 한 장은 옛 SHA, 여러 장은 경로+NUL+SHA+LF 목록의 SHA, 입력 순서·CRLF 무관", () => {
   assert.equal(parseSkillPackage({ text: md }, ENV).hash, sha(md));
   const files = [file("SKILL.md", md), file("references/doc", "abc\n")];
   const digest = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -187,7 +187,7 @@ test("해시 — 한 장은 옛 SHA, 여러 장은 경로+NUL+SHA+LF 목록의 S
   assert.notEqual(pack(file("references/different", "abc\n")).hash, expected);
   assert.notEqual(pack(file("references/doc", "abd\n")).hash, expected);
 });
-test("폴더 원자 저장·읽기·같은 자리 배타 거절 — 정규화한 같은 바이트와 해시", () => {
+test("폴더 원자 저장·읽기·같은 자리 배타 거절 - 정규화한 같은 바이트와 해시", () => {
   const root = tmp("orbit-package-");
   const dest = join(root, "proposed");
   const p = pack(file("scripts/code.js", "throw new Error('실행하면 안 됨');\r\n"), file("references/doc", "참고\r\n"));
@@ -219,7 +219,7 @@ test("reject: 디스크의 잘못된 UTF-8·바이너리·NUL·낯선 빈 폴더
   mkdirSync(join(root, "unknown"));
   rejects(() => readSkillPackage(root, ENV));
 });
-test("reject: 심볼릭 링크·Windows 정션 — 읽기·쓰기 모두 따라가지 않는다", () => {
+test("reject: 심볼릭 링크·Windows 정션 - 읽기·쓰기 모두 따라가지 않는다", () => {
   const root = tmp("orbit-package-");
   const outside = tmp("orbit-package-outside-");
   writeFileSync(join(root, "SKILL.md"), md);
@@ -261,10 +261,10 @@ test("ORB212 A: 부모 별칭 아래 폴더·한 장 꾸러미는 같은 바이�
 // ── ORB-263 — 모르는 머리말 키는 그 키 이름을 짚어 해요체로(값·비밀은 안 보임) ──
 test("ORB-263 머리말에 받지 않는 키가 있으면 그 키 이름을 짚는다 · 두 번 나온 키 · 토큰 모양 키는 가림", () => {
   const msg = (head: string): string => { try { parseSkillMd(`---\nname: package-check\ndescription: 설명\n${head}\n---\n본문\n`, ENV); } catch (e) { return (e as Error).message; } return ""; };
-  assert.equal(msg("color: red"), "머리말에 받지 않는 키가 있어요: color — 받는 키는 name·description·license·compatibility·allowed-tools·metadata 예요");
+  assert.equal(msg("color: red"), "머리말에 받지 않는 키가 있어요: color - 받는 키는 name·description·license·compatibility·allowed-tools·metadata 예요");
   assert.doesNotMatch(msg("color: red"), /red/, "값은 문구에 넣지 않는다");
   assert.match(msg("Color: red"), /받지 않는 키가 있어요: Color/);
-  assert.match(msg(`${"a".repeat(41)}: red`), new RegExp(`받지 않는 키가 있어요: ${"a".repeat(40)}… — `), "긴 키도 이름을 짚고 보일 때만 자른다");
+  assert.match(msg(`${"a".repeat(41)}: red`), new RegExp(`받지 않는 키가 있어요: ${"a".repeat(40)}… - `), "긴 키도 이름을 짚고 보일 때만 자른다");
   assert.match(msg("name: again"), /같은 키가 두 번 있어요: name/);
   const token = "ghp_" + "a".repeat(36);
   const m = msg(`${token}: x`); assert.ok(m !== "" && !m.includes(token), m);

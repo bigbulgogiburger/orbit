@@ -17,13 +17,13 @@ const agentRuns = (w: Awaited<ReturnType<typeof workWorld>>, limit: number) =>
 const ledger = (w: Awaited<ReturnType<typeof workWorld>>, runId: string) =>
   one<{ agent_id: string | null; counts_run: number }>(w.app.db, "SELECT agent_id, counts_run FROM cost_events WHERE run_id = ?", runId);
 
-test("ORB-313 에이전트 실행 횟수 한도 0 · 멈춤 — 그 에이전트 일감 대화 첫 턴은 두뇌를 부르지 않고 보류, 대화에 예산 보류 문장", async () => {
+test("ORB-313 에이전트 실행 횟수 한도 0 · 멈춤 - 그 에이전트 이슈 대화 첫 턴은 모델을 부르지 않고 보류, 대화에 예산 보류 문장", async () => {
   const w = await workWorld({ reply: ask("무엇을 할까요?") });
   agentRuns(w, 0);
   const before = seen.length;
   const r = await startWorkClarify(w.app, { agentId: w.agent.id, brain: undefined, text: "README 에 설치 방법을 적어 줘" }, w.actor);
   assert.equal(r.result, "held", "에이전트 예산 0 인데 대화 턴이 돌았다");
-  assert.equal(seen.length, before, "에이전트 예산 0 인데 두뇌를 불렀다");
+  assert.equal(seen.length, before, "에이전트 예산 0 인데 모델을 불렀다");
   const last = r.session.chat.at(-1)!;
   assert.equal(last.held, true);
   assert.equal(last.code, "BUDGET_HARD");
@@ -50,7 +50,7 @@ test("ORB-313 한도가 남아 있으면 대화 턴 run·원장에 그 에이전
   assert.equal(usageOfBudget(w.app, getBudget(w.app, b.id), w.app.now()).used, 1, "에이전트 정책 사용량이 그대로다");
 });
 
-test("ORB-313 에이전트 만들기 대화는 에이전트 예산을 받지 않는다 — 다른 에이전트 한도 0 이어도 돌고 run 의 에이전트는 비어 있다", async () => {
+test("ORB-313 에이전트 만들기 대화는 에이전트 예산을 받지 않는다 - 다른 에이전트 한도 0 이어도 돌고 run 의 에이전트는 비어 있다", async () => {
   const w = await workWorld({ reply: ask("어떤 에이전트를 만들까요?") });
   agentRuns(w, 0);
   const r = await startClarify(w.app, { purpose: "agent", projectId: w.project.id, brain: "reader", text: "리뷰 담당을 만들어 줘" }, w.actor);
@@ -60,7 +60,7 @@ test("ORB-313 에이전트 만들기 대화는 에이전트 예산을 받지 않
   assert.equal(ledger(w, run.id)?.agent_id ?? null, null);
 });
 
-test("ORB-313 한 대화 = 실행 1번은 에이전트 몫에서도 그대로 — 같은 대화 두 번째 턴은 원장 0, 사용량 1", async () => {
+test("ORB-313 한 대화 = 실행 1번은 에이전트 몫에서도 그대로 - 같은 대화 두 번째 턴은 원장 0, 사용량 1", async () => {
   const w = await workWorld({ replies: { "둘째": ask("두 번째 질문"), "첫째": ask("첫 번째 질문") } });
   const b = agentRuns(w, 5);
   const r1 = await startWorkClarify(w.app, { agentId: w.agent.id, brain: undefined, text: "첫째" }, w.actor);
@@ -72,7 +72,7 @@ test("ORB-313 한 대화 = 실행 1번은 에이전트 몫에서도 그대로 �
   assert.equal(usageOfBudget(w.app, getBudget(w.app, b.id), w.app.now()).used, 1);
 });
 
-test("ORB-313 고치기 전에 에이전트 없이 정산된 옛 일감 대화 — 이어지는 턴은 그 에이전트 몫의 1번으로 센다(옛 정산을 인정하지 않음)", async () => {
+test("ORB-313 고치기 전에 에이전트 없이 정산된 옛 이슈 대화 - 이어지는 턴은 그 에이전트 몫의 1번으로 센다(옛 정산을 인정하지 않음)", async () => {
   const w = await workWorld({ reply: ask("무엇을 할까요?") });
   const b = agentRuns(w, 1);
   const s = createSession(w.app, { purpose: "work", projectId: w.project.id, agentId: w.agent.id, brain: "reader" }, w.actor);

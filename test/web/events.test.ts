@@ -83,7 +83,7 @@ test("SSE: Last-Event-ID 없이(또는 숫자가 아니거나 음수면) 지난 
   }
 });
 
-test("SSE(#65): 열자마자 데이터 없는 id 줄로 지금 위치를 알린다 — 아무 변경도 받기 전에 끊겨도 그 id 로 다시 붙으면 끊긴 동안의 변경(다른 프로세스 것 포함)을 받는다", async () => {
+test("SSE(#65): 열자마자 데이터 없는 id 줄로 지금 위치를 알린다 - 아무 변경도 받기 전에 끊겨도 그 id 로 다시 붙으면 끊긴 동안의 변경(다른 프로세스 것 포함)을 받는다", async () => {
   const { home, app, ws, s } = await world();
   app.bus.emit("work", { id: "before-open" });
   const at = app.bus.lastSeq();

@@ -39,7 +39,7 @@ async function world(budget = true) {
   return { app, agent, brain, o, m, v, x, ws, session, base: `/api/agents/${agent.id}/look` };
 }
 
-test("오브 제안: 에이전트 두뇌·선택한 두뇌, JSON만 반환하고 기존 모양·판·감사는 그대로", async () => {
+test("오브 제안: 에이전트 모델·선택한 모델, JSON만 반환하고 기존 모양·판·감사는 그대로", async () => {
   const { app, agent, brain, o, m, base } = await world();
   assert.equal((await o.put(base, { look })).status, 200);
   const before = getAgent(app, agent.id);
@@ -73,7 +73,7 @@ test("오브 제안 거절: JSON 아님·잘못된 모양·긴 답·실패는 �
   }
 });
 
-test("오브 입장 검사: 예산 미설정·ESTOP·모르는 가격은 두뇌 실행 전 HOLD", async () => {
+test("오브 사전 검사: 예산 미설정·ESTOP·모르는 가격은 모델 실행 전 HOLD", async () => {
   const w = await world(false);
   assert.equal((await w.o.post(`${w.base}/suggest`, { prompt: "왕관" })).status, 409);
   assert.equal(listRuns(w.app, { agentId: w.agent.id }).length, 0);
@@ -137,7 +137,7 @@ test("오브 입력·CSRF·Origin: 잘못된 요청은 거절하고 저장·실�
   assert.equal(all(app.db, "SELECT * FROM runs").length, 0);
 });
 
-test("오브 두뇌 경로: 빈 폴더·읽기 전용·도구 차단·envAllow, 출력은 실행하지 않고 임시 폴더 정리", async () => {
+test("오브 모델 경로: 빈 폴더·읽기 전용·도구 차단·envAllow, 출력은 실행하지 않고 임시 폴더 정리", async () => {
   const w = await world();
   w.app.env = { PATH: process.env.PATH, OPENAI_API_KEY: "fake-model-key-only", GITHUB_TOKEN: "fake-host-token-only" };
   const original = adapterOf("fake")!;
@@ -180,7 +180,7 @@ test("ORB-234 오브 프롬프트는 검사기가 요구하는 일곱 키를 모
   for (const key of Object.keys(look)) assert.ok(line.includes(key), `필수 키 줄에 ${key} 가 있다`);
 });
 
-test("오브 공급자 실패·잘린 답·지원 끝난 종류의 두뇌는 HOLD", async () => {
+test("오브 공급자 실패·잘린 답·지원 끝난 종류의 모델은 HOLD", async () => {
   const w = await world();
   for (const scenario of ["fail", "truncate"]) {
     saveBrain(w.app, { name: "look-fake", kind: "fake", options: { scenario, reply: JSON.stringify(look) } }, "test");

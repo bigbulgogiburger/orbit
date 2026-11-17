@@ -18,7 +18,7 @@ after(cleanup);
 
 const human = (workItemId: string) => ({ workItemId, actor: "person:test", trigger: "human" as const });
 
-test("codex-jsonl 리뷰 에이전트: 위임 run 사용량 = 두뇌 + 리뷰, 리뷰 금액을 모르니 합계 금액도 모름(unpriced)", async () => {
+test("codex-jsonl 리뷰 에이전트: 위임 run 사용량 = 모델 + 리뷰, 리뷰 금액을 모르니 합계 금액도 모름(unpriced)", async () => {
   const w = world({ reviewBrain: "fake", reviewProfile: (home) => writeStructuredAgent(home, "codex-jsonl", codexOut({ answer: '{"findings":[]}' })) });
   const r = await delegate(w.app, human(w.work.id));
   assert.equal(r.status, "succeeded", `${r.outcome} ${r.hold ?? ""}`);
@@ -31,7 +31,7 @@ test("codex-jsonl 리뷰 에이전트: 위임 run 사용량 = 두뇌 + 리뷰, �
   assert.equal(run.refs.reviewIsolationWarning, undefined, "기본 리뷰에 약한 격리 경고를 만들었다");
 });
 
-test("ORB89 r3: user 두뇌의 위임 안에서 unelevated 리뷰를 써도 두뇌 선택과 리뷰 경고를 따로 보존한다", async () => {
+test("ORB89 r3: user 모델의 위임 안에서 unelevated 리뷰를 써도 모델 선택과 리뷰 경고를 따로 보존한다", async () => {
   const w = world({ brain: "codex", reviewBrain: "codex" });
   saveBrain(w.app, { name: "codex", kind: "codex", permission: "workspace-write", windowsSandbox: "user", options: { scenario: "edit" } }, "test");
   writeCodexReview(w.home);
@@ -52,19 +52,19 @@ test("ORB89 r3: user 두뇌의 위임 안에서 unelevated 리뷰를 써도 두�
   } finally { registerAdapter(real); }
 });
 
-test("reject: 평문 리뷰 에이전트(사용량 모름)를 부른 위임 run 은 사용량 모름 — 두뇌 몫(120·30)만 적지 않는다", async () => {
+test("reject: 평문 리뷰 에이전트(사용량 모름)를 부른 위임 run 은 사용량 모름 - 모델 몫(120·30)만 적지 않는다", async () => {
   const w = world({ reviewBrain: "fake", reviewProfile: (home) => writeAgents(home, "clean") });
   const r = await delegate(w.app, human(w.work.id));
   assert.equal(r.status, "succeeded", `${r.outcome} ${r.hold ?? ""}`);
   const run = runOf(w.app, r.runId);
   assert.equal((run.refs.reviewIds as string[]).length, 1, "리뷰는 돌았다");
-  assert.equal(run.usage, null, "리뷰 에이전트 토큰을 빼고 두뇌 몫만 적었다");
+  assert.equal(run.usage, null, "리뷰 에이전트 토큰을 빼고 모델 몫만 적었다");
   assert.equal(run.costUsd, null);
   assert.equal(run.costStatus, "unpriced");
   assert.equal(run.refs.usageComplete, false);
 });
 
-test("reject: 리뷰 에이전트를 부른 뒤 리뷰 기록이 실패해 위임이 보류돼도 사용량은 모름 — 리뷰 토큰을 빼고 두뇌 몫만 적지 않는다", async () => {
+test("reject: 리뷰 에이전트를 부른 뒤 리뷰 기록이 실패해 위임이 보류돼도 사용량은 모름 - 리뷰 토큰을 빼고 모델 몫만 적지 않는다", async () => {
   const w = world({ reviewBrain: "fake", reviewProfile: (home) => writeStructuredAgent(home, "codex-jsonl", codexOut({ answer: '{"findings":[]}' })) });
   // 리뷰 서랍 자리에 보통 파일을 둔다 — 에이전트를 부르고 로그까지 쓴 뒤 리뷰 기록(saveReview)에서 던진다.
   const store = storeFor(commonDir(w.dir));
@@ -77,12 +77,12 @@ test("reject: 리뷰 에이전트를 부른 뒤 리뷰 기록이 실패해 위�
   // 시험 전제: 에이전트는 실제로 불렸고 토큰을 알았다(로그에 남음).
   const logs = readdirSync(store.logs).map((n) => readFileSync(join(store.logs, n), "utf8"));
   assert.ok(logs.some((l) => /답 모양 codex-jsonl · 사용량 토큰 입력 16765/.test(l)), "리뷰 에이전트가 불리지 않았다");
-  assert.equal(run.usage, null, "리뷰 에이전트 토큰을 빼고 두뇌 몫(120·30)만 적었다");
+  assert.equal(run.usage, null, "리뷰 에이전트 토큰을 빼고 모델 몫(120·30)만 적었다");
   assert.equal(run.costStatus, "unpriced");
   assert.equal(run.refs.usageComplete, false);
 });
 
-test("리뷰 에이전트가 없는 위임은 두뇌 사용량 그대로", async () => {
+test("리뷰 에이전트가 없는 위임은 모델 사용량 그대로", async () => {
   const w = world({ reviewBrain: null });
   const r = await delegate(w.app, human(w.work.id));
   assert.equal(r.status, "succeeded", `${r.outcome} ${r.hold ?? ""}`);

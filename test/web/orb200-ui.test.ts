@@ -16,11 +16,11 @@ import { RUN_ID_RE, type RunFocus, parseHash, runFocusOf } from "../../ui/src/li
 const uiDir = fileURLToPath(new URL("../../ui/src/", import.meta.url));
 const ui = (p: string) => readFileSync(join(uiDir, p), "utf8").replaceAll("\r\n", "\n");
 
-test("ORB-200-ui 승인 요청 종류 이름 — brain-permission 은 '권한 넓히기'", () => {
+test("ORB-200-ui 승인 요청 종류 이름 - brain-permission 은 '권한 넓히기'", () => {
   assert.equal(labels.approvalKindText("brain-permission"), "권한 넓히기");
 });
 
-test("ORB-200-ui 근거 run — 서버 payload 의 run id 만(모양 검사·10개 상한), 실행 목록 링크, 본문·두뇌 글을 따로 그리지 않는다", () => {
+test("ORB-200-ui 근거 run - 서버 payload 의 run id 만(모양 검사·10개 상한), 실행 목록 링크, 본문·모델 글을 따로 그리지 않는다", () => {
   const s = ui("pages/approvals.tsx");
   const fn = s.slice(s.indexOf("function EvidenceRuns"), s.indexOf("\n}\n", s.indexOf("function EvidenceRuns")));
   assert.ok(fn.length > 0, "근거 run 블록이 없다");
@@ -88,7 +88,7 @@ const LIST = { [LIST_PATH]: { data: { runs: [] } } };
 const ANY_PATH = "/api/runs?limit=1";
 const oldRun = { id: "run-old-1", kind: "delegate", status: "held", summary: "근거", error: null, outcome: "no-change", costUsd: null, costStatus: "none", refs: {}, startedAt: "2026-10-01T00:00:00Z", agentId: null, brain: "ro", usage: null };
 
-test("ORB-200-R1 해시 길 — #/runs?run=<id> 를 실행 화면 길로 읽고 run 을 넘긴다(모양이 틀리면 id 없음) · App 이 RunsPage 에 넘긴다", () => {
+test("ORB-200-R1 해시 길 - #/runs?run=<id> 를 실행 화면 길로 읽고 run 을 넘긴다(모양이 틀리면 id 없음) · App 이 RunsPage 에 넘긴다", () => {
   const r = parseHash("#/runs?run=run-old-1");
   assert.equal(r.name, "runs");
   assert.deepEqual(runFocusOf(r.query), { asked: true, id: "run-old-1" });
@@ -98,7 +98,7 @@ test("ORB-200-R1 해시 길 — #/runs?run=<id> 를 실행 화면 길로 읽고 
   assert.match(ui("app.tsx"), /case "runs":\s*\n\s*return <RunsPage focus=\{runFocusOf\(r\.query\)\} \/>;/);
 });
 
-test("ORB-200-R1 실행 화면 — run 이 있으면 /api/runs/<id> 로 그 run 하나를 따로 읽어 목록 맨 위 '가리킨 실행'에 그린다(최근 100건 밖이어도)", () => {
+test("ORB-200-R1 실행 화면 - run 이 있으면 /api/runs/<id> 로 그 run 하나를 따로 읽어 목록 맨 위 '가리킨 실행'에 그린다(최근 100건 밖이어도)", () => {
   const out = renderRuns({ asked: true, id: "run-old-1" }, { ...LIST, "/api/runs/run-old-1": { data: { run: oldRun } } });
   assert.deepEqual(out.calls, [LIST_PATH, ANY_PATH, "/api/runs/run-old-1"]);
   const sections = out.nodes.filter((n) => n.type === "Section").map((n) => n.props.title);
@@ -107,13 +107,13 @@ test("ORB-200-R1 실행 화면 — run 이 있으면 /api/runs/<id> 로 그 run 
   assert.ok(flat(focused).some((n) => n.type === "IdChip" && n.props.id === "run-old-1"), "가리킨 run 을 그리지 않았다");
 });
 
-test("ORB-200-R1 실행 화면 — 못 읽으면(404·권한 없음) '그 실행을 찾지 못했어요', 조용한 빈 화면이 아니다", () => {
+test("ORB-200-R1 실행 화면 - 못 읽으면(404·권한 없음) '그 실행을 찾지 못했어요', 조용한 빈 화면이 아니다", () => {
   const out = renderRuns({ asked: true, id: "run-gone-1" }, { ...LIST, "/api/runs/run-gone-1": { error: new Error("없음") } });
   assert.match(out.text, /그 실행을 찾지 못했어요/);
   assert.equal(out.nodes.some((n) => n.type === "Section" && n.props.title === "가리킨 실행"), false);
 });
 
-test("ORB-200-R1 실행 화면 — run 값 모양이 틀리면 서버에 묻지 않고(요청 0건) 안내만 · run 이 없으면 지금처럼 목록만", () => {
+test("ORB-200-R1 실행 화면 - run 값 모양이 틀리면 서버에 묻지 않고(요청 0건) 안내만 · run 이 없으면 지금처럼 목록만", () => {
   const bad = renderRuns(runFocusOf(new URLSearchParams("run=<script>")), LIST);
   assert.deepEqual(bad.calls.filter((p) => p !== null && p.startsWith("/api/runs/")), []);
   assert.match(bad.text, /그 실행을 찾지 못했어요/);
@@ -122,13 +122,13 @@ test("ORB-200-R1 실행 화면 — run 값 모양이 틀리면 서버에 묻지 
   assert.doesNotMatch(none.text, /찾지 못했어요|가리킨 실행/);
 });
 
-test("ORB-312 1 실행 화면 렌더 — 전체가 0건이면 기본 거르기가 켜져 있어도 처음 빈 상태, 가려진 실행이 있을 때만 거르기 안내", () => {
+test("ORB-312 1 실행 화면 렌더 - 전체가 0건이면 기본 거르기가 켜져 있어도 처음 빈 상태, 가려진 실행이 있을 때만 거르기 안내", () => {
   const empties = (o: ReturnType<typeof renderRuns>) => o.nodes.filter((n) => n.type === "EmptyState").map((n) => `${String(n.props.title)} / ${String(n.props.hint)}`).join(" | ");
   const first = empties(renderRuns({ asked: false, id: null }, { ...LIST, [ANY_PATH]: { data: { runs: [] } } }));
-  assert.match(first, /^실행 기록이 없어요/, "처음 빈 상태(에이전트 길 — runsEmpty)가 아니다");
-  assert.doesNotMatch(first, /거르기를 풀면|관측 정기 읽기 말고는/, "거르기 안내가 처음 빈 상태를 가린다");
+  assert.match(first, /^실행 기록이 없어요/, "처음 빈 상태(에이전트 길 - runsEmpty)가 아니다");
+  assert.doesNotMatch(first, /거르기를 풀면|모니터링 정기 읽기 말고는/, "거르기 안내가 처음 빈 상태를 가린다");
   const hidden = empties(renderRuns({ asked: false, id: null }, { ...LIST, [ANY_PATH]: { data: { runs: [oldRun] } } }));
-  assert.equal(hidden, "관측 정기 읽기 말고는 실행 기록이 없어요 / 거르기를 풀면 다른 실행도 보여요.");
+  assert.equal(hidden, "모니터링 정기 읽기 말고는 실행 기록이 없어요 / 거르기를 풀면 다른 실행도 보여요.");
   const unread = empties(renderRuns({ asked: false, id: null }, { ...LIST, [ANY_PATH]: { error: new Error("못 읽음") } }));
   assert.match(unread, /거르기를 풀면/, "전체를 못 읽었으면 처음 빈 상태로 단정하지 않는다");
 });

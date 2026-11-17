@@ -55,7 +55,7 @@ test("codex-jsonl: 마지막 agent_message 에서 지적을 읽고 turn.complete
   assert.deepEqual(o.spend, { usage: { in: 16765, out: 207, cacheRead: 41088, cacheWrite: 0 }, usd: null, costStatus: "unpriced" });
 });
 
-test("구조화 출력의 지적 없음도 지적 없음(승인 아님) — 답 글은 평문 답과 같은 규칙으로 읽는다", async () => {
+test("구조화 출력의 지적 없음도 지적 없음(승인 아님) - 답 글은 평문 답과 같은 규칙으로 읽는다", async () => {
   const o = reviewOf(await go(structured("codex-jsonl", codexOut({ answer: '{"findings":[]}' }))));
   assert.equal(o.review.status, "succeeded");
   assert.deepEqual(o.review.findings, []);
@@ -63,7 +63,7 @@ test("구조화 출력의 지적 없음도 지적 없음(승인 아님) — 답 
   assert.notEqual(o.spend?.usage ?? null, null);
 });
 
-test("reject: 평문(text) 프로파일은 답은 읽지만 사용량은 모름 — 0 으로 치지 않는다", async () => {
+test("reject: 평문(text) 프로파일은 답은 읽지만 사용량은 모름 - 0 으로 치지 않는다", async () => {
   const s = scenario();
   writeAgents(s.home, "clean");
   const o = reviewOf(await go(s));
@@ -72,7 +72,7 @@ test("reject: 평문(text) 프로파일은 답은 읽지만 사용량은 모름 
   assert.match(readFileSync(o.logPath, "utf8"), /답 모양 text · 사용량 토큰 모름/);
 });
 
-test("reject: claude-json 이라 적었는데 평문 답(--output-format 없음)이 오면 failed — 지적 없음이 아니다", async () => {
+test("reject: claude-json 이라 적었는데 평문 답(--output-format 없음)이 오면 failed - 지적 없음이 아니다", async () => {
   const s = scenario();
   writeAgents(s.home, "clean", { output: "claude-json" });
   const o = reviewOf(await go(s));
@@ -90,7 +90,7 @@ test("reject: codex-jsonl 이라 적었는데 평문 글이 오면 failed", asyn
   assert.match(o.review.notRunReason ?? "", /JSON 이 아닌 줄/);
 });
 
-test("reject: 결과 JSON 은 멀쩡한데 답 글이 산문이면 failed — 쓴 토큰은 안다", async () => {
+test("reject: 결과 JSON 은 멀쩡한데 답 글이 산문이면 failed - 쓴 토큰은 안다", async () => {
   const o = reviewOf(await go(structured("claude-json", claudeOut({ result: "Looks good to me! No issues." }))));
   assert.equal(o.review.status, "failed");
   assert.match(o.review.notRunReason ?? "", /답을 읽지 못했어요: 답이 JSON 하나가 아니에요/);

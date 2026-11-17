@@ -43,12 +43,12 @@ test("승인 카드: 열린 카드는 답할 수 있는 사람(owner·구성원 
   for (const who of [owner, viewer, outsider]) {
     const a = (await attention(app, who));
     assert.deepEqual(kinds(a.items), ["apply"], `${who.name}: ${JSON.stringify(a.items)}`);
-    assert.match(a.items[0]?.why ?? "", /'승인'으로 답했어요 — 적용해야/);
+    assert.match(a.items[0]?.why ?? "", /'승인'으로 답했어요 - 적용해야/);
     assert.equal(a.counts.apply, 1);
   }
 });
 
-test("막힘·알림: 막힌 일감과 멈춤 사유가 있는 에이전트는 blocked, 24시간 안의 실패·보류 run 만 alert(오래된 실패·성공은 아님)", async () => {
+test("막힘·알림: 막힌 이슈와 멈춤 사유가 있는 에이전트는 blocked, 24시간 안의 실패·보류 run 만 alert(오래된 실패·성공은 아님)", async () => {
   const c = clock(T);
   const app = memApp({ now: c.now });
   const owner = addPerson(app, { name: "주인" }, "t");
@@ -93,7 +93,7 @@ test("git 카드: 증거가 모이면 decide → 발급 후 decide(질문) → �
   const p = addRepo(app, { repoDir: s.dir, actor: "t" });
   const repoItems = async (who: typeof owner): Promise<AttentionItem[]> => (await attention(app, who)).items.filter((i) => i.href.startsWith(`#/projects/${p.id}/repos/`));
 
-  assert.deepEqual((await repoItems(owner)).map((i) => [i.kind, i.why]), [["decide", "증거가 모였어요 — 결정 카드를 받으세요"]]);
+  assert.deepEqual((await repoItems(owner)).map((i) => [i.kind, i.why]), [["decide", "증거가 모였어요 - 결정 카드를 받으세요"]]);
   assert.deepEqual((await repoItems(viewer)), [], "viewer 에게 git 결정이 왔다");
 
   (await issueGitCard(app, s.dir, "t"));
@@ -113,7 +113,7 @@ test("git 카드: 증거가 모이면 decide → 발급 후 decide(질문) → �
   commit(s.dir, { "next.txt": "다음\n" }, "next");
   const after1 = (await repoItems(owner));
   assert.deepEqual(kinds(after1), ["gap"], JSON.stringify(after1));
-  assert.match(after1[0]?.why ?? "", /빈틈 \d+개/);
+  assert.match(after1[0]?.why ?? "", /미확인 항목 \d+개/);
 });
 
 test("git 카드: 정책이 없어 변경을 읽지 못하는 저장소는 gap 으로 이유를 보인다(조용히 빠지지 않는다)", async () => {
@@ -124,7 +124,7 @@ test("git 카드: 정책이 없어 변경을 읽지 못하는 저장소는 gap �
   const a = (await attention(app, owner));
   assert.deepEqual(kinds(a.items), ["gap"]);
   // ORB-253: 원문 코드(NO_POLICY: …) 대신 무엇을 하면 되는지 쉬운 말로
-  assert.match(a.items[0]?.why ?? "", /검사 규칙\(\.orbit\/policy\.json\)이 없어요 — 저장소 화면에서 만드는 법과 예시를 보세요/);
+  assert.match(a.items[0]?.why ?? "", /검사 규칙\(\.orbit\/policy\.json\)이 없어요 - 저장소 화면에서 만드는 법과 예시를 보세요/);
   assert.doesNotMatch(a.items[0]?.why ?? "", /NO_POLICY/);
 });
 

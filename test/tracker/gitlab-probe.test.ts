@@ -93,7 +93,7 @@ test("v4 최신 서버: API v4·버전·프로젝트·다섯 기능 모두 avail
   assert.ok(m.seen.every((s) => s.headers["private-token"] === TOKEN && !s.url.includes(TOKEN)), "토큰이 머리가 아닌 곳에 실렸다");
   assert.ok(!m.seen.some((s) => s.url.startsWith("/api/v3")), "v4 가 되는데 v3 를 찔렀다");
   assert.ok(m.seen.some((s) => s.url.startsWith("/api/v4/projects/g%2Fp/merge_requests/3/notes")), "v4 MR 댓글은 프로젝트 안 번호(iid)로 묻는다");
-  assert.ok(m.seen.some((s) => s.url.startsWith(`/api/v4/projects/g%2Fp/repository/commits/${SHA}/statuses`)), "커밋 상태는 기본 가지 머리 커밋으로 묻는다");
+  assert.ok(m.seen.some((s) => s.url.startsWith(`/api/v4/projects/g%2Fp/repository/commits/${SHA}/statuses`)), "커밋 상태는 기본 branch 머리 커밋으로 묻는다");
 });
 
 test("v3 서버(8.16, v4 없음): API v3·버전 8.16.4 · MR 댓글은 전역 id 로 · 이 Orbit 의 이슈 가져오기는 v4 만 부른다는 메모", async () => {
@@ -107,7 +107,7 @@ test("v3 서버(8.16, v4 없음): API v3·버전 8.16.4 · MR 댓글은 전역 i
   assert.ok(p.notes.some((n) => /v4 경로만/.test(n)), JSON.stringify(p.notes));
 });
 
-test("v3 옛 서버(/version 없음·파이프라인 없음 — 8.11 전 흉내): 프로젝트 경로로 v3 판별, 버전 unknown → git 범위 경로만 · 파이프라인 unavailable(404)", async () => {
+test("v3 옛 서버(/version 없음·파이프라인 없음 - 8.11 전 흉내): 프로젝트 경로로 v3 판별, 버전 unknown → git 범위 경로만 · 파이프라인 unavailable(404)", async () => {
   const m = await glServer({ apis: ["v3"], version: null, pipelines: false });
   const p = await probeOf(m);
   assert.equal(p.apiVersion, "v3");
@@ -131,7 +131,7 @@ test("git 범위 경로만 판정: 8.11 미만·v3 인데 버전 모름 → true
   assert.equal(gitRangeOnlyOf("unknown", null), null);
 });
 
-test("API 가 하나도 없는 서버(모든 경로 404): API·프로젝트·다섯 기능 모두 unknown(없다고 단정하지 않는다) — git 범위 경로 전용 여부도 모름", async () => {
+test("API 가 하나도 없는 서버(모든 경로 404): API·프로젝트·다섯 기능 모두 unknown(없다고 단정하지 않는다) - git 범위 경로 전용 여부도 모름", async () => {
   const m = await glServer({ apis: [], version: null });
   const p = await probeOf(m);
   assert.equal(p.apiVersion, "unknown");
@@ -142,7 +142,7 @@ test("API 가 하나도 없는 서버(모든 경로 404): API·프로젝트·다
   assert.ok(Object.values(p.caps).every((c) => c.reason !== ""), "unknown 에 이유가 없다");
 });
 
-test("기능별 결손: 파이프라인 403 → unavailable(권한) · 커밋 상태 500 → unknown · 이슈 200 인데 목록이 아님 → unknown · MR 이 하나도 없으면 MR 댓글 unknown · 기본 가지 없으면 커밋 상태 unknown", async () => {
+test("기능별 결손: 파이프라인 403 → unavailable(권한) · 커밋 상태 500 → unknown · 이슈 200 인데 목록이 아님 → unknown · MR 이 하나도 없으면 MR 댓글 unknown · 기본 branch 없으면 커밋 상태 unknown", async () => {
   const m = await glServer({ apis: ["v4"], version: "15.0.0", mrs: [], override: [[/^v4\/projects\/[^/]+\/pipelines$/, 403], [/statuses$/, 500], [/^v4\/projects\/[^/]+\/issues$/, 200]] });
   const p = await probeOf(m);
   assert.equal(p.caps.pipelines.state, "unavailable");
@@ -157,7 +157,7 @@ test("기능별 결손: 파이프라인 403 → unavailable(권한) · 커밋 �
   const empty = await glServer({ apis: ["v4"], version: "15.0.0", defaultBranch: null });
   const q = await probeOf(empty);
   assert.equal(q.caps.commitStatus.state, "unknown");
-  assert.match(q.caps.commitStatus.reason, /기본 가지/);
+  assert.match(q.caps.commitStatus.reason, /기본 branch/);
 });
 
 test("reject: 토큰이 틀리면(모든 곳 401) unknown 과 인증 이유 · 200 HTML(프록시 첫 화면)은 GitLab 응답으로 보지 않아 unknown", async () => {
@@ -186,7 +186,7 @@ test("reject: 목록이 배열이어도 줄이 그 기능의 GitLab 모양이 �
   assert.match(q.caps.mrNotes.reason, /모양/);
 });
 
-test("reject: v4 만 있는 서버에 토큰이 틀리면(v4 는 401, v3 는 그 판이 없어 404) 이유는 인증 실패 — 뒤 판의 404 가 덮지 않는다", async () => {
+test("reject: v4 만 있는 서버에 토큰이 틀리면(v4 는 401, v3 는 그 판이 없어 404) 이유는 인증 실패 - 뒤 판의 404 가 덮지 않는다", async () => {
   const m = await glServer({ apis: ["v4"], version: "16.0.0", override: [[/^v4\//, 401]] });
   const p = await probeOf(m);
   assert.equal(p.apiVersion, "unknown");
@@ -285,7 +285,7 @@ async function orbit(env: NodeJS.ProcessEnv, ...args: string[]): Promise<Run> {
   return { code, out: out.join(""), err: err.join("") };
 }
 
-test("CLI: orbit tracker probe <id> — 판·버전·기능별 표시(✓ 가능 · ✕ 불가 · ? 모름)와 git 범위 메모, --json 은 같은 값 · 목록에 마지막 확인 · 없는 id 는 2", async () => {
+test("CLI: orbit tracker probe <id> - 판·버전·기능별 표시(✓ 가능 · ✕ 불가 · ? 모름)와 git 범위 메모, --json 은 같은 값 · 목록에 마지막 확인 · 없는 id 는 2", async () => {
   const m = await glServer({ apis: ["v3"], version: null, pipelines: false });
   const home = tmp("orbit-tracker-probe-cli-");
   const env = { ...process.env, ORBIT_HOME: home, ORBIT_GL_CLI: TOKEN };
@@ -315,7 +315,7 @@ test("CLI: orbit tracker probe <id> — 판·버전·기능별 표시(✓ 가능
   assert.equal((await orbit(env, "tracker", "probe")).code, 64);
 });
 
-test("API: POST /api/trackers/:id/probe — 그 프로젝트 결정 권한(canApprove)이 있어야 하고, 보는이·다른 프로젝트 승인자는 403 이며 결과가 바뀌지 않는다", async () => {
+test("API: POST /api/trackers/:id/probe - 그 프로젝트 결정 권한(canApprove)이 있어야 하고, 보는이·다른 프로젝트 승인자는 403 이며 결과가 바뀌지 않는다", async () => {
   const m = await glServer({ apis: ["v4"], version: "16.0.0" });
   const app = memApp();
   app.env = { ...process.env, ORBIT_GL_API: TOKEN };

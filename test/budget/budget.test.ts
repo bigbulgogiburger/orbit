@@ -74,7 +74,7 @@ const codeOf = (a: ReturnType<typeof budgetAdmission>): string => (a.ok ? "OK" :
 
 // ── 원장 ──
 
-test("비용 원장: run 이 끝나면 한 줄 — 같은 run 을 두 번 알려도 한 줄이고, 원장은 고치거나 지우지 못한다", () => {
+test("비용 원장: run 이 끝나면 한 줄 - 같은 run 을 두 번 알려도 한 줄이고, 원장은 고치거나 지우지 못한다", () => {
   const w = world();
   const id = w.finish({ usage: { in: 100, out: 20, cacheRead: 5, cacheWrite: 3 }, costUsd: 0.12, costStatus: "estimated" });
   const e = costOfRun(w.app, id);
@@ -96,7 +96,7 @@ test("비용 원장: run 이 끝나면 한 줄 — 같은 run 을 두 번 알려
   assert.throws(() => run(w.app.db, "DELETE FROM cost_events"), /append-only/);
 });
 
-test("unpriced ≠ 0: 가격을 모르면 0원이 아니라 unpriced — 금액 합계에 넣지 않고 따로 세며, 금액 예산은 그 창에서 막는다", () => {
+test("unpriced ≠ 0: 가격을 모르면 0원이 아니라 unpriced - 금액 합계에 넣지 않고 따로 세며, 금액 예산은 그 창에서 막는다", () => {
   const w = world();
   w.budget({ metric: "usd", limit: 10 });
   assert.equal(codeOf(budgetAdmission(w.app, w.req())), "OK");
@@ -117,7 +117,7 @@ test("unpriced ≠ 0: 가격을 모르면 0원이 아니라 unpriced — 금액 
   assert.equal(codeOf(budgetAdmission(v.app, v.req())), "OK");
 });
 
-test("값 매기는 방식: subscription_included 두뇌는 subscription(금액과 따로), metered 인데 금액이 없으면 unpriced, 사용량 칸이 이상하면 모름", () => {
+test("값 매기는 방식: subscription_included 모델은 subscription(금액과 따로), metered 인데 금액이 없으면 unpriced, 사용량 칸이 이상하면 모름", () => {
   const w = world();
   saveBrain(w.app, { name: "sub-claude", kind: "claude-code", permission: "read-only", model: "opus", options: { pricing: "subscription_included" } }, "test");
   saveBrain(w.app, { name: "api-codex", kind: "codex", permission: "read-only", options: { pricing: "metered" } }, "test");
@@ -136,14 +136,14 @@ test("값 매기는 방식: subscription_included 두뇌는 subscription(금액�
   assert.equal(t.usd, 0.1, "구독 금액이 금액 합계에 섞였다");
 });
 
-test("두뇌를 부르지 않고 끝난 run(입장에서 막힘)은 none — 정산은 되지만 실행 횟수에 세지 않는다. 두뇌 없는 지켜보기 run 은 원장에 없다", () => {
+test("모델을 부르지 않고 끝난 run(입장에서 막힘)은 none - 정산은 되지만 실행 횟수에 세지 않는다. 모델 없는 지켜보기 run 은 원장에 없다", () => {
   const w = world();
   w.budget({ metric: "runs", limit: 1 });
   const id = w.begin();
   w.c.advance(1);
   endRun(w.app, id, { status: "held", outcome: "admission-blocked" });
   assert.equal(costOfRun(w.app, id)?.status, "none");
-  assert.equal(codeOf(budgetAdmission(w.app, w.req())), "OK", "두뇌를 부르지 않은 run 이 한도를 먹었다");
+  assert.equal(codeOf(budgetAdmission(w.app, w.req())), "OK", "모델을 부르지 않은 run 이 한도를 먹었다");
   const watch = w.finish({ kind: "watch", brain: null });
   assert.equal(costOfRun(w.app, watch), null);
   assert.deepEqual(unsettledRuns(w.app, { scope: "global", scopeId: null }), []);
@@ -151,7 +151,7 @@ test("두뇌를 부르지 않고 끝난 run(입장에서 막힘)은 none — 정
 
 // ── 입장 ──
 
-test("예산 미설정은 통과가 아니다(C11): 정책이 없으면 위임·리뷰가 막히고, 무제한을 명시하면 통과 — 지켜보기는 예산과 무관", () => {
+test("예산 미설정은 통과가 아니다(C11): 정책이 없으면 위임·리뷰가 막히고, 무제한을 명시하면 통과 - 지켜보기는 예산과 무관", () => {
   const w = world();
   assert.equal(codeOf(budgetAdmission(w.app, w.req())), "BUDGET_UNSET");
   assert.equal(codeOf(budgetAdmission(w.app, w.req({ kind: "review" }))), "BUDGET_UNSET");
@@ -168,7 +168,7 @@ test("예산 미설정은 통과가 아니다(C11): 정책이 없으면 위임·
   assert.equal(admit(w.app, w.req()).ok, true);
 });
 
-test("한도 0 은 0 이다 — 무제한이 아니라 막힘이고 사건·카드가 생긴다. 무제한 정책이 함께 있어도 다른 한도 정책은 그대로 본다", () => {
+test("한도 0 은 0 이다 - 무제한이 아니라 막힘이고 사건·카드가 생긴다. 무제한 정책이 함께 있어도 다른 한도 정책은 그대로 본다", () => {
   const w = world();
   w.budget({ unlimited: true });
   w.budget({ scope: "agent", scopeId: w.a1.id, limit: 0 });
@@ -246,7 +246,7 @@ test("soft 알림은 창마다 한 번만", () => {
   assert.match(w.notes("warn")[0]?.title ?? "", /20%/);
 });
 
-test("창 넘김: 하루 창은 UTC 자정에 바뀌고, 틱이 지난 창의 사건을 풀고 알린다 — 그 사건의 카드는 낡아 적용되지 않는다", async () => {
+test("창 넘김: 하루 창은 UTC 자정에 바뀌고, 틱이 지난 창의 사건을 풀고 알린다 - 그 사건의 카드는 낡아 적용되지 않는다", async () => {
   const w = world("2026-10-13T23:50:00.000Z");
   w.budget({ limit: 1 });
   w.finish();
@@ -265,7 +265,7 @@ test("창 넘김: 하루 창은 UTC 자정에 바뀌고, 틱이 지난 창의 �
   assert.equal(rollWindows(w.app, w.c.now()), 0, "두 번 풀었다");
 });
 
-test("UTC 창 경계 — 로컬 자정이 아니라 UTC 날짜·월", () => {
+test("UTC 창 경계 - 로컬 자정이 아니라 UTC 날짜·월", () => {
   const late = new Date("2026-10-13T23:59:59.999Z");
   assert.equal(windowKey("day", late), "2026-10-13");
   assert.deepEqual(windowRange("day", late), { start: "2026-10-13T00:00:00.000Z", end: "2026-10-14T00:00:00.000Z" });
@@ -287,19 +287,19 @@ test("범위: 에이전트·프로젝트 한도는 그 범위만 막는다", () 
   assert.equal(codeOf(budgetAdmission(w.app, w.req({ agent: "a2" }))), "OK");
 });
 
-test("동시 입장(runs): 한도 1 에서 다른 run 이 돌고 있으면 두 번째는 거절 — 자기 run 은 빼고 센다", () => {
+test("동시 입장(runs): 한도 1 에서 다른 run 이 돌고 있으면 두 번째는 거절 - 자기 run 은 빼고 센다", () => {
   const w = world();
   w.budget({ limit: 1 });
   const x = w.begin({ workItemId: "work-x" });
   assert.equal(codeOf(budgetAdmission(w.app, w.req({ agent: "a2" }))), "BUDGET_RESERVED");
   assert.equal(codeOf(budgetAdmission(w.app, w.req({ runId: x }))), "OK", "자기 run 을 도는 run 으로 셌다");
-  assert.equal(codeOf(budgetAdmission(w.app, w.req({ workItemId: "work-x" }))), "OK", "같은 일감을 체크아웃한 자기 위임 run 을 셌다");
+  assert.equal(codeOf(budgetAdmission(w.app, w.req({ workItemId: "work-x" }))), "OK", "같은 이슈를 체크아웃한 자기 위임 run 을 셌다");
   assert.equal(codeOf(budgetAdmission(w.app, w.req({ kind: "review", workItemId: "work-x" }))), "BUDGET_RESERVED", "위임이 아닌 일이 남의 run 을 뺐다");
   w.end(x);
   assert.equal(codeOf(budgetAdmission(w.app, w.req({ agent: "a2" }))), "BUDGET_HARD");
 });
 
-test("동시 입장(토큰·시간·금액): 정산 안 된 run(도는 중·사용량 모름·원장 기록 실패)이 있으면 거절 — 틱이 원장을 채우면 풀린다", async () => {
+test("동시 입장(토큰·시간·금액): 정산 안 된 run(도는 중·사용량 모름·원장 기록 실패)이 있으면 거절 - 틱이 원장을 채우면 풀린다", async () => {
   const w = world();
   w.budget({ metric: "tokens", limit: 1_000_000 });
   w.budget({ scope: "project", scopeId: w.p2.id, metric: "wall_ms", limit: 3_600_000 });
@@ -330,7 +330,7 @@ test("동시 입장(토큰·시간·금액): 정산 안 된 run(도는 중·사�
   assert.equal(codeOf(budgetAdmission(w.app, w.req())), "OK");
 });
 
-test("reject: 사용량 없이 성공·실패·취소한 run, 회수된 run(lease-expired)은 '쓴 것 없음'(none)이 아니라 사용량 모름 — 실행 횟수에 세고 토큰 예산은 막는다", async () => {
+test("reject: 사용량 없이 성공·실패·취소한 run, 회수된 run(lease-expired)은 '쓴 것 없음'(none)이 아니라 사용량 모름 - 실행 횟수에 세고 토큰 예산은 막는다", async () => {
   const w = world();
   w.budget({ metric: "tokens", limit: 1_000_000 });
   w.budget({ scope: "project", scopeId: w.p1.id, metric: "runs", limit: 10 });
@@ -340,7 +340,7 @@ test("reject: 사용량 없이 성공·실패·취소한 run, 회수된 run(leas
     w.c.advance(1);
     endRun(w.app, id, { status, outcome: "completed" });
     const e = costOfRun(w.app, id);
-    assert.notEqual(e?.status, "none", `${status} 로 끝난 run 을 두뇌를 안 부른 것으로 쳤다`);
+    assert.notEqual(e?.status, "none", `${status} 로 끝난 run 을 모델을 안 부른 것으로 쳤다`);
     assert.equal(e?.usageKnown, false, `${status}: 모르는 사용량을 0 으로 적었다`);
     assert.equal(e?.inTok, null);
   }
@@ -363,7 +363,7 @@ test("reject: 사용량 없이 성공·실패·취소한 run, 회수된 run(leas
   assert.equal(costOfRun(w.app, held)?.status, "none");
 });
 
-test("reject: 토큰 예산의 사용량 모름을 '기다리면 풀리는 미정산'으로 안내하지 않는다 — 창 끝·탈출구를 말하고, 도는 run 이 같이 있어도 이쪽을 먼저 말한다", () => {
+test("reject: 토큰 예산의 사용량 모름을 '기다리면 풀리는 미정산'으로 안내하지 않는다 - 창 끝·탈출구를 말하고, 도는 run 이 같이 있어도 이쪽을 먼저 말한다", () => {
   const w = world();
   const b = w.budget({ metric: "tokens", limit: 1_000_000 });
   const stateOf = () => budgetOverview(w.app).policies.find((p) => p.id === b.id)?.state;
@@ -394,7 +394,7 @@ test("reject: 토큰 예산의 사용량 모름을 '기다리면 풀리는 미�
   assert.equal(stateOf(), "ok");
 });
 
-test("사용량 모름으로 막는 토큰 예산은 알림 하나(같은 창에서 한 번)로 알리고 — 알림만 정책은 막는다고 알리지 않는다", () => {
+test("사용량 모름으로 막는 토큰 예산은 알림 하나(같은 창에서 한 번)로 알리고 - 알림만 정책은 막는다고 알리지 않는다", () => {
   const w = world();
   w.budget({ metric: "tokens", limit: 1_000_000 });
   w.budget({ scope: "project", scopeId: w.p2.id, metric: "tokens", limit: 1_000_000, hardStop: false });
@@ -409,7 +409,7 @@ test("사용량 모름으로 막는 토큰 예산은 알림 하나(같은 창에
   assert.equal(unknownNotes().filter((n) => n.title.includes(w.p2.name)).length, 0, "알림만 정책을 막는다고 알렸다");
 });
 
-test("reject: 한도에 닿았는데 이 창에 사용량 모름이 있으면 '카드로 한도를 올리고 재개' 를 안내하지 않는다 — 카드도 적용되지 않으니 창이 끝나는 때를 말한다", () => {
+test("reject: 한도에 닿았는데 이 창에 사용량 모름이 있으면 '카드로 한도를 올리고 재개' 를 안내하지 않는다 - 카드도 적용되지 않으니 창이 끝나는 때를 말한다", () => {
   const w = world();
   w.finish({ usage: { in: 100, out: 20, cacheRead: 0, cacheWrite: 0 } });
   w.finish({ usage: null });
@@ -437,7 +437,7 @@ test("reject: 한도에 닿았는데 이 창에 사용량 모름이 있으면 '�
   assert.match(plain.reason, /승인 카드로 한도를 올리고 재개하세요/);
 });
 
-test("사용량 모름 알림의 빈틈 — 정책을 나중에 만들거나 멈춤으로 바꿔도 막을 때 알리고, hard 사건 중에는 쓸 수 없는 탈출구를 알리지 않고, 한도 0 은 '창이 끝나면 풀린다'고 하지 않는다", () => {
+test("사용량 모름 알림의 미확인 항목 - 정책을 나중에 만들거나 멈춤으로 바꿔도 막을 때 알리고, hard 사건 중에는 쓸 수 없는 탈출구를 알리지 않고, 한도 0 은 '창이 끝나면 풀린다'고 하지 않는다", () => {
   const unknownNotes = (w: ReturnType<typeof world>) => w.notes("warn").filter((n) => n.title.includes("사용량을 모르는 run"));
   // ① 사용량 모름 run 이 원장에 있는 뒤에 정책을 만든다(원장 변화가 없어 평가가 돌지 않는다) — 막는 순간 알린다
   const a = world();
@@ -485,7 +485,7 @@ test("사용량 모름 알림의 빈틈 — 정책을 나중에 만들거나 멈
   assert.equal(codeOf(budgetAdmission(d.app, d.req())), "BUDGET_HARD");
 });
 
-test("사람이 정한 새 한도의 카드는 다음 입장 시도가 자동 제안 카드로 덮지 않는다 — 정책이 바뀌었거나 새 한도가 사용량 이하가 되면 새 판", () => {
+test("사람이 정한 새 한도의 카드는 다음 입장 시도가 자동 제안 카드로 덮지 않는다 - 정책이 바뀌었거나 새 한도가 사용량 이하가 되면 새 판", () => {
   const w = hardWorld();
   const incidentId = w.card.payload.incidentId as string;
   const mine = issueRaiseCard(w.app, incidentId, "test", 5000);
@@ -527,7 +527,7 @@ function hardWorld(o: Record<string, unknown> = {}) {
   return { ...w, b, card };
 }
 
-test("budget-raise 낡음: 카드 뒤 정책이 바뀌면 적용하지 않고 만료 — 다음 입장이 새 판 카드를 낸다", () => {
+test("budget-raise 낡음: 카드 뒤 정책이 바뀌면 적용하지 않고 만료 - 다음 입장이 새 판 카드를 낸다", () => {
   const w = hardWorld();
   w.answer(w.card, "approve");
   updateBudget(w.app, w.b.id, 1, { softPct: 90 }, "test");
@@ -575,7 +575,7 @@ test("budget-raise 낡음: 금액 예산에 가격 모르는 사용량이 남아
   assert.equal(getBudget(w.app, b.id).limit, 1);
 });
 
-test("열린 hard 사건이 있으면 한도·무제한·멈춤 여부를 직접 바꾸거나 지우지 못한다(카드로만) — soft 비율은 바꿀 수 있다", () => {
+test("열린 hard 사건이 있으면 한도·무제한·멈춤 여부를 직접 바꾸거나 지우지 못한다(카드로만) - soft 비율은 바꿀 수 있다", () => {
   const w = hardWorld();
   throwsCode(() => updateBudget(w.app, w.b.id, 1, { limit: 1000 }, "test"), "CONFLICT", "한도");
   throwsCode(() => updateBudget(w.app, w.b.id, 1, { unlimited: true }, "test"), "CONFLICT", "무제한");
@@ -613,7 +613,7 @@ test("제안 한도는 늘 지금 사용량보다 크다", () => {
   assert.ok(suggestLimit({ ...b, metric: "tokens", limit: 100 }, 5000) > 5000);
 });
 
-test("화면 묶음: 미설정 범위·정책 상태(무제한·soft·hard)·사건·두뇌별 합계", () => {
+test("화면 묶음: 미설정 범위·정책 상태(무제한·soft·hard)·사건·모델별 합계", () => {
   const w = world();
   let o = budgetOverview(w.app);
   assert.equal(o.unset.global, true);
@@ -641,7 +641,7 @@ test("화면 묶음: 미설정 범위·정책 상태(무제한·soft·hard)·사
   assert.ok(o.incidents.some((i) => i.level === "hard" && i.scopeName === "lead-b"));
 });
 
-test("reject: 한도 올리기 카드는 예산 설정 권한이 있는 사람만 답한다 — 전체 예산은 전체 owner, 프로젝트 예산은 그 프로젝트 owner. approver 는 FORBIDDEN, 한도 그대로(Codex r1)", () => {
+test("reject: 한도 올리기 카드는 예산 설정 권한이 있는 사람만 답한다 - 전체 예산은 전체 owner, 프로젝트 예산은 그 프로젝트 owner. approver 는 FORBIDDEN, 한도 그대로(Codex r1)", () => {
   const g = hardWorld();
   const appr = addPerson(g.app, { name: "승인자", role: "approver" }, "test");
   const answerBy = (app: typeof g.app, personId: string, a: Approval) => () => receiveApproval(app, { id: a.id, answer: "approve", personId, seenViewHash: a.viewHash, channel: "web", identityVerified: true });
@@ -690,7 +690,7 @@ test("ORB-185 '계속 멈춤' 적용 뒤: 입장 거절·예산 화면이 카드
   assert.equal(note(), "계속 멈춤으로 정해서 창이 끝나는 2026-10-14 0시(UTC)에 풀려요.");
 });
 
-test("ORB-185 '보류' 적용 뒤에도 새 카드가 없으니 카드로 보내지 않는다 — 문구는 답별로", () => {
+test("ORB-185 '보류' 적용 뒤에도 새 카드가 없으니 카드로 보내지 않는다 - 문구는 답별로", () => {
   const { w, note } = keptWorld("hold");
   assert.equal(w.raiseCards().length, 0);
   const a = budgetAdmission(w.app, w.req());
@@ -699,13 +699,13 @@ test("ORB-185 '보류' 적용 뒤에도 새 카드가 없으니 카드로 보내
   assert.match(note() ?? "", /^보류로 정해서/);
 });
 
-test("ORB-185 한도 0 은 창이 끝나도 저절로 안 풀린다 — 창 뒤에 카드로 올린다고 말한다", () => {
+test("ORB-185 한도 0 은 창이 끝나도 저절로 안 풀린다 - 창 뒤에 카드로 올린다고 말한다", () => {
   const { w, note } = keptWorld("reject", { limit: 0 });
   assert.match(whyNot(budgetAdmission(w.app, w.req())), /뒤에 승인 카드로 한도를 올릴 수 있어요/);
   assert.match(note() ?? "", /뒤에 승인 카드로 한도를 올릴 수 있어요/);
 });
 
-test("ORB-185 hard 알림은 사건이 처음 열릴 때 한 번 — 답을 적용해도 '카드로 올리라' 는 알림이 다시 나가지 않는다", () => {
+test("ORB-185 hard 알림은 사건이 처음 열릴 때 한 번 - 답을 적용해도 '카드로 올리라' 는 알림이 다시 나가지 않는다", () => {
   const w = world();
   w.budget({ limit: 1 });
   w.finish();
@@ -718,7 +718,7 @@ test("ORB-185 hard 알림은 사건이 처음 열릴 때 한 번 — 답을 적�
   assert.equal(w.notes("urgent").length, 1, "적용 뒤 긴급 알림이 또 나갔다");
 });
 
-test("ORB-185 reject: 접수만 된 '계속 멈춤' 은 효력이 없다 — 안내가 바뀌지 않는다", () => {
+test("ORB-185 reject: 접수만 된 '계속 멈춤' 은 효력이 없다 - 안내가 바뀌지 않는다", () => {
   const { w, note } = keptWorld("reject", { apply: false });
   assert.equal(note(), null);
   assert.match(whyNot(budgetAdmission(w.app, w.req())), /승인 카드로 한도를 올리고 재개하세요/);
@@ -739,7 +739,7 @@ for (const [metric, limit, price, unknown] of [
   ["tokens", 10, false, true],
   ["usd", 0.01, true, false],
 ] as const) {
-  test(`ORB-185 budget-raise 카드의 적용 전 확인은 지표별로 맞다 — ${metric}`, () => {
+  test(`ORB-185 budget-raise 카드의 적용 전 확인은 지표별로 맞다 - ${metric}`, () => {
     const w = world();
     w.budget({ metric, limit });
     w.finish();

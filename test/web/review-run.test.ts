@@ -38,7 +38,7 @@ function world() {
 }
 
 for (const [mode, status] of [["exit3", "failed"], ["prose", "failed"], ["hang", "aborted"]] as const) {
-  test(`reject: ORB-91 ${status}(${mode}) 리뷰는 run·목록·기억에서도 실패 — 원장은 한 번, 사용량은 모름`, async () => {
+  test(`reject: ORB-91 ${status}(${mode}) 리뷰는 run·목록·메모리에서도 실패 - 원장은 한 번, 사용량은 모름`, async () => {
     const w = world();
     writeAgents(w.app.home, mode, { timeoutSec: 10 });
     const r = await w.review();

@@ -113,7 +113,7 @@ async function isolationArgs(p: AgentProfile, cwd: string, env: Record<string, s
   // ORB-89: 사용자 계정 도구를 다시 켜지 않는 Windows 샌드박스 선택 한 쌍만, 전역 옵션 자리(프로파일 맨 앞)에 허용한다.
   const guarded = usesUnelevatedSandbox(p) ? p.argv.slice(2) : p.argv;
   const bad = guarded.find((a) => REOPEN_FLAGS[family].some((f) => a === f || a.startsWith(`${f}=`) || (/^-[A-Za-z]$/.test(f) && a.startsWith(f))));
-  if (bad !== undefined) return { hold: `프로파일 인자 ${bad} 가 Orbit 이 끈 설정·도구를 다시 켜거나 폴더를 넓힐 수 있어요 — agents.json 에서 빼세요` };
+  if (bad !== undefined) return { hold: `프로파일 인자 ${bad} 가 Orbit 이 끈 설정·도구를 다시 켜거나 폴더를 넓힐 수 있어요 - agents.json 에서 빼세요` };
   // 프로파일에 같은 글자가 있어도 늘 붙인다 — 다른 옵션의 값일 수 있다(#42 Codex r3: `--append-system-prompt --restricted` 는 격리가 아니다). 두 번 적어도 claude 는 받는다(2026-10-15 실측).
   if (family === "claude") return { args: [...CLAUDE_REVIEW_ISOLATION] };
   return codexIsolation(p.cli, cwd, env);
@@ -249,7 +249,7 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
       try {
         rmSync(dir, { recursive: true, force: true });
       } catch (e) {
-        notes.push(`정리 못 함: ${dir} — ${(e as Error).message}`);
+        notes.push(`정리 못 함: ${dir} - ${(e as Error).message}`);
       }
     }
   }
@@ -279,7 +279,7 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
     `저장소 ${ctx.repo.localName} 루트 ${ctx.repo.rootCommit}`,
     `base ${ctx.baseCommit} head ${ctx.headCommit} tree ${ctx.headTree}`,
     `에이전트 ${profile.name} (${profile.cli}) 모델 ${profile.model ?? "unknown"}`,
-    `상태 ${status}${reason === null ? "" : ` — ${mask(reason)}`}`,
+    `상태 ${status}${reason === null ? "" : ` - ${mask(reason)}`}`,
     `답 모양 ${profile.output} · 사용량 ${spendText(spend)}`,
     ...notes.map((note) => mask(note)),
     "",

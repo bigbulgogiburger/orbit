@@ -142,7 +142,7 @@ test("claude 인자: 내장 프로필 모두 안전 인자 검사를 통과하�
   assert.ok(rw.some((a) => a.startsWith("--disallowedTools=Bash,")), "쓰기 권한이어도 Bash 는 기본으로 막는다");
 });
 
-test("reject: claude 쓰기 두뇌도 사용자 MCP 서버·설정 파일(허용 규칙·훅·env·플러그인)을 싣지 않고, 보이는 도구는 읽기·쓰기(+allowBash 면 Bash)뿐이다", () => {
+test("reject: claude 쓰기 모델도 사용자 MCP 서버·설정 파일(허용 규칙·훅·env·플러그인)을 싣지 않고, 보이는 도구는 읽기·쓰기(+allowBash 면 Bash)뿐이다", () => {
   for (const [options, visible] of [
     [{}, ["Edit", "Glob", "Grep", "Read", "Write"]],
     [{ allowBash: true }, ["Bash", "Edit", "Glob", "Grep", "Read", "Write"]],
@@ -157,7 +157,7 @@ test("reject: claude 쓰기 두뇌도 사용자 MCP 서버·설정 파일(허용
   }
 });
 
-test("reject: claude 읽기 전용은 검토하는 저장소의 설정(.claude/settings.json 의 allow·훅·env)을 읽지 않는다 — Write·Edit 가 금지 목록이 아니라 dontAsk 거부라서", () => {
+test("reject: claude 읽기 전용은 검토하는 저장소의 설정(.claude/settings.json 의 allow·훅·env)을 읽지 않는다 - Write·Edit 가 금지 목록이 아니라 dontAsk 거부라서", () => {
   // Write·Edit 는 보이게 두었으니 거부는 "허용 규칙이 없을 때"만 선다. 저장소가 `allow: ["Edit"]` 를 심으면 읽기 전용 두뇌가 쓴다(-p 는 작업공간 신뢰 확인을 건너뛴다).
   const ro = claudeArgs({ model: null, permission: "read-only", options: {} }, null);
   const i = ro.indexOf("--setting-sources");
@@ -192,7 +192,7 @@ test("claude 파서: 거부가 뒤에 몰려 와도(다른 호출이 끼어도) 
   assert.equal(writeAttemptDenied(legacy), true);
 });
 
-test("reject: claude 파서 — 구조 필드 없는 거부(도구 결과 본문·is_error 만)·Edit 가 되돌린 old_string·본 적 없는 id·이름이 다른 거부·밖 경로 거부는 증거가 아니다", () => {
+test("reject: claude 파서 - 구조 필드 없는 거부(도구 결과 본문·is_error 만)·Edit 가 되돌린 old_string·본 적 없는 id·이름이 다른 거부·밖 경로 거부는 증거가 아니다", () => {
   const cases: Record<string, string[]> = {
     "본문만": [cUse("a", "Write", { file_path: "C:\\w\\README.md" }), cErr("a", "Permission to use Write has been denied because Claude Code is running in don't ask mode."), cDone([])],
     "old_string 되돌림": [cUse("e", "Edit", { file_path: "C:\\w\\README.md", old_string: "permission denied 거부" }), cErr("e", "String to replace not found in file.\nString: permission denied 거부"), cDone([])],
@@ -226,7 +226,7 @@ test("codex: 읽기 전용 샌드박스의 패치 거부는 stderr 로그 줄 �
     assert.equal(readOnlyPatchDenials(bad), 0, JSON.stringify(bad));
 });
 
-test("reject: codex — 패치 검사 실패 메시지가 실은 모델 글자(기대 줄)로 거부 줄을 꾸며도 세지 않는다 · 여러 줄 메시지가 있거나 앞이 잘린 stderr 면 0", () => {
+test("reject: codex - 패치 검사 실패 메시지가 실은 모델 글자(기대 줄)로 거부 줄을 꾸며도 세지 않는다 · 여러 줄 메시지가 있거나 앞이 잘린 stderr 면 0", () => {
   const L = (msg: string): string => `2026-10-15T00:21:43.557372Z ERROR codex_core::tools::router: error=${msg}`;
   const blocked = "patch rejected: writing is blocked by read-only sandbox; rejected by user approval settings";
   // codex 는 "Failed to find expected lines in <경로>:\n<패치의 기대 줄들>" 을 줄바꿈 그대로 찍는다 — 기대 줄은 모델이 쓴다(쓰기가 열린 샌드박스에서도 검사가 먼저다).
@@ -297,7 +297,7 @@ test("claude 실행: result 에 비용·사용량이 없으면 unpriced·사용�
   assert.equal(r.usageComplete, false);
 });
 
-test("reject: claude·codex 실행 — 사용량 칸에 입력·출력 토큰이 없으면 0 으로 지어내지 않고 사용량 모름(예산이 통과로 보지 않게)", async () => {
+test("reject: claude·codex 실행 - 사용량 칸에 입력·출력 토큰이 없으면 0 으로 지어내지 않고 사용량 모름(예산이 통과로 보지 않게)", async () => {
   const c = (await claudeRun("usage-partial")).r;
   assert.equal(c.outcome, "completed", c.error ?? "");
   assert.equal(c.usage, null, `0 으로 지어냈다: ${JSON.stringify(c.usage)}`);
@@ -308,7 +308,7 @@ test("reject: claude·codex 실행 — 사용량 칸에 입력·출력 토큰이
   assert.equal(x.usageComplete, false);
 });
 
-test("reject: claude 실행 — 결과처럼 생긴 JSON 이 본문·stderr 에만 있으면 completed 가 아니고 비용·세션도 없다", async () => {
+test("reject: claude 실행 - 결과처럼 생긴 JSON 이 본문·stderr 에만 있으면 completed 가 아니고 비용·세션도 없다", async () => {
   const { r } = await claudeRun("prose-json");
   assert.equal(r.outcome, "unparseable");
   assert.deepEqual(r.cost, { usd: null, status: "unpriced" });
@@ -317,14 +317,14 @@ test("reject: claude 실행 — 결과처럼 생긴 JSON 이 본문·stderr 에�
   assert.equal(mustHold(r), true);
 });
 
-test("reject: claude 실행 — 결과 이벤트 없이 끝나면 unparseable(종료 0)·crash(종료 1)", async () => {
+test("reject: claude 실행 - 결과 이벤트 없이 끝나면 unparseable(종료 0)·crash(종료 1)", async () => {
   assert.equal((await claudeRun("noresult")).r.outcome, "unparseable");
   const c = (await claudeRun("noresult-exit1")).r;
   assert.equal(c.outcome, "crash");
   assert.equal(mustHold(c), true);
 });
 
-test("reject: claude 실행 — 마지막 result 줄이 잘리면 unparseable", async () => {
+test("reject: claude 실행 - 마지막 result 줄이 잘리면 unparseable", async () => {
   const { r } = await claudeRun("truncated");
   assert.equal(r.outcome, "unparseable");
   assert.equal(r.cost.usd, null);
@@ -389,7 +389,7 @@ test("codex 실행: turn.completed 의 usage 만 읽고 비용은 unpriced, 세�
   assert.equal(mustHold(r), false);
 });
 
-test("reject: claude·codex 검진은 실행 파일을 찾아도 --version 이 실패하면(고장 난 래퍼) 통과가 아니다(NOT_RUNNABLE)", async () => {
+test("reject: claude·codex 헬스 체크는 실행 파일을 찾아도 --version 이 실패하면(고장 난 래퍼) 통과가 아니다(NOT_RUNNABLE)", async () => {
   const dir = tmpDir();
   // 지워진 cli.js 를 부르는 낡은 npm 래퍼를 흉내 낸다 — 찾기는 되지만 무엇을 불러도 실패한다.
   const broken = (name: string): string => {
@@ -467,7 +467,7 @@ test("ORB-219-codex 실행: 도구 0개(noTools)면 이 판에 있는 명령 실
   assert.deepEqual([...CODEX_EXEC_FEATURES], ["shell_tool", "unified_exec"]);
 });
 
-test("ORB-219-codex reject: 도구 0개가 아닌 실행은 명령 실행 기능을 끄지 않는다(일하는 두뇌는 그대로)", async () => {
+test("ORB-219-codex reject: 도구 0개가 아닌 실행은 명령 실행 기능을 끄지 않는다(일하는 모델은 그대로)", async () => {
   const cwd = tmpDir();
   const r = await codexAdapter.run(profile({ kind: "codex", cli: fakeCli(cwd, "codex"), permission: "read-only" }), { prompt: "MODE=ok", cwd }, process.env);
   assert.equal(r.outcome, "completed", r.error ?? "");
@@ -475,7 +475,7 @@ test("ORB-219-codex reject: 도구 0개가 아닌 실행은 명령 실행 기능
   assert.equal(argv.slice(0, argv.indexOf("exec")).join(" ").includes("shell_tool"), false);
 });
 
-test("codex 실행: 플러그인이 내놓은 켜진 서버는 플러그인을 끈 뒤 목록에서 사라지므로 -c 로 건드리지 않는다(설정 파일에 없는 서버를 끄면 codex 가 거절 — #42 실측)", async () => {
+test("codex 실행: 플러그인이 내놓은 켜진 서버는 플러그인을 끈 뒤 목록에서 사라지므로 -c 로 건드리지 않는다(설정 파일에 없는 서버를 끄면 codex 가 거절 - #42 실측)", async () => {
   const cwd = tmpDir();
   writeFileSync(join(cwd, "codex-mcp.json"), JSON.stringify({ servers: [{ name: "node_repl", enabled: true }, { name: "gh_plugin", enabled: true, configured: false, plugin: true }, { name: "code-review", enabled: false, configured: false }] }));
   const r = await runCodex(cwd, "ok");
@@ -487,7 +487,7 @@ test("codex 실행: 플러그인이 내놓은 켜진 서버는 플러그인을 �
   assert.equal(/gh_plugin|code-review/.test(head), false, "설정 파일에 없는 서버에 -c 를 줬다");
 });
 
-test("reject: codex MCP 목록·기능 목록을 못 읽거나, 끄기가 먹지 않거나, 이름이 이상하면 두뇌를 돌리지 않는다(unavailable)", async () => {
+test("reject: codex MCP 목록·기능 목록을 못 읽거나, 끄기가 먹지 않거나, 이름이 이상하면 모델을 돌리지 않는다(unavailable)", async () => {
   for (const cfg of [{ failMcp: true }, { failFeatures: true }, { badFeatures: true }, { proseFeatures: true }, { ignoreOverrides: true }, { servers: [{ name: "a;calc", enabled: true }] }, { servers: [{ name: "x" }] }]) {
     const cwd = tmpDir();
     writeFileSync(join(cwd, "codex-mcp.json"), JSON.stringify(cfg));
@@ -514,7 +514,7 @@ test("codex 실행: turn.failed·최상위 error 는 failed", async () => {
   assert.equal((await codexRun("top-error")).outcome, "failed");
 });
 
-test("reject: codex 샌드박스가 명령을 못 띄운 run(CreateProcessWithLogonW 1385)은 끝났다고 해도 failed — 이유에 Orbit 밖 문제라고 적는다(2026-10-15 실측)", async () => {
+test("reject: codex 샌드박스가 명령을 못 띄운 run(CreateProcessWithLogonW 1385)은 끝났다고 해도 failed - 이유에 Orbit 밖 문제라고 적는다(2026-10-15 실측)", async () => {
   const r = await codexRun("sandbox-1385");
   assert.equal(r.outcome, "failed", "샌드박스가 명령을 못 띄웠는데 완료로 봤다(바뀐 파일 없음으로 흐려짐)");
   assert.match(r.error ?? "", /CreateProcessWithLogonW 1385/);
@@ -524,18 +524,18 @@ test("reject: codex 샌드박스가 명령을 못 띄운 run(CreateProcessWithLo
   assert.equal(ok.outcome, "completed", "보통 명령 실패(exit 1)를 샌드박스 실패로 봤다");
 });
 
-test("reject: codex 실행 — turn.completed 없이 끝나면 unparseable(종료 0)·crash(종료 1)", async () => {
+test("reject: codex 실행 - turn.completed 없이 끝나면 unparseable(종료 0)·crash(종료 1)", async () => {
   assert.equal((await codexRun("noturn")).outcome, "unparseable");
   assert.equal((await codexRun("noturn-exit1")).outcome, "crash");
 });
 
-test("reject: codex 실행 — 완료 뒤 종료 코드가 0 이 아니면 failed", async () => {
+test("reject: codex 실행 - 완료 뒤 종료 코드가 0 이 아니면 failed", async () => {
   const r = await codexRun("exit2");
   assert.equal(r.outcome, "failed");
   assert.equal(mustHold(r), true);
 });
 
-test("reject: codex 실행 — 잘린 turn.completed·본문 안 JSON 은 완료도 사용량도 아니다", async () => {
+test("reject: codex 실행 - 잘린 turn.completed·본문 안 JSON 은 완료도 사용량도 아니다", async () => {
   const t = await codexRun("truncated");
   assert.equal(t.outcome, "unparseable");
   assert.equal(t.usage, null);

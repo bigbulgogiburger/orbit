@@ -41,7 +41,7 @@ test("codex: 턴이 여럿이면 사용량을 더한다(덜 세지 않게), 캐�
   assert.deepEqual(noWrite.spend.usage, { in: 60, out: 7, cacheRead: 40, cacheWrite: 0 });
 });
 
-test("reject: claude 출력이 결과 JSON 한 덩어리가 아니면 답을 못 읽음 — 평문 답·잘린 JSON·결과 아닌 이벤트·스트림 줄", () => {
+test("reject: claude 출력이 결과 JSON 한 덩어리가 아니면 답을 못 읽음 - 평문 답·잘린 JSON·결과 아닌 이벤트·스트림 줄", () => {
   const sample = readFileSync(CLAUDE_SAMPLE, "utf8");
   const bad: [string, string][] = [
     ["평문 지적 JSON(--output-format 없음)", '{"findings":[]}'],
@@ -58,7 +58,7 @@ test("reject: claude 출력이 결과 JSON 한 덩어리가 아니면 답을 못
   }
 });
 
-test("reject: claude 가 성공으로 끝내지 않았으면(subtype·is_error) 답을 못 읽음 — 사용량은 구조에 있으면 남긴다", () => {
+test("reject: claude 가 성공으로 끝내지 않았으면(subtype·is_error) 답을 못 읽음 - 사용량은 구조에 있으면 남긴다", () => {
   for (const over of [{ subtype: "error_max_turns" }, { is_error: true }, { is_error: undefined }, { is_error: "false" }]) {
     const r = claude(claudeOut(over));
     assert.equal(r.ok, false, JSON.stringify(over));
@@ -71,7 +71,7 @@ test("reject: claude 가 성공으로 끝내지 않았으면(subtype·is_error) 
   assert.equal(claude(claudeOut({ result: { findings: [] } })).ok, false, "글이 아닌 result");
 });
 
-test("reject: claude 결과에 같은 키가 두 번(뒤 값만 남는 JSON.parse) — 답을 못 읽음", () => {
+test("reject: claude 결과에 같은 키가 두 번(뒤 값만 남는 JSON.parse) - 답을 못 읽음", () => {
   const dup = claudeOut().replace(/\}\n$/, `,"result":"{\\"findings\\":[]}"}\n`);
   assert.equal(JSON.parse(dup).result, '{"findings":[]}', "시험 전제: 뒤 값이 이긴다");
   const r = claude(dup);
@@ -102,7 +102,7 @@ test("reject: claude usage 칸이 빠지거나 이상하면 사용량 모름(0 �
   }
 });
 
-test("claude: modelUsage(보조 모델·하위 에이전트 몫까지)가 usage 보다 크면 큰 쪽을 센다 — usage 만 보고 덜 세지 않는다", () => {
+test("claude: modelUsage(보조 모델·하위 에이전트 몫까지)가 usage 보다 크면 큰 쪽을 센다 - usage 만 보고 덜 세지 않는다", () => {
   const sample = JSON.parse(readFileSync(CLAUDE_SAMPLE, "utf8")) as { modelUsage: Record<string, unknown> };
   const helper = { inputTokens: 300, outputTokens: 50, cacheReadInputTokens: 0, cacheCreationInputTokens: 1000, costUSD: 0.001 };
   const r = claude(claudeOut({ modelUsage: { ...sample.modelUsage, "claude-helper": helper } }));
@@ -112,7 +112,7 @@ test("claude: modelUsage(보조 모델·하위 에이전트 몫까지)가 usage 
   assert.deepEqual(claude(claudeOut({ modelUsage: undefined })).spend.usage, { in: 4, out: 992, cacheRead: 52505, cacheWrite: 31796 });
 });
 
-test("reject: claude modelUsage 가 있는데 모양이 이상하면 사용량 모름 — usage 만 믿고 덜 세지 않는다", () => {
+test("reject: claude modelUsage 가 있는데 모양이 이상하면 사용량 모름 - usage 만 믿고 덜 세지 않는다", () => {
   const sample = JSON.parse(readFileSync(CLAUDE_SAMPLE, "utf8")) as { modelUsage: Record<string, Record<string, unknown>> };
   const m = sample.modelUsage["claude-opus-5-5"] as Record<string, unknown>;
   for (const [name, modelUsage] of [
@@ -129,7 +129,7 @@ test("reject: claude modelUsage 가 있는데 모양이 이상하면 사용량 �
   }
 });
 
-test("reject: 답 글이 있는데 입력이나 출력 토큰이 0 이면 CLI 가 기본값을 채운 것 — 0 으로 믿지 않고 모름", () => {
+test("reject: 답 글이 있는데 입력이나 출력 토큰이 0 이면 CLI 가 기본값을 채운 것 - 0 으로 믿지 않고 모름", () => {
   const zero = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
   const zeroModel = { m: { inputTokens: 0, outputTokens: 0, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 } };
   assert.equal(claude(claudeOut({ usage: zero, modelUsage: zeroModel })).spend.usage, null, "claude 0 토큰");
@@ -159,7 +159,7 @@ test("reject: codex 출력에 JSON 아닌 줄·이벤트 아닌 줄·같은 키 
   }
 });
 
-test("reject: codex 가 실패를 알렸거나(turn.failed·error) 턴이 끝나지 않았거나 답 글이 없으면 답을 못 읽음 — 사용량도 모름", () => {
+test("reject: codex 가 실패를 알렸거나(turn.failed·error) 턴이 끝나지 않았거나 답 글이 없으면 답을 못 읽음 - 사용량도 모름", () => {
   const failed = codex(codexOut({ map: (e) => (e.type === "turn.completed" ? { type: "turn.failed", error: { message: "stream error\u0007" } } : e) }));
   assert.equal(failed.ok, false);
   assert.match(failed.ok ? "" : failed.reason, /실패를 알렸어요: stream error$/, "제어 문자는 지운다");
@@ -201,13 +201,13 @@ test("위임 run 사용량 + 리뷰 사용량: 둘 다 알면 더하고, 리뷰�
   assert.deepEqual(addReviewSpend(brain, null), brain);
   assert.deepEqual(addReviewSpend(brain, rv), { usage: { in: 124, out: 1022, cacheRead: 52505, cacheWrite: 31796 }, usd: 0.21000000000000002, costStatus: "estimated" });
   const sub = addReviewSpend({ ...brain, costStatus: "subscription" }, rv);
-  assert.equal(sub.costStatus, "subscription", "구독 두뇌 표시는 그대로");
+  assert.equal(sub.costStatus, "subscription", "구독 모델 표시는 그대로");
   const codexRv = addReviewSpend(brain, { usage: { in: 1, out: 1, cacheRead: 0, cacheWrite: 0 }, usd: null, costStatus: "unpriced" });
   assert.equal(codexRv.usd, null, "리뷰 금액을 모르면 합계 금액도 모름");
   assert.equal(codexRv.costStatus, "unpriced");
 });
 
-test("reject: 리뷰 사용량을 모르면 위임 run 사용량도 모름 — 두뇌 몫만 세어 덜 적지 않는다", () => {
+test("reject: 리뷰 사용량을 모르면 위임 run 사용량도 모름 - 모델 몫만 세어 덜 적지 않는다", () => {
   const brain = { usage: { in: 120, out: 30, cacheRead: 0, cacheWrite: 0 }, usd: 0.01, costStatus: "estimated" as const };
   const r = addReviewSpend(brain, { usage: null, usd: null, costStatus: "unpriced" });
   assert.equal(r.usage, null);

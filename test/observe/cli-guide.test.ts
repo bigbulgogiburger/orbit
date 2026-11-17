@@ -46,7 +46,7 @@ test("reject: http·다른 호스트·사용자 정보·포트가 붙은 주소�
   }
 });
 
-test("PATH 가 빈 env 에서 aws·az·gcloud(틀 있음)는 missing, 설치 링크와 로그인 명령이 같이 온다", () => {
+test("PATH 가 빈 env 에서 aws·az·gcloud(템플릿 있음)는 missing, 설치 링크와 로그인 명령이 같이 온다", () => {
   const empty = withoutPath({});
   const aws = cliStatus({ cli: "aws", program: null, profile: null, auth: "default", lastProblem: null }, empty)!;
   assert.equal(aws.state, "missing"); assert.equal(aws.path, null);
@@ -82,7 +82,7 @@ test("reject: Windows .cmd 절대 경로·없는 python 진입 파일은 missing
   assert.equal(st.state, "missing");
 });
 
-test("틀 없는 Windows az·gcloud 는 거짓 '없음' 대신 unknown(.cmd 래퍼라 맨 이름으로는 못 찾음), aws 는 missing", () => {
+test("템플릿 없는 Windows az·gcloud 는 거짓 '없음' 대신 unknown(.cmd 래퍼라 맨 이름으로는 못 찾음), aws 는 missing", () => {
   for (const cli of ["az", "gcloud"]) {
     const st = cliStatus({ cli, program: null, profile: null, auth: "default", lastProblem: null }, withoutPath({}))!;
     assert.equal(st.state, win ? "unknown" : "missing", cli);
@@ -90,7 +90,7 @@ test("틀 없는 Windows az·gcloud 는 거짓 '없음' 대신 unknown(.cmd 래�
   }
 });
 
-test("로그인 필요는 구조화 코드 login 에서만 — 코드가 없거나 cli-missing 이면 아님", () => {
+test("로그인 필요는 구조화 코드 login 에서만 - 코드가 없거나 cli-missing 이면 아님", () => {
   const dir = tmp("orbit-cli-guide-"); fakeCli(dir, "aws");
   const of = (lastProblem: "login" | "cli-missing" | null) => cliStatus({ cli: "aws", program: null, profile: "ops", auth: "profile", lastProblem }, { PATH: dir })!;
   assert.equal(of("login").loginNeeded, true); assert.equal(of("login").loginCommand, "aws login --profile ops");
@@ -98,7 +98,7 @@ test("로그인 필요는 구조화 코드 login 에서만 — 코드가 없거�
   assert.equal(of(null).loginNeeded, false); assert.equal(of("cli-missing").loginNeeded, false);
 });
 
-test("reject: keys 방식의 자격 실패는 로그인 명령이 아니라 금고 키 확인 문구(로그인 명령 null)", () => {
+test("reject: keys 방식의 자격 실패는 로그인 명령이 아니라 시크릿 저장소 키 확인 문구(로그인 명령 null)", () => {
   const dir = tmp("orbit-cli-guide-"); fakeCli(dir, "aws");
   const st = cliStatus({ cli: "aws", program: null, profile: null, auth: "keys", lastProblem: "keys" }, { PATH: dir })!;
   assert.equal(st.loginNeeded, false); assert.equal(st.loginCommand, null); assert.equal(st.keysRejected, true); assert.equal(st.message, CLI_TEXT.keys);
@@ -123,7 +123,7 @@ test("loginFailed 는 ORB-143 의 고정 서명만 보고, CliProblemError 는 �
   for (const s of ["", "Connection timed out", "ResourceNotFoundException"]) assert.equal(loginFailed(s), false, s);
   const e = new CliProblemError("cli-missing", CLI_TEXT.missing("aws"));
   assert.equal(e.code, "HOLD"); assert.equal(e.problem, "cli-missing"); assert.match(e.message, /aws CLI 필요/);
-  assert.match(CLI_TEXT.login(), /^CLI 로그인이 없거나 만료됐어요 — CLI 에서 다시 로그인하세요$/);
+  assert.match(CLI_TEXT.login(), /^CLI 로그인이 없거나 만료됐어요 - CLI 에서 다시 로그인하세요$/);
 });
 test("reject: AccessDenied is a permission problem, not a login problem (Codex r2)", () => {
   for (const e of ["An error occurred (AccessDeniedException) when calling the FilterLogEvents operation", "User: x is not authorized to perform: logs:FilterLogEvents", "(AuthorizationFailed) The client does not have authorization", "PERMISSION_DENIED: Permission denied for logging.logEntries.list"]) {
@@ -131,7 +131,7 @@ test("reject: AccessDenied is a permission problem, not a login problem (Codex r
   }
   for (const e of ["ExpiredToken", "Unable to locate credentials", "Please run az login"]) assert.equal(permissionDenied(e), false, e);
 });
-test("reject: python -m entry is unknown until a run proves it — never a false found (Codex delta)", () => {
+test("reject: python -m entry is unknown until a run proves it - never a false found (Codex delta)", () => {
   const dir = tmp("orbit-cli-guide-"); const py = fakeCli(dir, "python");
   const program = { exe: py, prefix: ["-I", "-m", "azure.cli"] };
   const before = cliStatus({ cli: "az", program, profile: null, auth: "default", lastProblem: null }, { PATH: dir })!;
@@ -151,7 +151,7 @@ test("reject: a login failure is never hidden by an unknown module entry, and a 
 });
 test("ORB-144 실행 결과: 실행 전에 멈춘 실패·시작 실패·원인 모를 실패는 근거가 아니고(null), 인증 뒤 실패는 ran (Codex 델타4·5·6)", () => {
   assert.equal(runOutcomeOf(new OrbitError("HOLD", "ESTOP")), null);
-  assert.equal(runOutcomeOf(new TemplateReadError("credentials", "금고에 필요한 인증이 없어요")), null);
+  assert.equal(runOutcomeOf(new TemplateReadError("credentials", "시크릿 저장소에 필요한 인증이 없어요")), null);
   assert.equal(runOutcomeOf(new CliProblemError("cli-missing", "x")), "missing");
   assert.equal(runOutcomeOf(new CliProblemError("permission", "x")), "permission");
   assert.equal(runOutcomeOf(new TemplateReadError("credentials", "x", "login")), "login");

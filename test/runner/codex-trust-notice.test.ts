@@ -9,7 +9,7 @@ import { CODEX_SAMPLE, cleanupAll, commit, initRepo, tmp } from "./helpers.ts";
 
 after(cleanupAll);
 
-test("Codex 리뷰의 trust 관측은 콜백·CLI notes·저장 로그에 남고 리뷰 판정·읽기 전용 인자는 바뀌지 않는다", async (t) => {
+test("Codex 리뷰의 trust 모니터링은 콜백·CLI notes·저장 로그에 남고 리뷰 판정·읽기 전용 인자는 바뀌지 않는다", async (t) => {
   const { dir, head: base } = initRepo({ "a.txt": "one\n" });
   const head = commit(dir, { "a.txt": "two\n" }, "change");
   const home = tmp("orbit-trust-review-");
@@ -50,7 +50,7 @@ else {
   const again = await runReview({ repoDir: dir, home, env: { ...process.env, HOME: home, USERPROFILE: home }, base, head, onCodexTrust: () => { throw new Error("private review observation error"); } });
   assert.equal(again.kind, "review");
   if (again.kind !== "review") throw new Error("unreachable");
-  assert.equal(again.review.status, "succeeded", "관측 기록 실패가 리뷰 결과를 덮었다");
+  assert.equal(again.review.status, "succeeded", "모니터링 기록 실패가 리뷰 결과를 덮었다");
   assert.equal(again.notes.length, 1);
   assert.equal(logs.filter((line) => line.includes("Codex")).length, 1);
   assert.equal(logs.join("").includes("private review observation error"), false);

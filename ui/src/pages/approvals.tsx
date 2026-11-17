@@ -194,7 +194,7 @@ export function ApprovalPage({ id }: { id: string }) {
   const roleBlock = applyRoleBlock(a.kind, session?.person.role);
   // 적용을 못 하는 이유는 title 만이 아니라 단추 아래 한 줄로(ORB-244) — 누구에게 부탁할지까지.
   const applyWho = applierText(a.kind, a.projectId);
-  const applyWhy = viewer ? `${VIEW_ONLY_REASON} — 적용은 ${applyWho}에게 부탁해 주세요` : roleBlock !== null ? roleBlock : a.canApply !== true ? `이 카드를 적용할 권한이 없어요 — ${applyWho}에게 부탁해 주세요` : null;
+  const applyWhy = viewer ? `${VIEW_ONLY_REASON} - 적용은 ${applyWho}에게 부탁해 주세요` : roleBlock !== null ? roleBlock : a.canApply !== true ? `이 카드를 적용할 권한이 없어요 - ${applyWho}에게 부탁해 주세요` : null;
   const applyText = a.kind === "deploy" && a.answer === "approve" ? {
     title: "이 배포를 요청할까요?",
     text: "카드의 고정 커밋·job·파라미터로 Jenkins에 한 번만 요청해요. 응답이 사라지면 다시 보내지 않고 모름으로 남겨요.",
@@ -232,7 +232,7 @@ export function ApprovalPage({ id }: { id: string }) {
                 title={applyWhy ?? undefined}
                 freeze={() => { const target = approvalApplyTargetOf(a); return target ? {...target,viewHash:a.viewHash} : null; }}
                 changed={(f) => { const target = approvalApplyTargetOf(a); return changedSince(f,target ? {...target,viewHash:a.viewHash} : null); }}
-                onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : a.kind === "deploy" && f.answer === "approve" ? post<{ already?: boolean }>(`/api/deploy/cards/${enc(f.id)}/apply`, {version:f.version,seenViewHash:f.viewHash}).then((r) => { setApplyFail(null); return r; }, (e: unknown) => { setApplyFail({ id, seq: ++failSeq.current, text: e instanceof Error ? e.message : "배포 요청을 마치지 못했어요", code: e instanceof ApiError ? e.hint : null }); if (showing.current === id && e instanceof ApiError && !isStaleConflict(e)) { markShownFail(e); pendingFail.current.push({ e, seq: failSeq.current }); } throw e; }) : post<{ already?: boolean }>(`/api/approvals/${enc(f.id)}/apply`, {}))}
+                onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 - 새로 고쳐 주세요")) : a.kind === "deploy" && f.answer === "approve" ? post<{ already?: boolean }>(`/api/deploy/cards/${enc(f.id)}/apply`, {version:f.version,seenViewHash:f.viewHash}).then((r) => { setApplyFail(null); return r; }, (e: unknown) => { setApplyFail({ id, seq: ++failSeq.current, text: e instanceof Error ? e.message : "배포 요청을 마치지 못했어요", code: e instanceof ApiError ? e.hint : null }); if (showing.current === id && e instanceof ApiError && !isStaleConflict(e)) { markShownFail(e); pendingFail.current.push({ e, seq: failSeq.current }); } throw e; }) : post<{ already?: boolean }>(`/api/approvals/${enc(f.id)}/apply`, {}))}
                 confirmTitle={applyText.title}
                 confirm={applyText.text}
                 confirmLabel={a.kind === "deploy" && a.answer === "approve" ? "배포 요청" : "적용"}
@@ -248,7 +248,7 @@ export function ApprovalPage({ id }: { id: string }) {
           {/* 적용 칸 밖에 둔다 — 요청 중 카드가 만료·갱신돼 적용 칸이 사라져도 막힌 이유는 남는다(ORB-314 Codex d3) */}
           {applyFail !== null && applyFail.id === id && (
             <p ref={failLine} data-seq={applyFail.seq} role="alert" data-testid="deploy-apply-fail" className="mt-3 text-right text-sm text-bad">
-              배포 요청이 막혔어요 — {applyFail.text}{" "}
+              배포 요청이 막혔어요 - {applyFail.text}{" "}
               {deployNextSteps(applyFail.code).map((s) => (
                 <a key={s.href} href={s.href} className="font-medium text-primary underline">
                   {s.text}
@@ -267,7 +267,7 @@ export function ApprovalPage({ id }: { id: string }) {
             <p className="mt-5 text-xs text-pretty text-muted-foreground">
               답할 수 있는 사람: {answererText(a.answerBy, a.projectId)}
               {/* 목록은 한 번만, '나는' 없이(ORB-302 6) */}
-              {a.canAnswer !== true && " — 이 카드에는 답할 수 없어요. 답이 필요하면 그분께 부탁해 주세요."}
+              {a.canAnswer !== true && " - 이 카드에는 답할 수 없어요. 답이 필요하면 그분께 부탁해 주세요."}
             </p>
           )}
           {isOpen && (
@@ -282,7 +282,7 @@ export function ApprovalPage({ id }: { id: string }) {
                     freeze={seenNow}
                     changed={(f) => changedSince(f, seenNow())}
                     onAct={async (f) => {
-                      if (f === null) throw new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요");
+                      if (f === null) throw new Error("카드를 읽지 못했어요 - 새로 고쳐 주세요");
                       watch.current = watchSent(watch.current, { id: a.id, version: a.version, status: "open" });
                       let ok = false;
                       try {
@@ -311,7 +311,7 @@ export function ApprovalPage({ id }: { id: string }) {
           <div className="mt-4 space-y-3 empty:hidden">
             {a.status === "answered" && (
               <Notice tone="warn" icon={<span aria-hidden="true">▲</span>}>
-                <b>접수됨 — 아직 효력은 없어요.</b> {a.answeredByName ?? "?"} 님이 '{chosenLabel(a)}'{ro(chosenLabel(a))} 답했어요({a.channel ?? "?"}
+                <b>접수됨 - 아직 효력은 없어요.</b> {a.answeredByName ?? "?"} 님이 '{chosenLabel(a)}'{ro(chosenLabel(a))} 답했어요({a.channel ?? "?"}
                 {a.identityVerified ? " · 신원 확인" : " · 신원 미확인"}). 적용해야 효력이 생겨요.
               </Notice>
             )}
@@ -325,7 +325,7 @@ export function ApprovalPage({ id }: { id: string }) {
             )}
             {endedView !== null && (
               <Notice tone={a.status === "superseded" ? "info" : "warn"} icon={<span aria-hidden="true">↻</span>}>
-                <b>{endedView.title}</b> — {endedView.text}
+                <b>{endedView.title}</b> - {endedView.text}
                 {endedView.next && (
                   <>
                     {" "}
@@ -342,7 +342,7 @@ export function ApprovalPage({ id }: { id: string }) {
           {a.kind === "observe-template" && typeof a.payload?.sourceId === "string" && (
             <p className="mt-3 text-sm">
               <a href={`#/observe?source=${enc(a.payload.sourceId)}`} data-testid="template-page-link" className="font-medium text-primary underline">
-                명령 틀 화면으로 — 시험 읽기·켜기
+                명령 템플릿 화면으로 - 시험 읽기·켜기
               </a>
             </p>
           )}
@@ -386,7 +386,7 @@ import { ro } from "@/lib/plain";
  * 기록을 아직 못 읽었으면 단추를 켜지 않는다(이미 실행한 카드를 다시 누르게 하지 않게).
  */
 function ObserveRun({ a, exec, failed, refresh }: { a: Approval; exec: ObserveExecution | null | undefined; failed: boolean; refresh: () => void }) {
-  if (exec === undefined) return failed ? <Notice tone="warn">실행 기록을 읽지 못했어요 — 새로 고쳐 주세요</Notice> : null;
+  if (exec === undefined) return failed ? <Notice tone="warn">실행 기록을 읽지 못했어요 - 새로 고쳐 주세요</Notice> : null;
   if (exec === null) {
     if (a.status !== "applied" || a.answer !== "approve") return null;
     return (
@@ -399,7 +399,7 @@ function ObserveRun({ a, exec, failed, refresh }: { a: Approval; exec: ObserveEx
     <div className="mt-4 space-y-2 rounded-2xl border px-4 py-3 text-sm" aria-label="실행 결과">
       <p className="flex flex-wrap items-center gap-2">
         <StateBadge k={exec.status} table={ACTION_RUN} />
-        <span className="text-xs text-muted-foreground">이미 한 번 실행했어요 — 같은 카드로 다시 실행하지 않아요</span>
+        <span className="text-xs text-muted-foreground">이미 한 번 실행했어요 - 같은 카드로 다시 실행하지 않아요</span>
       </p>
       {exec.result && (actionResultIsSentence(exec.result) ? <p className="whitespace-pre-wrap break-words">{actionResultBody(exec.status, exec.result)}</p> : <pre className="whitespace-pre-wrap break-words text-xs">{exec.result}</pre>)}
       {exec.runId !== null && RUN_ID_RE.test(exec.runId) && (

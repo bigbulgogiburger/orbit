@@ -9,7 +9,7 @@ import { readSecretLine } from "./secret-input.ts";
 import { EXIT, type Io, UsageError, humanAtTerminal, parseArgs, str } from "./common.ts";
 import { registerCommand } from "./registry.ts";
 
-const USAGE = `  orbit observe source add --config <JSON 파일>       공개 설정만; 비밀 인증은 별도 금고 입력
+const USAGE = `  orbit observe source add --config <JSON 파일>       공개 설정만; 비밀 인증은 별도 시크릿 저장소 입력
   orbit observe source secret set|clear <id> --field password|key|passphrase|access-id|secret-key
                                                      숨김 입력 또는 표준 입력(키는 PEM 여러 줄); 값 인자 금지
   orbit observe source list|probe|scan-host|remove [id] [--json]
@@ -20,10 +20,10 @@ const USAGE = `  orbit observe source add --config <JSON 파일>       공개 �
   orbit observe action list <source-id>
   orbit observe action set <source-id> --name <이름> --kind systemctl-restart|docker-restart --target <이름> (전체 owner)`;
 export async function observeSecretCommand(app: App, op: "set" | "clear", id: string, field: SecretField, personId: string, io: Io, readValue = () => readSecretLine(process.stdin, io.err, { pem: field === "key" })): Promise<number> {
-  if (!isId(id) || !id.startsWith("obs-")) throw new OrbitError("BAD_INPUT", "관측 원천 번호가 올바르지 않아요");
-  if (io.env.ORBIT_BRAIN !== undefined || io.env.ORBIT_CHECK !== undefined) throw new OrbitError("FORBIDDEN", "관측 인증은 사람이 직접 입력하세요");
+  if (!isId(id) || !id.startsWith("obs-")) throw new OrbitError("BAD_INPUT", "모니터링 소스 번호가 올바르지 않아요");
+  if (io.env.ORBIT_BRAIN !== undefined || io.env.ORBIT_CHECK !== undefined) throw new OrbitError("FORBIDDEN", "모니터링 인증은 사람이 직접 입력하세요");
   owner(app, personId);
-  if (!fieldsFor(getSource(app, id).connection).includes(field)) throw new OrbitError("BAD_INPUT", "원천의 인증 방식에 맞는 칸을 고르세요");
+  if (!fieldsFor(getSource(app, id).connection).includes(field)) throw new OrbitError("BAD_INPUT", "소스의 인증 방식에 맞는 칸을 고르세요");
   if (op === "set") await vaultReady(app);
   const r = op === "set" ? await setSourceSecret(app, id, field, await readValue(), personId) : await clearSourceSecret(app, id, field, personId);
   io.out(`${r.field}: ${r.present ? "있음" : "없음"}\n`);
@@ -33,7 +33,7 @@ registerCommand("observe", { usage: USAGE, run: async (sub, rest, io: Io, home) 
   if (!sub || !["source", "tick", "action"].includes(sub)) throw new UsageError("observe source|tick|action 을 고르세요");
   if (sub === "source" && rest[0] === "secret") {
     const [, op, id, flag, field] = rest;
-    if ((op !== "set" && op !== "clear") || !isId(id) || !id.startsWith("obs-") || rest.length !== 5 || flag !== "--field" || !SECRET_FIELDS.includes(field as SecretField)) throw new UsageError("사용법: observe source secret set|clear <id> --field <칸> — 비밀 값은 인자로 받지 않는다");
+    if ((op !== "set" && op !== "clear") || !isId(id) || !id.startsWith("obs-") || rest.length !== 5 || flag !== "--field" || !SECRET_FIELDS.includes(field as SecretField)) throw new UsageError("사용법: observe source secret set|clear <id> --field <칸> - 비밀 값은 인자로 받지 않는다");
     const app = openApp(home, io.env);
     try { return await observeSecretCommand(app, op, id, field as SecretField, localPerson(app).id, io); }
     finally { app.db.close(); }
@@ -47,13 +47,13 @@ registerCommand("observe", { usage: USAGE, run: async (sub, rest, io: Io, home) 
     if (sub === "source" && verb === "list") return show({ sources: listSources(app) });
     if (sub === "action" && verb === "list") return show({ actions: actionsFor(app, id) });
     // Configuration and trust can never be delegated by passing a claimed actor name.
-    if (!humanAtTerminal(io)) throw new OrbitError("FORBIDDEN", "관측 설정·지문 확인은 사람이 터미널에서 직접 하세요");
+    if (!humanAtTerminal(io)) throw new OrbitError("FORBIDDEN", "모니터링 설정·지문 확인은 사람이 터미널에서 직접 하세요");
     const person = localPerson(app);
     if (sub === "source") {
       if (verb === "add") {
         const file = str(p.flags.config); if (!file) throw new UsageError("--config 파일이 필요해요");
         const input = JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
-        if (input.secrets) throw new OrbitError("BAD_INPUT", "비밀 값은 파일·argv 대신 웹의 금고 입력 칸에서 넣으세요");
+        if (input.secrets) throw new OrbitError("BAD_INPUT", "비밀 값은 파일·argv 대신 웹의 시크릿 저장소 입력 칸에서 넣으세요");
         return show(await addSource(app, input, person.id));
       }
       if (verb === "probe") return show(await readSource(app, id, true));
@@ -66,6 +66,6 @@ registerCommand("observe", { usage: USAGE, run: async (sub, rest, io: Io, home) 
       }
     }
     if (sub === "action" && verb === "set") return show(setAction(app, id, { name: str(p.flags.name), kind: str(p.flags.kind), target: str(p.flags.target) }, person.id));
-    throw new UsageError("모르는 관측 명령이에요");
+    throw new UsageError("모르는 모니터링 명령이에요");
   } finally { app.db.close(); }
 } });

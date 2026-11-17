@@ -105,7 +105,7 @@ function aliasesOf(home: string): string[] {
   return out;
 }
 
-test("reject: 같은 설정 폴더를 다른 경로(링크·대소문자·8.3 짧은 이름)로 불러도 두 번째 데몬은 거절된다 — 자리는 경로가 아니라 파일 잠금", async () => {
+test("reject: 같은 설정 폴더를 다른 경로(링크·대소문자·8.3 짧은 이름)로 불러도 두 번째 데몬은 거절된다 - 자리는 경로가 아니라 파일 잠금", async () => {
   const home = tmp("orbit-dmn-");
   const { d } = await up(home);
   const aliases = aliasesOf(home);
@@ -119,7 +119,7 @@ test("reject: 같은 설정 폴더를 다른 경로(링크·대소문자·8.3 �
   await down(d);
 });
 
-test("자리: 링크로 띄운 뒤 링크가 다른 폴더를 가리키게 바뀌어도, 잠근 폴더(실제 경로)를 계속 지키고 새 대상 폴더는 별개로 뜬다 — Codex r5", async () => {
+test("자리: 링크로 띄운 뒤 링크가 다른 폴더를 가리키게 바뀌어도, 잠근 폴더(실제 경로)를 계속 지키고 새 대상 폴더는 별개로 뜬다 - Codex r5", async () => {
   const a = tmp("orbit-dmn-");
   const b = tmp("orbit-dmn-");
   const link = `${a}-moving-link`;
@@ -155,7 +155,7 @@ function startInOtherProcess(home: string): string {
   return `${r.stdout ?? ""}${r.stderr ?? ""}`;
 }
 
-test("reject: 같은 프로세스의 두 번째 기동이 거절된 뒤에도 먼저 뜬 데몬의 잠금이 그대로라 다른 프로세스의 기동도 거절된다 — Codex r6(유닉스는 fd 를 닫으면 그 프로세스의 잠금이 풀린다)", async () => {
+test("reject: 같은 프로세스의 두 번째 기동이 거절된 뒤에도 먼저 뜬 데몬의 잠금이 그대로라 다른 프로세스의 기동도 거절된다 - Codex r6(유닉스는 fd 를 닫으면 그 프로세스의 잠금이 풀린다)", async () => {
   const home = tmp("orbit-dmn-");
   const a = await up(home);
   await assert.rejects(startDaemon({ home, port: 0, log: () => {} }), /이미 다른 Orbit 데몬/);
@@ -166,7 +166,7 @@ test("reject: 같은 프로세스의 두 번째 기동이 거절된 뒤에도 �
   assert.match(startInOtherProcess(home), /STARTED/, "먼저 뜬 데몬이 내려간 뒤에는 다른 프로세스가 떠야 한다");
 });
 
-test("권한(유닉스): 새로 만든 설정 폴더는 0700, 자리 파일은 0600 — 예전에 넓게 생긴 자리 파일도 좁힌다(다른 사용자의 읽기 잠금 차단)", { skip: process.platform === "win32" }, async () => {
+test("권한(유닉스): 새로 만든 설정 폴더는 0700, 자리 파일은 0600 - 예전에 넓게 생긴 자리 파일도 좁힌다(다른 사용자의 읽기 잠금 차단)", { skip: process.platform === "win32" }, async () => {
   const home = join(tmp("orbit-dmn-"), "fresh-home");
   const a = await up(home);
   assert.equal(statSync(home).mode & 0o777, 0o700);
@@ -192,7 +192,7 @@ test("자리 파일: 내려갈 때 지우지 않고(남의 자리를 지울 일�
   await down(b.d);
 });
 
-test("자리 파일: 떠 있는 동안 지워지면(유닉스) 스스로 내려간다 — 지울 수 없으면(Windows, 열린 파일) 계속 떠 있다", async () => {
+test("자리 파일: 떠 있는 동안 지워지면(유닉스) 스스로 내려간다 - 지울 수 없으면(Windows, 열린 파일) 계속 떠 있다", async () => {
   const { home, d, logs } = await up();
   let removed = true;
   try {

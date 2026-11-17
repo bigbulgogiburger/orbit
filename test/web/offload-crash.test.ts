@@ -9,7 +9,7 @@ import { cleanup, confirmWorkerStopsOnWindows, memApp } from "./helpers.ts";
 
 after(cleanup);
 
-test("답 못 한 일꾼이 연달아 3번 죽으면 일꾼을 끄고 이 스레드에서 같은 계산을 한다 — 맡긴 일은 매번 같은 결과로 끝난다", async (t) => {
+test("답 못 한 일꾼이 연달아 3번 죽으면 일꾼을 끄고 이 스레드에서 같은 계산을 한다 - 위임한 일은 매번 같은 결과로 끝난다", async (t) => {
   // 확인된 정지 뒤의 복구를 본다. Windows 는 진행 중 git 을 끊으면 모름이라(#176) 일꾼의 정지 확인 답만 흉내 낸다.
   t.after(confirmWorkerStopsOnWindows());
   const s = await cardScenario({ check: "pass", review: "clean" });
@@ -19,7 +19,7 @@ test("답 못 한 일꾼이 연달아 3번 죽으면 일꾼을 끄고 이 스레
     assert.equal(offloadEnabled(), true, `${i}번째 전에 일꾼이 꺼졌다`);
     const p = cardStateOff(app, s.dir); // 새 일꾼을 띄운다(앞 일꾼은 죽었다)
     await terminateOffload(); // 답하기 전에 죽인다
-    assert.deepEqual(await p, want, "죽은 일꾼에 맡긴 일이 같은 결과로 끝나지 않았다");
+    assert.deepEqual(await p, want, "죽은 일꾼에 위임한 일이 같은 결과로 끝나지 않았다");
   }
   assert.equal(offloadEnabled(), false, "답 못 한 일꾼이 3번 죽었는데 계속 다시 띄운다");
   // 이제 이 스레드에서 바로 계산한다 — 약속이 타이머보다 먼저 풀린다(일꾼에 맡겼다면 계산 동안 타이머가 먼저 돈다).

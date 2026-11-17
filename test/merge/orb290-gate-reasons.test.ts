@@ -28,7 +28,7 @@ async function secondChange(w: World, o: { check: boolean; review: boolean }): P
   return head;
 }
 
-test("ORB-290 E-13 — checked & reviewed new change, its card answered but not applied: still HOLD, first STALE line says 'apply the card' and points to the card, not '검사 실행'", async () => {
+test("ORB-290 E-13 - checked & reviewed new change, its card answered but not applied: still HOLD, first STALE line says 'apply the card' and points to the card, not '검사 실행'", async () => {
   const w = await mergeWorld();
   const head = await secondChange(w, { check: true, review: true });
   await issueGitCard(w.app, w.path, "test", { head, base: w.s.base });
@@ -50,7 +50,7 @@ test("ORB-290 E-13 — checked & reviewed new change, its card answered but not 
   assert.equal(g2.reasons.includes("STALE"), false, JSON.stringify(g2.explain));
 });
 
-test("ORB-290 E-13 — no answer on this change yet: STALE says the stored approval belongs to another change (card path); a stale check keeps the default text and path", async () => {
+test("ORB-290 E-13 - no answer on this change yet: STALE says the stored approval belongs to another change (card path); a stale check keeps the default text and path", async () => {
   const w = await mergeWorld();
   const head = await secondChange(w, { check: true, review: true });
   const g = await gateOf(w, { head, base: w.s.base });
@@ -67,7 +67,7 @@ test("ORB-290 E-13 — no answer on this change yet: STALE says the stored appro
   assert.equal(g2.explain.find((x) => x.code === "NO_EVIDENCE")?.fix, undefined);
 });
 
-test("ORB-290 S59·S35 — the card's 검사 box and the gate's 검사 chip read the same receipts (this change only)", async () => {
+test("ORB-290 S59·S35 - the card's 검사 box and the gate's 검사 chip read the same receipts (this change only)", async () => {
   const w = await mergeWorld();
   const head = await secondChange(w, { check: false, review: false });
   const st = await cardState(w.app, w.path, head, w.s.base);
@@ -82,7 +82,7 @@ test("ORB-290 S59·S35 — the card's 검사 box and the gate's 검사 chip read
   assert.equal(g2.evidence?.check.state, "PASS");
 });
 
-test("ORB-290 S33·C-15 — no English code inside gate sentences, chips carry a symbol, the change header has one filled next-step button", async () => {
+test("ORB-290 S33·C-15 - no English code inside gate sentences, chips carry a symbol, the change header has one filled next-step button", async () => {
   const w = await mergeWorld({ check: "pass", review: "none" });
   const g = await gateOf(w);
   for (const x of g.explain) assert.doesNotMatch(x.text, /\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b/, `${x.code}: ${x.text}`);
@@ -107,7 +107,7 @@ test("ORB-290 S33·C-15 — no English code inside gate sentences, chips carry a
   assert.match(ui("components/merge-gate.tsx"), /const f = fix \?\? fixOf\(code\);/);
 });
 
-test("ORB-290 Codex r1 — the change's own approval lost to a renewed card: not '다른 변경의 답'; an answered-but-stale approval is not told to '적용'", async () => {
+test("ORB-290 Codex r1 - the change's own approval lost to a renewed card: not '다른 변경의 답'; an answered-but-stale approval is not told to '적용'", async () => {
   // ① 같은 변경 카드를 새 버전으로 받으면 적용된 승인은 효력을 잃는다 — 다른 변경의 답이라고 하지 않는다.
   const w = await mergeWorld();
   await decide(w, "approve", true);

@@ -29,11 +29,11 @@ const HASH = /^sha256:[0-9a-f]{64}$/;
 
 /** 사람·권한·경로 확인. viewer 는 프로젝트 구성원 역할과 상관없이 막는다. 비대화형 CLI 는 사람이 친 것이라 볼 수 없다. */
 export function mustBeHuman(app: App, person: Person | undefined, projectId: string, via: Via, what: string): Person {
-  if (person === undefined || person === null || typeof person.id !== "string") throw new OrbitError("FORBIDDEN", `${what} — 사람만 할 수 있어요`);
-  if (via?.channel !== "web" && via?.channel !== "cli") throw new OrbitError("FORBIDDEN", `${what} — 웹 화면이나 터미널에서만 할 수 있어요`);
-  if (via.channel === "cli" && via.interactive !== true) throw new OrbitError("FORBIDDEN", `NOT_INTERACTIVE: ${what} — 사람이 터미널에서 직접 해야 해요(파이프·에이전트가 돌린 명령은 받지 않아요)`);
+  if (person === undefined || person === null || typeof person.id !== "string") throw new OrbitError("FORBIDDEN", `${what} - 사람만 할 수 있어요`);
+  if (via?.channel !== "web" && via?.channel !== "cli") throw new OrbitError("FORBIDDEN", `${what} - 웹 화면이나 터미널에서만 할 수 있어요`);
+  if (via.channel === "cli" && via.interactive !== true) throw new OrbitError("FORBIDDEN", `NOT_INTERACTIVE: ${what} - 사람이 터미널에서 직접 해야 해요(파이프·에이전트가 돌린 명령은 받지 않아요)`);
   const current = getPerson(app, person.id);
-  if (current.role === "viewer") throw new OrbitError("FORBIDDEN", `보기만 할 수 있는 계정이라 할 수 없어요 — ${what}`);
+  if (current.role === "viewer") throw new OrbitError("FORBIDDEN", `보기만 할 수 있는 계정이라 할 수 없어요 - ${what}`);
   if (!canApprove(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 프로젝트의 결정 권한이 없어요`);
   return current;
 }
@@ -50,7 +50,7 @@ function seenHash(v: unknown): string {
 async function sameGate(app: App, req: GateRequest, seen: string): Promise<{ gate: GateResult; range: Range | null }> {
   const judged = (await judgeGate(app, req));
   const gate = judged.gate;
-  if (gate.gateHash !== seen) throw new OrbitError("CONFLICT", "GATE_CHANGED: 화면에서 본 뒤 판정이 바뀌었어요 — 새로 고쳐 다시 확인하세요", { gateHash: gate.gateHash, verdict: gate.verdict });
+  if (gate.gateHash !== seen) throw new OrbitError("CONFLICT", "GATE_CHANGED: 화면에서 본 뒤 판정이 바뀌었어요 - 새로 고쳐 다시 확인하세요", { gateHash: gate.gateHash, verdict: gate.verdict });
   return judged;
 }
 
@@ -75,7 +75,7 @@ export type MergeResult = {
 };
 
 export async function mergeNow(app: App, req: MergeRequest): Promise<MergeResult> {
-  const person = mustBeHuman(app, req.person, req.projectId, req.via, "병합");
+  const person = mustBeHuman(app, req.person, req.projectId, req.via, "merge");
   const seen = seenHash(req.seenGateHash);
   const { gate, range } = (await sameGate(app, req, seen));
   if (gate.verdict !== "PASS" || range === null || gate.targetOid === null || gate.head === null || gate.base === null || gate.resultTree === null) {
@@ -88,7 +88,7 @@ export async function mergeNow(app: App, req: MergeRequest): Promise<MergeResult
 
   // 대상 가지를 체크아웃한 작업 폴더가 있으면 — 더러우면 손대지 않고 거절, 깨끗하면 뒤에서 빨리 감기로 맞춘다.
   const wt = (await checkedOutAt(top, ref));
-  if (wt !== null && !(await isClean(wt))) throw new OrbitError("CONFLICT", `작업 폴더(${wt})가 ${ref} 를 체크아웃한 채 커밋 안 한 변경이 있어요 — 정리한 뒤 다시 하세요(작업 트리는 건드리지 않았어요)`);
+  if (wt !== null && !(await isClean(wt))) throw new OrbitError("CONFLICT", `작업 폴더(${wt})가 ${ref} 를 체크아웃한 채 커밋 안 한 변경이 있어요 - 정리한 뒤 다시 하세요(작업 트리는 건드리지 않았어요)`);
 
   const work = mkdtempSync(join(tmpdir(), "orbit-merge-"));
   const tmpWt = join(work, "w");
@@ -108,13 +108,13 @@ export async function mergeNow(app: App, req: MergeRequest): Promise<MergeResult
       const m = tryGitSync(tmpWt, ["merge", "--no-ff", "--no-edit", "--quiet", ...msg.flatMap((x) => ["-m", x]), head], { configs: [...ORBIT_IDENTITY, hooksOff, "merge.verifySignatures=false"] });
       if (m.status !== 0) {
         cleanupWork(() => tryGitSync(tmpWt, ["merge", "--abort"], { configs: [hooksOff] }));
-        throw new OrbitError("HOLD", "CONFLICT: 실제로 합치다 충돌이 났어요 — 다시 판정해야 해요(대상 가지는 그대로예요)");
+        throw new OrbitError("HOLD", "CONFLICT: 실제로 합치다 충돌이 났어요 - 다시 판정해야 해요(대상 branch 는 그대로예요)");
       }
       newOid = (await tryGit(tmpWt, ["rev-parse", "HEAD"])).stdout.trim();
       mergedTree = (await tryGit(tmpWt, ["rev-parse", "HEAD^{tree}"])).stdout.trim();
       const parents = (await tryGit(tmpWt, ["rev-list", "--parents", "-n", "1", "HEAD"])).stdout.trim().split(/\s+/).slice(1);
-      if (mergedTree !== gate.resultTree) throw new OrbitError("HOLD", "RECHECK_REQUIRED: 합친 결과 tree 가 판정 때와 달라요 — 다시 판정해야 해요(대상 가지는 그대로예요)");
-      if (parents.length !== 2 || parents[0] !== old || parents[1] !== head) throw new OrbitError("HOLD", "합친 커밋의 부모가 예상과 달라요 — 대상 가지는 그대로예요");
+      if (mergedTree !== gate.resultTree) throw new OrbitError("HOLD", "RECHECK_REQUIRED: 합친 결과 tree 가 판정 때와 달라요 - 다시 판정해야 해요(대상 branch 는 그대로예요)");
+      if (parents.length !== 2 || parents[0] !== old || parents[1] !== head) throw new OrbitError("HOLD", "합친 커밋의 부모가 예상과 달라요 - 대상 branch 는 그대로예요");
     } finally {
       // 병합 커밋은 저장소 객체로 남는다 — 임시 작업 폴더만 지운다.
       if (added) {
@@ -125,7 +125,7 @@ export async function mergeNow(app: App, req: MergeRequest): Promise<MergeResult
 
     // 모든 준비 조회 뒤, 실제 ref 쓰기 직전에 승인·정책·리뷰·범위를 다시 확인한다.
     const beforeWrite = (): void => {
-      mustBeHuman(app, req.person, req.projectId, req.via, "병합"); // GUARD:orb79-final-admit
+      mustBeHuman(app, req.person, req.projectId, req.via, "merge"); // GUARD:orb79-final-admit
       if (!contextApproved(range.ctx, app.home)) throw new OrbitError("FORBIDDEN", "저장소 승인이 철회됐어요");
     };
 
@@ -144,8 +144,8 @@ export async function mergeNow(app: App, req: MergeRequest): Promise<MergeResult
     } else {
       // 체크아웃된 가지: 작업 트리를 그 가지와 함께 빨리 감기로 맞춘다. 더러워졌거나 대상이 움직였으면 손대지 않는다.
       const tip = tryGitSync(top, ["rev-parse", "--verify", "--quiet", ref]).stdout.trim();
-      if (tip !== old) throw new OrbitError("CONFLICT", `TARGET_MOVED: ${ref} 가 그 사이 움직였어요 — 바꾸지 않았어요. 새로 고쳐 다시 판정하세요`);
-      if (!isCleanSync(wtNow)) throw new OrbitError("CONFLICT", `작업 폴더(${wtNow})에 커밋 안 한 변경이 생겼어요 — 바꾸지 않았어요`);
+      if (tip !== old) throw new OrbitError("CONFLICT", `TARGET_MOVED: ${ref} 가 그 사이 움직였어요 - 바꾸지 않았어요. 새로 고쳐 다시 판정하세요`);
+      if (!isCleanSync(wtNow)) throw new OrbitError("CONFLICT", `작업 폴더(${wtNow})에 커밋 안 한 변경이 생겼어요 - 바꾸지 않았어요`);
       beforeWrite();
       const ff = tryGitSync(wtNow, ["merge", "--ff-only", "--quiet", newOid], { configs: [hooksOff] });
       verifyRefWrite(top, ref, old, newOid, ff, false);
@@ -170,8 +170,8 @@ function verifyRefWrite(top: string, ref: string, old: string, next: string, res
   if (after.status === 0 && observed === next) return; // GUARD:orb79-r2-observed-new
   // Git이 CAS 비교 실패를 명시했으면 우리가 쓴 것은 아니다. 다른 실패/알 수 없는 종료에는 이 추론을 쓰지 않는다.
   const definiteCasFailure = cas && result.status !== null && result.status !== 0 && result.stderr.includes(`cannot lock ref '${ref}': is at `) && result.stderr.includes(`but expected ${old}`);
-  if (after.status === 0 && (observed === old || definiteCasFailure)) throw new OrbitError("CONFLICT", `TARGET_MOVED: ${ref} 쓰기가 반영되지 않았어요 — 새로 고쳐 다시 판정하세요`);
-  throw new OrbitError("HOLD", `MERGE_RESULT_UNKNOWN: 병합 뒤 ${ref} 의 최종 상태를 확인하지 못했어요 — 'git log' 와 작업 폴더를 확인하세요`, { targetRef: ref, expectedOld: old, expectedNew: next, observed: after.status === 0 ? observed : null }); // GUARD:orb79-r2-unknown-ref
+  if (after.status === 0 && (observed === old || definiteCasFailure)) throw new OrbitError("CONFLICT", `TARGET_MOVED: ${ref} 쓰기가 반영되지 않았어요 - 새로 고쳐 다시 판정하세요`);
+  throw new OrbitError("HOLD", `MERGE_RESULT_UNKNOWN: merge 뒤 ${ref} 의 최종 상태를 확인하지 못했어요 - 'git log' 와 작업 폴더를 확인하세요`, { targetRef: ref, expectedOld: old, expectedNew: next, observed: after.status === 0 ? observed : null }); // GUARD:orb79-r2-unknown-ref
 }
 
 /** 병합 관측(계약 MergeObservation)·감사·화면 갱신. */
@@ -217,15 +217,15 @@ export async function recordHumanReview(app: App, req: HumanReviewRequest): Prom
   const pol = (await resolvePolicyFor(ctx, app.home));
   if (!pol.ok) throw new OrbitError("HOLD", `정책을 읽지 못했어요(${pol.code}): ${pol.message}`);
   // 본 판정의 정책과 지금 정책이 다르면(그 사이 고정본이 바뀜) 남기지 않는다.
-  if (gate.policy === null || pol.value.contract.fingerprint !== gate.policy.fingerprint) throw new OrbitError("CONFLICT", "GATE_CHANGED: 판정 뒤 검사 정책이 바뀌었어요 — 새로 고쳐 다시 확인하세요");
-  if (ctx.patchId === "unknown") throw new OrbitError("HOLD", "변경 내용(patch-id)을 읽지 못했어요 — 빈 변경에는 검토를 남기지 않아요");
+  if (gate.policy === null || pol.value.contract.fingerprint !== gate.policy.fingerprint) throw new OrbitError("CONFLICT", "GATE_CHANGED: 판정 뒤 검사 정책이 바뀌었어요 - 새로 고쳐 다시 확인하세요");
+  if (ctx.patchId === "unknown") throw new OrbitError("HOLD", "변경 내용(patch-id)을 읽지 못했어요 - 빈 변경에는 검토를 남기지 않아요");
   const change = (await changeOf(ctx));
   const st = statusOf(
     loadReceipts(ctx.store).receipts.filter((r) => r.changeId === change.id),
     buildCurrent(ctx, pol.value.contract.fingerprint),
   );
   const receiptIds = st.receiptId === null || st.state === "STALE" ? [] : [st.receiptId];
-  if (verdict === "approve" && receiptIds.length === 0) throw new OrbitError("HOLD", "이 변경의 최신 검사 영수증이 없어요 — 먼저 검사한 뒤 검토를 남기세요");
+  if (verdict === "approve" && receiptIds.length === 0) throw new OrbitError("HOLD", "이 변경의 최신 검사 기록이 없어요 - 먼저 검사한 뒤 검토를 남기세요");
   const author = (await tryGit(ctx.top, ["log", "-1", "--format=%an", ctx.headCommit])).stdout.trim();
   const review: HumanReview = {
     schemaVersion: 0,
@@ -243,7 +243,7 @@ export async function recordHumanReview(app: App, req: HumanReviewRequest): Prom
   await sameGate(app, req, seenHash(req.seenGateHash));
   mustBeHuman(app, req.person, req.projectId, req.via, "사람 검토 기록");
   if (!contextApproved(ctx, app.home)) throw new OrbitError("FORBIDDEN", "저장소 승인이 철회됐어요");
-  if (!saveHumanReview(ctx.store, review)) throw new OrbitError("CONFLICT", "같은 id 의 검토 기록이 이미 있어요 — 다시 시도하세요");
+  if (!saveHumanReview(ctx.store, review)) throw new OrbitError("CONFLICT", "같은 id 의 검토 기록이 이미 있어요 - 다시 시도하세요");
   audit(app, `person:${person.id}`, "merge.human-review", `repo:${ctx.repo.rootCommit}`, { projectId: req.projectId, id: review.id, verdict, head: ctx.headCommit, channel: req.via.channel });
   app.bus.emit("review", { id: review.id, projectId: req.projectId });
   return review;

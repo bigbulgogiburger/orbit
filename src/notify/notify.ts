@@ -77,7 +77,7 @@ const REASON_CODE = new RegExp(`^(?:${CODE})$`);
  * 부르는 곳이 코드를 주면 그 코드를 쓰고 본문에서 같은 접두만 뗀다. 창구(바깥 메신저)로 가는 글도 같은 본문이다.
  */
 export function splitReason(body: string, given?: string | null): { body: string; code: string | null } {
-  const m = new RegExp(`(^|— )(${CODE}): `).exec(body);
+  const m = new RegExp(`(^|[—-] )(${CODE}): `).exec(body);
   const code = given !== undefined && given !== null && REASON_CODE.test(given) ? given : m !== null ? m[2]! : null;
   if (m === null || (code !== null && m[2] !== code)) return { body, code };
   return { body: body.slice(0, m.index) + m[1] + body.slice(m.index + m[0].length), code };
@@ -88,7 +88,7 @@ export type Deliverer = (app: App, n: Notification) => Promise<{ status: Deliver
 const deliverers = new Map<string, Deliverer>();
 
 export function registerDeliverer(channel: string, fn: Deliverer): void {
-  if (deliverers.has(channel)) throw new Error(`같은 이름의 창구가 있어요: ${channel}`);
+  if (deliverers.has(channel)) throw new Error(`같은 이름의 알림 채널이 있어요: ${channel}`);
   deliverers.set(channel, fn);
 }
 

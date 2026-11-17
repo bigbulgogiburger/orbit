@@ -243,7 +243,7 @@ function runChild(o: StreamOptions, plan: Planned, box: WinJob | null, boxProble
     let inJob = false; // 출발대가 상자에 들어갔는가 — 들기 전의 상자를 끊으면 빈 상자만 끊기고 출발대가 남는다
     let jobNote = boxProblem;
     let child: ChildProcess;
-    const note = (): string => (jobNote === "" ? "" : `\n[orbit] ${jobNote} — 자손 프로세스가 멈췄는지 확인할 수 없어요\n`);
+    const note = (): string => (jobNote === "" ? "" : `\n[orbit] ${jobNote} - 자손 프로세스가 멈췄는지 확인할 수 없어요\n`);
     /** 상자를 닫는다(보조 프로세스가 끝나며 상자에 남은 것도 끝난다). */
     const release = (): void => {
       job?.close();

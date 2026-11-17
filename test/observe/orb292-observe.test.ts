@@ -38,7 +38,7 @@ function world(special: (tool: string) => Awaited<ReturnType<Tool>> | null = () 
 }
 const notStarted = { started: false, exitCode: "unknown" as const, stdout: "", stderr: "", timedOut: false, truncated: false, bytes: Buffer.alloc(0) };
 
-test("ORB-292 H-17 넣은 SSH 실행 파일을 띄우지 못하면 '경로를 찾지 못했어요' — 'ssh CLI 필요'(설치 문제)로 읽히지 않는다", async () => {
+test("ORB-292 H-17 넣은 SSH 실행 파일을 띄우지 못하면 '경로를 찾지 못했어요' - 'ssh CLI 필요'(설치 문제)로 읽히지 않는다", async () => {
   const path = "/nonexistent/orb292/ssh";
   const w = world((cli) => (cli === path ? notStarted : null));
   const s = await w.ssh({ sshPath: path });
@@ -54,7 +54,7 @@ test("ORB-292 H-17 넣은 SSH 실행 파일을 띄우지 못하면 '경로를 �
   assert.match((await readSource(v.app, t.id)).problem ?? "", /ssh CLI 필요/);
 });
 
-test("ORB-292 S52 AWS 프로필이 없으면 '프로필을 찾지 못했어요(이름)' — 종료 코드 255 뭉뚱그림이 아니다", async () => {
+test("ORB-292 S52 AWS 프로필이 없으면 '프로필을 찾지 못했어요(이름)' - 종료 코드 255 뭉뚱그림이 아니다", async () => {
   const stderr = "\nThe config profile (uat44-missing) could not be found\n";
   const w = world((cli) => (cli === "aws" ? { started: true, exitCode: 255, stdout: "", stderr, timedOut: false, truncated: false, bytes: Buffer.alloc(0) } : null));
   const s = await addSource(w.app, { projectId: w.project.id, agentId: w.ops.id, name: "cw", connection: { kind: "cloudwatch", region: "ap-northeast-2", group: "/fake/app", pattern: "", auth: { kind: "profile", name: "uat44-missing" } } }, w.owner.id);
@@ -66,14 +66,14 @@ test("ORB-292 S52 AWS 프로필이 없으면 '프로필을 찾지 못했어요(�
   assert.equal(profileMissing("An error occurred (AccessDeniedException)"), false);
 });
 
-test("ORB-292 S50 지문 확인 전 ssh 원천은 정기 읽기·다음 읽기 시각에서 빠지고 '못 읽음' 알림을 남기지 않는다 — 확인하면 다음 틱부터 읽는다", async () => {
+test("ORB-292 S50 지문 확인 전 ssh 소스는 정기 읽기·다음 읽기 시각에서 빠지고 '못 읽음' 알림을 남기지 않는다 - 확인하면 다음 틱부터 읽는다", async () => {
   const w = world();
   const s = await w.ssh();
   assert.equal(nextReadAt(w.app, getSource(w.app, s.id)), null);
   const ticked = await observeTick(w.app);
   assert.equal(ticked.some((x) => x.id === s.id), false, "지문 확인 전에 정기 읽기를 돌렸다");
   assert.equal(getSource(w.app, s.id).status, "new");
-  assert.equal(listNotifications(w.app).filter((n) => n.kind === "observe.unreadable").length, 0, "거짓 '못 읽음' 경보");
+  assert.equal(listNotifications(w.app).filter((n) => n.kind === "observe.unreadable").length, 0, "거짓 '못 읽음' 알림");
   await w.confirm(s.id);
   assert.notEqual(nextReadAt(w.app, getSource(w.app, s.id)), null);
   const after = await observeTick(w.app);

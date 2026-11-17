@@ -80,7 +80,7 @@ function ChangeRow({ c, why, onChange }: { c: HostChange; why: string | null; on
       {c.status !== "ok" && <p className="text-xs break-words text-pretty text-bad">{c.message}</p>}
       {c.bound === null ? (
         <p className="text-xs break-words text-pretty text-warn">
-          이 PC 에 안 묶임 — {c.unbound ?? "모름"}
+          이 PC 에 안 묶임 - {c.unbound ?? "모름"}
           {c.fetchHint && (
             <>
               {" "}
@@ -97,7 +97,7 @@ function ChangeRow({ c, why, onChange }: { c: HostChange; why: string | null; on
             {c.bound.repoName} 범위 {short(c.bound.base, 7)}..{short(c.head ?? "", 7)} 의 출처별 근거 <ArrowRight className="size-3" aria-hidden="true" />
           </a>
           {c.bound.baseFrom === "local" && (
-            <p className="text-xs break-words text-pretty text-warn">base 는 호스트가 알려 주지 않아 이 PC 의 가지로 구했어요 — 그 가지가 오래됐으면 호스트의 범위와 달라요</p>
+            <p className="text-xs break-words text-pretty text-warn">base 는 호스트가 알려 주지 않아 이 PC 의 branch 로 구했어요 - 그 branch 가 오래됐으면 호스트의 범위와 달라요</p>
           )}
         </>
       )}
@@ -165,7 +165,7 @@ export function HostChanges({ trackerId, kind, projectId, onChange }: { trackerI
             disabledReason={why !== null ? null : `${what} 번호나 주소를 넣어 주세요`}
             freeze={() => ref.trim()}
             onAct={(r: string) => post<HostChange>(`/api/trackers/${enc(trackerId)}/changes`, { ref: r })}
-            ok={(r) => (r.bound !== null ? `받았어요 — ${r.display} 를 이 PC 범위에 묶었어요` : `받았어요 — ${r.display}(이 PC 에는 아직 안 묶임)`)}
+            ok={(r) => (r.bound !== null ? `받았어요 - ${r.display} 를 이 PC 범위에 묶었어요` : `받았어요 - ${r.display}(이 PC 에는 아직 안 묶임)`)}
             after={() => {
               setRef("");
               reload();

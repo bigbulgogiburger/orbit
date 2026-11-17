@@ -53,7 +53,7 @@ function reviewOf(o: ReviewOutcome) {
 
 const seen = (dir: string): string[] => JSON.parse(readFileSync(join(dir, "seen.json"), "utf8")) as string[];
 
-test("codex 리뷰 에이전트: 사용자 MCP 서버를 하나씩 끄고 이 판에 있는 앱·플러그인·컴퓨터 제어를 끈 뒤 부른다 — 끈 인자는 지침 지문에 들지 않는다", async () => {
+test("codex 리뷰 에이전트: 사용자 MCP 서버를 하나씩 끄고 이 판에 있는 앱·플러그인·컴퓨터 제어를 끈 뒤 부른다 - 끈 인자는 지침 지문에 들지 않는다", async () => {
   // code-review 는 꺼진 채 보이는 플러그인 서버(설정 파일에 없음) — 이것까지 -c 로 끄면 실제 codex 는 설정을 거절한다(2026-10-15 실측).
   const f = fakeFamily("codex", { servers: ["gh", "mail"], pluginOff: ["code-review"], features: ["apps", "plugins", "computer_use", "shell_tool"] });
   const s = scenario({ cli: f.cli, argv: CODEX_ARGV, output: "codex-jsonl" });
@@ -95,7 +95,7 @@ test("ORB89 r2: agents.json 의 unelevated 한 쌍은 safeArg 를 통과하고 �
   assert.equal(readFileSync(o.logPath, "utf8").split("\n").find((line) => line.startsWith("$ ")), `$ ${commandLineOf({ ...parsed, argv: argv.slice(0, -1) }, process.platform)}`);
 });
 
-test("ORB89 r2 reject: unelevated 예외는 맨 앞의 고정 한 쌍뿐 — 다른 값·표기·중복·추가 설정으로 격리를 풀 수 없다", async () => {
+test("ORB89 r2 reject: unelevated 예외는 맨 앞의 고정 한 쌍뿐 - 다른 값·표기·중복·추가 설정으로 격리를 풀 수 없다", async () => {
   const prefix = ["-c", "windows.sandbox=unelevated"];
   for (const argv of [
     ["-c", "windows.sandbox=elevated", ...CODEX_ARGV],
@@ -126,7 +126,7 @@ test("reject: codex 의 MCP 목록을 못 읽거나, 끄기가 먹지 않거나,
   }
 });
 
-test("claude 리뷰 에이전트: 설정 파일의 허용 규칙·훅·플러그인과 사용자 MCP 서버를 싣지 않는 인자를 늘 앞에 붙인다 — 내장은 Read 하나만 보인다", async () => {
+test("claude 리뷰 에이전트: 설정 파일의 허용 규칙·훅·플러그인과 사용자 MCP 서버를 싣지 않는 인자를 늘 앞에 붙인다 - 내장은 Read 하나만 보인다", async () => {
   const mine = ["--output-format", "json", "-p"];
   const f = fakeFamily("claude", {});
   const o = reviewOf(await go(scenario({ cli: f.cli, argv: mine, output: "claude-json" })));
@@ -154,7 +154,7 @@ test("reject: 격리 글자가 프로파일의 다른 옵션 값이어도(--appe
   assert.deepEqual(seen(g.dir).slice(0, CLAUDE_REVIEW_ISOLATION.length), [...CLAUDE_REVIEW_ISOLATION], "프로파일에 같은 글자가 있다고 앞 인자를 뺐다");
 });
 
-test("agentFamily: 실행 파일 이름(경로·확장자·대소문자 무시)으로만 집안을 본다 — 다른 CLI 는 끄는 법을 모른다(null)", () => {
+test("agentFamily: 실행 파일 이름(경로·확장자·대소문자 무시)으로만 집안을 본다 - 다른 CLI 는 끄는 법을 모른다(null)", () => {
   const cases: [string, "claude" | "codex" | null][] = [
     ["codex", "codex"],
     ["C:\\x\\Codex.CMD", "codex"],

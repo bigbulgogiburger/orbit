@@ -44,9 +44,9 @@ const agentIdsOf = (app: App, brain: string): string[] => agentsUsing(app, brain
 
 /** 이 프로필을 이 요청으로 넓힐 수 없는 이유(없으면 null). */
 function widenBlock(app: App, p: BrainProfile): string | null {
-  if (p.builtin) return "기본 제공 두뇌는 넓히지 않아요";
-  if (p.unsupported) return "지원하지 않는 두뇌 종류예요";
-  if (p.kind === "fake" && !developmentMode(app)) return "시험용 두뇌는 개발 모드에서만 써요";
+  if (p.builtin) return "기본 제공 모델은 넓히지 않아요";
+  if (p.unsupported) return "지원하지 않는 모델 종류예요";
+  if (p.kind === "fake" && !developmentMode(app)) return "시험용 모델은 개발 모드에서만 써요";
   if (p.permission !== FROM) return "이미 읽기 전용이 아니에요";
   // 넓히는 순간 셸·명령 실행까지 같이 열리는 프로필은 내지 않는다(사람이 본 범위보다 넓어지지 않게).
   if (p.kind === "claude-code" && p.options.allowBash === true) return "넓히면 셸(Bash)도 같이 열리는 프로필이에요";
@@ -61,7 +61,7 @@ const OPENS: Record<string, string> = {
   "claude-code": "작업공간 안 파일 고치기·만들기(Edit·Write·MultiEdit)",
   codex: "작업공간 안 파일 고치기(codex 샌드박스 workspace-write)",
   orbit: "작업공간 안 파일 쓰기·고치기 도구(write_file·edit_file)",
-  fake: "시험용 두뇌의 파일 쓰기 시나리오",
+  fake: "시험용 모델의 파일 쓰기 시나리오",
 };
 const onOff = (b: boolean): string => (b ? "켬" : "끔");
 /** 본문에 이름을 적는 에이전트 수 — 나머지는 "외 M명"과 정확한 총수로(R1: 에이전트가 많으면 본문이 상한을 넘어 요청이 사라졌다). */
@@ -89,7 +89,7 @@ function bodyOf(app: App, p: BrainProfile, r: Run, agents: Agent[], denials: Bra
       return id;
     }
   };
-  let workTitle = "(일감 기록 없음)";
+  let workTitle = "(이슈 기록 없음)";
   if (r.workItemId !== null) {
     try {
       workTitle = line(getWork(app, r.workItemId).title, 120) || "(제목 없음)";
@@ -101,22 +101,22 @@ function bodyOf(app: App, p: BrainProfile, r: Run, agents: Agent[], denials: Bra
   const shown = agents.slice(0, BODY_AGENTS_MAX);
   const rest = agents.length - shown.length;
   return [
-    `두뇌 프로필 ${line(p.name, 80)}(${p.kind}, 실행 장소 ${line(p.location, 80)})의 권한을 넓히는 요청이에요.`,
+    `모델 프로필 ${line(p.name, 80)}(${p.kind}, 실행 환경 ${line(p.location, 80)})의 권한을 넓히는 요청이에요.`,
     "",
     "## 넓어지는 범위",
     `- 지금 권한: 읽기 전용(${FROM}) → 새 권한: 작업공간 쓰기(${TO})`,
     `- 새로 가능해지는 것: ${OPENS[p.kind] ?? "작업공간 안 파일 쓰기"}`,
-    `- 이 프로필을 쓰는 에이전트 ${agents.length}명 — 모두 같이 넓어져요:`,
+    `- 이 프로필을 쓰는 에이전트 ${agents.length}명 - 모두 같이 넓어져요:`,
     ...shown.map((a) => `  - ${line(a.name, 60)} · 프로젝트 ${projectName(a.projectId)} · 자동 집기 ${onOff(a.autoPickup)} · 자동 시작 ${onOff(a.autoStart)}`),
-    ...(rest > 0 ? [`  - 외 ${rest}명 — 전부 ${agents.length}명이 이 두뇌를 써요(목록은 조직 화면에서)`] : []),
+    ...(rest > 0 ? [`  - 외 ${rest}명 - 전부 ${agents.length}명이 이 모델을 써요(목록은 조직 화면에서)`] : []),
     "- 넓히면 이 프로필의 '읽기 전용 확인' 표시가 사라져요.",
     "",
     "## 근거 실행 기록",
-    `- 실행 ${r.id} · 에이전트 ${runAgent} · 일감 ${workTitle} · 끝난 때 ${whenText(r.endedAt)}`,
+    `- 실행 ${r.id} · 에이전트 ${runAgent} · 이슈 ${workTitle} · 끝난 때 ${whenText(r.endedAt)}`,
     `- 거부된 도구(Orbit 이 센 구조 신호): ${denials.map((d) => `${d.tool} ${d.count}번`).join(", ")}`,
     "",
     "## 바뀌지 않는 것",
-    "- 셸 명령(allowBash)·허용 명령(allowCommands)·모델·로그인 방식·실행 장소는 그대로예요.",
+    "- 셸 명령(allowBash)·허용 명령(allowCommands)·모델·로그인 방식·실행 환경은 그대로예요.",
     "- 커밋과 검사는 Orbit 만 해요. 격리·무인 실행 조건·예산·ESTOP 은 따로 봐요.",
     "",
     "적용할 때 프로필·에이전트 목록·근거 run·답한 사람(전체 owner)이 이 요청을 낸 때와 같은지 다시 확인해요. 하나라도 다르면 적용하지 않아요.",
@@ -135,22 +135,22 @@ export function proposeBrainPermission(app: App, runId: string): Approval | stri
   } catch {
     return "근거 run 이 없어요";
   }
-  if (r.kind !== "delegate") return "맡기기 run 이 아니에요";
+  if (r.kind !== "delegate") return "위임 run 이 아니에요";
   if (r.status === "running") return "아직 끝나지 않은 run 이에요";
-  if (r.projectId === null || r.brain === null) return "프로젝트·두뇌 기록이 없는 run 이에요";
+  if (r.projectId === null || r.brain === null) return "프로젝트·모델 기록이 없는 run 이에요";
   const denials = writeDenials(r);
   if (denials.length === 0) return "쓰기 거부 근거가 없어요";
-  if (typeof r.refs.brainFingerprint !== "string") return "run 에 두뇌 지문이 없어요";
+  if (typeof r.refs.brainFingerprint !== "string") return "run 에 모델 지문이 없어요";
   let p: BrainProfile;
   try {
     p = getBrain(app, r.brain);
   } catch {
-    return "두뇌 프로필이 없어요";
+    return "모델 프로필이 없어요";
   }
   const block = widenBlock(app, p);
   if (block !== null) return block;
   const fingerprint = brainFingerprint(p);
-  if (fingerprint !== r.refs.brainFingerprint) return "run 뒤 두뇌 프로필이 바뀌었어요";
+  if (fingerprint !== r.refs.brainFingerprint) return "run 뒤 모델 프로필이 바뀌었어요";
   ensureApprovals(app);
   const subjectKey = brainPermissionSubject(p.name);
   const past = all<{ status: string; answer: string | null; payload: string }>(app.db, "SELECT status, answer, payload FROM approvals WHERE card_id = ? ORDER BY version DESC", cardIdFor(BRAIN_PERMISSION_KIND, subjectKey));
@@ -171,7 +171,7 @@ export function proposeBrainPermission(app: App, runId: string): Approval | stri
     kind: BRAIN_PERMISSION_KIND,
     subjectKey,
     projectId: null,
-    title: `권한 넓히기: 두뇌 ${p.name} — 읽기 전용 → 작업공간 쓰기`,
+    title: `권한 넓히기: 모델 ${p.name} - 읽기 전용 → 작업공간 쓰기`,
     body,
     payload,
     createdBy: "system",
@@ -205,10 +205,10 @@ registerApprovalKind("brain-permission", {
     try {
       prof = getBrain(app, String(p.brain));
     } catch {
-      return "두뇌 프로필이 없어요";
+      return "모델 프로필이 없어요";
     }
-    if (prof.permission !== p.from) return "두뇌 권한이 이미 바뀌었어요";
-    if (brainFingerprint(prof) !== p.profileFingerprint) return "요청을 낸 뒤 두뇌 프로필이 바뀌었어요";
+    if (prof.permission !== p.from) return "모델 권한이 이미 바뀌었어요";
+    if (brainFingerprint(prof) !== p.profileFingerprint) return "요청을 낸 뒤 모델 프로필이 바뀌었어요";
     const block = widenBlock(app, prof);
     if (block !== null) return block;
     let r: Run;
@@ -219,7 +219,7 @@ registerApprovalKind("brain-permission", {
     }
     if (r.kind !== "delegate" || r.projectId === null || r.projectId !== p.projectId) return "근거 run 의 프로젝트가 요청과 달라요";
     if (JSON.stringify(writeDenials(r)) !== JSON.stringify(p.denials)) return "근거 run 의 거부 기록이 요청과 달라요";
-    if (JSON.stringify(agentIdsOf(app, prof.name)) !== JSON.stringify(p.agentIds)) return "이 두뇌를 쓰는 에이전트 목록이 바뀌었어요";
+    if (JSON.stringify(agentIdsOf(app, prof.name)) !== JSON.stringify(p.agentIds)) return "이 모델을 쓰는 에이전트 목록이 바뀌었어요";
     return null;
   },
   // 두뇌 저장과 같은 검증 경로(saveBrain)로 permission 한 칸만 바꾼다. 키 목적지가 그대로라 금고 키 정리는 일어나지 않는다(필요하면 saveBrain 이 던져 접수 상태로 남는다).
@@ -237,11 +237,11 @@ registerApprovalKind("brain-permission", {
     const { builtin: _b, unsupported: _u, ...input } = getBrain(app, p.brain);
     saveBrain(app, { ...input, permission: TO }, actor);
     audit(app, actor, "brain.permission.widen", p.brain, { from: p.from, to: p.to, approvalId: a.id, evidenceRunId: p.evidenceRunId });
-    return `두뇌 ${p.brain} 의 권한을 읽기 전용에서 작업공간 쓰기로 넓혔어요`;
+    return `모델 ${p.brain} 의 권한을 읽기 전용에서 작업공간 쓰기로 넓혔어요`;
   },
   // 지금 프로필 권한이 목표와 같을 때만 효력이 산다(사람이 두뇌 설정에서 되돌리면 끝).
   effectLive: (app, a) => getBrain(app, payloadOf(a).brain).permission === payloadOf(a).to,
-  memoryText: (a) => `두뇌 ${payloadOf(a).brain} 의 권한을 읽기 전용에서 작업공간 쓰기로 넓혔어요(근거 run ${payloadOf(a).evidenceRunId})`,
+  memoryText: (a) => `모델 ${payloadOf(a).brain} 의 권한을 읽기 전용에서 작업공간 쓰기로 넓혔어요(근거 run ${payloadOf(a).evidenceRunId})`,
 });
 
 // 끝난 위임 run 에 쓰기 거부 근거가 있으면 요청을 낸다(두뇌 호출 없음). 내지 않는 이유는 버린다.

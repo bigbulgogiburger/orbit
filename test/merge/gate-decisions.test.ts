@@ -12,7 +12,7 @@ import { decide, mergeWorld, oidOf, gateOf, throwsCode, web } from "./helpers.ts
 
 after(cleanup);
 
-test("reject: 접수만 된 승인은 효력이 없다 — HOLD(AI 지적 없음은 승인 아님)이고 그 해시로 병합해도 보류, 적용하면 PASS", async () => {
+test("reject: 접수만 된 승인은 효력이 없다 - HOLD(AI 지적 없음은 승인 아님)이고 그 해시로 merge 해도 보류, 적용하면 PASS", async () => {
   const w = await mergeWorld();
   (await decide(w, "approve", false));
   const g = (await gateOf(w));
@@ -27,7 +27,7 @@ test("reject: 접수만 된 승인은 효력이 없다 — HOLD(AI 지적 없음
   assert.notEqual(g2.gateHash, g.gateHash, "적용했는데 판정 해시가 그대로다");
 });
 
-test("reject: 보류·거절 답도 승인이 아니다 — 거절은 REJECTED", async () => {
+test("reject: 보류·거절 답도 승인이 아니다 - 거절은 REJECTED", async () => {
   const hold = await mergeWorld();
   (await decide(hold, "hold"));
   assert.equal((await gateOf(hold)).verdict, "HOLD");
@@ -38,7 +38,7 @@ test("reject: 보류·거절 답도 승인이 아니다 — 거절은 REJECTED",
   assert.ok(g.reasons.includes("REJECTED"), g.reasons.join(","));
 });
 
-test("두뇌 없는 길: AI 리뷰가 없으면 NO_REVIEW·NO_APPROVAL, 사람 검토 기록 → 카드 승인·적용 → PASS — 거절 기록은 REJECTED", async () => {
+test("모델 없는 길: AI 리뷰가 없으면 NO_REVIEW·NO_APPROVAL, 사람 검토 기록 → 카드 승인·적용 → PASS - 거절 기록은 REJECTED", async () => {
   const w = await mergeWorld({ check: "pass", review: "none" });
   const g = (await gateOf(w));
   assert.equal(g.verdict, "HOLD");
@@ -72,7 +72,7 @@ test("두뇌 없는 길: AI 리뷰가 없으면 NO_REVIEW·NO_APPROVAL, 사람 �
   assert.ok(g3.reasons.includes("REJECTED"), g3.reasons.join(","));
 });
 
-test("reject: 사람 검토 승인 기록이 있어도 카드 답이 접수만이면 HOLD(병합도 보류), 카드 거절을 사람 검토 승인으로 뒤집지 못한다", async () => {
+test("reject: 사람 검토 승인 기록이 있어도 카드 답이 접수만이면 HOLD(merge도 보류), 카드 거절을 사람 검토 승인으로 뒤집지 못한다", async () => {
   // ① 두뇌 없음 + 사람 검토 승인 + 카드 승인 접수만(적용 안 함) → 계약은 사람 검토를 승인으로 읽지만 게이트는 보류
   const w = await mergeWorld({ check: "pass", review: "none" });
   (await recordHumanReview(w.app, { projectId: w.projectId, path: w.path, person: w.owner, via: web, seenGateHash: (await gateOf(w)).gateHash, verdict: "approve", checkedScope: "diff 전체를 읽었다" }));
@@ -100,7 +100,7 @@ test("reject: 사람 검토 승인 기록이 있어도 카드 답이 접수만�
   assert.equal(oidOf(r.path, "refs/heads/main"), r.s.base);
 });
 
-test("reject: 적용된 승인이라도 지금 정책에서 오래됐으면 '효력 없음' — 뱃지가 승인으로 보이지 않고 HOLD", async () => {
+test("reject: 적용된 승인이라도 지금 정책에서 오래됐으면 '효력 없음' - 뱃지가 승인으로 보이지 않고 HOLD", async () => {
   const w = await mergeWorld();
   (await decide(w));
   const g = (await gateOf(w));

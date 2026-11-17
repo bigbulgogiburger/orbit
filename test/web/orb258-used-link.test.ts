@@ -15,7 +15,7 @@ import { assertSecHeaders, call, cleanup, client, login, memApp, serve } from ".
 test.after(cleanup);
 const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 
-test("ORB-258 서버: 쓴 링크·틀린 링크는 401 그대로, 본문은 앱 화면(index.html — 같은 CSS·theme-init) · 쿠키 없음 · 링크 값 없음 · 보안 머리 그대로", async () => {
+test("ORB-258 서버: 쓴 링크·틀린 링크는 401 그대로, 본문은 앱 화면(index.html - 같은 CSS·theme-init) · 쿠키 없음 · 링크 값 없음 · 보안 머리 그대로", async () => {
   const app = memApp();
   const owner = addPerson(app, { name: "owner" }, "test");
   const ws = await serve(app);
@@ -38,7 +38,7 @@ test("ORB-258 서버: 쓴 링크·틀린 링크는 401 그대로, 본문은 앱 
   // 세션 없는 API 401 도 해요체 + 같은 명령 표기
   const api = await call(ws.port, "/api/session");
   assert.equal(api.status, 401);
-  assert.match(String((api.json as { error: { message: string } }).error.message), /로그인이 필요해요 — 터미널에서 npx orbit open/);
+  assert.match(String((api.json as { error: { message: string } }).error.message), /로그인이 필요해요 - 터미널에서 npx orbit open/);
   // 이미 로그인된 브라우저가 쓴 링크를 다시 열어도 새 세션·쿠키는 없다(화면이 홈 링크만 준다)
   const s = await login(app, ws, owner.id);
   const again = await call(ws.port, `/login?t=${t}`, { headers: { cookie: s.cookie } });
@@ -80,7 +80,7 @@ function screen(name: string, props: Record<string, unknown> = {}): unknown {
   return expand(module.exports[name]!(props));
 }
 
-test("ORB-258 쓴 링크 화면(실제로 그림): 로그인 안내와 같은 틀·해요체 제목·명령 상자 하나 · 세션 있을 때만 「홈으로」(/)", () => {
+test("ORB-258 쓴 링크 화면(실제로 그림): 로그인 안내와 같은 템플릿·해요체 제목·명령 상자 하나 · 세션 있을 때만 「홈으로」(/)", () => {
   for (const signedIn of [false, true]) {
     const t = screen("UsedLinkScreen", { signedIn });
     const all = textOf(t);
@@ -98,7 +98,7 @@ test("ORB-258 쓴 링크 화면(실제로 그림): 로그인 안내와 같은 �
   assert.ok(login.includes(text.LOGIN_BODY));
 });
 
-test("ORB-258 진입점: /login 이면 주소의 링크 값을 지우고(replaceState) 쓴 링크 화면 — 세션 있으면 signedIn, 없으면(401) signedIn=false", () => {
+test("ORB-258 진입점: /login 이면 주소의 링크 값을 지우고(replaceState) 쓴 링크 화면 - 세션 있으면 signedIn, 없으면(401) signedIn=false", () => {
   const m = ui("main.tsx");
   assert.match(m, /const usedLink = isLoginPath\(location\.pathname\);\n(\/\/[^\n]*\n)?if \(usedLink\) history\.replaceState\(null, "", "\/login"\);/);
   // ORB-296 S21: 로그인된 화면을 그린 뒤의 401 이면 '로그인이 끝났어요' 한 줄(첫 방문과 구별)
@@ -109,7 +109,7 @@ test("ORB-258 진입점: /login 이면 주소의 링크 값을 지우고(replace
   assert.equal(text.isLoginPath("/"), false);
 });
 
-test("ORB-258 명령 표기 한 가지 — 화면 글의 'orbit open' 은 늘 'npx orbit open'(전역 설치 한 줄 GLOBAL_NOTE 만 예외)", () => {
+test("ORB-258 명령 표기 한 가지 - 화면 글의 'orbit open' 은 늘 'npx orbit open'(전역 설치 한 줄 GLOBAL_NOTE 만 예외)", () => {
   const root = new URL("../../ui/src/", import.meta.url);
   const bad: string[] = [];
   const walk = (rel: string) => {

@@ -17,7 +17,7 @@ async function orbit(home: string, ...args: string[]): Promise<Run> {
   return { code, out: out.join(""), err: err.join("") };
 }
 
-test("orbit memory — 메모를 남기고 2글자로 찾고, 인계 문서 새 판을 쓰고 보고, 색인을 다시 만든다", async () => {
+test("orbit memory - 메모를 남기고 2글자로 찾고, 인계 문서 새 판을 쓰고 보고, 색인을 다시 만든다", async () => {
   const home = tmp("orbit-mem-cli-");
   const p = JSON.parse((await orbit(home, "project", "add", "쇼핑몰", "--json")).out) as { project: Project };
   const pid = p.project.id;
@@ -39,7 +39,7 @@ test("orbit memory — 메모를 남기고 2글자로 찾고, 인계 문서 새 
   assert.match(re.out, /다시 만들었다: 2줄/);
 });
 
-test("reject: orbit memory — --project 없음은 64, 없는 프로젝트·틀린 종류는 2", async () => {
+test("reject: orbit memory - --project 없음은 64, 없는 프로젝트·틀린 종류는 2", async () => {
   const home = tmp("orbit-mem-cli-");
   assert.equal((await orbit(home, "memory", "search", "결제")).code, 64);
   assert.equal((await orbit(home, "memory", "teleport", "--project", "prj-zzzz-00000000")).code, 64);

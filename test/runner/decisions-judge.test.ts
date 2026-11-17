@@ -73,7 +73,7 @@ test("대조군: 카드 답이 없으면 검사·AI 리뷰가 다 좋아도 보�
   assert.deepEqual(v.reasons, ["AI_NOT_APPROVAL"]);
 });
 
-test("접수·적용된 신원 확인된 approve 는 승인으로 보인다 — 머지 판정이 PASS", async () => {
+test("접수·적용된 신원 확인된 approve 는 승인으로 보인다 - 머지 판정이 PASS", async () => {
   const s = await decided("approve");
   const v = (await judge(s));
   assert.deepEqual(v, { verdict: "PASS", reasons: [] });
@@ -103,7 +103,7 @@ test("hold 는 승인이 아니다, reject 는 REJECTED 로 막는다", async ()
   assert.ok(reject.reasons.includes("REJECTED"), reject.reasons.join(","));
 });
 
-test("변경된 head: 새 커밋이 생기면 옛 승인은 승인으로 쓰이지 않는다(STALE) — 적용했던 답도 마찬가지", async () => {
+test("변경된 head: 새 커밋이 생기면 옛 승인은 승인으로 쓰이지 않는다(STALE) - 적용했던 답도 마찬가지", async () => {
   const s = await decided("approve");
   assert.equal((await judge(s)).verdict, "PASS", "대조군");
   const newHead = commit(s.dir, { "later.txt": "x\n" }, "later");
@@ -113,7 +113,7 @@ test("변경된 head: 새 커밋이 생기면 옛 승인은 승인으로 쓰이�
   assert.equal(v.reasons.includes("REJECTED"), false);
 });
 
-test("카드 파일이 손상되면 그 카드의 옛 적용 승인도 쓰지 않는다 — 읽지 못한 새 버전이 승인을 무효로 한 것일 수 있다(fail-closed)", async () => {
+test("카드 파일이 손상되면 그 카드의 옛 적용 승인도 쓰지 않는다 - 읽지 못한 새 버전이 승인을 무효로 한 것일 수 있다(fail-closed)", async () => {
   const s = await decided("approve");
   assert.equal((await judge(s)).verdict, "PASS", "대조군");
   assert.equal(await orbit(["card", "issue", ...range(s), "--renew"], s, true), 0);

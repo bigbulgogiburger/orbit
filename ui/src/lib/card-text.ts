@@ -20,7 +20,7 @@ const EFFECT: Readonly<Record<string, string>> = {
   "보류로만 기록합니다. 스킬은 켜지지 않습니다.": "보류로만 기록해요. 스킬은 켜지지 않아요.",
   "멈춤을 풀고 실패 횟수를 0 으로 돌립니다. 다음 틱부터 다시 돕니다.": "멈춤을 풀고 실패 횟수를 0 으로 돌려요. 다음 틱부터 다시 돌아요.",
   "그대로 멈춰 둡니다(기록만). 풀려면 새 카드를 받거나 에이전트 화면에서 풉니다.": "그대로 멈춰 둬요(기록만). 풀려면 새 카드를 받거나 에이전트 화면에서 풀어 주세요.",
-  "적용하면 착수 대기열에 들어가고, 다음 하트비트 틱에 이 스냅샷 그대로 위임을 시작합니다.": "적용하면 착수 대기열에 들어가고, 다음 하트비트 틱에 이 스냅샷 그대로 맡기기를 시작해요.",
+  "적용하면 착수 대기열에 들어가고, 다음 하트비트 틱에 이 스냅샷 그대로 위임을 시작합니다.": "적용하면 착수 대기열에 들어가고, 다음 하트비트 틱에 이 스냅샷 그대로 위임을 시작해요.",
   "거절로 기록합니다. 시작하지 않습니다.": "거절로 기록해요. 시작하지 않아요.",
   "보류로만 기록합니다. 시작하지 않습니다.": "보류로만 기록해요. 시작하지 않아요.",
   "적용 직전에 조건을 다시 보고, 맞으면 이 예산의 한도만 바꾸고 이 사건만 풉니다.": "적용 직전에 조건을 다시 보고, 맞으면 이 예산의 한도만 바꾸고 이 사건만 풀어요.",
@@ -67,7 +67,7 @@ export function subjectParts(a: SubjectCard, nameOf: (id: string) => string | nu
     }
     case "budget-raise": {
       // 제목 '<예산 이름>: 예산 한도에 닿았어요 — <지표> <창>' 에서 이름·지표만 빌린다(서버가 쓴 꼴이 아니면 id 칩).
-      const m = /^(.+): 예산 한도에 닿았어요 — (.+)$/.exec(title);
+      const m = /^(.+): 예산 한도에 닿았어요 [—-] (.+)$/.exec(title);
       return m ? [{ text: m[1]! }, { text: `${m[2]!} 사건` }] : [{ text: "예산 사건" }, { text: key, id: true }];
     }
     case "observe-action": {
@@ -77,12 +77,12 @@ export function subjectParts(a: SubjectCard, nameOf: (id: string) => string | nu
       return [named(workId), source ? { text: source } : named(sourceId), ...(rest.length > 0 ? [{ text: rest.join(":") }] : [])];
     }
     case "observe-template": {
-      const m = /^(.+): 명령 틀 (v\d+) 고정$/.exec(title);
-      return m ? [{ text: m[1]! }, { text: `명령 틀 ${m[2]!}` }] : generic();
+      const m = /^(.+): 명령 (?:틀|템플릿) (v\d+) 고정$/.exec(title);
+      return m ? [{ text: m[1]! }, { text: `명령 템플릿 ${m[2]!}` }] : generic();
     }
     case "delegate-start": {
       // 일감 목록에 없으면(닫힌 일감 등) 제목 '<프로젝트>: '<일감 제목>'을 <에이전트> 에게 맡길까요?' 에서 빌린다
-      const fromTitle = /^.+?: '(.+)'[을를] .+ 에게 맡길까요\?$/.exec(title)?.[1];
+      const fromTitle = /^.+?: '(.+)'[을를] .+ 에게 (?:맡길|위임할)까요\?$/.exec(title)?.[1];
       return [nameOf(key) ? named(key) : fromTitle ? { text: fromTitle } : named(key)];
     }
     case "deploy":
@@ -94,7 +94,7 @@ export function subjectParts(a: SubjectCard, nameOf: (id: string) => string | nu
     }
     case "brain-permission": {
       const m = /^brain:(.+):workspace-write$/.exec(key);
-      return m ? [{ text: "두뇌" }, { text: m[1]! }, { text: "작업공간 쓰기" }] : generic();
+      return m ? [{ text: "모델" }, { text: m[1]! }, { text: "작업공간 쓰기" }] : generic();
     }
     default:
       return generic();
@@ -110,8 +110,8 @@ export function receiptConfirmText(answer: string, effect: string): string {
   if (answer === "hold") return e;
   const recheck = /다시 확인|다시 보고|다시 봐/.test(e); // GUARD:orb317-receipt-once
   // 거절은 '효력이 생겨요' 뒤에 '효과는 없어요'가 붙어 엇갈린다 — 적용해야 거절이 확정된다고만(ORB-326 9·10)
-  if (answer === "reject") return `접수만으로는 아직 확정이 아니에요 — '적용'을 눌러야 거절이 확정돼요. ${e}`; // GUARD:orb326-reject-confirm
-  return recheck || answer !== "approve" ? `접수만으로는 효력이 없어요 — '적용'을 눌러야 생겨요. ${e}` : `접수만으로는 효력이 없어요 — '적용'을 눌러야 생기고, 적용할 때 조건을 다시 확인해요. ${e}`;
+  if (answer === "reject") return `접수만으로는 아직 확정이 아니에요 - '적용'을 눌러야 거절이 확정돼요. ${e}`; // GUARD:orb326-reject-confirm
+  return recheck || answer !== "approve" ? `접수만으로는 효력이 없어요 - '적용'을 눌러야 생겨요. ${e}` : `접수만으로는 효력이 없어요 - '적용'을 눌러야 생기고, 적용할 때 조건을 다시 확인해요. ${e}`;
 }
 
 /** 선택지 효과 글(해요체). */
@@ -125,9 +125,9 @@ export function reasonText(reason: string): string {
   const finding = /^열린 필수 지적이 (\d+)건 있다$/.exec(reason);
   if (finding) return `열린 필수 지적이 ${finding[1]}건 있어요`;
   const gaps = /^빈틈이 (\d+)개 있다 — 먼저 메우세요$/.exec(reason);
-  if (gaps) return `빈틈이 ${gaps[1]}개 있어요 — 먼저 메워 주세요`;
-  if (reason === "검사 통과·빈틈 없음. 단 AI 지적 없음은 승인 근거가 아니니 내용을 직접 보고 정하세요") return "검사 통과·빈틈 없음. 단 AI 지적 없음은 승인 근거가 아니니 내용을 직접 보고 정해 주세요";
-  if (reason === "검사 통과·사람 검토 기록 있음·빈틈 없음. 그래도 내용을 직접 보고 정하세요") return "검사 통과·사람 검토 기록 있음·빈틈 없음. 그래도 내용을 직접 보고 정해 주세요";
+  if (gaps) return `미확인 항목이 ${gaps[1]}개 있어요 - 먼저 확인해 주세요`;
+  if (reason === "검사 통과·빈틈 없음. 단 AI 지적 없음은 승인 근거가 아니니 내용을 직접 보고 정하세요") return "검사 통과·미확인 항목 없음. 단 AI 지적 없음은 승인 근거가 아니니 내용을 직접 보고 정해 주세요";
+  if (reason === "검사 통과·사람 검토 기록 있음·빈틈 없음. 그래도 내용을 직접 보고 정하세요") return "검사 통과·사람 검토 기록 있음·미확인 항목 없음. 그래도 내용을 직접 보고 정해 주세요";
   return reason;
 }
 
@@ -138,7 +138,7 @@ export function kindLabel(kind: string, payload: Record<string, unknown> | null 
 }
 
 /** 적용된 카드의 본문은 카드를 낸 때의 상황이다 — 지금 상태로 읽지 않게 한 줄. */
-export const APPLIED_BODY_NOTE = "아래 본문은 카드를 낸 때의 상황이에요 — 적용한 결과는 위에 있어요.";
+export const APPLIED_BODY_NOTE = "아래 본문은 카드를 낸 때의 상황이에요 - 적용한 결과는 위에 있어요.";
 
 /**
  * 끝난(만료·대체) 카드의 이유 — 서버가 남긴 원값(deadline·view-changed·TARGET_UNAVAILABLE…)을 한국어 문장과 다음 길로(ORB-289).
@@ -162,23 +162,23 @@ export function endedCardView(a: EndedCard, newer: { id: string } | null = null)
     : a.kind === "deploy" && project
       ? { text: "배포 카드 새로 받기", href: project }
       : a.kind === "delegate-start" && work
-        ? { text: "일감 보기", href: work }
+        ? { text: "이슈 보기", href: work }
         : a.kind === "time-confirm"
           ? { text: "공수 탭에서 카드 새로 받기", href: "#/sism?tab=time" } // ORB-318 S083: 만료 띠에 다음 길
         : a.kind === "skill-activate"
           ? { text: "스킬 화면에서 다시 제안", href: "#/skills" } // ORB-317 K-53 — 알림(errorNext)과 같은 길
           : null;
   if (a.status === "superseded" || reason === "view-changed")
-    return { title: "대체됨", text: newer ? "카드 내용이 바뀌어 새 판이 나왔어요 — 새 판에서 답해 주세요." : "카드 내용이 바뀌어 새 판으로 대체됐어요.", code, next: again };
+    return { title: "대체됨", text: newer ? "카드 내용이 바뀌어 새 판이 나왔어요 - 새 판에서 답해 주세요." : "카드 내용이 바뀌어 새 판으로 대체됐어요.", code, next: again };
   if (reason === "deadline" || reason === "CARD_EXPIRED") {
-    const text = a.kind === "deploy" ? `기한(20분)이 지나 만료됐어요 — ${DEPLOY_NEW}` : "답할 기한이 지나 만료됐어요 — 다시 정하려면 새 카드를 받아 주세요.";
+    const text = a.kind === "deploy" ? `기한(20분)이 지나 만료됐어요 - ${DEPLOY_NEW}` : "답할 기한이 지나 만료됐어요 - 다시 정하려면 새 카드를 받아 주세요.";
     return { title: "만료", text, code, next: again };
   }
   if (a.kind === "deploy" && code !== null) {
     const said = deployErrorText(code);
-    const text = said === code ? `조건이 바뀌어 만료됐어요 — ${DEPLOY_NEW}` : said.includes("새로 받아") ? said : `${said} 그다음 ${DEPLOY_NEW}`;
+    const text = said === code ? `조건이 바뀌어 만료됐어요 - ${DEPLOY_NEW}` : said.includes("새로 받아") ? said : `${said} 그다음 ${DEPLOY_NEW}`;
     return { title: "만료", text, code, next: again };
   }
-  if (code !== null) return { title: "만료", text: "조건이 바뀌어 만료됐어요 — 다시 정하려면 새 카드를 받아 주세요.", code, next: again };
-  return { title: "만료", text: reason === "" ? "만료됐어요 — 다시 정하려면 새 카드를 받아 주세요." : hideCodes(reason), code: null, next: again };
+  if (code !== null) return { title: "만료", text: "조건이 바뀌어 만료됐어요 - 다시 정하려면 새 카드를 받아 주세요.", code, next: again };
+  return { title: "만료", text: reason === "" ? "만료됐어요 - 다시 정하려면 새 카드를 받아 주세요." : hideCodes(reason), code: null, next: again };
 }

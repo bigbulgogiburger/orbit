@@ -3,13 +3,13 @@ import type { JobCheck } from "./types.ts";
 
 /** 처음 연결하는 사람이 job 에 갖춰야 할 것 — 화면 체크리스트. */
 export const JENKINS_NEEDS: readonly string[] = [
-  "job 에 문자열 파라미터 ORBIT_DEPLOYMENT_ID 와 ORBIT_COMMIT 이 각각 하나씩 있어요(종류는 '문자열 매개변수' — 선택·텍스트 매개변수는 안 돼요).",
-  "Git 으로 ${ORBIT_COMMIT} 커밋을 받아 빌드해요 — 그래야 Jenkins 가 '이 커밋으로 빌드했다'(lastBuiltRevision)를 알려 줘 Orbit 이 맞는 커밋인지 확인해요.",
-  "토큰을 만든 Jenkins 사용자에게 전체 읽기(Overall/Read)·job 읽기(Job/Read)·job 설정 읽기(Job/ExtendedRead — config.xml)·빌드(Job/Build) 권한이 있어요.",
+  "job 에 문자열 파라미터 ORBIT_DEPLOYMENT_ID 와 ORBIT_COMMIT 이 각각 하나씩 있어요(종류는 '문자열 매개변수' - 선택·텍스트 매개변수는 안 돼요).",
+  "Git 으로 ${ORBIT_COMMIT} 커밋을 받아 빌드해요 - 그래야 Jenkins 가 '이 커밋으로 빌드했다'(lastBuiltRevision)를 알려 줘 Orbit 이 맞는 커밋인지 확인해요.",
+  "토큰을 만든 Jenkins 사용자에게 전체 읽기(Overall/Read)·job 읽기(Job/Read)·job 설정 읽기(Job/ExtendedRead - config.xml)·빌드(Job/Build) 권한이 있어요.",
   "(선택) 배포한 앱이 실제로 도는 커밋을 {\"commit\":\"<40자>\"} 모양 JSON 파일로 남기고 artifact 로 보관해요.",
 ];
 
-export const TOKEN_HOW = "토큰 만들기: Jenkins 오른쪽 위 사용자 이름 → Security(또는 설정) → API Token → Add new Token. 만든 값은 한 번만 보이니 바로 아래 '금고'에 넣어 주세요. 사용자 이름은 그 Jenkins 로그인 아이디예요.";
+export const TOKEN_HOW = "토큰 만들기: Jenkins 오른쪽 위 사용자 이름 → Security(또는 설정) → API Token → Add new Token. 만든 값은 한 번만 보이니 바로 아래 '시크릿 저장소'에 넣어 주세요. 사용자 이름은 그 Jenkins 로그인 아이디예요.";
 
 /** Freestyle job 설정 순서. */
 export const FREESTYLE_STEPS: readonly string[] = [
@@ -25,7 +25,7 @@ export const JENKINSFILE_EXAMPLE = `pipeline {
   agent any
   parameters {
     string(name: 'ORBIT_DEPLOYMENT_ID', defaultValue: '', description: 'Orbit 이 채워요')
-    string(name: 'ORBIT_COMMIT', defaultValue: '', description: '배포할 40자 커밋 — Orbit 이 채워요')
+    string(name: 'ORBIT_COMMIT', defaultValue: '', description: '배포할 40자 커밋 - Orbit 이 채워요')
   }
   stages {
     stage('Checkout') {
@@ -40,7 +40,7 @@ export const JENKINSFILE_EXAMPLE = `pipeline {
         sh './deploy.sh'   // 평소 배포 명령
       }
     }
-    stage('App check') {   // 선택 — 없으면 이 단계를 지우고 artifact 칸을 비워 두세요
+    stage('App check') {   // 선택 - 없으면 이 단계를 지우고 artifact 칸을 비워 두세요
       steps {
         // 배포한 앱이 알려 주는 커밋을 {"commit":"<40자>"} 모양으로 남겨요(예: 앱의 /version 응답).
         sh 'curl -fsS https://app.example.com/version > orbit-deploy.json'
@@ -52,7 +52,7 @@ export const JENKINSFILE_EXAMPLE = `pipeline {
 
 export const PIPELINE_FIRST_RUN = "Pipeline 은 Jenkinsfile 의 parameters 가 첫 빌드가 끝나야 job 설정에 들어가요. 저장한 뒤 Jenkins 에서 '지금 빌드'를 한 번 눌러 주세요(실패해도 괜찮아요). 그 전에 '대상 확인'을 하면 파라미터가 없다고 나와요.";
 
-export const ARTIFACT_HINT = "앱이 정말 그 커밋으로 도는지 보는 칸이에요. 빌드가 끝나면 이 경로의 artifact 를 읽어 {\"commit\":\"<40자>\"} 가 배포한 커밋과 같은지 봐요. 비우면 'Jenkins 빌드 성공 · 앱 검증 미설정' — 빌드는 그 커밋으로 됐지만 앱이 그 커밋으로 도는지는 모른다는 뜻이에요. 예: orbit-deploy.json";
+export const ARTIFACT_HINT = "앱이 정말 그 커밋으로 도는지 보는 칸이에요. 빌드가 끝나면 이 경로의 artifact 를 읽어 {\"commit\":\"<40자>\"} 가 배포한 커밋과 같은지 봐요. 비우면 'Jenkins 빌드 성공 · 앱 검증 미설정' - 빌드는 그 커밋으로 됐지만 앱이 그 커밋으로 도는지는 모른다는 뜻이에요. 예: orbit-deploy.json";
 
 /** 완전 삭제(ORB-222 덧붙임) — 한 번도 쓰이지 않은 대상만. 쓰인 대상은 이력 보존을 위해 끄기만. */
 /** 카드 받기 폼의 대상(ORB-233): 사람이 고른 것(selected — 아직 안 건드렸으면 null) → 기본 → 쓸 수 있는 대상이 하나뿐이면 그것 → 그 밖엔 없음. 첫 번째를 말없이 고르지 않는다. */
@@ -61,9 +61,9 @@ export function pickTarget<T extends { id: string }>(usable: readonly T[], selec
   return usable.find((t) => t.id === defaultId) ?? (usable.length === 1 ? usable[0] : undefined);
 }
 /** 켜진 대상이 여럿인데 기본이 없을 때 카드 받기 폼 안내(ORB-233). */
-export const DEFAULT_PICK_HINT = "켜진 배포 대상이 여럿이에요 — 위에서 고르거나, 배포 대상 설정에서 '기본으로'를 정해 두면 미리 골라져요.";
-export const TARGET_DELETE_CONFIRM = "이 대상을 완전히 지워요. 금고에 넣은 Jenkins 사용자 이름·토큰도 함께 지워져요. 아직 배포 카드나 배포 기록이 없는 대상만 지울 수 있고, 되돌릴 수 없어요.";
-export const TARGET_DELETING_NOTE = "지우는 중이에요 — 금고 정리가 끝나지 않았어요. 금고 상태를 확인하고 다시 눌러 마무리해 주세요.";
+export const DEFAULT_PICK_HINT = "켜진 배포 대상이 여럿이에요 - 위에서 고르거나, 배포 대상 설정에서 '기본으로'를 정해 두면 미리 골라져요.";
+export const TARGET_DELETE_CONFIRM = "이 대상을 완전히 지워요. 시크릿 저장소에 넣은 Jenkins 사용자 이름·토큰도 함께 지워져요. 아직 배포 카드나 배포 기록이 없는 대상만 지울 수 있고, 되돌릴 수 없어요.";
+export const TARGET_DELETING_NOTE = "지우는 중이에요 - 시크릿 저장소 정리가 끝나지 않았어요. 시크릿 저장소 상태를 확인하고 다시 눌러 마무리해 주세요.";
 export const TARGET_KEEP_NOTE = "배포 카드·기록이 있어 지우지 않고 보관해요(이력 보존).";
 /** 끄기 확인창 — 받아 둔 열린·접수된 배포 카드가 있으면 그 카드들이 만료된다는 것을 먼저 말한다(ORB-318). */
 export function targetOffConfirm(openCards: number): string {
@@ -86,7 +86,7 @@ export function checkLines(checks: readonly JobCheck[]): CheckLine[] {
   return checks.map((c) => {
     const t = CHECK_TEXT[c.id] ?? { label: c.id, fix: "" };
     const tone = c.status === "ok" ? "ok" : c.status === "off" ? "muted" : c.required && c.status === "missing" ? "bad" : "warn";
-    const note = c.status === "unknown" ? " — Pipeline 스크립트·글롭은 Orbit 이 해석하지 않아 직접 확인해 주세요" : c.status === "off" ? " — artifact 칸을 비웠어요" : "";
+    const note = c.status === "unknown" ? " - Pipeline 스크립트·글롭은 Orbit 이 해석하지 않아 직접 확인해 주세요" : c.status === "off" ? " - artifact 칸을 비웠어요" : "";
     return { id: c.id, label: t.label, state: STATUS_TEXT[c.status] + note, tone, fix: c.status === "missing" || c.status === "unknown" ? t.fix : null, required: c.required };
   });
 }

@@ -65,7 +65,7 @@ test("orbit channel: add(꺼짐) → list → enable → test → allow/disallow
   assert.doesNotMatch((await orbit(home, env, "channel", "list")).out, /텔레/);
 });
 
-test("reject: orbit channel — 비밀 값을 이름 칸에(2)·모르는 종류(64)·없는 사람 매핑(2)·모르는 하위 명령(64)", async () => {
+test("reject: orbit channel - 비밀 값을 이름 칸에(2)·모르는 종류(64)·없는 사람 매핑(2)·모르는 하위 명령(64)", async () => {
   const home = tmp("orbit-gw-cli-");
   const env = {};
   const secretValue = await orbit(home, env, "channel", "add", "t", "--kind", "telegram", "--chat", "1", "--secret-env", "123456:ABCdef");
@@ -79,7 +79,7 @@ test("reject: orbit channel — 비밀 값을 이름 칸에(2)·모르는 종류
   assert.equal((await orbit(home, env, "channel", "fly")).code, 64);
 });
 
-test("reject: orbit channel — 이 PC 밖 평문 http 주소는 --allow-plain-http 없이 더하지 못하고(2), plain-http --off 면 목록에 '막힘', --on 이면 '허용됨' · --on/--off 없으면 64", async () => {
+test("reject: orbit channel - 이 PC 밖 평문 http 주소는 --allow-plain-http 없이 더하지 못하고(2), plain-http --off 면 목록에 '막힘', --on 이면 '허용됨' · --on/--off 없으면 64", async () => {
   const m = await mockServer((_h, res) => json(res, 200, {}));
   const outside = `${m.url.replace("://127.0.0.1:", "://[::ffff:127.0.0.1]:")}/hook`;
   const home = tmp("orbit-gw-cli-plain-");

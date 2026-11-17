@@ -51,7 +51,7 @@ async function probe(kind: "codex-jsonl" | "claude-json", payload: string, secre
   const memories = searchMemory(app, { projectId: project.id, q: "", limit: 50 }).results.filter((m) => m.ref === run.id);
   assert.ok(memories.some((m) => m.kind === "failure"));
   const brainContext = memoryContext(app, { projectId: project.id, query: "실패 리뷰" }, 20);
-  assert.ok(brainContext.length > 0, "실패 기억을 실제 두뇌 맥락에 넣었는가");
+  assert.ok(brainContext.length > 0, "실패 메모리를 실제 모델 맥락에 넣었는가");
   const surfaces = {
     api: response.text,
     run: run.error ?? "",

@@ -54,7 +54,7 @@ test("ORB-207- 쓰기 거부 refs 가 있는 run + 열린 요청 → writeDenied
   assert.equal((await x.runs()).find((r) => r.id === runId)!.permissionRequestId, card.id);
 });
 
-test("ORB-207- 요청이 거절로 적용돼 닫히면 permissionRequestId 는 null — 거부 사실(writeDenied)은 남는다", async () => {
+test("ORB-207- 요청이 거절로 적용돼 닫히면 permissionRequestId 는 null - 거부 사실(writeDenied)은 남는다", async () => {
   const x = await world();
   const runId = ended(x.app, x.p.id, x.w.id, [{ tool: "write", count: 1 }]);
   const [card] = cards(x.app);
@@ -84,7 +84,7 @@ test("ORB-207- 거부 없는 no-change 는 writeDenied false · permissionReques
   assert.equal(v.permissionRequestId, null);
 });
 
-test("ORB-207- 쓰기 도구가 아닌 거부(Bash·run·기타)만 있으면 writeDenied false — 넓혀도 열리지 않는 도구는 근거가 아니다", async () => {
+test("ORB-207- 쓰기 도구가 아닌 거부(Bash·run·기타)만 있으면 writeDenied false - 넓혀도 열리지 않는 도구는 근거가 아니다", async () => {
   const x = await world();
   const runId = ended(x.app, x.p.id, x.w.id, [{ tool: "Bash", count: 3 }, { tool: "run", count: 1 }, { tool: "기타", count: 2 }]);
   assert.equal(cards(x.app).length, 0);

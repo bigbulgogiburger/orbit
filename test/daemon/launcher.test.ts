@@ -43,7 +43,7 @@ function launcher(platform: "win32" | "linux") {
 }
 
 for (const signal of ["SIGINT", "SIGTERM", "SIGBREAK"]) {
-  test(`실행 파일 대역(Windows): ${signal} 를 받아도 끝나지 않고 자식에게 넘기지 않는다 — 자식이 끝날 때 그 코드로`, () => {
+  test(`실행 파일 대역(Windows): ${signal} 를 받아도 끝나지 않고 자식에게 넘기지 않는다 - 자식이 끝날 때 그 코드로`, () => {
     const l = launcher("win32");
     assert.equal(l.p.emit(signal), true, "자식을 기다리는 동안 부모가 신호에 끝날 수 있다");
     assert.equal(l.p.emit(signal), true, "두 번째 신호에서 부모가 먼저 끝날 수 있다");

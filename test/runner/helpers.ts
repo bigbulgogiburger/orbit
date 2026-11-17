@@ -48,7 +48,7 @@ export function retryTransient<T>(fn: () => T, o: { attempts?: number; sleep?: (
       return fn();
     } catch (e) {
       if (i >= attempts || !isTransientGitError(e)) throw e;
-      log(`[시험 준비] git 일시 오류 — ${i}/${attempts} 번째 뒤 다시: ${(e as GitError).stderr.split("\n")[0]}`);
+      log(`[시험 준비] git 일시 오류 - ${i}/${attempts} 번째 뒤 다시: ${(e as GitError).stderr.split("\n")[0]}`);
       sleep(200 * i);
     }
   }

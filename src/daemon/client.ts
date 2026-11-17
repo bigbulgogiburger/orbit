@@ -24,7 +24,7 @@ export async function runningDaemon(home: string): Promise<DaemonInfo | null> {
 export function localPerson(app: App, name?: string): Person {
   if (name !== undefined) {
     const p = personByName(app, name);
-    if (p === null) throw new Error(`없는 사람: ${name} — 먼저 웹이나 'orbit person add' 로 더하세요`);
+    if (p === null) throw new Error(`없는 사람: ${name} - 먼저 웹이나 'orbit person add' 로 추가하세요`);
     return p;
   }
   const owner = listPeople(app).find((p) => p.role === "owner");

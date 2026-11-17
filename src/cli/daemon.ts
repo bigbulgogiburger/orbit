@@ -79,7 +79,7 @@ export async function daemonMain(group: string, rest: readonly string[], io: Io,
   if (group === "status") {
     const p = parseArgs(rest, { values: [], bools: ["json"], maxPos: 0 });
     const info = await runningDaemon(home);
-    show(p.flags.json === true, { running: info !== null, ...(info ?? {}) }, info === null ? "Orbit 이 떠 있지 않다 — orbit up" : `떠 있다: ${info.url} (pid ${info.pid}, ${info.startedAt} 부터)`);
+    show(p.flags.json === true, { running: info !== null, ...(info ?? {}) }, info === null ? "Orbit 이 떠 있지 않다 - orbit up" : `떠 있다: ${info.url} (pid ${info.pid}, ${info.startedAt} 부터)`);
     return info === null ? EXIT.notPass : EXIT.ok;
   }
 
@@ -87,7 +87,7 @@ export async function daemonMain(group: string, rest: readonly string[], io: Io,
     const p = parseArgs(rest, { values: ["as"], bools: ["print", "json"], maxPos: 0 });
     const info = await runningDaemon(home);
     if (info === null) {
-      io.err("Orbit 이 떠 있지 않다 — 먼저 orbit up\n");
+      io.err("Orbit 이 떠 있지 않다 - 먼저 orbit up\n");
       return EXIT.refused;
     }
     const link = linkFor(home, io.env, info, str(p.flags.as));
@@ -163,7 +163,7 @@ export async function daemonMain(group: string, rest: readonly string[], io: Io,
       }
       if (child.exitCode !== null) break;
     }
-    io.err(`Orbit 을 띄우지 못했다 — 로그를 보세요: ${logFile}\n`);
+    io.err(`Orbit 을 띄우지 못했다 - 로그를 보세요: ${logFile}\n`);
     return EXIT.refused;
   }
 

@@ -31,7 +31,7 @@ test("ORB-195-template-draft: an unfinished conversation does not block deletion
   const d = createTemplateDraft(w.app, w.s.id, "builder", w.owner.id);
   const before = seen.length;
   await deleteBrainWithSecrets(w.app, "builder", "test");
-  assert.throws(() => chatTemplateDraft(w.app, d.id, "fixture", w.owner.id), (e: unknown) => e instanceof OrbitError && e.code === "HOLD" && e.message.includes("두뇌"));
+  assert.throws(() => chatTemplateDraft(w.app, d.id, "fixture", w.owner.id), (e: unknown) => e instanceof OrbitError && e.code === "HOLD" && e.message.includes("모델"));
   assert.equal(seen.length, before);
 });
 test("D5 ask is saved as a question; brain gets read-only empty cwd and separate run", async () => {
@@ -43,7 +43,7 @@ test("D5 ask is saved as a question; brain gets read-only empty cwd and separate
   assert.equal(listRuns(w.app, { kind: "observe-template" })[0]!.status, "succeeded"); assert.equal(w.calls().length, 0);
 });
 test("D5 proposal and static check are saved without execution or card issuance", async () => {
-  const w = await templateWorld(); brain(w.app, { proposal: w.spec, notes: "확인한 읽기 틀" });
+  const w = await templateWorld(); brain(w.app, { proposal: w.spec, notes: "확인한 읽기 템플릿" });
   const d = createTemplateDraft(w.app, w.s.id, "builder", w.owner.id);
   await chatTemplateDraft(w.app, d.id, "제안해 주세요", w.owner.id);
   const saved = getTemplateDraft(w.app, d.id); assert.deepEqual(saved.proposal, w.spec); assert.equal(saved.check!.ok, true);
@@ -51,7 +51,7 @@ test("D5 proposal and static check are saved without execution or card issuance"
 });
 test("D5 invalid JSON produces rejected run with no raw fragments", async () => {
   const w = await templateWorld(); brain(w.app, "fake-private-invalid-json");
-  const d = createTemplateDraft(w.app, w.s.id, "builder", w.owner.id); await chatTemplateDraft(w.app, d.id, "틀을 제안해 주세요", w.owner.id);
+  const d = createTemplateDraft(w.app, w.s.id, "builder", w.owner.id); await chatTemplateDraft(w.app, d.id, "템플릿을 제안해 주세요", w.owner.id);
   assert.equal(listRuns(w.app, { kind: "observe-template" })[0]!.outcome, "rejected");
   assert.equal(JSON.stringify(getTemplateDraft(w.app, d.id)).includes("fake-private-invalid-json"), false);
 });
@@ -66,13 +66,13 @@ test("D5 prompt includes only masked human text and cloud/auth; no source creden
 });
 test("D5 tool event plus otherwise valid JSON is rejected", async () => {
   const w = await templateWorld(); brain(w.app, { ask: "리전은요?" }, { emitTool: true });
-  const d = createTemplateDraft(w.app, w.s.id, "builder", w.owner.id); await chatTemplateDraft(w.app, d.id, "틀을 만들어 주세요", w.owner.id);
+  const d = createTemplateDraft(w.app, w.s.id, "builder", w.owner.id); await chatTemplateDraft(w.app, d.id, "템플릿을 만들어 주세요", w.owner.id);
   assert.equal(listRuns(w.app, { kind: "observe-template" })[0]!.outcome, "rejected");
 });
 test("D5 ESTOP blocks a human draft brain before invocation", async () => {
   const w = await templateWorld(); brain(w.app, { ask: "리전은요?" });
   const d = createTemplateDraft(w.app, w.s.id, "builder", w.owner.id); const before = seen.length;
-  setEstop(w.app, { on: true, by: w.owner.id, reason: "시험 멈춤" }); await chatTemplateDraft(w.app, d.id, "틀을 만들어 주세요", w.owner.id);
+  setEstop(w.app, { on: true, by: w.owner.id, reason: "시험 멈춤" }); await chatTemplateDraft(w.app, d.id, "템플릿을 만들어 주세요", w.owner.id);
   assert.equal(seen.length, before); assert.equal(listRuns(w.app, { kind: "observe-template" })[0]!.status, "held");
 });
 // ORB-234: codex 두뇌도 틀 제안에 — 진짜 codex 없이, 같은 기록을 남기는 codex 칸(이 파일 프로세스 안에서만).
@@ -83,32 +83,32 @@ function recordingCodex(): void {
     return fake.run(p, task, env);
   } });
 }
-test("ORB-234 Codex 두뇌로도 틀 제안 대화 — 읽기 전용·noTools·빈 임시 폴더(끝나면 지움), 실행 0", async () => {
+test("ORB-234 Codex 모델로도 템플릿 제안 대화 - 읽기 전용·noTools·빈 임시 폴더(끝나면 지움), 실행 0", async () => {
   recordingCodex();
   const w = await templateWorld();
   saveBrain(w.app, { name: "cx", kind: "codex", permission: "workspace-write", options: { scenario: "ok", reply: JSON.stringify({ ask: "리전은요?" }) } }, "test");
   const d = createTemplateDraft(w.app, w.s.id, "cx", w.owner.id); const before = seen.length;
-  const result = await chatTemplateDraft(w.app, d.id, "틀 만들기", w.owner.id);
-  assert.equal(seen.length, before + 1, "codex 두뇌를 부르지 않았다");
+  const result = await chatTemplateDraft(w.app, d.id, "템플릿 만들기", w.owner.id);
+  assert.equal(seen.length, before + 1, "codex 모델을 부르지 않았다");
   assert.equal(result.chat.at(-1)!.question, true);
   assert.equal(seen.at(-1)!.permission, "read-only"); assert.equal(seen.at(-1)!.empty, true); assert.equal(seen.at(-1)!.noTools, true); assert.equal(existsSync(seen.at(-1)!.cwd), false);
   assert.equal(listRuns(w.app, { kind: "observe-template" })[0]!.status, "succeeded"); assert.equal(w.calls().length, 0);
 });
-test("ORB-234 Codex 틀 제안 턴에 도구 흔적이 오면 정상 답이어도 버린다(rejected)", async () => {
+test("ORB-234 Codex 템플릿 제안 턴에 도구 흔적이 오면 정상 답이어도 버린다(rejected)", async () => {
   recordingCodex();
   const w = await templateWorld();
   saveBrain(w.app, { name: "cx", kind: "codex", options: { scenario: "ok", reply: JSON.stringify({ ask: "리전은요?" }), emitTool: true } }, "test");
-  const d = createTemplateDraft(w.app, w.s.id, "cx", w.owner.id); await chatTemplateDraft(w.app, d.id, "틀을 만들어 주세요", w.owner.id);
+  const d = createTemplateDraft(w.app, w.s.id, "cx", w.owner.id); await chatTemplateDraft(w.app, d.id, "템플릿을 만들어 주세요", w.owner.id);
   assert.equal(listRuns(w.app, { kind: "observe-template" })[0]!.outcome, "rejected");
 });
-test("ORB-234 reject: 더 지원하지 않는 종류의 두뇌는 틀 제안 전에 쉬운 말로 거절 — 호출 0", async () => {
+test("ORB-234 reject: 더 지원하지 않는 종류의 모델은 템플릿 제안 전에 쉬운 말로 거절 - 호출 0", async () => {
   const w = await templateWorld(); brain(w.app, { ask: "리전은요?" });
   const d = createTemplateDraft(w.app, w.s.id, "builder", w.owner.id); const before = seen.length;
   run(w.app.db, "UPDATE brains SET profile = ? WHERE name = 'builder'", JSON.stringify({ kind: "hermes", permission: "read-only" }));
-  assert.throws(() => chatTemplateDraft(w.app, d.id, "틀 만들기", w.owner.id), /더 지원하지 않는 종류라 명령 틀 제안에 쓸 수 없어요 — Claude Code·Codex·API 두뇌를 골라 주세요/); assert.equal(seen.length, before);
+  assert.throws(() => chatTemplateDraft(w.app, d.id, "템플릿 만들기", w.owner.id), /더 지원하지 않는 종류라 명령 템플릿 제안에 쓸 수 없어요 - Claude Code·Codex·API 모델을 골라 주세요/); assert.equal(seen.length, before);
 });
 test("D5 real HTTP mutations enforce owner/approver and existing session CSRF gates", async () => {
-  const w = await templateWorld(); brain(w.app, { proposal: w.spec, notes: "고정할 틀" });
+  const w = await templateWorld(); brain(w.app, { proposal: w.spec, notes: "고정할 템플릿" });
   const ws = await serve(w.app); const ownerSession = await login(w.app, ws, w.owner.id); const ownerApi = client(ws, ownerSession);
   const viewer = addPerson(w.app, { name: "보기", role: "viewer" }, "test"); setMember(w.app, w.project.id, viewer.id, "viewer", "test");
   const viewApi = client(ws, await login(w.app, ws, viewer.id));

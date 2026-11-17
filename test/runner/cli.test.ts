@@ -125,7 +125,7 @@ test("repo add → repo list: 승인한 저장소가 보인다(JSON 포함)", as
   assert.match((await orbit(["repo", "list"], dir, home)).out, /demo/);
 });
 
-test("ORB-246 repo add 경로가 틀리면 해요체 이유 — 없는 경로·파일·git 아님·커밋 없음, git 원문 없음", async () => {
+test("ORB-246 repo add 경로가 틀리면 해요체 이유 - 없는 경로·파일·git 아님·커밋 없음, git 원문 없음", async () => {
   const home = tmp("orbit-home-");
   const plain = tmp();
   writeFileSync(join(plain, "a.txt"), "a");
@@ -134,8 +134,8 @@ test("ORB-246 repo add 경로가 틀리면 해요체 이유 — 없는 경로·�
   const cases: [string, RegExp][] = [
     [join(plain, "nonexistent", "uat43"), /그 경로에 폴더가 없어요/],
     [join(plain, "a.txt"), /폴더가 아니라 파일이에요/],
-    [plain, /git 저장소가 아니에요 — 폴더에서 `git init` 하거나/],
-    [empty, /커밋이 하나도 없어요 — 첫 커밋 뒤 붙여 주세요/],
+    [plain, /git 저장소가 아니에요 - 폴더에서 `git init` 하거나/],
+    [empty, /커밋이 하나도 없어요 - 첫 커밋 뒤 붙여 주세요/],
   ];
   for (const [dir, want] of cases) {
     const r = await orbit(["repo", "add", dir], tmp(), home);
@@ -196,7 +196,7 @@ test("가려진 실패(E2)는 check run 이 1 로 끝나고 [실패] 를 보인�
   assert.match(run.out, /MASKED_FAILURE/);
 });
 
-test("영수증이 없으면 check status 는 [미실행] 이고 1 이다", async () => {
+test("검사 기록이 없으면 check status 는 [미실행] 이고 1 이다", async () => {
   const { dir, home } = project();
   await orbit(["repo", "add"], dir, home);
   const st = await orbit(["check", "status"], dir, home);

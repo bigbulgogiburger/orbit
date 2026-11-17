@@ -36,7 +36,7 @@ const okBrain = (w: World): void => {
   w.app.db.prepare("UPDATE agents SET brain = ?, version = version + 1 WHERE id = ?").run(fakeBrain(w.app, "fake-ok", "ok"), w.agent.id);
 };
 
-test("autoStart 끔: 일꾼은 카드만 낸다(outcome proposed) — 스냅샷 payload·선택지 시작/거절/보류, 다시 집어도 같은 카드", async () => {
+test("autoStart 끔: 일꾼은 카드만 낸다(outcome proposed) - 스냅샷 payload·선택지 시작/거절/보류, 다시 집어도 같은 카드", async () => {
   const w = world();
   const r1 = await pick(w);
   assert.equal(r1.outcome, "proposed");
@@ -60,7 +60,7 @@ test("autoStart 끔: 일꾼은 카드만 낸다(outcome proposed) — 스냅샷 
   const r2 = await pick(w);
   assert.equal(r2.outcome, "proposed");
   assert.deepEqual(startCards(w).map((x) => x.id), [a.id], "같은 화면이면 같은 카드");
-  assert.equal(delegateRuns(w).length, 0, "카드만 냈다 — 착수 없음");
+  assert.equal(delegateRuns(w).length, 0, "카드만 냈다 - 착수 없음");
   assert.equal(getWork(w.app, w.work.id).status, "todo");
 });
 
@@ -75,7 +75,7 @@ test("ORB-195-start-card: a missing persisted brain makes the pending card stale
   w.app.db.prepare("DELETE FROM brains WHERE name = ?").run("fake-ok");
   assert.throws(() => applyApproval(w.app, card.id, `person:${w.owner.id}`), (e: unknown) => e instanceof OrbitError && e.code === "CONFLICT");
   assert.equal(getApproval(w.app, card.id).status, "expired");
-  assert.match(getApproval(w.app, card.id).expiredReason ?? "", /두뇌/);
+  assert.match(getApproval(w.app, card.id).expiredReason ?? "", /모델/);
   assert.equal(listQueue(w.app).length, 0);
 });
 
@@ -113,9 +113,9 @@ test("reject: 접수만 된 카드로는 시작하지 않는다 → 적용하면
   assert.equal(delegateRuns(w).length, 1, "한 줄은 한 번만 시작한다");
 });
 
-test("reject: 카드 뒤 일감 version·담당·두뇌·두뇌 프로필·기본 브랜치가 바뀌면 적용이 낡음으로 만료되고 대기열에 들어가지 않는다", async () => {
+test("reject: 카드 뒤 이슈 version·담당·모델·모델 프로필·기본 브랜치가 바뀌면 적용이 낡음으로 만료되고 대기열에 들어가지 않는다", async () => {
   const cases: [string, RegExp, (w: World) => void][] = [
-    ["일감 version", /일감이 바뀌었어요/, (w) => void updateWork(w.app, w.work.id, getWork(w.app, w.work.id).version, { body: "바뀐 본문" }, "test")],
+    ["이슈 version", /이슈가 바뀌었어요/, (w) => void updateWork(w.app, w.work.id, getWork(w.app, w.work.id).version, { body: "바뀐 본문" }, "test")],
     [
       "담당",
       /담당이 바뀌었어요/,
@@ -132,8 +132,8 @@ test("reject: 카드 뒤 일감 version·담당·두뇌·두뇌 프로필·기�
         createAgent(w.app, { name: "lead-two", projectId: w.project.id, role: "lead", brain: "fake" }, "test");
       },
     ],
-    ["두뇌", /두뇌가 바뀌었어요/, (w) => void updateAgent(w.app, w.agent.id, getAgent(w.app, w.agent.id).version, { brain: fakeBrain(w.app, "fake-other", "edit") }, "test")],
-    ["두뇌 프로필", /두뇌 프로필이 바뀌었어요/, (w) => void saveBrain(w.app, { name: "fake", kind: "fake", permission: "workspace-write", options: { scenario: "ok" } }, "test")],
+    ["모델", /모델이 바뀌었어요/, (w) => void updateAgent(w.app, w.agent.id, getAgent(w.app, w.agent.id).version, { brain: fakeBrain(w.app, "fake-other", "edit") }, "test")],
+    ["모델 프로필", /모델 프로필이 바뀌었어요/, (w) => void saveBrain(w.app, { name: "fake", kind: "fake", permission: "workspace-write", options: { scenario: "ok" } }, "test")],
     ["기본 브랜치", /기본 브랜치가 움직였어요/, (w) => void commit(w.dir, { "moved.txt": "moved\n" }, "main 이 움직임")],
   ];
   for (const [what, why, change] of cases) {
@@ -152,12 +152,12 @@ test("reject: 카드 뒤 일감 version·담당·두뇌·두뇌 프로필·기�
   }
 });
 
-test("reject: 적용 뒤 틱 전에 일감이 바뀌면 그 줄은 시작하지 않고(한 번만 집음) 이유를 남긴다", async () => {
+test("reject: 적용 뒤 틱 전에 이슈가 바뀌면 그 줄은 시작하지 않고(한 번만 집음) 이유를 남긴다", async () => {
   const w = world();
   await pick(w);
   const a = answer(w, startCards(w)[0] as Approval);
   applyApproval(w.app, a.id, `person:${w.owner.id}`);
-  updateWork(w.app, w.work.id, getWork(w.app, w.work.id).version, { title: "제목이 바뀐 일감" }, "test");
+  updateWork(w.app, w.work.id, getWork(w.app, w.work.id).version, { title: "제목이 바뀐 이슈" }, "test");
   await runTickTasks(w.app, w.app.now());
   assert.equal(delegateRuns(w).length, 0);
   const q = listQueue(w.app)[0]!;
@@ -166,7 +166,7 @@ test("reject: 적용 뒤 틱 전에 일감이 바뀌면 그 줄은 시작하지 
   assert.match(String(q.result), /낡음/);
 });
 
-test("autoStart 켬 + 사람(owner)이 Orbit 에서 만든 local 일감: 카드 없이 바로 시작(trigger auto) — 무인 입장 검사는 그대로 걸린다", async () => {
+test("autoStart 켬 + 사람(owner)이 Orbit 에서 만든 local 이슈: 카드 없이 바로 시작(trigger auto) - 무인 사전 검사는 그대로 걸린다", async () => {
   const w = world({ autoStart: true });
   okBrain(w);
   const r = await pick(w);
@@ -191,14 +191,14 @@ test("autoStart 켬 + 사람(owner)이 Orbit 에서 만든 local 일감: 카드 
   }
 });
 
-test("reject: autoStart 여도 트래커 일감·CLI(신원 미확인)·두뇌가 만든 일감·viewer 가 만든 일감은 카드를 거친다", async () => {
+test("reject: autoStart 여도 트래커 이슈·CLI(신원 미확인)·모델이 만든 이슈·viewer 가 만든 이슈는 카드를 거친다", async () => {
   const viewerWorld = world({ autoStart: true });
   const viewer = addPerson(viewerWorld.app, { name: "보는이", role: "viewer" }, "test");
   viewerWorld.app.db.prepare("UPDATE work_items SET created_by = ? WHERE id = ?").run(`person:${viewer.id}`, viewerWorld.work.id);
   const ws: [string, World][] = [
     ["트래커", world({ autoStart: true, source: "github" })],
     ["CLI", world({ autoStart: true, createdBy: "cli:someone" })],
-    ["두뇌", world({ autoStart: true, createdBy: "agent:agt-x-00000000" })],
+    ["모델", world({ autoStart: true, createdBy: "agent:agt-x-00000000" })],
     ["viewer", viewerWorld],
   ];
   for (const [what, w] of ws) {
@@ -207,13 +207,13 @@ test("reject: autoStart 여도 트래커 일감·CLI(신원 미확인)·두뇌�
     assert.equal(r.runId, null, what);
     // 카드를 낸 것은 사람의 결정을 기다리는 정상 경로다 — hold 를 붙이면 하트비트가 "진척 없음"으로 세어 쿨다운·멈춤 카드를 낸다.
     assert.equal(r.hold, undefined, `${what}: 카드를 낸 것을 막힘(hold)으로 보고했다`);
-    assert.match((startCards(w)[0] as Approval).body, /자동 착수\(autoStart\)가 켜져 있지만 이 일감은 카드를 거쳐요/, `${what}: 카드 본문에 이유가 없어요`);
+    assert.match((startCards(w)[0] as Approval).body, /자동 착수\(autoStart\)가 켜져 있지만 이 이슈는 카드를 거쳐요/, `${what}: 카드 본문에 이유가 없어요`);
     assert.equal(delegateRuns(w).length, 0, `${what}: 카드 없이 시작했다`);
     assert.equal(startCards(w).length, 1, what);
   }
 });
 
-test("reject: 사람이 거절한 같은 스냅샷은 다시 조르지 않는다(declined) — 일감이 바뀌면 새 카드", async () => {
+test("reject: 사람이 거절한 같은 스냅샷은 다시 조르지 않는다(declined) - 이슈가 바뀌면 새 카드", async () => {
   const w = world();
   await pick(w);
   const a = answer(w, startCards(w)[0] as Approval, "reject");
@@ -236,7 +236,7 @@ const approveAndApply = async (w: World, workItemId = w.work.id, by = w.owner.id
   return applyApproval(w.app, a.id, `person:${by}`);
 };
 
-test("reject: 비상 정지(ESTOP 파일)가 있으면 적용된 착수 카드도 시작하지 않고 줄을 남긴다 — 지우면 다음 틱에 시작", async () => {
+test("reject: 비상 정지(ESTOP 파일)가 있으면 적용된 착수 카드도 시작하지 않고 줄을 남긴다 - 지우면 다음 틱에 시작", async () => {
   const w = world();
   okBrain(w);
   await approveAndApply(w);
@@ -269,10 +269,10 @@ test("reject: 적용 뒤 답한 사람의 결정 권한이 없어지면 그 카�
   assert.match(String(q.result), /결정 권한이 없어졌어요/);
 });
 
-test("reject: 같은 프로젝트에 도는 run 이 있으면 적용된 착수 줄은 기다린다(프로젝트당 동시 1) — 한 틱에 같은 프로젝트 둘을 함께 시작하지 않는다", async () => {
+test("reject: 같은 프로젝트에 도는 run 이 있으면 적용된 착수 줄은 기다린다(프로젝트당 동시 1) - 한 틱에 같은 프로젝트 둘을 함께 시작하지 않는다", async () => {
   const w = world();
   okBrain(w);
-  const second = createWork(w.app, { projectId: w.project.id, title: "두 번째 일감" }, `person:${w.owner.id}`);
+  const second = createWork(w.app, { projectId: w.project.id, title: "두 번째 이슈" }, `person:${w.owner.id}`);
   await approveAndApply(w);
   await approveAndApply(w, second.id);
   assert.equal(listQueue(w.app).length, 2);
@@ -296,7 +296,7 @@ test("reject: 같은 프로젝트에 도는 run 이 있으면 적용된 착수 �
   assert.equal(delegateRuns(w).length, 2);
 });
 
-test("reject: 줄을 집은 뒤 시작 기록 전에 죽으면 — 오래된 집음은 회수해 다시 시작하고, 이미 시작된 위임 run 이 있으면 두 번 시작하지 않고 그 run 을 적는다(Codex r1)", async () => {
+test("reject: 줄을 집은 뒤 시작 기록 전에 죽으면 - 오래된 집음은 회수해 다시 시작하고, 이미 시작된 위임 run 이 있으면 두 번 시작하지 않고 그 run 을 적는다(Codex r1)", async () => {
   const w = world();
   okBrain(w);
   await pick(w);

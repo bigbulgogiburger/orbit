@@ -48,7 +48,7 @@ const current: Current = {
   instructionsFingerprint: "none",
 };
 
-test("통과: 최신 영수증이 통과이고 판정도 PASS 일 때만이다", () => {
+test("통과: 최신 검사 기록이 통과이고 판정도 PASS 일 때만이다", () => {
   const s = statusOf([receipt()], current);
   assert.equal(s.state, "PASS");
   assert.equal(s.label, STATUS_LABEL.PASS);
@@ -74,34 +74,34 @@ test("미검증: 보고를 읽지 못해 확인할 수 없는 경우", () => {
   assert.equal(s.state, "UNVERIFIED");
 });
 
-test("미실행: 영수증이 없다", () => {
+test("미실행: 검사 기록이 없다", () => {
   const s = statusOf([], current);
   assert.equal(s.state, "NOT_RUN");
   assert.equal(s.receiptId, null);
 });
 
-test("미실행: 최신 영수증이 not-run 이다", () => {
+test("미실행: 최신 검사 기록이 not-run 이다", () => {
   assert.equal(statusOf([receipt({ result: "not-run" })], current).state, "NOT_RUN");
 });
 
-test("오래됨: head tree 가 바뀌면 옛 영수증은 STALE_TREE 다", () => {
+test("오래됨: head tree 가 바뀌면 옛 검사 기록은 STALE_TREE 다", () => {
   const s = statusOf([receipt()], { ...current, headTree: "9".repeat(40), resultTree: "9".repeat(40) });
   assert.equal(s.state, "STALE");
   assert.equal(s.staleReason, "STALE_TREE");
 });
 
-test("오래됨: 정책 지문이 바뀌면 옛 영수증은 STALE_POLICY 다", () => {
+test("오래됨: 정책 지문이 바뀌면 옛 검사 기록은 STALE_POLICY 다", () => {
   const s = statusOf([receipt()], { ...current, policyFingerprint: "blob:p2" });
   assert.equal(s.state, "STALE");
   assert.equal(s.staleReason, "STALE_POLICY");
 });
 
-test("다른 저장소의 영수증은 보지 않는다", () => {
+test("다른 저장소의 검사 기록은 보지 않는다", () => {
   const other = receipt({ subject: { repo: { ...REPO, rootCommit: "1".repeat(40) }, commit: "c".repeat(40), tree: TREE } });
   assert.equal(statusOf([other], current).state, "NOT_RUN");
 });
 
-test("신선한 영수증이 여럿이면 가장 최근 것이 이긴다", () => {
+test("신선한 검사 기록이 여럿이면 가장 최근 것이 이긴다", () => {
   const older = receipt({ id: "old", at: "2026-10-01T00:00:00.000Z" });
   const newer = receipt({ id: "new", at: "2026-10-01T01:00:00.000Z", result: "failed" });
   const s = statusOf([older, newer], current);
@@ -147,7 +147,7 @@ test("실제 저장소: 통과 → 새 커밋 뒤 오래됨(STALE_TREE) → 다�
   assert.equal((await statusNow()).state, "PASS");
 });
 
-test("실제 저장소: 정책을 고정하면 옛 영수증은 STALE_POLICY 다", async () => {
+test("실제 저장소: 정책을 고정하면 옛 검사 기록은 STALE_POLICY 다", async () => {
   const { dir } = initRepo(projectFiles(tapScript({ pass: 2 })));
   const home = tmp("orbit-home-");
   approveRepo({ home, repoDir: dir, now: new Date() });

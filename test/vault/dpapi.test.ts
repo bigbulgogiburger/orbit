@@ -40,7 +40,7 @@ test("Windows 실제 CurrentUser DPAPI: orbit-test ref 쓰기→읽기→지우�
   }
 });
 
-test("Windows 실제 DPAPI: 다른 프로세스(금고 둘)가 같은 항목을 동시에 덮어쓰고 읽어도 실패 0·마지막 값", { skip: process.platform !== "win32" }, async () => {
+test("Windows 실제 DPAPI: 다른 프로세스(시크릿 저장소 둘)가 같은 항목을 동시에 덮어쓰고 읽어도 실패 0·마지막 값", { skip: process.platform !== "win32" }, async () => {
   const home = tmp("orbit-dpapi-race-");
   const ref = `orbit-test-race-${Date.now()}`;
   // 금고 둘 = 줄을 같이 서지 않는 두 프로세스(CLI·데몬)와 같다.

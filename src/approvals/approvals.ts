@@ -303,12 +303,12 @@ export function receiveApproval(app: App, i: ReceiveInput): Approval {
   return tx(app.db, () => {
     const a = getApproval(app, i.id);
     if (a.status !== "open") throw new OrbitError("CONFLICT", a.status === "answered" ? "이미 답이 접수됐어요" : `열린 카드가 아니에요(${a.status})`);
-    if (!i.identityVerified && i.answer !== "hold") throw new OrbitError("FORBIDDEN", "신원이 확인되지 않은 경로에서는 보류만 받아요 — 승인·거절은 웹에서");
-    if ((i.identityVerified || i.seenViewHash !== null) && a.viewHash !== i.seenViewHash) throw new OrbitError("CONFLICT", "본 화면이 발급 화면과 달라요 — 새로 읽고 답하세요");
+    if (!i.identityVerified && i.answer !== "hold") throw new OrbitError("FORBIDDEN", "신원이 확인되지 않은 경로에서는 보류만 받아요 - 승인·거절은 웹에서");
+    if ((i.identityVerified || i.seenViewHash !== null) && a.viewHash !== i.seenViewHash) throw new OrbitError("CONFLICT", "본 화면이 발급 화면과 달라요 - 새로 읽고 답하세요");
     if (!a.options.some((o) => o.answer === i.answer)) throw new OrbitError("BAD_INPUT", `선택지에 없는 답: ${i.answer}`);
     const person = getPerson(app, i.personId);
     if (!canApprove(app, person.id, a.projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 결정을 할 수 있는 사람이 아니에요`);
-    if (!mayManage(app, KINDS.get(a.kind), person.id, a.projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 카드에 답할 수 없어요 — 설정을 바꾸는 카드라 프로젝트 owner(프로젝트가 없으면 전체 owner)만 답할 수 있어요`);
+    if (!mayManage(app, KINDS.get(a.kind), person.id, a.projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 카드에 답할 수 없어요 - 설정을 바꾸는 카드라 프로젝트 owner(프로젝트가 없으면 전체 owner)만 답할 수 있어요`);
     const blocked = KINDS.get(a.kind)?.answerBlock?.(app, a, person.id, i.answer) ?? null;
     if (blocked !== null) throw new OrbitError("FORBIDDEN", `${person.name}: ${blocked}`);
     const n = run(

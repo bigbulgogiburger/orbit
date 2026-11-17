@@ -136,7 +136,7 @@ export function linkRepo(app: App, projectId: string, repo: ApprovedRepo, actor:
     // 어느 프로젝트인지와 그리로 가는 길(detail.projectId — 화면 알림의 「그 프로젝트로 가기」, ORB-292 S56).
     if (cur !== undefined && cur.project_id !== projectId) {
       const other = getProject(app, cur.project_id);
-      throw new OrbitError("CONFLICT", `이 저장소는 이미 '${other.name}' 프로젝트에 붙어 있어요 — 한 저장소는 한 프로젝트에만 붙어요. 그 프로젝트에서 써 주세요`, { projectId: other.id });
+      throw new OrbitError("CONFLICT", `이 저장소는 이미 '${other.name}' 프로젝트에 붙어 있어요 - 한 저장소는 한 프로젝트에만 붙어요. 그 프로젝트에서 써 주세요`, { projectId: other.id });
     }
     if (cur === undefined) {
       watchFirstRepo(app, projectId, repo, actor);
@@ -207,7 +207,7 @@ export function updateProject(app: App, id: string, patch: Record<string, unknow
     const watch = patch.watchBranches === undefined ? cur.watchBranches : validBranches(patch.watchBranches);
     const customerId = patch.customerId === undefined ? cur.customerId : optText(patch.customerId, "고객사", { max: 40 });
     const archived = patch.archived === undefined ? cur.archived : patch.archived === true;
-    const loc = patch.execLocation === undefined ? cur.execLocation : text(patch.execLocation, "실행 장소", { max: 40 });
+    const loc = patch.execLocation === undefined ? cur.execLocation : text(patch.execLocation, "실행 환경", { max: 40 });
     const badLoc = loc === cur.execLocation ? null : locationProblem(app, loc); // 없는 실행 장소 이름은 400(ORB-33 이 검사를 끼운다)
     if (badLoc !== null) throw new OrbitError("BAD_INPUT", badLoc);
     if (patch.allowUnattendedLocal !== undefined) throw new OrbitError("FORBIDDEN", "무인 로컬 실행 허용은 결정 카드로만 켜요");

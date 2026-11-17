@@ -24,7 +24,7 @@ import type { Goal, Run, WorkDetail, WorkItem } from "@/lib/types";
 import { observeSourceLabel, workOriginView, workTitleView } from "@/lib/work-title";
 import { TrackerExports, TrackerNote } from "@/pages/trackers";
 import { ObservationNote } from "@/pages/observe";
-import { heldToast, josa, nextSteps, plainText, ro, splitCode } from "@/lib/plain";
+import { heldToast, nextSteps, plainText, ro, splitCode } from "@/lib/plain";
 import { candidateText, summaryBesideHead } from "@/lib/run-text";
 import { pickedBy, type Picked } from "@/lib/pickup";
 import { focusSection } from "@/lib/focus-section";
@@ -98,7 +98,7 @@ export function WorkPage({ projectId, goalId = "", status = "" }: { projectId: s
   const pname = (id: string) => dir.projectOf(id)?.name ?? "";
   const header = (
     <PageHeader
-      title="일감"
+      title="이슈"
       // 가운뎃점 덩어리는 한 줄로 — 브라우저가 '·' 앞에서 꺾어 둘째 줄이 '·끝내요.'로 시작하던 것(ORB-325 10, 묶음 때 1280 실제 화면에서 확인)
       description={<>담당 에이전트가 '할 일'을 집어 맡아요. 사람은 <span className="whitespace-nowrap">만들고·막고·끝내요.</span></>}
       actions={
@@ -135,7 +135,7 @@ export function WorkPage({ projectId, goalId = "", status = "" }: { projectId: s
             </Button>
           </div>
           <Button size="sm" className="rounded-full" onClick={() => openCreate("work", projectId ? { projectId } : undefined)} disabled={dir.projects.length === 0} title={dir.projects.length === 0 ? WORK_NEED_PROJECT.why : undefined} aria-describedby={dir.projects.length === 0 ? "work-new-why" : undefined}>
-            <Plus /> 새 일감
+            <Plus /> 새 이슈
           </Button>
           {/* 꺼진 이유를 단추 옆 한 줄로(ORB-320 15) */}
           <Why id="work-new-why" why={dir.projects.length === 0 ? WORK_NEED_PROJECT.why : null} />
@@ -185,26 +185,26 @@ export function WorkPage({ projectId, goalId = "", status = "" }: { projectId: s
       {filterBar}
       {workListCapped(items.length) && (
         <Notice tone="warn">
-          일감이 많아 우선순위 순으로 {WORK_LIST_CAP}건까지만 보여요 — 더 있을 수 있어요.{" "}
+          이슈가 많아 우선순위 순으로 {WORK_LIST_CAP}건까지만 보여요 - 더 있을 수 있어요.{" "}
           {status !== "blocked" && (
             <a href={workListHref({ projectId, goalId, status: "blocked" })} className="font-medium underline">
-              막힌 일감만 보기
+              막힌 이슈만 보기
             </a>
           )}
         </Notice>
       )}
       {items.length === 0 && filtered ? (
         <div className="surface">
-          <EmptyState title="이 조건에 맞는 일감이 없어요" hint="목표·상태 거르기를 풀면 모든 일감이 보여요." action={<Button asChild variant="outline" className="rounded-full"><a href={workListHref({ projectId })}>거르기 풀기</a></Button>} />
+          <EmptyState title="이 조건에 맞는 이슈가 없어요" hint="목표·상태 거르기를 풀면 모든 이슈가 보여요." action={<Button asChild variant="outline" className="rounded-full"><a href={workListHref({ projectId })}>거르기 풀기</a></Button>} />
         </div>
       ) : items.length === 0 ? (
         <div className="surface">
           <EmptyState
-            title="일감이 없어요"
-            hint="일감을 만들면 담당 에이전트가 '할 일'을 집어 갈 수 있어요."
+            title="이슈가 없어요"
+            hint="이슈를 만들면 담당 에이전트가 '할 일'을 집어 갈 수 있어요."
             action={
               <Button className="rounded-full" onClick={() => openCreate("work", projectId ? { projectId } : undefined)}>
-                <Plus /> 일감 만들기
+                <Plus /> 이슈 만들기
               </Button>
             }
           />
@@ -213,7 +213,7 @@ export function WorkPage({ projectId, goalId = "", status = "" }: { projectId: s
         <>
         {onlyClosedWork(items, status) && (
           <div className="surface">
-            <EmptyState compact title={ONLY_CLOSED_WORK.title} hint={ONLY_CLOSED_WORK.hint} action={<Button className="rounded-full" onClick={() => openCreate("work", projectId ? { projectId } : undefined)}><Plus /> 일감 만들기</Button>} />
+            <EmptyState compact title={ONLY_CLOSED_WORK.title} hint={ONLY_CLOSED_WORK.hint} action={<Button className="rounded-full" onClick={() => openCreate("work", projectId ? { projectId } : undefined)}><Plus /> 이슈 만들기</Button>} />
           </div>
         )}
         <div className="surface overflow-hidden p-2">
@@ -284,7 +284,7 @@ export function WorkPage({ projectId, goalId = "", status = "" }: { projectId: s
 /** writeDenied·permissionRequestId: 서버가 붙인 표시용 값(ORB-207). */
 type DelegateRun = Run & { refs: Record<string, unknown>; live?: boolean; writeDenied?: boolean; permissionRequestId?: string | null; permissionRequest?: unknown };
 /** 서버(src/delegate/start-card.ts ESTOP_WAIT)가 ESTOP 중 착수를 기다리게 할 때 대기 줄 result 에 남기는 고정 문구. */
-const ESTOP_WAIT = "ESTOP 중 대기 — 모두 멈춤을 풀면 다음 틱에 시작";
+const ESTOP_WAIT = "ESTOP 중 대기 — 모두 멈춤을 풀면 다음 틱에 시작"; // 서버 고정 표지와 글자까지 같아야 한다(ORB-340)
 
 type DelegateView = {
   runs: DelegateRun[];
@@ -296,13 +296,13 @@ const OUTCOME: Record<string, string> = {
   candidate: "후보 준비됨 · 결정 카드에서 정해요",
   "no-change": "바뀐 파일이 없어요",
   cancelled: "사람이 멈췄어요",
-  "brain-missing": "두뇌를 찾지 못했어요",
-  "brain-unavailable": "두뇌 건강검진을 통과하지 못했어요",
-  "worktree-failed": "후보 작업공간을 못 만들었어요",
+  "brain-missing": "모델을 찾지 못했어요",
+  "brain-unavailable": "모델 헬스 체크를 통과하지 못했어요",
+  "worktree-failed": "worktree 를 못 만들었어요",
   "commit-failed": "후보를 커밋하지 못했어요",
   "check-refused": "후보를 검사하지 못했어요",
   "card-failed": "결정 카드를 못 만들었어요",
-  "brain-git": "두뇌가 스스로 커밋했어요 — 커밋은 Orbit 만 해요",
+  "brain-git": "모델이 스스로 커밋했어요 - 커밋은 Orbit 만 해요",
   error: "예상하지 못한 오류",
 };
 
@@ -310,8 +310,8 @@ function outcomeText(o: string | null): string {
   if (!o) return "진행 중";
   if (isBudgetUnset(o)) return "예산이 정해지지 않아 막혔어요";
   // 코드는 제목에 두지 않는다 — 아래 이유 줄의 작은 표지와 다음 길로(ORB-291 S03)
-  if (o.startsWith("admission:")) return "입장 검사에서 막혔어요";
-  if (o.startsWith("brain:")) return `두뇌가 일을 마치지 못했어요 (${o.slice("brain:".length)})`;
+  if (o.startsWith("admission:")) return "사전 검사에서 막혔어요";
+  if (o.startsWith("brain:")) return `모델이 일을 마치지 못했어요 (${o.slice("brain:".length)})`;
   return OUTCOME[o] ?? o;
 }
 
@@ -340,7 +340,7 @@ function HoldSteps({ code, projectId }: { code: string | null; projectId: string
 function BudgetUnsetNote() {
   return (
     <Notice tone="warn">
-      예산이 정해지지 않아 맡기기가 막혔어요 — 한도를 정하거나 무제한을 명시하면 다시 맡길 수 있어요.{" "}
+      예산이 정해지지 않아 위임이 막혔어요 - 한도를 정하거나 무제한을 명시하면 다시 위임할 수 있어요.{" "}
       <a href="#/budget" className="font-medium underline">
         지금 정하기
       </a>
@@ -358,25 +358,25 @@ function DelegateBox({ w, onDone }: { w: WorkDetail; onDone: () => void }) {
   const decideWhy = usePermit().why("decide", w.projectId);
   const why =
     decideWhy ?? (w.status !== "todo"
-      ? `'할 일' 상태일 때만 맡길 수 있어요 — 지금은 '${WORK[w.status]?.text ?? "다른"}' 상태예요.` // GUARD:orb315-todo-word
+      ? `'할 일' 상태일 때만 위임할 수 있어요 - 지금은 '${WORK[w.status]?.text ?? "다른"}' 상태예요.` // GUARD:orb315-todo-word
       : !agent
-        ? "맡을 담당 에이전트가 없어요 — 프로젝트 담당을 먼저 정하세요. 에이전트 대화창에서 일을 말하고 '맡기기'를 눌러도 돼요."
+        ? "맡을 담당 에이전트가 없어요 - 프로젝트 담당을 먼저 정하세요. 에이전트 대화창에서 일을 말하고 '위임'을 눌러도 돼요."
         : dir.ready && repos === 0
-          ? "저장소가 없는 프로젝트예요 — 맡길 코드가 없어요."
+          ? "저장소가 없는 프로젝트예요 - 위임할 코드가 없어요."
           : repos > 1
-            ? "저장소가 여럿이에요 — 지금은 CLI(orbit work delegate --repo)로 골라 맡겨 주세요."
+            ? "저장소가 여럿이에요 - 지금은 CLI(orbit work delegate --repo)로 골라 위임해 주세요."
             : null);
   return (
-    <Section title="담당에게 맡기기" description="두뇌가 후보를 만들고, 판정은 검사·리뷰·결정 카드로 해요.">
+    <Section title="담당에게 위임" description="모델이 후보를 만들어요. 판정은 검사·리뷰·결정 카드로 해요.">
       <div className="space-y-3">
         {agent && (
           <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
             <AgentChip id={agent.id} size={22} />
-            <span className="text-xs text-muted-foreground">· 두뇌 {agent.brain}</span>
+            <span className="text-xs text-muted-foreground">· 모델 {agent.brain}</span>
           </div>
         )}
         <Notice tone="warn" icon={<ShieldAlert className="size-4" aria-hidden="true" />}>
-          후보 작업공간(worktree)은 <b>보안 샌드박스가 아니에요</b> — 두뇌는 내 계정 권한으로 돌아요.
+          worktree 는 <b>샌드박스가 아니에요</b>. 모델은 내 계정 권한으로 실행돼요.
         </Notice>
         <div id={DELEGATE_START_ID} tabIndex={-1} className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <ActionButton
@@ -385,18 +385,23 @@ function DelegateBox({ w, onDone }: { w: WorkDetail; onDone: () => void }) {
           disabledReason={why}
           freeze={() => ({ version: w.version })}
           changed={(f) => f.version !== w.version}
-          confirmTitle="담당에게 맡길까요?"
-          confirm={`${agent?.name ?? "담당"} 에게 '${w.title}'${josa(w.title, "을", "를")} 맡겨요. 두뇌(${agent?.brain ?? "?"})가 기본 브랜치에서 만든 후보 작업공간에서 파일을 고치고, Orbit 이 후보를 커밋해 검사·리뷰·결정 카드를 만들어요. 머지는 하지 않아요. 후보 작업공간(worktree)은 보안 샌드박스가 아니에요 — 두뇌는 내 권한으로 돌아요.`}
-          confirmLabel="맡기기"
+          confirmTitle={`${agent?.name ?? "담당"} 에게 위임할까요?`}
+          confirm={<>
+            <span className="block">- 모델({agent?.brain ?? "?"})이 worktree 에서 코드를 고쳐요</span>
+            <span className="block">- 고친 뒤 검사·리뷰를 돌리고 결정 카드를 만들어요</span>
+            <span className="block">- merge 는 직접 해요</span>
+            <span className="block">- 주의: 모델은 내 PC 권한으로 실행돼요(샌드박스 아님)</span>
+          </>}
+          confirmLabel="위임"
           onAct={(f) => post<{ runId: string; status: string; hold: string | null }>(`/api/work/${enc(w.id)}/delegate`, { version: f.version })}
-          ok={(r) => (r.status === "running" ? "맡겼어요 — 두뇌가 일하는 중이에요" : heldToast(r.hold))}
+          ok={(r) => (r.status === "running" ? "위임했어요. 모델이 일하는 중이에요" : heldToast(r.hold))}
           after={(r) => {
             setLastHold(r.status === "held" ? r.hold : null);
             onDone();
             bumpChange();
           }}
         >
-          <Bot /> 담당에게 맡기기
+          <Bot /> 담당에게 위임
         </ActionButton>
         </div>
         {isBudgetUnset(lastHold) && <BudgetUnsetNote />}
@@ -424,7 +429,7 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
   const candidateHref = cards.length === 0 && r.status !== "running" ? rangeHref : null; // GUARD:orb315-candidate-link
   const besideHead = r.error && r.summary ? summaryBesideHead(candidateText(r.summary), outcomeText(r.outcome)) : null;
   const chips: [string, string, typeof Receipt][] = [
-    ...idsOf(r.refs.receiptIds).map((x): [string, string, typeof Receipt] => ["영수증", x, Receipt]),
+    ...idsOf(r.refs.receiptIds).map((x): [string, string, typeof Receipt] => ["검사 기록", x, Receipt]),
     ...idsOf(r.refs.reviewIds).map((x): [string, string, typeof Receipt] => ["리뷰", x, ScanSearch]),
     ...cards.map((x): [string, string, typeof Receipt] => ["결정 카드", x, Stamp]),
   ];
@@ -455,8 +460,8 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
       )}
       <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
         {r.agentId && <AgentChip id={r.agentId} size={18} className="text-xs" />}
-        {r.brain && <span>두뇌 {r.brain}</span>}
-        {typeof r.refs.brainIsolationWarning === "string" && <Tone tone="warn">두뇌 · {r.refs.brainIsolationWarning}</Tone>}
+        {r.brain && <span>모델 {r.brain}</span>}
+        {typeof r.refs.brainIsolationWarning === "string" && <Tone tone="warn">모델 · {r.refs.brainIsolationWarning}</Tone>}
         {typeof r.refs.reviewIsolationWarning === "string" && <Tone tone="warn">리뷰 · {r.refs.reviewIsolationWarning}</Tone>}
         <span>{r.refs.trigger === "auto" ? "하트비트가 시작" : "사람이 시작"}</span>
         {commit && (
@@ -486,7 +491,7 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
         )}
         <IdChip id={r.id} max="6rem" className="h-5" />
       </div>
-      {r.status === "running" && r.live !== true && <p className="text-xs text-pretty text-muted-foreground">이 데몬이 돌리는 맡기기가 아니에요(터미널에서 시작했거나 데몬이 다시 떴어요) — 여기서는 멈출 수 없어요.</p>}
+      {r.status === "running" && r.live !== true && <p className="text-xs text-pretty text-muted-foreground">이 데몬이 돌리는 위임이 아니에요(터미널에서 시작했거나 데몬이 다시 떴어요) - 여기서는 멈출 수 없어요.</p>}
       {r.status === "running" && r.live === true && (
         <ActionButton
           size="sm"
@@ -495,8 +500,8 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
           className="rounded-full"
           freeze={() => ({ id: r.id })}
           changed={() => r.status !== "running" || r.live !== true}
-          confirmTitle="맡기기를 멈출까요?"
-          confirm="두뇌에게 멈춤 신호를 보내고 자식 프로세스까지 끝났는지 확인해요. 확인하지 못하면 보류로 남아요. 멈추면 일감은 할 일로 돌아가요."
+          confirmTitle="위임을 멈출까요?"
+          confirm="모델에게 멈춤 신호를 보내고 자식 프로세스까지 끝났는지 확인해요. 확인하지 못하면 보류로 남아요. 멈추면 이슈는 할 일로 돌아가요."
           confirmLabel="멈추기"
           onAct={(f) => post(`/api/runs/${enc(f.id)}/cancel`, {})}
           ok="멈췄어요"
@@ -517,10 +522,10 @@ function DelegateRuns({ w, v, reload, className }: { w: WorkDetail; v: DelegateV
   const waiting = v.queue.filter((x) => x.claimedAt === null);
   if (v.runs.length === 0 && cards.length === 0 && waiting.length === 0) return null;
   return (
-    <Section className={className} title="맡기기 기록" description="결과는 영수증·리뷰·카드 id 로만 주장해요. 두뇌의 '다 했다'는 진척이 아니에요." bodyClassName="space-y-2 px-2 pb-2">
+    <Section className={className} title="위임 기록" description="결과는 검사 기록·리뷰·카드 id 로만 주장해요. 모델의 '다 했다'는 진척이 아니에요." bodyClassName="space-y-2 px-2 pb-2">
       {cards.map((c) => (
         <Notice key={c.id} tone="info" icon={<Stamp className="size-4" aria-hidden="true" />}>
-          착수 카드가 결정을 기다려요 —{" "}
+          착수 카드가 결정을 기다려요 -{" "}
           <a href={`#/approvals/${enc(c.id)}`} className="font-semibold hover:underline">
             {c.title}
           </a>{" "}
@@ -529,7 +534,7 @@ function DelegateRuns({ w, v, reload, className }: { w: WorkDetail; v: DelegateV
       ))}
       {waiting.length > 0 && (
         <Notice tone="info" icon={<Bot className="size-4" aria-hidden="true" />}>
-          {waiting.some((x) => x.result === ESTOP_WAIT) ? "착수 카드가 적용됐지만 모두 멈춤 중이라 시작하지 않아요 — 풀면 다음 틱에 시작해요." : "착수 카드가 적용됐어요 — 다음 하트비트 틱에 시작해요."}
+          {waiting.some((x) => x.result === ESTOP_WAIT) ? "착수 카드가 적용됐지만 모두 멈춤 중이라 시작하지 않아요 - 풀면 다음 틱에 시작해요." : "착수 카드가 적용됐어요 - 다음 하트비트 틱에 시작해요."}
         </Notice>
       )}
       {v.runs.length > 0 && (
@@ -557,7 +562,7 @@ function PickupLine({ pickup }: { pickup: WorkDetail["pickup"] }) {
         스스로 집기: 리드 <AgentChip id={pickup.by} size={18} /> ·{" "}
         {pickup.after ? ( // GUARD:orb319-ui-after — 앞 일감이 있으면 '다음 틱'이라 약속하지 않는다
           <>
-            앞 일감{" "}
+            앞 이슈{" "}
             <a href={`#/work/${enc(pickup.after.id)}`} className="font-medium text-primary hover:underline">
               {pickup.after.title}
             </a>{" "}
@@ -571,9 +576,9 @@ function PickupLine({ pickup }: { pickup: WorkDetail["pickup"] }) {
     );
   return (
     <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground" data-testid="pickup-line">
-      스스로 집지 않아요 — {pickup.why}
+      스스로 집지 않아요 - {pickup.why}
       <button type="button" className="font-medium text-primary hover:underline" onClick={() => focusSection(DELEGATE_START_ID)}>
-        담당에게 맡기기
+        담당에게 위임
       </button>
     </span>
   );
@@ -608,7 +613,7 @@ export function WorkItemPage({ id }: { id: string }) {
   const q = useApi<WorkDetail>(`/api/work/${enc(id)}`);
   const d = useApi<DelegateView>(`/api/work/${enc(id)}/runs`);
   const permit = usePermit();
-  if (q.error) return <ErrorState error={q.error} onRetry={q.reload} back={{ text: "일감 목록으로", href: "#/work" }} />;
+  if (q.error) return <ErrorState error={q.error} onRetry={q.reload} back={{ text: "이슈 목록으로", href: "#/work" }} />;
   if (!q.data) return <PageSkeleton />;
   const w = q.data;
   const next = workNextOf(w);
@@ -619,7 +624,7 @@ export function WorkItemPage({ id }: { id: string }) {
     <div className="space-y-6">
       <PageHeader
         crumbs={[
-          { label: "일감", href: "#/work" },
+          { label: "이슈", href: "#/work" },
           { label: w.projectName, href: `#/work?project=${enc(w.projectId)}` },
         ]}
         title={w.title}
@@ -673,7 +678,7 @@ export function WorkItemPage({ id }: { id: string }) {
             <p className="text-sm text-muted-foreground">담당 에이전트가 진행 중이에요. 끝나면 검토 중으로 와요.</p>
           ) : (
             <div className="flex flex-col gap-2">
-              {closeIncident && <p className="text-xs text-pretty text-muted-foreground">사람이 끝으로 옮겨도 같은 장애가 다시 나면 같은 일감이 다시 열려요.</p>}
+              {closeIncident && <p className="text-xs text-pretty text-muted-foreground">사람이 끝으로 옮겨도 같은 장애가 다시 나면 같은 이슈가 다시 열려요.</p>}
               <Why why={statusWhy} />
               {next.map((to) => (
                 <ActionButton
@@ -720,7 +725,7 @@ function MadeByChat({ workId }: { workId: string }) {
   if (s === null) return null;
   return (
     <details className="rounded-2xl bg-muted/40 px-4 py-3" data-testid="made-by-chat">
-      <summary className="cursor-pointer text-sm font-medium">이 일감을 만든 대화</summary>
+      <summary className="cursor-pointer text-sm font-medium">이 이슈를 만든 대화</summary>
       <div className="mt-2 space-y-2">
         {s.agentId && (
           <a href={`#/agents/${enc(s.agentId)}`} className="text-xs text-primary hover:underline">

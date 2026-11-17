@@ -17,7 +17,7 @@ function render(state = "none", src = source) {
     policy: { source: "base", fingerprint: "policy" },
     recommend: { answer: "approve", reason: "검사 통과" },
     checks: { state: "PASS", reasons: [] }, ai: { state: "STALE", findings: [], total: 0 },
-    checkedScope: [], gaps: ["검사 영수증이 오래됐다", "AI 리뷰가 오래됐다"],
+    checkedScope: [], gaps: ["검사 기록이 오래됐다", "AI 리뷰가 오래됐다"],
     options: [{ answer: "approve", label: "승인", effect: "승인 입력" }],
   };
   const version = { version: 1, state, issuedViewHash: "view", fresh: true, applied: false, answer: "approve", answeredBy: "사람" };
@@ -65,7 +65,7 @@ function assertFirst(src = source) {
   assert.ok(text(first).includes("결정 카드 받기"), "행동 줄은 모든 가변 근거보다 앞에 둔다");
 }
 test("저장소 카드의 첫 줄에 다음 행동이 있다", () => assertFirst());
-test("reject: 행동 줄을 빈틈 뒤로 돌린 원본 밖 사본은 구조 시험에 실패한다", () => {
+test("reject: 행동 줄을 미확인 항목 뒤로 돌린 원본 밖 사본은 구조 시험에 실패한다", () => {
   const start = source.indexOf("          {((noDecision === null && needIssue(st)) || applyTarget !== null) && (");
   const end = source.indexOf("\n          <div className=\"flex items-start gap-3\">", start);
   assert.ok(start >= 0 && end > start);

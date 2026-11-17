@@ -39,15 +39,15 @@ export async function testTemplate(app: App, templateId: string, actor: string):
   try {
     // Find only (same rule as the real read and doctor) — never run the CLI or ask its version here.
     if (!findCli(tpl.spec.program, childEnv(app.env))) throw new CliProblemError("cli-missing", CLI_TEXT.missingEntry);
-    pass("cli", moduleEntry(tpl.spec.program) ? "python 을 찾았어요 — 모듈 설치 여부는 ③ 응답에서 확인해요" : "셸 없이 실행할 CLI 파일을 찾았어요"); phase = "credentials";
+    pass("cli", moduleEntry(tpl.spec.program) ? "python 을 찾았어요 - 모듈 설치 여부는 ③ 응답에서 확인해요" : "셸 없이 실행할 CLI 파일을 찾았어요"); phase = "credentials";
     const credentials = await loadCredentials(app, s, tpl.spec);
-    pass("credentials", s.connection.kind === "cli-template" && s.connection.auth.kind === "keys" ? "필요한 금고 필드를 읽었어요" : "CLI 로그인 응답을 확인해요"); phase = "response";
+    pass("credentials", s.connection.kind === "cli-template" && s.connection.auth.kind === "keys" ? "필요한 시크릿 저장소 필드를 읽었어요" : "CLI 로그인 응답을 확인해요"); phase = "response";
     const events = await templateRead(app, s, tpl, credentials, { start: s.cursor.since, end: app.now().getTime() }, () => check(runId), {
-      response: () => { pass("response", "CLI 응답 완료(종료 코드 0, 잘림 없음) — 남은 페이지는 ④에서 확인해요"); phase = "parse"; },
+      response: () => { pass("response", "CLI 응답 완료(종료 코드 0, 잘림 없음) - 남은 페이지는 ④에서 확인해요"); phase = "parse"; },
       parsed: async events => {
-        pass("parse", `로그 ${events.length}줄을 해석했어요 — ${tpl.spec.cli === "aws" && tpl.spec.args[1] === "get-log-events" ? "전진 토큰 반복으로 끝 확인" : "남은 페이지 없음"}`); phase = "errors";
+        pass("parse", `로그 ${events.length}줄을 해석했어요 - ${tpl.spec.cli === "aws" && tpl.spec.args[1] === "get-log-events" ? "전진 토큰 반복으로 끝 확인" : "남은 페이지 없음"}`); phase = "errors";
         const pieces = await errorsInMessages(events, s);
-        pass("errors", events.length ? `에러 줄 수 ${pieces.length}` : "에러 줄 수 0 — 시간 창 안에 로그가 없거나 필터가 좁아요"); phase = "sample";
+        pass("errors", events.length ? `에러 줄 수 ${pieces.length}` : "에러 줄 수 0 - 시간 창 안에 로그가 없거나 필터가 좁아요"); phase = "sample";
       },
     });
     const sample = events.flatMap(e => e.text.split(/\r?\n/)).slice(0, 20).join("\n").slice(0, 2000);
@@ -73,7 +73,7 @@ export async function testTemplate(app: App, templateId: string, actor: string):
       // The test is a real run: record it on the source too, so a later re-test that says nothing about authentication
       // replaces this version's report but cannot erase the login evidence (Codex delta5).
       if (outcome) { const cur = getSource(app, s.id); recordRun(cur, { at: report.at, templateId, outcome }); saveSource(app, cur); }
-      endRun(app, runId, { status: report.ok ? "succeeded" : "failed", outcome: "template-tested", summary: "명령 틀 시험 읽기 6단계", usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costStatus: "unpriced" });
+      endRun(app, runId, { status: report.ok ? "succeeded" : "failed", outcome: "template-tested", summary: "명령 템플릿 시험 읽기 6단계", usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costStatus: "unpriced" });
       app.bus.emit("observe", { id: s.id, projectId: s.projectId });
     } finally { run(app.db, "UPDATE observe_sources SET busy_run = NULL WHERE id = ? AND busy_run = ?", s.id, runId); }
   }

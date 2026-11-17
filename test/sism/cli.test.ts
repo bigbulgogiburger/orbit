@@ -50,13 +50,13 @@ test("orbit sm: 정책·고객사·잇기·요청(기한)·공수(미확정)·�
   assert.equal(rep.code, 0, rep.err);
   assert.ok(existsSync(file));
   const md = readFileSync(file, "utf8");
-  assert.match(md, /# 월간 운영 보고서 — 가상고객-CLI 2026-10/);
-  assert.match(md, /\| 미확정\(추정 — 합계에 넣지 않음\) \| 1시간 30분 \| 1 \|/);
+  assert.match(md, /# 월간 운영 보고서 - 가상고객-CLI 2026-10/);
+  assert.match(md, /\| 미확정\(추정 - 합계에 넣지 않음\) \| 1시간 30분 \| 1 \|/);
   const html = await run("sm", "report", "--customer", cus.id, "--month", "2026-10", "--format", "html");
   assert.match(html.out, /^<!doctype html>/);
 });
 
-test("reject: orbit sm 의 틀린 입력은 종료 2, 모르는 명령·빠진 옵션은 64 — 아무것도 만들지 않는다", async () => {
+test("reject: orbit sm 의 틀린 입력은 종료 2, 모르는 명령·빠진 옵션은 64 - 아무것도 만들지 않는다", async () => {
   const home = tmp("orbit-sm-cli-");
   const run = cli(home);
   const p = (await run("project", "add", "운영-거절", "--json")).json().project as { id: string };

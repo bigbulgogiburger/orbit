@@ -91,14 +91,14 @@ test("github-c1: 결정 이벤트에 GitHub 호스트 답이 있고 observation 
   assert.equal(f.records.observation, null);
 });
 
-test("gitlab-legacy·git-only-airgap: 머지 관측이 parseMergeObservation 을 통과하고 via 는 orbit-merge", () => {
+test("gitlab-legacy·git-only-airgap: 머지 모니터링이 parseMergeObservation 을 통과하고 via 는 orbit-merge", () => {
   for (const name of ["gitlab-legacy", "git-only-airgap"]) {
     const obs = parseMergeObservation(load(name).records.observation);
     assert.equal(obs.via, "orbit-merge", name);
   }
 });
 
-test("gitlab-legacy·git-only-airgap: 머지 관측이 게이트 입력과 맞물린다(옛 끝 = 기대 목표, 합친 tree = resultTree)", () => {
+test("gitlab-legacy·git-only-airgap: 머지 모니터링이 게이트 입력과 맞물린다(옛 끝 = 기대 목표, 합친 tree = resultTree)", () => {
   for (const name of ["gitlab-legacy", "git-only-airgap"]) {
     const f = load(name);
     const input = parseMergeGateInput(rawInput(f));

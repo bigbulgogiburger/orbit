@@ -28,7 +28,7 @@ test("ORB89: 기본·이전 저장 프로필은 그대로 읽고 argv 는 한 �
   app.db.close();
 });
 
-test("ORB89: 리터럴 두 값만 받고 다른 두뇌에는 user 도 거절한다", () => {
+test("ORB89: 리터럴 두 값만 받고 다른 모델에는 user 도 거절한다", () => {
   for (const windowsSandbox of ["user", "unelevated"]) assert.equal(parseProfile(input({ windowsSandbox })).windowsSandbox, windowsSandbox);
   for (const windowsSandbox of [null, "", "elevated", "danger-full-access", "unelevated -s danger-full-access", true, 0, [], {}]) {
     assert.throws(() => parseProfile(input({ windowsSandbox })), /Windows 샌드박스/);
@@ -96,7 +96,7 @@ test("ORB89: 실제 어댑터 argv 에 선택한 상수 한 쌍만 붙이고 기
 test("ORB89: #88 두 실패 갈래가 Orbit 의 선택 칸과 격리 약함을 안내한다", () => {
   for (const aggregated_output of ["Failed to create unified exec process: helper_unknown_error: setup refresh had errors", "Failed to create unified exec process: CreateProcessWithLogonW failed: 1385"]) {
     const message = codexSandboxFailure({ type: "command_execution", status: "failed", exit_code: -1, aggregated_output }, (s) => s);
-    assert.match(message ?? "", /Orbit 두뇌 설정.*Windows 샌드박스.*unelevated.*격리 약함/);
+    assert.match(message ?? "", /Orbit 모델 설정.*Windows 샌드박스.*unelevated.*격리 약함/);
   }
 });
 

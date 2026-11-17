@@ -41,7 +41,7 @@ route("GET", "/api/clarify", ({ app, query, person }) => {
     const agentId = query.get("agentId");
     const workItemId = query.get("workItemId");
     if (agentId === null && workItemId === null) throw new OrbitError("BAD_INPUT", "agentId 나 workItemId 를 주세요");
-    const sessions = listSessions(app, { purpose, ...(agentId !== null ? { agentId: idOf(agentId, "에이전트") } : {}), ...(workItemId !== null ? { workItemId: idOf(workItemId, "일감") } : {}) }).map(viewOf);
+    const sessions = listSessions(app, { purpose, ...(agentId !== null ? { agentId: idOf(agentId, "에이전트") } : {}), ...(workItemId !== null ? { workItemId: idOf(workItemId, "이슈") } : {}) }).map(viewOf);
     // 화면이 입력·[맡기기]를 보일지 — 서버가 다시 검사한다(이 값은 표시용).
     let canChat = false;
     if (agentId !== null) { try { canChat = canApprove(app, person.id, getAgent(app, idOf(agentId, "에이전트")).projectId); } catch { canChat = false; } }
@@ -73,7 +73,7 @@ route("POST", "/api/clarify/:id/draft", ({ app, params, person, actor }) => clar
 route("POST", "/api/clarify/:id/close", ({ app, params, person, actor }) => closeClarify(app, sessionFor(app, person, params.id).id, actor));
 route("PUT", "/api/clarify/:id/saved", ({ app, params, body, person, actor }) => {
   const s = sessionFor(app, person, params.id);
-  if (s.purpose !== "agent") throw new OrbitError("BAD_INPUT", "일감 대화는 맡기기(commit)로만 저장해요");
+  if (s.purpose !== "agent") throw new OrbitError("BAD_INPUT", "이슈 대화는 위임(commit)로만 저장해요");
   let agent: { id: string; projectId: string | null };
   try { agent = getAgent(app, idOf(body.agentId, "에이전트")); } catch { throw new OrbitError("NOT_FOUND", "그 에이전트가 없어요"); }
   mustManage(app, person, agent.projectId);
@@ -89,11 +89,11 @@ const COMMIT_KEYS = ["title", "body", "kind", "priority"];
  */
 route("POST", "/api/clarify/:id/commit", async ({ app, params, body, person, actor }) => {
   const s = getSession(app, idOf(params.id, "대화"));
-  if (s.purpose !== "work") throw new OrbitError("BAD_INPUT", "에이전트 만들기 대화는 맡기지 않아요");
+  if (s.purpose !== "work") throw new OrbitError("BAD_INPUT", "에이전트 만들기 대화는 위임하지 않아요");
   mustApprove(app, person, s.projectId);
   const extra = Object.keys(body).filter((k) => !COMMIT_KEYS.includes(k));
-  if (extra.length > 0) throw new OrbitError("BAD_INPUT", `맡기기에 받지 않는 칸이에요: ${extra.slice(0, 5).join(", ")}`);
-  if (s.status !== "drafted") throw new OrbitError("CONFLICT", "초안이 나온 대화만 맡길 수 있어요(이미 맡겼거나 닫혔거나 아직 대화 중)");
+  if (extra.length > 0) throw new OrbitError("BAD_INPUT", `위임에 받지 않는 칸이에요: ${extra.slice(0, 5).join(", ")}`);
+  if (s.status !== "drafted") throw new OrbitError("CONFLICT", "초안이 나온 대화만 위임할 수 있어요(이미 맡겼거나 닫혔거나 아직 대화 중)");
   if (s.projectId === null || s.agentId === null) throw new OrbitError("CONFLICT", "에이전트·프로젝트가 없는 대화예요");
   // 사람 글이라도 비밀은 가린다(대화 글과 같은 규칙) — 일감 본문에 원문 비밀이 남지 않게.
   const title = humanText(body.title, app.env, 200);
@@ -105,7 +105,7 @@ route("POST", "/api/clarify/:id/commit", async ({ app, params, body, person, act
     // 일감 만들기와 대화 잇기는 한 덩어리 — 잇지 못하면 일감도 남지 않는다(두 번 만들어지는 틈이 없다).
     workId = tx(app.db, () => {
       const w = createWork(app, { projectId: s.projectId!, title, body: text, kind: body.kind, priority: body.priority, assigneeAgentId: s.agentId, source: "local" }, actor);
-      if (!linkWork(app, s.id, owner, w.id)) throw new OrbitError("CONFLICT", "대화를 일감에 잇지 못했어요");
+      if (!linkWork(app, s.id, owner, w.id)) throw new OrbitError("CONFLICT", "대화를 이슈에 연결하지 못했어요");
       audit(app, actor, "clarify.commit", s.id, { purpose: "work", workItemId: w.id, agentId: s.agentId });
       exportNewWork(app, w.id, "chat"); // ORB-236 스위치를 켠 트래커에도
       return w.id;
@@ -117,7 +117,7 @@ route("POST", "/api/clarify/:id/commit", async ({ app, params, body, person, act
   const w = getWork(app, workId);
   let delegate: { runId: string | null; status: string; hold: string | null; error?: { code: string; message: string } };
   try {
-    const started = await beginDelegate(app, { workItemId: w.id, agentId: s.agentId, repoRoot: null, seenVersion: w.version, actor, trigger: "human", reason: "대화에서 사람이 맡김", beforeStart: () => mustApprove(app, person, w.projectId) });
+    const started = await beginDelegate(app, { workItemId: w.id, agentId: s.agentId, repoRoot: null, seenVersion: w.version, actor, trigger: "human", reason: "대화에서 사람이 위임", beforeStart: () => mustApprove(app, person, w.projectId) });
     delegate = { runId: started.runId, status: started.status, hold: started.hold };
   } catch (e) {
     if (!(e instanceof OrbitError)) throw e;

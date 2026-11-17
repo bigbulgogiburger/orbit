@@ -12,7 +12,7 @@ export type BrainKind = (typeof BRAIN_KINDS)[number];
  */
 export const NO_TOOL_CHAT_KINDS: readonly string[] = ["claude-code", "codex", "orbit", "fake"];
 export const noToolChat = (p: { kind: string; unsupported?: boolean }): boolean => p.unsupported !== true && NO_TOOL_CHAT_KINDS.includes(p.kind);
-export const noToolChatRefusal = (what: string): string => `이 두뇌는 더 지원하지 않는 종류라 ${what}에 쓸 수 없어요 — Claude Code·Codex·API 두뇌를 골라 주세요`;
+export const noToolChatRefusal = (what: string): string => `이 모델은 더 지원하지 않는 종류라 ${what}에 쓸 수 없어요 - Claude Code·Codex·API 모델을 골라 주세요`;
 export type BrainAuth = { mode: "cli-login" | "vault-key" | "env"; env?: string };
 export type WindowsSandbox = "user" | "unelevated";
 export const CODEX_WEAK_ISOLATION = "격리 약함(관리자 설정 없는 codex Windows 샌드박스)";

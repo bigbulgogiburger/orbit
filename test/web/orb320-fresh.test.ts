@@ -20,7 +20,7 @@ const ui = (p: string): string => readFileSync(join(ROOT, "ui", "src", p), "utf8
 const src = (p: string): string => readFileSync(join(ROOT, "src", p), "utf8");
 const brain = (o: Partial<Brain> = {}): Brain => ({ name: "codex", kind: "codex", label: "codex", model: null, permission: "workspace-write", timeoutSec: 600, auth: { mode: "cli-login" }, ...o });
 
-test("ORB-320 1 [Major] 두뇌 카드가 서버가 보관한 마지막 연결 확인을 읽는다 — 홈 첫 세팅과 같은 판정·같은 말", () => {
+test("ORB-320 1 [Major] 모델 카드가 서버가 보관한 마지막 연결 확인을 읽는다 - 홈 첫 세팅과 같은 판정·같은 말", () => {
   const b = brain({ lastProbe: { status: "pass", at: "2026-11-16T05:00:00.000Z" } });
   assert.deepEqual(savedProbe(b), { status: "pass", at: "2026-11-16T05:00:00.000Z" });
   assert.equal(statusFor(b, {}), "pass", "홈 첫 세팅 판정과 다르다");
@@ -39,19 +39,19 @@ test("ORB-320 1 [Major] 두뇌 카드가 서버가 보관한 마지막 연결 �
   assert.match(ui("lib/setup.ts"), /return savedProbe\(b\)\?\.status;/);
 });
 
-test("ORB-320 2 두뇌 고르기 이름표 — '이름 · 종류 · 로그인 · 모델' 한 꼴, 'codex — codex' 없음(양식 두 곳)", () => {
+test("ORB-320 2 모델 고르기 이름표 - '이름 · 종류 · 로그인 · 모델' 한 꼴, 'codex - codex' 없음(양식 두 곳)", () => {
   assert.equal(brainPickText(brain()), `codex · ${brainKindText(brain())} · ${authChip(brain()).text} · 기본 모델`);
   const t = brainPickText(brain({ model: "gpt-x" }));
-  assert.doesNotMatch(t, / — /);
+  assert.doesNotMatch(t, / - /);
   assert.equal(t.split("codex").length - 1, 1, "이름을 두 번 썼다");
   assert.match(t, /· 모델 gpt-x$/);
   for (const f of ["components/create-dialogs.tsx", "pages/org.tsx"]) {
-    assert.doesNotMatch(ui(f), /`\$\{b\.name\} — \$\{b\.label\}`/, f);
+    assert.doesNotMatch(ui(f), /`\$\{b\.name\} - \$\{b\.label\}`/, f);
     assert.match(ui(f), /brainPickText\(b\)/, f);
   }
 });
 
-test("ORB-320 3 은퇴한 에이전트 — 깨우기 간격·새 오브·하트비트 안내 대신 '은퇴해서 더 일하지 않아요', 은퇴 뒤 알림", () => {
+test("ORB-320 3 은퇴한 에이전트 - 깨우기 간격·새 오브·하트비트 안내 대신 '은퇴해서 더 일하지 않아요', 은퇴 뒤 알림", () => {
   const org = ui("pages/org.tsx");
   assert.match(org, /export const RETIRED_NOTE = "은퇴해서 더 일하지 않아요/);
   assert.match(org, /ok=\{retiredToast\(a\.name\)/, "은퇴 뒤 알림이 없다"); // ORB-329 4: 알림은 띠와 다른 말(한 일만)
@@ -63,7 +63,7 @@ test("ORB-320 3 은퇴한 에이전트 — 깨우기 간격·새 오브·하트�
   assert.match(org, /: canManage && <p role="status"/);
 });
 
-test("ORB-320 4 두뇌 카드 단추 줄 — 종류와 상관없이 윗줄 확인, 아랫줄 고치기·지우기", () => {
+test("ORB-320 4 모델 카드 단추 줄 - 종류와 상관없이 윗줄 확인, 아랫줄 고치기·지우기", () => {
   const page = ui("pages/brains.tsx");
   const box = page.slice(page.indexOf('data-testid="brain-actions"'), page.indexOf("</article>", page.indexOf('data-testid="brain-actions"')));
   const top = box.indexOf('<div className="flex flex-wrap items-center gap-2">');
@@ -78,19 +78,19 @@ test("ORB-320 4 두뇌 카드 단추 줄 — 종류와 상관없이 윗줄 확�
   assert.match(below, /<DeleteBrain/);
 });
 
-test("ORB-320 5·6 같은 말 한 번·단추 이름은 「」로 실제 이름 — 키 거절, 폴더 찾기", () => {
-  const t = keyRejectText(new Error("금고 잠김"), "sk-secret");
+test("ORB-320 5·6 같은 말 한 번·단추 이름은 「」로 실제 이름 - 키 거절, 폴더 찾기", () => {
+  const t = keyRejectText(new Error("시크릿 저장소 잠김"), "sk-secret");
   assert.match(t, /「키 저장」을 누르면 키만 보내요/);
   assert.doesNotMatch(t, /저장을 누르면/);
-  assert.match(ui("components/brain-dialog.tsx"), /\{keyProblem === null \? "두뇌는 이미 저장했어요\. 지금은 키만 다시 넣을 수 있어요 — " : ""\}다른 설정은/);
+  assert.match(ui("components/brain-dialog.tsx"), /\{keyProblem === null \? "모델은 이미 저장했어요\. 지금은 키만 다시 넣을 수 있어요 - " : ""\}다른 설정은/);
   const dialogs = ui("components/create-dialogs.tsx");
   assert.match(dialogs, /경로를 모르면 「폴더 찾기」로/);
   assert.doesNotMatch(dialogs, /\[폴더 찾기\]/);
 });
 
-test("ORB-320 7·14 실행 줄 — 예산 없음으로 막힌 대화는 이유 한 번(딱딱한 '미설정' 없이), '자료로 받았어요' 대신 무엇을 했는지", () => {
+test("ORB-320 7·14 실행 줄 - 예산 없음으로 막힌 대화는 이유 한 번(딱딱한 '미설정' 없이), '자료로 받았어요' 대신 무엇을 했는지", () => {
   assert.equal(heldRunError("BUDGET_UNSET"), "되묻기 대화가 예산을 아직 정하지 않아 멈췄어요");
-  const held = { kind: "manual", status: "held", outcome: "BUDGET_UNSET", error: "되묻기 대화가 예산 미설정으로 멈췄어요 — 예산을 정하세요", refs: { clarify: { id: "c", purpose: "agent", turn: 0 } } };
+  const held = { kind: "manual", status: "held", outcome: "BUDGET_UNSET", error: "되묻기 대화가 예산 미설정으로 멈췄어요 - 예산을 정하세요", refs: { clarify: { id: "c", purpose: "agent", turn: 0 } } };
   const line = runLine(held);
   assert.equal(line.reason, null, "같은 이유를 두 번 말한다");
   assert.match(line.text, /^예산이 정해지지 않아 시작하지 않았어요/);
@@ -115,16 +115,16 @@ test("ORB-320 8 막힌 대화는 보내기·Enter·초안 단추를 끄고 이�
   assert.match(STUCK_WHY, /「다시 보낼게요」/);
 });
 
-test("ORB-320 9 홈 빈틈 카드 — 제목이 프로젝트 이름과 같으면 무엇이 빈틈인지가 제목", () => {
-  assert.deepEqual(titledByWhy("UAT45-rc-proj", "검사 규칙(.orbit/policy.json)이 없어요 — 저장소 화면에서 만드는 법과 예시를 보세요", "UAT45-rc-proj"), { title: "검사 규칙(.orbit/policy.json)이 없어요", body: "저장소 화면에서 만드는 법과 예시를 보세요" });
+test("ORB-320 9 홈 미확인 항목 카드 - 제목이 프로젝트 이름과 같으면 무엇이 미확인 항목인지가 제목", () => {
+  assert.deepEqual(titledByWhy("UAT45-rc-proj", "검사 규칙(.orbit/policy.json)이 없어요 - 저장소 화면에서 만드는 법과 예시를 보세요", "UAT45-rc-proj"), { title: "검사 규칙(.orbit/policy.json)이 없어요", body: "저장소 화면에서 만드는 법과 예시를 보세요" });
   assert.deepEqual(titledByWhy("p", "결정해 주세요", "p"), { title: "결정해 주세요", body: "" });
   // 이름이 다르면(저장소 이름이 붙은 제목 등) 그대로
-  assert.deepEqual(titledByWhy("p · repo", "빈틈 1개 — x", "p"), { title: "p · repo", body: "빈틈 1개 — x" });
+  assert.deepEqual(titledByWhy("p · repo", "미확인 항목 1개 - x", "p"), { title: "p · repo", body: "미확인 항목 1개 - x" });
   assert.deepEqual(titledByWhy("p", "", "p"), { title: "p", body: "" });
   assert.match(ui("pages/home.tsx"), /\.\.\.titledByWhy\(attentionTitle\(i\), attentionBody\(i, estop\?\.now\)[^\n]*dir\.projectOf\(i\.projectId\)\?\.name\),/);
 });
 
-test("ORB-320 10·11 두뇌 0개 — 양식 「만들기」의 이유는 진짜 막힌 이유(두뇌 없음)", () => {
+test("ORB-320 10·11 모델 0개 - 양식 「만들기」의 이유는 진짜 막힌 이유(모델 없음)", () => {
   assert.equal(agentFormWhy({ role: "lead", projectId: "", brain: "" }, true), AGENT_NEED_BRAIN);
   assert.match(AGENT_NEED_BRAIN, /\.$/, "문장 끝 마침표");
   // 두뇌가 있으면 예전 판단 그대로
@@ -132,7 +132,7 @@ test("ORB-320 10·11 두뇌 0개 — 양식 「만들기」의 이유는 진짜 
   assert.equal(agentFormWhy({ role: "builder", projectId: "p1", brain: "codex" }, true), null);
 });
 
-test("ORB-320 13 환경변수 두뇌 표지에 변수 이름 — 「고치기」를 열지 않아도", () => {
+test("ORB-320 13 환경변수 모델 표지에 변수 이름 - 「고치기」를 열지 않아도", () => {
   const chip = authChip(brain({ kind: "orbit", auth: { mode: "env", env: "ANTHROPIC_API_KEY" }, options: { keyEnv: "ANTHROPIC_API_KEY" } }));
   assert.equal(chip.sym, "$");
   assert.match(chip.text, /^환경변수 ANTHROPIC_API_KEY$/);
@@ -140,7 +140,7 @@ test("ORB-320 13 환경변수 두뇌 표지에 변수 이름 — 「고치기」
   assert.match(ui("pages/brains.tsx"), /<Tone tone=\{auth\.tone\} title=\{auth\.text\}>/);
 });
 
-test("ORB-320 15 #/work 빈 칸 — 제목 아래 할 일 설명, 「새 일감」이 꺼진 이유 한 줄", () => {
+test("ORB-320 15 #/work 빈 칸 - 제목 아래 할 일 설명, 「새 이슈」이 꺼진 이유 한 줄", () => {
   assert.match(WORK_NEED_PROJECT.hint, /저장소를 붙이면 프로젝트가 같이 생기고/);
   const w = ui("pages/work.tsx");
   assert.match(w, /title=\{WORK_NEED_PROJECT\.title\}\s*hint=\{WORK_NEED_PROJECT\.hint\}/);
@@ -180,9 +180,9 @@ function chatHarness(session: unknown) {
 }
 const textOf = (n: unknown): string => (Array.isArray(n) ? n.map(textOf).join("") : typeof n === "object" && n !== null && "children" in n ? textOf((n as VNode).children) : n === null || n === undefined || typeof n === "boolean" ? "" : String(n));
 
-test("ORB-320 8 동작 — 막힌 대화에서 남은 질문의 보기·초안·보내기 모두 보내지 않고, 「다시 보낼게요」 뒤에만 보낸다(Codex r1)", async () => {
+test("ORB-320 8 동작 - 막힌 대화에서 남은 질문의 보기·초안·보내기 모두 보내지 않고, 「다시 보낼게요」 뒤에만 보낸다(Codex r1)", async () => {
   const question = { role: "assistant", text: "어떤 역할?", question: { text: "역할", options: [{ label: "리뷰 담당", description: "" }, { label: "구현 담당", description: "" }], recommended: 0 } };
-  const held = { role: "assistant", text: "예산을 아직 정하지 않아 멈췄어요 — 예산을 정한 뒤 다시 보내 주세요", held: true, code: "BUDGET_UNSET" };
+  const held = { role: "assistant", text: "예산을 아직 정하지 않아 멈췄어요 - 예산을 정한 뒤 다시 보내 주세요", held: true, code: "BUDGET_UNSET" };
   const session = { id: "clr-1", purpose: "agent", projectId: null, agentId: null, brain: "b", status: "open", asked: 1, maxAsk: 20, busy: null, chat: [question, held], draft: null, missing: [], slotLabels: {} };
   const h = chatHarness(session);
   let tree = h.render();

@@ -96,8 +96,8 @@ const done = () => {
   line({ type: "item.completed", item: { type: "agent_message", text: "ok" } });
   line({ type: "turn.completed", usage: { input_tokens: 1, output_tokens: 1 } });
 };
-// codex 어댑터가 먼저 부르는 격리 목록(#41: mcp list --json · features list) — MCP 서버는 빈 목록, 기능은 실제 codex 모양 한 줄
-// (#42: 기능 줄을 하나도 못 읽으면 HOLD 라 빈 답이면 두뇌가 돌지 않는다).
+// codex 어댑터가 먼저 부르는 격리 목록(#41: mcp list --json · features list) - MCP 서버는 빈 목록, 기능은 실제 codex 모양 한 줄
+// (#42: 기능 줄을 하나도 못 읽으면 HOLD 라 빈 답이면 모델이 돌지 않는다).
 const argv = process.argv.slice(2);
 if (!argv.includes("exec") && argv.includes("list")) {
   process.stdout.write(argv.includes("mcp") ? "[]" : "apps                                     stable             true\\n");
@@ -163,7 +163,7 @@ function exited(c: ChildProcess, ms: number): Promise<boolean> {
 }
 
 // ── Codex 재현(runStream·어댑터) ─────────────────────────
-test("Codex 재현: 두뇌가 detached·stdio ignore 자식을 띄우고 곧바로 성공 종료해도 자식을 끝내고 확인한다 — 늦은 파일이 생기지 않는다", { skip }, async () => {
+test("Codex 재현: 모델이 detached·stdio ignore 자식을 띄우고 곧바로 성공 종료해도 자식을 끝내고 확인한다 - 늦은 파일이 생기지 않는다", { skip }, async () => {
   const { dir, cli, out } = brainDir();
   const r = await runStream({ cli, args: [], cwd: dir, env: brainEnv(process.env, profile()), stdin: "MODE=orphan", timeoutSec: 60, inactivitySec: 60, onLine: () => {} });
   const child = pidIn(`${out}.pid`);
@@ -177,7 +177,7 @@ test("Codex 재현: 두뇌가 detached·stdio ignore 자식을 띄우고 곧바�
   assert.equal(existsSync(out), false, "끝났어야 할 자식이 늦게 파일을 썼다");
 });
 
-test("Codex 재현(어댑터): 같은 상황에서 codex 어댑터는 completed 이고 공급자 멈춤이 확인돼야 HOLD 가 아니다 — 자식은 실제로 끝났다", { skip }, async () => {
+test("Codex 재현(어댑터): 같은 상황에서 codex 어댑터는 completed 이고 공급자 멈춤이 확인돼야 HOLD 가 아니다 - 자식은 실제로 끝났다", { skip }, async () => {
   const { dir, cli, out } = brainDir();
   const r = await codexAdapter.run(profile({ kind: "codex", cli, timeoutSec: 60, inactivitySec: 60 }), { prompt: "MODE=orphan", cwd: dir }, process.env);
   const child = pidIn(`${out}.pid`);
@@ -189,7 +189,7 @@ test("Codex 재현(어댑터): 같은 상황에서 codex 어댑터는 completed 
   assert.equal(existsSync(out), false, "끝났어야 할 자식이 늦게 파일을 썼다");
 });
 
-test("중간 부모 사슬: 뿌리 → 중간(detached, 바로 종료) → 손주(detached, 늦게 씀) — 부모 pid 사슬이 끊겨도 손주를 끝낸다", { skip }, async () => {
+test("중간 부모 사슬: 뿌리 → 중간(detached, 바로 종료) → 손주(detached, 늦게 씀) - 부모 pid 사슬이 끊겨도 손주를 끝낸다", { skip }, async () => {
   const { dir, cli, out } = brainDir();
   const r = await runStream({ cli, args: [], cwd: dir, env: brainEnv(process.env, profile()), stdin: "MODE=chain", timeoutSec: 60, inactivitySec: 60, onLine: () => {} });
   const mid = pidIn(`${out}.mid`);
@@ -204,7 +204,7 @@ test("중간 부모 사슬: 뿌리 → 중간(detached, 바로 종료) → 손�
   assert.equal(existsSync(out), false, "끝났어야 할 손주가 늦게 파일을 썼다");
 });
 
-test("중단: 두뇌가 남긴 detached 자식까지 상자째 끊고 cancelled · treeStopped", { skip }, async () => {
+test("중단: 모델이 남긴 detached 자식까지 상자째 끊고 cancelled · treeStopped", { skip }, async () => {
   const { dir, cli, out } = brainDir();
   const ac = new AbortController();
   const got: string[] = [];
@@ -231,7 +231,7 @@ test("중단: 두뇌가 남긴 detached 자식까지 상자째 끊고 cancelled 
   assert.equal(existsSync(out), false);
 });
 
-test("reject: 작업 개체 보조 프로세스를 못 띄우면 두뇌는 돌지만 treeStopped=false(→ HOLD) 이고 이유를 stderr 에 남긴다", { skip }, async () => {
+test("reject: 작업 개체 보조 프로세스를 못 띄우면 모델은 돌지만 treeStopped=false(→ HOLD) 이고 이유를 stderr 에 남긴다", { skip }, async () => {
   const { dir, cli } = brainDir();
   const got: string[] = [];
   const r = await runStream({
@@ -247,12 +247,12 @@ test("reject: 작업 개체 보조 프로세스를 못 띄우면 두뇌는 돌�
   });
   assert.equal(r.exitCode, 0);
   assert.equal(r.closed, true);
-  assert.equal(got.length, 4, "두뇌는 그래도 돌아야 한다");
+  assert.equal(got.length, 4, "모델은 그래도 돌아야 한다");
   assert.equal(r.treeStopped, false);
   assert.match(r.stderr, /작업 개체를 만들지 못했어요/);
 });
 
-test("정상: 자손 없이 끝난 두뇌는 상자가 비어 treeStopped=true", { skip }, async () => {
+test("정상: 자손 없이 끝난 모델은 상자가 비어 treeStopped=true", { skip }, async () => {
   const { dir, cli } = brainDir();
   const r = await runStream({ cli, args: [], cwd: dir, env: brainEnv(process.env, profile()), stdin: "MODE=plain", timeoutSec: 60, inactivitySec: 60, onLine: () => {} });
   assert.equal(r.exitCode, 0);
@@ -260,7 +260,7 @@ test("정상: 자손 없이 끝난 두뇌는 상자가 비어 treeStopped=true",
   assert.doesNotMatch(r.stderr, /작업 개체/);
 });
 
-test("보조 프로세스 환경: 출발대는 Orbit 부모 환경(토큰·NODE_OPTIONS)을 물려받지 않고, 두뇌는 runStream 이 받은 env 를 그대로 받는다", { skip }, async () => {
+test("보조 프로세스 환경: 출발대는 Orbit 부모 환경(토큰·NODE_OPTIONS)을 물려받지 않고, 모델은 runStream 이 받은 env 를 그대로 받는다", { skip }, async () => {
   const { dir, cli } = brainDir();
   // 덫: 부모 환경을 그대로 물려받은 node 는 NODE_OPTIONS 의 --require 로 이 파일을 먼저 실행해 자기 환경 이름을 남긴다.
   const trap = join(dir, "trap.cjs");
@@ -282,10 +282,10 @@ test("보조 프로세스 환경: 출발대는 Orbit 부모 환경(토큰·NODE_
     const r = await runStream({ cli, args: [], cwd: dir, env, stdin: "MODE=plain", timeoutSec: 60, inactivitySec: 60, onLine: () => {} });
     assert.equal(r.exitCode, 0, r.stderr);
     assert.equal(r.treeStopped, true, r.stderr);
-    assert.equal(dumps().length, 1, "출발대(또는 두뇌)가 Orbit 부모 환경의 NODE_OPTIONS 를 물려받았다");
+    assert.equal(dumps().length, 1, "출발대(또는 모델)가 Orbit 부모 환경의 NODE_OPTIONS 를 물려받았다");
     const brainKeys = JSON.parse(readFileSync(join(dir, "env.json"), "utf8")) as string[];
-    assert.ok(brainKeys.includes("ORBIT_BRAIN"), "두뇌는 runStream 이 받은 env(brainEnv 로 거른 것)를 받아야 한다");
-    assert.ok(brainKeys.includes("ANTHROPIC_API_KEY"), "프로필이 이름으로 허락한 모델 키는 두뇌에 간다");
+    assert.ok(brainKeys.includes("ORBIT_BRAIN"), "모델은 runStream 이 받은 env(brainEnv 로 거른 것)를 받아야 한다");
+    assert.ok(brainKeys.includes("ANTHROPIC_API_KEY"), "프로필이 이름으로 허락한 모델 키는 모델에 간다");
     assert.equal(brainKeys.includes("GITHUB_TOKEN"), false);
     assert.equal(brainKeys.includes("NODE_OPTIONS"), false);
   } finally {
@@ -324,7 +324,7 @@ test("상자: 넣은 프로세스가 detached 로 띄운 손주까지 세고, se
   }
 });
 
-test("상자 닫힘: 상자를 닫으면(핸들이 닫힘) 상자 안 프로세스도 끝난다 — 데몬이 죽은 경우는 아래 강제 종료 시험", { skip }, async () => {
+test("상자 닫힘: 상자를 닫으면(핸들이 닫힘) 상자 안 프로세스도 끝난다 - 데몬이 죽은 경우는 아래 강제 종료 시험", { skip }, async () => {
   const j = await openOk();
   const p = spawn(process.execPath, ["-e", "setTimeout(() => {}, 20000)"], { stdio: "ignore" });
   assert.ok(p.pid !== undefined);
@@ -389,7 +389,7 @@ test("보조 하나가 상자 여럿: 12개를 한꺼번에 열어도 준비 상
   }
 });
 
-test("데몬이 강제로 죽으면(보조의 stdin 이 닫힘) 보조가 쥔 모든 상자의 프로세스가 끝난다 — 상자를 닫지 못하고 죽어도 고아가 남지 않는다", { skip }, async () => {
+test("데몬이 강제로 죽으면(보조의 stdin 이 닫힘) 보조가 쥔 모든 상자의 프로세스가 끝난다 - 상자를 닫지 못하고 죽어도 고아가 남지 않는다", { skip }, async () => {
   const dir = tmpDir();
   const holder = join(dir, "holder.mjs");
   // 상자 두 개에 30초짜리 detached 프로세스를 하나씩 넣고 pid 를 알린 뒤 그대로 기다린다(닫지 않는다).
@@ -512,7 +512,7 @@ for (const [name, thrown, said] of CASES) {
 /** 같은 가짜 두뇌를 셸 없이 띄운다: 실행 파일은 node.exe, 인자는 brain.cjs 경로(한글·공백 폴더 안). */
 function directBrain(): { dir: string; cli: string; args: string[]; out: string } {
   const base = tmpDir();
-  const dir = join(base, "두뇌 폴더");
+  const dir = join(base, "모델 폴더");
   mkdirSync(dir);
   writeFileSync(join(dir, "late.cjs"), LATE);
   writeFileSync(join(dir, "mid.cjs"), MID);
@@ -525,7 +525,7 @@ test("셸 없는 길: 고른 길이 정말 셸 없음(node.exe)이다", { skip }
   assert.equal(launchOf(process.execPath, denv()).mode, "direct");
 });
 
-test("셸 없는 길: 두뇌가 detached·stdio ignore 자식을 띄우고 곧바로 성공 종료해도 상자째 끝내고 확인한다 — 늦은 파일이 생기지 않는다", { skip }, async () => {
+test("셸 없는 길: 모델이 detached·stdio ignore 자식을 띄우고 곧바로 성공 종료해도 상자째 끝내고 확인한다 - 늦은 파일이 생기지 않는다", { skip }, async () => {
   const { dir, cli, args, out } = directBrain();
   const r = await runStream({ cli, args, cwd: dir, env: denv(), stdin: "MODE=orphan", timeoutSec: 60, inactivitySec: 60, onLine: () => {} });
   const child = pidIn(`${out}.pid`);
@@ -538,7 +538,7 @@ test("셸 없는 길: 두뇌가 detached·stdio ignore 자식을 띄우고 곧�
   assert.equal(existsSync(out), false, "끝났어야 할 자식이 늦게 파일을 썼다");
 });
 
-test("셸 없는 길: 중간 부모 사슬 — 부모 pid 사슬이 끊겨도 손주를 끝낸다", { skip }, async () => {
+test("셸 없는 길: 중간 부모 사슬 - 부모 pid 사슬이 끊겨도 손주를 끝낸다", { skip }, async () => {
   const { dir, cli, args, out } = directBrain();
   const r = await runStream({ cli, args, cwd: dir, env: denv(), stdin: "MODE=chain", timeoutSec: 60, inactivitySec: 60, onLine: () => {} });
   const mid = pidIn(`${out}.mid`);
@@ -551,7 +551,7 @@ test("셸 없는 길: 중간 부모 사슬 — 부모 pid 사슬이 끊겨도 �
   assert.equal(existsSync(out), false);
 });
 
-test("셸 없는 길: 중단·시간 초과 — 남긴 detached 자식까지 상자째 끊고 cancelled·timeout · treeStopped", { skip }, async () => {
+test("셸 없는 길: 중단·시간 초과 - 남긴 detached 자식까지 상자째 끊고 cancelled·timeout · treeStopped", { skip }, async () => {
   for (const how of ["cancel", "timeout"] as const) {
     const { dir, cli, args, out } = directBrain();
     const ac = new AbortController();
@@ -581,17 +581,17 @@ test("셸 없는 길: 중단·시간 초과 — 남긴 detached 자식까지 상
   }
 });
 
-test("reject: 셸 없는 길도 작업 개체를 못 만들면 두뇌는 돌지만 treeStopped=false(→ HOLD)", { skip }, async () => {
+test("reject: 셸 없는 길도 작업 개체를 못 만들면 모델은 돌지만 treeStopped=false(→ HOLD)", { skip }, async () => {
   const { dir, cli, args } = directBrain();
   const got: string[] = [];
   const r = await runStream({ cli, args, cwd: dir, env: denv(), stdin: "MODE=plain", timeoutSec: 60, inactivitySec: 60, onLine: (l) => got.push(l), jobShell: join(dir, "no-such-powershell.exe") });
   assert.equal(r.exitCode, 0);
-  assert.equal(got.length, 4, "두뇌는 그래도 돌아야 한다");
+  assert.equal(got.length, 4, "모델은 그래도 돌아야 한다");
   assert.equal(r.treeStopped, false);
   assert.match(r.stderr, /작업 개체를 만들지 못했어요/);
 });
 
-test("셸 없는 길 환경: 출발대는 Orbit 부모 환경(토큰·NODE_OPTIONS)을 물려받지 않고, 두뇌는 runStream 이 받은 env 를 그대로 받는다", { skip }, async () => {
+test("셸 없는 길 환경: 출발대는 Orbit 부모 환경(토큰·NODE_OPTIONS)을 물려받지 않고, 모델은 runStream 이 받은 env 를 그대로 받는다", { skip }, async () => {
   const { dir, cli, args } = directBrain();
   const trapDir = tmpDir(); // 덫 경로는 공백 없는 곳(NODE_OPTIONS 의 --require 인자)
   const trap = join(trapDir, "trap.cjs");
@@ -603,7 +603,7 @@ test("셸 없는 길 환경: 출발대는 Orbit 부모 환경(토큰·NODE_OPTIO
   try {
     const r = await runStream({ cli, args, cwd: dir, env: brainEnv(process.env, profile()), stdin: "MODE=plain", timeoutSec: 60, inactivitySec: 60, onLine: () => {} });
     assert.equal(r.exitCode, 0, r.stderr);
-    assert.equal(dumps().length, 0, "출발대나 두뇌가 Orbit 부모 환경의 NODE_OPTIONS 를 물려받았다");
+    assert.equal(dumps().length, 0, "출발대나 모델이 Orbit 부모 환경의 NODE_OPTIONS 를 물려받았다");
     const brainKeys = JSON.parse(readFileSync(join(dir, "env.json"), "utf8")) as string[];
     assert.ok(brainKeys.includes("ORBIT_BRAIN"));
     assert.equal(brainKeys.includes("GITHUB_TOKEN"), false);
@@ -645,7 +645,7 @@ test("reject: 셸 없는 길에서 onSpawn 이 던지면 거절되지 않고 spa
   }
 });
 
-test("보조가 준비 전에 죽으면(실행 파일 없음) 준비 상한 타이머도 거둔다 — 그 node 가 상한(20초)까지 붙잡혀 있지 않다", { skip }, async () => {
+test("보조가 준비 전에 죽으면(실행 파일 없음) 준비 상한 타이머도 거둔다 - 그 node 가 상한(20초)까지 붙잡혀 있지 않다", { skip }, async () => {
   const dir = tmpDir();
   const script = join(dir, "open.mjs");
   const url = new URL("../../src/brains/winjob.ts", import.meta.url).href;

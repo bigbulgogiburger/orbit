@@ -19,7 +19,7 @@ test("ORB-79 R9: 시작 준비의 await 동안 종료되면 입장 tx·run·체�
   assert.equal(getWork(w.app, w.work.id).checkoutRunId, null);
 });
 
-test("ORB-79 R9: 시작 준비의 await 동안 일감 version이 바뀌면 run을 만들지 않는다", async () => {
+test("ORB-79 R9: 시작 준비의 await 동안 이슈 version이 바뀌면 run을 만들지 않는다", async () => {
   const w = world();
   const pending = beginDelegate(w.app, { workItemId: w.work.id, seenVersion: w.work.version, trigger: "human", actor: "test" });
   w.app.db.prepare("UPDATE work_items SET version = version + 1 WHERE id = ?").run(w.work.id);

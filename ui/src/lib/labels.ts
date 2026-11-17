@@ -7,7 +7,7 @@ export const STATE: Record<string, StateMeta> = {
   FAILED: { sym: "✕", text: "실패", tone: "bad" },
   HOLD: { sym: "◇", text: "보류", tone: "warn" },
   UNVERIFIED: { sym: "?", text: "미검증", tone: "warn" },
-  NOT_RUN: { sym: "—", text: "미실행", tone: "warn" },
+  NOT_RUN: { sym: "-", text: "미실행", tone: "warn" },
   STALE: { sym: "↻", text: "오래됨", tone: "warn" },
   FINDINGS: { sym: "!", text: "지적 있음", tone: "warn" },
   NO_FINDINGS: { sym: "·", text: "지적 없음 · 승인 아님", tone: "info" },
@@ -28,11 +28,11 @@ export const STATE: Record<string, StateMeta> = {
   running: { sym: "●", text: "실행 중", tone: "info" },
   succeeded: { sym: "✓", text: "성공", tone: "ok" },
   failed: { sym: "✕", text: "실패", tone: "bad" },
-  cancelled: { sym: "—", text: "취소", tone: "muted" },
+  cancelled: { sym: "-", text: "취소", tone: "muted" },
   held: { sym: "◇", text: "보류", tone: "warn" },
   active: { sym: "●", text: "활동", tone: "ok" },
   paused: { sym: "‖", text: "멈춤", tone: "warn" },
-  retired: { sym: "—", text: "은퇴", tone: "muted" },
+  retired: { sym: "-", text: "은퇴", tone: "muted" },
   pass: { sym: "✓", text: "사용 가능", tone: "ok" },
   warn: { sym: "!", text: "주의", tone: "warn" },
   fail: { sym: "✕", text: "사용 불가", tone: "bad" },
@@ -43,7 +43,7 @@ export const ACTION_RUN: Record<string, StateMeta> = {
   running: { sym: "●", text: "실행 중", tone: "info" },
   succeeded: { sym: "✓", text: "실행함 · 성공", tone: "ok" },
   failed: { sym: "✕", text: "실행했지만 실패", tone: "bad" },
-  "not-run": { sym: "—", text: "실행 안 함", tone: "warn" },
+  "not-run": { sym: "-", text: "실행 안 함", tone: "warn" },
   unknown: { sym: "?", text: "결과 모름", tone: "warn" },
 };
 /** 서버 결과 글(`src/observe/operations.ts` outcomeOf·다시 누름)이 스스로 상태를 말하며 시작하는 말머리. */
@@ -54,9 +54,9 @@ export function actionResultIsSentence(result: string): boolean {
 }
 /** 결과 글 머리 중 상태 표지(✕ 실행했지만 실패·? 결과 모름·— 실행 안 함)가 이미 말한 부분. 실패의 괄호(종료 코드)는 살린다. */
 const BADGE_SAID: Readonly<Record<string, RegExp>> = {
-  failed: /^실행했지만 실패했어요(?:\(([^()]*)\))?\s*(?:—\s*)?/,
-  unknown: /^(?:실행 )?결과 모름\s*(?:—\s*)?/,
-  "not-run": /^실행하지 않았어요\s*(?:—\s*)?/,
+  failed: /^실행했지만 실패했어요(?:\(([^()]*)\))?\s*(?:[—-]\s*)?/,
+  unknown: /^(?:실행 )?결과 모름\s*(?:[—-]\s*)?/,
+  "not-run": /^실행하지 않았어요\s*(?:[—-]\s*)?/,
 };
 /**
  * 표지 옆 결과 본문 — 표지가 말한 상태를 본문 머리에서 다시 말하지 않는다(ORB-329 8: '✕ 실행했지만 실패' + '실행했지만 실패했어요(…)').
@@ -66,7 +66,7 @@ export function actionResultBody(status: string, result: string): string {
   const text = result.trim();
   const m = Object.hasOwn(BADGE_SAID, status) ? BADGE_SAID[status]!.exec(text) : null; // GUARD:orb329-action-once
   if (m === null) return text;
-  return [m[1]?.trim(), text.slice(m[0].length).trim()].filter((x) => x).join(" — ");
+  return [m[1]?.trim(), text.slice(m[0].length).trim()].filter((x) => x).join(" - ");
 }
 /**
  * 실행을 누른 직후 알림 글 — 서버가 준 결과(이미 가린 것). 결과 글이 스스로 상태를 말하면 그대로, 아니면(성공의 서버 출력 등) 표지 글자를 앞에
@@ -75,7 +75,7 @@ export function actionResultBody(status: string, result: string): string {
 export function actionRunToast(r: { status: string; result: string }): { text: string; tone: "ok" | "bad" | "warn" } {
   const label = ACTION_RUN[r.status]?.text ?? "결과 모름";
   const result = r.result.trim();
-  const text = RESULT_LEAD.test(result) ? result : result === "" ? label : `${label} — ${result}`;
+  const text = RESULT_LEAD.test(result) ? result : result === "" ? label : `${label} - ${result}`;
   return { text: text.slice(0, 300), tone: r.status === "succeeded" ? "ok" : r.status === "failed" ? "bad" : "warn" };
 }
 
@@ -84,9 +84,9 @@ export const WORK: Record<string, StateMeta> = {
   todo: { sym: "◯", text: "할 일", tone: "info" },
   in_progress: { sym: "●", text: "진행 중", tone: "brand" },
   in_review: { sym: "◆", text: "검토 중", tone: "warn" },
-  blocked: { sym: "■", text: "막힘", tone: "bad" },
-  done: { sym: "✓", text: "끝", tone: "ok" },
-  cancelled: { sym: "—", text: "취소", tone: "muted" },
+  blocked: { sym: "■", text: "차단됨", tone: "bad" },
+  done: { sym: "✓", text: "완료", tone: "ok" },
+  cancelled: { sym: "-", text: "취소", tone: "muted" },
 };
 export const WORK_BOARD = ["in_progress", "in_review", "blocked", "todo", "backlog", "done", "cancelled"] as const;
 /** 사람이 옮길 수 있는 다음 상태(진행 중으로 들어가는 길은 담당 에이전트의 집기뿐). */
@@ -118,7 +118,7 @@ export const PERSON_ROLE: Record<string, string> = { owner: "owner(전체)", app
 /** 프로젝트 구성원 역할 — 전체 owner 와 헷갈리지 않게 '프로젝트 owner'(ORB-244). */
 export const MEMBER_ROLE: Record<string, string> = { owner: "프로젝트 owner(관리)", approver: "approver(결정 가능)", viewer: "viewer(보기만)" };
 export const BRAIN_KIND: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", orbit: "API 직접", fake: "가짜(시험용)" };
-export const RUN_KIND: Record<string, string> = { watch: "지켜보기", delegate: "맡기기", routine: "정기 점검", alert: "알림", manual: "직접", "skill-summary": "스킬 요약", review: "AI 리뷰", "skill-build": "스킬 만들기", "skill-test": "스킬 시험", "skill-grade": "스킬 채점", "observe-template": "명령 틀 만들기" };
+export const RUN_KIND: Record<string, string> = { watch: "지켜보기", delegate: "위임", routine: "정기 점검", alert: "알림", manual: "직접", "skill-summary": "스킬 요약", review: "AI 리뷰", "skill-build": "스킬 만들기", "skill-test": "스킬 시험", "skill-grade": "스킬 채점", "observe-template": "명령 템플릿 만들기" };
 /** 배포 상태(ORB-255) — 색만으로 구분하지 않게 기호 + 글자. 서버 Deployment.status 전부. */
 export const DEPLOY_STATE: Record<string, StateMeta> = {
   reserved: { sym: "○", text: "요청 준비", tone: "info" },
@@ -135,7 +135,7 @@ export const DEPLOY_STATE: Record<string, StateMeta> = {
 export const TARGET_STATE: Record<string, StateMeta> = {
   enabled: { sym: "✓", text: "확인됨", tone: "ok" },
   unverified: { sym: "!", text: "설정 확인 필요", tone: "warn" },
-  archived: { sym: "—", text: "꺼짐", tone: "muted" },
+  archived: { sym: "-", text: "꺼짐", tone: "muted" },
 };
 export const COST_STATUS: Record<string, string> = { reported: "보고됨", estimated: "추정", unpriced: "가격 모름", subscription: "구독", none: "비용 없음" };
 export const ANSWER: Record<string, string> = { approve: "승인", reject: "거절", hold: "보류" };
@@ -143,11 +143,11 @@ export const ANSWER: Record<string, string> = { approve: "승인", reject: "거�
 export const APPROVAL_KIND: Record<string, string> = {
   "unattended-local": "무인 로컬 실행 허용",
   "budget-raise": "예산 한도 올리고 재개",
-  "delegate-start": "맡기기 착수",
+  "delegate-start": "위임 착수",
   deploy: "Jenkins 배포 요청",
   "heartbeat-stuck": "막힌 담당 에이전트",
   "observe-action": "서버 행동",
-  "observe-template": "관측 명령 틀 고정",
+  "observe-template": "모니터링 명령 템플릿 고정",
   "time-confirm": "공수 확정",
   "skill-activate": "스킬 켜기",
   "brain-permission": "권한 넓히기",
@@ -165,9 +165,9 @@ export const ATTENTION: Record<string, { sym: string; label: string; tone: ToneN
   decide: { sym: "◆", label: "결정 요청", tone: "brand", verb: "결정하러 가기" },
   // 승인 화면 표지와 같은 꼴(ORB-326 7) — ✓ 는 성공·적용됨에만, 빈틈은 겹치지 않게 △
   apply: { sym: "▲", label: "접수됨 · 적용 대기", tone: "warn", verb: "적용하러 가기" },
-  gap: { sym: "△", label: "빈틈", tone: "warn", verb: "살펴보기" },
+  gap: { sym: "△", label: "미확인 항목", tone: "warn", verb: "살펴보기" },
   blocked: { sym: "◇", label: "막힘", tone: "bad", verb: "풀러 가기" },
-  alert: { sym: "■", label: "경보", tone: "bad", verb: "열어 보기" },
+  alert: { sym: "■", label: "알림", tone: "bad", verb: "열어 보기" },
 };
 
 /** 색 조합(배경·글자·테두리). 늘 기호·글자와 같이 쓴다. */

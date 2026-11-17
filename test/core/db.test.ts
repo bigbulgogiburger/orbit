@@ -127,7 +127,7 @@ test("tx: 안에서 예외가 나면 그 안에서 쓴 것이 모두 되돌려�
   assert.equal(db.isTransaction, false, "실패 뒤 덩어리가 열린 채 남았다");
 });
 
-test("tx: 중첩된 안쪽 tx 는 바깥에 합쳐진다 — 안쪽이 끝난 뒤 바깥이 실패하면 안쪽에서 쓴 것도 사라진다", () => {
+test("tx: 중첩된 안쪽 tx 는 바깥에 합쳐진다 - 안쪽이 끝난 뒤 바깥이 실패하면 안쪽에서 쓴 것도 사라진다", () => {
   const db = open(":memory:");
   db.exec("CREATE TABLE k (v INTEGER)");
   assert.throws(() =>
@@ -160,7 +160,7 @@ test("tx: 안쪽에서 던진 예외가 바깥까지 오면 전체가 되돌려�
   assert.deepEqual(colOf(db, "SELECT v FROM k", "v"), [3]);
 });
 
-test("tx: DB 마다 깊이를 따로 센다 — 한 DB 의 tx 안에서 다른 DB 의 tx 는 따로 커밋된다", () => {
+test("tx: DB 마다 깊이를 따로 센다 - 한 DB 의 tx 안에서 다른 DB 의 tx 는 따로 커밋된다", () => {
   const a = open(":memory:");
   const b = open(":memory:");
   a.exec("CREATE TABLE k (v INTEGER)");
@@ -192,7 +192,7 @@ test("tx + migrate: 바깥 tx 가 되돌려져 표가 사라졌으면, 다음 mi
   assert.deepEqual(stepsOf(db, "m"), [1]);
 });
 
-test("openDb: 외래 키가 켜져 있다 — 없는 부모를 가리키는 행은 DB 가 막는다", () => {
+test("openDb: 외래 키가 켜져 있다 - 없는 부모를 가리키는 행은 DB 가 막는다", () => {
   const db = open(":memory:");
   db.exec("CREATE TABLE parent (id TEXT PRIMARY KEY); CREATE TABLE child (pid TEXT REFERENCES parent(id))");
   assert.throws(() => run(db, "INSERT INTO child VALUES ('nope')"), /FOREIGN KEY/);

@@ -58,7 +58,7 @@ async function server() {
   return m;
 }
 
-for (const kind of ["github", "gitlab", "jira"] as const) test(`${kind}: 금고 인증 probe·sync, 같은 종류 둘의 인증 분리, DB 전체·응답·감사·알림 비밀 0`, async () => {
+for (const kind of ["github", "gitlab", "jira"] as const) test(`${kind}: 시크릿 저장소 인증 probe·sync, 같은 종류 둘의 인증 분리, DB 전체·응답·감사·알림 비밀 0`, async () => {
   const m = await server();
   if (kind === "github") githubBase = m.base;
   const gh = fakeGh();
@@ -181,7 +181,7 @@ test("웹 비밀: 전체 owner 만 set·clear, CSRF·Origin·Host·본문 크기
   app.vault = { status: async () => ({ ok: false, reason: "없음" }), set: async () => { throw Error(TOKEN); }, get: async () => { throw Error(TOKEN); }, delete: async () => { throw Error(TOKEN); } };
   const refused = await o.put(path, body); assert.equal(refused.status, 503); noSecrets(refused.text);
   assert.equal((await o.del(`${path}?field=token`)).status, 503);
-  const removed = await o.del(`/api/trackers/${t.id}`); assert.equal(removed.status, 200); assert.match(removed.text, /금고 항목이 남았어요/); noSecrets(dumpDb(app) + removed.text);
+  const removed = await o.del(`/api/trackers/${t.id}`); assert.equal(removed.status, 200); assert.match(removed.text, /시크릿 저장소 항목이 남았어요/); noSecrets(dumpDb(app) + removed.text);
   app.vault = working;
 });
 
@@ -197,7 +197,7 @@ test("fail-closed: status false 이면 성공하는 set 구현이어도 ref·감
   noSecrets(dumpDb(app));
 });
 
-test("금고 조회 실패는 '없음'이 아니라 '확인 불가'(null) — 칸마다 따로, 응답에 값·예외 원문 없음", async () => {
+test("시크릿 저장소 조회 실패는 '없음'이 아니라 '확인 불가'(null) - 칸마다 따로, 응답에 값·예외 원문 없음", async () => {
   const app = memApp(); app.vault = createMemoryVault();
   const p = project(app);
   const owner = addPerson(app, { name: "전체 주인" }, "test");

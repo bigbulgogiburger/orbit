@@ -29,7 +29,7 @@ async function world() {
   return { gh, app, a, b, o: await as(owner.id), ob: await as(ownerB.id), ma: await as(memberA.id), out: await as(outsider.id), v: await as(viewer.id) };
 }
 
-test("API 한 바퀴: 붙이기 → 지금 가져오기 → 목록(마지막 결과) → 일감의 트래커 정보 → 제목 고치기 403(트래커가 원본) → 검토 중이면 댓글", async () => {
+test("API 한 바퀴: 붙이기 → 지금 가져오기 → 목록(마지막 결과) → 이슈의 트래커 정보 → 제목 고치기 403(트래커가 원본) → 검토 중이면 댓글", async () => {
   const { gh, app, a, o } = await world();
   gh.setIssues("o/n", [ghIssue(3, "API 로 온 일", { body: "<script>x</script>" })]);
   const add = await o.post("/api/trackers", { projectId: a.id, kind: "github", repo: "o/n" });
@@ -44,13 +44,13 @@ test("API 한 바퀴: 붙이기 → 지금 가져오기 → 목록(마지막 결
   assert.deepEqual(list.trackers[0]?.counts, { open: 1, closed: 0 });
   const work = ((await o.get(`/api/work?projectId=${a.id}`)).json as { items: WorkItem[] }).items;
   const w = work[0]!;
-  assert.equal(w.body, "<script>x</script>", "API 가 외부 본문을 바꿔 돌려줬다(글자 그대로여야 — 화면이 글자로 그린다)");
+  assert.equal(w.body, "<script>x</script>", "API 가 외부 본문을 바꿔 돌려줬다(글자 그대로여야 - 화면이 글자로 그린다)");
   const info = (await o.get(`/api/work/${w.id}/tracker`)).json as WorkTrackerInfo;
   assert.equal(info.externalState, "open");
   assert.equal(info.tracker?.display, "o/n");
   assert.equal(info.commentable, false);
   const patch = await o.patch(`/api/work/${w.id}`, { version: w.version, title: "몰래" });
-  assert.equal(patch.status, 403, "트래커 일감의 제목을 Orbit 에서 고쳤다");
+  assert.equal(patch.status, 403, "트래커 이슈의 제목을 Orbit 에서 고쳤다");
   assert.equal((await o.post(`/api/work/${w.id}/tracker/comment`, { body: "이르다" })).status, 409, "검토 전인데 댓글이 나갔다");
   run(app.db, "UPDATE work_items SET status = 'in_review' WHERE id = ?", w.id);
   const c = await o.post(`/api/work/${w.id}/tracker/comment`, { body: "Orbit: 검토 중" });
@@ -59,10 +59,10 @@ test("API 한 바퀴: 붙이기 → 지금 가져오기 → 목록(마지막 결
   const del = await o.del(`/api/trackers/${t.id}`);
   assert.equal(del.status, 200, del.text);
   assert.equal(((await o.get("/api/trackers")).json as { trackers: Tracker[] }).trackers.length, 0);
-  assert.equal(((await o.get(`/api/work?projectId=${a.id}`)).json as { items: WorkItem[] }).items.length, 1, "트래커를 떼며 일감을 지웠다");
+  assert.equal(((await o.get(`/api/work?projectId=${a.id}`)).json as { items: WorkItem[] }).items.length, 1, "트래커를 떼며 이슈를 지웠다");
 });
 
-test("권한: 다른 프로젝트 owner·프로젝트 approver 는 붙이기·고치기·떼기 403, 구성원 아닌 approver·viewer 는 가져오기·댓글도 403 — 아무것도 바뀌지 않는다", async () => {
+test("권한: 다른 프로젝트 owner·프로젝트 approver 는 붙이기·고치기·떼기 403, 구성원 아닌 approver·viewer 는 가져오기·댓글도 403 - 아무것도 바뀌지 않는다", async () => {
   const { gh, app, a, b, o, ob, ma, out, v } = await world();
   gh.setIssues("o/n", [ghIssue(1, "일")]);
   const t = (await o.post("/api/trackers", { projectId: a.id, kind: "github", repo: "o/n" })).json as Tracker;
@@ -88,7 +88,7 @@ test("권한: 다른 프로젝트 owner·프로젝트 approver 는 붙이기·�
   ];
   for (const [what, r] of forbidden) assert.equal((await r).status, 403, `${what} 가 막히지 않았다`);
   assert.deepEqual(all(app.db, "SELECT id, version, token_env, interval_min FROM trackers ORDER BY id"), before, "거절된 요청이 트래커를 바꿨다");
-  assert.equal(all(app.db, "SELECT id FROM work_items").length, 0, "거절된 가져오기가 일감을 만들었다");
+  assert.equal(all(app.db, "SELECT id FROM work_items").length, 0, "거절된 가져오기가 이슈를 만들었다");
   assert.equal(gh.calls().length, 0, "거절된 가져오기가 gh 를 불렀다");
 
   // 프로젝트 approver 는 지금 가져오기·댓글은 된다
@@ -106,17 +106,17 @@ test("권한: 다른 프로젝트 owner·프로젝트 approver 는 붙이기·�
   assert.equal((await v.get(`/api/work/${w.id}/tracker`)).status, 200);
 });
 
-test("reject: 웹 API 로 만드는 일감은 요청에 source 가 있어도 출처 local — 트래커 일감인 척 미리 만들어 입양시키지 못한다", async () => {
+test("reject: 웹 API 로 만드는 이슈는 요청에 source 가 있어도 출처 local - 트래커 이슈인 척 미리 만들어 입양시키지 못한다", async () => {
   const w = await world();
   const r = await w.o.post("/api/work", { projectId: w.a.id, title: "사람이 만든 일", source: "github", externalRef: "acme/app#1" });
   assert.equal(r.status, 200, r.text);
   const item = r.json as WorkItem;
   assert.equal(item.source, "local", "요청 본문의 source 를 그대로 받았다");
   const p = await w.o.patch(`/api/work/${item.id}`, { version: item.version, title: "고친 제목" });
-  assert.equal(p.status, 200, "사람이 만든 일감의 제목을 고치지 못한다");
+  assert.equal(p.status, 200, "사람이 만든 이슈의 제목을 고치지 못한다");
 });
 
-test("reject: 토큰 환경변수 이름은 전체 owner 만 정한다 — 프로젝트 owner 가 다른 비밀 이름을 자기 GitLab 주소에 묶지 못한다(403, 아무것도 안 바뀜)", async () => {
+test("reject: 토큰 환경변수 이름은 전체 owner 만 정한다 - 프로젝트 owner 가 다른 비밀 이름을 자기 GitLab 주소에 묶지 못한다(403, 아무것도 안 바뀜)", async () => {
   const w = await world();
   const count = async () => ((await w.o.get("/api/trackers")).json as { trackers: Tracker[] }).trackers.length;
   const before = await count();
@@ -147,7 +147,7 @@ test("reject: 토큰 환경변수 이름은 전체 owner 만 정한다 — 프�
   assert.equal((cleared.json as Tracker).tokenEnv, null);
 });
 
-test("reject: 평문 http 허용 — 토큰 없는 트래커는 프로젝트 owner 가 켜고 끈다, 토큰이 걸린 트래커를 켜는 것은 전체 owner 만(403·안 바뀜), 구성원 아닌 approver·다른 프로젝트 owner 는 403", async () => {
+test("reject: 평문 http 허용 - 토큰 없는 트래커는 프로젝트 owner 가 켜고 끈다, 토큰이 걸린 트래커를 켜는 것은 전체 owner 만(403·안 바뀜), 구성원 아닌 approver·다른 프로젝트 owner 는 403", async () => {
   const w = await world();
   const http = { kind: "gitlab", baseUrl: "http://gitlab.closed.test", projectPath: "x/y" };
   const no = await w.ob.post("/api/trackers", { projectId: w.b.id, ...http });
@@ -178,7 +178,7 @@ test("reject: 평문 http 허용 — 토큰 없는 트래커는 프로젝트 own
   assert.equal((await w.ob.post("/api/trackers", { projectId: w.b.id, ...http, projectPath: "x/z", tokenEnv: "ORBIT_GITLAB_TOKEN", allowPlainHttp: true })).status, 403);
 });
 
-test("ORB-236 reject: '새 일감을 트래커에도 만들기'는 전체 owner 만 켜고 끈다 — 프로젝트 owner·승인자는 403, 다른 칸 고치기는 그대로", async () => {
+test("ORB-236 reject: '새 이슈를 트래커에도 만들기'는 전체 owner 만 켜고 끈다 - 프로젝트 owner·승인자는 403, 다른 칸 고치기는 그대로", async () => {
   const { b, o, ob } = await world();
   const add = await o.post("/api/trackers", { projectId: b.id, kind: "github", repo: "o/b" });
   assert.equal(add.status, 200, add.text);

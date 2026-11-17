@@ -23,7 +23,7 @@ function safe(name: string, what: string): string {
 export function saveReceipt(store: Store, receipt: CheckReceipt): string {
   parseCheckReceipt(receipt);
   const tree = receipt.subject.tree === "unknown" ? "unknown" : receipt.subject.tree;
-  const file = join(store.receipts, `${safe(tree, "tree")}-${safe(receipt.id, "영수증 id")}.json`);
+  const file = join(store.receipts, `${safe(tree, "tree")}-${safe(receipt.id, "검사 기록 id")}.json`);
   atomicWrite(file, jsonText(receipt));
   return file;
 }
@@ -78,7 +78,7 @@ export function saveChange(store: Store, change: Change): string {
 
 export function saveLog(store: Store, id: string, text: string): string {
   mkdirSync(store.logs, { recursive: true });
-  const file = join(store.logs, `${safe(id, "영수증 id")}.txt`);
+  const file = join(store.logs, `${safe(id, "검사 기록 id")}.txt`);
   atomicWrite(file, text);
   return file;
 }

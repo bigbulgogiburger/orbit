@@ -51,21 +51,21 @@ function world(extraEnv: Record<string, string> = {}) {
 
 const byRef = (app: ReturnType<typeof trackerApp>, ref: string) => listWork(app).find((w) => w.externalRef === ref);
 
-test("가져오기: 가짜 gh 의 열린 이슈 → 일감(todo·출처 github·외부 참조 github:o/n#12·만든 이 트래커), 두 번째 가져오기는 아무것도 바꾸지 않는다", async () => {
+test("가져오기: 가짜 gh 의 열린 이슈 → 이슈(todo·출처 github·외부 참조 github:o/n#12·만든 이 트래커), 두 번째 가져오기는 아무것도 바꾸지 않는다", async () => {
   const { gh, app, pid, t } = world();
   gh.setIssues("o/n", [ghIssue(12, "로그인 버그", { body: "재현 방법", labels: [{ name: "bug" }] }), ghIssue(13, "문서")]);
   const r = await syncTracker(app, t.id, "person:test");
   assert.equal(r.status, "ok", r.message);
   assert.deepEqual([r.created, r.updated, r.closed, r.unchanged], [2, 0, 0, 0]);
   const w = byRef(app, "github:o/n#12");
-  assert.ok(w !== undefined, "일감이 생기지 않았다");
+  assert.ok(w !== undefined, "이슈가 생기지 않았다");
   assert.equal(w.projectId, pid);
   assert.equal(w.source, "github");
   assert.equal(w.status, "todo");
   assert.equal(w.title, "로그인 버그");
   assert.equal(w.body, "재현 방법");
   assert.deepEqual(w.labels, ["bug"]);
-  assert.equal(w.createdBy, "tracker:github:o/n", "트래커 일감이 사람이 만든 것으로 보인다(autoStart 출처 제한)");
+  assert.equal(w.createdBy, "tracker:github:o/n", "트래커 이슈가 사람이 만든 것으로 보인다(autoStart 출처 제한)");
   const info = trackerInfoOfWork(app, w.id);
   assert.equal(info.externalState, "open");
   assert.equal(info.url, "https://github.com/o/n/issues/12");
@@ -82,7 +82,7 @@ test("가져오기: 가짜 gh 의 열린 이슈 → 일감(todo·출처 github·
   assert.deepEqual(getTracker(app, t.id).counts, { open: 2, closed: 0 });
 });
 
-test("갱신: 트래커에서 제목·본문이 바뀌면 사본을 덮어쓰고 version 이 오른다 — Orbit 상태·담당·우선순위는 그대로", async () => {
+test("갱신: 트래커에서 제목·본문이 바뀌면 사본을 덮어쓰고 version 이 오른다 - Orbit 상태·담당·우선순위는 그대로", async () => {
   const { gh, app, t } = world();
   gh.setIssues("o/n", [ghIssue(1, "옛 제목", { body: "옛 본문" })]);
   await syncTracker(app, t.id, "test");
@@ -102,7 +102,7 @@ test("갱신: 트래커에서 제목·본문이 바뀌면 사본을 덮어쓰고
   assert.ok(listAudit(app, { subject: w0.id }).some((e) => e.action === "tracker.update"));
 });
 
-test("외부 닫힘: 목록에서 사라진 이슈를 하나씩 열어 CLOSED 면 '트래커에서 닫힘' + 알림, Orbit 상태는 그대로 — 다시 열리면 열림", async () => {
+test("외부 닫힘: 목록에서 사라진 이슈를 하나씩 열어 CLOSED 면 '트래커에서 닫힘' + 알림, Orbit 상태는 그대로 - 다시 열리면 열림", async () => {
   const { gh, app, t } = world();
   gh.setIssues("o/n", [ghIssue(5, "닫힐 일"), ghIssue(6, "남는 일")]);
   await syncTracker(app, t.id, "test");
@@ -118,7 +118,7 @@ test("외부 닫힘: 목록에서 사라진 이슈를 하나씩 열어 CLOSED �
   const ns = listNotifications(app).filter((n) => n.kind === "tracker.closed");
   assert.equal(ns.length, 1);
   assert.equal(ns[0]?.ref, `#/work/${w.id}`);
-  assert.equal(ns[0]?.severity, "warn", "진행할 수 있는 일감이 닫혔는데 경고가 아니다");
+  assert.equal(ns[0]?.severity, "warn", "진행할 수 있는 이슈가 닫혔는데 경고가 아니다");
   // 한 번 더 가져와도 알림은 하나(이미 닫힘)
   await syncTracker(app, t.id, "test");
   assert.equal(listNotifications(app).filter((n) => n.kind === "tracker.closed").length, 1);
@@ -144,7 +144,7 @@ test("reject: 목록에서 사라졌지만 열어 볼 수 없는 이슈(지워�
   assert.equal(getWork(app, w.id).title, "사라질 일", "확인 못 한 이슈의 사본이 지워졌다");
 });
 
-test("gh 없음 → 사용 불가(unavailable)·경고 알림(하루 한 번)·일감은 그대로", async () => {
+test("gh 없음 → 사용 불가(unavailable)·경고 알림(하루 한 번)·이슈는 그대로", async () => {
   const { gh, app, t } = world();
   gh.setIssues("o/n", [ghIssue(1, "있는 일")]);
   await syncTracker(app, t.id, "test");
@@ -154,14 +154,14 @@ test("gh 없음 → 사용 불가(unavailable)·경고 알림(하루 한 번)·�
   assert.match(r.message, /gh\(GitHub CLI\)가 이 PC 에 없어요/);
   const t1 = getTracker(app, t.id);
   assert.equal(t1.lastResult?.status, "unavailable");
-  assert.equal(listWork(app).length, 1, "실패가 일감을 지웠다");
+  assert.equal(listWork(app).length, 1, "실패가 이슈를 지웠다");
   await syncTracker(app, t.id, "test");
   const warns = listNotifications(app).filter((n) => n.kind === "tracker.sync");
   assert.equal(warns.length, 1, "같은 날 같은 실패 알림이 두 번 남았다");
   assert.equal(warns[0]?.severity, "warn");
 });
 
-test("gh 실패(로그인 안 됨, 종료 코드 1) → failed·이유에 gh 의 말·일감 그대로", async () => {
+test("gh 실패(로그인 안 됨, 종료 코드 1) → failed·이유에 gh 의 말·이슈 그대로", async () => {
   const { gh, app, t } = world();
   gh.setFail(1, "\u001b[31mTo get started with GitHub CLI, please run:\u001b[0m  gh auth login");
   const r = await syncTracker(app, t.id, "test");
@@ -195,7 +195,7 @@ test("외부 본문은 자료: <script> 는 글자 그대로 저장(실행·변�
   const r = await syncTracker(app, t.id, "test");
   assert.equal(r.created, 4, r.message);
   const w1 = byRef(app, "github:o/n#1")!;
-  assert.equal(w1.body, "<script>alert(1)</script>\n<img src=x onerror=alert(2)>끝", "외부 본문을 바꿔 저장했다(HTML 해석·이스케이프 금지 — 글자 그대로)");
+  assert.equal(w1.body, "<script>alert(1)</script>\n<img src=x onerror=alert(2)>끝", "외부 본문을 바꿔 저장했다(HTML 해석·이스케이프 금지 - 글자 그대로)");
   assert.equal(w1.title, "제목 둘째 줄거꾸로");
   const w2 = byRef(app, "github:o/n#2")!;
   assert.ok(Buffer.byteLength(w2.body) <= BODY_MAX_BYTES, `64KB 를 넘었다: ${Buffer.byteLength(w2.body)}`);
@@ -210,7 +210,7 @@ test("외부 본문은 자료: <script> 는 글자 그대로 저장(실행·변�
   assert.ok(!cleanTitle(`${"a".repeat(198)}😀😀`).includes("\ud83d…"), "대리 문자 쌍을 쪼갰다");
 });
 
-test("reject: Orbit 에서 트래커 일감의 제목·본문을 고치면 FORBIDDEN(트래커가 원본) — 우선순위는 고쳐지고, 로컬 일감의 제목은 그대로 고쳐진다", async () => {
+test("reject: Orbit 에서 트래커 이슈의 제목·본문을 고치면 FORBIDDEN(트래커가 원본) - 우선순위는 고쳐지고, 로컬 이슈의 제목은 그대로 고쳐진다", async () => {
   const { gh, app, pid, t } = world();
   gh.setIssues("o/n", [ghIssue(1, "원본 제목", { body: "원본 본문" })]);
   await syncTracker(app, t.id, "test");
@@ -234,23 +234,23 @@ test("reject: 저장소 이름의 셸 메타문자·경로, GitHub 에 토큰 �
   assert.deepEqual(all(app.db, "SELECT id FROM trackers"), []);
 });
 
-test("같은 프로젝트에 같은 저장소 두 번은 CONFLICT(대소문자 무시) — 떼면 가져온 일감은 남고, 다시 붙이면 같은 일감에 이어 붙는다(중복 없음)", async () => {
+test("같은 프로젝트에 같은 저장소 두 번은 CONFLICT(대소문자 무시) - 떼면 가져온 이슈는 남고, 다시 붙이면 같은 이슈에 이어 붙는다(중복 없음)", async () => {
   const { gh, app, pid, t } = world();
   throwsCode(() => addTracker(app, { projectId: pid, kind: "github", repo: "O/N" }, "test"), "CONFLICT");
   gh.setIssues("o/n", [ghIssue(1, "일")]);
   await syncTracker(app, t.id, "test");
   const w = byRef(app, "github:o/n#1")!;
   removeTracker(app, t.id, "test");
-  assert.equal(getWork(app, w.id).title, "일", "트래커를 떼며 일감을 지웠다");
+  assert.equal(getWork(app, w.id).title, "일", "트래커를 떼며 이슈를 지웠다");
   assert.equal(trackerInfoOfWork(app, w.id).tracker, null);
   const t2 = addTracker(app, { projectId: pid, kind: "github", repo: "o/n" }, "test");
   const r = await syncTracker(app, t2.id, "test");
-  assert.equal(r.created, 0, "다시 붙였더니 같은 이슈가 새 일감으로 들어왔다");
+  assert.equal(r.created, 0, "다시 붙였더니 같은 이슈가 새 이슈로 들어왔다");
   assert.equal(listWork(app).length, 1);
   assert.equal(trackerInfoOfWork(app, w.id).tracker?.id, t2.id);
 });
 
-test("댓글: 검토 중·완료일 때만 사람이 남기고, 본문은 명령줄이 아니라 stdin 으로 gh 에 간다 — todo 면 CONFLICT, 연결 안 된 일감도 CONFLICT", async () => {
+test("댓글: 검토 중·완료일 때만 사람이 남기고, 본문은 명령줄이 아니라 stdin 으로 gh 에 간다 - todo 면 CONFLICT, 연결 안 된 이슈도 CONFLICT", async () => {
   const { gh, app, pid, t } = world();
   gh.setIssues("o/n", [ghIssue(9, "댓글 받을 일")]);
   await syncTracker(app, t.id, "test");
@@ -259,7 +259,7 @@ test("댓글: 검토 중·완료일 때만 사람이 남기고, 본문은 명령
   assert.equal(gh.comments().length, 0, "검토 전에 댓글이 나갔다");
   run(app.db, "UPDATE work_items SET status = 'in_review' WHERE id = ?", w.id);
   assert.equal(trackerInfoOfWork(app, w.id).commentable, true);
-  const body = "Orbit: 검토 중이에요 — 영수증 rcp-1; rm -rf / && echo \"x\"";
+  const body = "Orbit: 검토 중이에요 - 검사 기록 rcp-1; rm -rf / && echo \"x\"";
   const r = await commentOnWork(app, w.id, body, "person:test");
   assert.equal(r.externalRef, "github:o/n#9");
   const c = gh.comments();
@@ -295,7 +295,7 @@ test("틱: 간격(마지막 시도로부터 15분)이 지난 트래커만 가져
   assert.equal((await tickTracker(app, new Date(now.getTime() + 60 * 60_000))).length, 0);
 });
 
-test("reject: 겹친 틱 — 느린 트래커를 기다리는 사이 다음 바퀴가 가져간 트래커를, 앞 바퀴가 같은 간격 안에 다시 가져오지 않는다", async () => {
+test("reject: 겹친 틱 - 느린 트래커를 기다리는 사이 다음 바퀴가 가져간 트래커를, 앞 바퀴가 같은 간격 안에 다시 가져오지 않는다", async () => {
   let now = new Date("2026-10-14T09:00:00.000Z");
   const gh = fakeGh();
   const app = trackerApp({ env: gh.env, now: () => now });
@@ -317,7 +317,7 @@ test("reject: 겹친 틱 — 느린 트래커를 기다리는 사이 다음 바�
   assert.equal(gh.calls().filter((c) => c.args[1] === "list" && c.args.includes("o/fast")).length, 1, "같은 간격에 gh 를 두 번 불렀다");
 });
 
-test("reject: 가져온 이슈를 저장하다 오류가 나면 덩어리째 되돌리고 실패로 남긴다(경고 알림·마지막 시도) — 틱이 간격 안에 다시 두드리지 않는다", async () => {
+test("reject: 가져온 이슈를 저장하다 오류가 나면 덩어리째 되돌리고 실패로 남긴다(경고 알림·마지막 시도) - 틱이 간격 안에 다시 두드리지 않는다", async () => {
   let now = new Date("2026-10-14T09:00:00.000Z");
   const gh = fakeGh();
   const app = trackerApp({ env: gh.env, now: () => now });
@@ -346,7 +346,7 @@ test("reject: 가져온 이슈를 저장하다 오류가 나면 덩어리째 되
   assert.equal(again[0]?.created, 2);
 });
 
-test("reject: 열어 볼 수 없는 이슈(지워짐)가 확인 칸을 늘 차지하지 않는다 — 다음 가져오기는 아직 안 열어 본 이슈부터 열어 닫힘을 안다", async () => {
+test("reject: 열어 볼 수 없는 이슈(지워짐)가 확인 칸을 늘 차지하지 않는다 - 다음 가져오기는 아직 안 열어 본 이슈부터 열어 닫힘을 안다", async () => {
   let now = new Date("2026-10-14T09:00:00.000Z");
   const gh = fakeGh();
   const app = trackerApp({ env: gh.env, now: () => now });
@@ -369,7 +369,7 @@ test("reject: 열어 볼 수 없는 이슈(지워짐)가 확인 칸을 늘 차�
   assert.ok(gh.calls().some((c) => c.args[1] === "view" && c.args[2] === String(last)));
 });
 
-test("reject: 바깥 이슈의 갱신 시각이 엉뚱한 글(줄바꿈·아주 긴 글)이어도 닫힘 알림·가져오기가 멈추지 않는다 — 시각은 ISO 로 맞추거나 버린다", async () => {
+test("reject: 바깥 이슈의 갱신 시각이 엉뚱한 글(줄바꿈·아주 긴 글)이어도 닫힘 알림·가져오기가 멈추지 않는다 - 시각은 ISO 로 맞추거나 버린다", async () => {
   const { gh, app, t } = world();
   gh.setIssues("o/n", [ghIssue(1, "닫힐 일"), ghIssue(2, "남는 일")]);
   await syncTracker(app, t.id, "test");

@@ -46,7 +46,7 @@ async function mergedWorld(): Promise<{ w: World; newOid: string }> {
 const req = (w: World) => ({ projectId: w.projectId, path: w.path, person: w.owner, via: web });
 const pushes = (): string[][] => (pushSpawns.calls ?? []).filter((a) => a[0] === "push");
 
-test("ORB-199-push 성공: 실제 merge 길로 병합 → bare 원격(base 가 있음)으로 빨리 감기 push → 원격 main = 병합 commit, 감사 merge.push, argv 에 강제·삭제·태그 없음", async () => {
+test("ORB-199-push 성공: 실제 merge 길로 merge → bare 원격(base 가 있음)으로 빨리 감기 push → 원격 main = merge commit, 감사 merge.push, argv 에 강제·삭제·태그 없음", async () => {
   const { w, newOid } = await mergedWorld();
   const remote = bare();
   git(w.path, ["push", "-q", remote, `${w.s.base}:refs/heads/main`]);
@@ -145,7 +145,7 @@ test("ORB-199-미리 보기 뒤 원격이 바뀜·viewHash 불일치·주소 바
   assert.equal(pushes().length, 0);
 });
 
-test("ORB-199-병합 기록 없음·게이트 보류·병합 뒤 브랜치 움직임·감사 없는 기록 → 거절, push 자식 0 (인수조건 ③)", async () => {
+test("ORB-199-merge 기록 없음·게이트 보류·merge 뒤 브랜치 움직임·감사 없는 기록 → 거절, push 자식 0 (인수조건 ③)", async () => {
   // 게이트 보류: 승인 없이 병합 시도 → 보류, 기록 없음
   const w = await mergeWorld();
   const g = await gateOf(w);
@@ -201,7 +201,7 @@ test("ORB-199-어디로: upstream 없음 + 원격 2개 → 거절과 안내, 원
   assert.equal((await previewPush(w.app, req(w))).code, "BAD_UPSTREAM");
 });
 
-test("ORB-199-마스킹: https://user:secret@… 원격 — 응답·오류·감사 어디에도 secret 이 없다", async () => {
+test("ORB-199-마스킹: https://user:secret@… 원격 - 응답·오류·감사 어디에도 secret 이 없다", async () => {
   assert.equal(stripUrlCredentials("https://user:secret@host/x.git"), "https://host/x.git");
   assert.equal(stripUrlCredentials("git@host:x.git"), "git@host:x.git");
   const { w } = await mergedWorld();
@@ -228,7 +228,7 @@ test("ORB-199-마스킹: https://user:secret@… 원격 — 응답·오류·감�
   assert.deepEqual(credentialsOf("https://ghp_tokenvalue1234@h/x.git"), ["ghp_tokenvalue1234"]);
 });
 
-test("ORB-199-ssh 에이전트: push·ls-remote 자식 환경에만 SSH_AUTH_SOCK 을 더하고, ASKPASS·GIT_SSH_COMMAND·모델 키·구독 토큰 이름은 없다 — 다른 git 호출에는 SSH_AUTH_SOCK 이 없다", async () => {
+test("ORB-199-ssh 에이전트: push·ls-remote 자식 환경에만 SSH_AUTH_SOCK 을 더하고, ASKPASS·GIT_SSH_COMMAND·모델 키·구독 토큰 이름은 없다 - 다른 git 호출에는 SSH_AUTH_SOCK 이 없다", async () => {
   const keep: Record<string, string | undefined> = {};
   const set = { SSH_AUTH_SOCK: "/tmp/orbit-test-agent.sock", GIT_ASKPASS: "askpass-x", SSH_ASKPASS: "askpass-y", GIT_SSH_COMMAND: "ssh -x", ANTHROPIC_API_KEY: "sk-ant-orb199-test-only-000000", CLAUDE_CODE_OAUTH_TOKEN: "oauth-orb199-test-only-000000" };
   for (const [k, v] of Object.entries(set)) { keep[k] = process.env[k]; process.env[k] = v; }
@@ -299,7 +299,7 @@ test("ORB-199-사람만: 비대화형 CLI·사람 없음은 미리 보기·push 
 
 // ── ORB-242 원격 추적 가지 ──
 
-test("ORB-242 Orbit 으로 push 한 직후 원격 추적 가지가 올린 commit 이고, 배포 쪽 원격 확인(COMMIT_NOT_ON_REMOTE)에 걸리지 않는다 — 감사 tracking", async () => {
+test("ORB-242 Orbit 으로 push 한 직후 원격 추적 branch 가 올린 commit 이고, 배포 쪽 원격 확인(COMMIT_NOT_ON_REMOTE)에 걸리지 않는다 - 감사 tracking", async () => {
   const { w, newOid } = await mergedWorld();
   const remote = bare();
   git(w.path, ["push", "-q", remote, `${w.s.base}:refs/heads/main`]);
@@ -311,13 +311,13 @@ test("ORB-242 Orbit 으로 push 한 직후 원격 추적 가지가 올린 commit
   const v = await previewPush(w.app, req(w));
   const r = await pushNow(w.app, { ...req(w), viewHash: v.viewHash });
   assert.equal(r.state, "pushed");
-  assert.equal(git(w.path, ["rev-parse", "refs/remotes/origin/main"]).trim(), newOid, "원격 추적 가지가 그대로다");
+  assert.equal(git(w.path, ["rev-parse", "refs/remotes/origin/main"]).trim(), newOid, "원격 추적 branch 가 그대로다");
   assert.equal((await gitSnapshot(w.app, { projectId: w.projectId, root, branch: "main", remote: "origin" })).commit, newOid);
   const row = listAudit(w.app, { limit: 20 }).find((a) => a.action === "merge.push");
   assert.equal((row?.detail as { tracking?: string }).tracking, "updated");
 });
 
-test("ORB-242 push 하는 동안 사람이 원격 추적 가지를 바꿨으면 덮지 않는다(moved) · 이미 같으면 unchanged · fetch 규칙이 기본 꼴이 아니면 건드리지 않는다", async () => {
+test("ORB-242 push 하는 동안 사람이 원격 추적 branch 를 바꿨으면 덮지 않는다(moved) · 이미 같으면 unchanged · fetch 규칙이 기본 꼴이 아니면 건드리지 않는다", async () => {
   const { w, newOid } = await mergedWorld();
   const remote = bare();
   git(w.path, ["push", "-q", remote, `${w.s.base}:refs/heads/main`]);
@@ -350,7 +350,7 @@ test("ORB-242 push 하는 동안 사람이 원격 추적 가지를 바꿨으면 
   assert.equal(git(w.path, ["rev-parse", "refs/remotes/origin/main"]).trim(), w.s.base);
 });
 
-test("ORB-242 push 하는 동안 원격 추적 가지가 심볼릭 ref 로 바뀌면 덮지 않는다(moved, 묶음 리뷰)", async () => {
+test("ORB-242 push 하는 동안 원격 추적 branch 가 심볼릭 ref 로 바뀌면 덮지 않는다(moved, 묶음 리뷰)", async () => {
   const { w } = await mergedWorld();
   const remote = bare();
   git(w.path, ["push", "-q", remote, `${w.s.base}:refs/heads/main`]);
@@ -368,7 +368,7 @@ test("ORB-242 push 하는 동안 원격 추적 가지가 심볼릭 ref 로 바�
   assert.equal((listAudit(w.app, { limit: 50 }).find((a) => a.action === "merge.push")?.detail as { tracking?: string }).tracking, "moved");
 });
 
-test("ORB-242 원격 추적 가지를 쓸 때 저장소의 reference-transaction 훅이 돌지 않는다 · 심볼릭 ref 면 가리키는 로컬 가지를 바꾸지 않는다(Codex 리뷰)", async () => {
+test("ORB-242 원격 추적 branch 를 쓸 때 저장소의 reference-transaction 훅이 돌지 않는다 · 심볼릭 ref 면 가리키는 로컬 branch 를 바꾸지 않는다(Codex 리뷰)", async () => {
   const { w, newOid } = await mergedWorld();
   const remote = bare();
   git(w.path, ["push", "-q", remote, `${w.s.base}:refs/heads/main`]);
@@ -392,7 +392,7 @@ test("ORB-242 원격 추적 가지를 쓸 때 저장소의 reference-transaction
   git(m.w.path, ["symbolic-ref", "refs/remotes/origin/main", "refs/heads/victim"]);
   const v2 = await previewPush(m.w.app, req(m.w));
   assert.equal((await pushNow(m.w.app, { ...req(m.w), viewHash: v2.viewHash })).state, "pushed");
-  assert.equal(git(m.w.path, ["rev-parse", "refs/heads/victim"]).trim(), m.w.s.base, "심볼릭을 따라가 로컬 가지를 바꿨다");
+  assert.equal(git(m.w.path, ["rev-parse", "refs/heads/victim"]).trim(), m.w.s.base, "심볼릭을 따라가 로컬 branch 를 바꿨다");
   assert.equal(git(m.w.path, ["symbolic-ref", "refs/remotes/origin/main"]).trim(), "refs/heads/victim");
   assert.equal((listAudit(m.w.app, { limit: 20 }).find((a) => a.action === "merge.push")?.detail as { tracking?: string }).tracking, "skipped:symbolic");
   assert.notEqual(m.newOid, m.w.s.base);

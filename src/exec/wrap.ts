@@ -102,7 +102,7 @@ export function placeArgs(args: readonly string[], cwd: string, there: string, w
     const rel = relative(root, abs);
     if (rel === "") return there;
     if (!rel.startsWith("..") && !isAbsolute(rel)) return `${there}/${rel.split(sep).join("/")}`;
-    if (existsSync(abs)) throw new OrbitError("HOLD", `${where} 에 없는 이 PC 경로를 두뇌 인자로 넘길 수 없어요(${basename(abs)}) — 이 두뇌는 이 실행 장소에서 돌 수 없어요`);
+    if (existsSync(abs)) throw new OrbitError("HOLD", `${where} 에 없는 이 PC 경로를 모델 인자로 넘길 수 없어요(${basename(abs)}) - 이 모델은 이 실행 환경에서 돌 수 없어요`);
     return a;
   });
 }
@@ -156,10 +156,10 @@ const oneLine = (s: string, mask = (text: string): string => text): string => ma
 
 /** context inspect 결과 → 문제(없으면 null). */
 export function engineProblem(context: string, r: { ok: boolean; stdout: string; stderr: string }, mask = (text: string): string => text): string | null {
-  if (!r.ok) return oneLine(`docker context ${context} 를 읽지 못했어요 — ${r.stderr || "출력 없음"}`, mask);
+  if (!r.ok) return oneLine(`docker context ${context} 를 읽지 못했어요 - ${r.stderr || "출력 없음"}`, mask);
   const host = oneLine(r.stdout);
   if (host === "") return mask(`docker context ${context} 의 엔진 주소를 읽지 못했어요`);
-  if (!localEngine(host)) return oneLine(`원격 docker 엔진이에요(${mask(r.stdout).trim().split("://")[0] ?? "?"}://…) — 원격 엔진에는 이 PC 작업공간을 붙일 수 없어(-v) 돌리지 않아요`, mask);
+  if (!localEngine(host)) return oneLine(`원격 docker 엔진이에요(${mask(r.stdout).trim().split("://")[0] ?? "?"}://…) - 원격 엔진에는 이 PC 작업공간을 붙일 수 없어(-v) 돌리지 않아요`, mask);
   return null;
 }
 

@@ -15,7 +15,7 @@ after(cleanup);
 
 const DRAFT = JSON.stringify({ fill: {}, draft: { name: "shop-lead", title: "가게 담당", role: "lead", does: "주문 문의를 정리한다", doesNot: "환불을 직접 하지 않는다", report: "끝나면 한 줄 요약" }, notes: "초안이에요" });
 
-test("ORB-197-flow 인수 기준 1 — 대화 초안을 사람이 저장하면 그 에이전트가 일감을 집어 running 에 닿는다", async () => {
+test("ORB-197-flow 인수 기준 1 - 대화 초안을 사람이 저장하면 그 에이전트가 이슈를 집어 running 에 닿는다", async () => {
   const w = world();
   saveBrain(w.app, { name: "builder", kind: "fake", options: { scenario: "ok", reply: DRAFT } }, "test");
   saveBrain(w.app, { name: "worker", kind: "fake", permission: "workspace-write", options: { scenario: "slow" } }, "test");
@@ -44,13 +44,13 @@ test("ORB-197-flow 인수 기준 1 — 대화 초안을 사람이 저장하면 �
   const item = createWork(w.app, { projectId: w.project.id, title: "주문 문의 정리" }, `person:${w.owner.id}`); // 자동 착수는 사람이 Orbit 에서 만든 일감만(D-007)
   await tick(w.app);
   const run = listRuns(w.app, { projectId: w.project.id, kind: "delegate" }).find((r) => r.agentId === agent.id);
-  assert.ok(run, "저장한 에이전트가 일감을 집지 않았다");
+  assert.ok(run, "저장한 에이전트가 이슈를 집지 않았다");
   assert.equal(run.workItemId, item.id);
   assert.equal(run.status, "running");
   await awaitPending();
 });
 
-test("ORB-197-flow PUT saved — 없는 에이전트는 404, 다른 프로젝트 에이전트는 400, 요청 본문의 asked·charged_run 은 무시", async () => {
+test("ORB-197-flow PUT saved - 없는 에이전트는 404, 다른 프로젝트 에이전트는 400, 요청 본문의 asked·charged_run 은 무시", async () => {
   const w = world();
   saveBrain(w.app, { name: "builder", kind: "fake", options: { scenario: "ok", reply: DRAFT } }, "test");
   const ws = await serve(w.app);

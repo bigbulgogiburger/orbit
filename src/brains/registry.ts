@@ -30,7 +30,7 @@ export function registerAdapter(a: BrainAdapter): void {
 }
 export const adapterOf = (kind: BrainKind): BrainAdapter | undefined => ADAPTERS.get(kind);
 
-const developmentBrain = (): BrainProfile => ({ name: "fake", kind: "fake", label: "시험용 두뇌(실제 모델 아님)", model: null, cli: null, envAllow: [], auth: { mode: "env" }, permission: "workspace-write", timeoutSec: 120, inactivitySec: 60, location: "local", options: { scenario: "edit" }, builtin: false });
+const developmentBrain = (): BrainProfile => ({ name: "fake", kind: "fake", label: "시험용 모델(실제 모델 아님)", model: null, cli: null, envAllow: [], auth: { mode: "env" }, permission: "workspace-write", timeoutSec: 120, inactivitySec: 60, location: "local", options: { scenario: "edit" }, builtin: false });
 
 export function ensureBrains(app: App): void {
   migrate(app.db, "brains", [`CREATE TABLE brains (name TEXT PRIMARY KEY, profile TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
@@ -46,13 +46,13 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 
 /** 사용자 프로필을 엄격히 검사한다. 모르는 키·안전하지 않은 값은 통째로 거절. */
 export function parseProfile(v: unknown): BrainProfile {
-  if (!isObj(v)) throw new OrbitError("BAD_INPUT", "두뇌 프로필은 객체여야 해요");
+  if (!isObj(v)) throw new OrbitError("BAD_INPUT", "모델 프로필은 객체여야 해요");
   const allowed = ["name", "kind", "label", "model", "cli", "envAllow", "auth", "permission", "timeoutSec", "inactivitySec", "location", "options", "windowsSandbox"];
-  for (const k of Object.keys(v)) if (!allowed.includes(k)) throw new OrbitError("BAD_INPUT", `두뇌 프로필의 모르는 키: ${k}`);
-  const name = text(v.name, "두뇌 이름", { max: 40 });
-  if (!NAME.test(name)) throw new OrbitError("BAD_INPUT", "두뇌 이름은 영어 소문자로 시작하는 1~40자");
-  const kind = oneOfValue(v.kind, BRAIN_KINDS, "두뇌 종류");
-  if (Object.hasOwn(v, "windowsSandbox") && kind !== "codex") throw new OrbitError("BAD_INPUT", "Windows 샌드박스는 codex 두뇌만 고를 수 있어요");
+  for (const k of Object.keys(v)) if (!allowed.includes(k)) throw new OrbitError("BAD_INPUT", `모델 프로필의 모르는 키: ${k}`);
+  const name = text(v.name, "모델 이름", { max: 40 });
+  if (!NAME.test(name)) throw new OrbitError("BAD_INPUT", "모델 이름은 영어 소문자로 시작하는 1~40자");
+  const kind = oneOfValue(v.kind, BRAIN_KINDS, "모델 종류");
+  if (Object.hasOwn(v, "windowsSandbox") && kind !== "codex") throw new OrbitError("BAD_INPUT", "Windows 샌드박스는 codex 모델만 고를 수 있어요");
   const windowsSandbox = Object.hasOwn(v, "windowsSandbox") ? oneOfValue(v.windowsSandbox, ["user", "unelevated"] as const, "Windows 샌드박스") : undefined;
   const label = v.label === undefined ? name : text(v.label, "설명", { max: 80 });
   const model = v.model === undefined || v.model === null || v.model === "" ? null : text(v.model, "모델", { max: 64 });
@@ -68,7 +68,7 @@ export function parseProfile(v: unknown): BrainProfile {
   const permission = v.permission === undefined ? "read-only" : oneOfValue(v.permission, ["read-only", "workspace-write"] as const, "권한");
   const timeoutSec = v.timeoutSec === undefined ? 1800 : intIn(v.timeoutSec, "제한 시간(초)", 10, 14_400);
   const inactivitySec = v.inactivitySec === undefined ? 300 : intIn(v.inactivitySec, "무활동 제한(초)", 10, 3600);
-  const location = v.location === undefined ? "local" : text(v.location, "실행 장소", { max: 40 });
+  const location = v.location === undefined ? "local" : text(v.location, "실행 환경", { max: 40 });
   const options = v.options === undefined ? {} : v.options;
   if (!isObj(options) || JSON.stringify(options).length > 4000) throw new OrbitError("BAD_INPUT", "options 는 4KB 이하 객체");
   if (kind === "orbit" && typeof options.keyEnv === "string" && SUBSCRIPTION_TOKEN_NAMES.has(options.keyEnv.toUpperCase())) throw new OrbitError("BAD_INPUT", forwardBlockReason(options.keyEnv)!);
@@ -88,7 +88,7 @@ export function parseProfile(v: unknown): BrainProfile {
   if (auth.mode !== "env" && envAllow.some((n) => MODEL_KEY_NAMES.has(n))) throw new OrbitError("BAD_INPUT", "이 로그인 방식에는 envAllow 로 모델 키·로그인 토큰을 적을 수 없어요");
   if (auth.mode === "vault-key") {
     const fixed = keyEnvOf({ kind, options });
-    if (fixed === null || location !== "local") throw new OrbitError("BAD_INPUT", "금고 API 키는 지원하는 두뇌의 local 실행에서만 쓸 수 있어요");
+    if (fixed === null || location !== "local") throw new OrbitError("BAD_INPUT", "시크릿 저장소 API 키는 지원하는 모델의 local 실행에서만 쓸 수 있어요");
     if (options.keyEnv !== undefined && options.keyEnv !== fixed) throw new OrbitError("BAD_INPUT", "API 키 환경변수 이름은 종류마다 고정되어 있어요");
     auth = { mode: "vault-key", env: fixed };
   }
@@ -125,7 +125,7 @@ export function brainRetired(app: App, name: string): boolean {
 export function getBrain(app: App, name: string): BrainProfile {
   ensureBrains(app);
   const p = listBrains(app).find((p) => p.name === name);
-  if (p === undefined) throw new OrbitError("NOT_FOUND", "이 에이전트의 두뇌가 없어요 — 두뇌를 다시 골라 주세요");
+  if (p === undefined) throw new OrbitError("NOT_FOUND", "이 에이전트의 모델이 없어요 - 모델을 다시 골라 주세요");
   return p;
 }
 
@@ -138,7 +138,7 @@ export function nextBrainTimestamp(app: App, previous?: string): string {
 /** 두뇌 프로필 지문 — 카드가 묶는 "어떤 두뇌로" 의 값. 프로필이 바뀌면 달라진다(위임 착수 카드·권한 넓히기 요청이 같이 쓴다, ORB-200 에서 delegate 에서 옮김). */
 export const brainFingerprint = (p: BrainProfile): string => `sha256:${createHash("sha256").update(JSON.stringify(p)).digest("hex")}`;
 
-export const BRAIN_EXISTS = "이미 같은 이름의 두뇌가 있어요";
+export const BRAIN_EXISTS = "이미 같은 이름의 모델이 있어요";
 /** 그 이름의 두뇌가 있는가 — 저장된 것이든 기본 제공이든(만들기만 길이 기본 두뇌를 가리지 않게). */
 export function brainExists(app: App, name: string): boolean {
   try { getBrain(app, name); return true; }
@@ -149,7 +149,7 @@ export function brainExists(app: App, name: string): boolean {
 export function saveBrain(app: App, input: unknown, actor: string, detachedKey?: (ref: string) => void, opts: { createOnly?: boolean } = {}): BrainProfile {
   ensureBrains(app);
   const p = parseProfile(input);
-  if (p.kind === "fake" && !developmentMode(app)) throw new OrbitError("BAD_INPUT", "시험용 두뇌는 개발 모드에서만 쓸 수 있어요");
+  if (p.kind === "fake" && !developmentMode(app)) throw new OrbitError("BAD_INPUT", "시험용 모델은 개발 모드에서만 쓸 수 있어요");
   let removed: string | null = null;
   const saved = tx(app.db, () => {
     const row = one<{ profile: string; key_ref: string | null; updated_at: string }>(app.db, "SELECT profile, key_ref, updated_at FROM brains WHERE name = ?", p.name);
@@ -164,7 +164,7 @@ export function saveBrain(app: App, input: unknown, actor: string, detachedKey?:
     }
     const before = row ? storedProfile(row.profile, p.name) : undefined;
     const clear = !!row?.key_ref && (authOf(p).mode !== "vault-key" || !before || keyDestination(before) !== keyDestination(p));
-    if (clear && !detachedKey) throw new OrbitError("CONFLICT", "금고 키를 정리하는 두뇌 저장 경로를 사용해 주세요");
+    if (clear && !detachedKey) throw new OrbitError("CONFLICT", "시크릿 저장소 키를 정리하는 모델 저장 경로를 사용해 주세요");
     const at = nextBrainTimestamp(app, row?.updated_at);
     const { builtin: _b, ...stored } = p;
     run(app.db, "INSERT INTO brains (name, profile, created_at, updated_at, key_ref) VALUES (?, ?, ?, ?, NULL) ON CONFLICT(name) DO UPDATE SET profile = excluded.profile, updated_at = excluded.updated_at, key_ref = ?", p.name, JSON.stringify(stored), at, at, clear ? null : row?.key_ref ?? null);
@@ -180,9 +180,9 @@ export function saveBrain(app: App, input: unknown, actor: string, detachedKey?:
 export function deleteBrain(app: App, name: string, actor: string): void {
   ensureBrains(app);
   tx(app.db, () => {
-    if (!one(app.db, "SELECT 1 FROM brains WHERE name = ?", name)) throw new OrbitError("NOT_FOUND", "저장된 사용자 두뇌가 아니에요");
+    if (!one(app.db, "SELECT 1 FROM brains WHERE name = ?", name)) throw new OrbitError("NOT_FOUND", "저장된 사용자 모델이 아니에요");
     assertBrainUnused(app, name);
-    if (brainHasKeyRef(app, name)) throw new OrbitError("CONFLICT", "금고 키를 정리하는 두뇌 삭제 경로를 사용해 주세요");
+    if (brainHasKeyRef(app, name)) throw new OrbitError("CONFLICT", "시크릿 저장소 키를 정리하는 모델 삭제 경로를 사용해 주세요");
     run(app.db, "DELETE FROM brains WHERE name = ?", name);
     forgetProbe(app, name); // 같은 이름으로 다시 만들어도 옛 확인 결과가 따라오지 않게(ORB-272)
     audit(app, actor, "brain.delete", name);
@@ -194,7 +194,7 @@ export const brainHasKeyRef = (app: App, name: string): boolean => !!one(app.db,
 export function assertBrainUnused(app: App, name: string): void {
   if (!one(app.db, "SELECT 1 FROM sqlite_master WHERE name = 'agents'")) return;
   const users = all<{ name: string }>(app.db, "SELECT name FROM agents WHERE brain = ? AND status <> 'retired' ORDER BY name", name);
-  if (users.length) throw new OrbitError("CONFLICT", `이 두뇌를 쓰는 에이전트가 있어요: ${users.slice(0, 3).map((r) => r.name).join(", ")}${users.length > 3 ? ` 외 ${users.length - 3}명` : ""} — 먼저 두뇌를 바꿔 주세요`);
+  if (users.length) throw new OrbitError("CONFLICT", `이 모델을 쓰는 에이전트가 있어요: ${users.slice(0, 3).map((r) => r.name).join(", ")}${users.length > 3 ? ` 외 ${users.length - 3}명` : ""} - 먼저 모델을 바꿔 주세요`);
 }
 
 // ── 실행 장소(ORB-33) — location ≠ local 인 두뇌는 exec 모듈이 등록한 감싸개로만 돈다. 없거나 모르는 장소면 돌리지 않는다(HOLD). ──
@@ -215,7 +215,7 @@ export type LocationRun = {
 export type LocationWrapper = (app: App, location: string, cwd: string) => Promise<LocationRun | { hold: string }>;
 let locationWrapper: LocationWrapper | null = null;
 export function registerLocationWrapper(fn: LocationWrapper): void {
-  if (locationWrapper !== null) throw new Error("실행 장소 감싸개가 이미 있어요");
+  if (locationWrapper !== null) throw new Error("실행 환경 감싸개가 이미 있어요");
   locationWrapper = fn;
 }
 /** Orbit 프로세스 안에서 도는 두뇌 — 명령을 띄우지 않으니 실행 장소를 거칠 수 없다. */
@@ -235,24 +235,24 @@ export async function stageForLocation(localFile: string): Promise<string> {
 /** 두뇌를 돌린다. 어댑터가 없거나, 최근(10분 안) 건강검진이 통과(pass·warn)하지 않았으면 unavailable(→ HOLD). */
 export async function runBrain(app: App, profile: BrainProfile, task: BrainTask): Promise<BrainRun> {
   assertActive(app);
-  if (profile.unsupported || (profile.kind as string) === "hermes") return emptyRun("unavailable", "더 지원하지 않는 두뇌 종류예요 — 두뇌를 다시 골라 주세요");
-  if (profile.kind === "fake" && !developmentMode(app)) return emptyRun("unavailable", "시험용 두뇌는 개발 모드에서만 쓸 수 있어요 — 두뇌를 다시 골라 주세요");
+  if (profile.unsupported || (profile.kind as string) === "hermes") return emptyRun("unavailable", "더 지원하지 않는 모델 종류예요 - 모델을 다시 골라 주세요");
+  if (profile.kind === "fake" && !developmentMode(app)) return emptyRun("unavailable", "시험용 모델은 개발 모드에서만 쓸 수 있어요 - 모델을 다시 골라 주세요");
   task = { ...task, signal: task.signal === undefined ? shutdownSignal(app) : AbortSignal.any([shutdownSignal(app), task.signal]) };
   if (authOf(profile).mode === "vault-key") {
-    if (profile.location !== "local" || keyEnvOf(profile) === null) return emptyRun("unavailable", "금고 API 키는 지원하는 두뇌의 local 실행에서만 쓸 수 있어요");
+    if (profile.location !== "local" || keyEnvOf(profile) === null) return emptyRun("unavailable", "시크릿 저장소 API 키는 지원하는 모델의 local 실행에서만 쓸 수 있어요");
     let value: string | null;
     try {
       value = await withBrainSecrets(app, profile.name, async () => {
         const snapshot = one<{ profile: string; created_at: string; updated_at: string; key_ref: string | null }>(app.db, "SELECT profile, created_at, updated_at, key_ref FROM brains WHERE name = ?", profile.name);
-        if (!snapshot) throw new OrbitError("NOT_FOUND", "이 두뇌가 없어요");
-        if (keyDestination(storedProfile(snapshot.profile, profile.name)) !== keyDestination(profile)) throw new OrbitError("CONFLICT", "두뇌 설정이 바뀌었어요 — 다시 시도해 주세요");
+        if (!snapshot) throw new OrbitError("NOT_FOUND", "이 모델이 없어요");
+        if (keyDestination(storedProfile(snapshot.profile, profile.name)) !== keyDestination(profile)) throw new OrbitError("CONFLICT", "모델 설정이 바뀌었어요 - 다시 시도해 주세요");
         const key = snapshot.key_ref === null ? null : await storedBrainKey(app, profile.name, snapshot.key_ref);
         const after = one(app.db, "SELECT profile, created_at, updated_at, key_ref FROM brains WHERE name = ?", profile.name);
         if (JSON.stringify(snapshot) !== JSON.stringify(after)) throw new Error();
         return key;
       });
-    } catch (e) { return emptyRun("unavailable", e instanceof OrbitError && e.code === "CONFLICT" ? e.message : "OS 금고를 읽지 못했거나 두뇌 설정이 바뀌었어요 — 두뇌와 환경변수 이름 방식을 확인하세요"); }
-    if (value === null) return emptyRun("unavailable", "이 두뇌의 API 키가 없어요 — OS 금고에 API 키를 넣어 주세요");
+    } catch (e) { return emptyRun("unavailable", e instanceof OrbitError && e.code === "CONFLICT" ? e.message : "OS 자격 증명 저장소를 읽지 못했거나 모델 설정이 바뀌었어요 - 모델과 환경변수 이름 방식을 확인하세요"); }
+    if (value === null) return emptyRun("unavailable", "이 모델의 API 키가 없어요 - OS 자격 증명 저장소에 API 키를 넣어 주세요");
     return withBrainKey(profile, value, () => publicBrainRun((p, t) => runBrainAtLocation(app, p, t, true))(profile, task, app.env));
   }
   return publicBrainRun((p, t) => runBrainAtLocation(app, p, t))(profile, task, app.env);
@@ -260,21 +260,21 @@ export async function runBrain(app: App, profile: BrainProfile, task: BrainTask)
 
 async function runBrainAtLocation(app: App, profile: BrainProfile, task: BrainTask, keyPresent?: boolean): Promise<BrainRun> {
   const a = ADAPTERS.get(profile.kind);
-  if (a === undefined) return emptyRun("unavailable", `이 두뇌 종류의 어댑터가 없어요: ${profile.kind}`);
+  if (a === undefined) return emptyRun("unavailable", `이 모델 종류의 어댑터가 없어요: ${profile.kind}`);
   let place: LocationRun | undefined;
   if (profile.location !== "local") {
-    if (IN_PROCESS_KINDS.has(profile.kind)) return emptyRun("unavailable", `${profile.kind} 두뇌는 Orbit 안에서 돌아 실행 장소(${profile.location})를 거칠 수 없어요`);
+    if (IN_PROCESS_KINDS.has(profile.kind)) return emptyRun("unavailable", `${profile.kind} 모델은 Orbit 안에서 돌아 실행 환경(${profile.location})을 거칠 수 없어요`);
     let w: LocationRun | { hold: string };
     try {
-      w = locationWrapper === null ? { hold: `실행 장소 기능이 없어 ${profile.location} 에서 돌릴 수 없어요` } : await runForApp(app, () => locationWrapper!(app, profile.location, task.cwd));
+      w = locationWrapper === null ? { hold: `실행 환경 기능이 없어 ${profile.location} 에서 돌릴 수 없어요` } : await runForApp(app, () => locationWrapper!(app, profile.location, task.cwd));
     } catch (e) {
-      w = { hold: `실행 장소를 준비하지 못했어요: ${(e as Error).message}` };
+      w = { hold: `실행 환경을 준비하지 못했어요: ${(e as Error).message}` };
     }
     if ("hold" in w) return emptyRun("unavailable", w.hold);
     place = w;
   }
   const pr = await probeBrain(app, profile, false, keyPresent);
-  if (pr.status !== "pass" && pr.status !== "warn") return emptyRun("unavailable", `건강검진을 통과하지 못했어요(${pr.status}) — 시스템 화면에서 두뇌를 확인하세요`);
+  if (pr.status !== "pass" && pr.status !== "warn") return emptyRun("unavailable", `헬스 체크를 통과하지 못했어요(${pr.status}) - 시스템 화면에서 모델을 확인하세요`);
   if (place === undefined) {
     try {
       if (profile.kind === "codex") {
@@ -283,14 +283,14 @@ async function runBrainAtLocation(app: App, profile: BrainProfile, task: BrainTa
       }
       return await runForApp(app, () => a.run(profile, task, app.env));
     } catch (e) {
-      return emptyRun("crash", `두뇌 실행 중 오류: ${(e as Error).message}`);
+      return emptyRun("crash", `모델 실행 중 오류: ${(e as Error).message}`);
     }
   }
   const finishPlace = async (p: LocationRun, outcome: BrainOutcome): Promise<{ stopped: boolean; problem: string | null; note?: string | null }> => {
     try {
       return p.finish === undefined ? { stopped: true, problem: null } : await cleanupForApp(app, () => p.finish!(outcome));
     } catch (e) {
-      return { stopped: false, problem: `실행 장소를 정리하지 못했어요: ${(e as Error).message}` };
+      return { stopped: false, problem: `실행 환경을 정리하지 못했어요: ${(e as Error).message}` };
     }
   };
   // 장소 준비(원격 작업공간 등) — 못 하면 두뇌를 띄우지 않는다. 준비하다 만든 것은 finish 가 치운다.
@@ -299,7 +299,7 @@ async function runBrainAtLocation(app: App, profile: BrainProfile, task: BrainTa
     try {
       why = await runForApp(app, () => place!.start!());
     } catch (e) {
-      why = { hold: `실행 장소(${profile.location})를 준비하지 못했어요: ${(e as Error).message}`, temporary: true };
+      why = { hold: `실행 환경(${profile.location})을 준비하지 못했어요: ${(e as Error).message}`, temporary: true };
     }
     if (why !== null) {
       const f = await finishPlace(place, "unavailable");
@@ -319,16 +319,16 @@ async function runBrainAtLocation(app: App, profile: BrainProfile, task: BrainTa
   try {
     r = await runForApp(app, () => commandWrapScope.run(counted, () => stageScope.run(stage, () => a.run(profile, task, app.env))));
   } catch (e) {
-    r = emptyRun("crash", `두뇌 실행 중 오류: ${(e as Error).message}`);
+    r = emptyRun("crash", `모델 실행 중 오류: ${(e as Error).message}`);
   }
   // 장소 정리·확인은 결과와 상관없이 한다 — 시간 초과로 docker 명령만 끊겨도 컨테이너는 계속 돌 수 있다.
   const f = await finishPlace(place, r.outcome);
   const log = typeof f.note === "string" && f.note !== "" ? `${r.log}\n[orbit] ${f.note}\n` : r.log;
   // 실행 장소를 한 번도 거치지 않고 끝난 결과는 믿지 않는다(이 PC 에서 돈 것일 수 있다).
   // 어댑터가 띄우기 전에 스스로 멈췄으면(예: 지시 파일을 장소로 못 옮김) 그 이유를 그대로 보인다 — 결과는 어느 쪽이든 완료가 아니다.
-  if (used === 0) return { ...emptyRun("unavailable", r.outcome !== "completed" && r.error ? r.error : `실행 장소(${profile.location})를 거치지 않고 끝났어요 — 결과를 믿지 않아요`, log), usage: r.usage, usageComplete: r.usageComplete, cost: r.cost };
+  if (used === 0) return { ...emptyRun("unavailable", r.outcome !== "completed" && r.error ? r.error : `실행 환경(${profile.location})을 거치지 않고 끝났어요 - 결과를 믿지 않아요`, log), usage: r.usage, usageComplete: r.usageComplete, cost: r.cost };
   const stopped: true | "unknown" = f.stopped && r.providerStopped === true ? true : "unknown";
-  if (f.problem !== null) return { ...emptyRun("failed", `실행 장소(${profile.location}) 문제 — 결과를 믿지 않아요: ${f.problem}`, log), providerStopped: stopped, usage: r.usage, usageComplete: r.usageComplete, cost: r.cost };
+  if (f.problem !== null) return { ...emptyRun("failed", `실행 환경(${profile.location}) 문제 - 결과를 믿지 않아요: ${f.problem}`, log), providerStopped: stopped, usage: r.usage, usageComplete: r.usageComplete, cost: r.cost };
   return { ...r, log, providerStopped: stopped };
 }
 
@@ -393,7 +393,7 @@ export const PROBE_TTL_MS = 10 * 60 * 1000;
 /** 건강검진. 같은 프로필의 결과는 10분 동안 기억한다(force 면 다시). */
 export async function probeBrain(app: App, profile: BrainProfile, force = false, knownKeyPresent?: boolean): Promise<BrainProbe> {
   assertActive(app);
-  if (profile.unsupported || (profile.kind as string) === "hermes" || profile.kind === "fake" && !developmentMode(app)) return { status: "fail", checks: [{ code: "UNSUPPORTED", level: "error", message: "이 두뇌는 지금 사용할 수 없어요 — 두뇌를 다시 골라 주세요" }], version: null, at: app.now().toISOString() };
+  if (profile.unsupported || (profile.kind as string) === "hermes" || profile.kind === "fake" && !developmentMode(app)) return { status: "fail", checks: [{ code: "UNSUPPORTED", level: "error", message: "이 모델은 지금 사용할 수 없어요 - 모델을 다시 골라 주세요" }], version: null, at: app.now().toISOString() };
   const key = `${app.bootId}:${profile.name}:${JSON.stringify(profile)}`;
   const cached = probeCache.get(key);
   const now = app.now().getTime();
@@ -403,14 +403,14 @@ export async function probeBrain(app: App, profile: BrainProfile, force = false,
   const a = ADAPTERS.get(profile.kind);
   const p: BrainProbe = fresh ? cached.probe :
     a === undefined
-      ? { status: "fail", checks: [{ code: "NO_ADAPTER", level: "error", message: `이 두뇌 종류의 어댑터가 아직 없어요: ${profile.kind}` }], version: null, at: app.now().toISOString() }
+      ? { status: "fail", checks: [{ code: "NO_ADAPTER", level: "error", message: `이 모델 종류의 어댑터가 아직 없어요: ${profile.kind}` }], version: null, at: app.now().toISOString() }
       : await runForApp(app, () => a.probe(profile, app.env));
   if (!fresh) probeCache.set(key, { probe: p, at: now });
   const auth = authOf(profile);
   if (auth.mode === "vault-key") {
     const present = knownKeyPresent ?? await brainKeyPresence(app, profile.name);
     const level = present === true ? "info" : present === false ? "error" : "warn";
-    return { ...p, keyPresent: present, status: p.status === "fail" || present === false ? "fail" : present === null ? "warn" : p.status, checks: [...p.checks, { code: "API_KEY", level, message: present === true ? "OS 금고에 API 키가 있어요" : present === false ? "OS 금고에 API 키를 넣어 주세요" : "OS 금고의 API 키를 확인하지 못했어요" }] };
+    return { ...p, keyPresent: present, status: p.status === "fail" || present === false ? "fail" : present === null ? "warn" : p.status, checks: [...p.checks, { code: "API_KEY", level, message: present === true ? "OS 자격 증명 저장소에 API 키가 있어요" : present === false ? "OS 자격 증명 저장소에 API 키를 넣어 주세요" : "OS 자격 증명 저장소의 API 키를 확인하지 못했어요" }] };
   }
   if (auth.mode !== "cli-login") return p;
   const login = await loginStatus(profile, app.env);

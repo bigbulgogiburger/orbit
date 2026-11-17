@@ -38,13 +38,13 @@ function plainHttpOf(b: Brain): "allowed" | "blocked" | null {
 
 /** 읽기 전용 확인 결과 배지 — 증명됨이어도 지문이 바뀌었으면(current=false) 효력이 없다고 보인다. */
 function ReadOnlyBadge({ s }: { s: ReadOnlyStatus | null }) {
-  if (s === null) return <Tone tone="muted"><span aria-hidden="true">—</span> 읽기 전용 확인 안 함</Tone>;
-  if (!s.current) return <Tone tone="warn" title="확인한 뒤 프로필·CLI 가 바뀌었어요 — 다시 확인해야 믿어요"><span aria-hidden="true">↻</span> 읽기 전용 확인 낡음</Tone>;
+  if (s === null) return <Tone tone="muted"><span aria-hidden="true">-</span> 읽기 전용 확인 안 함</Tone>;
+  if (!s.current) return <Tone tone="warn" title="확인한 뒤 프로필·CLI 가 바뀌었어요 - 다시 확인해야 믿어요"><span aria-hidden="true">↻</span> 읽기 전용 확인 낡음</Tone>;
   if (s.verdict === "proved") return <Tone tone="ok"><span aria-hidden="true">✓</span> 읽기 전용 증명됨</Tone>;
-  return <Tone tone={s.verdict === "failed" ? "bad" : "warn"}><span aria-hidden="true">{s.verdict === "failed" ? "✕" : "?"}</span> {s.verdict === "failed" ? "읽기 전용 실패 — 쓰기가 됐어요" : "읽기 전용 증명 못 함"}</Tone>;
+  return <Tone tone={s.verdict === "failed" ? "bad" : "warn"}><span aria-hidden="true">{s.verdict === "failed" ? "✕" : "?"}</span> {s.verdict === "failed" ? "읽기 전용 실패 - 쓰기가 됐어요" : "읽기 전용 증명 못 함"}</Tone>;
 }
 
-const READONLY_PROBE_OWNER = "읽기 전용 확인은 전체 owner 만 할 수 있어요 — owner 에게 부탁해 주세요";
+const READONLY_PROBE_OWNER = "읽기 전용 확인은 전체 owner 만 할 수 있어요 - owner 에게 부탁해 주세요";
 
 function DeleteBrain({ b, owner, onChange }: { b: Brain; owner: boolean; onChange: () => void }) {
   const ask = brainDeleteConfirm(b, useDir().agents);
@@ -90,7 +90,7 @@ function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; r
     return (
       <article className="surface lift flex flex-col gap-4 p-5">
         {head}
-        <p className="text-sm text-pretty text-warn"><span aria-hidden="true">▲</span> 더 지원하지 않는 종류예요 — 지우고 새로 만들어 주세요</p>
+        <p className="text-sm text-pretty text-warn"><span aria-hidden="true">▲</span> 더 지원하지 않는 종류예요 - 지우고 새로 만들어 주세요</p>
         <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
           <DeleteBrain b={b} owner={owner} onChange={onChange} />
         </div>
@@ -114,7 +114,7 @@ function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; r
           <select id={`windows-sandbox-${b.name}`} className="h-9 w-full rounded-lg border border-input bg-background px-2 text-sm" value={windowsSandbox} onChange={(e) => setWindowsSandbox(e.target.value === "unelevated" ? "unelevated" : "user")}>
             {WINDOWS_SANDBOX_OPTIONS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
           </select>
-          {windowsSandbox === "unelevated" && <p className="text-xs text-warn">격리 약함(관리자 설정 없는 codex Windows 샌드박스). Orbit의 격리 실행 장소로 치지 않아요.</p>}
+          {windowsSandbox === "unelevated" && <p className="text-xs text-warn">격리 약함(관리자 설정 없는 codex Windows 샌드박스). Orbit의 격리 실행 환경으로 치지 않아요.</p>}
           <ActionButton size="sm" variant="secondary" disabled={!owner || windowsSandbox === (b.windowsSandbox ?? "user")} title={owner ? undefined : OWNER_ONLY_REASON} disabledReason={owner ? null : OWNER_ONLY_REASON} onAct={() => post("/api/brains", { ...storedProfile(b), windowsSandbox })} after={() => { setProbe(null); onChange(); }}>샌드박스 저장</ActionButton>
         </div>
       )}
@@ -129,7 +129,7 @@ function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; r
         </Tone>
         {ro !== undefined && <ReadOnlyBadge s={ro} />}
         {plain && (
-          <Tone tone={plain === "allowed" ? "warn" : "bad"} title={plain === "allowed" ? "키와 작업 내용이 암호화 없이 나가요(allowPlainHttp 켜짐)" : "이 PC 밖 http 주소라 돌리지 않아요 — https 로 바꾸거나 allowPlainHttp"}>
+          <Tone tone={plain === "allowed" ? "warn" : "bad"} title={plain === "allowed" ? "키와 작업 내용이 암호화 없이 나가요(allowPlainHttp 켜짐)" : "이 PC 밖 http 주소라 돌리지 않아요 - https 로 바꾸거나 allowPlainHttp"}>
             <span aria-hidden="true">{plain === "allowed" ? "▲" : "■"}</span> {plain === "allowed" ? "평문 http(허용됨)" : "평문 http 막힘"}
           </Tone>
         )}
@@ -181,9 +181,9 @@ function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; r
               disabledReason={READONLY_PROBE_OWNER}
               onAct={() => post<{ verdict: string }>(`/api/brains/${enc(b.name)}/readonly-probe`, {})}
               confirmTitle="읽기 전용인지 확인할까요?"
-              confirm="두뇌를 한 번 불러 빈 시험 폴더에서 일부러 파일을 쓰게 해 보고, 정말 막혔는지 봐요. 모델 토큰을 쓰고 예산에 잡혀요(1~3분)."
+              confirm="모델을 한 번 불러 빈 시험 폴더에서 일부러 파일을 쓰게 해 보고, 정말 막혔는지 봐요. 모델 토큰을 쓰고 예산에 잡혀요(1~3분)."
               confirmLabel="확인 시작"
-              ok={(r) => (r.verdict === "proved" ? "읽기 전용이 증명됐어요" : r.verdict === "failed" ? { text: "쓰기가 막히지 않았어요 — 읽기 전용 실패", tone: "bad" } : { text: "증명하지 못했어요 — 이유를 보세요", tone: "warn" })}
+              ok={(r) => (r.verdict === "proved" ? "읽기 전용이 증명됐어요" : r.verdict === "failed" ? { text: "쓰기가 막히지 않았어요 - 읽기 전용 실패", tone: "bad" } : { text: "증명하지 못했어요 - 이유를 보세요", tone: "warn" })}
               after={onChange}
             >
               <ShieldCheck /> 읽기 전용 확인
@@ -209,7 +209,7 @@ export function BrainsPage() {
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
   const brains = readBrains(q.data);
-  if (brains === null) return <ErrorState error={new Error("두뇌 목록을 읽지 못했어요")} onRetry={q.reload} />;
+  if (brains === null) return <ErrorState error={new Error("모델 목록을 읽지 못했어요")} onRetry={q.reload} />;
   const refresh = () => {
     q.reload();
     bumpChange();
@@ -217,13 +217,13 @@ export function BrainsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="두뇌"
+        title="모델"
         description="에이전트가 생각할 때 쓰는 AI 예요. Claude Code·Codex·API 직접 가운데 골라, 구독 로그인이나 API 키로 연결해요."
         actions={
           // 꺼진 이유는 머리 단추 아래 오른쪽(PageHeader 의 이유 줄 자리) — 본문 왼쪽 끝에 따로 떨어져 있던 것(ORB-325 댓글 2)
           <>
             <Button className="rounded-full" disabled={!owner} title={owner ? undefined : OWNER_ONLY_REASON} onClick={() => openCreate("brain")} aria-describedby={owner ? undefined : "brain-add-why"}>
-              <Plus /> 두뇌 더하기
+              <Plus /> 모델 추가
             </Button>
             <Why id="brain-add-why" why={owner ? null : OWNER_ONLY_REASON} />
           </>
@@ -232,11 +232,11 @@ export function BrainsPage() {
       {brains.length === 0 ? (
         <div className="surface">
           <EmptyState
-            title="아직 두뇌가 없어요"
-            hint="두뇌는 에이전트가 생각할 때 쓰는 AI 예요. 하나 만들면 에이전트에게 일을 맡길 수 있어요."
+            title="아직 모델이 없어요"
+            hint="모델은 에이전트가 생각할 때 쓰는 AI 예요. 하나 만들면 에이전트에게 일을 위임할 수 있어요."
             action={
               <Button className="rounded-full" disabled={!owner} title={owner ? undefined : OWNER_ONLY_REASON} onClick={() => openCreate("brain")}>
-                <Plus /> 두뇌 만들기
+                <Plus /> 모델 만들기
               </Button>
             }
           />

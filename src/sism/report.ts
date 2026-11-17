@@ -103,11 +103,11 @@ const tableExists = (app: App, name: string): boolean => one(app.db, "SELECT 1 F
 /** 비용 원장을 읽기만 한다. 표가 없거나 모양을 모르면 "없음"으로 적고 0 을 지어내지 않는다. */
 function costOf(app: App, projectIds: string[], fromIso: string, toIso: string): CostSummary {
   const none = (note: string): CostSummary => ({ available: false, note, knownUsd: 0, reported: { count: 0, usd: 0 }, estimated: { count: 0, usd: 0 }, unpriced: { count: 0 }, subscription: { count: 0 }, tokens: null, tokensUnknown: 0 });
-  if (!tableExists(app, "cost_events")) return none("비용 원장 없음 — 예산 기능을 켜면 비용이 여기에 모예요");
+  if (!tableExists(app, "cost_events")) return none("비용 원장 없음 - 예산 기능을 켜면 비용이 여기에 모예요");
   // 보정 보기(ORB-223)가 있으면 그것을 읽는다 — 덧붙인 보정(두뇌 없는 관측 run → none)이 반영된 값이다.
   const ledger = one(app.db, "SELECT 1 FROM sqlite_master WHERE type = 'view' AND name = 'cost_ledger'") !== undefined ? "cost_ledger" : "cost_events";
   const cols = new Set(all<{ name: string }>(app.db, `PRAGMA table_info(${ledger})`).map((c) => String(c.name)));
-  if (!["project_id", "usd", "status", "at"].every((c) => cols.has(c))) return none("비용 원장의 모양을 읽지 못했어요 — 비용을 싣지 않았어요");
+  if (!["project_id", "usd", "status", "at"].every((c) => cols.has(c))) return none("비용 원장의 모양을 읽지 못했어요 - 비용을 싣지 않았어요");
   const out: CostSummary = { available: true, note: "구독 사용은 금액 합계에 넣지 않고, 가격을 모르는 사용은 0 이 아니라 '모름'으로 따로 세요", knownUsd: 0, reported: { count: 0, usd: 0 }, estimated: { count: 0, usd: 0 }, unpriced: { count: 0 }, subscription: { count: 0 }, tokens: null, tokensUnknown: 0 };
   if (projectIds.length === 0) return out;
   // 토큰 칸이 비어 있으면(사용량 모름) 0 으로 더하지 않고 따로 센다(D-025: 모르는 값은 0 이 아니다).
@@ -227,7 +227,7 @@ export function monthlyReport(app: App, i: { customerId: unknown; month: unknown
       resolvedChangeRequests,
       runs,
       approvals,
-      note: "실행 기록(run)에 묶인 커밋·영수증·카드와 적용된 승인 카드만 세요. 손으로 돌린 검사 영수증은 저장소 화면(또는 orbit check list)에서 보세요.",
+      note: "실행 기록(run)에 묶인 커밋·검사 기록·카드와 적용된 승인 카드만 세요. 손으로 돌린 검사 기록은 저장소 화면(또는 orbit check list)에서 보세요.",
     },
     time: timeSummary(app, { month: r.month, projectIds }),
     cost: costOf(app, projectIds, r.fromIso, r.toIso),
@@ -245,23 +245,23 @@ export const mdText = (s: unknown): string => esc(s).replace(/[\r\n]+/g, " ").re
 
 const KIND_TEXT: Readonly<Record<string, string>> = { incident: "장애", change: "변경", inquiry: "문의" };
 const STATUS_TEXT: Readonly<Record<string, string>> = { backlog: "백로그", todo: "할 일", in_progress: "진행 중", in_review: "검토 중", blocked: "막힘", done: "끝", cancelled: "취소" };
-const SLA_TEXT: Readonly<Record<SlaState, string>> = { none: "— 기한 없음", ok: "◯ 여유", warn: "▲ 임박(75%)", breach: "■ 넘김", met: "✓ 지킴", missed: "✕ 늦음", closed: "— 취소" };
+const SLA_TEXT: Readonly<Record<SlaState, string>> = { none: "- 기한 없음", ok: "◯ 여유", warn: "▲ 임박(75%)", breach: "■ 넘김", met: "✓ 지킴", missed: "✕ 늦음", closed: "- 취소" };
 
 const pct = (r: Rate): string => (r.rate === null ? "해당 없음" : `${(r.rate * 100).toFixed(1)}%`);
 const mins = (m: number | null): string => (m === null ? "없음" : fmtMinutes(Math.round(m)));
 const usdText = (n: number): string => `$${n.toFixed(n >= 1 ? 2 : 4)}`;
 
 function rateLine(r: Rate): string {
-  return `지킴 ${r.met} · 놓침 ${r.missed} — 진행 중 ${r.pending}·기한 없음 ${r.noDeadline}·취소 ${r.closed} 는 분모에서 뺌`;
+  return `지킴 ${r.met} · 놓침 ${r.missed} - 진행 중 ${r.pending}·기한 없음 ${r.noDeadline}·취소 ${r.closed} 는 분모에서 뺌`;
 }
 
 /** 요청이 상한보다 많아 숫자를 일부만 셌을 때의 안내(없으면 빈 글). */
 const countsNote = (q: MonthlyReport["requests"]): string =>
-  q.countsTruncated ? `요청이 많아 앞의 ${q.counted}건만 셌어요 — 종류·우선순위·준수율·평균은 이 ${q.counted}건의 숫자예요(전체 ${q.total}건).` : "";
+  q.countsTruncated ? `요청이 많아 앞의 ${q.counted}건만 셌어요 - 종류·우선순위·준수율·평균은 이 ${q.counted}건의 숫자예요(전체 ${q.total}건).` : "";
 
 /** 토큰 합계 안내 — 사용량을 모르는 줄은 합계에 넣지 않았다고 적는다. */
 const tokensNote = (k: CostSummary): string =>
-  k.tokens === null ? "" : `토큰 합계 ${k.tokens.toLocaleString("en-US")}${k.tokensUnknown > 0 ? ` — 사용량 모름 ${k.tokensUnknown}건은 합계에 넣지 않았어요` : ""}`;
+  k.tokens === null ? "" : `토큰 합계 ${k.tokens.toLocaleString("en-US")}${k.tokensUnknown > 0 ? ` - 사용량 모름 ${k.tokensUnknown}건은 합계에 넣지 않았어요` : ""}`;
 
 const STYLE = `
 :root{color-scheme:light;--ink:#1f2330;--mute:#5d6475;--line:#d9dce5;--soft:#f4f5f9;--brand:#5b4bdb}
@@ -313,13 +313,13 @@ ${numRow("응답", mins(r.avg.respondMinutes), String(r.avg.respondedCount))}
 ${numRow("해결", mins(r.avg.resolveMinutes), String(r.avg.resolvedCount))}
 </table></section>`);
   parts.push(`<section><h2>5. 처리한 변경</h2><p>이 달에 끝낸 변경 요청 ${r.changes.resolvedChangeRequests}건</p>
-${r.changes.runs.length === 0 ? "<p class=\"note\">실행 기록에 묶인 커밋·영수증·카드 없음</p>" : `<table>${row(["실행", "커밋", "영수증", "카드"], true)}${r.changes.runs.map((x) => row([`<code>${esc(x.runId)}</code>`, x.commit === null ? "—" : `<code>${esc(x.commit.slice(0, 12))}</code>`, x.receiptIds.map((s) => `<code>${esc(s)}</code>`).join("<br>") || "—", x.cardIds.map((s) => `<code>${esc(s)}</code>`).join("<br>") || "—"])).join("")}</table>`}
+${r.changes.runs.length === 0 ? "<p class=\"note\">실행 기록에 묶인 커밋·검사 기록·카드 없음</p>" : `<table>${row(["실행", "커밋", "검사 기록", "카드"], true)}${r.changes.runs.map((x) => row([`<code>${esc(x.runId)}</code>`, x.commit === null ? "-" : `<code>${esc(x.commit.slice(0, 12))}</code>`, x.receiptIds.map((s) => `<code>${esc(s)}</code>`).join("<br>") || "-", x.cardIds.map((s) => `<code>${esc(s)}</code>`).join("<br>") || "-"])).join("")}</table>`}
 ${r.changes.approvals.length === 0 ? "" : `<table>${row(["적용된 승인 카드", "종류", "제목"], true)}${r.changes.approvals.map((a) => row([`<code>${esc(a.id)}</code>`, esc(a.kind), esc(a.title)])).join("")}</table>`}
 <p class="note">${esc(r.changes.note)}</p></section>`);
   parts.push(`<section><h2>6. 공수</h2><table>
 ${row(["", "시간", "건수"], true)}
 ${numRow("확정", fmtMinutes(t.confirmedMinutes), String(t.confirmedCount))}
-${numRow("미확정(추정 — 합계에 넣지 않음)", fmtMinutes(t.claimedMinutes), String(t.claimedCount))}
+${numRow("미확정(추정 - 합계에 넣지 않음)", fmtMinutes(t.claimedMinutes), String(t.claimedCount))}
 </table><p>확정 M/M: <b>${t.mm}</b> (1 M/M = ${t.mmHours}시간)</p>
 ${t.byPerson.length === 0 ? "" : `<table>${row(["사람", "확정", "미확정(추정)", "M/M"], true)}${t.byPerson.map((p) => `<tr><td>${esc(p.name)}</td><td class="n">${fmtMinutes(p.confirmedMinutes)}</td><td class="n">${fmtMinutes(p.claimedMinutes)}</td><td class="n">${p.mm}</td></tr>`).join("")}</table>`}
 <p class="note">합계·M/M 은 "공수 확정" 카드로 확정한 기록만 세요.${t.pendingCorrections > 0 ? ` 아직 확정되지 않은 정정 기록 ${t.pendingCorrections}건이 있어요.` : ""}</p></section>`);
@@ -330,7 +330,7 @@ ${t.byPerson.length === 0 ? "" : `<table>${row(["사람", "확정", "미확정(�
 ${numRow("보고됨", String(k.reported.count), usdText(k.reported.usd))}
 ${numRow("추정", String(k.estimated.count), usdText(k.estimated.usd))}
 ${numRow("가격 모름", String(k.unpriced.count), "모름")}
-${numRow("구독(금액 따로)", String(k.subscription.count), "—")}
+${numRow("구독(금액 따로)", String(k.subscription.count), "-")}
 ${numRow("금액을 아는 합계", "", usdText(k.knownUsd))}
 </table>${k.tokens === null ? "" : `<p class="note">${esc(tokensNote(k))}</p>`}`
       : ""
@@ -348,7 +348,7 @@ ${numRow("금액을 아는 합계", "", usdText(k.knownUsd))}
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>월간 운영 보고서 — ${esc(c.name)} ${esc(r.month)}</title>
+<title>월간 운영 보고서 - ${esc(c.name)} ${esc(r.month)}</title>
 <style>${STYLE}</style>
 </head>
 <body><main>
@@ -364,7 +364,7 @@ export function renderReportMarkdown(r: MonthlyReport): string {
   const t = r.time;
   const k = r.cost;
   const L: string[] = [];
-  L.push(`# 월간 운영 보고서 — ${mdText(c.name)} ${r.month}`, "");
+  L.push(`# 월간 운영 보고서 - ${mdText(c.name)} ${r.month}`, "");
   L.push(`- 계약: ${c.contractStart === null && c.contractEnd === null ? "미등록" : `${mdText(c.contractStart ?? "?")} ~ ${mdText(c.contractEnd ?? "?")}`}${c.contact === "" ? "" : ` · 담당 ${mdText(c.contact)}`}`);
   L.push(`- 프로젝트: ${r.projects.length === 0 ? "없음" : r.projects.map((p) => mdText(p.name)).join(", ")}`);
   L.push("- 모든 날짜·시각은 **UTC** 기준이에요(달의 경계도 UTC).", "");
@@ -377,13 +377,13 @@ export function renderReportMarkdown(r: MonthlyReport): string {
   L.push("## 3. 평균 응답·해결 시간", "", "| | 평균 | 건수 |", "|---|---:|---:|", `| 응답 | ${mins(r.avg.respondMinutes)} | ${r.avg.respondedCount} |`, `| 해결 | ${mins(r.avg.resolveMinutes)} | ${r.avg.resolvedCount} |`, "");
   L.push("## 4. 처리한 변경", "", `이 달에 끝낸 변경 요청 ${r.changes.resolvedChangeRequests}건`, "");
   if (r.changes.runs.length > 0) {
-    L.push("| 실행 | 커밋 | 영수증 | 카드 |", "|---|---|---|---|");
-    for (const x of r.changes.runs) L.push(`| ${mdText(x.runId)} | ${x.commit === null ? "—" : mdText(x.commit.slice(0, 12))} | ${x.receiptIds.map(mdText).join(", ") || "—"} | ${x.cardIds.map(mdText).join(", ") || "—"} |`);
+    L.push("| 실행 | 커밋 | 검사 기록 | 카드 |", "|---|---|---|---|");
+    for (const x of r.changes.runs) L.push(`| ${mdText(x.runId)} | ${x.commit === null ? "-" : mdText(x.commit.slice(0, 12))} | ${x.receiptIds.map(mdText).join(", ") || "-"} | ${x.cardIds.map(mdText).join(", ") || "-"} |`);
     L.push("");
   }
   for (const a of r.changes.approvals) L.push(`- 적용된 승인 카드 ${mdText(a.id)} (${mdText(a.kind)}) ${mdText(a.title)}`);
   L.push("", mdText(r.changes.note), "");
-  L.push("## 5. 공수", "", "| | 시간 | 건수 |", "|---|---:|---:|", `| 확정 | ${fmtMinutes(t.confirmedMinutes)} | ${t.confirmedCount} |`, `| 미확정(추정 — 합계에 넣지 않음) | ${fmtMinutes(t.claimedMinutes)} | ${t.claimedCount} |`, "");
+  L.push("## 5. 공수", "", "| | 시간 | 건수 |", "|---|---:|---:|", `| 확정 | ${fmtMinutes(t.confirmedMinutes)} | ${t.confirmedCount} |`, `| 미확정(추정 - 합계에 넣지 않음) | ${fmtMinutes(t.claimedMinutes)} | ${t.claimedCount} |`, "");
   L.push(`확정 M/M: **${t.mm}** (1 M/M = ${t.mmHours}시간). 합계·M/M 은 "공수 확정" 카드로 확정한 기록만 세요.${t.pendingCorrections > 0 ? ` 아직 확정되지 않은 정정 기록 ${t.pendingCorrections}건이 있어요.` : ""}`, "");
   if (t.byPerson.length > 0) {
     L.push("| 사람 | 확정 | 미확정(추정) | M/M |", "|---|---:|---:|---:|");
@@ -392,7 +392,7 @@ export function renderReportMarkdown(r: MonthlyReport): string {
   }
   L.push("## 6. 비용", "");
   if (k.available) {
-    L.push("| 구분 | 건수 | 금액 |", "|---|---:|---:|", `| 보고됨 | ${k.reported.count} | ${usdText(k.reported.usd)} |`, `| 추정 | ${k.estimated.count} | ${usdText(k.estimated.usd)} |`, `| 가격 모름 | ${k.unpriced.count} | 모름 |`, `| 구독(금액 따로) | ${k.subscription.count} | — |`, `| 금액을 아는 합계 | | ${usdText(k.knownUsd)} |`, "");
+    L.push("| 구분 | 건수 | 금액 |", "|---|---:|---:|", `| 보고됨 | ${k.reported.count} | ${usdText(k.reported.usd)} |`, `| 추정 | ${k.estimated.count} | ${usdText(k.estimated.usd)} |`, `| 가격 모름 | ${k.unpriced.count} | 모름 |`, `| 구독(금액 따로) | ${k.subscription.count} | - |`, `| 금액을 아는 합계 | | ${usdText(k.knownUsd)} |`, "");
     if (k.tokens !== null) L.push(tokensNote(k), "");
   }
   L.push(mdText(k.note), "");

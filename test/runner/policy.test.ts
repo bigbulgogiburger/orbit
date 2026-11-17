@@ -99,7 +99,7 @@ test("사용자 고정본이 base 정책보다 우선한다(user-pinned, 지문 
   assert.equal(fp, `sha256:${sha256(readFileSync(pinPath(r.home, r.root)))}`);
 });
 
-test("reject: 정책이 둘 다 없으면 영수증을 못 만든다(NO_POLICY)", async () => {
+test("reject: 정책이 둘 다 없으면 검사 기록을 못 만든다(NO_POLICY)", async () => {
   const r = repoWith(null);
   const res = (await resolvePolicy({ repoDir: r.dir, home: r.home, rootCommit: r.root, baseCommit: r.head }));
   assert.equal(res.ok, false);

@@ -17,7 +17,7 @@ after(async () => {
   cleanup();
 });
 
-test("GitLab API 가 없는 서버(모든 경로 404)를 붙인 프로젝트도 git 범위 경로로 검사 → 카드 적용 → 머지 게이트 PASS → 사람이 병합까지 끝난다", async () => {
+test("GitLab API 가 없는 서버(모든 경로 404)를 붙인 프로젝트도 git 범위 경로로 검사 → 카드 적용 → 머지 게이트 PASS → 사람이 merge까지 끝난다", async () => {
   gl = await gitlabMock(() => ({ status: 404, body: { message: "404 Not Found" } }));
   const w = await mergeWorld({ check: "none", review: "none" });
   w.app.env = { ...w.app.env, ORBIT_GL_NONE: "glpat-none-0123456789" };
@@ -38,5 +38,5 @@ test("GitLab API 가 없는 서버(모든 경로 404)를 붙인 프로젝트도 
   assert.deepEqual([g.verdict, g.reasons, g.blockers], ["PASS", [], []], JSON.stringify(g.explain));
   const r = (await mergeNow(w.app, { projectId: w.projectId, path: w.path, person: w.owner, seenGateHash: g.gateHash, via: { channel: "web" } }));
   assert.equal(oidOf(w.path, "refs/heads/main"), r.newOid);
-  assert.equal(gl.seen.length, asked, "판정·병합이 GitLab 에 물었다 — git 범위 경로는 호스트를 묻지 않아야 한다");
+  assert.equal(gl.seen.length, asked, "판정·merge 가 GitLab 에 물었다 - git 범위 경로는 호스트를 묻지 않아야 한다");
 });

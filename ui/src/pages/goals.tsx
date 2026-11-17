@@ -19,7 +19,7 @@ const SHOW = 8;
 
 const GOAL_STATE: Record<string, { key: string; text: string }> = {
   active: { key: "active", text: "진행" },
-  done: { key: "succeeded", text: "끝" },
+  done: { key: "succeeded", text: "완료" },
   dropped: { key: "cancelled", text: "버림" },
 };
 
@@ -28,21 +28,21 @@ function GoalWork({ g }: { g: Goal }) {
   // 막힌 일감은 따로 묻는다 — 한 번에 물으면 서버 상한(500, 우선순위 순)에 밀려 막힌 일감이 빠질 수 있다(Codex r2)
   const blocked = useApi<{ items: WorkItem[] }>(workApiPath({ goalId: g.id }, ["blocked"]));
   const rest = useApi<{ items: WorkItem[] }>(workApiPath({ goalId: g.id }, GOAL_WORK_ORDER.filter((st) => st !== "blocked")));
-  if (blocked.error || rest.error) return <p className="px-1 text-xs text-muted-foreground">일감을 읽지 못했어요 — 숫자를 누르면 일감 목록에서 볼 수 있어요.</p>;
-  if (!blocked.data || !rest.data) return <p className="px-1 text-xs text-muted-foreground">일감을 읽는 중이에요…</p>;
+  if (blocked.error || rest.error) return <p className="px-1 text-xs text-muted-foreground">이슈를 읽지 못했어요 - 숫자를 누르면 이슈 목록에서 볼 수 있어요.</p>;
+  if (!blocked.data || !rest.data) return <p className="px-1 text-xs text-muted-foreground">이슈를 읽는 중이에요…</p>;
   const xs = goalWork(g, [...blocked.data.items, ...rest.data.items]);
   const capped = workListCapped(blocked.data.items.length) || workListCapped(rest.data.items.length); // 상한에 닿아 다 못 받았을 수 있다(Codex r3)
   if (xs.length === 0)
     return (
       <p className="flex flex-wrap items-center gap-2 px-1 text-xs text-muted-foreground">
-        이어진 일감이 없어요 — 일감을 만들 때 「목표」를 고르면 여기 이어져요.
+        연결된 이슈가 없어요 - 이슈를 만들 때 「목표」를 고르면 여기 연결돼요.
         <Button size="xs" variant="outline" className="rounded-full" onClick={() => openCreate("work", { goalId: g.id })}>
-          <Plus /> 이 목표에 일감 만들기
+          <Plus /> 이 목표에 이슈 만들기
         </Button>
       </p>
     );
   return (
-    <ul className="space-y-0.5" aria-label={`${g.title}에 이어진 일감`}>
+    <ul className="space-y-0.5" aria-label={`${g.title}에 연결된 이슈`}>
       {xs.slice(0, SHOW).map((w) => (
         <li key={w.id}>
           <a href={`#/work/${enc(w.id)}`} className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-muted/60">
@@ -87,13 +87,13 @@ function GoalNode({ g, depth, onChange }: { g: Goal; depth: number; onChange: ()
           <div className="min-w-0 flex-1">
             <Progress value={pct} aria-label={`진척 ${pct}%`} className="h-2" />
             <p className="tnum mt-1 text-[11px] text-muted-foreground">
-              <a href={workListHref({ goalId: g.id })} className="hover:text-foreground hover:underline" title="이 목표(하위 목표 포함)의 일감 목록">
-                일감 {g.done}/{g.total}
+              <a href={workListHref({ goalId: g.id })} className="hover:text-foreground hover:underline" title="이 목표(하위 목표 포함)의 이슈 목록">
+                이슈 {g.done}/{g.total}
               </a>
               {g.blocked > 0 && (
                 <>
                   {" · "}
-                  <a href={workListHref({ goalId: g.id, status: "blocked" })} className="font-medium text-bad underline-offset-2 hover:underline" title="막힌 일감만 거른 목록">
+                  <a href={workListHref({ goalId: g.id, status: "blocked" })} className="font-medium text-bad underline-offset-2 hover:underline" title="막힌 이슈만 거른 목록">
                     막힘 {g.blocked}
                   </a>
                 </>
@@ -101,7 +101,7 @@ function GoalNode({ g, depth, onChange }: { g: Goal; depth: number; onChange: ()
               <span className="ml-1">· {pct}%</span>
             </p>
           </div>
-          <Button variant="ghost" size="icon-sm" className="rounded-full" aria-label={`${g.title} 아래에 목표 더하기`} onClick={() => openCreate("goal", { parentId: g.id })}>
+          <Button variant="ghost" size="icon-sm" className="rounded-full" aria-label={`${g.title} 아래에 목표 추가`} onClick={() => openCreate("goal", { parentId: g.id })}>
             <Plus />
           </Button>
           {g.status === "active" && (
@@ -114,7 +114,7 @@ function GoalNode({ g, depth, onChange }: { g: Goal; depth: number; onChange: ()
       <div className="-mt-1 mb-2 pl-1">
         <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
           <ChevronDown className={cn("size-3.5 transition-transform", !open && "-rotate-90")} aria-hidden="true" />
-          이어진 일감 {g.total}
+          연결된 이슈 {g.total}
         </button>
         {open && (
           <div className="mt-1 rounded-xl border bg-card/60 p-1.5">
@@ -146,7 +146,7 @@ export function GoalsPage() {
     <div className="space-y-6">
       <PageHeader
         title="목표"
-        description="목표 → 일감으로 이어져요. 진척은 아래 일감에서 세요."
+        description="목표 → 이슈로 이어져요. 진척은 아래 이슈에서 세요."
         actions={
           <Button className="rounded-full" onClick={() => openCreate("goal")}>
             <Plus /> 목표 만들기
@@ -157,7 +157,7 @@ export function GoalsPage() {
         <div className="surface">
           <EmptyState
             title="목표가 없어요"
-            hint="큰 목표를 하나 정하고 일감을 거기에 이어 보세요."
+            hint="큰 목표를 하나 정하고 이슈를 거기에 이어 보세요."
             action={
               <Button className="rounded-full" onClick={() => openCreate("goal")}>
                 <Plus /> 목표 만들기

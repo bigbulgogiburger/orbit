@@ -32,7 +32,7 @@ test("세션: /api/session 은 로그인한 사람·CSRF·버전·bootId 를 준
   assert.equal(j.bootId, app.bootId);
 });
 
-test("사람: owner 만 사람을 더한다 — viewer·approver 가 더하면 403 이고 아무도 생기지 않는다", async () => {
+test("사람: owner 만 사람을 더한다 - viewer·approver 가 더하면 403 이고 아무도 생기지 않는다", async () => {
   const { app, ws, o } = await world();
   const v = await o.post("/api/people", { name: "보는이", role: "viewer" });
   assert.equal(v.status, 200, v.text);
@@ -52,7 +52,7 @@ test("사람: owner 만 사람을 더한다 — viewer·approver 가 더하면 4
   assert.deepEqual(people.people.map((p) => p.name).sort(), ["보는이", "승인자", "주인"].sort());
 });
 
-test("프로젝트·에이전트·목표·일감·두뇌: HTTP 로 만들고 읽고, 표 밖 전이·버전 불일치·같은 이름은 거절한다", async () => {
+test("프로젝트·에이전트·목표·이슈·모델: HTTP 로 만들고 읽고, 표 밖 전이·버전 불일치·같은 이름은 거절한다", async () => {
   const { owner, o } = await world();
   const pr = await o.post("/api/projects", { name: "알파", mode: "si" });
   assert.equal(pr.status, 200, pr.text);
@@ -113,11 +113,11 @@ test("프로젝트·에이전트·목표·일감·두뇌: HTTP 로 만들고 읽
 
   // 두뇌
   const brains = ((await o.get("/api/brains")).json as { brains: BrainProfile[] }).brains.map((b) => b.name);
-  for (const n of ["claude-code", "codex", "fake"]) assert.ok(brains.includes(n), `두뇌 목록에 ${n} 이 없다`);
+  for (const n of ["claude-code", "codex", "fake"]) assert.ok(brains.includes(n), `모델 목록에 ${n} 이 없다`);
   assert.equal((await o.post("/api/brains", { name: "mine", kind: "fake", cli: "rm -rf /" })).status, 400, "명령줄이 섞인 cli 가 저장됐다");
   assert.equal((await o.post("/api/brains", { name: "mine", kind: "fake", extra: 1 })).status, 400, "모르는 키가 저장됐다");
-  assert.equal((await o.del("/api/brains/fake")).status, 404, "내장 두뇌가 지워졌다");
-  assert.equal((await o.post("/api/brains", { name: "mine", kind: "fake", label: "내 두뇌" })).status, 200);
+  assert.equal((await o.del("/api/brains/fake")).status, 404, "내장 모델이 지워졌다");
+  assert.equal((await o.post("/api/brains", { name: "mine", kind: "fake", label: "내 모델" })).status, 200);
   assert.equal((await o.del("/api/brains/mine")).status, 200);
   assert.equal((await o.del("/api/brains/mine")).status, 404);
 });
@@ -191,7 +191,7 @@ test("권한: viewer·구성원이 아닌 approver 는 자기를 프로젝트 ap
   assert.equal((await mc.post(`/api/approvals/${card.id}/answer`, { answer: "hold", seenViewHash: card.viewHash })).status, 200);
 });
 
-test("권한: viewer 는 읽기만 — 모든 변경 요청(만들기·고치기·전이·두뇌·저장소·답·적용)은 403 이고 아무것도 바뀌지 않는다", async () => {
+test("권한: viewer 는 읽기만 - 모든 변경 요청(만들기·고치기·전이·모델·저장소·답·적용)은 403 이고 아무것도 바뀌지 않는다", async () => {
   const { app, ws, o } = await world();
   const p = (await o.post("/api/projects", { name: "읽기전용" })).json as Project;
   const w = (await o.post("/api/work", { projectId: p.id, title: "일" })).json as WorkItem;
@@ -204,10 +204,10 @@ test("권한: viewer 는 읽기만 — 모든 변경 요청(만들기·고치기
     ["프로젝트 고치기", v.patch(`/api/projects/${p.id}`, { name: "바뀜" })],
     ["저장소 승인", v.post("/api/repos", { path: app.home })],
     ["에이전트 만들기", v.post("/api/agents", { name: "sneaky", projectId: p.id, role: "builder" })],
-    ["일감 만들기", v.post("/api/work", { projectId: p.id, title: "몰래" })],
-    ["일감 전이", v.post(`/api/work/${w.id}/transition`, { status: "cancelled" })],
+    ["이슈 만들기", v.post("/api/work", { projectId: p.id, title: "몰래" })],
+    ["이슈 전이", v.post(`/api/work/${w.id}/transition`, { status: "cancelled" })],
     ["목표 만들기", v.post("/api/goals", { title: "몰래" })],
-    ["두뇌 저장", v.post("/api/brains", { name: "sneaky", kind: "fake" })],
+    ["모델 저장", v.post("/api/brains", { name: "sneaky", kind: "fake" })],
     ["무인 실행 요청", v.post(`/api/projects/${p.id}/unattended`, { allow: false })],
     ["승인 적용", v.post(`/api/approvals/${card.id}/apply`)],
   ];

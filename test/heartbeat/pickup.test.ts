@@ -34,11 +34,11 @@ const FAKE: WorkerLookup = (k) => (k === "delegate" ? fakeWorker : undefined);
 const tickNone = (app: Parameters<typeof reconcile>[0]) => reconcile(app, undefined, { workerOf: NONE });
 const tick = (app: Parameters<typeof reconcile>[0]) => reconcile(app, undefined, { workerOf: FAKE });
 
-test("일감 집기: 일꾼(위임)이 없으면 skipped(no-worker) + info 알림이고 일감·담당은 그대로 — autoPickup 이 꺼진 에이전트는 집지 않는다", async () => {
+test("이슈 집기: 일꾼(위임)이 없으면 skipped(no-worker) + info 알림이고 이슈·담당은 그대로 - autoPickup 이 꺼진 에이전트는 집지 않는다", async () => {
   const off = world();
   createWork(off.app, { projectId: off.project.id, title: "안 집힘" }, "test");
   await tickNone(off.app);
-  assert.deepEqual(listWakes(off.app), [], "autoPickup 꺼진 에이전트가 일감을 집었다");
+  assert.deepEqual(listWakes(off.app), [], "autoPickup 꺼진 에이전트가 이슈를 집었다");
 
   const w = world({ agent: { autoPickup: true } });
   const low = createWork(w.app, { projectId: w.project.id, title: "나중 일", priority: "P3" }, "test");
@@ -52,7 +52,7 @@ test("일감 집기: 일꾼(위임)이 없으면 skipped(no-worker) + info 알�
   for (const id of [top.id, low.id]) assert.deepEqual([getWork(w.app, id).status, getWork(w.app, id).assigneeAgentId], ["todo", null], "담당을 바꿨다");
 });
 
-test("일감 집기: 일꾼이 있으면 그 일감을 맡기고 결과(outcome)만 wake 에 적는다 — 같은 일감·같은 version 은 다시 맡기지 않는다", async () => {
+test("이슈 집기: 일꾼이 있으면 그 이슈를 위임하고 결과(outcome)만 wake 에 적는다 - 같은 이슈·같은 version 은 다시 위임하지 않는다", async () => {
   mode = "ok";
   calls.length = 0;
   const w = world({ agent: { autoPickup: true } });
@@ -62,10 +62,10 @@ test("일감 집기: 일꾼이 있으면 그 일감을 맡기고 결과(outcome)
   assert.deepEqual(calls.map((c) => [c.agentId, c.workItemId]), [[w.lead.id, item.id]]);
   assert.equal(listWakes(w.app)[0]?.outcome, "proposed");
   await tick(w.app);
-  assert.equal(calls.length, 1, "같은 version 의 일감을 또 맡겼다");
+  assert.equal(calls.length, 1, "같은 version 의 이슈를 또 맡겼다");
   updateWork(w.app, item.id, item.version, { title: "할 일(고침)" }, "test");
   await tick(w.app);
-  assert.equal(calls.length, 2, "일감이 바뀌었는데 다시 보지 않았다");
+  assert.equal(calls.length, 2, "이슈가 바뀌었는데 다시 보지 않았다");
 });
 
 test("재시도 지터: sha256(wakeId) 에서 나와 같은 id 는 늘 같고 30~35초 안이다", () => {
@@ -77,7 +77,7 @@ test("재시도 지터: sha256(wakeId) 에서 나와 같은 id 는 늘 같고 30
   assert.ok(new Set(ids.map(retryDelayMs)).size > 1, "지터가 흔들리지 않는다");
 });
 
-test("재시도·막힘: 일시 실패는 30초+지터 뒤 두 번 다시, 소진이 연속 3번이면 담당을 멈추고 heartbeat-stuck 카드 — 접수만으로는 안 풀리고 적용하면 풀린다", async () => {
+test("재시도·막힘: 일시 실패는 30초+지터 뒤 두 번 다시, 소진이 연속 3번이면 담당을 멈추고 heartbeat-stuck 카드 - 접수만으로는 안 풀리고 적용하면 풀린다", async () => {
   mode = "throw";
   const c = clock(new Date("2026-10-13T09:00:00.000Z"));
   const w = world({ now: c.now, agent: { autoPickup: true } });
@@ -101,7 +101,7 @@ test("재시도·막힘: 일시 실패는 30초+지터 뒤 두 번 다시, 소�
 
   await chain();
   assert.equal(streakOf(w.app, w.project.id).strikes, 1);
-  assert.ok(listNotifications(w.app, { projectId: w.project.id }).some((x) => x.kind === "heartbeat.failed" && /: 일감 집기가 끝나지 못했어요$/.test(x.title)), "실패 알림 제목(조사 포함)이 다르다");
+  assert.ok(listNotifications(w.app, { projectId: w.project.id }).some((x) => x.kind === "heartbeat.failed" && /: 이슈 집기가 끝나지 못했어요$/.test(x.title)), "실패 알림 제목(조사 포함)이 다르다");
   for (let i = 2; i <= 3; i++) {
     item = updateWork(w.app, item.id, item.version, { title: `자꾸 끊기는 일 ${i}` }, "test");
     // 쿨다운(1분 × 2^(n-1)) 동안은 자동 wake 를 집지 않는다.
@@ -151,19 +151,19 @@ test("진척 없음: 일꾼이 hold 를 돌려주면 막힘 횟수가 오르고,
   assert.equal(streakOf(w.app, w.project.id).strikes, 0);
 });
 
-test("통합: 진짜 위임 일꾼(ORB-12) — autoStart 가 꺼진 담당이 집으면 delegate-start 결정 카드를 내고 wake 에 proposed 를 적는다(일감은 todo 그대로)", async () => {
+test("통합: 진짜 위임 일꾼(ORB-12) - autoStart 가 꺼진 담당이 집으면 delegate-start 결정 카드를 내고 wake 에 proposed 를 적는다(이슈는 todo 그대로)", async () => {
   assert.notEqual(workerOf("delegate"), undefined, "통합본에 위임 일꾼이 없다");
   const w = world({ agent: { autoPickup: true } });
-  const item = createWork(w.app, { projectId: w.project.id, title: "맡길 일" }, "test");
+  const item = createWork(w.app, { projectId: w.project.id, title: "위임할 일" }, "test");
   const r = await reconcile(w.app);
   assert.deepEqual(r.results.map((x) => [x.work, x.status]), [["pickup", "done"]], JSON.stringify(r));
   assert.equal(listWakes(w.app)[0]?.outcome, "proposed");
   const cards = listApprovals(w.app, { kind: "delegate-start", status: ["open"] });
   assert.equal(cards.length, 1, "착수 카드가 없다");
-  assert.equal(getWork(w.app, item.id).status, "todo", "카드 적용 전인데 일감이 시작됐다");
+  assert.equal(getWork(w.app, item.id).status, "todo", "카드 적용 전인데 이슈가 시작됐다");
 });
 
-test("reject: 막혀(hold) 끝난 집기는 같은 일감·같은 version 이어도 조건이 풀리면(예산 설정 등) 다시 집는다 — 막히지 않은 결과 뒤에는 다시 맡기지 않는다(Codex r1)", async () => {
+test("reject: 막혀(hold) 끝난 집기는 같은 이슈·같은 version 이어도 조건이 풀리면(예산 설정 등) 다시 집는다 - 막히지 않은 결과 뒤에는 다시 위임하지 않는다(Codex r1)", async () => {
   const c = clock(new Date("2026-10-14T09:00:00.000Z"));
   const w = world({ now: c.now, agent: { autoPickup: true } });
   mode = "hold";
@@ -176,12 +176,12 @@ test("reject: 막혀(hold) 끝난 집기는 같은 일감·같은 version 이어
   w.app.db.prepare("UPDATE heartbeat_streaks SET cooldown_until = NULL").run();
   c.advance(61_000);
   await tick(w.app);
-  assert.equal(calls.length, 2, "막힘이 풀렸는데 같은 일감을 다시 집지 않았다");
+  assert.equal(calls.length, 2, "막힘이 풀렸는데 같은 이슈를 다시 집지 않았다");
   await tick(w.app);
-  assert.equal(calls.length, 2, "막히지 않은 결과 뒤에 같은 일감을 또 맡겼다");
+  assert.equal(calls.length, 2, "막히지 않은 결과 뒤에 같은 이슈를 또 맡겼다");
 });
 
-test("reject: 다른 일이 프로젝트 막힘 횟수를 지워도(정기 점검 성공 등) 막힌 집기는 일감별로 늘어나는 대기(1분·2분…)를 지킨다 — 1분마다 되풀이하지 않는다(Codex r2)", async () => {
+test("reject: 다른 일이 프로젝트 막힘 횟수를 지워도(정기 점검 성공 등) 막힌 집기는 이슈별로 늘어나는 대기(1분·2분…)를 지킨다 - 1분마다 되풀이하지 않는다(Codex r2)", async () => {
   const c = clock(new Date("2026-10-14T10:00:00.000Z"));
   const w = world({ now: c.now, agent: { autoPickup: true } });
   mode = "hold";
@@ -192,19 +192,19 @@ test("reject: 다른 일이 프로젝트 막힘 횟수를 지워도(정기 점�
   assert.equal(calls.length, 1);
   clearProject();
   await tick(w.app);
-  assert.equal(calls.length, 1, "막힌 바로 뒤에 같은 일감을 다시 집었다(일감별 대기 없음)");
+  assert.equal(calls.length, 1, "막힌 바로 뒤에 같은 이슈를 다시 집었다(이슈별 대기 없음)");
   c.advance(61_000);
   await tick(w.app);
   assert.equal(calls.length, 2, "1분 대기 뒤 다시 집지 않았다");
   clearProject();
   c.advance(61_000);
   await tick(w.app);
-  assert.equal(calls.length, 2, "두 번 막힌 뒤 1분 만에 또 집었다 — 대기가 늘지 않는다");
+  assert.equal(calls.length, 2, "두 번 막힌 뒤 1분 만에 또 집었다 - 대기가 늘지 않는다");
   c.advance(60_000);
   await tick(w.app);
   assert.equal(calls.length, 3, "2분 대기 뒤 다시 집지 않았다");
   // 프로젝트 막힘 횟수는 매번 지워졌어도 같은 일감이 STUCK_AFTER(3)번 막혔다 — 담당을 멈추고 막힘 카드로 묻는다.
-  assert.deepEqual(getAgent(w.app, w.lead.id).holds, [STUCK_HOLD], "같은 일감이 세 번 막혔는데 멈추지 않았다(막힘 판정 회피)");
+  assert.deepEqual(getAgent(w.app, w.lead.id).holds, [STUCK_HOLD], "같은 이슈가 세 번 막혔는데 멈추지 않았다(막힘 판정 회피)");
   const [card] = listApprovals(w.app, { kind: "heartbeat-stuck", status: ["open"] });
   assert.ok(card !== undefined);
   // reject: owner 가 "다시 시도" 를 적용하면 일감별 막힘 이력도 새로 센다 — 바로 다시 집고, 한 번 더 막혀도 곧바로 다시 멈추지 않는다(Codex r3).
@@ -242,7 +242,7 @@ test("reject: 실패 글에 토큰 모양이 있으면 가린 뒤에 wake 오류
   for (const t of seen) assert.doesNotMatch(t, /ghp_c/, "실패 글 속 토큰이 남았다");
 });
 
-test("reject: 길이 상한 경계에 걸친 토큰도 가린 뒤에 자른다 — 잘린 토큰 조각이 wake 오류·재시도 이유·알림에 남지 않는다(Codex r3)", async () => {
+test("reject: 길이 상한 경계에 걸친 토큰도 가린 뒤에 자른다 - 잘린 토큰 조각이 wake 오류·재시도 이유·알림에 남지 않는다(Codex r3)", async () => {
   const c = clock(new Date("2026-10-14T12:00:00.000Z"));
   const w = world({ now: c.now, agent: { autoPickup: true } });
   mode = "throw-long-secret";

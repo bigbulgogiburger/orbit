@@ -27,7 +27,7 @@ const cmdEnv = (): Record<string, string> => ({ SystemRoot: process.env.SystemRo
 const nodeCmd = (js: string): string => `"${process.execPath}" -e "${js}"`;
 const slash = (p: string): string => p.replace(/\\/g, "/");
 
-test("① 출발대를 상자에 넣은 뒤에야 명령이 시작된다 — 넣기가 1.5초 늦어도 명령은 그 뒤에 시작", { skip }, async () => {
+test("① 출발대를 상자에 넣은 뒤에야 명령이 시작된다 - 넣기가 1.5초 늦어도 명령은 그 뒤에 시작", { skip }, async () => {
   const d = tmp("orbit-pj-");
   const mark = slash(join(d, "start.txt"));
   let assigned = 0;
@@ -52,7 +52,7 @@ test("① 출발대를 상자에 넣은 뒤에야 명령이 시작된다 — 넣
   assert.ok(assigned > 0 && started >= assigned, `명령이 상자에 넣기 전에 시작됐다(시작 ${started} · 넣음 ${assigned})`);
 });
 
-test("② 출발대는 Orbit 부모 환경(NODE_OPTIONS·토큰)을 물려받지 않는다 — 대조: 부모 환경을 받은 node 는 덫에 걸린다", { skip }, async () => {
+test("② 출발대는 Orbit 부모 환경(NODE_OPTIONS·토큰)을 물려받지 않는다 - 대조: 부모 환경을 받은 node 는 덫에 걸린다", { skip }, async () => {
   const d = tmp("orbit-pj-");
   assert.ok(!d.includes(" "), "시험 전제: 덫 경로에 공백이 없다(NODE_OPTIONS 의 --require 인자)");
   const trap = join(d, "trap.cjs");
@@ -118,7 +118,7 @@ function helperPids(): number[] {
   return r.stdout.split(/\s+/).filter(Boolean).map(Number);
 }
 
-test("⑤ 명령 도중 상자를 쥔 보조가 죽으면(명령은 종료 코드 0 으로 끊긴다) 종료 코드를 믿지 않는다 — 15초 뒤 종료 코드 3 일 명령", { skip }, async () => {
+test("⑤ 명령 도중 상자를 쥔 보조가 죽으면(명령은 종료 코드 0 으로 끊긴다) 종료 코드를 믿지 않는다 - 15초 뒤 종료 코드 3 일 명령", { skip }, async () => {
   const d = tmp("orbit-pj-");
   const mark = slash(join(d, "up.txt"));
   const t0 = Date.now();

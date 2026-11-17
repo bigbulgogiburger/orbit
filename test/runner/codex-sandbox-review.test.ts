@@ -26,7 +26,7 @@ test("reject: codex 리뷰 파서는 helper·로그온 실패 뒤 findings=[]·t
     assert.match(r.ok ? "" : r.reason, /샌드박스/);
     const message = r.ok ? "" : r.reason;
     for (const text of ["리뷰 에이전트 설정", "agents.json", "ORBIT_HOME", "%APPDATA%/orbit", "argv 맨 앞", "-c", "windows.sandbox=unelevated", "격리 약함"]) assert.ok(message.includes(text), `${text}: ${message}`);
-    assert.equal(message.includes("두뇌 설정"), false, "리뷰가 읽지 않는 두뇌 설정을 안내했다");
+    assert.equal(message.includes("모델 설정"), false, "리뷰가 읽지 않는 모델 설정을 안내했다");
   }
   for (const value of [item(`prefix ${HELPER}`), item(`${HELPER}\nnoise`), item(`${HELPER}\n`), item(HELPER, { exit_code: 0 }), item(HELPER, { exit_code: 1 }), item(HELPER, { status: "completed" }), { type: "agent_message", text: HELPER }])
     assert.equal(readStructuredOutput("codex-jsonl", output(value)).ok, true, JSON.stringify(value));

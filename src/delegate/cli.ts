@@ -19,21 +19,21 @@ function actorOf(): string {
 async function main(rest: readonly string[], io: Io, home: string): Promise<number> {
   const p = parseArgs(rest, { values: ["agent", "repo"], bools: ["json"], maxPos: 1 });
   const id = p.pos[0];
-  if (id === undefined) throw new UsageError("맡길 일감 id 를 알려 주세요");
+  if (id === undefined) throw new UsageError("위임할 이슈 id 를 알려 주세요");
   // 두뇌·검사의 자식 프로세스(Orbit 이 ORBIT_BRAIN·ORBIT_CHECK 를 심는다)는 가상 터미널(PTY)로 돌아 TTY 처럼 보여도 사람이 아니다.
   const trigger = humanAtTerminal(io) ? "human" : "auto";
   const app = openApp(home, io.env);
   try {
-    if (trigger === "auto" && p.flags.json !== true) io.err((io.env.ORBIT_BRAIN !== undefined || io.env.ORBIT_CHECK !== undefined ? "두뇌·검사 안에서" : "터미널이 아닌 곳에서") + " 실행해 자동(auto) 위임으로 본다 — 무인 실행 조건·비상 정지를 거친다\n");
+    if (trigger === "auto" && p.flags.json !== true) io.err((io.env.ORBIT_BRAIN !== undefined || io.env.ORBIT_CHECK !== undefined ? "모델·검사 안에서" : "터미널이 아닌 곳에서") + " 실행해 자동(auto) 위임으로 본다 - 무인 실행 조건·비상 정지를 거친다\n");
     const r = await delegate(app, { workItemId: id, agentId: str(p.flags.agent) ?? null, repoRoot: str(p.flags.repo) ?? null, actor: actorOf(), trigger });
     if (p.flags.json === true) io.out(`${JSON.stringify(r, null, 2)}\n`);
     else {
-      const lines = [`${r.runId}  [${r.status}] ${r.outcome}${r.workStatus === null ? "" : ` · 일감 ${r.workStatus}`}`];
+      const lines = [`${r.runId}  [${r.status}] ${r.outcome}${r.workStatus === null ? "" : ` · 이슈 ${r.workStatus}`}`];
       if (r.hold !== null) lines.push(`  이유: ${r.hold}`);
       if (typeof r.refs.commit === "string") lines.push(`  후보 커밋 ${r.refs.commit} (브랜치 ${String(r.refs.branch ?? "")})`);
       for (const k of ["receiptIds", "reviewIds", "cardIds"] as const) {
         const v = r.refs[k];
-        if (Array.isArray(v) && v.length > 0) lines.push(`  ${k === "receiptIds" ? "영수증" : k === "reviewIds" ? "리뷰" : "결정 카드"} ${v.join(", ")}`);
+        if (Array.isArray(v) && v.length > 0) lines.push(`  ${k === "receiptIds" ? "검사 기록" : k === "reviewIds" ? "리뷰" : "결정 카드"} ${v.join(", ")}`);
       }
       lines.push(`  ${SANDBOX_NOTE}`);
       io.out(`${lines.join("\n")}\n`);
@@ -52,7 +52,7 @@ async function main(rest: readonly string[], io: Io, home: string): Promise<numb
 
 // `orbit work delegate` — org.ts 의 work 묶음이 모르는 하위 명령을 "<묶음>-<하위>" 이름으로 넘긴다.
 registerCommand("work-delegate", {
-  usage: "  orbit work delegate <일감 id> [--agent id] [--repo 루트커밋] [--json]  담당 에이전트에게 맡김(후보 worktree → 검사·리뷰·결정 카드)",
+  usage: "  orbit work delegate <이슈 id> [--agent id] [--repo 루트커밋] [--json]  담당 에이전트에게 위임(후보 worktree → 검사·리뷰·결정 카드)",
   // org.ts 를 거쳐 오면 sub 가 비고(rest = [id, …]), `orbit work-delegate <id>` 로 바로 부르면 sub 가 id 다.
   run: (sub, rest, io, home) => main(sub === undefined ? rest : [sub, ...rest], io, home),
 });

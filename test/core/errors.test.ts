@@ -19,7 +19,7 @@ test("text: 한 줄 칸은 앞뒤 공백을 걷고, 걷은 뒤 비면 막는다"
   badInput(() => text("\n\t ", "제목"), "공백 문자만");
 });
 
-test("text: 길이 경계 — 기본 1~200, max·min 을 주면 그 안만", () => {
+test("text: 길이 경계 - 기본 1~200, max·min 을 주면 그 안만", () => {
   assert.equal(text("a".repeat(200), "제목").length, 200);
   badInput(() => text("a".repeat(201), "제목"), "201자");
   assert.equal(text("a".repeat(80), "이름", { max: 80 }).length, 80);
@@ -32,7 +32,7 @@ test("reject: 한 줄 칸의 줄바꿈·탭·CR 은 막는다(로그·헤더 끼
   for (const v of ["a\nb", "a\rb", "a\tb", "a\r\nb"]) badInput(() => text(v, "제목"), JSON.stringify(v));
 });
 
-test("reject: 제어 문자(NUL·BEL·ESC·DEL·C1)는 한 줄·여러 줄 모두 막는다 — 터미널 색 코드 끼워넣기 방지", () => {
+test("reject: 제어 문자(NUL·BEL·ESC·DEL·C1)는 한 줄·여러 줄 모두 막는다 - 터미널 색 코드 끼워넣기 방지", () => {
   const ctrls = ["a\u0000b", "a\u0007b", "\u001b[31mred\u001b[0m", "a\u007fb", "a\u0085b", "a\u009b31mb", "a\u000bb", "a\u000cb"];
   for (const v of ctrls) {
     badInput(() => text(v, "제목"), `한 줄 ${JSON.stringify(v)}`);
@@ -40,7 +40,7 @@ test("reject: 제어 문자(NUL·BEL·ESC·DEL·C1)는 한 줄·여러 줄 모�
   }
 });
 
-test("reject: 방향 제어·보이지 않는 글자(U+202E·U+2066·U+200B·U+FEFF 등)는 막는다 — 카드 제목 눈속임 방지, 이모지 이음(U+200D)은 받는다", () => {
+test("reject: 방향 제어·보이지 않는 글자(U+202E·U+2066·U+200B·U+FEFF 등)는 막는다 - 카드 제목 눈속임 방지, 이모지 이음(U+200D)은 받는다", () => {
   const tricks = ["승인‮거절", "a‪b", "a⁦b⁩", "a​b", "a﻿b", "a‎b", "a‏b"];
   for (const v of tricks) {
     badInput(() => text(v, "제목"), `한 줄 ${JSON.stringify(v)}`);
@@ -78,14 +78,14 @@ test("optText: 없음(undefined·null·빈 글)은 null, 있으면 text 와 같�
   badInput(() => optText("a\nb", "고객사"), "한 줄 칸 줄바꿈");
 });
 
-test("oneOfValue: 목록에 정확히 있는 글만 — 대소문자·공백·프로토타입 이름은 막는다", () => {
+test("oneOfValue: 목록에 정확히 있는 글만 - 대소문자·공백·프로토타입 이름은 막는다", () => {
   const xs = ["owner", "approver", "viewer"] as const;
   assert.equal(oneOfValue("viewer", xs, "역할"), "viewer");
   for (const v of ["Owner", " owner", "owner ", "", "admin", "__proto__", "constructor", "toString", "length"]) badInput(() => oneOfValue(v, xs, "역할"), JSON.stringify(v));
   for (const v of [undefined, null, 0, true, ["owner"], { toString: () => "owner" }]) badInput(() => oneOfValue(v, xs, "역할"), String(v));
 });
 
-test("intIn: 경계 포함 — min·max 는 받고 하나 밖은 막는다, 숫자 모양 글도 받는다", () => {
+test("intIn: 경계 포함 - min·max 는 받고 하나 밖은 막는다, 숫자 모양 글도 받는다", () => {
   assert.equal(intIn(10, "간격", 10, 86_400), 10);
   assert.equal(intIn(86_400, "간격", 10, 86_400), 86_400);
   assert.equal(intIn("300", "간격", 10, 86_400), 300);
@@ -102,7 +102,7 @@ test("reject: intIn 은 소수·지수·16진·공백 섞인 글·NaN·무한·�
   for (const v of bad) badInput(() => intIn(v, "간격", 0, 1_000_000), String(v));
 });
 
-test("numIn: 경계 포함, 소수 받음 — 경계 밖·NaN·무한·빈 글은 막는다", () => {
+test("numIn: 경계 포함, 소수 받음 - 경계 밖·NaN·무한·빈 글은 막는다", () => {
   assert.equal(numIn(0, "비율", 0, 1), 0);
   assert.equal(numIn(1, "비율", 0, 1), 1);
   assert.equal(numIn(0.25, "비율", 0, 1), 0.25);
@@ -120,7 +120,7 @@ test("isId·idOf: newId 가 만든 id 는 통과하고 그대로 돌려준다", 
   assert.equal(isId(`${"a".repeat(12)}-${"z".repeat(12)}-deadbeef`), true);
 });
 
-test("reject: 모양이 틀린 id — 대문자·자릿수·끝 줄바꿈·경로·공백·글 아닌 값은 막는다", () => {
+test("reject: 모양이 틀린 id - 대문자·자릿수·끝 줄바꿈·경로·공백·글 아닌 값은 막는다", () => {
   const bad: unknown[] = [
     "",
     "PRJ-abc-12345678",

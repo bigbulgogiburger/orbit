@@ -47,7 +47,7 @@ function decide(app: App, approvalId: string, personId: string): void {
 }
 const ctx = (app: App, projectId: string | null, query: string): string => contextFor(app, { projectId, agentId: null, query }).text;
 
-test("SKILL.md 형식 — JSON 머리말 + 본문을 읽고, 두뇌 답의 앞말·울타리는 벗긴다", () => {
+test("SKILL.md 형식 - JSON 머리말 + 본문을 읽고, 모델 답의 앞말·울타리는 벗긴다", () => {
   const p = parseSkillMd(md("deploy-check", "배포 전 점검 순서", "1. 테스트\n2. 스테이징"), ENV);
   assert.deepEqual(p, { name: "deploy-check", description: "배포 전 점검 순서", body: "1. 테스트\n2. 스테이징" });
   assert.equal(parseSkillMd(md("ab", "짧은 이름", "본문").replace(/\n/g, "\r\n"), ENV).name, "ab");
@@ -81,7 +81,7 @@ test("reject: 이름 모양·모르는 키·머리말 없음·닫는 줄 없음�
   throwsCode(() => proposeSkill(app, { text: md("deploy", "x", "본문"), scope: "project" }, "test"), "BAD_INPUT", "프로젝트 스킬에 프로젝트 없음");
 });
 
-test("제안 → 카드 접수만으로는 꺼져 있다 → 적용되면 켜지고(제안과 같은 바이트) 두뇌 맥락에 이름·설명·관련 본문이 붙는다", () => {
+test("제안 → 카드 접수만으로는 꺼져 있다 → 적용되면 켜지고(제안과 같은 바이트) 모델 맥락에 이름·설명·관련 본문이 붙는다", () => {
   const { app, owner, a } = world();
   const text = md("pay-retry", "결제 실패 때 재시도 순서", "1. 카드사 응답 코드 확인\n2. 3회까지 재시도");
   const p = proposeSkill(app, { text, scope: "project", projectId: a }, "test");
@@ -112,7 +112,7 @@ test("제안 → 카드 접수만으로는 꺼져 있다 → 적용되면 켜지
   assert.doesNotMatch(other, /3회까지 재시도/);
 });
 
-test("새 판·끄기·되돌리기 — 새 판이 켜지면 옛 판은 은퇴, 끈 스킬은 맥락에서 빠지고, 되돌리면 옛 판의 글이 새 판으로 다시 붙는다", () => {
+test("새 판·끄기·되돌리기 - 새 판이 켜지면 옛 판은 은퇴, 끈 스킬은 맥락에서 빠지고, 되돌리면 옛 판의 글이 새 판으로 다시 붙는다", () => {
   const { app, owner, a } = world();
   const v1 = proposeSkill(app, { text: md("release", "릴리스 순서", "옛 순서: 태그 먼저"), scope: "project", projectId: a }, "test");
   decide(app, v1.approval.id, owner);
@@ -136,7 +136,7 @@ test("새 판·끄기·되돌리기 — 새 판이 켜지면 옛 판은 은퇴, 
   throwsCode(() => revertSkill(app, back.skill.id, "test"), "CONFLICT", "켜진 판은 되돌릴 대상이 아니다");
 });
 
-test("baseHash 낡음 — 같은 판을 기준으로 낸 두 제안 중 하나가 먼저 켜지면 다른 하나는 적용 때 만료된다(처음 만드는 스킬도)", () => {
+test("baseHash 낡음 - 같은 판을 기준으로 낸 두 제안 중 하나가 먼저 켜지면 다른 하나는 적용 때 만료된다(처음 만드는 스킬도)", () => {
   const { app, owner, a } = world();
   // 처음 만드는 두 제안(기준 = 그 키의 활성 파일이 없음)
   const q1 = proposeSkill(app, { text: md("hotfix", "핫픽스", "가 순서"), scope: "project", projectId: a }, "test");
@@ -158,7 +158,7 @@ test("baseHash 낡음 — 같은 판을 기준으로 낸 두 제안 중 하나�
   assert.equal(getSkill(app, p3.skill.id).status, "active");
 });
 
-test("reject: 사람이 본 것과 다른 바이트 — 제안 파일이 바뀌거나 기준 판 파일이 바뀌면 적용하지 않고 카드가 만료된다", () => {
+test("reject: 사람이 본 것과 다른 바이트 - 제안 파일이 바뀌거나 기준 판 파일이 바뀌면 적용하지 않고 카드가 만료된다", () => {
   const { app, owner, a } = world();
   const p = proposeSkill(app, { text: md("db-migrate", "DB 이전", "1. 백업"), scope: "project", projectId: a }, "test");
   answer(app, p.approval.id, owner);
@@ -182,7 +182,7 @@ test("reject: 사람이 본 것과 다른 바이트 — 제안 파일이 바뀌�
   assert.doesNotMatch(c, /몰래 고침/);
 });
 
-test("전체 스킬은 이 PC 전체 설정 — 전체 owner 가 답한 것만 켜진다(approver 의 답은 적용 때 만료), 모든 프로젝트 맥락에 붙는다", () => {
+test("전체 스킬은 이 PC 전체 설정 - 전체 owner 가 답한 것만 켜진다(approver 의 답은 적용 때 만료), 모든 프로젝트 맥락에 붙는다", () => {
   const { app, owner, approver, a, b } = world();
   const g1 = proposeSkill(app, { text: md("commit-style", "커밋 메시지 규칙", "type: 설명"), scope: "global" }, "test");
   assert.equal(g1.approval.projectId, null);
@@ -196,7 +196,7 @@ test("전체 스킬은 이 PC 전체 설정 — 전체 owner 가 답한 것만 �
   assert.match(ctx(app, b, "커밋"), /commit-style/);
 });
 
-test("프로젝트 격리 — 한 프로젝트의 스킬은 다른 프로젝트 두뇌 맥락에 붙지 않는다 · 같은 제안은 같은 카드 · 켜진 판과 같은 글은 거절", () => {
+test("프로젝트 격리 - 한 프로젝트의 스킬은 다른 프로젝트 모델 맥락에 붙지 않는다 · 같은 제안은 같은 카드 · 켜진 판과 같은 글은 거절", () => {
   const { app, owner, a, b } = world();
   const text = md("shop-deploy", "쇼핑몰 배포", "쇼핑몰만의 순서");
   const p = proposeSkill(app, { text, scope: "project", projectId: a }, "test");
@@ -297,7 +297,7 @@ test("자료 주입은 전문·전체 목록·references 만, 코드·양식 본
   for (const f of files) assert.ok(c.includes(f.path), f.path);
   assert.ok(c.includes(files[0]!.content.trim()));
   assert.match(c, /REFERENCE_FULL_BODY/);
-  assert.match(c, /\(실행 코드 — 필요하면 사람이 보고 씀\)/);
+  assert.match(c, /\(실행 코드 - 필요하면 사람이 보고 씀\)/);
   assert.doesNotMatch(c, /SCRIPT_BODY_MUST_NOT_BE_INJECTED|ASSET_BODY_MUST_NOT_BE_INJECTED/);
   assert.match(c, /\n`{5}\nREFERENCE_FULL_BODY/);
   assert.ok(Buffer.byteLength(c) <= 24 * 1024);
@@ -317,13 +317,13 @@ test("자료 주입은 전문·전체 목록·references 만, 코드·양식 본
   // Codex 1차: 규격 최대 머리말(설명 1024·license 500·allowed-tools 1000·metadata 32×500)도 카드 8000자 안에서 제안된다.
   const meta = Array.from({ length: 32 }, (_, i) => `  k${i}: ${"v".repeat(500)}`).join("\n");
   const big = proposeSkill(app, { scope: "project", projectId: a, text: `---\nname: spec-max\ndescription: ${"설".repeat(1024)}\nlicense: ${"L".repeat(500)}\nallowed-tools: ${"T".repeat(1000)}\nmetadata:\n${meta}\n---\n본문\n` }, "test");
-  assert.ok(big.approval.body.length <= 8000); assert.match(big.approval.body, /allowed-tools: T{300}… — 글로 보관만/);
+  assert.ok(big.approval.body.length <= 8000); assert.match(big.approval.body, /allowed-tools: T{300}… - 글로 보관만/);
   // Codex 2차: 64자 조각 4단 경로 31개 + 설명 1024자도 제안된다 — 실행 코드 이름은 꼭 싣고 넘친 파일은 개수로 알린다.
   const seg = (i: number) => `${String(i).padStart(2, "0")}${"p".repeat(62)}`;
   const deep = Array.from({ length: 31 }, (_, i) => ({ path: `${seg(i)}/${seg(i)}/${seg(i)}/${i === 30 ? "run.py" : seg(i)}`, content: `파일 ${i}\n` }));
   const long = proposeSkill(app, { scope: "project", projectId: a, files: [{ path: "SKILL.md", content: `---\nname: spec-deep\ndescription: ${"설".repeat(1024)}\n---\n본문\n` }, ...deep] }, "test");
   assert.ok(long.approval.body.length <= 8000);
-  assert.ok(long.approval.body.includes(deep[30]!.path)); assert.match(long.approval.body, /…외 \d+개 파일 — 전체 목록·바이트는 스킬 화면에서/);
+  assert.ok(long.approval.body.includes(deep[30]!.path)); assert.match(long.approval.body, /…외 \d+개 파일 - 전체 목록·바이트는 스킬 화면에서/);
   assert.match(long.approval.body, /── SKILL\.md 미리보기 ──\n---\nname: spec-deep/);
   // ORB-138: 숨길 수 있는 건 주입·실행 아닌 파일뿐 — 긴 참고 글 10개 + 긴 기타 20개면 참고 글은 모두 보이고 기타만 개수로.
   // 기타 파일은 경로 순서로 앞서고(a…) 참고 글(z…)과 길이가 같다 — 우선순위가 없으면 기타가 자리를 먼저 차지한다.
@@ -351,7 +351,7 @@ test("자료 주입은 전문·전체 목록·references 만, 코드·양식 본
   assert.match(bounded, /references\/check.md/);
   assert.doesNotMatch(bounded, /가{100}/);
   assert.ok(Buffer.byteLength(bounded) <= 24 * 1024);
-  const listed = skillsContext(app, { projectId: a, query: "다른 일감" });
+  const listed = skillsContext(app, { projectId: a, query: "다른 이슈" });
   assert.equal(listed.length, 1);
 });
 
@@ -396,7 +396,7 @@ test("카드 8000자 한도 안에서 모든 파일 목록·꾸러미 해시를 
   const p = proposeSkill(app, { files, scope: "project", projectId: a }, "test");
   assert.ok(p.approval.body.length <= 8000);
   for (const f of files) assert.ok(p.approval.body.includes(f.path), f.path);
-  assert.match(p.approval.body, /실행 코드 — Orbit 은 실행하지 않아요/);
+  assert.match(p.approval.body, /실행 코드 - Orbit 은 실행하지 않아요/);
   assert.match(p.approval.body, /나머지는 스킬 화면에서/);
   assert.ok(p.approval.body.includes(p.skill.proposalHash));
 });
@@ -412,7 +412,7 @@ test("ORB-263 거절을 적용하면 제안이 닫히고(꺼짐·activatedAt 없
   const closed = getSkill(app, p.skill.id);
   assert.equal(closed.status, "retired"); assert.equal(closed.activatedAt, null); assert.ok(closed.retiredAt);
   assert.equal(getApproval(app, p.approval.id).answer, "reject");
-  assert.match(getApproval(app, p.approval.id).applyResult ?? "", /거절로 닫았어요 — 다시 켜려면 새로 제안해 주세요/);
+  assert.match(getApproval(app, p.approval.id).applyResult ?? "", /거절로 닫았어요 - 다시 켜려면 새로 제안해 주세요/);
   assert.equal(listSkills(app, { status: "proposed" }).length, 0, "제안 목록에 남았다");
   assert.equal(listSkills(app, { status: "active" }).length, 0, "거절이 켜기가 됐다");
   assert.doesNotMatch(ctx(app, a, "범위"), /uat-reject/);

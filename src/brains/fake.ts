@@ -74,7 +74,7 @@ export const fakeAdapter: BrainAdapter = {
     task.onEvent?.({ kind: "init", text: `fake:${scenario}`, at: now() });
     if (scenario === "hang") {
       const ok = await sleep(Math.min(p.inactivitySec, p.timeoutSec) * 1000, task.signal);
-      return { ...emptyRun(ok ? "inactivity" : "cancelled", ok ? "시험용 두뇌가 멈췄다(hang)" : "중단됨"), providerStopped: true };
+      return { ...emptyRun(ok ? "inactivity" : "cancelled", ok ? "시험용 모델이 멈췄다(hang)" : "중단됨"), providerStopped: true };
     }
     if (scenario === "slow") {
       const ms = typeof p.options.delayMs === "number" ? p.options.delayMs : 1500;
@@ -82,7 +82,7 @@ export const fakeAdapter: BrainAdapter = {
     }
     if (scenario === "truncate") return { ...emptyRun("unparseable", "최종 결과 이벤트가 없다"), events: 3 };
     if (scenario === "fail") {
-      return { ...emptyRun("failed", "시험용 두뇌가 실패를 보고했다"), providerStopped: true, usage: { in: 50, out: 5, cacheRead: 0, cacheWrite: 0 }, usageComplete: true, cost: { usd, status: "estimated" } };
+      return { ...emptyRun("failed", "시험용 모델이 실패를 보고했다"), providerStopped: true, usage: { in: 50, out: 5, cacheRead: 0, cacheWrite: 0 }, usageComplete: true, cost: { usd, status: "estimated" } };
     }
     if (scenario === "deny") {
       // 읽기 전용 두뇌 흉내: 쓰기 도구를 부르고 권한 오류로 거부당한다(아무것도 쓰지 않는다).
@@ -93,7 +93,7 @@ export const fakeAdapter: BrainAdapter = {
         task.onEvent?.({ kind: "tool", text: `write ${t}`, at: now() });
         task.onEvent?.({ kind: "error", text: `거부(permission denied): 읽기 전용이라 ${t} 에 쓸 수 없다`, at: now() });
       }
-      const text = `시험용 두뇌: 쓰기 ${targets.length}번이 거부됐다`;
+      const text = `시험용 모델: 쓰기 ${targets.length}번이 거부됐다`;
       task.onEvent?.({ kind: "text", text, at: now() });
       // ORB-200: 읽기 전용일 때만 거부를 근거로 싣는다(fake 는 개발 모드에서만 돈다).
       const denials = readOnly ? [{ tool: "write", count: targets.length }] : [];
@@ -101,9 +101,9 @@ export const fakeAdapter: BrainAdapter = {
     }
     const changed: string[] = [];
     // 읽기 전용 프로필은 쓰지 않는다 — 쓰라는 시나리오면 완료로 치지 않는다(fail-closed).
-    if (scenario === "edit" && readOnly) return { ...emptyRun("failed", "읽기 전용 두뇌에게 파일 쓰기 시나리오를 줬다"), providerStopped: true };
+    if (scenario === "edit" && readOnly) return { ...emptyRun("failed", "읽기 전용 모델에게 파일 쓰기 시나리오를 줬다"), providerStopped: true };
     if (scenario === "edit") {
-      const edits = Array.isArray(p.options.edits) ? (p.options.edits as { path: string; content: string }[]) : [{ path: "ORBIT_FAKE.md", content: `# 시험용 두뇌가 쓴 파일\n\n${task.prompt.slice(0, 200)}\n` }];
+      const edits = Array.isArray(p.options.edits) ? (p.options.edits as { path: string; content: string }[]) : [{ path: "ORBIT_FAKE.md", content: `# 시험용 모델이 쓴 파일\n\n${task.prompt.slice(0, 200)}\n` }];
       for (const e of edits.slice(0, 20)) {
         const abs = insideWorkspace(task.cwd, e.path);
         if (abs === null || typeof e.content !== "string") return { ...emptyRun("failed", `작업공간 밖 경로를 거절했다: ${String(e.path)}`), providerStopped: true };
@@ -118,7 +118,7 @@ export const fakeAdapter: BrainAdapter = {
     const matched = Object.entries(replies).find(([marker]) => task.prompt.includes(marker))?.[1];
     const answer = typeof matched === "string" ? matched : p.options.reply;
     const reply = typeof answer === "string" ? answer.slice(0, 512 * 1024) : null;
-    const finalText = reply ?? (changed.length > 0 ? `시험용 두뇌가 파일 ${changed.length}개를 고쳤다: ${changed.join(", ")}` : "시험용 두뇌: 할 일을 읽었다(고친 파일 없음)");
+    const finalText = reply ?? (changed.length > 0 ? `시험용 모델이 파일 ${changed.length}개를 고쳤다: ${changed.join(", ")}` : "시험용 모델: 할 일을 읽었다(고친 파일 없음)");
     task.onEvent?.({ kind: "text", text: finalText, at: now() });
     return {
       outcome: "completed",
@@ -140,7 +140,7 @@ export const fakeAdapter: BrainAdapter = {
     return {
       status: "pass",
       checks: [
-        { code: "FAKE", level: "warn", message: "시험용 두뇌다 — 실제 모델이 아니다. 데모·시험에만 쓴다" },
+        { code: "FAKE", level: "warn", message: "시험용 모델다 - 실제 모델이 아니다. 데모·시험에만 쓴다" },
         { code: "SCENARIO", level: "info", message: `시나리오: ${String(p.options.scenario ?? (p.permission === "read-only" ? "ok" : "edit"))}` },
       ],
       version: "fake-1",

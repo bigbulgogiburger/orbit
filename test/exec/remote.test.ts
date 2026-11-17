@@ -83,7 +83,7 @@ const orbitWt = (remote: string): string[] => (existsSync(join(remote, ".orbit-w
 
 // ── ssh 위임 ────────────────────────────────────────────
 
-test("ssh 위임: 두뇌 프로필의 location 이 ssh 장소면 원격 worktree 에서 두뇌가 돌고, 바뀐 것이 후보 커밋·이 PC 검사·결정 카드까지 간다 — 원격 worktree 는 지운다", async () => {
+test("ssh 위임: 모델 프로필의 location 이 ssh 장소면 원격 worktree 에서 모델이 돌고, 바뀐 것이 후보 커밋·이 PC 검사·결정 카드까지 간다 - 원격 worktree 는 지운다", async () => {
   const w = sshDelegateWorld();
   const base = git(w.local, ["rev-parse", "main"]).trim();
   // 이 PC 쪽 무거운 읽기는 비동기다. 패치 적용과 직후 파일 목록 기록, 후보 쓰기는 동기로 끝낸다(#79 R3).
@@ -101,12 +101,12 @@ test("ssh 위임: 두뇌 프로필의 location 이 ssh 장소면 원격 worktree
   assert.ok(sync.some(a => a[0] === "diff" && a[1] === "--cached" && a[2] === "--name-only"), "패치 직후 파일 목록이 같은 동기 구간에 없다");
   assert.equal(r.workStatus, "in_review");
   const run = getRun(w.app, r.runId);
-  assert.equal(run.refs.brainLocation, "far", "두뇌가 돈 장소를 run 에 남기지 않았다");
+  assert.equal(run.refs.brainLocation, "far", "모델이 돈 장소를 run 에 남기지 않았다");
   const cand = String(run.refs.commit);
   assert.equal(git(w.local, ["rev-parse", `${cand}^`]).trim(), base, "후보는 base 바로 위");
   // 원격 두뇌가 쓴 파일이 후보에 들어 있다(원격에서 지시를 받았다).
   const seen = JSON.parse(git(w.local, ["show", `${cand}:seen.json`])) as { stdin: string };
-  assert.match(seen.stdin, /MODE=ok/, "지시가 원격 두뇌까지 가지 않았다");
+  assert.match(seen.stdin, /MODE=ok/, "지시가 원격 모델까지 가지 않았다");
   // 검사는 이 PC 후보에서(ssh 는 격리 아님) — 영수증은 후보 커밋을 가리키고 통과.
   const rc = receiptsOf(w.local).find((x) => x.id === (run.refs.receiptIds as string[])[0]);
   assert.equal(rc?.subject.commit, cand);
@@ -124,18 +124,18 @@ test("ssh 위임: 두뇌 프로필의 location 이 ssh 장소면 원격 worktree
   for (const c of calls) assert.deepEqual(c.argv.slice(0, 3), ["-o", "BatchMode=yes", "-T"], "BatchMode 없이 ssh 를 불렀다");
   // 두뇌 단계를 포함한 모든 ssh 가 agent·X11·포트 되돌리기를 끈다 — 원격 두뇌가 이 PC 의 열쇠·포트로 거꾸로 닿지 못하게.
   for (const c of calls) assert.deepEqual(c.argv.slice(3, 9), ["-o", "ForwardAgent=no", "-o", "ForwardX11=no", "-o", "ClearAllForwardings=yes"], `거꾸로 닿는 길을 끄지 않은 ssh: ${remoteWords(c).slice(0, 2).join(" ")}`);
-  assert.ok(calls.some((c) => remoteWords(c).join(" ").startsWith(`env -C ${ROOT}/.orbit-wt/${r.runId} fake-claude`)), "두뇌가 이 run 의 원격 worktree 에서 돌지 않았다");
+  assert.ok(calls.some((c) => remoteWords(c).join(" ").startsWith(`env -C ${ROOT}/.orbit-wt/${r.runId} fake-claude`)), "모델이 이 run 의 원격 worktree 에서 돌지 않았다");
   assert.equal(remoteWorktrees(w.remote), 1, "원격 worktree 가 남았다");
   assert.deepEqual(orbitWt(w.remote), [], "원격 .orbit-wt 에 무언가 남았다");
 });
 
-test("reject: ssh 위임 — 원격 연결 실패(255)는 장소 고장으로 HOLD(일감은 할 일로), 원격에 base 없음은 사람이 봐야 하는 HOLD(막힘) — 후보 커밋·영수증 없음", async () => {
+test("reject: ssh 위임 - 원격 연결 실패(255)는 장소 고장으로 HOLD(이슈는 할 일로), 원격에 base 없음은 사람이 봐야 하는 HOLD(막힘) - 후보 커밋·검사 기록 없음", async () => {
   const down = sshDelegateWorld({ fail: true });
   const r1 = await delegate(down.app, { workItemId: down.work.id, actor: "test", trigger: "human" });
   assert.equal(r1.status, "held");
   assert.equal(r1.outcome, "brain:unavailable", `${r1.outcome} ${r1.hold ?? ""}`);
   assert.match(r1.hold ?? "", /장소 고장/, "사람이 보는 이유에 장소 고장이 없다");
-  assert.equal(r1.workStatus, "todo", "다시 해 볼 만한 고장인데 일감을 막았다");
+  assert.equal(r1.workStatus, "todo", "다시 해 볼 만한 고장인데 이슈를 막았다");
   assert.equal(r1.refs.commit, undefined);
   assert.deepEqual(receiptsOf(down.local), []);
 
@@ -148,10 +148,10 @@ test("reject: ssh 위임 — 원격 연결 실패(255)는 장소 고장으로 HO
   assert.equal(r2.workStatus, "blocked", "사람이 원격을 고쳐야 하는데 할 일로 되돌렸다");
   assert.equal(r2.refs.commit, undefined);
   assert.equal(sshCalls(w.bin).some((c) => remoteWords(c).includes("worktree")), false, "base 없이 원격 worktree 를 만들었다");
-  assert.equal(sshCalls(w.bin).some((c) => remoteWords(c)[0] === "env"), false, "base 없이 두뇌를 띄웠다");
+  assert.equal(sshCalls(w.bin).some((c) => remoteWords(c)[0] === "env"), false, "base 없이 모델을 띄웠다");
 });
 
-test("reject: ssh 위임 — 원격 변경이 패치 상한을 넘으면 잘린 변경을 옮기지 않고 HOLD, 원격 worktree 는 그래도 지운다", async () => {
+test("reject: ssh 위임 - 원격 변경이 패치 상한을 넘으면 잘린 변경을 옮기지 않고 HOLD, 원격 worktree 는 그래도 지운다", async () => {
   const w = sshDelegateWorld();
   SSH_LIMITS.patchBytes = 16;
   try {
@@ -181,14 +181,14 @@ function sshCandWorld(o: { hangOn?: string; failOn?: string; hangAfter?: string;
   return { bin, app, base, cand, remote: join(remoteTop, "repo"), remoteTop };
 }
 
-test("reject: ssh — 원격이 답하지 않으면(단계 시간 초과) 장소 고장 HOLD, 두뇌가 시간 초과로 끊기면 원격이 멈췄는지 모름(HOLD) — 둘 다 원격 worktree 는 지운다", async () => {
+test("reject: ssh - 원격이 답하지 않으면(단계 시간 초과) 장소 고장 HOLD, 모델이 시간 초과로 끊기면 원격이 멈췄는지 모름(HOLD) - 둘 다 원격 worktree 는 지운다", async () => {
   const w = sshCandWorld({ hangOn: "cat-file" });
   SSH_LIMITS.stepTimeoutSec = 2;
   try {
     const r = await runOnSsh(w.app, { location: "far", runId: "run-1", base: w.base, candidateDir: w.cand, profile: brain({ cli: "fake-claude" }), task: { prompt: "MODE=ok" } });
     assert.deepEqual([r.outcome, r.infraFailed], ["hold", true], JSON.stringify(r));
     assert.match(r.reason ?? "", /답하지 않았어요/);
-    assert.equal(r.brain, null, "원격이 답하지 않는데 두뇌를 띄웠다");
+    assert.equal(r.brain, null, "원격이 답하지 않는데 모델을 띄웠다");
   } finally {
     SSH_LIMITS.stepTimeoutSec = LIMITS.stepTimeoutSec;
   }
@@ -198,12 +198,12 @@ test("reject: ssh — 원격이 답하지 않으면(단계 시간 초과) 장소
   assert.ok(r.brain !== null && ["timeout", "inactivity"].includes(r.brain.outcome), JSON.stringify(r.brain?.outcome));
   assert.equal(r.brain?.providerStopped, "unknown", "ssh 를 끊어 끝냈는데 원격이 멈춘 것으로 보았다");
   assert.equal(mustHold(r.brain as never), true);
-  assert.equal(git(h.cand, ["status", "--porcelain"]).trim(), "", "끊긴 두뇌의 변경이 옮겨졌다");
+  assert.equal(git(h.cand, ["status", "--porcelain"]).trim(), "", "끊긴 모델의 변경이 옮겨졌다");
   assert.equal(r.cleaned, true);
   assert.equal(remoteWorktrees(h.remote), 1, "끊긴 run 의 원격 worktree 가 남았다");
 });
 
-test("reject: ssh — 원격 worktree 만들기가 장소 고장(시간 초과)으로 끝나면 이번 run 이 만든 것은 지우되 깨끗하다고 하지 않는다(늦게 생기거나 잠긴 관리 항목이 남을 수 있다) · 이미 있던 자리는 쓰지도 지우지도 않는다(#60)", async () => {
+test("reject: ssh - 원격 worktree 만들기가 장소 고장(시간 초과)으로 끝나면 이번 run 이 만든 것은 지우되 깨끗하다고 하지 않는다(늦게 생기거나 잠긴 관리 항목이 남을 수 있다) · 이미 있던 자리는 쓰지도 지우지도 않는다(#60)", async () => {
   const run = (w: ReturnType<typeof sshCandWorld>) => runOnSsh(w.app, { location: "far", runId: "run-1", base: w.base, candidateDir: w.cand, profile: brain({ cli: "fake-claude" }), task: { prompt: "MODE=ok" } });
   const leftDir = (w: ReturnType<typeof sshCandWorld>) => existsSync(join(w.remote, ".orbit-wt", "run-1"));
   const doubt = (notes: readonly string[]) => notes.some((x) => x.includes("남았는지 확인할 수 없어요"));
@@ -252,7 +252,7 @@ test("reject: ssh — 원격 worktree 만들기가 장소 고장(시간 초과)�
 });
 
 
-test("reject: ssh — 작업 폴더가 저장소 맨 위가 아니면(하위 폴더) 원격에 손대지 않고 HOLD — 바깥 저장소의 변경·경로가 섞이지 않게", async () => {
+test("reject: ssh - 작업 폴더가 저장소 맨 위가 아니면(하위 폴더) 원격에 손대지 않고 HOLD - 바깥 저장소의 변경·경로가 섞이지 않게", async () => {
   const w = sshCandWorld();
   const r = await runBrain(w.app, brain({ cli: "fake-claude", location: "far" }), { prompt: "MODE=ok", cwd: join(w.cand, "sub") });
   assert.equal(mustHold(r), true);

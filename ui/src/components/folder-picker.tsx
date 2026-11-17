@@ -107,7 +107,7 @@ export function FolderPicker({ value, onPick }: { value: string; onPick: (path: 
               )}
             </li>
           ))}
-          {list.truncated && <li className="px-3 py-2 text-xs text-muted-foreground">폴더가 많아 앞의 300개만 보여요 — 경로를 직접 적어도 돼요</li>}
+          {list.truncated && <li className="px-3 py-2 text-xs text-muted-foreground">폴더가 많아 앞의 300개만 보여요 - 경로를 직접 적어도 돼요</li>}
         </ul>
       )}
       <Button type="button" size="sm" variant="ghost" className="w-fit rounded-full" onClick={() => setOpen(false)}>

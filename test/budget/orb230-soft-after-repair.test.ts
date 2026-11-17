@@ -32,7 +32,7 @@ const openSoft = (app: ReturnType<typeof diskApp>, projectId: string) =>
 test("ORB-230 a soft warning opened by miscounted rows is resolved by the ledger fix and audited; a soft from real usage stays", () => {
   const home = mkdtempSync(join(tmpdir(), "orb230-soft-"));
   const a = diskApp(home);
-  const wrong = createProject(a, { name: "관측" }, "test");
+  const wrong = createProject(a, { name: "모니터링" }, "test");
   const real = createProject(a, { name: "진짜" }, "test");
   const watcher = createAgent(a, { name: "watch", role: "ops", projectId: wrong.id }, "test");
   const worker = createAgent(a, { name: "work", role: "builder", projectId: real.id }, "test");
@@ -57,7 +57,7 @@ test("ORB-230 a soft warning opened by miscounted rows is resolved by the ledger
 test("ORB-230 a DB whose ledger was already repaired by an older version still clears the leftover soft warning on next open (Codex r1)", () => {
   const home = mkdtempSync(join(tmpdir(), "orb230-already-"));
   const a = diskApp(home);
-  const p = createProject(a, { name: "관측" }, "test");
+  const p = createProject(a, { name: "모니터링" }, "test");
   const watcher = createAgent(a, { name: "watch", role: "ops", projectId: p.id }, "test");
   createBudget(a, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
   createBudget(a, { scope: "project", scopeId: p.id, metric: "runs", window: "day", limit: 10 }, "test");

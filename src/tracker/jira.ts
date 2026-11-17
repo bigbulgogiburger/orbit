@@ -51,15 +51,15 @@ export async function jiraRequest(baseUrl: string, path: string, auth: JiraAuth,
       const code = String(res.status);
       const retry = res.headers.get("retry-after");
       // 서버가 준 오류 본문·상태 문구·머리를 그대로 돌려주지 않는다.
-      const wait = retry !== null && /^\d{1,9}$/.test(retry) ? ` — Retry-After ${Number(retry)}초 뒤 다시 시도하세요` : retry !== null && Number.isFinite(Date.parse(retry)) ? " — Retry-After 에 지정된 시각 뒤 다시 시도하세요" : "";
-      const message = res.status === 401 ? "Jira 인증 실패(401) — 이메일·API 토큰 환경변수를 확인하세요"
-        : res.status === 403 ? `Jira 권한 없음(403) — 계정의 이슈 ${write ? "만들기" : "읽기"} 권한을 확인하세요`
-        : res.status === 404 ? "Jira 사이트 또는 API 경로를 찾지 못했어요(404) — 사이트 주소를 확인하세요"
+      const wait = retry !== null && /^\d{1,9}$/.test(retry) ? ` - Retry-After ${Number(retry)}초 뒤 다시 시도하세요` : retry !== null && Number.isFinite(Date.parse(retry)) ? " - Retry-After 에 지정된 시각 뒤 다시 시도하세요" : "";
+      const message = res.status === 401 ? "Jira 인증 실패(401) - 이메일·API 토큰 환경변수를 확인하세요"
+        : res.status === 403 ? `Jira 권한 없음(403) - 계정의 이슈 ${write ? "만들기" : "읽기"} 권한을 확인하세요`
+        : res.status === 404 ? "Jira 사이트 또는 API 경로를 찾지 못했어요(404) - 사이트 주소를 확인하세요"
         : res.status === 429 ? `Jira 속도 제한(429)${wait}`
-        : res.status >= 300 && res.status < 400 ? "Jira 가 다른 주소로 넘기려 했어요 — 인증 값이 새지 않게 따라가지 않아요"
-        : res.status >= 500 ? `Jira 서버 오류(${res.status}) — 나중에 다시 시도하세요`
-        : write ? `Jira 가 이슈 만들기를 거절했어요(${res.status}) — 프로젝트 키와 이슈 종류(Task)를 확인하세요`
-        : `Jira 요청 거절(${res.status}) — 프로젝트 키·JQL 을 확인하세요`;
+        : res.status >= 300 && res.status < 400 ? "Jira 가 다른 주소로 넘기려 했어요 - 인증 값이 새지 않게 따라가지 않아요"
+        : res.status >= 500 ? `Jira 서버 오류(${res.status}) - 나중에 다시 시도하세요`
+        : write ? `Jira 가 이슈 만들기를 거절했어요(${res.status}) - 프로젝트 키와 이슈 종류(Task)를 확인하세요`
+        : `Jira 요청 거절(${res.status}) - 프로젝트 키·JQL 을 확인하세요`;
       return { ok: false, code, message };
     }
     const chunks: Uint8Array[] = [];
@@ -81,7 +81,7 @@ export async function jiraRequest(baseUrl: string, path: string, auth: JiraAuth,
       return { ok: false, code: "BAD_JSON", message: "Jira 응답을 JSON 으로 읽지 못했어요" };
     }
   } catch {
-    return { ok: false, code: "NETWORK", message: stop?.aborted ? "종료 신호로 Jira 요청을 중단했어요" : "Jira 에 연결하지 못했거나 시간 안에 응답을 끝까지 읽지 못했어요 — 사이트 주소·연결을 확인하세요" };
+    return { ok: false, code: "NETWORK", message: stop?.aborted ? "종료 신호로 Jira 요청을 중단했어요" : "Jira 에 연결하지 못했거나 시간 안에 응답을 끝까지 읽지 못했어요 - 사이트 주소·연결을 확인하세요" };
   }
 }
 
@@ -142,7 +142,7 @@ async function checkAccount(baseUrl: string, auth: JiraAuth): Promise<Check> {
 /** 프로젝트가 있고 이 계정이 볼 수 있는지 — 없는 프로젝트의 검색도 200 빈 결과라 "가져올 것 없음"과 구분하지 못한다(UAT35). */
 async function checkProject(baseUrl: string, auth: JiraAuth, key: string): Promise<Check> {
   const p = await jiraRequest(baseUrl, `/rest/api/3/project/${key}`, auth);
-  if (!p.ok) return p.code === "404" ? { ok: false, code: "404", message: `Jira 프로젝트 ${key} 를 찾지 못했거나 이 계정에 볼 권한이 없어요 — 프로젝트 키를 확인하세요` } : p;
+  if (!p.ok) return p.code === "404" ? { ok: false, code: "404", message: `Jira 프로젝트 ${key} 를 찾지 못했거나 이 계정에 볼 권한이 없어요 - 프로젝트 키를 확인하세요` } : p;
   if (!isObj(p.value) || p.value.key !== key) return { ok: false, code: "BAD_OUTPUT", message: `Jira 프로젝트 ${key} 확인 응답의 모양이 잘못됐어요` };
   return { ok: true };
 }
@@ -170,7 +170,7 @@ export async function fetchJiraIssues(o: { baseUrl: string; jql: string; auth: J
     if (!isObj(v) || !Array.isArray(v.issues) || v.issues.length > 100 || typeof v.isLast !== "boolean") return bad("Jira 검색 응답에 이슈 목록·마지막 페이지 표시가 없거나 페이지 크기가 잘못됐어요");
     for (const row of v.issues) {
       const i = jiraIssueOf(row, o.baseUrl);
-      if (i === null || issues.has(i.number) || keys.has(i.key as string)) return bad("Jira 이슈의 필수 칸이 없거나 모양·중복 키가 잘못됐어요 — 일감을 그대로 둬요");
+      if (i === null || issues.has(i.number) || keys.has(i.key as string)) return bad("Jira 이슈의 필수 칸이 없거나 모양·중복 키가 잘못됐어요 - 이슈를 그대로 둬요");
       issues.set(i.number, i);
       keys.add(i.key as string);
     }
@@ -179,7 +179,7 @@ export async function fetchJiraIssues(o: { baseUrl: string; jql: string; auth: J
     next = v.nextPageToken;
     tokens.add(next);
   }
-  return bad("Jira 페이지 상한(20쪽)에 닿았어요 — 프로젝트나 JQL 범위를 줄이세요. 일감을 그대로 둬요");
+  return bad("Jira 페이지 상한(20쪽)에 닿았어요 - 프로젝트나 JQL 범위를 줄이세요. 이슈를 그대로 둬요");
 }
 
 export type JiraProbe = { at: string; ok: boolean; code: string; message: string; serverVersion: string | null; readOnly: true };
@@ -190,7 +190,7 @@ export async function probeJira(o: { baseUrl: string; auth: JiraAuth; now: () =>
   if (!account.ok) return result(false, account.code, account.message);
   const server = await jiraRequest(o.baseUrl, "/rest/api/3/serverInfo", o.auth);
   if (!server.ok) return result(false, server.code, server.message);
-  if (!isObj(server.value) || server.value.deploymentType !== "Cloud" || typeof server.value.version !== "string") return result(false, "BAD_OUTPUT", "Jira Cloud 서버 정보의 모양이 잘못됐어요 — 사이트 주소를 확인하세요");
+  if (!isObj(server.value) || server.value.deploymentType !== "Cloud" || typeof server.value.version !== "string") return result(false, "BAD_OUTPUT", "Jira Cloud 서버 정보의 모양이 잘못됐어요 - 사이트 주소를 확인하세요");
   if (o.projectKey !== undefined) {
     const project = await checkProject(o.baseUrl, o.auth, o.projectKey);
     if (!project.ok) return result(false, project.code, project.message, server.value.version);
@@ -211,6 +211,6 @@ export async function createJiraIssue(o: { baseUrl: string; auth: JiraAuth; proj
   const r = await jiraRequest(o.baseUrl, CREATE_PATH, o.auth, { method: "POST", json: { fields: { project: { key: o.projectKey }, summary: o.summary, description: doc, issuetype: { name: "Task" } } } });
   if (!r.ok) return { ok: false, sent: ["NETWORK", "BAD_JSON", "TOO_BIG"].includes(r.code) || /^5\d\d$/.test(r.code), message: r.message };
   const v = r.value;
-  if (!isObj(v) || typeof v.key !== "string" || !ISSUE_KEY.test(v.key) || typeof v.id !== "string" || !/^[1-9][0-9]{0,15}$/.test(v.id)) return { ok: false, sent: true, message: "Jira 가 만든 이슈의 키를 읽지 못했어요 — Jira 에서 확인하세요" };
+  if (!isObj(v) || typeof v.key !== "string" || !ISSUE_KEY.test(v.key) || typeof v.id !== "string" || !/^[1-9][0-9]{0,15}$/.test(v.id)) return { ok: false, sent: true, message: "Jira 가 만든 이슈의 키를 읽지 못했어요 - Jira 에서 확인하세요" };
   return { ok: true, number: Number(v.id), key: v.key, url: `${o.baseUrl}/browse/${v.key}` };
 }

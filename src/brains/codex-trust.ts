@@ -138,7 +138,7 @@ function noticeFor(before: Snapshot, after: Snapshot, targets: ReadonlySet<strin
     return `Codex 저장소 신뢰 전후 비교를 확인하지 못했어요(${before.problem ?? after.problem ?? "설정 파일에서 Orbit이 알아보지 못한 부분이 바뀌었어요"}): ${clean(after.file)}. 사용자 설정은 자동 수정하지 않아요.`;
   const paths = [...targets].filter((p) => before.projects!.get(p) !== after.projects!.get(p));
   if (paths.length === 0) return null;
-  return `Codex 실행 중 관측: 해당 저장소의 trust 항목 ${paths.length}개가 추가·변경·삭제되었어요. 동시 실행이 있으면 원인은 확정할 수 없어요. ${paths.map(clean).join(" · ")} (${clean(after.file)}). 이후 대화형 Codex의 저장소 신뢰 판단과 프로젝트 설정 읽기에 영향을 줄 수 있어요. 항목 관리는 사용자가 정하며 Orbit은 자동 수정하지 않아요.`;
+  return `Codex 실행 중 모니터링: 해당 저장소의 trust 항목 ${paths.length}개가 추가·변경·삭제되었어요. 동시 실행이 있으면 원인은 확정할 수 없어요. ${paths.map(clean).join(" · ")} (${clean(after.file)}). 이후 대화형 Codex의 저장소 신뢰 판단과 프로젝트 설정 읽기에 영향을 줄 수 있어요. 항목 관리는 사용자가 정하며 Orbit은 자동 수정하지 않아요.`;
 }
 
 export async function codexTrustNotice(before: Snapshot, after: Snapshot, cwd: string): Promise<string | null> {
@@ -146,7 +146,7 @@ export async function codexTrustNotice(before: Snapshot, after: Snapshot, cwd: s
 }
 
 function observationFailed(): void {
-  try { process.stderr.write("[orbit] Codex 저장소 신뢰 관측·알림을 기록하지 못했어요 — 실행 결과는 유지해요.\n"); } catch { /* 로그 실패도 실행에 영향을 주지 않는다. */ }
+  try { process.stderr.write("[orbit] Codex 저장소 신뢰 모니터링·알림을 기록하지 못했어요 - 실행 결과는 유지해요.\n"); } catch { /* 로그 실패도 실행에 영향을 주지 않는다. */ }
 }
 
 async function observe(callback: (notice: string) => unknown, notice: string): Promise<void> {

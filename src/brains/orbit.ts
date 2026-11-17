@@ -60,14 +60,14 @@ export function orbitConfig(p: Pick<BrainProfile, "model" | "envAllow" | "option
   if (o.allowPlainHttp !== undefined && typeof o.allowPlainHttp !== "boolean") return { error: "allowPlainHttp 는 참·거짓" };
   const plainHttp = plainHttpOf(u, o.allowPlainHttp === true) ?? "blocked";
   if (plainHttp === "blocked")
-    return { code: "PLAIN_HTTP", error: "baseUrl 이 이 PC 밖 평문 http 다 — 키와 작업 내용이 암호화 없이 나가요. https 로 바꾸거나, 꼭 필요할 때만 options.allowPlainHttp: true 를 둬요(전체 owner)" };
+    return { code: "PLAIN_HTTP", error: "baseUrl 이 이 PC 밖 평문 http 다 - 키와 작업 내용이 암호화 없이 나가요. https 로 바꾸거나, 꼭 필요할 때만 options.allowPlainHttp: true 를 둬요(전체 owner)" };
   const prefix = u.pathname.replace(/\/+$/, "");
   const url = `${u.origin}${prefix.endsWith("/v1") ? prefix : `${prefix}/v1`}${api === "anthropic" ? "/messages" : "/chat/completions"}`;
   const model = o.model ?? p.model;
-  if (typeof model !== "string" || !MODEL.test(model)) return { error: "모델 이름이 없어요 — 프로필 model(또는 options.model)에 사람이 적어요" };
+  if (typeof model !== "string" || !MODEL.test(model)) return { error: "모델 이름이 없어요 - 프로필 model(또는 options.model)에 사람이 적어요" };
   const keyEnv = p.auth?.mode === "vault-key" ? (api === "anthropic" ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY") : o.keyEnv ?? (api === "anthropic" ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY");
   if (typeof keyEnv !== "string" || !MODEL_KEY_NAMES.has(keyEnv) || SUBSCRIPTION_TOKEN_NAMES.has(keyEnv)) return { error: "keyEnv 는 구독 토큰을 제외한 모델 제공자 키 이름(예: ANTHROPIC_API_KEY)이어야 해요" };
-  if (p.auth?.mode !== "vault-key" && !p.envAllow.includes(keyEnv)) return { error: `keyEnv ${keyEnv} 가 envAllow 에 없어요 — 이 두뇌에게 그 키를 허락하세요` };
+  if (p.auth?.mode !== "vault-key" && !p.envAllow.includes(keyEnv)) return { error: `keyEnv ${keyEnv} 가 envAllow 에 없어요 - 이 모델에게 그 키를 허락하세요` };
   if (o.maxTurns !== undefined && !isInt(o.maxTurns, 1, 200)) return { error: "maxTurns 는 1~200 정수" };
   if (o.maxTokens !== undefined && !isInt(o.maxTokens, 1, 128_000)) return { error: "maxTokens 는 1~128000 정수" };
   if (o.runTimeoutSec !== undefined && !isInt(o.runTimeoutSec, 1, 600)) return { error: "runTimeoutSec 는 1~600 정수" };
@@ -327,8 +327,8 @@ export const orbitAdapter: BrainAdapter = {
       log: publish(`${evs.join("\n")}\n`),
       ...(p.permission === "read-only" && tally.list().length > 0 ? { denials: tally.list() } : {}),
     });
-    if ("error" in c) return end("unavailable", `orbit 두뇌 설정이 틀렸어요: ${c.error}`);
-    if (key === undefined || key === "") return end("unavailable", `${c.keyEnv} 환경변수가 비어 있어요 — 데몬을 띄우는 셸에 키를 두세요`);
+    if ("error" in c) return end("unavailable", `orbit 모델 설정이 틀렸어요: ${c.error}`);
+    if (key === undefined || key === "") return end("unavailable", `${c.keyEnv} 환경변수가 비어 있어요 - 데몬을 띄우는 셸에 키를 두세요`);
     const deadline = started + p.timeoutSec * 1000;
     // 도구 없는 대화(noTools — 진단·오브 꾸미기·틀 제안)에는 도구를 아예 보내지 않는다(ORB-234). 빈 목록은 칸째 뺀다(공급자가 빈 tools 를 거절하는 판이 있다).
     const tools = p.options.noTools === true ? [] : toolSpecs(c.allowCommands.length > 0);
@@ -370,7 +370,7 @@ export const orbitAdapter: BrainAdapter = {
         status = res.status;
         if (status >= 400) usageComplete = completeBefore; // 거절한 턴 — 본문이 너무 커서 아래에서 끝나도 앞 턴 상태 그대로
         const body = await readCapped(res);
-        if (body === null) return end("failed", `API 응답이 너무 커요(${MAX_RESPONSE_BYTES / 1024 / 1024}MB 넘음) — 읽기를 멈췄어요`, { errorFamily: "bad_request" });
+        if (body === null) return end("failed", `API 응답이 너무 커요(${MAX_RESPONSE_BYTES / 1024 / 1024}MB 넘음) - 읽기를 멈췄어요`, { errorFamily: "bad_request" });
         raw = body;
       } catch (e) {
         if (aborted()) return end("cancelled", "중단됨");
@@ -405,7 +405,7 @@ export const orbitAdapter: BrainAdapter = {
       emit("usage", `turn ${turn}`);
       if (reply.text.trim() !== "") emit("text", reply.text, 2000);
       // 길이 상한에서 잘린 응답의 도구 호출은 인자가 덜 왔을 수 있다(예: 반만 온 write_file 내용) — 실행하지 않는다.
-      if (reply.cut) return end("unparseable", reply.calls.length === 0 ? "응답이 길이 상한(maxTokens)에서 잘렸어요" : "응답이 길이 상한(maxTokens)에서 잘려 도구 호출이 온전하지 않을 수 있어요 — 실행하지 않았어요");
+      if (reply.cut) return end("unparseable", reply.calls.length === 0 ? "응답이 길이 상한(maxTokens)에서 잘렸어요" : "응답이 길이 상한(maxTokens)에서 잘려 도구 호출이 온전하지 않을 수 있어요 - 실행하지 않았어요");
       if (reply.calls.length === 0) {
         if (reply.text.trim() === "") return end("unparseable", "응답에 도구 호출도 최종 답도 없어요");
         task.onFinalText?.(reply.text);
@@ -414,7 +414,7 @@ export const orbitAdapter: BrainAdapter = {
       // 도구를 보내지 않은 대화(noTools)인데 공급자가 도구 호출을 돌려주면 실행하지 않고 멈춘다 — 파일을 읽어 그 결과를 다음 요청으로 내보내기 전에(ORB-234 Codex 리뷰).
       if (p.options.noTools === true) {
         for (const call of reply.calls) emit("tool", shownName(call.name));
-        return end("failed", "도구 없는 대화인데 모델이 도구를 불렀어요 — 실행하지 않았어요");
+        return end("failed", "도구 없는 대화인데 모델이 도구를 불렀어요 - 실행하지 않았어요");
       }
       const results: { id: string; output: string; ok: boolean }[] = [];
       for (const call of reply.calls) {
@@ -440,19 +440,19 @@ export const orbitAdapter: BrainAdapter = {
   probe: publicBrainProbe((p, env): BrainProbe => {
     const at = new Date().toISOString();
     const c = orbitConfig(p);
-    if ("error" in c) return { status: "fail", checks: [{ code: c.code ?? "CONFIG", level: "error", message: `orbit 두뇌 설정이 틀렸어요: ${c.error}` }], version: null, at };
+    if ("error" in c) return { status: "fail", checks: [{ code: c.code ?? "CONFIG", level: "error", message: `orbit 모델 설정이 틀렸어요: ${c.error}` }], version: null, at };
     const key = env[c.keyEnv];
-    if (authOf(p).mode !== "vault-key" && (key === undefined || key === "")) return { status: "fail", checks: [{ code: "NO_KEY", level: "error", message: `${c.keyEnv} 환경변수가 비어 있어요 — 데몬을 띄우는 셸에 키를 두세요` }], version: null, at };
+    if (authOf(p).mode !== "vault-key" && (key === undefined || key === "")) return { status: "fail", checks: [{ code: "NO_KEY", level: "error", message: `${c.keyEnv} 환경변수가 비어 있어요 - 데몬을 띄우는 셸에 키를 두세요` }], version: null, at };
     const checks: BrainProbe["checks"] = [
       { code: "CONFIG", level: "info", message: `${c.api === "anthropic" ? "Anthropic Messages" : "OpenAI 호환"} · 모델 ${c.model} · 최대 ${c.maxTurns}턴` },
-      { code: "KEY", level: "info", message: authOf(p).mode === "vault-key" ? "키는 실행할 때 OS 금고에서 읽어 HTTP 인증 머리로만 보내요" : `키는 ${c.keyEnv} 에서 읽어요(값은 저장·기록하지 않아요)` },
+      { code: "KEY", level: "info", message: authOf(p).mode === "vault-key" ? "키는 실행할 때 OS 자격 증명 저장소에서 읽어 HTTP 인증 머리로만 보내요" : `키는 ${c.keyEnv} 에서 읽어요(값은 저장·기록하지 않아요)` },
       c.local
         ? { code: "NETWORK", level: "info", message: `이 PC 안 서버(${c.host})로 보내요` }
-        : { code: "NETWORK", level: "warn", message: `이 두뇌는 ${c.host} 로 작업 내용을 보내요(외부 전송)` },
-      { code: "TOOLS", level: "info", message: `도구: read_file·list_dir·grep·write_file·edit_file${c.allowCommands.length > 0 ? ` · run(${c.allowCommands.join(", ")})` : " (run 없음)"}${p.permission === "read-only" ? " — 읽기 전용이라 쓰기·run 은 거부돼요" : ""}` },
-      { code: "COST", level: "info", message: c.rates === null ? "단가가 없어요 — 비용은 unpriced(토큰 수만)" : "프로필 단가로 비용을 추정해요(estimated)" },
+        : { code: "NETWORK", level: "warn", message: `이 모델은 ${c.host} 로 작업 내용을 보내요(외부 전송)` },
+      { code: "TOOLS", level: "info", message: `도구: read_file·list_dir·grep·write_file·edit_file${c.allowCommands.length > 0 ? ` · run(${c.allowCommands.join(", ")})` : " (run 없음)"}${p.permission === "read-only" ? " - 읽기 전용이라 쓰기·run 은 거부돼요" : ""}` },
+      { code: "COST", level: "info", message: c.rates === null ? "단가가 없어요 - 비용은 unpriced(토큰 수만)" : "프로필 단가로 비용을 추정해요(estimated)" },
     ];
-    if (c.plainHttp === "allowed") checks.push({ code: "PLAIN_HTTP", level: "warn", message: `${PLAIN_HTTP_WARNING} — 키와 작업 내용이 그대로 보여요` });
+    if (c.plainHttp === "allowed") checks.push({ code: "PLAIN_HTTP", level: "warn", message: `${PLAIN_HTTP_WARNING} - 키와 작업 내용이 그대로 보여요` });
     // 평문 http 를 명시로 허용했으면 검진 결과도 warn(돌리기는 된다 — pass·warn 은 통과) — 켜진 것이 늘 보이게.
     return { status: c.plainHttp === "allowed" ? "warn" : "pass", checks, version: "orbit-1", at };
   }),

@@ -73,7 +73,7 @@ export function SettingsPage() {
         actions={
           owner ? (
             <Button size="sm" className="rounded-full" onClick={() => openCreate("person")}>
-              <UserPlus /> 사람 더하기
+              <UserPlus /> 사람 추가
             </Button>
           ) : undefined
         }
@@ -95,7 +95,7 @@ export function SettingsPage() {
               </li>
             ))}
           </ul>
-          {owner && <p className="mt-3 px-3 text-xs text-pretty text-muted-foreground">더한 사람은 이 PC 터미널에서 'npx orbit open --as 이름' 으로 로그인 링크를 받아요.</p>}
+          {owner && <p className="mt-3 px-3 text-xs text-pretty text-muted-foreground">추가한 사람은 이 PC 터미널에서 'npx orbit open --as 이름' 으로 로그인 링크를 받아요.</p>}
         </Section>
         <Section title="감사 기록" description="최근 80건" bodyClassName="px-2 pb-2">
           {audit.data.entries.length === 0 ? (
@@ -109,7 +109,7 @@ export function SettingsPage() {
                     <span className="text-sm">{auditActionText(e.action)}</span>
                     {name(e) && <span className="min-w-0 truncate text-sm font-medium" title={name(e)!}>{name(e)}</span>}
                     <IdChip id={e.subject} max="11rem" />
-                    <code className="font-mono text-[11px] text-muted-foreground" title="동작 코드 — 문의할 때 알려 주세요">{e.action}</code>
+                    <code className="font-mono text-[11px] text-muted-foreground" title="동작 코드 - 문의할 때 알려 주세요">{e.action}</code>
                     {subjectHref(e.subject) && (
                       <a
                         onClick={rememberScroll}

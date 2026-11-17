@@ -24,7 +24,7 @@ after(cleanup);
 const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8");
 const src = (p: string): string => readFileSync(new URL(`../../src/${p}`, import.meta.url), "utf8");
 
-test("ORB-327 ①~④ 검사 결과는 글 안에서 낱말로 — 후보 요약·지켜보기 요약·출처별 근거가 원값(PASS)·꺾쇠([통과]) 대신 '통과'", () => {
+test("ORB-327 ①~④ 검사 결과는 글 안에서 낱말로 - 후보 요약·지켜보기 요약·출처별 근거가 원값(PASS)·꺾쇠([통과]) 대신 '통과'", () => {
   for (const [k, v] of Object.entries(STATUS_NAME)) {
     assert.doesNotMatch(v, /[[\]A-Z]/, `${k} 이름에 꺾쇠·영어가 있다`);
     assert.equal(`[${v}]`, STATUS_LABEL[k as keyof typeof STATUS_LABEL], "낱말이 표지와 다른 말이다");
@@ -43,7 +43,7 @@ test("ORB-327 ①~④ 검사 결과는 글 안에서 낱말로 — 후보 요약
   assert.equal(runLine({ kind: "delegate", status: "succeeded", outcome: "candidate", summary: "후보 93556060f527 · 검사 PASS · 결정 카드 v1", error: null }).hash, "93556060f527");
 });
 
-test("ORB-327 ⑥~⑨ 실행 기억: 제목·결과에 입장 코드·결과 원값 대신 이름 — '직접 보류: BUDGET_HARD'·'스킬 시험 보류: ESTOP'·'stopped-by-person'", () => {
+test("ORB-327 ⑥~⑨ 실행 메모리: 제목·결과에 입장 코드·결과 원값 대신 이름 - '직접 보류: BUDGET_HARD'·'스킬 시험 보류: ESTOP'·'stopped-by-person'", () => {
   const app = memApp();
   const p = createProject(app, { name: "알파" }, "t");
   const held = (kind: "delegate" | "skill-test" | "skill-build", outcome: string, error: string | null, status: "held" | "cancelled" = "held") => {
@@ -53,7 +53,7 @@ test("ORB-327 ⑥~⑨ 실행 기억: 제목·결과에 입장 코드·결과 원
     return id;
   };
   held("delegate", "BUDGET_HARD", "BUDGET_HARD: 예산 한도에 닿았어요");
-  held("skill-test", "ESTOP", "ESTOP: 모두 멈춤 중이에요 — 사람이 누른 일도 새로 시작하지 않아요");
+  held("skill-test", "ESTOP", "ESTOP: 모두 멈춤 중이에요 - 사람이 누른 일도 새로 시작하지 않아요");
   held("skill-build", "stopped-by-person", null, "cancelled");
   const titles = searchMemory(app, { projectId: p.id, q: "", limit: 50 }).results.map((h) => `${h.title}\n${h.body ?? ""}`);
   const all = titles.join("\n---\n");
@@ -70,11 +70,11 @@ test("ORB-327 ⑥~⑨ 실행 기억: 제목·결과에 입장 코드·결과 원
   assert.doesNotMatch(v.text, /코드: |BUDGET_HARD/);
 });
 
-test("ORB-327 ⑥⑧⑨ 기억 본문 보기: 결정 기억 표지 '[orbit:decision-summary:v1]'·'오류: ESTOP: ' 앞머리 코드를 떼고 코드는 작은 표지로(저장은 그대로)", () => {
+test("ORB-327 ⑥⑧⑨ 메모리 본문 보기: 결정 메모리 표지 '[orbit:decision-summary:v1]'·'오류: ESTOP: ' 앞머리 코드를 떼고 코드는 작은 표지로(저장은 그대로)", () => {
   const v = memoryBodyView("[orbit:decision-summary:v1]\n카드: 스킬 켜기: uat-hello v11 (v1)\n답: 승인 · 주인");
   assert.equal(v.text.split("\n")[0], "카드: 스킬 켜기: uat-hello v11 (v1)"); // GUARD:orb327-decision-marker
   assert.doesNotMatch(v.text, /orbit:decision-summary/);
-  const e = memoryBodyView("종류: 스킬 시험 · 상태: 보류\n오류: ESTOP: 모두 멈춤 중이에요 — 사람이 누른 일도 새로 시작하지 않아요");
+  const e = memoryBodyView("종류: 스킬 시험 · 상태: 보류\n오류: ESTOP: 모두 멈춤 중이에요 - 사람이 누른 일도 새로 시작하지 않아요");
   assert.match(e.text, /^오류: 모두 멈춤 중이에요/m); // GUARD:orb327-error-code
   assert.doesNotMatch(e.text, /ESTOP/);
   assert.equal(e.code, "ESTOP");
@@ -82,7 +82,7 @@ test("ORB-327 ⑥⑧⑨ 기억 본문 보기: 결정 기억 표지 '[orbit:decis
   assert.equal(memoryBodyView("결과: ESTOP").code, "ESTOP");
 });
 
-test("ORB-327 ⑥ 스킬 켜기 결정 기억의 범위 줄에 프로젝트 id 원값 대신 '이 프로젝트'", () => {
+test("ORB-327 ⑥ 스킬 켜기 결정 메모리의 범위 줄에 프로젝트 id 원값 대신 '이 프로젝트'", () => {
   const a = { kind: SKILL_KIND, body: "", payload: { name: "uat-hello", version: 11, scope: "project", projectId: "prj-mwgderd6-44ffb7ff", description: "d", proposalHash: "h", files: [] } } as unknown as Approval;
   const t = approvalMemoryText(a);
   assert.match(t, /^범위: 이 프로젝트$/m); // GUARD:orb327-scope-name
@@ -90,7 +90,7 @@ test("ORB-327 ⑥ 스킬 켜기 결정 기억의 범위 줄에 프로젝트 id �
   assert.match(approvalMemoryText({ ...a, payload: { ...a.payload, scope: "global" } } as Approval), /^범위: 전체\(모든 프로젝트\)$/m);
 });
 
-test("ORB-327 ⑩ 명령 틀 정적 검사 줄은 사람이 읽는 이름으로 시작 — 영어 규칙 키(program·read-verb·slots…) 대신", () => {
+test("ORB-327 ⑩ 명령 템플릿 정적 검사 줄은 사람이 읽는 이름으로 시작 - 영어 규칙 키(program·read-verb·slots…) 대신", () => {
   const items = ["program", "read-verb", "arguments", "slots", "parse", "pagination", "environment", "profile"].map((rule) => ({ rule, ok: true, reason: "설명" }));
   const body = templateCardBody("aws", ["logs"], "abc", { items });
   const lines = body.split("\n").filter((l) => l.startsWith("- "));
@@ -103,7 +103,7 @@ test("ORB-327 ⑩ 명령 틀 정적 검사 줄은 사람이 읽는 이름으로 
   assert.match(ui("pages/observe-template.tsx"), /\{templateRuleName\(item\.rule\)\} · \{item\.reason\}/);
 });
 
-test("ORB-327 ⑪⑫ 표지(ESTOP)가 따로 붙는 문장에는 '모두 멈춤(ESTOP)' 괄호 원어를 두지 않는다 — 풀이는 하트비트 화면·모두 멈춤 알림 제목에서 한 번", () => {
+test("ORB-327 ⑪⑫ 표지(ESTOP)가 따로 붙는 문장에는 '모두 멈춤(ESTOP)' 괄호 원어를 두지 않는다 - 풀이는 하트비트 화면·모두 멈춤 알림 제목에서 한 번", () => {
   const said = [heldText("ESTOP"), heldText("SOMETHING_ELSE"), ESTOP_CARD_NOTE,
     runLine({ kind: "skill-test", status: "held", outcome: "ESTOP", summary: "", error: null }).text];
   for (const s of said) {
@@ -121,27 +121,27 @@ test("ORB-327 ⑪⑫ 표지(ESTOP)가 따로 붙는 문장에는 '모두 멈춤(
   assert.match(heldRunError("ESTOP"), /ESTOP/);
   // 풀이 한 번은 남긴다
   assert.match(ui("pages/heartbeat.tsx"), /모두 멈춤\(ESTOP\) 중/);
-  assert.match(src("heartbeat/estop.ts"), /title: "모두 멈춤\(ESTOP\) — /);
+  assert.match(src("heartbeat/estop.ts"), /title: "모두 멈춤\(ESTOP\) - /);
 });
 
 test("ORB-327 ⑬⑭ 예산 화면: 원장 빈 상태 'run' 대신 '실행' · 정책 없음 띠와 빈 상태가 같은 말을 두 번 하지 않음 · 지우기 확인창 '예산 미설정' 대신 쉬운 말", () => {
   const page = ui("pages/budget.tsx");
-  assert.match(page, /hint="두뇌를 부른 실행이 끝나면 여기에 한 줄씩 남아요\."/);
+  assert.match(page, /hint="모델을 부른 실행이 끝나면 여기에 한 줄씩 남아요\."/);
   assert.doesNotMatch(page, /부른 run 이/);
   assert.match(page, /hint=\{o\.unset\.global \? "아래에서 한도를 정하거나 '무제한'으로 둬 주세요\." : /);
-  assert.match(page, /confirm="지우면 이 범위에 다른 정책이 없을 때 예산이 정해지지 않아 맡기기가 막혀요\."/);
+  assert.match(page, /confirm="지우면 이 범위에 다른 정책이 없을 때 예산이 정해지지 않아 위임이 막혀요\."/);
   assert.doesNotMatch(page, /'예산 미설정'으로/);
 });
 
-test("ORB-327 댓글 3 일감 상세 '출처' 칸: 원값(local·github) 대신 이름 — 관측 일감은 예전처럼 원천 이름표", async () => {
+test("ORB-327 댓글 3 이슈 상세 '출처' 칸: 원값(local·github) 대신 이름 - 모니터링 이슈는 예전처럼 소스 이름표", async () => {
   const { workOriginView } = await import("../../ui/src/lib/work-title.ts");
-  assert.equal(workOriginView({ source: "local", externalRef: null, labels: [] }).text, "Orbit 에서 만든 일감"); // GUARD:orb327-work-source
+  assert.equal(workOriginView({ source: "local", externalRef: null, labels: [] }).text, "Orbit 에서 만든 이슈"); // GUARD:orb327-work-source
   assert.equal(workOriginView({ source: "gitlab", externalRef: "grp/app#7", labels: [] }).text, "GitLab · grp/app#7");
   assert.equal(workOriginView({ source: "constructor", externalRef: null, labels: [] }).text, "constructor", "상속 이름을 표 값으로 읽었다");
-  assert.match(workOriginView({ source: "local", externalRef: `observe:${"b".repeat(64)}`, labels: ["ssh web-1"] }).text, /^관측 원천 ssh web-1/);
+  assert.match(workOriginView({ source: "local", externalRef: `observe:${"b".repeat(64)}`, labels: ["ssh web-1"] }).text, /^모니터링 소스 ssh web-1/);
 });
 
-test("ORB-327 댓글 1 진단 결과 자료: journald JSON 줄은 '<이 PC 시각> <MESSAGE>' 로 — 아래 '가린 로그 조각'과 같은 꼴, 그 밖의 줄은 그대로", async () => {
+test("ORB-327 댓글 1 진단 결과 자료: journald JSON 줄은 '<이 PC 시각> <MESSAGE>' 로 - 아래 '가린 로그 조각'과 같은 꼴, 그 밖의 줄은 그대로", async () => {
   const { readableResult } = await import("../../ui/src/lib/observe.ts");
   const raw = ['{"MESSAGE":"INFO GET /api/orders/x 404 1ms","__REALTIME_TIMESTAMP":"1794796241188568","_SYSTEMD_UNIT":"app.service"}', "평문 줄", '{"OTHER":1}', "{깨진 JSON", '{"MESSAGE":"request failed","status":503,"path":"/orders"}', '{"MESSAGE":"시각 없음"}'].join("\n");
   const out = readableResult(raw).split("\n");

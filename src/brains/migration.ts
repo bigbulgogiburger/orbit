@@ -20,7 +20,7 @@ export function migrateLegacyBrains(app: App): void {
       if (!used.has(name) || one(app.db, "SELECT 1 FROM brains WHERE name = ?", name)) continue;
       const review = name.endsWith("-review");
       const kind = name === "claude-review" ? "claude-code" : name === "codex-review" ? "codex" : name;
-      const label = name === "claude-code" ? "Claude Code (읽기·편집, Bash 없음)" : name === "claude-review" ? "Claude Code (읽기 전용)" : name === "codex" ? "Codex (작업공간 쓰기)" : name === "codex-review" ? "Codex (읽기 전용)" : "Orbit 자체 최소 두뇌(API 키 필요)";
+      const label = name === "claude-code" ? "Claude Code (읽기·편집, Bash 없음)" : name === "claude-review" ? "Claude Code (읽기 전용)" : name === "codex" ? "Codex (작업공간 쓰기)" : name === "codex-review" ? "Codex (읽기 전용)" : "Orbit 자체 최소 모델(API 키 필요)";
       const profile = { name, kind, label, model: null, cli: null, envAllow: kind === "orbit" ? ["ANTHROPIC_API_KEY"] : [], permission: review ? "read-only" : "workspace-write", timeoutSec: review ? 900 : 1800, inactivitySec: 300, location: "local", options: kind === "orbit" ? { api: "anthropic" } : {} };
       run(app.db, "INSERT INTO brains (name, profile, created_at, updated_at) VALUES (?, ?, ?, ?)", name, JSON.stringify(profile), at, at);
       migrated.push(name);

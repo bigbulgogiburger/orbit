@@ -41,7 +41,7 @@ test("reject: 바뀜 막기를 뺀 사본·id 만 얼린 사본·지금 최신 i
 function bundlePreview(src: string): boolean {
   return /aria-label="스킬 파일 나무"/.test(src) && /q\.data\.files\.map/.test(src) && /setSelected\(f\.path\)/.test(src)
     && /files\.find\(\(f\) => f\.path === selected\)/.test(src) && /file\?\.content/.test(src)
-    && /f\.role === "code" && <Tone tone="warn"/.test(src) && /실행 코드 — Orbit 은 실행하지 않아요/.test(src);
+    && /f\.role === "code" && <Tone tone="warn"/.test(src) && /실행 코드 - Orbit 은 실행하지 않아요/.test(src);
 }
 
 test("스킬 상세는 파일 나무·선택 미리보기·scripts 경고 배지를 갖고 새 입력은 YAML 한 장이다", () => {
@@ -53,7 +53,7 @@ test("스킬 상세는 파일 나무·선택 미리보기·scripts 경고 배지
 
 test("reject: 파일 선택·미리보기·코드 경고를 뺀 화면 사본", () => {
   const src = read("ui/src/pages/skills.tsx");
-  for (const piece of ['aria-label="스킬 파일 나무"', 'setSelected(f.path)', 'file?.content', 'f.role === "code" && <Tone tone="warn"', '실행 코드 — Orbit 은 실행하지 않아요']) assert.equal(bundlePreview(src.replace(piece, "")), false, piece);
+  for (const piece of ['aria-label="스킬 파일 나무"', 'setSelected(f.path)', 'file?.content', 'f.role === "code" && <Tone tone="warn"', '실행 코드 - Orbit 은 실행하지 않아요']) assert.equal(bundlePreview(src.replace(piece, "")), false, piece);
 });
 
 function draftUi(src: string): boolean {
@@ -73,9 +73,9 @@ test("reject: 질문·평가·의견·비교·제안 연결을 제거한 화면 
 
 test("reject: ORB133-fix1 잘림 경고와 채점 제외·별도 건수를 화면에서 숨긴 사본", () => {
   const src = read("ui/src/pages/skill-draft.tsx");
-  const visible = (s: string) => ['cell.outputTruncated && <Notice', '잘림 —', '채점에서 제외', '잘림 {s.truncated}칸'].every((piece) => s.includes(piece));
+  const visible = (s: string) => ['cell.outputTruncated && <Notice', '잘림 -', '채점에서 제외', '잘림 {s.truncated}칸'].every((piece) => s.includes(piece));
   assert.ok(visible(src));
-  for (const piece of ['cell.outputTruncated && <Notice', '잘림 —', '채점에서 제외', '잘림 {s.truncated}칸']) assert.equal(visible(src.replaceAll(piece, "")), false, piece);
+  for (const piece of ['cell.outputTruncated && <Notice', '잘림 -', '채점에서 제외', '잘림 {s.truncated}칸']) assert.equal(visible(src.replaceAll(piece, "")), false, piece);
 });
 
 // ── ORB-263 — 거절을 적용한 제안은 '거절됨'·꺼짐 탭, 카드 표지는 답과 함께 ──
@@ -102,13 +102,13 @@ test("ORB-264 멈춘 턴은 '멈춤'(옛 줄 포함), 모양 거절만 '답 거�
   assert.equal(chatTag({ role: "assistant", text: "멈췄어요", stopped: true }), " · 멈춤");
   assert.equal(chatTag({ role: "assistant", text: "사람 또는 데몬이 중단했다", rejected: true }), " · 멈춤");
   assert.equal(chatText({ role: "assistant", text: "사람 또는 데몬이 중단했다", rejected: true }), "멈췄어요");
-  assert.equal(chatTag({ role: "assistant", text: "두뇌 답 모양이 맞지 않아 받지 않았어요", rejected: true }), " · 답 거절");
+  assert.equal(chatTag({ role: "assistant", text: "모델 답 모양이 맞지 않아 받지 않았어요", rejected: true }), " · 답 거절");
   assert.equal(chatTag({ role: "assistant", text: "답" }), "");
 });
-test("ORB-264 보내기 알림 — 멈춤은 경고가 아니고 보낸 글을 남긴다", () => {
-  assert.deepEqual(turnToast({ status: "cancelled", reason: "멈췄어요" }), { text: "멈췄어요 — 보낸 글은 입력 칸에 남겨 뒀어요", tone: "info" });
+test("ORB-264 보내기 알림 - 멈춤은 경고가 아니고 보낸 글을 남긴다", () => {
+  assert.deepEqual(turnToast({ status: "cancelled", reason: "멈췄어요" }), { text: "멈췄어요 - 보낸 글은 입력 칸에 남겨 뒀어요", tone: "info" });
   assert.equal(turnToast({ status: "done" }), "답을 받았어요");
-  assert.deepEqual(turnToast({ status: "failed", reason: "두뇌 답 모양이 맞지 않아 받지 않았어요 — 한 번 더 눌러 주세요" }), { text: "두뇌 답 모양이 맞지 않아 받지 않았어요 — 한 번 더 눌러 주세요", tone: "warn" });
+  assert.deepEqual(turnToast({ status: "failed", reason: "모델 답 모양이 맞지 않아 받지 않았어요 - 한 번 더 눌러 주세요" }), { text: "모델 답 모양이 맞지 않아 받지 않았어요 - 한 번 더 눌러 주세요", tone: "warn" });
   assert.equal(keepMessage({ status: "cancelled" }), true);
   for (const status of ["done", "failed", "held"]) assert.equal(keepMessage({ status }), false, status);
 });
@@ -121,10 +121,10 @@ test("ORB-264 답한 질문은 다음 사람 말이 고른 답 · 목록 이름 
   assert.match(CLOSE_DRAFT.body, /다시 열 수 없어요/);
   assert.match(CLOSE_DRAFT.body, /기록은 남아요/);
   assert.equal(busyNote(null), null);
-  assert.match(busyNote("build")!, /^대화 중이라 닫을 수 없어요 — 끝나거나 멈춘 뒤/);
+  assert.match(busyNote("build")!, /^대화 중이라 닫을 수 없어요 - 끝나거나 멈춘 뒤/);
   assert.match(busyNote("test")!, /^시험 중이라/);
 });
-test("ORB-264 만들기 화면 소스 — 판정을 쓰고, 닫기는 확인창, 질문 기록·실행 기록 링크, 위 막대 이름", () => {
+test("ORB-264 만들기 화면 소스 - 판정을 쓰고, 닫기는 확인창, 질문 기록·실행 기록 링크, 위 막대 이름", () => {
   const src = read("ui/src/pages/skill-draft.tsx");
   for (const piece of ["{chatTag(m)}", "{chatText(m)}", 'aria-label="답한 질문"', "AI 가 물어요: {m.question.text}", "answeredLabel(detail.chat, i)", "if (!keepMessage(r)) setMessage(\"\")", "const outcome = turnToast;", "{draftLabel(d)} · 이어서 열기", "confirmTitle={CLOSE_DRAFT.title} confirm={CLOSE_DRAFT.body}", "{busyNote(d.busy)}", "실행 기록 보기", "if (keepMessage(r)) setMessage(o.label)"]) assert.ok(src.includes(piece), piece);
   assert.doesNotMatch(src, /\{d\.id\} · 이어서 열기/);

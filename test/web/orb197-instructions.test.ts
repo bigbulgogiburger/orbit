@@ -31,7 +31,7 @@ async function world() {
 }
 const errCode = (r: { json: unknown }) => (r.json as { error?: { code?: string } } | undefined)?.error?.code;
 
-test("ORB-197-R1b 지침 저장 — 프로젝트 owner 가 {instructions, version} 으로 바꾸면 저장되고 판이 오른다, 다른 칸은 그대로", async () => {
+test("ORB-197-R1b 지침 저장 - 프로젝트 owner 가 {instructions, version} 으로 바꾸면 저장되고 판이 오른다, 다른 칸은 그대로", async () => {
   const w = await world();
   const before = getAgent(w.app, w.agent.id);
   const r = await w.a.patch(`/api/agents/${w.agent.id}`, { instructions: "## 할 일\n고친 지침", version: before.version });
@@ -42,13 +42,13 @@ test("ORB-197-R1b 지침 저장 — 프로젝트 owner 가 {instructions, versio
   for (const k of ["brain", "autoPickup", "autoStart", "heartbeatSec", "reportsTo", "title"] as const) assert.deepEqual(after1[k], before[k], k);
 });
 
-test("ORB-197-R1b 낡은 판(version)은 409 이고 code 가 CONFLICT — 지침은 그대로", async () => {
+test("ORB-197-R1b 낡은 판(version)은 409 이고 code 가 CONFLICT - 지침은 그대로", async () => {
   const w = await world();
   const v = getAgent(w.app, w.agent.id).version;
   assert.equal((await w.a.patch(`/api/agents/${w.agent.id}`, { instructions: "먼저", version: v })).status, 200);
   const stale = await w.a.patch(`/api/agents/${w.agent.id}`, { instructions: "늦게", version: v });
   assert.equal(stale.status, 409);
-  assert.equal(errCode(stale), "CONFLICT", "낡은 판이 CONFLICT 가 아니다 — 화면이 '새로 읽기'를 못 보인다");
+  assert.equal(errCode(stale), "CONFLICT", "낡은 판이 CONFLICT 가 아니다 - 화면이 '새로 읽기'를 못 보인다");
   assert.equal(getAgent(w.app, w.agent.id).instructions, "먼저");
 });
 
@@ -61,7 +61,7 @@ test("ORB-197-R1b 지침 8001자는 400, 8000자는 저장", async () => {
   assert.equal((await w.a.patch(`/api/agents/${w.agent.id}`, { instructions: "가".repeat(8000), version: v })).status, 200);
 });
 
-test("ORB-197-R1b approver·viewer·다른 프로젝트 owner 는 지침을 못 바꾼다(403) — 지침·판 그대로", async () => {
+test("ORB-197-R1b approver·viewer·다른 프로젝트 owner 는 지침을 못 바꾼다(403) - 지침·판 그대로", async () => {
   const w = await world();
   const v = getAgent(w.app, w.agent.id).version;
   for (const [who, cl] of [["approver", w.c], ["viewer", w.v], ["다른 프로젝트 owner", w.d]] as const) {

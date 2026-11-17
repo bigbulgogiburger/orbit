@@ -22,18 +22,18 @@ function appWith(env: NodeJS.ProcessEnv) {
   return app;
 }
 
-test("ORB-297 S61 장소 검진 결과를 서버가 기억한다 — 다시 읽어도 그대로, context 를 바꾸면(설정 변경) 옛 결과를 버린다", async () => {
+test("ORB-297 S61 장소 헬스 체크 결과를 서버가 기억한다 - 다시 읽어도 그대로, context 를 바꾸면(설정 변경) 옛 결과를 버린다", async () => {
   const bin = fakeBin(["docker"], { docker: { defaultDown: true, contexts: MAC } });
   const app = appWith(bin.env());
   createLocation(app, { kind: "docker", name: "box", config: { image: "node:22-bookworm" } }, "test");
-  assert.equal(lastLocationDoctor(app, getLocation(app, "box")), null, "검진 전인데 결과가 있다");
+  assert.equal(lastLocationDoctor(app, getLocation(app, "box")), null, "헬스 체크 전인데 결과가 있다");
   const r = await doctorLocation(app, "box", "test");
   const kept = lastLocationDoctor(app, getLocation(app, "box"));
   assert.equal(kept?.ok, false);
   assert.equal(kept?.reason, r.reason);
-  assert.ok(kept?.at, "검진 시각이 없다");
+  assert.ok(kept?.at, "헬스 체크 시각이 없다");
   await switchDockerContext(app, "box", "desktop-linux", "test");
-  assert.equal(lastLocationDoctor(app, getLocation(app, "box")), null, "context 를 바꿨는데 옛 '엔진 검진 실패'가 따라왔다");
+  assert.equal(lastLocationDoctor(app, getLocation(app, "box")), null, "context 를 바꿨는데 옛 '엔진 헬스 체크 실패'가 따라왔다");
   const ok = await doctorLocation(app, "box", "test");
   assert.equal(ok.ok, true, ok.reason ?? "");
   assert.equal(lastLocationDoctor(app, getLocation(app, "box"))?.ok, true);
@@ -42,7 +42,7 @@ test("ORB-297 S61 장소 검진 결과를 서버가 기억한다 — 다시 읽�
   assert.equal(lastLocationDoctor(other, getLocation(other, "box")), null);
 });
 
-test("ORB-297 S60 기본 엔진은 꺼졌고 desktop-linux 장소는 닿을 때 — 도구 표가 'docker 있음'이 되고, 기본 엔진 실패는 '쓸 수 없음'이 아니라 '기본 엔진 꺼짐'", async () => {
+test("ORB-297 S60 기본 엔진은 꺼졌고 desktop-linux 장소는 닿을 때 - 도구 표가 'docker 있음'이 되고, 기본 엔진 실패는 '쓸 수 없음'이 아니라 '기본 엔진 꺼짐'", async () => {
   const bin = fakeBin(["docker"], { docker: { defaultDown: true, contexts: MAC } });
   const app = appWith(bin.env());
   createLocation(app, { kind: "docker", name: "plain", config: { image: "node:22-bookworm" } }, "test");
@@ -55,10 +55,10 @@ test("ORB-297 S60 기본 엔진은 꺼졌고 desktop-linux 장소는 닿을 때 
   assert.equal(desk.ok, true, desk.reason ?? "");
   assert.equal(lastDoctor(app).docker?.ok, true, "context 장소가 엔진에 닿았는데 도구 표가 옛 실패를 말한다");
   assert.equal(toolVerdict(lastDoctor(app).docker!), "이 PC 에 있음");
-  assert.equal(toolVerdict({ ok: false, reason: "설치 안 됨 — PATH 에서 docker 실행 파일을 찾지 못했어요" }), "쓸 수 없음");
+  assert.equal(toolVerdict({ ok: false, reason: "설치 안 됨 - PATH 에서 docker 실행 파일을 찾지 못했어요" }), "쓸 수 없음");
 });
 
-test("ORB-297 S61 화면: 방금 누른 검진과 서버 기억 중 늦은 것 · 장소 줄은 서버 lastDoctor 를 읽고 설정이 바뀌면 줄을 새로 그린다", () => {
+test("ORB-297 S61 화면: 방금 누른 헬스 체크와 서버 메모리 중 늦은 것 · 장소 줄은 서버 lastDoctor 를 읽고 설정이 바뀌면 줄을 새로 그린다", () => {
   const a = { ok: false, at: "2026-11-15T10:00:00.000Z" }, b = { ok: true, at: "2026-11-15T10:05:00.000Z" };
   assert.equal(newerDoctor(null, b), b);
   assert.equal(newerDoctor(a, null), a);

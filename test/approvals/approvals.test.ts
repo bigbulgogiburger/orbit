@@ -53,7 +53,7 @@ function world() {
   return { app, owner, approver, viewer, project, issue, answer, tick: (sec: number) => (t += sec * 1000) };
 }
 
-test("approvalEffectLive — 판정을 두지 않은 종류는 살아 있음 · 둔 종류는 그 답 · 판정이 던지면 살아 있다고 치지 않는다", () => {
+test("approvalEffectLive - 판정을 두지 않은 종류는 살아 있음 · 둔 종류는 그 답 · 판정이 던지면 살아 있다고 치지 않는다", () => {
   const w = world();
   const plain = w.issue();
   assert.equal(approvalEffectLive(w.app, plain), true);
@@ -69,24 +69,24 @@ test("approvalEffectLive — 판정을 두지 않은 종류는 살아 있음 · 
   live.throws = false;
 });
 
-test("approvalMemoryText — 기본은 카드 본문/기존 기억, 종류별 글은 카드 원문을 바꾸지 않고 선택한다", () => {
+test("approvalMemoryText - 기본은 카드 본문/기존 메모리, 종류별 글은 카드 원문을 바꾸지 않고 선택한다", () => {
   const w = world();
   const plain = w.issue();
   assert.equal(approvalMemoryText(plain), plain.body);
-  assert.equal(approvalMemoryText(plain, "기존에 가려 저장한 기억"), "기존에 가려 저장한 기억");
-  registerApprovalKind("test-memory-text", { label: "기억 글 시험", apply: () => null, memoryText: (a) => `기억용: ${a.title}` });
+  assert.equal(approvalMemoryText(plain, "기존에 가려 저장한 메모리"), "기존에 가려 저장한 메모리");
+  registerApprovalKind("test-memory-text", { label: "메모리 글 시험", apply: () => null, memoryText: (a) => `메모리용: ${a.title}` });
   const card = w.issue({ kind: "test-memory-text", subjectKey: "memory-text", body: "사람 검토 전용 본문" });
-  assert.equal(approvalMemoryText(card), `기억용: ${card.title}`);
-  assert.equal(approvalMemoryText(card, "원문 사본"), `기억용: ${card.title}`);
+  assert.equal(approvalMemoryText(card), `메모리용: ${card.title}`);
+  assert.equal(approvalMemoryText(card, "원문 사본"), `메모리용: ${card.title}`);
   assert.equal(getApproval(w.app, card.id).body, "사람 검토 전용 본문");
 });
 
-test("reject: 기억용 글 생성 실패는 카드 본문이나 기존 기억으로 대신하지 않는다", () => {
+test("reject: 메모리용 글 생성 실패는 카드 본문이나 기존 메모리로 대신하지 않는다", () => {
   const w = world();
-  registerApprovalKind("test-memory-throws", { label: "기억 글 실패", apply: () => null, memoryText: () => { throw new Error("기억 글 생성 실패"); } });
+  registerApprovalKind("test-memory-throws", { label: "메모리 글 실패", apply: () => null, memoryText: () => { throw new Error("메모리 글 생성 실패"); } });
   const card = w.issue({ kind: "test-memory-throws", subjectKey: "memory-throws" });
-  assert.throws(() => approvalMemoryText(card), /기억 글 생성 실패/);
-  assert.throws(() => approvalMemoryText(card, "기존 원문 사본"), /기억 글 생성 실패/);
+  assert.throws(() => approvalMemoryText(card), /메모리 글 생성 실패/);
+  assert.throws(() => approvalMemoryText(card, "기존 원문 사본"), /메모리 글 생성 실패/);
 });
 
 // ── cardId ──────────────────────────────────────────
@@ -120,7 +120,7 @@ test("같은 화면으로 다시 발급하면 같은 카드(같은 id·버전 1)
   assert.equal(a.status, "open");
 });
 
-test("화면이 바뀌면 옛 버전은 superseded, 새 버전(같은 cardId·버전 2)이 열린다 — 옛 화면의 답은 받지 않는다", () => {
+test("화면이 바뀌면 옛 버전은 superseded, 새 버전(같은 cardId·버전 2)이 열린다 - 옛 화면의 답은 받지 않는다", () => {
   const w = world();
   const v1 = w.issue();
   const v2 = w.issue({ body: "바뀐 본문" });
@@ -368,7 +368,7 @@ test("낡음 판정이 없는 종류도 적용된다", () => {
 });
 
 // ── 효력 ────────────────────────────────────────────
-test("approvedFor 는 applied + approve 만 — 가장 최근에 적용된 버전이 이긴다", () => {
+test("approvedFor 는 applied + approve 만 - 가장 최근에 적용된 버전이 이긴다", () => {
   const w = world();
   assert.equal(approvedFor(w.app, "test-gate", "subj-1"), null);
   const v1 = w.issue();
@@ -387,7 +387,7 @@ test("approvedFor 는 applied + approve 만 — 가장 최근에 적용된 버�
   assert.equal(approvedFor(w.app, "test-gate", "subj-1"), null, "나중에 적용된 거절이 옛 승인을 덮어야 한다");
 });
 
-test("기한 없는 카드는 없다 — 생략하면 7일, 0·음수·NaN·null·90일 초과는 거절", () => {
+test("기한 없는 카드는 없다 - 생략하면 7일, 0·음수·NaN·null·90일 초과는 거절", () => {
   const w = world();
   const a = w.issue();
   assert.equal(a.expiresAt, new Date(Date.parse("2026-10-13T00:00:00.000Z") + 7 * 24 * 3600 * 1000).toISOString());

@@ -110,7 +110,7 @@ test("reject: 4xx → refused · 5xx → failed · 연결 거부 → failed (모
   assert.equal(r?.status, "failed", JSON.stringify(r));
 });
 
-test("reject: 비밀 환경변수가 없으면 보내지 않고 failed('비밀 환경변수 없음') — webhook 서명·Slack 주소·Telegram 토큰", async () => {
+test("reject: 비밀 환경변수가 없으면 보내지 않고 failed('비밀 환경변수 없음') - webhook 서명·Slack 주소·Telegram 토큰", async () => {
   const m = await mockServer((_h, res) => json(res, 200, { ok: true }));
   const { app, owner } = world();
   const chans: Channel[] = [
@@ -190,7 +190,7 @@ test("reject: 비밀 값은 DB·감사·로그·보낸 본문·배송 기록 어
   assert.ok(dump.includes("ORBIT_TG_TOKEN") && dump.includes("ORBIT_HOOK_SECRET"));
 });
 
-test("주의력 예산: 비긴급은 하루 상한까지만 보내고 넘치면 묶음 대기, 긴급은 상한 밖(예외로 셈) — 묶음은 틱에 한 통, 하루 한 번", async () => {
+test("주의력 예산: 비긴급은 하루 상한까지만 보내고 넘치면 묶음 대기, 긴급은 상한 밖(예외로 셈) - 묶음은 틱에 한 통, 하루 한 번", async () => {
   const m = await mockServer((_h, res) => json(res, 200, {}));
   const { app, c, owner } = world();
   let ch = createChannel(app, { kind: "webhook", name: "하루둘", config: { url: m.url, dailyCap: 2 } }, `person:${owner.id}`);
@@ -208,7 +208,7 @@ test("주의력 예산: 비긴급은 하루 상한까지만 보내고 넘치면 
   assert.equal(await deliverToChannel(app, ch, ns[2]!), null);
 
   // 틱: 켜진 창구만, 한 통으로
-  assert.deepEqual(await flushDigests(app), [], "꺼진 창구는 묶음을 보내지 않는다");
+  assert.deepEqual(await flushDigests(app), [], "꺼진 알림 채널은 묶음을 보내지 않는다");
   ch = updateChannel(app, ch.id, { enabled: true }, "test");
   const f = await flushDigests(app);
   assert.deepEqual(f, [{ channelId: ch.id, count: 2, status: "sent" }]);
@@ -235,7 +235,7 @@ test("주의력 예산: 비긴급은 하루 상한까지만 보내고 넘치면 
   assert.equal(deliveryOf(app, late.id, ch.id)?.status, "sent");
 });
 
-test("시험 발송: 예산을 쓰지 않고 결과는 창구 줄·감사에 남는다(꺼진 창구도 시험한다)", async () => {
+test("시험 발송: 예산을 쓰지 않고 결과는 알림 채널 줄·감사에 남는다(꺼진 알림 채널도 시험한다)", async () => {
   const m = await mockServer((_h, res) => json(res, 200, {}));
   const { app, owner } = world();
   const ch = createChannel(app, { kind: "webhook", name: "시험", config: { url: m.url, dailyCap: 0 } }, `person:${owner.id}`);
@@ -249,7 +249,7 @@ test("시험 발송: 예산을 쓰지 않고 결과는 창구 줄·감사에 남
   assert.ok(listAudit(app, { subject: ch.id }).some((e) => e.action === "channel.test"));
 });
 
-test("reject: Slack 글의 <!channel>·<주소|글자>·& 는 글자로 보낸다(알림 글은 자료 — 전체 호출·숨은 링크가 되지 않게)", async () => {
+test("reject: Slack 글의 <!channel>·<주소|글자>·& 는 글자로 보낸다(알림 글은 자료 - 전체 호출·숨은 링크가 되지 않게)", async () => {
   const m = await mockServer((_h, res) => {
     res.writeHead(200, { "content-type": "text/plain" }).end("ok");
   });
@@ -263,7 +263,7 @@ test("reject: Slack 글의 <!channel>·<주소|글자>·& 는 글자로 보낸�
   assert.match(text, /&lt;https:\/\/evil\.example\|여기&gt; &amp; &lt;@U123&gt;/);
 });
 
-test("reject: 같은 알림을 겹쳐 불러도(결과를 기다리는 사이) 한 번만 보낸다 — 보내기 전 '보내는 중' 표식", async () => {
+test("reject: 같은 알림을 겹쳐 불러도(결과를 기다리는 사이) 한 번만 보낸다 - 보내기 전 '보내는 중' 표식", async () => {
   let release: () => void = () => {};
   const gate = new Promise<void>((ok) => (release = ok));
   const m = await mockServer(async (_h, res) => {
@@ -283,7 +283,7 @@ test("reject: 같은 알림을 겹쳐 불러도(결과를 기다리는 사이) �
   assert.equal(attentionToday(app, getChannel(app, ch.id)).nonUrgentSent, 1, "겹친 호출이 예산을 두 번 셌다");
 });
 
-test("reject: 다른 주소로 가라는 응답(3xx)은 따라가지 않는다 — failed, 서명·본문이 다른 곳으로 가지 않는다", async () => {
+test("reject: 다른 주소로 가라는 응답(3xx)은 따라가지 않는다 - failed, 서명·본문이 다른 곳으로 가지 않는다", async () => {
   const elsewhere = await mockServer((_h, res) => json(res, 200, {}));
   const m = await mockServer((_h, res) => {
     res.writeHead(307, { location: `${elsewhere.url}/stolen` }).end();
@@ -297,7 +297,7 @@ test("reject: 다른 주소로 가라는 응답(3xx)은 따라가지 않는다 �
   assert.equal(elsewhere.hits.length, 0, "다른 주소로 따라갔다");
 });
 
-test("reject: 바깥 배송은 데몬만 — 보내지 않는 프로세스(CLI)의 알림은 바로 나가지 않고, 데몬 틱(sweepUnsent)이 30분 안의 것만 한 번 이어 보낸다", async () => {
+test("reject: 바깥 배송은 데몬만 - 보내지 않는 프로세스(CLI)의 알림은 바로 나가지 않고, 데몬 틱(sweepUnsent)이 30분 안의 것만 한 번 이어 보낸다", async () => {
   const hits: unknown[] = [];
   const m = await mockServer((h, res) => {
     hits.push(h.body);

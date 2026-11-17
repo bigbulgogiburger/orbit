@@ -12,7 +12,7 @@ after(cleanup);
 
 const HEAVY = new Set(["status", "diff", "patch-id"]);
 
-test("위임의 무거운 읽기는 비동기, 작업공간·담기·커밋·ref 쓰기는 동기 — 후보·영수증·리뷰·카드는 그대로", async () => {
+test("위임의 무거운 읽기는 비동기, 작업공간·담기·커밋·ref 쓰기는 동기 - 후보·검사 기록·리뷰·카드는 그대로", async () => {
   const w = world({ reviewBrain: "fake", reviewProfile: (home) => writeStructuredAgent(home, "claude-json", claudeOut({ result: '{"findings":[]}' })) });
   const calls: string[][] = [];
   gitSpawns.sync = calls;

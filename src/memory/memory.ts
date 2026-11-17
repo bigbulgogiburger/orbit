@@ -213,7 +213,7 @@ export function ensureFresh(app: App, projectId: string): IndexState {
   try {
     const c = one<{ m: number; f: number }>(app.db, "SELECT (SELECT count(*) FROM memories) AS m, (SELECT count(*) FROM memories_fts) AS f");
     if (c === undefined || Number(c.m) !== Number(c.f)) {
-      reason = "FTS 색인의 줄 수가 기억 표와 달라요";
+      reason = "FTS 색인의 줄 수가 메모리 표와 달라요";
       whole = true;
     }
   } catch (e) {
@@ -231,10 +231,10 @@ export function ensureFresh(app: App, projectId: string): IndexState {
     const f = one<{ bytes: number; lines: number; stale: number; stale_reason: string | null }>(app.db, "SELECT * FROM memory_files WHERE project_id = ?", projectId);
     const size = fileSize(memoryFile(app, projectId));
     const count = Number(one<{ n: number }>(app.db, "SELECT count(*) AS n FROM memories WHERE project_id = ?", projectId)?.n ?? 0);
-    if (f === undefined) reason = size > 0 ? "색인에 없는 기억 파일이 있어요" : null;
+    if (f === undefined) reason = size > 0 ? "색인에 없는 메모리 파일이 있어요" : null;
     else if (Number(f.stale) === 1) reason = f.stale_reason ?? "색인이 낡았다고 표시됐어요";
-    else if (Number(f.bytes) !== size) reason = "기억 파일 크기가 색인과 달라요";
-    else if (Number(f.lines) !== count) reason = "기억 파일 줄 수가 색인과 달라요";
+    else if (Number(f.bytes) !== size) reason = "메모리 파일 크기가 색인과 달라요";
+    else if (Number(f.lines) !== count) reason = "메모리 파일 줄 수가 색인과 달라요";
   }
   if (reason === null) return { index: "ok", staleReason: null };
   markStale(app, projectId, reason);
@@ -244,7 +244,7 @@ export function ensureFresh(app: App, projectId: string): IndexState {
     audit(app, "system", "memory.reindex", projectId, { reason: "fts_stale", why: reason });
     return { index: "rebuilt", staleReason: reason };
   } catch (e) {
-    return { index: "stale", staleReason: `${reason} — 다시 만들지 못했어요: ${(e as Error).message}` };
+    return { index: "stale", staleReason: `${reason} - 다시 만들지 못했어요: ${(e as Error).message}` };
   }
 }
 
@@ -256,7 +256,7 @@ export type MemoryInput = { projectId: string; kind: MemoryKind; title: string; 
 export function addMemory(app: App, i: MemoryInput, actor: string): Memory {
   ensureMemory(app);
   const p = getProject(app, i.projectId);
-  const kind = oneOfValue(i.kind, MEMORY_KINDS, "기억 종류");
+  const kind = oneOfValue(i.kind, MEMORY_KINDS, "메모리 종류");
   const mask = maskFor(app);
   // 가리기를 자르기보다 먼저 한다 — 먼저 자르면 상한에 걸친 비밀의 앞 조각이 모양·값과 맞지 않아 그대로 남는다.
   const m: Omit<Memory, "projectId"> = {
@@ -277,7 +277,7 @@ export function addMemory(app: App, i: MemoryInput, actor: string): Memory {
     tx(app.db, () => {
       const f = one<{ bytes: number }>(app.db, "SELECT bytes FROM memory_files WHERE project_id = ?", p.id);
       // 덧붙이기 전 파일 크기가 색인이 아는 크기와 다르면(다른 곳에서 고침·지난 쓰기 실패) 다음 검색 때 다시 만든다.
-      if ((f === undefined && before > 0) || (f !== undefined && Number(f.bytes) !== before)) markStale(app, p.id, "기억 파일 크기가 색인과 달라요");
+      if ((f === undefined && before > 0) || (f !== undefined && Number(f.bytes) !== before)) markStale(app, p.id, "메모리 파일 크기가 색인과 달라요");
       indexOne(app, p.id, m);
       run(
         app.db,
@@ -297,7 +297,7 @@ export function addMemory(app: App, i: MemoryInput, actor: string): Memory {
 /** 사람이 남기는 메모·사실(웹·CLI). 글 칸은 사람 입력 규칙으로 검사한다(제어·방향 문자는 거절). */
 export function addNote(app: App, i: { projectId: unknown; title: unknown; body?: unknown; kind?: unknown }, actor: string): Memory {
   if (!isId(i.projectId)) throw new OrbitError("BAD_INPUT", "프로젝트 주소가 올바르지 않아요");
-  const kind = i.kind === undefined || i.kind === null || i.kind === "" ? "note" : oneOfValue(i.kind, ["note", "fact"] as const, "기억 종류");
+  const kind = i.kind === undefined || i.kind === null || i.kind === "" ? "note" : oneOfValue(i.kind, ["note", "fact"] as const, "메모리 종류");
   const title = text(i.title, "제목", { max: 200 });
   const body = i.body === undefined || i.body === null || i.body === "" ? "" : text(i.body, "본문", { max: MAX_BODY, multiline: true });
   return addMemory(app, { projectId: i.projectId, kind, title, body }, actor);
@@ -430,7 +430,7 @@ export function searchMemory(app: App, o: { projectId: string; q: string; kinds?
 export function getMemory(app: App, id: string): Memory {
   ensureMemory(app);
   const r = one<Row>(app.db, "SELECT * FROM memories WHERE id = ?", id);
-  if (r === undefined) throw new OrbitError("NOT_FOUND", `기억이 없어요: ${id}`);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", `메모리가 없어요: ${id}`);
   return toMemory(r);
 }
 
@@ -468,8 +468,8 @@ export function putHandoff(app: App, scope: unknown, id: unknown, i: { body: unk
   const body = text(i.body, "인계 문서", { min: 1, max: HANDOFF_MAX_BYTES, multiline: true });
   if (Buffer.byteLength(body, "utf8") > HANDOFF_MAX_BYTES) throw new OrbitError("BAD_INPUT", `인계 문서는 ${HANDOFF_MAX_BYTES / 1024}KB 이하여야 해요`);
   const cur = getHandoff(app, t.scope, t.targetId);
-  if (i.baseId !== undefined && i.baseId !== null && i.baseId !== (cur.latest?.id ?? "")) throw new OrbitError("CONFLICT", "그 사이 인계 문서의 새 판이 생겼어요 — 새로 읽고 고치세요");
-  addMemory(app, { projectId: t.projectId, kind: "handoff", title: `인계 문서 — ${t.label}`, body, ref: handoffRef(t.scope, t.targetId), workItemId: t.workItemId }, actor);
+  if (i.baseId !== undefined && i.baseId !== null && i.baseId !== (cur.latest?.id ?? "")) throw new OrbitError("CONFLICT", "그 사이 인계 문서의 새 판이 생겼어요 - 새로 읽고 고치세요");
+  addMemory(app, { projectId: t.projectId, kind: "handoff", title: `인계 문서 - ${t.label}`, body, ref: handoffRef(t.scope, t.targetId), workItemId: t.workItemId }, actor);
   return getHandoff(app, t.scope, t.targetId);
 }
 
@@ -519,8 +519,8 @@ export function collectDecisions(app: App, limit = 100): number {
           {
             projectId: a.projectId,
             kind: "decision",
-            title: `${kindLabel(a.kind)} — ${answer}: ${a.title}`,
-            body: (hasApprovalMemoryText(a.kind) ? DECISION_SUMMARY_V1 : "") + [`카드: ${a.title} (v${a.version})`, `답: ${answer} · ${a.answeredByName ?? "?"}`, `적용: ${a.appliedAt ?? "?"}${a.applyResult ? ` — ${a.applyResult}` : ""}`, "", approvalMemoryText(a)].join("\n"),
+            title: `${kindLabel(a.kind)} - ${answer}: ${a.title}`,
+            body: (hasApprovalMemoryText(a.kind) ? DECISION_SUMMARY_V1 : "") + [`카드: ${a.title} (v${a.version})`, `답: ${answer} · ${a.answeredByName ?? "?"}`, `적용: ${a.appliedAt ?? "?"}${a.applyResult ? ` - ${a.applyResult}` : ""}`, "", approvalMemoryText(a)].join("\n"),
             ref: a.id,
           },
           "system",
@@ -537,20 +537,20 @@ export function collectDecisions(app: App, limit = 100): number {
 // ── run 끝 — 요약(run)과 실패 원인(failure) ──
 
 const RUN_KIND_LABEL: Readonly<Record<string, string>> = {
-  watch: "지켜보기", delegate: "맡기기", routine: "정기 점검", alert: "알림", manual: "직접", "skill-summary": "스킬 요약",
-  review: "AI 리뷰", "skill-build": "스킬 만들기", "skill-test": "스킬 시험", "skill-grade": "스킬 채점", "observe-template": "명령 틀",
+  watch: "지켜보기", delegate: "위임", routine: "정기 점검", alert: "알림", manual: "직접", "skill-summary": "스킬 요약",
+  review: "AI 리뷰", "skill-build": "스킬 만들기", "skill-test": "스킬 시험", "skill-grade": "스킬 채점", "observe-template": "명령 템플릿",
 };
 /** run 결과 원값 → 한국어(ORB-262). 표에 없는 값만 원문 그대로. */
 const RUN_OUTCOME_LABEL: Readonly<Record<string, string>> = {
-  "observe-action": "서버 행동", observed: "관측함", "observe-probed": "연결 확인", "observe-unconfirmed": "서버 지문 확인 전", "template-tested": "명령 틀 시험",
-  diagnosed: "진단함", unavailable: "두뇌를 부르지 못함", "orb-look-suggested": "꾸미기 제안", "orb-look-held": "꾸미기 보류",
+  "observe-action": "서버 행동", observed: "모니터링함", "observe-probed": "연결 확인", "observe-unconfirmed": "서버 지문 확인 전", "template-tested": "명령 템플릿 시험",
+  diagnosed: "진단함", unavailable: "모델을 부르지 못함", "orb-look-suggested": "꾸미기 제안", "orb-look-held": "꾸미기 보류",
   "already-applied": "이미 적용됨", blocked: "막힘", "lease-expired": "시간 초과로 놓음", orphaned: "주인 없이 끝남", pickup: "집음", started: "시작함",
   succeeded: "성공", running: "실행 중", todo: "할 일", "transient:hold": "잠시 보류", "unconfirmed:hold": "확인 전 보류",
   completed: "끝남", cancelled: "취소됨", rejected: "거절됨", "skill-rejected": "스킬 거절", applied: "적용됨", declined: "거절됨",
   proposed: "제안함", received: "받음", queued: "대기", skipped: "건너뜀", refused: "거절됨", held: "보류", hold: "보류", failed: "실패",
   error: "오류", crash: "멈춤(오류)", ok: "성공", ran: "실행함", review: "리뷰", "review-error": "리뷰 오류", "review-not-run": "리뷰 안 함",
   "review-refused": "리뷰 거절", "check-refused": "검사 거절", "no-repo": "저장소 없음", "no-command": "명령 없음", "external-head": "바깥 커밋",
-  problems: "문제 있음", receipt: "영수증", unreadable: "못 읽음", "deploy-unknown": "배포 결과 모름",
+  problems: "문제 있음", receipt: "검사 기록", unreadable: "못 읽음", "deploy-unknown": "배포 결과 모름",
   // ORB-315 재확인 S090 — 이번 빌드가 쓴 기억 줄에 남던 원값
   candidate: "후보 준비됨", "deploy-succeeded": "배포 성공", "deploy-failed": "배포 실패", "deploy-aborted": "배포 중단", "deploy-held": "배포 보류",
   PASS: "통과", FAIL: "실패", FAILED: "실패", HOLD: "보류", NO_FINDINGS: "지적 없음", BUDGET_SPARE: "예산 여유를 남기려 건너뜀",
@@ -559,7 +559,7 @@ const RUN_OUTCOME_LABEL: Readonly<Record<string, string>> = {
   "stopped-by-person": "사람이 멈춤",
 };
 /** 결과 원값 → 이름. 'admission:<코드>'(맡기기 시작 조건 막힘)는 '시작 조건에 막힘'. 표에 없으면 원문 그대로(지어내지 않는다). */
-const ADMISSION_LABEL: Readonly<Record<string, string>> = { BUDGET_HARD: "예산 한도", BUDGET_UNSET: "예산을 정하지 않음", BUDGET_UNPRICED: "가격 모르는 사용량", BUDGET_UNKNOWN_USAGE: "사용량 모르는 실행", BUDGET_UNSETTLED: "정산 안 된 실행", BUDGET_RESERVED: "실행 횟수 한도", ESTOP: "모두 멈춤", no_isolated_executor: "격리 실행 장소 없음" };
+const ADMISSION_LABEL: Readonly<Record<string, string>> = { BUDGET_HARD: "예산 한도", BUDGET_UNSET: "예산을 정하지 않음", BUDGET_UNPRICED: "가격 모르는 사용량", BUDGET_UNKNOWN_USAGE: "사용량 모르는 실행", BUDGET_UNSETTLED: "정산 안 된 실행", BUDGET_RESERVED: "실행 횟수 한도", ESTOP: "모두 멈춤", no_isolated_executor: "격리 실행 환경 없음" };
 const outcomeName = (o: string | null): string | null => {
   if (o === null) return null;
   if (Object.hasOwn(RUN_OUTCOME_LABEL, o)) return RUN_OUTCOME_LABEL[o]!;
@@ -620,7 +620,7 @@ export function recordRun(app: App, r: Run): void {
   const head = headName(r.summary.split("\n")[0]?.trim() ?? "") || outcome || "";
   const refs = r.refs;
   const refLines = [
-    Array.isArray(refs.receiptIds) && refs.receiptIds.length > 0 ? `영수증: ${refs.receiptIds.join(", ")}` : null,
+    Array.isArray(refs.receiptIds) && refs.receiptIds.length > 0 ? `검사 기록: ${refs.receiptIds.join(", ")}` : null,
     Array.isArray(refs.reviewIds) && refs.reviewIds.length > 0 ? `리뷰: ${refs.reviewIds.join(", ")}` : null,
     Array.isArray(refs.cardIds) && refs.cardIds.length > 0 ? `카드: ${refs.cardIds.join(", ")}` : null,
     typeof refs.commit === "string" ? `커밋: ${refs.commit}` : null,
@@ -634,7 +634,7 @@ export function recordRun(app: App, r: Run): void {
       projectId: r.projectId,
       kind: "run",
       title: `${kindName} ${statusName}${head ? `: ${head}` : ""}`,
-      body: [`종류: ${kindName} · 상태: ${statusName}${outcome ? ` · 결과: ${outcome}` : ""}${r.brain ? ` · 두뇌: ${r.brain}` : ""}`, r.summary, r.error ? `오류: ${r.error}` : "", code === null ? "" : `코드: ${code}`, ...refLines]
+      body: [`종류: ${kindName} · 상태: ${statusName}${outcome ? ` · 결과: ${outcome}` : ""}${r.brain ? ` · 모델: ${r.brain}` : ""}`, r.summary, r.error ? `오류: ${r.error}` : "", code === null ? "" : `코드: ${code}`, ...refLines]
         .filter((x) => x !== "")
         .join("\n"),
       ref: r.id,
@@ -651,8 +651,8 @@ export function recordRun(app: App, r: Run): void {
       {
         projectId: r.projectId,
         kind: "failure",
-        title: `${work === "" ? "" : `${work} — `}${kindName} ${statusName} 원인: ${r.error ?? outcome ?? "알 수 없음"}`,
-        body: [`결과: ${outcome ?? "?"}`, r.error ? `오류: ${r.error}` : "", code === null ? "" : `코드: ${code}`, r.summary, work === "" ? "" : `일감: ${work}`, workBody === "" ? "" : `일감 내용:\n${workBody}`]
+        title: `${work === "" ? "" : `${work} - `}${kindName} ${statusName} 원인: ${r.error ?? outcome ?? "알 수 없음"}`,
+        body: [`결과: ${outcome ?? "?"}`, r.error ? `오류: ${r.error}` : "", code === null ? "" : `코드: ${code}`, r.summary, work === "" ? "" : `이슈: ${work}`, workBody === "" ? "" : `이슈 내용:\n${workBody}`]
           .filter((x) => x !== "")
           .join("\n"),
         ref: r.id,
@@ -680,7 +680,7 @@ registerTickTask("memory", (app) => {
 
 // ── 두뇌 맥락 — 인계 문서(최신 판) + 질의와 관련된 기억 top-5. 결정 기억은 넣기 직전 원본 카드를 다시 본다. ──
 
-const sourceTitle = (m: Memory): string => `${KIND_LABEL[m.kind]} · ${m.at.slice(0, 10)} · ${m.ref ?? "출처 없음"} — ${m.title}`;
+const sourceTitle = (m: Memory): string => `${KIND_LABEL[m.kind]} · ${m.at.slice(0, 10)} · ${m.ref ?? "출처 없음"} - ${m.title}`;
 
 export function memoryContext(app: App, r: { projectId: string | null; workItemId?: string | null; query: string }, topK = 5): ContextPart[] {
   if (r.projectId === null || !isId(r.projectId)) return [];
@@ -701,7 +701,7 @@ export function memoryContext(app: App, r: { projectId: string | null; workItemI
   }
   for (const h of handoffs) if (h.latest !== null) parts.push({ title: sourceTitle(h.latest), body: h.latest.body });
   const found = searchMemory(app, { projectId: r.projectId, q: r.query, any: true, limit: MAX_RESULTS, excludeKinds: ["handoff"] });
-  if (found.index === "stale") parts.push({ title: "기억 색인 상태", body: "기억 색인이 낡아 결정 기억을 쓰지 않았어요(fts_stale)." });
+  if (found.index === "stale") parts.push({ title: "메모리 색인 상태", body: "메모리 색인이 낡아 결정 메모리를 쓰지 않았어요(fts_stale)." });
   if (found.mode === "recent") return parts; // 질의가 비면 관련 기억이 없다 — 아무거나 넣지 않는다
   let n = 0;
   for (const m of found.results) {

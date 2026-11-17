@@ -37,7 +37,7 @@ test("대조: 평범한 명령은 기다림 없이 끝나고 timedOut 이 아니
   assert.ok(Date.now() - started < 10_000);
 });
 
-test("시간 초과로 트리를 끊을 때 taskkill 이 끝나기를 기다리며 이 스레드를 막지 않는다 — 느린 taskkill(가짜 3초) 동안에도 타이머가 돈다 · 그래도 돌려줄 때는 자식이 이미 끊겼다(#59)", { skip: process.platform !== "win32" }, async () => {
+test("시간 초과로 트리를 끊을 때 taskkill 이 끝나기를 기다리며 이 스레드를 막지 않는다 - 느린 taskkill(가짜 3초) 동안에도 타이머가 돈다 · 그래도 돌려줄 때는 자식이 이미 끊겼다(#59)", { skip: process.platform !== "win32" }, async () => {
   const bin = fakeBin(["taskkill"], { taskkill: { delayMs: 3000 } });
   const pidFile = join(bin.dir, "child.pid");
   const saved = process.env.PATH;
@@ -65,7 +65,7 @@ test("시간 초과로 트리를 끊을 때 taskkill 이 끝나기를 기다리�
         return false;
       }
     })();
-    assert.equal(alive, false, "돌려줬는데 자식이 아직 살아 있다 — 끊기가 끝나기 전에 돌려줬다");
+    assert.equal(alive, false, "돌려줬는데 자식이 아직 살아 있다 - 끊기가 끝나기 전에 돌려줬다");
     assert.equal(r.note, undefined, "끊긴 자식인데 끝났는지 모른다고 했다(exit 알림 순서)");
   } finally {
     clearInterval(iv);
@@ -106,7 +106,7 @@ test("reject: taskkill 이 끊지 못하면(실패로 끝남) runArgv 는 자식
   }
 });
 
-test("reject: 감싼 검사(실행 장소)에서 시간 초과로 끊은 클라이언트가 끝났는지 모르면, 정리(after)가 문제없다고 해도 실행 장소 문제로 실패·책상을 읽지 않는다(#59 r3) · 대조: 끊기면 그런 note 가 없다", { skip: process.platform !== "win32" }, async () => {
+test("reject: 감싼 검사(실행 환경)에서 시간 초과로 끊은 클라이언트가 끝났는지 모르면, 정리(after)가 문제없다고 해도 실행 환경 문제로 실패·책상을 읽지 않는다(#59 r3) · 대조: 끊기면 그런 note 가 없다", { skip: process.platform !== "win32" }, async () => {
   const { dir } = initRepo(projectFiles(tapScript({ pass: 1 }), policyText({ timeoutSec: 1 })));
   const home = tmp("orbit-home-");
   approveRepo({ home, repoDir: dir, now: new Date() });
@@ -120,11 +120,11 @@ test("reject: 감싼 검사(실행 장소)에서 시간 초과로 끊은 클라�
       return null;
     },
   });
-  const placeNote = (notes: readonly string[]): boolean => notes.some((n) => n.startsWith("실행 장소 문제") && n.includes("확인하지 못했어요"));
+  const placeNote = (notes: readonly string[]): boolean => notes.some((n) => n.startsWith("실행 환경 문제") && n.includes("확인하지 못했어요"));
 
   const control = await runCheck({ repoDir: dir, home, env: { ...process.env }, wrap });
   assert.ok(control.kind === "receipt");
-  assert.equal(placeNote(control.notes), false, `대조 실패: 진짜 taskkill 로 끊겼는데 실행 장소 문제로 보았다 ${JSON.stringify(control.notes)}`);
+  assert.equal(placeNote(control.notes), false, `대조 실패: 진짜 taskkill 로 끊겼는데 실행 환경 문제로 보았다 ${JSON.stringify(control.notes)}`);
   assert.equal(control.receipt.result, "failed");
 
   const bin = fakeBin(["taskkill"], { taskkill: { noKill: true } });
@@ -146,7 +146,7 @@ test("reject: 감싼 검사(실행 장소)에서 시간 초과로 끊은 클라�
   }
 });
 
-test("taskkill 을 동기로 부르는 종료 길이 없다 — 러너(proc.ts)·두뇌(stream.ts)의 killTree", () => {
+test("taskkill 을 동기로 부르는 종료 길이 없다 - 러너(proc.ts)·모델(stream.ts)의 killTree", () => {
   for (const [file, head] of [
     ["../../src/runner/proc.ts", "function killTree("],
     ["../../src/brains/stream.ts", "export function killTree("],

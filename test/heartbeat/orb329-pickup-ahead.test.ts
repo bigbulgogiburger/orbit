@@ -8,7 +8,7 @@ import { world } from "./helpers.ts";
 
 after(cleanup);
 
-test("ORB-329 덧붙임 3: 앞에 할 일이 셋이면 담당 칸에 앞 일감 수(3)를 싣고, 하나면 싣지 않는다", () => {
+test("ORB-329 덧붙임 3: 앞에 할 일이 셋이면 담당 칸에 앞 이슈 수(3)를 싣고, 하나면 싣지 않는다", () => {
   const c = clock();
   const w = world({ now: c.now, agent: { autoPickup: true, brain: "fake" } });
   const a = createWork(w.app, { projectId: w.project.id, title: "앞 1", priority: "P1" }, "test");

@@ -29,11 +29,11 @@ import { registerCommand } from "./registry.ts";
 
 const USAGE = `  orbit sm customer list|add <이름> [--start YYYY-MM-DD] [--end YYYY-MM-DD] [--contact 담당자] [--sla 정책id]
   orbit sm sla list|add <이름> [--p1 응답/해결(분)] [--p2 …] [--p3 …] [--p4 …] [--business-hours] [--utc-offset 분]
-  orbit sm link <프로젝트 id> --customer <고객사 id|none>      프로젝트를 고객사에 잇기
+  orbit sm link <프로젝트 id> --customer <고객사 id|none>      프로젝트를 고객사에 연결
   orbit sm request <제목> --project <id> --kind incident|change|inquiry [--priority P1~P4] [--body 내용] [--reporter 이름]
   orbit sm requests [--project id] [--customer id] [--all] [--json]   (기본은 열린 요청만)
-  orbit sm respond <일감 id>                       첫 응답을 기록
-  orbit sm time add <분> --project <id> --by <이름> [--date YYYY-MM-DD] [--work 일감id] [--note 메모]
+  orbit sm respond <이슈 id>                       첫 응답을 기록
+  orbit sm time add <분> --project <id> --by <이름> [--date YYYY-MM-DD] [--work 이슈id] [--note 메모]
   orbit sm time list|confirm [--project id] [--month YYYY-MM] [--json]   confirm: "공수 확정" 카드를 냄(답·적용은 웹에서)
   orbit sm report --customer <id> --month YYYY-MM [--format md|html|json] [--out 파일]   월간 운영 보고서(UTC 기준)`;
 
@@ -85,7 +85,7 @@ async function smMain(sub: string | undefined, rest: readonly string[], io: Io, 
     switch (`${sub} ${action}`.trim()) {
       case "customer list": {
         const xs = listCustomers(app);
-        show({ customers: xs }, xs.length === 0 ? "고객사가 없다 — orbit sm customer add <이름>" : xs.map((c) => `${c.id}  ${c.name}  계약 ${c.contractStart ?? "?"}~${c.contractEnd ?? "?"}  SLA ${c.slaPolicyName ?? "없음"}  프로젝트 ${c.projects.length}개`).join("\n"));
+        show({ customers: xs }, xs.length === 0 ? "고객사가 없다 - orbit sm customer add <이름>" : xs.map((c) => `${c.id}  ${c.name}  계약 ${c.contractStart ?? "?"}~${c.contractEnd ?? "?"}  SLA ${c.slaPolicyName ?? "없음"}  프로젝트 ${c.projects.length}개`).join("\n"));
         return EXIT.ok;
       }
       case "customer add": {
@@ -95,7 +95,7 @@ async function smMain(sub: string | undefined, rest: readonly string[], io: Io, 
       }
       case "sla list": {
         const xs = listSlaPolicies(app);
-        show({ policies: xs }, xs.length === 0 ? "SLA 정책이 없다 — orbit sm sla add <이름>" : xs.map((x) => `${x.id}  ${x.name}  ${x.businessHours ? "업무 시간" : "24시간"}  ${(["P1", "P2", "P3", "P4"] as const).map((k) => `${k} ${x.targets[k].respondMin}/${x.targets[k].resolveMin}분`).join(" · ")}`).join("\n"));
+        show({ policies: xs }, xs.length === 0 ? "SLA 정책이 없다 - orbit sm sla add <이름>" : xs.map((x) => `${x.id}  ${x.name}  ${x.businessHours ? "업무 시간" : "24시간"}  ${(["P1", "P2", "P3", "P4"] as const).map((k) => `${k} ${x.targets[k].respondMin}/${x.targets[k].resolveMin}분`).join(" · ")}`).join("\n"));
         return EXIT.ok;
       }
       case "sla add": {
@@ -125,16 +125,16 @@ async function smMain(sub: string | undefined, rest: readonly string[], io: Io, 
         return EXIT.ok;
       }
       case "respond": {
-        const r = respondWork(app, need(0, "일감 id"), actor);
+        const r = respondWork(app, need(0, "이슈 id"), actor);
         show({ item: r.item, already: r.already }, r.already ? `이미 응답했다: ${r.item.respondedAt ?? "?"}` : `응답을 기록했다: ${r.item.respondedAt ?? "?"}`);
         return EXIT.ok;
       }
       case "time add": {
-        const by = flag("by", "누구의 공수인지 — 사람 이름");
+        const by = flag("by", "누구의 공수인지 - 사람 이름");
         const person = personByName(app, by);
-        if (person === null) throw new OrbitError("NOT_FOUND", `그런 사람이 없다: ${by} — orbit person add`);
+        if (person === null) throw new OrbitError("NOT_FOUND", `그런 사람이 없다: ${by} - orbit person add`);
         const e = addTimeEntry(app, { projectId: flag("project", "프로젝트 id"), personId: person.id, minutes: need(1, "공수(분)"), date: str(p.flags.date), workItemId: str(p.flags.work), note: str(p.flags.note) }, actor);
-        show({ entry: e }, `적었다(미확정): ${e.id} ${e.date} ${e.personName} ${fmtMinutes(e.minutes)} — 확정은 orbit sm time confirm 으로 카드를 받아 웹에서`);
+        show({ entry: e }, `적었다(미확정): ${e.id} ${e.date} ${e.personName} ${fmtMinutes(e.minutes)} - 확정은 orbit sm time confirm 으로 카드를 받아 웹에서`);
         return EXIT.ok;
       }
       case "time list": {
@@ -153,7 +153,7 @@ async function smMain(sub: string | undefined, rest: readonly string[], io: Io, 
       }
       case "time confirm": {
         const a = requestTimeConfirm(app, { projectId: flag("project", "프로젝트 id"), month: flag("month", "YYYY-MM") }, actor);
-        show({ approval: a }, `카드를 냈다: ${a.id} — ${a.title}\n  답·적용은 웹 화면의 승인 카드(#/approvals/${a.id})에서 하세요. 적용해야 확정됩니다.`);
+        show({ approval: a }, `카드를 냈다: ${a.id} - ${a.title}\n  답·적용은 웹 화면의 승인 카드(#/approvals/${a.id})에서 하세요. 적용해야 확정됩니다.`);
         return EXIT.ok;
       }
       case "report": {

@@ -37,7 +37,7 @@ function repo(o: { format?: "sha1" | "sha256" } = {}): { dir: string; commit: (m
   return { dir, commit: (msg) => { git(dir, ["add", "-A"]); git(dir, ["commit", "-q", "--allow-empty", "-m", msg], { configs: IDENTITY }); return git(dir, ["rev-parse", "HEAD"]).trim(); } };
 }
 
-test("ORB-199-R4 F1 리뷰 재현: core.attributesFile(저장소 밖 속성 파일)로 LFS 를 쓴 포인터 blob — 올릴 범위에 있으면 LFS(새 브랜치·원격 끝 위 모두), 어떤 속성 경로든 결과가 같다", async () => {
+test("ORB-199-R4 F1 리뷰 재현: core.attributesFile(저장소 밖 속성 파일)로 LFS 를 쓴 포인터 blob - 올릴 범위에 있으면 LFS(새 브랜치·원격 끝 위 모두), 어떤 속성 경로든 결과가 같다", async () => {
   const r = repo();
   writeFileSync(join(r.dir, "a.txt"), "a\n");
   const c0 = r.commit("c0");
@@ -61,7 +61,7 @@ test("ORB-199-R4 F1 리뷰 재현: core.attributesFile(저장소 밖 속성 파�
   assert.equal(await lfsInUseFor(r.dir, c3, c0), true, "범위 안(c1)의 포인터를 놓쳤다");
 });
 
-test("ORB-199-R4 F1 포인터 모양: 1024 바이트 초과·oid 줄 없음·규격 줄 없음 → 포인터 아님 · 옛 hawser 규격 줄·첫 줄이 다른 글인 것은 포인터(R5 — 넉넉하게)", async () => {
+test("ORB-199-R4 F1 포인터 모양: 1024 바이트 초과·oid 줄 없음·규격 줄 없음 → 포인터 아님 · 옛 hawser 규격 줄·첫 줄이 다른 글인 것은 포인터(R5 - 넉넉하게)", async () => {
   assert.equal(isLfsPointer(Buffer.from(POINTER)), true);
   assert.equal(isLfsPointer(Buffer.from(POINTER.replace("git-lfs.github.com", "hawser.github.com"))), true);
   assert.equal(isLfsPointer(Buffer.from(POINTER + "x".repeat(1100))), false, "1024 초과");
@@ -79,7 +79,7 @@ test("ORB-199-R4 F1 포인터 모양: 1024 바이트 초과·oid 줄 없음·규
   assert.equal(await lfsInUseFor(r.dir, c1, null), false);
 });
 
-test("ORB-199-R4 F2 리뷰 재현: origin=../relative-remote.git(상대 로컬 경로) — 미리 보기 주소가 실제 저장소 기준 절대 경로이고, 그곳으로 올라간다", async () => {
+test("ORB-199-R4 F2 리뷰 재현: origin=../relative-remote.git(상대 로컬 경로) - 미리 보기 주소가 실제 저장소 기준 절대 경로이고, 그곳으로 올라간다", async () => {
   const { w, newOid } = await mergedWorld();
   const target = join(dirname(w.path), "MiXeD-remote.git");
   git(tmp("orbit-push-cwd-"), ["init", "--bare", "-q", target]);
@@ -131,7 +131,7 @@ test("ORB212 C: 실제 저장 경로가 대소문자로 다르면 Windows만 같
   } finally { t.mock.restoreAll(); syncBuiltinESMExports(); }
 });
 
-test("ORB-199-R4 F2 로컬 경로 가리기(R5 — 플랫폼을 밝힘): Windows 는 드라이브 경로·./x·../x·x 가 로컬, 양쪽 모두 scp 꼴·스킴 주소는 원격 · 상대 로컬만 절대 경로로", () => {
+test("ORB-199-R4 F2 로컬 경로 가리기(R5 - 플랫폼을 밝힘): Windows 는 드라이브 경로·./x·../x·x 가 로컬, 양쪽 모두 scp 꼴·스킴 주소는 원격 · 상대 로컬만 절대 경로로", () => {
   for (const u of ["C:\\x\\r.git", "C:/x/r.git", "./r.git", "../r.git", "r.git", "/abs/r.git", "sub/dir:x.git"]) assert.equal(isLocalPath(u, "win32"), true, `win32 ${u}`);
   for (const platform of ["win32", "posix"] as const) {
     for (const u of ["git@host:org/r.git", "host:r.git", "ssh://h/r.git", "https://h/r.git", "file:///c/r.git"]) assert.equal(isLocalPath(u, platform), false, `${platform} ${u}`);
@@ -145,7 +145,7 @@ test("ORB-199-R4 F2 로컬 경로 가리기(R5 — 플랫폼을 밝힘): Windows
   assert.equal(pinLocalPath("../r.git", here), resolve(here, "../r.git"));
 });
 
-test("ORB-199-R4 F3: SHA-256 저장소 — 깨끗한 임시 저장소도 sha256 으로 만들어지고 빌려 온 객체를 읽는다(SHA-1 도 그대로)", async () => {
+test("ORB-199-R4 F3: SHA-256 저장소 - 깨끗한 임시 저장소도 sha256 으로 만들어지고 빌려 온 객체를 읽는다(SHA-1 도 그대로)", async () => {
   // 병합 게이트 전 과정(검사 영수증·AI 리뷰·결정 카드)을 SHA-256 저장소로 꾸미는 시험 틀이 없어, 임시 저장소 만들기(push·ls-remote 가 도는 자리)를 직접 본다.
   // 이 PC git 2.56 은 --object-format=sha256 을 지원한다(지원하지 않으면 init 이 실패해 여기서 멈춘다).
   for (const format of ["sha256", "sha1"] as const) {

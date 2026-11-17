@@ -27,7 +27,7 @@ function lfsAvailable(): boolean {
   return r.status === 0;
 }
 
-test("ORB-199-R5 F1 비정규 포인터: git-lfs 가 포인터로 읽는 변형(앞 빈 줄·앞 공백·CRLF·키 순서·확장 줄·hawser)을 모두 포인터로 본다 — 이 PC git-lfs 와 대조", () => {
+test("ORB-199-R5 F1 비정규 포인터: git-lfs 가 포인터로 읽는 변형(앞 빈 줄·앞 공백·CRLF·키 순서·확장 줄·hawser)을 모두 포인터로 본다 - 이 PC git-lfs 와 대조", () => {
   const lfs = lfsAvailable();
   const accepted: string[] = [];
   for (const [name, body] of Object.entries(VARIANTS)) {
@@ -46,7 +46,7 @@ test("ORB-199-R5 F1 비정규 포인터: git-lfs 가 포인터로 읽는 변형(
   assert.equal(isLfsPointer(Buffer.from(`${VARIANTS.정규형}${"x".repeat(1100)}`)), false, "1024 초과");
 });
 
-test("ORB-199-R5 F1 리뷰 재현: 앞 빈 줄 포인터를 담은 commit 을 올리면 LFS(LFS_NOT_SUPPORTED 길) — 새 브랜치·원격 끝 위 모두", async () => {
+test("ORB-199-R5 F1 리뷰 재현: 앞 빈 줄 포인터를 담은 commit 을 올리면 LFS(LFS_NOT_SUPPORTED 길) - 새 브랜치·원격 끝 위 모두", async () => {
   const dir = tmp("orbit-push-r5-");
   git(dir, ["init", "-q", "-b", "main"]);
   const commit = (msg: string): string => { git(dir, ["add", "-A"]); git(dir, ["commit", "-q", "--allow-empty", "-m", msg], { configs: IDENTITY }); return git(dir, ["rev-parse", "HEAD"]).trim(); };

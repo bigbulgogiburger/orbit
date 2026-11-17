@@ -22,7 +22,7 @@ async function mock() {
     if (s.url === "/rest/api/3/myself") return { status: 200, body: { accountId: "fake", active: true, emailAddress: EMAIL } };
     if (s.url === "/rest/api/3/serverInfo") return { status: 200, body: { deploymentType: "Cloud", version: "1001.0.0" } };
     if (s.url === "/rest/api/3/project/EX") return { status: 200, body: { id: "10000", key: "EX" } };
-    return { status: 200, body: { isLast: true, issues: [{ id: "1001", key: "EX-1", fields: { summary: "화면 일감", description: null, labels: [], assignee: null, updated: "2026-10-19T00:00:00Z", status: { statusCategory: { key: "new" } } } }] } };
+    return { status: 200, body: { isLast: true, issues: [{ id: "1001", key: "EX-1", fields: { summary: "화면 이슈", description: null, labels: [], assignee: null, updated: "2026-10-19T00:00:00Z", status: { statusCategory: { key: "new" } } } }] } };
   });
   mocks.push(m);
   return m;
@@ -92,7 +92,7 @@ test("Jira CLI: add(JQL)·list·probe·sync·comment 거절·remove, 값 대신 
   assert.equal((await orbit("tracker", "sync", t.id, "--json")).code, 0);
   assert.equal(new URL(m.seen.at(-1)!.url, "http://127.0.0.1").searchParams.get("jql"), "project = EX");
   const info = await orbit("work", "list", "--project", p.project.id);
-  assert.match(info.out, /화면 일감/);
+  assert.match(info.out, /화면 이슈/);
   const db = openDb(home);
   const w = all<{ id: string }>(db, "SELECT id FROM work_items WHERE source='jira'")[0]!;
   run(db, "UPDATE work_items SET status='in_review' WHERE id=?", w.id);
@@ -111,7 +111,7 @@ test("Jira migration: 4단계 기존 디스크 DB 의 행·자기 참조·외래
   const pid = createProject(a, { name: "기존 자료" }, "test").id;
   const t = addTracker(a, { projectId: pid, kind: "gitlab", baseUrl: "http://127.0.0.1:1", projectPath: "g/p" }, "test");
   const parent = createWork(a, { projectId: pid, title: "부모" }, "test");
-  const w = createWork(a, { projectId: pid, title: "기존 일감", parentId: parent.id, source: "gitlab", externalRef: `${t.sourceKey}#1` }, "test");
+  const w = createWork(a, { projectId: pid, title: "기존 이슈", parentId: parent.id, source: "gitlab", externalRef: `${t.sourceKey}#1` }, "test");
   run(a.db, "INSERT INTO tracker_items (work_item_id, tracker_id, number, external_state, synced_at) VALUES (?, ?, 1, 'open', ?)", w.id, t.id, a.now().toISOString());
   run(a.db, "INSERT INTO tracker_probes (tracker_id, at, result) VALUES (?, ?, '{}')", t.id, a.now().toISOString());
   const oldWork = all(a.db, "SELECT * FROM work_items ORDER BY id");
@@ -138,7 +138,7 @@ test("Jira migration: 4단계 기존 디스크 DB 의 행·자기 참조·외래
     assert.equal(all(a.db, "SELECT name FROM sqlite_schema WHERE type='index' AND name IN ('work_external','work_project_status','tracker_items_tracker')").length, 3);
     const jira = addTracker(a, input(pid, "https://example.atlassian.net"), "test");
     assert.equal(jira.kind, "jira");
-    assert.equal(createWork(a, { projectId: pid, title: "새 Jira 일감", source: "jira", externalRef: "jira:test#EX-1" }, "test").source, "jira");
+    assert.equal(createWork(a, { projectId: pid, title: "새 Jira 이슈", source: "jira", externalRef: "jira:test#EX-1" }, "test").source, "jira");
     assert.throws(() => run(a.db, "UPDATE work_items SET source='unknown' WHERE id=?", w.id));
     assert.throws(() => run(a.db, "UPDATE trackers SET kind='unknown' WHERE id=?", t.id));
   } finally { a.db.close(); }

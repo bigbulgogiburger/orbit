@@ -147,7 +147,7 @@ type Issued = { kind: string; version: number; cardId: string; head: string; bas
 
 function issueAssessed(app: App, actor: string, { ctx, a }: { ctx: RepoContext; a: Assessment }, renew: boolean, merged: boolean): Issued {
   if (!a.ok) throw new OrbitError("HOLD", `카드를 만들 수 없어요(${a.code}): ${a.message}`);
-  if (merged) throw new OrbitError("CONFLICT", "이미 합친 변경이에요 — 새 카드를 낼 수 없어요"); // GUARD:orb187-merged-target
+  if (merged) throw new OrbitError("CONFLICT", "이미 합친 변경이에요 - 새 카드를 낼 수 없어요"); // GUARD:orb187-merged-target
   const r = issueCard(ctx.store, { cardId: a.cardId, target: a.target, question: a.view.question, options: a.view.options.map((x) => x.answer), viewHash: a.hash, view: a.view, renew, now: app.now() });
   if (r.kind === "refused") throw new OrbitError("CONFLICT", `${r.code}: ${r.message}`);
   audit(app, actor, "card.issue", a.cardId, { version: r.version, kind: r.kind });
@@ -180,7 +180,7 @@ export async function issueGitCardOff(app: App, path: string, actor: string, o: 
  */
 function sameCard(seen: unknown, current: string): void {
   if (typeof seen !== "string" || seen === "") throw new OrbitError("BAD_INPUT", "화면에서 본 카드 id(cardId)가 없어요");
-  if (seen !== current) throw new OrbitError("CONFLICT", "STALE_CARD: 화면에서 본 카드가 지금 이 변경의 카드와 달라요 — 새로 고쳐 다시 확인하세요");
+  if (seen !== current) throw new OrbitError("CONFLICT", "STALE_CARD: 화면에서 본 카드가 지금 이 변경의 카드와 달라요 - 새로 고쳐 다시 확인하세요");
 }
 
 export async function answerGitCard(app: App, projectId: string, path: string, person: Person, o: { answer: unknown; seenViewHash: unknown; cardId: unknown; version?: unknown; head?: string; base?: string }): Promise<{ cardId: string; version: number; answer: string }> {
@@ -261,8 +261,8 @@ export function externalGate(app: App, actor: string, trust: string | null, wher
         code: "EXTERNAL_HEAD",
         message:
           trust === null
-            ? `이 head(${h.commit.slice(0, 12)})는 바깥 변경 ${ext.display} 의 코드예요 — 사람이 그 head 를 읽고 이 PC 에서 돌려도 된다고 확인할 때만 검사해요(화면의 확인 창 · CLI --trust-external ${h.commit}). 자동 검사는 바깥 코드를 돌리지 않아요. 이미 머지된 변경이면 base 가지를 받아 온 뒤 그 바깥 변경을 '다시 읽기' 하세요`
-            : `확인한 head(${trust.slice(0, 12)})와 지금 검사할 head(${h.commit.slice(0, 12)})가 달라요 — 바깥 변경 ${ext.display} 의 코드라 그 head 를 다시 확인해야 검사해요`,
+            ? `이 head(${h.commit.slice(0, 12)})는 바깥 변경 ${ext.display} 의 코드예요 - 사람이 그 head 를 읽고 이 PC 에서 돌려도 된다고 확인할 때만 검사해요(화면의 확인 창 · CLI --trust-external ${h.commit}). 자동 검사는 바깥 코드를 돌리지 않아요. 이미 머지된 변경이면 base branch 를 받아 온 뒤 그 바깥 변경을 '다시 읽기' 하세요`
+            : `확인한 head(${trust.slice(0, 12)})와 지금 검사할 head(${h.commit.slice(0, 12)})가 달라요 - 바깥 변경 ${ext.display} 의 코드라 그 head 를 다시 확인해야 검사해요`,
       };
     audit(app, actor, "hostchange.trust", ext.id, { where, repoRoot: h.repoRoot, commit: h.commit, tree: h.tree });
     return null;
@@ -279,7 +279,7 @@ export async function checkNow(app: App, path: string, actor: string, o: { head?
   const ctx = await runForApp(app, () => ctxOf(app, path, o.head, o.base));
   const key = normalizePath(ctx.top);
   const owner = one<{ project_id: string; path: string }>(app.db, "SELECT project_id, path FROM project_repos WHERE root_commit = ?", ctx.repo.rootCommit);
-  if (owner === undefined || normalizePath(owner.path) !== key) throw new OrbitError("HOLD", "검사할 저장소의 프로젝트를 하나로 확인하지 못했어요 — 실행하지 않아요");
+  if (owner === undefined || normalizePath(owner.path) !== key) throw new OrbitError("HOLD", "검사할 저장소의 프로젝트를 하나로 확인하지 못했어요 - 실행하지 않아요");
   const wrap = checkWrapperFor(app, owner.project_id);
   await runForApp(app, () => wrap?.prepare?.());
   const r = await runForApp(app, () => runCheck({ repoDir: ctx.top, home: app.home, env: app.env, head: o.head, base: o.base, now: app.now, wrap, admit: externalGate(app, actor, o.trustExternal ?? null, "web"), readContext: (c) => readContextOff(app, c) }));

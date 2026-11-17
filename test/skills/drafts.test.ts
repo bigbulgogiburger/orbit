@@ -62,7 +62,7 @@ test("ORB-195-skill-draft: deleting an unfinished draft brain is allowed; later 
   const w = world();
   const before = seen.length;
   await deleteBrainWithSecrets(w.app, "builder", "test");
-  await assert.rejects(buildTurn(w.app, w.draft.id, "fixture", w.actor), (e: unknown) => e instanceof OrbitError && e.code === "HOLD" && e.message.includes("두뇌"));
+  await assert.rejects(buildTurn(w.app, w.draft.id, "fixture", w.actor), (e: unknown) => e instanceof OrbitError && e.code === "HOLD" && e.message.includes("모델"));
   assert.equal(seen.length, before);
   assert.equal(getDraft(w.app, w.draft.id).busy, null);
 });
@@ -136,7 +136,7 @@ test("시험은 문장마다 두 run·채점도 각각 run, scripts/assets 본�
   assert.notEqual(again.attempt, results.attempt);
   assert.ok(existsSync(draftPath(w.app, w.draft.id, "iteration-0", `${results.attempt}.json`)));
 });
-test("reject: ESTOP은 사람 시험도 칸마다 held·이유·두뇌 미호출, 원래 build 원장 그대로", async () => {
+test("reject: ESTOP은 사람 시험도 칸마다 held·이유·모델 미호출, 원래 build 원장 그대로", async () => {
   const w = await built(); const start = seen.length;
   const ledger = all(w.app.db, "SELECT * FROM cost_events");
   setEstop(w.app, { on: true, by: w.actor });
@@ -146,7 +146,7 @@ test("reject: ESTOP은 사람 시험도 칸마다 held·이유·두뇌 미호출
   assert.deepEqual(all(w.app.db, "SELECT * FROM cost_events WHERE run_id = ?", listRuns(w.app).find((r) => r.kind === "skill-build")!.id), ledger);
   assert.equal(comparison(r).withSkill.passRate, null); assert.equal(comparison(r).withSkill.ungraded, 2);
 });
-test("reject: 예산 hard는 칸별 held이고 추가 두뇌 호출 없음", async () => {
+test("reject: 예산 hard는 칸별 held이고 추가 모델 호출 없음", async () => {
   const w = await built({ limit: 1 }); const start = seen.length;
   const r = await testDraft(w.app, w.draft.id, w.actor, { testBrain: "tester", gradeBrain: "grader" });
   assert.equal(seen.length, start);
@@ -164,15 +164,15 @@ test("reject: 채점 기준 수·글 불일치·근거 없음·결과에 없는 
   // ORB-140: 칸에 걸린 규칙이 남는다(뭉뚱그린 문구가 아니라).
   brain(w.app, "grader", grade({ evidence: "꾸며낸 근거" }));
   const why = await testDraft(w.app, w.draft.id, w.actor, { testBrain: "tester", gradeBrain: "grader" });
-  why.cells.forEach((c) => assert.match(c.gradeReason!, /두뇌 답을 받지 않았어요 — 통과 근거는 결과 글의 정확한 인용이거나/));
+  why.cells.forEach((c) => assert.match(c.gradeReason!, /모델 답을 받지 않았어요 - 통과 근거는 결과 글의 정확한 인용이거나/));
 });
-test("ORB-140 구조·개수·없음 기준 — 결과 글 인용을 품은 설명은 통과 근거, 품은 인용이 하나라도 없거나 인용이 없으면 거절", () => {
-  const output = "결제플랫폼팀 3P — 10월 4주차\n\nProgress\n- 카드 결제 재시도 로직 배포, 결제 실패율 3.2%→1.1%로 감소\n\nPlans\n- 정산 마무리\n\nProblems\n- 법무 검토 필요";
+test("ORB-140 구조·개수·없음 기준 - 결과 글 인용을 품은 설명은 통과 근거, 품은 인용이 하나라도 없거나 인용이 없으면 거절", () => {
+  const output = "결제플랫폼팀 3P - 10월 4주차\n\nProgress\n- 카드 결제 재시도 로직 배포, 결제 실패율 3.2%→1.1%로 감소\n\nPlans\n- 정산 마무리\n\nProblems\n- 법무 검토 필요";
   const ok = (evidence: string) => parseGrade(grade({ evidence }), cases[0]!, output, {}).expectations[0]!.evidence;
   for (const evidence of [
     '세 머리말이 모두 있다: "Progress", "Plans", "Problems"',
     "글머리 3개(“- 카드 결제 재시도 로직 배포…”, \"- 정산 마무리\", \"- 법무 검토 필요\")",
-    '"결제플랫폼팀 3P — 10월 4주차"로 바로 시작하고 인사말이 없다',
+    '"결제플랫폼팀 3P - 10월 4주차"로 바로 시작하고 인사말이 없다',
     '"카드 결제 재시도 ... 실패율 3.2%→1.1%로 감소" 가 있다',
   ]) assert.equal(ok(evidence), evidence);
   for (const evidence of [
@@ -248,7 +248,7 @@ test("제안의 출처·참고 요약 → 접수만으로 꺼짐 → 적용 뒤 
   const next = proposeDraft(w.app, edit.id, w.actor);
   assert.equal(next.skill.version, 2); assert.equal(getSkill(w.app, p.skill.id).status, "active");
 });
-test("reject: 사람 중단·데몬 종료는 진행 두뇌를 취소, 폴더·점유 정리, 나머지 칸은 중단", async () => {
+test("reject: 사람 중단·데몬 종료는 진행 모델을 취소, 폴더·점유 정리, 나머지 칸은 중단", async () => {
   const w = await built();
   brain(w.app, "tester", "answer", { scenario: "slow", delayMs: 1000 });
   const running = testDraft(w.app, w.draft.id, w.actor, { testBrain: "tester", gradeBrain: "grader" });
@@ -331,7 +331,7 @@ test("최대 10사례·두 비교·8기준의 큰 UTF-8 결과도 파일에서 �
   writeFileSync(draftPath(w.app, d.id, `iteration-${d.iteration}`, "results.json"), content);
   assert.equal(draftResults(w.app, d)!.cells.length, 20);
 });
-test("fake 표식별 답으로 기본 두뇌 하나가 만들기·시험·채점을 끝까지 수행", async () => {
+test("fake 표식별 답으로 기본 모델 하나가 만들기·시험·채점을 끝까지 수행", async () => {
   const w = world();
   brain(w.app, "builder", "fallback", { replies: { "너는 Orbit 스킬 만들기": answer(), "너는 근거 채점자다": grade(), "사용자 요청을 받은 AI 도우미": "answer" } });
   assert.equal((await buildTurn(w.app, w.draft.id, "새 스킬", w.actor)).status, "done");
@@ -341,7 +341,7 @@ test("fake 표식별 답으로 기본 두뇌 하나가 만들기·시험·채점
 test("제안한 대화도 고치면 open의 새 반복 → 별도 새 판 제안, 원래 꾸러미는 불변", async () => {
   const w = await built();
   const first = proposeDraft(w.app, w.draft.id, w.actor);
-  assert.match(first.approval.body, /참고 — 이 판은 아직 시험하지 않았어요/); assert.doesNotMatch(first.approval.body, /채점 못 함 0칸/);
+  assert.match(first.approval.body, /참고 - 이 판은 아직 시험하지 않았어요/); assert.doesNotMatch(first.approval.body, /채점 못 함 0칸/);
   const firstHash = first.skill.proposalHash;
   brain(w.app, "builder", answer({ draft: { files: [{ path: "SKILL.md", content: SKILL + "2. 다시 확인\n" }] } }));
   assert.equal((await buildTurn(w.app, w.draft.id, "제안 뒤에도 고쳐 주세요", w.actor)).status, "done");
@@ -362,7 +362,7 @@ test("reject: ORB133-fix1 24,025자 결과의 끝 위반을 잘라 채점·통�
   try {
     const from = seen.length;
     const results = await testDraft(w.app, w.draft.id, w.actor, { testBrain: "long-tester", gradeBrain: "grader" });
-    assert.equal(seen.slice(from).filter((c) => c.brain === "grader").length, 0, "잘린 결과를 채점 두뇌에 보냈다");
+    assert.equal(seen.slice(from).filter((c) => c.brain === "grader").length, 0, "잘린 결과를 채점 모델에 보냈다");
     for (const c of results.cells) {
       assert.equal(c.status, "done"); assert.equal(c.output!.length, 24000);
       assert.equal(c.outputTruncated, true); assert.equal(c.gradeStatus, "held");
@@ -395,7 +395,7 @@ test("reject: ORB133-fix1 사람이 적은 고유 expected_output을 채점 자�
     assert.ok(c.prompt.includes(`"expected_output":"${expected_output}"`), "채점 자료에 기대 결과가 없다");
     assert.match(c.prompt, /기대 결과.*참고 정답/); assert.match(c.prompt, /근거는 여전히 결과 글에서 인용/);
   }
-  calls.filter((c) => c.brain === "tester").forEach((c) => assert.ok(!c.prompt.includes(expected_output), "참고 정답이 시험 두뇌에 들어갔다"));
+  calls.filter((c) => c.brain === "tester").forEach((c) => assert.ok(!c.prompt.includes(expected_output), "참고 정답이 시험 모델에 들어갔다"));
   results.cells.forEach((c) => { assert.equal(c.gradeStatus, "done"); assert.equal(c.grade!.expectations[0]!.evidence, "answer"); });
 });
 test("reject: ORB133-fix1 공백·한 글자·기호뿐인 근거는 통과·실패 모두 거절한다", async () => {
@@ -446,25 +446,25 @@ test("ORB-264 reject: 두 번 다 틀리면 해요체 다음 길 · 세 번째�
     assert.equal(buildRuns(w.app).length - before.runs, 2, "자동 재요청은 한 번만");
     const last = draftChat(w.app, w.draft).at(-1)!;
     assert.equal(last.rejected, true);
-    assert.equal(last.text, "두뇌 답 모양이 맞지 않아 받지 않았어요 — 한 번 더 눌러 주세요(걸린 규칙은 실행 기록에 있어요)");
+    assert.equal(last.text, "모델 답 모양이 맞지 않아 받지 않았어요 - 한 번 더 눌러 주세요(걸린 규칙은 실행 기록에 있어요)");
     assert.equal(r.reason, last.text);
     assert.match(getRun(w.app, r.runId).error ?? "", /evals\/evals\.json: skill_name·evals 모양이 틀려요/, "걸린 규칙은 실행 기록에");
     assert.equal(getDraft(w.app, w.draft.id).iteration, 0);
     assert.equal(draftPackage(w.app, w.draft)!.hash, before.hash);
   } finally { replyOverrides.delete("builder"); }
 });
-test("ORB-264 reject: 다시 묻기도 입장(모두 멈춤·예산)을 다시 본다 — 막히면 두뇌를 부르지 않는다", async () => {
+test("ORB-264 reject: 다시 묻기도 입장(모두 멈춤·예산)을 다시 본다 - 막히면 모델을 부르지 않는다", async () => {
   const w = await built();
   const start = seen.length;
   replyOverrides.set("builder", () => { setEstop(w.app, { on: true, by: w.actor }); return wrongEvalsFile(); });
   try {
     const r = await buildTurn(w.app, w.draft.id, "고쳐 주세요", w.actor);
     assert.equal(r.status, "held");
-    assert.equal(seen.length - start, 1, "모두 멈춤이 켜진 뒤로는 두뇌를 다시 부르지 않는다");
+    assert.equal(seen.length - start, 1, "모두 멈춤이 켜진 뒤로는 모델을 다시 부르지 않는다");
     assert.equal(getDraft(w.app, w.draft.id).iteration, 0);
   } finally { replyOverrides.delete("builder"); setEstop(w.app, { on: false, by: w.actor }); }
 });
-test("ORB-264 멈춘 턴은 '답 거절' 이 아니라 '멈춤' — 다시 묻지 않는다", async () => {
+test("ORB-264 멈춘 턴은 '답 거절' 이 아니라 '멈춤' - 다시 묻지 않는다", async () => {
   const w = await built();
   brain(w.app, "builder", answer(), { scenario: "slow", delayMs: 1000 });
   const start = seen.length;
@@ -484,7 +484,7 @@ test("ORB-264 '만드는 중' 이름: 말 전 없음 → 첫 말 앞 30자 → �
   assert.equal(draftTitle(w.app, w.draft), null);
   const question = { text: "범위는?", options: [{ label: "한 프로젝트", description: "좁게" }, { label: "전체", description: "모두" }], recommended: 0 };
   brain(w.app, "builder", JSON.stringify({ reply: "먼저 정해요", question }));
-  const long = "주간 보고서를 매주 같은 꼴로 정리해 주는 스킬이 필요해요 — 진행·위험·다음 할 일";
+  const long = "주간 보고서를 매주 같은 꼴로 정리해 주는 스킬이 필요해요 - 진행·위험·다음 할 일";
   await buildTurn(w.app, w.draft.id, `  ${long}\n둘째 줄`, w.actor);
   assert.equal(draftTitle(w.app, getDraft(w.app, w.draft.id)), `${[...long].slice(0, 30).join("")}…`);
   brain(w.app, "builder", answer());

@@ -92,7 +92,7 @@ test("r1 재현: 트래커 응답 보류 중 종료해도 DB 끝 기록을 기�
   }
 });
 
-test("r1 재현: 6.5초짜리 위임은 종료 신호로 DB의 run·일감·checkout까지 마감한다", async (t) => {
+test("r1 재현: 6.5초짜리 위임은 종료 신호로 DB의 run·이슈·checkout까지 마감한다", async (t) => {
   const d = await startDaemon({ home: tmp("orbit-r2-delegate-"), port: 0, env: { ORBIT_DEV: "1" }, log: () => {} });
   let first: Started | undefined;
   try {

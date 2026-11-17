@@ -87,13 +87,13 @@ const SM_KIND: [string, string][] = [
   ["inquiry", "문의"],
 ];
 const SLA: Record<SlaState, { sym: string; text: string; tone: ToneName }> = {
-  none: { sym: "—", text: "기한 없음", tone: "muted" },
+  none: { sym: "-", text: "기한 없음", tone: "muted" },
   ok: { sym: "◯", text: "여유", tone: "info" },
   warn: { sym: "▲", text: "임박(75%)", tone: "warn" },
   breach: { sym: "■", text: "넘김", tone: "bad" },
   met: { sym: "✓", text: "지킴", tone: "ok" },
   missed: { sym: "✕", text: "늦음", tone: "bad" },
-  closed: { sym: "—", text: "취소", tone: "muted" },
+  closed: { sym: "-", text: "취소", tone: "muted" },
 };
 
 export function fmtMin(n: number | null | undefined): string {
@@ -118,7 +118,7 @@ const refresh = () => bumpChange();
 // 보고서 줄은 고객사 안의 줄이라 customerName 이 없다(undefined) — 그때는 고객사가 있는 것으로 본다.
 export function noSlaWhy(r: { respond: string; resolve: string; customerName?: string | null }): string | null {
   if (r.respond !== "none" || r.resolve !== "none") return null;
-  return r.customerName === null ? "고객사에 잇지 않은 프로젝트라 SLA 기한을 계산하지 않았어요 —" : "이 고객사의 SLA 정책이 없거나 이 우선순위 시한이 없어 기한을 계산하지 않았어요 —";
+  return r.customerName === null ? "고객사에 연결하지 않은 프로젝트라 SLA 기한을 계산하지 않았어요 -" : "이 고객사의 SLA 정책이 없거나 이 우선순위 시한이 없어 기한을 계산하지 않았어요 -";
 }
 
 function SlaBadge({ state, deadline, at }: { state: SlaState; deadline: string | null; at?: string | null }) {
@@ -182,7 +182,7 @@ export function SismPage({ tab }: { tab: string }) {
     <div className="space-y-6">
       <PageHeader
         title="SI/SM"
-        description="고객사 시스템 운영 — 요청을 받으면 SLA 기한을 계산하고, 75% 가 지나면 임박·넘기면 위반을 알려요. 공수는 '공수 확정' 카드를 적용해야 합계에 들어가요."
+        description="고객사 시스템 운영 - 요청을 받으면 SLA 기한을 계산하고, 75% 가 지나면 임박·넘기면 위반을 알려요. 공수는 '공수 확정' 카드를 적용해야 합계에 들어가요."
       />
       <Tabs value={t} onValueChange={(v) => go(`#/sism?tab=${enc(v)}`)}>
         <TabsList className={WRAP_TABS}>
@@ -219,7 +219,7 @@ function RequestsTab() {
       <EmptyState
         compact
         title="먼저 프로젝트가 필요해요"
-        hint="운영(SM) 프로젝트를 만들고 고객사에 이어 주세요. 저장소를 붙여 만든 프로젝트도 돼요."
+        hint="운영(SM) 프로젝트를 만들고 고객사에 연결해 주세요. 저장소를 붙여 만든 프로젝트도 돼요."
         action={<NeedButtons actions={[{ label: "운영(SM) 프로젝트 만들기", create: "project", preset: { mode: "sm" } }, { label: "저장소 붙이기", create: "repo" }]} />}
       />
     ) : (
@@ -236,7 +236,7 @@ function RequestsTab() {
         ]}
         onSubmit={async (v: FormValues) => {
           const r = await post<{ item: { id: string }; warnings: string[]; slaComputed?: boolean }>("/api/sism/requests", v);
-          if (r.slaComputed === true) toast("요청을 받았어요 — SLA 기한을 계산했어요", "ok");
+          if (r.slaComputed === true) toast("요청을 받았어요 - SLA 기한을 계산했어요", "ok");
           else toast("요청을 받았어요", "info");
           for (const w of r.warnings) toast(w, "warn");
           refresh();
@@ -249,9 +249,10 @@ function RequestsTab() {
         title={all ? "모든 요청" : "열린 요청"}
         description="응답·해결 기한의 상태예요. ▲ 임박은 기한의 75% 가 지난 것, ■ 넘김은 기한을 넘긴 거예요. 시각에 마우스를 올리면 정확한 때가 보여요."
         action={
-          <Button size="sm" variant="ghost" className="rounded-full" aria-pressed={all} onClick={() => setAll((x) => !x)}>
-            {all ? "열린 것만" : "끝난 것도"}
-          </Button>
+          <div role="group" aria-label="상태 필터" className="flex gap-1">
+            <Button size="sm" variant={all ? "ghost" : "secondary"} className="rounded-full" aria-pressed={!all} onClick={() => setAll(false)}>열림</Button>
+            <Button size="sm" variant={all ? "secondary" : "ghost"} className="rounded-full" aria-pressed={all} onClick={() => setAll(true)}>전체</Button>
+          </div>
         }
         bodyClassName="px-2 pb-2"
       >
@@ -260,7 +261,7 @@ function RequestsTab() {
         ) : !q.data ? (
           <div className="shimmer m-3 h-24 rounded-xl" aria-hidden="true" />
         ) : q.data.requests.length === 0 ? (
-          <EmptyState compact title="열린 요청이 없어요 — 고객사가 평온해요" hint={projectOpts.length === 0 ? "먼저 프로젝트를 만들면 장애·변경·문의를 받아 기한을 지켜봐요." : "장애·변경·문의를 받으면 여기서 기한을 지켜봐요. 요청은 「요청 받기」 칸에 적어요."} />
+          <EmptyState compact title="열린 요청이 없어요 - 고객사가 평온해요" hint={projectOpts.length === 0 ? "먼저 프로젝트를 만들면 장애·변경·문의를 받아 기한을 지켜봐요." : "장애·변경·문의를 받으면 여기서 기한을 지켜봐요. 요청은 「요청 받기」 칸에 적어요."} />
         ) : (
           <ul className="divide-y divide-border/60">
             {q.data.requests.map((r) => (
@@ -269,7 +270,7 @@ function RequestsTab() {
           </ul>
         )}
       </Section>
-      <Section title="요청 받기" description="고객사에 이은 프로젝트면 그 고객사 SLA 정책으로 기한을 계산해요.">
+      <Section title="요청 받기" description="고객사에 연결한 프로젝트면 그 고객사 SLA 정책으로 기한을 계산해요.">
         {form}
       </Section>
     </div>
@@ -309,7 +310,7 @@ function RequestRow({ r, full }: { r: ReportItem & Partial<Pick<SmRequest, "cust
             {noSlaWhy(r)}
             {/* 고객사 탭의 잇기 칸이 이 요청의 프로젝트를 골라 둔다(ORB-292 S49) */}
             <a href={`#/sism?tab=customers${r.projectId ? `&project=${enc(r.projectId)}` : ""}`} className="font-medium text-primary hover:underline">
-              {r.customerName === null ? "고객사에 잇기" : "고객사 SLA 정책 정하기"}
+              {r.customerName === null ? "고객사 연결" : "고객사 SLA 정책 정하기"}
             </a>
           </span>
         )}
@@ -350,12 +351,12 @@ function CustomersTab() {
   if (err) return <ErrorState error={err} onRetry={() => (cs.reload(), ps.reload())} />;
   if (!cs.data || !ps.data) return <PageSkeleton />;
   const customers = cs.data.customers;
-  const policyOpts: [string, string][] = [["", "없음 — 기한을 계산하지 않아요"], ...ps.data.policies.map((p): [string, string] => [p.id, p.name])];
+  const policyOpts: [string, string][] = [["", "없음 - 기한을 계산하지 않아요"], ...ps.data.policies.map((p): [string, string] => [p.id, p.name])];
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
       <Section title="고객사" description="계약 기간 밖에 받은 요청은 받되 경고해요(날짜는 UTC 기준)." bodyClassName="px-2 pb-2">
         {customers.length === 0 ? (
-          <EmptyState compact title="고객사가 아직 없어요" hint={owner ? "「고객사 더하기」 칸에서 고객사를 더하고 SLA 정책을 이어 주세요." : "고객사는 이 PC 의 owner 가 더해요."} />
+          <EmptyState compact title="고객사가 아직 없어요" hint={owner ? "「고객사 추가」 칸에서 고객사를 추가하고 SLA 정책을 연결해 주세요." : "고객사는 이 PC 의 owner 가 추가해요."} />
         ) : (
           <ul className="divide-y divide-border/60">
             {customers.map((c) => (
@@ -375,7 +376,7 @@ function CustomersTab() {
                         title="지우기"
                         danger
                         confirmTitle={`${c.name}${josa(c.name, "을", "를")} 지울까요?`}
-                        confirm="이어진 프로젝트나 받은 요청이 있으면 지우지 않아요(보고서가 이 고객사를 가리켜요)."
+                        confirm="연결된 프로젝트나 받은 요청이 있으면 지우지 않아요(보고서가 이 고객사를 가리켜요)."
                         confirmLabel="지우기"
                         onAct={() => api("DELETE", `/api/customers/${enc(c.id)}`, {})}
                         ok="지웠어요"
@@ -396,7 +397,7 @@ function CustomersTab() {
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {c.projects.length === 0 ? (
-                    <span className="text-xs text-muted-foreground">이어진 프로젝트 없음</span>
+                    <span className="text-xs text-muted-foreground">연결된 프로젝트 없음</span>
                   ) : (
                     c.projects.map((p) => (
                       <a key={p.id} href={`#/projects/${enc(p.id)}`} className="rounded-full bg-muted px-2.5 py-0.5 text-xs hover:bg-muted/70">
@@ -414,26 +415,26 @@ function CustomersTab() {
       <div className="space-y-6">
         <LinkProject customers={customers} projects={dir.projects.map((p) => ({ id: p.id, name: p.name, customerId: p.customerId }))} />
         {owner ? (
-          <Section title="고객사 더하기" description="이 PC 전체 설정이라 owner 만 바꿔요.">
+          <Section title="고객사 추가" description="이 PC 전체 설정이라 owner 만 바꿔요.">
             <SpecForm
-              submitLabel="더하기"
+              submitLabel="추가"
               fields={[
                 { name: "name", label: "이름", required: true },
                 { name: "contractStart", label: "계약 시작일(선택)", placeholder: "2026-01-01", mono: true },
-                { name: "contractEnd", label: "계약 끝난 날(선택)", placeholder: "2026-12-31", mono: true },
+                { name: "contractEnd", label: "계약 종료일(선택)", placeholder: "2026-12-31", mono: true },
                 { name: "contact", label: "담당자(선택)" },
                 { name: "slaPolicyId", label: "SLA 정책", type: "select", options: policyOpts, value: ps.data.policies[0]?.id ?? "" },
                 { name: "note", label: "메모(선택)", type: "textarea" },
               ]}
               onSubmit={async (v) => {
                 await post("/api/customers", v);
-                toast("고객사를 더했어요", "ok");
+                toast("고객사를 추가했어요", "ok");
                 refresh();
               }}
             />
           </Section>
         ) : (
-          <Notice tone="muted">고객사·SLA 정책은 이 PC 의 owner 만 더하고 고쳐요.</Notice>
+          <Notice tone="muted">고객사·SLA 정책은 이 PC 의 owner 만 추가하고 고쳐요.</Notice>
         )}
       </div>
     </div>
@@ -449,9 +450,9 @@ function LinkProject({ customers, projects }: { customers: Customer[]; projects:
   const project = projects.find((p) => p.id === pid) ?? projects.find((p) => p.id === defaultProject.current);
   const current = customers.find((c) => c.id === project?.customerId);
   // 할 일이 없으면 주 단추를 끈다(ORB-265) — 끊을 고객사가 없는데 「끊기」, 이미 이은 고객사에 「잇기」
-  const linkWhy = firstWhy([project === undefined, "프로젝트를 골라 주세요"], [cid === "" && !project?.customerId, "끊을 고객사가 없어요 — 이을 고객사를 골라 주세요"], [cid !== "" && cid === project?.customerId, "이미 이 고객사에 이어져 있어요"]);
+  const linkWhy = firstWhy([project === undefined, "프로젝트를 골라 주세요"], [cid === "" && !project?.customerId, "해제할 고객사가 없어요 - 연결할 고객사를 골라 주세요"], [cid !== "" && cid === project?.customerId, "이미 이 고객사에 이어져 있어요"]);
   return (
-    <Section title="프로젝트 잇기" description="프로젝트를 고객사에 이으면 그 프로젝트의 요청에 고객사 SLA 가 붙어요. 프로젝트 owner 만 바꿔요.">
+    <Section title="프로젝트 연결" description="프로젝트를 고객사에 연결하면 그 프로젝트의 요청에 고객사 SLA 가 붙어요. 프로젝트 owner 만 바꿔요.">
       {projects.length === 0 ? (
         <ProjectNeed />
       ) : (
@@ -465,7 +466,7 @@ function LinkProject({ customers, projects }: { customers: Customer[]; projects:
           </NativeSelect>
           <p className="text-xs text-muted-foreground">지금: {current?.name ?? "고객사 없음"}</p>
           <NativeSelect aria-label="고객사" value={cid} onChange={(e) => setCid(e.target.value)} className="w-full">
-            <NativeSelectOption value="">고객사 없음 — 끊기</NativeSelectOption>
+            <NativeSelectOption value="">고객사 없음 - 끊기</NativeSelectOption>
             {customers.map((c) => (
               <NativeSelectOption key={c.id} value={c.id}>
                 {c.name}
@@ -477,14 +478,14 @@ function LinkProject({ customers, projects }: { customers: Customer[]; projects:
             disabled={linkWhy !== null}
             disabledReason={linkWhy}
             freeze={() => ({ projectId: project?.id ?? "", customerId: cid })}
-            confirmTitle={cid === "" ? `${project?.name ?? ""}${josa(project?.name ?? "", "을", "를")} 고객사에서 끊을까요?` : `${project?.name ?? ""}${josa(project?.name ?? "", "을", "를")} ${customers.find((c) => c.id === cid)?.name ?? ""} 에 이을까요?`}
+            confirmTitle={cid === "" ? `${project?.name ?? ""}의 고객사 연결을 해제할까요?` : `${project?.name ?? ""}${josa(project?.name ?? "", "을", "를")} ${customers.find((c) => c.id === cid)?.name ?? ""} 에 연결할까요?`}
             confirm="앞으로 받는 요청의 SLA 기한이 바뀌어요. 이미 받은 요청의 기한은 그대로예요."
-            confirmLabel={cid === "" ? "끊기" : "잇기"}
+            confirmLabel={cid === "" ? "연결 해제" : "연결"}
             onAct={(f) => api("PUT", `/api/sism/projects/${enc(f.projectId)}/customer`, { customerId: f.customerId === "" ? null : f.customerId })}
-            ok={cid === "" ? "고객사를 끊었어요" : "고객사에 이었어요"}
+            ok={cid === "" ? "고객사 연결을 해제했어요" : "고객사에 연결했어요"}
             after={refresh}
           >
-            <Link2 /> {cid === "" ? "끊기" : "잇기"}
+            <Link2 /> {cid === "" ? "연결 해제" : "연결"}
           </ActionButton>
         </div>
       )}
@@ -561,10 +562,10 @@ function SlaTab() {
         )}
       </Section>
       {owner ? (
-        <Section title="정책 더하기" description="업무 시간으로 세면 주말과 업무 시간 밖은 세지 않아요(공휴일은 몰라요).">
+        <Section title="정책 추가" description="업무 시간으로 세면 주말과 업무 시간 밖은 세지 않아요(공휴일은 몰라요).">
           <SpecForm
             columns={2}
-            submitLabel="더하기"
+            submitLabel="추가"
             fields={[
               { name: "name", label: "이름", required: true, wide: true },
               ...fields,
@@ -592,13 +593,13 @@ function SlaTab() {
               const targets: Record<string, Target> = {};
               for (const f of TARGET_FIELDS) targets[f.p] = { respondMin: Number(v[f.respond]), resolveMin: Number(v[f.resolve]) };
               await post("/api/sla-policies", { name: v.name, targets, businessHours: v.businessHours === true, bizStartHour: v.bizStartHour, bizEndHour: v.bizEndHour, utcOffsetMin: Number(v.utcOffsetMin) });
-              toast("SLA 정책을 더했어요", "ok");
+              toast("SLA 정책을 추가했어요", "ok");
               refresh();
             }}
           />
         </Section>
       ) : (
-        <Notice tone="muted">SLA 정책은 이 PC 의 owner 만 더하고 고쳐요.</Notice>
+        <Notice tone="muted">SLA 정책은 이 PC 의 owner 만 추가하고 고쳐요.</Notice>
       )}
     </div>
   );
@@ -619,7 +620,7 @@ function TimeTab() {
   const q = useApi<{ month: string; entries: TimeEntry[]; summary: TimeSummary }>(path);
   const projectOpts: [string, string][] = dir.projects.map((p) => [p.id, p.name]);
   const s = q.data?.summary;
-  const confirmWhy = firstWhy([projectId === "", "프로젝트를 고르면 그 프로젝트의 미확정 공수로 카드를 받아요"], [!validMonth, "달을 YYYY-MM 으로 골라 주세요"], [s === undefined, "공수를 읽는 중이에요"], [(s?.claimedCount ?? 0) === 0, "확정할 공수가 없어요 — 이 달에 미확정 기록이 없어요"]);
+  const confirmWhy = firstWhy([projectId === "", "프로젝트를 고르면 그 프로젝트의 미확정 공수로 카드를 받아요"], [!validMonth, "달을 YYYY-MM 으로 골라 주세요"], [s === undefined, "공수를 읽는 중이에요"], [(s?.claimedCount ?? 0) === 0, "확정할 공수가 없어요 - 이 달에 미확정 기록이 없어요"]);
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-2">
@@ -643,7 +644,7 @@ function TimeTab() {
             confirm="이 프로젝트·달의 미확정 공수를 한 장의 카드로 묶어요. 카드에 보인 기록만 확정되고, 카드를 받은 뒤 기록을 고치면 카드는 낡아서 만료돼요. 확정은 승인 카드에서 답하고 적용해야 돼요."
             confirmLabel="카드 받기"
             onAct={() => post<{ id: string; status?: string }>("/api/sism/time-confirm", { projectId, month })}
-            ok={(a) => (a.status === "open" ? "카드를 받았어요 — 승인 카드에서 답하고 적용해 주세요" : { text: "이미 답이 접수된 카드예요 — 승인 카드에서 확인해 주세요", tone: "info" })}
+            ok={(a) => (a.status === "open" ? "카드를 받았어요 - 승인 카드에서 답하고 적용해 주세요" : { text: "이미 답이 접수된 카드예요 - 승인 카드에서 확인해 주세요", tone: "info" })}
             after={(a) => go(`#/approvals/${enc(a.id)}`)}
           >
             <Receipt /> 확정 카드 받기
@@ -660,11 +661,11 @@ function TimeTab() {
         <>
           <div className="grid gap-3 sm:grid-cols-3">
             <Kpi label="확정 공수" icon={<ShieldCheck className="size-3.5" />} tone="ok" value={fmtMin(s.confirmedMinutes)} hint={`${s.mm} M/M · 1 M/M = ${s.mmHours}시간 · ${s.confirmedCount}건`} />
-            <Kpi label="미확정(추정)" icon={<Timer className="size-3.5" />} tone={s.claimedCount > 0 ? "warn" : "muted"} value={fmtMin(s.claimedMinutes)} hint={`${s.claimedCount}건 — 합계·M/M 에 넣지 않아요`} />
+            <Kpi label="미확정(추정)" icon={<Timer className="size-3.5" />} tone={s.claimedCount > 0 ? "warn" : "muted"} value={fmtMin(s.claimedMinutes)} hint={`${s.claimedCount}건 - 합계·M/M 에 넣지 않아요`} />
             <Kpi label="정정 대기" icon={<Wrench className="size-3.5" />} value={`${s.pendingCorrections}건`} hint="확정되면 원래 기록 대신 정정 값을 세요" />
           </div>
           <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-            <Section title={`${q.data.month} 기록`} description="확정한 기록은 고칠 수 없어요 — 바로잡을 땐 정정 기록을 새로 써요." bodyClassName="px-2 pb-2">
+            <Section title={`${q.data.month} 기록`} description="확정한 기록은 고칠 수 없어요 - 바로잡을 땐 정정 기록을 새로 써요." bodyClassName="px-2 pb-2">
               {q.data.entries.length === 0 ? (
                 <EmptyState compact title="이 달에 적은 공수가 없어요" />
               ) : (
@@ -708,7 +709,7 @@ function TimeTab() {
                             title="지우기"
                             danger
                             confirmTitle="이 미확정 공수를 지울까요?"
-                            confirm={`${e.date} · ${e.personName} · ${fmtMin(e.minutes)} — 이 기록을 묶은 확정 카드가 있으면 그 카드는 낡아서 만료돼요.`}
+                            confirm={`${e.date} · ${e.personName} · ${fmtMin(e.minutes)} - 이 기록을 묶은 확정 카드가 있으면 그 카드는 낡아서 만료돼요.`}
                             confirmLabel="지우기"
                             onAct={() => api("DELETE", `/api/time-entries/${enc(e.id)}`, {})}
                             ok="지웠어요"
@@ -725,21 +726,21 @@ function TimeTab() {
               )}
             </Section>
             <div className="space-y-6">
-              <Section title="공수 적기" description="미확정으로 들어가요. 확정은 카드로.">
+              <Section title="공수 입력" description="미확정으로 들어가요. 확정은 카드로.">
                 {projectOpts.length === 0 ? (
                   <ProjectNeed />
                 ) : (
                   <SpecForm
-                    submitLabel="적기"
+                    submitLabel="입력"
                     fields={[
                       { name: "projectId", label: "프로젝트", type: "select", options: projectOpts, value: projectId || defaultProject.current },
                       { name: "minutes", label: "공수(분)", type: "number", required: true, hint: "예: 1시간 30분 = 90 · 하루 최대 1440" },
-                      { name: "date", label: "날짜(UTC 기준)", value: today(), mono: true, placeholder: "YYYY-MM-DD", hint: "날짜는 UTC 기준이에요 — 한국 시각 오전 9시 전이면 어제 날짜가 채워져요. 보고서·고객사 탭과 같은 기준이에요." },
+                      { name: "date", label: "날짜(UTC 기준)", value: today(), mono: true, placeholder: "YYYY-MM-DD", hint: "날짜는 UTC 기준이에요 - 한국 시각 오전 9시 전이면 어제 날짜가 채워져요. 보고서·고객사 탭과 같은 기준이에요." },
                       { name: "note", label: "메모(선택)" },
                     ]}
                     onSubmit={async (v) => {
                       await post("/api/time-entries", v);
-                      toast("적었어요 — 아직 미확정이에요", "ok");
+                      toast("적었어요 - 아직 미확정이에요", "ok");
                       refresh();
                     }}
                   />
@@ -781,7 +782,7 @@ function TimeTab() {
                 ]}
                 onSubmit={async (v) => {
                   await post(`/api/time-entries/${enc(fixing.id)}/correct`, v);
-                  toast("정정 기록을 썼어요 — 확정 카드로 확정해 주세요", "ok");
+                  toast("정정 기록을 썼어요 - 확정 카드로 확정해 주세요", "ok");
                   setFixing(null);
                   refresh();
                 }}
@@ -822,7 +823,7 @@ function ReportTab() {
   if (customers.length === 0)
     return (
       <div className="surface">
-        <EmptyState title="보고서를 만들 고객사가 없어요" hint="고객사 탭에서 고객사를 더하고 프로젝트를 이어 주세요." action={<Button className="rounded-full" onClick={() => go("#/sism?tab=customers")}><Plus /> 고객사로</Button>} />
+        <EmptyState title="보고서를 만들 고객사가 없어요" hint="고객사 탭에서 고객사를 추가하고 프로젝트를 연결해 주세요." action={<Button className="rounded-full" onClick={() => go("#/sism?tab=customers")}><Plus /> 고객사로</Button>} />
       </div>
     );
   const r = q.data?.report;
@@ -869,7 +870,7 @@ function ReportView({ r }: { r: Report }) {
       </Notice>
       {r.requests.countsTruncated && (
         <Notice tone="warn">
-          요청이 많아 앞의 {r.requests.counted}건만 셌어요 — 종류·우선순위·준수율·평균은 이 {r.requests.counted}건의 숫자예요(전체 {r.requests.total}건).
+          요청이 많아 앞의 {r.requests.counted}건만 셌어요 - 종류·우선순위·준수율·평균은 이 {r.requests.counted}건의 숫자예요(전체 {r.requests.total}건).
         </Notice>
       )}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

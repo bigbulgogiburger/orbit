@@ -20,14 +20,14 @@ const formActionsAround = (src: string, needle: string): string => {
 test("ORB-316 1·3 배포 기록 줄: 고정폭은 id·번호에만, 한국어 낱말(대기열·빌드·미확인)은 비례 글꼴", () => {
   const d = ui("components/deploy.tsx");
   const row = d.slice(d.indexOf("<p className=\"flex flex-wrap gap-x-2"), d.indexOf("{appVerificationText(d.appVerification,d.status)"));
-  assert.doesNotMatch(row, /<p className="[^"]*font-mono/, "줄 전체에 고정폭을 걸었다 — '대기열'·'빌드'까지 ui-monospace");
+  assert.doesNotMatch(row, /<p className="[^"]*font-mono/, "줄 전체에 고정폭을 걸었다 - '대기열'·'빌드'까지 ui-monospace");
   // 묶음 B5: 기록 id 는 ORB-317(UAT45 재확인 12)이 본문에서 빼 풍선으로 옮겼다 — 본문에는 번호만 고정폭
   assert.match(row, /<p className="flex flex-wrap gap-x-2 text-xs" title=\{"배포 기록 "\+d\.id\}>/);
   assert.match(row, />대기열 \{d\.queueId==null\?"미확인":<span className="font-mono">#\{d\.queueId\}<\/span>\}/);
   assert.match(row, /· 빌드 \{d\.buildNumber==null\?"미확인":<span className="font-mono">#\{d\.buildNumber\}<\/span>\}/);
 });
 
-test("ORB-316 1 배포 대상 줄: 360 폭에서 낱말 가운데서 꺾지 않는다('SS / H 터널') — 긴 주소만 넘칠 때 아무 데서나", () => {
+test("ORB-316 1 배포 대상 줄: 360 폭에서 낱말 가운데서 꺾지 않는다('SS / H 터널') - 긴 주소만 넘칠 때 아무 데서나", () => {
   const d = ui("components/deploy.tsx");
   const line = /<p className="([^"]*)">\{t\.endpoint\} · \{t\.job\} · \{transportText\(/.exec(d); // 묶음 B5: 운반 이름표는 ORB-317 transportText
   assert.ok(line, "대상 줄을 찾지 못했다");
@@ -36,7 +36,7 @@ test("ORB-316 1 배포 대상 줄: 360 폭에서 낱말 가운데서 꺾지 않�
   assert.match(line[1]!, /\[overflow-wrap:anywhere\]/, "긴 주소가 칸 밖으로 넘친다");
 });
 
-test("ORB-316 3 배포 대상 칸 머리: 설명은 작은 부제, 「배포 대상 추가」는 머리 오른쪽 단추(저장소·에이전트 칸과 같은 틀)", () => {
+test("ORB-316 3 배포 대상 칸 머리: 설명은 작은 부제, 「배포 대상 추가」는 머리 오른쪽 단추(저장소·에이전트 칸과 같은 템플릿)", () => {
   const d = ui("components/deploy.tsx");
   const panel = d.slice(d.indexOf("export function DeployPanel"));
   assert.match(panel, /<Section title=\{settings\?"배포 대상":"배포"\} description="사람이 적용한 카드로 Jenkins에 한 번만 요청해요\." action=\{addHead\}>/);
@@ -61,12 +61,12 @@ test("ORB-316 8 배포 대상 추가: job 안내는 칸 아래 한 번, 단추 �
   assert.match(box, /<Why id=\{id\+"save-why"\} why=\{saveWhy\}\/>/, "이유 줄이 단추와 같은 FormActions 안에 없다(왼쪽 끝에 붙는다)");
 });
 
-test("ORB-316 2 관측 행동 결과: 안내 문장은 비례 글꼴(진단 이유와 같게), 서버 출력 원문만 고정폭 pre", () => {
-  assert.equal(actionResultIsSentence("실행했지만 실패했어요(종료 코드 4) — 서버: 권한이 모자라 보여요."), true);
-  assert.equal(actionResultIsSentence("  결과 모름 — 연결이 끊겼어요"), true);
+test("ORB-316 2 모니터링 행동 결과: 안내 문장은 비례 글꼴(진단 이유와 같게), 서버 출력 원문만 고정폭 pre", () => {
+  assert.equal(actionResultIsSentence("실행했지만 실패했어요(종료 코드 4) - 서버: 권한이 모자라 보여요."), true);
+  assert.equal(actionResultIsSentence("  결과 모름 - 연결이 끊겼어요"), true);
   assert.equal(actionResultIsSentence("Active: active (running)\nMain PID: 1234"), false, "서버 출력 원문은 고정폭으로 남는다");
   // 재확인 3: ORB-250 전 옛 기록('실행 결과 모름 — …')도 안내 문장이다
-  assert.equal(actionResultIsSentence("실행 결과 모름 — 자동으로 다시 실행하지 않아요"), true, "옛 '실행 결과 모름' 글이 고정폭 pre 로 남는다");
+  assert.equal(actionResultIsSentence("실행 결과 모름 - 자동으로 다시 실행하지 않아요"), true, "옛 '실행 결과 모름' 글이 고정폭 pre 로 남는다");
   const o = ui("pages/observe.tsx");
   // ORB-314(실행 안 함·실패·모름은 문장)과 합침 — 성공이어도 안내 문장이면 비례(NOTE_CLASS), 성공한 서버 출력 원문만 pre
   // ORB-329 8: 문장 본문은 actionResultBody(표지가 말한 머리 떼기)를 지난다 — 비례 글꼴 NOTE_CLASS 는 그대로
@@ -76,36 +76,36 @@ test("ORB-316 2 관측 행동 결과: 안내 문장은 비례 글꼴(진단 이�
   assert.match(a, /\{exec\.result && \(actionResultIsSentence\(exec\.result\) \? <p className="whitespace-pre-wrap break-words">\{actionResultBody\(exec\.status, exec\.result\)\}<\/p> : <pre/); // ORB-329 8: 표지가 말한 머리 떼기
 });
 
-test("ORB-316 4 오브 꾸미기: 주 단추 「두뇌에게 맡기기」는 맨 오른쪽, 이유 줄은 단추 줄 아래 오른쪽 · '새 오브' 빈 칸은 지금 오브와 같은 크기의 자리", () => {
+test("ORB-316 4 오브 꾸미기: 주 단추 「모델에게 위임」는 맨 오른쪽, 이유 줄은 단추 줄 아래 오른쪽 · '새 오브' 빈 칸은 지금 오브와 같은 크기의 자리", () => {
   const org = ui("pages/org.tsx");
-  const box = formActionsAround(org, '"두뇌에게 맡기기"}</Button>');
-  const order = ["기본으로</Button>", ">적용</Button>", '"두뇌에게 맡기기"}</Button>'].map((s) => box.indexOf(s));
+  const box = formActionsAround(org, '"모델에게 위임"}</Button>');
+  const order = ["기본으로</Button>", ">적용</Button>", '"모델에게 위임"}</Button>'].map((s) => box.indexOf(s));
   assert.ok(order.every((i) => i >= 0), "세 단추가 한 FormActions 안에 없다");
   assert.deepEqual([...order].sort((x, y) => x - y), order, "주 단추가 맨 오른쪽이 아니다");
   assert.match(box, /<Why id="orb-why" why=\{idleWhy\} \/>/, "이유 줄이 FormActions 밖(왼쪽)이다");
-  assert.doesNotMatch(org, /두뇌에게 맡기면<br \/>여기에 보여요/);
+  assert.doesNotMatch(org, /모델에게 위임하면<br \/>여기에 보여요/);
   assert.match(org, /data-testid="orb-empty-slot" className="flex size-20 [^"]*rounded-full border-2 border-dashed/, "빈 자리가 지금 오브(80px)와 같은 크기가 아니다");
 });
 
-test("ORB-316 5 다른 변경 카드: 답 줄은 남은 폭이 좁으면 다음 줄로 — 50px 칸에 갇혀 '변경에|는'처럼 꺾이지 않는다", () => {
+test("ORB-316 5 다른 변경 카드: 답 줄은 남은 폭이 좁으면 다음 줄로 - 50px 칸에 갇혀 '변경에|는'처럼 꺾이지 않는다", () => {
   const r = ui("pages/repo.tsx");
   const span = /<span className="([^"]*)">\{o\.answer \? `답:/.exec(r);
   assert.ok(span, "답 줄을 찾지 못했다");
-  assert.doesNotMatch(span[1]!, /(^| )flex-1( |$)/, "flex-1(기준 폭 0) — 남은 좁은 칸에 갇힌다");
+  assert.doesNotMatch(span[1]!, /(^| )flex-1( |$)/, "flex-1(기준 폭 0) - 남은 좁은 칸에 갇힌다");
   assert.match(span[1]!, /flex-\[1_1_12rem\]/);
   assert.match(span[1]!, /break-keep/);
   assert.doesNotMatch(span[1]!, /break-words/);
 });
 
-test("ORB-316 6 빈 프로젝트: 에이전트 만들기 단추에도 「+」 · 저장소가 없으면 '지켜볼 가지' 줄을 그리지 않는다", () => {
+test("ORB-316 6 빈 프로젝트: 에이전트 만들기 단추에도 「+」 · 저장소가 없으면 '감시 branch' 줄을 그리지 않는다", () => {
   const c = ui("components/common.tsx");
   assert.match(c, /\{plus && a\.create && <Plus \/>\}/);
   assert.match(c, /action=\{why === null \? <NeedButtons actions=\{\[action\]\} plus \/> : <Why why=\{why\} \/>\}/, "AgentEmpty 단추에 + 가 없다");
   const p = ui("pages/projects.tsx");
-  assert.match(p, /\{p\.repos\.length > 0 && <WatchBranches /, "저장소 0개인데 지켜볼 가지 줄이 보인다");
+  assert.match(p, /\{p\.repos\.length > 0 && <WatchBranches /, "저장소 0개인데 감시 branch 줄이 보인다");
 });
 
-test("ORB-316 7 프로젝트 일감 목록: 상태 표지 폭이 달라도 제목은 같은 x 에서 시작(고정 폭 칸)", () => {
+test("ORB-316 7 프로젝트 이슈 목록: 상태 표지 폭이 달라도 제목은 같은 x 에서 시작(고정 폭 칸)", () => {
   const p = ui("pages/projects.tsx");
   assert.match(p, /<span className="flex w-\[5\.5rem\] shrink-0"><StateBadge k=\{w\.status\} table=\{WORK\} \/><\/span>\n\s*<span className="min-w-0 flex-1 truncate text-sm font-medium" title=\{w\.title\}>/);
 });
@@ -114,13 +114,13 @@ test("ORB-316 9 새 예산 정책: 꺼진 「만들기」 이유는 FormActions 
   const b = ui("pages/budget.tsx");
   const box = formActionsAround(b, "disabledReason={createWhy}");
   assert.match(box, /<Plus \/> 만들기/);
-  assert.doesNotMatch(b, /<div className="mt-4 flex flex-wrap justify-end gap-y-1\.5">\n\s*<ActionButton/, "FormActions 아닌 div — 이유가 폼 왼쪽 끝으로 떨어진다");
+  assert.doesNotMatch(b, /<div className="mt-4 flex flex-wrap justify-end gap-y-1\.5">\n\s*<ActionButton/, "FormActions 아닌 div - 이유가 폼 왼쪽 끝으로 떨어진다");
 });
 
-test("ORB-316 10 실행 장소 「바꾸기」: 지금 장소와 같아 꺼지면 이유가 눈에 보이는 한 줄(단추 아래 오른쪽) — title 에만 두지 않는다", () => {
+test("ORB-316 10 실행 환경 「바꾸기」: 지금 장소와 같아 꺼지면 이유가 눈에 보이는 한 줄(단추 아래 오른쪽) - title 에만 두지 않는다", () => {
   const e = ui("pages/exec.tsx");
-  assert.match(e, /export const EXEC_SAME_WHY = "지금 장소와 같아요 — 다른 장소를 고르면 바꿀 수 있어요";/);
-  assert.match(e, /pick !== p\.execLocation \? "고른 장소를 찾지 못했어요 — 목록을 새로 읽어 주세요" : EXEC_SAME_WHY\}/);
+  assert.match(e, /export const EXEC_SAME_WHY = "지금 장소와 같아요 - 다른 장소를 고르면 바꿀 수 있어요";/);
+  assert.match(e, /pick !== p\.execLocation \? "고른 장소를 찾지 못했어요 - 목록을 새로 읽어 주세요" : EXEC_SAME_WHY\}/);
   assert.doesNotMatch(e, /title=\{pick === p\.execLocation \?/, "이유가 마우스 올림(title)에만 있다");
   // ORB-318 S124 로 viewer 이유가 앞에 붙었다 — 같은 disabledReason 이 FormActions 안에 있는지 본다
   formActionsAround(e, "disabledReason={manageWhy !== null ? (quiet ? null : manageWhy) : !locations.some(");
@@ -136,7 +136,7 @@ test("ORB-316 재확인 4 머지 게이트 열린 필수 지적: 꺼진 「고�
   assert.match(box, /<\/ul>\n\s*<Why id="findings-why" why=\{resolveWhy\} className="text-right" \/>/, "이유 줄이 지적 목록 아래 오른쪽에 없다");
 });
 
-test("ORB-316 재확인 5 새 예산 정책: '같은 정책이 이미 있어요' 전문은 노란 상자에 한 번 — 단추 아래는 위 「그 정책 고치기」를 가리키는 짧은 말", () => {
+test("ORB-316 재확인 5 새 예산 정책: '같은 정책이 이미 있어요' 전문은 노란 상자에 한 번 - 단추 아래는 위 「그 정책 고치기」를 가리키는 짧은 말", () => {
   const b = ui("pages/budget.tsx");
   assert.match(b, /\[dup !== null, BUDGET_DUP_WHY\]\);/);
   assert.equal((b.match(/같은 범위·지표·창의 정책이 이미 있어요/g) ?? []).length, 1, "같은 경고 문장이 두 번");
@@ -145,7 +145,7 @@ test("ORB-316 재확인 5 새 예산 정책: '같은 정책이 이미 있어요'
   assert.ok(b.includes("그 정책 고치기\n"), "단추 아래 말이 가리키는 단추 이름이 상자에 없다");
 });
 
-test("ORB-316 재확인 6 Telegram 창구 카드: 한국어 이름표('보내는 곳(토큰 포함)'·'대화방')는 비례 글꼴, 주소·id 만 고정폭", () => {
+test("ORB-316 재확인 6 Telegram 알림 채널 카드: 한국어 이름표('보내는 곳(토큰 포함)'·'대화방')는 비례 글꼴, 주소·id 만 고정폭", () => {
   const c = ui("pages/channels.tsx");
   const send = /<p className="([^"]*)" title=\{ch\.config\.apiBase\}>\n\s*보내는 곳\(토큰 포함\) <span className="font-mono">\{ch\.config\.apiBase\}<\/span>/.exec(c);
   assert.ok(send, "주소만 고정폭 span 이 아니다");
@@ -155,7 +155,7 @@ test("ORB-316 재확인 6 Telegram 창구 카드: 한국어 이름표('보내는
   assert.doesNotMatch(room[1]!, /font-mono/);
 });
 
-test("ORB-316 재확인 8 만들기 대화 닫기 확인창: '다시 열 수 없어요' — 실행 단추는 위험 색(#251 확인창 모양)", () => {
+test("ORB-316 재확인 8 만들기 대화 닫기 확인창: '다시 열 수 없어요' - 실행 단추는 위험 색(#251 확인창 모양)", () => {
   const s = ui("pages/skill-draft.tsx");
   const at = s.indexOf("confirmTitle={CLOSE_DRAFT.title}");
   const tag = s.slice(s.lastIndexOf("<ActionButton", at), at);
@@ -164,7 +164,7 @@ test("ORB-316 재확인 8 만들기 대화 닫기 확인창: '다시 열 수 없
   assert.match(ui("components/common.tsx"), /variant=\{danger \? "destructive" : "default"\}/);
 });
 
-test("ORB-316 재확인 9 닫힌 스킬 만들기 화면: '닫힌 대화예요'는 머리에 한 번 — 꺼진 단추마다 되풀이하지 않는다", () => {
+test("ORB-316 재확인 9 닫힌 스킬 만들기 화면: '닫힌 대화예요'는 머리에 한 번 - 꺼진 단추마다 되풀이하지 않는다", () => {
   assert.equal(draftLockWhy({ status: "closed", busy: null }), DRAFT_CLOSED_WHY, "닫힘 판정은 그대로(단추는 꺼진다)");
   assert.equal(draftButtonWhy(DRAFT_CLOSED_WHY, true), null);
   assert.equal(draftButtonWhy("보낼 말을 적어 주세요", false), "보낼 말을 적어 주세요", "열린 대화의 이유 줄은 그대로");
@@ -176,25 +176,25 @@ test("ORB-316 재확인 9 닫힌 스킬 만들기 화면: '닫힌 대화예요'�
     assert.ok(!s.includes(raw), `닫힌 대화에서 같은 이유가 되풀이된다: ${raw}`);
 });
 
-test("ORB-316 persons 1(Major I-15) viewer 비상 정지 칸: 꺼진 이유 줄이 가로 칸의 셋째 칸이 되어 설명 칸을 0 폭으로 밀지 않는다 — 단추와 이유를 폭이 묶인 한 묶음에", () => {
+test("ORB-316 persons 1(Major I-15) viewer 비상 정지 칸: 꺼진 이유 줄이 가로 칸의 셋째 칸이 되어 설명 칸을 0 폭으로 밀지 않는다 - 단추와 이유를 폭이 묶인 한 묶음에", () => {
   const h = ui("pages/heartbeat.tsx");
   const panel = h.slice(h.indexOf('<section className="surface flex flex-col gap-4 p-5 sm:flex-row sm:items-end">'), h.indexOf("<OctagonPause /> 모두 멈춤"));
   assert.ok(panel.length > 0, "비상 정지 칸을 찾지 못했다");
-  assert.match(panel, /<\/div>\n[^\n]*\n\s*<FormActions className="shrink-0 sm:max-w-64">\n\s*<ActionButton\n\s*onAct=\{\(r: string\) => post\("\/api\/heartbeat\/estop"/, "「모두 멈춤」이 칸의 바로 아래 자식 — 이유 줄(p)이 가로 칸의 셋째 칸으로 붙는다");
+  assert.match(panel, /<\/div>\n[^\n]*\n\s*<FormActions className="shrink-0 sm:max-w-64">\n\s*<ActionButton\n\s*onAct=\{\(r: string\) => post\("\/api\/heartbeat\/estop"/, "「모두 멈춤」이 칸의 바로 아래 자식 - 이유 줄(p)이 가로 칸의 셋째 칸으로 붙는다");
   assert.match(h, /<OctagonPause \/> 모두 멈춤\n\s*<\/ActionButton>\n\s*<\/FormActions>/);
   // ActionButton 은 단추 뒤에 이유 줄(p)을 형제로 그린다 — 그래서 묶음이 필요하다(이 전제가 바뀌면 이 시험도 다시 본다)
   assert.match(ui("components/common.tsx"), /export function FormActions[^]*?\[&>p\]:basis-full/);
 });
 
-test("ORB-316 persons 3 하트비트 머리: 꺼진 「점검 더하기」에 이름을 붙인 이유 한 줄 — 두 단추는 한 줄, 이유는 그 아래 오른쪽", () => {
+test("ORB-316 persons 3 하트비트 머리: 꺼진 「점검 추가」에 이름을 붙인 이유 한 줄 - 두 단추는 한 줄, 이유는 그 아래 오른쪽", () => {
   const h = ui("pages/heartbeat.tsx");
   const head = h.slice(h.indexOf("        actions={\n"), h.indexOf("<EstopPanel"));
   assert.match(head, /<FormActions>\n\s*<ActionButton onAct=\{\(\) => post\("\/api\/heartbeat\/tick"/);
   assert.match(head, /aria-describedby=\{addRoutineWhy \? "routine-why-head" : undefined\}/);
-  assert.match(head, /<Why id="routine-why-head" why=\{addRoutineWhy !== null && !\(viewer && addRoutineWhy === VIEW_ONLY_REASON\) \? `「점검 더하기」 — \$\{addRoutineWhy\}` : null\} \/>\n\s*<\/FormActions>/, "머리의 꺼진 「점검 더하기」 곁에 이유가 없다");
+  assert.match(head, /<Why id="routine-why-head" why=\{addRoutineWhy !== null && !\(viewer && addRoutineWhy === VIEW_ONLY_REASON\) \? `「점검 추가」 - \$\{addRoutineWhy\}` : null\} \/>\n\s*<\/FormActions>/, "머리의 꺼진 「점검 추가」 곁에 이유가 없다");
 });
 
-test("ORB-316 persons 2(H-19) 관측 일감의 꺼진 「… 카드 만들기」: 그 단추 줄 바로 아래 이유 한 줄", () => {
+test("ORB-316 persons 2(H-19) 모니터링 이슈의 꺼진 「… 카드 만들기」: 그 단추 줄 바로 아래 이유 한 줄", () => {
   const o = ui("pages/observe.tsx");
   assert.match(o, /\{a\.name\} 카드 만들기\n\s*<\/ActionButton>\n\s*\)\)\}\n\s*<\/div>\n[^\n]*\n\s*\{d\.actions\.length > 0 && <Why id="action-card-why" why=\{actWhy\} \/>\}/);
 });

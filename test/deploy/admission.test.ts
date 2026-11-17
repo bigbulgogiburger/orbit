@@ -34,7 +34,7 @@ test("deploy goes without a budget: unset, zero, hard-reached, unpriced and unse
     if (kind === "unsettled") startRun(app, { kind: "delegate", projectId: p.id, brain: "codex" });
     // 위임은 그 예산으로 막히는데(같은 창·같은 범위) 배포는 통과한다.
     const delegate = budgetAdmission(app, { kind: "delegate", projectId: p.id, agentId: null, trigger: "human" });
-    assert.equal(delegate.ok, false, `${kind}: 준비 — 위임은 막혀야 한다`);
+    assert.equal(delegate.ok, false, `${kind}: 준비 - 위임은 막혀야 한다`);
     assert.deepEqual(budgetAdmission(app, request(p.id)), { ok: true }, kind);
     assert.deepEqual(admit(app, request(p.id)), { ok: true }, kind);
   }
@@ -56,12 +56,12 @@ test("a deploy run is not a brain run: no ledger row, not unsettled, does not us
   const r = startRun(app, { kind: "manual", projectId: p.id, refs: { deploy: true } });
   assert.deepEqual(unsettledRuns(app, { scope: "global", scopeId: null }), [], "도는 배포가 위임을 '미정산'으로 막았다");
   endRun(app, r.id, { status: "succeeded", outcome: "deploy-succeeded", usage: zero, costUsd: 0, costStatus: "reported" });
-  assert.equal(costOfRun(app, r.id), null, "배포 run 이 두뇌 원장에 들었다");
+  assert.equal(costOfRun(app, r.id), null, "배포 run 이 모델 원장에 들었다");
   // 실행 횟수 한도 1 — 배포를 했어도 위임 1번은 아직 들어간다.
   assert.deepEqual(budgetAdmission(app, { kind: "delegate", projectId: p.id, agentId: null, trigger: "human" }), { ok: true });
 });
 
-test("old deploy ledger rows also stop counting wall time once repaired — a wall-time budget no longer blocks brain runs (Codex C1 r1)", () => {
+test("old deploy ledger rows also stop counting wall time once repaired - a wall-time budget no longer blocks brain runs (Codex C1 r1)", () => {
   const app = memApp(); const p = createProject(app, { name: "old-wall" }, "test");
   createBudget(app, { scope: "global", metric: "wall_ms", window: "day", limit: 1000 }, "test");
   const r = startRun(app, { kind: "manual", projectId: p.id, refs: { deploy: true } });
@@ -90,7 +90,7 @@ test("old deploy ledger rows from before ORB-235 are repaired by an appended fix
   const day = { start: app.now().toISOString().slice(0, 10) + "T00:00:00.000Z", end: "9999-12-31T00:00:00.000Z" };
   assert.equal(usageSum(app, scope, day.start, day.end).runs, 1, "준비: 옛 줄이 실행 1번으로 세어져야 한다");
   assert.equal(repairLedger(app), 1);
-  assert.equal(usageSum(app, scope, day.start, day.end).runs, 0, "옛 배포 줄이 아직 두뇌 실행 횟수를 쓴다");
+  assert.equal(usageSum(app, scope, day.start, day.end).runs, 0, "옛 배포 줄이 아직 모델 실행 횟수를 쓴다");
   assert.equal(costOfRun(app, r.id)?.status, "none");
   assert.equal(repairLedger(app), 0, "다시 부르면 또 고쳤다");
   assert.ok(all<{ detail: string }>(app.db, "SELECT detail FROM audit WHERE action = 'budget.ledger.fix'").some((a) => a.detail.includes("ORB-235 배포 run")));
@@ -113,6 +113,6 @@ test("a hard incident opened by an already-repaired old deploy row (old view sti
   a.db.prepare("INSERT INTO budget_incidents (id, budget_id, window_key, level, opened_at) VALUES (?, ?, ?, 'hard', ?)").run("inc-old-hard", b.id, now.slice(0, 10), now);
   assert.equal(all(a.db, "SELECT 1 FROM budget_incidents WHERE resolved_at IS NULL AND level = 'hard'").length, 1, "준비: 열린 hard 사건");
   const again = diskApp(home); // 다시 열기 — 새로 고칠 줄은 없지만 사건을 다시 본다
-  assert.deepEqual(budgetAdmission(again, { kind: "delegate", projectId: p.id, agentId: null, trigger: "human" }), { ok: true }, "보정된 옛 배포 줄로 열린 멈춤이 남아 맡기기를 막는다");
+  assert.deepEqual(budgetAdmission(again, { kind: "delegate", projectId: p.id, agentId: null, trigger: "human" }), { ok: true }, "보정된 옛 배포 줄로 열린 멈춤이 남아 위임을 막는다");
   assert.deepEqual(all<{ resolution: string }>(again.db, "SELECT resolution FROM budget_incidents WHERE level = 'hard'").map((x) => x.resolution), ["ledger-fix"]);
 });

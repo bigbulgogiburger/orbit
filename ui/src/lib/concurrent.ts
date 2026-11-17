@@ -58,7 +58,7 @@ export function errorNext(e: unknown): ErrorNext | null {
 }
 
 /** 편집 칸 충돌 띠 — 무엇을 누르면 어떻게 되는지까지. */
-export const CONFLICT_NOTICE = "다른 곳에서 바뀌었어요 — 「새로 읽기」를 누르면 새 값을 받아요(지금 고친 것은 사라져요).";
+export const CONFLICT_NOTICE = "다른 곳에서 바뀌었어요 - 「새로 읽기」를 누르면 새 값을 받아요(지금 고친 것은 사라져요).";
 
 /** 열려 있던 같은 카드·같은 판이 답으로 닫혔는가(만료·대체는 답이 아니다). */
 export type ApprovalMark = { id: string; version: number; status: string };
@@ -87,7 +87,7 @@ export function watchDone(s: AnswerWatch, ok: boolean): { state: AnswerWatch; no
   return { state: { ...s, last, sending: null, held: false }, notify: !ok && s.held };
 }
 
-export const ANSWERED_ELSEWHERE = "다른 곳에서 먼저 답했어요 — 카드를 새로 읽었어요";
+export const ANSWERED_ELSEWHERE = "다른 곳에서 먼저 답했어요 - 카드를 새로 읽었어요";
 
 /**
  * 고르던 배포 대상이 다시 읽은 목록에서 쓸 수 없게 됐으면(꺼짐·보관·지우는 중) 그 이름. 아니면 null.
@@ -99,7 +99,7 @@ export function lostTargetName(all: readonly { id: string; name: string }[], usa
   if (id === null || id === "" || usable.some((t) => t.id === id)) return null;
   return all.find((t) => t.id === id)?.name ?? "고르던 대상";
 }
-export const lostTargetText = (name: string): string => `고르던 배포 대상 '${name}'${josa(name, "을", "를")} 지금은 쓸 수 없어요(다른 곳에서 꺼졌거나 다시 확인이 필요해요) — 다른 대상을 고르거나 설정에서 확인해 주세요.`;
+export const lostTargetText = (name: string): string => `고르던 배포 대상 '${name}'${josa(name, "을", "를")} 지금은 쓸 수 없어요(다른 곳에서 꺼졌거나 다시 확인이 필요해요) - 다른 대상을 고르거나 설정에서 확인해 주세요.`;
 
 /**
  * 미뤄 둔 배포 거절 알림을 어떻게 할까(ORB-314 Codex d6) — 카드 안 오류 줄이 실제로 그 거절(번호 seq)을 그렸을 때만 버린다.

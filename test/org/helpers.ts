@@ -42,7 +42,7 @@ export function throwsCode(fn: () => unknown, code: ErrorCode, label = ""): void
     fn,
     (e: unknown) => {
       assert.ok(e instanceof OrbitError, `OrbitError 가 아니다: ${String(e)} ${label}`);
-      assert.equal(e.code, code, `${label} — ${e.message}`);
+      assert.equal(e.code, code, `${label} - ${e.message}`);
       return true;
     },
     label,
@@ -55,7 +55,7 @@ export async function rejectsCode(fn: () => Promise<unknown>, code: ErrorCode, l
     fn,
     (e: unknown) => {
       assert.ok(e instanceof OrbitError, `OrbitError 가 아니다: ${String(e)} ${label}`);
-      assert.equal(e.code, code, `${label} — ${e.message}`);
+      assert.equal(e.code, code, `${label} - ${e.message}`);
       return true;
     },
     label,

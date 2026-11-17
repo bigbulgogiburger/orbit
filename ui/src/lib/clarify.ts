@@ -35,7 +35,7 @@ export type ClarifySession = {
 export type TurnResult = "asked" | "answered" | "drafted" | "fallback-ask" | "fallback-draft" | "held" | "failed";
 
 export const CLARIFY_RUN_LABEL = "에이전트 만들기 대화";
-export const NO_TOOL_GUARANTEE = "설명해서 만들기는 Claude Code 나 Codex 두뇌가 있어야 해요 — 지금은 양식으로 바로 만들 수 있어요.";
+export const NO_TOOL_GUARANTEE = "설명해서 만들기는 Claude Code 나 Codex 모델이 있어야 해요 - 지금은 양식으로 바로 만들 수 있어요.";
 export const FORM_INSTEAD = "양식으로 직접";
 export const INSTRUCTIONS_MAX = 8000;
 export const CONFLICT_TEXT = "다른 곳에서 먼저 바뀌었어요"; // 알림 옆에 「새로 읽기」 단추가 붙는다(ORB-256) — 글에 다시 쓰지 않는다
@@ -81,7 +81,7 @@ export function detectLines(detected: DetectedBrain[] | null): string[] {
   for (const kind of ["claude-code", "codex"] as const) {
     const d = detected.find((x) => x.kind === kind);
     if (d === undefined || !d.found) out.push(`이 PC 에서 ${DETECT_LABEL[kind]} 를 찾지 못했어요.`);
-    else if (detectView(d) !== "ready") out.push(`${DETECT_LABEL[kind]} 는 찾았지만 로그인이 확인되지 않았어요 — 터미널에서 ${CLI_NAME[kind]} 로 로그인해 주세요.`);
+    else if (detectView(d) !== "ready") out.push(`${DETECT_LABEL[kind]} 는 찾았지만 로그인이 확인되지 않았어요 - 터미널에서 ${CLI_NAME[kind]} 로 로그인해 주세요.`);
   }
   return out;
 }
@@ -122,7 +122,7 @@ export function hiddenChatLines(chat: readonly Pick<ClarifyLine, "held" | "text"
 }
 
 /** 막힌 대화의 보내기를 끈 이유(ORB-320 8) — 막힌 채 보내면 보류 실행·경보만 쌓인다. */
-export const STUCK_WHY = "막힌 이유를 먼저 풀어 주세요 — 풀었으면 「다시 보낼게요」를 누른 뒤 보내요.";
+export const STUCK_WHY = "막힌 이유를 먼저 풀어 주세요 - 풀었으면 「다시 보낼게요」를 누른 뒤 보내요.";
 
 /** 막힌 줄이 예산 미설정이면 그 자리에 '지금 정하기'(#/budget) 링크를 그린다(ORB-206) — 코드가 BUDGET_UNSET 일 때만. */
 export const budgetLink = (c: Pick<ClarifyLine, "held" | "code">): boolean => c.held === true && c.code === "BUDGET_UNSET";
@@ -130,7 +130,7 @@ export const budgetLink = (c: Pick<ClarifyLine, "held" | "code">): boolean => c.
 /** 띠의 막힘을 풀러 가는 길(ORB-314 재확인 11 — 모두 멈춤이면 하트비트). 예산 미설정은 '지금 정하기'가 따로 있어 뺀다. */
 export const bandSteps = (c: Pick<ClarifyLine, "held" | "code">, estop?: EstopCtx): NextStep[] => (c.held === true && !budgetLink(c) ? liftSteps(nextSteps(c.code), estop) : []);
 /** 막힌 띠의 글 — 모두 멈춤으로 멈춘 대화인데 지금은 풀렸으면 '끈 뒤 다시 보내 주세요' 대신 그때 일로(ORB-324). 모르면 저장된 글 그대로. */
-export const ESTOP_BAND_PAST = `그때 모두 멈춤 중이라 멈췄어요 — ${ESTOP_PAST_TAIL.replace("다시 해 주세요", "다시 보내 주세요")}`;
+export const ESTOP_BAND_PAST = `그때 모두 멈춤 중이라 멈췄어요 - ${ESTOP_PAST_TAIL.replace("다시 해 주세요", "다시 보내 주세요")}`;
 export const bandText = (c: Pick<ClarifyLine, "held" | "code" | "text">, estopNow: boolean | undefined): string => (c.held === true && c.code === "ESTOP" && estopNow === false ? ESTOP_BAND_PAST : c.text); // GUARD:orb324-band-past
 
 /**
@@ -139,9 +139,9 @@ export const bandText = (c: Pick<ClarifyLine, "held" | "code" | "text">, estopNo
  */
 export function turnNotice(r: TurnResult, last?: Pick<ClarifyLine, "held" | "code">): { text: string; tone: "ok" | "warn" | "bad" | "info" } | null {
   if (r === "held" && last?.held === true && typeof last.code === "string") return null;
-  if (r === "held") return { text: "멈췄어요 — 모두 멈춤·예산을 확인한 뒤 다시 보내 주세요", tone: "warn" };
-  if (r === "failed") return { text: "대화를 이어 가지 못했어요 — 다시 보내 주세요", tone: "bad" };
-  if (r === "fallback-ask" || r === "fallback-draft") return { text: "두뇌 답을 받지 못해 Orbit 이 대신 물었어요", tone: "info" };
+  if (r === "held") return { text: "멈췄어요 - 모두 멈춤·예산을 확인한 뒤 다시 보내 주세요", tone: "warn" };
+  if (r === "failed") return { text: "대화를 이어 가지 못했어요 - 다시 보내 주세요", tone: "bad" };
+  if (r === "fallback-ask" || r === "fallback-draft") return { text: "모델 답을 받지 못해 Orbit 이 대신 물었어요", tone: "info" };
   return null;
 }
 
@@ -163,8 +163,8 @@ export function runKindText(r: { kind: string; refs?: Record<string, unknown> | 
 
 // ── 일감 대화(ORB-198) ──
 
-export const WORK_CHAT_RUN_LABEL = "일감 대화";
-export const CREATE_WORK_INSTEAD = "일감을 직접 만들어 맡기기";
+export const WORK_CHAT_RUN_LABEL = "이슈 대화";
+export const CREATE_WORK_INSTEAD = "이슈를 직접 만들어 위임";
 export const NEW_CHAT_HINT = "새 대화를 시작해 주세요";
 export const WORK_DRAFT_KEYS = ["title", "body", "kind", "priority"] as const;
 export type WorkCommitBody = { title: string; body: string; kind: string; priority: string };
@@ -183,7 +183,7 @@ export function commitBody(f: WorkCommitBody): WorkCommitBody {
 /** 코드 읽기 안내 — 일감 대화에서만. 읽지 않으면 이유를 함께. */
 export function readNotice(s: Pick<ClarifySession, "purpose" | "repo">): { text: string; tone: "info" | "warn" } | null {
   if (s.purpose !== "work" || !s.repo) return null;
-  if (s.repo.read) return { text: "코드를 읽으며 진행해요 — 기본 브랜치 사본을 읽기만 해요(Read·Grep·Glob)", tone: "info" };
+  if (s.repo.read) return { text: "코드를 읽으며 진행해요 - 기본 브랜치 사본을 읽기만 해요(Read·Grep·Glob)", tone: "info" };
   return { text: `코드를 읽지 않고 진행해요(${s.repo.reason ?? "조건이 맞지 않아요"})`, tone: "warn" };
 }
 
@@ -197,14 +197,14 @@ export function readNextStep(s: Pick<ClarifySession, "purpose" | "repo" | "proje
   if (s.purpose !== "work" || !s.repo || s.repo.read) return null;
   const reason = s.repo.reason ?? "";
   const project = s.projectId ? `#/projects/${encodeURIComponent(s.projectId)}` : null;
-  if (reason.startsWith("이 두뇌는 Claude Code 가 아니에요")) return { text: "코드를 읽게 하려면 이 에이전트의 두뇌를 Claude Code 로 바꾼 뒤 새 대화를 시작해 주세요(이 대화는 시작할 때의 두뇌를 계속 써요)", href: `#/agents/${encodeURIComponent(agentId)}`, focus: AGENT_BRAIN_FIELD };
-  if (reason.startsWith("이 두뇌의 읽기 전용 확인")) return { text: "코드를 읽게 하려면 두뇌 화면에서 이 두뇌의 읽기 전용 확인을 다시 돌려 주세요", href: "#/brains" };
+  if (/^이 (?:두뇌는|모델은) Claude Code 가 아니에요/.test(reason)) return { text: "코드를 읽게 하려면 이 에이전트의 모델을 Claude Code 로 바꾼 뒤 새 대화를 시작해 주세요(이 대화는 시작할 때의 모델을 계속 써요)", href: `#/agents/${encodeURIComponent(agentId)}`, focus: AGENT_BRAIN_FIELD };
+  if (/^이 (?:두뇌|모델)의 읽기 전용 확인/.test(reason)) return { text: "코드를 읽게 하려면 모델 화면에서 이 모델의 읽기 전용 확인을 다시 돌려 주세요", href: "#/brains" };
   if (project && (reason.startsWith("프로젝트에 승인된 저장소가 없어요") || reason.startsWith("프로젝트에 저장소가 여럿이에요"))) return { text: "코드를 읽게 하려면 프로젝트에 저장소를 하나만 붙여 주세요", href: project };
-  if (project && reason.startsWith("기본 브랜치(")) return { text: "코드를 읽게 하려면 프로젝트의 '지켜볼 가지'를 저장소에 있는 가지로 맞춰 주세요", href: project };
+  if (project && reason.startsWith("기본 브랜치(")) return { text: "코드를 읽게 하려면 프로젝트의 '감시 branch'를 저장소에 있는 branch 로 맞춰 주세요", href: project };
   return null;
 }
 
-export const turnsText = (s: Pick<ClarifySession, "turns" | "maxTurns">): string | null => (typeof s.turns === "number" && typeof s.maxTurns === "number" ? `두뇌 턴 ${s.turns}/${s.maxTurns}` : null);
+export const turnsText = (s: Pick<ClarifySession, "turns" | "maxTurns">): string | null => (typeof s.turns === "number" && typeof s.maxTurns === "number" ? `모델 턴 ${s.turns}/${s.maxTurns}` : null);
 export const turnsFull = (s: Pick<ClarifySession, "turns" | "maxTurns">): boolean => typeof s.turns === "number" && typeof s.maxTurns === "number" && s.turns >= s.maxTurns;
 
 /** 에이전트의 이어 갈 대화 — 열린(open·drafted) 것 하나. */
@@ -213,17 +213,17 @@ export const openWorkSession = (xs: readonly ClarifySession[]): ClarifySession |
 export type CommitResult = { workItemId: string; delegate: { runId: string | null; status: string; hold: string | null } };
 /** 맡기기 결과 글 — 보류여도 일감은 남는다. */
 export function commitText(r: CommitResult): { text: string; tone: "ok" | "warn"; action?: { label: string; run: () => void } } {
-  if (r.delegate.hold === null && r.delegate.runId !== null) return { text: "일감을 만들고 맡겼어요 — 실행 상태는 아래에서 봐요", tone: "ok" };
+  if (r.delegate.hold === null && r.delegate.runId !== null) return { text: "이슈를 만들고 맡겼어요 - 실행 상태는 아래에서 봐요", tone: "ok" };
   // 코드 접두는 떼고 예산이면 「예산 보기」(ORB-314 I-04) — 일감 화면 「담당에게 맡기기」와 같은 알림
-  return heldToast(r.delegate.hold ?? "이유를 알 수 없어요", "일감은 만들었고 맡기기는 보류됐어요");
+  return heldToast(r.delegate.hold ?? "이유를 알 수 없어요", "이슈는 만들었고 위임은 보류됐어요");
 }
 
 /** HOLD 로 대화를 못 연 이유가 "대화할 두뇌 없음" 이면 일감을 직접 만드는 길을 보인다. */
-export const noChatBrain = (message: string): boolean => /대화할 수 있는 두뇌가 없어요/.test(message);
+export const noChatBrain = (message: string): boolean => /대화할 수 있는 (?:두뇌가|모델이) 없어요/.test(message);
 
 // ── 대화 입력(ORB-208) ──
 
-export const VIEWER_CHAT_NOTE = "결정 권한이 있는 사람만 대화하고 맡길 수 있어요 — 지난 대화는 읽을 수 있어요";
+export const VIEWER_CHAT_NOTE = "결정 권한이 있는 사람만 대화하고 위임할 수 있어요 - 지난 대화는 읽을 수 있어요";
 export const ENTER_HINT = "Enter 로 보내고 Shift+Enter 로 줄을 바꿔요";
 export type EnterKey = { key: string; shiftKey: boolean; isComposing?: boolean; keyCode?: number; repeat?: boolean };
 /**
@@ -258,10 +258,10 @@ export function agentFormWhy(v: Readonly<Record<string, string | boolean>>, owne
   if (v.projectId !== "") {
     // 한 프로젝트에 담당은 하나 — 만든 뒤 거절되기 전에 그 자리에서 이유와 다른 길(ORB-292 B-25). 서버도 같은 판단으로 거절한다.
     const lead = v.role === "lead" ? agents.find((a) => a.role === "lead" && a.projectId === v.projectId && a.status !== "retired") : undefined;
-    return lead === undefined ? null : `이 프로젝트에는 이미 담당 ${lead.name}${josa(lead.name, "이", "가")} 있어요 — 역할을 구현·리뷰 등으로 바꾸면 만들 수 있어요`;
+    return lead === undefined ? null : `이 프로젝트에는 이미 담당 ${lead.name}${josa(lead.name, "이", "가")} 있어요 - 역할을 구현·리뷰 등으로 바꾸면 만들 수 있어요`;
   }
-  if (v.role === "lead") return "담당은 맡을 프로젝트를 골라야 해요 — 프로젝트를 고르거나 역할을 바꿔 주세요";
-  if (!owner) return "프로젝트를 골라 주세요 — 프로젝트 없는 에이전트(전사)는 전체 owner 만 만들 수 있어요";
+  if (v.role === "lead") return "담당은 맡을 프로젝트를 골라야 해요 - 프로젝트를 고르거나 역할을 바꿔 주세요";
+  if (!owner) return "프로젝트를 골라 주세요 - 프로젝트 없는 에이전트(전사)는 전체 owner 만 만들 수 있어요";
   return null;
 }
 

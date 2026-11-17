@@ -77,7 +77,7 @@ function delivered(app: App, notificationId: string, channelId: string): boolean
 }
 
 /** 보내기 직전 표식 — 결과를 받기 전에 죽거나 겹쳐 불려도 "모름"으로 남아 다시 보내지 않는다. 결과가 오면 덮어쓴다. */
-const IN_FLIGHT = "보내는 중 — 결과를 아직 몰라요(다시 보내지 않아요)";
+const IN_FLIGHT = "보내는 중 — 결과를 아직 몰라요(다시 보내지 않아요)"; // DB detail 로 저장·비교하는 고정 표지 — 바꾸지 않는다(ORB-340)
 
 /** 429 등 미배송이 확실한 중단만 되돌린다. 상대가 받았는지 모르는 배송은 ambiguous를 그대로 둔다. */
 function deferUnsent(app: App, channelId: string, ns: Notification[], digestDate?: string): void {
@@ -221,7 +221,7 @@ export async function flushDigests(app: App, opts: SendOpts = {}): Promise<{ cha
     const o = digestOutgoing(app, ns);
     for (const n of ns) recordDelivery(app, n.id, ch.id, "ambiguous", IN_FLIGHT);
     const r = await sendKind(app, ch, o, null, opts);
-    const detail = maskOut(app, `묶음(${ns.length}건)으로 보냄 — ${r.detail}`);
+    const detail = maskOut(app, `묶음(${ns.length}건)으로 보냄 - ${r.detail}`);
     if (r.retryOnRestart) deferUnsent(app, ch.id, ns, digestDate);
     else for (const n of ns) recordDelivery(app, n.id, ch.id, r.status, detail);
     app.bus.emit("channel", { id: ch.id });
@@ -239,7 +239,7 @@ export async function testChannel(app: App, id: string, actor: string, opts: Sen
     kind: "gateway.test",
     severity: "info",
     title: "Orbit 시험 발송",
-    body: `창구 '${ch.name}' 로 알림이 잘 가는지 보는 시험이에요. 메신저로는 알림과 '보류'만 해요 — 승인·거절은 Orbit 웹에서.`,
+    body: `알림 채널 '${ch.name}' 로 알림이 잘 가는지 보는 시험이에요. 메신저로는 알림과 '보류'만 해요 - 승인·거절은 Orbit 웹에서.`,
     ref: null,
     at: app.now().toISOString(),
   });

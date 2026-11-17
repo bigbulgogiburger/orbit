@@ -14,7 +14,7 @@ import { decide, mergeWorld, gateOf, throwsCode, web } from "./helpers.ts";
 
 after(cleanup);
 
-test("열린 필수 AI 지적은 HOLD — 사람이 '수용'으로 처리하면 풀린다, 두 번 처리·신원 미확인 처리 기록은 안 된다", async () => {
+test("열린 필수 AI 지적은 HOLD - 사람이 '수용'으로 처리하면 풀린다, 두 번 처리·신원 미확인 처리 기록은 안 된다", async () => {
   const w = await mergeWorld({ check: "pass", review: "required-only" });
   (await decide(w));
   const g = (await gateOf(w));
@@ -62,13 +62,13 @@ test("reject: 실패한 검사·읽지 못한 기록 파일은 HOLD", async () =
   assert.ok(g2.blockers.some((b) => b.code === "CORRUPT"), JSON.stringify(g2.blockers));
 });
 
-test("reject: 안전하지 않은 대상 가지 이름은 400, 없는 가지는 NO_TARGET(HOLD)", async () => {
+test("reject: 안전하지 않은 대상 branch 이름은 400, 없는 branch 는 NO_TARGET(HOLD)", async () => {
   const w = await mergeWorld();
   for (const t of ["-x", "../evil", "refs/heads/a..b", "main.lock", "a//b", ".hidden", "a b"]) (await throwsCode(async () => (await gateOf(w, { targetRef: t })), "BAD_INPUT"));
   const g = (await gateOf(w, { targetRef: "release" }));
   assert.equal(g.verdict, "HOLD");
   assert.deepEqual(g.blockers.map((b) => b.code), ["NO_TARGET"]);
-  assert.deepEqual([...g.branches].sort(), ["refs/heads/feat", "refs/heads/main"], "없는 대상이어도 고를 가지 목록은 보여야 한다");
+  assert.deepEqual([...g.branches].sort(), ["refs/heads/feat", "refs/heads/main"], "없는 대상이어도 고를 branch 목록은 보여야 한다");
   // 다른 프로젝트의 이름으로 이 저장소를 부르면 거절
   const other = createProject(w.app, { name: "옆집" }, "test");
   (await throwsCode(async () => (await mergeGate(w.app, { projectId: other.id, path: w.path })), "NOT_FOUND"));

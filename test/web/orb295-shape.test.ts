@@ -9,20 +9,20 @@ import { workTitleView } from "../../ui/src/lib/work-title.ts";
 
 const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 
-test("ORB-295 Z-23·S55 원천 지우기 확인창은 다른 되돌릴 수 없는 일과 같은 모양 — '…을 지울까요?' + 사라지는 것 + 빨강 행동 이름 단추", () => {
+test("ORB-295 Z-23·S55 소스 지우기 확인창은 다른 되돌릴 수 없는 일과 같은 모양 - '…을 지울까요?' + 사라지는 것 + 빨강 행동 이름 단추", () => {
   const c = observeSourceDeleteConfirm("운영 서버");
-  assert.equal(c.title, "운영 서버 원천을 지울까요?");
-  assert.equal(c.label, "원천 지우기");
-  assert.match(c.body, /금고에 넣어 둔 이 원천의 인증/); assert.match(c.body, /되돌릴 수 없어요/); assert.match(c.body, /관측 일감·진단 기록은 남아요/);
+  assert.equal(c.title, "운영 서버 소스를 지울까요?");
+  assert.equal(c.label, "소스 지우기");
+  assert.match(c.body, /시크릿 저장소에 넣어 둔 이 소스의 인증/); assert.match(c.body, /되돌릴 수 없어요/); assert.match(c.body, /모니터링 이슈·진단 기록은 남아요/);
   // 다른 확인창과 같은 꼴: 제목은 '…까요?', 단추는 '계속'이 아닌 행동 이름
   for (const t of [c.title, secretDeleteConfirm("토큰").title, retireConfirm("리드").title]) assert.match(t, /까요\?$/);
   const obs = ui("pages/observe.tsx");
-  const btn = obs.slice(obs.indexOf("confirmTitle={observeSourceDeleteConfirm(s.name).title}") - 120, obs.indexOf("원천 지우기\n"));
+  const btn = obs.slice(obs.indexOf("confirmTitle={observeSourceDeleteConfirm(s.name).title}") - 120, obs.indexOf("소스 지우기\n"));
   assert.match(btn, /<ActionButton variant="ghost" className="text-bad hover:text-bad" danger/);
   assert.match(btn, /confirm=\{observeSourceDeleteConfirm\(s\.name\)\.body\}/);
   assert.match(btn, /confirmLabel=\{observeSourceDeleteConfirm\(s\.name\)\.label\}/);
-  assert.doesNotMatch(obs, /원천 제거|confirm="원천 연결과 금고 인증을 지워요/, "옛 '확인해 주세요·계속' 확인창이 남았다");
-  assert.match(obs, /<Button className="rounded-full" onClick=\{\(\) => \{ onNotice\(""\); close\(true\); \}\}><Plus \/> 원천 더하기<\/Button>/, "「원천 더하기」만 아이콘이 없다");
+  assert.doesNotMatch(obs, /소스 제거|confirm="소스 연결과 시크릿 저장소 인증을 지워요/, "옛 '확인해 주세요·계속' 확인창이 남았다");
+  assert.match(obs, /<Button className="rounded-full" onClick=\{\(\) => \{ onNotice\(""\); close\(true\); \}\}><Plus \/> 소스 추가<\/Button>/, "「소스 추가」만 아이콘이 없다");
 });
 
 test("ORB-295 J-36·S17 머리: 주 단추 크기는 PageHeader 한 곳에서 32px, 제목과 단추를 나란히 두는 것은 넓은 화면부터", () => {
@@ -37,7 +37,7 @@ test("ORB-295 J-36·S17 머리: 주 단추 크기는 PageHeader 한 곳에서 32
 
 test("ORB-295 J-36 상태 칩: 같은 '격리 아님'은 같은 색, 트래커 있음·없음·확인 불가는 기호+글자", () => {
   const exec = ui("pages/exec.tsx");
-  const iso = exec.slice(exec.indexOf("function Isolation"), exec.indexOf("/** 검진 실패 원문"));
+  const iso = exec.slice(exec.indexOf("function Isolation"), exec.indexOf("/** 헬스 체크 실패 원문"));
   assert.match(iso, /<Tone tone="warn">/);
   assert.doesNotMatch(iso, /kind === "ssh" \? "warn" : "muted"/, "local 회색·ssh 주황");
   const tr = ui("pages/trackers.tsx");
@@ -46,7 +46,7 @@ test("ORB-295 J-36 상태 칩: 같은 '격리 아님'은 같은 색, 트래커 �
   assert.match(tr, /<span aria-hidden="true">\{t\.tokenPresent \? "✓" : "!"\}<\/span> \{t\.tokenPresent \? "환경변수 있음" : "환경변수 비어 있음"\}/);
 });
 
-test("ORB-295 K-50 칸 안 주 단추는 오른쪽 아래 한 규칙(FormActions) — 이유 줄은 단추 줄 아래 오른쪽", () => {
+test("ORB-295 K-50 칸 안 주 단추는 오른쪽 아래 한 규칙(FormActions) - 이유 줄은 단추 줄 아래 오른쪽", () => {
   const c = ui("components/common.tsx");
   assert.match(c, /export function FormActions[\s\S]{0,400}"flex flex-wrap items-center justify-end gap-2 \[&>p\]:order-last \[&>p\]:basis-full \[&>p\]:text-right"/, "이유 줄이 단추 사이에 끼면 단추 줄이 갈라진다(order-last)");
   const memo = ui("pages/memory.tsx");
@@ -58,25 +58,25 @@ test("ORB-295 K-50 칸 안 주 단추는 오른쪽 아래 한 규칙(FormActions
   assert.match(sd, /<FormActions><ActionButton className="rounded-full" disabled=\{editWhy !== null\}[\s\S]*?제안하기<\/ActionButton><\/FormActions>/);
   assert.doesNotMatch(sd, /className="ml-2" disabled=\{!d\.busy\}/);
   // ORB-316 K-50: 오브 칸도 FormActions — 주 단추 「두뇌에게 맡기기」가 맨 오른쪽, 이유 줄은 단추 줄 아래 오른쪽
-  assert.match(ui("pages/org.tsx"), /<FormActions><Button variant="outline" disabled=\{busy\} onClick=\{\(\) => void act\("reset"\)\}>기본으로<\/Button><Button variant="secondary"[^\n]*?>적용<\/Button><Button disabled=\{busy \|\| !prompt\.trim\(\)[^\n]*?"두뇌에게 맡기기"\}<\/Button>\n\s*<Why id="orb-why" why=\{idleWhy\} \/><\/FormActions>/, "오브 칸 「두뇌에게 맡기기」");
+  assert.match(ui("pages/org.tsx"), /<FormActions><Button variant="outline" disabled=\{busy\} onClick=\{\(\) => void act\("reset"\)\}>기본으로<\/Button><Button variant="secondary"[^\n]*?>적용<\/Button><Button disabled=\{busy \|\| !prompt\.trim\(\)[^\n]*?"모델에게 위임"\}<\/Button>\n\s*<Why id="orb-why" why=\{idleWhy\} \/><\/FormActions>/, "오브 칸 「모델에게 위임」");
   // 스킬 만들기 대화가 비었을 때 빈 상태
   assert.match(sd, /\{detail\.chat\.length === 0 && <EmptyState compact title="아직 대화가 없어요"/);
 });
 
-test("ORB-295 S18 workTitleView: 관측 일감은 경로를 맨 앞으로 — 앞부분이 같은 제목끼리 구별된다, 다른 일감·경로 없음은 그대로", () => {
-  const a = workTitleView("관측: ERROR request failed method=GET path=/api/orders status=500");
-  const b = workTitleView("관측: ERROR request failed method=GET path=/api/users status=500");
-  assert.equal(a, "관측 /api/orders · ERROR request failed method=GET path=/api/orders status=500");
+test("ORB-295 S18 workTitleView: 모니터링 이슈는 경로를 맨 앞으로 - 앞부분이 같은 제목끼리 구별된다, 다른 이슈·경로 없음은 그대로", () => {
+  const a = workTitleView("모니터링: ERROR request failed method=GET path=/api/orders status=500");
+  const b = workTitleView("모니터링: ERROR request failed method=GET path=/api/users status=500");
+  assert.equal(a, "모니터링 /api/orders · ERROR request failed method=GET path=/api/orders status=500");
   assert.notEqual(a.slice(0, 20), b.slice(0, 20), "좁은 화면에서 보이는 앞부분이 같다");
-  assert.equal(workTitleView("관측: ERROR — GET /health 503"), "관측 /health · ERROR — GET /health 503");
-  assert.equal(workTitleView('관측: warn url="/v1/pay" timeout'), "관측 /v1/pay · warn url=\"/v1/pay\" timeout");
-  assert.equal(workTitleView("관측: 디스크가 가득 찼어요"), "관측: 디스크가 가득 찼어요");
-  assert.equal(workTitleView("로그인 화면 /login 고치기"), "로그인 화면 /login 고치기", "관측이 아닌 일감은 건드리지 않는다");
+  assert.equal(workTitleView("모니터링: ERROR - GET /health 503"), "모니터링 /health · ERROR - GET /health 503");
+  assert.equal(workTitleView('모니터링: warn url="/v1/pay" timeout'), "모니터링 /v1/pay · warn url=\"/v1/pay\" timeout");
+  assert.equal(workTitleView("모니터링: 디스크가 가득 찼어요"), "모니터링: 디스크가 가득 찼어요");
+  assert.equal(workTitleView("로그인 화면 /login 고치기"), "로그인 화면 /login 고치기", "모니터링이 아닌 이슈는 건드리지 않는다");
   const work = ui("pages/work.tsx");
   assert.match(work, /title=\{w\.title\}>\{workTitleView\(w\.title\)\}<\/span>/, "원문 제목은 툴팁에 그대로");
 });
 
-test("ORB-295 Z-15 맡기기 후보 줄: 검사 결과는 한국어, 해시는 고정폭 — 모르는 상태·실패 줄은 바꾸지 않는다", () => {
+test("ORB-295 Z-15 위임 후보 줄: 검사 결과는 한국어, 해시는 고정폭 - 모르는 상태·실패 줄은 바꾸지 않는다", () => {
   const ok = runLine({ kind: "delegate", status: "succeeded", outcome: "candidate", summary: "후보 b2b7fbf3eaaa · 검사 PASS · 결정 카드 v1", error: null });
   assert.deepEqual(ok, { text: "후보 b2b7fbf3eaaa · 검사 통과 · 결정 카드 v1", code: null, reason: null, reasonCode: null, hash: "b2b7fbf3eaaa" });
   assert.equal(runLine({ kind: "delegate", status: "succeeded", outcome: "candidate", summary: "후보 b2b7fbf3eaaa · 검사 FAILED · 리뷰 있음 · 결정 카드 v2", error: null }).text, "후보 b2b7fbf3eaaa · 검사 실패 · 리뷰 있음 · 결정 카드 v2");
@@ -97,7 +97,7 @@ test("ORB-295 S19·H-21·S01·S28 안내 문장은 비례 글꼴, 다크에서 �
   assert.match(ui("lib/store.ts"), /document\.documentElement\.classList\.toggle\("dark", dark\)/, "다크 표지가 html 에 붙지 않으면 위 규칙이 안 듣는다");
 });
 
-test("ORB-295 S46 시험 문장 저장 뒤 '시험' 탭에 머문다 — 탭은 대화마다 기억, 저장하면 시험 탭으로", () => {
+test("ORB-295 S46 시험 문장 저장 뒤 '시험' 탭에 머문다 - 탭은 대화마다 메모리, 저장하면 시험 탭으로", () => {
   const sd = ui("pages/skill-draft.tsx");
   assert.match(sd, /const draftTab = new Map<string, string>\(\);/);
   assert.match(sd, /const \[tab, setTabState\] = useState\(\(\) => draftTab\.get\(d\.id\) \?\? "draft"\);/);

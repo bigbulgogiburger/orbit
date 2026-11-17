@@ -19,7 +19,7 @@ async function orbit(env: NodeJS.ProcessEnv, ...args: string[]): Promise<Run> {
   return { code, out: out.join(""), err: err.join("") };
 }
 
-test("orbit tracker: add·list·sync·remove — 틀린 저장소 이름 2, gh 없음 2(사용 불가), 모르는 하위 명령 64", async () => {
+test("orbit tracker: add·list·sync·remove - 틀린 저장소 이름 2, gh 없음 2(사용 불가), 모르는 하위 명령 64", async () => {
   const gh = fakeGh();
   const home = tmp("orbit-tracker-cli-");
   const env = { ...gh.env, ORBIT_HOME: home };
@@ -49,7 +49,7 @@ test("orbit tracker: add·list·sync·remove — 틀린 저장소 이름 2, gh �
   assert.match((await orbit(env, "tracker", "list")).out, /붙은 트래커가 없다/);
 });
 
-test("reject: orbit tracker add gitlab — 이 PC 밖 평문 http 주소는 --allow-plain-http 없이 2, 붙이면 목록에 '평문 http(허용됨'", async () => {
+test("reject: orbit tracker add gitlab - 이 PC 밖 평문 http 주소는 --allow-plain-http 없이 2, 붙이면 목록에 '평문 http(허용됨'", async () => {
   const home = tmp("orbit-tracker-cli-plain-");
   const env = { ...process.env, ORBIT_HOME: home };
   const p = JSON.parse((await orbit(env, "project", "add", "베타", "--json")).out) as { project: Project };

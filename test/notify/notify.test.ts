@@ -11,7 +11,7 @@ const sent: string[] = [];
 let mode: "sent" | "ambiguous" | "throw" = "sent";
 registerDeliverer("t-chan", async (_app, n: Notification) => {
   sent.push(n.title);
-  if (mode === "throw") throw new Error("창구 오류");
+  if (mode === "throw") throw new Error("알림 채널 오류");
   return { status: mode, detail: mode };
 });
 const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 30));
@@ -52,13 +52,13 @@ test("중복 키: 같은 dedupeKey 는 한 번만 남기고 한 번만 배송한
   const app = orgApp();
   sent.length = 0;
   mode = "sent";
-  const a = notify(app, { kind: "test.dup", title: "같은 경보", dedupeKey: "k1" });
-  const b = notify(app, { kind: "test.dup", title: "같은 경보", dedupeKey: "k1" });
+  const a = notify(app, { kind: "test.dup", title: "같은 알림", dedupeKey: "k1" });
+  const b = notify(app, { kind: "test.dup", title: "같은 알림", dedupeKey: "k1" });
   await settle();
   assert.equal(a.created, true);
   assert.equal(b.created, false);
   assert.equal(b.notification.id, a.notification.id);
-  assert.deepEqual(sent, ["같은 경보"]);
+  assert.deepEqual(sent, ["같은 알림"]);
 });
 
 test("배송 결과: ambiguous 는 그대로 남고, 배송기가 던지면 failed 로 남는다", async () => {
@@ -66,7 +66,7 @@ test("배송 결과: ambiguous 는 그대로 남고, 배송기가 던지면 fail
   mode = "ambiguous";
   const a = notify(app, { kind: "test.amb", title: "받았는지 모름" });
   mode = "throw";
-  const b = notify(app, { kind: "test.fail", title: "창구 고장" });
+  const b = notify(app, { kind: "test.fail", title: "알림 채널 고장" });
   await settle();
   assert.equal(getNotification(app, a.notification.id).deliveries[0]?.status, "ambiguous");
   assert.equal(getNotification(app, b.notification.id).deliveries[0]?.status, "failed");

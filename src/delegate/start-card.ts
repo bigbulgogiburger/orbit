@@ -33,20 +33,20 @@ export const START_OPTIONS: readonly ApprovalOption[] = [
 
 // 카드 본문의 고지(ORB-145) — 정적 문구다. 프로젝트 장소를 여기서 읽지 않는다(장소가 바뀔 때마다 카드 해시가 바뀌지 않게).
 // 착수 카드는 두뇌 실행 승인이지 모델이 쓴 코드를 이 PC 에서 돌리라는 승인이 아니다 — 후보 검사는 검사 직전에 무인 실행 조건을 본다.
-export const CHECK_CONDITION_NOTE = "격리 실행 장소가 있으면 그 안에서, 적용된 무인 로컬 실행 허용 카드가 있으면 이 PC 에서 검사해요. 둘 다 없으면 후보를 검사하지 않고 보류한 뒤 알려요.";
+export const CHECK_CONDITION_NOTE = "격리 실행 환경이 있으면 그 안에서, 적용된 무인 로컬 실행 허용 카드가 있으면 이 PC 에서 검사해요. 둘 다 없으면 후보를 검사하지 않고 보류한 뒤 알려요.";
 /** 일감 종류의 사람 말(화면 ui/src/lib/labels.ts WORK_KIND 와 같은 말). */
 const KIND_TEXT: Readonly<Record<string, string>> = { task: "작업", incident: "장애", change: "변경 요청", inquiry: "문의", routine: "정기 점검", alert: "알림" };
 /** 일감 상태의 사람 말(화면 ui/src/lib/labels.ts WORK 와 같은 말) — 이유 글에 todo·backlog 원값을 쓰지 않는다(ORB-315). */
 const STATUS_TEXT: Readonly<Record<string, string>> = { backlog: "백로그", todo: "할 일", in_progress: "진행 중", in_review: "검토 중", blocked: "막힘", done: "끝", cancelled: "취소" };
 const statusText = (status: string): string => `'${STATUS_TEXT[status] ?? "다른"}' 상태`;
-export const ESTOP_CARD_NOTE = "모두 멈춤이 켜지면 이 맡기기는 시작하지 않고, 이미 돌고 있으면 후보 검사 전에 멈춰요.";
+export const ESTOP_CARD_NOTE = "모두 멈춤이 켜지면 이 위임은 시작하지 않고, 이미 돌고 있으면 후보 검사 전에 멈춰요.";
 /** ESTOP 중이라 적용된 착수 줄을 집지 않고 기다릴 때 대기열 줄 result 에 남기는 고정 문구(화면이 이 값을 보고 안내를 바꾼다). */
-export const ESTOP_WAIT = "ESTOP 중 대기 — 모두 멈춤을 풀면 다음 틱에 시작";
+export const ESTOP_WAIT = "ESTOP 중 대기 — 모두 멈춤을 풀면 다음 틱에 시작"; // DB delegate_queue.result 에 저장·비교하는 고정 표지 — 바꾸지 않는다(ORB-340)
 
 /** 지금 상태의 착수 스냅샷. 일감이 할 일이 아니거나 담당·저장소·두뇌를 정할 수 없으면 던진다. */
 export function snapshotFor(app: App, workItemId: string, agentId?: string | null): { snap: StartSnapshot; work: WorkItem; agent: Agent; repo: RepoChoice } {
   const work = getWork(app, workItemId);
-  if (work.status !== "todo" || work.checkoutRunId !== null) throw new OrbitError("CONFLICT", work.status === "todo" ? "이미 맡겨진 일감이에요" : `할 일 상태가 아니에요 — 지금 ${statusText(work.status)}예요`);
+  if (work.status !== "todo" || work.checkoutRunId !== null) throw new OrbitError("CONFLICT", work.status === "todo" ? "이미 위임된 이슈예요" : `할 일 상태가 아니에요 - 지금 ${statusText(work.status)}예요`);
   const agent = agentFor(app, work, agentId);
   const repo = repoFor(app, work.projectId);
   const profile = getBrain(app, agent.brain);
@@ -68,22 +68,22 @@ export function startStaleReason(app: App, payload: Record<string, unknown>, o: 
   try {
     work = getWork(app, p.workItemId);
   } catch {
-    return "일감이 없어요";
+    return "이슈가 없어요";
   }
-  if (work.status !== "todo" || work.checkoutRunId !== null) return work.status === "todo" ? "일감이 이미 맡겨져 더는 할 일이 아니에요" : `일감이 ${statusText(work.status)}로 바뀌어 더는 할 일이 아니에요`; // GUARD:orb315-status-word
+  if (work.status !== "todo" || work.checkoutRunId !== null) return work.status === "todo" ? "이슈가 이미 위임돼 더는 할 일이 아니에요" : `이슈가 ${statusText(work.status)}로 바뀌어 더는 할 일이 아니에요`; // GUARD:orb315-status-word
   if (work.assigneeAgentId !== null && work.assigneeAgentId !== p.agentId) return "카드를 낸 뒤 담당이 바뀌었어요";
-  if (work.version !== p.workVersion) return "카드를 낸 뒤 일감이 바뀌었어요";
+  if (work.version !== p.workVersion) return "카드를 낸 뒤 이슈가 바뀌었어요";
   let agent: Agent;
   try {
     agent = agentFor(app, work, p.agentId);
   } catch (e) {
     return `담당 에이전트를 쓸 수 없어요: ${(e as Error).message}`;
   }
-  if (agent.brain !== p.brain) return "카드를 낸 뒤 에이전트의 두뇌가 바뀌었어요";
+  if (agent.brain !== p.brain) return "카드를 낸 뒤 에이전트의 모델이 바뀌었어요";
   try {
-    if (brainFingerprint(getBrain(app, agent.brain)) !== p.brainFingerprint) return "카드를 낸 뒤 두뇌 프로필이 바뀌었어요";
+    if (brainFingerprint(getBrain(app, agent.brain)) !== p.brainFingerprint) return "카드를 낸 뒤 모델 프로필이 바뀌었어요";
   } catch {
-    return "두뇌를 찾지 못했어요";
+    return "모델을 찾지 못했어요";
   }
   let repo: RepoChoice;
   try {
@@ -102,7 +102,7 @@ export function startStaleReason(app: App, payload: Record<string, unknown>, o: 
 }
 
 registerApprovalKind(DELEGATE_START, {
-  label: "맡기기 착수",
+  label: "위임 착수",
   // 열거나 목록을 읽을 때도 낡음을 본다(ORB-289 E-22) — 일감·담당·두뇌·base 가 바뀐 카드는 '결정 대기'로 보이거나 답을 받지 않고 바로 만료.
   // 적용 때 다시 보는 것(fail-closed)은 그대로다.
   expireWhenStale: true,
@@ -113,7 +113,7 @@ registerApprovalKind(DELEGATE_START, {
     const p = a.payload as unknown as StartSnapshot;
     run(app.db, "INSERT INTO delegate_queue (approval_id, work_item_id, agent_id, at) VALUES (?, ?, ?, ?) ON CONFLICT(approval_id) DO NOTHING", a.id, p.workItemId, p.agentId, app.now().toISOString());
     app.bus.emit("work", { id: p.workItemId, projectId: a.projectId ?? undefined });
-    return "착수 대기열에 넣었어요 — 다음 하트비트 틱에 시작해요";
+    return "착수 대기열에 넣었어요 - 다음 하트비트 틱에 시작해요";
   },
 });
 
@@ -126,13 +126,13 @@ export type ProposeResult = { outcome: "proposed" | "queued" | "declined"; appro
 
 /** 카드에 보일 "만든 이" — 사람·에이전트는 이름으로(원본 id 를 보이지 않는다). 모르면 표기 그대로. */
 /** 일감 출처 원값 → 이름(ORB-327 댓글 2 — 화면 ui/src/lib/work-title.ts 와 같은 표). 관측 일감은 원천 이름표로. */
-const WORK_SOURCE_NAME: Readonly<Record<string, string>> = { local: "Orbit 에서 만든 일감", github: "GitHub 에서 가져온 일감", gitlab: "GitLab 에서 가져온 일감", jira: "Jira 에서 가져온 일감" };
+const WORK_SOURCE_NAME: Readonly<Record<string, string>> = { local: "Orbit 에서 만든 이슈", github: "GitHub 에서 가져온 이슈", gitlab: "GitLab 에서 가져온 이슈", jira: "Jira 에서 가져온 이슈" };
 function originText(work: { source: string; externalRef: string | null; labels: readonly string[] }): string {
-  if (work.externalRef?.startsWith("observe:")) return `관측 원천 ${work.labels.find((l) => l.startsWith("ssh ") || l.startsWith("CloudWatch ")) ?? "관측"} 에서 모은 에러`;
+  if (work.externalRef?.startsWith("observe:")) return `모니터링 소스 ${work.labels.find((l) => l.startsWith("ssh ") || l.startsWith("CloudWatch ")) ?? "모니터링"} 에서 모은 에러`;
   return Object.hasOwn(WORK_SOURCE_NAME, work.source) ? WORK_SOURCE_NAME[work.source]! : work.source; // GUARD:orb327-card-origin
 }
 /** 자동으로 만든 이(사람·에이전트가 아닌 actor) → 이름. */
-const AUTO_CREATOR: Readonly<Record<string, string>> = { observe: "관측(자동)", system: "Orbit(자동)" };
+const AUTO_CREATOR: Readonly<Record<string, string>> = { observe: "모니터링(자동)", system: "Orbit(자동)" };
 
 function creatorName(app: App, by: string): string {
   if (Object.hasOwn(AUTO_CREATOR, by)) return AUTO_CREATOR[by]!;
@@ -156,20 +156,20 @@ export function proposeDelegateStart(app: App, o: { workItemId: string; agentId?
   const { snap, work, agent, repo } = snapshotFor(app, o.workItemId, o.agentId);
   const project = getProject(app, work.projectId);
   const workTitle = clean(work.title, 120);
-  const title = clean(`${project.name}: '${workTitle}'${josa(workTitle, "을", "를")} ${agent.name} 에게 맡길까요?`, 200);
+  const title = clean(`${project.name}: '${workTitle}'${josa(workTitle, "을", "를")} ${agent.name} 에게 위임할까요?`, 200);
   const body = [
     // 사람 말로(ORB-291 S74) — 영어 종류·'v1' 대신 우선순위·종류·몇 번째 판
-    `일감: ${clean(work.title, 200)} (우선순위 ${work.priority} · ${KIND_TEXT[work.kind] ?? work.kind} · ${work.version}번째 판)`,
-    `담당 에이전트: ${agent.name} · 두뇌: ${snap.brain}`,
+    `이슈: ${clean(work.title, 200)} (우선순위 ${work.priority} · ${KIND_TEXT[work.kind] ?? work.kind} · ${work.version}번째 판)`,
+    `담당 에이전트: ${agent.name} · 모델: ${snap.brain}`,
     `저장소: ${repo.name} · 기본 브랜치 ${repo.branch} 의 커밋 ${snap.baseCommit.slice(0, 12)} 에서 시작`,
     `출처: ${clean(originText(work), 120)} · 만든 이: ${clean(creatorName(app, work.createdBy), 80)}`,
     ...(o.note ? [clean(o.note, 300)] : []),
     "",
-    "시작하면 두뇌가 후보 작업공간(worktree)에서 파일을 고치고, Orbit 이 후보를 커밋해 검사·리뷰·결정 카드를 만들어요. 머지는 하지 않아요.",
+    "시작하면 모델이 worktree에서 파일을 고치고, Orbit 이 후보를 커밋해 검사·리뷰·결정 카드를 만들어요. 머지는 하지 않아요.",
     `${SANDBOX_NOTE}.`,
     `후보 검사: ${CHECK_CONDITION_NOTE}`,
     ESTOP_CARD_NOTE,
-    "카드를 낸 뒤 일감·담당·두뇌 프로필·기본 브랜치가 바뀌면 이 카드는 낡아 적용되지 않아요.",
+    "카드를 낸 뒤 이슈·담당·모델 프로필·기본 브랜치가 바뀌면 이 카드는 낡아 적용되지 않아요.",
   ].join("\n");
   const payload = { ...snap } as Record<string, unknown>;
   const recommend = "approve";
@@ -183,8 +183,8 @@ export function proposeDelegateStart(app: App, o: { workItemId: string; agentId?
 
 /** autoStart 로 카드 없이 착수해도 되는 일감인가 — Orbit 안에서 approver·owner 역할의 사람이 만든 local 일감만(D-007). */
 export function autoStartSource(app: App, w: WorkItem): { ok: true } | { ok: false; why: string } {
-  if (w.source !== "local") return { ok: false, why: "트래커에서 가져온 일감이에요" };
-  if (!w.createdBy.startsWith("person:")) return { ok: false, why: "Orbit 에서 사람이 만든 일감이 아니에요" };
+  if (w.source !== "local") return { ok: false, why: "트래커에서 가져온 이슈예요" };
+  if (!w.createdBy.startsWith("person:")) return { ok: false, why: "Orbit 에서 사람이 만든 이슈가 아니에요" };
   try {
     if (!canApprove(app, w.createdBy.slice("person:".length), w.projectId)) return { ok: false, why: "만든 사람이 이 프로젝트의 approver·owner 가 아니에요" };
   } catch {
@@ -209,10 +209,10 @@ registerWorker("delegate", async (app, r) => {
     }
     // 카드를 낸 것은 막힘(hold)이 아니라 사람의 결정을 기다리는 정상 경로다 — 하트비트가 "진척 없음"으로 세지 않게 hold 를 붙이지 않는다.
     // autoStart 인데 출처 때문에 카드를 거치는 이유는 카드 본문에 적는다.
-    const autoNote = agent.autoStart && !src.ok ? `에이전트의 자동 착수(autoStart)가 켜져 있지만 이 일감은 카드를 거쳐요 — ${src.why}` : null;
+    const autoNote = agent.autoStart && !src.ok ? `에이전트의 자동 착수(autoStart)가 켜져 있지만 이 이슈는 카드를 거쳐요 - ${src.why}` : null;
     // 리드가 직속 담당의 일감을 집었으면 누가 집고 누가 일하는지 카드에 적는다 — 담당은 바꾸지 않았다(ORB-300 Z-05).
     const picker = r.pickedBy !== undefined && r.pickedBy !== agent.id ? getAgent(app, r.pickedBy) : null;
-    const pickNote = picker === null ? null : `집은 리드: ${picker.name} · 일할 담당: ${agent.name} — 담당은 바꾸지 않았어요`;
+    const pickNote = picker === null ? null : `집은 리드: ${picker.name} · 일할 담당: ${agent.name} - 담당은 바꾸지 않았어요`;
     const note = [pickNote, autoNote].filter((x): x is string => x !== null).join("\n") || null;
     // 카드를 낸 쪽은 집은 리드 — 화면 '집음:'과 감사가 실제로 집은 에이전트를 가리키게(ORB-300). 일할 에이전트는 payload.agentId(담당).
     const p = proposeDelegateStart(app, { workItemId: w.id, agentId: agent.id, actor: `agent:${picker?.id ?? agent.id}`, reason: r.reason, note });
@@ -304,7 +304,7 @@ export async function startQueued(app: App): Promise<{ started: string[]; skippe
       try {
         const a = getApproval(app, id);
         const workItemId = a.payload.workItemId;
-        notify(app, { projectId: a.projectId, kind: "delegate.held", severity: "warn", title: "모두 멈춤 중이라 맡기기 착수를 기다려요", body: `적용된 착수 카드를 시작하지 않고 기다려요 — ${ESTOP_WAIT}`, ref: typeof workItemId === "string" ? `#/work/${workItemId}` : null, dedupeKey: `delegate-queue-estop:${id}` });
+        notify(app, { projectId: a.projectId, kind: "delegate.held", severity: "warn", title: "모두 멈춤 중이라 위임 착수를 기다려요", body: `적용된 착수 카드를 시작하지 않고 기다려요 - ${ESTOP_WAIT}`, ref: typeof workItemId === "string" ? `#/work/${workItemId}` : null, dedupeKey: `delegate-queue-estop:${id}` });
       } catch {
         /* 알림 실패는 결과를 바꾸지 않는다 */
       }
@@ -340,7 +340,7 @@ export async function startQueued(app: App): Promise<{ started: string[]; skippe
       out.skipped.push({ approvalId: id, reason });
       audit(app, "system", "delegate.queue.skip", id, { reason: clean(reason, 200) });
       try {
-        notify(app, { projectId: a.projectId, kind: "delegate.held", severity: "warn", title: "맡기기 착수를 하지 않았어요", body: clean(`적용된 착수 카드를 시작하지 않았어요 — ${reason}`, 1000), ref: typeof p.workItemId === "string" ? `#/work/${p.workItemId}` : null, dedupeKey: `delegate-queue:${id}` });
+        notify(app, { projectId: a.projectId, kind: "delegate.held", severity: "warn", title: "위임 착수를 하지 않았어요", body: clean(`적용된 착수 카드를 시작하지 않았어요 - ${reason}`, 1000), ref: typeof p.workItemId === "string" ? `#/work/${p.workItemId}` : null, dedupeKey: `delegate-queue:${id}` });
       } catch {
         /* 알림 실패는 결과를 바꾸지 않는다 */
       }

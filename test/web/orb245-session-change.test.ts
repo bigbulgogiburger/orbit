@@ -15,7 +15,7 @@ after(cleanup);
 
 const ui = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 
-test("ORB-245 서버: 다른 탭의 새 로그인 쿠키 + 옛 CSRF 는 403 SESSION_CHANGED, 한국어 문구, 비밀 값 없음 — 아무것도 바뀌지 않는다", async () => {
+test("ORB-245 서버: 다른 탭의 새 로그인 쿠키 + 옛 CSRF 는 403 SESSION_CHANGED, 한국어 문구, 비밀 값 없음 - 아무것도 바뀌지 않는다", async () => {
   const app = memApp();
   const approver = addPerson(app, { name: "결정자", role: "approver" }, "test");
   const owner = addPerson(app, { name: "주인" }, "test");
@@ -28,7 +28,7 @@ test("ORB-245 서버: 다른 탭의 새 로그인 쿠키 + 옛 CSRF 는 403 SESS
   const err = (r.json as { error: { code: string; message: string } }).error;
   assert.equal(err.code, SESSION_CHANGED);
   assert.equal(err.message, SESSION_CHANGED_TEXT);
-  assert.match(err.message, /다른 탭에서 로그인이 바뀌었어요 — 새로 고침해 주세요/);
+  assert.match(err.message, /다른 탭에서 로그인이 바뀌었어요 - 새로 고침해 주세요/);
   assert.doesNotMatch(err.message, /CSRF|토큰/);
   for (const secret of [oldTab.csrf, newTab.csrf, newTab.cookie.split("=")[1]!]) assert.equal(r.text.includes(secret), false, "응답에 비밀 값이 있다");
   assert.equal(listProjects(app).some((p) => p.name === "옛 탭에서"), false);
@@ -43,13 +43,13 @@ test("ORB-245 판정: 사람이 바뀌었거나 같은 사람이 다시 로그�
   assert.deepEqual(sessionChangeOf(cur, { person: { id: "o", name: "주인" }, csrf: "c2" }), { name: "주인", samePerson: false });
   assert.deepEqual(sessionChangeOf(cur, { person: { id: "a", name: "결정자" }, csrf: "c9" }), { name: "결정자", samePerson: true });
   assert.equal(sessionChangeOf(null, cur), null, "처음 읽기 전에는 판정하지 않는다");
-  assert.match(sessionChangeText({ name: "주인", samePerson: false }), /^다른 탭에서 주인 님으로 로그인했어요 — .*「새로 고침」/);
+  assert.match(sessionChangeText({ name: "주인", samePerson: false }), /^다른 탭에서 주인 님으로 로그인했어요 - .*「새로 고침」/);
   assert.match(sessionChangeText({ name: "결정자", samePerson: true }), /다시 로그인했어요/);
   assert.match(sessionChangeText({ name: null, samePerson: false }), /^다른 탭에서 로그인이 바뀌었어요/);
   for (const t of [sessionChangeText({ name: "주인", samePerson: false }), sessionChangeText({ name: null, samePerson: false })]) assert.doesNotMatch(t, /CSRF|토큰|쿠키/);
 });
 
-test("ORB-245 화면 api: SESSION_CHANGED 를 받으면 알림 함수를 부르고 한국어 글로 던진다 — 다른 403 은 부르지 않는다", async () => {
+test("ORB-245 화면 api: SESSION_CHANGED 를 받으면 알림 함수를 부르고 한국어 글로 던진다 - 다른 403 은 부르지 않는다", async () => {
   const realFetch = globalThis.fetch;
   let seen = 0;
   setOnSessionChanged(() => void seen++);
@@ -123,7 +123,7 @@ function renderBanner(change: unknown, inline = false) {
 const flat = (n: any): any[] => (n === null || typeof n !== "object" ? [] : [n, ...(n.children ?? []).flatMap(flat)]);
 const textOf = (n: any): string => (n === null || n === undefined || typeof n === "boolean" ? "" : typeof n !== "object" ? String(n) : (n.children ?? []).map(textOf).join(""));
 
-test("ORB-245 띠: 바뀌지 않았으면 안 그림, 바뀌면 글 + 새로 고침(누를 때만 새로 고침) — 모달 덮개 위·모달 안에도", () => {
+test("ORB-245 띠: 바뀌지 않았으면 안 그림, 바뀌면 글 + 새로 고침(누를 때만 새로 고침) - 모달 덮개 위·모달 안에도", () => {
   assert.equal(renderBanner(null).tree, null);
   const { tree, reloads } = renderBanner({ name: "주인", samePerson: false });
   assert.equal(tree.props.role, "alert");
@@ -144,6 +144,6 @@ test("ORB-245 신원: 띠가 뜨면 사이드바·홈 인사가 옛 이름 대�
   const side = ui("components/app-sidebar.tsx");
   assert.match(side, /const changed = useStore\(sessionChangeStore\) !== null;/);
   assert.match(side, /\{changed \? IDENTITY_CHECK : session\.person\.name\}/);
-  assert.match(ui("pages/home.tsx"), /changed \? <>\{greeting\(\)\} — 로그인 \{IDENTITY_CHECK\}<\/>/);
+  assert.match(ui("pages/home.tsx"), /changed \? <>\{greeting\(\)\} - 로그인 \{IDENTITY_CHECK\}<\/>/);
   assert.equal(IDENTITY_CHECK, "확인 필요");
 });

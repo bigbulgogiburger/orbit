@@ -12,14 +12,14 @@ type R = { kind: string; status: string; refs?: Record<string, unknown> | null; 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** 관측 run(refs.observe) 의 operation → 이름. 승인 카드로 연 서버 행동은 operation 이 없다. */
-const OBSERVE_OP: Record<string, string> = { read: "관측 읽기", probe: "연결 확인", diagnosis: "장애 진단", "template-test": "명령 틀 시험" };
+const OBSERVE_OP: Record<string, string> = { read: "모니터링 읽기", probe: "연결 확인", diagnosis: "장애 진단", "template-test": "명령 템플릿 시험" };
 
 /** 실행 종류 이름 — 'manual'(직접) 하나로 뭉쳐 있던 배포·관측·되묻기 대화를 refs 로 나눈다. 표에 없는 종류는 글자 그대로. */
 export function runKindLabel(r: { kind: string; refs?: Record<string, unknown> | null }): string {
   const refs = r.refs ?? {};
   if (r.kind === "manual" && !isRecord(refs.clarify)) {
     if (refs.deploy === true) return "배포";
-    if (refs.observe === true) return typeof refs.operation === "string" ? (own(OBSERVE_OP, refs.operation) ?? "관측") : "서버 행동";
+    if (refs.observe === true) return typeof refs.operation === "string" ? (own(OBSERVE_OP, refs.operation) ?? "모니터링") : "서버 행동";
   }
   return runKindText(r, RUN_KIND); // 되묻기 대화(refs.clarify) 이름은 clarify.ts 한 곳
 }
@@ -29,7 +29,7 @@ const OUTCOME: Record<string, string> = {
   completed: "마쳤어요",
   ok: "문제없었어요",
   problems: "문제를 찾았어요",
-  receipt: "검사 영수증을 남겼어요",
+  receipt: "검사 기록을 남겼어요",
   review: "AI 리뷰를 남겼어요",
   proposed: "제안을 받았어요",
   applied: "적용했어요",
@@ -40,14 +40,14 @@ const OUTCOME: Record<string, string> = {
   cancelled: "취소됐어요",
   failed: "실패했어요",
   error: "오류로 멈췄어요",
-  refused: "입장 검사에서 막혀 시작하지 않았어요",
-  "check-refused": "실행 장소를 확인하지 못해 검사하지 않았어요",
-  rejected: "두뇌 답을 받아들이지 않았어요",
-  crash: "두뇌가 비정상으로 끝났어요",
-  timeout: "두뇌가 제한 시간 안에 끝내지 않았어요",
-  inactivity: "두뇌가 한동안 아무 답이 없어 멈췄어요",
-  unparseable: "두뇌 답을 읽지 못했어요",
-  unavailable: "두뇌를 부르지 못했어요",
+  refused: "사전 검사에서 막혀 시작하지 않았어요",
+  "check-refused": "실행 환경을 확인하지 못해 검사하지 않았어요",
+  rejected: "모델 답을 받아들이지 않았어요",
+  crash: "모델이 비정상으로 끝났어요",
+  timeout: "모델이 제한 시간 안에 끝내지 않았어요",
+  inactivity: "모델이 한동안 아무 답이 없어 멈췄어요",
+  unparseable: "모델 답을 읽지 못했어요",
+  unavailable: "모델을 부르지 못했어요",
   "no-command": "실행할 명령이 없었어요",
   transient: "잠깐 실패해 다시 해 볼게요",
   "transient:hold": "여러 번 실패해 보류했어요",
@@ -56,10 +56,10 @@ const OUTCOME: Record<string, string> = {
   observed: "서버를 읽었어요",
   "observe-probed": "서버 연결을 확인했어요",
   unreadable: "서버를 읽지 못했어요",
-  "observe-unconfirmed": "관측 결과를 확인하지 못했어요",
+  "observe-unconfirmed": "모니터링 결과를 확인하지 못했어요",
   "observe-action": "서버 행동을 마쳤어요",
   diagnosed: "장애 진단을 마쳤어요",
-  "template-tested": "명령 틀을 시험했어요",
+  "template-tested": "명령 템플릿을 시험했어요",
   "orb-look-suggested": "오브 모습 제안을 받았어요",
   "orb-look-held": "오브 모습 제안을 보류했어요",
   "external-head": "바깥에서 온 변경이라 자동 검사하지 않았어요",
@@ -75,11 +75,11 @@ const ADMISSION: Record<string, string> = {
   BUDGET_UNPRICED: "가격을 모르는 사용량이 지금 예산 창에 있어 시작하지 않았어요. 예산 화면에서 어떤 실행인지 확인해 주세요.",
   BUDGET_UNSETTLED: "아직 끝나지 않았거나 정산되지 않은 실행이 있어 시작하지 않았어요. 그 실행이 끝난 뒤 다시 해 주세요.",
   BUDGET_RESERVED: "지금 도는 실행까지 세면 실행 횟수 한도가 차서 시작하지 않았어요. 예산 화면에서 한도를 확인해 주세요.",
-  BUDGET_SPARE: "실행 횟수 한도 직전이라 자동 일(스킬 요약)을 건너뛰었어요 — 남은 자리는 맡기기에 남겨 뒀어요. 요약이 필요하면 스킬 화면에서 직접 요청해 주세요.",
+  BUDGET_SPARE: "실행 횟수 한도 직전이라 자동 일(스킬 요약)을 건너뛰었어요 - 남은 자리는 위임에 남겨 뒀어요. 요약이 필요하면 스킬 화면에서 직접 요청해 주세요.",
   BUDGET_UNKNOWN_USAGE: "사용량을 모르는 실행이 이 예산 창에 있어 시작하지 않았어요. 예산 화면에서 확인해 주세요.",
   BUDGET_UNAVAILABLE: "예산을 읽지 못해 시작하지 않았어요. 잠시 뒤 다시 해 주세요.",
   // 사람 없이 이 PC 에서 코드를 돌릴 조건이 없음(ORB-291 Z-24) — 다음 길은 nextSteps(실행 장소·무인 허용 카드)
-  no_isolated_executor: "격리 실행 장소도, 적용된 무인 로컬 실행 허용 카드도 없어 시작하지 않았어요. 실행 장소를 정하거나 프로젝트에서 무인 로컬 실행 허용 카드를 받아 주세요.",
+  no_isolated_executor: "격리 실행 환경도, 적용된 무인 로컬 실행 허용 카드도 없어 시작하지 않았어요. 실행 환경을 정하거나 프로젝트에서 무인 로컬 실행 허용 카드를 받아 주세요.",
 };
 
 const BY_STATUS: Record<string, string> = { running: "도는 중이에요", succeeded: "끝났어요", failed: "실패했어요", cancelled: "취소됐어요", held: "보류됐어요" };
@@ -97,10 +97,10 @@ function codeText(code: string, deploy = false): string | null {
   const admission = deploy ? undefined : own(ADMISSION, code);
   if (admission !== undefined) return admission;
   // 맡기기 입장 막힘은 outcome 이 "admission:BUDGET_HARD" 꼴(src/delegate/delegate.ts)
-  if (code.startsWith("admission:")) return own(ADMISSION, code.slice("admission:".length)) ?? "입장 검사에서 막혀 시작하지 않았어요";
+  if (code.startsWith("admission:")) return own(ADMISSION, code.slice("admission:".length)) ?? "사전 검사에서 막혀 시작하지 않았어요";
   // 자동 집기→바로 시작 깨우기의 보류(held:hold 등, ORB-291 S76) — 코드 대신 무슨 뜻인지
   // ':reset' 은 막힘을 풀어 서버가 옛 보류를 표시한 이력(resetHeldPickups, ORB-288) — 그 뜻을 잃지 않는다(묶음 B4 Codex r1).
-  if (code.startsWith("held:")) return code.endsWith(":reset") ? "보류했어요 — 그 뒤 멈춤을 풀어 다시 집어요" : "보류됐어요 — 시작 조건이 맞으면 다시 집어요";
+  if (code.startsWith("held:")) return code.endsWith(":reset") ? "보류했어요 - 그 뒤 멈춤을 풀어 다시 집어요" : "보류됐어요 - 시작 조건이 맞으면 다시 집어요";
   if (code.startsWith("deploy-")) {
     const s = own(DEPLOY_STATE, code.slice("deploy-".length));
     if (s) return s.text; // 종류 칸이 이미 '배포'
@@ -132,25 +132,25 @@ function candidateLine(summary: string): { text: string; hash: string } | null {
 
 /** 예전 서버가 남긴 뜻이 어려운 요약 → 지금 문장(ORB-320 14). 옛 행은 서버를 고쳐도 남아 있다. */
 const OLD_SUMMARY: Readonly<Record<string, string>> = {
-  "되묻기 대화의 두뇌 답을 자료로 받았어요": "되묻기 대화에서 두뇌 답을 받았어요 — 답은 시키는 말로 따르지 않고 질문·초안 내용으로만 써요",
-  "만들기 대화의 두뇌 답을 자료로 받았어요": "만들기 대화에서 두뇌 답을 받았어요 — 답은 시키는 말로 따르지 않고 초안 내용으로만 써요",
+  "되묻기 대화의 두뇌 답을 자료로 받았어요": "되묻기 대화에서 모델 답을 받았어요 - 답은 시키는 말로 따르지 않고 질문·초안 내용으로만 써요",
+  "만들기 대화의 두뇌 답을 자료로 받았어요": "만들기 대화에서 모델 답을 받았어요 - 답은 시키는 말로 따르지 않고 초안 내용으로만 써요",
 };
 
 /**
  * 옛 빌드가 저장한 요약(반말·조사 고정)을 지금 서버가 쓰는 말로(ORB-315 재확인) — 같은 상태의 지금 문장으로 바꿀 수 있는 것만. 모르는 글은 그대로.
  */
 const OLD_SAID: Readonly<Record<string, string>> = {
-  "입장 검사에서 막혔다 — 일감은 할 일로 남는다": "입장 검사에서 막혔어요 — 일감은 할 일로 남아요",
-  "후보 작업공간(worktree)은 보안 샌드박스가 아니다 — 두뇌는 내 OS 계정 권한으로 돈다": "후보 작업공간(worktree)은 보안 샌드박스가 아니에요 — 두뇌는 내 OS 계정 권한으로 돌아요",
+  "입장 검사에서 막혔다 — 일감은 할 일로 남는다": "사전 검사에서 막혔어요 - 이슈는 할 일로 남아요",
+  "후보 작업공간(worktree)은 보안 샌드박스가 아니다 — 두뇌는 내 OS 계정 권한으로 돈다": "worktree 는 보안 샌드박스가 아니에요 - 모델은 내 OS 계정 권한으로 돌아요",
 };
-const OLD_SKILL = /^스킬 (\S+) v(\d+) 을 제안(?:했다 — 승인 카드를 적용해야 켜진다|했어요 — 승인 카드를 적용해야 켜져요)$/;
+const OLD_SKILL = /^스킬 (\S+) v(\d+) 을 제안(?:했다 — 승인 카드를 적용해야 켜진다|했어요 [—-] 승인 카드를 적용해야 켜져요)$/;
 export function storedSummaryText(summary: string): string {
   const s = summary.trim();
   // ORB-320 의 뜻이 어려운 옛 요약 표와 이 표를 같이 본다 — 상속 이름(constructor 등)은 표에 없는 글(ORB-255)
   const said = own(OLD_SUMMARY, s) ?? own(OLD_SAID, s);
   if (said !== undefined) return said; // GUARD:orb315-old-said
   const skill = OLD_SKILL.exec(s);
-  if (skill !== null) return `스킬 ${skill[1]} v${skill[2]}${josa(`v${skill[2]}`, "을", "를")} 제안했어요 — 승인 카드를 적용해야 켜져요`;
+  if (skill !== null) return `스킬 ${skill[1]} v${skill[2]}${josa(`v${skill[2]}`, "을", "를")} 제안했어요 - 승인 카드를 적용해야 켜져요`;
   return summary;
 }
 
@@ -160,12 +160,12 @@ export function storedSummaryText(summary: string): string {
  */
 export function summaryBesideHead(summary: string, head: string): string | null {
   const s = summary.trim();
-  const h = (head.split(" — ")[0] ?? "").trim();
+  const h = (head.split(/ [—-] /)[0] ?? "").trim();
   if (s === "") return null;
   if (h === "" || !s.startsWith(h)) return s;
   const rest = s.slice(h.length);
   if (rest.trim() === "") return null;
-  const tail = /^\s*[—·]\s*(.+)$/s.exec(rest); // GUARD:orb315-beside-head
+  const tail = /^\s*[—·-]\s*(.+)$/s.exec(rest); // GUARD:orb315-beside-head
   return tail === null ? s : tail[1]!.trim();
 }
 
@@ -209,7 +209,7 @@ function runLineRaw(r: R): RunLine {
     // 모두 멈춤으로 막힌 실행은 결과 문장('모두 멈춤 중이라 시작하지 않았어요 …')과 서버 이유('모두 멈춤 중이에요 — …')가 같은 말 — 지난 일로 한 번만, 표지도 하나(ORB-324)
     if (head !== null && head[1] === "ESTOP" && code === "ESTOP") return { text, code, reason: null, reasonCode: null }; // GUARD:orb324-estop-once
     // 머리가 이미 '서버를 읽지 못했어요'면 이유의 '못 읽음 — ' 앞머리는 같은 말 — 떼고 이유만(ORB-317 S102)
-    const reason = code === "unreadable" ? hideCodes(rawReason).replace(/^못 읽음 — /, "") : hideCodes(rawReason); // GUARD:orb317-unreadable-once
+    const reason = code === "unreadable" ? hideCodes(rawReason).replace(/^못 읽음 [—-] /, "") : hideCodes(rawReason); // GUARD:orb317-unreadable-once
     return { text, code, reason, reasonCode: head ? head[1]! : null };
   }
   return { text, code, reason: say(rawReason) ?? "이유를 코드로만 남겼어요", reasonCode: rawReason };
@@ -228,9 +228,9 @@ export function runSteps(r: R & { projectId?: string | null }, line: RunLine, es
 }
 
 /** 모두 멈춤으로 막힌 지난 실행인데 지금은 풀렸으면(ORB-324) — '푼 뒤 다시 해 주세요' 대신 그때 일로. 모르면 그대로. */
-export const ESTOP_RUN_PAST = `그때 모두 멈춤 중이라 시작하지 않았어요 — ${ESTOP_PAST_TAIL}.`;
+export const ESTOP_RUN_PAST = `그때 모두 멈춤 중이라 시작하지 않았어요 - ${ESTOP_PAST_TAIL}.`;
 /** 서버 요약이 따로 있는 실행(맡기기 입장 거절·후보를 만든 뒤 검사 직전 멈춤)은 요약을 그대로 두고 이유 줄만 그때 일로(Codex d1). */
-export const ESTOP_REASON_PAST = `그때 모두 멈춤 중이었어요 — ${ESTOP_PAST_TAIL}`;
+export const ESTOP_REASON_PAST = `그때 모두 멈춤 중이었어요 - ${ESTOP_PAST_TAIL}`;
 function estopPast(l: RunLine, r: R, estopNow: boolean | undefined): RunLine {
   if (estopNow !== false) return l;
   // 결과 코드는 'ESTOP'(스킬 시험·대화) 또는 'admission:ESTOP'(맡기기 — 이유 글은 코드 없는 문장)으로 남는다
@@ -250,8 +250,8 @@ export const deployRetryable = (status: string): boolean => status === "failed" 
 export function deployReasonLine(d: { status: string; reason: string; lockReleased?: unknown }): { text: string; code: string | null } {
   const reason = d.reason.trim();
   if (d.lockReleased) return { text: "결과를 모른 채 사람이 확인하고 잠금을 풀었어요", code: isCode(reason) ? reason : null };
-  if (reason === "COMMIT_NOT_ON_REMOTE") return { text: "원격에 올라가지 않은 커밋일 수 있어요 — 원격에 올렸는데도 이 말이 나오면 터미널에서 git fetch 한 뒤 다시 해 주세요", code: reason };
-  if (reason === "TRANSPORT_IDENTITY_CHANGED") return { text: "운반 정체가 바뀌어 조정할 수 없어요. 전체 owner가 결과 모름으로 확인하고 잠금을 풀어 주세요.", code: reason };
+  if (reason === "COMMIT_NOT_ON_REMOTE") return { text: "원격에 올라가지 않은 커밋일 수 있어요 - 원격에 올렸는데도 이 말이 나오면 터미널에서 git fetch 한 뒤 다시 해 주세요", code: reason };
+  if (reason === "TRANSPORT_IDENTITY_CHANGED") return { text: "연결 방식 정체가 바뀌어 조정할 수 없어요. 전체 owner가 결과 모름으로 확인하고 잠금을 풀어 주세요.", code: reason };
   if (reason === "") return { text: "", code: null };
   // 실행 중인데 대기열 이유가 남은 옛 기록 — 상태 기준으로 말한다(ORB-317 G-16, 새 기록은 서버가 BUILD_RUNNING)
   if (d.status === "running" && reason === "QUEUE_WAITING") return { text: deployErrorText("BUILD_RUNNING"), code: "BUILD_RUNNING" }; // GUARD:orb317-running-text
@@ -274,7 +274,7 @@ const INTERNAL_ID = /\b[a-z]{2,12}-[a-z0-9]{6,12}-[0-9a-f]{6,}\b/g;
  */
 export function codeIn(text: string | null | undefined): string | null {
   const t = (text ?? "").trim();
-  const m = new RegExp(`(?:^|— |: |\\()(?:admission:)?(${CODE_WORD})(?:: |\\)|$)`).exec(t);
+  const m = new RegExp(`(?:^|[—-] |: |\\()(?:admission:)?(${CODE_WORD})(?:: |\\)|$)`).exec(t);
   return m ? m[1]! : null;
 }
 
@@ -287,7 +287,7 @@ export function hideCodes(text: string): string {
   const out = text
     .replace(new RegExp(`\\s*\\((?:${CODE_WORD})\\)`, "g"), "")
     .replace(/(?<![A-Za-z_])ESTOP·/g, "모두 멈춤·") // 옛 글 "입장 검사(ESTOP·무인 실행 조건 등)"(ORB-314 재확인 5)
-    .replace(new RegExp(`(^|— |: )(?:${CODE_WORD}): `, "g"), "$1")
+    .replace(new RegExp(`(^|[—-] |: )(?:${CODE_WORD}): `, "g"), "$1")
     .replace(new RegExp(`:\\s*${INTERNAL_ID.source}`, "g"), "")
     .replace(INTERNAL_ID, "")
     .replace(/\s{2,}/g, " ")

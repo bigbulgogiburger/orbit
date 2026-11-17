@@ -49,7 +49,7 @@ function editorHarness() {
   return { render, area, save, reload, refreshed: () => refreshed };
 }
 
-test("ORB-256 두 탭 지침 ① 탭2 가 안 고친 채 탭1 이 저장 — 탭2 는 조용히 새 글을 받고, 그 위에 친 글이 되돌아가지 않는다", () => {
+test("ORB-256 두 탭 지침 ① 탭2 가 안 고친 채 탭1 이 저장 - 탭2 는 조용히 새 글을 받고, 그 위에 친 글이 되돌아가지 않는다", () => {
   const h = editorHarness();
   let t = h.render("처음 지침");
   assert.equal(h.area(t).props.value, "처음 지침");
@@ -63,7 +63,7 @@ test("ORB-256 두 탭 지침 ① 탭2 가 안 고친 채 탭1 이 저장 — 탭
   assert.equal(h.save(t).props.disabled, false, "고쳤는데 저장이 꺼져 있다");
 });
 
-test("ORB-256 두 탭 지침 ② 탭2 가 고치는 중에 탭1 이 저장 — 덮지 않고 띠 + 「새로 읽기」, 누르면 새 글로 풀리고 저장은 꺼진다", () => {
+test("ORB-256 두 탭 지침 ② 탭2 가 고치는 중에 탭1 이 저장 - 덮지 않고 띠 + 「새로 읽기」, 누르면 새 글로 풀리고 저장은 꺼진다", () => {
   const h = editorHarness();
   let t = h.render("처음 지침");
   h.area(t).props.onChange({ target: { value: "탭2 가 쓰는 중" } });
@@ -86,14 +86,14 @@ test("ORB-256 두 탭 지침 ② 탭2 가 고치는 중에 탭1 이 저장 — �
   assert.equal(h.area(t).props.value, "이제 내 글");
 });
 
-test("ORB-256 버전 충돌 409 알림에는 「새로 읽기」 — 모든 실행 단추 공통, 누르면 화면의 읽기를 다시(ORB-292: HOLD 409 는 새로 읽기 아님)", () => {
+test("ORB-256 버전 충돌 409 알림에는 「새로 읽기」 - 모든 실행 단추 공통, 누르면 화면의 읽기를 다시(ORB-292: HOLD 409 는 새로 읽기 아님)", () => {
   assert.equal(concurrent.isConflictError({ status: 409, code: "HOLD" }), true);
   assert.equal(concurrent.isConflictError({ status: 400, code: "CONFLICT" }), true);
   assert.equal(concurrent.isConflictError({ status: 403, code: "FORBIDDEN" }), false);
   assert.equal(concurrent.isConflictError(new Error("x")), false);
   assert.equal(concurrent.isConflictError(null), false);
   // ORB-292: 「새로 읽기」는 다른 곳에서 먼저 바뀐 거절만 — 판정 보류(HOLD)는 다시 읽어도 그대로다
-  assert.equal(concurrent.isStaleConflict({ status: 409, code: "CONFLICT", raw: "다른 곳에서 먼저 고쳤어요 — 새로 읽고 다시 하세요", detail: { version: 3 } }), true);
+  assert.equal(concurrent.isStaleConflict({ status: 409, code: "CONFLICT", raw: "다른 곳에서 먼저 고쳤어요 - 새로 읽고 다시 하세요", detail: { version: 3 } }), true);
   assert.equal(concurrent.isStaleConflict({ status: 409, code: "HOLD", raw: "BUDGET_UNSET: 예산 미설정이에요", hint: "BUDGET_UNSET" }), false);
   const common = ui("components/common.tsx");
   assert.match(common, /failToast\(e\);/);
@@ -107,7 +107,7 @@ test("ORB-256 버전 충돌 409 알림에는 「새로 읽기」 — 모든 실�
   assert.match(ui("pages/org.tsx"), /throw Object\.assign\(new Error\(instructionsErrorText\(e\)\), \{ code: \(e as \{ code\?: unknown \} \| null\)\?\.code \}\);/);
 });
 
-test("ORB-256 다른 곳에서 먼저 답한 승인 카드 — 열려 있던 같은 판이 남의 답으로 닫히면 알림, 내 답·만료·새 판은 조용히", () => {
+test("ORB-256 다른 곳에서 먼저 답한 승인 카드 - 열려 있던 같은 판이 남의 답으로 닫히면 알림, 내 답·만료·새 판은 조용히", () => {
   const open = { id: "a", version: 1, status: "open" };
   const c = concurrent;
   const seq = (steps: ((s: concurrent.AnswerWatch) => { state: concurrent.AnswerWatch; notify: boolean })[]) => {

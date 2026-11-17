@@ -39,7 +39,7 @@ function treeBytes(dir: string): string {
   return h.digest("hex");
 }
 
-test("ORB-198-work 목적 work 가 열렸다 — 칸·답 허용·코드 읽기, answer 는 혼자·질문 단계에서만", () => {
+test("ORB-198-work 목적 work 가 열렸다 - 칸·답 허용·코드 읽기, answer 는 혼자·질문 단계에서만", () => {
   const p = purposeOf("work");
   assert.equal(p, WORK_PURPOSE);
   assert.deepEqual(p.slots.map((s) => [s.key, s.required]), [["goal", true], ["scope", false], ["done", true], ["constraints", false], ["priority", false]]);
@@ -51,7 +51,7 @@ test("ORB-198-work 목적 work 가 열렸다 — 칸·답 허용·코드 읽기,
   assert.throws(() => parseReply(answer("x"), p, {}, "draft", {}), /초안 단계/);
 });
 
-test("ORB-198-work 초안 모양 — {title, body, kind, priority, openQuestions}, 빠진 필수 칸은 '확인 필요' 절, 담당·자동 시작 키는 형식 오류", () => {
+test("ORB-198-work 초안 모양 - {title, body, kind, priority, openQuestions}, 빠진 필수 칸은 '확인 필요' 절, 담당·자동 시작 키는 형식 오류", () => {
   const out = parseReply(workDraft({ title: "설치 안내", kind: "change", priority: "P2", openQuestions: ["영문판도?"] }, { goal: "README 에 설치 방법" }), WORK_PURPOSE, {}, "ask", {});
   assert.equal(out.kind, "draft");
   if (out.kind !== "draft") return;
@@ -68,7 +68,7 @@ test("ORB-198-work 초안 모양 — {title, body, kind, priority, openQuestions
   }
 });
 
-test("ORB-198-work 큰 일 — 질문 3번 + 답 2번 + 초안: 답 턴은 asked 를 안 올리고 대화는 drafted, 에이전트 이름·지침은 자료 블록으로", async () => {
+test("ORB-198-work 큰 일 - 질문 3번 + 답 2번 + 초안: 답 턴은 asked 를 안 올리고 대화는 drafted, 에이전트 이름·지침은 자료 블록으로", async () => {
   const w = await workWorld({
     replies: {
       "H6 이제 정리": workDraft({ title: "설치 안내 쓰기", kind: "task" }, { done: "README 에 설치 절이 있다" }),
@@ -100,7 +100,7 @@ test("ORB-198-work 큰 일 — 질문 3번 + 답 2번 + 초안: 답 턴은 asked
   assert.equal(listRuns(w.app, { kind: "delegate", limit: 10 }).length, 0);
 });
 
-test("ORB-198-work 작은 일 — 첫 말에 다 들어 있으면 질문 0번으로 바로 초안", async () => {
+test("ORB-198-work 작은 일 - 첫 말에 다 들어 있으면 질문 0번으로 바로 초안", async () => {
   const w = await workWorld({ reply: workDraft({ title: "README 설치 절" }, GOOD_FILL) });
   const r = await start(w);
   assert.equal(r.result, "drafted");
@@ -108,7 +108,7 @@ test("ORB-198-work 작은 일 — 첫 말에 다 들어 있으면 질문 0번으
   assert.deepEqual((r.session.draft as WorkDraft).missing, []);
 });
 
-test("ORB-198-work 40턴 상한 — 답만 이어져도 두뇌 턴 40번에서 멈추고 '새 대화를 시작하세요', 41번째는 두뇌를 부르지 않는다, [지금 초안 만들기]는 두뇌 없이 서버 대체 초안(R1 보충 A)", async () => {
+test("ORB-198-work 40턴 상한 - 답만 이어져도 모델 턴 40번에서 멈추고 '새 대화를 시작하세요', 41번째는 모델을 부르지 않는다, [지금 초안 만들기]는 모델 없이 서버 대체 초안(R1 보충 A)", async () => {
   const w = await workWorld({ reply: answer("답이에요") });
   let r = await start(w, "물어볼게");
   const id = r.session.id;
@@ -125,15 +125,15 @@ test("ORB-198-work 40턴 상한 — 답만 이어져도 두뇌 턴 40번에서 �
   assert.equal(d.session.status, "drafted");
   assert.equal(d.session.busy, null);
   assert.match((d.session.draft as WorkDraft).body, new RegExp(`## ${NEEDS_CHECK}`));
-  assert.equal(seen.length, calls, "상한 뒤에 두뇌를 불렀다");
+  assert.equal(seen.length, calls, "상한 뒤에 모델을 불렀다");
   assert.equal(listRuns(w.app, { kind: "manual", limit: 100 }).length, 40, "상한 뒤에 run 이 생겼다");
   const lim = one<{ detail: string }>(w.app.db, "SELECT detail FROM audit WHERE action = 'clarify.result' ORDER BY id DESC LIMIT 1")!;
   assert.match(lim.detail, /"code":"turn-limit"/);
 });
 
-test("ORB-198-work 쓰레기 답 21번(목적 work) — 멈추지 않고 20번에서 서버 초안, 요약은 5·10·15, [지금 초안 만들기]는 언제든", async () => {
+test("ORB-198-work 쓰레기 답 21번(목적 work) - 멈추지 않고 20번에서 서버 초안, 요약은 5·10·15, [지금 초안 만들기]는 언제든", async () => {
   const w = await workWorld({ reply: "이건 JSON 이 아니다 garbage-fragment-xyz" });
-  let r = await start(w, "일감");
+  let r = await start(w, "이슈");
   assert.equal(r.result, "fallback-ask");
   const id = r.session.id;
   let turns = 1;
@@ -221,7 +221,7 @@ test("ORB-198-read 읽기 3종 밖 도구(Write·Bash)·사본 밖 절대 경로
   }
 });
 
-test("ORB-198-read fake 가 사본에 쓰면(도구 이벤트 없이) 그 턴은 무효 + 감사 code copy-changed — 원본은 무사", async () => {
+test("ORB-198-read fake 가 사본에 쓰면(도구 이벤트 없이) 그 턴은 무효 + 감사 code copy-changed - 원본은 무사", async () => {
   const w = await workWorld({ proved: true, reply: ask("무엇을?"), options: { writeCopy: "NEW.md" } });
   const bytes = treeBytes(w.dir);
   const r = await start(w);
@@ -236,7 +236,7 @@ test("ORB-198-read fake 가 사본에 쓰면(도구 이벤트 없이) 그 턴은
 
 const LONG = "a".repeat(230);
 const R1_CASES: [string, { toolCalls?: unknown[]; rawToolEvents?: string[] }][] = [
-  ["① 리뷰 재현 — 사본 안 긴 경로 + ../ 로 200자 뒤에서 벗어남", { toolCalls: [{ name: "Read", input: { file_path: `{cwd}/${LONG}/../../../outside.txt` } }] }],
+  ["① 리뷰 재현 - 사본 안 긴 경로 + ../ 로 200자 뒤에서 벗어남", { toolCalls: [{ name: "Read", input: { file_path: `{cwd}/${LONG}/../../../outside.txt` } }] }],
   ["② Glob pattern 이 ../../**", { toolCalls: [{ name: "Glob", input: { pattern: "../../**" } }] }],
   ["② Glob pattern 이 절대 경로", { toolCalls: [{ name: "Glob", input: { pattern: "C:/Users/**/*.env" } }] }],
   ["② Grep glob 이 .. 조각", { toolCalls: [{ name: "Grep", input: { pattern: "x", glob: "../**/*.ts" } }] }],
@@ -272,7 +272,7 @@ test("ORB-198-R1 ⑥ 정상 Read·Grep·Glob(상대·사본 안 절대 경로, �
   assert.equal(r.result, "asked");
 });
 
-test("ORB-198-R1 ⑦ 진짜 parseClaudeLine — 긴 경로 stream-json tool_use 한 줄이 엔진 판정까지 이어진다(벗어나면 무효, 사본 안이면 통과)", async () => {
+test("ORB-198-R1 ⑦ 진짜 parseClaudeLine - 긴 경로 stream-json tool_use 한 줄이 엔진 판정까지 이어진다(벗어나면 무효, 사본 안이면 통과)", async () => {
   const line = (path: string) => JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "tu_1", name: "Read", input: { file_path: path } }] } });
   const bad = await workWorld({ proved: true, reply: ask("무엇을?"), options: { claudeLines: [line(`{cwd}/${LONG}/../../../outside.txt`)] } });
   assert.equal((await start(bad)).result, "fallback-ask", "잘린 표시 글 뒤에서 벗어난 경로가 통과했다");
@@ -280,7 +280,7 @@ test("ORB-198-R1 ⑦ 진짜 parseClaudeLine — 긴 경로 stream-json tool_use 
   assert.equal((await start(ok)).result, "asked", "사본 안 긴 경로가 무효가 됐다");
 });
 
-test("ORB-198-R1 readToolCall — 단위", () => {
+test("ORB-198-R1 readToolCall - 단위", () => {
   const d = realpathSync(tmpdir());
   assert.equal(readToolCall("Read", { file_path: join(d, "a.ts") }, d), true);
   assert.equal(readToolCall("Read", { file_path: join(d, "x", "..", "..", "y") }, d), false);
@@ -336,7 +336,7 @@ for (const k of INHERITED) {
   });
 }
 
-test("ORB-198-R2 readToolCall — 상속 이름·상속 칸·이상한 입력에도 예외 없이 false", () => {
+test("ORB-198-R2 readToolCall - 상속 이름·상속 칸·이상한 입력에도 예외 없이 false", () => {
   const d = realpathSync(tmpdir());
   for (const n of [...INHERITED, "hasOwnProperty", "valueOf", "", 1, null, undefined, {}]) {
     assert.doesNotThrow(() => readToolCall(n, { file_path: "a.ts" }, d), String(n));
@@ -375,13 +375,13 @@ test("ORB-198-R2 fill·draft 에 __proto__·constructor 키 → 형식 오류(BA
   assert.equal(Object.getPrototypeOf(r.session.slots) === Object.prototype || Object.getPrototypeOf(r.session.slots) === null, true, "칸 묶음의 원형이 바뀌었다");
 });
 
-test("ORB-198-R2 purposeOf — 상속 이름은 목적이 아니다", () => {
+test("ORB-198-R2 purposeOf - 상속 이름은 목적이 아니다", () => {
   for (const id of [...INHERITED, "hasOwnProperty", "valueOf"]) assert.throws(() => purposeOf(id), (e: unknown) => isCode("BAD_INPUT")(e), id);
   assert.equal(purposeOf("work").id, "work");
   assert.equal(purposeOf("agent").id, "agent");
 });
 
-test("ORB-198-secrets 두뇌 답(answer·초안 제목·본문)에 비밀이 섞이면 그 턴을 버린다 — DB·감사·run 에 원문 없음", async () => {
+test("ORB-198-secrets 모델 답(answer·초안 제목·본문)에 비밀이 섞이면 그 턴을 버린다 - DB·감사·run 에 원문 없음", async () => {
   const token = "sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUVWXYZ012345";
   for (const reply of [answer(`토큰은 ${token}`), workDraft({ title: `제목 ${token}` }, GOOD_FILL), workDraft({ title: "t", body: `메모 ${token}` }, GOOD_FILL)]) {
     const w = await workWorld({ reply });
@@ -392,17 +392,17 @@ test("ORB-198-secrets 두뇌 답(answer·초안 제목·본문)에 비밀이 섞
       ...all<{ detail: string }>(w.app.db, "SELECT detail FROM audit").map((x) => x.detail),
       ...all<Record<string, unknown>>(w.app.db, "SELECT * FROM runs").map((x) => JSON.stringify(x)),
     ].join("\n");
-    assert.equal(dump.includes(token), false, "두뇌 답의 비밀 원문이 남았다");
+    assert.equal(dump.includes(token), false, "모델 답의 비밀 원문이 남았다");
   }
 });
 
-test("ORB-198-boundary src/clarify 는 일감을 만들거나 맡기지 않는다 — createWork·beginDelegate·delegate 모듈 import 없음(맡기기는 웹 API 층)", () => {
+test("ORB-198-boundary src/clarify 는 이슈를 만들거나 위임하지 않는다 - createWork·beginDelegate·delegate 모듈 import 없음(위임은 웹 API 층)", () => {
   const dir = fileURLToPath(new URL("../../src/clarify/", import.meta.url));
   const strip = (s: string) => s.replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
   for (const f of readdirSync(dir).filter((x) => x.endsWith(".ts"))) {
     const src = strip(readFileSync(join(dir, f), "utf8"));
     assert.equal(/\bcreateWork\b|\bbeginDelegate\b|from "\.\.\/delegate\//.test(src), false, f);
-    assert.equal(/from "\.\.\/org\/work\.ts"/.test(src), false, `${f} 가 일감 모듈을 import 한다`);
+    assert.equal(/from "\.\.\/org\/work\.ts"/.test(src), false, `${f} 가 이슈 모듈을 import 한다`);
   }
   const api = strip(readFileSync(fileURLToPath(new URL("../../src/web/api/clarify.ts", import.meta.url)), "utf8"));
   assert.match(api, /route\("POST", "\/api\/clarify\/:id\/commit"[\s\S]*createWork\([\s\S]*beginDelegate\(/);

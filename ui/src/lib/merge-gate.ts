@@ -57,10 +57,10 @@ export function seenGateOf(g: MergeGate | null | undefined): SeenGate | null {
  */
 export function gateChangedText(now: Pick<MergeGate, "verdict" | "reasons" | "explain"> | null | undefined): string {
   const why = now == null ? "판정을 읽지 못했어요"
-    : now.reasons.includes("TARGET_MOVED") ? "그 사이 대상 가지가 움직였어요" // GUARD:orb317-gate-changed
+    : now.reasons.includes("TARGET_MOVED") ? "그 사이 대상 branch 가 움직였어요" // GUARD:orb317-gate-changed
     : now.verdict === "HOLD" ? (now.explain[0]?.text.replace(/[.。]?$/, "") ?? "지금 판정은 보류예요")
     : "변경·검사 기록이 바뀌어 판정을 새로 했어요";
-  return `병합 판정이 바뀌었어요 — ${why}. 닫고 바뀐 판정을 확인해 주세요.`;
+  return `merge 판정이 바뀌었어요 - ${why}. 닫고 바뀐 판정을 확인해 주세요.`;
 }
 
 /** 병합 요청 본문 — 얼린 판정에서만 만든다(서버는 해시가 지금 판정과 다르면 409). */
@@ -165,7 +165,7 @@ export function pushBody(p: PushPreview | null | undefined): { viewHash: string 
 
 /** 서버 결과 → 보일 글. */
 export function pushResultText(r: PushResult): string {
-  return r.state === "pushed" ? `push 했어요 — ${r.remote} ${branchName(r.branch)} ← ${r.sha.slice(0, 7)}` : `이미 올라가 있어요 — ${r.remote} ${branchName(r.branch)} = ${r.sha.slice(0, 7)}`;
+  return r.state === "pushed" ? `push 했어요 - ${r.remote} ${branchName(r.branch)} ← ${r.sha.slice(0, 7)}` : `이미 올라가 있어요 - ${r.remote} ${branchName(r.branch)} = ${r.sha.slice(0, 7)}`;
 }
 
 // ── 거절 뒤 다시 읽기(ORB-252) ──
@@ -176,11 +176,11 @@ export function pushResultText(r: PushResult): string {
 export type GateRefusal = { hash: string; text: string };
 
 const REFUSAL_TEXT: Record<string, string> = {
-  GATE_CHANGED: "화면에서 본 뒤 판정이 바뀌었어요 — 판정을 다시 읽었어요. 새 판정을 확인하고 다시 눌러 주세요",
-  TARGET_MOVED: "그 사이 대상 가지가 움직였어요 — 합치지 않았어요. 판정을 다시 읽었어요",
-  RECHECK_REQUIRED: "합친 결과가 판정 때와 달라요 — 합치지 않았어요. 판정을 다시 읽었어요",
-  CONFLICT: "실제로 합치다 충돌이 났어요 — 합치지 않았어요. 판정을 다시 읽었어요",
-  MERGE_RESULT_UNKNOWN: "병합 뒤 가지 상태를 확인하지 못했어요 — 판정을 다시 읽었어요. 터미널에서 'git log' 와 작업 폴더를 확인해 주세요",
+  GATE_CHANGED: "화면에서 본 뒤 판정이 바뀌었어요 - 판정을 다시 읽었어요. 새 판정을 확인하고 다시 눌러 주세요",
+  TARGET_MOVED: "그 사이 대상 branch 가 움직였어요 - 합치지 않았어요. 판정을 다시 읽었어요",
+  RECHECK_REQUIRED: "합친 결과가 판정 때와 달라요 - 합치지 않았어요. 판정을 다시 읽었어요",
+  CONFLICT: "실제로 합치다 충돌이 났어요 - 합치지 않았어요. 판정을 다시 읽었어요",
+  MERGE_RESULT_UNKNOWN: "merge 뒤 branch 상태를 확인하지 못했어요 - 판정을 다시 읽었어요. 터미널에서 'git log' 와 작업 폴더를 확인해 주세요",
 };
 
 /** 서버 거절 글 → 한국어 이유. 앞의 코드 접두(GATE_CHANGED: …)는 사람에게 보이지 않는다. 모르는 거절은 서버 글 그대로 + 다시 읽었다는 말. */
@@ -188,8 +188,8 @@ export function refusalText(message: string): string {
   const m = /^([A-Z][A-Z_]+): /.exec(message);
   if (m !== null && REFUSAL_TEXT[m[1]!] !== undefined) return REFUSAL_TEXT[m[1]!]!;
   // ORB-260 전·후 서버 글 둘 다
-  if (message.startsWith("머지 게이트가 보류다") || message.startsWith("머지 게이트가 보류예요")) return "머지 게이트가 보류예요 — 합치지 않았어요. 판정을 다시 읽었어요";
-  return `${m === null ? message : message.slice(m[0].length)} — 판정을 다시 읽었어요`;
+  if (message.startsWith("머지 게이트가 보류다") || message.startsWith("머지 게이트가 보류예요")) return "머지 게이트가 보류예요 - 합치지 않았어요. 판정을 다시 읽었어요";
+  return `${m === null ? message : message.slice(m[0].length)} - 판정을 다시 읽었어요`;
 }
 
 /** 지금 판정에 걸린 거절 — 다시 읽은 판정이 다른 해시면 풀린다(새 판정을 보고 다시 정하면 된다). 판정을 못 읽었으면 그대로 막는다. */
@@ -208,13 +208,13 @@ export type GateChip = { key: string; tone: "ok" | "bad" | "muted" | "warn" | "i
 export function gateChips(ev: NonNullable<MergeGate["evidence"]>): GateChip[] {
   const st = (s: string) => (Object.hasOwn(STATE, s) ? STATE[s]! : { sym: "?", text: "알 수 없음" });
   const d = decisionBadge(ev.decision);
-  const dSym = d.tone === "ok" ? "✓" : d.tone === "bad" ? "✕" : d.tone === "warn" ? "◇" : "—";
+  const dSym = d.tone === "ok" ? "✓" : d.tone === "bad" ? "✕" : d.tone === "warn" ? "◇" : "-";
   const humanOk = ev.humanReviews.some((h) => h.fresh);
   return [
     // 대상 가지가 움직여 합친 결과를 아직 검사하지 않았으면 '오래됨'(다시 검사하면 풀릴 것 같은 말) 대신 그 사실을(ORB-318 S077)
-    { key: "check", tone: ev.check.state === "PASS" ? "ok" : "warn", sym: st(ev.check.state).sym, text: ev.check.targetMoved === true ? "검사 — 합친 결과와 다름" : `검사 ${st(ev.check.state).text}` },
+    { key: "check", tone: ev.check.state === "PASS" ? "ok" : "warn", sym: st(ev.check.state).sym, text: ev.check.targetMoved === true ? "검사 - 합친 결과와 다름" : `검사 ${st(ev.check.state).text}` },
     { key: "ai", tone: ev.ai.state === "NO_FINDINGS" ? "info" : "warn", sym: st(ev.ai.state).sym, text: `AI 리뷰 ${st(ev.ai.state).text}` },
-    { key: "human", tone: humanOk ? "ok" : "muted", sym: humanOk ? "✓" : "—", text: `사람 검토 ${ev.humanReviews.length}건` },
+    { key: "human", tone: humanOk ? "ok" : "muted", sym: humanOk ? "✓" : "-", text: `사람 검토 ${ev.humanReviews.length}건` },
     { key: "card", tone: d.tone, sym: dSym, text: d.text },
   ];
 }

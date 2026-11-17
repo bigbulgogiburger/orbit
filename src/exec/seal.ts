@@ -38,13 +38,13 @@ export async function sealGit(cwd: string, o: { allowNoGit?: boolean } = {}): Pr
     }
     throw hold("작업 폴더 맨 위에 .git 이 없어 컨테이너에 넘기지 않아요(컨테이너가 만든 .git 을 이 PC 의 git 이 믿게 돼요)");
   }
-  if (!st.isFile()) throw hold("작업 폴더의 .git 이 파일(worktree)이 아니라 컨테이너에 넘기지 않아요 — 저장소 설정을 컨테이너가 바꿀 수 있어요");
+  if (!st.isFile()) throw hold("작업 폴더의 .git 이 파일(worktree)이 아니라 컨테이너에 넘기지 않아요 - 저장소 설정을 컨테이너가 바꿀 수 있어요");
   const gitfile = readFileSync(dot, "utf8");
   const m = /^gitdir: ([^\r\n]+)\r?\n?$/.exec(gitfile);
   if (m === null) throw hold("작업 폴더의 .git 을 읽지 못했어요(gitdir 한 줄이 아니에요)");
   const rel = relative(resolve(cwd), resolve(cwd, m[1] as string));
   const outside = rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel);
-  if (!outside) throw hold("작업 폴더의 .git 이 폴더 안을 가리켜요 — 컨테이너가 저장소 설정을 바꿀 수 있어요");
+  if (!outside) throw hold("작업 폴더의 .git 이 폴더 안을 가리켜요 - 컨테이너가 저장소 설정을 바꿀 수 있어요");
   // 저장소 전체 목록이라 비동기로 — 데몬이 멈추지 않게(#55).
   const ls = await tryGitAsync(cwd, ["ls-files", "-s", "-z"]);
   if (ls.status !== 0) throw hold("작업 폴더의 git 목록을 읽지 못했어요");

@@ -33,7 +33,7 @@ const bareEnv = (): NodeJS.ProcessEnv => {
   return e;
 };
 
-test("빈 설정: Node·git·쓰기 ✓, 바깥으로 보내는 곳에 창구·트래커·Orbit 두뇌·ssh 가 없다, 텔레메트리 없음", async () => {
+test("빈 설정: Node·git·쓰기 ✓, 바깥으로 보내는 곳에 알림 채널·트래커·Orbit 모델·ssh 가 없다, 텔레메트리 없음", async () => {
   const home = tmp("orbit-doctor-");
   const app = memApp({ home });
   const r = await doctorReport(app, home, bareEnv());
@@ -42,12 +42,12 @@ test("빈 설정: Node·git·쓰기 ✓, 바깥으로 보내는 곳에 창구·�
   assert.equal(by("git")?.level, "ok");
   assert.equal(by("쓰기")?.level, "ok");
   assert.equal(r.telemetry, "none");
-  assert.deepEqual(r.egress.filter((e) => /창구|트래커|Orbit 두뇌|ssh/.test(e.what)), []);
+  assert.deepEqual(r.egress.filter((e) => /알림 채널|트래커|Orbit 모델|ssh/.test(e.what)), []);
   assert.match(doctorText(r), /\[텔레메트리\] 없음/);
 });
 
 // ORB-199 R6: 병합 결과 push 는 승인된 저장소가 있을 때만 바깥 목록에 — 저장소가 몇 개든 한 줄, 원격 주소·호스트는 적지 않는다(읽지도 않는다).
-const GIT_PUSH = { what: "git push(병합 결과 올리기)", to: "각 저장소에 git 으로 정해 둔 원격", when: "사람이 병합 뒤 push 를 누를 때만 — 미리 보기 때 원격 브랜치 끝을 읽고(ls-remote), 확인하면 그 commit 을 올린다. 강제·삭제·태그 없음" };
+const GIT_PUSH = { what: "git push(merge 결과 올리기)", to: "각 저장소에 git 으로 정해 둔 원격", when: "사람이 merge 뒤 push 를 누를 때만 - 미리 보기 때 원격 브랜치 끝을 읽고(ls-remote), 확인하면 그 commit 을 올린다. 강제·삭제·태그 없음" };
 
 test("git push(ORB-199): 승인된 저장소가 없으면 바깥 목록에 그 줄이 없다", async () => {
   const home = tmp("orbit-doctor-");
@@ -57,7 +57,7 @@ test("git push(ORB-199): 승인된 저장소가 없으면 바깥 목록에 그 �
   assert.deepEqual(r.egress.filter((e) => /git push/.test(e.what)), []);
 });
 
-test("git push(ORB-199): 승인된 저장소가 있으면 정확히 한 줄(저장소가 둘이어도) — to·when 에 주소·호스트 글자가 없다", async () => {
+test("git push(ORB-199): 승인된 저장소가 있으면 정확히 한 줄(저장소가 둘이어도) - to·when 에 주소·호스트 글자가 없다", async () => {
   const home = tmp("orbit-doctor-");
   const app = memApp({ home });
   for (const name of ["a", "b"]) {
@@ -70,10 +70,10 @@ test("git push(ORB-199): 승인된 저장소가 있으면 정확히 한 줄(저�
   for (const s of [rows[0]!.to, rows[0]!.when]) {
     assert.doesNotMatch(s, /:\/\/|@|\b[a-z0-9-]+(?:\.[a-z0-9-]+)+\b/i, `주소·호스트 글자가 있다: ${s}`);
   }
-  assert.match(doctorText(r), /git push\(병합 결과 올리기\) → 각 저장소에 git 으로 정해 둔 원격/);
+  assert.match(doctorText(r), /git push\(merge 결과 올리기\) → 각 저장소에 git 으로 정해 둔 원격/);
 });
 
-test("git push(ORB-199 R6d): `orbit repo add` 만 한 상태(설정에 승인 저장소, 프로젝트 0개)도 그 줄 정확히 1개 — doctor 는 프로젝트를 만들지 않는다", async () => {
+test("git push(ORB-199 R6d): `orbit repo add` 만 한 상태(설정에 승인 저장소, 프로젝트 0개)도 그 줄 정확히 1개 - doctor 는 프로젝트를 만들지 않는다", async () => {
   const home = tmp("orbit-doctor-");
   const { dir } = initRepo(projectFiles(tapScript({ pass: 1 }), undefined, { "README.md": "# only-approved\n" }));
   approveRepo({ home, repoDir: dir, now: new Date() });
@@ -84,7 +84,7 @@ test("git push(ORB-199 R6d): `orbit repo add` 만 한 상태(설정에 승인 �
   assert.deepEqual(listProjects(app, { includeArchived: true }), [], "doctor 가 프로젝트를 만들었다(syncProjects)");
 });
 
-test("git push(ORB-199 R6d): 리뷰 재현과 같은 길 — 임시 홈에서 CLI `repo add` → `doctor --json` 에 그 줄 정확히 1개", async () => {
+test("git push(ORB-199 R6d): 리뷰 재현과 같은 길 - 임시 홈에서 CLI `repo add` → `doctor --json` 에 그 줄 정확히 1개", async () => {
   const home = tmp("orbit-doctor-");
   const { dir } = initRepo(projectFiles(tapScript({ pass: 1 }), undefined, { "README.md": "# cli-path\n" }));
   const out: string[] = [];
@@ -97,7 +97,7 @@ test("git push(ORB-199 R6d): 리뷰 재현과 같은 길 — 임시 홈에서 CL
   assert.deepEqual(r.egress.filter((e) => /git push/.test(e.what)), [GIT_PUSH]);
 });
 
-test("git push(ORB-199 R6d): 설정 파일을 읽지 못하면(모름) 줄을 낸다 — 빠뜨리지 않는 쪽", async () => {
+test("git push(ORB-199 R6d): 설정 파일을 읽지 못하면(모름) 줄을 낸다 - 빠뜨리지 않는 쪽", async () => {
   const home = tmp("orbit-doctor-");
   writeFileSync(join(home, "config.json"), "{ 깨진 설정");
   const app = memApp({ home });
@@ -105,7 +105,7 @@ test("git push(ORB-199 R6d): 설정 파일을 읽지 못하면(모름) 줄을 �
   assert.deepEqual(r.egress.filter((e) => /git push/.test(e.what)), [GIT_PUSH]);
 });
 
-test("사람이 켠 것만 목록에: 켠 webhook·GitLab 트래커·Orbit 두뇌·ssh 장소는 호스트와 함께, 꺼진 창구는 없음 — 비밀 값은 보고서에 없고 이름만", async () => {
+test("사람이 켠 것만 목록에: 켠 webhook·GitLab 트래커·Orbit 모델·ssh 장소는 호스트와 함께, 꺼진 알림 채널은 없음 - 비밀 값은 보고서에 없고 이름만", async () => {
   const home = tmp("orbit-doctor-");
   const app = memApp({ home });
   const env = { ...bareEnv(), ...SECRETS };
@@ -119,10 +119,10 @@ test("사람이 켠 것만 목록에: 켠 webhook·GitLab 트래커·Orbit 두�
 
   const r = await doctorReport(app, home, env);
   const to = (what: RegExp) => r.egress.filter((e) => what.test(e.what)).map((e) => e.to);
-  assert.deepEqual(to(/알림 창구/), ["hooks.example.test"], "켠 창구만, 그 호스트로");
+  assert.deepEqual(to(/알림 채널/), ["hooks.example.test"], "켠 알림 채널만, 그 호스트로");
   assert.deepEqual(to(/트래커/), ["gitlab.example.test"]);
-  assert.deepEqual(to(/Orbit 두뇌 my-orbit/), ["llm.example.test"]);
-  assert.deepEqual(to(/ssh 실행 장소/), ["build.example.test"]);
+  assert.deepEqual(to(/Orbit 모델 my-orbit/), ["llm.example.test"]);
+  assert.deepEqual(to(/ssh 실행 환경/), ["build.example.test"]);
   const all = `${JSON.stringify(r)}\n${doctorText(r)}`;
   for (const [name, value] of Object.entries(SECRETS)) {
     assert.equal(all.includes(value), false, `${name} 의 값이 보고서에 나왔다`);
@@ -133,7 +133,7 @@ test("사람이 켠 것만 목록에: 켠 webhook·GitLab 트래커·Orbit 두�
   assert.match(JSON.stringify(noSecret), /비밀 ORBIT_DOC_HOOK 없음/, "환경변수가 없으면 없음으로 보인다");
 });
 
-test("두뇌 CLI 는 찾기만 하고 실행하지 않는다(모델 키를 넘기거나 바깥에 닿을 수 있다) — 없으면 주의", async () => {
+test("모델 CLI 는 찾기만 하고 실행하지 않는다(모델 키를 넘기거나 바깥에 닿을 수 있다) - 없으면 주의", async () => {
   const home = tmp("orbit-doctor-");
   const app = memApp({ home });
   const dir = tmp("orbit-doctor-cli-");
@@ -144,12 +144,12 @@ test("두뇌 CLI 는 찾기만 하고 실행하지 않는다(모델 키를 넘�
   saveBrain(app, { name: "my-claude", kind: "claude-code", cli, envAllow: ["ANTHROPIC_API_KEY"] }, "t");
   saveBrain(app, { name: "gone", kind: "codex", cli: join(dir, "no-such-codex.exe") }, "t");
   const r = await doctorReport(app, home, { ...bareEnv(), ...SECRETS });
-  assert.equal(existsSync(mark), false, "doctor 가 두뇌 CLI 를 실행했다");
-  const by = (name: string) => r.items.find((i) => i.section === "두뇌" && i.name === name);
+  assert.equal(existsSync(mark), false, "doctor 가 모델 CLI 를 실행했다");
+  const by = (name: string) => r.items.find((i) => i.section === "모델" && i.name === name);
   assert.equal(by("my-claude")?.level, "ok");
   assert.match(by("my-claude")?.detail ?? "", /찾음 .*실행해 보지는 않았다/);
   assert.equal(by("gone")?.level, "warn");
-  assert.deepEqual(r.egress.filter((e) => /^두뇌 CLI (my-claude|gone)$/.test(e.what)).map((e) => e.what), ["두뇌 CLI my-claude"], "찾은 CLI 만 바깥 목록에(기본 두뇌는 이 PC 에 따라 다르다)");
+  assert.deepEqual(r.egress.filter((e) => /^모델 CLI (my-claude|gone)$/.test(e.what)).map((e) => e.what), ["모델 CLI my-claude"], "찾은 CLI 만 바깥 목록에(기본 모델은 이 PC 에 따라 다르다)");
   assert.equal(JSON.stringify(r).includes(SECRETS.ANTHROPIC_API_KEY), false);
 });
 
@@ -173,10 +173,10 @@ test("docker 장소: 이미지 레지스트리(이미지가 없으면 docker 가
   assert.deepEqual(to(/box의 이미지/), ["registry.local:5000(이미지 레지스트리)"], "brainNetwork none 이어도 이미지 받기는 바깥 길이다");
   assert.deepEqual(to(/hub의 이미지/), ["docker.io(이미지 레지스트리)"]);
   assert.deepEqual(to(/hub의 context far-engine/), ["그 docker context 가 가리키는 docker 엔진"]);
-  assert.deepEqual(to(/알림 창구 팀/), ["hooks.slack-gov.example.test"], "Slack 은 실제로 보내는 호스트");
+  assert.deepEqual(to(/알림 채널 팀/), ["hooks.slack-gov.example.test"], "Slack 은 실제로 보내는 호스트");
   assert.equal(`${JSON.stringify(r)}${doctorText(r)}`.includes(slackPath), false, "Slack 비밀 주소의 경로가 보고서에 나왔다");
   const none = await doctorReport(app, home, bareEnv());
-  assert.deepEqual(none.egress.filter((e) => /알림 창구 팀/.test(e.what)).map((e) => e.to), ["?"], "비밀이 없으면 호스트를 모른다");
+  assert.deepEqual(none.egress.filter((e) => /알림 채널 팀/.test(e.what)).map((e) => e.to), ["?"], "비밀이 없으면 호스트를 모른다");
 });
 
 test("CLI: orbit doctor --json 은 종료 0 과 보고서, 모르는 인자는 사용법(64)", async () => {
@@ -201,7 +201,7 @@ const withPath = (dir: string): NodeJS.ProcessEnv => {
 };
 async function observeWorld(home = tmp("orbit-doctor-"), app = memApp({ home })) {
   const owner = addPerson(app, { name: "주인" }, "t");
-  const p = createProject(app, { name: "관측" }, "t");
+  const p = createProject(app, { name: "모니터링" }, "t");
   const agent = createAgent(app, { name: "watcher", role: "lead", projectId: p.id }, "t");
   const base = { projectId: p.id, agentId: agent.id };
   const cw = await addSource(app, { ...base, name: "cw", connection: { kind: "cloudwatch", region: "ap-northeast-2", group: "/fake/app", pattern: "", auth: { kind: "profile", name: "ops" } } }, owner.id);
@@ -209,9 +209,9 @@ async function observeWorld(home = tmp("orbit-doctor-"), app = memApp({ home }))
   const keys = await addSource(app, { ...base, name: "keys", connection: { kind: "cloudwatch", region: "ap-northeast-2", group: "/fake/app", pattern: "", auth: { kind: "keys" } } }, owner.id).catch(() => null);
   return { home, app, cw, tpl, keys };
 }
-const cliItem = (r: Awaited<ReturnType<typeof doctorReport>>, name: string) => r.items.find((i) => i.section === "관측 CLI" && i.name === name);
+const cliItem = (r: Awaited<ReturnType<typeof doctorReport>>, name: string) => r.items.find((i) => i.section === "모니터링 CLI" && i.name === name);
 
-test("관측 CLI: aws 가 PATH 에 없으면 cloudwatch·cli-template 원천에 ! + 공식 설치 문서 링크 + 로그인 명령(Orbit 은 설치·실행 안 함)", async () => {
+test("모니터링 CLI: aws 가 PATH 에 없으면 cloudwatch·cli-template 소스에 ! + 공식 설치 문서 링크 + 로그인 명령(Orbit 은 설치·실행 안 함)", async () => {
   const w = await observeWorld();
   const r = await doctorReport(w.app, w.home, withPath(""));
   for (const [name, login] of [["cw", "aws login --profile ops"], ["tpl", "aws login"]] as const) {
@@ -221,13 +221,13 @@ test("관측 CLI: aws 가 PATH 에 없으면 cloudwatch·cli-template 원천에 
     assert.ok(i!.detail.includes(login), `${name}: ${i!.detail}`);
     assert.match(i!.detail, /설치·실행하지 않는다/);
   }
-  assert.match(doctorText(r), /\[관측 CLI\]\n {2}! cw/);
+  assert.match(doctorText(r), /\[모니터링 CLI\]\n {2}! cw/);
   // 기존 "관측" 항목·바깥 목록은 그대로
-  assert.ok(r.items.some((i) => i.section === "관측" && i.name === "cw"));
-  assert.ok(r.egress.some((e) => e.what === "관측 원천 cw"));
+  assert.ok(r.items.some((i) => i.section === "모니터링" && i.name === "cw"));
+  assert.ok(r.egress.some((e) => e.what === "모니터링 소스 cw"));
 });
 
-test("관측 CLI: 가짜 aws 가 PATH 에 있으면 ✓(경로만) 이고 실행하지 않는다 — 원천이 있어도 자식 수가 늘지 않는다", async () => {
+test("모니터링 CLI: 가짜 aws 가 PATH 에 있으면 ✓(경로만) 이고 실행하지 않는다 - 소스가 있어도 자식 수가 늘지 않는다", async () => {
   const w = await observeWorld();
   const dir = tmp("orbit-doctor-aws-");
   const mark = join(dir, "ran.txt");
@@ -256,7 +256,7 @@ test("관측 CLI: 가짜 aws 가 PATH 에 있으면 ✓(경로만) 이고 실행
   const before = await count(app0, home0);
   assert.ok(before > 0, "시험 전제: 스텁이 doctor 의 자식(ssh -V·which 등)을 센다");
   await observeWorld(home0, app0);
-  assert.equal(await count(app0, home0), before, "관측 원천이 doctor 의 자식 프로세스를 늘렸다");
+  assert.equal(await count(app0, home0), before, "모니터링 소스가 doctor 의 자식 프로세스를 늘렸다");
   const r = await doctorReport(w.app, w.home, env);
   const i = cliItem(r, "cw");
   assert.equal(i?.level, "ok");
@@ -264,7 +264,7 @@ test("관측 CLI: 가짜 aws 가 PATH 에 있으면 ✓(경로만) 이고 실행
   assert.equal(existsSync(mark), false, "doctor 가 aws 를 실행했다");
 });
 
-test("관측 CLI: 마지막 읽기가 로그인 실패면 ! + 로그인 명령, keys 방식은 로그인 명령 없이 ✓·코드 없는 실패는 안내 없음", async () => {
+test("모니터링 CLI: 마지막 읽기가 로그인 실패면 ! + 로그인 명령, keys 방식은 로그인 명령 없이 ✓·코드 없는 실패는 안내 없음", async () => {
   const w = await observeWorld();
   const dir = tmp("orbit-doctor-aws-");
   const aws = join(dir, process.platform === "win32" ? "aws.exe" : "aws");
@@ -277,8 +277,8 @@ test("관측 CLI: 마지막 읽기가 로그인 실패면 ! + 로그인 명령, 
   s.lastAuth = { at: failedAt, templateId: null, outcome: "login" }; saveSource(w.app, s);
   const r = await doctorReport(w.app, w.home, withPath(dir));
   const i = cliItem(r, "cw");
-  assert.equal(i?.level, "warn"); assert.match(i!.detail, /로그인 실패 — aws login --profile ops$/);
-  assert.equal(cliItem(r, "tpl")?.level, "ok", "다른 원천의 실패가 번지지 않는다");
+  assert.equal(i?.level, "warn"); assert.match(i!.detail, /로그인 실패 - aws login --profile ops$/);
+  assert.equal(cliItem(r, "tpl")?.level, "ok", "다른 소스의 실패가 번지지 않는다");
   if (w.keys) {
     const k = getSource(w.app, w.keys.id); k.problemCode = "keys"; k.lastAuth = { at: failedAt, templateId: null, outcome: "keys" }; saveSource(w.app, k);
     const rk = await doctorReport(w.app, w.home, withPath(dir));
@@ -287,7 +287,7 @@ test("관측 CLI: 마지막 읽기가 로그인 실패면 ! + 로그인 명령, 
     assert.match(cliItem(rk, "keys")!.detail, /키가 거절됐거나 만료됐어요/);
   }
   // A later failure with an unknown cause records no evidence, so the login guidance stays; a later read that authenticated clears it.
-  const plain = getSource(w.app, w.cw.id); plain.problemCode = null; plain.problem = "못 읽음 — 연결·권한·명령·출력 상한을 확인하세요"; saveSource(w.app, plain);
+  const plain = getSource(w.app, w.cw.id); plain.problemCode = null; plain.problem = "못 읽음 - 연결·권한·명령·출력 상한을 확인하세요"; saveSource(w.app, plain);
   assert.equal(cliItem(await doctorReport(w.app, w.home, withPath(dir)), "cw")?.level, "warn");
   const fixed = getSource(w.app, w.cw.id); fixed.lastAuth = { at: new Date(Date.parse(failedAt) + 2000).toISOString(), templateId: null, outcome: "ran" }; saveSource(w.app, fixed);
   assert.equal(cliItem(await doctorReport(w.app, w.home, withPath(dir)), "cw")?.level, "ok");

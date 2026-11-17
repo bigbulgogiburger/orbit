@@ -17,20 +17,20 @@ const obj = (w: string): string => server.josa(w, "을", "를");
 const subj = (w: string): string => server.josa(w, "이", "가");
 
 test("ORB-293 인수 낱말: Codex·codex·uat-lead·v5·origin·policy.json·uat-box·고객사A", () => {
-  assert.equal(`Codex${obj("Codex")}`, "Codex를", "코덱스 — 받침 없음");
+  assert.equal(`Codex${obj("Codex")}`, "Codex를", "코덱스 - 받침 없음");
   assert.equal(`codex${obj("codex")}`, "codex를");
-  assert.equal(`uat-lead${subj("uat-lead")}`, "uat-lead가", "리드 — 받침 없음");
-  assert.equal(`v5${obj("v5")}`, "v5를", "오 — 받침 없음");
+  assert.equal(`uat-lead${subj("uat-lead")}`, "uat-lead가", "리드 - 받침 없음");
+  assert.equal(`v5${obj("v5")}`, "v5를", "오 - 받침 없음");
   assert.equal(`v5${server.josa("v5", "은", "는")}`, "v5는");
-  assert.equal(`origin${server.ro("origin")}`, "origin으로", "오리진 — ㄴ 받침");
-  assert.equal(`.orbit/policy.json${subj(".orbit/policy.json")}`, ".orbit/policy.json이", "제이슨 — ㄴ 받침");
-  assert.equal(`uat-box${obj("uat-box")}`, "uat-box를", "박스 — 받침 없음");
-  assert.equal(`UAT-고객사A${obj("UAT-고객사A")}`, "UAT-고객사A를", "에이 — 받침 없음");
+  assert.equal(`origin${server.ro("origin")}`, "origin으로", "오리진 - ㄴ 받침");
+  assert.equal(`.orbit/policy.json${subj(".orbit/policy.json")}`, ".orbit/policy.json이", "제이슨 - ㄴ 받침");
+  assert.equal(`uat-box${obj("uat-box")}`, "uat-box를", "박스 - 받침 없음");
+  assert.equal(`UAT-고객사A${obj("UAT-고객사A")}`, "UAT-고객사A를", "에이 - 받침 없음");
 });
 
 test("ORB-293 읽는 소리 표: 한글 받침 · 숫자 · 알파벳 이름 · 영문 끝 철자 · 끝 따옴표·별표 건너뛰기", () => {
   const cases: [string, "을" | "를"][] = [
-    ["일감", "을"], ["두뇌", "를"], ["'UAT44 자동 집기'", "를"], ["dev-lead", "를"], ["uat44-e22-lead", "를"], ["test-first-helper", "를"],
+    ["이슈", "를"], ["모델", "을"], ["'UAT44 자동 집기'", "를"], ["dev-lead", "를"], ["uat44-e22-lead", "를"], ["test-first-helper", "를"],
     ["0", "을"], ["1", "을"], ["2", "를"], ["3", "을"], ["6", "을"], ["7", "을"], ["8", "을"], ["9", "를"], ["10", "을"], ["100", "을"], ["1000", "을"], ["20000", "을"], ["UAT44", "를"], ["v12", "를"],
     ["A", "를"], ["L", "을"], ["M", "을"], ["N", "을"], ["R", "을"], ["PR", "을"], ["AI", "를"], ["URL", "을"], ["SSH", "를"], ["LLM", "을"], ["API", "를"],
     ["ESTOP", "을"], ["STALE", "을"], ["JSON", "을"], ["HTTP", "를"], ["PASS", "를"],
@@ -46,7 +46,7 @@ test("ORB-293 읽는 소리 표: 한글 받침 · 숫자 · 알파벳 이름 · 
   for (const [w, want] of [["파일", "로"], ["시작", "으로"], ["local", "로"], ["PR", "로"], ["origin", "으로"], ["main", "으로"], ["approve", "로"], ["10", "으로"], ["1", "로"]] as const) assert.equal(server.ro(w), want, w);
 });
 
-test("ORB-293 모르는 끝(빈 글·기호·이모지·한자)은 병기 대신 받침 없는 쪽 — 화면·서버 어디에도 '을(를)'이 나오지 않는다", () => {
+test("ORB-293 모르는 끝(빈 글·기호·이모지·한자)은 병기 대신 받침 없는 쪽 - 화면·서버 어디에도 '을(를)'이 나오지 않는다", () => {
   for (const w of ["", "   ", "🚀", "漢", "---", null, undefined]) {
     assert.equal(server.finalSound(w), null, String(w));
     assert.equal(obj(w as string), "를");
@@ -58,7 +58,7 @@ test("ORB-293 모르는 끝(빈 글·기호·이모지·한자)은 병기 대신
 
 test("ORB-293 서버와 화면의 조사 규칙은 같은 답을 낸다", () => {
   const words = [
-    "일감", "에이전트", "파일", "Codex", "codex", "uat-lead", "v5", "origin", ".orbit/policy.json", "uat-box", "UAT-고객사A", "approve", "token", "",
+    "이슈", "에이전트", "파일", "Codex", "codex", "uat-lead", "v5", "origin", ".orbit/policy.json", "uat-box", "UAT-고객사A", "approve", "token", "",
     "ESTOP", "PR", "GitHub", "GitLab", "root", "book", "type", "check", "10", "100000000", "1000000000000", "0007", "x", "Y", "hello world", "\"따옴표\"", "a.b.",
   ];
   // 무작위 조합도 — 한글·영문·숫자·기호 끝
@@ -112,7 +112,7 @@ function installHint(): { toasts: string[]; submit: (labels: string[]) => Promis
   return { toasts, submit };
 }
 
-test("ORB-293 S66 한 번 제출에 빈 칸이 둘이어도 알림은 한 장, 칸 이름에 별표 없음 — 진짜 required-hint 를 돌린다", async () => {
+test("ORB-293 S66 한 번 제출에 빈 칸이 둘이어도 알림은 한 장, 칸 이름에 별표 없음 - 진짜 required-hint 를 돌린다", async () => {
   const h = installHint();
   await h.submit(["호스트", "원격 저장소 경로"]);
   assert.deepEqual(h.toasts, ["호스트·원격 저장소 경로를 모두 채워 주세요"]);
@@ -122,7 +122,7 @@ test("ORB-293 S66 한 번 제출에 빈 칸이 둘이어도 알림은 한 장, �
 });
 
 test("ORB-293 보고된 자리는 도우미로: 착수 카드·막힘 카드·정책 없음·스킬 카드·push 확인창", () => {
-  assert.match(read("src/delegate/start-card.ts"), /'\$\{workTitle\}'\$\{josa\(workTitle, "을", "를"\)\} \$\{agent\.name\} 에게 맡길까요\?/);
+  assert.match(read("src/delegate/start-card.ts"), /'\$\{workTitle\}'\$\{josa\(workTitle, "을", "를"\)\} \$\{agent\.name\} 에게 위임할까요\?/);
   const gates = read("src/heartbeat/gates.ts");
   assert.match(gates, /\$\{agent\.name\}\$\{josa\(agent\.name, "이", "가"\)\} 계속 막혔어요/);
   assert.match(gates, /\$\{agent\.name\}\$\{josa\(agent\.name, "은", "는"\)\} 지금 멈춰 있어요/);

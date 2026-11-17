@@ -37,7 +37,7 @@ registerAdapter({
 
 const human = (workItemId: string) => ({ workItemId, actor: "person:test", trigger: "human" as const });
 
-test("대조: 같은 감싼 두뇌가 커밋하지 않으면(edit) 후보가 생긴다 — 감싸기가 시험 결과를 바꾸지 않는다", async () => {
+test("대조: 같은 감싼 모델이 커밋하지 않으면(edit) 후보가 생긴다 - 감싸기가 시험 결과를 바꾸지 않는다", async () => {
   const w = world();
   const r = await delegate(w.app, human(w.work.id));
   assert.equal(r.status, "succeeded", `${r.outcome} ${r.hold ?? ""}`);
@@ -45,7 +45,7 @@ test("대조: 같은 감싼 두뇌가 커밋하지 않으면(edit) 후보가 생
   assert.equal(git(w.dir, ["rev-list", "--parents", "-n", "1", commit]).trim(), `${commit} ${w.base}`, "후보의 부모는 base 하나");
 });
 
-test("reject: 두뇌가 스스로 커밋해 HEAD 를 옮겼다 — 보류(brain-git)·막힘, 후보 ref·영수증 없음, 작업공간 치움", async () => {
+test("reject: 모델이 스스로 커밋해 HEAD 를 옮겼다 - 보류(brain-git)·막힘, 후보 ref·검사 기록 없음, 작업공간 치움", async () => {
   const w = world();
   w.app.db.prepare("UPDATE agents SET brain = ? WHERE id = ?").run(fakeBrain(w.app, "fake-commit", "edit", { thenCommit: true }), w.agent.id);
   const r = await delegate(w.app, human(w.work.id));
@@ -56,14 +56,14 @@ test("reject: 두뇌가 스스로 커밋해 HEAD 를 옮겼다 — 보류(brain-
   const run = runOf(w.app, r.runId);
   assert.equal(run.refs.commit, undefined);
   assert.equal(run.refs.receiptIds, undefined);
-  assert.equal(refOf(w.dir, `refs/heads/orbit/${w.work.id}`), null, "두뇌 커밋이 섞인 후보를 ref 로 남겼다");
+  assert.equal(refOf(w.dir, `refs/heads/orbit/${w.work.id}`), null, "모델 커밋이 섞인 후보를 ref 로 남겼다");
   assert.deepEqual(loadReceipts(storeFor(commonDir(w.dir))).receipts, []);
   assert.deepEqual(leftoverWorktrees(w), []);
 });
 
-test("reject: 확인 뒤 run 자리 잡기 덩어리 안에서 일감 version·에이전트 설정이 바뀌었으면 거절하고 run·체크아웃을 남기지 않는다", async () => {
+test("reject: 확인 뒤 run 자리 잡기 덩어리 안에서 이슈 version·에이전트 설정이 바뀌었으면 거절하고 run·체크아웃을 남기지 않는다", async () => {
   const cases: [string, (w: ReturnType<typeof world>) => void][] = [
-    ["일감 version", (w) => void w.app.db.prepare("UPDATE work_items SET version = version + 1 WHERE id = ?").run(w.work.id)],
+    ["이슈 version", (w) => void w.app.db.prepare("UPDATE work_items SET version = version + 1 WHERE id = ?").run(w.work.id)],
     ["에이전트 설정", (w) => void w.app.db.prepare("UPDATE agents SET version = version + 1 WHERE id = ?").run(w.agent.id)],
   ];
   for (const [what, change] of cases) {

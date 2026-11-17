@@ -79,7 +79,7 @@ async function verifyOnce(app: App, id: string, t: Target, personId: string, tra
 export async function requestCard(app: App, id: string, input: Record<string, unknown>, personId: string, transport: DeploymentTransport) {
   const t = getTarget(app, id); approve(app, personId, t.projectId);
   admission(app, t.projectId);
-  if(!t.transportIdentity)fail("JOB_CONFIG_UNVERIFIED: 대상의 운반 정체를 먼저 확인해 주세요");
+  if(!t.transportIdentity)fail("JOB_CONFIG_UNVERIFIED: 대상의 연결 방식 정체를 먼저 확인해 주세요");
   const { connection, api } = await client(app, t, transport);
   try { const now = await api.config(); sameJobConfig(t, now); return await issueCard(app, migrateLegacyPin(app, t, now), input, personId); }
   finally { await connection.close(); }
@@ -206,7 +206,7 @@ export function deleteTarget(app: App, id: string, version: number, personId: st
       }
       return t;
     });
-    try { for (const f of ["username", "token"] as const) await app.vault.delete(secretRef(id, f)); } catch { fail("VAULT_UNAVAILABLE: 금고를 쓸 수 없어 대상을 '지우는 중'으로 두었어요. 금고 상태를 확인한 뒤 다시 지워 주세요."); }
+    try { for (const f of ["username", "token"] as const) await app.vault.delete(secretRef(id, f)); } catch { fail("VAULT_UNAVAILABLE: 시크릿 저장소를 쓸 수 없어 대상을 '지우는 중'으로 두었어요. 시크릿 저장소 상태를 확인한 뒤 다시 지워 주세요."); }
     tx(app.db, () => {
       const cur = getTarget(app, id);
       if (!cur.deleting || cur.version !== marked.version || targetUsed(app, id)) fail("SETTINGS_CHANGED");
@@ -219,4 +219,4 @@ export function deleteTarget(app: App, id: string, version: number, personId: st
     return { ok: true as const };
   });
 }
-const TARGET_USED = "TARGET_USED: 배포 카드나 배포 기록이 있는 대상은 지울 수 없어요 — 이력을 남기려고 끄기만 할 수 있어요.";
+const TARGET_USED = "TARGET_USED: 배포 카드나 배포 기록이 있는 대상은 지울 수 없어요 - 이력을 남기려고 끄기만 할 수 있어요.";

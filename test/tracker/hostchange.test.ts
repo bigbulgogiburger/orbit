@@ -96,7 +96,7 @@ async function world() {
   return { s, gh, app, project, root, t };
 }
 
-test("주소·번호(GitHub): 숫자·#N 은 그 트래커 번호, 같은 저장소 PR 주소만(대소문자 무시) — 다른 저장소·다른 호스트·이슈 주소는 FORBIDDEN, 이상한 값은 BAD_INPUT", () => {
+test("주소·번호(GitHub): 숫자·#N 은 그 트래커 번호, 같은 저장소 PR 주소만(대소문자 무시) - 다른 저장소·다른 호스트·이슈 주소는 FORBIDDEN, 이상한 값은 BAD_INPUT", () => {
   const app = memApp();
   const p = createProject(app, { name: "알파" }, "test");
   const t = addTracker(app, { projectId: p.id, kind: "github", repo: "Owner/Name" }, "test");
@@ -114,7 +114,7 @@ test("주소·번호(GitHub): 숫자·#N 은 그 트래커 번호, 같은 저장
   for (const raw of [0, -1, 1.5, "", "abc", "#0", "javascript:alert(1)", "ftp://github.com/owner/name/pull/9", null, {}]) assert.equal(code(raw), "BAD_INPUT", JSON.stringify(raw));
 });
 
-test("주소·번호(GitLab): 트래커 주소+경로의 /-/merge_requests/N 과 옛 /merge_requests/N 만 — 다른 서버·다른 경로·방식이 다르면 FORBIDDEN, 숫자 id 트래커는 번호만", () => {
+test("주소·번호(GitLab): 트래커 주소+경로의 /-/merge_requests/N 과 옛 /merge_requests/N 만 - 다른 서버·다른 경로·방식이 다르면 FORBIDDEN, 숫자 id 트래커는 번호만", () => {
   const app = memApp();
   const p = createProject(app, { name: "알파" }, "test");
   const t = addTracker(app, { projectId: p.id, kind: "gitlab", baseUrl: "http://127.0.0.1:9/gitlab", projectPath: "Grp/Proj" }, "test");
@@ -127,7 +127,7 @@ test("주소·번호(GitLab): 트래커 주소+경로의 /-/merge_requests/N 과
   assert.throws(() => changeNumberOf(byId, "http://127.0.0.1:9/g/p/-/merge_requests/5"), (e: unknown) => e instanceof OrbitError && e.code === "BAD_INPUT");
 });
 
-test("GitHub PR 받기: 이 PC 범위(merge-base·head tree)에 묶고 호스트 보고를 host-reported 영수증 꼴로 — 읽기만(gh api GET), 본문은 남기지 않고 다른 커밋의 보고는 버린다, 부수 효과 0", async () => {
+test("GitHub PR 받기: 이 PC 범위(merge-base·head tree)에 묶고 호스트 보고를 host-reported 검사 기록 꼴로 - 읽기만(gh api GET), 본문은 남기지 않고 다른 커밋의 보고는 버린다, 부수 효과 0", async () => {
   const { s, gh, app, project, t } = await world();
   gh.setApi("repos/o/n/pulls/7", ghPull(7, s.head, s.base, { title: "고친 것 <b>굵게</b>‮\u0007" }));
   ghChecks(gh, s.head);
@@ -149,7 +149,7 @@ test("GitHub PR 받기: 이 PC 범위(merge-base·head tree)에 묶고 호스트
   const calls = gh.calls().map((c) => c.args);
   assert.ok(calls.length === 3 && calls.every((a) => a[0] === "api" && a[1] === "--method" && a[2] === "GET"), JSON.stringify(calls));
   assert.deepEqual(sideEffects(app), { notifications: 0, notification_deliveries: 0, runs: 0, wakes: 0, approvals: 0 });
-  assert.equal((await receiptsIn(s.dir, s.home)), 0, "받기가 검사 영수증(증거 서랍)을 만들었다");
+  assert.equal((await receiptsIn(s.dir, s.home)), 0, "받기가 검사 기록(증거 서랍)을 만들었다");
   assert.equal(listAudit(app, { subject: hc.id })[0]?.action, "hostchange.add");
   // 같은 번호를 다시 받으면 새 줄이 아니라 다시 읽기다
   const again = await importHostChange(app, t.id, "https://github.com/o/n/pull/7", "test");
@@ -173,7 +173,7 @@ test("출처별 근거: 호스트 '성공'은 미입증 주장(실행 수·실�
     for (const why of ["몇 개가 실제로 돌고", "누가 어디서 돌렸는지", "가려진 실패가 없는지", "어떤 검사 규칙으로"]) assert.ok(u.includes(why), `${why} 가 미입증 이유에 없다: ${u}`);
   }
   const miss = p.missing.join("\n");
-  for (const want of [/아직 도는 중이거나 결과를 모르는 호스트 검사 — lint/, /보호 규칙/, /이 PC 직접 검사 없음/, /AI 리뷰 없음/, /적용된 사람 결정 없음/]) assert.match(miss, want);
+  for (const want of [/아직 도는 중이거나 결과를 모르는 호스트 검사 - lint/, /보호 규칙/, /이 PC 직접 검사 없음/, /AI 리뷰 없음/, /적용된 사람 결정 없음/]) assert.match(miss, want);
   assert.deepEqual([p.self?.state, p.ai?.reviewId, p.human?.applied], ["NOT_RUN", null, null]);
   // 이 PC 에서 직접 검사하면(신뢰를 준 사람이) 직접 검사 칸은 통과, 호스트 보고는 여전히 미입증
   const c = await checkNow(app, s.dir, "test", { head: s.head, base: s.base, trustExternal: s.head });
@@ -189,7 +189,7 @@ test("출처별 근거: 호스트 '성공'은 미입증 주장(실행 수·실�
   assert.ok(p3.missing.some((x) => x.startsWith("호스트 보고 없음")));
 });
 
-test("head 가 이 PC 에 없으면 묶지 않는다 — Orbit 은 받아 오지 않고, 원격 이름을 설정에서 찾아 칠 명령을 글자로만 보인다(gh 는 api GET 만)", async () => {
+test("head 가 이 PC 에 없으면 묶지 않는다 - Orbit 은 받아 오지 않고, 원격 이름을 설정에서 찾아 칠 명령을 글자로만 보인다(gh 는 api GET 만)", async () => {
   const { s, gh, app, root, t } = await world();
   git(s.dir, ["remote", "add", "up", "https://github.com/O/N.git"]);
   gh.setApi("repos/o/n/pulls/8", ghPull(8, MISSING, s.base));
@@ -206,7 +206,7 @@ test("head 가 이 PC 에 없으면 묶지 않는다 — Orbit 은 받아 오지
   assert.equal(getHostChange(app, hc.id).fetchHint, "git fetch up pull/8/head main");
 });
 
-test("PR head 가 움직이면: 다시 읽기가 headMoved·새 head 의 보고로 바꾸고, 밀려난 옛 head 도 바깥 코드로 기억한다 — 옛 범위의 출처 판에 '옛 head'", async () => {
+test("PR head 가 움직이면: 다시 읽기가 headMoved·새 head 의 보고로 바꾸고, 밀려난 옛 head 도 바깥 코드로 기억한다 - 옛 범위의 출처 판에 '옛 head'", async () => {
   const { s, gh, app, root, t } = await world();
   gh.setApi("repos/o/n/pulls/7", ghPull(7, s.head, s.base));
   ghChecks(gh, s.head);
@@ -225,7 +225,7 @@ test("PR head 가 움직이면: 다시 읽기가 headMoved·새 head 의 보고�
   assert.ok(old.missing.some((x) => x.includes("옛 head")), old.missing.join("\n"));
 });
 
-test("머지됐다고 알린 변경의 지금 head 는 이 PC 의 base 가지에 들어 있을 때만 바깥 코드로 치지 않는다(스쿼시한 같은 tree 도) — 그 가지에 없으면·옛 head 는 그대로 바깥", async () => {
+test("머지됐다고 알린 변경의 지금 head 는 이 PC 의 base branch 에 들어 있을 때만 바깥 코드로 치지 않는다(스쿼시한 같은 tree 도) - 그 branch 에 없으면·옛 head 는 그대로 바깥", async () => {
   const { s, gh, app, root, t } = await world();
   gh.setApi("repos/o/n/pulls/7", ghPull(7, s.head, s.base));
   const hc = await importHostChange(app, t.id, 7, "test");
@@ -235,13 +235,13 @@ test("머지됐다고 알린 변경의 지금 head 는 이 PC 의 base 가지에
   assert.equal(r.state, "merged");
   const ref = (c: string) => ({ repoRoot: root, commit: c, tree: treeOf(s.dir, c) });
   // 호스트는 머지됐다지만 이 PC 의 main 에는 아직 없다 — PR 가지 그대로의 head 는 여전히 바깥 코드다(Codex r1)
-  assert.equal((await hostChangeOfHead(app, ref(head2)))?.id, hc.id, "이 PC base 가지에 없는 머지된 head 를 이 PC 코드로 쳤다");
+  assert.equal((await hostChangeOfHead(app, ref(head2)))?.id, hc.id, "이 PC base branch 에 없는 머지된 head 를 이 PC 코드로 쳤다");
   // 같은 tree 의 다른 커밋도 main 에 없으면 바깥
   git(s.dir, ["checkout", "-q", "-b", "side", s.base]);
   git(s.dir, ["checkout", "-q", head2, "--", "."]);
   const side = commit(s.dir, {}, "side copy");
   assert.equal(treeOf(s.dir, side), treeOf(s.dir, head2));
-  assert.equal((await hostChangeOfHead(app, ref(side)))?.id, hc.id, "base 가지에 없는 같은 tree 를 풀어 줬다");
+  assert.equal((await hostChangeOfHead(app, ref(side)))?.id, hc.id, "base branch 에 없는 같은 tree 를 풀어 줬다");
   // 스쿼시 머지를 받아 온 흉내: main 에 같은 tree 의 커밋이 생기면 그 커밋은 이 저장소 코드다
   git(s.dir, ["checkout", "-q", "main"]);
   git(s.dir, ["checkout", "-q", head2, "--", "."]);
@@ -252,7 +252,7 @@ test("머지됐다고 알린 변경의 지금 head 는 이 PC 의 base 가지에
   assert.equal((await hostChangeOfHead(app, ref(s.head)))?.id, hc.id, "머지 전 옛 head 를 풀어 줬다");
 });
 
-test("바깥 head 검사: 신뢰 없으면 EXTERNAL_HEAD 거절(영수증 없음) — 같은 tree 의 다른 커밋도, 확인한 커밋과 다른 head 도, 그 커밋을 신뢰하면 돌고 감사 hostchange.trust(head·tree)", async () => {
+test("바깥 head 검사: 신뢰 없으면 EXTERNAL_HEAD 거절(검사 기록 없음) - 같은 tree 의 다른 커밋도, 확인한 커밋과 다른 head 도, 그 커밋을 신뢰하면 돌고 감사 hostchange.trust(head·tree)", async () => {
   const { s, gh, app, t } = await world();
   gh.setApi("repos/o/n/pulls/7", ghPull(7, s.head, s.base));
   const hc = await importHostChange(app, t.id, 7, "test");
@@ -283,7 +283,7 @@ test("바깥 head 검사: 신뢰 없으면 EXTERNAL_HEAD 거절(영수증 없음
   assert.equal((await externalHeadOf(app, { repoRoot: hc.bound?.repoRoot as string, commit: s.base, tree: treeOf(s.dir, s.base) })), null);
 });
 
-test("하트비트 자동 검사는 바깥 head 를 돌리지 않는다 — 무인 허용 카드가 적용돼 있어도 skipped(external_head) + 알림, 영수증 없음", async () => {
+test("하트비트 자동 검사는 바깥 head 를 돌리지 않는다 - 무인 허용 카드가 적용돼 있어도 skipped(external_head) + 알림, 검사 기록 없음", async () => {
   const w = hbWorld();
   unattendedCard(w);
   const gh = fakeGh();
@@ -305,7 +305,7 @@ test("하트비트 자동 검사는 바깥 head 를 돌리지 않는다 — 무�
   assert.equal((await receiptsIn(w.dir, w.home)), 0, "자동 검사가 바깥 코드를 돌렸다");
 });
 
-test("위임은 바깥 변경의 코드 위에서 시작하지 않는다 — base 가 받은 PR head 면 HOLD(run·체크아웃 없음), 머지됐다고 다시 읽으면 그 문은 열린다", async () => {
+test("위임은 바깥 변경의 코드 위에서 시작하지 않는다 - base 가 받은 PR head 면 HOLD(run·체크아웃 없음), 머지됐다고 다시 읽으면 그 문은 열린다", async () => {
   const gh = fakeGh();
   const w = dlgWorld({ env: gh.env });
   const t = addTracker(w.app, { projectId: w.project.id, kind: "github", repo: "o/n" }, "test");
@@ -322,7 +322,7 @@ test("위임은 바깥 변경의 코드 위에서 시작하지 않는다 — bas
   assert.equal((await hostChangeOfHead(w.app, { repoRoot: root, commit: w.base, tree: treeOf(w.dir, w.base) })), null);
 });
 
-test("GitLab v4 MR: diff_refs.base_sha 로 묶고 커밋 상태·파이프라인을 읽기만(GET·토큰 머리) — 토큰 값은 DB·메시지에 없다, 다른 커밋의 파이프라인은 버린다", async () => {
+test("GitLab v4 MR: diff_refs.base_sha 로 묶고 커밋 상태·파이프라인을 읽기만(GET·토큰 머리) - 토큰 값은 DB·메시지에 없다, 다른 커밋의 파이프라인은 버린다", async () => {
   const s = await cardScenario({ check: "none", review: "none" });
   const TOKEN = "glpat-hostchange-fake-0123456789";
   const m = await gitlabMock((req) => {
@@ -351,7 +351,7 @@ test("GitLab v4 MR: diff_refs.base_sha 로 묶고 커밋 상태·파이프라인
   assert.equal(listHostChanges(app, { trackerId: t.id }).length, 1);
 });
 
-test("옛 GitLab(diff_refs 없음): 호스트가 base 를 안 알려 주면 이 PC 에 이미 있는 base 가지로 갈라진 점을 구하고 그렇게 했다고 적는다", async () => {
+test("옛 GitLab(diff_refs 없음): 호스트가 base 를 안 알려 주면 이 PC 에 이미 있는 base branch 로 갈라진 점을 구하고 그렇게 했다고 적는다", async () => {
   const s = await cardScenario({ check: "none", review: "none" });
   const m = await gitlabMock((req) => {
     const u = new URL(req.url, "http://x");
@@ -367,7 +367,7 @@ test("옛 GitLab(diff_refs 없음): 호스트가 base 를 안 알려 주면 이 
   assert.ok(hc.notes.some((n) => n.includes("호스트가 알려 주지 않아 이 PC 의 refs/heads/main 로 구했어요")), hc.notes.join("\n"));
 });
 
-test("API 권한: 받기·다시 읽기·지우기는 그 프로젝트 canApprove — 보는이·구성원 아닌 approver 는 403 이고 아무것도 바뀌지 않는다, 다른 저장소 주소는 403", async () => {
+test("API 권한: 받기·다시 읽기·지우기는 그 프로젝트 canApprove - 보는이·구성원 아닌 approver 는 403 이고 아무것도 바뀌지 않는다, 다른 저장소 주소는 403", async () => {
   const { s, gh, app, root, project, t } = await world();
   gh.setApi("repos/o/n/pulls/7", ghPull(7, s.head, s.base));
   const owner = addPerson(app, { name: "주인" }, "test");
@@ -408,7 +408,7 @@ test("API 권한: 받기·다시 읽기·지우기는 그 프로젝트 canApprov
   assert.equal(listHostChanges(app).length, 0);
 });
 
-test("처음 받기에서 못 읽으면 줄을 남기지 않고, 다시 읽기에서 못 읽으면 지난 내용은 두고 상태·이유만 — 이유 글의 비밀 값은 가린다", async () => {
+test("처음 받기에서 못 읽으면 줄을 남기지 않고, 다시 읽기에서 못 읽으면 지난 내용은 두고 상태·이유만 - 이유 글의 비밀 값은 가린다", async () => {
   const { s, gh, app, t } = await world();
   const SECRET = "orbit-secret-value-0123456789";
   app.env = { ...app.env, ORBIT_TELEGRAM_TOKEN: SECRET };
@@ -425,7 +425,7 @@ test("처음 받기에서 못 읽으면 줄을 남기지 않고, 다시 읽기�
   assert.ok(!r.message.includes(SECRET) && !dumpDb(app).includes(SECRET), "비밀 값이 남았다");
 });
 
-test("지우기·트래커 떼기: 바깥 변경과 본 head 기록이 함께 사라진다 — 그 뒤에는 바깥 코드 문에 걸리지 않는다(사람이 지운 것)", async () => {
+test("지우기·트래커 떼기: 바깥 변경과 본 head 기록이 함께 사라진다 - 그 뒤에는 바깥 코드 문에 걸리지 않는다(사람이 지운 것)", async () => {
   const { s, gh, app, root, t } = await world();
   gh.setApi("repos/o/n/pulls/7", ghPull(7, s.head, s.base));
   gh.setApi("repos/o/n/pulls/8", ghPull(8, s.head, s.base));
@@ -442,7 +442,7 @@ test("지우기·트래커 떼기: 바깥 변경과 본 head 기록이 함께 �
   assert.throws(() => getTracker(app, t.id));
 });
 
-test("CLI: orbit change add·list·show·refresh·remove — 그리고 orbit check run 은 바깥 head 면 --trust-external <그 커밋> 없이 거절(2), 다른 커밋이면 거절, 그 커밋이면 영수증", async () => {
+test("CLI: orbit change add·list·show·refresh·remove - 그리고 orbit check run 은 바깥 head 면 --trust-external <그 커밋> 없이 거절(2), 다른 커밋이면 거절, 그 커밋이면 검사 기록", async () => {
   const s = await cardScenario({ check: "none", review: "none" });
   const gh = fakeGh();
   const home = s.home;
@@ -466,7 +466,7 @@ test("CLI: orbit change add·list·show·refresh·remove — 그리고 orbit che
   const list = await orbit("change", "list", "--tracker", t.id);
   assert.match(list.out, /o\/n#7 {2}열림 {2}고친 것 #7/);
   const show = await orbit("change", "show", hc.id);
-  assert.match(show.out, /호스트 보고\(읽기만 — 승인이 아니다\)/);
+  assert.match(show.out, /호스트 보고\(읽기만 - 승인이 아니다\)/);
   assert.match(show.out, /✓ 성공 {2}ci\/test/);
   assert.match(show.out, /빠졌을 수 있는 것:[\s\S]*보호 규칙/);
   assert.equal((await orbit("change", "add", t.id, "https://github.com/x/y/pull/7")).code, 1, "다른 저장소 PR 이 CLI 로 들어왔다");
@@ -491,7 +491,7 @@ test("CLI: orbit change add·list·show·refresh·remove — 그리고 orbit che
   after.db.close();
 });
 
-test("정기 점검(정책 명령)도 바깥 head 를 돌리지 않는다 — 감시 가지 머리가 받은 PR head 면 무인 허용 카드가 있어도 skipped(external_head) + 알림, run 없음(Codex r1)", async () => {
+test("정기 점검(정책 명령)도 바깥 head 를 돌리지 않는다 - 감시 branch 머리가 받은 PR head 면 무인 허용 카드가 있어도 skipped(external_head) + 알림, run 없음(Codex r1)", async () => {
   const c = clock(new Date("2026-10-13T09:00:00.000Z"));
   const w = hbWorld({ now: c.now });
   pinPolicy(w.home, w.root, policyText());
@@ -512,7 +512,7 @@ test("정기 점검(정책 명령)도 바깥 head 를 돌리지 않는다 — �
   assert.match(n?.title ?? "", /바깥 변경 코드라 정기 점검\(정책 명령\)을 건너뛰었어요/);
 });
 
-test("받을 때 이 PC 에 없던 head 도, 나중에 받아 오면 같은 tree 의 다른 커밋까지 바깥 코드로 알아본다 — tree 를 그때 이 PC 에서 구한다(Codex r1)", async () => {
+test("받을 때 이 PC 에 없던 head 도, 나중에 받아 오면 같은 tree 의 다른 커밋까지 바깥 코드로 알아본다 - tree 를 그때 이 PC 에서 구한다(Codex r1)", async () => {
   const { s, gh, app, root, t } = await world();
   const up = tmp("orbit-hc-up-");
   git(up, ["clone", "-q", s.dir, "."]);
@@ -535,7 +535,7 @@ test("받을 때 이 PC 에 없던 head 도, 나중에 받아 오면 같은 tree
   assert.equal((await hostChangeOfHead(app, { repoRoot: root, commit: s.base, tree: treeOf(s.dir, s.base) })), null);
 });
 
-test("같은 head 커밋이 이름표가 다른 저장소 둘에 있으면 — 원격으로 고르지 못하면 묶지 않고, 어느 쪽이든 그 저장소의 이름표로 바깥 코드로 본다(Codex r1)", async () => {
+test("같은 head 커밋이 이름표가 다른 저장소 둘에 있으면 - 원격으로 고르지 못하면 묶지 않고, 어느 쪽이든 그 저장소의 이름표로 바깥 코드로 본다(Codex r1)", async () => {
   const { s, gh, app, project, root, t } = await world();
   // 둘째 저장소: 같은 이력 + 더 오래된 남의 뿌리를 합쳐 이름표(가장 오래된 첫 커밋)가 다르다
   const b = tmp("orbit-hc-b-");
@@ -570,18 +570,18 @@ test("같은 head 커밋이 이름표가 다른 저장소 둘에 있으면 — �
   assert.equal((await hostChangeOfHead(app, { repoRoot: root, commit: s.head, tree }))?.id, hc.id, "묶은 뒤 다른 저장소의 같은 커밋을 풀어 줬다");
 });
 
-test("호스트가 알려 준 base 커밋이 이 PC 에 없으면 이 PC 의 가지로 대신하지 않고 묶지 않는다 — 칠 명령만 보인다, head 는 바깥 코드로 기억(Codex r1)", async () => {
+test("호스트가 알려 준 base 커밋이 이 PC 에 없으면 이 PC 의 branch 로 대신하지 않고 묶지 않는다 - 칠 명령만 보인다, head 는 바깥 코드로 메모리(Codex r1)", async () => {
   const { s, gh, app, root, t } = await world();
   gh.setApi("repos/o/n/pulls/7", ghPull(7, s.head, MISSING));
   const hc = await importHostChange(app, t.id, 7, "test");
-  assert.equal(hc.bound, null, "호스트 base 가 없는데 이 PC 가지로 묶었다");
+  assert.equal(hc.bound, null, "호스트 base 가 없는데 이 PC branch 로 묶었다");
   assert.match(hc.unbound ?? "", /호스트가 알려 준 base 쪽 커밋 ffffffffffff 이 이 PC 저장소에 없어요/);
   assert.match(hc.fetchHint ?? "", /pull\/7\/head main$/);
   assert.ok(!hc.notes.some((n) => n.includes("refs/heads/main")), hc.notes.join("\n"));
   assert.equal((await hostChangeOfHead(app, { repoRoot: root, commit: s.head, tree: treeOf(s.dir, s.head) }))?.id, hc.id);
 });
 
-test("부분 복제(partial clone) 저장소에서도 받아 오지 않는다 — 없는 head 를 물을 때 원격(promisor)에서 몰래 받지 않고 묶지 않음(Codex r1)", async () => {
+test("부분 복제(partial clone) 저장소에서도 받아 오지 않는다 - 없는 head 를 물을 때 원격(promisor)에서 몰래 받지 않고 묶지 않음(Codex r1)", async () => {
   const { s, gh, app, root, t } = await world();
   const up = tmp("orbit-hc-promisor-");
   git(up, ["clone", "-q", s.dir, "."]);
@@ -597,7 +597,7 @@ test("부분 복제(partial clone) 저장소에서도 받아 오지 않는다 �
   assert.notEqual(tryGit(s.dir, ["--no-lazy-fetch", "cat-file", "-e", `${x}^{commit}`]).status, 0, "Orbit 이 원격(promisor)에서 PR head 를 받아 왔다");
 });
 
-test("성공한 응답의 글자도 가린다 — 제목·작성자·주소·검사 이름의 토큰 모양·이 PC 비밀 값이 DB·감사에 남지 않고, 가려진 주소는 버린다(Codex r1)", async () => {
+test("성공한 응답의 글자도 가린다 - 제목·작성자·주소·검사 이름의 토큰 모양·이 PC 비밀 값이 DB·감사에 남지 않고, 가려진 주소는 버린다(Codex r1)", async () => {
   const { s, gh, app, t } = await world();
   const SECRET = "orbit-secret-value-9876543210";
   app.env = { ...app.env, ORBIT_TELEGRAM_TOKEN: SECRET };
@@ -614,7 +614,7 @@ test("성공한 응답의 글자도 가린다 — 제목·작성자·주소·검
   for (const r of hc.evidence) assert.doesNotThrow(() => parseCheckReceipt(JSON.parse(JSON.stringify(r))), "가린 호스트 보고가 계약 검사기를 다시 통과하지 못한다");
 });
 
-test("옛 git(--no-lazy-fetch 모름)의 부분 복제는 head 가 있는지 '모름' — 묶지 않고, 같은 tree 의 다른 커밋도 바깥 코드로 본다(닫힘, Codex r2)", async () => {
+test("옛 git(--no-lazy-fetch 모름)의 부분 복제는 head 가 있는지 '모름' - 묶지 않고, 같은 tree 의 다른 커밋도 바깥 코드로 본다(닫힘, Codex r2)", async () => {
   const { s, gh, app, root, t } = await world();
   noLazyFetch.supported = false; // 옛 git 흉내
   try {
@@ -634,7 +634,7 @@ test("옛 git(--no-lazy-fetch 모름)의 부분 복제는 head 가 있는지 '�
   }
 });
 
-test("부분 복제 설정은 git 의 참 값으로 읽는다 — promisor=1 이어도 받아 오지 않고(새 git), 옛 git 은 1·yes·on·값 없음을 부분 복제로 알아본다(Codex r2)", async () => {
+test("부분 복제 설정은 git 의 참 값으로 읽는다 - promisor=1 이어도 받아 오지 않고(새 git), 옛 git 은 1·yes·on·값 없음을 부분 복제로 알아본다(Codex r2)", async () => {
   const { s, gh, app, t } = await world();
   const up = tmp("orbit-hc-promisor1-");
   git(up, ["clone", "-q", s.dir, "."]);
@@ -665,7 +665,7 @@ test("부분 복제 설정은 git 의 참 값으로 읽는다 — promisor=1 이
   }
 });
 
-test("머지 확인·안내 명령이 믿는 원격은 호스트까지 같아야 한다 — 경로 끝만 같은 남의 서버의 원격 추적 main 이 PR head 를 가리켜도 바깥 코드 그대로(Codex r2)", async () => {
+test("머지 확인·안내 명령이 믿는 원격은 호스트까지 같아야 한다 - 경로 끝만 같은 남의 서버의 원격 추적 main 이 PR head 를 가리켜도 바깥 코드 그대로(Codex r2)", async () => {
   const { s, gh, app, root, t } = await world();
   gh.setApi("repos/o/n/pulls/7", ghPull(7, s.head, s.base, { merged: true }));
   gh.setApi("repos/o/n/pulls/8", ghPull(8, MISSING, s.base));
@@ -704,7 +704,7 @@ test("머지 확인·안내 명령이 믿는 원격은 호스트까지 같아야
   assert.equal((await importHostChange(app, glt.id, 3, "test")).fetchHint, "git fetch gl merge-requests/3/head main");
 });
 
-test("원격 주소는 엄격한 꼴만 — git 과 해석이 갈릴 수 있는 꼴은 받지 않고, IPv6 는 [ ] 안을 호스트로(Codex r3)", () => {
+test("원격 주소는 엄격한 꼴만 - git 과 해석이 갈릴 수 있는 꼴은 받지 않고, IPv6 는 [ ] 안을 호스트로(Codex r3)", () => {
   const ok: [string, string, string][] = [
     ["https://github.com/O/N.git", "github.com", "o/n"],
     ["https://user@github.com:443/o/n/", "github.com", "o/n"],
@@ -757,7 +757,7 @@ test("밀려난 옛 head 도, 본 뒤에 프로젝트에 붙은 다른 이름표
   assert.equal((await hostChangeOfHead(app, { repoRoot: "e".repeat(40), commit: merged, tree: treeOf(b, merged) })), null);
 });
 
-test("가리기는 자르기 전에 — 잘리는 자리에 걸친 비밀·토큰 조각도 남지 않는다(검사 이름·제목·gh 오류 글, Codex r2)", async () => {
+test("가리기는 자르기 전에 - 잘리는 자리에 걸친 비밀·토큰 조각도 남지 않는다(검사 이름·제목·gh 오류 글, Codex r2)", async () => {
   const { s, gh, app, t } = await world();
   const SECRET = "orbit-secret-value-abcdefghij";
   app.env = { ...app.env, ORBIT_TELEGRAM_TOKEN: SECRET };
@@ -792,7 +792,7 @@ test("가리기는 자르기 전에 — 잘리는 자리에 걸친 비밀·토�
   }
 });
 
-test("CLI 검사: Orbit 기록(DB)이 없는 설정 폴더에서는 바깥 변경도 없다 — 새 기록을 만들지 않고 그대로 검사한다", async () => {
+test("CLI 검사: Orbit 기록(DB)이 없는 설정 폴더에서는 바깥 변경도 없다 - 새 기록을 만들지 않고 그대로 검사한다", async () => {
   const s = await cardScenario({ check: "none", review: "none" });
   const out: string[] = [];
   const err: string[] = [];

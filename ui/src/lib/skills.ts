@@ -13,13 +13,13 @@ export const rejectedSkill = (s: SkillLike): boolean =>
 export const SKILL_STATE: Record<SkillStateKey, { label: string; sym: string; tone: ToneName }> = {
   active: { label: "켜짐", sym: "●", tone: "ok" },
   proposed: { label: "제안", sym: "◆", tone: "info" },
-  retired: { label: "꺼짐", sym: "—", tone: "muted" },
+  retired: { label: "꺼짐", sym: "-", tone: "muted" },
   rejected: { label: "거절됨", sym: "✕", tone: "warn" },
 };
 export const skillStateOf = (s: SkillLike): SkillStateKey => (rejectedSkill(s) ? "rejected" : s.status);
 /** 어느 탭에 둘까 — 거절된 제안은 '꺼짐' 탭(제안 탭에 남지 않는다). */
 export const skillTabOf = (s: SkillLike): SkillTab => (rejectedSkill(s) ? "retired" : s.status);
-export const REJECTED_NOTE = "거절됐어요 — 다시 켜려면 새로 제안해 주세요.";
+export const REJECTED_NOTE = "거절됐어요 - 다시 켜려면 새로 제안해 주세요.";
 
 /** 카드 표지 — 적용된 카드는 답과 함께(✓ 적용됨 · 승인 / ✕ 적용됨 · 거절 / ◇ 적용됨 · 보류). 그 밖의 상태는 null(공통 표지 그대로). */
 export function cardBadge(card: CardLike): { sym: string; text: string; tone: ToneName } | null {

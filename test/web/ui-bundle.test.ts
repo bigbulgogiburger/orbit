@@ -174,7 +174,7 @@ test("web/ 의 css 에 @import·외부 url()·src()·image-set() 이 없다(이�
   assert.deepEqual(css.flatMap((p) => cssProblems(read(p)).map((i) => `${relOf(WEB, p)}: ${i}`)), []);
 });
 
-test("reject: @import·외부 주소를 덧붙인 css 사본 — 문자열·url()·대문자·따옴표 붙임·CSS 이스케이프", () => {
+test("reject: @import·외부 주소를 덧붙인 css 사본 - 문자열·url()·대문자·따옴표 붙임·CSS 이스케이프", () => {
   const css = read(walk(join(WEB, "assets"), () => false).find((p) => p.endsWith(".css")) as string);
   for (const bad of [
     '@import "https://example.com/remote.css";',
@@ -441,7 +441,7 @@ function readStamp(text: string): { source: string; output: string } {
   return { source: j.source, output: j.output };
 }
 
-test("web/.build-stamp 의 source·output 이 지금 ui 소스·web/ 번들의 해시와 같다 — 다르면 'npm run build:ui' 를 다시", () => {
+test("web/.build-stamp 의 source·output 이 지금 ui 소스·web/ 번들의 해시와 같다 - 다르면 'npm run build:ui' 를 다시", () => {
   const stamp = readStamp(readFileSync(join(WEB, ".build-stamp"), "utf8"));
   assert.equal(stamp.source, sourceHash(sourceEntries()), "ui 소스가 바뀌었는데 web/ 를 다시 빌드하지 않았다");
   const out = outputEntries();
@@ -480,7 +480,7 @@ test("ORB212 R1: 표준 입력에서 빌드 도장을 import하면 실행하지 
   } finally { rmSync(top, { recursive: true, force: true }); }
 });
 
-test("reject: ui/ 에 git 이 추적하지 않는 파일(무시된 잡파일 포함)이 있으면 stamp.mjs 가 도장을 쓰지 않고 그 이름을 알린다 — 없으면 이 시험과 같은 규칙의 도장을 쓴다(#59)", () => {
+test("reject: ui/ 에 git 이 추적하지 않는 파일(무시된 잡파일 포함)이 있으면 stamp.mjs 가 도장을 쓰지 않고 그 이름을 알린다 - 없으면 이 시험과 같은 규칙의 도장을 쓴다(#59)", () => {
   // 임시 저장소에 ui/scripts/stamp.mjs 만 복사한다 — 스크립트는 자기 위치에서 ui/·web/ 를 찾는다.
   const top = mkdtempSync(join(tmpdir(), "orbit-stamp-"));
   try {
@@ -527,7 +527,7 @@ test("reject: ui/ 에 git 이 추적하지 않는 파일(무시된 잡파일 포
     assert.equal(g("add", "ui/src/new.ts").status, 0);
     const still = run();
     assert.equal(still.status, 1, "무시된 잡파일이 남았는데 도장을 썼다");
-    assert.doesNotMatch(still.stderr, /new\.ts/, "git 에 더한 파일까지 알렸다");
+    assert.doesNotMatch(still.stderr, /new\.ts/, "git 에 추가한 파일까지 알렸다");
     rmSync(join(top, "ui", "src", "bash.exe.stackdump"));
     assert.equal(run().status, 0, "잡파일을 지웠는데도 도장을 쓰지 않았다");
   } finally {
@@ -586,7 +586,7 @@ test("route: 잘못 인코딩된 길은 던지지 않고 '없는 화면', 바깥
   for (const odd of ["javascript:alert(1)", "https://example.com/#/work/x", "#/nope", "", null, undefined]) assert.equal(inAppHref(odd), null, String(odd));
 });
 
-test("저장소 화면 범위(?head=&base=): 커밋 id 둘 다 있어야 그 범위, 아니면 기본 변경 — 주소 글자는 커밋 id 만 실어 보낸다", () => {
+test("저장소 화면 범위(?head=&base=): 커밋 id 둘 다 있어야 그 범위, 아니면 기본 변경 - 주소 글자는 커밋 id 만 실어 보낸다", () => {
   const h = "a".repeat(40);
   const b = "b".repeat(64);
   assert.deepEqual(repoRangeOf(h, b), { head: h, base: b });
@@ -598,7 +598,7 @@ test("저장소 화면 범위(?head=&base=): 커밋 id 둘 다 있어야 그 범
   assert.equal(rangeUrl("/api/x/card", {}), "/api/x/card");
 });
 
-test("화면 소스: 저장소 화면·머지 게이트는 주소의 범위(range)로 읽고 보낸다 — 하트비트 카드(이전 머리 → 새 커밋)에 답·적용·병합할 수 있게", () => {
+test("화면 소스: 저장소 화면·머지 게이트는 주소의 범위(range)로 읽고 보낸다 - 하트비트 카드(이전 머리 → 새 커밋)에 답·적용·merge 할 수 있게", () => {
   const src = (rel: string) => (runtimeSources().find((f) => f.rel === rel) as { text: string }).text;
   const missing = (text: string, calls: readonly string[]) => calls.filter((c) => !text.split("\n").some((l) => l.includes(`\${base}/${c}`) && /\brange\b/.test(l)));
   assert.deepEqual(missing(src("src/pages/repo.tsx"), ["card`", "check`", "review`", "card/issue", "card/answer", "card/apply"]), [], "범위 없이 기본 변경으로 가는 저장소 요청");
@@ -616,7 +616,7 @@ test("화면 소스: 저장소 화면·머지 게이트는 주소의 범위(rang
   assert.match(src("src/components/host-changes.tsx"), /rangeUrl\(/, "바깥 변경이 범위 링크를 만든다는 전제가 깨졌다");
   const notice = (text: string) => (text.match(/<b>정해 둔 범위의 카드예요<\/b>[^{]*/) ?? [""])[0];
   assert.match(notice(src("src/pages/repo.tsx")), /하트비트[^.]*바깥 변경/, "범위 안내가 두 출처(하트비트·바깥 변경)를 다 말하지 않는다");
-  assert.doesNotMatch(notice("<b>정해 둔 범위의 카드예요</b> — 하트비트가 본 커밋(이전 머리 → 새 커밋)이에요. 검사"), /하트비트[^.]*바깥 변경/, "옛 문구 사본은 걸린다");
+  assert.doesNotMatch(notice("<b>정해 둔 범위의 카드예요</b> - 하트비트가 본 커밋(이전 머리 → 새 커밋)이에요. 검사"), /하트비트[^.]*바깥 변경/, "옛 문구 사본은 걸린다");
 });
 
 test("reject: 보호 없는 decode 를 쓰는 화면 사본(home·use-route)", () => {
@@ -661,7 +661,7 @@ test("확인창을 연 뒤 카드가 H1/v1 → H2/v2 로 바뀌면: 바뀜으로
   assert.equal(seenOf("card-A", "H1", undefined), null);
 });
 
-test("reject: 다른 tree 의 카드 B 가 버전·답·접수자까지 같아도 — 적용 대상이 바뀜으로 막히고, 본문은 A 의 카드 id", () => {
+test("reject: 다른 tree 의 카드 B 가 버전·답·접수자까지 같아도 - 적용 대상이 바뀜으로 막히고, 본문은 A 의 카드 id", () => {
   const answered = ver({ state: "ANSWERED", answer: "approve", answeredBy: "owner" });
   const a = gitApplyTargetOf("card-A", answered);
   const b = gitApplyTargetOf("card-B", answered);
@@ -701,7 +701,7 @@ test("화면 소스: 답·적용 버튼은 모두 확인창(confirm)·얼리기(
   assert.notDeepEqual(problems(appr.replace(/confirmTitle=\{applyText\.title\}\n\s*confirm=\{applyText\.text\}/, "")), []);
 });
 
-test("효력: 정책이 바뀐(fresh:false) 적용은 상태와 무관하게 '효력 없음' — 효력 있음은 APPLIED·applied·fresh 셋 다일 때만", () => {
+test("효력: 정책이 바뀐(fresh:false) 적용은 상태와 무관하게 '효력 없음' - 효력 있음은 APPLIED·applied·fresh 셋 다일 때만", () => {
   const stalePolicy = ver({ state: "APPLIED", answer: "approve", answeredBy: "kim", applied: true, fresh: false, staleReason: "STALE_POLICY" });
   const s = cardStatusOf(stalePolicy, "H1");
   assert.equal(s.kind, "void");
@@ -746,7 +746,7 @@ test("화면 소스: repo 화면은 효력·적용 표시를 스스로 정하지
   assert.notDeepEqual(own(`${read(join(UI, "src/pages/repo.tsx"))}\nif (latest.state === "APPLIED") x = "적용됨";\n`), []);
 });
 
-test("적용 확인창 문구: 무엇이 켜지는지와 접수한 사람 — 무인 로컬 실행 켜기·끄기·승인 아닌 답·git 카드", () => {
+test("적용 확인창 문구: 무엇이 켜지는지와 접수한 사람 - 무인 로컬 실행 켜기·끄기·승인 아닌 답·git 카드", () => {
   const a = (o: Partial<ApprovalLike>): ApprovalLike => ({ id: "apr-1", version: 1, kind: "unattended-local", title: "shop: 무인?", status: "answered", answer: "approve", answeredByName: "김하늘", answeredAt: "t1", payload: { allow: true }, ...o });
   const on = approvalApplyText(a({}));
   assert.match(on.title, /무인 로컬 실행을 켤까요/);

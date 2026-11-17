@@ -56,7 +56,7 @@ export function readDaemonFile(home: string): DaemonInfo | null {
   }
 }
 
-const BUSY = "이미 다른 Orbit 데몬이 이 설정 폴더를 쓰고 있어요 — orbit status";
+const BUSY = "이미 다른 Orbit 데몬이 이 설정 폴더를 쓰고 있어요 - orbit status";
 const SEAT_TRIES = 15; // × 100ms — 막 죽은 프로세스의 잠금을 OS 가 푸는 동안만 기다린다
 const SQLITE_BUSY = 5;
 const SQLITE_LOCKED = 6;
@@ -210,7 +210,7 @@ export async function startDaemon(o: { home: string; env?: NodeJS.ProcessEnv; po
     const webClosed = web.close();
     const backgroundClosed = drainBackground(app);
     clearInterval(watch);
-    log(`[orbit] 내려가요 — ${why}`);
+    log(`[orbit] 내려가요 - ${why}`);
     const serviceStops = new Map<Promise<void>, string>();
     for (const s of stops.reverse()) {
       try {

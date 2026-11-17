@@ -46,7 +46,7 @@ const TITLES: Record<string, string> = {
   project: "프로젝트",
   repo: "프로젝트",
   skillDraft: "스킬 만들기",
-  workItem: "일감",
+  workItem: "이슈",
   agent: "에이전트·조직도",
   notFound: "없는 화면",
 };
@@ -59,7 +59,7 @@ function NotFound() {
   return (
     <div className="surface mx-auto max-w-lg">
       <EmptyState
-        title="길을 잃었어요 — 없는 화면이에요"
+        title="길을 잃었어요 - 없는 화면이에요"
         hint="주소가 바뀌었거나 지워진 대상일 수 있어요."
         action={
           <Button asChild className="rounded-full">

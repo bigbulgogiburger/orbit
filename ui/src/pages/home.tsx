@@ -87,11 +87,11 @@ function attentionBody(i: AttentionItem, estopNow?: boolean): string {
   // 예산 미설정 경보(#/budget)는 서버 글이 이미 이유 + 할 일이다
   if (i.run && i.href !== "#/budget") {
     const l = runLine(i.run, estopNow);
-    return `${i.run.status === "failed" ? "실패" : "보류"}: ${l.text}${l.reason ? ` — ${l.reason}` : ""}`;
+    return `${i.run.status === "failed" ? "실패" : "보류"}: ${l.text}${l.reason ? ` - ${l.reason}` : ""}`;
   }
   if (i.code !== undefined) {
     const t = staleTextKnown(i.code);
-    return t === null ? hideCodes(i.why) : `${t} — 옛 카드가 만료돼 새 카드가 필요해요`;
+    return t === null ? hideCodes(i.why) : `${t} - 옛 카드가 만료돼 새 카드가 필요해요`;
   }
   return hideCodes(i.why);
 }
@@ -130,7 +130,7 @@ function buildFeed(dir: Directory, notes: Notification[], estop?: EstopCtx): Fee
           const code = i.run ? (runLine(i.run).reasonCode ?? codeIn(i.run.outcome) ?? codeIn(i.run.error)) : codeIn(i.why);
           return { code, steps: stepsOf(code, i.projectId, href, estop) };
         })(),
-        verb: i.href.startsWith("#/work/") ? "일감 보기" : i.href.startsWith("#/agents/") ? "에이전트 보기" : meta.verb,
+        verb: i.href.startsWith("#/work/") ? "이슈 보기" : i.href.startsWith("#/agents/") ? "에이전트 보기" : meta.verb,
       } satisfies FeedItem;
     });
   for (const n of notes) {
@@ -173,7 +173,7 @@ function buildFeed(dir: Directory, notes: Notification[], estop?: EstopCtx): Fee
       author: agent ? { kind: "agent", agent } : { kind: "system" },
       projectId: r.projectId,
       title: runNewsTitle(what, r.status),
-      body: line.reason ? `${line.text} — ${line.reason}` : line.text,
+      body: line.reason ? `${line.text} - ${line.reason}` : line.text,
       href: r.agentId ? `#/agents/${encodeURIComponent(r.agentId)}` : "#/runs",
       verb: r.agentId ? "에이전트 보기" : "실행 기록",
       run: r,
@@ -331,14 +331,14 @@ export function HomePage() {
               <Sparkles className="size-3.5" aria-hidden="true" /> 오늘의 궤도
             </p>
             <h1 id="hello" className="text-[26px] leading-tight font-extrabold tracking-tight text-balance sm:text-[32px]">
-              {changed ? <>{greeting()} — 로그인 {IDENTITY_CHECK}</> : <>{greeting()}, <span className="text-brand">{name}</span>님</>}
+              {changed ? <>{greeting()} - 로그인 {IDENTITY_CHECK}</> : <>{greeting()}, <span className="text-brand">{name}</span>님</>}
             </h1>
             <p className="mt-2 text-sm text-pretty text-muted-foreground sm:text-[15px]">
               {loading
                 ? "에이전트들 소식을 모으는 중이에요…"
                 : total === 0
                   ? quietLead(dir.agents.length)
-                  : `사람이 볼 일이 ${total}건 있어요 — 위에서부터 차례로 보면 돼요.`}
+                  : `사람이 볼 일이 ${total}건 있어요 - 위에서부터 차례로 보면 돼요.`}
               {!loading && (
                 <span className="mt-1 block text-xs">
                   프로젝트 {att?.summary.projects ?? 0}개 · 담당 에이전트 {att?.summary.agents ?? 0}명
@@ -348,7 +348,7 @@ export function HomePage() {
             <div className="mt-5 grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap">
               <SummaryPill icon={Gavel} n={c.decide + c.apply} label={`결정 ${c.decide} · 적용 대기 ${c.apply}`} tone="brand" active={filter === "decide"} onClick={() => setFilter(filter === "decide" ? "all" : "decide")} />
               {/* 막힘·빈틈·경보는 피드에서 한 거르기('막힘·경보' 탭)라 칩도 하나 — 따로 두면 하나를 눌러도 둘 다 눌린 모양이 됐다(ORB-301). */}
-              <SummaryPill icon={c.alert > 0 ? CircleAlert : TriangleAlert} n={c.gap + c.blocked + c.alert} label={`막힘·빈틈 ${c.gap + c.blocked} · 경보 ${c.alert}`} tone={c.alert > 0 ? "bad" : "warn"} active={filter === "alert"} onClick={() => setFilter(filter === "alert" ? "all" : "alert")} />
+              <SummaryPill icon={c.alert > 0 ? CircleAlert : TriangleAlert} n={c.gap + c.blocked + c.alert} label={`막힘·미확인 항목 ${c.gap + c.blocked} · 알림 ${c.alert}`} tone={c.alert > 0 ? "bad" : "warn"} active={filter === "alert"} onClick={() => setFilter(filter === "alert" ? "all" : "alert")} />
               <SummaryPill icon={Zap} n={att?.summary.running ?? 0} label="일하는 중" tone="info" active={filter === "run"} onClick={() => setFilter(filter === "run" ? "all" : "run")} />
             </div>
           </div>
@@ -371,8 +371,8 @@ export function HomePage() {
             </h2>
             <div className="ml-auto flex flex-wrap items-center gap-2">
               {liveChannels.length > 0 && (
-                <span className="tnum text-xs text-muted-foreground" title="켜진 창구를 합친 오늘 비긴급 호출 수와 상한이에요">
-                  오늘 비긴급 {liveChannels.reduce((n, c) => n + c.today.nonUrgentSent, 0)}/{liveChannels.reduce((n, c) => n + c.today.cap, 0)}
+                <span className="tnum text-xs text-muted-foreground" title="켜진 알림 채널을 합친 오늘 알림 발송 수와 상한이에요">
+                  오늘 알림 발송 {liveChannels.reduce((n, c) => n + c.today.nonUrgentSent, 0)}/{liveChannels.reduce((n, c) => n + c.today.cap, 0)}
                 </span>
               )}
               {unread > 0 && permit.why("change") === null && (
@@ -389,9 +389,9 @@ export function HomePage() {
             <TabsList className={WRAP_TABS}>
               <TabsTrigger value="all">전체 {feed.length}</TabsTrigger>
               <TabsTrigger value="decide">결정 {count("decide")}</TabsTrigger>
-              <TabsTrigger value="alert">막힘·경보 {count("alert")}</TabsTrigger>
+              <TabsTrigger value="alert">막힘·알림 {count("alert")}</TabsTrigger>
               <TabsTrigger value="notice">알림 {count("notice")}</TabsTrigger>
-              <TabsTrigger value="run">실행 {count("run")}</TabsTrigger>
+              <TabsTrigger value="run">Run 기록 {count("run")}</TabsTrigger>
             </TabsList>
           </Tabs>
           {loading ? (
@@ -411,7 +411,7 @@ export function HomePage() {
             <div className="surface">
               <EmptyState
                 title="아직 프로젝트가 없어요"
-                hint="저장소를 붙이면 담당 에이전트가 새 변경·일감·기한을 지켜보고, 사람이 볼 일만 여기로 가져와요."
+                hint="저장소를 붙이면 담당 에이전트가 새 변경·이슈·기한을 지켜보고, 사람이 볼 일만 여기로 가져와요."
                 action={
                   permit.canCreate("repo") ? (
                     <Button className="rounded-full" onClick={() => openCreate("repo")}>
@@ -443,7 +443,7 @@ export function HomePage() {
           )}
         </section>
 
-        <aside className="min-w-0 space-y-6" aria-label="곁가지">
+        <aside className="min-w-0 space-y-6" aria-label="사이드 패널">
           <section className="surface p-5" aria-labelledby="crew-title">
             <div className="mb-3 flex items-center justify-between">
               <h2 id="crew-title" className="text-[15px] font-semibold">

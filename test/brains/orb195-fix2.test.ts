@@ -157,7 +157,7 @@ test("ORB-195-FIX2 immutable references are fresh, exact, bounded and reject leg
     assert.notEqual(newBrainKeyRef(name), ref); assert.equal(isBrainKeyRef(name, ref), true); assert.doesNotThrow(() => validateRef(ref));
     for (const invalid of [`brain/${name}/api-key`, ref + "a", ref.slice(0, -1), newBrainKeyRef("another"), `brain/${name}/api-key/${"A".repeat(24)}`]) {
       assert.equal(isBrainKeyRef(name, invalid), false);
-      await assert.rejects(() => storedBrainKey(w.a, name, invalid), (e: unknown) => e instanceof OrbitError && e.code === "UNAVAILABLE" && /참조가 두뇌와 맞지/.test(e.message));
+      await assert.rejects(() => storedBrainKey(w.a, name, invalid), (e: unknown) => e instanceof OrbitError && e.code === "UNAVAILABLE" && /참조가 모델과 맞지/.test(e.message));
     }
     assert.equal(w.vault.calls.filter(c => c.op === "get").length, 0);
   } finally { w.close(); }

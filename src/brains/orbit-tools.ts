@@ -234,7 +234,7 @@ function editFileTool(cwd: string, input: Record<string, unknown>): ToolResult {
   if (abs === null) return err(OUTSIDE);
   const text = readFileSync(abs, "utf8");
   const n = text.split(old).length - 1;
-  if (n !== 1) return err(n === 0 ? "old 문자열을 찾지 못했다" : `old 문자열이 ${n}번 나온다 — 한 번만 나오게 더 길게 적어라`);
+  if (n !== 1) return err(n === 0 ? "old 문자열을 찾지 못했다" : `old 문자열이 ${n}번 나온다 - 한 번만 나오게 더 길게 적어라`);
   const next = text.replace(old, () => neu);
   if (Buffer.byteLength(next) > WRITE_MAX) return err("고친 파일이 1MB 를 넘는다");
   writeFileSync(abs, next);
@@ -308,7 +308,7 @@ function runTool(ctx: ToolContext, input: Record<string, unknown>): Promise<Tool
             void killed.then(() => {
               child.stdout?.destroy();
               child.stderr?.destroy();
-              finish({ ok: false, orphan: true, output: `${reason} — 끊었지만 멈췄는지 확인하지 못했다` });
+              finish({ ok: false, orphan: true, output: `${reason} - 끊었지만 멈췄는지 확인하지 못했다` });
             });
           }, 3000);
         };
@@ -354,7 +354,7 @@ function runTool(ctx: ToolContext, input: Record<string, unknown>): Promise<Tool
           // 출력 파이프가 닫혀도 출력을 떼고 남은 자손이 있을 수 있다 — 찾아 끊고 확인한 뒤에 끝낸다.
           void descendantsStopped(child.pid, inJob ? job : null).then((stopped) => {
             const body = out.length > OUT_MAX ? `${out.slice(0, OUT_MAX)}\n[orbit] 64KB 에서 잘랐다` : out;
-            const head = `${why === "" ? `종료 코드 ${String(code)}` : why}${stopped ? "" : " — 남은 자손 프로세스가 멈췄는지 확인하지 못했다"}`;
+            const head = `${why === "" ? `종료 코드 ${String(code)}` : why}${stopped ? "" : " - 남은 자손 프로세스가 멈췄는지 확인하지 못했다"}`;
             finish({ ok: why === "" && code === 0, ...(stopped ? {} : { orphan: true }), output: `${head}\n${body}` });
           });
         });
