@@ -44,6 +44,7 @@ export type Source = {
   projectId: string;
   name: string;
   agentId: string;
+  assignment?: { id: string | null; reason: string };
   status: string;
   problem: string | null;
   lastReadAt: string | null;
@@ -356,6 +357,10 @@ function AddSource({ done, vault, guides, onNotice }: {
                 </Field>
                 </>)}
                 {need !== null && <NeedBox need={need} before={() => close(false)} />}
+                <p className="text-xs text-muted-foreground">
+                  새 에러 이슈는 소스 담당에게 배정해요. 담당이 멈추면 활성 리드의 직속 ops, 다음 builder를 찾아요.
+                  보고 대상은 <a href="#/org" className="underline">조직의 에이전트 설정</a>에서 바꿀 수 있어요.
+                </p>
               </>
             )}
             {step === 2 && f.kind === "ssh" && (
@@ -683,6 +688,11 @@ export function ObservePage() {
               {diagnoseStartText(s.autoDiagnose)}
             </p>
             <CliNotice cli={s.cli ?? null} />
+            {s.assignment?.id === null && (
+              <Notice tone="warn">
+                {s.assignment.reason}. <a href="#/org" className="underline">조직에서 리드와 보고 대상 설정</a>
+              </Notice>
+            )}
             {s.problem && (() => {
               // 코드 접두는 본문에서 떼어 작은 표지로, 예산·멈춤이면 풀러 가는 길(ORB-314 H-17)
               const pr = sourceProblem(s.problem, s.projectId);
@@ -806,7 +816,11 @@ export function ObservationNote({ workId, projectId }: { workId: string; project
   return (
     <Section title={`모니터링 자료 · ${d.incident.count}회`}>
       <div className="min-w-0 space-y-4">
-        <p className="break-words text-sm">{d.incident.routeReason}</p>
+        <p className="break-words text-sm">이슈 생성 당시: {d.incident.routeReason}</p>
+        <p className="text-xs text-muted-foreground">
+          담당 설정은 <a href="#/org" className="underline">조직에서 리드와 보고 대상</a>을 확인하세요.
+          소스 담당 배정은 새로 만드는 이슈부터 적용돼요.
+        </p>
         <p className="text-xs">
           <When iso={d.incident.firstAt} prefix="처음 " className="text-xs" />
           {" · "}

@@ -240,6 +240,7 @@ export function AgentPage({ id }: { id: string }) {
               ["id", <IdChip id={a.id} />],
             ]}
           />
+          <ReportsToEditor key={`reports:${a.id}:${a.version}`} agent={a} canManage={q.data.canManageLook && a.status !== "retired"} refresh={refresh} />
           {lead && <PickupSwitches key={`pickup:${a.id}:${a.version}`} agent={a} canManage={q.data.canManageLook && a.status !== "retired"} retired={a.status === "retired"} refresh={refresh} />}
           {q.data.canManageLook && a.status !== "retired" ? (
             <InstructionsEditor key={a.id} agent={a} refresh={refresh} />
@@ -262,6 +263,32 @@ export function AgentPage({ id }: { id: string }) {
           </Section>
         </div>
       </div>
+    </div>
+  );
+}
+
+function ReportsToEditor({ agent, canManage, refresh }: { agent: Agent; canManage: boolean; refresh: () => void }) {
+  const dir = useDir();
+  const [reportsTo, setReportsTo] = useState(agent.reportsTo ?? "");
+  const [conflict, setConflict] = useState(false);
+  return (
+    <div className="mt-4 grid gap-2">
+      <label htmlFor="agent-reports-to" className="text-[13px] font-medium">보고 대상 변경</label>
+      <select id="agent-reports-to" className="h-9 rounded-full border border-input bg-input/30 px-3 text-sm"
+        value={reportsTo} disabled={!canManage || conflict} onChange={e => setReportsTo(e.target.value)}>
+        <option value="">없음</option>
+        {dir.agents.filter(a => a.id !== agent.id && a.status !== "retired").map(a => (
+          <option key={a.id} value={a.id}>{a.name}</option>
+        ))}
+      </select>
+      <ActionButton variant="outline" disabled={!canManage || conflict || reportsTo === (agent.reportsTo ?? "")}
+        disabledReason={!canManage ? "이 프로젝트의 관리자나 전체 owner 가 바꿀 수 있어요" : null}
+        onAct={async () => {
+          try {
+            return await api("PATCH", `/api/agents/${enc(agent.id)}`, { version: agent.version, reportsTo: reportsTo || null });
+          } catch (e) { if (isConflict(e)) setConflict(true); throw e; }
+        }} ok="보고 대상을 변경했어요" after={refresh}>보고 대상 저장</ActionButton>
+      {conflict && <Notice>{CONFLICT_NOTICE} <Button variant="outline" onClick={refresh}>{RELOAD_LABEL}</Button></Notice>}
     </div>
   );
 }

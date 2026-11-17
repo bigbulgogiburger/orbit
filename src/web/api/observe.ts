@@ -1,6 +1,7 @@
 import { OrbitError } from "../../core/errors.ts";
 import { canApprove } from "../../org/projects.ts";
 import { getWork } from "../../org/work.ts";
+import { routeAgent } from "../../observe/group.ts";
 import { actionsFor, addSource, cliGuides, clearSourceSecret, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionOf, executionsFor, getSource, incidentFor, listSources, nextReadAt, proposeAction, readSource, removeSource, scanHost, setAction, setSourceSecret, sourcePresence } from "../../observe/index.ts";
 import { estopState } from "../../heartbeat/index.ts";
 import { type Ctx, route } from "../router.ts";
@@ -13,7 +14,7 @@ route("GET", "/api/observe/sources", async ({ app, query }) => {
   // Native vault reads can launch PowerShell; keep the list bounded to one child at a time.
   // 모두 멈춤 중이면 정기 읽기를 돌리지 않는다 — '다음 정기 읽기: 곧' 대신 멈춤으로 보이게(ORB-291 S08)
   const paused = estopState(app.home).on;
-  for (const s of listSources(app, query.get("projectId") ?? undefined)) sources.push({ ...(await sourcePresence(app, s)), nextReadAt: paused ? null : nextReadAt(app, s), readPaused: paused });
+  for (const s of listSources(app, query.get("projectId") ?? undefined)) sources.push({ ...(await sourcePresence(app, s)), nextReadAt: paused ? null : nextReadAt(app, s), readPaused: paused, assignment: routeAgent(app, s.projectId, s.agentId) });
   // cliGuides: the one table of official install links and login commands (cli-guide.ts) — the screen never hardcodes them.
   return { sources, cliGuides: cliGuides() };
 });
