@@ -475,15 +475,16 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
           </span>
         )}
         {chips.map(([label, x, Icon]) => (
-          <span key={`${label}-${x}`} className="inline-flex items-center gap-1">
-            <Icon className="size-3" aria-hidden="true" /> {label} <IdChip id={x} max="6rem" className="h-5" />
-          </span>
+          label === "결정 카드" && cardHref !== null ? (
+            <a key={`${label}-${x}`} href={cardHref} className="inline-flex items-center gap-1 font-medium text-primary hover:underline" aria-label={`결정 카드 ${x} 열기`}>
+              <Icon className="size-3" aria-hidden="true" /> {label} 열기 <code className="max-w-24 truncate rounded bg-muted px-1.5 py-0.5 font-mono" title={x}>{x}</code>
+            </a>
+          ) : (
+            <span key={`${label}-${x}`} className="inline-flex items-center gap-1">
+              <Icon className="size-3" aria-hidden="true" /> {label} <IdChip id={x} max="6rem" className="h-5" />
+            </span>
+          )
         ))}
-        {cardHref !== null && (
-          <a href={cardHref} className="font-medium text-foreground hover:underline">
-            저장소에서 카드 보기
-          </a>
-        )}
         {candidateHref !== null && (
           <a href={candidateHref} className="font-medium text-foreground hover:underline">
             저장소에서 후보 변경 보기

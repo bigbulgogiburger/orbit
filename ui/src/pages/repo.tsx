@@ -73,6 +73,23 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const lastMark = useRef<AnswerMark | null>(null);
   const cd = card.data;
   const nowLatest = cd?.versions?.find((x) => x.version === cd.latest);
+  // 답하지 않은 카드의 검사·리뷰 근거가 바뀐 경우만 자동 발급한다. 접수·적용된 답이나 모르는 최신성은 건드리지 않는다.
+  const renewalKey = why === null && err === null && rangeProblem === null && cd?.available && cd.view && cd.cardId && cd.viewHash && nowLatest?.issuedViewHash &&
+    noDecisionOf(cd.view, mergedCardState(gate.data, cd.view, gate.error !== null) !== null) === null && cardStatusOf(nowLatest, cd.viewHash).kind === "view-changed"
+    ? JSON.stringify([base, range.head, range.base, cd.cardId, cd.latest, cd.viewHash]) : null;
+  const renewalAttempt = useRef<string | null>(null);
+  const [renewal, setRenewal] = useState<{ key: string; pending: boolean; failed: boolean } | null>(null);
+  useEffect(() => {
+    if (renewalKey === null || renewalAttempt.current === renewalKey) return;
+    renewalAttempt.current = renewalKey;
+    setRenewal({ key: renewalKey, pending: true, failed: false });
+    // 같은 근거의 새 카드가 다른 탭에서 이미 나왔으면 그 버전과 사람의 답을 유지한다.
+    void post(`${base}/card/issue`, { renew: false, ...range }).then(
+      () => { setRenewal((current) => current?.key === renewalKey ? { key: renewalKey, pending: false, failed: false } : current); card.reload(); bumpChange(); },
+      () => { setRenewal((current) => current?.key === renewalKey ? { key: renewalKey, pending: false, failed: true } : current); },
+    );
+  }, [renewalKey, base, range.head, range.base, card.reload]);
+  const renewing = renewal?.key === renewalKey && renewal.pending;
   const nowMark: AnswerMark = { cardId: cd?.cardId ?? null, version: nowLatest?.version ?? null, answered: nowLatest !== undefined && nowLatest.answer !== null };
   useEffect(() => {
     if (answeredElsewhere(lastMark.current, nowMark, sentByMe.current)) toast(ANSWERED_ELSEWHERE, "warn");
@@ -217,6 +234,18 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const st = cardStatusOf(latest, c.viewHash);
   const stText = cardStatusText(st);
   const canAnswer = st.kind === "open" && noDecision === null;
+  const issueButton = (
+    <ActionButton
+      className="rounded-full px-5"
+      disabled={why !== null || renewing}
+      title={why ?? undefined}
+      onAct={() => post<{ kind: string; version: number }>(`${base}/card/issue`, { renew: latest !== undefined, ...range })}
+      ok={(r) => `카드 v${r.version} ${r.kind === "same" ? "(같은 근거 - 그대로)" : "발급"}`}
+      after={refresh}
+    >
+      {latest === undefined ? "결정 카드 받기" : "새 카드 받기"}
+    </ActionButton>
+  );
   const prior = st.kind === "none" ? priorAnswerNote(c.others, v.base) : null;
   const status = noDecision !== null ? (
     <Notice tone="info" icon={<CircleCheck className="size-4" />}>
@@ -272,20 +301,9 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
       <section id="decision-card" className="surface relative overflow-hidden" aria-label="결정 카드">
         <div aria-hidden="true" className="bg-brand absolute inset-x-0 top-0 h-1" />
         <div className="space-y-5 p-5 sm:p-7">
-          {((noDecision === null && needIssue(st)) || applyTarget !== null) && (
+          {((noDecision === null && needIssue(st) && st.kind !== "view-changed") || applyTarget !== null) && (
             <ApplyRow>
-              {noDecision === null && needIssue(st) && (
-                <ActionButton
-                  className="rounded-full px-5"
-                  disabled={why !== null}
-                  title={why ?? undefined}
-                  onAct={() => post<{ kind: string; version: number }>(`${base}/card/issue`, { renew: latest !== undefined, ...range })}
-                  ok={(r) => `카드 v${r.version} ${r.kind === "same" ? "(같은 근거 - 그대로)" : "발급"}`}
-                  after={refresh}
-                >
-                  {latest === undefined ? "결정 카드 받기" : "새 카드 받기"}
-                </ActionButton>
-              )}
+              {noDecision === null && needIssue(st) && st.kind !== "view-changed" && issueButton}
               {applyTarget !== null && (
                 <ActionButton
                   className="rounded-full px-6"
@@ -429,6 +447,12 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
 
           {why !== null && noDecision === null && optionsVisible(latest) && <Why why={why} />}
           {noDecision === null && optionsVisible(latest) && answerOptions(v.options, v.recommend.answer, answerButton)}
+          {noDecision === null && st.kind === "view-changed" && (
+            <div className="flex flex-wrap items-center justify-end gap-2" data-testid="card-answer-recovery">
+              <Why why={renewing ? "근거가 바뀌어 새 카드를 자동으로 받고 있어요" : renewal?.key === renewalKey && renewal.failed ? "새 카드를 자동으로 받지 못했어요 - 새 카드로 다시 답해 주세요" : "검사·리뷰 근거가 바뀌어 승인할 수 없어요 - 새 카드로 다시 답해 주세요"} />
+              {issueButton}
+            </div>
+          )}
         </div>
       </section>
 

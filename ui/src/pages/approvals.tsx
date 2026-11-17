@@ -78,6 +78,8 @@ function OpenCard({ a }: { a: Approval }) {
 }
 
 export function ApprovalsPage() {
+  const dir = useDir();
+  const mergeCards = dir.attention?.items.filter((i) => (i.kind === "decide" || i.kind === "apply") && /^#\/projects\/[^/?]+\/repos\//.test(i.href)).length;
   const open = useApi<{ approvals: Approval[] }>("/api/approvals?status=open&status=answered");
   const done = useApi<{ approvals: Approval[] }>("/api/approvals?status=applied&status=expired&status=superseded");
   const err = open.error ?? done.error;
@@ -95,6 +97,9 @@ export function ApprovalsPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="승인 카드" description="git 밖의 결정(무인 실행 허용·예산·스킬…)이에요. 답은 접수일 뿐이고, 적용해야 효력이 생겨요." />
+      <a href="#/?feed=decide" className="block text-sm font-medium text-primary underline-offset-2 hover:underline">
+        merge 결정 카드{mergeCards === undefined ? "" : ` ${mergeCards}개`}는 「결정」에 있어요
+      </a>
       <section aria-labelledby="open-h">
         <h2 id="open-h" className="mb-3 flex items-center gap-2 text-[15px] font-semibold">
           열린 카드 <span className="tnum text-muted-foreground">{open.data.approvals.length}</span>

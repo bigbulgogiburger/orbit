@@ -66,7 +66,7 @@ function assertFirst(src = source) {
 }
 test("저장소 카드의 첫 줄에 다음 행동이 있다", () => assertFirst());
 test("reject: 행동 줄을 미확인 항목 뒤로 돌린 원본 밖 사본은 구조 시험에 실패한다", () => {
-  const start = source.indexOf("          {((noDecision === null && needIssue(st)) || applyTarget !== null) && (");
+  const start = source.indexOf("          {((noDecision === null && needIssue(st) && st.kind !== \"view-changed\") || applyTarget !== null) && (");
   const end = source.indexOf("\n          <div className=\"flex items-start gap-3\">", start);
   assert.ok(start >= 0 && end > start);
   const block = source.slice(start, end);
