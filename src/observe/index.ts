@@ -16,6 +16,8 @@ import { cloudRead, sshRead, TemplateReadError, templateRead } from "./transport
 import { CliProblemError, type CliProblemCode, type RunOutcome, runOutcomeOf } from "./cli-guide.ts";
 import { enabledTemplate } from "./template-card.ts";
 import type { Source } from "./types.ts";
+import { advanceMetrics, metricPiece, readMetrics } from "./metrics.ts";
+import type { MetricSample } from "./types.ts";
 
 export * from "./store.ts";
 export * from "./transport.ts";
@@ -34,6 +36,7 @@ const refused = (a: { code: string; reason: string }): OrbitError => new OrbitEr
 export const unreadableBody = (message: string): string => message.replace(/^못 읽음 [—-] /, ""); // GUARD:orb329-unreadable-body
 function unreadable(app: App, s: Source, message: string, code: CliProblemCode | null = null, ran?: { templateId: string | null; outcome: RunOutcome }, probe = false): Source {
   const current = getSource(app, s.id);
+  if (!probe) delete current.metricState;
   current.status = "unreadable"; current.problem = message; current.problemCode = code;
   const at = app.now().toISOString();
   if (!probe) current.lastAttemptAt = at; // 확인(probe)은 정기 읽기 일정을 밀지 않는다(ORB-259)
@@ -44,6 +47,11 @@ function unreadable(app: App, s: Source, message: string, code: CliProblemCode |
 }
 /** 두뇌 없는 읽기의 비용 상태(ORB-223) — SSH 는 쓴 것 없음(0 이 확실), 클라우드 읽기는 클라우드 쪽 요금을 모른다(D-025). 실패해도 같다. */
 const priceOf = (s: Source): "none" | "unpriced" => (s.connection.kind === "ssh" ? "none" : "unpriced");
+/** 수치 감시의 기본 5분 지속을 관측할 수 있게 최대 1분 간격으로 읽는다. */
+const intervalOf = (app: App, s: Source): number => {
+  const heartbeat = getAgent(app, s.agentId).heartbeatSec;
+  return Math.max(10, s.connection.kind === "ssh" && s.metrics?.enabled ? Math.min(60, heartbeat) : heartbeat) * 1000;
+};
 export async function readSource(app: App, id: string, probe = false): Promise<Source> {
   const s = getSource(app, id);
   let runId: string | null = null;
@@ -56,7 +64,9 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
       if (getProject(app, s.projectId).archived || !canWork(getAgent(app, s.agentId))) throw new OrbitError("HOLD", "프로젝트 또는 모니터링 에이전트가 멈춰 있어요");
       const admission = admit(app, { kind: "observe", trigger: "auto", agentId: s.agentId, projectId: s.projectId });
       if (!admission.ok) throw refused(admission);
-      const r = startRun(app, { kind: "manual", agentId: s.agentId, projectId: s.projectId, refs: { observe: true, sourceId: id, operation: probe ? "probe" : "read", connection: s.connection.kind }, leaseSec: 120 });
+      // Metrics add four bounded SSH reads (and per-read authentication/ACL preparation).
+      const leaseSec = !probe && s.connection.kind === "ssh" && s.metrics?.enabled ? 600 : 120;
+      const r = startRun(app, { kind: "manual", agentId: s.agentId, projectId: s.projectId, refs: { observe: true, sourceId: id, operation: probe ? "probe" : "read", connection: s.connection.kind }, leaseSec });
       runId = r.id;
       run(app.db, "UPDATE observe_sources SET busy_run = ? WHERE id = ?", r.id, id);
     });
@@ -70,6 +80,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
       if (s.connection.kind === "cli-template" && enabledTemplate(app, id).id !== tpl?.id) throw new OrbitError("HOLD", "못 읽음 - 켜진 템플릿이 바뀌었어요");
     };
     const events: { id: string; text: string; at: string; displayText?: string }[] = [];
+    let metrics: MetricSample | undefined;
     const cursor = structuredClone(s.cursor);
     const clockedSsh = s.connection.kind === "ssh" &&
       s.connection.log.kind !== "tail";
@@ -95,6 +106,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
         });
       }
       cursor.since = new Date(readStartedAt - 1000).toISOString();
+      if (!probe && s.metrics?.enabled) metrics = await readMetrics(app, s, credentials, beforeRead);
       break;
     }
     case "cloudwatch": {
@@ -122,7 +134,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
     }
     default: throw new OrbitError("HOLD", "모르는 소스 종류");
     }
-    const created: { workId: string; count: number }[] = [];
+    const created: { workId: string; count: number; metric?: boolean }[] = [];
     // Finish admission/ESTOP check before retaining data from an in-flight request.
     beforeRead();
     const pending: { piece: Awaited<ReturnType<typeof errorsIn>>[number]; at: string }[] = [];
@@ -165,14 +177,21 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
     else { current.cursor = s.cursor; current.lastReadAt = at; current.lastAttemptAt = s.lastAttemptAt; }
     current.status = "ok"; current.problem = null; current.problemCode = null;
     if (s.connection.kind !== "ssh") recordRun(current, { at, templateId, outcome: "ran" });
+    const metricResult = metrics && s.metrics ? advanceMetrics(s.metrics, s.metricState, metrics, at, intervalOf(app, s)) : undefined;
+    if (metricResult) current.metricState = metricResult.state;
     beforeRead();
     tx(app.db, () => {
       for (const e of pending) { const c = collect(app, s, e.piece, e.at, credentials.values); if (c.created || c.reopened) created.push({ workId: c.incident.workItemId, count: c.incident.count }); }
+      for (const name of metricResult?.exceeded ?? []) {
+        const c = collect(app, s, metricPiece(s, name, metrics!, s.metrics!, at), at, credentials.values);
+        if (c.created || c.reopened) created.push({ workId: c.incident.workItemId, count: c.incident.count, metric: true });
+      }
       saveSource(app, current);
     });
-    endRun(app, runId!, { status: "succeeded", outcome: probe ? "observe-probed" : "observed", summary: "고정 읽기 명령 완료", usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costStatus: priceOf(s) });
-    for (const { workId, count } of created) {
-      notify(app, { projectId: s.projectId, kind: "observe.incident", severity: "warn", title: `${s.name}: 에러 이슈`, body: "가린 로그 조각과 담당 선택 근거를 이슈에서 보세요.", ref: `#/work/${workId}`, dedupeKey: `observe-work:${workId}:${count}` });
+    const summary = metrics ? `고정 읽기 완료 · CPU ${metrics.cpu}% · 메모리 ${metrics.memory}% · 디스크 ${metrics.disk}%` : "고정 읽기 명령 완료";
+    endRun(app, runId!, { status: "succeeded", outcome: probe ? "observe-probed" : "observed", summary, usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costStatus: priceOf(s) });
+    for (const { workId, count, metric } of created) {
+      notify(app, { projectId: s.projectId, kind: "observe.incident", severity: "warn", title: `${s.name}: ${metric ? "수치 초과" : "에러"} 이슈`, body: metric ? "수치와 임계값·담당 선택 근거를 이슈에서 보세요." : "가린 로그 조각과 담당 선택 근거를 이슈에서 보세요.", ref: `#/work/${workId}`, dedupeKey: `observe-work:${workId}:${count}` });
       if (s.autoDiagnose) await diagnose(app, workId, id, "auto");
     }
     return current;
@@ -186,6 +205,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
     const outcome = runOutcomeOf(e) ?? (cliAnswered ? "ran" : null);
     if (e instanceof OrbitError && e.detail.admission === "ESTOP") {
       const current = getSource(app, id);
+      if (!probe) delete current.metricState;
       current.status = "stopped"; current.problem = STOPPED_TEXT; current.problemCode = null;
       const at = app.now().toISOString();
       if (!probe) current.lastAttemptAt = at;
@@ -201,11 +221,11 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
 }
 /** 서버 지문을 아직 확인하지 않은 ssh 원천(ORB-292 S50) — 정기 읽기를 돌리면 '못 읽음' 거짓 경보만 남는다. 사람이 지문을 확인하면 다음 틱부터 읽는다. */
 const awaitingHostKey = (s: Source): boolean => s.connection.kind === "ssh" && !s.hostKey;
-/** 다음 정기 읽기 시각(ORB-259) — 마지막 시도 + max(10초, 관측 에이전트 하트비트). 정기 읽기 대상이 아니면 null. */
+/** 다음 정기 읽기 시각(ORB-259·346) — 마지막 시도 + intervalOf. 정기 읽기 대상이 아니면 null. */
 export function nextReadAt(app: App, s: Source): string | null {
   if (awaitingHostKey(s)) return null;
   if (s.connection.kind === "cli-template" && !one(app.db, "SELECT 1 FROM observe_templates WHERE source_id = ? AND status = 'enabled'", s.id)) return null;
-  const interval = Math.max(10, getAgent(app, s.agentId).heartbeatSec) * 1000;
+  const interval = intervalOf(app, s);
   const due = s.lastAttemptAt ? Date.parse(s.lastAttemptAt) + interval : app.now().getTime();
   return new Date(Math.max(due, app.now().getTime())).toISOString();
 }
@@ -214,7 +234,7 @@ export async function observeTick(app: App): Promise<Source[]> {
   for (const s of listSources(app)) {
     if (awaitingHostKey(s)) continue;
     if (s.connection.kind === "cli-template" && !one(app.db, "SELECT 1 FROM observe_templates WHERE source_id = ? AND status = 'enabled'", s.id)) continue;
-    const interval = Math.max(10, getAgent(app, s.agentId).heartbeatSec) * 1000;
+    const interval = intervalOf(app, s);
     if (s.lastAttemptAt && app.now().getTime() - Date.parse(s.lastAttemptAt) < interval) continue;
     out.push(await readSource(app, s.id));
   }

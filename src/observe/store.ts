@@ -12,6 +12,7 @@ import { actionWords, bad, only, parseConnection, word } from "./commands.ts";
 import { fieldsFor, SECRET_FIELDS, secretRef, validateSecret, vaultReady,
   withSourceSecrets, type SecretField } from "./secrets.ts";
 import type { Action, Incident, Source, Template } from "./types.ts";
+import { metricConfig } from "./metrics.ts";
 export function ensureObserve(app: App): void {
   migrate(app.db, "observe", [
     `CREATE TABLE observe_sources (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, data TEXT NOT NULL, busy_run TEXT);
@@ -43,6 +44,7 @@ export function getSource(app: App, id: string): Source {
   if (!r) throw new OrbitError("NOT_FOUND", "모니터링 소스가 없어요");
   const s = JSON.parse(r.data) as Source;
   s.connection = parseConnection(s.connection); // persisted commands are revalidated at every boundary
+  if (s.connection.kind === "ssh") s.metrics = metricConfig(s.metrics);
   return s;
 }
 export function saveSource(app: App, s: Source): void {
@@ -56,18 +58,20 @@ export function listSources(app: App, projectId?: string): Source[] {
 export async function addSource(app: App, input: Record<string, unknown>, personId: string): Promise<Source> {
   owner(app, personId); // credentials and arbitrary egress are host-wide configuration
   ensureObserve(app);
-  only(input, ["projectId", "name", "agentId", "autoDiagnose", "connection", "errorPattern"]);
+  only(input, ["projectId", "name", "agentId", "autoDiagnose", "connection", "errorPattern", "metrics"]);
   const projectId = getProject(app, word(input.projectId)).id;
   const agent = getAgent(app, word(input.agentId));
   if (agent.projectId !== projectId || agent.status !== "active") return bad();
   const connection = parseConnection(input.connection);
+  if (input.metrics !== undefined && connection.kind !== "ssh") return bad("수치 감시 - SSH 소스만 지원");
+  const metrics = connection.kind === "ssh" ? metricConfig(input.metrics) : undefined;
   const errorPattern = input.errorPattern ?? "";
   if (typeof errorPattern !== "string" || errorPattern.length > 256) return bad("에러 정규식");
   try { new RegExp(errorPattern); } catch { return bad("에러 정규식"); }
   if (input.autoDiagnose !== undefined && typeof input.autoDiagnose !== "boolean") return bad();
   if (fieldsFor(connection).length) await vaultReady(app);
   const id = newId("obs", app.now());
-  const s: Source = { id, projectId, name: text(input.name, "소스 이름", { max: 80 }), agentId: agent.id, autoDiagnose: input.autoDiagnose === true, connection, errorPattern, cursor: { since: new Date(app.now().getTime() - 300_000).toISOString(), seen: [] }, hostKey: null, pendingHost: null, lastReadAt: null, lastAttemptAt: null, status: "new", problem: null };
+  const s: Source = { id, projectId, name: text(input.name, "소스 이름", { max: 80 }), agentId: agent.id, autoDiagnose: input.autoDiagnose === true, connection, ...(metrics ? { metrics } : {}), errorPattern, cursor: { since: new Date(app.now().getTime() - 300_000).toISOString(), seen: [] }, hostKey: null, pendingHost: null, lastReadAt: null, lastAttemptAt: null, status: "new", problem: null };
   tx(app.db, () => {
     run(app.db, "INSERT INTO observe_sources (id, project_id, data) VALUES (?, ?, ?)", id, projectId, JSON.stringify(s));
     audit(app, `person:${personId}`, "observe.add", id, { projectId });
@@ -189,10 +193,14 @@ export async function removeSource(app: App, id: string, personId: string): Prom
 
 export function configureSsh(app: App, id: string, patch: Record<string, unknown>, personId: string): Source {
   owner(app, personId);
-  only(patch, ["sshPath", "sudo"]);
+  only(patch, ["sshPath", "sudo", "metrics"]);
   const s = getSource(app, id);
   if (s.connection.kind !== "ssh") return bad();
-  s.connection = parseConnection({ ...s.connection, ...patch });
+  if (one<{ busy_run: string | null }>(app.db, "SELECT busy_run FROM observe_sources WHERE id = ?", id)?.busy_run) throw new OrbitError("CONFLICT", "읽는 중인 소스 설정은 바꿀 수 없어요");
+  const { metrics, ...connection } = patch;
+  s.connection = parseConnection({ ...s.connection, ...connection });
+  if (metrics !== undefined) s.metrics = metricConfig(metrics);
+  delete s.metricState; // a new threshold/connection starts a new observation window
   saveSource(app, s);
   audit(app, `person:${personId}`, "observe.ssh-config", id, { fields: Object.keys(patch) });
   return s;

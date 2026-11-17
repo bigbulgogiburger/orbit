@@ -1,0 +1,163 @@
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+import { all, run } from "../../src/core/db.ts";
+import { createBudget } from "../../src/budget/budget.ts";
+import { createAgent } from "../../src/org/agents.ts";
+import { addPerson, createProject } from "../../src/org/projects.ts";
+import { getWork, listWork, transitionWork } from "../../src/org/work.ts";
+import { listRuns } from "../../src/org/runs.ts";
+import { readProposal, readWords } from "../../src/observe/commands.ts";
+import { addSource, configureSsh, getSource, incidentFor, saveSource } from "../../src/observe/store.ts";
+import { injectTool } from "../../src/observe/transport.ts";
+import { readSource, observeTick, nextReadAt } from "../../src/observe/index.ts";
+import { cpuUsage, memoryUsage, diskUsage, metricConfig, advanceMetrics, metricPiece } from "../../src/observe/metrics.ts";
+import { call, cleanup, login, memApp, serve } from "../web/helpers.ts";
+
+after(cleanup);
+const config = { enabled: true, cpuPercent: 90, memoryPercent: 90, diskPercent: 90, durationMinutes: 5 };
+const stat = (busy: number, idle: number) => `cpu ${busy} 0 0 ${idle} 0 0 0 0 0 0\ncpu0 1 0 0 1\n`;
+
+test("ORB-346 fixed reads accept no paths, flags or shell commands", () => {
+  assert.deepEqual(readWords({ kind: "cpu-stat" }), ["cat", "/proc/stat"]);
+  assert.deepEqual(readWords({ kind: "memory-info" }), ["cat", "/proc/meminfo"]);
+  assert.deepEqual(readWords({ kind: "disk-usage" }), ["df", "-P"]);
+  for (const kind of ["cpu-stat", "memory-info", "disk-usage"]) {
+    assert.throws(() => readWords({ kind, path: "/etc/shadow" }));
+    assert.throws(() => readWords({ kind }, true));
+    assert.throws(() => readProposal({ kind }), "raw numeric reads belong only to the numeric parser");
+  }
+});
+
+test("ORB-346 numeric parsing uses CPU deltas, available memory and fullest disk only", () => {
+  assert.equal(cpuUsage(stat(100, 900), stat(195, 905)), 95);
+  assert.equal(memoryUsage("MemTotal: 1000 kB\nMemFree: 1 kB\nMemAvailable: 80 kB\n"), 92);
+  assert.equal(diskUsage("Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/a 100 95 5 95% /private/mount\n/dev/b 100 40 60 40% /\n"), 95);
+  assert.throws(() => cpuUsage(stat(100, 900), stat(100, 900)));
+  assert.throws(() => cpuUsage(stat(100, 900), stat(1, 1)));
+  assert.throws(() => memoryUsage("MemTotal: 1000 kB\n"));
+  assert.throws(() => diskUsage("unparseable secret-marker"));
+  assert.throws(() => diskUsage("Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/a 100 200 0 200% /\n"));
+});
+
+test("ORB-346 config defaults, strict fields and bounded percentages/minutes", () => {
+  assert.deepEqual(metricConfig(undefined), config);
+  for (const patch of [{ cpuPercent: 0 }, { diskPercent: 101 }, { memoryPercent: "90" }, { durationMinutes: 0 }, { durationMinutes: 1.5 }, { enabled: "on" }, { command: "id" }]) {
+    assert.throws(() => metricConfig({ ...config, ...patch }));
+  }
+});
+
+test("ORB-346 sustained thresholds reset on recovery/gaps; equality is not over threshold", () => {
+  let state;
+  const sample = { cpu: 95, memory: 90, disk: 91 };
+  const start = Date.parse("2026-11-18T00:00:00Z");
+  for (let minute = 0; minute <= 6; minute++) {
+    const next = advanceMetrics(config, state, sample, new Date(start + minute * 60000).toISOString(), 60000);
+    state = next.state;
+    assert.deepEqual(next.exceeded, minute < 5 ? [] : ["cpu", "disk"]);
+  }
+  state = advanceMetrics(config, state, { cpu: 20, memory: 20, disk: 20 }, new Date(start + 7 * 60000).toISOString(), 60000).state;
+  assert.deepEqual(advanceMetrics(config, state, sample, new Date(start + 8 * 60000).toISOString(), 60000).exceeded, []);
+  assert.deepEqual(advanceMetrics(config, state, sample, new Date(start + 20 * 60000).toISOString(), 60000).exceeded, []);
+});
+
+test("ORB-346 each resource has its own duration and numeric changes keep the incident identity", () => {
+  const at = "2026-11-18T00:05:00Z";
+  const last = { cpu: 50, memory: 95, disk: 99, at: "2026-11-18T00:04:00Z" };
+  const previous = { last, aboveSince: { memory: "2026-11-18T00:00:00Z", disk: "2026-11-18T00:04:00Z" } };
+  const sample = { cpu: 95, memory: 96, disk: 99 };
+  const result = advanceMetrics(config, previous, sample, at, 60000);
+  assert.deepEqual(result.exceeded, ["memory"]);
+  assert.equal(result.state.aboveSince.cpu, at);
+  const source = { id: "source-a" } as Parameters<typeof metricPiece>[0];
+  const first = metricPiece(source, "cpu", sample, config, at);
+  assert.equal(first.fingerprint, metricPiece(source, "cpu", { ...sample, cpu: 99 }, config, at).fingerprint);
+  assert.notEqual(first.fingerprint, metricPiece(source, "disk", sample, config, at).fingerprint);
+  assert.notEqual(first.fingerprint, metricPiece({ ...source, id: "source-b" }, "cpu", sample, config, at).fingerprint);
+});
+
+async function world() {
+  let time = Date.parse("2026-11-18T00:00:00Z");
+  const app = memApp({ now: () => new Date(time) });
+  const owner = addPerson(app, { name: "owner" }, "test");
+  const project = createProject(app, { name: "metrics" }, "test");
+  const lead = createAgent(app, { name: "lead", role: "lead", projectId: project.id }, "test");
+  const agent = createAgent(app, { name: "ops", role: "ops", projectId: project.id, reportsTo: lead.id, heartbeatSec: 3600 }, "test");
+  createBudget(app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
+  const source = await addSource(app, { projectId: project.id, name: "server", agentId: agent.id, connection: { kind: "ssh", target: { alias: "fake" }, log: { kind: "tail", path: "/logs/app", lines: 100 } } }, owner.id);
+  source.hostKey = { key: "ssh-ed25519 AAAAfake", fingerprint: "fake" }; saveSource(app, source);
+  let counter = 0; let failure = false;
+  const calls: string[] = [];
+  injectTool(app, async (_tool, args) => {
+    const command = args.at(-1)!; calls.push(command);
+    let stdout = "";
+    if (command.includes("/proc/stat")) stdout = stat(++counter * 95, counter * 5);
+    if (command.includes("/proc/meminfo")) stdout = "MemTotal: 1000 kB\nMemAvailable: 500 kB\n";
+    if (command.includes("'df'")) stdout = "Filesystem 1024-blocks Used Available Capacity Mounted on\nsecret-device 100 20 80 20% /secret-mount\n";
+    if (failure) stdout = "unparseable-secret-marker";
+    return { started: true, exitCode: 0, stdout, stderr: "", bytes: Buffer.from(stdout), timedOut: false, truncated: false };
+  });
+  return { app, owner, project, agent, source, calls, tick: (minutes = 1) => { time += minutes * 60000; }, fail: (value: boolean) => { failure = value; } };
+}
+
+test("ORB-346 ticks create and count one incident, route it and reopen it without raw metrics", async () => {
+  const w = await world();
+  assert.deepEqual(w.source.metrics, config);
+  for (let i = 0; i <= 5; i++) { await observeTick(w.app); if (i < 5) assert.equal(listWork(w.app).length, 0); w.tick(); }
+  assert.equal(nextReadAt(w.app, getSource(w.app, w.source.id)), w.app.now().toISOString(), "long agent heartbeat must not postpone metric reads");
+  const [item] = listWork(w.app); assert.ok(item);
+  assert.equal(getWork(w.app, item.id).assigneeAgentId, w.agent.id);
+  assert.equal(incidentFor(w.app, item.id)!.count, 1);
+  transitionWork(w.app, item.id, "cancelled", "test");
+  await observeTick(w.app);
+  assert.equal(listWork(w.app).length, 1);
+  assert.equal(incidentFor(w.app, item.id)!.count, 2);
+  assert.equal(getWork(w.app, item.id).status, "todo");
+  assert.ok(listRuns(w.app).every(r => r.status === "succeeded"));
+  assert.ok(listRuns(w.app).every(r => /CPU 95%/.test(r.summary ?? "")));
+  const stored = JSON.stringify([all(w.app.db, "SELECT data FROM observe_sources"), all(w.app.db, "SELECT data FROM observe_incidents"), listRuns(w.app)]);
+  assert.doesNotMatch(stored, /secret-device|secret-mount|MemTotal|cpu0/);
+  assert.match(stored, /95/);
+});
+
+test("ORB-346 probe does not sample/count; unreadable resets continuity; owner can disable", async () => {
+  const w = await world();
+  await readSource(w.app, w.source.id, true);
+  assert.equal(w.calls.length, 1);
+  assert.equal(getSource(w.app, w.source.id).metricState, undefined);
+  await readSource(w.app, w.source.id); w.tick();
+  w.fail(true);
+  assert.equal((await readSource(w.app, w.source.id)).status, "unreadable");
+  assert.equal(getSource(w.app, w.source.id).metricState, undefined);
+  w.fail(false); w.tick(5);
+  await readSource(w.app, w.source.id);
+  assert.equal(listWork(w.app).length, 0);
+  configureSsh(w.app, w.source.id, { metrics: { ...config, enabled: false } }, w.owner.id);
+  w.calls.length = 0; w.tick();
+  assert.equal((await readSource(w.app, w.source.id)).status, "ok");
+  assert.equal(w.calls.length, 1);
+  const viewer = addPerson(w.app, { name: "viewer", role: "viewer" }, "test");
+  assert.throws(() => configureSsh(w.app, w.source.id, { metrics: config }, viewer.id), /owner/);
+});
+
+test("ORB-346 metric settings API keeps owner/CSRF checks, persists config and rejects busy changes", async () => {
+  const w = await world();
+  const ws = await serve(w.app);
+  const session = await login(w.app, ws, w.owner.id);
+  const path = `/api/observe/sources/${w.source.id}`;
+  const body = { metrics: { ...config, cpuPercent: 80, durationMinutes: 2 } };
+  const baseHeaders = { origin: ws.url, "content-type": "application/json" };
+  const headers = { ...baseHeaders, cookie: session.cookie, "x-orbit-csrf": session.csrf };
+  assert.equal((await call(ws.port, path, { method: "PATCH", headers: { ...baseHeaders, cookie: session.cookie }, body })).status, 403);
+  const viewer = addPerson(w.app, { name: "reader", role: "viewer" }, "test");
+  const view = await login(w.app, ws, viewer.id);
+  assert.equal((await call(ws.port, path, { method: "PATCH", headers: { ...baseHeaders, cookie: view.cookie, "x-orbit-csrf": view.csrf }, body })).status, 403);
+  assert.equal((await call(ws.port, path, { method: "PATCH", headers, body })).status, 200);
+  assert.deepEqual(getSource(w.app, w.source.id).metrics, body.metrics);
+  assert.equal((await call(ws.port, path, { method: "PATCH", headers, body: { metrics: { ...config, memoryPercent: -1 } } })).status, 400);
+  run(w.app.db, "UPDATE observe_sources SET busy_run = ? WHERE id = ?", "busy-test", w.source.id);
+  assert.equal((await call(ws.port, path, { method: "PATCH", headers, body })).status, 409);
+  assert.deepEqual(getSource(w.app, w.source.id).metrics, body.metrics);
+  assert.equal(w.calls.length, 0);
+  const connection = { kind: "cloudwatch", region: "ap-northeast-2", group: "/fake/app", pattern: "", auth: { kind: "default" } };
+  await assert.rejects(addSource(w.app, { projectId: w.project.id, name: "cloud", agentId: w.agent.id, connection, metrics: config }, w.owner.id));
+});

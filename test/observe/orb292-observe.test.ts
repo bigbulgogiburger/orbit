@@ -32,7 +32,8 @@ function world(special: (tool: string) => Awaited<ReturnType<Tool>> | null = () 
   writeFileSync(config, JSON.stringify({ stdout: `${app.now().toISOString()} INFO fine\n` }));
   const tool: Tool = async (cli, args, o) => special(cli) ?? runArgv(process.execPath, [shim, cli, ...args], { ...o, env: { ...o.env, ORBIT_FAKE_CONFIG: config, ORBIT_FAKE_RECORD: record } });
   injectTool(app, tool);
-  const ssh = (extra: Record<string, unknown> = {}) => addSource(app, { projectId: project.id, agentId: ops.id, name: `서버-${seq}`, connection: { kind: "ssh", target: { host: "example.internal", port: 22, user: "operator", auth: { kind: "agent" } }, log: { kind: "docker-logs", container: "app", since: "2026-10-20T00:00:00Z" }, ...extra } }, owner.id);
+  // These fixtures cover SSH setup/log scheduling, independently of numeric sampling.
+  const ssh = (extra: Record<string, unknown> = {}) => addSource(app, { projectId: project.id, agentId: ops.id, name: `서버-${seq}`, metrics: { enabled: false, cpuPercent: 90, memoryPercent: 90, diskPercent: 90, durationMinutes: 5 }, connection: { kind: "ssh", target: { host: "example.internal", port: 22, user: "operator", auth: { kind: "agent" } }, log: { kind: "docker-logs", container: "app", since: "2026-10-20T00:00:00Z" }, ...extra } }, owner.id);
   const confirm = async (id: string) => { await scanHost(app, id, owner.id); return confirmHost(app, id, getSource(app, id).pendingHost!.fingerprint, owner.id); };
   return { app, owner, project, ops, ssh, confirm };
 }

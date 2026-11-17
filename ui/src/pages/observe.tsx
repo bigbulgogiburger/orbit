@@ -16,6 +16,9 @@ import {
   PageSkeleton, Section, StateBadge, Tone, When, Why,
 } from "@/components/common";
 import { LogCommandHint } from "@/components/log-command-hint";
+import {
+  MetricFields, MetricSettings, MetricSummary, defaultMetrics, type MetricConfig,
+} from "@/components/observe-metrics";
 import { observeNeed } from "@/lib/empty";
 import { observeSourceDeleteConfirm } from "@/lib/confirm";
 import { sshPathExample } from "@/lib/folders";
@@ -55,6 +58,7 @@ export type Source = {
   readPaused?: boolean;
   /** 새 에러를 보면 리드가 스스로 진단을 시작하는가(만들 때 고른 값). */
   autoDiagnose?: boolean;
+  metrics?: MetricConfig;
   pendingHost: { fingerprint: string } | null;
   hostKey: { fingerprint: string } | null;
   secretPresent?: SecretPresence;
@@ -119,6 +123,7 @@ function AddSource({ done, vault, guides, onNotice }: {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState(1);
   const [f, setF] = useState(defaults);
+  const [metrics, setMetrics] = useState(defaultMetrics);
   const [error, setError] = useState("");
   const [fieldError, setFieldError] = useState<FieldProblem | null>(null);
   const [busy, setBusy] = useState(false);
@@ -139,6 +144,7 @@ function AddSource({ done, vault, guides, onNotice }: {
     if (busy) return;
     setOpen(value);
     setF(defaults());
+    setMetrics(defaultMetrics());
     setStep(1);
     setError("");
     setFieldError(null);
@@ -250,6 +256,7 @@ function AddSource({ done, vault, guides, onNotice }: {
       const source = await post<Source>("/api/observe/sources", {
         name: f.name, projectId: f.projectId, agentId: f.agentId,
         autoDiagnose: f.auto === "on", errorPattern: f.regex,
+        ...(f.kind === "ssh" ? { metrics } : {}),
         connection,
       });
       created = true;
@@ -266,6 +273,7 @@ function AddSource({ done, vault, guides, onNotice }: {
       setBusy(false);
       setOpen(false);
       setF(defaults());
+      setMetrics(defaultMetrics());
       setStep(1);
       done();
       bumpChange();
@@ -490,6 +498,7 @@ function AddSource({ done, vault, guides, onNotice }: {
                     )}
                   </>
                 )}
+                {f.kind === "ssh" && <MetricFields value={metrics} onChange={setMetrics} />}
                 {input("regex", "에러 정규식 추가 (선택, 최대 256자)")}
                 {choice("auto", "리드가 진단 시작", [
                   ["off", "사람이 진단 버튼을 누를 때"],
@@ -551,9 +560,10 @@ function SourceSettings({ source, reload }: {
   return (
     <details className="min-w-0 text-sm">
       <summary className="cursor-pointer py-2">
-        연결·액션 템플릿 설정 (전체 owner)
+        연결·수치 감시·액션 템플릿 설정 (전체 owner)
       </summary>
       <div className="grid gap-3 pt-3 sm:grid-cols-2">
+        <MetricSettings sourceId={source.id} config={source.metrics} reload={reload} />
         <Field label="SSH 실행 파일 절대 경로 (비우면 기본)">
           <Input value={sshPath}
             onChange={(e) => setSshPath(e.target.value)} />
@@ -626,7 +636,7 @@ export function ObservePage() {
     <div className="space-y-6">
       <PageHeader
         title="모니터링"
-        description="서버 로그를 읽고 같은 에러를 한 이슈로 묶어요."
+        description="서버 로그와 SSH 수치를 읽고 반복되는 문제를 한 이슈로 묶어요."
         actions={isOwner ? <AddSource done={q.reload}
           vault={vault.data} guides={q.data.cliGuides} onNotice={setAddNotice} /> : undefined}
       />
@@ -670,6 +680,7 @@ export function ObservePage() {
             {s.connection.kind === "cli-template" && (
               <TemplateSourceSummary sourceId={s.id} />
             )}
+            {s.connection.kind === "ssh" && <MetricSummary config={s.metrics} />}
             <p className="text-sm text-muted-foreground">
               마지막으로 읽은 때: {s.lastReadAt
                 ? <When iso={s.lastReadAt} /> : "없음"}

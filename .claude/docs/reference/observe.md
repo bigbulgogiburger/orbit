@@ -9,6 +9,17 @@
 - 프로젝트별 원천: ssh(journalctl·docker logs·tail), CloudWatch Logs(aws CLI, 리전 지정), `cli-template`(AWS·Azure·GCP·NCP·NHN 읽기 명령 틀)
 - 표: `observe_sources`·`observe_incidents`·`observe_actions`·`observe_diagnostics`·`observe_executions`·`observe_templates`·만들기 대화 표
 
+### SSH 수치 감시 (ORB-346)
+- SSH 소스마다 `metrics`(enabled·cpuPercent·memoryPercent·diskPercent·durationMinutes)를 정한다. 신규·기존 SSH 소스의 기본은 켜짐, 세 지표 90%, 지속 5분이다. 전체 owner가 만들기 창 또는 연결 설정에서 고친다. CloudWatch Logs·CLI 템플릿에는 적용하지 않는다.
+- 정기 읽기만 `cpu-stat`(`cat /proc/stat` 두 번, 이 PC에서 1초 대기)·`memory-info`(`cat /proc/meminfo`)·`disk-usage`(`df -P`)를 기존 `readWords` 허용 목록과 `sshRead`로 읽는다. 임의 경로·셸·서버 장치 설치는 없다. Linux의 MemAvailable이 필요하고 디스크는 파일 시스템 중 가장 높은 사용률이다.
+- 새 수치 읽기 3종은 진단 두뇌의 `readProposal`에서는 거절한다. 정기 읽기의 숫자 전용 해석 경로를 우회해 원문이 진단 기록에 남는 길을 만들지 않는다. 기존 `df`·`free` 진단은 그대로다.
+- `metrics.ts`는 CPU 카운터 차이(guest 중복 제외), MemAvailable 기반 메모리, df 백분율만 해석한다. 원문·장치명·마운트 경로는 저장하지 않고 `metricState`에 마지막 백분율·측정 시각·지표별 연속 초과 시작 시각만 남긴다. 실행 요약에는 세 지표의 백분율만 넣는다.
+- 임계값을 **초과**한 관측이 지속 분 이상 이어지면 소스·지표별 고정 지문으로 기존 `collect`를 부른다. 담당 배정·새 이슈 내보내기·반복 count·닫힌 이슈 재열기를 공유한다. 지속 초과 중에는 성공한 정기 읽기마다 count를 올린다. 최초 이슈 조각은 숫자·임계값·지속 분만 담는다.
+- 정상 이하·못 읽음·ESTOP·설정 변경은 지속 시간을 초기화한다. 두 정기 읽기 간격을 넘는 수집 공백도 새로 센다. 연속 관측이지 폴링 사이의 모든 순간을 확인했다는 뜻은 아니다. probe는 수치를 읽거나 지속 시간을 바꾸지 않는다.
+- 수치 감시를 켠 SSH 소스는 에이전트 하트비트와 60초 중 짧은 간격(최소 10초)으로 정기 읽기한다. 로그만 읽는 소스의 기존 간격은 유지한다. 읽기 5회와 인증·개인 폴더 준비가 실행 중 점유 기한을 넘지 않도록 해당 run의 lease는 600초다.
+- 화면: `components/observe-metrics.tsx`의 공용 칸을 소스 만들기·소스 설정에서 쓴다. 각 SSH 소스에는 켜짐/꺼짐·임계값·지속 분이 펼쳐진 상태로 보인다. `web/` 재빌드는 통합 레인에서 한다.
+- 공개 경계표에 수치 수집·보관·진단 전달 범위를 반영하는 변경은 사용자 승인이 필요하다. 이 구현에서 경계표 원문은 변경하지 않았다.
+
 ## 아키텍처
 ```mermaid
 graph LR
