@@ -171,7 +171,7 @@ test("ORB-195-delete-unsaved: an agent using an unstored development brain does 
     const agent = createAgent(app, { name: "fake-user", projectId: project.id }, "test");
     assert.equal(agent.brain, "fake");
     assert.deepEqual(all(app.db, "SELECT name FROM brains WHERE name = ?", "fake"), []);
-    await assert.rejects(deleteBrainWithSecrets(app, "fake", "test"), (e: unknown) => e instanceof OrbitError && e.code === "NOT_FOUND" && e.message === "저장된 사용자 두뇌가 아니에요");
+    await assert.rejects(deleteBrainWithSecrets(app, "fake", "test"), (e: unknown) => e instanceof OrbitError && e.code === "NOT_FOUND" && e.message === "저장된 사용자 모델이 아니에요");
     assert.equal(getBrain(app, "fake").kind, "fake");
     assert.deepEqual(vault.calls, [], "an unstored brain must not touch the vault");
   } finally { app.db.close(); }

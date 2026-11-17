@@ -74,7 +74,7 @@ test("ORB-199-R4b 진짜 non-fast-forward(미리 보기 뒤 다른 사람이 원
   assert.notEqual(before(), w.s.base, "다른 사람의 commit 이 원격에 있어야 시험이 의미 있다");
 });
 
-test("ORB-199-R4b 화면·CLI: 거절 코드를 따로 옮기지 않고 서버 글(코드: 사유)을 그대로 그린다 — 새 코드 REMOTE_REJECTED 도 같은 자리에 보인다", () => {
+test("ORB-199-R4b 화면·CLI: 거절 코드를 따로 옮기지 않고 서버 글(코드: 사유)을 그대로 그린다 - 새 코드 REMOTE_REJECTED 도 같은 자리에 보인다", () => {
   const box = readFileSync(new URL("../../ui/src/components/merge-gate.tsx", import.meta.url), "utf8");
   const common = readFileSync(new URL("../../ui/src/components/common.tsx", import.meta.url), "utf8");
   const cli = readFileSync(new URL("../../src/cli/merge.ts", import.meta.url), "utf8");

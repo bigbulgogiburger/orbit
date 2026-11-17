@@ -25,7 +25,7 @@ test("codex setup refresh: 정확한 명령 시작 실패를 오류 이벤트로
   assert.match(events.find((e) => e.kind === "error")?.text ?? "", /setup refresh/);
 });
 
-test("reject: codex setup refresh — 꾸민 출력·다른 종료 코드·본문·진행 중 항목은 세지 않는다", () => {
+test("reject: codex setup refresh - 꾸민 출력·다른 종료 코드·본문·진행 중 항목은 세지 않는다", () => {
   const items = [
     command({ aggregated_output: `prefix ${OUTPUT}` }),
     command({ aggregated_output: `prefix\n${OUTPUT}` }),
@@ -53,7 +53,7 @@ test("codex setup refresh: turn.completed·exit 0 이어도 failed, 사용량·�
   assert.equal(r.outcome, "failed", "명령을 못 띄웠는데 완료로 봤다");
   assert.equal(r.exitCode, 0);
   // ORB-89: 전역 설정 안내 대신 Orbit 의 전용 선택 칸과 약한 격리를 함께 안내한다.
-  for (const text of ["Windows 샌드박스 준비", "setup refresh", "Orbit 밖", "codex 를 직접", "Orbit 두뇌 설정", "Windows 샌드박스를 unelevated", "격리 약함", "Codex 앱", "런타임"])
+  for (const text of ["Windows 샌드박스 준비", "setup refresh", "Orbit 밖", "codex 를 직접", "Orbit 모델 설정", "Windows 샌드박스를 unelevated", "격리 약함", "Codex 앱", "런타임"])
     assert.ok(r.error?.includes(text), `${text}: ${r.error}`);
   assert.equal(r.error?.includes("리뷰 에이전트 설정"), false);
   assert.equal(r.error?.includes("agents.json"), false);

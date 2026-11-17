@@ -31,7 +31,7 @@ test("ORB-233 폼: 대상이 비면 카드 받기 버튼이 잠기고 안내가 
   assert.match(DEFAULT_PICK_HINT, /기본으로/);
 });
 
-test("ORB-233 설정 목록: 기본 표시, 켜지고 확인된 대상에만 '기본으로', 기본이면 '기본 해제' — 설정 권한 블록 안", () => {
+test("ORB-233 설정 목록: 기본 표시, 켜지고 확인된 대상에만 '기본으로', 기본이면 '기본 해제' - 설정 권한 블록 안", () => {
   assert.match(src, /\{t\.id===q\.data!\.defaultTargetId&&<Tone tone="ok">기본<\/Tone>\}/);
   const fn = src.slice(src.indexOf("function DefaultButton("), src.indexOf("/** 완전히 지우기"));
   assert.match(fn, /if\(isDefault\)return <ActionButton[^>]*onAct=\{\(\)=>api\("PUT","\/api\/deploy\/default",\{projectId,targetId:null\}\)\}[^>]*>기본 해제</);

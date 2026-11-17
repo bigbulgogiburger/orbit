@@ -83,14 +83,14 @@ export function safeLog(raw: string, secrets: string[], onMasked?: (text: string
     .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, ""); // OBSERVE_REDACTION
 }
 /** 사람이 넣은 ssh 실행 파일을 띄우지 못함(ORB-292 H-17) — 설치 문제('ssh CLI 필요')가 아니라 연결 설정의 경로 문제다. */
-export const SSH_PATH_MISSING = "못 읽음 — 넣은 SSH 실행 파일 경로를 찾지 못했어요. 연결 설정의 'SSH 실행 파일' 경로를 확인하거나, 비워 두면 이 PC 의 ssh 를 써요";
+export const SSH_PATH_MISSING = "못 읽음 - 넣은 SSH 실행 파일 경로를 찾지 못했어요. 연결 설정의 'SSH 실행 파일' 경로를 확인하거나, 비워 두면 이 PC 의 ssh 를 써요";
 function checked(r: ArgvResult, cli: string, remoteRead = false, customPath?: string | null): ArgvResult {
   if (!r.started && isGuidedCli(cli)) throw new CliProblemError("cli-missing", CLI_TEXT.missing(cli)); // GUARD:cli-missing
   if (!r.started && customPath) throw new OrbitError("HOLD", SSH_PATH_MISSING);
-  if (!r.started) throw new OrbitError("HOLD", `못 읽음 — ${cli} CLI 필요`);
-  if (/bad permissions|UNPROTECTED PRIVATE KEY FILE/i.test(r.stderr)) throw new OrbitError("HOLD", "못 읽음 — 키 파일을 이 PC 의 다른 계정도 읽을 수 있어서 Windows ssh 가 거절했어요. 키 파일 권한을 내 계정만 읽게 바꾸거나, Git 의 ssh 를 고르세요.");
-  if (/sudo:.*(?:password is required|a password is required|no tty|terminal is required)/i.test(r.stderr)) throw new OrbitError("HOLD", "못 읽음 — sudo 비밀번호가 필요한 서버(NOPASSWD 만 지원)");
-  if (r.exitCode !== 0 || r.timedOut || r.truncated || r.note) throw new OrbitError("HOLD", `못 읽음 — 연결·권한·명령·출력 상한을 확인하세요${failTag(r)}`, remoteRead ? serverAnswer(r) : {}); // OBSERVE_FAIL_CLOSED
+  if (!r.started) throw new OrbitError("HOLD", `못 읽음 - ${cli} CLI 필요`);
+  if (/bad permissions|UNPROTECTED PRIVATE KEY FILE/i.test(r.stderr)) throw new OrbitError("HOLD", "못 읽음 - 키 파일을 이 PC 의 다른 계정도 읽을 수 있어서 Windows ssh 가 거절했어요. 키 파일 권한을 내 계정만 읽게 바꾸거나, Git 의 ssh 를 고르세요.");
+  if (/sudo:.*(?:password is required|a password is required|no tty|terminal is required)/i.test(r.stderr)) throw new OrbitError("HOLD", "못 읽음 - sudo 비밀번호가 필요한 서버(NOPASSWD 만 지원)");
+  if (r.exitCode !== 0 || r.timedOut || r.truncated || r.note) throw new OrbitError("HOLD", `못 읽음 - 연결·권한·명령·출력 상한을 확인하세요${failTag(r)}`, remoteRead ? serverAnswer(r) : {}); // OBSERVE_FAIL_CLOSED
   return r;
 }
 /**
@@ -118,7 +118,9 @@ function failTag(r: ArgvResult): string {
   return r.exitCode === "unknown" ? " (종료 코드 모름)" : ` (종료 코드 ${r.exitCode})`; // GUARD:orb159-exit-tag
 }
 const sshOptions = ["-T", "-o", "StrictHostKeyChecking=yes", "-o", "ForwardAgent=no", "-o", "ForwardX11=no", "-o", "ClearAllForwardings=yes", "-o", "ConnectTimeout=10", "-o", "ConnectionAttempts=1", "-o", "NumberOfPasswordPrompts=1", "-o", "PermitLocalCommand=no", "-o", "ControlMaster=no", "-o", "ControlPath=none", "-o", "UpdateHostKeys=no", "-o", "LogLevel=ERROR"];
-const HOST_UNCONFIRMED = "못 읽음 — 서버 지문을 먼저 확인하세요";
+const HOST_UNCONFIRMED = "못 읽음 - 서버 지문을 먼저 확인하세요";
+/** ORB-340 전 빌드가 sources.problem 에 저장한 같은 표지 — 옛 행도 알아본다. */
+const HOST_UNCONFIRMED_OLD = "못 읽음 — 서버 지문을 먼저 확인하세요";
 /** 원격 명령을 띄운 직후의 사실(ORB-250) — 행동 결과가 "실행 안 함·실패·모름" 을 나누는 데만 쓴다. 서버 말은 가린 첫 줄만. */
 export type SshLaunch = { started: boolean; exitCode: number | "unknown"; timedOut: boolean; truncated: boolean; note: boolean; line: string };
 export async function sshRead(app: App, s: Source, words: string[], credentials: CredentialSnapshot, acceptedExit: number[] = [0], beforeLaunch?: () => void, onDisplay?: (text: string) => void, onLaunch?: (l: SshLaunch) => void): Promise<string> {
@@ -155,7 +157,7 @@ export async function sshRead(app: App, s: Source, words: string[], credentials:
         beforeLaunch?.();
         const version = checked(await invoke(app, s.connection.sshPath ?? "ssh", ["-V"], childEnv(app.env)), "ssh", false, s.connection.sshPath);
         const m = /OpenSSH(?:_for_Windows)?[_ ](\d+)\.(\d+)/.exec(version.stdout + version.stderr);
-        if (!m || Number(m[1]) < 8 || (Number(m[1]) === 8 && Number(m[2]) < 4)) throw new OrbitError("HOLD", "못 읽음 — SSH_ASKPASS_REQUIRE 지원 OpenSSH 8.4 이상이 필요해요");
+        if (!m || Number(m[1]) < 8 || (Number(m[1]) === 8 && Number(m[2]) < 4)) throw new OrbitError("HOLD", "못 읽음 - SSH_ASKPASS_REQUIRE 지원 OpenSSH 8.4 이상이 필요해요");
         pass = await askpass(app, dir, passValue);
         Object.assign(env, pass.env);
         args.push("-o", "BatchMode=no");
@@ -223,7 +225,7 @@ export async function scanHost(app: App, id: string, personId: string, expected?
   if (want !== null) {
     if (fingerprint !== want) { // GUARD:orb220-compare
       audit(app, `person:${personId}`, "observe.host.mismatch", id, { expected: want, received: fingerprint });
-      throw new OrbitError("HOLD", `받은 서버 지문(${fingerprint})이 넣은 지문(${want})과 달라 저장하지 않았어요 — 주소가 맞는지, 지문을 어디서 받았는지 다시 확인하세요`);
+      throw new OrbitError("HOLD", `받은 서버 지문(${fingerprint})이 넣은 지문(${want})과 달라 저장하지 않았어요 - 주소가 맞는지, 지문을 어디서 받았는지 다시 확인하세요`);
     }
     trustHost(fresh, { key, fingerprint });
     audit(app, `person:${personId}`, "observe.host.confirm", id, { fingerprint, how: "expected" });
@@ -234,7 +236,7 @@ export async function scanHost(app: App, id: string, personId: string, expected?
 function trustHost(s: Source, host: { key: string; fingerprint: string }): void {
   s.hostKey = host; s.pendingHost = null;
   // 지문 없어서 생긴 안내만 지운다 — 다른 못 읽음 이유는 다음 읽기가 정한다(ORB-182).
-  if (s.problem === HOST_UNCONFIRMED) { s.problem = null; s.problemCode = null; s.status = "new"; }
+  if (s.problem === HOST_UNCONFIRMED || s.problem === HOST_UNCONFIRMED_OLD) { s.problem = null; s.problemCode = null; s.status = "new"; }
 }
 export function confirmHost(app: App, id: string, fingerprint: unknown, personId: string): Source {
   owner(app, personId);
@@ -271,8 +273,8 @@ export async function cloudRead(app: App, s: Source, credentials: CredentialSnap
 }
 function cloudEvents(stdout: string, values: string[], onDisplay?: (text: string) => void): { events: { eventId: string; message: string; timestamp: number }[]; nextToken?: string } {
   let v: unknown;
-  try { v = JSON.parse(stdout); } catch { throw new OrbitError("HOLD", "못 읽음 — CloudWatch 응답이 온전하지 않아요"); }
-  if (!v || typeof v !== "object" || !Array.isArray((v as { events?: unknown }).events)) throw new OrbitError("HOLD", "못 읽음 — CloudWatch events 가 없어요");
+  try { v = JSON.parse(stdout); } catch { throw new OrbitError("HOLD", "못 읽음 - CloudWatch 응답이 온전하지 않아요"); }
+  if (!v || typeof v !== "object" || !Array.isArray((v as { events?: unknown }).events)) throw new OrbitError("HOLD", "못 읽음 - CloudWatch events 가 없어요");
   const data = v as { events: unknown[]; nextToken?: unknown };
   if (data.events.length > 1000 || (data.nextToken !== undefined && (typeof data.nextToken !== "string" || data.nextToken.length > 8192 || /[\u0000-\u001f]/.test(data.nextToken)))) return bad();
   const events = data.events.map((e) => {
@@ -291,15 +293,15 @@ export class TemplateReadError extends OrbitError {
 }
 /** The test and heartbeat deliberately share every invocation, parser and redaction check. */
 export async function templateRead(app: App, s: Source, tpl: Template, credentials: CredentialSnapshot, values: SlotValues, beforeLaunch?: () => void, progress?: { response: () => void; parsed: (events: ReturnType<typeof parseOutput>) => Promise<void> }, onDisplay?: (text: string) => void): Promise<{ id: string; text: string; at: string }[]> {
-  if (s.connection.kind !== "cli-template" || CLOUD_CLI[s.connection.cloud] !== tpl.spec.cli) throw new OrbitError("HOLD", "명령 틀 원천 종류가 달라요");
+  if (s.connection.kind !== "cli-template" || CLOUD_CLI[s.connection.cloud] !== tpl.spec.cli) throw new OrbitError("HOLD", "명령 템플릿 소스 종류가 달라요");
   const spec = tpl.spec; requireTemplate(spec);
   const keyAuth = s.connection.auth.kind === "keys";
-  if (keyAuth && hasProfile(spec)) throw new TemplateReadError("credentials", "금고 키 원천의 틀에 --profile 이 있어요 — 프로필이 금고 키 대신 쓰이니 틀을 다시 만들어 주세요"); // ORB-298 Codex r1
+  if (keyAuth && hasProfile(spec)) throw new TemplateReadError("credentials", "시크릿 저장소 키 소스의 템플릿에 --profile 이 있어요 - 프로필이 시크릿 저장소 키 대신 쓰이니 템플릿을 다시 만들어 주세요"); // ORB-298 Codex r1
   // The default mode passes this PC's AWS env keys; the CLI prefers them over a login, so `aws login` cannot fix them (Codex delta8).
   const envKeys = !keyAuth && spec.cli === "aws" && !!credentials.defaults.AWS_ACCESS_KEY_ID;
   const env = childEnv(app.env);
   if (s.connection.auth.kind === "keys") for (const e of spec.env) {
-    if (KEY_ENV[spec.cli][e.name] !== e.field || !credentials.fields[e.field]) throw new TemplateReadError("credentials", "금고에 필요한 인증이 없어요");
+    if (KEY_ENV[spec.cli][e.name] !== e.field || !credentials.fields[e.field]) throw new TemplateReadError("credentials", "시크릿 저장소에 필요한 인증이 없어요");
     env[e.name] = credentials.fields[e.field]!;
   }
   else Object.assign(env, credentials.defaults);
@@ -315,15 +317,15 @@ export async function templateRead(app: App, s: Source, tpl: Template, credentia
       if (loginFailed(r.stderr)) return keyAuth ? new TemplateReadError("credentials", CLI_TEXT.keys, "keys") : spec.cli === "aws" && ssoExpired(r.stderr) ? new TemplateReadError("credentials", CLI_TEXT.sso, "sso") : envKeys ? new TemplateReadError("credentials", CLI_TEXT.envKeys, "keys") : new TemplateReadError("credentials", CLI_TEXT.login(), "login");
       if (!r.started) return new TemplateReadError("response", "CLI 실행을 시작하지 못했어요"); // found but not launched: no evidence
       // Unknown causes carry no outcome: they say nothing about the login or about an installed python module.
-      if (r.timedOut) return new TemplateReadError("response", "응답 시간 상한을 넘었어요 — 못 읽음");
-      if (r.truncated) return new TemplateReadError("response", "출력이 상한을 넘어 잘렸어요 — 못 읽음");
-      if (r.exitCode !== 0 || r.note) return new TemplateReadError("response", `종료 코드 ${typeof r.exitCode === "number" ? r.exitCode : "모름"} — 연결·권한·명령을 확인하세요`);
+      if (r.timedOut) return new TemplateReadError("response", "응답 시간 상한을 넘었어요 - 못 읽음");
+      if (r.truncated) return new TemplateReadError("response", "출력이 상한을 넘어 잘렸어요 - 못 읽음");
+      if (r.exitCode !== 0 || r.note) return new TemplateReadError("response", `종료 코드 ${typeof r.exitCode === "number" ? r.exitCode : "모름"} - 연결·권한·명령을 확인하세요`);
       return null;
     };
     const execute = async (argv: string[]) => {
       beforeLaunch?.();
       const current = appliedTemplate(app, tpl.id, tpl.status === "enabled");
-      if (templateHash(spec) !== current.hash) throw new OrbitError("HOLD", "못 읽음 — 틀이 카드와 달라요");
+      if (templateHash(spec) !== current.hash) throw new OrbitError("HOLD", "못 읽음 - 템플릿이 카드와 달라요");
       const r = await invoke(app, spec.program.exe, argv, env, dir);
       const problem = problemOf(r);
       // The run already happened: an ESTOP or card change arriving now still carries what it revealed (Codex delta5).
@@ -344,12 +346,12 @@ export async function templateRead(app: App, s: Source, tpl: Template, credentia
         // the requested token; a changed token is still a partial window (HOLD).
         const last = await execute([...args, "--next-token", first.next!]);
         events = [...first.events, ...parseOutput(spec, last, first.next)];
-        if (Buffer.byteLength(stdout) + Buffer.byteLength(last) > 256 * 1024 || events.length > 1000) throw new OrbitError("HOLD", "못 읽음 — 페이지 출력·이벤트 상한 초과");
+        if (Buffer.byteLength(stdout) + Buffer.byteLength(last) > 256 * 1024 || events.length > 1000) throw new OrbitError("HOLD", "못 읽음 - 페이지 출력·이벤트 상한 초과");
       } else events = parseOutput(spec, stdout);
     }
     catch (e) {
       if (e instanceof TemplateReadError) throw e;
-      const parseError = new TemplateReadError("parse", e instanceof OrbitError ? e.message : "못 읽음 — JSON 응답 해석 실패");
+      const parseError = new TemplateReadError("parse", e instanceof OrbitError ? e.message : "못 읽음 - JSON 응답 해석 실패");
       // 둘째 페이지 직전의 입장 검사 거절(모두 멈춤 등)은 코드를 옮겨 둔다 — 읽기가 '멈춤'으로 나뉘게(ORB-259, Codex r1).
       if (e instanceof OrbitError && typeof e.detail.admission === "string") parseError.detail.admission = e.detail.admission;
       // Keep what a later page's run revealed (a login failure that met an ESTOP) — as a bare parse failure it would read "ran" (Codex delta6).

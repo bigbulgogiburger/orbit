@@ -17,7 +17,7 @@ export function chatText(m: ChatRow): string {
 /** 보내기 뒤 알림 — 멈춘 턴은 경고가 아니고 보낸 글은 입력 칸에 남는다. */
 export function turnToast(r: TurnReply): string | { text: string; tone: "info" | "warn" } {
   if (r.status === "done") return "답을 받았어요";
-  if (r.status === "cancelled") return { text: "멈췄어요 — 보낸 글은 입력 칸에 남겨 뒀어요", tone: "info" };
+  if (r.status === "cancelled") return { text: "멈췄어요 - 보낸 글은 입력 칸에 남겨 뒀어요", tone: "info" };
   return { text: r.reason ?? "답을 받지 못했어요", tone: "warn" };
 }
 /** 보낸 글을 비울지 — 멈춘 턴이면 다시 보낼 수 있게 남긴다. */
@@ -41,7 +41,7 @@ export const CLOSE_DRAFT = {
 };
 export function busyNote(busy: string | null): string | null {
   if (busy === null) return null;
-  return `${busy === "build" ? "대화 중" : "시험 중"}이라 닫을 수 없어요 — 끝나거나 멈춘 뒤 닫아 주세요`;
+  return `${busy === "build" ? "대화 중" : "시험 중"}이라 닫을 수 없어요 - 끝나거나 멈춘 뒤 닫아 주세요`;
 }
 
 type CellLike = { status: string; reason?: string };
@@ -56,11 +56,11 @@ export function sharedHeldReason(cells: readonly CellLike[] | null | undefined):
 /** 「시험 돌리기」 뒤 알림 — 모두 같은 이유로 막혔으면 끝났다고 하지 않고 막힘 한 장(코드는 떼고 다음 길), 아니면 끝남. */
 export function testToast(r: { cells?: readonly CellLike[] } | null | undefined): string | ReturnType<typeof heldToast> {
   const shared = sharedHeldReason(r?.cells);
-  return shared === null ? "시험이 끝났어요 — 각 칸의 상태와 채점을 확인하세요" : heldToast(shared, "시험을 시작하지 못했어요");
+  return shared === null ? "시험이 끝났어요 - 각 칸의 상태와 채점을 확인하세요" : heldToast(shared, "시험을 시작하지 못했어요");
 }
 
 /** 지난 시험이 모두 멈춤으로 막혔는데 지금은 풀렸을 때의 말 — 지금 일처럼 '중이에요'라고 하지 않는다(ORB-324). */
-export const TEST_ESTOP_LIFTED = "그때 모두 멈춤 중이라 시험을 시작하지 않았어요 — 지금은 풀렸으니 다시 시험할 수 있어요.";
+export const TEST_ESTOP_LIFTED = "그때 모두 멈춤 중이라 시험을 시작하지 않았어요 - 지금은 풀렸으니 다시 시험할 수 있어요.";
 /**
  * 시험 칸의 막힌 이유 → 보일 글·코드·풀러 가는 길을 보일지. 모두 멈춤으로 막힌 지난 시험인데 지금 풀렸으면(estopNow === false) 지난 일로 말하고 길은 없앤다.
  * 지금 상태를 모르면(옛 서버 — undefined) 예전처럼 저장된 이유 그대로.

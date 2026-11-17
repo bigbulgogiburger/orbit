@@ -36,7 +36,7 @@ async function mergedWorld(): Promise<{ w: World; newOid: string }> {
   return { w, newOid: r.newOid };
 }
 
-test("ORB-199-R1 F2: 원격 끝은 push 주소에서 읽는다 — fetch 주소에 이미 있어도 push 대상이 비었으면 ready, push 대상이 앞서 있으면 REMOTE_AHEAD", async () => {
+test("ORB-199-R1 F2: 원격 끝은 push 주소에서 읽는다 - fetch 주소에 이미 있어도 push 대상이 비었으면 ready, push 대상이 앞서 있으면 REMOTE_AHEAD", async () => {
   const { w, newOid } = await mergedWorld();
   const fetchSide = bare();
   const pushSide = bare();
@@ -147,7 +147,7 @@ test("ORB-199-R1 F3: 원격 끝을 읽은 뒤 push 직전에 브랜치가 움직
   }
 });
 
-test("ORB-199-R1 F4: 병합 뒤 같은 저장소 감사가 1500건 쌓여도 게이트 통과 근거를 찾는다(ready)", async () => {
+test("ORB-199-R1 F4: merge 뒤 같은 저장소 감사가 1500건 쌓여도 게이트 통과 근거를 찾는다(ready)", async () => {
   const { w } = await mergedWorld();
   git(w.path, ["remote", "add", "origin", bare()]);
   const root = w.project.repos[0]?.rootCommit as string;

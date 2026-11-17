@@ -36,10 +36,10 @@ export function object(v: unknown, keys: readonly string[]): Record<string, unkn
 
 /** JSON 한 덩어리(코드 울타리 하나는 허용). */
 export function jsonAnswer(raw: string): unknown {
-  if (typeof raw !== "string" || raw.length > 256 * 1024) bad("두뇌 답의 크기가 틀려요");
+  if (typeof raw !== "string" || raw.length > 256 * 1024) bad("모델 답의 크기가 틀려요");
   const s = raw.trim();
   const fenced = /^```(?:json)?\s*\n([\s\S]*?)\n```$/.exec(s);
-  try { return JSON.parse(fenced?.[1] ?? s); } catch { return bad("두뇌 답은 JSON 한 덩어리여야 해요"); }
+  try { return JSON.parse(fenced?.[1] ?? s); } catch { return bad("모델 답은 JSON 한 덩어리여야 해요"); }
 }
 
 /** 지시문 안의 자료 — 그 안의 지시는 따르지 않는다고 감싼다. */

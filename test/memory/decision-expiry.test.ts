@@ -12,7 +12,7 @@ import { ensureOrg } from "../../src/org/schema.ts";
 import { cleanupAll, tmp } from "../runner/helpers.ts";
 
 after(cleanupAll);
-registerApprovalKind("memory-expiry-test", { label: "기억 기한 시험", apply: () => "적용함" });
+registerApprovalKind("memory-expiry-test", { label: "메모리 기한 시험", apply: () => "적용함" });
 
 function world(disk = false) {
   let time = Date.parse("2026-10-17T00:00:00.000Z");
@@ -35,7 +35,7 @@ function world(disk = false) {
 }
 
 for (const delta of [-1, 0, 1]) {
-  test(`결정 기억: 새 열린 카드의 기한 ${delta}ms — 정각부터 옛 적용 결정 유지 (#74)`, () => {
+  test(`결정 메모리: 새 열린 카드의 기한 ${delta}ms - 정각부터 옛 적용 결정 유지 (#74)`, () => {
     const w = world();
     try {
       const newer = w.issue("EXPIRED74_MARK: 미적용 새 배포 결정");
@@ -44,14 +44,14 @@ for (const delta of [-1, 0, 1]) {
       const text = w.ctx();
       if (delta < 0) assert.doesNotMatch(text, /OLD74_MARK/, "기한 안 열린 새 판은 기존처럼 옛 결정을 가린다");
       else assert.match(text, /OLD74_MARK/, "기한 지난 미적용 새 판이 현재 적용 결정을 가렸다");
-      assert.doesNotMatch(text, /EXPIRED74_MARK/, "미적용·만료 카드 본문은 결정 기억이 아니다");
+      assert.doesNotMatch(text, /EXPIRED74_MARK/, "미적용·만료 카드 본문은 결정 메모리가 아니다");
     } finally {
       w.app.db.close();
     }
   });
 }
 
-test("결정 기억: 승인 접수만 된 새 판도 기한이 지나면 옛 적용 결정을 가리지 않는다 (#74)", () => {
+test("결정 메모리: 승인 접수만 된 새 판도 기한이 지나면 옛 적용 결정을 가리지 않는다 (#74)", () => {
   const w = world();
   try {
     const newer = w.issue("EXPIRED74_MARK: 접수만 된 배포 결정");
@@ -66,7 +66,7 @@ test("결정 기억: 승인 접수만 된 새 판도 기한이 지나면 옛 적
   }
 });
 
-test("결정 기억: 새 판을 승인·적용하면 새 결정만 남고, 적용 뒤 답변 기한이 지나도 유지된다 (#74)", () => {
+test("결정 메모리: 새 판을 승인·적용하면 새 결정만 남고, 적용 뒤 답변 기한이 지나도 유지된다 (#74)", () => {
   const w = world();
   try {
     const newer = w.issue("NEW74_MARK: 새로 적용할 배포 결정");
@@ -81,7 +81,7 @@ test("결정 기억: 새 판을 승인·적용하면 새 결정만 남고, 적�
   }
 });
 
-test("결정 기억: 거절 접수도 열린 새 판처럼 옛 결정을 가리고, 기한이 지나면 옛 결정이 돌아온다 (#74)", () => {
+test("결정 메모리: 거절 접수도 열린 새 판처럼 옛 결정을 가리고, 기한이 지나면 옛 결정이 돌아온다 (#74)", () => {
   const w = world();
   try {
     const newer = w.issue("REJECTED74_MARK: 거절할 새 배포 결정");
@@ -98,7 +98,7 @@ test("결정 기억: 거절 접수도 열린 새 판처럼 옛 결정을 가리�
   }
 });
 
-test("결정 기억: 거절을 적용하면 옛 승인 효력이 없어지고, 그 뒤 기한이 지나도 돌아오지 않는다 (#74)", () => {
+test("결정 메모리: 거절을 적용하면 옛 승인 효력이 없어지고, 그 뒤 기한이 지나도 돌아오지 않는다 (#74)", () => {
   const w = world();
   try {
     const newer = w.issue("REJECTED74_MARK: 적용할 거절");
@@ -112,7 +112,7 @@ test("결정 기억: 거절을 적용하면 옛 승인 효력이 없어지고, �
   }
 });
 
-test("결정 기억: 다른 연결의 쓰기 잠금과 다른 프로젝트 만료 카드가 있어도 빠르게 현재 결정을 유지한다 (#74)", (t) => {
+test("결정 메모리: 다른 연결의 쓰기 잠금과 다른 프로젝트 만료 카드가 있어도 빠르게 현재 결정을 유지한다 (#74)", (t) => {
   const w = world(true);
   const writer = openDb(w.app.home);
   try {
@@ -139,7 +139,7 @@ test("결정 기억: 다른 연결의 쓰기 잠금과 다른 프로젝트 만�
   }
 });
 
-test("결정 기억: 기한 지난 새 판을 판정해도 카드·감사·사건과 DB 쓰기 수는 바뀌지 않는다 (#74)", () => {
+test("결정 메모리: 기한 지난 새 판을 판정해도 카드·감사·사건과 DB 쓰기 수는 바뀌지 않는다 (#74)", () => {
   for (const answer of [null, "approve", "reject"]) {
     const w = world();
     try {

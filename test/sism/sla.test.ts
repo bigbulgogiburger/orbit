@@ -119,10 +119,10 @@ test("첫 응답: '응답함' 은 처음 시각만 남기고(두 번째는 alrea
   assert.equal(getRequest(w.app, b.id).respond, "missed", "기한(30분) 뒤에 진행 중이 됐다");
   const c = submitRequest(w.app, { projectId: w.project.id, kind: "inquiry", priority: "P3", title: "취소 시험" }, "test").item;
   transitionWork(w.app, c.id, "cancelled", "test");
-  throwsCode(() => respondWork(w.app, c.id, "test"), "CONFLICT", "취소된 일감");
+  throwsCode(() => respondWork(w.app, c.id, "test"), "CONFLICT", "취소된 이슈");
 });
 
-test("틱: 75% 가 지나면 주의 알림 한 번, 넘기면 긴급 알림 한 번 — 같은 틱을 몇 번 돌아도 늘지 않는다", async () => {
+test("틱: 75% 가 지나면 주의 알림 한 번, 넘기면 긴급 알림 한 번 - 같은 틱을 몇 번 돌아도 늘지 않는다", async () => {
   const w = world();
   const a = submitRequest(w.app, { projectId: w.project.id, kind: "incident", priority: "P1", title: "느린 장애" }, "test").item;
   w.clock.advance(21 * 60);
@@ -168,7 +168,7 @@ test("틱: 처음 본 때 이미 기한을 넘겼으면 임박 없이 위반만 
   assert.equal(sla(w.app, "sla.warn").length, 0);
 });
 
-test("reject: 위반 알림을 이미 낸 열린 일감이 틱 상한만큼 쌓여도 새 요청의 임박 알림이 밀리지 않는다", () => {
+test("reject: 위반 알림을 이미 낸 열린 이슈가 틱 상한만큼 쌓여도 새 요청의 임박 알림이 밀리지 않는다", () => {
   const w = world();
   const old = "2026-10-01T00:00:00.000Z";
   // 오래 열려 있는 장애 SLA_SCAN_LIMIT 건 — 응답·해결 기한을 모두 넘겼고 위반 알림도 이미 냈다(빠르게 SQL 로 채운다).
@@ -193,7 +193,7 @@ test("reject: 위반 알림을 이미 낸 열린 일감이 틱 상한만큼 쌓�
   assert.ok(sla(w.app, "sla.warn").some((n) => /해결 기한 임박.*새 장애/.test(n.title)));
 });
 
-test("틱: 응답한 요청은 응답 기한을 더 보지 않고, 완료·취소된 일감은 아무 알림도 없다", () => {
+test("틱: 응답한 요청은 응답 기한을 더 보지 않고, 완료·취소된 이슈는 아무 알림도 없다", () => {
   const w = world();
   const a = submitRequest(w.app, { projectId: w.project.id, kind: "incident", priority: "P1", title: "응답함" }, "test").item;
   const b = submitRequest(w.app, { projectId: w.project.id, kind: "incident", priority: "P1", title: "취소함" }, "test").item;
@@ -206,7 +206,7 @@ test("틱: 응답한 요청은 응답 기한을 더 보지 않고, 완료·취�
   w.clock.advance(300 * 60);
   slaTick(w.app, w.clock.now());
   const all = listNotifications(w.app, { limit: 500 }).filter((n) => n.kind.startsWith("sla."));
-  assert.deepEqual(all.map((n) => n.title).sort(), ["SLA 해결 기한 넘김 — 응답함"], "취소한 b·끝낸 d 는 알림 없음, a 는 해결 기한만");
+  assert.deepEqual(all.map((n) => n.title).sort(), ["SLA 해결 기한 넘김 - 응답함"], "취소한 b·끝낸 d 는 알림 없음, a 는 해결 기한만");
   assert.equal(getRequest(w.app, d.id).resolve, "met");
   assert.equal(getRequest(w.app, b.id).respond, "closed");
   assert.equal(getRequest(w.app, b.id).resolve, "closed");

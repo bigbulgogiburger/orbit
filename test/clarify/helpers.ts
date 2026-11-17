@@ -47,7 +47,7 @@ registerAdapter({
       const acc = { session: null, model: null, final: null, lastText: "", events: 0 };
       for (const l of p.options.claudeLines as string[]) parseClaudeLine(l.replaceAll("{cwd}", JSON.stringify(task.cwd).slice(1, -1)), acc, (e) => task.onEvent?.(e), (x) => x, task.onEvidence, task.onToolUse);
     }
-    if (typeof p.options.writeCopy === "string") writeFileSync(join(task.cwd, p.options.writeCopy), "두뇌가 쓴 글");
+    if (typeof p.options.writeCopy === "string") writeFileSync(join(task.cwd, p.options.writeCopy), "모델이 쓴 글");
     files.push(listFiles(task.cwd));
     if (during.fn && current) during.fn(current);
     hold.entered++;
@@ -85,6 +85,6 @@ export function world(o: { reply?: string; replies?: Record<string, string>; opt
   const owner = addPerson(app, { name: "주인", role: "owner" }, "test");
   const p = createProject(app, { name: "가게" }, "test");
   if (o.budget !== false) createBudget(app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
-  saveBrain(app, { name: "builder", kind: "fake", options: { scenario: "ok", reply: o.reply ?? ask("무엇을 맡길까요?"), replies: o.replies ?? {}, ...o.options } }, "test");
+  saveBrain(app, { name: "builder", kind: "fake", options: { scenario: "ok", reply: o.reply ?? ask("무엇을 위임할까요?"), replies: o.replies ?? {}, ...o.options } }, "test");
   return { app, owner, p, actor: owner.id };
 }

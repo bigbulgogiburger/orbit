@@ -49,7 +49,7 @@ function mustApprove(app: Parameters<typeof getPerson>[0], person: Person, proje
  */
 function mustManage(app: Parameters<typeof getPerson>[0], person: Person, projectId: string | null): void {
   if (projectId === null) {
-    if (person.role !== "owner") throw new OrbitError("FORBIDDEN", "프로젝트를 정하지 않은 일(새 프로젝트로 붙이기 등)은 전체 owner 만 할 수 있어요 — owner 에게 부탁해 주세요");
+    if (person.role !== "owner") throw new OrbitError("FORBIDDEN", "프로젝트를 정하지 않은 일(새 프로젝트로 붙이기 등)은 전체 owner 만 할 수 있어요 - owner 에게 부탁해 주세요");
     return;
   }
   if (!canManageProject(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 프로젝트를 관리할 권한이 없어요`);
@@ -57,7 +57,7 @@ function mustManage(app: Parameters<typeof getPerson>[0], person: Person, projec
 
 /** 이 PC 전체에 걸리는 설정(두뇌 = 실행할 CLI 정의)은 전체 owner 만. */
 function mustOwner(person: Person, what: string): void {
-  if (person.role !== "owner") throw new OrbitError("FORBIDDEN", `${what} — owner 만 할 수 있어요`);
+  if (person.role !== "owner") throw new OrbitError("FORBIDDEN", `${what} - owner 만 할 수 있어요`);
 }
 
 const optProject = (v: unknown): string | null => (v === undefined || v === null || v === "" ? null : idOf(v, "프로젝트"));
@@ -111,7 +111,7 @@ route("PUT", "/api/projects/:id/members/:personId", ({ app, params, body, actor,
   if (!canManageProject(app, person.id, params.id as string)) throw new OrbitError("FORBIDDEN", "구성원은 owner 만 바꿀 수 있어요");
   // 전체 viewer 는 변경 요청이 이 서버에서 막혀 프로젝트 결정에 답할 수 없다 — 답할 수 있는 것처럼 넣지 않는다.
   const target = getPerson(app, params.personId as string);
-  if (target.role === "viewer" && body.role !== "viewer") throw new OrbitError("BAD_INPUT", `${target.name} 님은 전체 역할이 보기만이라 프로젝트 결정에 답할 수 없어요 — 사람·기록에서 역할을 먼저 바꿔 주세요`); // GUARD:orb184-viewer-member
+  if (target.role === "viewer" && body.role !== "viewer") throw new OrbitError("BAD_INPUT", `${target.name} 님은 전체 역할이 보기만이라 프로젝트 결정에 답할 수 없어요 - 사람·기록에서 역할을 먼저 바꿔 주세요`); // GUARD:orb184-viewer-member
   setMember(app, params.id as string, params.personId as string, body.role, actor);
   return { ok: true };
 });
@@ -122,7 +122,7 @@ route("DELETE", "/api/projects/:id/members/:personId", ({ app, params, actor, pe
 });
 route("GET", "/api/people", ({ app }) => ({ people: listPeople(app) }));
 route("POST", "/api/people", ({ app, body, actor, person }) => {
-  if (person.role !== "owner") throw new OrbitError("FORBIDDEN", "사람은 owner 만 더할 수 있어요");
+  if (person.role !== "owner") throw new OrbitError("FORBIDDEN", "사람은 owner 만 추가할 수 있어요");
   return addPerson(app, { name: body.name, role: body.role }, actor);
 });
 
@@ -200,11 +200,11 @@ route("POST", "/api/work", ({ app, body, actor, person }) => {
   return createWork(app, { ...(body as { projectId: unknown; title: unknown }), source: "local" }, actor);
 });
 const asWorkApprover = (h: Handler): Handler => (c) => {
-  mustApprove(c.app, c.person, getWork(c.app, idOf(c.params.id, "일감")).projectId);
+  mustApprove(c.app, c.person, getWork(c.app, idOf(c.params.id, "이슈")).projectId);
   return h(c);
 };
 route("GET", "/api/work/:id", ({ app, params }) => {
-  const w = getWork(app, idOf(params.id, "일감"));
+  const w = getWork(app, idOf(params.id, "이슈"));
   // pickup(ORB-300): 리드가 스스로 집는지·왜 안 집는지 — 안 집으면 화면이 「담당에게 맡기기」 길을 보인다
   return { ...w, projectName: getProject(app, w.projectId).name, createdByName: nameOfActor(app, w.createdBy), pickup: pickupStatus(app, w) };
 });
@@ -253,24 +253,24 @@ route("GET", "/api/brains/kinds", async ({ app }) => {
   let usable = false;
   try { usable = (await app.vault.status()).ok; } catch { /* 금고 원문은 반환하지 않는다 */ }
   const kinds = (["claude-code", "codex", "orbit", ...(developmentMode(app) ? ["fake"] : [])]).map((kind) => ({ kind, label: kind === "orbit" ? "API 직접" : kind === "claude-code" ? "Claude Code" : kind === "codex" ? "Codex" : "시험용", authModes: kind === "fake" ? ["env"] : kind === "orbit" ? ["vault-key", "env"] : ["cli-login", "vault-key", "env"], keyEnv: kind === "orbit" ? { anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY" } : keyEnvOf({ kind: kind as "claude-code" | "codex" | "orbit" | "fake", options: {} }), models: MODEL_SUGGESTIONS[kind as keyof typeof MODEL_SUGGESTIONS] }));
-  return { kinds, vault: { ok: usable, reason: usable ? null : "OS 금고를 쓸 수 없어요 — 환경변수 이름 방식을 사용하세요" } };
+  return { kinds, vault: { ok: usable, reason: usable ? null : "OS 자격 증명 저장소를 쓸 수 없어요 - 환경변수 이름 방식을 사용하세요" } };
 });
 // 첫 세팅(ORB-196) — 두뇌를 만들기 전에 이 PC 의 Claude Code·Codex CLI 와 로그인 상태만 읽는다. 저장·감사 없음, 모델 호출 없음.
 // 이 PC 전체 설정을 위한 정보라 전체 owner 만. 응답은 종류·찾음·로그인 상태·방식뿐.
 route("GET", "/api/brains/detect", async ({ app, person }) => {
-  mustOwner(person, "두뇌 찾기");
+  mustOwner(person, "모델 찾기");
   const found = await detectBrains(app);
   return { brains: found.map((b) => ({ kind: b.kind, found: b.found, login: b.login === null ? null : { status: b.login.status, authMethod: b.login.authMethod } })) };
 });
 route("POST", "/api/brains", ({ app, body, actor, person }) => {
-  mustOwner(person, "두뇌 설정");
+  mustOwner(person, "모델 설정");
   // createOnly(ORB-196 R2): true 면 같은 이름이 없을 때만 만든다(있으면 409, 기존 행 그대로). 없거나 false 면 #195 계약 그대로(같은 이름 = 고치기).
   const { createOnly, ...profile } = body;
   if (createOnly !== undefined && typeof createOnly !== "boolean") throw new OrbitError("BAD_INPUT", "createOnly 는 true·false 만 받아요");
   return saveBrainWithSecrets(app, profile, actor, { createOnly: createOnly === true });
 });
 route("DELETE", "/api/brains/:name", async ({ app, params, actor, person }) => {
-  mustOwner(person, "두뇌 설정");
+  mustOwner(person, "모델 설정");
   await deleteBrainWithSecrets(app, params.name as string, actor);
   return { ok: true };
 });
@@ -294,10 +294,10 @@ route("POST", "/api/brains/:name/probe", async ({ app, params, person }) => {
 // 사용량은 두뇌 이름이 붙은 run 한 줄로 예산 원장에 남긴다(부른 뒤 모르면 모름 — 0 이 아니다). 이 PC 전체 설정이라 전체 owner 만.
 // 데몬 종료에 묶인 자리(withProbeSlot)에서 돈다 — 내려갈 때 두뇌를 멈추고 끝 기록을 마친 뒤에 DB 가 닫힌다.
 route("POST", "/api/brains/:name/readonly-probe", async ({ app, params, actor, person }) => {
-  mustOwner(person, "두뇌 읽기 전용 확인");
+  mustOwner(person, "모델 읽기 전용 확인");
   const name = params.name as string;
   const p = getBrain(app, name);
-  if (p.permission !== "read-only") throw new OrbitError("BAD_INPUT", `읽기 전용 프로필이 아니에요: ${name} — 이 확인은 읽기 전용 프로필만 해요`);
+  if (p.permission !== "read-only") throw new OrbitError("BAD_INPUT", `읽기 전용 프로필이 아니에요: ${name} - 이 확인은 읽기 전용 프로필만 해요`);
   return withProbeSlot(async (signal) => {
     const { adm, r } = tx(app.db, () => {
       const adm = admit(app, { kind: "review", trigger: "human", agentId: null, projectId: null, brain: name });
@@ -318,7 +318,7 @@ route("POST", "/api/brains/:name/readonly-probe", async ({ app, params, actor, p
     endRun(app, r.id, {
       status: res.verdict === "proved" ? "succeeded" : "held",
       outcome: res.verdict,
-      summary: res.verdict === "proved" ? "읽기 전용 확인: 증명됨" : `읽기 전용 확인: ${res.verdict === "failed" ? "실패" : "증명 못 함"} — ${res.reasons.map((x) => x.code).join(", ")}`,
+      summary: res.verdict === "proved" ? "읽기 전용 확인: 증명됨" : `읽기 전용 확인: ${res.verdict === "failed" ? "실패" : "증명 못 함"} - ${res.reasons.map((x) => x.code).join(", ")}`,
       usage: s === undefined || notCalled ? null : s.usage,
       costUsd: s?.costUsd ?? null,
       costStatus: notCalled ? "none" : (s?.costStatus ?? "unpriced"),

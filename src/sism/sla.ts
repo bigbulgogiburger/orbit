@@ -191,7 +191,7 @@ export function submitRequest(app: App, i: RequestInput, actor: string): { item:
     const warnings: string[] = [];
     const customer = findCustomer(app, project.customerId);
     if (project.customerId === null) warnings.push("프로젝트에 고객사가 없어 SLA 기한을 계산하지 않았어요");
-    else if (customer === null) warnings.push("프로젝트에 이어진 고객사를 찾지 못해 SLA 기한을 계산하지 않았어요");
+    else if (customer === null) warnings.push("프로젝트에 연결된 고객사를 찾지 못해 SLA 기한을 계산하지 않았어요");
     let policy: SlaPolicy | null = null;
     if (customer !== null && customer.slaPolicyId === null) warnings.push(`${customer.name}: SLA 정책이 없어 기한을 계산하지 않았어요`);
     if (customer?.slaPolicyId != null) policy = getSlaPolicy(app, customer.slaPolicyId);
@@ -199,7 +199,7 @@ export function submitRequest(app: App, i: RequestInput, actor: string): { item:
     const day = receivedAt.slice(0, 10);
     if (customer !== null && customer.contractStart !== null && day < customer.contractStart) contractNote = `계약 시작(${customer.contractStart}) 전에 받은 요청이에요`;
     if (customer !== null && customer.contractEnd !== null && day > customer.contractEnd) contractNote = `계약 기간(${customer.contractEnd}까지)이 끝난 뒤 받은 요청이에요`;
-    if (contractNote !== null) warnings.push(`${contractNote} — 계약을 확인하세요(날짜는 UTC 기준)`);
+    if (contractNote !== null) warnings.push(`${contractNote} - 계약을 확인하세요(날짜는 UTC 기준)`);
 
     const target = policy === null ? null : policy.targets[priority];
     const at = (m: number): string | null => (policy === null ? null : addSlaMinutes(received, m, policy).toISOString());
@@ -230,7 +230,7 @@ export function respondWork(app: App, workItemId: string, actor: string): { item
   return tx(app.db, () => {
     const w = getWork(app, workItemId);
     if (w.respondedAt !== null) return { item: w, already: true };
-    if (w.status === "cancelled") throw new OrbitError("CONFLICT", "취소된 일감에는 응답을 기록하지 않아요");
+    if (w.status === "cancelled") throw new OrbitError("CONFLICT", "취소된 이슈에는 응답을 기록하지 않아요");
     const at = app.now().toISOString();
     const n = run(app.db, "UPDATE work_items SET responded_at = ?, updated_at = ?, version = version + 1 WHERE id = ? AND responded_at IS NULL", at, at, w.id);
     if (n !== 1) return { item: getWork(app, w.id), already: true };
@@ -289,7 +289,7 @@ export function slaTick(app: App, now: Date): { warned: number; breached: number
           projectId: w.projectId,
           kind: state === "warn" ? "sla.warn" : "sla.breach",
           severity: state === "warn" ? "warn" : "urgent",
-          title: state === "warn" ? `SLA ${what} 기한 임박(75% 지남) — ${w.title.slice(0, 150)}` : `SLA ${what} 기한 넘김 — ${w.title.slice(0, 150)}`,
+          title: state === "warn" ? `SLA ${what} 기한 임박(75% 지남) - ${w.title.slice(0, 150)}` : `SLA ${what} 기한 넘김 - ${w.title.slice(0, 150)}`,
           body: `${what} 기한: ${utc(deadline)} (UTC)\n우선순위 ${w.priority}`,
           ref: `#/work/${w.id}`,
           dedupeKey: `sla:${w.id}:${target}:${state}:${deadline}`,

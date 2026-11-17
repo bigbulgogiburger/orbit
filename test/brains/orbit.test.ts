@@ -100,7 +100,7 @@ test("orbit(openai 호환): Bearer 키·/v1/chat/completions·tool 메시지, pr
   }
 });
 
-test("orbit 두뇌(openai): OpenAI 공식 주소는 max_completion_tokens 로 상한을 보낸다(추론 모델은 max_tokens 를 거절 — 2026-10-15 실측)", () => {
+test("orbit 모델(openai): OpenAI 공식 주소는 max_completion_tokens 로 상한을 보낸다(추론 모델은 max_tokens 를 거절 - 2026-10-15 실측)", () => {
   const base = { model: "gpt-6-luna", envAllow: ["OPENAI_API_KEY"] };
   const off = orbitConfig({ ...base, options: { api: "openai" } });
   assert.ok(!("error" in off), JSON.stringify(off));
@@ -114,7 +114,7 @@ test("orbit 두뇌(openai): OpenAI 공식 주소는 max_completion_tokens 로 �
   }
 });
 
-test("orbit 두뇌(openai): 기본 reasoning_effort 로는 도구를 못 쓴다고 거절하면(param reasoning_effort) 그 턴을 none 으로 한 번만 다시 보낸다 — 적은 값은 바꾸지 않는다(2026-10-15 실측 gpt-6-luna)", async () => {
+test("orbit 모델(openai): 기본 reasoning_effort 로는 도구를 못 쓴다고 거절하면(param reasoning_effort) 그 턴을 none 으로 한 번만 다시 보낸다 - 적은 값은 바꾸지 않는다(2026-10-15 실측 gpt-6-luna)", async () => {
   const reject = { status: 400, json: { error: { message: "Function tools with reasoning_effort are not supported for gpt-6-luna in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'.", type: "invalid_request_error", param: "reasoning_effort", code: null } } } as MockReply;
   const oa: [Partial<BrainProfile>, Record<string, unknown>] = [{ envAllow: ["OPENAI_API_KEY"] }, { api: "openai" }];
   const ok = await go((b, n) => (n === 1 && !("reasoning_effort" in b) ? reject : { json: oText("끝") }), ...oa);
@@ -123,7 +123,7 @@ test("orbit 두뇌(openai): 기본 reasoning_effort 로는 도구를 못 쓴다�
   assert.equal("reasoning_effort" in (ok.api.calls[0]?.body ?? {}), false, "적지 않았으면 처음엔 보내지 않는다");
   assert.equal(ok.api.calls[1]?.body.reasoning_effort, "none");
   assert.ok(ok.ev.some((e) => e.kind === "other" && e.text.includes("reasoning_effort=none")));
-  assert.equal(ok.r.usageComplete, true, "거절된 턴은 처리 안 된 것 — 다시 보낸 턴의 사용량으로 다 안다");
+  assert.equal(ok.r.usageComplete, true, "거절된 턴은 처리 안 된 것 - 다시 보낸 턴의 사용량으로 다 안다");
 
   // 다시 보낸 요청은 같은 턴이다 — maxTurns 1 이어도 끝난다.
   const one = await go((b, n) => (n === 1 && !("reasoning_effort" in b) ? reject : { json: oText("끝") }), oa[0], { api: "openai", maxTurns: 1 });
@@ -208,7 +208,7 @@ test("run 허용 목록: 목록에 있는 명령만 셸 없이 돌고, 그 명�
   assert.ok((api.calls[0]?.body.tools as { name: string }[]).some((t) => t.name === "run"));
 });
 
-test("reject: 허용 명령이 없으면 run 은 없는 도구이고, 읽기 전용이면 쓰기·run 은 '거부(permission denied)' — 파일은 그대로", async () => {
+test("reject: 허용 명령이 없으면 run 은 없는 도구이고, 읽기 전용이면 쓰기·run 은 '거부(permission denied)' - 파일은 그대로", async () => {
   const cwd = tmpDir("orbit-ob-");
   writeFileSync(join(cwd, "keep.txt"), "원본");
   const calls = [
@@ -236,7 +236,7 @@ test("reject: 허용 명령이 없으면 run 은 없는 도구이고, 읽기 전
 const sleep = (ms: number): Promise<void> => new Promise((ok) => setTimeout(ok, ms));
 const tctx = (cwd: string, o: Partial<ToolContext> = {}): ToolContext => ({ cwd, readOnly: false, allowCommands: ["node"], env: childEnv(process.env), runTimeoutSec: 30, ...o });
 
-test("run: 명령이 남긴 손주 프로세스(분리된 것 포함)까지 끊고 없음을 확인한다 — 두뇌가 끝난 뒤 작업공간을 고치는 프로세스가 남지 않는다", async () => {
+test("run: 명령이 남긴 손주 프로세스(분리된 것 포함)까지 끊고 없음을 확인한다 - 모델이 끝난 뒤 작업공간을 고치는 프로세스가 남지 않는다", async () => {
   const cwd = tmpDir("orbit-ob-");
   // Windows 는 분리(detached)된 손주도 작업 개체 상자 안에 든다. POSIX 는 같은 프로세스 그룹에 남은 손주를 끊는다(새 세션으로 분리하면 그룹 밖 — stream.ts 와 같은 한계).
   const detached = process.platform === "win32";
@@ -250,7 +250,7 @@ test("run: 명령이 남긴 손주 프로세스(분리된 것 포함)까지 끊�
   assert.ok(existsSync(join(cwd, "tick.txt")), "손주가 돌기는 했다");
   const before = readFileSync(join(cwd, "tick.txt"), "utf8");
   await sleep(800);
-  assert.equal(readFileSync(join(cwd, "tick.txt"), "utf8"), before, "두뇌가 끝난 뒤에도 손주가 작업공간을 계속 고친다");
+  assert.equal(readFileSync(join(cwd, "tick.txt"), "utf8"), before, "모델이 끝난 뒤에도 손주가 작업공간을 계속 고친다");
 });
 
 test("reject: (Windows) 작업 개체 상자를 못 만들면 명령은 돌아도 멈춤 확인을 못 한 것(orphan → 공급자 멈춤 unknown → HOLD)", { skip: process.platform !== "win32" }, async () => {
@@ -265,7 +265,7 @@ test("reject: (Windows) 작업 개체 상자를 못 만들면 명령은 돌아�
   assert.equal(ok.orphan, undefined, "상자가 있으면 멈춤을 확인한다");
 });
 
-test("reject: grep 은 하드 링크 파일(밖의 파일과 내용을 나눠 씀)을 읽지 않는다 — read_file 과 같은 규칙", async () => {
+test("reject: grep 은 하드 링크 파일(밖의 파일과 내용을 나눠 씀)을 읽지 않는다 - read_file 과 같은 규칙", async () => {
   const root = tmpDir("orbit-ob-root-");
   const cwd = join(root, "ws");
   mkdirSync(cwd);
@@ -306,7 +306,7 @@ test("ORB-234 orbit noTools 가 아니면 예전처럼 도구를 보내고 실�
   assert.ok(Array.isArray(api.calls[0]!.body.tools));
 });
 
-test("reject: 길이 상한에서 잘린 응답의 도구 호출은 실행하지 않는다(unparseable) — 반만 온 내용을 쓰지 않는다", async () => {
+test("reject: 길이 상한에서 잘린 응답의 도구 호출은 실행하지 않는다(unparseable) - 반만 온 내용을 쓰지 않는다", async () => {
   const cutA = { ...aTool([{ name: "write_file", input: { path: "half.txt", content: "반만 온" } }]), stop_reason: "max_tokens" };
   const a = await go(() => ({ json: cutA }));
   assert.equal(a.r.outcome, "unparseable");
@@ -396,7 +396,7 @@ test("reject: 도구 호출도 최종 답도 없거나·길이 상한에서 잘�
 });
 
 // ── 오류 갈래 ───────────────────────────────────────
-test("reject: API 4xx 는 failed(auth·bad_request), 5xx·429·연결 오류는 failed(transient) — 오류 본문의 키는 가린다", async () => {
+test("reject: API 4xx 는 failed(auth·bad_request), 5xx·429·연결 오류는 failed(transient) - 오류 본문의 키는 가린다", async () => {
   const want: [number, string][] = [
     [401, "auth"],
     [403, "auth"],
@@ -524,7 +524,7 @@ test("orbit probe: 모델·키가 있으면 pass(이 PC 서버면 외부 전송 
   assert.ok("error" in orbitConfig({ model: null, envAllow: ["ANTHROPIC_API_KEY"], options: { api: "anthropic" } }));
 });
 
-test("reject: 모델 API 응답 본문이 상한(16MB)을 넘으면 읽기를 멈추고 failed — 데몬 메모리를 다 쓰지 않는다", async () => {
+test("reject: 모델 API 응답 본문이 상한(16MB)을 넘으면 읽기를 멈추고 failed - 데몬 메모리를 다 쓰지 않는다", async () => {
   const { r } = await go(() => ({ raw: "x".repeat(17 * 1024 * 1024) }));
   assert.equal(r.outcome, "failed");
   assert.match(r.error ?? "", /너무 커요/);
@@ -549,7 +549,7 @@ test("reject: 깨진 tool_calls(목록 아님)·모르는/없는 종료 이유·
   }
 });
 
-test("reject: 셀 수 없는 사용량(usage:{}·글자·음수)은 0 토큰·0원이 아니라 '모름' — 단가가 있어도 unpriced", async () => {
+test("reject: 셀 수 없는 사용량(usage:{}·글자·음수)은 0 토큰·0원이 아니라 '모름' - 단가가 있어도 unpriced", async () => {
   const pricing = { pricing: { inPerM: 3, outPerM: 15 } };
   for (const [what, json, o, options] of [
     ["anthropic usage:{}", aText("끝", {} as never), {}, pricing],
@@ -566,7 +566,7 @@ test("reject: 셀 수 없는 사용량(usage:{}·글자·음수)은 0 토큰·0�
   }
 });
 
-test("reject: 이 PC 밖 평문 http baseUrl 은 options.allowPlainHttp 없이 API 를 부르지 않는다(unavailable·이유) — 켜면 부르고, 저장 감사에 평문 http 가 남는다", async () => {
+test("reject: 이 PC 밖 평문 http baseUrl 은 options.allowPlainHttp 없이 API 를 부르지 않는다(unavailable·이유) - 켜면 부르고, 저장 감사에 평문 http 가 남는다", async () => {
   const api = await mockApi(() => ({ json: aText("끝") }));
   // ::ffff:127.0.0.1 은 규칙상 이 PC 밖(엄격)이지만 실제로는 이 모의 서버로 간다.
   const outside = api.url.replace("://127.0.0.1:", "://[::ffff:127.0.0.1]:");
@@ -587,7 +587,7 @@ test("reject: 이 PC 밖 평문 http baseUrl 은 options.allowPlainHttp 없이 A
   assert.equal((listAudit(app, { subject: "closed-llm" }).find((e) => e.action === "brain.save")?.detail as { plainHttp?: boolean }).plainHttp, true, "평문 http 허용이 감사에 남지 않았다");
 });
 
-test("reject: 여러 턴 중 요청을 보낸 뒤 응답을 잃으면(깨진 JSON·모양 모름·응답 없음) 앞 턴 사용량만으로 '다 앎'이 아니다 — 공급자가 거절한 턴(4xx)은 앞 턴 그대로(#42 Codex r1)", async () => {
+test("reject: 여러 턴 중 요청을 보낸 뒤 응답을 잃으면(깨진 JSON·모양 모름·응답 없음) 앞 턴 사용량만으로 '다 앎'이 아니다 - 공급자가 거절한 턴(4xx)은 앞 턴 그대로(#42 Codex r1)", async () => {
   const pricing = { pricing: { inPerM: 3, outPerM: 15 } };
   const first = { json: aTool([{ name: "list_dir", input: { path: "." } }], { input_tokens: 10, output_tokens: 20 }) };
   for (const [what, second] of [

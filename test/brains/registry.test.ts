@@ -37,7 +37,7 @@ test("reject: 모르는 키(builtin·shell·args 등)를 끼워 넣을 수 없�
   }
 });
 
-test("reject: 모르는 두뇌 종류", () => {
+test("reject: 모르는 모델 종류", () => {
   for (const kind of ["gpt", "Claude-Code", "claude", "", "hermes ", undefined, null, 3]) {
     assert.throws(() => parseProfile({ name: "x1", kind }), code("BAD_INPUT"), String(kind));
   }
@@ -128,7 +128,7 @@ test("reject: 이름·모델·권한·options·설명 모양", () => {
   for (const label of ["벨\u0007", "두\n줄", ""]) assert.throws(() => parseProfile(ok({ label })), code("BAD_INPUT"), JSON.stringify(label));
 });
 
-test("시험 도우미가 명시해 만든 두뇌 목록: claude-code·claude-review·codex·codex-review·orbit·fake", () => {
+test("시험 도우미가 명시해 만든 모델 목록: claude-code·claude-review·codex·codex-review·orbit·fake", () => {
   const app = memApp();
   const names = listBrains(app).map((b) => b.name);
   assert.deepEqual(names, ["claude-code", "claude-review", "codex", "codex-review", "orbit", "fake"]);
@@ -138,7 +138,7 @@ test("시험 도우미가 명시해 만든 두뇌 목록: claude-code·claude-re
   assert.equal(getBrain(app, "fake").kind, "fake");
 });
 
-test("내장 두뇌는 토큰을 넘기지 않는다 — orbit 만 ANTHROPIC_API_KEY 하나", () => {
+test("내장 모델은 토큰을 넘기지 않는다 - orbit 만 ANTHROPIC_API_KEY 하나", () => {
   for (const b of TEST_BRAINS) {
     if (b.name === "orbit") assert.deepEqual(b.envAllow, ["ANTHROPIC_API_KEY"]);
     else assert.deepEqual(b.envAllow, [], b.name);
@@ -153,7 +153,7 @@ test("getBrain: 없는 이름은 NOT_FOUND", () => {
   assert.throws(() => getBrain(app, "no-such-brain"), code("NOT_FOUND"));
 });
 
-test("saveBrain → getBrain·listBrains 에 사용자 두뇌로 나오고, 감사에는 변수 이름만 남는다", () => {
+test("saveBrain → getBrain·listBrains 에 사용자 모델로 나오고, 감사에는 변수 이름만 남는다", () => {
   const app = memApp();
   const saved = saveBrain(app, { name: "rev2", kind: "codex", permission: "read-only", envAllow: ["OPENAI_API_KEY"] }, "tester");
   assert.equal(saved.builtin, false);
@@ -161,7 +161,7 @@ test("saveBrain → getBrain·listBrains 에 사용자 두뇌로 나오고, 감�
   assert.ok(listBrains(app).some((b) => b.name === "rev2" && b.builtin === false));
   const a = listAudit(app, { subject: "rev2" });
   assert.equal(a[0]?.action, "brain.save");
-  assert.deepEqual(a[0]?.detail, { kind: "codex", envAllow: ["OPENAI_API_KEY"], location: "local", windowsSandbox: { before: null, after: "user" } }, "실행 장소와 Windows 샌드박스의 이전·새 값도 감사에 남는다");
+  assert.deepEqual(a[0]?.detail, { kind: "codex", envAllow: ["OPENAI_API_KEY"], location: "local", windowsSandbox: { before: null, after: "user" } }, "실행 환경과 Windows 샌드박스의 이전·새 값도 감사에 남는다");
   // 같은 이름으로 다시 저장하면 고쳐 쓴다(한 줄).
   saveBrain(app, { name: "rev2", kind: "codex", label: "고친 설명" }, "tester");
   assert.equal(getBrain(app, "rev2").label, "고친 설명");
@@ -184,14 +184,14 @@ test("ORB-195-delete: 저장한 프로필은 모두 지울 수 있고 개발 fak
   assert.deepEqual(listBrains(app).map((b) => b.name), ["fake"]);
 });
 
-test("deleteBrain: 사용자 두뇌는 지워지고, 내장 이름을 덮은 사용자 두뇌를 지우면 내장이 돌아온다", () => {
+test("deleteBrain: 사용자 모델은 지워지고, 내장 이름을 덮은 사용자 모델을 지우면 내장이 돌아온다", () => {
   const app = memApp();
   saveBrain(app, { name: "mine", kind: "fake" }, "tester");
   deleteBrain(app, "mine", "tester");
   assert.throws(() => getBrain(app, "mine"), code("NOT_FOUND"));
   assert.throws(() => deleteBrain(app, "mine", "tester"), code("NOT_FOUND"));
 
-  saveBrain(app, { name: "fake", kind: "fake", label: "내 시험 두뇌", options: { scenario: "ok" } }, "tester");
+  saveBrain(app, { name: "fake", kind: "fake", label: "내 시험 모델", options: { scenario: "ok" } }, "tester");
   assert.equal(getBrain(app, "fake").builtin, false);
   deleteBrain(app, "fake", "tester");
   const back = getBrain(app, "fake");
@@ -216,7 +216,7 @@ test("probe: 어댑터가 없는 종류는 fail(NO_ADAPTER)", async () => {
   assert.ok(p.checks.some((c) => c.code === "NO_ADAPTER" && c.level === "error"));
 });
 
-test("probe: Claude(실행 파일 없음)·orbit(모델 이름 없음 — 하드코딩하지 않는다)은 fail", async () => {
+test("probe: Claude(실행 파일 없음)·orbit(모델 이름 없음 - 하드코딩하지 않는다)은 fail", async () => {
   const app = memApp();
   const h = await probeBrain(app, { ...getBrain(app, "claude-code"), name: "c-missing", cli: "orbit-no-such-claude-zz9" }, true);
   assert.equal(h.status, "fail");
@@ -226,7 +226,7 @@ test("probe: Claude(실행 파일 없음)·orbit(모델 이름 없음 — 하드
   assert.ok(o.checks.some((c) => c.code === "CONFIG" && c.level === "error" && /모델/.test(c.message)));
 });
 
-test("probe: PATH 에 없는 CLI 는 fail(사용 불가) — claude·codex 모두", async () => {
+test("probe: PATH 에 없는 CLI 는 fail(사용 불가) - claude·codex 모두", async () => {
   const app = memApp();
   for (const kind of ["claude-code", "codex"] as const) {
     const p = await probeBrain(app, profile({ name: `missing-${kind}`, kind, cli: "orbit-no-such-cli-zz9" }), true);
@@ -252,11 +252,11 @@ test("probe: 절대 경로로 적은 실행 파일(검사기가 허용하는 모
     const prof = parseProfile({ name: `abs-${flavor}`, kind: flavor === "claude" ? "claude-code" : "codex", cli });
     assert.equal(prof.cli, cli, "parseProfile 은 절대 경로를 받아 준다");
     const p = await probeBrain(app, prof, true);
-    assert.notEqual(p.status, "fail", `${flavor}: 있는 절대 경로 CLI 를 '설치 안 됨'으로 판정했다 — ${JSON.stringify(p.checks)}`);
+    assert.notEqual(p.status, "fail", `${flavor}: 있는 절대 경로 CLI 를 '설치 안 됨'으로 판정했다 - ${JSON.stringify(p.checks)}`);
   }
 });
 
-test("probe: 결과 기억은 프로필이 바뀌면 다시 잰다(옛 판정을 돌려주지 않는다)", async () => {
+test("probe: 결과 메모리는 프로필이 바뀌면 다시 잰다(옛 판정을 돌려주지 않는다)", async () => {
   const app = memApp();
   const missing = await probeBrain(app, profile({ name: "flip", kind: "claude-code", cli: "orbit-no-such-cli-zz9" }));
   assert.equal(missing.status, "fail");
@@ -264,14 +264,14 @@ test("probe: 결과 기억은 프로필이 바뀌면 다시 잰다(옛 판정을
   assert.notEqual(present.status, "fail");
 });
 
-test("probe: 시험용 두뇌는 pass 이지만 '실제 모델 아님' 경고를 단다", async () => {
+test("probe: 시험용 모델은 pass 이지만 '실제 모델 아님' 경고를 단다", async () => {
   const app = memApp();
   const p = await probeBrain(app, getBrain(app, "fake"), true);
   assert.equal(p.status, "pass");
   assert.ok(p.checks.some((c) => c.code === "FAKE" && c.level === "warn"));
 });
 
-test("reject: 두뇌 프로필 envAllow 에 호스트·Orbit 토큰·모르는 비밀 이름을 적을 수 없다(모델 제공자 키만)", () => {
+test("reject: 모델 프로필 envAllow 에 호스트·Orbit 토큰·모르는 비밀 이름을 적을 수 없다(모델 제공자 키만)", () => {
   for (const n of ["GITHUB_TOKEN", "GH_TOKEN", "GITLAB_TOKEN", "ORBIT_SESSION", "AWS_SECRET_ACCESS_KEY", "MY_SERVICE_TOKEN"])
     assert.throws(() => parseProfile({ name: "x", kind: "claude-code", envAllow: [n] }), (e: unknown) => e instanceof OrbitError && e.code === "BAD_INPUT", n);
   assert.deepEqual(parseProfile({ name: "x", kind: "claude-code", envAllow: ["ANTHROPIC_API_KEY"] }).envAllow, ["ANTHROPIC_API_KEY"]);

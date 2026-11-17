@@ -46,10 +46,10 @@ export const isHeldOutcome = (o: string | null | undefined): boolean => typeof o
 
 /** 일감 집기(pickup) 결과 — 착수 카드를 낸 것은 '제안을 받았다'가 아니라 사람의 결정을 기다리는 것이다. */
 const PICKUP: Record<string, string> = {
-  proposed: "착수 카드를 냈어요 — 결정을 기다려요",
+  proposed: "착수 카드를 냈어요 - 결정을 기다려요",
   queued: "착수 카드가 이미 적용돼 시작을 기다려요",
   declined: "같은 착수를 사람이 받지 않아 다시 묻지 않았어요",
-  started: "맡기기를 시작했어요",
+  started: "위임을 시작했어요",
 };
 
 export function wakeLine(w: WakeLike): WakeLine {
@@ -65,9 +65,9 @@ export function wakeLine(w: WakeLike): WakeLine {
     // 깨우기 줄의 보류는 이 표가 먼저(멈춤을 푼 뒤·집기) — 실행 줄의 일반 보류 문장(run-text held:, ORB-291)보다 구체적이다.
     const known = outcomeLabel(outcome);
     line.text = outcome.endsWith(":reset")
-      ? "보류했어요 — 그 뒤 멈춤을 풀어 다시 집어요"
+      ? "보류했어요 - 그 뒤 멈춤을 풀어 다시 집어요"
       : w.work === "pickup"
-        ? "보류했어요 — 이유가 풀리면 다시 집어요"
+        ? "보류했어요 - 이유가 풀리면 다시 집어요"
         : known !== "다른 결과" && known !== outcome
           ? known
           : "보류했어요";
@@ -79,18 +79,18 @@ export function wakeLine(w: WakeLike): WakeLine {
     line.steps = nextSteps(s.code, w.projectId);
   }
   if (w.work === "pickup" && workId !== null && (outcome === "proposed" || outcome === "queued" || held))
-    line.link = { text: outcome === "proposed" ? "착수 카드 보기" : "일감 보기", href: `#/work/${encodeURIComponent(workId)}` };
+    line.link = { text: outcome === "proposed" ? "착수 카드 보기" : "이슈 보기", href: `#/work/${encodeURIComponent(workId)}` };
   return line;
 }
 
 const WAKE_SOURCE: Record<string, string> = { change: "새 변경", timer: "할 일 집기", tracker: "트래커", manual: "사람이 깨움", routine: "정기 점검", retry: "다시 시도" };
-const WAKE_WORK: Record<string, string> = { watch: "변경 검사", pickup: "일감 집기", routine: "정기 점검" };
+const WAKE_WORK: Record<string, string> = { watch: "변경 검사", pickup: "이슈 집기", routine: "정기 점검" };
 
 /**
  * 깨우기의 출처·일 이름(ORB-301) — 관측 진단 깨움(target.observe)은 '트래커 · 일감 집기'가 아니라 '관측 진단'이고,
  * 사람이 누른 진단은 '사람이 깨움'(서버가 manual·human 으로 남김), 자동 진단은 '관측 일감'.
  */
 export function wakeWho(w: { source: string; work: string; trigger: string; target?: Record<string, unknown> | null }): { source: string; work: string } {
-  if (w.target?.observe === true) return { source: w.trigger === "human" ? WAKE_SOURCE.manual! : "관측 일감", work: "관측 진단" };
+  if (w.target?.observe === true) return { source: w.trigger === "human" ? WAKE_SOURCE.manual! : "모니터링 이슈", work: "모니터링 진단" };
   return { source: WAKE_SOURCE[w.source] ?? w.source, work: WAKE_WORK[w.work] ?? w.work };
 }

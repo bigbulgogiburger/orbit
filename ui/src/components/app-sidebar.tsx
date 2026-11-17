@@ -41,11 +41,11 @@ export const NAV: Group[] = [
     label: "일",
     items: [
       { key: "projects", label: "프로젝트", href: "#/projects", icon: FolderGit2, routes: ["projects", "project", "repo"] },
-      { key: "work", label: "일감", href: "#/work", icon: ListTodo, routes: ["work", "workItem"] },
+      { key: "work", label: "이슈", href: "#/work", icon: ListTodo, routes: ["work", "workItem"] },
       { key: "goals", label: "목표", href: "#/goals", icon: Target, routes: ["goals"] },
       { key: "sism", label: "SI/SM", href: "#/sism", icon: Headset, routes: ["sism"] },
       { key: "trackers", label: "트래커", href: "#/trackers", icon: Ticket, routes: ["trackers"] },
-      { key: "observe", label: "관측", href: "#/observe", icon: Activity, routes: ["observe"] },
+      { key: "observe", label: "모니터링", href: "#/observe", icon: Activity, routes: ["observe"] },
     ],
   },
   {
@@ -54,8 +54,8 @@ export const NAV: Group[] = [
       { key: "org", label: "에이전트·조직도", href: "#/org", icon: Bot, routes: ["org", "agent"] },
       { key: "runs", label: "실행 기록", href: "#/runs", icon: History, routes: ["runs"] },
       { key: "heartbeat", label: "하트비트", href: "#/heartbeat", icon: HeartPulse, routes: ["heartbeat"] },
-      { key: "brains", label: "두뇌", href: "#/brains", icon: BrainCircuit, routes: ["brains"] },
-      { key: "memory", label: "기억", href: "#/memory", icon: NotebookPen, routes: ["memory"] },
+      { key: "brains", label: "모델", href: "#/brains", icon: BrainCircuit, routes: ["brains"] },
+      { key: "memory", label: "메모리", href: "#/memory", icon: NotebookPen, routes: ["memory"] },
       { key: "skills", label: "스킬", href: "#/skills", icon: Sparkles, routes: ["skills"] },
     ],
   },
@@ -64,8 +64,8 @@ export const NAV: Group[] = [
     items: [
       { key: "settings", label: "사람·기록", href: "#/settings", icon: Users, routes: ["settings"] },
       { key: "budget", label: "예산", href: "#/budget", icon: Wallet, routes: ["budget"] },
-      { key: "exec", label: "실행 장소", href: "#/exec", icon: Server, routes: ["exec"] },
-      { key: "channels", label: "창구", href: "#/channels", icon: Send, routes: ["channels"] },
+      { key: "exec", label: "실행 환경", href: "#/exec", icon: Server, routes: ["exec"] },
+      { key: "channels", label: "알림 채널", href: "#/channels", icon: Send, routes: ["channels"] },
     ],
   },
 ];
@@ -108,7 +108,7 @@ export function AppSidebar() {
     home: <Count n={att?.items.length ?? 0} tone="brand" label={`볼 일 ${att?.items.length ?? 0}건`} />,
     approvals: <Count n={dir.approvals.length} tone="brand" label={`열린 승인 카드 ${dir.approvals.length}장`} />,
     projects: <Count n={dir.projects.length} tone="muted" label={`프로젝트 ${dir.projects.length}개`} />,
-    work: blockedWork > 0 ? <Count n={blockedWork} tone="bad" label={`막힌 일감 ${blockedWork}건`} /> : null,
+    work: blockedWork > 0 ? <Count n={blockedWork} tone="bad" label={`막힌 이슈 ${blockedWork}건`} /> : null,
     org: heldAgents > 0 ? <Count n={heldAgents} tone="bad" label={`멈춘 에이전트 ${heldAgents}`} /> : null,
     runs: <Count n={running} tone="info" pulse label={`실행 중 ${running}건`} />,
   };

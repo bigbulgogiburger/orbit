@@ -36,9 +36,9 @@ export function CommandPalette() {
   const can = permit.canCreate;
 
   return (
-    <CommandDialog open={open} onOpenChange={(v) => setPalette(v)} onCloseAutoFocus={(e) => { if (focusBack(paletteReturnTo(), document)) e.preventDefault(); }} title="찾기와 명령" description="화면 이동, 프로젝트·에이전트·일감 찾기, 자주 하는 동작" className="sm:max-w-xl">
+    <CommandDialog open={open} onOpenChange={(v) => setPalette(v)} onCloseAutoFocus={(e) => { if (focusBack(paletteReturnTo(), document)) e.preventDefault(); }} title="찾기와 명령" description="화면 이동, 프로젝트·에이전트·이슈 찾기, 자주 하는 동작" className="sm:max-w-xl">
       <Command loop className="rounded-none bg-transparent">
-        <CommandInput placeholder="무엇을 찾을까요? 화면·프로젝트·에이전트·일감…" />
+        <CommandInput placeholder="무엇을 찾을까요? 화면·프로젝트·에이전트·이슈…" />
         <CommandList className="thin-scroll max-h-[min(60vh,460px)] p-1">
           <CommandEmpty>
             <div className="flex flex-col items-center gap-2 py-4">
@@ -59,8 +59,8 @@ export function CommandPalette() {
           <CommandSeparator />
           <CommandGroup heading="동작">
             {can("work") && (
-              <CommandItem value="동작 새 일감 만들기 work" onSelect={run(() => openCreate("work"))}>
-                <ListTodo /> 새 일감 만들기
+              <CommandItem value="동작 새 이슈 만들기 work" onSelect={run(() => openCreate("work"))}>
+                <ListTodo /> 새 이슈 만들기
                 <CommandShortcut>
                   <Plus className="size-3" />
                 </CommandShortcut>
@@ -87,13 +87,13 @@ export function CommandPalette() {
               </CommandItem>
             )}
             {can("brain") && (
-              <CommandItem value="동작 두뇌 더하기 brain" onSelect={run(() => openCreate("brain"))}>
-                <BrainCircuit /> 두뇌 더하기
+              <CommandItem value="동작 모델 추가 brain" onSelect={run(() => openCreate("brain"))}>
+                <BrainCircuit /> 모델 추가
               </CommandItem>
             )}
             {can("person") && (
-              <CommandItem value="동작 사람 더하기 person" onSelect={run(() => openCreate("person"))}>
-                <UserPlus /> 사람 더하기
+              <CommandItem value="동작 사람 추가 person" onSelect={run(() => openCreate("person"))}>
+                <UserPlus /> 사람 추가
               </CommandItem>
             )}
             {permit.why("change") === null && (
@@ -171,9 +171,9 @@ export function CommandPalette() {
             </CommandGroup>
           )}
           {dir.work.length > 0 && (
-            <CommandGroup heading="일감">
+            <CommandGroup heading="이슈">
               {dir.work.slice(0, 200).map((w) => (
-                <CommandItem key={w.id} value={`일감 ${w.title} ${w.priority} ${w.id}`} onSelect={run(() => go(`#/work/${encodeURIComponent(w.id)}`))}>
+                <CommandItem key={w.id} value={`이슈 ${w.title} ${w.priority} ${w.id}`} onSelect={run(() => go(`#/work/${encodeURIComponent(w.id)}`))}>
                   <WorkIcon status={w.status} />
                   <span className="truncate" title={w.title}>{w.title}</span>
                   <CommandShortcut>{w.priority}</CommandShortcut>

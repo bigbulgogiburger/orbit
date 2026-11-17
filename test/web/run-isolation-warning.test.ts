@@ -49,11 +49,11 @@ function warningText(page: "runs" | "work", refs: Record<string, unknown>) {
 
 const warning = "격리 약함(관리자 설정 없는 codex Windows 샌드박스)";
 const cases: { name: string; refs: Record<string, unknown>; expected: string[] }[] = [
-  { name: "두 경고가 같아도 두 역할 표시", refs: { brainIsolationWarning: warning, reviewIsolationWarning: warning }, expected: [`두뇌 · ${warning}`, `리뷰 · ${warning}`] },
-  { name: "두뇌만", refs: { brainIsolationWarning: warning }, expected: [`두뇌 · ${warning}`] },
+  { name: "두 경고가 같아도 두 역할 표시", refs: { brainIsolationWarning: warning, reviewIsolationWarning: warning }, expected: [`모델 · ${warning}`, `리뷰 · ${warning}`] },
+  { name: "모델만", refs: { brainIsolationWarning: warning }, expected: [`모델 · ${warning}`] },
   { name: "리뷰만", refs: { reviewIsolationWarning: warning }, expected: [`리뷰 · ${warning}`] },
   { name: "경고 없음", refs: {}, expected: [] },
-  { name: "서로 다른 경고도 각각 보존", refs: { brainIsolationWarning: "두뇌 경고", reviewIsolationWarning: "리뷰 경고" }, expected: ["두뇌 · 두뇌 경고", "리뷰 · 리뷰 경고"] },
+  { name: "서로 다른 경고도 각각 보존", refs: { brainIsolationWarning: "모델 경고", reviewIsolationWarning: "리뷰 경고" }, expected: ["모델 · 모델 경고", "리뷰 · 리뷰 경고"] },
 ];
 
 for (const page of ["runs", "work"] as const) for (const c of cases) {

@@ -33,21 +33,21 @@ const FIRST_SETUP = plan.body;
 const rowsOf = (app: ReturnType<typeof memApp>) => all<Record<string, unknown>>(app.db, "SELECT * FROM brains WHERE name = 'claude'");
 const auditOf = (app: ReturnType<typeof memApp>) => all<Record<string, unknown>>(app.db, "SELECT * FROM audit WHERE action LIKE 'brain.%' AND subject = 'claude' ORDER BY id");
 
-test("ORB-196-R2: 같은 이름의 읽기 전용 두뇌가 있으면 createOnly 만들기는 409 — DB 행의 모든 칸·감사가 그대로", async () => {
+test("ORB-196-R2: 같은 이름의 읽기 전용 모델이 있으면 createOnly 만들기는 409 - DB 행의 모든 칸·감사가 그대로", async () => {
   const { app, o } = await world();
   assert.equal((await o.post("/api/brains", READ_ONLY)).status, 200);
   const rows = rowsOf(app);
   const audits = auditOf(app);
   const r = await o.post("/api/brains", FIRST_SETUP);
   assert.equal(r.status, 409, r.text);
-  assert.match(r.text, /이미 같은 이름의 두뇌가 있어요/);
-  assert.deepEqual(rowsOf(app), rows, "createOnly 가 기존 두뇌 행을 바꿨다(권한·모델·제한 시간·키 ref·시각)");
+  assert.match(r.text, /이미 같은 이름의 모델이 있어요/);
+  assert.deepEqual(rowsOf(app), rows, "createOnly 가 기존 모델 행을 바꿨다(권한·모델·제한 시간·키 ref·시각)");
   assert.deepEqual(auditOf(app), audits, "거절된 만들기가 고침으로 감사에 남았다");
   const listed = ((await o.get("/api/brains")).json as { brains: { name: string; permission: string; model: string | null }[] }).brains.find((b) => b.name === "claude");
   assert.deepEqual([listed?.permission, listed?.model], ["read-only", "claude-test-model"]);
 });
 
-test("ORB-196-R2: 같은 이름이 없으면 createOnly 로 만들어진다 — 저장 본문에 createOnly 가 남지 않는다", async () => {
+test("ORB-196-R2: 같은 이름이 없으면 createOnly 로 만들어진다 - 저장 본문에 createOnly 가 남지 않는다", async () => {
   const { app, o } = await world();
   const r = await o.post("/api/brains", FIRST_SETUP);
   assert.equal(r.status, 200, r.text);
@@ -70,7 +70,7 @@ test("ORB-196-R2: createOnly 가 없거나 false 면 지금처럼 같은 이름 
   assert.equal(JSON.parse(String(rowsOf(app)[0]!.profile)).permission, "read-only", "createOnly:false 가 고치기로 동작하지 않았다");
 });
 
-test("ORB-196-R2: createOnly 에 불리언이 아닌 값은 400 — 아무것도 만들지 않는다", async () => {
+test("ORB-196-R2: createOnly 에 불리언이 아닌 값은 400 - 아무것도 만들지 않는다", async () => {
   const { app, o } = await world();
   for (const v of ["yes", 1, null, "true"]) {
     const r = await o.post("/api/brains", { ...FIRST_SETUP, createOnly: v });
@@ -93,7 +93,7 @@ function twoProcesses() {
 const OTHER_VAULT_KEY = { name: "claude", kind: "orbit", model: "fixture", auth: { mode: "vault-key" }, options: { api: "anthropic", baseUrl: "https://x.example.invalid" } };
 const { createOnly: _drop, ...FIRST_PROFILE } = FIRST_SETUP as Record<string, unknown>;
 
-test("ORB-196-R3: 다른 연결이 같은 이름 vault-key 두뇌와 키를 먼저 저장했으면 createOnly 는 409 — 금고 호출 0번, 그 키·행의 key ref 그대로", async () => {
+test("ORB-196-R3: 다른 연결이 같은 이름 vault-key 모델과 키를 먼저 저장했으면 createOnly 는 409 - 시크릿 저장소 호출 0번, 그 키·행의 key ref 그대로", async () => {
   const w = twoProcesses();
   try {
     await saveBrainWithSecrets(w.b, OTHER_VAULT_KEY, "other");
@@ -103,25 +103,25 @@ test("ORB-196-R3: 다른 연결이 같은 이름 vault-key 두뇌와 키를 먼�
     const ref = before.key_ref;
     const calls = w.vault.calls.length;
     await assert.rejects(saveBrainWithSecrets(w.a, FIRST_PROFILE, "test", { createOnly: true }), (e: unknown) => e instanceof OrbitError && e.code === "CONFLICT");
-    assert.deepEqual(w.vault.calls.slice(calls), [], "createOnly 가 금고를 불렀다(읽기·쓰기·삭제 모두 0번이어야 한다)");
-    assert.deepEqual(w.row(), before, "createOnly 가 다른 프로세스의 두뇌 행(key ref·시각 포함)을 바꿨다");
-    assert.ok(w.vault.items.has(ref), "다른 프로세스의 키가 금고에서 지워졌다");
+    assert.deepEqual(w.vault.calls.slice(calls), [], "createOnly 가 시크릿 저장소를 불렀다(읽기·쓰기·삭제 모두 0번이어야 한다)");
+    assert.deepEqual(w.row(), before, "createOnly 가 다른 프로세스의 모델 행(key ref·시각 포함)을 바꿨다");
+    assert.ok(w.vault.items.has(ref), "다른 프로세스의 키가 시크릿 저장소에서 지워졌다");
     assert.equal(await w.vault.get(ref), FAKE_KEY);
   } finally { w.close(); }
 });
 
-test("ORB-196-R3: createOnly 성공 길도 금고 호출 0번 — 키 없는 행(key_ref NULL)으로만 만든다(키는 따로 PUT …/key)", async () => {
+test("ORB-196-R3: createOnly 성공 길도 시크릿 저장소 호출 0번 - 키 없는 행(key_ref NULL)으로만 만든다(키는 따로 PUT …/key)", async () => {
   const w = twoProcesses();
   try {
     const calls = w.vault.calls.length;
     const made = await saveBrainWithSecrets(w.a, FIRST_PROFILE, "test", { createOnly: true });
     assert.equal(made.name, "claude");
-    assert.deepEqual(w.vault.calls.slice(calls), [], "createOnly 만들기가 금고를 불렀다");
+    assert.deepEqual(w.vault.calls.slice(calls), [], "createOnly 만들기가 시크릿 저장소를 불렀다");
     assert.equal(w.row()?.key_ref, null);
     const vaultKey = await saveBrainWithSecrets(w.a, { ...OTHER_VAULT_KEY, name: "keyed" }, "test", { createOnly: true });
     assert.equal(vaultKey.name, "keyed");
-    assert.deepEqual(w.vault.calls.slice(calls), [], "vault-key 방식 createOnly 도 금고를 부르지 않는다");
-    assert.equal(one<{ key_ref: string | null }>(w.a.db, "SELECT key_ref FROM brains WHERE name = 'keyed'")?.key_ref, null, "vault-key 두뇌도 키 없는 행으로 만들어진다");
+    assert.deepEqual(w.vault.calls.slice(calls), [], "vault-key 방식 createOnly 도 시크릿 저장소를 부르지 않는다");
+    assert.equal(one<{ key_ref: string | null }>(w.a.db, "SELECT key_ref FROM brains WHERE name = 'keyed'")?.key_ref, null, "vault-key 모델도 키 없는 행으로 만들어진다");
   } finally { w.close(); }
 });
 
@@ -158,7 +158,7 @@ function interposeAfterFirstOutsideRead(db: ReturnType<typeof openDb>, onRead: (
   return { arm: () => { armed = true; }, fired: () => fired, reads, restore: () => { target.exec = exec; target.prepare = prepare; } };
 }
 
-test("ORB-196-R4: 원자적 만들기 전에 다른 연결이 같은 이름 vault-key 행을 넣는 틈 — createOnly 는 그 틈을 만들지 않고, 남의 키를 지우지 않는다", async () => {
+test("ORB-196-R4: 원자적 만들기 전에 다른 연결이 같은 이름 vault-key 행을 넣는 틈 - createOnly 는 그 틈을 만들지 않고, 남의 키를 지우지 않는다", async () => {
   const w = twoProcesses();
   const ref = newBrainKeyRef("claude");
   await w.vault.set(ref, FAKE_KEY);
@@ -173,8 +173,8 @@ test("ORB-196-R4: 원자적 만들기 전에 다른 연결이 같은 이름 vaul
     const result = await saveBrainWithSecrets(w.a, FIRST_PROFILE, "test", { createOnly: true }).then((p) => p, (e: unknown) => e);
     spy.restore();
     const vaultCalls = w.vault.calls.slice(calls);
-    assert.deepEqual(vaultCalls.filter((c) => c.op === "delete"), [], `createOnly 가 다른 연결의 키를 지웠다 — 트랜잭션 밖 읽기: ${JSON.stringify(spy.reads)}`);
-    assert.equal(await w.vault.get(ref), FAKE_KEY, "다른 연결의 키가 금고에서 사라졌다");
+    assert.deepEqual(vaultCalls.filter((c) => c.op === "delete"), [], `createOnly 가 다른 연결의 키를 지웠다 - 트랜잭션 밖 읽기: ${JSON.stringify(spy.reads)}`);
+    assert.equal(await w.vault.get(ref), FAKE_KEY, "다른 연결의 키가 시크릿 저장소에서 사라졌다");
     if (spy.fired()) {
       // 끼어들기가 일어났다면(트랜잭션 밖에서 그 이름을 읽었다면) 적어도 b 의 행·키는 그대로여야 하고 결과는 409 여야 한다.
       assert.ok(result instanceof OrbitError && result.code === "CONFLICT", `끼어든 뒤 결과가 409 가 아니다: ${String(result)}`);
@@ -182,7 +182,7 @@ test("ORB-196-R4: 원자적 만들기 전에 다른 연결이 같은 이름 vaul
     }
     assert.equal(spy.fired(), false, `createOnly 가 원자적 만들기 전에 트랜잭션 밖에서 brains 를 읽었다: ${JSON.stringify(spy.reads)}`);
     assert.ok(!(result instanceof Error), `끼어들기 없이 만들기가 실패했다: ${String(result)}`);
-    assert.deepEqual(vaultCalls, [], "createOnly 만들기가 금고를 불렀다");
+    assert.deepEqual(vaultCalls, [], "createOnly 만들기가 시크릿 저장소를 불렀다");
     assert.equal(w.row()?.key_ref, null, "createOnly 가 만든 행에 키 ref 가 있다");
   } finally { spy.restore(); w.close(); }
 });

@@ -43,14 +43,14 @@ export function requestUnattendedLocal(app: App, projectId: string, allow: boole
     kind: "unattended-local",
     subjectKey: `${projectId}:${allow ? "on" : "off"}`,
     projectId,
-    title: allow ? `${p.name}: 이 PC 에서 무인 검사·맡기기를 허용할까요?` : `${p.name}: 무인 로컬 실행을 끌까요?`,
+    title: allow ? `${p.name}: 이 PC 에서 무인 검사·위임을 허용할까요?` : `${p.name}: 무인 로컬 실행을 끌까요?`,
     body: allow
       ? [
-          "켜면 담당 에이전트가 사람 없이 이 PC 에서 저장소의 검사 명령을 돌리고 두뇌에게 일을 맡겨요.",
-          "자동 진단·맡기기는 가린 로그·코드 조각을 두뇌(Claude Code·Codex 등)를 거쳐 그 모델 제공자에게 보낼 수 있어요.", // GUARD:orb152-card
-          "검사 명령은 저장소 코드(head)를 내 권한으로 실행해요 — 후보 작업공간(worktree)은 보안 샌드박스가 아니에요.",
+          "켜면 담당 에이전트가 사람 없이 이 PC 에서 저장소의 검사 명령을 돌리고 모델에게 일을 위임해요.",
+          "자동 진단·위임은 가린 로그·코드 조각을 모델(Claude Code·Codex 등)을 거쳐 그 모델 제공자에게 보낼 수 있어요.", // GUARD:orb152-card
+          "검사 명령은 저장소 코드(head)를 내 권한으로 실행해요 - worktree 는 보안 샌드박스가 아니에요.",
           // ORB-318 T086: docker 만으로는 무인 맡기기·진단이 열리지 않는다(두뇌 실행 장소까지 격리여야 함 — heartbeat/gates.ts unattendedAdmission).
-          "격리 실행 장소(docker)를 붙이면 이 허용 없이도 자동 검사는 돼요. 무인 맡기기·진단은 두뇌의 실행 장소도 격리여야 열려요. ssh 는 두뇌만 원격이고 검사는 이 PC 라 격리가 아니에요.",
+          "격리 실행 환경(docker)을 붙이면 이 허용 없이도 자동 검사는 돼요. 무인 위임·진단은 모델의 실행 환경도 격리여야 열려요. ssh 는 모델만 원격이고 검사는 이 PC 라 격리가 아니에요.",
         ].join("\n")
       : "끄면 담당 에이전트는 변화 감지·알림까지만 하고, 코드 실행은 사람이 누를 때만 해요.",
     recommend: allow ? "hold" : "approve",

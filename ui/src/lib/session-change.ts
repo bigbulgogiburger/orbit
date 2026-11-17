@@ -18,11 +18,11 @@ export function sessionChangeOf(current: SessionLike | null | undefined, latest:
 /** 위쪽 띠 글. 이름을 모르면(다시 읽기 실패) 일반 문구. */
 export function sessionChangeText(c: SessionChange): string {
   const head = c.name === null ? "다른 탭에서 로그인이 바뀌었어요" : c.samePerson ? `다른 탭에서 ${c.name} 님으로 다시 로그인했어요` : `다른 탭에서 ${c.name} 님으로 로그인했어요`;
-  return `${head} — 이 탭은 옛 로그인이라 바꾸는 일이 막혀요. 「새로 고침」을 누르면 새 로그인으로 다시 열려요(적던 글은 먼저 옮겨 두세요).`;
+  return `${head} - 이 탭은 옛 로그인이라 바꾸는 일이 막혀요. 「새로 고침」을 누르면 새 로그인으로 다시 열려요(적던 글은 먼저 옮겨 두세요).`;
 }
 
 /** 띠가 뜬 동안 꺼진 단추·막힌 요청의 이유(묶음 1 — 옛 탭에서는 바꾸는 일을 화면도 모두 막는다). */
-export const SESSION_CHANGED_REASON = "다른 탭에서 로그인이 바뀌었어요 — 새로 고침해 주세요";
+export const SESSION_CHANGED_REASON = "다른 탭에서 로그인이 바뀌었어요 - 새로 고침해 주세요";
 
 /**
  * 내 프로젝트 역할은 **이 탭의 사람 것일 때만** 받는다(묶음 1) — 서버가 응답에 주인(rolesFor)을 싣는다.

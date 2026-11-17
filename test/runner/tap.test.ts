@@ -14,7 +14,7 @@ test("건너뜀·todo 는 skipped 로, 실패·취소는 failed 로 센다", () 
   });
 });
 
-test("node:test 실제 출력(건너뜀·todo 섞임)을 읽는다 — 합이 맞는다", () => {
+test("node:test 실제 출력(건너뜀·todo 섞임)을 읽는다 - 합이 맞는다", () => {
   const real = [
     "TAP version 13",
     "# Subtest: a",

@@ -33,16 +33,16 @@ test("ORB-248 긴 글 넘침: textarea 가 가장 긴 낱말만큼 넓어지지 
   assert.ok(LONG_WORD.length > 300);
 });
 
-test("ORB-248 관측 머리: 원천 더하기의 경고는 머리 단추 자리(actions)가 아니라 머리 아래 본문에", () => {
+test("ORB-248 모니터링 머리: 소스 추가의 경고는 머리 단추 자리(actions)가 아니라 머리 아래 본문에", () => {
   const o = ui("pages/observe.tsx");
   const add = o.slice(o.indexOf("function AddSource("), o.indexOf("export function ObservePage"));
   assert.ok(add.length > 0);
   // 창(Dialog) 안의 안내는 괜찮다 — 창 밖(머리 단추 자리)에 그리는 것만 막는다
   const outside = add.slice(add.lastIndexOf("return (\n    <>"), add.indexOf("<Dialog open"));
-  assert.ok(outside.includes("원천 더하기</Button>"), "창 밖 부분을 찾지 못했다");
-  assert.equal(/<Notice\b/.test(outside), false, "AddSource 가 창 밖 Notice 를 직접 그린다 — PageHeader actions 안에서 제목을 세로로 쪼갠다");
+  assert.ok(outside.includes("소스 추가</Button>"), "창 밖 부분을 찾지 못했다");
+  assert.equal(/<Notice\b/.test(outside), false, "AddSource 가 창 밖 Notice 를 직접 그린다 - PageHeader actions 안에서 제목을 세로로 쪼갠다");
   for (const what of ["인증 저장 실패", "서버 지문은 저장하지 않았어요", "서버 지문을 받지 못했어요"]) {
-    assert.match(add, new RegExp(`onNotice\\(\`원천은 만들었어요\\. ${what}`), what);
+    assert.match(add, new RegExp(`onNotice\\(\`소스는 만들었어요\\. ${what}`), what);
   }
   const page = o.slice(o.indexOf("export function ObservePage"));
   const header = page.slice(page.indexOf("<PageHeader"), page.indexOf("/>", page.indexOf("onNotice={setAddNotice}")) + 2);
@@ -51,7 +51,7 @@ test("ORB-248 관측 머리: 원천 더하기의 경고는 머리 단추 자리(
   assert.match(page, /onNotice=\{setAddNotice\} \/> : undefined\}\n\s*\/>\n\s*\{addNotice && <Notice tone="warn">\{addNotice\}<\/Notice>\}/);
 });
 
-test("ORB-248 탭 줄: 홈·SI/SM·실행 장소는 막대 안에서 줄을 바꾼다(높이 고정 h-9 를 풀고 탭은 줄지 않음)", () => {
+test("ORB-248 탭 줄: 홈·SI/SM·실행 환경은 막대 안에서 줄을 바꾼다(높이 고정 h-9 를 풀고 탭은 줄지 않음)", () => {
   const c = ui("components/common.tsx");
   const wrap = /export const WRAP_TABS =\s*"([^"]+)"/.exec(c)?.[1] ?? "";
   for (const cls of ["group-data-horizontal/tabs:h-auto", "flex-wrap", "max-w-full", "[&>[data-slot=tabs-trigger]]:flex-none"]) assert.ok(wrap.split(" ").includes(cls), cls);
@@ -63,7 +63,7 @@ test("ORB-248 탭 줄: 홈·SI/SM·실행 장소는 막대 안에서 줄을 바�
   }
 });
 
-test("ORB-248 커밋 칩: 이름표와 값이 한 덩어리(Labeled, 줄바꿈 안 됨) — 변경 화면 카드 머리·머지 게이트", () => {
+test("ORB-248 커밋 칩: 이름표와 값이 한 덩어리(Labeled, 줄바꿈 안 됨) - 변경 화면 카드 머리·머지 게이트", () => {
   const c = ui("components/common.tsx");
   assert.match(c, /export function Labeled\([\s\S]{0,200}whitespace-nowrap/);
   // 긴 가지 이름표('feature/…/validation 끝')는 줄지도 못하면 카드 밖으로 넘친다(Codex r1) — 이름표는 말줄임
@@ -95,12 +95,12 @@ test("ORB-248 폴더 찾기: 깊은 경로는 앞을 줄이고 끝(지금 폴더
   assert.match(f, /<code dir="rtl" className="[^"]*\btruncate\b[^"]*\btext-left\b[^"]*" title=\{list\.path\}><bdi dir="ltr">\{list\.path\}<\/bdi><\/code>/);
 });
 
-test("ORB-248 에이전트 만들기: 두뇌 칸은 한 줄 전체 · '양식으로 직접'은 창 위 탭 하나(두뇌 있는 양식에는 없음)", () => {
+test("ORB-248 에이전트 만들기: 모델 칸은 한 줄 전체 · '양식으로 직접'은 창 위 탭 하나(모델 있는 양식에는 없음)", () => {
   const b = ui("components/agent-builder.tsx");
   const form = b.slice(b.indexOf('data-testid="agent-builder"'));
   assert.ok(form.length > 0);
   assert.equal(/\{FORM_INSTEAD\}/.test(form), false, "탭과 글 단추로 두 번 보인다");
-  assert.equal(/sm:grid-cols-2/.test(form.slice(0, form.indexOf("builder-text"))), false, "두뇌 칸이 반 칸이라 글이 잘린다");
+  assert.equal(/sm:grid-cols-2/.test(form.slice(0, form.indexOf("builder-text"))), false, "모델 칸이 반 칸이라 글이 잘린다");
   assert.match(ui("components/create-dialogs.tsx"), /m === "describe" \? "설명해서 만들기" : "양식으로 직접"/);
 });
 
@@ -147,10 +147,10 @@ test("ORB-248 서버: 머지 게이트의 열린 필수 지적 글도 원문 상
   assert.equal(f.text, LONG_FINDING.trim());
 });
 
-test("ORB-248 감사 S028·S123: 360px 일감 줄은 제목이 먼저(두 줄까지) · 출처 칩은 넓은 폭에서만 · Telegram 허용 목록 자리글은 칸 안에 들어간다", () => {
+test("ORB-248 감사 S028·S123: 360px 이슈 줄은 제목이 먼저(두 줄까지) · 출처 칩은 넓은 폭에서만 · Telegram 허용 목록 자리글은 칸 안에 들어간다", () => {
   const w = ui("pages/work.tsx");
   const row = w.slice(w.indexOf("export function Row"), w.indexOf("export function WorkPage"));
-  assert.match(row, /<span className="line-clamp-2 min-w-0 flex-1 text-sm font-medium \[overflow-wrap:anywhere\] sm:truncate" title=\{w\.title\}>/, "좁은 폭에서 제목이 한 줄로 잘린다 — 비슷한 관측 일감을 구별할 수 없다");
+  assert.match(row, /<span className="line-clamp-2 min-w-0 flex-1 text-sm font-medium \[overflow-wrap:anywhere\] sm:truncate" title=\{w\.title\}>/, "좁은 폭에서 제목이 한 줄로 잘린다 - 비슷한 모니터링 이슈를 구별할 수 없다");
   assert.match(row, /<SourceChip w=\{w\} className="hidden max-w-40 truncate text-xs sm:inline-flex" \/>/, "좁은 폭에서 출처 칩이 제목 자리를 먹는다");
   const c = ui("pages/channels.tsx");
   const at = c.indexOf("<Input value={uid}");

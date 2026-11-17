@@ -25,7 +25,7 @@ const OPTS = [
   { answer: "hold", label: "보류", effect: "h" },
 ];
 
-test("ORB-254 공통 답 선택지: 승인이 마지막(거절·보류·승인), 추천 칸만 테두리·'추천' 표지 — 단추는 카드가 넘긴 것 그대로", () => {
+test("ORB-254 공통 답 선택지: 승인이 마지막(거절·보류·승인), 추천 칸만 테두리·'추천' 표지 - 단추는 카드가 넘긴 것 그대로", () => {
   const { answerOptions } = cardAnswers(jsx);
   const tree = answerOptions(OPTS, "hold", (o: { answer: string }) => ({ type: "BTN", props: { answer: o.answer }, children: [] }));
   const btns = nodes(tree).filter((n) => n.type === "BTN").map((n) => n.props.answer);
@@ -36,7 +36,7 @@ test("ORB-254 공통 답 선택지: 승인이 마지막(거절·보류·승인),
   assert.deepEqual(nodes(answerOptions(OPTS.slice(0, 2), null, (o: { answer: string }) => ({ type: "BTN", props: { answer: o.answer }, children: [] }))).filter((n) => n.type === "BTN").map((n) => n.props.answer), ["reject", "approve"]);
 });
 
-test("ORB-254 두 카드가 같은 부품을 같은 자리에 쓴다 — 적용 줄은 카드 맨 위, 추천은 '추천'+칩+이유, 답은 공통 선택지", () => {
+test("ORB-254 두 카드가 같은 부품을 같은 자리에 쓴다 - 적용 줄은 카드 맨 위, 추천은 '추천'+칩+이유, 답은 공통 선택지", () => {
   const repo = src("ui/src/pages/repo.tsx");
   const appr = src("ui/src/pages/approvals.tsx");
   // 적용 줄: 카드 띠 바로 다음(맨 위), 오른쪽 정렬 부품
@@ -63,7 +63,7 @@ test("ORB-254 두 카드가 같은 부품을 같은 자리에 쓴다 — 적용 
   assert.ok(appr.indexOf("answerOptions(a.options") < appr.indexOf("<Markdown text={localizeTimes(a.body)}"));
 });
 
-test("ORB-254 카드 안 말투 해요체 — 서버 결정 카드 선택지 효과·추천 이유는 화면에서 바꿔 보이고, 모르는 글은 그대로", () => {
+test("ORB-254 카드 안 말투 해요체 - 서버 결정 카드 선택지 효과·추천 이유는 화면에서 바꿔 보이고, 모르는 글은 그대로", () => {
   // 서버 선택지 효과 글을 소스에서 직접 읽는다 — 서버 글이 바뀌면 이 시험이 알린다(화면 해시 때문에 서버 글은 그대로 둔다)
   const effects = [...src("src/runner/card.ts").matchAll(/\{ answer: "(?:approve|reject|hold)", label: "[^"]+", effect: "([^"]+)" \}/g)].map((m) => m[1]!);
   assert.equal(effects.length, 3, "시험 전제: 서버 선택지 셋");
@@ -86,14 +86,14 @@ test("ORB-254 카드 안 말투 해요체 — 서버 결정 카드 선택지 효
   for (const e of all) assert.doesNotMatch(cardText.effectText(e), /니다/, e);
   assert.equal(cardText.reasonText("검사가 실패했다"), "검사가 실패했어요");
   assert.equal(cardText.reasonText("열린 필수 지적이 3건 있다"), "열린 필수 지적이 3건 있어요");
-  assert.equal(cardText.reasonText("빈틈이 2개 있다 — 먼저 메우세요"), "빈틈이 2개 있어요 — 먼저 메워 주세요");
+  assert.equal(cardText.reasonText("빈틈이 2개 있다 — 먼저 메우세요"), "미확인 항목이 2개 있어요 - 먼저 확인해 주세요");
   assert.match(cardText.reasonText("검사 통과·빈틈 없음. 단 AI 지적 없음은 승인 근거가 아니니 내용을 직접 보고 정하세요"), /정해 주세요$/);
   // 서버 추천 이유 글도 소스에서 — 모두 바꿔 보인다
   const card = src("src/runner/card.ts");
   assert.match(card, /reason: checks\.state === "FAILED" \? "검사가 실패했다" : aiView\.requiredOpen > 0 \? `열린 필수 지적이 \$\{aiView\.requiredOpen\}건 있다` : `\$\{humanRejects\[0\]!\.reviewer\.name\} 님이 사람 검토에서 거절했어요`/);
   // 묶음 B2: ORB-252 가 더한 추천 이유(사람 검토 기록 있음)도 해요체로
   assert.match(card, /"검사 통과·사람 검토 기록 있음·빈틈 없음\. 그래도 내용을 직접 보고 정하세요"/);
-  assert.equal(cardText.reasonText("검사 통과·사람 검토 기록 있음·빈틈 없음. 그래도 내용을 직접 보고 정하세요"), "검사 통과·사람 검토 기록 있음·빈틈 없음. 그래도 내용을 직접 보고 정해 주세요");
+  assert.equal(cardText.reasonText("검사 통과·사람 검토 기록 있음·빈틈 없음. 그래도 내용을 직접 보고 정하세요"), "검사 통과·사람 검토 기록 있음·미확인 항목 없음. 그래도 내용을 직접 보고 정해 주세요");
   assert.match(card, /reason: `빈틈이 \$\{gaps\.length\}개 있다 — 먼저 메우세요`/);
   // 확인창의 효과 글도 해요체로
   // ORB-317: 확인창 본문은 receiptConfirmText(같은 말 두 번 없이) — 그 안에서 효과 글은 effectText 를 지난다

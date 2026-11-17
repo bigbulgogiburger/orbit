@@ -32,7 +32,7 @@ test("createAgent: 역할을 안 주면 lead 이고, lead 는 프로젝트가 �
   assert.equal(createAgent(app, { name: "floater", role: "builder" }, "x").projectId, null, "lead 가 아니면 프로젝트 없이도 된다");
 });
 
-test("reject: 한 프로젝트의 두 번째 lead 는 CONFLICT — 멈춘(paused) lead 도 자리를 차지한다", () => {
+test("reject: 한 프로젝트의 두 번째 lead 는 CONFLICT - 멈춘(paused) lead 도 자리를 차지한다", () => {
   const { app, P, Q } = setup();
   const first = createAgent(app, { name: "lead-a", projectId: P }, "x");
   throwsCode(() => createAgent(app, { name: "lead-b", projectId: P }, "x"), "CONFLICT", "두 번째 lead");
@@ -74,7 +74,7 @@ test("reject: 없는 프로젝트(NOT_FOUND)·모양이 틀린 프로젝트 id(B
 
 // ── 이름·입력 규칙 ────────────────────────────────────
 
-test("reject: 에이전트 이름은 영어 소문자로 시작하는 소문자·숫자·- 2~40자 — 그 밖은 막는다", () => {
+test("reject: 에이전트 이름은 영어 소문자로 시작하는 소문자·숫자·- 2~40자 - 그 밖은 막는다", () => {
   const { app } = setup();
   const bad = ["a", "Ab", "AB", "1ab", "-ab", "a_b", "a b", "a.b", "a/b", "에이전트", "a".repeat(41), "", "a\u0000b", "a\tb"];
   for (const name of bad) throwsCode(() => createAgent(app, { name, role: "builder" }, "x"), "BAD_INPUT", JSON.stringify(name));
@@ -90,10 +90,10 @@ test("reject: 같은 이름의 에이전트는 CONFLICT(은퇴한 이름도 다�
   throwsCode(() => createAgent(app, { name: "dup", role: "qa" }, "x"), "CONFLICT", "은퇴한 이름");
 });
 
-test("reject: 두뇌 이름 모양·깨우는 간격(10~86400초)·없는 역할을 막는다", () => {
+test("reject: 모델 이름 모양·깨우는 간격(10~86400초)·없는 역할을 막는다", () => {
   const { app } = setup();
-  throwsCode(() => createAgent(app, { name: "b1", role: "builder", brain: "Codex" }, "x"), "BAD_INPUT", "대문자 두뇌");
-  throwsCode(() => createAgent(app, { name: "b1", role: "builder", brain: "../bin/sh" }, "x"), "BAD_INPUT", "경로 두뇌");
+  throwsCode(() => createAgent(app, { name: "b1", role: "builder", brain: "Codex" }, "x"), "BAD_INPUT", "대문자 모델");
+  throwsCode(() => createAgent(app, { name: "b1", role: "builder", brain: "../bin/sh" }, "x"), "BAD_INPUT", "경로 모델");
   throwsCode(() => createAgent(app, { name: "b1", role: "builder", heartbeatSec: 9 }, "x"), "BAD_INPUT", "9초");
   throwsCode(() => createAgent(app, { name: "b1", role: "builder", heartbeatSec: 86_401 }, "x"), "BAD_INPUT", "86401초");
   throwsCode(() => createAgent(app, { name: "b1", role: "boss" }, "x"), "BAD_INPUT", "없는 역할");
@@ -103,7 +103,7 @@ test("reject: 두뇌 이름 모양·깨우는 간격(10~86400초)·없는 역할
 
 // ── 보고 라인 ─────────────────────────────────────────
 
-test("reject: 보고 라인 순환 — 자기 자신, 두 단계, 세 단계 고리를 막고 아무것도 바뀌지 않는다", () => {
+test("reject: 보고 라인 순환 - 자기 자신, 두 단계, 세 단계 고리를 막고 아무것도 바뀌지 않는다", () => {
   const { app, P } = setup();
   const a = createAgent(app, { name: "a-lead", projectId: P }, "x");
   const b = createAgent(app, { name: "b-builder", role: "builder", projectId: P, reportsTo: a.id }, "x");
@@ -149,7 +149,7 @@ test("reject: 없는 보고 대상은 NOT_FOUND, 모양이 틀리면 BAD_INPUT",
 
 // ── version 맞춤 ──────────────────────────────────────
 
-test("autoStart: 기본은 끔(집은 일도 착수 카드를 거친다) — 참(true)일 때만 켜지고, 집기(autoPickup)와 따로 바뀐다", () => {
+test("autoStart: 기본은 끔(집은 일도 착수 카드를 거친다) - 참(true)일 때만 켜지고, 집기(autoPickup)와 따로 바뀐다", () => {
   const { app } = setup();
   const a = createAgent(app, { name: "w1", role: "builder", autoPickup: true }, "x");
   assert.equal(a.autoPickup, true);
@@ -165,7 +165,7 @@ test("autoStart: 기본은 끔(집은 일도 착수 카드를 거친다) — 참
   assert.equal(d.autoPickup, false);
 });
 
-test("reject: updateAgent 는 version 이 맞을 때만 고친다 — 낡은 version 은 CONFLICT, 지금 version 을 알려 주고 덮어쓰지 않는다", () => {
+test("reject: updateAgent 는 version 이 맞을 때만 고친다 - 낡은 version 은 CONFLICT, 지금 version 을 알려 주고 덮어쓰지 않는다", () => {
   const { app } = setup();
   const a = createAgent(app, { name: "b1", role: "builder", title: "처음" }, "x");
   const b = updateAgent(app, a.id, a.version, { title: "화면 A" }, "x");
@@ -204,7 +204,7 @@ test("reject: 은퇴한 에이전트는 고치지 않고, 은퇴에서 되돌아
 
 // ── 멈춤 사유와 canWork ──────────────────────────────
 
-test("hold/release: 멈춤 사유는 집합이다 — 하나라도 남으면 일을 시작하지 않고, 모두 풀어야 다시 일한다", () => {
+test("hold/release: 멈춤 사유는 집합이다 - 하나라도 남으면 일을 시작하지 않고, 모두 풀어야 다시 일한다", () => {
   const { app } = setup();
   const a = createAgent(app, { name: "b1", role: "builder" }, "x");
   assert.equal(canWork(a), true);
@@ -236,7 +236,7 @@ test("reject: 멈춤 사유 모양(소문자로 시작, 80자 이하, 공백·�
   assert.deepEqual(holdAgent(app, a.id, "error:brain.timeout", "x").holds, ["error:brain.timeout"]);
 });
 
-test("canWork: active 이고 멈춤 사유가 없을 때만 — paused·retired 는 사유가 없어도 일하지 않는다", () => {
+test("canWork: active 이고 멈춤 사유가 없을 때만 - paused·retired 는 사유가 없어도 일하지 않는다", () => {
   const { app } = setup();
   const a = createAgent(app, { name: "b1", role: "builder" }, "x");
   const paused = setAgentStatus(app, a.id, "paused", "x");

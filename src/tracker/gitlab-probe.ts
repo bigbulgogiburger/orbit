@@ -55,8 +55,8 @@ export function gitRangeOnlyOf(api: GitLabApiVersion, version: string | null): b
 function failReason(r: Http): string {
   if (r.ok) return "";
   if (r.code === "PLAIN_HTTP") return r.message;
-  if (r.status === 401) return "인증 실패(401) — 토큰 환경변수를 확인하세요";
-  if (r.code === "REDIRECT") return `다른 주소로 넘기려 했어요(${r.status}) — 따라가지 않아요`;
+  if (r.status === 401) return "인증 실패(401) - 토큰 환경변수를 확인하세요";
+  if (r.code === "REDIRECT") return `다른 주소로 넘기려 했어요(${r.status}) - 따라가지 않아요`;
   if (r.code === "TIMEOUT") return "시간 안에 답하지 않았어요";
   if (r.code === "NETWORK") return "연결하지 못했어요";
   return `${r.code}${r.status === undefined ? "" : `(${r.status})`}`;
@@ -124,7 +124,7 @@ export async function probeGitLab(o: { baseUrl: string; projectPath: string; tok
       return true;
     }
     // 판을 몰라 v4 → v3 를 차례로 물을 때, 앞 판의 인증 실패(401) 같은 이유를 뒤 판의 404(그 판이 없음)가 덮지 않게 한다.
-    const why = r.ok ? "응답이 GitLab 프로젝트 모양이 아니에요" : r.status === 404 ? "프로젝트를 찾지 못했어요(404) — 경로·권한을 확인하세요" : failReason(r);
+    const why = r.ok ? "응답이 GitLab 프로젝트 모양이 아니에요" : r.status === 404 ? "프로젝트를 찾지 못했어요(404) - 경로·권한을 확인하세요" : failReason(r);
     if (projectWhy === "" || r.ok || r.status !== 404) projectWhy = why;
     return false;
   };
@@ -138,12 +138,12 @@ export async function probeGitLab(o: { baseUrl: string; projectPath: string; tok
     }
   }
   const gitRangeOnly = gitRangeOnlyOf(api, serverVersion);
-  if (api === "v3") notes.push("이 Orbit 의 이슈 가져오기·댓글은 v4 경로만 불러요 — 이 서버에서는 가져오기가 안 돼요(호스트 없이 도는 git 범위 경로는 그대로)");
-  if (gitRangeOnly === true) notes.push(`GitLab 8.11 미만${serverVersion === null ? "일 수 있어요(버전을 알려 주지 않아요)" : "이에요"} — MR·파이프라인 연동을 약속하지 않아요. git 범위 경로로 검사·카드·머지 게이트를 써요`);
-  notes.push("쓰기 권한(댓글·상태 남기기)은 써 보지 않았어요 — 써 보면 서버에 흔적이 남아요");
+  if (api === "v3") notes.push("이 Orbit 의 이슈 가져오기·댓글은 v4 경로만 불러요 - 이 서버에서는 가져오기가 안 돼요(호스트 없이 도는 git 범위 경로는 그대로)");
+  if (gitRangeOnly === true) notes.push(`GitLab 8.11 미만${serverVersion === null ? "일 수 있어요(버전을 알려 주지 않아요)" : "이에요"} - MR·파이프라인 연동을 약속하지 않아요. git 범위 경로로 검사·카드·머지 게이트를 써요`);
+  notes.push("쓰기 권한(댓글·상태 남기기)은 써 보지 않았어요 - 써 보면 서버에 흔적이 남아요");
   const p = project as Record<string, unknown> | null;
   if (api === "unknown" || p === null) {
-    const why = `프로젝트를 읽지 못해 확인하지 못했어요${projectWhy === "" ? "" : ` — ${projectWhy}`}`;
+    const why = `프로젝트를 읽지 못해 확인하지 못했어요${projectWhy === "" ? "" : ` - ${projectWhy}`}`;
     return { at, apiVersion: api, serverVersion, gitRangeOnly, project: { state: "unknown", reason: projectWhy === "" ? "API 판을 알 수 없어요" : projectWhy }, caps: unknownAll(why), write: "unknown", notes };
   }
 
@@ -161,12 +161,12 @@ export async function probeGitLab(o: { baseUrl: string; projectPath: string; tok
   }
   let commitStatus: CapResult;
   const branch = typeof p.default_branch === "string" && p.default_branch !== "" ? p.default_branch : null;
-  if (branch === null) commitStatus = { state: "unknown", reason: "기본 가지가 없어(빈 저장소) 확인하지 못했어요" };
+  if (branch === null) commitStatus = { state: "unknown", reason: "기본 branch 가 없어(빈 저장소) 확인하지 못했어요" };
   else {
     const b = await get(`${base}/repository/branches/${encodeURIComponent(branch)}`);
     const bv = parsed(b);
     const sha = isObj(bv) && isObj(bv.commit) && typeof bv.commit.id === "string" && /^[0-9a-f]{40}$/.test(bv.commit.id) ? bv.commit.id : null;
-    commitStatus = sha === null ? { state: "unknown", reason: `기본 가지 머리 커밋을 읽지 못해 확인하지 못했어요${b.ok ? "" : ` — ${failReason(b)}`}` } : listCap(await get(`${base}/repository/commits/${sha}/statuses?per_page=1`), "commitStatus").cap;
+    commitStatus = sha === null ? { state: "unknown", reason: `기본 branch 머리 커밋을 읽지 못해 확인하지 못했어요${b.ok ? "" : ` - ${failReason(b)}`}` } : listCap(await get(`${base}/repository/commits/${sha}/statuses?per_page=1`), "commitStatus").cap;
   }
   const pipelines = listCap(await get(`${base}/pipelines?per_page=1`), "pipelines").cap;
   return {

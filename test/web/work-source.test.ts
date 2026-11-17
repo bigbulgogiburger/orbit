@@ -44,10 +44,10 @@ test("목록 출처 칩: GitHub·GitLab·Jira 는 이름과 원본 번호를 짧
     assert.equal(chip.props.title, ref);
   }
   assert.equal(text(SourceChip({ w: work("gitlab", null) })), "GitLab", "번호가 없으면 이름만");
-  assert.equal(SourceChip({ w: work("local", null) }), null, "직접 만든 일감에는 출처 칩이 없다");
+  assert.equal(SourceChip({ w: work("local", null) }), null, "직접 만든 이슈에는 출처 칩이 없다");
 });
 
-test("목록 줄(Row)은 출처 칩을 그린다 — 들여온 일감을 목록에서 알아볼 수 있다", () => {
+test("목록 줄(Row)은 출처 칩을 그린다 - 들여온 이슈를 목록에서 알아볼 수 있다", () => {
   const { Row, SourceChip } = load();
   const w = work("github", "github:o/n#3");
   const row = Row({ w, projectName: "알파" });

@@ -55,7 +55,7 @@ export async function removePrivate(app: App, dir: string, projectId: string): P
     await rm(dir, { recursive: true, force: true, maxRetries: 3 });
   }
   catch {
-    notify(app, { projectId, kind: "observe.cleanup", severity: "urgent", title: "관측 인증 임시 파일을 지우지 못했어요", body: "Orbit 설정 폴더의 observe-tmp 를 전체 owner 가 확인하세요. 남은 파일은 개인 권한으로 보호돼 있어요.", dedupeKey: `observe-cleanup:${dir}` });
+    notify(app, { projectId, kind: "observe.cleanup", severity: "urgent", title: "모니터링 인증 임시 파일을 지우지 못했어요", body: "Orbit 설정 폴더의 observe-tmp 를 전체 owner 가 확인하세요. 남은 파일은 개인 권한으로 보호돼 있어요.", dedupeKey: `observe-cleanup:${dir}` });
     throw new OrbitError("HOLD", "인증 임시 파일 정리 실패");
   }
 }

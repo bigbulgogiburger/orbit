@@ -97,7 +97,7 @@ export const AGENT_PURPOSE: ClarifyPurpose = {
     return agentDraft(merged, { look, notes: lookNote });
   },
   fallbackDraft(slots) {
-    return agentDraft(slots, { notes: "두뇌 답을 받지 못해 지금까지 정한 내용으로 초안을 만들었어요. 빈 칸을 채워 주세요." });
+    return agentDraft(slots, { notes: "모델 답을 받지 못해 지금까지 정한 내용으로 초안을 만들었어요. 빈 칸을 채워 주세요." });
   },
 };
 
@@ -132,7 +132,7 @@ const firstLine = (v: string | undefined): string => (v ?? "").split("\n").map((
 function workDraft(slots: Slots, extra: { title?: string; memo?: string; kind?: string; priority?: string; openQuestions?: string[]; notes?: string }): WorkDraft {
   const openQuestions = extra.openQuestions ?? [];
   return {
-    title: (extra.title ?? firstLine(slots.goal)) || "새 일감",
+    title: (extra.title ?? firstLine(slots.goal)) || "새 이슈",
     body: workBody(slots, extra.memo ?? "", openQuestions),
     kind: extra.kind ?? "task",
     priority: extra.priority ?? ((PRIORITIES as readonly string[]).includes(slots.priority ?? "") ? (slots.priority as string) : "P3"),
@@ -144,7 +144,7 @@ function workDraft(slots: Slots, extra: { title?: string; memo?: string; kind?: 
 
 export const WORK_PURPOSE: ClarifyPurpose = {
   id: "work",
-  label: "일감 만들기",
+  label: "이슈 만들기",
   slots: WORK_SLOTS,
   tools: "repo-read",
   mayAnswer: true,
@@ -166,14 +166,14 @@ export const WORK_PURPOSE: ClarifyPurpose = {
     const d = object(v, ["title", "body", "kind", "priority", "openQuestions"]);
     const title = d.title === undefined || d.title === null ? undefined : brainText(d.title, env, TITLE_MAX);
     const memo = d.body === undefined || d.body === null ? "" : brainText(d.body, env, 8000);
-    if (d.kind !== undefined && !(WORK_KINDS as readonly unknown[]).includes(d.kind)) throw new OrbitError("BAD_INPUT", "일감 종류가 틀려요");
+    if (d.kind !== undefined && !(WORK_KINDS as readonly unknown[]).includes(d.kind)) throw new OrbitError("BAD_INPUT", "이슈 종류가 틀려요");
     if (d.priority !== undefined && !(PRIORITIES as readonly unknown[]).includes(d.priority)) throw new OrbitError("BAD_INPUT", "우선순위가 틀려요");
     if (d.openQuestions !== undefined && (!Array.isArray(d.openQuestions) || d.openQuestions.length > 10)) throw new OrbitError("BAD_INPUT", "열린 질문은 10개 이하 목록이어야 해요");
     const openQuestions = ((d.openQuestions ?? []) as unknown[]).map((q) => brainText(q, env, 500));
     return workDraft(slots, { title, memo, kind: d.kind as string | undefined, priority: d.priority as string | undefined, openQuestions });
   },
   fallbackDraft(slots) {
-    return workDraft(slots, { notes: "두뇌 답을 받지 못해 지금까지 정한 내용으로 초안을 만들었어요. 확인하고 고쳐 주세요." });
+    return workDraft(slots, { notes: "모델 답을 받지 못해 지금까지 정한 내용으로 초안을 만들었어요. 확인하고 고쳐 주세요." });
   },
 };
 
@@ -204,5 +204,5 @@ export const missingRequired = (p: ClarifyPurpose, slots: Slots): Slot[] => p.sl
 
 /** 서버가 칸 값으로 만드는 요약 — 두뇌 글이 아니다. */
 export function summaryOf(p: ClarifyPurpose, slots: Slots): string {
-  return p.slots.map((s) => `${s.label}: ${(slots[s.key] ?? "").trim() || (s.required ? NEEDS_CHECK : "—")}`).join("\n");
+  return p.slots.map((s) => `${s.label}: ${(slots[s.key] ?? "").trim() || (s.required ? NEEDS_CHECK : "-")}`).join("\n");
 }

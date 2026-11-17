@@ -96,7 +96,7 @@ test("프로젝트 이름이 바뀌어 화면이 달라지면 옛 카드는 대�
   assert.equal(w.allowed(), false);
 });
 
-test("켜기와 끄기는 서로 다른 카드다 — 끄기 승인을 적용하면 꺼진다", () => {
+test("켜기와 끄기는 서로 다른 카드다 - 끄기 승인을 적용하면 꺼진다", () => {
   const w = world();
   const on = requestUnattendedLocal(w.app, w.project.id, true, "test");
   const off = requestUnattendedLocal(w.app, w.project.id, false, "test");
@@ -180,14 +180,14 @@ test("끄기 카드는 프로젝트가 보관된 뒤에도 적용된다(끄기�
   assert.equal(getProject(w.app, w.project.id).allowUnattendedLocal, false);
 });
 
-test("ORB-185 무인 실행 카드 문구가 실행 장소 화면과 같다 — docker 만 격리, ssh 는 격리 아님", () => {
+test("ORB-185 무인 실행 카드 문구가 실행 환경 화면과 같다 - docker 만 격리, ssh 는 격리 아님", () => {
   const w = world();
   const body = requestUnattendedLocal(w.app, w.project.id, true, "test").body;
-  assert.match(body, /격리 실행 장소\(docker\)를 붙이면/);
-  assert.match(body, /ssh 는 두뇌만 원격이고 검사는 이 PC 라 격리가 아니에요/);
+  assert.match(body, /격리 실행 환경\(docker\)을 붙이면/);
+  assert.match(body, /ssh 는 모델만 원격이고 검사는 이 PC 라 격리가 아니에요/);
 });
 
-test("ORB-185 reject: 무인 실행 카드는 ssh 를 격리 실행 장소로 말하지 않는다", () => {
+test("ORB-185 reject: 무인 실행 카드는 ssh 를 격리 실행 환경으로 말하지 않는다", () => {
   const w = world();
   assert.doesNotMatch(requestUnattendedLocal(w.app, w.project.id, true, "test").body, /Docker·SSH/);
 });

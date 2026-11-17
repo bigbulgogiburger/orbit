@@ -43,7 +43,7 @@ function reaches(entry: string, target: string): string[] | null {
   return walk(entry, [entry]);
 }
 
-test("검사·리뷰 코드(src/runner)는 실행 때 두뇌 칸(brains/registry.ts)에 닿지 않는다 — 증명 안 된 두뇌 칸 프로필이 리뷰·자동 검사에 쓰일 길이 없다", () => {
+test("검사·리뷰 코드(src/runner)는 실행 때 모델 칸(brains/registry.ts)에 닿지 않는다 - 증명 안 된 모델 칸 프로필이 리뷰·자동 검사에 쓰일 길이 없다", () => {
   const runner = join(SRC, "runner");
   const files = readdirSync(runner).filter((f) => f.endsWith(".ts"));
   assert.ok(files.includes("review.ts") && files.includes("check.ts"), "시험 전제: 검사·리뷰 파일이 있다");
@@ -54,10 +54,10 @@ test("검사·리뷰 코드(src/runner)는 실행 때 두뇌 칸(brains/registry
   assert.deepEqual(bad, []);
   // 글자로 만든 경로의 동적 import 는 따라갈 수 없다 — 두뇌 칸 파일 이름이 나오기만 해도 막는다.
   const named = files.filter((f) => /registry(\.ts)?["'`]/.test(readFileSync(join(runner, f), "utf8")));
-  assert.deepEqual(named, [], "src/runner 에 두뇌 칸(registry) 경로가 글자로 나온다");
+  assert.deepEqual(named, [], "src/runner 에 모델 칸(registry) 경로가 글자로 나온다");
 });
 
-test("reject: 판정기가 실행 때 남는 import 를 따라간다 — 타입만 가져오면 닿지 않은 것으로, 값을 가져오면 닿은 것으로 본다", () => {
+test("reject: 판정기가 실행 때 남는 import 를 따라간다 - 타입만 가져오면 닿지 않은 것으로, 값을 가져오면 닿은 것으로 본다", () => {
   // codex.ts 는 registry.ts 를 타입으로만 가져온다(import type) — 실행 때는 닿지 않는다.
   assert.equal(reaches(join(SRC, "brains", "codex.ts"), REGISTRY), null);
   // skills/summary.ts 는 getBrain 을 값으로 가져온다 — 닿는다(판정기가 진짜 import 를 본다는 대조).

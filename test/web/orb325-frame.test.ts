@@ -21,7 +21,7 @@ const pageHeader = (): string => {
   return c.slice(c.indexOf("export function PageHeader"), c.indexOf("export function Section"));
 };
 
-test("ORB-325 1(Major) 머리 단추 묶음은 폭 상한 안에서 접힌다 — 꺼진 이유 줄 길이만큼 넓어져 제목·부제를 5px 로 누르지 않는다", () => {
+test("ORB-325 1(Major) 머리 단추 묶음은 폭 상한 안에서 접힌다 - 꺼진 이유 줄 길이만큼 넓어져 제목·부제를 5px 로 누르지 않는다", () => {
   const head = pageHeader();
   const actions = /\{actions && <div className="([^"]*)">\{actions\}<\/div>\}/.exec(head);
   assert.ok(actions, "머리 단추 묶음을 찾지 못했다");
@@ -31,24 +31,24 @@ test("ORB-325 1(Major) 머리 단추 묶음은 폭 상한 안에서 접힌다 �
   assert.match(head, /<div className="flex min-w-0 items-start gap-4 lg:flex-1">\n\s*\{icon\}/, "제목 칸이 남은 폭을 차지하지 않는다");
 });
 
-test("ORB-325 1·10 머리 바로 아래 이유 줄(p)은 단추들 아래 오른쪽 한 줄 — 일감 화면 「새 일감」 이유가 부제를 세 줄로 누르지 않는다", () => {
+test("ORB-325 1·10 머리 바로 아래 이유 줄(p)은 단추들 아래 오른쪽 한 줄 - 이슈 화면 「새 이슈」 이유가 부제를 세 줄로 누르지 않는다", () => {
   const head = pageHeader();
   const actions = /\{actions && <div className="([^"]*)">\{actions\}<\/div>\}/.exec(head)!;
   for (const cls of ["[&>p]:order-last", "[&>p]:basis-full", "[&>p]:text-right", "justify-end"]) assert.ok(actions[1]!.split(" ").includes(cls), `머리 묶음에 ${cls} 가 없다`);
   // 일감 화면: 이유 줄이 머리 단추 묶음의 바로 아래 자식(위 규칙이 닿는 자리)
   const w = ui("pages/work.tsx");
-  assert.match(w, /<Plus \/> 새 일감\n\s*<\/Button>\n[^\n]*\n\s*<Why id="work-new-why" why=\{dir\.projects\.length === 0 \? WORK_NEED_PROJECT\.why : null\} \/>\n\s*<\/>/);
+  assert.match(w, /<Plus \/> 새 이슈\n\s*<\/Button>\n[^\n]*\n\s*<Why id="work-new-why" why=\{dir\.projects\.length === 0 \? WORK_NEED_PROJECT\.why : null\} \/>\n\s*<\/>/);
   // 일감 부제의 가운뎃점 덩어리는 한 줄 — 둘째 줄이 '·끝내요.'로 시작하지 않게(묶음 때 실제 1280 화면에서 확인, break-keep 은 '·' 앞 꺾기를 못 막음)
   assert.match(ui("pages/work.tsx"), /사람은 <span className="whitespace-nowrap">만들고·막고·끝내요\.<\/span>/);
   // 하트비트: 머리 단추와 이유는 FormActions 한 묶음(ORB-316 persons 3) — 그 묶음이 폭 상한 안에 든다
-  formActionsAround(ui("pages/heartbeat.tsx"), "<CalendarClock /> 점검 더하기");
+  formActionsAround(ui("pages/heartbeat.tsx"), "<CalendarClock /> 점검 추가");
 });
 
-test("ORB-325 2 홈 요약 칩 부제: 좁은 폭(두 칸 격자)에서는 띄어쓰기에서 접어 칩 테두리 안에 — nowrap 넘침 없음", () => {
+test("ORB-325 2 홈 요약 칩 부제: 좁은 폭(두 칸 격자)에서는 띄어쓰기에서 접어 칩 테두리 안에 - nowrap 넘침 없음", () => {
   const h = ui("pages/home.tsx");
   const pill = h.slice(h.indexOf("function SummaryPill"), h.indexOf("const FILTERS"));
   assert.match(pill, /<span className="text-\[11px\] break-keep text-muted-foreground sm:whitespace-nowrap">\{label\}<\/span>/);
-  assert.doesNotMatch(pill, /"text-\[11px\] whitespace-nowrap/, "좁은 폭에서도 nowrap — '막힘·빈틈 15 · 경보 55' 가 칩 밖으로");
+  assert.doesNotMatch(pill, /"text-\[11px\] whitespace-nowrap/, "좁은 폭에서도 nowrap - '막힘·미확인 항목 15 · 알림 55' 가 칩 밖으로");
   assert.match(pill, /"flex min-w-0 items-center gap-2\.5 rounded-2xl/, "칩(격자 칸)이 글 길이만큼 넓어진다");
   assert.match(pill, /<span className="flex min-w-0 flex-col leading-tight">/);
 });
@@ -63,17 +63,17 @@ test("ORB-325 3 실행 기록 보류·실패 줄: 이유 문장은 말줄임으�
   assert.match(r, /const wrap = runHeadWraps\(r\);/);
   assert.match(r, /<div className=\{wrap \? "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0\.5" : "flex min-w-0 items-center gap-2"\}>/);
   assert.match(r, /<span className=\{wrap \? "min-w-0 flex-\[1_1_12rem\] break-keep text-sm text-muted-foreground \[overflow-wrap:anywhere\]" : "truncate text-sm text-muted-foreground"\} title=\{wrap \? undefined : line\.text\}>/);
-  assert.doesNotMatch(r, /<span className="truncate text-sm text-muted-foreground" title=\{line\.text\}>/, "모든 줄을 말줄임 — 보류 이유가 '예' 한 글자로");
+  assert.doesNotMatch(r, /<span className="truncate text-sm text-muted-foreground" title=\{line\.text\}>/, "모든 줄을 말줄임 - 보류 이유가 '예' 한 글자로");
 });
 
-test("ORB-325 4·5 예산 사건 줄: 이름·지표를 말줄임으로 자르지 않는다('uat-budg…'·'전체 · 실…') — 좁으면 다음 줄로", () => {
+test("ORB-325 4·5 예산 사건 줄: 이름·지표를 말줄임으로 자르지 않는다('uat-budg…'·'전체 · 실…') - 좁으면 다음 줄로", () => {
   const b = ui("pages/budget.tsx");
   const row = b.slice(b.indexOf("{o.incidents.map((i) => ("), b.indexOf("<When iso={i.openedAt}"));
   assert.match(row, /<span className="min-w-0 flex-\[1_1_12rem\] break-keep text-sm font-medium \[overflow-wrap:anywhere\]">\n\s*\{i\.scopeName\}\n\s*\{i\.metric && <span className="text-muted-foreground"> · \{METRIC\[i\.metric\]\}<\/span>\}/);
   assert.doesNotMatch(row, /truncate/, "사건 이름 칸이 다시 말줄임");
 });
 
-test("ORB-325 6 SI/SM 공수 탭: 꺼진 「확정 카드 받기」 이유는 단추 아래 오른쪽(FormActions) — 왼쪽 거르기 칸 아래가 아니다", () => {
+test("ORB-325 6 SI/SM 공수 탭: 꺼진 「확정 카드 받기」 이유는 단추 아래 오른쪽(FormActions) - 왼쪽 거르기 칸 아래가 아니다", () => {
   const s = ui("pages/sism.tsx");
   const box = formActionsAround(s, "<Receipt /> 확정 카드 받기");
   assert.match(box, /^<FormActions className="ml-auto">\n\s*<ActionButton\n\s*size="sm"\n\s*className="rounded-full"\n\s*disabled=\{confirmWhy !== null\}\n\s*disabledReason=\{confirmWhy\}/);
@@ -82,25 +82,25 @@ test("ORB-325 6 SI/SM 공수 탭: 꺼진 「확정 카드 받기」 이유는 �
 test("ORB-325 7 에이전트 만들기 '설명해서 만들기' 탭: 꺼진 「대화 시작」 이유는 단추 아래 오른쪽(양식 탭과 같은 FormActions)", () => {
   const a = ui("components/agent-builder.tsx");
   const box = formActionsAround(a, "대화 시작\n");
-  assert.match(box, /disabledReason=\{text\.trim\(\) === "" \? "어떤 에이전트가 필요한지 적으면 시작할 수 있어요" : "대화할 두뇌를 골라 주세요"\}/);
+  assert.match(box, /disabledReason=\{text\.trim\(\) === "" \? "어떤 에이전트가 필요한지 적으면 시작할 수 있어요" : "대화할 모델을 골라 주세요"\}/);
   assert.doesNotMatch(a, /<div className="flex flex-wrap items-center justify-end gap-2">\n\s*<ActionButton className="rounded-full px-5"/, "이유 줄이 text-align start 로 창 왼쪽 끝에");
 });
 
-test("ORB-325 8 실행 장소 '새 장소' 양식: 340px 곁 칸에서 한 열 — 이미지·docker context 예시 글이 잘리지 않는다", () => {
+test("ORB-325 8 실행 환경 '새 장소' 양식: 340px 곁 칸에서 한 열 - 이미지·docker context 예시 글이 잘리지 않는다", () => {
   const e = ui("pages/exec.tsx");
   const add = e.slice(e.indexOf("function AddLocation"), e.indexOf("export function ExecPage"));
   assert.match(e, /lg:grid-cols-\[minmax\(0,1fr\)_340px\]/, "곁 칸 폭이 바뀌면 이 시험을 다시 본다");
   assert.equal((add.match(/<SpecForm\n/g) ?? []).length, 2);
-  assert.doesNotMatch(add, /columns=\{2\}/, "곁 칸에서 두 열 — 칸이 140px 로 좁아 예시가 잘린다");
+  assert.doesNotMatch(add, /columns=\{2\}/, "곁 칸에서 두 열 - 칸이 140px 로 좁아 예시가 잘린다");
 });
 
-test("ORB-325 8·9 고정폭 입력칸의 한국어 자리표시 글은 비례 글꼴 — 고정폭은 값(id·번호·주소)에만", () => {
+test("ORB-325 8·9 고정폭 입력칸의 한국어 자리표시 글은 비례 글꼴 - 고정폭은 값(id·번호·주소)에만", () => {
   assert.match(ui("components/spec-form.tsx"), /className=\{cn\(f\.mono && "font-mono text-\[13px\] placeholder:font-sans"\)\}/);
   const hc = ui("components/host-changes.tsx");
   assert.match(hc, /placeholder=\{kind === "github" \? "번호\(#7\) 또는 PR 주소" : "번호\(!3\) 또는 MR 주소"\} className="h-8 font-mono text-xs placeholder:font-sans" \/>/);
 });
 
-test("ORB-325 댓글 1 하트비트 머리(1440 viewer·approver): 이유 줄 두 개가 묶음을 넓혀 부제를 230px 기둥으로 접지 않는다 — 머리 틀의 폭 상한이 하트비트 머리에 닿는다", () => {
+test("ORB-325 댓글 1 하트비트 머리(1440 viewer·approver): 이유 줄 두 개가 묶음을 넓혀 부제를 230px 기둥으로 접지 않는다 - 머리 템플릿의 폭 상한이 하트비트 머리에 닿는다", () => {
   const h = ui("pages/heartbeat.tsx");
   // 하트비트는 머리 단추·이유를 PageHeader actions 로 넘긴다(따로 만든 머리가 아니다) — 그래서 위 1번 폭 상한이 그대로 듣는다
   const head = h.slice(h.indexOf("<PageHeader\n        title=\"하트비트\""), h.indexOf("<EstopPanel"));
@@ -109,8 +109,8 @@ test("ORB-325 댓글 1 하트비트 머리(1440 viewer·approver): 이유 줄 �
   assert.match(pageHeader(), /lg:max-w-\[min\(36rem,60%\)\]/);
 });
 
-test("ORB-325 댓글 2 두뇌 화면 머리 「두뇌 더하기」 꺼진 이유: 본문 왼쪽 끝이 아니라 머리 단추 아래 오른쪽(이유 줄 자리), 단추가 그 줄을 가리킨다", () => {
+test("ORB-325 댓글 2 모델 화면 머리 「모델 추가」 꺼진 이유: 본문 왼쪽 끝이 아니라 머리 단추 아래 오른쪽(이유 줄 자리), 단추가 그 줄을 가리킨다", () => {
   const b = ui("pages/brains.tsx");
   assert.doesNotMatch(b, /\{!owner && <p className="text-xs text-muted-foreground">\{OWNER_ONLY_REASON\}<\/p>\}/, "이유가 머리 밖 본문 왼쪽 끝에");
-  assert.match(b, /onClick=\{\(\) => openCreate\("brain"\)\} aria-describedby=\{owner \? undefined : "brain-add-why"\}>\n\s*<Plus \/> 두뇌 더하기\n\s*<\/Button>\n\s*<Why id="brain-add-why" why=\{owner \? null : OWNER_ONLY_REASON\} \/>\n\s*<\/>\n\s*\}\n\s*\/>/);
+  assert.match(b, /onClick=\{\(\) => openCreate\("brain"\)\} aria-describedby=\{owner \? undefined : "brain-add-why"\}>\n\s*<Plus \/> 모델 추가\n\s*<\/Button>\n\s*<Why id="brain-add-why" why=\{owner \? null : OWNER_ONLY_REASON\} \/>\n\s*<\/>\n\s*\}\n\s*\/>/);
 });

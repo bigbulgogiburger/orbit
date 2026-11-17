@@ -69,7 +69,7 @@ async function repoWithPassedReceipt(): Promise<NonNullable<typeof shared>> {
   addRepo(app, { repoDir: dir, actor: "test" }); // 저장소 승인(config.json)
   const out = await runCheck({ repoDir: dir, home, env: { ...process.env }, base, head });
   assert.equal(out.kind, "receipt");
-  if (out.kind !== "receipt") throw new Error("영수증 없음");
+  if (out.kind !== "receipt") throw new Error("검사 기록 없음");
   assert.equal(out.receipt.result, "passed");
   app.db.close();
   shared = { repo: dir, receiptId: out.receipt.id, tree: out.receipt.subject.tree, head, home };
@@ -107,7 +107,7 @@ function delegated(w: World, brainName: string, o: { status?: "succeeded" | "fai
 
 const summaryRuns = (app: App): Run[] => listRuns(app, { limit: 1000 }).filter((r) => r.kind === "skill-summary");
 
-test("요약 run 은 YAML 답도 한 장짜리 꾸러미로 제안한다 — 두뇌 요청 형식과 별도 원장은 유지", async () => {
+test("요약 run 은 YAML 답도 한 장짜리 꾸러미로 제안한다 - 모델 요청 형식과 별도 원장은 유지", async () => {
   const w = await world();
   const text = "---\nname: yaml-summary\ndescription: YAML 요약\n---\n1. 확인\n";
   brain(w.app, "fake-yaml", { scenario: "ok", reply: text });
@@ -137,7 +137,7 @@ test("ORB88 r2: codex 샌드박스 실패는 스킬 요약을 보류하고 저�
   w.app.db.close();
 });
 
-test("검사를 통과한 위임 run 이 같은 에이전트에서 되풀이되면(2개째) 요청 줄만 남고(두뇌 안 부름), 틱이 집으면 별도 skill-summary run 이 스킬 제안·카드를 만든다", async () => {
+test("검사를 통과한 위임 run 이 같은 에이전트에서 되풀이되면(2개째) 요청 줄만 남고(모델 안 부름), 틱이 집으면 별도 skill-summary run 이 스킬 제안·카드를 만든다", async () => {
   const w = await world();
   brain(w.app, "fake-skill", { scenario: "ok", reply: SKILL });
   const first = delegated(w, "fake-skill");
@@ -145,7 +145,7 @@ test("검사를 통과한 위임 run 이 같은 에이전트에서 되풀이되�
   const d = delegated(w, "fake-skill");
   assert.equal(getSkillRequest(w.app, d.id)?.status, "queued");
   assert.deepEqual(getSkillRequest(w.app, d.id)?.evidenceRunIds, [d.id, first.id]);
-  assert.equal(summaryRuns(w.app).length, 0, "run 끝 리스너 안에서 두뇌를 불렀다");
+  assert.equal(summaryRuns(w.app).length, 0, "run 끝 리스너 안에서 모델을 불렀다");
   const before = seen.length;
   const p = startQueued(w.app);
   assert.ok(p !== null);
@@ -172,7 +172,7 @@ test("검사를 통과한 위임 run 이 같은 에이전트에서 되풀이되�
   await assert.rejects(requestSkillProposal(w.app, d.id, "person:x"), /이미 스킬을 제안했어요/);
 });
 
-test("입장 검사에서 막히면(ESTOP·예산 흉내) 요약 run 이 held 로 이유를 남기고 두뇌를 부르지 않는다 — 풀린 뒤 사람이 다시 요청하면 된다", async () => {
+test("사전 검사에서 막히면(ESTOP·예산 흉내) 요약 run 이 held 로 이유를 남기고 모델을 부르지 않는다 - 풀린 뒤 사람이 다시 요청하면 된다", async () => {
   const w = await world();
   brain(w.app, "fake-skill", { scenario: "ok", reply: SKILL });
   delegated(w, "fake-skill"); // ORB-200: 자동 요청은 되풀이(2개째)부터
@@ -189,7 +189,7 @@ test("입장 검사에서 막히면(ESTOP·예산 흉내) 요약 run 이 held �
     assert.equal(sr.outcome, "TEST_ESTOP");
     assert.match(String(sr.error), /시험용 비상 정지/);
     assert.equal(sr.usage, null);
-    assert.equal(seen.length, before, "막혔는데 두뇌를 불렀다");
+    assert.equal(seen.length, before, "막혔는데 모델을 불렀다");
     assert.equal(getSkillRequest(w.app, d.id)?.status, "held");
     assert.equal(listSkills(w.app).length, 0);
   } finally {
@@ -200,7 +200,7 @@ test("입장 검사에서 막히면(ESTOP·예산 흉내) 요약 run 이 held �
   assert.equal(summaryRuns(w.app).length, 2, "막힌 요약 run 과 새 요약 run 이 따로 남아야 한다");
 });
 
-test("reject: 두뇌 답은 자료 — SKILL.md 가 아니거나·이름 모양 위반·비밀이 들면 거절(요약 run failed, 스킬 없음)", async () => {
+test("reject: 모델 답은 자료 - SKILL.md 가 아니거나·이름 모양 위반·비밀이 들면 거절(요약 run failed, 스킬 없음)", async () => {
   const w = await world();
   const replies: [string, string][] = [
     ["prose", "다 했습니다! 재시도 로직을 잘 넣었어요."],
@@ -218,10 +218,10 @@ test("reject: 두뇌 답은 자료 — SKILL.md 가 아니거나·이름 모양 
     assert.equal(sr.outcome, "skill-rejected");
     assert.equal(getSkillRequest(w.app, d.id)?.status, "failed");
   }
-  assert.equal(listSkills(w.app).length, 0, "규칙을 어긴 두뇌 답이 스킬 제안이 됐다");
+  assert.equal(listSkills(w.app).length, 0, "규칙을 어긴 모델 답이 스킬 제안이 됐다");
 });
 
-test("두뇌가 끝내지 못하면(실패·스트림 잘림) held — 요약은 읽기 전용으로 돌아 쓰기 시나리오도 완료가 아니다", async () => {
+test("모델이 끝내지 못하면(실패·스트림 잘림) held - 요약은 읽기 전용으로 돌아 쓰기 시나리오도 완료가 아니다", async () => {
   const w = await world();
   for (const [name, scenario, permission] of [
     ["fail", "fail", "read-only"],
@@ -238,7 +238,7 @@ test("두뇌가 끝내지 못하면(실패·스트림 잘림) held — 요약은
   assert.equal(listSkills(w.app).length, 0);
 });
 
-test("두뇌에게 저장소를 주지 않는다 — 빈 임시 폴더에서 돌고 끝나면 지운다, 기록은 [자료] 울타리 안에", async () => {
+test("모델에게 저장소를 주지 않는다 - 빈 임시 폴더에서 돌고 끝나면 지운다, 기록은 [자료] 울타리 안에", async () => {
   const w = await world();
   brain(w.app, "fake-skill", { scenario: "ok", reply: SKILL });
   const d = delegated(w, "fake-skill");
@@ -256,28 +256,28 @@ test("두뇌에게 저장소를 주지 않는다 — 빈 임시 폴더에서 돌
   assert.match(call.prompt, new RegExp(w.receiptId));
 });
 
-test("reject: 대상이 아닌 run — 실패한 위임·위임 아닌 run 은 요청이 생기지 않고, 통과 영수증을 못 찾으면 요약하지 않는다", async () => {
+test("reject: 대상이 아닌 run - 실패한 위임·위임 아닌 run 은 요청이 생기지 않고, 통과 검사 기록을 못 찾으면 요약하지 않는다", async () => {
   const w = await world();
   brain(w.app, "fake-skill", { scenario: "ok", reply: SKILL });
   const failed = delegated(w, "fake-skill", { status: "failed" });
   assert.equal(getSkillRequest(w.app, failed.id), null);
-  await assert.rejects(requestSkillProposal(w.app, failed.id, "person:owner"), /성공한 맡기기 run/);
+  await assert.rejects(requestSkillProposal(w.app, failed.id, "person:owner"), /성공한 위임 run/);
   const watch = startRun(w.app, { kind: "watch", projectId: w.projectId, brain: "fake-skill" });
   endRun(w.app, watch.id, { status: "succeeded", outcome: "ok", refs: { receiptIds: [w.receiptId] } });
   assert.equal(getSkillRequest(w.app, watch.id), null);
-  await assert.rejects(requestSkillProposal(w.app, watch.id, "person:owner"), /맡기기 run 만/);
+  await assert.rejects(requestSkillProposal(w.app, watch.id, "person:owner"), /위임 run 만/);
   delegated(w, "fake-skill"); // ORB-200: 자동 요청은 되풀이(2개째)부터 — 앞선 통과 run 하나
   const ghost = delegated(w, "fake-skill", { receiptIds: ["rcpt-ghost-0000"] });
   assert.equal(getSkillRequest(w.app, ghost.id)?.status, "queued");
   const before = seen.length;
   const res = await startQueued(w.app);
   assert.equal(res?.outcome, "refused");
-  assert.match(String(res?.reason), /통과한 검사 영수증을 찾지 못했어요/);
+  assert.match(String(res?.reason), /통과한 검사 기록을 찾지 못했어요/);
   assert.equal(seen.length, before);
   assert.equal(summaryRuns(w.app).length, 0, "대상이 아닌데 요약 run 을 만들었다");
 });
 
-test("데몬이 내려가면 도는 요약을 멈춘다 — 멈춘 요약은 held(cancelled)로 남는다", async () => {
+test("데몬이 내려가면 도는 요약을 멈춘다 - 멈춘 요약은 held(cancelled)로 남는다", async () => {
   const w = await world();
   brain(w.app, "fake-hang", { scenario: "hang" });
   const d = delegated(w, "fake-hang");
@@ -289,7 +289,7 @@ test("데몬이 내려가면 도는 요약을 멈춘다 — 멈춘 요약은 hel
   assert.equal(getRun(w.app, String(res.runId)).outcome, "cancelled");
 });
 
-test("reject: 요약 중에 데몬이 죽은 뒤 — 요청 줄이 '진행 중'에 갇히지 않는다(요약 run 이 회수됐으면 실패로 닫고 다시 요청할 수 있다)", async () => {
+test("reject: 요약 중에 데몬이 죽은 뒤 - 요청 줄이 '진행 중'에 갇히지 않는다(요약 run 이 회수됐으면 실패로 닫고 다시 요청할 수 있다)", async () => {
   const w = await world();
   brain(w.app, "fake-skill", { scenario: "ok", reply: SKILL });
   delegated(w, "fake-skill"); // ORB-200: 아래 run 들이 리스너 요청 줄을 갖도록(자동 요청은 되풀이 2개째부터)
@@ -322,7 +322,7 @@ test("reject: 요약 중에 데몬이 죽은 뒤 — 요청 줄이 '진행 중'�
   endRun(w.app, live.id, { status: "cancelled", outcome: "test-cleanup" });
 });
 
-test("reject: 요약 지시에 비밀을 넣지 않는다 — 일감 글·run 요약의 토큰 모양·환경 비밀 값은 두뇌에게 보내기 전에 가린다", async () => {
+test("reject: 요약 지시에 비밀을 넣지 않는다 - 이슈 글·run 요약의 토큰 모양·환경 비밀 값은 모델에게 보내기 전에 가린다", async () => {
   const secret = "zq-summary-secret-5d1e";
   const w = await world({ ...ENV, MY_SERVICE_TOKEN: secret });
   brain(w.app, "fake-skill", { scenario: "ok", reply: SKILL });
@@ -333,12 +333,12 @@ test("reject: 요약 지시에 비밀을 넣지 않는다 — 일감 글·run �
   assert.equal(res.outcome, "proposed", res.reason ?? "");
   const call = seen[before];
   assert.ok(call !== undefined);
-  assert.equal(call.prompt.includes(ghp), false, "토큰 모양을 두뇌에게 보냈다");
-  assert.equal(call.prompt.includes(secret), false, "환경의 비밀 값을 두뇌에게 보냈다");
+  assert.equal(call.prompt.includes(ghp), false, "토큰 모양을 모델에게 보냈다");
+  assert.equal(call.prompt.includes(secret), false, "환경의 비밀 값을 모델에게 보냈다");
   assert.match(call.prompt, /배포 키는 \*\*\* 다/);
 });
 
-test("reject: 사람이 아닌 요청(trigger auto — 비대화형 CLI·두뇌·검사 자식)은 자동으로 기록돼 자동 전용 입장 검사(ESTOP)에 걸린다 — 사람 요청은 그대로(Codex r1)", async () => {
+test("reject: 사람이 아닌 요청(trigger auto - 비대화형 CLI·모델·검사 자식)은 자동으로 기록돼 자동 전용 사전 검사(ESTOP)에 걸린다 - 사람 요청은 그대로(Codex r1)", async () => {
   const w = await world();
   brain(w.app, "fake-auto", { scenario: "ok", reply: SKILL });
   // ORB-200 R1: 사람이 아닌 요청은 되풀이(같은 에이전트의 통과 run 2개)를 다시 센다 — 앞선 run 하나를 둬서 ESTOP 길까지 가게 한다.
@@ -374,7 +374,7 @@ test("reject: ORB95 r6 A summary prompt masks partial source text before another
 
 // ── ORB-200: 자동 요약은 "되풀이"가 근거일 때만 — 같은 프로젝트·같은 에이전트의 통과한 위임 run 이 이번 것 포함 2개 이상 ──
 
-test("ORB-200-skill 되풀이 세기 — 1개로는 요청 0, 2개째에 1 · 다른 에이전트·다른 프로젝트·담당 없음·실패 run 은 세지 않는다", async () => {
+test("ORB-200-skill 되풀이 세기 - 1개로는 요청 0, 2개째에 1 · 다른 에이전트·다른 프로젝트·담당 없음·실패 run 은 세지 않는다", async () => {
   const w = await world();
   brain(w.app, "fake-skill", { scenario: "ok", reply: SKILL });
   const other = createProject(w.app, { name: "다른 프로젝트" }, "test");
@@ -390,10 +390,10 @@ test("ORB-200-skill 되풀이 세기 — 1개로는 요청 0, 2개째에 1 · �
   assert.equal(q?.status, "queued");
   assert.equal(q?.trigger, "auto");
   assert.deepEqual(q?.evidenceRunIds, [a2.id, a1.id], "같은 에이전트·같은 프로젝트의 대상 run 만 세야 한다");
-  assert.equal(summaryRuns(w.app).length, 0, "리스너에서 두뇌를 불렀다");
+  assert.equal(summaryRuns(w.app).length, 0, "리스너에서 모델을 불렀다");
 });
 
-test("ORB-200-skill 자동 요약은 시작할 때 근거 run 들의 통과 영수증을 다시 센다 — 2개 미만이면 요약하지 않는다(두뇌·run 없음)", async () => {
+test("ORB-200-skill 자동 요약은 시작할 때 근거 run 들의 통과 검사 기록을 다시 센다 - 2개 미만이면 요약하지 않는다(모델·run 없음)", async () => {
   const w = await world();
   brain(w.app, "fake-skill", { scenario: "ok", reply: SKILL });
   const ghost = delegated(w, "fake-skill", { receiptIds: ["rcpt-ghost-0000"] });
@@ -403,12 +403,12 @@ test("ORB-200-skill 자동 요약은 시작할 때 근거 run 들의 통과 영�
   const res = await startQueued(w.app);
   assert.equal(res?.outcome, "refused");
   assert.match(String(res?.reason), /되풀이 근거가 모자라요/);
-  assert.equal(seen.length, before, "근거가 모자란데 두뇌를 불렀다");
+  assert.equal(seen.length, before, "근거가 모자란데 모델을 불렀다");
   assert.equal(summaryRuns(w.app).length, 0);
   assert.equal(getSkillRequest(w.app, d.id)?.status, "failed");
 });
 
-test("ORB-200-skill 사람 버튼은 그대로 run 하나가 근거 — 승인 요청 payload·본문에 그 run id", async () => {
+test("ORB-200-skill 사람 버튼은 그대로 run 하나가 근거 - 승인 요청 payload·본문에 그 run id", async () => {
   const w = await world();
   brain(w.app, "fake-skill", { scenario: "ok", reply: SKILL });
   const d = delegated(w, "fake-skill");
@@ -428,7 +428,7 @@ const oldRow = (w: World, runId: string, evidence: string | null): void => {
 };
 const skillCards = (w: World): number => (w.app.db.prepare("SELECT COUNT(*) AS n FROM approvals WHERE kind = 'skill-activate'").get() as { n: number }).n;
 
-test("ORB-200-R1 옛 모양 자동 줄(queued/auto/system + 근거 NULL) + 성공 run 1개 → 두뇌 부름 0 · 제안 0", async () => {
+test("ORB-200-R1 옛 모양 자동 줄(queued/auto/system + 근거 NULL) + 성공 run 1개 → 모델 부름 0 · 제안 0", async () => {
   const w = await world();
   brain(w.app, "fake-skill", { scenario: "ok", reply: SKILL });
   const d = delegated(w, "fake-skill");
@@ -438,7 +438,7 @@ test("ORB-200-R1 옛 모양 자동 줄(queued/auto/system + 근거 NULL) + 성�
   const res = await startQueued(w.app);
   assert.equal(res?.outcome, "refused", JSON.stringify(res));
   assert.match(String(res?.reason), /되풀이 근거가 모자라요/);
-  assert.equal(seen.length, before, "근거 1개로 두뇌를 불렀다");
+  assert.equal(seen.length, before, "근거 1개로 모델을 불렀다");
   assert.equal(summaryRuns(w.app).length, 0);
   assert.equal(skillCards(w), 0);
 });
@@ -455,7 +455,7 @@ test("ORB-200-R1 같은 옛 줄 + 성공 run 2개 → 다시 세어 제안 1, pa
   assert.deepEqual(getApproval(w.app, String(res?.approvalId)).payload.evidenceRunIds, [a2.id, a1.id]);
 });
 
-test("ORB-200-R1 근거 칸이 깨진 JSON·모양 이상이어도 다시 세어 판정 — 1개면 거절, 2개면 제안 · 줄 읽기는 던지지 않는다", async () => {
+test("ORB-200-R1 근거 칸이 깨진 JSON·모양 이상이어도 다시 세어 판정 - 1개면 거절, 2개면 제안 · 줄 읽기는 던지지 않는다", async () => {
   for (const bad of ["{깨짐", "{\"a\":1}", "\"run-x\"", "[]"]) {
     const w = await world();
     brain(w.app, "fake-skill", { scenario: "ok", reply: SKILL });
@@ -469,7 +469,7 @@ test("ORB-200-R1 근거 칸이 깨진 JSON·모양 이상이어도 다시 세어
   }
 });
 
-test("ORB-200-R1 사람이 아닌 직접 요청(trigger auto)도 run 1개면 거절 — 두뇌 부름 0", async () => {
+test("ORB-200-R1 사람이 아닌 직접 요청(trigger auto)도 run 1개면 거절 - 모델 부름 0", async () => {
   const w = await world();
   brain(w.app, "fake-skill", { scenario: "ok", reply: SKILL });
   const d = delegated(w, "fake-skill");
@@ -480,7 +480,7 @@ test("ORB-200-R1 사람이 아닌 직접 요청(trigger auto)도 run 1개면 거
   assert.equal(skillCards(w), 0);
 });
 
-test("ORB-200-R1 줄에 적힌 목록은 참고일 뿐 — 남의 run 을 적어 넣어도 다시 센 값으로 판정(1개면 거절)", async () => {
+test("ORB-200-R1 줄에 적힌 목록은 참고일 뿐 - 남의 run 을 적어 넣어도 다시 센 값으로 판정(1개면 거절)", async () => {
   const w = await world();
   brain(w.app, "fake-skill", { scenario: "ok", reply: SKILL });
   const other = delegated(w, "fake-skill", { agentId: "agt-sum-other" });
@@ -499,7 +499,7 @@ function arrange(w: World, inOrder: Run[], source: Run): void {
 }
 const ghost = (w: World, i: number): Run => delegated(w, "fake-skill", { receiptIds: [`rcpt-ghost-${String(i).padStart(4, "0")}`] });
 
-test("ORB-200-R2 통과 A·B 사이에 영수증 없는 후보 9개가 더 최근에 끼어도 → 제안 1, 근거에 A·B", async () => {
+test("ORB-200-R2 통과 A·B 사이에 검사 기록 없는 후보 9개가 더 최근에 끼어도 → 제안 1, 근거에 A·B", async () => {
   const w = await world();
   brain(w.app, "fake-skill", { scenario: "ok", reply: SKILL });
   const a = delegated(w, "fake-skill");
@@ -515,7 +515,7 @@ test("ORB-200-R2 통과 A·B 사이에 영수증 없는 후보 9개가 더 최�
   assert.deepEqual(getApproval(w.app, String(res?.approvalId)).payload.evidenceRunIds, [b.id, a.id]);
 });
 
-test("ORB-200-R2 통과가 이번 것 1개뿐이고 영수증 없는 후보가 많으면 → 거절(두뇌 부름 0)", async () => {
+test("ORB-200-R2 통과가 이번 것 1개뿐이고 검사 기록 없는 후보가 많으면 → 거절(모델 부름 0)", async () => {
   const w = await world();
   brain(w.app, "fake-skill", { scenario: "ok", reply: SKILL });
   const ghosts = Array.from({ length: 12 }, (_, i) => ghost(w, i));
@@ -529,7 +529,7 @@ test("ORB-200-R2 통과가 이번 것 1개뿐이고 영수증 없는 후보가 �
   assert.equal(skillCards(w), 0);
 });
 
-test("ORB-200-R2 통과 근거가 15개(+이번 것)면 payload 근거는 상한 10개 — 이번 것 먼저, 그다음 가장 최근 것부터", async () => {
+test("ORB-200-R2 통과 근거가 15개(+이번 것)면 payload 근거는 상한 10개 - 이번 것 먼저, 그다음 가장 최근 것부터", async () => {
   const w = await world();
   brain(w.app, "fake-skill", { scenario: "ok", reply: SKILL });
   const passed = Array.from({ length: 15 }, () => delegated(w, "fake-skill"));
@@ -542,7 +542,7 @@ test("ORB-200-R2 통과 근거가 15개(+이번 것)면 payload 근거는 상한
   assert.deepEqual(ids, [src.id, ...passed.slice(6).reverse().map((r) => r.id)]);
 });
 
-test("ORB-200-skill 손으로 쓴 스킬 제안은 대상 밖 — 근거 run 없이도 지금처럼 승인 요청, payload·본문에 근거 run 없음", async () => {
+test("ORB-200-skill 손으로 쓴 스킬 제안은 대상 밖 - 근거 run 없이도 지금처럼 승인 요청, payload·본문에 근거 run 없음", async () => {
   const w = await world();
   const p = proposeSkill(w.app, { text: SKILL, scope: "project", projectId: w.projectId }, "person:owner");
   assert.equal(p.approval.kind, "skill-activate");

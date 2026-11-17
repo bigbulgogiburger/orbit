@@ -62,7 +62,7 @@ test("종료: 위임의 끝 기록을 기다리고 새 위임은 DB 를 만지�
   }
 });
 
-test("종료: 두뇌 자식이 먼저 죽어도 run의 종료 사유·checkout·작업공간을 마감한다", async () => {
+test("종료: 모델 자식이 먼저 죽어도 run의 종료 사유·checkout·작업공간을 마감한다", async () => {
   const w = world({ brain: "orb102-predead" });
   fakeBrain(w.app, "orb102-predead", "hang");
   let child: ChildProcess | undefined;
@@ -79,7 +79,7 @@ test("종료: 두뇌 자식이 먼저 죽어도 run의 종료 사유·checkout·
     await closed;
     died();
     await gate; // 죽은 두뇌 결과가 돌아오는 동안 데몬의 종료 처리가 시작되는 순서를 고정한다.
-    return emptyRun("failed", "시험 두뇌 프로세스가 먼저 끝났다");
+    return emptyRun("failed", "시험 모델 프로세스가 먼저 끝났다");
   } });
   const first = (await beginDelegate(w.app, { workItemId: w.work.id, actor: "person:test", trigger: "human" }));
   try {

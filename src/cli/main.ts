@@ -27,7 +27,7 @@ import { VERSION } from "../version.ts";
 export { EXIT };
 export type { Io };
 
-const USAGE = `orbit — 확정한 변경을 내 PC 에서 직접 검사하고 영수증을 남깁니다.
+const USAGE = `orbit - 확정한 변경을 내 PC 에서 직접 검사하고 검사 기록을 남깁니다.
 
 ${DAEMON_USAGE}
 ${ORG_USAGE}
@@ -37,7 +37,7 @@ ${ORG_USAGE}
   orbit policy pin <파일> [--repo 경로]          정책(검사 규칙표)을 내 PC 에 고정합니다
   orbit policy show [--repo 경로] [--base 리비전] [--json]
   orbit check run [--repo 경로] [--base 리비전] [--head 리비전] [--trust-external 커밋] [--json]
-        (--trust-external <head 커밋 40자>: head 가 받은 바깥 변경(PR·MR)의 코드일 때, 그 커밋을 읽고 이 PC 에서 돌려도 된다는 사람의 확인 — 없거나 커밋이 다르면 돌리지 않는다)
+        (--trust-external <head 커밋 40자>: head 가 받은 바깥 변경(PR·MR)의 코드일 때, 그 커밋을 읽고 이 PC 에서 돌려도 된다는 사람의 확인 - 없거나 커밋이 다르면 돌리지 않는다)
   orbit check status [--repo 경로] [--base 리비전] [--head 리비전] [--json]
   orbit check list [--repo 경로] [--json]
   orbit review run [--agent 이름] [--repo 경로] [--base 리비전] [--head 리비전] [--json]
@@ -156,14 +156,14 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
         const r = o.receipt;
         const c = r.report.counts;
         const lines = [
-          `${o.status.label} 검사 끝 — 영수증 ${r.id}`,
+          `${o.status.label} 검사 끝 - 검사 기록 ${r.id}`,
           `  검사한 것: head ${short(r.subject.commit)} · tree ${short(r.subject.tree)}`,
           `  규칙: ${r.policy.source === "user-pinned" ? "내가 고정한 정책" : "base 커밋의 정책"} (${r.policy.fingerprint.slice(0, 19)})`,
           `  결과: ${r.result} · 테스트 ${c === "unknown" ? "수를 읽지 못함" : `${c.run}개 중 통과 ${c.passed} · 실패 ${c.failed} · 건너뜀 ${c.skipped}`}`,
           ...(r.worktree.strayPaths.length > 0 ? [`  낯선 파일: ${r.worktree.strayPaths.join(", ")}`] : []),
           ...(o.verdict.reasons.length > 0 ? [`  이유: ${o.verdict.reasons.join(", ")}`] : []),
           ...o.notes.map((n) => `  알림: ${n}`),
-          `  영수증 ${o.receiptPath}`,
+          `  검사 기록 ${o.receiptPath}`,
         ];
         show(json, { outcome: "receipt", receiptId: r.id, result: r.result, state: o.status.state, verdict: o.verdict, notes: o.notes, receiptPath: o.receiptPath, logPath: o.logPath }, lines.join("\n"));
         return o.status.state === "PASS" ? EXIT.ok : EXIT.notPass;
@@ -210,8 +210,8 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
             `${s.label} tree ${short(ctx.headTree)}`,
             ...(s.staleReason !== null ? [`  오래된 이유: ${s.staleReason}`] : []),
             ...(s.reasons.length > 0 ? [`  이유: ${s.reasons.join(", ")}`] : []),
-            ...(s.receiptId !== null ? [`  영수증: ${s.receiptId}`] : []),
-            ...(loaded.invalid.length > 0 ? [`  읽지 못한 영수증: ${loaded.invalid.join(", ")}`] : []),
+            ...(s.receiptId !== null ? [`  검사 기록: ${s.receiptId}`] : []),
+            ...(loaded.invalid.length > 0 ? [`  읽지 못한 검사 기록: ${loaded.invalid.join(", ")}`] : []),
           ].join("\n"),
         );
         return s.state === "PASS" ? EXIT.ok : EXIT.notPass;
@@ -223,7 +223,7 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
         const f = freshnessOf(r, current);
         return { id: r.id, at: r.at, result: r.result, tree: r.subject.tree, fresh: f.fresh, staleReason: f.fresh ? null : f.reason };
       });
-      show(json, { receipts: rows, invalidReceipts: loaded.invalid }, rows.length === 0 ? "영수증이 없다" : rows.map((r) => `${r.id}  ${r.result}  tree ${short(r.tree)}  ${r.fresh ? "최신" : `오래됨(${r.staleReason})`}`).join("\n"));
+      show(json, { receipts: rows, invalidReceipts: loaded.invalid }, rows.length === 0 ? "검사 기록이 없다" : rows.map((r) => `${r.id}  ${r.result}  tree ${short(r.tree)}  ${r.fresh ? "최신" : `오래됨(${r.staleReason})`}`).join("\n"));
       return EXIT.ok;
     }
     if (group === "review") {
@@ -241,12 +241,12 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
         if (o.kind === "refused") return refuse(`거절됨(${o.code}): ${o.message}`);
         const r = o.review;
         const lines = [
-          `${o.status.label} AI 리뷰 끝 — 기록 ${r.id}`,
+          `${o.status.label} AI 리뷰 끝 - 기록 ${r.id}`,
           `  에이전트: ${r.agent?.cli ?? "?"} (모델 ${r.agent?.model ?? "unknown"})`,
           ...(o.execution === undefined ? [] : [`  주의: ${oneLine(o.execution.isolationWarning)}`]),
           `  본 것: base ${short(r.subject.baseCommit)} · head ${short(r.subject.headCommit)} · tree ${short(r.subject.tree)} · diff ${r.subject.diffFingerprint.slice(0, 19)}`,
-          `  상태: ${r.status}${r.notRunReason !== null ? ` — ${oneLine(r.notRunReason)}` : ""}`,
-          ...(r.status === "succeeded" && r.findings.length === 0 ? ["  지적 없음 — 이것은 승인이나 통과가 아닙니다(사람 검토와 검사 영수증은 따로 필요합니다)"] : []),
+          `  상태: ${r.status}${r.notRunReason !== null ? ` - ${oneLine(r.notRunReason)}` : ""}`,
+          ...(r.status === "succeeded" && r.findings.length === 0 ? ["  지적 없음 - 이것은 승인이나 통과가 아닙니다(사람 검토와 검사 기록은 따로 필요합니다)"] : []),
           ...(r.findings.length > 0
             ? [`  지적 ${r.findings.length}개 (필수 ${o.status.findings.requiredOpen}개 열림)`, ...r.findings.map((f) => `   - ${f.id} ${f.required ? "[필수]" : "[제안]"} ${oneLine(f.text)}`)]
             : []),

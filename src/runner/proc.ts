@@ -64,13 +64,13 @@ export async function runCommand(cmd: string, cwd: string, env: Record<string, s
   const box = await (o.openBox ?? openJob)({ shell: o.jobShell });
   if ("error" in box) {
     const r = await runShell(cmd, cwd, env, timeoutSec, maxBytes, null, o.beforeLaunch);
-    return { ...r, note: `작업 개체를 만들지 못했어요(${box.error}) — Orbit 이 강제로 끝나면 이 명령의 자식 프로세스가 남을 수 있어요` };
+    return { ...r, note: `작업 개체를 만들지 못했어요(${box.error}) - Orbit 이 강제로 끝나면 이 명령의 자식 프로세스가 남을 수 있어요` };
   }
   try {
     const r = await runShell(cmd, cwd, env, timeoutSec, maxBytes, box, o.beforeLaunch);
     if (await box.settle()) return r;
     await box.abandon();
-    return { ...r, exitCode: "unknown", note: "명령이 끝난 뒤 작업 개체가 비었음을 확인하지 못했어요(보조 프로세스가 답하지 않거나 도중에 끝났어요) — 종료 코드를 믿지 않아요. 보조를 끝내 상자째 정리했어요" };
+    return { ...r, exitCode: "unknown", note: "명령이 끝난 뒤 작업 개체가 비었음을 확인하지 못했어요(보조 프로세스가 답하지 않거나 도중에 끝났어요) - 종료 코드를 믿지 않아요. 보조를 끝내 상자째 정리했어요" };
   } finally {
     await box.close();
   }
@@ -106,7 +106,7 @@ function runShell(cmd: string, cwd: string, env: Record<string, string>, timeout
     if (job !== null && child.pid !== undefined) {
       void job.assign(child.pid).then((err) => {
         if (err === null) inJob = true;
-        else note = `작업 개체에 넣지 못했어요(${err}) — Orbit 이 강제로 끝나면 이 명령의 자식 프로세스가 남을 수 있어요`;
+        else note = `작업 개체에 넣지 못했어요(${err}) - Orbit 이 강제로 끝나면 이 명령의 자식 프로세스가 남을 수 있어요`;
         if (settled || timedOut || !child.connected) return;
         // 상자에 넣는 비동기 준비 중에도 조건이 바뀔 수 있다. 출발대에 실제 명령을 보내기 직전에 다시 묻는다.
         try { beforeLaunch?.(); }

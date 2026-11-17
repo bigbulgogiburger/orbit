@@ -118,7 +118,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
       className="rounded-full"
       freeze={() => (external === null ? null : (prov.data?.head ?? null))}
       onAct={(trust: string | null) => post<{ outcome: string; status?: string; receiptId?: string; message?: string; code?: string }>(`${base}/check`, { ...range, ...(trust === null ? {} : { trustExternal: trust }) })}
-      ok={(r) => (r.outcome === "receipt" ? { text: `검사 끝 — ${STATE[r.status ?? ""]?.text ?? r.status} (영수증 ${r.receiptId})`, tone: toastTone(STATE[r.status ?? ""]?.tone) } : { text: checkFailText(r.message), tone: "warn" })}
+      ok={(r) => (r.outcome === "receipt" ? { text: `검사 끝 - ${STATE[r.status ?? ""]?.text ?? r.status} (검사 기록 ${r.receiptId})`, tone: toastTone(STATE[r.status ?? ""]?.tone) } : { text: checkFailText(r.message), tone: "warn" })}
       after={(r) => {
         setNoPolicy(r.outcome !== "receipt" && isNoPolicy(r.code, r.message));
         refresh();
@@ -139,7 +139,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
       size={small ? "sm" : undefined}
       className="rounded-full"
       onAct={() => post<{ outcome: string; state?: string; message?: string }>(`${base}/review`, { ...range })}
-      ok={(r) => (r.outcome === "review" ? { text: `AI 리뷰 끝 — ${STATE[r.state ?? ""]?.text ?? r.state}`, tone: toastTone(STATE[r.state ?? ""]?.tone) } : { text: `리뷰 못 함: ${r.message}`, tone: "warn" })}
+      ok={(r) => (r.outcome === "review" ? { text: `AI 리뷰 끝 - ${STATE[r.state ?? ""]?.text ?? r.state}`, tone: toastTone(STATE[r.state ?? ""]?.tone) } : { text: `리뷰 못 함: ${r.message}`, tone: "warn" })}
       after={refresh}
       disabled={why !== null}
       title={why ?? aiReviewTitle(c.view?.ai.state)}
@@ -220,14 +220,14 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const prior = st.kind === "none" ? priorAnswerNote(c.others, v.base) : null;
   const status = noDecision !== null ? (
     <Notice tone="info" icon={<CircleCheck className="size-4" />}>
-      <b>{NO_DECISION_TEXT[noDecision].title}</b> — {NO_DECISION_TEXT[noDecision].detail}
+      <b>{NO_DECISION_TEXT[noDecision].title}</b> - {NO_DECISION_TEXT[noDecision].detail}
     </Notice>
   ) : (
     <Notice
       tone={stText.tone}
       icon={st.kind === "none" ? undefined : st.kind === "effective" ? <CircleCheck className="size-4" /> : <span aria-hidden="true">{st.kind === "answered" ? "▲" : st.kind === "open" ? "◆" : st.kind === "recorded" ? "✓" : "↻"}</span>}
     >
-      <b>{stText.title}</b> — {stText.detail}
+      <b>{stText.title}</b> - {stText.detail}
       {prior && <span className="mt-1 block text-xs">{prior}</span>}
     </Notice>
   );
@@ -245,7 +245,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
       freeze={seenNow}
       changed={(f) => changedSince(f, seenNow())}
       onAct={(f) => {
-        if (f === null) return Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요"));
+        if (f === null) return Promise.reject(new Error("카드를 읽지 못했어요 - 새로 고쳐 주세요"));
         sentByMe.current = true;
         return post(`${base}/card/answer`, { ...gitAnswerBody(o.answer, f), ...range }).catch((e: unknown) => {
           sentByMe.current = false;
@@ -280,7 +280,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
                   disabled={why !== null}
                   title={why ?? undefined}
                   onAct={() => post<{ kind: string; version: number }>(`${base}/card/issue`, { renew: latest !== undefined, ...range })}
-                  ok={(r) => `카드 v${r.version} ${r.kind === "same" ? "(같은 근거 — 그대로)" : "발급"}`}
+                  ok={(r) => `카드 v${r.version} ${r.kind === "same" ? "(같은 근거 - 그대로)" : "발급"}`}
                   after={refresh}
                 >
                   {latest === undefined ? "결정 카드 받기" : "새 카드 받기"}
@@ -293,7 +293,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
                   title={why ?? undefined}
                   freeze={() => gitApplyTargetOf(c.cardId, latest)}
                   changed={(f) => changedSince(f, gitApplyTargetOf(c.cardId, latest))}
-                  onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 — 새로 고쳐 주세요")) : post<{ already: boolean }>(`${base}/card/apply`, { ...gitApplyBody(f), ...range }))}
+                  onAct={(f) => (f === null ? Promise.reject(new Error("카드를 읽지 못했어요 - 새로 고쳐 주세요")) : post<{ already: boolean }>(`${base}/card/apply`, { ...gitApplyBody(f), ...range }))}
                   confirmTitle="이 답을 적용할까요?"
                   confirm={gitApplyText(applyTarget)}
                   confirmLabel="적용"
@@ -311,8 +311,8 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
           <div className="flex items-start gap-3">
             {lead ? <Mascot look={lead.look} seed={lead.id} mood={dir.moodOf(lead)} size={44} /> : <Mascot seed="orbit" system size={44} />}
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-semibold tracking-wide text-muted-foreground">{merged ? "병합 결과" : noDecision === "empty" ? "바뀐 것 없음" : `왜 지금 · ${lead ? `${lead.name}${josa(lead.name, "이", "가")} 물어요` : "Orbit 이 물어요"}`}</p>
-              <p className="mt-1 text-lg leading-snug font-bold text-pretty sm:text-xl">{merged ? "병합됨" : noDecision === "empty" ? "결정할 변경이 없어요" : v.question}</p>
+              <p className="text-xs font-semibold tracking-wide text-muted-foreground">{merged ? "merge 결과" : noDecision === "empty" ? "바뀐 것 없음" : `왜 지금 · ${lead ? `${lead.name}${josa(lead.name, "이", "가")} 물어요` : "Orbit 이 물어요"}`}</p>
+              <p className="mt-1 text-lg leading-snug font-bold text-pretty sm:text-xl">{merged ? "merge 됨" : noDecision === "empty" ? "결정할 변경이 없어요" : v.question}</p>
               {merged && <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><IdChip id={merged.newOid} max="7rem" /><When iso={merged.at} /> 이미 합친 변경이라 더 정할 것이 없어요. 아래 확인된 범위는 합칠 때의 기록이에요.</p>}
             </div>
           </div>
@@ -329,7 +329,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
 
           {range.head !== undefined && (
             <Notice tone="info" icon={<GitCommitHorizontal className="size-4" />}>
-              <b>정해 둔 범위의 카드예요</b> — 주소에 적힌 커밋 범위(base → head)예요. 하트비트가 본 새 커밋이나 트래커의 바깥 변경(PR·MR)에서 열면 이렇게 와요. 검사·답·적용·머지 판정도 이 범위로만 가요.{" "}
+              <b>정해 둔 범위의 카드예요</b> - 주소에 적힌 커밋 범위(base → head)예요. 하트비트가 본 새 커밋이나 트래커의 바깥 변경(PR·MR)에서 열면 이렇게 와요. 검사·답·적용·머지 판정도 이 범위로만 가요.{" "}
               <a href={page} className="font-medium underline underline-offset-2">
                 지금 변경(기본 범위) 보기
               </a>
@@ -398,10 +398,10 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
 
           {noDecision === null && <div>
             <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold">
-              <ShieldAlert className="size-4 text-warn" aria-hidden="true" /> 빈틈
+              <ShieldAlert className="size-4 text-warn" aria-hidden="true" /> 미확인 항목
             </h3>
             {v.gaps.length === 0 ? (
-              <p className="text-sm text-muted-foreground">알려진 빈틈 없음</p>
+              <p className="text-sm text-muted-foreground">알려진 미확인 항목 없음</p>
             ) : (
               <ul className="space-y-1.5">
                 {v.gaps.map((g) => (
@@ -420,10 +420,10 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
           <div>
             <h3 className="mb-1 text-sm font-semibold">효력</h3>
             <p className="text-sm text-pretty text-muted-foreground">
-              tree <span className="font-mono">{short(v.tree, 12)}</span> · 이 정책까지만. 변경 내용(tree)이나 정책이 바뀌면 이 카드의 답은 적용되지 않아요 — 내용이 같은 커밋(빈 커밋·메시지만 고침)은 그대로 이어져요.
+              tree <span className="font-mono">{short(v.tree, 12)}</span> · 이 정책까지만. 변경 내용(tree)이나 정책이 바뀌면 이 카드의 답은 적용되지 않아요 - 내용이 같은 커밋(빈 커밋·메시지만 고침)은 그대로 이어져요.
             </p>
             <p className="mt-1 text-xs text-pretty text-muted-foreground">
-              판정은 저장소의 실제 git 객체 기준이에요(replace 바꿔치기는 따르지 않아요). Orbit 밖에서 직접 병합한 결과까지는 보장하지 않아요.
+              판정은 저장소의 실제 git 객체 기준이에요(replace 바꿔치기는 따르지 않아요). Orbit 밖에서 직접 merge 한 결과까지는 보장하지 않아요.
             </p>
           </div>
 
@@ -473,7 +473,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
         </Section>
         {(c.others ?? []).length > 0 && (
           // 변경은 base 와 tree 로 정해진다(changeOf) — 같은 tree 라도 base 가 다르면 다른 변경의 카드다. 설명을 실제 거르기와 맞춘다(ORB-328 7)
-          <Section title="이 저장소의 다른 변경 카드" description="다른 변경(이전 커밋·다른 가지, 또는 같은 내용을 다른 base 에서 연 범위)의 카드예요. 답은 그 카드의 변경에만 붙어서 지금 변경에는 효력이 없어요. 누르면 그 범위로 열어요." bodyClassName="px-2 pb-2">
+          <Section title="이 저장소의 다른 변경 카드" description="다른 변경(이전 커밋·다른 branch, 또는 같은 내용을 다른 base 에서 연 범위)의 카드예요. 답은 그 카드의 변경에만 붙어서 지금 변경에는 효력이 없어요. 누르면 그 범위로 열어요." bodyClassName="px-2 pb-2">
             <ul className="divide-y divide-border/50">
               {(c.others ?? []).map((o) => {
                 const r = repoRangeOf(o.head, o.base);
@@ -495,7 +495,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
                     {/* 답 낱말이 '답: 거…'로 잘리지 않게 줄바꿈으로(ORB-290 S38) · 남은 폭이 12rem 보다 좁으면 다음 줄로 내려가 넓게, 낱말 가운데서 꺾지 않는다(ORB-316) */}
                     {/* 지금과 같은 tree 면 왜 효력이 없는지 — base 가 달라 다른 변경이다(ORB-328 7) */}
                     {o.tree === v.tree && <Tone tone="muted">같은 내용 · base 다름</Tone>}
-                    <span className="min-w-0 flex-[1_1_12rem] text-xs text-pretty break-keep text-muted-foreground">{o.answer ? `답: ${ANSWER[o.answer] ?? o.answer} — 이 변경에는 효력 없음` : "답 없음"}</span>
+                    <span className="min-w-0 flex-[1_1_12rem] text-xs text-pretty break-keep text-muted-foreground">{o.answer ? `답: ${ANSWER[o.answer] ?? o.answer} - 이 변경에는 효력 없음` : "답 없음"}</span>
                     {/* id 칩은 줄마다 오른쪽 끝 — '답 없음' 줄만 왼쪽으로 꺾이던 것(ORB-328 8) */}
                     <IdChip id={o.head} max="6rem" className="ml-auto" />
                   </li>

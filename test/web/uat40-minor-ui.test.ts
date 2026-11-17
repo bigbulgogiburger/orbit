@@ -60,15 +60,15 @@ function screen(file: string, name: string, props: Record<string, unknown>, data
   return renderToStaticMarkup(React.createElement(module.exports[name], props));
 }
 
-const notice = /진단하면 가린 로그 일부가 두뇌\(Claude Code·Codex 등\)를 거쳐 그 모델 제공자에게 가요/;
+const notice = /진단하면 가린 로그 일부가 모델\(Claude Code·Codex 등\)을 거쳐 그 모델 제공자에게 가요/;
 
 test("ORB-152 manual diagnosis shows provider disclosure next to actual diagnostic action", () => {
   const html = screen("pages/observe.tsx", "ObservationNote", { workId: "work" }, {
     "/api/observe/work/work": { incident: { count: 1, routeReason: "담당", firstAt: "처음", lastAt: "마지막", snippet: "가린 로그" },
-      sources: [{ id: "source", name: "원천" }], diagnoses: [], actions: [], executions: [] },
+      sources: [{ id: "source", name: "소스" }], diagnoses: [], actions: [], executions: [] },
   });
   assert.match(html, notice);
-  assert.match(html, /원천<!-- --> 진단|원천 진단/);
+  assert.match(html, /소스<!-- --> 진단|소스 진단/);
 });
 
 test("ORB-152 auto diagnosis choice shows provider disclosure in the source form", () => {
@@ -86,8 +86,8 @@ test("ORB-160 source form step 3 keeps a space between the vault and fingerprint
 
 test("ORB-153 create labels both automatic options as project lead only", () => {
   const html = screen("components/create-dialogs.tsx", "CreateBody", { kind: "agent", preset: {} });
-  assert.match(html, /프로젝트 리드만: 할 일을 스스로 집기/);
-  assert.match(html, /프로젝트 리드만: 집은 일을 카드 없이 바로 시작/);
+  assert.match(html, /프로젝트 리드만: 이슈 자동 배정 \(시작 전 승인 요청\)/);
+  assert.match(html, /프로젝트 리드만: 승인 없이 바로 시작 \(실행 조건·예산은 그대로\)/);
 });
 
 function agentScreen(role: string, enabled: boolean, reviewBrainKnown: boolean | null = null, reviewBrain: string | null = null) {
@@ -101,7 +101,7 @@ test("ORB-153 detail preserves switches and explains ineffective non-lead pickup
   for (const role of ["builder", "qa", "reviewer", "ops"]) for (const enabled of [true, false]) {
     const html = agentScreen(role, enabled).replaceAll("&#x27;", "'");
     assert.equal((html.match(/리드가 아니라 효과 없음/g) ?? []).length, 2, role);
-    assert.equal((html.match(/맡긴 일은 사람이 '맡기기'로 시작/g) ?? []).length, 2, role);
+    assert.equal((html.match(/위임한 일은 사람이 '위임'으로 시작/g) ?? []).length, 2, role);
     assert.match(html, enabled ? /켬/ : /끔/);
   }
   for (const enabled of [true, false]) {

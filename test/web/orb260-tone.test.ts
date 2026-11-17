@@ -48,7 +48,7 @@ const LITERAL = /"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g;
  * 사전형 이음('읽다 시간이'·'합치다 충돌')과 '보다·마다' 는 문장 끝이 아니라 치지 않는다.
  */
 function plainEnding(text: string): string | null {
-  for (const m of text.matchAll(/([가-힣]+다)(?=$|[\s"`.,:;!?)\]—·(/]|\$\{|\\n)/g)) {
+  for (const m of text.matchAll(/([가-힣]+다)(?=$|[\s"`.,:;!?)\]-·(/]|\$\{|\\n)/g)) {
     const w = m[1]!;
     if (w.length < 2 || /(보다|마다)$/.test(w)) continue;
     const prev = w.charCodeAt(w.length - 2) - 0xac00;
@@ -60,7 +60,7 @@ function plainEnding(text: string): string | null {
   return null;
 }
 
-test("ORB-260 서버: OrbitError·bad 로 화면에 나가는 글은 해요체 — '-다' 문장 끝이 남으면 실패(터미널 전용 src/cli·*/cli.ts 는 범위 밖)", () => {
+test("ORB-260 서버: OrbitError·bad 로 화면에 나가는 글은 해요체 - '-다' 문장 끝이 남으면 실패(터미널 전용 src/cli·*/cli.ts 는 범위 밖)", () => {
   const files = walk("src").filter((f) => !f.startsWith("src/cli/") && !f.endsWith("/cli.ts"));
   assert.ok(files.length > 100, "서버 파일을 못 읽었다");
   const bad: string[] = [];
@@ -72,64 +72,64 @@ test("ORB-260 서버: OrbitError·bad 로 화면에 나가는 글은 해요체 �
         if (!/[가-힣]/.test(t)) continue;
         seen++;
         const w = plainEnding(t);
-        if (w !== null) bad.push(`${f}: '${w}' — ${t.slice(0, 80)}`);
+        if (w !== null) bad.push(`${f}: '${w}' - ${t.slice(0, 80)}`);
       }
     }
   }
-  assert.ok(seen > 300, `검사한 한국어 오류 글이 너무 적다(${seen}) — 검사기가 글을 못 찾고 있다`);
+  assert.ok(seen > 300, `검사한 한국어 오류 글이 너무 적다(${seen}) - 검사기가 글을 못 찾고 있다`);
   assert.deepEqual(bad, []);
 });
 
-test("reject: 검사기가 '-다' 끝을 실제로 잡는다 — 과거·현재·합쇼체·지정사·없다, 이음·비교는 통과", () => {
-  for (const s of ["카드가 없다: x", "읽지 못했다", "명령 이름이 겹친다", "기록합니다.", "코드다 — 다시", "실행 중이다", "권한이 이미 바뀌었다"]) assert.notEqual(plainEnding(s), null, s);
+test("reject: 검사기가 '-다' 끝을 실제로 잡는다 - 과거·현재·합쇼체·지정사·없다, 이음·비교는 통과", () => {
+  for (const s of ["카드가 없다: x", "읽지 못했다", "명령 이름이 겹친다", "기록합니다.", "코드다 - 다시", "실행 중이다", "권한이 이미 바뀌었다"]) assert.notEqual(plainEnding(s), null, s);
   for (const s of ["카드가 없어요: x", "실제로 합치다 충돌이 났어요", "원격을 읽다 시간이 초과됐어요", "사용량보다 커야 해요", "종류마다 하나예요", "1~100자예요"]) assert.equal(plainEnding(s), null, s);
 });
 
 // ── 화면: 코드 접두 떼기 · 다음 길 ──
 
-test("ORB-260 splitCode: '<코드>: <이유>' 는 이유만 보이고 코드는 따로 — 접두가 없으면 그대로", () => {
+test("ORB-260 splitCode: '<코드>: <이유>' 는 이유만 보이고 코드는 따로 - 접두가 없으면 그대로", () => {
   assert.deepEqual(plain.splitCode("ESTOP: 모두 멈춤 중이라 시작하지 않았어요"), { code: "ESTOP", text: "모두 멈춤 중이라 시작하지 않았어요" });
   assert.deepEqual(plain.splitCode("BUDGET_HARD: 예산 한도에 닿았어요"), { code: "BUDGET_HARD", text: "예산 한도에 닿았어요" });
-  assert.deepEqual(plain.splitCode("no_isolated_executor: 격리 실행 장소가 없어요"), { code: "no_isolated_executor", text: "격리 실행 장소가 없어요" });
+  assert.deepEqual(plain.splitCode("no_isolated_executor: 격리 실행 환경이 없어요"), { code: "no_isolated_executor", text: "격리 실행 환경이 없어요" });
   assert.equal(plain.plainText("ESTOP: 모두 멈춤"), "모두 멈춤");
 });
 
-test("reject: 코드처럼 보이지 않는 앞말은 떼지 않는다 — 소문자 낱말·한글·코드만 있는 글", () => {
+test("reject: 코드처럼 보이지 않는 앞말은 떼지 않는다 - 소문자 낱말·한글·코드만 있는 글", () => {
   for (const s of ["tree: abc 가 바뀌었어요", "base: main", "검사: 실패", "ESTOP", "ESTOP: ", "AB: 너무 짧은 코드"]) assert.deepEqual(plain.splitCode(s), { code: null, text: s }, s);
 });
 
-test("ORB-260 nextSteps: 막힘 코드별 다음 길 — 예산·하트비트·실행 장소(+프로젝트), 모르는 코드는 길을 지어내지 않는다", () => {
+test("ORB-260 nextSteps: 막힘 코드별 다음 길 - 예산·하트비트·실행 환경(+프로젝트), 모르는 코드는 길을 지어내지 않는다", () => {
   assert.deepEqual(plain.nextSteps("BUDGET_HARD"), [{ text: "예산 보기", href: "#/budget" }]);
   assert.deepEqual(plain.nextSteps("BUDGET_UNSET"), [{ text: "예산 정하러 가기", href: "#/budget" }]); // ORB-292: 미설정은 정하러 가는 길
   assert.deepEqual(plain.nextSteps("ESTOP"), [{ text: "하트비트에서 모두 멈춤 풀기", href: "#/heartbeat" }]);
   assert.deepEqual(plain.nextSteps("no_isolated_executor", "p 1"), [
-    { text: "실행 장소 정하기", href: "#/exec" },
+    { text: "실행 환경 정하기", href: "#/exec" },
     { text: "프로젝트에서 무인 실행 허용 요청", href: "#/projects/p%201" },
   ]);
   for (const c of ["HOLD", "CONFLICT", "FORBIDDEN", "", null, undefined]) assert.deepEqual(plain.nextSteps(c), [], String(c));
 });
 
-test("ORB-260 ApiError: 보이는 글에서 코드 접두를 떼고(hint), 원문은 raw 에 남는다 — 배포 코드 번역은 그대로", () => {
+test("ORB-260 ApiError: 보이는 글에서 코드 접두를 떼고(hint), 원문은 raw 에 남는다 - 배포 코드 번역은 그대로", () => {
   const e = new ApiError(409, { message: "ESTOP: 모두 멈춤(ESTOP) 중이라 시작하지 않았어요", code: "HOLD" });
   assert.equal(e.message, "모두 멈춤(ESTOP) 중이라 시작하지 않았어요");
   assert.equal(e.hint, "ESTOP");
   assert.equal(e.code, "HOLD");
   assert.equal(e.raw, "ESTOP: 모두 멈춤(ESTOP) 중이라 시작하지 않았어요");
-  const plainErr = new ApiError(404, { message: "일감이 없어요: w1", code: "NOT_FOUND" });
-  assert.equal(plainErr.message, "일감이 없어요: w1");
+  const plainErr = new ApiError(404, { message: "이슈가 없어요: w1", code: "NOT_FOUND" });
+  assert.equal(plainErr.message, "이슈가 없어요: w1");
   assert.equal(plainErr.hint, null);
 });
 
 test("ORB-260 errorView: 없는 대상은 '찾지 못했어요', 막힘 코드는 작은 표지와 다음 길", () => {
-  const nf = plain.errorView(new ApiError(404, { message: "일감이 없어요: w1", code: "NOT_FOUND" }));
-  assert.deepEqual([nf.title, nf.text, nf.notFound, nf.code, nf.steps], ["찾지 못했어요", "일감이 없어요: w1", true, null, []]);
+  const nf = plain.errorView(new ApiError(404, { message: "이슈가 없어요: w1", code: "NOT_FOUND" }));
+  assert.deepEqual([nf.title, nf.text, nf.notFound, nf.code, nf.steps], ["찾지 못했어요", "이슈가 없어요: w1", true, null, []]);
   const held = plain.errorView(new ApiError(409, { message: "BUDGET_HARD: 예산 한도에 닿았어요", code: "HOLD" }));
   assert.deepEqual([held.title, held.text, held.notFound, held.code, held.steps], ["읽지 못했어요", "예산 한도에 닿았어요", false, "BUDGET_HARD", [{ text: "예산 보기", href: "#/budget" }]]);
   const raw = plain.errorView(new Error("ESTOP: 모두 멈춤"));
   assert.deepEqual([raw.text, raw.code], ["모두 멈춤", "ESTOP"]);
 });
 
-test("ORB-260 heldToast: 맡기기 보류 알림은 코드 없이 이유만, 막힘 코드면 그 화면으로 가는 단추", () => {
+test("ORB-260 heldToast: 위임 보류 알림은 코드 없이 이유만, 막힘 코드면 그 화면으로 가는 단추", () => {
   const t = plain.heldToast("ESTOP: 모두 멈춤(ESTOP) 중이라 시작하지 않았어요");
   assert.equal(t.text, "보류됐어요: 모두 멈춤(ESTOP) 중이라 시작하지 않았어요");
   assert.equal(t.tone, "warn");
@@ -147,7 +147,7 @@ test("ORB-260 heldToast: 맡기기 보류 알림은 코드 없이 이유만, 막
 
 // ── 조사 ──
 
-test("ORB-260 조사: 받침 따라 '으로/로'·'이/가'·'을/를' — ㄹ 받침은 '로', 영문은 읽는 소리로(ORB-293)", () => {
+test("ORB-260 조사: 받침 따라 '으로/로'·'이/가'·'을/를' - ㄹ 받침은 '로', 영문은 읽는 소리로(ORB-293)", () => {
   assert.equal(plain.ro("시작"), "으로");
   assert.equal(plain.ro("보류"), "로");
   assert.equal(plain.ro("끝"), "으로");
@@ -160,11 +160,11 @@ test("ORB-260 조사: 받침 따라 '으로/로'·'이/가'·'을/를' — ㄹ �
   assert.equal(plain.josa("담당", "이", "가"), "이");
   assert.equal(plain.josa("'장애'", "을", "를"), "를", "따옴표 뒤의 글자를 본다");
   assert.equal(plain.josa("token", "을", "를"), "을", "영문은 읽는 소리로(토큰, ORB-293)");
-  assert.equal(objectParticle("일감"), "을");
-  assert.equal(topicParticle("두뇌"), "는");
+  assert.equal(objectParticle("이슈"), "를");
+  assert.equal(topicParticle("모델"), "은");
 });
 
-test("reject: 화면 소스에 '(으)로'·'을(를)'·'이(가)'·'은(는)' 를 손으로 쓰지 않는다 — 조사는 도우미로(plain.ts 의 '모름' 대체 글만 허용)", () => {
+test("reject: 화면 소스에 '(으)로'·'을(를)'·'이(가)'·'은(는)' 를 손으로 쓰지 않는다 - 조사는 도우미로(plain.ts 의 '모름' 대체 글만 허용)", () => {
   const hits: string[] = [];
   for (const f of walk("ui/src")) {
     if (f === "ui/src/lib/plain.ts") continue;
@@ -178,8 +178,8 @@ test("reject: 화면 소스에 '(으)로'·'을(를)'·'이(가)'·'은(는)' �
 
 // ── 막힘 글 중복 ──
 
-test("ORB-260 만들기 대화: 막힌 채 다시 보내면 같은 이유가 말풍선과 띠에 두 번 보이지 않는다 — 사람이 보낸 말은 남는다", () => {
-  const held = { held: true, text: "예산이 없어 두뇌를 부르지 않았어요" };
+test("ORB-260 만들기 대화: 막힌 채 다시 보내면 같은 이유가 말풍선과 띠에 두 번 보이지 않는다 - 사람이 보낸 말은 남는다", () => {
+  const held = { held: true, text: "예산이 없어 모델을 부르지 않았어요" };
   const chat = [{ text: "만들어 줘" }, held, { text: "다시" }, held];
   assert.deepEqual([...hiddenChatLines(chat, true)].sort(), [1, 3], "앞 막힘(같은 글)과 띠로 옮긴 마지막 줄을 숨긴다");
   assert.deepEqual([...hiddenChatLines(chat, false)], [1], "띠가 없으면 마지막 막힘은 말풍선으로 남는다");
@@ -189,12 +189,12 @@ test("ORB-260 만들기 대화: 막힌 채 다시 보내면 같은 이유가 말
 
 // ── 배선 ──
 
-test("ORB-260 배선: 오류 상자는 errorView 를 쓰고, 없는 일감·승인 카드는 목록으로 가는 단추를 준다", () => {
+test("ORB-260 배선: 오류 상자는 errorView 를 쓰고, 없는 이슈·승인 카드는 목록으로 가는 단추를 준다", () => {
   const common = read("ui/src/components/common.tsx");
   assert.match(common, /const v = errorView\(error\);/);
   assert.match(common, /v\.notFound && back &&/);
   assert.match(common, /v\.steps\.map/);
-  assert.match(read("ui/src/pages/work.tsx"), /back=\{\{ text: "일감 목록으로", href: "#\/work" \}\}/);
+  assert.match(read("ui/src/pages/work.tsx"), /back=\{\{ text: "이슈 목록으로", href: "#\/work" \}\}/);
   assert.match(read("ui/src/pages/approvals.tsx"), /back=\{\{ text: "승인 카드 목록으로", href: "#\/approvals" \}\}/);
   assert.match(read("ui/src/pages/work.tsx"), /heldToast\(r\.hold\)/);
   assert.match(read("ui/src/pages/work.tsx"), /plainText\(r\.error \?\? candidateText\(r\.summary \?\? ""\)\)/); // ORB-315 요약 검사 이름표도 거친다
@@ -210,6 +210,6 @@ test("ORB-260 서버: 승인 카드 적용 직전 확인에 걸리면 '카드가
 test("ORB-260 S053: 넘길 수 없는 인증 변수 거절은 쉬운 말과 대신 쓸 모델 키 이름을 준다('자식' 같은 개발자 말 없이)", async () => {
   const { forwardBlockReason } = await import("../../src/runner/secrets.ts");
   const why = forwardBlockReason("GITHUB_TOKEN") ?? "";
-  assert.match(why, /^GITHUB_TOKEN: .*넘기지 않아요 — 모델 제공자 키 이름\(예: ANTHROPIC_API_KEY·OPENAI_API_KEY\)을 적어 주세요$/);
+  assert.match(why, /^GITHUB_TOKEN: .*넘기지 않아요 - 모델 제공자 키 이름\(예: ANTHROPIC_API_KEY·OPENAI_API_KEY\)을 적어 주세요$/);
   assert.doesNotMatch(why, /자식/);
 });

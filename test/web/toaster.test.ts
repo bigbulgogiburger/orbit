@@ -26,7 +26,7 @@ function toasterProblems(src: string): string[] {
   if (box.length === 0) out.push("알림 상자를 못 찾음");
   for (const l of box) if (!l.includes("pointer-events-none")) out.push("알림 상자 본문이 클릭을 막음(pointer-events-none 없음)");
   for (const l of literals(src).filter((x) => /\btoast-in\b/.test(x))) {
-    if (/\bopacity-/.test(l)) out.push("toast-in 과 같은 요소에 opacity — 움직임이 끝난 뒤에도 불투명도를 붙잡아 흐려지지 않음");
+    if (/\bopacity-/.test(l)) out.push("toast-in 과 같은 요소에 opacity - 움직임이 끝난 뒤에도 불투명도를 붙잡아 흐려지지 않음");
     if (!l.includes("pointer-events-none")) out.push("toast-in 바깥 상자가 클릭을 막음");
   }
   return out;

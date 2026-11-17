@@ -100,12 +100,12 @@ function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, strin
           { name: "kind", label: "종류", type: "select", options: Object.entries(WORK_KIND), value: "task" },
           { name: "priority", label: "우선순위", type: "select", options: PRIORITIES, value: "P3" },
           { name: "goalId", label: "목표(선택)", type: "select", options: [["", "없음"], ...flatGoals(d.goals, "  ")], value: preset.goalId ?? "" },
-          { name: "status", label: "처음 상태", type: "select", options: [["todo", "할 일 — 담당이 집을 수 있음"], ["backlog", "백로그"]], value: "todo", wide: true },
+          { name: "status", label: "처음 상태", type: "select", options: [["todo", "할 일 - 담당이 집을 수 있음"], ["backlog", "백로그"]], value: "todo", wide: true },
           { name: "body", label: "설명", type: "textarea" },
         ],
         onSubmit: async (v) => {
           await post("/api/work", v);
-          toast("일감을 만들었어요", "ok");
+          toast("이슈를 만들었어요", "ok");
         },
       };
     case "agent":
@@ -120,7 +120,7 @@ function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, strin
           const a = await post<Agent>("/api/agents", v);
           toast(`${a.name}${josa(a.name, "이", "가")} 합류했어요`, "ok");
           // 설명해서 만든 초안이면 대화에 저장 연결만 적는다(에이전트는 바로 위 기존 API 로 이미 만들었다). 실패해도 에이전트는 그대로다.
-          if (preset.clarifyId) await put(`/api/clarify/${enc(preset.clarifyId)}/saved`, { agentId: a.id }).catch(() => toast("대화에 저장 연결을 적지 못했어요 — 에이전트는 만들어졌어요", "warn"));
+          if (preset.clarifyId) await put(`/api/clarify/${enc(preset.clarifyId)}/saved`, { agentId: a.id }).catch(() => toast("대화에 저장 연결을 적지 못했어요 - 에이전트는 만들어졌어요", "warn"));
           go(`#/agents/${encodeURIComponent(a.id)}`);
         },
       };
@@ -139,14 +139,14 @@ function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, strin
       };
     case "person":
       return {
-        submit: "더하기",
+        submit: "추가",
         fields: [
           { name: "name", label: "이름", required: true },
           { name: "role", label: "역할", type: "select", options: [["approver", "approver(결정 가능)"], ["viewer", "viewer(보기만)"]], value: "approver" },
         ],
         onSubmit: async (v) => {
           await post("/api/people", v);
-          toast(`더했어요: ${String(v.name)}`, "ok");
+          toast(`추가했어요: ${String(v.name)}`, "ok");
         },
       };
   }
@@ -169,29 +169,29 @@ export function agentFields(preset: Record<string, string>, d: Directory, projec
           { name: "projectId", label: "프로젝트", type: "select", options: [["", d.owner === true ? "없음(전사)" : "프로젝트를 고르세요"] as [string, string], ...projectOpts], value: preset.projectId ?? "" },
           {
             name: "brain",
-            label: "두뇌",
+            label: "모델",
             type: "select",
             // 역할에 맞는 두뇌만 기본값으로(ORB-312 3) — 맞는 것이 없으면 '두뇌를 고르세요'가 보이고 상태도 빈 값(보이는 값 = 보낼 값), 「만들기」는 이유와 함께 꺼진다.
             // '고르세요'는 늘 둔다 — 창을 연 채 두뇌 목록이 다시 읽혀 기본값이 바뀌어도(양식 상태는 처음 값) 빈 상태가 칸에 그대로 보이게(Codex r1). 이름표는 ORB-320 2 의 한 꼴.
-            options: d.brains.length > 0 ? [["", "두뇌를 고르세요"] as [string, string], ...d.brains.map((b): [string, string] => [b.name, brainPickText(b)])] : [["", "고를 수 있는 두뇌가 없어요"]],
+            options: d.brains.length > 0 ? [["", "모델을 고르세요"] as [string, string], ...d.brains.map((b): [string, string] => [b.name, brainPickText(b)])] : [["", "고를 수 있는 모델이 없어요"]],
             value: brain,
           },
           {
             name: "reviewBrain",
-            label: "AI 리뷰 두뇌(선택)",
+            label: "AI 리뷰 모델(선택)",
             type: "select",
             options: [["", "안 씀"], ...d.reviewProfiles.map((n): [string, string] => [n, n])],
             value: "",
             hint: d.reviewProfilesError
-              ? "리뷰 프로필 목록을 읽지 못했어요 — 지금은 안 쓰고 만든 뒤 에이전트 상세에서 고를 수 있어요"
-              : "안 고르면 AI 리뷰 없이 돌아요 — 머지는 사람 검토 기록이 있어야 열려요",
+              ? "리뷰 프로필 목록을 읽지 못했어요 - 지금은 안 쓰고 만든 뒤 에이전트 상세에서 고를 수 있어요"
+              : "안 고르면 AI 리뷰 없이 돌아요 - 머지는 사람 검토 기록이 있어야 열려요",
             advanced: true,
           }, // GUARD:orb184-review-brain
           { name: "reportsTo", label: "보고 대상", type: "select", options: [["", "없음"], ...d.agents.filter((a) => a.status !== "retired").map((a): [string, string] => [a.id, a.name])], advanced: true },
           { name: "title", label: "직함(선택)", value: preset.title ?? "" },
           { name: "heartbeatSec", label: "깨우는 간격(초)", type: "number", value: "300", advanced: true },
-          { name: "autoPickup", label: "프로젝트 리드만: 할 일을 스스로 집기(착수는 카드로 묻기)", type: "checkbox", value: false }, // GUARD:orb153-pickup-label
-          { name: "autoStart", label: "프로젝트 리드만: 집은 일을 카드 없이 바로 시작(무인 실행 조건·예산은 그대로)", type: "checkbox", value: false }, // GUARD:orb153-start-label
+          { name: "autoPickup", label: "프로젝트 리드만: 이슈 자동 배정 (시작 전 승인 요청)", type: "checkbox", value: false }, // GUARD:orb153-pickup-label
+          { name: "autoStart", label: "프로젝트 리드만: 승인 없이 바로 시작 (실행 조건·예산은 그대로)", type: "checkbox", value: false }, // GUARD:orb153-start-label
           { name: "instructions", label: "지침(선택)", type: "textarea", value: preset.instructions ?? "" },
   ];
 }
@@ -297,17 +297,17 @@ function createBlock(kind: Exclude<CreateKind, "brain">, preset: Record<string, 
 const HEAD: Record<CreateKind, { icon: typeof Bot; title: string; description: string }> = {
   repo: { icon: FolderGit2, title: "저장소 붙이기", description: "이 PC 의 git 저장소 경로예요. 승인한 저장소에서만 검사·리뷰를 돌려요." },
   project: { icon: FolderPlus, title: "프로젝트 만들기", description: "프로젝트는 저장소 0~N개와 담당 에이전트를 가져요. 저장소 없는 운영(SM) 프로젝트도 돼요." },
-  work: { icon: ListTodo, title: "일감 만들기", description: "'할 일'로 두면 담당 에이전트가 집어 맡길 수 있어요. 사람은 만들고·막고·끝내요." },
-  agent: { icon: Bot, title: "에이전트 만들기", description: "프로젝트마다 담당(lead) 하나가 새 변경·일감·기한을 지켜보고, 아래 에이전트에게 맡겨요." },
-  goal: { icon: Target, title: "목표 만들기", description: "목표 → 일감으로 이어져요. 진척은 아래 일감에서 세요." },
-  brain: { icon: BrainCircuit, title: "두뇌 더하기", description: "두뇌는 에이전트가 생각할 때 쓰는 AI 예요. 종류와 로그인 방식, 모델을 골라요." },
-  person: { icon: UserPlus, title: "사람 더하기", description: "그 사람은 이 PC 터미널에서 'npx orbit open --as 이름' 으로 로그인 링크를 받아요." },
+  work: { icon: ListTodo, title: "이슈 만들기", description: "'할 일'로 두면 담당 에이전트가 집어 위임할 수 있어요. 사람은 만들고·막고·끝내요." },
+  agent: { icon: Bot, title: "에이전트 만들기", description: "프로젝트마다 담당(lead) 하나가 새 변경·이슈·기한을 지켜보고, 아래 에이전트에게 위임해요." },
+  goal: { icon: Target, title: "목표 만들기", description: "목표 → 이슈로 이어져요. 진척은 아래 이슈에서 세요." },
+  brain: { icon: BrainCircuit, title: "모델 추가", description: "모델은 에이전트가 생각할 때 쓰는 AI 예요. 종류와 로그인 방식, 모델을 골라요." },
+  person: { icon: UserPlus, title: "사람 추가", description: "그 사람은 이 PC 터미널에서 'npx orbit open --as 이름' 으로 로그인 링크를 받아요." },
 };
 
 export function CreateDialogs() {
   const intent = useStore(createStore_);
   const editBrain = intent?.kind === "brain" ? intent.preset?.edit : undefined;
-  const head = intent ? (editBrain !== undefined ? { ...HEAD.brain, title: "두뇌 고치기", description: editBrain } : HEAD[intent.kind]) : null;
+  const head = intent ? (editBrain !== undefined ? { ...HEAD.brain, title: "모델 고치기", description: editBrain } : HEAD[intent.kind]) : null;
   const I = head?.icon ?? Bot;
   const wide = intent?.kind === "agent" || intent?.kind === "work" || intent?.kind === "brain";
   const dirty = useStore(createDirtyStore);

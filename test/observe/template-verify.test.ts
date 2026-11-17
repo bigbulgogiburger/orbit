@@ -38,7 +38,7 @@ for (const cloud of ["aws", "azure", "gcp"]) test(`D3 fake ${cloud}: six real pi
 });
 for (const cloud of ["ncp", "nhn"]) test(`D3 fake ${cloud}: unverified verb closed, fixture output parser only`, async () => {
   const w = await templateWorld(cloud);
-  assert.equal(checkTemplate(w.spec).ok, false); assert.throws(() => w.propose(), /명령 틀 거절/);
+  assert.equal(checkTemplate(w.spec).ok, false); assert.throws(() => w.propose(), /명령 템플릿 거절/);
   assert.equal(parseOutput(w.spec, JSON.stringify({ events: [{ id: "fake", timestamp: 1, message: "ERROR fake" }] })).length, 1);
   assert.equal(w.calls().length, 0);
 });
@@ -53,7 +53,7 @@ test("D3 missing vault field fails credentials without a child", async () => {
   const w = await templateWorld("aws", "keys"); const c = w.propose(); w.apply(c);
   const r = await testTemplate(w.app, String(c.payload.templateId), w.owner.id);
   failed(r, "credentials", /access-id/); assert.equal(w.calls().length, 0);
-  assert.ok(r.steps.every(x => x.code === undefined), "금고 필드 없음은 로그인 문제가 아니다 — code 없음");
+  assert.ok(r.steps.every(x => x.code === undefined), "시크릿 저장소 필드 없음은 로그인 문제가 아니다 - code 없음");
 });
 test("D3 vault credentials go only to this AWS child and are masked everywhere", async () => {
   const w = await templateWorld("aws", "keys"); const c = w.propose(); w.apply(c);
@@ -75,7 +75,7 @@ test("ORB-144 reject: a rejected vault key is code keys with key guidance, never
   await setSourceSecret(w.app, w.s.id, "access-id", "fake-private-access", w.owner.id);
   await setSourceSecret(w.app, w.s.id, "secret-key", "fake-private-secret", w.owner.id);
   w.fixture({ stderr: "InvalidClientTokenId fake-private-message", exitCode: 255 });
-  const r = await testTemplate(w.app, String(c.payload.templateId), w.owner.id); failed(r, "credentials", /금고/);
+  const r = await testTemplate(w.app, String(c.payload.templateId), w.owner.id); failed(r, "credentials", /시크릿 저장소/);
   assert.equal(r.steps[1]!.code, "keys"); assert.equal(r.steps[1]!.reason, CLI_TEXT.keys);
   assert.equal(JSON.stringify(r).includes("aws login"), false); assert.equal(JSON.stringify(r).includes("fake-private"), false);
 });
@@ -165,7 +165,7 @@ test("fix1 get-log-events finishes only when a forward token repeats the request
   }
 });
 
-test("ORB-144 틀 원천의 CLI 안내: 틀 실행 파일로 찾기만, 마지막 시험의 login 코드면 로그인 명령, 다음 성공 시험이면 지운다", async () => {
+test("ORB-144 템플릿 소스의 CLI 안내: 템플릿 실행 파일로 찾기만, 마지막 시험의 login 코드면 로그인 명령, 다음 성공 시험이면 지운다", async () => {
   const w = await templateWorld("azure"); const c = w.propose(); w.apply(c);
   const env = childEnv(w.app.env);
   const before = cliStatusOf(w.app, getSource(w.app, w.s.id), env)!;
@@ -181,7 +181,7 @@ test("ORB-144 틀 원천의 CLI 안내: 틀 실행 파일로 찾기만, 마지�
   unlinkSync(w.exe);
   assert.equal(cliStatusOf(w.app, getSource(w.app, w.s.id), env)!.state, "missing", "읽기 전에 CLI 없음을 보인다");
 });
-test("ORB-144 reject: permission denied is not a login or key problem — permission code, no login guidance (Codex r2·delta4)", async () => {
+test("ORB-144 reject: permission denied is not a login or key problem - permission code, no login guidance (Codex r2·delta4)", async () => {
   const w = await templateWorld(); const c = w.propose(); w.apply(c);
   w.fixture({ stderr: "An error occurred (AccessDeniedException) when calling the FilterLogEvents operation: fake-private-arn is not authorized to perform: logs:FilterLogEvents", exitCode: 254 });
   const r = await testTemplate(w.app, String(c.payload.templateId), w.owner.id); failed(r, "credentials", /권한/);
@@ -322,7 +322,7 @@ test("ORB-259 reject: ESTOP arriving with AWS page 2 makes the read 'stopped', n
     assert.equal(listNotifications(w.app).filter((n) => n.kind === "observe.unreadable").length, 0);
   } finally { setEstop(w.app, { on: false, by: "test" }); }
 });
-test("ORB-144 reject: page 1 answered and page 2 timed out — the read still proves the login works (Codex delta7)", async () => {
+test("ORB-144 reject: page 1 answered and page 2 timed out - the read still proves the login works (Codex delta7)", async () => {
   const w = await templateWorld(); w.spec.args[1] = "get-log-events"; w.spec.args.splice(-2); delete w.spec.slots.filter;
   w.spec.args.push("--start-from-head"); w.spec.parse.next = "nextForwardToken";
   const c = w.propose(); w.apply(c); const t = String(c.payload.templateId);

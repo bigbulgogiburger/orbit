@@ -28,7 +28,7 @@ const approver: PermPerson = { id: "a", role: "approver" };
 const viewer: PermPerson = { id: "v", role: "viewer" };
 const whyOf = (p: PermPerson, roles: MyRoles) => (a: PermAction, pid: string | null = null) => whyNot(a, p, roles, pid);
 
-test("ORB-299 I-15 예산 정책: 전체 범위는 전체 owner 만, 프로젝트·에이전트 범위는 그 프로젝트 owner — 서버 scopeProjectId·mustManage 와 같은 판정", () => {
+test("ORB-299 I-15 예산 정책: 전체 범위는 전체 owner 만, 프로젝트·에이전트 범위는 그 프로젝트 owner - 서버 scopeProjectId·mustManage 와 같은 판정", () => {
   const agents: Record<string, string | null> = { "a-shop": "p-shop", "a-free": null };
   const pid = (scope: string, scopeId: string | null) => policyProjectId({ scope, scopeId }, (id) => agents[id]);
   assert.equal(pid("global", null), null);
@@ -59,15 +59,15 @@ test("ORB-299 I-15 예산 화면: 정책 카드는 이유가 있으면 바꾸기
   assert.match(b, /dir\.projects\.filter\(\(p\) => manageable\.includes\(p\.id\)\)/, "고를 수 없는 프로젝트가 대상에 나온다");
 });
 
-test("ORB-299 Z-35·H-19 일감 상세: 맡기기·상태 바꾸기는 그 프로젝트의 결정 권한(서버 delegate·asWorkApprover)", () => {
+test("ORB-299 Z-35·H-19 이슈 상세: 위임·상태 바꾸기는 그 프로젝트의 결정 권한(서버 delegate·asWorkApprover)", () => {
   const w = ui("pages/work.tsx");
-  assert.match(w, /const decideWhy = usePermit\(\)\.why\("decide", w\.projectId\);\n\s*const why =\n\s*decideWhy \?\? \(/, "맡기기 이유에 권한이 먼저 오지 않는다");
+  assert.match(w, /const decideWhy = usePermit\(\)\.why\("decide", w\.projectId\);\n\s*const why =\n\s*decideWhy \?\? \(/, "위임 이유에 권한이 먼저 오지 않는다");
   assert.match(buttonWith(w, "/delegate`"), /disabled=\{why !== null\}\s*disabledReason=\{why\}/);
   gated(w, "/transition`", "statusWhy", /const statusWhy = permit\.why\("decide", w\.projectId\);/);
   assert.match(w, /<ObservationNote workId=\{w\.id\} projectId=\{w\.projectId\} \/>/);
 });
 
-test("ORB-299 H-19 관측: 연결·읽기 확인·진단·행동 카드 만들기는 그 프로젝트의 결정 권한(서버 approve)", () => {
+test("ORB-299 H-19 모니터링: 연결·읽기 확인·진단·행동 카드 만들기는 그 프로젝트의 결정 권한(서버 approve)", () => {
   const o = ui("pages/observe.tsx");
   gated(o, "/probe`", "probeWhy", /const probeWhy = permit\.why\("decide", s\.projectId\);/);
   const actDef = /const actWhy = usePermit\(\)\.why\("decide", projectId\);/;
@@ -75,7 +75,7 @@ test("ORB-299 H-19 관측: 연결·읽기 확인·진단·행동 카드 만들�
   gated(o, "/action`", "actWhy", actDef);
 });
 
-test("ORB-299 J-28 트래커: 떼기·평문 http 는 프로젝트 관리, 지금 가져오기·연결 확인은 결정 권한 — 붙이기는 관리할 수 있는 프로젝트만", () => {
+test("ORB-299 J-28 트래커: 떼기·평문 http 는 프로젝트 관리, 지금 가져오기·연결 확인은 결정 권한 - 붙이기는 관리할 수 있는 프로젝트만", () => {
   const t = ui("pages/trackers.tsx");
   const manage = /const manageWhy = permit\.why\("manage", t\.projectId\);/;
   const decide = /const decideWhy = permit\.why\("decide", t\.projectId\);/;
@@ -92,7 +92,7 @@ test("ORB-299 J-28 트래커: 떼기·평문 http 는 프로젝트 관리, 지�
   assert.match(t, /if \(dir\.ready && projectOpts\.length === 0\) return <Why why=\{permit\.why\("manage", dir\.projects\[0\]\?\.id \?\? null\)\} \/>;/, "붙일 수 있는 프로젝트가 없어도 「붙이기」 양식이 열린다");
 });
 
-test("ORB-299 하트비트: 깨우기는 결정 권한, 정기 점검 켜기·끄기·더하기는 프로젝트 관리", () => {
+test("ORB-299 하트비트: 깨우기는 결정 권한, 정기 점검 켜기·끄기·추가는 프로젝트 관리", () => {
   const h = ui("pages/heartbeat.tsx");
   gated(h, "/wake`", "wakeWhy", /const wakeWhy = usePermit\(\)\.why\("decide", c\.id\);/);
   gated(h, "/api/routines/${enc(r.id)}`", "routineWhy", /const routineWhy = usePermit\(\)\.why\("manage", r\.projectId\);/);

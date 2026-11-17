@@ -50,7 +50,7 @@ test("ORB-257 주소 거르기: workListHref ↔ workFilterOf 왕복 · 모르�
   assert.match(ui("app.tsx"), /return <WorkPage \{\.\.\.workFilterOf\(r\.query\)\} \/>;/);
 });
 
-test("ORB-257 workApiPath: 목표는 subgoals=1(하위 목표 포함)·상태는 서버에 — 화면이 잘린 목록을 거르지 않는다(Codex r1)", () => {
+test("ORB-257 workApiPath: 목표는 subgoals=1(하위 목표 포함)·상태는 서버에 - 화면이 잘린 목록을 거르지 않는다(Codex r1)", () => {
   assert.equal(workApiPath({}), "/api/work");
   assert.equal(workApiPath({ projectId: "p 1" }), "/api/work?projectId=p+1");
   assert.equal(workApiPath({ projectId: "p1", goalId: "g1", status: "blocked" }), "/api/work?projectId=p1&goalId=g1&subgoals=1&status=blocked");
@@ -62,7 +62,7 @@ test("ORB-257 workApiPath: 목표는 subgoals=1(하위 목표 포함)·상태는
   assert.match(ui("pages/goals.tsx"), /workApiPath\(\{ goalId: g\.id \}, GOAL_WORK_ORDER\.filter\(\(st\) => st !== "blocked"\)\)/);
 });
 
-test("ORB-257 서버 /api/work?goalId=&subgoals=1&status= — 상한(500) 전에 하위 목표까지 거른다: 앞선 일감 501개가 있어도 막힌 일감이 나온다", async () => {
+test("ORB-257 서버 /api/work?goalId=&subgoals=1&status= - 상한(500) 전에 하위 목표까지 거른다: 앞선 이슈 501개가 있어도 막힌 이슈가 나온다", async () => {
   const app = memApp();
   const owner = addPerson(app, { name: "owner" }, "test");
   const p = createProject(app, { name: "p" }, "test");
@@ -152,26 +152,26 @@ function render(file: string, exportName: string, props: Record<string, unknown>
 }
 const hrefs = (tree: unknown): string[] => flat(tree).filter((n) => n.type === "a").map((n) => String(n.props.href));
 
-test("ORB-257 목표 화면(실제로 그림): 막힘 숫자 = 목표·막힘으로 거른 목록 링크(한 번) · 막힌 일감 링크가 펼쳐진 채 맨 위(한 번)", () => {
+test("ORB-257 목표 화면(실제로 그림): 막힘 숫자 = 목표·막힘으로 거른 목록 링크(한 번) · 막힌 이슈 링크가 펼쳐진 채 맨 위(한 번)", () => {
   const tree = render("pages/goals.tsx", "GoalsPage", {}, { "/api/goals": { roots: ROOTS } });
   const links = hrefs(tree);
   // 길 1: 「막힘 1」 → 걸러진 일감 목록 → (그 목록에서 한 번 더) 일감
   assert.ok(links.includes("#/work?goal=g1&status=blocked"), JSON.stringify(links));
   assert.ok(links.includes("#/work?goal=g2&status=blocked"));
-  assert.ok(links.includes("#/work?goal=g1"), "일감 n/m 숫자가 링크가 아니다");
+  assert.ok(links.includes("#/work?goal=g1"), "이슈 n/m 숫자가 링크가 아니다");
   // 길 2: 막힘이 있으면 처음부터 펼쳐져 막힌 일감이 바로 보인다(누르면 그 일감)
-  const g1List = flat(tree).find((n) => n.type === "ul" && n.props["aria-label"] === "출시에 이어진 일감");
-  assert.ok(g1List, "막힘이 있는데 이어진 일감이 펼쳐져 있지 않다");
+  const g1List = flat(tree).find((n) => n.type === "ul" && n.props["aria-label"] === "출시에 연결된 이슈");
+  assert.ok(g1List, "막힘이 있는데 연결된 이슈가 펼쳐져 있지 않다");
   assert.deepEqual(hrefs(g1List).slice(0, 2), ["#/work/w-block", "#/work/w-todo"], "막힘이 맨 위가 아니다");
-  assert.match(text(g1List), /막힘PG 계약 대기/);
-  assert.equal(hrefs(g1List).includes("#/work/w-other"), false, "다른 목표의 일감이 섞였다");
-  assert.equal(hrefs(g1List).includes("#/work/w-cxl"), false, "취소된 일감이 섞였다");
+  assert.match(text(g1List), /차단됨PG 계약 대기/);
+  assert.equal(hrefs(g1List).includes("#/work/w-other"), false, "다른 목표의 이슈가 섞였다");
+  assert.equal(hrefs(g1List).includes("#/work/w-cxl"), false, "취소된 이슈가 섞였다");
   // 막힘 없는 목표(g3)는 접혀 있다 — 단추 하나로 편다
   const toggles = flat(tree).filter((n) => n.type === "button" && "aria-expanded" in n.props);
   assert.deepEqual(toggles.map((n) => n.props["aria-expanded"]), [true, true, false]);
 });
 
-test("ORB-257 일감 목록(실제로 그림): 주소의 목표·상태로 걸러 막힌 일감만 · 거르는 중 표시와 풀기 · 목표 칸이 주소를 바꾼다", () => {
+test("ORB-257 이슈 목록(실제로 그림): 주소의 목표·상태로 걸러 막힌 이슈만 · 거르는 중 표시와 풀기 · 목표 칸이 주소를 바꾼다", () => {
   const responses = { "/api/goals": { roots: ROOTS } };
   const tree = render("pages/work.tsx", "WorkPage", { projectId: "", goalId: "g1", status: "blocked" }, responses);
   const rows = hrefs(tree).filter((h) => h.startsWith("#/work/"));
@@ -190,7 +190,7 @@ test("ORB-257 일감 목록(실제로 그림): 주소의 목표·상태로 걸�
   assert.doesNotMatch(text(plain), /거르는 중/);
   // 맞는 일감이 없으면 거르기 풀기 안내(빈 상태가 '일감이 없어요'가 아니다)
   const none = render("pages/work.tsx", "WorkPage", { projectId: "", goalId: "g3", status: "done" }, responses);
-  assert.equal(flat(none).find((n) => n.type === "EmptyState")?.props.title, "이 조건에 맞는 일감이 없어요");
+  assert.equal(flat(none).find((n) => n.type === "EmptyState")?.props.title, "이 조건에 맞는 이슈가 없어요");
   // 끝으로 거르면 접혀 있던 끝 묶음도 펼친다
   const done = render("pages/work.tsx", "WorkPage", { projectId: "", goalId: "g1", status: "done" }, responses);
   assert.deepEqual(hrefs(done).filter((h) => h.startsWith("#/work/")), ["#/work/w-done"]);
@@ -200,7 +200,7 @@ test("ORB-257 일감 목록(실제로 그림): 주소의 목표·상태로 걸�
   assert.match(w, /onChange=\{\(e\) => go\(workListHref\(\{ projectId, goalId: e\.target\.value, status \}\)\)\}/);
 });
 
-test("ORB-257 이어진 일감이 없으면 '이 목표에 일감 만들기'(만들기 창이 목표를 미리 고른다)", () => {
+test("ORB-257 이어진 이슈가 없으면 '이 목표에 이슈 만들기'(만들기 창이 목표를 미리 고른다)", () => {
   assert.match(ui("pages/goals.tsx"), /openCreate\("work", \{ goalId: g\.id \}\)/);
   assert.match(ui("components/create-dialogs.tsx"), /\{ name: "goalId", label: "목표\(선택\)", type: "select", options: \[\["", "없음"\], \.\.\.flatGoals\(d\.goals, " {2}"\)\], value: preset\.goalId \?\? "" \}/);
 });

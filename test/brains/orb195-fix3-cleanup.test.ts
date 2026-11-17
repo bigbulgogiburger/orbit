@@ -15,7 +15,7 @@ for (const recover of ["replace", "clear"] as const) test(`ORB-195-FIX3 failed w
   let ref = "";
   app.vault = { ...vault, set: async (r, value) => { ref = r; await vault.set(r, value); throw new Error(FAKE_KEY); }, delete: async () => { throw new Error(FAKE_KEY); } };
   try {
-    await assert.rejects(() => setBrainKey(app, "retained", FAKE_KEY, "test"), (e: unknown) => e instanceof OrbitError && e.code === "UNAVAILABLE" && /저장을 확인하지 못했어요/.test(e.message) && /금고에 남았을 수/.test(e.message) && !e.message.includes(FAKE_KEY));
+    await assert.rejects(() => setBrainKey(app, "retained", FAKE_KEY, "test"), (e: unknown) => e instanceof OrbitError && e.code === "UNAVAILABLE" && /저장을 확인하지 못했어요/.test(e.message) && /시크릿 저장소에 남았을 수/.test(e.message) && !e.message.includes(FAKE_KEY));
     assert.equal(one<{ key_ref: string }>(app.db, "SELECT key_ref FROM brains WHERE name='retained'")?.key_ref, ref);
     assert.deepEqual([...vault.items], [ref]); assert.equal(await brainKeyPresence(app, "retained"), true);
     assert.ok(listAudit(app).some(a => a.action === "brain.secret.remaining" && (a.detail as { ref?: string }).ref === ref));

@@ -43,7 +43,7 @@ async function appliedAnswer(answer: "approve" | "reject", identityVerified: boo
   return { latest, gate: await mergeGate(app, { projectId, path, head: s.head, base: s.base }) };
 }
 
-test("ORB-194-A: 신원 미확인으로 적용한 승인 — 서버가 신원 값을 내려주고, 카드도 게이트도 효력 없음(IDENTITY_UNVERIFIED)", async () => {
+test("ORB-194-A: 신원 미확인으로 적용한 승인 - 서버가 신원 값을 내려주고, 카드도 게이트도 효력 없음(IDENTITY_UNVERIFIED)", async () => {
   const { latest, gate } = await appliedAnswer("approve", false);
   assert.equal(latest.identityVerified, false);
   assert.equal(gate.evidence?.decision.effective, false);
@@ -52,7 +52,7 @@ test("ORB-194-A: 신원 미확인으로 적용한 승인 — 서버가 신원 �
   assert.equal(decision.cardStatusText(decision.cardStatusOf(latest, latest.issuedViewHash)).title, "적용됨 · 효력 없음");
 });
 
-test("ORB-194-A: 대조 — 신원 확인으로 적용한 승인은 카드도 게이트도 효력 있음(PASS)", async () => {
+test("ORB-194-A: 대조 - 신원 확인으로 적용한 승인은 카드도 게이트도 효력 있음(PASS)", async () => {
   const { latest, gate } = await appliedAnswer("approve", true);
   assert.equal(latest.identityVerified, true);
   assert.equal(gate.evidence?.decision.effective, true);
@@ -60,7 +60,7 @@ test("ORB-194-A: 대조 — 신원 확인으로 적용한 승인은 카드도 �
   assert.equal(decision.isEffective(latest), gate.evidence?.decision.effective);
 });
 
-test("ORB-194-A: 신원 미확인 거절 — 게이트는 신원과 무관하게 막고(REJECTED), 카드도 효력 있음(막음)으로 같은 말을 한다", async () => {
+test("ORB-194-A: 신원 미확인 거절 - 게이트는 신원과 무관하게 막고(REJECTED), 카드도 효력 있음(막음)으로 같은 말을 한다", async () => {
   const { latest, gate } = await appliedAnswer("reject", false);
   assert.ok(gate.reasons.includes("REJECTED"), gate.reasons.join(","));
   assert.equal(gate.verdict, "HOLD");
@@ -108,13 +108,13 @@ async function candidateWorld() {
   return { ...w, run, head, base, root, candidates };
 }
 
-test("ORB-194-B: 위임이 끝나면 후보 카드가 홈 결정에 세어지고, 링크는 그 후보 범위의 카드를 연다 — 처음과 비동기 길이 같다", async () => {
+test("ORB-194-B: 위임이 끝나면 후보 카드가 홈 결정에 세어지고, 링크는 그 후보 범위의 카드를 연다 - 처음과 비동기 길이 같다", async () => {
   const w = await candidateWorld();
   const a = await attention(w.app, w.owner);
   assert.equal(a.counts.decide, 1, JSON.stringify(a.items));
   const item = a.items.find((i) => i.kind === "decide");
   assert.equal(item?.href, `#/projects/${w.project.id}/repos/${w.root}?head=${w.head}&base=${w.base}`);
-  assert.match(item?.title ?? "", new RegExp(`맡기기 후보 ${w.head.slice(0, 12)}`));
+  assert.match(item?.title ?? "", new RegExp(`위임 후보 ${w.head.slice(0, 12)}`));
   assert.deepEqual(await attentionAsync(w.app, w.owner), a);
 });
 
@@ -140,7 +140,7 @@ test("ORB-194-B: 답이 접수되면 적용 대기로, 적용되면 더 이상 �
   assert.equal(a.counts.decide, 0, JSON.stringify(a.items));
 });
 
-test("ORB-194-B: 낡은 카드(정책이 바뀜)는 기다리는 결정으로 세지 않고 지금 규칙대로 빈틈으로 보인다", async () => {
+test("ORB-194-B: 낡은 카드(정책이 바뀜)는 기다리는 결정으로 세지 않고 지금 규칙대로 미확인 항목으로 보인다", async () => {
   const w = await candidateWorld();
   pinPolicy(w.home, w.root, `${readFileSync(join(w.dir, ".orbit", "policy.json"), "utf8")}\n`);
   const a = await attention(w.app, w.owner);
@@ -148,7 +148,7 @@ test("ORB-194-B: 낡은 카드(정책이 바뀜)는 기다리는 결정으로 �
   assert.deepEqual((await w.candidates()).map((i) => i.kind), ["gap"]);
 });
 
-test("ORB-194-B: 검토 중이 아닌 일감의 후보는 세지 않는다", async () => {
+test("ORB-194-B: 검토 중이 아닌 이슈의 후보는 세지 않는다", async () => {
   const w = await candidateWorld();
   transitionWork(w.app, w.work.id, "done", "t");
   assert.deepEqual(await w.candidates(), []);
@@ -191,7 +191,7 @@ async function mergedWorld() {
 }
 type Merged = GateResult & { mergedRecord?: { targetRef: string; newOid: string; at: string } | null };
 
-test("ORB-194-C: 병합 뒤 기본 범위(base 가 head 로 바뀌어 change 가 달라져도)로 다시 봐도 그 head 의 병합 기록이 온다", async () => {
+test("ORB-194-C: merge 뒤 기본 범위(base 가 head 로 바뀌어 change 가 달라져도)로 다시 봐도 그 head 의 merge 기록이 온다", async () => {
   const w = await mergedWorld();
   const g = (await w.own.get(w.url)).json as Merged;
   assert.equal(g.head, w.s.head);
@@ -216,7 +216,7 @@ test("ORB-194-C: 판정 값은 서버 판정 그대로다(응답에 기록이 �
   assert.equal("mergedRecord" in direct, false, "게이트 결과 자체는 바뀌지 않는다");
 });
 
-test("ORB-194-C: 대상 가지에 들어 있어도 Orbit 이 그 head 를 합친 기록이 아니면 기록을 주지 않는다", async () => {
+test("ORB-194-C: 대상 branch 에 들어 있어도 Orbit 이 그 head 를 합친 기록이 아니면 기록을 주지 않는다", async () => {
   const w = await mergedWorld();
   // base 커밋은 main 에 들어 있지만(ALREADY_MERGED) 이 병합의 head 는 아니다 — 다른 병합의 commit·시각을 붙이면 안 된다.
   const g = (await w.own.get(`${w.url}?head=${w.s.base}&base=${w.s.base}`)).json as Merged;

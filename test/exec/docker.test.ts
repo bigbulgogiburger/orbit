@@ -68,7 +68,7 @@ function brainDesk(): string {
 
 // ── .git 이 없는 작업공간 ──
 
-test("docker 두뇌: .git 이 아예 없는 빈 작업공간도 돈다 — .git 을 다시 붙이지 않는다(없는 경로를 -v 로 붙이면 docker 가 이 PC 에 폴더를 만든다)", async () => {
+test("docker 모델: .git 이 아예 없는 빈 작업공간도 돈다 - .git 을 다시 붙이지 않는다(없는 경로를 -v 로 붙이면 docker 가 이 PC 에 폴더를 만든다)", async () => {
   const bin = fakeBin(["docker"]);
   fakeBrainOnPath(bin.dir);
   const app = appWith(bin.env());
@@ -83,7 +83,7 @@ test("docker 두뇌: .git 이 아예 없는 빈 작업공간도 돈다 — .git 
   assert.equal(existsSync(join(empty, ".git")), false, "이 PC 작업공간에 .git 이 생겼다");
 });
 
-test("reject: .git 이 없던 작업공간에 컨테이너가 .git 을 만들면(대소문자 다른 .GIT 포함) 결과를 믿지 않는다 — 검사 책상은 여전히 .git 이 없으면 HOLD", async () => {
+test("reject: .git 이 없던 작업공간에 컨테이너가 .git 을 만들면(대소문자 다른 .GIT 포함) 결과를 믿지 않는다 - 검사 책상은 여전히 .git 이 없으면 HOLD", async () => {
   const bin = fakeBin(["docker"], { docker: { makeGit: true } });
   fakeBrainOnPath(bin.dir);
   const app = appWith(bin.env());
@@ -98,7 +98,7 @@ test("reject: .git 이 없던 작업공간에 컨테이너가 .git 을 만들면
 
 // ── 두뇌 네트워크 ──
 
-test("두뇌 네트워크: 기본 none·키 없음, bridge 면 두뇌만 --network bridge + 모델 키 이름(-e) — 값은 그 두뇌에게 허락한(envAllow) 것만 안으로 간다. 검사는 늘 none·키 없음", async () => {
+test("모델 네트워크: 기본 none·키 없음, bridge 면 모델만 --network bridge + 모델 키 이름(-e) - 값은 그 모델에게 허락한(envAllow) 것만 안으로 간다. 검사는 늘 none·키 없음", async () => {
   const bin = fakeBin(["docker"]);
   fakeBrainOnPath(bin.dir);
   const KEY = "sk-ant-test-0000000000000000000000";
@@ -112,7 +112,7 @@ test("두뇌 네트워크: 기본 none·키 없음, bridge 면 두뇌만 --netwo
   assert.equal((await runBrain(app, brain({}), { prompt: "MODE=ok", cwd: brainDesk() })).outcome, "completed");
   const none = dockerRuns(bin).at(-1) as string[];
   assert.equal(none[none.indexOf("--network") + 1], "none");
-  assert.equal(none.includes("-e"), false, "네트워크 없는 두뇌에 키 이름을 넘겼다");
+  assert.equal(none.includes("-e"), false, "네트워크 없는 모델에 키 이름을 넘겼다");
 
   // bridge + envAllow: 키가 컨테이너 안으로.
   const allowed = await runBrain(app, brain({ location: "net", envAllow: ["ANTHROPIC_API_KEY"] }), { prompt: "MODE=ok", cwd: brainDesk() });
@@ -126,7 +126,7 @@ test("두뇌 네트워크: 기본 none·키 없음, bridge 면 두뇌만 --netwo
 
   // reject: bridge 여도 envAllow 에 없는 두뇌에게는 키가 가지 않는다(docker CLI 환경에 값이 없다).
   assert.equal((await runBrain(app, brain({ location: "net" }), { prompt: "MODE=ok", cwd: brainDesk() })).outcome, "completed");
-  assert.deepEqual((JSON.parse(readFileSync(saw, "utf8")) as { present: Record<string, boolean> }).present.ANTHROPIC_API_KEY, false, "허락하지 않은 두뇌의 컨테이너에 키가 갔다");
+  assert.deepEqual((JSON.parse(readFileSync(saw, "utf8")) as { present: Record<string, boolean> }).present.ANTHROPIC_API_KEY, false, "허락하지 않은 모델의 컨테이너에 키가 갔다");
 
   // reject: 검사는 bridge 장소여도 네트워크 없음·키 이름 없음.
   const { dir } = initRepo(projectFiles(tapScript({ pass: 3 })));
@@ -162,7 +162,7 @@ test("ORB-195-docker-subscription: declared Claude env reaches bridge; Codex and
 
 // ── context ──
 
-test("context: 설정한 이 PC 엔진(unix 소켓)이면 모든 docker 호출(run·rm)을 그 context 로 — 설정이 없으면 default 로 못 박는다", async () => {
+test("context: 설정한 이 PC 엔진(unix 소켓)이면 모든 docker 호출(run·rm)을 그 context 로 - 설정이 없으면 default 로 못 박는다", async () => {
   const bin = fakeBin(["docker"], { docker: { contexts: { colima: "unix:///home/dev/.colima/default/docker.sock" } } });
   fakeBrainOnPath(bin.dir);
   const app = appWith(bin.env());
@@ -175,7 +175,7 @@ test("context: 설정한 이 PC 엔진(unix 소켓)이면 모든 docker 호출(r
   assert.ok(docker.some((c) => c.argv[2] === "rm"), "같은 엔진에서 컨테이너를 지우지 않았다");
 });
 
-test("reject: 원격 엔진 context(ssh://·tcp://·다른 PC 의 이름 있는 파이프)·없는 context 면 두뇌도 검사도 돌리지 않는다 — 원격 엔진에는 이 PC 작업공간을 붙일 수 없다(빈 폴더에서 검사가 통과하는 길 차단)", async () => {
+test("reject: 원격 엔진 context(ssh://·tcp://·다른 PC 의 이름 있는 파이프)·없는 context 면 모델도 검사도 돌리지 않는다 - 원격 엔진에는 이 PC 작업공간을 붙일 수 없다(빈 폴더에서 검사가 통과하는 길 차단)", async () => {
   const bin = fakeBin(["docker"], { docker: { contexts: { far: "ssh://dev@build.example.invalid", tcp: "tcp://10.0.0.5:2376", farpipe: "npipe:////buildhost/pipe/docker_engine" } } });
   fakeBrainOnPath(bin.dir);
   const app = appWith(bin.env());
@@ -185,7 +185,7 @@ test("reject: 원격 엔진 context(ssh://·tcp://·다른 PC 의 이름 있는 
     const r = await runBrain(app, brain({ location: name }), { prompt: "MODE=ok", cwd: work });
     assert.equal(mustHold(r), true, `${name}: HOLD 가 아니다`);
     assert.match(r.error ?? "", context === "ghost" ? /읽지 못했어요/ : /원격 docker 엔진/, name);
-    assert.equal(existsSync(join(work, "seen.json")), false, `${name}: 두뇌가 돌았다`);
+    assert.equal(existsSync(join(work, "seen.json")), false, `${name}: 모델이 돌았다`);
   }
   assert.equal(dockerRuns(bin).length, 0, "원격 엔진에 컨테이너를 띄웠다");
   // 검사: 감싸개의 prepare 가 HOLD 를 던진다 — 이 PC 로 넘어가 돌지도, 원격 엔진에서 빈 폴더를 검사하지도 않는다.
@@ -232,7 +232,7 @@ test("reject: ORB212 F3: 등록 없는 다른 저장소를 로컬 검사로 넘�
   assert.equal(existsSync(marker), false, "등록 경로를 다른 저장소로 바꾸자 실행됐다");
 });
 
-test("검사 감싸개의 context 엔진 확인은 데몬 스레드를 막지 않는다 — 고르는 순간(트랜잭션 안)엔 docker 를 부르지 않고, prepare 가 느린 docker 를 기다리는 동안에도 타이머가 돈다 · 한 번만 묻는다(#59)", async () => {
+test("검사 감싸개의 context 엔진 확인은 데몬 스레드를 막지 않는다 - 고르는 순간(트랜잭션 안)엔 docker 를 부르지 않고, prepare 가 느린 docker 를 기다리는 동안에도 타이머가 돈다 · 한 번만 묻는다(#59)", async () => {
   const bin = fakeBin(["docker"], { docker: { contexts: { colima: "unix:///home/dev/.colima/default/docker.sock" }, contextDelayMs: 1500 } });
   const app = appWith(bin.env());
   createLocation(app, { kind: "docker", name: "slow-box", config: { image: "node:22-bookworm", context: "colima" } }, "test");
@@ -256,14 +256,14 @@ test("검사 감싸개의 context 엔진 확인은 데몬 스레드를 막지 �
   assert.equal(asked(), 1, "같은 감싸개로 엔진을 다시 물었다");
 });
 
-test("엔진 주소: unix 소켓·이 PC 의 이름 있는 파이프(\\\\.\\pipe)만 이 PC — 다른 PC 의 파이프(SMB)·tcp·ssh 는 원격", () => {
+test("엔진 주소: unix 소켓·이 PC 의 이름 있는 파이프(\\\\.\\pipe)만 이 PC - 다른 PC 의 파이프(SMB)·tcp·ssh 는 원격", () => {
   for (const h of ["unix:///var/run/docker.sock", "unix:///home/dev/.colima/default/docker.sock", "npipe:////./pipe/docker_engine", "npipe:////./pipe/dockerDesktopLinuxEngine", "NPIPE:////./PIPE/docker_engine"]) assert.equal(localEngine(h), true, h);
   // reject: 다른 PC 의 파이프는 이 PC 작업공간을 -v 로 붙일 수 없다.
   for (const h of ["npipe:////buildhost/pipe/docker_engine", "npipe://buildhost/pipe/docker_engine", "npipe:////10.0.0.5/pipe/docker_engine", "npipe:///./pipe/x", "tcp://127.0.0.1:2375", "ssh://dev@h", "fd://", ""]) assert.equal(localEngine(h), false, h);
   assert.match(engineProblem("w", { ok: true, stdout: "npipe:////buildhost/pipe/docker_engine\n", stderr: "" }) ?? "", /원격 docker 엔진/);
 });
 
-test("reject: docker 두뇌 — 작업 폴더가 이 PC 에 없으면(.git 이 없는 것과 다르다) 컨테이너에 붙이지 않는다(docker 가 이 PC 에 폴더를 만들지 않게)", async () => {
+test("reject: docker 모델 - 작업 폴더가 이 PC 에 없으면(.git 이 없는 것과 다르다) 컨테이너에 붙이지 않는다(docker 가 이 PC 에 폴더를 만들지 않게)", async () => {
   const bin = fakeBin(["docker"]);
   fakeBrainOnPath(bin.dir);
   const app = appWith(bin.env());
@@ -278,7 +278,7 @@ test("reject: docker 두뇌 — 작업 폴더가 이 PC 에 없으면(.git 이 �
 
 // ── 검진 ──
 
-test("검진: bridge 장소는 '두뇌가 네트워크에 나감' 경고, 데몬 환경의 DOCKER_HOST 는 넘기지 않는다고 알림, 원격 context 는 사용 불가 · ssh 는 원격에 실제로 닿는지 본다", async () => {
+test("헬스 체크: bridge 장소는 '모델이 네트워크에 나감' 경고, 데몬 환경의 DOCKER_HOST 는 넘기지 않는다고 알림, 원격 context 는 사용 불가 · ssh 는 원격에 실제로 닿는지 본다", async () => {
   const bin = fakeBin(["docker", "ssh"], { docker: { contexts: { far: "ssh://dev@build" } } });
   const app = appWith(bin.env({ ...process.env, DOCKER_HOST: "tcp://10.0.0.5:2376" }));
   createLocation(app, { kind: "docker", name: "net", config: { image: "node:22", brainNetwork: "bridge" } }, "test");

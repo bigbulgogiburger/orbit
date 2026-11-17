@@ -11,7 +11,7 @@ import { initRepo } from "./helpers.ts";
 
 after(cleanup);
 
-test("ORB176 Git: 작업 신호 안의 git 읽기는 git 만 띄운다 — 작업 개체 보조(PowerShell)·node 실행기 0, 결과·확인은 그대로", async () => {
+test("ORB176 Git: 작업 신호 안의 git 읽기는 git 만 띄운다 - 작업 개체 보조(PowerShell)·node 실행기 0, 결과·확인은 그대로", async () => {
   const { dir, head } = initRepo({ "x.txt": "fixture\n" }), app = memApp();
   const original = cp.spawn, spawned: string[] = [];
   cp.spawn = ((file: string, args: string[], opts: cp.SpawnOptions) => { spawned.push(String(file)); return original(file, args, opts); }) as typeof cp.spawn;

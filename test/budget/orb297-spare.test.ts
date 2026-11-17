@@ -31,15 +31,15 @@ function world(limit: number) {
 }
 const codeOf = (x: ReturnType<typeof budgetAdmission>): string => (x.ok ? "OK" : x.code);
 
-test("ORB-297 S06 한도 2 · 맡기기 1번 뒤 자동 요약은 건너뜀(BUDGET_SPARE) — 멈춤 사건을 열지 않고, 다음 맡기기는 그대로 들어간다", () => {
+test("ORB-297 S06 한도 2 · 위임 1번 뒤 자동 요약은 건너뜀(BUDGET_SPARE) - 멈춤 사건을 열지 않고, 다음 위임은 그대로 들어간다", () => {
   const w = world(2);
   w.delegated();
   assert.equal(codeOf(budgetAdmission(w.app, w.req({ leaveRuns: 1 }))), "BUDGET_SPARE");
   assert.equal(w.incidents(), 0, "자동 요약이 한도 닿음 사건을 열었다");
-  assert.equal(codeOf(budgetAdmission(w.app, w.req({ kind: "delegate", trigger: "human" }))), "OK", "요약 때문에 맡기기가 막혔다");
+  assert.equal(codeOf(budgetAdmission(w.app, w.req({ kind: "delegate", trigger: "human" }))), "OK", "요약 때문에 위임이 막혔다");
 });
 
-test("ORB-297 S06 한도 1 · 맡기기 1번으로 이미 한도 — 자동 요약이 hard 사건·멈춤 알림을 새로 열지 않는다(남길 자리 검사가 먼저)", () => {
+test("ORB-297 S06 한도 1 · 위임 1번으로 이미 한도 - 자동 요약이 hard 사건·멈춤 알림을 새로 열지 않는다(남길 자리 검사가 먼저)", () => {
   const w = world(1);
   w.delegated();
   const before = w.incidents(); // 맡기기 자신이 한도에 닿으며 연 사건(있다면)은 그대로 — 요약이 더 열지 않는다
@@ -47,7 +47,7 @@ test("ORB-297 S06 한도 1 · 맡기기 1번으로 이미 한도 — 자동 요�
   assert.equal(w.incidents(), before);
 });
 
-test("ORB-297 S06 자리가 넉넉하면(한도 3 · 사용 1) 자동 요약은 그대로 — 남길 자리 없이 부르면(사람 요청) 지금처럼 한도까지 쓴다", () => {
+test("ORB-297 S06 자리가 넉넉하면(한도 3 · 사용 1) 자동 요약은 그대로 - 남길 자리 없이 부르면(사람 요청) 지금처럼 한도까지 쓴다", () => {
   const w = world(3);
   w.delegated();
   assert.equal(codeOf(budgetAdmission(w.app, w.req({ leaveRuns: 1 }))), "OK");
@@ -56,7 +56,7 @@ test("ORB-297 S06 자리가 넉넉하면(한도 3 · 사용 1) 자동 요약은 
   assert.equal(codeOf(budgetAdmission(v.app, v.req({ trigger: "human" }))), "OK", "사람 요청까지 막았다");
 });
 
-test("ORB-297 S06 배선 — 자동 요약(줄의 trigger 가 사람 아님)만 leaveRuns 1 · 화면은 BUDGET_SPARE 를 사람 말로", () => {
+test("ORB-297 S06 배선 - 자동 요약(줄의 trigger 가 사람 아님)만 leaveRuns 1 · 화면은 BUDGET_SPARE 를 사람 말로", () => {
   const src = readFileSync(new URL("../../src/skills/summary.ts", import.meta.url), "utf8");
   assert.match(src, /brain: profile\.name, \.\.\.\(rowTrigger === "human" \? \{\} : \{ leaveRuns: 1 \}\) \}\);/);
   const line = runLine({ id: "r", status: "held", outcome: "BUDGET_SPARE", error: "BUDGET_SPARE: 실행 횟수 한도 직전이라", summary: null, refs: {} } as never);

@@ -53,7 +53,7 @@ test("owner: 만들기(docker 격리·ssh 격리 아님) → 목록 → 프로�
   assert.deepEqual(ov.locations.map((l) => l.name), ["local", "box", "far"]);
   assert.deepEqual(ov.locations.find((l) => l.name === "box")?.usedBy.map((u) => u.id), [p.id]);
   assert.deepEqual(ov.projects.find((x) => x.id === p.id), { id: p.id, name: "가", execLocation: "box", kind: "docker", isolated: true, known: true } as never);
-  assert.deepEqual(ov.doctor, { docker: null, ssh: null }, "검진 전인데 결과가 있다");
+  assert.deepEqual(ov.doctor, { docker: null, ssh: null }, "헬스 체크 전인데 결과가 있다");
 
   assert.equal((await o.post(`/api/projects/${p.id}/exec-location`, { location: "ghost" })).status, 400, "없는 장소를 골랐다");
   assert.equal((await o.patch(`/api/projects/${p.id}`, { execLocation: "ghost" })).status, 400, "PATCH 로 없는 장소를 골랐다");
@@ -66,7 +66,7 @@ test("owner: 만들기(docker 격리·ssh 격리 아님) → 목록 → 프로�
   assert.ok(listAudit(app, { limit: 100 }).some((e) => e.action === "exec.create"));
 });
 
-test("reject: approver·viewer 는 실행 장소를 만들지도 지우지도 검진하지도 못한다(403, 아무것도 바뀌지 않음)", async () => {
+test("reject: approver·viewer 는 실행 환경을 만들지도 지우지도 헬스 체크하지도 못한다(403, 아무것도 바뀌지 않음)", async () => {
   const { app, owner, approver, viewer, lead, as } = await world();
   const o = await as(owner);
   assert.equal((await o.post("/api/exec-locations", { kind: "docker", name: "box", config: { image: "node" } })).status, 200);
@@ -74,13 +74,13 @@ test("reject: approver·viewer 는 실행 장소를 만들지도 지우지도 �
     const c = await as(who);
     assert.equal((await c.post("/api/exec-locations", { kind: "docker", name: `x-${who.name.length}`, config: { image: "node" } })).status, 403, `${who.name} 가 만들었다`);
     assert.equal((await c.del("/api/exec-locations/box")).status, 403, `${who.name} 가 지웠다`);
-    assert.equal((await c.post("/api/exec-locations/box/doctor", {})).status, 403, `${who.name} 가 검진했다`);
+    assert.equal((await c.post("/api/exec-locations/box/doctor", {})).status, 403, `${who.name} 가 헬스 체크했다`);
     assert.equal((await c.get("/api/exec-locations")).status, 200, "읽기는 로그인한 사람");
   }
   assert.deepEqual(listLocations(app).map((l) => l.name), ["local", "box"]);
 });
 
-test("reject: 프로젝트에 장소 고르기는 그 프로젝트 관리자만 — 다른 프로젝트 owner·구성원 approver·viewer·전체 approver 는 403", async () => {
+test("reject: 프로젝트에 장소 고르기는 그 프로젝트 관리자만 - 다른 프로젝트 owner·구성원 approver·viewer·전체 approver 는 403", async () => {
   const { app, owner, approver, viewer, lead, otherLead, p, as } = await world();
   const o = await as(owner);
   assert.equal((await o.post("/api/exec-locations", { kind: "docker", name: "box", config: { image: "node" } })).status, 200);
@@ -102,7 +102,7 @@ test("reject: 프로젝트에 장소 고르기는 그 프로젝트 관리자만 
   assert.equal(getProject(app, p.id).execLocation, "local");
 });
 
-test("검진 API: owner 가 누르면 도구가 없는 PC 에서는 '사용 불가'(가능으로 보이지 않는다)", async () => {
+test("헬스 체크 API: owner 가 누르면 도구가 없는 PC 에서는 '사용 불가'(가능으로 보이지 않는다)", async () => {
   const { app, owner, as } = await world();
   app.env = { PATH: tmp("orbit-exec-empty-"), SystemRoot: process.env.SystemRoot ?? "" };
   const o = await as(owner);
@@ -135,17 +135,17 @@ test("CLI: list 는 누구나, add·rm·use 는 사람이 터미널에서 칠 �
   assert.equal((await run(true, "exec", "add", "ssh", "far", "--host", "-oProxyCommand=x", "--root", "/srv")).code, 2, "옵션 끼우는 호스트를 받았다");
 });
 
-test("두뇌 네트워크(bridge)·context(#41): 만들기는 전체 owner, 프로젝트에 고르기는 그 프로젝트 관리자만 — 감사에 brainNetwork 가 남는다 · 모르는 값·옵션 끼우는 context 는 400", async () => {
+test("모델 네트워크(bridge)·context(#41): 만들기는 전체 owner, 프로젝트에 고르기는 그 프로젝트 관리자만 - 감사에 brainNetwork 가 남는다 · 모르는 값·옵션 끼우는 context 는 400", async () => {
   const { app, owner, approver, viewer, lead, otherLead, p, as } = await world();
   const o = await as(owner);
   const made = await o.post("/api/exec-locations", { kind: "docker", name: "net", config: { image: "node:22", brainNetwork: "bridge", context: "colima" } });
   assert.equal(made.status, 200, made.text);
   assert.deepEqual((made.json as ExecLocation).config, { image: "node:22", network: "none", brainNetwork: "bridge", context: "colima" });
-  assert.equal((made.json as ExecLocation).isolated, true, "격리 판정은 파일 격리 기준 — bridge 여도 그대로");
+  assert.equal((made.json as ExecLocation).isolated, true, "격리 판정은 파일 격리 기준 - bridge 여도 그대로");
   const created = listAudit(app, { limit: 50 }).find((e) => e.action === "exec.create" && (e.detail as { name?: string }).name === "net");
-  assert.deepEqual([(created?.detail as { brainNetwork?: string }).brainNetwork, (created?.detail as { context?: string }).context], ["bridge", "colima"], "감사에 두뇌 네트워크가 남지 않았다");
+  assert.deepEqual([(created?.detail as { brainNetwork?: string }).brainNetwork, (created?.detail as { context?: string }).context], ["bridge", "colima"], "감사에 모델 네트워크가 남지 않았다");
   for (const [label, config] of [
-    ["모르는 두뇌 네트워크", { image: "node", brainNetwork: "host" }],
+    ["모르는 모델 네트워크", { image: "node", brainNetwork: "host" }],
     ["검사 네트워크 켜기", { image: "node", network: "bridge" }],
     ["옵션 끼우는 context", { image: "node", context: "-Htcp://x" }],
     ["공백 context", { image: "node", context: "a b" }],
@@ -159,10 +159,10 @@ test("두뇌 네트워크(bridge)·context(#41): 만들기는 전체 owner, 프�
   const used = listAudit(app, { subject: p.id, limit: 20 }).find((e) => e.action === "exec.use");
   assert.equal((used?.detail as { brainNetwork?: string }).brainNetwork, "bridge", "프로젝트가 bridge 장소를 고른 것이 감사에 남지 않았다");
   const ov = (await o.get("/api/exec-locations")).json as Overview;
-  assert.equal((ov.locations.find((l) => l.name === "net") as Extract<ExecLocation, { kind: "docker" }>).config.brainNetwork, "bridge", "목록에 두뇌 네트워크가 보이지 않는다");
+  assert.equal((ov.locations.find((l) => l.name === "net") as Extract<ExecLocation, { kind: "docker" }>).config.brainNetwork, "bridge", "목록에 모델 네트워크가 보이지 않는다");
 });
 
-test("CLI: exec add docker --brain-network bridge --context <c> — 목록에 두뇌 네트워크 나감이 보이고, 모르는 값은 거절", async () => {
+test("CLI: exec add docker --brain-network bridge --context <c> - 목록에 모델 네트워크 나감이 보이고, 모르는 값은 거절", async () => {
   const home = tmp("orbit-exec-cli-");
   const run = async (interactive: boolean, ...args: string[]) => {
     const out: string[] = [];
@@ -172,10 +172,10 @@ test("CLI: exec add docker --brain-network bridge --context <c> — 목록에 �
   };
   const ok = await run(true, "exec", "add", "docker", "net", "--image", "node:22", "--brain-network", "bridge", "--context", "colima");
   assert.equal(ok.code, 0, ok.err);
-  assert.match(ok.out, /두뇌 네트워크 나감/);
+  assert.match(ok.out, /모델 네트워크 나감/);
   assert.match(ok.out, /context colima/);
   const list = await run(false, "exec", "list");
-  assert.match(list.out, /net .*두뇌 네트워크 나감\(bridge\)/);
-  assert.equal((await run(true, "exec", "add", "docker", "bad", "--image", "node:22", "--brain-network", "host")).code, 2, "모르는 두뇌 네트워크를 받았다");
+  assert.match(list.out, /net .*모델 네트워크 나감\(bridge\)/);
+  assert.equal((await run(true, "exec", "add", "docker", "bad", "--image", "node:22", "--brain-network", "host")).code, 2, "모르는 모델 네트워크를 받았다");
   assert.equal((await run(true, "exec", "add", "docker", "bad", "--image", "node:22", "--context=-Hx")).code, 2, "옵션 끼우는 context 를 받았다");
 });

@@ -27,11 +27,11 @@ export * from "./template-verify.ts";
 export * from "./cli-guide.ts";
 
 /** 모두 멈춤(ESTOP)으로 막힌 읽기(ORB-259) — 못 읽음이 아니라 멈춤. 못 읽음 알림을 보내지 않는다. */
-export const STOPPED_TEXT = "모두 멈춤(ESTOP) 중이에요 — 하트비트에서 풀 수 있어요";
+export const STOPPED_TEXT = "모두 멈춤(ESTOP) 중이에요 - 하트비트에서 풀 수 있어요";
 /** 입장 검사 거절 — 코드를 detail 에 실어 ESTOP 을 '멈춤'으로 나눈다. */
 const refused = (a: { code: string; reason: string }): OrbitError => new OrbitError("HOLD", `${a.code}: ${a.reason}`, { admission: a.code });
 /** 알림 제목이 이미 '…: 못 읽음' 이라 본문 앞머리 '못 읽음 — ' 는 떼고 이유만(ORB-329 7 — 홈 경보·실행 줄의 ORB-317 과 같은 꼴). 원천의 problem 원문은 그대로. */
-export const unreadableBody = (message: string): string => message.replace(/^못 읽음 — /, ""); // GUARD:orb329-unreadable-body
+export const unreadableBody = (message: string): string => message.replace(/^못 읽음 [—-] /, ""); // GUARD:orb329-unreadable-body
 function unreadable(app: App, s: Source, message: string, code: CliProblemCode | null = null, ran?: { templateId: string | null; outcome: RunOutcome }, probe = false): Source {
   const current = getSource(app, s.id);
   current.status = "unreadable"; current.problem = message; current.problemCode = code;
@@ -53,7 +53,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
     tx(app.db, () => {
       const busy = one<{ busy_run: string | null }>(app.db, "SELECT busy_run FROM observe_sources WHERE id = ?", id)?.busy_run;
       if (busy && getRun(app, busy).status === "running") throw new OrbitError("CONFLICT", "이미 읽는 중이에요");
-      if (getProject(app, s.projectId).archived || !canWork(getAgent(app, s.agentId))) throw new OrbitError("HOLD", "프로젝트 또는 관측 에이전트가 멈춰 있어요");
+      if (getProject(app, s.projectId).archived || !canWork(getAgent(app, s.agentId))) throw new OrbitError("HOLD", "프로젝트 또는 모니터링 에이전트가 멈춰 있어요");
       const admission = admit(app, { kind: "observe", trigger: "auto", agentId: s.agentId, projectId: s.projectId });
       if (!admission.ok) throw refused(admission);
       const r = startRun(app, { kind: "manual", agentId: s.agentId, projectId: s.projectId, refs: { observe: true, sourceId: id, operation: probe ? "probe" : "read", connection: s.connection.kind }, leaseSec: 120 });
@@ -67,7 +67,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
     const beforeRead = (): void => {
       const a = admit(app, { kind: "observe", trigger: "auto", agentId: s.agentId, projectId: s.projectId, runId });
       if (!a.ok) throw refused(a);
-      if (s.connection.kind === "cli-template" && enabledTemplate(app, id).id !== tpl?.id) throw new OrbitError("HOLD", "못 읽음 — 켜진 틀이 바뀌었어요");
+      if (s.connection.kind === "cli-template" && enabledTemplate(app, id).id !== tpl?.id) throw new OrbitError("HOLD", "못 읽음 - 켜진 템플릿이 바뀌었어요");
     };
     const events: { id: string; text: string; at: string; displayText?: string }[] = [];
     const cursor = structuredClone(s.cursor);
@@ -104,7 +104,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
       const display: string[] = [];
       const result = await cloudRead(app, s, credentials, { start: Date.parse(cursor.since), end, ...(cursor.token ? { token: cursor.token } : {}) }, beforeRead, text => { display.push(text); });
       cliAnswered = true;
-      if (result.nextToken && result.nextToken === cursor.token) throw new OrbitError("HOLD", "못 읽음 — CloudWatch 페이지 커서가 나아가지 않아요");
+      if (result.nextToken && result.nextToken === cursor.token) throw new OrbitError("HOLD", "못 읽음 - CloudWatch 페이지 커서가 나아가지 않아요");
       for (const [index, e] of result.events.entries()) events.push({ id: hash(e.eventId), text: e.message, at: new Date(e.timestamp).toISOString(), displayText: display[index] });
       if (result.nextToken) { cursor.token = result.nextToken; cursor.end = end; }
       else { delete cursor.token; delete cursor.end; cursor.since = new Date(end - 60_000).toISOString(); }
@@ -120,7 +120,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
       cursor.since = new Date(end - 60_000).toISOString();
       break;
     }
-    default: throw new OrbitError("HOLD", "모르는 원천 종류");
+    default: throw new OrbitError("HOLD", "모르는 소스 종류");
     }
     const created: { workId: string; count: number }[] = [];
     // Finish admission/ESTOP check before retaining data from an in-flight request.
@@ -153,7 +153,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
         );
         cursor.seen = Object.keys(cursor.seenTimes);
         if (cursor.seen.length > 20_000) {
-          throw new OrbitError("HOLD", "못 읽음 — 겹침 창의 이벤트 상한(20000)을 넘었어요");
+          throw new OrbitError("HOLD", "못 읽음 - 겹침 창의 이벤트 상한(20000)을 넘었어요");
         }
       } else cursor.seen = cursor.seen.slice(-4000);
       s.cursor = cursor;
@@ -172,14 +172,14 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
     });
     endRun(app, runId!, { status: "succeeded", outcome: probe ? "observe-probed" : "observed", summary: "고정 읽기 명령 완료", usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costStatus: priceOf(s) });
     for (const { workId, count } of created) {
-      notify(app, { projectId: s.projectId, kind: "observe.incident", severity: "warn", title: `${s.name}: 에러 일감`, body: "가린 로그 조각과 담당 선택 근거를 일감에서 보세요.", ref: `#/work/${workId}`, dedupeKey: `observe-work:${workId}:${count}` });
+      notify(app, { projectId: s.projectId, kind: "observe.incident", severity: "warn", title: `${s.name}: 에러 이슈`, body: "가린 로그 조각과 담당 선택 근거를 이슈에서 보세요.", ref: `#/work/${workId}`, dedupeKey: `observe-work:${workId}:${count}` });
       if (s.autoDiagnose) await diagnose(app, workId, id, "auto");
     }
     return current;
   } catch (e) {
     if (e instanceof OrbitError && e.code === "CONFLICT" && runId === null) return getSource(app, id);
     // Only fixed, trusted errors can be persisted. Never persist subprocess/vault exception text.
-    const message = e instanceof OrbitError ? e.message : "못 읽음 — 원천 또는 인증 처리 실패";
+    const message = e instanceof OrbitError ? e.message : "못 읽음 - 소스 또는 인증 처리 실패";
     if (runId !== null) endRun(app, runId, { status: "failed", outcome: "unreadable", error: message, usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costStatus: priceOf(s) });
     const code = e instanceof CliProblemError ? e.problem : e instanceof TemplateReadError ? e.problem ?? null : null;
     // A failure after the CLI answered (cursor, overlap cap, ESTOP) still proves the CLI ran and authenticated.

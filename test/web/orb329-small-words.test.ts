@@ -26,7 +26,7 @@ test("ORB-329 1·2 배포 대상 칸: 「배포 대상 추가」 입구는 칸 �
   assert.match(deployTargetsEmpty(0, true).hint, /칸 머리의 「배포 대상 추가」/);
 });
 
-test("ORB-329 3·4·5 은퇴한 에이전트: 은퇴 문장은 머리 띠 한 번, 알림은 한 일, 실행 칸은 그 칸 상태, 스위치 줄은 '맡기기로 시작' 안내 없이", () => {
+test("ORB-329 3·4·5 은퇴한 에이전트: 은퇴 문장은 머리 띠 한 번, 알림은 한 일, 실행 칸은 그 칸 상태, 스위치 줄은 '위임으로 시작' 안내 없이", () => {
   const org = read("ui/src/pages/org.tsx");
   const note = /export const RETIRED_NOTE = "([^"]+)"/.exec(org)![1]!;
   const runsEmpty = /export const RETIRED_RUNS_EMPTY = "([^"]+)"/.exec(org)![1]!;
@@ -35,24 +35,24 @@ test("ORB-329 3·4·5 은퇴한 에이전트: 은퇴 문장은 머리 띠 한 �
   assert.match(org, /ok=\{retiredToast\(a\.name\)/);
   assert.doesNotMatch(org, /ok=\{RETIRED_NOTE/, "알림이 띠와 같은 문장");
   assert.equal(count(org, "{RETIRED_NOTE}"), 1, "은퇴 문장을 화면에 두 번 그린다");
-  assert.match(org, /const pickupHint = a\.status === "retired" \? " — 은퇴해서 효과 없음" : " — 리드가 아니라 효과 없음\(맡긴 일은 사람이 '맡기기'로 시작\)";/);
+  assert.match(org, /const pickupHint = a\.status === "retired" \? " - 은퇴해서 효과 없음" : " - 리드가 아니라 효과 없음\(위임한 일은 사람이 '위임'으로 시작\)";/);
 });
 
-test("ORB-329 6 명령 틀 시험 읽기: 단계 이유가 이미 말한 로그인·CLI 없음 문장을 상자에서 또 쓰지 않는다", () => {
+test("ORB-329 6 명령 템플릿 시험 읽기: 단계 이유가 이미 말한 로그인·CLI 없음 문장을 상자에서 또 쓰지 않는다", () => {
   const t = read("ui/src/pages/observe-template.tsx");
   assert.match(t, /\{!said && <p>\{cli\.message\}<\/p>\}/);
   assert.match(t, /said=\{step\.code === "login" \|\| step\.code === "cli-missing"/);
 });
 
-test("ORB-329 7 관측 못 읽음 알림: 제목이 '…: 못 읽음'이라 본문은 '못 읽음 — '로 시작하지 않는다", () => {
-  assert.equal(unreadableBody("못 읽음 — 넣은 SSH 실행 파일 경로를 찾지 못했어요"), "넣은 SSH 실행 파일 경로를 찾지 못했어요");
+test("ORB-329 7 모니터링 못 읽음 알림: 제목이 '…: 못 읽음'이라 본문은 '못 읽음 - '로 시작하지 않는다", () => {
+  assert.equal(unreadableBody("못 읽음 - 넣은 SSH 실행 파일 경로를 찾지 못했어요"), "넣은 SSH 실행 파일 경로를 찾지 못했어요");
   assert.equal(unreadableBody("AWS 프로필을 찾지 못했어요"), "AWS 프로필을 찾지 못했어요");
   assert.match(read("src/observe/index.ts"), /title: `\$\{s\.name\}: 못 읽음`, body: unreadableBody\(message\)/);
 });
 
-test("ORB-329 8 관측 행동 결과: 표지 '✕ 실행했지만 실패' 옆 본문이 같은 말로 시작하지 않는다(종료 코드는 남김)", () => {
-  assert.equal(actionResultBody("failed", "실행했지만 실패했어요(종료 코드 4) — 서버: denied — 관측 사용자 권한이 모자라 보여요"), "종료 코드 4 — 서버: denied — 관측 사용자 권한이 모자라 보여요");
-  assert.equal(actionResultBody("unknown", "결과 모름 — 연결이 끊겼어요"), "연결이 끊겼어요");
+test("ORB-329 8 모니터링 행동 결과: 표지 '✕ 실행했지만 실패' 옆 본문이 같은 말로 시작하지 않는다(종료 코드는 남김)", () => {
+  assert.equal(actionResultBody("failed", "실행했지만 실패했어요(종료 코드 4) - 서버: denied - 모니터링 사용자 권한이 모자라 보여요"), "종료 코드 4 - 서버: denied - 모니터링 사용자 권한이 모자라 보여요");
+  assert.equal(actionResultBody("unknown", "결과 모름 - 연결이 끊겼어요"), "연결이 끊겼어요");
   assert.equal(actionResultBody("succeeded", "ok"), "ok");
   assert.equal(actionResultBody("failed", "이미 한 번 실행했어요"), "이미 한 번 실행했어요", "모르는 머리는 그대로");
   // 표지 없는 알림은 그대로 문장 전체
@@ -61,17 +61,17 @@ test("ORB-329 8 관측 행동 결과: 표지 '✕ 실행했지만 실패' 옆 �
   assert.match(read("ui/src/pages/approvals.tsx"), /\{actionResultBody\(exec\.status, exec\.result\)\}<\/p>/);
 });
 
-test("ORB-329 9 창구 시험 발송: '모름 · 다시 안 보냄' 옆에 '(다시 보내지 않아요)'를 또 붙이지 않는다", () => {
-  assert.equal(deliveryDetail("ambiguous", "연결이 끊겼어요 — 상대가 받았는지 몰라요(다시 보내지 않아요)"), "연결이 끊겼어요 — 상대가 받았는지 몰라요");
+test("ORB-329 9 알림 채널 시험 발송: '모름 · 다시 안 보냄' 옆에 '(다시 보내지 않아요)'를 또 붙이지 않는다", () => {
+  assert.equal(deliveryDetail("ambiguous", "연결이 끊겼어요 - 상대가 받았는지 몰라요(다시 보내지 않아요)"), "연결이 끊겼어요 - 상대가 받았는지 몰라요");
   assert.equal(deliveryDetail("failed", "거절됐어요(다시 보내지 않아요)"), "거절됐어요(다시 보내지 않아요)", "다른 상태는 그대로");
   const c = read("ui/src/pages/channels.tsx");
-  assert.match(c, /`시험 발송: \$\{DELIVERY\[r\.status\]\?\.text \?\? r\.status\} — \$\{deliveryDetail\(r\.status, r\.detail\)\}`/);
+  assert.match(c, /`시험 발송: \$\{DELIVERY\[r\.status\]\?\.text \?\? r\.status\} - \$\{deliveryDetail\(r\.status, r\.detail\)\}`/);
   assert.doesNotMatch(c, />\{(?:ch\.testDetail|test\.detail|r\.detail)\}</, "배송 기록·카드 줄이 원문 그대로");
 });
 
-test("ORB-329 10·11·13 스킬 만들기: 두뇌 0 이면 빈 고르기 칸·두 번째 이유 없이, 두뇌 이름표는 '이름 · 종류 · 로그인 · 모델' 한 꼴", () => {
+test("ORB-329 10·11·13 스킬 만들기: 모델 0 이면 빈 고르기 칸·두 번째 이유 없이, 모델 이름표는 '이름 · 종류 · 로그인 · 모델' 한 꼴", () => {
   const s = read("ui/src/pages/skill-draft.tsx");
-  assert.match(s, /\{!noBrain && <NativeSelect aria-label="만들기 두뇌"/);
+  assert.match(s, /\{!noBrain && <NativeSelect aria-label="만들기 모델"/);
   assert.match(s, /disabledReason=\{noBrain && !readOnly \? null : startWhy/);
   assert.doesNotMatch(s, /\{b\.label\} · \{b\.name\}/, "'codex · codex' 이름표가 남았다");
   assert.equal(count(s, "{brainPickText(b)}"), 2);
@@ -85,20 +85,20 @@ test("ORB-329 12 에이전트 양식: 위 경고가 말한 이유를 「만들�
   assert.match(read("ui/src/components/create-dialogs.tsx"), /whyShownAbove=\{noBrain \? AGENT_NEED_BRAIN : null\}/);
 });
 
-test("ORB-329 14 일감 목록: 끝·취소만 남은 거르기 결과에도 빈 상태 안내와 「일감 만들기」", () => {
+test("ORB-329 14 이슈 목록: 끝·취소만 남은 거르기 결과에도 빈 상태 안내와 「이슈 만들기」", () => {
   assert.equal(onlyClosedWork([{ status: "cancelled" }], ""), true);
   assert.equal(onlyClosedWork([{ status: "done" }, { status: "cancelled" }], ""), true);
   assert.equal(onlyClosedWork([{ status: "cancelled" }, { status: "todo" }], ""), false);
   assert.equal(onlyClosedWork([], ""), false, "0건은 원래 빈 상태가 맡는다");
   assert.equal(onlyClosedWork([{ status: "cancelled" }], "cancelled"), false, "상태로 거른 결과는 그대로");
-  assert.match(read("ui/src/pages/work.tsx"), /\{onlyClosedWork\(items, status\) && \(\s*<div className="surface">\s*<EmptyState compact title=\{ONLY_CLOSED_WORK\.title\}[^\n]*일감 만들기/);
+  assert.match(read("ui/src/pages/work.tsx"), /\{onlyClosedWork\(items, status\) && \(\s*<div className="surface">\s*<EmptyState compact title=\{ONLY_CLOSED_WORK\.title\}[^\n]*이슈 만들기/);
 });
 
-test("ORB-329 15·16 창구: 지우면 끝 알림, 같은 이름 거절은 이름 칸 아래 빨간 한 줄", () => {
+test("ORB-329 15·16 알림 채널: 지우면 끝 알림, 같은 이름 거절은 이름 칸 아래 빨간 한 줄", () => {
   const c = read("ui/src/pages/channels.tsx");
-  assert.match(c, /ok=\{`창구를 지웠어요: \$\{ch\.name\}`/);
+  assert.match(c, /ok=\{`알림 채널을 지웠어요: \$\{ch\.name\}`/);
   assert.match(c, /fieldError=\{channelNameTaken\}/);
-  assert.deepEqual(channelNameTaken(new Error("같은 이름의 창구가 있어요: UAT46-텔레2")), { field: "name", text: "같은 이름의 창구가 이미 있어요 — 다른 이름을 써 주세요." });
+  assert.deepEqual(channelNameTaken(new Error("같은 이름의 알림 채널이 있어요: UAT46-텔레2")), { field: "name", text: "같은 이름의 알림 채널이 이미 있어요 - 다른 이름을 써 주세요." });
   assert.equal(channelNameTaken(new Error("주소가 이상해요")), null, "다른 거절까지 칸에 붙였다");
   const f = read("ui/src/components/spec-form.tsx");
   assert.match(f, /const fe = fieldError\?\.\(err\) \?\? null;[^\n]*\n\s*if \(fe !== null\) setFieldErr\(fe\);\n\s*else failToast\(err\);/);
@@ -111,10 +111,10 @@ test("ORB-329 17 고객사 같은 이름: 실제 배치와 엇갈리는 '아래 
   assert.match(s, /고객사 목록에서 그 고객사를 고쳐 주세요/);
 });
 
-test("ORB-329 18·19 배포 기록: 10줄 뒤에 'N건 중 M건 — 더 보기'", () => {
+test("ORB-329 18·19 배포 기록: 10줄 뒤에 'N건 중 M건 - 더 보기'", () => {
   assert.equal(DEPLOY_PAGE, 10);
-  assert.equal(deployMoreText(13, 10), "13건 중 10건 보여요 — 3건 더 보기");
-  assert.equal(deployMoreText(25, 10), "25건 중 10건 보여요 — 10건 더 보기");
+  assert.equal(deployMoreText(13, 10), "13건 중 10건 보여요 - 3건 더 보기");
+  assert.equal(deployMoreText(25, 10), "25건 중 10건 보여요 - 10건 더 보기");
   assert.equal(deployMoreText(10, 10), null);
   assert.equal(deployMoreText(3, 10), null);
   const d = read("ui/src/components/deploy.tsx");
@@ -123,16 +123,16 @@ test("ORB-329 18·19 배포 기록: 10줄 뒤에 'N건 중 M건 — 더 보기'"
   assert.match(d, /onClick=\{\(\)=>setShownRows\(n=>n\+DEPLOY_PAGE\)\}/);
 });
 
-test("ORB-329 20 연결 확인 안 한 두뇌: 홈 첫 세팅과 두뇌 화면이 같은 말", () => {
+test("ORB-329 20 연결 확인 안 한 모델: 홈 첫 세팅과 모델 화면이 같은 말", () => {
   assert.equal(PROBE_NOT_YET, "연결 확인 필요");
   assert.match(read("ui/src/pages/brains.tsx"), /\{!probe && !saved && <Tone tone="muted">\{PROBE_NOT_YET\}<\/Tone>\}/);
   assert.match(read("ui/src/components/first-setup.tsx"), /<Tone tone="muted">\{PROBE_NOT_YET\}<\/Tone>/);
   assert.doesNotMatch(read("ui/src/pages/brains.tsx"), />아직 안 함</);
 });
 
-test("ORB-329 21 환경변수 두뇌 거절: 변수 이름 칸 아래에, 예시는 그 종류의 키 이름", () => {
-  const t = envRejectText("GITHUB_TOKEN: 호스트·Orbit·클라우드·메신저 인증 값은 두뇌·검사 프로그램에 넘기지 않아요 — 모델 제공자 키 이름(예: ANTHROPIC_API_KEY·OPENAI_API_KEY)을 적어 주세요", "GITHUB_TOKEN", "CODEX_API_KEY");
-  assert.equal(t, "호스트·Orbit·클라우드·메신저 인증 값은 두뇌·검사 프로그램에 넘기지 않아요 — 모델 제공자 키 이름(예: CODEX_API_KEY)을 적어 주세요");
+test("ORB-329 21 환경변수 모델 거절: 변수 이름 칸 아래에, 예시는 그 종류의 키 이름", () => {
+  const t = envRejectText("GITHUB_TOKEN: 호스트·Orbit·클라우드·메신저 인증 값은 모델·검사 프로그램에 넘기지 않아요 - 모델 제공자 키 이름(예: ANTHROPIC_API_KEY·OPENAI_API_KEY)을 적어 주세요", "GITHUB_TOKEN", "CODEX_API_KEY");
+  assert.equal(t, "호스트·Orbit·클라우드·메신저 인증 값은 모델·검사 프로그램에 넘기지 않아요 - 모델 제공자 키 이름(예: CODEX_API_KEY)을 적어 주세요");
   assert.equal(envRejectText("MY_SECRET: 비밀 모양 이름은 모델 제공자 키(예: ANTHROPIC_API_KEY)만 넘길 수 있어요", "MY_SECRET", "CODEX_API_KEY"), "비밀 모양 이름은 모델 제공자 키(예: CODEX_API_KEY)만 넘길 수 있어요");
   assert.equal(envRejectText("이미 있는 이름이에요", "X", null), null, "변수 이름과 상관없는 거절까지 칸에 붙였다");
   const d = read("ui/src/components/brain-dialog.tsx");
@@ -143,7 +143,7 @@ test("ORB-329 21 환경변수 두뇌 거절: 변수 이름 칸 아래에, 예시
 test("ORB-329 22 옛 탭의 만들기 창: 뼈대만 끝없이 남지 않고 '새로 고침해야 보여요'", () => {
   const common = read("ui/src/components/common.tsx");
   assert.match(common, /export function StaleOrLoading\(\{ children \}: \{ children: ReactNode \}\) \{\n\s*const changed = useStore\(sessionChangeStore\) !== null;/);
-  assert.match(common, /if \(changed\) return <p role="status"[^\n]*새로 고침해야 보여요<\/b> — \{STALE_TAB_HINT\}<\/p>;/);
+  assert.match(common, /if \(changed\) return <p role="status"[^\n]*새로 고침해야 보여요<\/b> - \{STALE_TAB_HINT\}<\/p>;/);
   assert.match(read("ui/src/components/create-dialogs.tsx"), /<StaleOrLoading>\s*<div className="space-y-3 py-2" aria-busy="true">/);
   assert.match(read("ui/src/components/agent-builder.tsx"), /<StaleOrLoading><div className="shimmer h-24 rounded-2xl" aria-busy="true" \/><\/StaleOrLoading>/);
 });
@@ -162,16 +162,16 @@ test("ORB-329 덧붙임 1 approver 의 빈 프로젝트 화면: 권한 안내는
   assert.equal(count(p, "<Why why={createWhy}"), 1, "빈 상태 단추 줄에도 같은 이유가 붙어 있다");
 });
 
-test("ORB-329 덧붙임 2 하트비트 '격리 장소 · docker 엔진 확인 전' 줄에 검진하러 가는 길", () => {
+test("ORB-329 덧붙임 2 하트비트 '격리 장소 · docker 엔진 확인 전' 줄에 헬스 체크하러 가는 길", () => {
   const h = read("ui/src/pages/heartbeat.tsx");
-  assert.match(h, /\{c\.unattended\.isolated && c\.dockerEngine !== true && \(\s*<span[^>]*>\s*\{owner \? \(\s*<>\s*\{ISOLATED_CHECK_TEXT\}\{" "\}\s*<a href="#\/exec"[^>]*>실행 장소에서 검진하기<\/a>\s*<\/>\s*\) : \(\s*ISOLATED_CHECK_ASK\s*\)\}/);
+  assert.match(h, /\{c\.unattended\.isolated && c\.dockerEngine !== true && \(\s*<span[^>]*>\s*\{owner \? \(\s*<>\s*\{ISOLATED_CHECK_TEXT\}\{" "\}\s*<a href="#\/exec"[^>]*>실행 환경에서 헬스 체크하기<\/a>\s*<\/>\s*\) : \(\s*ISOLATED_CHECK_ASK\s*\)\}/);
   // 검진은 전체 owner 만(서버 mustOwner) — 그 밖의 사람에게는 누르라고 하지 않고 부탁하라고(Codex 델타)
   assert.match(h, /const owner = useStore\(sessionStore\)\?\.person\.role === "owner";/);
   assert.match(h, /export const ISOLATED_CHECK_ASK = "[^"]*전체 owner 가 해요\. 그분께 부탁해 주세요\."/);
-  assert.match(h, /export const ISOLATED_CHECK_TEXT = "실행 장소 화면에서 「검진」을 누르면 docker 엔진을 확인해요/);
+  assert.match(h, /export const ISOLATED_CHECK_TEXT = "실행 환경 화면에서 「헬스 체크」를 누르면 docker 엔진을 확인해요/);
 });
 
-test("ORB-329 덧붙임 3 담당 칸 '앞 일감 … 다음 차례': 앞에 여럿이면 몇 개인지", () => {
+test("ORB-329 덧붙임 3 담당 칸 '앞 이슈 … 다음 차례': 앞에 여럿이면 몇 개인지", () => {
   assert.equal(pickupAheadText(undefined), "다음 차례예요(한 번에 하나씩 · 담당은 그대로)");
   assert.equal(pickupAheadText(1), "다음 차례예요(한 번에 하나씩 · 담당은 그대로)");
   assert.match(pickupAheadText(8), /앞에 할 일 8개가 먼저 집혀요/);

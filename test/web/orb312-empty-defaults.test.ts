@@ -10,7 +10,7 @@ import type { Brain } from "../../ui/src/lib/types.ts";
 const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 
 test("ORB-312 1 실행 기록: 전체가 0건이면 거르기와 상관없이 처음 빈 상태, 거르기에 가려진 것이 있을 때만 '거르기를 풀면'", () => {
-  assert.equal(runsListEmpty(0, true, 0), "first", "기본 거르기(관측 정기 읽기 숨기기)가 처음 빈 상태를 가린다");
+  assert.equal(runsListEmpty(0, true, 0), "first", "기본 거르기(모니터링 정기 읽기 숨기기)가 처음 빈 상태를 가린다");
   assert.equal(runsListEmpty(0, true, 1), "filtered");
   assert.equal(runsListEmpty(0, true, undefined), "filtered", "전체를 아직 못 읽었으면 단정하지 않는다");
   assert.equal(runsListEmpty(0, false, undefined), "first");
@@ -21,12 +21,12 @@ test("ORB-312 1 실행 기록: 전체가 0건이면 거르기와 상관없이 �
   assert.doesNotMatch(r, /runs\.length === 0 && \(filter\.problemsOnly \|\| filter\.hideObserveReads\)/, "옛 판정(거르기만 보면 거르기 안내)이 남았다");
 });
 
-test("ORB-312 2 예산: 빈 상태·사건 안내 문장은 해요체, soft/hard 원어 없이 — 상태 표지는 ORB-268 형식(한국어 먼저·괄호 원어) 그대로", () => {
+test("ORB-312 2 예산: 빈 상태·사건 안내 문장은 해요체, soft/hard 원어 없이 - 상태 표지는 ORB-268 형식(한국어 먼저·괄호 원어) 그대로", () => {
   const b = ui("pages/budget.tsx");
   assert.doesNotMatch(b, /명시하세요/);
   // 전체 정책 없음 띠가 같은 말을 하고 있으면 빈 상태는 할 일만(ORB-327 ⑬) — 띠가 없을 때는 예전 문장 그대로
-  assert.match(b, /hint=\{o\.unset\.global \? "아래에서 한도를 정하거나 '무제한'으로 둬 주세요\." : "정책이 없으면 맡기기가 막혀요\. 아래에서 한도를 정하거나 '무제한'으로 둬 주세요\."\}/);
-  assert.match(b, /description="경고 선에 닿으면 알림만 하고, 한도에 닿으면 새 맡기기와 관측 읽기를 멈춰요\. 멈춤은 카드를 적용하거나 다음 창으로 넘어가야 풀려요\."/);
+  assert.match(b, /hint=\{o\.unset\.global \? "아래에서 한도를 정하거나 '무제한'으로 둬 주세요\." : "정책이 없으면 위임이 막혀요\. 아래에서 한도를 정하거나 '무제한'으로 둬 주세요\."\}/);
+  assert.match(b, /description="경고 선에 닿으면 알림만 하고, 한도에 닿으면 새 위임과 모니터링 읽기를 멈춰요\. 멈춤은 카드를 적용하거나 다음 창으로 넘어가야 풀려요\."/);
   // 안내 문장(description=·hint=) 안에는 soft·hard 원어가 없다
   for (const m of b.matchAll(/(?:description|hint)="([^"]*)"/g)) assert.doesNotMatch(m[1]!, /\b(soft|hard)\b/, m[1]!);
 });
@@ -34,16 +34,16 @@ test("ORB-312 2 예산: 빈 상태·사건 안내 문장은 해요체, soft/hard
 const brain = (name: string, permission: Brain["permission"], probe: "pass" | "warn" | "fail" | null): Brain =>
   ({ name, kind: "codex", label: name, model: null, permission, timeoutSec: 600, lastProbe: probe === null ? null : { status: probe, at: "2026-11-16T00:00:00Z" } }) as Brain;
 
-test("ORB-312 3 에이전트 두뇌 기본값: 담당·구현은 쓰기 가능하고 연결 확인된 두뇌, 맞는 게 없으면 비워서 사람이 고른다", () => {
+test("ORB-312 3 에이전트 모델 기본값: 담당·구현은 쓰기 가능하고 연결 확인된 모델, 맞는 게 없으면 비워서 사람이 고른다", () => {
   const list = [brain("a-api", "read-only", null), brain("b-ro", "read-only", "pass"), brain("c-unprobed", "workspace-write", null), brain("d-write", "workspace-write", "warn")];
-  assert.equal(defaultBrainFor("builder", list), "d-write", "이름 순 첫 두뇌(읽기만·미확인)로 잡혔다");
+  assert.equal(defaultBrainFor("builder", list), "d-write", "이름 순 첫 모델(읽기만·미확인)로 잡혔다");
   assert.equal(defaultBrainFor("lead", list), "d-write");
-  assert.equal(defaultBrainFor("reviewer", list), "b-ro", "리뷰는 연결 확인된 첫 두뇌");
+  assert.equal(defaultBrainFor("reviewer", list), "b-ro", "리뷰는 연결 확인된 첫 모델");
   assert.equal(defaultBrainFor("builder", [brain("a-api", "read-only", "pass"), brain("c", "workspace-write", "fail")]), "", "맞는 게 없으면 비운다");
-  assert.equal(defaultBrainFor("qa", [brain("x", "workspace-write", null)]), "", "연결 확인 전 두뇌는 기본값이 아니다");
+  assert.equal(defaultBrainFor("qa", [brain("x", "workspace-write", null)]), "", "연결 확인 전 모델은 기본값이 아니다");
   const c = ui("components/create-dialogs.tsx");
   assert.match(c, /const brain = defaultBrainFor\(role, d\.brains\);/);
-  assert.match(c, /options: d\.brains\.length > 0 \? \[\["", "두뇌를 고르세요"\] as \[string, string\], \.\.\.d\.brains\.map/, "빈 값이 칸에 보이지 않는다(보이는 값 ≠ 보낼 값)");
+  assert.match(c, /options: d\.brains\.length > 0 \? \[\["", "모델을 고르세요"\] as \[string, string\], \.\.\.d\.brains\.map/, "빈 값이 칸에 보이지 않는다(보이는 값 ≠ 보낼 값)");
   assert.match(c, /value: brain,/);
   assert.doesNotMatch(c, /value: d\.brains\[0\]\?\.name \?\? ""/);
   // ORB-320 11(두뇌가 없으면 빈 값 = '먼저 연결')과 합침 — 두뇌가 있는데 맞는 것이 없어 빈 값이면 '골라 주세요'가 먼저
@@ -62,7 +62,7 @@ test("ORB-312 4 은퇴한 에이전트의 빈 실행 기록: '깨어나 일하�
   assert.doesNotMatch(note, /깨어나 일하면|하트비트로 깨워/, "은퇴했는데 하트비트로 깨우라고 권한다");
 });
 
-test("ORB-312 5 배포 카드 받기: 같은 화면이면 배포 대상 칸은 '위'(실제 배치 — 대상 칸이 카드 받기보다 먼저)", () => {
+test("ORB-312 5 배포 카드 받기: 같은 화면이면 배포 대상 칸은 '위'(실제 배치 - 대상 칸이 카드 받기보다 먼저)", () => {
   const here = deployNeed(0, 0, 1, "p1", { here: true });
   assert.match(here!.text, /위 배포 대상 칸에서/);
   assert.doesNotMatch(here!.text, /아래/);
@@ -70,11 +70,11 @@ test("ORB-312 5 배포 카드 받기: 같은 화면이면 배포 대상 칸은 '
   // 배치 근거: DeployPanel 에서 대상 추가(TargetEditor)·대상 목록·꺼진 대상이 RequestCard 보다 앞에 그려진다
   const d = ui("components/deploy.tsx");
   const panel = d.slice(d.indexOf("export function DeployPanel"));
-  assert.ok(panel.indexOf("<TargetEditor") < panel.indexOf("<RequestCard"), "대상 칸이 카드 받기 아래로 옮겨졌다 — 안내 문구도 바꿔야 한다");
+  assert.ok(panel.indexOf("<TargetEditor") < panel.indexOf("<RequestCard"), "대상 칸이 카드 받기 아래로 옮겨졌다 - 안내 문구도 바꿔야 한다");
   assert.ok(panel.indexOf("deployOffId(projectId)") < panel.indexOf("<RequestCard"));
 });
 
-test("ORB-312 6 스킬 제안 범위: 보이는 값과 「제안하기」가 보는 값이 같다 — 프로젝트가 없으면 owner 의 기본은 '전체'", () => {
+test("ORB-312 6 스킬 제안 범위: 보이는 값과 「제안하기」가 보는 값이 같다 - 프로젝트가 없으면 owner 의 기본은 '전체'", () => {
   assert.equal(skillScopeValue("", "", true), "global", "'전체'가 보이는데 상태는 빈 프로젝트였다");
   assert.equal(skillScopeValue("", "", false), "");
   assert.equal(skillScopeValue("", "p1", true), "p1");
@@ -87,7 +87,7 @@ test("ORB-312 6 스킬 제안 범위: 보이는 값과 「제안하기」가 보
   assert.match(s, /\{value === "" && \(\n\s*<NativeSelectOption value="" disabled>/, "고를 것이 없을 때 보이는 값이 상태와 다르다");
 });
 
-test("ORB-312 7 점검 더하기: 프로젝트가 없으면 '고르세요'뿐인 양식 대신 먼저 할 일과 저장소 붙이기 길(관측 1단계와 같은 안내)", () => {
+test("ORB-312 7 점검 추가: 프로젝트가 없으면 '고르세요'뿐인 양식 대신 먼저 할 일과 저장소 붙이기 길(모니터링 1단계와 같은 안내)", () => {
   assert.equal(routineNeed([]), NEED_PROJECT);
   assert.equal(routineNeed([{ id: "p1" }]), null);
   assert.ok(NEED_PROJECT.actions.some((a) => a.create === "repo"));

@@ -163,7 +163,7 @@ export function budgetsFor(app: App, projectId: string | null, agentId: string |
 /** 한도 값 검사 — 0 이상 유한한 수(NaN·음수·무한 거절). 실행 횟수·토큰·시간은 정수. */
 export function limitValue(v: unknown, metric: BudgetMetric): number {
   const n = typeof v === "string" && v.trim() !== "" ? Number(v) : v;
-  if (typeof n !== "number" || !Number.isFinite(n) || n < 0 || n > MAX_LIMIT) throw new OrbitError("BAD_INPUT", "한도는 0 이상의 숫자여야 해요(0 은 0 이에요 — 무제한은 unlimited 로 따로 정해요)");
+  if (typeof n !== "number" || !Number.isFinite(n) || n < 0 || n > MAX_LIMIT) throw new OrbitError("BAD_INPUT", "한도는 0 이상의 숫자여야 해요(0 은 0 이에요 - 무제한은 unlimited 로 따로 정해요)");
   if (metric !== "usd" && !Number.isInteger(n)) throw new OrbitError("BAD_INPUT", `${METRIC_LABEL[metric]} 한도는 정수여야 해요`);
   return n;
 }
@@ -201,7 +201,7 @@ export function createBudget(app: App, input: BudgetInput, actor: string): Budge
   const id = newId("bud", app.now());
   return tx(app.db, () => {
     if (one(app.db, "SELECT 1 FROM budgets WHERE scope = ? AND scope_id = ? AND metric = ? AND win = ?", scope, scopeId, metric, win) !== undefined) {
-      throw new OrbitError("CONFLICT", "같은 범위·지표·창의 정책이 이미 있어요 — 그 정책을 고치세요");
+      throw new OrbitError("CONFLICT", "같은 범위·지표·창의 정책이 이미 있어요 - 그 정책을 고치세요");
     }
     run(
       app.db,
@@ -224,7 +224,7 @@ function openHardNow(app: App, b: Budget, now: Date): Incident | null {
 /** 열린 hard 사건이 있는 정책은 한도를 직접 고치거나 지우지 못한다 — 한도 올리기는 사건 카드로(hard 는 카드 적용으로만 풀린다). */
 function refuseIfHard(app: App, b: Budget): void {
   rollWindows(app, app.now());
-  if (openHardNow(app, b, app.now()) !== null) throw new OrbitError("CONFLICT", "이 예산은 한도에 닿아 멈춰 있어요 — 사건 카드로 한도를 올리거나 창이 넘어가길 기다리세요");
+  if (openHardNow(app, b, app.now()) !== null) throw new OrbitError("CONFLICT", "이 예산은 한도에 닿아 멈춰 있어요 - 사건 카드로 한도를 올리거나 창이 넘어가길 기다리세요");
 }
 
 export function updateBudget(app: App, id: string, version: number, patch: BudgetInput & Record<string, unknown>, actor: string): Budget {
@@ -232,7 +232,7 @@ export function updateBudget(app: App, id: string, version: number, patch: Budge
   for (const k of Object.keys(patch)) if (!["limit", "unlimited", "softPct", "hardStop", "version"].includes(k)) throw new OrbitError("BAD_INPUT", `예산 정책에서 바꿀 수 없는 칸: ${k}`);
   return tx(app.db, () => {
     const cur = getBudget(app, id);
-    if (cur.version !== version) throw new OrbitError("CONFLICT", "그 사이 정책이 바뀌었어요 — 새로 읽고 다시 하세요");
+    if (cur.version !== version) throw new OrbitError("CONFLICT", "그 사이 정책이 바뀌었어요 - 새로 읽고 다시 하세요");
     // 멈춤을 풀 수 있는 칸(한도·무제한·멈춤 여부)은 열린 hard 사건이 있으면 못 바꾼다. soft 비율 같은 것은 바꿀 수 있다(그러면 열린 카드는 낡는다).
     if (patch.limit !== undefined || patch.unlimited !== undefined || patch.hardStop !== undefined) refuseIfHard(app, cur);
     const unlimited = patch.unlimited === undefined ? cur.unlimited : boolOf(patch.unlimited, "무제한");
@@ -245,7 +245,7 @@ export function updateBudget(app: App, id: string, version: number, patch: Budge
       "UPDATE budgets SET lim = ?, unlimited = ?, soft_pct = ?, hard_stop = ?, version = version + 1, updated_at = ? WHERE id = ? AND version = ?",
       limit, unlimited ? 1 : 0, softPct, hardStop ? 1 : 0, app.now().toISOString(), id, version,
     );
-    if (n !== 1) throw new OrbitError("CONFLICT", "그 사이 정책이 바뀌었어요 — 새로 읽고 다시 하세요");
+    if (n !== 1) throw new OrbitError("CONFLICT", "그 사이 정책이 바뀌었어요 - 새로 읽고 다시 하세요");
     const b = getBudget(app, id);
     audit(app, actor, "budget.update", id, { from: { limit: cur.limit, unlimited: cur.unlimited, softPct: cur.softPct, hardStop: cur.hardStop }, to: { limit, unlimited, softPct, hardStop } });
     app.bus.emit("budget", { id, projectId: scopeProjectId(app, b) ?? undefined });
@@ -307,9 +307,9 @@ function raiseCardText(app: App, b: Budget, used: number, newLimit: number): { t
   // raiseStaleReason 이 지표별로 실제 보는 것과 같게 — 가격은 usd, 사용량 모름은 tokens 만 본다.
   const metricCheck = b.metric === "usd" ? " · 가격 모르는 사용량이 없는지" : b.metric === "tokens" ? " · 사용량을 모르는 run 이 없는지" : "";
   return {
-    title: `${who}: 예산 한도에 닿았어요 — ${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]}`,
+    title: `${who}: 예산 한도에 닿았어요 - ${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]}`,
     body: [
-      `지금 사용 ${fmtMetric(b.metric, used)} / 한도 ${fmtMetric(b.metric, b.limit)} — 새 맡기기가 멈춰 있어요.`,
+      `지금 사용 ${fmtMetric(b.metric, used)} / 한도 ${fmtMetric(b.metric, b.limit)} - 새 위임이 멈춰 있어요.`,
       `'한도 올리고 재개'를 적용하면 이 예산의 한도를 올리고(새 한도: ${fmtMetric(b.metric, newLimit)}) 이 예산의 멈춤만 풀어요. 모두 멈춤·다른 예산의 멈춤은 그대로예요.`,
       `적용 직전에 다시 봐요: 정책이 그 사이 바뀌지 않았는지 · 새 한도가 지금 사용량보다 큰지 · 정산 안 된 run 이 없는지${metricCheck}. 하나라도 아니면 카드는 만료돼요.`,
     ].join("\n"),
@@ -345,7 +345,7 @@ export function issueRaiseCard(app: App, incidentId: string, actor: string, newL
       createdBy: actor,
     });
     // 답이 이미 접수된 카드는 issueApproval 이 바꾸지 않고 그대로 돌려준다 — 다른 한도를 달라고 했는데 옛 카드를 성공처럼 돌려주지 않는다.
-    if (a.status === "answered" && a.payload.newLimit !== n) throw new OrbitError("CONFLICT", "이 사건에는 답이 접수된 카드가 있어요 — 그 카드를 적용하거나 만료된 뒤 새 한도를 정하세요");
+    if (a.status === "answered" && a.payload.newLimit !== n) throw new OrbitError("CONFLICT", "이 사건에는 답이 접수된 카드가 있어요 - 그 카드를 적용하거나 만료된 뒤 새 한도를 정하세요");
     run(app.db, "UPDATE budget_incidents SET approval_id = ? WHERE id = ?", a.id, inc.id);
     return a;
   });
@@ -404,8 +404,8 @@ function notifyUnknownUsage(app: App, b: Budget, u: ReturnType<typeof usageOfBud
     projectId: scopeProjectId(app, b),
     kind: "budget",
     severity: "warn",
-    title: `${scopeName(app, b)}: 사용량을 모르는 run 이 있어 토큰 예산이 새 맡기기를 막아요`,
-    body: `사용량을 모르는 run 은 0 토큰으로 치지 않아요 — 기다려도 이 창이 끝나는 ${windowEndText(u)} 전에는 풀리지 않아요. 지금 돌리려면 이 예산을 '알림만'으로 바꾸거나 토큰 대신 실행 횟수·걸린 시간 예산을 쓰세요.`,
+    title: `${scopeName(app, b)}: 사용량을 모르는 run 이 있어 토큰 예산이 새 위임을 막아요`,
+    body: `사용량을 모르는 run 은 0 토큰으로 치지 않아요 - 기다려도 이 창이 끝나는 ${windowEndText(u)} 전에는 풀리지 않아요. 지금 돌리려면 이 예산을 '알림만'으로 바꾸거나 토큰 대신 실행 횟수·걸린 시간 예산을 쓰세요.`,
     ref: "#/budget",
     dedupeKey: `budget:${b.id}:${u.windowKey}:unknown-usage`,
   });
@@ -420,8 +420,8 @@ function hardReached(app: App, b: Budget, u: ReturnType<typeof usageOfBudget>, n
       projectId: scopeProjectId(app, b),
       kind: "budget",
       severity: "urgent",
-      title: `${scopeName(app, b)}: 예산 한도에 닿아 새 맡기기를 멈췄어요`,
-      body: `${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]} — 사용 ${fmtMetric(b.metric, u.used)} / 한도 ${fmtMetric(b.metric, b.limit)}. ${what === null ? "승인 카드에서 한도를 올리고 재개할 수 있어요." : `${what}을 모르는 run 이 이 창에 있어 지금은 한도를 올리는 카드도 적용되지 않아요 — ${stuckTail(b, u)}.`}`,
+      title: `${scopeName(app, b)}: 예산 한도에 닿아 새 위임을 멈췄어요`,
+      body: `${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]} - 사용 ${fmtMetric(b.metric, u.used)} / 한도 ${fmtMetric(b.metric, b.limit)}. ${what === null ? "승인 카드에서 한도를 올리고 재개할 수 있어요." : `${what}을 모르는 run 이 이 창에 있어 지금은 한도를 올리는 카드도 적용되지 않아요 - ${stuckTail(b, u)}.`}`,
       ref: "#/budget",
       dedupeKey: `budget:${b.id}:${wk}:hard:${incident.id}`,
     });
@@ -465,8 +465,8 @@ export function evaluateBudget(app: App, b: Budget, now: Date): void {
       projectId: pid,
       kind: "budget",
       severity: "warn",
-      title: `${scopeName(app, b)}: 가격 모르는 사용량이 있어 금액 예산이 맡기기를 막아요`,
-      body: "가격을 모르는 사용량은 0원으로 치지 않아요. 두뇌 프로필의 값 매기는 방식(pricing)을 정하거나 창이 넘어가길 기다리세요.",
+      title: `${scopeName(app, b)}: 가격 모르는 사용량이 있어 금액 예산이 위임을 막아요`,
+      body: "가격을 모르는 사용량은 0원으로 치지 않아요. 모델 프로필의 값 매기는 방식(pricing)을 정하거나 창이 넘어가길 기다리세요.",
       ref: "#/budget",
       dedupeKey: `budget:${b.id}:${wk}:unpriced`,
     });
@@ -479,7 +479,7 @@ export function evaluateBudget(app: App, b: Budget, now: Date): void {
         kind: "budget",
         severity: "urgent",
         title: `${scopeName(app, b)}: 예산 한도를 넘었어요(알림만 하는 정책)`,
-        body: `${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]} — 사용 ${fmtMetric(b.metric, u.used)} / 한도 ${fmtMetric(b.metric, b.limit)}. 이 정책은 멈추지 않고 알리기만 해요.`,
+        body: `${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]} - 사용 ${fmtMetric(b.metric, u.used)} / 한도 ${fmtMetric(b.metric, b.limit)}. 이 정책은 멈추지 않고 알리기만 해요.`,
         ref: "#/budget",
         dedupeKey: `budget:${b.id}:${wk}:over`,
       });
@@ -493,7 +493,7 @@ export function evaluateBudget(app: App, b: Budget, now: Date): void {
       kind: "budget",
       severity: "warn",
       title: `${scopeName(app, b)}: 예산의 ${b.softPct}% 를 썼어요`,
-      body: `${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]} — 사용 ${fmtMetric(b.metric, u.used)} / 한도 ${fmtMetric(b.metric, b.limit)}.`,
+      body: `${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]} - 사용 ${fmtMetric(b.metric, u.used)} / 한도 ${fmtMetric(b.metric, b.limit)}.`,
       ref: "#/budget",
       dedupeKey: `budget:${b.id}:${wk}:soft`,
     });
@@ -534,7 +534,7 @@ export function resolveAfterRepair(app: App, now: Date): number {
       kind: "budget",
       severity: "info",
       title: `${scopeName(app, b)}: 원장을 바로잡아 예산 멈춤이 풀렸어요`,
-      body: `두뇌를 쓰지 않은 run(관측 읽기·배포)이 예산 사용량으로 잘못 세어져 있었어요. 바로잡은 사용량은 ${fmtMetric(b.metric, u.used)} / 한도 ${fmtMetric(b.metric, b.limit)} 이에요.`,
+      body: `모델을 쓰지 않은 run(모니터링 읽기·배포)이 예산 사용량으로 잘못 세어져 있었어요. 바로잡은 사용량은 ${fmtMetric(b.metric, u.used)} / 한도 ${fmtMetric(b.metric, b.limit)} 이에요.`,
       ref: "#/budget",
       dedupeKey: `budget:${b.id}:${inc.windowKey}:ledger-fix:${inc.id}`,
     });
@@ -586,7 +586,7 @@ export function rollWindows(app: App, now: Date): number {
         kind: "budget",
         severity: "info",
         title: b.limit > 0 ? `${scopeName(app, b)}: 예산 창이 넘어가 멈춤이 풀렸어요` : `${scopeName(app, b)}: 예산 창이 넘어갔지만 한도가 0 이라 계속 멈춰요`,
-        body: `${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]} — ${inc.windowKey} 창이 끝났어요.${b.limit > 0 ? "" : " 새로 맡기려면 승인 카드로 한도를 올려 주세요."}`,
+        body: `${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]} - ${inc.windowKey} 창이 끝났어요.${b.limit > 0 ? "" : " 새로 위임하려면 승인 카드로 한도를 올려 주세요."}`,
         ref: "#/budget",
         dedupeKey: `budget:${b.id}:${inc.windowKey}:rolled:${inc.id}`,
       });
@@ -610,7 +610,7 @@ export function budgetAdmission(app: App, r: AdmissionRequest): Admission {
   ensureBudget(app);
   const now = app.now();
   const pols = budgetsFor(app, r.projectId, r.agentId);
-  if (pols.length === 0) return no("BUDGET_UNSET", "예산 미설정이에요 — 예산 화면에서 한도를 정하거나 무제한으로 정해 주세요");
+  if (pols.length === 0) return no("BUDGET_UNSET", "예산 미설정이에요 - 예산 화면에서 한도를 정하거나 무제한으로 정해 주세요");
   const gating = pols.filter((b) => !b.unlimited && b.hardStop);
   const usage = new Map(gating.map((b) => [b.id, usageOfBudget(app, b, now)]));
   const label = (b: Budget) => `${scopeName(app, b)} ${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]}`;
@@ -622,7 +622,7 @@ export function budgetAdmission(app: App, r: AdmissionRequest): Admission {
       if (b.metric !== "runs") continue;
       const used = (usage.get(b.id) as ReturnType<typeof usageOfBudget>).used;
       const pending = unsettledRuns(app, refOf(b), exclude).length;
-      if (used + pending + 1 + leave > b.limit) return no("BUDGET_SPARE", `실행 횟수 한도 직전이라 자동 일을 건너뛰었어요(${label(b)}: 사용 ${used} + 도는 ${pending} / ${b.limit}) — 남은 자리는 사람이 시작하는 맡기기에 남겨 둬요`); // GUARD:orb297-spare
+      if (used + pending + 1 + leave > b.limit) return no("BUDGET_SPARE", `실행 횟수 한도 직전이라 자동 일을 건너뛰었어요(${label(b)}: 사용 ${used} + 도는 ${pending} / ${b.limit}) - 남은 자리는 사람이 시작하는 위임에 남겨 둬요`); // GUARD:orb297-spare
     }
   }
   for (const b of gating) {
@@ -630,19 +630,19 @@ export function budgetAdmission(app: App, r: AdmissionRequest): Admission {
     const open = openHardNow(app, b, now);
     // 모르는 값이 창에 있으면 카드로도 못 푼다 — 될 수 없는 길을 안내하지 않는다.
     const what = unknownInWindow(b, u);
-    const stuck = what === null ? null : `${what}을 모르는 run 이 이 창에 있어 지금은 한도를 올리는 카드도 적용되지 않아요 — ${stuckTail(b, u)}`;
+    const stuck = what === null ? null : `${what}을 모르는 run 이 이 창에 있어 지금은 한도를 올리는 카드도 적용되지 않아요 - ${stuckTail(b, u)}`;
     if (open !== null) {
       ensureRaiseCard(app, open);
       const kept = keptStopped(app, open);
-      return no("BUDGET_HARD", `예산 한도에 닿아 멈춰 있어요(${label(b)}) — ${stuck ?? (kept === null ? "승인 카드로 한도를 올리고 재개하세요" : keptText(kept, b, u, false))}`);
+      return no("BUDGET_HARD", `예산 한도에 닿아 멈춰 있어요(${label(b)}) - ${stuck ?? (kept === null ? "승인 카드로 한도를 올리고 재개하세요" : keptText(kept, b, u, false))}`);
     }
     if (u.used >= b.limit) {
       hardReached(app, b, u, now);
-      return no("BUDGET_HARD", `예산 한도에 닿았어요(${label(b)}: ${fmtMetric(b.metric, u.used)} / ${fmtMetric(b.metric, b.limit)})${stuck === null ? "" : ` — ${stuck}`}`);
+      return no("BUDGET_HARD", `예산 한도에 닿았어요(${label(b)}: ${fmtMetric(b.metric, u.used)} / ${fmtMetric(b.metric, b.limit)})${stuck === null ? "" : ` - ${stuck}`}`);
     }
   }
   for (const b of gating) {
-    if (b.metric === "usd" && (usage.get(b.id)?.unpriced ?? 0) > 0) return no("BUDGET_UNPRICED", `가격 모르는 사용량이 있어 금액 예산을 셀 수 없어요(${label(b)}) — 0원으로 치지 않아요`);
+    if (b.metric === "usd" && (usage.get(b.id)?.unpriced ?? 0) > 0) return no("BUDGET_UNPRICED", `가격 모르는 사용량이 있어 금액 예산을 셀 수 없어요(${label(b)}) - 0원으로 치지 않아요`);
   }
   // 사용량 모름은 기다려도 풀리지 않는다 — 원장에 이미 들어간 모르는 값이라, 창이 끝나야 지나간다.
   for (const b of gating) {
@@ -651,7 +651,7 @@ export function budgetAdmission(app: App, r: AdmissionRequest): Admission {
       notifyUnknownUsage(app, b, u);
       return no(
         "BUDGET_UNKNOWN_USAGE",
-        `사용량을 모르는 run ${u.unknownUsage}건이 이 창에 있어 토큰 사용량을 셀 수 없어요(${label(b)}) — 0 으로 치지 않으니 기다려도 창이 끝나는 ${windowEndText(u)} 전에는 풀리지 않아요. 지금 돌리려면 이 예산을 '알림만'으로 바꾸거나 토큰 대신 실행 횟수·걸린 시간 예산을 쓰세요`,
+        `사용량을 모르는 run ${u.unknownUsage}건이 이 창에 있어 토큰 사용량을 셀 수 없어요(${label(b)}) - 0 으로 치지 않으니 기다려도 창이 끝나는 ${windowEndText(u)} 전에는 풀리지 않아요. 지금 돌리려면 이 예산을 '알림만'으로 바꾸거나 토큰 대신 실행 횟수·걸린 시간 예산을 쓰세요`,
       );
     }
   }
@@ -665,7 +665,7 @@ export function budgetAdmission(app: App, r: AdmissionRequest): Admission {
     if (b.metric === "runs") {
       if (u.used + pending + thisRun > b.limit) return no("BUDGET_RESERVED", `도는 run 까지 세면 실행 횟수 한도가 차요(${label(b)}: 사용 ${u.used} + 도는 ${pending} + 이번 ${thisRun} > ${b.limit})`);
     } else if (pending > 0) {
-      return no("BUDGET_UNSETTLED", `정산 안 된 run 이 있어 ${METRIC_LABEL[b.metric]} 사용량을 몰라요(${label(b)}) — 끝나 원장에 들어간 뒤 다시 시도하세요`);
+      return no("BUDGET_UNSETTLED", `정산 안 된 run 이 있어 ${METRIC_LABEL[b.metric]} 사용량을 몰라요(${label(b)}) - 끝나 원장에 들어간 뒤 다시 시도하세요`);
     }
   }
   return { ok: true };

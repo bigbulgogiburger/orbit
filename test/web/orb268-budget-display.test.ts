@@ -13,7 +13,7 @@ after(cleanup);
 const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const zero = { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 };
 
-test("ORB-268 원장: '두뇌 줄만'은 두뇌 없는 관측 읽기 줄을 빼고, 두뇌 부르기 전에 보류된 줄은 모두 멈춤·시작 전 보류로 표지", () => {
+test("ORB-268 원장: '모델 줄만'은 모델 없는 모니터링 읽기 줄을 빼고, 모델 부르기 전에 보류된 줄은 모두 멈춤·시작 전 보류로 표지", () => {
   const app = memApp();
   const p = createProject(app, { name: "원장" }, "test");
   const observe = startRun(app, { kind: "manual", projectId: p.id, refs: { observe: true, sourceId: "src-x", operation: "read", connection: "ssh" } });
@@ -28,12 +28,12 @@ test("ORB-268 원장: '두뇌 줄만'은 두뇌 없는 관측 읽기 줄을 빼�
   const all = listCosts(app, range).events;
   assert.equal(all.length, 4, JSON.stringify(all.map((e) => e.runId)));
   const brain = listCosts(app, { ...range, brainOnly: true }).events;
-  assert.deepEqual(new Set(brain.map((e) => e.runId)), new Set([estop.id, blocked.id, real.id]), "두뇌 줄만에 관측 읽기가 남았다");
+  assert.deepEqual(new Set(brain.map((e) => e.runId)), new Set([estop.id, blocked.id, real.id]), "모델 줄만에 모니터링 읽기가 남았다");
   const by = new Map(all.map((e) => [e.runId, e.held]));
   assert.equal(by.get(estop.id), "estop");
   assert.equal(by.get(blocked.id), "blocked");
   assert.equal(by.get(real.id), null);
-  assert.equal(by.get(observe.id), null, "두뇌 없는 관측 읽기를 보류로 표지했다");
+  assert.equal(by.get(observe.id), null, "모델 없는 모니터링 읽기를 보류로 표지했다");
   assert.equal(heldOf("none", "held", "admission:ESTOP"), "estop");
   assert.equal(heldOf("reported", "held", "ESTOP"), null, "비용이 있는 줄은 보류 표지가 아니다");
   assert.equal(heldOf("none", "succeeded", "ESTOP"), null);
@@ -41,8 +41,8 @@ test("ORB-268 원장: '두뇌 줄만'은 두뇌 없는 관측 읽기 줄을 빼�
   const api = readFileSync(new URL("../../src/web/api/budget.ts", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   assert.match(api, /brainOnly: query\.get\("brainOnly"\) === "1",/);
   const b = ui("pages/budget.tsx");
-  assert.match(b, /useState\(true\);\n {2}const q = useApi<\{ events: CostEvent\[\]; totals: Sum \}>\(`\/api\/costs\?limit=100\$\{brainOnly \? "&brainOnly=1" : ""\}`\);/, "기본이 '두뇌 줄만'이 아니다");
-  assert.match(b, /description="이번 달\(UTC\) — 두뇌 실행과 관측 읽기의 기록이에요\./, "부제가 실제 줄(관측 읽기 포함)과 맞지 않는다");
+  assert.match(b, /useState\(true\);\n {2}const q = useApi<\{ events: CostEvent\[\]; totals: Sum \}>\(`\/api\/costs\?limit=100\$\{brainOnly \? "&brainOnly=1" : ""\}`\);/, "기본이 '모델 줄만'이 아니다");
+  assert.match(b, /description="이번 달\(UTC\) - 모델 실행과 모니터링 읽기의 기록이에요\./, "부제가 실제 줄(모니터링 읽기 포함)과 맞지 않는다");
   assert.match(b, /\{HELD_LABEL\[e\.held\]\}/);
 });
 

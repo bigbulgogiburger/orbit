@@ -29,7 +29,7 @@ async function world() {
   return { app, ws, o, owner, approver, viewer, projOwner };
 }
 
-test("owner: 창구를 만들고(기본 꺼짐) 켜고 허용 사용자를 매핑하고 시험 발송한다 — 화면에는 비밀 이름과 있음·없음만", async () => {
+test("owner: 알림 채널을 만들고(기본 꺼짐) 켜고 허용 사용자를 매핑하고 시험 발송한다 - 화면에는 비밀 이름과 있음·없음만", async () => {
   const m = await mockServer((_h, res) => json(res, 200, {}));
   const { o, owner } = await world();
   const r = await o.post("/api/channels", { kind: "webhook", name: "수신기", config: { url: m.url, dailyCap: 5 }, secretEnv: "ORBIT_HOOK_SECRET" });
@@ -64,7 +64,7 @@ test("owner: 창구를 만들고(기본 꺼짐) 켜고 허용 사용자를 매�
   assert.equal((await o.get(`/api/channels/${tgv.id}`)).status, 404);
 });
 
-test("reject: approver·viewer·다른 프로젝트 owner 의 창구 추가·수정·켜기·매핑·시험·삭제는 403 이고 아무것도 바뀌지 않는다 — 읽기는 된다", async () => {
+test("reject: approver·viewer·다른 프로젝트 owner 의 알림 채널 추가·수정·켜기·매핑·시험·삭제는 403 이고 아무것도 바뀌지 않는다 - 읽기는 된다", async () => {
   const m = await mockServer((_h, res) => json(res, 200, {}));
   const { app, ws, o, owner, approver, viewer, projOwner } = await world();
   const base = (await o.post("/api/channels", { kind: "webhook", name: "기존", config: { url: m.url } })).json as ChannelView;
@@ -72,7 +72,7 @@ test("reject: approver·viewer·다른 프로젝트 owner 의 창구 추가·수
   for (const p of [approver, viewer, projOwner]) {
     const c = client(ws, await login(app, ws, p.id));
     const tries = [
-      await c.post("/api/channels", { kind: "webhook", name: `${p.name}의 창구`, config: { url: m.url } }),
+      await c.post("/api/channels", { kind: "webhook", name: `${p.name}의 알림 채널`, config: { url: m.url } }),
       await c.patch(`/api/channels/${base.id}`, { enabled: true }),
       await c.patch(`/api/channels/${base.id}`, { name: "바꿈", config: { url: `${m.url}/x` } }),
       await c.patch(`/api/channels/${tg.id}`, { allowList: [{ telegramUserId: "666", personId: p.id }] }),
@@ -93,7 +93,7 @@ test("reject: approver·viewer·다른 프로젝트 owner 의 창구 추가·수
   assert.ok(owner.role === "owner");
 });
 
-test("reject: 비밀 값을 이름 칸에·설정 칸에 넣거나, http(s) 아닌·사용자 정보 든 주소, 메신저 아닌 창구의 허용 사용자는 400", async () => {
+test("reject: 비밀 값을 이름 칸에·설정 칸에 넣거나, http(s) 아닌·사용자 정보 든 주소, 메신저 아닌 알림 채널의 허용 사용자는 400", async () => {
   const { o, owner } = await world();
   const bad = [
     { kind: "telegram", name: "a", config: { chatId: "1" }, secretEnv: "123456:ABC-real-token-value" },
@@ -119,7 +119,7 @@ test("reject: 비밀 값을 이름 칸에·설정 칸에 넣거나, http(s) 아�
   assert.equal(((await o.get("/api/channels")).json as { channels: unknown[] }).channels.length, 0);
 });
 
-test("reject: 전체 owner 가 아니면 webhook 주소의 경로·쿼리(자격 증명일 수 있음)를 보지 못한다 — 호스트만, owner 는 전체", async () => {
+test("reject: 전체 owner 가 아니면 webhook 주소의 경로·쿼리(자격 증명일 수 있음)를 보지 못한다 - 호스트만, owner 는 전체", async () => {
   const { app, ws, o, approver, viewer, projOwner } = await world();
   const url = "https://hooks.example.test/services/T000/B000/secretpath?token=abc";
   const ch = (await o.post("/api/channels", { kind: "webhook", name: "경로 비밀", config: { url } })).json as ChannelView;
@@ -144,7 +144,7 @@ test("reject: 전체 owner 가 아니면 webhook 주소의 경로·쿼리(자격
   }
 });
 
-test("reject: URL 파서가 주소로 받는 다른 표기(https:/host·https:host)의 API 주소도 전체 owner 가 아니면 호스트만 — 글자 모양으로만 주소를 고르지 않는다", async () => {
+test("reject: URL 파서가 주소로 받는 다른 표기(https:/host·https:host)의 API 주소도 전체 owner 가 아니면 호스트만 - 글자 모양으로만 주소를 고르지 않는다", async () => {
   const { app, ws, o, approver, viewer, projOwner } = await world();
   const spelled = ["https:/tg-proxy.example.test/private-proxy-token-5555", "https:tg-proxy.example.test/private-proxy-token-6666", "  HTTPS://tg-proxy.example.test/private-proxy-token-7777"];
   const ids: string[] = [];

@@ -190,7 +190,7 @@ test("중단: 신호를 받으면 cancelled · 이미 중단된 신호면 바로
 // ── 띄우는 길: 셸 없이(.exe·Windows 밖) / cmd.exe(.cmd·.bat) ───────────
 const win = process.platform === "win32";
 
-test("launchOf: Windows 밖은 늘 셸 없이, Windows 는 실제 실행 파일이 .exe·.com 일 때만 셸 없이(그 절대 경로로) — .cmd·.bat·못 찾음은 cmd.exe", () => {
+test("launchOf: Windows 밖은 늘 셸 없이, Windows 는 실제 실행 파일이 .exe·.com 일 때만 셸 없이(그 절대 경로로) - .cmd·.bat·못 찾음은 cmd.exe", () => {
   assert.deepEqual(launchOf("hermes", {}, "linux"), { mode: "direct", file: "hermes" });
   const a = tmpDir();
   const b = tmpDir();
@@ -204,10 +204,10 @@ test("launchOf: Windows 밖은 늘 셸 없이, Windows 는 실제 실행 파일�
   assert.deepEqual(launchOf(join(b, "tool.exe"), env, "win32"), { mode: "direct", file: join(b, "tool.exe") });
   assert.deepEqual(launchOf(join(a, "tool.cmd"), env, "win32"), { mode: "shell" });
   assert.deepEqual(launchOf("nothere", env, "win32"), { mode: "shell" });
-  if (win) assert.equal(launchOf("node", brainEnv(process.env, profile())).mode, "direct", "node 는 node.exe — 셸 없이");
+  if (win) assert.equal(launchOf("node", brainEnv(process.env, profile())).mode, "direct", "node 는 node.exe - 셸 없이");
 });
 
-test("reject: 실행 파일을 찾을 때 현재 폴더(작업공간)·PATH 의 상대 경로 칸은 보지 않는다 — 두뇌가 작업공간에 심은 실행 파일을 고르지 않게", () => {
+test("reject: 실행 파일을 찾을 때 현재 폴더(작업공간)·PATH 의 상대 경로 칸은 보지 않는다 - 모델이 작업공간에 심은 실행 파일을 고르지 않게", () => {
   const planted = tmpDir();
   writeFileSync(join(planted, "planted.exe"), "");
   const old = process.cwd();
@@ -220,7 +220,7 @@ test("reject: 실행 파일을 찾을 때 현재 폴더(작업공간)·PATH 의 
   }
 });
 
-test("reject: 셸 없는 길의 인자 — 한글·공백은 되지만 셸 메타·따옴표·제어 문자·WorstFit 글자(ʺ ＂ ＆)·끝 역슬래시·빈 인자·긴 인자는 안 된다", () => {
+test("reject: 셸 없는 길의 인자 - 한글·공백은 되지만 셸 메타·따옴표·제어 문자·WorstFit 글자(ʺ ＂ ＆)·끝 역슬래시·빈 인자·긴 인자는 안 된다", () => {
   assert.doesNotThrow(() => assertDirectArgs("C:\\Program Files (x86)\\h\\hermes.exe", ["C:\\Users\\홍길동\\작업 공간", "/home/홍길동/x", "日本語", "é", "--in", "."]));
   const bad = ["a;b", "a&b", "a|b", "a>b", "a<b", "$(id)", "`id`", "%PATH%", "!x!", "a^b", 'a"b', "a'b", "a\nb", "a\tb", "a\u0000b", "a(b)", "a*b", "a?b", "dir\\", "", "가".repeat(301), "aʺb", "a＂b", "a＆b", "a\u3000b"];
   // WorstFit(1252 최적 맞춤): 결합 부호 U+030E→" · U+0302→^ · U+0300→` · 흡착음 글자 U+01C0→| · U+01C3→! — 낱자(\p{L})·결합 부호(\p{M})라도 ASCII 메타문자로 바뀐다.
@@ -250,7 +250,7 @@ test("셸 없는 길: 한글·공백 폴더에서 한글·공백이 든 인자�
   assert.equal(r.treeStopped, true, r.stderr);
 });
 
-test("reject: cmd.exe 길(.cmd 래퍼)에는 한글 인자가 못 들어간다 — 띄우기 전에 던진다", { skip: win ? false : "Windows 전용(.cmd)" }, () => {
+test("reject: cmd.exe 길(.cmd 래퍼)에는 한글 인자가 못 들어간다 - 띄우기 전에 던진다", { skip: win ? false : "Windows 전용(.cmd)" }, () => {
   const d = tmpDir();
   const cmd = join(d, "x.cmd");
   writeFileSync(cmd, "@echo off\r\n");
@@ -268,7 +268,7 @@ test("크기 상한: 넘치면 truncated 로 표시하고 자식을 끊는다", 
   assert.ok(Date.now() - t0 < 15_000, "상한을 넘은 뒤에도 자식이 30초 동안 돌았다");
 });
 
-test("reject: which(지문·검진이 보는 실행 파일)는 Windows 에서 띄우는 길과 같은 파일을 고른다 — 확장자 없는 sh 래퍼·현재 폴더의 파일이 아니라 PATH 의 .cmd", { skip: win ? false : "Windows 전용(PATHEXT)" }, () => {
+test("reject: which(지문·헬스 체크가 보는 실행 파일)는 Windows 에서 띄우는 길과 같은 파일을 고른다 - 확장자 없는 sh 래퍼·현재 폴더의 파일이 아니라 PATH 의 .cmd", { skip: win ? false : "Windows 전용(PATHEXT)" }, () => {
   const d = tmpDir();
   writeFileSync(join(d, "tool"), "#!/bin/sh\n"); // npm 이 .cmd 옆에 두는 sh 래퍼 — cmd 는 이것을 띄우지 않는다(`where` 는 이것을 먼저 내놓는다)
   writeFileSync(join(d, "tool.cmd"), "@echo off\r\n");

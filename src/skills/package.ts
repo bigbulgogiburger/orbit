@@ -59,7 +59,7 @@ function unknownHeadKey(name: string, env: NodeJS.ProcessEnv): never {
   let key = raw;
   // 자르기 전 전체 키를 실제 환경 비밀로도 본다 — JSON 머리말은 \u 로 감춘 비밀이 해석 뒤에야 드러난다(묶음 리뷰).
   try { noSecrets(name, env, ""); noSecrets(raw, env, ""); } catch { key = "(비밀처럼 보여 이름은 가렸어요)"; }
-  bad(`머리말에 받지 않는 키가 있어요: ${key} — 받는 키는 name·description·license·compatibility·allowed-tools·metadata 예요`);
+  bad(`머리말에 받지 않는 키가 있어요: ${key} - 받는 키는 name·description·license·compatibility·allowed-tools·metadata 예요`);
 }
 
 /** 1줄 문자열 값 + metadata(같은 깊이로 들여 쓴 '키: 값' 한 단)만인 YAML 부분집합. JSON 인용 또는 YAML 작은따옴표, 평문만 받는다. */
@@ -71,9 +71,9 @@ function yamlHead(raw: string, env: NodeJS.ProcessEnv): Record<string, string | 
     if (line.trim() === "" || /^#/.test(line)) continue;
     const m = /^([a-z-]+):[ \t]*(.*)$/.exec(line);
     const key = /^([^:\s]+):/.exec(line)?.[1] ?? "";
-    if (m === null && key === "") bad("머리말 줄은 '키: 값' 모양이어야 해요 — 받는 키는 name·description·license·compatibility·allowed-tools·metadata 예요");
+    if (m === null && key === "") bad("머리말 줄은 '키: 값' 모양이어야 해요 - 받는 키는 name·description·license·compatibility·allowed-tools·metadata 예요");
     if (m === null || !HEAD_KEYS.includes(m[1]!)) unknownHeadKey(key, env);
-    if (Object.hasOwn(out, m[1]!)) bad(`머리말에 같은 키가 두 번 있어요: ${m[1]} — 키마다 한 번만 적어 주세요`);
+    if (Object.hasOwn(out, m[1]!)) bad(`머리말에 같은 키가 두 번 있어요: ${m[1]} - 키마다 한 번만 적어 주세요`);
     if (m[1] !== "metadata") { out[m[1]!] = yamlScalar(m[2]!); continue; }
     if (m[2]!.trim() !== "") bad("metadata 는 다음 줄부터 들여 쓴 '키: 값' 묶음이어야 해요");
     const map: Record<string, string> = Object.create(null);
@@ -96,7 +96,7 @@ function normalizedText(raw: unknown, path: string, env: NodeJS.ProcessEnv, max:
   const t = raw.replace(/\r\n/g, "\n");
   if (Buffer.byteLength(t) > max) bad(`${path}: ${max / 1024}KB 이하여야 해요`);
   text(t, path, { min: 0, max, multiline: true });
-  noSecrets(t, env, `${path}: 비밀이 들어 있어요 — 비밀은 스킬에 넣지 않아요`);
+  noSecrets(t, env, `${path}: 비밀이 들어 있어요 - 비밀은 스킬에 넣지 않아요`);
   return t;
 }
 

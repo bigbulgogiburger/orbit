@@ -60,7 +60,7 @@ async function jira(create: (s: Seen) => { status: number; body?: unknown } = ()
 }
 const posts = (m: Mock) => m.seen.filter((s) => s.method === "POST");
 function jiraTracker(a: ReturnType<typeof appOf>, base: string, on = true) {
-  const t = addTracker(a, { projectId: project(a, `관측 ${apps.length}-${mocks.length}`), kind: "jira", baseUrl: base, projectKey: "EX", emailEnv: "ORBIT_JIRA_EMAIL", tokenEnv: "ORBIT_JIRA_TOKEN" }, "test");
+  const t = addTracker(a, { projectId: project(a, `모니터링 ${apps.length}-${mocks.length}`), kind: "jira", baseUrl: base, projectKey: "EX", emailEnv: "ORBIT_JIRA_EMAIL", tokenEnv: "ORBIT_JIRA_TOKEN" }, "test");
   return on ? updateTracker(a, t.id, t.version, { exportNew: true }, "test") : t;
 }
 const source = (projectId: string): Source => ({ id: "src-1", projectId, name: "웹 서버", connection: { kind: "ssh", target: { alias: "web-1" }, log: { kind: "tail", path: "/logs/app", lines: 10 } } }) as unknown as Source;
@@ -71,7 +71,7 @@ function incident(a: ReturnType<typeof appOf>, projectId: string, fp = "fp-1") {
 }
 const description = (s: Seen) => JSON.stringify((JSON.parse(s.body) as { fields: { description: unknown } }).fields.description);
 
-test("ORB-236 스위치를 켠 Jira: 관측 에러 일감이 생기면 Jira 이슈가 하나 생기고 일감에 키·링크 — 글은 요약·Orbit 링크만, 같은 사건은 다시 안 보냄", async () => {
+test("ORB-236 스위치를 켠 Jira: 모니터링 에러 이슈가 생기면 Jira 이슈가 하나 생기고 이슈에 키·링크 - 글은 요약·Orbit 링크만, 같은 사건은 다시 안 보냄", async () => {
   const a = appOf();
   const m = await jira();
   const t = jiraTracker(a, m.base);
@@ -84,7 +84,7 @@ test("ORB-236 스위치를 켠 Jira: 관측 에러 일감이 생기면 Jira 이�
   const sent = JSON.parse(p.body) as { fields: { project: { key: string }; summary: string; issuetype: { name: string } } };
   assert.equal(sent.fields.project.key, "EX");
   assert.equal(sent.fields.issuetype.name, "Task");
-  assert.equal(sent.fields.summary, "Orbit 관측 에러 — ssh web-1", "관측 에러 제목에 로그 문장이 들어갔다");
+  assert.equal(sent.fields.summary, "Orbit 모니터링 에러 - ssh web-1", "모니터링 에러 제목에 로그 문장이 들어갔다");
   for (const leak of [LOG_SECRET, LOG_PERSON, "ERROR db", "Db.connect", "password", TOKEN, EMAIL]) assert.equal(p.body.includes(leak), false, `보낸 글에 ${leak} 이 있다`);
   // Orbit 링크는 이 PC 의 Orbit 주소까지 붙은 전체 주소이고, Jira 에서 눌러지는 링크(link mark)다(Codex r4).
   const link = `http://127.0.0.1:4747/#/work/${workId}`;
@@ -100,7 +100,7 @@ test("ORB-236 스위치를 켠 Jira: 관측 에러 일감이 생기면 Jira 이�
   assert.equal(all(a.db, "SELECT 1 FROM audit WHERE action = 'tracker.export'").length, 1);
 });
 
-test("ORB-236 내보낸 이슈는 다음 가져오기에서 일감으로 다시 들여오지 않는다(다른 이슈는 그대로 들여옴)", async () => {
+test("ORB-236 내보낸 이슈는 다음 가져오기에서 이슈로 다시 들여오지 않는다(다른 이슈는 그대로 들여옴)", async () => {
   const a = appOf();
   const row = (id: string, key: string) => ({ id, key, fields: { summary: key, description: null, status: { statusCategory: { key: "new" } }, updated: "2026-11-15T00:00:00.000+0000", labels: [], assignee: null } });
   const m = await jira(undefined, [row("10007", "EX-7"), row("10008", "EX-8")]);
@@ -114,7 +114,7 @@ test("ORB-236 내보낸 이슈는 다음 가져오기에서 일감으로 다시 
   assert.equal(listWork(a, { projectId: t.projectId }).length, before + 1);
 });
 
-test("ORB-236 스위치가 꺼져 있거나 트래커가 없으면 지금처럼 Orbit 일감만 — 바깥 요청 0", async () => {
+test("ORB-236 스위치가 꺼져 있거나 트래커가 없으면 지금처럼 Orbit 이슈만 - 바깥 요청 0", async () => {
   const a = appOf();
   const m = await jira();
   const t = jiraTracker(a, m.base, false);
@@ -129,7 +129,7 @@ test("ORB-236 스위치가 꺼져 있거나 트래커가 없으면 지금처럼 
   assert.deepEqual(trackerInfoOfWork(a, other).exports, []);
 });
 
-test("ORB-236 reject: 트래커 쓰기가 실패해도 Orbit 일감은 있고 이유·알림이 보인다 — 4xx 는 못 만듦, 5xx·연결 끊김은 모름(다시 안 보냄)", async () => {
+test("ORB-236 reject: 트래커 쓰기가 실패해도 Orbit 이슈는 있고 이유·알림이 보인다 - 4xx 는 못 만듦, 5xx·연결 끊김은 모름(다시 안 보냄)", async () => {
   const a = appOf();
   let status = 403;
   const m = await jira(() => ({ status, body: { errorMessages: [`denied ${TOKEN}`] } }));
@@ -139,7 +139,7 @@ test("ORB-236 reject: 트래커 쓰기가 실패해도 Orbit 일감은 있고 �
   const e1 = trackerInfoOfWork(a, w1).exports[0]!;
   assert.equal(e1.status, "failed");
   assert.match(e1.reason ?? "", /403/);
-  assert.ok(listWork(a, { projectId: t.projectId }).some((w) => w.id === w1), "Orbit 일감이 없다");
+  assert.ok(listWork(a, { projectId: t.projectId }).some((w) => w.id === w1), "Orbit 이슈가 없다");
   const n = listNotifications(a, {}).filter((x) => x.kind === "tracker.export");
   assert.equal(n.length, 1);
   assert.equal(n[0]!.ref, `#/work/${w1}`);
@@ -151,11 +151,11 @@ test("ORB-236 reject: 트래커 쓰기가 실패해도 Orbit 일감은 있고 �
   assert.match(e2.reason ?? "", /다시 보내지 않았어요/);
   const sentBefore = posts(m).length;
   await kick(a);
-  assert.equal(posts(m).length, sentBefore, "모름인 일감을 다시 보냈다(중복 이슈 위험)");
+  assert.equal(posts(m).length, sentBefore, "모름인 이슈를 다시 보냈다(중복 이슈 위험)");
   assert.equal(dumpDb(a).includes(TOKEN), false, "Jira 토큰이 DB 어딘가에 남았다");
 });
 
-test("ORB-236 만들기 대화 일감 → GitLab 이슈(사람이 확인한 제목, 본문은 요약만), 제목 속 비밀 값은 가린다", async () => {
+test("ORB-236 만들기 대화 이슈 → GitLab 이슈(사람이 확인한 제목, 본문은 요약만), 제목 속 비밀 값은 가린다", async () => {
   const a = appOf();
   const m = await gitlabMock((s) => s.method === "POST" && new URL(s.url, "http://x").pathname === "/api/v4/projects/grp%2Fapp/issues"
     ? { status: 201, body: { id: 99, iid: 3, web_url: "http://127.0.0.1/grp/app/-/issues/3" } } : { status: 404 });
@@ -174,12 +174,12 @@ test("ORB-236 만들기 대화 일감 → GitLab 이슈(사람이 확인한 제�
   const sent = JSON.parse(p[0]!.body) as { title: string; description: string };
   assert.match(sent.title, /^결제 오류 고치기 /);
   assert.equal(sent.title.includes(GL_TOKEN), false, "제목의 토큰을 가리지 않았다");
-  for (const leak of [LOG_PERSON, LOG_SECRET]) assert.equal(sent.description.includes(leak), false, "일감 본문이 트래커로 나갔다");
+  for (const leak of [LOG_PERSON, LOG_SECRET]) assert.equal(sent.description.includes(leak), false, "이슈 본문이 트래커로 나갔다");
   assert.match(sent.description, /Orbit 만들기 대화/);
   assert.deepEqual(trackerInfoOfWork(a, w.id).exports.map((e) => [e.status, e.externalKey]), [["created", "#3"]]);
 });
 
-test("ORB-236 GitHub(금고 토큰): POST repos/<repo>/issues 하나 — 응답 번호·주소를 단다", async () => {
+test("ORB-236 GitHub(시크릿 저장소 토큰): POST repos/<repo>/issues 하나 - 응답 번호·주소를 단다", async () => {
   const a = appOf();
   const m = await gitlabMock((s) => s.method === "POST" && new URL(s.url, "http://x").pathname === "/repos/o/app/issues"
     ? { status: 201, body: { number: 12, html_url: "https://github.com/o/app/issues/12" } } : { status: 404 });
@@ -229,7 +229,7 @@ test("ORB-236 데몬 시작 때: 보내던 도중 멈춘 것은 모름(다시 �
   assert.equal(posts(m).length, before + 1, "보내던 중이던 것을 다시 보냈거나 남은 것을 안 보냈다");
 });
 
-test("ORB-236 reject: 트래커에서 가져온 일감(source≠local)은 내보내지 않는다 — 이미 트래커에 있다", async () => {
+test("ORB-236 reject: 트래커에서 가져온 이슈(source≠local)은 내보내지 않는다 - 이미 트래커에 있다", async () => {
   const a = appOf();
   const m = await jira();
   const t = jiraTracker(a, m.base);
@@ -243,7 +243,7 @@ test("ORB-236 reject: 트래커에서 가져온 일감(source≠local)은 내보
   assert.deepEqual(trackerInfoOfWork(a, w.id).exports, []);
 });
 
-test("ORB-236 reject: 스위치를 끄면 아직 안 보낸 일감은 보내지 않는다 — 끌 때 대기 줄을 멈추고, 보내기 직전에도 다시 본다", async () => {
+test("ORB-236 reject: 스위치를 끄면 아직 안 보낸 이슈는 보내지 않는다 - 끌 때 대기 줄을 멈추고, 보내기 직전에도 다시 본다", async () => {
   const a = appOf();
   const m = await jira();
   let t = jiraTracker(a, m.base);
@@ -273,7 +273,7 @@ test("ORB-236 reject: 스위치를 끄면 아직 안 보낸 일감은 보내지 
   assert.equal(trackerInfoOfWork(a, w5!).exports[0]!.status, "created");
 });
 
-test("ORB-236 reject: 이슈 만들기 응답이 오기 전에 가져오기가 돌아도 그 이슈를 다시 들이지 않는다 — 본문의 일감 표시로 알아봄(다른 일감을 가리키는 표시는 그대로 들여옴)", async () => {
+test("ORB-236 reject: 이슈 만들기 응답이 오기 전에 가져오기가 돌아도 그 이슈를 다시 들이지 않는다 - 본문의 이슈 표시로 알아봄(다른 이슈를 가리키는 표시는 그대로 들여옴)", async () => {
   const a = appOf();
   const t0 = jiraTracker(a, "http://127.0.0.1:1");
   const w = tx(a.db, () => createWork(a, { projectId: t0.projectId, title: "보내는 중", source: "local" }, "test"));
@@ -287,7 +287,7 @@ test("ORB-236 reject: 이슈 만들기 응답이 오기 전에 가져오기가 �
   const before = listWork(a, { projectId: t0.projectId }).length;
   const r = await syncTracker(a, t0.id, "test");
   assert.equal(r.status, "ok", r.message);
-  assert.equal(r.created, 1, "보내던 이슈를 다시 들였거나, 내보내지 않은 일감을 가리키는 이슈까지 막았다");
+  assert.equal(r.created, 1, "보내던 이슈를 다시 들였거나, 내보내지 않은 이슈를 가리키는 이슈까지 막았다");
   assert.equal(listWork(a, { projectId: t0.projectId }).length, before + 1);
 });
 
@@ -313,29 +313,29 @@ test("ORB-236 reject: 응답 주소에 비밀이 비치거나 그 트래커가 �
   assert.equal(ok.url, `${m.base}/grp/app/-/issues/3`);
 });
 
-test("ORB-236 reject: 금고에서 인증을 읽는 사이 스위치를 끄면 보내지 않는다(바깥 요청 바로 앞에서 다시 봄)", async () => {
+test("ORB-236 reject: 시크릿 저장소에서 인증을 읽는 사이 스위치를 끄면 보내지 않는다(바깥 요청 바로 앞에서 다시 봄)", async () => {
   const a = appOf();
   const m = await gitlabMock((s) => s.method === "POST" ? { status: 201, body: { number: 5, html_url: "https://github.com/o/slow/issues/5" } } : { status: 404 });
   mocks.push(m);
   githubBase = m.base;
-  let t = addTracker(a, { projectId: project(a, "금고 느림"), kind: "github", auth: "token", repo: "o/slow" }, "test");
+  let t = addTracker(a, { projectId: project(a, "시크릿 저장소 느림"), kind: "github", auth: "token", repo: "o/slow" }, "test");
   await setTrackerSecret(a, t.id, "token", "fake-gh-token-SLOWVAULT1", "test");
   t = updateTracker(a, t.id, getTracker(a, t.id).version, { exportNew: true }, "test");
   const vault = a.vault;
   let release!: () => void; const gate = new Promise<void>((r) => { release = r; });
   let reading!: () => void; const inVault = new Promise<void>((r) => { reading = r; });
   a.vault = { ...vault, get: async (ref: string) => { reading(); await gate; return vault.get(ref); } };
-  const w = tx(a.db, () => { const w = createWork(a, { projectId: t.projectId, title: "느린 금고", source: "local" }, "test"); exportNewWork(a, w.id, "chat"); return w; });
+  const w = tx(a.db, () => { const w = createWork(a, { projectId: t.projectId, title: "느린 시크릿 저장소", source: "local" }, "test"); exportNewWork(a, w.id, "chat"); return w; });
   await inVault;
   a.vault = vault;
   updateTracker(a, t.id, getTracker(a, t.id).version, { exportNew: false }, "test");
   release();
   await kick(a);
-  assert.equal(m.seen.filter((s) => s.method === "POST").length, 0, "금고를 읽는 사이 끈 스위치를 무시하고 보냈다");
+  assert.equal(m.seen.filter((s) => s.method === "POST").length, 0, "시크릿 저장소를 읽는 사이 끈 스위치를 무시하고 보냈다");
   assert.deepEqual([trackerInfoOfWork(a, w.id).exports[0]!.status, trackerInfoOfWork(a, w.id).exports[0]!.reason], ["failed", OFF_REASON]);
 });
 
-test("ORB-236 GitLab 이 201(만듦)로 답한 뒤 본문이 끊기면 '못 만듦'이 아니라 '만들었는지 모름' — 다시 보내지 않는다", async () => {
+test("ORB-236 GitLab 이 201(만듦)로 답한 뒤 본문이 끊기면 '못 만듦'이 아니라 '만들었는지 모름' - 다시 보내지 않는다", async () => {
   const a = appOf();
   let posts = 0;
   const srv = http.createServer((req, res) => {
@@ -362,7 +362,7 @@ test("ORB-236 GitLab 이 201(만듦)로 답한 뒤 본문이 끊기면 '못 만�
   } finally { srv.closeAllConnections(); await new Promise<void>((ok) => srv.close(() => ok())); }
 });
 
-test("ORB-236 reject: 금고를 읽는 사이 평문 http 허용을 끄면 옛 설정으로 보내지 않는다 — 새 설정으로 다시 읽고 막힘", async () => {
+test("ORB-236 reject: 시크릿 저장소를 읽는 사이 평문 http 허용을 끄면 옛 설정으로 보내지 않는다 - 새 설정으로 다시 읽고 막힘", async () => {
   const a = appOf();
   let t = addTracker(a, { projectId: project(a, "평문"), kind: "gitlab", auth: "token", baseUrl: "http://gitlab.example", projectPath: "grp/app", allowPlainHttp: true }, "test");
   await setTrackerSecret(a, t.id, "token", "fake-gl-token-PLAINHTTP1", "test");
@@ -396,7 +396,7 @@ test("ORB-236 reject: 트래커를 뗐다가 같은 대상에 다시 붙여도 �
   assert.notEqual(t2.id, t1.id);
   const r = await syncTracker(a, t2.id, "test");
   assert.equal(r.status, "ok", r.message);
-  assert.equal(r.created, 0, "다시 붙인 트래커가 내보낸 이슈를 중복 일감으로 들였다");
+  assert.equal(r.created, 0, "다시 붙인 트래커가 내보낸 이슈를 중복 이슈로 들였다");
   // 다른 프로젝트에 같은 Jira 를 붙이면 그 프로젝트는 그대로 들여온다(그 프로젝트가 내보낸 이슈가 아니다).
   const other = addTracker(a, { projectId: project(a, "다른 프로젝트"), kind: "jira", baseUrl: m.base, projectKey: "EX", emailEnv: "ORBIT_JIRA_EMAIL", tokenEnv: "ORBIT_JIRA_TOKEN" }, "test");
   assert.equal((await syncTracker(a, other.id, "test")).created, 1);
@@ -413,10 +413,10 @@ test("ORB-236 reject: 같은 Jira 사이트를 프로젝트 키와 JQL 로 함�
   assert.notEqual(q.sourceKey, t.sourceKey);
   const r = await syncTracker(a, q.id, "test");
   assert.equal(r.status, "ok", r.message);
-  assert.equal(r.created, 1, "JQL 연결이 Orbit 이 만든 EX-7 을 중복 일감으로 들였다(또는 EX-8 까지 막았다)");
+  assert.equal(r.created, 1, "JQL 연결이 Orbit 이 만든 EX-7 을 중복 이슈로 들였다(또는 EX-8 까지 막았다)");
 });
 
-test("ORB-236 Orbit 주소를 모르면(데몬 파일 없음·이 PC 밖 주소) 링크를 지어내지 않는다 — 일감 표시는 그대로", async () => {
+test("ORB-236 Orbit 주소를 모르면(데몬 파일 없음·이 PC 밖 주소) 링크를 지어내지 않는다 - 이슈 표시는 그대로", async () => {
   const a = appOf();
   const m = await jira();
   const t = jiraTracker(a, m.base);
@@ -429,7 +429,7 @@ test("ORB-236 Orbit 주소를 모르면(데몬 파일 없음·이 PC 밖 주소)
   assert.equal(description(p2).includes("orbit.corp.example"), false, "이 PC 밖 주소를 Orbit 링크로 보냈다");
 });
 
-test("ORB-236 reject: 보내기 줄이 끝나는 순간 들어온 일감도 보낸다(대기 줄에 남겨 두지 않음)", async () => {
+test("ORB-236 reject: 보내기 줄이 끝나는 순간 들어온 이슈도 보낸다(대기 줄에 남겨 두지 않음)", async () => {
   const a = appOf();
   const m = await jira();
   const t = jiraTracker(a, m.base);
@@ -438,6 +438,6 @@ test("ORB-236 reject: 보내기 줄이 끝나는 순간 들어온 일감도 보�
   queueMicrotask(() => { w = tx(a.db, () => { const x = createWork(a, { projectId: t.projectId, title: "끝나는 순간", source: "local" }, "test"); exportNewWork(a, x.id, "chat"); return x.id; }); });
   await p;
   for (let i = 0; i < 100 && ["pending", "sending"].includes(trackerInfoOfWork(a, w).exports[0]!.status); i++) await new Promise((r) => setTimeout(r, 10));
-  assert.equal(trackerInfoOfWork(a, w).exports[0]!.status, "created", "끝나는 순간 들어온 일감이 대기 줄에 남았다");
+  assert.equal(trackerInfoOfWork(a, w).exports[0]!.status, "created", "끝나는 순간 들어온 이슈가 대기 줄에 남았다");
   assert.equal(posts(m).length, 1);
 });

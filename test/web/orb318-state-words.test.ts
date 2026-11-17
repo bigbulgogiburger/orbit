@@ -32,14 +32,14 @@ after(cleanup);
 const read = (p: string): string => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const H = (c: string): string => c.repeat(40);
 
-test("ORB-318 Z-09 push 안 한 병합 커밋: 링크는 「원격으로 push」가 있는 병합 범위(head·base) 화면으로 — 기본 범위로 보내지 않는다", async () => {
+test("ORB-318 Z-09 push 안 한 merge 커밋: 링크는 「원격으로 push」가 있는 merge 범위(head·base) 화면으로 - 기본 범위로 보내지 않는다", async () => {
   // 화면: 서버가 준 병합 범위로만 길을 그린다
-  assert.deepEqual(deployNextSteps("COMMIT_NOT_ON_REMOTE", { projectId: "p 1", repoRoot: "abc", merged: { mergedHead: H("a"), mergedBase: H("b") } }), [{ text: "병합 화면에서 원격으로 push", href: `#/projects/p%201/repos/abc?head=${H("a")}&base=${H("b")}` }]);
-  assert.deepEqual(deployNextSteps("COMMIT_NOT_ON_REMOTE", { projectId: "p1", repoRoot: "abc" }), [], "병합 범위를 모르는데 단추 없는 기본 범위로 보냈다");
+  assert.deepEqual(deployNextSteps("COMMIT_NOT_ON_REMOTE", { projectId: "p 1", repoRoot: "abc", merged: { mergedHead: H("a"), mergedBase: H("b") } }), [{ text: "merge 화면에서 원격으로 push", href: `#/projects/p%201/repos/abc?head=${H("a")}&base=${H("b")}` }]);
+  assert.deepEqual(deployNextSteps("COMMIT_NOT_ON_REMOTE", { projectId: "p1", repoRoot: "abc" }), [], "merge 범위를 모르는데 단추 없는 기본 범위로 보냈다");
   assert.equal(mergedRangeOf({ mergedHead: "main", mergedBase: H("b") }), null, "커밋 id 가 아닌 값으로 주소를 짓는다");
   // main 이 아닌 가지에 병합했으면 그 가지로 연다 — 병합 기록은 대상 가지가 같아야 찾는다(Codex r1)
   assert.deepEqual(deployNextSteps("COMMIT_NOT_ON_REMOTE", { projectId: "p", repoRoot: "abc", merged: { mergedHead: H("a"), mergedBase: H("b"), mergedTarget: "release/1.2" } })[0]?.href, `#/projects/p/repos/abc?head=${H("a")}&base=${H("b")}&target=release%2F1.2`);
-  assert.equal(mergedRangeOf({ mergedHead: H("a"), mergedBase: H("b"), mergedTarget: "../x" })?.target, null, "가지 꼴이 아닌 값을 주소로 넘긴다");
+  assert.equal(mergedRangeOf({ mergedHead: H("a"), mergedBase: H("b"), mergedTarget: "../x" })?.target, null, "branch 꼴이 아닌 값을 주소로 넘긴다");
   assert.match(read("ui/src/app.tsx"), /initialTarget=\{branchOk\(r\.query\.get\("target"\)\) \? r\.query\.get\("target"\)! : ""\}/);
   assert.match(read("ui/src/pages/repo.tsx"), /const \[target, setTarget\] = useState\(initialTarget\);/, "주소의 target 을 게이트가 쓰지 않는다");
   assert.match(read("ui/src/components/deploy.tsx"), /deployNextSteps\(errorCode,\{projectId,repoRoot:rootCommit,merged:errorDetail\}\)/);
@@ -55,7 +55,7 @@ test("ORB-318 Z-09 push 안 한 병합 커밋: 링크는 「원격으로 push」
   await assert.rejects(gitSnapshot(w.app, { projectId: w.projectId, root, branch: "main", remote: "origin" }), (e: unknown) => {
     assert.ok(e instanceof OrbitError && /^COMMIT_NOT_ON_REMOTE: /.test(e.message), String(e));
     assert.deepEqual(e.detail, { mergedBase: parents[1], mergedHead: parents[2], mergedTarget: "main" });
-    assert.equal(parents[2], g.head, "둘째 부모가 병합한 head 다");
+    assert.equal(parents[2], g.head, "둘째 부모가 merge 한 head 다");
     return true;
   });
 });
@@ -80,7 +80,7 @@ test("ORB-318 T036 검사 실패 칸: '실패' 에 '증거 없음'(NO_EVIDENCE) 
   assert.match(read("src/runner/status.ts"), /case "failed":\n[^\n]*\n\s*return make\("FAILED", \{ receiptId: latest\.id, reasons: verdict\.reasons\.filter\(\(r\) => r !== "NO_EVIDENCE"\) \}\);/);
 });
 
-test("ORB-318 S077 대상 가지가 움직여 합친 결과가 다르면: 원인과 할 일을 한 줄로, 「검사 실행」을 권하지 않는다(판정은 그대로)", async () => {
+test("ORB-318 S077 대상 branch 가 움직여 합친 결과가 다르면: 원인과 할 일을 한 줄로, 「검사 실행」을 권하지 않는다(판정은 그대로)", async () => {
   const facts = { aiFindings: false, cardApproved: false, anyAnswer: true, targetMoved: true };
   for (const r of ["STALE", "NO_EVIDENCE", "OTHER_TREE", "RECHECK_REQUIRED"] as const) assert.equal(reasonText(r, facts), TARGET_MOVED_TEXT, r);
   assert.notEqual(reasonText("STALE", { ...facts, targetMoved: false }), TARGET_MOVED_TEXT);
@@ -88,7 +88,7 @@ test("ORB-318 S077 대상 가지가 움직여 합친 결과가 다르면: 원인
   assert.equal(humanApproveWhy({ state: "STALE", receiptId: "r" }), HUMAN_NEEDS_CHECK);
   assert.doesNotMatch(HUMAN_TARGET_MOVED, /「검사 실행」/);
   const ev = { check: { state: "STALE", label: "", receiptId: "r", targetMoved: true }, ai: { state: "NO_FINDINGS" }, humanReviews: [], decision: { answer: null, effective: false } } as unknown as NonNullable<MergeGate["evidence"]>;
-  assert.equal(gateChips(ev)[0]!.text, "검사 — 합친 결과와 다름", "방금 검사했는데 '검사 오래됨'");
+  assert.equal(gateChips(ev)[0]!.text, "검사 - 합친 결과와 다름", "방금 검사했는데 '검사 오래됨'");
   // 실제 게이트: 대상 가지(main)가 head 에 없는 커밋을 가진 채 head 를 검사·리뷰했다
   const { dir } = initRepo(projectFiles(tapScript({ pass: 3 })));
   git(dir, ["checkout", "-q", "-b", "feat"]);
@@ -112,11 +112,11 @@ test("ORB-318 S077 대상 가지가 움직여 합친 결과가 다르면: 원인
   assert.equal(g.evidence?.check.targetMoved, true);
   const rows = g.explain.filter((x) => x.text === TARGET_MOVED_TEXT);
   assert.equal(rows.length, 1, `같은 원인을 한 줄로: ${JSON.stringify(g.explain)}`);
-  assert.equal(rows[0]!.fix, "none", "「검사 실행」을 권한다 — 눌러도 같은 결과");
+  assert.equal(rows[0]!.fix, "none", "「검사 실행」을 권한다 - 눌러도 같은 결과");
   assert.ok(g.reasons.includes("OTHER_TREE"), "판정 이유 코드는 그대로");
 });
 
-test("ORB-318 S083 공수 기록을 지우면 확정 카드는 적용 전에도 바로 만료 — 만료 띠에는 공수 탭으로 가는 다음 길", () => {
+test("ORB-318 S083 공수 기록을 지우면 확정 카드는 적용 전에도 바로 만료 - 만료 띠에는 공수 탭으로 가는 다음 길", () => {
   const w = sismWorld();
   addTimeEntry(w.app, { projectId: w.project.id, personId: w.approver.id, minutes: 30, date: "2026-10-15" }, "test");
   const card = requestTimeConfirm(w.app, { projectId: w.project.id, month: "2026-10" }, "test");
@@ -137,19 +137,19 @@ test("ORB-318 배포 대상 끄기 확인창: 받아 둔 열린·접수된 카�
   assert.match(read("src/web/api/deploy.ts"), /openCards:openCards\(c\.app,t\.id\)/);
 });
 
-test("ORB-318 T070·T086 확인창·카드 문구는 실행 장소를 본다 — docker 면 컨테이너 안, 무인 맡기기·진단은 두뇌 장소도 격리여야", () => {
-  assert.match(wakeConfirm(true), /격리 실행 장소\(컨테이너, 네트워크 없음\) 안에서/);
+test("ORB-318 T070·T086 확인창·카드 문구는 실행 환경을 본다 - docker 면 컨테이너 안, 무인 위임·진단은 모델 장소도 격리여야", () => {
+  assert.match(wakeConfirm(true), /격리 실행 환경\(컨테이너, 네트워크 없음\) 안에서/);
   assert.doesNotMatch(wakeConfirm(true), /이 PC 에서 내 권한으로|보안 샌드박스 아님/);
   assert.match(wakeConfirm(false), /이 PC 에서 내 권한으로 돌려요\(보안 샌드박스 아님\)/);
   assert.match(read("ui/src/pages/heartbeat.tsx"), /confirm=\{wakeConfirm\(c\.unattended\.isolated\)\}/);
   const kinds = read("src/approvals/kinds.ts");
-  assert.doesNotMatch(kinds, /이 허용 없이도 무인 실행이 돼요/, "docker 만으로 무인 맡기기·진단까지 열린다고 한다");
-  assert.match(kinds, /무인 맡기기·진단은 두뇌의 실행 장소도 격리여야 열려요/);
-  assert.match(read("ui/src/pages/exec.tsx"), /사람 없는 자동 검사\(하트비트\)가 열려요\. 무인 맡기기·진단은 두뇌의 실행 장소도 격리여야 열려요\./);
+  assert.doesNotMatch(kinds, /이 허용 없이도 무인 실행이 돼요/, "docker 만으로 무인 위임·진단까지 열린다고 한다");
+  assert.match(kinds, /무인 위임·진단은 모델의 실행 환경도 격리여야 열려요/);
+  assert.match(read("ui/src/pages/exec.tsx"), /사람 없는 자동 검사\(하트비트\)가 열려요\. 무인 위임·진단은 모델의 실행 환경도 격리여야 열려요\./);
 });
 
-test("ORB-318 S135 '두뇌를 Claude Code 로 바꾼 뒤' 링크: 같은 화면이면 두뇌 고르기 칸으로 옮긴다", () => {
-  const n = readNextStep({ purpose: "work", repo: { read: false, reason: "이 두뇌는 Claude Code 가 아니에요" }, projectId: "p" } as never, "agt-1");
+test("ORB-318 S135 '모델을 Claude Code 로 바꾼 뒤' 링크: 같은 화면이면 모델 고르기 칸으로 옮긴다", () => {
+  const n = readNextStep({ purpose: "work", repo: { read: false, reason: "이 모델은 Claude Code 가 아니에요" }, projectId: "p" } as never, "agt-1");
   assert.equal(n?.focus, AGENT_BRAIN_FIELD);
   assert.match(read("ui/src/pages/org.tsx"), new RegExp(`<select id="${AGENT_BRAIN_FIELD}"`), "옮길 칸의 id 가 다르다");
   assert.match(read("ui/src/components/work-chat.tsx"), /onClick=\{\(e\) => \{ if \(next\.focus && document\.getElementById\(next\.focus\)\) \{ e\.preventDefault\(\); focusSection\(next\.focus\); \} \}\}/);
@@ -167,7 +167,7 @@ test("ORB-318 T063 홈 알림: 30건에서 끊기지 않고 「더 보기」로 
   assert.doesNotMatch(h, /"\/api\/notifications\?limit=30"/);
 });
 
-test("ORB-318 S107 사람이 멈춘 스킬 만들기 턴: 빨간 오류가 아니라 '사람이 멈췄어요' — 데몬 종료와 나눈다", () => {
+test("ORB-318 S107 사람이 멈춘 스킬 만들기 턴: 빨간 오류가 아니라 '사람이 멈췄어요' - 데몬 종료와 나눈다", () => {
   const line = runLine({ status: "cancelled", outcome: "stopped-by-person", summary: "사람이 멈췄어요", error: null } as never);
   assert.equal(line.text, "사람이 멈췄어요");
   assert.equal(line.reason, null, "빨간 오류 줄이 남는다");
@@ -179,7 +179,7 @@ test("ORB-318 S107 사람이 멈춘 스킬 만들기 턴: 빨간 오류가 아�
   assert.doesNotMatch(d, /사람 또는 데몬이 중단했어요/);
 });
 
-test("ORB-318 J-28 viewer 트래커 PR 「받기」: 서버(mustApprove)와 같은 판정으로 미리 끄고 이유 한 줄 — 눌러야 거절되지 않는다", () => {
+test("ORB-318 J-28 viewer 트래커 PR 「받기」: 서버(mustApprove)와 같은 판정으로 미리 끄고 이유 한 줄 - 눌러야 거절되지 않는다", () => {
   const h = read("ui/src/components/host-changes.tsx");
   assert.match(h, /const why = usePermit\(\)\.why\("decide", projectId\);/);
   assert.match(h, /<Input id=\{`hc-ref-\$\{trackerId\}`\} value=\{ref\} disabled=\{why !== null\}/, "번호 칸이 켜져 있다");
@@ -192,7 +192,7 @@ test("ORB-318 J-28 viewer 트래커 PR 「받기」: 서버(mustApprove)와 같�
   assert.equal((api.match(/mustApprove\(app, person, (?:t|hc)\.projectId\);/g) ?? []).length >= 3, true);
 });
 
-test("ORB-318 S124 viewer 실행 장소: 서버(canManageProject)와 같은 판정으로 select·「바꾸기」를 미리 끈다 — 확인창까지 가서 거절되지 않는다", () => {
+test("ORB-318 S124 viewer 실행 환경: 서버(canManageProject)와 같은 판정으로 select·「바꾸기」를 미리 끈다 - 확인창까지 가서 거절되지 않는다", () => {
   const e = read("ui/src/pages/exec.tsx");
   assert.match(e, /const manageWhys = projects\.map\(\(p\) => permit\.why\("manage", p\.id\)\);/);
   assert.match(e, /<NativeSelect size="sm" value=\{pick\} disabled=\{manageWhy !== null\}/, "select 가 viewer 에게 켜져 있다");
@@ -202,7 +202,7 @@ test("ORB-318 S124 viewer 실행 장소: 서버(canManageProject)와 같은 판�
   assert.match(read("src/web/api/exec.ts"), /route\("POST", "\/api\/projects\/:id\/exec-location"[^]*?canManageProject\(app, person\.id, params\.id as string\)/, "서버 판정이 바뀌면 화면 판정도 바꿔야 한다");
 });
 
-test("ORB-318 S003 다른 탭 로그인 바뀜 안내는 한 번 — 창 안 띠가 있으면 위 띠는 숨고, 막힌 제출은 알림 대신 띠의 「새로 고침」으로", () => {
+test("ORB-318 S003 다른 탭 로그인 바뀜 안내는 한 번 - 창 안 띠가 있으면 위 띠는 숨고, 막힌 제출은 알림 대신 띠의 「새로 고침」으로", () => {
   const b = read("ui/src/components/session-banner.tsx");
   assert.match(b, /data-session-banner=\{inline \? "inline" : "top"\}/);
   assert.match(b, /"sticky top-0 z-\[60\] border-b \[body:has\(\[data-session-banner=inline\]\)_&\]:hidden"/, "창 안 띠와 위 띠가 함께 보이고 위 띠가 창 제목을 덮는다");

@@ -19,8 +19,8 @@ import { bumpChange, openCreate, sessionStore, useStore } from "@/lib/store";
 import type { Brain, DetectedBrain } from "@/lib/types";
 import { josa } from "@/lib/plain";
 
-const OWNER_ONLY = "전체 owner 가 할 수 있어요 — owner 에게 부탁해 주세요.";
-const SANDBOX = "후보 작업공간(worktree)은 보안 샌드박스가 아니에요 — 두뇌는 내 계정 권한으로 돌아요.";
+const OWNER_ONLY = "전체 owner 가 할 수 있어요 - owner 에게 부탁해 주세요.";
+const SANDBOX = "worktree 는 보안 샌드박스가 아니에요 - 모델은 내 계정 권한으로 돌아요.";
 const STATE_CHIP: Record<StepState, { text: string; tone: ToneName }> = {
   done: { text: "됨", tone: "ok" },
   todo: { text: "할 일", tone: "warn" },
@@ -65,7 +65,7 @@ function useDetect(enabled: boolean) {
   return { ...state, rerun: run };
 }
 
-const BUDGET_EMPTY_WHY = "하루 실행 한도를 적으면 「정하기」를 누를 수 있어요 — 한도 없이 두려면 「무제한」을 눌러 주세요.";
+const BUDGET_EMPTY_WHY = "하루 실행 한도를 적으면 「정하기」를 누를 수 있어요 - 한도 없이 두려면 「무제한」을 눌러 주세요.";
 
 export function FirstSetup() {
   const dir = useDir();
@@ -120,7 +120,7 @@ export function FirstSetup() {
           <h2 id="first-setup-title" className="text-lg font-bold">
             처음 한 번 하는 기본 세팅
           </h2>
-          <p className="mt-1 text-sm text-pretty text-muted-foreground">두뇌 · 예산 · 저장소 · 에이전트 순서로 정하면 첫 일을 맡길 수 있어요. 에이전트가 생기면 이 카드는 사라지고, 같은 설정은 각 화면에서 바꿔요.</p>
+          <p className="mt-1 text-sm text-pretty text-muted-foreground">모델 · 예산 · 저장소 · 에이전트 순서로 정하면 첫 일을 위임할 수 있어요. 에이전트가 생기면 이 카드는 사라지고, 같은 설정은 각 화면에서 바꿔요.</p>
         </div>
       </div>
       {!owner && (
@@ -129,9 +129,9 @@ export function FirstSetup() {
         </div>
       )}
       <ol className="space-y-3">
-        <Step n={1} icon={BrainCircuit} title="두뇌 연결" state={brain.state}>
+        <Step n={1} icon={BrainCircuit} title="모델 연결" state={brain.state}>
           {brains.error ? (
-            <Hint>두뇌 목록을 확인하지 못했어요.</Hint>
+            <Hint>모델 목록을 확인하지 못했어요.</Hint>
           ) : brain.brains.length > 0 ? (
             <ul className="space-y-1.5">
               {brain.brains.map((b) => {
@@ -153,14 +153,14 @@ export function FirstSetup() {
               })}
             </ul>
           ) : (
-            <Hint>아직 두뇌가 없어요. 두뇌는 에이전트가 생각할 때 쓰는 AI 예요.</Hint>
+            <Hint>아직 모델이 없어요. 모델은 에이전트가 생각할 때 쓰는 AI 예요.</Hint>
           )}
           {owner && brain.state !== "done" && (
             <div className="space-y-2">
               {detect.loading ? (
                 <Hint>이 PC 에서 Claude Code·Codex 를 찾는 중이에요…</Hint>
               ) : detect.error || detect.list === null ? (
-                <Hint>이 PC 의 CLI 를 확인하지 못했어요 — 직접 골라 주세요.</Hint>
+                <Hint>이 PC 의 CLI 를 확인하지 못했어요 - 직접 골라 주세요.</Hint>
               ) : (
                 <ul className="space-y-1.5">
                   {detect.list.map((d) => {
@@ -174,18 +174,18 @@ export function FirstSetup() {
                         {v === "login" && <Tone tone="warn">찾음 · 로그인 안 됨</Tone>}
                         {v === "unknown" && <Tone tone="muted">찾음 · 로그인 확인 불가</Tone>}
                         {v === "missing" && <Tone tone="muted">이 PC 에 없음</Tone>}
-                        {existing.length > 0 && <span className="text-xs text-muted-foreground">기존 연결 {existing.map((b) => b.name).join(" · ")}의 연결 확인을 눌러 주세요. 고치려면 <a href="#/brains" className="underline">두뇌 화면</a>으로 가요.</span>}
+                        {existing.length > 0 && <span className="text-xs text-muted-foreground">기존 연결 {existing.map((b) => b.name).join(" · ")}의 연결 확인을 눌러 주세요. 고치려면 <a href="#/brains" className="underline">모델 화면</a>으로 가요.</span>}
                         {existing.length === 0 && (v === "ready" || v === "unknown") && (
                           <ActionButton
                             size="sm"
                             className="rounded-full"
                             confirmTitle={`${label} 로 연결할까요?`}
-                            confirm={`이 PC 에 로그인된 ${label}${josa(label, "을", "를")} 두뇌로 만들어요. 권한은 고치기까지(작업공간 안)예요. ${SANDBOX}`}
+                            confirm={`이 PC 에 로그인된 ${label}${josa(label, "을", "를")} 모델로 만들어요. 권한은 고치기까지(작업공간 안)예요. ${SANDBOX}`}
                             confirmLabel="연결"
                             disabled={taken === null}
                             title={taken === null ? LIST_UNREAD : undefined}
                             onAct={() => connect(d.kind)}
-                            ok={(p) => (p?.status === "pass" ? "두뇌를 연결했어요" : p?.status === "warn" ? { text: "두뇌를 연결했지만 확인 일부를 하지 못했어요", tone: "warn" } : { text: "두뇌를 만들었지만 연결 확인을 통과하지 못했어요", tone: "bad" })}
+                            ok={(p) => (p?.status === "pass" ? "모델을 연결했어요" : p?.status === "warn" ? { text: "모델을 연결했지만 확인 일부를 하지 못했어요", tone: "warn" } : { text: "모델을 만들었지만 연결 확인을 통과하지 못했어요", tone: "bad" })}
                             after={() => bumpChange()}
                           >
                             이걸로 연결
@@ -219,10 +219,10 @@ export function FirstSetup() {
               정해져 있어요 · 바꾸려면 <a href="#/budget" className="underline">예산 화면</a>
             </Hint>
           ) : !owner ? (
-            <Hint>예산이 없으면 맡기기가 막혀요.</Hint>
+            <Hint>예산이 없으면 위임이 막혀요.</Hint>
           ) : deferred ? (
             <div className="flex flex-wrap items-center gap-2">
-              <Hint>건너뛰었어요 — 예산이 없으면 맡기기가 막혀요.</Hint>
+              <Hint>건너뛰었어요 - 예산이 없으면 위임이 막혀요.</Hint>
               <Button size="sm" variant="secondary" className="rounded-full" onClick={() => setDeferred(false)}>
                 지금 정하기
               </Button>
@@ -230,8 +230,8 @@ export function FirstSetup() {
           ) : (
             <div className="space-y-2">
               <label className="flex flex-wrap items-center gap-2 text-sm">
-                하루(UTC 기준) 두뇌 실행
-                <Input type="number" min={0} step="1" value={limit} onChange={(e) => setLimit(e.target.value)} aria-label="하루 두뇌 실행 한도" className="h-8 w-24" />
+                하루(UTC 기준) 모델 실행
+                <Input type="number" min={0} step="1" value={limit} onChange={(e) => setLimit(e.target.value)} aria-label="하루 모델 실행 한도" className="h-8 w-24" />
                 번까지
               </label>
               {budgetLimitInvalid(limit) && <p className="text-xs text-warn">{BUDGET_LIMIT_HINT}</p>}
@@ -255,7 +255,7 @@ export function FirstSetup() {
                   variant="secondary"
                   className="rounded-full"
                   confirmTitle="무제한으로 둘까요?"
-                  confirm="모든 프로젝트의 맡기기가 예산으로는 막히지 않아요. 나중에 예산 화면에서 한도를 정할 수 있어요."
+                  confirm="모든 프로젝트의 위임이 예산으로는 막히지 않아요. 나중에 예산 화면에서 한도를 정할 수 있어요."
                   onAct={() => post("/api/budgets", budgetBody("", true))}
                   ok="무제한으로 뒀어요"
                   after={() => {
@@ -271,7 +271,7 @@ export function FirstSetup() {
               </div>
               {/* 칸이 비었을 때 「정하기」가 꺼진 이유 — 단추 줄 사이가 아니라 줄 밖에, 실제 단추 이름으로(ORB-294 S23) */}
               <Why why={limitWhy} />
-              <Hint>한도에 닿으면 새 맡기기를 멈추고 알려요. 0 은 무제한이 아니라 0 이에요.</Hint>
+              <Hint>한도에 닿으면 새 위임을 멈추고 알려요. 0 은 무제한이 아니라 0 이에요.</Hint>
             </div>
           )}
         </Step>
@@ -286,7 +286,7 @@ export function FirstSetup() {
                   <FolderGit2 /> 저장소 붙이기
                 </Button>
               )}
-              <Hint>이 PC 의 git 저장소를 붙이면 프로젝트가 같이 생겨요. 저장소에 검사 규칙(.orbit/policy.json)이 없으면 맡긴 일의 후보 검사가 보류돼요.</Hint>
+              <Hint>이 PC 의 git 저장소를 붙이면 프로젝트가 같이 생겨요. 저장소에 검사 규칙(.orbit/policy.json)이 없으면 위임한 일의 후보 검사가 보류돼요.</Hint>
             </>
           )}
         </Step>
@@ -298,7 +298,7 @@ export function FirstSetup() {
               <Bot /> 에이전트 만들기
             </Button>
           )}
-          <Hint>{canMakeAgent(brains.data) ? "프로젝트 담당(lead)으로 만들면 그 프로젝트의 일감을 맡을 수 있어요. 만든 뒤 일감을 만들고 맡겨 보세요." : NEED_BRAIN}</Hint>
+          <Hint>{canMakeAgent(brains.data) ? "프로젝트 담당(lead)으로 만들면 그 프로젝트의 이슈를 맡을 수 있어요. 만든 뒤 이슈를 만들고 위임해 보세요." : NEED_BRAIN}</Hint>
         </Step>
       </ol>
     </section>

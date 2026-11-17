@@ -109,7 +109,7 @@ function agentFields(brainList: Record<string, unknown>) {
   return form.props.fields as { name: string; options?: [string, string][]; hint?: string; type?: string }[];
 }
 
-test("ORB-184 에이전트 만들기에 AI 리뷰 두뇌 칸이 있고 첫 선택지는 '안 씀' 이다", () => {
+test("ORB-184 에이전트 만들기에 AI 리뷰 모델 칸이 있고 첫 선택지는 '안 씀' 이다", () => {
   const fields = agentFields({ brains: [{ name: "fake", label: "가짜" }], reviewProfiles: ["codex-review", "claude-review"] });
   const f = fields.find((x) => x.name === "reviewBrain");
   assert.ok(f, "reviewBrain 칸");
@@ -148,19 +148,19 @@ function agentPage(canManageLook: boolean, over: Record<string, unknown> = {}) {
   return mod.AgentPage({ id: "a1" });
 }
 
-test("ORB-184 관리 권한이 있으면 에이전트 상세에 두뇌 바꾸기가 보인다", () => {
+test("ORB-184 관리 권한이 있으면 에이전트 상세에 모델 바꾸기가 보인다", () => {
   const tree = agentPage(true);
   const editor = all(tree).filter((n) => n.type === "function" || typeof n.type === "function").find((n) => (n.type as { name?: string }).name === "AgentBrainEditor");
   assert.ok(editor, "AgentBrainEditor 가 그려진다");
   assert.equal(editor.props.agent.id, "a1");
 });
 
-test("ORB-184 reject: 관리 권한이 없으면 두뇌 바꾸기 입력이 보이지 않는다", () => {
+test("ORB-184 reject: 관리 권한이 없으면 모델 바꾸기 입력이 보이지 않는다", () => {
   const tree = agentPage(false);
   assert.equal(all(tree).some((n) => (n.type as { name?: string }).name === "AgentBrainEditor"), false);
 });
 
-test("ORB-184 reject: 은퇴한 에이전트에는 두뇌 바꾸기가 보이지 않는다", () => {
+test("ORB-184 reject: 은퇴한 에이전트에는 모델 바꾸기가 보이지 않는다", () => {
   const tree = agentPage(true, { status: "retired" });
   assert.equal(all(tree).some((n) => (n.type as { name?: string }).name === "AgentBrainEditor"), false);
 });
@@ -200,12 +200,12 @@ test("ORB-184 reject: 안 바꾸면 저장 버튼이 막혀 있다", () => {
   assert.equal(save.props.disabled, true);
 });
 
-test("ORB-184 reject: 리뷰 프로필 목록을 못 읽으면 리뷰 두뇌 칸이 막히고 reviewBrain 은 보내지 않는다", async () => {
+test("ORB-184 reject: 리뷰 프로필 목록을 못 읽으면 리뷰 모델 칸이 막히고 reviewBrain 은 보내지 않는다", async () => {
   calls.length = 0;
   const tree = editorOf({ reviewBrain: "codex-review" }, { brains: BRAINS.brains, reviewProfiles: [], reviewProfilesError: true }, ["claude", "codex-review"]);
   const select = byType(tree, "select").find((s) => s.props.id === "agent-review-brain")!;
   assert.equal(select.props.disabled, true);
-  assert.match(text(tree), /읽지 못해 지금은 AI 리뷰 두뇌를 바꿀 수 없어요/);
+  assert.match(text(tree), /읽지 못해 지금은 AI 리뷰 모델을 바꿀 수 없어요/);
   await buttons(tree)[0]!.props.onAct();
   eq(calls.at(-1)?.body, { version: 7, brain: "claude" });
 });
@@ -223,7 +223,7 @@ function members(canManage: boolean, list = MEMBERS, states: unknown[] = []) {
   return mod.MembersSection({ projectId: "p 1", members: list, canManage, reload: () => {} });
 }
 
-test("ORB-184 reject: 구성원 후보 — approver 로 넣을 때는 전체 viewer 를 빼고, viewer 역할로 넣을 때만 보인다", () => {
+test("ORB-184 reject: 구성원 후보 - approver 로 넣을 때는 전체 viewer 를 빼고, viewer 역할로 넣을 때만 보인다", () => {
   const pick = (states: unknown[]) => byType(members(true, MEMBERS, states), "select").find((s) => s.props["aria-label"] === "넣을 사람")!;
   eq(kids(pick(["", "approver"])).map((o) => text(o)), ["새사람"]);
   eq(kids(pick(["", "viewer"])).map((o) => text(o)), ["새사람", "구경꾼"]);
@@ -249,7 +249,7 @@ function watch(canManage: boolean, states: unknown[] = []) {
   return mod.WatchBranches({ p: { id: "p 1", watchBranches: ["main"] }, canManage, reload: () => {} });
 }
 
-test("ORB-243 프로젝트 화면 지켜볼 가지: 관리자는 쉼표로 여럿 바꾸고 PATCH 로 보낸다 — 그대로·빈 값이면 단추 꺼짐", async () => {
+test("ORB-243 프로젝트 화면 감시 branch: 관리자는 쉼표로 여럿 바꾸고 PATCH 로 보낸다 - 그대로·빈 값이면 단추 꺼짐", async () => {
   calls.length = 0;
   const same = watch(true);
   assert.equal(byType(same, "Input")[0]!.props.disabled, false);
@@ -261,15 +261,15 @@ test("ORB-243 프로젝트 화면 지켜볼 가지: 관리자는 쉼표로 여�
   eq(calls.at(-1), { method: "PATCH", path: "/api/projects/p%201", body: { watchBranches: ["master", "develop"] } });
 });
 
-test("ORB-243 reject: 관리 권한이 없으면 지켜볼 가지 칸·단추가 꺼지고 이유가 보인다", () => {
+test("ORB-243 reject: 관리 권한이 없으면 감시 branch 칸·단추가 꺼지고 이유가 보인다", () => {
   const tree = watch(false, ["master"]);
   assert.equal(byType(tree, "Input")[0]!.props.disabled, true);
   assert.equal(buttons(tree)[0]!.props.disabled, true);
-  assert.match(text(tree), /지켜볼 가지는 전체 owner 와 이 프로젝트의 owner 만 바꿀 수 있어요/);
+  assert.match(text(tree), /감시 branch 는 전체 owner 와 이 프로젝트의 owner 만 바꿀 수 있어요/);
 });
 
-test("ORB-243 맡기기 보류가 지켜볼 가지 때문이면 프로젝트 화면 길 — 다른 보류·프로젝트 모름은 길 없음", () => {
-  const hold = "기본 브랜치(main)에서 커밋을 찾지 못했어요 — 저장소에 그 가지가 없다면 프로젝트 화면에서 지켜볼 가지를 바꿔 주세요";
+test("ORB-243 위임 보류가 감시 branch 때문이면 프로젝트 화면 길 - 다른 보류·프로젝트 모름은 길 없음", () => {
+  const hold = "기본 브랜치(main)에서 커밋을 찾지 못했어요 - 저장소에 그 branch 가 없다면 프로젝트 화면에서 감시 branch 를 바꿔 주세요";
   assert.equal(setupLib.watchHoldHref(hold, "p 1"), "#/projects/p%201");
   assert.equal(setupLib.watchHoldHref("ESTOP", "p1"), null);
   assert.equal(setupLib.watchHoldHref(hold, null), null);
@@ -278,7 +278,7 @@ test("ORB-243 맡기기 보류가 지켜볼 가지 때문이면 프로젝트 화
   for (const f of ["pages/work.tsx", "components/work-chat.tsx"]) assert.match(readFileSync(new URL(`../../ui/src/${f}`, import.meta.url), "utf8").replaceAll("\r\n", "\n"), /watchHoldHref\(/, f);
   // ORB-272: 붙이기 알림 글은 lib/setup.ts 의 attachToast 로 옮겼다(다시 붙이기와 가르려고) — 처음 붙였으면 여전히 지켜볼 가지를 보인다
   assert.match(readFileSync(new URL("../../ui/src/components/create-dialogs.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n"), /const t = attachToast\(p\);/);
-  assert.match(setupLib.attachToast({ name: "shop", watchBranches: ["main"] }).text, /^붙였어요: shop — 지켜볼 가지 main$/);
+  assert.match(setupLib.attachToast({ name: "shop", watchBranches: ["main"] }).text, /^붙였어요: shop - 감시 branch main$/);
 });
 
 test("ORB-185 reject: 터널 실패·시간 초과는 내부 코드 대신 연결 안내로 보인다", () => {
@@ -341,21 +341,21 @@ function require_labels() {
   return { PRIORITY: { P2: { text: "높음", tone: "warn" } }, WORK: { todo: { text: "할 일" }, done: { text: "끝" }, backlog: { text: "백로그" }, blocked: { text: "막힘" }, cancelled: { text: "취소" } }, WORK_BOARD: [], WORK_KIND: { incident: "장애", task: "작업" }, workNextOf };
 }
 
-test("ORB-184 incident 일감 화면은 '끝으로' 버튼과 재오픈 안내를 보인다", async () => {
+test("ORB-184 incident 이슈 화면은 '끝으로' 버튼과 재오픈 안내를 보인다", async () => {
   calls.length = 0;
   const tree = workPage({ status: "todo", kind: "incident" });
   const done = buttons(tree).find((b) => /끝으로/.test(labelOf(b)));
   assert.ok(done, "끝으로 버튼");
   assert.equal(buttons(tree)[0], done, "끝이 맨 앞");
-  assert.match(text(tree), /다시 나면 같은 일감이 다시 열려요/);
+  assert.match(text(tree), /다시 나면 같은 이슈가 다시 열려요/);
   await done.props.onAct();
   eq(calls.at(-1), { method: "POST", path: "/api/work/w1/transition", body: { status: "done" } });
 });
 
-test("ORB-184 reject: 작업(task) 일감 화면에는 끝으로 버튼도 재오픈 안내도 없다", () => {
+test("ORB-184 reject: 작업(task) 이슈 화면에는 끝으로 버튼도 재오픈 안내도 없다", () => {
   const tree = workPage({ status: "todo", kind: "task" });
   assert.equal(buttons(tree).some((b) => /끝으로/.test(labelOf(b))), false);
-  assert.doesNotMatch(text(tree), /같은 일감이 다시 열려요/);
+  assert.doesNotMatch(text(tree), /같은 이슈가 다시 열려요/);
 });
 
 // ───────────── ORB-185 깨진 ESTOP ─────────────
@@ -431,7 +431,7 @@ function budgetNotice(p: Record<string, unknown>) {
 }
 
 test("ORB-185 계속 멈춤으로 적용된 뒤에는 그 문장만 보이고 카드로 가라는 안내·링크가 없다", () => {
-  const note = "계속 멈춤으로 정했어요 — 창이 끝나는 2026-12-01 에 다시 열려요.";
+  const note = "계속 멈춤으로 정했어요 - 창이 끝나는 2026-12-01 에 다시 열려요.";
   const tree = budgetNotice(policy({ id: "i1", approvalId: "ap1", approvalStatus: "applied", openedAt: "x", keptStoppedNote: note }));
   const html = text(tree);
   assert.match(html, /계속 멈춤으로 정했어요/);
@@ -473,11 +473,11 @@ test("ORB-185 연결 실패 문구에는 권한 이야기가 없고, 권한을 �
 
 test("ORB-185 'CODE: 설명' 은 설명만 보인다", () => {
   assert.equal(deployErrorText("JOB_CONFIG_UNVERIFIED: 대상 확인을 먼저 해 주세요"), "대상 확인을 먼저 해 주세요");
-  assert.equal(deployErrorText("JOB_CONFIG_UNVERIFIED: 대상의 운반 정체를 먼저 확인해 주세요"), "대상의 운반 정체를 먼저 확인해 주세요");
+  assert.equal(deployErrorText("JOB_CONFIG_UNVERIFIED: 대상의 연결 방식 정체를 먼저 확인해 주세요"), "대상의 연결 방식 정체를 먼저 확인해 주세요");
 });
 
 test("ORB-185 reject: 표에 없는 글자는 바꾸지 않는다(원문 그대로)", () => {
-  for (const s of ["SOMETHING_NEW_CODE", "QUEUE_NOT_A_REAL_CODE", "다른 곳에서 먼저 고쳤다 — 새로 읽고 다시 하세요", "NOT_FOUND: 없다", "", "요청 실패(500)"]) assert.equal(deployErrorText(s), s);
+  for (const s of ["SOMETHING_NEW_CODE", "QUEUE_NOT_A_REAL_CODE", "다른 곳에서 먼저 고쳤다 - 새로 읽고 다시 하세요", "NOT_FOUND: 없다", "", "요청 실패(500)"]) assert.equal(deployErrorText(s), s);
 });
 
 test("ORB-185 ApiError 가 메시지만 번역하고 code·status 는 그대로 둔다", () => {
@@ -485,7 +485,7 @@ test("ORB-185 ApiError 가 메시지만 번역하고 code·status 는 그대로 
   assert.equal(e.message, deployErrorText("JENKINS_UNREACHABLE"));
   assert.equal(e.code, "BAD_GATEWAY");
   assert.equal(e.status, 502);
-  assert.equal(new ApiError(404, { message: "없는 일감이에요", code: "NOT_FOUND" }).message, "없는 일감이에요");
+  assert.equal(new ApiError(404, { message: "없는 이슈예요", code: "NOT_FOUND" }).message, "없는 이슈예요");
   assert.equal(new ApiError(500).message, "요청 실패(500)");
 });
 
@@ -523,9 +523,9 @@ function agentForm(role: string, preset: Record<string, string> = {}) {
   return { fields: form.props.fields as { name: string; value?: string; options?: [string, string][] }[], blockWhy: form.props.blockWhy as (v: Record<string, string | boolean>) => string | null };
 }
 
-test("ORB-272 S004: 양식 탭도 프로젝트 기본은 '없음' — 말없이 첫 프로젝트로 잡지 않고, 담당이면 프로젝트를 고를 때까지 「만들기」가 꺼진다", () => {
+test("ORB-272 S004: 양식 탭도 프로젝트 기본은 '없음' - 말없이 첫 프로젝트로 잡지 않고, 담당이면 프로젝트를 고를 때까지 「만들기」가 꺼진다", () => {
   // 관리하는 프로젝트가 있는 사람 화면은 하네스 권한 대역 밖이라 owner 로 그리고, owner 아닌 쪽 판정은 순수 함수로 본다
-  assert.equal(clarifyLib.agentFormWhy({ role: "builder", projectId: "" }, false), "프로젝트를 골라 주세요 — 프로젝트 없는 에이전트(전사)는 전체 owner 만 만들 수 있어요");
+  assert.equal(clarifyLib.agentFormWhy({ role: "builder", projectId: "" }, false), "프로젝트를 골라 주세요 - 프로젝트 없는 에이전트(전사)는 전체 owner 만 만들 수 있어요");
   assert.match(clarifyLib.agentFormWhy({ role: "lead", projectId: "" }, false)!, /담당은/);
   assert.equal(clarifyLib.agentFormWhy({ role: "builder", projectId: "p1" }, false), null);
   for (const role of ["owner"]) {
@@ -538,7 +538,7 @@ test("ORB-272 S004: 양식 탭도 프로젝트 기본은 '없음' — 말없이 
     const brain = "fake";
     assert.match(f.blockWhy({ role: "lead", projectId: "", brain })!, /담당은 맡을 프로젝트를 골라야 해요/);
     assert.equal(f.blockWhy({ role: "lead", projectId: "p1", brain }), null);
-    assert.equal(f.blockWhy({ role: "builder", projectId: "", brain }), role === "owner" ? null : "프로젝트를 골라 주세요 — 프로젝트 없는 에이전트(전사)는 전체 owner 만 만들 수 있어요");
+    assert.equal(f.blockWhy({ role: "builder", projectId: "", brain }), role === "owner" ? null : "프로젝트를 골라 주세요 - 프로젝트 없는 에이전트(전사)는 전체 owner 만 만들 수 있어요");
   }
   // 프로젝트 화면에서 연 창(preset)은 그 프로젝트 그대로
   assert.equal(agentForm("owner", { projectId: "p1" }).fields.find((x) => x.name === "projectId")!.value, "p1");

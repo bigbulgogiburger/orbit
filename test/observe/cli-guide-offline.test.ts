@@ -62,7 +62,7 @@ test("안내 생성(cliStatusOf·sourcePresence·GET /api/observe/sources) 동�
   try {
     const env = childEnv(w.app.env);
     assert.equal(cliStatusOf(w.app, getSource(w.app, aws.id), env)?.cli, "aws");
-    assert.equal(cliStatusOf(w.app, getSource(w.app, w.s.id), env)?.state, "found", "틀의 실행 파일을 찾기만 했다");
+    assert.equal(cliStatusOf(w.app, getSource(w.app, w.s.id), env)?.state, "found", "템플릿의 실행 파일을 찾기만 했다");
     for (const id of [aws.id, w.s.id]) assert.ok((await sourcePresence(w.app, getSource(w.app, id))).cli);
     listed = await call(ws.port, "/api/observe/sources", { headers: { cookie: session.cookie } });
   } finally { counter.restore(); }
@@ -94,7 +94,7 @@ test("Orbit src 에 설치 프로그램을 받거나 실행하는 길이 없고,
   const guide = readFileSync(join(SRC, "observe", "cli-guide.ts"), "utf8");
   assert.equal(/from\s+["'](?:node:)?(?:child_process|http|https|http2|net|tls|dgram|dns)(?:\/promises)?["']/.test(guide), false);
   assert.equal(/\bfetch\s*\(|\bimport\s*\(/.test(guide), false);
-  assert.equal(/\b(?:which|versionOf|runArgv|spawn\w*)\s*\(/.test(guide), false, "찾기만 — 실행·버전 확인 함수 금지");
+  assert.equal(/\b(?:which|versionOf|runArgv|spawn\w*)\s*\(/.test(guide), false, "찾기만 - 실행·버전 확인 함수 금지");
 });
 
 test("reject: 설치 길 판정기는 패키지 관리자 실행·설치 파일·내려받아 셸로 넘기기를 잡는다", () => {
@@ -116,12 +116,12 @@ test("reject: 안내 찾기는 네트워크(UNC)·장치 경로를 fs 로도 건
   assert.deepEqual(touched, [], "안내 찾기가 네트워크 경로를 stat 했다");
 });
 
-test("reject: 승인 전(proposed) 틀의 실행 파일 경로는 안내를 만들 때 찾지 않는다 — 사람이 적용한 틀만 (Codex 델타9)", async () => {
+test("reject: 승인 전(proposed) 템플릿의 실행 파일 경로는 안내를 만들 때 찾지 않는다 - 사람이 적용한 템플릿만 (Codex 델타9)", async () => {
   const w = await templateWorld(); const c = w.propose();
   const env = withoutPath({}); // the bare `aws` name cannot be found, so only the template path could say "found"
   const before = cliStatusOf(w.app, getSource(w.app, w.s.id), env)!;
-  assert.equal(before.path, null, "승인 전 틀의 경로를 찾았다"); assert.equal(before.state, "missing");
+  assert.equal(before.path, null, "승인 전 템플릿의 경로를 찾았다"); assert.equal(before.state, "missing");
   w.apply(c);
   const after = cliStatusOf(w.app, getSource(w.app, w.s.id), env)!;
-  assert.equal(after.state, "found"); assert.equal(after.path, w.exe, "적용된 틀의 실행 파일은 찾는다");
+  assert.equal(after.state, "found"); assert.equal(after.path, w.exe, "적용된 템플릿의 실행 파일은 찾는다");
 });

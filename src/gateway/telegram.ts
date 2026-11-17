@@ -49,7 +49,7 @@ export function consumeNonce(app: App, ch: Channel, nonce: string): { ok: true; 
   ensureGateway(app);
   return tx(app.db, () => {
     const row = one<NonceRow>(app.db, "SELECT * FROM channel_nonces WHERE nonce = ?", nonce);
-    if (row === undefined || row.channel_id !== ch.id) return { ok: false, reason: "모르는 버튼이에요(다른 창구 것이거나 지워졌어요)" };
+    if (row === undefined || row.channel_id !== ch.id) return { ok: false, reason: "모르는 버튼이에요(다른 알림 채널 것이거나 지워졌어요)" };
     if (row.used_at !== null) return { ok: false, reason: "이미 쓴 버튼이에요" };
     const now = app.now().toISOString();
     if (row.expires_at <= now) return { ok: false, reason: "기한이 지난 버튼이에요" };
@@ -79,7 +79,7 @@ export async function sendTelegram(app: App, ch: Channel, text: string, hold: Ap
   if (res.status !== "sent") return { status: res.status, detail: `${res.detail}${describe(r.text)}${migrated(r.text)}` };
   const ok = okOf(r.text);
   // 2xx 인데 본문을 못 읽으면(잘림·중간 장비의 HTML) 받았는지 모른다 — "실패"로 적으면 사람이 다시 보내 중복이 난다.
-  if (ok === null) return { status: "ambiguous", detail: `${r.status} 응답을 읽지 못했어요 — 상대가 받았는지 몰라요(다시 보내지 않아요)` };
+  if (ok === null) return { status: "ambiguous", detail: `${r.status} 응답을 읽지 못했어요 - 상대가 받았는지 몰라요(다시 보내지 않아요)` };
   return ok ? res : { status: "failed", detail: `응답이 ok 가 아니에요${describe(r.text)}` };
 }
 
@@ -113,7 +113,7 @@ function retryAfterOf(r: HttpOk): number | null {
 /** 그룹이 supergroup 으로 옮겨 대화방 id 가 바뀌었으면 새 id 를 알려 준다(설정은 사람이 고친다 — 자동으로 바꾸지 않는다). */
 function migrated(text: string): string {
   const v = paramsOf(text).migrate_to_chat_id;
-  return typeof v === "number" && Number.isSafeInteger(v) ? ` — 그룹이 supergroup 으로 옮겨졌어요: 대화방 id 를 ${v} 로 고치세요` : "";
+  return typeof v === "number" && Number.isSafeInteger(v) ? ` - 그룹이 supergroup 으로 옮겨졌어요: 대화방 id 를 ${v} 로 고치세요` : "";
 }
 
 /** 상대가 준 설명(있으면) — 짧게. 부르는 쪽이 비밀을 가린다. */
@@ -152,7 +152,7 @@ export function handleCallback(app: App, ch: Channel, cq: TgCallback): CallbackO
   };
   const entry = ch.allowList.find((e) => e.telegramUserId === from);
   if (entry === undefined) return refuse("허용되지 않은 사용자", "not-allowed");
-  if (FORGED.test(data)) return refuse("메신저로는 승인·거절을 받지 않아요 — 보류만 돼요. 승인·거절은 Orbit 웹에서", "forged");
+  if (FORGED.test(data)) return refuse("메신저로는 승인·거절을 받지 않아요 - 보류만 돼요. 승인·거절은 Orbit 웹에서", "forged");
   const m = HOLD.exec(data);
   if (m === null) return refuse("모르는 버튼이에요", "unknown-data");
   const used = consumeNonce(app, ch, m[1] as string);
@@ -164,8 +164,8 @@ export function handleCallback(app: App, ch: Channel, cq: TgCallback): CallbackO
   } catch {
     return refuse("카드를 찾지 못했어요", "no-card", { approvalId: row.approval_id });
   }
-  if (a.version !== row.card_version) return refuse("카드가 새 버전으로 바뀌었어요 — Orbit 웹에서 다시 보세요", "version", { approvalId: a.id });
-  if (a.status === "superseded") return refuse("카드가 새 버전으로 바뀌었어요 — Orbit 웹에서 다시 보세요", "superseded", { approvalId: a.id });
+  if (a.version !== row.card_version) return refuse("카드가 새 버전으로 바뀌었어요 - Orbit 웹에서 다시 보세요", "version", { approvalId: a.id });
+  if (a.status === "superseded") return refuse("카드가 새 버전으로 바뀌었어요 - Orbit 웹에서 다시 보세요", "superseded", { approvalId: a.id });
   if (a.status !== "open") return refuse(`이미 열린 카드가 아니에요(${a.status})`, "not-open", { approvalId: a.id });
   try {
     // 메신저 보류: 신원 미확인 · 본 화면 증거 없음(seenViewHash null) — 대상은 카드 id(이 버전의 줄)로만 묶는다.
@@ -174,7 +174,7 @@ export function handleCallback(app: App, ch: Channel, cq: TgCallback): CallbackO
     return refuse(`접수하지 못했어요: ${(e as Error).message}`.slice(0, 180), "receive", { approvalId: a.id });
   }
   audit(app, `messenger:${ch.id}`, "gateway.callback.hold", a.id, { channelId: ch.id, from, personId: entry.personId, version: a.version });
-  return { ok: true, text: "보류로 접수됨 — 적용은 Orbit 웹에서 해요", reason: "held" };
+  return { ok: true, text: "보류로 접수됨 - 적용은 Orbit 웹에서 해요", reason: "held" };
 }
 
 async function answerCallback(ch: Channel, token: string, id: string, text: string, opts: { timeoutMs?: number; signal?: AbortSignal }): Promise<void> {
@@ -219,7 +219,7 @@ export async function pollTelegramOnce(app: App, channelId: string, o: { signal?
   }
   if (r.status < 200 || r.status >= 300) {
     const wait = r.status === 429 ? retryAfterOf(r) : null;
-    const err = mask(`${classifyStatus(r.status).detail}${describe(r.text)}${wait === null ? "" : ` — ${wait}초 쉬어요`}`);
+    const err = mask(`${classifyStatus(r.status).detail}${describe(r.text)}${wait === null ? "" : ` - ${wait}초 쉬어요`}`);
     setPollState(app, ch.id, { error: err });
     return wait === null ? { ok: false, error: err } : { ok: false, error: err, retryAfterSec: wait };
   }

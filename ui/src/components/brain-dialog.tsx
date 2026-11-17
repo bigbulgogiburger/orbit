@@ -136,7 +136,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
     if (busy || pending.current || !owner) return;
     // 키만 남은 다시 시도에 빈 키면 보낼 것이 없다 — 성공으로 닫지 않고 키 칸에 다시 묻는다(Codex r2 MAJOR).
     if (brainSaved && mode === "vault-key" && keyDraft === "") {
-      setKeyProblem("두뇌는 저장했어요. 키를 다시 넣어 주세요 — 키 없이 두려면 창을 닫으면 돼요.");
+      setKeyProblem("모델은 저장했어요. 키를 다시 넣어 주세요 - 키 없이 두려면 창을 닫으면 돼요.");
       return;
     }
     const found = brainFormProblem({ isEdit, name, taken: savedName === null ? taken : taken.filter((n) => n !== savedName), mode, storedMode, vaultOk: vault.ok, keyFilled: keyDraft !== "", env: envName, keyEnv, timeout, baseUrl });
@@ -196,7 +196,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
             <ChoiceCard key={k.kind} name={`${uid}-kind`} value={k.kind} checked={kind.kind === k.kind} disabled={isEdit || brainSaved} onSelect={() => pickKind(k)} title={k.label} description={k.blurb} />
           ))}
         </div>
-        {isEdit && <p className={HINT}>종류는 바꿀 수 없어요 — 다른 종류는 새로 만들어 주세요.</p>}
+        {isEdit && <p className={HINT}>종류는 바꿀 수 없어요 - 다른 종류는 새로 만들어 주세요.</p>}
       </fieldset>
 
       <fieldset className="min-w-0 space-y-2">
@@ -214,7 +214,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
                 <span aria-hidden="true">✕</span> {keyProblem}
               </p>
             )}
-            <p className={HINT}>키는 이 PC 의 금고에만 두고, 이 두뇌를 돌릴 때만 꺼내요. 저장한 뒤에는 다시 보여 주지 않아요.</p>
+            <p className={HINT}>키는 이 PC 의 시크릿 저장소에만 두고, 이 모델을 돌릴 때만 꺼내요. 저장한 뒤에는 다시 보여 주지 않아요.</p>
             {stored && storedKey !== null && (
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <Tone tone={keyChip(storedKey).tone}>
@@ -229,8 +229,8 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
                     disabled={!owner}
                     disabledReason={OWNER_ONLY_REASON}
                     onAct={() => del(`/api/brains/${enc(stored.name)}/key`).catch((err: unknown) => { throw new Error(brainErrorText(err)); })}
-                    confirmTitle={secretDeleteConfirm("이 두뇌의 API 키").title}
-                    confirm={`${secretDeleteConfirm("이 두뇌의 API 키").body} 키를 다시 넣을 때까지 이 두뇌는 돌지 않아요.`}
+                    confirmTitle={secretDeleteConfirm("이 모델의 API 키").title}
+                    confirm={`${secretDeleteConfirm("이 모델의 API 키").body} 키를 다시 넣을 때까지 이 모델은 돌지 않아요.`}
                     confirmLabel="키 지우기"
                     danger
                     ok="키를 지웠어요"
@@ -259,7 +259,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
                       <span aria-hidden="true">✕</span> {envProblem}
                     </p>
                   )}
-                  <p className={HINT}>Orbit 을 띄운 터미널의 그 변수를 이 두뇌에게만 넘겨요. 값은 저장하지 않아요.</p>
+                  <p className={HINT}>Orbit 을 띄운 터미널의 그 변수를 이 모델에게만 넘겨요. 값은 저장하지 않아요.</p>
                 </div>
               )}
             </div>
@@ -269,7 +269,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
 
       {/* 두뇌를 저장한 뒤 키만 실패했으면 키 칸 말고는 잠근다 — 바꾼 설정을 보내지 않고 성공으로 닫는 일이 없게(Codex r1 MAJOR). */}
       {/* 키 칸의 빨간 글이 이미 '두뇌는 저장했어요'를 말하면 같은 말을 되풀이하지 않는다(ORB-320 5) */}
-      {brainSaved && <p className={HINT}>{keyProblem === null ? "두뇌는 이미 저장했어요. 지금은 키만 다시 넣을 수 있어요 — " : ""}다른 설정은 창을 닫고 두뇌 「고치기」에서 바꿔 주세요.</p>}
+      {brainSaved && <p className={HINT}>{keyProblem === null ? "모델은 이미 저장했어요. 지금은 키만 다시 넣을 수 있어요 - " : ""}다른 설정은 창을 닫고 모델 「고치기」에서 바꿔 주세요.</p>}
       <fieldset disabled={brainSaved} className="flex min-w-0 flex-col gap-5">
       <div className="min-w-0 space-y-1.5">
         <label htmlFor={`${uid}-model`} className={LEGEND}>
@@ -289,7 +289,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
           <Input id={`${uid}-model`} value={modelText} placeholder="비워 두면 그 도구의 기본 모델" spellCheck={false} onChange={(e) => setModelText(e.target.value)} className="font-mono text-[13px] placeholder:font-sans" />
         )}
         {kind.models.length > 0 && modelPick === MODEL_CUSTOM && <Input aria-label="모델 이름 직접 입력" value={modelText} spellCheck={false} onChange={(e) => setModelText(e.target.value)} className="font-mono text-[13px]" />}
-        {kind.kind === "orbit" && <p className={HINT}>API 직접 두뇌는 모델 이름이 있어야 돌아요.</p>}
+        {kind.kind === "orbit" && <p className={HINT}>API 직접 연결은 모델 이름을 넣어야 돌아요.</p>}
       </div>
 
       <div className="min-w-0 space-y-1.5">
@@ -377,10 +377,10 @@ export function BrainForm({ editName, preferAuth }: { editName?: string; preferA
     );
   const catalog = readBrainKinds(kinds.data);
   const brains = readBrains(list.data);
-  if (brains === null) return <p className="text-sm text-muted-foreground">두뇌 목록을 읽지 못했어요. 창을 닫고 다시 열어 주세요.</p>;
+  if (brains === null) return <p className="text-sm text-muted-foreground">모델 목록을 읽지 못했어요. 창을 닫고 다시 열어 주세요.</p>;
   const stored = editName === undefined ? null : (brains.find((b) => b.name === editName) ?? null);
-  if (editName !== undefined && (stored === null || isUnsupported(stored))) return <p className="text-sm text-muted-foreground">이 두뇌는 고칠 수 없어요 — 지워졌거나 더 지원하지 않는 종류예요.</p>;
+  if (editName !== undefined && (stored === null || isUnsupported(stored))) return <p className="text-sm text-muted-foreground">이 모델은 고칠 수 없어요 - 지워졌거나 더 지원하지 않는 종류예요.</p>;
   const initialKind = stored ? catalog.kinds.find((k) => k.kind === stored.kind) : catalog.kinds[0];
-  if (initialKind === undefined) return <p className="text-sm text-muted-foreground">{stored ? "이 종류는 지금 고칠 수 없어요 — 서버가 고를 수 있는 종류로 알려 주지 않았어요." : "고를 수 있는 종류가 없어요 — 서버에서 종류 목록을 읽지 못했어요."}</p>;
+  if (initialKind === undefined) return <p className="text-sm text-muted-foreground">{stored ? "이 종류는 지금 고칠 수 없어요 - 서버가 고를 수 있는 종류로 알려 주지 않았어요." : "고를 수 있는 종류가 없어요 - 서버에서 종류 목록을 읽지 못했어요."}</p>;
   return <BrainFormBody key={editName ?? "new"} catalog={catalog} brains={brains} stored={stored} initialKind={initialKind} owner={owner} preferAuth={preferAuth} />;
 }

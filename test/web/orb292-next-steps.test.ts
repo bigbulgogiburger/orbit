@@ -23,8 +23,8 @@ const api = (status: number, code: string, message: string, detail?: unknown) =>
 
 // ── 「새로 읽기」는 버전 충돌에만 (B-12) ──
 
-test("ORB-292 B-12 HOLD 409 에는 「새로 읽기」가 안 붙고 사유 코드의 다음 길 — 예산 미설정은 「예산 정하러 가기」", () => {
-  const hold = api(409, "HOLD", "BUDGET_UNSET: 예산 미설정이에요 — 예산 화면에서 한도를 정하거나 무제한으로 정해 주세요", { code: "BUDGET_UNSET" });
+test("ORB-292 B-12 HOLD 409 에는 「새로 읽기」가 안 붙고 사유 코드의 다음 길 - 예산 미설정은 「예산 정하러 가기」", () => {
+  const hold = api(409, "HOLD", "BUDGET_UNSET: 예산 미설정이에요 - 예산 화면에서 한도를 정하거나 무제한으로 정해 주세요", { code: "BUDGET_UNSET" });
   assert.equal(concurrent.isStaleConflict(hold), false, "판정 보류에 새로 읽기를 붙였다");
   assert.deepEqual(concurrent.errorNext(hold), { kind: "go", label: "예산 정하러 가기", href: "#/budget" });
   assert.equal(hold.message.includes("BUDGET_UNSET"), false, "코드 접두가 글에 남았다");
@@ -32,17 +32,17 @@ test("ORB-292 B-12 HOLD 409 에는 「새로 읽기」가 안 붙고 사유 코�
   assert.deepEqual(concurrent.errorNext(api(409, "HOLD", "ESTOP: 모두 멈춤 중이에요")), { kind: "go", label: "하트비트에서 모두 멈춤 풀기", href: "#/heartbeat" });
   assert.deepEqual(concurrent.errorNext(api(409, "HOLD", "BUDGET_HARD: 한도를 넘었어요")), { kind: "go", label: "예산 보기", href: "#/budget" });
   // 코드도 길도 없는 보류는 단추 없음(지어내지 않는다)
-  assert.equal(concurrent.errorNext(api(409, "HOLD", "못 읽음 — 연결을 확인하세요")), null);
+  assert.equal(concurrent.errorNext(api(409, "HOLD", "못 읽음 - 연결을 확인하세요")), null);
   assert.deepEqual(nextSteps("BUDGET_UNSET"), [{ text: "예산 정하러 가기", href: "#/budget" }]);
 });
 
-test("ORB-292 B-12 버전 충돌 409 에만 「새로 읽기」 — 먼저 고침·판정 바뀜·본 카드 다름", () => {
+test("ORB-292 B-12 버전 충돌 409 에만 「새로 읽기」 - 먼저 고침·판정 바뀜·본 카드 다름", () => {
   for (const e of [
-    api(409, "CONFLICT", "다른 곳에서 먼저 고쳤어요 — 새로 읽고 다시 하세요", { version: 4 }),
+    api(409, "CONFLICT", "다른 곳에서 먼저 고쳤어요 - 새로 읽고 다시 하세요", { version: 4 }),
     api(409, "CONFLICT", "다른 곳에서 먼저 고쳤어요"),
-    api(409, "CONFLICT", "GATE_CHANGED: 화면에서 본 뒤 판정이 바뀌었어요 — 새로 고쳐 다시 확인하세요"),
-    api(409, "CONFLICT", "STALE_CARD: 화면에서 본 카드가 지금 이 변경의 카드와 달라요 — 새로 고쳐 다시 확인하세요"),
-    api(409, "CONFLICT", "그 사이 정책이 바뀌었어요 — 새로 읽고 다시 하세요"),
+    api(409, "CONFLICT", "GATE_CHANGED: 화면에서 본 뒤 판정이 바뀌었어요 - 새로 고쳐 다시 확인하세요"),
+    api(409, "CONFLICT", "STALE_CARD: 화면에서 본 카드가 지금 이 변경의 카드와 달라요 - 새로 고쳐 다시 확인하세요"),
+    api(409, "CONFLICT", "그 사이 정책이 바뀌었어요 - 새로 읽고 다시 하세요"),
     Object.assign(new Error("판정이 바뀌었어요"), { status: 409, code: "GATE_CHANGED" }),
   ]) {
     assert.equal(concurrent.isStaleConflict(e), true, `새로 읽기가 빠졌다: ${e.message}`);
@@ -51,7 +51,7 @@ test("ORB-292 B-12 버전 충돌 409 에만 「새로 읽기」 — 먼저 고�
 });
 
 test("ORB-292 K-42 업무 거절 409(쓰는 곳이 있어 못 지움)에는 「새로 읽기」가 없다", () => {
-  for (const m of ["이 고객사에 연결된 요청 2건이 있어 지우지 않아요 — 받은 요청은 보고서가 가리키는 기록이라 지울 수 없으니 고객사를 그대로 두세요", "이 정책을 쓰는 고객사가 1곳 있어요 — 먼저 바꾸세요", "같은 이름의 프로젝트가 있어요: shop"]) {
+  for (const m of ["이 고객사에 연결된 요청 2건이 있어 지우지 않아요 - 받은 요청은 보고서가 가리키는 기록이라 지울 수 없으니 고객사를 그대로 두세요", "이 정책을 쓰는 고객사가 1곳 있어요 - 먼저 바꾸세요", "같은 이름의 프로젝트가 있어요: shop"]) {
     const e = api(409, "CONFLICT", m);
     assert.equal(concurrent.isStaleConflict(e), false, m);
     assert.equal(concurrent.errorNext(e), null, m);
@@ -59,7 +59,7 @@ test("ORB-292 K-42 업무 거절 409(쓰는 곳이 있어 못 지움)에는 「�
 });
 
 test("ORB-292 S56 다른 프로젝트를 가리키는 거절은 「그 프로젝트로 가기」", () => {
-  const e = api(409, "CONFLICT", "이 저장소는 이미 'shop' 프로젝트에 붙어 있어요 — 한 저장소는 한 프로젝트에만 붙어요. 그 프로젝트에서 써 주세요", { projectId: "prj_1 2" });
+  const e = api(409, "CONFLICT", "이 저장소는 이미 'shop' 프로젝트에 붙어 있어요 - 한 저장소는 한 프로젝트에만 붙어요. 그 프로젝트에서 써 주세요", { projectId: "prj_1 2" });
   assert.deepEqual(concurrent.errorNext(e), { kind: "go", label: "그 프로젝트로 가기", href: "#/projects/prj_1%202" });
 });
 
@@ -78,14 +78,14 @@ test("ORB-292 G-13 꺼진 대상만 있으면 새로 더하게 이끌지 않고 
   const n = deployNeed(0, 0, 1, "p 1", { offTargets: 2 });
   assert.match(n?.text ?? "", /켜진 배포 대상이 없어요/);
   assert.match(n?.text ?? "", /꺼진 대상을 다시 켜고/);
-  assert.doesNotMatch(n?.text ?? "", /아직 배포 대상이 없어요|더해 주세요/);
+  assert.doesNotMatch(n?.text ?? "", /아직 배포 대상이 없어요|추가해 주세요/);
   assert.deepEqual(n?.actions, [{ label: "꺼진 대상 보기", href: "#/projects/p%201" }]);
   // 대상이 정말 없을 때만 「배포 대상 추가」
   assert.match(deployNeed(0, 0, 1, "p 1", { offTargets: 0 })?.text ?? "", /아직 배포 대상이 없어요/);
   assert.equal(deployNeed(0, 0, 1, "p 1")?.actions[0]?.label, "배포 대상 추가");
 });
 
-test("ORB-292 S30 같은 화면(프로젝트)에서는 주소 대신 그 칸을 펼치고 초점 — '프로젝트 설정에서' 같은 틀린 말 없음", () => {
+test("ORB-292 S30 같은 화면(프로젝트)에서는 주소 대신 그 칸을 펼치고 초점 - '프로젝트 설정에서' 같은 틀린 말 없음", () => {
   const off = deployNeed(0, 0, 1, "p1", { offTargets: 1, here: true });
   assert.deepEqual(off?.actions, [{ label: "꺼진 대상 보기", focus: deployOffId("p1") }]);
   assert.deepEqual(deployNeed(0, 0, 1, "p1", { here: true })?.actions, [{ label: "배포 대상 추가", focus: deployAddId("p1") }]);
@@ -103,7 +103,7 @@ test("ORB-292 S30 같은 화면(프로젝트)에서는 주소 대신 그 칸을 
   assert.match(read("ui/src/components/common.tsx"), /if \(a\.focus\) focusSection\(a\.focus\);/);
 });
 
-test("ORB-292 S30 칸으로 가기: 접힌 「배포 대상 추가」를 펼치고, 펼친 뒤 보이는 첫 입력 칸에 초점 — 접히지 않은 칸은 그 칸에", () => {
+test("ORB-292 S30 칸으로 가기: 접힌 「배포 대상 추가」를 펼치고, 펼친 뒤 보이는 첫 입력 칸에 초점 - 접히지 않은 칸은 그 칸에", () => {
   const log: string[] = [];
   type Fake = { tagName: string; open?: boolean; offsetParent?: unknown; name: string; kids: Fake[]; summary?: Fake };
   const el = (f: Fake) => ({
@@ -133,7 +133,7 @@ test("ORB-292 S30 칸으로 가기: 접힌 「배포 대상 추가」를 펼치�
 
 // ── 담당 중복 (B-25) ──
 
-test("ORB-292 B-25 만들기 창: 그 프로젝트에 담당이 있으면 미리 막고 다른 역할 길 — 은퇴한 담당은 세지 않는다", () => {
+test("ORB-292 B-25 만들기 창: 그 프로젝트에 담당이 있으면 미리 막고 다른 역할 길 - 은퇴한 담당은 세지 않는다", () => {
   const agents = [
     { name: "shop-lead", role: "lead", projectId: "p1", status: "active" },
     { name: "old-lead", role: "lead", projectId: "p2", status: "retired" },
@@ -161,7 +161,7 @@ test("ORB-292 B-25·S56·K-42 서버 거절 문구가 다음 길을 말한다", 
   // 고객사 지우기 — 0 인 항목은 말하지 않고, 있는 항목의 다음 길
   const c = createCustomer(app, { name: "고객A" }, "test");
   linkProjectCustomer(app, p.id, c.id, "test");
-  assert.throws(() => deleteCustomer(app, c.id, "test"), (e: unknown) => e instanceof OrbitError && /프로젝트 1개/.test(e.message) && !/요청 0건/.test(e.message) && /고객사 잇기/.test(e.message));
+  assert.throws(() => deleteCustomer(app, c.id, "test"), (e: unknown) => e instanceof OrbitError && /프로젝트 1개/.test(e.message) && !/요청 0건/.test(e.message) && /프로젝트 연결/.test(e.message));
 });
 
 test("ORB-292 B-12 예산 미설정 입장 거절 글은 해요체", () => {
@@ -171,14 +171,14 @@ test("ORB-292 B-12 예산 미설정 입장 거절 글은 해요체", () => {
   assert.equal(a.ok, false);
   if (!a.ok) {
     assert.equal(a.code, "BUDGET_UNSET");
-    assert.match(a.reason, /예산 미설정이에요 — .*정해 주세요$/);
+    assert.match(a.reason, /예산 미설정이에요 - .*정해 주세요$/);
     assert.doesNotMatch(a.reason, /명시하세요/);
   }
 });
 
 // ── 알림·오류 상자·트래커·고객사 잇기 ──
 
-test("ORB-292 S25·S57 알림 글의 `코드` 는 코드 모양 조각으로 — 역따옴표를 글자 그대로 보이지 않는다", () => {
+test("ORB-292 S25·S57 알림 글의 `코드` 는 코드 모양 조각으로 - 역따옴표를 글자 그대로 보이지 않는다", () => {
   assert.deepEqual(codeParts("폴더에서 `git init` 하거나 골라 주세요"), [{ text: "폴더에서 ", code: false }, { text: "git init", code: true }, { text: " 하거나 골라 주세요", code: false }]);
   assert.deepEqual(codeParts("역따옴표 없음"), [{ text: "역따옴표 없음", code: false }]);
   assert.deepEqual(codeParts("짝 없는 ` 하나"), [{ text: "짝 없는 ` 하나", code: false }]);
@@ -186,7 +186,7 @@ test("ORB-292 S25·S57 알림 글의 `코드` 는 코드 모양 조각으로 —
 });
 
 test("ORB-292 Z-27 모양이 틀린 주소도 '찾지 못했어요' + 목록 단추, 에이전트·프로젝트 상세에도 목록 단추", () => {
-  const v = errorView(api(400, "BAD_INPUT", "일감 주소가 올바르지 않아요"));
+  const v = errorView(api(400, "BAD_INPUT", "이슈 주소가 올바르지 않아요"));
   assert.equal(v.notFound, true);
   assert.equal(v.title, "찾지 못했어요");
   assert.equal(errorView(api(400, "BAD_INPUT", "제목이 비었어요")).notFound, false);
@@ -194,7 +194,7 @@ test("ORB-292 Z-27 모양이 틀린 주소도 '찾지 못했어요' + 목록 단
   assert.match(read("ui/src/pages/projects.tsx"), /back=\{\{ text: "프로젝트 목록으로", href: "#\/projects" \}\}/);
 });
 
-test("ORB-292 S67·S68 GitHub 토큰 거절은 가져오기·연결 확인이 같은 한 문장 — 단추 이름을 박지 않고, 같은 말은 한 줄만", () => {
+test("ORB-292 S67·S68 GitHub 토큰 거절은 가져오기·연결 확인이 같은 한 문장 - 단추 이름을 박지 않고, 같은 말은 한 줄만", () => {
   const probe = githubProbeOf("o/r", "token", { ok: true }, { ok: false, status: 401 }, "2026-11-15T00:00:00Z");
   assert.equal(probe.message, githubTokenRejected(401));
   assert.doesNotMatch(probe.message, /「바꾸기」|「넣기」/);

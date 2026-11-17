@@ -31,7 +31,7 @@ export function WorkDraftCard({ draft, chat, slotLabels, onCommit }: { draft: Wo
   };
   return (
     <div className="space-y-3 rounded-2xl border p-3" data-testid="work-draft">
-      <p className="text-sm font-medium">일감 초안 — 확인하고 고친 뒤 [맡기기]를 눌러 주세요. 담당은 이 에이전트예요.</p>
+      <p className="text-sm font-medium">이슈 초안 - 확인하고 고친 뒤 [위임]를 눌러 주세요. 담당은 이 에이전트예요.</p>
       {notes && <Prose text={notes} className="text-xs text-muted-foreground" />}
       {draft.missing.length > 0 && <Notice tone="warn">확인 필요: {draft.missing.map((k) => slotLabels[k] ?? k).join(", ")}</Notice>}
       <label className="block space-y-1 text-xs font-medium">
@@ -67,7 +67,7 @@ export function WorkDraftCard({ draft, chat, slotLabels, onCommit }: { draft: Wo
       <div className="flex justify-end">
         <Button type="button" className="rounded-full" disabled={busy || form.title.trim() === ""} onClick={() => void commit()} data-testid="work-commit">
           <Send aria-hidden="true" />
-          맡기기
+          위임
         </Button>
       </div>
     </div>

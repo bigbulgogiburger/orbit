@@ -31,7 +31,7 @@ export function ensureObserve(app: App): void {
 export function getTemplate(app: App, id: string): Template {
   ensureObserve(app);
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM observe_templates WHERE id = ?", id);
-  if (!r) throw new OrbitError("NOT_FOUND", "명령 틀이 없어요");
+  if (!r) throw new OrbitError("NOT_FOUND", "명령 템플릿이 없어요");
   return { id: String(r.id), sourceId: String(r.source_id), version: Number(r.version), spec: JSON.parse(String(r.spec)), hash: String(r.hash), status: r.status as Template["status"], approvalId: r.approval_id as string | null, test: r.test === null ? null : JSON.parse(String(r.test)), createdBy: String(r.created_by), at: String(r.at), updatedAt: String(r.updated_at) };
 }
 export const owner = (app: App, personId: string): void => {
@@ -40,7 +40,7 @@ export const owner = (app: App, personId: string): void => {
 export function getSource(app: App, id: string): Source {
   ensureObserve(app);
   const r = one<{ data: string }>(app.db, "SELECT data FROM observe_sources WHERE id = ?", id);
-  if (!r) throw new OrbitError("NOT_FOUND", "관측 원천이 없어요");
+  if (!r) throw new OrbitError("NOT_FOUND", "모니터링 소스가 없어요");
   const s = JSON.parse(r.data) as Source;
   s.connection = parseConnection(s.connection); // persisted commands are revalidated at every boundary
   return s;
@@ -67,7 +67,7 @@ export async function addSource(app: App, input: Record<string, unknown>, person
   if (input.autoDiagnose !== undefined && typeof input.autoDiagnose !== "boolean") return bad();
   if (fieldsFor(connection).length) await vaultReady(app);
   const id = newId("obs", app.now());
-  const s: Source = { id, projectId, name: text(input.name, "원천 이름", { max: 80 }), agentId: agent.id, autoDiagnose: input.autoDiagnose === true, connection, errorPattern, cursor: { since: new Date(app.now().getTime() - 300_000).toISOString(), seen: [] }, hostKey: null, pendingHost: null, lastReadAt: null, lastAttemptAt: null, status: "new", problem: null };
+  const s: Source = { id, projectId, name: text(input.name, "소스 이름", { max: 80 }), agentId: agent.id, autoDiagnose: input.autoDiagnose === true, connection, errorPattern, cursor: { since: new Date(app.now().getTime() - 300_000).toISOString(), seen: [] }, hostKey: null, pendingHost: null, lastReadAt: null, lastAttemptAt: null, status: "new", problem: null };
   tx(app.db, () => {
     run(app.db, "INSERT INTO observe_sources (id, project_id, data) VALUES (?, ?, ?)", id, projectId, JSON.stringify(s));
     audit(app, `person:${personId}`, "observe.add", id, { projectId });
@@ -148,7 +148,7 @@ export async function setSourceSecret(app: App, id: string, field: unknown, valu
     if (outputMasker([value])(publicConfig) !== publicConfig) return bad();
     await vaultReady(app);
     try { await app.vault.set(secretRef(id, f), value); }
-    catch { throw new OrbitError("HOLD", "금고에 인증을 저장하지 못했어요"); }
+    catch { throw new OrbitError("HOLD", "시크릿 저장소에 인증을 저장하지 못했어요"); }
     audit(app, `person:${personId}`, "observe.secret.set", id, { field: f });
     app.bus.emit("observe", { id, projectId: s.projectId });
     return { field: f, present: true };
@@ -159,7 +159,7 @@ export async function clearSourceSecret(app: App, id: string, field: unknown, pe
   return withSourceSecrets(app, id, async () => {
     const s = getSource(app, id); const f = fieldOf(app, s, field);
     try { await app.vault.delete(secretRef(id, f)); }
-    catch { throw new OrbitError("HOLD", "금고에서 인증을 지우지 못했어요"); }
+    catch { throw new OrbitError("HOLD", "시크릿 저장소에서 인증을 지우지 못했어요"); }
     audit(app, `person:${personId}`, "observe.secret.clear", id, { field: f });
     app.bus.emit("observe", { id, projectId: s.projectId });
     return { field: f, present: false };
@@ -170,14 +170,14 @@ export async function removeSource(app: App, id: string, personId: string): Prom
   await withSourceSecrets(app, id, async () => {
     const s = getSource(app, id);
     if (one<{ busy_run: string | null }>(app.db, "SELECT busy_run FROM observe_sources WHERE id = ?", id)?.busy_run) {
-      throw new OrbitError("CONFLICT", "읽는 중인 원천은 지울 수 없어요");
+      throw new OrbitError("CONFLICT", "읽는 중인 소스는 지울 수 없어요");
     }
     if (fieldsFor(s.connection).length) for (const field of SECRET_FIELDS) {
       try { await app.vault.delete(secretRef(id, field)); }
       catch {
         audit(app, `person:${personId}`, "observe.secret.remaining", id, { field });
         notify(app, { projectId: s.projectId, kind: "observe.secret.remaining", severity: "warn",
-          title: "금고 정리 미완료", body: "관측 인증이 OS 금고에 남아 있을 수 있어요.", dedupeKey: `observe-secret:${id}` });
+          title: "시크릿 저장소 정리 미완료", body: "모니터링 인증이 OS 자격 증명 저장소에 남아 있을 수 있어요.", dedupeKey: `observe-secret:${id}` });
       }
     }
     run(app.db, "DELETE FROM observe_sources WHERE id = ?", id);
@@ -200,9 +200,9 @@ export function configureSsh(app: App, id: string, patch: Record<string, unknown
 export function setAction(app: App, sourceId: string, input: Record<string, unknown>, personId: string): Action {
   owner(app, personId);
   const s = getSource(app, sourceId);
-  if (s.connection.kind !== "ssh") throw new OrbitError("FORBIDDEN", "AWS 는 읽기만 해요 — 바꾸기·배포 권한 없음");
+  if (s.connection.kind !== "ssh") throw new OrbitError("FORBIDDEN", "AWS 는 읽기만 해요 - 바꾸기·배포 권한 없음");
   only(input, ["name", "kind", "target"]);
-  const name = word(input.name, undefined, "행동 틀 이름");
+  const name = word(input.name, undefined, "액션 템플릿 이름");
   actionWords(input.kind, input.target);
   const id = `${sourceId}:${name}`;
   return tx(app.db, () => {

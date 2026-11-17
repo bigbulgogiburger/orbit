@@ -68,7 +68,7 @@ test("세션: 쿠키 없는·모르는·다른 서버의 쿠키로 부른 /api �
   assert.equal((await call(ws.port, "/api/session", { headers: { cookie: s2.cookie } })).status, 401);
 });
 
-test("로그인: 토큰은 한 번만 — 첫 번째는 303 + HttpOnly·SameSite=Strict 쿠키, 두 번째는 401", async () => {
+test("로그인: 토큰은 한 번만 - 첫 번째는 303 + HttpOnly·SameSite=Strict 쿠키, 두 번째는 401", async () => {
   const { app, owner, ws } = await world();
   const t = mintLoginToken(app, owner.id);
   const first = await call(ws.port, `/login?t=${t}`);
@@ -87,7 +87,7 @@ test("로그인: 토큰은 한 번만 — 첫 번째는 303 + HttpOnly·SameSite
   assert.ok(rows.every((r) => r.token_hash !== t && !r.token_hash.includes(t)), "로그인 토큰 원문이 DB 에 남았다");
 });
 
-test("로그인: 기한(10분)이 지난 토큰은 401, 기한 안이면 303 — 시계는 app.now 를 따른다", async () => {
+test("로그인: 기한(10분)이 지난 토큰은 401, 기한 안이면 303 - 시계는 app.now 를 따른다", async () => {
   const c = clock(new Date("2026-10-13T00:00:00.000Z"));
   const { app, owner, ws } = await world(c.now);
   const late = mintLoginToken(app, owner.id);
@@ -100,7 +100,7 @@ test("로그인: 기한(10분)이 지난 토큰은 401, 기한 안이면 303 —
   assert.equal(r.headers["set-cookie"], undefined);
 });
 
-test("세션: 12시간 무활동이면 끝나 401 이고, 그 안에 쓰면 이어진다 — 시계는 app.now 를 따른다", async () => {
+test("세션: 12시간 무활동이면 끝나 401 이고, 그 안에 쓰면 이어진다 - 시계는 app.now 를 따른다", async () => {
   const c = clock(new Date("2026-10-13T00:00:00.000Z"));
   const { app, owner, ws } = await world(c.now);
   const busy = client(ws, await login(app, ws, owner.id));
@@ -108,7 +108,7 @@ test("세션: 12시간 무활동이면 끝나 401 이고, 그 안에 쓰면 이�
   c.advance(11 * 3600_000);
   assert.equal((await busy.get("/api/session")).status, 200, "12시간 안에 쓴 세션이 끊겼다");
   c.advance(1 * 3600_000 + 1_000);
-  assert.equal((await busy.get("/api/session")).status, 200, "마지막 사용 뒤 1시간 만에 끊겼다 — 무활동은 마지막 사용부터 잰다");
+  assert.equal((await busy.get("/api/session")).status, 200, "마지막 사용 뒤 1시간 만에 끊겼다 - 무활동은 마지막 사용부터 잰다");
   assert.equal((await idle.get("/api/session")).status, 401, "12시간 넘게 쓰지 않은 세션이 살아 있다");
   assert.equal((await idle.get("/api/session")).status, 401, "끝난 세션이 다시 살아났다");
   c.advance(12 * 3600_000 + 1_000);
@@ -285,7 +285,7 @@ test("보안 머리: 정적·API·401·421·404·로그인·healthz 모든 응�
   assert.deepEqual(missing, []);
 });
 
-test("reject: CSP 검사는 지시문 단위로 정확히 맞춘다 — 낯선 지시문·덧붙인 값·중복·빠짐·여러 정책·unsafe 를 통과시키지 않는다(Codex r10)", () => {
+test("reject: CSP 검사는 지시문 단위로 정확히 맞춘다 - 낯선 지시문·덧붙인 값·중복·빠짐·여러 정책·unsafe 를 통과시키지 않는다(Codex r10)", () => {
   const good =
     "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'; require-trusted-types-for 'script'; trusted-types 'none'";
   const res = (csp: string | string[] | undefined): Res => ({

@@ -77,7 +77,7 @@ test("ORB-217 bad paths are refused: relative 400, missing 404, a file 400", asy
   assert.equal((await w.o.get(foldersUrl(join(w.home, "note.txt"), false))).status, 400);
 });
 
-test("ORB-217 only the global owner sees folder names — project owner and viewer get 403", async () => {
+test("ORB-217 only the global owner sees folder names - project owner and viewer get 403", async () => {
   const w = await world();
   for (const c of [w.a, w.v]) {
     const r = await c.get("/api/fs/dirs");
@@ -139,7 +139,7 @@ test("ORB-217 a late answer from an older folder request does not win over the n
   assert.equal(g.isLatest(b), true);
 });
 
-test("ORB-241 후속(S030·S103): 관측 SSH 실행 파일 자리글도 이 PC 운영체제 예시 — 맥·리눅스에 Windows 경로가 보이지 않는다", async () => {
+test("ORB-241 후속(S030·S103): 모니터링 SSH 실행 파일 자리글도 이 PC 운영체제 예시 - 맥·리눅스에 Windows 경로가 보이지 않는다", async () => {
   const { sshPathExample } = await import("../../ui/src/lib/folders.ts");
   assert.equal(sshPathExample("win32"), "C:\\Program Files\\Git\\usr\\bin\\ssh.exe");
   for (const p of ["darwin", "linux", undefined]) assert.equal(sshPathExample(p), "/usr/bin/ssh", String(p));

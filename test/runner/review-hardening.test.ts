@@ -158,7 +158,7 @@ test("변경 ID 는 루트 커밋·base 커밋·head tree 로 정해진다(base 
 
 // ── CLI 경로: 절대 경로는 파일일 때만 설치된 CLI 로 본다 ──
 
-test("에이전트 cli 가 절대 경로 디렉터리면 미실행(찾지 못했다)이다 — 실행을 시도해 실패로 기록하지 않는다", async () => {
+test("에이전트 cli 가 절대 경로 디렉터리면 미실행(찾지 못했다)이다 - 실행을 시도해 실패로 기록하지 않는다", async () => {
   const s = scenario("clean", { cli: tmp("orbit-notacli-") });
   const o = reviewOf(await go(s));
   assert.equal(o.review.status, "not-run");

@@ -30,7 +30,7 @@ after(async () => {
 
 const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8");
 
-test("ORB-301 Z-37 — a deploy card whose branch got a new commit expires as STALE_COMMIT (not '확인 못 함'), read in Korean; applied text has no ESTOP code", async () => {
+test("ORB-301 Z-37 - a deploy card whose branch got a new commit expires as STALE_COMMIT (not '확인 못 함'), read in Korean; applied text has no ESTOP code", async () => {
   const w = await deployWorld();
   try {
     const a = await w.card();
@@ -59,7 +59,7 @@ test("ORB-301 Z-37 — a deploy card whose branch got a new commit expires as ST
   }
 });
 
-test("ORB-301 — on an applied deploy card the deploy result sits above the body ('적용한 결과는 위에' is true); 기한 only while waiting", () => {
+test("ORB-301 - on an applied deploy card the deploy result sits above the body ('적용한 결과는 위에' is true); 기한 only while waiting", () => {
   const src = ui("pages/approvals.tsx");
   const deploy = src.indexOf('{a.kind === "deploy" && <DeployApproval a={a} />}');
   const note = src.indexOf("{APPLIED_BODY_NOTE}");
@@ -70,7 +70,7 @@ test("ORB-301 — on an applied deploy card the deploy result sits above the bod
   assert.match(src, /\{\(a\.status === "open" \|\| a\.status === "answered"\) && a\.expiresAt && \(/);
 });
 
-test("ORB-301 — an ESTOP-skipped diagnosis stops pointing to '모두 멈춤 풀기' once ESTOP is off; the work API carries the live ESTOP value", async () => {
+test("ORB-301 - an ESTOP-skipped diagnosis stops pointing to '모두 멈춤 풀기' once ESTOP is off; the work API carries the live ESTOP value", async () => {
   const summary = "ESTOP: 모두 멈춤 중이에요";
   const on = diagnosisNote(summary, "p1", true);
   assert.deepEqual(on.links, [{ text: "하트비트에서 모두 멈춤 풀기", href: "#/heartbeat" }]);
@@ -82,8 +82,8 @@ test("ORB-301 — an ESTOP-skipped diagnosis stops pointing to '모두 멈춤 �
 
   const app = memApp();
   const owner = addPerson(app, { name: "주인" }, "test");
-  const project = createProject(app, { name: "관측 시험" }, "test");
-  const work = createWork(app, { projectId: project.id, title: "관측 일감" }, `person:${owner.id}`);
+  const project = createProject(app, { name: "모니터링 시험" }, "test");
+  const work = createWork(app, { projectId: project.id, title: "모니터링 이슈" }, `person:${owner.id}`);
   const ws = await serve(app);
   const c = client(ws, await login(app, ws, owner.id));
   const read = async (): Promise<unknown> => ((await c.get(`/api/observe/work/${encodeURIComponent(work.id)}`)).json as { estop?: unknown }).estop;
@@ -93,7 +93,7 @@ test("ORB-301 — an ESTOP-skipped diagnosis stops pointing to '모두 멈춤 �
   assert.equal(await read(), false, "ESTOP 을 풀었는데 진단 줄은 아직 멈춤으로 읽는다");
 });
 
-test("ORB-301 — a diagnosis a person pressed is recorded as a human wake ('사람이 깨움 · 관측 진단'), an automatic one as '관측 일감'", () => {
+test("ORB-301 - a diagnosis a person pressed is recorded as a human wake ('사람이 깨움 · 모니터링 진단'), an automatic one as '모니터링 이슈'", () => {
   const w = delegateWorld();
   for (const trigger of ["human", "auto"] as const) {
     const run = startRun(w.app, { kind: "manual", agentId: w.agent.id, projectId: w.project.id, workItemId: w.work.id, refs: { observe: true } });
@@ -104,23 +104,23 @@ test("ORB-301 — a diagnosis a person pressed is recorded as a human wake ('사
     if (trigger === "human") {
       assert.equal(row.source, "manual", "사람이 누른 진단을 트래커 깨움으로 남겼다");
       assert.equal(row.trigger_kind, "human");
-      assert.deepEqual(who, { source: "사람이 깨움", work: "관측 진단" });
+      assert.deepEqual(who, { source: "사람이 깨움", work: "모니터링 진단" });
     } else {
       assert.equal(row.trigger_kind, "auto");
-      assert.deepEqual(who, { source: "관측 일감", work: "관측 진단" });
+      assert.deepEqual(who, { source: "모니터링 이슈", work: "모니터링 진단" });
     }
   }
-  assert.deepEqual(wakeWho({ source: "tracker", work: "pickup", trigger: "auto", target: { workItemId: "w" } }), { source: "트래커", work: "일감 집기" });
+  assert.deepEqual(wakeWho({ source: "tracker", work: "pickup", trigger: "auto", target: { workItemId: "w" } }), { source: "트래커", work: "이슈 집기" });
   assert.match(ui("pages/heartbeat.tsx"), /\{who\.source\}<\/Tone>/);
   assert.match(ui("pages/heartbeat.tsx"), /<span className="font-medium">\{who\.work\}<\/span>/);
 });
 
-test("ORB-301 — home news title follows the run status (a stopped delegation is not '마쳤어요'); one chip for 막힘·빈틈·경보; tree wording on the decision card", () => {
-  assert.equal(runNewsTitle("맡기기", "cancelled"), "맡기기 실행을 멈췄어요");
-  assert.equal(runNewsTitle("맡기기", "succeeded"), "맡기기 실행을 마쳤어요");
-  assert.equal(runNewsTitle("맡기기", "running"), "맡기기 실행을 하고 있어요");
-  assert.equal(runNewsTitle("맡기기", "held"), "맡기기 실행을 보류했어요");
-  assert.equal(runNewsTitle("맡기기", "failed"), "맡기기 실행을 실패했어요");
+test("ORB-301 - home news title follows the run status (a stopped delegation is not '마쳤어요'); one chip for 막힘·미확인 항목·알림; tree wording on the decision card", () => {
+  assert.equal(runNewsTitle("위임", "cancelled"), "위임 실행을 멈췄어요");
+  assert.equal(runNewsTitle("위임", "succeeded"), "위임 실행을 마쳤어요");
+  assert.equal(runNewsTitle("위임", "running"), "위임 실행을 하고 있어요");
+  assert.equal(runNewsTitle("위임", "held"), "위임 실행을 보류했어요");
+  assert.equal(runNewsTitle("위임", "failed"), "위임 실행을 실패했어요");
   const home = ui("pages/home.tsx");
   assert.match(home, /title: runNewsTitle\(what, r\.status\),/);
   assert.doesNotMatch(home, /실행을 마쳤어요`/);
@@ -134,7 +134,7 @@ test("ORB-301 — home news title follows the run status (a stopped delegation i
   assert.doesNotMatch(ui("components/merge-gate.tsx"), /새 커밋이 오면 효력이 없어져요/);
 });
 
-test("ORB-301 Z-01 — after the context location's doctor reaches the engine, the heartbeat stops saying '엔진 확인 전'; a changed context goes back to unknown", async () => {
+test("ORB-301 Z-01 - after the context location's doctor reaches the engine, the heartbeat stops saying '엔진 확인 전'; a changed context goes back to unknown", async () => {
   const bin = fakeBin(["docker"], { docker: { defaultDown: true, contexts: { "desktop-linux": "unix:///Users/dev/.docker/run/docker.sock", other: "unix:///Users/dev/.other.sock" } } });
   const app = memApp();
   app.env = bin.env();
@@ -142,10 +142,10 @@ test("ORB-301 Z-01 — after the context location's doctor reaches the engine, t
   createLocation(app, { kind: "docker", name: "desk", config: { image: "node:22-bookworm", context: "desktop-linux" } }, "test");
   setProjectLocation(app, project.id, "desk", "test");
   const engine = (): boolean | null => heartbeatOverview(app).projects.find((p) => p.id === project.id)!.dockerEngine;
-  assert.equal(engine(), null, "검진 전인데 엔진을 안다고 한다");
+  assert.equal(engine(), null, "헬스 체크 전인데 엔진을 안다고 한다");
   const r = await doctorLocation(app, "desk", "test");
   assert.equal(r.ok, true, r.reason ?? "");
-  assert.equal(engine(), true, "장소 검진이 '엔진 연결 됨'인데 하트비트는 아직 확인 전이다");
+  assert.equal(engine(), true, "장소 헬스 체크가 '엔진 연결 됨'인데 하트비트는 아직 확인 전이다");
   // context 를 바꾸면 옛 결과는 따라오지 않는다 — 다시 모름(fail-closed).
   await switchDockerContext(app, "desk", "other", "test");
   assert.equal(engine(), null);

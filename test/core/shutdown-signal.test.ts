@@ -84,7 +84,7 @@ test("종료 신호: worker를 끊은 계산을 inline으로 다시 시작하지
   await assert.rejects(pending, process.platform === "win32" ? /종료 중|WORKER_STOP_UNCONFIRMED/ : /종료 중/);
 });
 
-test("종료 신호: 검사·리뷰·동기화·댓글·검진 진입은 닫힌 DB를 읽기 전에 거절한다", async () => {
+test("종료 신호: 검사·리뷰·동기화·댓글·헬스 체크 진입은 닫힌 DB를 읽기 전에 거절한다", async () => {
   const app = memApp();
   beginShutdown(app);
   app.db.close();

@@ -25,7 +25,7 @@ const times = (s: string, re: RegExp): number => (s.match(new RegExp(re.source, 
 test("ORB-317 1·2 승인 접수 확인창: '다시 확인'을 한 번만 말하고, 보류는 '적용해야 생겨요'를 붙이지 않는다", () => {
   const approve = receiptConfirmText("approve", "접수한 뒤 적용할 때 조건을 다시 확인하고 효과를 냅니다.");
   assert.equal(times(approve, /다시 확인/), 1, approve);
-  assert.match(approve, /^접수만으로는 효력이 없어요 — '적용'을 눌러야 생겨요\. 접수한 뒤 적용할 때 조건을 다시 확인하고 효과를 내요\.$/);
+  assert.match(approve, /^접수만으로는 효력이 없어요 - '적용'을 눌러야 생겨요\. 접수한 뒤 적용할 때 조건을 다시 확인하고 효과를 내요\.$/);
   const skill = receiptConfirmText("approve", "적용할 때 기준 판과 제안 바이트가 그대로인지 다시 확인하고 켭니다. 같은 이름의 옛 판은 은퇴합니다.");
   assert.equal(times(skill, /다시 확인/), 1, skill);
   // 효과 글이 다시 확인을 말하지 않으면 공통 안내가 말한다
@@ -35,16 +35,16 @@ test("ORB-317 1·2 승인 접수 확인창: '다시 확인'을 한 번만 말하
   assert.match(read("ui/src/pages/approvals.tsx"), /confirm=\{receiptConfirmText\(o\.answer, o\.effect\)\}/);
 });
 
-test("ORB-317 3 병합 확인창: 바뀐 것은 '카드'가 아니라 병합 판정 — 이유(대상 가지 움직임)를 말하고 해요체", () => {
-  const moved = gateChangedText({ verdict: "HOLD", reasons: ["TARGET_MOVED"], explain: [{ code: "TARGET_MOVED", text: "대상 가지가 이 변경의 base 에서 움직였어요 — 대상 가지를 먼저 이 변경에 합치고 다시 검사하세요" }] });
-  assert.equal(moved, "병합 판정이 바뀌었어요 — 그 사이 대상 가지가 움직였어요. 닫고 바뀐 판정을 확인해 주세요.");
+test("ORB-317 3 merge 확인창: 바뀐 것은 '카드'가 아니라 merge 판정 - 이유(대상 branch 움직임)를 말하고 해요체", () => {
+  const moved = gateChangedText({ verdict: "HOLD", reasons: ["TARGET_MOVED"], explain: [{ code: "TARGET_MOVED", text: "대상 branch 가 이 변경의 base 에서 움직였어요 - 대상 branch 를 먼저 이 변경에 합치고 다시 검사하세요" }] });
+  assert.equal(moved, "merge 판정이 바뀌었어요 - 그 사이 대상 branch 가 움직였어요. 닫고 바뀐 판정을 확인해 주세요.");
   assert.doesNotMatch(moved, /카드/);
-  assert.match(gateChangedText({ verdict: "HOLD", reasons: ["NO_REVIEW"], explain: [{ code: "NO_REVIEW", text: "AI 리뷰가 없어요." }] }), /— AI 리뷰가 없어요\. 닫고/);
+  assert.match(gateChangedText({ verdict: "HOLD", reasons: ["NO_REVIEW"], explain: [{ code: "NO_REVIEW", text: "AI 리뷰가 없어요." }] }), /- AI 리뷰가 없어요\. 닫고/);
   assert.match(read("ui/src/components/merge-gate.tsx"), /staleNote=\{gateChangedText\(g\)\}/);
   assert.doesNotMatch(read("ui/src/components/common.tsx"), /닫고 새 내용을 확인하세요/);
 });
 
-test("ORB-317 4·5·6 조사는 도우미로 — 정책 안내 'policy.json을', 스킬 요약 'v2를', 트래커 떼기 '…-app을'", () => {
+test("ORB-317 4·5·6 조사는 도우미로 - 정책 안내 'policy.json을', 스킬 요약 'v2를', 트래커 떼기 '…-app을'", () => {
   assert.match(NO_POLICY_STEPS[0]!, /\.orbit\/policy\.json을 만들고/);
   assert.equal(`v2${josa("v2", "을", "를")}`, "v2를");
   assert.match(read("src/skills/summary.ts"), /v\$\{p\.skill\.version\}\$\{josa\(`v\$\{p\.skill\.version\}`, "을", "를"\)\} 제안했어요/);
@@ -52,7 +52,7 @@ test("ORB-317 4·5·6 조사는 도우미로 — 정책 안내 'policy.json을',
   assert.match(read("ui/src/pages/trackers.tsx"), /confirm=\{`\$\{t\.display\}\$\{josa\(t\.display, "을", "를"\)\} 이 프로젝트에서 떼어요/);
 });
 
-test("ORB-317 7 배포가 실행 중으로 바뀌면 이유도 '빌드 중'(서버 BUILD_RUNNING) — 대기열 이유가 남은 옛 기록도 상태 기준으로 말한다", async () => {
+test("ORB-317 7 배포가 실행 중으로 바뀌면 이유도 '빌드 중'(서버 BUILD_RUNNING) - 대기열 이유가 남은 옛 기록도 상태 기준으로 말한다", async () => {
   const w = await world();
   try {
     const a = await w.card();
@@ -85,7 +85,7 @@ test("ORB-317 9·10 홈 요약 칩은 탭과 같은 피드에서 세고, 실행 
   assert.match(read("ui/src/pages/runs.tsx"), /✕ 실패 \{failed\} · 보이는 \{runs\.length\}건 중/);
 });
 
-test("ORB-317 11 적용 직전 확인에 걸려 만료된 카드: 「새로 읽기」가 아니라 그 종류의 다음 길 — 스킬은 스킬 화면에서 다시 제안", () => {
+test("ORB-317 11 적용 직전 확인에 걸려 만료된 카드: 「새로 읽기」가 아니라 그 종류의 다음 길 - 스킬은 스킬 화면에서 다시 제안", () => {
   const err = (kind: string) => Object.assign(new Error("적용 직전 확인에 걸려 카드를 만료했어요(효력 없음): 기준으로 삼은 판의 파일이 바뀌었어요"), { status: 409, code: "CONFLICT", raw: "적용 직전 확인에 걸려 카드를 만료했어요(효력 없음): 기준으로 삼은 판의 파일이 바뀌었어요", detail: { expired: true, kind } });
   assert.equal(isStaleConflict(err("skill-activate")), false);
   assert.deepEqual(errorNext(err("skill-activate")), { kind: "go", label: "스킬 화면에서 다시 제안", href: "#/skills" });
@@ -110,7 +110,7 @@ test("ORB-317 13 옛 배포 기록의 개발 문구 '실측 대기'는 떼고 �
 
 // ── UAT45 재확인(이슈 댓글)에서 더 나온 같은 원인 항목 ──
 
-test("ORB-317 재확인 3·4 조사·띄어쓰기 — 토큰 환경변수 '…TOKEN이', webhook '주소에'", () => {
+test("ORB-317 재확인 3·4 조사·띄어쓰기 - 토큰 환경변수 '…TOKEN이', webhook '주소에'", () => {
   assert.throws(() => httpUrl("http://user:abc@127.0.0.1:9/uat-hook", "webhook 주소"), /^Error: webhook 주소에 사용자·비밀번호를 넣지 않아요/);
   assert.match(read("src/tracker/tracker.ts"), /토큰 환경변수 \$\{t\.tokenEnv\}\$\{josa\(t\.tokenEnv, "이", "가"\)\} 비어 있어요/);
 });
@@ -130,23 +130,23 @@ test("ORB-317 재확인 5·9 적용 카드: 결과 줄에 같은 답 이름을 �
   assert.match(read("ui/src/pages/approvals.tsx"), /\{appliedLineText\(a, ran === null\)\}/);
 });
 
-test("ORB-317 재확인 6 관측 실패 줄: '서버를 읽지 못했어요 — 못 읽음 — …'처럼 같은 말을 두 번 하지 않는다", () => {
-  const l = runLine({ kind: "manual", status: "failed", outcome: "unreadable", error: "못 읽음 — AWS 프로필을 찾지 못했어요" });
+test("ORB-317 재확인 6 모니터링 실패 줄: '서버를 읽지 못했어요 - 못 읽음 - …'처럼 같은 말을 두 번 하지 않는다", () => {
+  const l = runLine({ kind: "manual", status: "failed", outcome: "unreadable", error: "못 읽음 - AWS 프로필을 찾지 못했어요" });
   assert.equal(l.text, "서버를 읽지 못했어요");
   assert.equal(l.reason, "AWS 프로필을 찾지 못했어요");
 });
 
-test("ORB-317 재확인 7·10·11 확인창 제목·다음 길 — 배포 대상 끄기는 질문 제목, 고객사 같은 이름은 할 일, 행동 틀 이름은 틀린 칸과 쓸 글자", () => {
+test("ORB-317 재확인 7·10·11 확인창 제목·다음 길 - 배포 대상 끄기는 질문 제목, 고객사 같은 이름은 할 일, 액션 템플릿 이름은 틀린 칸과 쓸 글자", () => {
   assert.match(read("ui/src/components/deploy.tsx"), /confirmTitle=\{`배포 대상 \$\{t\.name\}\$\{josa\(t\.name,"을","를"\)\} 끌까요\?`\} confirm=\{targetOffConfirm\(t\.openCards\?\?0\)\}/);
   // ORB-329 17: 목록은 양식 위에 있다 — 배치(아래·위)를 말하지 않고 '고객사 목록에서'
-  assert.match(read("src/sism/customers.ts"), /같은 이름의 고객사가 있어요: \$\{name\} — 다른 이름을 쓰거나, 고객사 목록에서 그 고객사를 고쳐 주세요/);
-  assert.match(actionSaveBlocked("UAT45-e2e6-틀", "uat45-e2e6-svc") ?? "", /행동 틀 이름은 영문·숫자로 시작하고 영문·숫자와 _ \. @ : - 만/);
+  assert.match(read("src/sism/customers.ts"), /같은 이름의 고객사가 있어요: \$\{name\} - 다른 이름을 쓰거나, 고객사 목록에서 그 고객사를 고쳐 주세요/);
+  assert.match(actionSaveBlocked("UAT45-e2e6-템플릿", "uat45-e2e6-svc") ?? "", /액션 템플릿 이름은 영문·숫자로 시작하고 영문·숫자와 _ \. @ : - 만/);
   assert.match(actionSaveBlocked("restart-svc", "서비스") ?? "", /대상 서비스·컨테이너 이름은/);
   assert.equal(actionSaveBlocked("restart-svc", "uat45-svc"), null);
   // Codex d2: 사전 검사가 앞뒤 공백을 봐주면 보내는 값도 같은 꼴이어야 서버(공백 그대로 검사)가 거절하지 않는다
   assert.equal(actionSaveBlocked(" restart-svc ", " uat45-svc "), null);
   assert.match(read("ui/src/pages/observe.tsx"), /\{ name: name\.trim\(\), kind, target: target\.trim\(\) \}/);
-  assert.match(read("src/observe/store.ts"), /const name = word\(input\.name, undefined, "행동 틀 이름"\);/);
+  assert.match(read("src/observe/store.ts"), /const name = word\(input\.name, undefined, "액션 템플릿 이름"\);/);
 });
 
 test("ORB-317 재확인 12 AI 지적 「전체 보기」는 그린 뒤 실제로 잘렸을 때만", () => {
@@ -155,18 +155,18 @@ test("ORB-317 재확인 12 AI 지적 「전체 보기」는 그린 뒤 실제로
   assert.match(c, /const long = text\.length > LONG_TEXT_AT && \(open \|\| clipped\);/);
 });
 
-test("ORB-315 재확인(이 가지에서) — 스킬 켜기 효과 글에 '제안 바이트' 없음 · 실패한 빌드 줄에 '앱 검증 대기' 없음 · SSH 터널은 원천 이름까지 · 배포 기록 id 는 본문에 없음", () => {
+test("ORB-315 재확인(이 branch 에서) - 스킬 켜기 효과 글에 '제안 바이트' 없음 · 실패한 빌드 줄에 '앱 검증 대기' 없음 · SSH 터널은 소스 이름까지 · 배포 기록 id 는 본문에 없음", () => {
   assert.doesNotMatch(effectText("적용할 때 기준 판과 제안 바이트가 그대로인지 다시 확인하고 켭니다. 같은 이름의 옛 판은 은퇴합니다."), /바이트/);
   assert.equal(appVerificationText("앱 검증 대기 · 실측 대기", "failed"), "");
   assert.equal(appVerificationText("앱 자료의 커밋 일치", "succeeded"), "앱 자료의 커밋 일치");
-  assert.equal(transportText({ kind: "ssh-tunnel", sourceId: "src-1" }, new Map([["src-1", "e2e-server"]])), "SSH 터널 · 원천 e2e-server");
-  assert.equal(transportText({ kind: "ssh-tunnel", sourceId: "gone" }, new Map()), "SSH 터널(등록 SSH 원천)", "모르는 원천 이름을 지어냈다");
+  assert.equal(transportText({ kind: "ssh-tunnel", sourceId: "src-1" }, new Map([["src-1", "e2e-server"]])), "SSH 터널 · 소스 e2e-server");
+  assert.equal(transportText({ kind: "ssh-tunnel", sourceId: "gone" }, new Map()), "SSH 터널(등록 SSH 소스)", "모르는 소스 이름을 지어냈다");
   const deploy = read("ui/src/components/deploy.tsx");
   assert.match(deploy, /\{transportText\(t\.transport,sourceNames\)\}/);
   assert.doesNotMatch(deploy, /<span className="min-w-0 break-all">\{d\.id\}<\/span>/);
 });
 
-test("ORB-317 댓글(Z-08): 대화 진행 줄은 '질문 2/20 · 두뇌 턴 3/40' — 가운뎃점 앞에도 글자 공백(여백만으로는 글이 붙어 읽힌다)", () => {
+test("ORB-317 댓글(Z-08): 대화 진행 줄은 '질문 2/20 · 모델 턴 3/40' - 가운뎃점 앞에도 글자 공백(여백만으로는 글이 붙어 읽힌다)", () => {
   const src = read("ui/src/components/clarify-chat.tsx");
   assert.match(src, /\{turnsText\(session\) !== null && <span className="font-normal">\{` · \$\{turnsText\(session\)\}`\}<\/span>\}/);
   assert.doesNotMatch(src, /ml-2 font-normal">· \{turnsText/);

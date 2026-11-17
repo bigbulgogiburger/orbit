@@ -24,7 +24,7 @@ export type NextStep = { text: string; href: string };
 export function nextSteps(code: string | null | undefined, projectId?: string | null): NextStep[] {
   if (!code) return [];
   if (code === "no_isolated_executor") {
-    const links: NextStep[] = [{ text: "실행 장소 정하기", href: "#/exec" }];
+    const links: NextStep[] = [{ text: "실행 환경 정하기", href: "#/exec" }];
     if (projectId) links.push({ text: "프로젝트에서 무인 실행 허용 요청", href: `#/projects/${encodeURIComponent(projectId)}` });
     return links;
   }
@@ -157,7 +157,7 @@ export function codeParts(text: string): { text: string; code: boolean }[] {
  */
 export function titledByWhy(title: string, body: string, projectName: string | undefined): { title: string; body: string } {
   if (projectName === undefined || title !== projectName || body === "") return { title, body };
-  const at = body.indexOf(" — ");
+  const at = body.search(/ [—-] /);
   return at < 0 ? { title: body, body: "" } : { title: body.slice(0, at), body: body.slice(at + 3) };
 }
 
@@ -183,7 +183,7 @@ export function memoryBodyView(body: string): { text: string; code: string | nul
   const text = shown.replace(/결과: (admission:)?([A-Za-z][A-Za-z0-9_]{1,59})(?![A-Za-z0-9_:-])/g, (all, adm: string | undefined, c: string) => {
     if (adm === undefined && nextSteps(c).length === 0) return all;
     code ??= c;
-    return "결과: 입장 검사에서 막혔어요";
+    return "결과: 사전 검사에서 막혔어요";
   });
   return { text, code };
 }

@@ -28,7 +28,7 @@ export function WorkResult({ workItemId }: { workItemId: string }) {
   return (
     <div className="space-y-2 rounded-2xl border p-3 text-sm" data-testid="work-result">
       <a href={`#/work/${enc(workItemId)}`} className="font-medium hover:underline">
-        맡긴 일감 보기
+        위임한 이슈 보기
       </a>
       {(q.data?.runs ?? []).map((r) => (
         <p key={r.id} className="flex flex-wrap items-center gap-2">
@@ -40,13 +40,13 @@ export function WorkResult({ workItemId }: { workItemId: string }) {
       ))}
       {cards.map((c) => (
         <Notice key={c.id} tone="info">
-          착수 카드가 결정을 기다려요 —{" "}
+          착수 카드가 결정을 기다려요 -{" "}
           <a href={`#/approvals/${enc(c.id)}`} className="font-semibold hover:underline">
             {c.title}
           </a>
         </Notice>
       ))}
-      {q.data && q.data.runs.length === 0 && cards.length === 0 && <p className="text-xs text-muted-foreground">아직 실행이 없어요 — 일감 화면에서 맡기기를 다시 할 수 있어요.</p>}
+      {q.data && q.data.runs.length === 0 && cards.length === 0 && <p className="text-xs text-muted-foreground">아직 실행이 없어요 - 이슈 화면에서 위임을 다시 할 수 있어요.</p>}
     </div>
   );
 }
@@ -68,7 +68,7 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
   useEffect(() => {
     if (!returning || (list.data === undefined && list.error === null)) return;
     setResumeId(returning.sessionId);
-    if (!sessions.some((s) => s.id === returning.sessionId)) toast("원래 대화를 읽지 못했어요 — 권한과 대화 상태를 확인해 주세요", "warn");
+    if (!sessions.some((s) => s.id === returning.sessionId)) toast("원래 대화를 읽지 못했어요 - 권한과 대화 상태를 확인해 주세요", "warn");
     clearChatReturn();
   }, [returning, list.data, list.error]);
   const past = sessions.filter((s) => s !== current);
@@ -79,7 +79,7 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
   };
   const take = (r: TurnReply) => {
     const s = readSession(r.session);
-    if (s === null) throw new Error("대화 응답을 읽지 못했어요 — 다시 열어 주세요");
+    if (s === null) throw new Error("대화 응답을 읽지 못했어요 - 다시 열어 주세요");
     const n = turnNotice(r.result, s.chat.at(-1));
     if (n) toast(n.text, n.tone);
     refresh();
@@ -112,7 +112,7 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
         <Notice tone={notice.tone}>
           {notice.text}
           {/* 같은 화면 주소로 가는 링크는 아무 일도 안 한다 — 그 칸이 이 화면에 있으면 거기로 옮긴다(ORB-318 S135). 칸이 없으면(관리 권한 없음) 주소로 */}
-          {next && <> — <a href={next.href} className="font-medium underline" onClick={(e) => { if (next.focus && document.getElementById(next.focus)) { e.preventDefault(); focusSection(next.focus); } }}>{next.text}</a></>}
+          {next && <> - <a href={next.href} className="font-medium underline" onClick={(e) => { if (next.focus && document.getElementById(next.focus)) { e.preventDefault(); focusSection(next.focus); } }}>{next.text}</a></>}
         </Notice>
       )}
       {current ? (
@@ -125,7 +125,7 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
             onDraftNow={can ? async () => take(await post<TurnReply>(`/api/clarify/${enc(current.id)}/draft`, {})) : undefined}
           />
           {!can && <p className="text-sm text-muted-foreground">{VIEWER_CHAT_NOTE}</p>}
-          {turnsFull(current) && <Notice tone="warn">{NEW_CHAT_HINT} — 이 대화는 두뇌 턴 상한에 닿았어요.</Notice>}
+          {turnsFull(current) && <Notice tone="warn">{NEW_CHAT_HINT} - 이 대화는 모델 턴 상한에 닿았어요.</Notice>}
           {draft && can && (
             <WorkDraftCard
               key={current.id}
@@ -165,7 +165,7 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
               if (a !== "pass") e.preventDefault();
               if (a === "send") void start().catch((err: unknown) => toast(err instanceof Error ? err.message : String(err), "bad"));
             }}
-            placeholder="무엇을 물어보거나 맡길까요? (비밀번호·토큰은 적지 마세요)"
+            placeholder="무엇을 물어보거나 위임할까요? (비밀번호·토큰은 적지 마세요)"
             aria-label="첫 말"
           />
           <p className="text-xs text-muted-foreground">{ENTER_HINT}</p>
@@ -200,13 +200,13 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
             {past.map((s) => (
               <li key={s.id} className="space-y-1">
                 <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  <StateBadge k={s.status === "saved" ? "done" : "cancelled"} table={WORK} text={s.status === "saved" ? "맡김" : "닫힘"} />
+                  <StateBadge k={s.status === "saved" ? "done" : "cancelled"} table={WORK} text={s.status === "saved" ? "위임" : "닫힘"} />
                   {s.workItemId ? (
                     <a href={`#/work/${enc(s.workItemId)}`} className="font-medium text-primary hover:underline">
-                      이어진 일감
+                      연결된 이슈
                     </a>
                   ) : (
-                    "일감 없음"
+                    "이슈 없음"
                   )}
                 </p>
                 <ClarifyChat session={s} readOnly estop={estop} onSend={async () => {}} />

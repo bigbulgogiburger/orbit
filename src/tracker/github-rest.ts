@@ -6,7 +6,7 @@ import { githubIssueUrl } from "./web-links.ts";
 
 /** 토큰 거절(401·403) 문장 하나 — 가져오기 실패와 연결 확인이 같은 말을 해 트래커 줄에 한 줄로 보인다(ORB-292 S67).
  * 단추 이름(넣기·바꾸기)은 토큰 유무에 따라 바뀌니 박지 않는다(S68). */
-export const githubTokenRejected = (status: number): string => `GitHub 이 토큰을 받아들이지 않았어요(HTTP ${status}) — 트래커 줄의 토큰 칸에서 새 토큰을 넣어 주세요`;
+export const githubTokenRejected = (status: number): string => `GitHub 이 토큰을 받아들이지 않았어요(HTTP ${status}) - 트래커 줄의 토큰 칸에서 새 토큰을 넣어 주세요`;
 
 type Reply = { ok: true; v: unknown } | { ok: false; message: string; status?: number };
 export async function githubRequest(path: string, token: string, body?: unknown): Promise<Reply> {
@@ -22,7 +22,7 @@ export async function githubRequest(path: string, token: string, body?: unknown)
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       redirect: "manual", signal: stop === undefined ? timeout : AbortSignal.any([timeout, stop]),
     });
-    if (!res.ok) { await res.body?.cancel().catch(() => {}); return { ok: false, status: res.status, message: res.status === 401 || res.status === 403 ? githubTokenRejected(res.status) : `GitHub 요청 실패(HTTP ${res.status}) — 저장소·토큰 권한을 확인하세요` }; }
+    if (!res.ok) { await res.body?.cancel().catch(() => {}); return { ok: false, status: res.status, message: res.status === 401 || res.status === 403 ? githubTokenRejected(res.status) : `GitHub 요청 실패(HTTP ${res.status}) - 저장소·토큰 권한을 확인하세요` }; }
     const reader = res.body?.getReader();
     if (!reader) return { ok: false, message: "GitHub 응답이 비어 있어요" };
     const chunks: Uint8Array[] = [];
@@ -81,6 +81,6 @@ export async function githubCreate(repo: string, token: string, title: string, b
   if (!r.ok) return { ok: false, sent: r.status === undefined || r.status >= 500, message: r.message };
   const v = r.v as Record<string, unknown> | null;
   const n = v?.number;
-  if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 1) return { ok: false, sent: true, message: "GitHub 가 만든 이슈 번호를 읽지 못했어요 — GitHub 에서 확인하세요" };
+  if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 1) return { ok: false, sent: true, message: "GitHub 가 만든 이슈 번호를 읽지 못했어요 - GitHub 에서 확인하세요" };
   return { ok: true, number: n, key: `#${n}`, url: typeof v?.html_url === "string" ? v.html_url : githubIssueUrl(repo, n) };
 }

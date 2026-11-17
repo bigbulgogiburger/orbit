@@ -81,7 +81,7 @@ test("다른 저장소의 기록은 같은 tree 여도 쓰지 않는다", () => 
   assert.equal(s.reviewId, null);
 });
 
-test("맞는 기록이 여럿이면 성공한 것 중 가장 늦은 것을 쓴다 — 나중의 실패가 앞의 유효한 성공을 가리지 않는다", () => {
+test("맞는 기록이 여럿이면 성공한 것 중 가장 늦은 것을 쓴다 - 나중의 실패가 앞의 유효한 성공을 가리지 않는다", () => {
   const rs = [
     review({ id: "old-success", at: at(1) }),
     review({ id: "new-failure", at: at(5), status: "failed", notRunReason: "x" }),

@@ -61,7 +61,7 @@ export function monthRange(month: unknown): { month: string; fromDate: string; t
 }
 
 /** UTC 시각을 사람이 읽는 꼴로(YYYY-MM-DD HH:mm) — 보고서·SLA 알림이 함께 쓴다. */
-export const utc = (iso: string | null): string => (iso === null ? "—" : `${iso.slice(0, 16).replace("T", " ")}`);
+export const utc = (iso: string | null): string => (iso === null ? "-" : `${iso.slice(0, 16).replace("T", " ")}`);
 
 export const fmtMinutes = (n: number): string => {
   const h = Math.floor(n / 60);
@@ -130,10 +130,10 @@ export function listTimeEntries(app: App, f: TimeFilter = {}): TimeEntry[] {
 
 function workRef(app: App, projectId: string, v: unknown): string | null {
   if (v === undefined || v === null || v === "") return null;
-  const id = idOf(v, "일감");
+  const id = idOf(v, "이슈");
   const w = one<{ project_id: string }>(app.db, "SELECT project_id FROM work_items WHERE id = ?", id);
-  if (w === undefined) throw new OrbitError("NOT_FOUND", `일감이 없어요: ${id}`);
-  if (w.project_id !== projectId) throw new OrbitError("BAD_INPUT", "일감은 같은 프로젝트여야 해요");
+  if (w === undefined) throw new OrbitError("NOT_FOUND", `이슈가 없어요: ${id}`);
+  if (w.project_id !== projectId) throw new OrbitError("BAD_INPUT", "이슈는 같은 프로젝트여야 해요");
   return id;
 }
 
@@ -167,7 +167,7 @@ export function addTimeEntry(app: App, i: TimeInput, actor: string): TimeEntry {
 }
 
 function mustBeClaimed(e: TimeEntry): void {
-  if (e.status !== "claimed") throw new OrbitError("CONFLICT", "확정한 공수는 고치거나 지울 수 없어요 — 정정 기록을 새로 쓰세요");
+  if (e.status !== "claimed") throw new OrbitError("CONFLICT", "확정한 공수는 고치거나 지울 수 없어요 - 정정 기록을 새로 쓰세요");
 }
 
 /** 미확정 기록만 고친다(version 을 맞춰야 한다). 이 기록을 묶은 "공수 확정" 카드는 낡음으로 만료된다. */
@@ -176,7 +176,7 @@ export function updateTimeEntry(app: App, id: string, version: number, patch: Re
   return tx(app.db, () => {
     const cur = getTimeEntry(app, id);
     mustBeClaimed(cur);
-    if (cur.version !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤어요 — 새로 읽고 다시 하세요", { version: cur.version });
+    if (cur.version !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤어요 - 새로 읽고 다시 하세요", { version: cur.version });
     const minutes = patch.minutes === undefined ? cur.minutes : minutesOf(patch.minutes, cur.corrects === null ? 1 : 0);
     const date = patch.date === undefined ? cur.date : dateOnly(patch.date, "날짜");
     const note = patch.note === undefined ? cur.note : (optText(patch.note, "메모", { max: 500 }) ?? "");
@@ -347,8 +347,8 @@ export function requestTimeConfirm(app: App, i: { projectId: unknown; month: unk
     return [
       `${project.name} 의 ${r.month} 미확정 공수 ${xs.length}건(합계 ${fmtMinutes(total)})을 확정할까요?`,
       "확정하면 이 기록들은 고칠 수 없고, 바로잡을 일은 정정 기록으로 새로 써요. 월 합계·M/M·보고서는 확정한 기록만 세요.",
-      "자기 공수는 자기가 확정하지 않아요 — 승인해도 답한 사람의 기록은 남겨 두고, 다른 승인자가 다음 카드로 확정해요.",
-      ...(rest > 0 ? [`나머지 ${rest}건은 이 카드에 들어 있지 않아요 — 적용한 뒤 다음 카드로 확정하세요.`] : []),
+      "자기 공수는 자기가 확정하지 않아요 - 승인해도 답한 사람의 기록은 남겨 두고, 다른 승인자가 다음 카드로 확정해요.",
+      ...(rest > 0 ? [`나머지 ${rest}건은 이 카드에 들어 있지 않아요 - 적용한 뒤 다음 카드로 확정하세요.`] : []),
       "",
       ...xs.map(lineOf),
     ].join("\n");
@@ -385,7 +385,7 @@ registerApprovalKind("time-confirm", {
   answerBlock: (_app, a, personId, answer) => {
     if (answer !== "approve") return null;
     const entries = entriesOf(a);
-    return entries !== null && entries.length > 0 && entries.every((e) => e.personId === personId) ? "이 카드의 공수가 모두 자기 것이에요 — 자기 공수는 다른 승인자가 확정해요" : null;
+    return entries !== null && entries.length > 0 && entries.every((e) => e.personId === personId) ? "이 카드의 공수가 모두 자기 것이에요 - 자기 공수는 다른 승인자가 확정해요" : null;
   },
   // 적용 직전(적용 덩어리 안): 스냅샷 해시가 맞고, 묶인 기록이 모두 아직 미확정이며, 카드를 낸 때와 한 칸도 다르지 않아야 한다.
   staleReason: (app, a) => {

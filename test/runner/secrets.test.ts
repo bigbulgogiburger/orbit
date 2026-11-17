@@ -33,12 +33,12 @@ test("reject: 비밀 이름 환경변수는 자식에게 가지 않는다", () =
   for (const k of ["GITHUB_TOKEN", "GH_TOKEN", "MY_API_KEY", "AWS_SECRET_ACCESS_KEY"]) assert.equal(k in e, false, k);
 });
 
-test("ORB-216: 자식 환경에 USER(사용자 이름)가 간다 — 맥 키체인 로그인 찾기용", () => {
+test("ORB-216: 자식 환경에 USER(사용자 이름)가 간다 - 맥 키체인 로그인 찾기용", () => {
   assert.equal(ENV_ALLOW.includes("USER"), true);
   assert.equal(childEnv(PARENT).USER, "alice");
 });
 
-test("reject: ORB-216 — USER 를 넘겨도 비밀 모양 이름·LOGNAME 은 안 간다", () => {
+test("reject: ORB-216 - USER 를 넘겨도 비밀 모양 이름·LOGNAME 은 안 간다", () => {
   const e = childEnv(PARENT);
   for (const k of ["GITHUB_TOKEN", "GH_TOKEN", "MY_API_KEY", "AWS_SECRET_ACCESS_KEY", "USER_TOKEN", "LOGNAME"]) assert.equal(k in e, false, k);
 });
@@ -120,7 +120,7 @@ test("HTTP_AUTHORIZATION 은 비밀 이름이고, 값(Bearer …)은 가리며, 
   assert.equal("HTTP_AUTHORIZATION" in childEnv(env), false);
 });
 
-test("아주 긴 비밀(7만 자, 따옴표 많음)도 JSON 이스케이프 0~2겹을 가린다 — 변형 길이 상한이 짧은 겹을 버리지 않는다", () => {
+test("아주 긴 비밀(7만 자, 따옴표 많음)도 JSON 이스케이프 0~2겹을 가린다 - 변형 길이 상한이 짧은 겹을 버리지 않는다", () => {
   const LONG = 'k"'.repeat(35000);
   let form = LONG;
   for (let depth = 0; depth <= 2; depth++) {
@@ -129,7 +129,7 @@ test("아주 긴 비밀(7만 자, 따옴표 많음)도 JSON 이스케이프 0~2�
   }
 });
 
-test("JSON 이스케이프로 0~8겹 감싼 값도 가린다(따옴표·역슬래시·줄바꿈이 든 값) — 9겹부터는 한계", () => {
+test("JSON 이스케이프로 0~8겹 감싼 값도 가린다(따옴표·역슬래시·줄바꿈이 든 값) - 9겹부터는 한계", () => {
   const SECRET = 'p"w\\x\nend-123456';
   let form = SECRET;
   for (let depth = 0; depth <= 8; depth++) {
@@ -141,7 +141,7 @@ test("JSON 이스케이프로 0~8겹 감싼 값도 가린다(따옴표·역슬�
   assert.equal(maskSecrets('plain "quoted" text', [SECRET]), 'plain "quoted" text');
 });
 
-test("reject: 호스트·Orbit·클라우드·메신저 인증 변수와 모르는 비밀 이름은 자식에게 이름으로도 넘기지 못한다 — 모델 제공자 키만", () => {
+test("reject: 호스트·Orbit·클라우드·메신저 인증 변수와 모르는 비밀 이름은 자식에게 이름으로도 넘기지 못한다 - 모델 제공자 키만", () => {
   for (const n of ["GITHUB_TOKEN", "GH_TOKEN", "GH_ENTERPRISE_TOKEN", "GITLAB_TOKEN", "GL_TOKEN", "CI_JOB_TOKEN", "ORBIT_SESSION", "ORBIT_LOGIN_TOKEN", "NPM_TOKEN", "NODE_AUTH_TOKEN", "AWS_SECRET_ACCESS_KEY", "GOOGLE_APPLICATION_CREDENTIALS", "SSH_AUTH_SOCK", "SLACK_BOT_TOKEN", "TELEGRAM_BOT_TOKEN", "MY_SERVICE_TOKEN", "DATABASE_URL", "github_token", "ANTHROPIC_UNKNOWN_SECRET", "CODEX_GITHUB_TOKEN", "OPENAI_PRIVATE_KEY", "OPENAI_GH_TOKEN", "HF_SECRET", "CLAUDE_CODE_OAUTH_TOKEN", "claude_code_oauth_token"])
     assert.notEqual(forwardBlockReason(n), null, n);
   for (const n of ["ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "OPENAI_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "MY_KEY", "HTTPS_PROXY"])

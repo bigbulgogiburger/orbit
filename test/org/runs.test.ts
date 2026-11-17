@@ -17,7 +17,7 @@ after(() => {
 function deadPid(): number {
   const r = spawnSync(process.execPath, ["-e", "0"]);
   assert.ok(typeof r.pid === "number" && r.pid > 0);
-  assert.equal(pidAlive(r.pid), false, "끝난 프로세스가 살아 있다고 나온다 — 이 시험의 전제가 깨졌다");
+  assert.equal(pidAlive(r.pid), false, "끝난 프로세스가 살아 있다고 나온다 - 이 시험의 전제가 깨졌다");
   return r.pid;
 }
 
@@ -44,7 +44,7 @@ test("startRun: running 으로 시작하고 임대 끝·실행 id·주인 pid �
   assert.equal(r.endedAt, null);
 });
 
-test("endRun: 한 번만 끝난다 — 두 번째는 false 이고 처음 결과·감사 기록이 바뀌지 않는다", () => {
+test("endRun: 한 번만 끝난다 - 두 번째는 false 이고 처음 결과·감사 기록이 바뀌지 않는다", () => {
   const app = orgApp();
   const r = startRun(app, { kind: "watch", agentId: "agt-1" });
   assert.equal(endRun(app, r.id, { status: "failed", outcome: "check-failed", summary: "1개 실패", refs: { receiptIds: ["rcp-1"] } }), true);
@@ -67,7 +67,7 @@ test("reject: 없는 run 은 endRun·getRun 모두 NOT_FOUND", () => {
   throwsCode(() => getRun(app, "run-zz-00000000"), "NOT_FOUND");
 });
 
-test("touchRun: 진행 중 run 의 임대를 늘리고 refs 를 합친다 — 끝난 run 은 건드리지 않는다", () => {
+test("touchRun: 진행 중 run 의 임대를 늘리고 refs 를 합친다 - 끝난 run 은 건드리지 않는다", () => {
   const c = clock();
   const app = orgApp({ now: c.now });
   const r = startRun(app, { kind: "delegate", leaseSec: 60, refs: { commit: "abc" } });

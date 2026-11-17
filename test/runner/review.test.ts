@@ -121,7 +121,7 @@ test("제한 시간을 넘기면 aborted 로 기록하고 프로세스를 끊는
   assert.ok(Date.now() - started < 60_000);
 });
 
-test("에이전트 CLI 가 없으면 미실행(사유)으로 기록한다 — 지적 없음이 아니다", async () => {
+test("에이전트 CLI 가 없으면 미실행(사유)으로 기록한다 - 지적 없음이 아니다", async () => {
   const s = scenario("clean", { cli: "orbit-no-such-agent-xyz" });
   const o = reviewOf(await go(s));
   assert.equal(o.review.status, "not-run");
@@ -224,7 +224,7 @@ test("거절: 승인 안 된 저장소·모르는 에이전트·틀린 agents.js
   for (const x of [a, b, c]) assert.equal(saved(x).reviews.length, 0);
 });
 
-test("새 커밋이 생기면 옛 리뷰는 오래됨(STALE_TREE)이다 — 다른 tree 의 지적을 쓰지 않는다", async () => {
+test("새 커밋이 생기면 옛 리뷰는 오래됨(STALE_TREE)이다 - 다른 tree 의 지적을 쓰지 않는다", async () => {
   const s = scenario("findings");
   reviewOf(await go(s));
   const head2 = commit(s.dir, { "c.txt": "more\n" }, "second");

@@ -29,7 +29,7 @@ export function NoPolicyHelp() {
           onClick={() => {
             navigator.clipboard?.writeText(POLICY_EXAMPLE).then(
               () => setCopied("복사했어요"),
-              () => setCopied("복사하지 못했어요 — 직접 골라 복사해 주세요"),
+              () => setCopied("복사하지 못했어요 - 직접 골라 복사해 주세요"),
             );
           }}
         >

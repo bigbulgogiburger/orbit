@@ -126,7 +126,7 @@ function commandFor(app: App, p: Project, kind: RoutineKind, v: unknown): string
   }
   const name = text(v, "명령 이름", { max: 32 });
   if (!CMD_NAME.test(name)) throw new OrbitError("BAD_INPUT", "명령 이름은 고정 정책의 commands[].name 모양이에요(소문자·숫자·-)");
-  if (!pinnedCommands(app, p).includes(name)) throw new OrbitError("BAD_INPUT", `고정한 정책에 없는 명령이에요: ${name} — 'orbit policy pin' 으로 고정한 정책의 명령만 쓸 수 있어요(임의 셸 금지)`);
+  if (!pinnedCommands(app, p).includes(name)) throw new OrbitError("BAD_INPUT", `고정한 정책에 없는 명령이에요: ${name} - 'orbit policy pin' 으로 고정한 정책의 명령만 쓸 수 있어요(임의 셸 금지)`);
   return name;
 }
 
@@ -198,10 +198,10 @@ const LOCK_FILES = ["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml"
 export async function depsCheck(repo: string, commit: string): Promise<CheckOut> {
   if (blobOid(repo, commit, "package.json") === null) return { outcome: "ok", summary: "package.json 이 없어 볼 것이 없어요", problems: [], details: [] };
   const locks = LOCK_FILES.filter((f) => blobOid(repo, commit, f) !== null);
-  if (locks.length === 0) return { outcome: "problems", summary: "잠금 파일이 없어요", problems: ["잠금 파일(package-lock.json 등)이 없어요 — 설치 결과가 PC 마다 달라질 수 있어요"], details: [] };
+  if (locks.length === 0) return { outcome: "problems", summary: "잠금 파일이 없어요", problems: ["잠금 파일(package-lock.json 등)이 없어요 - 설치 결과가 PC 마다 달라질 수 있어요"], details: [] };
   const pkg = await commitTime(repo, commit, "package.json");
   const lock = Math.max(...(await Promise.all(locks.map(async (f) => (await commitTime(repo, commit, f)) ?? 0))));
-  const problems = pkg !== null && lock < pkg ? [`잠금 파일(${locks.join(", ")})이 package.json 보다 오래됐어요 — 의존성을 바꾼 뒤 잠금 파일을 다시 만들지 않았을 수 있어요`] : [];
+  const problems = pkg !== null && lock < pkg ? [`잠금 파일(${locks.join(", ")})이 package.json 보다 오래됐어요 - 의존성을 바꾼 뒤 잠금 파일을 다시 만들지 않았을 수 있어요`] : [];
   return { outcome: problems.length > 0 ? "problems" : "ok", summary: problems.length > 0 ? "잠금 파일이 낡았어요" : `잠금 파일 ${locks.join(", ")} 이 맞아요`, problems, details: [] };
 }
 

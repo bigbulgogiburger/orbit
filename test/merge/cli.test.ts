@@ -20,7 +20,7 @@ const range = (s: Scn): string[] => ["--base", s.base, "--head", s.head];
 const mainOid = (s: Scn): string => git(s.dir, ["rev-parse", "refs/heads/main"]).trim();
 const hashIn = (text: string): string => (/판정 해시: (sha256:[0-9a-f]{64})/.exec(text)?.[1] ?? "") as string;
 
-test("CLI: 승인 전 gate 는 1(보류), 카드 승인·적용 뒤 0 — 비대화형 run 은 2 로 거절하고 main 은 그대로, 터미널에서 사람이 치면 병합", async () => {
+test("CLI: 승인 전 gate 는 1(보류), 카드 승인·적용 뒤 0 - 비대화형 run 은 2 로 거절하고 main 은 그대로, 터미널에서 사람이 치면 merge", async () => {
   const s = await cardScenario({ check: "pass", review: "clean" });
   const g0 = await orbit(["merge", "gate"], s, false);
   assert.equal(g0.code, 1, g0.err);
@@ -37,7 +37,7 @@ test("CLI: 승인 전 gate 는 1(보류), 카드 승인·적용 뒤 0 — 비대
   const piped = await orbit(["merge", "run", "--gate", hash], s, false);
   assert.equal(piped.code, 2, piped.err);
   assert.match(piped.err, /NOT_INTERACTIVE/);
-  assert.equal(mainOid(s), s.base, "비대화형 명령이 병합했다");
+  assert.equal(mainOid(s), s.base, "비대화형 명령이 merge 했다");
   assert.equal((await orbit(["merge", "run"], s, true)).code, 64, "판정 해시 없이 run 이 돌았다");
   const wrong = await orbit(["merge", "run", "--gate", `sha256:${"b".repeat(64)}`], s, true);
   assert.equal(wrong.code, 1, wrong.err);
@@ -46,7 +46,7 @@ test("CLI: 승인 전 gate 는 1(보류), 카드 승인·적용 뒤 0 — 비대
 
   const ok = await orbit(["merge", "run", "--gate", hash], s, true);
   assert.equal(ok.code, 0, ok.err);
-  assert.match(ok.out, /병합했다/);
+  assert.match(ok.out, /merge 했다/);
   assert.notEqual(mainOid(s), s.base);
   assert.equal(git(s.dir, ["rev-parse", `${mainOid(s)}^2`]).trim(), s.head);
 });

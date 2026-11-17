@@ -39,13 +39,13 @@ const openRows = (n: number, at: (i: number) => string = (i) => minuteAt(BASE, i
 /** 가져온 일감의 iid 들(정렬). 같은 이슈가 두 번 만들어졌는지도 본다. */
 function importedIids(app: ReturnType<typeof trackerApp>): number[] {
   const refs = listWork(app, { limit: 2000 }).map((w) => w.externalRef ?? "");
-  assert.equal(new Set(refs).size, refs.length, "같은 이슈로 일감이 두 번 만들어졌다");
+  assert.equal(new Set(refs).size, refs.length, "같은 이슈로 이슈가 두 번 만들어졌다");
   return refs.map((r) => Number(r.slice(r.lastIndexOf("#") + 1))).sort((a, b) => a - b);
 }
 const range = (n: number): number[] => Array.from({ length: n }, (_, i) => i + 1);
 const qsOf = (m: Mock, i: number): URLSearchParams => new URL(m.seen[i]?.url ?? "", "http://x").searchParams;
 
-test("reject: 읽는 사이 앞쪽 이슈가 갱신돼 뒤로 가도(오프셋이면 한 칸 밀려 하나를 건너뛴다) 하나도 놓치지 않는다 — 다음 요청은 page=1·updated_after", async () => {
+test("reject: 읽는 사이 앞쪽 이슈가 갱신돼 뒤로 가도(오프셋이면 한 칸 밀려 하나를 건너뛴다) 하나도 놓치지 않는다 - 다음 요청은 page=1·updated_after", async () => {
   const rows = openRows(150);
   // 첫 묶음(1~100)을 읽은 뒤, 둘째 요청 전에 3번 이슈가 다시 바뀐다(맨 뒤로 간다).
   const m = await fake(rows, (n) => {
@@ -61,7 +61,7 @@ test("reject: 읽는 사이 앞쪽 이슈가 갱신돼 뒤로 가도(오프셋�
   assert.equal(qsOf(m, 1).get("updated_after"), new Date(Date.parse(minuteAt(BASE, 100)) - 1).toISOString());
 });
 
-test("reject: 늦게 저장된(본 가장 늦은 시각보다 이른) 이슈를 다음 가져오기가 겹쳐 읽어 잡는다 — 이미 있는 이슈는 다시 만들지 않는다", async () => {
+test("reject: 늦게 저장된(본 가장 늦은 시각보다 이른) 이슈를 다음 가져오기가 겹쳐 읽어 잡는다 - 이미 있는 이슈는 다시 만들지 않는다", async () => {
   const rows = openRows(5);
   const m = await fake(rows);
   const app = trackerApp();
@@ -97,7 +97,7 @@ test("상한에 닿아 멈춘 경계에 같은 시각 이슈가 여럿 걸려도
   assert.deepEqual(importedIids(app), range(1050), "경계의 같은 시각 이슈를 놓쳤다");
 });
 
-test("reject: 한 순간에 100개 넘게 바뀐 묶음을 읽는 사이 그중 하나가 또 바뀌어도 놓치지 않는다 — 그 순간만 created_at 으로 keyset(오프셋 아님)", async () => {
+test("reject: 한 순간에 100개 넘게 바뀐 묶음을 읽는 사이 그중 하나가 또 바뀌어도 놓치지 않는다 - 그 순간만 created_at 으로 keyset(오프셋 아님)", async () => {
   const S = minuteAt(BASE, 500);
   // 1~150번은 모두 S 에 바뀜(만든 시각은 다름), 151~250번은 그 뒤 1분씩.
   const rows = openRows(250, (i) => (i <= 150 ? S : minuteAt(BASE, 500 + i)));
@@ -116,7 +116,7 @@ test("reject: 한 순간에 100개 넘게 바뀐 묶음을 읽는 사이 그중 
   assert.doesNotMatch(r.message, /100개를 넘어/, "만든 시각이 모두 다른데 '순서대로 넘김' 한계를 적었다");
 });
 
-test("reject: iid 가 없는 줄은 전역 id 로 대신하지 않고 건너뛴다 — 그 숫자로 다른 이슈에 댓글이 달리지 않는다", async () => {
+test("reject: iid 가 없는 줄은 전역 id 로 대신하지 않고 건너뛴다 - 그 숫자로 다른 이슈에 댓글이 달리지 않는다", async () => {
   const rows: GlRow[] = [
     { id: 3, title: "iid 칸이 없는 줄(전역 id 3)", state: "opened", updated_at: minuteAt(BASE, 1), created_at: minuteAt(BASE, 1) },
     { id: 40, iid: 7, title: "진짜 7번", state: "opened", updated_at: minuteAt(BASE, 2), created_at: minuteAt(BASE, 2) },
@@ -135,7 +135,7 @@ test("reject: iid 가 없는 줄은 전역 id 로 대신하지 않고 건너뛴�
   assert.deepEqual(m.notes.map((x) => x.path), ["/api/v4/projects/g%2Fp/issues/7/notes"], "댓글이 iid 가 아닌 번호로 갔다");
 });
 
-test("reject: 이 PC 밖 평문 http GitLab 주소는 allowPlainHttp 없이 붙지 않고, 이미 저장된 것은 가져오기·댓글을 보내지 않고 이유를 남긴다 — 켜면 경고와 함께 보낸다", async () => {
+test("reject: 이 PC 밖 평문 http GitLab 주소는 allowPlainHttp 없이 붙지 않고, 이미 저장된 것은 가져오기·댓글을 보내지 않고 이유를 남긴다 - 켜면 경고와 함께 보낸다", async () => {
   const rows = openRows(2);
   const m = await fake(rows);
   const outside = outsideUrl(m.base);
@@ -178,7 +178,7 @@ test("reject: GitHub 트래커는 평문 http 허용을 고칠 수 없다(gh 를
   throwsCode(() => updateTracker(app, t.id, t.version, { allowPlainHttp: true }, "test"), "BAD_INPUT", "GitHub 에 평문 허용");
 });
 
-test("reject: 한 순간에 바뀐 이슈가 한 번 가져오기(요청 상한)로 다 못 읽을 만큼 많아도 다음 가져오기가 그 창 안 위치에서 잇는다 — 창 처음부터 다시 읽다 영영 멈추지 않는다", async () => {
+test("reject: 한 순간에 바뀐 이슈가 한 번 가져오기(요청 상한)로 다 못 읽을 만큼 많아도 다음 가져오기가 그 창 안 위치에서 잇는다 - 창 처음부터 다시 읽다 영영 멈추지 않는다", async () => {
   // 1~1200번은 모두 S 에 바뀜(만든 시각은 1분씩 다름), 1201~1250번은 그 뒤. 창(created_at keyset)을 처음부터 다시 읽으면 매번 ~900개에서 상한에 닿아 뒤를 영영 못 읽는다.
   const S = minuteAt(BASE, 5000);
   const rows = openRows(1250, (i) => (i <= 1200 ? S : minuteAt(BASE, 5000 + i)));
@@ -193,7 +193,7 @@ test("reject: 한 순간에 바뀐 이슈가 한 번 가져오기(요청 상한)
   const resumed = qsOf(m, MAX_PAGES);
   assert.equal(resumed.get("order_by"), "created_at", "멈춘 창 안에서 잇지 않았다");
   assert.ok(resumed.get("created_after") !== null && Date.parse(resumed.get("created_after") ?? "") > Date.parse(minuteAt(BASE, 700)), "창 안 위치(created_after)를 잃었다");
-  assert.equal(results[results.length - 1]!.truncated, false, `${results.length}번 가져와도 끝나지 않았다 — 창을 처음부터 다시 읽는다`);
+  assert.equal(results[results.length - 1]!.truncated, false, `${results.length}번 가져와도 끝나지 않았다 - 창을 처음부터 다시 읽는다`);
   assert.deepEqual(importedIids(app), range(1250), "한 순간 묶음 뒤의 이슈를 놓쳤다");
 });
 
@@ -207,12 +207,12 @@ test("reject: 바뀐 시각·만든 시각까지 같은 이슈가 요청 상한�
   const results = [];
   for (let k = 0; k < 4 && (results.length === 0 || results[results.length - 1]!.truncated); k++) results.push(await syncTracker(app, t.id, "test"));
   assert.equal(results[0]!.truncated, true, "첫 가져오기가 상한에 닿지 않았다(시험 전제)");
-  assert.equal(results[results.length - 1]!.truncated, false, `${results.length}번 가져와도 끝나지 않았다 — 창 안 쪽수를 처음부터 다시 읽는다`);
+  assert.equal(results[results.length - 1]!.truncated, false, `${results.length}번 가져와도 끝나지 않았다 - 창 안 쪽수를 처음부터 다시 읽는다`);
   assert.deepEqual(importedIids(app), range(1100));
   assert.match(results[results.length - 1]!.message + results[0]!.message, /100개를 넘어/, "창 안 오프셋 한계를 결과 글에 적지 않았다");
 });
 
-test("reject: 모양이 틀린 창 cursor(손상)는 창 정보를 믿지 않고 처음부터 다시 읽는다 — 더 읽을 뿐 놓치지 않는다", async () => {
+test("reject: 모양이 틀린 창 cursor(손상)는 창 정보를 믿지 않고 처음부터 다시 읽는다 - 더 읽을 뿐 놓치지 않는다", async () => {
   const rows = openRows(3);
   const m = await fake(rows);
   const app = trackerApp();

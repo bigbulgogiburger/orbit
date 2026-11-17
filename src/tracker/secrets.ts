@@ -37,8 +37,8 @@ export async function storedSecret(app: App, id: string, field: SecretField): Pr
   const col = field === "token" ? "token_ref" : "email_ref";
   const ref = one<Record<string, string | null>>(app.db, `SELECT ${col} FROM trackers WHERE id = ?`, id)?.[col];
   if (!ref) return null;
-  if (ref !== secretRef(id, field)) throw new OrbitError("UNAVAILABLE", "금고 참조가 이 트래커와 맞지 않아요");
-  try { return await app.vault.get(ref); } catch { throw new OrbitError("UNAVAILABLE", "OS 비밀 금고를 읽지 못했어요 — 금고 상태 또는 환경변수 이름 방식을 확인하세요"); }
+  if (ref !== secretRef(id, field)) throw new OrbitError("UNAVAILABLE", "시크릿 저장소 참조가 이 트래커와 맞지 않아요");
+  try { return await app.vault.get(ref); } catch { throw new OrbitError("UNAVAILABLE", "OS 자격 증명 저장소를 읽지 못했어요 - 시크릿 저장소 상태 또는 환경변수 이름 방식을 확인하세요"); }
 }
 export async function setTrackerSecret(app: App, id: string, field: unknown, value: unknown, actor: string): Promise<{ field: SecretField; present: true }> {
   return withTrackerSecrets(app, id, async () => {
@@ -47,10 +47,10 @@ export async function setTrackerSecret(app: App, id: string, field: unknown, val
       || f === "email" && (value.length > 320 || !/^[^\s@:]+@[^\s@:]+\.[^\s@:]+$/.test(value)))
       throw new OrbitError("BAD_INPUT", "비밀 값의 형식을 확인하세요(4자 이상, 공백 없음, 토큰 16KB 이하·이메일 320자 이하)");
     if (outputMasker([value])(JSON.stringify(getTracker(app, id))) !== JSON.stringify(getTracker(app, id)))
-      throw new OrbitError("BAD_INPUT", "인증 값이 트래커 설정에 들어 있어요 — 설정에서 먼저 빼 주세요");
-    if (!(await app.vault.status()).ok) throw new OrbitError("UNAVAILABLE", "OS 비밀 금고를 쓸 수 없어요 — 환경변수 이름 방식(GitHub 은 gh 로그인)을 사용하세요");
+      throw new OrbitError("BAD_INPUT", "인증 값이 트래커 설정에 들어 있어요 - 설정에서 먼저 빼 주세요");
+    if (!(await app.vault.status()).ok) throw new OrbitError("UNAVAILABLE", "OS 자격 증명 저장소를 쓸 수 없어요 - 환경변수 이름 방식(GitHub 은 gh 로그인)을 사용하세요");
     try { await app.vault.set(secretRef(id, f), value); }
-    catch { throw new OrbitError("UNAVAILABLE", "OS 비밀 금고에 저장하지 못했어요 — 환경변수 이름 방식(GitHub 은 gh 로그인)을 사용하세요"); }
+    catch { throw new OrbitError("UNAVAILABLE", "OS 자격 증명 저장소에 저장하지 못했어요 - 환경변수 이름 방식(GitHub 은 gh 로그인)을 사용하세요"); }
     const col = f === "token" ? "token_ref" : "email_ref";
     try {
       run(app.db, `UPDATE trackers SET ${col} = ?, updated_at = ?, version = version + 1 WHERE id = ?`, secretRef(id, f), app.now().toISOString(), id);
@@ -59,7 +59,7 @@ export async function setTrackerSecret(app: App, id: string, field: unknown, val
       if (!one<Record<string, unknown>>(app.db, `SELECT ${col} FROM trackers WHERE id = ? AND ${col} IS NOT NULL`, id)) {
         try { await app.vault.delete(secretRef(id, f)); } catch { audit(app, actor, "tracker.secret.remaining", id, { field: f }); }
       }
-      throw new OrbitError("UNAVAILABLE", "금고 참조를 저장하지 못했어요");
+      throw new OrbitError("UNAVAILABLE", "시크릿 저장소 참조를 저장하지 못했어요");
     }
     audit(app, actor, "tracker.secret.set", id, { field: f });
     app.bus.emit("tracker", { id });
@@ -70,7 +70,7 @@ export async function clearTrackerSecret(app: App, id: string, field: unknown, a
   return withTrackerSecrets(app, id, async () => {
     const f = fieldOf(app, id, field);
     try { await app.vault.delete(secretRef(id, f)); }
-    catch { throw new OrbitError("UNAVAILABLE", "금고에서 지우지 못했어요 — 저장 표시는 그대로 둬요"); }
+    catch { throw new OrbitError("UNAVAILABLE", "시크릿 저장소에서 지우지 못했어요 - 저장 표시는 그대로 둬요"); }
     const col = f === "token" ? "token_ref" : "email_ref";
     run(app.db, `UPDATE trackers SET ${col} = NULL, updated_at = ?, version = version + 1 WHERE id = ?`, app.now().toISOString(), id);
     audit(app, actor, "tracker.secret.clear", id, { field: f });

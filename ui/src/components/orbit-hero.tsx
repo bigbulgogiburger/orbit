@@ -37,7 +37,7 @@ export function OrbitHero({ me, agents, moodOf, size = 240 }: { me: string; agen
             <div className="orbit-upright size-full" style={{ ["--orbit-dur" as string]: `${dur}s`, animationDirection: reverse ? "reverse" : undefined }}>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <a href={`#/agents/${encodeURIComponent(a.id)}`} className="block size-full rounded-full transition-transform hover:scale-110" aria-label={`${a.name} — ${MOOD_TEXT[moodOf(a)]}`}>
+                  <a href={`#/agents/${encodeURIComponent(a.id)}`} className="block size-full rounded-full transition-transform hover:scale-110" aria-label={`${a.name} - ${MOOD_TEXT[moodOf(a)]}`}>
                     <Mascot look={a.look} seed={a.id} mood={moodOf(a)} size={sat} />
                   </a>
                 </TooltipTrigger>

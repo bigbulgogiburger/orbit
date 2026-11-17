@@ -2,7 +2,7 @@ import { OrbitError } from "../core/errors.ts";
 import type { Connection, ReadCommand } from "./types.ts";
 
 /** field 는 화면 칸 이름(고정 글자)만 받는다 — 입력 값은 오류에 싣지 않는다(ORB-182). */
-export const bad = (field?: string): never => { throw new OrbitError("BAD_INPUT", `관측 설정 또는 명령의 모양이 허용 목록과 맞지 않아요${field ? ` — 「${field}」 칸을 확인하세요` : ""}`); };
+export const bad = (field?: string): never => { throw new OrbitError("BAD_INPUT", `모니터링 설정 또는 명령의 모양이 허용 목록과 맞지 않아요${field ? ` - 「${field}」 칸을 확인하세요` : ""}`); };
 export function word(v: unknown, pattern = /^[A-Za-z0-9][A-Za-z0-9_.@:-]{0,199}$/, field?: string): string {
   if (typeof v !== "string" || !pattern.test(v)) return bad(field);
   return v;
@@ -112,14 +112,14 @@ export function parseConnection(input: unknown): Connection {
     if (typeof pattern !== "string" || pattern.length > 1000 || /[\u0000-\u001f]/.test(pattern)) return bad("필터 패턴");
     return { kind: "cloudwatch", region: word(c.region, /^[a-z]{2}(?:-[a-z]+)+-\d$/, "AWS 리전"), group: word(c.group, /^[A-Za-z0-9_/.#-]{1,512}$/, "로그 그룹"), pattern, auth: a as unknown as Extract<Connection, { kind: "cloudwatch" }>["auth"] };
   }
-  throw new OrbitError("HOLD", "모르는 관측 원천 종류");
+  throw new OrbitError("HOLD", "모르는 모니터링 소스 종류");
 }
 export function sourceLabel(c: Connection): string {
   switch (c.kind) {
     case "cloudwatch": return `CloudWatch ${c.group}`;
     case "ssh": return `ssh ${"alias" in c.target ? c.target.alias : c.target.host}`;
-    case "cli-template": return `${c.cloud} — 명령 틀`;
-    default: throw new OrbitError("HOLD", "모르는 원천 종류");
+    case "cli-template": return `${c.cloud} - 명령 템플릿`;
+    default: throw new OrbitError("HOLD", "모르는 소스 종류");
   }
 }
 export function actionWords(kind: unknown, target: unknown): string[] {

@@ -43,7 +43,7 @@ async function world() {
   return { app, o, a, c, b, v, owner, alice, carol, bob, vic, alpha, members, detail, card };
 }
 
-test("ORB-184 GET /api/brains: 내장 리뷰 프로필 이름을 준다 — agents.json 에 적은 이름도 함께", async () => {
+test("ORB-184 GET /api/brains: 내장 리뷰 프로필 이름을 준다 - agents.json 에 적은 이름도 함께", async () => {
   const w = await world();
   const before = (await w.o.get("/api/brains")).json as { reviewProfiles: string[]; reviewProfilesError?: boolean };
   assert.ok(before.reviewProfiles.includes("codex") && before.reviewProfiles.includes("claude"), before.reviewProfiles.join(","));
@@ -53,7 +53,7 @@ test("ORB-184 GET /api/brains: 내장 리뷰 프로필 이름을 준다 — agen
   assert.ok((after2.json as { reviewProfiles: string[] }).reviewProfiles.includes("mine"), after2.text);
 });
 
-test("ORB-184 reject: GET /api/brains 의 리뷰 프로필은 이름만 — argv·env 값이 응답에 없다", async () => {
+test("ORB-184 reject: GET /api/brains 의 리뷰 프로필은 이름만 - argv·env 값이 응답에 없다", async () => {
   const w = await world();
   writeFileSync(join(w.app.home, "agents.json"), PROFILE_JSON);
   const r = await w.o.get("/api/brains");
@@ -74,7 +74,7 @@ test("ORB-184 GET /api/brains: agents.json 을 못 읽으면 빈 목록 + 표시
   assert.doesNotMatch(r.text, /Unexpected token|in JSON/);
 });
 
-test("ORB-184 GET 프로젝트: 구성원 이름·역할과 canManageMembers — 전체 owner·프로젝트 owner 만 true", async () => {
+test("ORB-184 GET 프로젝트: 구성원 이름·역할과 canManageMembers - 전체 owner·프로젝트 owner 만 true", async () => {
   const w = await world();
   const d = await w.detail();
   assert.deepEqual(d.members.map((m) => [m.personId, m.name, m.role]).sort(), [[w.alice.id, "앨리스", "owner"], [w.carol.id, "캐럴", "approver"]].sort());
@@ -109,20 +109,20 @@ test("ORB-184 approver 로 넣은 사람은 그 프로젝트 결정에 답하고
   assert.equal((await answer(w.card("two"))).status, 403, "뺀 뒤에 답했다");
 });
 
-test("ORB-184 reject: 구성원이 아닌 사람은 결정에 답하지 못한다 — 답이 접수되지 않는다", async () => {
+test("ORB-184 reject: 구성원이 아닌 사람은 결정에 답하지 못한다 - 답이 접수되지 않는다", async () => {
   const w = await world();
   const a = w.card("nope");
   assert.equal((await w.b.post(`/api/approvals/${a.id}/answer`, { answer: "approve", seenViewHash: a.viewHash })).status, 403);
   assert.equal(((await w.o.get(`/api/approvals/${a.id}`)).json as Approval).status, "open");
 });
 
-test("ORB-184 reject: 구성원 추가·역할 변경은 전체 owner·프로젝트 owner 만 — approver·구성원 아닌 사람·viewer 는 403, 그대로다", async () => {
+test("ORB-184 reject: 구성원 추가·역할 변경은 전체 owner·프로젝트 owner 만 - approver·구성원 아닌 사람·viewer 는 403, 그대로다", async () => {
   const w = await world();
   for (const who of [w.c, w.b, w.v]) assert.equal((await who.put(`${w.members}/${w.vic.id}`, { role: "owner" })).status, 403);
   assert.equal((await w.detail()).members.some((m) => m.personId === w.vic.id), false);
 });
 
-test("ORB-184 reject: 구성원 빼기는 전체 owner·프로젝트 owner 만 — approver·구성원 아닌 사람은 403, 남아 있다", async () => {
+test("ORB-184 reject: 구성원 빼기는 전체 owner·프로젝트 owner 만 - approver·구성원 아닌 사람은 403, 남아 있다", async () => {
   const w = await world();
   for (const who of [w.c, w.b]) assert.equal((await who.del(`${w.members}/${w.alice.id}`)).status, 403);
   assert.equal((await w.detail()).members.some((m) => m.personId === w.alice.id), true);
@@ -143,13 +143,13 @@ test("ORB-184 POST 전이: 사람이 todo 인 incident 를 done 으로 옮긴다
   assert.equal((r.json as WorkItem).status, "done");
 });
 
-test("ORB-184 reject: 일반 일감(task)의 todo→done 은 API 에서도 409", async () => {
+test("ORB-184 reject: 일반 이슈(task)의 todo→done 은 API 에서도 409", async () => {
   const w = await world();
   const item = (await w.c.post("/api/work", { projectId: w.alpha.id, title: "할 일" })).json as WorkItem;
   assert.equal((await w.c.post(`/api/work/${item.id}/transition`, { status: "done" })).status, 409);
 });
 
-test("ORB-184 reject: viewer·구성원 아닌 사람은 incident 를 끝내지 못한다 — 그대로 todo", async () => {
+test("ORB-184 reject: viewer·구성원 아닌 사람은 incident 를 끝내지 못한다 - 그대로 todo", async () => {
   const w = await world();
   const item = (await w.c.post("/api/work", { projectId: w.alpha.id, title: "오류 났다", kind: "incident" })).json as WorkItem;
   for (const who of [w.v, w.b]) assert.equal((await who.post(`/api/work/${item.id}/transition`, { status: "done" })).status, 403);
@@ -162,7 +162,7 @@ const setDocker = (w: Awaited<ReturnType<typeof world>>, ok: 0 | 1): void => {
   run(w.app.db, "INSERT INTO exec_doctor (tool, ok, version, reason, at) VALUES ('docker', ?, NULL, NULL, ?) ON CONFLICT(tool) DO UPDATE SET ok = excluded.ok", ok, w.app.now().toISOString());
 };
 
-test("ORB-185 GET /api/heartbeat: docker 엔진 검진이 되면 true, 안 되면 false", async () => {
+test("ORB-185 GET /api/heartbeat: docker 엔진 헬스 체크가 되면 true, 안 되면 false", async () => {
   const w = await world();
   setDocker(w, 1);
   assert.deepEqual(await engine(w), [true]);
@@ -170,7 +170,7 @@ test("ORB-185 GET /api/heartbeat: docker 엔진 검진이 되면 true, 안 되�
   assert.deepEqual(await engine(w), [false]);
 });
 
-test("ORB-185 reject: 프로젝트가 docker context 장소면 기본 엔진 검진이 돼도 null — 고른 엔진을 말해 주지 못한다", async () => {
+test("ORB-185 reject: 프로젝트가 docker context 장소면 기본 엔진 헬스 체크가 돼도 null - 고른 엔진을 말해 주지 못한다", async () => {
   const w = await world();
   setDocker(w, 1);
   run(w.app.db, "INSERT INTO exec_locations (id, kind, name, config, isolated, created_at) VALUES ('ctx1', 'docker', 'ctx-box', ?, 1, ?)", JSON.stringify({ image: "node:22", context: "other" }), w.app.now().toISOString());
@@ -178,12 +178,12 @@ test("ORB-185 reject: 프로젝트가 docker context 장소면 기본 엔진 검
   assert.deepEqual(await engine(w), [null]);
 });
 
-test("ORB-185 reject: docker 엔진을 검진하기 전이면 null — 된 것으로 치지 않는다", async () => {
+test("ORB-185 reject: docker 엔진을 헬스 체크하기 전이면 null - 된 것으로 치지 않는다", async () => {
   const w = await world();
   assert.deepEqual(await engine(w), [null]);
 });
 
-test("ORB-185 reject: 검진 표를 읽지 못하면 null — 화면 전체가 죽지 않는다", async () => {
+test("ORB-185 reject: 헬스 체크 표를 읽지 못하면 null - 화면 전체가 죽지 않는다", async () => {
   const w = await world();
   ensureExec(w.app);
   w.app.db.exec("DROP TABLE exec_doctor");

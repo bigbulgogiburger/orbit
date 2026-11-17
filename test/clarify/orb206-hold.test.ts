@@ -19,16 +19,16 @@ registerAdmission("orb206-odd", (_app, r) => (r.clarify !== undefined && odd.cod
 
 const begin = (w: ReturnType<typeof world>) => startClarify(w.app, { purpose: "agent", projectId: w.p.id, brain: "builder", text: "가게 담당을 만들고 싶어요" }, w.actor);
 
-test("ORB-206- 예산 없는 홈에서 턴 — held, 줄에 code BUDGET_UNSET 과 예산 글, 두뇌는 불리지 않는다", async () => {
+test("ORB-206- 예산 없는 홈에서 턴 - held, 줄에 code BUDGET_UNSET 과 예산 글, 모델은 불리지 않는다", async () => {
   const w = world({ budget: false });
   const before = seen.length;
   const r = await begin(w);
   assert.equal(r.result, "held");
-  assert.equal(seen.length, before, "예산 미설정인데 두뇌를 불렀다");
+  assert.equal(seen.length, before, "예산 미설정인데 모델을 불렀다");
   const line = r.session.chat.at(-1)!;
   assert.equal(line.held, true);
   assert.equal(line.code, "BUDGET_UNSET");
-  assert.equal(line.text, "예산을 아직 정하지 않아 멈췄어요 — 예산을 정한 뒤 다시 보내 주세요");
+  assert.equal(line.text, "예산을 아직 정하지 않아 멈췄어요 - 예산을 정한 뒤 다시 보내 주세요");
   const run0 = listRuns(w.app, { kind: "manual" })[0]!;
   assert.equal(run0.status, "held");
   assert.equal(run0.outcome, "BUDGET_UNSET");
@@ -37,7 +37,7 @@ test("ORB-206- 예산 없는 홈에서 턴 — held, 줄에 code BUDGET_UNSET �
   assert.equal(getSession(w.app, r.session.id).chat.at(-1)!.code, "BUDGET_UNSET");
 });
 
-test("ORB-206- ESTOP 이 켜져 있으면 ESTOP 글 — code ESTOP, 두뇌 안 부름", async () => {
+test("ORB-206- ESTOP 이 켜져 있으면 ESTOP 글 - code ESTOP, 모델 안 부름", async () => {
   const w = world();
   setEstop(w.app, { on: true, by: w.owner.id, reason: "시험 멈춤" });
   const before = seen.length;
@@ -46,18 +46,18 @@ test("ORB-206- ESTOP 이 켜져 있으면 ESTOP 글 — code ESTOP, 두뇌 안 �
   assert.equal(seen.length, before);
   const line = r.session.chat.at(-1)!;
   assert.equal(line.code, "ESTOP");
-  assert.equal(line.text, "모두 멈춤이 켜져 있어 멈췄어요 — 끈 뒤 다시 보내 주세요");
+  assert.equal(line.text, "모두 멈춤이 켜져 있어 멈췄어요 - 끈 뒤 다시 보내 주세요");
   assert.match(listRuns(w.app, { kind: "manual" })[0]!.error ?? "", /ESTOP/);
 });
 
-test("ORB-206- 모르는 거절 코드는 지금의 일반 글 — 모양이 맞으면 code 는 싣는다, 모양이 틀리면 싣지 않는다", async () => {
+test("ORB-206- 모르는 거절 코드는 지금의 일반 글 - 모양이 맞으면 code 는 싣는다, 모양이 틀리면 싣지 않는다", async () => {
   try {
     odd.code = "SOMETHING_ELSE";
     const w = world();
     const r = await begin(w);
     assert.equal(r.result, "held");
     const line = r.session.chat.at(-1)!;
-    assert.equal(line.text, "멈췄어요(SOMETHING_ELSE) — 모두 멈춤·예산을 확인한 뒤 다시 보내 주세요");
+    assert.equal(line.text, "멈췄어요(SOMETHING_ELSE) - 모두 멈춤·예산을 확인한 뒤 다시 보내 주세요");
     assert.equal(line.code, "SOMETHING_ELSE");
     assert.equal(listRuns(w.app, { kind: "manual" })[0]!.error, "되묻기 대화의 모두 멈춤·예산 조건을 확인하세요");
 
@@ -72,7 +72,7 @@ test("ORB-206- 모르는 거절 코드는 지금의 일반 글 — 모양이 맞
   }
 });
 
-test("ORB-206- 저장된 줄 읽기 — code 가 없는 옛 줄은 그대로, 모양이 틀린 code 는 버린다", async () => {
+test("ORB-206- 저장된 줄 읽기 - code 가 없는 옛 줄은 그대로, 모양이 틀린 code 는 버린다", async () => {
   const w = world({ budget: false });
   const r = await begin(w);
   const s = getSession(w.app, r.session.id);

@@ -42,7 +42,7 @@ function world() {
 }
 const codeOf = (a: ReturnType<typeof budgetAdmission>): string => (a.ok ? "OK" : a.code);
 
-test("ORB-197-budget ① 질문 3번 + 초안(턴 4번) = 실행 횟수 1 증가, 토큰은 4번 합 — 원장 줄은 턴마다 하나", () => {
+test("ORB-197-budget ① 질문 3번 + 초안(턴 4번) = 실행 횟수 1 증가, 토큰은 4번 합 - 원장 줄은 턴마다 하나", () => {
   const w = world();
   const runs = w.budget({ limit: 100 });
   const tokens = w.budget({ metric: "tokens", limit: 1_000_000 });
@@ -53,21 +53,21 @@ test("ORB-197-budget ① 질문 3번 + 초안(턴 4번) = 실행 횟수 1 증가
   assert.equal(ids.every((id) => costOfRun(w.app, id)?.status !== "none"), true);
 });
 
-test("ORB-197-budget ② 첫 턴이 두뇌를 못 부르고 끝나면(none — 세지 않음) 다음 턴이 1번을 맡는다 — 0번으로 두뇌를 부른 대화가 없다", () => {
+test("ORB-197-budget ② 첫 턴이 모델을 못 부르고 끝나면(none - 세지 않음) 다음 턴이 1번을 맡는다 - 0번으로 모델을 부른 대화가 없다", () => {
   const w = world();
   const runs = w.budget({ limit: 100 });
   const held = w.turn("conv-b", 1, false);
   assert.equal(costOfRun(w.app, held)?.status, "none");
   assert.equal(w.used(runs), 0);
-  assert.equal(conversationContinues(w.app, { id: "conv-b", chargedRun: held }), false, "두뇌를 못 부른 run 을 1번으로 쳤다");
+  assert.equal(conversationContinues(w.app, { id: "conv-b", chargedRun: held }), false, "모델을 못 부른 run 을 1번으로 쳤다");
   const second = w.turn("conv-b", 2);
-  assert.equal(costOfRun(w.app, second)?.countsRun, true, "두뇌를 처음 부른 턴이 1번을 맡지 않았다");
+  assert.equal(costOfRun(w.app, second)?.countsRun, true, "모델을 처음 부른 턴이 1번을 맡지 않았다");
   assert.equal(w.used(runs), 1);
   w.turn("conv-b", 3);
   assert.equal(w.used(runs), 1);
 });
 
-test("ORB-197-budget ③ 한도 1/1 이 찬 상태(이 대화가 쓴 1번)에서 이어지는 턴도 막힌다(HARD) — 빼 주는 것은 +1 하나뿐", () => {
+test("ORB-197-budget ③ 한도 1/1 이 찬 상태(이 대화가 쓴 1번)에서 이어지는 턴도 막힌다(HARD) - 빼 주는 것은 +1 하나뿐", () => {
   const w = world();
   w.budget({ limit: 1 });
   const first = w.turn("conv-c", 1);
@@ -81,19 +81,19 @@ test("ORB-197-budget ③' 한도 2: 대화가 1번을 쓴 뒤 이어지는 턴�
   w.budget({ limit: 2 });
   w.delegate();
   const first = w.turn("conv-d", 1);
-  assert.equal(codeOf(budgetAdmission(w.app, w.review({ clarify: { id: "conv-d", chargedRun: first } }))), "BUDGET_HARD", "사용 2/2 — 이어지는 턴도 hard");
+  assert.equal(codeOf(budgetAdmission(w.app, w.review({ clarify: { id: "conv-d", chargedRun: first } }))), "BUDGET_HARD", "사용 2/2 - 이어지는 턴도 hard");
   const w2 = world();
   w2.budget({ limit: 3 });
   w2.delegate();
   const f2 = w2.turn("conv-e", 1);
-  assert.equal(codeOf(budgetAdmission(w2.app, w2.review({ clarify: { id: "conv-e", chargedRun: f2 } }))), "OK", "사용 2/3 — 이어지는 턴은 +0 이라 통과");
+  assert.equal(codeOf(budgetAdmission(w2.app, w2.review({ clarify: { id: "conv-e", chargedRun: f2 } }))), "OK", "사용 2/3 - 이어지는 턴은 +0 이라 통과");
   // 도는 run 하나를 더 두면: 새 대화는 사용 2 + 도는 1 + 이번 1 = 4 > 3 → 막힘, 이어지는 턴은 2 + 1 + 0 = 3 → 통과
   startRun(w2.app, { kind: "delegate", agentId: w2.lead.id, projectId: w2.p.id, brain: "fake" });
   assert.equal(codeOf(budgetAdmission(w2.app, w2.review())), "BUDGET_RESERVED", "새 대화는 +1");
   assert.equal(codeOf(budgetAdmission(w2.app, w2.review({ clarify: { id: "conv-e", chargedRun: f2 } }))), "OK", "이어지는 턴은 +0");
 });
 
-test("ORB-197-budget ④ 대화 A 가 1번을 쓴 뒤 다른 대화 B·일반 위임은 여전히 1번씩 센다 — A 의 charged run 을 B 가 내밀어도 빼 주지 않는다", () => {
+test("ORB-197-budget ④ 대화 A 가 1번을 쓴 뒤 다른 대화 B·일반 위임은 여전히 1번씩 센다 - A 의 charged run 을 B 가 내밀어도 빼 주지 않는다", () => {
   const w = world();
   const runs = w.budget({ limit: 100 });
   const a1 = w.turn("conv-a", 1);
@@ -107,7 +107,7 @@ test("ORB-197-budget ④ 대화 A 가 1번을 쓴 뒤 다른 대화 B·일반 �
   assert.equal(conversationContinues(w.app, undefined), false);
 });
 
-test("ORB-197-budget ⑤ 기존 원장 줄(counts_run 칸 이전)은 1 로 읽혀 과거 집계가 그대로 — 열 기본값·CHECK·추가만 트리거", () => {
+test("ORB-197-budget ⑤ 기존 원장 줄(counts_run 칸 이전)은 1 로 읽혀 과거 집계가 그대로 - 열 기본값·CHECK·추가만 트리거", () => {
   const w = world();
   const runs = w.budget({ limit: 100 });
   const d = w.delegate();
@@ -126,7 +126,7 @@ test("ORB-197-budget ⑤ 기존 원장 줄(counts_run 칸 이전)은 1 로 읽�
   assert.equal(totals.runs, 2);
 });
 
-test("ORB-197-budget ⑥ 원장의 0/1 은 run 의 refs.clarify(서버가 startRun 때만 적음)로만 정한다 — 대화가 아닌 run 에 clarify 칸 없는 refs 는 늘 1", () => {
+test("ORB-197-budget ⑥ 원장의 0/1 은 run 의 refs.clarify(서버가 startRun 때만 적음)로만 정한다 - 대화가 아닌 run 에 clarify 칸 없는 refs 는 늘 1", () => {
   const w = world();
   const runs = w.budget({ limit: 100 });
   const odd = startRun(w.app, { kind: "manual", projectId: w.p.id, brain: "fake", refs: { clarify: "conv-x", counts_run: 0 } }).id;
@@ -136,7 +136,7 @@ test("ORB-197-budget ⑥ 원장의 0/1 은 run 의 refs.clarify(서버가 startR
   assert.equal(w.used(runs), 2, "모양이 다른 refs 가 0번으로 셌다");
 });
 
-test("ORB-197-R1b ⑦ 예산 판정과 사람에게 보이는 '실행 횟수'는 같은 수 — 판정(usageOfBudget)·예산 화면(정책 사용·프로젝트별)·비용 목록·CLI 합계가 모두 대화 하나를 1번", () => {
+test("ORB-197-R1b ⑦ 예산 판정과 사람에게 보이는 '실행 횟수'는 같은 수 - 판정(usageOfBudget)·예산 화면(정책 사용·프로젝트별)·비용 목록·CLI 합계가 모두 대화 하나를 1번", () => {
   const w = world();
   const b = w.budget({ limit: 100 });
   for (const n of [1, 2, 3, 4]) w.turn("conv-z", n);
@@ -147,7 +147,7 @@ test("ORB-197-R1b ⑦ 예산 판정과 사람에게 보이는 '실행 횟수'는
   assert.equal(ov.policies.find((x) => x.id === b.id)?.used, used, "예산 화면의 정책 사용량이 판정과 다르다");
   assert.equal(ov.totals.month.runs, used, "예산 화면의 이번 달 합계가 판정과 다르다");
   assert.equal(ov.totals.byProject.find((x) => x.key === w.p.id)?.runs, used, "예산 화면의 프로젝트별 실행 횟수가 판정과 다르다");
-  assert.equal(ov.totals.byBrain.find((x) => x.key === "fake")?.runs, used, "예산 화면의 두뇌별 실행 횟수가 판정과 다르다");
+  assert.equal(ov.totals.byBrain.find((x) => x.key === "fake")?.runs, used, "예산 화면의 모델별 실행 횟수가 판정과 다르다");
   const costs = listCosts(w.app, { from: "2026-11-01T00:00:00.000Z", to: "2026-12-01T00:00:00.000Z" });
   assert.equal(costs.totals.runs, used, "비용 목록·CLI 합계(totals.runs)가 판정과 다르다");
   // 원장 줄(비용 건수)은 턴마다 하나 — sism 월간 보고서의 '건수'는 실행 횟수가 아니라 이 비용 줄 수다(가격 상태별).

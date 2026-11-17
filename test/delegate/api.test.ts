@@ -25,7 +25,7 @@ async function world(scenario = "ok") {
   const project = addRepo(app, { repoDir: dir, actor: "test" });
   saveBrain(app, { name: "fake-t", kind: "fake", permission: "workspace-write", timeoutSec: 10, inactivitySec: 10, options: { scenario } }, "test");
   const agent = createAgent(app, { name: "web-lead", projectId: project.id, role: "lead", brain: "fake-t" }, "test");
-  const work = createWork(app, { projectId: project.id, title: "웹에서 맡길 일" }, `person:${owner.id}`);
+  const work = createWork(app, { projectId: project.id, title: "웹에서 위임할 일" }, `person:${owner.id}`);
   const ws = await serve(app);
   const o = client(ws, await login(app, ws, owner.id));
   return { app, owner, project, agent, work, ws, o };
@@ -36,7 +36,7 @@ const settle = async (runId: string): Promise<void> => {
   if (d !== null) await d;
 };
 
-test("reject: viewer·구성원 아닌 approver 는 맡길 수 없다(403) — run 이 생기지 않는다", async () => {
+test("reject: viewer·구성원 아닌 approver 는 위임할 수 없다(403) - run 이 생기지 않는다", async () => {
   const { app, ws, work } = await world();
   const viewer = addPerson(app, { name: "보는이", role: "viewer" }, "test");
   const approver = addPerson(app, { name: "남의승인자", role: "approver" }, "test");
@@ -50,7 +50,7 @@ test("reject: viewer·구성원 아닌 approver 는 맡길 수 없다(403) — r
   assert.equal(getWork(app, work.id).status, "todo");
 });
 
-test("reject: 이상한 agentId·repoRoot 는 400, 본 version 이 다르면 409, 없는 일감 404", async () => {
+test("reject: 이상한 agentId·repoRoot 는 400, 본 version 이 다르면 409, 없는 이슈 404", async () => {
   const { o, work } = await world();
   assert.equal((await o.post(`/api/work/${work.id}/delegate`, { agentId: "../x" })).status, 400);
   assert.equal((await o.post(`/api/work/${work.id}/delegate`, { repoRoot: "main" })).status, 400);
@@ -60,7 +60,7 @@ test("reject: 이상한 agentId·repoRoot 는 400, 본 version 이 다르면 409
   assert.equal(((await o.get(`/api/work/${work.id}/runs`)).json as { runs: Run[] }).runs.length, 0);
 });
 
-test("맡기기 → run(refs: 저장소·base·보안 샌드박스 아님) · 일감의 위임 기록 · 끝난 run 멈추기는 409", async () => {
+test("위임 → run(refs: 저장소·base·보안 샌드박스 아님) · 이슈의 위임 기록 · 끝난 run 멈추기는 409", async () => {
   const { o, work, project } = await world("ok");
   const r = await o.post(`/api/work/${work.id}/delegate`, { version: work.version });
   assert.equal(r.status, 200, r.text);
@@ -82,11 +82,11 @@ test("맡기기 → run(refs: 저장소·base·보안 샌드박스 아님) · �
   assert.equal((await o.get("/api/runs/run-zzzzzz-00000000")).status, 404);
 });
 
-test("멈추기: 도는 위임을 웹에서 멈추면 취소로 끝나고 일감은 할 일 · viewer 는 403", async () => {
+test("멈추기: 도는 위임을 웹에서 멈추면 취소로 끝나고 이슈는 할 일 · viewer 는 403", async () => {
   const { app, ws, o, work } = await world("hang");
   const r = (await o.post(`/api/work/${work.id}/delegate`, {})).json as { runId: string; status: string };
   assert.equal(r.status, "running");
-  await waitFor(() => ((app.db.prepare("SELECT refs FROM runs WHERE id = ?").get(r.runId) as { refs: string }).refs.includes('"stage":"brain"')), 20_000, "두뇌 단계");
+  await waitFor(() => ((app.db.prepare("SELECT refs FROM runs WHERE id = ?").get(r.runId) as { refs: string }).refs.includes('"stage":"brain"')), 20_000, "모델 단계");
   const viewer = addPerson(app, { name: "보는이2", role: "viewer" }, "test");
   assert.equal((await client(ws, await login(app, ws, viewer.id)).post(`/api/runs/${r.runId}/cancel`, {})).status, 403);
   const c = await o.post(`/api/runs/${r.runId}/cancel`, {});
@@ -97,7 +97,7 @@ test("멈추기: 도는 위임을 웹에서 멈추면 취소로 끝나고 일감
   assert.equal(getWork(app, work.id).status, "todo");
 });
 
-test("reject: 다른 프로젝트의 owner·구성원 아닌 approver 는 맡기기·멈추기 모두 403 — run·일감이 바뀌지 않는다", async () => {
+test("reject: 다른 프로젝트의 owner·구성원 아닌 approver 는 위임·멈추기 모두 403 - run·이슈가 바뀌지 않는다", async () => {
   const { app, ws, work, project } = await world();
   // 다른 프로젝트의 owner(전체 역할은 approver, 그 프로젝트 구성원 역할은 owner)
   const otherOwner = addPerson(app, { name: "남의주인", role: "approver" }, "test");
@@ -109,7 +109,7 @@ test("reject: 다른 프로젝트의 owner·구성원 아닌 approver 는 맡기
   for (const p of [otherOwner, outsider]) {
     const c = client(ws, await login(app, ws, p.id));
     const d = await c.post(`/api/work/${work.id}/delegate`, {});
-    assert.equal(d.status, 403, `${p.name} 맡기기: ${d.text}`);
+    assert.equal(d.status, 403, `${p.name} 위임: ${d.text}`);
     const k = await c.post(`/api/runs/${running.id}/cancel`, {});
     assert.equal(k.status, 403, `${p.name} 멈추기: ${k.text}`);
   }
@@ -118,7 +118,7 @@ test("reject: 다른 프로젝트의 owner·구성원 아닌 approver 는 맡기
   assert.deepEqual(listRuns(app).filter((r) => r.kind === "delegate").map((r) => r.id), [running.id], "403 인데 run 이 생겼다");
 });
 
-test("reject: CSRF 머리가 없거나 틀리면 맡기기·멈추기는 403 — run 이 생기지 않는다", async () => {
+test("reject: CSRF 머리가 없거나 틀리면 위임·멈추기는 403 - run 이 생기지 않는다", async () => {
   const { app, ws, work, owner, project } = await world();
   const s = await login(app, ws, owner.id);
   const running = startRun(app, { kind: "delegate", projectId: project.id, workItemId: work.id });

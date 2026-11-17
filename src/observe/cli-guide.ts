@@ -59,17 +59,17 @@ export function officialDocUrl(url: string): boolean {
 
 /** 고정 안내 문구 — 읽기 경로·시험 읽기·doctor·API 가 같이 쓴다. */
 export const CLI_TEXT = {
-  missing: (cli: GuidedCli): string => `못 읽음 — ${cli} CLI 필요: 이 PC 에서 ${cli} 를 찾지 못했어요. 공식 문서로 설치한 뒤 로그인하세요(Orbit 은 설치·실행하지 않아요)`,
-  missingEntry: "CLI 실행 파일 또는 python 진입 파일을 못 찾았어요 — .cmd 대신 python.exe -I 진입점을 고정하세요",
-  login: (cli?: GuidedCli): string => `${cli ? `${cli} ` : ""}CLI 로그인이 없거나 만료됐어요 — ${cli ? `${cli} ` : ""}CLI 에서 다시 로그인하세요`,
-  keys: "금고의 클라우드 키가 거절됐거나 만료됐어요 — 금고 키를 확인하세요",
-  sso: "AWS SSO(IAM Identity Center) 세션이 만료됐어요 — aws login 이 아니라 aws sso login 으로 다시 로그인하세요",
+  missing: (cli: GuidedCli): string => `못 읽음 - ${cli} CLI 필요: 이 PC 에서 ${cli} 를 찾지 못했어요. 공식 문서로 설치한 뒤 로그인하세요(Orbit 은 설치·실행하지 않아요)`,
+  missingEntry: "CLI 실행 파일 또는 python 진입 파일을 못 찾았어요 - .cmd 대신 python.exe -I 진입점을 고정하세요",
+  login: (cli?: GuidedCli): string => `${cli ? `${cli} ` : ""}CLI 로그인이 없거나 만료됐어요 - ${cli ? `${cli} ` : ""}CLI 에서 다시 로그인하세요`,
+  keys: "시크릿 저장소의 클라우드 키가 거절됐거나 만료됐어요 - 시크릿 저장소 키를 확인하세요",
+  sso: "AWS SSO(IAM Identity Center) 세션이 만료됐어요 - aws login 이 아니라 aws sso login 으로 다시 로그인하세요",
   // default 방식이 넘긴 이 PC 환경변수 키 — CLI 는 환경변수 키를 로그인한 프로필보다 먼저 쓰므로 aws login 으로는 못 고친다(Codex 델타8).
-  envKeys: "이 PC 환경변수의 AWS 키(AWS_ACCESS_KEY_ID)가 거절됐거나 만료됐어요 — 환경변수 키가 로그인보다 먼저 쓰여서 aws login 으로는 고쳐지지 않아요. 환경변수를 확인하세요",
-  profile: (name?: string): string => `못 읽음 — AWS 프로필을 찾지 못했어요${name ? `(이름: ${name})` : ""}. 이 PC 의 AWS 설정(~/.aws/config)에 그 프로필이 있는지, 원천의 프로필 이름이 맞는지 확인해 주세요`,
-  permission: "읽기 권한이 없어요 — 로그인·키는 받아들여졌지만 이 로그를 읽을 IAM·역할 권한(예: logs:FilterLogEvents)이 없어요. 권한 정책을 확인하세요",
-  unknown: "틀의 python 진입점을 정하면 확인해요",
-  module: "python 모듈 진입점(-m)은 실행하지 않고는 설치 여부를 알 수 없어요 — 시험 읽기 ③ 응답에서 확인해요",
+  envKeys: "이 PC 환경변수의 AWS 키(AWS_ACCESS_KEY_ID)가 거절됐거나 만료됐어요 - 환경변수 키가 로그인보다 먼저 쓰여서 aws login 으로는 고쳐지지 않아요. 환경변수를 확인하세요",
+  profile: (name?: string): string => `못 읽음 - AWS 프로필을 찾지 못했어요${name ? `(이름: ${name})` : ""}. 이 PC 의 AWS 설정(~/.aws/config)에 그 프로필이 있는지, 소스의 프로필 이름이 맞는지 확인해 주세요`,
+  permission: "읽기 권한이 없어요 - 로그인·키는 받아들여졌지만 이 로그를 읽을 IAM·역할 권한(예: logs:FilterLogEvents)이 없어요. 권한 정책을 확인하세요",
+  unknown: "템플릿의 python 진입점을 정하면 확인해요",
+  module: "python 모듈 진입점(-m)은 실행하지 않고는 설치 여부를 알 수 없어요 - 시험 읽기 ③ 응답에서 확인해요",
 } as const;
 
 /** 실패를 문자열이 아닌 코드로 남기는 HOLD — 읽기 경로가 던지고 index.ts 가 Source.problemCode 로 저장한다. */
@@ -156,11 +156,11 @@ export function cliStatus(input: {
   const loginNeeded = input.auth !== "keys" && (authProblem === "login" || authProblem === "sso");
   // 키 거절은 금고 키든 default 방식이 넘긴 이 PC 환경변수 키든 보인다 — 로그인으로는 못 고친다(Codex 델타9).
   const keysRejected = authProblem === "keys";
-  const message = state === "missing" ? `${cli} 를 이 PC 에서 찾지 못했어요 — 공식 문서로 설치한 뒤 로그인하세요(Orbit 은 설치·실행하지 않아요)`
-    : loginNeeded ? (authProblem === "sso" ? "마지막 읽기·시험이 SSO 세션 만료예요 — SSO 로그인 명령으로 다시 로그인하세요" : "마지막 읽기·시험이 로그인 실패예요 — 로그인 명령으로 다시 로그인하세요")
+  const message = state === "missing" ? `${cli} 를 이 PC 에서 찾지 못했어요 - 공식 문서로 설치한 뒤 로그인하세요(Orbit 은 설치·실행하지 않아요)`
+    : loginNeeded ? (authProblem === "sso" ? "마지막 읽기·시험이 SSO 세션 만료예요 - SSO 로그인 명령으로 다시 로그인하세요" : "마지막 읽기·시험이 로그인 실패예요 - 로그인 명령으로 다시 로그인하세요")
     : keysRejected ? (input.auth === "keys" ? CLI_TEXT.keys : CLI_TEXT.envKeys)
     : state === "unknown" ? (moduleEntry(input.program) ? CLI_TEXT.module : CLI_TEXT.unknown)
-    : `${cli} 찾음 — 실행해 보지는 않았어요`;
+    : `${cli} 찾음 - 실행해 보지는 않았어요`;
   return { cli, state, path, installUrl: guide.installUrl, loginCommand, loginNeeded, keysRejected, message };
 }
 

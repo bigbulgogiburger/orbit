@@ -25,7 +25,7 @@ const ui = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.
 
 // ── 서버: 이유 문구 갈래 ──
 
-test("ORB-252 이유 문구: AI 리뷰에 지적이 있으면 \"'지적 없음'\" 이라 하지 않는다 — 실제 게이트", async () => {
+test("ORB-252 이유 문구: AI 리뷰에 지적이 있으면 \"'지적 없음'\" 이라 하지 않는다 - 실제 게이트", async () => {
   const w = await mergeWorld({ check: "pass", review: "findings" });
   const g = await gateOf(w);
   assert.equal(g.verdict, "HOLD");
@@ -55,7 +55,7 @@ test("ORB-252 이유 문구: 승인이 없으면 '승인은 살아 있지만'·'
 
 // ── 서버: 결정 카드가 사람 검토 기록을 안다 ──
 
-test("ORB-252 카드: 사람 검토 기록 뒤 추천이 게이트와 같다 — AI 리뷰 빈틈이 사라지고, 거절 기록이면 추천도 거절", async () => {
+test("ORB-252 카드: 사람 검토 기록 뒤 추천이 게이트와 같다 - AI 리뷰 미확인 항목이 사라지고, 거절 기록이면 추천도 거절", async () => {
   const w = await mergeWorld({ check: "pass", review: "none" });
   const before = await cardState(w.app, w.path, w.s.head, w.s.base);
   assert.equal(before.view?.recommend.answer, "hold");
@@ -65,7 +65,7 @@ test("ORB-252 카드: 사람 검토 기록 뒤 추천이 게이트와 같다 —
   const gh = await gateOf(w);
   assert.deepEqual(gh.reasons, [], "게이트는 리뷰 칸을 사람 검토 기록으로 채운다");
   const after1 = await cardState(w.app, w.path, w.s.head, w.s.base);
-  assert.deepEqual(after1.view?.gaps, [], "게이트는 리뷰가 채워졌다는데 카드는 빈틈이 남았다");
+  assert.deepEqual(after1.view?.gaps, [], "게이트는 리뷰가 채워졌다는데 카드는 미확인 항목이 남았다");
   assert.equal(after1.view?.recommend.answer, "approve");
   assert.match(after1.view?.recommend.reason ?? "", /사람 검토 기록 있음/);
   assert.equal(after1.view?.humans?.[0]?.verdict, "approve");
@@ -79,7 +79,7 @@ test("ORB-252 카드: 사람 검토 기록 뒤 추천이 게이트와 같다 —
   assert.match(rejected.view?.recommend.reason ?? "", /사람 검토에서 거절했어요/);
 });
 
-test("ORB-252 카드(Codex R3): 검사 영수증을 가리키는 거절 검토도 리뷰를 한 기록 — AI 리뷰 빈틈이 없고 추천은 거절", async () => {
+test("ORB-252 카드(Codex R3): 검사 기록을 가리키는 거절 검토도 리뷰를 한 기록 - AI 리뷰 미확인 항목이 없고 추천은 거절", async () => {
   const w = await mergeWorld({ check: "pass", review: "none" });
   const g = await gateOf(w);
   await recordHumanReview(w.app, { projectId: w.projectId, path: w.path, person: w.owner, via: web, seenGateHash: g.gateHash, verdict: "reject", checkedScope: "문제가 있어요" });
@@ -90,7 +90,7 @@ test("ORB-252 카드(Codex R3): 검사 영수증을 가리키는 거절 검토�
   assert.equal(st.view?.recommend.answer, "reject");
 });
 
-test("ORB-252 카드(Codex R3): 카드 화면은 제 답을 보지 않는다 — 답·적용·새 버전 발급에도 화면 해시가 그대로라 방금 받은 카드에 바로 답할 수 있다", async () => {
+test("ORB-252 카드(Codex R3): 카드 화면은 제 답을 보지 않는다 - 답·적용·새 버전 발급에도 화면 해시가 그대로라 방금 받은 카드에 바로 답할 수 있다", async () => {
   const w = await mergeWorld({ check: "pass", review: "clean" });
   const g = await gateOf(w);
   await recordHumanReview(w.app, { projectId: w.projectId, path: w.path, person: w.owner, via: web, seenGateHash: g.gateHash, verdict: "reject", checkedScope: "처음엔 문제로 봤어요" });
@@ -110,7 +110,7 @@ test("ORB-252 카드(Codex R3): 카드 화면은 제 답을 보지 않는다 —
   assert.match(ui("pages/repo.tsx"), /\{noDecision === null && recommendVisible\(st\) && <CardRecommend /);
 });
 
-test("ORB-252 카드(Codex R2): 사람 검토 기록이 없는 카드는 화면이 옛 판과 같다 — 칸도 문구도 그대로라 열린 카드의 화면 해시가 바뀌지 않는다", async () => {
+test("ORB-252 카드(Codex R2): 사람 검토 기록이 없는 카드는 화면이 옛 판과 같다 - 칸도 문구도 그대로라 열린 카드의 화면 해시가 바뀌지 않는다", async () => {
   // 화면 해시는 view 전체(문구 포함)의 지문이다. 옛 판이 내던 칸·글자를 그대로 못 박아, 말투만 바꿔도 열린 카드가 '근거가 바뀌었어요' 로 막히는 회귀를 잡는다.
   const OLD_KEYS = ["schemaVersion", "cardId", "changeId", "question", "repo", "base", "head", "tree", "patchId", "policy", "checks", "ai", "checkedScope", "gaps", "options", "recommend"];
   const n = await mergeWorld({ check: "pass", review: "none" });
@@ -132,21 +132,21 @@ const PASS: MergeGate = {
   evidence: null, checkedOut: null, branches: ["refs/heads/main"], recentMerges: [], mergedRecord: null,
 };
 
-test("ORB-252 거절 판단: GATE_CHANGED·TARGET_MOVED 는 코드 접두 없는 한국어, 보낸 판정이 그대로면 보류로 보이고 병합이 꺼진다 — 새 판정이 오면 풀린다", () => {
-  const t = refusalText("GATE_CHANGED: 화면에서 본 뒤 판정이 바뀌었어요 — 새로 고쳐 다시 확인하세요");
+test("ORB-252 거절 판단: GATE_CHANGED·TARGET_MOVED 는 코드 접두 없는 한국어, 보낸 판정이 그대로면 보류로 보이고 merge 가 꺼진다 - 새 판정이 오면 풀린다", () => {
+  const t = refusalText("GATE_CHANGED: 화면에서 본 뒤 판정이 바뀌었어요 - 새로 고쳐 다시 확인하세요");
   assert.doesNotMatch(t, /GATE_CHANGED|바뀌었다/);
   assert.match(t, /판정이 바뀌었어요/);
-  assert.doesNotMatch(refusalText("TARGET_MOVED: refs/heads/main 가 그 사이 움직였어요 — 바꾸지 않았다. 새로 고쳐 다시 판정하세요"), /TARGET_MOVED/);
+  assert.doesNotMatch(refusalText("TARGET_MOVED: refs/heads/main 가 그 사이 움직였어요 - 바꾸지 않았다. 새로 고쳐 다시 판정하세요"), /TARGET_MOVED/);
   assert.doesNotMatch(refusalText("RECHECK_REQUIRED: 합친 결과 tree 가 판정 때와 달라요"), /RECHECK_REQUIRED/);
   assert.match(refusalText("머지 게이트가 보류다: NO_REVIEW"), /보류예요/);
   assert.match(refusalText("머지 게이트가 보류예요: NO_REVIEW"), /보류예요/);
-  assert.match(refusalText("모르는 거절"), /^모르는 거절 — 판정을 다시 읽었어요$/);
+  assert.match(refusalText("모르는 거절"), /^모르는 거절 - 판정을 다시 읽었어요$/);
 
   const r = { hash: PASS.gateHash, text: t };
   assert.equal(canMerge(PASS), true);
   const held = shownGate(PASS, r)!;
   assert.equal(held.verdict, "HOLD", "거절된 판정을 통과로 보였다");
-  assert.equal(canMerge(held), false, "거절 뒤에도 병합 단추가 켜져 있다");
+  assert.equal(canMerge(held), false, "거절 뒤에도 merge 단추가 켜져 있다");
   assert.equal(PASS.verdict, "PASS", "서버 판정 값 자체를 바꿨다");
   const moved = { ...PASS, gateHash: `sha256:${"b".repeat(64)}`, verdict: "HOLD" as const, reasons: ["TARGET_MOVED"] };
   assert.equal(activeRefusal(moved, r), null, "새 판정이 왔는데 거절이 남았다");
@@ -183,34 +183,34 @@ function renderPanel(gate: MergeGate, states: unknown[], post: (path: string, bo
 }
 const flat = (n: any): any[] => (Array.isArray(n) ? n.flatMap(flat) : n === null || typeof n !== "object" ? [] : [n, ...(n.children ?? []).flatMap(flat)]);
 const textOf = (n: any): string => (Array.isArray(n) ? n.map(textOf).join("") : n === null || n === undefined || typeof n === "boolean" ? "" : typeof n !== "object" ? String(n) : (n.children ?? []).map(textOf).join(""));
-const mergeButton = (tree: any) => flat(tree).find((n) => n.type === "ActionButton" && n.props.confirmLabel === "병합");
+const mergeButton = (tree: any) => flat(tree).find((n) => n.type === "ActionButton" && n.props.confirmLabel === "merge");
 // MergeGatePanel 의 useState 순서: scope, reason, last, refusal
 const REFUSAL_SLOT = 3;
 
-test("ORB-252 화면: 「병합」이 GATE_CHANGED 로 거절되면 그 판정으로 거절을 기억하고 곧바로 다시 읽는다 — 알림은 한국어 이유만", async () => {
+test("ORB-252 화면: 「merge」이 GATE_CHANGED 로 거절되면 그 판정으로 거절을 기억하고 곧바로 다시 읽는다 - 알림은 한국어 이유만", async () => {
   const { tree, sets, reloads } = renderPanel(PASS, [], async () => {
-    throw new Error("GATE_CHANGED: 화면에서 본 뒤 판정이 바뀌었어요 — 새로 고쳐 다시 확인하세요");
+    throw new Error("GATE_CHANGED: 화면에서 본 뒤 판정이 바뀌었어요 - 새로 고쳐 다시 확인하세요");
   });
   const btn = mergeButton(tree);
-  assert.equal(btn.props.disabled, false, "통과 판정인데 병합이 꺼져 있다");
+  assert.equal(btn.props.disabled, false, "통과 판정인데 merge 가 꺼져 있다");
   const frozen = btn.props.freeze();
   await assert.rejects(btn.props.onAct(frozen), (e: Error) => !/GATE_CHANGED|바뀌었다/.test(e.message) && /판정이 바뀌었어요/.test(e.message));
   assert.equal(reloads.length, 1, "거절 뒤 판정을 다시 읽지 않았다");
   assert.equal(JSON.stringify(sets[REFUSAL_SLOT]), JSON.stringify([{ hash: PASS.gateHash, text: refusalText("GATE_CHANGED: x") }]), "거절을 그 판정 해시로 기억하지 않았다");
   // 묶음 B2: 서버 409 거절이면 다시 던진 오류도 409 로 남아 공통 알림(ORB-256)이 「새로 읽기」 단추를 붙인다
-  const conflict = Object.assign(new Error("GATE_CHANGED: 화면에서 본 뒤 판정이 바뀌었어요 — 새로 고쳐 다시 확인하세요"), { status: 409, code: "GATE_CHANGED" });
+  const conflict = Object.assign(new Error("GATE_CHANGED: 화면에서 본 뒤 판정이 바뀌었어요 - 새로 고쳐 다시 확인하세요"), { status: 409, code: "GATE_CHANGED" });
   const c409 = renderPanel(PASS, [], async () => { throw conflict; });
   const b409 = mergeButton(c409.tree);
   await assert.rejects(b409.props.onAct(b409.props.freeze()), (e: Error) => concurrent.isConflictError(e) && /판정이 바뀌었어요/.test(e.message));
 });
 
-test("ORB-252 화면: 거절이 걸린 동안(같은 판정 해시) 칸은 보류·병합 꺼짐·이유와 「판정 다시 읽기」 — 새 판정이면 원래대로", () => {
+test("ORB-252 화면: 거절이 걸린 동안(같은 판정 해시) 칸은 보류·merge 꺼짐·이유와 「판정 다시 읽기」 - 새 판정이면 원래대로", () => {
   const refusal = { hash: PASS.gateHash, text: refusalText("GATE_CHANGED: x") };
   const held = renderPanel(PASS, [undefined, undefined, undefined, refusal], async () => ({}));
   const all = textOf(held.tree);
   assert.match(all, /아직 합치면 안 돼요/);
   assert.doesNotMatch(all, /합쳐도 돼요/);
-  assert.equal(mergeButton(held.tree).props.disabled, true, "거절 뒤에도 병합이 켜져 있다");
+  assert.equal(mergeButton(held.tree).props.disabled, true, "거절 뒤에도 merge 가 켜져 있다");
   assert.match(all, /판정을 다시 확인해야 해요/);
   const again = flat(held.tree).find((n) => n.type === "Button" && /판정 다시 읽기/.test(textOf(n)));
   assert.ok(again, "다시 읽기 단추가 없다");
@@ -223,19 +223,19 @@ test("ORB-252 화면: 거절이 걸린 동안(같은 판정 해시) 칸은 보�
   assert.equal(mergeButton(fresh.tree).props.disabled, false);
 });
 
-test("ORB-252 화면: 사람 검토 기록 요청도 같은 거절 처리, 병합 뒤엔 '빨리 감기로 맞춰요' 안내를 보이지 않고 조사는 '가지가'", () => {
+test("ORB-252 화면: 사람 검토 기록 요청도 같은 거절 처리, merge 뒤엔 '빨리 감기로 맞춰요' 안내를 보이지 않고 조사는 'branch 가'", () => {
   const s = ui("components/merge-gate.tsx");
   assert.match(s, /guard\(f, post\(`\$\{base\}\/human-review`/);
   assert.match(s, /guard\(f, post<MergeResult>\(`\$\{base\}\/merge`/);
   assert.match(s, /\{g\.checkedOut && !merged && !nothing && \(/); // ORB-328: 합칠 것이 없을 때도 숨김(병합 뒤 숨김은 그대로)
   assert.doesNotMatch(s, /\{branch\}<\/b> 가 |\) \} 가 /);
   const merged = renderPanel({ ...PASS, verdict: "HOLD", blockers: [{ code: "ALREADY_MERGED", message: "x" }], checkedOut: { path: "/w", clean: true }, mergedRecord: { targetRef: "refs/heads/main", newOid: "9".repeat(40), at: "2026-11-15T00:00:00Z" } }, [], async () => ({}));
-  assert.doesNotMatch(textOf(merged.tree), /병합하면 그 폴더도/);
+  assert.doesNotMatch(textOf(merged.tree), /merge 하면 그 폴더도/);
 });
 
 // ── 화면: 결정 카드 ──
 
-test("ORB-252 결정할 변경 없음: 병합된 변경·빈 변경(base = head)", () => {
+test("ORB-252 결정할 변경 없음: merge 된 변경·빈 변경(base = head)", () => {
   assert.equal(decision.noDecisionOf({ head: "a", base: "b" }, true), "merged");
   assert.equal(decision.noDecisionOf({ head: "a", base: "a" }, false), "empty");
   assert.equal(decision.noDecisionOf({ head: "a", base: "b" }, false), null);
@@ -272,11 +272,11 @@ function renderRepo(view: Record<string, unknown>, extra: Record<string, unknown
 }
 const VIEW = {
   question: "이 변경을 머지해도 되는지 정해 주세요", base: "a".repeat(40), head: "b".repeat(40), tree: "c", policy: { source: "base", fingerprint: "p" },
-  recommend: { answer: "hold", reason: "빈틈이 1개 있어요 — 먼저 메워 주세요" }, checks: { state: "PASS", reasons: [] }, ai: { state: "NOT_RUN", findings: [], total: 0 },
+  recommend: { answer: "hold", reason: "미확인 항목이 1개 있어요 - 먼저 메워 주세요" }, checks: { state: "PASS", reasons: [] }, ai: { state: "NOT_RUN", findings: [], total: 0 },
   checkedScope: [], gaps: ["AI 리뷰가 없어요"], options: [{ answer: "approve", label: "승인", effect: "x" }],
 };
 
-test("ORB-252 화면: 빈 변경(base = head)엔 「결정 카드 받기」·추천·빈틈이 없고 '결정할 변경이 없어요'", () => {
+test("ORB-252 화면: 빈 변경(base = head)엔 「결정 카드 받기」·추천·미확인 항목이 없고 '결정할 변경이 없어요'", () => {
   const normal = textOf(renderRepo(VIEW));
   assert.match(normal, /결정 카드 받기/);
   const empty = textOf(renderRepo({ ...VIEW, base: VIEW.head }));
@@ -300,7 +300,7 @@ test("ORB-252 E-09: 새 커밋으로 옛 답이 효력을 잃었으면 카드가
   assert.match(t, /그 답은 이 변경에 쓰이지 않아요/);
 });
 
-test("ORB-252 E-10: 열린 카드가 내가 보내지 않은 사이 답해지면 '다른 곳에서 먼저 답했어요' — 내가 보낸 답·다른 카드는 아님", () => {
+test("ORB-252 E-10: 열린 카드가 내가 보내지 않은 사이 답해지면 '다른 곳에서 먼저 답했어요' - 내가 보낸 답·다른 카드는 아님", () => {
   const open = { cardId: "c", version: 1, answered: false };
   const answered = { cardId: "c", version: 1, answered: true };
   assert.equal(decision.answeredElsewhere(open, answered, false), true);
@@ -318,7 +318,7 @@ test("ORB-252 E-10: 열린 카드가 내가 보내지 않은 사이 답해지면
   assert.match(s, /sentByMe\.current = true;\n\s+return post\(`\$\{base\}\/card\/answer`/);
 });
 
-test("ORB-252 C-14: 주소의 base 가 커밋 id 가 아니면(base=main) 말없이 버리지 않고 안내 — 범위는 기본으로", () => {
+test("ORB-252 C-14: 주소의 base 가 커밋 id 가 아니면(base=main) 말없이 버리지 않고 안내 - 범위는 기본으로", () => {
   const h = "b".repeat(40);
   assert.deepEqual(decision.repoRangeOf(h, "main"), {});
   assert.match(decision.rangeProblemOf(h, "main") ?? "", /주소의 base 를 읽지 못했어요/);
@@ -329,5 +329,5 @@ test("ORB-252 C-14: 주소의 base 가 커밋 id 가 아니면(base=main) 말없
   assert.equal(decision.rangeProblemOf(h, "a".repeat(40)), null);
   assert.equal(decision.rangeProblemOf(null, null), null);
   assert.match(ui("app.tsx"), /rangeProblem=\{rangeProblemOf\(r\.query\.get\("head"\), r\.query\.get\("base"\)\)\}/);
-  assert.match(textOf(renderRepo(VIEW, {}, "주소의 base 를 읽지 못했어요 — x")), /주소의 base 를 읽지 못했어요/);
+  assert.match(textOf(renderRepo(VIEW, {}, "주소의 base 를 읽지 못했어요 - x")), /주소의 base 를 읽지 못했어요/);
 });

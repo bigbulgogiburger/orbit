@@ -40,7 +40,7 @@ function payloadOf(app: App, sourceId: string, workId: string, action: Action, r
 }
 export function proposeAction(app: App, sourceId: string, workId: string, name: unknown, reason: string, actor: string): Approval {
   const s = getSource(app, sourceId);
-  if (s.connection.kind !== "ssh") throw new OrbitError("FORBIDDEN", "AWS 는 읽기만 해요 — 바꾸기·배포 없음");
+  if (s.connection.kind !== "ssh") throw new OrbitError("FORBIDDEN", "AWS 는 읽기만 해요 - 바꾸기·배포 없음");
   const action = actionsFor(app, sourceId).find((a) => a.name === name);
   if (!action) return bad();
   const cleanReason = safeLog(reason, secretValues(app.env)).slice(0, 500);
@@ -51,9 +51,9 @@ function actionStale(app: App, a: Approval): string | null {
   try {
     const s = getSource(app, String(a.payload.sourceId));
     const w = getWork(app, String(a.payload.workId));
-    if (w.projectId !== a.projectId || s.projectId !== a.projectId || getProject(app, s.projectId).archived || ["done", "cancelled"].includes(w.status)) return "프로젝트 또는 일감이 닫혔어요";
+    if (w.projectId !== a.projectId || s.projectId !== a.projectId || getProject(app, s.projectId).archived || ["done", "cancelled"].includes(w.status)) return "프로젝트 또는 이슈가 닫혔어요";
     const action = actionsFor(app, s.id).find((x) => x.id === a.payload.actionId);
-    if (!action || JSON.stringify(payloadOf(app, s.id, w.id, action, String(a.payload.reason))) !== JSON.stringify(a.payload)) return "명령·서버·행동 틀이 바뀌었어요";
+    if (!action || JSON.stringify(payloadOf(app, s.id, w.id, action, String(a.payload.reason))) !== JSON.stringify(a.payload)) return "명령·서버·액션 템플릿이 바뀌었어요";
     if (approvalViewHash(a) !== a.viewHash) return "카드 화면 해시가 바뀌었어요";
     const latest = one<{ id: string }>(app.db, "SELECT id FROM approvals WHERE card_id = ? ORDER BY version DESC LIMIT 1", a.cardId);
     if (latest?.id !== a.id) return "새 카드가 있어요";
@@ -61,7 +61,7 @@ function actionStale(app: App, a: Approval): string | null {
     return null;
   } catch { return "행동 대상을 확인하지 못했어요"; }
 }
-registerApprovalKind("observe-action", { label: "서버 행동(한 번)", expireWhenStale: true, staleReason: actionStale, apply: () => "사람 승인이 적용됐어요. 아직 실행하지 않았어요 — 카드의 '한 번 실행' 을 누르면 모두 멈춤·예산을 다시 보고 한 번만 실행해요." });
+registerApprovalKind("observe-action", { label: "서버 행동(한 번)", expireWhenStale: true, staleReason: actionStale, apply: () => "사람 승인이 적용됐어요. 아직 실행하지 않았어요 - 카드의 '한 번 실행' 을 누르면 모두 멈춤·예산을 다시 보고 한 번만 실행해요." });
 
 export async function executeAction(app: App, approvalId: string): Promise<{ status: string; result: string }> {
   ensureObserve(app);
@@ -73,11 +73,11 @@ export async function executeAction(app: App, approvalId: string): Promise<{ sta
     if (stale) throw new OrbitError("HOLD", stale);
     if (!a.answeredBy || !canApprove(app, a.answeredBy, a.projectId)) throw new OrbitError("FORBIDDEN", "답한 사람의 권한이 없어졌어요");
     const had = executionOf(app, approvalId);
-    if (had) return { status: had.status, result: `이미 한 번 실행했어요 — ${had.result ?? "아직 실행 중이에요"}` };
+    if (had) return { status: had.status, result: `이미 한 번 실행했어요 - ${had.result ?? "아직 실행 중이에요"}` };
     source = getSource(app, String(a.payload.sourceId));
     action = actionsFor(app, source.id).find((x) => x.id === a.payload.actionId)!;
     const check = admit(app, { kind: "observe-action", trigger: "auto", projectId: source.projectId, agentId: source.agentId });
-    if (!check.ok && check.code === "ESTOP") throw new OrbitError("HOLD", "모두 멈춤(ESTOP) 중이라 실행하지 않았어요 — 풀고 다시 눌러 주세요");
+    if (!check.ok && check.code === "ESTOP") throw new OrbitError("HOLD", "모두 멈춤(ESTOP) 중이라 실행하지 않았어요 - 풀고 다시 눌러 주세요");
     if (!check.ok) throw new OrbitError("HOLD", `${check.code}: ${check.reason}`);
     runId = startRun(app, { kind: "manual", projectId: source.projectId, agentId: source.agentId, workItemId: String(a.payload.workId), refs: { observe: true, approvalId, connection: "ssh" }, leaseSec: 120 }).id;
     // Claim before I/O; a crash after this point is ambiguous and is never automatically retried.
@@ -113,15 +113,15 @@ const OLD_UNKNOWN = "실행 결과 모름"; // ORB-250 전: 모든 실패를 fai
  * 끊김·시간 초과·출력 상한·ssh 자체 실패(255)·그 밖 모르는 것은 "모름". 서버 말은 가린 첫 줄만, 호스트·비밀은 sshRead 가 가렸다.
  */
 function outcomeOf(e: unknown, l: SshLaunch | null): { status: string; result: string } {
-  const why = e instanceof OrbitError ? e.message.replace(/^못 읽음 — /, "") : "연결을 준비하다 멈췄어요";
-  if (l === null) return { status: "not-run", result: `실행하지 않았어요 — ${why}. ${AGAIN} — 고친 뒤 새 카드를 받아 주세요` };
-  if (!l.started) return { status: "not-run", result: `실행하지 않았어요 — ssh 를 띄우지 못했어요. ${AGAIN} — 고친 뒤 새 카드를 받아 주세요` };
-  if (e instanceof OrbitError && /sudo 비밀번호/.test(e.message)) return { status: "not-run", result: `실행하지 않았어요 — 서버의 sudo 가 비밀번호를 요구했어요(비밀번호 없는 sudo 만 써요). 관측 사용자에게 이 명령의 비밀번호 없는 sudo 를 허용한 뒤 새 카드를 받아 주세요` };
+  const why = e instanceof OrbitError ? e.message.replace(/^못 읽음 [—-] /, "") : "연결을 준비하다 멈췄어요";
+  if (l === null) return { status: "not-run", result: `실행하지 않았어요 - ${why}. ${AGAIN} - 고친 뒤 새 카드를 받아 주세요` };
+  if (!l.started) return { status: "not-run", result: `실행하지 않았어요 - ssh 를 띄우지 못했어요. ${AGAIN} - 고친 뒤 새 카드를 받아 주세요` };
+  if (e instanceof OrbitError && /sudo 비밀번호/.test(e.message)) return { status: "not-run", result: `실행하지 않았어요 - 서버의 sudo 가 비밀번호를 요구했어요(비밀번호 없는 sudo 만 써요). 모니터링 사용자에게 이 명령의 비밀번호 없는 sudo 를 허용한 뒤 새 카드를 받아 주세요` };
   if (!l.timedOut && !l.truncated && !l.note && typeof l.exitCode === "number" && l.exitCode !== 0 && l.exitCode !== 255) {
     const perm = /permission denied|not permitted|access denied|authentication is required|interactive authentication|must be root|are you root|권한/i.test(l.line);
-    return { status: "failed", result: `실행했지만 실패했어요(종료 코드 ${l.exitCode})${l.line ? ` — 서버: ${l.line}` : ""}${perm ? " — 관측 사용자 권한이 모자라 보여요. 연결 설정에서 sudo 를 켜거나 서버에서 권한을 준 뒤 새 카드를 받아 주세요" : ""}` };
+    return { status: "failed", result: `실행했지만 실패했어요(종료 코드 ${l.exitCode})${l.line ? ` - 서버: ${l.line}` : ""}${perm ? " - 모니터링 사용자 권한이 모자라 보여요. 연결 설정에서 sudo 를 켜거나 서버에서 권한을 준 뒤 새 카드를 받아 주세요" : ""}` };
   }
-  return { status: "unknown", result: `결과 모름 — 연결이 끊기거나 시간이 다 돼 서버에서 됐는지 알 수 없어요. ${AGAIN} — 서버에서 직접 확인해 주세요` };
+  return { status: "unknown", result: `결과 모름 - 연결이 끊기거나 시간이 다 돼 서버에서 됐는지 알 수 없어요. ${AGAIN} - 서버에서 직접 확인해 주세요` };
 }
 export type ExecutionView = { approvalId: string; runId: string | null; status: string; result: string | null };
 const viewOf = (r: { approval_id: string; run_id: string | null; status: string; result: string | null }): ExecutionView => ({
@@ -208,7 +208,7 @@ function readInstructions(source: Source, slots: unknown): string {
     default: throw new OrbitError("HOLD", "모르는 원천 종류");
   }
 }
-const DIAG_NOT_JSON = "진단 두뇌의 답이 JSON 한 객체가 아니에요 → 보류";
+const DIAG_NOT_JSON = "진단 모델의 답이 JSON 한 객체가 아니에요 → 보류";
 // skills jsonAnswer 와 같은 규칙: 답 전체가 JSON 객체 하나이거나 답 전체가 ```json(또는 ```) 울타리 한 덩어리일 때만 받는다.
 // 설명글 속 JSON 은 꺼내지 않는다(자료·지시 섞임 방지). 답 원문은 오류에 싣지 않는다.
 function diagnosisAnswer(text: string): Record<string, unknown> {
@@ -257,13 +257,13 @@ export async function diagnose(app: App, workId: string, sourceId: string, trigg
       if (!agentId || getAgent(app, agentId).projectId !== s.projectId || !canWork(getAgent(app, agentId))) throw new OrbitError("HOLD", "같은 프로젝트의 활성 수리 에이전트가 없어요");
       const brain = getAgent(app, agentId).brain;
       const opsBrain = operationsBrain();
-      if (!opsBrain || !operationsWake()) throw new OrbitError("HOLD", "진단 두뇌 또는 wake 점유 기능이 없어요");
+      if (!opsBrain || !operationsWake()) throw new OrbitError("HOLD", "진단 모델 또는 wake 점유 기능이 없어요");
       opsBrain.check(app, agentId);
       const a = admit(app, { kind: "observe-diagnose", trigger, projectId: s.projectId, agentId, brain, workItemId: workId });
       if (!a.ok) throw new OrbitError("HOLD", `${a.code}: ${a.reason}`);
       d.runId = startRun(app, { kind: "manual", projectId: s.projectId, workItemId: workId, agentId, brain, refs: { observe: true, operation: "diagnosis" }, leaseSec: 900 }).id;
       wakeId = operationsWake()!.begin(app, { projectId: s.projectId, workItemId: workId, agentId, version: work.version, runId: d.runId, trigger });
-      if (!wakeId || !checkoutWork(app, workId, d.runId, agentId)) throw new OrbitError("CONFLICT", "진단 일감이 이미 점유됐어요");
+      if (!wakeId || !checkoutWork(app, workId, d.runId, agentId)) throw new OrbitError("CONFLICT", "진단 이슈가 이미 점유됐어요");
       d.status = "running";
       run(app.db, "INSERT INTO observe_diagnostics VALUES (?, ?, ?, ?, ?, ?)", id, workId, sourceId, d.runId, d.status, JSON.stringify(d.data));
     });
@@ -285,7 +285,7 @@ export async function diagnose(app: App, workId: string, sourceId: string, trigg
         else for (const key of ["in", "out", "cacheRead", "cacheWrite"] as const) totals[key] += reply.usage[key];
         usd = usd !== null && reply.costUsd !== null ? usd + reply.costUsd : null;
       }
-      if (!reply.ok) throw new OrbitError("HOLD", "진단 두뇌의 답을 확인하지 못했어요");
+      if (!reply.ok) throw new OrbitError("HOLD", "진단 모델의 답을 확인하지 못했어요");
       const raw = diagnosisAnswer(reply.text);
       if (!Array.isArray(raw.reads) || raw.reads.length > 3 || typeof raw.summary !== "string" || raw.summary.length > 2000 ||
         (raw.codeChange !== undefined && typeof raw.codeChange !== "boolean")) return bad();
@@ -302,7 +302,7 @@ export async function diagnose(app: App, workId: string, sourceId: string, trigg
         const c = obj(p);
         return { kind: c.kind, pattern: c.pattern, start: c.start, end: c.end };
         }
-        default: throw new OrbitError("HOLD", "모르는 원천 종류");
+        default: throw new OrbitError("HOLD", "모르는 소스 종류");
         }
       });
       let action: { name: string; reason: string } | undefined;
@@ -330,7 +330,7 @@ export async function diagnose(app: App, workId: string, sourceId: string, trigg
         if (c.kind !== "cloudwatch" || typeof c.pattern !== "string" || c.pattern.length > 1000 || !Number.isSafeInteger(c.start) || !Number.isSafeInteger(c.end) || Number(c.start) < 0 || Number(c.end) > app.now().getTime() || Number(c.start) >= Number(c.end) || Number(c.end) - Number(c.start) > 3600_000) return bad();
         return c;
         }
-        default: throw new OrbitError("HOLD", "모르는 원천 종류");
+        default: throw new OrbitError("HOLD", "모르는 소스 종류");
         }
       });
       const proposal = maskStrings({ reads, summary: raw.summary, action, codeChange: raw.codeChange }, credentials.values);
@@ -342,7 +342,7 @@ export async function diagnose(app: App, workId: string, sourceId: string, trigg
         const beforeLaunch = (): void => {
           const a = admit(app, { kind: "observe-diagnose", trigger, projectId: s.projectId, agentId: agent.id, brain: agent.brain, runId: d.runId });
           if (!a.ok) throw new OrbitError("HOLD", `${a.code}: ${a.reason}`);
-          if (tpl && enabledTemplate(app, s.id).id !== tpl.id) throw new OrbitError("HOLD", "켜진 틀이 바뀌었어요");
+          if (tpl && enabledTemplate(app, s.id).id !== tpl.id) throw new OrbitError("HOLD", "켜진 템플릿이 바뀌었어요");
         };
         let output: string;
         try { // 읽지 못한 읽기도 제안·이유를 자료로 남긴다(ORB-159). 다음으로 갈지는 아래 catch 가 정한다(ORB-162).
@@ -368,11 +368,11 @@ export async function diagnose(app: App, workId: string, sourceId: string, trigg
             beforeLaunch));
           break;
         }
-        default: throw new OrbitError("HOLD", "모르는 원천 종류");
+        default: throw new OrbitError("HOLD", "모르는 소스 종류");
         }
         } catch (e) {
           const why = e instanceof OrbitError ? e.message : "진단 답 또는 실행을 확인하지 못했어요 → 보류";
-          d.data.rounds.push({ proposal: proposal.reads[i], result: `읽지 못한 읽기 ${JSON.stringify(proposal.reads[i]).slice(0, 300)} — ${why}`.slice(0, 4000) }); // GUARD:orb159-failed-round
+          d.data.rounds.push({ proposal: proposal.reads[i], result: `읽지 못한 읽기 ${JSON.stringify(proposal.reads[i]).slice(0, 300)} - ${why}`.slice(0, 4000) }); // GUARD:orb159-failed-round
           // 서버가 끝까지 돌고 종료 코드로 거절·실패를 알린 SSH 읽기는 이 자료를 남긴 채 같은 상한 안에서 다음 읽기·라운드로 간다(ORB-162).
           // 시간·출력 상한·끝 모름·종료 코드 모름·ssh 자체 실패·입장 검사 실패는 그 자리에서 보류한다.
           if (s.connection.kind === "ssh" && e instanceof OrbitError && typeof e.detail.serverExit === "number") { refused++; continue; } // GUARD:orb162-continue
@@ -384,13 +384,13 @@ export async function diagnose(app: App, workId: string, sourceId: string, trigg
       if (action && refused === 0) { // 읽지 못한 읽기가 생긴 진단은 보류로 끝나므로 새 행동 카드를 내지 않는다(ORB-162). GUARD:orb162-no-action
         d.data.approvalId = proposeAction(app, sourceId, workId, action.name, proposal.action!.reason, `agent:${agent.id}`).id;
       }
-      if (proposal.codeChange === true) d.data.summary += "\n코드 수정은 기존 저장소 맡기기 → 직접 검사 → AI 리뷰 → 결정 카드 → 로컬 머지 게이트에서 진행하세요.";
+      if (proposal.codeChange === true) d.data.summary += "\n코드 수정은 기존 저장소 위임 → 직접 검사 → AI 리뷰 → 결정 카드 → 로컬 머지 게이트에서 진행하세요.";
       if (commands.length === 0) break;
       if (round === 2) d.data.summary += "\n3라운드 상한에 닿았어요. 마지막 읽기 결과는 자료로 남기고 여기서 멈췄어요.";
     }
     if (refused > 0) { // 실패는 HOLD — 두뇌 요약·읽은 자료는 남기되 진단은 보류로 끝낸다(ORB-162). GUARD:orb162-held
       d.status = "skipped";
-      const note = `읽지 못한 읽기 ${refused}개가 있어 보류로 끝냈어요 — 진단 결과 자료에서 이유를 보세요.`;
+      const note = `읽지 못한 읽기 ${refused}개가 있어 보류로 끝냈어요 - 진단 결과 자료에서 이유를 보세요.`;
       // 실제로 읽은 결과가 하나도 없으면 두뇌 요약은 확인되지 않은 추측이라 보류 화면에 올리지 않는다(ORB-159 결정과 같음).
       d.data.summary = readOk > 0 ? `${note}\n${d.data.summary}` : note; // GUARD:orb162-guess
       notify(app, { projectId: s.projectId, kind: "observe.diagnosis", severity: "warn", title: "진단을 건너뛰었어요", body: note, ref: `#/work/${workId}`, dedupeKey: `diag-skip:${workId}:${note.slice(0, 80)}` });

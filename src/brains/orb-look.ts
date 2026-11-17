@@ -17,8 +17,8 @@ export async function suggestOrbLook(app: App, id: string, input: { prompt?: unk
   const prompt = text(input.prompt, "꾸미기 설명", { max: 300 });
   if (/<|>|(?:https?:|data:|javascript:|url\s*\()/i.test(prompt)) throw new OrbitError("BAD_INPUT", "꾸미기 설명은 주소·그림 코드 없는 평범한 글로 적어 주세요");
   const agent = getAgent(app, id);
-  const name = input.brain === undefined ? agent.brain : text(input.brain, "두뇌", { max: 40 });
-  if (!/^[a-z][a-z0-9_-]{0,39}$/.test(name)) throw new OrbitError("BAD_INPUT", "두뇌 이름 모양이 아니에요");
+  const name = input.brain === undefined ? agent.brain : text(input.brain, "모델", { max: 40 });
+  if (!/^[a-z][a-z0-9_-]{0,39}$/.test(name)) throw new OrbitError("BAD_INPUT", "모델 이름 모양이 아니에요");
   const profile = getBrain(app, name);
   // ORB-234: 증명 대신 "바꿀 수 없게" — 빈 폴더·읽기 전용·noTools 로 돌리고, 도구 흔적이 오면 결과를 버린다.
   if (!noToolChat(profile)) throw new OrbitError("HOLD", noToolChatRefusal("오브 꾸미기"));
@@ -67,7 +67,7 @@ export async function suggestOrbLook(app: App, id: string, input: { prompt?: unk
     return { look };
   } catch {
     // 공급자 오류·JSON 오류에도 답 원문을 붙이지 않는다.
-    throw new OrbitError("HOLD", "정해진 오브 모양을 받지 못했어요. 다시 맡겨 주세요");
+    throw new OrbitError("HOLD", "정해진 오브 모양을 받지 못했어요. 다시 위임해 주세요");
   } finally {
     // unavailable + 사용량 없음은 실행 전 막힘이다. 원장의 brainNotCalled 판정을 보존한다.
     const notCalled = result?.outcome === "unavailable" && result.usage === null;

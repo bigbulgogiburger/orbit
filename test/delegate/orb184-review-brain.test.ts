@@ -21,16 +21,16 @@ async function delegated(w: ReturnType<typeof world>) {
   return { run, gate };
 }
 
-test("ORB-184 에이전트에 리뷰 두뇌를 고르면 위임 run 에 리뷰 id 가 남고 머지 게이트에 NO_REVIEW 가 없다", async () => {
+test("ORB-184 에이전트에 리뷰 모델을 고르면 위임 run 에 리뷰 id 가 남고 머지 게이트에 NO_REVIEW 가 없다", async () => {
   const w = world({ reviewBrain: null, reviewProfile: (home) => writeStructuredAgent(home, "claude-json", claudeOut({ result: '{"findings":[]}' })) });
   const saved = updateAgent(w.app, w.agent.id, getAgent(w.app, w.agent.id).version, { reviewBrain: "fake" }, `person:${w.owner.id}`);
   assert.equal(saved.reviewBrain, "fake");
   const { run, gate } = await delegated(w);
-  assert.equal((run.refs.reviewIds as string[] | undefined)?.length, 1, "고른 리뷰 두뇌가 돌지 않았다");
+  assert.equal((run.refs.reviewIds as string[] | undefined)?.length, 1, "고른 리뷰 모델이 돌지 않았다");
   assert.equal(gate.reasons.includes("NO_REVIEW"), false, gate.reasons.join(","));
 });
 
-test("ORB-184 안 고르면 AI 리뷰 없이 돌고 머지 게이트는 NO_REVIEW 로 막는다 — 자동 기본값 없음", async () => {
+test("ORB-184 안 고르면 AI 리뷰 없이 돌고 머지 게이트는 NO_REVIEW 로 막는다 - 자동 기본값 없음", async () => {
   const w = world({ reviewBrain: null });
   const { run, gate } = await delegated(w);
   assert.equal(run.refs.reviewIds, undefined, "고르지 않았는데 리뷰가 돌았다");
@@ -38,7 +38,7 @@ test("ORB-184 안 고르면 AI 리뷰 없이 돌고 머지 게이트는 NO_REVIE
   assert.ok(gate.reasons.includes("NO_REVIEW"), gate.reasons.join(","));
 });
 
-test("ORB-184 reject: 없는 리뷰 프로필 이름은 저장되지 않는다 — 에이전트가 그대로다", () => {
+test("ORB-184 reject: 없는 리뷰 프로필 이름은 저장되지 않는다 - 에이전트가 그대로다", () => {
   const w = world({ reviewBrain: null });
   const before = getAgent(w.app, w.agent.id);
   assert.throws(() => updateAgent(w.app, w.agent.id, before.version, { reviewBrain: "no-such-profile" }, "test"), (e) => e instanceof OrbitError && e.code === "BAD_INPUT");

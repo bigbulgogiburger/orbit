@@ -93,7 +93,7 @@ test("listAudit: 새 기록이 먼저 오고, subject 로 거르고, 한도를 �
   assert.deepEqual(listAudit(app, { subject: "none" }), []);
 });
 
-test("listAudit: 한도는 1~1000 으로 잘린다 — 0·음수는 1줄, 1000 넘게 달라도 1000줄", () => {
+test("listAudit: 한도는 1~1000 으로 잘린다 - 0·음수는 1줄, 1000 넘게 달라도 1000줄", () => {
   const { app } = fresh();
   tx(app.db, () => {
     for (let i = 0; i < 1005; i++) audit(app, "a", "x.do", "bulk");

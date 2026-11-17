@@ -17,15 +17,15 @@ const EMPTY_PROJECT: NeedAction = { label: "빈 프로젝트 만들기", create:
 
 /** 프로젝트가 하나도 없을 때 — 저장소를 붙이면 프로젝트가 생기고, 저장소 없이 빈 프로젝트도 된다. */
 export const NEED_PROJECT: Need = {
-  text: "먼저 프로젝트가 필요해요 — 저장소를 붙이면 프로젝트가 같이 생기고, 저장소 없이 빈 프로젝트를 만들어도 돼요.",
+  text: "먼저 프로젝트가 필요해요 - 저장소를 붙이면 프로젝트가 같이 생기고, 저장소 없이 빈 프로젝트를 만들어도 돼요.",
   actions: [REPO, EMPTY_PROJECT],
 };
 
 /** #/work 빈 칸 — 제목 아래 할 일 설명과 「새 일감」이 꺼진 이유(ORB-320 15, 다른 빈 칸처럼 제목 + 설명). */
 export const WORK_NEED_PROJECT = {
-  title: "일감을 만들려면 먼저 프로젝트가 필요해요",
+  title: "이슈를 만들려면 먼저 프로젝트가 필요해요",
   hint: "저장소를 붙이면 프로젝트가 같이 생기고, 저장소 없이 빈 프로젝트를 만들어도 돼요.",
-  why: "프로젝트가 있어야 일감을 만들 수 있어요",
+  why: "프로젝트가 있어야 이슈를 만들 수 있어요",
 } as const;
 
 /** 관측 원천 더하기 1단계 — 프로젝트와 그 프로젝트의 일하는(active) 에이전트가 있어야 고를 수 있다. */
@@ -33,10 +33,10 @@ export function observeNeed(projects: readonly P[], agents: readonly A[], projec
   if (projects.length === 0) return NEED_PROJECT;
   const active = agents.filter((a) => a.status === "active" && a.projectId !== null && projects.some((p) => p.id === a.projectId));
   if (active.length === 0) {
-    return { text: "먼저 관측을 맡을 에이전트가 필요해요 — 프로젝트에 에이전트를 하나 만들어 주세요.", actions: [{ label: "에이전트 만들기", create: "agent", ...(projectId === "" ? {} : { preset: { projectId } }) }] };
+    return { text: "먼저 모니터링을 맡을 에이전트가 필요해요 - 프로젝트에 에이전트를 하나 만들어 주세요.", actions: [{ label: "에이전트 만들기", create: "agent", ...(projectId === "" ? {} : { preset: { projectId } }) }] };
   }
   if (projectId !== "" && !active.some((a) => a.projectId === projectId)) {
-    return { text: "이 프로젝트에는 일하는 에이전트가 없어요 — 다른 프로젝트를 고르거나 이 프로젝트에 에이전트를 만들어 주세요.", actions: [{ label: "이 프로젝트에 에이전트 만들기", create: "agent", preset: { projectId } }] };
+    return { text: "이 프로젝트에는 일하는 에이전트가 없어요 - 다른 프로젝트를 고르거나 이 프로젝트에 에이전트를 만들어 주세요.", actions: [{ label: "이 프로젝트에 에이전트 만들기", create: "agent", preset: { projectId } }] };
   }
   return null;
 }
@@ -59,7 +59,7 @@ export function projectsEmptyHint(canRepo: boolean, canProject: boolean, why: st
  */
 export const onlyClosedWork = (items: readonly { status: string }[], statusFilter: string): boolean =>
   statusFilter === "" && items.length > 0 && items.every((w) => w.status === "done" || w.status === "cancelled"); // GUARD:orb329-only-closed
-export const ONLY_CLOSED_WORK = { title: "열린 일감이 없어요", hint: "끝났거나 취소한 일감만 있어요 — 아래 접힌 줄에서 볼 수 있어요. 새 일을 시키려면 일감을 만들어요." };
+export const ONLY_CLOSED_WORK = { title: "열린 이슈가 없어요", hint: "끝났거나 취소한 이슈만 있어요 - 아래 접힌 줄에서 볼 수 있어요. 새 일을 시키려면 이슈를 만들어요." };
 
 /** 정기 점검 더하기(ORB-312 7) — 프로젝트가 없으면 '고르세요'뿐인 칸 대신 관측 1단계와 같은 안내와 단추(저장소 붙이기·빈 프로젝트 만들기). */
 export const routineNeed = (projects: readonly P[]): Need | null => (projects.length === 0 ? NEED_PROJECT : null);
@@ -69,8 +69,8 @@ export const routineNeed = (projects: readonly P[]): Need | null => (projects.le
  * (카드 받기 칸 deployNeed 와 같은 말). 대상이 정말 없을 때만 「배포 대상 추가」 안내.
  */
 export function deployTargetsEmpty(offTargets: number, canConfigure: boolean): { title: string; hint: string } {
-  if (offTargets > 0) return { title: "켜진 배포 대상이 없어요", hint: canConfigure ? `아래 '꺼진 대상 ${offTargets}개'에서 다시 켜고 대상 확인을 해 주세요. 다른 Jenkins job 이면 「배포 대상 추가」를 써요.` : `꺼진 대상이 ${offTargets}개 있어요 — 다시 켜는 일은 이 프로젝트를 관리하는 사람에게 부탁해 주세요.` }; // GUARD:orb317-off-empty
-  return { title: "아직 배포 대상이 없어요", hint: canConfigure ? "칸 머리의 「배포 대상 추가」를 눌러 Jenkins 주소와 job 을 넣고, 사용자 이름·토큰을 저장한 뒤 대상 확인을 눌러요." : "배포 대상은 이 프로젝트를 관리하는 사람이 더해요." };
+  if (offTargets > 0) return { title: "켜진 배포 대상이 없어요", hint: canConfigure ? `아래 '꺼진 대상 ${offTargets}개'에서 다시 켜고 대상 확인을 해 주세요. 다른 Jenkins job 이면 「배포 대상 추가」를 써요.` : `꺼진 대상이 ${offTargets}개 있어요 - 다시 켜는 일은 이 프로젝트를 관리하는 사람에게 부탁해 주세요.` }; // GUARD:orb317-off-empty
+  return { title: "아직 배포 대상이 없어요", hint: canConfigure ? "칸 머리의 「배포 대상 추가」를 눌러 Jenkins 주소와 job 을 넣고, 사용자 이름·토큰을 저장한 뒤 대상 확인을 눌러요." : "배포 대상은 이 프로젝트를 관리하는 사람이 추가해요." };
 }
 
 /** 프로젝트 화면의 배포 대상 칸 — 「배포 대상 추가」 양식과 「꺼진 대상」 접힘(같은 화면에서 펼치고 초점, ORB-292). */
@@ -87,20 +87,20 @@ export const deployListId = (projectId: string): string => `deploy-list-${projec
 export function deployNeed(usableTargets: number, liveTargets: number, repos: number, projectId: string, o: { offTargets?: number; here?: boolean; manage?: boolean } = {}): Need | null {
   const settingsHref = `#/projects/${encodeURIComponent(projectId)}`;
   // 대상을 더하거나 켤 수 없는 사람(ORB-244)에게는 할 수 없는 단추 대신 누구에게 부탁할지.
-  if (o.manage === false && repos > 0 && usableTargets === 0) return { text: liveTargets === 0 ? "켜진 배포 대상이 없어요 — 배포 대상은 이 프로젝트를 관리하는 사람이 더하거나 다시 켜요. 그분께 부탁해 주세요." : "쓸 수 있는 배포 대상이 없어요 — 대상 확인은 이 프로젝트를 관리하는 사람이 해요. 그분께 부탁해 주세요.", actions: [] };
+  if (o.manage === false && repos > 0 && usableTargets === 0) return { text: liveTargets === 0 ? "켜진 배포 대상이 없어요 - 배포 대상은 이 프로젝트를 관리하는 사람이 더하거나 다시 켜요. 그분께 부탁해 주세요." : "쓸 수 있는 배포 대상이 없어요 - 대상 확인은 이 프로젝트를 관리하는 사람이 해요. 그분께 부탁해 주세요.", actions: [] };
   const go = (label: string, focus: string): NeedAction => (o.here === true ? { label, focus } : { label, href: settingsHref });
   const where = o.here === true ? "위 배포 대상 칸" : "프로젝트 화면의 배포 대상 칸";
-  if (repos === 0) return { text: "먼저 이 프로젝트에 저장소가 필요해요 — 배포 카드는 저장소의 확정 커밋을 고정해요.", actions: [{ label: "저장소 붙이기", create: "repo", preset: { projectId } }] };
-  if (liveTargets === 0 && (o.offTargets ?? 0) > 0) return { text: `켜진 배포 대상이 없어요 — ${where}에서 꺼진 대상을 다시 켜고 대상 확인을 해 주세요.`, actions: [go("꺼진 대상 보기", deployOffId(projectId))] };
-  if (liveTargets === 0) return { text: `아직 배포 대상이 없어요 — ${where}에서 Jenkins 배포 대상을 먼저 더해 주세요.`, actions: [go("배포 대상 추가", deployAddId(projectId))] };
-  if (usableTargets === 0) return { text: `쓸 수 있는 배포 대상이 없어요 — ${where}에서 대상을 확인(대상 확인·사용)해 주세요.`, actions: [o.here === true ? { label: "배포 대상 보기", focus: deployListId(projectId) } : { label: "배포 대상 보러 가기", href: settingsHref }] };
+  if (repos === 0) return { text: "먼저 이 프로젝트에 저장소가 필요해요 - 배포 카드는 저장소의 확정 커밋을 고정해요.", actions: [{ label: "저장소 붙이기", create: "repo", preset: { projectId } }] };
+  if (liveTargets === 0 && (o.offTargets ?? 0) > 0) return { text: `켜진 배포 대상이 없어요 - ${where}에서 꺼진 대상을 다시 켜고 대상 확인을 해 주세요.`, actions: [go("꺼진 대상 보기", deployOffId(projectId))] };
+  if (liveTargets === 0) return { text: `아직 배포 대상이 없어요 - ${where}에서 Jenkins 배포 대상을 먼저 추가해 주세요.`, actions: [go("배포 대상 추가", deployAddId(projectId))] };
+  if (usableTargets === 0) return { text: `쓸 수 있는 배포 대상이 없어요 - ${where}에서 대상을 확인(대상 확인·사용)해 주세요.`, actions: [o.here === true ? { label: "배포 대상 보기", focus: deployListId(projectId) } : { label: "배포 대상 보러 가기", href: settingsHref }] };
   return null;
 }
 
 /** 홈 머리 한 줄(볼 일이 0건일 때) — 에이전트가 하나도 없으면 "지켜보고 있어요" 대신 첫 세팅 안내(ORB-247). 은퇴도 "있음"(첫 세팅과 같은 기준). */
 export const quietLead = (agents: number): string =>
   agents === 0
-    ? "아직 일하는 에이전트가 없어요. 아래 첫 세팅을 따라 두뇌·예산·저장소·에이전트를 차례로 준비해요."
+    ? "아직 일하는 에이전트가 없어요. 아래 첫 세팅을 따라 모델·예산·저장소·에이전트를 차례로 준비해요."
     : "지금은 사람이 볼 일이 없어요. 에이전트들이 대신 지켜보고 있어요.";
 
 /**
@@ -109,7 +109,7 @@ export const quietLead = (agents: number): string =>
  */
 export function runsEmpty(agents: readonly Pick<A, "status">[], brainsRaw: unknown): { title: string; hint: string; action: NeedAction } {
   if (agents.some((a) => a.status !== "retired")) {
-    return { title: "실행 기록이 없어요", hint: "담당 에이전트가 깨어나 일하면 여기에 남아요 — 언제 깨어나는지는 하트비트에서 볼 수 있어요.", action: { label: "하트비트로", href: "#/heartbeat" } };
+    return { title: "실행 기록이 없어요", hint: "담당 에이전트가 깨어나 일하면 여기에 남아요 - 언제 깨어나는지는 하트비트에서 볼 수 있어요.", action: { label: "하트비트로", href: "#/heartbeat" } };
   }
   const { action, hint } = agentAction(brainsRaw);
   return { title: "아직 일하는 에이전트가 없어요", hint: hint ?? "에이전트를 만들면 깨어나 일한 기록이 여기에 남아요.", action };
@@ -136,4 +136,4 @@ export function agentAction(brainsRaw: unknown, projectId?: string): { action: N
 
 /** 일감 담당 칸 '앞 일감 X …' 뒤 글 — 앞에 여럿이면 몇 개인지(ORB-329 덧붙임 3). ahead 는 첫 차례를 포함한 앞 일감 수(1 이하면 없음). */
 export const pickupAheadText = (ahead: number | undefined): string =>
-  ahead !== undefined && ahead > 1 ? `부터 앞에 할 일 ${ahead}개가 먼저 집혀요 — 그다음 차례예요(한 번에 하나씩 · 담당은 그대로)` : "다음 차례예요(한 번에 하나씩 · 담당은 그대로)"; // GUARD:orb329-ahead-text
+  ahead !== undefined && ahead > 1 ? `부터 앞에 할 일 ${ahead}개가 먼저 집혀요 - 그다음 차례예요(한 번에 하나씩 · 담당은 그대로)` : "다음 차례예요(한 번에 하나씩 · 담당은 그대로)"; // GUARD:orb329-ahead-text

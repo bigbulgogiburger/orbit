@@ -18,7 +18,7 @@ import { decide, gateOf, mergeWorld, oidOf, web } from "./helpers.ts";
 
 after(cleanup);
 
-test("ORB79-R3 구조: 최종 ref 쓰기부터 관측·감사 기록까지 await가 없다", () => {
+test("ORB79-R3 구조: 최종 ref 쓰기부터 모니터링·감사 기록까지 await가 없다", () => {
   const source = readFileSync(new URL("../../src/merge/merge.ts", import.meta.url), "utf8");
   const start = source.indexOf("req.beforeRef?.();"), end = source.indexOf("return recordMerge(", start);
   assert.ok(start >= 0 && end > start);
@@ -26,7 +26,7 @@ test("ORB79-R3 구조: 최종 ref 쓰기부터 관측·감사 기록까지 await
   assert.doesNotMatch(source, /async function (?:verifyRefWrite|recordMerge)\b/);
 });
 
-test("ORB79-R3 종료: 5초 drain을 넘는 쓰기도 ref·관측·감사가 DB 종료 전에 함께 남는다", async t => {
+test("ORB79-R3 종료: 5초 drain을 넘는 쓰기도 ref·모니터링·감사가 DB 종료 전에 함께 남는다", async t => {
   const s = await cardScenario({ check: "pass", review: "clean" });
   const d = await startDaemon({ home: s.home, port: 0, env: {}, log: () => {} });
   const owner = addPerson(d.app, { name: "owner" }, "test"), project = addRepo(d.app, { repoDir: s.dir, actor: "test" });
@@ -79,7 +79,7 @@ test("ORB79-R3 종료: 5초 drain을 넘는 쓰기도 ref·관측·감사가 DB 
   }
 });
 
-test("ORB79-R3 종료: 쓰기 시작 전에 종료하면 대상 ref와 관측이 모두 없다", async () => {
+test("ORB79-R3 종료: 쓰기 시작 전에 종료하면 대상 ref와 모니터링이 모두 없다", async () => {
   const w = await mergeWorld(); await decide(w); const gate = await gateOf(w);
   await assert.rejects(runForApp(w.app, () => mergeNow(w.app, { projectId: w.projectId, path: w.path, person: w.owner, seenGateHash: gate.gateHash, via: web, beforeRef: () => beginShutdown(w.app) })), /종료 중/);
   assert.equal(oidOf(w.path, "refs/heads/main"), w.s.base);

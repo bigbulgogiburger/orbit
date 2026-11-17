@@ -13,7 +13,7 @@ export function only(v: Record<string, unknown>, keys: string[]): void {
   if (Object.keys(v).some(k => !keys.includes(k))) throw new OrbitError("BAD_INPUT", "알 수 없는 배포 입력 칸");
 }
 export function owner(app: App, personId: string): void {
-  if (getPerson(app, personId).role !== "owner") throw new OrbitError("FORBIDDEN", "전체 owner만 배포 대상·금고를 설정해요"); // GUARD:deploy-owner
+  if (getPerson(app, personId).role !== "owner") throw new OrbitError("FORBIDDEN", "전체 owner만 배포 대상·시크릿 저장소를 설정해요"); // GUARD:deploy-owner
 }
 export function ensureDeploy(app: App): void {
   migrate(app.db, "deploy", [
@@ -48,7 +48,7 @@ export function parseSpec(input: Record<string, unknown>): TargetSpec {
   if (u.username || u.password || u.search || u.hash || /%(?:2f|5c|2e)/i.test(u.pathname)) throw new OrbitError("BAD_INPUT", "URL 자격·쿼리·우회 경로 금지");
   if (t.kind === "https" ? u.protocol !== "https:" : u.protocol !== "http:" || u.hostname !== "127.0.0.1" || !u.port) throw new OrbitError("BAD_INPUT", "HTTPS 또는 소유한 loopback SSH 터널만 지원해요");
   const job = text(input.job, "job", { max: 200 });
-  if (job.split("/").some(p => !/^[A-Za-z0-9_ .-]+$/.test(p) || p === "." || p === "..")) throw new OrbitError("BAD_INPUT", "job 경로는 '/' 로 나눈 이름(영문·숫자·_ . - 와 띄어쓰기)만 쓸 수 있고 '.'·'..'·빈 조각은 안 돼요 — 예: folder/job");
+  if (job.split("/").some(p => !/^[A-Za-z0-9_ .-]+$/.test(p) || p === "." || p === "..")) throw new OrbitError("BAD_INPUT", "job 경로는 '/' 로 나눈 이름(영문·숫자·_ . - 와 띄어쓰기)만 쓸 수 있고 '.'·'..'·빈 조각은 안 돼요 - 예: folder/job");
   const rules = input.parameters ?? {};
   if (typeof rules !== "object" || !rules || Array.isArray(rules) || Object.keys(rules).length > 20) throw new OrbitError("BAD_INPUT", "파라미터 규칙 오류");
   for (const [k, v] of Object.entries(rules)) {
@@ -64,7 +64,7 @@ export function parseSpec(input: Record<string, unknown>): TargetSpec {
   const artifact = input.artifact == null || input.artifact === "" ? null : text(input.artifact, "artifact", { max: 200 });
   if (artifact && artifact.split("/").some(p => !/^[A-Za-z0-9_.-]+$/.test(p) || p === ".." || p === ".")) throw new OrbitError("BAD_INPUT", "artifact 경로 오류");
   return { name: text(input.name, "대상 이름", { max: 80 }), projectId: text(input.projectId, "프로젝트"), endpoint: u.href.replace(/\/$/, ""), job,
-    transport: t.kind === "https" ? { kind: "https" } : { kind: "ssh-tunnel", sourceId: text(t.sourceId, "SSH 원천") },
+    transport: t.kind === "https" ? { kind: "https" } : { kind: "ssh-tunnel", sourceId: text(t.sourceId, "SSH 소스") },
     parameters: JSON.parse(JSON.stringify(rules)) as TargetSpec["parameters"], artifact };
 }
 export function getTarget(app: App, id: string): Target {
@@ -101,13 +101,13 @@ export function assertTunnelSource(app: App, spec: TargetSpec): void {
   let snap: string | undefined;
   try { snap = deployTunnelProvider()?.snapshot(app, spec.transport.sourceId, spec.projectId); }
   catch (e) { if (!(e instanceof OrbitError)) throw e; }
-  if (!snap) throw new OrbitError("BAD_INPUT", "SSH 원천을 찾지 못했거나 아직 호스트 키를 확인하지 않았어요 — 서버 관측에서 원천을 먼저 확인해 주세요");
+  if (!snap) throw new OrbitError("BAD_INPUT", "SSH 소스를 찾지 못했거나 아직 호스트 키를 확인하지 않았어요 - 서버 모니터링에서 소스를 먼저 확인해 주세요");
 }
 const nameKey = (name: string): string => name.trim().normalize("NFC").toLowerCase();
 /** 같은 프로젝트 안 같은 이름(앞뒤 공백·대소문자 무시, 꺼진 대상 포함)이 있으면 거절한다(ORB-222). exceptId 는 이름을 바꾸는 대상 자신. */
 export function assertNameFree(app: App, projectId: string, name: string, exceptId?: string): void {
   const taken = targets(app, projectId).find(t => t.id !== exceptId && nameKey(t.name) === nameKey(name));
-  if (taken) throw new OrbitError("CONFLICT", `이 프로젝트에 '${taken.name}' 이름의 배포 대상이 이미 있어요${taken.archived ? "(꺼진 대상)" : ""} — 그 대상을 쓰거나 다른 이름을 정해 주세요`);
+  if (taken) throw new OrbitError("CONFLICT", `이 프로젝트에 '${taken.name}' 이름의 배포 대상이 이미 있어요${taken.archived ? "(꺼진 대상)" : ""} - 그 대상을 쓰거나 다른 이름을 정해 주세요`);
 }
 export function createTarget(app: App, input: Record<string, unknown>, personId: string): Target {
   owner(app, personId); ensureDeploy(app); const spec = parseSpec(input); getProject(app, spec.projectId);
@@ -124,7 +124,7 @@ export function targetHash(app: App, t: Target): string {
 }
 export const jobPath = (t: Target): string => new URL(t.endpoint).pathname.replace(/\/$/, "") + "/job/" + t.job.split("/").map(encodeURIComponent).join("/job/");
 export const jobIdentity = (t:Target):string => hash([t.id,t.projectId,new URL(t.endpoint).origin,jobPath(t),t.transport.kind,t.transport.kind==="ssh-tunnel"?t.transport.sourceId:null]);
-const TRANSPORT_CHANGED="TRANSPORT_IDENTITY_CHANGED: 운반 정체가 바뀌었거나 확인되지 않아 조정할 수 없어요. 전체 owner가 결과 모름을 확인하고 잠금을 풀어 주세요.";
+const TRANSPORT_CHANGED="TRANSPORT_IDENTITY_CHANGED: 연결 방식 정체가 바뀌었거나 확인되지 않아 조정할 수 없어요. 전체 owner가 결과 모름을 확인하고 잠금을 풀어 주세요.";
 export function transportIdentity(app:App,t:Target):string {
   const u=new URL(t.endpoint);
   if(t.transport.kind==="https")return hash(["https",u.origin]);

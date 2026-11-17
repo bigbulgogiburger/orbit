@@ -13,7 +13,7 @@ const H = (c: string): string => c.repeat(40);
 
 // ── A. 카드의 효력 표시 ──
 
-test("ORB-194-A: 신원 확인된 승인만 '효력 있음' — 확인 못 했거나(false) 값이 없거나(null·undefined·'unknown') 모르면 '적용됨 · 효력 없음'과 이유 한 줄", () => {
+test("ORB-194-A: 신원 확인된 승인만 '효력 있음' - 확인 못 했거나(false) 값이 없거나(null·undefined·'unknown') 모르면 '적용됨 · 효력 없음'과 이유 한 줄", () => {
   assert.equal(decision.isEffective(ver({})), true, "대조: 확인된 승인은 효력 있음");
   assert.equal(decision.cardStatusOf(ver({}), "H1").kind, "effective");
   for (const identityVerified of [false, null, undefined, "unknown"] as unknown as boolean[]) {
@@ -32,7 +32,7 @@ test("ORB-194-A: 신원 확인된 승인만 '효력 있음' — 확인 못 했�
   }
 });
 
-test("ORB-194-A: 신원 미확인 거절은 게이트처럼 효력 있음(막음) — 값이 없어도 같고, 이유 줄에 신원 미확인을 말한다", () => {
+test("ORB-194-A: 신원 미확인 거절은 게이트처럼 효력 있음(막음) - 값이 없어도 같고, 이유 줄에 신원 미확인을 말한다", () => {
   for (const identityVerified of [false, null, undefined, "unknown"] as unknown as boolean[]) {
     const v = ver({ answer: "reject", identityVerified });
     assert.equal(decision.isEffective(v), true, String(identityVerified));
@@ -79,7 +79,7 @@ test("ORB-194-A: 신원 미확인 답을 적용하는 확인창·알림·접수 
 
 // ── B. 위임 후보 카드 링크 ──
 
-test("ORB-194-B: 일감의 카드 링크는 후보 범위(head·base)를 붙이고, 저장소 화면이 그 범위로 읽는다", () => {
+test("ORB-194-B: 이슈의 카드 링크는 후보 범위(head·base)를 붙이고, 저장소 화면이 그 범위로 읽는다", () => {
   const repo = "#/projects/prj-1/repos/root-1";
   const href = decision.candidateCardHref(repo, H("a"), H("b"));
   assert.equal(href, `${repo}?head=${H("a")}&base=${H("b")}`);
@@ -87,14 +87,14 @@ test("ORB-194-B: 일감의 카드 링크는 후보 범위(head·base)를 붙이�
   assert.deepEqual(decision.repoRangeOf(q.get("head"), q.get("base")), { head: H("a"), base: H("b") });
 });
 
-test("ORB-194-B: 범위를 모르면 링크를 만들지 않는다 — 기본 변경을 그 카드인 척 열지 않는다", () => {
+test("ORB-194-B: 범위를 모르면 링크를 만들지 않는다 - 기본 변경을 그 카드인 척 열지 않는다", () => {
   const repo = "#/projects/prj-1/repos/root-1";
   for (const [head, base] of [[null, H("b")], [H("a"), null], ["abc", H("b")], [H("a"), "main"], [null, null]] as const) {
     assert.equal(decision.candidateCardHref(repo, head, base), null, `${head} ${base}`);
   }
 });
 
-test("ORB-194-B: 일감 화면이 후보 링크 함수를 쓰고, 범위 없는 옛 링크가 남아 있지 않다", () => {
+test("ORB-194-B: 이슈 화면이 후보 링크 함수를 쓰고, 범위 없는 옛 링크가 남아 있지 않다", () => {
   const work = read("ui/src/pages/work.tsx");
   assert.match(work, /candidateCardHref\(`#\/projects\/\$\{enc\(w\.projectId\)\}\/repos\/\$\{enc\(root\)\}`, commit, strOf\(r\.refs\.base\)\)/);
   assert.match(work, /\{cardHref !== null && \(\s*<a href=\{cardHref\}/);
@@ -130,36 +130,36 @@ function gate(o: Partial<merge.MergeGate> = {}): merge.MergeGate {
 }
 const record = { targetRef: "refs/heads/main", newOid: H("d"), at: "2026-11-10T00:00:00.000Z" };
 
-test("ORB-194-C: 서버가 준 '이 head 의 병합 기록' + ALREADY_MERGED 일 때만 '합쳤어요' 상태다", () => {
+test("ORB-194-C: 서버가 준 '이 head 의 merge 기록' + ALREADY_MERGED 일 때만 '합쳤어요' 상태다", () => {
   assert.deepEqual(merge.mergedStateOf(gate({ mergedRecord: record })), record);
 });
 
-test("ORB-194-C: 기록이 없거나 모르거나 판정이 어긋나면 지금처럼 보류 — 화면이 추측하지 않는다", () => {
-  assert.equal(merge.mergedStateOf(gate()), null, "ALREADY_MERGED 만으로는(빈 변경·Orbit 밖 병합) 합쳤다고 하지 않는다");
+test("ORB-194-C: 기록이 없거나 모르거나 판정이 어긋나면 지금처럼 보류 - 화면이 추측하지 않는다", () => {
+  assert.equal(merge.mergedStateOf(gate()), null, "ALREADY_MERGED 만으로는(빈 변경·Orbit 밖 merge) 합쳤다고 하지 않는다");
   assert.equal(merge.mergedStateOf(gate({ mergedRecord: null })), null);
-  assert.equal(merge.mergedStateOf(gate({ mergedRecord: record, blockers: [] })), null, "기록만 있고 지금 대상 가지에 없으면(되돌린 가지) 합쳤다고 하지 않는다");
-  assert.equal(merge.mergedStateOf(gate({ mergedRecord: { ...record, targetRef: "refs/heads/release" } })), null, "다른 가지의 기록");
+  assert.equal(merge.mergedStateOf(gate({ mergedRecord: record, blockers: [] })), null, "기록만 있고 지금 대상 branch 에 없으면(되돌린 branch) 합쳤다고 하지 않는다");
+  assert.equal(merge.mergedStateOf(gate({ mergedRecord: { ...record, targetRef: "refs/heads/release" } })), null, "다른 branch 의 기록");
   assert.equal(merge.mergedStateOf(gate({ mergedRecord: record, verdict: "PASS" })), null, "통과 판정과 모순되면 합쳤다고 하지 않는다");
   assert.equal(merge.mergedStateOf(null), null);
   assert.equal(merge.mergedStateOf(undefined), null);
 });
 
-test("ORB-194-C: 합친 상태에서도 병합 단추는 꺼져 있고, 판정 값은 그대로 보류다", () => {
+test("ORB-194-C: 합친 상태에서도 merge 단추는 꺼져 있고, 판정 값은 그대로 보류다", () => {
   const g = gate({ mergedRecord: record });
   assert.equal(merge.canMerge(g), false);
   assert.equal(g.verdict, "HOLD");
 });
 
-test("ORB-194-C: 칸 맨 위는 합친 상태를 먼저 보이고(병합 commit·시각), 경고는 접힌 보조 정보로 내린다", () => {
+test("ORB-194-C: 칸 맨 위는 합친 상태를 먼저 보이고(merge commit·시각), 경고는 접힌 보조 정보로 내린다", () => {
   const s = read("ui/src/components/merge-gate.tsx");
   assert.match(s, /const merged = mergedStateOf\(g\);/);
-  assert.match(s, /merged \? "합쳤어요" : pass \? "합쳐도 돼요" : nothing \? "합칠 것이 없어요" : "아직 합치면 안 돼요"/, "병합 기록이 없으면 그대로 보류 문구(합칠 것이 없으면 그렇게 — ORB-318)");
+  assert.match(s, /merged \? "합쳤어요" : pass \? "합쳐도 돼요" : nothing \? "합칠 것이 없어요" : "아직 합치면 안 돼요"/, "merge 기록이 없으면 그대로 보류 문구(합칠 것이 없으면 그렇게 - ORB-318)");
   assert.match(s, /k=\{merged \? "succeeded" : pass \? "PASS" : "HOLD"\}/);
   assert.match(s, /<IdChip id=\{merged\.newOid\}/);
   assert.match(s, /<When iso=\{merged\.at\}/);
   // 병합 기록이 있으면 접고, 합칠 것이 없는 변경(기록 없음)도 접는다(ORB-318) — 그 밖에는 그대로 펼친다
   assert.match(s, /\{merged \? \(\s*<details[^>]*>\s*<summary[^>]*>[\s\S]*?\{warnings\}<\/div>\s*<\/details>\s*\) : nothing \? \([\s\S]*?<details[^>]*data-testid="nothing-to-merge"[\s\S]*?\{warnings\}<\/div>\s*<\/details>\s*<\/>\s*\) : \(\s*warnings\s*\)\}/);
-  assert.match(s, /disabled=\{!canMerge\(g\)\}/, "병합 단추 조건은 그대로");
+  assert.match(s, /disabled=\{!canMerge\(g\)\}/, "merge 단추 조건은 그대로");
   const summary = /<summary[^>]*>([\s\S]*?)<\/summary>/.exec(s)?.[1] ?? "";
   assert.match(summary, /합친 뒤에 남은 안내/);
 });

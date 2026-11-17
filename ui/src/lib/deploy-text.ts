@@ -5,7 +5,7 @@ import { nextSteps, type NextStep } from "./plain.ts";
 const BUDGET_TEXT: Record<string, string> = {
   BUDGET_UNSET: "예산이 정해지지 않아 배포하지 않았어요. 예산 화면에서 한도를 정하거나 '무제한'을 골라 주세요.",
   BUDGET_HARD: "예산 한도에 닿아 배포하지 않았어요. 예산 화면에서 사용량을 보고, 한도를 올리는 카드로 다시 열어 주세요.",
-  BUDGET_UNPRICED: "가격을 모르는 사용량이 지금 예산 창(하루·한 달, UTC 기준)에 있어 배포하지 않았어요 — 모르는 금액을 0원으로 치지 않아요. 예산 화면에서 어떤 실행인지 확인해 주세요.",
+  BUDGET_UNPRICED: "가격을 모르는 사용량이 지금 예산 창(하루·한 달, UTC 기준)에 있어 배포하지 않았어요 - 모르는 금액을 0원으로 치지 않아요. 예산 화면에서 어떤 실행인지 확인해 주세요.",
   BUDGET_UNSETTLED: "아직 끝나지 않았거나 정산되지 않은 실행이 있어 배포하지 않았어요. 그 실행이 끝난 뒤 다시 해 주세요(예산 화면에서 볼 수 있어요).",
   BUDGET_RESERVED: "지금 도는 실행까지 세면 실행 횟수 한도가 차서 배포하지 않았어요. 예산 화면에서 한도를 확인해 주세요.",
   BUDGET_UNKNOWN_USAGE: "사용량을 모르는 실행이 이 예산 창에 있어 배포하지 않았어요. 예산 화면에서 확인해 주세요.",
@@ -15,42 +15,42 @@ const BUDGET_TEXT: Record<string, string> = {
 const DEPLOY_ERROR_TEXT: Record<string, string> = {
   // 연결·인증
   JENKINS_UNREACHABLE: "Jenkins 에 연결하지 못했어요. 주소와 네트워크(또는 SSH 터널)를 확인한 뒤 대상 확인을 다시 해 주세요.",
-  TUNNEL_UNAVAILABLE: "SSH 터널을 열지 못해 Jenkins 에 연결하지 못했어요. 터널 원천의 연결 상태를 확인한 뒤 대상 확인을 다시 해 주세요.",
-  TUNNEL_CONNECT_TIMEOUT: "SSH 터널이 제때 열리지 않았어요. 터널 원천 서버가 켜져 있는지 확인한 뒤 다시 해 주세요.",
+  TUNNEL_UNAVAILABLE: "SSH 터널을 열지 못해 Jenkins 에 연결하지 못했어요. 터널 소스의 연결 상태를 확인한 뒤 대상 확인을 다시 해 주세요.",
+  TUNNEL_CONNECT_TIMEOUT: "SSH 터널이 제때 열리지 않았어요. 터널 소스 서버가 켜져 있는지 확인한 뒤 다시 해 주세요.",
   TUNNEL_FORWARDING_DENIED: "SSH 서버가 포트 전달(터널)을 허용하지 않았어요. 서버의 sshd 설정(AllowTcpForwarding)을 확인해 주세요.",
   TUNNEL_PROVIDER_MISSING: "SSH 터널 기능이 켜져 있지 않아요. Orbit 을 다시 시작한 뒤 다시 해 주세요.",
-  SSH_SOURCE_CHANGED: "터널에 쓰는 SSH 원천 설정이 바뀌었어요. 대상 확인을 다시 해 주세요.",
-  SSH_SOURCE_UNVERIFIED: "터널에 쓸 SSH 원천을 확인하지 못했어요. 관측 화면에서 원천의 서버 지문을 확인한 뒤 대상 확인을 다시 해 주세요.",
+  SSH_SOURCE_CHANGED: "터널에 쓰는 SSH 소스 설정이 바뀌었어요. 대상 확인을 다시 해 주세요.",
+  SSH_SOURCE_UNVERIFIED: "터널에 쓸 SSH 소스를 확인하지 못했어요. 모니터링 화면에서 소스의 서버 지문을 확인한 뒤 대상 확인을 다시 해 주세요.",
   HTTP_TIMEOUT: "Jenkins 가 제때 답하지 않았어요. 주소와 네트워크(또는 SSH 터널)를 확인해 주세요.",
   TRANSPORT_REJECTED: "이 주소로는 보낼 수 없어요(HTTPS 또는 등록한 SSH 터널만 돼요). 연결 설정의 주소를 확인해 주세요.",
   TRANSPORT_CLOSED: "Jenkins 연결이 중간에 끊겼어요. 보냈는지 모르면 '상태 다시 확인'으로 알아봐 주세요.",
-  TRANSPORT_IDENTITY_CHANGED: "운반 정체(HTTPS 주소 또는 SSH 터널)가 확인 때와 달라졌어요. 연결 설정을 저장한 뒤 대상 확인을 다시 해 주세요.",
-  URL_CREDENTIALS_REJECTED: "Jenkins 주소에 사용자 이름·비밀번호를 넣을 수 없어요. 주소에서 빼고 금고에 넣어 주세요.",
+  TRANSPORT_IDENTITY_CHANGED: "연결 방식 정체(HTTPS 주소 또는 SSH 터널)가 확인 때와 달라졌어요. 연결 설정을 저장한 뒤 대상 확인을 다시 해 주세요.",
+  URL_CREDENTIALS_REJECTED: "Jenkins 주소에 사용자 이름·비밀번호를 넣을 수 없어요. 주소에서 빼고 시크릿 저장소에 넣어 주세요.",
   REQUEST_PATH_REJECTED: "Jenkins 요청 경로가 안전하지 않아 보내지 않았어요. job 이름을 확인해 주세요.",
   REDIRECT_REJECTED: "Jenkins 가 다른 주소로 넘기라고 답해 따라가지 않았어요. 연결 설정의 주소가 Jenkins 의 실제 주소인지 확인해 주세요.",
   RESPONSE_LIMIT: "Jenkins 의 답이 너무 커서 읽지 않았어요. 주소·job 이 맞는지 확인해 주세요.",
   RESPONSE_ENCODING_INVALID: "Jenkins 의 답을 읽을 수 없었어요. 주소가 Jenkins 인지 확인해 주세요.",
   JENKINS_RESPONSE_INVALID: "Jenkins 의 답 모양이 예상과 달라요. 주소·job 이 맞는지 확인해 주세요.",
-  AUTH_REJECTED: "Jenkins 가 사용자 이름이나 토큰을 받아들이지 않았어요. 금고에 넣은 값을 확인해 주세요.",
+  AUTH_REJECTED: "Jenkins 가 사용자 이름이나 토큰을 받아들이지 않았어요. 시크릿 저장소에 넣은 값을 확인해 주세요.",
   PERMISSION_DENIED_OR_TOKEN_REVOKED: "Jenkins 가 이 계정의 권한이 부족하거나 토큰이 취소됐다고 답했어요. 계정에 job 읽기·빌드 권한이 있는지와 토큰을 확인해 주세요.",
-  CREDENTIALS_MISSING: "금고에 Jenkins 사용자 이름이나 토큰이 비어 있어요. 연결 설정에서 넣어 주세요.",
-  CREDENTIALS_UNAVAILABLE: "금고에서 Jenkins 사용자 이름·토큰을 읽지 못했어요. 이 PC 금고 상태를 확인해 주세요.",
-  VAULT_UNAVAILABLE: "금고를 쓸 수 없어요. 이 PC 금고 상태를 확인해 주세요.",
+  CREDENTIALS_MISSING: "시크릿 저장소에 Jenkins 사용자 이름이나 토큰이 비어 있어요. 연결 설정에서 넣어 주세요.",
+  CREDENTIALS_UNAVAILABLE: "시크릿 저장소에서 Jenkins 사용자 이름·토큰을 읽지 못했어요. 이 PC 시크릿 저장소 상태를 확인해 주세요.",
+  VAULT_UNAVAILABLE: "시크릿 저장소를 쓸 수 없어요. 이 PC 시크릿 저장소 상태를 확인해 주세요.",
   // 대상·job 설정
   JOB_CONFIG_UNVERIFIED: "대상 설정을 확인하지 못했어요. 대상 확인을 먼저 해 주세요.",
   STALE_JOB_CONFIG: "대상 확인 뒤 Jenkins job 설정이 바뀌었어요. 맞게 바꾼 거라면 '이대로 다시 확인'을 눌러 주세요(전체 owner).",
-  RESERVED_PARAMETER_UNDECLARED: "Jenkins job 에 ORBIT_DEPLOYMENT_ID·ORBIT_COMMIT 문자열 파라미터가 하나씩 선언돼 있지 않아요. job 설정에 더한 뒤 대상 확인을 다시 해 주세요.",
+  RESERVED_PARAMETER_UNDECLARED: "Jenkins job 에 ORBIT_DEPLOYMENT_ID·ORBIT_COMMIT 문자열 파라미터가 하나씩 선언돼 있지 않아요. job 설정에 추가한 뒤 대상 확인을 다시 해 주세요.",
   TARGET_UNAVAILABLE: "배포 대상이 꺼져 있거나 아직 확인되지 않았어요. 설정에서 대상 확인·사용을 눌러 주세요.",
   TARGET_UNRESOLVED: "이 대상에 아직 끝나지 않았거나 결과를 모르는 배포가 있어요. 그 배포를 '상태 다시 확인'하거나, 결과 모름으로 잠금을 푼 뒤 다시 해 주세요.",
   TARGET_SETTINGS_LOCKED: "진행 중이거나 결과를 모르는 배포가 있어 연결 설정을 바꿀 수 없어요. 그 배포가 끝난 뒤 바꿔 주세요.",
   SETTINGS_CHANGED: "카드를 받은 뒤 배포 대상 설정이 바뀌었어요. 배포 카드를 새로 받아 주세요.",
   JOB_IDENTITY_CHANGED: "배포를 보낸 뒤 대상의 Jenkins 주소나 job 이 바뀌어 결과를 맞출 수 없어요. 전체 owner 가 결과 모름으로 잠금을 풀어 주세요.",
   FIXED_PARAMETER_CHANGED: "고정된 파라미터 값을 바꿀 수 없어요. 대상의 허용 파라미터 규칙을 확인해 주세요.",
-  SECRET_IN_CARD: "카드 내용에 금고의 비밀 값이 들어 있어 카드를 만들지 않았어요. 이유·증거·파라미터에서 토큰을 빼 주세요.",
+  SECRET_IN_CARD: "카드 내용에 시크릿 저장소의 비밀 값이 들어 있어 카드를 만들지 않았어요. 이유·증거·파라미터에서 토큰을 빼 주세요.",
   // 커밋·카드
   COMMIT_NOT_ON_REMOTE: "고른 커밋이 원격에 올라가 있지 않아요. git push 한 뒤 카드를 새로 받아 주세요.",
-  COMMIT_UNVERIFIED: "배포 가지의 커밋을 읽지 못했어요. 가지 이름과 저장소를 확인해 주세요.",
-  STALE_COMMIT: "카드를 받은 뒤 배포 가지의 커밋이 바뀌었어요. 배포 카드를 새로 받아 주세요.",
+  COMMIT_UNVERIFIED: "배포 branch 의 커밋을 읽지 못했어요. branch 이름과 저장소를 확인해 주세요.",
+  STALE_COMMIT: "카드를 받은 뒤 배포 branch 의 커밋이 바뀌었어요. 배포 카드를 새로 받아 주세요.",
   REPO_NOT_IN_PROJECT: "고른 저장소가 이 프로젝트에 없어요. 저장소를 다시 골라 주세요.",
   PROJECT_ARCHIVED: "보관된 프로젝트라 배포하지 않아요. 프로젝트를 다시 열어 주세요.",
   PROJECT_REQUIRED: "프로젝트가 정해지지 않은 카드예요. 프로젝트 화면에서 배포 카드를 새로 받아 주세요.",
@@ -75,7 +75,7 @@ const DEPLOY_ERROR_TEXT: Record<string, string> = {
   POST_OUTCOME_UNKNOWN: "요청이 Jenkins 에 들어갔는지 알 수 없어요. 다시 보내지 않았으니 '상태 다시 확인'으로 알아봐 주세요.",
   TARGET_USED: "배포 카드나 배포 기록이 있는 대상은 지울 수 없어요. 이력을 남기려고 끄기만 할 수 있어요.",
   TARGET_NOT_READY: "켜져 있고 대상 확인을 마친 배포 대상만 기본으로 정할 수 있어요.",
-  TARGET_DELETING: "지우는 중인 배포 대상이에요(금고 정리가 끝나지 않음). '완전히 지우기'를 다시 눌러 마무리해 주세요.",
+  TARGET_DELETING: "지우는 중인 배포 대상이에요(시크릿 저장소 정리가 끝나지 않음). '완전히 지우기'를 다시 눌러 마무리해 주세요.",
   TARGET_ARCHIVED: "꺼진 배포 대상이에요. '꺼진 대상'에서 다시 켠 뒤 대상 확인을 해 주세요.",
   TRANSPORT_OUTCOME_UNKNOWN: "요청이 Jenkins 에 닿았는지 알 수 없어요. 다시 보내지 않았으니 '상태 다시 확인'으로 알아봐 주세요.",
   DEPLOYMENT_UNKNOWN: "배포 결과를 알 수 없어요. '상태 다시 확인'으로 알아봐 주세요.",
@@ -111,10 +111,10 @@ export const appVerificationText = (text: string, status?: string): string =>
   // 빌드가 실패·중단됐으면 앱을 확인할 일이 없다 — '앱 검증 대기'라 말하지 않는다(ORB-315 재확인 S034)
   status === "failed" || status === "aborted" ? "" : text.replace(/\s*·\s*실측 대기$/, ""); // GUARD:orb317-app-verify
 
-const TRANSPORT_TEXT: Readonly<Record<string, string>> = { https: "HTTPS", "ssh-tunnel": "SSH 터널(등록 SSH 원천)" };
+const TRANSPORT_TEXT: Readonly<Record<string, string>> = { https: "HTTPS", "ssh-tunnel": "SSH 터널(등록 SSH 소스)" };
 /** 배포 대상 운반 글 — SSH 터널이면 어느 원천인지 이름까지(ORB-315 재확인 T012). 이름을 못 읽으면 예전 글 그대로(지어내지 않는다). */
 export function transportText(t: { kind: string; sourceId?: string }, names: ReadonlyMap<string, string>): string {
-  if (t.kind === "ssh-tunnel" && t.sourceId !== undefined && names.has(t.sourceId)) return `SSH 터널 · 원천 ${names.get(t.sourceId)}`; // GUARD:orb317-ssh-name
+  if (t.kind === "ssh-tunnel" && t.sourceId !== undefined && names.has(t.sourceId)) return `SSH 터널 · 소스 ${names.get(t.sourceId)}`; // GUARD:orb317-ssh-name
   return TRANSPORT_TEXT[t.kind] ?? t.kind;
 }
 
@@ -148,7 +148,7 @@ export function deployNextSteps(code: string | null | undefined, o: { projectId?
   if (code === "COMMIT_NOT_ON_REMOTE") {
     // 「원격으로 push」는 병합한 범위(head·base) 화면에만 있다 — 서버가 준 병합 범위로 잇고, 모르면 길을 그리지 않는다(기본 범위엔 단추가 없다, ORB-318 Z-09).
     const m = mergedRangeOf(o.merged);
-    return o.projectId && o.repoRoot && m !== null ? [{ text: "병합 화면에서 원격으로 push", href: `#/projects/${encodeURIComponent(o.projectId)}/repos/${encodeURIComponent(o.repoRoot)}?head=${m.head}&base=${m.base}${m.target ? `&target=${encodeURIComponent(m.target)}` : ""}` }] : [];
+    return o.projectId && o.repoRoot && m !== null ? [{ text: "merge 화면에서 원격으로 push", href: `#/projects/${encodeURIComponent(o.projectId)}/repos/${encodeURIComponent(o.repoRoot)}?head=${m.head}&base=${m.base}${m.target ? `&target=${encodeURIComponent(m.target)}` : ""}` }] : [];
   }
   return nextSteps(code, o.projectId);
 }
@@ -159,5 +159,5 @@ export const DEPLOY_PAGE = 10;
 export function deployMoreText(total: number, shown: number): string | null {
   if (shown >= total) return null;
   const more = Math.min(DEPLOY_PAGE, total - shown);
-  return `${total}건 중 ${shown}건 보여요 — ${more}건 더 보기`; // GUARD:orb329-deploy-more
+  return `${total}건 중 ${shown}건 보여요 - ${more}건 더 보기`; // GUARD:orb329-deploy-more
 }

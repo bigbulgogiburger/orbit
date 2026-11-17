@@ -88,7 +88,7 @@ export function span(ms: number): string {
 const ISO_AT = String.raw`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?Z`;
 const UTC_AT = String.raw`\d{4}-\d{2}-\d{2} \d{2}:\d{2}(?::\d{2})? \(UTC\)`;
 // 뒤에 ' — 설명'이 붙은 줄도 같은 꼴(기억 결정 줄 '적용: <시각> — 배포 승인을 적용했어요', ORB-315 재확인)
-const LABELED = new RegExp(String.raw`^([가-힣][가-힣 ]{0,15}): (${ISO_AT}|${UTC_AT})( — .*)?$`);
+const LABELED = new RegExp(String.raw`^([가-힣][가-힣 ]{0,15}): (${ISO_AT}|${UTC_AT})( - .*)?$`);
 
 /**
  * 서버가 쓴 본문의 "이름: 시각" 줄(처음·마지막·해결 기한 …)만 이 PC 시각 한 꼴로 바꾼다 — ISO 원문·"(UTC)" 꼴 둘 다.

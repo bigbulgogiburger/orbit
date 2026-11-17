@@ -106,7 +106,7 @@ test("ORB-187-server-text 내부 코드 문구가 소스와 응답에 없다('id
   assert.throws(() => idOf("x", "프로젝트"), (e: unknown) => e instanceof OrbitError && e.code === "BAD_INPUT" && e.message === "프로젝트 주소가 올바르지 않아요");
 });
 
-test("ORB-187-server-text git 을 띄우지 못하면(ENOENT) OS 오류 원문 대신 사람 문장을 준다 — 다른 오류는 그대로", () => {
+test("ORB-187-server-text git 을 띄우지 못하면(ENOENT) OS 오류 원문 대신 사람 문장을 준다 - 다른 오류는 그대로", () => {
   const original = cp.spawnSync;
   const failing = (code: string, text: string) => {
     cp.spawnSync = (() => ({ pid: 0, output: [], status: null, signal: null, stdout: null, stderr: null, error: Object.assign(new Error(text), { code }) })) as unknown as typeof cp.spawnSync;
@@ -146,7 +146,7 @@ test("ORB-246 없는 작업 폴더에서 띄운 git 의 ENOENT 는 'git 을 못 
   assert.equal(r.stderr, `작업 폴더가 없어요: ${gone}`);
 });
 
-test("ORB-187-server-refuse 쓰기 직전 재확인 뒤에는 await 가 없다 — 그 사이 권한이 바뀌어도 카드가 나가지 않게", () => {
+test("ORB-187-server-refuse 쓰기 직전 재확인 뒤에는 await 가 없다 - 그 사이 권한이 바뀌어도 카드가 나가지 않게", () => {
   const src = readFileSync(join(process.cwd(), "src/web/gitcards.ts"), "utf8");
   for (const name of ["issueGitCard", "issueGitCardOff"]) {
     const body = src.slice(src.indexOf(`export async function ${name}(`));
@@ -189,21 +189,21 @@ async function deployClient() {
 }
 const sshBody = (projectId: string, sourceId: string) => ({ name: "터널 배포", projectId, endpoint: "http://127.0.0.1:8080", job: "release", transport: { kind: "ssh-tunnel", sourceId }, parameters: {} });
 
-test("ORB-187-server-refuse 없는 SSH 원천으로 배포 연결을 만들면 400, 저장되지 않는다", async () => {
+test("ORB-187-server-refuse 없는 SSH 소스로 배포 연결을 만들면 400, 저장되지 않는다", async () => {
   const { w, c } = await deployClient();
   try {
     const before = targets(w.app).length;
     const r = await c.post("/api/deploy/targets", sshBody(w.target.projectId, "obs-nothere-1a2b3c4d"));
     assert.equal(r.status, 400, r.text);
     assert.equal((r.json as { error: { code: string } }).error.code, "BAD_INPUT");
-    assert.match(message(r), /SSH 원천/);
+    assert.match(message(r), /SSH 소스/);
     assert.equal(targets(w.app).length, before, "거절했는데 저장됐다");
   } finally {
     await w.close();
   }
 });
 
-test("ORB-187-server-refuse 없는 SSH 원천으로 고치는 PATCH 도 400, 원래 설정이 그대로다 — 원천을 확인 못 하면 거절(fail-closed)", async () => {
+test("ORB-187-server-refuse 없는 SSH 소스로 고치는 PATCH 도 400, 원래 설정이 그대로다 - 소스를 확인 못 하면 거절(fail-closed)", async () => {
   const { w, c } = await deployClient();
   const provider = deployTunnelProvider();
   assert.ok(provider, "터널 공급자가 없다");
@@ -223,7 +223,7 @@ test("ORB-187-server-refuse 없는 SSH 원천으로 고치는 PATCH 도 400, 원
   }
 });
 
-test("ORB-187-server-refuse 이미 합친 변경에는 새 카드를 내지 않는다 — 아직 안 합친 변경은 발급된다(짝)", async () => {
+test("ORB-187-server-refuse 이미 합친 변경에는 새 카드를 내지 않는다 - 아직 안 합친 변경은 발급된다(짝)", async () => {
   const w = await mergeWorld();
   await decide(w);
   const again = await issueGitCardOff(w.app, w.path, "test", { head: w.s.head, base: w.s.base });
@@ -253,7 +253,7 @@ test("ORB-187-server-refuse 예전에 합친 기록이 있어도 아직 안 합�
   assert.ok(r.version >= 1, "안 합친 새 head 카드가 막혔다");
 });
 
-test("ORB-187-server-refuse 다른 가지에만 합친 변경은 막지 않는다 — 기본 대상 가지(main)에 아직 안 합쳤으니 재발급된다", async () => {
+test("ORB-187-server-refuse 다른 가지에만 합친 변경은 막지 않는다 - 기본 대상 branch(main)에 아직 안 합쳤으니 재발급된다", async () => {
   const w = await mergeWorld();
   await decide(w);
   await issueGitCardOff(w.app, w.path, "test", { head: w.s.head, base: w.s.base });
@@ -286,7 +286,7 @@ test("ORB-187-server-refuse viewer 의 변경 요청은 403 그대로다(문구�
 
 type Listed = Approval & { canAnswer: boolean };
 
-test("ORB-187-server-field canAnswer — owner 참, approver 는 설정 카드 거짓·일반 카드 참, viewer 거짓(목록·단건 같음)", async () => {
+test("ORB-187-server-field canAnswer - owner 참, approver 는 설정 카드 거짓·일반 카드 참, viewer 거짓(목록·단건 같음)", async () => {
   const w = await people();
   const config = issueApproval(w.app, { kind: "unattended-local", subjectKey: `orb187f:${w.project.id}`, projectId: w.project.id, title: "무인 실행?", body: "본문", createdBy: "test", payload: { projectId: w.project.id, allow: true, unattendedRev: 0 } });
   const plain = issueApproval(w.app, { kind: "orb187-plain", subjectKey: "plain", projectId: w.project.id, title: "열까요?", body: "본문", createdBy: "test" });
@@ -300,13 +300,13 @@ test("ORB-187-server-field canAnswer — owner 참, approver 는 설정 카드 �
   }
 });
 
-test("ORB-187-server-field canAnswer — 선택지가 모두 막힌 카드는 거짓(눌러서 403 나지 않게)", async () => {
+test("ORB-187-server-field canAnswer - 선택지가 모두 막힌 카드는 거짓(눌러서 403 나지 않게)", async () => {
   const w = await people();
   const blocked = issueApproval(w.app, { kind: "orb187-blocked", subjectKey: "blocked", projectId: w.project.id, title: "막힘", body: "본문", createdBy: "test" });
   assert.equal(((await w.own.get(`/api/approvals/${blocked.id}`)).json as Listed).canAnswer, false);
 });
 
-test("ORB-187-server-field blockedAnswers — 승인만 막힌 카드는 답할 수 있고(참) 승인 선택지만 이유와 함께 알려 준다", async () => {
+test("ORB-187-server-field blockedAnswers - 승인만 막힌 카드는 답할 수 있고(참) 승인 선택지만 이유와 함께 알려 준다", async () => {
   const w = await people();
   const half = issueApproval(w.app, { kind: "orb187-half", subjectKey: "half", projectId: w.project.id, title: "반만 막힘", body: "본문", createdBy: "test" });
   const got = (await w.own.get(`/api/approvals/${half.id}`)).json as Listed & { blockedAnswers: Record<string, string> };
@@ -316,7 +316,7 @@ test("ORB-187-server-field blockedAnswers — 승인만 막힌 카드는 답할 
   assert.deepEqual(listed?.blockedAnswers, { approve: "승인은 막혔어요" });
 });
 
-test("ORB-187-server-field slaComputed — 기한을 계산했을 때만 참, 고객사 없으면 거짓", async () => {
+test("ORB-187-server-field slaComputed - 기한을 계산했을 때만 참, 고객사 없으면 거짓", async () => {
   const w = await people();
   const noCustomer = await w.own.post("/api/sism/requests", { projectId: w.project.id, kind: "inquiry", priority: "P3", title: "문의" });
   assert.equal(noCustomer.status, 200, noCustomer.text);
@@ -330,7 +330,7 @@ test("ORB-187-server-field slaComputed — 기한을 계산했을 때만 참, �
   assert.equal((withSla.json as { slaComputed: boolean }).slaComputed, true, withSla.text);
 });
 
-test("ORB-187-server-field 배포 연결 PATCH 는 감사에 필드 이름만 남긴다 — 값은 없다(D-003)", async () => {
+test("ORB-187-server-field 배포 연결 PATCH 는 감사에 필드 이름만 남긴다 - 값은 없다(D-003)", async () => {
   const { w, c } = await deployClient();
   try {
     const t = getTarget(w.app, w.target.id);
@@ -348,9 +348,9 @@ test("ORB-187-server-field 배포 연결 PATCH 는 감사에 필드 이름만 �
   }
 });
 
-test("ORB-187-server-field 실패 기억 제목에 일감 제목이 들어간다(80자로 자름) — 일감 없는 run 은 전과 같다", () => {
+test("ORB-187-server-field 실패 메모리 제목에 이슈 제목이 들어간다(80자로 자름) - 이슈 없는 run 은 전과 같다", () => {
   const app = memApp();
-  const p = createProject(app, { name: "기억 프로젝트" }, "test");
+  const p = createProject(app, { name: "메모리 프로젝트" }, "test");
   const long = `결제 모듈 교체 ${"가".repeat(120)}`;
   const work = createWork(app, { projectId: p.id, title: long }, "test");
   const withWork = startRun(app, { kind: "delegate", projectId: p.id, workItemId: work.id, brain: "fake" });
@@ -360,22 +360,22 @@ test("ORB-187-server-field 실패 기억 제목에 일감 제목이 들어간다
   const found = searchMemory(app, { projectId: p.id, q: "", kinds: ["failure"] }).results;
   const a = found.find((m) => m.ref === withWork.id);
   const b = found.find((m) => m.ref === noWork.id);
-  assert.ok(a && b, "실패 기억이 없다");
-  assert.ok(a.title.startsWith(`${[...long].slice(0, 80).join("")} — 맡기기 실패 원인: 빌드 시간 초과`), a.title); // ORB-291 보이는 말
-  assert.equal(b.title, "맡기기 실패 원인: 빌드 시간 초과");
+  assert.ok(a && b, "실패 메모리가 없다");
+  assert.ok(a.title.startsWith(`${[...long].slice(0, 80).join("")} - 위임 실패 원인: 빌드 시간 초과`), a.title); // ORB-291 보이는 말
+  assert.equal(b.title, "위임 실패 원인: 빌드 시간 초과");
 });
 
-test("ORB-187-server-field reject: 80자로 자르기 전에 비밀을 가린다 — 잘린 비밀 앞부분이 실패 기억에 남지 않는다", () => {
+test("ORB-187-server-field reject: 80자로 자르기 전에 비밀을 가린다 - 잘린 비밀 앞부분이 실패 메모리에 남지 않는다", () => {
   const app = memApp();
   const secret = "synthReviewCredential0123456789";
   (app as unknown as { env: NodeJS.ProcessEnv }).env = { ...app.env, UAT41_API_KEY: secret };
-  const p = createProject(app, { name: "기억 비밀" }, "test");
+  const p = createProject(app, { name: "메모리 비밀" }, "test");
   const title = `${"가".repeat(72)}${secret}`;
   const work = createWork(app, { projectId: p.id, title }, "test");
   const run = startRun(app, { kind: "delegate", projectId: p.id, workItemId: work.id, brain: "fake" });
   endRun(app, run.id, { status: "failed", outcome: "timeout", error: "시간 초과" });
   const m = searchMemory(app, { projectId: p.id, q: "", kinds: ["failure"] }).results.find((x) => x.ref === run.id);
-  assert.ok(m, "실패 기억이 없다");
+  assert.ok(m, "실패 메모리가 없다");
   assert.equal(m.title.includes(secret.slice(0, 8)), false, m.title);
 });
 
@@ -391,7 +391,7 @@ test("ORB-187-server-text 머지 게이트 STALE 안내는 이 변경으로 다�
   assert.match(s, /STALE: "이 변경에 맞는 기록이 아니에요\(새 커밋·정책 변경 또는 다른 변경의 답\)/);
 });
 
-test("ORB-187-server-field canApply — 프로젝트 구성원 approver·owner 참, 비구성원 approver·viewer 거짓(목록·단건 같음)", async () => {
+test("ORB-187-server-field canApply - 프로젝트 구성원 approver·owner 참, 비구성원 approver·viewer 거짓(목록·단건 같음)", async () => {
   const w = await people();
   const plain = issueApproval(w.app, { kind: "orb187-plain", subjectKey: "apply", projectId: w.project.id, title: "열까요?", body: "본문", createdBy: "test" });
   const one = async (c: typeof w.own) => ((await c.get(`/api/approvals/${plain.id}`)).json as Approval & { canApply: boolean }).canApply;

@@ -14,7 +14,7 @@ import { cleanup, clock } from "../web/helpers.ts";
 import { unattendedCard, world } from "./helpers.ts";
 
 // 예산 검사는 진짜(ORB-29)를 쓴다 — world() 의 무제한 전체 예산을 지우면 BUDGET_UNSET 으로 막히고, 다시 만들면 풀린다.
-assert.equal(hasAdmission("budget"), true, "통합본에는 예산 입장 검사가 등록돼 있어야 한다");
+assert.equal(hasAdmission("budget"), true, "통합본에는 예산 사전 검사가 등록돼 있어야 한다");
 for (const n of new Set(Object.values(REQUIRED_ADMISSIONS).flat())) if (!hasAdmission(n)) registerAdmission(n, () => ({ ok: true }));
 
 after(cleanup);
@@ -26,7 +26,7 @@ registerAdmission("review-tx-probe", (app, r) => {
   return { ok: true };
 });
 
-test("reject: 자동 리뷰는 입장 검사(review)를 거친다 — 예산이 막으면 리뷰하지 않고 이유를 남기며, 검사 영수증·카드는 그대로 — 풀리면 리뷰가 돈다", async () => {
+test("reject: 자동 리뷰는 사전 검사(review)를 거친다 - 예산이 막으면 리뷰하지 않고 이유를 남기며, 검사 기록·카드는 그대로 - 풀리면 리뷰가 돈다", async () => {
   const w = world({ agent: { reviewBrain: "fake" }, reviewProfile: (home) => writeAgents(home, "clean") });
   unattendedCard(w);
   await reconcile(w.app);
@@ -38,9 +38,9 @@ test("reject: 자동 리뷰는 입장 검사(review)를 거친다 — 예산이 
   const watchRuns = () => listRuns(w.app, { projectId: w.project.id }).filter((r) => r.kind === "watch");
   const [blocked] = watchRuns();
   assert.deepEqual(blocked?.refs.reviewIds, [], "예산이 막았는데 리뷰를 돌렸다");
-  assert.equal(blocked?.refs.receiptIds?.length, 1, "검사 영수증이 없다");
+  assert.equal(blocked?.refs.receiptIds?.length, 1, "검사 기록이 없다");
   assert.equal(blocked?.refs.cardIds?.length, 1, "결정 카드가 없다");
-  assert.match(blocked?.summary ?? "", /리뷰 입장 검사에서 막혀 리뷰를 건너뜀\(BUDGET_UNSET\)/);
+  assert.match(blocked?.summary ?? "", /리뷰 사전 검사에서 막혀 리뷰를 건너뜀\(BUDGET_UNSET\)/);
   assert.equal(listAudit(w.app, {}).some((e) => e.action === "review.run"), false, "막혔는데 리뷰 기록이 있다");
 
   createBudget(w.app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
@@ -48,10 +48,10 @@ test("reject: 자동 리뷰는 입장 검사(review)를 거친다 — 예산이 
   await reconcile(w.app);
   const [reviewed] = watchRuns();
   assert.notEqual(reviewed?.id, blocked?.id);
-  assert.equal(reviewed?.refs.reviewIds?.length, 1, `입장 검사를 통과했는데 리뷰가 없다: ${reviewed?.summary}`);
+  assert.equal(reviewed?.refs.reviewIds?.length, 1, `사전 검사를 통과했는데 리뷰가 없다: ${reviewed?.summary}`);
 });
 
-test("reject: 자동 리뷰는 run(kind review) 하나로 예산 원장에 잡힌다 — runs/day 한도 1 이면 다음 변경의 리뷰는 막히고 리뷰 run 이 늘지 않는다(Codex r1)", async () => {
+test("reject: 자동 리뷰는 run(kind review) 하나로 예산 원장에 잡힌다 - runs/day 한도 1 이면 다음 변경의 리뷰는 막히고 리뷰 run 이 늘지 않는다(Codex r1)", async () => {
   const w = world({ agent: { reviewBrain: "fake" }, reviewProfile: (home) => writeAgents(home, "clean") });
   unattendedCard(w);
   await reconcile(w.app);
@@ -70,21 +70,21 @@ test("reject: 자동 리뷰는 run(kind review) 하나로 예산 원장에 잡�
   w.commit();
   await reconcile(w.app);
   assert.equal(runsOf("review").length, 1, "runs 한도 1 인데 두 번째 리뷰를 돌렸다");
-  assert.match(runsOf("watch")[0]?.summary ?? "", /리뷰 입장 검사에서 막혀 리뷰를 건너뜀/);
+  assert.match(runsOf("watch")[0]?.summary ?? "", /리뷰 사전 검사에서 막혀 리뷰를 건너뜀/);
   assert.deepEqual(runsOf("watch")[0]?.refs.reviewIds, []);
 });
 
-test("reject: 리뷰 입장 검사와 리뷰 run 만들기는 한 덩어리(BEGIN IMMEDIATE) 안에서 한다 — 두 실행이 같은 runs 자리를 함께 차지하지 않게(Codex r2)", async () => {
+test("reject: 리뷰 사전 검사와 리뷰 run 만들기는 한 덩어리(BEGIN IMMEDIATE) 안에서 한다 - 두 실행이 같은 runs 자리를 함께 차지하지 않게(Codex r2)", async () => {
   const w = world({ agent: { reviewBrain: "fake" }, reviewProfile: (home) => writeAgents(home, "clean") });
   unattendedCard(w);
   await reconcile(w.app);
   probe.inTx.length = 0;
   w.commit();
   await reconcile(w.app);
-  assert.deepEqual(probe.inTx, [true], "리뷰 입장 검사가 run 만들기와 다른 덩어리에서 돌았다");
+  assert.deepEqual(probe.inTx, [true], "리뷰 사전 검사가 run 만들기와 다른 덩어리에서 돌았다");
 });
 
-test("reject: 에이전트를 부르지 않고 끝난 리뷰(not-run)는 run 을 held 로 닫아 runs 예산을 쓰지 않는다 — 한도 1 이어도 다음 진짜 리뷰는 돈다(Codex r2)", async () => {
+test("reject: 에이전트를 부르지 않고 끝난 리뷰(not-run)는 run 을 held 로 닫아 runs 예산을 쓰지 않는다 - 한도 1 이어도 다음 진짜 리뷰는 돈다(Codex r2)", async () => {
   const w = world({ agent: { reviewBrain: "fake" }, reviewProfile: (home) => writeAgents(home, "clean", { cli: "orbit-no-such-review-cli" }) });
   unattendedCard(w);
   await reconcile(w.app);
@@ -104,7 +104,7 @@ test("reject: 에이전트를 부르지 않고 끝난 리뷰(not-run)는 run 을
   assert.equal(reviews()[0]?.status, "succeeded");
 });
 
-test("reject: 리뷰 run 의 임대는 리뷰 에이전트의 제한 시간보다 길다 — 긴 리뷰 도중 회수되지 않게(Codex r2)", async () => {
+test("reject: 리뷰 run 의 임대는 리뷰 에이전트의 제한 시간보다 길다 - 긴 리뷰 도중 회수되지 않게(Codex r2)", async () => {
   const w = world({ agent: { reviewBrain: "fake" }, reviewProfile: (home) => writeAgents(home, "clean", { timeoutSec: 3000 }) });
   unattendedCard(w);
   await reconcile(w.app);

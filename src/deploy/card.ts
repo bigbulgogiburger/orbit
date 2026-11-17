@@ -15,7 +15,7 @@ const refPart = (v: unknown): string => {
   return v;
 };
 /** 원격 추적 가지에 없을 때 — Orbit 이 몰래 fetch 하지 않으니(네트워크·자격) 사람이 할 길을 함께(#242). */
-const notOnRemote = (remote: string): string => `COMMIT_NOT_ON_REMOTE: 원격에 올라가지 않은 커밋일 수 있어요 — 원격에 올렸는데도 이 말이 나오면 터미널에서 \`git fetch ${remote}\` 한 뒤 다시 해 주세요`;
+const notOnRemote = (remote: string): string => `COMMIT_NOT_ON_REMOTE: 원격에 올라가지 않은 커밋일 수 있어요 - 원격에 올렸는데도 이 말이 나오면 터미널에서 \`git fetch ${remote}\` 한 뒤 다시 해 주세요`;
 /**
  * 올리지 않은 커밋이 병합 커밋(부모 둘)이면 그 병합 범위(base=첫 부모, head=둘째 부모) — 화면이 「원격으로 push」가 있는 병합 화면으로 바로 잇는다(ORB-318 Z-09).
  * 커밋 id 만 담는다. 병합 커밋이 아니거나 못 읽으면 빈 칸(길을 지어내지 않는다).
@@ -122,13 +122,13 @@ export async function issueCard(app: App, t: Target, input: Record<string, unkno
     run(app.db, "INSERT INTO deploy_intents VALUES (?,?)", i.deploymentId, JSON.stringify(i));
     const body = [
       "프로젝트: " + getProject(app, i.projectId).name,
-      "대상: " + t.name + " — " + t.endpoint + " · job " + t.job,
-      "운반: " + (TRANSPORT_LABEL[t.transport.kind] ?? t.transport.kind),
+      "대상: " + t.name + " - " + t.endpoint + " · job " + t.job,
+      "연결 방식: " + (TRANSPORT_LABEL[t.transport.kind] ?? t.transport.kind),
       "고정 커밋: " + i.commit, "고정 tree: " + i.tree,
       ...(t.configUnread ? ["\n주의: 이 Jenkins 계정은 job 설정(config.xml)을 읽을 권한(ExtendedRead)이 없어, job 정의가 바뀌었는지 확인하지 않고 보내요. 파라미터 이름(ORBIT_DEPLOYMENT_ID·ORBIT_COMMIT)만 확인했어요."] : []), // GUARD:orb235-unread-card
       "\n보낼 파라미터 전문(비밀 없음):",
       ...Object.entries(i.parameters).map(([key, value]) => key + " = " + JSON.stringify(value)),
-      "\n이유(자료): " + i.reason, "증거와 빈틈(미검증 자료): " + i.evidence,
+      "\n이유(자료): " + i.reason, "증거와 미확인 항목(미검증 자료): " + i.evidence,
       "\n기한 20분 · 적용된 카드로 한 번만 요청해요. 머지 승인과 배포 승인은 별개예요.", DEPLOY_GAPS,
     ].join("\n");
     return issueApproval(app, { kind: "deploy", subjectKey: i.deploymentId, projectId: t.projectId, title: t.name + ": Jenkins 배포 요청", body, payload: i, ttlSec: 1200, createdBy: "person:" + personId });

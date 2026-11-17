@@ -29,7 +29,7 @@ function world(env: Record<string, string> = {}) {
 }
 const note = (app: ReturnType<typeof memApp>, title: string) => notify(app, { kind: "test.note", title, dedupeKey: `ph-${++seq}` }).notification;
 
-test("주소 규칙(core/url.ts): https 는 그냥, loopback(127.0.0.0/8·::1·localhost) http 는 그냥, 그 밖 http 는 허용이 있어야 — 다른 스킴은 주소가 아니다", () => {
+test("주소 규칙(core/url.ts): https 는 그냥, loopback(127.0.0.0/8·::1·localhost) http 는 그냥, 그 밖 http 는 허용이 있어야 - 다른 스킴은 주소가 아니다", () => {
   for (const h of ["localhost", "LOCALHOST", "[::1]", "127.0.0.1", "127.255.255.254"]) assert.equal(isLoopbackHost(h), true, h);
   for (const h of ["localhost.", "127.0.0.1.nip.io", "[::ffff:7f00:1]", "10.0.0.5", "0.0.0.0", "128.0.0.1", "127.0.0.256"]) assert.equal(isLoopbackHost(h), false, h);
   assert.equal(plainHttpOfText("https://gitlab.example.test", false), "https");
@@ -43,10 +43,10 @@ test("주소 규칙(core/url.ts): https 는 그냥, loopback(127.0.0.0/8·::1·l
   assert.equal(sendBlockReason("http://10.0.0.5/bot123:SECRET/sendMessage", false)?.includes("SECRET"), false);
 });
 
-test("reject: webhook — 이 PC 밖 http 주소는 허용 없이 만들 수 없고, 허용하면 경고(목록·감사)와 함께 보내며, 허용을 끈(이미 저장된) 것은 보내지 않고 이유를 남긴다", async () => {
+test("reject: webhook - 이 PC 밖 http 주소는 허용 없이 만들 수 없고, 허용하면 경고(목록·감사)와 함께 보내며, 허용을 끈(이미 저장된) 것은 보내지 않고 이유를 남긴다", async () => {
   const m = await mockServer((_h, res) => json(res, 200, { ok: true }));
   const { app, actor } = world();
-  throwsCode(() => createChannel(app, { kind: "webhook", name: "막힘", config: { url: `${outside(m.url)}/hook` } }, actor), "BAD_INPUT", "허락 없이 평문 http 창구를 만들었다");
+  throwsCode(() => createChannel(app, { kind: "webhook", name: "막힘", config: { url: `${outside(m.url)}/hook` } }, actor), "BAD_INPUT", "허락 없이 평문 http 알림 채널을 만들었다");
   throwsCode(() => createChannel(app, { kind: "webhook", name: "이상한값", config: { url: `${outside(m.url)}/hook`, allowPlainHttp: "true" } }, actor), "BAD_INPUT", "참·거짓이 아닌 허용 값");
   // loopback http 는 허용 없이 된다(이 PC 안 수신기).
   const local = createChannel(app, { kind: "webhook", name: "이 PC 안", config: { url: `${m.url}/hook` } }, actor);
@@ -72,7 +72,7 @@ test("reject: webhook — 이 PC 밖 http 주소는 허용 없이 만들 수 없
   throwsCode(() => updateChannel(app, ch.id, { config: { url: `${outside(m.url)}/other` } }, actor), "BAD_INPUT", "허용 없이 새 평문 http 주소로 바꿨다");
 });
 
-test("reject: telegram — 이 PC 밖 http API 기준 주소는 허용 없이 만들 수 없고, 허용을 끈 것은 sendMessage·getUpdates 를 보내지 않는다(토큰이 경로에 실린다)", async () => {
+test("reject: telegram - 이 PC 밖 http API 기준 주소는 허용 없이 만들 수 없고, 허용을 끈 것은 sendMessage·getUpdates 를 보내지 않는다(토큰이 경로에 실린다)", async () => {
   const TOKEN = "123456:PLAIN-http-bot-token-abcdefg";
   const tg = await telegramMock(TOKEN);
   const { app, actor } = world({ ORBIT_TG_TOKEN: TOKEN });
@@ -93,7 +93,7 @@ test("reject: telegram — 이 PC 밖 http API 기준 주소는 허용 없이 �
   assert.match(getChannel(app, off.id).pollError ?? "", /평문 http/, "받기가 막힌 이유가 화면 칸에 남지 않았다");
 });
 
-test("reject: Slack — 환경변수의 webhook 주소가 이 PC 밖 http 면 허용 없이는 보내지 않고(주소 값은 이유에 없다), 허용하면 보낸다", async () => {
+test("reject: Slack - 환경변수의 webhook 주소가 이 PC 밖 http 면 허용 없이는 보내지 않고(주소 값은 이유에 없다), 허용하면 보낸다", async () => {
   const m = await mockServer((_h, res) => {
     res.writeHead(200, { "content-type": "text/plain" }).end("ok");
   });
@@ -112,7 +112,7 @@ test("reject: Slack — 환경변수의 webhook 주소가 이 PC 밖 http 면 �
   assert.equal(m.hits.length, 1);
 });
 
-test("reject: 평문 http 허용은 창구 설정이라 전체 owner 만 켠다 — approver·viewer·다른 프로젝트 owner 는 403 이고 안 바뀐다, 목록에는 누구에게나 plainHttp 가 보인다", async () => {
+test("reject: 평문 http 허용은 알림 채널 설정이라 전체 owner 만 켠다 - approver·viewer·다른 프로젝트 owner 는 403 이고 안 바뀐다, 목록에는 누구에게나 plainHttp 가 보인다", async () => {
   const m = await mockServer((_h, res) => json(res, 200, {}));
   const app = memApp();
   const owner = addPerson(app, { name: "주인" }, "test");

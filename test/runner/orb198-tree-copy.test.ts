@@ -35,7 +35,7 @@ function commitIndexOnly(dir: string, entries: [mode: string, path: string, cont
   return git(dir, ["rev-parse", "HEAD"]).trim();
 }
 
-test("ORB-198-tree 추적 파일만 바이트 그대로 — .env·.git 없음, 원본 저장소(작업 폴더·.git) 바이트 동일, digest 는 다시 재도 같다", async () => {
+test("ORB-198-tree 추적 파일만 바이트 그대로 - .env·.git 없음, 원본 저장소(작업 폴더·.git) 바이트 동일, digest 는 다시 재도 같다", async () => {
   const { dir, head } = initRepo({ "README.md": "# r\n", "src/a.ts": "export const a = 1;\r\n", "bin/blob.dat": "\u0000\u0001ÿ바이너리" });
   writeFileSync(join(dir, ".env"), "TOKEN=untracked");
   writeFileSync(join(dir, "scratch.txt"), "untracked");
@@ -85,7 +85,7 @@ test("ORB-198-tree 파일 수·크기 상한을 넘으면 풀지 않는다(풀�
   assert.deepEqual(readdirSync(out2), []);
 });
 
-test("ORB-198-tree safeTreePath — `..`·`.git` 별칭·절대 경로·`:`·백슬래시·예약 이름은 거절", () => {
+test("ORB-198-tree safeTreePath - `..`·`.git` 별칭·절대 경로·`:`·백슬래시·예약 이름은 거절", () => {
   for (const p of ["a/b.ts", "src/x.test.ts", ".github/workflows/ci.yml", "README.md"]) assert.equal(safeTreePath(p), true, p);
   for (const p of ["../x", "a/../b", ".git/config", "a/.GIT/x", "/abs", "c:x", "a\\b", "aux", "LPT1.txt", "a./b", "b ", "GIT~1/x", ""]) assert.equal(safeTreePath(p), false, p);
 });

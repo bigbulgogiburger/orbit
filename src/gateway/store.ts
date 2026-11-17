@@ -94,7 +94,7 @@ function toChannel(r: Record<string, unknown>): Channel {
 export function getChannel(app: App, id: string): Channel {
   ensureGateway(app);
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM channels WHERE id = ?", id);
-  if (r === undefined) throw new OrbitError("NOT_FOUND", `창구가 없어요: ${id}`);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", `알림 채널이 없어요: ${id}`);
   return toChannel(r);
 }
 
@@ -128,9 +128,9 @@ export function httpUrl(v: unknown, what: string, allowPlainHttp?: boolean): str
     throw new OrbitError("BAD_INPUT", `${what}: 주소 모양이 아니에요`);
   }
   if (u.protocol !== "http:" && u.protocol !== "https:") throw new OrbitError("BAD_INPUT", `${what}: http(s) 주소만 쓸 수 있어요`);
-  if (u.username !== "" || u.password !== "") throw new OrbitError("BAD_INPUT", `${what}에 사용자·비밀번호를 넣지 않아요 — 비밀은 환경변수 이름으로 넣어 주세요`);
+  if (u.username !== "" || u.password !== "") throw new OrbitError("BAD_INPUT", `${what}에 사용자·비밀번호를 넣지 않아요 - 비밀은 환경변수 이름으로 넣어 주세요`);
   if (allowPlainHttp !== undefined && plainHttpOf(u, allowPlainHttp) === "blocked")
-    throw new OrbitError("BAD_INPUT", `${what}: 평문 http 예요 — 토큰·내용이 암호화 없이 나가요. https 로 적거나, 폐쇄망 등 꼭 필요할 때만 '평문 http 허용(allowPlainHttp)'을 함께 켜요`);
+    throw new OrbitError("BAD_INPUT", `${what}: 평문 http 예요 - 토큰·내용이 암호화 없이 나가요. https 로 적거나, 폐쇄망 등 꼭 필요할 때만 '평문 http 허용(allowPlainHttp)'을 함께 켜요`);
   return s;
 }
 
@@ -149,7 +149,7 @@ function configOf(kind: ChannelKind, v: unknown, prev?: ChannelConfig): ChannelC
   if (v === undefined || v === null) v = {};
   if (typeof v !== "object" || Array.isArray(v)) throw new OrbitError("BAD_INPUT", "설정은 객체여야 해요");
   const c = v as Record<string, unknown>;
-  for (const k of Object.keys(c)) if (!CONFIG_KEYS[kind].includes(k)) throw new OrbitError("BAD_INPUT", `이 종류(${kind})에 없는 설정 칸: ${k} — 비밀은 설정이 아니라 환경변수 이름으로`);
+  for (const k of Object.keys(c)) if (!CONFIG_KEYS[kind].includes(k)) throw new OrbitError("BAD_INPUT", `이 종류(${kind})에 없는 설정 칸: ${k} - 비밀은 설정이 아니라 환경변수 이름으로`);
   const out: ChannelConfig = { dailyCap: c.dailyCap === undefined || c.dailyCap === null || c.dailyCap === "" ? DEFAULT_DAILY_CAP : intIn(c.dailyCap, "하루 상한", 0, MAX_DAILY_CAP) };
   if (c.allowPlainHttp !== undefined && c.allowPlainHttp !== null && typeof c.allowPlainHttp !== "boolean") throw new OrbitError("BAD_INPUT", "평문 http 허용(allowPlainHttp)은 참·거짓이어야 해요");
   const plain = c.allowPlainHttp === true;
@@ -169,7 +169,7 @@ function configOf(kind: ChannelKind, v: unknown, prev?: ChannelConfig): ChannelC
 function allowListOf(app: App, kind: ChannelKind, v: unknown): AllowEntry[] {
   if (v === undefined || v === null) return [];
   if (!Array.isArray(v) || v.length > MAX_ALLOW) throw new OrbitError("BAD_INPUT", `허용 사용자는 ${MAX_ALLOW}명 이하 목록이어야 해요`);
-  if (v.length > 0 && kind !== "telegram") throw new OrbitError("BAD_INPUT", "허용 사용자 매핑은 답을 받는 창구(telegram)에만 둬요");
+  if (v.length > 0 && kind !== "telegram") throw new OrbitError("BAD_INPUT", "허용 사용자 매핑은 답을 받는 알림 채널(telegram)에만 둬요");
   const seen = new Set<string>();
   return v.map((e: unknown) => {
     if (typeof e !== "object" || e === null) throw new OrbitError("BAD_INPUT", "허용 사용자는 {telegramUserId, personId} 모양이어야 해요");
@@ -184,7 +184,7 @@ function allowListOf(app: App, kind: ChannelKind, v: unknown): AllowEntry[] {
 }
 
 function requireSecret(kind: ChannelKind, secretEnv: string | null): void {
-  if (secretEnv === null && kind !== "webhook") throw new OrbitError("BAD_INPUT", `${kind} 창구는 비밀(토큰·주소)이 든 환경변수 이름이 꼭 있어야 해요`);
+  if (secretEnv === null && kind !== "webhook") throw new OrbitError("BAD_INPUT", `${kind} 알림 채널은 비밀(토큰·주소)이 든 환경변수 이름이 꼭 있어야 해요`);
 }
 
 // ── 만들기·고치기·지우기 ──
@@ -193,8 +193,8 @@ export type ChannelInput = { kind: unknown; name: unknown; config?: unknown; sec
 
 export function createChannel(app: App, i: ChannelInput, actor: string): Channel {
   ensureGateway(app);
-  const kind = oneOfValue(i.kind, CHANNEL_KINDS, "창구 종류");
-  const name = text(i.name, "창구 이름", { max: 60 });
+  const kind = oneOfValue(i.kind, CHANNEL_KINDS, "알림 채널 종류");
+  const name = text(i.name, "알림 채널 이름", { max: 60 });
   const config = configOf(kind, i.config);
   const secretEnv = secretEnvOf(i.secretEnv);
   requireSecret(kind, secretEnv);
@@ -202,7 +202,7 @@ export function createChannel(app: App, i: ChannelInput, actor: string): Channel
   const id = newId("chn", app.now());
   const at = app.now().toISOString();
   return tx(app.db, () => {
-    if (one(app.db, "SELECT 1 FROM channels WHERE name = ?", name) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 창구가 있어요: ${name}`);
+    if (one(app.db, "SELECT 1 FROM channels WHERE name = ?", name) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 알림 채널이 있어요: ${name}`);
     run(
       app.db,
       "INSERT INTO channels (id, kind, name, config, secret_env, enabled, allow_list, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)",
@@ -221,8 +221,8 @@ export function updateChannel(app: App, id: string, p: ChannelPatch, actor: stri
   ensureGateway(app);
   return tx(app.db, () => {
     const cur = getChannel(app, id);
-    const name = p.name === undefined ? cur.name : text(p.name, "창구 이름", { max: 60 });
-    if (name !== cur.name && one(app.db, "SELECT 1 FROM channels WHERE name = ? AND id <> ?", name, id) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 창구가 있어요: ${name}`);
+    const name = p.name === undefined ? cur.name : text(p.name, "알림 채널 이름", { max: 60 });
+    if (name !== cur.name && one(app.db, "SELECT 1 FROM channels WHERE name = ? AND id <> ?", name, id) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 알림 채널이 있어요: ${name}`);
     let config = cur.config;
     if (p.config !== undefined) {
       if (typeof p.config !== "object" || p.config === null || Array.isArray(p.config)) throw new OrbitError("BAD_INPUT", "설정은 객체여야 해요");

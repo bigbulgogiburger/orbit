@@ -37,7 +37,7 @@ async function world() {
   return { app, o, a, c, b, alpha, beta };
 }
 
-test("reject: 프로젝트 설정(PATCH)은 그 프로젝트 owner·전체 owner 만 — 다른 프로젝트 owner·approver·구성원 아닌 사람은 403, 이름이 그대로다", async () => {
+test("reject: 프로젝트 설정(PATCH)은 그 프로젝트 owner·전체 owner 만 - 다른 프로젝트 owner·approver·구성원 아닌 사람은 403, 이름이 그대로다", async () => {
   const { app, o, a, c, b, alpha, beta } = await world();
   assert.equal((await a.patch(`/api/projects/${beta.id}`, { name: "빼앗김" })).status, 403, "알파 owner 가 베타 설정을 바꿨다");
   assert.equal((await c.patch(`/api/projects/${alpha.id}`, { name: "빼앗김" })).status, 403, "approver 가 프로젝트 설정을 바꿨다");
@@ -47,7 +47,7 @@ test("reject: 프로젝트 설정(PATCH)은 그 프로젝트 owner·전체 owner
   assert.equal((await o.patch(`/api/projects/${beta.id}`, { name: "베타2" })).status, 200, "전체 owner 가 못 바꿨다");
 });
 
-test("reject: 저장소 승인(POST /api/repos)은 붙일 프로젝트의 관리자만, 프로젝트를 안 정하면 전체 owner 만 — 거절되면 프로젝트가 생기지 않는다", async () => {
+test("reject: 저장소 승인(POST /api/repos)은 붙일 프로젝트의 관리자만, 프로젝트를 안 정하면 전체 owner 만 - 거절되면 프로젝트가 생기지 않는다", async () => {
   const { app, a, c, b, alpha, beta } = await world();
   const dir = mkdtempSync(join(tmpdir(), "orbit-authz-repo-"));
   const before = listProjects(app).length;
@@ -58,7 +58,7 @@ test("reject: 저장소 승인(POST /api/repos)은 붙일 프로젝트의 관리
   assert.equal(listProjects(app).length, before);
 });
 
-test("reject: 에이전트 만들기·고치기·상태·멈춤 풀기는 그 프로젝트 관리자만 — 남은 403, 에이전트가 그대로다", async () => {
+test("reject: 에이전트 만들기·고치기·상태·멈춤 풀기는 그 프로젝트 관리자만 - 남은 403, 에이전트가 그대로다", async () => {
   const { o, a, c, b, alpha, beta } = await world();
   assert.equal((await b.post("/api/agents", { name: "bob-lead", projectId: alpha.id })).status, 403);
   assert.equal((await c.post("/api/agents", { name: "carol-lead", projectId: alpha.id })).status, 403, "approver 가 에이전트를 만들었다");
@@ -77,11 +77,11 @@ test("reject: 에이전트 만들기·고치기·상태·멈춤 풀기는 그 �
   assert.equal((await a.patch(`/api/agents/${ag.id}`, { version: ag.version, title: "담당" })).status, 200);
 });
 
-test("reject: 일감은 그 프로젝트의 owner·approver 만 만들고 고친다 — 구성원 아닌 사람은 403", async () => {
+test("reject: 이슈는 그 프로젝트의 owner·approver 만 만들고 고친다 - 구성원 아닌 사람은 403", async () => {
   const { a, c, b, alpha } = await world();
   assert.equal((await b.post("/api/work", { projectId: alpha.id, title: "남의 일" })).status, 403);
   const w = (await c.post("/api/work", { projectId: alpha.id, title: "알파 일" })).json as WorkItem;
-  assert.equal(w.title, "알파 일", "approver 가 일감을 못 만들었다");
+  assert.equal(w.title, "알파 일", "approver 가 이슈를 못 만들었다");
   assert.equal((await b.patch(`/api/work/${w.id}`, { version: w.version, title: "빼앗김" })).status, 403);
   assert.equal((await b.post(`/api/work/${w.id}/transition`, { status: "cancelled" })).status, 403);
   const cur = (await a.get(`/api/work/${w.id}`)).json as WorkItem;
@@ -89,13 +89,13 @@ test("reject: 일감은 그 프로젝트의 owner·approver 만 만들고 고친
   assert.equal(cur.status, w.status);
 });
 
-test("reject: 두뇌 설정(실행할 CLI 정의)은 전체 owner 만 — approver 가 저장·삭제하면 403", async () => {
+test("reject: 모델 설정(실행할 CLI 정의)은 전체 owner 만 - approver 가 저장·삭제하면 403", async () => {
   const { o, a, b } = await world();
-  assert.equal((await b.post("/api/brains", { name: "mine", kind: "fake", label: "남의 두뇌" })).status, 403);
-  assert.equal((await a.post("/api/brains", { name: "mine", kind: "fake", label: "남의 두뇌" })).status, 403, "프로젝트 owner 가 두뇌를 저장했다");
-  assert.equal((await o.post("/api/brains", { name: "mine", kind: "fake", label: "내 두뇌" })).status, 200);
+  assert.equal((await b.post("/api/brains", { name: "mine", kind: "fake", label: "남의 모델" })).status, 403);
+  assert.equal((await a.post("/api/brains", { name: "mine", kind: "fake", label: "남의 모델" })).status, 403, "프로젝트 owner 가 모델을 저장했다");
+  assert.equal((await o.post("/api/brains", { name: "mine", kind: "fake", label: "내 모델" })).status, 200);
   assert.equal((await b.del("/api/brains/mine")).status, 403);
-  assert.equal(((await o.get("/api/brains")).json as { brains: { name: string }[] }).brains.some((x) => x.name === "mine"), true, "approver 가 두뇌를 지웠다");
+  assert.equal(((await o.get("/api/brains")).json as { brains: { name: string }[] }).brains.some((x) => x.name === "mine"), true, "approver 가 모델을 지웠다");
 });
 
 test("목표는 전체 owner·approver 가 만든다(프로젝트에 묶이지 않음)", async () => {
@@ -118,7 +118,7 @@ test("ORB-195-authz: model key set/clear and profile edits require global owner;
   }
 });
 
-test("ORB-196-authz: 두뇌 찾기(GET /api/brains/detect)는 전체 owner 만 — 프로젝트 owner·viewer 는 403, 로그인 없으면 401", async () => {
+test("ORB-196-authz: 모델 찾기(GET /api/brains/detect)는 전체 owner 만 - 프로젝트 owner·viewer 는 403, 로그인 없으면 401", async () => {
   const { app, a } = await world();
   const viewer = addPerson(app, { name: "찾기 보기만", role: "viewer" }, "test");
   const ws = await serve(app);
@@ -127,7 +127,7 @@ test("ORB-196-authz: 두뇌 찾기(GET /api/brains/detect)는 전체 owner 만 �
   assert.equal((await call(ws.port, "/api/brains/detect")).status, 401);
 });
 
-test("reject: 무인 로컬 실행 허용 카드는 그 프로젝트 owner 만 내고 답한다 — approver 가 내거나 답하면 403, 무인 허용은 그대로(Codex r1)", async () => {
+test("reject: 무인 로컬 실행 허용 카드는 그 프로젝트 owner 만 내고 답한다 - approver 가 내거나 답하면 403, 무인 허용은 그대로(Codex r1)", async () => {
   const { app, a, c, b, alpha } = await world();
   assert.equal((await c.post(`/api/projects/${alpha.id}/unattended`, {})).status, 403, "프로젝트 approver 가 무인 실행 카드를 냈다");
   assert.equal((await b.post(`/api/projects/${alpha.id}/unattended`, {})).status, 403, "구성원 아닌 사람이 무인 실행 카드를 냈다");
@@ -140,7 +140,7 @@ test("reject: 무인 로컬 실행 허용 카드는 그 프로젝트 owner 만 �
   assert.equal(getProject(app, alpha.id).allowUnattendedLocal, true);
 });
 
-test("ORB-200-authz: 권한 넓히기 승인 요청(brain-permission)의 접수·적용은 전체 owner 만 — 프로젝트 owner·approver·구성원 아닌 사람은 403, 두뇌 권한은 그대로", async () => {
+test("ORB-200-authz: 권한 넓히기 승인 요청(brain-permission)의 접수·적용은 전체 owner 만 - 프로젝트 owner·approver·구성원 아닌 사람은 403, 모델 권한은 그대로", async () => {
   const { app, o, a, c, b, alpha } = await world();
   saveBrain(app, { name: "ro200", kind: "fake", permission: "read-only", options: { scenario: "deny" } }, "test");
   const r = startRun(app, { kind: "delegate", projectId: alpha.id, brain: "ro200" });
@@ -162,11 +162,11 @@ test("ORB-200-authz: 권한 넓히기 승인 요청(brain-permission)의 접수�
   assert.equal(perm(), "workspace-write");
 });
 
-test("ORB-197-authz: 에이전트 만들기 대화(/api/clarify)는 그 프로젝트 관리자(프로젝트 owner·전체 owner)만 — viewer·approver·다른 프로젝트 owner 는 모든 길에서 403, CSRF 없으면 403", async () => {
+test("ORB-197-authz: 에이전트 만들기 대화(/api/clarify)는 그 프로젝트 관리자(프로젝트 owner·전체 owner)만 - viewer·approver·다른 프로젝트 owner 는 모든 길에서 403, CSRF 없으면 403", async () => {
   const { app, o, a, c, b, alpha, beta } = await world();
   const { saveBrain } = await import("../../src/brains/index.ts");
   const { createBudget } = await import("../../src/budget/budget.ts");
-  saveBrain(app, { name: "builder", kind: "fake", options: { scenario: "ok", reply: JSON.stringify({ ask: { text: "무엇을 맡길까요?", options: [{ label: "가", description: "가" }, { label: "나", description: "나" }], recommended: 0 } }) } }, "test");
+  saveBrain(app, { name: "builder", kind: "fake", options: { scenario: "ok", reply: JSON.stringify({ ask: { text: "무엇을 위임할까요?", options: [{ label: "가", description: "가" }, { label: "나", description: "나" }], recommended: 0 } }) } }, "test");
   createBudget(app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
   const viewer = addPerson(app, { name: "대화 보기만", role: "viewer" }, "test");
   const ws = await serve(app);
@@ -199,13 +199,13 @@ test("ORB-197-authz: 에이전트 만들기 대화(/api/clarify)는 그 프로�
   assert.equal((await a.post(`/api/clarify/${id}/close`, {})).status, 200, "프로젝트 owner 가 자기 대화를 닫지 못했다");
 });
 
-test("ORB-198-authz: 일감 대화(/api/clarify purpose work)는 그 프로젝트의 결정 권한(전체 owner·프로젝트 owner·approver)만 시작·턴·초안·닫기·맡기기 — viewer·구성원 아닌 approver 는 403, viewer 는 읽기만, CSRF 없으면 403", async () => {
+test("ORB-198-authz: 이슈 대화(/api/clarify purpose work)는 그 프로젝트의 결정 권한(전체 owner·프로젝트 owner·approver)만 시작·턴·초안·닫기·위임 - viewer·구성원 아닌 approver 는 403, viewer 는 읽기만, CSRF 없으면 403", async () => {
   const { app, o, a, c, b, alpha } = await world();
   const { saveBrain } = await import("../../src/brains/index.ts");
   const { createBudget } = await import("../../src/budget/budget.ts");
-  saveBrain(app, { name: "builder", kind: "fake", options: { scenario: "ok", reply: JSON.stringify({ fill: { goal: "목표", done: "끝" }, draft: { title: "알파 일감" }, notes: "초안" }) } }, "test");
+  saveBrain(app, { name: "builder", kind: "fake", options: { scenario: "ok", reply: JSON.stringify({ fill: { goal: "목표", done: "끝" }, draft: { title: "알파 이슈" }, notes: "초안" }) } }, "test");
   createBudget(app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
-  const viewer = addPerson(app, { name: "일감 대화 보기만", role: "viewer" }, "test");
+  const viewer = addPerson(app, { name: "이슈 대화 보기만", role: "viewer" }, "test");
   const ws = await serve(app);
   const v = client(ws, await login(app, ws, viewer.id));
   const agentId = ((await a.post("/api/agents", { name: "alpha-chat", projectId: alpha.id, brain: "builder" })).json as Agent).id;
@@ -222,21 +222,21 @@ test("ORB-198-authz: 일감 대화(/api/clarify purpose work)는 그 프로젝�
     assert.equal((await cl.post(`/api/clarify/${id}/turn`, { text: "x" })).status, 403, `${who} 턴`);
     assert.equal((await cl.post(`/api/clarify/${id}/draft`, {})).status, 403, `${who} 초안`);
     assert.equal((await cl.post(`/api/clarify/${id}/close`, {})).status, 403, `${who} 닫기`);
-    assert.equal((await cl.post(`/api/clarify/${id}/commit`, { title: "t" })).status, 403, `${who} 맡기기`);
+    assert.equal((await cl.post(`/api/clarify/${id}/commit`, { title: "t" })).status, 403, `${who} 위임`);
   }
   const { listPeople } = await import("../../src/org/projects.ts");
   const carol = listPeople(app).find((x) => x.name === "캐럴")!;
   const s2 = await login(app, ws, carol.id);
-  assert.equal((await call(ws.port, `/api/clarify/${id}/commit`, { method: "POST", headers: { cookie: s2.cookie, "content-type": "application/json" }, body: { title: "t" } })).status, 403, "CSRF 없는 맡기기");
+  assert.equal((await call(ws.port, `/api/clarify/${id}/commit`, { method: "POST", headers: { cookie: s2.cookie, "content-type": "application/json" }, body: { title: "t" } })).status, 403, "CSRF 없는 위임");
   const { all } = await import("../../src/core/db.ts");
-  assert.equal(all(app.db, "SELECT 1 FROM work_items").length, 0, "거절된 요청이 일감을 만들었다");
-  const ok = await c.post(`/api/clarify/${id}/commit`, { title: "알파 일감" });
+  assert.equal(all(app.db, "SELECT 1 FROM work_items").length, 0, "거절된 요청이 이슈를 만들었다");
+  const ok = await c.post(`/api/clarify/${id}/commit`, { title: "알파 이슈" });
   assert.equal(ok.status, 200, ok.text);
   assert.equal(all(app.db, "SELECT 1 FROM work_items").length, 1);
   void o;
 });
 
-test("ORB-199-authz: 원격 push 미리 보기·push 는 병합 버튼과 같은 사람만 — 프로젝트 approver 는 통과, viewer·구성원 아닌 approver·다른 프로젝트 owner 는 403 이고 원격을 읽지 않는다", async () => {
+test("ORB-199-authz: 원격 push 미리 보기·push 는 merge 버튼과 같은 사람만 - 프로젝트 approver 는 통과, viewer·구성원 아닌 approver·다른 프로젝트 owner 는 403 이고 원격을 읽지 않는다", async () => {
   const w = await mergeWorld();
   const ws = await serve(w.app);
   const root = w.project.repos[0]?.rootCommit as string;

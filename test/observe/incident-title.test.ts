@@ -53,7 +53,7 @@ test("ORB-151 JSON title uses masked normalized code and message through actual 
   const w = await world();
   const secret = "AKIAABCDEFGHIJKLMNOP";
   const work = await w.ingest({ at: "2026-11-07T09:00:00Z", level: "ERROR", code: "UAT40_TOTAL_MISMATCH", correlationId: "12345678-1234-1234-1234-123456789abc", message: `total mismatch ${secret}` });
-  assert.equal(work.title, "관측: ERROR UAT40_TOTAL_MISMATCH — total mismatch ***");
+  assert.equal(work.title, "모니터링: ERROR UAT40_TOTAL_MISMATCH - total mismatch ***");
   assert.doesNotMatch(work.title, new RegExp(secret));
   assert.doesNotMatch(work.body, new RegExp(secret));
   assert.match(work.body, /\[자료: 가린 로그, 최대 50줄\]/);
@@ -62,34 +62,34 @@ test("ORB-151 JSON title uses masked normalized code and message through actual 
 
 test("ORB-151 aliases and non-string fields select only useful strings", async () => {
   const cases: [Record<string, unknown>, string][] = [
-    [{ severity: "ERROR", errorCode: "MATCH", msg: "one" }, "ERROR MATCH — one"],
-    [{ lvl: "ERROR", error_code: "MATCH", error: "two" }, "ERROR MATCH — two"],
-    [{ level: false, severity: "ERROR", code: [], type: "MATCH", message: {}, error: { message: "three" } }, "ERROR MATCH — three"],
-    [{ level: "ERROR", errorType: "MATCH", message: false, msg: "four" }, "ERROR MATCH — four"],
+    [{ severity: "ERROR", errorCode: "MATCH", msg: "one" }, "ERROR MATCH - one"],
+    [{ lvl: "ERROR", error_code: "MATCH", error: "two" }, "ERROR MATCH - two"],
+    [{ level: false, severity: "ERROR", code: [], type: "MATCH", message: {}, error: { message: "three" } }, "ERROR MATCH - three"],
+    [{ level: "ERROR", errorType: "MATCH", message: false, msg: "four" }, "ERROR MATCH - four"],
     [{ message: "ERROR detail only" }, "ERROR detail only"],
     [{ code: "ERROR" }, "ERROR"],
     [{ level: "ERROR" }, "ERROR"],
-    [{ level: "ERROR", code: "MATCH", message: "line\nwith\ttabs" }, "ERROR MATCH — line with tabs"],
+    [{ level: "ERROR", code: "MATCH", message: "line\nwith\ttabs" }, "ERROR MATCH - line with tabs"],
   ];
   for (const [log, expected] of cases) {
     const w = await world();
-    assert.equal((await w.ingest(log)).title, `관측: ${expected}`);
+    assert.equal((await w.ingest(log)).title, `모니터링: ${expected}`);
   }
 });
 
 test("ORB-151 plain invalid JSON arrays and objects without string fields keep the previous title", async () => {
   for (const raw of ["ERROR plain request 42", '{"message":"ERROR broken"', '["ERROR array"]', '{"other":"ERROR other","code":false,"message":null}', '{"level":"ERROR","count":42}']) {
     const w = await world();
-    assert.equal((await w.ingest(raw)).title, `관측: ${normalize(raw)}`.slice(0, 180));
+    assert.equal((await w.ingest(raw)).title, `모니터링: ${normalize(raw)}`.slice(0, 180));
   }
 });
 
 test("ORB-151 title stays within 180 characters for JSON and plain logs", async () => {
-  for (const raw of [JSON.stringify({ level: "ERROR", code: "MATCH", message: "detail ".repeat(80) }), "ERROR " + "plain ".repeat(80)]) {
+  for (const raw of [JSON.stringify({ level: "ERROR", code: "MATCH", message: "detail ".repeat(80) }), "ERROR " + "plain text ".repeat(50)]) {
     const w = await world();
     const work = await w.ingest(raw);
     assert.equal(work.title.length, 180);
-    assert.ok(work.title.startsWith(raw.startsWith("{") ? "관측: ERROR MATCH — detail" : "관측: ERROR plain"));
+    assert.ok(work.title.startsWith(raw.startsWith("{") ? "모니터링: ERROR MATCH - detail" : "모니터링: ERROR plain"));
   }
 });
 
@@ -107,7 +107,7 @@ test("ORB-151 remask escaped AWS credentials after decoding the message", async 
   const work = await w.ingest(String.raw`{"level":"ERROR","message":"key \u0041KIAABCDEFGHIJKLMNOP"}`);
   assert.doesNotMatch(work.title, /AKIAABCDEFGHIJKLMNOP/);
   assert.match(work.title, /\*\*\*|가림/);
-  assert.ok(work.title.startsWith("관측: ERROR — key "));
+  assert.ok(work.title.startsWith("모니터링: ERROR - key "));
 });
 
 test("ORB-151 remask escaped assignments and credentials in every selected title field", async () => {
@@ -121,7 +121,7 @@ test("ORB-151 remask escaped assignments and credentials in every selected title
     const work = await w.ingest(raw);
     assert.doesNotMatch(work.title, /AKIAABCDEFGHIJKLMNOP|private-value/);
     assert.match(work.title, /\*\*\*|가림/);
-    assert.ok(work.title.startsWith("관측: "));
+    assert.ok(work.title.startsWith("모니터링: "));
   }
 });
 
@@ -132,8 +132,8 @@ test("ORB-151 remask decoded arbitrary source vault credentials using the existi
   const work = await w.ingest(JSON.stringify({ level: "ERROR", message: `credential ${secret}` }).replace(secret, encoded));
   assert.doesNotMatch(work.title, new RegExp(secret));
   assert.match(work.title, /\*\*\*|가림/);
-  assert.ok(work.title.startsWith("관측: ERROR — credential "));
-  assert.equal(work.title, "관측: ERROR — credential ***");
+  assert.ok(work.title.startsWith("모니터링: ERROR - credential "));
+  assert.equal(work.title, "모니터링: ERROR - credential ***");
 });
 
 test("ORB-151 controls decoded from JSON do not roll back the other normal log in the batch", async () => {
@@ -148,8 +148,8 @@ test("ORB-151 controls decoded from JSON do not roll back the other normal log i
     await w.ingest(raw + "\n" + normal);
     const titles = listWork(w.app).map(work => work.title);
     assert.equal(titles.length, 2);
-    assert.ok(titles.includes("관측: ERROR CONTROL — badlog"), JSON.stringify(titles));
-    assert.ok(titles.includes("관측: ERROR NORMAL — normal log"), JSON.stringify(titles));
+    assert.ok(titles.includes("모니터링: ERROR CONTROL - badlog"), JSON.stringify(titles));
+    assert.ok(titles.includes("모니터링: ERROR NORMAL - normal log"), JSON.stringify(titles));
     for (const title of titles) assert.doesNotMatch(title, /[\u0000\u202e\u200b]/);
   }
 });
@@ -169,7 +169,7 @@ test("ORB-157 raw invisible bidi and control characters become visible without l
     for (const work of works) {
       assert.doesNotMatch(work.title + work.body, /[\u200B\u202E\u0007]/);
     }
-    assert.ok(works.some(work => work.title === "관측: ERROR normal"));
+    assert.ok(works.some(work => work.title === "모니터링: ERROR normal"));
     assert.equal(getSource(w.app, w.source.id).status, "ok");
   }
 });

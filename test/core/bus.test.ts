@@ -112,7 +112,7 @@ test("reject: 모양이 틀린 주제는 던지고 events 표에도 남지 않�
   const db = mem();
   const bus = new Bus(db);
   bus.emit("ok");
-  const bad = ["", "Work", "WORK", "1work", "-work", ".work", "work item", "work/1", "work\n", "work;drop", "일감", "a".repeat(41), "work\u0000"];
+  const bad = ["", "Work", "WORK", "1work", "-work", ".work", "work item", "work/1", "work\n", "work;drop", "이슈", "a".repeat(41), "work\u0000"];
   for (const topic of bad) assert.throws(() => bus.emit(topic), /주제/, `거절해야 할 주제가 통과했다: ${JSON.stringify(topic)}`);
   assert.equal(eventCount(db), 1);
 });
@@ -140,7 +140,7 @@ test("on: 듣는 쪽 하나가 던져도 다른 듣는 쪽과 쓰는 쪽은 계�
   assert.equal(eventCount(db), 2);
 });
 
-test("Bus(null): 저장소 없는 버스는 이벤트를 남기지 않는다 — since 는 빈 목록, lastSeq 는 0", () => {
+test("Bus(null): 저장소 없는 버스는 이벤트를 남기지 않는다 - since 는 빈 목록, lastSeq 는 0", () => {
   const bus = new Bus();
   const got: BusEvent[] = [];
   bus.on((e) => got.push(e));

@@ -6,7 +6,7 @@ import { ARTIFACT_HINT, JENKINSFILE_EXAMPLE, JENKINS_NEEDS, PIPELINE_FIRST_RUN, 
 
 const src = readFileSync(new URL("../../ui/src/components/deploy.tsx", import.meta.url), "utf8");
 
-test("ORB-222 새 대상 저장에 성공하면 창을 닫고 값을 비운다 — 새 편집기를 열쇠(key)로 다시 만든다", () => {
+test("ORB-222 새 대상 저장에 성공하면 창을 닫고 값을 비운다 - 새 편집기를 열쇠(key)로 다시 만든다", () => {
   assert.match(src, /onSaved\?\.\(\);reload\(\);/, "저장 성공 뒤 onSaved 를 부르지 않는다");
   assert.match(src, /<TargetEditor key=\{"new:"\+fresh\} projectId=\{projectId\} reload=\{reload\} onSaved=\{\(\)=>setFresh\(n=>n\+1\)\}\/>/);
   // 저장 실패(CONFLICT 등)면 onSaved 를 부르지 않는다 — 같은 try 안, api 다음 줄이다.
@@ -26,7 +26,7 @@ test("ORB-222 대상마다 '끄기'(전체 owner·잠금이면 못 누름), 꺼�
   assert.match(src, /const usable=targets\.filter\(t=>t\.enabled&&!t\.archived&&!t\.deleting\);/);
 });
 
-test("ORB-221 배포 대상 추가 창에만 Jenkins 준비 안내 — 필요한 것·토큰·Freestyle·Pipeline 예시(복사)·첫 빌드 함정", () => {
+test("ORB-221 배포 대상 추가 창에만 Jenkins 준비 안내 - 필요한 것·토큰·Freestyle·Pipeline 예시(복사)·첫 빌드 함정", () => {
   assert.match(src, /\{!target&&<JenkinsGuide\/>\}/);
   assert.match(src, /navigator\.clipboard\?\.writeText\(JENKINSFILE_EXAMPLE\)/);
   const needs = JENKINS_NEEDS.join("\n");
@@ -51,7 +51,7 @@ test("ORB-221 대상 확인 버튼은 성공·실패 모두 조건 목록을 체
   assert.match(src, /\{checks&&<CheckList checks=\{checks\}\/>\}/);
 });
 
-test("ORB-222 한 번도 쓰이지 않은 대상만 '완전히 지우기'(확인 창, 판 번호 함께) — 쓰인 대상은 왜 못 지우는지 보인다", async () => {
+test("ORB-222 한 번도 쓰이지 않은 대상만 '완전히 지우기'(확인 창, 판 번호 함께) - 쓰인 대상은 왜 못 지우는지 보인다", async () => {
   const { TARGET_DELETE_CONFIRM, TARGET_DELETING_NOTE, TARGET_KEEP_NOTE } = await import("../../ui/src/lib/deploy-guide.ts");
   const { deployErrorText } = await import("../../ui/src/lib/deploy-text.ts");
   const fn = src.slice(src.indexOf("function DeleteTarget("), src.indexOf("function VerifyTarget("));

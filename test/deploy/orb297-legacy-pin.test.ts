@@ -53,7 +53,7 @@ test("ORB-297 S11 이전 판 지문 + job 이 실제로 바뀜 → 지금처럼 
   } finally { await w.close(); }
 });
 
-test("ORB-297 changedParts: 이전 판은 몸 통째 해시가 같을 때만 [] — legacy 가 없거나(ExtendedRead 없음) 다르면 막는다", () => {
+test("ORB-297 changedParts: 이전 판은 몸 통째 해시가 같을 때만 [] - legacy 가 없거나(ExtendedRead 없음) 다르면 막는다", () => {
   const body = "<project><description>x</description></project>";
   const now = jobDefinition(body, "project")!;
   assert.deepEqual(changedParts({ configHash: hash(body) }, { ...now, legacy: hash(body) }), []);

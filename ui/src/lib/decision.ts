@@ -28,7 +28,7 @@ export function rangeProblemOf(head: string | null, base: string | null): string
   // 하나만 틀려도 범위 전체(head·base 둘 다)를 버린다 — 맞게 적은 쪽도 쓰지 않았다고 말한다(ORB-290 S58).
   const good = [["head", head], ["base", base]].filter(([k, v]) => v !== null && !bad.includes(k as string)).map(([k]) => k);
   const dropped = good.length > 0 ? ` 범위는 둘이 함께 있어야 해서 주소의 ${good.join("·")} 도 쓰지 않았어요.` : "";
-  return `주소의 ${bad.join("·")} 를 읽지 못했어요 — 커밋 id(40자)여야 해요. 가지 이름은 쓸 수 없어요.${dropped} 지금은 기본 범위(지금 HEAD)를 보여요`;
+  return `주소의 ${bad.join("·")} 를 읽지 못했어요 - 커밋 id(40자)여야 해요. branch 이름은 쓸 수 없어요.${dropped} 지금은 기본 범위(지금 HEAD)를 보여요`;
 }
 
 /** 읽기 주소에 범위를 붙인다(이미 ? 가 있으면 &). */
@@ -166,7 +166,7 @@ export function cardStatusText(s: CardStatus): StatusText {
     case "void":
       return { tone: "warn", title: "효력 없음", detail: `${s.reason}. ${s.answered ? "예전 답은 이 변경에 쓰이지 않아요. " : ""}새 카드를 받아 다시 정해 주세요.` };
     case "answered":
-      return { tone: "warn", title: "접수됨 · 적용 대기", detail: `${s.answeredBy ?? "?"} 님이 '${answerName(s.answer)}'${ro(answerName(s.answer))} 답했어요. ${s.answer === "approve" && !s.identityVerified ? UNVERIFIED_APPROVE : "아직 효력은 없어요 — 적용해야 생겨요."}` };
+      return { tone: "warn", title: "접수됨 · 적용 대기", detail: `${s.answeredBy ?? "?"} 님이 '${answerName(s.answer)}'${ro(answerName(s.answer))} 답했어요. ${s.answer === "approve" && !s.identityVerified ? UNVERIFIED_APPROVE : "아직 효력은 없어요 - 적용해야 생겨요."}` };
     case "effective":
       return {
         tone: "ok",
@@ -174,7 +174,7 @@ export function cardStatusText(s: CardStatus): StatusText {
         detail:
           s.answer === "reject"
             ? `'${answerName(s.answer)}' (v${s.version}). 지금 변경·정책 그대로라 머지 게이트가 이 tree 를 거절로 막아요.${s.identityVerified ? "" : " 신원을 확인하지 못한 답이지만 거절은 안전을 위해 그대로 막아요."}`
-            : `'${answerName(s.answer)}' (v${s.version}). 지금 변경·정책 그대로라 머지 게이트의 입력(승인)이 돼요 — 머지 허용은 게이트가 따로 판정해요.`,
+            : `'${answerName(s.answer)}' (v${s.version}). 지금 변경·정책 그대로라 머지 게이트의 입력(승인)이 돼요 - 머지 허용은 게이트가 따로 판정해요.`,
       };
     case "unverified":
       return { tone: "warn", title: "적용됨 · 효력 없음", detail: `'${answerName(s.answer)}' (v${s.version})은 ${UNVERIFIED_APPROVE} 다시 정하려면 새 카드를 받아 화면에서 답해 주세요.` };
@@ -255,7 +255,7 @@ export type AnswerMark = { cardId: string | null; version: number | null; answer
 export function answeredElsewhere(prev: AnswerMark | null, now: AnswerMark, sentByMe: boolean): boolean {
   return prev !== null && prev.version !== null && !prev.answered && now.answered && !sentByMe && prev.cardId === now.cardId && prev.version === now.version;
 }
-export const ANSWERED_ELSEWHERE = "다른 곳에서 먼저 답했어요 — 카드를 새로 읽었어요";
+export const ANSWERED_ELSEWHERE = "다른 곳에서 먼저 답했어요 - 카드를 새로 읽었어요";
 
 /** 같은 저장소의 다른 변경(다른 tree) 카드 — 이 변경에는 효력이 없으니 '적용됨'으로 보이지 않는다. */
 export function otherBadgeKey(state: string): string {
@@ -283,7 +283,7 @@ export function gitApplyText(t: GitApplyTarget): string {
   const what =
     t.answer === "approve"
       ? t.identityVerified
-        ? "적용하면 이 tree 에 대한 머지 게이트의 입력(승인)이 돼요 — 머지 허용은 게이트가 따로 판정해요."
+        ? "적용하면 이 tree 에 대한 머지 게이트의 입력(승인)이 돼요 - 머지 허용은 게이트가 따로 판정해요."
         : UNVERIFIED_APPROVE
       : t.answer === "reject"
         ? "적용하면 머지 게이트가 이 tree 를 거절로 막아요."
@@ -298,20 +298,20 @@ export const RECEIPT_TONE = "warn";
 export type ToastLine = { text: string; tone: "ok" | "warn" | "info" };
 
 export function receiptToast(label: string): ToastLine {
-  return { text: `'${label}'${ro(label)} 접수했어요 — 적용해야 효력이 생겨요`, tone: RECEIPT_TONE };
+  return { text: `'${label}'${ro(label)} 접수했어요 - 적용해야 효력이 생겨요`, tone: RECEIPT_TONE };
 }
 
 /** 적용 알림 — 승인만 ok. 보류·거절·모르는 답은 초록으로 가지 않는다(fail-closed). */
 export function applyToast(answer: string | null | undefined, label: string, already = false): ToastLine {
   if (already) return { text: "이미 적용돼 있었어요", tone: "info" };
   return answer === "approve"
-    ? { text: `'${label}' 적용했어요 — 이제 효력이 있어요`, tone: "ok" }
-    : { text: `'${label}' 적용했어요 — 승인 효력은 없어요`, tone: "warn" };
+    ? { text: `'${label}' 적용했어요 - 이제 효력이 있어요`, tone: "ok" }
+    : { text: `'${label}' 적용했어요 - 승인 효력은 없어요`, tone: "warn" };
 }
 
 /** git 카드 적용 알림 — 신원을 확인하지 못한 승인은 적용해도 효력이 없다고 말한다. */
 export function gitApplyToast(t: GitApplyTarget, label: string, already = false): ToastLine {
-  if (!already && t.answer === "approve" && !t.identityVerified) return { text: `'${label}' 적용했어요 — 신원을 확인하지 못한 답이라 승인 효력은 없어요`, tone: "warn" };
+  if (!already && t.answer === "approve" && !t.identityVerified) return { text: `'${label}' 적용했어요 - 신원을 확인하지 못한 답이라 승인 효력은 없어요`, tone: "warn" };
   return applyToast(t.answer, label, already);
 }
 
@@ -374,9 +374,9 @@ export function approvalApplyText(a: ApprovalLike): { title: string; text: strin
     return allow
       ? {
           title: "무인 로컬 실행을 켤까요?",
-          text: `${who} 적용하면 이 프로젝트의 무인 로컬 실행이 켜져요 — 담당 에이전트가 사람 없이 이 PC 에서 저장소의 검사 명령(저장소 코드)을 내 권한으로 돌리고 두뇌에게 일을 맡겨요. ${tail}`,
+          text: `${who} 적용하면 이 프로젝트의 무인 로컬 실행이 켜져요 - 담당 에이전트가 사람 없이 이 PC 에서 저장소의 검사 명령(저장소 코드)을 내 권한으로 돌리고 모델에게 일을 위임해요. ${tail}`,
         }
-      : { title: "무인 로컬 실행을 끌까요?", text: `${who} 적용하면 이 프로젝트의 무인 로컬 실행이 꺼져요 — 코드 실행은 사람이 누를 때만 해요. ${tail}` };
+      : { title: "무인 로컬 실행을 끌까요?", text: `${who} 적용하면 이 프로젝트의 무인 로컬 실행이 꺼져요 - 코드 실행은 사람이 누를 때만 해요. ${tail}` };
   }
   return { title: asked, text: `${who} 적용하면 '${a.title}' 결정의 효과가 지금 생겨요. ${tail}` };
 }

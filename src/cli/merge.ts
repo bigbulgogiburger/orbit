@@ -15,11 +15,11 @@ import { registerCommand } from "./registry.ts";
 
 const SUBS = ["gate", "run", "review", "resolve", "push"] as const;
 
-export const MERGE_USAGE = `  orbit merge gate [--repo 경로] [--head rev] [--base rev] [--target 가지] [--agent 이름] [--json]   머지 게이트 판정(0 통과 · 1 보류)
-  orbit merge run --gate <판정 해시> [--repo …] [--head …] [--base …] [--target …] [--by 이름]       병합 — 터미널에서 사람이 직접(gate 가 보인 해시를 다시)
+export const MERGE_USAGE = `  orbit merge gate [--repo 경로] [--head rev] [--base rev] [--target branch] [--agent 이름] [--json]   머지 게이트 판정(0 통과 · 1 보류)
+  orbit merge run --gate <판정 해시> [--repo …] [--head …] [--base …] [--target …] [--by 이름]       merge - 터미널에서 사람이 직접(gate 가 보인 해시를 다시)
   orbit merge review approve|reject --gate <판정 해시> --scope <확인한 범위> [--repo …] [--by 이름]   사람 검토 기록
   orbit merge resolve <리뷰 id> <지적 id> fixed|accepted --reason <이유> [--repo …] [--by 이름]       AI 지적을 고쳤음·수용으로 처리
-  orbit merge push [--view <미리 보기 지문>] [--repo …] [--by 이름]                                  병합 결과를 원격으로 push — 없으면 미리 보기, 있으면 터미널에서 사람이 직접 push`;
+  orbit merge push [--view <미리 보기 지문>] [--repo …] [--by 이름]                                  merge 결과를 원격으로 push - 없으면 미리 보기, 있으면 터미널에서 사람이 직접 push`;
 
 function render(g: GateResult): string {
   const lines = [
@@ -34,7 +34,7 @@ function render(g: GateResult): string {
   }
   for (const x of g.explain) lines.push(`  ◇ ${x.code}: ${oneLine(x.text, 300)}`);
   for (const n of g.notes) lines.push(`  · ${oneLine(n, 300)}`);
-  if (g.checkedOut !== null) lines.push(`  대상 가지를 체크아웃한 작업 폴더: ${g.checkedOut.path} (${g.checkedOut.clean ? "깨끗함 — 병합하면 빨리 감기로 맞춘다" : "커밋 안 한 변경 있음 — 병합 거절"})`);
+  if (g.checkedOut !== null) lines.push(`  대상 branch 를 체크아웃한 작업 폴더: ${g.checkedOut.path} (${g.checkedOut.clean ? "깨끗함 - merge 하면 빨리 감기로 맞춘다" : "커밋 안 한 변경 있음 - merge 거절"})`);
   lines.push(`  판정 해시: ${g.gateHash}`);
   return lines.join("\n");
 }
@@ -53,7 +53,7 @@ export async function mergeMain(sub: string | undefined, rest: readonly string[]
     io.err(`${message}\n`);
     return code;
   };
-  if (sub === "run" && str(p.flags.gate) === undefined) throw new UsageError("--gate <판정 해시> 가 필요하다 — 먼저 'orbit merge gate' 로 판정을 보세요");
+  if (sub === "run" && str(p.flags.gate) === undefined) throw new UsageError("--gate <판정 해시> 가 필요하다 - 먼저 'orbit merge gate' 로 판정을 보세요");
   if (sub === "review" && (p.pos[0] === undefined || str(p.flags.gate) === undefined || str(p.flags.scope) === undefined)) throw new UsageError("orbit merge review approve|reject --gate <해시> --scope <확인한 범위>");
   if (sub === "resolve" && (p.pos.length !== 3 || str(p.flags.reason) === undefined)) throw new UsageError("orbit merge resolve <리뷰 id> <지적 id> fixed|accepted --reason <이유>");
 
@@ -64,7 +64,7 @@ export async function mergeMain(sub: string | undefined, rest: readonly string[]
     if (!read.ok) return refuse(`거절됨(${read.code}): ${read.message}`);
     syncProjects(app);
     const project = projectOfRepo(app, read.ctx.repo.rootCommit);
-    if (project === null) return refuse("거절됨(NO_PROJECT): 이 저장소가 붙은 프로젝트가 없다 — 'orbit repo add' 로 먼저 승인하세요");
+    if (project === null) return refuse("거절됨(NO_PROJECT): 이 저장소가 붙은 프로젝트가 없다 - 'orbit repo add' 로 먼저 승인하세요");
     const range = { projectId: project.id, path: read.ctx.top, head: str(p.flags.head), base: str(p.flags.base), targetRef: str(p.flags.target), agent: str(p.flags.agent) };
     // 터미널에서 사람이 직접 치는가 — stdin·stdout 모두 TTY 일 때만(run.ts). 파이프·에이전트가 돌린 명령은 아니다.
     const via = { channel: "cli" as const, interactive: humanAtTerminal(io) };
@@ -77,9 +77,9 @@ export async function mergeMain(sub: string | undefined, rest: readonly string[]
         return g.verdict === "PASS" ? EXIT.ok : EXIT.notPass;
       }
       case "run": {
-        if (!via.interactive) return refuse("거절됨(NOT_INTERACTIVE): 병합은 사람이 터미널에서 직접 해야 합니다(파이프·에이전트·자동 실행은 받지 않습니다)");
+        if (!via.interactive) return refuse("거절됨(NOT_INTERACTIVE): merge 는 사람이 터미널에서 직접 해야 합니다(파이프·에이전트·자동 실행은 받지 않습니다)");
         const r = (await mergeNow(app, { ...range, person: who(), seenGateHash: str(p.flags.gate), via }));
-        show(r, `병합했다: ${r.targetRef} ${short(r.oldOid)} → ${short(r.newOid)} (합친 tree ${short(r.mergedTree)})${r.syncedWorktree === null ? "" : `\n  작업 폴더를 빨리 감기로 맞췄다: ${r.syncedWorktree}`}`);
+        show(r, `merge 했다: ${r.targetRef} ${short(r.oldOid)} → ${short(r.newOid)} (합친 tree ${short(r.mergedTree)})${r.syncedWorktree === null ? "" : `\n  작업 폴더를 빨리 감기로 맞췄다: ${r.syncedWorktree}`}`);
         return EXIT.ok;
       }
       case "review": {

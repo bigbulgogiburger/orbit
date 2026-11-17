@@ -79,7 +79,7 @@ export const MAX_DELEGATION_DEPTH = 3;
 export function getWork(app: App, id: string): WorkItem {
   ensureOrg(app);
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM work_items WHERE id = ?", id);
-  if (r === undefined) throw new OrbitError("NOT_FOUND", `일감이 없어요: ${id}`);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", `이슈가 없어요: ${id}`);
   return toWork(r);
 }
 
@@ -158,7 +158,7 @@ function labelsOf(v: unknown): string[] {
 export function createWork(app: App, input: WorkInput, actor: string): WorkItem {
   ensureOrg(app);
   const projectId = idOf(input.projectId, "프로젝트");
-  const title = text(input.title, "일감 제목", { max: 200 });
+  const title = text(input.title, "이슈 제목", { max: 200 });
   const body = optText(input.body, "본문", { max: 20_000, multiline: true }) ?? "";
   const kind = input.kind === undefined ? "task" : oneOfValue(input.kind, WORK_KINDS, "종류");
   const priority = input.priority === undefined ? "P3" : oneOfValue(input.priority, PRIORITIES, "우선순위");
@@ -166,7 +166,7 @@ export function createWork(app: App, input: WorkInput, actor: string): WorkItem 
   const source = input.source === undefined ? "local" : oneOfValue(input.source, WORK_SOURCES, "출처");
   const externalRef = optText(input.externalRef, "외부 참조", { max: 200 });
   const goalId = optId(input.goalId, "목표");
-  const parentId = optId(input.parentId, "상위 일감");
+  const parentId = optId(input.parentId, "상위 이슈");
   const assignee = optId(input.assigneeAgentId, "담당 에이전트");
   const customerId = optText(input.customerId, "고객사", { max: 40 });
   const labels = labelsOf(input.labels);
@@ -181,14 +181,14 @@ export function createWork(app: App, input: WorkInput, actor: string): WorkItem 
       let cur: string | null = parentId;
       while (cur !== null) {
         const r: { parent_id: string | null; project_id: string } | undefined = one(app.db, "SELECT parent_id, project_id FROM work_items WHERE id = ?", cur);
-        if (r === undefined) throw new OrbitError("NOT_FOUND", `상위 일감이 없어요: ${cur}`);
-        if (cur === parentId && r.project_id !== projectId) throw new OrbitError("BAD_INPUT", "상위 일감은 같은 프로젝트여야 해요");
+        if (r === undefined) throw new OrbitError("NOT_FOUND", `상위 이슈가 없어요: ${cur}`);
+        if (cur === parentId && r.project_id !== projectId) throw new OrbitError("BAD_INPUT", "상위 이슈는 같은 프로젝트여야 해요");
         cur = r.parent_id;
-        if (++depth > MAX_DELEGATION_DEPTH) throw new OrbitError("CONFLICT", `일감 나누기는 ${MAX_DELEGATION_DEPTH}단계까지예요`);
+        if (++depth > MAX_DELEGATION_DEPTH) throw new OrbitError("CONFLICT", `이슈 나누기는 ${MAX_DELEGATION_DEPTH}단계까지예요`);
       }
     }
     if (externalRef !== null && one(app.db, "SELECT 1 FROM work_items WHERE project_id = ? AND source = ? AND external_ref = ?", projectId, source, externalRef) !== undefined) {
-      throw new OrbitError("CONFLICT", `이미 가져온 외부 일감이에요: ${externalRef}`);
+      throw new OrbitError("CONFLICT", `이미 가져온 외부 이슈예요: ${externalRef}`);
     }
     run(
       app.db,
@@ -209,10 +209,10 @@ export function updateWork(app: App, id: string, version: number, patch: Record<
   ensureOrg(app);
   return tx(app.db, () => {
     const cur = getWork(app, id);
-    if (cur.version !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤어요 — 새로 읽고 다시 하세요", { version: cur.version });
+    if (cur.version !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤어요 - 새로 읽고 다시 하세요", { version: cur.version });
     // 트래커에서 가져온 일감(source≠local)의 제목·본문은 트래커가 원본이다(D-007·명세 §5.4) — Orbit 에서는 고치지 않는다.
-    if (cur.source !== "local" && ((patch.title !== undefined && patch.title !== cur.title) || (patch.body !== undefined && patch.body !== cur.body))) throw new OrbitError("FORBIDDEN", "트래커에서 가져온 일감의 제목·본문은 트래커에서 고치세요");
-    const title = patch.title === undefined ? cur.title : text(patch.title, "일감 제목", { max: 200 });
+    if (cur.source !== "local" && ((patch.title !== undefined && patch.title !== cur.title) || (patch.body !== undefined && patch.body !== cur.body))) throw new OrbitError("FORBIDDEN", "트래커에서 가져온 이슈의 제목·본문은 트래커에서 고치세요");
+    const title = patch.title === undefined ? cur.title : text(patch.title, "이슈 제목", { max: 200 });
     const body = patch.body === undefined ? cur.body : (optText(patch.body, "본문", { max: 20_000, multiline: true }) ?? "");
     const priority = patch.priority === undefined ? cur.priority : oneOfValue(patch.priority, PRIORITIES, "우선순위");
     const goalId = patch.goalId === undefined ? cur.goalId : optId(patch.goalId, "목표");
@@ -278,7 +278,7 @@ export function finishCheckout(app: App, id: string, runId: string, outcome: "in
   if (!(["in_review", "todo", "blocked"] as const).includes(outcome)) throw new OrbitError("BAD_INPUT", `체크아웃 결과가 아니에요: ${String(outcome)}`);
   const at = app.now().toISOString();
   const n = run(app.db, "UPDATE work_items SET status = ?, checkout_run_id = NULL, updated_at = ?, version = version + 1 WHERE id = ? AND checkout_run_id = ?", outcome, at, id, runId);
-  if (n !== 1) throw new OrbitError("CONFLICT", "이 run 이 쥔 일감이 아니에요");
+  if (n !== 1) throw new OrbitError("CONFLICT", "이 run 이 쥔 이슈가 아니에요");
   audit(app, actor, "work.finish", id, { runId, outcome });
   const w = getWork(app, id);
   app.bus.emit("work", { id, projectId: w.projectId });

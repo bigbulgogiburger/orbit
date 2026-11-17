@@ -11,13 +11,13 @@
 | 1 | AWS 계정이 있다 | 프로필 `orbit` · 리전 `ap-southeast-2`(조직 정책상 이 리전만 열림) | ✓ |
 | 2 | EC2 가 켜져 있다 | Terraform 으로 t3.micro 1대(스왑 2GB) · 보안 그룹은 내 IP/32 만 · 예산 $40 | ✓ |
 | 3 | 배포한다 | EC2 안 Jenkins(127.0.0.1:8080) job `orbit-e2e-deploy` ← Orbit **배포 카드**(사람이 승인·적용) | ✓ 빌드 #2~#17 |
-| 4 | 에이전트 몇 개(개발·모니터링) | `dev-lead`(담당·두뇌 codex) · `ops-watch`(운영·두뇌 codex) | ✓ |
+| 4 | 에이전트 몇 개(개발·모니터링) | `dev-lead`(담당·모델 codex) · `ops-watch`(운영·모델 codex) | ✓ |
 | 5 | 실제로 에러를 띄운다 | 시범 앱에 일부러 넣은 결함을 `curl` 로 부른다 → journald 에 `ERROR …` 줄 | ✓ |
-| 6 | 이슈가 만들어져야 한다 | **관측 원천**이 5분마다 SSH 로 저널을 읽어 같은 에러를 지문으로 묶어 **일감** 하나 | ✓ (#331 로 '1ms' 같은 숫자 차이도 한 일감) |
-| 7 | Jira 에 만들거나, 연결 안 되어 있으면 자체적으로 | 트래커 연결 + 「새 일감 내보내기」를 켜면 Jira·GitHub·GitLab 에도 이슈(#236). 없으면 Orbit 일감만 | 자체 일감 ✓ · Jira 는 토큰이 없어 BLOCKED |
-| 8 | 에이전트가 자동으로 나눠서 처리 | 관측 일감 → 진단(ops-watch) → 리드 「스스로 집기」 → 착수 카드 → 담당에게 **맡기기**(후보 가지·검사·AI 리뷰·결정 카드) | ✓ |
+| 6 | 이슈가 만들어져야 한다 | **모니터링 소스**이 5분마다 SSH 로 저널을 읽어 같은 에러를 지문으로 묶어 **이슈** 하나 | ✓ (#331 로 '1ms' 같은 숫자 차이도 한 이슈) |
+| 7 | Jira 에 만들거나, 연결 안 되어 있으면 자체적으로 | 트래커 연결 + 「새 이슈 내보내기」를 켜면 Jira·GitHub·GitLab 에도 이슈(#236). 없으면 Orbit 이슈만 | 자체 이슈 ✓ · Jira 는 토큰이 없어 BLOCKED |
+| 8 | 에이전트가 자동으로 나눠서 처리 | 모니터링 이슈 → 진단(ops-watch) → 리드 「스스로 집기」 → 착수 카드 → 담당에게 **위임**(후보 branch·검사·AI 리뷰·결정 카드) | ✓ |
 | 9 | 머지하고 배포할 때 승인 받는지 | 결정 카드(머지)·배포 카드 모두 **적용된** 사람 답만 효력. 접수만으로는 아무 일도 안 일어남 | ✓ |
-| 10 | 개발 건도 위와 같이 | 에이전트와 채팅 → 일감 → 맡기기 → 같은 카드·승인 흐름 | ✓ |
+| 10 | 개발 건도 위와 같이 | 에이전트와 채팅 → 이슈 → 위임 → 같은 카드·승인 흐름 | ✓ |
 
 ## 1. Windows 준비물
 
@@ -26,10 +26,10 @@
 | Git Bash · git · Node 22.13+ · Python 3 · `sqlite3` CLI | 이 문서의 셸 명령은 전부 Git Bash 기준(`~` = `C:\Users\<나>`) |
 | `gh` (GitHub CLI) | `gh auth login` 은 **사람이** |
 | AWS CLI v2 · Terraform 1.x · OpenSSH | `aws login --profile orbit`(또는 `aws configure sso`)은 **사람이** — 바깥 터미널에서 |
-| Docker Desktop | 무인 실행 장소(격리)용. 없으면 '무인 로컬 실행 허용' 카드로 대신한다 |
+| Docker Desktop | 무인 실행 환경(격리)용. 없으면 '무인 로컬 실행 허용' 카드로 대신한다 |
 | Claude Code + 플러그인 `caseworker@caseworker`(0.5.1) | 이슈 등록 `/caseworker:new` · 처리 `/caseworker:issue` · 커밋 관문 |
 | UAT 스킬 | `git clone https://github.com/bigbulgogiburger/uat ~/.claude/skills/uat` |
-| Codex CLI (`codex login` 은 사람이) | Orbit 두뇌. Claude Code 두뇌도 된다 |
+| Codex CLI (`codex login` 은 사람이) | Orbit 모델. Claude Code 모델도 된다 |
 | Aside CLI (브라우저 UAT) | **Windows 지원 여부를 먼저 확인**(`aside guide`). 안 되면 Playwright MCP 로 같은 레인 스크립트를 옮긴다 |
 | (선택) Herdr | 맥에서는 데몬·레인을 Herdr pane 에 띄웠다. Windows 에 없으면 터미널 탭 여러 개로 같은 역할 |
 
@@ -60,7 +60,7 @@ cd infra && terraform init && terraform apply -var my_ip=$(curl -s https://check
 2. **호스트 키 고정**: AWS 콘솔 → 인스턴스 → 「시스템 로그」의 ED25519 지문과 `ssh-keyscan` 결과 지문을 사람이 눈으로 대조한 뒤 `known_hosts` 에 넣는다.
 3. `scp -F .secrets/ssh_config ../ec2/bootstrap.sh e2e:` → `ssh -F .secrets/ssh_config e2e sudo bash bootstrap.sh`. 하는 일: git·Java 21·Node 22, 시범 앱 서비스 `orbit-e2e-app`(3000, journald), 배포 도우미(jenkins 는 이것만 sudo), Jenkins(127.0.0.1:8080)+git 플러그인+job `orbit-e2e-deploy`(파라미터 `ORBIT_DEPLOYMENT_ID`·`ORBIT_COMMIT`), GitHub 배포 열쇠(공개 열쇠만 출력). `orbit-observe` 계정(저널 읽기만)은 user-data 가 만든다.
 4. **(사람)** GitHub 비공개 저장소 `orbit-e2e-app` 에 시범 앱을 올리고(맥 기록: `bigbulgogiburger/orbit-e2e-app`), bootstrap 이 찍은 공개 열쇠를 **읽기 전용 배포 열쇠**로 등록.
-5. **(사람)** Jenkins 화면: `ssh -F .secrets/ssh_config -L 8080:127.0.0.1:8080 e2e` → http://127.0.0.1:8080 → 처음 설정 마법사 · **Jenkins 주소를 `http://127.0.0.1:8080/` 로** · API 토큰 만들기(Orbit 금고에 넣을 값).
+5. **(사람)** Jenkins 화면: `ssh -F .secrets/ssh_config -L 8080:127.0.0.1:8080 e2e` → http://127.0.0.1:8080 → 처음 설정 마법사 · **Jenkins 주소를 `http://127.0.0.1:8080/` 로** · API 토큰 만들기(Orbit 시크릿 저장소에 넣을 값).
 - Jenkins 함정(맥에서 실제로 밟음): `install -d -o` 가 부모 폴더를 root 로 만들어 시작 실패 · 주소 미설정이면 CLI 403 · `/tmp` tmpfs 450MB 라 작업 칸 오프라인 · 2.580 의 작업 폴더는 `jobs/<job>/workspace`(도우미는 이미 고침). `ec2/check-jenkins.sh` 로 상태 확인.
 
 ## 4. 3단계 — Orbit 세팅 (내 PC)
@@ -72,24 +72,24 @@ npm run orbit -- open          # 링크 다시 받기
 ```
 
 화면에서 차례대로(전부 owner 로):
-1. **두뇌**: Codex(이 PC 로그인) — 「연결 확인」까지. Claude Code 도 더할 수 있다.
-2. **예산**: 전체 · 실행 횟수 · 하루 · 30 (없으면 맡기기가 막힌다 — 일부러 막힘).
-3. **프로젝트** `orbit-e2e-app` + 저장소 붙이기(시범 앱을 clone 한 폴더, 지켜볼 가지 `main`). 시범 앱의 `.orbit/policy.json` 이 검사 규칙.
+1. **모델**: Codex(이 PC 로그인) — 「연결 확인」까지. Claude Code 도 추가할 수 있다.
+2. **예산**: 전체 · 실행 횟수 · 하루 · 30 (없으면 위임이 막힌다 — 일부러 막힘).
+3. **프로젝트** `orbit-e2e-app` + 저장소 붙이기(시범 앱을 clone 한 폴더, 감시 branch `main`). 시범 앱의 `.orbit/policy.json` 이 검사 규칙.
 4. **에이전트**: `dev-lead`(담당·codex) · `ops-watch`(운영·codex). 「스스로 집기」·「바로 시작」은 처음엔 끈다.
-5. **실행 장소**: docker 장소를 만들고 프로젝트에 붙이거나, 「이 PC 무인 실행 허용 요청」 카드를 받아 **승인 → 적용**.
-6. **관측 원천** `e2e-server`: SSH · 사용자 `orbit-observe` · 열쇠 파일 `.secrets/observe` · journalctl 서비스 `orbit-e2e-app` · 서버 지문 확인(콘솔 지문과 대조) · 담당 `ops-watch`.
-7. **배포 대상** `e2e-jenkins`: 운반 「등록 SSH 원천의 터널」(e2e-server) · Jenkins `http://127.0.0.1:8080` · job `orbit-e2e-deploy` · Jenkins 사용자 이름·토큰은 **사람이** 금고 칸에 → 「대상 확인·사용」 → 「기본으로」.
-8. (선택, 7단계) **트래커**: Jira Cloud(이메일+API 토큰)·GitHub·GitLab 연결 → 「새 일감 내보내기」 켜기(전체 owner). 토큰은 사람이.
+5. **실행 환경**: docker 장소를 만들고 프로젝트에 붙이거나, 「이 PC 무인 실행 허용 요청」 카드를 받아 **승인 → 적용**.
+6. **모니터링 소스** `e2e-server`: SSH · 사용자 `orbit-observe` · 열쇠 파일 `.secrets/observe` · journalctl 서비스 `orbit-e2e-app` · 서버 지문 확인(콘솔 지문과 대조) · 담당 `ops-watch`.
+7. **배포 대상** `e2e-jenkins`: 연결 방식 「등록 SSH 소스의 터널」(e2e-server) · Jenkins `http://127.0.0.1:8080` · job `orbit-e2e-deploy` · Jenkins 사용자 이름·토큰은 **사람이** 시크릿 저장소 칸에 → 「대상 확인·사용」 → 「기본으로」.
+8. (선택, 7단계) **트래커**: Jira Cloud(이메일+API 토큰)·GitHub·GitLab 연결 → 「새 이슈 내보내기」 켜기(전체 owner). 토큰은 사람이.
 
 ## 5. 4~10단계 — 흐름 돌리기
 
-1. 에러 띄우기: `curl -s http://<EC2 IP>:3000/api/orders/<없는 id>` · `/api/checkout?coupon=<모르는 코드>` (일부러 넣은 TypeError 2개). 회차가 돌며 시범 앱 결함을 고쳐 병합했으면, 새 결함 커밋을 배포하거나 요청 경로에 `ERROR` 를 넣어 부른다.
-2. 5분 안에 관측이 읽는다 → 홈 「막힘·경보」·일감 목록에 관측 일감(같은 에러는 한 일감, 횟수만 늘어남).
-3. 일감 화면 「진단」(사람이 누름, ops-watch 두뇌 1회) → 원인·제안 · 서버 행동이 필요하면 「카드 만들기」 → 승인 적용 뒤에만 실행.
-4. `dev-lead` 「스스로 집기」 켜기 → 다음 틱에 착수 카드 → **시작** 접수 → **적용** → 맡기기(후보 가지 `orbit/work-…` · 검사 · AI 리뷰 · 결정 카드).
-5. 저장소 변경 화면: 결정 카드 **승인 → 적용** → 「병합」 → 「원격으로 push」.
-6. 프로젝트 「배포 카드 받기」 → **승인 → 적용하고 배포 요청** → Jenkins 빌드 → `curl http://<EC2 IP>:3000/health` 의 commit 이 병합 커밋인지.
-7. 개발 건: 에이전트 화면 「대화 시작」 → 해 달라는 일 → 「맡기기」 → 4~6 과 같은 카드·승인.
+1. 에러 띄우기: `curl -s http://<EC2 IP>:3000/api/orders/<없는 id>` · `/api/checkout?coupon=<모르는 코드>` (일부러 넣은 TypeError 2개). 회차가 돌며 시범 앱 결함을 고쳐 merge 했으면, 새 결함 커밋을 배포하거나 요청 경로에 `ERROR` 를 넣어 부른다.
+2. 5분 안에 모니터링이 읽는다 → 홈 「막힘·알림」·이슈 목록에 모니터링 이슈(같은 에러는 한 이슈, 횟수만 늘어남).
+3. 이슈 화면 「진단」(사람이 누름, ops-watch 모델 1회) → 원인·제안 · 서버 행동이 필요하면 「카드 만들기」 → 승인 적용 뒤에만 실행.
+4. `dev-lead` 「스스로 집기」 켜기 → 다음 틱에 착수 카드 → **시작** 접수 → **적용** → 위임(후보 branch `orbit/work-…` · 검사 · AI 리뷰 · 결정 카드).
+5. 저장소 변경 화면: 결정 카드 **승인 → 적용** → 「merge」 → 「원격으로 push」.
+6. 프로젝트 「배포 카드 받기」 → **승인 → 적용하고 배포 요청** → Jenkins 빌드 → `curl http://<EC2 IP>:3000/health` 의 commit 이 merge 커밋인지.
+7. 개발 건: 에이전트 화면 「대화 시작」 → 해 달라는 일 → 「위임」 → 4~6 과 같은 카드·승인.
 - 승인 규칙: 접수(답만 한 것)·사람 검토 기록·AI "지적 없음"은 효력이 없다. **적용**한 카드만 머지·배포를 연다.
 
 ## 6. UAT 회차 — 사람처럼 직접 눌러 재기 (`/uat` 스킬)
@@ -120,7 +120,7 @@ ORBIT_SRC=~/development/orbit-wt/UAT43 node ~/development/orbit-uat/tools/login-
 
 1. **(사람)** `aws login --profile orbit` → `cd ~/development/orbit-e2e/infra && terraform destroy` (직전에 한 줄 알림).
 2. 남은 자원 0 확인: `aws resourcegroupstaggingapi get-resources --tag-filters Key=Project,Values=orbit-e2e --profile orbit`.
-3. GitHub 시범 저장소·배포 열쇠·Jenkins 토큰(Orbit 금고)을 지울지는 사람이 정한다.
+3. GitHub 시범 저장소·배포 열쇠·Jenkins 토큰(Orbit 시크릿 저장소)을 지울지는 사람이 정한다.
 
 ## 8. Windows 함정
 

@@ -54,7 +54,7 @@ test("reject: #67 r2 이전 사건의 접수 답은 새 미확인 종료의 멈�
 });
 
 for (const answered of [false, true]) {
-  test(`reject: #67 r2 다른 경로로 푼 사건의 카드는 만료 — answered=${answered}`, async (t) => {
+  test(`reject: #67 r2 다른 경로로 푼 사건의 카드는 만료 - answered=${answered}`, async (t) => {
     const w = setup(t);
     await w.step();
     const { card } = unknownIncident(w);
@@ -131,7 +131,7 @@ function setup(t: TestContext, scenario = "hang") {
   return { ...w, c, item, runs, wakes, step };
 }
 
-test("reject: #67 자동 위임 inactivity는 30초+지터 × 두 번 재시도하고 소진 3회면 카드·담당 유지 — 내부 판 증가로 새 집기 금지", async (t) => {
+test("reject: #67 자동 위임 inactivity는 30초+지터 × 두 번 재시도하고 소진 3회면 카드·담당 유지 - 내부 판 증가로 새 집기 금지", async (t) => {
   const w = setup(t);
   let count = 0;
   for (let chain = 1; chain <= 3; chain++) {
@@ -241,7 +241,7 @@ test("reject: #67 재시도 전에 담당이 쉬면 위임을 시작하지 않�
   assert.equal(w.wakes().find((x) => x.id === retry.id)?.skipReason, "auto_pickup_off");
 });
 
-test("reject: #67 영구 두뇌 실패는 blocked 그대로 두고 자동 재시도하지 않는다", async (t) => {
+test("reject: #67 영구 모델 실패는 blocked 그대로 두고 자동 재시도하지 않는다", async (t) => {
   const w = setup(t, "fail");
   await w.step();
   assert.equal(w.runs()[0]?.outcome, "brain:failed");
@@ -280,7 +280,7 @@ test("reject: #67 종료 통지를 놓친 claimed 집기도 다음 틱에서 한
   assert.equal(w.wakes().filter((x) => x.source === "retry").length, 1);
 });
 
-test("reject: #67 재시도 전에 사람이 담당을 바꾸면 옛 담당에게 맡기지 않는다", async (t) => {
+test("reject: #67 재시도 전에 사람이 담당을 바꾸면 옛 담당에게 위임하지 않는다", async (t) => {
   const w = setup(t);
   await w.step();
   const retry = w.wakes().find((x) => x.source === "retry")!;
@@ -304,7 +304,7 @@ test("reject: #67 자동 위임의 즉시 건강검진 실패도 종료 연결�
   assert.ok(Date.parse(retry.notBefore) - w.c.now().getTime() >= 30_000);
 });
 
-test("reject: #67 다른 점검이 프로젝트 횟수를 지워도 같은 일감의 소진 3회는 막힘 카드로 넘긴다", async (t) => {
+test("reject: #67 다른 점검이 프로젝트 횟수를 지워도 같은 이슈의 소진 3회는 막힘 카드로 넘긴다", async (t) => {
   const w = setup(t);
   for (let chain = 1; chain <= 3; chain++) {
     await w.step();
@@ -316,8 +316,8 @@ test("reject: #67 다른 점검이 프로젝트 횟수를 지워도 같은 일�
       await w.step();
     }
     assert.equal(w.runs().length, chain * 3);
-    assert.equal(w.wakes().filter((x) => x.outcome === "transient:hold").length, chain, "같은 일감의 소진 이력을 잃었다");
-    assert.equal(listApprovals(w.app, { kind: "heartbeat-stuck", status: ["open"] }).length, chain === 3 ? 1 : 0, "프로젝트 횟수 초기화로 같은 일감의 소진 카드를 우회했다");
+    assert.equal(w.wakes().filter((x) => x.outcome === "transient:hold").length, chain, "같은 이슈의 소진 이력을 잃었다");
+    assert.equal(listApprovals(w.app, { kind: "heartbeat-stuck", status: ["open"] }).length, chain === 3 ? 1 : 0, "프로젝트 횟수 초기화로 같은 이슈의 소진 카드를 우회했다");
     if (chain < 3) {
       // 다른 점검 성공의 효과. 전역 strike와 일감 소진 이력은 서로 다른 집계다.
       w.app.db.prepare("UPDATE heartbeat_streaks SET strikes = 0, cooldown_until = NULL WHERE project_id = ?").run(w.project.id);
@@ -383,7 +383,7 @@ test("reject: #67 r1 중단으로 skipped된 재시도는 다시 켜면 같은 �
 });
 
 for (const { status, retryable } of [{ status: "failed", retryable: undefined }, { status: "failed", retryable: false }, { status: "succeeded", retryable: false }]) {
-  test(`reject: #67 r1 모르는 종료는 성공이 아니다 — ${status} retryable ${String(retryable)}`, async (t) => {
+  test(`reject: #67 r1 모르는 종료는 성공이 아니다 - ${status} retryable ${String(retryable)}`, async (t) => {
     const w = setup(t);
     await w.step();
     const root = w.wakes().find((x) => x.source === "timer")!;
@@ -412,7 +412,7 @@ for (const { status, retryable } of [{ status: "failed", retryable: undefined },
     assert.equal(w.runs().length, 1, "카드 접수만으로 모르는 실행을 다시 맡겼다");
     applyApproval(w.app, card.id, "test");
     await w.step();
-    assert.equal(w.runs().length, 2, "사람이 재개를 적용해도 옛 열쇠가 일감을 잡았다");
+    assert.equal(w.runs().length, 2, "사람이 재개를 적용해도 옛 열쇠가 이슈를 잡았다");
   });
 }
 
@@ -432,14 +432,14 @@ test("reject: #67 r1 실제 brain-missing은 성공으로 닫지 않고 프로�
   assert.equal(w.runs().length, 1);
   w.c.set(new Date(retry.notBefore));
   await w.step();
-  assert.equal(w.runs().length, 2, "프로필 복구 뒤에도 일감이 영원히 멈췄다");
+  assert.equal(w.runs().length, 2, "프로필 복구 뒤에도 이슈가 영원히 멈췄다");
   const resumed = w.wakes().find((x) => x.id === w.runs()[0]!.refs.wakeId)!;
   assert.equal(resumed.parentId, root.id);
   assert.equal(resumed.attempt, 1);
 });
 
 for (const cutAttempt of [0, 1]) {
-  test(`reject: #67 r1 종료 저장 뒤 연결 전 끊김도 계보·30초 대기를 지킨다 — attempt ${cutAttempt}`, async (t) => {
+  test(`reject: #67 r1 종료 저장 뒤 연결 전 끊김도 계보·30초 대기를 지킨다 - attempt ${cutAttempt}`, async (t) => {
     const w = setup(t);
     saveBrain(w.app, { name: "retry-hang", kind: "codex", cli: "orbit67-r1-no-such-codex", model: "gpt-6.1-sol", permission: "workspace-write" }, "test");
     await probeBrain(w.app, getBrain(w.app, "retry-hang"));
@@ -454,7 +454,7 @@ for (const cutAttempt of [0, 1]) {
     });
     t.after(stop);
     await w.step();
-    assert.equal(terminalBeforeLink, true, "실제 종료 저장 → wake 연결 순서를 관측하지 못했다");
+    assert.equal(terminalBeforeLink, true, "실제 종료 저장 → wake 연결 순서를 모니터링하지 못했다");
     const root = w.wakes().find((x) => x.source === "timer")!;
     if (cutAttempt === 1) {
       w.c.set(new Date(w.wakes().find((x) => x.source === "retry" && x.status === "queued")!.notBefore));
@@ -537,7 +537,7 @@ for (const pause of ["agent_unavailable", "no-worker"]) {
     assert.equal(w.runs().length, 1);
     if (pause === "agent_unavailable") releaseAgent(w.app, w.lead.id, "r1-pause", "test");
     await w.step();
-    assert.equal(w.runs().length, 2, "조건이 풀렸는데 skipped 예약이 일감을 잡았다");
+    assert.equal(w.runs().length, 2, "조건이 풀렸는데 skipped 예약이 이슈를 잡았다");
     const resumed = w.wakes().find((x) => x.id === w.runs()[0]!.refs.wakeId)!;
     assert.equal(resumed.source, "retry");
     assert.equal(resumed.parentId, retry.parentId);

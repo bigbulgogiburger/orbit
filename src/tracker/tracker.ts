@@ -154,7 +154,7 @@ const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g;
 const INVISIBLE = /[\u00ad\u115f\u1160\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\u3164\ufeff\uffa0]/g;
 /** 짝 없는 대리 문자 — 저장·화면에서 깨진다. */
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
-const CUT_NOTE = "\n\n…(트래커 본문이 64KB 를 넘어 여기서 잘랐어요 — 전체는 트래커에서 보세요)";
+const CUT_NOTE = "\n\n…(트래커 본문이 64KB 를 넘어 여기서 잘랐어요 - 전체는 트래커에서 보세요)";
 
 /** UTF-16 길이 max 안에서 자른다(대리 문자 쌍은 쪼개지 않는다). 잘랐으면 끝에 …. */
 function clip(s: string, max: number): string {
@@ -302,7 +302,7 @@ function plainFlagOf(v: unknown): boolean {
 
 function tokenEnvOf(v: unknown): string | null {
   if (absent(v)) return null;
-  if (typeof v !== "string" || !TOKEN_ENV.test(v)) throw new OrbitError("BAD_INPUT", "토큰 환경변수 이름은 ORBIT_ 로 시작하는 대문자·숫자·_ 이름이어야 해요(예: ORBIT_GITLAB_TOKEN) — 값이 아니라 이름을 적으세요");
+  if (typeof v !== "string" || !TOKEN_ENV.test(v)) throw new OrbitError("BAD_INPUT", "토큰 환경변수 이름은 ORBIT_ 로 시작하는 대문자·숫자·_ 이름이어야 해요(예: ORBIT_GITLAB_TOKEN) - 값이 아니라 이름을 적으세요");
   return v;
 }
 
@@ -325,10 +325,10 @@ export function addTracker(app: App, input: TrackerInput, actor: string): Tracke
   const allowPlainHttp = plainFlagOf(input.allowPlainHttp);
   if (kind !== "jira" && !absent(input.emailEnv)) throw new OrbitError("BAD_INPUT", "이메일 환경변수 이름은 Jira 에만 둬요");
   if (kind === "github") {
-    if (allowPlainHttp) throw new OrbitError("BAD_INPUT", "GitHub 은 gh 를 써요 — 평문 http 허용은 GitLab 주소에만 둬요");
+    if (allowPlainHttp) throw new OrbitError("BAD_INPUT", "GitHub 은 gh 를 써요 - 평문 http 허용은 GitLab 주소에만 둬요");
     const repo = text(input.repo, "저장소(owner/name)", { max: 140 }).toLowerCase();
     if (!isRepo(repo)) throw new OrbitError("BAD_INPUT", "저장소는 owner/name 모양이어야 해요(영문·숫자·._-)");
-    if (!absent(input.tokenEnv)) throw new OrbitError("BAD_INPUT", "GitHub 은 gh 자체 로그인을 써요 — Orbit 에 토큰 이름을 적지 않아요");
+    if (!absent(input.tokenEnv)) throw new OrbitError("BAD_INPUT", "GitHub 은 gh 자체 로그인을 써요 - Orbit 에 토큰 이름을 적지 않아요");
     config = { repo };
     sourceKey = `github:${repo}`;
   } else if (kind === "jira") {
@@ -352,7 +352,7 @@ export function addTracker(app: App, input: TrackerInput, actor: string): Tracke
     const projectPath = text(input.projectPath, "GitLab 프로젝트 경로", { max: 150 });
     if (!isProjectPath(projectPath)) throw new OrbitError("BAD_INPUT", "GitLab 프로젝트는 group/project 경로 또는 숫자 id 여야 해요");
     if (plainHttpOfText(baseUrl, allowPlainHttp) === "blocked")
-      throw new OrbitError("BAD_INPUT", "GitLab 주소가 평문 http 다 — 토큰·이슈 내용이 암호화 없이 나가요. https 로 적거나, 폐쇄망 등 꼭 필요할 때만 '평문 http 허용(allowPlainHttp)'을 함께 켜요");
+      throw new OrbitError("BAD_INPUT", "GitLab 주소가 평문 http 다 - 토큰·이슈 내용이 암호화 없이 나가요. https 로 적거나, 폐쇄망 등 꼭 필요할 때만 '평문 http 허용(allowPlainHttp)'을 함께 켜요");
     tokenEnv = tokenEnvOf(input.tokenEnv);
     config = { baseUrl, projectPath, ...(allowPlainHttp ? { allowPlainHttp: true } : {}) };
     if (auth === "env" && tokenEnv === null) throw new OrbitError("BAD_INPUT", "env 인증에는 토큰 환경변수 이름을 적으세요");
@@ -361,7 +361,7 @@ export function addTracker(app: App, input: TrackerInput, actor: string): Tracke
   const id = newId("trk", app.now());
   const at = app.now().toISOString();
   return tx(app.db, () => {
-    if (one(app.db, "SELECT 1 FROM trackers WHERE project_id = ? AND source_key = ?", projectId, sourceKey) !== undefined) throw new OrbitError("CONFLICT", `이 프로젝트에는 같은 ${KIND_NAME[kind]} 트래커(${sourceKey.slice(sourceKey.indexOf(":") + 1)})가 이미 붙어 있어요 — 트래커 목록의 그 줄을 써 주세요`);
+    if (one(app.db, "SELECT 1 FROM trackers WHERE project_id = ? AND source_key = ?", projectId, sourceKey) !== undefined) throw new OrbitError("CONFLICT", `이 프로젝트에는 같은 ${KIND_NAME[kind]} 트래커(${sourceKey.slice(sourceKey.indexOf(":") + 1)})가 이미 붙어 있어요 - 트래커 목록의 그 줄을 써 주세요`);
     run(
       app.db,
       "INSERT INTO trackers (id, project_id, kind, auth, source_key, config, token_env, email_env, interval_min, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -381,20 +381,20 @@ export function updateTracker(app: App, id: string, version: number, patch: Reco
   ensureTracker(app);
   return tx(app.db, () => {
     const cur = getTracker(app, id);
-    if (cur.version !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤어요 — 새로 읽고 다시 하세요", { version: cur.version });
+    if (cur.version !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤어요 - 새로 읽고 다시 하세요", { version: cur.version });
     for (const k of Object.keys(patch)) if (!["version", "tokenEnv", "emailEnv", "intervalMin", "allowPlainHttp", "exportNew"].includes(k)) throw new OrbitError("BAD_INPUT", `고칠 수 없는 칸이에요: ${k}`);
     if (cur.auth === "token" && (patch.tokenEnv !== undefined || patch.emailEnv !== undefined)) throw new OrbitError("BAD_INPUT", "토큰 입력 트래커의 인증은 비밀 바꾸기·지우기로 관리하세요");
-    if (patch.tokenEnv !== undefined && cur.kind === "github" && !absent(patch.tokenEnv)) throw new OrbitError("BAD_INPUT", "GitHub 은 gh 자체 로그인을 써요 — 토큰 이름을 적지 않아요");
+    if (patch.tokenEnv !== undefined && cur.kind === "github" && !absent(patch.tokenEnv)) throw new OrbitError("BAD_INPUT", "GitHub 은 gh 자체 로그인을 써요 - 토큰 이름을 적지 않아요");
     const tokenEnv = patch.tokenEnv === undefined ? cur.tokenEnv : tokenEnvOf(patch.tokenEnv);
     if (patch.emailEnv !== undefined && cur.kind !== "jira") throw new OrbitError("BAD_INPUT", "이메일 환경변수 이름은 Jira 에만 둬요");
     const emailEnv = patch.emailEnv === undefined ? cur.emailEnv : tokenEnvOf(patch.emailEnv);
     if (cur.kind === "jira" && cur.auth === "env" && (emailEnv === null || tokenEnv === null || emailEnv === tokenEnv)) throw new OrbitError("BAD_INPUT", "Jira 이메일·토큰 환경변수 이름 두 개가 필요해요");
     const intervalMin = patch.intervalMin === undefined ? cur.intervalMin : intIn(patch.intervalMin, "가져오기 간격(분)", 5, 1440);
     const plain = patch.allowPlainHttp === undefined ? cur.config.allowPlainHttp === true : plainFlagOf(patch.allowPlainHttp);
-    if (plain && cur.kind !== "gitlab") throw new OrbitError("BAD_INPUT", "GitHub 은 gh 를 써요 — 평문 http 허용은 GitLab 주소에만 둬요");
+    if (plain && cur.kind !== "gitlab") throw new OrbitError("BAD_INPUT", "GitHub 은 gh 를 써요 - 평문 http 허용은 GitLab 주소에만 둬요");
     if (patch.exportNew !== undefined && typeof patch.exportNew !== "boolean") throw new OrbitError("BAD_INPUT", "exportNew 는 true·false 로 적어요");
     const exportNew = patch.exportNew === undefined ? cur.exportNew : patch.exportNew === true;
-    if (exportNew && cur.kind === "jira" && cur.config.projectKey === undefined) throw new OrbitError("BAD_INPUT", "JQL 로 연결한 Jira 는 어느 프로젝트에 만들지 몰라 켤 수 없어요 — 프로젝트 키로 연결해 주세요");
+    if (exportNew && cur.kind === "jira" && cur.config.projectKey === undefined) throw new OrbitError("BAD_INPUT", "JQL 로 연결한 Jira 는 어느 프로젝트에 만들지 몰라 켤 수 없어요 - 프로젝트 키로 연결해 주세요");
     const { allowPlainHttp: _old, ...rest } = cur.config;
     const config = { ...rest, ...(plain ? { allowPlainHttp: true } : {}) };
     const n = run(
@@ -419,10 +419,10 @@ export function removeTracker(app: App, id: string, actor: string): Promise<{ ok
     let remaining = false;
     for (const field of ["token", "email"] as const) {
       try { await app.vault.delete(secretRef(id, field)); }
-      catch { remaining = true; audit(app, actor, "tracker.secret.remaining", id, { field, message: "금고 항목 남음" }); }
+      catch { remaining = true; audit(app, actor, "tracker.secret.remaining", id, { field, message: "시크릿 저장소 항목 남음" }); }
     }
     removeTrackerRows(app, id, actor);
-    return { ok: true, ...(remaining ? { warning: "트래커는 뗐지만 금고 항목이 남았어요 — 금고를 복구한 뒤 정리가 필요해요" } : {}) };
+    return { ok: true, ...(remaining ? { warning: "트래커는 뗐지만 시크릿 저장소 항목이 남았어요 - 시크릿 저장소를 복구한 뒤 정리가 필요해요" } : {}) };
   });
   removeTrackerRows(app, id, actor);
   return Promise.resolve({ ok: true });
@@ -454,22 +454,22 @@ type ProbeReply = { ok: true } | { ok: false; status?: number | string; code?: s
 export function githubProbeOf(repo: string, auth: Tracker["auth"], tok: { ok: true } | { ok: false; code?: string; message: string }, r: ProbeReply | null, at: string): GithubProbe {
   const out = (ok: boolean, cause: GithubProbeCause, message: string): GithubProbe => ({ at, ok, cause, message, readOnly: true });
   if (!tok.ok) {
-    if (tok.code === "NO_SECRET") return out(false, "no-secret", "금고에 토큰이 없어요 — 「넣기」로 GitHub 토큰을 먼저 넣어 주세요");
-    if (tok.code === "ENV_EMPTY") return out(false, "env-empty", "토큰 환경변수가 비어 있어요 — 'orbit up' 을 띄운 셸에 값을 넣고 다시 띄워 주세요");
-    return out(false, "vault", "금고 값을 읽지 못했어요 — 이 PC 의 OS 금고 상태를 확인해 주세요");
+    if (tok.code === "NO_SECRET") return out(false, "no-secret", "시크릿 저장소에 토큰이 없어요 - 「넣기」로 GitHub 토큰을 먼저 넣어 주세요");
+    if (tok.code === "ENV_EMPTY") return out(false, "env-empty", "토큰 환경변수가 비어 있어요 - 'orbit up' 을 띄운 셸에 값을 넣고 다시 띄워 주세요");
+    return out(false, "vault", "시크릿 저장소 값을 읽지 못했어요 - 이 PC 의 OS 자격 증명 저장소 상태를 확인해 주세요");
   }
-  if (r === null || r.ok) return out(true, "ok", `읽기만 했어요 — GitHub 저장소 ${repo} 에 연결됐어요`);
+  if (r === null || r.ok) return out(true, "ok", `읽기만 했어요 - GitHub 저장소 ${repo} 에 연결됐어요`);
   const status = typeof r.status === "number" ? r.status : null;
   if (status === 401 || status === 403)
     return out(false, "token-rejected", githubTokenRejected(status));
   if (status === 404)
-    return out(false, "not-found", `저장소 ${repo} 를 찾지 못했어요(HTTP 404) — 저장소 이름과 토큰의 저장소 접근 권한을 확인해 주세요`);
-  if (status !== null) return out(false, "refused", `GitHub 이 요청을 받지 않았어요(HTTP ${status}) — 잠시 뒤 다시 확인해 주세요`);
+    return out(false, "not-found", `저장소 ${repo} 를 찾지 못했어요(HTTP 404) - 저장소 이름과 토큰의 저장소 접근 권한을 확인해 주세요`);
+  if (status !== null) return out(false, "refused", `GitHub 이 요청을 받지 않았어요(HTTP ${status}) - 잠시 뒤 다시 확인해 주세요`);
   if (auth === "gh") {
-    if (r.code === "NO_GH") return out(false, "gh-missing", "이 PC 에 gh(GitHub CLI)가 없어요 — 설치하고 터미널에서 gh auth login 으로 로그인해 주세요");
-    if (r.code !== undefined) return out(false, "gh-failed", `gh 로 저장소 ${repo} 를 읽지 못했어요 — 터미널에서 gh auth status 로 로그인과 저장소 접근을 확인해 주세요`);
+    if (r.code === "NO_GH") return out(false, "gh-missing", "이 PC 에 gh(GitHub CLI)가 없어요 - 설치하고 터미널에서 gh auth login 으로 로그인해 주세요");
+    if (r.code !== undefined) return out(false, "gh-failed", `gh 로 저장소 ${repo} 를 읽지 못했어요 - 터미널에서 gh auth status 로 로그인과 저장소 접근을 확인해 주세요`);
   }
-  return out(false, "network", "GitHub 에 닿지 못했어요 — 이 PC 의 네트워크를 확인해 주세요");
+  return out(false, "network", "GitHub 에 닿지 못했어요 - 이 PC 의 네트워크를 확인해 주세요");
 }
 
 export async function probeGithubTracker(app: App, id: string, actor: string): Promise<GithubProbe> {
@@ -496,7 +496,7 @@ export async function probeGithubTracker(app: App, id: string, actor: string): P
 export async function probeTracker(app: App, id: string, actor: string): Promise<GitLabProbe> {
   assertActive(app);
   const t = getTracker(app, id);
-  if (t.kind !== "gitlab") throw new OrbitError("BAD_INPUT", "기능 확인은 GitLab 트래커만 해요 — GitHub 은 gh CLI 가 맡아요");
+  if (t.kind !== "gitlab") throw new OrbitError("BAD_INPUT", "기능 확인은 GitLab 트래커만 해요 - GitHub 은 gh CLI 가 맡아요");
   const tok = await readTrackerAuth(app, t);
   if (!tok.ok) throw new OrbitError("UNAVAILABLE", tok.message);
   const p = await runForApp(app, () => probeGitLab({ baseUrl: t.config.baseUrl as string, projectPath: t.config.projectPath as string, token: tok.token, allowPlainHttp: t.config.allowPlainHttp === true, now: app.now }));
@@ -555,20 +555,20 @@ export async function readTrackerAuth(app: App, t: Tracker): Promise<TrackerAuth
       // 금고 방식에는 환경변수가 없다 — 사람이 셸을 고치러 가지 않게, 넣는 곳을 그대로 알려 준다(ORB-122).
       const vault = t.auth === "token";
       const missing = (what: string, field: "email" | "token"): string => vault
-        ? `금고에 Jira ${what}이 없어요 — 트래커 화면의 비밀 칸이나 orbit tracker secret set ${t.id} --field ${field} 로 넣어 주세요`
-        : `Jira ${what} 환경변수가 비어 있어요 — 데몬을 띄운 셸에 넣어 주세요`;
+        ? `시크릿 저장소에 Jira ${what}이 없어요 - 트래커 화면의 비밀 칸이나 orbit tracker secret set ${t.id} --field ${field} 로 넣어 주세요`
+        : `Jira ${what} 환경변수가 비어 있어요 - 데몬을 띄운 셸에 넣어 주세요`;
       if (email === null) return { ok: false, values, message: missing("이메일", "email") };
       if (token === null) return { ok: false, values, message: missing("API 토큰", "token") };
       values.push(Buffer.from(`${email}:${token}`).toString("base64"));
       if (email.length > 320 || !/^[^\s@:]+@[^\s@:]+\.[^\s@:]+$/.test(email) || token.length < 4 || token.length > 16_384 || /\s/.test(token))
-        return { ok: false, values, message: vault ? "금고에 든 Jira 이메일·API 토큰 값의 형식을 확인하세요 — 트래커 화면에서 다시 넣어 주세요" : "Jira 이메일·API 토큰 환경변수 값의 형식을 확인하세요" };
+        return { ok: false, values, message: vault ? "시크릿 저장소에 든 Jira 이메일·API 토큰 값의 형식을 확인하세요 - 트래커 화면에서 다시 넣어 주세요" : "Jira 이메일·API 토큰 환경변수 값의 형식을 확인하세요" };
       return { ok: true, values, token, auth: { email, token } };
     }
-    if (t.auth === "token" && token === null) return { ok: false, values, code: "NO_SECRET", message: "금고에 토큰이 없어요 — 비밀 값을 먼저 넣어 주세요" };
-    if (t.tokenEnv !== null && token === null) return { ok: false, values, code: "ENV_EMPTY", message: `토큰 환경변수 ${t.tokenEnv}${josa(t.tokenEnv, "이", "가")} 비어 있어요 — 데몬을 띄운 셸에 넣어 주세요` }; // GUARD:orb317-env-josa
+    if (t.auth === "token" && token === null) return { ok: false, values, code: "NO_SECRET", message: "시크릿 저장소에 토큰이 없어요 - 비밀 값을 먼저 넣어 주세요" };
+    if (t.tokenEnv !== null && token === null) return { ok: false, values, code: "ENV_EMPTY", message: `토큰 환경변수 ${t.tokenEnv}${josa(t.tokenEnv, "이", "가")} 비어 있어요 - 데몬을 띄운 셸에 넣어 주세요` }; // GUARD:orb317-env-josa
     return { ok: true, values, token, auth: null };
   } catch {
-    return { ok: false, values, code: "VAULT_READ", message: "금고 값을 읽지 못했어요 — OS 금고 상태를 확인하세요" };
+    return { ok: false, values, code: "VAULT_READ", message: "시크릿 저장소 값을 읽지 못했어요 - OS 자격 증명 저장소 상태를 확인하세요" };
   }
 }
 
@@ -600,7 +600,7 @@ type Fetched = { outcome: FetchOutcome; token: string | null; notes: string[]; c
 
 const GITLAB_V3 = "GITLAB_V3";
 const GITLAB_V3_MESSAGE =
-  "이 GitLab 은 API v3 판이에요(마지막 기능 확인) — 이 Orbit 의 이슈 가져오기는 v4 경로만 불러 묻지 않았어요. 검사·카드·머지 게이트(git 범위 경로)는 그대로 써요. 서버를 올렸으면 '기능 확인'을 다시 누르세요";
+  "이 GitLab 은 API v3 판이에요(마지막 기능 확인) - 이 Orbit 의 이슈 가져오기는 v4 경로만 불러 묻지 않았어요. 검사·카드·머지 게이트(git 범위 경로)는 그대로 써요. 서버를 올렸으면 '기능 확인'을 다시 누르세요";
 
 async function fetchOf(app: App, t: Tracker, cursor: string | null, tok: TrackerAuthSnapshot): Promise<Fetched> {
   // 인증을 읽지 못했어도 이미 확인한 v3 서버에는 기존 안내를 유지한다.
@@ -613,7 +613,7 @@ async function fetchOf(app: App, t: Tracker, cursor: string | null, tok: Tracker
       const values = tok.values;
       const mask = outputMasker([...values, ...values.flatMap(variantsOf).map(bodyText), ...values.flatMap(variantsOf).map(flatten)]);
       if (outcome.issues.some((i) => [i.key ?? "", i.url ?? "", i.updatedAt ?? ""].some((v) => mask(v) !== v)))
-        return { outcome: { ok: false, status: "failed", code: "SECRET_FIELD", message: "Jira 식별 칸에 인증 값이 포함돼 일감을 그대로 둬요" }, token: tok.token, notes: [], checked: [] };
+        return { outcome: { ok: false, status: "failed", code: "SECRET_FIELD", message: "Jira 식별 칸에 인증 값이 포함돼 이슈를 그대로 둬요" }, token: tok.token, notes: [], checked: [] };
       outcome.issues = outcome.issues.map((i) => ({ ...i, title: mask(flatten(i.title)), body: mask(bodyText(i.body)), labels: i.labels.map((l) => mask(flatten(l))), assignee: i.assignee == null ? null : mask(flatten(i.assignee)) }));
     }
     return { outcome, token: tok.token, notes: [], checked: [] };
@@ -717,7 +717,7 @@ function applyIssue(app: App, t: Tracker, i: ExtIssue, actor: string, at: string
       kind: "tracker.closed",
       severity: active ? "warn" : "info",
       title: clip(`트래커에서 닫힘: ${title}`, 200),
-      body: `${ref} 가 트래커에서 닫혔어요. Orbit 상태는 그대로예요 — 필요하면 사람이 바꾸세요.`,
+      body: `${ref} 가 트래커에서 닫혔어요. Orbit 상태는 그대로예요 - 필요하면 사람이 바꾸세요.`,
       ref: `#/work/${w.id}`,
       dedupeKey: `tracker:closed:${w.id}:${updatedAt ?? at}`,
     });
@@ -779,7 +779,7 @@ async function syncTrackerWork(app: App, id: string, actor: string): Promise<Syn
           kind: "tracker.sync",
           severity: "warn",
           title: clip(`트래커 가져오기 ${status === "unavailable" ? "사용 불가" : "실패"}: ${t.display}`, 200),
-          body: `${r.message}\n일감은 그대로 둬요.`,
+          body: `${r.message}\n이슈는 그대로 둬요.`,
           ref: "#/trackers",
           // v3 판이라 못 가져오는 것은 바뀌지 않는 사정이라 그 확인 결과 하나당 한 번만 알린다(하루마다 쌓지 않는다).
           dedupeKey: code === GITLAB_V3 && t.lastProbe !== null ? `tracker:${id}:gitlab-v3:${t.lastProbe.at}` : `tracker:${id}:fail:${at.slice(0, 10)}:${code}`,
@@ -800,7 +800,7 @@ async function syncTrackerWork(app: App, id: string, actor: string): Promise<Syn
         for (const i of o.issues) applyIssue(app, t, i, actor, at, c);
         for (const n of got.checked) run(app.db, "UPDATE tracker_items SET checked_at = ? WHERE tracker_id = ? AND number = ?", at, id, n);
         const r: SyncResult = { trackerId: id, status: "ok", at, ...c, skipped: o.skipped, truncated: o.truncated, message: "" };
-        r.message = mask([summary(r), ...(o.truncated ? ["목록 상한에 닿았어요 — 나머지는 다음에"] : []), ...got.notes].join(" · ")).slice(0, 500);
+        r.message = mask([summary(r), ...(o.truncated ? ["목록 상한에 닿았어요 - 나머지는 다음에"] : []), ...got.notes].join(" · ")).slice(0, 500);
         run(app.db, "UPDATE trackers SET last_sync_at = ?, last_attempt_at = ?, cursor = ?, last_result = ? WHERE id = ?", at, at, o.cursor ?? cursor, JSON.stringify(r), id);
         audit(app, actor, "tracker.sync", id, { created: c.created, updated: c.updated, closed: c.closed, reopened: c.reopened });
         app.bus.emit("tracker", { id, projectId: t.projectId });
@@ -869,7 +869,7 @@ export type WorkTrackerInfo = {
 
 export function trackerInfoOfWork(app: App, workId: string): WorkTrackerInfo {
   ensureTracker(app);
-  const w = getWork(app, idOf(workId, "일감"));
+  const w = getWork(app, idOf(workId, "이슈"));
   const m = one<Record<string, unknown>>(app.db, "SELECT * FROM tracker_items WHERE work_item_id = ?", w.id);
   const tr = m === undefined ? undefined : one<Record<string, unknown>>(app.db, "SELECT * FROM trackers WHERE id = ?", String(m.tracker_id));
   const tracker = tr === undefined ? null : { id: String(tr.id), kind: String(tr.kind) as TrackerKind, display: displayOfSource(String(tr.kind), String(tr.source_key)) };
@@ -892,13 +892,13 @@ export function trackerInfoOfWork(app: App, workId: string): WorkTrackerInfo {
 export async function commentOnWork(app: App, workId: string, body: unknown, actor: string): Promise<{ ok: true; externalRef: string }> {
   assertActive(app);
   ensureTracker(app);
-  const w = getWork(app, idOf(workId, "일감"));
+  const w = getWork(app, idOf(workId, "이슈"));
   const note = text(body, "댓글", { max: 4000, multiline: true });
   const m = one<{ tracker_id: string; number: number }>(app.db, "SELECT tracker_id, number FROM tracker_items WHERE work_item_id = ?", w.id);
-  if (m === undefined || w.externalRef === null) throw new OrbitError("CONFLICT", "트래커에 연결된 일감이 아니에요");
-  if (w.status !== "in_review" && w.status !== "done") throw new OrbitError("CONFLICT", "검토 중·완료인 일감만 외부 이슈에 댓글을 남겨요");
+  if (m === undefined || w.externalRef === null) throw new OrbitError("CONFLICT", "트래커에 연결된 이슈가 아니에요");
+  if (w.status !== "in_review" && w.status !== "done") throw new OrbitError("CONFLICT", "검토 중·완료인 이슈만 외부 이슈에 댓글을 남겨요");
   const t = getTracker(app, m.tracker_id);
-  if (t.kind === "jira") throw new OrbitError("FORBIDDEN", "Jira 는 읽기만 해요 — 댓글·상태를 보내지 않아요");
+  if (t.kind === "jira") throw new OrbitError("FORBIDDEN", "Jira 는 읽기만 해요 - 댓글·상태를 보내지 않아요");
   const auth = await readTrackerAuth(app, t);
   if (!auth.ok) throw new OrbitError("UNAVAILABLE", auth.message);
   const token = auth.token;

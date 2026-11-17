@@ -14,12 +14,12 @@ const SRC = fileURLToPath(new URL("../../src/", import.meta.url));
 /** 네트워크를 쓰는 파일과 그 까닭 — 이 밖에는 없어야 한다. */
 const ALLOWED: Readonly<Record<string, string>> = {
   "deploy/transport.ts": "사람이 고정한 Jenkins HTTPS 또는 소유한 loopback SSH 터널만",
-  "observe/deploy-tunnel.ts": "사용자가 등록한 SSH 원천의 loopback 포트 예약만",
-  "brains/orbit.ts": "Orbit 두뇌 — 사람이 만든 프로필의 모델 API 로만",
-  "gateway/http.ts": "알림 창구 — 사람이 켠 창구로만",
-  "tracker/gitlab.ts": "GitLab 트래커 — 사람이 붙인 트래커로만",
-  "tracker/jira.ts": "Jira Cloud 트래커 — 사람이 붙인 사이트로만, 읽기 요청만",
-  "tracker/github-rest.ts": "GitHub 토큰 트래커 — 사람이 붙인 저장소, api.github.com 에만",
+  "observe/deploy-tunnel.ts": "사용자가 등록한 SSH 소스의 loopback 포트 예약만",
+  "brains/orbit.ts": "Orbit 모델 - 사람이 만든 프로필의 모델 API 로만",
+  "gateway/http.ts": "알림 채널 - 사람이 켠 알림 채널로만",
+  "tracker/gitlab.ts": "GitLab 트래커 - 사람이 붙인 트래커로만",
+  "tracker/jira.ts": "Jira Cloud 트래커 - 사람이 붙인 사이트로만, 읽기 요청만",
+  "tracker/github-rest.ts": "GitHub 토큰 트래커 - 사람이 붙인 저장소, api.github.com 에만",
   "daemon/client.ts": "이 PC 의 데몬 상태 확인(127.0.0.1)",
   "web/server.ts": "이 PC 의 로컬 웹(127.0.0.1 에서 받기만)",
   "observe/credentials.ts": "인증 한 번용 로컬 named pipe 또는 개인 폴더 Unix socket 만; 바깥 서버는 사용자 지정 ssh·aws CLI",
@@ -40,12 +40,12 @@ const GIT_NET_WORD = /["'](fetch|pull|push|clone|ls-remote|submodule|archive)["'
 /** git 네트워크 하위 명령 글자가 있는 파일 — 까닭과 그 파일에 허용한 낱말. 표에 있는데 실제로는 없는 파일도 실패한다(표가 낡지 않게). */
 const GIT_NETWORK: Readonly<Record<string, { why: string; words: readonly string[]; spawnsGit: boolean }>> = {
   "merge/push.ts": {
-    why: "사람이 병합 뒤 [push] 를 눌렀을 때만 — 저장소에 git 으로 정해 둔 원격으로 ls-remote·push(Orbit 이 만든 깨끗한 임시 저장소에서)",
+    why: "사람이 merge 뒤 [push] 를 눌렀을 때만 - 저장소에 git 으로 정해 둔 원격으로 ls-remote·push(Orbit 이 만든 깨끗한 임시 저장소에서)",
     words: ["ls-remote", "push"],
     spawnsGit: true,
   },
   "cli/merge.ts": {
-    why: "`orbit merge push` 하위 명령 이름 글자 — 이 파일은 git 을 띄우지 않는다",
+    why: "`orbit merge push` 하위 명령 이름 글자 - 이 파일은 git 을 띄우지 않는다",
     words: ["push"],
     spawnsGit: false,
   },
@@ -146,10 +146,10 @@ function egressViolations(file: string, text: string): string[] {
 /** 코드·주석에 글자로 적힌 주소의 호스트와 그 까닭 — 이 밖의 호스트가 적히면(텔레메트리 주소 등) 실패한다. 모두 사람이 켠 것의 기본값이거나 이 PC 다. */
 const KNOWN_HOSTS: Readonly<Record<string, string>> = {
   "127.0.0.1": "이 PC(데몬·로컬 웹)",
-  "api.anthropic.com": "Orbit 두뇌 Anthropic 기본 주소(사람이 만든 프로필)",
-  "api.openai.com": "Orbit 두뇌 OpenAI 기본 주소(사람이 만든 프로필)",
+  "api.anthropic.com": "Orbit 모델 Anthropic 기본 주소(사람이 만든 프로필)",
+  "api.openai.com": "Orbit 모델 OpenAI 기본 주소(사람이 만든 프로필)",
   "api.github.com": "GitHub 토큰 트래커의 고정 REST API",
-  "api.telegram.org": "Telegram 창구 기본 API(사람이 켠 창구)",
+  "api.telegram.org": "Telegram 알림 채널 기본 API(사람이 켠 알림 채널)",
   host: "주석 속 예시(https://host/gitlab)",
 };
 // 주소의 방식·호스트는 대소문자를 가리지 않는다(HTTPS://X 도 같은 주소) — 소문자로 맞춰 본다. 목록 확인은 자기 칸만(constructor 같은 물려받은 이름 제외).
@@ -160,9 +160,9 @@ const unknownHosts = (text: string): string[] => urlHosts(text).filter((h) => !O
  * 바깥 길 표(KNOWN_HOSTS)와 따로 두고, 이 글자는 안내 한 곳(DOC_LINK_FILE)에만 있어야 하며 그 파일은 네트워크를 쓰지 않아야 한다.
  */
 const DOC_LINK_HOSTS: Readonly<Record<string, string>> = {
-  "docs.aws.amazon.com": "aws CLI 공식 설치 문서 링크(관측 CLI 안내, 접속 안 함)",
-  "learn.microsoft.com": "Azure CLI 공식 설치 문서 링크(관측 CLI 안내, 접속 안 함)",
-  "cloud.google.com": "Google Cloud CLI 공식 설치 문서 링크(관측 CLI 안내, 접속 안 함)",
+  "docs.aws.amazon.com": "aws CLI 공식 설치 문서 링크(모니터링 CLI 안내, 접속 안 함)",
+  "learn.microsoft.com": "Azure CLI 공식 설치 문서 링크(모니터링 CLI 안내, 접속 안 함)",
+  "cloud.google.com": "Google Cloud CLI 공식 설치 문서 링크(모니터링 CLI 안내, 접속 안 함)",
 };
 const DOC_LINK_FILE = "observe/cli-guide.ts";
 /**
@@ -170,8 +170,8 @@ const DOC_LINK_FILE = "observe/cli-guide.ts";
  * 옛 판 hawser)을 알아보려고 push 모듈이 그 글자를 적는다. 그 한 파일(SPEC_HOST_FILE)에서만 빼 주고, 그 파일은 웹 요청 코드를 쓰지 않아야 한다.
  */
 const SPEC_HOSTS: Readonly<Record<string, string>> = {
-  "git-lfs.github.com": "git-lfs 포인터 파일 첫머리의 규격 줄 글자(식별자) — 접속하지 않는다",
-  "hawser.github.com": "git-lfs 옛 판(hawser) 포인터 규격 줄 글자(식별자) — 접속하지 않는다",
+  "git-lfs.github.com": "git-lfs 포인터 파일 첫머리의 규격 줄 글자(식별자) - 접속하지 않는다",
+  "hawser.github.com": "git-lfs 옛 판(hawser) 포인터 규격 줄 글자(식별자) - 접속하지 않는다",
 };
 const SPEC_HOST_FILE = "merge/push.ts";
 /**
@@ -179,7 +179,7 @@ const SPEC_HOST_FILE = "merge/push.ts";
  * 그 한 파일(WEB_LINK_FILE)에서만 빼 주고, 그 파일은 네트워크·자식 프로세스를 쓰지 않아야 한다.
  */
 const WEB_LINK_HOSTS: Readonly<Record<string, string>> = {
-  "github.com": "GitHub 이슈 웹 주소(만든 이슈 링크·gh 출력 모양) — 접속하지 않는다",
+  "github.com": "GitHub 이슈 웹 주소(만든 이슈 링크·gh 출력 모양) - 접속하지 않는다",
 };
 const WEB_LINK_FILE = "tracker/web-links.ts";
 /** 파일 하나의 모르는 주소 호스트(순수 함수) — 문서 링크·규격 식별자는 각자 정해 둔 한 파일에서만 뺀다. */
@@ -198,18 +198,18 @@ const loopbackOnly = (text: string): boolean => {
 /** 받기만 하는 파일에 내보내는 호출(fetch·http.request·http.get·net.connect)이 없는가. */
 const OUTBOUND = /\bfetch\s*\(|\.request\s*\(|\bhttps?\.get\s*\(|\b(?:net|tls)\.connect\s*\(|\bcreateConnection\s*\(/;
 
-test("네트워크를 쓰는 코드는 정해 둔 파일뿐이다(새 바깥 길이 생기면 실패) — 웹 요청 도구는 어디에도 없고, git 네트워크 하위 명령은 GIT_NETWORK 표의 파일에만", () => {
+test("네트워크를 쓰는 코드는 정해 둔 파일뿐이다(새 바깥 길이 생기면 실패) - 웹 요청 도구는 어디에도 없고, git 네트워크 하위 명령은 GIT_NETWORK 표의 파일에만", () => {
   const all = files(SRC);
   assert.ok(all.length > 50, "시험 전제: src 를 훑었다");
   const found = all.filter((f) => usesNetwork(readFileSync(f, "utf8"))).map(rel).sort();
-  assert.deepEqual(found, Object.keys(ALLOWED).sort(), "네트워크를 쓰는 파일이 표와 다르다 — 새 길이면 사람이 켠 것인지 정하고 표·doctor·README 에 적는다");
+  assert.deepEqual(found, Object.keys(ALLOWED).sort(), "네트워크를 쓰는 파일이 표와 다르다 - 새 길이면 사람이 켠 것인지 정하고 표·doctor·README 에 적는다");
   const gitFiles = all.filter((f) => gitNetWords(readFileSync(f, "utf8")).length > 0).map(rel).sort();
-  assert.deepEqual(gitFiles, Object.keys(GIT_NETWORK).sort(), "git 네트워크 하위 명령 글자가 있는 파일이 표와 다르다 — 새 길이면 표·doctor·README 에 적는다");
+  assert.deepEqual(gitFiles, Object.keys(GIT_NETWORK).sort(), "git 네트워크 하위 명령 글자가 있는 파일이 표와 다르다 - 새 길이면 표·doctor·README 에 적는다");
   const violations = all.flatMap((f) => egressViolations(rel(f), readFileSync(f, "utf8")));
   assert.deepEqual(violations, []);
 });
 
-test("git 네트워크 표의 파일은 허용 범위 안에서만(ORB-199) — push 모듈은 ls-remote·push 뿐·강제·삭제·태그 인자 없음, CLI 는 이름 글자뿐", () => {
+test("git 네트워크 표의 파일은 허용 범위 안에서만(ORB-199) - push 모듈은 ls-remote·push 뿐·강제·삭제·태그 인자 없음, CLI 는 이름 글자뿐", () => {
   const push = readFileSync(join(SRC, "merge", "push.ts"), "utf8");
   assert.deepEqual(gitNetWords(push), ["ls-remote", "push"]);
   const argvs = pushArgvs(push);
@@ -248,7 +248,7 @@ test("코드·주석에 글자로 적힌 주소는 정해 둔 호스트뿐이다
   assert.ok(files(SRC).some((f) => urlHosts(readFileSync(f, "utf8")).includes("api.telegram.org")), "시험 전제: 주소 글자를 실제로 찾는다");
 });
 
-test("규격 식별자 호스트(SPEC_HOSTS)는 push 모듈 한 곳에만 — 그 파일은 웹 요청 코드가 없고, 바깥 길·문서 링크 표와 겹치지 않는다(ORB-199)", () => {
+test("규격 식별자 호스트(SPEC_HOSTS)는 push 모듈 한 곳에만 - 그 파일은 웹 요청 코드가 없고, 바깥 길·문서 링크 표와 겹치지 않는다(ORB-199)", () => {
   const push = readFileSync(join(SRC, ...SPEC_HOST_FILE.split("/")), "utf8");
   assert.ok(urlHosts(push).includes("git-lfs.github.com"), "시험 전제: 규격 줄 글자를 찾는다");
   assert.deepEqual([...new Set(urlHosts(push))].filter((h) => !Object.hasOwn(SPEC_HOSTS, h)), [], "push 모듈에 규격 표 밖 주소가 있다");
@@ -266,7 +266,7 @@ test("reject: 판정기는 fetch·node:https·동적 import(net)·WebSocket 을 
   assert.equal(usesNetwork("const prefetchCount = 1;"), false);
 });
 
-test("reject: git 네트워크 판정기 — 표 밖 파일의 push·ls-remote·clone, push 모듈의 fetch·clone·강제 인자, CLI 의 child_process 를 잡는다(ORB-199)", () => {
+test("reject: git 네트워크 판정기 - 표 밖 파일의 push·ls-remote·clone, push 모듈의 fetch·clone·강제 인자, CLI 의 child_process 를 잡는다(ORB-199)", () => {
   assert.deepEqual(egressViolations("runner/git.ts", 'git(dir, ["push", "origin", "main"]);'), ["runner/git.ts: git push(표 밖 파일)"]);
   assert.deepEqual(egressViolations("runner/git.ts", 'run(["ls-remote", r]); run(["clone", u]);'), ["runner/git.ts: git clone(표 밖 파일)", "runner/git.ts: git ls-remote(표 밖 파일)"]);
   assert.deepEqual(egressViolations("merge/push.ts", 'netGit(c, ["fetch", n]); netGit(c, ["clone", u]);'), ["merge/push.ts: git clone(이 파일에 허용 안 됨)", "merge/push.ts: git fetch(이 파일에 허용 안 됨)"]);
@@ -328,7 +328,7 @@ test("reject: 규격 식별자 호스트도 push 모듈 밖에 적히면 모르�
   assert.deepEqual(hostViolations("observe/cli-guide.ts", "https://git-lfs.github.com/spec/v1"), ["observe/cli-guide.ts: git-lfs.github.com"]);
 });
 
-test("문서 링크 호스트(DOC_LINK_HOSTS)는 관측 CLI 안내 한 곳에만 있고, 그 파일은 네트워크·자식 프로세스를 쓰지 않는다(ORB-144)", () => {
+test("문서 링크 호스트(DOC_LINK_HOSTS)는 모니터링 CLI 안내 한 곳에만 있고, 그 파일은 네트워크·자식 프로세스를 쓰지 않는다(ORB-144)", () => {
   const guide = readFileSync(join(SRC, ...DOC_LINK_FILE.split("/")), "utf8");
   assert.deepEqual([...new Set(urlHosts(guide))].sort(), Object.keys(DOC_LINK_HOSTS).sort(), "안내 파일의 링크 호스트가 표와 다르다");
   assert.equal(usesNetwork(guide), false, "안내 파일이 네트워크를 쓴다");

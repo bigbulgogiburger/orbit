@@ -44,7 +44,7 @@ function jenkinsOf(xml: string, artifact: string | null = "orbit-deploy.json"): 
   return new Jenkins(connection, target, "Basic x");
 }
 
-test("ORB-221 안내의 Pipeline 예시(첫 빌드 뒤 설정)는 Orbit job 확인을 통과한다 — 스크립트는 해석하지 않으니 권장 조건은 '못 봄'", async () => {
+test("ORB-221 안내의 Pipeline 예시(첫 빌드 뒤 설정)는 Orbit job 확인을 통과한다 - 스크립트는 해석하지 않으니 권장 조건은 '못 봄'", async () => {
   const r = await jenkinsOf(pipelineXml(true)).inspect();
   assert.match(r.config.hash, /^sha256:/);
   assert.deepEqual(r.checks.map((c) => [c.id, c.status]), [["param:ORBIT_DEPLOYMENT_ID", "ok"], ["param:ORBIT_COMMIT", "ok"], ["git:ORBIT_COMMIT", "unknown"], ["artifact", "unknown"]]);
@@ -72,7 +72,7 @@ test("ORB-221 첫 빌드 전 Pipeline 처럼 필수 조건이 여럿 빠지면 �
   });
 });
 
-test("ORB-221 권장 조건은 확인 실패로 만들지 않는다 — Git 이 ORBIT_COMMIT 을 안 쓰면 '빠짐' 경고, 저장소 Jenkinsfile 이면 '못 봄', artifact 칸이 비면 '쓰지 않음'", async () => {
+test("ORB-221 권장 조건은 확인 실패로 만들지 않는다 - Git 이 ORBIT_COMMIT 을 안 쓰면 '빠짐' 경고, 저장소 Jenkinsfile 이면 '못 봄', artifact 칸이 비면 '쓰지 않음'", async () => {
   const noGit = freestyleXml.replace("${ORBIT_COMMIT}", "*/main");
   const r = await jenkinsOf(noGit, null).inspect();
   assert.deepEqual(r.checks.map((c) => c.status), ["ok", "ok", "missing", "off"]);
@@ -101,7 +101,7 @@ test("ORB-221 reject: 모양이 다른 detail 은 체크리스트로 지어내�
   assert.equal(checksOf(null), null);
 });
 
-test("ORB-222 같은 프로젝트에 같은 이름(공백·대소문자 무시)의 대상은 두 번 만들 수 없다 — 다른 프로젝트는 된다", () => {
+test("ORB-222 같은 프로젝트에 같은 이름(공백·대소문자 무시)의 대상은 두 번 만들 수 없다 - 다른 프로젝트는 된다", () => {
   const app = memApp({ vault: createMemoryVault() });
   const owner = addPerson(app, { name: "owner" }, "test");
   const p = createProject(app, { name: "a" }, "test");
@@ -116,7 +116,7 @@ test("ORB-222 같은 프로젝트에 같은 이름(공백·대소문자 무시)�
   assert.equal(targets(app, q.id).length, 1);
 });
 
-test("ORB-222 웹: 저장 두 번은 둘째가 409, 이름 바꾸기도 같은 이름이면 409 — 끄기·다시 켜기, 꺼진 대상은 확인을 받지 않는다", async () => {
+test("ORB-222 웹: 저장 두 번은 둘째가 409, 이름 바꾸기도 같은 이름이면 409 - 끄기·다시 켜기, 꺼진 대상은 확인을 받지 않는다", async () => {
   const w = await world();
   try {
     const ws = await serve(w.app);
@@ -178,20 +178,20 @@ test("ORB-221 대상 확인 응답에 조건 목록이 붙는다", async () => {
 
 const errMessage = (r: { json: unknown }) => String((r.json as { error: { message: string } }).error.message);
 
-test("ORB-222 한 번도 쓰이지 않은 대상은 완전히 지운다 — 금고의 사용자 이름·토큰도 지우고, 감사에는 id·이름만", async () => {
+test("ORB-222 한 번도 쓰이지 않은 대상은 완전히 지운다 - 시크릿 저장소의 사용자 이름·토큰도 지우고, 감사에는 id·이름만", async () => {
   const w = await world();
   try {
     const ws = await serve(w.app);
     const api = client(ws, await login(w.app, ws, w.owner.id));
     const t = getTarget(w.app, w.target.id);
-    assert.equal(await w.app.vault.get(`deploy/${t.id}/token`), TOKEN, "시험 준비: 금고에 토큰이 있어야 한다");
+    assert.equal(await w.app.vault.get(`deploy/${t.id}/token`), TOKEN, "시험 준비: 시크릿 저장소에 토큰이 있어야 한다");
     const listed = await api.get(`/api/deploy/targets?projectId=${w.project.id}`);
     assert.equal((listed.json as { targets: { id: string; used: boolean }[] }).targets.find((x) => x.id === t.id)?.used, false);
     const r = await api.del(`/api/deploy/targets/${t.id}?version=${t.version}`);
     assert.equal(r.status, 200, JSON.stringify(r.json));
     assert.throws(() => getTarget(w.app, t.id), (e: unknown) => e instanceof OrbitError && e.code === "NOT_FOUND");
-    assert.equal(await w.app.vault.get(`deploy/${t.id}/token`), null, "금고에 토큰이 남았다");
-    assert.equal(await w.app.vault.get(`deploy/${t.id}/username`), null, "금고에 사용자 이름이 남았다");
+    assert.equal(await w.app.vault.get(`deploy/${t.id}/token`), null, "시크릿 저장소에 토큰이 남았다");
+    assert.equal(await w.app.vault.get(`deploy/${t.id}/username`), null, "시크릿 저장소에 사용자 이름이 남았다");
     const rows = all<{ actor: string; detail: string }>(w.app.db, "SELECT actor, detail FROM audit WHERE action='deploy.target.delete' AND subject=?", t.id);
     assert.equal(rows.length, 1);
     assert.deepEqual(JSON.parse(rows[0]!.detail), { name: t.name, projectId: t.projectId });
@@ -203,7 +203,7 @@ test("ORB-222 한 번도 쓰이지 않은 대상은 완전히 지운다 — 금�
   } finally { await w.close(); }
 });
 
-test("ORB-222 reject: 배포 카드를 받은 대상·배포 기록이 있는 대상은 지우지 않는다(끄기만) — 금고도 그대로", async () => {
+test("ORB-222 reject: 배포 카드를 받은 대상·배포 기록이 있는 대상은 지우지 않는다(끄기만) - 시크릿 저장소도 그대로", async () => {
   const w = await world();
   try {
     const ws = await serve(w.app);
@@ -214,7 +214,7 @@ test("ORB-222 reject: 배포 카드를 받은 대상·배포 기록이 있는 �
     assert.equal(r.status, 409);
     assert.match(errMessage(r), /TARGET_USED/);
     assert.equal(getTarget(w.app, t.id).id, t.id);
-    assert.equal(await w.app.vault.get(`deploy/${t.id}/token`), TOKEN, "거절했는데 금고 토큰을 지웠다");
+    assert.equal(await w.app.vault.get(`deploy/${t.id}/token`), TOKEN, "거절했는데 시크릿 저장소 토큰을 지웠다");
     const listed = await api.get(`/api/deploy/targets?projectId=${w.project.id}`);
     assert.equal((listed.json as { targets: { id: string; used: boolean }[] }).targets.find((x) => x.id === t.id)?.used, true);
     // 끝난 배포 기록만 있는 대상(카드 원장 없이)도, 진행 중 배포가 있는 대상도 거절.
@@ -231,7 +231,7 @@ test("ORB-222 reject: 배포 카드를 받은 대상·배포 기록이 있는 �
   } finally { await w.close(); }
 });
 
-test("ORB-222 reject: 지우기는 전체 owner 만, 본 판(version)이 다르거나 없으면 거절, 금고를 못 쓰면 대상은 그대로", async () => {
+test("ORB-222 reject: 지우기는 전체 owner 만, 본 판(version)이 다르거나 없으면 거절, 시크릿 저장소를 못 쓰면 대상은 그대로", async () => {
   const w = await world();
   try {
     const ws = await serve(w.app);
@@ -243,7 +243,7 @@ test("ORB-222 reject: 지우기는 전체 owner 만, 본 판(version)이 다르�
     const denied = await other.del(`/api/deploy/targets/${t.id}?version=${t.version}`);
     assert.equal(denied.status, 403);
     assert.match(errMessage(denied), /전체 owner/);
-    assert.equal(await w.app.vault.get(`deploy/${t.id}/token`), TOKEN, "권한 없는 요청이 금고를 지웠다");
+    assert.equal(await w.app.vault.get(`deploy/${t.id}/token`), TOKEN, "권한 없는 요청이 시크릿 저장소를 지웠다");
     const api = client(ws, await login(w.app, ws, w.owner.id));
     const stale = await api.del(`/api/deploy/targets/${t.id}?version=${t.version - 1}`);
     assert.equal(stale.status, 409);
@@ -252,7 +252,7 @@ test("ORB-222 reject: 지우기는 전체 owner 만, 본 판(version)이 다르�
   } finally { await w.close(); }
 });
 
-test("ORB-222 reject: 금고 정리가 중간에 실패하면 대상은 '지우는 중'으로 남아 쓸 수 없고, 다시 지우면 이어서 끝난다", async () => {
+test("ORB-222 reject: 시크릿 저장소 정리가 중간에 실패하면 대상은 '지우는 중'으로 남아 쓸 수 없고, 다시 지우면 이어서 끝난다", async () => {
   const w = await world();
   try {
     const ws = await serve(w.app);
@@ -271,7 +271,7 @@ test("ORB-222 reject: 금고 정리가 중간에 실패하면 대상은 '지우�
     // 지우는 중에는 확인·설정 변경·금고 넣기·카드 모두 거절.
     await assert.rejects(verifyTarget(w.app, t.id, half.version, w.owner.id, w.transport), /TARGET_DELETING/);
     await assert.rejects(setSecret(w.app, t.id, "username", "again", w.owner.id), /TARGET_DELETING/);
-    assert.equal(await vault.get(`deploy/${t.id}/username`), null, "지우는 중에 금고에 값을 넣었다");
+    assert.equal(await vault.get(`deploy/${t.id}/username`), null, "지우는 중에 시크릿 저장소에 값을 넣었다");
     const patch = await api.patch(`/api/deploy/targets/${t.id}`, { version: half.version, archived: true });
     assert.match(errMessage(patch), /TARGET_DELETING/);
     await assert.rejects(w.card(), /JOB_CONFIG_UNVERIFIED|CREDENTIALS_MISSING/);
@@ -286,7 +286,7 @@ test("ORB-222 reject: 금고 정리가 중간에 실패하면 대상은 '지우�
   } finally { await w.close(); }
 });
 
-test("ORB-222 reject: 금고를 지우는 사이 들어온 카드 발급·금고 넣기는 거절되고, 삭제는 끝난다(자격만 사라지고 대상이 남지 않는다)", async () => {
+test("ORB-222 reject: 시크릿 저장소를 지우는 사이 들어온 카드 발급·시크릿 저장소 넣기는 거절되고, 삭제는 끝난다(자격만 사라지고 대상이 남지 않는다)", async () => {
   const w = await world();
   try {
     const t = getTarget(w.app, w.target.id);
@@ -305,12 +305,12 @@ test("ORB-222 reject: 금고를 지우는 사이 들어온 카드 발급·금고
     assert.match(await put, /배포 대상 없음|TARGET_DELETING/);
     w.app.vault = vault;
     assert.throws(() => getTarget(w.app, t.id), /배포 대상 없음/);
-    assert.equal(await vault.get(`deploy/${t.id}/token`), null, "삭제 도중 넣은 토큰이 금고에 홀로 남았다");
+    assert.equal(await vault.get(`deploy/${t.id}/token`), null, "삭제 도중 넣은 토큰이 시크릿 저장소에 홀로 남았다");
     assert.equal(all(w.app.db, "SELECT 1 FROM deploy_intents").length, 0);
   } finally { await w.close(); }
 });
 
-test("ORB-222 reject: 금고 넣기가 먼저 시작돼 멈춘 사이 들어온 삭제는 그 뒤로 줄을 선다 — 넣은 값이 금고에 홀로 남지 않는다", async () => {
+test("ORB-222 reject: 시크릿 저장소 넣기가 먼저 시작돼 멈춘 사이 들어온 삭제는 그 뒤로 줄을 선다 - 넣은 값이 시크릿 저장소에 홀로 남지 않는다", async () => {
   const w = await world();
   try {
     const t = getTarget(w.app, w.target.id);

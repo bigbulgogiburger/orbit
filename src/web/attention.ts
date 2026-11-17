@@ -85,7 +85,7 @@ function candidatesToRead(found: readonly Candidate[], s: CardState, ws: CardSta
   return [...byCard.values()].slice(0, CANDIDATE_LIMIT);
 }
 
-const MARK: Readonly<Record<AttentionKind, string>> = { decide: "◆ 결정", apply: "▲ 적용 대기", gap: "◇ 빈틈", blocked: "■ 막힘", alert: "● 알림" };
+const MARK: Readonly<Record<AttentionKind, string>> = { decide: "◆ 결정", apply: "▲ 적용 대기", gap: "◇ 미확인 항목", blocked: "■ 막힘", alert: "● 알림" };
 const ORDER: readonly AttentionKind[] = ["decide", "apply", "gap", "blocked", "alert"];
 
 export type Attention = { items: AttentionItem[]; counts: Record<AttentionKind, number>; summary: { projects: number; running: number; agents: number; /** 지금 모두 멈춤인지(ORB-324) — 화면이 지난 멈춤을 지금 일처럼 말하지 않게 */ estop: boolean } };
@@ -136,11 +136,11 @@ export async function attentionAsync(app: App, person: Person): Promise<Attentio
 }
 
 /** 정책 없는 저장소(ORB-253) — 원문 코드 대신 무엇을 하면 되는지. 자세한 안내·예시는 저장소 화면에. */
-export const NO_POLICY_WHY = "검사 규칙(.orbit/policy.json)이 없어요 — 저장소 화면에서 만드는 법과 예시를 보세요";
+export const NO_POLICY_WHY = "검사 규칙(.orbit/policy.json)이 없어요 - 저장소 화면에서 만드는 법과 예시를 보세요";
 
 /** 본문이 빈 알림의 이유 줄 — 종류 원값(heartbeat.estop) 대신 쉬운 말(ORB-324). */
-const EMPTY_WHY: Readonly<Record<string, string>> = { "heartbeat.estop": "멈춘 이유는 적지 않았어요 — 하트비트에서 풀 수 있어요" };
-const EMPTY_WHY_DEFAULT = "자세한 설명이 없어요 — 눌러서 보세요";
+const EMPTY_WHY: Readonly<Record<string, string>> = { "heartbeat.estop": "멈춘 이유는 적지 않았어요 - 하트비트에서 풀 수 있어요" };
+const EMPTY_WHY_DEFAULT = "자세한 설명이 없어요 - 눌러서 보세요";
 
 /**
  * 알림이 알린 상태가 지금도 그런가(ORB-324) — 모두 멈춤은 지금 켜진 그 멈춤의 알림만(켤 때마다 한 장씩 쌓여도 지난 것은 세지 않는다),
@@ -191,13 +191,13 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
       const latest = s.versions?.find((v) => v.version === s.latest);
       if (latest === undefined) {
         const gaps = s.view?.gaps ?? [];
-        if (gaps.length > 0) push("gap", { title, why: `빈틈 ${gaps.length}개 — ${gaps[0]}`, projectId: p.id, href, at: null });
-        else if (mayDecide) push("decide", { title, why: "증거가 모였어요 — 결정 카드를 받으세요", projectId: p.id, href, at: null });
+        if (gaps.length > 0) push("gap", { title, why: `미확인 항목 ${gaps.length}개 - ${gaps[0]}`, projectId: p.id, href, at: null });
+        else if (mayDecide) push("decide", { title, why: "증거가 모였어요 - 결정 카드를 받으세요", projectId: p.id, href, at: null });
         return;
       }
       if (latest.state === "OPEN" && latest.fresh && mayDecide) push("decide", { title, why: s.view?.question ?? "결정해 주세요", projectId: p.id, href, at: null });
-      else if (latest.state === "ANSWERED" && !latest.applied) push("apply", { title, why: latest.answer === "approve" && latest.identityVerified !== true ? `${latest.answeredBy ?? "?"} 님이 ${answered("approve")} 답했어요 — 신원을 확인하지 못한 답이라 적용해도 승인 효력이 없어요` : `${latest.answeredBy ?? "?"} 님이 ${answered(latest.answer)} 답했어요 — 적용해야 효력이 생겨요`, projectId: p.id, href, at: null });
-      else if (latest.state === "EXPIRED" || !latest.fresh) push("gap", { title, why: "변경이 바뀌어 옛 카드가 만료됐어요 — 새 카드가 필요해요", ...codeOf(latest.staleReason ?? latest.expiredReason), projectId: p.id, href, at: null });
+      else if (latest.state === "ANSWERED" && !latest.applied) push("apply", { title, why: latest.answer === "approve" && latest.identityVerified !== true ? `${latest.answeredBy ?? "?"} 님이 ${answered("approve")} 답했어요 - 신원을 확인하지 못한 답이라 적용해도 승인 효력이 없어요` : `${latest.answeredBy ?? "?"} 님이 ${answered(latest.answer)} 답했어요 - 적용해야 효력이 생겨요`, projectId: p.id, href, at: null });
+      else if (latest.state === "EXPIRED" || !latest.fresh) push("gap", { title, why: "변경이 바뀌어 옛 카드가 만료됐어요 - 새 카드가 필요해요", ...codeOf(latest.staleReason ?? latest.expiredReason), projectId: p.id, href, at: null });
     };
     // 하트비트 감시가 낸 카드 — 기본 브랜치에 바로 커밋하면 그 카드(이전 머리 → 새 커밋)는 "HEAD 대 기본 base" 카드와 범위가 다르다.
     for (const r of p.repos) {
@@ -214,21 +214,21 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
       }
       // 위임 후보의 카드 — 기본 범위와 다른 범위라 저장소 화면 맨 아래에서야 보이던 것을, 같은 규칙으로 올린다.
       for (const { c, cs } of candidates) {
-        const label = `${title} · 맡기기 후보 ${c.head.slice(0, 12)}`;
+        const label = `${title} · 위임 후보 ${c.head.slice(0, 12)}`;
         const candidateHref = `${href}?head=${c.head}&base=${c.base}`;
         if (cs.available) cardLines(cs, label, candidateHref);
         else push("gap", { title: label, why: `변경을 읽지 못했어요: ${cs.reason ?? "?"}`, projectId: p.id, href: candidateHref, at: null });
       }
     }
     for (const w of listWork(app, { projectId: p.id, status: "blocked", limit: 20 })) {
-      push("blocked", { title: `${p.name} · ${w.title}`, why: "일감이 막혔어요", projectId: p.id, href: `#/work/${w.id}`, at: w.updatedAt });
+      push("blocked", { title: `${p.name} · ${w.title}`, why: "이슈가 막혔어요", projectId: p.id, href: `#/work/${w.id}`, at: w.updatedAt });
     }
   }
 
   for (const a of listApprovals(app, { status: ["open", "answered"] })) {
     const href = `#/approvals/${a.id}`;
     if (a.status === "open" && canApprove(app, person.id, a.projectId)) push("decide", { title: a.title, why: a.recommend === null ? "결정해 주세요" : `권장: ${Object.hasOwn(RECOMMEND_NAME, a.recommend) ? RECOMMEND_NAME[a.recommend] : a.recommend}`, projectId: a.projectId, href, at: a.createdAt, by: a.createdBy });
-    else if (a.status === "answered") push("apply", { title: a.title, why: `${answered(a.answer)} 답했어요 — 적용해야 효력이 생겨요`, projectId: a.projectId, href, at: a.answeredAt, by: a.createdBy });
+    else if (a.status === "answered") push("apply", { title: a.title, why: `${answered(a.answer)} 답했어요 - 적용해야 효력이 생겨요`, projectId: a.projectId, href, at: a.answeredAt, by: a.createdBy });
   }
 
   for (const ag of listAgents(app)) {
@@ -245,7 +245,7 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
     if ((r.status === "failed" || r.status === "held") && (r.endedAt ?? r.startedAt) >= dayAgo) {
       // 예산 미설정으로 막힌 실행은 이유(예산 미설정)를 보이고 예산 화면으로 데려간다 — 거기서 바로 정한다(ORB-196).
       if (r.status === "held" && r.outcome === "admission:BUDGET_UNSET") {
-        push("alert", { title: `run ${r.kind}${r.brain === null ? "" : ` · ${r.brain}`}`, why: `보류: ${r.error || "예산 미설정"} — 예산 화면에서 지금 정하세요`, run: runView(r), projectId: r.projectId, href: "#/budget", at: r.endedAt ?? r.startedAt });
+        push("alert", { title: `run ${r.kind}${r.brain === null ? "" : ` · ${r.brain}`}`, why: `보류: ${r.error || "예산 미설정"} - 예산 화면에서 지금 정하세요`, run: runView(r), projectId: r.projectId, href: "#/budget", at: r.endedAt ?? r.startedAt });
         continue;
       }
       push("alert", { title: `run ${r.kind}${r.brain === null ? "" : ` · ${r.brain}`}`, why: `${r.status === "failed" ? "실패" : "보류"}: ${r.summary || r.outcome || r.error || "?"}`, run: runView(r), projectId: r.projectId, href: r.agentId === null ? "#/runs" : `#/agents/${r.agentId}`, at: r.endedAt ?? r.startedAt });

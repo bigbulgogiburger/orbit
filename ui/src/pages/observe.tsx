@@ -15,6 +15,7 @@ import {
   ActionButton, CodeHint, EmptyState, ErrorState, NeedBox, Notice, PageHeader,
   PageSkeleton, Section, StateBadge, Tone, When, Why,
 } from "@/components/common";
+import { LogCommandHint } from "@/components/log-command-hint";
 import { observeNeed } from "@/lib/empty";
 import { observeSourceDeleteConfirm } from "@/lib/confirm";
 import { sshPathExample } from "@/lib/folders";
@@ -280,13 +281,13 @@ function AddSource({ done, vault, guides, onNotice }: {
         bumpChange();
         setStep(1);
         if (!hostStep) {
-          onNotice(`원천은 만들었어요. 인증 저장 실패: ${message}. ` +
-            "닫은 뒤 원천의 금고 칸에서 인증을 넣으세요.");
+          onNotice(`소스는 만들었어요. 인증 저장 실패: ${message}. ` +
+            "닫은 뒤 소스의 시크릿 저장소 칸에서 인증을 넣으세요.");
         } else if (expected) {
-          onNotice(`원천은 만들었어요. 서버 지문은 저장하지 않았어요: ${message}`);
+          onNotice(`소스는 만들었어요. 서버 지문은 저장하지 않았어요: ${message}`);
         } else {
-          onNotice(`원천은 만들었어요. 서버 지문을 받지 못했어요: ${message}. ` +
-            "원천의 \"서버 지문 보기\"로 다시 받으세요.");
+          onNotice(`소스는 만들었어요. 서버 지문을 받지 못했어요: ${message}. ` +
+            "소스의 \"서버 지문 보기\"로 다시 받으세요.");
         }
       } else {
         // 칸 이름이 있는 거절은 그 단계로 돌아가 칸 아래에 보인다(ORB-270).
@@ -298,13 +299,13 @@ function AddSource({ done, vault, guides, onNotice }: {
   };
   return (
     <>
-      <Button className="rounded-full" onClick={() => { onNotice(""); close(true); }}><Plus /> 원천 더하기</Button>
+      <Button className="rounded-full" onClick={() => { onNotice(""); close(true); }}><Plus /> 소스 추가</Button>
       <Dialog open={open} onOpenChange={close}>
         <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>관측 원천 더하기</DialogTitle>
+            <DialogTitle>모니터링 소스 추가</DialogTitle>
             <DialogDescription>
-              {step}/3 · 종류 → 연결 → 인증. 비밀 값은 금고에만 보내요.
+              {step}/3 · 종류 → 연결 → 인증. 비밀 값은 시크릿 저장소에만 보내요.
             </DialogDescription>
           </DialogHeader>
           <form
@@ -316,9 +317,9 @@ function AddSource({ done, vault, guides, onNotice }: {
                 {choice("kind", "종류", [
                   ["ssh", "SSH 서버"],
                   ["cloudwatch", "AWS CloudWatch (읽기만)"],
-                  ["cli-template", "클라우드 CLI(명령 틀)"],
+                  ["cli-template", "클라우드 CLI(명령 템플릿)"],
                 ])}
-                {input("name", "원천 이름")}
+                {input("name", "소스 이름")}
                 {/* 아직 고른 프로젝트가 없는데 먼저 할 일이 있으면 고르기 칸 대신 안내만(고를 것이 없다) */}
                 {need !== null && !f.projectId ? null : (<>
                 <Field label="프로젝트">
@@ -337,7 +338,7 @@ function AddSource({ done, vault, guides, onNotice }: {
                     ))}
                   </select>
                 </Field>
-                <Field label="관측 에이전트">
+                <Field label="모니터링 에이전트">
                   <select
                     required
                     className={selectClass}
@@ -382,14 +383,16 @@ function AddSource({ done, vault, guides, onNotice }: {
                   </Notice>
                 )}
                 {choice("log", "로그 읽기", [
-                  ["docker-logs", "컨테이너 로그"],
-                  ["journalctl", "서비스 로그"],
-                  ["tail", "서버 파일 끝부분"],
+                  ["docker-logs", "docker logs (컨테이너 로그)"],
+                  ["journalctl", "journalctl (서비스 로그)"],
+                  ["tail", "tail (로그 파일 끝 읽기)"],
                 ])}
                 {input("target", f.log === "tail" ? "서버 파일 절대 경로" :
                   f.log === "journalctl" ? "서비스 이름" : "컨테이너 이름")}
                 {f.log === "tail" &&
                   input("lines", "읽을 줄 수 (1~1000)", "number")}
+                <LogCommandHint log={f.log ?? ""}
+                  target={f.target ?? ""} lines={f.lines ?? ""} />
               </>
             )}
             {step === 2 && f.kind === "cloudwatch" && (
@@ -405,7 +408,7 @@ function AddSource({ done, vault, guides, onNotice }: {
             {step === 2 && f.kind === "cli-template" && (
               <>
                 {choice("cloud", "클라우드", Object.entries(CLOUD_NAMES))}
-                <Notice>원천을 저장한 뒤 AI 와 대화로 명령 틀을 만들어요. 카드 적용 뒤 시험 읽기 6단계를 통과하고 직접 켜야 정기적으로 읽어요.</Notice>
+                <Notice>소스를 저장한 뒤 AI 와 대화로 명령 템플릿을 만들어요. 카드 적용 뒤 시험 읽기 6단계를 통과하고 직접 켜야 정기적으로 읽어요.</Notice>
                 <ReadOnlyCloudHelp guides={guides} platform={session?.platform} />
               </>
             )}
@@ -439,7 +442,7 @@ function AddSource({ done, vault, guides, onNotice }: {
                     {f.auth === "key-file" &&
                       input("path", "키 파일 절대 경로")}
                     {f.auth === "key-content" && (
-                      <Field label="개인 키 내용 (금고에만 저장)">
+                      <Field label="개인 키 내용 (시크릿 저장소에만 저장)">
                         <Textarea
                           required
                           autoComplete="off"
@@ -459,7 +462,7 @@ function AddSource({ done, vault, guides, onNotice }: {
                     {choice("awsAuth", "AWS 인증", [
                       ["profile", "AWS 프로필 이름"],
                       ["default", "기본 자격 (환경)"],
-                      ["keys", "접근 키 (금고)"],
+                      ["keys", "접근 키 (시크릿 저장소)"],
                     ])}
                     {f.awsAuth === "profile" && input("profile", "프로필 이름")}
                     {f.awsAuth === "keys" && (
@@ -472,9 +475,9 @@ function AddSource({ done, vault, guides, onNotice }: {
                 )}
                 {f.kind === "cli-template" && (
                   <>
-                    {f.cloud === "aws" ? choice("templateAuth", "명령 틀 자격 방식", [
+                    {f.cloud === "aws" ? choice("templateAuth", "명령 템플릿 자격 방식", [
                       ["cli-login", "이 PC 의 CLI 자체 로그인"],
-                      ["keys", "접근 키 (OS 금고)"],
+                      ["keys", "접근 키 (OS 자격 증명 저장소)"],
                     ]) : <Notice>
                       이 클라우드는 이 PC 의 CLI 자체 로그인만 지원해요.
                       {login && ` ${CLOUD_NAMES[f.cloud!]} 는 ${login} 으로 사람이 먼저 로그인하세요.`}
@@ -493,15 +496,15 @@ function AddSource({ done, vault, guides, onNotice }: {
                   ["on", "새 에러를 보면 자동 진단 (격리 또는 적용된 무인 카드 필요)"],
                 ])}
                 <p className="text-xs text-muted-foreground">
-                  진단하면 가린 로그 일부가 두뇌(Claude Code·Codex 등)를 거쳐 그 모델 제공자에게 가요. {/* GUARD:orb152-auto */}
+                  진단하면 가린 로그 일부가 모델(Claude Code·Codex 등)을 거쳐 그 모델 제공자에게 가요. {/* GUARD:orb152-auto */}
                 </p>
                 <Notice>
-                  금고가 준비되지 않았다면 비밀 인증 저장은 막혀요.
+                  시크릿 저장소가 준비되지 않았다면 비밀 인증 저장은 막혀요.
                   {f.kind === "ssh" && " 지문은 서버 관리자와 대조한 뒤 확인하세요."}{/* GUARD:orb160-space */}
                 </Notice>
                 {needsVault && !vault?.ok && (
                   <Notice tone="warn">
-                    금고 준비 안 됨: {vault?.reason ?? "금고 상태 확인 중"}
+                    시크릿 저장소 준비 안 됨: {vault?.reason ?? "시크릿 저장소 상태 확인 중"}
                   </Notice>
                 )}
               </>
@@ -523,7 +526,7 @@ function AddSource({ done, vault, guides, onNotice }: {
               <Button disabled={busy || need !== null ||
                 (step === 3 && needsVault && !vault?.ok)}
                 title={need?.text}>
-                {busy ? "저장 중…" : step < 3 ? "다음" : "원천 저장"}
+                {busy ? "저장 중…" : step < 3 ? "다음" : "소스 저장"}
               </Button>
             </div>
           </form>
@@ -548,7 +551,7 @@ function SourceSettings({ source, reload }: {
   return (
     <details className="min-w-0 text-sm">
       <summary className="cursor-pointer py-2">
-        연결·행동 틀 설정 (전체 owner)
+        연결·액션 템플릿 설정 (전체 owner)
       </summary>
       <div className="grid gap-3 pt-3 sm:grid-cols-2">
         <Field label="SSH 실행 파일 절대 경로 (비우면 기본)">
@@ -564,7 +567,7 @@ function SourceSettings({ source, reload }: {
           variant="outline"
           onAct={() => api("PATCH",
             `/api/observe/sources/${enc(source.id)}`, { sshPath, sudo })}
-          ok="연결 설정을 저장했어요 — 다음 읽기부터 이 설정을 써요"
+          ok="연결 설정을 저장했어요 - 다음 읽기부터 이 설정을 써요"
           after={reload}
           confirm={sudo
             ? "고정 명령을 sudo 로 실행해요. 비밀번호는 받지 않아요."
@@ -573,10 +576,10 @@ function SourceSettings({ source, reload }: {
           연결 설정 저장
         </ActionButton>
         <div />
-        <Field label="행동 틀 이름">
+        <Field label="액션 템플릿 이름">
           <Input value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <Field label="행동 종류">
+        <Field label="액션 유형">
           <select className={selectClass} value={kind}
             onChange={(e) => setKind(e.target.value)}>
             {Object.entries(ACTION_KIND).map(([value, label]) => (
@@ -594,14 +597,14 @@ function SourceSettings({ source, reload }: {
           onAct={() => post(`/api/observe/sources/${enc(source.id)}/actions`,
             { name: name.trim(), kind, target: target.trim() })}
           after={() => { setName(""); setTarget(""); actions.reload(); }}
-          ok="행동 틀을 저장했어요"
+          ok="액션 템플릿을 저장했어요"
         >
-          행동 틀 저장
+          액션 템플릿 저장
         </ActionButton>
         <p className="break-words sm:col-span-2">
           {actions.data?.actions
             .map(actionLine)
-            .join(" · ") || "허용한 행동 틀 없음"}
+            .join(" · ") || "허용한 액션 템플릿 없음"}
         </p>
       </div>
     </details>
@@ -622,8 +625,8 @@ export function ObservePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="관측"
-        description="서버 로그를 읽고 같은 에러를 한 일감으로 묶어요."
+        title="모니터링"
+        description="서버 로그를 읽고 같은 에러를 한 이슈로 묶어요."
         actions={isOwner ? <AddSource done={q.reload}
           vault={vault.data} guides={q.data.cliGuides} onNotice={setAddNotice} /> : undefined}
       />
@@ -631,15 +634,15 @@ export function ObservePage() {
       <Notice>
         SSH 는 지문을 확인한 서버만 읽어요.
         AWS CloudWatch 는 읽기만 하고 배포 권한은 없어요.
-        로그는 비밀을 가린 최대 50줄 조각만 일감에 남겨요.
+        로그는 비밀을 가린 최대 50줄 조각만 이슈에 남겨요.
       </Notice>
       {q.data.sources.length === 0 && (
         <div className="surface">
           <EmptyState
-            title="아직 관측 원천이 없어요"
+            title="아직 모니터링 소스가 없어요"
             hint={isOwner
-              ? "SSH 서버·CloudWatch·클라우드 CLI 의 로그를 이으면, 같은 에러를 한 일감으로 묶어 관측 에이전트에게 맡겨요."
-              : "관측 원천은 이 PC 의 전체 owner 가 더해요."}
+              ? "SSH 서버·CloudWatch·클라우드 CLI 의 로그를 연결하면, 같은 에러를 한 이슈로 묶어 모니터링 에이전트에게 위임해요."
+              : "모니터링 소스는 이 PC 의 전체 owner 가 추가해요."}
             action={isOwner ? <AddSource done={q.reload}
               vault={vault.data} guides={q.data.cliGuides} onNotice={setAddNotice} /> : undefined}
           />
@@ -659,8 +662,8 @@ export function ObservePage() {
                   : s.connection.kind === "cloudwatch"
                     ? `CloudWatch ${s.connection.group}`
                     : s.connection.kind === "cli-template"
-                      ? `${CLOUD_NAMES[s.connection.cloud ?? ""] ?? "클라우드"} · 명령 틀`
-                      : "모르는 원천 종류"}
+                      ? `${CLOUD_NAMES[s.connection.cloud ?? ""] ?? "클라우드"} · 명령 템플릿`
+                      : "모르는 소스 종류"}
               </span>
               {s.connection.sudo && <Tone tone="warn">sudo 로 실행 중</Tone>}
             </div>
@@ -706,7 +709,7 @@ export function ObservePage() {
                   onAct={() => post<ProbeReply>(`/api/observe/sources/${enc(s.id)}/probe`)}
                   ok={(r) => probeResult(r)}
                   after={q.reload}>
-                  연결·읽기 확인
+                  연결 시험
                 </ActionButton>
               )}
               {isOwner && s.connection.kind === "ssh" && (
@@ -723,14 +726,14 @@ export function ObservePage() {
                   confirmLabel={observeSourceDeleteConfirm(s.name).label}
                   onAct={() => del(`/api/observe/sources/${enc(s.id)}`)}
                   after={q.reload}>
-                  <Trash2 /> 원천 지우기
+                  <Trash2 /> 소스 지우기
                 </ActionButton>
               )}
             </div>
             {s.connection.kind !== "cli-template" && <Why why={probeWhy} />}
             {s.pendingHost && sameFingerprint(s) && (
               <Notice tone="ok">
-                <span aria-hidden="true">✓</span> 받은 지문이 확인된 지문과 같아요 — 다시 확인하지 않아도 돼요.
+                <span aria-hidden="true">✓</span> 받은 지문이 확인된 지문과 같아요 - 다시 확인하지 않아도 돼요.
               </Notice>
             )}
             {s.pendingHost && !sameFingerprint(s) && (
@@ -801,7 +804,7 @@ export function ObservationNote({ workId, projectId }: { workId: string; project
   const d = q.data;
   if (!d?.incident) return null;
   return (
-    <Section title={`관측 자료 · ${d.incident.count}회`}>
+    <Section title={`모니터링 자료 · ${d.incident.count}회`}>
       <div className="min-w-0 space-y-4">
         <p className="break-words text-sm">{d.incident.routeReason}</p>
         <p className="text-xs">
@@ -818,7 +821,7 @@ export function ObservationNote({ workId, projectId }: { workId: string; project
           {d.incident.snippet}
         </pre>
         <p className="text-xs text-muted-foreground">
-          진단하면 가린 로그 일부가 두뇌(Claude Code·Codex 등)를 거쳐 그 모델 제공자에게 가요. {/* GUARD:orb152-manual */}
+          진단하면 가린 로그 일부가 모델(Claude Code·Codex 등)을 거쳐 그 모델 제공자에게 가요. {/* GUARD:orb152-manual */}
         </p>
         <div className="flex flex-wrap gap-2">
           {d.sources.map((s) => (
@@ -880,7 +883,7 @@ export function ObservationNote({ workId, projectId }: { workId: string; project
                 const c = await post<Approval>(
                   `/api/observe/work/${enc(workId)}/action`, {
                     sourceId: a.sourceId, name: a.name,
-                    reason: "일감 화면에서 사람이 행동 틀을 골랐어요",
+                    reason: "이슈 화면에서 사람이 액션 템플릿을 골랐어요",
                   },
                 );
                 window.location.hash = `#/approvals/${enc(c.id)}`;

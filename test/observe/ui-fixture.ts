@@ -23,7 +23,7 @@ const vaultControl = join(home, "vault-unavailable");
 const memory = createMemoryVault();
 const vaultMode = () => existsSync(vaultControl) ? readFileSync(vaultControl, "utf8") : "ready";
 const app = makeApp({ home, db: openDb(home), vault: { ...memory,
-  status: async () => vaultMode() === "fixture only" ? { ok: false, reason: "가짜 금고 사용 불가 (화면 시험)" } : memory.status(),
+  status: async () => vaultMode() === "fixture only" ? { ok: false, reason: "가짜 시크릿 저장소 사용 불가 (화면 시험)" } : memory.status(),
   get: async ref => {
     if (vaultMode() === "read-failed") throw Error("fake-private-vault-path-and-value");
     return memory.get(ref);
@@ -38,7 +38,7 @@ const ops = createAgent(app, { name: "fixture-ops", role: "ops", projectId: p.id
 const source = await addSource(app, { projectId: p.id, agentId: ops.id, name: "가짜 컨테이너 로그", connection: { kind: "ssh", target: { host: "example.internal", user: "operator", port: 22, auth: { kind: "password" } }, log: { kind: "docker-logs", container: "app-backend", since: "2026-10-20T00:00:00Z" }, sudo: true } }, owner.id);
 await setSourceSecret(app, source.id, "password", "fake-ui-initial-password", owner.id);
 source.pendingHost = { key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", fingerprint: "SHA256:fake-fingerprint-for-width-check-only-1234567890" };
-source.status = "unreadable"; source.problem = "못 읽음 — 서버 지문을 먼저 확인하세요";
+source.status = "unreadable"; source.problem = "못 읽음 - 서버 지문을 먼저 확인하세요";
 saveSource(app, source);
 setAction(app, source.id, { name: "restart-app", kind: "docker-restart", target: "app-backend" }, owner.id);
 const piece = (await errorsIn("ERROR 가짜 운영 로그입니다 token=[가림]\n at application.ts:25", getSource(app, source.id)))[0]!;

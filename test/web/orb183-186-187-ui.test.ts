@@ -66,7 +66,7 @@ const textOf = (n: unknown): string => {
 const buttons = (n: Node) => nodes(n).filter((x) => x.type === "ActionButton");
 
 const card = (over: Record<string, unknown> = {}) => ({
-  id: "a1", cardId: "c1", version: 1, kind: "delegate-start", subjectKey: "s", projectId: null, title: "맡길까요", body: "본문", viewHash: "v", recommend: null,
+  id: "a1", cardId: "c1", version: 1, kind: "delegate-start", subjectKey: "s", projectId: null, title: "위임할까요", body: "본문", viewHash: "v", recommend: null,
   options: [{ answer: "approve", label: "시작", effect: "시작해요" }, { answer: "hold", label: "보류", effect: "보류해요" }],
   status: "open", answer: null, answeredByName: null, identityVerified: null, channel: null, answeredAt: null, appliedAt: null, applyResult: null, expiresAt: null, expiredReason: null, createdBy: "system", createdAt: "2026-11-01T00:00:00Z",
   ...over,
@@ -83,7 +83,7 @@ test("ORB-183-tone: 접수는 warn 이고 효력이 없다고 말한다", () => 
   assert.match(t.text, /적용해야 효력이 생겨요/);
 });
 test("ORB-183-tone: 승인을 적용하면 ok 이고 효력이 있다고 말한다", () => {
-  assert.deepEqual(decision.applyToast("approve", "시작"), { text: "'시작' 적용했어요 — 이제 효력이 있어요", tone: "ok" });
+  assert.deepEqual(decision.applyToast("approve", "시작"), { text: "'시작' 적용했어요 - 이제 효력이 있어요", tone: "ok" });
 });
 test("ORB-183-tone: 보류 적용은 warn + 승인 효력 없음", () => {
   const t = decision.applyToast("hold", "보류");
@@ -120,7 +120,7 @@ test("ORB-183-wiring: 승인 카드 접수 단추는 누른 낱말로 warn 알�
   assert.ok(start);
   assert.deepEqual(start!.props.ok(), decision.receiptToast("시작"));
 });
-test("ORB-183-wiring: 승인 카드 적용 단추 — 승인만 ok, 보류는 warn", () => {
+test("ORB-183-wiring: 승인 카드 적용 단추 - 승인만 ok, 보류는 warn", () => {
   const [approve] = buttons(renderApproval(card({ status: "answered", answer: "approve", answeredByName: "나" })));
   assert.equal(approve!.props.ok({}).tone, "ok");
   assert.match(approve!.props.ok({}).text, /'시작'/);
@@ -133,11 +133,11 @@ test("ORB-183-wiring: 저장소 카드도 같은 함수를 쓴다", () => {
   assert.match(s, /ok=\{\(\) => receiptToast\(o\.label\)\}/);
   assert.match(s, /gitApplyToast\(applyTarget, chosenLabel\(\{ options: v\.options, answer: applyTarget\.answer \}\), r\.already\)/);
   assert.doesNotMatch(s, /ok="접수했어요/);
-  assert.doesNotMatch(s, /"적용했어요 — 이제 효력이 있어요"/);
+  assert.doesNotMatch(s, /"적용했어요 - 이제 효력이 있어요"/);
 });
 test("ORB-183-wiring: 요청 받기는 SLA 를 계산했을 때만 성공 문구를 낸다", () => {
   const s = ui("pages/sism.tsx");
-  assert.match(s, /if \(r\.slaComputed === true\) toast\("요청을 받았어요 — SLA 기한을 계산했어요", "ok"\);\s+else toast\("요청을 받았어요", "info"\);/);
+  assert.match(s, /if \(r\.slaComputed === true\) toast\("요청을 받았어요 - SLA 기한을 계산했어요", "ok"\);\s+else toast\("요청을 받았어요", "info"\);/);
   assert.doesNotMatch(s, /warnings\.(some|length|includes)/, "경고 글자로 판단하지 않는다");
 });
 test("ORB-183-wiring: 시험 발송은 실패로 확정된 것만 bad, 모름은 warn", () => {
@@ -197,7 +197,7 @@ test("ORB-186-layout: 홈·프로젝트·승인 카드가 긴 이름에 늘어�
   assert.match(p, /surface relative min-w-0 overflow-hidden p-5 sm:p-6/);
   assert.match(ui("pages/approvals.tsx"), /surface lift group flex min-w-0 flex-col gap-3 p-5/);
 });
-test("ORB-186-layout: 실행 장소 줄은 긴 이름이 고르기·바꾸기와 겹치지 않는다", () => {
+test("ORB-186-layout: 실행 환경 줄은 긴 이름이 고르기·바꾸기와 겹치지 않는다", () => {
   const s = ui("pages/exec.tsx");
   assert.match(s, /<li className="flex flex-wrap items-center gap-2 px-3 py-3 sm:gap-3">/);
   assert.match(s, /className="min-w-0 max-w-full">/);
@@ -256,7 +256,7 @@ test("ORB-186-title: 동적 글자를 말줄임한 곳에는 title 이 있다", 
   }
   assert.deepEqual(bad, []);
 });
-test("ORB-186-title: reject — title 없는 말줄임을 검사기가 잡는다", () => {
+test("ORB-186-title: reject - title 없는 말줄임을 검사기가 잡는다", () => {
   assert.equal(untitledTruncates(`<span className="min-w-0 truncate">{p.name}</span>`).length, 1);
   assert.equal(untitledTruncates(`<a href={\`#/x/\${p.id}\`} className="truncate">\n  {p.name}\n</a>`).length, 1);
   assert.equal(untitledTruncates(`<span className="truncate" title={p.name}>{p.name}</span>`).length, 0);
@@ -278,7 +278,7 @@ function hashCloseHarness(open: boolean | undefined) {
   module.exports.useHashClose(open, (v: boolean) => calls.push(v));
   return { fire: () => [...listeners].forEach((f) => f()), calls, epoch: () => state };
 }
-test("ORB-186-dialog: 제어형이 열려 있으면 해시 이동으로 닫기를 주인에게 맡기고 key 는 올리지 않는다(닫기를 보류하는 창의 내용을 지킨다, ORB-251)", () => {
+test("ORB-186-dialog: 제어형이 열려 있으면 해시 이동으로 닫기를 주인에게 위임하고 key 는 올리지 않는다(닫기를 보류하는 창의 내용을 지킨다, ORB-251)", () => {
   const h = hashCloseHarness(true);
   h.fire();
   assert.deepEqual(h.calls, [false]);
@@ -319,7 +319,7 @@ test("ORB-187-text: 서버가 등록한 카드 종류가 사전에 다 있다", 
   assert.ok(found.size >= 6, "등록을 찾지 못했다");
   for (const k of found) assert.ok(labels.APPROVAL_KIND[k], k);
 });
-test("ORB-187-text: 두뇌 검진 줄에 내부 코드 접두가 없다", () => {
+test("ORB-187-text: 모델 헬스 체크 줄에 내부 코드 접두가 없다", () => {
   const s = ui("pages/brains.tsx");
   assert.doesNotMatch(s, /\{c\.code\}<\/span>:|\{x\.code\}<\/span>:/);
   assert.match(s, /key=\{c\.code\}/);
@@ -333,7 +333,7 @@ test("ORB-187-text: 닫기 단추는 '닫기'", () => {
     assert.match(ui(f), />닫기</);
   }
 });
-test("ORB-187-text: 스킬 만들기 화면에 탭 제목이 있다(ORB-264 — 본문 제목과 같은 '스킬 만들기')", () => {
+test("ORB-187-text: 스킬 만들기 화면에 탭 제목이 있다(ORB-264 - 본문 제목과 같은 '스킬 만들기')", () => {
   assert.match(ui("app.tsx"), /skillDraft: "스킬 만들기"/);
 });
 test("ORB-187-text: 7일 기한은 조금 지나도 '7일 뒤'", () => {
@@ -395,10 +395,10 @@ test("ORB-187-role: 하트비트의 모두 멈춤·지금 한 바퀴는 viewer �
   assert.match(s, /disabled=\{!canStop\}/);
   assert.match(s, /disabled=\{o\.tick\.running \|\| viewer\} title=\{viewer \? VIEW_ONLY_REASON : undefined\}/);
 });
-test("ORB-187-role: 두뇌 더하기는 owner 만 누를 수 있다(ORB-195: 숨김 → 비활성 + 이유)", () => {
+test("ORB-187-role: 모델 추가는 owner 만 누를 수 있다(ORB-195: 숨김 → 비활성 + 이유)", () => {
   assert.match(ui("pages/brains.tsx"), /<Button className="rounded-full" disabled=\{!owner\} title=\{owner \? undefined : OWNER_ONLY_REASON\} onClick=\{\(\) => openCreate\("brain"\)\}>/);
   // ORB-244: ⌘K 는 공통 판단(canCreate("brain") — 전체 owner 만)으로 보인다.
-  assert.match(ui("components/command-palette.tsx"), /\{can\("brain"\) && \(\s+<CommandItem value="동작 두뇌 더하기 brain"/);
+  assert.match(ui("components/command-palette.tsx"), /\{can\("brain"\) && \(\s+<CommandItem value="동작 모델 추가 brain"/);
   for (const role of ["approver", "viewer"]) assert.equal(permissions.canCreate("brain", { id: "x", role }, {}, []), false, role);
   assert.equal(permissions.canCreate("brain", { id: "x", role: "owner" }, {}, []), true);
 });
@@ -462,7 +462,7 @@ test("ORB-187-look: 이름에는 고정폭을 쓰지 않는다", () => {
   assert.doesNotMatch(ui("pages/skills.tsx"), /font-mono[^"]*"[^>]*>\{s\.name\}/);
   assert.doesNotMatch(ui("pages/trackers.tsx"), /font-mono[^"]*"[^>]*>\{t\.display\}/);
 });
-test("ORB-187-look: 두뇌 배지·예산 칩에 기호가 있다", () => {
+test("ORB-187-look: 모델 배지·예산 칩에 기호가 있다", () => {
   const b = ui("pages/brains.tsx");
   for (const text of ["읽기 전용 확인 안 함", "읽기 전용 확인 낡음", "읽기 전용 증명됨"]) assert.match(b, new RegExp(`aria-hidden="true">[^<]+</span> ${text}`), text);
   assert.match(b, /<span aria-hidden="true">\{b\.permission === "read-only" \? "●" : "▲"\}<\/span>/);
@@ -476,7 +476,7 @@ test("ORB-187-look: 두뇌 배지·예산 칩에 기호가 있다", () => {
 
 // ── 동작 ──
 
-test("ORB-187-behavior: 세션이 끝나면 로그인으로 — SSE 오류 뒤 세션을 한 번 확인한다", () => {
+test("ORB-187-behavior: 세션이 끝나면 로그인으로 - SSE 오류 뒤 세션을 한 번 확인한다", () => {
   const s = ui("main.tsx");
   assert.match(s, /addEventListener\("error", \(\) => \{\n\s+liveStore\.set\("off"\);/);
   assert.match(s, /if \(sessionCheck !== undefined\) return;/);
@@ -496,11 +496,11 @@ test("ORB-187-behavior: 네 화면이 keepDefaultProject 를 쓴다", () => {
     assert.doesNotMatch(s, /projects\[0\]/, f);
   }
 });
-test("ORB-187-behavior: 홈은 켜진 창구가 있을 때만 오늘 비긴급 호출 수/상한을 보인다", () => {
+test("ORB-187-behavior: 홈은 켜진 알림 채널이 있을 때만 오늘 알림 발송 수/상한을 보인다", () => {
   const s = ui("pages/home.tsx");
   assert.match(s, /channels\.data\?\.channels\.filter\(\(c\) => c\.enabled\)/);
   assert.match(s, /liveChannels\.length > 0 && \(/);
-  assert.match(s, /오늘 비긴급 \{liveChannels\.reduce\(\(n, c\) => n \+ c\.today\.nonUrgentSent, 0\)\}\/\{liveChannels\.reduce\(\(n, c\) => n \+ c\.today\.cap, 0\)\}/);
+  assert.match(s, /오늘 알림 발송 \{liveChannels\.reduce\(\(n, c\) => n \+ c\.today\.nonUrgentSent, 0\)\}\/\{liveChannels\.reduce\(\(n, c\) => n \+ c\.today\.cap, 0\)\}/);
 });
 
 test("ORB-187-role: 적용 권한(canApply)이 없으면 적용 단추는 비활성 + 이유, true 일 때만 살아 있다", () => {
@@ -522,7 +522,7 @@ test("ORB-187-text: 스킬 화면의 실행 코드 안내는 -요 체다", () =>
 });
 
 // ── ORB-250 서버 행동 카드의 실행 상태 ──
-const observeCard = () => card({ kind: "observe-action", status: "applied", answer: "approve", identityVerified: true, applyResult: "사람 승인이 적용됐어요. 아직 실행하지 않았어요 — 카드의 '한 번 실행' 을 누르면 ESTOP·예산을 다시 보고 한 번만 실행해요." });
+const observeCard = () => card({ kind: "observe-action", status: "applied", answer: "approve", identityVerified: true, applyResult: "사람 승인이 적용됐어요. 아직 실행하지 않았어요 - 카드의 '한 번 실행' 을 누르면 ESTOP·예산을 다시 보고 한 번만 실행해요." });
 /** 카드 상세 안의 ObserveRun(함수 부품)을 펼쳐 그린다. */
 const observeRun = (tree: Node): Node | null => {
   const n = nodes(tree).find((x) => typeof x.type === "function" && (x.type as { name?: string }).name === "ObserveRun");
@@ -537,7 +537,7 @@ test("ORB-250 실행 기록이 없으면 한 번 실행 단추 · 적용 문구 
   assert.match(textOf(tree), /아직 실행하지 않았어요/);
 });
 test("ORB-250 실행한 카드는 단추 대신 상태 표지·결과·실행 기록 링크, '아직 실행하지 않았어요' 를 숨긴다", () => {
-  const execution = { approvalId: "a1", runId: "run-abc123", status: "failed", result: "실행했지만 실패했어요(종료 코드 1) — 서버: Access denied" };
+  const execution = { approvalId: "a1", runId: "run-abc123", status: "failed", result: "실행했지만 실패했어요(종료 코드 1) - 서버: Access denied" };
   const tree = renderApproval(observeCard(), "approver", { data: { execution }, error: null });
   const run = observeRun(tree)!;
   const all = nodes(run);
@@ -556,24 +556,24 @@ test("ORB-250 reject: 실행 기록을 아직 못 읽었거나 못 읽으면 단
   assert.equal(nodes(failed).some((x) => x.type === "ActionButton"), false);
   assert.match(textOf(failed), /실행 기록을 읽지 못했어요/);
 });
-test("ORB-250 실행 결과 표지는 원값 대신 기호+글자 — 일감 관측 칸도 같은 표", () => {
+test("ORB-250 실행 결과 표지는 원값 대신 기호+글자 - 이슈 모니터링 칸도 같은 표", () => {
   for (const k of ["running", "succeeded", "failed", "not-run", "unknown"]) {
     const m = labels.ACTION_RUN[k]!;
     assert.ok(m.sym !== "" && m.text !== k && /[가-힣]/.test(m.text), k);
   }
-  assert.deepEqual(labels.actionRunToast({ status: "unknown", result: "결과 모름 — …" }), { text: "결과 모름 — …", tone: "warn" });
+  assert.deepEqual(labels.actionRunToast({ status: "unknown", result: "결과 모름 - …" }), { text: "결과 모름 - …", tone: "warn" });
   // ORB-281 — 서버 결과 글이 스스로 상태를 말하면 표지 글을 또 붙이지 않는다(같은 말 두 번 없음).
   const once = (status: string, result: string) => {
     const t = labels.actionRunToast({ status, result }).text;
-    for (const word of ["결과 모름", "실행했지만 실패", "실행하지 않았어요", "실행 안 함", "실행함 · 성공", "이미 한 번 실행했어요"]) assert.ok(t.split(word).length <= 2, `${status}: '${word}' 가 두 번 — ${t}`);
+    for (const word of ["결과 모름", "실행했지만 실패", "실행하지 않았어요", "실행 안 함", "실행함 · 성공", "이미 한 번 실행했어요"]) assert.ok(t.split(word).length <= 2, `${status}: '${word}' 가 두 번 - ${t}`);
     return t;
   };
-  assert.equal(once("unknown", "결과 모름 — 연결이 끊기거나 시간이 다 돼 서버에서 됐는지 알 수 없어요."), "결과 모름 — 연결이 끊기거나 시간이 다 돼 서버에서 됐는지 알 수 없어요.");
-  assert.equal(once("failed", "실행했지만 실패했어요(종료 코드 1) — 서버: Access denied"), "실행했지만 실패했어요(종료 코드 1) — 서버: Access denied");
-  assert.equal(once("not-run", "실행하지 않았어요 — ssh 를 띄우지 못했어요."), "실행하지 않았어요 — ssh 를 띄우지 못했어요.");
-  assert.equal(once("failed", "이미 한 번 실행했어요 — 실행했지만 실패했어요(종료 코드 1)"), "이미 한 번 실행했어요 — 실행했지만 실패했어요(종료 코드 1)");
-  assert.equal(once("succeeded", ""), "실행함 · 성공", "성공의 빈 출력에 꼬리 '— ' 가 없다");
-  assert.equal(once("succeeded", "  restarted\n"), "실행함 · 성공 — restarted");
+  assert.equal(once("unknown", "결과 모름 - 연결이 끊기거나 시간이 다 돼 서버에서 됐는지 알 수 없어요."), "결과 모름 - 연결이 끊기거나 시간이 다 돼 서버에서 됐는지 알 수 없어요.");
+  assert.equal(once("failed", "실행했지만 실패했어요(종료 코드 1) - 서버: Access denied"), "실행했지만 실패했어요(종료 코드 1) - 서버: Access denied");
+  assert.equal(once("not-run", "실행하지 않았어요 - ssh 를 띄우지 못했어요."), "실행하지 않았어요 - ssh 를 띄우지 못했어요.");
+  assert.equal(once("failed", "이미 한 번 실행했어요 - 실행했지만 실패했어요(종료 코드 1)"), "이미 한 번 실행했어요 - 실행했지만 실패했어요(종료 코드 1)");
+  assert.equal(once("succeeded", ""), "실행함 · 성공", "성공의 빈 출력에 꼬리 '- ' 가 없다");
+  assert.equal(once("succeeded", "  restarted\n"), "실행함 · 성공 - restarted");
   assert.equal(labels.actionRunToast({ status: "failed", result: "x" }).tone, "bad");
   const observe = ui("pages/observe.tsx");
   assert.doesNotMatch(observe, /행동 결과: \{e\.status\}/);

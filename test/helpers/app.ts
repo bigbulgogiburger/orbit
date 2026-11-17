@@ -10,8 +10,8 @@ export const TEST_BRAINS: readonly BrainProfile[] = [
   { ...base, name: "claude-review", kind: "claude-code", label: "Claude Code (읽기 전용)", permission: "read-only", timeoutSec: 900 },
   { ...base, name: "codex", kind: "codex", label: "Codex (작업공간 쓰기)", permission: "workspace-write" },
   { ...base, name: "codex-review", kind: "codex", label: "Codex (읽기 전용)", permission: "read-only", timeoutSec: 900 },
-  { ...base, name: "orbit", kind: "orbit", label: "Orbit 자체 최소 두뇌(API 키 필요)", permission: "workspace-write", envAllow: ["ANTHROPIC_API_KEY"], options: { api: "anthropic" } },
-  { ...base, name: "fake", kind: "fake", label: "시험용 두뇌(실제 모델 아님)", permission: "workspace-write", timeoutSec: 120, inactivitySec: 60, options: { scenario: "edit" } },
+  { ...base, name: "orbit", kind: "orbit", label: "Orbit 자체 최소 모델(API 키 필요)", permission: "workspace-write", envAllow: ["ANTHROPIC_API_KEY"], options: { api: "anthropic" } },
+  { ...base, name: "fake", kind: "fake", label: "시험용 모델(실제 모델 아님)", permission: "workspace-write", timeoutSec: 120, inactivitySec: 60, options: { scenario: "edit" } },
 ];
 
 export function seedBrains(app: App): void {

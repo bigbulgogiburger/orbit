@@ -106,13 +106,13 @@ test("reject: 호스트 증거(adapter)가 있는데 self-reported", () => {
   rejects(() => parseCheckReceipt(r), "provenance");
 });
 
-test("reject: 머지 관측의 짧은 OID", () => {
+test("reject: 머지 모니터링의 짧은 OID", () => {
   const o = loose(mergeObservation());
   o.newOid = "3ad19f3";
   rejects(() => parseMergeObservation(o), "newOid");
 });
 
-test("reject: 머지 관측의 목록 밖 경로(via)", () => {
+test("reject: 머지 모니터링의 목록 밖 경로(via)", () => {
   const o = loose(mergeObservation());
   o.via = "force-push";
   rejects(() => parseMergeObservation(o), "via");
@@ -163,7 +163,7 @@ test("통과: 각 기록과 게이트 입력", () => {
   );
 });
 
-test("통과: 머지 관측 (호스트 없음·mergedTree unknown·via unknown 포함)", () => {
+test("통과: 머지 모니터링 (호스트 없음·mergedTree unknown·via unknown 포함)", () => {
   assert.equal(parseMergeObservation(mergeObservation()).via, "orbit-merge");
   const o = mergeObservation();
   o.mergedTree = "unknown";
@@ -172,7 +172,7 @@ test("통과: 머지 관측 (호스트 없음·mergedTree unknown·via unknown �
   assert.equal(parseMergeObservation(o).mergedTree, "unknown");
 });
 
-test("통과: 호스트 칸 — 번호 있는 호스트·구버전 호스트 결손(unknown)·호스트 증거·답", () => {
+test("통과: 호스트 칸 - 번호 있는 호스트·구버전 호스트 결손(unknown)·호스트 증거·답", () => {
   const c = change();
   c.kind = "host-change";
   c.adapter = { host: "github", repo: "owner/orbit", pullRequest: 15 };

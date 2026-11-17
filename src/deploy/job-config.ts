@@ -127,4 +127,4 @@ export function changedParts(before: { configHash: string | null; configParts?: 
 
 /** STALE_JOB_CONFIG 거절 문장 — 무엇이 바뀌었는지와 다음 길. */
 export const staleJobConfig = (changed: string[]): string =>
-  `STALE_JOB_CONFIG: 대상 확인 뒤 Jenkins job 설정이 바뀌었어요 — 바뀐 칸: ${changed.join(", ")}. 맞게 바꾼 거라면 '이대로 다시 확인'을 눌러 주세요(전체 owner).`;
+  `STALE_JOB_CONFIG: 대상 확인 뒤 Jenkins job 설정이 바뀌었어요 - 바뀐 칸: ${changed.join(", ")}. 맞게 바꾼 거라면 '이대로 다시 확인'을 눌러 주세요(전체 owner).`;

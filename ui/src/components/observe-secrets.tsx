@@ -104,10 +104,10 @@ export function ObserveSecrets({ sourceId, present, problems, vault, reload }: {
   if (!fields.length) return null;
   return (
     <div className="min-w-0 space-y-3 rounded-lg border p-3">
-      <p className="text-sm">OS 금고 · 전체 owner 만 바꿀 수 있어요</p>
+      <p className="text-sm">OS 자격 증명 저장소 · 전체 owner 만 바꿀 수 있어요</p>
       {!vault?.ok && (
         <Notice tone="warn">
-          금고 준비 안 됨: {vault?.reason ?? "금고 상태 확인 중"}
+          시크릿 저장소 준비 안 됨: {vault?.reason ?? "시크릿 저장소 상태 확인 중"}
         </Notice>
       )}
       {fields.map((field) => (
@@ -118,8 +118,8 @@ export function ObserveSecrets({ sourceId, present, problems, vault, reload }: {
           {present[field] === null && (
             <p className="break-words text-xs text-muted-foreground">
               {problems?.[field] === "vault_read_failed"
-                ? "금고 항목을 읽지 못했어요. 금고 상태를 확인한 뒤 다시 시도하세요."
-                : "금고 항목의 상태를 확인하지 못했어요."}
+                ? "시크릿 저장소 항목을 읽지 못했어요. 시크릿 저장소 상태를 확인한 뒤 다시 시도하세요."
+                : "시크릿 저장소 항목의 상태를 확인하지 못했어요."}
             </p>
           )}
         </div>

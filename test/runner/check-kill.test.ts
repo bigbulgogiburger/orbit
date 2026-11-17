@@ -57,7 +57,7 @@ function repoWith(tap: string): { dir: string; home: string } {
   return { dir, home };
 }
 
-test("상자: 정상 종료한 검사가 남긴 detached 자식도 상자째 끝나고 임시 책상이 지워진다 — 대조(상자 없음)에서는 남는다", { skip }, async () => {
+test("상자: 정상 종료한 검사가 남긴 detached 자식도 상자째 끝나고 임시 책상이 지워진다 - 대조(상자 없음)에서는 남는다", { skip }, async () => {
   for (const boxed of [true, false]) {
     const pidDir = tmp("orbit-kill-");
     const pidFile = join(pidDir, "left.pid");
@@ -93,7 +93,7 @@ test("상자: 정상 종료한 검사가 남긴 detached 자식도 상자째 끝
   }
 });
 
-test("데몬이 강제로 죽으면(그 프로세스만) 검사 명령과 손주(detached 포함)까지 끝난다 — 대조(상자 없음)에서는 남는다", { skip }, async () => {
+test("데몬이 강제로 죽으면(그 프로세스만) 검사 명령과 손주(detached 포함)까지 끝난다 - 대조(상자 없음)에서는 남는다", { skip }, async () => {
   const root = fileURLToPath(new URL("../../", import.meta.url));
   const checkUrl = new URL("../../src/runner/check.ts", import.meta.url).href;
   for (const boxed of [true, false]) {
@@ -162,7 +162,7 @@ function helperPids(): number[] {
   return r.stdout.split(/\s+/).filter(Boolean).map(Number);
 }
 
-test("검사 도중 상자를 쥔 보조가 죽으면(명령은 종료 코드 0 으로 끊긴다) 그 검사는 통과가 아니다 — 끝까지 돌았다면 실패했을 typecheck", { skip }, async () => {
+test("검사 도중 상자를 쥔 보조가 죽으면(명령은 종료 코드 0 으로 끊긴다) 그 검사는 통과가 아니다 - 끝까지 돌았다면 실패했을 typecheck", { skip }, async () => {
   const pidDir = tmp("orbit-kill-");
   const mark = join(pidDir, "up.txt");
   // typecheck: 보고 없이 종료 코드만 보는 명령 — 15초 뒤 종료 코드 2(실패)로 끝날 것을 도중에 끊는다. test: TAP 통과.

@@ -35,7 +35,7 @@ route("POST", "/api/heartbeat/tick", async ({ app, person }) => {
 
 route("POST", "/api/heartbeat/estop", ({ app, body, actor, person }) => {
   if (typeof body.on !== "boolean") throw new OrbitError("BAD_INPUT", "on 은 true·false 다");
-  if (!body.on && person.role !== "owner") throw new OrbitError("FORBIDDEN", `${person.name} 님은 모두 멈춤을 풀 수 없어요 — 이 PC 전체의 자동 실행을 다시 켜는 일이라 owner 만 할 수 있어요`);
+  if (!body.on && person.role !== "owner") throw new OrbitError("FORBIDDEN", `${person.name} 님은 모두 멈춤을 풀 수 없어요 - 이 PC 전체의 자동 실행을 다시 켜는 일이라 owner 만 할 수 있어요`);
   // 푸는 사람은 자기가 본 멈춤(언제 누가 왜)을 푼다 — 그 사이 다시 멈췄거나 깨진 파일로 바뀌었으면 풀지 않는다(본 것과 지금이 다르면 409).
   if (!body.on) {
     if (body.seenAt !== null && typeof body.seenAt !== "string") throw new OrbitError("BAD_INPUT", "seenAt 은 화면에서 본 멈춤 시각(문자열 또는 null)이에요");
@@ -44,8 +44,8 @@ route("POST", "/api/heartbeat/estop", ({ app, body, actor, person }) => {
     const now = estopState(app.home);
     if (now.on) {
       // 깨진 파일은 깨진 것을 본 사람만 푼다. 유효한 멈춤은 본 시각이 같아야 하고, 깨졌다고 본 화면으로는 풀지 않는다.
-      if (now.broken && (body.seenBroken !== true || body.seenBrokenId !== now.brokenId)) throw new OrbitError("CONFLICT", "화면을 연 뒤 모두 멈춤이 바뀌었어요 — 새로 보고 다시 누르세요"); // GUARD:orb185-estop-seen
-      if (!now.broken && (body.seenBroken === true || now.at !== body.seenAt)) throw new OrbitError("CONFLICT", "화면을 연 뒤 모두 멈춤이 바뀌었어요 — 새로 보고 다시 누르세요");
+      if (now.broken && (body.seenBroken !== true || body.seenBrokenId !== now.brokenId)) throw new OrbitError("CONFLICT", "화면을 연 뒤 모두 멈춤이 바뀌었어요 - 새로 보고 다시 누르세요"); // GUARD:orb185-estop-seen
+      if (!now.broken && (body.seenBroken === true || now.at !== body.seenAt)) throw new OrbitError("CONFLICT", "화면을 연 뒤 모두 멈춤이 바뀌었어요 - 새로 보고 다시 누르세요");
     }
   }
   return setEstop(app, { on: body.on, by: actor, reason: body.reason });

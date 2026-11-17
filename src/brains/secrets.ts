@@ -32,9 +32,9 @@ export async function withBrainSecrets<T>(app: App, name: string, action: () => 
   try { return await next; } finally { if (map.get(name) === next) map.delete(name); }
 }
 export async function storedBrainKey(app: App, name: string, ref: string): Promise<string | null> {
-  if (!isBrainKeyRef(name, ref)) throw new OrbitError("UNAVAILABLE", "모델 키의 금고 참조가 두뇌와 맞지 않아요");
+  if (!isBrainKeyRef(name, ref)) throw new OrbitError("UNAVAILABLE", "모델 키의 시크릿 저장소 참조가 모델과 맞지 않아요");
   try { return await app.vault.get(ref); }
-  catch { throw new OrbitError("UNAVAILABLE", "OS 금고를 읽지 못했어요 — 금고 상태 또는 환경변수 이름 방식을 확인하세요"); }
+  catch { throw new OrbitError("UNAVAILABLE", "OS 자격 증명 저장소를 읽지 못했어요 - 시크릿 저장소 상태 또는 환경변수 이름 방식을 확인하세요"); }
 }
 export async function brainKeyPresence(app: App, name: string): Promise<boolean | null> {
   try {
@@ -45,30 +45,30 @@ export async function brainKeyPresence(app: App, name: string): Promise<boolean 
 type KeyRow = { profile: string; updated_at: string; key_ref: string | null };
 function keyRow(app: App, name: string): KeyRow {
   const row = one<KeyRow>(app.db, "SELECT profile, updated_at, key_ref FROM brains WHERE name = ?", name);
-  if (!row) throw new OrbitError("NOT_FOUND", "저장된 사용자 두뇌가 아니에요");
+  if (!row) throw new OrbitError("NOT_FOUND", "저장된 사용자 모델이 아니에요");
   return row;
 }
 async function eraseKey(app: App, name: string, ref: string, actor: string, required: boolean): Promise<boolean> {
   try { await app.vault.delete(ref); return true; }
   catch {
     audit(app, actor, "brain.secret.remaining", name, { ref });
-    if (required) throw new OrbitError("UNAVAILABLE", "금고에서 API 키를 지우지 못했어요 — 설정과 저장 표시는 그대로 두었어요");
+    if (required) throw new OrbitError("UNAVAILABLE", "시크릿 저장소에서 API 키를 지우지 못했어요 - 설정과 저장 표시는 그대로 두었어요");
     return false;
   }
 }
-const keyConflict = (): OrbitError => new OrbitError("CONFLICT", "두뇌 설정이 그사이 바뀌었어요 — 키를 다시 넣어 주세요");
-const keyUnavailable = (deleted = true): OrbitError => new OrbitError("UNAVAILABLE", deleted ? "OS 금고에 키를 저장하지 못했어요 — 키를 다시 넣어 주세요" : "저장을 확인하지 못했어요 — 키가 금고에 남았을 수 있어요. 잠시 뒤 다시 넣거나 지워 주세요");
+const keyConflict = (): OrbitError => new OrbitError("CONFLICT", "모델 설정이 그사이 바뀌었어요 - 키를 다시 넣어 주세요");
+const keyUnavailable = (deleted = true): OrbitError => new OrbitError("UNAVAILABLE", deleted ? "OS 자격 증명 저장소에 키를 저장하지 못했어요 - 키를 다시 넣어 주세요" : "저장을 확인하지 못했어요 - 키가 시크릿 저장소에 남았을 수 있어요. 잠시 뒤 다시 넣거나 지워 주세요");
 export async function setBrainKey(app: App, name: string, value: unknown, actor: string): Promise<{ present: true }> {
   return withBrainSecrets(app, name, async () => {
     const { p, row } = tx(app.db, () => ({ p: getBrain(app, name), row: keyRow(app, name) }));
     if (authOf(p).mode !== "vault-key" || p.unsupported) throw new OrbitError("BAD_INPUT", "API 키 넣기 방식을 먼저 골라 주세요");
     if (typeof value !== "string" || value.length < 8 || Buffer.byteLength(value) > 16_384 || /[\s\p{Cc}\p{Cf}]/u.test(value)) throw new OrbitError("BAD_INPUT", "API 키는 8자 이상·16KB 이하이며 공백·제어문자가 없어야 해요");
-    if (value.startsWith("sk-ant-oat")) throw new OrbitError("BAD_INPUT", "구독 로그인 토큰은 받지 않아요 — API 키를 넣어 주세요");
+    if (value.startsWith("sk-ant-oat")) throw new OrbitError("BAD_INPUT", "구독 로그인 토큰은 받지 않아요 - API 키를 넣어 주세요");
     const settings = JSON.stringify(p);
-    if (outputMasker([value])(settings) !== settings) throw new OrbitError("BAD_INPUT", "API 키가 두뇌 설정에 들어 있어요 — 설정에서 먼저 빼 주세요");
+    if (outputMasker([value])(settings) !== settings) throw new OrbitError("BAD_INPUT", "API 키가 모델 설정에 들어 있어요 - 설정에서 먼저 빼 주세요");
     try {
       if (!(await app.vault.status()).ok) throw new Error();
-    } catch { throw new OrbitError("UNAVAILABLE", "OS 금고에 저장하지 못했어요 — 환경변수 이름 방식을 사용하세요"); }
+    } catch { throw new OrbitError("UNAVAILABLE", "OS 자격 증명 저장소에 저장하지 못했어요 - 환경변수 이름 방식을 사용하세요"); }
     if (row.key_ref) await eraseKey(app, name, row.key_ref, actor, true);
     const ref = newBrainKeyRef(name);
     let changed: number;
@@ -124,7 +124,7 @@ export async function clearBrainKey(app: App, name: string, actor: string): Prom
 /** 선행 금고 삭제 실패는 저장을 막고, 경쟁으로 생긴 참조는 쓰기 트랜잭션에서 분리한다. */
 export async function saveBrainWithSecrets(app: App, input: unknown, actor: string, opts: { createOnly?: boolean } = {}): Promise<BrainProfile> {
   const p = parseProfile(input);
-  if (p.kind === "fake" && !developmentMode(app)) throw new OrbitError("BAD_INPUT", "시험용 두뇌는 개발 모드에서만 쓸 수 있어요");
+  if (p.kind === "fake" && !developmentMode(app)) throw new OrbitError("BAD_INPUT", "시험용 모델은 개발 모드에서만 쓸 수 있어요");
   // 만들기만(createOnly, ORB-196 R2·R3): 키 정리 분기를 아예 타지 않는다 — 새 행에는 키가 없어 정리할 것이 없다. 기존 행 조회(before)·eraseKey·ref 갱신을
   // 부르지 않고 곧장 saveBrain 의 tx 안 원자적 만들기(존재 확인 + INSERT … ON CONFLICT DO NOTHING, 아니면 409)로 간다. 그래서 다른 프로세스가 사이에
   // 같은 이름 vault-key 두뇌와 키를 저장해도 그 키를 지우지 않는다 — 성공이든 409 든 금고 호출은 0번이다. 미리 검사에 기대는 분기는 두지 않는다.

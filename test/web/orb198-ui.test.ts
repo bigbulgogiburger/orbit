@@ -47,7 +47,7 @@ const textOf = (n: unknown): string => (Array.isArray(n) ? n.map(textOf).join(""
 
 const DRAFT = { title: "설치 안내 쓰기", body: "## 목표\nREADME 에 설치 방법\n\n## 확인 필요\n- 완료 기준", kind: "task", priority: "P3", openQuestions: [], missing: ["done"], notes: "<b>모델 글</b>" };
 
-test("ORB-198-ui 초안 카드 — 서버 초안으로 채우고, 고친 값만 [맡기기]로 보낸다(네 칸), 누르기 전에는 아무것도 보내지 않는다", async () => {
+test("ORB-198-ui 초안 카드 - 서버 초안으로 채우고, 고친 값만 [위임]로 보낸다(네 칸), 누르기 전에는 아무것도 보내지 않는다", async () => {
   const sent: unknown[] = [];
   const render = mount("components/work-draft-card.tsx", "WorkDraftCard", { draft: DRAFT, chat: [], slotLabels: { done: "완료 기준" }, onCommit: async (b: unknown) => void sent.push(b) });
   let tree = render();
@@ -59,7 +59,7 @@ test("ORB-198-ui 초안 카드 — 서버 초안으로 채우고, 고친 값만 
   tree = render();
   field("우선순위").props.onChange({ target: { value: "P1" } });
   tree = render();
-  assert.equal(sent.length, 0, "[맡기기] 전에 보냈다");
+  assert.equal(sent.length, 0, "[위임] 전에 보냈다");
   const btn = tree.find((n) => n.props["data-testid"] === "work-commit")!;
   await btn.props.onClick();
   await new Promise((r) => setTimeout(r, 0));
@@ -70,23 +70,23 @@ test("ORB-198-ui 초안 카드 — 서버 초안으로 채우고, 고친 값만 
   assert.match(card, /const notes = draftNotesToShow\(draft\.notes, chat\);[\s\S]*<Prose text=\{notes\}/); // ORB-302: 대화에 이미 보인 말은 빼고, 남은 글은 그대로 Prose
 });
 
-test("ORB-198-ui commitBody 는 네 칸만 — 담당·자동 시작 같은 칸이 섞여 와도 빠진다", () => {
+test("ORB-198-ui commitBody 는 네 칸만 - 담당·자동 시작 같은 칸이 섞여 와도 빠진다", () => {
   const out = clarify.commitBody({ ...{ title: "t", body: "b", kind: "task", priority: "P2" }, ...({ assigneeAgentId: "x", autoStart: true } as object) } as clarify.WorkCommitBody);
   assert.deepEqual(Object.keys(out).sort(), ["body", "kind", "priority", "title"]);
 });
 
-test("ORB-198-ui 대화창 읽기 전용 — 입력·보기 버튼·[지금 초안 만들기]가 없고, 진행은 '질문 n/20 · 두뇌 턴 n/40'", () => {
+test("ORB-198-ui 대화창 읽기 전용 - 입력·보기 버튼·[지금 초안 만들기]가 없고, 진행은 '질문 n/20 · 모델 턴 n/40'", () => {
   const session = { id: "c", purpose: "work", projectId: "p", agentId: "a", brain: "b", status: "open", asked: 2, maxAsk: 20, turns: 4, maxTurns: 40, busy: null, chat: [{ role: "assistant", text: "질문", question: { text: "질문", options: [{ label: "가", description: "" }, { label: "나", description: "" }], recommended: 0 } }], draft: null, missing: [], slotLabels: {} };
   const ro = mount("components/clarify-chat.tsx", "ClarifyChat", { session, readOnly: true, onSend: async () => {}, onDraftNow: async () => {} })();
   assert.equal(ro.some((n) => n.type === "form"), false, "읽기 전용에 입력이 있다");
   assert.equal(ro.some((n) => n.type === "Button"), false, "읽기 전용에 버튼이 있다");
   assert.match(textOf(ro), /질문 2\/20/);
-  assert.match(textOf(ro), /두뇌 턴 4\/40/);
+  assert.match(textOf(ro), /모델 턴 4\/40/);
   const rw = mount("components/clarify-chat.tsx", "ClarifyChat", { session, onSend: async () => {}, onDraftNow: async () => {} })();
   assert.ok(rw.some((n) => n.type === "Button" && /지금 초안 만들기/.test(textOf(n))), "[지금 초안 만들기]가 없다");
 });
 
-test("ORB-198-ui 화면 판정 함수 — 코드 읽기 안내·열린 대화·맡기기 결과·run 종류 글·답 턴 알림", () => {
+test("ORB-198-ui 화면 판정 함수 - 코드 읽기 안내·열린 대화·위임 결과·run 종류 글·답 턴 알림", () => {
   assert.deepEqual(clarify.readNotice({ purpose: "work", repo: { read: false, reason: "저장소가 여럿이에요" } }), { text: "코드를 읽지 않고 진행해요(저장소가 여럿이에요)", tone: "warn" });
   assert.equal(clarify.readNotice({ purpose: "work", repo: { read: true, reason: null } })?.tone, "info");
   assert.equal(clarify.readNotice({ purpose: "agent", repo: null }), null);
@@ -94,47 +94,47 @@ test("ORB-198-ui 화면 판정 함수 — 코드 읽기 안내·열린 대화·�
   assert.equal(clarify.openWorkSession([s("saved"), s("drafted"), s("closed")])?.status, "drafted");
   assert.equal(clarify.openWorkSession([s("saved")]), null);
   assert.equal(clarify.commitText({ workItemId: "w", delegate: { runId: "r", status: "running", hold: null } }).tone, "ok");
-  assert.match(clarify.commitText({ workItemId: "w", delegate: { runId: null, status: "not-started", hold: "ESTOP" } }).text, /일감은 만들었고 맡기기는 보류됐어요: ESTOP/);
-  assert.equal(clarify.runKindText({ kind: "manual", refs: { clarify: { purpose: "work" } } }, {}), "일감 대화");
+  assert.match(clarify.commitText({ workItemId: "w", delegate: { runId: null, status: "not-started", hold: "ESTOP" } }).text, /이슈는 만들었고 위임은 보류됐어요: ESTOP/);
+  assert.equal(clarify.runKindText({ kind: "manual", refs: { clarify: { purpose: "work" } } }, {}), "이슈 대화");
   assert.equal(clarify.runKindText({ kind: "manual", refs: { clarify: { purpose: "agent" } } }, {}), "에이전트 만들기 대화");
   assert.equal(clarify.turnNotice("answered"), null);
-  assert.equal(clarify.workDraftOf({ name: "x", instructions: "y" }), null, "에이전트 초안을 일감 초안으로 읽었다");
+  assert.equal(clarify.workDraftOf({ name: "x", instructions: "y" }), null, "에이전트 초안을 이슈 초안으로 읽었다");
   assert.equal(clarify.turnsFull({ turns: 40, maxTurns: 40 }), true);
-  assert.equal(clarify.noChatBrain("이 에이전트와 대화할 수 있는 두뇌가 없어요 — …"), true);
+  assert.equal(clarify.noChatBrain("이 에이전트와 대화할 수 있는 모델이 없어요 - …"), true);
 });
 
-test("ORB-198-ui 에이전트 대화창 소스 — 요청은 /api/clarify(시작·턴·초안·닫기·맡기기)뿐, 결과는 기존 /api/work/:id/runs 읽기, 두뇌 없음엔 '일감을 직접 만들어 맡기기'", () => {
+test("ORB-198-ui 에이전트 대화창 소스 - 요청은 /api/clarify(시작·턴·초안·닫기·위임)뿐, 결과는 기존 /api/work/:id/runs 읽기, 모델 없음엔 '이슈를 직접 만들어 위임'", () => {
   const c = code("components/work-chat.tsx");
   const posts = [...c.matchAll(/post(?:<[^>]+>)?\(\s*`?"?([^`",)]+)/g)].map((m) => m[1]);
   assert.ok(posts.length >= 5, posts.join(" "));
   for (const p of posts) assert.match(p!, /^\/api\/clarify/, `대화창이 /api/clarify 밖으로 보낸다: ${p}`);
-  assert.match(c, /\/commit`, body\)/, "맡기기는 카드가 준 본문 그대로");
+  assert.match(c, /\/commit`, body\)/, "위임은 카드가 준 본문 그대로");
   assert.match(c, /useApi<RunsView>\(`\/api\/work\/\$\{enc\(workItemId\)\}\/runs`\)/);
   assert.match(c, /CREATE_WORK_INSTEAD/);
-  assert.match(c, /resultId = result\?\.workItemId \?\? \(current === null \? \(past\.find\(\(s\) => s\.status === "saved" && s\.workItemId\)/, "새로 고친 뒤에도 가장 최근에 맡긴 일감의 실행 상태를 그려야 한다");
+  assert.match(c, /resultId = result\?\.workItemId \?\? \(current === null \? \(past\.find\(\(s\) => s\.status === "saved" && s\.workItemId\)/, "새로 고친 뒤에도 가장 최근에 위임한 이슈의 실행 상태를 그려야 한다");
   assert.match(c, /openCreate\("work"\)/);
   assert.match(c, /readOnly=\{!can\}/);
   assert.equal(/innerHTML|dangerouslySetInnerHTML/.test(c), false);
   assert.match(ui("pages/org.tsx"), /<AgentWorkChat key=\{a\.id\} agentId=\{a\.id\} \/>/);
   const work = ui("pages/work.tsx");
-  assert.match(work, /이 일감을 만든 대화/);
+  assert.match(work, /이 이슈를 만든 대화/);
   assert.match(work, /<ClarifyChat session=\{s\} readOnly /);
 });
 
 // ── #234 감사(S135) — 코드를 못 읽는 일감 대화에는 읽게 하는 다음 길 ──
-test("ORB-234 코드를 읽지 않는 이유마다 고칠 곳 링크 — 서버 이유 글과 맞춘다", () => {
+test("ORB-234 코드를 읽지 않는 이유마다 고칠 곳 링크 - 서버 이유 글과 맞춘다", () => {
   const s = (reason: string | null, read = false, projectId: string | null = "p 1") => ({ purpose: "work", repo: { read, reason }, projectId }) as const;
-  assert.deepEqual(clarify.readNextStep(s("이 두뇌는 Claude Code 가 아니에요"), "a/1"), { text: "코드를 읽게 하려면 이 에이전트의 두뇌를 Claude Code 로 바꾼 뒤 새 대화를 시작해 주세요(이 대화는 시작할 때의 두뇌를 계속 써요)", href: "#/agents/a%2F1", focus: "agent-brain" }); // ORB-318 S135: 같은 화면이면 두뇌 고르기 칸으로
-  assert.equal(clarify.readNextStep(s("이 두뇌의 읽기 전용 확인이 지금 판으로 통과(proved)하지 않았어요"), "a")?.href, "#/brains");
+  assert.deepEqual(clarify.readNextStep(s("이 모델은 Claude Code 가 아니에요"), "a/1"), { text: "코드를 읽게 하려면 이 에이전트의 모델을 Claude Code 로 바꾼 뒤 새 대화를 시작해 주세요(이 대화는 시작할 때의 모델을 계속 써요)", href: "#/agents/a%2F1", focus: "agent-brain" }); // ORB-318 S135: 같은 화면이면 두뇌 고르기 칸으로
+  assert.equal(clarify.readNextStep(s("이 모델의 읽기 전용 확인이 지금 판으로 통과(proved)하지 않았어요"), "a")?.href, "#/brains");
   assert.equal(clarify.readNextStep(s("프로젝트에 승인된 저장소가 없어요"), "a")?.href, "#/projects/p%201");
   assert.equal(clarify.readNextStep(s("프로젝트에 저장소가 여럿이에요"), "a")?.href, "#/projects/p%201");
-  assert.match(clarify.readNextStep(s("기본 브랜치(master)의 커밋을 찾지 못했어요"), "a")!.text, /지켜볼 가지/);
+  assert.match(clarify.readNextStep(s("기본 브랜치(master)의 커밋을 찾지 못했어요"), "a")!.text, /감시 branch/);
   for (const x of [s(null, true), s("프로젝트가 없는 대화예요", false, null), s("저장소 사본을 만들지 못했어요"), s("프로젝트에 저장소가 여럿이에요", false, null)]) assert.equal(clarify.readNextStep(x, "a"), null, JSON.stringify(x));
   assert.equal(clarify.readNextStep({ purpose: "agent", repo: null, projectId: null }, "a"), null);
   // 서버 이유 글이 바뀌면 다음 길이 조용히 사라진다 — 서버 원문(readPlan 의 none("…"))과 맞는지 본다.
   const engine = readFileSync(new URL("../../src/clarify/engine.ts", import.meta.url), "utf8");
-  for (const head of ["이 두뇌는 Claude Code 가 아니에요", "이 두뇌의 읽기 전용 확인", "프로젝트에 승인된 저장소가 없어요", "프로젝트에 저장소가 여럿이에요", "기본 브랜치("]) assert.ok(engine.includes(`"${head}`) || engine.includes(`\`${head}`), head);
+  for (const head of ["이 모델은 Claude Code 가 아니에요", "이 모델의 읽기 전용 확인", "프로젝트에 승인된 저장소가 없어요", "프로젝트에 저장소가 여럿이에요", "기본 브랜치("]) assert.ok(engine.includes(`"${head}`) || engine.includes(`\`${head}`), head);
   const chat = readFileSync(new URL("../../ui/src/components/work-chat.tsx", import.meta.url), "utf8");
   assert.match(chat, /const next = current \? readNextStep\(current, agentId\) : null;/);
-  assert.match(chat, /\{next && <> — <a href=\{next\.href\}/);
+  assert.match(chat, /\{next && <> - <a href=\{next\.href\}/);
 });

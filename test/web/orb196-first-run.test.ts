@@ -37,7 +37,7 @@ async function setupWithout(o: Awaited<ReturnType<typeof emptyWorld>>["o"], with
   assert.equal(showFirstSetup({ ready: true, agents: agents0.agents }), true, "빈 앱에서는 첫 세팅이 뜬다");
   // 개발 모드는 저장 없는 시험용 fake 를 늘 보여 준다(ORB-195) — 그 밖에 저장된 두뇌는 없어야 한다.
   const listed = ((await o.get("/api/brains")).json as Json).brains as Json[];
-  assert.deepEqual(listed.filter((b) => !(b.name === "fake" && b.kind === "fake")).map((b) => b.name), [], "빈 앱에 두뇌가 미리 있다");
+  assert.deepEqual(listed.filter((b) => !(b.name === "fake" && b.kind === "fake")).map((b) => b.name), [], "빈 앱에 모델이 미리 있다");
   assert.equal(((await o.get("/api/budget")).json as Json).unset.global, true);
 
   // ① 두뇌 — 만들고 연결 확인
@@ -62,12 +62,12 @@ async function setupWithout(o: Awaited<ReturnType<typeof emptyWorld>>["o"], with
   const agents1 = (await o.get("/api/agents?all=1")).json as { agents: unknown[] };
   assert.equal(showFirstSetup({ ready: true, agents: agents1.agents }), false, "에이전트가 생기면 첫 세팅은 사라진다");
   // 그다음: 일감 만들기 → 맡기기
-  const work = await o.post("/api/work", { projectId: project.id, title: "README 에 한 줄 더하기" });
+  const work = await o.post("/api/work", { projectId: project.id, title: "README 에 한 줄 추가" });
   assert.equal(work.status, 200, work.text);
   return work.json as Json;
 }
 
-test("ORB-196-first-run: 빈 앱 → 두뇌·예산(하루 30번)·저장소·에이전트 → 일감 맡기기가 막힘 없이 시작한다(running)", async () => {
+test("ORB-196-first-run: 빈 앱 → 모델·예산(하루 30번)·저장소·에이전트 → 이슈 위임이 막힘 없이 시작한다(running)", async () => {
   const { o } = await emptyWorld();
   const work = await setupWithout(o, true);
   const policies = ((await o.get("/api/budget")).json as Json).policies as Json[];
@@ -76,13 +76,13 @@ test("ORB-196-first-run: 빈 앱 → 두뇌·예산(하루 30번)·저장소·�
   const r = await o.post(`/api/work/${work.id}/delegate`, { version: work.version });
   assert.equal(r.status, 200, r.text);
   const started = r.json as Json;
-  assert.equal(started.status, "running", `맡기기가 막혔다: ${String(started.hold)}`);
+  assert.equal(started.status, "running", `위임이 막혔다: ${String(started.hold)}`);
   assert.equal(started.hold, null);
   const done = delegationDone(started.runId as string);
   if (done !== null) await done;
 });
 
-test("ORB-196-first-run: 예산을 건너뛰고 맡기면 BUDGET_UNSET 보류 — 정책은 생기지 않고, 홈의 그 항목은 이유와 #/budget 으로 간다", async () => {
+test("ORB-196-first-run: 예산을 건너뛰고 위임하면 BUDGET_UNSET 보류 - 정책은 생기지 않고, 홈의 그 항목은 이유와 #/budget 으로 간다", async () => {
   const { o } = await emptyWorld();
   const work = await setupWithout(o, false);
   const r = await o.post(`/api/work/${work.id}/delegate`, { version: work.version });

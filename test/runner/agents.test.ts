@@ -39,7 +39,7 @@ test("내장 프로파일: 읽기 전용 플래그는 그대로 두고 구조화
 
 test("output: 적지 않으면 평문(text), text·claude-json·codex-jsonl 는 받는다", () => {
   for (const output of ["text", "claude-json", "codex-jsonl"]) assert.equal(parseAgents(file({ a: ok({ output }) })).agents[0]?.output, output);
-  assert.equal(parseAgents(file({ a: ok() })).agents[0]?.output, "text", "모양을 모르면 평문 — 사용량은 모름");
+  assert.equal(parseAgents(file({ a: ok() })).agents[0]?.output, "text", "모양을 모르면 평문 - 사용량은 모름");
 });
 
 test("reject: 모르는 output 값은 거절한다(모르는 모양에서 사용량을 지어내지 않게)", () => {
@@ -83,7 +83,7 @@ test("reject: 셸 메타문자·따옴표·줄바꿈이 든 명령 조각은 거
   }
 });
 
-test("reject: cli 는 이름만(PATH) 또는 절대 경로 — 상대 경로·옵션 모양은 거절한다", () => {
+test("reject: cli 는 이름만(PATH) 또는 절대 경로 - 상대 경로·옵션 모양은 거절한다", () => {
   for (const cli of ["./codex", "bin/codex", "..\\codex", "-codex", "-p"]) assert.throws(() => parseAgents(file({ a: { cli } })), AgentsError, cli);
   parseAgents(file({ a: { cli: "codex" } }));
   parseAgents(file({ a: { cli: process.platform === "win32" ? "C:\\Program Files\\x\\codex.exe" : "/usr/bin/codex" } }));

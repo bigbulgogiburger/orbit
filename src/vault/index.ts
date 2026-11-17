@@ -16,10 +16,10 @@ export type Vault = {
   delete(ref: string): Promise<void>;
 };
 export const VAULT_MAX_BYTES = 64 * 1024;
-const unavailable = (missing = false): OrbitError => new OrbitError("UNAVAILABLE", missing ? "OS 비밀 금고 도구를 찾지 못했어요 — 도구를 설치하거나 환경변수 이름 방식(GitHub 은 gh 로그인)을 써 주세요" : "OS 비밀 금고의 응답이 늦거나 잠겨 있어 지금 작업을 마치지 못했어요. 잠시 뒤 다시 시도해 주세요");
+const unavailable = (missing = false): OrbitError => new OrbitError("UNAVAILABLE", missing ? "OS 자격 증명 저장소 도구를 찾지 못했어요 - 도구를 설치하거나 환경변수 이름 방식(GitHub 은 gh 로그인)을 써 주세요" : "OS 자격 증명 저장소의 응답이 늦거나 잠겨 있어 지금 작업을 마치지 못했어요. 잠시 뒤 다시 시도해 주세요");
 export function validateRef(ref: string): void {
   if (typeof ref !== "string" || ref.length > 160 || !/^[a-z0-9_-]+(?:\/[a-z0-9_-]+)*$/.test(ref))
-    throw new OrbitError("BAD_INPUT", "금고 ref 는 160자 이하 소문자·숫자·/_- 이름이어야 해요");
+    throw new OrbitError("BAD_INPUT", "시크릿 저장소 ref 는 160자 이하 소문자·숫자·/_- 이름이어야 해요");
 }
 function validateValue(value: string): void {
   if (typeof value !== "string" || value.length === 0 || value.includes("\0") || Buffer.byteLength(value) > VAULT_MAX_BYTES)
@@ -99,7 +99,7 @@ try {
       try {
         $stream = New-Object IO.FileStream($tmp, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
         try { $stream.Write($cipher, 0, $cipher.Length); $stream.Flush($true) } finally { $stream.Dispose() }
-        # 백업 경로는 [NullString]::Value 로 넘겨요 — PowerShell 은 .NET 문자열 인자의 $null 을 "" 로 바꿔 Replace 가 늘 실패해요(UAT38).
+        # 백업 경로는 [NullString]::Value 로 넘겨요 - PowerShell 은 .NET 문자열 인자의 $null 을 "" 로 바꿔 Replace 가 늘 실패해요(UAT38).
         Again { if ([IO.File]::Exists($file)) { [IO.File]::Replace($tmp, $file, [NullString]::Value) } else { [IO.File]::Move($tmp, $file) } }
       } finally { if ([IO.File]::Exists($tmp)) { [IO.File]::Delete($tmp) } }
     }
@@ -155,14 +155,14 @@ export function createVault(o: { home: string; env?: NodeJS.ProcessEnv; platform
       if (op === "set") {
         // Apple security -i 의 한 줄 상한은 4096. base64 는 따옴표·개행·명령 주입을 없앤다.
         const line = `add-generic-password -U -s ${service} -a ${ref} -w ${Buffer.from(value as string).toString("base64")}\n`;
-        if (Buffer.byteLength(line) >= 4096) throw new OrbitError("BAD_INPUT", "이 macOS 금고 도구로 저장하기에는 값이 너무 커요(입력 한 줄 4096바이트 미만)");
+        if (Buffer.byteLength(line) >= 4096) throw new OrbitError("BAD_INPUT", "이 macOS 자격 증명 저장소 도구로 저장하기에는 값이 너무 커요(입력 한 줄 4096바이트 미만)");
         return run(file, ["-i"], env, line);
       }
       return run(file, [op === "get" ? "find-generic-password" : "delete-generic-password", "-s", service, "-a", ref, ...(op === "get" ? ["-w"] : [])], env, "");
     }
     if (op === "status") return run(file, ["lookup", "orbit-home", service, "ref", `orbit-test-status-${randomBytes(12).toString("hex")}`], env, "");
     const encoded = value === undefined ? "" : Buffer.from(value).toString("base64");
-    if (encoded.length > 8191) throw new OrbitError("BAD_INPUT", "이 Linux 금고 도구로 저장하기에는 값이 너무 커요(입력 8191바이트 이하)");
+    if (encoded.length > 8191) throw new OrbitError("BAD_INPUT", "이 Linux 시크릿 저장소 도구로 저장하기에는 값이 너무 커요(입력 8191바이트 이하)");
     return run(file, [op === "set" ? "store" : op === "get" ? "lookup" : "clear", ...(op === "set" ? ["--label=Orbit secret"] : []), "orbit-home", service, "ref", ref], env, encoded);
   };
   // 한 금고의 OS 도구 호출은 한 줄로 세운다 — 쓰기(바꾸기)와 읽기(목록 표시)가 같은 항목 파일을 동시에 열지 않게.

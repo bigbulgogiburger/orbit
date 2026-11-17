@@ -197,7 +197,7 @@ test("적용 전에 변경이 바뀌면 적용하지 않고 만료 이벤트를 
   assert.ok(!again.ok && again.code === "EXPIRED", "만료된 카드가 나중에 적용됐다");
 });
 
-test("보류(hold)도 접수·적용되지만 승인·거절 이벤트가 아니다 — 선택지는 approve·reject·hold 뿐", () => {
+test("보류(hold)도 접수·적용되지만 승인·거절 이벤트가 아니다 - 선택지는 approve·reject·hold 뿐", () => {
   const s = freshStore();
   issue(s);
   assert.deepEqual(rec(s).versions[0]?.issued.options, ["approve", "reject", "hold"]);
@@ -228,7 +228,7 @@ test("지연 만료: 대상이 바뀐 뒤 접근하면 만료를 기록하고(�
   assert.equal(expireIfStale(s2, CARD, c, later(5)), null, "적용이 끝난 결정은 그 시점의 기록으로 남는다");
 });
 
-test("reject: 서랍의 이벤트는 계약 검사를 통과해야 한다 — 깨진 파일·다른 카드 이름·내용 불일치는 숨기지 않고 알리고 움직이지 않는다", () => {
+test("reject: 서랍의 이벤트는 계약 검사를 통과해야 한다 - 깨진 파일·다른 카드 이름·내용 불일치는 숨기지 않고 알리고 움직이지 않는다", () => {
   const s = freshStore();
   issue(s);
   const dir = join(s.decisions, CARD);
@@ -278,7 +278,7 @@ test("loadDecisionEvents: 모든 카드의 발급·접수·적용·만료를 순
 
 // ── Codex 1라운드(ORB-6) 반례: 손상·이미 적용·경쟁·발급 중단·폴백 쓰기 ──
 
-test("게이트 입력: 손상된 파일이 있는 카드는 통째로 빼고 알린다 — 읽지 못한 새 버전 뒤에 옛 적용 승인만 남아 PASS 되지 않는다", () => {
+test("게이트 입력: 손상된 파일이 있는 카드는 통째로 빼고 알린다 - 읽지 못한 새 버전 뒤에 옛 적용 승인만 남아 PASS 되지 않는다", () => {
   const s = freshStore();
   issue(s);
   answer(s);
@@ -385,7 +385,7 @@ test("옛 카드 버전: 적용은 NOT_LATEST 로 거절하고 표시용 최신�
   assert.deepEqual(freshnessOfVersion(rec(s), 2, current()), { fresh: true });
 });
 
-test("발급이 중간에 멈춘 버전(화면만 있음): 같은 화면이면 이어서 끝내고 다른 화면이면 건너뛴다 — 미발급 번호를 돌려주지 않는다", () => {
+test("발급이 중간에 멈춘 버전(화면만 있음): 같은 화면이면 이어서 끝내고 다른 화면이면 건너뛴다 - 미발급 번호를 돌려주지 않는다", () => {
   const stuck = (store: Store, hash: string): void => {
     assert.equal(exclusiveWrite(join(store.decisions, CARD, "v1.view.json"), JSON.stringify({ hash, view: {} })), true);
   };
@@ -454,7 +454,7 @@ test("적용 충돌: 다른 쪽이 먼저 적용하고 새 카드 버전까지 �
   assert.deepEqual(files(s2).filter((f) => f.includes("applied")), ["v1.applied.json"]);
 });
 
-test("적용·접수하다 멈춘 표식(.claim)만 남은 폴백 상태는 처리된 것이 아니다 — 적용은 IN_PROGRESS, 접수는 처리 중 안내로 거절하고 이벤트 파일이 없다", () => {
+test("적용·접수하다 멈춘 표식(.claim)만 남은 폴백 상태는 처리된 것이 아니다 - 적용은 IN_PROGRESS, 접수는 처리 중 안내로 거절하고 이벤트 파일이 없다", () => {
   const noLink = (): void => {
     throw Object.assign(new Error("no link"), { code: "ENOTSUP" });
   };

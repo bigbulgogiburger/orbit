@@ -23,7 +23,7 @@ function bare(): string {
 }
 const remoteTip = (remote: string, branch = "main"): string => git(remote, ["for-each-ref", "--format=%(objectname)", `refs/heads/${branch}`]).trim();
 
-test("ORB-199-API: ESTOP 이 켜져 있어도 사람 병합·push 는 같은 규칙(막지 않음) — 본문의 remote·force·target 은 무시, CSRF 없으면 403", async () => {
+test("ORB-199-API: ESTOP 이 켜져 있어도 사람 merge·push 는 같은 규칙(막지 않음) - 본문의 remote·force·target 은 무시, CSRF 없으면 403", async () => {
   const w = await mergeWorld();
   writeFileSync(join(w.s.home, "ESTOP"), JSON.stringify({ by: "test", at: new Date().toISOString(), reason: "시험" }));
   const ws = await serve(w.app);
@@ -34,7 +34,7 @@ test("ORB-199-API: ESTOP 이 켜져 있어도 사람 병합·push 는 같은 규
   const g = (await own.get(`${base}/merge-gate`)).json as GateResult;
   assert.equal(g.verdict, "PASS", JSON.stringify(g.explain));
   const m = await own.post(`${base}/merge`, { head: g.head, base: g.base, target: g.targetRef, seenGateHash: g.gateHash });
-  assert.equal(m.status, 200, `ESTOP 에서 사람 병합: ${m.text}`);
+  assert.equal(m.status, 200, `ESTOP 에서 사람 merge: ${m.text}`);
   const newOid = (m.json as { newOid: string }).newOid;
 
   const remote = bare();
@@ -60,7 +60,7 @@ test("ORB-199-API: ESTOP 이 켜져 있어도 사람 병합·push 는 같은 규
   assert.ok(!argv.flat().some((a) => /force|^-f$|^\+|mirror|delete|^--tags$|evil/.test(a)), JSON.stringify(argv));
 });
 
-test("ORB-199-API: 병합 전(기록 없음)에는 미리 보기가 거절 상태, push 는 409 — push 자식 0", async () => {
+test("ORB-199-API: merge 전(기록 없음)에는 미리 보기가 거절 상태, push 는 409 - push 자식 0", async () => {
   const w = await mergeWorld();
   git(w.path, ["remote", "add", "origin", bare()]);
   const ws = await serve(w.app);

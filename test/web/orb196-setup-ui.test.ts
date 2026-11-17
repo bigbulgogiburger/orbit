@@ -97,7 +97,7 @@ function setupView(o: Opts = {}) {
       },
       post: async (p: string, b: unknown) => {
         posts.push({ path: p, body: plain(b ?? null) });
-        if (p === "/api/brains" && o.brainConflict) throw Object.assign(new Error("이미 같은 이름의 두뇌가 있어요"), { status: 409, code: "CONFLICT" });
+        if (p === "/api/brains" && o.brainConflict) throw Object.assign(new Error("이미 같은 이름의 모델이 있어요"), { status: 409, code: "CONFLICT" });
         if (p === "/api/brains") return { name: (b as { name: string }).name };
         if (p.endsWith("/probe")) return { status: "pass", checks: [], version: null, at: "" };
         return {};
@@ -111,14 +111,14 @@ function setupView(o: Opts = {}) {
 
 const byText = (t: Node, type: string, want: RegExp) => nodes(t).filter((n) => n.type === type && want.test(text(n)));
 
-test("ORB-196-ui-budget: 그리기만으로는 요청 0건 — 칸에 30 이 채워져 있고, '정하기'를 눌러야 전체·실행 횟수·하루·30 정책을 보낸다", async () => {
+test("ORB-196-ui-budget: 그리기만으로는 요청 0건 - 칸에 30 이 채워져 있고, '정하기'를 눌러야 전체·실행 횟수·하루·30 정책을 보낸다", async () => {
   const v = setupView();
   const t = v.render();
   assert.equal(v.posts.length, 0, "그리기만 했는데 변경 요청이 나갔다");
-  const input = nodes(t).find((n) => n.type === "Input" && n.props["aria-label"] === "하루 두뇌 실행 한도");
+  const input = nodes(t).find((n) => n.type === "Input" && n.props["aria-label"] === "하루 모델 실행 한도");
   assert.ok(input, "예산 한도 칸이 없다");
   assert.equal(input.props.value, "30");
-  assert.match(text(t), /하루\(UTC 기준\) 두뇌 실행/);
+  assert.match(text(t), /하루\(UTC 기준\) 모델 실행/);
   const [decide] = byText(t, "ActionButton", /^정하기$/);
   assert.ok(decide);
   assert.equal(decide.props.disabled, false);
@@ -128,7 +128,7 @@ test("ORB-196-ui-budget: 그리기만으로는 요청 0건 — 칸에 30 이 채
   assert.ok(unlimited?.props.confirm, "무제한은 확인창을 거친다");
 });
 
-test("ORB-196-ui-budget: '나중에'는 화면에서만 접는다 — 요청 없음, 건너뛴 이유와 '지금 정하기'가 남는다", () => {
+test("ORB-196-ui-budget: '나중에'는 화면에서만 접는다 - 요청 없음, 건너뛴 이유와 '지금 정하기'가 남는다", () => {
   const v = setupView();
   const t = v.render();
   const [later] = byText(t, "Button", /^나중에$/);
@@ -136,12 +136,12 @@ test("ORB-196-ui-budget: '나중에'는 화면에서만 접는다 — 요청 없
   later.props.onClick();
   const t2 = v.render();
   assert.equal(v.posts.length, 0);
-  assert.match(text(t2), /건너뛰었어요 — 예산이 없으면 맡기기가 막혀요/);
+  assert.match(text(t2), /건너뛰었어요 - 예산이 없으면 위임이 막혀요/);
   assert.equal(byText(t2, "Button", /^지금 정하기$/).length, 1);
   assert.equal(byText(t2, "ActionButton", /^정하기$/).length, 0);
 });
 
-test("ORB-196-ui-brain: 찾은 CLI 를 제안 — '이걸로 연결'은 확인창(샌드박스 아님) 뒤 이 PC 로그인·고치기 권한 두뇌를 만들고 바로 연결 확인한다", async () => {
+test("ORB-196-ui-brain: 찾은 CLI 를 제안 - '이걸로 연결'은 확인창(샌드박스 아님) 뒤 이 PC 로그인·고치기 권한 모델을 만들고 바로 연결 확인한다", async () => {
   const v = setupView({ detect: { brains: [
     { kind: "claude-code", found: true, login: { status: "logged-in", authMethod: "claude.ai" } },
     { kind: "codex", found: true, login: { status: "logged-out", authMethod: null } },
@@ -166,20 +166,20 @@ test("ORB-196-ui-brain: 찾은 CLI 를 제안 — '이걸로 연결'은 확인�
   assert.equal(byText(t, "Button", /API 키로 연결/).length, 1);
 });
 
-test("ORB-196-ui-brain: 두뇌가 있으면 확인 전에는 '확인 필요' — 연결 확인을 눌러 통과해야 됨", async () => {
+test("ORB-196-ui-brain: 모델이 있으면 확인 전에는 '확인 필요' - 연결 확인을 눌러 통과해야 됨", async () => {
   const v = setupView({ brains: { brains: [{ name: "claude", kind: "claude-code", label: "claude", model: null, permission: "workspace-write", timeoutSec: 900 }] } });
   const t = v.render();
-  assert.match(text(t), /두뇌 연결확인 필요/);
+  assert.match(text(t), /모델 연결확인 필요/);
   assert.match(text(t), /연결 확인 필요/);
   const [check] = byText(t, "ActionButton", /연결 확인/);
   assert.ok(check);
   await check.props.onAct();
   assert.deepEqual(v.posts.map((p) => p.path), ["/api/brains/claude/probe"]);
   const t2 = v.render();
-  assert.match(text(t2), /두뇌 연결됨/);
+  assert.match(text(t2), /모델 연결됨/);
 });
 
-test("ORB-196-ui-steps: 저장소 붙이기는 홈에 머물고(stay), 에이전트 만들기는 기존 양식을 첫 프로젝트로 연다 — 두뇌가 없으면 막고 이유", () => {
+test("ORB-196-ui-steps: 저장소 붙이기는 홈에 머물고(stay), 에이전트 만들기는 기존 양식을 첫 프로젝트로 연다 - 모델이 없으면 막고 이유", () => {
   const none = setupView();
   const t = none.render();
   byText(t, "Button", /저장소 붙이기/)[0]!.props.onClick();
@@ -191,13 +191,13 @@ test("ORB-196-ui-steps: 저장소 붙이기는 홈에 머물고(stay), 에이전
   const v = setupView({ brains: { brains: [{ name: "claude", kind: "claude-code", label: "claude", model: null, permission: "workspace-write", timeoutSec: 900 }] }, projects: [{ id: "p-empty", archived: false, repos: [] }, { id: "p-repo", archived: false, repos: [{}] }] });
   const t2 = v.render();
   const [agentOn] = byText(t2, "Button", /에이전트 만들기/);
-  assert.equal(agentOn!.props.disabled, false, "연결 확인 전이어도 고를 두뇌가 있으면 막다른 길이 아니다");
+  assert.equal(agentOn!.props.disabled, false, "연결 확인 전이어도 고를 모델이 있으면 막다른 길이 아니다");
   agentOn!.props.onClick();
-  assert.deepEqual(plain(v.created), [["agent", { projectId: "p-repo" }]], "에이전트는 stay 없이 — 만든 뒤 에이전트 화면으로");
+  assert.deepEqual(plain(v.created), [["agent", { projectId: "p-repo" }]], "에이전트는 stay 없이 - 만든 뒤 에이전트 화면으로");
   assert.equal(byText(t2, "Button", /저장소 붙이기/).length, 0, "저장소가 있으면 붙이기 버튼이 없다");
 });
 
-test("ORB-196-ui-owner: owner 가 아니면 진행 상태와 이유만 — 바꾸는 버튼·감지 요청 없음", () => {
+test("ORB-196-ui-owner: owner 가 아니면 진행 상태와 이유만 - 바꾸는 버튼·감지 요청 없음", () => {
   for (const role of ["approver", "viewer"] as const) {
     const v = setupView({ role });
     const t = v.render();
@@ -216,7 +216,7 @@ test("ORB-196-ui-home: 홈은 showFirstSetup 일 때만 첫 세팅을 그린다(
   assert.ok(!/localStorage|sessionStorage/.test(fs), "끝냈다 표시를 브라우저에 저장하지 않는다");
 });
 
-test("ORB-196-ui-unset: 일감 실행 줄이 예산 미설정 보류면 이유와 '지금 정하기'(#/budget) — 다른 보류는 그대로", () => {
+test("ORB-196-ui-unset: 이슈 실행 줄이 예산 미설정 보류면 이유와 '지금 정하기'(#/budget) - 다른 보류는 그대로", () => {
   const mod = loadUi("pages/work.tsx", "\nexport { DelegateRunRow };", {
     "@/lib/setup": setup,
     "@/lib/api": { enc: encodeURIComponent, post: async () => ({}) },
@@ -224,9 +224,9 @@ test("ORB-196-ui-unset: 일감 실행 줄이 예산 미설정 보류면 이유�
   });
   const row = (outcome: string, error: string) => {
     mod.rewind();
-    return mod.exports.DelegateRunRow({ r: { id: "run-1", status: "held", outcome, error, summary: "입장 검사에서 막혔어요 — 일감은 할 일로 남아요", startedAt: "", refs: {}, agentId: null, brain: "first" }, w: { id: "w", projectId: "p" }, reload() {} }) as Node;
+    return mod.exports.DelegateRunRow({ r: { id: "run-1", status: "held", outcome, error, summary: "사전 검사에서 막혔어요 - 이슈는 할 일로 남아요", startedAt: "", refs: {}, agentId: null, brain: "first" }, w: { id: "w", projectId: "p" }, reload() {} }) as Node;
   };
-  const held = row("admission:BUDGET_UNSET", "예산 미설정 — 한도를 정하거나 무제한을 명시하세요");
+  const held = row("admission:BUDGET_UNSET", "예산 미설정 - 한도를 정하거나 무제한을 명시하세요");
   assert.match(text(held), /예산이 정해지지 않아 막혔어요/);
   const link = nodes(held).find((n) => n.type === "a" && n.props.href === "#/budget");
   assert.ok(link, "예산 화면으로 가는 링크가 없다");
@@ -234,7 +234,7 @@ test("ORB-196-ui-unset: 일감 실행 줄이 예산 미설정 보류면 이유�
   const other = row("admission:ESTOP", "모두 멈춤(ESTOP) 중");
   assert.ok(!nodes(other).some((n) => n.type === "a" && n.props.href === "#/budget"));
   // ORB-291: 제목에 코드를 붙이지 않고(코드는 작은 표지) 사유의 다음 길을 단다
-  assert.match(text(other), /입장 검사에서 막혔어요/);
+  assert.match(text(other), /사전 검사에서 막혔어요/);
   assert.doesNotMatch(text(other), /막혔어요 \(ESTOP\)/);
   assert.match(text(other), /하트비트에서 모두 멈춤 풀기/);
 });
@@ -248,28 +248,28 @@ const connectButton = async (v: ReturnType<typeof setupView>) => {
   return b;
 };
 
-test("ORB-196-R1: 두뇌 목록을 못 읽으면 '이걸로 연결'이 꺼지고 이유가 보인다 — 눌러도 POST 0건(같은 이름 고치기로 권한이 넓어지는 길)", async () => {
+test("ORB-196-R1: 모델 목록을 못 읽으면 '이걸로 연결'이 꺼지고 이유가 보인다 - 눌러도 POST 0건(같은 이름 고치기로 권한이 넓어지는 길)", async () => {
   const v = setupView({ detect: READY_CLAUDE, brainsError: true });
   const b = await connectButton(v);
   assert.equal(b.props.disabled, true, "목록을 못 읽었는데 연결 버튼이 켜져 있다");
   assert.equal(b.props.title, setup.LIST_UNREAD);
-  assert.match(text(v.render()), /두뇌 목록을 읽지 못했어요/);
-  await assert.rejects(b.props.onAct(), /두뇌 목록을 읽지 못했어요/);
-  assert.equal(v.posts.length, 0, "목록을 못 읽은 채 두뇌를 만들었다");
+  assert.match(text(v.render()), /모델 목록을 읽지 못했어요/);
+  await assert.rejects(b.props.onAct(), /모델 목록을 읽지 못했어요/);
+  assert.equal(v.posts.length, 0, "목록을 못 읽은 채 모델을 만들었다");
 });
 
-test("ORB-196-R1: 화면 목록엔 없었지만 누르는 순간 다시 읽으니 같은 이름이 있으면 만들지 않는다 — 다시 읽기 실패도 만들지 않는다", async () => {
+test("ORB-196-R1: 화면 목록엔 없었지만 누르는 순간 다시 읽으니 같은 이름이 있으면 만들지 않는다 - 다시 읽기 실패도 만들지 않는다", async () => {
   const taken = setupView({ detect: READY_CLAUDE, brains: { brains: [] }, fresh: { brains: [{ name: "claude", kind: "claude-code", label: "", model: null, permission: "read-only", timeoutSec: 900 }] } });
   const b = await connectButton(taken);
   assert.equal(b.props.disabled, false);
-  await assert.rejects(b.props.onAct(), /이미 같은 이름의 두뇌가 있어요/);
-  assert.equal(taken.posts.length, 0, "다른 창에서 만든 같은 이름 두뇌를 덮어썼다");
+  await assert.rejects(b.props.onAct(), /이미 같은 이름의 모델이 있어요/);
+  assert.equal(taken.posts.length, 0, "다른 창에서 만든 같은 이름 모델을 덮어썼다");
   const failed = setupView({ detect: READY_CLAUDE, brains: { brains: [] }, fresh: "fail" });
-  await assert.rejects((await connectButton(failed)).props.onAct(), /두뇌 목록을 읽지 못했어요/);
+  await assert.rejects((await connectButton(failed)).props.onAct(), /모델 목록을 읽지 못했어요/);
   assert.equal(failed.posts.length, 0, "다시 읽기가 실패했는데 만들었다");
 });
 
-test("ORB-196-R1: 정상 길은 그대로 — 목록을 읽었고 다시 읽어도 겹치는 이름이 없으면 POST 1건 + 연결 확인", async () => {
+test("ORB-196-R1: 정상 길은 그대로 - 목록을 읽었고 다시 읽어도 겹치는 이름이 없으면 POST 1건 + 연결 확인", async () => {
   const v = setupView({ detect: READY_CLAUDE, brains: { brains: [] } });
   const b = await connectButton(v);
   assert.equal(b.props.disabled, false);
@@ -277,12 +277,12 @@ test("ORB-196-R1: 정상 길은 그대로 — 목록을 읽었고 다시 읽어�
   assert.deepEqual(v.posts.map((p) => p.path), ["/api/brains", "/api/brains/claude/probe"]);
 });
 
-test("ORB-196-R2: '이걸로 연결'은 늘 createOnly:true 로 보낸다 — 서버가 409 면 이유를 보이고 목록을 다시 읽으며 연결 확인은 부르지 않는다", async () => {
+test("ORB-196-R2: '이걸로 연결'은 늘 createOnly:true 로 보낸다 - 서버가 409 면 이유를 보이고 목록을 다시 읽으며 연결 확인은 부르지 않는다", async () => {
   const ok = setupView({ detect: READY_CLAUDE, brains: { brains: [] } });
   await (await connectButton(ok)).props.onAct();
-  assert.equal(ok.posts[0]?.body.createOnly, true, "막는 것은 서버 — 만들기만 요청이어야 한다");
+  assert.equal(ok.posts[0]?.body.createOnly, true, "막는 것은 서버 - 만들기만 요청이어야 한다");
   const conflict = setupView({ detect: READY_CLAUDE, brains: { brains: [] }, brainConflict: true });
-  await assert.rejects((await connectButton(conflict)).props.onAct(), /이미 같은 이름의 두뇌가 있어요/);
+  await assert.rejects((await connectButton(conflict)).props.onAct(), /이미 같은 이름의 모델이 있어요/);
   assert.deepEqual(conflict.posts.map((p) => [p.path, p.body.createOnly]), [["/api/brains", true]], "409 뒤에 연결 확인(probe)을 불렀다");
-  assert.ok(conflict.reloads.includes("/api/brains"), "409 뒤 두뇌 목록을 다시 읽지 않았다");
+  assert.ok(conflict.reloads.includes("/api/brains"), "409 뒤 모델 목록을 다시 읽지 않았다");
 });

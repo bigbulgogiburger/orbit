@@ -36,7 +36,7 @@ async function world() {
   return { app, c, owner, member, pm, outsider, otherOwner, viewer, P, Q, pol, cus, as, o };
 }
 
-test("고객사·SLA 정책은 이 PC 의 owner 만 만들고 고치고 지운다 — 다른 사람은 403 이고 아무것도 바뀌지 않는다", async () => {
+test("고객사·SLA 정책은 이 PC 의 owner 만 만들고 고치고 지운다 - 다른 사람은 403 이고 아무것도 바뀌지 않는다", async () => {
   const w = await world();
   const others = [w.member, w.pm, w.outsider, w.otherOwner, w.viewer];
   for (const p of others) {
@@ -58,7 +58,7 @@ test("고객사·SLA 정책은 이 PC 의 owner 만 만들고 고치고 지운�
   assert.equal((await w.o.post("/api/sla-policies", { name: "틀림", targets: { P1: { respondMin: 30, resolveMin: 10 } } })).status, 400);
 });
 
-test("프로젝트↔고객사 잇기는 프로젝트 관리자(전체 owner·프로젝트 owner)만 — approver·다른 프로젝트 owner 는 403", async () => {
+test("프로젝트↔고객사 잇기는 프로젝트 관리자(전체 owner·프로젝트 owner)만 - approver·다른 프로젝트 owner 는 403", async () => {
   const w = await world();
   for (const p of [w.member, w.outsider, w.otherOwner]) {
     const c = await w.as(p);
@@ -72,7 +72,7 @@ test("프로젝트↔고객사 잇기는 프로젝트 관리자(전체 owner·�
   assert.equal((await pmc.put(`/api/sism/projects/${w.Q.id}/customer`, { customerId: w.cus.id })).status, 403, "남의 프로젝트");
 });
 
-test("요청 접수·응답: 그 프로젝트의 결정 권한이 있어야 한다 — 구성원 아닌 approver·다른 프로젝트 owner·viewer 는 403, 일감이 생기지 않는다", async () => {
+test("요청 접수·응답: 그 프로젝트의 결정 권한이 있어야 한다 - 구성원 아닌 approver·다른 프로젝트 owner·viewer 는 403, 이슈가 생기지 않는다", async () => {
   const w = await world();
   const body = { projectId: w.P.id, kind: "incident", priority: "P1", title: "주문 안 됨", reporter: "고객 담당" };
   for (const p of [w.outsider, w.otherOwner, w.viewer]) {
@@ -100,7 +100,7 @@ test("요청 접수·응답: 그 프로젝트의 결정 권한이 있어야 한�
   assert.ok(getWork(w.app, out.item.id).respondedAt !== null);
 });
 
-test("공수: 내 공수는 결정 권한으로, 남의 공수는 프로젝트 관리자만 — 확정 카드는 승인 카드 API 로 답·적용해야 확정", async () => {
+test("공수: 내 공수는 결정 권한으로, 남의 공수는 프로젝트 관리자만 - 확정 카드는 승인 카드 API 로 답·적용해야 확정", async () => {
   const w = await world();
   const mc = await w.as(w.member);
   const pmc = await w.as(w.pm);
@@ -144,7 +144,7 @@ test("공수: 내 공수는 결정 권한으로, 남의 공수는 프로젝트 �
   assert.equal((fix.json as TimeEntry).corrects, mine.id);
 });
 
-test("reject: 공수 고치기·지우기·정정·확정 카드 — 다른 프로젝트 owner·구성원 아닌 approver 는 모두 403, approver 는 남의 기록에 403, 아무것도 바뀌지 않는다", async () => {
+test("reject: 공수 고치기·지우기·정정·확정 카드 - 다른 프로젝트 owner·구성원 아닌 approver 는 모두 403, approver 는 남의 기록에 403, 아무것도 바뀌지 않는다", async () => {
   const w = await world();
   const mc = await w.as(w.member);
   const pmc = await w.as(w.pm);

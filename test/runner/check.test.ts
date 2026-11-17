@@ -33,7 +33,7 @@ function receiptOf(o: RunOutcome) {
 
 const worktreeCount = (dir: string): number => git(dir, ["worktree", "list", "--porcelain"]).split("\n").filter((l) => l.startsWith("worktree ")).length;
 
-test("정상: 확정한 head 의 tree 를 검사해 통과 영수증을 남기고 임시 책상을 지운다", async () => {
+test("정상: 확정한 head 의 tree 를 검사해 통과 검사 기록을 남기고 임시 책상을 지운다", async () => {
   const s = scenario(projectFiles(tapScript({ pass: 3 })));
   const o = receiptOf(await run(s));
   const r = o.receipt;
@@ -59,7 +59,7 @@ test("정상: 확정한 head 의 tree 를 검사해 통과 영수증을 남기�
   assert.equal(existsSync(o.logPath), true);
 });
 
-test("E1: 전부 건너뛰면 영수증은 있어도 통과가 아니다(미검증 + 실행 근거 없음)", async () => {
+test("E1: 전부 건너뛰면 검사 기록은 있어도 통과가 아니다(미검증 + 실행 근거 없음)", async () => {
   const s = scenario(projectFiles(tapScript({ skipped: 3 })));
   const o = receiptOf(await run(s));
   assert.equal(o.receipt.result, "unknown");
@@ -105,7 +105,7 @@ test("없는 명령은 실패로 기록한다", async () => {
   assert.notEqual(o.receipt.commands[0]?.exitCode, 0);
 });
 
-test("낯선 파일: 검사가 만든 새 파일은 영수증에 적고 통과시키지 않는다", async () => {
+test("낯선 파일: 검사가 만든 새 파일은 검사 기록에 적고 통과시키지 않는다", async () => {
   const extra = `import { writeFileSync } from "node:fs";\nwriteFileSync("stray.txt", "x");`;
   const s = scenario(projectFiles(tapScript({ pass: 2 }, 0, extra)));
   const o = receiptOf(await run(s));
@@ -166,7 +166,7 @@ test("정책: 사용자 고정본이 base 정책보다 우선한다", async () =
   assert.equal(o.receipt.result, "passed");
 });
 
-test("reject: 정책이 없으면 영수증을 만들지 않는다", async () => {
+test("reject: 정책이 없으면 검사 기록을 만들지 않는다", async () => {
   const s = scenario({ "tap.mjs": tapScript({ pass: 1 }) });
   const o = await run(s);
   assert.equal(o.kind, "refused");
@@ -205,7 +205,7 @@ test("시간 초과: 제한 시간을 넘기면 끊고 실패로 기록한다(�
   assert.equal(worktreeCount(s.dir), 1);
 });
 
-test("비밀: 자식에게 토큰이 가지 않고, 로그·영수증에는 비밀 값이 남지 않는다", async () => {
+test("비밀: 자식에게 토큰이 가지 않고, 로그·검사 기록에는 비밀 값이 남지 않는다", async () => {
   const SECRET = "supersecretvalue99";
   const TOKEN = `ghp_${"a".repeat(36)}`;
   const extra = `console.error("child sees token:", process.env.GITHUB_TOKEN ?? "none", process.env.MY_API_KEY ?? "none");`;
@@ -301,7 +301,7 @@ test("reject: 도구 캐시 폴더가 아닌 곳(.bin 등)을 고치면 여전�
   assert.ok(o.receipt.worktree.strayPaths.some((p) => p.startsWith("node_modules/.bin")), JSON.stringify(o.receipt.worktree.strayPaths));
 });
 
-test("검사 중 HEAD 를 되돌리면(git reset --hard) 원래 head 의 통과 영수증을 발행하지 않는다", async () => {
+test("검사 중 HEAD 를 되돌리면(git reset --hard) 원래 head 의 통과 검사 기록을 발행하지 않는다", async () => {
   const s = scenario(projectFiles(tapScript({ pass: 3 })));
   const extra = `import { execFileSync } from "node:child_process";\nexecFileSync("git", ["reset", "--hard", "${s.head}"], { stdio: "ignore" });`;
   const evil = commit(s.dir, { "tap.mjs": tapScript({ pass: 1 }, 0, extra) }, "evil");
@@ -313,7 +313,7 @@ test("검사 중 HEAD 를 되돌리면(git reset --hard) 원래 head 의 통과 
   assert.equal(o.receipt.subject.commit, evil);
 });
 
-test("검사 중 커밋을 만들어도 통과 영수증을 발행하지 않는다", async () => {
+test("검사 중 커밋을 만들어도 통과 검사 기록을 발행하지 않는다", async () => {
   const s = scenario(projectFiles(tapScript({ pass: 3 })));
   const extra = `import { execFileSync } from "node:child_process";\nexecFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@e.invalid", "commit", "--allow-empty", "-q", "-m", "x"], { stdio: "ignore" });`;
   const evil = commit(s.dir, { "tap.mjs": tapScript({ pass: 1 }, 0, extra) }, "evil");
@@ -404,7 +404,7 @@ test("요약 해석 실패 사유(합계 불일치)에도 숫자 비밀 값이 �
   assert.equal(/tests 1234/.test(log), false, `해석 실패 사유에 숫자 비밀 값이 남았다: ${log.split("\n").filter((l) => l.includes("TAP 해석 실패")).join("|")}`);
 });
 
-test("비밀: 비밀 값을 이름으로 쓴 낯선 파일도 영수증·로그에서 가려진다", async () => {
+test("비밀: 비밀 값을 이름으로 쓴 낯선 파일도 검사 기록·로그에서 가려진다", async () => {
   const SECRET = "supersecretvalue99";
   const extra = `import { writeFileSync } from "node:fs";\nwriteFileSync("leak-${SECRET}.txt", "x");`;
   const s = scenario(projectFiles(tapScript({ pass: 1 }, 0, extra)));
@@ -444,17 +444,17 @@ test("서브모듈: head 가 .gitmodules 에 ignore = all 을 넣어도 서브�
   assert.equal(o.receipt.result, "failed");
 });
 
-test("로그를 못 쓰면 통과 영수증이 남지 않는다(영수증은 마지막에 확정)", async () => {
+test("로그를 못 쓰면 통과 검사 기록이 남지 않는다(검사 기록은 마지막에 확정)", async () => {
   const s = scenario(projectFiles(tapScript({ pass: 1 })));
   const orbitDir = join(commonDir(s.dir), "orbit");
   mkdirSync(orbitDir, { recursive: true });
-  writeFileSync(join(orbitDir, "logs"), "일반 파일 — 로그 폴더를 만들 수 없게 한다");
+  writeFileSync(join(orbitDir, "logs"), "일반 파일 - 로그 폴더를 만들 수 없게 한다");
   await assert.rejects(run(s));
-  assert.equal(existsSync(join(orbitDir, "receipts")), false, "로그 저장이 실패했는데 영수증이 남았다");
+  assert.equal(existsSync(join(orbitDir, "receipts")), false, "로그 저장이 실패했는데 검사 기록이 남았다");
   assert.equal(worktreeCount(s.dir), 1);
 });
 
-test("정리 실패는 예외가 아니라 알림이다 — 정상 종료 뒤 남은 자식 프로세스가 임시 폴더를 쥐고 있어도 영수증은 남는다(Windows, 상자를 못 만든 경우)", { skip: process.platform !== "win32" }, async () => {
+test("정리 실패는 예외가 아니라 알림이다 - 정상 종료 뒤 남은 자식 프로세스가 임시 폴더를 쥐고 있어도 검사 기록은 남는다(Windows, 상자를 못 만든 경우)", { skip: process.platform !== "win32" }, async () => {
   const extra = [
     'import { spawn } from "node:child_process";',
     'const c = spawn(process.execPath, ["-e", "setTimeout(function(){}, 7000)"], { detached: true, stdio: "ignore" });',
@@ -486,7 +486,7 @@ test("정리 실패는 예외가 아니라 알림이다 — 정상 종료 뒤 �
   git(s.dir, ["worktree", "prune"]);
 });
 
-test("reject: replace refs 로 head 를 바꿔치기해도 검사 자식의 git 은 실제 커밋을 본다 — 다른 내용을 검사하고 원래 tree 의 통과 영수증을 내지 않는다(Codex r10)", async () => {
+test("reject: replace refs 로 head 를 바꿔치기해도 검사 자식의 git 은 실제 커밋을 본다 - 다른 내용을 검사하고 원래 tree 의 통과 검사 기록을 내지 않는다(Codex r10)", async () => {
   // 시험 스크립트가 git 으로 HEAD 의 파일을 읽어 판정한다: 실제 head 는 bad(실패), 바꿔치기한 커밋은 good(통과).
   const tap = [
     `import { execFileSync } from "node:child_process";`,
@@ -509,6 +509,6 @@ test("reject: replace refs 로 head 를 바꿔치기해도 검사 자식의 git 
   raw(["replace", s.head, fake]);
   assert.equal(raw(["show", `${s.head}:flag.txt`]), "good", "시험 전제: 보통 git 은 replace 를 따른다");
   const o = receiptOf(await run(s, { head: s.head }));
-  assert.equal(o.receipt.result, "failed", "바꿔치기한 커밋을 검사하고 통과 영수증을 냈다");
+  assert.equal(o.receipt.result, "failed", "바꿔치기한 커밋을 검사하고 통과 검사 기록을 냈다");
   assert.notEqual(o.verdict.verdict, "PASS");
 });

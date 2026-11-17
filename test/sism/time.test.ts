@@ -30,7 +30,7 @@ function setup() {
   return { ...w, worker, add, sum };
 }
 
-test("reject: 공수는 1~1440분 정수만 — 0·음수·24시간 넘음·소수·NaN·글자는 거절하고 아무것도 남기지 않는다", () => {
+test("reject: 공수는 1~1440분 정수만 - 0·음수·24시간 넘음·소수·NaN·글자는 거절하고 아무것도 남기지 않는다", () => {
   const w = setup();
   for (const bad of [0, -30, 1441, 90.5, Number.NaN, "두시간", null, undefined]) {
     throwsCode(() => addTimeEntry(w.app, { projectId: w.project.id, personId: w.approver.id, minutes: bad, date: "2026-10-05" }, "test"), "BAD_INPUT", String(bad));
@@ -88,7 +88,7 @@ test("reject: 확정할 미확정 공수가 없으면 카드를 내지 않는다
   throwsCode(() => requestTimeConfirm(w.app, { projectId: w.project.id, month: "2026-13" }, "test"), "BAD_INPUT", "달 모양");
 });
 
-test("접수만으로는 미확정 그대로 — 적용해야 카드에 보인 기록들만 확정(확정자 = 승인한 사람, 확정 시각 = 적용 시각)", () => {
+test("접수만으로는 미확정 그대로 - 적용해야 카드에 보인 기록들만 확정(확정자 = 승인한 사람, 확정 시각 = 적용 시각)", () => {
   const w = setup();
   const a = w.add(120, "2026-10-01");
   const b = w.add(45, "2026-10-02");
@@ -150,7 +150,7 @@ test("reject: 카드를 낸 뒤 기록을 고치거나(분·날짜·작성자·�
   }
 });
 
-test("reject: 확정한 기록은 고치기·지우기를 거절한다 — 함수도, DB 직접 고치기(트리거)도", () => {
+test("reject: 확정한 기록은 고치기·지우기를 거절한다 - 함수도, DB 직접 고치기(트리거)도", () => {
   const w = setup();
   const a = w.add(60);
   approveAndApply(w.app, requestTimeConfirm(w.app, { projectId: w.project.id, month: "2026-10" }, "test"), w.approver);
@@ -164,7 +164,7 @@ test("reject: 확정한 기록은 고치기·지우기를 거절한다 — 함�
   assert.equal(getTimeEntry(w.app, a.id).minutes, 60);
 });
 
-test("정정 기록: 확정 기록을 가리키는 새 미확정 기록 — 확정되기 전엔 원래 값을, 확정되면 원래 기록 대신 정정 값을 센다", () => {
+test("정정 기록: 확정 기록을 가리키는 새 미확정 기록 - 확정되기 전엔 원래 값을, 확정되면 원래 기록 대신 정정 값을 센다", () => {
   const w = setup();
   const a = w.add(120);
   approveAndApply(w.app, requestTimeConfirm(w.app, { projectId: w.project.id, month: "2026-10" }, "test"), w.approver);
@@ -236,7 +236,7 @@ test("달 경계: 10-31 은 10월, 11-01 은 11월(날짜 그대로, UTC 달)", 
   throwsCode(() => w.sum("2026-1"), "BAD_INPUT");
 });
 
-test("reject: 자기 공수는 자기가 확정하지 않는다 — 섞인 카드는 승인해도 답한 사람의 기록만 남기고, 모두 자기 것이면 승인을 받지 않는다(적용 때도 다시 본다)", () => {
+test("reject: 자기 공수는 자기가 확정하지 않는다 - 섞인 카드는 승인해도 답한 사람의 기록만 남기고, 모두 자기 것이면 승인을 받지 않는다(적용 때도 다시 본다)", () => {
   const w = setup();
   const theirs = w.add(60, "2026-10-01");
   const mine = w.add(30, "2026-10-02", w.approver.id);

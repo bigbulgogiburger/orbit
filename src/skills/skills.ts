@@ -170,7 +170,7 @@ function packageApprovalBody(lines: string[], pack: SkillPackage): string {
   const { license, allowedTools, metadata } = pack.parsed;
   // 머리말 요약 줄은 잘라서 카드 8000자 예산을 지킨다 — 전문은 SKILL.md 미리보기·스킬 화면에 있다.
   const clip = (s: string): string => s.length > 300 ? `${s.slice(0, 300)}…` : s;
-  const head = [...lines, ...(license ? [`라이선스: ${clip(license)}`] : []), ...(allowedTools ? [`allowed-tools: ${clip(allowedTools)} — 글로 보관만, Orbit 은 이 권한을 주지 않아요`] : []),
+  const head = [...lines, ...(license ? [`라이선스: ${clip(license)}`] : []), ...(allowedTools ? [`allowed-tools: ${clip(allowedTools)} - 글로 보관만, Orbit 은 이 권한을 주지 않아요`] : []),
     ...(metadata ? [`metadata: ${clip(Object.entries(metadata).map(([k, v]) => `${k}=${v}`).join(", "))}`] : []),
     "", "── 모든 파일 · 경로 | 바이트 | sha256 앞 12자 ──"].join("\n");
   const tail = [...(hasScripts ? ["실행 코드: Orbit 은 실행하지 않아요"] : []), "", "── SKILL.md 미리보기 ──"].join("\n");
@@ -182,14 +182,14 @@ function packageApprovalBody(lines: string[], pack: SkillPackage): string {
   const shown = new Set<SkillFile>();
   for (const f of [...pack.files.filter(mustShow), ...pack.files.filter((f) => !mustShow(f))]) {
     if (line(f).length + 1 > room) {
-      if (mustShow(f)) throw new OrbitError("BAD_INPUT", "SKILL.md·실행 코드·참고 글 경로가 길어 승인 카드에 모두 보일 수 없어요 — 경로를 줄이세요");
+      if (mustShow(f)) throw new OrbitError("BAD_INPUT", "SKILL.md·실행 코드·참고 글 경로가 길어 승인 카드에 모두 보일 수 없어요 - 경로를 줄이세요");
       continue;
     }
     shown.add(f); room -= line(f).length + 1;
   }
   const hidden = pack.files.length - shown.size;
-  let body = [head, ...pack.files.filter((f) => shown.has(f)).map(line), ...(hidden > 0 ? [`…외 ${hidden}개 파일 — 전체 목록·바이트는 스킬 화면에서(해시는 꾸러미 전체를 묶어요)`] : []), tail].join("\n");
-  const cut = "\n…(나머지는 스킬 화면에서 — 해시는 꾸러미 전체를 묶어요)";
+  let body = [head, ...pack.files.filter((f) => shown.has(f)).map(line), ...(hidden > 0 ? [`…외 ${hidden}개 파일 - 전체 목록·바이트는 스킬 화면에서(해시는 꾸러미 전체를 묶어요)`] : []), tail].join("\n");
+  const cut = "\n…(나머지는 스킬 화면에서 - 해시는 꾸러미 전체를 묶어요)";
   const main = pack.files.find((f) => f.path === "SKILL.md")!;
   const append = (s: string, cap: number): void => {
     const room = Math.max(0, Math.min(cap, 8000 - body.length - cut.length - 1));
@@ -199,7 +199,7 @@ function packageApprovalBody(lines: string[], pack: SkillPackage): string {
   };
   append(main.content, hasScripts ? 2000 : 3000);
   for (const f of pack.files.filter((f) => f.role === "code")) {
-    append(`\n── ${f.path} · 실행 코드 — Orbit 은 실행하지 않아요 ──\n${f.content}`, 8000);
+    append(`\n── ${f.path} · 실행 코드 - Orbit 은 실행하지 않아요 ──\n${f.content}`, 8000);
   }
   return body;
 }
@@ -230,7 +230,7 @@ export function proposeSkill(app: App, i: ProposeInput, actor: string): Proposal
       const cur = activeOf(app, scopeKey, parsed.name);
       let baseHash: string | null = null;
       if (cur !== null) {
-        if (!skillPackage(app, cur).hashOk) throw new OrbitError("UNAVAILABLE", `지금 켜진 판(v${cur.version})의 꾸러미가 없거나 기록과 달라요 — 기준을 정할 수 없어요`);
+        if (!skillPackage(app, cur).hashOk) throw new OrbitError("UNAVAILABLE", `지금 켜진 판(v${cur.version})의 꾸러미가 없거나 기록과 달라요 - 기준을 정할 수 없어요`);
         baseHash = cur.proposalHash;
         if (baseHash === proposalHash) throw new OrbitError("CONFLICT", `지금 켜진 v${cur.version} 과 같은 글이에요`);
       }
@@ -255,7 +255,7 @@ export function proposeSkill(app: App, i: ProposeInput, actor: string): Proposal
       const where = scope === "global" ? "전체(모든 프로젝트)" : `프로젝트 ${getProject(app, String(projectId)).name}`;
       // 근거 run(ORB-200): 자동 요약이면 센 되풀이 run 들, 사람 버튼이면 그 run. 손으로 쓴 제안·만들기 대화·되돌리기는 없음.
       const evidenceRunIds = i.sourceRunId ? (i.evidenceRunIds ?? [i.sourceRunId]).map((x) => idOf(x, "근거 run")).slice(0, 10) : null;
-      const from = i.draftSource ? `만들기 대화 ${idOf(i.draftSource.id, "만들기 대화")} 반복 ${intIn(i.draftSource.iteration, "반복", 0, 10000)}` : i.sourceRunId ? `run ${i.sourceRunId} 의 요약(두뇌가 쓴 글 — 자료일 뿐)` : i.revertOf ? `옛 판 되돌리기(${i.revertOf})` : "사람이 직접 씀";
+      const from = i.draftSource ? `만들기 대화 ${idOf(i.draftSource.id, "만들기 대화")} 반복 ${intIn(i.draftSource.iteration, "반복", 0, 10000)}` : i.sourceRunId ? `run ${i.sourceRunId} 의 요약(모델이 쓴 글 - 자료일 뿐)` : i.revertOf ? `옛 판 되돌리기(${i.revertOf})` : "사람이 직접 씀";
       const approval = issueApproval(app, {
         kind: SKILL_KIND,
         subjectKey: `skill:${id}`,
@@ -269,7 +269,7 @@ export function proposeSkill(app: App, i: ProposeInput, actor: string): Proposal
           ...(evidenceRunIds === null ? [] : [`근거 run ${evidenceRunIds.length}개: ${evidenceRunIds.join(", ")}`]),
           ...(i.draftSource ? [text(i.draftSource.summary, "시험 참고", { max: 1000 })] : []),
           `제안 해시: ${proposalHash}`,
-          "켜면 이 범위의 두뇌 지시에 스킬 이름·설명이 붙고, 관련 있을 때 본문이 자료로 붙어요. Orbit 은 스킬 본문을 실행하지 않아요.",
+          "켜면 이 범위의 모델 지시에 스킬 이름·설명이 붙고, 관련 있을 때 본문이 자료로 붙어요. Orbit 은 스킬 본문을 실행하지 않아요.",
         ], pack),
         options: OPTIONS,
         payload: { skillId: id, name: parsed.name, scope, projectId, version, proposalHash, baseHash,
@@ -296,7 +296,7 @@ export function retireSkill(app: App, id: string, actor: string, seenStatus: Ski
   return tx(app.db, () => {
     const s = getSkill(app, id);
     if (s.status === "retired") throw new OrbitError("CONFLICT", "이미 꺼진 스킬이에요");
-    if (seenStatus !== null && seenStatus !== s.status) throw new OrbitError("CONFLICT", `그 사이 상태가 바뀌었어요(본 것: ${seenStatus}, 지금: ${s.status}) — 새로 읽고 다시 정하세요`);
+    if (seenStatus !== null && seenStatus !== s.status) throw new OrbitError("CONFLICT", `그 사이 상태가 바뀌었어요(본 것: ${seenStatus}, 지금: ${s.status}) - 새로 읽고 다시 정하세요`);
     run(app.db, "UPDATE skills SET status = 'retired', retired_at = ? WHERE id = ? AND status = ?", app.now().toISOString(), s.id, s.status);
     audit(app, actor, "skill.retire", s.id, { name: s.name, version: s.version, was: s.status });
     app.bus.emit("skill", { id: s.id, projectId: s.projectId ?? undefined });
@@ -309,7 +309,7 @@ export function revertSkill(app: App, id: string, actor: string): Proposal {
   const s = getSkill(app, id);
   if (s.status !== "retired" || s.activatedAt === null) throw new OrbitError("CONFLICT", "되돌릴 수 있는 것은 한때 켜졌다가 꺼진 판뿐이에요");
   const t = skillPackage(app, s);
-  if (t.text === null || !t.hashOk) throw new OrbitError("HOLD", "옛 판 파일이 없거나 기록된 해시와 달라요 — 되돌리지 않아요");
+  if (t.text === null || !t.hashOk) throw new OrbitError("HOLD", "옛 판 파일이 없거나 기록된 해시와 달라요 - 되돌리지 않아요");
   return proposeSkill(app, { files: t.files.map(({ path, content }) => ({ path, content })), scope: s.scope, projectId: s.projectId, revertOf: s.id }, actor);
 }
 
@@ -373,7 +373,7 @@ registerApprovalKind(SKILL_KIND, {
     run(app.db, "UPDATE skills SET status = 'retired', retired_at = ? WHERE id = ? AND status = 'proposed'", app.now().toISOString(), s.id);
     audit(app, actor, "skill.reject", s.id, { name: s.name, version: s.version, approvalId: a.id });
     app.bus.emit("skill", { id: s.id, projectId: s.projectId ?? undefined });
-    return `스킬 ${s.name} v${s.version} 제안을 거절로 닫았어요 — 다시 켜려면 새로 제안해 주세요`;
+    return `스킬 ${s.name} v${s.version} 제안을 거절로 닫았어요 - 다시 켜려면 새로 제안해 주세요`;
   },
   // 켠 판을 끄거나 새 판으로 바꾸면(은퇴) 그 카드의 결정은 효력이 없다 — 결정 기억으로 옛 원문이 두뇌 지시에 붙지 않게.
   effectLive: (app, a) => getSkill(app, String(a.payload.skillId)).status === "active",
@@ -432,7 +432,7 @@ export function skillsContext(app: App, r: { projectId: string | null; query: st
     if (t.text === null || !t.hashOk) continue; // 파일이 기록과 다르면(누가 고침) 붙이지 않는다
     parts.push({ title: `스킬 · ${s.name} v${s.version} · ${s.activatedAt?.slice(0, 10) ?? ""} · SKILL.md`, body: t.text });
     const others = t.files.filter((f) => f.path !== "SKILL.md");
-    if (others.length > 0) parts.push({ title: `스킬 파일 · ${s.name}`, body: others.map((f) => `- ${f.path} · ${f.size}바이트${f.role === "code" || f.role === "asset" ? " (실행 코드 — 필요하면 사람이 보고 씀)" : ""}`).join("\n") });
+    if (others.length > 0) parts.push({ title: `스킬 파일 · ${s.name}`, body: others.map((f) => `- ${f.path} · ${f.size}바이트${f.role === "code" || f.role === "asset" ? " (실행 코드 - 필요하면 사람이 보고 씀)" : ""}`).join("\n") });
     // 참고 글은 별도 자료 조각으로 낸다. contextFor 가 울타리까지 포함해 남은 바이트를 재므로,
     // 큰 참고 글이 있어도 SKILL.md·목록은 유지되고 scripts·assets 본문은 절대 붙지 않는다.
     for (const f of others.filter((f) => f.role === "reference")) parts.push({ title: `스킬 참고 · ${s.name} · ${f.path}`, body: f.content });

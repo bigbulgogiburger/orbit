@@ -137,7 +137,7 @@ export function createSession(app: App, o: { purpose: Session["purpose"]; projec
   tx(app.db, () => {
     // 일감 대화는 에이전트마다 열린 대화 하나(ORB-198) — 같은 덩어리 안에서 보고 넣는다.
     if (o.purpose === "work" && one(app.db, "SELECT 1 FROM clarify_sessions WHERE purpose = 'work' AND agent_id = ? AND status IN ('open', 'drafted')", o.agentId ?? null) !== undefined) {
-      throw new OrbitError("CONFLICT", "이 에이전트와 열린 대화가 있어요 — 이어 가거나 닫은 뒤 새로 시작하세요");
+      throw new OrbitError("CONFLICT", "이 에이전트와 열린 대화가 있어요 - 이어 가거나 닫은 뒤 새로 시작하세요");
     }
     run(app.db, "INSERT INTO clarify_sessions (id, purpose, project_id, agent_id, brain, status, asked, data, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'open', 0, ?, ?, ?, ?)", id, o.purpose, o.projectId, o.agentId ?? null, o.brain, JSON.stringify(data), actor, at, at);
   });

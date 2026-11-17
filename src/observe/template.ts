@@ -72,7 +72,7 @@ export function programProblem(spec: TemplateSpec): string | null {
   if (!clean(exe, 512) || !exe || exe.startsWith("-") || /\.(?:cmd|bat)$/i.test(exe) || (!absolute(exe) && /[\\/]/.test(exe))) return "셸 없이 실행할 실제 파일만 허용해요(.cmd/.bat 금지)";
   if (!Array.isArray(prefix) || prefix.length > 4 || !prefix.every(p => clean(p, 512))) return "진입 인자가 올바르지 않아요";
   // Windows 에서 UNC 경로는 찾기·실행만으로 바깥 SMB 연결(자격 전송)을 연다 — 이 PC 의 파일이나 CLI 이름만(Codex 델타9).
-  if (networkPath(exe) || prefix.some(networkPath)) return "네트워크(UNC)·장치 경로는 허용하지 않아요 — 이 PC 의 파일 경로나 CLI 이름만 써요";
+  if (networkPath(exe) || prefix.some(networkPath)) return "네트워크(UNC)·장치 경로는 허용하지 않아요 - 이 PC 의 파일 경로나 CLI 이름만 써요";
   if (/^python(?:3(?:\.\d+)?)?(?:\.exe)?$/.test(name)) {
     if (prefix[0] !== "-I") return "python 진입은 격리 모드 -I 가 필요해요";
     if (spec.cli === "az" && JSON.stringify(prefix) === JSON.stringify(["-I", "-m", "azure.cli"])) return null;
@@ -85,7 +85,7 @@ export function programProblem(spec: TemplateSpec): string | null {
 export function checkTemplate(input: unknown): TemplateCheck {
   const items: TemplateCheck["items"] = [];
   const add = (rule: string, ok: boolean, reason: string) => items.push({ rule, ok, reason });
-  if (!object(input) || !keys(input, ["cli", "program", "args", "slots", "parse", "env"]) || typeof input.cli !== "string" || !Object.hasOwn(READ_VERBS, input.cli) || !object(input.program) || !keys(input.program, ["exe", "prefix"]) || !hasShape(input)) return { ok: false, items: [{ rule: "shape", ok: false, reason: "틀의 필수 칸·종류를 확인하세요" }] };
+  if (!object(input) || !keys(input, ["cli", "program", "args", "slots", "parse", "env"]) || typeof input.cli !== "string" || !Object.hasOwn(READ_VERBS, input.cli) || !object(input.program) || !keys(input.program, ["exe", "prefix"]) || !hasShape(input)) return { ok: false, items: [{ rule: "shape", ok: false, reason: "템플릿의 필수 칸·종류를 확인하세요" }] };
   const spec = input as unknown as TemplateSpec;
   try {
     const p = programProblem(spec); add("program", p === null, p ?? "셸 없는 진입점 고정");
@@ -118,19 +118,19 @@ export function checkTemplate(input: unknown): TemplateCheck {
     const parseOk = parse.mode === "lines" ? keys(parse, ["mode"]) : parse.mode === "json" && keys(parse, ["mode", "items", "time", "timeFormat", "message", "id", "next"]) && [parse.items, parse.time, parse.message, ...(parse.id === undefined ? [] : [parse.id]), ...(parse.next === undefined ? [] : [parse.next])].every(path) && (parse.next === undefined || parse.next !== "") && ["epoch-ms", "epoch-s", "iso"].includes(String(parse.timeFormat));
     add("parse", parseOk, parseOk ? "해석 방식 고정" : "JSON 점 경로·시각 형식이 잘못됐어요");
     const paginationOk = spec.cli !== "aws" || parse.mode === "json" && (spec.args[1] === "get-log-events" ? parse.next === "nextForwardToken" && spec.args.includes("--start-from-head") : parse.next === "nextToken");
-    add("pagination", paginationOk, paginationOk ? "남은 페이지 확인 경로 고정" : "AWS 로그 틀은 JSON next 경로가 필요해요(filter-log-events: nextToken, get-log-events: nextForwardToken + --start-from-head)");
+    add("pagination", paginationOk, paginationOk ? "남은 페이지 확인 경로 고정" : "AWS 로그 템플릿은 JSON next 경로가 필요해요(filter-log-events: nextToken, get-log-events: nextForwardToken + --start-from-head)");
     const names = new Set<string>();
     const envOk = spec.env.length <= 3 && spec.env.every(e => object(e) && keys(e, ["name", "field"]) && typeof e.name === "string" && !names.has(e.name) && (names.add(e.name), true) && Object.hasOwn(KEY_ENV[spec.cli], e.name) && KEY_ENV[spec.cli][e.name] === e.field && SECRET_FIELDS.includes(e.field));
     add("environment", envOk, envOk ? "자식 전용 자격 이름 허용 목록" : "허용되지 않은 자격 환경 이름이에요");
     // ORB-298 Codex r1: AWS CLI 는 --profile 이 있으면 환경 키를 버리고 그 프로필 자격을 쓴다 — 금고 키(env 매핑) 틀에는 넣지 못한다.
     const profileOk = !(spec.env.length > 0 && hasProfile(spec)); // GUARD:orb298-keys-profile
-    add("profile", profileOk, profileOk ? "자격 출처 하나" : "금고 키 틀에는 --profile 을 넣을 수 없어요 — 프로필이 금고 키 대신 쓰여요");
-  } catch { add("shape", false, "틀의 값 모양을 확인하세요"); }
+    add("profile", profileOk, profileOk ? "자격 출처 하나" : "시크릿 저장소 키 템플릿에는 --profile 을 넣을 수 없어요 - 프로필이 시크릿 저장소 키 대신 쓰여요");
+  } catch { add("shape", false, "템플릿의 값 모양을 확인하세요"); }
   return { ok: items.every(i => i.ok), items };
 }
 export function requireTemplate(spec: unknown): asserts spec is TemplateSpec {
   const result = checkTemplate(spec);
-  if (!result.ok) hold(`명령 틀 거절 — ${result.items.find(x => !x.ok)?.reason ?? "모양 오류"}`);
+  if (!result.ok) hold(`명령 템플릿 거절 - ${result.items.find(x => !x.ok)?.reason ?? "모양 오류"}`);
 }
 function canonical(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
@@ -139,10 +139,10 @@ function canonical(v: unknown): string {
 }
 export const templateHash = (spec: TemplateSpec): string => createHash("sha256").update(canonical(spec)).digest("hex");
 function filterValue(v: unknown, max: number): string {
-  if (typeof v !== "string") return hold("칸 값 거절 — 필터는 글자여야 해요");
-  if (v.startsWith("-")) return hold("칸 값 거절 — 필터는 - 로 시작할 수 없어요"); // GUARD:slot-dash
-  if (fileArgument(v)) return hold("칸 값 거절 — 파일·URL 인자를 쓸 수 없어요"); // GUARD:slot-file
-  if (!clean(v, max) || !/^[A-Za-z0-9\s_.:/=<>!"'(){}\[\]*?+|,$@%-]*$/.test(v)) return hold("칸 값 거절 — 필터 길이·문자를 확인하세요");
+  if (typeof v !== "string") return hold("칸 값 거절 - 필터는 글자여야 해요");
+  if (v.startsWith("-")) return hold("칸 값 거절 - 필터는 - 로 시작할 수 없어요"); // GUARD:slot-dash
+  if (fileArgument(v)) return hold("칸 값 거절 - 파일·URL 인자를 쓸 수 없어요"); // GUARD:slot-file
+  if (!clean(v, max) || !/^[A-Za-z0-9\s_.:/=<>!"'(){}\[\]*?+|,$@%-]*$/.test(v)) return hold("칸 값 거절 - 필터 길이·문자를 확인하세요");
   return v;
 }
 export function fillSlots(spec: TemplateSpec, values: SlotValues): string[] {
@@ -154,13 +154,13 @@ export function fillSlots(spec: TemplateSpec, values: SlotValues): string[] {
     if (typeof value === "number") ms = value;
     else if (typeof value === "string" && /^\d{1,16}$/.test(value)) ms = Number(value);
     else if (typeof value === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(value)) ms = Date.parse(value);
-    else return hold("칸 값 거절 — 시간은 epoch 밀리초 또는 ISO UTC 여야 해요");
-    if (!Number.isSafeInteger(ms) || ms < 0 || ms > 8640000000000000) return hold("칸 값 거절 — 시각 범위를 확인하세요");
+    else return hold("칸 값 거절 - 시간은 epoch 밀리초 또는 ISO UTC 여야 해요");
+    if (!Number.isSafeInteger(ms) || ms < 0 || ms > 8640000000000000) return hold("칸 값 거절 - 시각 범위를 확인하세요");
     switch (spec.slots[a.slot]?.format) {
       case "epoch-ms": return String(ms);
       case "epoch-s": return String(Math.floor(ms / 1000));
       case "iso": return new Date(ms).toISOString();
-      default: return hold("칸 값 거절 — 시각 형식이 없어요");
+      default: return hold("칸 값 거절 - 시각 형식이 없어요");
     }
   });
 }
@@ -168,7 +168,7 @@ function atPath(value: unknown, p: string): unknown {
   return p === "" ? value : p.split(".").reduce<unknown>((v, k) => v !== null && typeof v === "object" && Object.hasOwn(v, k) ? (v as Record<string, unknown>)[k] : undefined, value);
 }
 export function parseOutputPage(spec: TemplateSpec, stdout: string): { events: { id: string; text: string; at: string }[]; next?: string } {
-  const bad = (why: string): never => hold(`못 읽음 — ${why}`);
+  const bad = (why: string): never => hold(`못 읽음 - ${why}`);
   if (Buffer.byteLength(stdout) > 256 * 1024) return bad("출력 상한 초과");
   const p = spec.parse;
   if (p.mode === "lines") {
@@ -196,6 +196,6 @@ export function parseOutputPage(spec: TemplateSpec, stdout: string): { events: {
 }
 export function parseOutput(spec: TemplateSpec, stdout: string, requestedToken?: string): { id: string; text: string; at: string }[] {
   const page = parseOutputPage(spec, stdout);
-  if (page.next && !(spec.cli === "aws" && spec.args[1] === "get-log-events" && page.next === requestedToken)) hold("못 읽음 — 남은 페이지가 있어요(시간 창을 좁히거나 limit)");
+  if (page.next && !(spec.cli === "aws" && spec.args[1] === "get-log-events" && page.next === requestedToken)) hold("못 읽음 - 남은 페이지가 있어요(시간 창을 좁히거나 limit)");
   return page.events;
 }

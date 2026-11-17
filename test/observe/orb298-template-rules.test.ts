@@ -35,7 +35,7 @@ test("ORB-298 H-26·S51 맥·리눅스 AWS 지시문에 workspace id·Windows �
   assert.match(templateInstructions("aws", "cli-login", "darwin"), /env 는 \[\] 로 두고 키를 묻지 않는다/);
 });
 
-test("ORB-298 지시문과 정적 검사가 같은 표 — 동사·옵션·칸이 template.ts 표 그대로, 실행 파일 예는 모두 정적 검사 통과", () => {
+test("ORB-298 지시문과 정적 검사가 같은 표 - 동사·옵션·칸이 template.ts 표 그대로, 실행 파일 예는 모두 정적 검사 통과", () => {
   for (const cloud of CLOUDS) for (const platform of PLATFORMS) {
     const cli = CLOUD_CLI[cloud];
     const text = templateInstructions(cloud, "cli-login", platform);
@@ -45,7 +45,7 @@ test("ORB-298 지시문과 정적 검사가 같은 표 — 동사·옵션·칸�
     const flags = /그 뒤 옵션은 이것만: ([^\n]*)\./.exec(text)?.[1]?.split(" ");
     assert.deepEqual(flags, [...FLAGS[cli]], `${cloud}/${platform} 옵션 목록이 정적 검사와 다르다`);
     for (const [slot, f] of Object.entries(SLOT_FLAGS[cli])) assert.ok(text.includes(`${slot}=${f![0]}`), `${cloud} ${slot}`);
-    if (SLOT_FLAGS[cli].filter) assert.ok(text.includes(`max 1~${FILTER_MAX} 정수`), `${cloud} 필터 상한을 말하지 않으면 두뇌가 정적 검사에 걸리는 틀을 낸다`);
+    if (SLOT_FLAGS[cli].filter) assert.ok(text.includes(`max 1~${FILTER_MAX} 정수`), `${cloud} 필터 상한을 말하지 않으면 모델이 정적 검사에 걸리는 템플릿을 낸다`);
   }
   for (const os of ["posix", "windows"] as const) for (const [cli, programs] of Object.entries(EXE_EXAMPLES[os])) for (const program of programs) {
     const spec = { cli, program, args: [], slots: {}, parse: { mode: "lines" }, env: [] } as unknown as TemplateSpec;
@@ -53,7 +53,7 @@ test("ORB-298 지시문과 정적 검사가 같은 표 — 동사·옵션·칸�
   }
 });
 
-test("ORB-298 맥 경로·프로필·리전·로그 그룹으로 만든 AWS 틀이 정적 검사를 통과한다(--profile 은 고정 인자로만, 칸 아님)", () => {
+test("ORB-298 맥 경로·프로필·리전·로그 그룹으로 만든 AWS 템플릿이 정적 검사를 통과한다(--profile 은 고정 인자로만, 칸 아님)", () => {
   const spec = {
     cli: "aws", program: { exe: "/opt/homebrew/bin/aws", prefix: [] },
     args: ["logs", "filter-log-events", "--profile", "uat", "--region", "ap-southeast-2", "--log-group-name", "/orbit/app", "--start-time", { slot: "start" }, "--end-time", { slot: "end" }, "--filter-pattern", { slot: "filter" }],
@@ -62,16 +62,16 @@ test("ORB-298 맥 경로·프로필·리전·로그 그룹으로 만든 AWS 틀�
   };
   assert.equal(checkTemplate(spec).ok, true, JSON.stringify(checkTemplate(spec).items));
   const slotted = { ...spec, args: ["logs", "filter-log-events", "--profile", { slot: "filter" }, "--filter-pattern", "ERROR"], slots: { filter: { max: 64, fallback: "x" } } };
-  assert.equal(checkTemplate(slotted).ok, false, "프로필을 칸으로 두면 두뇌가 자격을 고를 수 있다");
+  assert.equal(checkTemplate(slotted).ok, false, "프로필을 칸으로 두면 모델이 자격을 고를 수 있다");
 });
 
-test("ORB-298 가짜 두뇌: 맥 데몬 AWS 대화의 지시문에 Windows·workspace 가 없고, POSIX 경로 제안이 정적 검사까지 간다", async () => {
+test("ORB-298 가짜 모델: 맥 데몬 AWS 대화의 지시문에 Windows·workspace 가 없고, POSIX 경로 제안이 정적 검사까지 간다", async () => {
   const fake = adapterOf("fake")!;
   const prompts: string[] = [];
   registerAdapter({ kind: "fake", probe: fake.probe, run: async (p, task, env) => { prompts.push(task.prompt); assert.equal(readdirSync(task.cwd).length, 0); return fake.run(p, task, env); } });
   const w = await templateWorld("aws", "cli-login");
   const proposal = { ...w.spec, program: { exe: "/opt/homebrew/bin/aws", prefix: [] }, args: ["logs", "filter-log-events", "--region", "ap-southeast-2", "--log-group-name", "/orbit/app", ...w.spec.args.slice(2)] };
-  saveBrain(w.app, { name: "builder", kind: "fake", options: { scenario: "ok", reply: JSON.stringify({ proposal, notes: "맥 경로로 만든 틀" }) } }, "test");
+  saveBrain(w.app, { name: "builder", kind: "fake", options: { scenario: "ok", reply: JSON.stringify({ proposal, notes: "맥 경로로 만든 템플릿" }) } }, "test");
   const d = createTemplateDraft(w.app, w.s.id, "builder", w.owner.id);
   await chatTemplateDraft(w.app, d.id, "aws 는 /opt/homebrew/bin/aws, 로그 그룹 /orbit/app, 리전 ap-southeast-2, ERROR", w.owner.id);
   const prompt = prompts.at(-1)!;
@@ -83,15 +83,15 @@ test("ORB-298 가짜 두뇌: 맥 데몬 AWS 대화의 지시문에 Windows·work
   assert.equal(saved.check?.ok, true, JSON.stringify(saved.check?.items));
 });
 
-test("ORB-298 Codex r1 금고 키 틀에는 --profile 을 못 넣는다 — AWS CLI 는 프로필이 있으면 환경 키를 버린다(정적 검사·카드 발급)", async () => {
+test("ORB-298 Codex r1 시크릿 저장소 키 템플릿에는 --profile 을 못 넣는다 - AWS CLI 는 프로필이 있으면 환경 키를 버린다(정적 검사·카드 발급)", async () => {
   const w = await templateWorld("aws", "keys");
   const withProfile = { ...w.spec, args: ["logs", "filter-log-events", "--profile", "other", ...w.spec.args.slice(2)] };
   const check = checkTemplate(withProfile);
   assert.equal(check.ok, false);
-  assert.match(check.items.find((x) => x.rule === "profile")?.reason ?? "", /금고 키 틀에는 --profile/);
+  assert.match(check.items.find((x) => x.rule === "profile")?.reason ?? "", /시크릿 저장소 키 템플릿에는 --profile/);
   assert.equal(checkTemplate({ ...withProfile, args: ["logs", "filter-log-events", "--profile=other", ...w.spec.args.slice(2)] }).ok, false, "--profile=값 꼴도 같은 옵션");
   assert.throws(() => w.propose(withProfile), /--profile/);
   // env 를 비워 정적 검사를 피해도 카드 발급이 원천 인증(키)을 보고 막는다
-  assert.throws(() => w.propose({ ...withProfile, env: [] }), /금고 키 틀에는 --profile/);
-  assert.equal(checkTemplate(w.spec).ok, true, "프로필 없는 키 틀은 그대로 통과");
+  assert.throws(() => w.propose({ ...withProfile, env: [] }), /시크릿 저장소 키 템플릿에는 --profile/);
+  assert.equal(checkTemplate(w.spec).ok, true, "프로필 없는 키 템플릿은 그대로 통과");
 });

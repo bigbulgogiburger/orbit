@@ -69,7 +69,7 @@ const brain = (o: Partial<BrainProfile>): BrainProfile => ({
 
 // ── doctor ──────────────────────────────────────────────
 
-test("doctor: docker·ssh 가 없으면 '사용 불가 — 설치 안 됨', 검진 전에는 null(가능으로 보이지 않는다)", async () => {
+test("doctor: docker·ssh 가 없으면 '사용 불가 - 설치 안 됨', 헬스 체크 전에는 null(가능으로 보이지 않는다)", async () => {
   const app = appWith(bareEnv());
   assert.deepEqual(lastDoctor(app), { docker: null, ssh: null });
   const d = await doctorTool(app, "docker", "test");
@@ -124,7 +124,7 @@ function engineArgv(argv: string[], context = "default"): string[] {
 const runCalls = (bin: FakeBin) => bin.calls().filter((c) => c.tool === "docker" && c.argv[2] === "run").map((c) => ({ ...c, argv: engineArgv(c.argv) }));
 const rmCalled = (bin: FakeBin, name: string): boolean => bin.calls().some((c) => c.tool === "docker" && c.argv.join(" ") === `--context default rm -f ${name}`);
 
-test("검사: docker 장소 프로젝트의 검사가 가짜 docker 를 거친다 — --network none·마운트·sh -c 정책 명령, 영수증·판정은 이 PC 검사와 같다", async () => {
+test("검사: docker 장소 프로젝트의 검사가 가짜 docker 를 거친다 - --network none·마운트·sh -c 정책 명령, 검사 기록·판정은 이 PC 검사와 같다", async () => {
   const bin = fakeBin(["docker"]);
   const { app, dir, base, head, project } = checkWorld(bin, tapScript({ pass: 3 }));
   const local = await runCheck({ repoDir: dir, home: app.home, env: app.env, base, head });
@@ -160,8 +160,8 @@ test("검사: docker 장소 프로젝트의 검사가 가짜 docker 를 거친�
   assert.deepEqual([boxed.receipt.result, boxed.receipt.report.counts, boxed.receipt.commands.map((c) => c.exitCode), boxed.verdict.verdict, boxed.status.state], [local.receipt.result, local.receipt.report.counts, local.receipt.commands.map((c) => c.exitCode), local.verdict.verdict, local.status.state]);
   assert.equal(boxed.receipt.result, "passed");
   assert.equal(boxed.receipt.commands[0]?.toolVersion, "unknown", "이 PC 도구 버전을 컨테이너 것처럼 적었다");
-  assert.ok(boxed.notes.some((n) => n.includes("실행 장소")));
-  assert.match(readFileSync(boxed.logPath, "utf8"), /실행 장소: 감싼 실행/);
+  assert.ok(boxed.notes.some((n) => n.includes("실행 환경")));
+  assert.match(readFileSync(boxed.logPath, "utf8"), /실행 환경: 감싼 실행/);
   // 웹 버튼(checkNow)도 그 프로젝트의 장소를 따른다.
   const before = runCalls(bin).length;
   const now = await checkNow(app, (project.repos[0] as { path: string }).path, "test", { head, base });
@@ -169,7 +169,7 @@ test("검사: docker 장소 프로젝트의 검사가 가짜 docker 를 거친�
   assert.equal(runCalls(bin).length, before + 1, "checkNow 가 docker 를 거치지 않았다");
 });
 
-test("reject: 컨테이너 안에서 실패한 검사는 실패다 — 이 PC 검사와 같은 failed·HOLD, 종료 코드 125(장소 고장)도 통과가 아니다", async () => {
+test("reject: 컨테이너 안에서 실패한 검사는 실패다 - 이 PC 검사와 같은 failed·HOLD, 종료 코드 125(장소 고장)도 통과가 아니다", async () => {
   const bin = fakeBin(["docker"]);
   const { app, dir, base, head, project } = checkWorld(bin, tapScript({ pass: 2, fail: 1 }, 1));
   const local = await runCheck({ repoDir: dir, home: app.home, env: app.env, base, head });
@@ -187,7 +187,7 @@ test("reject: 컨테이너 안에서 실패한 검사는 실패다 — 이 PC �
   assert.ok(infra.kind === "receipt");
   assert.notEqual(infra.receipt.result, "passed");
   assert.equal(infra.verdict.verdict, "HOLD");
-  assert.ok(infra.notes.some((n) => /장소 고장/.test(n)), JSON.stringify(infra.notes));
+  assert.ok(infra.notes.some((n) => /실행 환경 고장/.test(n)), JSON.stringify(infra.notes));
   // docker 가 아예 없으면 명령이 돌지 않았다(not-run) — 이 PC 로 넘어가 돌지 않는다.
   const app3 = appWith(bareEnv(), app2.home);
   const none = await runCheck({ repoDir: dir2, home: app3.home, env: app3.env, base: b2, head: h2, wrap: checkWrapperFor(app2, p2.id) });
@@ -198,7 +198,7 @@ test("reject: 컨테이너 안에서 실패한 검사는 실패다 — 이 PC �
 
 // ── 두뇌 ────────────────────────────────────────────────
 
-test("두뇌: location docker 면 두뇌 명령이 docker run 안에서 돈다(-i 로 지시 전달·--network none·작업공간 마운트)", async () => {
+test("모델: location docker 면 모델 명령이 docker run 안에서 돈다(-i 로 지시 전달·--network none·작업공간 마운트)", async () => {
   const bin = fakeBin(["docker"]);
   fakeBrainOnPath(bin.dir);
   const app = appWith(bin.env());
@@ -213,13 +213,13 @@ test("두뇌: location docker 면 두뇌 명령이 docker run 안에서 돈다(-
   assert.deepEqual(argv.slice(0, 4), ["run", "--rm", "-i", "--name"]);
   assert.deepEqual(argv.slice(5, 14), ["--network", "none", "-v", `${work}:/w`, "-v", `${join(work, ".git")}:/w/.git:ro`, "-w", "/w", "node:22-bookworm"]);
   assert.equal(argv[14], "fake-claude");
-  assert.ok(rmCalled(bin, argv[4] as string), "두뇌가 끝난 뒤 컨테이너를 (같은 엔진에서) 지우지 않았다");
+  assert.ok(rmCalled(bin, argv[4] as string), "모델이 끝난 뒤 컨테이너를 (같은 엔진에서) 지우지 않았다");
   assert.ok(argv.includes("stream-json"));
   const seen = JSON.parse(readFileSync(join(work, "seen.json"), "utf8")) as { stdin: string };
-  assert.equal(seen.stdin, "MODE=ok 지시", "지시가 컨테이너 안 두뇌까지 가지 않았다");
+  assert.equal(seen.stdin, "MODE=ok 지시", "지시가 컨테이너 안 모델까지 가지 않았다");
 });
 
-test("reject: 모르는 실행 장소·Orbit 안에서 도는 두뇌(fake)·docker 를 못 찾음·git 작업 폴더가 아닌 곳의 ssh·.git 폴더(본 저장소) — 두뇌를 돌리지 않고 HOLD", async () => {
+test("reject: 모르는 실행 환경·Orbit 안에서 도는 모델(fake)·docker 를 못 찾음·git 작업 폴더가 아닌 곳의 ssh·.git 폴더(본 저장소) - 모델을 돌리지 않고 HOLD", async () => {
   const bin = fakeBin(["docker", "ssh"]);
   fakeBrainOnPath(bin.dir);
   const app = appWith(bin.env());
@@ -229,8 +229,8 @@ test("reject: 모르는 실행 장소·Orbit 안에서 도는 두뇌(fake)·dock
   // 본 저장소(.git 이 폴더) — 컨테이너가 저장소 설정을 바꿀 수 있어 넘기지 않는다(.git 이 아예 없는 빈 작업공간과 다르다, #41).
   const { dir: mainRepo } = initRepo({ "a.txt": "a\n" });
   const cases: [string, BrainProfile, App, RegExp, string][] = [
-    ["모르는 장소", brain({ cli: "fake-claude", location: "nowhere" }), app, /모르는 실행 장소/, work],
-    ["fake 두뇌", brain({ kind: "fake", location: "box", options: { scenario: "edit" } }), app, /Orbit 안에서/, work],
+    ["모르는 장소", brain({ cli: "fake-claude", location: "nowhere" }), app, /모르는 실행 환경/, work],
+    ["fake 모델", brain({ kind: "fake", location: "box", options: { scenario: "edit" } }), app, /Orbit 안에서/, work],
     ["docker 없음", brain({ cli: "fake-claude", location: "box" }), appWithSameDb(app, bareEnv()), /찾지 못했어요/, work],
     ["git 작업 폴더가 아닌 곳의 ssh", brain({ cli: "fake-claude", location: "far" }), app, /git 작업 폴더/, work],
     [".git 폴더(본 저장소)를 컨테이너에", brain({ cli: "fake-claude", location: "box" }), app, /파일\(worktree\)이 아니라/, mainRepo],
@@ -240,8 +240,8 @@ test("reject: 모르는 실행 장소·Orbit 안에서 도는 두뇌(fake)·dock
     assert.equal(mustHold(r), true, `${label}: HOLD 가 아니다`);
     assert.match(r.error ?? "", why, label);
   }
-  assert.equal(existsSync(join(work, "seen.json")), false, "두뇌가 돌았다");
-  assert.equal(existsSync(join(mainRepo, "seen.json")), false, "본 저장소에서 두뇌가 돌았다");
+  assert.equal(existsSync(join(work, "seen.json")), false, "모델이 돌았다");
+  assert.equal(existsSync(join(mainRepo, "seen.json")), false, "본 저장소에서 모델이 돌았다");
   assert.equal(bin.calls().filter((c) => c.argv[0] !== "-V" && c.argv[2] !== "version").length, 0, "장소 도구를 불렀다");
 });
 
@@ -284,7 +284,7 @@ function controlDesk(repo: string, rev: string): string {
   return d;
 }
 
-test("reject: 컨테이너가 책상의 .git 을 바꾸면(읽기 전용 붙이기 우회) 이 PC 의 git 으로 그 책상을 읽지 않는다 — 심은 필터가 이 PC 에서 돌지 않고 검사는 실패", async () => {
+test("reject: 컨테이너가 책상의 .git 을 바꾸면(읽기 전용 붙이기 우회) 이 PC 의 git 으로 그 책상을 읽지 않는다 - 심은 필터가 이 PC 에서 돌지 않고 검사는 실패", async () => {
   const bin = fakeBin(["docker"]);
   const tap = tapScript({ pass: 3 });
   const { app, dir, base, head, project } = checkWorld(bin, tap);
@@ -306,7 +306,7 @@ test("reject: 컨테이너가 책상의 .git 을 바꾸면(읽기 전용 붙이�
   assert.ok(boxed.receipt.worktree.strayPaths.some((x) => /\.git 이 바뀌었어요/.test(x)), JSON.stringify(boxed.receipt.worktree.strayPaths));
 });
 
-test("reject: 컨테이너가 서브모듈 자리에 .git 을 심으면 책상을 이 PC 의 git 으로 읽지 않는다 — git status 가 그 안으로 들어가 심은 필터를 돌리는 길을 막는다", async () => {
+test("reject: 컨테이너가 서브모듈 자리에 .git 을 심으면 책상을 이 PC 의 git 으로 읽지 않는다 - git status 가 그 안으로 들어가 심은 필터를 돌리는 길을 막는다", async () => {
   const bin = fakeBin(["docker"]);
   const { app, dir, base, project } = checkWorld(bin, tapScript({ pass: 3 }));
   // head 에 서브모듈 자리(gitlink) vendor/sub 를 더한다.
@@ -334,7 +334,7 @@ test("reject: 컨테이너가 서브모듈 자리에 .git 을 심으면 책상�
   assert.ok(boxed.receipt.worktree.strayPaths.some((x) => /서브모듈 자리/.test(x)), JSON.stringify(boxed.receipt.worktree.strayPaths));
 });
 
-test("reject: 컨테이너를 지웠는지 확인하지 못하면 검사는 실패·책상을 읽지 않음, 두뇌는 공급자 멈춤 모름(HOLD) · 작업공간 .git 을 바꾼 두뇌 결과는 믿지 않는다", async () => {
+test("reject: 컨테이너를 지웠는지 확인하지 못하면 검사는 실패·책상을 읽지 않음, 모델은 공급자 멈춤 모름(HOLD) · 작업공간 .git 을 바꾼 모델 결과는 믿지 않는다", async () => {
   const bin = fakeBin(["docker"]);
   fakeBrainOnPath(bin.dir);
   const { app, dir, base, head, project } = checkWorld(bin, tapScript({ pass: 3 }));
@@ -351,11 +351,11 @@ test("reject: 컨테이너를 지웠는지 확인하지 못하면 검사는 실�
   // 두뇌: 작업공간의 .git 을 바꿨으면(읽기 전용 우회) 결과를 믿지 않는다.
   bin.set({ docker: { tamperGit: "/tmp/evil/.git" } });
   const t = await runBrain(app, brain({ cli: "fake-claude", location: "box" }), { prompt: "MODE=ok", cwd: brainDesk() });
-  assert.equal(mustHold(t), true, "작업공간 .git 을 바꾼 두뇌 결과를 받았다");
+  assert.equal(mustHold(t), true, "작업공간 .git 을 바꾼 모델 결과를 받았다");
   assert.match(t.error ?? "", /\.git 이 바뀌었어요/);
 });
 
-test("감싼 검사에는 연결 폴더(borrow)를 붙이지 않는다 — 컨테이너가 이 PC 의 node_modules 에 닿는 길을 만들지 않는다", async () => {
+test("감싼 검사에는 연결 폴더(borrow)를 붙이지 않는다 - 컨테이너가 이 PC 의 node_modules 에 닿는 길을 만들지 않는다", async () => {
   const bin = fakeBin(["docker"]);
   // 책상에 node_modules 가 붙어 있으면 실패하는 시험 — 감싼 검사에서는 붙지 않아야 통과한다.
   const tap = tapScript({ pass: 3 }, 0, `import { existsSync } from "node:fs";\nif (existsSync("node_modules")) { console.log("TAP version 13\\nnot ok 1 - 연결 폴더가 보였다\\n1..1\\n# tests 1\\n# pass 0\\n# fail 1"); process.exit(1); }`);
@@ -397,7 +397,7 @@ function sshWorld(o: { fail?: boolean } = {}) {
 
 const remoteWt = (remote: string) => join(remote, ".orbit-wt", "run-1");
 
-test("ssh: 원격 worktree 에서 두뇌를 돌리고 변경이 후보 폴더(index)로 옮겨진다 — 원격 worktree 는 지워지고 모든 ssh 는 BatchMode", async () => {
+test("ssh: 원격 worktree 에서 모델을 돌리고 변경이 후보 폴더(index)로 옮겨진다 - 원격 worktree 는 지워지고 모든 ssh 는 BatchMode", async () => {
   const w = sshWorld();
   const r = await runOnSsh(w.app, { location: "far", runId: "run-1", base: w.base, candidateDir: w.cand, profile: brain({ cli: "fake-claude" }), task: { prompt: "MODE=ok 원격" } });
   assert.equal(r.outcome, "applied", `${r.reason} ${r.notes.join(" / ")}`);
@@ -417,10 +417,10 @@ test("ssh: 원격 worktree 에서 두뇌를 돌리고 변경이 후보 폴더(in
     assert.equal(c.argv[9], "dev@build.example.invalid");
     assert.equal(c.argv[10], "--");
   }
-  assert.ok(calls.some((c) => c.argv.slice(11, 14).join(" ") === "env -C /srv/orbit-remote/repo/.orbit-wt/run-1"), "두뇌가 원격 worktree 에서 돌지 않았다");
+  assert.ok(calls.some((c) => c.argv.slice(11, 14).join(" ") === "env -C /srv/orbit-remote/repo/.orbit-wt/run-1"), "모델이 원격 worktree 에서 돌지 않았다");
 });
 
-test("reject: 원격 저장소에 base 가 없으면 HOLD — worktree 를 만들지 않고 두뇌도 돌지 않는다", async () => {
+test("reject: 원격 저장소에 base 가 없으면 HOLD - worktree 를 만들지 않고 모델도 돌지 않는다", async () => {
   const w = sshWorld();
   const newBase = commit(w.local, { "b.txt": "b\n" }, "only-local");
   git(w.cand, ["checkout", "-q", "--detach", newBase]);
@@ -432,14 +432,14 @@ test("reject: 원격 저장소에 base 가 없으면 HOLD — worktree 를 만�
   assert.equal(existsSync(join(w.cand, "seen.json")), false);
 });
 
-test("reject: 두뇌가 실패하면 변경을 옮기지 않고 HOLD — 그래도 원격 worktree 는 지운다 · 연결 실패는 장소 고장(infraFailed)", async () => {
+test("reject: 모델이 실패하면 변경을 옮기지 않고 HOLD - 그래도 원격 worktree 는 지운다 · 연결 실패는 장소 고장(infraFailed)", async () => {
   const w = sshWorld();
   const r = await runOnSsh(w.app, { location: "far", runId: "run-1", base: w.base, candidateDir: w.cand, profile: brain({ cli: "fake-claude" }), task: { prompt: "MODE=error" } });
   assert.equal(r.outcome, "hold");
   assert.equal(r.brain?.outcome, "failed");
   assert.equal(r.cleaned, true);
   assert.equal(existsSync(remoteWt(w.remote)), false, "실패한 run 의 원격 worktree 가 남았다");
-  assert.equal(git(w.cand, ["status", "--porcelain"]).trim(), "", "실패한 두뇌의 변경이 옮겨졌다");
+  assert.equal(git(w.cand, ["status", "--porcelain"]).trim(), "", "실패한 모델의 변경이 옮겨졌다");
   const f = sshWorld({ fail: true });
   const down = await runOnSsh(f.app, { location: "far", runId: "run-1", base: f.base, candidateDir: f.cand, profile: brain({ cli: "fake-claude" }), task: { prompt: "MODE=ok" } });
   assert.deepEqual([down.outcome, down.infraFailed], ["hold", true]);
@@ -451,7 +451,7 @@ test("reject: 두뇌가 실패하면 변경을 옮기지 않고 HOLD — 그래�
   assert.equal(bad.outcome, "hold", "원격 작업공간 이름에 .. 가 들어갔다");
 });
 
-test("reject: 위임의 후보 검사도 프로젝트 실행 장소(docker) 안에서 돈다 — 무인 위임이 격리로 입장하고 검사는 이 PC 에서 도는 길이 없다", async () => {
+test("reject: 위임의 후보 검사도 프로젝트 실행 환경(docker) 안에서 돈다 - 무인 위임이 격리로 입장하고 검사는 이 PC 에서 도는 길이 없다", async () => {
   const bin = fakeBin(["docker"]);
   fakeBrainOnPath(bin.dir);
   const { app, project } = checkWorld(bin, tapScript({ pass: 3 }));
@@ -459,24 +459,24 @@ test("reject: 위임의 후보 검사도 프로젝트 실행 장소(docker) 안�
   saveBrain(app, { name: "boxed", kind: "claude-code", cli: "fake-claude", location: "box" }, "test");
   createBudget(app, { scope: "global", metric: "runs", window: "month", unlimited: true }, "test");
   createAgent(app, { name: "lead-box", projectId: project.id, role: "lead", brain: "boxed", reviewBrain: null, autoPickup: true, autoStart: false }, "test");
-  const work = createWork(app, { projectId: project.id, title: "한 줄 더하기", body: "MODE=ok" }, "test");
+  const work = createWork(app, { projectId: project.id, title: "한 줄 추가", body: "MODE=ok" }, "test");
   const r = await delegate(app, { workItemId: work.id, actor: "test", trigger: "human" });
   assert.equal(r.outcome, "candidate", `${r.outcome} ${r.hold ?? ""}`);
   const runs = runCalls(bin).map((c) => c.argv);
-  assert.equal(runs.length, 2, `docker run 이 두뇌·검사 두 번이어야 한다: ${JSON.stringify(runs.map((a) => a.slice(-3)))}`);
-  assert.ok(runs.some((a) => a.includes("fake-claude")), "두뇌가 컨테이너 안에서 돌지 않았다");
+  assert.equal(runs.length, 2, `docker run 이 모델·검사 두 번이어야 한다: ${JSON.stringify(runs.map((a) => a.slice(-3)))}`);
+  assert.ok(runs.some((a) => a.includes("fake-claude")), "모델이 컨테이너 안에서 돌지 않았다");
   assert.ok(runs.some((a) => a.slice(-3).join(" ") === "sh -c node tap.mjs"), "후보 검사가 컨테이너 안에서 돌지 않았다(이 PC 에서 돌았다)");
   // 장소 표를 읽을 수 없으면(격리라고 적힌 줄이 깨짐) 이 PC 로 넘어가 검사하지 않고 멈춘다.
   const work2 = createWork(app, { projectId: project.id, title: "또 한 줄", body: "MODE=ok" }, "test");
   app.db.exec("UPDATE exec_locations SET config = '{' WHERE name = 'box'");
   const before = runCalls(bin).length;
   const held = await delegate(app, { workItemId: work2.id, actor: "test", trigger: "human" });
-  assert.notEqual(held.outcome, "candidate", "실행 장소를 못 읽었는데 후보가 나왔다");
-  assert.equal(held.refs.checkState, undefined, "실행 장소를 못 읽었는데 검사했다");
-  assert.ok(runCalls(bin).length - before <= 1, "실행 장소를 못 읽었는데 검사가 docker 를 불렀다");
+  assert.notEqual(held.outcome, "candidate", "실행 환경을 못 읽었는데 후보가 나왔다");
+  assert.equal(held.refs.checkState, undefined, "실행 환경을 못 읽었는데 검사했다");
+  assert.ok(runCalls(bin).length - before <= 1, "실행 환경을 못 읽었는데 검사가 docker 를 불렀다");
 });
 
-test("reject: 무인 위임이 도는 사이 프로젝트 장소를 local 로 바꾸면 검사 직전에 다시 막힌다 — 허용 카드 없이 이 PC 에서 검사하지 않는다", async () => {
+test("reject: 무인 위임이 도는 사이 프로젝트 장소를 local 로 바꾸면 검사 직전에 다시 막힌다 - 허용 카드 없이 이 PC 에서 검사하지 않는다", async () => {
   const bin = fakeBin(["docker"]);
   fakeBrainOnPath(bin.dir);
   const { app, project } = checkWorld(bin, tapScript({ pass: 3 }));
@@ -487,7 +487,7 @@ test("reject: 무인 위임이 도는 사이 프로젝트 장소를 local 로 �
   // 대조군: 장소를 그대로 두면 무인 위임이 후보까지 간다(두뇌·검사 모두 컨테이너 안).
   const ok = await delegate(app, { workItemId: createWork(app, { projectId: project.id, title: "한 줄", body: "MODE=ok" }, "test").id, actor: "test", trigger: "auto" });
   assert.equal(ok.outcome, "candidate", `${ok.outcome} ${ok.hold ?? ""}`);
-  assert.equal(runCalls(bin).length, 2, "대조군의 두뇌·검사가 둘 다 컨테이너에서 돌지 않았다");
+  assert.equal(runCalls(bin).length, 2, "대조군의 모델·검사가 둘 다 컨테이너에서 돌지 않았다");
   const work = createWork(app, { projectId: project.id, title: "또 한 줄", body: "MODE=ok" }, "test");
   const started = (await beginDelegate(app, { workItemId: work.id, actor: "test", trigger: "auto" }));
   assert.equal(started.status, "running", started.hold ?? "");
@@ -495,9 +495,9 @@ test("reject: 무인 위임이 도는 사이 프로젝트 장소를 local 로 �
   setProjectLocation(app, project.id, "local", "test");
   const r = await started.done;
   assert.match(r.outcome, /^admission:/, `검사 직전 입장 조건을 다시 보지 않았다: ${r.outcome} ${r.hold ?? ""}`);
-  assert.ok(r.refs.commit, "두뇌가 끝나 후보 커밋까지 와야 한다(검사 직전 단계를 시험한다)");
+  assert.ok(r.refs.commit, "모델이 끝나 후보 커밋까지 와야 한다(검사 직전 단계를 시험한다)");
   assert.equal(r.refs.checkState, undefined, "허용 카드 없이 이 PC 에서 후보를 검사했다");
-  assert.equal(runCalls(bin).length, 3, "두뇌는 컨테이너에서 한 번 돌고 검사는 어디서도 돌지 않아야 한다");
+  assert.equal(runCalls(bin).length, 3, "모델은 컨테이너에서 한 번 돌고 검사는 어디서도 돌지 않아야 한다");
 });
 
 // 시험 전용 입장 검사 — 켜 두었을 때만, 검사 직전 재입장(runId 가 있는 요청)에서 다른 DB 연결로 장소를 바꿔 보려 한다.
@@ -507,7 +507,7 @@ registerAdmission("test-exec-mid-admission", (_app, r) => {
   return { ok: true };
 });
 
-test("reject: 검사 직전 재입장 검사와 감싸개 고르기 사이에 다른 연결이 장소를 local 로 바꾸지 못한다 — 한 덩어리(BEGIN IMMEDIATE)에서 읽는다", async () => {
+test("reject: 검사 직전 재입장 검사와 감싸개 고르기 사이에 다른 연결이 장소를 local 로 바꾸지 못한다 - 한 덩어리(BEGIN IMMEDIATE)에서 읽는다", async () => {
   const bin = fakeBin(["docker"]);
   fakeBrainOnPath(bin.dir);
   const { dir } = initRepo(projectFiles(tapScript({ pass: 3 })));
@@ -536,7 +536,7 @@ test("reject: 검사 직전 재입장 검사와 감싸개 고르기 사이에 �
     }
   };
   try {
-    const work = createWork(app, { projectId: project.id, title: "한 줄 더하기", body: "MODE=ok" }, "test");
+    const work = createWork(app, { projectId: project.id, title: "한 줄 추가", body: "MODE=ok" }, "test");
     const r = await delegate(app, { workItemId: work.id, actor: "test", trigger: "auto" });
     // 재입장은 두 번 — 후보 검사 준비(입장 + 장소·감싸개 고르기)와 실행 직전 beforeLaunch(ORB-145). 둘 다 한 덩어리 안이라 다른 연결의 쓰기는 막힌다.
     assert.equal(tries.length, 2, `검사 준비·실행 직전 재입장이 한 번씩 돌아야 한다: ${JSON.stringify(tries)}`);
@@ -551,7 +551,7 @@ test("reject: 검사 직전 재입장 검사와 감싸개 고르기 사이에 �
   other.prepare("UPDATE projects SET exec_location = 'local' WHERE id = ?").run(project.id);
 });
 
-test("reject: 두뇌가 끝난 뒤 검사 직전에 실행 장소를 못 읽으면 이 PC 로 넘어가지 않고 멈춘다(check-refused)", async () => {
+test("reject: 모델이 끝난 뒤 검사 직전에 실행 환경을 못 읽으면 이 PC 로 넘어가지 않고 멈춘다(check-refused)", async () => {
   const bin = fakeBin(["docker"]);
   fakeBrainOnPath(bin.dir);
   const { app, project } = checkWorld(bin, tapScript({ pass: 3 }));
@@ -560,18 +560,18 @@ test("reject: 두뇌가 끝난 뒤 검사 직전에 실행 장소를 못 읽으�
   saveBrain(app, { name: "here", kind: "claude-code", cli: "fake-claude", location: "local" }, "test");
   createBudget(app, { scope: "global", metric: "runs", window: "month", unlimited: true }, "test");
   createAgent(app, { name: "lead-here", projectId: project.id, role: "lead", brain: "here", reviewBrain: null, autoPickup: true, autoStart: false }, "test");
-  const work = createWork(app, { projectId: project.id, title: "한 줄 더하기", body: "MODE=ok" }, "test");
+  const work = createWork(app, { projectId: project.id, title: "한 줄 추가", body: "MODE=ok" }, "test");
   const started = (await beginDelegate(app, { workItemId: work.id, actor: "test", trigger: "human" }));
   assert.equal(started.status, "running", started.hold ?? "");
   app.db.exec("UPDATE exec_locations SET config = '{' WHERE name = 'box'");
   const r = await started.done;
   assert.equal(r.outcome, "check-refused", `${r.outcome} ${r.hold ?? ""}`);
-  assert.ok(r.refs.commit, "두뇌가 끝나 후보 커밋까지 와야 한다(검사 직전 단계를 시험한다)");
-  assert.equal(r.refs.checkState, undefined, "실행 장소를 못 읽었는데 이 PC 에서 검사했다");
-  assert.equal(runCalls(bin).length, 0, "실행 장소를 못 읽었는데 docker 를 불렀다");
+  assert.ok(r.refs.commit, "모델이 끝나 후보 커밋까지 와야 한다(검사 직전 단계를 시험한다)");
+  assert.equal(r.refs.checkState, undefined, "실행 환경을 못 읽었는데 이 PC 에서 검사했다");
+  assert.equal(runCalls(bin).length, 0, "실행 환경을 못 읽었는데 docker 를 불렀다");
 });
 
-test("reject: 위임 — 검사 직전 프로젝트 장소의 docker context 가 원격 엔진이면 이 PC·원격 어디서도 검사하지 않고 멈춘다(check-refused) · 엔진은 한 번만 묻는다(#59)", async () => {
+test("reject: 위임 - 검사 직전 프로젝트 장소의 docker context 가 원격 엔진이면 이 PC·원격 어디서도 검사하지 않고 멈춘다(check-refused) · 엔진은 한 번만 묻는다(#59)", async () => {
   const bin = fakeBin(["docker"], { docker: { contexts: { far: "ssh://dev@build.example.invalid" } } });
   fakeBrainOnPath(bin.dir);
   const { app, project } = checkWorld(bin, tapScript({ pass: 3 }));
@@ -580,10 +580,10 @@ test("reject: 위임 — 검사 직전 프로젝트 장소의 docker context 가
   saveBrain(app, { name: "here", kind: "claude-code", cli: "fake-claude", location: "local" }, "test");
   createBudget(app, { scope: "global", metric: "runs", window: "month", unlimited: true }, "test");
   createAgent(app, { name: "lead-far", projectId: project.id, role: "lead", brain: "here", reviewBrain: null, autoPickup: true, autoStart: false }, "test");
-  const work = createWork(app, { projectId: project.id, title: "한 줄 더하기", body: "MODE=ok" }, "test");
+  const work = createWork(app, { projectId: project.id, title: "한 줄 추가", body: "MODE=ok" }, "test");
   const r = await delegate(app, { workItemId: work.id, actor: "test", trigger: "human" });
   assert.equal(r.outcome, "check-refused", `${r.outcome} ${r.hold ?? ""}`);
-  assert.ok(r.refs.commit, "두뇌가 끝나 후보 커밋까지 와야 한다(검사 직전 단계를 시험한다)");
+  assert.ok(r.refs.commit, "모델이 끝나 후보 커밋까지 와야 한다(검사 직전 단계를 시험한다)");
   assert.equal(r.refs.checkState, undefined, "원격 엔진인데 검사했다");
   assert.match(JSON.stringify(r), /원격 docker 엔진/, "원격 엔진이라 멈췄다는 이유가 없다");
   assert.equal(bin.calls().filter((c) => c.tool === "docker" && c.argv.includes("run")).length, 0, "원격 엔진에 검사 컨테이너를 띄웠다");

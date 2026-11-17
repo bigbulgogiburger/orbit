@@ -18,7 +18,7 @@ after(cleanup);
 test("ORB-240 turning auto-pickup on after creation sticks on re-read and the next heartbeat raises a start card", async () => {
   assert.notEqual(workerOf("delegate"), undefined, "통합본에 위임 일꾼이 없다");
   const w = world(); // 만들 때 스스로 집기를 켜지 않은 리드
-  const item = createWork(w.app, { projectId: w.project.id, title: "맡길 일" }, "test");
+  const item = createWork(w.app, { projectId: w.project.id, title: "위임할 일" }, "test");
   await reconcile(w.app);
   assert.equal(listApprovals(w.app, { kind: "delegate-start", status: ["open"] }).length, 0, "준비: 꺼진 리드는 집지 않아야 한다");
   const a = getAgent(w.app, w.lead.id);
@@ -30,7 +30,7 @@ test("ORB-240 turning auto-pickup on after creation sticks on re-read and the ne
   assert.equal(getWork(w.app, item.id).status, "todo", "카드 적용 전인데 시작됐다");
 });
 
-test("ORB-240 only people who may manage the agent can flip it — a viewer gets 403 and sees canManageLook false", async () => {
+test("ORB-240 only people who may manage the agent can flip it - a viewer gets 403 and sees canManageLook false", async () => {
   const app = memApp();
   const ws = await serve(app);
   const owner = addPerson(app, { name: "주인" }, "test");
@@ -55,14 +55,14 @@ test("ORB-240 the agent page has the two switches for leads only, PATCHes with t
   assert.match(src, /await api\("PATCH", `\/api\/agents\/\$\{enc\(agent\.id\)\}`, \{ version: agent\.version, \.\.\.patch \}\);/);
   assert.match(src, /flip: \(v\) => void save\(v \? \{ autoPickup: true \} : \{ autoPickup: false, autoStart: false \}/, "스스로 집기를 꺼도 바로 시작이 남는다");
   assert.match(src, /disabled: why !== null \|\| busy \|\| \(!agent\.autoPickup && !agent\.autoStart\)/, "스스로 집기 없이 바로 시작을 켤 수 있다");
-  assert.match(src, /바꿀 권한이 없어요 — 이 프로젝트의 관리자나 전체 owner 가 켤 수 있어요/);
+  assert.match(src, /바꿀 권한이 없어요 - 이 프로젝트의 관리자나 전체 owner 가 켤 수 있어요/);
   assert.match(src, /<Checkbox id=\{r\.id\}[^>]*checked=\{r\.on\} disabled=\{r\.disabled\} onCheckedChange=/);
   assert.match(src, /if \(isConflict\(e\)\) setConflict\(true\);/);
   // 리드가 아니면 지금처럼 이유 글만.
   assert.match(src, /\["스스로 집기", \(a\.autoPickup \? "켬" : "끔"\) \+ pickupHint\]/);
 });
 
-test("ORB-240 Codex r1·r2 — a switch save (version bump) keeps unsaved instructions, my own save is not a conflict, someone else's change while I type is", () => {
+test("ORB-240 Codex r1·r2 - a switch save (version bump) keeps unsaved instructions, my own save is not a conflict, someone else's change while I type is", () => {
   const src = readFileSync(new URL("../../ui/src/pages/org.tsx", import.meta.url), "utf8");
   assert.match(src, /<InstructionsEditor key=\{a\.id\} agent=\{a\} refresh=\{refresh\} \/>/, "편집기가 판마다 다시 그려져 쓰던 글이 사라진다");
   assert.match(src, /const next = syncInstructions\(\{ base, text \}, server\);/);

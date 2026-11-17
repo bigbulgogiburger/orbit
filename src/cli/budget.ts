@@ -18,11 +18,11 @@ const STATE_TEXT: Readonly<Record<BudgetView["state"], string>> = {
   unlimited: "무제한",
   ok: "여유",
   soft: "soft 도달",
-  hard: "한도 — 멈춤",
+  hard: "한도 - 멈춤",
   over: "한도 넘음(알림만)",
-  unpriced: "가격 모름 — 막힘",
-  "unknown-usage": "사용량 모름 — 창 끝까지 못 셈",
-  unsettled: "미정산 run — 막힘",
+  unpriced: "가격 모름 - 막힘",
+  "unknown-usage": "사용량 모름 - 창 끝까지 못 셈",
+  unsettled: "미정산 run - 막힘",
 };
 
 function actorOf(): string {
@@ -42,7 +42,7 @@ async function budgetMain(sub: string | undefined, rest: readonly string[], io: 
   const json = p.flags.json === true;
   const show = (value: unknown, text: string): void => io.out(json ? `${JSON.stringify(value, null, 2)}\n` : `${text}\n`);
   if ((sub === "set" || sub === "rm") && !humanAtTerminal(io)) {
-    io.err("거절됨: 예산은 사람이 터미널에서 직접 바꿔요 — 에이전트·파이프로는 바꾸지 않아요(웹 화면에서도 할 수 있어요)\n");
+    io.err("거절됨: 예산은 사람이 터미널에서 직접 바꿔요 - 에이전트·파이프로는 바꾸지 않아요(웹 화면에서도 할 수 있어요)\n");
     return EXIT.refused;
   }
   const app = openApp(home, io.env);
@@ -51,7 +51,7 @@ async function budgetMain(sub: string | undefined, rest: readonly string[], io: 
       case "list": {
         const o = budgetOverview(app);
         const lines = o.policies.map(policyLine);
-        if (o.unset.global) lines.unshift(`예산 미설정(위임 막힘) — 전체 정책이 없어요${o.unset.projects.length > 0 ? `. 정책 없는 프로젝트: ${o.unset.projects.map((x) => x.name).join(", ")}` : ""}`);
+        if (o.unset.global) lines.unshift(`예산 미설정(위임 막힘) - 전체 정책이 없어요${o.unset.projects.length > 0 ? `. 정책 없는 프로젝트: ${o.unset.projects.map((x) => x.name).join(", ")}` : ""}`);
         show(o, lines.length === 0 ? "정책이 없다" : lines.join("\n"));
         return EXIT.ok;
       }

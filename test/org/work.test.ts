@@ -97,7 +97,7 @@ test("reject: 사람이 todo·blocked·backlog 에서 바로 done 으로 못 간
   }
 });
 
-test("reject: 진행 중(in_progress) 일감은 transitionWork 로 todo·done·cancelled 어디로도 빼낼 수 없다", () => {
+test("reject: 진행 중(in_progress) 이슈는 transitionWork 로 todo·done·cancelled 어디로도 빼낼 수 없다", () => {
   const { app, P, agent } = setup();
   const w = createWork(app, { projectId: P, title: "w" }, "x");
   bring(app, w.id, "in_progress", agent);
@@ -105,13 +105,13 @@ test("reject: 진행 중(in_progress) 일감은 transitionWork 로 todo·done·c
   assert.equal(getWork(app, w.id).checkoutRunId, RUN_A);
 });
 
-test("reject: 새 일감은 backlog·todo 로만 시작한다 — in_progress·done 으로 만들 수 없다", () => {
+test("reject: 새 이슈는 backlog·todo 로만 시작한다 - in_progress·done 으로 만들 수 없다", () => {
   const { app, P } = setup();
   for (const status of ["in_progress", "done", "in_review", "blocked", "nope"]) throwsCode(() => createWork(app, { projectId: P, title: "w", status }, "x"), "BAD_INPUT", status);
   assert.equal(createWork(app, { projectId: P, title: "w", status: "backlog" }, "x").status, "backlog");
 });
 
-test("transitionWork: 전이 표 안의 길은 된다 — 완료는 해결 시각을 찍고, 다시 열면 지운다", () => {
+test("transitionWork: 전이 표 안의 길은 된다 - 완료는 해결 시각을 찍고, 다시 열면 지운다", () => {
   const { app, P, agent } = setup();
   const w = createWork(app, { projectId: P, title: "w" }, "x");
   bring(app, w.id, "done", agent);
@@ -121,7 +121,7 @@ test("transitionWork: 전이 표 안의 길은 된다 — 완료는 해결 시�
   throwsCode(() => transitionWork(app, w.id, "finished", "x"), "BAD_INPUT", "없는 상태");
 });
 
-test("transitionWork: 취소도 해결 시각을 찍는다(완료·취소면 해결 시각) — 다시 backlog 로 살리면 지운다", () => {
+test("transitionWork: 취소도 해결 시각을 찍는다(완료·취소면 해결 시각) - 다시 backlog 로 살리면 지운다", () => {
   const { app, P } = setup();
   const w = createWork(app, { projectId: P, title: "w" }, "x");
   const c = transitionWork(app, w.id, "cancelled", "x");
@@ -132,7 +132,7 @@ test("transitionWork: 취소도 해결 시각을 찍는다(완료·취소면 해
 
 // ── 체크아웃 ─────────────────────────────────────────
 
-test("checkoutWork: todo 이고 아무도 안 집었을 때만 — 두 번째 체크아웃은 null 이고 첫 run 이 그대로 쥔다", () => {
+test("checkoutWork: todo 이고 아무도 안 집었을 때만 - 두 번째 체크아웃은 null 이고 첫 run 이 그대로 쥔다", () => {
   const { app, P, agent, agent2 } = setup();
   const w = createWork(app, { projectId: P, title: "w" }, "x");
   const got = checkoutWork(app, w.id, RUN_A, agent);
@@ -148,7 +148,7 @@ test("checkoutWork: todo 이고 아무도 안 집었을 때만 — 두 번째 �
   assert.equal(now.version, got.version);
 });
 
-test("reject: checkoutWork 는 todo 가 아닌 일감(backlog·blocked·in_review·done·cancelled)·없는 일감에 null", () => {
+test("reject: checkoutWork 는 todo 가 아닌 이슈(backlog·blocked·in_review·done·cancelled)·없는 이슈에 null", () => {
   const { app, P, agent } = setup();
   for (const s of ["backlog", "blocked", "in_review", "done", "cancelled"] as const) {
     const w = createWork(app, { projectId: P, title: s }, "x");
@@ -159,7 +159,7 @@ test("reject: checkoutWork 는 todo 가 아닌 일감(backlog·blocked·in_revie
   assert.equal(checkoutWork(app, "work-zz-00000000", RUN_B, agent), null);
 });
 
-test("checkoutWork: 이미 담당이 정해진 일감은 담당을 바꾸지 않는다", () => {
+test("checkoutWork: 이미 담당이 정해진 이슈는 담당을 바꾸지 않는다", () => {
   const { app, P, agent, agent2 } = setup();
   const w = createWork(app, { projectId: P, title: "w", assigneeAgentId: agent2 }, "x");
   const got = checkoutWork(app, w.id, RUN_A, agent2);
@@ -168,7 +168,7 @@ test("checkoutWork: 이미 담당이 정해진 일감은 담당을 바꾸지 않
   assert.equal(checkoutWork(app, w2.id, RUN_B, agent)?.assigneeAgentId, agent);
 });
 
-test("checkoutWork 경합: 같은 디스크 DB 를 연 두 실행(연결)이 같은 일감을 집으면 하나만 성공한다", () => {
+test("checkoutWork 경합: 같은 디스크 DB 를 연 두 실행(연결)이 같은 이슈를 집으면 하나만 성공한다", () => {
   const home = mkdtempSync(join(tmpdir(), "orbit-org-work-"));
   homes.push(home);
   const dbA = openDb(home);
@@ -182,13 +182,13 @@ test("checkoutWork 경합: 같은 디스크 DB 를 연 두 실행(연결)이 같
   const a = checkoutWork(appA, w.id, RUN_A, agent);
   const b = checkoutWork(appB, w.id, RUN_B, agent2);
   assert.ok(a !== null);
-  assert.equal(b, null, "두 번째 실행도 같은 일감을 집었다");
+  assert.equal(b, null, "두 번째 실행도 같은 이슈를 집었다");
   assert.equal(getWork(appB, w.id).checkoutRunId, RUN_A);
   dbA.close();
   dbB.close();
 });
 
-test("reject: finishCheckout 은 쥔 run 만 — 다른 run 은 CONFLICT 이고 일감은 그대로 진행 중", () => {
+test("reject: finishCheckout 은 쥔 run 만 - 다른 run 은 CONFLICT 이고 이슈는 그대로 진행 중", () => {
   const { app, P, agent } = setup();
   const w = createWork(app, { projectId: P, title: "w" }, "x");
   bring(app, w.id, "in_progress", agent);
@@ -203,7 +203,7 @@ test("reject: finishCheckout 은 쥔 run 만 — 다른 run 은 CONFLICT 이고 
   assert.equal(getWork(app, w.id).status, "blocked");
 });
 
-test("reject: 체크아웃한 적 없는 일감은 finishCheckout 할 수 없다(아무 run 이름으로도)", () => {
+test("reject: 체크아웃한 적 없는 이슈는 finishCheckout 할 수 없다(아무 run 이름으로도)", () => {
   const { app, P } = setup();
   const w = createWork(app, { projectId: P, title: "w" }, "x");
   throwsCode(() => finishCheckout(app, w.id, RUN_A, "in_review", "x"), "CONFLICT");
@@ -212,7 +212,7 @@ test("reject: 체크아웃한 적 없는 일감은 finishCheckout 할 수 없다
 
 // ── 위임 깊이 ─────────────────────────────────────────
 
-test("createWork: 일감 나누기는 3단계까지 — 4단계째는 CONFLICT 이고 남지 않는다", () => {
+test("createWork: 이슈 나누기는 3단계까지 - 4단계째는 CONFLICT 이고 남지 않는다", () => {
   const { app, P } = setup();
   assert.equal(MAX_DELEGATION_DEPTH, 3);
   const w1 = createWork(app, { projectId: P, title: "1" }, "x");
@@ -224,7 +224,7 @@ test("createWork: 일감 나누기는 3단계까지 — 4단계째는 CONFLICT �
   assert.equal(createWork(app, { projectId: P, title: "2'", parentId: w1.id }, "x").parentId, w1.id, "형제는 된다");
 });
 
-test("reject: 상위 일감은 같은 프로젝트여야 하고(BAD_INPUT), 없는 상위·프로젝트·목표·담당은 NOT_FOUND", () => {
+test("reject: 상위 이슈는 같은 프로젝트여야 하고(BAD_INPUT), 없는 상위·프로젝트·목표·담당은 NOT_FOUND", () => {
   const { app, P, Q } = setup();
   const inQ = createWork(app, { projectId: Q, title: "q" }, "x");
   throwsCode(() => createWork(app, { projectId: P, title: "p", parentId: inQ.id }, "x"), "BAD_INPUT", "다른 프로젝트 상위");
@@ -235,7 +235,7 @@ test("reject: 상위 일감은 같은 프로젝트여야 하고(BAD_INPUT), 없�
   assert.equal(listWork(app, { projectId: P }).length, 0);
 });
 
-test("reject: 같은 외부 일감(프로젝트·출처·참조)을 두 번 가져오지 않는다", () => {
+test("reject: 같은 외부 이슈(프로젝트·출처·참조)을 두 번 가져오지 않는다", () => {
   const { app, P, Q } = setup();
   createWork(app, { projectId: P, title: "issue 1", source: "gitlab", externalRef: "group/repo#1" }, "x");
   throwsCode(() => createWork(app, { projectId: P, title: "again", source: "gitlab", externalRef: "group/repo#1" }, "x"), "CONFLICT");
@@ -254,7 +254,7 @@ test("reject: SQL 로 바로 고쳐도 in_progress ⇔ checkout_run_id 규칙(DB
   assert.throws(
     () => run(app.db, "INSERT INTO work_items (id, project_id, title, status, created_at, updated_at) VALUES ('work-x-00000000', ?, 't', 'in_progress', ?, ?)", P, at, at),
     /CHECK/,
-    "run 없는 진행 중 일감 넣기",
+    "run 없는 진행 중 이슈 넣기",
   );
   bring(app, w.id, "in_progress", agent);
   assert.throws(() => run(app.db, "UPDATE work_items SET checkout_run_id = NULL WHERE id = ?", w.id), /CHECK/, "진행 중인데 run 지우기");
@@ -267,7 +267,7 @@ test("reject: SQL 로 바로 고쳐도 in_progress ⇔ checkout_run_id 규칙(DB
 
 // ── version 맞춤 ──────────────────────────────────────
 
-test("reject: updateWork 는 낡은 version 을 CONFLICT 로 막고 지금 version 을 알려 준다 — 체크아웃도 version 을 올린다", () => {
+test("reject: updateWork 는 낡은 version 을 CONFLICT 로 막고 지금 version 을 알려 준다 - 체크아웃도 version 을 올린다", () => {
   const { app, P, agent } = setup();
   const w = createWork(app, { projectId: P, title: "처음" }, "x");
   const u = updateWork(app, w.id, w.version, { title: "화면 A", priority: "P1" }, "x");
@@ -309,8 +309,8 @@ test("listWork: 우선순위 순(P1 먼저)으로, 상태·프로젝트로 거�
 
 function incidentWorld() {
   const app = orgApp();
-  const p = createProject(app, { name: "관측" }, "test");
-  const make = (kind: "incident" | "task", status: "todo" | "backlog" = "todo") => createWork(app, { projectId: p.id, title: `${kind} 일감`, kind, status }, "observe");
+  const p = createProject(app, { name: "모니터링" }, "test");
+  const make = (kind: "incident" | "task", status: "todo" | "backlog" = "todo") => createWork(app, { projectId: p.id, title: `${kind} 이슈`, kind, status }, "observe");
   return { app, make };
 }
 
@@ -323,11 +323,11 @@ test("ORB-184 사람이 todo 인 incident 를 done 으로 옮기면 해결 시�
   assert.ok(actionsOf(app, w.id).includes("work.transition"));
 });
 
-test("ORB-184 전이 표는 그대로다 — 예외는 표가 아니라 그 한 줄에만 있다", () => {
+test("ORB-184 전이 표는 그대로다 - 예외는 표가 아니라 그 한 줄에만 있다", () => {
   assert.deepEqual(TRANSITIONS.todo, ["backlog", "blocked", "cancelled"]);
 });
 
-test("ORB-184 reject: 일반 일감(task)은 사람이 불러도 todo→done 이 안 된다", () => {
+test("ORB-184 reject: 일반 이슈(task)은 사람이 불러도 todo→done 이 안 된다", () => {
   const { app, make } = incidentWorld();
   const w = make("task");
   throwsCode(() => transitionWork(app, w.id, "done", "person:psn-1"), "CONFLICT");

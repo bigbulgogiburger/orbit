@@ -48,7 +48,7 @@ const once = (m: Map<string, unknown>, name: string, what: string): void => {
 };
 
 export function registerAdmission(name: string, fn: AdmissionCheck): void {
-  once(admissions, name, "입장 검사");
+  once(admissions, name, "사전 검사");
   admissions.set(name, fn);
 }
 
@@ -75,11 +75,11 @@ type OpsBrain = {
   run: (app: App, r: { agentId: string; runId: string; prompt: string }) => Promise<OpsBrainReply>;
 };
 let opsBrain: OpsBrain | undefined;
-export const registerOpsBrain = (fn: OpsBrain): void => { if (opsBrain) throw new Error("관측 두뇌가 이미 있어요"); opsBrain = fn; };
+export const registerOpsBrain = (fn: OpsBrain): void => { if (opsBrain) throw new Error("모니터링 모델이 이미 있어요"); opsBrain = fn; };
 export const operationsBrain = (): OpsBrain | undefined => opsBrain;
 type OpsWake = { begin(app: App, r: { projectId: string; agentId: string; workItemId: string; version: number; runId: string; trigger: "human" | "auto" }): string | null; end(app: App, id: string, outcome: string): void };
 let opsWake: OpsWake | undefined;
-export const registerOpsWake = (fn: OpsWake): void => { if (opsWake) throw new Error("관측 점유가 이미 있어요"); opsWake = fn; };
+export const registerOpsWake = (fn: OpsWake): void => { if (opsWake) throw new Error("모니터링 점유가 이미 있어요"); opsWake = fn; };
 export const operationsWake = (): OpsWake | undefined => opsWake;
 
 /** 이 이름의 입장 검사가 등록돼 있는가 — 시험에서 빠진 필수 검사만 대역으로 채울 때 쓴다. */
@@ -91,7 +91,7 @@ export function admit(app: App, r: AdmissionRequest): Admission {
   if (typeof r?.kind !== "string" || !Object.hasOwn(REQUIRED_ADMISSIONS, r.kind)) return { ok: false, code: "ADMISSION_BAD_KIND", reason: `모르는 일 종류예요: ${String(r?.kind)}` };
   if (r.trigger !== "human" && r.trigger !== "auto") return { ok: false, code: "ADMISSION_BAD_KIND", reason: `모르는 시작 주체예요: ${String(r.trigger)}` };
   const missing = REQUIRED_ADMISSIONS[r.kind].filter((n) => !admissions.has(n));
-  if (missing.length > 0) return { ok: false, code: "ADMISSION_MISSING", reason: `필수 입장 검사가 없어요: ${missing.join(", ")} — 그 기능이 붙기 전에는 시작하지 않아요` };
+  if (missing.length > 0) return { ok: false, code: "ADMISSION_MISSING", reason: `필수 사전 검사가 없어요: ${missing.join(", ")} - 그 기능이 붙기 전에는 시작하지 않아요` };
   for (const [name, fn] of admissions) {
     let a: Admission;
     try {
@@ -262,7 +262,7 @@ export function registerCheckWrapper(fn: CheckWrapper): void {
 export const checkWrapperFor = (app: App, projectId: string): CheckWrap | undefined => (checkWrapper === null ? undefined : checkWrapper(app, projectId));
 
 export function registerLocationCheck(fn: LocationCheck): void {
-  if (locationCheck !== null) throw new Error("같은 이름의 실행 장소 검사가 있어요");
+  if (locationCheck !== null) throw new Error("같은 이름의 실행 환경 검사가 있어요");
   locationCheck = fn;
 }
 
@@ -271,7 +271,7 @@ export function registerLocationCheck(fn: LocationCheck): void {
 type LocationEngine = (app: App, location: string) => boolean | null;
 let locationEngine: LocationEngine | null = null;
 export function registerLocationEngine(fn: LocationEngine): void {
-  if (locationEngine !== null) throw new Error("같은 이름의 장소 엔진 검진이 있어요");
+  if (locationEngine !== null) throw new Error("같은 이름의 장소 엔진 헬스 체크가 있어요");
   locationEngine = fn;
 }
 export const locationEngineOf = (app: App, location: string): boolean | null => (locationEngine === null ? null : locationEngine(app, location));
@@ -329,7 +329,7 @@ export type WorkExportOrigin = "observe" | "chat";
 type WorkExporter = (app: App, workId: string, origin: WorkExportOrigin) => void;
 let workExporter: WorkExporter | undefined;
 export function registerWorkExporter(fn: WorkExporter): void {
-  if (workExporter) throw new Error("일감 내보내기 중복");
+  if (workExporter) throw new Error("이슈 내보내기 중복");
   workExporter = fn;
 }
 export const exportNewWork = (app: App, workId: string, origin: WorkExportOrigin): void => workExporter?.(app, workId, origin);

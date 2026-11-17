@@ -13,14 +13,14 @@ export type BrainCatalog = { kinds: BrainKindOption[]; vault: VaultState };
 export type AuthChoice = { mode: BrainAuthMode; disabled: boolean; reason: string | null };
 export type LoginView = BrainChip & { hint: string | null };
 
-export const OWNER_ONLY_REASON = "전체 owner 만 두뇌를 만들고 고치고 지울 수 있어요";
-export const NEED_BRAIN = "먼저 두뇌를 연결해 주세요.";
+export const OWNER_ONLY_REASON = "전체 owner 만 모델을 만들고 고치고 지울 수 있어요";
+export const NEED_BRAIN = "먼저 모델을 연결해 주세요.";
 /** 연결 확인을 아직 안 한 두뇌 — 홈 첫 세팅·두뇌 화면이 같은 말(ORB-329 20). */
 export const PROBE_NOT_YET = "연결 확인 필요";
 /** 두뇌가 없어 에이전트를 못 만들 때 — 홈·조직도·만들기 창 두 탭이 같은 말과 같은 단추를 쓴다(ORB-294 B-30·S31). */
-export const AGENT_NEED_BRAIN = "에이전트는 두뇌가 있어야 만들 수 있어요 — 먼저 두뇌를 연결해 주세요.";
-export const BRAIN_LINK = "두뇌 연결하러 가기";
-export const NEED_TOOL_BLOCK_BRAIN = "쓸 수 있는 두뇌가 없어요 — Claude Code·Codex·API 두뇌 중 하나를 연결해 주세요.";
+export const AGENT_NEED_BRAIN = "에이전트는 모델이 있어야 만들 수 있어요 - 먼저 모델을 연결해 주세요.";
+export const BRAIN_LINK = "모델 연결하러 가기";
+export const NEED_TOOL_BLOCK_BRAIN = "쓸 수 있는 모델이 없어요 - Claude Code·Codex·API 모델 중 하나를 연결해 주세요.";
 export const BRAIN_NAME_RE = /^[a-z][a-z0-9_-]{0,39}$/;
 export const MODEL_CUSTOM = "__custom__";
 const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -63,7 +63,7 @@ export const pickBrain = (current: string, list: Brain[]): string => (list.some(
 
 /** 저장소를 고치는 역할(담당·구현) — 쓰기 가능(workspace-write) 두뇌여야 한다(ORB-312 3). */
 export const WRITE_ROLES: readonly string[] = ["lead", "builder"];
-export const AGENT_PICK_BRAIN = "두뇌를 골라 주세요 — 담당·구현은 쓰기 가능하고 연결 확인을 통과한 두뇌가 맞아요";
+export const AGENT_PICK_BRAIN = "모델을 골라 주세요 - 담당·구현은 쓰기 가능하고 연결 확인을 통과한 모델이 맞아요";
 /**
  * 에이전트 만들기의 두뇌 기본값(ORB-312 3) — 사람이 연결 확인을 통과시킨(pass·warn) 두뇌 중에서, 담당·구현이면 쓰기 가능한 것.
  * 맞는 것이 없으면 빈 글자 — 이름 순 첫 두뇌(읽기만·연결 미확인일 수 있다)로 말없이 잡지 않고 사람이 고르게 한다.
@@ -79,7 +79,7 @@ export function brainGone(raw: unknown, name: string): boolean {
   return readBrains(raw) !== null && !pickableBrains(raw).some((b) => b.name === name);
 }
 
-export const UNSUPPORTED_BRAIN = "더 지원하지 않는 종류의 두뇌예요 — 두뇌를 다시 골라 주세요";
+export const UNSUPPORTED_BRAIN = "더 지원하지 않는 종류의 모델이에요 - 모델을 다시 골라 주세요";
 /** 에이전트의 두뇌가 목록에 지원 끝남(unsupported)으로 왔는가(ORB-208) — 목록에 그 이름이 아예 없으면(못 찾음) false. */
 export function brainUnsupported(raw: unknown, name: string): boolean {
   const b = (readBrains(raw) ?? []).find((x) => x.name === name);
@@ -101,7 +101,7 @@ export const authModeOf = (b: Brain): BrainAuthMode | null => (isAuthMode(b.auth
 
 const AUTH_CHIP: Record<BrainAuthMode, BrainChip> = {
   "cli-login": { sym: "●", text: "이 PC 로그인", tone: "muted" },
-  "vault-key": { sym: "◆", text: "API 키 · 금고", tone: "muted" },
+  "vault-key": { sym: "◆", text: "API 키 · 시크릿 저장소", tone: "muted" },
   env: { sym: "$", text: "환경변수", tone: "muted" },
 };
 
@@ -130,9 +130,9 @@ const KEY_CHIP: Record<KeyState, BrainChip> = {
 export const keyChip = (s: KeyState): BrainChip => KEY_CHIP[s];
 
 const KEY_EDIT_TEXT: Record<KeyState, string> = {
-  present: "저장된 키 있음 — 바꾸려면 새 키를 넣으세요",
-  absent: "저장된 키가 없어요 — 키를 넣어 주세요",
-  unknown: "키가 있는지 확인하지 못했어요 — 새 키를 넣으면 바뀌어요",
+  present: "저장된 키 있음 - 바꾸려면 새 키를 넣으세요",
+  absent: "저장된 키가 없어요 - 키를 넣어 주세요",
+  unknown: "키가 있는지 확인하지 못했어요 - 새 키를 넣으면 바뀌어요",
 };
 export const keyEditText = (s: KeyState): string => KEY_EDIT_TEXT[s];
 
@@ -203,7 +203,7 @@ export function readBrainKinds(raw: unknown): BrainCatalog {
   const o = isRecord(raw) ? raw : {};
   const v = isRecord(o.vault) ? o.vault : {};
   const ok = v.ok === true;
-  const vault: VaultState = { ok, reason: ok ? "" : typeof v.reason === "string" && v.reason !== "" ? v.reason : "금고 상태를 확인하지 못했어요." };
+  const vault: VaultState = { ok, reason: ok ? "" : typeof v.reason === "string" && v.reason !== "" ? v.reason : "시크릿 저장소 상태를 확인하지 못했어요." };
   const kinds: BrainKindOption[] = [];
   for (const k of Array.isArray(o.kinds) ? o.kinds : []) {
     if (!isRecord(k) || typeof k.kind !== "string" || k.kind === "") continue;
@@ -296,10 +296,10 @@ export type BrainFormCheck = {
 /** 보내기 전에 막을 까닭 하나(쉬운 말), 없으면 null. 최종 판정은 서버다. */
 export function brainFormProblem(c: BrainFormCheck): string | null {
   if (!BRAIN_NAME_RE.test(c.name)) return "이름은 영어 소문자로 시작하고, 소문자·숫자·-·_ 로 40자까지 써요";
-  if (!c.isEdit && c.taken.includes(c.name)) return "같은 이름의 두뇌가 있어요 — 다른 이름을 써 주세요";
+  if (!c.isEdit && c.taken.includes(c.name)) return "같은 이름의 모델이 있어요 - 다른 이름을 써 주세요";
   if (c.mode === null) return "로그인 방식을 골라 주세요";
   if (c.mode === "vault-key") {
-    if (!c.vaultOk && (c.keyFilled || c.storedMode !== "vault-key")) return "금고를 쓸 수 없어요 — 다른 로그인 방식을 골라 주세요";
+    if (!c.vaultOk && (c.keyFilled || c.storedMode !== "vault-key")) return "시크릿 저장소를 쓸 수 없어요 - 다른 로그인 방식을 골라 주세요";
     if (!c.keyFilled && c.storedMode !== "vault-key") return "API 키를 넣어 주세요";
   }
   if (c.mode === "env") {
@@ -402,14 +402,14 @@ const statusOf = (err: unknown): unknown => (typeof err === "object" && err !== 
 export function brainErrorText(err: unknown): string {
   const message = err instanceof Error ? err.message : "";
   if (message !== "" && !GENERIC_ERROR.test(message)) return message;
-  if (statusOf(err) === 503) return "금고를 쓸 수 없어요 — 잠시 뒤 다시 해 주세요";
+  if (statusOf(err) === 503) return "시크릿 저장소를 쓸 수 없어요 - 잠시 뒤 다시 해 주세요";
   return message || "저장하지 못했어요";
 }
 
 /** 두뇌 지우기 거절. 409 는 쓰는 에이전트가 있다는 뜻이고 서버 문장(이름·남은 수)을 그대로 보인다. */
 export function brainDeleteErrorText(err: unknown): string {
   const message = err instanceof Error ? err.message : "";
-  if (statusOf(err) === 409 && (message === "" || GENERIC_ERROR.test(message))) return "이 두뇌를 쓰는 에이전트가 있어 지울 수 없어요 — 에이전트의 두뇌를 먼저 바꿔 주세요";
+  if (statusOf(err) === 409 && (message === "" || GENERIC_ERROR.test(message))) return "이 모델을 쓰는 에이전트가 있어 지울 수 없어요 - 에이전트의 모델을 먼저 바꿔 주세요";
   return brainErrorText(err);
 }
 
@@ -420,7 +420,7 @@ export function brainDeleteErrorText(err: unknown): string {
 export function keyRejectText(err: unknown, secret: string): string {
   const why = err instanceof Error ? brainErrorText(err) : "";
   const safe = why !== "" && (secret === "" || !why.includes(secret));
-  return `두뇌는 저장했어요. 키는 받지 않았어요${safe ? `: ${why.replace(/[.。]\s*$/, "")}` : ""}. 키를 다시 넣고 「키 저장」을 누르면 키만 보내요.`; // 실제 단추 이름(ORB-320 5)
+  return `모델은 저장했어요. 키는 받지 않았어요${safe ? `: ${why.replace(/[.。]\s*$/, "")}` : ""}. 키를 다시 넣고 「키 저장」을 누르면 키만 보내요.`; // 실제 단추 이름(ORB-320 5)
 }
 
 /** codex 의 'Windows 샌드박스' 고르기 칸은 Orbit 이 Windows 에서 돌 때만 쓸모 있다(ORB-241). 모르는 OS 면 숨긴다 — 이미 고른 '격리 약함'은 표지로 따로 보인다. */
@@ -430,7 +430,7 @@ export const WINDOWS_SANDBOX_OPTIONS: [value: "user" | "unelevated", label: stri
   ["user", "내 Codex 설정 그대로(기본)"],
   ["unelevated", "관리자 설정 없이(격리 약함)"],
 ];
-export const WINDOWS_SANDBOX_HINT = "Windows 에서 codex 가 쓰는 샌드박스예요. '관리자 설정 없이'는 관리자 권한 설치 없이 돌지만 격리가 약해서, Orbit 의 격리 실행 장소로 치지 않아요.";
+export const WINDOWS_SANDBOX_HINT = "Windows 에서 codex 가 쓰는 샌드박스예요. '관리자 설정 없이'는 관리자 권한 설치 없이 돌지만 격리가 약해서, Orbit 의 격리 실행 환경으로 치지 않아요.";
 
 /**
  * 환경변수 방식 두뇌의 서버 거절이 '변수 이름' 칸의 문제면 그 칸 아래에 보일 글(ORB-329 21), 아니면 null(지금처럼 창 아래).
@@ -438,7 +438,7 @@ export const WINDOWS_SANDBOX_HINT = "Windows 에서 codex 가 쓰는 샌드박�
  */
 export function envRejectText(text: string, envName: string, keyEnv: string | null): string | null {
   const t = text.trim();
-  const about = (envName !== "" && t.startsWith(`${envName}:`)) || /두뇌·검사 프로그램에 넘기지 않아요|모델 제공자 키\(예:|Claude Code 두뇌·리뷰 에이전트에만 넘길 수 있어요/.test(t); // GUARD:orb329-env-field
+  const about = (envName !== "" && t.startsWith(`${envName}:`)) || /(?:두뇌|모델)·검사 프로그램에 넘기지 않아요|모델 제공자 키\(예:|Claude Code (?:두뇌|모델)·리뷰 에이전트에만 넘길 수 있어요/.test(t); // GUARD:orb329-env-field
   if (!about) return null;
   const body = envName !== "" && t.startsWith(`${envName}:`) ? t.slice(envName.length + 1).trim() : t;
   return keyEnv === null ? body : body.replace(/\(예: [A-Z_·]+\)/, `(예: ${keyEnv})`);

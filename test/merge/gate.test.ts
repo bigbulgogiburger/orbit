@@ -14,7 +14,7 @@ import { decide, mergeWorld, oidOf, gateOf, throwsCode, web } from "./helpers.ts
 
 after(cleanup);
 
-test("검사·AI 리뷰·적용된 승인이 다 있으면 PASS → 사람이 병합하면 main 이 병합 커밋으로(부모 base·head, tree = head tree), 다시 보면 합칠 것 없음", async () => {
+test("검사·AI 리뷰·적용된 승인이 다 있으면 PASS → 사람이 merge 하면 main 이 merge 커밋으로(부모 base·head, tree = head tree), 다시 보면 합칠 것 없음", async () => {
   const w = await mergeWorld();
   (await decide(w));
   const g = (await gateOf(w));
@@ -40,7 +40,7 @@ test("검사·AI 리뷰·적용된 승인이 다 있으면 PASS → 사람이 �
   assert.equal(again.recentMerges[0]?.newOid, r.newOid);
 });
 
-test("reject: viewer·구성원 아닌 approver·다른 프로젝트 owner 는 병합 403 이고 아무것도 바꾸지 않는다", async () => {
+test("reject: viewer·구성원 아닌 approver·다른 프로젝트 owner 는 merge 403 이고 아무것도 바꾸지 않는다", async () => {
   const w = await mergeWorld();
   (await decide(w));
   const g = (await gateOf(w));
@@ -61,7 +61,7 @@ test("reject: viewer·구성원 아닌 approver·다른 프로젝트 owner 는 �
   assert.ok((await mergeNow(w.app, { projectId: w.projectId, path: w.path, person: member, seenGateHash: g.gateHash, via: web })).newOid);
 });
 
-test("reject: 본 판정 해시가 다르거나 없으면 병합하지 않는다(409·400)", async () => {
+test("reject: 본 판정 해시가 다르거나 없으면 merge 하지 않는다(409·400)", async () => {
   const w = await mergeWorld();
   (await decide(w));
   (await throwsCode(async () => (await mergeNow(w.app, { projectId: w.projectId, path: w.path, person: w.owner, seenGateHash: `sha256:${"0".repeat(64)}`, via: web })), "CONFLICT", /GATE_CHANGED/));
@@ -69,7 +69,7 @@ test("reject: 본 판정 해시가 다르거나 없으면 병합하지 않는다
   assert.equal(oidOf(w.path, "refs/heads/main"), w.s.base);
 });
 
-test("reject: 자동 머지 길 없음 — 비대화형 CLI·모르는 창구·사람 없음은 거절", async () => {
+test("reject: 자동 머지 길 없음 - 비대화형 CLI·모르는 알림 채널·사람 없음은 거절", async () => {
   const w = await mergeWorld();
   (await decide(w));
   const g = (await gateOf(w));

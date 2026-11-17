@@ -45,7 +45,7 @@ export const CHANGE_STATE: Record<HostChangeLink["state"], { text: string; tone:
   merged: { text: "머지됨", tone: "ok" },
   unknown: { text: "상태 모름", tone: "muted" },
 };
-const RESULT: Record<string, { sym: string; tone: ToneName }> = { passed: { sym: "✓", tone: "ok" }, failed: { sym: "✕", tone: "bad" }, "not-run": { sym: "—", tone: "muted" }, unknown: { sym: "?", tone: "warn" } };
+const RESULT: Record<string, { sym: string; tone: ToneName }> = { passed: { sym: "✓", tone: "ok" }, failed: { sym: "✕", tone: "bad" }, "not-run": { sym: "-", tone: "muted" }, unknown: { sym: "?", tone: "warn" } };
 export const isWebUrl = (u: string | null): u is string => typeof u === "string" && /^https?:\/\//i.test(u);
 
 function Column({ icon, title, note, children }: { icon: ReactNode; title: string; note: string; children: ReactNode }) {
@@ -69,10 +69,10 @@ export function ProvenancePanel({ p }: { p: Provenance | undefined }) {
       </Section>
     );
   return (
-    <Section title="출처별 근거" description="누가 무엇을 말했는지 나눠 봐요 — 읽기만 하는 판이에요. 효력은 적용된 결정 카드 답뿐이에요." id="provenance">
+    <Section title="출처별 근거" description="누가 무엇을 말했는지 나눠 봐요 - 읽기만 하는 판이에요. 효력은 적용된 결정 카드 답뿐이에요." id="provenance">
       <div className="space-y-4">
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-          <Column icon={<Globe className="size-3.5" aria-hidden="true" />} title="호스트 보고" note="GitHub·GitLab 이 알려 준 것 — Orbit 이 확인하지 못해 혼자서는 통과가 아니에요.">
+          <Column icon={<Globe className="size-3.5" aria-hidden="true" />} title="호스트 보고" note="GitHub·GitLab 이 알려 준 것 - Orbit 이 확인하지 못해 혼자서는 통과가 아니에요.">
             {p.host.changes.length === 0 ? (
               <span className="text-sm text-muted-foreground">없음</span>
             ) : (
@@ -112,12 +112,12 @@ export function ProvenancePanel({ p }: { p: Provenance | undefined }) {
               </>
             )}
           </Column>
-          <Column icon={<FlaskConical className="size-3.5" aria-hidden="true" />} title="이 PC 직접 검사" note="Orbit 이 이 tree 를 직접 돌린 영수증 — 계약 판정을 거친 것만 통과예요.">
+          <Column icon={<FlaskConical className="size-3.5" aria-hidden="true" />} title="이 PC 직접 검사" note="Orbit 이 이 tree 를 직접 돌린 검사 기록 - 계약 판정을 거친 것만 통과예요.">
             {p.self === null ? <span className="text-sm text-muted-foreground">볼 수 없음</span> : <StateBadge k={p.self.state} />}
             {p.self?.counts && <p className="tnum text-xs">{p.self.counts}</p>}
             {p.self && p.self.reasons.length > 0 && <p className="text-xs text-pretty text-muted-foreground">{p.self.reasons.join(", ")}</p>}
           </Column>
-          <Column icon={<Bot className="size-3.5" aria-hidden="true" />} title="AI 제안" note={p.ai?.state === "NO_FINDINGS" ? "로컬 AI 리뷰 — 저장소·토큰 없이 diff 만 읽어요. '지적 없음'도 승인이 아니에요." : "로컬 AI 리뷰 — 저장소·토큰 없이 diff 만 읽어요."}>
+          <Column icon={<Bot className="size-3.5" aria-hidden="true" />} title="AI 제안" note={p.ai?.state === "NO_FINDINGS" ? "로컬 AI 리뷰 - 저장소·토큰 없이 diff 만 읽어요. '지적 없음'도 승인이 아니에요." : "로컬 AI 리뷰 - 저장소·토큰 없이 diff 만 읽어요."}>
             {p.ai === null ? <span className="text-sm text-muted-foreground">볼 수 없음</span> : <StateBadge k={p.ai.state} />}
             {p.ai && p.ai.total > 0 && (
               <p className="tnum text-xs">
@@ -131,7 +131,7 @@ export function ProvenancePanel({ p }: { p: Provenance | undefined }) {
               <span className="text-sm text-muted-foreground">볼 수 없음</span>
             ) : p.human.applied === null ? (
               <Tone tone="warn">
-                <span aria-hidden="true">—</span> 적용된 결정 없음
+                <span aria-hidden="true">-</span> 적용된 결정 없음
               </Tone>
             ) : (
               <Tone tone={p.human.applied.answer === "approve" ? "ok" : p.human.applied.answer === "reject" ? "bad" : "muted"}>
@@ -202,12 +202,12 @@ export function externalConfirmText(c: HostChangeLink, head: string | undefined)
   return (
     <>
       <span className="block rounded-xl bg-bad-soft px-3 py-2 font-semibold text-bad">
-        바깥 변경 {c.display} 의 코드예요 — 다른 사람이 쓴 코드를 내 PC 권한으로 실행해요.
+        바깥 변경 {c.display} 의 코드예요 - 다른 사람이 쓴 코드를 내 PC 권한으로 실행해요.
       </span>
       <span className="mt-2 block text-pretty">
         제목: <span className="break-words">{c.title}</span>
         <br />
-        믿고 돌릴 head: <code className="font-mono text-xs">{head === undefined ? "(모름)" : head.slice(0, 12)}</code> — 이 커밋만 믿어요. 그사이 가지가 움직이면 다시 물어요.
+        믿고 돌릴 head: <code className="font-mono text-xs">{head === undefined ? "(모름)" : head.slice(0, 12)}</code> - 이 커밋만 믿어요. 그사이 branch 가 움직이면 다시 물어요.
         <br />
         내용을 직접 읽어 보고 믿을 수 있을 때만 실행하세요. 이 확인은 감사 기록(누가·어느 head)에 남아요. 자동 검사(하트비트)는 바깥 코드를 돌리지 않아요.
       </span>

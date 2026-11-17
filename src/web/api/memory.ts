@@ -8,19 +8,19 @@ import { route } from "../router.ts";
 
 /** 이 프로젝트에 묶인 기억을 바꾸는 일은 전체 owner 이거나 그 프로젝트의 owner·approver 만. 거절하면 아무것도 바꾸지 않는다. */
 function mustApprove(app: App, person: Person, projectId: string): void {
-  if (!canApprove(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 프로젝트의 기억을 바꿀 권한이 없어요`);
+  if (!canApprove(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 프로젝트의 메모리를 바꿀 권한이 없어요`);
 }
 
 /** 인계 문서 대상(프로젝트 또는 일감)이 속한 프로젝트. */
 function projectOfTarget(app: App, scope: string, id: string): string {
   const s = oneOfValue(scope, ["project", "work"] as const, "인계 문서 범위");
-  return s === "project" ? getProject(app, idOf(id, "프로젝트")).id : getWork(app, idOf(id, "일감")).projectId;
+  return s === "project" ? getProject(app, idOf(id, "프로젝트")).id : getWork(app, idOf(id, "이슈")).projectId;
 }
 
 route("GET", "/api/memory", ({ app, query }) => {
   const projectId = idOf(query.get("projectId"), "프로젝트");
   // 모르는 종류는 조용히 버리지 않는다(버리면 거르기 없이 "전부"를 돌려준다) — 400.
-  const kinds: MemoryKind[] = query.getAll("kind").map((k) => oneOfValue(k, MEMORY_KINDS, "기억 종류"));
+  const kinds: MemoryKind[] = query.getAll("kind").map((k) => oneOfValue(k, MEMORY_KINDS, "메모리 종류"));
   collectDecisions(app); // 적용된 카드를 결정 기억으로 먼저 모은다(하트비트가 아직 안 돌았어도 보이게)
   return searchMemory(app, { projectId, q: (query.get("q") ?? "").slice(0, 400), kinds });
 });

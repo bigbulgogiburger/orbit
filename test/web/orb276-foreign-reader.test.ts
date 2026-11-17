@@ -12,7 +12,7 @@ after(cleanup);
 
 const ui = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 
-test("ORB-276 서버: 로그인한 응답은 성공·거절 모두 누구 기준인지(X-Orbit-Person) 싣고, 로그인 전 401 은 싣지 않는다 — 사람 id 만", async () => {
+test("ORB-276 서버: 로그인한 응답은 성공·거절 모두 누구 기준인지(X-Orbit-Person) 싣고, 로그인 전 401 은 싣지 않는다 - 사람 id 만", async () => {
   const app = memApp();
   const owner = addPerson(app, { name: "주인" }, "test");
   const viewer = addPerson(app, { name: "보는 이", role: "viewer" }, "test");
@@ -36,7 +36,7 @@ test("ORB-276 서버: 로그인한 응답은 성공·거절 모두 누구 기준
   for (const secret of [o.csrf, o.cookie.split("=")[1]!]) assert.notEqual(String(denied.headers["x-orbit-person"]).includes(secret), true);
 });
 
-test("ORB-276 판정: 이 탭 사람과 응답 주인이 다르면 다른 사람 응답 — 이 탭 사람을 모르거나 주인 머리말이 없으면 판단하지 않는다", () => {
+test("ORB-276 판정: 이 탭 사람과 응답 주인이 다르면 다른 사람 응답 - 이 탭 사람을 모르거나 주인 머리말이 없으면 판단하지 않는다", () => {
   assert.equal(foreignReader("psn_a", encodeURIComponent("psn_a")), false);
   assert.equal(foreignReader("psn_a", "psn_b"), true);
   assert.equal(foreignReader("한글 id", encodeURIComponent("한글 id")), false, "사람 id 는 머리말에서 encodeURIComponent 로 온다");
@@ -52,12 +52,12 @@ function wire(me: string, latest: { person: { id: string; name: string }; csrf: 
   setReaderBlock((reader) => {
     if (!foreignReader(me, reader)) return null;
     showForeignReader(deps);
-    return "다른 탭에서 로그인이 바뀌었어요 — 새로 고침해 주세요";
+    return "다른 탭에서 로그인이 바뀌었어요 - 새로 고침해 주세요";
   });
   return band;
 }
 
-test("ORB-276 화면 api: 다른 사람 응답이면 띠를 먼저 띄우고 결과를 버린다 — 권한 값이 바뀌지 않고 적던 폼이 남는다(재현: 탭 B 재로그인 뒤 탭 A 의 SSE 다시 읽기)", async () => {
+test("ORB-276 화면 api: 다른 사람 응답이면 띠를 먼저 띄우고 결과를 버린다 - 권한 값이 바뀌지 않고 적던 폼이 남는다(재현: 탭 B 재로그인 뒤 탭 A 의 SSE 다시 읽기)", async () => {
   const realFetch = globalThis.fetch;
   const band = wire("psn_owner", { person: { id: "psn_viewer", name: "보는 이" }, csrf: "새값" });
   const reply = (status: number, body: unknown, person: string | null) =>
@@ -106,7 +106,7 @@ test("ORB-276 화면 api: 다른 사람 응답이면 띠를 먼저 띄우고 결
   }
 });
 
-test("ORB-276 연결: main.tsx 가 응답 주인 검사를 걸고, 세션 다시 읽기는 readSession 으로 — 읽기 훅은 띠가 뜬 뒤 결과를 넣지 않는다", () => {
+test("ORB-276 연결: main.tsx 가 응답 주인 검사를 걸고, 세션 다시 읽기는 readSession 으로 - 읽기 훅은 띠가 뜬 뒤 결과를 넣지 않는다", () => {
   const main = ui("main.tsx");
   assert.match(main, /setReaderBlock\(blockForeignReader\);/);
   assert.match(main, /const blockForeignReader = \(reader: string \| null\): string \| null => \{\n\s*if \(!foreignReader\(sessionStore\.get\(\)\?\.person\.id \?\? null, reader\)\) return null;\n\s*showForeignReader\(sessionDeps\);/);

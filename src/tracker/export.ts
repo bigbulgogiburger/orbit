@@ -21,10 +21,10 @@ import type { WriteOutcome } from "./types.ts";
 import { GITHUB_WEB_ORIGIN } from "./web-links.ts";
 
 const CHANGED = "보내기 전에 트래커 설정이 바뀌었어요";
-export const OFF_REASON = "보내기 전에 '새 일감을 트래커에도 만들기'를 껐어요";
+export const OFF_REASON = "보내기 전에 '새 이슈를 트래커에도 만들기'를 껐어요";
 /** 보낸 글에 넣는 일감 표시 — 가져오기가 이 표시로 Orbit 이 만든 이슈를 알아본다(응답이 오기 전에 가져오기가 돌아도, Codex r1). */
-export const markerOf = (workId: string): string => `Orbit 일감: ${workId} — Orbit 화면 #/work/${workId}`;
-const MARKER = /Orbit 일감: ([A-Za-z0-9_-]{1,80}) — Orbit 화면 #\/work\/\1/;
+export const markerOf = (workId: string): string => `Orbit 이슈: ${workId} - Orbit 화면 #/work/${workId}`;
+const MARKER = /Orbit (?:일감|이슈): ([A-Za-z0-9_-]{1,80}) [—-] Orbit 화면 #\/work\/\1/;
 /** 이 트래커의 바깥 이슈가 Orbit 이 내보낸 것인가 — 같은 프로젝트·같은 바깥 대상(sourceKey)으로 본다(트래커를 뗐다 다시 붙여 id 가 바뀌어도, Codex r3).
  * 번호가 기록됐거나, 본문의 일감 표시가 그 대상으로 내보낸(내보내는 중·모름) 이 프로젝트 일감을 가리킬 때. */
 export function isExported(app: App, t: { projectId: string; kind: string; sourceKey: string; config: { baseUrl?: string } }, number: number, body: string): boolean {
@@ -94,7 +94,7 @@ async function drain(app: App): Promise<void> {
       values = sent.values;
     } catch {
       // sendOne 은 바깥 요청 전 단계(트래커·일감 읽기)에서만 던진다 — 어댑터는 던지지 않고 결과를 돌려준다.
-      out = { ok: false, sent: false, message: "트래커 설정이나 일감을 읽지 못했어요" };
+      out = { ok: false, sent: false, message: "트래커 설정이나 이슈를 읽지 못했어요" };
     }
     if (!out.ok && out.message === CHANGED && (retries.get(key(r)) ?? 0) < 3) {
       retries.set(key(r), (retries.get(key(r)) ?? 0) + 1);
@@ -125,11 +125,11 @@ const LINK_LINE = "Orbit 에서 열기(Orbit 을 띄운 PC 에서만 열려요):
 export function summaryOf(app: App, workId: string, origin: WorkExportOrigin): { title: string; body: string; link: string | null } {
   const w = getWork(app, workId);
   const where = w.labels[0] ?? "";
-  const title = origin === "observe" ? `Orbit 관측 에러${where === "" ? "" : ` — ${where}`}` : w.title;
+  const title = origin === "observe" ? `Orbit 모니터링 에러${where === "" ? "" : ` - ${where}`}` : w.title;
   const body: string[] = [
-    "Orbit 이 만든 일감의 요약이에요. 로그·진단 같은 자세한 내용은 Orbit 에서만 봐요.",
-    `종류: ${origin === "observe" ? "관측 에러" : "일감"}(${w.kind}) · 우선순위 ${w.priority}`,
-    `만든 곳: ${origin === "observe" ? `Orbit 서버 관측${where === "" ? "" : `(${where})`}` : "Orbit 만들기 대화"}`,
+    "Orbit 이 만든 이슈의 요약이에요. 로그·진단 같은 자세한 내용은 Orbit 에서만 봐요.",
+    `종류: ${origin === "observe" ? "모니터링 에러" : "이슈"}(${w.kind}) · 우선순위 ${w.priority}`,
+    `만든 곳: ${origin === "observe" ? `Orbit 서버 모니터링${where === "" ? "" : `(${where})`}` : "Orbit 만들기 대화"}`,
     `처음 만든 때: ${w.createdAt}`,
     markerOf(w.id),
   ];
@@ -184,13 +184,13 @@ function record(app: App, r: Row, out: WriteOutcome, values: string[]): void {
     audit(app, "tracker", "tracker.export", r.work_item_id, { trackerId: r.tracker_id, key: out.key });
   } else {
     const status: ExportStatus = out.sent ? "unknown" : "failed";
-    const reason = maskOf(app, values)(out.message).slice(0, 300) + (out.sent ? " — 만들어졌는지 몰라 다시 보내지 않았어요(트래커에서 확인해 주세요)" : "");
+    const reason = maskOf(app, values)(out.message).slice(0, 300) + (out.sent ? " - 만들어졌는지 몰라 다시 보내지 않았어요(트래커에서 확인해 주세요)" : "");
     run(app.db, "UPDATE tracker_exports SET status = ?, reason = ?, at = ? WHERE work_item_id = ? AND tracker_id = ?", status, reason, at, r.work_item_id, r.tracker_id);
     audit(app, "tracker", "tracker.export.fail", r.work_item_id, { trackerId: r.tracker_id, status });
     notify(app, {
       projectId: w?.project_id ?? null, kind: "tracker.export", severity: "warn",
-      title: `${r.display} 에 일감을 ${out.sent ? "만들었는지 모름" : "못 만듦"}`.slice(0, 200),
-      body: `${reason} Orbit 일감은 그대로 있어요.`.slice(0, 2000),
+      title: `${r.display} 에 이슈를 ${out.sent ? "만들었는지 모름" : "못 만듦"}`.slice(0, 200),
+      body: `${reason} Orbit 이슈는 그대로 있어요.`.slice(0, 2000),
       ref: `#/work/${r.work_item_id}`, dedupeKey: `tracker-export:${r.work_item_id}:${r.tracker_id}`,
     });
   }
@@ -201,7 +201,7 @@ function record(app: App, r: Row, out: WriteOutcome, values: string[]): void {
 export function recoverExports(app: App): void {
   if (!hasTrackers(app)) return;
   ensureTracker(app);
-  run(app.db, "UPDATE tracker_exports SET status = 'unknown', reason = '보내는 도중 Orbit 이 멈춰 만들어졌는지 몰라요 — 트래커에서 확인해 주세요', at = ? WHERE status = 'sending'", app.now().toISOString());
+  run(app.db, "UPDATE tracker_exports SET status = 'unknown', reason = '보내는 도중 Orbit 이 멈춰 만들어졌는지 몰라요 - 트래커에서 확인해 주세요', at = ? WHERE status = 'sending'", app.now().toISOString());
   if (one(app.db, "SELECT 1 FROM tracker_exports WHERE status = 'pending'") !== undefined) void kick(app);
 }
 

@@ -59,7 +59,7 @@ test("보고서 숫자: 건수(종류·우선순위)·준수율(기한 없는 �
   assert.equal(r.timezone, "UTC");
   assert.equal(r.from, "2026-10-01T00:00:00.000Z");
   assert.equal(r.to, "2026-11-01T00:00:00.000Z");
-  assert.equal(r.requests.total, 5, "A·B·C·F·D — 11월 1일 0시의 E 는 빠진다");
+  assert.equal(r.requests.total, 5, "A·B·C·F·D - 11월 1일 0시의 E 는 빠진다");
   assert.ok(!r.requests.items.some((x) => x.workItemId === e.id));
   assert.ok(r.requests.items.some((x) => x.title === "월말 문의"), "10-31 23:59:59Z 는 10월");
   assert.deepEqual(r.requests.byKind, { incident: 1, change: 1, inquiry: 3 });
@@ -88,10 +88,10 @@ test("보고서 공수: 확정 기록만 합계·M/M, 미확정은 추정으로 
   assert.equal(r.time.mm, 0.013);
   const html = renderReportHtml(r);
   assert.match(html, /<th>확정<\/th><td class="n">2시간<\/td>/);
-  assert.match(html, /미확정\(추정 — 합계에 넣지 않음\)<\/th><td class="n">30분/);
+  assert.match(html, /미확정\(추정 - 합계에 넣지 않음\)<\/th><td class="n">30분/);
   const md = renderReportMarkdown(r);
   assert.match(md, /\| 확정 \| 2시간 \| 1 \|/);
-  assert.match(md, /\| 미확정\(추정 — 합계에 넣지 않음\) \| 30분 \| 1 \|/);
+  assert.match(md, /\| 미확정\(추정 - 합계에 넣지 않음\) \| 30분 \| 1 \|/);
 });
 
 test("비용: 원장 표가 없으면 '비용 원장 없음'(0 을 지어내지 않는다), 있으면 그 달·그 고객사 프로젝트만 읽고 가격 모름·구독은 따로", () => {
@@ -159,7 +159,7 @@ test("reject: 한 달 요청이 셀 수 있는 상한보다 많으면 건수는 
   assert.doesNotMatch(renderReportHtml(small), /건만 셌어요/);
 });
 
-test("reject: 사용자 글자는 HTML 로 해석되지 않는다 — 제목·고객사 이름의 <script>·따옴표, Markdown 의 표·링크 문법", () => {
+test("reject: 사용자 글자는 HTML 로 해석되지 않는다 - 제목·고객사 이름의 <script>·따옴표, Markdown 의 표·링크 문법", () => {
   const w = world("2026-10-05T00:00:00.000Z");
   const evil = createCustomer(w.app, { name: `가상<b>고객</b>"'`, contact: "<img src=x onerror=alert(1)>" }, "test");
   const p = createProject(w.app, { name: "<i>프로젝트</i>" }, "test");

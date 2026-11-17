@@ -116,7 +116,7 @@ export function ProjectsPage() {
                   </span>
                   <span className="tnum inline-flex shrink-0 items-center gap-1 whitespace-nowrap">
                     <ListTodo className="size-3.5" aria-hidden="true" />
-                    열린 일감 {work}
+                    열린 이슈 {work}
                   </span>
                   {waiting > 0 && <Tone tone="brand">볼 일 {waiting}</Tone>}
                   <When iso={p.updatedAt} className="ml-auto" />
@@ -147,7 +147,7 @@ function MemberRow({ projectId, m, canManage, refresh }: { projectId: string; m:
               </option>
             ))}
           </select>
-          <ActionButton size="sm" variant="outline" className="rounded-full" disabled={role === m.role} title={role === m.role ? "지금 역할과 같아요 — 다른 역할을 고르면 바꿀 수 있어요" : undefined} onAct={() => api("PUT", base, { role })} ok="역할을 바꿨어요" after={refresh}>
+          <ActionButton size="sm" variant="outline" className="rounded-full" disabled={role === m.role} title={role === m.role ? "지금 역할과 같아요 - 다른 역할을 고르면 바꿀 수 있어요" : undefined} onAct={() => api("PUT", base, { role })} ok="역할을 바꿨어요" after={refresh}>
             바꾸기
           </ActionButton>
           <ActionButton
@@ -196,7 +196,7 @@ function MembersSection({ projectId, members, canManage, reload }: { projectId: 
       )}
       {canManage ? (
         !anyLeft ? (
-          <p className="px-3 pt-2 text-xs text-muted-foreground">더 넣을 사람이 없어요. 설정에서 사람을 먼저 더해 주세요.</p>
+          <p className="px-3 pt-2 text-xs text-muted-foreground">더 넣을 사람이 없어요. 설정에서 사람을 먼저 추가해 주세요.</p>
         ) : (
           <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border/60 px-3 pt-3">
             {candidates.length === 0 && <p className="w-full text-xs text-muted-foreground">이 역할로 넣을 사람이 없어요. 전체 역할이 viewer 인 사람은 역할을 viewer 로 골라 주세요.</p>}
@@ -237,7 +237,7 @@ function WatchBranches({ p, canManage, reload }: { p: Project; canManage: boolea
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border/60 px-3 pt-3">
       <label htmlFor="watch-branches" className="text-sm font-semibold">
-        지켜볼 가지
+        감시 branch
       </label>
       <Input id="watch-branches" value={text} disabled={!canManage} onChange={(e) => setText(e.target.value)} placeholder="main" className="h-8 min-w-0 flex-1 rounded-xl font-mono text-sm" />
       <ActionButton
@@ -245,10 +245,10 @@ function WatchBranches({ p, canManage, reload }: { p: Project; canManage: boolea
         variant="outline"
         className="rounded-full"
         disabled={!canManage || same || next.length === 0}
-        disabledReason={canManage && next.length === 0 ? "가지 이름을 하나 이상 적어 주세요(쉼표로 나눠요)" : null}
-        title={canManage && same && next.length > 0 ? "지금 가지와 같아요" : undefined}
+        disabledReason={canManage && next.length === 0 ? "branch 이름을 하나 이상 적어 주세요(쉼표로 나눠요)" : null}
+        title={canManage && same && next.length > 0 ? "지금 branch 와 같아요" : undefined}
         onAct={() => api("PATCH", `/api/projects/${enc(p.id)}`, { watchBranches: next })}
-        ok="지켜볼 가지를 바꿨어요"
+        ok="감시 branch 를 바꿨어요"
         after={() => {
           reload();
           bumpChange();
@@ -257,7 +257,7 @@ function WatchBranches({ p, canManage, reload }: { p: Project; canManage: boolea
         바꾸기
       </ActionButton>
       <p className="w-full text-xs text-pretty text-muted-foreground">
-        {canManage ? "맡기기는 첫째 가지의 지금 커밋에서 시작해요. 여럿이면 쉼표로 나눠요(예: main, develop)." : "지켜볼 가지는 전체 owner 와 이 프로젝트의 owner 만 바꿀 수 있어요."}
+        {canManage ? "위임은 첫째 branch 의 지금 커밋에서 시작해요. 여럿이면 쉼표로 나눠요(예: main, develop)." : "감시 branch 는 전체 owner 와 이 프로젝트의 owner 만 바꿀 수 있어요."}
       </p>
     </div>
   );
@@ -269,17 +269,17 @@ function WatchBranches({ p, canManage, reload }: { p: Project; canManage: boolea
  */
 function UnattendedLines({ u }: { u: UnattendedView }) {
   const head = u.allowLocal
-    ? "이 PC 에서 무인 검사·맡기기를 허용했어요(승인 카드로 결정됨)."
+    ? "이 PC 에서 무인 검사·위임을 허용했어요(승인 카드로 결정됨)."
     : u.isolated
-      ? "격리 실행 장소가 있어요 — 무인 실행이 무엇까지 열리는지는 아래와 같아요."
-      : "무인 실행은 꺼져 있어요 — 격리 실행 장소도, 무인 로컬 실행 허용 카드도 없어 담당 에이전트는 새 변경을 알리기만 하고 검사는 사람이 눌러요.";
+      ? "격리 실행 환경이 있어요 - 무인 실행이 무엇까지 열리는지는 아래와 같아요."
+      : "무인 실행은 꺼져 있어요 - 격리 실행 환경도, 무인 로컬 실행 허용 카드도 없어 담당 에이전트는 새 변경을 알리기만 하고 검사는 사람이 눌러요.";
   return (
     <div className="flex-1 space-y-1 text-sm text-pretty" data-testid="unattended-lines">
       <p>{head}</p>
       {(u.isolated || u.allowLocal) && (
         <>
-          <p className={u.checks.ok ? "text-ok" : "text-bad"}>{u.checks.ok ? "✓" : "✕"} 자동 검사 — {u.checks.reason}</p>
-          <p className={u.delegate.ok ? "text-ok" : "text-warn"}>{u.delegate.ok ? "✓" : "◇"} 무인 맡기기·진단 — {u.delegate.reason}</p>
+          <p className={u.checks.ok ? "text-ok" : "text-bad"}>{u.checks.ok ? "✓" : "✕"} 자동 검사 - {u.checks.reason}</p>
+          <p className={u.delegate.ok ? "text-ok" : "text-warn"}>{u.delegate.ok ? "✓" : "◇"} 무인 위임·진단 - {u.delegate.reason}</p>
         </>
       )}
     </div>
@@ -309,7 +309,7 @@ export function ProjectPage({ id }: { id: string }) {
           <>
             <Tone tone="muted">{MODE[p.mode] ?? p.mode}</Tone>
             <span>저장소 {p.repos.length}개</span>
-            <span>· 실행 장소 {p.execLocation}</span>
+            <span>· 실행 환경 {p.execLocation}</span>
             <IdChip id={p.id} />
           </>
         }
@@ -322,7 +322,7 @@ export function ProjectPage({ id }: { id: string }) {
             )}
             {decideWhy === null && (
               <Button className="rounded-full" onClick={() => openCreate("work", { projectId: p.id })}>
-                <Plus /> 일감
+                <Plus /> 이슈
               </Button>
             )}
             <Why why={decideWhy ?? manageWhy} className="max-w-xs" />
@@ -338,7 +338,7 @@ export function ProjectPage({ id }: { id: string }) {
         {lead === undefined ? (
           <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
             <Mascot seed={`${p.id}-ghost`} mood="sleeping" size={56} />
-            <p className="flex-1 text-sm text-pretty">담당(lead) 에이전트가 없어요. 담당을 정하면 새 변경을 지켜보고 일감을 집어요.</p>
+            <p className="flex-1 text-sm text-pretty">담당(lead) 에이전트가 없어요. 담당을 정하면 새 변경을 지켜보고 이슈를 집어요.</p>
             {manageWhy === null ? (
               <Button className="rounded-full" onClick={() => openCreate("agent", { projectId: p.id })}>
                 <Bot /> 담당 에이전트 만들기
@@ -349,7 +349,7 @@ export function ProjectPage({ id }: { id: string }) {
           </div>
         ) : (
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-            <Mascot look={lead.look} seed={lead.id} mood={leadMood} size={72} label={`${lead.name} — ${MOOD_TEXT[leadMood]}`} />
+            <Mascot look={lead.look} seed={lead.id} mood={leadMood} size={72} label={`${lead.name} - ${MOOD_TEXT[leadMood]}`} />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <a href={`#/agents/${enc(lead.id)}`} title={lead.name} className="min-w-0 max-w-full truncate text-lg font-bold hover:underline">
@@ -359,7 +359,7 @@ export function ProjectPage({ id }: { id: string }) {
                 {running ? <Tone tone="info">● 지금 {runKindLabel(running)} 실행 중</Tone> : <span className="text-xs text-muted-foreground">{MOOD_TEXT[leadMood]}</span>}
               </div>
               <p className="mt-1 text-sm text-muted-foreground">
-                {lead.title || "담당"} · 두뇌 {lead.brain} · {span(lead.heartbeatSec * 1000)}마다 깨어나요
+                {lead.title || "담당"} · 모델 {lead.brain} · {span(lead.heartbeatSec * 1000)}마다 깨어나요
               </p>
               {lead.holds.length > 0 && <p className="mt-1 text-sm text-warn">멈춤 사유: {lead.holds.join(", ")}</p>}
             </div>
@@ -370,8 +370,8 @@ export function ProjectPage({ id }: { id: string }) {
           {d.unattended ? <UnattendedLines u={d.unattended} /> : (
             <p className="flex-1 text-sm text-pretty">
               {p.allowUnattendedLocal
-                ? "이 PC 에서 무인 검사·맡기기를 허용했어요(승인 카드로 결정됨)."
-                : "무인 실행은 꺼져 있어요 — 격리 실행 장소가 없으면 담당 에이전트는 새 변경을 알리기만 하고 검사는 사람이 눌러요."}
+                ? "이 PC 에서 무인 검사·위임을 허용했어요(승인 카드로 결정됨)."
+                : "무인 실행은 꺼져 있어요 - 격리 실행 환경이 없으면 담당 에이전트는 새 변경을 알리기만 하고 검사는 사람이 눌러요."}
             </p>
           )}
           <ActionButton
@@ -381,7 +381,7 @@ export function ProjectPage({ id }: { id: string }) {
             disabled={manageWhy !== null}
             onAct={() => post<Approval>(`/api/projects/${enc(p.id)}/unattended`, { allow: !p.allowUnattendedLocal })}
             // GUARD:orb315-toast-no-id — 내부 id 대신 카드로 가는 단추(UAT45 사람별 E-27)
-            ok={(a) => ({ text: "승인 카드를 만들었어요 — 답하고 적용해야 효력이 생겨요", tone: "ok", action: { label: "카드 열기", run: () => go(`#/approvals/${enc(a.id)}`) } })}
+            ok={(a) => ({ text: "승인 카드를 만들었어요 - 답하고 적용해야 효력이 생겨요", tone: "ok", action: { label: "카드 열기", run: () => go(`#/approvals/${enc(a.id)}`) } })}
             after={(a) => {
               bumpChange();
               go(`#/approvals/${enc(a.id)}`);
@@ -458,8 +458,8 @@ export function ProjectPage({ id }: { id: string }) {
                     <Mascot look={a.look} seed={a.id} mood={dir.moodOf(a)} size={34} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold" title={a.name}>{a.name}</span>
-                      <span className="block truncate text-xs text-muted-foreground" title={`${ROLE[a.role] ?? a.role} · 두뇌 ${a.brain}`}>
-                        {ROLE[a.role] ?? a.role} · 두뇌 {a.brain}
+                      <span className="block truncate text-xs text-muted-foreground" title={`${ROLE[a.role] ?? a.role} · 모델 ${a.brain}`}>
+                        {ROLE[a.role] ?? a.role} · 모델 {a.brain}
                       </span>
                     </span>
                     <StateBadge k={a.holds.length > 0 ? "held" : a.status} />
@@ -491,7 +491,7 @@ export function ProjectPage({ id }: { id: string }) {
       )}
 
       <Section
-        title="일감"
+        title="이슈"
         description={d.work.length > 30 ? `앞의 30건 · 모두 ${d.work.length}건` : undefined}
         action={
           <Button asChild variant="ghost" size="sm" className="rounded-full">
@@ -505,12 +505,12 @@ export function ProjectPage({ id }: { id: string }) {
         {d.work.length === 0 ? (
           <EmptyState
             compact
-            title="일감이 없어요"
-            hint="일감을 만들어 담당에게 맡기면 두뇌가 후보를 만들고, 검사·리뷰·결정 카드로 판정해요."
+            title="이슈가 없어요"
+            hint="이슈를 만들어 담당에게 위임하면 모델이 후보를 만들고, 검사·리뷰·결정 카드로 판정해요."
             action={
               decideWhy === null ? (
                 <Button size="sm" className="rounded-full" onClick={() => openCreate("work", { projectId: p.id })}>
-                  <Plus /> 일감 만들기
+                  <Plus /> 이슈 만들기
                 </Button>
               ) : (
                 <Why why={decideWhy} />

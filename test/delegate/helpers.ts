@@ -76,7 +76,7 @@ export function world(o: WorldOpts = {}): World {
   const createdBy = o.createdBy === undefined || o.createdBy === "owner" ? `person:${owner.id}` : o.createdBy;
   const work = createWork(
     app,
-    { projectId: project.id, title: "README 에 한 줄 더하기", body: o.body ?? "README 끝에 안내 한 줄을 더한다.", ...(o.source === "github" ? { source: "github", externalRef: "gh-1" } : {}) },
+    { projectId: project.id, title: "README 에 한 줄 추가", body: o.body ?? "README 끝에 안내 한 줄을 더한다.", ...(o.source === "github" ? { source: "github", externalRef: "gh-1" } : {}) },
     createdBy,
   );
   return { app, home, dir, base, project, agent, work, owner };

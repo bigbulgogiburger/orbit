@@ -67,6 +67,6 @@ export function parseTemplateReply(raw: string, env: NodeJS.ProcessEnv, values: 
   // safeLog strips these after masking, so a split secret could rejoin; refuse them before masking.
   if (serialized.length > 32000 || /[\u007f-\u009f‪-‮⁦-⁩]/.test(serialized) || outputMasker([...secretValues(env), ...values])(serialized) !== serialized) throw new OrbitError("BAD_INPUT", "제안 크기·비밀 값을 확인하세요");
   const check = checkTemplate(o.proposal);
-  if (check.items[0]?.rule === "shape" && !check.ok) throw new OrbitError("BAD_INPUT", "틀 객체의 필수 칸이 없어요");
+  if (check.items[0]?.rule === "shape" && !check.ok) throw new OrbitError("BAD_INPUT", "템플릿 객체의 필수 칸이 없어요");
   return { proposal: o.proposal as TemplateSpec, notes: draftText(o.notes || "읽기 틀 제안", env, 2000, values) };
 }

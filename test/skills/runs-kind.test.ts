@@ -39,7 +39,7 @@ test("옛 runs 표(1단계만)도 skill-summary 를 받게 고쳐지고 옛 run�
   }
 });
 
-test("reject: 2단계를 review 없이 이미 마친 runs 표(레인 빌드)도 3단계가 review 를 받게 고친다 — 옛 run 은 그대로(Codex r2)", () => {
+test("reject: 2단계를 review 없이 이미 마친 runs 표(레인 빌드)도 3단계가 review 를 받게 고친다 - 옛 run 은 그대로(Codex r2)", () => {
   const db = openDb(":memory:");
   try {
     db.exec(OLD_STEP1.replace("'alert','manual')", "'alert','manual','skill-summary')"));

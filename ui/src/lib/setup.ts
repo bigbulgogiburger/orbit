@@ -114,16 +114,16 @@ export function isBudgetUnset(v: string | null | undefined): boolean {
 
 /** 지켜볼 가지에서 커밋을 못 찾은 맡기기 보류(서버 src/delegate/delegate.ts `baseOf`)면 프로젝트 화면으로 가는 길(#243). */
 export function watchHoldHref(hold: string | null | undefined, projectId: string | null | undefined): string | null {
-  return typeof hold === "string" && hold.includes("지켜볼 가지를 바꿔") && typeof projectId === "string" && projectId !== "" ? `#/projects/${encodeURIComponent(projectId)}` : null;
+  return typeof hold === "string" && /(?:지켜볼 가지|감시 branch )를 바꿔/.test(hold) && typeof projectId === "string" && projectId !== "" ? `#/projects/${encodeURIComponent(projectId)}` : null;
 }
-export const WATCH_HOLD_LINK = "프로젝트 화면에서 지켜볼 가지 바꾸기";
+export const WATCH_HOLD_LINK = "프로젝트 화면에서 감시 branch 바꾸기";
 
 /** 지켜볼 가지 입력(쉼표로 나눔) → 목록. 빈 칸은 뺀다. */
 export const parseWatchBranches = (text: string): string[] => text.split(",").map((s) => s.trim()).filter((s) => s !== "");
 
-export const WRITE_DENIED_TEXT = "쓰기가 거부됐어요 — 이 두뇌 연결은 읽기 전용이에요.";
+export const WRITE_DENIED_TEXT = "쓰기가 거부됐어요 - 이 모델 연결은 읽기 전용이에요.";
 export const PERMISSION_REQUEST_LINK = "권한 넓히기 요청 보기";
-export const WIDEN_IN_BRAINS = "권한을 넓히려면 두뇌 화면에서 고쳐 주세요";
+export const WIDEN_IN_BRAINS = "권한을 넓히려면 모델 화면에서 고쳐 주세요";
 /**
  * 쓰기 거부와 같은 근거 실행의 요청 상태만 읽는다. refs·모델 글을 다시 판정하지 않는다.
  * 옛 응답은 기존 열린 요청 링크·두뇌 화면 안내를 유지한다.
@@ -143,7 +143,7 @@ export function writeDeniedNote(r: { writeDenied?: unknown; permissionRequestId?
   else if (status === "applied" && typeof appliedAt === "string" && appliedAt !== "") {
     if (answer === "approve") {
       state = "권한 넓히기를 승인해 적용했어요.";
-      if (effectLive !== true) hint = "현재 권한은 두뇌 화면에서 확인해 주세요.";
+      if (effectLive !== true) hint = "현재 권한은 모델 화면에서 확인해 주세요.";
     } else if (answer === "reject") state = "권한 넓히기를 거절했어요.";
     else if (answer === "hold") state = "보류로 닫혔어요. 권한은 넓히지 않았어요.";
     else return fallback;
@@ -191,8 +191,8 @@ export function brainNames(raw: unknown, error: boolean): string[] | null {
   return readBrains(raw)?.map((b) => b.name) ?? null;
 }
 
-export const LIST_UNREAD = "두뇌 목록을 읽지 못했어요 — 다시 시도해 주세요.";
-export const NAME_TAKEN = "이미 같은 이름의 두뇌가 있어요 — 목록을 다시 확인해 주세요.";
+export const LIST_UNREAD = "모델 목록을 읽지 못했어요 - 다시 시도해 주세요.";
+export const NAME_TAKEN = "이미 같은 이름의 모델이 있어요 - 목록을 다시 확인해 주세요.";
 
 /**
  * "이걸로 연결"을 누른 순간의 본문. 화면에 보인 목록(taken)으로 이름을 정하고, 방금 다시 읽은 목록(fresh)에 같은 이름이 있거나
@@ -212,7 +212,7 @@ export function setupConnectBody(kind: "claude-code" | "codex", taken: readonly 
   if (list === null) return { error: LIST_UNREAD };
   const plan = connectBody(kind, taken, fresh);
   if ("error" in plan) return plan;
-  if (list.some((b) => b.kind === kind)) return { error: "이미 같은 종류의 연결이 있어요 — 기존 연결을 확인해 주세요." };
+  if (list.some((b) => b.kind === kind)) return { error: "이미 같은 종류의 연결이 있어요 - 기존 연결을 확인해 주세요." };
   return plan;
 }
 
@@ -229,6 +229,6 @@ export const DETECT_LABEL: Record<DetectedBrain["kind"], string> = { "claude-cod
  * 파랑 안내 "이미 ○○ 프로젝트에 붙어 있어 그리로 데려왔어요". 처음 붙였으면 초록 "붙였어요".
  */
 export function attachToast(p: Pick<Project, "name" | "watchBranches"> & { reattached?: boolean }): { text: string; tone: "ok" | "info" } {
-  if (p.reattached === true) return { text: `이미 ${p.name} 프로젝트에 붙어 있어 그리로 데려왔어요 — 새 프로젝트는 만들지 않았어요`, tone: "info" };
-  return { text: `붙였어요: ${p.name} — 지켜볼 가지 ${p.watchBranches.join(", ") || "없음"}`, tone: "ok" };
+  if (p.reattached === true) return { text: `이미 ${p.name} 프로젝트에 붙어 있어 그리로 데려왔어요 - 새 프로젝트는 만들지 않았어요`, tone: "info" };
+  return { text: `붙였어요: ${p.name} - 감시 branch ${p.watchBranches.join(", ") || "없음"}`, tone: "ok" };
 }

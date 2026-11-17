@@ -31,7 +31,7 @@ function setup(): { home: string; workId: string } {
     const p = addRepo(app, { repoDir: dir, actor: "test" });
     saveBrain(app, { name: "fake-ok", kind: "fake", permission: "workspace-write", timeoutSec: 10, inactivitySec: 10, options: { scenario: "ok" } }, "test");
     createAgent(app, { name: "cli-lead", projectId: p.id, role: "lead", brain: "fake-ok" }, "test");
-    return { home, workId: createWork(app, { projectId: p.id, title: "터미널에서 맡길 일" }, `person:${owner.id}`).id };
+    return { home, workId: createWork(app, { projectId: p.id, title: "터미널에서 위임할 일" }, `person:${owner.id}`).id };
   } finally {
     app.db.close();
   }
@@ -48,7 +48,7 @@ async function orbit(home: string, interactive: boolean, extraEnv: Record<string
   return { code, out: out.join(""), err: err.join("") };
 }
 
-test("work delegate: 터미널(interactive)이면 trigger human, 아니면 auto — auto 를 막는 입장 검사에 걸려 보류(종료 1)", async () => {
+test("work delegate: 터미널(interactive)이면 trigger human, 아니면 auto - auto 를 막는 사전 검사에 걸려 보류(종료 1)", async () => {
   const s = setup();
   gate.block = (r) => r.trigger === "auto";
   try {
@@ -56,7 +56,7 @@ test("work delegate: 터미널(interactive)이면 trigger human, 아니면 auto 
     assert.equal(piped.code, EXIT.notPass, piped.err);
     const pj = JSON.parse(piped.out) as { status: string; outcome: string; refs: Record<string, unknown> };
     assert.equal(pj.status, "held");
-    assert.match(pj.outcome, /^admission:/, "입장 검사에서 막혔다(실제 무인 조건이 붙으면 그 코드)");
+    assert.match(pj.outcome, /^admission:/, "사전 검사에서 막혔다(실제 무인 조건이 붙으면 그 코드)");
     assert.equal(pj.refs.trigger, "auto");
 
     const tty = await orbit(s.home, true, {}, "work", "delegate", s.workId, "--json");
@@ -69,7 +69,7 @@ test("work delegate: 터미널(interactive)이면 trigger human, 아니면 auto 
   }
 });
 
-test("reject: work delegate 에 id 가 없으면 사용법(64), 없는 일감은 2", async () => {
+test("reject: work delegate 에 id 가 없으면 사용법(64), 없는 이슈는 2", async () => {
   const s = setup();
   assert.equal((await orbit(s.home, true, {}, "work", "delegate")).code, EXIT.usage);
   assert.equal((await orbit(s.home, true, {}, "work", "delegate", "work-zzzzzz-00000000")).code, EXIT.refused);
@@ -78,7 +78,7 @@ test("reject: work delegate 에 id 가 없으면 사용법(64), 없는 일감은
   assert.equal((await orbit(s.home, true, {}, "work", "nope")).code, EXIT.usage);
 });
 
-test("reject: 터미널(TTY)처럼 보여도 두뇌·검사의 자식 프로세스(ORBIT_BRAIN·ORBIT_CHECK)가 친 명령은 auto — 무인 조건 자리에서 막힌다", async () => {
+test("reject: 터미널(TTY)처럼 보여도 모델·검사의 자식 프로세스(ORBIT_BRAIN·ORBIT_CHECK)가 친 명령은 auto - 무인 조건 자리에서 막힌다", async () => {
   gate.block = (r) => r.trigger === "auto";
   try {
     for (const marker of ["ORBIT_BRAIN", "ORBIT_CHECK"]) {
@@ -86,7 +86,7 @@ test("reject: 터미널(TTY)처럼 보여도 두뇌·검사의 자식 프로세�
       const r = await orbit(s.home, true, { [marker]: "1" }, "work", "delegate", s.workId, "--json");
       assert.equal(r.code, EXIT.notPass, `${marker}: ${r.err}`);
       const j = JSON.parse(r.out) as { status: string; outcome: string; refs: Record<string, unknown> };
-      assert.equal(j.refs.trigger, "auto", `${marker}: 두뇌가 사람(human)으로 위임을 시작했다`);
+      assert.equal(j.refs.trigger, "auto", `${marker}: 모델이 사람(human)으로 위임을 시작했다`);
       assert.equal(j.status, "held", marker);
       assert.match(j.outcome, /^admission:/, marker);
     }
@@ -95,7 +95,7 @@ test("reject: 터미널(TTY)처럼 보여도 두뇌·검사의 자식 프로세�
   }
 });
 
-test("heartbeat tick(CLI): 적용된 착수 카드로 시작한 위임을 DB 를 닫기 전에 끝까지 기다린다 — run 이 '실행 중'·회수(orphaned)로 남지 않는다", async () => {
+test("heartbeat tick(CLI): 적용된 착수 카드로 시작한 위임을 DB 를 닫기 전에 끝까지 기다린다 - run 이 '실행 중'·회수(orphaned)로 남지 않는다", async () => {
   const home = tmp("orbit-dlg-tick-home-");
   const app = openApp(home, { ...process.env, ORBIT_DEV: "1" });
   let workId: string;
@@ -106,7 +106,7 @@ test("heartbeat tick(CLI): 적용된 착수 카드로 시작한 위임을 DB 를
     saveBrain(app, { name: "fake-edit", kind: "fake", permission: "workspace-write", timeoutSec: 30, inactivitySec: 30, options: { scenario: "edit" } }, "test");
     createAgent(app, { name: "tick-lead", projectId: p.id, role: "lead", brain: "fake-edit" }, "test");
     createBudget(app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
-    workId = createWork(app, { projectId: p.id, title: "틱으로 맡길 일" }, `person:${owner.id}`).id;
+    workId = createWork(app, { projectId: p.id, title: "틱으로 위임할 일" }, `person:${owner.id}`).id;
     const card = proposeDelegateStart(app, { workItemId: workId, actor: "test" });
     assert.ok(card.approval !== null, "착수 카드가 나오지 않았다");
     receiveApproval(app, { id: card.approval.id, answer: "approve", personId: owner.id, seenViewHash: card.approval.viewHash, channel: "web", identityVerified: true });

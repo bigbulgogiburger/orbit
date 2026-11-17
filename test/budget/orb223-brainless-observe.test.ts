@@ -57,13 +57,13 @@ test("ORB-223 ① 서버 지문 확인 전 probe 가 실패해도 원장은 '쓴
   assert.deepEqual(admit(w.app, deployReq(w.project.id)), { ok: true });
 });
 
-test("ORB-223 ② 관측 정기 읽기 100번 뒤에도 실행 횟수 사용량은 늘지 않는다 — 입장 검사는 그대로 받는다", () => {
+test("ORB-223 ② 모니터링 정기 읽기 100번 뒤에도 실행 횟수 사용량은 늘지 않는다 - 사전 검사는 그대로 받는다", () => {
   const w = world();
   createBudget(w.app, { scope: "global", metric: "runs", window: "day", limit: 1 }, "test");
   for (let i = 0; i < 100; i++) observeRun(w.app, w, { status: i % 10 === 0 ? "failed" : "succeeded", cost: "none" });
   const u = used(w.app);
   assert.equal(u.events, 100);
-  assert.equal(u.runs, 0, "관측 읽기가 두뇌 실행 횟수를 먹었다");
+  assert.equal(u.runs, 0, "모니터링 읽기가 모델 실행 횟수를 먹었다");
   assert.equal(u.unpriced, 0);
   const req: AdmissionRequest = { kind: "observe", trigger: "auto", projectId: w.project.id, agentId: w.watcher.id };
   assert.deepEqual(budgetAdmission(w.app, req), { ok: true }, "읽기 100번 뒤 다음 읽기가 막혔다");
@@ -75,14 +75,14 @@ test("ORB-223 ② 관측 정기 읽기 100번 뒤에도 실행 횟수 사용량�
   if (!zr.ok) assert.equal(zr.code, "BUDGET_HARD");
 });
 
-test("ORB-223 ③ 위반 주입 — 진짜 두뇌 run·진단·클라우드 읽기의 가격 모름은 0 이 되지 않고 금액 예산의 두뇌 입장을 막는다(배포는 ORB-235 로 예산 밖)", () => {
+test("ORB-223 ③ 위반 주입 - 진짜 모델 run·진단·클라우드 읽기의 가격 모름은 0 이 되지 않고 금액 예산의 모델 입장을 막는다(배포는 ORB-235 로 예산 밖)", () => {
   const cases: { name: string; make: (w: ReturnType<typeof world>) => string; counts: number }[] = [
-    { name: "두뇌 run", counts: 1, make: (w) => { const r = startRun(w.app, { kind: "manual", agentId: w.watcher.id, projectId: w.project.id, brain: "fake-unknown" }); endRun(w.app, r.id, { status: "succeeded", outcome: "completed", usage: { in: 10, out: 5, cacheRead: 0, cacheWrite: 0 }, costStatus: "unpriced" }); return r.id; } },
-    { name: "두뇌 이름 없는 위임", counts: 1, make: (w) => { const r = startRun(w.app, { kind: "delegate", agentId: w.watcher.id, projectId: w.project.id, refs: { observe: true } }); endRun(w.app, r.id, { status: "failed", outcome: "failed", usage: zero, costStatus: "unpriced" }); return r.id; } },
-    { name: "두뇌 이름 없는 진단", counts: 1, make: (w) => observeRun(w.app, w, { status: "failed", cost: "unpriced", operation: "diagnosis" }) },
+    { name: "모델 run", counts: 1, make: (w) => { const r = startRun(w.app, { kind: "manual", agentId: w.watcher.id, projectId: w.project.id, brain: "fake-unknown" }); endRun(w.app, r.id, { status: "succeeded", outcome: "completed", usage: { in: 10, out: 5, cacheRead: 0, cacheWrite: 0 }, costStatus: "unpriced" }); return r.id; } },
+    { name: "모델 이름 없는 위임", counts: 1, make: (w) => { const r = startRun(w.app, { kind: "delegate", agentId: w.watcher.id, projectId: w.project.id, refs: { observe: true } }); endRun(w.app, r.id, { status: "failed", outcome: "failed", usage: zero, costStatus: "unpriced" }); return r.id; } },
+    { name: "모델 이름 없는 진단", counts: 1, make: (w) => observeRun(w.app, w, { status: "failed", cost: "unpriced", operation: "diagnosis" }) },
     { name: "클라우드 읽기(요금 모름)", counts: 0, make: (w) => observeRun(w.app, w, { status: "succeeded", cost: "unpriced", connection: "cloudwatch" }) },
     { name: "회수된 클라우드 읽기(끝낸 쪽 비용 상태 기본값 none)", counts: 0, make: (w) => observeRun(w.app, w, { status: "failed", cost: "none", connection: "cli-template", reaped: true }) },
-    { name: "연결 종류를 모르는 관측 run", counts: 0, make: (w) => observeRun(w.app, w, { status: "succeeded", cost: "none", connection: null }) },
+    { name: "연결 종류를 모르는 모니터링 run", counts: 0, make: (w) => observeRun(w.app, w, { status: "succeeded", cost: "none", connection: null }) },
   ];
   for (const c of cases) {
     const w = world();
@@ -99,7 +99,7 @@ test("ORB-223 ③ 위반 주입 — 진짜 두뇌 run·진단·클라우드 읽�
   }
 });
 
-test("ORB-223 ④ 이미 잘못 들어간 원장 줄은 덧붙이는 보정으로 바로잡힌다 — 원장 줄은 그대로·감사·되돌리기·다시 불러도 같음", () => {
+test("ORB-223 ④ 이미 잘못 들어간 원장 줄은 덧붙이는 보정으로 바로잡힌다 - 원장 줄은 그대로·감사·되돌리기·다시 불러도 같음", () => {
   const home = mkdtempSync(join(tmpdir(), "orb223-"));
   const a = diskApp(home);
   const owner = addPerson(a, { name: "주인" }, "test");
@@ -126,8 +126,8 @@ test("ORB-223 ④ 이미 잘못 들어간 원장 줄은 덧붙이는 보정으�
   // 새 프로세스(다른 연결)가 예산 모듈을 처음 쓸 때 저절로 바로잡는다.
   const b = diskApp(home);
   const fixed = used(b);
-  assert.equal(fixed.runs, 1, "두뇌 run 하나만 실행 횟수에 남아야 한다");
-  assert.equal(fixed.unpriced, 2, "클라우드 읽기·두뇌 run 의 가격 모름은 남아야 한다");
+  assert.equal(fixed.runs, 1, "모델 run 하나만 실행 횟수에 남아야 한다");
+  assert.equal(fixed.unpriced, 2, "클라우드 읽기·모델 run 의 가격 모름은 남아야 한다");
   assert.equal(costOfRun(b, probe)?.status, "none");
   assert.equal(costOfRun(b, read)?.status, "none");
   assert.equal(costOfRun(b, cloud)?.status, "unpriced");
@@ -158,7 +158,7 @@ function legacyRow(app: ReturnType<typeof memApp>, agentId: string, projectId: s
   return r.id;
 }
 
-test("ORB-223 ⑤ 잘못 센 관측 줄로 열린 hard 사건은 보정 뒤 풀린다 — 사람이 '계속 멈춤'으로 정한 사건·진짜 사용량으로 닿은 사건은 그대로", () => {
+test("ORB-223 ⑤ 잘못 센 모니터링 줄로 열린 hard 사건은 보정 뒤 풀린다 - 사람이 '계속 멈춤'으로 정한 사건·진짜 사용량으로 닿은 사건은 그대로", () => {
   const home = mkdtempSync(join(tmpdir(), "orb223-hard-"));
   const a = diskApp(home);
   const project = createProject(a, { name: "운영" }, "test");
@@ -174,7 +174,7 @@ test("ORB-223 ⑤ 잘못 센 관측 줄로 열린 hard 사건은 보정 뒤 풀�
   endRun(a, br.id, { status: "succeeded", outcome: "completed", usage: { in: 1, out: 1, cacheRead: 0, cacheWrite: 0 }, costUsd: 0.01, costStatus: "estimated" });
   const req = (p: string, ag: string): AdmissionRequest => ({ kind: "delegate", trigger: "human", projectId: p, agentId: ag });
   const before = budgetAdmission(a, req(project.id, watcher.id));
-  assert.equal(before.ok ? "OK" : before.code, "BUDGET_HARD", "준비: 잘못 센 관측 줄로 hard 사건이 열려야 한다");
+  assert.equal(before.ok ? "OK" : before.code, "BUDGET_HARD", "준비: 잘못 센 모니터링 줄로 hard 사건이 열려야 한다");
   const otherBefore = budgetAdmission(a, req(other.id, busy.id));
   assert.equal(otherBefore.ok ? "OK" : otherBefore.code, "BUDGET_HARD");
   assert.equal(all(a.db, "SELECT 1 FROM budget_incidents WHERE level = 'hard' AND resolved_at IS NULL").length, 2);
@@ -228,7 +228,7 @@ test("ORB-223 ⑥ 옛 줄이 1만 건을 넘어도 한 번에 다 바로잡는�
   assert.equal(repairLedger(b), 0);
 });
 
-test("ORB-223 ⑦ 회수된 SSH 읽기는 none(두뇌·요금 없음) — 옛 SSH 줄의 사용량 모름도 보정되어 토큰 예산을 막지 않는다", () => {
+test("ORB-223 ⑦ 회수된 SSH 읽기는 none(모델·요금 없음) - 옛 SSH 줄의 사용량 모름도 보정되어 토큰 예산을 막지 않는다", () => {
   const w = world();
   createBudget(w.app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
   const reaped = observeRun(w.app, w, { status: "failed", cost: "none", reaped: true });

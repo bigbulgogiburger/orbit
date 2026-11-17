@@ -83,7 +83,7 @@ function stepCli(code: "cli-missing" | "login" | "sso" | "keys" | "permission", 
   if (!g || code === "permission") return null;
   // 금고 키 거절은 로그인 명령으로 못 고친다 — 로그인 명령을 보이지 않는다(Codex r1).
   if (code === "keys") return { cli, state: "found", path: null, installUrl: g.installUrl, loginCommand: null, loginNeeded: false, keysRejected: true,
-    message: "클라우드 키가 거절됐거나 만료됐어요. 원천의 금고 키를 확인하세요 — 이 PC 환경변수의 AWS 키를 쓰는 원천이면 그 환경변수를요. 로그인으로는 고쳐지지 않아요." };
+    message: "클라우드 키가 거절됐거나 만료됐어요. 소스의 시크릿 저장소 키를 확인하세요 - 이 PC 환경변수의 AWS 키를 쓰는 소스면 그 환경변수를요. 로그인으로는 고쳐지지 않아요." };
   // SSO 세션 만료는 SSO 로그인 명령(API 값) — 일반 로그인 명령으로는 갱신되지 않는다(Codex 델타10). 키 방식 원천(null)이면 명령 없음.
   if (code === "sso") return { cli, state: "found", path: null, installUrl: g.installUrl, loginCommand: sourceLogin === null ? null : g.ssoLoginCommand ?? null, loginNeeded: true,
     message: "SSO 세션이 만료됐어요. SSO 로그인 명령으로 다시 로그인하세요." };
@@ -108,10 +108,10 @@ export function ReadOnlyCloudHelp({ guides, platform }: { guides?: CliGuides; pl
         <li>NHN: 관리자에게 해당 로그의 읽기 권한을 확인하세요.</li>
       </ul>
       <p>Azure·GCP 는 이 PC 에서 {guides ? <><code>{guides.az.loginCommand}</code> / <code>{guides.gcloud.loginCommand}</code></> : "CLI"} 으로 로그인한 방식만 지원해요. 로그인은 사람이 직접 하세요.</p>
-      <p>AWS 에서 금고 키를 쓰면 그 읽기 자식에만 전달해요. 대화에 키·토큰·로그 본문을 붙이지 마세요.</p>
+      <p>AWS 에서 시크릿 저장소 키를 쓰면 그 읽기 자식에만 전달해요. 대화에 키·토큰·로그 본문을 붙이지 마세요.</p>
       <Notice tone="warn">NCP·NHN 은 읽기 동사를 아직 확인하지 못해 카드 발급이 막혀 있어요. 실제 계정 연결은 AWS 를 포함해 별도 확인이 필요해요.</Notice>
       {windows && <>
-        <Notice tone="info">Windows 에서는 az.cmd·gcloud.cmd 를 실행하지 않아요. 설치된 Python 실행 파일과 진입점을 틀에 고정하세요.</Notice>
+        <Notice tone="info">Windows 에서는 az.cmd·gcloud.cmd 를 실행하지 않아요. 설치된 Python 실행 파일과 진입점을 템플릿에 고정하세요.</Notice>
         <p>Azure: <code>python.exe -I -m azure.cli</code></p>
         <p>GCP: 번들 <code>python.exe -I</code> 뒤에 <code>lib\\gcloud.py</code> 의 절대 경로를 넣어요. 설치 경로가 바뀌면 새 카드가 필요해요.</p>
       </>}
@@ -124,15 +124,15 @@ function previewable(spec: TemplateSpec): boolean {
     Array.isArray(spec.args) && spec.args.every(a => typeof a === "string" || !!a && typeof a === "object" && ["start", "end", "filter"].includes(a.slot));
 }
 function SpecPreview({ spec, hash, check }: { spec: TemplateSpec; hash?: string; check?: Check | null }) {
-  if (!previewable(spec)) return <Notice tone="warn">✕ 정적 검사 실패 — 틀의 필수 칸·종류를 확인하세요.</Notice>;
+  if (!previewable(spec)) return <Notice tone="warn">✕ 정적 검사 실패 - 템플릿의 필수 칸·종류를 확인하세요.</Notice>;
   const argv = [spec.program.exe, ...spec.program.prefix, ...spec.args.map((arg) => typeof arg === "string" ? arg : `⟨${arg.slot}⟩`)];
   return <div className="min-w-0 space-y-3 text-sm">
     <p className="font-medium">명령 전문(argv · 한 칸이 인자 하나)</p>
-    <pre aria-label="명령 틀 argv 전문" className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-muted p-3 text-xs">{JSON.stringify(argv, null, 2)}</pre>
+    <pre aria-label="명령 템플릿 argv 전문" className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-muted p-3 text-xs">{JSON.stringify(argv, null, 2)}</pre>
     <p className="break-all">해시: {hash ?? "카드 발급 뒤 고정된 해시를 아래 버전에서 확인하세요."}</p>
     <details><summary className="cursor-pointer">칸·출력 해석·자식 환경 이름</summary><pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-muted p-3 text-xs">{JSON.stringify({ slots: spec.slots, parse: spec.parse, env: spec.env }, null, 2)}</pre></details>
     {check && <div aria-label="정적 검사 결과" className="space-y-2">
-      <p>거르기 결과 — 연결 확인은 시험 읽기에서</p>
+      <p>거르기 결과 - 연결 확인은 시험 읽기에서</p>
       {check.items.map((item) => <p key={item.rule}><Tone tone={item.ok ? "ok" : "bad"}>{item.ok ? "✓" : "✕"}</Tone> {templateRuleName(item.rule)} · {item.reason}</p>)}
     </div>}
   </div>;
@@ -165,7 +165,7 @@ export function TemplateVersionPanel({ template: t, isOwner, canTest, refresh, g
   const enableWhy = canEnable ? null : firstWhy([!isOwner, WHY_OWNER], [t.status === "enabled", "이미 켜져 있어요"], [notApplied, "고정 승인 카드에 답하고 적용한 뒤에 켤 수 있어요"], "이 판으로 시험 읽기 여섯 단계를 모두 통과해야 켤 수 있어요");
   const disableWhy = firstWhy([!isOwner, WHY_OWNER], [t.status !== "enabled", "켜져 있지 않아요"]);
   const check = t.card?.payload?.check as Check | undefined;
-  return <Section title={`명령 틀 v${t.version}`} description={STATUS[t.status]}>
+  return <Section title={`명령 템플릿 v${t.version}`} description={STATUS[t.status]}>
     <div className="min-w-0 space-y-4">
       <SpecPreview spec={t.spec} hash={t.hash} check={check} />
       {t.approvalId && <div className="space-y-2 rounded-lg border p-3 text-sm" aria-label="고정 승인 카드">
@@ -176,12 +176,12 @@ export function TemplateVersionPanel({ template: t, isOwner, canTest, refresh, g
       <div className="space-y-3 rounded-lg border p-3" aria-label="카드 적용 뒤 확인">
         <h3 className="font-medium">적용 뒤 확인 · 시험 읽기</h3>
         <ActionButton size="sm" variant="outline" disabled={testWhy !== null} disabledReason={testWhy} onAct={() => post<TestReport>(`/api/observe/templates/${enc(t.id)}/test`, {})} after={refresh}
-          ok={(r) => r.ok ? "시험 읽기를 통과했어요. 사람이 켜야 정기적으로 읽어요." : { text: "시험 읽기 실패 — 단계별 이유를 확인하세요.", tone: "warn" }}>시험 읽기</ActionButton>
+          ok={(r) => r.ok ? "시험 읽기를 통과했어요. 사람이 켜야 정기적으로 읽어요." : { text: "시험 읽기 실패 - 단계별 이유를 확인하세요.", tone: "warn" }}>시험 읽기</ActionButton>
         <TemplateTestResults report={report} guides={guides} cli={t.spec?.cli} sourceLogin={sourceLogin} applied={!notApplied} />
       </div>
       <div className="flex flex-wrap gap-2">
         <ActionButton disabled={!canEnable} disabledReason={enableWhy} freeze={() => ({ id: t.id, hash: t.hash, testAt: report?.at })} changed={(seen) => seen.hash !== t.hash || seen.testAt !== report?.at || !canEnable}
-          confirm={`명령 틀 v${t.version}로 하트비트가 로그를 반복해서 읽도록 켤까요?`} onAct={(seen) => post(`/api/observe/templates/${enc(seen.id)}/enable`, {})} after={refresh}>켜기</ActionButton>
+          confirm={`명령 템플릿 v${t.version}로 하트비트가 로그를 반복해서 읽도록 켤까요?`} onAct={(seen) => post(`/api/observe/templates/${enc(seen.id)}/enable`, {})} after={refresh}>켜기</ActionButton>
         <ActionButton variant="outline" disabled={disableWhy !== null} disabledReason={disableWhy} onAct={() => post(`/api/observe/templates/${enc(t.id)}/disable`, {})} after={refresh}>끄기</ActionButton>
       </div>
       {!canEnable && t.status !== "enabled" && <p className="text-xs text-muted-foreground">같은 해시의 시험 읽기 6단계가 전부 ✓ 이고 카드가 적용돼야 전체 owner 가 켤 수 있어요. 서버가 다시 확인해요.</p>}
@@ -194,9 +194,9 @@ export function TemplateSourceSummary({ sourceId }: { sourceId: string }) {
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   const enabled = q.data?.templates.find((t) => t.status === "enabled");
   return <div className="flex flex-wrap items-center gap-2 text-sm">
-    <Tone tone={enabled ? "ok" : "muted"}>{q.loading ? "명령 틀 확인 중" : enabled ? `켜짐 · v${enabled.version}` : "꺼짐"}</Tone>
+    <Tone tone={enabled ? "ok" : "muted"}>{q.loading ? "명령 템플릿 확인 중" : enabled ? `켜짐 · v${enabled.version}` : "꺼짐"}</Tone>
     {q.data?.templates[0] && <span>최신 v{q.data.templates[0].version}</span>}
-    <a href={`#/observe?source=${enc(sourceId)}`} className="text-primary hover:underline">명령 틀 만들기/보기</a>
+    <a href={`#/observe?source=${enc(sourceId)}`} className="text-primary hover:underline">명령 템플릿 만들기/보기</a>
   </div>;
 }
 
@@ -206,15 +206,15 @@ function DraftLauncher({ sourceId, isOwner }: { sourceId: string; isOwner: boole
   const listed = pickableBrains(brains.data);
   const usable = listed.filter(canChatWithoutTools);
   const chosen = pickBrain(brain, usable);
-  return <Section title="명령 틀 만들기" description="AI 는 질문하거나 읽기 틀을 제안해요. 명령을 실행하거나 자격에 접근하지 않아요.">
+  return <Section title="명령 템플릿 만들기" description="AI 는 질문하거나 읽기 템플릿을 제안해요. 명령을 실행하거나 자격에 접근하지 않아요.">
     <div className="space-y-3">
       {brains.error && <ErrorState error={brains.error} onRetry={brains.reload} />}
-      <NativeSelect aria-label="틀 제안 두뇌" disabled={!isOwner || brains.loading || usable.length === 0} value={chosen} onChange={(e) => setBrain(e.target.value)}>
-        <NativeSelectOption value="">두뇌를 고르세요</NativeSelectOption>
+      <NativeSelect aria-label="템플릿 제안 모델" disabled={!isOwner || brains.loading || usable.length === 0} value={chosen} onChange={(e) => setBrain(e.target.value)}>
+        <NativeSelectOption value="">모델을 고르세요</NativeSelectOption>
         {listed.map((b) => <NativeSelectOption key={b.name} value={b.name} disabled={!canChatWithoutTools(b)}>{b.label} · {b.name}{!canChatWithoutTools(b) ? " · 쓸 수 없는 종류" : ""}</NativeSelectOption>)}
       </NativeSelect>
-      {brains.data !== undefined && usable.length === 0 && <p className="text-xs text-pretty text-warn"><span aria-hidden="true">▲</span> {NEED_TOOL_BLOCK_BRAIN} <a href="#/brains" className="font-medium underline">두뇌 화면으로 가기</a></p>}
-      <ActionButton disabled={!isOwner || !chosen} disabledReason={isOwner ? "대화할 두뇌를 골라 주세요" : null} onAct={() => post<Draft>(`/api/observe/sources/${enc(sourceId)}/template-drafts`, { brain: chosen })} after={(d) => { bumpChange(); go(`#/observe?source=${enc(sourceId)}&draft=${enc(d.id)}`); }}>새 만들기 대화</ActionButton>
+      {brains.data !== undefined && usable.length === 0 && <p className="text-xs text-pretty text-warn"><span aria-hidden="true">▲</span> {NEED_TOOL_BLOCK_BRAIN} <a href="#/brains" className="font-medium underline">모델 화면으로 가기</a></p>}
+      <ActionButton disabled={!isOwner || !chosen} disabledReason={isOwner ? "대화할 모델을 골라 주세요" : null} onAct={() => post<Draft>(`/api/observe/sources/${enc(sourceId)}/template-drafts`, { brain: chosen })} after={(d) => { bumpChange(); go(`#/observe?source=${enc(sourceId)}&draft=${enc(d.id)}`); }}>새 만들기 대화</ActionButton>
       {!isOwner && <p className="text-sm text-muted-foreground">새 대화·카드 발급·켜기·끄기는 전체 owner 만 할 수 있어요.</p>}
     </div>
   </Section>;
@@ -226,13 +226,13 @@ function DraftWorkspace({ sourceId, draftId, isOwner, refresh }: { sourceId: str
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
   const d = q.data;
-  if (d.sourceId !== sourceId) return <Notice tone="warn">이 대화는 선택한 원천의 대화가 아니에요. 원천 목록에서 다시 열어 주세요.</Notice>;
-  const lockWhy = firstWhy([!isOwner, WHY_OWNER], [!!d.busy, "AI 가 답을 만드는 중이에요 — 끝나면 할 수 있어요"], [d.status !== "open", "카드를 발급했거나 닫힌 대화예요 — 새 대화에서 이어 주세요"]);
+  if (d.sourceId !== sourceId) return <Notice tone="warn">이 대화는 선택한 소스의 대화가 아니에요. 소스 목록에서 다시 열어 주세요.</Notice>;
+  const lockWhy = firstWhy([!isOwner, WHY_OWNER], [!!d.busy, "AI 가 답을 만드는 중이에요 - 끝나면 할 수 있어요"], [d.status !== "open", "카드를 발급했거나 닫힌 대화예요 - 새 대화에서 이어 주세요"]);
   const disabled = lockWhy !== null;
   const reload = () => { q.reload(); refresh(); };
   return <div className="grid min-w-0 items-start gap-6 lg:grid-cols-2">
     <Section title="만들기 대화" description={`${d.brain} · 질문에 답하며 읽을 리소스와 시간·필터 칸을 정하세요.`}>
-      <div className="space-y-3" aria-label="명령 틀 만들기 대화" aria-live="polite">
+      <div className="space-y-3" aria-label="명령 템플릿 만들기 대화" aria-live="polite">
         {d.chat.length === 0 && <p className="text-sm text-muted-foreground">클라우드와 읽을 리소스, CLI 설치 경로를 알려 주세요. 비밀 값은 보내지 마세요.</p>}
         {d.chat.map((m, i) => <article key={i} className={`min-w-0 rounded-xl border p-3 ${m.question ? "border-primary bg-primary/10" : m.role === "human" ? "ml-4" : "mr-4 bg-muted"}`} aria-label={m.question ? "AI 질문" : undefined}>
           <b className="text-xs">{m.role === "human" ? "사람" : m.question ? "AI 가 물어요" : "AI"}{m.rejected ? " · 답 거절" : ""}</b>
@@ -242,19 +242,19 @@ function DraftWorkspace({ sourceId, draftId, isOwner, refresh }: { sourceId: str
         {d.busy && <p role="status">답을 만들고 있어요.</p>}
       </div>
       <div className="mt-4 space-y-2">
-        <Textarea aria-label="명령 틀 대화 입력" placeholder="읽을 리소스와 CLI 설치 경로 등을 적어 주세요. 키·토큰·로그 본문은 넣지 마세요." maxLength={8000} disabled={disabled} value={message} onChange={(e) => setMessage(e.target.value)} />
+        <Textarea aria-label="명령 템플릿 대화 입력" placeholder="읽을 리소스와 CLI 설치 경로 등을 적어 주세요. 키·토큰·로그 본문은 넣지 마세요." maxLength={8000} disabled={disabled} value={message} onChange={(e) => setMessage(e.target.value)} />
         <ActionButton size="sm" disabled={disabled || !message.trim()} disabledReason={firstWhy(lockWhy, "보낼 말을 적어 주세요")} freeze={() => message} onAct={(text) => post<Draft>(`/api/observe/template-drafts/${enc(d.id)}/chat`, { message: text })}
           ok={(reply) => reply.chat.at(-1)?.rejected ? { text: reply.chat.at(-1)!.text, tone: "warn" } : "답을 받았어요"} after={() => { setMessage(""); reload(); }}>보내기</ActionButton>
       </div>
-      {d.status === "proposed" && <p className="mt-3 text-sm">카드를 발급한 대화예요. 틀 본체를 바꾸려면 새 대화에서 새 버전을 제안하세요.</p>}
+      {d.status === "proposed" && <p className="mt-3 text-sm">카드를 발급한 대화예요. 템플릿 본체를 바꾸려면 새 대화에서 새 버전을 제안하세요.</p>}
     </Section>
-    <Section title="읽기 틀 제안" description="명령과 거르기 결과를 살핀 뒤 카드로 고정하세요.">
+    <Section title="읽기 템플릿 제안" description="명령과 거르기 결과를 살핀 뒤 카드로 고정하세요.">
       {d.proposal ? <div className="space-y-4">
         <SpecPreview spec={d.proposal} check={d.check} />
-        <ActionButton disabled={disabled || !previewable(d.proposal) || d.check?.ok !== true} disabledReason={firstWhy(lockWhy, [!previewable(d.proposal), "제안이 아직 완성되지 않았어요 — 대화로 마저 채워 주세요"], "정적 검사를 통과해야 카드를 받을 수 있어요 — 위 검사 결과를 확인해 주세요")} onAct={() => post<Approval>(`/api/observe/template-drafts/${enc(d.id)}/propose`, {})} after={reload}>카드 발급</ActionButton>
+        <ActionButton disabled={disabled || !previewable(d.proposal) || d.check?.ok !== true} disabledReason={firstWhy(lockWhy, [!previewable(d.proposal), "제안이 아직 완성되지 않았어요 - 대화로 마저 채워 주세요"], "정적 검사를 통과해야 카드를 받을 수 있어요 - 위 검사 결과를 확인해 주세요")} onAct={() => post<Approval>(`/api/observe/template-drafts/${enc(d.id)}/propose`, {})} after={reload}>카드 발급</ActionButton>
         {d.approvalId && <a className="block break-all text-sm text-primary hover:underline" href={`#/approvals/${enc(d.approvalId)}`}>발급한 승인 카드 보기</a>}
         <Notice>제안·정적 검사·카드 발급만으로는 실행하지 않아요. 카드 적용 뒤 아래 버전에서 시험 읽기를 하세요.</Notice>
-      </div> : <EmptyState compact title="아직 제안이 없어요" hint="AI 질문에 답하면 읽기 틀과 거르기 결과가 여기에 보여요." />}
+      </div> : <EmptyState compact title="아직 제안이 없어요" hint="AI 질문에 답하면 읽기 템플릿과 거르기 결과가 여기에 보여요." />}
     </Section>
   </div>;
 }
@@ -270,16 +270,16 @@ export function ObserveTemplatePage({ sourceId, draftId }: { sourceId: string; d
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!sources.data || !q.data) return <PageSkeleton />;
   const source = sources.data.sources.find((s) => s.id === sourceId);
-  if (!source || source.connection.kind !== "cli-template") return <EmptyState title="명령 틀 원천을 찾지 못했어요" action={<a href="#/observe">관측 원천 목록</a>} />;
+  if (!source || source.connection.kind !== "cli-template") return <EmptyState title="명령 템플릿 소스를 찾지 못했어요" action={<a href="#/observe">모니터링 소스 목록</a>} />;
   const guides = q.data.cliGuides ?? sources.data.cliGuides;
   return <div className="space-y-6">
-    <PageHeader title={`${source.name} · ${CLOUD_NAMES[source.connection.cloud ?? ""] ?? "클라우드"} 읽기 명령 틀`} description="대화 → 제안 → 카드 적용 → 시험 읽기 → 켜기" actions={<a href="#/observe" className="text-sm text-primary hover:underline">관측 원천 목록</a>} />
+    <PageHeader title={`${source.name} · ${CLOUD_NAMES[source.connection.cloud ?? ""] ?? "클라우드"} 읽기 명령 템플릿`} description="대화 → 제안 → 카드 적용 → 시험 읽기 → 켜기" actions={<a href="#/observe" className="text-sm text-primary hover:underline">모니터링 소스 목록</a>} />
     <Notice>사람이 카드를 적용하기 전에는 실행하지 않아요. 시험을 통과한 뒤 사람이 켜야 정기적으로 읽어요.</Notice>
     <ReadOnlyCloudHelp guides={guides} platform={session?.platform} />
     {draftId && <DraftWorkspace key={draftId} sourceId={sourceId} draftId={draftId} isOwner={isOwner} refresh={refresh} />}
     <DraftLauncher sourceId={sourceId} isOwner={isOwner} />
-    <div className="space-y-6" aria-label="고정 명령 틀 버전과 카드 적용 뒤 확인">
-      {q.data.templates.length === 0 && <EmptyState compact title="아직 고정한 명령 틀이 없어요" hint="대화에서 제안받은 뒤 카드 발급을 누르세요." />}
+    <div className="space-y-6" aria-label="고정 명령 템플릿 버전과 카드 적용 뒤 확인">
+      {q.data.templates.length === 0 && <EmptyState compact title="아직 고정한 명령 템플릿이 없어요" hint="대화에서 제안받은 뒤 카드 발급을 누르세요." />}
       {q.data.templates.map((t) => <TemplateVersionPanel key={t.id} template={t} isOwner={isOwner} canTest={canTest} refresh={refresh} guides={guides} sourceLogin={source.cli ? source.cli.loginCommand : undefined} />)}
     </div>
   </div>;

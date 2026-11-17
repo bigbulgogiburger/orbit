@@ -24,7 +24,7 @@ test("ORB-154 create rejects unknown review profile without creating an agent", 
   const r = await w.create("new-builder", "claude-review");
   assert.equal(r.status, 400, r.text);
   assert.match(r.text, /BAD_INPUT/);
-  assert.match(r.text, /모르는 리뷰 프로필: claude-review — 내장 codex·claude 또는 agents.json 에 적은 이름/);
+  assert.match(r.text, /모르는 리뷰 프로필: claude-review - 내장 codex·claude 또는 agents.json 에 적은 이름/);
   assert.equal(listAgents(w.app).length, 0);
 });
 

@@ -24,7 +24,7 @@ export class ApiError extends Error {
   }
 }
 
-export const NETWORK_ERROR_TEXT = "Orbit 에 연결하지 못했어요 — 다시 연결되면 한 번 더 해 주세요";
+export const NETWORK_ERROR_TEXT = "Orbit 에 연결하지 못했어요 - 다시 연결되면 한 번 더 해 주세요";
 /** fetch 가 응답 없이 던진 오류(브라우저의 TypeError "Failed to fetch" 등)를 사람이 읽을 글로(ORB-208). 다른 오류는 그대로. */
 export function networkErrorOf(e: unknown): unknown {
   return e instanceof TypeError ? new Error(NETWORK_ERROR_TEXT) : e;

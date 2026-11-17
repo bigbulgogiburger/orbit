@@ -168,7 +168,7 @@ export function ghIssueOf(v: unknown): ExtIssue | null {
 /** 열린 이슈 목록(최대 100). */
 export async function listOpenIssues(parent: NodeJS.ProcessEnv, repo: string): Promise<FetchOutcome> {
   const gh = findGh(parent);
-  if (gh === null) return { ok: false, status: "unavailable", code: "NO_GH", message: "gh(GitHub CLI)가 이 PC 에 없어요 — 설치하고 'gh auth login' 으로 로그인하세요" };
+  if (gh === null) return { ok: false, status: "unavailable", code: "NO_GH", message: "gh(GitHub CLI)가 이 PC 에 없어요 - 설치하고 'gh auth login' 으로 로그인하세요" };
   const r = await runGh(gh, ["issue", "list", "--repo", repo, "--state", "open", "--json", LIST_FIELDS, "--limit", String(LIST_LIMIT)], ghEnv(parent));
   if (!r.started) return { ok: false, status: "unavailable", code: "GH_SPAWN", message: whyFailed(r) };
   if (r.code !== 0) return { ok: false, status: "failed", code: r.timedOut ? "GH_TIMEOUT" : "GH_FAILED", message: whyFailed(r) };
@@ -220,6 +220,6 @@ export async function createIssueGh(parent: NodeJS.ProcessEnv, repo: string, tit
   const r = await runGh(gh, ["issue", "create", "--repo", repo, "--title", title, "--body-file", "-"], ghEnv(parent), { stdin: body });
   if (r.code !== 0) return { ok: false, sent: r.started, message: whyFailed(r) };
   const m = githubIssueUrlPattern(repo).exec(r.stdout.trim().split(/\r?\n/).pop() ?? "");
-  if (m === null) return { ok: false, sent: true, message: "gh 가 만든 이슈 주소를 읽지 못했어요 — GitHub 에서 확인하세요" };
+  if (m === null) return { ok: false, sent: true, message: "gh 가 만든 이슈 주소를 읽지 못했어요 - GitHub 에서 확인하세요" };
   return { ok: true, number: Number(m[1]), key: `#${m[1]}`, url: githubIssueUrl(repo, m[1]!) };
 }

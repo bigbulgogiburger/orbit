@@ -38,7 +38,7 @@ const KIND_ORDER: MemoryKind[] = ["failure", "decision", "run", "note", "fact", 
 const MODE_TEXT: Record<SearchResult["mode"], string> = {
   fts: "전문 검색(3글자 조각)",
   like: "짧은 낱말 검색 · 최근 5000줄",
-  recent: "최근 기억",
+  recent: "최근 메모리",
 };
 
 const bytesOf = (s: string): number => new TextEncoder().encode(s).length;
@@ -80,7 +80,7 @@ function ResultRow({ m }: { m: Memory }) {
         {m.ref && <IdChip id={m.ref} max="12rem" className="h-5" />}
         {m.workItemId && (
           <a href={`#/work/${enc(m.workItemId)}`} className="hover:text-foreground hover:underline">
-            일감 보기
+            이슈 보기
           </a>
         )}
         {long && (
@@ -108,8 +108,8 @@ function SearchPanel({ projectId }: { projectId: string }) {
   const r = res.data;
   return (
     <Section
-      title="기억 찾기"
-      description="낱말마다 찾아요 — 2글자(예: 결제·장애)도 돼요. 큰따옴표로 묶으면 붙은 구절로 찾아요."
+      title="메모리 찾기"
+      description="낱말마다 찾아요 - 2글자(예: 결제·장애)도 돼요. 큰따옴표로 묶으면 붙은 구절로 찾아요."
       bodyClassName="space-y-3 px-3 pb-3 sm:px-5 sm:pb-5"
     >
       <form onSubmit={submit} className="flex min-w-0 gap-2" role="search">
@@ -152,23 +152,23 @@ function SearchPanel({ projectId }: { projectId: string }) {
           </div>
           {r.index === "rebuilt" && (
             <Notice tone="info" icon={<RefreshCw className="size-4" />}>
-              <b>색인을 다시 만들었어요</b>(fts_stale) — 원본 파일과 달라서 파일에서 새로 읽었어요. {r.staleReason ?? ""}
+              <b>색인을 다시 만들었어요</b>(fts_stale) - 원본 파일과 달라서 파일에서 새로 읽었어요. {r.staleReason ?? ""}
             </Notice>
           )}
           {r.index === "stale" && (
             <Notice tone="bad" icon={<span aria-hidden="true">!</span>}>
-              <b>색인이 낡았어요</b> — 검색이 일부만 될 수 있어요. {r.staleReason ?? ""}
+              <b>색인이 낡았어요</b> - 검색이 일부만 될 수 있어요. {r.staleReason ?? ""}
             </Notice>
           )}
           {r.truncated && (
             <Notice tone="warn" icon={<span aria-hidden="true">✂</span>}>
-              <b>일부만 찾았어요</b> — 상한(50건 · 짧은 낱말은 최근 5000줄)에 닿았어요. 없는 게 아니라 다 못 본 거예요. 낱말을 더 넣어 좁혀 보세요.
+              <b>일부만 찾았어요</b> - 상한(50건 · 짧은 낱말은 최근 5000줄)에 닿았어요. 없는 게 아니라 다 못 본 거예요. 낱말을 더 넣어 좁혀 보세요.
             </Notice>
           )}
           {r.results.length === 0 ? (
             <EmptyState
               compact
-              title={q === "" ? "아직 기억이 없어요 — 일이 끝나면 여기에 쌓여요 📚" : "못 찾았어요 — 다른 낱말로 찾아볼까요? 🔍"}
+              title={q === "" ? "아직 메모리가 없어요 - 일이 끝나면 여기에 쌓여요 📚" : "못 찾았어요 - 다른 낱말로 찾아볼까요? 🔍"}
               hint={q === "" ? "run 요약·실패 원인·적용된 결정·사람 메모가 프로젝트마다 쌓여요." : undefined}
             />
           ) : (
@@ -212,13 +212,13 @@ function HandoffPanel({ projectId, readOnly }: { projectId: string; readOnly: bo
   const size = bytesOf(text);
   const over = size > max;
   return (
-    <Section title="인계 문서" description="다음 사람·두뇌가 이어받을 '다음 할 일' 한 장. 고치면 새 판이 쌓이고 최신 판만 두뇌 지시에 붙어요.">
+    <Section title="인계 문서" description="다음 사람·모델이 이어받을 '다음 할 일' 한 장. 고치면 새 판이 쌓이고 최신 판만 모델 지시에 붙어요.">
       <div className="space-y-3">
         <NativeSelect value={workId} onChange={(e) => setWorkId(e.target.value)} aria-label="인계 문서 대상" className="w-full">
           <NativeSelectOption value="">프로젝트 전체</NativeSelectOption>
           {items.map((w) => (
             <NativeSelectOption key={w.id} value={w.id}>
-              일감 · {w.title}
+              이슈 · {w.title}
             </NativeSelectOption>
           ))}
         </NativeSelect>
@@ -230,12 +230,12 @@ function HandoffPanel({ projectId, readOnly }: { projectId: string; readOnly: bo
           <>
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <FileClock className="size-3.5" aria-hidden="true" />
-              {h.data.latest === null ? <span>아직 없어요 — 첫 판을 써 보세요</span> : <span className="tnum">판 {h.data.versions}개 · 최신</span>}
+              {h.data.latest === null ? <span>아직 없어요 - 첫 판을 써 보세요</span> : <span className="tnum">판 {h.data.versions}개 · 최신</span>}
               {h.data.latest && <When iso={h.data.latest.at} />}
             </div>
             {behind && (
               <Notice tone="warn" icon={<FileClock className="size-4" />}>
-                <b>그 사이 새 판이 생겼어요</b> — 고치던 글은 그대로 두었어요. 그냥 남기면 막혀요(겹쳐 쓰지 않게).{" "}
+                <b>그 사이 새 판이 생겼어요</b> - 고치던 글은 그대로 두었어요. 그냥 남기면 막혀요(겹쳐 쓰지 않게).{" "}
                 <button type="button" className="font-medium text-primary hover:underline" onClick={() => take(path, latestId, latestBody)}>
                   새 판 불러오기
                 </button>
@@ -250,7 +250,7 @@ function HandoffPanel({ projectId, readOnly }: { projectId: string; readOnly: bo
                 size="sm"
                 className="rounded-full"
                 disabled={readOnly || over || text.trim() === "" || text === latestBody}
-                disabledReason={firstWhy([readOnly, WHY_VIEWER], overSizeWhy(size, max / 1024), [text.trim() === "", "인계 문서를 적어 주세요"], [text === latestBody, "최신 판과 같아요 — 고친 뒤 남길 수 있어요"])}
+                disabledReason={firstWhy([readOnly, WHY_VIEWER], overSizeWhy(size, max / 1024), [text.trim() === "", "인계 문서를 적어 주세요"], [text === latestBody, "최신 판과 같아요 - 고친 뒤 남길 수 있어요"])}
                 freeze={() => ({ path, body: text, baseId: base?.path === path ? base.id : latestId })}
                 onAct={(f) => api<Handoff>("PUT", f.path, { body: f.body, baseId: f.baseId }).then((r) => ({ r, path: f.path }))}
                 ok="새 판으로 남겼어요"
@@ -324,7 +324,7 @@ export function MemoryPage({ presetProject }: { presetProject: string }) {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="기억"
+        title="메모리"
         description="프로젝트마다 run 요약·실패 원인·적용된 결정·메모·인계 문서가 쌓여요. 원본은 내 PC 의 파일이고, 검색 색인은 언제든 다시 만들 수 있어요."
         actions={
           projects.length > 0 && (
@@ -348,8 +348,8 @@ export function MemoryPage({ presetProject }: { presetProject: string }) {
       ) : projectId === "" ? (
         <div className="surface">
           <EmptyState
-            title="기억을 쌓을 프로젝트가 없어요"
-            hint="프로젝트를 만들면 그 프로젝트의 기억 서랍이 생겨요."
+            title="메모리를 쌓을 프로젝트가 없어요"
+            hint="프로젝트를 만들면 그 프로젝트의 메모리 서랍이 생겨요."
             action={<NeedButtons actions={NEED_PROJECT.actions} size="default" />}
           />
         </div>

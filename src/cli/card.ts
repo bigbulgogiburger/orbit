@@ -63,7 +63,7 @@ export async function cardMain(sub: string | undefined, rest: readonly string[],
   /** 카드 파일이 손상돼 있으면 믿고 보이거나 움직이지 않고 알린다(fail-closed, 종료 2). */
   const corrupt = (cardId: string, invalid: readonly string[]): number => {
     if (json) io.out(`${JSON.stringify({ outcome: "refused", code: "CORRUPT", cardId, invalid }, null, 2)}\n`);
-    else io.err([`거절됨(CORRUPT): 카드 ${cardId} [손상] — 읽지 못한 파일이 있어 믿고 쓰지 않는다`, ...invalid.map((f) => `  - ${oneLine(f)}`)].join("\n") + "\n");
+    else io.err([`거절됨(CORRUPT): 카드 ${cardId} [손상] - 읽지 못한 파일이 있어 믿고 쓰지 않는다`, ...invalid.map((f) => `  - ${oneLine(f)}`)].join("\n") + "\n");
     return EXIT.refused;
   };
 
@@ -79,7 +79,7 @@ export async function cardMain(sub: string | undefined, rest: readonly string[],
     show({ cards: rows }, rows.length === 0 ? "카드가 없다" : rows.map((r) => `${r.cardId}  v${r.version}  ${label(r)}${r.answer !== null ? `  접수 ${r.answer}` : ""}${r.applied ? "  적용됨" : ""}${r.expiredReason !== null ? `  만료 ${r.expiredReason}` : ""}${r.corrupt ? `  읽지 못한 파일 ${r.invalid.length}건` : ""}${r.incomplete.length > 0 ? `  발급 미완 v${r.incomplete.join(",v")}` : ""}`).join("\n"));
     const broken = rows.filter((r) => r.corrupt);
     if (broken.length > 0) {
-      io.err(`알림: 손상된 카드 ${broken.length}개가 있다 — ${broken.flatMap((r) => r.invalid).slice(0, 5).map(oneLine).join(", ")}\n`);
+      io.err(`알림: 손상된 카드 ${broken.length}개가 있다 - ${broken.flatMap((r) => r.invalid).slice(0, 5).map(oneLine).join(", ")}\n`);
       return EXIT.refused;
     }
     return EXIT.ok;
@@ -124,7 +124,7 @@ export async function cardMain(sub: string | undefined, rest: readonly string[],
   expireIfStale(ctx.store, cardId, current, now());
   const rec = loadCard(ctx.store, cardId);
   if (rec !== null && rec.invalid.length > 0) return corrupt(cardId, rec.invalid);
-  const pendingNote = rec !== null && rec.incomplete.length > 0 ? `알림: 발급이 끝나지 않은 버전 v${rec.incomplete.map((x) => x.version).join(",v")} 가 있다 — orbit card issue 로 마저 끝내세요` : null;
+  const pendingNote = rec !== null && rec.incomplete.length > 0 ? `알림: 발급이 끝나지 않은 버전 v${rec.incomplete.map((x) => x.version).join(",v")} 가 있다 - orbit card issue 로 마저 끝내세요` : null;
 
   if (sub === "show") {
     if (rec === null || rec.versions.length === 0) {
@@ -137,12 +137,12 @@ export async function cardMain(sub: string | undefined, rest: readonly string[],
     const changed = stored !== null && stored !== undefined && stored.hash !== hash;
     show(
       { cardId, version, state: cardStateOf(rec, version), view, viewHash: hash, issuedViewHash: stored?.hash ?? null, viewChangedSinceIssue: changed, invalid: rec.invalid, incomplete: rec.incomplete.map((x) => x.version) },
-      [renderCard(view, progressOf(rec, version)), ...(changed ? ["알림: 발급 때 화면과 지금 증거가 다릅니다 — 이 버전에는 답할 수 없습니다. orbit card issue 로 새 버전을 받으세요"] : []), ...(pendingNote === null ? [] : [pendingNote])].join("\n"),
+      [renderCard(view, progressOf(rec, version)), ...(changed ? ["알림: 발급 때 화면과 지금 증거가 다릅니다 - 이 버전에는 답할 수 없습니다. orbit card issue 로 새 버전을 받으세요"] : []), ...(pendingNote === null ? [] : [pendingNote])].join("\n"),
     );
     return EXIT.ok;
   }
 
-  if (rec === null || rec.versions.length === 0) return refuse(`거절됨(NO_CARD): 카드가 없다: ${cardId} — 먼저 orbit card issue`);
+  if (rec === null || rec.versions.length === 0) return refuse(`거절됨(NO_CARD): 카드가 없다: ${cardId} - 먼저 orbit card issue`);
   const version = versionFlag === undefined ? rec.latest : Number(versionFlag);
 
   if (sub === "answer") {
@@ -154,14 +154,14 @@ export async function cardMain(sub: string | undefined, rest: readonly string[],
       name = g.status === 0 ? g.stdout.trim() : "";
     }
     if (name === undefined || name === "") name = io.env.USERNAME ?? io.env.USER ?? "";
-    if (name === "") throw new UsageError("답한 사람의 이름을 알 수 없다 — --by 로 알려 주세요");
+    if (name === "") throw new UsageError("답한 사람의 이름을 알 수 없다 - --by 로 알려 주세요");
     name = name.trim();
-    if (!/^[^\u0000-\u001f\u007f-\u009f]{1,100}$/.test(name)) throw new UsageError("답한 사람의 이름은 제어 문자 없는 1~100자여야 한다 — --by 로 알려 주세요");
+    if (!/^[^\u0000-\u001f\u007f-\u009f]{1,100}$/.test(name)) throw new UsageError("답한 사람의 이름은 제어 문자 없는 1~100자여야 한다 - --by 로 알려 주세요");
     const identityVerified = verified && p.flags.unverified !== true;
     // 화면을 보여 주는 사이 변경·정책이 바뀌었을 수 있다 — 접수 직전에 다시 읽은 값으로 최신성을 본다. 못 읽으면 접수하지 않는다.
     const assess = await reread();
     const latest = assess?.() ?? null;
-    if (latest === null || !latest.ok) return refuse("거절됨(NOT_READABLE): 접수하기 직전에 변경을 다시 읽지 못했다 — 저장소·정책 상태를 확인하세요");
+    if (latest === null || !latest.ok) return refuse("거절됨(NOT_READABLE): 접수하기 직전에 변경을 다시 읽지 못했다 - 저장소·정책 상태를 확인하세요");
     if (freshnessOfVersion(rec, version, latest.current).fresh && latest.hash !== hash) return viewChanged(); // GUARD:orb79-r1-cli-view
     const r = receiveAnswer(ctx.store, { cardId, version, answer: answerName, by: { name, identityVerified }, channel: "cli", current: latest.current, seenViewHash: hash, now: now() });
     if (!r.ok) {
@@ -171,7 +171,7 @@ export async function cardMain(sub: string | undefined, rest: readonly string[],
     const note = "이것은 접수일 뿐입니다. 효력은 적용할 때 최신성을 다시 확인한 뒤 확정됩니다: orbit card apply";
     show(
       { outcome: "received", cardId, version, answer: r.event.answer, by: r.event.by, at: r.event.at, seenViewHash: hash, view, note },
-      [`접수했다: ${r.event.answer} (${name}, 신원 ${identityVerified ? "확인됨" : "확인 안 됨 — 머지 게이트가 보류합니다"})`, note].join("\n"),
+      [`접수했다: ${r.event.answer} (${name}, 신원 ${identityVerified ? "확인됨" : "확인 안 됨 - 머지 게이트가 보류합니다"})`, note].join("\n"),
     );
     return EXIT.ok;
   }
@@ -179,7 +179,7 @@ export async function cardMain(sub: string | undefined, rest: readonly string[],
   // apply — 적용 직전에도 대상을 다시 읽는다.
   const assess = await reread();
   const latest = assess?.() ?? null;
-  if (latest === null || !latest.ok) return refuse("거절됨(NOT_READABLE): 적용하기 직전에 변경을 다시 읽지 못했다 — 저장소·정책 상태를 확인하세요");
+  if (latest === null || !latest.ok) return refuse("거절됨(NOT_READABLE): 적용하기 직전에 변경을 다시 읽지 못했다 - 저장소·정책 상태를 확인하세요");
   if (freshnessOfVersion(rec, version, latest.current).fresh && latest.hash !== hash) return viewChanged(); // GUARD:orb79-r1-cli-apply
   const r = applyAnswer(ctx.store, { cardId, version, current: latest.current, now: now() });
   if (!r.ok) {

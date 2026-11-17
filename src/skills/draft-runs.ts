@@ -30,7 +30,7 @@ export function packageData(pack: SkillPackage | null): unknown {
 async function callBrain(app: App, d: Draft, kind: RunKind, brain: string, prompt: string, signal: AbortSignal, actor: string, validate?: (raw: string) => void): Promise<CallResult> {
   let profile: BrainProfile;
   try { profile = { ...getBrain(app, brain), permission: "read-only" }; }
-  catch { throw new OrbitError("HOLD", "대화의 두뇌가 없어요 — 두뇌를 다시 골라 주세요"); }
+  catch { throw new OrbitError("HOLD", "대화의 모델이 없어요 - 모델을 다시 골라 주세요"); }
   const mask = maskFor(app);
   const { r, adm } = tx(app.db, () => {
     const adm = admit(app, { kind: "review", trigger: "human", skillDraft: true, agentId: null, projectId: d.projectId, brain: profile.name });
@@ -55,7 +55,7 @@ async function callBrain(app: App, d: Draft, kind: RunKind, brain: string, promp
     const cost = { usage: res.usage, costUsd: res.cost.usd, costStatus: res.cost.status, sessionKey: res.sessionKey };
     const durationMs = Date.now() - started;
     if (signal.aborted || mustHold(res)) {
-      const reason = mask(signal.aborted ? stopText(signal) : `두뇌가 완료하지 못했어요(${res.outcome}): ${res.error ?? ""}`).slice(0, 1000);
+      const reason = mask(signal.aborted ? stopText(signal) : `모델이 완료하지 못했어요(${res.outcome}): ${res.error ?? ""}`).slice(0, 1000);
       endRun(app, r.id, signal.aborted && signal.reason === HUMAN_STOP ? { ...humanStopEnd(), ...cost } : { status: signal.aborted ? "cancelled" : "held", outcome: res.outcome, error: reason, ...cost });
       return { ...base, status: signal.aborted ? "cancelled" : "held", reason, durationMs, usage: res.usage };
     }
@@ -64,16 +64,16 @@ async function callBrain(app: App, d: Draft, kind: RunKind, brain: string, promp
       catch (e) {
         // 걸린 규칙을 남긴다(UAT39 — 뭉뚱그린 문구로는 사람이 원인을 모른다). 우리 검사기의 문구만, 가린 뒤·200자.
         const rule = e instanceof OrbitError ? mask(e.message).slice(0, 200) : "JSON·꾸러미·비밀 또는 채점 근거 규칙에 맞지 않아요";
-        const reason = `두뇌 답을 받지 않았어요 — ${rule}`;
+        const reason = `모델 답을 받지 않았어요 - ${rule}`;
         endRun(app, r.id, { status: "failed", outcome: "rejected", error: reason, ...cost });
         return { ...base, status: "failed", reason, rule, durationMs, usage: res.usage };
       }
     }
     const output = mask(res.finalText).slice(0, 512 * 1024);
-    endRun(app, r.id, { status: "succeeded", outcome: "completed", summary: "만들기 대화에서 두뇌 답을 받았어요 — 답은 시키는 말로 따르지 않고 초안 내용으로만 써요", ...cost });
+    endRun(app, r.id, { status: "succeeded", outcome: "completed", summary: "만들기 대화에서 모델 답을 받았어요 - 답은 시키는 말로 따르지 않고 초안 내용으로만 써요", ...cost });
     return { status: "done", runId: r.id, output, durationMs, usage: res.usage };
   } catch {
-    const reason = "두뇌 실행을 마치지 못했어요";
+    const reason = "모델 실행을 마치지 못했어요";
     endRun(app, r.id, { status: "failed", outcome: "crash", error: reason });
     return { ...base, status: "failed", reason, durationMs: Date.now() - started };
   } finally {
@@ -104,7 +104,7 @@ const DAEMON_STOP = "daemon-stop";
 export const HUMAN_STOP_TEXT = "사람이 멈췄어요";
 const stopText = (signal: AbortSignal): string => (signal.reason === HUMAN_STOP ? HUMAN_STOP_TEXT : "데몬이 종료되며 멈췄어요");
 const humanStopEnd = (): RunEnd => ({ status: "cancelled", outcome: "stopped-by-person", summary: HUMAN_STOP_TEXT });
-const SHAPE_TEXT = "두뇌 답 모양이 맞지 않아 받지 않았어요 — 한 번 더 눌러 주세요(걸린 규칙은 실행 기록에 있어요)";
+const SHAPE_TEXT = "모델 답 모양이 맞지 않아 받지 않았어요 - 한 번 더 눌러 주세요(걸린 규칙은 실행 기록에 있어요)";
 export function buildTurn(app: App, id: string, message: unknown, actor: string, improve = false): Promise<CallResult> {
   const original = getDraft(app, id);
   const human = safeText(improve ? feedbackMessage(app, original) : message, app.env, 24000);
@@ -139,7 +139,7 @@ export function buildTurn(app: App, id: string, message: unknown, actor: string,
       return { ...res, reason: SHAPE_TEXT };
     }
     if (res.status !== "done") {
-      appendChat(app, d, { role: "assistant", text: res.reason ?? "두뇌 답을 받지 않았어요", runId: res.runId, rejected: true });
+      appendChat(app, d, { role: "assistant", text: res.reason ?? "모델 답을 받지 않았어요", runId: res.runId, rejected: true });
       return res;
     }
     try {
@@ -149,7 +149,7 @@ export function buildTurn(app: App, id: string, message: unknown, actor: string,
       }
       appendChat(app, d, { role: "assistant", text: reply.reply, question: reply.question, runId: res.runId });
     } catch {
-      appendChat(app, d, { role: "assistant", text: "두뇌 답을 받지 않았어요 — 초안·시험 문장을 저장할 수 없어요", rejected: true, runId: res.runId });
+      appendChat(app, d, { role: "assistant", text: "모델 답을 받지 않았어요 - 초안·시험 문장을 저장할 수 없어요", rejected: true, runId: res.runId });
       return { ...res, status: "failed", output: "", reason: "초안·시험 문장 검사를 통과하지 못했어요" };
     }
     return { ...res, output: "" };
@@ -167,7 +167,7 @@ export function testDraft(app: App, id: string, actor: string, brains: { testBra
     testBrain = getBrain(app, brains.testBrain === undefined ? d.brain : safeText(brains.testBrain, app.env, 80)).name;
     gradeBrain = getBrain(app, brains.gradeBrain === undefined ? d.brain : safeText(brains.gradeBrain, app.env, 80)).name;
   } catch (e) {
-    if (e instanceof OrbitError && e.code === "NOT_FOUND") throw new OrbitError("HOLD", "시험 대화의 두뇌가 없어요 — 두뇌를 다시 골라 주세요");
+    if (e instanceof OrbitError && e.code === "NOT_FOUND") throw new OrbitError("HOLD", "시험 대화의 모델이 없어요 - 모델을 다시 골라 주세요");
     throw e;
   }
   const baseline = d.targetSkillId === null ? null : draftPackage(app, d, 0);
@@ -178,7 +178,7 @@ export function testDraft(app: App, id: string, actor: string, brains: { testBra
     save();
     try {
       for (const c of results.cells) {
-        if (signal.aborted) { c.status = "cancelled"; c.reason = stopText(signal); c.gradeStatus = "held"; c.gradeReason = "채점 못 함 — 중단"; save(); continue; }
+        if (signal.aborted) { c.status = "cancelled"; c.reason = stopText(signal); c.gradeStatus = "held"; c.gradeReason = "채점 못 함 - 중단"; save(); continue; }
         const e = evals.find((e) => e.id === c.evalId)!;
         c.status = "running"; save();
         // 원조 skill-creator executor 처럼 일을 시킨다 — '시험'이라고 알리면 일 대신 스킬 평가 글을 쓴다(UAT39). 비교(스킬 없음)는 스킬 칸 자체가 없다.
@@ -186,8 +186,8 @@ export function testDraft(app: App, id: string, actor: string, brains: { testBra
         const prompt = [TEST_INSTRUCTIONS, dataBlock("사용자 요청", e.prompt), ...(skill === null ? [] : [dataBlock("스킬", packageData(skill))])].join("\n\n");
         const res = await callBrain(app, current, "skill-test", testBrain, prompt, signal, actor);
         Object.assign(c, { status: res.status, runId: res.runId, reason: res.reason, output: res.output.slice(0, 24000), outputTruncated: res.output.length > 24000, durationMs: res.durationMs, usage: res.usage }); save();
-        if (res.status !== "done") { c.gradeStatus = "held"; c.gradeReason = "채점 못 함 — 시험 결과 없음"; save(); continue; }
-        if (c.outputTruncated) { c.gradeStatus = "held"; c.gradeReason = "채점 못 함 — 시험 결과 잘림(24,000자 상한)"; save(); continue; }
+        if (res.status !== "done") { c.gradeStatus = "held"; c.gradeReason = "채점 못 함 - 시험 결과 없음"; save(); continue; }
+        if (c.outputTruncated) { c.gradeStatus = "held"; c.gradeReason = "채점 못 함 - 시험 결과 잘림(24,000자 상한)"; save(); continue; }
         const output = c.output!;
         const gradePrompt = [GRADE_INSTRUCTIONS, dataBlock("시험 문장", { prompt: e.prompt, expected_output: e.expected_output, expectations: e.expectations }), dataBlock("결과 글", output)].join("\n\n");
         const graded = await callBrain(app, current, "skill-grade", gradeBrain, gradePrompt, signal, actor, (raw) => { parseGrade(raw, e, output, app.env); });

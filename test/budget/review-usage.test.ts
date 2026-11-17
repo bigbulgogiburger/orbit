@@ -28,7 +28,7 @@ function world() {
   return { app, dir, project, review, tokenBudget, admitReview };
 }
 
-test("claude-json 리뷰: 리뷰 run 에 토큰·추정 금액이 남고 원장 줄은 usage_known=1 — 토큰 예산이 막지 않는다", async () => {
+test("claude-json 리뷰: 리뷰 run 에 토큰·추정 금액이 남고 원장 줄은 usage_known=1 - 토큰 예산이 막지 않는다", async () => {
   const w = world();
   writeStructuredAgent(w.app.home, "claude-json", readFileSync(CLAUDE_SAMPLE, "utf8"));
   const r = await w.review();
@@ -37,7 +37,7 @@ test("claude-json 리뷰: 리뷰 run 에 토큰·추정 금액이 남고 원장 
   const run = getRun(w.app, r.runId);
   assert.equal(run.kind, "review");
   assert.equal(run.status, "succeeded");
-  assert.deepEqual(run.usage, { in: 4, out: 992, cacheRead: 52505, cacheWrite: 31796 }, "두뇌 위임 run 과 같은 칸에 남긴다");
+  assert.deepEqual(run.usage, { in: 4, out: 992, cacheRead: 52505, cacheWrite: 31796 }, "모델 위임 run 과 같은 칸에 남긴다");
   assert.equal(run.costUsd, 0.28472499999999995);
   assert.equal(run.costStatus, "estimated");
   assert.equal(run.refs.usageComplete, true);
@@ -53,7 +53,7 @@ test("claude-json 리뷰: 리뷰 run 에 토큰·추정 금액이 남고 원장 
   assert.equal(adm.ok, true, adm.ok ? "" : `${adm.code}: ${adm.reason}`);
 });
 
-test("codex-jsonl 리뷰: 토큰은 알고 금액은 unpriced — 토큰 예산은 통과", async () => {
+test("codex-jsonl 리뷰: 토큰은 알고 금액은 unpriced - 토큰 예산은 통과", async () => {
   const w = world();
   writeStructuredAgent(w.app.home, "codex-jsonl", readFileSync(CODEX_SAMPLE, "utf8"));
   const r = await w.review();
@@ -67,7 +67,7 @@ test("codex-jsonl 리뷰: 토큰은 알고 금액은 unpriced — 토큰 예산�
   assert.equal(w.admitReview().ok, true);
 });
 
-test("reject: 평문(text) 리뷰 에이전트는 여전히 사용량 모름 — 원장 usage_known=0, 토큰 예산은 BUDGET_UNKNOWN_USAGE 로 막는다", async () => {
+test("reject: 평문(text) 리뷰 에이전트는 여전히 사용량 모름 - 원장 usage_known=0, 토큰 예산은 BUDGET_UNKNOWN_USAGE 로 막는다", async () => {
   const w = world();
   writeAgents(w.app.home, "clean");
   const r = await w.review();
@@ -85,7 +85,7 @@ test("reject: 평문(text) 리뷰 에이전트는 여전히 사용량 모름 —
   assert.equal(adm.ok ? "" : adm.code, "BUDGET_UNKNOWN_USAGE");
 });
 
-test("reject: 구조화 출력이 깨진 리뷰(claude-json 인데 평문)는 failed 이고 사용량 모름 — 지적 없음으로 기록되지 않는다", async () => {
+test("reject: 구조화 출력이 깨진 리뷰(claude-json 인데 평문)는 failed 이고 사용량 모름 - 지적 없음으로 기록되지 않는다", async () => {
   const w = world();
   writeAgents(w.app.home, "clean", { output: "claude-json" });
   const r = await w.review();
@@ -95,7 +95,7 @@ test("reject: 구조화 출력이 깨진 리뷰(claude-json 인데 평문)는 fa
   assert.equal(costOfRun(w.app, r.runId)?.usageKnown, false);
 });
 
-test("에이전트를 부르지 않은 리뷰(not-run)는 지금처럼 '쓴 것 없음'(none) — 사용량 칸을 지어내지 않는다", async () => {
+test("에이전트를 부르지 않은 리뷰(not-run)는 지금처럼 '쓴 것 없음'(none) - 사용량 칸을 지어내지 않는다", async () => {
   const w = world();
   writeAgents(w.app.home, "clean", { cli: process.platform === "win32" ? "C:\\nope\\no-such-agent.exe" : "/nope/no-such-agent", output: "codex-jsonl" });
   const r = await w.review();

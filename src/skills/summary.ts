@@ -137,11 +137,11 @@ function repeatEvidence(app: App, r: Run, passed?: (x: Run) => boolean): string[
 
 /** 요약 대상이 아니면 그 이유(가벼운 것만 — 영수증 서랍은 시작할 때 본다). */
 function notEligible(r: Run): string | null {
-  if (r.kind !== "delegate") return "맡기기 run 만 스킬로 요약해요";
-  if (r.status !== "succeeded") return "성공한 맡기기 run 만 스킬로 요약해요";
+  if (r.kind !== "delegate") return "위임 run 만 스킬로 요약해요";
+  if (r.status !== "succeeded") return "성공한 위임 run 만 스킬로 요약해요";
   if (r.projectId === null) return "프로젝트에 묶인 run 만 요약해요";
-  if (r.brain === null) return "두뇌 기록이 없는 run 이에요";
-  if (receiptIdsOf(r).length === 0) return "검사 영수증이 없는 run 이에요";
+  if (r.brain === null) return "모델 기록이 없는 run 이에요";
+  if (receiptIdsOf(r).length === 0) return "검사 기록이 없는 run 이에요";
   return null;
 }
 
@@ -208,7 +208,7 @@ registerPending("skills", () => [...inflight.values()].map((x) => x.done));
 /** 요약 하나를 끝까지 돈다. 요청 줄은 이미 running 으로 집혀 있어야 한다. */
 async function summarize(app: App, sourceRunId: string, trigger: "human" | "auto", actor: string, signal: AbortSignal): Promise<SummaryResult> {
   const src = getRun(app, sourceRunId);
-  const why = notEligible(src) ?? (hasPassedReceipt(app, src) ? null : "통과한 검사 영수증을 찾지 못했어요");
+  const why = notEligible(src) ?? (hasPassedReceipt(app, src) ? null : "통과한 검사 기록을 찾지 못했어요");
   if (why !== null) {
     settle(app, sourceRunId, "failed", { reason: why });
     return { outcome: "refused", runId: null, reason: why };
@@ -222,7 +222,7 @@ async function summarize(app: App, sourceRunId: string, trigger: "human" | "auto
     // 통과 영수증을 먼저 보고 모은 뒤에 상한을 적용한다(R2). 같은 프로젝트·같은 에이전트는 SQL 이 고른다.
     const counted = repeatEvidence(app, src, (x) => hasPassedReceipt(app, x));
     if (!counted.includes(sourceRunId) || counted.length < REPEAT_MIN) {
-      const reason = `되풀이 근거가 모자라요 — 같은 에이전트의 통과한 맡기기 run 이 ${REPEAT_MIN}개 이상이어야 자동으로 요약해요(지금 ${counted.length}개)`;
+      const reason = `되풀이 근거가 모자라요 - 같은 에이전트의 통과한 위임 run 이 ${REPEAT_MIN}개 이상이어야 자동으로 요약해요(지금 ${counted.length}개)`;
       settle(app, sourceRunId, "failed", { reason });
       return { outcome: "refused", runId: null, reason };
     }
@@ -233,7 +233,7 @@ async function summarize(app: App, sourceRunId: string, trigger: "human" | "auto
     // 요약은 고치는 일이 아니다 — 같은 두뇌를 읽기 전용으로 부른다.
     profile = { ...getBrain(app, String(src.brain)), permission: "read-only" };
   } catch (e) {
-    const reason = `두뇌를 찾지 못했어요: ${(e as Error).message}`;
+    const reason = `모델을 찾지 못했어요: ${(e as Error).message}`;
     settle(app, sourceRunId, "held", { reason });
     return { outcome: "held", runId: null, reason };
   }
@@ -248,7 +248,7 @@ async function summarize(app: App, sourceRunId: string, trigger: "human" | "auto
     return { adm, r };
   });
   if (!adm.ok) {
-    endRun(app, r.id, { status: "held", outcome: adm.code, error: adm.reason, summary: "입장 검사에서 막혀 요약하지 않았어요" });
+    endRun(app, r.id, { status: "held", outcome: adm.code, error: adm.reason, summary: "사전 검사에서 막혀 요약하지 않았어요" });
     settle(app, sourceRunId, "held", { reason: `${adm.code}: ${adm.reason}` });
     return { outcome: "held", runId: r.id, reason: `${adm.code}: ${adm.reason}` };
   }
@@ -260,22 +260,22 @@ async function summarize(app: App, sourceRunId: string, trigger: "human" | "auto
     } });
     const cost = { usage: res.usage, costUsd: res.cost.usd, costStatus: res.cost.status, sessionKey: res.sessionKey };
     if (mustHold(res)) {
-      const reason = `두뇌 결과가 완료가 아니에요(${res.outcome})${res.error ? `: ${res.error}` : ""}`;
-      endRun(app, r.id, { status: "held", outcome: res.outcome, error: reason, summary: "두뇌가 요약을 끝내지 못했어요", ...cost });
+      const reason = `모델 결과가 완료가 아니에요(${res.outcome})${res.error ? `: ${res.error}` : ""}`;
+      endRun(app, r.id, { status: "held", outcome: res.outcome, error: reason, summary: "모델이 요약을 끝내지 못했어요", ...cost });
       settle(app, sourceRunId, "held", { reason });
       return { outcome: "held", runId: r.id, reason };
     }
     let p;
     try {
-      if (invalidFinal) throw new OrbitError("BAD_INPUT", "두뇌 원문이 스킬 형식·비밀 규칙에 맞지 않았어요");
+      if (invalidFinal) throw new OrbitError("BAD_INPUT", "모델 원문이 스킬 형식·비밀 규칙에 맞지 않았어요");
       p = proposeSkill(app, { text: extractSkillMd(res.finalText), scope: "project", projectId: src.projectId, sourceRunId, evidenceRunIds }, src.agentId === null ? "system" : `agent:${src.agentId}`);
     } catch (e) {
-      const reason = `두뇌가 낸 SKILL.md 를 받지 않았어요: ${(e as Error).message}`;
-      endRun(app, r.id, { status: "failed", outcome: "skill-rejected", error: reason, summary: "두뇌 답이 스킬 형식·규칙에 맞지 않았어요", ...cost });
+      const reason = `모델이 낸 SKILL.md 를 받지 않았어요: ${(e as Error).message}`;
+      endRun(app, r.id, { status: "failed", outcome: "skill-rejected", error: reason, summary: "모델 답이 스킬 형식·규칙에 맞지 않았어요", ...cost });
       settle(app, sourceRunId, "failed", { reason });
       return { outcome: "failed", runId: r.id, reason };
     }
-    endRun(app, r.id, { status: "succeeded", outcome: "proposed", summary: `스킬 ${p.skill.name} v${p.skill.version}${josa(`v${p.skill.version}`, "을", "를")} 제안했어요 — 승인 카드를 적용해야 켜져요` /* GUARD:orb317-skill-josa */, refs: { skillId: p.skill.id, cardIds: [p.approval.id] }, ...cost });
+    endRun(app, r.id, { status: "succeeded", outcome: "proposed", summary: `스킬 ${p.skill.name} v${p.skill.version}${josa(`v${p.skill.version}`, "을", "를")} 제안했어요 - 승인 카드를 적용해야 켜져요` /* GUARD:orb317-skill-josa */, refs: { skillId: p.skill.id, cardIds: [p.approval.id] }, ...cost });
     settle(app, sourceRunId, "done", { skillId: p.skill.id });
     return { outcome: "proposed", runId: r.id, skillId: p.skill.id, approvalId: p.approval.id };
   } catch (e) {
@@ -322,8 +322,8 @@ export function recoverStaleRequests(app: App): number {
     if (q.summary_run_id !== null) {
       const s = one<{ status: string; outcome: string | null }>(app.db, "SELECT status, outcome FROM runs WHERE id = ?", q.summary_run_id);
       if (s === undefined) why = "요약 run 기록이 없어요";
-      else if (s.status !== "running") why = `요약 run 이 끝났는데(${s.status}${s.outcome ? ` · ${s.outcome}` : ""}) 요청이 정리되지 않았어요 — 실행이 도중에 멈췄어요. 다시 요청할 수 있어요`;
-    } else if (q.updated_at < cutoff) why = "요약을 시작하지 못한 채 멈췄어요 — 다시 요청할 수 있어요";
+      else if (s.status !== "running") why = `요약 run 이 끝났는데(${s.status}${s.outcome ? ` · ${s.outcome}` : ""}) 요청이 정리되지 않았어요 - 실행이 도중에 멈췄어요. 다시 요청할 수 있어요`;
+    } else if (q.updated_at < cutoff) why = "요약을 시작하지 못한 채 멈췄어요 - 다시 요청할 수 있어요";
     if (why === null) continue;
     if (run(app.db, "UPDATE skill_requests SET status = 'failed', reason = ?, updated_at = ? WHERE run_id = ? AND status = 'running'", why, now.toISOString(), q.run_id) === 1) {
       audit(app, "system", "skill.summary.recover", q.run_id, { summaryRunId: q.summary_run_id, reason: why });
@@ -352,7 +352,7 @@ export async function requestSkillProposal(app: App, runId: string, actor: strin
   });
   if (claimed !== 1) {
     const cur = getSkillRequest(app, runId);
-    throw new OrbitError("CONFLICT", cur?.status === "done" ? "이 run 에서 이미 스킬을 제안했어요 — 스킬 화면에서 카드를 보세요" : "이 run 의 스킬 요약이 이미 진행 중이에요");
+    throw new OrbitError("CONFLICT", cur?.status === "done" ? "이 run 에서 이미 스킬을 제안했어요 - 스킬 화면에서 카드를 보세요" : "이 run 의 스킬 요약이 이미 진행 중이에요");
   }
   app.bus.emit("skill", { id: runId, projectId: src.projectId ?? undefined });
   return launch(app, runId, trigger, actor);

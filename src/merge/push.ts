@@ -180,9 +180,9 @@ export function unsafeRepoKeys(entries: readonly ConfigEntry[], o: { advisory?: 
 /** 이 PC 의 전 범위 git 설정(범위 포함, include 를 푼 것). 못 읽거나 모양이 이상하면 Refusal(fail-closed). */
 async function scopedConfig(top: string): Promise<ScopedEntry[]> {
   const r = await tryGit(top, ["config", "--list", "-z", "--show-scope"]);
-  if (r.status !== 0) throw new Refusal("REPO_CONFIG_UNREADABLE", "git 설정을 읽지 못했어요 — push 하지 않아요");
+  if (r.status !== 0) throw new Refusal("REPO_CONFIG_UNREADABLE", "git 설정을 읽지 못했어요 - push 하지 않아요");
   const parsed = parseScopedConfigZ(r.stdout);
-  if (parsed === null) throw new Refusal("REPO_CONFIG_UNREADABLE", "git 설정의 모양을 읽지 못했어요 — push 하지 않아요");
+  if (parsed === null) throw new Refusal("REPO_CONFIG_UNREADABLE", "git 설정의 모양을 읽지 못했어요 - push 하지 않아요");
   return parsed;
 }
 const REPO_SCOPES = new Set(["local", "worktree"]);
@@ -190,7 +190,7 @@ const REPO_SCOPES = new Set(["local", "worktree"]);
 /** 저장소 범위 설정 사전 검사 — 주소 바꾸기는 늘 거절, 나머지는 안내용(pushSpawns.skipAdvisory 는 시험에서 "구조가 막는다"를 보이려고만 끈다). */
 function checkRepoConfig(all: readonly ScopedEntry[]): void {
   const keys = unsafeRepoKeys(all.filter((e) => REPO_SCOPES.has(e.scope)), { advisory: pushSpawns.skipAdvisory !== true });
-  if (keys.length > 0) throw new Refusal("REPO_CONFIG_UNSAFE", `이 저장소의 git 설정에 push 목적지나 실행 프로그램을 바꾸는 항목이 있어요(${keys.slice(0, 10).join(", ")}${keys.length > 10 ? ` 외 ${keys.length - 10}개` : ""}) — 터미널에서 직접 push 하세요`);
+  if (keys.length > 0) throw new Refusal("REPO_CONFIG_UNSAFE", `이 저장소의 git 설정에 push 목적지나 실행 프로그램을 바꾸는 항목이 있어요(${keys.slice(0, 10).join(", ")}${keys.length > 10 ? ` 외 ${keys.length - 10}개` : ""}) - 터미널에서 직접 push 하세요`);
 }
 
 /**
@@ -209,10 +209,10 @@ async function checkRepoShape(top: string, all: readonly ScopedEntry[]): Promise
   //   objectformat: 임시 저장소를 같은 형식으로 만든다(withCleanRepo) · worktreeconfig·relativeworktrees: 작업 폴더 설정 — bare 임시 저장소의 push 와 무관
   //   refstorage: ref 저장 방식 — push 는 실제 저장소의 ref 를 쓰지 않고 검사한 commit id 로만 보낸다(무관) · preciousobjects: gc 금지 — 임시 저장소는 객체를 지우지 않는다(무관) · noop: 뜻 없음
   const unknown = all.filter((e) => REPO_SCOPES.has(e.scope) && keyParts(e.key).section === "extensions" && !KNOWN_EXTENSIONS.has(keyParts(e.key).name)).map((e) => `extensions.${keyParts(e.key).name}`);
-  if (unknown.length > 0) throw new Refusal("REPO_SHAPE_UNSUPPORTED", `이 저장소는 Orbit 이 모르는 git 형식 확장을 써요(${[...new Set(unknown)].slice(0, 5).join(", ")}) — 터미널에서 push 하세요`);
+  if (unknown.length > 0) throw new Refusal("REPO_SHAPE_UNSUPPORTED", `이 저장소는 Orbit 이 모르는 git 형식 확장을 써요(${[...new Set(unknown)].slice(0, 5).join(", ")}) - 터미널에서 push 하세요`);
   // grafts(옛 이력 바꿔 끼우기) — 실제 저장소의 읽기(범위·조상 확인)와 임시 저장소의 push 가 서로 다른 이력을 보게 된다.
   const grafts = await one(top, ["rev-parse", "--path-format=absolute", "--git-path", "info/grafts"]);
-  if (grafts === null || existsSync(grafts)) throw new Refusal("REPO_SHAPE_UNSUPPORTED", "이 저장소는 info/grafts 로 이력을 바꿔 끼워요 — 터미널에서 push 하세요");
+  if (grafts === null || existsSync(grafts)) throw new Refusal("REPO_SHAPE_UNSUPPORTED", "이 저장소는 info/grafts 로 이력을 바꿔 끼워요 - 터미널에서 push 하세요");
 }
 const KNOWN_EXTENSIONS = new Set(["objectformat", "worktreeconfig", "relativeworktrees", "refstorage", "preciousobjects", "noop"]);
 
@@ -223,7 +223,7 @@ const POINTER_VERSION = /^version https:\/\/(?:git-lfs|hawser)\.github\.com\/spe
 const POINTER_OID = /^oid sha256:[0-9a-f]{64}$/;
 const MAX_SCAN_OBJECTS = 500_000;
 const SCAN_TIMEOUT_SEC = 60;
-const SCAN_TOO_BIG = "저장소가 커서 LFS 여부를 확인하지 못했어요 — 터미널에서 push 하세요";
+const SCAN_TOO_BIG = "저장소가 커서 LFS 여부를 확인하지 못했어요 - 터미널에서 push 하세요";
 /**
  * **넉넉하게(거절 쪽으로)** 본다(R5) — git-lfs 는 앞 빈 줄·앞뒤 공백·CRLF·키 순서·확장 줄(ext-0-…)이 섞인 비정규 포인터도 읽는다.
  * 그래서 1024B 이하 blob 안 **어느 줄이든**(앞뒤 공백·CR 무시) 규격 줄(`version https://git-lfs.github.com/spec/…`·옛 hawser)이 있고
@@ -360,8 +360,8 @@ const AUTH_FAIL = /Authentication failed|could not read (?:Username|Password)|te
 /** 원격이 앞서 있어 거부된 것 — porcelain 요약의 거부 사유(non-fast-forward·fetch first·stale info)만. 그 밖의 거부(remote rejected — 보호 브랜치·pre-receive 훅 등)는 REMOTE_REJECTED. */
 const NON_FF = /non-fast-forward|fetch first|stale info/i;
 const REJECTED = "원격이 push 를 거부했어요";
-const AUTH_HINT = "원격 인증에 실패했어요 — 터미널에서 한 번 `git push` 로 로그인한 뒤 다시 눌러 주세요(Orbit 은 토큰을 받지 않아요)";
-const AHEAD = "원격이 앞서 있어요 — 터미널에서 pull 한 뒤 다시 병합하세요";
+const AUTH_HINT = "원격 인증에 실패했어요 - 터미널에서 한 번 `git push` 로 로그인한 뒤 다시 눌러 주세요(Orbit 은 토큰을 받지 않아요)";
+const AHEAD = "원격이 앞서 있어요 - 터미널에서 pull 한 뒤 다시 merge 하세요";
 
 type NetResult = { exitCode: number | "unknown"; stdout: string; stderr: string; timedOut: boolean; started: boolean };
 
@@ -374,10 +374,10 @@ type NetResult = { exitCode: number | "unknown"; stdout: string; stderr: string;
  */
 async function withCleanRepo<T>(top: string, fn: (dir: string) => Promise<T>): Promise<T> {
   const objects = await one(top, ["rev-parse", "--path-format=absolute", "--git-path", "objects"]);
-  if (objects === null || !isAbsolute(objects) || !existsSync(objects)) throw new Refusal("REPO_SHAPE_UNSUPPORTED", "저장소의 객체 폴더를 찾지 못했어요 — 터미널에서 push 하세요");
+  if (objects === null || !isAbsolute(objects) || !existsSync(objects)) throw new Refusal("REPO_SHAPE_UNSUPPORTED", "저장소의 객체 폴더를 찾지 못했어요 - 터미널에서 push 하세요");
   // 객체 형식(R4) — 임시 저장소를 실제 저장소와 같은 해시 형식으로 만든다(다르면 빌려 온 객체를 못 읽는다).
   const format = await one(top, ["rev-parse", "--show-object-format"]);
-  if (format !== "sha1" && format !== "sha256") throw new Refusal("REPO_SHAPE_UNSUPPORTED", "저장소의 객체 형식을 확인하지 못했어요 — 터미널에서 push 하세요");
+  if (format !== "sha1" && format !== "sha256") throw new Refusal("REPO_SHAPE_UNSUPPORTED", "저장소의 객체 형식을 확인하지 못했어요 - 터미널에서 push 하세요");
   const work = mkdtempSync(join(tmpdir(), "orbit-push-"));
   pushSpawns.cleanDirs?.push(work);
   try {
@@ -468,23 +468,23 @@ async function readFacts(app: App, projectId: string, path: string): Promise<Fac
 
   // ① 무엇을 — Orbit 병합 기록(게이트 통과 뒤에만 남는다)의 결과 commit, 대상 브랜치 끝이 그것과 같을 때만.
   const obs = loadMergeObservations(ctx.store);
-  if (obs.invalid.length > 0) throw new Refusal("CORRUPT_RECORD", `읽지 못한 병합 기록 ${obs.invalid.length}건이 있어 무엇을 올릴지 믿을 수 없어요`);
+  if (obs.invalid.length > 0) throw new Refusal("CORRUPT_RECORD", `읽지 못한 merge 기록 ${obs.invalid.length}건이 있어 무엇을 올릴지 믿을 수 없어요`);
   const mine = obs.items.filter((m) => m.via === "orbit-merge" && m.repo.rootCommit === ctx.repo.rootCommit && OID.test(m.newOid)).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
   const rec = mine[0];
-  if (rec === undefined) throw new Refusal("NO_MERGE_RECORD", "Orbit 으로 병합한 기록이 없어요 — 머지 게이트를 통과해 병합한 뒤에만 push 할 수 있어요");
+  if (rec === undefined) throw new Refusal("NO_MERGE_RECORD", "Orbit 으로 merge 한 기록이 없어요 - 머지 게이트를 통과해 merge 한 뒤에만 push 할 수 있어요");
   let localRef: string;
   try { localRef = await targetRefOf(top, rec.targetRef); }
-  catch { throw new Refusal("BAD_RECORD", "병합 기록의 브랜치 이름을 받을 수 없어요"); }
+  catch { throw new Refusal("BAD_RECORD", "merge 기록의 브랜치 이름을 받을 수 없어요"); }
   // 게이트를 통과한 병합인가 — 병합할 때 남긴 감사 기록(merge.run, 판정 해시 포함)이 이 프로젝트·이 commit·이 브랜치에 있어야 한다.
   // 최근 N건 창이 아니라 조건으로 직접 찾는다(감사가 쌓이거나 거절이 반복돼도 결과가 같다). 손으로 만든 기록 파일만으로는 안 된다.
   const passed = hasAudit(app, { subject: `repo:${ctx.repo.rootCommit}`, action: "merge.run", detail: { newOid: rec.newOid, projectId, targetRef: localRef }, detailString: "gateHash" });
-  if (!passed) throw new Refusal("GATE_NOT_PASSED", "이 병합이 머지 게이트를 통과했다는 기록을 찾지 못했어요 — push 하지 않아요");
+  if (!passed) throw new Refusal("GATE_NOT_PASSED", "이 merge 가 머지 게이트를 통과했다는 기록을 찾지 못했어요 - push 하지 않아요");
   const tip = await one(top, ["rev-parse", "--verify", "--quiet", `${localRef}^{commit}`]);
   if (tip === null) throw new Refusal("NO_BRANCH", `브랜치 ${localRef.slice(11)} 를 찾지 못했어요`);
-  if (tip !== rec.newOid) throw new Refusal("BRANCH_MOVED", `병합 뒤 ${localRef.slice(11)} 가 다른 commit 으로 움직였어요 — 게이트가 본 코드와 달라 push 하지 않아요. 다시 병합하세요`);
+  if (tip !== rec.newOid) throw new Refusal("BRANCH_MOVED", `merge 뒤 ${localRef.slice(11)} 가 다른 commit 으로 움직였어요 - 게이트가 본 코드와 달라 push 하지 않아요. 다시 merge 하세요`);
   const shape = lines(await one(top, ["rev-list", "--parents", "-n", "1", rec.newOid]))[0]?.split(" ") ?? [];
   const tree = await one(top, ["rev-parse", `${rec.newOid}^{tree}`]);
-  if (shape[1] !== rec.oldOid || shape.length !== 3 || (rec.mergedTree !== "unknown" && tree !== rec.mergedTree)) throw new Refusal("BAD_RECORD", "병합 commit 이 병합 기록과 맞지 않아요 — push 하지 않아요");
+  if (shape[1] !== rec.oldOid || shape.length !== 3 || (rec.mergedTree !== "unknown" && tree !== rec.mergedTree)) throw new Refusal("BAD_RECORD", "merge commit 이 merge 기록과 맞지 않아요 - push 하지 않아요");
   const sha = rec.newOid;
 
   // ①' 저장소 모양·설정 사전 검사 — 보안 경계는 네트워크 git 을 깨끗한 임시 저장소에서 돌리는 것(withCleanRepo)이다.
@@ -503,17 +503,17 @@ async function readFacts(app: App, projectId: string, path: string): Promise<Fac
   let remote: string;
   let dstRef: string;
   if (upRemote !== null && upRemote !== "") {
-    if (!remotes.includes(upRemote) || !REMOTE_NAME.test(upRemote)) throw new Refusal("BAD_UPSTREAM", `${name} 의 upstream 이 등록된 원격 이름이 아니에요 — ${hint}`);
-    if (upMerge === null || !BRANCH_REF.test(upMerge) || upMerge.includes("..")) throw new Refusal("BAD_UPSTREAM", `${name} 의 upstream 브랜치를 읽지 못했어요 — ${hint}`);
+    if (!remotes.includes(upRemote) || !REMOTE_NAME.test(upRemote)) throw new Refusal("BAD_UPSTREAM", `${name} 의 upstream 이 등록된 원격 이름이 아니에요 - ${hint}`);
+    if (upMerge === null || !BRANCH_REF.test(upMerge) || upMerge.includes("..")) throw new Refusal("BAD_UPSTREAM", `${name} 의 upstream 브랜치를 읽지 못했어요 - ${hint}`);
     remote = upRemote;
     dstRef = upMerge;
   } else if (remotes.length === 1 && REMOTE_NAME.test(remotes[0] as string)) {
     remote = remotes[0] as string;
     dstRef = localRef;
   } else if (remotes.length === 0) {
-    throw new Refusal("NO_REMOTE", "원격이 없어요 — 터미널에서 `git remote add <이름> <주소>` 로 먼저 정해 주세요");
+    throw new Refusal("NO_REMOTE", "원격이 없어요 - 터미널에서 `git remote add <이름> <주소>` 로 먼저 정해 주세요");
   } else {
-    throw new Refusal("NO_UPSTREAM", `원격이 ${remotes.length}개인데 ${name} 의 upstream 이 없어 어디로 올릴지 모르겠어요 — ${hint}`);
+    throw new Refusal("NO_UPSTREAM", `원격이 ${remotes.length}개인데 ${name} 의 upstream 이 없어 어디로 올릴지 모르겠어요 - ${hint}`);
   }
   if ((await one(top, ["config", "--type=bool", "--get", `remote.${remote}.mirror`])) === "true") throw new Refusal("MIRROR_REMOTE", "mirror 원격에는 push 하지 않아요");
 
@@ -526,10 +526,10 @@ async function readFacts(app: App, projectId: string, path: string): Promise<Fac
   ];
   const masker = outputMasker([...secretValues(process.env), ...rawUrls.flatMap(credentialsOf)]);
   const mask = (s: string): string => masker(stripCredsInText(s));
-  if (pushUrls.length !== 1) throw new Refusal("PUSH_URL_UNCLEAR", pushUrls.length === 0 ? "원격의 push 주소를 읽지 못했어요" : "push 주소가 둘 이상이라 어디로 갈지 하나로 보일 수 없어요 — 터미널에서 하나로 정해 주세요(`git remote set-url --push`)");
+  if (pushUrls.length !== 1) throw new Refusal("PUSH_URL_UNCLEAR", pushUrls.length === 0 ? "원격의 push 주소를 읽지 못했어요" : "push 주소가 둘 이상이라 어디로 갈지 하나로 보일 수 없어요 - 터미널에서 하나로 정해 주세요(`git remote set-url --push`)");
   // 상대 로컬 경로 원격(`../r.git`)은 git 이 실제 저장소 최상위 기준으로 푼다(2026-11-11 이 PC git 2.56 실측 — 하위 폴더에서 불러도 최상위 기준).
   // 네트워크 git 은 임시 저장소에서 돌므로 그대로 넘기면 다른 곳을 가리킨다 — 여기서 절대 경로로 고정하고, 미리 보기·지문·감사에도 그 경로를 쓴다.
-  if (driveRelative(pushUrls[0] as string)) throw new Refusal("PUSH_URL_UNCLEAR", "드라이브 상대 경로(예: C:repo.git) 원격은 어느 폴더인지 하나로 정할 수 없어요 — 절대 경로로 바꾸거나 터미널에서 push 하세요");
+  if (driveRelative(pushUrls[0] as string)) throw new Refusal("PUSH_URL_UNCLEAR", "드라이브 상대 경로(예: C:repo.git) 원격은 어느 폴더인지 하나로 정할 수 없어요 - 절대 경로로 바꾸거나 터미널에서 push 하세요");
   const rawUrl = pinLocalPath(pushUrls[0] as string, top);
   // 이미 푼 주소를 일회용 원격에 다시 넣으면 insteadOf·pushInsteadOf 가 한 번 더 걸릴 수 있다 — 그 주소에 걸리는 규칙이 하나라도 있으면 거절한다.
   // (저장소 범위 규칙은 위에서 이미 거절했다 — 여기서 걸리는 것은 사용자 전역·시스템 규칙이다.) 키·값은 -z 로 읽는다(공백 든 키에도 안전).
@@ -537,7 +537,7 @@ async function readFacts(app: App, projectId: string, path: string): Promise<Fac
     const k = keyParts(e.key);
     return k.section === "url" && k.sub !== null && (k.name === "insteadof" || k.name === "pushinsteadof") && e.value !== null && e.value !== "" && rawUrl.startsWith(e.value);
   });
-  if (rules.length > 0) throw new Refusal("PUSH_URL_UNCLEAR", "push 주소에 insteadOf 규칙이 한 번 더 걸려 실제로 갈 곳을 하나로 정할 수 없어요 — 터미널에서 `git push` 로 올려 주세요");
+  if (rules.length > 0) throw new Refusal("PUSH_URL_UNCLEAR", "push 주소에 insteadOf 규칙이 한 번 더 걸려 실제로 갈 곳을 하나로 정할 수 없어요 - 터미널에서 `git push` 로 올려 주세요");
   return { top, ctx, remote, rawUrl, url: mask(stripUrlCredentials(rawUrl)), dstRef, localRef, sha, mask };
 }
 
@@ -573,7 +573,7 @@ const sameFacts = (a: Facts, b: Facts): boolean => a.sha === b.sha && a.localRef
 /** 지금 상태로 push 계획을 세운다. 규칙상 못 하면 Refusal(코드·이유) — 이유 글에는 가린 값만 넣는다. */
 async function planPush(app: App, projectId: string, path: string): Promise<Plan> {
   const f = await readFacts(app, projectId, path);
-  if (!(await gitSupportsConfigEnv(f.top))) throw new Refusal("GIT_TOO_OLD", "이 PC 의 git 이 너무 오래됐어요(2.31 이상 필요) — 검증한 주소로만 보내는 방법을 쓸 수 없어 push 하지 않아요. 터미널에서 `git push` 로 올려 주세요");
+  if (!(await gitSupportsConfigEnv(f.top))) throw new Refusal("GIT_TOO_OLD", "이 PC 의 git 이 너무 오래됐어요(2.31 이상 필요) - 검증한 주소로만 보내는 방법을 쓸 수 없어 push 하지 않아요. 터미널에서 `git push` 로 올려 주세요");
   const pin = { name: `orbit-push-${randomBytes(6).toString("hex")}`, url: f.rawUrl };
 
   // ④ 원격이 앞서 있는가 — push 전에 **push 대상 주소**의 브랜치 끝을 읽는다(fetch 주소가 아니라 같은 일회용 원격으로, 깨끗한 임시 저장소에서).
@@ -655,7 +655,7 @@ const errCode = (code: string): ErrorCode => (CONFLICT_CODES.has(code) ? "CONFLI
  */
 export async function pushNow(app: App, req: { projectId: string; path: string; person: Person; via: Via; viewHash: unknown }): Promise<PushResult> {
   const person = mustBeHuman(app, req.person, req.projectId, req.via, "원격 push");
-  if (typeof req.viewHash !== "string" || !HASH.test(req.viewHash)) throw new OrbitError("BAD_INPUT", "미리 보기에서 본 지문(viewHash)이 없어요 — 먼저 미리 보기를 여세요");
+  if (typeof req.viewHash !== "string" || !HASH.test(req.viewHash)) throw new OrbitError("BAD_INPUT", "미리 보기에서 본 지문(viewHash)이 없어요 - 먼저 미리 보기를 여세요");
   const seen = req.viewHash;
   const ctx0 = await readCtx(app, req.projectId, req.path);
   const subject = `repo:${ctx0.repo.rootCommit}`;
@@ -664,7 +664,7 @@ export async function pushNow(app: App, req: { projectId: string; path: string; 
     throw new OrbitError(errCode(code), `${code}: ${reason}`);
   };
   const key = normalizePath(ctx0.store.dir);
-  if (inFlight.has(key)) return refuse("PUSH_IN_PROGRESS", "이 저장소에 push 가 이미 진행 중이에요 — 끝난 뒤 다시 보세요");
+  if (inFlight.has(key)) return refuse("PUSH_IN_PROGRESS", "이 저장소에 push 가 이미 진행 중이에요 - 끝난 뒤 다시 보세요");
   inFlight.add(key);
   try {
     let p: Plan;
@@ -674,7 +674,7 @@ export async function pushNow(app: App, req: { projectId: string; path: string; 
       throw e;
     }
     const where = { branch: p.dstRef, localBranch: p.localRef, remote: p.remote, url: p.url, sha: p.sha };
-    if (p.viewHash !== seen) return refuse("VIEW_CHANGED", "미리 보기 뒤 원격·주소·브랜치·commit 이 바뀌었어요 — 다시 미리 보기를 여세요", where);
+    if (p.viewHash !== seen) return refuse("VIEW_CHANGED", "미리 보기 뒤 원격·주소·브랜치·commit 이 바뀌었어요 - 다시 미리 보기를 여세요", where);
     if (p.upToDate) {
       const tracking = updateTracking(p.top, trackingBefore(p.top, p.remote, p.dstRef, p.sha.length), p.sha);
       audit(app, `person:${person.id}`, "merge.push", subject, { projectId: req.projectId, ...where, pushed: false, tracking, channel: req.via.channel });
@@ -691,7 +691,7 @@ export async function pushNow(app: App, req: { projectId: string; path: string; 
           if (e instanceof Refusal) return refuse(e.code, e.message, where);
           throw e;
         }
-        if (!sameFacts(p, again)) return refuse("VIEW_CHANGED", "미리 보기 뒤 브랜치·원격·주소가 바뀌었어요 — push 하지 않았어요. 다시 미리 보기를 여세요", where);
+        if (!sameFacts(p, again)) return refuse("VIEW_CHANGED", "미리 보기 뒤 브랜치·원격·주소가 바뀌었어요 - push 하지 않았어요. 다시 미리 보기를 여세요", where);
         const track = trackingBefore(p.top, p.remote, p.dstRef, p.sha.length); // push 직전 값 — 끝난 뒤 이 값일 때만 바꾼다
         // 권한·저장소 승인 재확인 — 여기부터 push 자식을 띄울 때까지 await 가 없다(임시 저장소는 이미 만들었다).
         mustBeHuman(app, req.person, req.projectId, req.via, "원격 push");

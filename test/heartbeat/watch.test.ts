@@ -19,7 +19,7 @@ for (const n of new Set(Object.values(REQUIRED_ADMISSIONS).flat())) if (!hasAdmi
 
 after(cleanup);
 
-test("변경 감시: 처음 틱은 기준만 잡고, 새 커밋이 오면 무인 조건이 없어 검사하지 않고 skipped(no_isolated_executor) + 알림 — 같은 tree 는 다시 안 함", async () => {
+test("변경 감시: 처음 틱은 기준만 잡고, 새 커밋이 오면 무인 조건이 없어 검사하지 않고 skipped(no_isolated_executor) + 알림 - 같은 tree 는 다시 안 함", async () => {
   const w = world();
   const r0 = await reconcile(w.app);
   assert.deepEqual([r0.queued, r0.claimed], [0, 0], "처음 보는 브랜치에서 wake 가 났다");
@@ -29,11 +29,11 @@ test("변경 감시: 처음 틱은 기준만 잡고, 새 커밋이 오면 무인
   const [wk] = listWakes(w.app, { projectId: w.project.id });
   assert.deepEqual([wk?.source, wk?.work, wk?.status, wk?.skipReason, wk?.trigger], ["change", "watch", "skipped", "no_isolated_executor", "auto"]);
   assert.equal(wk?.target.head, head);
-  assert.match(wk?.error ?? "", /실행 장소를 정하거나 프로젝트에서 무인 로컬 실행 허용 카드를 받아 주세요/, "건너뛴 이유가 화면에 보일 글로 남지 않았다"); // ORB-291 S53: 다음 길을 말한다
+  assert.match(wk?.error ?? "", /실행 환경을 정하거나 프로젝트에서 무인 로컬 실행 허용 카드를 받아 주세요/, "건너뛴 이유가 화면에 보일 글로 남지 않았다"); // ORB-291 S53: 다음 길을 말한다
   assert.deepEqual(listRuns(w.app, { projectId: w.project.id }), [], "무인 조건 없이 검사 run 이 생겼다");
   const n = listNotifications(w.app, { projectId: w.project.id }).find((x) => x.kind === "heartbeat.watch");
   assert.equal(n?.severity, "warn");
-  assert.match(n?.title ?? "", /변경 감지 — 무인 검사 조건이 없어 검사하지 않았어요/);
+  assert.match(n?.title ?? "", /변경 감지 - 무인 검사 조건이 없어 검사하지 않았어요/);
   assert.equal(n?.code, "no_isolated_executor", "알림에 사유 코드가 없어 홈 피드 다음 길이 빠진다(ORB-291)");
   const r2 = await reconcile(w.app);
   assert.deepEqual([r2.queued, r2.claimed], [0, 0], "같은 tree 를 다시 했다");
@@ -51,7 +51,7 @@ test("reject: 접수만 된(적용 안 된) 무인 허용 카드로는 자동 �
   assert.deepEqual(listRuns(w.app, { projectId: w.project.id }), []);
 });
 
-test("변경 감시: 허용 카드가 적용됐으면 새 커밋 → 검사 영수증·결정 카드가 run refs 에 남고, 같은 tree(빈 커밋)는 다시 하지 않는다", async () => {
+test("변경 감시: 허용 카드가 적용됐으면 새 커밋 → 검사 기록·결정 카드가 run refs 에 남고, 같은 tree(빈 커밋)는 다시 하지 않는다", async () => {
   const w = world();
   unattendedCard(w);
   await reconcile(w.app);
@@ -60,7 +60,7 @@ test("변경 감시: 허용 카드가 적용됐으면 새 커밋 → 검사 영�
   assert.deepEqual(r.results.map((x) => [x.work, x.status, x.reason]), [["watch", "done", "PASS"]], JSON.stringify(r));
   const [run] = listRuns(w.app, { projectId: w.project.id });
   assert.deepEqual([run?.kind, run?.status, run?.outcome, run?.agentId], ["watch", "succeeded", "PASS", w.lead.id]);
-  assert.equal(run?.refs.receiptIds?.length, 1, "영수증이 없다");
+  assert.equal(run?.refs.receiptIds?.length, 1, "검사 기록이 없다");
   assert.equal(run?.refs.cardIds?.length, 1, "결정 카드가 없다");
   assert.equal(run?.refs.commit, head);
   const [wk] = listWakes(w.app, { projectId: w.project.id });
@@ -92,7 +92,7 @@ test("변경 감시의 자동 검사·결정 카드: 무거운 읽기는 비동�
   assert.ok(calls.some(a => a[0] === "worktree" && a[1] === "add"), "자동 검사의 worktree 쓰기가 동기가 아니다");
 });
 
-test("ESTOP: 파일이 있으면 wake 는 접수돼도 집지 않는다(깨진 ESTOP 도) — 지우면 다시 돌고, 대기 중 브랜치가 또 움직였으면 옛 wake 는 superseded", async () => {
+test("ESTOP: 파일이 있으면 wake 는 접수돼도 집지 않는다(깨진 ESTOP 도) - 지우면 다시 돌고, 대기 중 브랜치가 또 움직였으면 옛 wake 는 superseded", async () => {
   const w = world();
   unattendedCard(w);
   await reconcile(w.app);
@@ -138,7 +138,7 @@ test("프로젝트 잠금: 그 프로젝트에 도는 run 이 있으면 wake 를
   assert.deepEqual(r2.results.map((x) => x.status), ["done"]);
 });
 
-test("reject: 모두 멈춤 중에는 사람 일의 재시도(retry)도 집지 않는다 — 지금 사람이 깨운 일(manual)만 집고, 풀면 재시도가 돈다", async () => {
+test("reject: 모두 멈춤 중에는 사람 일의 재시도(retry)도 집지 않는다 - 지금 사람이 깨운 일(manual)만 집고, 풀면 재시도가 돈다", async () => {
   const w = world();
   const head = git(w.dir, ["rev-parse", "refs/heads/main"]).trim();
   const tree = git(w.dir, ["rev-parse", `${head}^{tree}`]).trim();
@@ -163,7 +163,7 @@ test("reject: 모두 멈춤 중에는 사람 일의 재시도(retry)도 집지 �
   assert.deepEqual(r2.results.map((x) => [x.wakeId, x.status, x.reason]), [[retry.id, "done", "PASS"]], JSON.stringify(r2));
 });
 
-test("지금 할 일: main 에 커밋해 하트비트가 낸 결정 카드(이전 머리 → 새 커밋)가 결정 줄로 보이고, 빈 기본 변경(base=head)의 엉뚱한 빈틈 줄은 없다", async () => {
+test("지금 할 일: main 에 커밋해 하트비트가 낸 결정 카드(이전 머리 → 새 커밋)가 결정 줄로 보이고, 빈 기본 변경(base=head)의 엉뚱한 미확인 항목 줄은 없다", async () => {
   const w = world();
   unattendedCard(w);
   await reconcile(w.app);
@@ -176,7 +176,7 @@ test("지금 할 일: main 에 커밋해 하트비트가 낸 결정 카드(이�
   const decide = items.filter((i) => i.kind === "decide");
   assert.equal(decide.length, 1, `결정 줄이 없다: ${JSON.stringify(items)}`);
   assert.match(decide[0]?.href ?? "", new RegExp(`/repos/[0-9a-f]{40}\\?head=${head}&base=[0-9a-f]{40}$`), "결정 줄이 그 카드의 범위(head·base)로 열리지 않는다");
-  assert.equal(items.filter((i) => i.kind === "gap").length, 0, `빈 기본 변경의 빈틈 줄이 떴다: ${JSON.stringify(items)}`);
+  assert.equal(items.filter((i) => i.kind === "gap").length, 0, `빈 기본 변경의 미확인 항목 줄이 떴다: ${JSON.stringify(items)}`);
   // 화면(/api/attention)은 일꾼 스레드 길이다 — 하트비트 카드 갈래까지 같은 결과(ORB-48)
   assert.deepEqual(await attentionAsync(w.app, w.owner), (await attention(w.app, w.owner)));
 });
@@ -194,7 +194,7 @@ test("지금 할 일: 하트비트 카드 뒤에 다른 run 이 100건 넘게 �
   assert.equal(decide.length, 1, "다른 run(다른 저장소의 감시 run 포함)이 쌓이자 하트비트 카드 줄이 사라졌다");
 });
 
-test("지금 할 일: 새 커밋이 정책 파일을 깨뜨려 기본 범위가 읽히지 않아도, base 정책으로 낸 하트비트 카드의 결정 줄은 보인다(기본 범위의 빈틈 줄과 함께)", async () => {
+test("지금 할 일: 새 커밋이 정책 파일을 깨뜨려 기본 범위가 읽히지 않아도, base 정책으로 낸 하트비트 카드의 결정 줄은 보인다(기본 범위의 미확인 항목 줄과 함께)", async () => {
   const w = world();
   unattendedCard(w);
   await reconcile(w.app);
@@ -202,12 +202,12 @@ test("지금 할 일: 새 커밋이 정책 파일을 깨뜨려 기본 범위가 
   const r = await reconcile(w.app);
   assert.deepEqual(r.results.map((x) => [x.work, x.status]), [["watch", "done"]], JSON.stringify(r));
   const items = (await attention(w.app, w.owner)).items.filter((i) => i.projectId === w.project.id && i.href.includes("/repos/"));
-  assert.equal(items.filter((i) => i.kind === "gap" && !i.href.includes("?")).length, 1, `기본 범위를 못 읽은 빈틈 줄이 없다: ${JSON.stringify(items)}`);
+  assert.equal(items.filter((i) => i.kind === "gap" && !i.href.includes("?")).length, 1, `기본 범위를 못 읽은 미확인 항목 줄이 없다: ${JSON.stringify(items)}`);
   assert.equal(items.filter((i) => i.kind === "decide" && i.href.includes(`head=${head}`)).length, 1, `기본 범위 오류가 하트비트 카드 줄을 숨겼다: ${JSON.stringify(items)}`);
   assert.deepEqual(await attentionAsync(w.app, w.owner), (await attention(w.app, w.owner)));
 });
 
-test("지금 할 일: 하트비트 카드가 기본 카드와 같은 카드(같은 base·tree — 같은 tree 로 amend 해 head 만 다름)면 한 줄만 보인다", async () => {
+test("지금 할 일: 하트비트 카드가 기본 카드와 같은 카드(같은 base·tree - 같은 tree 로 amend 해 head 만 다름)면 한 줄만 보인다", async () => {
   const w = world();
   const cfg = { configs: ["user.name=T", "user.email=t@example.invalid", "commit.gpgsign=false"] };
   const base = git(w.dir, ["rev-parse", "HEAD"]).trim();
@@ -224,7 +224,7 @@ test("지금 할 일: 하트비트 카드가 기본 카드와 같은 카드(같�
   assert.deepEqual(await attentionAsync(w.app, w.owner), (await attention(w.app, w.owner)));
 });
 
-test("지금 할 일: refs JSON 이 깨진 감시 run 이 있어도 던지지 않고, 기본 브랜치가 아직 커밋 없는 가지(unborn)로 바뀌어도 하트비트 카드 줄은 보인다", async () => {
+test("지금 할 일: refs JSON 이 깨진 감시 run 이 있어도 던지지 않고, 기본 브랜치가 아직 커밋 없는 branch(unborn)로 바뀌어도 하트비트 카드 줄은 보인다", async () => {
   const w = world();
   unattendedCard(w);
   await reconcile(w.app);

@@ -6,7 +6,7 @@ import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createMemoryVault, createVault, type VaultRun } from "../../src/vault/index.ts";
 
-test("금고: ref 검증·set/get/delete·없는 backend 는 저장 거절", async () => {
+test("시크릿 저장소: ref 검증·set/get/delete·없는 backend 는 저장 거절", async () => {
   const vault = createMemoryVault();
   await vault.set("tracker/trk-test/token", "fake-token-value");
   assert.equal(await vault.get("tracker/trk-test/token"), "fake-token-value");
@@ -49,7 +49,7 @@ for (const platform of ["win32", "darwin", "linux"] as const) test(`가짜 ${pla
   assert.equal((await failed.status()).ok, false);
 });
 
-test("같은 금고 안의 작업은 한 줄로 — 동시 set·get·delete 가 자식에서 겹치지 않는다(바꾸기 저장과 목록 새로고침이 같은 항목 파일을 동시에 열지 않게)", async () => {
+test("같은 시크릿 저장소 안의 작업은 한 줄로 - 동시 set·get·delete 가 자식에서 겹치지 않는다(바꾸기 저장과 목록 새로고침이 같은 항목 파일을 동시에 열지 않게)", async () => {
   let active = 0;
   let maxActive = 0;
   let stored: string | null = null;
@@ -75,7 +75,7 @@ test("같은 금고 안의 작업은 한 줄로 — 동시 set·get·delete 가 
   assert.deepEqual(await v.status(), { ok: true, backend: "dpapi" });
 });
 
-test("한 번 실패하면 잠깐 닫히고(그동안 자식도 안 띄움), 시간이 지나면 자기 시험을 다시 해 회복한다 — 영구 잠금 아님(UAT38: 바꾸기 한 번 실패로 데몬이 끝날 때까지 금고가 잠김)", async () => {
+test("한 번 실패하면 잠깐 닫히고(그동안 자식도 안 띄움), 시간이 지나면 자기 시험을 다시 해 회복한다 - 영구 잠금 아님(UAT38: 바꾸기 한 번 실패로 데몬이 끝날 때까지 시크릿 저장소가 잠김)", async () => {
   let t = 1_000_000;
   let fail = true;
   const ops: string[] = [];
@@ -116,7 +116,7 @@ test("줄을 서 있던 작업은 앞 작업이 실패해 닫히면 자식을 �
   assert.deepEqual(ops, ["status", "set"]);
 });
 
-test("자기 시험(status)이 실패해도 같은 시간 동안 닫힌다 — 그동안 자식 0, 지나면 다시 시험한다", async () => {
+test("자기 시험(status)이 실패해도 같은 시간 동안 닫힌다 - 그동안 자식 0, 지나면 다시 시험한다", async () => {
   let t = 1_000_000;
   let fail = true;
   const ops: string[] = [];

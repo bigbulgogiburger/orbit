@@ -119,7 +119,7 @@ export function updateSlaPolicy(app: App, id: string, version: number, patch: Re
   ensureSism(app);
   return tx(app.db, () => {
     const cur = getSlaPolicy(app, id);
-    if (cur.version !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤어요 — 새로 읽고 다시 하세요", { version: cur.version });
+    if (cur.version !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤어요 - 새로 읽고 다시 하세요", { version: cur.version });
     const name = patch.name === undefined ? cur.name : text(patch.name, "정책 이름", { max: 60 });
     if (name !== cur.name && one(app.db, "SELECT 1 FROM sla_policies WHERE name = ? AND id <> ?", name, id) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 SLA 정책이 있어요: ${name}`);
     const targets = patch.targets === undefined ? cur.targets : targetsOf(patch.targets);
@@ -143,7 +143,7 @@ export function deleteSlaPolicy(app: App, id: string, actor: string): void {
   tx(app.db, () => {
     getSlaPolicy(app, id);
     const used = one<{ n: number }>(app.db, "SELECT COUNT(*) AS n FROM customers WHERE sla_policy_id = ?", id);
-    if (Number(used?.n ?? 0) > 0) throw new OrbitError("CONFLICT", `이 정책을 쓰는 고객사가 ${used?.n}곳 있어요 — 먼저 바꾸세요`);
+    if (Number(used?.n ?? 0) > 0) throw new OrbitError("CONFLICT", `이 정책을 쓰는 고객사가 ${used?.n}곳 있어요 - 먼저 바꾸세요`);
     run(app.db, "DELETE FROM sla_policies WHERE id = ?", id);
     audit(app, actor, "sism.sla.delete", id);
     app.bus.emit("sism", { id });
@@ -192,7 +192,7 @@ export function listCustomers(app: App): Customer[] {
 }
 
 function contractOf(start: string | null, end: string | null): void {
-  if (start !== null && end !== null && start > end) throw new OrbitError("BAD_INPUT", "계약 시작일이 끝난 날보다 늦어요");
+  if (start !== null && end !== null && start > end) throw new OrbitError("BAD_INPUT", "계약 시작일이 종료일보다 늦어요");
 }
 
 function policyRef(app: App, v: unknown): string | null {
@@ -206,7 +206,7 @@ export function createCustomer(app: App, input: Record<string, unknown>, actor: 
   ensureSism(app);
   const name = text(input.name, "고객사 이름", { max: 80 });
   const contractStart = optDate(input.contractStart, "계약 시작일");
-  const contractEnd = optDate(input.contractEnd, "계약 끝난 날");
+  const contractEnd = optDate(input.contractEnd, "계약 종료일");
   contractOf(contractStart, contractEnd);
   const contact = optText(input.contact, "담당자", { max: 200 }) ?? "";
   const note = optText(input.note, "메모", { max: 2000, multiline: true }) ?? "";
@@ -214,7 +214,7 @@ export function createCustomer(app: App, input: Record<string, unknown>, actor: 
   const at = app.now().toISOString();
   return tx(app.db, () => {
     const slaPolicyId = policyRef(app, input.slaPolicyId);
-    if (one(app.db, "SELECT 1 FROM customers WHERE name = ?", name) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 고객사가 있어요: ${name} — 다른 이름을 쓰거나, 고객사 목록에서 그 고객사를 고쳐 주세요`);
+    if (one(app.db, "SELECT 1 FROM customers WHERE name = ?", name) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 고객사가 있어요: ${name} - 다른 이름을 쓰거나, 고객사 목록에서 그 고객사를 고쳐 주세요`);
     run(
       app.db,
       "INSERT INTO customers (id, name, contract_start, contract_end, contact, sla_policy_id, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -230,11 +230,11 @@ export function updateCustomer(app: App, id: string, version: number, patch: Rec
   ensureSism(app);
   return tx(app.db, () => {
     const cur = getCustomer(app, id);
-    if (cur.version !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤어요 — 새로 읽고 다시 하세요", { version: cur.version });
+    if (cur.version !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤어요 - 새로 읽고 다시 하세요", { version: cur.version });
     const name = patch.name === undefined ? cur.name : text(patch.name, "고객사 이름", { max: 80 });
-    if (name !== cur.name && one(app.db, "SELECT 1 FROM customers WHERE name = ? AND id <> ?", name, id) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 고객사가 있어요: ${name} — 다른 이름을 써 주세요`);
+    if (name !== cur.name && one(app.db, "SELECT 1 FROM customers WHERE name = ? AND id <> ?", name, id) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 고객사가 있어요: ${name} - 다른 이름을 써 주세요`);
     const contractStart = patch.contractStart === undefined ? cur.contractStart : optDate(patch.contractStart, "계약 시작일");
-    const contractEnd = patch.contractEnd === undefined ? cur.contractEnd : optDate(patch.contractEnd, "계약 끝난 날");
+    const contractEnd = patch.contractEnd === undefined ? cur.contractEnd : optDate(patch.contractEnd, "계약 종료일");
     contractOf(contractStart, contractEnd);
     const contact = patch.contact === undefined ? cur.contact : (optText(patch.contact, "담당자", { max: 200 }) ?? "");
     const note = patch.note === undefined ? cur.note : (optText(patch.note, "메모", { max: 2000, multiline: true }) ?? "");
@@ -262,8 +262,8 @@ export function deleteCustomer(app: App, id: string, actor: string): void {
     // 0 인 항목은 말하지 않고, 항목마다 다음 길을 붙인다(ORB-292 K-42) — 프로젝트는 끊으면 되고, 요청은 보고서가 가리키는 기록이라 남는다.
     if (projects > 0 || requests > 0) {
       const why = [projects > 0 ? `프로젝트 ${projects}개` : null, requests > 0 ? `요청 ${requests}건` : null].filter((x) => x !== null).join("·");
-      const next = [projects > 0 ? "프로젝트는 고객사 탭의 「고객사 잇기」에서 먼저 끊어 주세요" : null, requests > 0 ? "받은 요청은 보고서가 가리키는 기록이라 지울 수 없으니 고객사를 그대로 두세요" : null].filter((x) => x !== null).join(" · ");
-      throw new OrbitError("CONFLICT", `이 고객사에 연결된 ${why}이 있어 지우지 않아요 — ${next}`, { projects, requests });
+      const next = [projects > 0 ? "프로젝트는 고객사 탭의 「프로젝트 연결」에서 먼저 연결을 해제해 주세요" : null, requests > 0 ? "받은 요청은 보고서가 가리키는 기록이라 지울 수 없으니 고객사를 그대로 두세요" : null].filter((x) => x !== null).join(" · ");
+      throw new OrbitError("CONFLICT", `이 고객사에 연결된 ${why}이 있어 지우지 않아요 - ${next}`, { projects, requests });
     }
     run(app.db, "DELETE FROM customers WHERE id = ?", id);
     audit(app, actor, "sism.customer.delete", id);

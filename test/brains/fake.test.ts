@@ -120,7 +120,7 @@ test("읽기 전용 프로필: 시나리오를 안 주면 ok(쓰지 않음), 쓰
   const bad = await fakeAdapter.run(fake({ scenario: "edit" }, { permission: "read-only" }), { prompt: "고쳐", cwd }, {});
   assert.equal(bad.outcome, "failed");
   assert.equal(mustHold(bad), true);
-  assert.deepEqual(readdirSync(cwd), [], "읽기 전용 두뇌가 파일을 썼다");
+  assert.deepEqual(readdirSync(cwd), [], "읽기 전용 모델이 파일을 썼다");
 });
 
 test("insideWorkspace: 안쪽 상대 경로만 절대 경로로 돌려준다", () => {
@@ -212,7 +212,7 @@ test("emptyRun: unavailable 만 멈춤 확인(true), 나머지는 unknown · 비
   assert.deepEqual(emptyRun("crash", "x").cost, { usd: null, status: "unpriced" });
 });
 
-test("probe: 시험용 두뇌임을 경고하고 시나리오를 알린다", async () => {
+test("probe: 시험용 모델임을 경고하고 시나리오를 알린다", async () => {
   const p = await fakeAdapter.probe(fake({ scenario: "fail" }), {});
   assert.equal(p.status, "pass");
   assert.ok(p.checks.some((c) => c.code === "FAKE"));

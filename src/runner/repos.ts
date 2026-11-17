@@ -79,14 +79,14 @@ function repoTop(dir: string): string {
   if (!isDir) throw new ConfigError(`폴더가 아니라 파일이에요: ${dir}`);
   const r = tryGit(dir, ["rev-parse", "--show-toplevel"]);
   if (r.status === null) throw new ConfigError(r.stderr);
-  if (r.status !== 0) throw new ConfigError("git 저장소가 아니에요 — 폴더에서 `git init` 하거나 저장소 폴더를 골라 주세요");
+  if (r.status !== 0) throw new ConfigError("git 저장소가 아니에요 - 폴더에서 `git init` 하거나 저장소 폴더를 골라 주세요");
   return resolve(r.stdout.trim());
 }
 
 export function approveRepo(opts: { home: string; repoDir: string; name?: string; now: Date }): ApprovedRepo {
   const top = repoTop(opts.repoDir);
   const head = resolveCommit(top, "HEAD");
-  if (head === null) throw new ConfigError("커밋이 하나도 없어요 — 첫 커밋 뒤 붙여 주세요");
+  if (head === null) throw new ConfigError("커밋이 하나도 없어요 - 첫 커밋 뒤 붙여 주세요");
   const entry: ApprovedRepo = {
     rootCommit: rootCommit(top, head),
     localName: opts.name !== undefined && opts.name !== "" ? opts.name : basename(top),

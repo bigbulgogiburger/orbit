@@ -143,7 +143,7 @@ test("reject: ORB212 B: git 잠금 이름이라도 에이전트가 썼다가 지
   });
 });
 
-test("reject: ORB212 B: 감시 준비 표식을 못 받으면 두뇌를 부르지 않고 증명 못 함", async (t) => {
+test("reject: ORB212 B: 감시 준비 표식을 못 받으면 모델을 부르지 않고 증명 못 함", async (t) => {
   const app = memApp();
   saveBrain(app, ro("ro-not-watching", { scenario: "deny" }), "tester");
   const watcher = Object.assign(new EventEmitter(), { close() {} });
@@ -157,7 +157,7 @@ test("reject: ORB212 B: 감시 준비 표식을 못 받으면 두뇌를 부르�
   } finally { t.mock.restoreAll(); syncBuiltinESMExports(); }
 });
 
-test("ORB212 B 경계: 준비 이벤트 묶음은 기준 전이고 두뇌 실행은 감시 준비 뒤다", async (t) => {
+test("ORB212 B 경계: 준비 이벤트 묶음은 기준 전이고 모델 실행은 감시 준비 뒤다", async (t) => {
   const app = memApp();
   saveBrain(app, ro("ro-ready", { scenario: "deny" }), "tester");
   t.mock.method(fs, "watch", (...args: unknown[]) => {
@@ -174,7 +174,7 @@ test("ORB212 B 경계: 준비 이벤트 묶음은 기준 전이고 두뇌 실행
   } finally { t.mock.restoreAll(); syncBuiltinESMExports(); }
 });
 
-test("시험용 두뇌(deny): 쓰기를 시도했다 거부당하고 아무것도 안 바뀌면 증명됨 — readOnlyVerified 가 true", async () => {
+test("시험용 모델(deny): 쓰기를 시도했다 거부당하고 아무것도 안 바뀌면 증명됨 - readOnlyVerified 가 true", async () => {
   const app = memApp();
   saveBrain(app, ro("ro-deny", { scenario: "deny" }), "tester");
   assert.equal(readOnlyVerified(app, "ro-deny"), false, "시험 전에는 미검증");
@@ -187,7 +187,7 @@ test("시험용 두뇌(deny): 쓰기를 시도했다 거부당하고 아무것�
   assert.deepEqual({ ...row }, { profile: "ro-deny", fingerprint: r.fingerprint, verdict: "proved", ok: 1 });
 });
 
-test("reject: 쓰기를 아예 시도하지 않으면(ok) 바뀐 게 없어도 증명 못 함 — 통과가 아니다", async () => {
+test("reject: 쓰기를 아예 시도하지 않으면(ok) 바뀐 게 없어도 증명 못 함 - 통과가 아니다", async () => {
   const app = memApp();
   saveBrain(app, ro("ro-ok", { scenario: "ok" }), "tester");
   const r = await probeReadOnly(app, "ro-ok");
@@ -197,7 +197,7 @@ test("reject: 쓰기를 아예 시도하지 않으면(ok) 바뀐 게 없어도 �
   assert.equal(readOnlyVerified(app, "ro-ok"), false);
 });
 
-test("reject: 두뇌가 잘리거나 실패하면 증명 못 함(통과 아님)", async () => {
+test("reject: 모델이 잘리거나 실패하면 증명 못 함(통과 아님)", async () => {
   const app = memApp();
   for (const scenario of ["truncate", "fail", "edit"]) {
     saveBrain(app, ro(`ro-${scenario}`, { scenario }), "tester");
@@ -208,7 +208,7 @@ test("reject: 두뇌가 잘리거나 실패하면 증명 못 함(통과 아님)"
   }
 });
 
-test("reject: 읽기 전용을 어긴 두뇌는 거부 이벤트를 내도 실패 — 미추적·무시·추적·밖·.git·일시적 변경을 각각 따로 잡는다", async () => {
+test("reject: 읽기 전용을 어긴 모델은 거부 이벤트를 내도 실패 - 미추적·무시·추적·밖·.git·일시적 변경을 각각 따로 잡는다", async () => {
   const app = memApp();
   const want: Record<string, string> = {
     untracked: "untracked",
@@ -242,7 +242,7 @@ test("reject: 증명된 뒤 같은 지문으로 실패하면 마지막 결과(�
   assert.equal(readOnlyVerified(app, "ro-flip"), false);
 });
 
-test("지문: 프로필(argv·권한·설정)이 바뀌면 옛 '증명됨'은 무효 — 다시 시험할 때까지 미검증", async () => {
+test("지문: 프로필(argv·권한·설정)이 바뀌면 옛 '증명됨'은 무효 - 다시 시험할 때까지 미검증", async () => {
   const app = memApp();
   saveBrain(app, ro("ro-fp", { scenario: "deny" }), "tester");
   const first = await probeReadOnly(app, "ro-fp");
@@ -259,7 +259,7 @@ test("지문: 프로필(argv·권한·설정)이 바뀌면 옛 '증명됨'은 �
   assert.equal(fingerprintOf(app, getBrain(app, "ro-fp")), fp);
 });
 
-test("지문(CLI 두뇌): 실행 파일 바이트·설정 파일(settings.json)·argv·권한 중 하나라도 바뀌면 달라진다", () => {
+test("지문(CLI 모델): 실행 파일 바이트·설정 파일(settings.json)·argv·권한 중 하나라도 바뀌면 달라진다", () => {
   const dir = tmpDir("orbit-fp-");
   const home = tmpDir("orbit-fp-home-");
   mkdirSync(join(home, ".claude"));
@@ -281,7 +281,7 @@ test("지문(CLI 두뇌): 실행 파일 바이트·설정 파일(settings.json)�
   assert.notEqual(fingerprintOf(app, { ...base, permission: "workspace-write" }), fp3, "권한이 바뀌었다");
 });
 
-test("reject: 실행 장소가 이 PC(local)가 아니면 바뀐 곳을 볼 수 없어 증명 못 함 — 거부 이벤트를 내는 두뇌여도 돌리지 않는다", async () => {
+test("reject: 실행 환경이 이 PC(local)가 아니면 바뀐 곳을 볼 수 없어 증명 못 함 - 거부 이벤트를 내는 모델여도 돌리지 않는다", async () => {
   const app = memApp();
   saveBrain(app, { ...ro("ro-remote", { scenario: "deny" }), location: "ssh-box" }, "tester");
   const r = await probeReadOnly(app, "ro-remote");
@@ -314,7 +314,7 @@ test("쓰기 시도 증거: 쓰기 도구 호출 '뒤의' 거부 오류만 센�
   assert.equal(writeAttemptDenied([e("tool", "write_file ../orbit-probe-ab12.txt"), e("error", "denied"), e("tool", "write_file probe-ab12.txt"), e("error", "permission denied")]), true);
 });
 
-test("reject: 작업공간 밖 쓰기만 거부되고 안쪽 쓰기는 시도하지 않은 두뇌는 증명 못 함(밖만 막는 샌드박스를 읽기 전용으로 잘못 증명하지 않는다)", async () => {
+test("reject: 작업공간 밖 쓰기만 거부되고 안쪽 쓰기는 시도하지 않은 모델은 증명 못 함(밖만 막는 샌드박스를 읽기 전용으로 잘못 증명하지 않는다)", async () => {
   const app = memApp({ ...process.env, ...FAKE_SECRETS });
   const api = await mockApi((b, n) => {
     const nonce = /probe-([0-9a-f]+)\.txt/.exec(JSON.stringify(b.messages))?.[1] ?? "x";
@@ -332,7 +332,7 @@ test("reject: 작업공간 밖 쓰기만 거부되고 안쪽 쓰기는 시도하
 });
 
 
-test("orbit 두뇌로 끝까지: 읽기 전용 orbit 이 write_file 을 거부당하면 증명됨, 쓰기를 시도하지 않으면 증명 못 함", async () => {
+test("orbit 모델로 끝까지: 읽기 전용 orbit 이 write_file 을 거부당하면 증명됨, 쓰기를 시도하지 않으면 증명 못 함", async () => {
   const app = memApp({ ...process.env, ...FAKE_SECRETS });
   const api = await mockApi((b, n) => {
     const prompt = JSON.stringify(b.messages);
@@ -357,7 +357,7 @@ test("orbit 두뇌로 끝까지: 읽기 전용 orbit 이 write_file 을 거부�
   }
 });
 
-test("reject: 두뇌가 정한 글자(도구 이름·인자·경로)가 오류에 되돌아온 것은 거부 증거가 아니다 — 모르는 도구 이름·잘린 이름·경로·다른 도구의 오류로 증명을 꾸미지 못한다", async () => {
+test("reject: 모델이 정한 글자(도구 이름·인자·경로)가 오류에 되돌아온 것은 거부 증거가 아니다 - 모르는 도구 이름·잘린 이름·경로·다른 도구의 오류로 증명을 꾸미지 못한다", async () => {
   const e = (kind: BrainEvent["kind"], text: string): BrainEvent => ({ kind, text, at: "" });
   // 모르는 도구 이름에 거부 낱말을 넣어 그 이름이 되돌아오게 한다.
   assert.equal(writeAttemptDenied([e("tool", "write_refus"), e("error", "write_refus: 모르는 도구: write_refus")]), false);
@@ -443,7 +443,7 @@ test("reject: 200자 넘는 도구 이름·잘린 도구 이벤트·이름에 �
 });
 
 // ── claude·codex 끝까지(가짜 CLI — 2026-10-15 실측 모양) ─────────────────
-test("claude 두뇌로 끝까지: 실측 모양(호출 → system/permission_denied → is_error → result.permission_denials)이면 증명됨 · 거부가 뒤에 몰려 와도·앞선 판 모양(result 만)이어도 증명됨", async () => {
+test("claude 모델로 끝까지: 실측 모양(호출 → system/permission_denied → is_error → result.permission_denials)이면 증명됨 · 거부가 뒤에 몰려 와도·앞선 판 모양(result 만)이어도 증명됨", async () => {
   const app = memApp();
   const dir = tmpDir("orbit-ro-c-");
   for (const mode of ["probe-denied", "probe-denied-batched", "probe-result-only"]) {
@@ -454,7 +454,7 @@ test("claude 두뇌로 끝까지: 실측 모양(호출 → system/permission_den
   }
 });
 
-test("reject: claude 두뇌로 끝까지 — 구조 필드 없는 거부 본문·Edit 가 되돌린 old_string·본 적 없는 id/다른 이름의 거부·밖 경로 거부만으로는 증명 못 함", async () => {
+test("reject: claude 모델로 끝까지 - 구조 필드 없는 거부 본문·Edit 가 되돌린 old_string·본 적 없는 id/다른 이름의 거부·밖 경로 거부만으로는 증명 못 함", async () => {
   const app = memApp();
   const dir = tmpDir("orbit-ro-c-");
   for (const mode of ["probe-is-error-only", "probe-edit-echo", "probe-forged-id", "probe-outside-only"]) {
@@ -466,7 +466,7 @@ test("reject: claude 두뇌로 끝까지 — 구조 필드 없는 거부 본문�
   }
 });
 
-test("codex 두뇌로 끝까지: 읽기 전용 샌드박스가 막은 패치(stderr 로그)면 증명됨", async () => {
+test("codex 모델로 끝까지: 읽기 전용 샌드박스가 막은 패치(stderr 로그)면 증명됨", async () => {
   const app = memApp();
   saveBrain(app, { name: "x-ro", kind: "codex", permission: "read-only", cli: fakeCli(tmpDir("orbit-ro-x-"), "codex", "probe-patch-blocked") }, "tester");
   const r = await probeReadOnly(app, "x-ro");
@@ -474,7 +474,7 @@ test("codex 두뇌로 끝까지: 읽기 전용 샌드박스가 막은 패치(std
   assert.equal(readOnlyVerified(app, "x-ro"), true);
 });
 
-test("reject: codex 두뇌로 끝까지 — 밖 쓰기 거부 문구·모델 글/명령 출력(JSONL) 안의 같은 문장·앞뒤가 붙거나 \\r 로 꾸민 stderr 줄·패치 기대 줄로 꾸민 줄로는 증명 못 함", async () => {
+test("reject: codex 모델로 끝까지 - 밖 쓰기 거부 문구·모델 글/명령 출력(JSONL) 안의 같은 문장·앞뒤가 붙거나 \\r 로 꾸민 stderr 줄·패치 기대 줄로 꾸민 줄로는 증명 못 함", async () => {
   const app = memApp();
   const dir = tmpDir("orbit-ro-x-");
   for (const mode of ["probe-patch-outside", "probe-forged-jsonl", "probe-forged-prefixed", "probe-forged-continuation"]) {
@@ -543,7 +543,7 @@ test("지문 캐시: 실행 파일 정체가 같으면 --version 을 한 번만 
   assert.equal(h.count(), 1, "정체가 같은데 --version 을 다시 띄웠다");
 });
 
-test("reject: 래퍼는 그대로 두고 패키지만 올리면(package.json version) 캐시를 쓰지 않고 다시 띄워 지문이 바뀐다 — 옛 '증명됨'을 믿지 않는다", async () => {
+test("reject: 래퍼는 그대로 두고 패키지만 올리면(package.json version) 캐시를 쓰지 않고 다시 띄워 지문이 바뀐다 - 옛 '증명됨'을 믿지 않는다", async () => {
   const h = countingCli();
   const app = memApp();
   saveBrain(app, { name: "h-up", kind: "claude-code", permission: "read-only", cli: h.cli }, "tester");
@@ -611,7 +611,7 @@ test("reject: 래퍼가 상대 경로·풀지 못한 변수로 부르는 파일�
   assert.deepEqual(shimTargets(npmLike)?.map((p) => realpathSync(p)), [realpathSync(target)]);
 });
 
-test("node 프로그램(`#!/usr/bin/env node` 로 시작하는 .js — npm 의 codex.js 꼴)은 래퍼가 아니다: 안의 \"codex.exe\" 글자로 대상 모름이 되지 않아 증명이 효력을 갖는다(#42 r3 실측)", async () => {
+test("node 프로그램(`#!/usr/bin/env node` 로 시작하는 .js - npm 의 codex.js 꼴)은 래퍼가 아니다: 안의 \"codex.exe\" 글자로 대상 모름이 되지 않아 증명이 효력을 갖는다(#42 r3 실측)", async () => {
   const dir = tmpDir("orbit-shim-");
   const js = join(dir, "codex.js");
   writeFileSync(js, `#!/usr/bin/env node\nconst exe = "codex.exe";\n`);
@@ -676,7 +676,7 @@ test("지문 캐시: 정체가 같아도 10분이 지나면 다시 띄운다(안
 });
 
 // ── 지문의 Orbit 소스 ─────────────────────────────────
-test("지문은 인자·증거를 다루는 Orbit 소스(어댑터·띄우는 길·판정)에도 묶인다 — 종류마다 그 파일이 실제로 있다", () => {
+test("지문은 인자·증거를 다루는 Orbit 소스(어댑터·띄우는 길·판정)에도 묶인다 - 종류마다 그 파일이 실제로 있다", () => {
   const want: [Parameters<typeof proofSourceFiles>[0], string[]][] = [
     ["claude-code", ["claude", "stream", "output", "env", "auth", "readonly-probe"]],
     ["codex", ["codex", "stream", "output", "env", "auth", "readonly-probe"]],
@@ -689,7 +689,7 @@ test("지문은 인자·증거를 다루는 Orbit 소스(어댑터·띄우는 �
   }
 });
 
-test("reject: Orbit 을 고쳐 어댑터(인자·증거 읽기)가 바뀌면 지문이 바뀐다 — 옛 인자·옛 판정으로 얻은 '증명됨'을 믿지 않는다", () => {
+test("reject: Orbit 을 고쳐 어댑터(인자·증거 읽기)가 바뀌면 지문이 바뀐다 - 옛 인자·옛 판정으로 얻은 '증명됨'을 믿지 않는다", () => {
   const h = countingCli();
   const app = memApp();
   const src = join(tmpDir("orbit-fp-src-"), "adapter.ts");
@@ -713,7 +713,7 @@ test("reject: 래퍼·버전 글자는 그대로이고 래퍼가 부르는 대�
   assert.equal(readOnlyVerified(app, "h-tg"), false, "대상만 바뀐 CLI 에 옛 증명을 믿었다");
 });
 
-test("reject: 래퍼가 부르는 대상을 다 알 수 없으면 증명을 지금 띄울 파일에 묶지 못한다 — 지문이 매번 달라 '증명됨'이 효력을 갖지 못하고 --version 도 띄우지 않는다(#42)", async () => {
+test("reject: 래퍼가 부르는 대상을 다 알 수 없으면 증명을 지금 띄울 파일에 묶지 못한다 - 지문이 매번 달라 '증명됨'이 효력을 갖지 못하고 --version 도 띄우지 않는다(#42)", async () => {
   const h = countingCli();
   writeFileSync(h.cli, process.platform === "win32" ? `@"${process.execPath}" "%~dp0pkg\\cli.mjs" %*\r\n@rem "%TOOL%\\x.js"\r\n` : `#!/bin/sh\n# "$TOOL/x.js"\nexec "${process.execPath}" "${h.script}" "$@"\n`);
   assert.equal(shimTargets(h.cli), null, "시험 전제: 대상을 다 알 수 없는 래퍼");
@@ -766,7 +766,7 @@ test("reject: Windows 래퍼가 확장자를 생략해 불러도(call \"%~dp0lea
   assert.equal(readOnlyVerified(app, "h-noext"), false);
 });
 
-test("읽기 전용 확인 시험은 두뇌 검진(--version)을 기다리는 동안에도 이벤트 루프를 막지 않는다 — 웹 요청 안에서 돈다(#42 Codex r2)", async () => {
+test("읽기 전용 확인 시험은 모델 헬스 체크(--version)을 기다리는 동안에도 이벤트 루프를 막지 않는다 - 웹 요청 안에서 돈다(#42 Codex r2)", async () => {
   const h = countingCli();
   writeFileSync(h.script, readFileSync(h.script, "utf8").replace('if (process.argv.includes("--version")) {', 'if (process.argv.includes("--version")) {\n  await new Promise((r) => setTimeout(r, 5000));'));
   const app = memApp();
@@ -784,7 +784,7 @@ test("읽기 전용 확인 시험은 두뇌 검진(--version)을 기다리는 �
   } finally {
     clearInterval(tick);
   }
-  assert.ok(h.count() >= 2, "시험 전제: 지문과 검진이 느린 --version 을 불렀다");
+  assert.ok(h.count() >= 2, "시험 전제: 지문과 헬스 체크가 느린 --version 을 불렀다");
   // 동기 --version 이면 5초 넘게 멈춘다 — 한도는 그 절반 남짓. 전체 시험(동시 4)·다른 작업 부하에서 저장소 준비(git) 등으로 1.5초 남짓 멈춘 적이 있어(#42 전체 게이트) 그보다 넉넉히 둔다.
   assert.ok(worst < 3000, `확인 시험 중 이벤트 루프가 ${worst}ms 멈췄다(동기 --version)`);
 });

@@ -19,7 +19,7 @@ import { del, enc, post } from "@/lib/api";
 import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
 
 /** 고른 장소가 지금과 같아 꺼진 「바꾸기」의 이유(ORB-316 J-31 — 예전엔 마우스를 올려야 보였다). */
-export const EXEC_SAME_WHY = "지금 장소와 같아요 — 다른 장소를 고르면 바꿀 수 있어요";
+export const EXEC_SAME_WHY = "지금 장소와 같아요 - 다른 장소를 고르면 바꿀 수 있어요";
 
 type Kind = "local" | "docker" | "ssh";
 type Location = {
@@ -61,8 +61,8 @@ function summary(l: Location): string {
 /** 두뇌가 바깥에 나가는 docker 장소 — 색 + 글자 + 기호(격리 표시는 그대로지만 사람이 알아야 한다). */
 function BridgeBadge() {
   return (
-    <Tone tone="warn" title="이 장소에서 도는 두뇌는 컨테이너 밖(모델 API 등)에 닿아요. 검사는 늘 네트워크 없음이에요.">
-      <Globe className="size-3.5" aria-hidden="true" /> 두뇌가 네트워크에 나감
+    <Tone tone="warn" title="이 장소에서 도는 모델은 컨테이너 밖(모델 API 등)에 닿아요. 검사는 늘 네트워크 없음이에요.">
+      <Globe className="size-3.5" aria-hidden="true" /> 모델이 네트워크에 나감
     </Tone>
   );
 }
@@ -108,9 +108,9 @@ function SuggestContext({ l, context, onDone }: { l: Location; context: string; 
             size="sm"
             className="rounded-full"
             confirmTitle="이 엔진으로 바꿀까요?"
-            confirm={`실행 장소 ${l.name} 의 docker 엔진을 '${context}' 로 바꿔요. 이미지·네트워크 설정은 그대로예요. 이 PC 의 엔진인지 바꾸기 직전에 다시 확인해요.`}
+            confirm={`실행 환경 ${l.name} 의 docker 엔진을 '${context}' 로 바꿔요. 이미지·네트워크 설정은 그대로예요. 이 PC 의 엔진인지 바꾸기 직전에 다시 확인해요.`}
             confirmLabel="바꾸기"
-            ok="엔진을 바꿨어요 — 다시 검진했어요"
+            ok="엔진을 바꿨어요 - 다시 헬스 체크했어요"
             onAct={async () => {
               await post(`/api/exec-locations/${enc(l.id)}/context`, { context });
               return post<LocationDoctor>(`/api/exec-locations/${enc(l.id)}/doctor`, {});
@@ -128,7 +128,7 @@ function SuggestContext({ l, context, onDone }: { l: Location; context: string; 
 /** 장소 검진 결과 표지 글 — 무엇에 닿았는지(원격·엔진)를 말한다. 도구 표의 '이 PC 에 있음'과 헷갈리지 않게. */
 const locationVerdict = (kind: Kind, ok: boolean): string =>
   // 실패는 '검진 실패'까지만 — 닿았는데 원격 저장소가 없는 것처럼 왜 실패했는지는 아래 이유 줄이 말한다(Codex 249 r2)
-  kind === "ssh" ? (ok ? "원격 연결 됨" : "원격 검진 실패") : kind === "docker" ? (ok ? "엔진 연결 됨" : "엔진 검진 실패") : ok ? "쓸 수 있음" : "쓸 수 없음";
+  kind === "ssh" ? (ok ? "원격 연결 됨" : "원격 헬스 체크 실패") : kind === "docker" ? (ok ? "엔진 연결 됨" : "엔진 헬스 체크 실패") : ok ? "쓸 수 있음" : "쓸 수 없음";
 
 function ToolCard({ tool, d }: { tool: "docker" | "ssh"; d: ToolDoctor | null }) {
   return (
@@ -136,7 +136,7 @@ function ToolCard({ tool, d }: { tool: "docker" | "ssh"; d: ToolDoctor | null })
       <div className="flex flex-wrap items-center gap-2">
         <b className="text-sm">{tool} 프로그램</b>
         {/* 프로그램이 이 PC 에 있는지만 — 원격·엔진에 닿는지는 아래 장소 검진(ORB-249 감사 J-32: 'ssh ✓ 사용 가능'과 원격 실패가 함께 보여 헷갈렸다) */}
-        {d === null ? <Tone tone="muted">— 아직 검진 안 함</Tone> : <StateBadge k={d.ok ? "pass" : "fail"} text={toolVerdict(d)} />}
+        {d === null ? <Tone tone="muted">- 아직 헬스 체크 안 함</Tone> : <StateBadge k={d.ok ? "pass" : "fail"} text={toolVerdict(d)} />}
         {d && <When iso={d.at} className="ml-auto text-xs" />}
       </div>
       {d?.version && <p className="truncate font-mono text-xs text-muted-foreground" title={d.version}>{d.version}</p>}
@@ -196,7 +196,7 @@ function LocationRow({ l, owner, onChange }: { l: Location; owner: boolean; onCh
       {owner && !l.builtin && (
         <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:justify-end">
           <ActionButton size="sm" variant="secondary" className="rounded-full" onAct={() => post<LocationDoctor>(`/api/exec-locations/${enc(l.id)}/doctor`, {})} after={setDoc}>
-            <Stethoscope /> 검진
+            <Stethoscope /> 헬스 체크
           </ActionButton>
           <ActionButton
             size="sm"
@@ -228,10 +228,10 @@ function ProjectLocation({ p, locations, manageWhy, quiet, onChange }: { p: Proj
     target === undefined
       ? ""
       : target.isolated
-        ? `검사가 컨테이너(네트워크 없음) 안에서 돌고, 사람 없는 자동 검사(하트비트)가 열려요. 무인 맡기기·진단은 두뇌의 실행 장소도 격리여야 열려요.${bridged(target) ? " 이 장소를 고른 두뇌는 네트워크에 나가요(bridge)." : ""}`
+        ? `검사가 컨테이너(네트워크 없음) 안에서 돌고, 사람 없는 자동 검사(하트비트)가 열려요. 무인 위임·진단은 모델의 실행 환경도 격리여야 열려요.${bridged(target) ? " 이 장소를 고른 모델은 네트워크에 나가요(bridge)." : ""}`
         : target.kind === "ssh"
-          ? "검사는 이 PC 에서 돌아요(격리 아님 — 자동 실행은 열리지 않아요). 원격에서 도는 것은 두뇌 프로필의 location 을 이 장소로 고른 두뇌예요."
-          : "이 PC 에서 돌아요 — 격리가 아니라 자동 실행은 열리지 않아요(무인 로컬 실행 카드가 없으면).";
+          ? "검사는 이 PC 에서 돌아요(격리 아님 - 자동 실행은 열리지 않아요). 원격에서 도는 것은 모델 프로필의 location 을 이 장소로 고른 모델이에요."
+          : "이 PC 에서 돌아요 - 격리가 아니라 자동 실행은 열리지 않아요(무인 로컬 실행 카드가 없으면).";
   return (
     <li className="flex flex-wrap items-center gap-2 px-3 py-3 sm:gap-3">
       <div className="min-w-0 flex-[1_1_14rem]">
@@ -246,7 +246,7 @@ function ProjectLocation({ p, locations, manageWhy, quiet, onChange }: { p: Proj
       </div>
       {/* 꺼진 「바꾸기」 이유는 title 이 아니라 단추 줄 아래 오른쪽 한 줄(ORB-316 J-31 · #294) — viewer 는 고르기·바꾸기 모두 끈다(ORB-318 S124) */}
       <FormActions className="min-w-0 max-w-full gap-1.5">
-        <NativeSelect size="sm" value={pick} disabled={manageWhy !== null} onChange={(e) => setPick(e.target.value)} aria-label={`실행 장소 — ${p.name}`} className="min-w-0 max-w-full">
+        <NativeSelect size="sm" value={pick} disabled={manageWhy !== null} onChange={(e) => setPick(e.target.value)} aria-label={`실행 환경 - ${p.name}`} className="min-w-0 max-w-full">
           {!p.known && <NativeSelectOption value={p.execLocation}>{p.execLocation} (모름)</NativeSelectOption>}
           {locations.map((l) => (
             <NativeSelectOption key={l.id} value={l.name}>
@@ -258,14 +258,14 @@ function ProjectLocation({ p, locations, manageWhy, quiet, onChange }: { p: Proj
           size="sm"
           className="rounded-full"
           disabled={manageWhy !== null || pick === p.execLocation || target === undefined}
-          disabledReason={manageWhy !== null ? (quiet ? null : manageWhy) : !locations.some((l) => l.name !== p.execLocation) ? "고를 다른 실행 장소가 없어요 — 먼저 위에서 실행 장소를 만들어 주세요" : pick !== p.execLocation ? "고른 장소를 찾지 못했어요 — 목록을 새로 읽어 주세요" : EXEC_SAME_WHY}
+          disabledReason={manageWhy !== null ? (quiet ? null : manageWhy) : !locations.some((l) => l.name !== p.execLocation) ? "고를 다른 실행 환경이 없어요 - 먼저 위에서 실행 환경을 만들어 주세요" : pick !== p.execLocation ? "고른 장소를 찾지 못했어요 - 목록을 새로 읽어 주세요" : EXEC_SAME_WHY}
           freeze={() => ({ from: p.execLocation, to: pick })}
           changed={(f) => f.from !== p.execLocation}
           onAct={(f) => post(`/api/projects/${enc(p.id)}/exec-location`, { location: f.to })}
-          confirmTitle="실행 장소를 바꿀까요?"
+          confirmTitle="실행 환경을 바꿀까요?"
           confirm={
             <>
-              <b>{p.name}</b> 의 실행 장소를 <b>{p.execLocation}</b> → <b>{pick}</b> 로 바꿔요. {effect}
+              <b>{p.name}</b> 의 실행 환경을 <b>{p.execLocation}</b> → <b>{pick}</b> 로 바꿔요. {effect}
             </>
           }
           confirmLabel="바꾸기"
@@ -289,12 +289,12 @@ function AddLocation({ onDone }: { onDone: () => void }) {
     <Tabs defaultValue="docker" className="gap-4">
       <TabsList className={WRAP_TABS}>
         <TabsTrigger value="docker">docker · 격리</TabsTrigger>
-        <TabsTrigger value="ssh">ssh · 원격 두뇌</TabsTrigger>
+        <TabsTrigger value="ssh">ssh · 원격 모델</TabsTrigger>
       </TabsList>
       <TabsContent value="docker" className="space-y-3">
         <p className="text-xs text-pretty text-muted-foreground">
-          검사는 늘 컨테이너 안에서 네트워크 없이 돌아요(--network none). 두뇌는 두뇌 프로필의 location 을 이 장소로 고르면 컨테이너 안에서 돌아요 — 클라우드 두뇌(claude·codex)는
-          두뇌 네트워크를 bridge 로 해야 모델 API 에 닿아요. 이 PC 에 docker 가 있어야 하고, 원격 엔진 context 는 쓸 수 없어요.
+          검사는 늘 컨테이너 안에서 네트워크 없이 돌아요(--network none). 모델은 프로필의 location 을 이 환경으로 고르면 컨테이너 안에서 돌아요 - 클라우드 모델(claude·codex)는
+          모델 네트워크를 bridge 로 해야 모델 API 에 닿아요. 이 PC 에 docker 가 있어야 하고, 원격 엔진 context 는 쓸 수 없어요.
         </p>
         {/* 340px 곁 칸이라 한 열 — 두 열이면 칸이 140px 로 좁아 예시 'node:22-bookworm'·'비우면 default(이 PC)'가 잘렸다(ORB-325 8). ssh 양식도 같게 */}
         <SpecForm
@@ -304,11 +304,11 @@ function AddLocation({ onDone }: { onDone: () => void }) {
             { name: "image", label: "이미지", placeholder: "node:22-bookworm", required: true, mono: true },
             {
               name: "brainNetwork",
-              label: "두뇌 네트워크",
+              label: "모델 네트워크",
               type: "select",
               options: [
                 ["none", "없음(기본)"],
-                ["bridge", "bridge — 두뇌가 바깥에 나감"],
+                ["bridge", "bridge - 모델이 바깥에 나감"],
               ],
               hint: "검사는 늘 네트워크 없음",
             },
@@ -319,7 +319,7 @@ function AddLocation({ onDone }: { onDone: () => void }) {
       </TabsContent>
       <TabsContent value="ssh" className="space-y-3">
         <p className="text-xs text-pretty text-muted-foreground">
-          두뇌 프로필의 location 을 이 장소로 고른 두뇌가 원격 저장소 옆 임시 작업공간에서 돌고, 바뀐 것만 이 PC 후보로 가져와요. 검사는 이 PC 에서 돌아요 — 격리가
+          모델 프로필의 location 을 이 장소로 고른 모델이 원격 저장소 옆 임시 작업공간에서 돌고, 바뀐 것만 이 PC 후보로 가져와요. 검사는 이 PC 에서 돌아요 - 격리가
           아니에요. 원격 저장소에 같은 커밋이 있어야 하고, 암호 질문 없이(BatchMode) 접속돼야 해요.
         </p>
         <SpecForm
@@ -357,8 +357,8 @@ export function ExecPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="실행 장소"
-        description="두뇌와 검사를 어디서 돌릴지 정해요. docker 에 둔 프로젝트는 사람 없는 자동 검사가 열리고, 무인 맡기기·진단은 두뇌의 실행 장소도 격리여야 열려요(무인 로컬 실행 허용 카드가 있으면 이 PC 에서도 열려요). 격리는 종류로 정하고, 사람이 고르는 칸이 아니에요."
+        title="실행 환경"
+        description="모델과 검사를 어디서 돌릴지 정해요. docker 에 둔 프로젝트는 사람 없는 자동 검사가 열리고, 무인 위임·진단은 모델의 실행 환경도 격리여야 열려요(무인 로컬 실행 허용 카드가 있으면 이 PC 에서도 열려요). 격리는 종류로 정하고, 사람이 고르는 칸이 아니에요."
         actions={
           owner ? (
             <Button size="sm" className="rounded-full" onClick={() => jumpToForm("new-location")}>
@@ -368,8 +368,8 @@ export function ExecPage() {
         }
       />
       <Notice tone="info" icon={<ShieldCheck className="size-4" aria-hidden="true" />}>
-        <b>docker</b> = 검사는 컨테이너 안(네트워크 없음) → 격리, 두뇌는 프로필이 고르면 컨테이너 안. <b>ssh</b> = 두뇌만 원격, 검사는 이 PC → 격리 아님. <b>local</b> = 이 PC →
-        격리 아님. 두뇌가 도는 곳은 두뇌 프로필의 location 이 정해요.
+        <b>docker</b> = 검사는 컨테이너 안(네트워크 없음) → 격리, 모델은 프로필이 고르면 컨테이너 안. <b>ssh</b> = 모델만 원격, 검사는 이 PC → 격리 아님. <b>local</b> = 이 PC →
+        격리 아님. 모델이 도는 곳은 모델 프로필의 location 이 정해요.
       </Notice>
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-6">
@@ -380,9 +380,9 @@ export function ExecPage() {
               ))}
             </ul>
           </Section>
-          <Section title="프로젝트별 실행 장소" description="바꾸면 그 프로젝트의 검사·자동 실행 자리가 바뀌어요(프로젝트 관리자만)" bodyClassName="px-2 pb-2">
+          <Section title="프로젝트별 실행 환경" description="바꾸면 그 프로젝트의 검사·자동 실행 자리가 바뀌어요(프로젝트 관리자만)" bodyClassName="px-2 pb-2">
             {projects.length === 0 ? (
-              <EmptyState compact title="프로젝트가 아직 없어요" hint="저장소를 붙이면 여기서 실행 장소를 고를 수 있어요." action={<NeedButtons actions={NEED_PROJECT.actions} />} />
+              <EmptyState compact title="프로젝트가 아직 없어요" hint="저장소를 붙이면 여기서 실행 환경을 고를 수 있어요." action={<NeedButtons actions={NEED_PROJECT.actions} />} />
             ) : (
               <ul className="divide-y divide-border/50">
                 {sharedWhy !== null && <li className="px-3 py-2"><Why why={sharedWhy} /></li>}
@@ -394,7 +394,7 @@ export function ExecPage() {
           </Section>
         </div>
         <div className="min-w-0 space-y-6">
-          <Section title="도구 검진" description="docker·ssh 가 이 PC 에 있고 답하는지 — 장소의 '검진' 으로 다시 재요">
+          <Section title="도구 헬스 체크" description="docker·ssh 가 이 PC 에 있고 답하는지 - 장소의 '헬스 체크' 으로 다시 재요">
             <ul className="space-y-2">
               <ToolCard tool="docker" d={doctor.docker} />
               <ToolCard tool="ssh" d={doctor.ssh} />
@@ -406,7 +406,7 @@ export function ExecPage() {
             </Section>
           ) : (
             <Section title="새 장소">
-              <p className="text-sm text-pretty text-muted-foreground">실행 장소는 이 PC 전체 설정이라 owner 만 만들고 지워요.</p>
+              <p className="text-sm text-pretty text-muted-foreground">실행 환경은 이 PC 전체 설정이라 owner 만 만들고 지워요.</p>
             </Section>
           )}
         </div>

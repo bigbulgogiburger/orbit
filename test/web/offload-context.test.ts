@@ -32,7 +32,7 @@ test("일꾼의 저장소 맥락 = 이 스레드 결과(성공·없는 리비전
   assert.equal(refused.ok === false && refused.code, "NOT_APPROVED");
 });
 
-test("카드 발급의 증거 읽기를 일꾼에서(issueGitCardOff) — 이 스레드 발급과 같은 카드(같은 화면 해시라 다시 내면 same), 오류도 같은 코드, 읽는 동안 타이머가 먼저 돈다", async () => {
+test("카드 발급의 증거 읽기를 일꾼에서(issueGitCardOff) - 이 스레드 발급과 같은 카드(같은 화면 해시라 다시 내면 same), 오류도 같은 코드, 읽는 동안 타이머가 먼저 돈다", async () => {
   const s = await cardScenario({ check: "pass", review: "clean" });
   const app = memApp({ home: s.home });
   const order: string[] = [];

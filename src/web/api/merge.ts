@@ -13,7 +13,7 @@ const pathOf = (app: Parameters<typeof repoOf>[0], params: Record<string, string
 // 대상 가지는 없으면 기본(main·master), 있으면 targetRefOf 가 모양을 검사한다 — 글자가 아닌 값을 기본 가지로 바꿔 넣지 않는다.
 const targetOf = (v: unknown): string | undefined => {
   if (v === undefined || v === null || v === "") return undefined;
-  if (typeof v !== "string") throw new OrbitError("BAD_INPUT", "대상 가지 이름은 글자여야 해요");
+  if (typeof v !== "string") throw new OrbitError("BAD_INPUT", "대상 branch 이름은 글자여야 해요");
   return v;
 };
 const agentOf = (v: unknown): string | undefined => (typeof v === "string" && AGENT.test(v) ? v : undefined);

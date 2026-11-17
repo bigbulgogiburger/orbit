@@ -12,8 +12,8 @@ export type ConfirmText = { title: string; body: string; label: string };
 /** 금고 비밀 하나 지우기(트래커·배포·관측·두뇌 키) — 같은 문구를 모든 곳에서. */
 export function secretDeleteConfirm(what: string): ConfirmText {
   return {
-    title: `${what}${objectParticle(what)} 금고에서 지울까요?`,
-    body: "지우면 다시 넣을 때까지 이 연결을 쓰지 못해요. 되돌릴 수 없어요 — Orbit 에도 값이 남아 있지 않아요.",
+    title: `${what}${objectParticle(what)} 시크릿 저장소에서 지울까요?`,
+    body: "지우면 다시 넣을 때까지 이 연결을 쓰지 못해요. 되돌릴 수 없어요 - Orbit 에도 값이 남아 있지 않아요.",
     label: "지우기",
   };
 }
@@ -23,8 +23,8 @@ export const CANNOT_DELETE = { title: "지금은 지울 수 없어요", label: "
 
 /** 실행 장소 지우기 — 쓰는 프로젝트가 있으면 처음부터 지울 수 없다는 말만(ORB-294 S65). */
 export function execDeleteConfirm(name: string, usedBy: number): ConfirmText & { blocked: boolean } {
-  if (usedBy > 0) return { ...CANNOT_DELETE, body: `실행 장소 ${name}${objectParticle(name)} 쓰는 프로젝트가 있어요 — 먼저 아래에서 그 프로젝트의 실행 장소를 바꿔 주세요.`, blocked: true };
-  return { title: "실행 장소를 지울까요?", body: `실행 장소 ${name}${objectParticle(name)} 지워요. 되돌릴 수 없어요.`, label: "지우기", blocked: false };
+  if (usedBy > 0) return { ...CANNOT_DELETE, body: `실행 환경 ${name}${objectParticle(name)} 쓰는 프로젝트가 있어요 - 먼저 아래에서 그 프로젝트의 실행 환경을 바꿔 주세요.`, blocked: true };
+  return { title: "실행 환경을 지울까요?", body: `실행 환경 ${name}${objectParticle(name)} 지워요. 되돌릴 수 없어요.`, label: "지우기", blocked: false };
 }
 
 /** 두뇌 지우기 — 되돌릴 수 없음, 금고 키 두뇌면 키도, 쓰는 에이전트가 있으면 이름(서버가 그때는 지우지 않는다). */
@@ -33,20 +33,20 @@ export function brainDeleteConfirm(b: Pick<Brain, "name" | "auth" | "keyPresent"
   // 지울 수 없으면(ORB-294 S27) 처음부터 그 말만 — '지울까요?'·'되돌릴 수 없어요'로 시작했다가 뒤집지 않는다.
   if (users.length > 0) {
     const shown = users.slice(0, 3).join(", ") + (users.length > 3 ? ` 외 ${users.length - 3}명` : "");
-    return { ...CANNOT_DELETE, body: `두뇌 ${b.name}${objectParticle(b.name)} 쓰는 에이전트가 있어요: ${shown} — 먼저 에이전트의 두뇌를 바꿔 주세요.`, users };
+    return { ...CANNOT_DELETE, body: `모델 ${b.name}${objectParticle(b.name)} 쓰는 에이전트가 있어요: ${shown} - 먼저 에이전트의 모델을 바꿔 주세요.`, users };
   }
   const parts: string[] = [];
-  parts.push(`두뇌 ${b.name}${objectParticle(b.name)} 지워요. 되돌릴 수 없어요.`);
-  if (b.auth?.mode === "vault-key" && b.keyPresent !== false) parts.push("금고에 넣어 둔 이 두뇌의 API 키도 함께 지워져요.");
-  return { title: "두뇌를 지울까요?", body: parts.join(" "), label: "지우기", users };
+  parts.push(`모델 ${b.name}${objectParticle(b.name)} 지워요. 되돌릴 수 없어요.`);
+  if (b.auth?.mode === "vault-key" && b.keyPresent !== false) parts.push("시크릿 저장소에 넣어 둔 이 모델의 API 키도 함께 지워져요.");
+  return { title: "모델을 지울까요?", body: parts.join(" "), label: "지우기", users };
 }
 
 /** 관측 원천 지우기(ORB-295 Z-23·S55) — 다른 되돌릴 수 없는 일과 같은 모양: '…을 지울까요?' + 사라지는 것 + 빨강 행동 이름 단추. */
 export function observeSourceDeleteConfirm(name: string): ConfirmText {
   return {
-    title: `${name} 원천을 지울까요?`,
-    body: "원천 연결과 금고에 넣어 둔 이 원천의 인증(SSH 키·토큰)을 지워요. 되돌릴 수 없어요 — 이미 만든 관측 일감·진단 기록은 남아요.",
-    label: "원천 지우기",
+    title: `${name} 소스를 지울까요?`,
+    body: "소스 연결과 시크릿 저장소에 넣어 둔 이 소스의 인증(SSH 키·토큰)을 지워요. 되돌릴 수 없어요 - 이미 만든 모니터링 이슈·진단 기록은 남아요.",
+    label: "소스 지우기",
   };
 }
 
@@ -57,8 +57,8 @@ export function retireConfirm(name: string): { title: string; lines: string[]; l
     lines: [
       "하트비트로 깨우지 않아요",
       "일을 맡지도, 스스로 집지도 않아요",
-      "대화·지침·두뇌·꾸미기를 더 고칠 수 없어요",
-      "되돌릴 수 없어요 — 다시 쓰려면 새 에이전트를 만들어야 해요. 지난 실행 기록은 남아요",
+      "대화·지침·모델·꾸미기를 더 고칠 수 없어요",
+      "되돌릴 수 없어요 - 다시 쓰려면 새 에이전트를 만들어야 해요. 지난 실행 기록은 남아요",
     ],
     label: "은퇴",
   };
@@ -86,6 +86,6 @@ export function closeAsk(ev: CloseEvent, dirty: boolean): { asking: boolean; clo
  */
 export function wakeConfirm(isolated: boolean): string {
   return isolated
-    ? "지금 이 프로젝트의 최신 변경을 검사해요. 검사 명령은 이 프로젝트의 격리 실행 장소(컨테이너, 네트워크 없음) 안에서 돌아요. 다음 틱에 돌아요."
+    ? "지금 이 프로젝트의 최신 변경을 검사해요. 검사 명령은 이 프로젝트의 격리 실행 환경(컨테이너, 네트워크 없음) 안에서 돌아요. 다음 틱에 돌아요."
     : "지금 이 프로젝트의 최신 변경을 검사해요. 검사 명령은 저장소 코드를 이 PC 에서 내 권한으로 돌려요(보안 샌드박스 아님). 다음 틱에 돌아요.";
 }

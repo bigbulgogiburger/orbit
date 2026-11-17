@@ -114,7 +114,7 @@ test("ORB-315 H-18: 맥·리눅스 데몬(또는 운영체제를 모름)에는 W
   }
 });
 
-test("기존 관측 주소의 쿼리로 새 화면과 대화를 다시 열고 원천 목록으로 돌아간다", () => {
+test("기존 모니터링 주소의 쿼리로 새 화면과 대화를 다시 열고 소스 목록으로 돌아간다", () => {
   const route = parseHash("#/observe?source=source-1&draft=draft-1");
   assert.equal(route.name, "observe");
   assert.equal(route.query.get("source"), "source-1");
@@ -125,7 +125,7 @@ test("기존 관측 주소의 쿼리로 새 화면과 대화를 다시 열고 �
 test("6단계는 서버 순서·상태·이유·가린 샘플을 그대로 렌더링하고 HTML 글은 실행하지 않는다", () => {
   const r = report();
   r.steps[1]!.ok = false;
-  r.steps[1]!.reason = "CLI 로그인 만료 — az login 다시";
+  r.steps[1]!.reason = "CLI 로그인 만료 - az login 다시";
   for (const s of r.steps.slice(2)) { s.ok = "skipped"; s.reason = "앞 단계 ② 실패"; }
   r.steps[5]!.detail = '<script>alert("sample")</script>';
   r.ok = false;
@@ -135,7 +135,7 @@ test("6단계는 서버 순서·상태·이유·가린 샘플을 그대로 렌�
   assert.equal((html.match(/✕ 실패/g) ?? []).length, 1);
   assert.equal((html.match(/↷ 건너뜀/g) ?? []).length, 4);
   assert.doesNotMatch(html, /skipped/, "건너뜀 표지에 영어 원값이 붙었다(ORB-315)");
-  assert.match(html, /CLI 로그인 만료 — az login 다시/);
+  assert.match(html, /CLI 로그인 만료 - az login 다시/);
   assert.equal((html.match(/앞 단계 ② 실패/g) ?? []).length, 4);
   assert.match(html, /&lt;script&gt;/);
   assert.doesNotMatch(html, /<script>/);
@@ -150,7 +150,7 @@ test("같은 해시·적용된 사람 카드·6단계 전부 통과일 때만 �
     ["한 단계 건너뜀", (t) => { t.test.steps[2]!.ok = "skipped"; }],
     ["6단계 미달", (t) => { t.test.steps.pop(); }],
     ["다른 해시", (t) => { t.test.hash = "other-hash"; }],
-    ["다른 틀", (t) => { t.test.templateId = "other-template"; }],
+    ["다른 템플릿", (t) => { t.test.templateId = "other-template"; }],
     ["카드 답 접수뿐", (t) => { t.card.status = "answered"; }],
     ["거절 카드", (t) => { t.card.answer = "reject"; }],
     ["신원 미확인", (t) => { t.card.identityVerified = false; }],
@@ -195,7 +195,7 @@ test("켜기·끄기는 실제 버전 API를 부르고 켜지기 전에는 끄�
 });
 
 test("실제 대화 응답의 질문을 눈에 띄게 그리고 제안·카드 API 연결과 읽기 권한을 유지한다", async () => {
-  responses["/api/observe/sources"] = { sources: [{ id: "source-1", name: "시험 원천", connection: { kind: "cli-template", cloud: "aws" } }] };
+  responses["/api/observe/sources"] = { sources: [{ id: "source-1", name: "시험 소스", connection: { kind: "cli-template", cloud: "aws" } }] };
   responses["/api/observe/sources/source-1/templates"] = { templates: [template()] };
   responses["/api/brains"] = { brains: [{ name: "claude-review", kind: "claude-code", label: "Claude" }, { name: "codex", kind: "codex", label: "Codex" }] };
   responses["/api/observe/template-drafts/draft-1"] = { id: "draft-1", sourceId: "source-1", brain: "claude-review", status: "open", busy: null, proposal: template().spec, check: { ok: true, items: [] }, approvalId: null, chat: [{ role: "assistant", text: "로그 그룹은 무엇인가요?", question: true }] };
@@ -205,7 +205,7 @@ test("실제 대화 응답의 질문을 눈에 띄게 그리고 제안·카드 A
   assert.equal(action("카드 발급").disabled, false);
   assert.equal(action("새 만들기 대화").disabled, false);
   assert.match(html, /value="codex"/);
-  assert.doesNotMatch(html, /value="codex" disabled=""/, "ORB-234: Codex 도 틀 제안 두뇌로 고를 수 있다");
+  assert.doesNotMatch(html, /value="codex" disabled=""/, "ORB-234: Codex 도 템플릿 제안 모델로 고를 수 있다");
   await action("카드 발급").onAct();
   assert.equal(calls.at(-1)?.path, "/api/observe/template-drafts/draft-1/propose");
   await action("새 만들기 대화").onAct();
@@ -218,7 +218,7 @@ test("실제 대화 응답의 질문을 눈에 띄게 그리고 제안·카드 A
 });
 
 test("fix1 malformed proposal renders a failed check and disables card issuance", () => {
-  responses["/api/observe/sources"] = { sources: [{ id: "source-1", name: "시험 원천", connection: { kind: "cli-template", cloud: "aws" } }] };
+  responses["/api/observe/sources"] = { sources: [{ id: "source-1", name: "시험 소스", connection: { kind: "cli-template", cloud: "aws" } }] };
   responses["/api/observe/sources/source-1/templates"] = { templates: [] };
   responses["/api/brains"] = { brains: [] };
   role = "owner";
@@ -264,16 +264,16 @@ test("CliNotice: 로그인 필요면 로그인 명령만, 찾았고 문제 없�
 });
 
 test("CliNotice: 알 수 없음은 info 문구만, 키 방식 자격 실패(명령 없음)는 복사 버튼이 없다", () => {
-  const unknown = render("CliNotice", { cli: cliStatus({ state: "unknown", message: "틀의 python 진입점을 정하면 확인해요" }) });
-  assert.match(unknown, /틀의 python 진입점을 정하면 확인해요/);
+  const unknown = render("CliNotice", { cli: cliStatus({ state: "unknown", message: "템플릿의 python 진입점을 정하면 확인해요" }) });
+  assert.match(unknown, /템플릿의 python 진입점을 정하면 확인해요/);
   assert.doesNotMatch(unknown, /<a |<code/);
   assert.equal(buttons.length, 0);
   // Server shape for a rejected vault key: found, no login needed, no command (Codex r1 — must still be visible).
   // An env-key rejection comes with the source's login command (default mode) — the key notice still hides it (Codex delta9).
   const envKeys = render("CliNotice", { cli: cliStatus({ state: "found", loginNeeded: false, keysRejected: true, loginCommand: "aws login", message: "환경변수 키를 확인하세요" }) });
   assert.match(envKeys, /data-cli-notice="keys"/); assert.doesNotMatch(envKeys, /aws login|<code/);
-  const keys = render("CliNotice", { cli: cliStatus({ state: "found", loginNeeded: false, keysRejected: true, loginCommand: null, message: "금고 키를 확인하세요" }) });
-  assert.match(keys, /금고 키를 확인하세요/); assert.match(keys, /data-cli-notice="keys"/); assert.doesNotMatch(keys, /<code/);
+  const keys = render("CliNotice", { cli: cliStatus({ state: "found", loginNeeded: false, keysRejected: true, loginCommand: null, message: "시크릿 저장소 키를 확인하세요" }) });
+  assert.match(keys, /시크릿 저장소 키를 확인하세요/); assert.match(keys, /data-cli-notice="keys"/); assert.doesNotMatch(keys, /<code/);
   assert.equal(buttons.length, 0);
 });
 
@@ -308,27 +308,27 @@ test("시험 결과: cli-missing 단계 아래에 설치 링크·로그인 명�
   assert.equal(buttons.length, 1);
   assert.doesNotMatch(render("TemplateTestResults", { report: report(), guides, cli: "aws" }), /data-cli-notice/);
   const keys = report();
-  keys.steps[1] = { ...keys.steps[1]!, ok: false, reason: "금고에 필요한 인증이 없어요" } as never;
+  keys.steps[1] = { ...keys.steps[1]!, ok: false, reason: "시크릿 저장소에 필요한 인증이 없어요" } as never;
   assert.doesNotMatch(render("TemplateTestResults", { report: keys, guides, cli: "aws" }), /data-cli-notice/);
   assert.doesNotMatch(render("TemplateTestResults", { report: r, cli: "az" }), /data-cli-notice/);
   // A rejected vault key (code keys) shows key guidance without any login command (Codex r1).
   const rejected = report(); rejected.ok = false;
-  rejected.steps[1] = { ...rejected.steps[1]!, ok: false, reason: "금고의 클라우드 키가 거절됐거나 만료됐어요", code: "keys" } as never;
+  rejected.steps[1] = { ...rejected.steps[1]!, ok: false, reason: "시크릿 저장소의 클라우드 키가 거절됐거나 만료됐어요", code: "keys" } as never;
   const html = render("TemplateTestResults", { report: rejected, guides, cli: "aws" });
-  assert.match(html, /data-cli-notice="keys"/); assert.match(html, /금고 키를 확인/);
+  assert.match(html, /data-cli-notice="keys"/); assert.match(html, /시크릿 저장소 키를 확인/);
   assert.doesNotMatch(html, /<code[^>]*>aws login/); assert.equal(buttons.length, 0);
   // A keys source has no login command (server sends null) — a missing CLI still shows the install link only (Codex delta).
   const keyMissing = render("TemplateTestResults", { report: r, guides, cli: "az", sourceLogin: null });
   assert.match(keyMissing, /install-azure-cli/); assert.doesNotMatch(keyMissing, /<code[^>]*>az login/); assert.equal(buttons.length, 0);
 });
 
-test("틀 화면은 틀 API 의 cliGuides 를 버전 패널의 시험 결과까지 전달한다", () => {
+test("템플릿 화면은 템플릿 API 의 cliGuides 를 버전 패널의 시험 결과까지 전달한다", () => {
   const t = template();
   t.test.ok = false;
   Object.assign(t.test.steps[1]!, { ok: false, code: "login" });
   const direct = render("TemplateVersionPanel", { template: t, isOwner: true, canTest: true, refresh: () => {}, guides });
   assert.match(direct, /<code[^>]*>aws login<\/code>/);
-  responses["/api/observe/sources"] = { sources: [{ id: "source-1", name: "시험 원천", connection: { kind: "cli-template", cloud: "aws" } }] };
+  responses["/api/observe/sources"] = { sources: [{ id: "source-1", name: "시험 소스", connection: { kind: "cli-template", cloud: "aws" } }] };
   responses["/api/observe/sources/source-1/templates"] = { templates: [t], cliGuides: guides };
   responses["/api/brains"] = { brains: [] };
   const page = render("ObserveTemplatePage", { sourceId: "source-1" });

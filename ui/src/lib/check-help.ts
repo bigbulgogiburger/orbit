@@ -22,7 +22,7 @@ export const NO_POLICY_TITLE = "이 저장소에는 검사 규칙(.orbit/policy.
 const MAKE_POLICY = `저장소 맨 위에 ${POLICY_PATH}${josa(POLICY_PATH, "을", "를")} 만들고 아래 예시처럼 검사 명령을 적어 주세요(테스트 결과를 TAP 으로 내면 몇 개가 돌았는지까지 세요).`;
 export const NO_POLICY_STEPS: readonly string[] = [
   MAKE_POLICY,
-  "기본 가지(main 등)에 커밋해 주세요 — Orbit 은 base 커밋에 있는 규칙만 믿어요(작업 중인 파일은 쓰지 않아요).",
+  "기본 branch(main 등)에 커밋해 주세요 - Orbit 은 base 커밋에 있는 규칙만 믿어요(작업 중인 파일은 쓰지 않아요).",
   "그다음 「검사 실행」을 다시 눌러 주세요.",
 ];
 
@@ -33,7 +33,7 @@ export function isNoPolicy(code: string | null | undefined, message?: string | n
 
 /** 「검사 실행」이 영수증을 못 냈을 때 알림 글 — 정책 없음은 원문 대신 쉬운 말로. */
 export function checkFailText(message: string | null | undefined): string {
-  if (isNoPolicy(null, message)) return `검사 못 함 — ${NO_POLICY_TITLE}. 화면의 안내를 따라 만들어 주세요`;
+  if (isNoPolicy(null, message)) return `검사 못 함 - ${NO_POLICY_TITLE}. 화면의 안내를 따라 만들어 주세요`;
   return `검사 못 함: ${message ?? "이유를 모르겠어요"}`;
 }
 
@@ -47,19 +47,19 @@ const RUN_CHECK = "「검사 실행」을 눌러 주세요(터미널에서는 or
 export function gapView(g: string): { text: string; code: string | null } {
   const why = (code: string): string => {
     const t = staleTextKnown(code);
-    return t === null ? "" : ` — ${t}`;
+    return t === null ? "" : ` - ${t}`;
   };
   let m: RegExpExecArray | null;
-  if ((m = /^검사 영수증이 오래됐다\((.+?)\) — 'orbit check run' 을 다시 해야 한다$/.exec(g))) return { text: `검사 영수증이 오래됐어요${why(m[1]!)} — ${RUN_CHECK}`, code: m[1]! === "?" ? null : m[1]! };
-  if (/^검사 영수증이 없다 — 'orbit check run' 이 필요하다$/.test(g)) return { text: `검사 영수증이 없어요 — ${RUN_CHECK}`, code: null };
-  if ((m = /^AI 리뷰가 오래됐다\((.+?)\)$/.exec(g))) return { text: `AI 리뷰가 오래됐어요${why(m[1]!)} — 「AI 리뷰」를 다시 돌려 주세요`, code: m[1]! === "?" ? null : m[1]! };
-  if (g === "AI 리뷰가 없다 — 머지 게이트는 AI 리뷰나 사람 검토 기록을 요구한다") return { text: "AI 리뷰가 없어요 — 머지 게이트는 AI 리뷰나 사람 검토 기록이 있어야 해요", code: null };
+  if ((m = /^검사 영수증이 오래됐다\((.+?)\) — 'orbit check run' 을 다시 해야 한다$/.exec(g))) return { text: `검사 기록이 오래됐어요${why(m[1]!)} - ${RUN_CHECK}`, code: m[1]! === "?" ? null : m[1]! };
+  if (/^검사 영수증이 없다 — 'orbit check run' 이 필요하다$/.test(g)) return { text: `검사 기록이 없어요 - ${RUN_CHECK}`, code: null };
+  if ((m = /^AI 리뷰가 오래됐다\((.+?)\)$/.exec(g))) return { text: `AI 리뷰가 오래됐어요${why(m[1]!)} - 「AI 리뷰」를 다시 돌려 주세요`, code: m[1]! === "?" ? null : m[1]! };
+  if (g === "AI 리뷰가 없다 — 머지 게이트는 AI 리뷰나 사람 검토 기록을 요구한다") return { text: "AI 리뷰가 없어요 - 머지 게이트는 AI 리뷰나 사람 검토 기록이 있어야 해요", code: null };
   if ((m = /^AI 리뷰가 실패·중단됐다(.*)$/.exec(g))) return { text: `AI 리뷰가 실패·중단됐어요${m[1]}`, code: null };
-  if ((m = /^검사는 통과했지만 보류 이유가 있다: (.+)$/.exec(g))) return { text: "검사는 통과했지만 보류 이유가 있어요 — 아래 머지 게이트의 이유 줄을 봐 주세요", code: m[1]! };
-  if ((m = /^검사 결과를 믿을 수 없다\(미검증\): (.+)$/.exec(g))) return { text: `검사 결과를 믿을 수 없어요(미검증) — ${RUN_CHECK}`, code: m[1]! };
-  if ((m = /^검사가 실행되지 못했다: (.+)$/.exec(g))) return { text: `검사가 실행되지 못했어요 — ${RUN_CHECK}`, code: m[1]! };
+  if ((m = /^검사는 통과했지만 보류 이유가 있다: (.+)$/.exec(g))) return { text: "검사는 통과했지만 보류 이유가 있어요 - 아래 머지 게이트의 이유 줄을 봐 주세요", code: m[1]! };
+  if ((m = /^검사 결과를 믿을 수 없다\(미검증\): (.+)$/.exec(g))) return { text: `검사 결과를 믿을 수 없어요(미검증) - ${RUN_CHECK}`, code: m[1]! };
+  if ((m = /^검사가 실행되지 못했다: (.+)$/.exec(g))) return { text: `검사가 실행되지 못했어요 - ${RUN_CHECK}`, code: m[1]! };
   if ((m = /^(.*)AI 리뷰 상태를 알 수 없다$/.exec(g))) return { text: `${m[1]}AI 리뷰 상태를 알 수 없어요`, code: null };
-  if ((m = /^(.+) — 리뷰어를 바꿔도 가려지지 않는다$/.exec(g))) return { text: `${m[1]} — 리뷰어를 바꿔도 가려지지 않아요`, code: null };
+  if ((m = /^(.+) — 리뷰어를 바꿔도 가려지지 않는다$/.exec(g))) return { text: `${m[1]} - 리뷰어를 바꿔도 가려지지 않아요`, code: null };
   return { text: g, code: null };
 }
 
@@ -91,10 +91,10 @@ export function fixOf(code: string): GateFix | null {
 export const FIX_LABEL: Readonly<Record<GateFix, string>> = { check: "검사 실행", review: "AI 리뷰", card: "결정 카드로", findings: "지적 처리로" };
 
 /** 사람 검토 '검토함(승인)' 기록은 이 변경의 최신 검사 영수증이 있어야 남길 수 있다(서버도 거절) — 없으면 이유. 거절 기록은 영수증이 없어도 된다. */
-export const HUMAN_NEEDS_CHECK = "검사를 먼저 해야 '검토함'으로 남길 수 있어요 — 「검사 실행」을 눌러 주세요";
+export const HUMAN_NEEDS_CHECK = "검사를 먼저 해야 '검토함'으로 남길 수 있어요 - 「검사 실행」을 눌러 주세요";
 /** 대상 가지가 움직여 합친 결과가 검사한 tree 와 다를 때 — 「검사 실행」으로는 안 풀린다(ORB-318 S077, 서버 TARGET_MOVED_TEXT 와 같은 길). */
 // 같은 사실은 위 보류 이유 줄이 한 번 말한다 — 여기서는 그 줄을 가리키기만(ORB-328 5·6, 같은 말 세 번).
-export const HUMAN_TARGET_MOVED = "위 보류 이유대로 대상 가지를 합친 새 커밋을 검사해야 '검토함'으로 남길 수 있어요";
+export const HUMAN_TARGET_MOVED = "위 보류 이유대로 대상 branch 를 합친 새 커밋을 검사해야 '검토함'으로 남길 수 있어요";
 export function humanApproveWhy(check: { state: string; receiptId: string | null; targetMoved?: boolean } | null | undefined): string | null {
   if (check === null || check === undefined) return HUMAN_NEEDS_CHECK;
   if (check.targetMoved === true) return HUMAN_TARGET_MOVED;
@@ -102,13 +102,13 @@ export function humanApproveWhy(check: { state: string; receiptId: string | null
 }
 
 /** 「병합」이 꺼진 이유를 눈에 보이게(title 만이 아니라). */
-export const MERGE_OFF_TEXT = "판정이 통과일 때만 합칠 수 있어요 — 위 보류 이유를 먼저 풀어 주세요";
+export const MERGE_OFF_TEXT = "판정이 통과일 때만 합칠 수 있어요 - 위 보류 이유를 먼저 풀어 주세요";
 /** 합칠 것이 없는 변경(head 가 이미 대상 가지에 있음)의 「병합」 꺼짐 이유 — 위 '풀지 않아도 돼요'와 엇갈리지 않게 풀라고 하지 않는다(ORB-328 1~4). */
-export const nothingMergeText = (branch: string): string => `합칠 것이 없어요 — head 가 이미 ${branch} 가지에 들어 있어요`;
+export const nothingMergeText = (branch: string): string => `합칠 것이 없어요 - head 가 이미 ${branch} branch 에 들어 있어요`;
 
 /** 실패 이름 칸 머리 — 보이는 수와 전체 수(상한을 넘으면 그렇다고). 이름을 못 찾았으면 로그로 안내. */
 export function failuresHead(shown: number, total: number): string {
-  if (total === 0) return "실패한 테스트 이름을 찾지 못했어요 — 아래 로그를 확인해 주세요";
+  if (total === 0) return "실패한 테스트 이름을 찾지 못했어요 - 아래 로그를 확인해 주세요";
   return total > shown ? `실패한 테스트 ${total}개 중 ${shown}개` : `실패한 테스트 ${total}개`;
 }
 

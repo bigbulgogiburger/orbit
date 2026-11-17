@@ -39,7 +39,7 @@ function approve(w: World, a: Approval): void {
 }
 
 for (const during of ["openBox", "assign"] as const) {
-  test(`ORB-145 check-launch-local: ${during} 중 ESTOP — 명령 실행 없이 준비한 상자 정리`, { skip: process.platform !== "win32" }, async () => {
+  test(`ORB-145 check-launch-local: ${during} 중 ESTOP - 명령 실행 없이 준비한 상자 정리`, { skip: process.platform !== "win32" }, async () => {
     const w = world();
     setUnattendedLocal(w.app, w.project.id, true, "test");
     const marker = join(w.home, "local-launches");
@@ -73,7 +73,7 @@ for (const during of ["openBox", "assign"] as const) {
 }
 
 for (const during of ["prepare", "wrap", "permission", "allowed"] as const) {
-  test(`ORB-145 check-launch: ${during} — 준비 뒤 입장 재확인과 장소 정리`, async () => {
+  test(`ORB-145 check-launch: ${during} - 준비 뒤 입장 재확인과 장소 정리`, async () => {
     const w = world();
     const brain = fakeBrain(w.app, "edit", "edit");
     w.app.db.prepare("UPDATE agents SET brain = ? WHERE id = ?").run(brain, w.agent.id);
@@ -132,7 +132,7 @@ for (const during of ["prepare", "wrap", "permission", "allowed"] as const) {
 for (const trigger of ["human", "auto"] as const) {
   for (const from of ["local", "docker-check"] as const) {
     const to = from === "local" ? "docker-check" : "local";
-    test(`ORB-145 check-location-bind: ${trigger} ${from}->${to} — 고른 장소가 바뀌면 검사하지 않는다`, async () => {
+    test(`ORB-145 check-location-bind: ${trigger} ${from}->${to} - 고른 장소가 바뀌면 검사하지 않는다`, async () => {
       const w = world();
       const brain = fakeBrain(w.app, "edit", "edit");
       w.app.db.prepare("UPDATE agents SET brain = ? WHERE id = ?").run(brain, w.agent.id);
@@ -167,7 +167,7 @@ for (const trigger of ["human", "auto"] as const) {
       assert.equal(picked, 1, "감싸개 선택 뒤 변경 주입점에 도달하지 않았다");
       assert.equal(getProject(w.app, w.project.id).execLocation, to);
       assert.equal(getProject(w.app, w.project.id).allowUnattendedLocal, from !== "local");
-      assert.equal(launches, 0, "고른 실행 장소가 바뀌었는데 후보 검사 프로세스가 실행됐다");
+      assert.equal(launches, 0, "고른 실행 환경이 바뀌었는데 후보 검사 프로세스가 실행됐다");
       assert.deepEqual([r.status, r.outcome], ["held", "admission:EXEC_LOCATION_CHANGED"], String(r.error));
       assert.match(String(r.error), new RegExp(`${from} → ${to}`));
       assert.equal(r.refs.receiptIds, undefined);

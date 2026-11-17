@@ -64,7 +64,7 @@ test("API: 미설정 → 무제한으로 두기 → 정책 고치기(version)·�
   assert.equal(((await w.o.get("/api/budget")).json as Overview).policies.length, 1);
 });
 
-test("API 권한: 예산 정책은 그 프로젝트 owner·전체 owner 만 — viewer·구성원 아닌 approver·프로젝트 approver 는 403, 전체 예산은 전체 owner 만", async () => {
+test("API 권한: 예산 정책은 그 프로젝트 owner·전체 owner 만 - viewer·구성원 아닌 approver·프로젝트 approver 는 403, 전체 예산은 전체 owner 만", async () => {
   const w = await world();
   const body = { scope: "project", scopeId: w.project.id, metric: "runs", window: "day", limit: 5 };
   assert.equal((await w.v.post("/api/budgets", { scope: "global", metric: "runs", window: "day", unlimited: true })).status, 403, "viewer 가 예산을 만들었다");

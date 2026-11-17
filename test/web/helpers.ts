@@ -169,7 +169,7 @@ export function sse(port: number, headers: Record<string, string>): Promise<SseS
         waitFor: async (pred, ms = 5000) => {
           const until = Date.now() + ms;
           while (!pred(events)) {
-            if (Date.now() > until) throw new Error(`SSE 기다림 시간 초과 — 받은 이벤트: ${JSON.stringify(events.map((e) => e.id))}`);
+            if (Date.now() > until) throw new Error(`SSE 기다림 시간 초과 - 받은 이벤트: ${JSON.stringify(events.map((e) => e.id))}`);
             await new Promise((d) => setTimeout(d, 50));
           }
         },

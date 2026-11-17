@@ -8,5 +8,5 @@ export function deliveryDetail(status: string, detail: string): string {
 /** 같은 이름 거절은 이름 칸 아래 빨간 한 줄로(ORB-329 16) — 그 밖의 거절은 null(지금처럼 알림). */
 export function channelNameTaken(err: unknown): { field: string; text: string } | null {
   const msg = err instanceof Error ? err.message : typeof err === "string" ? err : "";
-  return /같은 이름의 창구가 있어요/.test(msg) ? { field: "name", text: "같은 이름의 창구가 이미 있어요 — 다른 이름을 써 주세요." } : null;
+  return /같은 이름의 (?:창구가|알림 채널이) 있어요/.test(msg) ? { field: "name", text: "같은 이름의 알림 채널이 이미 있어요 - 다른 이름을 써 주세요." } : null;
 }

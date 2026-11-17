@@ -37,15 +37,25 @@ export type ProbeReply = { status: string; problem: string | null; nextReadAt?: 
 /** 서버 POST /api/observe/work/:id/diagnose 응답. */
 export type DiagnoseReply = { status: string; data: { summary: string } };
 
-/** '연결·읽기 확인' 을 누른 뒤 알림 — 확인은 연결만 보고 에러는 정기 읽기에 모은다. */
+/** 서버에서 찾는 법 — 서비스 이름을 모를 때(#340). */
+export const SERVICE_LIST_COMMAND = "systemctl list-units --type=service --state=running";
+/** 로그 읽기 종류별로 서버에서 실제로 도는 명령 모양(서버 src/observe/commands.ts readWords 와 같은 꼴, #340) — 넣은 이름을 채워 보인다. */
+export function logCommandSample(log: string, target: string, lines: string): string {
+  const t = target.trim();
+  if (log === "journalctl") return `journalctl -u ${t || "<서비스 이름>"} --since <마지막으로 읽은 때> --no-pager --output=json`;
+  if (log === "tail") return `tail -n ${lines.trim() || "200"} -- ${t || "/var/log/app.log"}`;
+  return `docker logs --timestamps --since <마지막으로 읽은 때> ${t || "<컨테이너 이름>"}`;
+}
+
+/** '연결 시험' 을 누른 뒤 알림 — 확인은 연결만 보고 에러는 정기 읽기에 모은다. */
 export function probeResult(r: ProbeReply, now = Date.now()): { text: string; tone: "ok" | "warn"; action?: { label: string; run: () => void } } {
   if (r.status === "ok") {
     const when = nextReadText(r.nextReadAt, now);
-    return { text: `연결을 확인했어요 — 에러는 정기 읽기${when ? `(다음: ${when})` : ""}에 모아요`, tone: "ok" };
+    return { text: `연결을 확인했어요 - 에러는 정기 읽기${when ? `(다음: ${when})` : ""}에 모아요`, tone: "ok" };
   }
-  if (r.status === "stopped") return { text: r.problem ?? "모두 멈춤(ESTOP) 중이에요 — 하트비트에서 풀 수 있어요", tone: "warn" };
+  if (r.status === "stopped") return { text: r.problem ?? "모두 멈춤(ESTOP) 중이에요 - 하트비트에서 풀 수 있어요", tone: "warn" };
   // 코드 접두는 떼고, 예산·멈춤이면 풀러 가는 단추(ORB-314 H-17)
-  return heldToast(r.problem ?? "이유를 알 수 없어요", "연결을 확인하지 못했어요", " — ");
+  return heldToast(r.problem ?? "이유를 알 수 없어요", "연결을 확인하지 못했어요", " - ");
 }
 
 /** 진단 표지 — 서버 observe_diagnostics 의 상태 넷. */
@@ -67,25 +77,25 @@ export function diagnosisNote(summary: string, projectId: string | null | undefi
   if (code === "ESTOP" && estopNow === false) return { reason: ESTOP_LIFTED, links: [] };
   return { reason: text, links: nextSteps(code, projectId) };
 }
-export const ESTOP_LIFTED = "그때 모두 멈춤 중이라 건너뛰었어요 — 지금은 풀렸으니 다시 진단할 수 있어요."; // 본문에 영어 코드 없이(ORB-314 사람별 재확인)
+export const ESTOP_LIFTED = "그때 모두 멈춤 중이라 건너뛰었어요 - 지금은 풀렸으니 다시 진단할 수 있어요."; // 본문에 영어 코드 없이(ORB-314 사람별 재확인)
 
 /** 진단을 누른 뒤 알림. */
 export function diagnoseToast(d: DiagnoseReply): { text: string; tone: "ok" | "warn" | "bad" } {
-  if (d.status === "succeeded") return { text: "진단을 마쳤어요 — 관측 자료 칸에서 결과를 보세요", tone: "ok" };
-  if (d.status === "skipped") return { text: `진단을 건너뛰었어요 — ${diagnosisNote(d.data.summary, null).reason}`.slice(0, 300), tone: "warn" };
+  if (d.status === "succeeded") return { text: "진단을 마쳤어요 - 모니터링 자료 칸에서 결과를 보세요", tone: "ok" };
+  if (d.status === "skipped") return { text: `진단을 건너뛰었어요 - ${diagnosisNote(d.data.summary, null).reason}`.slice(0, 300), tone: "warn" };
   return { text: `진단: ${DIAG_STATE[d.status]?.text ?? "상태를 알 수 없어요"}`, tone: d.status === "failed" ? "bad" : "warn" };
 }
 
 /** 관측 원천 카드의 진단 시작 방식 한 줄(ORB-300) — 만들 때 고른 「리드가 진단 시작」과 같은 말. 값을 모르면 사람 단추 쪽(자동이라 말하지 않는다). */
 export function diagnoseStartText(autoDiagnose: boolean | undefined): string {
   return autoDiagnose === true
-    ? "진단 시작: 새 에러를 보면 자동으로 — 격리 실행 장소나 적용된 무인 허용 카드가 있어야 돌아요"
-    : "진단 시작: 사람이 일감에서 진단 단추를 누를 때";
+    ? "진단 시작: 새 에러를 보면 자동으로 - 격리 실행 환경이나 적용된 무인 허용 카드가 있어야 돌아요"
+    : "진단 시작: 사람이 이슈에서 진단 단추를 누를 때";
 }
 
 /** 명령 틀 정적 검사 규칙 키 → 사람이 읽는 이름(ORB-327 — 서버 카드 본문 src/observe/template-card.ts 와 같은 표). 모르는 키는 '검사'. */
 const TEMPLATE_RULE_NAME: Readonly<Record<string, string>> = {
-  shape: "틀 모양", program: "실행 파일", "read-verb": "읽기 명령", arguments: "인자", slots: "빈칸", parse: "결과 읽기", pagination: "쪽 넘김", environment: "환경 변수", profile: "프로필",
+  shape: "템플릿 모양", program: "실행 파일", "read-verb": "읽기 명령", arguments: "인자", slots: "빈칸", parse: "결과 읽기", pagination: "쪽 넘김", environment: "환경 변수", profile: "프로필",
 };
 export const templateRuleName = (rule: string): string => (Object.hasOwn(TEMPLATE_RULE_NAME, rule) ? TEMPLATE_RULE_NAME[rule]! : "검사");
 

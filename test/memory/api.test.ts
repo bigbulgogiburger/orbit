@@ -30,7 +30,7 @@ async function world() {
   return { app, o, a, c, b, v, alpha, beta };
 }
 
-test("검색 API — projectId 가 없으면 400, 2글자 질의도 찾고, 결과에 잘림·색인 상태가 함께 온다", async () => {
+test("검색 API - projectId 가 없으면 400, 2글자 질의도 찾고, 결과에 잘림·색인 상태가 함께 온다", async () => {
   const { app, c, alpha, beta } = await world();
   assert.equal((await c.post("/api/memory", { projectId: alpha.id, title: "결제 실패 원인", body: "카드사 응답 시간 초과" })).status, 200);
   assert.equal((await c.get(`/api/memory?q=${encodeURIComponent("결제")}`)).status, 400, "프로젝트 없이 검색했다");
@@ -44,7 +44,7 @@ test("검색 API — projectId 가 없으면 400, 2글자 질의도 찾고, 결�
   assert.equal(searchMemory(app, { projectId: alpha.id, q: "" }).results.length, 1);
 });
 
-test("reject: 메모는 그 프로젝트의 owner·approver 만 — 다른 프로젝트 owner·구성원 아닌 approver·viewer 는 403, 아무것도 남지 않는다", async () => {
+test("reject: 메모는 그 프로젝트의 owner·approver 만 - 다른 프로젝트 owner·구성원 아닌 approver·viewer 는 403, 아무것도 남지 않는다", async () => {
   const { app, o, a, c, b, v, alpha, beta } = await world();
   assert.equal((await b.post("/api/memory", { projectId: alpha.id, title: "남의 메모" })).status, 403, "구성원 아닌 approver");
   assert.equal((await a.post("/api/memory", { projectId: beta.id, title: "남의 메모" })).status, 403, "다른 프로젝트 owner");
@@ -54,17 +54,17 @@ test("reject: 메모는 그 프로젝트의 owner·approver 만 — 다른 프�
   assert.equal((await c.post("/api/memory", { projectId: alpha.id, title: "알파 메모", kind: "fact" })).status, 200);
   assert.equal((await a.post("/api/memory", { projectId: alpha.id, title: "알파 owner 메모" })).status, 200);
   assert.equal((await o.post("/api/memory", { projectId: beta.id, title: "전체 owner 메모" })).status, 200);
-  assert.equal((await c.post("/api/memory", { projectId: alpha.id, title: "결정인 척", kind: "decision" })).status, 400, "사람이 결정 기억을 직접 만들었다");
+  assert.equal((await c.post("/api/memory", { projectId: alpha.id, title: "결정인 척", kind: "decision" })).status, 400, "사람이 결정 메모리를 직접 만들었다");
   assert.equal((await b.post("/api/memory/reindex", { projectId: alpha.id })).status, 403);
   assert.equal((await c.post("/api/memory/reindex", { projectId: alpha.id })).status, 200);
 });
 
-test("reject: 인계 문서는 대상(프로젝트·일감)이 속한 프로젝트의 owner·approver 만 새 판을 쓴다 — 남은 403, 판이 늘지 않는다", async () => {
+test("reject: 인계 문서는 대상(프로젝트·이슈)이 속한 프로젝트의 owner·approver 만 새 판을 쓴다 - 남은 403, 판이 늘지 않는다", async () => {
   const { a, c, b, v, alpha, beta } = await world();
   const w = (await c.post("/api/work", { projectId: alpha.id, title: "결제 모듈 교체" })).json as WorkItem;
   assert.equal((await b.put(`/api/handoff/project/${alpha.id}`, { body: "남이 씀" })).status, 403);
   assert.equal((await a.put(`/api/handoff/project/${beta.id}`, { body: "남이 씀" })).status, 403, "다른 프로젝트 owner");
-  assert.equal((await b.put(`/api/handoff/work/${w.id}`, { body: "남이 씀" })).status, 403, "남의 일감 인계 문서");
+  assert.equal((await b.put(`/api/handoff/work/${w.id}`, { body: "남이 씀" })).status, 403, "남의 이슈 인계 문서");
   assert.equal((await v.put(`/api/handoff/project/${alpha.id}`, { body: "남이 씀" })).status, 403);
   const h0 = (await c.get(`/api/handoff/project/${alpha.id}`)).json as { versions: number; latest: null };
   assert.equal(h0.versions, 0);
@@ -75,11 +75,11 @@ test("reject: 인계 문서는 대상(프로젝트·일감)이 속한 프로젝�
   const h2 = (await a.put(`/api/handoff/project/${alpha.id}`, { body: "다음: 스테이징 배포", baseId: h1.latest.id })).json as { versions: number; latest: { body: string } };
   assert.equal(h2.versions, 2);
   assert.equal(h2.latest.body, "다음: 스테이징 배포");
-  assert.equal((await c.put(`/api/handoff/work/${w.id}`, { body: "일감 인계" })).status, 200);
+  assert.equal((await c.put(`/api/handoff/work/${w.id}`, { body: "이슈 인계" })).status, 200);
   assert.equal((await c.put(`/api/handoff/project/${alpha.id}`, { body: "가".repeat(8193) })).status, 400, "24KB 상한");
 });
 
-test("reject: 모르는 종류로 거르면 400 — 조용히 버리고 '전부'를 돌려주지 않는다", async () => {
+test("reject: 모르는 종류로 거르면 400 - 조용히 버리고 '전부'를 돌려주지 않는다", async () => {
   const { c, alpha } = await world();
   assert.equal((await c.post("/api/memory", { projectId: alpha.id, title: "결제 실패 원인" })).status, 200);
   const bad = await c.get(`/api/memory?projectId=${alpha.id}&kind=bogus`);

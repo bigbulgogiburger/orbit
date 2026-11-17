@@ -133,7 +133,7 @@ export async function resolvePolicy(ctx: PolicyContext): Promise<PolicyResolutio
   }
   try {
     const value = toContract(parsePolicy((await blobText(ctx.repoDir, oid))), `blob:${oid}`, "protected-base");
-    if (!policyUnchanged(ctx.home, ctx.rootCommit, value.contract)) return { ok: false, code: "BAD_POLICY", message: "정책을 읽는 동안 고정 정책이 바뀌었어요 — 다시 확인하세요" }; // GUARD:orb79-policy-read
+    if (!policyUnchanged(ctx.home, ctx.rootCommit, value.contract)) return { ok: false, code: "BAD_POLICY", message: "정책을 읽는 동안 고정 정책이 바뀌었어요 - 다시 확인하세요" }; // GUARD:orb79-policy-read
     return { ok: true, value };
   } catch (e) {
     return { ok: false, code: "BAD_POLICY", message: `base 의 정책이 틀렸어요: ${(e as Error).message}` };

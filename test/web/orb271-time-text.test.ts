@@ -9,16 +9,16 @@ const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, impo
 const src = (p: string): string => readFileSync(new URL(`../../src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const ISO = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z/;
 
-test("ORB-271 같은 기한은 한 꼴 — 홈 알림 본문의 '(UTC)' 줄과 일감 상세의 기한이 같은 글, ISO·UTC 원문이 남지 않는다", () => {
+test("ORB-271 같은 기한은 한 꼴 - 홈 알림 본문의 '(UTC)' 줄과 이슈 상세의 기한이 같은 글, ISO·UTC 원문이 남지 않는다", () => {
   const deadline = "2026-11-14T21:23:00.000Z";
   const body = "해결 기한: 2026-11-14 21:23 (UTC)\n우선순위 P1";
   const shown = localizeTimes(body).split("\n")[0]!;
   assert.equal(shown, `해결 기한: ${localStamp(deadline)}`);
-  assert.ok(deadlineText(deadline, Date.parse(deadline) + 3_600_000).text.startsWith(localStamp(deadline)), "일감 상세와 알림이 다른 꼴");
+  assert.ok(deadlineText(deadline, Date.parse(deadline) + 3_600_000).text.startsWith(localStamp(deadline)), "이슈 상세와 알림이 다른 꼴");
   assert.doesNotMatch(shown, /UTC|T\d{2}:/);
   assert.match(localStamp(deadline), /\d+월 \d+일 \([월화수목금토일]\) (오전|오후) \d+:\d{2}/);
   // 관측 일감 본문(src/observe/group.ts incidentBody)의 처음·마지막 ISO 줄
-  const inc = localizeTimes("관측 자료 — …\n원천: web-1\n처음: 2026-11-14T19:45:50.190Z\n마지막: 2026-11-14T20:16:44.723Z\n횟수: 3");
+  const inc = localizeTimes("모니터링 자료 - …\n소스: web-1\n처음: 2026-11-14T19:45:50.190Z\n마지막: 2026-11-14T20:16:44.723Z\n횟수: 3");
   assert.doesNotMatch(inc, ISO);
   assert.match(inc, /^처음: \d+월/m);
   // 이름표 없는 줄(로그 조각)의 시각은 증거라 그대로
@@ -61,7 +61,7 @@ test("ORB-271 기한 지남·남음 · 걸린 시간은 '20분'·'약 9초' (원
   assert.equal(span(Number.NaN), "모름");
 });
 
-test("ORB-271 화면 자리: 일감 상세 기한·본문, 홈 알림 본문, 승인 카드 본문, 관측 자료, 스킬 시험 시간, 공수 날짜", () => {
+test("ORB-271 화면 자리: 이슈 상세 기한·본문, 홈 알림 본문, 승인 카드 본문, 모니터링 자료, 스킬 시험 시간, 공수 날짜", () => {
   const w = ui("pages/work.tsx");
   assert.match(w, /w\.slaResolveBy \? \["해결 기한", <Deadline iso=\{w\.slaResolveBy\} \/>\] : null/);
   assert.match(w, /function Deadline\(\{ iso \}: \{ iso: string \}\) \{[\s\S]{0,200}deadlineText\(iso, Math\.max\(now, Date\.now\(\)\)\)[\s\S]{0,200}d\.past \? "font-medium text-bad"/);
@@ -78,7 +78,7 @@ test("ORB-271 화면 자리: 일감 상세 기한·본문, 홈 알림 본문, �
   assert.match(ui("pages/sism.tsx"), /\{ name: "date", label: "날짜\(UTC 기준\)", value: today\(\)[^}]*hint: "날짜는 UTC 기준이에요/);
 });
 
-test("ORB-271 배포 승인 카드 본문의 기한은 '20분'(초 원값 없음) — 카드 ttl 1200초와 같은 값", () => {
+test("ORB-271 배포 승인 카드 본문의 기한은 '20분'(초 원값 없음) - 카드 ttl 1200초와 같은 값", () => {
   const c = src("deploy/card.ts");
   assert.match(c, /기한 20분 · 적용된 카드로/);
   assert.doesNotMatch(c, /기한 \d+초/);

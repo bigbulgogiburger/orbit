@@ -23,13 +23,13 @@ function mustManage(app: App, person: Person, projectId: string): void {
 
 function mustOwnerForToken(person: Person, tokenEnv: unknown): void {
   if (tokenEnv === undefined || tokenEnv === null || tokenEnv === "") return;
-  if (person.role !== "owner") throw new OrbitError("FORBIDDEN", `${person.name} 님은 토큰 환경변수를 정할 수 없어요 — 데몬 환경의 비밀이라 전체 owner 만 할 수 있어요`);
+  if (person.role !== "owner") throw new OrbitError("FORBIDDEN", `${person.name} 님은 토큰 환경변수를 정할 수 없어요 - 데몬 환경의 비밀이라 전체 owner 만 할 수 있어요`);
 }
 
 /** 토큰이 걸린(또는 걸릴) 트래커의 평문 http 를 켜는 것은 전체 owner 만. */
 function mustOwnerForPlainToken(person: Person, turningOn: boolean, tokenEnv: unknown): void {
   if (!turningOn || tokenEnv === undefined || tokenEnv === null || tokenEnv === "") return;
-  if (person.role !== "owner") throw new OrbitError("FORBIDDEN", `${person.name} 님은 토큰이 걸린 트래커의 평문 http 를 켤 수 없어요 — 그 토큰이 암호화 없이 나가니 전체 owner 만 할 수 있어요`);
+  if (person.role !== "owner") throw new OrbitError("FORBIDDEN", `${person.name} 님은 토큰이 걸린 트래커의 평문 http 를 켤 수 없어요 - 그 토큰이 암호화 없이 나가니 전체 owner 만 할 수 있어요`);
 }
 
 function mustApprove(app: App, person: Person, projectId: string): void {
@@ -44,7 +44,7 @@ route("GET", "/api/trackers", async ({ app, query }) => {
 });
 
 route("POST", "/api/trackers", ({ app, body, person, actor }) => {
-  if (Object.keys(body).some((k) => !["projectId", "kind", "auth", "repo", "baseUrl", "projectPath", "projectKey", "jql", "emailEnv", "tokenEnv", "intervalMin", "allowPlainHttp"].includes(k))) throw new OrbitError("BAD_INPUT", "트래커 설정에는 비밀 값을 넣지 않아요 — 비밀 저장 API 를 사용하세요");
+  if (Object.keys(body).some((k) => !["projectId", "kind", "auth", "repo", "baseUrl", "projectPath", "projectKey", "jql", "emailEnv", "tokenEnv", "intervalMin", "allowPlainHttp"].includes(k))) throw new OrbitError("BAD_INPUT", "트래커 설정에는 비밀 값을 넣지 않아요 - 비밀 저장 API 를 사용하세요");
   const projectId = getProject(app, idOf(body.projectId, "프로젝트")).id;
   mustManage(app, person, projectId);
   mustOwnerForToken(person, body.tokenEnv);
@@ -77,7 +77,7 @@ route("PATCH", "/api/trackers/:id", ({ app, params, body, person, actor }) => {
   if (body.tokenEnv !== t.tokenEnv) mustOwnerForToken(person, body.tokenEnv); // 지우기(빈 값)는 비밀을 덜 쓰는 쪽이라 프로젝트 owner 도 한다
   if (body.emailEnv !== t.emailEnv) mustOwnerForToken(person, body.emailEnv);
   // 새 일감을 바깥 트래커에도 만들기(ORB-236) — 바깥으로 글이 나가는 길이라 켜고 끄기는 전체 owner 만.
-  if (body.exportNew !== undefined && body.exportNew !== t.exportNew && person.role !== "owner") throw new OrbitError("FORBIDDEN", "새 일감을 트래커에도 만들기는 전체 owner 만 켜고 끌 수 있어요");
+  if (body.exportNew !== undefined && body.exportNew !== t.exportNew && person.role !== "owner") throw new OrbitError("FORBIDDEN", "새 이슈를 트래커에도 만들기는 전체 owner 만 켜고 끌 수 있어요");
   // 평문 http 를 새로 켜는데 토큰이 걸려 있으면(지금 것이든 이번에 바꾸는 것이든) 전체 owner 만.
   mustOwnerForPlainToken(person, body.allowPlainHttp === true && t.config.allowPlainHttp !== true, body.tokenEnv !== undefined ? body.tokenEnv : t.tokenEnv);
   mustOwnerForPlainToken(person, body.allowPlainHttp === true && t.config.allowPlainHttp !== true, t.auth === "token" ? "vault" : null);
@@ -140,10 +140,10 @@ route("GET", "/api/projects/:id/repos/:root/provenance", ({ app, params, query }
   provenanceOf(app, repoOf(app, params.id as string, params.root as string).path, params.root as string, safeRev(query.get("head")), safeRev(query.get("base"))),
 );
 
-route("GET", "/api/work/:id/tracker", ({ app, params }) => trackerInfoOfWork(app, idOf(params.id, "일감")));
+route("GET", "/api/work/:id/tracker", ({ app, params }) => trackerInfoOfWork(app, idOf(params.id, "이슈")));
 
 route("POST", "/api/work/:id/tracker/comment", async ({ app, params, body, person, actor }) => {
-  const w = getWork(app, idOf(params.id, "일감"));
+  const w = getWork(app, idOf(params.id, "이슈"));
   mustApprove(app, person, w.projectId);
   return commentOnWork(app, w.id, body.body, actor);
 });

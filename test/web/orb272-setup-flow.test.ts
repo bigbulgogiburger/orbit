@@ -33,12 +33,12 @@ async function world(now?: () => Date) {
 }
 const listed = async (o: Awaited<ReturnType<typeof world>>["o"], name: string) => ((await o.get("/api/brains")).json as Json).brains.find((b: Json) => b.name === name) as Brain;
 
-test("ORB-272 S040: 「API 키로 연결」로 연 두뇌 창은 키 방식 — 금고가 되면 금고 키, 안 되면 환경변수 이름, 고칠 때는 저장된 방식 그대로", () => {
+test("ORB-272 S040: 「API 키로 연결」로 연 모델 창은 키 방식 - 시크릿 저장소가 되면 시크릿 저장소 키, 안 되면 환경변수 이름, 고칠 때는 저장된 방식 그대로", () => {
   const claude: brains.BrainKindOption = { kind: "claude-code", label: "Claude Code", blurb: "", authModes: ["cli-login", "vault-key", "env"], keyEnv: null as never, models: [] };
-  const ok = { ok: true, reason: null } as never, no = { ok: false, reason: "금고 없음" } as never;
+  const ok = { ok: true, reason: null } as never, no = { ok: false, reason: "시크릿 저장소 없음" } as never;
   assert.equal(brains.initialAuthMode(null, claude, ok), "cli-login", "시험 전제: 그냥 열면 구독(로그인) 방식");
   assert.equal(brains.initialAuthMode(null, claude, ok, "api-key"), "vault-key");
-  assert.equal(brains.initialAuthMode(null, claude, no, "api-key"), "env", "금고가 안 되면 키를 환경변수 이름으로");
+  assert.equal(brains.initialAuthMode(null, claude, no, "api-key"), "env", "시크릿 저장소가 안 되면 키를 환경변수 이름으로");
   assert.equal(brains.initialAuthMode("cli-login", claude, ok, "api-key"), "cli-login", "고칠 때 저장된 방식을 몰래 바꿨다");
   // 첫 세팅 단추 → 만들기 창 → 두뇌 창까지 그 뜻이 이어진다
   assert.match(ui("components/first-setup.tsx"), /onClick=\{\(\) => openCreate\("brain", \{ preferAuth: "api-key" \}\)\}>\s*API 키로 연결/);
@@ -52,7 +52,7 @@ test("ORB-272 S040: 「API 키로 연결」로 연 두뇌 창은 키 방식 — 
   assert.match(pick, /setMode\(initialAuthMode\(null, k, vault, preferAuth\)\)/, "종류를 바꾸면 「API 키로 연결」의 뜻을 잃는다");
 });
 
-test("ORB-272 S042: 연결 확인 결과를 서버가 지문과 함께 두어 새로 고침 뒤에도 첫 세팅 ① 이 '됨' — 설정이 바뀌면 다시 '확인 필요'", async () => {
+test("ORB-272 S042: 연결 확인 결과를 서버가 지문과 함께 두어 새로 고침 뒤에도 첫 세팅 ① 이 '됨' - 설정이 바뀌면 다시 '확인 필요'", async () => {
   const { o } = await world();
   assert.equal((await o.post("/api/brains", { name: "first", kind: "fake", permission: "workspace-write", timeoutSec: 10, inactivitySec: 10, options: { scenario: "ok" } })).status, 200);
   const before = await listed(o, "first");
@@ -77,7 +77,7 @@ test("ORB-272 S042: 연결 확인 결과를 서버가 지문과 함께 두어 �
   assert.notEqual((await listed(o, "first")).lastProbe, null, "시험 전제: 다시 확인한 결과가 있다");
   assert.equal((await o.del("/api/brains/first")).status, 200);
   assert.equal((await o.post("/api/brains", { name: "first", kind: "fake", permission: "read-only", timeoutSec: 10, inactivitySec: 10, options: { scenario: "ok" } })).status, 200);
-  assert.equal((await listed(o, "first")).lastProbe, null, "지운 두뇌의 연결 확인이 새 두뇌에 따라왔다");
+  assert.equal((await listed(o, "first")).lastProbe, null, "지운 모델의 연결 확인이 새 모델에 따라왔다");
   // 모양이 이상한 lastProbe 는 모름
   assert.equal(setup.statusFor({ ...changed, lastProbe: { status: "great", at: "x" } } as never, {}), undefined);
   assert.equal(setup.statusFor({ ...changed, lastProbe: "pass" } as never, {}), undefined);
@@ -103,7 +103,7 @@ test("ORB-272 S059·S104: 이미 붙은 저장소를 '새 프로젝트로' 다�
   assert.equal(t1.tone, "ok");
   assert.match(t1.text, /^붙였어요: /);
   assert.equal(t2.tone, "info");
-  assert.match(t2.text, /^이미 .+ 프로젝트에 붙어 있어 그리로 데려왔어요 — 새 프로젝트는 만들지 않았어요$/);
+  assert.match(t2.text, /^이미 .+ 프로젝트에 붙어 있어 그리로 데려왔어요 - 새 프로젝트는 만들지 않았어요$/);
   assert.notEqual(t1.text, t2.text);
 });
 
@@ -135,13 +135,13 @@ test("ORB-272 S042: 키만 바꿔도, 확인하는 도중 지우고 같은 설�
   assert.equal((await o.del("/api/brains/race")).status, 200);
   assert.equal((await o.post("/api/brains", race)).status, 200);
   assert.equal(probeGen(app, "race"), genBeforeDelete, "시험 전제: 시계가 멈춰 다시 만든 줄의 세대가 앞 줄과 같다");
-  assert.equal(recordProbe(app, raceProfile, pass, started), false, "지우기 전에 시작한 확인을 새 두뇌에 남겼다");
+  assert.equal(recordProbe(app, raceProfile, pass, started), false, "지우기 전에 시작한 확인을 새 모델에 남겼다");
   assert.equal((await listed(o, "race")).lastProbe, null);
   // 확인 API 도 시작할 때의 세대를 넘긴다
   assert.match(readFileSync(new URL("../../src/web/api/core.ts", import.meta.url), "utf8").replaceAll("\r\n", "\n"), /const ticket = probeTicket\(app, profile\.name\);[^\n]*\n\s*const p = await probeBrain\(app, profile, true\);\n\s*recordProbe\(app, profile, p, ticket\);/);
 });
 
-test("ORB-272 목록에 붙은 연결 확인 칸(lastProbe·probeGen)은 고쳐 저장할 때 다시 보내지 않는다 — 확인한 두뇌도 그대로 고칠 수 있다", async () => {
+test("ORB-272 목록에 붙은 연결 확인 칸(lastProbe·probeGen)은 고쳐 저장할 때 다시 보내지 않는다 - 확인한 모델도 그대로 고칠 수 있다", async () => {
   const { o } = await world();
   assert.equal((await o.post("/api/brains", { name: "edit", kind: "fake", permission: "read-only", timeoutSec: 10, inactivitySec: 10, options: { scenario: "ok" } })).status, 200);
   assert.equal((await o.post("/api/brains/edit/probe")).status, 200);
@@ -153,7 +153,7 @@ test("ORB-272 목록에 붙은 연결 확인 칸(lastProbe·probeGen)은 고쳐 
   assert.equal(saved.status, 200, saved.text);
 });
 
-test("ORB-272 S042: 연결 확인은 이 데몬이 켜져 있는 동안만 '됨' — 데몬을 다시 켜면(환경변수·로그인이 달라졌을 수 있어) 다시 '확인 필요'", async () => {
+test("ORB-272 S042: 연결 확인은 이 데몬이 켜져 있는 동안만 '됨' - 데몬을 다시 켜면(환경변수·로그인이 달라졌을 수 있어) 다시 '확인 필요'", async () => {
   const { app, o } = await world();
   assert.equal((await o.post("/api/brains", { name: "boot", kind: "fake", permission: "read-only", timeoutSec: 10, inactivitySec: 10, options: { scenario: "ok" } })).status, 200);
   assert.equal((await o.post("/api/brains/boot/probe")).status, 200);

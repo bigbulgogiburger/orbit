@@ -28,11 +28,11 @@ test("GET /api/heartbeat: ESTOP·틱·프로젝트별 담당 에이전트·무�
   const p = v.projects.find((x) => x.id === w.project.id);
   assert.deepEqual([p?.lead?.name, p?.unattended.ok, p?.currentRun, p?.strikes], [w.lead.name, false, null, 0]);
   // 이유에 다음 길이 있다(ORB-291 — 예전 '검사는 사람이 누르세요' 대신 무엇을 하면 풀리는지)
-  assert.match(p?.unattended.reason ?? "", /실행 장소를 정하거나 프로젝트에서 무인 로컬 실행 허용 카드를 받아 주세요/);
+  assert.match(p?.unattended.reason ?? "", /실행 환경을 정하거나 프로젝트에서 무인 로컬 실행 허용 카드를 받아 주세요/);
   assert.deepEqual(v.wakes, []);
 });
 
-test("ESTOP API: 켜면 파일이 생기고 끄면 지워진다 — 둘 다 감사 기록, on 이 true·false 가 아니면 400", async () => {
+test("ESTOP API: 켜면 파일이 생기고 끄면 지워진다 - 둘 다 감사 기록, on 이 true·false 가 아니면 400", async () => {
   const { w, o } = await web();
   const on = await o.post("/api/heartbeat/estop", { on: true, reason: "배포 중" });
   assert.equal(on.status, 200, on.text);
@@ -56,7 +56,7 @@ test("ESTOP API: 켜면 파일이 생기고 끄면 지워진다 — 둘 다 감�
   );
 });
 
-test("정기 점검 API: 만들기·목록·끄기 — 틀린 cron 은 400", async () => {
+test("정기 점검 API: 만들기·목록·끄기 - 틀린 cron 은 400", async () => {
   const { w, o } = await web();
   const c = await o.post("/api/routines", { projectId: w.project.id, kind: "docs", schedule: "0 9 * * 1" });
   assert.equal(c.status, 200, c.text);
@@ -69,7 +69,7 @@ test("정기 점검 API: 만들기·목록·끄기 — 틀린 cron 은 400", asy
   assert.deepEqual([(off.json as { enabled: boolean; nextAt: string | null }).enabled, (off.json as { nextAt: string | null }).nextAt], [false, null]);
 });
 
-test("깨우기 API: 사람이 깨우면 wake(manual·human) 가 생기고 지금 한 바퀴에 검사가 돈다 — viewer·구성원 아닌 사람은 403", async () => {
+test("깨우기 API: 사람이 깨우면 wake(manual·human) 가 생기고 지금 한 바퀴에 검사가 돈다 - viewer·구성원 아닌 사람은 403", async () => {
   const { w, ws, o } = await web();
   const r = await o.post(`/api/agents/${w.lead.id}/wake`, { reason: "직접 확인" });
   assert.equal(r.status, 200, r.text);
@@ -100,7 +100,7 @@ test("깨우기 API: 사람이 깨우면 wake(manual·human) 가 생기고 지�
   assert.equal(existsSync(estopPath(w.home)), false);
 });
 
-test("reject: 권한 — 정기 점검은 프로젝트 owner 만(구성원 approver·다른 프로젝트 owner 는 403, 아무것도 안 바뀜), 모두 멈춤 풀기는 전체 owner 만, 깨우기는 그 프로젝트 결정 권한", async () => {
+test("reject: 권한 - 정기 점검은 프로젝트 owner 만(구성원 approver·다른 프로젝트 owner 는 403, 아무것도 안 바뀜), 모두 멈춤 풀기는 전체 owner 만, 깨우기는 그 프로젝트 결정 권한", async () => {
   const { w, ws, o } = await web();
   const person = async (name: string): Promise<Person> => (await o.post("/api/people", { name, role: "approver" })).json as Person;
   const member = await person("구성원");
@@ -157,7 +157,7 @@ test("orbit heartbeat: estop on|off·status·tick, 모르는 하위 명령은 64
   // reject: 풀기는 터미널의 사람만 — 파이프·에이전트(비대화형), 두뇌·검사 자식(PTY 라 TTY 처럼 보여도)은 거절(2)하고 파일이 그대로다(Codex r1).
   assert.equal(await main(["heartbeat", "estop", "off"], { ...io, interactive: false }), EXIT.refused, "비대화형이 모두 멈춤을 풀었다");
   assert.equal(await main(["heartbeat", "estop", "off"], { ...io, env: { ...io.env, ORBIT_CHECK: "1" } }), EXIT.refused, "검사 자식이 모두 멈춤을 풀었다");
-  assert.equal(await main(["heartbeat", "estop", "off"], { ...io, env: { ...io.env, ORBIT_BRAIN: "1" } }), EXIT.refused, "두뇌 자식이 모두 멈춤을 풀었다");
+  assert.equal(await main(["heartbeat", "estop", "off"], { ...io, env: { ...io.env, ORBIT_BRAIN: "1" } }), EXIT.refused, "모델 자식이 모두 멈춤을 풀었다");
   assert.equal(existsSync(estopPath(w.home)), true, "거절된 풀기가 ESTOP 파일을 지웠다");
   assert.equal(await main(["heartbeat", "estop", "off"], io), EXIT.ok);
   assert.equal(existsSync(estopPath(w.home)), false);
@@ -194,7 +194,7 @@ test("ORB-185 유효한 ESTOP 을 풀면 감사에 broken 이 없다", async () 
   assert.deepEqual(listAudit(w.app, { subject: "ESTOP" })[0]?.detail, {});
 });
 
-test("ORB-185 깨진 ESTOP 의 파서 원문은 응답에 없다 — 고정 문구만", async () => {
+test("ORB-185 깨진 ESTOP 의 파서 원문은 응답에 없다 - 고정 문구만", async () => {
   const { w, o } = await brokenEstop("{깨진");
   const estop = ((await o.get("/api/heartbeat")).json as HeartbeatOverview).estop;
   assert.equal(estop.problem, "모두 멈춤 표시를 읽지 못해 멈춘 것으로 봐요. owner 가 '다시 돌리기' 를 누르면 풀려요");
@@ -202,7 +202,7 @@ test("ORB-185 깨진 ESTOP 의 파서 원문은 응답에 없다 — 고정 문�
   assert.equal(JSON.stringify(estop).includes(w.home), false);
 });
 
-test("ORB-185 reject: seenBroken 없이 깨진 ESTOP 을 풀면 409 — 파일과 멈춤 판단이 그대로다", async () => {
+test("ORB-185 reject: seenBroken 없이 깨진 ESTOP 을 풀면 409 - 파일과 멈춤 판단이 그대로다", async () => {
   const { w, o } = await brokenEstop("{깨진");
   for (const body of [{ on: false, seenAt: null }, { on: false, seenAt: null, seenBroken: false }]) {
     assert.equal((await o.post("/api/heartbeat/estop", body)).status, 409, JSON.stringify(body));
@@ -211,7 +211,7 @@ test("ORB-185 reject: seenBroken 없이 깨진 ESTOP 을 풀면 409 — 파일�
   }
 });
 
-test("ORB-185 reject: 본 깨진 파일과 다른 깨진 파일로 바뀌었으면 409 — 새 파일을 지우지 않는다", async () => {
+test("ORB-185 reject: 본 깨진 파일과 다른 깨진 파일로 바뀌었으면 409 - 새 파일을 지우지 않는다", async () => {
   const { w, o } = await brokenEstop("{깨진-A");
   const seen = ((await o.get("/api/heartbeat")).json as HeartbeatOverview).estop;
   writeFileSync(estopPath(w.home), "{깨진-B");
@@ -228,7 +228,7 @@ test("ORB-185 reject: 전체 owner 가 아니면 seenBroken 이 있어도 깨진
   assert.equal(existsSync(estopPath(w.home)), true);
 });
 
-test("ORB-185 reject: 유효한 ESTOP 에 seenBroken 을 실으면 409 — 본 시각이 같아도", async () => {
+test("ORB-185 reject: 유효한 ESTOP 에 seenBroken 을 실으면 409 - 본 시각이 같아도", async () => {
   const { w, o } = await web();
   await o.post("/api/heartbeat/estop", { on: true, reason: "점검" });
   const seen = ((await o.get("/api/heartbeat")).json as HeartbeatOverview).estop.at;
@@ -242,7 +242,7 @@ test("ORB-185 reject: seenBroken 이 true·false 가 아니면 400", async () =>
   assert.equal(existsSync(estopPath(w.home)), true);
 });
 
-test("ORB-185 reject: ESTOP 자리가 폴더면 지우지 않고 409 — OS 원문·경로가 없다, 켜기도 마찬가지", async () => {
+test("ORB-185 reject: ESTOP 자리가 폴더면 지우지 않고 409 - OS 원문·경로가 없다, 켜기도 마찬가지", async () => {
   const { w, o } = await web();
   const f = estopPath(w.home);
   mkdirSync(f);

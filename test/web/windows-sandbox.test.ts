@@ -14,7 +14,7 @@ import { cleanup, client, login, memApp, serve } from "./helpers.ts";
 
 after(cleanup);
 
-test("ORB89: 기존 저장 API 만 사용 — viewer·다른 프로젝트 owner 는 403, 불량 값은 400, 감사·목록은 선택을 보존", async () => {
+test("ORB89: 기존 저장 API 만 사용 - viewer·다른 프로젝트 owner 는 403, 불량 값은 400, 감사·목록은 선택을 보존", async () => {
   const app = memApp();
   const owner = addPerson(app, { name: "주인" }, "test");
   const viewer = addPerson(app, { name: "보는이", role: "viewer" }, "test");

@@ -93,7 +93,7 @@ function setupView(o: Opts = {}) {
       },
       post: async (p: string, b: unknown) => {
         posts.push({ path: p, body: plain(b ?? null) });
-        if (p === "/api/brains" && o.brainConflict) throw Object.assign(new Error("이미 같은 이름의 두뇌가 있어요"), { status: 409, code: "CONFLICT" });
+        if (p === "/api/brains" && o.brainConflict) throw Object.assign(new Error("이미 같은 이름의 모델이 있어요"), { status: 409, code: "CONFLICT" });
         if (p === "/api/brains") return { name: (b as { name: string }).name };
         if (p.endsWith("/probe")) return { status: "pass", checks: [], version: null, at: "" };
         return {};

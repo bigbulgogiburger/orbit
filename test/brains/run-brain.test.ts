@@ -28,12 +28,12 @@ test("건강검진을 못 넘는 orbit(모델 이름 없음)은 돌지 않고 un
     const r = await runBrain(app, p, { prompt: "할 일", cwd: tmpDir() });
     assert.equal(r.outcome, "unavailable", p.name);
     assert.equal(mustHold(r), true, p.name);
-    assert.match(r.error ?? "", /건강검진/, p.name);
+    assert.match(r.error ?? "", /헬스 체크/, p.name);
     assert.equal(r.usage, null, p.name);
   }
 });
 
-test("내장 fake 두뇌는 등록돼 있어 실제로 돈다(작업공간에 파일을 쓴다)", async () => {
+test("내장 fake 모델은 등록돼 있어 실제로 돈다(작업공간에 파일을 쓴다)", async () => {
   const app = memApp();
   const cwd = tmpDir();
   const r = await runBrain(app, getBrain(app, "fake"), { prompt: "README 고치기", cwd });
@@ -76,17 +76,17 @@ test("runBrain 은 process.env 가 아니라 app.env 를 어댑터에 준다", a
   assert.equal(seen[0], env);
 });
 
-test("reject: 건강검진이 통과하지 않은 두뇌(실행 파일 없음)는 돌리지 않고 unavailable — 검진 결과는 10분만 믿는다", async () => {
+test("reject: 건강검진이 통과하지 않은 모델(실행 파일 없음)는 돌리지 않고 unavailable - 헬스 체크 결과는 10분만 믿는다", async () => {
   let t = Date.parse("2026-10-13T00:00:00.000Z");
   const app = memApp(process.env, () => new Date(t));
   const missing = { ...getBrain(app, "claude-code"), name: "gone", cli: join(tmpDir(), "no-such-claude.exe") };
   const r = await runBrain(app, missing, { prompt: "x", cwd: tmpDir() });
   assert.equal(r.outcome, "unavailable");
-  assert.match(r.error ?? "", /건강검진/);
+  assert.match(r.error ?? "", /헬스 체크/);
   assert.equal(mustHold(r), true);
   const first = await probeBrain(app, missing);
   t += 5 * 60 * 1000;
   assert.equal(await probeBrain(app, missing), first, "10분 안에는 같은 결과를 쓴다");
   t += 6 * 60 * 1000;
-  assert.notEqual(await probeBrain(app, missing), first, "10분이 지나면 다시 검진한다");
+  assert.notEqual(await probeBrain(app, missing), first, "10분이 지나면 다시 헬스 체크한다");
 });

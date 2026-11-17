@@ -26,7 +26,7 @@ async function gate(mode: string, agent: AgentSetup = {}): Promise<Gate> {
   const checked = await runCheck({ repoDir: dir, home, env, base, head });
   assert.equal(checked.kind, "receipt");
   if (checked.kind !== "receipt") throw new Error("unreachable");
-  assert.equal(checked.status.state, "PASS", "대조군: 검사 영수증은 통과여야 한다");
+  assert.equal(checked.status.state, "PASS", "대조군: 검사 기록은 통과여야 한다");
   const reviewed = await runReview({ repoDir: dir, home, env, base, head });
   assert.equal(reviewed.kind, "review");
   if (reviewed.kind !== "review") throw new Error("unreachable");
@@ -99,7 +99,7 @@ test("열린 필수 지적이 있으면 사람 승인이 있어도 REQUIRED_FIND
   assert.ok(v.reasons.includes("REQUIRED_FINDING_OPEN"), reasons(v));
 });
 
-test("AI 리뷰가 실패한 기록뿐이면 리뷰 요건을 못 채운다(AI_REVIEW_FAILED) — 읽지 못한 답은 리뷰가 아니다", async () => {
+test("AI 리뷰가 실패한 기록뿐이면 리뷰 요건을 못 채운다(AI_REVIEW_FAILED) - 읽지 못한 답은 리뷰가 아니다", async () => {
   const g = await gate("prose");
   assert.equal(g.review.status, "failed");
   const v = judgeMergeGate(g.input);
@@ -108,7 +108,7 @@ test("AI 리뷰가 실패한 기록뿐이면 리뷰 요건을 못 채운다(AI_R
   assert.equal(v.reasons.includes("AI_NOT_APPROVAL"), false);
 });
 
-test("다른 tree 의 AI 리뷰는 현재 판정에서 오래된 기록이다(STALE) — 근거로 쓰이지 않는다", async () => {
+test("다른 tree 의 AI 리뷰는 현재 판정에서 오래된 기록이다(STALE) - 근거로 쓰이지 않는다", async () => {
   const g = await gate("clean");
   g.input.current = { ...g.input.current, headTree: "0".repeat(40) };
   const v = judgeMergeGate(g.input);

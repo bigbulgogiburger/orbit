@@ -59,7 +59,7 @@ test("Telegram sendMessage: 미리보기 끄기는 link_preview_options.is_disab
   assert.equal(clipUnits("ab😀", 3), "ab…", "자르는 자리의 이모지를 반쪽만 남겼다");
 });
 
-test("reject: Telegram 429 — retry_after 가 짧으면 한 번만 기다렸다 다시 보내 sent, 길면 기다리지 않고 failed(몇 초인지 이유에) — 처리 안 된 요청이라 다시 보내도 중복이 아니다", async () => {
+test("reject: Telegram 429 - retry_after 가 짧으면 한 번만 기다렸다 다시 보내 sent, 길면 기다리지 않고 failed(몇 초인지 이유에) - 처리 안 된 요청이라 다시 보내도 중복이 아니다", async () => {
   const short = await tgSeq([
     { status: 429, body: { ok: false, error_code: 429, description: "Too Many Requests: retry after 1", parameters: { retry_after: 1 } } },
     { status: 200, body: { ok: true, result: { message_id: 2 } } },
@@ -89,7 +89,7 @@ test("Telegram 400 + parameters.migrate_to_chat_id → 거부(refused)이고 이
   assert.match(r?.detail ?? "", /-1001234567890/);
 });
 
-test("reject: Telegram getUpdates 429 — 받기 결과에 retry_after 를 돌려줘 고리가 그만큼 쉰다(바로 다시 두드리지 않는다)", async () => {
+test("reject: Telegram getUpdates 429 - 받기 결과에 retry_after 를 돌려줘 고리가 그만큼 쉰다(바로 다시 두드리지 않는다)", async () => {
   const m = await mockServer((h, res) => {
     if (h.path.endsWith("/getUpdates")) return json(res, 429, { ok: false, error_code: 429, description: "Too Many Requests: retry after 7", parameters: { retry_after: 7 } });
     return json(res, 404, { ok: false });
@@ -102,7 +102,7 @@ test("reject: Telegram getUpdates 429 — 받기 결과에 retry_after 를 돌�
   assert.equal(r.ok === false ? r.retryAfterSec : undefined, 7);
 });
 
-test("Slack: text 는 4,000자 권장 — &·<·> 를 바꾼 뒤 길이로 자르고 바꾼 글(&amp;)·대리 문자 쌍을 쪼개지 않는다", async () => {
+test("Slack: text 는 4,000자 권장 - &·<·> 를 바꾼 뒤 길이로 자르고 바꾼 글(&amp;)·대리 문자 쌍을 쪼개지 않는다", async () => {
   const s = slackText(`${"&".repeat(3000)}<>😀`);
   assert.ok(s.length <= SLACK_MAX_TEXT, `길이 ${s.length}`);
   assert.doesNotMatch(s.replace(/&amp;|&lt;|&gt;/g, ""), /&/, "바꾼 글을 중간에서 잘랐다");
@@ -117,7 +117,7 @@ test("Slack: text 는 4,000자 권장 — &·<·> 를 바꾼 뒤 길이로 자�
   assert.ok(String((JSON.parse(m.hits[0]!.body) as { text: string }).text).length <= SLACK_MAX_TEXT);
 });
 
-test("reject: Slack 429 + Retry-After — 짧으면 한 번 다시 보내 sent, 길면 failed(다시 안 보냄) · 오류 이름(channel_not_found)은 이유에", async () => {
+test("reject: Slack 429 + Retry-After - 짧으면 한 번 다시 보내 sent, 길면 failed(다시 안 보냄) · 오류 이름(channel_not_found)은 이유에", async () => {
   let n = 0;
   const m = await mockServer((h, res) => {
     n++;

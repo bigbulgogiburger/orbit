@@ -67,9 +67,9 @@ function assertKnownReviewBrain(app: App, name: string | null): void {
   try {
     known = loadAgents(app.home).byName.has(name);
   } catch {
-    throw new OrbitError("BAD_INPUT", "리뷰 프로필 설정(agents.json)을 읽지 못했어요 — 저장할 수 없어요"); // GUARD:orb154-config
+    throw new OrbitError("BAD_INPUT", "리뷰 프로필 설정(agents.json)을 읽지 못했어요 - 저장할 수 없어요"); // GUARD:orb154-config
   }
-  if (!known) throw new OrbitError("BAD_INPUT", `모르는 리뷰 프로필: ${name} — 내장 codex·claude 또는 agents.json 에 적은 이름`); // GUARD:orb154-known
+  if (!known) throw new OrbitError("BAD_INPUT", `모르는 리뷰 프로필: ${name} - 내장 codex·claude 또는 agents.json 에 적은 이름`); // GUARD:orb154-known
 }
 
 export function getAgent(app: App, id: string): Agent {
@@ -109,7 +109,7 @@ function assertNoCycle(app: App, agentId: string, reportsTo: string | null): voi
     if (r === undefined) throw new OrbitError("NOT_FOUND", `보고 대상 에이전트가 없어요: ${cur}`);
     cur = r.reports_to;
   }
-  if (cur !== null) throw new OrbitError("CONFLICT", "보고 라인이 너무 길어요(100단계) — 순환을 확인할 수 없어 거절해요");
+  if (cur !== null) throw new OrbitError("CONFLICT", "보고 라인이 너무 길어요(100단계) - 순환을 확인할 수 없어 거절해요");
 }
 
 export type AgentInput = {
@@ -133,11 +133,11 @@ export function createAgent(app: App, input: AgentInput, actor: string): Agent {
   const role = input.role === undefined ? "lead" : oneOfValue(input.role, AGENT_ROLES, "역할");
   const projectId = input.projectId === undefined || input.projectId === null ? null : idOf(input.projectId, "프로젝트");
   const reportsTo = input.reportsTo === undefined || input.reportsTo === null || input.reportsTo === "" ? null : idOf(input.reportsTo, "보고 대상");
-  if (input.brain === undefined && !developmentMode(app)) throw new OrbitError("BAD_INPUT", "두뇌를 골라 주세요");
-  const brain = input.brain === undefined ? "fake" : text(input.brain, "두뇌", { max: 40 });
-  if (!BRAIN.test(brain)) throw new OrbitError("BAD_INPUT", "두뇌 이름 모양이 아니에요");
-  if (!hasBrain(app, brain)) throw new OrbitError("BAD_INPUT", "있는 두뇌를 골라 주세요");
-  const reviewBrain = input.reviewBrain === undefined || input.reviewBrain === null || input.reviewBrain === "" ? null : text(input.reviewBrain, "리뷰 두뇌", { max: 40 });
+  if (input.brain === undefined && !developmentMode(app)) throw new OrbitError("BAD_INPUT", "모델을 골라 주세요");
+  const brain = input.brain === undefined ? "fake" : text(input.brain, "모델", { max: 40 });
+  if (!BRAIN.test(brain)) throw new OrbitError("BAD_INPUT", "모델 이름 모양이 아니에요");
+  if (!hasBrain(app, brain)) throw new OrbitError("BAD_INPUT", "있는 모델을 골라 주세요");
+  const reviewBrain = input.reviewBrain === undefined || input.reviewBrain === null || input.reviewBrain === "" ? null : text(input.reviewBrain, "리뷰 모델", { max: 40 });
   assertKnownReviewBrain(app, reviewBrain); // GUARD:orb154-create
   const heartbeatSec = input.heartbeatSec === undefined ? 300 : intIn(input.heartbeatSec, "깨우는 간격(초)", 10, 86_400);
   const instructions = optText(input.instructions, "지침", { max: 8000, multiline: true }) ?? "";
@@ -150,7 +150,7 @@ export function createAgent(app: App, input: AgentInput, actor: string): Agent {
     if (one(app.db, "SELECT 1 FROM agents WHERE name = ?", name) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 에이전트가 있어요: ${name}`);
     const lead = role === "lead" && projectId !== null ? leadOf(app, projectId) : null;
     // 다른 역할로 만드는 길을 같이 말한다(ORB-292 B-25).
-    if (lead !== null) throw new OrbitError("CONFLICT", `이 프로젝트에는 이미 담당(lead)이 있어요: ${lead.name} — 역할을 구현·리뷰 등으로 바꾸면 만들 수 있어요`);
+    if (lead !== null) throw new OrbitError("CONFLICT", `이 프로젝트에는 이미 담당(lead)이 있어요: ${lead.name} - 역할을 구현·리뷰 등으로 바꾸면 만들 수 있어요`);
     if (reportsTo !== null) assertNoCycle(app, id, reportsTo);
     run(
       app.db,
@@ -169,14 +169,14 @@ export function updateAgent(app: App, id: string, version: number, patch: AgentI
   ensureOrg(app);
   return tx(app.db, () => {
     const cur = getAgent(app, id);
-    if (cur.version !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤어요 — 새로 읽고 다시 하세요", { version: cur.version });
+    if (cur.version !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤어요 - 새로 읽고 다시 하세요", { version: cur.version });
     if (cur.status === "retired") throw new OrbitError("CONFLICT", "은퇴한 에이전트는 고치지 않아요");
     const p = patch as Record<string, unknown>;
     const title = p.title === undefined ? cur.title : (optText(p.title, "직함", { max: 80 }) ?? "");
-    const brain = p.brain === undefined ? cur.brain : text(p.brain, "두뇌", { max: 40 });
-    if (!BRAIN.test(brain)) throw new OrbitError("BAD_INPUT", "두뇌 이름 모양이 아니에요");
-    if (p.brain !== undefined && !hasBrain(app, brain)) throw new OrbitError("BAD_INPUT", "있는 두뇌를 골라 주세요");
-    const reviewBrain = p.reviewBrain === undefined ? cur.reviewBrain : p.reviewBrain === null || p.reviewBrain === "" ? null : text(p.reviewBrain, "리뷰 두뇌", { max: 40 });
+    const brain = p.brain === undefined ? cur.brain : text(p.brain, "모델", { max: 40 });
+    if (!BRAIN.test(brain)) throw new OrbitError("BAD_INPUT", "모델 이름 모양이 아니에요");
+    if (p.brain !== undefined && !hasBrain(app, brain)) throw new OrbitError("BAD_INPUT", "있는 모델을 골라 주세요");
+    const reviewBrain = p.reviewBrain === undefined ? cur.reviewBrain : p.reviewBrain === null || p.reviewBrain === "" ? null : text(p.reviewBrain, "리뷰 모델", { max: 40 });
     // 리뷰 이름을 바꿀 때만 확인한다 — 저장된 이름의 프로필이 나중에 사라져도 다른 칸(자동 집기 끄기 같은 안전 쪽 수정)은 막지 않는다(화면은 "찾지 못함" 으로 알린다).
     if (reviewBrain !== cur.reviewBrain) assertKnownReviewBrain(app, reviewBrain); // GUARD:orb154-update
     const heartbeatSec = p.heartbeatSec === undefined ? cur.heartbeatSec : intIn(p.heartbeatSec, "깨우는 간격(초)", 10, 86_400);

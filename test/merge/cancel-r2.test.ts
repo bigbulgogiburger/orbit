@@ -58,7 +58,7 @@ async function attempt(mode: Mode, checkedOut = false) {
   return { w, value, error, calls: calls.length, tip: oidOf(w.path, "refs/heads/main"), observations: loadMergeObservations(storeFor(commonDir(w.path))).items, third };
 }
 
-test("ORB79-R2 merge: 정상 병합의 Git 실행 수와 관측 1건", async t => {
+test("ORB79-R2 merge: 정상 merge의 Git 실행 수와 모니터링 1건", async t => {
   const r = await attempt("normal");
   t.diagnostic(`normal-merge-git-calls=${r.calls}`);
   assert.equal(r.error, null);
@@ -66,7 +66,7 @@ test("ORB79-R2 merge: 정상 병합의 Git 실행 수와 관측 1건", async t =
   assert.equal(r.tip, r.value?.newOid);
 });
 
-test("ORB79-R2 merge: update-ref 완료 직후 취소되어도 성공과 관측 1건을 남긴다", async t => {
+test("ORB79-R2 merge: update-ref 완료 직후 취소되어도 성공과 모니터링 1건을 남긴다", async t => {
   const r = await attempt("cancel");
   t.diagnostic(`cancel-after-write-git-calls=${r.calls}`);
   assert.equal(r.error, null, String(r.error));

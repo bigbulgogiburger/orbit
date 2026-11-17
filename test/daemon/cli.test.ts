@@ -119,11 +119,11 @@ test("org: project·person·agent·goal·work·brain 명령으로 만들고 보�
   assert.deepEqual(json<{ items: WorkItem[] }>(await orbit(home, "work", "list", "--status", "blocked", "--json")).items.map((x) => x.id), [w.id]);
   assert.deepEqual(json<{ items: WorkItem[] }>(await orbit(home, "work", "list", "--status", "todo", "--json")).items, []);
   const goals = await orbit(home, "goal", "list");
-  assert.match(goals.out, /출시\s+\[active\] 일감 0\/1 · 막힘 1/);
+  assert.match(goals.out, /출시\s+\[active\] 이슈 0\/1 · 막힘 1/);
   assert.match(goals.out, /\n {2}goal-\S+\s+베타 출시/, "하위 목표가 들여쓰기로 보이지 않는다");
 
   const brains = json<{ brains: { name: string }[] }>(await orbit(home, "brain", "list", "--json")).brains.map((b) => b.name);
-  for (const n of ["claude-code", "codex", "fake"]) assert.ok(brains.includes(n), `두뇌 목록에 ${n} 이 없다`);
+  for (const n of ["claude-code", "codex", "fake"]) assert.ok(brains.includes(n), `모델 목록에 ${n} 이 없다`);
   assert.equal((await orbit(home, "brain", "probe", "no-such-brain")).code, EXIT.refused);
 });
 
@@ -274,7 +274,7 @@ test("up(앞에서): 띄우면 JSON 으로 주소·로그인 링크를 주고, �
   assert.equal(existsSync(join(home, DAEMON_FILE)), false);
 });
 
-test("up --detach: bin/orbit.mjs 가 뒤에서 데몬을 띄우고 돌아오며(pid 는 자식), down 으로 내린다 — 남으면 강제로 끝낸다", async () => {
+test("up --detach: bin/orbit.mjs 가 뒤에서 데몬을 띄우고 돌아오며(pid 는 자식), down 으로 내린다 - 남으면 강제로 끝낸다", async () => {
   const home = tmp("orbit-cli-");
   const bin = fileURLToPath(new URL("../../bin/orbit.mjs", import.meta.url));
   const env = { ...process.env, ORBIT_HOME: home };

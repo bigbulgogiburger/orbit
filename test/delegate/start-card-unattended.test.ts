@@ -35,7 +35,7 @@ function world(): W {
   const project = addRepo(app, { repoDir: dir, actor: "test" });
   saveBrain(app, { name: "fake-edit", kind: "fake", permission: "workspace-write", timeoutSec: 10, inactivitySec: 10, options: { scenario: "edit" } }, "test");
   createAgent(app, { name: "card-lead", projectId: project.id, role: "lead", brain: "fake-edit" }, "test");
-  const work = createWork(app, { projectId: project.id, title: "README 에 한 줄 더하기" }, `person:${owner.id}`);
+  const work = createWork(app, { projectId: project.id, title: "README 에 한 줄 추가" }, `person:${owner.id}`);
   return { app, dir, owner, project, work };
 }
 
@@ -68,7 +68,7 @@ async function tickAndSettle(w: W): Promise<DelegateOutcome[]> {
   return done;
 }
 
-test("ORB-145 reject: 착수 카드 위임 — 격리 장소도 적용된 허용 카드도 없으면 후보를 검사하지 않고 held·admission:no_isolated_executor, 후보 브랜치는 남고 알림 1건", async () => {
+test("ORB-145 reject: 착수 카드 위임 - 격리 장소도 적용된 허용 카드도 없으면 후보를 검사하지 않고 held·admission:no_isolated_executor, 후보 브랜치는 남고 알림 1건", async () => {
   const w = world();
   const a = applyStartCard(w);
   const [o] = await tickAndSettle(w);
@@ -77,7 +77,7 @@ test("ORB-145 reject: 착수 카드 위임 — 격리 장소도 적용된 허용
   assert.equal(r.refs.approvalId, a.id);
   assert.equal(r.refs.trigger, "human");
   assert.deepEqual([r.status, r.outcome], ["held", "admission:no_isolated_executor"]);
-  assert.equal(r.refs.receiptIds, undefined, "무인 조건 없이 후보를 검사했다(영수증이 생겼다)");
+  assert.equal(r.refs.receiptIds, undefined, "무인 조건 없이 후보를 검사했다(검사 기록이 생겼다)");
   assert.match(String(r.summary), /후보 브랜치는 남아 있어요/);
   assert.match(String(r.error), /no_isolated_executor/);
   assert.equal(typeof r.refs.commit, "string");
@@ -88,7 +88,7 @@ test("ORB-145 reject: 착수 카드 위임 — 격리 장소도 적용된 허용
   assert.equal(getWork(w.app, w.work.id).status, "blocked");
 });
 
-test("ORB-145 무인 로컬 실행 허용 카드가 적용돼 있으면 착수 카드 위임의 후보 검사가 돌아 영수증이 생긴다", async () => {
+test("ORB-145 무인 로컬 실행 허용 카드가 적용돼 있으면 착수 카드 위임의 후보 검사가 돌아 검사 기록이 생긴다", async () => {
   const w = world();
   allowLocal(w);
   applyStartCard(w);
@@ -96,11 +96,11 @@ test("ORB-145 무인 로컬 실행 허용 카드가 적용돼 있으면 착수 �
   assert.ok(o !== undefined, "틱이 시작하지 않았다");
   const r = getRun(w.app, o.runId);
   assert.equal(r.status, "succeeded", `${r.outcome} · ${r.error}`);
-  assert.equal(Array.isArray(r.refs.receiptIds) && r.refs.receiptIds.length, 1, "후보 검사 영수증이 없다");
+  assert.equal(Array.isArray(r.refs.receiptIds) && r.refs.receiptIds.length, 1, "후보 검사 기록이 없다");
   assert.equal(getWork(w.app, w.work.id).status, "in_review");
 });
 
-test("ORB-145 reject: 착수 카드 위임이 도는 중 ESTOP 이 켜지면 후보 검사 전에 held·admission:ESTOP — 영수증 없음, 후보 브랜치는 남는다", async () => {
+test("ORB-145 reject: 착수 카드 위임이 도는 중 ESTOP 이 켜지면 후보 검사 전에 held·admission:ESTOP - 검사 기록 없음, 후보 브랜치는 남는다", async () => {
   const w = world();
   allowLocal(w); // 무인 조건은 열어 두고 ESTOP 만 막게 한다.
   applyStartCard(w);
@@ -113,16 +113,16 @@ test("ORB-145 reject: 착수 카드 위임이 도는 중 ESTOP 이 켜지면 후
   const r = getRun(w.app, o.runId);
   assert.deepEqual([r.status, r.outcome], ["held", "admission:ESTOP"]);
   assert.equal(r.refs.receiptIds, undefined, "ESTOP 중에 후보를 검사했다");
-  assert.match(String(r.error), /사람이 시작한 맡기기도/); // ORB-291 보이는 말
+  assert.match(String(r.error), /사람이 시작한 위임도/); // ORB-291 보이는 말
   assert.equal(refOf(w.dir, `refs/heads/orbit/${w.work.id}`), r.refs.commit, "후보 커밋 ref 가 남지 않았다");
   assert.equal(getWork(w.app, w.work.id).status, "blocked");
 });
 
-test("ORB-145 reject: ESTOP 중 사람이 직접 맡긴 위임(웹 맡기기와 같은 입력)은 보류 run admission:ESTOP — 일감은 할 일, 시작 감사 없음", async () => {
+test("ORB-145 reject: ESTOP 중 사람이 직접 위임한 위임(웹 위임과 같은 입력)은 보류 run admission:ESTOP - 이슈는 할 일, 시작 감사 없음", async () => {
   const w = world();
   allowLocal(w);
   setEstop(w.app, { on: true, by: "person:test" });
-  const s = (await beginDelegate(w.app, { workItemId: w.work.id, actor: `person:${w.owner.id}`, trigger: "human", reason: "웹에서 사람이 맡김" }));
+  const s = (await beginDelegate(w.app, { workItemId: w.work.id, actor: `person:${w.owner.id}`, trigger: "human", reason: "웹에서 사람이 위임" }));
   await s.done;
   assert.equal(s.status, "held");
   assert.match(String(s.hold), /^ESTOP: /);
@@ -139,14 +139,14 @@ test("ORB-145 착수 카드 본문에 후보 검사 조건(격리·허용 카드
   const body = (p.approval as Approval).body;
   assert.ok(body.includes(`후보 검사: ${CHECK_CONDITION_NOTE}`), body);
   assert.ok(body.includes(ESTOP_CARD_NOTE), body);
-  assert.match(body, /격리 실행 장소가 있으면 그 안에서/);
+  assert.match(body, /격리 실행 환경이 있으면 그 안에서/);
   assert.match(body, /적용된 무인 로컬 실행 허용 카드가 있으면 이 PC 에서/);
   assert.match(body, /둘 다 없으면 후보를 검사하지 않고 보류한 뒤 알려요\./);
   assert.doesNotMatch(body, /no_isolated_executor/, "본문 문장 속에 영어 사유 코드가 남았다(ORB-315)");
-  assert.match(body, /모두 멈춤이 켜지면 이 맡기기는 시작하지 않고, 이미 돌고 있으면 후보 검사 전에 멈춰요/);
+  assert.match(body, /모두 멈춤이 켜지면 이 위임은 시작하지 않고, 이미 돌고 있으면 후보 검사 전에 멈춰요/);
 });
 
-test("ORB-145 R9: ESTOP 중 적용된 착수 카드는 줄을 집지 않고 대기 이유를 한 번만 남긴다 — 틱 3번에도 감사·알림 1건, API 대기 줄에 이유, 풀면 다음 틱에 시작", async () => {
+test("ORB-145 R9: ESTOP 중 적용된 착수 카드는 줄을 집지 않고 대기 이유를 한 번만 남긴다 - 틱 3번에도 감사·알림 1건, API 대기 줄에 이유, 풀면 다음 틱에 시작", async () => {
   const w = world();
   setEstop(w.app, { on: true, by: "person:test", reason: "시험" });
   const a = applyStartCard(w);
@@ -186,7 +186,7 @@ test("ORB-145 queue-estop-25: 모든 대기 줄에 사유·감사·알림 한 �
   allowLocal(w);
   const cards: Approval[] = [applyStartCard(w)];
   for (let i = 1; i < 25; i++) {
-    const work = createWork(w.app, { projectId: w.project.id, title: `대기 일감 ${i}` }, `person:${w.owner.id}`);
+    const work = createWork(w.app, { projectId: w.project.id, title: `대기 이슈 ${i}` }, `person:${w.owner.id}`);
     cards.push(applyStartCard({ ...w, work }));
   }
   setEstop(w.app, { on: true, by: "person:test" });
@@ -209,7 +209,7 @@ test("ORB-145 queue-estop-25: 모든 대기 줄에 사유·감사·알림 한 �
   endRun(w.app, busy.id, { status: "succeeded", outcome: "done" });
   for (let i = 0; i < cards.length; i++) {
     const [done] = await tickAndSettle(w);
-    assert.ok(done !== undefined, `해제 뒤 ${i + 1}번째 일감이 시작하지 않았다`);
+    assert.ok(done !== undefined, `해제 뒤 ${i + 1}번째 이슈가 시작하지 않았다`);
     assert.deepEqual([done.status, done.outcome], ["succeeded", "candidate"], String(done.hold));
   }
   const finished = listQueue(w.app);

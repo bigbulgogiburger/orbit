@@ -68,16 +68,16 @@ export function setEstop(app: App, o: { on: boolean; by: string; reason?: unknow
     try {
       atomicWrite(f, `${JSON.stringify({ by: o.by, at, reason }, null, 2)}\n`);
     } catch {
-      throw new OrbitError("CONFLICT", "ESTOP 파일을 만들지 못했어요 — 같은 자리에 폴더가 있으면 직접 지워 주세요");
+      throw new OrbitError("CONFLICT", "ESTOP 파일을 만들지 못했어요 - 같은 자리에 폴더가 있으면 직접 지워 주세요");
     }
     audit(app, o.by, "heartbeat.estop.on", ESTOP_FILE, { reason });
-    notify(app, { kind: "heartbeat.estop", severity: "urgent", title: "모두 멈춤(ESTOP) — 새 자동 실행을 시작하지 않아요", body: reason ?? "", ref: "#/heartbeat", dedupeKey: `hb:estop:${at}` });
+    notify(app, { kind: "heartbeat.estop", severity: "urgent", title: "모두 멈춤(ESTOP) - 새 자동 실행을 시작하지 않아요", body: reason ?? "", ref: "#/heartbeat", dedupeKey: `hb:estop:${at}` });
   } else {
     const { broken } = estopState(app.home);
     try {
       rmSync(f, { force: true });
     } catch {
-      throw new OrbitError("CONFLICT", "ESTOP 을 지우지 못했어요 — 파일이 아니면 직접 지워 주세요");
+      throw new OrbitError("CONFLICT", "ESTOP 을 지우지 못했어요 - 파일이 아니면 직접 지워 주세요");
     }
     audit(app, o.by, "heartbeat.estop.off", ESTOP_FILE, broken ? { broken: true } : {});
   }

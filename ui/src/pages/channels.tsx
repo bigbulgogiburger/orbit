@@ -69,8 +69,8 @@ const PLAIN_FIELD: FieldSpec = {
   name: "allowPlainHttp",
   label: "평문 http 허용(꼭 필요할 때만)",
   type: "checkbox",
-  hint: "켜면 이 PC 밖 http 주소로도 보내요 — 토큰·알림 내용이 암호화 없이 나가요. https 나 이 PC 안(127.0.0.1·localhost) 주소면 켜지 않아도 돼요.",
-  warnWhenChecked: "⚠ 켰어요 — 이 PC 밖 http 주소면 토큰과 알림 내용이 암호화 없이 나가요.",
+  hint: "켜면 이 PC 밖 http 주소로도 보내요 - 토큰·알림 내용이 암호화 없이 나가요. https 나 이 PC 안(127.0.0.1·localhost) 주소면 켜지 않아도 돼요.",
+  warnWhenChecked: "⚠ 켰어요 - 이 PC 밖 http 주소면 토큰과 알림 내용이 암호화 없이 나가요.",
 };
 
 function fieldsFor(kind: Kind): FieldSpec[] {
@@ -94,7 +94,7 @@ function fieldsFor(kind: Kind): FieldSpec[] {
   return [
     name,
     { name: "chatId", label: "대화방 id", required: true, mono: true, placeholder: "-1001234567890", hint: "숫자(그룹은 - 로 시작) 또는 @채널이름" },
-    { name: "secretEnv", label: "봇 토큰이 든 환경변수 이름", required: true, mono: true, placeholder: "ORBIT_TELEGRAM_TOKEN", hint: "토큰 값은 적지 마세요 — 데몬을 띄운 셸 환경에서 읽어요." },
+    { name: "secretEnv", label: "봇 토큰이 든 환경변수 이름", required: true, mono: true, placeholder: "ORBIT_TELEGRAM_TOKEN", hint: "토큰 값은 적지 마세요 - 데몬을 띄운 셸 환경에서 읽어요." },
     { name: "apiBase", label: "API 기준 주소(선택)", mono: true, placeholder: "https://api.telegram.org", hint: "시험용 모의 서버를 쓸 때만 바꿔요." },
     cap,
     PLAIN_FIELD,
@@ -108,12 +108,12 @@ function AddChannel({ onDone }: { onDone: () => void }) {
     for (const k of ["url", "chatId", "apiBase", "dailyCap"] as const) if (v[k] !== undefined) config[k] = v[k];
     if (v.allowPlainHttp === true) config.allowPlainHttp = true;
     const ch = await post<ChannelView>("/api/channels", { kind, name: v.name, config, secretEnv: v.secretEnv });
-    toast(`창구를 만들었어요(꺼짐): ${ch.name}`, "ok");
+    toast(`알림 채널을 만들었어요(꺼짐): ${ch.name}`, "ok");
     onDone();
   };
   return (
-    <Section title="새 창구" description="만들면 꺼진 채로 생겨요. 시험 발송으로 확인한 뒤 켜세요.">
-      <div role="radiogroup" aria-label="창구 종류" className="mb-4 grid gap-2 sm:grid-cols-3">
+    <Section title="새 알림 채널" description="만들면 꺼진 채로 생겨요. 시험 발송으로 확인한 뒤 켜세요.">
+      <div role="radiogroup" aria-label="알림 채널 종류" className="mb-4 grid gap-2 sm:grid-cols-3">
         {KINDS.map((k) => {
           const K = KIND[k];
           const I = K.icon;
@@ -152,14 +152,14 @@ function AllowList({ ch, owner, people, onChange }: { ch: ChannelView; owner: bo
   const save = (list: { telegramUserId: string; personId: string }[]) => patch<ChannelView>(`/api/channels/${enc(ch.id)}`, { allowList: list });
   const plain = ch.allowList.map((e) => ({ telegramUserId: e.telegramUserId, personId: e.personId }));
   const target = pid || people[0]?.id || "";
-  const addWhy = firstWhy([uid === "", "메신저 사용자 id 를 넣어 주세요"], [!/^\d{1,20}$/.test(uid), "사용자 id 는 숫자만이에요(최대 20자리) — 메신저의 숫자 id 를 넣어 주세요"], [target === "", "이을 Orbit 사람을 골라 주세요"]);
+  const addWhy = firstWhy([uid === "", "메신저 사용자 id 를 넣어 주세요"], [!/^\d{1,20}$/.test(uid), "사용자 id 는 숫자만이에요(최대 20자리) - 메신저의 숫자 id 를 넣어 주세요"], [target === "", "이을 Orbit 사람을 골라 주세요"]);
   return (
     <div className="space-y-2 rounded-2xl bg-muted/50 p-3">
       <div className="flex items-center gap-1.5 text-xs font-semibold">
         <UserPlus className="size-3.5" aria-hidden="true" /> 보류 버튼을 누를 수 있는 사람
       </div>
       {ch.allowList.length === 0 ? (
-        <p className="text-xs text-muted-foreground">아무도 없어요 — 허용 목록이 비면 메신저 버튼은 모두 거절돼요.</p>
+        <p className="text-xs text-muted-foreground">아무도 없어요 - 허용 목록이 비면 메신저 버튼은 모두 거절돼요.</p>
       ) : (
         <ul className="space-y-1">
           {ch.allowList.map((e) => (
@@ -203,13 +203,13 @@ function AllowList({ ch, owner, people, onChange }: { ch: ChannelView; owner: bo
             disabled={addWhy !== null}
             disabledReason={addWhy}
             onAct={() => save([...plain.filter((x) => x.telegramUserId !== uid), { telegramUserId: uid, personId: target }])}
-            ok="허용 목록에 더했어요"
+            ok="허용 목록에 추가했어요"
             after={() => {
               setUid("");
               onChange();
             }}
           >
-            <Plus /> 더하기
+            <Plus /> 추가
           </ActionButton>
         </div>
       )}
@@ -267,7 +267,7 @@ function CapEditor({ ch, onChange }: { ch: ChannelView; onChange: () => void }) 
   const n = Number(cap);
   // 틀린 값이면 그 이유, 지금과 같아 꺼졌으면 그 이유 — 꺼진 단추마다 눈에 보이는 한 줄(ORB-294 S64, 툴팁만으로 두지 않는다)
   const badWhy = cap === "" || !Number.isInteger(n) || n < 0 || n > 1000 ? "0~1000 사이 정수를 넣어 주세요" : null;
-  const capWhy = badWhy ?? (n === ch.config.dailyCap ? "지금 상한과 같아요 — 숫자를 바꾸면 저장할 수 있어요" : null);
+  const capWhy = badWhy ?? (n === ch.config.dailyCap ? "지금 상한과 같아요 - 숫자를 바꾸면 저장할 수 있어요" : null);
   const ok = capWhy === null;
   return (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -286,9 +286,9 @@ function PlainHttpRow({ ch, owner, onChange }: { ch: ChannelView; owner: boolean
   const on = ch.plainHttp === "allowed";
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
-      <Tone tone={on ? "warn" : "bad"} title={on ? "이 PC 밖 http 주소로 보내요 — 토큰·내용이 암호화 없이 나가요" : "이 PC 밖 http 주소라 보내지 않아요"}>
+      <Tone tone={on ? "warn" : "bad"} title={on ? "이 PC 밖 http 주소로 보내요 - 토큰·내용이 암호화 없이 나가요" : "이 PC 밖 http 주소라 보내지 않아요"}>
         <LockOpen className="size-3" aria-hidden="true" />
-        {on ? "평문 http(허용됨 — 암호화 없이 나감)" : "평문 http 막힘(보내지 않음)"}
+        {on ? "평문 http(허용됨 - 암호화 없이 나감)" : "평문 http 막힘(보내지 않음)"}
       </Tone>
       {owner &&
         (on ? (
@@ -346,13 +346,13 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
             <KeyRound className="size-3" aria-hidden="true" /> 서명 없음
           </Tone>
         ) : (
-          <Tone tone={ch.secretPresent ? "ok" : "bad"} title={ch.secretPresent ? "데몬 환경에 값이 있어요(값은 보이지 않아요)" : "데몬 환경에 이 이름의 값이 없어요 — 보내면 실패해요"}>
+          <Tone tone={ch.secretPresent ? "ok" : "bad"} title={ch.secretPresent ? "데몬 환경에 값이 있어요(값은 보이지 않아요)" : "데몬 환경에 이 이름의 값이 없어요 - 보내면 실패해요"}>
             <KeyRound className="size-3" aria-hidden="true" />
             <span className="max-w-[12rem] truncate font-mono" title={ch.secretEnv}>{ch.secretEnv}</span>
             {ch.secretPresent ? "있음" : "없음"}
           </Tone>
         )}
-        {ch.secretEnv !== null && !ch.secretPresent && <span className="w-full text-xs text-bad">데몬 환경에 이 이름의 값이 없어요 — 지금 보내면 실패해요. 'orbit up' 을 띄운 셸에 값을 넣고 다시 띄워 주세요.</span>}
+        {ch.secretEnv !== null && !ch.secretPresent && <span className="w-full text-xs text-bad">데몬 환경에 이 이름의 값이 없어요 - 지금 보내면 실패해요. 'orbit up' 을 띄운 셸에 값을 넣고 다시 띄워 주세요.</span>}
         <Tone tone={full ? "warn" : "info"} className="tnum" title="오늘(UTC) 보낸 비긴급 알림 / 상한">
           <BellRing className="size-3" aria-hidden="true" /> 오늘 {t.nonUrgentSent}/{t.cap}
         </Tone>
@@ -408,7 +408,7 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
         {owner && (
           <>
             {ch.enabled ? (
-              <ActionButton size="sm" variant="secondary" className="rounded-full" onAct={() => patch<ChannelView>(`/api/channels/${enc(ch.id)}`, { enabled: false })} ok="창구를 껐어요" after={onChange}>
+              <ActionButton size="sm" variant="secondary" className="rounded-full" onAct={() => patch<ChannelView>(`/api/channels/${enc(ch.id)}`, { enabled: false })} ok="알림 채널을 껐어요" after={onChange}>
                 <Power /> 끄기
               </ActionButton>
             ) : (
@@ -416,10 +416,10 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
                 size="sm"
                 className="rounded-full"
                 onAct={() => patch<ChannelView>(`/api/channels/${enc(ch.id)}`, { enabled: true })}
-                confirmTitle="창구를 켤까요?"
-                confirm={`켜면 알림의 제목·본문이 ${K.label} 로 나가요(비밀 모양 값은 가려서). 메신저로는 알림과 '보류'만 — 승인·거절은 이 웹에서만 해요.`}
+                confirmTitle="알림 채널을 켤까요?"
+                confirm={`켜면 알림의 제목·본문이 ${K.label} 로 나가요(비밀 모양 값은 가려서). 메신저로는 알림과 '보류'만 - 승인·거절은 이 웹에서만 해요.`}
                 confirmLabel="켜기"
-                ok="창구를 켰어요"
+                ok="알림 채널을 켰어요"
                 after={onChange}
               >
                 <Power /> 켜기
@@ -432,7 +432,7 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
               onAct={() => post<SendResult>(`/api/channels/${enc(ch.id)}/test`, {})}
               after={(r) => {
                 const tone = DELIVERY[r.status]?.tone;
-                toast(r.status === "sent" ? "시험 발송을 보냈어요" : `시험 발송: ${DELIVERY[r.status]?.text ?? r.status} — ${deliveryDetail(r.status, r.detail)}`, tone === "ok" || tone === "bad" ? tone : "warn");
+                toast(r.status === "sent" ? "시험 발송을 보냈어요" : `시험 발송: ${DELIVERY[r.status]?.text ?? r.status} - ${deliveryDetail(r.status, r.detail)}`, tone === "ok" || tone === "bad" ? tone : "warn");
                 onChange();
               }}
             >
@@ -450,11 +450,11 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
             variant="ghost"
             className="ml-auto rounded-full text-bad hover:text-bad"
             onAct={() => del(`/api/channels/${enc(ch.id)}`)}
-            confirmTitle="창구를 지울까요?"
-            confirm={`창구 '${ch.name}' 와 그 묶음 대기열·버튼 토큰을 지워요. 보낸 배송 기록은 알림에 남아요.`}
+            confirmTitle="알림 채널을 지울까요?"
+            confirm={`알림 채널 '${ch.name}' 와 그 묶음 대기열·버튼 토큰을 지워요. 보낸 배송 기록은 알림에 남아요.`}
             confirmLabel="지우기"
             danger
-            ok={`창구를 지웠어요: ${ch.name}` /* 실행 장소·트래커와 같은 끝 알림(ORB-329 15) */}
+            ok={`알림 채널을 지웠어요: ${ch.name}` /* 실행 장소·트래커와 같은 끝 알림(ORB-329 15) */}
             after={onChange}
           >
             <Trash2 /> 지우기
@@ -493,22 +493,22 @@ export function ChannelsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="창구"
-        description="알림을 메신저·webhook 으로도 보내요. 이 웹은 늘 켜져 있고, 여기 창구는 켜고 끄는 부품이에요(기본 꺼짐)."
+        title="알림 채널"
+        description="알림을 메신저·webhook 으로도 보내요. 이 웹은 늘 켜져 있고, 여기 알림 채널은 켜고 끄는 부품이에요(기본 꺼짐)."
         actions={
           owner ? (
             <Button className="rounded-full" variant={adding ? "secondary" : "default"} onClick={() => setAdding((v) => !v)}>
-              {adding ? <X /> : <Plus />} {adding ? "닫기" : "창구 더하기"}
+              {adding ? <X /> : <Plus />} {adding ? "닫기" : "알림 채널 추가"}
             </Button>
           ) : undefined
         }
       />
       <Notice tone="info" icon={<span aria-hidden="true">◇</span>}>
-        메신저로는 <b>알림과 '보류'만</b> 해요 — 승인·거절은 본 화면이 있는 이 웹에서만. 비밀(토큰·주소)은 값이 아니라 <b>환경변수 이름</b>으로 적고, 데몬을 띄운 셸 환경에서 읽어요.
+        메신저로는 <b>알림과 '보류'만</b> 해요 - 승인·거절은 본 화면이 있는 이 웹에서만. 비밀(토큰·주소)은 값이 아니라 <b>환경변수 이름</b>으로 적고, 데몬을 띄운 셸 환경에서 읽어요.
       </Notice>
       {!owner && (
         <Notice tone="muted" icon={<span aria-hidden="true">·</span>}>
-          창구는 이 PC 전체 설정이라 owner 만 바꿀 수 있어요. 여기서는 보기만 해요.
+          알림 채널은 이 PC 전체 설정이라 owner 만 바꿀 수 있어요. 여기서는 보기만 해요.
         </Notice>
       )}
       {owner && adding && (
@@ -522,9 +522,9 @@ export function ChannelsPage() {
       {chans.length === 0 ? (
         <div className="surface">
           <EmptyState
-            title="아직 창구가 없어요 — 알림은 웹으로만 와요"
-            hint={owner ? "Telegram·Slack·webhook 을 더하면 휴대폰에서도 알림을 받을 수 있어요." : "Telegram·Slack·webhook 창구는 이 PC 의 전체 owner 가 더해요."}
-            action={owner && !adding ? <Button className="rounded-full" onClick={() => setAdding(true)}><Plus /> 창구 더하기</Button> : undefined}
+            title="아직 알림 채널이 없어요 - 알림은 웹으로만 와요"
+            hint={owner ? "Telegram·Slack·webhook 을 추가하면 휴대폰에서도 알림을 받을 수 있어요." : "Telegram·Slack·webhook 알림 채널은 이 PC 의 전체 owner 가 추가해요."}
+            action={owner && !adding ? <Button className="rounded-full" onClick={() => setAdding(true)}><Plus /> 알림 채널 추가</Button> : undefined}
           />
         </div>
       ) : (
