@@ -7,12 +7,12 @@ import { notify } from "../notify/notify.ts";
 import { canWork, getAgent } from "../org/agents.ts";
 import { getProject } from "../org/projects.ts";
 import { endRun, getRun, startRun } from "../org/runs.ts";
-import { readWords } from "./commands.ts";
+import { bad, only, readWords } from "./commands.ts";
 import { collect, errorsIn, errorsInMessages, hash } from "./group.ts";
 import { diagnose } from "./operations.ts";
 import { loadCredentials } from "./secrets.ts";
 import { getSource, incidentFor, listSources, recordRun, saveSource } from "./store.ts";
-import { cloudRead, sshRead, TemplateReadError, templateRead } from "./transport.ts";
+import { cloudRead, confirmHost, scanHost, sshRead, TemplateReadError, templateRead } from "./transport.ts";
 import { CliProblemError, type CliProblemCode, type RunOutcome, runOutcomeOf } from "./cli-guide.ts";
 import { enabledTemplate } from "./template-card.ts";
 import type { Source } from "./types.ts";
@@ -44,6 +44,19 @@ function unreadable(app: App, s: Source, message: string, code: CliProblemCode |
 }
 /** 두뇌 없는 읽기의 비용 상태(ORB-223) — SSH 는 쓴 것 없음(0 이 확실), 클라우드 읽기는 클라우드 쪽 요금을 모른다(D-025). 실패해도 같다. */
 const priceOf = (s: Source): "none" | "unpriced" => (s.connection.kind === "ssh" ? "none" : "unpriced");
+/** 미확인 서버는 지문을 보여 주고 멈춘다. 사람이 본 지문(또는 미리 받은 지문)이 맞아야 읽는다. */
+export async function connectSource(app: App, id: string, personId: string, input: Record<string, unknown>): Promise<Source> {
+  only(input, ["fingerprint", "expectedFingerprint", "read"]);
+  if (input.read !== undefined && typeof input.read !== "boolean") return bad();
+  if (input.fingerprint !== undefined && input.expectedFingerprint !== undefined) return bad();
+  let s = getSource(app, id);
+  if (s.connection.kind === "ssh") {
+    if (input.fingerprint !== undefined) s = confirmHost(app, id, input.fingerprint, personId);
+    else if (input.expectedFingerprint !== undefined || !s.hostKey) s = await scanHost(app, id, personId, input.expectedFingerprint);
+    if (!s.hostKey) return s;
+  }
+  return readSource(app, id, input.read !== true);
+}
 export async function readSource(app: App, id: string, probe = false): Promise<Source> {
   const s = getSource(app, id);
   let runId: string | null = null;

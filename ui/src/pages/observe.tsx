@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import {
   ActionButton, CodeHint, EmptyState, ErrorState, NeedBox, Notice, PageHeader,
-  PageSkeleton, Section, StateBadge, Tone, When, Why,
+  PageSkeleton, Section, StateBadge, Tone, When, Why, IdChip,
 } from "@/components/common";
 import { LogCommandHint } from "@/components/log-command-hint";
 import { observeNeed } from "@/lib/empty";
@@ -45,6 +45,8 @@ export type Source = {
   name: string;
   agentId: string;
   assignment?: { id: string | null; reason: string };
+  reading?: boolean;
+  diagnosisReady?: { ok: boolean; reason?: string };
   status: string;
   problem: string | null;
   lastReadAt: string | null;
@@ -65,7 +67,9 @@ export type Source = {
     kind: string;
     sshPath?: string;
     sudo?: boolean;
-    target?: { alias?: string; host?: string };
+    target?: { alias?: string; host?: string; port?: number; user?: string;
+      auth?: { kind: string; path?: string; passphrase?: boolean } };
+    log?: { kind: string; service?: string; container?: string; path?: string; lines?: number; since?: string };
     group?: string;
     cloud?: string;
   };
@@ -96,8 +100,8 @@ const selectClass =
 const defaults = (): Form => ({
   kind: "ssh", name: "", projectId: "", agentId: "",
   mode: "host", host: "", port: "22", user: "", alias: "",
-  auth: "agent", path: "", key: "", password: "", passphrase: "",
-  log: "docker-logs", target: "", lines: "100",
+  auth: "key-file", path: "", key: "", password: "", passphrase: "",
+  log: "journalctl", target: "", lines: "100",
   awsAuth: "profile", profile: "", region: "ap-northeast-2",
   group: "", pattern: "", access: "", secret: "",
   sshPath: "", sudo: "off", auto: "off", regex: "",
@@ -106,7 +110,7 @@ const defaults = (): Form => ({
 // 대조할 지문을 어디서 구하는지(ORB-220).
 const HOST_HINT = "서버 관리자에게 받거나, 서버에서 " +
   "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub 로 확인하세요. " +
-  "클라우드 서버는 콘솔의 시스템 로그에도 나와요.";
+  "AWS 콘솔 → EC2 인스턴스 → 작업 → 모니터링 및 문제 해결 → 시스템 로그 가져오기의 ED25519 지문과 대조하세요.";
 
 /** 원천 더하기 단추 + 창. 창 밖 경고(인증 저장 실패·지문 못 받음)는 머리 단추 자리가 아니라 머리 아래에 그리도록 onNotice 로 올린다(ORB-248). */
 function AddSource({ done, vault, guides, onNotice }: {
@@ -123,6 +127,9 @@ function AddSource({ done, vault, guides, onNotice }: {
   const [error, setError] = useState("");
   const [fieldError, setFieldError] = useState<FieldProblem | null>(null);
   const [busy, setBusy] = useState(false);
+  const readiness = useApi<{ ok: boolean; reason?: string }>(
+    f.agentId ? `/api/observe/readiness/${enc(f.agentId)}` : null,
+  );
   const needsVault = f.kind === "ssh"
     ? f.mode !== "alias" && (["password", "key-content"].includes(f.auth!) ||
       (f.auth === "key-file" && !!f.passphrase))
@@ -261,7 +268,7 @@ function AddSource({ done, vault, guides, onNotice }: {
       if (f.kind === "ssh") {
         // 저장 직후 지문을 받는다 — 넣은 지문이 있으면 서버가 대조해 같을 때만 저장(ORB-220).
         hostStep = true;
-        await post(`/api/observe/sources/${enc(source.id)}/scan-host`,
+        await post(`/api/observe/sources/${enc(source.id)}/connect`,
           expected ? { expectedFingerprint: expected } : {});
       }
       setBusy(false);
@@ -288,7 +295,7 @@ function AddSource({ done, vault, guides, onNotice }: {
           onNotice(`소스는 만들었어요. 서버 지문은 저장하지 않았어요: ${message}`);
         } else {
           onNotice(`소스는 만들었어요. 서버 지문을 받지 못했어요: ${message}. ` +
-            "소스의 \"서버 지문 보기\"로 다시 받으세요.");
+            "소스의 연결 시험으로 다시 받으세요.");
         }
       } else {
         // 칸 이름이 있는 거절은 그 단계로 돌아가 칸 아래에 보인다(ORB-270).
@@ -376,8 +383,12 @@ function AddSource({ done, vault, guides, onNotice }: {
                     {input("user", "사용자 이름")}
                   </>
                 )}
-                {input("sshPath", "SSH 실행 파일 (비우면 PATH 의 ssh)",
-                  "text", sshPathExample(session?.platform))}
+                <details open={fieldError?.key === "sshPath" || undefined}>
+                  <summary className="cursor-pointer text-sm">고급 설정</summary>
+                  {input("sshPath", "SSH 실행 파일 (비우면 PATH 의 ssh)",
+                    "text", sshPathExample(session?.platform))}
+                  <p className="text-xs text-muted-foreground">ssh 또는 ssh.exe를 골라요. 개인 키는 인증 단계에 넣으세요.</p>
+                </details>
                 {choice("sudo", "sudo -n 으로 실행", [
                   ["off", "끔 (기본)"], ["on", "켬 (NOPASSWD 만)"],
                 ])}
@@ -496,10 +507,16 @@ function AddSource({ done, vault, guides, onNotice }: {
                   </>
                 )}
                 {input("regex", "에러 정규식 추가 (선택, 최대 256자)")}
-                {choice("auto", "리드가 진단 시작", [
+                {choice("auto", "담당 에이전트의 진단 시작", [
                   ["off", "사람이 진단 버튼을 누를 때"],
                   ["on", "새 에러를 보면 자동 진단 (격리 또는 적용된 무인 카드 필요)"],
                 ])}
+                <Notice tone={readiness.data?.ok ? "info" : "warn"}>
+                  {readiness.data?.ok ? "자동 진단 실행 조건을 충족해요. 예산과 모델 상태는 실행할 때 다시 확인해요."
+                    : readiness.data?.reason ?? "자동 진단 실행 조건을 확인 중이에요."}
+                  {!readiness.data?.ok && <a href={`#/projects/${enc(f.projectId ?? "")}`}
+                    className="ml-1 underline">프로젝트에서 실행 환경·무인 실행 허용 설정</a>}
+                </Notice>
                 <p className="text-xs text-muted-foreground">
                   진단하면 가린 로그 일부가 모델(Claude Code·Codex 등)을 거쳐 그 모델 제공자에게 가요. {/* GUARD:orb152-auto */}
                 </p>
@@ -547,6 +564,15 @@ function SourceSettings({ source, reload }: {
 }) {
   const [sshPath, setSshPath] = useState(source.connection.sshPath ?? "");
   const [sudo, setSudo] = useState(source.connection.sudo === true);
+  const original = source.connection.target;
+  const [user, setUser] = useState(original?.user ?? "");
+  const [auth, setAuth] = useState(original?.auth?.kind ?? "agent");
+  const [keyPath, setKeyPath] = useState(original?.auth?.path ?? "");
+  const [passphrase, setPassphrase] = useState(original?.auth?.passphrase === true);
+  const [logKind, setLogKind] = useState(source.connection.log?.kind ?? "journalctl");
+  const log = source.connection.log;
+  const [logTarget, setLogTarget] = useState(log?.service ?? log?.container ?? log?.path ?? "");
+  const [lines, setLines] = useState(String(log?.lines ?? 100));
   const [name, setName] = useState("");
   const [target, setTarget] = useState("");
   const [kind, setKind] = useState("systemctl-restart");
@@ -559,10 +585,50 @@ function SourceSettings({ source, reload }: {
         연결·액션 템플릿 설정 (전체 owner)
       </summary>
       <div className="grid gap-3 pt-3 sm:grid-cols-2">
-        <Field label="SSH 실행 파일 절대 경로 (비우면 기본)">
-          <Input value={sshPath}
-            onChange={(e) => setSshPath(e.target.value)} />
+        <details className="sm:col-span-2">
+          <summary className="cursor-pointer">고급 설정</summary>
+          <Field label="SSH 실행 파일 절대 경로 (비우면 기본)">
+            <Input value={sshPath}
+              onChange={(e) => setSshPath(e.target.value)} />
+          </Field>
+        </details>
+        {!original?.alias && (<>
+          <Field label="사용자 이름"><Input value={user} onChange={e => setUser(e.target.value)} /></Field>
+          <Field label="인증 방식">
+            <select className={selectClass} value={auth} onChange={e => setAuth(e.target.value)}>
+              <option value="key-file">키 파일 경로</option>
+              <option value="agent">ssh-agent</option>
+              <option value="key-content">시크릿 저장소의 키</option>
+              <option value="password">시크릿 저장소의 비밀번호</option>
+            </select>
+          </Field>
+          {auth === "key-file" && (
+            <Field label="키 파일 절대 경로">
+              <Input value={keyPath} onChange={e => setKeyPath(e.target.value)} />
+            </Field>
+          )}
+          {["key-file", "key-content"].includes(auth) && (
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={passphrase} onChange={e => setPassphrase(e.target.checked)} />
+              시크릿 저장소의 키 암호 사용
+            </label>
+          )}
+        </>)}
+        <Field label="로그 읽기">
+          <select className={selectClass} value={logKind} onChange={e => setLogKind(e.target.value)}>
+            <option value="journalctl">journalctl (서비스 로그)</option>
+            <option value="docker-logs">docker logs</option>
+            <option value="tail">tail (로그 파일 끝 읽기)</option>
+          </select>
         </Field>
+        <Field label={logKind === "journalctl" ? "서비스 이름" :
+          logKind === "tail" ? "서버 파일 절대 경로" : "컨테이너 이름"}>
+          <Input value={logTarget} onChange={e => setLogTarget(e.target.value)} />
+        </Field>
+        {logKind === "tail" && <Field label="읽을 줄 수 (1~1000)">
+          <Input type="number" value={lines} onChange={e => setLines(e.target.value)} />
+        </Field>}
+        <LogCommandHint log={logKind} target={logTarget} lines={lines} />
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={sudo}
             onChange={(e) => setSudo(e.target.checked)} />
@@ -571,7 +637,17 @@ function SourceSettings({ source, reload }: {
         <ActionButton
           variant="outline"
           onAct={() => api("PATCH",
-            `/api/observe/sources/${enc(source.id)}`, { sshPath, sudo })}
+            `/api/observe/sources/${enc(source.id)}`, {
+              sshPath, sudo,
+              ...(!original?.alias ? { target: { ...original, user, auth: {
+                kind: auth,
+                ...(auth === "key-file" ? { path: keyPath, passphrase } : {}),
+                ...(auth === "key-content" ? { passphrase } : {}),
+              } } } : {}),
+              log: logKind === "tail" ? { kind: logKind, path: logTarget, lines: Number(lines) }
+                : { kind: logKind, [logKind === "journalctl" ? "service" : "container"]: logTarget,
+                  since: log?.since ?? new Date(Date.now() - 300_000).toISOString() },
+            })}
           ok="연결 설정을 저장했어요 - 다음 읽기부터 이 설정을 써요"
           after={reload}
           confirm={sudo
@@ -625,6 +701,16 @@ export function ObservePage() {
   const isOwner = session?.person.role === "owner";
   const permit = usePermit();
   const [addNotice, setAddNotice] = useState("");
+  const [reading, setReading] = useState<Record<string, boolean>>({});
+  const [readIntent, setReadIntent] = useState<Record<string, boolean>>({});
+  const connect = async (s: Source, read = false, fingerprint?: string) => {
+    setReading(prev => ({ ...prev, [s.id]: true }));
+    setReadIntent(prev => ({ ...prev, [s.id]: read }));
+    try {
+      return await post<Source & ProbeReply>(`/api/observe/sources/${enc(s.id)}/connect`,
+        { read, ...(fingerprint ? { fingerprint } : {}) });
+    } finally { setReading(prev => ({ ...prev, [s.id]: false })); q.reload(); }
+  };
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
   return (
@@ -655,7 +741,10 @@ export function ObservePage() {
       )}
       {q.data.sources.map((s) => {
         // 연결·읽기 확인은 그 프로젝트의 결정 권한(서버 probe 의 approve 와 같은 판정, ORB-299 H-19)
-        const probeWhy = permit.why("decide", s.projectId);
+        const probeWhy = permit.why("decide", s.projectId) ?? (
+          s.connection.kind === "ssh" && !s.hostKey && !isOwner
+            ? "서버 지문은 전체 owner가 먼저 대조·확인해야 해요" : null
+        );
         return (
         <Section key={s.id} title={s.name}>
           <div className="min-w-0 space-y-3 break-words">
@@ -687,6 +776,14 @@ export function ObservePage() {
             <p className="text-sm text-muted-foreground" data-testid="diagnose-start">
               {diagnoseStartText(s.autoDiagnose)}
             </p>
+            {s.diagnosisReady && (
+              <Notice tone={s.diagnosisReady.ok ? "info" : "warn"}>
+                {s.diagnosisReady.ok ? "자동 진단 실행 조건을 충족해요. 예산과 모델 상태는 실행할 때 다시 확인해요."
+                  : `자동 진단 실행 조건: ${s.diagnosisReady.reason}`}
+                {!s.diagnosisReady.ok && <a href={`#/projects/${enc(s.projectId)}`}
+                  className="ml-1 underline">실행 환경·무인 실행 허용 설정</a>}
+              </Notice>
+            )}
             <CliNotice cli={s.cli ?? null} />
             {s.assignment?.id === null && (
               <Notice tone="warn">
@@ -705,6 +802,14 @@ export function ObservePage() {
                   {pr.steps.length === 0 && s.status === "stopped" && <> <a href="#/heartbeat"
                     className="font-medium underline">하트비트로 가기</a></>}
                   {pr.code && <> <CodeHint code={pr.code} /></>}
+                  {/키 파일.*다른 계정/.test(s.problem!) && (
+                    <div className="mt-2 grid gap-2">
+                      <p>PowerShell에서 키 경로를 바꿔 실행하세요. 명령을 누르면 복사돼요.</p>
+                      <IdChip max="100%"
+                        id={'icacls "<키 파일 경로>" /inheritance:r /grant:r "${env:USERNAME}:(R)"'} />
+                      <p>다른 계정의 명시적 권한도 남아 있다면 제거하세요. Git의 ssh는 아래 연결 설정의 고급 설정에서 골라요.</p>
+                    </div>
+                  )}
                 </Notice>
               );
             })()}
@@ -715,18 +820,21 @@ export function ObservePage() {
             )}
             <div className="flex flex-wrap gap-2">
               {s.connection.kind !== "cli-template" && (
-                <ActionButton variant="outline" disabled={probeWhy !== null}
-                  onAct={() => post<ProbeReply>(`/api/observe/sources/${enc(s.id)}/probe`)}
+                <ActionButton variant="outline" disabled={probeWhy !== null || s.reading || reading[s.id]}
+                  onAct={() => connect(s)}
                   ok={(r) => probeResult(r)}
                   after={q.reload}>
-                  연결 시험
+                  {s.reading || reading[s.id] ? "읽는 중…" : "연결 시험"}
                 </ActionButton>
               )}
-              {isOwner && s.connection.kind === "ssh" && (
-                <ActionButton variant="outline"
-                  onAct={() => post(`/api/observe/sources/${enc(s.id)}/scan-host`)}
+              {s.connection.kind !== "cli-template" && (
+                <ActionButton variant="outline" disabled={probeWhy !== null || s.reading || reading[s.id]}
+                  onAct={() => connect(s, true)}
+                  ok={r => r.reading ? probeResult(r) : r.hostKey || s.connection.kind !== "ssh"
+                    ? r.status === "ok" ? "로그를 읽고 에러를 이슈에 반영했어요" : probeResult(r)
+                    : "서버 지문을 대조한 뒤 아래에서 확인하세요"}
                   after={q.reload}>
-                  서버 지문 보기
+                  지금 읽기
                 </ActionButton>
               )}
               {isOwner && (
@@ -741,6 +849,12 @@ export function ObservePage() {
               )}
             </div>
             {s.connection.kind !== "cli-template" && <Why why={probeWhy} />}
+            {s.connection.kind !== "cli-template" && (
+              <p className="text-xs text-muted-foreground">
+                연결 시험은 고정 로그 명령으로 연결·권한을 확인해요. 에러 이슈는 만들지 않아요.
+                지금 읽기는 로그를 읽고 에러를 수집해요. 다음 정기 읽기 시각은 위에 표시돼요.
+              </p>
+            )}
             {s.pendingHost && sameFingerprint(s) && (
               <Notice tone="ok">
                 <span aria-hidden="true">✓</span> 받은 지문이 확인된 지문과 같아요 - 다시 확인하지 않아도 돼요.
@@ -755,19 +869,19 @@ export function ObservePage() {
                 <p className="text-xs">{HOST_HINT}</p>
                 {isOwner && (
                   <ActionButton variant="outline" className="mt-2"
-                    confirm={`이 서버 지문을 믿고 저장할까요? ${s.pendingHost.fingerprint}`}
-                    onAct={() => post(
-                      `/api/observe/sources/${enc(s.id)}/confirm-host`,
-                      { fingerprint: s.pendingHost!.fingerprint },
-                    )}
+                    disabled={s.reading || reading[s.id]}
+                    disabledReason={s.reading || reading[s.id] ? "읽기가 끝나면 다시 확인할 수 있어요" : null}
+                    onAct={() => connect(s, readIntent[s.id] ?? true, s.pendingHost!.fingerprint)}
+                    ok={r => r.status === "ok" && !r.reading
+                      ? "지문을 저장하고 읽기를 마쳤어요" : probeResult(r)}
                     after={q.reload}>
-                    지문 확인·저장
+                    맞아요, 읽기
                   </ActionButton>
                 )}
               </Notice>
             )}
             {isOwner && s.connection.kind === "ssh" && (
-              <SourceSettings source={s} reload={q.reload} />
+              <SourceSettings key={JSON.stringify(s.connection)} source={s} reload={q.reload} />
             )}
             {isOwner && (
               <ObserveSecrets sourceId={s.id} present={s.secretPresent ?? {}}

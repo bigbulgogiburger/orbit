@@ -6,6 +6,7 @@ import { getAgent } from "../org/agents.ts";
 import { getPerson, getProject } from "../org/projects.ts";
 import { notify } from "../notify/notify.ts";
 import { childEnv, outputMasker } from "../runner/secrets.ts";
+import { resolveExecutable } from "../runner/proc.ts";
 import { authOutcome, type CliProblemCode, type CliRun, type CliStatus, cliStatus } from "./cli-guide.ts";
 import { CLOUD_CLI } from "./template.ts";
 import { actionWords, bad, only, parseConnection, word } from "./commands.ts";
@@ -61,6 +62,7 @@ export async function addSource(app: App, input: Record<string, unknown>, person
   const agent = getAgent(app, word(input.agentId));
   if (agent.projectId !== projectId || agent.status !== "active") return bad();
   const connection = parseConnection(input.connection);
+  validateSshProgram(app, connection);
   const errorPattern = input.errorPattern ?? "";
   if (typeof errorPattern !== "string" || errorPattern.length > 256) return bad("에러 정규식");
   try { new RegExp(errorPattern); } catch { return bad("에러 정규식"); }
@@ -187,12 +189,37 @@ export async function removeSource(app: App, id: string, personId: string): Prom
   });
 }
 
+function validateSshProgram(app: App, c: Source["connection"]): void {
+  if (c.kind !== "ssh" || !c.sshPath) return;
+  if (!/(?:^|[\\/])ssh(?:\.exe)?$/i.test(c.sshPath)) {
+    throw new OrbitError("BAD_INPUT", "「SSH 실행 파일」 칸에는 ssh 또는 ssh.exe를 넣으세요. 개인 키 경로는 「키 파일 절대 경로」 칸에 넣으세요");
+  }
+  if (!resolveExecutable(c.sshPath, childEnv(app.env))) {
+    throw new OrbitError("BAD_INPUT", "「SSH 실행 파일」 칸의 파일을 찾지 못했거나 실행할 수 없어요. 설치된 ssh 실행 파일을 고르세요");
+  }
+}
+/** 서버의 호스트 키는 주소·포트(또는 SSH 별칭)에 묶는다. 인증·로그만 바꾸면 신뢰는 유지한다. */
+export function sshHostIdentity(c: Source["connection"]): string | null {
+  if (c.kind !== "ssh") return null;
+  return "alias" in c.target ? `alias:${c.target.alias}` : `${c.target.host.toLowerCase()}:${c.target.port}`;
+}
+export function sourceReading(app: App, id: string): boolean {
+  const row = one<{ busy_run: string | null }>(app.db, "SELECT busy_run FROM observe_sources WHERE id = ?", id);
+  return !!row?.busy_run && !!one(app.db, "SELECT 1 FROM runs WHERE id = ? AND status = 'running'", row.busy_run);
+}
 export function configureSsh(app: App, id: string, patch: Record<string, unknown>, personId: string): Source {
   owner(app, personId);
-  only(patch, ["sshPath", "sudo"]);
+  only(patch, ["sshPath", "sudo", "target", "log"]);
   const s = getSource(app, id);
   if (s.connection.kind !== "ssh") return bad();
-  s.connection = parseConnection({ ...s.connection, ...patch });
+  if (sourceReading(app, id)) throw new OrbitError("CONFLICT", "읽는 중에는 연결 설정을 바꿀 수 없어요. 끝난 뒤 다시 저장하세요");
+  const connection = parseConnection({ ...s.connection, ...patch });
+  validateSshProgram(app, connection);
+  const changedHost = sshHostIdentity(s.connection) !== sshHostIdentity(connection);
+  const changedLog = JSON.stringify(s.connection.log) !== JSON.stringify(connection.kind === "ssh" ? connection.log : null);
+  if (changedHost) { s.hostKey = null; s.pendingHost = null; }
+  if (changedHost || changedLog) s.cursor = { since: new Date(app.now().getTime() - 300_000).toISOString(), seen: [] };
+  s.connection = connection;
   saveSource(app, s);
   audit(app, `person:${personId}`, "observe.ssh-config", id, { fields: Object.keys(patch) });
   return s;

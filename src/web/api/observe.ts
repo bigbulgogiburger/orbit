@@ -1,8 +1,11 @@
 import { OrbitError } from "../../core/errors.ts";
 import { canApprove } from "../../org/projects.ts";
 import { getWork } from "../../org/work.ts";
+import { getAgent } from "../../org/agents.ts";
+import { unattendedAdmission } from "../../heartbeat/gates.ts";
 import { routeAgent } from "../../observe/group.ts";
 import { actionsFor, addSource, cliGuides, clearSourceSecret, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionOf, executionsFor, getSource, incidentFor, listSources, nextReadAt, proposeAction, readSource, removeSource, scanHost, setAction, setSourceSecret, sourcePresence } from "../../observe/index.ts";
+import { connectSource, sourceReading } from "../../observe/index.ts";
 import { estopState } from "../../heartbeat/index.ts";
 import { type Ctx, route } from "../router.ts";
 
@@ -14,12 +17,22 @@ route("GET", "/api/observe/sources", async ({ app, query }) => {
   // Native vault reads can launch PowerShell; keep the list bounded to one child at a time.
   // 모두 멈춤 중이면 정기 읽기를 돌리지 않는다 — '다음 정기 읽기: 곧' 대신 멈춤으로 보이게(ORB-291 S08)
   const paused = estopState(app.home).on;
-  for (const s of listSources(app, query.get("projectId") ?? undefined)) sources.push({ ...(await sourcePresence(app, s)), nextReadAt: paused ? null : nextReadAt(app, s), readPaused: paused, assignment: routeAgent(app, s.projectId, s.agentId) });
+  for (const s of listSources(app, query.get("projectId") ?? undefined)) sources.push({ ...(await sourcePresence(app, s)), nextReadAt: paused ? null : nextReadAt(app, s), readPaused: paused, reading: sourceReading(app, s.id), assignment: routeAgent(app, s.projectId, s.agentId), diagnosisReady: diagnosisReady(app, s.agentId) });
   // cliGuides: the one table of official install links and login commands (cli-guide.ts) — the screen never hardcodes them.
   return { sources, cliGuides: cliGuides() };
 });
 route("POST", "/api/observe/sources", (c) => addSource(c.app, c.body, c.person.id));
 route("PATCH", "/api/observe/sources/:id", (c) => configureSsh(c.app, c.params.id!, c.body, c.person.id));
+function diagnosisReady(app: Ctx["app"], agentId: string) {
+  const agent = getAgent(app, agentId);
+  return unattendedAdmission(app, { kind: "observe-diagnose", trigger: "auto", projectId: agent.projectId, agentId, brain: agent.brain });
+}
+route("GET", "/api/observe/readiness/:agentId", c => diagnosisReady(c.app, c.params.agentId!));
+route("POST", "/api/observe/sources/:id/connect", async c => {
+  const s = getSource(c.app, c.params.id!); approve(c, s.projectId);
+  const r = await connectSource(c.app, s.id, c.person.id, c.body);
+  return { ...r, reading: sourceReading(c.app, s.id), nextReadAt: nextReadAt(c.app, r) };
+});
 route("DELETE", "/api/observe/sources/:id", async (c) => { await removeSource(c.app, c.params.id!, c.person.id); return { ok: true }; });
 route("PUT", "/api/observe/sources/:id/secret", (c) => {
   if (Object.keys(c.body).some((key) => !["field", "value"].includes(key)) || Buffer.byteLength(JSON.stringify(c.body)) > 80_000) throw new OrbitError("BAD_INPUT", "비밀 입력의 형식·크기를 확인하세요");

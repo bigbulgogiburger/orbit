@@ -9,7 +9,7 @@ import { type ArgvResult, runArgv } from "../runner/proc.ts";
 import { childEnv, outputMasker } from "../runner/secrets.ts";
 import { bad, integer, remote, sourceLabel, word } from "./commands.ts";
 import { askpass, privateDirectory, protectKey, removePrivate } from "./credentials.ts";
-import { getSource, owner, saveSource } from "./store.ts";
+import { getSource, owner, saveSource, sshHostIdentity } from "./store.ts";
 import type { CredentialSnapshot } from "./secrets.ts";
 import { maskJournal } from "./group.ts";
 import type { Source } from "./types.ts";
@@ -222,6 +222,9 @@ export async function scanHost(app: App, id: string, personId: string, expected?
   const key = keys[0]!;
   const fingerprint = `SHA256:${createHash("sha256").update(Buffer.from(key.split(" ")[1]!, "base64")).digest("base64").replace(/=+$/, "")}`;
   const fresh = getSource(app, id);
+  if (sshHostIdentity(fresh.connection) !== sshHostIdentity(s.connection)) {
+    throw new OrbitError("CONFLICT", "지문을 받는 동안 서버 주소가 바뀌었어요. 연결 시험을 다시 하세요");
+  }
   if (want !== null) {
     if (fingerprint !== want) { // GUARD:orb220-compare
       audit(app, `person:${personId}`, "observe.host.mismatch", id, { expected: want, received: fingerprint });
