@@ -184,7 +184,9 @@ export async function errorsInMessages(events: { id: string; text: string; at: s
   }
   return out;
 }
-export function routeAgent(app: App, projectId: string): { id: string | null; reason: string } {
+export function routeAgent(app: App, projectId: string, sourceAgentId?: string): { id: string | null; reason: string } {
+  const assigned = listAgents(app, { projectId }).find(a => a.id === sourceAgentId && canWork(a));
+  if (assigned) return { id: assigned.id, reason: `소스 담당 ${assigned.name}에게 배정했어요` };
   const lead = leadOf(app, projectId);
   if (!lead || !canWork(lead)) return { id: null, reason: "활성 리드가 없어 담당 선택을 기다려요" };
   const candidates = listAgents(app, { projectId }).filter((a) => canWork(a) && a.reportsTo === lead.id && (a.role === "ops" || a.role === "builder"));
@@ -297,7 +299,7 @@ export function collect(app: App, s: Source, e: ErrorPiece, at: string, values: 
       // Keep the initial bounded snippet; repeated incidents update counters, not retained raw logs.
       run(app.db, "UPDATE work_items SET body = ?, labels = ?, updated_at = ?, version = version + 1 WHERE id = ?", incidentBody(inc, labels), JSON.stringify(labels), at, w.id);
     } else {
-      const route = routeAgent(app, s.projectId);
+      const route = routeAgent(app, s.projectId, s.agentId);
       inc = { projectId: s.projectId, fingerprint: e.fingerprint, workItemId: "", sourceIds: [s.id], firstAt: at, lastAt: at, count: 1, snippet: visibleWorkText(e.displaySnippet ?? e.snippet, 8000), routeReason: route.reason };
       const w = createWork(app, { projectId: s.projectId, kind: "incident", priority: "P2", title: incidentTitle(e.message, values, e.displayMessage), body: incidentBody(inc, [label]), assigneeAgentId: route.id, labels: [label], externalRef: `observe:${e.fingerprint}` }, "observe"); // GUARD:orb151-title
       inc.workItemId = w.id;

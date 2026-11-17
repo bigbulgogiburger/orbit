@@ -73,7 +73,7 @@ test("ORB-152 manual diagnosis shows provider disclosure next to actual diagnost
 
 test("ORB-152 auto diagnosis choice shows provider disclosure in the source form", () => {
   const html = screen("pages/observe.tsx", "AddSource", { done() {}, vault: { ok: true } }, {}, [true, 3]);
-  assert.match(html, /리드가 진단 시작/);
+  assert.match(html, /담당 에이전트의 진단 시작/);
   assert.match(html, /새 에러를 보면 자동 진단/);
   assert.match(html, notice);
 });

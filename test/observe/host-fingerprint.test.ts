@@ -97,6 +97,6 @@ test("ORB-220 create dialog has the optional known-fingerprint field, the how-to
   const ui = readFileSync(new URL("../../ui/src/pages/observe.tsx", import.meta.url), "utf8");
   assert.match(ui, /input\("fingerprint", "알고 있는 서버 지문 \(선택\)"/);
   assert.match(ui, /ssh-keygen -lf \/etc\/ssh\/ssh_host_ed25519_key\.pub/);
-  assert.match(ui, /scan-host`,\s*expected \? \{ expectedFingerprint: expected \} : \{\}\)/);
+  assert.match(ui, /connect`,\s*expected \? \{ expectedFingerprint: expected \} : \{\}\)/);
   assert.match(ui, /서버 지문은 저장하지 않았어요/);
 });
