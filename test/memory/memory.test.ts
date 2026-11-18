@@ -12,7 +12,7 @@ import { Bus } from "../../src/core/bus.ts";
 import { openDb, run } from "../../src/core/db.ts";
 import { contextFor } from "../../src/core/hooks.ts";
 import { requestUnattendedLocal } from "../../src/approvals/kinds.ts";
-import { LIKE_WINDOW, MAX_BODY, MAX_RESULTS, addMemory, addNote, collectDecisions, decisionStillEffective, ensureMemory, getHandoff, memoryFile, putHandoff, rebuildMemoryIndex, searchMemory } from "../../src/memory/memory.ts";
+import { KIND_LABEL, LIKE_WINDOW, MAX_BODY, MAX_RESULTS, addMemory, addNote, collectDecisions, decisionStillEffective, ensureMemory, getHandoff, memoryFile, putHandoff, rebuildMemoryIndex, searchMemory } from "../../src/memory/memory.ts";
 import { addPerson, createProject, getProject } from "../../src/org/projects.ts";
 import { endRun, ensureRuns, startRun } from "../../src/org/runs.ts";
 import { ensureOrg } from "../../src/org/schema.ts";
@@ -38,6 +38,18 @@ function world(): { app: App; a: string; b: string; owner: string } {
 }
 
 const ids = (r: { results: { id: string }[] }): string[] => r.results.map((x) => x.id).sort();
+
+test("ORB-359 메모리 종류는 서버·화면에서 같은 통용어로 표시한다", () => {
+  assert.deepEqual(KIND_LABEL, { fact: "사실", decision: "결정", failure: "실패", handoff: "handoff", note: "메모", run: "Run" });
+  const ui = readFileSync(new URL("../../ui/src/pages/memory.tsx", import.meta.url), "utf8");
+  for (const [kind, label] of Object.entries(KIND_LABEL)) {
+    assert.match(ui, new RegExp(`${kind}: \\{ label: "${label}"`));
+  }
+  assert.match(ui, /title="handoff 문서"/);
+  assert.match(ui, /aria-label="handoff 문서 대상"/);
+  assert.match(ui, /aria-label="handoff 문서"/);
+  assert.match(ui, /handoff 문서를 입력해 주세요/);
+});
 
 test("trigram: node:sqlite FTS5 가 trigram 을 지원하고, 3글자 이상 낱말·따옴표 구절은 FTS 로 찾는다", () => {
   const { app, a } = world();
@@ -139,6 +151,7 @@ test("인계 문서 - 덮어쓰지 않고 새 판이 쌓이며 최신만 보인�
   const w = createWork(app, { projectId: a, title: "결제 모듈 교체" }, "test");
   assert.equal(getHandoff(app, "project", a).latest, null);
   const h1 = putHandoff(app, "project", a, { body: "1. 대행사 계약 확인" }, "test");
+  assert.equal(h1.latest?.title, "handoff 문서 - 쇼핑몰");
   const h2 = putHandoff(app, "project", a, { body: "2. 스테이징 배포", baseId: h1.latest?.id }, "test");
   assert.equal(h2.versions, 2);
   assert.equal(h2.latest?.body, "2. 스테이징 배포");
@@ -152,6 +165,15 @@ test("인계 문서 - 덮어쓰지 않고 새 판이 쌓이며 최신만 보인�
   assert.equal(getHandoff(app, "project", a).versions, 2, "상한을 넘은 판이 남았다");
   assert.equal(putHandoff(app, "project", a, { body: "가".repeat(8192) }, "test").versions, 3, "딱 24KB 는 받는다");
   throwsCode(() => putHandoff(app, "team", a, { body: "x" }, "test"), "BAD_INPUT");
+});
+
+test("ORB-359 handoff 오류는 화면과 같은 이름을 쓰고 저장을 거절한다", () => {
+  const { app, a } = world();
+  assert.throws(() => putHandoff(app, "project", a, { body: "" }, "test"), /handoff 문서/);
+  assert.throws(() => putHandoff(app, "project", a, { body: "가".repeat(8193) }, "test"), /handoff 문서는 24KB 이하여야 해요/);
+  assert.throws(() => putHandoff(app, "project", a, { body: "x", baseId: "mem-old0-00000000" }, "test"), /그 사이 handoff 문서의 새 판이 생겼어요/);
+  assert.throws(() => getHandoff(app, "team", a), /handoff 문서 범위/);
+  assert.equal(getHandoff(app, "project", a).versions, 0);
 });
 
 test("재색인 - FTS 를 비우거나 지우거나 파일에 바깥에서 줄이 붙으면 fts_stale 로 보고 파일에서 다시 만든 뒤 같은 결과", () => {
@@ -395,7 +417,7 @@ test("모델 맥락 - 최신 인계 문서와 관련 메모리가 [자료] 블�
   addMemory(app, { projectId: b, kind: "failure", title: "결제 실패 원인(사내망)", body: "다른 프로젝트 비밀 이야기" }, "test");
   const ctx = contextFor(app, { projectId: a, agentId: null, query: "결제 실패 원인" });
   assert.match(ctx.text, /^아래 \[자료\] 블록은 참고 자료다/);
-  assert.match(ctx.text, /## \[자료 · memory\] 인계 · \d{4}-\d{2}-\d{2} · handoff:project:/);
+  assert.match(ctx.text, /## \[자료 · memory\] handoff · \d{4}-\d{2}-\d{2} · handoff:project:/);
   assert.match(ctx.text, /다음 할 일: 결제 대행사 키 교체/);
   assert.doesNotMatch(ctx.text, /옛 판: 대행사 확인/, "옛 판 인계 문서가 들어갔다");
   assert.match(ctx.text, /## \[자료 · memory\] 실패 · \d{4}-\d{2}-\d{2} · run-abc - 결제 실패 원인/);

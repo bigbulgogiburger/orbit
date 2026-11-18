@@ -19,7 +19,7 @@ import { outputMasker, secretValues } from "../runner/secrets.ts";
 
 export const MEMORY_KINDS = ["fact", "decision", "failure", "handoff", "note", "run"] as const;
 export type MemoryKind = (typeof MEMORY_KINDS)[number];
-export const KIND_LABEL: Readonly<Record<MemoryKind, string>> = { fact: "사실", decision: "결정", failure: "실패", handoff: "인계", note: "메모", run: "실행" };
+export const KIND_LABEL: Readonly<Record<MemoryKind, string>> = { fact: "사실", decision: "결정", failure: "실패", handoff: "handoff", note: "메모", run: "Run" };
 
 export type Memory = { id: string; projectId: string; kind: MemoryKind; title: string; body: string; ref: string | null; workItemId: string | null; at: string };
 
@@ -440,7 +440,7 @@ export type HandoffScope = "project" | "work";
 export type Handoff = { scope: HandoffScope; targetId: string; projectId: string; latest: Memory | null; versions: number; maxBytes: number };
 
 function handoffTarget(app: App, scope: unknown, id: unknown): { scope: HandoffScope; targetId: string; projectId: string; label: string; workItemId: string | null } {
-  const s = oneOfValue(scope, ["project", "work"] as const, "인계 문서 범위");
+  const s = oneOfValue(scope, ["project", "work"] as const, "handoff 문서 범위");
   if (!isId(id)) throw new OrbitError("BAD_INPUT", "대상 주소가 올바르지 않아요");
   if (s === "project") {
     const p = getProject(app, id);
@@ -465,11 +465,11 @@ export function getHandoff(app: App, scope: unknown, id: unknown): Handoff {
 /** 인계 문서 새 판. baseId(본 판의 id)를 주면 그 사이 다른 판이 생겼을 때 거절한다(조용히 덮지 않게). */
 export function putHandoff(app: App, scope: unknown, id: unknown, i: { body: unknown; baseId?: unknown }, actor: string): Handoff {
   const t = handoffTarget(app, scope, id);
-  const body = text(i.body, "인계 문서", { min: 1, max: HANDOFF_MAX_BYTES, multiline: true });
-  if (Buffer.byteLength(body, "utf8") > HANDOFF_MAX_BYTES) throw new OrbitError("BAD_INPUT", `인계 문서는 ${HANDOFF_MAX_BYTES / 1024}KB 이하여야 해요`);
+  const body = text(i.body, "handoff 문서", { min: 1, max: HANDOFF_MAX_BYTES, multiline: true });
+  if (Buffer.byteLength(body, "utf8") > HANDOFF_MAX_BYTES) throw new OrbitError("BAD_INPUT", `handoff 문서는 ${HANDOFF_MAX_BYTES / 1024}KB 이하여야 해요`);
   const cur = getHandoff(app, t.scope, t.targetId);
-  if (i.baseId !== undefined && i.baseId !== null && i.baseId !== (cur.latest?.id ?? "")) throw new OrbitError("CONFLICT", "그 사이 인계 문서의 새 판이 생겼어요 - 새로 읽고 고치세요");
-  addMemory(app, { projectId: t.projectId, kind: "handoff", title: `인계 문서 - ${t.label}`, body, ref: handoffRef(t.scope, t.targetId), workItemId: t.workItemId }, actor);
+  if (i.baseId !== undefined && i.baseId !== null && i.baseId !== (cur.latest?.id ?? "")) throw new OrbitError("CONFLICT", "그 사이 handoff 문서의 새 판이 생겼어요 - 새로 읽고 고치세요");
+  addMemory(app, { projectId: t.projectId, kind: "handoff", title: `handoff 문서 - ${t.label}`, body, ref: handoffRef(t.scope, t.targetId), workItemId: t.workItemId }, actor);
   return getHandoff(app, t.scope, t.targetId);
 }
 

@@ -13,7 +13,7 @@ function mustApprove(app: App, person: Person, projectId: string): void {
 
 /** 인계 문서 대상(프로젝트 또는 일감)이 속한 프로젝트. */
 function projectOfTarget(app: App, scope: string, id: string): string {
-  const s = oneOfValue(scope, ["project", "work"] as const, "인계 문서 범위");
+  const s = oneOfValue(scope, ["project", "work"] as const, "handoff 문서 범위");
   return s === "project" ? getProject(app, idOf(id, "프로젝트")).id : getWork(app, idOf(id, "이슈")).projectId;
 }
 
