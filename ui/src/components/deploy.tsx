@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { ApiError, api, del, enc, post } from "@/lib/api";
-import { DEPLOY_PAGE, appVerificationText, budgetHoldText, deployErrorText, deployMoreText, deployNextSteps, transportText } from "@/lib/deploy-text";
+import { DEPLOY_PAGE, appVerificationText, budgetHoldText, deployErrorText, deployMoreText, deployNextSteps, failureHelp, transportText } from "@/lib/deploy-text";
 import { ARTIFACT_HINT, DEFAULT_PICK_HINT, FREESTYLE_STEPS, JENKINS_NEEDS, JENKINSFILE_EXAMPLE, PIPELINE_FIRST_RUN, TARGET_DELETE_CONFIRM, TARGET_DELETING_NOTE, TARGET_KEEP_NOTE, TOKEN_HOW, checkLines, checksOf, pickTarget, targetOffConfirm } from "@/lib/deploy-guide";
 import { deployAddId, deployListId, deployNeed, deployOffId, deployTargetsEmpty } from "@/lib/empty";
 import { secretDeleteConfirm } from "@/lib/confirm";
@@ -155,8 +155,13 @@ export function DeploymentStatus({d,reload}:{d:Deployment;reload:()=>void}) {
  const session=useStore(sessionStore),dir=useDir();
  const refresh=()=>{reload();bumpChange();};
  const why=deployReasonLine(d);
+ const help=failureHelp(d.reason,d.failure?.kind);
  return <div className="space-y-2 rounded-lg border p-3 text-sm">
-  <div className="flex flex-wrap items-center gap-2"><StateBadge k={d.status} table={DEPLOY_STATE}/><span className="min-w-0 [overflow-wrap:anywhere]">{why.text}</span><CodeHint code={why.code}/></div>
+  <div className="flex flex-wrap items-center gap-2"><StateBadge k={d.status} table={DEPLOY_STATE}/><span className="min-w-0 [overflow-wrap:anywhere]">{help?.cause??why.text}</span><CodeHint code={why.code}/></div>
+  {help&&<p>{help.next}</p>}
+  {d.failure?.kind==="repository-access"&&d.repositoryKeysUrl&&<a className="inline-block underline" href={d.repositoryKeysUrl} target="_blank" rel="noreferrer">저장소 배포 키 설정 열기</a>}
+  {d.jenkinsBuildUrl&&<a className="inline-block underline" href={d.jenkinsBuildUrl} target="_blank" rel="noreferrer">Jenkins 빌드 기록 열기</a>}
+  {d.failure?.console&&<details><summary className="cursor-pointer">가린 Jenkins 콘솔 끝부분(최대 40줄)</summary><pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-3 text-xs">{d.failure.console}</pre></details>}
   {deployRetryable(d.status)&&<p className="text-xs text-muted-foreground">같은 카드로는 다시 보내지 않아요. <a className="font-medium text-foreground underline" href={"#/projects/"+enc(d.projectId)}>새 배포 카드 받으러 가기</a></p>}
   {/* 고정폭은 번호에만 — 한국어 낱말(대기열·빌드·미확인)은 비례 글꼴(ORB-316 Z-21·G-31). 기록 id 는 본문에서 빼 풍선으로(ORB-317) */}
   <p className="flex flex-wrap gap-x-2 text-xs" title={"배포 기록 "+d.id}><span className="whitespace-nowrap">대기열 {d.queueId==null?"미확인":<span className="font-mono">#{d.queueId}</span>}</span><span className="whitespace-nowrap">· 빌드 {d.buildNumber==null?"미확인":<span className="font-mono">#{d.buildNumber}</span>}</span></p>{appVerificationText(d.appVerification,d.status)&&<p>{appVerificationText(d.appVerification,d.status)}</p>}

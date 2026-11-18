@@ -54,9 +54,9 @@ test("ORB-185 401 and 403 keep their own codes",async()=>{
  await failsWith(apiThat(async()=>({status:401,body:""})),"AUTH_REJECTED");
  await failsWith(apiThat(async()=>({status:403,body:""})),"PERMISSION_DENIED_OR_TOKEN_REVOKED");
 });
-test("ORB-185 wrong job config is JOB_CONFIG_UNVERIFIED and says nothing about permissions",async()=>{
+test("ORB-185 malformed config stays unverified; ORB-356 missing job has a specific code",async()=>{
  await failsWith(apiThat(async()=>({status:200,body:"<html></html>"})),"JOB_CONFIG_UNVERIFIED");
- await failsWith(apiThat(async()=>({status:404,body:""})),"JOB_CONFIG_UNVERIFIED");
+ await failsWith(apiThat(async()=>({status:404,body:""})),"JOB_NOT_FOUND");
 });
 test("ORB-185 reject: transport identity change is not flattened into a connection failure",async()=>{
  await failsWith(apiThat(async()=>{throw new OrbitError("HOLD","TRANSPORT_IDENTITY_CHANGED: x");}),/^TRANSPORT_IDENTITY_CHANGED:/);

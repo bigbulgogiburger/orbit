@@ -72,6 +72,7 @@ export function targetOffConfirm(openCards: number): string {
 }
 
 const CHECK_TEXT: Record<JobCheck["id"], { label: string; fix: string }> = {
+  "repository-access": { label: "Jenkins 의 저장소 읽기 권한", fix: "Jenkins 의 SSH 공개 키를 저장소 배포 키로 등록했는지 또는 job 의 저장소 자격이 맞는지 직접 확인해 주세요." },
   "param:ORBIT_DEPLOYMENT_ID": { label: "문자열 파라미터 ORBIT_DEPLOYMENT_ID", fix: "job 설정 '이 빌드는 매개변수가 있습니다'에 문자열 매개변수 ORBIT_DEPLOYMENT_ID 를 하나 추가해 주세요. Pipeline 이면 Jenkinsfile 에 넣고 한 번 빌드해 주세요." },
   "param:ORBIT_COMMIT": { label: "문자열 파라미터 ORBIT_COMMIT", fix: "job 설정 '이 빌드는 매개변수가 있습니다'에 문자열 매개변수 ORBIT_COMMIT 을 하나 추가해 주세요. Pipeline 이면 Jenkinsfile 에 넣고 한 번 빌드해 주세요." },
   "git:ORBIT_COMMIT": { label: "빌드가 ORBIT_COMMIT 커밋을 받음(Git)", fix: "Git Branch Specifier 를 ${ORBIT_COMMIT} 으로(Pipeline 은 checkout 의 branches 에 params.ORBIT_COMMIT) 바꿔 주세요. 안 하면 배포 결과가 '빌드 커밋 확인 못 함'이 돼요." },
@@ -85,6 +86,7 @@ export type CheckLine = { id: JobCheck["id"]; label: string; state: string; tone
 export function checkLines(checks: readonly JobCheck[]): CheckLine[] {
   return checks.map((c) => {
     const t = CHECK_TEXT[c.id] ?? { label: c.id, fix: "" };
+    if (c.id === "repository-access") return { id: c.id, label: t.label, state: "확인 불가 - job 설정 조회로는 저장소 접근을 확인할 수 없어요", tone: "warn", fix: t.fix, required: false };
     const tone = c.status === "ok" ? "ok" : c.status === "off" ? "muted" : c.required && c.status === "missing" ? "bad" : "warn";
     const note = c.status === "unknown" ? " - Pipeline 스크립트·글롭은 Orbit 이 해석하지 않아 직접 확인해 주세요" : c.status === "off" ? " - artifact 칸을 비웠어요" : "";
     return { id: c.id, label: t.label, state: STATUS_TEXT[c.status] + note, tone, fix: c.status === "missing" || c.status === "unknown" ? t.fix : null, required: c.required };

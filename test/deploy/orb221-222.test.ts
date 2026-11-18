@@ -47,13 +47,13 @@ function jenkinsOf(xml: string, artifact: string | null = "orbit-deploy.json"): 
 test("ORB-221 안내의 Pipeline 예시(첫 빌드 뒤 설정)는 Orbit job 확인을 통과한다 - 스크립트는 해석하지 않으니 권장 조건은 '못 봄'", async () => {
   const r = await jenkinsOf(pipelineXml(true)).inspect();
   assert.match(r.config.hash, /^sha256:/);
-  assert.deepEqual(r.checks.map((c) => [c.id, c.status]), [["param:ORBIT_DEPLOYMENT_ID", "ok"], ["param:ORBIT_COMMIT", "ok"], ["git:ORBIT_COMMIT", "unknown"], ["artifact", "unknown"]]);
+  assert.deepEqual(r.checks.map((c) => [c.id, c.status]), [["param:ORBIT_DEPLOYMENT_ID", "ok"], ["param:ORBIT_COMMIT", "ok"], ["git:ORBIT_COMMIT", "unknown"], ["artifact", "unknown"], ["repository-access", "unknown"]]);
   assert.equal((await jenkinsOf(pipelineXml(true)).config()).hash, r.config.hash, "config() 는 같은 지문");
 });
 
 test("ORB-221 안내의 Freestyle 순서로 만든 설정도 통과하고, 안내에 Branch Specifier·매개변수·보관 단계가 다 있다", async () => {
   const r = await jenkinsOf(freestyleXml).inspect();
-  assert.ok(r.checks.every((c) => c.status === "ok"), JSON.stringify(r.checks));
+  assert.deepEqual(r.checks.map(c => c.status), ["ok", "ok", "ok", "ok", "unknown"]);
   const steps = FREESTYLE_STEPS.join("\n");
   for (const must of ["ORBIT_DEPLOYMENT_ID", "ORBIT_COMMIT", "${ORBIT_COMMIT}", "Archive the artifacts"]) assert.ok(steps.includes(must), must);
 });
@@ -75,13 +75,13 @@ test("ORB-221 첫 빌드 전 Pipeline 처럼 필수 조건이 여럿 빠지면 �
 test("ORB-221 권장 조건은 확인 실패로 만들지 않는다 - Git 이 ORBIT_COMMIT 을 안 쓰면 '빠짐' 경고, 저장소 Jenkinsfile 이면 '못 봄', artifact 칸이 비면 '쓰지 않음'", async () => {
   const noGit = freestyleXml.replace("${ORBIT_COMMIT}", "*/main");
   const r = await jenkinsOf(noGit, null).inspect();
-  assert.deepEqual(r.checks.map((c) => c.status), ["ok", "ok", "missing", "off"]);
-  assert.deepEqual(checkLines(r.checks).map((l) => l.tone), ["ok", "ok", "warn", "muted"]);
+  assert.deepEqual(r.checks.map((c) => c.status), ["ok", "ok", "missing", "off", "unknown"]);
+  assert.deepEqual(checkLines(r.checks).map((l) => l.tone), ["ok", "ok", "warn", "muted", "warn"]);
   const scm = `<flow-definition><properties>${PARAMS}</properties><definition class="org.jenkinsci.plugins.workflow.cps.CpsScmFlowDefinition" plugin="workflow-cps"><scriptPath>Jenkinsfile</scriptPath></definition></flow-definition>`;
-  assert.deepEqual(jobChecks(scm, { artifact: "orbit-deploy.json" }).map((c) => c.status), ["ok", "ok", "unknown", "unknown"]);
+  assert.deepEqual(jobChecks(scm, { artifact: "orbit-deploy.json" }).map((c) => c.status), ["ok", "ok", "unknown", "unknown", "unknown"]);
   // Codex 1차 반례: 스크립트에 파라미터 선언만 있고 checkout 없음, 보관은 주석에만 — 거짓 "됨"을 내지 않는다.
   const fake = pipelineXml(true).replace(/<script>[\s\S]*<\/script>/, `<script>${esc("pipeline { agent any\n parameters { string(name: 'ORBIT_COMMIT') }\n stages { stage('x') { steps { sh 'echo $ORBIT_COMMIT' /* archiveArtifacts 'orbit-deploy.json' */ } } } }")}</script>`);
-  assert.deepEqual(jobChecks(fake, { artifact: "orbit-deploy.json" }).slice(2).map((c) => c.status), ["unknown", "unknown"]);
+  assert.deepEqual(jobChecks(fake, { artifact: "orbit-deploy.json" }).slice(2).map((c) => c.status), ["unknown", "unknown", "unknown"]);
   // Freestyle: ORBIT_COMMIT 글자가 빌드 명령에만 있고 Branch Specifier 는 main → 빠짐. 다른 파일을 보관 → 빠짐, 글롭 → 못 봄.
   const echoOnly = freestyleXml.replace("${ORBIT_COMMIT}", "*/main").replace("./deploy.sh", "echo $ORBIT_COMMIT");
   assert.equal(jobChecks(echoOnly, { artifact: null })[2]!.status, "missing");
