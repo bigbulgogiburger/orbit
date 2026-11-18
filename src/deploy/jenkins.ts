@@ -2,7 +2,7 @@ import type { DeploymentConnection, Target, Deployment, HttpReply, JobCheck } fr
 import { jobDefinition, type JobConfig } from "./job-config.ts";
 import { fail, hash, jobPath } from "./store.ts";
 import { OrbitError } from "../core/errors.ts";
-import { consoleTail, failureKind } from "./failure.ts";
+import { failureKind } from "./failure.ts";
 const json = (s: string): Record<string, unknown> => { try { const v: unknown = JSON.parse(s); if (v && typeof v === "object" && !Array.isArray(v)) return v as Record<string, unknown>; } catch { /* fixed error */ } return fail("JENKINS_RESPONSE_INVALID"); };
 const STRING_PARAM = /<hudson\.model\.StringParameterDefinition(?:\s[^>]*)?>([\s\S]*?)<\/hudson\.model\.StringParameterDefinition>/g;
 /**
@@ -44,14 +44,12 @@ export class Jenkins {
   private connection: DeploymentConnection;
   private target: Target;
   private auth: string;
-  constructor(connection: DeploymentConnection, target: Target, auth: string, privateValues: readonly string[] = []) { this.connection = connection; this.target = target; this.auth = auth; this.privateValues = privateValues; }
-  private privateValues: readonly string[];
+  constructor(connection: DeploymentConnection, target: Target, auth: string) { this.connection = connection; this.target = target; this.auth = auth; }
   private async failureConsole(d: Deployment): Promise<void> {
     try {
       const r = await this.request("GET", jobPath(this.target) + "/" + d.buildNumber + "/consoleText");
       if (r.status !== 200 || Buffer.byteLength(r.body, "utf8") > 256 * 1024) return;
-      const console = consoleTail(r.body, [...this.privateValues, this.auth, this.target.endpoint]);
-      if (console) d.failure = { kind: failureKind(console), console };
+      d.failure = { kind: failureKind(r.body) };
     } catch { /* Optional evidence must never replace the observed build outcome. */ }
   }
   async request(method: "GET" | "POST", path: string, body?: string, beforeSend?: () => void) {

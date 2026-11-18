@@ -36,7 +36,7 @@ export type Deployment = {
   appVerification: string;
   jenkinsBuildUrl?: string;
   repositoryKeysUrl?: string;
-  failure?: { kind: import("./failure.ts").FailureKind; console: string };
+  failure?: { kind: import("./failure.ts").FailureKind };
   jobIdentity?: string;
   transportIdentity?: string;
   lockReleased?: { by: string; at: string };

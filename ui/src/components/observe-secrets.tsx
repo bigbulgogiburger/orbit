@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -28,20 +28,26 @@ function SecretEditor({ sourceId, field, present, ready, reload }: {
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const pending = useRef(false);
   const path = `/api/observe/sources/${enc(sourceId)}/secret`;
   const ask = secretDeleteConfirm(labels[field]);
   const save = async () => {
+    if(pending.current||!ready)return;
+    pending.current=true;
+    setSaved(false);
     const secret = value;
     setValue("");
     setBusy(true);
     setError("");
     try {
       await api("PUT", path, { field, value: secret });
+      setSaved(true);
       setEditing(false);
       reload();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "저장하지 못했어요");
-    } finally { setBusy(false); }
+    } catch {
+      setError("저장하지 못했어요 - 시크릿 저장소 상태를 확인한 뒤 다시 입력해 주세요");
+    } finally { pending.current=false; setBusy(false); }
   };
   return (
     <div className="min-w-0 space-y-2 text-sm">
@@ -52,7 +58,7 @@ function SecretEditor({ sourceId, field, present, ready, reload }: {
         </Tone>
         {!editing && (
           <Button type="button" variant="ghost" size="sm" disabled={!ready}
-            onClick={() => { setError(""); setEditing(true); }}>
+            onClick={() => { setError(""); setSaved(false); setEditing(true); }}>
             {present !== false ? "바꾸기" : "넣기"}
           </Button>
         )}
@@ -89,6 +95,7 @@ function SecretEditor({ sourceId, field, present, ready, reload }: {
         </form>
       )}
       {error && <p role="alert" className="break-words text-destructive">{error}</p>}
+      {saved && <p role="status" className="text-xs text-muted-foreground">저장했어요</p>}
     </div>
   );
 }

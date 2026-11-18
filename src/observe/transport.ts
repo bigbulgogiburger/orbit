@@ -11,7 +11,7 @@ import { bad, integer, remote, sourceLabel, word } from "./commands.ts";
 import { askpass, privateDirectory, protectKey, removePrivate } from "./credentials.ts";
 import { getSource, owner, saveSource, sshHostIdentity } from "./store.ts";
 import type { CredentialSnapshot } from "./secrets.ts";
-import { maskJournal } from "./group.ts";
+import { boundedLines, logPrefix, maskJournal, MAX_LOG_BYTES } from "./group.ts";
 import type { Source } from "./types.ts";
 import type { Template } from "./types.ts";
 import { CLOUD_CLI, fillSlots, hasProfile, KEY_ENV, parseOutput, parseOutputPage, requireTemplate, templateHash, type SlotValues } from "./template.ts";
@@ -21,7 +21,8 @@ import { CLI_TEXT, CliProblemError, type CliProblemCode, isGuidedCli, loginFaile
 export type Tool = (cli: string, args: string[], o: { cwd: string; env: Record<string, string>; timeoutSec: number; maxBytes: number }) => Promise<ArgvResult>;
 const tools = new WeakMap<App, Tool>();
 export const injectTool = (app: App, tool: Tool): void => { tools.set(app, tool); };
-const invoke = (app: App, cli: string, args: string[], env: Record<string, string>, cwd = app.home): Promise<ArgvResult> => (tools.get(app) ?? runArgv)(cli, args, { cwd, env, timeoutSec: 20, maxBytes: 256 * 1024 });
+const MAX_READ = 256 * 1024;
+const invoke = (app: App, cli: string, args: string[], env: Record<string, string>, cwd = app.home): Promise<ArgvResult> => (tools.get(app) ?? runArgv)(cli, args, { cwd, env, timeoutSec: 20, maxBytes: MAX_READ });
 // 따옴표 값(닫는 따옴표가 없으면 줄 끝까지) · 줄 안 공백 · 구분자(= : => (Ruby), 값이 [ 로 시작하는 목록(Go 의 헤더 map)이면 [ 는 열쇠 쪽).
 const DQ = '"(?:\\\\(?:[^\\r\\n]|(?=\\r?$))|[^"\\\\\\r\\n])*(?:"|(?=\\r?$))';
 const SQ = '\'(?:\\\\(?:[^\\r\\n]|(?=\\r?$))|[^\'\\\\\\r\\n])*(?:\'|(?=\\r?$))';
@@ -123,7 +124,7 @@ const HOST_UNCONFIRMED = "못 읽음 - 서버 지문을 먼저 확인하세요";
 const HOST_UNCONFIRMED_OLD = "못 읽음 — 서버 지문을 먼저 확인하세요";
 /** 원격 명령을 띄운 직후의 사실(ORB-250) — 행동 결과가 "실행 안 함·실패·모름" 을 나누는 데만 쓴다. 서버 말은 가린 첫 줄만. */
 export type SshLaunch = { started: boolean; exitCode: number | "unknown"; timedOut: boolean; truncated: boolean; note: boolean; line: string };
-export async function sshRead(app: App, s: Source, words: string[], credentials: CredentialSnapshot, acceptedExit: number[] = [0], beforeLaunch?: () => void, onDisplay?: (text: string) => void, onLaunch?: (l: SshLaunch) => void): Promise<string> {
+export async function sshRead(app: App, s: Source, words: string[], credentials: CredentialSnapshot, acceptedExit: number[] = [0], beforeLaunch?: () => void, onDisplay?: (text: string) => void, onLaunch?: (l: SshLaunch) => void, onPrefix?: (since: string) => void): Promise<string> {
   if (s.connection.kind !== "ssh") return bad();
   if (!s.hostKey) throw new OrbitError("HOLD", HOST_UNCONFIRMED);
   const t = s.connection.target;
@@ -176,9 +177,25 @@ export async function sshRead(app: App, s: Source, words: string[], credentials:
       onLaunch({ started: r.started, exitCode: r.exitCode, timedOut: r.timedOut, truncated: r.truncated, note: Boolean(r.note), line });
     }
     // systemctl status uses 3 for a stopped service; that is diagnostic data, not an unreadable source.
-    checked(acceptedExit.includes(Number(r.exitCode)) ? { ...r, exitCode: 0 } : r, "ssh", true, s.connection.sshPath);
     const stderr = withoutSshNotices(r.stderr);
-    const output = r.stdout + (stderr ? `\n${stderr}` : "");
+    let output: string;
+    const logKind = s.connection.log.kind;
+    if (onPrefix && (r.truncated || Buffer.byteLength(r.stdout, "utf8") + Buffer.byteLength(stderr, "utf8") + (stderr ? 1 : 0) > MAX_LOG_BYTES) &&
+      r.started && r.exitCode === 0 && !r.timedOut && !r.note &&
+      logKind !== "tail" && (words[0] === "journalctl" || (words[0] === "docker" && words[1] === "logs"))) {
+      checked({ ...r, truncated: false }, "ssh", true, s.connection.sshPath);
+      // runArgv caps stdout bytes and stderr characters separately. Merge only verified timestamp prefixes.
+      const prefix = logPrefix([
+        { text: r.stdout, capped: r.truncated && r.bytes.length >= MAX_READ },
+        { text: stderr, capped: r.truncated && r.stderr.length >= MAX_READ },
+      ], logKind, s.cursor.since);
+      output = prefix.text;
+      onPrefix(prefix.since);
+    } else {
+      checked(acceptedExit.includes(Number(r.exitCode)) ? { ...r, exitCode: 0 } : r, "ssh", true, s.connection.sshPath);
+      output = r.stdout + (stderr ? `\n${stderr}` : "");
+    }
+    if (onPrefix) boundedLines(output); // Source log limits apply before masking, including uncapped pages.
     const display: string[] = [];
     const mask = (text: string) => safeLog(text, values, onDisplay ? text => { display.push(text); } : undefined);
     const canonical = words[0] === "journalctl" ? maskJournal(output, mask) : mask(output);

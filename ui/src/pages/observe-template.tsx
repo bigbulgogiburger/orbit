@@ -260,7 +260,7 @@ function DraftWorkspace({ sourceId, draftId, isOwner, refresh }: { sourceId: str
 }
 
 export function ObserveTemplatePage({ sourceId, draftId }: { sourceId: string; draftId?: string | null }) {
-  const sources = useApi<{ sources: Source[]; cliGuides?: CliGuides }>("/api/observe/sources");
+  const sources = useApi<{ sources: Source[]; skipped?: number; cliGuides?: CliGuides }>("/api/observe/sources");
   const q = useApi<{ templates: Template[]; cliGuides?: CliGuides }>(`/api/observe/sources/${enc(sourceId)}/templates`);
   const session = useStore(sessionStore);
   const isOwner = session?.person.role === "owner";
@@ -269,11 +269,13 @@ export function ObserveTemplatePage({ sourceId, draftId }: { sourceId: string; d
   if (sources.error) return <ErrorState error={sources.error} onRetry={sources.reload} />;
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!sources.data || !q.data) return <PageSkeleton />;
+  const skipped = !!sources.data.skipped && <Notice tone="warn">설정을 읽지 못한 소스 {sources.data.skipped}개는 목록에서 건너뛰었어요.</Notice>;
   const source = sources.data.sources.find((s) => s.id === sourceId);
-  if (!source || source.connection.kind !== "cli-template") return <EmptyState title="명령 템플릿 소스를 찾지 못했어요" action={<a href="#/observe">모니터링 소스 목록</a>} />;
+  if (!source || source.connection.kind !== "cli-template") return <div className="space-y-6">{skipped}<EmptyState title="명령 템플릿 소스를 찾지 못했어요" action={<a href="#/observe">모니터링 소스 목록</a>} /></div>;
   const guides = q.data.cliGuides ?? sources.data.cliGuides;
   return <div className="space-y-6">
     <PageHeader title={`${source.name} · ${CLOUD_NAMES[source.connection.cloud ?? ""] ?? "클라우드"} 읽기 명령 템플릿`} description="대화 → 제안 → 카드 적용 → 시험 읽기 → 켜기" actions={<a href="#/observe" className="text-sm text-primary hover:underline">모니터링 소스 목록</a>} />
+    {skipped}
     <Notice>사람이 카드를 적용하기 전에는 실행하지 않아요. 시험을 통과한 뒤 사람이 켜야 정기적으로 읽어요.</Notice>
     <ReadOnlyCloudHelp guides={guides} platform={session?.platform} />
     {draftId && <DraftWorkspace key={draftId} sourceId={sourceId} draftId={draftId} isOwner={isOwner} refresh={refresh} />}

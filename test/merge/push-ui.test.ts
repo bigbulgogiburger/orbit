@@ -27,7 +27,8 @@ test("ORB-199-화면: merge 전(보류·통과)에는 push 버튼이 없고, mer
   assert.equal(canShowPush(gate({ blockers: [{ code: "ALREADY_MERGED", message: "x" }], mergedRecord: { targetRef: "refs/heads/main", newOid: H("e"), at: "t" } }), null), true);
   assert.equal(canShowPush(gate(), merged), true);
   assert.equal(canShowPush(undefined, null), false);
-  assert.match(SRC, /\{canShowPush\(g, last\) && <PushBox base=\{base\} projectId=\{g\.projectId\} \/>\}/);
+  // 추가 props는 허용하되 이 표시 조건과 API 범위는 유지한다. 실제 렌더는 orb355-async-ui.test.ts에서도 검증한다.
+  assert.match(SRC, /\{canShowPush\(g, last\) && <PushBox\b[^>]*\bbase=\{base\}[^>]*\bprojectId=\{g\.projectId\}[^>]*\/>\}/);
 });
 
 test("ORB-199-화면: [push] 는 서버 미리 보기가 ready 일 때만, 본문은 viewHash 하나 - 거절·이미 올라감·모름은 못 보낸다", () => {

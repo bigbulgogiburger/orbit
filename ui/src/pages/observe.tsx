@@ -51,6 +51,7 @@ export type Source = {
   reading?: boolean;
   diagnosisReady?: { ok: boolean; reason?: string };
   status: string;
+  catchingUp?: boolean;
   problem: string | null;
   lastReadAt: string | null;
   /** 마지막 '연결·읽기 확인' 성공(ORB-259) — 에러는 모으지 않는다. */
@@ -705,7 +706,7 @@ function SourceSettings({ source, reload }: {
 const NOTE_CLASS = "whitespace-pre-wrap break-words text-xs text-pretty";
 
 export function ObservePage() {
-  const q = useApi<{ sources: Source[]; cliGuides?: CliGuides }>("/api/observe/sources");
+  const q = useApi<{ sources: Source[]; skipped?: number; cliGuides?: CliGuides }>("/api/observe/sources");
   const vault = useApi<VaultStatus>("/api/vault/status");
   const session = useStore(sessionStore);
   const isOwner = session?.person.role === "owner";
@@ -732,6 +733,9 @@ export function ObservePage() {
           vault={vault.data} guides={q.data.cliGuides} onNotice={setAddNotice} /> : undefined}
       />
       {addNotice && <Notice tone="warn">{addNotice}</Notice>}
+      {!!q.data.skipped && <Notice tone="warn">
+        설정을 읽지 못한 소스 {q.data.skipped}개는 목록에서 건너뛰었어요.
+      </Notice>}
       <Notice>
         SSH 는 지문을 확인한 서버만 읽어요.
         AWS CloudWatch 는 읽기만 하고 배포 권한은 없어요.

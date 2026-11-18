@@ -6,6 +6,7 @@ import { heldToast, nextSteps, splitCode, type NextStep } from "./plain.ts";
 /** 원천 표지 — '읽었어요' 는 정기 읽기가 한 번이라도 됐을 때만(확인(probe)은 에러를 모으지 않는다). */
 export const SOURCE_STATE: Record<string, StateMeta> = {
   ok: { sym: "✓", text: "읽었어요", tone: "ok" },
+  catchingUp: { sym: "↻", text: "밀린 로그 따라잡는 중", tone: "info" },
   checked: { sym: "✓", text: "연결 확인됨", tone: "ok" },
   unreadable: { sym: "✕", text: "못 읽음", tone: "warn" },
   stopped: { sym: "⏸", text: "멈춤", tone: "warn" },
@@ -13,7 +14,8 @@ export const SOURCE_STATE: Record<string, StateMeta> = {
   budget: { sym: "⏸", text: "멈춤(예산)", tone: "warn" },
   new: { sym: "·", text: "아직 안 읽음", tone: "muted" },
 };
-export function sourceState(s: { status: string; lastReadAt: string | null; problem?: string | null }): string {
+export function sourceState(s: { status: string; lastReadAt: string | null; problem?: string | null; catchingUp?: boolean }): string {
+  if (s.status === "ok" && s.catchingUp) return "catchingUp";
   if (s.status === "unreadable" && splitCode(s.problem ?? "").code?.startsWith("BUDGET_")) return "budget";
   return s.status === "ok" && !s.lastReadAt ? "checked" : s.status;
 }

@@ -22,8 +22,8 @@ export const iso = (v: unknown): string => {
   if (typeof v !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(v) || !Number.isFinite(Date.parse(v))) return bad();
   return v;
 };
-/** systemd 252 는 ISO 그대로를 못 읽어 읽기가 멈췄다(ORB-182). 초를 내리므로 놓치는 줄이 없고, 겹친 줄은 seen 이 거른다. */
-const journalSince = (v: unknown): string => `${iso(v).slice(0, 19).replace("T", " ")} UTC`;
+/** systemd 날짜 문법으로 바꾸되 밀리초 경계를 보존한다. 겹친 줄은 seen 이 거른다. */
+const journalSince = (v: unknown): string => `${iso(v).replace("T", " ").replace(/Z$/, "")} UTC`;
 const path = (v: unknown): string => word(v, /^\/[A-Za-z0-9_./-]{1,399}$/, "서버 파일 절대 경로");
 /** AI can name a fixed operation, never a shell program or flags. All remote words are quoted, including constants. */
 const READ_KEYS: Record<string, string[]> = { journalctl: ["service", "since"], "docker-logs": ["container", "since"], tail: ["path", "lines"], "systemctl-status": ["service"], df: [], free: [], uptime: [], "docker-ps": [], ps: [], "cpu-stat": [], "memory-info": [], "disk-usage": [] };

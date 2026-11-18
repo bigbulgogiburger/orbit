@@ -108,7 +108,7 @@ export const AUDIT_ACTION: Record<string, string> = {
   "observe.template.enable": "모니터링 명령 템플릿 켬",
   "observe.template.disable": "모니터링 명령 템플릿 끔",
   "observe.action-result": "모니터링 행동 결과",
-  "observe.tick-failed": "모니터링 소스 읽기 실패",
+  "observe.tick-failed": "모니터링 소스 처리 실패",
   "person.add": "사람 추가",
   "project.create": "프로젝트 만듦",
   "project.update": "프로젝트 고침",

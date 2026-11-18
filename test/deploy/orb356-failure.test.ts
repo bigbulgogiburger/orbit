@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
-import { failureKind, consoleTail, deployKeySettings } from "../../src/deploy/failure.ts";
+import { failureKind, deployKeySettings } from "../../src/deploy/failure.ts";
 import { failureHelp } from "../../ui/src/lib/deploy-text.ts";
 import { execute } from "../../src/deploy/operations.ts";
-import { deployment } from "../../src/deploy/store.ts";
-import { all } from "../../src/core/db.ts";
+import { deployment, deployments, record } from "../../src/deploy/store.ts";
+import { all, run } from "../../src/core/db.ts";
 import { world, TOKEN } from "./helpers.ts";
-import { cleanup } from "../web/helpers.ts";
+import { cleanup, client, login, serve } from "../web/helpers.ts";
 import { git } from "../../src/runner/git.ts";
 after(cleanup);
 
@@ -17,7 +17,7 @@ test("ORB-356 deploy-key links only use known hosted repository paths, never URL
   for (const url of ["https://selfhost.example/team/app", "javascript:alert(1)", "https://github.com/team/app?token=secret", "https://github.com/team/app/other"]) assert.equal(deployKeySettings(url), null);
 });
 
-for (const line of ["Permission denied (publickey)", "fatal: Authentication failed", "Repository not found", "fatal: unable to access: The requested URL returned error: 403"])
+for (const line of ["Permission denied (publickey)", "fatal: Authentication failed for 'https://example.test/app'", "Repository not found", "fatal: Could not read from remote repository.", "fatal: unable to access 'https://example.test/app': The requested URL returned error: 403"])
   test("ORB-356 repository failure: " + line, () => {
     assert.equal(failureKind(line), "repository-access");
     const help = failureHelp("JENKINS_FAILURE", failureKind(line));
@@ -33,23 +33,60 @@ test("ORB-356 authentication/job/script are distinct; unknown is not invented", 
   assert.match(failureHelp("JOB_NOT_FOUND")!.cause, /job/);
   assert.equal(failureHelp("BUILD_UNKNOWN"), null);
 });
-test("ORB-356 console masks before taking bounded last 40 lines", () => {
-  const raw = ["first", "-----BEGIN PRIVATE KEY-----", ...Array(45).fill("private-material"), "-----END PRIVATE KEY-----",
-    TOKEN, Buffer.from("jenkins-user:" + TOKEN).toString("base64"), "password=unknown-secret cookie=session-value csrf=csrf-value",
-    "https://user:pw@private.example/repo?token=x", "git@private.example:team/repo.git", "192.168.2.3 /var/lib/jenkins/workspace/app C:\\secret\\repo",
-    ...Array.from({ length: 35 }, (_, i) => "line " + i), "Permission denied (publickey)"].join("\n");
-  const tail = consoleTail(raw, [TOKEN, "jenkins-user", Buffer.from("jenkins-user:" + TOKEN).toString("base64")]);
-  for (const secret of ["first", "private-material", TOKEN, "unknown-secret", "session-value", "csrf-value", "private.example", "192.168.2.3", "/var/lib", "C:\\secret"])
-    assert.equal(tail.includes(secret), false, secret);
-  assert.ok(tail.split("\n").length <= 40);
-  assert.ok(tail.length <= 12000);
-  assert.match(tail, /Permission denied/);
-  assert.equal(consoleTail("x".repeat(256 * 1024 + 1), []), "");
-  assert.equal(consoleTail("password:\nmultiline-secret", []), "");
-  assert.doesNotMatch(consoleTail("host fd00::1234", []), /fd00/);
-  assert.equal(consoleTail("x".repeat(13000) + "\nPermission denied (publickey)", []), "[긴 줄 가림]\nPermission denied (publickey)");
+test("RG repository access requires the git error line itself, never checkout context", () => {
+  for (const operation of ["git fetch origin", "git clone https://example.test/app"]) {
+    assert.equal(failureKind(operation + "\nfatal: unable to access: The requested URL returned error: 403\nERROR: script returned exit code 128"), "repository-access");
+  }
+  // A preceding git command is not repository-error evidence by itself.
+  assert.equal(failureKind("git clone https://example.test/app\nCloning into 'app'...\nremote: HTTP 403\nERROR: script returned exit code 128"), "build-script");
+  for (const log of [
+    "curl: (22) The requested URL returned error: 403\nERROR: script returned exit code 22",
+    "git fetch origin\n[Pipeline] stage\n[Pipeline] { (Verify app)\ncurl: (22) The requested URL returned error: 403\nERROR: script returned exit code 22",
+    "git clone https://example.test/app\n+ npm run verify\nHTTP 403\nProcess exited with code 1",
+    "+ git fetch origin\n[Pipeline] httpRequest\nResponse Code: HTTP/1.1 403 Forbidden\nERROR: script returned exit code 1",
+    "git fetch origin\nAuthentication failed for API request\nERROR: script returned exit code 1",
+  ]) assert.equal(failureKind(log), "build-script", log);
+  assert.equal(failureKind("HTTP 403"), "build-script");
 });
-test("ORB-356 failure console is classified, persisted only after masking, and never reposted", async () => {
+
+test("RG non-git HTTP 403 remains build-script without a shell exit marker", () => {
+  for (const log of [
+    "+ git fetch origin\n[Pipeline] httpRequest\nResponse Code: HTTP/1.1 403 Forbidden",
+    "curl: (22) The requested URL returned error: 403",
+  ]) assert.equal(failureKind(log), "build-script", log);
+});
+
+test("RH git access failures require an authentication or permission cause on the same line", () => {
+  for (const cause of ["The requested URL returned error: 401", "The requested URL returned error: 403", "401 Unauthorized", "HTTP/1.1 403 Forbidden", "Authentication failed", "Permission denied"]) {
+    assert.equal(failureKind(`fatal: unable to access 'https://example.test/app': ${cause}`), "repository-access", cause);
+  }
+  for (const cause of ["Could not resolve host: example.test", "SSL certificate problem: certificate has expired",
+    "Could not resolve host: 403.Authentication.example.test", "SSL certificate problem: Permission CA 401 certificate has expired"]) {
+    for (const suffix of ["", "\nERROR: script returned exit code 128", "\nAuthentication failed for API request"]) {
+      assert.equal(failureKind(`fatal: unable to access 'https://example.test/app': ${cause}${suffix}`), "build-script", cause + suffix);
+    }
+    assert.equal(failureKind(`fatal: unable to access 'https://example.test/403/Authentication/Permission': ${cause}`), "build-script");
+  }
+});
+
+test("RH2 a quote inside the repository URL does not hide git's 403 on the same line", () => {
+  assert.equal(failureKind("fatal: unable to access 'http://127.0.0.1:8080/team's-app.git/': The requested URL returned error: 403"), "repository-access");
+  assert.equal(failureKind("fatal: unable to access 'http://127.0.0.1:8080/team's-app.git/': Could not resolve host: x"), "build-script");
+  // A quoted value inside the cause is not the cause: TLS file permission stays build-script.
+  assert.equal(failureKind("fatal: unable to access 'https://h/r.git/': error setting certificate file: '/etc/ssl/c.pem': Permission denied"), "build-script");
+  assert.equal(failureKind("fatal: unable to access 'https://h/r.git/': Could not resolve host: h' : 403"), "build-script");
+});
+
+test("RH2 a 256 KiB console line of repeated git prefixes is classified in linear time", () => {
+  assert.equal(failureKind("Build step 'Execute shell' marked build as failure"), "build-script");
+  for (const line of ["fatal: unable to access '".repeat(10082), "fatal: unable to access ''".repeat(10000), "Build step ".repeat(23000)]) {
+    const started = performance.now();
+    failureKind(line);
+    assert.ok(performance.now() - started < 1000, `${line.length} chars took too long`);
+  }
+});
+
+test("ORB-356 failure console is classified in memory, only kind is persisted, and never reposted", async () => {
   const w = await world();
   try {
     git(w.repo.dir, ["remote", "add", "origin", "git@github.com:team/app.git"]);
@@ -58,17 +95,32 @@ test("ORB-356 failure console is classified, persisted only after masking, and n
     const transport = { open: async (...args: Parameters<typeof w.transport.open>) => {
       const c = await w.transport.open(...args);
       return { ...c, request: async (...request: Parameters<typeof c.request>) => {
-        if (request[1].endsWith("/42/consoleText")) { reads++; return { status: 200, body: "token=" + TOKEN + "\nhttps://secret.example/repo\nPermission denied (publickey)" }; }
+        if (request[1].endsWith("/42/consoleText")) { reads++; return { status: 200, body: "job-only-opaque-value\ntoken=" + TOKEN + "\nhttps://secret.example/repo\nPermission denied (publickey)" }; }
         return c.request(...request);
       } };
     } };
     const d = await execute(w.app, a.id, w.owner.id, { version: a.version, seenViewHash: a.viewHash }, () => {}, transport);
     assert.equal(d.status, "failed"); assert.equal(d.reason, "JENKINS_FAILURE");
-    assert.equal(d.failure?.kind, "repository-access"); assert.equal(reads, 1); assert.equal(w.state.posts, 1);
+    assert.deepEqual(d.failure, { kind: "repository-access" }); assert.equal(reads, 1); assert.equal(w.state.posts, 1);
     assert.equal(d.repositoryKeysUrl, "https://github.com/team/app/settings/keys");
     assert.deepEqual(deployment(w.app, d.id).failure, d.failure);
     const publicData = JSON.stringify([d, ...["deployments", "audit", "events", "runs"].map(t => all(w.app.db, "SELECT * FROM " + t))]);
     assert.equal(publicData.includes(TOKEN), false); assert.equal(publicData.includes("secret.example"), false);
+    assert.equal(publicData.includes("job-only-opaque-value"), false);
+    assert.equal(publicData.includes("Permission denied"), false);
+    const legacy = { ...d, failure: { kind: "repository-access", console: "job-only-opaque-value" } };
+    run(w.app.db, "UPDATE deployments SET data=? WHERE id=?", JSON.stringify(legacy), d.id);
+    assert.deepEqual(deployment(w.app, d.id).failure, { kind: "repository-access" });
+    assert.deepEqual(deployments(w.app, d.projectId)[0]!.failure, { kind: "repository-access" });
+    const ws = await serve(w.app);
+    const c = client(ws, await login(w.app, ws, w.owner.id));
+    for (const path of [`/api/deploy/deployments/${d.id}`, `/api/deploy/deployments?projectId=${d.projectId}`]) {
+      const response = await c.get(path);
+      assert.equal(response.status, 200);
+      assert.doesNotMatch(JSON.stringify(response.json), /job-only-opaque-value|console/);
+    }
+    record(w.app, legacy as typeof d);
+    assert.doesNotMatch(JSON.stringify(all(w.app.db, "SELECT data FROM deployments")), /job-only-opaque-value|console/);
   } finally { await w.close(); }
 });
 for (const reply of ["throw", "large", "404"])

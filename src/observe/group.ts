@@ -26,6 +26,8 @@ export function normalize(s: string): string {
 export type ErrorPiece = {
   fingerprint: string;
   eventKey: string;
+  /** Stable cursor identity even when the next page completes this line's stack. */
+  cursorKey?: string;
   message: string;
   snippet: string;
   /** Masked display copy; never used for fingerprints, matching or cursors. */
@@ -35,6 +37,51 @@ export type ErrorPiece = {
 };
 // Only Docker's --timestamps prefix belongs to the transport.
 const LOG_TIME = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?(?:Z|[+-]\d{2}:?\d{2}))\s+/;
+// Bound merged SSH log text in bytes; the transport retains stdout/stderr separately.
+export const MAX_LOG_BYTES = 512 * 1024;
+/** Only complete, chronological timestamped records can move a capped SSH read forward. */
+export function logPrefix(streams: { text: string; capped: boolean }[], kind: "journalctl" | "docker-logs", since: string): { text: string; since: string } {
+  const pages = streams.filter(s => s.text).map(stream => {
+    const raw = stream.text;
+    let capped = stream.capped || !raw.endsWith("\n");
+    const end = raw.lastIndexOf("\n");
+    if (end < 0) throw new OrbitError("HOLD", "못 읽음 - 잘린 로그의 줄 경계를 확인하지 못했어요");
+    // Parse only what one page can hold: a record past the byte bound must not block the records before it.
+    const whole = raw.slice(0, end).split(/\r?\n/);
+    let take = 0;
+    for (let bytes = 0; take < whole.length; take++) {
+      bytes += Buffer.byteLength(whole[take]!, "utf8") + 1;
+      if (bytes > MAX_LOG_BYTES) break;
+    }
+    if (take < whole.length) capped = true;
+    let last = -Infinity;
+    const lines = whole.slice(0, take).map(line => {
+      const record = kind === "journalctl" ? journalRecord(line) : null;
+      const stamp = kind === "journalctl" ? record?.stamp : LOG_TIME.exec(line)?.[1];
+      const at = stamp === undefined ? NaN : kind === "journalctl" ? Number(BigInt(stamp) / 1000n) : Date.parse(stamp);
+      if (!Number.isFinite(at) || at > 8.64e15 || at < last) throw new OrbitError("HOLD", "못 읽음 - 잘린 로그의 시각과 순서를 확인하지 못했어요");
+      last = at;
+      return { line, at };
+    });
+    return { lines, last, capped };
+  });
+  // Stop at the earliest capped stream. The other stream may already contain later records.
+  const last = Math.min(...pages.filter(p => p.capped).map(p => p.last));
+  const lines = pages.flatMap(p => p.lines).filter(l => l.at <= last).sort((a, b) => a.at - b.at);
+  const kept: typeof lines = [];
+  let bytes = 0;
+  for (const line of lines) {
+    const size = Buffer.byteLength(line.line, "utf8") + 1;
+    if (bytes + size > MAX_LOG_BYTES) break;
+    kept.push(line);
+    bytes += size;
+  }
+  const at = kept.at(-1)?.at;
+  if (at === undefined || at <= Date.parse(since)) throw new OrbitError("HOLD", "못 읽음 - 잘린 로그의 커서가 나아가지 않아요");
+  const text = kept.map(l => l.line).join("\n") + "\n";
+  boundedLines(text); // Apply parsing bounds to the selected chronological prefix.
+  return { text, since: new Date(at).toISOString() };
+}
 /** User regex runs off the daemon thread. A runaway regex kills this bounded worker and makes the source unreadable. */
 async function customMatches(lines: string[], pattern: string): Promise<number[]> {
   if (!pattern) return [];
@@ -45,9 +92,10 @@ async function customMatches(lines: string[], pattern: string): Promise<number[]
     w.once("error", () => { clearTimeout(timer); reject(new OrbitError("HOLD", "에러 정규식 처리 실패")); });
   });
 }
-function boundedLines(raw: string): string[] {
+export function boundedLines(raw: string): string[] {
+  if (Buffer.byteLength(raw, "utf8") > MAX_LOG_BYTES) throw new OrbitError("HOLD", "로그 바이트 상한을 넘었어요 → 못 읽음");
   const lines = raw.split(/\r?\n/);
-  if (lines.length > 4000 || lines.some((l) => l.length > 16_000)) throw new OrbitError("HOLD", "로그 줄 상한을 넘었어요 → 못 읽음");
+  if (lines.some((l) => l.length > 16_000)) throw new OrbitError("HOLD", "로그 줄 상한을 넘었어요 → 못 읽음");
   return lines;
 }
 type MessageLine = { body: string; identity: string; at?: string };
@@ -87,7 +135,7 @@ export function maskJournal(raw: string, mask: (s: string) => string): string {
   }).join("\n");
 }
 /** The one source-format boundary for both default and user error matching. */
-function messageLines(raw: string, source: Source, display = false): MessageLine[] {
+function messageLines(raw: string, source: Source, bounded = false): MessageLine[] {
   let kind: string;
   switch (source.connection.kind) {
     case "ssh": kind = source.connection.log.kind; break;
@@ -95,8 +143,8 @@ function messageLines(raw: string, source: Source, display = false): MessageLine
     case "cli-template": kind = "cli-template"; break;
     default: throw new OrbitError("HOLD", "모르는 소스 종류 - 못 읽음");
   }
-  // Canonical input owns the limits. The display copy may include characters it stripped.
-  const split = display ? (text: string) => text.split(/\r?\n/) : boundedLines;
+  // SSH bounds the original page; masking and display rendering may expand it.
+  const split = bounded ? (text: string) => text.split(/\r?\n/) : boundedLines;
   const lines = split(raw).flatMap(line => {
     if (kind === "journalctl") {
       const record = journalRecord(line);
@@ -105,7 +153,9 @@ function messageLines(raw: string, source: Source, display = false): MessageLine
         const message = record.message;
         const time = record.stamp ? Number(BigInt(record.stamp) / 1000n) : NaN;
         const at = Number.isFinite(time) && time <= 8.64e15 ? new Date(time).toISOString() : undefined;
-        return split(message).map(body => ({ body,
+        const bodies = split(message);
+        if (bodies.length > 4000) throw new OrbitError("HOLD", "로그 메시지 줄 상한을 넘었어요 → 못 읽음");
+        return bodies.map(body => ({ body,
           identity: `${record.stamp ?? ""}\n${body}`, ...(at ? { at } : {}) }));
       }
     }
@@ -114,7 +164,7 @@ function messageLines(raw: string, source: Source, display = false): MessageLine
     return [{ body: stamped ? line.slice(stamped[0].length) : line, identity: line,
       ...(Number.isFinite(time) ? { at: new Date(time).toISOString() } : {}) }];
   });
-  if (lines.length > 4000) throw new OrbitError("HOLD", "로그 줄 상한을 넘었어요 → 못 읽음");
+  if (!bounded && lines.reduce((bytes, line) => bytes + Buffer.byteLength(line.body, "utf8") + 1, 0) > MAX_LOG_BYTES) throw new OrbitError("HOLD", "로그 바이트 상한을 넘었어요 → 못 읽음");
   return lines;
 }
 const SERVER_KEYS = new Set(["node", "host", "hostname", "instance", "server", "pod", "container", "pid",
@@ -151,6 +201,7 @@ function piecesFrom(lines: MessageLine[], custom: Set<number>, display?: Message
       fingerprint: hash(`${normalize(groupingText(line))}\n${normalize(stack)}`),
       // Keep the full precision timestamp in identity, not in grouping.
       eventKey: hash(`${lines[i]!.identity}\n${stack}`),
+      ...(lines[i]!.at ? { cursorKey: hash(lines[i]!.identity) } : {}),
       message,
       snippet,
       ...(displayMessage.search(UNSAFE_WORK_TEXT) >= 0 ? { displayMessage } : {}),
@@ -161,8 +212,9 @@ function piecesFrom(lines: MessageLine[], custom: Set<number>, display?: Message
   }
   return found;
 }
-export async function errorsIn(raw: string, source: Source, displayRaw?: string): Promise<ErrorPiece[]> {
-  const lines = messageLines(raw, source);
+/** bounded is only for SSH text whose original page was checked before masking. */
+export async function errorsIn(raw: string, source: Source, displayRaw?: string, bounded = false): Promise<ErrorPiece[]> {
+  const lines = messageLines(raw, source, bounded);
   const bodies = lines.map(line => line.body);
   return piecesFrom(lines, new Set(await customMatches(bodies, source.errorPattern)), displayRaw === undefined ? undefined : messageLines(displayRaw, source, true));
 }

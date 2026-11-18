@@ -206,7 +206,7 @@ export function Section({
         <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-5 pt-4 pb-3">
           <div className="min-w-0 flex-[1_1_14rem]">
             {title && (
-              <h2 id={id} className="text-[15px] font-semibold">
+              <h2 id={id} tabIndex={id ? -1 : undefined} className="text-[15px] font-semibold">
                 {title}
               </h2>
             )}
@@ -451,6 +451,8 @@ export function ActionButton<T, F = undefined>({
   className,
   danger,
   blocked,
+  busyLabel = "처리 중…",
+  onBusyChange,
 }: {
   onAct: (frozen: F) => Promise<T>;
   freeze?: () => F;
@@ -474,12 +476,15 @@ export function ActionButton<T, F = undefined>({
   danger?: boolean;
   /** 확인창이 "지금은 할 수 없어요" 를 말할 때 — 실행 단추 없이 「닫기」만(ORB-251, J-33). 서버 거절을 일부러 부르지 않는다. */
   blocked?: boolean;
+  busyLabel?: string;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   installActionInput();
   // 다른 탭에서 로그인이 바뀐 옛 탭(ORB-245)이면 어떤 실행 단추도 — 이미 열린 확인창의 실행까지 — 끈다(화면 fail-closed, api 도 막는다).
   const sessionChanged = useStore(sessionChangeStore) !== null;
   const off = disabled === true || sessionChanged;
   const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ text: string; tone: ToastTone; steps?: NextStep[] } | null>(null);
   const [asking, setAsking] = useState(false);
   const [frozen, setFrozen] = useState<{ v: F } | null>(null);
   const whyRef = useRef<string | null>(null);
@@ -501,21 +506,28 @@ export function ActionButton<T, F = undefined>({
     running.current = true;
     const restore = returnFocus.current;
     setBusy(true);
+    setResult(null);
+    onBusyChange?.(true);
     try {
       const r = await onAct(v);
       if (ok) {
         const m = typeof ok === "function" ? ok(r) : ok;
+        setResult(typeof m === "string" ? { text: m, tone: "ok" } : m);
         if (typeof m === "string") toast(m, "ok");
         else if (m.action) toast(m.text, m.tone, m.action);
         else toast(m.text, m.tone);
       }
+      else setResult({ text: "요청을 마쳤어요", tone: "info" });
       after?.(r);
     } catch (e) {
       // 버전 충돌(409)에만 「새로 읽기」 — HOLD·업무 거절은 사유 코드의 다음 길(ORB-292, 앞서 ORB-256 은 모든 409).
       failToast(e);
+      const view = errorView(e instanceof Error ? e : new Error("요청을 마치지 못했어요 - 다시 시도해 주세요"));
+      setResult({ text: view.text, tone: "bad", steps: view.steps });
     } finally {
       running.current = false;
       setBusy(false);
+      onBusyChange?.(false);
       // after 의 화면 갱신이 반영된 다음 프레임에 복원한다(숫자 지연 없음).
       if (restore) requestAnimationFrame(() => restore());
     }
@@ -529,7 +541,7 @@ export function ActionButton<T, F = undefined>({
         disabled={off}
         aria-disabled={busy || undefined}
         title={sessionChanged ? SESSION_CHANGED_REASON : title}
-        aria-describedby={why ? whyId : undefined}
+        aria-describedby={why ? whyId : busy || result ? `${whyId}-result` : undefined}
         className={cn("aria-disabled:pointer-events-none aria-disabled:opacity-50", className)}
         aria-busy={busy || undefined}
         onClick={(e) => {
@@ -540,10 +552,14 @@ export function ActionButton<T, F = undefined>({
           setAsking(true);
         }}
       >
-        {busy && <Loader2 className="animate-spin" />}
-        {children}
+        {busy && <Loader2 className="animate-spin motion-reduce:animate-none" />}
+        {busy ? busyLabel : children}
       </Button>
       <Why id={whyId} why={why} className="basis-full" />
+      {(busy || result) && <p id={`${whyId}-result`} role={result?.tone === "bad" ? "alert" : "status"} className={cn("basis-full text-xs text-pretty", result?.tone === "bad" ? "text-destructive" : "text-muted-foreground")}>
+        {busy ? busyLabel : result?.text}
+        {!busy && result?.steps ? result.steps.map((step) => <a key={step.href} href={step.href} className="ml-2 underline">{step.text}</a>) : null}
+      </p>}
       {confirm && (
         <AlertDialog
           open={asking}

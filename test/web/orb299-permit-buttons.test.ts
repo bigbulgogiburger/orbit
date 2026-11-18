@@ -16,9 +16,9 @@ function buttonWith(src: string, marker: string): string {
   assert.notEqual(start, -1, `'${marker}' 앞에 ActionButton 이 없다`);
   return src.slice(start, at + marker.length);
 }
-/** 그 단추가 `disabled={<why> !== null}` 로 꺼지고, 같은 파일에 `<Why why={<why>}` 가 있고, why 가 권한 판정(usePermit/permit.why)에서 나온다. */
+/** 그 단추가 `disabled={<why> !== null}`(저장 중 잠금 `saving || ` 만 앞에 허용, #355) 로 꺼지고, 같은 파일에 `<Why why={<why>}` 가 있고, why 가 권한 판정(usePermit/permit.why)에서 나온다. */
 function gated(src: string, marker: string, why: string, def: RegExp): void {
-  assert.match(buttonWith(src, marker), new RegExp(`disabled=\\{${why} !== null\\}`), `'${marker}' 단추가 권한 이유(${why})로 꺼지지 않는다`);
+  assert.match(buttonWith(src, marker), new RegExp(`disabled=\\{(?:saving \\|\\| )?${why} !== null\\}`), `'${marker}' 단추가 권한 이유(${why})로 꺼지지 않는다`);
   assert.match(src, new RegExp(`<Why (id="[^"]+" )?why=\\{${why}\\}`), `'${why}' 이유 줄이 화면에 없다`);
   assert.match(src, def, `'${why}' 가 서버와 같은 권한 판정에서 나오지 않는다`);
 }

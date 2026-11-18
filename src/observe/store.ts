@@ -54,8 +54,11 @@ export function saveSource(app: App, s: Source): void {
   app.bus.emit("observe", { id: s.id, projectId: s.projectId });
 }
 export function listSources(app: App, projectId?: string): Source[] {
+  return listSourceIds(app, projectId).map(id => getSource(app, id));
+}
+export function listSourceIds(app: App, projectId?: string): string[] {
   ensureObserve(app);
-  return all<{ id: string }>(app.db, `SELECT id FROM observe_sources ${projectId ? "WHERE project_id = ?" : ""} ORDER BY id LIMIT 500`, ...(projectId ? [projectId] : [])).map((r) => getSource(app, r.id));
+  return all<{ id: string }>(app.db, `SELECT id FROM observe_sources ${projectId !== undefined ? "WHERE project_id = ?" : ""} ORDER BY id LIMIT 500`, ...(projectId !== undefined ? [projectId] : [])).map(r => r.id);
 }
 export async function addSource(app: App, input: Record<string, unknown>, personId: string): Promise<Source> {
   owner(app, personId); // credentials and arbitrary egress are host-wide configuration

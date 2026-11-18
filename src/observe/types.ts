@@ -30,6 +30,7 @@ export type Source = {
   id: string; projectId: string; name: string; agentId: string; autoDiagnose: boolean; connection: Connection; errorPattern: string;
   cursor: Cursor; hostKey: { key: string; fingerprint: string } | null; pendingHost: { key: string; fingerprint: string } | null;
   lastReadAt: string | null; lastAttemptAt: string | null; status: "new" | "ok" | "unreadable" | "stopped"; problem: string | null;
+  catchingUp?: boolean;
   /** 마지막 '연결·읽기 확인'(probe) 성공 시각(ORB-259) — 에러를 모으지 않으니 lastReadAt 과 따로 둔다. 옛 행은 없음. */
   lastProbeAt?: string | null;
   /** SSH 수치 감시. 원문 대신 백분율과 연속 초과 시작 시각만 남긴다(ORB-346). */

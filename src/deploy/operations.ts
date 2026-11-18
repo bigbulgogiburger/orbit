@@ -3,7 +3,6 @@ import { all, inTx, one, run, tx } from "../core/db.ts";
 import { audit } from "../core/audit.ts";
 import { assertActive, shutdownSignal } from "../core/drain.ts";
 import { OrbitError } from "../core/errors.ts";
-import { secretValues } from "../runner/secrets.ts";
 import { applyApproval, getApproval } from "../approvals/approvals.ts";
 import { endRun, startRun } from "../org/runs.ts";
 import { approve, admission, cardStale, finalGit, gitSnapshot, intentOf, issueCard } from "./card.ts";
@@ -26,7 +25,7 @@ async function client(app: App, t: Target, transport: DeploymentTransport, expec
     assertTransportIdentity(app,t,identity);
     return raw.request(method,path,auth,body,()=>{beforeSend?.();assertTransportIdentity(app,t,identity);}); // GUARD:deploy-r3-send-bind
   }};
-  return { connection, identity, api: new Jenkins(connection, t, c.authorization, [...c.values, ...secretValues(app.env)]) };
+  return { connection, identity, api: new Jenkins(connection, t, c.authorization) };
 }
 /** 대상 확인 때 고정한 job 정의와 지금이 같아야 한다 — 다르면 바뀐 칸 이름과 다음 길을 담아 막는다(ORB-232). */
 function sameJobConfig(t: Target, now: JobConfig): void {

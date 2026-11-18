@@ -1,10 +1,12 @@
-import { OrbitError } from "../../core/errors.ts";
-import { canApprove } from "../../org/projects.ts";
+import { OrbitError, oneOfValue, text } from "../../core/errors.ts";
+import { canApprove, getProject } from "../../org/projects.ts";
 import { getWork } from "../../org/work.ts";
 import { getAgent } from "../../org/agents.ts";
 import { unattendedAdmission } from "../../heartbeat/gates.ts";
 import { routeAgent } from "../../observe/group.ts";
-import { actionsFor, addSource, cliGuides, clearSourceSecret, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionOf, executionsFor, getSource, incidentFor, listSources, nextReadAt, proposeAction, readSource, removeSource, scanHost, setAction, setSourceSecret, sourcePresence } from "../../observe/index.ts";
+import { bad, iso, obj, word } from "../../observe/commands.ts";
+import { listSources } from "../../observe/store.ts";
+import { actionsFor, addSource, cliGuides, clearSourceSecret, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionOf, executionsFor, getSource, incidentFor, listSourceIds, nextReadAt, proposeAction, readSource, removeSource, scanHost, setAction, setSourceSecret, sourcePresence } from "../../observe/index.ts";
 import { connectSource, sourceReading } from "../../observe/index.ts";
 import { estopState } from "../../heartbeat/index.ts";
 import { type Ctx, route } from "../router.ts";
@@ -14,12 +16,38 @@ function approve(c: Ctx, projectId: string): void {
 }
 route("GET", "/api/observe/sources", async ({ app, query }) => {
   const sources = [];
+  let skipped = 0;
+  const projectId = query.has("projectId") ? word(query.get("projectId")) : undefined;
   // Native vault reads can launch PowerShell; keep the list bounded to one child at a time.
   // 모두 멈춤 중이면 정기 읽기를 돌리지 않는다 — '다음 정기 읽기: 곧' 대신 멈춤으로 보이게(ORB-291 S08)
   const paused = estopState(app.home).on;
-  for (const s of listSources(app, query.get("projectId") ?? undefined)) sources.push({ ...(await sourcePresence(app, s)), nextReadAt: paused ? null : nextReadAt(app, s), readPaused: paused, reading: sourceReading(app, s.id), assignment: routeAgent(app, s.projectId, s.agentId), diagnosisReady: diagnosisReady(app, s.agentId) });
+  for (const id of listSourceIds(app, projectId)) {
+    try {
+      const s = getSource(app, id);
+      // getSource reparses the connection; validate the other fields before spreading a stored row.
+      if (word(s.id) !== id || (projectId !== undefined && s.projectId !== projectId)) bad();
+      getProject(app, word(s.projectId));
+      if (getAgent(app, word(s.agentId)).projectId !== s.projectId) bad();
+      s.name = text(s.name, "소스 이름", { max: 80 });
+      oneOfValue(s.status, ["new", "ok", "unreadable", "stopped"], "소스 상태");
+      if (typeof s.autoDiagnose !== "boolean" || (s.catchingUp !== undefined && typeof s.catchingUp !== "boolean")) bad();
+      if (s.problem !== null) text(s.problem, "소스 문제", { max: 8000 });
+      for (const at of [s.lastReadAt, s.lastAttemptAt, s.lastProbeAt]) if (at !== undefined && at !== null) iso(at);
+      for (const host of [s.hostKey, s.pendingHost]) if (host !== null) {
+        const key = obj(host);
+        text(key.key, "서버 키", { max: 16000 });
+        text(key.fingerprint, "서버 지문", { max: 200 });
+      }
+      if (typeof s.errorPattern !== "string" || s.errorPattern.length > 256) bad("에러 정규식");
+      try { new RegExp(s.errorPattern); } catch { bad("에러 정규식"); }
+      const presence = await sourcePresence(app, s);
+      sources.push({ ...presence, nextReadAt: paused ? null : nextReadAt(app, s), readPaused: paused, reading: sourceReading(app, s.id), assignment: routeAgent(app, s.projectId, s.agentId), diagnosisReady: diagnosisReady(app, s.agentId) });
+    } catch { skipped++; } // No damaged settings or raw exception text crosses the list boundary.
+  }
+  // A later vault lookup can yield after earlier rows were collected. Recheck all identities without awaiting.
+  const live = new Set(listSourceIds(app, projectId));
   // cliGuides: the one table of official install links and login commands (cli-guide.ts) — the screen never hardcodes them.
-  return { sources, cliGuides: cliGuides() };
+  return { sources: sources.filter(s => live.has(s.id)), skipped, cliGuides: cliGuides() };
 });
 route("POST", "/api/observe/sources", (c) => addSource(c.app, c.body, c.person.id));
 route("PATCH", "/api/observe/sources/:id", (c) => configureSsh(c.app, c.params.id!, c.body, c.person.id));

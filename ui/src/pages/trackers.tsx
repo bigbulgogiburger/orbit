@@ -3,7 +3,7 @@
 // GitLab 주소가 이 PC 밖 평문 http 면 '평문 http 허용'을 켠 트래커만 가져온다 — 켜졌으면 경고, 꺼진 채 http 면 "막힘"을 늘 보인다.
 // GitLab '기능 확인'(ORB-16)은 버전·API 판과 기능별 사용 가능 여부를 읽기만 해서 본다 — 모르는 것은 '모름'으로 두고, 옛 판이면 git 범위 경로만이라고 알린다.
 // 바깥 변경(PR·MR, ORB-5)은 트래커 줄 안에서 받는다 — 그 저장소의 것만, 읽기만(components/host-changes.tsx).
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { CloudDownload, ExternalLink, LockOpen, MessageSquarePlus, Plus, Stethoscope, Ticket, Trash2 } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -184,25 +184,33 @@ function KindBadge({ kind }: { kind: string }) {
 }
 
 type VaultStatus = { ok: true; backend: string } | { ok: false; reason: string };
-function SecretEditor({ t, field, onChange }: { t: Tracker; field: "token" | "email"; onChange: () => void }) {
+function SecretEditor({ t, field, onChange, onBusyChange }: { t: Tracker; field: "token" | "email"; onChange: () => void; onBusyChange:(busy:boolean)=>void }) {
   const id = useId();
+  const pending = useRef(false);
+  const [busy,setBusy] = useState(false);
+  const [result,setResult] = useState("");
+  const [error,setError] = useState("");
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState("");
   const present = field === "token" ? t.tokenPresent : t.emailPresent;
   const label = field === "token" ? "토큰" : "이메일";
   return <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
     <span>{label}</span>{present === null ? <Tone tone="bad" title="OS 자격 증명 저장소에서 이 항목을 읽지 못했어요 - 위의 시크릿 저장소 상태를 확인하세요"><span aria-hidden="true">?</span> 확인 불가</Tone> : <Tone tone={present ? "ok" : "warn"}><span aria-hidden="true">{present ? "✓" : "!"}</span> {present ? "있음" : "없음"}</Tone>}
-    {!editing ? <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>{present === false ? "넣기" : "바꾸기"}</Button> : <form className="flex w-full min-w-0 flex-wrap gap-2" onSubmit={async (e) => {
+    {!editing ? <Button type="button" variant="ghost" size="sm" onClick={() => {setEditing(true);setResult("");setError("");}}>{present === false ? "넣기" : "바꾸기"}</Button> : <form className="flex w-full min-w-0 flex-wrap gap-2" onSubmit={async (e) => {
       e.preventDefault();
+      if(pending.current)return;
+      pending.current=true;setBusy(true);onBusyChange(true);setError("");setResult("");
       const secret = value;
       setValue("");
-      try { await api("PUT", `/api/trackers/${enc(t.id)}/secret`, { field, value: secret }); setEditing(false); onChange(); }
-      catch (err) { toast(err instanceof Error ? err.message : "저장하지 못했어요", "bad"); }
+      try { await api("PUT", `/api/trackers/${enc(t.id)}/secret`, { field, value: secret }); setEditing(false); setResult("저장했어요. 다음: 연결 확인"); onChange(); }
+      catch { setError("저장하지 못했어요 - 시크릿 저장소 상태를 확인한 뒤 다시 입력해 주세요"); }
+      finally { pending.current=false;setBusy(false);onBusyChange(false); }
     }}>
       <label className="sr-only" htmlFor={id}>{label} 새 값</label><Input id={id} type="password" autoComplete="new-password" required value={value} onChange={(e) => setValue(e.target.value)} className="min-w-0 flex-1 basis-40" autoFocus />
-      <Button type="submit" size="sm">저장</Button><Button type="button" variant="ghost" size="sm" onClick={() => { setEditing(false); setValue(""); }}>취소</Button>
+      <Button type="submit" size="sm" disabled={busy}>{busy?"저장 중…":"저장"}</Button><Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => { setEditing(false); setValue(""); }}>취소</Button>
     </form>}
-    {present !== false && <SecretDelete what={`트래커 ${label}`} onAct={() => del(`/api/trackers/${enc(t.id)}/secret?field=${field}`)} after={onChange} />}
+    {!busy&&present !== false && <SecretDelete what={`트래커 ${label}`} onAct={() => del(`/api/trackers/${enc(t.id)}/secret?field=${field}`)} after={onChange} />}
+    {result&&<p role="status" className="basis-full">{result}</p>}{error&&<p role="alert" className="basis-full text-destructive">{error}</p>}
   </div>;
 }
 
@@ -265,6 +273,7 @@ function SecretDelete({ what, onAct, after }: { what: string; onAct: () => Promi
 function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: string; onChange: () => void }) {
   // 뗀 직후 하위 칸이 지워진 트래커를 다시 읽어 404 나지 않게, 지우기 전에 먼저 내린다.
   const [leaving, setLeaving] = useState(false);
+  const [saving,setSaving] = useState(false);
   // 서버와 같은 판정(ORB-299 J-28): 떼기·평문 http 바꾸기는 프로젝트 관리(mustManage), 지금 가져오기·연결 확인은 결정 권한(mustApprove)
   const permit = usePermit();
   const manageWhy = permit.why("manage", t.projectId);
@@ -306,7 +315,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
       {t.kind === "jira" && t.config.jql && <p className="text-xs break-words text-muted-foreground">JQL: <code>{t.config.jql}</code></p>}
       {t.kind !== "jira" && !leaving && <HostChanges trackerId={t.id} kind={t.kind} projectId={t.projectId} onChange={onChange} />}
       <div className="flex flex-wrap items-center gap-2">
-        {t.auth === "token" && <div className="w-full min-w-0 space-y-1"><p className="text-xs text-muted-foreground">OS 자격 증명 저장소 · 전체 owner 만 바꿀 수 있어요</p><SecretEditor t={t} field="token" onChange={onChange} />{t.kind === "jira" && <SecretEditor t={t} field="email" onChange={onChange} />}</div>}
+        {t.auth === "token" && <fieldset disabled={saving} className="w-full min-w-0 space-y-1"><p className="text-xs text-muted-foreground">OS 자격 증명 저장소 · 전체 owner 만 바꿀 수 있어요</p><SecretEditor t={t} field="token" onChange={onChange} onBusyChange={setSaving} />{t.kind === "jira" && <SecretEditor t={t} field="email" onChange={onChange} onBusyChange={setSaving} />}</fieldset>}
         {t.auth === "env" && (
           <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
             토큰 이름 <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[11px]">{t.tokenEnv ?? "없음(공개 프로젝트)"}</code>
@@ -351,7 +360,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
             size="sm"
             variant="secondary"
             className="rounded-full"
-            disabled={decideWhy !== null}
+            busyLabel="읽는 중…" disabled={saving || decideWhy !== null} disabledReason={saving?"비밀 저장 중… 끝나면 연결을 확인할 수 있어요":decideWhy}
             onAct={() => post<SyncResult>(`/api/trackers/${enc(t.id)}/sync`, {})}
             ok={(r) => (r.status === "ok" ? `가져왔어요 - ${r.message}` : { text: `${RESULT[r.status]?.text ?? r.status}: ${r.message}`, tone: toastTone(RESULT[r.status]?.tone ?? "bad") })}
             after={onChange}
@@ -363,7 +372,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
               size="sm"
               variant="ghost"
               className="rounded-full"
-              disabled={decideWhy !== null}
+              busyLabel="읽는 중…" disabled={saving || decideWhy !== null} disabledReason={saving?"비밀 저장 중… 끝나면 연결을 확인할 수 있어요":decideWhy}
               onAct={() => post<GitLabProbe>(`/api/trackers/${enc(t.id)}/probe`, {})}
               ok={(r) => `확인했어요 - API ${r.apiVersion === "unknown" ? "모름" : r.apiVersion}${r.gitRangeOnly === true ? " · git 범위 경로만" : ""}`}
               after={onChange}
@@ -372,7 +381,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
             </ActionButton>
           )}
           {t.kind !== "gitlab" && (
-            <ActionButton size="sm" variant="ghost" className="rounded-full" disabled={decideWhy !== null} onAct={() => post<{ ok: boolean; message: string }>(`/api/trackers/${enc(t.id)}/probe`, {})} ok={(r) => (r.ok ? r.message : { text: r.message, tone: "bad" })} after={onChange}>
+            <ActionButton size="sm" variant="ghost" className="rounded-full" busyLabel="읽는 중…" disabled={saving || decideWhy !== null} disabledReason={saving?"비밀 저장 중… 끝나면 연결을 확인할 수 있어요":decideWhy} onAct={() => post<{ ok: boolean; message: string }>(`/api/trackers/${enc(t.id)}/probe`, {})} ok={(r) => (r.ok ? r.message : { text: r.message, tone: "bad" })} after={onChange}>
               <Stethoscope /> 연결 확인
             </ActionButton>
           )}

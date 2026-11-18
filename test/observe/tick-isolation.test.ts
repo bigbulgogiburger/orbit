@@ -15,7 +15,7 @@ import { endRun, startRun } from "../../src/org/runs.ts";
 
 after(cleanup);
 async function world() {
-  let time = Date.parse("2026-11-18T00:00:00Z");
+  let time = Date.now();
   const app = memApp({ now: () => new Date(time), vault: createMemoryVault() });
   const owner = addPerson(app, { name: "owner" }, "test");
   const project = createProject(app, { name: "isolated tick" }, "test");
@@ -51,7 +51,7 @@ test("ORB-346 queued source deletion cannot prevent the next source from being r
   try { await entered; await removeSource(w.app, w.sources[1]!.id, w.owner.id); }
   finally { release(); }
   const result = await ticking;
-  assert.deepEqual(w.calls, ["first", "third"]);
+  assert.deepEqual(w.calls, ["first", "third"], JSON.stringify(result.map(s => ({ id: s.id, status: s.status, problem: s.problem }))));
   assert.deepEqual(result.map(s => s.id), [w.sources[0]!.id, w.sources[2]!.id]);
   assert.equal(getSource(w.app, w.sources[2]!.id).status, "ok");
 });
@@ -178,4 +178,56 @@ test("unreadable source deletion retains owner, request protection, busy guard a
   assert.equal((await c.del(`/api/observe/sources/${bad.id}`)).status, 200);
   assert.equal(await w.app.vault.get(`observe/${bad.id}/password`), null);
   assert.equal(((await c.get("/api/observe/sources")).json as { sources: unknown[] }).sources.length, 2);
+});
+
+test("ORB-352 source listing skips corrupt JSON, unknown connections and missing agents without leaking settings", async () => {
+  const w = await world();
+  w.sources[0]!.errorPattern = "a\nb"; // A valid RegExp accepted by addSource must remain listable.
+  saveSource(w.app, w.sources[0]!);
+  for (const data of ["{private-broken-json", JSON.stringify({ ...w.sources[1], connection: { kind: "private-unknown" } }), JSON.stringify({ ...w.sources[1], agentId: "private-missing-agent" }),
+    ...[{ name: { private: "private-name" } }, { connection: null }, { projectId: 123 }, { projectId: w.sources[1]!.projectId + "-other" },
+      { status: {} }, { problem: {} }, { hostKey: { fingerprint: {} } }, { errorPattern: {} }, { errorPattern: "[" }].map(patch => JSON.stringify({ ...w.sources[1], ...patch })),
+  ]) {
+    run(w.app.db, "UPDATE observe_sources SET data = ? WHERE id = ?", data, w.sources[1]!.id);
+    const ws = await serve(w.app); const c = client(ws, await login(w.app, ws, w.owner.id));
+    const response = await c.get("/api/observe/sources");
+    assert.equal(response.status, 200);
+    const body = response.json as { sources: { id: string; connection: { kind: string } }[]; skipped: number };
+    assert.deepEqual(body.sources.map(s => s.id), [w.sources[0]!.id, w.sources[2]!.id]);
+    assert.equal(body.skipped, 1);
+    assert.ok(body.sources.every(s => s.connection.kind === "ssh"));
+    assert.doesNotMatch(JSON.stringify(body), /private-|configError/);
+  }
+});
+
+test("ORB-352 deletion during vault lookup removes even already collected sources from the response", async () => {
+  const w = await world();
+  const first = w.sources[0]!;
+  const second = w.sources[1]!;
+  // Only the second source needs vault access. The first is already collected when it is deleted.
+  second.connection = { kind: "cloudwatch", region: "ap-northeast-2", group: "/fixture", pattern: "", auth: { kind: "keys" } };
+  saveSource(w.app, second);
+  const vaultGet = w.app.vault.get;
+  let removed = false;
+  w.app.vault.get = async ref => {
+    if (!removed) {
+      removed = true;
+      run(w.app.db, "DELETE FROM observe_sources WHERE id IN (?, ?)", first.id, second.id);
+    }
+    return vaultGet(ref);
+  };
+  const ws = await serve(w.app); const c = client(ws, await login(w.app, ws, w.owner.id));
+  const response = await c.get("/api/observe/sources");
+  assert.equal(response.status, 200);
+  assert.equal(removed, true);
+  assert.deepEqual((response.json as { sources: { id: string }[] }).sources.map(s => s.id), [w.sources[2]!.id]);
+});
+
+test("ORB-352 empty projectId is rejected and a specified project never lists another project", async () => {
+  const w = await world();
+  const ws = await serve(w.app); const c = client(ws, await login(w.app, ws, w.owner.id));
+  assert.equal((await c.get("/api/observe/sources?projectId=")).status, 400);
+  const response = await c.get("/api/observe/sources?projectId=missing-project");
+  assert.equal(response.status, 200);
+  assert.deepEqual((response.json as { sources: unknown[] }).sources, []);
 });

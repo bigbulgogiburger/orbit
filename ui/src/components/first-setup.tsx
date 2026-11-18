@@ -318,7 +318,7 @@ export function OperatingSetup() {
   const owner = useStore(sessionStore)?.person.role === "owner";
   const brains = useApi<unknown>("/api/brains");
   const project = dir.projects.find((p) => !p.archived && p.mode === "sm");
-  const sources = useApi<{ sources: { projectId: string; agentId: string }[] }>(project ? `/api/observe/sources?projectId=${enc(project.id)}` : null);
+  const sources = useApi<{ sources: { projectId: string; agentId: string }[]; skipped?: number }>(project ? `/api/observe/sources?projectId=${enc(project.id)}` : null);
   const lead = dir.agents.find((a) => a.projectId === project?.id && a.role === "lead" && a.status !== "retired");
   const ops = dir.agents.find((a) => a.projectId === project?.id && a.role === "ops" && a.reportsTo === lead?.id && a.status !== "retired");
   if (ops && sources.data?.sources.some((s) => s.agentId === ops.id)) return null;
@@ -326,6 +326,7 @@ export function OperatingSetup() {
   return (
     <section className="surface p-4 sm:p-5" aria-label="운영 시작 안내">
       <h2 className="mb-2 text-base font-semibold">운영 모니터링 시작하기</h2>
+      {!!sources.data?.skipped && <Notice tone="warn">설정을 읽지 못한 소스 {sources.data.skipped}개는 목록에서 건너뛰었어요.</Notice>}
       <Hint>저장소 없이 시작해요. 모델 연결 → 운영 프로젝트 → 리드 → 모니터링 에이전트 → 모니터링 소스 순서예요.</Hint>
       <Hint>모니터링 에이전트가 리드 아래에 있어야 새 이슈를 배정받을 수 있어요. 예산도 위임 전에 정해 주세요.</Hint>
       {!owner && <Hint>{OWNER_ONLY}</Hint>}
