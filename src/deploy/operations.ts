@@ -3,6 +3,7 @@ import { all, inTx, one, run, tx } from "../core/db.ts";
 import { audit } from "../core/audit.ts";
 import { assertActive, shutdownSignal } from "../core/drain.ts";
 import { OrbitError } from "../core/errors.ts";
+import { secretValues } from "../runner/secrets.ts";
 import { applyApproval, getApproval } from "../approvals/approvals.ts";
 import { endRun, startRun } from "../org/runs.ts";
 import { approve, admission, cardStale, finalGit, gitSnapshot, intentOf, issueCard } from "./card.ts";
@@ -25,7 +26,7 @@ async function client(app: App, t: Target, transport: DeploymentTransport, expec
     assertTransportIdentity(app,t,identity);
     return raw.request(method,path,auth,body,()=>{beforeSend?.();assertTransportIdentity(app,t,identity);}); // GUARD:deploy-r3-send-bind
   }};
-  return { connection, identity, api: new Jenkins(connection, t, c.authorization) };
+  return { connection, identity, api: new Jenkins(connection, t, c.authorization, [...c.values, ...secretValues(app.env)]) };
 }
 /** 대상 확인 때 고정한 job 정의와 지금이 같아야 한다 — 다르면 바뀐 칸 이름과 다음 길을 담아 막는다(ORB-232). */
 function sameJobConfig(t: Target, now: JobConfig): void {
@@ -120,6 +121,7 @@ export async function execute(app: App, approvalId: string, personId: string, se
       applyApproval(app, a.id, "person:" + personId);
       const r = startRun(app, { kind: "manual", projectId: t.projectId, refs: { deploy: true, approvalId, deploymentId: i.deploymentId, commit: i.commit, tree: i.tree }, leaseSec: 900 });
       const row: Deployment = { id: i.deploymentId, approvalId, projectId: t.projectId, targetId: t.id, runId: r.id, bootId: app.bootId, actor: "person:" + personId, cardId: a.cardId, version: a.version, viewHash: a.viewHash, targetHash: i.targetHash, jobIdentity: jobIdentity(t), transportIdentity:identity, attempts: 1, status: "reserved", reason: "ATTEMPT_RESERVED", queueId: null, buildNumber: null, createdAt: app.now().toISOString(), updatedAt: app.now().toISOString(), appVerification: "앱 검증 대기" };
+      if (i.repositoryKeysUrl) row.repositoryKeysUrl = i.repositoryKeysUrl;
       run(app.db, "INSERT INTO deployments VALUES (?,?,?,?,?,1,?)", row.id, a.id, a.cardId, a.version, t.id, JSON.stringify(row));
       owned = true;
       audit(app, row.actor, "deploy.consume", row.id, { approvalId, cardId: a.cardId, version: a.version, viewHash: a.viewHash, targetHash: i.targetHash, attempts: 1 });

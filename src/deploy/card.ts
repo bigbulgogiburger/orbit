@@ -5,7 +5,10 @@ import { OrbitError, text } from "../core/errors.ts";
 import { admit } from "../core/hooks.ts";
 import { approvalViewHash, issueApproval, registerApprovalKind, type Approval } from "../approvals/approvals.ts";
 import { canApprove, getProject } from "../org/projects.ts";
-import { gitAsync, tryGit, tryGitAsync } from "../runner/git.ts";
+import { commonDirAsync, gitAsync, tryGit, tryGitAsync } from "../runner/git.ts";
+import { storeFor } from "../runner/store.ts";
+import { readDeployEvidence } from "../runner/deploy-evidence.ts";
+import { deployKeySettings } from "./failure.ts";
 import { outputMasker } from "../runner/secrets.ts";
 import { credentials } from "./credentials.ts";
 import { assertTransportIdentity, ensureDeploy, fail, getTarget, hash, pinnedTransportIdentity, targetHash, only } from "./store.ts";
@@ -107,10 +110,19 @@ export async function issueCard(app: App, t: Target, input: Record<string, unkno
   if (!t.enabled || !t.configHash) fail("JOB_CONFIG_UNVERIFIED: 대상 확인을 먼저 해 주세요");
   const base = { projectId: t.projectId, root: text(input.root, "저장소"), branch: refPart(input.branch), remote: refPart(input.remote ?? "origin") };
   const git = await gitSnapshot(app, base);
+  const repo = getProject(app, t.projectId).repos.find(r => r.rootCommit === base.root)!;
+  let recorded: string;
+  try { recorded = await readDeployEvidence(storeFor(await commonDirAsync(repo.path)), { rootCommit: repo.rootCommit, localName: repo.name, hostUrl: null }, git.tree); }
+  catch { recorded = "Orbit 기록을 읽지 못했어요(미확인 자료, 승인 효력 없음)."; }
+  let repositoryKeysUrl: string | null = null;
+  try { const remoteUrl = await tryGitAsync(repo.path, ["remote", "get-url", base.remote]); if (remoteUrl.status === 0) repositoryKeysUrl = deployKeySettings(remoteUrl.stdout.trim()); }
+  catch { /* An unavailable optional settings link is not a deployment failure. */ }
   const c = await credentials(app, t.id);
   const identity=pinnedTransportIdentity(app,t,t.transportIdentity);
+  const extra = input.evidence === "검사·리뷰·머지 증거 미제공" ? undefined : input.evidence;
   const i: DeployIntent = { ...base, ...git, targetId: t.id, targetHash: targetHash(app, t), transportIdentity:identity, deploymentId: newId("dpl", app.now()),
-    parameters: parameters(t, input.parameters ?? {}), reason: text(input.reason, "이유", { max: 400 }), evidence: text(input.evidence ?? "검사·리뷰·머지 증거 미제공", "증거(미검증 자료)", { max: 1200 }) };
+    ...(repositoryKeysUrl ? { repositoryKeysUrl } : {}),
+    parameters: parameters(t, input.parameters ?? {}), reason: text(input.reason, "이유", { max: 400 }), evidence: recorded + "\n추가 자료: " + text(extra ?? "없음", "증거(미검증 자료)", { max: 1200 }) };
   i.parameters.ORBIT_DEPLOYMENT_ID = i.deploymentId; i.parameters.ORBIT_COMMIT = i.commit;
   const mask = outputMasker(c.tokenValues); // GUARD:deploy-r1-public-username
   const hasSecretValue = (value: unknown): boolean => typeof value === "string" ? mask(value) !== value :

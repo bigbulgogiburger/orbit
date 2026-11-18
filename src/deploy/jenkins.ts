@@ -2,6 +2,7 @@ import type { DeploymentConnection, Target, Deployment, HttpReply, JobCheck } fr
 import { jobDefinition, type JobConfig } from "./job-config.ts";
 import { fail, hash, jobPath } from "./store.ts";
 import { OrbitError } from "../core/errors.ts";
+import { consoleTail, failureKind } from "./failure.ts";
 const json = (s: string): Record<string, unknown> => { try { const v: unknown = JSON.parse(s); if (v && typeof v === "object" && !Array.isArray(v)) return v as Record<string, unknown>; } catch { /* fixed error */ } return fail("JENKINS_RESPONSE_INVALID"); };
 const STRING_PARAM = /<hudson\.model\.StringParameterDefinition(?:\s[^>]*)?>([\s\S]*?)<\/hudson\.model\.StringParameterDefinition>/g;
 /**
@@ -34,6 +35,7 @@ export function jobChecks(body: string, target: Pick<Target, "artifact">): JobCh
     param("ORBIT_COMMIT"),
     { id: "git:ORBIT_COMMIT", required: false, status: git() },
     { id: "artifact", required: false, status: target.artifact ? artifact(target.artifact) : "off" },
+    { id: "repository-access", required: false, status: "unknown" },
   ];
 }
 export class Jenkins {
@@ -42,7 +44,16 @@ export class Jenkins {
   private connection: DeploymentConnection;
   private target: Target;
   private auth: string;
-  constructor(connection: DeploymentConnection, target: Target, auth: string) { this.connection = connection; this.target = target; this.auth = auth; }
+  constructor(connection: DeploymentConnection, target: Target, auth: string, privateValues: readonly string[] = []) { this.connection = connection; this.target = target; this.auth = auth; this.privateValues = privateValues; }
+  private privateValues: readonly string[];
+  private async failureConsole(d: Deployment): Promise<void> {
+    try {
+      const r = await this.request("GET", jobPath(this.target) + "/" + d.buildNumber + "/consoleText");
+      if (r.status !== 200 || Buffer.byteLength(r.body, "utf8") > 256 * 1024) return;
+      const console = consoleTail(r.body, [...this.privateValues, this.auth, this.target.endpoint]);
+      if (console) d.failure = { kind: failureKind(console), console };
+    } catch { /* Optional evidence must never replace the observed build outcome. */ }
+  }
   async request(method: "GET" | "POST", path: string, body?: string, beforeSend?: () => void) {
     if (method === "GET" && (++this.gets > 120 || Date.now() - this.started > 600_000)) fail("POLL_LIMIT"); // GUARD:deploy-r2-poll-limit
     // GUARD:deploy-no-repost
@@ -63,6 +74,7 @@ export class Jenkins {
       let r: HttpReply;
       try { r = await this.request("GET", jobPath(this.target) + "/config.xml"); }
       catch (e) { if (e instanceof Error && e.message === "PERMISSION_DENIED_OR_TOKEN_REVOKED") return await this.parameterNames(); throw e; } // GUARD:orb235-unread
+      if (r.status === 404) fail("JOB_NOT_FOUND");
       const root = /^\s*(?:<\?xml[^>]*>\s*)?<(project|flow-definition|maven2-moduleset|org[.\w-]+)[\s>]/.exec(r.body)?.[1];
       if (r.status !== 200 || !root || !r.body.trimEnd().endsWith("</" + root + ">")) fail("JOB_CONFIG_UNVERIFIED");
       if (/<!DOCTYPE|<!ENTITY/i.test(r.body)) fail("JOB_CONFIG_UNVERIFIED");
@@ -71,7 +83,7 @@ export class Jenkins {
       const config = jobDefinition(r.body, root) ?? fail("JOB_CONFIG_UNVERIFIED");
       return { config: { ...config, legacy: hash(r.body) }, checks }; // ORB-297: 이전 판 지문과 견줄 몸 통째 해시
     } catch (e) { if (e instanceof OrbitError && e.code==="HOLD" && e.message.startsWith("TRANSPORT_IDENTITY_CHANGED:")) throw e;
-      if (e instanceof Error && /^(AUTH_REJECTED|PERMISSION_DENIED|RESERVED_PARAMETER)/.test(e.message)) throw e;
+      if (e instanceof Error && /^(AUTH_REJECTED|PERMISSION_DENIED|RESERVED_PARAMETER|JOB_NOT_FOUND)/.test(e.message)) throw e;
       if (!(e instanceof OrbitError) || e.message.startsWith("TRANSPORT_") || e.message === "HTTP_TIMEOUT") return fail("JENKINS_UNREACHABLE"); // GUARD:orb185-unreachable
       return fail("JOB_CONFIG_UNVERIFIED"); }
   }
@@ -81,6 +93,7 @@ export class Jenkins {
    */
   private async parameterNames(): Promise<{ config: JobConfig; checks: JobCheck[] }> {
     const r = await this.request("GET", jobPath(this.target) + "/api/json?" + new URLSearchParams({ tree: "property[parameterDefinitions[name]]" }));
+    if (r.status === 404) fail("JOB_NOT_FOUND");
     if (r.status !== 200) fail("JOB_CONFIG_UNVERIFIED");
     const props = json(r.body).property;
     if (!Array.isArray(props) || props.length > 100) fail("JOB_CONFIG_UNVERIFIED");
@@ -88,6 +101,7 @@ export class Jenkins {
     if (names.length > 200 || names.includes(null)) fail("JOB_CONFIG_UNVERIFIED");
     const param = (name: "ORBIT_DEPLOYMENT_ID" | "ORBIT_COMMIT"): JobCheck => ({ id: `param:${name}`, required: true, status: names.filter(n => n === name).length === 1 ? "ok" : "missing" });
     const checks: JobCheck[] = [param("ORBIT_DEPLOYMENT_ID"), param("ORBIT_COMMIT"), { id: "git:ORBIT_COMMIT", required: false, status: "unknown" }, { id: "artifact", required: false, status: this.target.artifact ? "unknown" : "off" }];
+    checks.push({ id: "repository-access", required: false, status: "unknown" });
     if (checks.some(c => c.required && c.status !== "ok")) throw new OrbitError("HOLD", "RESERVED_PARAMETER_UNDECLARED", { checks });
     return { config: { hash: hash(["unread", [...names as string[]].sort()]), parts: {}, unread: true }, checks };
   }
@@ -173,7 +187,9 @@ export class Jenkins {
         }
         if (b.building === true) { d.status = "running"; d.reason = "BUILD_RUNNING"; onProgress?.(); } // GUARD:orb317-running-reason — 대기열 이유(QUEUE_WAITING)를 남기지 않는다
         else {
-          if (b.result === "FAILURE" || b.result === "ABORTED") { d.status = b.result === "FAILURE" ? "failed" : "aborted"; d.reason = "JENKINS_" + String(b.result); return; }
+          // A remote loopback address behind an SSH tunnel is not a usable browser link.
+          if (this.target.transport.kind === "https") d.jenkinsBuildUrl = new URL(jobPath(this.target) + "/" + d.buildNumber + "/", this.target.endpoint).href;
+          if (b.result === "FAILURE" || b.result === "ABORTED") { d.status = b.result === "FAILURE" ? "failed" : "aborted"; d.reason = "JENKINS_" + String(b.result); if (b.result === "FAILURE") await this.failureConsole(d); return; }
           const revisions = actions.map(a => (a.lastBuiltRevision as { SHA1?: unknown } | undefined)?.SHA1).filter(x => x !== undefined);
           if (revisions.length === 0) fail("BUILD_COMMIT_UNVERIFIED");
           if (revisions.some(x => x !== commit)) { d.status = "failed"; d.reason = "BUILT_OTHER_COMMIT"; return; } // GUARD:deploy-result

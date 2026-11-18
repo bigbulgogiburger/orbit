@@ -38,6 +38,7 @@ const DEPLOY_ERROR_TEXT: Record<string, string> = {
   VAULT_UNAVAILABLE: "시크릿 저장소를 쓸 수 없어요. 이 PC 시크릿 저장소 상태를 확인해 주세요.",
   // 대상·job 설정
   JOB_CONFIG_UNVERIFIED: "대상 설정을 확인하지 못했어요. 대상 확인을 먼저 해 주세요.",
+  JOB_NOT_FOUND: "Jenkins 에서 job 을 찾지 못했어요. job 이름·폴더 경로와 읽기 권한을 확인한 뒤 대상 확인을 다시 해 주세요.",
   STALE_JOB_CONFIG: "대상 확인 뒤 Jenkins job 설정이 바뀌었어요. 맞게 바꾼 거라면 '이대로 다시 확인'을 눌러 주세요(전체 owner).",
   RESERVED_PARAMETER_UNDECLARED: "Jenkins job 에 ORBIT_DEPLOYMENT_ID·ORBIT_COMMIT 문자열 파라미터가 하나씩 선언돼 있지 않아요. job 설정에 추가한 뒤 대상 확인을 다시 해 주세요.",
   TARGET_UNAVAILABLE: "배포 대상이 꺼져 있거나 아직 확인되지 않았어요. 설정에서 대상 확인·사용을 눌러 주세요.",
@@ -160,4 +161,14 @@ export function deployMoreText(total: number, shown: number): string | null {
   if (shown >= total) return null;
   const more = Math.min(DEPLOY_PAGE, total - shown);
   return `${total}건 중 ${shown}건 보여요 - ${more}건 더 보기`; // GUARD:orb329-deploy-more
+}
+
+/** Only observed, recognized failures get a specific cause. Unknown keeps the existing Jenkins guidance. */
+export function failureHelp(reason: string, kind?: string): { cause: string; next: string } | null {
+  if (reason === "AUTH_REJECTED" || reason === "PERMISSION_DENIED_OR_TOKEN_REVOKED") return { cause: "Jenkins 인증·권한을 확인해야 해요", next: "Jenkins 사용자 이름·API 토큰과 job 읽기·빌드 권한을 확인한 뒤 대상 확인을 다시 해 주세요." };
+  if (reason === "JOB_NOT_FOUND") return { cause: "Jenkins 에서 job 을 찾지 못했어요", next: "job 이름·폴더 경로와 읽기 권한을 확인한 뒤 대상 확인을 다시 해 주세요." };
+  if (reason !== "JENKINS_FAILURE") return null;
+  if (kind === "repository-access") return { cause: "Jenkins 가 저장소를 못 읽어요", next: "Jenkins 의 SSH 공개 키를 GitHub/GitLab 저장소의 배포 키로 등록하거나 job 의 자격을 확인해 주세요. 고친 뒤 새 배포 카드를 받아 주세요." };
+  if (kind === "build-script") return { cause: "Jenkins 빌드 스크립트가 실패했어요", next: "아래 콘솔과 Jenkins 빌드 기록에서 실패한 단계를 확인하고 스크립트를 고친 뒤 새 배포 카드를 받아 주세요." };
+  return null;
 }
