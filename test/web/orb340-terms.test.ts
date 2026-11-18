@@ -147,9 +147,15 @@ function closeOf(src: string, i: number): number {
 /** 이름으로 찾은 함수·상수·호출 범위(모델 지시문·카드 선택지 등). 선언은 매개변수 괄호를 넘어 본문까지. */
 function spans(src: string, names: readonly string[]): [number, number][] {
   const out: [number, number][] = [];
+  const code = segments(src).filter((g) => g.kind === "code");
   for (const nm of names) {
     for (const m of src.matchAll(new RegExp(String.raw`(function ${nm}\b|const ${nm}\b|\b${nm}\(|\b${nm}: )`, "g"))) {
+      if (!code.some((g) => m.index >= g.a && m.index < g.b)) continue;
       const decl = m[0].startsWith("function ") || m[0].startsWith("const ");
+      if (!decl && m[0].endsWith("(")) {
+        out.push([m.index, closeOf(src, m.index + m[0].length - 1) + 1]);
+        continue;
+      }
       let i = m.index + m[0].length;
       while (i < src.length && !"{[(`".includes(src[i]!)) i++;
       if (decl && src[i] === "(") {
@@ -162,12 +168,10 @@ function spans(src: string, names: readonly string[]): [number, number][] {
   return out;
 }
 
-const OLD = /두뇌|일감|관측|창구|금고|원천|실행 장소|검진|입장 검사|빈틈|영수증|맡기기|맡겨요|맡길|행동 틀|경보|곁가지|지켜볼 가지|끝난 것도|열린 것만|잇기|병합|—/;
+const OLD = /두뇌|일감|관측|창구|금고|원천|실행 장소|검진|입장 검사|빈틈|영수증|맡기기|맡겨요|맡길|행동 틀|경보|곁가지|(?:지켜볼|대상|감시|기본|후보|원격) 가지|>\s*가지\s*<|끝난 것도|열린 것만|잇기|병합|기억|끝 파일|이을 |새 대화에서 이어 주세요|—/;
 
 /** 서버에서 범위 밖인 것과 이유. 파일 통째 또는 함수·상수 이름. */
 const SERVER_SKIP_FILES: Readonly<Record<string, string>> = {
-  "src/runner/card.ts": "결정 카드 화면(viewHash 입력) — 화면은 ui/src/lib/card-text.ts·check-help.ts 가 새 말로 바꿔 보인다",
-  "src/runner/decisions.ts": "결정 카드 기록(.git/orbit 에 저장되는 글)",
   "src/runner/review-parse.ts": "AI 리뷰 지시문 — 지시문 해시가 리뷰 프로파일 지문에 든다",
   "src/skills/draft-format.ts": "스킬 만들기 모델 지시문",
   "src/observe/template-draft-format.ts": "명령 템플릿 제안 모델 지시문",
@@ -176,6 +180,7 @@ const SERVER_SKIP_FILES: Readonly<Record<string, string>> = {
 const SERVER_SKIP_FNS: Readonly<Record<string, readonly string[]>> = {
   "*": ["migrate", "dataBlock", "registerContext"],
   "src/brains/orbit.ts": ["SYSTEM"],
+  "src/runner/card.ts": ["OPTIONS", "assessPrepared", "renderCard"],
   "src/clarify/engine.ts": ["promptFor", "agentContext"],
   "src/clarify/purposes.ts": ["agentInstructions", "instructions"],
   "src/delegate/delegate.ts": ["promptFor"],
@@ -202,7 +207,9 @@ export function oldTermHits(file: string, src: string, skip: [number, number][] 
   const hits: string[] = [];
   let seen = 0;
   for (const g of segments(src)) {
-    if (g.kind === "comment" || g.kind === "regex" || skip.some(([a, b]) => g.a < b && g.b > a)) continue;
+    // 카드 화면 원문은 해시 때문에 보존하지만 준비 실패 message 는 API 오류로 그대로 보인다.
+    const cardError = file === "src/runner/card.ts" && g.kind === "str" && /\bmessage:\s*$/.test(src.slice(Math.max(0, g.a - 40), g.a));
+    if (g.kind === "comment" || g.kind === "regex" || (!cardError && skip.some(([a, b]) => g.a < b && g.b > a))) continue;
     const t = src.slice(g.a, g.b);
     if (!/[가-힣]/.test(t) && !t.includes("—")) continue;
     if (functional(src, g)) continue;
@@ -261,4 +268,38 @@ test("reject: 검사기가 옛 용어·긴 줄표를 실제로 잡는다 — 주
   const src = `const SYSTEM = ["너는 두뇌다"];\nfunction promptFor(a: string): string {\n  return "일감을 처리한다 — " + a;\n}\nconst shown = "모델";`;
   assert.deepEqual(oldTermHits("x.ts", src, spans(src, ["SYSTEM", "promptFor"])).hits, [], "함수 본문까지 빼야 한다(매개변수 괄호만 빼면 안 된다)");
   assert.equal(oldTermHits("x.ts", src).hits.length, 2, "범위를 빼지 않으면 지시문도 잡는다");
+});
+
+test("reject: 메모리·branch·연결·로그 파일의 남은 옛 표현도 잡고 자연스러운 가지·과거 시제는 유지한다", () => {
+  for (const s of [
+    'const title = "기억 보기";',
+    'const title = "대상 가지";',
+    'const label = <span>가지</span>;',
+    'const help = "끝 파일";',
+    'const why = "이을 Orbit 사람을 골라 주세요";',
+    'const why = "새 대화에서 이어 주세요";',
+  ]) assert.equal(oldTermHits("x.tsx", s).hits.length, 1, s);
+  for (const s of [
+    'const text = "여러 가지 설정";',
+    'const text = "마찬가지예요";',
+    'const text = "대화를 이어 가지 못했어요";',
+    'const text = "원격에 올라가지 않은 커밋이에요";',
+    'const text = "그때 모두 멈춤 중이었어요";',
+  ]) assert.deepEqual(oldTermHits("x.tsx", s).hits, [], s);
+});
+
+test("reject: 주석에 든 제외 함수 이름과 실제 호출 뒤 문구가 검사에서 빠지지 않는다", () => {
+  const comment = '// migrate(db, module, steps)\nconst shown = "두뇌 연결 — 확인해 주세요";';
+  assert.equal(oldTermHits("x.ts", comment, spans(comment, ["migrate"])).hits.length, 1, "주석의 함수 이름이 다음 화면 문구까지 제외했다");
+  const call = 'dataBlock("자료", "두뇌 지시문");\nconst shown = "일감 보기";';
+  const hits = oldTermHits("x.ts", call, spans(call, ["dataBlock"])).hits;
+  assert.equal(hits.length, 1, "지시문 호출 바로 뒤의 사람용 글까지 제외했다");
+  assert.match(hits[0]!, /일감/);
+});
+
+test("reject: 카드 해시 원문은 남겨도 준비 실패 오류는 사람용 문구로 검사한다", () => {
+  const src = 'const OPTIONS = [{ label: "두뇌" }];\nfunction assessPrepared() { if (changed) return { message: "고정 정책이 바뀌었다 — 다시 확인하세요" }; return { question: "일감 보기" }; }';
+  const hits = oldTermHits("src/runner/card.ts", src, spans(src, ["OPTIONS", "assessPrepared"])).hits;
+  assert.equal(hits.length, 1);
+  assert.match(hits[0]!, /고정 정책/);
 });

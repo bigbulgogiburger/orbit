@@ -17,9 +17,9 @@ import { createGoal, goalTree, setGoalStatus, goalSubtreeIds } from "../../org/g
 import { type Person, addPerson, attachRepo, canApprove, canManageProject, createProject, getPerson, getProject, listMembers, listPeople, myRolesOf, removeMember, setMember, syncProjects, updateProject } from "../../org/projects.ts";
 import { pickupStatus } from "../../heartbeat/pickup-scope.ts";
 import { unattendedView } from "../../heartbeat/gates.ts";
-import { endRun, listRuns, RUN_STATUSES, type RunStatus, startRun, touchRun } from "../../org/runs.ts";
+import { agentRunStates, endRun, listRuns, RUN_STATUSES, type RunStatus, startRun, touchRun } from "../../org/runs.ts";
 import { WORK_STATUSES } from "../../org/schema.ts";
-import { type WorkStatus, createWork, getWork, listWork, transitionWork, updateWork } from "../../org/work.ts";
+import { type WorkStatus, createWork, getWork, listWork, transitionWork, updateWork, workCounts } from "../../org/work.ts";
 import { answerGitCard, applyGitCard, checkLogOf, checkNow, issueGitCardOff, repoOf, reviewAsRun, safeRev, trustHeadOf } from "../gitcards.ts";
 import { listNotifications, markRead } from "../../notify/notify.ts";
 import { type Handler, route } from "../router.ts";
@@ -143,7 +143,11 @@ route("POST", "/api/projects/:id/repos/:root/review", asApprover(({ app, params,
 ));
 
 // ── 에이전트·조직도 ──
-route("GET", "/api/agents", ({ app, query }) => ({ agents: listAgents(app, { projectId: query.get("projectId") ?? undefined, includeRetired: query.get("all") === "1" }) }));
+route("GET", "/api/agents", ({ app, query }) => {
+  const agents = listAgents(app, { projectId: query.get("projectId") ?? undefined, includeRetired: query.get("all") === "1" });
+  const states = agentRunStates(app, agents.map(a => a.id));
+  return { agents, runStates: Object.fromEntries(agents.map(a => [a.id, states[a.id] ?? { running: false, latestStatus: null }])) };
+});
 route("GET", "/api/org", ({ app }) => ({ roots: orgChart(app) }));
 route("POST", "/api/agents", ({ app, body, actor, person }) => {
   mustManage(app, person, optProject(body.projectId));
@@ -191,7 +195,7 @@ route("GET", "/api/work", ({ app, query }) => {
   // subgoals=1 — 목표의 하위 목표 일감까지(목표 진척 숫자와 같은 범위). 거르기는 상한(500) 전에 서버가 한다(ORB-257 Codex r1).
   const goalId = query.get("goalId") ?? undefined;
   const sub = goalId !== undefined && query.get("subgoals") === "1";
-  return { items: listWork(app, { projectId: query.get("projectId") ?? undefined, goalId: sub ? undefined : goalId, goalIds: sub ? goalSubtreeIds(app, goalId) : undefined, status: st.length > 0 ? st : undefined }) };
+  return { items: listWork(app, { projectId: query.get("projectId") ?? undefined, goalId: sub ? undefined : goalId, goalIds: sub ? goalSubtreeIds(app, goalId) : undefined, status: st.length > 0 ? st : undefined, monitoring: query.get("monitoring") === "1" }), ...(query.size === 0 ? { counts: workCounts(app) } : {}) };
 });
 // 일감은 그 프로젝트의 결정 권한(전체 owner·프로젝트 owner·approver)이 있는 사람만 만들고 고친다.
 route("POST", "/api/work", ({ app, body, actor, person }) => {
@@ -212,7 +216,7 @@ route("PATCH", "/api/work/:id", asWorkApprover(({ app, params, body, actor }) =>
 route("POST", "/api/work/:id/transition", asWorkApprover(({ app, params, body, actor }) => transitionWork(app, params.id as string, body.status, actor)));
 
 // ── run ──
-/** 실행 기록 거르기(ORB-297 S71) — status=failed,held(쉼표), hide=observe-read. 모르는 값은 거절(조용히 다 보이지 않게). */
+/** 실행 기록 거르기 — status=failed,held(쉼표), hide=observe-read 또는 observe-read-succeeded. 모르는 값은 거절한다. */
 function runStatusesOf(query: URLSearchParams): RunStatus[] | undefined {
   const v = query.get("status");
   if (v === null || v === "") return undefined;
@@ -220,13 +224,14 @@ function runStatusesOf(query: URLSearchParams): RunStatus[] | undefined {
   if (!xs.every((x): x is RunStatus => (RUN_STATUSES as readonly string[]).includes(x))) throw new OrbitError("BAD_INPUT", "status 는 running·succeeded·failed·cancelled·held 중에서 골라 주세요");
   return xs;
 }
-function hideOf(query: URLSearchParams): boolean {
+function hideOf(query: URLSearchParams): { hideObserveReads?: boolean; hideSuccessfulObserveReads?: boolean } {
   const v = query.get("hide");
-  if (v === null || v === "") return false;
-  if (v !== "observe-read") throw new OrbitError("BAD_INPUT", "hide 는 observe-read 만 알아요");
-  return true;
+  if (v === null || v === "") return {};
+  if (v === "observe-read") return { hideObserveReads: true };
+  if (v === "observe-read-succeeded") return { hideSuccessfulObserveReads: true };
+  throw new OrbitError("BAD_INPUT", "hide 는 observe-read 또는 observe-read-succeeded로 골라 주세요");
 }
-route("GET", "/api/runs", ({ app, query }) => ({ runs: listRuns(app, { projectId: query.get("projectId") ?? undefined, agentId: query.get("agentId") ?? undefined, statuses: runStatusesOf(query), hideObserveReads: hideOf(query), limit: limitOf(query, 50) }) }));
+route("GET", "/api/runs", ({ app, query }) => ({ runs: listRuns(app, { projectId: query.get("projectId") ?? undefined, agentId: query.get("agentId") ?? undefined, statuses: runStatusesOf(query), ...hideOf(query), limit: limitOf(query, 50) }) }));
 
 // ── 두뇌 ──
 route("GET", "/api/brains", async ({ app }) => {

@@ -22,10 +22,11 @@ const FIELDS: Record<string, { key: string; step: number }> = {
 export type FieldProblem = { key: string; step: number; text: string };
 /** 저장 오류에 칸 이름이 있으면 그 단계·칸과 칸 아래에 보일 해요체 문구. 모르는 칸이면 null(맨 아래 오류 그대로). */
 export function fieldProblem(message: string): FieldProblem | null {
-  const label = /「([^」]+)」 칸을 확인하세요/.exec(message)?.[1];
+  const label = /「([^」]+)」 칸/.exec(message)?.[1];
   const at = label === undefined ? undefined : FIELDS[label];
   if (at === undefined) return null;
-  return { ...at, text: `이 칸의 값이 받을 수 있는 모양이 아니에요 - 고친 뒤 다시 저장해 주세요` };
+  return { ...at, text: message.includes("허용 목록과 맞지 않아요")
+    ? "이 칸의 값이 받을 수 있는 모양이 아니에요 - 고친 뒤 다시 저장해 주세요" : message };
 }
 
 /** 받은 지문이 이미 확인된 지문과 같은지 — 같으면 다시 확인을 요구하지 않는다. */

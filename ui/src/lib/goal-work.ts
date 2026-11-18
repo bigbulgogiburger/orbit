@@ -41,12 +41,12 @@ export function goalWork<T extends W>(g: G, items: readonly T[]): T[] {
 }
 
 /** 일감 목록 거르기 — 주소(#/work?project=&goal=&status=)에 남긴다. 모르는 상태 값은 버린다. */
-export type WorkFilter = { projectId: string; goalId: string; status: string };
+export type WorkFilter = { projectId: string; goalId: string; status: string; monitoring?: boolean };
 
 export function workFilterOf(query: URLSearchParams): WorkFilter {
   const status = query.get("status") ?? "";
   // 자기 키만 — toString·__proto__ 같은 물려받은 이름은 상태가 아니다(Codex r2)
-  return { projectId: query.get("project") ?? "", goalId: query.get("goal") ?? "", status: Object.hasOwn(WORK, status) ? status : "" };
+  return { projectId: query.get("project") ?? "", goalId: query.get("goal") ?? "", status: Object.hasOwn(WORK, status) ? status : "", ...(query.get("monitoring") === "1" ? { monitoring: true } : {}) };
 }
 
 /** 거르기 → 주소. 빈 칸은 빼고, 늘 project → goal → status 순서. */
@@ -55,6 +55,7 @@ export function workListHref(f: Partial<WorkFilter>): string {
   if (f.projectId) q.set("project", f.projectId);
   if (f.goalId) q.set("goal", f.goalId);
   if (f.status) q.set("status", f.status);
+  if (f.monitoring) q.set("monitoring", "1");
   const s = q.toString();
   return s === "" ? "#/work" : `#/work?${s}`;
 }
@@ -71,6 +72,7 @@ export function workApiPath(f: Partial<WorkFilter>, statuses: readonly string[] 
     q.set("subgoals", "1");
   }
   for (const st of statuses) q.append("status", st);
+  if (f.monitoring) q.set("monitoring", "1");
   const s = q.toString();
   return s === "" ? "/api/work" : `/api/work?${s}`;
 }

@@ -56,7 +56,7 @@ test("ORB-257 workApiPath: 목표는 subgoals=1(하위 목표 포함)·상태는
   assert.equal(workApiPath({ projectId: "p1", goalId: "g1", status: "blocked" }), "/api/work?projectId=p1&goalId=g1&subgoals=1&status=blocked");
   assert.equal(workApiPath({ goalId: "g1" }, GOAL_WORK_ORDER), "/api/work?goalId=g1&subgoals=1&status=blocked&status=in_review&status=in_progress&status=todo&status=backlog&status=done");
   assert.equal(GOAL_WORK_ORDER.includes("cancelled" as never), false);
-  assert.match(ui("pages/work.tsx"), /useApi<\{ items: WorkItem\[\] \}>\(workApiPath\(\{ projectId, goalId, status \}\)\)/);
+  assert.match(ui("pages/work.tsx"), /useApi<\{ items: WorkItem\[\] \}>\(workApiPath\(\{ projectId, goalId, status, monitoring \}\)\)/);
   // 펼친 목록: 막힘을 따로 물어 상한에 밀리지 않게(Codex r2)
   assert.match(ui("pages/goals.tsx"), /useApi<\{ items: WorkItem\[\] \}>\(workApiPath\(\{ goalId: g\.id \}, \["blocked"\]\)\)/);
   assert.match(ui("pages/goals.tsx"), /workApiPath\(\{ goalId: g\.id \}, GOAL_WORK_ORDER\.filter\(\(st\) => st !== "blocked"\)\)/);
@@ -96,7 +96,7 @@ test("ORB-257 서버 /api/work?goalId=&subgoals=1&status= - 상한(500) 전에 �
   assert.equal(goalWorkLib.WORK_LIST_CAP, 500);
   assert.match(readFileSync(new URL("../../src/org/work.ts", import.meta.url), "utf8"), /const limit = Math\.min\(Math\.max\(f\.limit \?\? 500, 1\), 2000\);/, "서버 상한이 바뀌면 WORK_LIST_CAP 도");
   const w = ui("pages/work.tsx");
-  assert.match(w, /\{workListCapped\(items\.length\) && \([\s\S]{0,200}\{WORK_LIST_CAP\}건까지만 보여요[\s\S]{0,200}workListHref\(\{ projectId, goalId, status: "blocked" \}\)/);
+  assert.match(w, /\{workListCapped\(items\.length\) && \([\s\S]{0,200}\{WORK_LIST_CAP\}건까지만 보여요[\s\S]{0,200}workListHref\(\{ projectId, goalId, status: "blocked", monitoring \}\)/);
 });
 
 type VNode = { type: unknown; props: Record<string, unknown>; children: unknown[] };
@@ -196,8 +196,8 @@ test("ORB-257 이슈 목록(실제로 그림): 주소의 목표·상태로 걸�
   assert.deepEqual(hrefs(done).filter((h) => h.startsWith("#/work/")), ["#/work/w-done"]);
   // 프로젝트·목표 칸이 다른 거르기를 지우지 않는다
   const w = ui("pages/work.tsx");
-  assert.match(w, /onChange=\{\(e\) => go\(workListHref\(\{ projectId: e\.target\.value, goalId, status \}\)\)\}/);
-  assert.match(w, /onChange=\{\(e\) => go\(workListHref\(\{ projectId, goalId: e\.target\.value, status \}\)\)\}/);
+  assert.match(w, /onChange=\{\(e\) => go\(workListHref\(\{ projectId: e\.target\.value, goalId, status, monitoring \}\)\)\}/);
+  assert.match(w, /onChange=\{\(e\) => go\(workListHref\(\{ projectId, goalId: e\.target\.value, status, monitoring \}\)\)\}/);
 });
 
 test("ORB-257 이어진 이슈가 없으면 '이 목표에 이슈 만들기'(만들기 창이 목표를 미리 고른다)", () => {

@@ -6,7 +6,8 @@ import { useEffect, useState } from "react";
 import { MessageSquarePlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { ActionButton, Notice, StateBadge } from "@/components/common";
+import { ActionButton, Notice, Prose, Section, StateBadge } from "@/components/common";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ClarifyChat } from "@/components/clarify-chat";
 import { WorkDraftCard } from "@/components/work-draft-card";
 import { useApi } from "@/hooks/use-api";
@@ -17,9 +18,68 @@ import { WATCH_HOLD_LINK, watchHoldHref } from "@/lib/setup";
 import { focusSection } from "@/lib/focus-section";
 import { chatReturnStore, clearChatReturn, useStore, bumpChange, openCreate, toast } from "@/lib/store";
 import { usePermit } from "@/hooks/use-permit";
+import { useDir } from "@/hooks/use-directory";
 
 type TurnReply = { session: unknown; result: TurnResult };
 type RunsView = { runs: { id: string; status: string; outcome?: string | null }[]; startCards: { id: string; status: string; title: string }[] };
+
+/** 기존 요청의 정리는 저장만 한다. 실행은 상세 화면의 위임 칸에서 시작한다. */
+export function ExistingWorkChat({ work, onSaved }: { work: { id: string; projectId: string; assigneeAgentId: string | null; source: string; status: string }; onSaved: () => void }) {
+  const dir = useDir();
+  const permit = usePermit();
+  const list = useApi<{ sessions: unknown[]; canChat: boolean }>(`/api/clarify?purpose=work&workItemId=${enc(work.id)}`);
+  const [picked, setPicked] = useState("");
+  const agents = dir.agents.filter((a) => a.projectId === work.projectId && a.status !== "retired");
+  const agentId = picked || work.assigneeAgentId || dir.leadOf(work.projectId)?.id || agents[0]?.id || "";
+  const sessions = (list.data?.sessions ?? []).map(readSession).filter((s): s is ClarifySession => s !== null && !!s.refinement);
+  const current = sessions.find((s) => s.status === "open" || s.status === "drafted") ?? null;
+  const back = useStore(chatReturnStore);
+  useEffect(() => {
+    if (back?.returning && back.purpose === "work" && back.href === location.hash && list.data !== undefined) clearChatReturn();
+  }, [back, list.data]);
+  const can = list.data?.canChat === true;
+  const why = permit.why("decide", work.projectId) ?? (work.source !== "local" ? "트래커 이슈는 트래커에서 내용을 수정해 주세요" : !["todo", "backlog", "blocked"].includes(work.status) ? "진행 전인 이슈만 정리할 수 있어요" : agentId === "" ? "이 프로젝트에 에이전트를 먼저 추가해 주세요" : null);
+  const refresh = () => { list.reload(); bumpChange(); };
+  const take = (r: TurnReply) => {
+    const s = readSession(r.session);
+    if (!s) throw new Error("대화를 읽지 못했어요");
+    const n = turnNotice(r.result, s.chat.at(-1));
+    if (n) toast(n.text, n.tone);
+    refresh();
+  };
+  const notice = current ? readNotice(current) : null;
+  const draft = current?.status === "drafted" ? workDraftOf(current.draft) : null;
+  return (
+    <Section title="Grilling으로 정리" description="목표·범위·완료 기준을 다듬고 같은 이슈에 저장해요. SLA·고객사·요청자는 유지해요.">
+      <div className="space-y-3">
+        {list.error && <Notice tone="bad">{list.error.message}</Notice>}
+        {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
+        {current ? <>
+          <ClarifyChat session={current} estop={permit.estop} readOnly={!can} onSend={async (text) => take(await post<TurnReply>(`/api/clarify/${enc(current.id)}/turn`, { text }))} onDraftNow={can ? async () => take(await post<TurnReply>(`/api/clarify/${enc(current.id)}/draft`, {})) : undefined} />
+          {draft && can && <WorkDraftCard key={current.id} refine draft={{ ...draft, kind: current.refinement!.kind }} chat={current.chat} slotLabels={current.slotLabels} onCommit={async (body) => {
+            await post(`/api/clarify/${enc(current.id)}/apply`, { title: body.title, body: body.body, priority: body.priority, version: current.refinement!.version });
+            toast("정리 결과를 같은 이슈에 저장했어요. 아래에서 위임할 에이전트를 골라 주세요", "ok");
+            refresh(); onSaved();
+          }} />}
+          {can && <ActionButton variant="ghost" size="sm" onAct={() => post(`/api/clarify/${enc(current.id)}/close`, {})} after={refresh} confirmTitle="정리 대화를 닫을까요?" confirm="이슈 내용은 바뀌지 않아요. 새 대화에서 다시 정리할 수 있어요." confirmLabel="닫기">대화 닫기</ActionButton>}
+        </> : <>
+          <label className="block space-y-1 text-sm font-medium">대화할 에이전트
+            <NativeSelect aria-label="정리할 에이전트" value={agentId} onChange={(e) => setPicked(e.target.value)} disabled={!can}>
+              {agents.length === 0 && <NativeSelectOption value="">에이전트 없음</NativeSelectOption>}
+              {agents.map((a) => <NativeSelectOption key={a.id} value={a.id}>{a.name} · {a.role}</NativeSelectOption>)}
+            </NativeSelect>
+          </label>
+          <ActionButton disabled={why !== null || !can} disabledReason={why} onAct={async () => take(await post<TurnReply>("/api/clarify", { purpose: "work", agentId, workItemId: work.id }))}>Grilling으로 정리</ActionButton>
+        </>}
+        {sessions.map((s) => <details key={s.id} className="rounded-xl bg-muted/40 px-3 py-2">
+          <summary className="cursor-pointer text-sm">{s.status === "saved" ? "저장한 정리 대화·원문" : s === current ? "정리 전 요청" : "닫은 정리 대화·원문"}</summary>
+          <p className="mt-2 text-sm font-medium">{s.refinement!.title}</p><Prose text={s.refinement!.body} />
+          {s !== current && <ClarifyChat session={s} readOnly estop={permit.estop} onSend={async () => {}} />}
+        </details>)}
+      </div>
+    </Section>
+  );
+}
 
 /** 맡긴 뒤 — 기존 위임 기록(실행 상태·착수 카드 링크)을 그대로 읽는다. 새로 저장하지 않는다. */
 export function WorkResult({ workItemId }: { workItemId: string }) {
@@ -53,12 +113,12 @@ export function WorkResult({ workItemId }: { workItemId: string }) {
 
 export function AgentWorkChat({ agentId }: { agentId: string }) {
   const estop = usePermit().estop; // 모두 멈춤 맥락 — 지난 멈춤은 그때 일로, 풀 수 없는 사람에겐 '풀기' 길 없음(ORB-324)
-  const list = useApi<{ sessions: unknown[]; canChat: boolean }>(`/api/clarify?purpose=work&agentId=${enc(agentId)}`);
+  const list = useApi<{ sessions: unknown[]; canChat: boolean }>(`/api/clarify?purpose=work&agentId=${enc(agentId)}&refinement=0`);
   const [text, setText] = useState("");
   const [noBrain, setNoBrain] = useState<string | null>(null);
   const [result, setResult] = useState<CommitResult | null>(null);
   const [holdHref, setHoldHref] = useState<string | null>(null);
-  const sessions = (list.data?.sessions ?? []).map(readSession).filter((x): x is ClarifySession => x !== null);
+  const sessions = (list.data?.sessions ?? []).map(readSession).filter((x): x is ClarifySession => x !== null && !x.refinement);
   const can = list.data?.canChat === true;
   const back = useStore(chatReturnStore);
   const [resumeId, setResumeId] = useState<string | null>(null);

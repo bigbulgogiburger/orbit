@@ -240,7 +240,7 @@ export async function diagnose(app: App, workId: string, sourceId: string, trigg
   const s = getSource(app, sourceId); const inc = incidentFor(app, workId);
   if (!inc || !inc.sourceIds.includes(sourceId)) return bad();
   const work = getWork(app, workId);
-  const route = routeAgent(app, s.projectId);
+  const route = routeAgent(app, s.projectId, s.agentId);
   const agentId = work.assigneeAgentId ?? route.id;
   const id = newId("diag", app.now());
   const d: Diagnosis = { id, sourceId, runId: null, status: "skipped", data: { rounds: [], summary: "" } };

@@ -32,7 +32,10 @@ async function world(o: { secret?: string; logKind?: "tail" | "docker-logs" | "j
       ? { kind: "journalctl", service: "app", since: "2026-10-20T00:00:00Z" } : o.logKind === "docker-logs"
         ? { kind: "docker-logs", container: "app", since: "2026-10-20T00:00:00Z" } : { kind: "tail", path: "/var/log/app.log", lines: 100 } }
     : { kind: "cloudwatch", region: "ap-northeast-2", group: "/fake/app", pattern: "", auth: { kind: "keys" } };
-  const source = await addSource(app, { name: "가짜 로그", projectId: project.id, agentId: watcher.id, connection }, owner.id);
+  // Title/masking regression fixtures intentionally monitor logs only (numeric monitoring: metrics.test.ts).
+  const source = await addSource(app, { name: "가짜 로그", projectId: project.id, agentId: watcher.id, connection,
+    ...(connection.kind === "ssh" ? { metrics: { enabled: false, cpuPercent: 90, memoryPercent: 90, diskPercent: 90, durationMinutes: 5 } } : {}),
+  }, owner.id);
   if (o.secret === undefined) {
     await scanHost(app, source.id, owner.id);
     confirmHost(app, source.id, getSource(app, source.id).pendingHost!.fingerprint, owner.id);

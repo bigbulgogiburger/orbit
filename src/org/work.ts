@@ -84,9 +84,19 @@ export function getWork(app: App, id: string): WorkItem {
 }
 
 /** goalIds — 여러 목표 중 하나(하위 목표 포함 거르기, ORB-257). goalId 와 함께 주면 둘 다 맞아야 한다. */
-export type WorkFilter = { projectId?: string; status?: WorkStatus | WorkStatus[]; assigneeAgentId?: string; goalId?: string; goalIds?: string[]; kind?: WorkKind; limit?: number; offset?: number };
+export type WorkFilter = { projectId?: string; status?: WorkStatus | WorkStatus[]; assigneeAgentId?: string; goalId?: string; goalIds?: string[]; kind?: WorkKind; monitoring?: boolean; limit?: number; offset?: number };
 
 const PRIORITY_ORDER = "CASE priority WHEN 'P1' THEN 1 WHEN 'P2' THEN 2 WHEN 'P3' THEN 3 ELSE 4 END";
+
+/** 홈·사이드바 개수는 목록 상한과 무관하게 센다. */
+export function workCounts(app: App): { open: number; blocked: number; monitoring: number } {
+  ensureOrg(app);
+  const row = one<{ open: number; blocked: number; monitoring: number }>(app.db,
+    `SELECT COUNT(*) AS open, COUNT(CASE WHEN status = 'blocked' THEN 1 END) AS blocked,
+     COUNT(CASE WHEN external_ref GLOB 'observe:*' THEN 1 END) AS monitoring
+     FROM work_items WHERE status NOT IN ('done', 'cancelled')`)!;
+  return { open: Number(row.open), blocked: Number(row.blocked), monitoring: Number(row.monitoring) };
+}
 
 export function listWork(app: App, f: WorkFilter = {}): WorkItem[] {
   ensureOrg(app);
@@ -101,6 +111,7 @@ export function listWork(app: App, f: WorkFilter = {}): WorkItem[] {
   eq("assignee_agent_id", f.assigneeAgentId);
   eq("goal_id", f.goalId);
   eq("kind", f.kind);
+  if (f.monitoring === true) where.push("external_ref GLOB 'observe:*'");
   if (f.goalIds !== undefined) {
     // 빈 목록은 "아무 목표도 아님" — 거르기를 빼먹어 전부 보이는 쪽으로 가지 않는다
     if (f.goalIds.length === 0) where.push("0");

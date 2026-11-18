@@ -56,7 +56,11 @@ function world(now?: () => Date) {
   };
   const source = async (patch: Record<string, unknown> = {}) => {
     const { secrets, ...configPatch } = patch;
-    const s = await addSource(app, { ...input, ...configPatch }, owner.id);
+    const c = (configPatch.connection as Connection | undefined) ?? input.connection;
+    // These fixtures isolate log ingestion/diagnosis. Numeric monitoring has its own default-on integration tests.
+    const s = await addSource(app, { ...input, ...configPatch,
+      ...(c.kind === "ssh" ? { metrics: { enabled: false, cpuPercent: 90, memoryPercent: 90, diskPercent: 90, durationMinutes: 5 } } : {}),
+    }, owner.id);
     for (const [field, value] of Object.entries(secrets as Record<string, string> ?? {})) await setSourceSecret(app, s.id, field, value, owner.id);
     await scanHost(app, s.id, owner.id);
     return confirmHost(app, s.id, getSource(app, s.id).pendingHost!.fingerprint, owner.id);

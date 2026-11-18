@@ -28,6 +28,8 @@ export type Directory = {
   runs: Run[];
   approvals: Approval[];
   work: WorkItem[];
+  workCounts?: { open: number; blocked: number; monitoring: number } | undefined;
+  monitoringWork?: WorkItem[] | undefined;
   personName: (id: string | null | undefined) => string;
   agentOf: (id: string | null | undefined) => Agent | undefined;
   projectOf: (id: string | null | undefined) => Project | undefined;
@@ -43,12 +45,13 @@ const ERRORISH = /err|fail|crash|오류|실패/i;
 
 export function DirectoryProvider({ children }: { children: ReactNode }) {
   const people = useApi<{ people: Person[] }>("/api/people");
-  const agents = useApi<{ agents: Agent[] }>("/api/agents?all=1");
+  const agents = useApi<{ agents: Agent[]; runStates: Record<string, { running: boolean; latestStatus: Run["status"] | null }> }>("/api/agents?all=1");
   const projects = useApi<{ projects: Project[]; myRoles?: Record<string, string>; rolesFor?: string }>("/api/projects");
   const attention = useApi<Attention>("/api/attention");
   const runs = useApi<{ runs: Run[] }>("/api/runs?limit=60");
   const approvals = useApi<{ approvals: Approval[] }>("/api/approvals?status=open&status=answered");
-  const work = useApi<{ items: WorkItem[] }>("/api/work");
+  const work = useApi<{ items: WorkItem[]; counts?: { open: number; blocked: number; monitoring: number } }>("/api/work");
+  const monitoringWork = useApi<{ items: WorkItem[] }>("/api/work?monitoring=1&status=backlog&status=todo&status=in_progress&status=in_review&status=blocked");
   // 내 역할은 이 탭의 사람 것일 때만 받는다(묶음 1) — 다른 탭의 새 로그인(새 쿠키)으로 읽힌 역할은 버리고 세션을 다시 확인한다.
   const me = useStore(sessionStore)?.person.id ?? null;
   const heldRoles = useRef<Record<string, string> | null>(null);
@@ -72,9 +75,10 @@ export function DirectoryProvider({ children }: { children: ReactNode }) {
       if (a.status === "paused") return "sleeping";
       if (a.holds.some((h) => ERRORISH.test(h))) return "error";
       if (a.holds.length > 0) return "waiting";
-      if (rs.some((r) => r.agentId === a.id && r.status === "running")) return "working";
-      const last = rs.find((r) => r.agentId === a.id);
-      if (last !== undefined && last.status === "failed") return "error";
+      const state = agents.data?.runStates?.[a.id];
+      if (state === undefined) return "waiting";
+      if (state.running) return "working";
+      if (state.latestStatus === "failed") return "error";
       if (a.projectId !== null && (att?.items ?? []).some((i) => i.projectId === a.projectId && (i.kind === "decide" || i.kind === "apply"))) return "waiting";
       return "idle";
     };
@@ -88,6 +92,8 @@ export function DirectoryProvider({ children }: { children: ReactNode }) {
       runs: rs,
       approvals: approvals.data?.approvals ?? [],
       work: work.data?.items ?? [],
+      workCounts: work.data?.counts,
+      monitoringWork: monitoringWork.data?.items,
       personName,
       agentOf: (id) => (id ? aById.get(id) : undefined),
       projectOf: (id) => (id ? prById.get(id) : undefined),
@@ -103,7 +109,7 @@ export function DirectoryProvider({ children }: { children: ReactNode }) {
       leadOf: (pid) => (pid ? as.find((a) => a.projectId === pid && a.role === "lead" && a.status !== "retired") : undefined),
       moodOf,
     };
-  }, [people.data, agents.data, projects.data, myRoles, attention.data, runs.data, approvals.data, work.data]);
+  }, [people.data, agents.data, projects.data, myRoles, attention.data, runs.data, approvals.data, work.data, monitoringWork.data]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

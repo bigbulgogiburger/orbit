@@ -76,6 +76,7 @@ export function FirstSetup() {
   const [probes, setProbes] = useState<Record<string, SeenProbe>>({});
   const [limit, setLimit] = useState(BUDGET_DEFAULT_LIMIT);
   const [deferred, setDeferred] = useState(false);
+  const [path, setPath] = useState<"si" | "sm">(dir.projects.some((p) => !p.archived && p.mode === "sm") ? "sm" : "si");
   const limitWhy = limit.trim() === "" ? BUDGET_EMPTY_WHY : null;
   const detect = useDetect(owner);
 
@@ -120,9 +121,13 @@ export function FirstSetup() {
           <h2 id="first-setup-title" className="text-lg font-bold">
             처음 한 번 하는 기본 세팅
           </h2>
-          <p className="mt-1 text-sm text-pretty text-muted-foreground">모델 · 예산 · 저장소 · 에이전트 순서로 정하면 첫 일을 위임할 수 있어요. 에이전트가 생기면 이 카드는 사라지고, 같은 설정은 각 화면에서 바꿔요.</p>
+          <p className="mt-1 text-sm text-pretty text-muted-foreground">무엇부터 할까요? 모델과 예산을 정하고, 개발 또는 운영을 시작해요.</p>
         </div>
       </div>
+      {owner && <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="시작할 일">
+        <Button size="sm" variant={path === "si" ? "default" : "outline"} className="rounded-full" aria-pressed={path === "si"} onClick={() => setPath("si")}>개발 (SI, 저장소)</Button>
+        <Button size="sm" variant={path === "sm" ? "default" : "outline"} className="rounded-full" aria-pressed={path === "sm"} onClick={() => setPath("sm")}>운영 (SM, 서버 모니터링)</Button>
+      </div>}
       {!owner && (
         <div className="mb-4">
           <Notice tone="warn">{OWNER_ONLY}</Notice>
@@ -276,6 +281,7 @@ export function FirstSetup() {
           )}
         </Step>
 
+        {path === "sm" ? <li><OperatingSetup /></li> : <>
         <Step n={3} icon={FolderGit2} title="첫 프로젝트 · 저장소" state={repoState}>
           {repoState === "done" ? (
             <Hint>저장소를 붙였어요.</Hint>
@@ -299,6 +305,44 @@ export function FirstSetup() {
             </Button>
           )}
           <Hint>{canMakeAgent(brains.data) ? "프로젝트 담당(lead)으로 만들면 그 프로젝트의 이슈를 맡을 수 있어요. 만든 뒤 이슈를 만들고 위임해 보세요." : NEED_BRAIN}</Hint>
+        </Step>
+        </>}
+      </ol>
+    </section>
+  );
+}
+
+/** 리드를 저장한 뒤에도 홈에 이어지는 운영 시작 안내. 완료는 실제 소스 목록으로만 판단한다. */
+export function OperatingSetup() {
+  const dir = useDir();
+  const owner = useStore(sessionStore)?.person.role === "owner";
+  const brains = useApi<unknown>("/api/brains");
+  const project = dir.projects.find((p) => !p.archived && p.mode === "sm");
+  const sources = useApi<{ sources: { projectId: string; agentId: string }[] }>(project ? `/api/observe/sources?projectId=${enc(project.id)}` : null);
+  const lead = dir.agents.find((a) => a.projectId === project?.id && a.role === "lead" && a.status !== "retired");
+  const ops = dir.agents.find((a) => a.projectId === project?.id && a.role === "ops" && a.reportsTo === lead?.id && a.status !== "retired");
+  if (ops && sources.data?.sources.some((s) => s.agentId === ops.id)) return null;
+  const canCreate = owner && canMakeAgent(brains.data);
+  return (
+    <section className="surface p-4 sm:p-5" aria-label="운영 시작 안내">
+      <h2 className="mb-2 text-base font-semibold">운영 모니터링 시작하기</h2>
+      <Hint>저장소 없이 시작해요. 모델 연결 → 운영 프로젝트 → 리드 → 모니터링 에이전트 → 모니터링 소스 순서예요.</Hint>
+      <Hint>모니터링 에이전트가 리드 아래에 있어야 새 이슈를 배정받을 수 있어요. 예산도 위임 전에 정해 주세요.</Hint>
+      {!owner && <Hint>{OWNER_ONLY}</Hint>}
+      <ol className="mt-3 space-y-3">
+        <Step n={3} icon={FolderGit2} title="운영 프로젝트" state={project ? "done" : "todo"}>
+          {project ? <Hint>{project.name}</Hint> : owner && <Button size="sm" className="rounded-full" onClick={() => openCreate("project", { mode: "sm", stay: "1" })}>운영 프로젝트 만들기</Button>}
+        </Step>
+        <Step n={4} icon={Bot} title="프로젝트 리드 (lead)" state={lead ? "done" : "todo"}>
+          {lead ? <Hint>{lead.name}</Hint> : owner && <Button size="sm" className="rounded-full" disabled={!project || !canCreate} onClick={() => openCreate("agent", { projectId: project!.id, role: "lead", mode: "form", stay: "1" })}>리드 만들기</Button>}
+          {!lead && <Why why={!project ? "먼저 운영 프로젝트를 만들어 주세요." : !canMakeAgent(brains.data) ? NEED_BRAIN : null} />}
+        </Step>
+        <Step n={5} icon={Bot} title="모니터링 에이전트 (ops)" state={ops ? "done" : "todo"}>
+          {ops ? <Hint>{ops.name}</Hint> : owner && <Button size="sm" className="rounded-full" disabled={!lead || !canCreate} onClick={() => openCreate("agent", { projectId: project!.id, role: "ops", mode: "form", stay: "1" })}>모니터링 에이전트 만들기</Button>}
+          {!ops && <Why why={!lead ? "먼저 프로젝트 리드를 만들어 주세요." : !canMakeAgent(brains.data) ? NEED_BRAIN : null} />}
+        </Step>
+        <Step n={6} icon={Stethoscope} title="모니터링 소스" state="todo">
+          {ops ? <Button asChild size="sm" className="rounded-full"><a href="#/observe">모니터링 소스 추가</a></Button> : <Hint>모니터링 에이전트를 만든 뒤 서버를 연결해요.</Hint>}
         </Step>
       </ol>
     </section>

@@ -1,21 +1,25 @@
-import type { App } from "../core/app.ts";
+import { type App, newId } from "../core/app.ts";
 import "./deploy-tunnel.ts";
-import { one, run, tx } from "../core/db.ts";
+import { all, one, run, tx } from "../core/db.ts";
+import { audit } from "../core/audit.ts";
 import { OrbitError } from "../core/errors.ts";
 import { admit, registerContext, registerTickTask } from "../core/hooks.ts";
+import { tickIntervalSec } from "../core/tick.ts";
 import { notify } from "../notify/notify.ts";
 import { canWork, getAgent } from "../org/agents.ts";
 import { getProject } from "../org/projects.ts";
 import { endRun, getRun, startRun } from "../org/runs.ts";
-import { readWords } from "./commands.ts";
+import { bad, only, readWords } from "./commands.ts";
 import { collect, errorsIn, errorsInMessages, hash } from "./group.ts";
 import { diagnose } from "./operations.ts";
 import { loadCredentials } from "./secrets.ts";
-import { getSource, incidentFor, listSources, recordRun, saveSource } from "./store.ts";
-import { cloudRead, sshRead, TemplateReadError, templateRead } from "./transport.ts";
+import { ensureObserve, getSource, incidentFor, recordRun, saveSource } from "./store.ts";
+import { cloudRead, confirmHost, scanHost, sshRead, TemplateReadError, templateRead } from "./transport.ts";
 import { CliProblemError, type CliProblemCode, type RunOutcome, runOutcomeOf } from "./cli-guide.ts";
 import { enabledTemplate } from "./template-card.ts";
 import type { Source } from "./types.ts";
+import { advanceMetrics, metricPiece, readMetrics } from "./metrics.ts";
+import type { MetricSample } from "./types.ts";
 
 export * from "./store.ts";
 export * from "./transport.ts";
@@ -34,6 +38,7 @@ const refused = (a: { code: string; reason: string }): OrbitError => new OrbitEr
 export const unreadableBody = (message: string): string => message.replace(/^못 읽음 [—-] /, ""); // GUARD:orb329-unreadable-body
 function unreadable(app: App, s: Source, message: string, code: CliProblemCode | null = null, ran?: { templateId: string | null; outcome: RunOutcome }, probe = false): Source {
   const current = getSource(app, s.id);
+  if (!probe) delete current.metricState;
   current.status = "unreadable"; current.problem = message; current.problemCode = code;
   const at = app.now().toISOString();
   if (!probe) current.lastAttemptAt = at; // 확인(probe)은 정기 읽기 일정을 밀지 않는다(ORB-259)
@@ -44,6 +49,24 @@ function unreadable(app: App, s: Source, message: string, code: CliProblemCode |
 }
 /** 두뇌 없는 읽기의 비용 상태(ORB-223) — SSH 는 쓴 것 없음(0 이 확실), 클라우드 읽기는 클라우드 쪽 요금을 모른다(D-025). 실패해도 같다. */
 const priceOf = (s: Source): "none" | "unpriced" => (s.connection.kind === "ssh" ? "none" : "unpriced");
+/** 미확인 서버는 지문을 보여 주고 멈춘다. 사람이 본 지문(또는 미리 받은 지문)이 맞아야 읽는다. */
+export async function connectSource(app: App, id: string, personId: string, input: Record<string, unknown>): Promise<Source> {
+  only(input, ["fingerprint", "expectedFingerprint", "read"]);
+  if (input.read !== undefined && typeof input.read !== "boolean") return bad();
+  if (input.fingerprint !== undefined && input.expectedFingerprint !== undefined) return bad();
+  let s = getSource(app, id);
+  if (s.connection.kind === "ssh") {
+    if (input.fingerprint !== undefined) s = confirmHost(app, id, input.fingerprint, personId);
+    else if (input.expectedFingerprint !== undefined || !s.hostKey) s = await scanHost(app, id, personId, input.expectedFingerprint);
+    if (!s.hostKey) return s;
+  }
+  return readSource(app, id, input.read !== true);
+}
+/** 수치 감시의 기본 5분 지속을 관측할 수 있게 최대 1분 간격으로 읽는다. */
+const intervalOf = (app: App, s: Source): number => {
+  const heartbeat = getAgent(app, s.agentId).heartbeatSec;
+  return Math.max(10, s.connection.kind === "ssh" && s.metrics?.enabled ? Math.min(60, heartbeat) : heartbeat) * 1000;
+};
 export async function readSource(app: App, id: string, probe = false): Promise<Source> {
   const s = getSource(app, id);
   let runId: string | null = null;
@@ -56,7 +79,9 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
       if (getProject(app, s.projectId).archived || !canWork(getAgent(app, s.agentId))) throw new OrbitError("HOLD", "프로젝트 또는 모니터링 에이전트가 멈춰 있어요");
       const admission = admit(app, { kind: "observe", trigger: "auto", agentId: s.agentId, projectId: s.projectId });
       if (!admission.ok) throw refused(admission);
-      const r = startRun(app, { kind: "manual", agentId: s.agentId, projectId: s.projectId, refs: { observe: true, sourceId: id, operation: probe ? "probe" : "read", connection: s.connection.kind }, leaseSec: 120 });
+      // Metrics add four bounded SSH reads (and per-read authentication/ACL preparation).
+      const leaseSec = !probe && s.connection.kind === "ssh" && s.metrics?.enabled ? 600 : 120;
+      const r = startRun(app, { kind: "manual", agentId: s.agentId, projectId: s.projectId, refs: { observe: true, sourceId: id, operation: probe ? "probe" : "read", connection: s.connection.kind }, leaseSec });
       runId = r.id;
       run(app.db, "UPDATE observe_sources SET busy_run = ? WHERE id = ?", r.id, id);
     });
@@ -70,6 +95,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
       if (s.connection.kind === "cli-template" && enabledTemplate(app, id).id !== tpl?.id) throw new OrbitError("HOLD", "못 읽음 - 켜진 템플릿이 바뀌었어요");
     };
     const events: { id: string; text: string; at: string; displayText?: string }[] = [];
+    let metrics: MetricSample | undefined;
     const cursor = structuredClone(s.cursor);
     const clockedSsh = s.connection.kind === "ssh" &&
       s.connection.log.kind !== "tail";
@@ -122,7 +148,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
     }
     default: throw new OrbitError("HOLD", "모르는 소스 종류");
     }
-    const created: { workId: string; count: number }[] = [];
+    const created: { workId: string; count: number; metric?: boolean }[] = [];
     // Finish admission/ESTOP check before retaining data from an in-flight request.
     beforeRead();
     const pending: { piece: Awaited<ReturnType<typeof errorsIn>>[number]; at: string }[] = [];
@@ -170,12 +196,38 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
       for (const e of pending) { const c = collect(app, s, e.piece, e.at, credentials.values); if (c.created || c.reopened) created.push({ workId: c.incident.workItemId, count: c.incident.count }); }
       saveSource(app, current);
     });
-    endRun(app, runId!, { status: "succeeded", outcome: probe ? "observe-probed" : "observed", summary: "고정 읽기 명령 완료", usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costStatus: priceOf(s) });
-    for (const { workId, count } of created) {
-      notify(app, { projectId: s.projectId, kind: "observe.incident", severity: "warn", title: `${s.name}: 에러 이슈`, body: "가린 로그 조각과 담당 선택 근거를 이슈에서 보세요.", ref: `#/work/${workId}`, dedupeKey: `observe-work:${workId}:${count}` });
+    // Retain the logs and their cursor before attempting independent numeric reads.
+    let metricFailed = false;
+    if (!probe && s.connection.kind === "ssh" && s.metrics?.enabled) {
+      try { metrics = await readMetrics(app, s, credentials, beforeRead); }
+      catch {
+        beforeRead(); // admission/ESTOP failures still take the outer failure path
+        metricFailed = true;
+      }
+    }
+    const metricAt = app.now().toISOString();
+    const tickMs = tickIntervalSec(app.env) * 1000;
+    const readingInterval = Math.ceil(intervalOf(app, s) / tickMs) * tickMs;
+    const latest = getSource(app, id);
+    const metricResult = metrics && s.metrics ? advanceMetrics(s.metrics, latest.metricState, metrics, metricAt, readingInterval) : undefined;
+    if (metricResult) latest.metricState = metricResult.state;
+    beforeRead();
+    tx(app.db, () => {
+      for (const name of metricResult?.exceeded ?? []) {
+        const c = collect(app, s, metricPiece(s, name, metrics!, s.metrics!, metricAt), metricAt, credentials.values);
+        if (c.created || c.reopened) created.push({ workId: c.incident.workItemId, count: c.incident.count, metric: true });
+      }
+      saveSource(app, latest);
+    });
+    const metricProblem = "못 읽음 - 로그 수집은 완료했지만 서버 수치를 확인하지 못했어요";
+    const summary = metricFailed ? "로그 읽기 완료 · 수치 읽기에 실패했어요" : metrics ? `고정 읽기 완료 · CPU ${metrics.cpu}% · 메모리 ${metrics.memory}% · 디스크 ${metrics.disk}%` : "고정 읽기 명령 완료";
+    endRun(app, runId!, { status: metricFailed ? "failed" : "succeeded", outcome: metricFailed ? "unreadable" : probe ? "observe-probed" : "observed", summary, ...(metricFailed ? { error: metricProblem } : {}), usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costStatus: priceOf(s) });
+    const result = metricFailed ? unreadable(app, latest, metricProblem) : latest;
+    for (const { workId, count, metric } of created) {
+      notify(app, { projectId: s.projectId, kind: "observe.incident", severity: "warn", title: `${s.name}: ${metric ? "수치 초과" : "에러"} 이슈`, body: metric ? "수치와 임계값·담당 선택 근거를 이슈에서 보세요." : "가린 로그 조각과 담당 선택 근거를 이슈에서 보세요.", ref: `#/work/${workId}`, dedupeKey: `observe-work:${workId}:${count}` });
       if (s.autoDiagnose) await diagnose(app, workId, id, "auto");
     }
-    return current;
+    return result;
   } catch (e) {
     if (e instanceof OrbitError && e.code === "CONFLICT" && runId === null) return getSource(app, id);
     // Only fixed, trusted errors can be persisted. Never persist subprocess/vault exception text.
@@ -186,6 +238,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
     const outcome = runOutcomeOf(e) ?? (cliAnswered ? "ran" : null);
     if (e instanceof OrbitError && e.detail.admission === "ESTOP") {
       const current = getSource(app, id);
+      if (!probe) delete current.metricState;
       current.status = "stopped"; current.problem = STOPPED_TEXT; current.problemCode = null;
       const at = app.now().toISOString();
       if (!probe) current.lastAttemptAt = at;
@@ -201,22 +254,46 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
 }
 /** 서버 지문을 아직 확인하지 않은 ssh 원천(ORB-292 S50) — 정기 읽기를 돌리면 '못 읽음' 거짓 경보만 남는다. 사람이 지문을 확인하면 다음 틱부터 읽는다. */
 const awaitingHostKey = (s: Source): boolean => s.connection.kind === "ssh" && !s.hostKey;
-/** 다음 정기 읽기 시각(ORB-259) — 마지막 시도 + max(10초, 관측 에이전트 하트비트). 정기 읽기 대상이 아니면 null. */
+/** 다음 정기 읽기 시각(ORB-259·346) — 마지막 시도 + intervalOf. 정기 읽기 대상이 아니면 null. */
 export function nextReadAt(app: App, s: Source): string | null {
   if (awaitingHostKey(s)) return null;
   if (s.connection.kind === "cli-template" && !one(app.db, "SELECT 1 FROM observe_templates WHERE source_id = ? AND status = 'enabled'", s.id)) return null;
-  const interval = Math.max(10, getAgent(app, s.agentId).heartbeatSec) * 1000;
+  const interval = intervalOf(app, s);
   const due = s.lastAttemptAt ? Date.parse(s.lastAttemptAt) + interval : app.now().getTime();
   return new Date(Math.max(due, app.now().getTime())).toISOString();
 }
 export async function observeTick(app: App): Promise<Source[]> {
+  ensureObserve(app);
   const out: Source[] = [];
-  for (const s of listSources(app)) {
-    if (awaitingHostKey(s)) continue;
-    if (s.connection.kind === "cli-template" && !one(app.db, "SELECT 1 FROM observe_templates WHERE source_id = ? AND status = 'enabled'", s.id)) continue;
-    const interval = Math.max(10, getAgent(app, s.agentId).heartbeatSec) * 1000;
-    if (s.lastAttemptAt && app.now().getTime() - Date.parse(s.lastAttemptAt) < interval) continue;
-    out.push(await readSource(app, s.id));
+  // Enumerate identities only: parsing one broken source must not prevent the others from running.
+  for (const { id } of all<{ id: string }>(app.db, "SELECT id FROM observe_sources ORDER BY id")) {
+    let failure: string | null = null;
+    try {
+      const s = getSource(app, id); // Earlier reads may have yielded while this source was edited.
+      // A blocked tick breaks continuity even when the next remote read is not due.
+      if (s.metricState && !admit(app, { kind: "observe", trigger: "auto", agentId: s.agentId, projectId: s.projectId }).ok) {
+        delete s.metricState;
+        saveSource(app, s);
+      }
+      if (awaitingHostKey(s)) continue;
+      if (s.connection.kind === "cli-template" && !one(app.db, "SELECT 1 FROM observe_templates WHERE source_id = ? AND status = 'enabled'", s.id)) continue;
+      const interval = intervalOf(app, s);
+      if (s.lastAttemptAt && app.now().getTime() - Date.parse(s.lastAttemptAt) < interval) continue;
+      out.push(await readSource(app, s.id));
+    } catch (e) {
+      failure = e instanceof OrbitError ? e.code : "UNAVAILABLE";
+    }
+    try {
+      tx(app.db, () => {
+        const previous = one<{ tick_error: string | null }>(app.db, "SELECT tick_error FROM observe_sources WHERE id = ?", id);
+        if (!previous || previous.tick_error === failure) return;
+        run(app.db, "UPDATE observe_sources SET tick_error = ? WHERE id = ?", failure, id);
+        if (failure === null) return;
+        audit(app, "system", "observe.tick-failed", id, { code: failure });
+        notify(app, { kind: "observe.unreadable", severity: "warn", title: "모니터링 소스 확인 실패",
+          body: "소스 설정 또는 담당 에이전트를 확인하지 못했어요. 설정을 확인해 주세요.", ref: "#/observe", dedupeKey: `observe-tick:${id}:${newId("failure", app.now())}` });
+      });
+    } catch { /* An error-state write failure must not stop the remaining sources. */ }
   }
   return out;
 }

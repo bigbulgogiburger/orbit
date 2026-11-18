@@ -10,7 +10,7 @@ import { createAgent } from "../../src/org/agents.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
 import { childEnv } from "../../src/runner/secrets.ts";
 import { runArgv } from "../../src/runner/proc.ts";
-import { addSource, confirmHost, getSource, injectTool, nextReadAt, observeTick, readSource, scanHost, SSH_PATH_MISSING, type Tool } from "../../src/observe/index.ts";
+import { addSource, confirmHost, getSource, injectTool, nextReadAt, observeTick, readSource, saveSource, scanHost, SSH_PATH_MISSING, type Tool } from "../../src/observe/index.ts";
 import { CLI_TEXT, profileMissing } from "../../src/observe/cli-guide.ts";
 import { createMemoryVault } from "../../src/vault/index.ts";
 import { cleanup, memApp } from "../web/helpers.ts";
@@ -32,7 +32,8 @@ function world(special: (tool: string) => Awaited<ReturnType<Tool>> | null = () 
   writeFileSync(config, JSON.stringify({ stdout: `${app.now().toISOString()} INFO fine\n` }));
   const tool: Tool = async (cli, args, o) => special(cli) ?? runArgv(process.execPath, [shim, cli, ...args], { ...o, env: { ...o.env, ORBIT_FAKE_CONFIG: config, ORBIT_FAKE_RECORD: record } });
   injectTool(app, tool);
-  const ssh = (extra: Record<string, unknown> = {}) => addSource(app, { projectId: project.id, agentId: ops.id, name: `서버-${seq}`, connection: { kind: "ssh", target: { host: "example.internal", port: 22, user: "operator", auth: { kind: "agent" } }, log: { kind: "docker-logs", container: "app", since: "2026-10-20T00:00:00Z" }, ...extra } }, owner.id);
+  // These fixtures cover SSH setup/log scheduling, independently of numeric sampling.
+  const ssh = (extra: Record<string, unknown> = {}) => addSource(app, { projectId: project.id, agentId: ops.id, name: `서버-${seq}`, metrics: { enabled: false, cpuPercent: 90, memoryPercent: 90, diskPercent: 90, durationMinutes: 5 }, connection: { kind: "ssh", target: { host: "example.internal", port: 22, user: "operator", auth: { kind: "agent" } }, log: { kind: "docker-logs", container: "app", since: "2026-10-20T00:00:00Z" }, ...extra } }, owner.id);
   const confirm = async (id: string) => { await scanHost(app, id, owner.id); return confirmHost(app, id, getSource(app, id).pendingHost!.fingerprint, owner.id); };
   return { app, owner, project, ops, ssh, confirm };
 }
@@ -41,7 +42,11 @@ const notStarted = { started: false, exitCode: "unknown" as const, stdout: "", s
 test("ORB-292 H-17 넣은 SSH 실행 파일을 띄우지 못하면 '경로를 찾지 못했어요' - 'ssh CLI 필요'(설치 문제)로 읽히지 않는다", async () => {
   const path = "/nonexistent/orb292/ssh";
   const w = world((cli) => (cli === path ? notStarted : null));
-  const s = await w.ssh({ sshPath: path });
+  await assert.rejects(w.ssh({ sshPath: path }), /SSH 실행 파일/);
+  // 예전 버전에서 저장한 경로도 읽을 때는 계속 같은 안내를 낸다.
+  const s = await w.ssh();
+  if (s.connection.kind !== "ssh") throw Error("fixture");
+  s.connection.sshPath = path; saveSource(w.app, s);
   await w.confirm(s.id);
   const r = await readSource(w.app, s.id);
   assert.equal(r.status, "unreadable");

@@ -95,7 +95,7 @@ test("ORB-294 B-30·S31 모델이 없으면 만들기 창 두 탭·조직도·�
   const none = b.slice(b.indexOf('data-testid="agent-builder-no-brain"'), b.indexOf('data-testid="agent-builder"'));
   assert.match(b, /const noBrain = list\.error === null && !canMakeAgent\(list\.data\);/);
   // ORB-320 10: 두뇌가 0개면 이유 문장(AGENT_NEED_BRAIN)이 먼저, 두뇌를 연결하는 입구(두뇌 화면·이 PC 에서 찾기·API 키)는 그 아래 한 줄
-  assert.match(none, /\{noBrain \? \(\s*<Notice tone="info">\{AGENT_NEED_BRAIN\}<\/Notice>\s*\) : \(\s*<>\s*<Button type="button" className="self-start rounded-full" onClick=\{onFormInstead\}>\s*\{FORM_INSTEAD\}\s*<\/Button>\s*<Notice tone="info">\{NO_TOOL_GUARANTEE\}<\/Notice>/, "모델이 하나도 없는데 '양식으로 바로 만들 수 있어요'");
+  assert.match(none, /\{noBrain \? \(\s*<Notice tone="info">\{AGENT_NEED_BRAIN\}<\/Notice>\s*\) : \(\s*<Notice tone="info">\{NO_TOOL_GUARANTEE\}<\/Notice>/, "모델이 하나도 없는데 '양식으로 바로 만들 수 있어요'");
   const reason = none.indexOf("{AGENT_NEED_BRAIN}");
   const entries = none.indexOf('data-testid="agent-builder-brain-entries"');
   const link = none.indexOf("{noBrain && <BrainLinkButton />}", entries);

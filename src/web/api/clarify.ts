@@ -7,11 +7,11 @@ import { exportNewWork } from "../../core/hooks.ts";
 import type { App } from "../../core/app.ts";
 import { audit } from "../../core/audit.ts";
 import { tx } from "../../core/db.ts";
-import { OrbitError, idOf } from "../../core/errors.ts";
+import { OrbitError, idOf, intIn } from "../../core/errors.ts";
 import { SANDBOX_NOTE, beginDelegate } from "../../delegate/index.ts";
 import { getAgent } from "../../org/agents.ts";
 import { type Person, canApprove, canManageProject, getProject } from "../../org/projects.ts";
-import { createWork, getWork } from "../../org/work.ts";
+import { createWork, getWork, updateWork } from "../../org/work.ts";
 import { clarifyDraft, clarifyTurn, closeClarify, getSession, markSaved, startClarify, startWorkClarify, viewOf } from "../../clarify/engine.ts";
 import { humanText } from "../../clarify/format.ts";
 import { type Session, claim, linkWork, listSessions, release } from "../../clarify/store.ts";
@@ -40,11 +40,14 @@ route("GET", "/api/clarify", ({ app, query, person }) => {
     // 일감 대화 목록 — 에이전트 또는 일감 하나로 좁힌다(읽기 전용, 로그인한 사람 누구나).
     const agentId = query.get("agentId");
     const workItemId = query.get("workItemId");
+    const refinement = query.get("refinement");
+    if (refinement !== null && refinement !== "0" && refinement !== "1") throw new OrbitError("BAD_INPUT", "refinement 는 0 또는 1로 골라 주세요");
     if (agentId === null && workItemId === null) throw new OrbitError("BAD_INPUT", "agentId 나 workItemId 를 주세요");
-    const sessions = listSessions(app, { purpose, ...(agentId !== null ? { agentId: idOf(agentId, "에이전트") } : {}), ...(workItemId !== null ? { workItemId: idOf(workItemId, "이슈") } : {}) }).map(viewOf);
+    const sessions = listSessions(app, { purpose, ...(agentId !== null ? { agentId: idOf(agentId, "에이전트") } : {}), ...(workItemId !== null ? { workItemId: idOf(workItemId, "이슈") } : {}), ...(refinement !== null ? { refinement: refinement === "1" } : {}) }).map(viewOf);
     // 화면이 입력·[맡기기]를 보일지 — 서버가 다시 검사한다(이 값은 표시용).
     let canChat = false;
     if (agentId !== null) { try { canChat = canApprove(app, person.id, getAgent(app, idOf(agentId, "에이전트")).projectId); } catch { canChat = false; } }
+    if (workItemId !== null) canChat = canApprove(app, person.id, getWork(app, idOf(workItemId, "이슈")).projectId);
     return { sessions, canChat };
   }
   if (purpose !== "agent") throw new OrbitError("BAD_INPUT", "대화 목적이 틀려요");
@@ -54,10 +57,13 @@ route("GET", "/api/clarify", ({ app, query, person }) => {
 });
 route("POST", "/api/clarify", ({ app, body, person, actor }) => {
   if (body.purpose === "work") {
+    const workItemId = body.workItemId === undefined ? undefined : idOf(body.workItemId, "이슈");
+    const existing = workItemId === undefined ? undefined : getWork(app, workItemId);
+    if (existing !== undefined) mustApprove(app, person, existing.projectId);
     let agent: { id: string; projectId: string | null };
     try { agent = getAgent(app, idOf(body.agentId, "에이전트")); } catch (e) { if (e instanceof OrbitError && e.code === "BAD_INPUT") throw e; throw new OrbitError("NOT_FOUND", "그 에이전트가 없어요"); }
     mustApprove(app, person, agent.projectId);
-    return startWorkClarify(app, { agentId: agent.id, brain: body.brain, text: body.text }, actor);
+    return startWorkClarify(app, { agentId: agent.id, brain: body.brain, text: body.text, existing }, actor);
   }
   const projectId = optProject(body.projectId);
   mustManage(app, person, projectId);
@@ -82,6 +88,34 @@ route("PUT", "/api/clarify/:id/saved", ({ app, params, body, person, actor }) =>
 
 const COMMIT_KEYS = ["title", "body", "kind", "priority"];
 
+// 기존 요청은 저장만 한다. 실행은 사람이 에이전트를 골라 기존 위임 API로 시작한다.
+route("POST", "/api/clarify/:id/apply", ({ app, params, body, person, actor }) => {
+  const s = sessionFor(app, person, params.id);
+  if (s.purpose !== "work" || !s.refinement || !s.workItemId) throw new OrbitError("CONFLICT", "기존 이슈를 정리한 대화만 반영할 수 있어요");
+  if (Object.keys(body).some((k) => !["title", "body", "priority", "version"].includes(k))) throw new OrbitError("BAD_INPUT", "제목·본문·우선순위·version 만 반영할 수 있어요");
+  const version = intIn(body.version, "version", 1, Number.MAX_SAFE_INTEGER);
+  if (version !== s.refinement.version) throw new OrbitError("CONFLICT", "대화를 시작한 뒤 이슈가 바뀌었어요 - 새 대화에서 다시 확인해 주세요");
+  const title = humanText(body.title, app.env, 200);
+  const text = body.body === "" ? "" : humanText(body.body, app.env, 20_000);
+  const owner = claim(app, s.id, "apply", ["drafted"]);
+  if (!owner) throw new OrbitError("CONFLICT", "초안이 나온 대화만 한 번 반영할 수 있어요");
+  let item: ReturnType<typeof getWork>;
+  try {
+    item = tx(app.db, () => {
+      const w = getWork(app, s.workItemId!);
+      if (w.source !== "local" || !["todo", "backlog", "blocked"].includes(w.status)) throw new OrbitError("CONFLICT", "진행 전인 로컬 이슈만 정리할 수 있어요");
+      const updated = updateWork(app, w.id, version, { title, body: text, ...(body.priority === undefined ? {} : { priority: body.priority }) }, actor);
+      if (!linkWork(app, s.id, owner, w.id)) throw new OrbitError("CONFLICT", "대화 결과를 연결하지 못했어요");
+      audit(app, actor, "clarify.apply", s.id, { workItemId: w.id });
+      return updated;
+    });
+  } finally {
+    release(app, s.id, owner);
+    app.bus.emit("clarify", { id: s.id, projectId: s.projectId ?? undefined });
+  }
+  return { session: viewOf(getSession(app, s.id)), item };
+});
+
 /**
  * 맡기기(ORB-198) — 사람이 화면에서 본(고친) 최종 값 {title, body, kind, priority} 로 기존 createWork(담당 = 대화의 에이전트, 출처 local, 만든 사람 = 누른 사람)
  * → 기존 beginDelegate(웹 맡기기와 같은 권한 검사). 초안 값을 서버가 몰래 쓰지 않는다. 대화는 drafted 일 때만, 한 번만(점유 → saved 연결을 맡기기 전에 적는다).
@@ -91,6 +125,7 @@ route("POST", "/api/clarify/:id/commit", async ({ app, params, body, person, act
   const s = getSession(app, idOf(params.id, "대화"));
   if (s.purpose !== "work") throw new OrbitError("BAD_INPUT", "에이전트 만들기 대화는 위임하지 않아요");
   mustApprove(app, person, s.projectId);
+  if (s.refinement !== null) throw new OrbitError("CONFLICT", "기존 이슈의 정리는 반영(apply)으로 저장해 주세요");
   const extra = Object.keys(body).filter((k) => !COMMIT_KEYS.includes(k));
   if (extra.length > 0) throw new OrbitError("BAD_INPUT", `위임에 받지 않는 칸이에요: ${extra.slice(0, 5).join(", ")}`);
   if (s.status !== "drafted") throw new OrbitError("CONFLICT", "초안이 나온 대화만 위임할 수 있어요(이미 맡겼거나 닫혔거나 아직 대화 중)");

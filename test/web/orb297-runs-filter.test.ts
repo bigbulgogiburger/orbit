@@ -58,6 +58,29 @@ test("ORB-297 S71 API - status·hide 를 읽고, 모르는 값은 거절(조용�
   assert.equal((await c.get("/api/runs?hide=everything")).status, 400);
 });
 
+test("ORB-347 home filter hides only successful reads and keeps failures, holds, active reads and human operations", async () => {
+  const w = world();
+  const refs = { observe: true, operation: "read" };
+  w.add("manual", "succeeded", refs);
+  const keep = [
+    w.add("manual", "failed", refs), w.add("manual", "held", refs),
+    w.add("manual", "succeeded", { observe: true, operation: "probe" }),
+    w.add("manual", "succeeded", { observe: true, operation: "diagnosis" }),
+    w.add("manual", "succeeded", {}), w.add("delegate", "succeeded"),
+    startRun(w.app, { kind: "manual", refs }).id,
+  ];
+  const cancelled = startRun(w.app, { kind: "manual", refs });
+  endRun(w.app, cancelled.id, { status: "cancelled", outcome: "cancelled" });
+  keep.push(cancelled.id);
+  const ws = await serve(w.app);
+  const c = client(ws, await login(w.app, ws, w.owner.id));
+  const result = await c.get("/api/runs?limit=100&hide=observe-read-succeeded");
+  assert.equal(result.status, 200, result.text);
+  assert.deepEqual((result.json as { runs: { id: string }[] }).runs.map(r => r.id).sort(), keep.sort());
+  const failed = await c.get("/api/runs?status=failed&hide=observe-read-succeeded");
+  assert.deepEqual((failed.json as { runs: { status: string }[] }).runs.map(r => r.status), ["failed"]);
+});
+
 test("ORB-297 S71 화면 - 기본은 모니터링 정기 읽기 숨김, 실패·보류만 알약, 더 보기는 100건씩(상한 1000)", () => {
   assert.equal(runsQuery(DEFAULT_RUN_FILTER), "/api/runs?limit=100&hide=observe-read");
   assert.equal(runsQuery({ ...DEFAULT_RUN_FILTER, problemsOnly: true, hideObserveReads: false, limit: 200 }), "/api/runs?limit=200&status=failed%2Cheld");

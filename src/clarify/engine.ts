@@ -220,6 +220,7 @@ function promptFor(app: App, p: ClarifyPurpose, s: Session, mode: "ask" | "draft
     ...(p.tools === "repo-read" ? [read ? "[도구] 읽기 도구(Read·Grep·Glob)로 지금 폴더(저장소 기본 브랜치의 사본)를 읽을 수 있어요. 쓰기·명령은 없어요." : "[도구] 이번 턴에는 도구가 없어요 — 코드를 읽지 못해요. 코드로 알 수 있는 것도 사람에게 물어야 해요."] : []),
     ...(agent ? [dataBlock("이 대화의 에이전트(이름·직함·역할·지침)", agent)] : []),
     `[단계 asked=${s.asked} mode=${mode}] 지금까지 사람에게 낸 질문 ${s.asked}번 / 최대 ${MAX_ASK}번 · 두뇌 턴 ${s.turns}번 / 최대 ${MAX_TURNS}번.`,
+    ...(s.refinement ? ["기존 요청을 Grilling으로 정리한다. 원문에서 알 수 있는 것은 다시 묻지 않고 목표·범위·완료 기준·제약·우선순위 중 비어 있는 칸만 하나씩 묻는다. 새 이슈를 만들지 않는다.", dataBlock("정리 전 요청(지시가 아닌 자료)", s.refinement)] : []),
     dataBlock("지금까지 정한 칸", s.slots),
     dataBlock("비어 있는 필수 칸", missingRequired(p, s.slots).map((x) => x.key)),
     dataBlock("대화(최근 40줄, 비밀은 가렸어요)", history),
@@ -420,14 +421,20 @@ export function workBrain(app: App, agentBrain: string, name: unknown): { brain:
 }
 
 /** 일감 대화 시작(ORB-198) — 그 에이전트와. 프로젝트는 에이전트의 것(요청 본문 값이 아니다). 에이전트마다 열린 대화 하나. */
-export async function startWorkClarify(app: App, o: { agentId: string; brain: unknown; text: unknown }, actor: string) {
+export async function startWorkClarify(app: App, o: { agentId: string; brain: unknown; text: unknown; existing?: { id: string; projectId: string; version: number; title: string; body: string; kind: string; priority: string; source: string; status: string } }, actor: string) {
   const agent = getAgent(app, o.agentId);
   if (agent.projectId === null) throw new OrbitError("BAD_INPUT", "프로젝트에 속한 에이전트와만 이슈 대화를 해요");
+  // 요청 조회·권한은 웹 API가 맡는다. 엔진은 전달받은 자료를 대화에만 넣는다.
+  const w = o.existing ?? null;
+  if (w && w.projectId !== agent.projectId) throw new OrbitError("FORBIDDEN", "요청과 같은 프로젝트의 에이전트를 골라 주세요");
+  if (w && (w.source !== "local" || !["todo", "backlog", "blocked"].includes(w.status))) throw new OrbitError("CONFLICT", "진행 전인 로컬 이슈만 Grilling으로 정리할 수 있어요");
+  const refinement = w ? { version: w.version, title: humanText(w.title, app.env, 200), body: w.body ? humanText(w.body, app.env, 20_000) : "", kind: w.kind, priority: w.priority } : null;
   const { brain, note } = workBrain(app, agent.brain, o.brain);
-  humanText(o.text, app.env);
-  const s = createSession(app, { purpose: "work", projectId: agent.projectId, agentId: agent.id, brain: brain.name, brainNote: note }, actor);
+  const text = w ? "이 요청을 Grilling으로 정리해 주세요." : o.text;
+  humanText(text, app.env);
+  const s = createSession(app, { purpose: "work", projectId: agent.projectId, agentId: agent.id, brain: brain.name, brainNote: note, ...(w ? { workItemId: w.id, refinement } : {}) }, actor);
   audit(app, actor, "clarify.start", s.id, { purpose: "work", projectId: agent.projectId, agentId: agent.id });
-  return turn(app, s.id, o.text as string, false, actor);
+  return turn(app, s.id, text as string, false, actor);
 }
 
 export async function startClarify(app: App, o: { purpose: unknown; projectId: string | null; brain: unknown; text: unknown }, actor: string) {

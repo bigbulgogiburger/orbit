@@ -69,7 +69,10 @@ test("ORB-299 Z-35·H-19 이슈 상세: 위임·상태 바꾸기는 그 프로�
 
 test("ORB-299 H-19 모니터링: 연결·읽기 확인·진단·행동 카드 만들기는 그 프로젝트의 결정 권한(서버 approve)", () => {
   const o = ui("pages/observe.tsx");
-  gated(o, "/probe`", "probeWhy", /const probeWhy = permit\.why\("decide", s\.projectId\);/);
+  assert.match(buttonWith(o, "onAct={() => connect(s)}"), /disabled=\{probeWhy !== null \|\| s.reading \|\| reading\[s.id\]\}/);
+  assert.match(buttonWith(o, "onAct={() => connect(s, true)}"), /disabled=\{probeWhy !== null \|\| s.reading \|\| reading\[s.id\]\}/);
+  assert.match(o, /const probeWhy = permit\.why\("decide", s\.projectId\) \?\? \(/);
+  assert.match(o, /<Why why=\{probeWhy\}/);
   const actDef = /const actWhy = usePermit\(\)\.why\("decide", projectId\);/;
   gated(o, "/diagnose`", "actWhy", actDef);
   gated(o, "/action`", "actWhy", actDef);

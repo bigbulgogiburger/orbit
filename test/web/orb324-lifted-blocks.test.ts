@@ -260,7 +260,7 @@ test("ORB-324 댓글 1 풀린 모두 멈춤: 대화 띠·실행 줄은 그때 �
   assert.match(ui("pages/projects.tsx"), /<RunRows runs=\{d\.runs\} estop=\{permit\.estop\} \/>/);
   const home = ui("pages/home.tsx");
   assert.match(home, /liftSteps\(nextSteps\(code, projectId\), estop\)/);
-  assert.match(home, /buildFeed\(dir, notes\.data\?\.notifications \?\? \[\], estop\)/);
+  assert.match(home, /buildFeed\(\{ \.\.\.dir, runs: feedRuns\.data\?\.runs \?\? \[\] \}, notes\.data\?\.notifications \?\? \[\], estop\)/);
 });
 
 test("ORB-324 댓글 2 스킬 시험 막힘 상자: 길 링크를 보이면 '(하트비트에서 풀 수 있어요)'를 한 번만 · 링크와 표지 사이 간격 · 풀 수 없는 사람에겐 링크 없음", () => {

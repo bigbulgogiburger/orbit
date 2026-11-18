@@ -71,7 +71,7 @@ const plain = (v: unknown) => JSON.parse(JSON.stringify(v));
 const tick = () => new Promise((r) => setImmediate(r));
 
 /** brainsError: 화면의 두뇌 목록 읽기 오류. fresh: "이걸로 연결"을 누른 순간 다시 읽는 GET /api/brains 응답("fail" 이면 실패). */
-type Opts = { role?: "owner" | "approver" | "viewer"; brains?: unknown; budget?: unknown; projects?: unknown[]; detect?: unknown; brainsError?: boolean; fresh?: unknown; brainConflict?: boolean };
+type Opts = { role?: "owner" | "approver" | "viewer"; brains?: unknown; budget?: unknown; projects?: unknown[]; agents?: unknown[]; detect?: unknown; brainsError?: boolean; fresh?: unknown; brainConflict?: boolean };
 
 function setupView(o: Opts = {}) {
   const gets: string[] = [];
@@ -86,7 +86,7 @@ function setupView(o: Opts = {}) {
     "@/lib/brains": brains,
     "@/lib/setup": setup,
     "@/hooks/use-api": { useApi: (p: string | null) => (p === "/api/brains" && o.brainsError ? { data: undefined, error: new Error("읽기 실패"), reload() { reloads.push(p); } } : { data: p === null ? undefined : data[p], error: null, reload() { if (p !== null) reloads.push(p); } }) },
-    "@/hooks/use-directory": { useDir: () => ({ ready: true, projects: o.projects ?? [], agents: [] }) },
+    "@/hooks/use-directory": { useDir: () => ({ ready: true, projects: o.projects ?? [], agents: o.agents ?? [] }) },
     "@/lib/api": {
       enc: encodeURIComponent,
       get: async (p: string) => {
@@ -106,10 +106,51 @@ function setupView(o: Opts = {}) {
     "@/lib/store": { useStore: () => ({ person: { role: o.role ?? "owner" } }), sessionStore: {}, bumpChange() {}, openCreate: (...a: unknown[]) => created.push(a) },
   });
   const render = () => { mod.rewind(); const t = mod.exports.FirstSetup({}) as Node; mod.done(); return t; };
-  return { render, gets, posts, created, reloads, effects: mod.effects };
+  const operating = () => { mod.rewind(); return mod.exports.OperatingSetup({}) as Node; };
+  return { render, operating, gets, posts, created, reloads, effects: mod.effects };
 }
 
 const byText = (t: Node, type: string, want: RegExp) => nodes(t).filter((n) => n.type === type && want.test(text(n)));
+
+test("ORB-345: first setup offers operations without a repository and creates an SM project on the same page", () => {
+  const v = setupView();
+  const [sm] = byText(v.render(), "Button", /운영.*SM/);
+  assert.ok(sm, "운영 시작점이 없다"); sm.props.onClick();
+  const t = v.render();
+  assert.equal(byText(t, "Button", /저장소 붙이기/).length, 0);
+  const [project] = byText(t, "Button", /운영 프로젝트 만들기/);
+  assert.ok(project); project.props.onClick();
+  assert.deepEqual(plain(v.created.at(-1)), ["project", { mode: "sm", stay: "1" }]);
+  assert.equal(v.posts.length, 0);
+});
+
+test("ORB-345: operations setup continues after the lead exists, then shows the source path after ops creation", () => {
+  const project = { id: "p", name: "Ops", mode: "sm", archived: false, repos: [] };
+  const lead = { id: "lead", role: "lead", projectId: "p", status: "active" };
+  const v = setupView({ projects: [project], agents: [lead], brains: { brains: [{ name: "b", kind: "fake", permission: "workspace-write" }] } });
+  const t = v.operating();
+  const [ops] = byText(t, "Button", /모니터링 에이전트 만들기/);
+  assert.ok(ops); ops.props.onClick();
+  assert.deepEqual(plain(v.created.at(-1)), ["agent", { projectId: "p", role: "ops", mode: "form", stay: "1" }]);
+  const ready = setupView({ projects: [project], agents: [lead, { id: "ops", role: "ops", projectId: "p", reportsTo: "lead", status: "active" }] });
+  assert.ok(nodes(ready.operating()).some(n => n.type === "a" && n.props.href === "#/observe" && /모니터링 소스 추가/.test(text(n))));
+});
+
+test("ORB-345: project and agent forms save without a repository and stay on the setup page", async () => {
+  const posts: { path: string; body: unknown }[] = []; const moved: string[] = [];
+  const mod = loadUi("components/create-dialogs.tsx", "\nexport { specOf };", {
+    "@/lib/labels": { MODE: { sm: "SM" }, ROLE: { lead: "리드", ops: "운영" } },
+    "@/lib/brains": brains,
+    "@/lib/api": { post: async (path: string, body: unknown) => { posts.push({ path, body }); return { id: "made", name: "made" }; } },
+    "@/hooks/use-route": { go: (p: string) => moved.push(p) },
+    "@/lib/store": { toast() {}, sessionStore: { get: () => ({ person: { role: "owner" } }) } },
+  });
+  const d = { projects: [], agents: [], brains: [], reviewProfiles: [] };
+  await mod.exports.specOf("project", { mode: "sm", stay: "1" }, d).onSubmit({ name: "ops", mode: "sm" });
+  await mod.exports.specOf("agent", { stay: "1" }, d).onSubmit({ name: "ops", role: "ops", brain: "b", projectId: "made" });
+  assert.deepEqual(posts.map(p => p.path), ["/api/projects", "/api/agents"]);
+  assert.deepEqual(moved, []);
+});
 
 test("ORB-196-ui-budget: 그리기만으로는 요청 0건 - 칸에 30 이 채워져 있고, '정하기'를 눌러야 전체·실행 횟수·하루·30 정책을 보낸다", async () => {
   const v = setupView();

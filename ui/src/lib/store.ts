@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from "react";
 import type { Session } from "./types";
 import type { SessionChange } from "./session-change";
-import { agentIdOfHref, inAppHref } from "./route";
+import { agentIdOfHref, inAppHref, parseHash } from "./route";
 import { createOpenerFor, openerOf } from "./focus-return";
 import { RELOAD_LABEL, errorNext } from "./concurrent";
 
@@ -141,11 +141,17 @@ sessionStore.subscribe(() => {
   if (saved && (saved.personId !== current?.person.id || saved.bootId !== current?.bootId)) clearChatReturn();
 });
 
-export function rememberChatReturn(s: { id: string; purpose: string; projectId: string | null; agentId: string | null; status: string }, href: string): boolean {
+export function rememberChatReturn(s: { id: string; purpose: string; projectId: string | null; agentId: string | null; status: string; workItemId?: string | null; refinement?: unknown }, href: string): boolean {
   const current = sessionStore.get();
   const path = inAppHref(href === "" ? "#/" : href);
   if (!current || !path || !["open", "drafted"].includes(s.status) || (s.purpose !== "agent" && s.purpose !== "work")) return false;
-  if (s.purpose === "work" && (!s.agentId || agentIdOfHref(path) !== s.agentId)) return false;
+  if (s.purpose === "work") {
+    const r = parseHash(path);
+    const matches = s.refinement
+      ? !!s.workItemId && r.name === "workItem" && r.params.id === s.workItemId
+      : !!s.agentId && agentIdOfHref(path) === s.agentId;
+    if (!matches) return false;
+  }
   chatReturnStore.set({ href: path, sessionId: s.id, purpose: s.purpose, projectId: s.projectId, agentId: s.agentId, personId: current.person.id, bootId: current.bootId, returning: false });
   closeCreate();
   return true;

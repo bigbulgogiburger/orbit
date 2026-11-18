@@ -48,6 +48,8 @@ const ok = projectId === null ? person.role === "owner" : canManageProject(app, 
 ### API 파일 (라우트 수)
 `core.ts` 48(조직·프로젝트·두뇌·승인·저장소·git 카드) · `sism.ts` 20 · `tracker.ts` 19 · `observe.ts` 15 · `skills.ts` 10(+만들기 동작 8개 루프) · `heartbeat.ts` 7 · `budget.ts` 6 · `exec.ts` 5 · `memory.ts` 5 · `delegate.ts` 4 · `gateway.ts` 4 · `merge.ts` 6
 - 등록: 모듈이 `route(method, pattern, handler)` 를 import 시점에 부르고 `src/web/routes.ts` 에 import 한 줄. 고정 길(`/api/skills/drafts`)은 `:id` 보다 먼저 등록
+- `GET /api/runs`의 `hide=observe-read`는 모든 모니터링 정기 읽기를, `hide=observe-read-succeeded`는 성공한 정기 읽기만 제외한다. 숨김·상태 조건을 `limit` 전에 적용한다. 홈 목록은 후자를 사용해 실패·보류·진행 중 읽기와 probe·진단을 남긴다.
+- `GET /api/agents`는 기존 agents와 함께 `runStates[id] = {running, latestStatus}`를 준다. 반환할 에이전트별로 최신 1건과 진행 중 여부를 인덱스로 찾으며 전체 runs를 스캔·정렬하지 않는다(`runs_agent_latest`, 부분 인덱스 `runs_agent_running`). 최근 목록 상한은 적용하지 않는다. 같은 시작 시각은 삽입 순서로 가른다. 실행이 없으면 false/null이다. 프로젝트 범위의 에이전트만 조회하며 읽기 권한은 기존 agents·runs와 같은 로그인 범위다.
 
 ### 무거운 읽기는 일꾼 스레드로 (`offload.ts`)
 - `cardStateOff`·`readContextOff`·`assessOff`·`mergeGateOff`·`issueGitCardOff` — 읽기를 일꾼에 맡긴다. 같은 일꾼의 작업은 순서대로 처리하고 실제 값을 await한 뒤 답한다. 일꾼이 거듭 죽으면 `offloadEnabled()`가 꺼지고 `inline`으로 가며, 이 대체 경로도 비동기 Git을 쓴다(ORB-79). 중단한 일을 대체 계산으로 다시 실행하지 않는다. 데몬 종료로 일꾼의 Git 을 끊으면 Windows 는 트리 전체 종료를 증명하지 못해 `WORKER_STOP_UNCONFIRMED`(모름)로 끝난다 — 읽기마다 작업 개체를 두지 않기 때문이다(ORB-176).
@@ -102,7 +104,7 @@ const ok = projectId === null ? person.role === "owner" : canManageProject(app, 
 ## ORB-198 일감 대화·맡기기 (`src/web/api/clarify.ts`)
 - 목적 `work` 의 대화를 바꾸는 길(시작·턴·초안·닫기·맡기기)은 그 프로젝트의 결정 권한(`canApprove` — 전체 owner·프로젝트 owner·approver, 일감 만들기·맡기기와 같은 권한). viewer·구성원 아닌 approver 는 403. 읽기(`GET /api/clarify/:id`, 목록)는 로그인한 사람 누구나.
 - `POST /api/clarify` {purpose:"work", agentId, text, brain?} → {session, result}. 프로젝트는 에이전트의 것. 에이전트마다 열린 대화 하나(두 번째 시작은 409, 닫은 뒤 새로). 대화할 두뇌가 없으면 409 HOLD.
-- `GET /api/clarify?purpose=work&agentId=`(또는 `&workItemId=` — 일감 상세의 "이 일감을 만든 대화") → {sessions, canChat}. canChat 은 표시용이고 서버가 매번 다시 검사한다.
+- `GET /api/clarify?purpose=work&agentId=`(또는 `&workItemId=` — 일감 상세의 "이 일감을 만든 대화") → {sessions, canChat}. 선택 조건 `refinement=0`은 일반 대화, `refinement=1`은 기존 이슈 정리 대화다. 종류 조건은 최근 50개 상한 전에 적용하며, 생략하면 두 종류를 함께 준다. canChat 은 표시용이고 서버가 매번 다시 검사한다.
 - result 에 `answered`(묻는 말에 바로 답 — 질문 수 그대로)가 더해진다. 두뇌 턴 40번이면 턴·초안은 409 HOLD "새 대화를 시작하세요".
 - `POST /api/clarify/:id/commit` {title, body?, kind?, priority?} — `mustApprove`, CSRF. 그 밖의 칸(assigneeAgentId·autoStart·projectId·brain…)은 400. `drafted` 가 아니면·두 번째면 409. 기존 `createWork`(담당 = 대화의 에이전트, 출처 local, 만든 이 = 누른 사람) → 대화 saved + work_item_id → 기존 `beginDelegate`(같은 `beforeStart` 권한 재확인). 응답 {session, workItemId, delegate:{runId, status, hold, error?}, note}. 맡기기가 보류·거절이면 일감은 남고 hold 에 이유. 결과 화면은 새 API 없이 기존 `GET /api/work/:id/runs`.
 - `PUT /api/clarify/:id/saved` 는 에이전트 대화 전용 — 일감 대화는 400(맡기기 우회 금지).

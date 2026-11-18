@@ -49,6 +49,10 @@ export function logCommandSample(log: string, target: string, lines: string): st
 
 /** '연결 시험' 을 누른 뒤 알림 — 확인은 연결만 보고 에러는 정기 읽기에 모은다. */
 export function probeResult(r: ProbeReply, now = Date.now()): { text: string; tone: "ok" | "warn"; action?: { label: string; run: () => void } } {
+  if ("pendingHost" in r && r.pendingHost && !("hostKey" in r && r.hostKey)) {
+    return { text: "서버 지문을 대조한 뒤 아래에서 확인하세요", tone: "warn" };
+  }
+  if ("reading" in r && r.reading === true) return { text: "읽는 중이에요. 끝나면 결과를 표시해요", tone: "warn" };
   if (r.status === "ok") {
     const when = nextReadText(r.nextReadAt, now);
     return { text: `연결을 확인했어요 - 에러는 정기 읽기${when ? `(다음: ${when})` : ""}에 모아요`, tone: "ok" };

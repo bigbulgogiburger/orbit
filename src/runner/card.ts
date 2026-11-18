@@ -79,7 +79,7 @@ export async function prepareCardAssessment(ctx: RepoContext, home: string, agen
 function assessPrepared(ctx: RepoContext, home: string, contract: Policy, changeId: string, diff: string | null, agentName?: string): Assessment {
   const current = buildCurrent(ctx, contract.fingerprint);
   const cardId = cardIdOf(changeId);
-  if (!policyUnchanged(home, ctx.repo.rootCommit, contract)) return { ok: false, code: "BAD_POLICY", message: "카드 준비 중 고정 정책이 바뀌었다 — 다시 확인하세요" }; // GUARD:orb79-card-policy
+  if (!policyUnchanged(home, ctx.repo.rootCommit, contract)) return { ok: false, code: "BAD_POLICY", message: "카드를 준비하는 동안 고정 정책이 바뀌었어요 - 다시 확인해 주세요" }; // GUARD:orb79-card-policy
 
   const receipts = loadReceipts(ctx.store);
   // 머지 게이트와 같은 출처 — 이 변경(changeId)의 영수증만 본다. 저장소의 다른 변경이 같은 tree 를 검사했어도 이 변경의 검사로 치지 않는다(ORB-290 S59·S35).

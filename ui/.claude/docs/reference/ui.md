@@ -29,6 +29,7 @@ graph TD
 - `main.tsx` 가 `/api/session` 을 먼저 읽는다 — 401 이면 `LoginScreen`, 연결 실패는 `OfflineScreen`. 성공하면 `setCsrf` 뒤 `EventSource("/api/events")` 하나만 연다
 - SSE 는 "무엇이 바뀌었다"만 알린다(내용 없음). `change` 가 몰려 와도 250ms 에 한 번 `bumpChange` → `useApi` 가 같은 길을 다시 읽는다
 - `useApi(path)` — 처음엔 skeleton, 다시 읽을 땐 보던 데이터를 둔 채 바꿔 끼운다. 길이 바뀌면 그 세대 응답은 버린다(늦게 온 옛 응답이 새 화면을 덮지 않게, `test/web/use-api.test.ts`). 다시 읽는 동안은 `refreshing: true`(머지 게이트 머리 "다시 확인 중…", ORB-208)
+- `DirectoryProvider`의 공용 최근 실행은 정기 읽기를 포함한 `/api/runs?limit=60`이다. mood는 이 목록 상한과 독립적인 `/api/agents`의 `runStates`로 계산한다. `HomePage` 피드만 `/api/runs?limit=60&hide=observe-read-succeeded`를 별도로 읽는다. 실행·알림 중 한 요청이 실패해도 받은 카드는 유지하고 해당 부분의 짧은 오류 줄과 그 요청만 다시 시도하는 버튼을 표시한다. 아직 받은 행이 없으면 로딩을 보이며, 실패를 빈 결과로 표시하지 않는다.
 - `lib/api.ts` — fetch 가 응답 없이 던지면(TypeError) "Orbit 에 연결하지 못했어요 — 다시 연결되면 한 번 더 해 주세요"(`networkErrorOf`). HTTP 오류 응답의 글은 그대로
 - 전역 상태는 라이브러리 없이 `lib/store.ts` 의 작은 저장소(`useSyncExternalStore`) — `sessionStore`·`liveStore`·`changeStore`·테마
 
@@ -76,7 +77,7 @@ if (mutating) { headers["Content-Type"] = "application/json"; headers["X-Orbit-C
 - run 줄 종류 글은 `runKindText` — `refs.clarify` 가 있는 manual run 은 "에이전트 만들기 대화"(목적 work 면 "일감 대화")
 
 ### 에이전트와 채팅해서 일감 맡기기 (ORB-198)
-- 에이전트 상세(`pages/org.tsx` `AgentPage`, 프로젝트가 있고 은퇴 전)의 "대화" 칸 = `components/work-chat.tsx` `AgentWorkChat`. `GET /api/clarify?purpose=work&agentId=` 의 열린 대화(`openWorkSession`) 하나를 잇거나 새로 시작, [새 대화]는 지금 대화를 닫은 뒤. 지난 대화는 접힘 안에 읽기 전용(`ClarifyChat readOnly`) + 이어진 일감 링크
+- 에이전트 상세(`pages/org.tsx` `AgentPage`, 프로젝트가 있고 은퇴 전)의 "대화" 칸 = `components/work-chat.tsx` `AgentWorkChat`. `GET /api/clarify?purpose=work&agentId=…&refinement=0` 의 열린 일반 대화(`openWorkSession`) 하나를 잇거나 새로 시작, [새 대화]는 지금 대화를 닫은 뒤. 기존 이슈 정리 대화는 서버의 최근 50개 상한 전에 제외한다. 지난 일반 대화는 접힘 안에 읽기 전용(`ClarifyChat readOnly`) + 이어진 일감 링크
 - 입력·[지금 초안 만들기]·[맡기기]는 `canChat`(결정 권한)일 때만 그린다 — 권한 검사는 서버가 한다. viewer 는 읽기만, 그 자리에 `VIEWER_CHAT_NOTE`(ORB-208)
 - 대화 입력(`clarify-chat`·`work-chat`)은 Enter = 보내기, Shift+Enter = 줄바꿈, 한글 조합 중(`isComposing`·keyCode 229)은 안 보냄, 보내기가 꺼져 있으면 아무 일도 안 함(`enterAction`, ORB-208)
 - 열린 대화의 **마지막 막힘 줄은** 스크롤 목록 밖(입력 칸 바로 위) 띠(`Notice`) 하나에만 보인다. 지난 줄·읽기 전용 대화는 말풍선 기록으로 남긴다. 그 줄의 `code` 가 `BUDGET_UNSET` 이면 띠 안에 "지금 정하기"(#/budget, `budgetLink`) 하나. 다시 보내 이어지면 띠는 사라진다. code 가 있으면 `turnNotice` 가 일반 막힘 알림(토스트)을 띄우지 않는다(ORB-206)

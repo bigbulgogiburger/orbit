@@ -166,6 +166,35 @@ test("reject: 카드를 낸 뒤 근거가 바뀌면(사람이 필수 지적을 �
   assert.equal((await o.post(`${base}/card/answer`, { answer: "approve", seenViewHash: c1.viewHash, cardId: c1.cardId })).status, 200);
 });
 
+test("ORB-351: AI 리뷰 뒤 자동 발급 API는 v2에서 다시 답을 받고 v1 승인을 막는다 - 같은 근거 재요청은 사람 답을 보존한다", async () => {
+  const { o, base } = await world({ check: "pass", review: "none" });
+  const before = (await o.get(`${base}/card`)).json as CardState;
+  assert.equal((await o.post(`${base}/card/issue`, { renew: false })).status, 200);
+  const review = await o.post(`${base}/review`);
+  assert.equal(review.status, 200, review.text);
+  assert.equal((review.json as { outcome: string }).outcome, "review", review.text);
+  const changed = (await o.get(`${base}/card`)).json as CardState;
+  assert.notEqual(changed.viewHash, before.viewHash);
+  const body = { answer: "approve", seenViewHash: changed.viewHash, cardId: changed.cardId, version: 1 };
+  const stale = await o.post(`${base}/card/answer`, body);
+  assert.equal(stale.status, 409, stale.text);
+  assert.match(stale.text, /VIEW_CHANGED/);
+  const issued = await o.post(`${base}/card/issue`, { renew: false });
+  assert.equal(issued.status, 200, issued.text);
+  assert.equal((issued.json as { version: number }).version, 2);
+  const fresh = (await o.get(`${base}/card`)).json as CardState;
+  assert.deepEqual(fresh.versions?.map((v) => [v.version, v.answer, v.applied]), [[1, null, false], [2, null, false]], "자동 발급이 답이나 적용을 만들었다");
+  assert.equal((await o.post(`${base}/card/answer`, body)).status, 409, "새 버전 뒤 v1에 답이 들어갔다");
+  assert.equal((await o.post(`${base}/card/answer`, { ...body, version: 2, seenViewHash: fresh.viewHash })).status, 200);
+  const same = await o.post(`${base}/card/issue`, { renew: false });
+  assert.equal(same.status, 200, same.text);
+  assert.equal((same.json as { kind: string }).kind, "same");
+  assert.equal((same.json as { version: number }).version, 2);
+  const answered = (await o.get(`${base}/card`)).json as CardState;
+  assert.equal(answered.versions?.[1]?.answer, "approve");
+  assert.equal(answered.versions?.[1]?.applied, false, "접수된 답을 자동으로 적용했다");
+});
+
 // 아래 거절 시험들은 아무것도 만들지 않으므로 저장소 하나를 같이 쓴다(만들었다면 마지막 시험이 잡는다).
 let shared: ReturnType<typeof world> | undefined;
 const sharedWorld = (): ReturnType<typeof world> => (shared ??= world());
