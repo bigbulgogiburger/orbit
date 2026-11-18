@@ -13,7 +13,8 @@ import { useApi, useNow } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { go } from "@/hooks/use-route";
-import { enc, post } from "@/lib/api";
+import { api, enc, post } from "@/lib/api";
+import { ExistingWorkChat } from "@/components/work-chat";
 import { candidateCardHref } from "@/lib/decision";
 import { absTime, deadlineText, localizeDayStarts, localizeTimes } from "@/lib/format";
 import { WORK_LIST_CAP, findGoal, workApiPath, workListCapped, workListHref } from "@/lib/goal-work";
@@ -78,13 +79,13 @@ export function Row({ w, projectName }: { w: WorkItem; projectName: string }) {
 }
 
 /** 일감 목록 — 프로젝트·목표(하위 목표 포함)·상태로 거르고, 거르기는 주소(#/work?project=&goal=&status=)에 남는다(ORB-257). */
-export function WorkPage({ projectId, goalId = "", status = "" }: { projectId: string; goalId?: string; status?: string }) {
+export function WorkPage({ projectId, goalId = "", status = "", monitoring = false }: { projectId: string; goalId?: string; status?: string; monitoring?: boolean }) {
   const dir = useDir();
-  const q = useApi<{ items: WorkItem[] }>(workApiPath({ projectId, goalId, status }));
+  const q = useApi<{ items: WorkItem[] }>(workApiPath({ projectId, goalId, status, monitoring }));
   const goals = useApi<{ roots: Goal[] }>("/api/goals");
   const roots = goals.data?.roots ?? [];
   const goal = goalId === "" ? null : findGoal(roots, goalId);
-  const filtered = goalId !== "" || status !== "";
+  const filtered = goalId !== "" || status !== "" || monitoring;
   const [view, setView] = useState<View>(loadView);
   const [folded, setFolded] = useState<Record<string, boolean>>({ done: true, cancelled: true });
   const pick = (v: View) => {
@@ -106,7 +107,7 @@ export function WorkPage({ projectId, goalId = "", status = "" }: { projectId: s
           <NativeSelect
             aria-label="프로젝트로 거르기"
             value={projectId}
-            onChange={(e) => go(workListHref({ projectId: e.target.value, goalId, status }))}
+            onChange={(e) => go(workListHref({ projectId: e.target.value, goalId, status, monitoring }))}
             className="w-44"
             size="sm"
           >
@@ -117,7 +118,7 @@ export function WorkPage({ projectId, goalId = "", status = "" }: { projectId: s
               </NativeSelectOption>
             ))}
           </NativeSelect>
-          <NativeSelect aria-label="목표로 거르기" value={goalId} onChange={(e) => go(workListHref({ projectId, goalId: e.target.value, status }))} className="w-44" size="sm">
+          <NativeSelect aria-label="목표로 거르기" value={goalId} onChange={(e) => go(workListHref({ projectId, goalId: e.target.value, status, monitoring }))} className="w-44" size="sm">
             <NativeSelectOption value="">모든 목표</NativeSelectOption>
             {goalId !== "" && goal === null && <NativeSelectOption value={goalId}>{goals.data ? "찾지 못한 목표" : "목표 읽는 중…"}</NativeSelectOption>}
             {flatGoals(roots, "  ").map(([id, label]) => (
@@ -182,12 +183,13 @@ export function WorkPage({ projectId, goalId = "", status = "" }: { projectId: s
   return (
     <div className="space-y-6">
       {header}
+      {monitoring && <Notice tone="info">모니터링 이슈만 보고 있어요. 이슈를 열고 「상태 바꾸기」에서 완료 또는 취소하면 닫혀요. <a href={workListHref({ projectId })} className="underline">전체 이슈 보기</a></Notice>}
       {filterBar}
       {workListCapped(items.length) && (
         <Notice tone="warn">
           이슈가 많아 우선순위 순으로 {WORK_LIST_CAP}건까지만 보여요 - 더 있을 수 있어요.{" "}
           {status !== "blocked" && (
-            <a href={workListHref({ projectId, goalId, status: "blocked" })} className="font-medium underline">
+            <a href={workListHref({ projectId, goalId, status: "blocked", monitoring })} className="font-medium underline">
               막힌 이슈만 보기
             </a>
           )}
@@ -350,9 +352,11 @@ function BudgetUnsetNote() {
 
 function DelegateBox({ w, onDone }: { w: WorkDetail; onDone: () => void }) {
   const [lastHold, setLastHold] = useState<string | null>(null);
+  const [pickedAgent, setPickedAgent] = useState("");
   const dir = useDir();
   const project = dir.projectOf(w.projectId);
-  const agent = dir.agentOf(w.assigneeAgentId ?? dir.leadOf(w.projectId)?.id ?? null);
+  const agent = dir.agentOf(pickedAgent || w.assigneeAgentId || dir.leadOf(w.projectId)?.id || null);
+  const agents = dir.agents.filter((a) => a.status !== "retired" && (a.projectId === w.projectId || a.projectId === null));
   const repos = project?.repos.length ?? 0;
   // 맡기기는 그 프로젝트의 결정 권한(서버 delegate mustApprove 와 같은 판정) — 없으면 누르기 전에 이유(ORB-299 Z-35·H-19)
   const decideWhy = usePermit().why("decide", w.projectId);
@@ -369,6 +373,12 @@ function DelegateBox({ w, onDone }: { w: WorkDetail; onDone: () => void }) {
   return (
     <Section title="담당에게 위임" description="모델이 후보를 만들어요. 판정은 검사·리뷰·결정 카드로 해요.">
       <div className="space-y-3">
+        <label className="block space-y-1 text-sm font-medium">위임할 에이전트
+          <NativeSelect aria-label="위임할 에이전트" value={agent?.id ?? ""} onChange={(e) => setPickedAgent(e.target.value)}>
+            {!agent && <NativeSelectOption value="">에이전트 선택</NativeSelectOption>}
+            {agents.map((a) => <NativeSelectOption key={a.id} value={a.id}>{a.name} · {a.role}</NativeSelectOption>)}
+          </NativeSelect>
+        </label>
         {agent && (
           <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
             <AgentChip id={agent.id} size={22} />
@@ -383,8 +393,8 @@ function DelegateBox({ w, onDone }: { w: WorkDetail; onDone: () => void }) {
           className="w-full rounded-full"
           disabled={why !== null}
           disabledReason={why}
-          freeze={() => ({ version: w.version })}
-          changed={(f) => f.version !== w.version}
+          freeze={() => ({ version: w.version, agentId: agent?.id })}
+          changed={(f) => f.version !== w.version || f.agentId !== agent?.id}
           confirmTitle={`${agent?.name ?? "담당"} 에게 위임할까요?`}
           confirm={<>
             <span className="block">- 모델({agent?.brain ?? "?"})이 worktree 에서 코드를 고쳐요</span>
@@ -393,7 +403,13 @@ function DelegateBox({ w, onDone }: { w: WorkDetail; onDone: () => void }) {
             <span className="block">- 주의: 모델은 내 PC 권한으로 실행돼요(샌드박스 아님)</span>
           </>}
           confirmLabel="위임"
-          onAct={(f) => post<{ runId: string; status: string; hold: string | null }>(`/api/work/${enc(w.id)}/delegate`, { version: f.version })}
+          onAct={async (f) => {
+            // 다른 담당을 골랐으면 기존 수정 API로 명시적으로 변경한다. 위임의 담당 일치 검사는 그대로다.
+            const version = f.agentId && w.assigneeAgentId && f.agentId !== w.assigneeAgentId
+              ? (await api<WorkDetail>("PATCH", `/api/work/${enc(w.id)}`, { version: f.version, assigneeAgentId: f.agentId })).version
+              : f.version;
+            return post<{ runId: string; status: string; hold: string | null }>(`/api/work/${enc(w.id)}/delegate`, { version, agentId: f.agentId });
+          }}
           ok={(r) => (r.status === "running" ? "위임했어요. 모델이 일하는 중이에요" : heldToast(r.hold))}
           after={(r) => {
             setLastHold(r.status === "held" ? r.hold : null);
@@ -641,6 +657,7 @@ export function WorkItemPage({ id }: { id: string }) {
       />
       {w.source !== "local" ? <TrackerNote workId={w.id} /> : <TrackerExports workId={w.id} />}
       <MadeByChat workId={w.id} />
+      <ExistingWorkChat key={w.id} work={w} onSaved={() => q.reload()} />
       {w.externalRef?.startsWith("observe:") && <ObservationNote workId={w.id} projectId={w.projectId} />}
       <DeployPanel projectId={w.projectId} history={false} />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -722,7 +739,7 @@ import { DeployPanel } from "@/components/deploy";
 function MadeByChat({ workId }: { workId: string }) {
   const estop = usePermit().estop; // 모두 멈춤 맥락(ORB-324)
   const q = useApi<{ sessions: unknown[] }>(`/api/clarify?purpose=work&workItemId=${enc(workId)}`);
-  const s = (q.data?.sessions ?? []).map(readSession).find((x) => x !== null) ?? null;
+  const s = (q.data?.sessions ?? []).map(readSession).find((x) => x !== null && !x.refinement) ?? null;
   if (s === null) return null;
   return (
     <details className="rounded-2xl bg-muted/40 px-4 py-3" data-testid="made-by-chat">

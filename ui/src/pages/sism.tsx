@@ -8,8 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ActionButton, EmptyState, ErrorState, FormActions, IdChip, NeedButtons, ProjectNeed, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why, WRAP_TABS } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, FormActions, IdChip, NeedButtons, ProjectNeed, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { Mascot } from "@/components/mascot";
 import { SpecForm, type FormValues } from "@/components/spec-form";
 import { useApi } from "@/hooks/use-api";
@@ -184,24 +183,46 @@ export function SismPage({ tab }: { tab: string }) {
         title="SI/SM"
         description="고객사 시스템 운영 - 요청을 받으면 SLA 기한을 계산하고, 75% 가 지나면 임박·넘기면 위반을 알려요. 공수는 '공수 확정' 카드를 적용해야 합계에 들어가요."
       />
-      <Tabs value={t} onValueChange={(v) => go(`#/sism?tab=${enc(v)}`)}>
-        <TabsList className={WRAP_TABS}>
+      <nav aria-label="SI/SM 화면" className="flex max-w-full flex-wrap border-b border-border">
           {TABS.map((x) => {
             const I = x.icon;
             return (
-              <TabsTrigger key={x.key} value={x.key} className="shrink-0 whitespace-nowrap">
+              <a key={x.key} href={`#/sism?tab=${enc(x.key)}`} aria-current={t === x.key ? "page" : undefined} className={cn("flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-5 py-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", t === x.key ? "border-primary bg-primary/5 text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}>
                 <I className="size-3.5" /> {x.label}
-              </TabsTrigger>
+              </a>
             );
           })}
-        </TabsList>
-      </Tabs>
+      </nav>
+      <SetupGuide />
       {t === "requests" && <RequestsTab />}
       {t === "customers" && <CustomersTab />}
       {t === "sla" && <SlaTab />}
       {t === "time" && <TimeTab />}
       {t === "report" && <ReportTab />}
     </div>
+  );
+}
+
+function SetupGuide() {
+  const ps = useApi<{ policies: Policy[] }>("/api/sla-policies");
+  const cs = useApi<{ customers: Customer[] }>("/api/customers");
+  const dir = useDir();
+  if (ps.error || cs.error) return <ErrorState error={ps.error ?? cs.error!} onRetry={() => { ps.reload(); cs.reload(); }} />;
+  if (!ps.data || !cs.data || !dir.ready) return null;
+  const steps = [
+    { label: "SLA 정책 추가", tab: "sla", done: ps.data.policies.length > 0 },
+    { label: "고객사 추가", tab: "customers", done: cs.data.customers.length > 0 },
+    { label: "프로젝트 연결", tab: "customers", done: dir.projects.some((p) => p.customerId !== null) },
+    { label: "요청 받기", tab: "requests", done: false },
+  ];
+  const current = steps.findIndex((s) => !s.done);
+  if (current === 3) return null;
+  return (
+    <Section title="처음 사용하는 순서" description="정책을 추가하고 고객사와 프로젝트를 연결하면 요청에 SLA 기한이 붙어요.">
+      <ol className="grid gap-2 sm:grid-cols-4">
+        {steps.map((s, i) => <li key={s.label}><a href={`#/sism?tab=${s.tab}`} aria-current={i === current ? "step" : undefined} className={cn("block rounded-xl border px-3 py-2 text-sm", i === current && "border-primary bg-primary/5 font-semibold text-primary")}><span aria-hidden="true">{s.done ? "✓" : i + 1}. </span>{s.label}{i === current && <span className="block text-xs">여기부터 시작해 주세요</span>}</a></li>)}
+      </ol>
+    </Section>
   );
 }
 
@@ -351,7 +372,7 @@ function CustomersTab() {
   if (err) return <ErrorState error={err} onRetry={() => (cs.reload(), ps.reload())} />;
   if (!cs.data || !ps.data) return <PageSkeleton />;
   const customers = cs.data.customers;
-  const policyOpts: [string, string][] = [["", "없음 - 기한을 계산하지 않아요"], ...ps.data.policies.map((p): [string, string] => [p.id, p.name])];
+  const policyOpts: [string, string][] = ps.data.policies.map((p): [string, string] => [p.id, p.name]);
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
       <Section title="고객사" description="계약 기간 밖에 받은 요청은 받되 경고해요(날짜는 UTC 기준)." bodyClassName="px-2 pb-2">
@@ -416,6 +437,7 @@ function CustomersTab() {
         <LinkProject customers={customers} projects={dir.projects.map((p) => ({ id: p.id, name: p.name, customerId: p.customerId }))} />
         {owner ? (
           <Section title="고객사 추가" description="이 PC 전체 설정이라 owner 만 바꿔요.">
+            {ps.data.policies.length === 0 ? <Notice tone="info">먼저 SLA 정책을 추가해 주세요. <a href="#/sism?tab=sla" className="font-medium underline">SLA 정책 추가</a></Notice> : (
             <SpecForm
               submitLabel="추가"
               fields={[
@@ -423,7 +445,7 @@ function CustomersTab() {
                 { name: "contractStart", label: "계약 시작일(선택)", placeholder: "2026-01-01", mono: true },
                 { name: "contractEnd", label: "계약 종료일(선택)", placeholder: "2026-12-31", mono: true },
                 { name: "contact", label: "담당자(선택)" },
-                { name: "slaPolicyId", label: "SLA 정책", type: "select", options: policyOpts, value: ps.data.policies[0]?.id ?? "" },
+                { name: "slaPolicyId", label: "SLA 정책", type: "select", required: true, options: policyOpts, value: ps.data.policies[0]?.id ?? "" },
                 { name: "note", label: "메모(선택)", type: "textarea" },
               ]}
               onSubmit={async (v) => {
@@ -432,6 +454,7 @@ function CustomersTab() {
                 refresh();
               }}
             />
+            )}
           </Section>
         ) : (
           <Notice tone="muted">고객사·SLA 정책은 이 PC 의 owner 만 추가하고 고쳐요.</Notice>
@@ -450,7 +473,7 @@ function LinkProject({ customers, projects }: { customers: Customer[]; projects:
   const project = projects.find((p) => p.id === pid) ?? projects.find((p) => p.id === defaultProject.current);
   const current = customers.find((c) => c.id === project?.customerId);
   // 할 일이 없으면 주 단추를 끈다(ORB-265) — 끊을 고객사가 없는데 「끊기」, 이미 이은 고객사에 「잇기」
-  const linkWhy = firstWhy([project === undefined, "프로젝트를 골라 주세요"], [cid === "" && !project?.customerId, "해제할 고객사가 없어요 - 연결할 고객사를 골라 주세요"], [cid !== "" && cid === project?.customerId, "이미 이 고객사에 이어져 있어요"]);
+  const linkWhy = firstWhy([project === undefined, "프로젝트를 골라 주세요"], [cid === "" && !project?.customerId, "해제할 고객사가 없어요 - 연결할 고객사를 골라 주세요"], [cid !== "" && cid === project?.customerId, "이미 이 고객사에 연결되어 있어요"]);
   return (
     <Section title="프로젝트 연결" description="프로젝트를 고객사에 연결하면 그 프로젝트의 요청에 고객사 SLA 가 붙어요. 프로젝트 owner 만 바꿔요.">
       {projects.length === 0 ? (
@@ -466,7 +489,7 @@ function LinkProject({ customers, projects }: { customers: Customer[]; projects:
           </NativeSelect>
           <p className="text-xs text-muted-foreground">지금: {current?.name ?? "고객사 없음"}</p>
           <NativeSelect aria-label="고객사" value={cid} onChange={(e) => setCid(e.target.value)} className="w-full">
-            <NativeSelectOption value="">고객사 없음 - 끊기</NativeSelectOption>
+            <NativeSelectOption value="">고객사 연결 해제</NativeSelectOption>
             {customers.map((c) => (
               <NativeSelectOption key={c.id} value={c.id}>
                 {c.name}

@@ -1,19 +1,19 @@
 // 설명해서 에이전트 만들기(ORB-197) — 두뇌·프로젝트를 고르고 설명을 적으면 되묻기 대화로 이름·할 일·하지 말 일·보고 방식을 정한다.
 // 이 창은 에이전트를 만들지 않는다: 초안이 나오면 onDraft 로 양식을 채우고, 저장은 사람이 양식에서 기존 POST /api/agents 를 누를 때만.
-// 되묻기 두뇌는 Claude Code·Codex(ORB-219, Codex 는 바꿀 수 없게) — 없으면 "양식으로 직접"이 먼저(ORB-218), 그 아래 이 PC 에서 찾아 "이걸로 연결"(#196 의 createOnly 길) 또는 API 키 두뇌 만들기.
+// 대화할 모델은 Claude Code·Codex. 직접 양식은 창 위 탭 하나, 모델 연결은 #196 의 createOnly 길을 쓴다.
 import { useEffect, useState } from "react";
 import { MessageCircleQuestion, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { ActionButton, FormActions, Notice, StaleOrLoading } from "@/components/common";
+import { ActionButton, FormActions, Notice, Prose, StaleOrLoading } from "@/components/common";
 import { ClarifyChat } from "@/components/clarify-chat";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { enc, get, post } from "@/lib/api";
 import { AGENT_NEED_BRAIN, BRAIN_LINK, authChip, brainKindText, pickBrain } from "@/lib/brains";
-import { type ClarifySession, FORM_INSTEAD, NO_TOOL_GUARANTEE, clarifyBrainNote, clarifyBrainText, clarifyBrains, detectLines, readSession, turnNotice, type TurnResult } from "@/lib/clarify";
+import { type ClarifySession, NO_TOOL_GUARANTEE, clarifyBrainNote, clarifyBrainText, clarifyBrains, detectLines, readSession, turnNotice, type TurnResult } from "@/lib/clarify";
 import { NAME_TAKEN, brainNames, canMakeAgent, connectBody, detectView, readDetected } from "@/lib/setup";
 import { builderDirty } from "@/lib/confirm";
 import { clearChatReturn, closeCreate, createDirtyStore, openCreate, sessionStore, toast, useStore } from "@/lib/store";
@@ -32,7 +32,7 @@ function BrainLinkButton() {
   );
 }
 
-export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft, onFormInstead }: { projectId: string; resumeClarifyId?: string | undefined; onDraft: (s: ClarifySession) => void; onFormInstead: () => void }) {
+export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft }: { projectId: string; resumeClarifyId?: string | undefined; onDraft: (s: ClarifySession) => void }) {
   const dir = useDir();
   const owner = useStore(sessionStore)?.person.role === "owner";
   const list = useApi<unknown>("/api/brains");
@@ -87,17 +87,25 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft, onFo
           onDraftNow={session.status === "open" ? async () => void take(await post<TurnReply>(`/api/clarify/${enc(session.id)}/draft`, {})) : undefined}
         />
         {session.status === "drafted" && session.draft && (
-          <div className="space-y-2 rounded-2xl border p-3" data-testid="agent-draft">
-            <p className="text-sm font-medium">초안이 나왔어요 - 양식에서 확인하고 고친 뒤 저장해 주세요.</p>
+          <div className="space-y-4 rounded-2xl border border-primary/20 bg-primary/5 p-4 sm:p-5" data-testid="agent-draft">
+            <div className="space-y-1">
+              <h3 className="text-base font-semibold">에이전트 초안</h3>
+              <p className="text-sm text-muted-foreground">「이 초안으로 양식 채우기」를 눌러 확인하고 고친 뒤 저장해 주세요.</p>
+            </div>
+            <dl className="grid min-w-0 gap-3 text-sm">
+              {Object.entries({ name: session.draft.name, title: session.draft.title, role: session.draft.role, instructions: session.draft.instructions }).map(([key, value]) => (
+                <div key={key} className="min-w-0 space-y-1">
+                  <dt className="text-xs font-medium text-muted-foreground">{session.slotLabels[key] ?? key}</dt>
+                  <dd className="[overflow-wrap:anywhere]"><Prose text={String(value ?? "")} /></dd>
+                </div>
+              ))}
+            </dl>
             {session.draft.missing.length > 0 && <Notice tone="warn">확인 필요: {session.draft.missing.map((k) => session.slotLabels[k] ?? k).join(", ")}</Notice>}
             <Button type="button" className="rounded-full" onClick={() => onDraft(session)}>
               이 초안으로 양식 채우기
             </Button>
           </div>
         )}
-        <Button type="button" variant="ghost" size="sm" className="self-start rounded-full" onClick={onFormInstead}>
-          {FORM_INSTEAD}
-        </Button>
       </div>
     );
 
@@ -109,16 +117,11 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft, onFo
     const noBrain = list.error === null && !canMakeAgent(list.data);
     return (
       <div className="flex flex-col gap-3" data-testid="agent-builder-no-brain">
-        {/* 두뇌가 0개면 이유 문장을 먼저, 두뇌를 연결하는 입구는 아래 한 줄에 모은다(ORB-320 10). 두뇌는 있는데 대화에 못 쓰면 '양식으로 직접'이 맨 위(ORB-218). */}
+        {/* 모델이 0개면 연결 안내, 대화에 못 쓰면 창 위 양식 탭을 안내한다. */}
         {noBrain ? (
           <Notice tone="info">{AGENT_NEED_BRAIN}</Notice>
         ) : (
-          <>
-            <Button type="button" className="self-start rounded-full" onClick={onFormInstead}>
-              {FORM_INSTEAD}
-            </Button>
-            <Notice tone="info">{NO_TOOL_GUARANTEE}</Notice>
-          </>
+          <Notice tone="info">{NO_TOOL_GUARANTEE}</Notice>
         )}
         {owner ? (
           <div className="flex flex-wrap gap-2" data-testid="agent-builder-brain-entries">

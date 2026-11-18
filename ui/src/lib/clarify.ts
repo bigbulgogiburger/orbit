@@ -31,6 +31,7 @@ export type ClarifySession = {
   repo?: { read: boolean; reason: string | null } | null;
   brainNote?: string | null;
   workItemId?: string | null;
+  refinement?: { version: number; title: string; body: string; kind: string; priority: string } | null;
 };
 export type TurnResult = "asked" | "answered" | "drafted" | "fallback-ask" | "fallback-draft" | "held" | "failed";
 

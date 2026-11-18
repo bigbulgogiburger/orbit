@@ -56,11 +56,16 @@ test("ORB-248 탭 줄: 홈·SI/SM·실행 환경은 막대 안에서 줄을 바�
   const wrap = /export const WRAP_TABS =\s*"([^"]+)"/.exec(c)?.[1] ?? "";
   for (const cls of ["group-data-horizontal/tabs:h-auto", "flex-wrap", "max-w-full", "[&>[data-slot=tabs-trigger]]:flex-none"]) assert.ok(wrap.split(" ").includes(cls), cls);
   assert.equal(wrap.includes("overflow-x-auto"), false);
-  for (const p of ["pages/home.tsx", "pages/sism.tsx", "pages/exec.tsx"]) {
+  for (const p of ["pages/home.tsx", "pages/exec.tsx"]) {
     const s = ui(p);
     assert.match(s, /<TabsList className=\{WRAP_TABS\}>/, p);
     assert.equal(/flex-nowrap justify-start overflow-x-auto/.test(s), false, p);
   }
+  const sism = ui("pages/sism.tsx");
+  const nav = sism.slice(sism.indexOf('<nav aria-label="SI/SM 화면"'), sism.indexOf("</nav>"));
+  assert.match(nav, /flex max-w-full flex-wrap/);
+  assert.match(nav, /shrink-0 items-center gap-2 whitespace-nowrap/);
+  assert.equal(/overflow-x-auto/.test(nav), false);
 });
 
 test("ORB-248 커밋 칩: 이름표와 값이 한 덩어리(Labeled, 줄바꿈 안 됨) - 변경 화면 카드 머리·머지 게이트", () => {

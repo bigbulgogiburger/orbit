@@ -52,6 +52,9 @@ function screen(file: string, name: string, props: Record<string, unknown>, data
       if (key === "cn") return { cn: () => "" };
       if (key === "lucide-react") return new Proxy({}, { get: () => () => null });
       if (key === "@/pages/observe-template") return { CLOUD_CLI: {}, CLOUD_NAMES: {} };
+      if (key === "@/components/observe-metrics") return new Proxy({ // 수치 감시 칸(ORB-346)은 대역, 기본값은 진짜와 같은 모양
+        defaultMetrics: () => ({ enabled: true, cpuPercent: 90, memoryPercent: 90, diskPercent: 90, durationMinutes: 5 }),
+      } as Record<string, unknown>, { get: (o, k: string) => o[k] ?? part });
       if (key.startsWith("@/")) return parts;
       if (key.endsWith("orb-look.ts")) return { parseOrbLook: () => null };
       return req(key);

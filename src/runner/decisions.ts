@@ -337,7 +337,7 @@ export function applyAnswer(store: Store, o: ApplyOptions): { ok: true; event: A
   const wrote = exclusiveWrite(fileOf(store, rec.cardId, v.version, "applied"), jsonText(event), o.link);
   // 쓰기에서 졌으면 다른 쪽이 쓴 적용 이벤트를 따른다. 읽히지 않으면(적용하다 멈춘 표식만 남음) 적용된 것이 아니다.
   const stored = wrote ? event : (loadCard(store, rec.cardId)?.versions.find((x) => x.version === v.version)?.applied ?? null);
-  if (stored === null) return no("IN_PROGRESS", "이 카드 버전은 다른 쪽이 적용하는 중이거나 적용하다 멈췄어요(.claim 표식이 남았을 수 있어요) — 잠시 뒤 다시 하고, 계속이면 표식 파일을 지우세요");
+  if (stored === null) return no("IN_PROGRESS", "이 카드 버전은 다른 쪽이 적용하는 중이거나 적용하다 멈췄어요(.claim 표식이 남았을 수 있어요) - 잠시 뒤 다시 하고, 계속이면 표식 파일을 지우세요");
   // 쓴 뒤 새 카드 버전이 나왔는지 다시 본다(쓰기에 이겼든 졌든) — 기록은 대체된 버전의 이력으로 남고 게이트는 무시하지만 호출자에게는 정직하게 알린다.
   const after = loadCard(store, rec.cardId);
   if (after !== null && after.latest > v.version) {

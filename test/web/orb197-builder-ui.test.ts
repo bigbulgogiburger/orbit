@@ -43,26 +43,24 @@ test("ORB-197-ui 모델이 없으면 #196 연결 길(목록 다시 읽기 + conn
   assert.match(b, /code === "CONFLICT"[\s\S]{0,80}throw new Error\(NAME_TAKEN\)/);
   assert.match(b, /openCreate\("brain"\)/);
   assert.match(b, /NO_TOOL_GUARANTEE/);
-  assert.match(b, /FORM_INSTEAD/);
+  assert.match(ui("components/create-dialogs.tsx"), /양식으로 직접/);
   assert.match(b, /clarifyBrains\(list\.data\)/, "되묻기 모델 판정을 lib 밖에서 했다");
   assert.equal(/"claude-code"\s*\|\||kind === "codex"/.test(b), false);
 });
 
-test("ORB-218-ui 되묻기 모델이 없으면 '양식으로 직접'이 맨 위 주 버튼, 안내는 info 톤·오류 꼬리 없음, 찾기 줄은 lib(Claude Code·Codex), Codex 한 줄", () => {
+test("ORB-218/342-ui 되묻기 모델이 없으면 위쪽 양식 탭으로 이동, 안내는 info 톤·오류 꼬리 없음, 찾기 줄은 lib", () => {
   const b = ui("components/agent-builder.tsx");
   const none = b.slice(b.indexOf('data-testid="agent-builder-no-brain"'), b.indexOf('data-testid="agent-builder"'));
   assert.ok(none.length > 0, "모델 없음 분기를 찾지 못했다");
-  const form = none.indexOf("{FORM_INSTEAD}");
   const notice = none.indexOf("{NO_TOOL_GUARANTEE}");
-  assert.ok(form >= 0 && notice >= 0 && form < notice, "'양식으로 직접'이 안내보다 먼저가 아니다");
-  assert.equal((none.match(/\{FORM_INSTEAD\}/g) ?? []).length, 1, "모델 없음 분기에 '양식으로 직접'이 두 번 있다");
+  assert.ok(notice >= 0);
+  assert.equal((b.match(/\{FORM_INSTEAD\}/g) ?? []).length, 0, "위쪽 탭과 겹치는 직접 양식 단추가 있다");
+  assert.match(ui("components/create-dialogs.tsx"), /m === "describe" \? "설명해서 만들기" : "양식으로 직접"/);
   assert.match(none, /<Notice tone="info">\{NO_TOOL_GUARANTEE\}<\/Notice>/);
   assert.equal(/tone="warn"/.test(none), false, "모델 없음 안내가 경고 톤이다");
   assert.equal(/Claude Code 모델이 필요해요|로그인이 확인되지 않았어요/.test(b), false, "안내 글이 컴포넌트에 박혀 있다(lib 로)");
   assert.match(none, /detectLines\(detected\)/);
-  // 주 버튼은 '양식으로 직접' 하나 — 나머지(찾기·이걸로 연결·API 키)는 보조 모양
-  const primary = none.slice(0, notice);
-  assert.equal(/variant=/.test(primary), false, "'양식으로 직접'이 주 버튼 모양이 아니다");
+  // 직접 양식은 위쪽 탭 하나, 찾기·이걸로 연결·API 키는 보조 모양.
   for (const m of none.slice(notice).matchAll(/<(?:ActionButton|Button)\b[^>]*?>/gs)) assert.match(m[0], /variant="(?:outline|ghost)"/, m[0].slice(0, 60));
   assert.match(b, /clarifyBrainNote\(/);
   // 첫 세팅 4번·만들기 창 모두 같은 AgentBuilder 를 거친다

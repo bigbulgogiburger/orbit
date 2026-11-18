@@ -198,6 +198,12 @@ export function AgentPage({ id }: { id: string }) {
         }
       />
       {a.status === "retired" && <Notice tone="info">{RETIRED_NOTE}</Notice>}
+      {a.role === "ops" && a.status !== "retired" && (
+        <Notice tone="info">
+          서버를 연결하려면 모니터링 화면에서 소스를 추가해 주세요.
+          <Button asChild size="sm" className="ml-2 rounded-full"><a href="#/observe">모니터링 소스 추가</a></Button>
+        </Notice>
+      )}
       <OrbLookEditor key={a.id} agent={a} canManage={q.data.canManageLook && a.status !== "retired"} retired={a.status === "retired"} refresh={refresh} />
       <div className="grid items-start gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
         <Section title="설정">

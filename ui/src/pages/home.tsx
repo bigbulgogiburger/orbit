@@ -7,9 +7,9 @@ import { ArrowRight, Bell, CheckCheck, CircleAlert, FolderGit2, Gavel, Sparkles,
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ActionButton, AgentEmpty, EmptyState, IdChip, StateBadge, Tone, When, Why, WRAP_TABS } from "@/components/common";
+import { ActionButton, AgentEmpty, EmptyState, IdChip, Notice, StateBadge, Tone, When, Why, WRAP_TABS } from "@/components/common";
 import { quietLead } from "@/lib/empty";
-import { FirstSetup } from "@/components/first-setup";
+import { FirstSetup, OperatingSetup } from "@/components/first-setup";
 import { Mascot } from "@/components/mascot";
 import { OrbitHero } from "@/components/orbit-hero";
 import { useApi } from "@/hooks/use-api";
@@ -105,9 +105,11 @@ export function feedCounts(feed: readonly Pick<FeedItem, "attKind">[]): Record<A
 
 function buildFeed(dir: Directory, notes: Notification[], estop?: EstopCtx): FeedItem[] {
   const att = dir.attention?.items ?? [];
+  const monitoringHrefs = new Set([...dir.work, ...(dir.monitoringWork ?? [])].filter((w) => w.externalRef?.startsWith("observe:")).map((w) => `#/work/${encodeURIComponent(w.id)}`));
   // 읽지 않은 경고 알림은 /api/attention 에도 들어온다 — 알림 칸에서 한 번만 보이게 겹친 줄은 뺀다(같은 알림 id 로 — 빈 본문의 이유 줄은 서버가 쉬운 말로 채워 글자로는 못 가른다, ORB-324).
   const noteIds = new Set(notes.map((n) => n.id));
   const items: FeedItem[] = att
+    .filter((i) => !monitoringHrefs.has(i.href))
     .filter((i) => i.notificationId === undefined || !noteIds.has(i.notificationId))
     .map((i: AttentionItem, idx) => {
       const meta = ATTENTION[i.kind]!;
@@ -134,6 +136,7 @@ function buildFeed(dir: Directory, notes: Notification[], estop?: EstopCtx): Fee
       } satisfies FeedItem;
     });
   for (const n of notes) {
+    if (n.ref && monitoringHrefs.has(n.ref)) continue;
     const sev = SEVERITY[n.severity]!;
     const href = inAppHref(n.ref);
     items.push({
@@ -157,7 +160,7 @@ function buildFeed(dir: Directory, notes: Notification[], estop?: EstopCtx): Fee
     });
   }
   const now = Date.now();
-  for (const r of dir.runs.slice(0, 25)) {
+  for (const r of dir.runs.filter((r) => !(r.status === "succeeded" && r.refs.observe === true && r.refs.operation === "read")).slice(0, 25)) {
     // 하루 안에 실패·보류한 실행은 이미 "나를 기다리는 것"(경보)에 있다.
     if ((r.status === "failed" || r.status === "held") && now - Date.parse(r.endedAt ?? r.startedAt) < DAY) continue;
     const agent = dir.agentOf(r.agentId);
@@ -297,6 +300,7 @@ export function HomePage() {
   const session = useStore(sessionStore);
   const [noteLimit, setNoteLimit] = useState(NOTE_PAGE);
   const notes = useApi<{ notifications: Notification[] }>(notesQuery(noteLimit));
+  const feedRuns = useApi<{ runs: Run[] }>("/api/runs?limit=60&hide=observe-read-succeeded");
   const channels = useApi<{ channels: { enabled: boolean; today: { nonUrgentSent: number; cap: number } }[] }>("/api/channels");
   const liveChannels = channels.data?.channels.filter((c) => c.enabled) ?? [];
   // 고른 탭은 주소(?feed=)에 남긴다 — 「열어 보기」 뒤 뒤로가기로 돌아와도 같은 탭(ORB-262).
@@ -305,7 +309,7 @@ export function HomePage() {
   const setFilter = (f: Filter) => setFeed(f);
   const att = dir.attention;
   const estop = permit.estop; // 모두 멈춤 맥락(ORB-324) — 지난 멈춤은 그때 일로, 풀 수 없는 사람에겐 '풀기' 길 없음
-  const feed = useMemo(() => buildFeed(dir, notes.data?.notifications ?? [], estop), [dir, notes.data, estop?.now, estop?.canLift]); // eslint-disable-line react-hooks/exhaustive-deps
+  const feed = useMemo(() => buildFeed({ ...dir, runs: feedRuns.data?.runs ?? [] }, notes.data?.notifications ?? [], estop), [dir, feedRuns.data, notes.data, estop?.now, estop?.canLift]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = filter === "all" ? feed : feed.filter((f) => f.filter === filter);
   const authors = shown.map(authorKey);
   const motion = feedMotion(authors);
@@ -315,10 +319,13 @@ export function HomePage() {
   const c = feedCounts(feed); // GUARD:orb317-chip-feed
   const total = att?.items.length ?? 0;
   const crew = dir.agents.filter((a) => a.status !== "retired");
+  const monitoringCount = dir.workCounts?.monitoring ?? dir.work.filter((w) => w.externalRef?.startsWith("observe:") && w.status !== "done" && w.status !== "cancelled").length;
   // 다른 탭에서 로그인이 바뀌었으면 옛 이름으로 인사하지 않는다(ORB-245).
   const changed = useStore(sessionChangeStore) !== null;
   const name = session?.person.name ?? "";
   const loading = !dir.ready || att === undefined;
+  const feedLoading = loading || ((feedRuns.loading || notes.loading) && shown.length === 0);
+  const feedError = feedRuns.error ?? notes.error;
 
   return (
     <div className="space-y-8">
@@ -362,6 +369,16 @@ export function HomePage() {
       </section>
 
       {showFirstSetup(dir) && <FirstSetup />}
+      {dir.ready && !showFirstSetup(dir) && dir.projects.some((p) => !p.archived && p.mode === "sm") && <OperatingSetup />}
+      {monitoringCount > 0 && (
+        <section className="surface flex flex-wrap items-center justify-between gap-3 p-4" aria-label="모니터링 이슈">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold">모니터링 이슈 {monitoringCount}개</h2>
+            <p className="mt-1 text-xs text-muted-foreground">이슈 상세의 「상태 바꾸기」에서 완료 또는 취소하면 닫혀요.</p>
+          </div>
+          <Button asChild size="sm" className="rounded-full"><a href="#/work?monitoring=1">이슈에서 보기</a></Button>
+        </section>
+      )}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
         <section aria-labelledby="feed-title" className="min-w-0">
@@ -394,8 +411,14 @@ export function HomePage() {
               <TabsTrigger value="run">Run 기록 {count("run")}</TabsTrigger>
             </TabsList>
           </Tabs>
-          {loading ? (
-            <div className="space-y-3">
+          {feedRuns.error && <Notice tone="bad">실행 기록을 읽지 못했어요.
+            <Button size="sm" variant="ghost" aria-label="실행 기록 다시 시도" onClick={feedRuns.reload}>다시 시도</Button>
+          </Notice>}
+          {notes.error && <Notice tone="bad">알림을 읽지 못했어요.
+            <Button size="sm" variant="ghost" aria-label="알림 다시 시도" onClick={notes.reload}>다시 시도</Button>
+          </Notice>}
+          {feedLoading ? (
+            <div className="space-y-3" aria-busy={true}>
               {[0, 1, 2].map((i) => (
                 <div key={i} className="surface flex gap-4 p-5">
                   <div className="shimmer size-11 rounded-full" />
@@ -407,7 +430,7 @@ export function HomePage() {
                 </div>
               ))}
             </div>
-          ) : (att?.summary.projects ?? 0) === 0 && feed.length === 0 ? (
+          ) : feedError && shown.length === 0 ? null : (att?.summary.projects ?? 0) === 0 && feed.length === 0 ? (
             <div className="surface">
               <EmptyState
                 title="아직 프로젝트가 없어요"

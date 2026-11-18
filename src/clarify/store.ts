@@ -43,6 +43,8 @@ export type Session = {
   projectId: string | null;
   agentId: string | null;
   workItemId: string | null;
+  /** 기존 이슈 정리 전 원문과 시작 시점의 판. SLA·고객사·요청자는 이 모듈에서 쓰지 않는다. */
+  refinement: { version: number; title: string; body: string; kind: string; priority: string } | null;
   brain: string;
   status: ClarifyStatus;
   asked: number;
@@ -61,7 +63,7 @@ export type Session = {
   createdAt: string;
   updatedAt: string;
 };
-type Data = { chat: ChatLine[]; slots: Slots; draft: Draft | null; turns?: number; repo?: Session["repo"]; brainNote?: string | null };
+type Data = { chat: ChatLine[]; slots: Slots; draft: Draft | null; turns?: number; repo?: Session["repo"]; brainNote?: string | null; refinement?: Session["refinement"] };
 
 export function ensureClarify(app: App): void {
   migrate(app.db, "clarify", [
@@ -88,6 +90,7 @@ function toSession(r: Record<string, unknown>): Session {
     projectId: r.project_id === null ? null : String(r.project_id),
     agentId: r.agent_id === null ? null : String(r.agent_id),
     workItemId: r.work_item_id === null ? null : String(r.work_item_id),
+    refinement: d.refinement ?? null,
     brain: String(r.brain),
     status: String(r.status) as ClarifyStatus,
     asked: Number(r.asked),
@@ -118,28 +121,29 @@ export function getSession(app: App, id: string): Session {
   return toSession(r);
 }
 
-export function listSessions(app: App, f: { purpose?: string; projectId?: string | null; agentId?: string; workItemId?: string }): Session[] {
+export function listSessions(app: App, f: { purpose?: string; projectId?: string | null; agentId?: string; workItemId?: string; refinement?: boolean }): Session[] {
   ensureClarify(app);
   const where: string[] = [];
   const args: (string | null)[] = [];
   if (f.purpose !== undefined) (where.push("purpose = ?"), args.push(f.purpose));
   if (f.agentId !== undefined) (where.push("agent_id = ?"), args.push(f.agentId));
   if (f.workItemId !== undefined) (where.push("work_item_id = ?"), args.push(f.workItemId));
+  if (f.refinement !== undefined) where.push(`json_extract(data, '$.refinement') IS ${f.refinement ? "NOT " : ""}NULL`);
   if (f.projectId !== undefined) f.projectId === null ? where.push("project_id IS NULL") : (where.push("project_id = ?"), args.push(f.projectId));
   return all<Record<string, unknown>>(app.db, `SELECT * FROM clarify_sessions${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY updated_at DESC LIMIT 50`, ...args).map(toSession);
 }
 
-export function createSession(app: App, o: { purpose: Session["purpose"]; projectId: string | null; brain: string; agentId?: string | null; brainNote?: string | null }, actor: string): Session {
+export function createSession(app: App, o: { purpose: Session["purpose"]; projectId: string | null; brain: string; agentId?: string | null; brainNote?: string | null; workItemId?: string; refinement?: Session["refinement"] }, actor: string): Session {
   ensureClarify(app);
   const at = app.now().toISOString();
   const id = newId("clr", app.now());
-  const data: Data = { chat: [], slots: {}, draft: null, turns: 0, repo: null, brainNote: o.brainNote ?? null };
+  const data: Data = { chat: [], slots: o.refinement ? { priority: o.refinement.priority } : {}, draft: null, turns: 0, repo: null, brainNote: o.brainNote ?? null, refinement: o.refinement ?? null };
   tx(app.db, () => {
     // 일감 대화는 에이전트마다 열린 대화 하나(ORB-198) — 같은 덩어리 안에서 보고 넣는다.
-    if (o.purpose === "work" && one(app.db, "SELECT 1 FROM clarify_sessions WHERE purpose = 'work' AND agent_id = ? AND status IN ('open', 'drafted')", o.agentId ?? null) !== undefined) {
-      throw new OrbitError("CONFLICT", "이 에이전트와 열린 대화가 있어요 - 이어 가거나 닫은 뒤 새로 시작하세요");
+    if (o.purpose === "work" && one(app.db, `SELECT 1 FROM clarify_sessions WHERE purpose = 'work' AND ${o.workItemId ? "work_item_id = ?" : "agent_id = ? AND work_item_id IS NULL"} AND status IN ('open', 'drafted')`, o.workItemId ?? o.agentId ?? null) !== undefined) {
+      throw new OrbitError("CONFLICT", o.workItemId ? "이 이슈의 정리 대화가 있어요 - 이어 가거나 닫은 뒤 새로 시작하세요" : "이 에이전트와 열린 대화가 있어요 - 이어 가거나 닫은 뒤 새로 시작하세요");
     }
-    run(app.db, "INSERT INTO clarify_sessions (id, purpose, project_id, agent_id, brain, status, asked, data, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'open', 0, ?, ?, ?, ?)", id, o.purpose, o.projectId, o.agentId ?? null, o.brain, JSON.stringify(data), actor, at, at);
+    run(app.db, "INSERT INTO clarify_sessions (id, purpose, project_id, agent_id, work_item_id, brain, status, asked, data, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'open', 0, ?, ?, ?, ?)", id, o.purpose, o.projectId, o.agentId ?? null, o.workItemId ?? null, o.brain, JSON.stringify(data), actor, at, at);
   });
   return getSession(app, id);
 }
@@ -148,8 +152,8 @@ export function createSession(app: App, o: { purpose: Session["purpose"]; projec
  * 대화 내용·상태 저장(서버만). charged_run·busy 는 따로 쓴다.
  * owner 가 있으면 그 토큰이 아직 점유 주인일 때만, null 이면 아무도 점유하지 않았을 때만 쓴다(ORB-197 R1). 썼으면 true.
  */
-export function saveSession(app: App, s: Pick<Session, "id" | "status" | "asked" | "chat" | "slots" | "draft" | "agentId" | "projectId" | "turns" | "repo" | "brainNote">, owner: string | null): boolean {
-  const data: Data = { chat: s.chat, slots: s.slots, draft: s.draft, turns: s.turns, repo: s.repo, brainNote: s.brainNote };
+export function saveSession(app: App, s: Pick<Session, "id" | "status" | "asked" | "chat" | "slots" | "draft" | "agentId" | "projectId" | "turns" | "repo" | "brainNote"> & { refinement?: Session["refinement"] }, owner: string | null): boolean {
+  const data: Data = { chat: s.chat, slots: s.slots, draft: s.draft, turns: s.turns, repo: s.repo, brainNote: s.brainNote, refinement: s.refinement ?? null };
   const n = run(app.db, `UPDATE clarify_sessions SET status = ?, asked = ?, data = ?, agent_id = ?, updated_at = ? WHERE id = ? AND ${owner === null ? "busy IS NULL" : "busy = ?"}`, s.status, s.asked, JSON.stringify(data), s.agentId, app.now().toISOString(), s.id, ...(owner === null ? [] : [owner]));
   if (n === 1) app.bus.emit("clarify", { id: s.id, projectId: s.projectId ?? undefined });
   return n === 1;

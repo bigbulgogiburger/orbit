@@ -227,7 +227,7 @@ function DraftWorkspace({ sourceId, draftId, isOwner, refresh }: { sourceId: str
   if (!q.data) return <PageSkeleton />;
   const d = q.data;
   if (d.sourceId !== sourceId) return <Notice tone="warn">이 대화는 선택한 소스의 대화가 아니에요. 소스 목록에서 다시 열어 주세요.</Notice>;
-  const lockWhy = firstWhy([!isOwner, WHY_OWNER], [!!d.busy, "AI 가 답을 만드는 중이에요 - 끝나면 할 수 있어요"], [d.status !== "open", "카드를 발급했거나 닫힌 대화예요 - 새 대화에서 이어 주세요"]);
+  const lockWhy = firstWhy([!isOwner, WHY_OWNER], [!!d.busy, "AI 가 답을 만드는 중이에요 - 끝나면 할 수 있어요"], [d.status !== "open", "카드를 발급했거나 닫힌 대화예요 - 새 대화를 시작해 주세요"]);
   const disabled = lockWhy !== null;
   const reload = () => { q.reload(); refresh(); };
   return <div className="grid min-w-0 items-start gap-6 lg:grid-cols-2">

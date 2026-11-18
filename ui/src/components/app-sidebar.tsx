@@ -101,14 +101,15 @@ export function AppSidebar() {
   const changed = useStore(sessionChangeStore) !== null;
   const { setOpenMobile, isMobile } = useSidebar();
   const att = dir.attention;
-  const blockedWork = dir.work.filter((w) => w.status === "blocked").length;
+  const blockedWork = dir.workCounts?.blocked ?? dir.work.filter((w) => w.status === "blocked").length;
+  const openWork = dir.workCounts?.open ?? dir.work.filter((w) => w.status !== "done" && w.status !== "cancelled").length;
   const heldAgents = dir.agents.filter((a) => a.status !== "retired" && a.holds.length > 0).length;
   const running = dir.runs.filter((r) => r.status === "running").length;
   const counts: Record<string, ReactNode> = {
     home: <Count n={att?.items.length ?? 0} tone="brand" label={`볼 일 ${att?.items.length ?? 0}건`} />,
     approvals: <Count n={dir.approvals.length} tone="brand" label={`열린 승인 카드 ${dir.approvals.length}장`} />,
     projects: <Count n={dir.projects.length} tone="muted" label={`프로젝트 ${dir.projects.length}개`} />,
-    work: blockedWork > 0 ? <Count n={blockedWork} tone="bad" label={`막힌 이슈 ${blockedWork}건`} /> : null,
+    work: <Count n={openWork} tone={blockedWork > 0 ? "bad" : "muted"} label={`열린 이슈 ${openWork}건${blockedWork > 0 ? ` · 막힌 이슈 ${blockedWork}건` : ""}`} />,
     org: heldAgents > 0 ? <Count n={heldAgents} tone="bad" label={`멈춘 에이전트 ${heldAgents}`} /> : null,
     runs: <Count n={running} tone="info" pulse label={`실행 중 ${running}건`} />,
   };

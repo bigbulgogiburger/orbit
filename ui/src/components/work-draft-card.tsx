@@ -14,7 +14,7 @@ import { toast } from "@/lib/store";
 const KINDS: [string, string][] = [["task", "작업"], ["change", "변경 요청"], ["incident", "장애"], ["inquiry", "문의"], ["routine", "정기 점검"], ["alert", "알림"]];
 const PRIORITIES = ["P1", "P2", "P3", "P4"];
 
-export function WorkDraftCard({ draft, chat, slotLabels, onCommit }: { draft: WorkDraftView; chat: readonly ClarifyLine[]; slotLabels: Record<string, string>; onCommit: (body: WorkCommitBody) => Promise<void> }) {
+export function WorkDraftCard({ draft, chat, slotLabels, onCommit, refine = false }: { draft: WorkDraftView; chat: readonly ClarifyLine[]; slotLabels: Record<string, string>; onCommit: (body: WorkCommitBody) => Promise<void>; refine?: boolean }) {
   const notes = draftNotesToShow(draft.notes, chat);
   const [form, setForm] = useState<WorkCommitBody>({ title: draft.title, body: draft.body, kind: draft.kind, priority: draft.priority });
   const [busy, setBusy] = useState(false);
@@ -31,7 +31,7 @@ export function WorkDraftCard({ draft, chat, slotLabels, onCommit }: { draft: Wo
   };
   return (
     <div className="space-y-3 rounded-2xl border p-3" data-testid="work-draft">
-      <p className="text-sm font-medium">이슈 초안 - 확인하고 고친 뒤 [위임]를 눌러 주세요. 담당은 이 에이전트예요.</p>
+      <p className="text-sm font-medium">{refine ? "정리 결과를 확인하고 같은 이슈에 저장해 주세요. 저장한 뒤 위임할 에이전트를 고를 수 있어요." : "이슈 초안 - 확인하고 고친 뒤 [위임]를 눌러 주세요. 담당은 이 에이전트예요."}</p>
       {notes && <Prose text={notes} className="text-xs text-muted-foreground" />}
       {draft.missing.length > 0 && <Notice tone="warn">확인 필요: {draft.missing.map((k) => slotLabels[k] ?? k).join(", ")}</Notice>}
       <label className="block space-y-1 text-xs font-medium">
@@ -45,7 +45,7 @@ export function WorkDraftCard({ draft, chat, slotLabels, onCommit }: { draft: Wo
       <div className="flex flex-wrap gap-3">
         <label className="space-y-1 text-xs font-medium">
           종류
-          <NativeSelect value={form.kind} onChange={set("kind")} aria-label="종류" disabled={busy}>
+          <NativeSelect value={form.kind} onChange={set("kind")} aria-label="종류" disabled={busy || refine}>
             {KINDS.map(([v, t]) => (
               <NativeSelectOption key={v} value={v}>
                 {t}
@@ -67,7 +67,7 @@ export function WorkDraftCard({ draft, chat, slotLabels, onCommit }: { draft: Wo
       <div className="flex justify-end">
         <Button type="button" className="rounded-full" disabled={busy || form.title.trim() === ""} onClick={() => void commit()} data-testid="work-commit">
           <Send aria-hidden="true" />
-          위임
+          {refine ? "같은 이슈에 저장" : "위임"}
         </Button>
       </div>
     </div>

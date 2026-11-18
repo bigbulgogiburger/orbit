@@ -1,0 +1,181 @@
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+import { createBudget } from "../../src/budget/budget.ts";
+import { all, openDb, run } from "../../src/core/db.ts";
+import { makeApp } from "../../src/core/app.ts";
+import { createAgent } from "../../src/org/agents.ts";
+import { addPerson, createProject } from "../../src/org/projects.ts";
+import { addSource, getSource, listSources, removeSource, saveSource } from "../../src/observe/store.ts";
+import { observeTick } from "../../src/observe/index.ts";
+import { injectTool } from "../../src/observe/transport.ts";
+import { call, cleanup, client, login, memApp, serve, trackDb } from "../web/helpers.ts";
+import { tmp } from "../runner/helpers.ts";
+import { createMemoryVault } from "../../src/vault/index.ts";
+import { endRun, startRun } from "../../src/org/runs.ts";
+
+after(cleanup);
+async function world() {
+  let time = Date.parse("2026-11-18T00:00:00Z");
+  const app = memApp({ now: () => new Date(time), vault: createMemoryVault() });
+  const owner = addPerson(app, { name: "owner" }, "test");
+  const project = createProject(app, { name: "isolated tick" }, "test");
+  const agent = createAgent(app, { name: "ops", role: "ops", projectId: project.id }, "test");
+  createBudget(app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
+  const sources = [];
+  for (const name of ["first", "second", "third"]) {
+    time += 1000;
+    const s = await addSource(app, { projectId: project.id, agentId: agent.id, name,
+      connection: { kind: "ssh", target: { alias: name }, log: { kind: "tail", path: "/logs/app", lines: 20 } },
+      metrics: { enabled: false, cpuPercent: 90, memoryPercent: 90, diskPercent: 90, durationMinutes: 5 } }, owner.id);
+    s.hostKey = { key: "ssh-ed25519 AAAAtest", fingerprint: "test" }; saveSource(app, s); sources.push(s);
+  }
+  const calls: string[] = [];
+  const reply = async (_tool: string, args: string[]) => {
+    calls.push(args.find(a => ["first", "second", "third"].includes(a))!);
+    return { started: true, exitCode: 0, stdout: "INFO fine\n", stderr: "", bytes: Buffer.from("INFO fine\n"), timedOut: false, truncated: false };
+  };
+  injectTool(app, reply);
+  return { app, owner, sources, calls, reply };
+}
+
+test("ORB-346 queued source deletion cannot prevent the next source from being read", async () => {
+  const w = await world();
+  let enter!: () => void; let release!: () => void;
+  const entered = new Promise<void>(resolve => { enter = resolve; });
+  const wait = new Promise<void>(resolve => { release = resolve; });
+  injectTool(w.app, async (tool, args) => {
+    if (args.includes("first")) { enter(); await wait; }
+    return w.reply(tool, args);
+  });
+  const ticking = observeTick(w.app);
+  try { await entered; await removeSource(w.app, w.sources[1]!.id, w.owner.id); }
+  finally { release(); }
+  const result = await ticking;
+  assert.deepEqual(w.calls, ["first", "third"]);
+  assert.deepEqual(result.map(s => s.id), [w.sources[0]!.id, w.sources[2]!.id]);
+  assert.equal(getSource(w.app, w.sources[2]!.id).status, "ok");
+});
+
+test("ORB-346 an invalid source is isolated before parsing and never exposes its raw failure", async () => {
+  const w = await world();
+  run(w.app.db, "UPDATE observe_sources SET data = json_set(data, '$.connection.kind', ?) WHERE id = ?", "private-invalid-source", w.sources[1]!.id);
+  const result = await observeTick(w.app);
+  assert.deepEqual(w.calls, ["first", "third"]);
+  assert.equal(result.length, 2);
+  const errors = all<{ detail: string }>(w.app.db, "SELECT detail FROM audit WHERE action = 'observe.tick-failed' AND subject = ?", w.sources[1]!.id);
+  assert.equal(errors.length, 1);
+  assert.doesNotMatch(JSON.stringify([errors, all(w.app.db, "SELECT title, body FROM notifications")]), /private-invalid-source/);
+});
+
+test("ORB-346 a missing agent in one source cannot stop unrelated sources", async () => {
+  const w = await world();
+  const broken = getSource(w.app, w.sources[1]!.id); broken.agentId = "missing-agent"; saveSource(w.app, broken);
+  const result = await observeTick(w.app);
+  assert.deepEqual(w.calls, ["first", "third"]);
+  assert.equal(result.length, 2);
+  assert.equal(all(w.app.db, "SELECT 1 FROM audit WHERE action = 'observe.tick-failed' AND subject = ?", broken.id).length, 1);
+});
+
+test("ORB-346 ticks enumerate identities beyond the bounded source listing", async () => {
+  const w = await world();
+  for (let i = 0; i < 500; i++) {
+    const source = { ...w.sources[0]!, id: `0-unconfirmed-${i}`, hostKey: null };
+    run(w.app.db, "INSERT INTO observe_sources (id, project_id, data) VALUES (?, ?, ?)", source.id, source.projectId, JSON.stringify(source));
+  }
+  assert.equal(listSources(w.app).length, 500, "the existing bounded listing contract is unchanged");
+  const result = await observeTick(w.app);
+  assert.deepEqual(w.calls, ["first", "second", "third"]);
+  assert.equal(result.length, 3);
+});
+
+test("tick failure events only record transitions and notify again after recovery", async () => {
+  const w = await world();
+  const second = w.sources[1]!;
+  run(w.app.db, "UPDATE observe_sources SET data = json_set(data, '$.connection.kind', 'invalid') WHERE id = ?", second.id);
+  for (let i = 0; i < 3; i++) await observeTick(w.app);
+  const events = () => all(w.app.db, "SELECT * FROM audit WHERE action = 'observe.tick-failed' AND subject = ?", second.id);
+  const notes = () => all(w.app.db, "SELECT * FROM notifications WHERE dedupe_key LIKE ?", `observe-tick:${second.id}:%`);
+  assert.equal(events().length, 1);
+  assert.equal(notes().length, 1);
+  saveSource(w.app, second);
+  await observeTick(w.app);
+  run(w.app.db, "UPDATE observe_sources SET data = json_set(data, '$.connection.kind', 'invalid') WHERE id = ?", second.id);
+  await observeTick(w.app);
+  assert.equal(events().length, 2);
+  assert.equal(notes().length, 2);
+  const missing = { ...second, agentId: "missing-agent" }; saveSource(w.app, missing);
+  await observeTick(w.app);
+  assert.equal(events().length, 3, "a changed error kind is a new transition");
+  assert.equal(notes().length, 3);
+});
+
+test("tick error state persistence failure cannot stop later sources", async () => {
+  const w = await world();
+  run(w.app.db, "UPDATE observe_sources SET data = json_set(data, '$.connection.kind', 'invalid') WHERE id = ?", w.sources[0]!.id);
+  const prepare = w.app.db.prepare;
+  let failed = false;
+  w.app.db.prepare = function(sql: string) {
+    if (!failed && sql.startsWith("UPDATE observe_sources SET tick_error =")) {
+      failed = true;
+      throw new Error("fixture state write failure");
+    }
+    return prepare.call(this, sql);
+  };
+  let result;
+  try { result = await observeTick(w.app); }
+  finally { w.app.db.prepare = prepare; }
+  assert.equal(failed, true);
+  assert.deepEqual(w.calls, ["second", "third"]);
+  assert.deepEqual(result.map(s => s.id), w.sources.slice(1).map(s => s.id));
+});
+
+test("sources before their next read do not begin write transactions or clear tick errors", async () => {
+  const w = await world();
+  await observeTick(w.app);
+  run(w.app.db, "UPDATE observe_sources SET tick_error = 'HOLD'");
+  const exec = w.app.db.exec;
+  const prepare = w.app.db.prepare;
+  const writes: string[] = [];
+  w.app.db.exec = function(sql: string) {
+    if (/BEGIN IMMEDIATE/i.test(sql)) writes.push(sql);
+    return exec.call(this, sql);
+  };
+  w.app.db.prepare = function(sql: string) {
+    if (/^\s*(UPDATE|INSERT|DELETE)\b/i.test(sql)) writes.push(sql);
+    return prepare.call(this, sql);
+  };
+  try { assert.deepEqual(await observeTick(w.app), []); }
+  finally { w.app.db.exec = exec; w.app.db.prepare = prepare; }
+  assert.deepEqual(writes, []);
+  assert.deepEqual(w.calls, ["first", "second", "third"]);
+  assert.ok(all<{ tick_error: string }>(w.app.db, "SELECT tick_error FROM observe_sources").every(s => s.tick_error === "HOLD"));
+});
+
+test("source removal initializes observe tables before looking up a missing source", async () => {
+  const app = makeApp({ home: tmp("orbit-observe-init-"), db: trackDb(openDb(":memory:")), vault: createMemoryVault() });
+  const owner = addPerson(app, { name: "owner" }, "test");
+  assert.equal(all(app.db, "SELECT name FROM sqlite_master WHERE name = 'observe_sources'").length, 0);
+  await assert.rejects(removeSource(app, "missing", owner.id), (e: unknown) => (e as { code?: string }).code === "NOT_FOUND");
+  assert.equal(all(app.db, "SELECT name FROM sqlite_master WHERE name = 'observe_sources'").length, 1);
+});
+
+test("unreadable source deletion retains owner, request protection, busy guard and secret cleanup", async () => {
+  const w = await world();
+  const bad = w.sources[1]!;
+  await w.app.vault.set(`observe/${bad.id}/password`, "fixture-private-value");
+  run(w.app.db, "UPDATE observe_sources SET data = json_set(data, '$.connection.kind', 'invalid-private-kind') WHERE id = ?", bad.id);
+  const ws = await serve(w.app); const c = client(ws, await login(w.app, ws, w.owner.id));
+  const viewer = addPerson(w.app, { name: "viewer", role: "viewer" }, "test");
+  assert.equal(viewer.role, "viewer");
+  const v = client(ws, await login(w.app, ws, viewer.id));
+  assert.equal((await v.del(`/api/observe/sources/${bad.id}`)).status, 403);
+  assert.equal((await call(ws.port, `/api/observe/sources/${bad.id}`, { method: "DELETE", headers: { cookie: (await login(w.app, ws, w.owner.id)).cookie } })).status, 403);
+  const busy = startRun(w.app, { kind: "manual", agentId: bad.agentId });
+  run(w.app.db, "UPDATE observe_sources SET busy_run = ? WHERE id = ?", busy.id, bad.id);
+  assert.equal((await c.del(`/api/observe/sources/${bad.id}`)).status, 409);
+  endRun(w.app, busy.id, { status: "cancelled", outcome: "fixture-complete" });
+  run(w.app.db, "UPDATE observe_sources SET busy_run = NULL WHERE id = ?", bad.id);
+  assert.equal((await c.del(`/api/observe/sources/${bad.id}`)).status, 200);
+  assert.equal(await w.app.vault.get(`observe/${bad.id}/password`), null);
+  assert.equal(((await c.get("/api/observe/sources")).json as { sources: unknown[] }).sources.length, 2);
+});

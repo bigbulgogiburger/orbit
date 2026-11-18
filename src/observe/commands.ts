@@ -26,11 +26,13 @@ export const iso = (v: unknown): string => {
 const journalSince = (v: unknown): string => `${iso(v).slice(0, 19).replace("T", " ")} UTC`;
 const path = (v: unknown): string => word(v, /^\/[A-Za-z0-9_./-]{1,399}$/, "서버 파일 절대 경로");
 /** AI can name a fixed operation, never a shell program or flags. All remote words are quoted, including constants. */
-const READ_KEYS: Record<string, string[]> = { journalctl: ["service", "since"], "docker-logs": ["container", "since"], tail: ["path", "lines"], "systemctl-status": ["service"], df: [], free: [], uptime: [], "docker-ps": [], ps: [] };
+const READ_KEYS: Record<string, string[]> = { journalctl: ["service", "since"], "docker-logs": ["container", "since"], tail: ["path", "lines"], "systemctl-status": ["service"], df: [], free: [], uptime: [], "docker-ps": [], ps: [], "cpu-stat": [], "memory-info": [], "disk-usage": [] };
 /** Brain proposal objects retain only known fields; command validation still follows. */
 export function readProposal(input: unknown): Record<string, unknown> {
   const c = obj(input);
   if (typeof c.kind !== "string" || !Object.hasOwn(READ_KEYS, c.kind)) return bad();
+  // Periodic numeric reads have a numeric-only retention path; diagnosis must not retain their raw output.
+  if (["cpu-stat", "memory-info", "disk-usage"].includes(c.kind)) return bad();
   return Object.fromEntries(["kind", ...READ_KEYS[c.kind]!].filter(k => Object.hasOwn(c, k)).map(k => [k, c[k]]));
 }
 export function readWords(input: unknown, logsOnly = false): string[] {
@@ -49,6 +51,9 @@ export function readWords(input: unknown, logsOnly = false): string[] {
     case "tail": return ["tail", "-n", String(integer(c.lines, 1, 1000, "읽을 줄 수")), "--", path(c.path)];
     case "systemctl-status": return ["systemctl", "--no-pager", "status", "--", word(c.service, undefined, "서비스 이름")];
     case "df": return ["df", "-h"];
+    case "cpu-stat": return ["cat", "/proc/stat"];
+    case "memory-info": return ["cat", "/proc/meminfo"];
+    case "disk-usage": return ["df", "-P"];
     case "free": return ["free", "-m"];
     case "uptime": return ["uptime"];
     case "docker-ps": return ["docker", "ps", "--no-trunc"];

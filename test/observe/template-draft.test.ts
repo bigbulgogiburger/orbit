@@ -143,7 +143,7 @@ for (const stage of [1, 2, 3, 4]) test(`D5 runs migration from legacy stage ${st
   const app = makeApp({ home: source.home, db }); ensureRuns(app);
   assert.equal(one<{ summary: string }>(db, "SELECT summary FROM runs WHERE id = 'old'")!.summary, "old-summary");
   assert.equal(startRun(app, { kind: "observe-template" }).kind, "observe-template");
-  assert.equal(all(db, "SELECT * FROM schema_steps WHERE module = 'runs'").length, 5);
+  assert.equal(all(db, "SELECT * FROM schema_steps WHERE module = 'runs'").length, 6); // 6 = ORB-347 에이전트별 최신 실행 색인
 });
 
 test("fix1 vault values are masked before human chat, prompt and assistant storage", async () => {

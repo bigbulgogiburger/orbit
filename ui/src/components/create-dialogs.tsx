@@ -87,7 +87,7 @@ function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, strin
         onSubmit: async (v) => {
           const p = await post<Project>("/api/projects", v);
           toast(`만들었어요: ${p.name}`, "ok");
-          go(`#/projects/${encodeURIComponent(p.id)}`);
+          if (preset.stay !== "1") go(`#/projects/${encodeURIComponent(p.id)}`);
         },
       };
     case "work":
@@ -121,7 +121,7 @@ function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, strin
           toast(`${a.name}${josa(a.name, "이", "가")} 합류했어요`, "ok");
           // 설명해서 만든 초안이면 대화에 저장 연결만 적는다(에이전트는 바로 위 기존 API 로 이미 만들었다). 실패해도 에이전트는 그대로다.
           if (preset.clarifyId) await put(`/api/clarify/${enc(preset.clarifyId)}/saved`, { agentId: a.id }).catch(() => toast("대화에 저장 연결을 적지 못했어요 - 에이전트는 만들어졌어요", "warn"));
-          go(`#/agents/${encodeURIComponent(a.id)}`);
+          if (preset.stay !== "1") go(`#/agents/${encodeURIComponent(a.id)}`);
         },
       };
     case "goal":
@@ -163,7 +163,7 @@ export function agentFields(preset: Record<string, string>, d: Directory, projec
   const brain = defaultBrainFor(role, d.brains);
   return [
           { name: "name", label: "이름(영어 소문자·숫자·-)", required: true, placeholder: "shop-lead", mono: true, value: preset.name ?? "" },
-          { name: "role", label: "역할", type: "select", options: Object.entries(ROLE), value: role },
+          { name: "role", label: "역할", type: "select", options: Object.entries(ROLE).map(([value, label]) => [value, `${label} (${value})`]), value: role },
           // 프로젝트 없는 에이전트는 전체 owner 만(서버 mustManage) — 아니면 관리하는 프로젝트만(ORB-244).
           // 두 탭(설명해서·양식) 모두 기본은 '없음' — 말없이 목록 첫 프로젝트로 잡지 않는다(ORB-272). 고르지 않으면 「만들기」가 꺼지고 이유(agentFormWhy).
           { name: "projectId", label: "프로젝트", type: "select", options: [["", d.owner === true ? "없음(전사)" : "프로젝트를 고르세요"] as [string, string], ...projectOpts], value: preset.projectId ?? "" },
@@ -187,7 +187,7 @@ export function agentFields(preset: Record<string, string>, d: Directory, projec
               : "안 고르면 AI 리뷰 없이 돌아요 - 머지는 사람 검토 기록이 있어야 열려요",
             advanced: true,
           }, // GUARD:orb184-review-brain
-          { name: "reportsTo", label: "보고 대상", type: "select", options: [["", "없음"], ...d.agents.filter((a) => a.status !== "retired").map((a): [string, string] => [a.id, a.name])], advanced: true },
+          { name: "reportsTo", label: "보고 대상", type: "select", options: [["", "없음"], ...d.agents.filter((a) => a.status !== "retired").map((a): [string, string] => [a.id, a.name])], value: role === "ops" ? d.agents.find((a) => a.projectId === preset.projectId && a.role === "lead" && a.status !== "retired")?.id ?? "" : "", advanced: role !== "ops" },
           { name: "title", label: "직함(선택)", value: preset.title ?? "" },
           { name: "heartbeatSec", label: "깨우는 간격(초)", type: "number", value: "300", advanced: true },
           { name: "autoPickup", label: "프로젝트 리드만: 이슈 자동 배정 (시작 전 승인 요청)", type: "checkbox", value: false }, // GUARD:orb153-pickup-label
@@ -216,7 +216,6 @@ function AgentCreate({ preset }: { preset: Record<string, string> }) {
         <AgentBuilder
           projectId={preset.projectId ?? ""}
           resumeClarifyId={preset.resumeClarifyId}
-          onFormInstead={() => setMode("form")}
           onDraft={(s) => {
             if (s.draft === null) return;
             setFilled({ ...preset, ...draftPreset(s.draft), projectId: s.projectId ?? "", clarifyId: s.id });

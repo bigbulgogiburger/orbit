@@ -3,6 +3,7 @@ export type ReadCommand =
   | { kind: "docker-logs"; container: string; since: string }
   | { kind: "tail"; path: string; lines: number }
   | { kind: "systemctl-status"; service: string }
+  | { kind: "cpu-stat" | "memory-info" | "disk-usage" }
   | { kind: "df" | "free" | "uptime" | "docker-ps" | "ps" };
 export type SshAuth = { kind: "agent" } | { kind: "key-file"; path: string; passphrase: boolean } | { kind: "key-content"; passphrase: boolean } | { kind: "password" };
 export type Connection =
@@ -31,6 +32,9 @@ export type Source = {
   lastReadAt: string | null; lastAttemptAt: string | null; status: "new" | "ok" | "unreadable" | "stopped"; problem: string | null;
   /** 마지막 '연결·읽기 확인'(probe) 성공 시각(ORB-259) — 에러를 모으지 않으니 lastReadAt 과 따로 둔다. 옛 행은 없음. */
   lastProbeAt?: string | null;
+  /** SSH 수치 감시. 원문 대신 백분율과 연속 초과 시작 시각만 남긴다(ORB-346). */
+  metrics?: MetricConfig;
+  metricState?: MetricState;
   /** 마지막 읽기 실패의 구조화된 CLI 문제(ORB-144) — 옛 행은 없음(= null). connection 밖이라 카드·틀 해시와 무관. */
   problemCode?: import("./cli-guide.ts").CliProblemCode | null;
   /**
@@ -41,5 +45,9 @@ export type Source = {
   lastAuth?: import("./cli-guide.ts").CliRun | null;
   programRuns?: Record<string, import("./cli-guide.ts").CliRun>;
 };
+export type MetricName = "cpu" | "memory" | "disk";
+export type MetricConfig = { enabled: boolean; cpuPercent: number; memoryPercent: number; diskPercent: number; durationMinutes: number };
+export type MetricSample = Record<MetricName, number>;
+export type MetricState = { last: MetricSample & { at: string }; aboveSince: Partial<Record<MetricName, string>> };
 export type Incident = { projectId: string; fingerprint: string; workItemId: string; sourceIds: string[]; firstAt: string; lastAt: string; count: number; snippet: string; routeReason: string; seen?: { key: string; source: string; log?: string; /** 이 원천이 이 줄을 센 횟수(없으면 1) */ n?: number }[] };
 export type Action = { id: string; sourceId: string; name: string; kind: "systemctl-restart" | "docker-restart"; target: string; version: number };

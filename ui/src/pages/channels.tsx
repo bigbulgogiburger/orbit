@@ -152,7 +152,7 @@ function AllowList({ ch, owner, people, onChange }: { ch: ChannelView; owner: bo
   const save = (list: { telegramUserId: string; personId: string }[]) => patch<ChannelView>(`/api/channels/${enc(ch.id)}`, { allowList: list });
   const plain = ch.allowList.map((e) => ({ telegramUserId: e.telegramUserId, personId: e.personId }));
   const target = pid || people[0]?.id || "";
-  const addWhy = firstWhy([uid === "", "메신저 사용자 id 를 넣어 주세요"], [!/^\d{1,20}$/.test(uid), "사용자 id 는 숫자만이에요(최대 20자리) - 메신저의 숫자 id 를 넣어 주세요"], [target === "", "이을 Orbit 사람을 골라 주세요"]);
+  const addWhy = firstWhy([uid === "", "메신저 사용자 id 를 넣어 주세요"], [!/^\d{1,20}$/.test(uid), "사용자 id 는 숫자만이에요(최대 20자리) - 메신저의 숫자 id 를 넣어 주세요"], [target === "", "연결할 Orbit 사용자를 골라 주세요"]);
   return (
     <div className="space-y-2 rounded-2xl bg-muted/50 p-3">
       <div className="flex items-center gap-1.5 text-xs font-semibold">

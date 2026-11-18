@@ -9,7 +9,7 @@ import { createBudget } from "../../src/budget/budget.ts";
 import { createAgent } from "../../src/org/agents.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
 import { listWork } from "../../src/org/work.ts";
-import { addSource, configureSsh, connectSource, getSource, injectTool, scanHost } from "../../src/observe/index.ts";
+import { addSource, configureSsh, connectSource, getSource, injectTool, saveSource, scanHost } from "../../src/observe/index.ts";
 import { call, cleanup, client, login, memApp, serve } from "../web/helpers.ts";
 
 after(cleanup);
@@ -26,12 +26,20 @@ async function world() {
   const input = { projectId: project.id, agentId: agent.id, name: "source", connection };
   const source = await addSource(app, input, owner.id);
   const calls: string[] = [];
-  injectTool(app, async cli => {
+  let cpuReads = 0;
+  const output = (args: string[]): string => {
+    const command = args.at(-1)!;
+    if (command.includes("/proc/stat")) return `cpu ${++cpuReads * 20} 0 0 ${cpuReads * 80} 0 0 0 0\n`;
+    if (command.includes("/proc/meminfo")) return "MemTotal: 1000 kB\nMemAvailable: 500 kB\n";
+    if (command.includes("'df'")) return "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/test 100 20 80 20% /\n";
+    return "ERROR example\n";
+  };
+  injectTool(app, async (cli, args) => {
     calls.push(cli);
-    const stdout = cli === "ssh-keyscan" ? `example.internal ssh-ed25519 ${KEY}\n` : "ERROR example\n";
+    const stdout = cli === "ssh-keyscan" ? `example.internal ssh-ed25519 ${KEY}\n` : output(args);
     return { started: true, exitCode: 0, stdout, stderr: "", timedOut: false, truncated: false, bytes: Buffer.from(stdout) };
   });
-  return { app, owner, source, input, calls };
+  return { app, owner, source, input, calls, output };
 }
 test("ORB-341 connect waits for human fingerprint then confirms and reads in one action", async () => {
   const w = await world();
@@ -45,7 +53,10 @@ test("ORB-341 connect waits for human fingerprint then confirms and reads in one
   assert.equal(read.status, "ok");
   assert.ok(read.lastReadAt);
   assert.equal(listWork(w.app).length, 1);
-  assert.deepEqual(w.calls, ["ssh-keyscan", "ssh"]);
+  assert.deepEqual(w.calls, ["ssh-keyscan", "ssh", "ssh", "ssh", "ssh", "ssh"]);
+  const sample = getSource(w.app, w.source.id).metricState!.last;
+  assert.deepEqual(sample, { cpu: 20, memory: 50, disk: 20, at: sample.at });
+  assert.ok(Date.parse(sample.at) >= Date.parse(read.lastReadAt!));
 });
 test("ORB-341 expected fingerprint matches and probes immediately; mismatch never reads", async () => {
   const w = await world();
@@ -78,6 +89,24 @@ test("ORB-341 editing authentication and log keeps host trust; changing host cle
   assert.equal(moved.hostKey, null);
   assert.equal(moved.pendingHost, null);
 });
+test("ORB-341 changing only the SSH user resets log cursors while preserving host trust", async () => {
+  const w = await world();
+  await scanHost(w.app, w.source.id, w.owner.id, FP);
+  const source = getSource(w.app, w.source.id);
+  const oldCursor = { since: "2026-01-01T00:00:00Z", seen: ["old-event"], seenTimes: { "old-event": 1 } };
+  source.cursor = oldCursor;
+  saveSource(w.app, source);
+  const unchanged = configureSsh(w.app, source.id, { target: w.input.connection.target }, w.owner.id);
+  assert.deepEqual(unchanged.cursor, oldCursor);
+  const before = w.app.now().getTime();
+  const changed = configureSsh(w.app, source.id, { target: { ...w.input.connection.target, user: "other" } }, w.owner.id);
+  assert.deepEqual(changed.cursor, { since: changed.cursor.since, seen: [] });
+  assert.ok(Date.parse(changed.cursor.since) >= before - 300_000);
+  assert.ok(Date.parse(changed.cursor.since) <= w.app.now().getTime() - 300_000);
+  assert.deepEqual(changed.hostKey, source.hostKey);
+  assert.deepEqual(changed.pendingHost, source.pendingHost);
+});
+
 test("ORB-341 web connect is authorized, strict and returns reading state and next schedule", async () => {
   const w = await world(); const ws = await serve(w.app); const session = await login(w.app, ws, w.owner.id);
   const headers = { cookie: session.cookie, origin: ws.url, "x-orbit-csrf": session.csrf, "content-type": "application/json" };
@@ -106,10 +135,11 @@ test("ORB-341 reading state prevents duplicate remote reads and rejects connecti
   const enteredRead = new Promise<void>(resolve => { entered = resolve; });
   const release = new Promise<void>(resolve => { finish = resolve; });
   let calls = 0;
-  injectTool(w.app, async () => {
+  injectTool(w.app, async (_cli, args) => {
     calls++; entered(); await release;
-    return { started: true, exitCode: 0, stdout: "INFO fine", stderr: "", timedOut: false,
-      truncated: false, bytes: Buffer.from("INFO fine") };
+    const stdout = w.output(args);
+    return { started: true, exitCode: 0, stdout, stderr: "", timedOut: false,
+      truncated: false, bytes: Buffer.from(stdout) };
   });
   const ws = await serve(w.app); const c = client(ws, await login(w.app, ws, w.owner.id));
   const path = `/api/observe/sources/${w.source.id}/connect`;
@@ -125,6 +155,8 @@ test("ORB-341 reading state prevents duplicate remote reads and rejects connecti
     assert.throws(() => configureSsh(w.app, w.source.id, { sudo: true }, w.owner.id), /읽는 중/);
   } finally { finish(); }
   assert.equal((await first).status, 200);
+  assert.equal(calls, 5);
+  assert.ok(getSource(w.app, w.source.id).metricState);
   const list = (await c.get("/api/observe/sources")).json as { sources: { reading: boolean }[] };
   assert.equal(list.sources[0]!.reading, false);
 });

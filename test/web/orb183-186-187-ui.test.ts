@@ -216,9 +216,11 @@ test("ORB-186-layout: 승인 상세 ID 칩은 칸 폭을 넘지 않는다", () =
 // 탭 하나하나의 글자는 여전히 꺾이지 않는다.
 test("ORB-186-layout: SI/SM 탭은 막대 안에서 줄을 바꾸고, 탭 글자는 꺾이지 않는다(ORB-248)", () => {
   const s = ui("pages/sism.tsx");
-  assert.match(s, /<TabsList className=\{WRAP_TABS\}>/);
-  assert.equal(/overflow-x-auto/.test(s.slice(s.indexOf("<TabsList"), s.indexOf("</TabsList>"))), false);
-  assert.match(s, /className="shrink-0 whitespace-nowrap"/);
+  const nav = s.slice(s.indexOf('<nav aria-label="SI/SM 화면"'), s.indexOf("</nav>"));
+  assert.match(nav, /className="flex max-w-full flex-wrap border-b border-border"/);
+  assert.equal(/overflow-x-auto/.test(nav), false);
+  assert.match(nav, /shrink-0 items-center gap-2 whitespace-nowrap/);
+  assert.match(nav, /aria-current=\{t === x.key \? "page" : undefined\}/);
 });
 test("ORB-186-layout: 스킬 파일 나무의 크기는 꺾이지 않고 경로만 말줄임한다", () => {
   const s = ui("pages/skills.tsx");
