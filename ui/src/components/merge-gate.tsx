@@ -1,10 +1,12 @@
 // 머지 게이트 칸(ORB-15) — 저장소 화면 아래. 판정(통과/보류 + 이유) → 빈틈 메우기(지적 처리·사람 검토 기록) → 병합 → 결과.
 // 자동 병합은 없다. 병합·기록은 확인창을 여는 순간 본 판정 해시를 얼려 보내고, 서버가 병합 직전에 다시 판정해 다르면 막는다.
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { CircleCheck, GitBranch, GitMerge, ShieldAlert, Upload, UserCheck } from "lucide-react";
 import { ActionButton, CodeHint, EmptyState, IdChip, Labeled, LongText, Notice, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { CheckFailures } from "@/components/check-help";
 import { Mascot } from "@/components/mascot";
+import { ActionProgress } from "@/components/action-progress";
+import { focusSection } from "@/lib/focus-section";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -30,6 +32,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
   const [reason, setReason] = useState("");
   const [last, setLast] = useState<MergeResult | null>(null);
   const [refusal, setRefusal] = useState<GateRefusal | null>(null);
+  const [pushed, setPushed] = useState<string | null>(null);
   // 병합·사람 검토 본문은 얼린 판정의 head·base 로 간다(mergeBody) — 판정을 읽을 때만 범위를 붙이면 된다.
   // 거절되면(ORB-252) 그 판정을 더는 믿지 않는다: 보류로 보이고(shownGate) 곧바로 다시 읽는다. 새 판정이 오면 풀린다.
   const refused = activeRefusal(gate.data, refusal);
@@ -241,9 +244,10 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
   );
 
   return (
-    <section className="surface relative overflow-hidden" aria-label="머지 게이트">
+    <section id="merge-gate" tabIndex={-1} className="surface relative overflow-hidden" aria-label="머지 게이트">
       <div aria-hidden="true" className={pass || merged ? "absolute inset-x-0 top-0 h-1 bg-ok" : "absolute inset-x-0 top-0 h-1 bg-warn"} />
       <div className="space-y-5 p-5 sm:p-7">
+        <ActionProgress steps={[{key:"decision",label:"1 결정"},{key:"merge",label:"2 merge"},{key:"push",label:"3 push"},{key:"deploy",label:"4 배포"}]} current={pushed!==null&&pushed===(merged?.newOid??last?.newOid)?"deploy":merged||last?"push":g.evidence?.decision.effective?"merge":"decision"}/>
         <div className="flex flex-wrap items-start gap-3">
           <Mascot seed="merge-gate" system mood={pass || merged ? "idle" : "waiting"} size={44} />
           <div className="min-w-0 flex-[1_1_16rem]">
@@ -346,6 +350,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
           <ActionButton
             className="rounded-full px-6"
             disabled={!canMerge(g)}
+            busyLabel="merge 중…"
             freeze={seenNow}
             changed={changed}
             staleNote={gateChangedText(g)}
@@ -382,7 +387,9 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
           </Notice>
         )}
 
-        {canShowPush(g, last) && <PushBox base={base} projectId={g.projectId} />}
+        {(merged || last) && <p className="text-sm">다음: push 미리 보기를 읽고 원격으로 올려 주세요. <Button type="button" variant="link" size="sm" onClick={()=>focusSection("repo-push")}>push 칸으로</Button></p>}
+
+        {canShowPush(g, last) && <PushBox key={`${base}:${merged?.newOid??last?.newOid??""}`} base={base} projectId={g.projectId} onPushed={()=>setPushed(merged?.newOid??last?.newOid??null)}/>}
 
         <div>
           <h3 className="mb-2 text-sm font-semibold">최근 merge</h3>
@@ -409,34 +416,43 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
 // 병합 뒤 원격 push(ORB-199) — 병합을 끝낸 상태에서만 그린다. 누르면 서버 미리 보기(원격·주소·브랜치·commit)를 읽고,
 // 확인창에서 [push] 를 눌러야 그 미리 보기의 지문(viewHash)으로만 보낸다. 미리 보기는 원격을 읽으므로 화면이 저절로 다시 읽지 않는다.
 // 결정 권한(전체 owner·프로젝트 owner·approver)이 없으면 버튼을 끄고 이유를 보인다(ORB-208, 표시용 — 서버가 다시 검사한다).
-function PushBox({ base, projectId }: { base: string; projectId: string }) {
+function PushBox({ base, projectId, onPushed }: { base: string; projectId: string; onPushed:()=>void }) {
+  const pending = useRef(false);
   const session = useStore(sessionStore);
   const owner = session?.person.role === "owner";
   const members = useApi<{ members: ProjectMember[] }>(session && !owner ? `/api/projects/${enc(projectId)}` : null);
   const decide = canDecideProject(session?.person ?? null, members.data?.members);
   const [preview, setPreview] = useState<PushPreview | null>(null);
   const [loading, setLoading] = useState(false);
+  const [pushing, setPushing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PushResult | null>(null);
   const load = () => {
+    if (pending.current) return Promise.resolve();
+    pending.current = true;
     setLoading(true);
+    setPreview(null);
     setError(null);
     setResult(null);
-    get<PushPreview>(`${base}/push`)
-      .then(setPreview, (e: Error) => setError(e.message))
-      .finally(() => setLoading(false));
+    return get<PushPreview>(`${base}/push`)
+      .then((p)=>{setPreview(p);if(p.state==="up-to-date")onPushed();}, (e: Error) => { setError(e.message); throw e; })
+      .finally(() => { pending.current = false; setLoading(false); });
   };
+  // 칸을 처음 열면 한 번 읽는다. SSE 갱신 때 원격을 반복 조회하지 않는다.
+  useEffect(() => { if(decide===true)void load().catch(()=>{}); }, [base, decide]);
   const p = preview;
   return (
-    <div className="space-y-3 rounded-2xl p-4 ring-1 ring-border" aria-label="원격 push">
+    <div id="repo-push" tabIndex={-1} className="space-y-3 rounded-2xl p-4 ring-1 ring-border" aria-label="원격 push">
       <div className="flex flex-wrap items-center gap-3">
         <h3 className="mr-auto flex items-center gap-2 text-sm font-semibold">
           <Upload className="size-4 text-primary" aria-hidden="true" /> 원격으로 push
         </h3>
-        <ActionButton size="sm" variant="outline" className="rounded-full" disabled={loading || decide !== true} title={decide === false ? NO_DECIDE_PUSH : undefined} onAct={async () => load()}>
+        <ActionButton size="sm" variant="outline" className="rounded-full" busyLabel="읽는 중…" disabled={loading || pushing || decide !== true} disabledReason={pushing?"push 중이에요 - 끝나면 다시 읽을 수 있어요":loading?"미리 보기를 읽는 중이에요":decide!==true?NO_DECIDE_PUSH:null} title={decide === false ? NO_DECIDE_PUSH : undefined} onAct={load}>
           {p ? "미리 보기 다시 읽기" : "원격으로 push"}
         </ActionButton>
       </div>
+      {!p&&!result&&!loading&&!error&&<p role="status" className="text-xs text-muted-foreground">push 할 원격 정보를 아직 읽지 않았어요. 「원격으로 push」를 눌러 미리 보기를 읽어 주세요.</p>}
+      {loading && <p role="status" className="text-xs text-muted-foreground">push 미리 보기를 읽는 중…</p>}
       {(decide === false || members.error) && <p className="text-xs text-muted-foreground">{NO_DECIDE_PUSH}</p>}
       <p className="text-xs text-pretty text-muted-foreground">자동으로 올리지 않아요. 강제 push 는 하지 않고, 원격이 앞서 있으면 올리지 않아요. 인증은 이 PC 의 git 설정을 그대로 써요. 저장소의 pre-push 훅은 실행하지 않아요. git-lfs·사용자 정의 전송·저장소별 ssh 명령을 쓰는 저장소는 터미널에서 올려 주세요.</p>
       {error && (
@@ -469,7 +485,9 @@ function PushBox({ base, projectId }: { base: string; projectId: string }) {
         <div className="flex justify-end">
           <ActionButton
             className="rounded-full px-6"
-            disabled={!canPush(p) || decide !== true}
+            busyLabel="push 중…"
+            onBusyChange={setPushing}
+            disabled={loading || pushing || !canPush(p) || decide !== true}
             disabledReason={decide !== true ? null : "미리 보기를 다시 읽어 주세요"}
             freeze={() => p}
             onAct={(f) => {
@@ -483,6 +501,7 @@ function PushBox({ base, projectId }: { base: string; projectId: string }) {
             after={(r) => {
               setResult(r);
               setPreview(null);
+              onPushed();
             }}
           >
             <Upload /> push
@@ -494,6 +513,7 @@ function PushBox({ base, projectId }: { base: string; projectId: string }) {
           {pushResultText(result)}
         </Notice>
       )}
+      {(result || p?.state === "up-to-date") && <p className="text-sm">다음: 배포 카드를 받아 주세요. <Button type="button" variant="link" size="sm" onClick={()=>focusSection("deploy-panel")}>배포 칸으로</Button></p>}
     </div>
   );
 }

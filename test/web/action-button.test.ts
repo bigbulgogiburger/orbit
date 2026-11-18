@@ -8,10 +8,28 @@ import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import { STATE } from "../../ui/src/lib/labels.ts";
 import { heldToast } from "../../ui/src/lib/plain.ts";
+import { errorView } from "../../ui/src/lib/plain.ts";
 import { CLOSE_CHAT_CONFIRM, brainDeleteConfirm, builderDirty, closeAsk, objectParticle, retireConfirm, secretDeleteConfirm, type CloseEvent } from "../../ui/src/lib/confirm.ts";
 
 const source = readFileSync(new URL("../../ui/src/components/common.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n");
 type Node = { type: string; props: Record<string, any>; children: unknown[] };
+
+test("ORB-355 느린 행동은 진행 문구를 보이고 완료 문구를 칸에 남긴다", async () => {
+  const h = harness(); Object.assign(h.props, { confirm: "", busyLabel: "읽는 중…" }); h.render();
+  h.click(); h.render();
+  assert.equal(h.find("Button")!.props["aria-busy"], true);
+  assert.ok(JSON.stringify(h.find("Button")!.children).includes("읽는 중…"));
+  await h.finish();
+  assert.ok(JSON.stringify(h.find("p")!.children).includes("끝"));
+});
+
+test("ORB-355 거절은 사라지는 알림 외에 칸 곁에도 이유를 남긴다", async () => {
+  const h = harness(); Object.assign(h.props, { confirm: "", onAct: async () => { throw new Error("대상을 먼저 확인해 주세요"); } }); h.render();
+  h.click(); await new Promise((r) => setImmediate(r)); h.render();
+  const line = h.find("p")!;
+  assert.equal(line.props.role, "alert");
+  assert.match(JSON.stringify(line.children), /대상을 먼저 확인해 주세요/);
+});
 
 function harness(shared?: any) {
   const document = shared?.document ?? { body: null as unknown as Element, activeElement: null as unknown as Element };
@@ -154,6 +172,7 @@ function harness(shared?: any) {
     require(name: string) {
       if (name === "react") return new Proxy({}, { get: (_, key) => runtime.hooks[key] });
       if (name === "cn") return { cn: (...xs: unknown[]) => xs.filter(Boolean).join(" ") };
+      if (name === "@/lib/plain") return { errorView };
       if (name === "@/lib/store") return { toast: (...args: unknown[]) => messages.push(args), failToast: (e: unknown) => messages.push([e instanceof Error ? e.message : String(e), "bad"]), sessionChangeStore: SESSION_CHANGE_STORE, useStore: (st: unknown) => (st === SESSION_CHANGE_STORE ? sessionChanged : null) };
       if (name === "@/lib/session-change") return { SESSION_CHANGED_REASON: "다른 탭에서 로그인이 바뀌었어요 - 새로 고침해 주세요" };
       return new Proxy({}, { get: (_, key) => String(key) });

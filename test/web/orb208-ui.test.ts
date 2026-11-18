@@ -40,8 +40,8 @@ test("ORB-208-role PushBox - 결정 권한이 없거나 모르면 '원격으로 
   const s = ui("components/merge-gate.tsx");
   const box = s.slice(s.indexOf("function PushBox"));
   assert.match(box, /const decide = canDecideProject\(session\?\.person \?\? null, members\.data\?\.members\);/);
-  assert.match(box, /disabled=\{loading \|\| decide !== true\}/);
-  assert.match(box, /disabled=\{!canPush\(p\) \|\| decide !== true\}/);
+  assert.match(box, /disabled=\{loading \|\| pushing \|\| decide !== true\}/);
+  assert.match(box, /disabled=\{loading \|\| pushing \|\| !canPush\(p\) \|\| decide !== true\}/);
   assert.match(box, /\{NO_DECIDE_PUSH\}/);
   assert.equal(decision.NO_DECIDE_PUSH, "결정 권한이 있는 사람만 올릴 수 있어요");
 });

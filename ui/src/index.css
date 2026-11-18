@@ -590,3 +590,12 @@ html[data-page-hidden="true"] *::after {
     animation: none !important;
   }
 }
+@keyframes orb-progress {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+.orb-progress[data-moving="true"] .orb-progress-marker { animation: orb-progress 1.2s ease-in-out infinite; }
+.orb-progress[data-moving="false"] .mascot, .orb-progress[data-moving="false"] .mascot * { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .orb-progress .orb-progress-marker, .orb-progress .mascot, .orb-progress .mascot * { animation: none; }
+}
