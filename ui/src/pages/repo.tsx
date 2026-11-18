@@ -8,6 +8,8 @@ import { Mascot } from "@/components/mascot";
 import { NoPolicyHelp } from "@/components/check-help";
 import { ApplyRow, CardRecommend, answerOptions } from "@/components/card-answers";
 import { MergeGatePanel } from "@/components/merge-gate";
+import { isEffective } from "@/lib/decision";
+import { Button } from "@/components/ui/button";
 import { type Provenance, ProvenancePanel, externalConfirmText, externalOf } from "@/components/provenance";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -457,6 +459,8 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
       </section>
 
       <ProvenancePanel p={prov.data} />
+
+      {isEffective(latest)&&latest?.answer==="approve"&&!merged&&<p role="status" className="text-sm">다음: merge 게이트를 확인하고 merge 해 주세요. <Button type="button" variant="link" size="sm" onClick={()=>focusSection("merge-gate")}>merge 칸으로</Button></p>}
 
       <MergeGatePanel base={base} gate={gate} setTarget={setTarget} why={why} fixes={gateFixes} />
 

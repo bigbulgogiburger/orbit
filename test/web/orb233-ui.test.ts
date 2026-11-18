@@ -23,11 +23,11 @@ test("ORB-233 폼: 대상이 비면 카드 받기 버튼이 잠기고 안내가 
   assert.match(fn, /useState<string\|null>\(null\)/, "처음 고른 값이 null(안 건드림)이 아니다");
   // ORB-256: 고르던(미리 골라진) 대상이 꺼졌으면 다른 대상으로 말없이 바꾸지 않는다 — 그 밖에는 그대로 pickTarget
   assert.match(fn, /const target=lost!==null\?undefined:pickTarget\(usable,selected,defaultId\);/);
-  assert.match(fn, /<Button disabled=\{busy\|\|!target\|\|!rootCommit\} type="submit">/);
+  assert.match(fn, /<Button disabled=\{busy\|\|blocked\|\|!target\|\|!rootCommit\} type="submit">/);
   assert.match(fn, /\{!target&&usable\.length>1&&<span[^>]*>\{DEFAULT_PICK_HINT\}<\/span>\}/);
   assert.match(fn, /\{t\.name\}\{t\.id===defaultId\?" \(기본\)":""\}/);
   // 묶음 C1: ORB-232 의 '이대로 다시 확인'에 쓰는 canConfigure·reload 도 함께 넘긴다 — 기본 대상(defaultId)은 그대로
-  assert.match(src, /<RequestCard projectId=\{projectId\} targets=\{q\.data\.targets\} defaultId=\{q\.data\.defaultTargetId\} root=\{root\} canConfigure=\{q\.data\.canConfigure\} here=\{settings\} reload=\{reload\}\/>/);
+  assert.match(src, /<RequestCard pendingTargets=\{pendingTargets\} readingTargets=\{readingTargets\} projectId=\{projectId\} targets=\{q\.data\.targets\} defaultId=\{q\.data\.defaultTargetId\} root=\{root\} canConfigure=\{q\.data\.canConfigure\} here=\{settings\} reload=\{reload\}\/>/);
   assert.match(DEFAULT_PICK_HINT, /기본으로/);
 });
 

@@ -1204,10 +1204,10 @@ test("ORB-144 reject: an expired AWS SSO session is an sso problem with `aws sso
 const orbCode = (code: string) => (e: unknown): boolean => e instanceof OrbitError && e.code === code;
 const orbSince = "2026-11-09T07:56:06.123Z";
 
-test("ORB-182-journal journalctl gets the systemd form without T or millis; the second is rounded down", () => {
+test("ORB-182-journal journalctl gets the systemd form without T and preserves the ORB-357 resume precision", () => {
   const words = readWords({ kind: "journalctl", service: "app", since: orbSince });
   assert.equal(words.at(-2), "--since");
-  assert.equal(words.at(-1), "2026-11-09 07:56:06 UTC");
+  assert.equal(words.at(-1), "2026-11-09 07:56:06.123 UTC");
   assert.equal(readWords({ kind: "journalctl", service: "app", since: "2026-11-09T07:56:06Z" }).at(-1), "2026-11-09 07:56:06 UTC");
 });
 test("ORB-182-journal docker logs keeps ISO exactly", () => {
@@ -1223,7 +1223,7 @@ test("ORB-182-journal the real read path sends the quoted systemd form to the se
   const w = world();
   const s = await w.source({ connection: { ...w.connection, log: { kind: "journalctl", service: "app", since: orbSince } } });
   assert.equal((await readSource(w.app, s.id)).status, "ok");
-  assert.match(w.calls().at(-1)!.args.at(-1)!, /'--since' '\d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC'$/);
+  assert.match(w.calls().at(-1)!.args.at(-1)!, /'--since' '\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} UTC'$/);
 });
 
 const orbPassword = "fake-canary-password-182";

@@ -13,7 +13,7 @@ export type Target = TargetSpec & { id: string; version: number; credentialRevis
   /** config.xml 을 읽을 권한(ExtendedRead)이 없어 파라미터 이름만 확인했다(ORB-235). */
   configUnread?: boolean };
 /** 대상 확인에서 본 job 조건 하나(ORB-221). 서버는 id·상태만 보내고 문장은 화면이 정한다. required 가 아닌 것은 권장 — 확인 실패로 만들지 않는다. */
-export type JobCheck = { id: "param:ORBIT_DEPLOYMENT_ID" | "param:ORBIT_COMMIT" | "git:ORBIT_COMMIT" | "artifact"; status: "ok" | "missing" | "unknown" | "off"; required: boolean };
+export type JobCheck = { id: "param:ORBIT_DEPLOYMENT_ID" | "param:ORBIT_COMMIT" | "git:ORBIT_COMMIT" | "artifact" | "repository-access"; status: "ok" | "missing" | "unknown" | "off"; required: boolean };
 export type HttpReply = { status: number; location?: string; body: string };
 export type DeploymentConnection = {
   request(method: "GET" | "POST", path: string, authorization: string, body?: string, beforeSend?: () => void): Promise<HttpReply>;
@@ -26,6 +26,7 @@ export type DeployIntent = {
   /** ORB-235 전 카드에만 있다 — 지금은 묶지 않는다. */
   budgetRevision?: string; parameters: Record<string, string>; reason: string; evidence: string;
   transportIdentity?: string;
+  repositoryKeysUrl?: string;
 };
 export type Deployment = {
   id: string; approvalId: string; projectId: string; targetId: string; runId: string; bootId: string;
@@ -33,6 +34,9 @@ export type Deployment = {
   status: "reserved" | "queued" | "running" | "succeeded" | "failed" | "aborted" | "unknown" | "held";
   reason: string; queueId: number | null; buildNumber: number | null; createdAt: string; updatedAt: string;
   appVerification: string;
+  jenkinsBuildUrl?: string;
+  repositoryKeysUrl?: string;
+  failure?: { kind: import("./failure.ts").FailureKind };
   jobIdentity?: string;
   transportIdentity?: string;
   lockReleased?: { by: string; at: string };

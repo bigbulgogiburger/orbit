@@ -40,6 +40,7 @@ function unreadable(app: App, s: Source, message: string, code: CliProblemCode |
   const current = getSource(app, s.id);
   if (!probe) delete current.metricState;
   current.status = "unreadable"; current.problem = message; current.problemCode = code;
+  current.catchingUp = false;
   const at = app.now().toISOString();
   if (!probe) current.lastAttemptAt = at; // 확인(probe)은 정기 읽기 일정을 밀지 않는다(ORB-259)
   if (ran) recordRun(current, { at, ...ran });
@@ -94,8 +95,9 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
       if (!a.ok) throw refused(a);
       if (s.connection.kind === "cli-template" && enabledTemplate(app, id).id !== tpl?.id) throw new OrbitError("HOLD", "못 읽음 - 켜진 템플릿이 바뀌었어요");
     };
-    const events: { id: string; text: string; at: string; displayText?: string }[] = [];
+    const events: { id: string; text: string; at: string; displayText?: string; legacyId?: string }[] = [];
     let metrics: MetricSample | undefined;
+    let catchingUp = false;
     const cursor = structuredClone(s.cursor);
     const clockedSsh = s.connection.kind === "ssh" &&
       s.connection.log.kind !== "tail";
@@ -107,20 +109,27 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
       beforeRead();
       const readStartedAt = app.now().getTime();
       let display: string | undefined;
-      const raw = await sshRead(app, s, readWords(cmd, true), credentials, [0], beforeRead, text => { display = text; });
+      let prefixSince: string | undefined;
+      const raw = await sshRead(app, s, readWords(cmd, true), credentials, [0], beforeRead, text => { display = text; }, undefined,
+        since => { prefixSince = since; catchingUp = true; });
       // Line windows let tail snapshots dedupe old occurrences while still detecting appended copies.
-      const pieces = await errorsIn(raw, s, display);
+      const pieces = await errorsIn(raw, s, display, true);
       const occurrences = new Map<string, number>();
+      const legacyOccurrences = new Map<string, number>();
       for (const e of pieces) {
-        const occurrence = (occurrences.get(e.eventKey) ?? 0) + 1;
-        occurrences.set(e.eventKey, occurrence);
+        const key = e.cursorKey ?? e.eventKey;
+        const occurrence = (occurrences.get(key) ?? 0) + 1;
+        occurrences.set(key, occurrence);
+        const legacyOccurrence = (legacyOccurrences.get(e.eventKey) ?? 0) + 1;
+        legacyOccurrences.set(e.eventKey, legacyOccurrence);
         events.push({
-          id: hash(`${e.eventKey}:${occurrence}`),
+          id: hash(`${key}:${occurrence}`),
+          legacyId: hash(`${e.eventKey}:${legacyOccurrence}`),
           text: JSON.stringify(e),
           at: e.at ?? app.now().toISOString(),
         });
       }
-      cursor.since = new Date(readStartedAt - 1000).toISOString();
+      cursor.since = prefixSince ?? new Date(readStartedAt - 1000).toISOString();
       break;
     }
     case "cloudwatch": {
@@ -158,7 +167,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
         if (clockedSsh && Date.parse(e.at) < Date.parse(s.cursor.since)) {
           return false;
         }
-        if (pageSeen.has(e.id)) return false;
+        if (pageSeen.has(e.id) || (e.legacyId !== undefined && pageSeen.has(e.legacyId))) return false;
         pageSeen.add(e.id);
         return true;
       });
@@ -190,6 +199,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
     if (probe) current.lastProbeAt = at;
     else { current.cursor = s.cursor; current.lastReadAt = at; current.lastAttemptAt = s.lastAttemptAt; }
     current.status = "ok"; current.problem = null; current.problemCode = null;
+    if (!probe) current.catchingUp = catchingUp;
     if (s.connection.kind !== "ssh") recordRun(current, { at, templateId, outcome: "ran" });
     beforeRead();
     tx(app.db, () => {
@@ -220,7 +230,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
       saveSource(app, latest);
     });
     const metricProblem = "못 읽음 - 로그 수집은 완료했지만 서버 수치를 확인하지 못했어요";
-    const summary = metricFailed ? "로그 읽기 완료 · 수치 읽기에 실패했어요" : metrics ? `고정 읽기 완료 · CPU ${metrics.cpu}% · 메모리 ${metrics.memory}% · 디스크 ${metrics.disk}%` : "고정 읽기 명령 완료";
+    const summary = metricFailed ? "로그 읽기 완료 · 수치 읽기에 실패했어요" : catchingUp ? "밀린 로그 따라잡는 중" : metrics ? `고정 읽기 완료 · CPU ${metrics.cpu}% · 메모리 ${metrics.memory}% · 디스크 ${metrics.disk}%` : "고정 읽기 명령 완료";
     endRun(app, runId!, { status: metricFailed ? "failed" : "succeeded", outcome: metricFailed ? "unreadable" : probe ? "observe-probed" : "observed", summary, ...(metricFailed ? { error: metricProblem } : {}), usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costStatus: priceOf(s) });
     const result = metricFailed ? unreadable(app, latest, metricProblem) : latest;
     for (const { workId, count, metric } of created) {

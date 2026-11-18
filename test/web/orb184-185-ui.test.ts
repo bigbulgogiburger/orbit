@@ -8,7 +8,7 @@ import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import { ApiError } from "../../ui/src/lib/api.ts";
 import * as brainsLib from "../../ui/src/lib/brains.ts";
-import { appVerificationText, deployErrorText } from "../../ui/src/lib/deploy-text.ts";
+import { appVerificationText, deployErrorText, failureHelp } from "../../ui/src/lib/deploy-text.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
 import * as format from "../../ui/src/lib/format.ts";
 import * as budgetView from "../../ui/src/lib/budget-view.ts";
@@ -17,6 +17,7 @@ import { WORK_NEXT, workNextOf } from "../../ui/src/lib/labels.ts";
 import * as setupLib from "../../ui/src/lib/setup.ts";
 import * as clarifyLib from "../../ui/src/lib/clarify.ts";
 import * as plainLib from "../../ui/src/lib/plain.ts";
+import * as deployProgress from "../../ui/src/lib/deploy-progress.ts";
 
 // vm 안에서 만든 배열·객체는 다른 realm 이라 deepStrictEqual 이 프로토타입 때문에 어긋난다 — JSON 으로 풀어 비교한다.
 const eq = (actual: unknown, expected: unknown) => assert.deepStrictEqual(actual === undefined ? undefined : JSON.parse(JSON.stringify(actual)), expected);
@@ -48,6 +49,7 @@ function load(file: string, extra: string, mocks: Mocks = {}, states: unknown[] 
     require(name: string) {
       if (name === "react") return react;
       if (name === "@/lib/plain") return plainLib; // 순수 함수라 진짜를 쓴다(ORB-260)
+      if (name === "@/lib/deploy-progress") return deployProgress;
       if (name in mocks) return mocks[name];
       if (name === "@/lib/permissions") return permissions;
       if (name === "@/hooks/use-permit") return permitMock(mocks["@/lib/store"], mocks["@/hooks/use-directory"]);
@@ -493,7 +495,7 @@ test("ORB-185 배포 기록의 reason 칸도 같은 번역을 지난다", () => 
   const mod = load("components/deploy.tsx", "", {
     "@/lib/store": sessionOf("approver"),
     "@/hooks/use-directory": { useDir: () => dirOf({ personName: () => "사람" }) },
-    "@/lib/deploy-text": { appVerificationText, deployErrorText }, // ORB-317 옛 '실측 대기' 떼기
+    "@/lib/deploy-text": { appVerificationText, deployErrorText, failureHelp }, // ORB-317 옛 '실측 대기' 떼기
     "@/lib/run-text": runText, // ORB-255: 이유 문장은 run-text 의 deployReasonLine 이 deployErrorText 로 만든다(코드는 보조 표지 CodeHint 로만)
   });
   const d = (reason: string) => ({ id: "d1", status: "failed", reason, queueId: null, buildNumber: null, appVerification: "", updatedAt: "t", lockReleased: null });
@@ -501,6 +503,31 @@ test("ORB-185 배포 기록의 reason 칸도 같은 번역을 지난다", () => 
   assert.match(html, /Jenkins 에 연결하지 못했어요/);
   assert.doesNotMatch(html, /JENKINS_UNREACHABLE/);
   assert.match(text(mod.DeploymentStatus({ d: d("COMMIT_NOT_ON_REMOTE"), reload: () => {} })), /원격에 올라가지 않은 커밋/);
+});
+
+test("ORB-356 publickey failure renders cause, repair and fresh-card link without console; unknown keeps Jenkins guidance", () => {
+  const beforeCalls = calls.length;
+  const mod = load("components/deploy.tsx", "", {
+    "@/lib/store": sessionOf("approver"),
+    "@/hooks/use-directory": { useDir: () => dirOf() },
+    "@/lib/deploy-text": { appVerificationText, deployErrorText, failureHelp },
+    "@/lib/run-text": runText,
+  });
+  const d = { id: "d1", projectId: "p1", status: "failed", reason: "JENKINS_FAILURE", queueId: 7, buildNumber: 42, appVerification: "",
+    jenkinsBuildUrl: "https://jenkins.example/job/release/42/", repositoryKeysUrl: "https://github.com/team/app/settings/keys", failure: { kind: "repository-access" } };
+  const tree = mod.DeploymentStatus({ d, reload: () => {} });
+  const rendered = text(tree);
+  assert.match(rendered, /Jenkins 가 저장소를 못 읽어요/);
+  assert.match(rendered, /SSH 공개 키.*배포 키/);
+  assert.match(rendered, /새 배포 카드 받으러 가기/);
+  assert.equal(byType(tree, "pre").length, 0);
+  const legacy = text(mod.DeploymentStatus({ d: { ...d, failure: { ...d.failure, console: "opaque-job-only-value" } }, reload: () => {} }));
+  assert.doesNotMatch(legacy, /opaque-job-only-value|가린 Jenkins 콘솔/);
+  assert.ok(byType(tree, "a").some(n => n.props.href === d.jenkinsBuildUrl));
+  assert.ok(byType(tree, "a").some(n => n.props.href === d.repositoryKeysUrl));
+  assert.equal(calls.length, beforeCalls, "render must not resend the deployment");
+  const unknown = text(mod.DeploymentStatus({ d: { ...d, failure: { kind: "unknown" } }, reload: () => {} }));
+  assert.match(unknown, /Jenkins 의 빌드 기록을 확인/); assert.doesNotMatch(unknown, /SSH 공개 키/);
 });
 
 test("ORB-184 reject: 서버가 아는 리뷰 이름(reviewBrainKnown true·null)에는 '찾지 못함' 을 붙이지 않는다", () => {

@@ -200,14 +200,20 @@ export function openCards(app: App, id: string): number {
 export function settingsLocked(app:App,id:string):boolean {
   ensureDeploy(app);return !!one(app.db,"SELECT 1 FROM deployments WHERE target_id=? AND unresolved=1",id);
 }
+/** Older records may contain console text. Only the fixed classification may cross this boundary. */
+function classificationOnly(d: Deployment): Deployment {
+  if (d.failure) d.failure = { kind: ["repository-access", "build-script", "unknown"].includes(d.failure.kind) ? d.failure.kind : "unknown" };
+  return d;
+}
 export function deployment(app: App, id: string): Deployment {
   ensureDeploy(app); const r = one<{ data: string }>(app.db, "SELECT data FROM deployments WHERE id=? OR approval_id=?", id, id);
-  if (!r) throw new OrbitError("NOT_FOUND", "배포 기록 없음"); return JSON.parse(r.data) as Deployment;
+  if (!r) throw new OrbitError("NOT_FOUND", "배포 기록 없음"); return classificationOnly(JSON.parse(r.data) as Deployment);
 }
 export function deployments(app: App, projectId?: string): Deployment[] {
-  ensureDeploy(app); return all<{ data: string }>(app.db, "SELECT data FROM deployments ORDER BY rowid DESC LIMIT 200").map(r => JSON.parse(r.data) as Deployment).filter(d => !projectId || d.projectId === projectId);
+  ensureDeploy(app); return all<{ data: string }>(app.db, "SELECT data FROM deployments ORDER BY rowid DESC LIMIT 200").map(r => classificationOnly(JSON.parse(r.data) as Deployment)).filter(d => !projectId || d.projectId === projectId);
 }
 export function record(app: App, d: Deployment): void {
+  classificationOnly(d);
   tx(app.db,()=>{
     const current=one<{data:string}>(app.db,"SELECT data FROM deployments WHERE id=?",d.id);
     const stored=current?JSON.parse(current.data) as Deployment:undefined;

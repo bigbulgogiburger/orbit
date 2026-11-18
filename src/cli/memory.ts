@@ -40,7 +40,7 @@ function readSmall(io: Io, file: string, max: number, what: string): string {
 const MEMORY_USAGE = `  orbit memory search <질의> --project <id> [--json]   메모리 검색(3글자 미만 낱말은 LIKE, 최대 50건)
   orbit memory add <제목> --project <id> [--body 글] [--kind note|fact]
   orbit memory reindex --project <id>                  색인을 파일 원본에서 다시 만들기
-  orbit memory handoff --project <id> [--work <이슈 id>] [--set <파일>]   인계 문서 보기·새 판`;
+  orbit memory handoff --project <id> [--work <이슈 id>] [--set <파일>]   handoff 문서 보기·새 판`;
 const SKILL_USAGE = `  orbit skill list [--project id] [--status proposed|active|retired] [--json]
   orbit skill show <id>
   orbit skill add <SKILL.md|폴더> [--project id]       제안(프로젝트 없으면 전체) → 승인 카드를 적용해야 켜짐
@@ -89,8 +89,8 @@ registerCommand("memory", {
           const set = str(p.flags.set);
           // 쓰기 전에 대상이 이 프로젝트의 것인지 본다(다른 프로젝트 일감에 새 판을 남기지 않게).
           if (getHandoff(app, scope, id).projectId !== project) throw new UsageError("그 이슈는 이 프로젝트의 것이 아니다");
-          const h = set === undefined ? getHandoff(app, scope, id) : putHandoff(app, scope, id, { body: readSmall(io, set, HANDOFF_MAX_BYTES, "인계 문서") }, actorOf());
-          io.out(json ? `${JSON.stringify(h, null, 2)}\n` : h.latest === null ? "인계 문서가 아직 없다\n" : `${h.latest.body}\n\n(판 ${h.versions}개 · 최신 ${h.latest.at.slice(0, 16)})\n`);
+          const h = set === undefined ? getHandoff(app, scope, id) : putHandoff(app, scope, id, { body: readSmall(io, set, HANDOFF_MAX_BYTES, "handoff 문서") }, actorOf());
+          io.out(json ? `${JSON.stringify(h, null, 2)}\n` : h.latest === null ? "handoff 문서가 아직 없다\n" : `${h.latest.body}\n\n(판 ${h.versions}개 · 최신 ${h.latest.at.slice(0, 16)})\n`);
           return EXIT.ok;
         }
       }

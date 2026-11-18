@@ -168,7 +168,7 @@ function spans(src: string, names: readonly string[]): [number, number][] {
   return out;
 }
 
-const OLD = /두뇌|일감|관측|창구|금고|원천|실행 장소|검진|입장 검사|빈틈|영수증|맡기기|맡겨요|맡길|행동 틀|경보|곁가지|(?:지켜볼|대상|감시|기본|후보|원격) 가지|>\s*가지\s*<|끝난 것도|열린 것만|잇기|병합|기억|끝 파일|이을 |새 대화에서 이어 주세요|—/;
+const OLD = /두뇌|일감|관측|창구|금고|원천|실행 장소|검진|입장 검사|빈틈|영수증|맡기기|맡겨요|맡길|행동 틀|경보|곁가지|(?:지켜볼|대상|감시|기본|후보|원격) 가지|>\s*가지\s*<|끝난 것도|열린 것만|잇기|병합|기억|인계 문서|끝 파일|이을 |새 대화에서 이어 주세요|—/;
 
 /** 서버에서 범위 밖인 것과 이유. 파일 통째 또는 함수·상수 이름. */
 const SERVER_SKIP_FILES: Readonly<Record<string, string>> = {
@@ -273,6 +273,7 @@ test("reject: 검사기가 옛 용어·긴 줄표를 실제로 잡는다 — 주
 test("reject: 메모리·branch·연결·로그 파일의 남은 옛 표현도 잡고 자연스러운 가지·과거 시제는 유지한다", () => {
   for (const s of [
     'const title = "기억 보기";',
+    'const title = "인계 문서";',
     'const title = "대상 가지";',
     'const label = <span>가지</span>;',
     'const help = "끝 파일";',

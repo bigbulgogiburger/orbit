@@ -112,9 +112,26 @@ test("INT-B1 ④ 옛 탭: 공통 Button 의 폼 제출 단추(배포 카드 받�
   assert.equal(renderButton({ type: "submit", keepOnSessionChange: true }, true).disabled, undefined, "읽기만 하는 찾기 폼까지 껐다");
   assert.equal(renderButton({ type: "button", onClick() {} }, true).disabled, undefined, "읽기용 일반 단추(탭·펼치기)까지 껐다");
   assert.equal("keepOnSessionChange" in renderButton({ type: "submit", keepOnSessionChange: true }, true), false, "DOM 에 모르는 속성을 넘긴다");
-  // 실제 배포 폼 세 곳이 이 공통 단추의 제출 단추다
+  // 실제 배포 폼의 JSX로 진행 문구와 props를 계산한 뒤 진짜 공통 Button을 그린다.
   const deploy = ui("components/deploy.tsx");
-  for (const label of ["저장", "연결 정보 저장", "내용을 고정하고 카드 받기"]) assert.match(deploy, new RegExp(`<Button[^>]*type="submit"[^>]*>${label}</Button>`), label);
+  const submits = [...deploy.matchAll(/<Button\b[^>]*\btype="submit"[^>]*>[\s\S]*?<\/Button>/g)].map(m => m[0]);
+  for (const [label, pendingLabel] of [["저장", "저장 중…"], ["연결 정보 저장", "저장 중…"], ["내용을 고정하고 카드 받기", "받는 중…"]] as const) {
+    const matching = submits.filter(source => source.includes(`"${label}"`));
+    assert.equal(matching.length, 1, `${label}: 실제 제출 단추가 하나여야 한다`);
+    const code = transformSync(`module.exports = (${matching[0]});`, { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx" }).code;
+    for (const busy of [false, true]) for (const changed of [false, true]) {
+      const module = { exports: {} as Record<string, unknown> };
+      runInNewContext(code, {
+        module, busy, blocked: false, saveWhy: null, id: "save", target: {}, rootCommit: "root",
+        Button: (props: Record<string, unknown>) => renderButton(props, changed),
+        jsx: (type: (props: Record<string, unknown>) => unknown, props: Record<string, unknown>, ...children: unknown[]) => type({ ...props, children }),
+      });
+      assert.equal(module.exports.type, "submit", label);
+      assert.equal((module.exports.children as string[]).join(""), busy ? pendingLabel : label);
+      assert.equal(module.exports.disabled, busy || changed, `${label}: busy=${busy}, changed=${changed}`);
+      if (changed) assert.match(String(module.exports.title), /다른 탭에서 로그인이 바뀌었어요/, label);
+    }
+  }
   assert.match(ui("pages/memory.tsx"), /<Button type="submit" keepOnSessionChange/);
   // 폼 제출 자체도(Enter 포함) 화면 처리기에 닿기 전에 막는다
   const { submitBlocked } = await import("../../ui/src/lib/session-change.ts");

@@ -120,6 +120,7 @@ export async function execute(app: App, approvalId: string, personId: string, se
       applyApproval(app, a.id, "person:" + personId);
       const r = startRun(app, { kind: "manual", projectId: t.projectId, refs: { deploy: true, approvalId, deploymentId: i.deploymentId, commit: i.commit, tree: i.tree }, leaseSec: 900 });
       const row: Deployment = { id: i.deploymentId, approvalId, projectId: t.projectId, targetId: t.id, runId: r.id, bootId: app.bootId, actor: "person:" + personId, cardId: a.cardId, version: a.version, viewHash: a.viewHash, targetHash: i.targetHash, jobIdentity: jobIdentity(t), transportIdentity:identity, attempts: 1, status: "reserved", reason: "ATTEMPT_RESERVED", queueId: null, buildNumber: null, createdAt: app.now().toISOString(), updatedAt: app.now().toISOString(), appVerification: "앱 검증 대기" };
+      if (i.repositoryKeysUrl) row.repositoryKeysUrl = i.repositoryKeysUrl;
       run(app.db, "INSERT INTO deployments VALUES (?,?,?,?,?,1,?)", row.id, a.id, a.cardId, a.version, t.id, JSON.stringify(row));
       owned = true;
       audit(app, row.actor, "deploy.consume", row.id, { approvalId, cardId: a.cardId, version: a.version, viewHash: a.viewHash, targetHash: i.targetHash, attempts: 1 });

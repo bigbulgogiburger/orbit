@@ -57,6 +57,11 @@ export function CommandPalette() {
             })}
           </CommandGroup>
           <CommandSeparator />
+          {dir.projects.length > 0 && <CommandGroup heading="배포">
+            {dir.projects.map((p) => <CommandItem key={`deploy-${p.id}`} value={`배포 deployment ${p.name} ${p.id}`} onSelect={run(() => go(`#/projects/${encodeURIComponent(p.id)}?deploy=1`))}>
+              <FolderGit2 /> <span className="truncate">{p.name} 배포</span>
+            </CommandItem>)}
+          </CommandGroup>}
           <CommandGroup heading="동작">
             {can("work") && (
               <CommandItem value="동작 새 이슈 만들기 work" onSelect={run(() => openCreate("work"))}>

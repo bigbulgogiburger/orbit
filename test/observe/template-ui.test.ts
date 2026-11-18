@@ -83,6 +83,22 @@ const guides = {
 };
 const cliStatus = (over: Record<string, unknown> = {}) => ({ cli: "aws", state: "missing", path: null, installUrl: guides.aws.installUrl, loginCommand: "aws login --profile dev", loginNeeded: false, message: "aws CLI 를 이 PC 에서 찾지 못했어요", ...over });
 const panel = (t: ReturnType<typeof template>, isOwner = true) => render("TemplateVersionPanel", { template: t, isOwner, canTest: true, refresh: () => {} });
+
+test("ORB-352 template page renders healthy sources and warns when invalid sources were skipped", () => {
+  responses["/api/observe/sources"] = { sources: [{ id: "source-1", name: "정상 소스", connection: { kind: "cli-template", cloud: "aws" } }], skipped: 1 };
+  responses["/api/observe/sources/source-1/templates"] = { templates: [] };
+  const html = render("ObserveTemplatePage", { sourceId: "source-1" });
+  assert.match(html, /정상 소스/);
+  assert.match(html, /설정을 읽지 못한 소스/);
+});
+
+test("ORB-352 template page also explains skipped sources when the selected source is absent", () => {
+  responses["/api/observe/sources"] = { sources: [], skipped: 1 };
+  responses["/api/observe/sources/missing/templates"] = { templates: [] };
+  const html = render("ObserveTemplatePage", { sourceId: "missing" });
+  assert.match(html, /명령 템플릿 소스를 찾지 못했어요/);
+  assert.match(html, /설정을 읽지 못한 소스/);
+});
 const action = (text: string) => {
   const found = actions.find((a) => a.text === text);
   assert.ok(found, `missing action ${text}`);

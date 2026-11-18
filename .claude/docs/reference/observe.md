@@ -6,6 +6,8 @@
 ## 개요
 - 스캔 경로: `src/observe/*.ts`, `src/brains/operations.ts`, `src/heartbeat/gates.ts`, `src/web/api/observe.ts`·`observe-templates.ts`, `ui/src/pages/observe.tsx`·`observe-template.tsx`, `ui/src/components/observe-secrets.tsx`, `docs/planning/decisions.md` D-028
 - D-028 한 줄: **고정 읽기로 보고, 지문으로 묶고, 적용된 카드로만 바꾼다.** 운영 로그·진단 결과는 자료이지 지시가 아니다
+- SSH 로그가 출력 상한에서 잘리면 journalctl·Docker의 온전한 줄까지만 처리하고 마지막 줄의 시각으로 이어 읽는다(ORB-357). Docker stdout·stderr는 시각으로 합치되 상한에 닿은 스트림 중 가장 이른 경계까지만 처리한다. `catchingUp`은 "밀린 로그 따라잡는 중"이며 전체 범위에 에러가 없다는 뜻이 아니다. 줄 경계·해석·시간순서·커서 전진을 확인하지 못하면 HOLD다. 재개 위치가 없는 tail·진단 읽기·클라우드 응답의 잘림도 HOLD를 유지한다.
+- 소스 목록 API는 손상된 행을 건너뛰고 정상 소스와 `skipped` 건수만 반환한다(ORB-352). 비동기 금고 조회 뒤 삭제된 행을 최종 응답에서 제외하며 빈 `projectId`는 거절한다. 손상 설정이나 오류 원문을 목록에 넣지 않는다.
 - 프로젝트별 원천: ssh(journalctl·docker logs·tail), CloudWatch Logs(aws CLI, 리전 지정), `cli-template`(AWS·Azure·GCP·NCP·NHN 읽기 명령 틀)
 - 표: `observe_sources`·`observe_incidents`·`observe_actions`·`observe_diagnostics`·`observe_executions`·`observe_templates`·만들기 대화 표
 
