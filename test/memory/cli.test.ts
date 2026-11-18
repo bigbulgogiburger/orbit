@@ -21,6 +21,12 @@ test("orbit memory - 메모를 남기고 2글자로 찾고, 인계 문서 새 �
   const home = tmp("orbit-mem-cli-");
   const p = JSON.parse((await orbit(home, "project", "add", "쇼핑몰", "--json")).out) as { project: Project };
   const pid = p.project.id;
+  const empty = await orbit(home, "memory", "handoff", "--project", pid);
+  assert.equal(empty.code, 0, empty.err);
+  assert.match(empty.out, /handoff 문서가 아직 없다/);
+  const usage = await orbit(home, "memory");
+  assert.equal(usage.code, 64);
+  assert.match(usage.err, /handoff 문서 보기·새 판/);
   const add = await orbit(home, "memory", "add", "결제 실패 원인", "--project", pid, "--body", "카드사 응답 시간 초과");
   assert.equal(add.code, 0, add.err);
   const found = await orbit(home, "memory", "search", "결제", "--project", pid, "--json");
