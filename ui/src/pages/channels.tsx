@@ -494,7 +494,7 @@ export function ChannelsPage() {
     <div className="space-y-6">
       <PageHeader
         title="알림 채널"
-        description="알림을 메신저·webhook 으로도 보내요. 이 웹은 늘 켜져 있고, 여기 알림 채널은 켜고 끄는 부품이에요(기본 꺼짐)."
+        description="??? ???? webhook ??? ???."
         actions={
           owner ? (
             <Button className="rounded-full" variant={adding ? "secondary" : "default"} onClick={() => setAdding((v) => !v)}>

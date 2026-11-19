@@ -530,7 +530,7 @@ export function TrackersPage() {
     <div className="space-y-6">
       <PageHeader
         title="트래커"
-        description="GitHub Issues·GitLab·Jira Cloud 이슈를 이슈로 가져와요. 제목·본문·열림/닫힘은 트래커가 원본이라 Orbit 에서는 읽기만 하고, Orbit 에서 바꾼 상태는 트래커로 자동으로 보내지 않아요."
+        description="GitHub?GitLab?Jira ? ??? ????."
         actions={
           <Button size="sm" className="rounded-full" onClick={() => jumpToForm("add-tracker")}>
             <Plus /> 트래커 붙이기

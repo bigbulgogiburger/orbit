@@ -181,7 +181,7 @@ export function SismPage({ tab }: { tab: string }) {
     <div className="space-y-6">
       <PageHeader
         title="SI/SM"
-        description="고객사 시스템 운영 - 요청을 받으면 SLA 기한을 계산하고, 75% 가 지나면 임박·넘기면 위반을 알려요. 공수는 '공수 확정' 카드를 적용해야 합계에 들어가요."
+        description="?? ??? ?? SLA ??? ??? ????."
       />
       <nav aria-label="SI/SM 화면" className="flex max-w-full flex-wrap border-b border-border">
           {TABS.map((x) => {

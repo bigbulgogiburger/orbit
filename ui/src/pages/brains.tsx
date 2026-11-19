@@ -218,7 +218,7 @@ export function BrainsPage() {
     <div className="space-y-6">
       <PageHeader
         title="모델"
-        description="에이전트가 생각할 때 쓰는 AI 예요. Claude Code·Codex·API 직접 가운데 골라, 구독 로그인이나 API 키로 연결해요."
+        description="????? ? AI ? ????."
         actions={
           // 꺼진 이유는 머리 단추 아래 오른쪽(PageHeader 의 이유 줄 자리) — 본문 왼쪽 끝에 따로 떨어져 있던 것(ORB-325 댓글 2)
           <>

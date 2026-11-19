@@ -358,7 +358,7 @@ export function ExecPage() {
     <div className="space-y-6">
       <PageHeader
         title="실행 환경"
-        description="모델과 검사를 어디서 돌릴지 정해요. docker 에 둔 프로젝트는 사람 없는 자동 검사가 열리고, 무인 위임·진단은 모델의 실행 환경도 격리여야 열려요(무인 로컬 실행 허용 카드가 있으면 이 PC 에서도 열려요). 격리는 종류로 정하고, 사람이 고르는 칸이 아니에요."
+        description="??? ??? ??? ??? ???."
         actions={
           owner ? (
             <Button size="sm" className="rounded-full" onClick={() => jumpToForm("new-location")}>
