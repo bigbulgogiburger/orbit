@@ -407,8 +407,9 @@ function SumLine({ s }: { s: Sum }) {
     <span className="tnum flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
       <span>실행 {num(s.runs)}회</span>
       <span>토큰 {num(s.tokens)}</span>
-      <span>{usd(s.usd)}</span>
+      <span>{s.unpriced > 0 || s.unknownUsage > 0 ? "확인한 비용 " : ""}{usd(s.usd)}</span>
       {s.unpriced > 0 && <span className="text-warn">가격 모름 {s.unpriced}건</span>}
+      {s.unknownUsage > 0 && <span className="text-warn">사용량 모름 {s.unknownUsage}건</span>}
       {s.subscription > 0 && <span>구독 {s.subscription}건(추정 {usd(s.subscriptionUsd)}, 따로)</span>}
     </span>
   );

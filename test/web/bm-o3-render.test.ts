@@ -183,3 +183,10 @@ test("O3 스킬 거르기 풀기: 꺼진 스킬만 있으면 빈 켜짐 탭을 �
   clear.props.onClick();
   assert.ok(mod.stateChanges.some((change: any) => change.index === 1 && change.value === "retired"));
 });
+
+test("O3 합계: 사용량 모름이 있으면 금액은 확인한 부분임을 표시한다", () => {
+  const { SumLine } = page("budget", "export { SumLine };");
+  const out = html(SumLine, { s: { runs: 1, tokens: 0, usd: 0, unpriced: 0, unknownUsage: 1, subscription: 0 } });
+  assert.match(out, /확인한 비용/);
+  assert.match(out, /사용량 모름 1건/);
+});
