@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
-import { cardAnswers } from "../helpers/card-answers-mock.ts";
+import { cardAnswers, cardText } from "../helpers/card-answers-mock.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
 import * as mergeGate from "../../ui/src/lib/merge-gate.ts";
 import * as checkHelp from "../../ui/src/lib/check-help.ts";
@@ -50,6 +50,7 @@ function screen(file: string, extra: Record<string, unknown> = {}) {
       };
       if (n === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
       if (n === "@/lib/decision") return decision;
+      if (n === "@/lib/card-text") return cardText;
       if (n === "@/lib/merge-gate") return mergeGate;
       if (n === "@/lib/check-help") return checkHelp;
       if (n === "@/lib/setup") return setup;

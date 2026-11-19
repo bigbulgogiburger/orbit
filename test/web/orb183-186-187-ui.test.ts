@@ -414,9 +414,11 @@ test("ORB-187-role: 저장소 답·적용·카드 받기는 viewer 에게 비활
   const s = ui("pages/repo.tsx");
   assert.match(s, /const why = decideWhy\(session\?\.person \?\? null, proj\.data\?\.members\);/);
   assert.match(s, /disabled=\{!canAnswer \|\| why !== null\}\n\s+title=\{why \?\? undefined\}/);
-  assert.equal(s.split("disabled={why !== null}").length - 1, 3, "검사·AI 리뷰·적용");
+  assert.equal((s.match(/<ActionButton[^]*?disabled=\{why !== null\}/g) ?? []).length, 3, "검사·AI 리뷰·적용은 결정 권한으로 차단");
+  assert.match(s, /activateGate\("merge"\)\} disabled=\{why !== null\}/, "상태 줄 merge 도 같은 권한");
+  assert.match(s, /activateGate\("push"\)\} disabled=\{why !== null\}/, "상태 줄 push 도 같은 권한");
   assert.equal(s.split("disabled={why !== null || renewing}").length - 1, 1, "카드 받기는 권한 없음·자동 발급 중 모두 차단");
-  assert.ok(s.split("<Why why={why}").length - 1 >= 3, "꺼진 이유가 눈에 보이는 줄로 없다");
+  assert.ok(s.split("<Why why={why}").length - 1 >= 2, "머리 검사·리뷰와 곁칸 답 구역 각각에 권한 이유가 없다");
 });
 test("ORB-187-role: 배포 읽기는 owner·구성원일 때만 부른다(403 콘솔 오류 없음)", () => {
   const s = ui("components/deploy.tsx");

@@ -12,6 +12,15 @@ import { cleanup, client, login, memApp, serve } from "./helpers.ts";
 
 after(cleanup);
 
+test("DR changes 두 읽기는 기존 저장소 읽기와 같은 세션 경계이고 결정 권한을 승인으로 삼지 않는다", () => {
+  const api = readFileSync(new URL("../../src/web/api/merge.ts", import.meta.url), "utf8");
+  for (const suffix of ["changes", "changes/patch"]) assert.ok(api.includes(`route("GET", "/api/projects/:id/repos/:root/${suffix}"`));
+  const reader = readFileSync(new URL("../../src/web/changes.ts", import.meta.url), "utf8");
+  assert.match(reader, /repoOf\(app, project, root\)/);
+  assert.match(reader, /findApproved\(readConfig\(app.home\), root, repo.path\)/);
+  assert.match(reader, /safeRev\(head\)/);
+});
+
 const ui = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const owner = { id: "o", role: "owner" };
 const approver = { id: "a", role: "approver" };
@@ -107,7 +116,7 @@ test("ORB-244 화면: 꺼진 단추 이유가 눈에 보이는 줄(Why)로 - 변
   assert.match(repo, /<MergeGatePanel [^>]*why=\{why\}/);
   const gate = ui("components/merge-gate.tsx");
   assert.match(gate, /disabled=\{scope\.trim\(\) === "" \|\| why !== null \|\| \(v === "approve" && approveWhy !== null\)\}/, "사람 검토 기록");
-  assert.match(gate, /\{why === null && \(\n\s+<ActionButton\n\s+className="rounded-full px-6"\n\s+disabled=\{!canMerge\(g\)\}/, "merge");
+  assert.match(gate, /\{why === null && \(\n\s+<ActionButton\n\s+className="rounded-md px-6"\n\s+disabled=\{!canMerge\(g\)\}/, "merge");
   // 묶음 B2: 권한 이유(why)가 없으면 ORB-253 의 판정 보류 이유 줄(merge-off)을 보인다 — 어느 쪽이든 눈에 보이는 줄
   assert.match(gate, /\{why !== null \? \(\s*<Why why=\{why\} className="basis-full text-right" \/>\s*\) : \(\s*!canMerge\(g\) && !merged && \(\s*<p [^>]*data-testid="merge-off">\s*\{\/\*[^]*?\*\/\}\s*\{nothing \? nothingMergeText\(branch\) : MERGE_OFF_TEXT\}/, "merge 못 하는 이유가 title 만"); // ORB-328: 합칠 것이 없으면 그 말로
   const brains = ui("pages/brains.tsx");

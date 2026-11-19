@@ -107,7 +107,7 @@ test("ORB-252 카드(Codex R3): 카드 화면은 제 답을 보지 않는다 - �
   // 이미 답·적용된 카드에서는 화면이 추천을 숨긴다 — 게이트와 엇갈린 추천을 보이지 않게
   for (const kind of ["effective", "answered", "unverified", "recorded"] as const) assert.equal(decision.recommendVisible({ kind } as decision.CardStatus), false, kind);
   for (const kind of ["none", "open", "view-changed"] as const) assert.equal(decision.recommendVisible({ kind } as decision.CardStatus), true, kind);
-  assert.match(ui("pages/repo.tsx"), /\{noDecision === null && recommendVisible\(st\) && <CardRecommend /);
+  assert.match(ui("pages/repo.tsx"), /\{noDecision === null && recommendVisible\(st\) && <ListRow /);
 });
 
 test("ORB-252 카드(Codex R2): 사람 검토 기록이 없는 카드는 화면이 옛 판과 같다 - 칸도 문구도 그대로라 열린 카드의 화면 해시가 바뀌지 않는다", async () => {
@@ -296,7 +296,7 @@ test("ORB-252 E-09: 새 커밋으로 옛 답이 효력을 잃었으면 카드가
   assert.equal(decision.priorAnswerNote([{ answer: "reject", state: "APPLIED", base: "b".repeat(40) }], B), null);
   assert.equal(decision.priorAnswerNote([{ answer: "reject", state: "APPLIED", base: B }], null), null);
   const t = textOf(renderRepo(VIEW, { others: [{ cardId: "old", version: 1, state: "APPLIED", answer: "approve", tree: "t", head: "h".repeat(40), base: "a".repeat(40), at: "2026-11-15T00:00:00Z" }] }));
-  assert.match(t, /아직 결정 카드가 없어요/);
+  assert.match(flat(renderRepo(VIEW)).find(n => n.type === "StatusStrip")?.props.label ?? "", /아직 결정 카드가 없어요/);
   assert.match(t, /그 답은 이 변경에 쓰이지 않아요/);
 });
 

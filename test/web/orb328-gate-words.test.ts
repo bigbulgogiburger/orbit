@@ -133,21 +133,22 @@ test("ORB-328 5·6 실제 판정: 대상 branch 가 base 뒤로 움직인 변경
 
 test("ORB-328 7 다른 변경 카드: 설명은 실제 거르기(다른 base 도 다른 변경)와 맞고, 지금과 같은 tree 인 줄에는 왜 효력이 없는지", () => {
   const r = ui("pages/repo.tsx");
-  const sec = /<Section title="이 저장소의 다른 변경 카드" description="([^"]*)"/.exec(r);
-  assert.ok(sec, "다른 변경 카드 칸을 찾지 못했다");
-  assert.doesNotMatch(sec[1]!, /^다른 tree\(/, "'다른 tree' 라면서 같은 tree 카드를 보인다");
-  assert.match(sec[1]!, /다른 base/);
-  assert.match(r, /\{o\.tree === v\.tree && <Tone tone="muted">같은 내용 · base 다름<\/Tone>\}/);
+  assert.match(r, /title="결정을 기다리는 변경"/);
+  assert.match(r, /지난 변경/);
+  assert.match(r, /o\.tree === v\?\.tree && " · 같은 내용 · base 다름"/);
+  assert.match(r, /이 변경에는 효력 없음/);
+
 });
 
 test("ORB-328 8 카드 버전 빈 칸: '없어요' 한 단어가 아니라 무엇이 없는지·받는 길, 칸은 제 높이 · id 칩은 줄마다 오른쪽", () => {
   const r = ui("pages/repo.tsx");
   assert.doesNotMatch(r, /<EmptyState compact title="없어요" \/>/);
-  const empty = r.slice(r.indexOf('<Section title="카드 버전"'), r.indexOf(") : (\n            <ul", r.indexOf('<Section title="카드 버전"')));
-  assert.match(empty, /title="이 변경의 결정 카드를 아직 받지 않았어요"/);
-  assert.match(empty, /「결정 카드 받기」/);
-  assert.match(empty, /onClick=\{\(\) => focusSection\("decision-card"\)\}/);
-  assert.match(r, /<section id="decision-card"/, "단추가 가리키는 칸 id");
-  assert.match(r, /<div className="grid items-start gap-6 lg:grid-cols-2">\n\s*<Section title="카드 버전"/, "옆 목록 길이만큼 늘어나 비는 칸");
-  assert.match(r, /<IdChip id=\{o\.head\} max="6rem" className="ml-auto" \/>/);
+  assert.match(r, /title="이 변경의 결정 카드를 아직 받지 않았어요"/);
+  assert.match(r, /답하기에서 결정 카드를 받아 주세요/);
+  assert.match(r, /onClick=\{\(\) => focusSection\("decision-card"\)\}/);
+  assert.match(r, /data-testid="versions-to-card"/);
+  assert.match(r, /<section id="decision-card"/);
+  assert.match(r, /grid min-w-0 items-start gap-7/);
+  assert.match(r, /action=\{<IdChip id=\{o\.head\} max="6rem" \/>\}/);
+
 });

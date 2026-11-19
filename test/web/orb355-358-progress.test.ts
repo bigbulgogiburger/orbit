@@ -44,10 +44,10 @@ test("ORB-355 merge 직후 push 자리와 미리 읽기·실행에 대기 상태
 
 test("ORB-358 결정 적용 뒤 merge, merge 뒤 push, push 뒤 배포를 사람이 고른다", () => {
   const repo = read("pages/repo.tsx"), merge = read("components/merge-gate.tsx");
-  assert.match(repo, /다음: merge/); assert.match(repo, /isEffective/);
+  assert.match(repo, /merge 하기/); assert.match(repo, /isEffective/);
   assert.match(merge, /1 결정/); assert.match(merge, /2 merge/); assert.match(merge, /3 push/); assert.match(merge, /4 배포/);
   assert.match(merge, /다음: push/); assert.match(merge, /다음: 배포/);
-  assert.match(repo, /focusSection\("merge-gate"\)/); assert.match(merge, /focusSection\("deploy-panel"\)/);
+  assert.match(repo, /activateGate\("merge"\)/); assert.match(merge, /focusSection\("deploy-panel"\)/);
 });
 
 test("ORB-358 명령 팔레트의 프로젝트별 배포 항목은 실제 배포 칸으로 이어진다", () => {

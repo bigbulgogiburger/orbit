@@ -76,9 +76,10 @@ test("ORB-248 커밋 칩: 이름표와 값이 한 덩어리(Labeled, 줄바꿈 �
   assert.match(labeled, /<span className="min-w-0 truncate" title=\{typeof label === "string" \? label : undefined\}>\{label\}<\/span>/);
   assert.equal(/shrink-0">\{label\}/.test(labeled), false);
   const r = ui("pages/repo.tsx");
-  for (const l of ["base", "head", "tree"]) assert.match(r, new RegExp(`<Labeled label="${l}"[^>]*><IdChip id=\\{v\\.${l}\\}`), l);
-  assert.match(r, /<Labeled label=\{v\.policy\.source === "user-pinned"[^}]+\}><IdChip id=\{v\.policy\.fingerprint\}/);
-  assert.equal(/<span>head<\/span>\s*<IdChip/.test(r), false);
+  for (const l of ["base", "head", "tree"]) assert.ok(r.includes(`["${l}", <IdChip id={v.${l}} />]`), l);
+  assert.match(r, /<KV rows=/);
+  assert.match(r, /<IdChip id=\{v\.policy\.fingerprint\}/);
+  assert.doesNotMatch(r, /<span>head<\/span>\s*<IdChip/);
   const g = ui("components/merge-gate.tsx");
   for (const [l, v] of [["← head", "head"], ["base", "base"]] as const) assert.match(g, new RegExp(`<Labeled label="${l}" className="ml-1"><IdChip id=\\{g\\.${v}\\}`), l);
   assert.match(g, /<Labeled label=\{`\$\{branch\} 끝`\}><IdChip id=\{g\.targetOid\}/);
