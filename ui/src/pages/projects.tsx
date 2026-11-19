@@ -1,5 +1,5 @@
 // 프로젝트 — 목록(카드)과 상세(담당 에이전트가 "누가 지켜보나"를 머리에).
-import { ArrowRight, Bot, FolderGit2, FolderPlus, GitBranch, ListTodo, Plus, ShieldOff } from "lucide-react";
+import { ArrowRight, FolderGit2, FolderPlus, GitBranch, Plus, ShieldOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ActionButton, AgentChip, CodeHint, Field, fieldAria, ListGroup, ListRow, ListSkeleton, StatusStrip, EmptyState, ErrorState, IdChip, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
@@ -8,7 +8,7 @@ import { Mascot } from "@/components/mascot";
 import { RunRows } from "@/pages/runs";
 import { useState } from "react";
 import { useApi } from "@/hooks/use-api";
-import { MOOD_TEXT, useDir } from "@/hooks/use-directory";
+import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { go } from "@/hooks/use-route";
 import { api, del, enc, post } from "@/lib/api";
@@ -19,7 +19,6 @@ import type { Approval, Person, Project, ProjectDetail, ProjectMember, Unattende
 
 export function ProjectsPage() {
   const dir = useDir();
-  // 할 수 없는 만들기는 숨기고 이유 한 줄(ORB-244 — 위 막대·⌘K·만들기 창과 같은 판단).
   const permit = usePermit();
   const canProject = permit.canCreate("project");
   const canRepo = permit.canCreate("repo");
@@ -28,104 +27,24 @@ export function ProjectsPage() {
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
   const projects = q.data.projects;
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        title="프로젝트"
-        description="프로젝트는 저장소 0~N개와 담당 에이전트를 가져요. 저장소 없는 운영(SM) 프로젝트도 돼요."
-        actions={
-          <>
-            {canProject && (
-              <Button variant="outline" className="rounded-md" onClick={() => openCreate("project")}>
-                <FolderPlus /> 새 프로젝트
-              </Button>
-            )}
-            {canRepo && (
-              <Button className="rounded-md" onClick={() => openCreate("repo")}>
-                <FolderGit2 /> 저장소 붙이기
-              </Button>
-            )}
-            {/* 프로젝트가 없으면 이유는 아래 빈 상태 글에 한 번만(ORB-329 덧붙임 1) */}
-            {projects.length > 0 && <Why why={createWhy} className="max-w-xs" />}
-          </>
-        }
-      />
-      {projects.length === 0 ? (
-        <div className="surface">
-          <EmptyState
-            title="아직 프로젝트가 없어요"
-            hint={projectsEmptyHint(canRepo, canProject, createWhy)}
-            action={
-              <>
-                {canRepo && (
-                  <Button className="rounded-md" onClick={() => openCreate("repo")}>
-                    <FolderGit2 /> 저장소 붙이기
-                  </Button>
-                )}
-                {canProject && (
-                  <Button variant="outline" className="rounded-md" onClick={() => openCreate("project")}>
-                    <FolderPlus /> 빈 프로젝트
-                  </Button>
-                )}
-              </>
-            }
-          />
-        </div>
-      ) : (
-        <div className="stagger grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {projects.map((p) => {
-            const lead = dir.leadOf(p.id);
-            const agents = dir.agents.filter((a) => a.projectId === p.id && a.status !== "retired").length;
-            const waiting = (dir.attention?.items ?? []).filter((i) => i.projectId === p.id).length;
-            const work = dir.work.filter((w) => w.projectId === p.id && w.status !== "done" && w.status !== "cancelled").length;
-            return (
-              <a key={p.id} href={`#/projects/${enc(p.id)}`} className="rounded-lg border border-border bg-card hover:bg-muted group flex min-w-0 flex-col gap-4 p-5">
-                <div className="flex items-start gap-3">
-                  {lead ? (
-                    <Mascot look={lead.look} seed={lead.id} mood={dir.moodOf(lead)} size={48} />
-                  ) : (
-                    <span className="flex size-12 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                      <FolderGit2 className="size-5" aria-hidden="true" />
-                    </span>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <h2 className="truncate text-base font-semibold" title={p.name}>{p.name}</h2>
-                    <p className="truncate text-xs text-muted-foreground" title={lead ? `${lead.name} · ${MOOD_TEXT[dir.moodOf(lead)]}` : undefined}>{lead ? `${lead.name} · ${MOOD_TEXT[dir.moodOf(lead)]}` : "담당 에이전트 없음"}</p>
-                  </div>
-                  <Tone tone="muted">{MODE[p.mode] ?? p.mode}</Tone>
-                </div>
-                <div className="flex min-h-6 flex-wrap gap-1.5">
-                  {p.repos.length === 0 ? (
-                    <span className="text-xs text-muted-foreground">저장소 없음</span>
-                  ) : (
-                    p.repos.map((r) => (
-                      <span key={r.rootCommit} className="inline-flex max-w-full items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-xs">
-                        <GitBranch className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
-                        <span className="truncate" title={r.name}>{r.name}</span>
-                      </span>
-                    ))
-                  )}
-                </div>
-                {/* 꼬리 표지는 낱말 단위로만 줄바꿈 — '에이전트 / 0' 처럼 이름과 숫자가 갈라지지 않게(ORB-266 C-15) */}
-                <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/60 pt-3 text-xs text-muted-foreground">
-                  <span className="tnum inline-flex shrink-0 items-center gap-1 whitespace-nowrap">
-                    <Bot className="size-3.5" aria-hidden="true" />
-                    에이전트 {agents}
-                  </span>
-                  <span className="tnum inline-flex shrink-0 items-center gap-1 whitespace-nowrap">
-                    <ListTodo className="size-3.5" aria-hidden="true" />
-                    열린 이슈 {work}
-                  </span>
-                  {waiting > 0 && <Tone tone="brand">볼 일 {waiting}</Tone>}
-                  <When iso={p.updatedAt} className="ml-auto" />
-                </div>
-              </a>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
+  return <div className="space-y-7">
+    <PageHeader title="프로젝트" description="프로젝트를 만들고 저장소를 붙여요." actions={<>
+      {canRepo && <Button variant="outline" onClick={() => openCreate("repo")}><FolderGit2 /> 저장소 붙이기</Button>}
+      {canProject && <Button onClick={() => openCreate("project")}><FolderPlus /> 새 프로젝트</Button>}
+      {projects.length > 0 && <Why why={createWhy} />}
+    </>} />
+    {projects.length === 0 ? <EmptyState title="아직 프로젝트가 없어요" hint={projectsEmptyHint(canRepo, canProject, createWhy)} /> : <ListGroup>{projects.map((p) => {
+      const lead = dir.leadOf(p.id);
+      const agents = dir.agents.filter((a) => a.projectId === p.id && a.status !== "retired").length;
+      const waiting = dir.attention?.items.filter((i) => i.projectId === p.id).length;
+      const work = dir.workCounts === undefined ? "-" : dir.work.filter((w) => w.projectId === p.id && w.status !== "done" && w.status !== "cancelled").length;
+      return <ListRow key={p.id} href={`#/projects/${enc(p.id)}`} title={p.name}
+        icon={lead ? <Mascot look={lead.look} seed={lead.id} mood={dir.moodOf(lead)} size={24} /> : <FolderGit2 className="size-4" />}
+        meta={`저장소 ${p.repos.length}개 · 에이전트 ${dir.ready ? agents : "-"}명 · 열린 이슈 ${work}${lead ? ` · 담당 ${lead.name}` : " · 담당 없음"}${waiting === undefined ? " · 볼 일 확인 못 함" : ""}`}
+        badges={<><Tone tone="muted">{MODE[p.mode] ?? p.mode}</Tone>{waiting !== undefined && waiting > 0 && <Tone tone="brand">볼 일 {waiting}</Tone>}</>}
+        time={<When iso={p.updatedAt} />} />;
+    })}</ListGroup>}
+  </div>;
 }
 
 const MEMBER_ROLES = ["owner", "approver", "viewer"] as const;
