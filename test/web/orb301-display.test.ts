@@ -61,9 +61,9 @@ test("ORB-301 Z-37 - a deploy card whose branch got a new commit expires as STAL
 
 test("ORB-301 - on an applied deploy card the deploy result sits above the body ('적용한 결과는 위에' is true); 기한 only while waiting", () => {
   const src = ui("pages/approvals.tsx");
-  const deploy = src.indexOf('{a.kind === "deploy" && <DeployApproval a={a} />}');
+  const deploy = src.indexOf('<DeployApproval a={a} />');
   const note = src.indexOf("{APPLIED_BODY_NOTE}");
-  const body = src.indexOf("<Markdown text={localizeTimes(a.body)}");
+  const body = src.indexOf("<CardBody a={a}");
   assert.ok(deploy > 0 && note > 0 && body > 0);
   assert.equal(src.split("<DeployApproval").length - 1, 1, "배포 결과가 두 번 그려진다");
   assert.ok(deploy < note && deploy < body, "배포 결과가 본문 아래에 있다");

@@ -110,7 +110,7 @@ test("ORB-265 UAT 목록 화면마다 꺼진 단추에 그 이유 글이 이어�
   has("components/first-setup.tsx", "<Why why={limitWhy} />", `const limitWhy = limit.trim() === "" ? BUDGET_EMPTY_WHY : null;`, "하루 실행 한도를 적으면 「정하기」를 누를 수 있어요 - 한도 없이 두려면 「무제한」을 눌러 주세요.");
   assert.doesNotMatch(read("components/first-setup.tsx"), /무제한으로 두기'를/, "없는 단추 이름을 가리킨다");
   has("components/agent-builder.tsx", "어떤 에이전트가 필요한지 적으면 시작할 수 있어요"); // B-22
-  has("components/deploy.tsx", "className={DEPLOY_FORM} noValidate", "const saveWhy=firstWhy(missing,jobWhy===null?null:JOB_FIX_WHY);", `<Why id={id+"save-why"} why={saveWhy}/>`, `{jobWhy&&<p id={id+"job-why"}`); // G-05
+  has("components/deploy.tsx", "className={DEPLOY_FORM} noValidate", "const saveWhy=firstWhy(missing,jobWhy===null?null:JOB_FIX_WHY);", `<Why id={id+"save-why"} why={saveWhy}/>`, `error={fields[id+"job"]||jobWhy}`); // G-05
   has("pages/budget.tsx", "disabledReason={createWhy}", "대상 프로젝트를 골라 주세요", "한도를 넣거나 '무제한'을 골라 주세요", "한도에 닿아 멈춘 동안은 지우지 못해요", `disabledReason="새 한도를 넣어 주세요(0 은 0 이에요)"`); // I-03·I-09·I-23
   has("pages/memory.tsx", "overSizeWhy(size, max / 1024)"); // K-08
   has("pages/sism.tsx", "확정할 공수가 없어요", "disabledReason={confirmWhy}", "해제할 고객사가 없어요", "disabledReason={linkWhy}"); // K-37·S079

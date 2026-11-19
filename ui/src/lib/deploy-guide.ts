@@ -1,6 +1,28 @@
 // 배포 대상(Jenkins) 처음 연결 안내와 "대상 확인" 결과 문장(ORB-221). 화면 문구는 여기 한 곳 — 서버는 조건 id·상태만 보낸다(src/deploy/jenkins.ts jobChecks).
 import type { JobCheck } from "./types.ts";
 
+export const DEPLOY_PANEL_ID = "deploy-panel";
+export const DEPLOY_FORM_ID = "deploy-card-form";
+/** 받는 양식으로 가는 주소. 이유·증거는 자동으로 채우지 않는다. */
+export function deployFormHref(projectId: string, targetId?: string): string {
+  return `#/projects/${encodeURIComponent(projectId)}?deploy=1${targetId ? `&deployTarget=${encodeURIComponent(targetId)}` : ""}`;
+}
+
+export const deployTargetEditorId = (targetId: string): string => `deploy-target-${targetId}`;
+export const deploySettingsHref = (projectId: string, targetId: string): string =>
+  `#/projects/${encodeURIComponent(projectId)}?deploy=target&deployTarget=${encodeURIComponent(targetId)}`;
+
+/** 내부 접힘을 먼저 연 뒤 카드 받는 양식으로 스크롤하고 첫 칸에 초점을 준다. */
+export function openDeployForm(doc: Pick<Document, "getElementById"> = document): void {
+  const panel = doc.getElementById(DEPLOY_PANEL_ID);
+  if (panel?.tagName === "DETAILS") (panel as HTMLDetailsElement).open = true;
+  const form = doc.getElementById(DEPLOY_FORM_ID);
+  if (!form) return;
+  form.scrollIntoView({ block: "center", behavior: "smooth" });
+  const first = form.querySelector<HTMLElement>("input:not([type=hidden]):not([disabled]),select:not([disabled]),textarea:not([disabled])");
+  (first ?? form).focus({ preventScroll: true });
+}
+
 /** 처음 연결하는 사람이 job 에 갖춰야 할 것 — 화면 체크리스트. */
 export const JENKINS_NEEDS: readonly string[] = [
   "job 에 문자열 파라미터 ORBIT_DEPLOYMENT_ID 와 ORBIT_COMMIT 이 각각 하나씩 있어요(종류는 '문자열 매개변수' - 선택·텍스트 매개변수는 안 돼요).",

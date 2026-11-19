@@ -46,24 +46,26 @@ test("ORB-254 두 카드가 같은 부품을 같은 자리에 쓴다 - 적용 �
     assert.match(head, /<ApplyRow>/, `${label} 카드의 적용 줄이 맨 위에 없다`);
   };
   top(repo, "결정 카드");
-  top(appr, "결정");
+  assert.match(appr, /<StatusStrip[^]*?action=\{applyAction\}/);
+  assert.match(appr, /const applyAction = applyTarget !== null \? \(\s*<ApplyRow>/);
   assert.match(src("ui/src/components/card-answers.tsx"), /<div className="flex flex-wrap items-start justify-end gap-2" data-testid="apply-row">/);
   // 추천: 같은 부품
   assert.match(repo, /recommendVisible\(st\) && <ListRow/);
   assert.match(repo, /reasonText\(v\.recommend\.reason\)/);
-  assert.match(appr, /<CardRecommend answer=\{a\.recommend\} label=\{a\.options\.find\(\(o\) => o\.answer === a\.recommend\)\?\.label \?\? ANSWER\[a\.recommend\] \?\? a\.recommend\} \/>/);
+  assert.match(appr, /a\.recommend === o\.answer && <Tone/);
   assert.doesNotMatch(appr, /<b>추천: <\/b>/, "승인 카드에 옛 '추천: 보류' 맨 글이 남았다");
   // 답: 같은 부품(각자 grid·approveLast 를 따로 쓰지 않는다)
   assert.match(repo, /v\.options\.filter\(o => o\.answer !== "approve"\)\.concat\(v\.options\.filter\(o => o\.answer === "approve"\)\)/);
   assert.match(repo, /effectText\(o\.effect\)/);
   assert.match(repo, /variant=\{o.answer === "reject" \? "destructive" : "outline"\}/);
-  assert.match(appr, /answerOptions\(a\.options, a\.recommend, \(o\) => \(/);
+  assert.match(appr, /approvalOptions\(a\.options\)\.map/);
   for (const s of [repo, appr]) {
     assert.doesNotMatch(s, /approveLast\(/, "공통 부품을 거치지 않고 순서를 따로 정한다");
     assert.doesNotMatch(s, /sm:grid-cols-3/, "옛 3열 grid 가 남았다");
   }
   // 승인 카드: 긴 본문 앞에 답 단추(ORB-208)는 그대로
-  assert.ok(appr.indexOf("answerOptions(a.options") < appr.indexOf("<Markdown text={localizeTimes(a.body)}"));
+  assert.ok(appr.indexOf("<CardBody a={a}") < appr.indexOf('aria-label="답하기"'));
+  assert.match(appr, /lg:sticky lg:top-4/);
 });
 
 test("ORB-254 카드 안 말투 해요체 - 서버 결정 카드 선택지 효과·추천 이유는 화면에서 바꿔 보이고, 모르는 글은 그대로", () => {

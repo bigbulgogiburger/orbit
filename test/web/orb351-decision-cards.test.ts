@@ -97,7 +97,7 @@ test("ORB-351 승인 첫 줄: merge 결정·적용 대기만 세고 결정 탭�
   const tree = view.render("ApprovalsPage");
   const link = nodes(tree).find((n) => n.type === "a" && n.props.href === "#/?feed=decide");
   assert.ok(link, "승인 화면에서 결정 탭으로 갈 수 없다");
-  assert.match(textOf(link), /merge 결정 카드 2개.*결정/);
+  assert.equal(textOf(link), "홈의 결정 보기"); assert.match(textOf(tree), /merge 결정 2건은 저장소 화면에서 답해요/);
 });
 
 test("ORB-351 맡기기 기록: 결정 카드 id 자체가 그 후보 head·base로 열리는 링크다", () => {

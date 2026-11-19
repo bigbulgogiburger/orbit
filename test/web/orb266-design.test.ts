@@ -67,7 +67,7 @@ test("ORB-266 양식 모양: 배포·모니터링·하트비트의 칸 이름 13
   const d = ui("components/deploy.tsx");
   assert.equal((d.match(/<form (?:ref=\{formRef\} )?className=\{DEPLOY_FORM\}/g) ?? []).length, 2, "배포 양식 둘이 공통 템플릿을 쓰지 않는다");
   const form = /const DEPLOY_FORM =\s*"([^"]+)"/.exec(d)?.[1] ?? "";
-  for (const cls of ["[&_label]:text-[13px]", "[&_label]:font-medium", "[&_select]:h-9", "[&_select]:rounded-4xl", "[&_button[type=submit]]:justify-self-end", "[&_button[type=submit]]:rounded-full", "[&_input]:font-normal"]) assert.ok(form.split(" ").includes(cls), `배포 양식 템플릿에 ${cls} 없음`);
+  assert.match(d, /<Field label="대상 이름"/); for (const cls of ["[&_select]:h-8", "[&_select]:rounded-md", "[&_select]:bg-card", "[&_button[type=submit]]:justify-self-end"]) assert.ok(form.split(" ").includes(cls), `배포 양식에 ${cls} 없음`); assert.doesNotMatch(form, /rounded-4xl|rounded-full/);
   const o = ui("pages/observe.tsx");
   assert.match(o, /<span className="text-\[13px\] font-medium">\{label\}<\/span>/);
   assert.match(o, /rounded-4xl border border-input " \+\s*"bg-input\/30 px-3 text-sm"/);

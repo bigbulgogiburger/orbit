@@ -55,7 +55,7 @@ test("ORB-208-role applyRoleBlock - 권한 넓히기는 전체 owner 만, 다른
   const s = ui("pages/approvals.tsx");
   assert.match(s, /const roleBlock = applyRoleBlock\(a\.kind, session\?\.person\.role\);/);
   assert.match(s, /disabled=\{viewer \|\| a\.canApply !== true \|\| roleBlock !== null\}/);
-  assert.match(s, /\{roleBlock !== null && <p className="basis-full text-right text-xs text-muted-foreground">\{roleBlock\}<\/p>\}/); // ORB-254: 적용 줄(ApplyRow) 안에서 오른쪽
+  assert.match(s, /roleBlock !== null \? roleBlock/); assert.match(s, /applyWhy && applyTarget !== null && <Why why=\{applyWhy\}/);
 });
 
 // ── 3 viewer 의 일감 대화 ──

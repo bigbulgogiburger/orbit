@@ -156,5 +156,5 @@ test("ORB-256 고르던 배포 대상이 다른 곳에서 꺼지면 단추가 �
   const deploy = ui("components/deploy.tsx");
   assert.match(deploy, /const lost=lostTargetName\(targets,usable,selected,lastShown\);\n const target=lost!==null\?undefined:pickTarget\(usable,selected,defaultId\);/);
   assert.match(deploy, /useEffect\(\(\)=>\{if\(target&&target\.id!==lastShown\)setLastShown\(target\.id\);\},\[target\?\.id,lastShown\]\);/);
-  assert.match(deploy, /\{lost!==null&&<span role="status" className="mt-1 block text-xs text-warn" data-testid="lost-target">\{lostTargetText\(lost\)\}<\/span>\}/);
+  assert.match(deploy, /\{lost!==null&&<p role="status" className="text-xs text-warn" data-testid="lost-target">\{lostTargetText\(lost\)\}<\/p>\}/);
 });

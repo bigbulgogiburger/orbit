@@ -1,11 +1,12 @@
 // 승인 카드(git 밖 결정 — 무인 실행 허용·예산·스킬 등). 답(접수)과 적용은 따로, 본 화면 해시로 묶는다.
 import { Fragment, useEffect, useRef, useState } from "react";
-import { ArrowRight, Clock, Lightbulb } from "lucide-react";
-import { ActionButton, Actor, CodeHint, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { Clock, Lightbulb } from "lucide-react";
+import { ActionButton, Actor, CodeHint, EmptyState, ErrorState, IdChip, KV, ListGroup, ListRow, NextUp, Notice, Prose, StatusStrip, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { localizeTimes } from "@/lib/format";
-import { Markdown } from "@/components/markdown";
-import { ApplyRow, CardRecommend, answerOptions } from "@/components/card-answers";
-import { APPLIED_BODY_NOTE, endedCardView, kindLabel, receiptConfirmText, subjectParts } from "@/lib/card-text";
+
+import { ApplyRow } from "@/components/card-answers";
+import { APPLIED_BODY_NOTE, endedCardView, kindLabel, receiptConfirmText, subjectParts, approvalOptions, bodyHashParts, cardBodyView, effectText } from "@/lib/card-text";
+import { DEPLOY_REQUEST_CONFIRM } from "@/lib/confirm";
 import { cardBadge } from "@/lib/skills";
 import { Mascot } from "@/components/mascot";
 import { useApi } from "@/hooks/use-api";
@@ -13,8 +14,8 @@ import { useDir } from "@/hooks/use-directory";
 import { ApiError, enc, post } from "@/lib/api";
 import { deployNextSteps } from "@/lib/deploy-text";
 import { RUN_ID_RE } from "@/lib/route";
-import { applyRoleBlock, applyToast, approvalAnswerBody, approvalApplyTargetOf, appliedLineText, approvalApplyText, changedSince, chosenLabel, receiptToast, seenOf } from "@/lib/decision";
-import { ACTION_RUN, ANSWER, APPROVAL_KIND, VIEW_ONLY_REASON, actionResultBody, actionResultIsSentence, actionRunToast } from "@/lib/labels";
+import { applyRoleBlock, applyToast, approvalAnswerBody, approvalApplyTargetOf, appliedLineText, approvalApplyText, changedSince, chosenLabel, receiptToast, seenOf, shortLabel } from "@/lib/decision";
+import { ACTION_RUN, ANSWER, STATE, APPROVAL_KIND, VIEW_ONLY_REASON, actionResultBody, actionResultIsSentence, actionRunToast } from "@/lib/labels";
 import { answererText, applierText } from "@/lib/permissions";
 import { bumpChange, markShownFail, sessionStore, showFail, toast, useStore } from "@/lib/store";
 import { ANSWERED_ELSEWHERE, type AnswerWatch, type ApprovalMark, WATCH0, isStaleConflict, pendingFailVerdict, watchDone, watchMark, watchSent } from "@/lib/concurrent";
@@ -51,30 +52,12 @@ function OpenCard({ a }: { a: Approval }) {
   const dir = useDir();
   const project = dir.projectOf(a.projectId);
   const lead = dir.leadOf(a.projectId);
-  return (
-    <a href={`#/approvals/${enc(a.id)}`} className="surface lift group flex min-w-0 flex-col gap-3 p-5">
-      <div className="flex items-center gap-2">
-        {lead ? <Mascot look={lead.look} seed={lead.id} mood={dir.moodOf(lead)} size={34} /> : <Mascot seed="orbit" system size={34} />}
-        <div className="min-w-0 flex-1 text-xs text-muted-foreground">
-          <div className="truncate font-medium text-foreground" title={project?.name ?? "전사"}>{project?.name ?? "전사"}</div>
-          <When iso={a.createdAt} />
-        </div>
-        <StateBadge k={a.status} />
-      </div>
-      <h3 className="text-[15px] leading-snug font-semibold text-pretty break-words">{a.title}</h3>
-      <div className="mt-auto flex flex-wrap items-center gap-2 text-xs">
-        <Tone tone="muted">{kindLabel(a.kind, a.payload, APPROVAL_KIND)}</Tone>
-        {a.recommend && (
-          <Tone tone="brand">
-            <Lightbulb className="size-3" aria-hidden="true" /> 추천 {ANSWER[a.recommend] ?? a.recommend}
-          </Tone>
-        )}
-        <span className="ml-auto inline-flex items-center gap-1 font-semibold text-primary opacity-80 transition-opacity group-hover:opacity-100">
-          {a.status === "answered" ? "적용하러 가기" : "결정하러 가기"} <ArrowRight className="size-3.5" />
-        </span>
-      </div>
-    </a>
-  );
+  return <ListRow href={`#/approvals/${enc(a.id)}`} wrapTitle
+    icon={lead ? <Mascot look={lead.look} seed={lead.id} size={20} /> : <Mascot seed="orbit" system size={20} />}
+    title={a.title}
+    meta={<>{project?.name ?? "전사"} · {kindLabel(a.kind, a.payload, APPROVAL_KIND)}</>}
+    badges={<><StateBadge k={a.status} />{a.recommend && <Tone tone="muted"><Lightbulb className="size-3" aria-hidden="true" /> 추천 {ANSWER[a.recommend] ?? a.recommend}</Tone>}</>}
+    time={<When iso={a.expiresAt ?? a.appliedAt ?? a.createdAt} />} />;
 }
 
 export function ApprovalsPage() {
@@ -83,57 +66,26 @@ export function ApprovalsPage() {
   const open = useApi<{ approvals: Approval[] }>("/api/approvals?status=open&status=answered");
   const done = useApi<{ approvals: Approval[] }>("/api/approvals?status=applied&status=expired&status=superseded");
   const err = open.error ?? done.error;
-  if (err)
-    return (
-      <ErrorState
-        error={err}
-        onRetry={() => {
-          open.reload();
-          done.reload();
-        }}
-      />
-    );
+  if (err) return <ErrorState error={err} onRetry={() => { open.reload(); done.reload(); }} />;
   if (!open.data || !done.data) return <PageSkeleton />;
+  const waiting = open.data.approvals.filter((a) => a.status === "answered");
+  const deciding = open.data.approvals.filter((a) => a.status === "open");
   return (
-    <div className="space-y-6">
-      <PageHeader title="승인 카드" description="git 밖의 결정(무인 실행 허용·예산·스킬…)이에요. 답은 접수일 뿐이고, 적용해야 효력이 생겨요." />
-      <a href="#/?feed=decide" className="block text-sm font-medium text-primary underline-offset-2 hover:underline">
-        merge 결정 카드{mergeCards === undefined ? "" : ` ${mergeCards}개`}는 「결정」에 있어요
-      </a>
-      <section aria-labelledby="open-h">
-        <h2 id="open-h" className="mb-3 flex items-center gap-2 text-[15px] font-semibold">
-          열린 카드 <span className="tnum text-muted-foreground">{open.data.approvals.length}</span>
-        </h2>
-        {open.data.approvals.length === 0 ? (
-          <div className="surface">
-            <EmptyState title="열린 카드가 없어요" hint="에이전트가 사람의 결정이 필요한 일을 찾으면 여기에 카드를 올려요." />
-          </div>
-        ) : (
-          <div className="stagger grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {open.data.approvals.map((a) => (
-              <OpenCard key={a.id} a={a} />
-            ))}
-          </div>
-        )}
-      </section>
-      <Section title="지난 카드" description="적용·만료·대체된 카드 (최근 50장)" bodyClassName="px-2 pb-2">
-        {done.data.approvals.length === 0 ? (
-          <EmptyState compact title="아직 없어요" />
-        ) : (
-          <ul className="divide-y divide-border/60">
-            {done.data.approvals.slice(0, 50).map((a) => (
-              <li key={a.id}>
-                <a href={`#/approvals/${enc(a.id)}`} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/60">
-                  <CardState a={a} />
-                  <span className="min-w-0 flex-1 truncate text-sm font-medium" title={a.title}>{a.title}</span>
-                  <span className="hidden text-xs text-muted-foreground sm:inline">{kindLabel(a.kind, a.payload, APPROVAL_KIND)}</span>
-                  {a.answer && <span className="text-xs text-muted-foreground">답: {ANSWER[a.answer] ?? a.answer}</span>}
-                  <When iso={a.appliedAt ?? a.createdAt} className="text-xs" />
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
+    <div className="space-y-7">
+      <PageHeader title="승인 카드" description="에이전트가 올린 결정에 답하고 적용해요." />
+      <Why why="답은 접수예요. 적용해야 효력이 생겨요" />
+      {mergeCards !== undefined && mergeCards > 0 && <p className="text-sm text-muted-foreground">
+        merge 결정 {mergeCards}건은 저장소 화면에서 답해요. <a href="#/?feed=decide" className="font-medium text-primary hover:underline">홈의 결정 보기</a>
+      </p>}
+      {open.data.approvals.length === 0 && <EmptyState title="열린 카드가 없어요" hint="에이전트가 사람의 결정이 필요한 일을 찾으면 여기에 카드를 올려요." />}
+      <ListGroup title="접수됨 · 적용 대기" count={waiting.length}>{waiting.map((a) => <OpenCard key={a.id} a={a} />)}</ListGroup>
+      <ListGroup title="결정 대기" count={deciding.length}>{deciding.map((a) => <OpenCard key={a.id} a={a} />)}</ListGroup>
+      <Section title="지난 카드" description="적용·만료·대체된 카드 (최근 50장)">
+        <ListGroup empty="지난 카드가 생기면 여기에서 다시 볼 수 있어요.">
+          {done.data.approvals.slice(0, 50).map((a) => <ListRow key={a.id} href={`#/approvals/${enc(a.id)}`} wrapTitle title={a.title}
+            meta={kindLabel(a.kind, a.payload, APPROVAL_KIND)} badges={<CardState a={a} />}
+            time={<When iso={a.appliedAt ?? a.createdAt} />} />)}
+        </ListGroup>
       </Section>
     </div>
   );
@@ -191,6 +143,7 @@ export function ApprovalPage({ id }: { id: string }) {
   const ran = exec.data?.execution ?? null;
   const newer = ended ? (live.data?.approvals.find((x) => x.cardId === a.cardId && x.version > a.version) ?? null) : null;
   const endedView = endedCardView(a, newer);
+  const state = cardBadge(a) ?? STATE[a.status] ?? { sym: "?", text: "확인 못 함", tone: "warn" as const };
   const isOpen = a.status === "open";
   const project = dir.projectOf(a.projectId);
   // 확인창을 여는 순간의 카드(화면 해시·버전)를 얼려 그것으로만 보낸다. 열린 사이 바뀌면 막는다.
@@ -200,39 +153,16 @@ export function ApprovalPage({ id }: { id: string }) {
   // 적용을 못 하는 이유는 title 만이 아니라 단추 아래 한 줄로(ORB-244) — 누구에게 부탁할지까지.
   const applyWho = applierText(a.kind, a.projectId);
   const applyWhy = viewer ? `${VIEW_ONLY_REASON} - 적용은 ${applyWho}에게 부탁해 주세요` : roleBlock !== null ? roleBlock : a.canApply !== true ? `이 카드를 적용할 권한이 없어요 - ${applyWho}에게 부탁해 주세요` : null;
-  const applyText = a.kind === "deploy" && a.answer === "approve" ? {
-    title: "이 배포를 요청할까요?",
-    text: "카드의 고정 커밋·job·파라미터로 Jenkins에 한 번만 요청해요. 응답이 사라지면 다시 보내지 않고 모름으로 남겨요.",
-  } : approvalApplyText(a);
+  const applyText = a.kind === "deploy" && a.answer === "approve"
+    ? { title: DEPLOY_REQUEST_CONFIRM.title, text: DEPLOY_REQUEST_CONFIRM.body } : approvalApplyText(a);
   const refresh = () => {
     q.reload();
     bumpChange();
   };
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        crumbs={[{ label: "승인 카드", href: "#/approvals" }]}
-        title={a.title}
-        meta={
-          <>
-            <CardState a={a} />
-            <Tone tone="muted">{kindLabel(a.kind, a.payload, APPROVAL_KIND)}</Tone>
-            <span className="tnum">v{a.version}</span>
-            {project && (
-              <a href={`#/projects/${enc(project.id)}`} title={project.name} className="min-w-0 max-w-full truncate hover:text-foreground hover:underline">
-                {project.name}
-              </a>
-            )}
-          </>
-        }
-      />
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <section className="surface relative overflow-hidden p-5 sm:p-6" aria-label="결정">
-          <div aria-hidden="true" className="bg-brand absolute inset-x-0 top-0 h-1" />
-          {applyTarget !== null && (
+          const applyAction = applyTarget !== null ? (
             <ApplyRow>
               <ActionButton
-                className="rounded-full px-6"
+                className="h-auto min-h-8 whitespace-normal px-4"
                 disabled={viewer || a.canApply !== true || roleBlock !== null}
                 title={applyWhy ?? undefined}
                 freeze={() => { const target = approvalApplyTargetOf(a); return target ? {...target,viewHash:a.viewHash} : null; }}
@@ -246,10 +176,32 @@ export function ApprovalPage({ id }: { id: string }) {
               >
                 {a.kind === "deploy" && a.answer === "approve" ? "적용하고 배포 요청" : "적용"}
               </ActionButton>
-              {roleBlock !== null && <p className="basis-full text-right text-xs text-muted-foreground">{roleBlock}</p>}
-              <Why why={roleBlock === null ? applyWhy : null} className="basis-full text-right" />
             </ApplyRow>
-          )}
+          ) : undefined;
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        crumbs={[{ label: "승인 카드", href: "#/approvals" }]}
+        title={a.title}
+        meta={
+          <>
+            <CardState a={a} />
+            <Tone tone="muted">{kindLabel(a.kind, a.payload, APPROVAL_KIND)}</Tone>
+            {project && (
+              <a href={`#/projects/${enc(project.id)}`} title={project.name} className="min-w-0 max-w-full truncate hover:text-foreground hover:underline">
+                {project.name}
+              </a>
+            )}
+          </>
+        }
+      />
+      {a.kind === "deploy" && a.status === "applied" && a.answer === "approve" ? <DeployApproval a={a} /> :
+        <StatusStrip tone={state.tone} label={state.text} icon={<span aria-hidden="true">{state.sym}</span>} action={applyAction} code={endedView?.code}>
+          {a.status === "open" ? "답을 기다려요." : a.status === "answered" ? `'${chosenLabel(a)}'${josa(chosenLabel(a), '을', '를')} 접수했어요. 적용해야 효력이 생겨요.` : a.status === "applied" ? (appliedLineText(a, ran === null) || "접수한 답을 적용했어요.") : "이 카드는 끝났어요. " + (endedView?.text ?? "")}
+        </StatusStrip>}
+      {applyWhy && applyTarget !== null && <Why why={applyWhy} />}
+      {endedView?.next && <a href={endedView.next.href} className="inline-block text-sm text-primary underline">{endedView.next.text}</a>}
+      {a.status === "applied" && <NextUp />}
           {/* 적용 칸 밖에 둔다 — 요청 중 카드가 만료·갱신돼 적용 칸이 사라져도 막힌 이유는 남는다(ORB-314 Codex d3) */}
           {applyFail !== null && applyFail.id === id && (
             <p ref={failLine} data-seq={applyFail.seq} role="alert" data-testid="deploy-apply-fail" className="mt-3 text-right text-sm text-bad">
@@ -261,26 +213,45 @@ export function ApprovalPage({ id }: { id: string }) {
               ))}
             </p>
           )}
-          {/* 추천은 아직 답을 받는 카드에만 — 끝난(만료·대체·적용) 카드에 '추천 ✓ 시작'이 남아 답할 수 있는 것처럼 보이지 않게(ORB-315 E-22). */}
-          {a.recommend && isOpen && ( // GUARD:orb315-recommend-open
-            <div className="mt-5">
-              <CardRecommend answer={a.recommend} label={a.options.find((o) => o.answer === a.recommend)?.label ?? ANSWER[a.recommend] ?? a.recommend} />
-            </div>
-          )}
-          {/* 누가 답하는지 카드에 늘 보인다(ORB-244). 답할 수 없으면 그 사람에게 부탁하라고 — '권한이 있는 사람만'으로 두지 않는다. */}
-          {isOpen && (
-            <p className="mt-5 text-xs text-pretty text-muted-foreground">
-              답할 수 있는 사람: {answererText(a.answerBy, a.projectId)}
-              {/* 목록은 한 번만, '나는' 없이(ORB-302 6) */}
-              {a.canAnswer !== true && " - 이 카드에는 답할 수 없어요. 답이 필요하면 그분께 부탁해 주세요."}
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <section className="min-w-0 space-y-4" aria-label="결정">
+          {a.kind === "observe-action" && <ObserveRun a={a} exec={exec.data?.execution} failed={exec.error !== null} refresh={() => { exec.reload(); refresh(); }} />}
+          <h2 className="text-base font-semibold">무엇을 정하나요</h2>
+          {a.status === "applied" && <p className="mt-5 text-xs text-pretty text-muted-foreground">{APPLIED_BODY_NOTE}</p>}
+          <CardBody a={a} />
+          {/* 명령 틀 고정 카드 — 적용 뒤 '시험 읽기'를 누를 곳으로 가는 길(ORB-315 H-26). */}
+          {a.kind === "observe-template" && typeof a.payload?.sourceId === "string" && (
+            <p className="mt-3 text-sm">
+              <a href={`#/observe?source=${enc(a.payload.sourceId)}`} data-testid="template-page-link" className="font-medium text-primary underline">
+                명령 템플릿 화면으로 - 시험 읽기·켜기
+              </a>
             </p>
           )}
-          {isOpen && (
-            <div className="mt-5">
-              {answerOptions(a.options, a.recommend, (o) => (
+          {/* 기한은 아직 답·적용을 기다리는 카드에만 — 끝난 카드에 'N분 뒤'가 남아 시간이 있는 것처럼 읽히지 않게(ORB-289 G-34·S54). */}
+          {(a.status === "open" || a.status === "answered") && a.expiresAt && (
+            <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Clock className="size-3.5" aria-hidden="true" /> 기한: <When iso={a.expiresAt} />
+            </p>
+          )}
+          {(a.kind === "brain-permission" || a.kind === "skill-activate") && <EvidenceRuns a={a} />}
+
+        </section>
+        <aside className="min-w-0 space-y-7 lg:sticky lg:top-4">
+          {isOpen && <section aria-label="답하기" className="space-y-3">
+            <h2 className="text-base font-semibold">답하기</h2>
+            <p className="text-xs text-muted-foreground">
+              답할 수 있는 사람: {answererText(a.answerBy, a.projectId)} <CodeHint code={a.answerBy} />
+              {a.canAnswer !== true && " - 이 카드에는 답할 수 없어요. 답이 필요하면 그분께 부탁해 주세요."}
+            </p>
+            <div className="divide-y divide-border">
+              {approvalOptions(a.options).map((o) => <div key={o.answer} className="min-w-0 space-y-2 py-3 first:pt-0">
+                <div className="flex flex-wrap items-center gap-2"><span className="min-w-0 break-words text-sm font-medium">{o.label}</span>
+                  {a.recommend === o.answer && <Tone tone="muted"><Lightbulb className="size-3" aria-hidden="true" />추천</Tone>}
+                </div>
+                <p className="text-xs text-pretty text-muted-foreground">{effectText(o.effect)}</p>
                   <ActionButton
-                    variant={o.answer === "approve" ? "default" : o.answer === "reject" ? "destructive" : "outline"}
-                    className="w-full rounded-full"
+                    variant={o.answer === "reject" ? "destructive" : "outline"}
+                    className="h-auto min-h-8 w-full whitespace-normal break-words px-3 py-2"
                     disabled={a.canAnswer !== true || a.blockedAnswers?.[o.answer] !== undefined}
                     title={a.canAnswer !== true ? "이 카드에 답할 권한이 없어요" : a.blockedAnswers?.[o.answer]}
                     disabledReason={a.canAnswer !== true ? null : a.blockedAnswers?.[o.answer]}
@@ -302,88 +273,56 @@ export function ApprovalPage({ id }: { id: string }) {
                     }}
                     confirmTitle={`'${o.label}'${ro(o.label)} 접수할까요?`}
                     confirm={receiptConfirmText(o.answer, o.effect)}
-                    confirmLabel={`${o.label}${ro(o.label)} 접수`}
+                    confirmLabel={`${shortLabel(o.label)}${ro(shortLabel(o.label))} 접수`}
                     danger={o.answer === "reject"}
                     ok={() => receiptToast(o.label)}
                     after={refresh}
                   >
                     {o.label}
                   </ActionButton>
-              ))}
+              </div>)}
             </div>
-          )}
-          {/* 결과·상태는 본문 위에 — '적용한 결과는 위에 있어요'가 맞게(ORB-289 S54). 서버 행동의 실행 결과도 여기. */}
-          <div className="mt-4 space-y-3 empty:hidden">
-            {a.status === "answered" && (
-              <Notice tone="warn" icon={<span aria-hidden="true">▲</span>}>
-                <b>접수됨 - 아직 효력은 없어요.</b> {a.answeredByName ?? "?"} 님이 '{chosenLabel(a)}'{ro(chosenLabel(a))} 답했어요({a.channel ?? "?"}
-                {a.identityVerified ? " · 신원 확인" : " · 신원 미확인"}). 적용해야 효력이 생겨요.
-              </Notice>
-            )}
-            {a.status === "applied" && (
-              <p className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
-                <CardState a={a} />
-                <span className="min-w-0 break-words">
-                  {appliedLineText(a, ran === null)}
-                </span>
-              </p>
-            )}
-            {endedView !== null && (
-              <Notice tone={a.status === "superseded" ? "info" : "warn"} icon={<span aria-hidden="true">↻</span>}>
-                <b>{endedView.title}</b> - {endedView.text}
-                {endedView.next && (
-                  <>
-                    {" "}
-                    <a href={endedView.next.href} className="font-medium underline">
-                      {endedView.next.text}
-                    </a>
-                  </>
-                )}{" "}
-                <CodeHint code={endedView.code} />
-              </Notice>
-            )}
-          </div>
-          {/* 명령 틀 고정 카드 — 적용 뒤 '시험 읽기'를 누를 곳으로 가는 길(ORB-315 H-26). */}
-          {a.kind === "observe-template" && typeof a.payload?.sourceId === "string" && (
-            <p className="mt-3 text-sm">
-              <a href={`#/observe?source=${enc(a.payload.sourceId)}`} data-testid="template-page-link" className="font-medium text-primary underline">
-                명령 템플릿 화면으로 - 시험 읽기·켜기
-              </a>
-            </p>
-          )}
-          {a.kind === "observe-action" && <ObserveRun a={a} exec={exec.data?.execution} failed={exec.error !== null} refresh={() => { exec.reload(); refresh(); }} />}
-          {/* 배포 결과·요청 단추도 본문 위에 — 적용된 배포 카드의 '적용한 결과는 위에 있어요'가 맞게(ORB-301). */}
-          {a.kind === "deploy" && <DeployApproval a={a} />}
-          {/* 기한은 아직 답·적용을 기다리는 카드에만 — 끝난 카드에 'N분 뒤'가 남아 시간이 있는 것처럼 읽히지 않게(ORB-289 G-34·S54). */}
-          {(a.status === "open" || a.status === "answered") && a.expiresAt && (
-            <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Clock className="size-3.5" aria-hidden="true" /> 기한: <When iso={a.expiresAt} />
-            </p>
-          )}
-          {a.status === "applied" && <p className="mt-5 text-xs text-pretty text-muted-foreground">{APPLIED_BODY_NOTE}</p>}
-          <Markdown text={localizeTimes(a.body)} className="mt-5 text-[15px]" />
-          {(a.kind === "brain-permission" || a.kind === "skill-activate") && <EvidenceRuns a={a} />}
-
-        </section>
+          </section>}
         <Section title="기록">
           <KV
             rows={[
               ["만든 이", <span className="flex flex-wrap items-center gap-2"><Actor actor={a.createdBy} /> <When iso={a.createdAt} className="text-xs" /></span>],
-              ["대상", <SubjectLine a={a} />],
+              [a.kind === "deploy" ? "배포 번호" : "결정 대상", <SubjectLine a={a} />],
               // '카드'는 주소·목록과 같은 이 판의 id, 판이 바뀌어도 같은 카드 지문(감사 cardId)은 따로(ORB-326 4)
-              ["카드", <IdChip id={a.id} />],
-              ["카드 지문", <IdChip id={a.cardId} />],
+              ["카드 번호", <IdChip id={a.id} />],
+              ["카드 묶음 번호", <IdChip id={a.cardId} />],
+              ["본 화면 지문", <IdChip id={a.viewHash} max="12ch" />],
+              ["버전", <span className="tnum">v{a.version}</span>],
+              a.answer !== null ? ["답한 이", a.answeredByName ?? "확인 못 함"] : null,
+              a.answer !== null ? ["답한 신원", a.identityVerified === true ? "확인함" : "확인 못 함"] : null,
+              a.answer !== null ? ["접수 경로", a.channel === "web" ? "웹 화면" : a.channel === "cli" ? "터미널" : "확인 못 함"] : null,
               a.answeredAt ? ["답한 때", <When iso={a.answeredAt} />] : null,
               a.appliedAt ? ["적용한 때", <When iso={a.appliedAt} />] : null,
             ]}
           />
         </Section>
+        </aside>
       </div>
     </div>
   );
 }
 import { DeployApproval } from "@/components/deploy";
-import { ro } from "@/lib/plain";
+import { josa, ro } from "@/lib/plain";
+
+/** 표시 전용: 원문·payload·viewHash에는 쓰지 않는다. */
+function CardBody({ a }: { a: Approval }) {
+  const body = localizeTimes(a.body);
+  const view = a.kind === "deploy" ? cardBodyView(body) : { rows: [], rest: body };
+  const hashText = (value: string) => bodyHashParts(value).map((part, i) => part.id
+    ? <span key={i} title={part.text}><IdChip id={part.text} max="12ch" /></span>
+    : <Fragment key={i}>{part.text}</Fragment>);
+  return <div className="space-y-4 text-sm">
+    {view.rows.length > 0 && <KV rows={view.rows.map(([key, value]) => [key, hashText(value)])} />}
+    {bodyHashParts(view.rest).some((part) => part.id)
+      ? <div className="whitespace-pre-wrap break-words leading-relaxed">{hashText(view.rest)}</div>
+      : <Prose text={view.rest} />}
+  </div>;
+}
 
 /** 근거 run(ORB-200) — 서버가 승인 요청에 실은 run id 만 보인다(run 상세 화면은 없다 — 실행 목록으로 간다). 두뇌 글은 싣지 않는다. */
 /**
@@ -401,7 +340,7 @@ function ObserveRun({ a, exec, failed, refresh }: { a: Approval; exec: ObserveEx
     );
   }
   return (
-    <div className="mt-4 space-y-2 rounded-2xl border px-4 py-3 text-sm" aria-label="실행 결과">
+    <div className="mt-4 space-y-2 rounded-lg border px-4 py-3 text-sm" aria-label="실행 결과">
       <p className="flex flex-wrap items-center gap-2">
         <StateBadge k={exec.status} table={ACTION_RUN} />
         <span className="text-xs text-muted-foreground">이미 한 번 실행했어요 - 같은 카드로 다시 실행하지 않아요</span>
@@ -423,7 +362,7 @@ function EvidenceRuns({ a }: { a: Approval }) {
     .slice(0, 10);
   if (ids.length === 0) return null;
   return (
-    <div className="mt-4 rounded-2xl border px-4 py-3 text-sm" aria-label="근거 run">
+    <div className="mt-4 rounded-lg border px-4 py-3 text-sm" aria-label="근거 run">
       <p className="font-medium">근거 run {ids.length}개</p>
       <ul className="mt-2 space-y-1.5">
         {ids.map((id) => (

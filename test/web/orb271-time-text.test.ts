@@ -67,7 +67,7 @@ test("ORB-271 화면 자리: 이슈 상세 기한·본문, 홈 알림 본문, �
   assert.match(w, /function Deadline\(\{ iso \}: \{ iso: string \}\) \{[\s\S]{0,200}deadlineText\(iso, Math\.max\(now, Date\.now\(\)\)\)[\s\S]{0,200}d\.past \? "font-medium text-bad"/);
   assert.match(w, /<Markdown text=\{localizeTimes\(w\.body\)\} \/>/);
   assert.match(ui("pages/home.tsx"), /\{localizeTimes\(item\.body\)\}/);
-  assert.match(ui("pages/approvals.tsx"), /<Markdown text=\{localizeTimes\(a\.body\)\}/);
+  assert.match(ui("pages/approvals.tsx"), /const body = localizeTimes\(a\.body\)/);
   const o = ui("pages/observe.tsx");
   assert.match(o, /<When iso=\{d\.incident\.firstAt\} prefix="처음 " [^>]*\/>\n\s+\{" · "\}\n\s+<When iso=\{d\.incident\.lastAt\} prefix="마지막 "/);
   assert.doesNotMatch(o, /처음 \{d\.incident\.firstAt\}/);

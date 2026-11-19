@@ -34,6 +34,7 @@ function renderApproval(a: Record<string, unknown>, role = "approver", exec?: { 
       if (name === "@/lib/plain") return plainLib; // 순수 함수라 진짜를 쓴다(ORB-260)
       if (name === "react") return { useRef: (v: unknown) => ({ current: v }), useEffect() {}, useState: (v: unknown) => [v, () => {}] };
       if (name === "@/lib/decision") return decision;
+      if (name === "@/lib/skills") return { cardBadge };
       if (name === "@/lib/approvals") return approvals;
       if (name === "@/lib/labels") return labels;
       if (name === "@/lib/format") return format; // ORB-271 승인 카드 본문 시각(localizeTimes)
@@ -54,7 +55,7 @@ function renderApproval(a: Record<string, unknown>, role = "approver", exec?: { 
 
 const nodes = (n: unknown, out: Node[] = []): Node[] => {
   if (Array.isArray(n)) n.forEach((x) => nodes(x, out));
-  else if (n !== null && typeof n === "object" && "type" in n) { out.push(n as Node); nodes((n as Node).children, out); }
+  else if (n !== null && typeof n === "object" && "type" in n) { out.push(n as Node); nodes((n as Node).children, out); for (const key of ["action", "meta"]) if ((n as Node).props[key]) nodes((n as Node).props[key], out); }
   return out;
 };
 const textOf = (n: unknown): string => {
@@ -116,7 +117,7 @@ test("ORB-183-tone: 고른 낱말은 선택지에서, 없으면 사전에서", (
 
 test("ORB-183-wiring: 승인 카드 접수 단추는 누른 낱말로 warn 알림을 낸다", () => {
   // 답의 표시 순서와 독립적으로 시작 단추를 검사한다.
-  const start = buttons(renderApproval(card({ canAnswer: true }))).find((b) => b.props.variant === "default");
+  const start = buttons(renderApproval(card({ canAnswer: true }))).find((b) => textOf(b) === "시작");
   assert.ok(start);
   assert.deepEqual(start!.props.ok(), decision.receiptToast("시작"));
 });
@@ -173,7 +174,7 @@ test("ORB-183-wiring: 적용 결과가 없으면 끝에 빈 · 이 남지 않는
   assert.doesNotMatch(done, /'시작'|·\s*켰어요/);
 });
 test("ORB-183-wiring: 접수 안내는 고정 '승인' 이 아니라 고른 낱말을 쓴다", () => {
-  assert.match(textOf(renderApproval(card({ status: "answered", answer: "approve", answeredByName: "나" }))), /'시작'으로 답했어요/);
+  assert.match(textOf(renderApproval(card({ status: "answered", answer: "approve", answeredByName: "나" }))), /'시작'을 접수했어요/);
 });
 
 // ── 레이아웃 ──
@@ -195,7 +196,7 @@ test("ORB-186-layout: 홈·프로젝트·승인 카드가 긴 이름에 늘어�
   const p = ui("pages/projects.tsx");
   assert.match(p, /surface lift group flex min-w-0 flex-col gap-4 p-5/);
   assert.match(p, /surface relative min-w-0 overflow-hidden p-5 sm:p-6/);
-  assert.match(ui("pages/approvals.tsx"), /surface lift group flex min-w-0 flex-col gap-3 p-5/);
+  assert.match(ui("pages/approvals.tsx"), /<ListRow href=\{`#\/approvals\/\$\{enc\(a\.id\)\}`\} wrapTitle/);
 });
 test("ORB-186-layout: 실행 환경 줄은 긴 이름이 고르기·바꾸기와 겹치지 않는다", () => {
   const s = ui("pages/exec.tsx");
@@ -376,8 +377,8 @@ test("ORB-187-role: canAnswer 가 true 일 때만 답 단추가 살아 있다", 
 test("ORB-187-role: 서버가 막은 선택지만 비활성 + 이유, 나머지는 살아 있다", () => {
   const [one, two] = buttons(renderApproval(card({ canAnswer: true, blockedAnswers: { approve: "자기 공수는 다른 승인자가 확정해요" } })));
   const byAnswer = [one!, two!];
-  const approve = byAnswer.find((b) => b.props.variant === "default")!;
-  const other = byAnswer.find((b) => b.props.variant !== "default")!;
+  const approve = byAnswer.find((b) => textOf(b) === "시작")!;
+  const other = byAnswer.find((b) => textOf(b) !== "시작")!;
   assert.equal(approve.props.disabled, true);
   assert.equal(approve.props.title, "자기 공수는 다른 승인자가 확정해요");
   assert.equal(other.props.disabled, false);

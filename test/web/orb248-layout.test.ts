@@ -28,7 +28,7 @@ test("ORB-248 긴 글 넘침: textarea 가 가장 긴 낱말만큼 넓어지지 
   assert.match(t, /\[overflow-wrap:anywhere\]/);
   // 배포 카드 받기의 이유·증거 칸이 그 Textarea 를 쓴다(직접 <textarea> 로 바꾸면 위 고침이 빠진다)
   const d = ui("components/deploy.tsx");
-  assert.match(d, /<label htmlFor=\{id\+"reason"\}>배포 이유<Textarea /);
+  assert.match(d, /<Field label="배포 이유" htmlFor=\{id\+"reason"\}[^]*?<Textarea /);
   assert.equal(/<textarea\b/.test(d), false);
   assert.ok(LONG_WORD.length > 300);
 });

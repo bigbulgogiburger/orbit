@@ -39,7 +39,7 @@ test("번호 목록은 시작 번호 보존", () => assert.equal(render("3. 셋\
 test("두 칸 중첩은 부모 li 안 목록", () => { const r = render("- 에이전트\n  - 가\n  - 나\n- 범위"); assert.equal(r.filter(x => x.type === "ul").length, 2); assert.equal(r.filter(x => x.type === "li").length, 4); });
 test("HTML은 요소가 아닌 문자", () => { const r = render("<script>alert(1)</script>"); assert.equal(r.some(x => x.type === "script"), false); assert.ok(r.some(x => x.type === "p" && text(x).includes("<script>"))); });
 test("링크·이미지는 바깥 요청 없이 문자", () => { const r = render("[링크](https://example.invalid) ![그림](https://example.invalid/a)"); assert.equal(r.some(x => x.type === "a" || x.type === "img"), false); assert.ok(text(r).includes("https://example.invalid")); });
-test("두 대상만 Markdown, 대화의 Prose는 유지", () => { for (const p of ["pages/approvals.tsx", "pages/work.tsx"]) assert.match(ui(p), /<Markdown text=\{localizeTimes\((?:a|w)\.body\)\}/); /* ORB-271: 본문의 "이름: 시각" 줄만 이 PC 시각으로 */ assert.match(ui("components/clarify-chat.tsx"), /<Prose/); assert.doesNotMatch(ui("components/markdown.tsx"), /dangerouslySetInnerHTML|innerHTML|<style/); });
+test("일감은 Markdown, 승인 카드는 표시 전용 본문과 Prose, 대화의 Prose 유지", () => { assert.match(ui("pages/work.tsx"), /<Markdown text=\{localizeTimes\(w\.body\)\}/); assert.match(ui("pages/approvals.tsx"), /const body = localizeTimes\(a\.body\)/); assert.match(ui("pages/approvals.tsx"), /<Prose text=\{view\.rest\}/); assert.match(ui("components/clarify-chat.tsx"), /<Prose/); assert.doesNotMatch(ui("components/markdown.tsx"), /dangerouslySetInnerHTML|innerHTML|<style/); });
 
 // ── ORB-263 — 스킬 카드 미리보기: 굵게·머리말 원문을 그대로 내지 않는다 ──
 test("ORB-263 굵게(**)는 strong 으로, 짝 없는 별표는 글자 그대로", () => {
