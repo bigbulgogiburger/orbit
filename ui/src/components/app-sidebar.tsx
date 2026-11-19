@@ -21,7 +21,9 @@ import {
 import { OrbitLogo } from "@/components/brand";
 import { Mascot, PersonAvatar } from "@/components/mascot";
 import { MOOD_TEXT, useDir } from "@/hooks/use-directory";
+import { useApi } from "@/hooks/use-api";
 import { useRoute } from "@/hooks/use-route";
+import type { Agent, Approval, Attention, WorkItem } from "@/lib/types";
 import { PERSON_ROLE } from "@/lib/labels";
 import { sessionChangeStore, sessionStore, useStore } from "@/lib/store";
 import { IDENTITY_CHECK } from "@/lib/session-change";
@@ -75,20 +77,17 @@ export function navLabelOf(route: string): string {
   return "";
 }
 
-function Count({ n, tone, pulse, label }: { n: number; tone: "brand" | "bad" | "muted" | "info"; pulse?: boolean; label: string }) {
-  if (n <= 0) return null;
+function Count({ n, tone, label }: { n: number | undefined; tone: "brand" | "muted"; label: string }) {
+  if (n === undefined || n <= 0) return null;
   return (
     <SidebarMenuBadge
       aria-label={label}
       className={cn(
-        "top-2! rounded-full px-1.5 text-[11px] font-semibold",
+        "top-1.5! tnum rounded-sm px-1.5 text-xs font-medium",
         tone === "brand" && "bg-primary text-primary-foreground!",
-        tone === "bad" && "bg-bad-soft text-bad!",
-        tone === "info" && "bg-info-soft text-info!",
-        tone === "muted" && "text-muted-foreground!",
+        tone === "muted" && "text-subtle-foreground!",
       )}
     >
-      {pulse && <span className="mr-1 inline-block size-1.5 animate-pulse rounded-full bg-current" aria-hidden="true" />}
       {n}
     </SidebarMenuBadge>
   );
@@ -100,18 +99,25 @@ export function AppSidebar() {
   const session = useStore(sessionStore);
   const changed = useStore(sessionChangeStore) !== null;
   const { setOpenMobile, isMobile } = useSidebar();
-  const att = dir.attention;
-  const blockedWork = dir.workCounts?.blocked ?? dir.work.filter((w) => w.status === "blocked").length;
-  const openWork = dir.workCounts?.open ?? dir.work.filter((w) => w.status !== "done" && w.status !== "cancelled").length;
-  const heldAgents = dir.agents.filter((a) => a.status !== "retired" && a.holds.length > 0).length;
-  const running = dir.runs.filter((r) => r.status === "running").length;
+  // Directory keeps old values on errors but does not expose their read status.
+  // Count badges need the actual result so a failed refresh hides stale numbers too.
+  const attention = useApi<Attention>("/api/attention");
+  const approvals = useApi<{ approvals: Approval[] }>("/api/approvals?status=open&status=answered");
+  const work = useApi<{ items: WorkItem[]; counts?: { open: number; blocked: number } }>("/api/work");
+  const agents = useApi<{ agents: Agent[] }>("/api/agents?all=1");
+  const att = attention.error === null && !changed ? attention.data : undefined;
+  const approvalCount = approvals.error === null && !changed ? approvals.data?.approvals.length : undefined;
+  const workData = work.error === null && !changed ? work.data : undefined;
+  const blockedWork = workData?.counts?.blocked ?? workData?.items.filter((w) => w.status === "blocked").length;
+  const openWork = workData?.counts?.open ?? workData?.items.filter((w) => w.status !== "done" && w.status !== "cancelled").length;
+  const heldAgents = agents.error === null && !changed ? agents.data?.agents.filter((a) => a.status !== "retired" && a.holds.length > 0).length : undefined;
   const counts: Record<string, ReactNode> = {
-    home: <Count n={att?.items.length ?? 0} tone="brand" label={`볼 일 ${att?.items.length ?? 0}건`} />,
-    approvals: <Count n={dir.approvals.length} tone="brand" label={`열린 승인 카드 ${dir.approvals.length}장`} />,
-    projects: <Count n={dir.projects.length} tone="muted" label={`프로젝트 ${dir.projects.length}개`} />,
-    work: <Count n={openWork} tone={blockedWork > 0 ? "bad" : "muted"} label={`열린 이슈 ${openWork}건${blockedWork > 0 ? ` · 막힌 이슈 ${blockedWork}건` : ""}`} />,
-    org: heldAgents > 0 ? <Count n={heldAgents} tone="bad" label={`멈춘 에이전트 ${heldAgents}`} /> : null,
-    runs: <Count n={running} tone="info" pulse label={`실행 중 ${running}건`} />,
+    home: <Count n={att?.items.length} tone="brand" label={`볼 일 ${att?.items.length}건`} />,
+    approvals: <Count n={approvalCount} tone="brand" label={`열린 승인 카드 ${approvalCount}장`} />,
+    projects: <Count n={att?.summary.projects} tone="muted" label={`프로젝트 ${att?.summary.projects}개`} />,
+    work: <Count n={openWork} tone="muted" label={`열린 이슈 ${openWork}건${blockedWork !== undefined && blockedWork > 0 ? ` · 막힌 이슈 ${blockedWork}건` : ""}`} />,
+    org: <Count n={heldAgents} tone="muted" label={`멈춘 에이전트 ${heldAgents}`} />,
+    runs: <Count n={att?.summary.running} tone="muted" label={`실행 중 ${att?.summary.running}건`} />,
   };
   const crew = dir.agents.filter((a) => a.status !== "retired").slice(0, 6);
   const close = () => {
@@ -127,8 +133,8 @@ export function AppSidebar() {
               <a href="#/" onClick={close} aria-label="Orbit 홈">
                 <OrbitLogo size={32} />
                 <span className="flex min-w-0 flex-col leading-tight group-data-[collapsible=icon]:hidden">
-                  <span className="text-[17px] font-extrabold tracking-tight">Orbit</span>
-                  <span className="truncate text-[11px] text-muted-foreground">내 프로젝트를 도는 에이전트들</span>
+                  <span className="text-base font-semibold tracking-[-0.01em]">Orbit</span>
+                  <span className="truncate text-xs text-muted-foreground" title="내 프로젝트를 도는 에이전트들">내 프로젝트를 도는 에이전트들</span>
                 </span>
               </a>
             </SidebarMenuButton>
@@ -138,7 +144,7 @@ export function AppSidebar() {
       <SidebarContent className="thin-scroll">
         {NAV.map((g) => (
           <SidebarGroup key={g.label} className="py-1">
-            <SidebarGroupLabel className="text-[11px] font-semibold tracking-wide text-muted-foreground/80">{g.label}</SidebarGroupLabel>
+            <SidebarGroupLabel className="text-xs font-medium text-subtle-foreground">{g.label}</SidebarGroupLabel>
             <SidebarMenu>
               {g.items.map((it) => {
                 const active = it.routes.includes(route.name);
@@ -150,12 +156,12 @@ export function AppSidebar() {
                       isActive={active}
                       tooltip={it.label}
                       className={cn(
-                        "h-9 rounded-xl font-medium",
-                        active && "bg-card! text-foreground! shadow-[var(--shadow-soft)] ring-1 ring-[var(--surface-ring)]",
+                        "h-8 rounded-md text-[13px] font-medium",
+                        active && "bg-sidebar-accent! text-sidebar-accent-foreground!",
                       )}
                     >
                       <a href={it.href} onClick={close} aria-current={active ? "page" : undefined}>
-                        <I className={cn(active ? "text-primary" : "text-muted-foreground")} />
+                        <I className={cn(active ? "text-sidebar-accent-foreground" : "text-muted-foreground")} />
                         <span>{it.label}</span>
                       </a>
                     </SidebarMenuButton>
@@ -168,7 +174,7 @@ export function AppSidebar() {
         ))}
         {crew.length > 0 && (
           <SidebarGroup className="py-1 group-data-[collapsible=icon]:hidden">
-            <SidebarGroupLabel className="text-[11px] font-semibold tracking-wide text-muted-foreground/80">담당 에이전트</SidebarGroupLabel>
+            <SidebarGroupLabel className="text-xs font-medium text-subtle-foreground">담당 에이전트</SidebarGroupLabel>
             <ul className="flex flex-col gap-0.5">
               {crew.map((a) => {
                 const mood = dir.moodOf(a);
@@ -177,12 +183,12 @@ export function AppSidebar() {
                     <a
                       href={`#/agents/${encodeURIComponent(a.id)}`}
                       onClick={close}
-                      className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-sm transition-colors hover:bg-sidebar-accent"
+                      className="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-[13px] leading-[18px] transition-colors hover:bg-sidebar-accent"
                     >
                       <Mascot look={a.look} seed={a.id} mood={mood} size={28} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium" title={a.name}>{a.name}</span>
-                        <span className="block truncate text-[11px] text-muted-foreground" title={MOOD_TEXT[mood]}>{MOOD_TEXT[mood]}</span>
+                        <span className="block truncate text-xs text-muted-foreground" title={MOOD_TEXT[mood]}>{MOOD_TEXT[mood]}</span>
                       </span>
                     </a>
                   </li>
@@ -194,16 +200,16 @@ export function AppSidebar() {
       </SidebarContent>
       <SidebarFooter>
         {session && (
-          <div className="flex items-center gap-2.5 rounded-2xl bg-card/70 p-2 ring-1 ring-[var(--surface-ring)] group-data-[collapsible=icon]:p-0 group-data-[collapsible=icon]:ring-0">
+          <div className="flex items-center gap-2.5 p-2 group-data-[collapsible=icon]:p-0">
             {/* 다른 탭에서 로그인이 바뀌었으면 옛 이름·역할 대신 '확인 필요'(ORB-245) */}
             <PersonAvatar name={changed ? "?" : session.person.name} size={32} />
             <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
               <div className="truncate text-sm font-semibold" title={changed ? IDENTITY_CHECK : session.person.name}>{changed ? IDENTITY_CHECK : session.person.name}</div>
-              <div className="truncate text-[11px] text-muted-foreground" title={changed ? "다른 탭에서 로그인이 바뀌었어요" : (PERSON_ROLE[session.person.role] ?? session.person.role)}>{changed ? "다른 탭에서 로그인이 바뀌었어요" : (PERSON_ROLE[session.person.role] ?? session.person.role)}</div>
+              <div className="truncate text-xs text-muted-foreground" title={changed ? "다른 탭에서 로그인이 바뀌었어요" : (PERSON_ROLE[session.person.role] ?? session.person.role)}>{changed ? "다른 탭에서 로그인이 바뀌었어요" : (PERSON_ROLE[session.person.role] ?? session.person.role)}</div>
             </div>
           </div>
         )}
-        <p className="flex items-center gap-1.5 px-2 pb-1 text-[11px] text-muted-foreground group-data-[collapsible=icon]:hidden">
+        <p className="flex items-center gap-1.5 px-2 pb-1 text-xs text-subtle-foreground group-data-[collapsible=icon]:hidden">
           <Lock className="size-3" aria-hidden="true" />
           <span className="truncate">
             Orbit {session?.version ?? ""} · 이 PC 에서만 열려요
