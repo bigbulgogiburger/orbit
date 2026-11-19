@@ -195,7 +195,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
   );
 
   return (
-    <form onSubmit={save} autoComplete="off" className="flex min-w-0 flex-col gap-5">
+    <form onSubmit={save} noValidate autoComplete="off" className="flex min-w-0 flex-col gap-5">
       <fieldset className="min-w-0 space-y-2">
         <legend className={LEGEND}>종류</legend>
         <div className="grid gap-2 sm:grid-cols-3">

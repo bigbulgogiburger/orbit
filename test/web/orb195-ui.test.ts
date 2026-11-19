@@ -729,6 +729,16 @@ test("ORB-195-UI API 직접을 고르면 형식·주소 칸이 나오고 options
   assert.deepEqual(f.calls[0]!.body.options, { api: "openai", baseUrl: "https://llm.example/v1" });
 });
 
+test("O2 empty required model name reports a field error before sending", async () => {
+  const f = formOf();
+  assert.equal(f.inputs().find((n) => n.type === "form")!.props.noValidate, true);
+  f.inputs().find((n) => n.props.id === "id-name")!.props.onChange({ target: { value: "" } });
+  await f.submit();
+  assert.equal(f.calls.length, 0);
+  assert.equal(f.inputs().find((n) => n.props.id === "id-name")!.props["aria-invalid"], true);
+  assert.ok(f.inputs().some((n) => n.props.id === "id-name-error" && n.props.role === "alert"));
+});
+
 function pageOf(data: unknown, role: string | null, delError?: Error) {
   const created: unknown[][] = [];
   const mod = loadUi("pages/brains.tsx", "", {

@@ -398,7 +398,7 @@ test("ORB-187-role: 하트비트의 모두 멈춤·지금 한 바퀴는 viewer �
   assert.match(s, /disabled=\{o\.tick\.running \|\| viewer\} title=\{viewer \? VIEW_ONLY_REASON : undefined\}/);
 });
 test("ORB-187-role: 모델 추가는 owner 만 누를 수 있다(ORB-195: 숨김 → 비활성 + 이유)", () => {
-  assert.match(ui("pages/brains.tsx"), /<Button className="rounded-md" disabled=\{!owner\} title=\{owner \? undefined : OWNER_ONLY_REASON\} onClick=\{\(\) => openCreate\("brain"\)\}>/);
+  assert.match(ui("pages/brains.tsx"), /<Button className="rounded-md" disabled=\{!owner\} title=\{owner \? undefined : OWNER_ONLY_REASON\} onClick=\{\(\) => openCreate\("brain"\)\} aria-describedby=\{owner \? undefined : "brain-add-why"\}>/);
   // ORB-244: ⌘K 는 공통 판단(canCreate("brain") — 전체 owner 만)으로 보인다.
   assert.match(ui("components/command-palette.tsx"), /\{can\("brain"\) && \(\s+<CommandItem value="동작 모델 추가 brain"/);
   for (const role of ["approver", "viewer"]) assert.equal(permissions.canCreate("brain", { id: "x", role }, {}, []), false, role);

@@ -8,6 +8,7 @@ import * as labels from "../../ui/src/lib/labels.ts";
 import * as confirm from "../../ui/src/lib/confirm.ts";
 import * as doctor from "../../ui/src/lib/exec-doctor.ts";
 import * as format from "../../ui/src/lib/format.ts";
+import * as plain from "../../ui/src/lib/plain.ts";
 
 const source = (name: string) => readFileSync(new URL(`../../ui/src/${name}`, import.meta.url), "utf8");
 const pages = ["sism", "trackers", "channels", "exec", "brains"];
@@ -64,7 +65,7 @@ function screen(file: string, component: string, props: Record<string, any>, rol
       if (key === "@/hooks/use-api") return { useApi: (path: string) => ({ data: queries[path], reload() {} }) };
       if (key === "@/hooks/use-directory") return { useDir: () => ({ agents: [], projects: [], projectOf: () => undefined }) };
       if (key === "@/lib/store") return { useStore: () => ({ person: { role } }), bumpChange() {} };
-      const libs: Record<string, unknown> = { brains, labels, confirm, "exec-doctor": doctor, format };
+      const libs: Record<string, unknown> = { brains, labels, confirm, "exec-doctor": doctor, format, plain };
       if (key.startsWith("@/lib/") && libs[key.slice(6)]) return libs[key.slice(6)];
       return parts;
     },
