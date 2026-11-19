@@ -89,3 +89,33 @@ test("W2 이슈 목록은 제목·출처·시각을 가진 링크 줄이며 줄 
   assert.match(src, /<ListGroup/);
   assert.match(src, /이슈를 만들고, 에이전트에게 맡기고, 진행을 봐요/);
 });
+const project = { id: "p", name: "프로젝트", mode: "sm", repos: [], watchBranches: ["main"], execLocation: "local", allowUnattendedLocal: false };
+test("W4 프로젝트는 결정·이슈·배포·최근 실행 뒤에 설정을 두며 모르는 결정을 0건으로 말하지 않는다", () => {
+  for (const attention of [undefined, { items: [{ projectId: "p", kind: "decide", title: "바뀐 내용", href: "#/projects/p/repos/r?head=b&base=a" }] }]) {
+    const tree = screen("pages/projects.tsx", {
+      "@/hooks/use-directory": { useDir: () => ({ attention, moodOf: () => "idle", agentOf: () => undefined }) },
+      "@/hooks/use-api": { useApi: (path: string) => ({ data: path.startsWith("/api/deploy") ? { targets: [] } : { project, agents: [], work: [work], runs: [], approvals: [], members: [] }, error: null, reload() {} }) },
+    })("ProjectPage", { id: "p" });
+    const all = nodes(tree);
+    const ix = (title: string) => all.findIndex((n) => n.type === "Section" && n.props.title === title);
+    assert.ok(ix("이슈") > all.findIndex((n) => n.type === "ListGroup" && n.props.title === "기다리는 결정"));
+    assert.ok(ix("설정") > ix("최근 실행"));
+    assert.ok(all.findIndex((n) => n.type === "DeployPanel") > ix("이슈"));
+    assert.ok(all.findIndex((n) => n.type === "DeployPanel") < ix("설정"));
+    assert.ok(all.some((n) => n.type === "StatusStrip"));
+    if (!attention) assert.equal(all.find((n) => n.type === "StatusStrip")?.props.label, "확인 못 함");
+    else assert.ok(all.some((n) => n.type === "ListRow" && n.props.href === attention.items[0]!.href && n.props.title === "바뀐 내용"));
+  }
+});
+test("W5 프로젝트 목록은 줄 하나에 저장소·담당·열린 이슈와 볼 일을 표시한다", () => {
+  const tree = screen("pages/projects.tsx", {
+    "@/hooks/use-directory": { useDir: () => ({ ready: true, agents: [], work: [], leadOf: () => null, attention: { items: [{ projectId: "p" }] } }) },
+    "@/hooks/use-permit": { usePermit: () => ({ canCreate: () => true, whyCreate: () => null }) },
+    "@/hooks/use-api": { useApi: () => ({ data: { projects: [project] }, error: null }) },
+  })("ProjectsPage", {});
+  const row = nodes(tree).find((n) => n.type === "ListRow")!;
+  assert.ok(row);
+  assert.equal(row.props.href, "#/projects/p");
+  assert.match(text(row.props.badges), /볼 일 1/);
+  assert.match(text(row.props.meta), /저장소.*에이전트.*열린 이슈/);
+});
